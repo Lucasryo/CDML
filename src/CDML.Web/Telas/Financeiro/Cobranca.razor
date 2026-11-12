@@ -7,16 +7,16 @@
 @* A régua de cobrança: quem deve e há quanto tempo, o que sai nos próximos dias, as mensagens de WhatsApp para a equipe enviar
    e a configuração das etapas. O sistema nunca reenvia cobrança sozinho; a tarefa de WhatsApp é enviada por gente. *@
 
-<PageTitle>Cobrança · CDML</PageTitle>
-<CabecalhoDaPagina Titulo="Cobrança" Serve="Inadimplência por faixa de atraso, lembretes programados e mensagens de WhatsApp para a equipe enviar.">
+<PageTitle>Régua de cobrança · CDML</PageTitle>
+<CabecalhoDaPagina Titulo="Régua de cobrança" Serve="Lembretes das contas a receber por etapa em relação ao vencimento, inadimplência por faixa e mensagens de WhatsApp para a equipe enviar.">
     <Acoes>
-        @if (_aba == "regua") {<Botao Tipo="principal" Icone="mais" OnClick="NovaEtapa" data-acao="nova-etapa">Nova etapa</Botao>}
+        @if (_aba == "etapas") {<Botao Tipo="principal" Icone="mais" OnClick="NovaEtapa" data-acao="nova-etapa">Nova etapa</Botao>}
     </Acoes>
 </CabecalhoDaPagina>
 
 <Abas Itens="_abas" Ativa="@_aba" AtivaChanged="TrocarAsync" Rotulo="Visões da cobrança" />
 
-@if (_aba == "regua")
+@if (_aba is "etapas" or "modelos")
 {
     @if (_estadoRegua == EstadoDaLeitura.Carregando)
     {
@@ -28,6 +28,8 @@
     }
     else
     {
+        @if (_aba == "etapas")
+        {
         <section class="secao" aria-labelledby="etapas">
             <div class="secao__cab"><h2 id="etapas">Etapas</h2><span class="suave num">@_etapas.Count</span></div>
             <TabelaExtrato TItem="EtapaDaRegua" Itens="_etapas" Chave="e => e.Id" Legenda="Etapas da régua de cobrança">
@@ -39,6 +41,9 @@
                 </Linha>
             </TabelaExtrato>
         </section>
+        }
+        else
+        {
         <section class="secao" aria-labelledby="modelos">
             <div class="secao__cab"><h2 id="modelos">Modelos de mensagem</h2><span class="suave num">@_modelos.Count</span></div>
             <ul class="acoes-lista">
@@ -50,6 +55,7 @@
                 }
             </ul>
         </section>
+        }
     }
 }
 else
@@ -94,35 +100,22 @@ else
                         @foreach (var t in p.Tarefas)
                         {
                             <li class="cartao" data-tarefa="@t.Id">
-                                <div class="cartao__cab"><div><h3 class="cartao__titulo t-14">@t.Devedor</h3><p class="t-12 suave">@(t.Telefone ?? "sem telefone cadastrado") · <Valor Quantia="t.Valor" /></p></div>
+                                <div class="cartao__cab"><div><h3 class="t-14 forte">@t.Devedor</h3><p class="t-12 suave">@(t.Telefone ?? "sem telefone cadastrado") · <Valor Quantia="t.Valor" /></p></div>
                                     <Selo Texto="@(t.Estado == EstadoDaTarefa.Feita ? "Enviada" : "Para enviar")" Tipo="@(t.Estado == EstadoDaTarefa.Feita ? "sucesso" : "atencao")" Mudou="t.Id == _mudou" /></div>
                                 <p>@t.Mensagem</p>
                                 @if (t.Estado == EstadoDaTarefa.Pendente)
                                 {
                                     <div class="linha g-8"><Botao Compacto="true" Icone="celular" OnClick="() => CopiarAsync(t.Mensagem)">Copiar a mensagem</Botao>
-                                        <Botao Tipo="principal" Compacto="true" OnClick="() => MarcarAsync(t)" data-acao="marcar-enviada">Marcar como enviada</Botao></div>
+                                        <Botao Tipo="texto" Compacto="true" OnClick="() => MarcarAsync(t)" data-acao="marcar-enviada">Enviei</Botao></div>
                                 }
                             </li>
                         }
                     </ul>
                     <p class="dica">O sistema não envia WhatsApp: copie a mensagem, envie do celular da clínica e marque como enviada.</p>
                     break;
-                default:
-                    <FaixaDeIndicadores Colunas="4">
-                        <Indicador Rotulo="Total vencido" Indice="0" Apoio="@($"{p.Devedores.Count} devedores")"><span class="cor-erro"><Valor Quantia="p.TotalVencido" /></span></Indicador>
-                        @{ var k = 1; }
-                        @foreach (var f in p.Faixas.Take(3))
-                        {
-                            <Indicador Rotulo="@f.Faixa" Indice="k++" Apoio="@($"{f.Devedores} devedores · {f.Titulos} títulos")"><Valor Quantia="f.Valor" /></Indicador>
-                        }
-                    </FaixaDeIndicadores>
-                    <TabelaExtrato TItem="FaixaDeAtraso" Itens="p.Faixas" Chave="f => f.Faixa" Legenda="Inadimplência por faixa de atraso">
-                        <Cabecalho><th scope="col">Atraso</th><th scope="col" class="num">Devedores</th><th scope="col" class="num">Títulos</th><th scope="col" class="num">Valor</th></Cabecalho>
-                        <Linha Context="f"><td>@f.Faixa</td><td class="num">@f.Devedores</td><td class="num">@f.Titulos</td><td class="num"><Valor Quantia="f.Valor" /></td></Linha>
-                        <Total><td>Total vencido</td><td class="num">@p.Faixas.Sum(f => f.Devedores)</td><td class="num">@p.Faixas.Sum(f => f.Titulos)</td><td class="num"><Valor Quantia="p.TotalVencido" Tamanho="medio" /></td></Total>
-                    </TabelaExtrato>
+                case "historico":
                     <section class="secao" aria-labelledby="devedores">
-                        <div class="secao__cab"><h2 id="devedores">Devedores</h2><span class="suave num">@p.Devedores.Count</span></div>
+                        <div class="secao__cab"><h2 id="devedores">Devedores em atraso</h2><span class="suave num">@p.Devedores.Count</span></div>
                         <TabelaExtrato TItem="DevedorNaCobranca" Itens="p.Devedores" Chave="d => d.Id" Legenda="Devedores e histórico de cobrança" RotuloDoDetalhe="Histórico do devedor"
                                        Selecionado="_devedor" SelecionadoChanged="VerHistoricoAsync">
                             <Cabecalho><th scope="col">Devedor</th><th scope="col" class="num">Atraso</th><th scope="col" class="num">Títulos</th><th scope="col" class="num">Valor</th></Cabecalho>
@@ -150,6 +143,21 @@ else
                             </Detalhe>
                         </TabelaExtrato>
                     </section>
+                    break;
+                default:
+                    <FaixaDeIndicadores Colunas="4">
+                        <Indicador Rotulo="Total vencido" Indice="0" Apoio="@($"{p.Devedores.Count} devedores")"><span class="cor-erro"><Valor Quantia="p.TotalVencido" /></span></Indicador>
+                        @{ var k = 1; }
+                        @foreach (var f in p.Faixas.Take(3))
+                        {
+                            <Indicador Rotulo="@f.Faixa" Indice="k++" Apoio="@($"{f.Devedores} devedores · {f.Titulos} títulos")"><Valor Quantia="f.Valor" /></Indicador>
+                        }
+                    </FaixaDeIndicadores>
+                    <TabelaExtrato TItem="FaixaDeAtraso" Itens="p.Faixas" Chave="f => f.Faixa" Legenda="Inadimplência por faixa de atraso">
+                        <Cabecalho><th scope="col">Atraso</th><th scope="col" class="num">Devedores</th><th scope="col" class="num">Títulos</th><th scope="col" class="num">Valor</th></Cabecalho>
+                        <Linha Context="f"><td>@f.Faixa</td><td class="num">@f.Devedores</td><td class="num">@f.Titulos</td><td class="num"><Valor Quantia="f.Valor" /></td></Linha>
+                        <Total><td>Total vencido</td><td class="num">@p.Faixas.Sum(f => f.Devedores)</td><td class="num">@p.Faixas.Sum(f => f.Titulos)</td><td class="num"><Valor Quantia="p.TotalVencido" Tamanho="medio" /></td></Total>
+                    </TabelaExtrato>
                     break;
             }
             break;
@@ -191,7 +199,7 @@ else
     private static readonly IReadOnlyList<Opcao> Canais = [new(nameof(CanalDeCobranca.Email), "E-mail"), new(nameof(CanalDeCobranca.TarefaDeWhatsApp), "Tarefa de WhatsApp")];
 
     private readonly Leitura<PainelDaCobranca> _leitura = new();
-    private List<Aba> _abas = [new("inadimplencia", "Inadimplência"), new("proximos", "Próximos envios"), new("tarefas", "WhatsApp para enviar"), new("regua", "Régua")];
+    private List<Aba> _abas = Abas(null, null, null);
     private string _aba = "inadimplencia";
     private Guid? _mudou;
     private DevedorNaCobranca? _devedor;
@@ -214,7 +222,7 @@ else
 
     protected override async Task OnInitializedAsync()
     {
-        if (AbaNaUrl is "proximos" or "tarefas" or "regua") _aba = AbaNaUrl;
+        if (AbaNaUrl is "etapas" or "modelos" or "proximos" or "tarefas" or "historico") _aba = AbaNaUrl;
         await TrocarAsync(_aba);
     }
 
@@ -224,7 +232,7 @@ else
         if (_leitura.Dado is { } p)
         {
             var pend = p.Tarefas.Count(t => t.Estado == EstadoDaTarefa.Pendente);
-            _abas = [new("inadimplencia", "Inadimplência"), new("proximos", "Próximos envios", p.Proximos.Count), new("tarefas", "WhatsApp para enviar", pend), new("regua", "Régua")];
+            _abas = Abas(_modelos.Count == 0 ? null : _modelos.Count, p.Proximos.Count, pend);
         }
     }
 
@@ -245,7 +253,7 @@ else
     private async Task TrocarAsync(string aba)
     {
         _aba = aba;
-        if (aba == "regua") await CarregarReguaAsync(); else await CarregarAsync();
+        if (aba is "etapas" or "modelos") await CarregarReguaAsync(); else await CarregarAsync();
     }
 
     private async Task VerHistoricoAsync(DevedorNaCobranca? d)
@@ -267,6 +275,12 @@ else
         if (r.Ok) { Notificacoes.Sucesso(r.Mensagem); _mudou = t.Id; } else Notificacoes.Erro(r.Mensagem);
         await CarregarAsync();
     }
+
+    private static List<Aba> Abas(int? modelos, int? proximos, int? tarefas) =>
+    [
+        new("etapas", "Etapas"), new("modelos", "Modelos", modelos), new("inadimplencia", "Inadimplência"),
+        new("proximos", "Próximos envios", proximos), new("tarefas", "Tarefas de WhatsApp", tarefas), new("historico", "Histórico"),
+    ];
 
     private void NovaEtapa() { _eId = null; _eDias = null; _eCanal = null; _eModelo = null; _eAtiva = true; _rEtapa = null; _etapa = true; }
     private void EditarEtapa(EtapaDaRegua e) { _eId = e.Id; _eDias = e.DiasDoVencimento.ToString(Formato.PtBr); _eCanal = e.Canal.ToString(); _eModelo = e.ModeloId.ToString(); _eAtiva = e.Ativa; _rEtapa = null; _etapa = true; }

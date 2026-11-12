@@ -6,7 +6,9 @@
 @* O que o financeiro usa do mundo de fora: e-mail de envio, chave PIX da clínica e feriados municipais. *@
 
 <PageTitle>Integrações · CDML</PageTitle>
-<CabecalhoDaPagina Titulo="Integrações" Serve="E-mail de envio, chave PIX da clínica e feriados da cidade. Nada aqui envia ou cobra sozinho." />
+<CabecalhoDaPagina Titulo="Integrações" Serve="Serviços externos e dados da clínica usados pelo financeiro. Cada um mostra se está ligado e o que falta." />
+
+<Abas Itens="Visoes" Ativa="@_aba" AtivaChanged="a => _aba = a" Rotulo="Integrações" />
 
 @switch (_leitura.Estado)
 {
@@ -18,8 +20,9 @@
         break;
     default:
         var c = _leitura.Dado!;
-        <div class="grade grade--2 grade--topo">
-            <section class="cartao" aria-labelledby="email">
+        @if (_aba == "email")
+        {
+            <section class="cartao larg-form" aria-labelledby="email">
                 <div class="cartao__cab"><h2 class="cartao__titulo t-14" id="email">E-mail de envio</h2><Selo Texto="@(c.Email.Configurado ? "Configurado" : "Não configurado")" Tipo="@(c.Email.Configurado ? "sucesso" : "atencao")" /></div>
                 @if (c.Email.Configurado)
                 {
@@ -32,7 +35,10 @@
                     <p class="dica">A chave do serviço fica só no servidor, nunca nesta tela.</p>
                 }
             </section>
-            <section class="cartao" aria-labelledby="pix">
+        }
+        else if (_aba == "pix")
+        {
+            <section class="cartao larg-form" aria-labelledby="pix">
                 <div class="cartao__cab"><h2 class="cartao__titulo t-14" id="pix">Chave PIX da clínica</h2><Selo Texto="@(c.Pix.Chave is null ? "Não cadastrada" : "Cadastrada")" Tipo="@(c.Pix.Chave is null ? "atencao" : "sucesso")" /></div>
                 @if (_rPix is { Ok: false } r && r.Erros.Count == 0) {<Aviso Tipo="erro">@r.Mensagem</Aviso>}
                 <CampoTexto Rotulo="Chave" Id="pix-chave" @bind-Valor="_chave" Erro="@_rPix?.Erro("Chave")" Dica="CNPJ, e-mail, telefone ou chave aleatória, como cadastrada no banco." />
@@ -42,7 +48,9 @@
                 </div>
                 <div class="linha g-8"><Botao Tipo="principal" OnClick="SalvarPixAsync" data-acao="salvar-pix">Salvar a chave PIX</Botao></div>
             </section>
-        </div>
+        }
+        else
+        {
         <section class="secao" aria-labelledby="feriados">
             <div class="secao__cab"><h2 id="feriados">Feriados de @c.Municipio</h2><span class="suave num">@c.Feriados.Count</span></div>
             <p class="suave">Os feriados nacionais já contam. Aqui entram os da cidade: vencimento num feriado passa para o próximo dia útil.</p>
@@ -63,16 +71,25 @@
                 </TabelaExtrato>
             }
         </section>
+        }
         break;
 }
 
 @code {
+    [SupplyParameterFromQuery(Name = "aba")] public string? AbaNaUrl { get; set; }
+
+    private static readonly IReadOnlyList<Aba> Visoes = [new("email", "E-mail"), new("pix", "PIX"), new("feriados", "Feriados")];
     private readonly Leitura<ConfiguracoesDeIntegracao> _leitura = new();
+    private string _aba = "email";
     private string? _chave, _nome, _cidade, _fNome;
     private DateOnly? _fData;
     private ResultadoDaAcao? _rPix, _rFeriado;
 
-    protected override Task OnInitializedAsync() => CarregarAsync();
+    protected override Task OnInitializedAsync()
+    {
+        if (AbaNaUrl is "pix" or "feriados") _aba = AbaNaUrl;
+        return CarregarAsync();
+    }
 
     private async Task CarregarAsync()
     {
