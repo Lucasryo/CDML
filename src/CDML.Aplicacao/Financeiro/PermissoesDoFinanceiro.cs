@@ -1,3 +1,6 @@
+using System.Reflection;
+using CDML.Dominio.Acesso;
+
 namespace CDML.Aplicacao.Financeiro;
 
 /// <summary>
@@ -8,55 +11,79 @@ namespace CDML.Aplicacao.Financeiro;
 public static class PermissoesDoFinanceiro
 {
     /// <summary>Ver painel, listas, relatórios e detalhes.</summary>
+    [Permissao("Financeiro", "ver", PerfisDePartida = PerfilDePartida.Financeiro | PerfilDePartida.Faturamento)]
     public const string Ver = "Financeiro.Ver";
 
     /// <summary>Lançar e alterar contas a receber e a pagar (títulos), anexar comprovantes.</summary>
+    [Permissao("Contas a receber e a pagar", "lançar", PerfisDePartida = PerfilDePartida.Financeiro)]
     public const string Lancar = "Financeiro.Lancar";
 
     /// <summary>Registrar recebimento (baixa de conta a receber) e emitir recibo.</summary>
+    [Permissao("Contas a receber", "receber", PerfisDePartida = PerfilDePartida.Financeiro | PerfilDePartida.Faturamento)]
     public const string Receber = "Financeiro.Receber";
 
     /// <summary>Registrar pagamento (baixa de conta a pagar), transferência e tarifa.</summary>
+    [Permissao("Contas a pagar", "pagar", PerfisDePartida = PerfilDePartida.Financeiro)]
     public const string Pagar = "Financeiro.Pagar";
 
     /// <summary>Estornar movimento e cancelar título. Pelo contexto da cliente, do gestor.</summary>
+    [Permissao("Contas a receber e a pagar", "estornar")]
     public const string Estornar = "Financeiro.Estornar";
 
     /// <summary>Aprovar ou recusar pagamento acima da alçada.</summary>
+    [Permissao("Contas a pagar", "aprovar acima da alçada")]
     public const string Aprovar = "Financeiro.Aprovar";
 
     /// <summary>Operar o próprio caixa: abrir, sangria, suprimento, fechar.</summary>
+    [Permissao("Caixa do dia", "operar o próprio caixa", PerfisDePartida = PerfilDePartida.Financeiro | PerfilDePartida.Faturamento)]
     public const string OperarCaixa = "Financeiro.OperarCaixa";
 
     /// <summary>Reabrir caixa fechado (de qualquer operador).</summary>
+    [Permissao("Caixa do dia", "reabrir caixa")]
     public const string ReabrirCaixa = "Financeiro.ReabrirCaixa";
 
     /// <summary>Fechar o mês.</summary>
+    [Permissao("Fechamento do mês", "fechar")]
     public const string FecharMes = "Financeiro.FecharMes";
 
     /// <summary>Reabrir mês fechado. Só o gestor.</summary>
+    [Permissao("Fechamento do mês", "reabrir")]
     public const string ReabrirMes = "Financeiro.ReabrirMes";
 
     /// <summary>Importar extrato e conciliar.</summary>
+    [Permissao("Conciliação", "importar extrato e conciliar", PerfisDePartida = PerfilDePartida.Financeiro)]
     public const string Conciliar = "Financeiro.Conciliar";
 
     /// <summary>Configurar o financeiro: alçada, PIX e recibo, recorrências, plano de contas.</summary>
+    [Permissao("Configuração do financeiro", "configurar")]
     public const string Configurar = "Financeiro.Configurar";
 
     /// <summary>Gerar o pacote do contador e exportar planilhas.</summary>
+    [Permissao("Fechamento do mês", "pacote do contador e exportações", PerfisDePartida = PerfilDePartida.Financeiro)]
     public const string Exportar = "Financeiro.Exportar";
 
     /// <summary>Criar e alterar cadastros de contrapartes (paciente, convênio, fornecedor…).</summary>
+    [Permissao("Cadastros", "criar e alterar", PerfisDePartida = PerfilDePartida.Financeiro | PerfilDePartida.Faturamento)]
     public const string EditarCadastros = "Cadastros.Editar";
 
     public static IReadOnlyList<string> Todas { get; } =
         [Ver, Lancar, Receber, Pagar, Estornar, Aprovar, OperarCaixa, ReabrirCaixa, FecharMes, ReabrirMes, Conciliar, Configurar, Exportar, EditarCadastros];
 
-    /// <summary>Sugestão de partida para os três perfis do contexto da cliente (o gestor muda por usuário).</summary>
+    /// <summary>
+    /// Os perfis de partida, lidos dos atributos acima (a fonte única que o catálogo de acessos também lê).
+    /// Serve aos testes e a quem precisar da lista; quem decide depois da primeira partida é o gestor.
+    /// </summary>
     public static IReadOnlyDictionary<string, IReadOnlyList<string>> SugestaoPorPerfil { get; } = new Dictionary<string, IReadOnlyList<string>>
     {
         ["Gestor"] = Todas,
-        ["Financeiro"] = [Ver, Lancar, Receber, Pagar, OperarCaixa, Conciliar, Exportar, EditarCadastros],
-        ["Faturamento"] = [Ver, Receber, OperarCaixa, EditarCadastros],
+        ["Financeiro"] = DoPerfil(PerfilDePartida.Financeiro),
+        ["Faturamento"] = DoPerfil(PerfilDePartida.Faturamento),
     };
+
+    private static string[] DoPerfil(PerfilDePartida perfil) =>
+        typeof(PermissoesDoFinanceiro).GetFields(BindingFlags.Public | BindingFlags.Static)
+            .Select(c => (Codigo: c.GetRawConstantValue() as string, Atributo: c.GetCustomAttribute<PermissaoAttribute>()))
+            .Where(x => x.Codigo is not null && x.Atributo is not null && x.Atributo.PerfisDePartida.HasFlag(perfil))
+            .Select(x => x.Codigo!)
+            .ToArray();
 }
