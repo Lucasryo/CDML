@@ -11,10 +11,10 @@
     <link rel="preload" href="fontes/inter-var.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="css/tokens.css" />
     <link rel="stylesheet" href="css/componentes.css" />
-    <HeadOutlet @rendermode="InteractiveServer" />
+    <HeadOutlet @rendermode="CDML.Web.Entrada.ModoDasTelasDeEntrada.Para(HttpContext)" />
 </head>
 <body>
-    <Routes @rendermode="InteractiveServer" />
+    <Routes @rendermode="CDML.Web.Entrada.ModoDasTelasDeEntrada.Para(HttpContext)" />
     <script src="js/cdml.js"></script>
     <script src="_framework/blazor.web.js"></script>
 </body>
