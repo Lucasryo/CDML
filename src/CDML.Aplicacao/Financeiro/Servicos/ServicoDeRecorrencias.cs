@@ -228,7 +228,8 @@ public sealed class ServicoDeConfiguracaoDoFinanceiro(IDadosDoFinanceiro dados, 
         ExigirVer();
         var c = await ConfiguracaoAsync(ct).ConfigureAwait(false);
         return new ConfiguracaoDoFinanceiroVista(c.LimiteDeAprovacao, c.ChavePix, c.NomeDoRecebedor, c.CidadeDoRecebedor, c.DocumentoDoRecebedor, c.EnderecoNoRecibo,
-            c.ToleranciaDeDiasNaConciliacao, c.HorizonteDeRecorrenciaEmMeses, c.PixConfigurado, c.AlteradaEm, c.AlteradaPorNome, c.LimitesDasFaixasDeAtraso);
+            c.ToleranciaDeDiasNaConciliacao, c.HorizonteDeRecorrenciaEmMeses, c.PixConfigurado, c.AlteradaEm, c.AlteradaPorNome, c.LimitesDasFaixasDeAtraso,
+            c.NomeDaClinica, c.RazaoSocial, c.TelefoneDaClinica);
     }
 
     public Task<Resultado> SalvarAsync(DadosDaConfiguracaoDoFinanceiro dados, CancellationToken ct = default) =>
@@ -240,6 +241,7 @@ public sealed class ServicoDeConfiguracaoDoFinanceiro(IDadosDoFinanceiro dados, 
             c.DefinirLimiteDeAprovacao(dados.LimiteDeAprovacao);
             c.DefinirRecebedor(dados.ChavePix, dados.NomeDoRecebedor, dados.CidadeDoRecebedor, dados.DocumentoDoRecebedor, dados.EnderecoNoRecibo);
             c.DefinirConciliacaoERecorrencia(dados.ToleranciaDeDiasNaConciliacao, dados.HorizonteDeRecorrenciaEmMeses);
+            c.DefinirClinica(dados.NomeDaClinica, dados.RazaoSocial, dados.TelefoneDaClinica);
             if (dados.LimitesDasFaixasDeAtraso is { } limites)
             {
                 c.DefinirFaixasDeAtraso(limites);

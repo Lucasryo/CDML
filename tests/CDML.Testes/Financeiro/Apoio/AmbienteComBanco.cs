@@ -86,6 +86,9 @@ public sealed class AmbienteComBanco : IAsyncDisposable
         return escopo.ServiceProvider.GetRequiredService<T>();
     }
 
+    /// <summary>Fábrica de escopos, para testar tarefas em segundo plano com os serviços reais.</summary>
+    public IServiceScopeFactory Escopos => _provedor.GetRequiredService<IServiceScopeFactory>();
+
     /// <summary>Banco direto, para conferir o que foi gravado.</summary>
     public BancoCdml Banco() => Servico<BancoCdml>();
 

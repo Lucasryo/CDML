@@ -490,7 +490,10 @@ public sealed record ConfiguracaoDoFinanceiroVista(
     bool PixConfigurado,
     DateTimeOffset? AlteradaEm,
     string? AlteradaPor,
-    IReadOnlyList<int> LimitesDasFaixasDeAtraso);
+    IReadOnlyList<int> LimitesDasFaixasDeAtraso,
+    string? NomeDaClinica,
+    string? RazaoSocial,
+    string? TelefoneDaClinica);
 
 public sealed record DadosDaConfiguracaoDoFinanceiro(
     decimal? LimiteDeAprovacao,
@@ -501,7 +504,10 @@ public sealed record DadosDaConfiguracaoDoFinanceiro(
     string? EnderecoNoRecibo,
     int ToleranciaDeDiasNaConciliacao = 3,
     int HorizonteDeRecorrenciaEmMeses = 3,
-    IReadOnlyList<int>? LimitesDasFaixasDeAtraso = null);
+    IReadOnlyList<int>? LimitesDasFaixasDeAtraso = null,
+    string? NomeDaClinica = null,
+    string? RazaoSocial = null,
+    string? TelefoneDaClinica = null);
 
 public interface IServicoDeConfiguracaoDoFinanceiro
 {
