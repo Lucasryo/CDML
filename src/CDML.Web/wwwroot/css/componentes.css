@@ -598,3 +598,12 @@ h1[tabindex="-1"]:focus { outline: none; }
 
 /* Texto de mensagem com quebras de linha preservadas (prévia da régua). */
 .pre-linha { white-space: pre-line; }
+
+/* Campo dentro de uma célula de tabela: o rótulo existe para o leitor de tela; o cabeçalho da coluna faz o papel visual. */
+.campo--celula { margin: var(--esp-4) 0; }
+.campo--celula > .rotulo, .campo--sem-rotulo > .rotulo { position: absolute; width: var(--traco-1); height: var(--traco-1); overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.tabela--conferencia tbody th[scope="row"] { background: none; font-size: var(--texto-14); line-height: var(--linha-14); font-weight: var(--peso-normal); color: var(--cor-texto); }
+.tabela--conferencia td, .tabela--conferencia th { height: var(--controle-48); }
+.tabela--conferencia tfoot th, .tabela--conferencia tfoot td { background: var(--cor-superficie-2); font-weight: var(--peso-medio); }
+/* Seletor de mês no alto da página (fechamento, pacote do contador). */
+.campo--mes { max-width: var(--larg-320); }

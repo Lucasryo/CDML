@@ -1,4 +1,7 @@
 @page "/receber"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(P.Ver)]
+@using P = CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
 @inject IContasAReceber Servico
 @inject ICadastros Cadastros
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
@@ -10,7 +13,7 @@
 <PageTitle>Contas a receber · CDML</PageTitle>
 <CabecalhoDaPagina Titulo="Contas a receber" Serve="Títulos a receber de pacientes, convênios e outras receitas. A situação muda a cada recebimento registrado.">
     <Acoes>
-        <Botao Icone="mais" OnClick="AbrirNovo" data-acao="nova">Nova conta a receber</Botao>
+        @if (Usuario.Pode(P.Lancar)) {<Botao Icone="mais" OnClick="AbrirNovo" data-acao="nova">Nova conta a receber</Botao>}
         <Botao Tipo="principal" Icone="receber" Desabilitado="@(_selecionado is null || _selecionado.Saldo <= 0)"
                Dica="@(_selecionado is null ? "Selecione um título na lista" : null)" OnClick="AbrirBaixa" data-acao="receber">Registrar recebimento</Botao>
     </Acoes>
@@ -38,7 +41,7 @@
         if (lista.TotalNaClinica == 0)
         {
             <EstadoVazio Titulo="Nenhuma conta a receber" Texto="As contas a receber nascem do atendimento particular, do lote de convênio entregue ou do lançamento à mão.">
-                <Acoes><Botao Tipo="principal" Icone="mais" OnClick="AbrirNovo">Nova conta a receber</Botao></Acoes>
+                <Acoes>@if (Usuario.Pode(P.Lancar)) {<Botao Tipo="principal" Icone="mais" OnClick="AbrirNovo">Nova conta a receber</Botao>}</Acoes>
             </EstadoVazio>
             break;
         }
@@ -83,7 +86,7 @@
                         </div>
                     }
                     <div class="pilha g-8">
-                        @if (t.Saldo > 0) {<Botao Tipo="principal" Largo="true" OnClick="AbrirBaixa">Registrar recebimento</Botao>}
+                        @if (t.Saldo > 0 && Usuario.Pode(P.Receber)) {<Botao Tipo="principal" Largo="true" OnClick="AbrirBaixa">Registrar recebimento</Botao>}
                         <Botao Tipo="texto" Largo="true" OnClick="AbrirReciboAsync" data-acao="recibo">@(t.Recebido > 0 ? "Recibo" : "Recibo com PIX para cobrar")</Botao>
                     </div>
                 </div>

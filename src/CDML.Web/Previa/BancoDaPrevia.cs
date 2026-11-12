@@ -37,9 +37,13 @@ public sealed class BancoDaPrevia
     public decimal SaldoInicialDoCaixa { get; set; }
     public decimal? ContadoNoFechamento { get; set; }
     public string? JustificativaDoCaixa { get; set; }
-    public HashSet<(int Ano, int Mes)> MesesFechados { get; } = [];
+    public HashSet<(int Ano, int Mes)> MesesFechados { get; } = [(2026, 8), (2026, 9)];
     public ChavePixDaClinica Pix { get; set; } = new("financeiro@clinicacdml.exemplo", "CLINICA CDML", "SAO PAULO");
-    public List<FeriadoMunicipal> Feriados { get; } = [];
+    public List<FeriadoNaTela> Feriados { get; } = [];
+
+    /// <summary>Dados fictícios da clínica; razão social e CNPJ em branco para mostrar a pendência (CDC art. 42-A).</summary>
+    public DadosDaClinica Clinica { get; set; } = new(null, "Clínica CDML", null, "Rua das Amostras, 100 · Centro · Cidade Exemplo", "(00) 0000-0000");
+
     /// <summary>A régua de cobrança da prévia: as classes REAIS da régua sobre portas em memória (PreviaDaRegua.cs).</summary>
     public MundoDaReguaNaPrevia Regua { get; private set; } = null!;
 
@@ -156,8 +160,16 @@ public sealed class BancoDaPrevia
         Par(-1, "PAG BOLETO 34191.79001", -478.35m, EstadoDoPar.SemPar);
 
         MovimentosDoCaixa.Clear();
-        Feriados.Add(new(Guid.NewGuid(), new DateOnly(Hoje.Year, 1, 25), "Aniversário da cidade"));
-        Feriados.Add(new(Guid.NewGuid(), new DateOnly(Hoje.Year, 11, 20), "Dia da Consciência Negra (municipal)"));
+        Feriados.AddRange(
+        [
+            new(null, new DateOnly(Hoje.Year, 11, 15), "Proclamação da República", TipoDeFeriado.Nacional),
+            new(null, new DateOnly(Hoje.Year, 11, 20), "Dia Nacional de Zumbi e da Consciência Negra", TipoDeFeriado.Nacional),
+            new(null, new DateOnly(Hoje.Year, 12, 25), "Natal", TipoDeFeriado.Nacional),
+            new(null, new DateOnly(Hoje.Year + 1, 1, 1), "Confraternização Universal", TipoDeFeriado.Nacional),
+            new(Guid.NewGuid(), new DateOnly(Hoje.Year, 12, 8), "Padroeira do município (exemplo)", TipoDeFeriado.Municipal),
+            new(Guid.NewGuid(), new DateOnly(Hoje.Year + 1, 1, 25), "Aniversário da cidade (exemplo)", TipoDeFeriado.Municipal),
+            new(Guid.NewGuid(), new DateOnly(Hoje.Year + 1, 4, 23), "Data estadual (exemplo)", TipoDeFeriado.Estadual),
+        ]);
 
         Regua = new MundoDaReguaNaPrevia(Hoje, Agora);
     }

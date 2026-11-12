@@ -1,4 +1,6 @@
 @page "/previsao"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(P.Ver)]
+@using P = CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro
 @inject IFluxoDeCaixa Servico
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject ILogger<Previsao> Log

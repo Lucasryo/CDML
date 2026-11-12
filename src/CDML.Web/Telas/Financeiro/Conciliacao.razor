@@ -1,4 +1,6 @@
 @page "/conciliacao"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(P.Conciliar)]
+@using P = CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro
 @using CDML.Aplicacao.Portas
 @inject IConciliacao Servico
 @inject ICadastros Cadastros

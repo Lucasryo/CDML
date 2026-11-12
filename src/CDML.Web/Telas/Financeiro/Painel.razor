@@ -1,4 +1,6 @@
 @page "/"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(P.Ver)]
+@using P = CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro
 @inject IPainelFinanceiro Servico
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject ILogger<Painel> Log

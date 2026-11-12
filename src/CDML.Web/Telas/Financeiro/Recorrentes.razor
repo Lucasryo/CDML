@@ -1,4 +1,7 @@
 @page "/recorrentes"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(P.Ver)]
+@using P = CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
 @inject IContasAPagar Servico
 @inject ICadastros Cadastros
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
@@ -8,7 +11,7 @@
 
 <PageTitle>Contas recorrentes · CDML</PageTitle>
 <CabecalhoDaPagina Titulo="Contas recorrentes" Serve="Despesas que se repetem. Cada uma é lançada sozinha no período, em aberto, para conferência e pagamento.">
-    <Acoes><Botao Tipo="principal" Icone="mais" OnClick="AbrirRecorrenteAsync" data-acao="nova-recorrente">Nova conta recorrente</Botao></Acoes>
+    <Acoes>@if (Usuario.Pode(P.Lancar)) {<Botao Tipo="principal" Icone="mais" OnClick="AbrirRecorrenteAsync" data-acao="nova-recorrente">Nova conta recorrente</Botao>}</Acoes>
 </CabecalhoDaPagina>
 
 @switch (_recorrentes.Estado)
@@ -21,7 +24,7 @@
         break;
     case EstadoDaLeitura.Vazio:
         <EstadoVazio Titulo="Nenhuma conta recorrente" Texto="Aluguel, internet e honorários que se repetem entram aqui uma vez e são lançados sozinhos todo mês.">
-            <Acoes><Botao Tipo="principal" Icone="mais" OnClick="AbrirRecorrenteAsync">Nova conta recorrente</Botao></Acoes>
+            <Acoes>@if (Usuario.Pode(P.Lancar)) {<Botao Tipo="principal" Icone="mais" OnClick="AbrirRecorrenteAsync">Nova conta recorrente</Botao>}</Acoes>
         </EstadoVazio>
         break;
     default:
@@ -34,7 +37,7 @@
                 <td class="num">@(r.Ativa ? Formato.Data(r.ProximoLancamento) : "–")</td>
                 <td><Selo Texto="@(r.Ativa ? "Ativa" : "Pausada")" Tipo="@(r.Ativa ? "sucesso" : "")" /></td>
                 <td class="num"><Valor Quantia="-r.Valor" /></td>
-                <td class="col-acao"><Botao Tipo="texto" Compacto="true" OnClick="() => PausarAsync(r)">@(r.Ativa ? "Pausar" : "Reativar")</Botao></td>
+                <td class="col-acao">@if (Usuario.Pode(P.Lancar)) {<Botao Tipo="texto" Compacto="true" OnClick="() => PausarAsync(r)">@(r.Ativa ? "Pausar" : "Reativar")</Botao>}</td>
             </Linha>
             <Total><td colspan="5">Por mês, das ativas</td><td class="num"><Valor Quantia="-_recorrentes.Dado!.Where(r => r.Ativa && r.Frequencia == FrequenciaDaRecorrencia.Mensal).Sum(r => r.Valor)" Tamanho="medio" /></td><td></td></Total>
         </TabelaExtrato>

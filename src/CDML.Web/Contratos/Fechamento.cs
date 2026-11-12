@@ -12,8 +12,13 @@ public enum EstadoDoMes
 public sealed record FechamentoDoMes(int Ano, int Mes, EstadoDoMes Estado, IReadOnlyList<ItemDoFechamento> Itens, string? FechadoPor, DateTimeOffset? FechadoEm,
     IReadOnlyList<string> ConteudoDoPacote);
 
+/// <summary>Um mês na lista de meses: aberto ou fechado, e por quem e quando.</summary>
+public sealed record MesNaTela(int Ano, int Mes, bool Fechado, string? FechadoPor, DateTimeOffset? FechadoEm);
+
 public interface IFechamentoDoMes
 {
+    /// <summary>Os últimos 12 meses, do mais recente ao mais antigo.</summary>
+    Task<IReadOnlyList<MesNaTela>> MesesAsync(CancellationToken ct = default);
     Task<FechamentoDoMes> LerAsync(int ano, int mes, CancellationToken ct = default);
     Task<ResultadoDaAcao> FecharAsync(int ano, int mes, CancellationToken ct = default);
     Task<ResultadoDaAcao> ReabrirAsync(int ano, int mes, string? motivo, CancellationToken ct = default);
