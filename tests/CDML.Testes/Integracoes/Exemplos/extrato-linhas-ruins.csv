@@ -1,0 +1,9 @@
+Data;Descrição;Entrada;Saída
+01/10/2026;Boa;100,00;
+32/10/2026;Data impossível;10,00;
+
+02/10/2026;Valor ruim;dez reais;
+03/10/2026;Os dois;10,00;5,00
+04/10/2026;Sem valor;;
+05/10/2026;Boa saída;;-40,00
+;Sem data;1,00;

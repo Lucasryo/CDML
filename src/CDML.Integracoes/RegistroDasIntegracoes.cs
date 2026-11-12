@@ -3,6 +3,7 @@ using CDML.Aplicacao.Portas;
 using CDML.Integracoes.Calendario;
 using CDML.Integracoes.Cnpj;
 using CDML.Integracoes.Email;
+using CDML.Integracoes.Extrato;
 using CDML.Integracoes.Pix;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -22,6 +23,11 @@ public static class RegistroDasIntegracoes
         servicos.AddScoped<ICalendarioDeDiasUteis, CalendarioBancario>();
 
         servicos.AddSingleton<IGeradorDePix, GeradorDePixEstatico>();
+
+        // Extrato: o mesmo objeto lê o arquivo e sugere o mapeamento da planilha.
+        servicos.AddSingleton<ImportadorDeExtrato>();
+        servicos.AddSingleton<IImportadorDeExtrato>(sp => sp.GetRequiredService<ImportadorDeExtrato>());
+        servicos.AddSingleton<ISugestaoDeMapeamento>(sp => sp.GetRequiredService<ImportadorDeExtrato>());
 
         RegistrarCnpj(servicos, configuracao);
         RegistrarEmail(servicos, configuracao);
