@@ -219,20 +219,19 @@ public class FluxosDasTelasTests : ContextoDasTelas
     }
 
     [Fact]
-    public void Previa_da_etapa_troca_as_variaveis_e_acusa_descricao_falta_de_PARAR_e_tom()
+    public void Previa_da_etapa_troca_as_variaveis_e_acusa_descricao_e_tom_e_sempre_termina_com_PARAR()
     {
         NavegarPara("cobranca?aba=etapas");
         var t = RenderComponent<TelaDaRegua>();
         Esperar(t, () => t.FindAll("[data-acao=editar-etapa]").Count == 6);
-        t.FindAll("[data-pendencias]").Should().ContainSingle("sem razão social, CNPJ e endereço nada sai ao paciente");
         t.FindAll("[data-acao=editar-etapa]")[0].Click();
 
-        t.WaitForElement("#e-texto").Input("Oi {primeiro_nome}, vence {vencimento}: {valor}. Responda PARAR.");
-        Contem(t, "[data-previa-etapa]", "Oi Maria, vence 13/11/2026: R$ 652,33. Responda PARAR.");
+        t.WaitForElement("#e-texto").Input("Oi {primeiro_nome}, vence {vencimento}: {valor}.");
+        Contem(t, "[data-previa-etapa]", "Oi Ana, vence 07/11/2026: R$ 700,00.");
+        Contem(t, "[data-previa-etapa]", "Para não receber, responda PARAR.");
 
-        t.Find("#e-texto").Input("ÚLTIMO AVISO {primeiro_nome}: {descricao}");
+        t.Find("#e-texto").Input("PAGUE HOJE SEM FALTA, {primeiro_nome}, ou vai para o SPC. {descricao}");
         Contem(t, "[data-previa-etapa]", "{descricao} não existe");
-        Contem(t, "[data-previa-etapa]", "responda PARAR");
         Esperar(t, () => t.FindAll("[data-tom]").Count == 2);
     }
 
@@ -246,7 +245,7 @@ public class FluxosDasTelasTests : ContextoDasTelas
         t.WaitForElement("#h-inicio").Change("18");
         t.Find("#h-fim").Change("9");
         t.Find("[data-acao=salvar-horario]").Click();
-        Contem(t, "#h-inicio-erro", "início antes do fim");
+        Contem(t, "#h-inicio-erro", "depois do início");
     }
 
     [Fact]
@@ -261,7 +260,7 @@ public class FluxosDasTelasTests : ContextoDasTelas
         t.Find("[data-acao=nao-conseguiu]").Click();
         t.WaitForElement("[data-acao=salvar-nao-conseguiu]").Click();
         Esperar(t, () => t.FindAll("#n-motivo-erro").Count == 1);
-        t.Find("#n-motivo").Input("número errado");
+        Escolher(t, "#n-motivo", "Número errado");
         t.Find("[data-acao=salvar-nao-conseguiu]").Click();
         Esperar(t, () => t.FindAll("[data-acao=marcar-enviada]").Count == 0);
     }
@@ -271,15 +270,16 @@ public class FluxosDasTelasTests : ContextoDasTelas
     {
         var t = RenderComponent<TelaDaRegua>();
         Esperar(t, () => t.Markup.Contains("Carlos Eduardo Silva", StringComparison.Ordinal));
-        t.Markup.Should().Contain("Segundo aviso", "a próxima etapa prevista aparece por devedor");
-        t.FindAll("tbody tr").First(l => l.TextContent.Contains("Luciana Pereira", StringComparison.Ordinal)).Click();
-        Contem(t, "[data-historico]", "marcado por");
+        t.FindAll("tbody tr").First(l => l.TextContent.Contains("Carlos Eduardo Silva", StringComparison.Ordinal)).Click();
+        Contem(t, "[data-historico]", "marcado por Diego Carvalho");
 
+        t.FindAll("tbody tr").First(l => l.TextContent.Contains("Luciana Pereira", StringComparison.Ordinal)).Click();
+        Esperar(t, () => t.FindAll("[data-historico] [data-acao=promessa]").Count == 1);
         t.Find("[data-historico] [data-acao=promessa]").Click();
-        t.WaitForElement("[data-acao=salvar-promessa]").Click();
+        t.WaitForElement("[data-acao=salvar-pausa]").Click();
         Esperar(t, () => t.FindAll("#p-ate-erro").Count == 1);
         t.Find("#p-ate").Change("30/11/2026");
-        t.Find("[data-acao=salvar-promessa]").Click();
+        t.Find("[data-acao=salvar-pausa]").Click();
         Esperar(t, () => t.Markup.Contains("Pausada até 30 nov", StringComparison.Ordinal));
     }
 

@@ -83,6 +83,6 @@ public sealed class ReguaSobreOServicoTests
     {
         var (_, tela) = Montar();
 
-        (await tela.MarcarNaoConseguiuAsync(Guid.NewGuid(), "  ")).Erro("Motivo").Should().NotBeNull();
+        (await tela.MarcarNaoConseguiuAsync(Guid.NewGuid(), Guid.NewGuid(), "  ")).Erro("Motivo").Should().NotBeNull();
     }
 }
