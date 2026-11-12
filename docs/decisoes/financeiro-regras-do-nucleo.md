@@ -84,6 +84,14 @@ Recusa exige motivo e bloqueia até nova aprovação.
 - O extrato é guardado como veio: o arquivo original no armazenamento e cada linha como registro,
   com chave de duplicidade única por conta (identificador do banco, ou impressão de data + valor +
   descrição + documento com a ordem da repetição no arquivo).
+- Regra combinada com as integrações (b6b14d7): o sinal do valor manda (positivo entra, negativo
+  sai); com identificador do banco, a chave é (conta, identificador), e FITID repetido chega como
+  `X`, `X#2`… e são linhas distintas; sem identificador, a chave é a impressão de (data, valor,
+  descrição normalizada, documento) mais a **ordem entre as linhas iguais do mesmo dia**. Contar a
+  ordem só entre as iguais (e não entre todas as do dia) mantém a chave estável quando um arquivo
+  começa ou termina no meio do dia. A conta financeira é sempre escolhida antes (é parâmetro da
+  importação), também para extrato de cartão que chega sem banco/agência/conta. Teste: reimportar e
+  período sobreposto não duplicam nenhuma linha.
 - Sugestão de par: **mesmo valor ao centavo**, data dentro da folga configurada (padrão 3 dias),
   nome parecido desempata; cada lançamento é sugerido a uma linha só (maior pontuação primeiro).
   "Confirmar as sugeridas" só confirma as fortes (≥ 70 pontos e sem concorrente).

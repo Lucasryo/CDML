@@ -130,16 +130,53 @@ public class DocumentoFiscalTests
 public class FaixasDeAtrasoTests
 {
     [Fact]
-    public void Padrao_do_mockup_e_limites_invalidos_recusados()
+    public void Padrao_do_mockup_comeca_em_1_sem_buraco_nem_sobreposicao()
     {
-        FaixasDeAtraso.Montar(FaixasDeAtraso.Padrao).Select(f => f.Rotulo).Should().Equal("1 a 5 dias", "6 a 15 dias", "16 a 30 dias", "31 a 60 dias", "Acima de 60 dias");
-        var faixas = FaixasDeAtraso.Montar([5, 15]);
-        faixas[0].Contem(1).Should().BeTrue();
-        faixas[0].Contem(6).Should().BeFalse();
-        faixas[^1].Contem(400).Should().BeTrue();
-        var decrescente = () => FaixasDeAtraso.Validar([30, 10]);
+        var f = FaixasDeAtraso.Padrao;
+        f.Faixas.Select(x => x.Nome).Should().Equal("1 a 5 dias", "6 a 15 dias", "16 a 30 dias", "31 a 60 dias", "Acima de 60 dias");
+        f.Faixas[0].DeDias.Should().Be(1);
+        for (var i = 1; i < f.Faixas.Count; i++)
+        {
+            f.Faixas[i].DeDias.Should().Be(f.Faixas[i - 1].AteDias!.Value + 1, "cada faixa começa no dia seguinte ao fim da anterior");
+        }
+
+        Enumerable.Range(1, 400).Should().OnlyContain(d => f.Faixas.Count(x => x.Contem(d)) == 1);
+        f.FaixaDe(5).Nome.Should().Be("1 a 5 dias");
+        f.FaixaDe(61).Nome.Should().Be("Acima de 60 dias");
+        var hoje = () => f.FaixaDe(0);
+        hoje.Should().Throw<RegraVioladaException>().WithMessage("*não está em atraso*");
+    }
+
+    [Fact]
+    public void Limites_fora_de_ordem_repetidos_ou_vazios_sao_recusados_com_o_campo()
+    {
+        var decrescente = () => new FaixasDeAtraso([30, 10]);
         decrescente.Should().Throw<RegraVioladaException>().Which.Campo.Should().Be("faixasDeAtraso");
-        var vazia = () => FaixasDeAtraso.Validar([]);
+        var repetido = () => new FaixasDeAtraso([5, 5]);
+        repetido.Should().Throw<RegraVioladaException>();
+        var vazia = () => new FaixasDeAtraso([]);
         vazia.Should().Throw<RegraVioladaException>();
+        new FaixasDeAtraso([1, 7]).Faixas.Select(x => x.Nome).Should().Equal("1 dia", "2 a 7 dias", "Acima de 7 dias");
+    }
+}
+
+public class CnpjAlfanumericoVetoresTests
+{
+    [Theory]
+    [InlineData("12ABC34501DE", "35")]
+    [InlineData("000000000001", "91")]
+    [InlineData("A1B2C3D40001", "93")]
+    [InlineData("ZX9K7Q2M0A1B", "52")]
+    [InlineData("AA3456780003", "86")]
+    public void Digitos_conferem_com_os_vetores_da_pesquisa(string raiz, string dv)
+    {
+        DocumentoFiscal.CompletarCnpj(raiz).Should().Be(raiz + dv);
+        DocumentoFiscal.CnpjValido(raiz + dv).Should().BeTrue();
+    }
+
+    [Fact]
+    public void Exemplo_com_digito_errado_do_FAQ_e_recusado()
+    {
+        DocumentoFiscal.CnpjValido("AA345678000329").Should().BeFalse();
     }
 }

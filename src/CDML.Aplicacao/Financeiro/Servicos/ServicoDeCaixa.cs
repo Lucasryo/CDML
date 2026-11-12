@@ -92,7 +92,7 @@ public sealed class ServicoDeCaixa(IDadosDoFinanceiro dados, IUsuarioAtual usuar
                 throw new RegraVioladaException("Há outro caixa aberto nesta gaveta: ele precisa ser fechado antes.", "caixa");
             }
 
-            await ConferirPeriodoAsync(DateOnly.FromDateTime(sessao.FechadaEm!.Value.DateTime), "data", ct).ConfigureAwait(false);
+            await ConferirPeriodoAsync(DiaEmBrasilia.De(sessao.FechadaEm!.Value), "data", ct).ConfigureAwait(false);
             sessao.Reabrir(motivo, Autor, Agora);
             Auditar("caixa.reaberto", nameof(SessaoDeCaixa), sessao.Id, $"Caixa de {sessao.OperadorNome} reaberto", motivo);
             await Dados.SalvarAsync(ct).ConfigureAwait(false);

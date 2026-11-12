@@ -262,3 +262,14 @@ public class ConciliacaoNoDominioTests
         r.Serve("PIX RECEBIDO", -89.90m).Should().BeFalse();
     }
 }
+
+public class DiaEmBrasiliaTests
+{
+    [Fact]
+    public void Onze_e_meia_da_noite_em_Brasilia_continua_no_mesmo_dia_mesmo_vindo_em_UTC()
+    {
+        var utc = new DateTimeOffset(2026, 11, 1, 2, 30, 0, TimeSpan.Zero);
+        DiaEmBrasilia.De(utc).Should().Be(new DateOnly(2026, 10, 31));
+        DiaEmBrasilia.De(new DateTimeOffset(2026, 10, 31, 23, 30, 0, TimeSpan.FromHours(-3))).Should().Be(new DateOnly(2026, 10, 31));
+    }
+}
