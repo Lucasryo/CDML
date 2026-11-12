@@ -29,7 +29,8 @@ public sealed class PainelSobreOMotor(IConsultasDoFinanceiro consultas) : IPaine
         return new(sem,
             new(p.AReceberVencido.Valor, p.AReceberVencido.Quantidade, p.AReceberVencido.MaisAntigo, p.APagarHoje.Valor, p.APagarHoje.Quantidade,
                 p.SaldoNasContas, p.ExtratoConferidoAte, p.AReceberHoje.Valor, p.AReceberHoje.Quantidade),
-            p.ProximoPasso is null ? null : new ProximoPasso(p.ProximoPasso, null, null, null),
+            p.Passo is { } passo ? new ProximoPasso(passo.Frase, null, passo.RotuloDoBotao, Destino(passo.Tipo).Endereco is { Length: > 0 } e ? e : null)
+                : p.ProximoPasso is null ? null : new ProximoPasso(p.ProximoPasso, null, null, null),
             p.Pendencias.Select(Pendencia).ToList(),
             new(p.EntradasNoMes, p.EntradasPrevistasNoMes, previstoAteHoje, realizado, previsto, p.EntradasNoMes, p.SaidasNoMes, p.ResultadoDeCaixaNoMes),
             p.AReceberDeConvenios.Select(c => new AReceberPorOrigem(c.Nome, c.Valor, c.TemVencido)).ToList());
@@ -38,7 +39,13 @@ public sealed class PainelSobreOMotor(IConsultasDoFinanceiro consultas) : IPaine
     /// <summary>O tipo da pendência (chave do motor) diz o tom do selo e a tela que resolve.</summary>
     internal static T.Pendencia Pendencia(CDML.Aplicacao.Financeiro.Pendencia p)
     {
-        var (tom, endereco) = p.Tipo switch
+        var (tom, endereco) = Destino(p.Tipo);
+        return new(tom, p.Etiqueta, p.Frase, p.Valor, p.Acao, endereco);
+    }
+
+    /// <summary>Chave estável do motor (TiposDePendencia) → tom do selo e tela que resolve. Vale para pendência e próximo passo.</summary>
+    internal static (string Tom, string Endereco) Destino(string tipo)
+        => tipo switch
         {
             "receber-vencidas" => ("erro", "receber"),
             "pagar-vencidas" => ("erro", "pagar"),
@@ -49,8 +56,6 @@ public sealed class PainelSobreOMotor(IConsultasDoFinanceiro consultas) : IPaine
             "configurar-pix" => ("info", "configuracao/integracoes?aba=pix"),
             _ => (string.Empty, string.Empty)
         };
-        return new(tom, p.Etiqueta, p.Frase, p.Valor, p.Acao, endereco);
-    }
 }
 
 /// <summary>As contagens do menu (o que pede ação), do mesmo painel.</summary>

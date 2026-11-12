@@ -190,7 +190,10 @@ public class FluxosDasTelasTests : ContextoDasTelas
 
         t.Find("[data-acao=fechar]").Click();
         t.WaitForElement("#f-contado").Change("440,00");
-        Contem(t, ".sobreposto", "Diferença de");
+        Contem(t, ".sobreposto", "Motivo da diferença de " + Formato.Dinheiro(10m));
+        t.Find("[data-acao=confirmar-fechar]").Click();
+        Esperar(t, () => t.FindAll("#f-conferir-erro").Count == 1);   // Pix e cartão ainda não conferidos: nada vai ao motor
+        foreach (var forma in t.FindAll("[data-conferir]").Select(e => e.GetAttribute("data-conferir")).ToList()) t.Find($"[data-conferir={forma}]").Change(true);
         t.Find("[data-acao=confirmar-fechar]").Click();
         Esperar(t, () => t.FindAll("#f-motivo-erro").Count == 1);
         t.Find("#f-motivo").Input("Troco dado a mais");
@@ -281,6 +284,46 @@ public class FluxosDasTelasTests : ContextoDasTelas
         t.Find("#p-ate").Change("30/11/2026");
         t.Find("[data-acao=salvar-pausa]").Click();
         Esperar(t, () => t.Markup.Contains("Pausada até 30 nov", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Pacote_do_contador_so_sai_de_mes_fechado_e_mostra_o_que_vai_no_arquivo()
+    {
+        NavegarPara("fechamento/pacote?mes=2026-11");
+        var t = RenderComponent<TelaDoPacote>();
+        Esperar(t, () => t.FindAll("[data-so-fechado]").Count == 1);
+        t.FindAll("[data-acao=gerar-pacote]").Should().BeEmpty("novembro está em aberto");
+
+        t.Find("#pacote-mes").Change("2026-09");
+        Esperar(t, () => t.FindAll("[data-acao=gerar-pacote]").Count == 1);
+        t.Find("[data-acao=gerar-pacote]").TextContent.Should().Contain("setembro");
+        t.FindAll("[data-conteudo-pacote] li").Should().NotBeEmpty();
+    }
+
+    [Fact]
+    public void Fechamento_lista_os_meses_fechados_com_o_caminho_ao_pacote()
+    {
+        var t = RenderComponent<TelaDoFechamento>();
+        Pronto(t);
+        Contem(t, "[data-meses-fechados]", "Setembro de 2026");
+        t.Find("[data-meses-fechados] a").GetAttribute("href").Should().StartWith("fechamento/pacote?mes=");
+        t.Find("#fechamento-mes").TextContent.Should().Contain("em aberto");
+    }
+
+    [Fact]
+    public void Dados_da_clinica_com_CNPJ_incompleto_e_recusado_no_campo_e_o_modo_do_email_so_se_le()
+    {
+        NavegarPara("configuracao/integracoes?aba=clinica");
+        var t = RenderComponent<CDML.Web.Telas.Configuracao.Integracoes>();
+        Esperar(t, () => t.FindAll("#cl-cnpj").Count == 1);
+        t.Find("#cl-cnpj").Input("12.345");
+        t.Find("[data-acao=salvar-clinica]").Click();
+        Esperar(t, () => t.FindAll("#cl-cnpj-erro").Count == 1);
+        t.Find("#cl-cnpj-erro").TextContent.Should().Contain("14 números");
+
+        t.FindAll("#aba-email, .segmento").First(b => b.TextContent.Contains("E-mail", StringComparison.Ordinal)).Click();
+        Esperar(t, () => t.FindAll("[data-modo-email] input").Count == 3);
+        t.FindAll("[data-modo-email] input").Should().OnlyContain(i => i.HasAttribute("disabled"), "o modo muda no servidor, não na tela");
     }
 
     [Fact]

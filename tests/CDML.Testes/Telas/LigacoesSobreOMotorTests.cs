@@ -106,17 +106,83 @@ public sealed class LigacoesSobreOMotorTests
 
         var painel = await new PainelSobreOMotor(a.Servico<IConsultasDoFinanceiro>()).LerAsync(hoje.Year, hoje.Month);
         painel.Recebido.RealizadoAcumulado.Should().HaveCountGreaterThanOrEqualTo(2);
+        if (painel.ProximoPasso is { Acao: not null } passo) passo.Href.Should().NotBeNullOrEmpty("o botão do próximo passo leva à tela que resolve");
         var fluxo = new FluxoSobreOMotor(a.Servico<IRelatoriosDoFinanceiro>());
         (await fluxo.FluxoAsync(hoje.Year, hoje.Month)).Semanas.Should().NotBeEmpty();
         (await fluxo.ResultadoAsync(hoje.Year, hoje.Month)).Mes.Should().Be(hoje.Month);
         (await fluxo.PrevisaoAsync()).Horizontes.Select(h => h.Dias).Should().Equal(30, 60, 90);
-        (await new FechamentoSobreOMotor(a.Servico<IServicoDeFechamentoDeMes>(), a.Servico<IServicoDoPacoteDoContador>()).LerAsync(hoje.Year, hoje.Month)).Itens.Should().NotBeEmpty();
+        var fechamento = new FechamentoSobreOMotor(a.Servico<IServicoDeFechamentoDeMes>(), a.Servico<IServicoDoPacoteDoContador>());
+        var conferencia = await fechamento.LerAsync(hoje.Year, hoje.Month);
+        conferencia.Itens.Should().NotBeEmpty();
+        conferencia.ConteudoDoPacote.Should().NotBeEmpty("a página do pacote mostra o que vai no arquivo");
+        var meses = await fechamento.MesesAsync();
+        meses.Should().HaveCount(12);
+        (meses[0].Ano, meses[0].Mes).Should().Be((hoje.Year, hoje.Month), "do mais recente ao mais antigo");
         var cadastros = new CadastrosSobreOMotor(a.Servico<IServicoDeCadastrosFinanceiros>(), a.Servico<IServicoDeContrapartes>(), a.Relogio, Vazio);
         (await cadastros.ContasAsync()).Should().ContainSingle(c => c.Nome == "Banco Pioneiro");
         (await cadastros.CategoriasAsync()).Should().NotBeEmpty();
-        var integracoes = await new IntegracoesSobreOMotor(a.Servico<IServicoDeConfiguracaoDoFinanceiro>(), new ConfigurationBuilder().Build(), a.Relogio, Vazio).LerAsync();
+        var integracoes = await Integracoes(a).LerAsync();
         integracoes.Email.Configurado.Should().BeFalse("sem as variáveis do servidor, a tela diz o que falta");
-        integracoes.Email.Faltando.Should().HaveCount(2);
+        integracoes.Email.Modo.Should().Be(ModoDoEmail.Desligado);
+        integracoes.Email.ParaLigar.Should().Contain(i => i.Situacao == SituacaoDoRequisito.Falta);
+    }
+
+    [FatoComBanco]
+    public async Task Conta_recorrente_pausada_pela_tela_fica_pausada_e_reativa_sem_criar_outra()
+    {
+        await using var a = await AmbienteComBanco.CriarAsync();
+        await a.PlanoInicialAsync();
+        var credor = await a.ContraparteAsync("Imobiliária Exemplo", D.TipoDeContraparte.Fornecedor);
+        var tela = Pagar(a);
+        (await tela.CriarRecorrenteAsync(new(credor, "Aluguel da sala (exemplo)", await a.CategoriaAsync("6.01"), 3200m, 10, FrequenciaDaRecorrencia.Mensal))).Ok.Should().BeTrue();
+        var recorrente = (await tela.RecorrentesAsync()).Should().ContainSingle().Subject;
+        recorrente.Ativa.Should().BeTrue();
+
+        (await tela.PausarRecorrenteAsync(recorrente.Id, true)).Ok.Should().BeTrue();
+        (await tela.RecorrentesAsync()).Single().Ativa.Should().BeFalse("pausada aparece como pausada, não como encerrada");
+
+        var reativada = await tela.PausarRecorrenteAsync(recorrente.Id, false);
+        reativada.Ok.Should().BeTrue(reativada.Mensagem);
+        (await tela.RecorrentesAsync()).Should().ContainSingle(r => r.Id == recorrente.Id && r.Ativa, "reativar volta a mesma, sem criar outra");
+    }
+
+    private static IntegracoesSobreOMotor Integracoes(AmbienteComBanco a) =>
+        new(a.Servico<IServicoDeConfiguracaoDoFinanceiro>(), a.Servico<IServicoDeFeriadosLocais>(), new ConfigurationBuilder().Build(), a.Relogio, Vazio);
+
+    [FatoComBanco]
+    public async Task Salvar_o_PIX_nao_apaga_os_dados_da_clinica_e_salvar_a_clinica_nao_apaga_o_PIX()
+    {
+        await using var a = await AmbienteComBanco.CriarAsync();
+        var tela = Integracoes(a);
+
+        (await tela.SalvarClinicaAsync(new("Clínica Fictícia de Exemplo Ltda", "Clínica Fictícia", null, "Rua das Amostras, 100", "(00) 0000-0000"))).Ok.Should().BeTrue();
+        var pix = await tela.SalvarPixAsync(new("financeiro@exemplo.invalid", "CLINICA FICTICIA", "CIDADE EXEMPLO"));
+        pix.Ok.Should().BeTrue(pix.Mensagem);
+
+        var lido = await tela.LerAsync();
+        lido.Clinica.RazaoSocial.Should().Be("Clínica Fictícia de Exemplo Ltda", "salvar o PIX reescreve a configuração inteira e precisa levar o resto");
+        lido.Clinica.NomeDeExibicao.Should().Be("Clínica Fictícia");
+        lido.Clinica.Telefone.Should().Be("(00) 0000-0000");
+        lido.Pix.Chave.Should().Be("financeiro@exemplo.invalid");
+
+        (await tela.SalvarClinicaAsync(lido.Clinica with { Telefone = "(00) 0000-0001" })).Ok.Should().BeTrue();
+        (await tela.LerAsync()).Pix.Chave.Should().Be("financeiro@exemplo.invalid");
+    }
+
+    [FatoComBanco]
+    public async Task Feriado_municipal_cadastrado_pela_tela_aparece_na_lista_e_sai_ao_remover()
+    {
+        await using var a = await AmbienteComBanco.CriarAsync();
+        var tela = Integracoes(a);
+        var dia = a.Relogio.Hoje.AddDays(26);
+
+        (await tela.AdicionarFeriadoAsync(dia, "Padroeira (exemplo)", TipoDeFeriado.Nacional)).Erro("Tipo").Should().NotBeNull("nacional vem da lista oficial");
+        (await tela.AdicionarFeriadoAsync(dia, "Padroeira (exemplo)", TipoDeFeriado.Municipal)).Ok.Should().BeTrue();
+
+        var feriado = (await tela.LerAsync()).Feriados.Should().ContainSingle(f => f.Nome == "Padroeira (exemplo)").Subject;
+        feriado.Tipo.Should().Be(TipoDeFeriado.Municipal);
+        (await tela.RemoverFeriadoAsync(feriado.Id!.Value)).Ok.Should().BeTrue();
+        (await tela.LerAsync()).Feriados.Should().NotContain(f => f.Nome == "Padroeira (exemplo)");
     }
 
     [FatoComBanco]
