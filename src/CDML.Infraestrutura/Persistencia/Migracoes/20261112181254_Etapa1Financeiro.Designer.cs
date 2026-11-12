@@ -13,7 +13,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace CDML.Infraestrutura.Persistencia.Migracoes
 {
     [DbContext(typeof(BancoCdml))]
-    [Migration("20261112180508_Etapa1Financeiro")]
+    [Migration("20261112181254_Etapa1Financeiro")]
     partial class Etapa1Financeiro
     {
         /// <inheritdoc />
@@ -903,6 +903,10 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                         .HasPrecision(14, 2)
                         .HasColumnType("numeric(14,2)");
 
+                    b.Property<int[]>("LimitesDasFaixasDeAtraso")
+                        .IsRequired()
+                        .HasColumnType("integer[]");
+
                     b.Property<string>("NomeDoRecebedor")
                         .HasMaxLength(25)
                         .HasColumnType("character varying(25)");
@@ -1323,12 +1327,20 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<decimal>("RecebidoAntes")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)");
+
                     b.Property<string>("Referente")
                         .IsRequired()
                         .HasMaxLength(400)
                         .HasColumnType("character varying(400)");
 
                     b.Property<decimal>("Valor")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)");
+
+                    b.Property<decimal>("ValorDoTitulo")
                         .HasPrecision(14, 2)
                         .HasColumnType("numeric(14,2)");
 

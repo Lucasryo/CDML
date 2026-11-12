@@ -256,6 +256,7 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                     EnderecoNoRecibo = table.Column<string>(type: "character varying(300)", maxLength: 300, nullable: true),
                     ToleranciaDeDiasNaConciliacao = table.Column<int>(type: "integer", nullable: false),
                     HorizonteDeRecorrenciaEmMeses = table.Column<int>(type: "integer", nullable: false),
+                    LimitesDasFaixasDeAtraso = table.Column<int[]>(type: "integer[]", nullable: false),
                     AlteradaEm = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
                     AlteradaPorNome = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: true),
                     xmin = table.Column<uint>(type: "xid", rowVersion: true, nullable: false)
@@ -904,6 +905,8 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                     PagadorDocumento = table.Column<string>(type: "character varying(20)", maxLength: 20, nullable: true),
                     Referente = table.Column<string>(type: "character varying(400)", maxLength: 400, nullable: false),
                     FormaDePagamento = table.Column<string>(type: "character varying(80)", maxLength: 80, nullable: true),
+                    ValorDoTitulo = table.Column<decimal>(type: "numeric(14,2)", precision: 14, scale: 2, nullable: false),
+                    RecebidoAntes = table.Column<decimal>(type: "numeric(14,2)", precision: 14, scale: 2, nullable: false),
                     EmitidoEm = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     EmitidoPorNome = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: false)
                 },
