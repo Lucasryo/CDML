@@ -47,7 +47,7 @@
         }
         <section class="secao" aria-labelledby="conferencia">
             <div class="secao__cab"><h2 id="conferencia">@(f.Estado == EstadoDoMes.Fechado ? $"Conferência de {NomeDoMes}" : $"Antes de fechar {NomeDoMes}")</h2>
-                <span class="suave num">@(f.Itens.Count - faltam) de @f.Itens.Count itens conferidos</span></div>
+                <span class="suave num">@(f.Itens.Count - faltam) de @Formato.Quantos(f.Itens.Count, "item conferido", "itens conferidos")</span></div>
             <div class="cartao">
                 <ul class="acoes-lista">
                     @foreach (var i in f.Itens)

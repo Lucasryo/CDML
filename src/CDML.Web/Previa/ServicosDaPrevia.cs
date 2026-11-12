@@ -81,6 +81,15 @@ public sealed class PainelDaPrevia(BancoDaPrevia b) : IPainelFinanceiro
 
 public sealed class ContasAReceberDaPrevia(BancoDaPrevia b, IGeradorDePix? pix = null) : IContasAReceber
 {
+    public async Task<IReadOnlyList<SaldoDoConvenio>> PorConvenioAsync(CancellationToken ct = default)
+    {
+        await Espera.Curta(ct);
+        lock (b.Trava)
+            return b.Titulos.Where(t => t.Origem == OrigemDoTitulo.Convenio && t.Saldo > 0).GroupBy(t => t.Devedor)
+                .Select(g => new SaldoDoConvenio(null, g.Key, g.Sum(t => t.Saldo), g.Any(t => t.Situacao == SituacaoDoTitulo.Vencido)))
+                .OrderByDescending(c => c.AReceber).ToList();
+    }
+
     public async Task<ListaDeTitulos> ListarAsync(FiltroDeTitulos filtro, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(filtro);

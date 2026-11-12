@@ -46,8 +46,16 @@ public sealed record ComandoDeNovoTitulo(Guid? ContraparteId, string? Descricao,
 public sealed record ReciboDoTitulo(string Numero, string Recebedor, string? DocumentoDoRecebedor, string Pagador, string Referente,
     decimal Valor, DateOnly Data, string? PixCopiaECola, string? PixQrCodeSvg, string? MotivoSemPix);
 
+/// <summary>
+/// Uma linha de "Por convênio": o que o convênio ainda deve (saldo em aberto) e se há parcela vencida. O resto do mockup
+/// (já entrou, glosa em recurso, dias de atraso, recebido no ano) ainda não vem do motor e NÃO é inventado na tela.
+/// </summary>
+public sealed record SaldoDoConvenio(Guid? ConvenioId, string Convenio, decimal AReceber, bool TemVencido);
+
 public interface IContasAReceber
 {
+    /// <summary>Saldo em aberto por convênio, do maior para o menor.</summary>
+    Task<IReadOnlyList<SaldoDoConvenio>> PorConvenioAsync(CancellationToken ct = default);
     Task<ListaDeTitulos> ListarAsync(FiltroDeTitulos filtro, CancellationToken ct = default);
     Task<DetalheDoTitulo?> DetalheAsync(Guid id, CancellationToken ct = default);
     EfeitoDoRecebimento Simular(TituloAReceber titulo, decimal? valor);

@@ -14,6 +14,10 @@ namespace CDML.Web.Ligacoes;
 public sealed class ContasAReceberSobreOMotor(IConsultasDoFinanceiro consultas, IServicoDeMovimentos movimentos, IServicoDeTitulos titulos,
     IServicoDeRecibos recibos, IServicoDeCadastrosFinanceiros cadastros, IRelogio relogio) : IContasAReceber
 {
+    public async Task<IReadOnlyList<SaldoDoConvenio>> PorConvenioAsync(CancellationToken ct = default)
+        => (await consultas.SaldoPorContraparteAsync(NaturezaDoTitulo.Receber, CDML.Dominio.Cadastros.TipoDeContraparte.Convenio, ct))
+            .Where(c => c.Valor != 0).OrderByDescending(c => c.Valor).Select(c => new SaldoDoConvenio(c.ContraparteId, c.Nome, c.Valor, c.TemVencido)).ToList();
+
     /// <summary>Lista inteira numa página (a tela pagina); o motor já soma o saldo do filtro.</summary>
     private const int Tudo = 500;
 

@@ -16,7 +16,7 @@
         <Botao Tipo="@(_leitura.Dado is { Sugeridas: > 0 } ? "secundario" : "principal")" Icone="enviar" OnClick="AbrirImportar" data-acao="importar">Importar extrato</Botao>
         @if (_leitura.Dado is { Sugeridas: > 0 } s)
         {
-            <Botao Tipo="principal" Icone="check" OnClick="ConfirmarSugeridasAsync" data-acao="confirmar-sugeridas">Confirmar as @s.Sugeridas sugeridas</Botao>
+            <Botao Tipo="principal" Icone="check" OnClick="ConfirmarSugeridasAsync" data-acao="confirmar-sugeridas">@(s.Sugeridas == 1 ? "Confirmar a sugerida" : $"Confirmar as {s.Sugeridas} sugeridas")</Botao>
         }
     </Acoes>
 </CabecalhoDaPagina>
@@ -41,7 +41,7 @@
             break;
         }
         <FaixaDeIndicadores>
-            <Indicador Rotulo="Linhas do extrato" Indice="0" Apoio="@($"{p.Conciliadas} conciliadas · {p.Sugeridas} sugeridas · {p.SemPar} sem par")"><span class="num">@p.Linhas</span></Indicador>
+            <Indicador Rotulo="Linhas do extrato" Indice="0" Apoio="@($"{Formato.Quantos(p.Conciliadas, "conciliada", "conciliadas")} · {Formato.Quantos(p.Sugeridas, "sugerida", "sugeridas")} · {p.SemPar} sem par")"><span class="num">@p.Linhas</span></Indicador>
             <Indicador Rotulo="@($"Saldo no extrato{(p.DataDoSaldo is { } ds ? $" em {Formato.DataCurta(ds)}" : "")}")" Indice="1" Apoio="como o banco informou"><Valor Quantia="p.SaldoNoExtrato" /></Indicador>
             <Indicador Rotulo="Saldo pelo sistema" Indice="2" Apoio="pelos lançamentos"><Valor Quantia="p.SaldoPeloSistema" /></Indicador>
             <Indicador Rotulo="Diferença a explicar" Indice="3" Apoio="some quando tudo tiver par">
@@ -151,7 +151,7 @@
         {
             var pr = _previa;
             <div class="linha g-16"><Icone Nome="arquivo" Classe="icone--24" /><div class="cresce"><strong>@pr.Arquivo</strong>
-                <p class="t-12 suave">@pr.Linhas.Count linhas@(pr.Inicio is { } i && pr.Fim is { } f ? $" · de {Formato.Data(i)} a {Formato.Data(f)}" : "")@(pr.Banco is not null ? $" · {pr.Banco}" : "")</p></div>
+                <p class="t-12 suave">@Formato.Quantos(pr.Linhas.Count, "linha", "linhas")@(pr.Inicio is { } i && pr.Fim is { } f ? $" · de {Formato.Data(i)} a {Formato.Data(f)}" : "")@(pr.Banco is not null ? $" · {pr.Banco}" : "")</p></div>
                 <Botao Tipo="texto" Compacto="true" OnClick="TrocarArquivo">Trocar arquivo</Botao></div>
             <div class="contagem">
                 <div class="contagem__item contagem__item--ok"><span class="t-24 num">@pr.Novas</span><span>linhas novas entram</span></div>
@@ -179,7 +179,7 @@
         }
         else if (_previa is { } prv)
         {
-            <Botao Tipo="principal" Desabilitado="prv.Novas == 0" OnClick="ImportarAsync" data-acao="confirmar-importar">Importar @prv.Novas linhas</Botao>
+            <Botao Tipo="principal" Desabilitado="prv.Novas == 0" OnClick="ImportarAsync" data-acao="confirmar-importar">Importar @Formato.Quantos(prv.Novas, "linha", "linhas")</Botao>
         }
     </Rodape>
 </Flutuante>

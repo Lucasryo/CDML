@@ -121,7 +121,7 @@ public sealed class ConciliacaoSobreOMotor(IServicoDeConciliacao conciliacao, IS
         foreach (var l in v.Linhas.Where(l => l.Situacao != SituacaoDaLinhaDoExtrato.Ignorada))
         {
             var extrato = new LinhaDoExtratoNaTela(l.LinhaId, l.Data, l.Descricao, l.Valor);
-            var regra = l.Classificacao is { } c ? $"{c.Categoria ?? c.Contraparte} (usada {c.VezesUsada} vezes)" : null;
+            var regra = l.Classificacao is { } c ? $"{c.Categoria ?? c.Contraparte} (usada {Formato.Quantos(c.VezesUsada, "vez", "vezes")})" : null;
             if (l.Situacao == SituacaoDaLinhaDoExtrato.Conciliada)
             {
                 var m = l.Conciliados.Count > 0 ? l.Conciliados[0] : null;
@@ -167,7 +167,7 @@ public sealed class ConciliacaoSobreOMotor(IServicoDeConciliacao conciliacao, IS
     {
         if (!memoria.TirarPrevia(previaId, out var p)) return ResultadoDaAcao.Recusado("A prévia expirou. Escolha o arquivo de novo.");
         var r = await conciliacao.ConfirmarImportacaoAsync(p.Conta, p.Previa.ChaveDoArquivo, p.Previa.NomeDoArquivo, p.Formato, p.Mapa, ct);
-        return Traducao.Acao(r, r.Valor is { } x ? $"{x.Novas} linhas importadas. {x.ComSugestao} já têm par sugerido." : "Extrato importado.");
+        return Traducao.Acao(r, r.Valor is { } x ? $"{Formato.Quantos(x.Novas, "linha importada", "linhas importadas")}. {(x.ComSugestao == 1 ? "1 já tem" : $"{x.ComSugestao} já têm")} par sugerido." : "Extrato importado.");
     }
 
     public async Task<ResultadoDaAcao> ConfirmarAsync(Guid parId, bool aprenderRegra, CancellationToken ct = default)
@@ -179,7 +179,7 @@ public sealed class ConciliacaoSobreOMotor(IServicoDeConciliacao conciliacao, IS
     public async Task<ResultadoDaAcao> ConfirmarSugeridasAsync(Guid contaFinanceiraId, CancellationToken ct = default)
     {
         var r = await conciliacao.ConfirmarSugeridasAsync(contaFinanceiraId, ct);
-        return Traducao.Acao(r, $"{r.Valor} pares confirmados.");
+        return Traducao.Acao(r, $"{Formato.Quantos(r.Valor, "par confirmado", "pares confirmados")}.");
     }
 
     public async Task<ResultadoDaAcao> DesfazerAsync(Guid parId, CancellationToken ct = default)
