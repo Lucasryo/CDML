@@ -1,0 +1,7 @@
+Extrato de conta corrente - Banco Fictício
+Período: 01/10/2026 a 31/10/2026
+Data;Histórico;Documento;Valor (R$);Saldo (R$)
+01/10/2026;Saldo Anterior;;;1.000,00
+05/10/2026;Pix recebido - Maria Exemplo;123456;350,00;1.350,00
+06/10/2026;"Pagamento; boleto de energia";654321;-1.089,90;260,10
+10/10/2026;Crédito convênio fictício;;1.234,56;1.494,66
