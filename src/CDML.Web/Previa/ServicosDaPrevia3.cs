@@ -253,7 +253,8 @@ public sealed class ReguaDaPrevia(BancoDaPrevia b) : IReguaDeCobranca
             var h = b.Hoje;
             var devedores = b.Devedores;
             return new(
-                [new("1 a 15 dias", 1, 1, 947.80m), new("16 a 30 dias", 1, 1, 5118.64m), new("31 a 60 dias", 1, 2, 1340.00m), new("61 a 90 dias", 0, 0, 0), new("Mais de 90 dias", 1, 1, 280.00m)],
+                // Faixas = configuração do gestor; padrão decidido: 1–5, 6–15, 16–30, 31–60 e acima de 60 dias. A tela só as lê.
+                [new("1 a 5 dias", 0, 0, 0), new("6 a 15 dias", 1, 1, 947.80m), new("16 a 30 dias", 1, 1, 5118.64m), new("31 a 60 dias", 1, 2, 1340.00m), new("Acima de 60 dias", 1, 1, 280.00m)],
                 7686.44m,
                 [new(h.AddDays(1), "Maria José Santos", "Lembrete antes do vencimento", CanalDeCobranca.Email, 652.33m, false),
                  new(h.AddDays(1), "José Roberto Alves", "Aviso de vencido", CanalDeCobranca.Email, 418.90m, true),
