@@ -134,8 +134,26 @@ public sealed class IntegracoesSobreOMotor(IServicoDeConfiguracaoDoFinanceiro co
         var e = await email.EstadoAsync(ct);
         var modo = e.Modo switch { ModoDoEnvioDeEmail.Arquivo => ModoDoEmail.Arquivo, ModoDoEnvioDeEmail.Resend => ModoDoEmail.Resend, _ => ModoDoEmail.Desligado };
         var ultimo = e.UltimoTeste is { } u ? new UltimoTesteDeEmailNaTela(u.Em, u.Por, u.Para, Desfecho(u.Desfecho), u.Frase) : null;
-        return new(modo, e.Configurado, e.Remetente, e.Pendencias, ultimo);
+        var (rotulo, tom) = RotuloDoEmail(e.Situacao);
+        return new(modo, e.Configurado, e.Remetente, e.Pendencias, ultimo, rotulo, tom, FraseDoRemetente(e.Situacao, e.Remetente));
     }
+
+    /// <summary>Só no "ligado" os e-mails saem do remetente; nos outros casos a frase não promete envio.</summary>
+    public static string? FraseDoRemetente(SituacaoDoEnvioDeEmail situacao, string? remetente) => remetente is null ? null : situacao switch
+    {
+        SituacaoDoEnvioDeEmail.Ligado => $"Recibos e lembretes saem de {remetente}.",
+        SituacaoDoEnvioDeEmail.SoEmArquivo => $"Os e-mails são gravados em arquivo com o remetente {remetente}. Nada sai para o paciente.",
+        _ => $"Remetente configurado: {remetente}. Nada sai enquanto o envio não estiver ligado.",
+    };
+
+    /// <summary>O selo do e-mail em cada situação (a prévia usa o mesmo). Arquivo nunca parece "ligado": nada sai.</summary>
+    public static (string Rotulo, string Tom) RotuloDoEmail(SituacaoDoEnvioDeEmail situacao) => situacao switch
+    {
+        SituacaoDoEnvioDeEmail.Ligado => ("Ligado", "sucesso"),
+        SituacaoDoEnvioDeEmail.SoEmArquivo => ("Só em arquivo (nada sai)", "atencao"),
+        SituacaoDoEnvioDeEmail.FaltaConfigurar => ("Falta configurar", "atencao"),
+        _ => ("Desligado", ""),
+    };
 
     private static DesfechoDoTesteDeEmail Desfecho(DesfechoExterno d) => d switch
     {

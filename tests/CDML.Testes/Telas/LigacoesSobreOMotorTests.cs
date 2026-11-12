@@ -126,6 +126,7 @@ public sealed class LigacoesSobreOMotorTests
         var integracoes = await Integracoes(a).LerAsync();
         integracoes.Email.Configurado.Should().BeFalse("sem as variáveis do servidor, a tela diz o que falta");
         integracoes.Email.Modo.Should().Be(ModoDoEmail.Desligado);
+        (integracoes.Email.Rotulo, integracoes.Email.TomDoRotulo).Should().Be(("Desligado", ""));
         integracoes.Email.Pendencias.Should().ContainSingle().Which.Should().Contain("Email__Modo");
         integracoes.Email.UltimoTeste.Should().BeNull();
     }
@@ -181,12 +182,36 @@ public sealed class LigacoesSobreOMotorTests
             lido.Configurado.Should().BeTrue();
             lido.Remetente.Should().Be("Clínica Fictícia <financeiro@clinica-ficticia.exemplo>");
             lido.Pendencias.Should().BeEmpty();
+            lido.Rotulo.Should().Be("Só em arquivo (nada sai)", "no modo Arquivo nada chega a ninguém: o selo não pode dizer \"configurado\"");
+            lido.TomDoRotulo.Should().Be("atencao");
+            lido.FraseDoRemetente.Should().Contain("gravados em arquivo").And.Contain("Nada sai").And.NotContain("saem de");
             lido.UltimoTeste!.Desfecho.Should().Be(DesfechoDoTesteDeEmail.Aceito);
         }
         finally
         {
             if (Directory.Exists(pasta)) Directory.Delete(pasta, true);
         }
+    }
+
+    [Theory]
+    [InlineData(SituacaoDoEnvioDeEmail.Desligado, "Desligado", "")]
+    [InlineData(SituacaoDoEnvioDeEmail.SoEmArquivo, "Só em arquivo (nada sai)", "atencao")]
+    [InlineData(SituacaoDoEnvioDeEmail.FaltaConfigurar, "Falta configurar", "atencao")]
+    [InlineData(SituacaoDoEnvioDeEmail.Ligado, "Ligado", "sucesso")]
+    public void Selo_do_email_diz_a_verdade_em_cada_situacao(SituacaoDoEnvioDeEmail situacao, string rotulo, string tom)
+    {
+        IntegracoesSobreOMotor.RotuloDoEmail(situacao).Should().Be((rotulo, tom));
+    }
+
+    [Theory]
+    [InlineData(SituacaoDoEnvioDeEmail.Ligado, "Recibos e lembretes saem de R.")]
+    [InlineData(SituacaoDoEnvioDeEmail.SoEmArquivo, "Os e-mails são gravados em arquivo com o remetente R. Nada sai para o paciente.")]
+    [InlineData(SituacaoDoEnvioDeEmail.FaltaConfigurar, "Remetente configurado: R. Nada sai enquanto o envio não estiver ligado.")]
+    [InlineData(SituacaoDoEnvioDeEmail.Desligado, "Remetente configurado: R. Nada sai enquanto o envio não estiver ligado.")]
+    public void Frase_do_remetente_so_promete_envio_quando_ligado(SituacaoDoEnvioDeEmail situacao, string frase)
+    {
+        IntegracoesSobreOMotor.FraseDoRemetente(situacao, "R").Should().Be(frase);
+        IntegracoesSobreOMotor.FraseDoRemetente(situacao, null).Should().BeNull();
     }
 
     [FatoComBanco]

@@ -66,12 +66,14 @@ public sealed class VerificacaoDoEmail(
                 .ThenByDescending(r => r.Id),
             ct).ConfigureAwait(false);
 
+        var pendencias = Pendencias();
         return new EstadoDoEnvioDeEmail(
             Modo(),
             envio.Configurado,
             string.IsNullOrWhiteSpace(_opcoes.Remetente) ? null : _opcoes.Remetente.Trim(),
             ultimo is null ? null : Ler(ultimo),
-            Pendencias());
+            pendencias,
+            Situacao(pendencias));
     }
 
     private ModoDoEnvioDeEmail Modo() => _opcoes.Modo switch
@@ -79,6 +81,18 @@ public sealed class VerificacaoDoEmail(
         ModoDeEmail.Arquivo => ModoDoEnvioDeEmail.Arquivo,
         ModoDeEmail.Resend => ModoDoEnvioDeEmail.Resend,
         _ => ModoDoEnvioDeEmail.Desligado,
+    };
+
+    /// <summary>
+    /// Desligado é desligado; Arquivo (com pasta) é "só em arquivo", porque nada chega a ninguém; Resend só é "ligado"
+    /// sem pendência e com o adaptador configurado. Qualquer falta no modo escolhido é "falta configurar".
+    /// </summary>
+    private SituacaoDoEnvioDeEmail Situacao(List<string> pendencias) => _opcoes.Modo switch
+    {
+        ModoDeEmail.Desligado => SituacaoDoEnvioDeEmail.Desligado,
+        _ when pendencias.Count > 0 || !envio.Configurado => SituacaoDoEnvioDeEmail.FaltaConfigurar,
+        ModoDeEmail.Arquivo => SituacaoDoEnvioDeEmail.SoEmArquivo,
+        _ => SituacaoDoEnvioDeEmail.Ligado,
     };
 
     /// <summary>O que falta para o modo atual, com a frase que diz o que fazer. Nunca mostra a chave.</summary>
