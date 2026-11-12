@@ -38,7 +38,10 @@ public enum MotivoDaPausa
     PromessaDePagamento,
 
     /// <summary>O paciente pediu um tempo ("me procure depois do dia 20").</summary>
-    PedidoDoPaciente
+    PedidoDoPaciente,
+
+    /// <summary>O paciente contestou a cobrança (valor, serviço): a régua para até alguém analisar.</summary>
+    Contestacao
 }
 
 /// <summary>Em que pé está cada envio. "Pronto para enviar" não é "enviado".</summary>
@@ -92,3 +95,6 @@ public enum DesfechoDaTentativa
 
 /// <summary>A marca de idempotência: esta etapa já foi planejada para esta parcela, e não se repete.</summary>
 public readonly record struct MarcaDeEtapa(Guid ParcelaId, Guid EtapaId);
+
+/// <summary>Uma mensagem que falou (ou vai falar) com o paciente num dia: base dos limites diário e semanal.</summary>
+public readonly record struct MensagemAoPaciente(Guid DevedorId, DateOnly Dia);

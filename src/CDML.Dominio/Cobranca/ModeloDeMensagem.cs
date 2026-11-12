@@ -129,6 +129,9 @@ public sealed partial class ModeloDeMensagem
         return PalavrasDeTomAgressivo
             .Where(p => Regex.IsMatch(tudo, $@"(?<!\w){Regex.Escape(p)}", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1)))
             .Select(p => $"\"{p}\" pode soar como ameaça ou exposição. O Código de Defesa do Consumidor (art. 42 e 71) proíbe constranger quem deve; prefira um texto neutro.")
+            .Concat(TodasAsPartes().Any(p => CaixaAlta().IsMatch(p))
+                ? ["Trecho em caixa-alta soa como grito. Escreva em letras normais."]
+                : [])
             .ToList();
     }
 
@@ -189,6 +192,9 @@ public sealed partial class ModeloDeMensagem
         html.Append("</div>");
         return html.ToString();
     }
+
+    [GeneratedRegex(@"\b\p{Lu}{2,}(?:\s+\p{Lu}{2,}){2,}\b", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
+    private static partial Regex CaixaAlta();
 
     [GeneratedRegex(@"\{([^{}]*)\}", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
     private static partial Regex ExpressaoDeVariavel();

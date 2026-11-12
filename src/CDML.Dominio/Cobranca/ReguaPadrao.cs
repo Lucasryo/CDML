@@ -1,7 +1,8 @@
 namespace CDML.Dominio.Cobranca;
 
 /// <summary>
-/// A régua com que a clínica começa: seis etapas, textos secos e respeitosos, nenhuma ameaça. Nasce
+/// A régua com que a clínica começa: seis etapas (−3, 0, +5, +12, +20, +30), textos secos e
+/// respeitosos, nenhuma ameaça. Espaçadas para caber no limite de 2 mensagens em 7 dias. Nasce
 /// desligada; o gestor revê os textos e liga. Os identificadores são fixos para a mesma régua padrão
 /// ser reconhecida em qualquer instalação.
 /// </summary>
@@ -27,17 +28,17 @@ public static class ReguaPadrao
             "Olá, {primeiro_nome}.\n\nHoje é o dia do vencimento do pagamento de {valor}.\n\nPIX copia e cola:\n{pix_copia_e_cola}\n\n" + Rodape,
             "Olá, {primeiro_nome}. Aqui é da {clinica}. Hoje vence o pagamento de {valor}. PIX copia e cola: {pix_copia_e_cola} " + RodapeCurto));
 
-        regua.AdicionarEtapa(new Guid("6c0b7a3e-0000-4000-8000-000000000013"), "Primeiro aviso", 1, CanalDeCobranca.TarefaWhatsApp, new ModeloDeMensagem(
+        regua.AdicionarEtapa(new Guid("6c0b7a3e-0000-4000-8000-000000000013"), "Primeiro aviso", 5, CanalDeCobranca.TarefaWhatsApp, new ModeloDeMensagem(
             "Pagamento em aberto — {clinica}",
             "Olá, {primeiro_nome}.\n\nNão identificamos o pagamento de {valor}, com vencimento em {vencimento}. Pode ter sido só um esquecimento.\n\nPIX copia e cola:\n{pix_copia_e_cola}\n\n" + Rodape,
             "Olá, {primeiro_nome}. Aqui é da {clinica}. Não identificamos o pagamento de {valor}, que venceu em {vencimento}. Se ajudar, o PIX copia e cola é: {pix_copia_e_cola} " + RodapeCurto));
 
-        regua.AdicionarEtapa(new Guid("6c0b7a3e-0000-4000-8000-000000000014"), "Segundo aviso", 5, CanalDeCobranca.Email, new ModeloDeMensagem(
+        regua.AdicionarEtapa(new Guid("6c0b7a3e-0000-4000-8000-000000000014"), "Segundo aviso", 12, CanalDeCobranca.Email, new ModeloDeMensagem(
             "Pagamento em aberto — {clinica}",
             "Olá, {primeiro_nome}.\n\nConsta em aberto o valor de {valor}:\n{parcelas}\n\nSe precisar combinar uma data ou outra forma de pagamento, fale com a gente pelo {telefone_clinica}.\n\nPIX copia e cola:\n{pix_copia_e_cola}\n\n" + Rodape,
             "Olá, {primeiro_nome}. Aqui é da {clinica}. Consta em aberto o valor de {valor}, vencido há {dias_em_atraso} dias. Se precisar combinar uma data, é só responder. " + RodapeCurto));
 
-        regua.AdicionarEtapa(new Guid("6c0b7a3e-0000-4000-8000-000000000015"), "Contato da equipe", 15, CanalDeCobranca.TarefaWhatsApp, new ModeloDeMensagem(
+        regua.AdicionarEtapa(new Guid("6c0b7a3e-0000-4000-8000-000000000015"), "Contato da equipe", 20, CanalDeCobranca.TarefaWhatsApp, new ModeloDeMensagem(
             "Pagamento em aberto — {clinica}",
             "Olá, {primeiro_nome}.\n\nSeguimos com o valor de {valor} em aberto desde {vencimento}. Podemos combinar uma data ou um parcelamento: fale com a gente pelo {telefone_clinica}.\n\n" + Rodape,
             "Olá, {primeiro_nome}. Aqui é da {clinica}. Seguimos com {valor} em aberto desde {vencimento}. Podemos combinar uma data ou um parcelamento? " + RodapeCurto));

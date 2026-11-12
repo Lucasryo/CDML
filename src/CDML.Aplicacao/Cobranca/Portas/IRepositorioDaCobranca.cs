@@ -36,8 +36,8 @@ public interface IRepositorioDaCobranca
     /// <summary>Marcas parcela + etapa já gravadas, para as parcelas pedidas.</summary>
     Task<IReadOnlySet<MarcaDeEtapa>> MarcasDasParcelasAsync(IReadOnlyCollection<Guid> parcelas, CancellationToken ct = default);
 
-    /// <summary>Devedores que já têm envio ao paciente (e-mail ou WhatsApp, não cancelado) no dia.</summary>
-    Task<IReadOnlySet<Guid>> DevedoresComMensagemNoDiaAsync(DateOnly dia, CancellationToken ct = default);
+    /// <summary>Envios ao paciente (e-mail ou WhatsApp, não cancelados) entre as datas, inclusive: base dos limites diário e semanal.</summary>
+    Task<IReadOnlyList<MensagemAoPaciente>> MensagensAoPacienteAsync(DateOnly de, DateOnly ate, CancellationToken ct = default);
 
     Task<bool> EtapaJaFoiUsadaAsync(Guid etapaId, CancellationToken ct = default);
 

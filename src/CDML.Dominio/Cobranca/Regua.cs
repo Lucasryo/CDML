@@ -27,6 +27,7 @@ public sealed class Regua
     public const int MenorDia = -15;
     public const int MaiorDia = 180;
     public const int MaiorTolerancia = 15;
+    public const int MaiorLimiteSemanal = 5;
 
     /// <summary>Faixa permitida para o horário de envio, a mais larga que as boas práticas aceitam.</summary>
     public static readonly TimeOnly HorarioMaisCedo = new(8, 0);
@@ -47,6 +48,7 @@ public sealed class Regua
         InicioDoEnvio = new TimeOnly(9, 0);
         FimDoEnvio = new TimeOnly(18, 0);
         ToleranciaEmDias = 3;
+        MaximoPorSemana = 2;
     }
 
     public Guid Id { get; private set; }
@@ -67,6 +69,12 @@ public sealed class Regua
     /// acabou de entrar na régua.
     /// </summary>
     public int ToleranciaEmDias { get; private set; }
+
+    /// <summary>
+    /// Quantas mensagens um devedor recebe, no máximo, em 7 dias corridos, somando e-mail e WhatsApp.
+    /// Padrão 2: insistência que interfere no descanso é abuso (CDC art. 71).
+    /// </summary>
+    public int MaximoPorSemana { get; private set; }
 
     public IReadOnlyList<EtapaDaRegua> Etapas => _etapas.OrderBy(e => e.DiasEmRelacaoAoVencimento).ToList();
 
@@ -114,6 +122,16 @@ public sealed class Regua
         }
 
         ToleranciaEmDias = dias;
+    }
+
+    public void DefinirMaximoPorSemana(int maximo)
+    {
+        if (maximo < 1 || maximo > MaiorLimiteSemanal)
+        {
+            throw new RegraDaCobrancaException($"O limite semanal vai de 1 a {MaiorLimiteSemanal} mensagens.");
+        }
+
+        MaximoPorSemana = maximo;
     }
 
     public EtapaDaRegua AdicionarEtapa(Guid id, string nome, int dias, CanalDeCobranca canal, ModeloDeMensagem modelo)

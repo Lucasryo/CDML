@@ -24,15 +24,46 @@ public interface ILeituraDeTitulosParaCobranca
 }
 
 /// <summary>Dados da clínica que entram na mensagem e no PIX.</summary>
+/// <param name="Nome">Como a clínica assina as mensagens ({clinica}). Use um nome neutro: nome que denuncie especialidade expõe o paciente (CFM, art. 73).</param>
+/// <param name="RazaoSocial">Obrigatória em todo documento de cobrança (CDC art. 42-A), com CNPJ e endereço. Sem os três, nenhuma mensagem sai ao paciente.</param>
 /// <param name="ChavePix">Nula quando a clínica não cadastrou chave: a mensagem diz para falar com a clínica.</param>
 /// <param name="NomeDoRecebedorPix">Até 25 caracteres, sem acento (padrão do Banco Central).</param>
 /// <param name="CidadePix">Até 15 caracteres, sem acento.</param>
 public sealed record DadosDaClinicaParaCobranca(
     string Nome,
     string Telefone,
+    string? RazaoSocial,
+    string? Cnpj,
+    string? Endereco,
     string? ChavePix,
     string? NomeDoRecebedorPix,
-    string? CidadePix);
+    string? CidadePix)
+{
+    /// <summary>O que falta para identificar a clínica numa cobrança (CDC art. 42-A). Vazio quando está completo.</summary>
+    public IReadOnlyList<string> FaltasNaIdentificacao()
+    {
+        var faltas = new List<string>();
+        if (string.IsNullOrWhiteSpace(RazaoSocial))
+        {
+            faltas.Add("razão social");
+        }
+
+        if (string.IsNullOrWhiteSpace(Cnpj))
+        {
+            faltas.Add("CNPJ");
+        }
+
+        if (string.IsNullOrWhiteSpace(Endereco))
+        {
+            faltas.Add("endereço");
+        }
+
+        return faltas;
+    }
+
+    /// <summary>A linha de identificação que vai no fim de toda mensagem ao paciente.</summary>
+    public string Identificacao => $"{RazaoSocial} · CNPJ {Cnpj} · {Endereco}";
+}
 
 /// <summary>Nome, telefone e chave PIX da clínica, do cadastro da clínica. Implementada por quem integra.</summary>
 public interface IDadosDaClinicaParaCobranca

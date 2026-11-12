@@ -6,7 +6,7 @@ namespace CDML.Dominio.Cobranca;
 /// <param name="Pausas">Pausas não encerradas (ativas ou com promessa vencida ainda não avisada).</param>
 /// <param name="DevedoresComRecusa">Quem pediu para não receber mensagens (opt-out registrado na régua).</param>
 /// <param name="EtapasJaFeitas">Marcas parcela + etapa já planejadas em qualquer dia: nunca se repetem.</param>
-/// <param name="DevedoresComMensagemNoDia">Quem já recebeu mensagem neste dia (outra rodada, envio manual).</param>
+/// <param name="MensagensRecentes">Mensagens ao paciente (não canceladas) dos últimos 7 dias, inclusive o próprio dia.</param>
 /// <param name="EhDiaUtil">O calendário da clínica (feriados nacionais e os cadastrados).</param>
 public sealed record EntradaDoPlanejador(
     DateOnly Dia,
@@ -15,7 +15,7 @@ public sealed record EntradaDoPlanejador(
     IReadOnlyList<PausaDaCobranca> Pausas,
     IReadOnlySet<Guid> DevedoresComRecusa,
     IReadOnlySet<MarcaDeEtapa> EtapasJaFeitas,
-    IReadOnlySet<Guid> DevedoresComMensagemNoDia,
+    IReadOnlyList<MensagemAoPaciente> MensagensRecentes,
     Func<DateOnly, bool> EhDiaUtil);
 
 /// <summary>Uma parcela dentro de um envio planejado, com a etapa que a trouxe (nula no aviso de promessa vencida).</summary>
@@ -59,8 +59,8 @@ public sealed record PlanoDoDia(DateOnly Dia, IReadOnlyList<EnvioPlanejado> Envi
 /// <item>Data da etapa: vencimento + dias. Se o vencimento cai em dia não útil, as etapas de depois contam a partir do próximo dia útil (o paciente pode pagar sem atraso nesse dia). Etapa que cai em dia não útil vai para o próximo dia útil.</item>
 /// <item>Etapa perdida sai até <see cref="Regua.ToleranciaEmDias"/> depois; mais que isso, é pulada. Entre várias devidas, sai só a mais avançada.</item>
 /// <item>Parcela + etapa: uma vez só, nunca duas.</item>
-/// <item>Várias parcelas do mesmo devedor numa mensagem; no máximo uma mensagem por devedor por dia.</item>
-/// <item>Pausa (promessa ou pedido) suspende tudo do devedor até a data; promessa vencida vira aviso à equipe.</item>
+/// <item>Várias parcelas do mesmo devedor numa mensagem; no máximo uma mensagem por devedor por dia e <see cref="Regua.MaximoPorSemana"/> em 7 dias, somando canais.</item>
+/// <item>Pausa (promessa, pedido ou contestação) suspende tudo do devedor até a data; promessa vencida vira aviso à equipe.</item>
 /// <item>Sem autorização, sem contato ou com pedido para parar: não fala com o paciente; vira tarefa da equipe, sem esconder.</item>
 /// <item>Convênio nunca recebe mensagem: cada etapa depois do vencimento vira aviso interno para o faturamento.</item>
 /// </list>
@@ -143,10 +143,10 @@ public static class PlanejadorDaRegua
             }
 
             var (canal, destino, motivo) = EscolherCanal(principal.Canal, primeira, entrada.DevedoresComRecusa.Contains(primeira.DevedorId));
-            if (canal != CanalDeCobranca.AvisoInterno && entrada.DevedoresComMensagemNoDia.Contains(primeira.DevedorId))
+            var limite = canal == CanalDeCobranca.AvisoInterno ? null : MotivoDoLimite(primeira.DevedorId, dia, entrada.MensagensRecentes, regua.MaximoPorSemana);
+            if (limite is not null)
             {
-                naoCobradas.AddRange(itensDoEnvio.Select(i => new ParcelaNaoCobrada(i.Parcela.ParcelaId, primeira.DevedorId, primeira.NomeDoDevedor,
-                    "Já recebeu uma mensagem hoje; fica para o próximo dia útil.")));
+                naoCobradas.AddRange(itensDoEnvio.Select(i => new ParcelaNaoCobrada(i.Parcela.ParcelaId, primeira.DevedorId, primeira.NomeDoDevedor, limite)));
                 continue;
             }
 
@@ -154,6 +154,24 @@ public static class PlanejadorDaRegua
         }
 
         return new PlanoDoDia(dia, envios, naoCobradas);
+    }
+
+    /// <summary>
+    /// Nulo quando o devedor ainda pode receber mensagem no dia; senão, o motivo. Uma por dia e no
+    /// máximo <paramref name="maximoPorSemana"/> em 7 dias corridos, somando canais.
+    /// </summary>
+    public static string? MotivoDoLimite(Guid devedorId, DateOnly dia, IReadOnlyList<MensagemAoPaciente> recentes, int maximoPorSemana)
+    {
+        ArgumentNullException.ThrowIfNull(recentes);
+        var naJanela = recentes.Where(m => m.DevedorId == devedorId && m.Dia <= dia && m.Dia.DayNumber > dia.DayNumber - 7).ToList();
+        if (naJanela.Any(m => m.Dia == dia))
+        {
+            return "Já recebeu uma mensagem hoje; fica para o próximo dia útil.";
+        }
+
+        return naJanela.Count >= maximoPorSemana
+            ? $"Já recebeu {naJanela.Count} mensagens nos últimos 7 dias (limite da régua: {maximoPorSemana}); fica para depois."
+            : null;
     }
 
     /// <summary>O dia em que uma etapa cai para um vencimento, já empurrado para dia útil.</summary>
@@ -290,7 +308,10 @@ public static class PlanejadorDaRegua
 
     public static bool TelefoneValido(string? telefone) => TelefoneParaWhatsApp(telefone) is not null;
 
-    private static string DescreverPausa(PausaDaCobranca pausa) => pausa.Motivo == MotivoDaPausa.PromessaDePagamento
-        ? $"Pausada: promessa de pagamento até {ValoresDaMensagem.Data(pausa.Ate)}."
-        : $"Pausada a pedido do paciente até {ValoresDaMensagem.Data(pausa.Ate)}.";
+    private static string DescreverPausa(PausaDaCobranca pausa) => pausa.Motivo switch
+    {
+        MotivoDaPausa.PromessaDePagamento => $"Pausada: promessa de pagamento até {ValoresDaMensagem.Data(pausa.Ate)}.",
+        MotivoDaPausa.Contestacao => $"Pausada: o paciente contestou a cobrança; em análise até {ValoresDaMensagem.Data(pausa.Ate)}.",
+        _ => $"Pausada a pedido do paciente até {ValoresDaMensagem.Data(pausa.Ate)}."
+    };
 }
