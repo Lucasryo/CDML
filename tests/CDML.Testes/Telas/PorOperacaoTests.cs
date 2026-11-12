@@ -109,9 +109,9 @@ public sealed class PorOperacaoTests
         }) { IsBackground = true };
         tela.Start();
 
-        var primeiro = await Task.WhenAny(resultado.Task, Task.Delay(TimeSpan.FromSeconds(5)));
-        primeiro.Should().BeSameAs(resultado.Task, "a chamada roda fora do contexto da tela e não espera a própria thread");
-        (await resultado.Task).Should().Be(42);
+        // WaitAsync e não WhenAny + Delay: o tempo limite não deixa relógio rodando depois (CA2027).
+        var valor = await resultado.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        valor.Should().Be(42, "a chamada roda fora do contexto da tela e não espera a própria thread");
     }
 
     [Fact]
