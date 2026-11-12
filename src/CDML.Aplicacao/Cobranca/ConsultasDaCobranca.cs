@@ -4,7 +4,7 @@ using CDML.Dominio.Cobranca;
 
 namespace CDML.Aplicacao.Cobranca;
 
-/// <summary>Uma faixa de atraso: "1 a 30 dias", "31 a 60", "61 a 90", "mais de 90".</summary>
+/// <summary>Uma faixa de atraso, como o gestor configurou (padrão: 1 a 5, 6 a 15, 16 a 30, 31 a 60, acima de 60 dias).</summary>
 public sealed record FaixaDeAtraso(string Nome, int DeDias, int? AteDias, int Devedores, int Parcelas, decimal Valor);
 
 /// <summary>Uma linha da inadimplência por devedor.</summary>
@@ -142,20 +142,17 @@ public sealed class ConsultasDaCobranca(
     IDadosDaClinicaParaCobranca dadosDaClinica,
     IEnvioDeEmail email,
     ICalendarioDeDiasUteis calendario,
-    IRelogio relogio)
+    IRelogio relogio,
+    IFaixasDeAtrasoDaClinica? faixasDaClinica = null)
 {
-    private static readonly (string Nome, int De, int? Ate)[] FaixasDeAtraso =
-    [
-        ("1 a 30 dias", 1, 30),
-        ("31 a 60 dias", 31, 60),
-        ("61 a 90 dias", 61, 90),
-        ("Mais de 90 dias", 91, null)
-    ];
-
-    /// <summary>Inadimplência de hoje por faixa e por devedor. <paramref name="origem"/> nula traz particular e convênio.</summary>
-    public async Task<PainelDeInadimplencia> InadimplenciaAsync(OrigemDoTitulo? origem = OrigemDoTitulo.Particular, CancellationToken ct = default)
+    /// <summary>
+    /// Inadimplência de hoje por faixa e por devedor. <paramref name="origem"/> nula traz particular e
+    /// convênio. <paramref name="faixas"/> nulo usa as faixas configuradas pelo gestor (ou o padrão).
+    /// </summary>
+    public async Task<PainelDeInadimplencia> InadimplenciaAsync(OrigemDoTitulo? origem = OrigemDoTitulo.Particular, FaixasDeAtraso? faixas = null, CancellationToken ct = default)
     {
         var hoje = relogio.Hoje;
+        var definicao = faixas ?? (faixasDaClinica is null ? FaixasDeAtraso.Padrao : await faixasDaClinica.ObterAsync(ct));
         var vencidas = (await titulos.ParcelasEmAbertoAsync(hoje.AddDays(-1), ct))
             .Where(p => p.Situacao == SituacaoDaParcela.EmAberto && p.SaldoEmAberto > 0 && (origem is null || p.Origem == origem))
             .Select(p => (Parcela: p, Atraso: PlanejadorDaRegua.DiasEmAtraso(p, hoje, calendario.EhDiaUtil)))
@@ -169,10 +166,10 @@ public sealed class ConsultasDaCobranca(
             .GroupBy(e => e.DevedorId)
             .ToDictionary(g => g.Key, g => g.MaxBy(e => e.CriadoEm)!);
 
-        var faixas = FaixasDeAtraso.Select(f =>
+        var porFaixa = definicao.Faixas.Select(f =>
         {
-            var naFaixa = vencidas.Where(x => x.Atraso >= f.De && (f.Ate is null || x.Atraso <= f.Ate)).ToList();
-            return new FaixaDeAtraso(f.Nome, f.De, f.Ate, naFaixa.Select(x => x.Parcela.DevedorId).Distinct().Count(), naFaixa.Count, naFaixa.Sum(x => x.Parcela.SaldoEmAberto));
+            var naFaixa = vencidas.Where(x => f.Contem(x.Atraso)).ToList();
+            return new FaixaDeAtraso(f.Nome, f.DeDias, f.AteDias, naFaixa.Select(x => x.Parcela.DevedorId).Distinct().Count(), naFaixa.Count, naFaixa.Sum(x => x.Parcela.SaldoEmAberto));
         }).ToList();
 
         var porDevedor = vencidas
@@ -189,7 +186,7 @@ public sealed class ConsultasDaCobranca(
                     g.Count(),
                     g.Sum(x => x.Parcela.SaldoEmAberto),
                     maior,
-                    NomeDaFaixa(maior),
+                    definicao.FaixaDe(maior).Nome,
                     g.Min(x => x.Parcela.Vencimento),
                     pausa?.Ate,
                     pausa is null ? null : RotulosDaCobranca.Motivo(pausa.Motivo),
@@ -201,7 +198,7 @@ public sealed class ConsultasDaCobranca(
             .ThenByDescending(d => d.MaiorAtrasoEmDias)
             .ToList();
 
-        return new PainelDeInadimplencia(hoje, vencidas.Sum(x => x.Parcela.SaldoEmAberto), porDevedor.Count, faixas, porDevedor);
+        return new PainelDeInadimplencia(hoje, vencidas.Sum(x => x.Parcela.SaldoEmAberto), porDevedor.Count, porFaixa, porDevedor);
     }
 
     /// <summary>
@@ -355,9 +352,6 @@ public sealed class ConsultasDaCobranca(
         RotulosDaCobranca.Situacao(e.Situacao), e.Valor, e.Itens.Count, e.Itens.Select(i => i.DiasEmAtraso).DefaultIfEmpty(0).Max(),
         e.Destino, e.Assunto, e.Texto, e.TextoCurto, e.LinkWhatsApp, e.MotivoDoDesvio, e.ConcluidoPorNome, e.ConcluidoEm, e.Observacao,
         e.Tentativas.Select(t => new TentativaVisao(t.Em, t.Desfecho, t.Mensagem)).ToList());
-
-    private static string NomeDaFaixa(int atraso) =>
-        FaixasDeAtraso.First(f => atraso >= f.De && (f.Ate is null || atraso <= f.Ate)).Nome;
 
     private static Regua CopiaLigada(Regua original)
     {

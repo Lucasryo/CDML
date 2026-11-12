@@ -73,7 +73,7 @@ Os estados de cada e-mail:
 
 - **Etapas:** quando, canal, texto, liga e desliga. Horário, limite semanal e tolerância valem para a régua
   toda. A prévia mostra a mensagem com dados de exemplo e avisa variável errada ou tom agressivo.
-- **Inadimplência:** quanto está atrasado, por faixa (1 a 30, 31 a 60, 61 a 90, mais de 90 dias) e por pessoa,
+- **Inadimplência:** quanto está atrasado, por faixa e por pessoa (as faixas são configuração do gestor, iguais em todo o sistema; padrão 1 a 5, 6 a 15, 16 a 30, 31 a 60 e acima de 60 dias),
   com pausa, pedido para parar e último contato.
 - **Próximos envios:** a simulação dos próximos 7 dias, supondo que ninguém pague. Mostra também quem fica
   de fora e por quê. Funciona com a régua desligada, para ver antes de ligar.

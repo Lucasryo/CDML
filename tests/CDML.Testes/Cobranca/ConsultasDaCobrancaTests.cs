@@ -1,3 +1,5 @@
+using CDML.Aplicacao.Cobranca;
+using CDML.Aplicacao.Cobranca.Portas;
 using CDML.Dominio.Cobranca;
 using FluentAssertions;
 using static CDML.Testes.Cobranca.Fabrica;
@@ -23,16 +25,47 @@ public class ConsultasDaCobrancaTests
         var painel = await c.Consultas.InadimplenciaAsync();
 
         painel.Total.Should().Be(1000m);
-        painel.Faixas.Select(f => f.Valor).Should().Equal(100m, 200m, 300m, 400m);
-        painel.Faixas.Select(f => f.Nome).Should().Equal("1 a 30 dias", "31 a 60 dias", "61 a 90 dias", "Mais de 90 dias");
+        painel.Faixas.Select(f => f.Valor).Should().Equal(0m, 100m, 0m, 200m, 700m);
+        painel.Faixas.Select(f => f.Nome).Should().Equal("1 a 5 dias", "6 a 15 dias", "16 a 30 dias", "31 a 60 dias", "Acima de 60 dias");
         painel.PorDevedor.Should().HaveCount(2);
         var bruno = painel.PorDevedor[0];
         bruno.Nome.Should().Be("Bruno Fictício");
         bruno.Valor.Should().Be(700m);
-        bruno.Faixa.Should().Be("Mais de 90 dias");
+        bruno.Faixa.Should().Be("Acima de 60 dias");
         bruno.PausadaAte.Should().Be(D(20));
 
         (await c.Consultas.InadimplenciaAsync(null)).Total.Should().Be(1050m, "com origem nula entra o convênio");
+    }
+
+    [Fact]
+    public async Task Faixas_vem_da_configuracao_do_gestor_ou_do_parametro()
+    {
+        var c = new Cenario(RelogioFalso.Em(2027, 3, 8));
+        c.Titulos.Parcelas.AddRange([Parcela(D(1), 100m), Parcela(D(1, 2), 200m), Parcela(D(5, 1), 300m)]); // 7, 35 e 62 dias
+        var configuradas = new FaixasConfiguradas(new FaixasDeAtraso([30, 90]));
+        var consultas = new ConsultasDaCobranca(c.Repositorio, c.Titulos, c.Clinica, c.Email, c.Calendario, c.Relogio, configuradas);
+
+        var daConfiguracao = await consultas.InadimplenciaAsync();
+        var doParametro = await consultas.InadimplenciaAsync(faixas: new FaixasDeAtraso([10]));
+
+        daConfiguracao.Faixas.Select(f => (f.Nome, f.Valor)).Should().Equal(("1 a 30 dias", 100m), ("31 a 90 dias", 500m), ("Acima de 90 dias", 0m));
+        doParametro.Faixas.Select(f => (f.Nome, f.Valor)).Should().Equal(("1 a 10 dias", 100m), ("Acima de 10 dias", 500m));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("0,5")]
+    [InlineData("5,5")]
+    [InlineData("15,5")]
+    public void Faixas_invalidas_sao_recusadas_com_frase_clara(string limites)
+    {
+        var numeros = limites.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(n => int.Parse(n, System.Globalization.CultureInfo.InvariantCulture));
+        FluentActions.Invoking(() => new FaixasDeAtraso(numeros)).Should().Throw<RegraDaCobrancaException>().WithMessage("*limites*");
+    }
+
+    private sealed class FaixasConfiguradas(FaixasDeAtraso faixas) : IFaixasDeAtrasoDaClinica
+    {
+        public Task<FaixasDeAtraso> ObterAsync(CancellationToken ct = default) => Task.FromResult(faixas);
     }
 
     [Fact]

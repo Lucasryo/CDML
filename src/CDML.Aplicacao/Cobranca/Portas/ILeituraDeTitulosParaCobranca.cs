@@ -70,3 +70,12 @@ public interface IDadosDaClinicaParaCobranca
 {
     Task<DadosDaClinicaParaCobranca> ObterAsync(CancellationToken ct = default);
 }
+
+/// <summary>
+/// As faixas de atraso que o gestor configurou, as mesmas do financeiro e do painel. Ligada por quem
+/// integra à configuração da clínica; sem ela, a régua usa <see cref="FaixasDeAtraso.Padrao"/>.
+/// </summary>
+public interface IFaixasDeAtrasoDaClinica
+{
+    Task<FaixasDeAtraso> ObterAsync(CancellationToken ct = default);
+}
