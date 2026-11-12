@@ -1,16 +1,32 @@
-@* Sair e sair de todas as sessões. Para o menu do usuário da moldura. Formulários comuns (POST com antiforgery), funcionam com ou sem circuito. *@
-<form method="post" action="/sair" data-enhance="false" class="linha">
-    <AntiforgeryToken />
-    <button type="submit" class="botao botao--texto botao--compacto">Sair</button>
-</form>
+@* O menu da pessoa no topo da moldura: "Minha conta" (onde fica "sair de todos os aparelhos") e "Sair".
+   Formulários comuns (POST com antiforgery): funcionam com ou sem circuito. *@
+@if (MostrarConta)
+{
+    <a class="botao botao--texto botao--compacto" href="/minha-conta">Minha conta</a>
+}
+@if (MostrarSair)
+{
+    <form method="post" action="/sair" data-enhance="false" class="linha">
+        <AntiforgeryToken />
+        <button type="submit" class="botao botao--texto botao--compacto">Sair</button>
+    </form>
+}
 @if (MostrarTodas)
 {
     <form method="post" action="/sair/todas" data-enhance="false" class="linha">
         <AntiforgeryToken />
-        <button type="submit" class="botao botao--texto botao--compacto" title="Encerra a sessão em todos os computadores e celulares, inclusive os marcados como confiáveis.">Sair de todos os aparelhos</button>
+        <button type="submit" class="@ClasseDeTodas" title="Encerra a sessão em todos os computadores e celulares, inclusive os marcados como confiáveis.">Sair de todos os aparelhos</button>
     </form>
 }
 
 @code {
+    /// <summary>Mostra "Sair de todos os aparelhos" aqui mesmo (a tela Minha conta usa assim).</summary>
     [Parameter] public bool MostrarTodas { get; set; } = true;
+
+    /// <summary>Mostra o atalho para Minha conta (no topo da moldura).</summary>
+    [Parameter] public bool MostrarConta { get; set; } = true;
+
+    [Parameter] public bool MostrarSair { get; set; } = true;
+
+    [Parameter] public string ClasseDeTodas { get; set; } = "botao botao--texto botao--compacto";
 }

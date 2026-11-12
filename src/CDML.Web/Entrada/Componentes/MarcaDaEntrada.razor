@@ -1,11 +1,8 @@
-@inject IConfiguration Configuracao
-@* O topo da caixa de entrada: a marca, o nome da clínica (configuração) e as etapas. *@
-<div class="entrar__marca">
-    <span class="entrar__logo" aria-hidden="true">CDML</span>
-    <div>
-        <p class="t-20">@(Configuracao["Clinica:NomeDeExibicao"] ?? "CDML")</p>
-        <p class="suave t-12">Faturamento e financeiro</p>
-    </div>
+@* O topo da caixa de entrada: o logo da clínica (o mesmo do menu, em currentColor: marinho no claro, claro no
+   escuro), a linha do que o sistema é e as etapas. O nome da clínica já está no logo: não se repete em texto. *@
+<div class="pilha g-8">
+    <Logotipo Tamanho="config" />
+    <p class="suave t-12">Faturamento e financeiro</p>
 </div>
 @if (Passo > 0)
 {

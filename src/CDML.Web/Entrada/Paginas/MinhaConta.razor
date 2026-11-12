@@ -1,0 +1,71 @@
+@page "/minha-conta"
+@inject EscopoDeOperacao Operacao
+@inject CDML.Aplicacao.Portas.IUsuarioAtual UsuarioAtual
+
+<PageTitle>Minha conta · CDML</PageTitle>
+
+<CabecalhoDaPagina Titulo="Minha conta" Serve="Quem você é no sistema e onde a sua sessão está aberta." />
+
+@if (_falha)
+{
+    <FalhaAoCarregar Titulo="Não consegui ler a sua conta" Texto="Pode ser a conexão. Nada foi alterado." OnTentarDeNovo="CarregarAsync" />
+}
+else if (_conta is null)
+{
+    <div class="cartao"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+}
+else
+{
+    <section class="cartao secao" aria-labelledby="t-quem">
+        <h2 class="t-16" id="t-quem">Seus dados de acesso</h2>
+        <dl class="pilha g-8">
+            <div class="linha g-8"><dt class="suave">Nome</dt><dd>@_conta.Nome</dd></div>
+            <div class="linha g-8"><dt class="suave">E-mail de entrada</dt><dd>@_conta.Email</dd></div>
+            <div class="linha g-8"><dt class="suave">Perfil</dt><dd>@_conta.Perfil</dd></div>
+            <div class="linha g-8"><dt class="suave">Segundo fator</dt><dd><Selo Texto="@(_conta.SegundoFator ? "Aplicativo cadastrado" : "Falta cadastrar")" Tipo="@(_conta.SegundoFator ? "sucesso" : "atencao")" /></dd></div>
+        </dl>
+        <p class="suave t-12">Para mudar o perfil ou as permissões, fale com o gestor da clínica.</p>
+    </section>
+
+    <section class="cartao secao" aria-labelledby="t-sessoes">
+        <h2 class="t-16" id="t-sessoes">Sessões abertas</h2>
+        <p>Esqueceu o sistema aberto em outro computador, ou perdeu o celular? Encerre a sessão em todos os aparelhos de uma vez,
+           inclusive nos computadores marcados como confiáveis. Você também sai deste e entra de novo com senha e código.</p>
+        <div class="linha">
+            <BotoesDeSaida MostrarConta="false" MostrarSair="false" ClasseDeTodas="botao botao--secundario" />
+        </div>
+    </section>
+}
+
+@code {
+    private sealed record Conta(string Nome, string Email, string Perfil, bool SegundoFator);
+
+    private Conta? _conta;
+    private bool _falha;
+
+    protected override Task OnInitializedAsync() => CarregarAsync();
+
+    private async Task CarregarAsync()
+    {
+        _falha = false;
+        try
+        {
+            if (UsuarioAtual.Id is not { } id)
+            {
+                _falha = true;
+                return;
+            }
+
+            await using var escopo = Operacao.Abrir();
+            var repositorio = escopo.ServiceProvider.GetRequiredService<IRepositorioDeAcesso>();
+            var usuario = await repositorio.UsuarioAsync(id);
+            var perfil = usuario is null ? null : await repositorio.PerfilAsync(usuario.PerfilId);
+            _conta = usuario is null ? null : new Conta(usuario.Nome, usuario.Email, perfil?.Nome ?? "—", usuario.SegundoFatorCadastrado);
+            _falha = usuario is null;
+        }
+        catch (Exception e) when (e is InvalidOperationException or System.Data.Common.DbException or TimeoutException)
+        {
+            _falha = true;
+        }
+    }
+}
