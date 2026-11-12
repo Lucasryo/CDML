@@ -11,6 +11,7 @@ public sealed record EtapaDaRegua(Guid Id, int DiasDoVencimento, CanalDeCobranca
 
 public sealed record ModeloDeMensagem(Guid Id, string Nome, string? Assunto, string Corpo, IReadOnlyList<string> Variaveis);
 
+/// <summary>Uma faixa de atraso. As faixas são configuração do gestor (padrão: 1–5, 6–15, 16–30, 31–60, acima de 60 dias); a tela só lê.</summary>
 public sealed record FaixaDeAtraso(string Faixa, int Devedores, int Titulos, decimal Valor);
 
 public sealed record EnvioPrevisto(DateOnly Data, string Devedor, string Etapa, CanalDeCobranca Canal, decimal Valor, bool SemContato);
