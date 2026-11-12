@@ -21,6 +21,6 @@ public class FeriadosLocaisNaMontagemTests
         servicos.AddIntegracoes(configuracao);
 
         servicos.Single(d => d.ServiceType == typeof(IFeriadosLocais)).ImplementationType
-            .Should().Be(typeof(FeriadosLocaisDoCadastro));
+            .Should().Be<FeriadosLocaisDoCadastro>();
     }
 }
