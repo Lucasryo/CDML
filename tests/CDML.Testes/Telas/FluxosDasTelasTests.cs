@@ -24,7 +24,11 @@ public class FluxosDasTelasTests : ContextoDasTelas
     /// <summary>O seletor de arquivo do formulário de importação, quando ele já estiver na tela.</summary>
     private static IRenderedComponent<InputFile> ArquivoNoFormulario(IRenderedComponent<Conciliacao> t)
     {
-        Esperar(t, () => t.FindComponents<InputFile>().Count == 1);
+        // A conta vem antes do arquivo: sem ela, o seletor de arquivo nem aparece.
+        Esperar(t, () => t.FindAll("#cc-conta-importar").Count == 1);
+        t.FindComponents<InputFile>().Should().BeEmpty();
+        t.Find("[data-escolha-a-conta]").TextContent.Should().Contain("Escolha a conta");
+        Escolher(t, "#cc-conta-importar", "Banco Pioneiro");
         return t.FindComponent<InputFile>();
     }
 

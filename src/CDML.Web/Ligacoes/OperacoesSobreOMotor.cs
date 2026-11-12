@@ -77,7 +77,7 @@ public sealed class ConciliacaoSobreOMotor(IServicoDeConciliacao conciliacao, IS
     private readonly ConcurrentDictionary<Guid, (Guid Conta, M.PreviaDaImportacao Previa, FormatoDeExtrato Formato, MapeamentoDePlanilha? Mapa)> _previas = new();
 
     public async Task<IReadOnlyList<OpcaoDeCadastro>> ContasAsync(CancellationToken ct = default)
-        => (await cadastros.ListarContasAsync(false, ct)).Where(c => c.Tipo == CDML.Dominio.Cadastros.TipoDeContaFinanceira.Banco).Select(c => new OpcaoDeCadastro(c.Id, c.Nome)).ToList();
+        => (await cadastros.ListarContasAsync(false, ct)).Where(c => c.Tipo != CDML.Dominio.Cadastros.TipoDeContaFinanceira.CaixaFisico).Select(c => new OpcaoDeCadastro(c.Id, c.Nome)).ToList();
 
     public async Task<PainelDaConciliacao?> LerAsync(Guid contaFinanceiraId, CancellationToken ct = default)
     {
