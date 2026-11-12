@@ -11,7 +11,9 @@ public sealed record FaixaDefinida(string Nome, int DeDias, int? AteDias)
 /// <summary>
 /// As faixas de atraso da inadimplência, configuradas pelo gestor e iguais em todas as telas
 /// (financeiro, régua, painel). Guardadas como os limites superiores em ordem crescente: [5, 15, 30, 60]
-/// vira 1–5, 6–15, 16–30, 31–60 e "acima de 60 dias".
+/// vira 1–5, 6–15, 16–30, 31–60 e "acima de 60 dias". Mesmos rótulos e regra de
+/// <c>FaixasDeAtraso.Montar</c> do Motor Financeiro (Dominio/Financeiro); quando ele estiver na base,
+/// a régua passa a usar aquele e este tipo sai.
 /// </summary>
 public sealed class FaixasDeAtraso
 {
@@ -38,7 +40,7 @@ public sealed class FaixasDeAtraso
         var de = 1;
         foreach (var ate in limites)
         {
-            faixas.Add(new FaixaDefinida(de == ate ? $"{ate} dia(s)" : $"{de.ToString(PtBr)} a {ate.ToString(PtBr)} dias", de, ate));
+            faixas.Add(new FaixaDefinida(de == ate ? $"{ate.ToString(PtBr)} {(ate == 1 ? "dia" : "dias")}" : $"{de.ToString(PtBr)} a {ate.ToString(PtBr)} dias", de, ate));
             de = ate + 1;
         }
 

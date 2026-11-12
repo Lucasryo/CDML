@@ -52,6 +52,13 @@ public class ConsultasDaCobrancaTests
         doParametro.Faixas.Select(f => (f.Nome, f.Valor)).Should().Equal(("1 a 10 dias", 100m), ("Acima de 10 dias", 500m));
     }
 
+    [Fact]
+    public void Rotulos_das_faixas_iguais_aos_do_financeiro()
+    {
+        new FaixasDeAtraso([1, 5, 6]).Faixas.Select(f => f.Nome).Should().Equal("1 dia", "2 a 5 dias", "6 dias", "Acima de 6 dias");
+        FaixasDeAtraso.Padrao.Faixas.Select(f => f.Nome).Should().Equal("1 a 5 dias", "6 a 15 dias", "16 a 30 dias", "31 a 60 dias", "Acima de 60 dias");
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("0,5")]
