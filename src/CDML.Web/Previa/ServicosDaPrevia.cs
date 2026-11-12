@@ -68,13 +68,13 @@ public sealed class PainelDaPrevia(BancoDaPrevia b) : IPainelFinanceiro
                 b.Titulos.Count == 0 && b.Contas.Count == 0,
                 new(vencidos.Sum(v => v.Saldo), vencidos.Count, vencidos.Count == 0 ? null : vencidos.Min(v => v.Vencimento),
                     hoje.Sum(c => c.Valor), hoje.Count, 58204.18m, b.Hoje.AddDays(-2),
-                    b.Titulos.Where(t => t.Situacao != SituacaoDoTitulo.Recebido).Sum(t => t.Saldo), b.Titulos.Count(t => t.Situacao != SituacaoDoTitulo.Recebido)),
+                    b.Titulos.Where(t => t.Vencimento == b.Hoje && t.Saldo > 0).Sum(t => t.Saldo), b.Titulos.Count(t => t.Vencimento == b.Hoje && t.Saldo > 0)),
                 semPar > 0
                     ? new($"{semPar} linhas do extrato sem par. Sem conciliar, o saldo do sistema não bate com o do banco.", $"Diferença a explicar hoje: {Formato.Dinheiro(290m)}.", "Conciliar o extrato", "conciliacao")
                     : null,
                 pend,
                 new(41907.30m, 78412.55m, previsto[diaHoje - 1], realizado, previsto, 41907.30m, 24983.12m, 16924.18m),
-                [new("Medivale", 14873.42m, true), new("Altamar Seguradora", 15506.18m, false), new("CASERV", 5118.64m, true), new("Particular", 3706.53m, true), new("Outras receitas", 1200.00m, false)]);
+                [new("Altamar Seguradora", 15506.18m, false), new("Medivale", 14873.42m, true), new("CASERV", 5118.64m, true), new("Plena Clin", 3209.87m, false)]);
         }
     }
 }
@@ -164,8 +164,9 @@ public sealed class ContasAReceberDaPrevia(BancoDaPrevia b, IGeradorDePix? pix =
             if (string.IsNullOrWhiteSpace(comando.Descricao)) erros[nameof(comando.Descricao)] = "Escreva a que se refere (ex.: consulta de 12/11).";
             if (comando.Valor is not > 0) erros[nameof(comando.Valor)] = "Informe o valor.";
             if (comando.Vencimento is null) erros[nameof(comando.Vencimento)] = "Informe o vencimento.";
+            if (comando.CategoriaId is null) erros[nameof(comando.CategoriaId)] = "Escolha a categoria de receita.";
             if (erros.Count > 0) return ResultadoDaAcao.Recusado("Nada foi lançado. Corrija os campos marcados.", erros);
-            var t = new TituloAReceber(Guid.NewGuid(), comando.Vencimento!.Value, quem!.Nome, comando.Descricao!.Trim(), comando.Origem ?? OrigemDoTitulo.Particular, comando.Valor!.Value, 0, comando.Valor.Value,
+            var t = new TituloAReceber(Guid.NewGuid(), Guid.NewGuid(), comando.Vencimento!.Value, quem!.Nome, comando.Descricao!.Trim(), comando.Origem ?? OrigemDoTitulo.Particular, comando.Valor!.Value, 0, comando.Valor.Value,
                 b.SituacaoDe(comando.Vencimento.Value, comando.Valor.Value, 0));
             b.Titulos.Add(t);
             b.Historicos[t.Id] = [new(b.Agora, $"Lançado · {t.Descricao}", BancoDaPrevia.Usuaria, true)];

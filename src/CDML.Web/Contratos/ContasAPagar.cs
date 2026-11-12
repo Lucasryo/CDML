@@ -10,7 +10,8 @@ public enum SituacaoDaConta
     Estornada
 }
 
-public sealed record ContaAPagar(Guid Id, DateOnly Vencimento, string Credor, string Descricao, string Categoria, string Parcela,
+/// <param name="Id">A parcela (uma linha por parcela).</param>
+public sealed record ContaAPagar(Guid Id, Guid TituloId, DateOnly Vencimento, string Credor, string Descricao, string Categoria, string Parcela,
     decimal Valor, SituacaoDaConta Situacao, bool Recorrente);
 
 public sealed record FiltroDeContas(string Busca, SituacaoDaConta? Situacao, DateOnly? De, DateOnly? Ate);
@@ -29,9 +30,9 @@ public sealed record ParcelaProposta(int Numero, DateOnly Vencimento, decimal Va
 public sealed record BoletoLido(bool Valido, string? Motivo, decimal? Valor, DateOnly? Vencimento, string? Banco);
 
 public sealed record ComandoDeConta(Guid? CredorId, string? Descricao, Guid? CategoriaId, Guid? CentroDeCustoId, string? Documento,
-    string? LinhaDigitavel, decimal? ValorTotal, IReadOnlyList<ParcelaProposta> Parcelas);
+    string? LinhaDigitavel, decimal? ValorTotal, IReadOnlyList<ParcelaProposta> Parcelas, Guid ChaveDeIdempotencia);
 
-public sealed record ComandoDePagamento(Guid ContaId, decimal? Juros, decimal? Desconto, DateOnly? Data, FormaDePagamento? Forma, Guid? ContaFinanceiraId);
+public sealed record ComandoDePagamento(Guid ContaId, decimal? Juros, decimal? Desconto, DateOnly? Data, FormaDePagamento? Forma, Guid? ContaFinanceiraId, Guid ChaveDeIdempotencia);
 
 public enum FrequenciaDaRecorrencia
 {
@@ -53,6 +54,7 @@ public interface IContasAPagar
     Task<ResultadoDaAcao> LancarAsync(ComandoDeConta comando, CancellationToken ct = default);
     Task<ResultadoDaAcao> PagarAsync(ComandoDePagamento comando, CancellationToken ct = default);
     Task<ResultadoDaAcao> AprovarAsync(Guid contaId, CancellationToken ct = default);
+    Task<ResultadoDaAcao> RecusarAsync(Guid contaId, string? motivo, CancellationToken ct = default);
     Task<IReadOnlyList<ContaRecorrente>> RecorrentesAsync(CancellationToken ct = default);
     Task<ResultadoDaAcao> CriarRecorrenteAsync(ComandoDeRecorrente comando, CancellationToken ct = default);
     Task<ResultadoDaAcao> PausarRecorrenteAsync(Guid id, bool pausar, CancellationToken ct = default);

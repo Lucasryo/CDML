@@ -69,7 +69,11 @@
                     <td><Selo Texto="@Rotulos.De(c.Situacao)" Tipo="@Rotulos.TipoDe(c.Situacao)" Mudou="c.Id == _mudou" /></td>
                     <td class="num"><Valor Quantia="-c.Valor" /></td>
                     <td class="col-acao">
-                        @if (c.Situacao == SituacaoDaConta.AguardandoAprovacao) {<Botao Tipo="texto" Compacto="true" OnClick="() => AprovarAsync(c)" data-acao="aprovar">Aprovar</Botao>}
+                        @if (c.Situacao == SituacaoDaConta.AguardandoAprovacao)
+                        {
+                            <Botao Tipo="texto" Compacto="true" OnClick="() => AprovarAsync(c)" data-acao="aprovar">Aprovar</Botao>
+                            <Botao Tipo="perigo-texto" Compacto="true" OnClick="() => AbrirRecusa(c)" data-acao="recusar">Recusar</Botao>
+                        }
                         else if (c.Situacao is not SituacaoDaConta.Paga and not SituacaoDaConta.Estornada) {<Botao Tipo="texto" Compacto="true" OnClick="() => AbrirPagar(c)" data-acao="pagar">Pagar</Botao>}
                     </td>
                 </Linha>
@@ -116,6 +120,15 @@
         <Botao OnClick="() => _lancar = false">Cancelar</Botao>
         <Botao Tipo="principal" OnClick="LancarAsync" data-acao="confirmar-lancar">@(_parcelas.Count > 1 ? $"Lançar {_parcelas.Count} parcelas" : "Lançar conta")</Botao>
     </Rodape>
+</Flutuante>
+
+@* ---------- Recusar pagamento (motivo obrigatório; chega a quem lançou) ---------- *@
+<Flutuante Aberto="_recusar is not null" OnFechar="() => _recusar = null" Id="recusar" Tipo="modal modal--dialogo" Titulo="Recusar pagamento"
+           Subtitulo="@(_recusar is null ? null : $"{_recusar.Credor} · {Formato.Dinheiro(_recusar.Valor)}")">
+    <ChildContent>
+        <CampoTexto Rotulo="Motivo" Id="rc-motivo" @bind-Valor="_motivoRecusa" Erro="@_rRecusa?.Erro("Motivo")" Exemplo="Valor diferente do combinado" data-foco />
+    </ChildContent>
+    <Rodape><Botao OnClick="() => _recusar = null">Voltar</Botao><Botao Tipo="perigo" OnClick="RecusarAsync" data-acao="confirmar-recusa">Recusar pagamento</Botao></Rodape>
 </Flutuante>
 
 @* ---------- Registrar pagamento ---------- *@
@@ -175,6 +188,9 @@
     private ResultadoDaAcao? _rPagar;
 
 
+    /// <summary>Gerada ao abrir o formulário: o motor reconhece o mesmo envio repetido (duplo clique, rede que reenvia) e grava uma vez só.</summary>
+    private Guid _chave = Guid.NewGuid();
+
     private decimal TotalPago => (_pagar?.Valor ?? 0) + (_juros ?? 0) - (_desconto ?? 0);
 
     protected override async Task OnInitializedAsync()
@@ -204,6 +220,7 @@
         await CarregarListasAsync();
         _boleto = _lCredor = _lDescricao = _lCategoria = _lCentro = _lDocumento = null;
         _boletoLido = null; _lValor = null; _lVezes = 1; _lVencimento = null; _parcelas = []; _rLancar = null;
+        _chave = Guid.NewGuid();
         _lancar = true;
     }
 
@@ -221,7 +238,7 @@
     private async Task LancarAsync()
     {
         _rLancar = await Servico.LancarAsync(new(Guid.TryParse(_lCredor, out var cr) ? cr : null, _lDescricao, Guid.TryParse(_lCategoria, out var ca) ? ca : null,
-            Guid.TryParse(_lCentro, out var ce) ? ce : null, _lDocumento, _boleto, _lValor, _parcelas));
+            Guid.TryParse(_lCentro, out var ce) ? ce : null, _lDocumento, _boleto, _lValor, _parcelas, _chave));
         if (!_rLancar.Ok) return;
         Notificacoes.Sucesso(_rLancar.Mensagem);
         _lancar = false;
@@ -231,17 +248,34 @@
     private async Task AbrirPagar(ContaAPagar c)
     {
         if (_contas.Count == 0) await CarregarListasAsync();
-        _pagar = c; _juros = null; _desconto = null; _pData = Relogio.Hoje; _pForma = null; _pConta = null; _rPagar = null;
+        _pagar = c; _juros = null; _desconto = null; _pData = Relogio.Hoje; _pForma = null; _pConta = null; _rPagar = null; _chave = Guid.NewGuid();
     }
 
     private async Task PagarAsync()
     {
         if (_pagar is null) return;
-        _rPagar = await Servico.PagarAsync(new(_pagar.Id, _juros, _desconto, _pData, Enum.TryParse<FormaDePagamento>(_pForma, out var f) ? f : null, Guid.TryParse(_pConta, out var c) ? c : null));
+        _rPagar = await Servico.PagarAsync(new(_pagar.Id, _juros, _desconto, _pData, Enum.TryParse<FormaDePagamento>(_pForma, out var f) ? f : null, Guid.TryParse(_pConta, out var c) ? c : null, _chave));
         if (!_rPagar.Ok) return;
         Notificacoes.Sucesso(_rPagar.Mensagem);
         _mudou = _pagar.Id;
         _pagar = null;
+        await CarregarAsync();
+    }
+
+    private ContaAPagar? _recusar;
+    private string? _motivoRecusa;
+    private ResultadoDaAcao? _rRecusa;
+
+    private void AbrirRecusa(ContaAPagar c) { _recusar = c; _motivoRecusa = null; _rRecusa = null; }
+
+    private async Task RecusarAsync()
+    {
+        if (_recusar is null) return;
+        _rRecusa = await Servico.RecusarAsync(_recusar.Id, _motivoRecusa);
+        if (!_rRecusa.Ok) return;
+        Notificacoes.Sucesso(_rRecusa.Mensagem);
+        _mudou = _recusar.Id;
+        _recusar = null;
         await CarregarAsync();
     }
 

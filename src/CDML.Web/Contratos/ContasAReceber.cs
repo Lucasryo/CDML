@@ -18,7 +18,8 @@ public enum OrigemDoTitulo
 }
 
 /// <summary>Uma linha da lista de contas a receber. O saldo e a situação vêm calculados pelo motor.</summary>
-public sealed record TituloAReceber(Guid Id, DateOnly Vencimento, string Devedor, string Descricao, OrigemDoTitulo Origem,
+/// <param name="Id">A parcela (uma linha por parcela, como o motor lista).</param>
+public sealed record TituloAReceber(Guid Id, Guid TituloId, DateOnly Vencimento, string Devedor, string Descricao, OrigemDoTitulo Origem,
     decimal Valor, decimal Recebido, decimal Saldo, SituacaoDoTitulo Situacao);
 
 public sealed record EventoDoTitulo(DateTimeOffset Quando, string Texto, string Quem, bool Feito);
@@ -34,12 +35,12 @@ public sealed record ListaDeTitulos(IReadOnlyList<TituloAReceber> Itens, Contage
 
 /// <summary>Registrar um recebimento, total ou parcial. Valor menor que o saldo = parcial; o resto ganha um novo vencimento.</summary>
 public sealed record ComandoDeRecebimento(Guid TituloId, decimal? Valor, DateOnly? Data, FormaDePagamento? Forma, Guid? ContaFinanceiraId,
-    DateOnly? NovoVencimentoDoSaldo, string? Observacao);
+    DateOnly? NovoVencimentoDoSaldo, string? Observacao, Guid ChaveDeIdempotencia);
 
 /// <summary>O que um recebimento parcial deixa em aberto (para a tela avisar ANTES de gravar). Calculado pelo motor.</summary>
 public sealed record EfeitoDoRecebimento(decimal Saldo, decimal? FicaEmAberto, bool Parcial, string? Problema);
 
-public sealed record ComandoDeNovoTitulo(Guid? ContraparteId, string? Descricao, OrigemDoTitulo? Origem, decimal? Valor, DateOnly? Vencimento, Guid? CategoriaId);
+public sealed record ComandoDeNovoTitulo(Guid? ContraparteId, string? Descricao, OrigemDoTitulo? Origem, decimal? Valor, DateOnly? Vencimento, Guid? CategoriaId, Guid ChaveDeIdempotencia);
 
 /// <summary>O recibo pronto para mostrar e imprimir, com o PIX copia e cola e o QR (o PIX vem da porta IGeradorDePix).</summary>
 public sealed record ReciboDoTitulo(string Numero, string Recebedor, string? DocumentoDoRecebedor, string Pagador, string Referente,

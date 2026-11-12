@@ -138,6 +138,7 @@
         <CampoSelecao Rotulo="Quem deve" Id="n-quem" Opcoes="_contrapartes" @bind-Valor="_nQuem" Erro="@_resultadoNovo?.Erro(nameof(ComandoDeNovoTitulo.ContraparteId))"
                       Dica="Não está na lista? Cadastre em Configuração, Cadastros." data-foco />
         <CampoTexto Rotulo="Descrição" Id="n-desc" @bind-Valor="_nDescricao" Exemplo="Consulta de 12/11" Erro="@_resultadoNovo?.Erro(nameof(ComandoDeNovoTitulo.Descricao))" />
+        <CampoSelecao Rotulo="Categoria" Id="n-cat" Opcoes="_categorias" @bind-Valor="_nCategoria" Dica="Do plano de contas da clínica." Erro="@_resultadoNovo?.Erro(nameof(ComandoDeNovoTitulo.CategoriaId))" />
         <div class="grade grade--3">
             <CampoSelecao Rotulo="Origem" Id="n-origem" Opcoes="OrigensParaLancar" @bind-Valor="_nOrigem" />
             <CampoDinheiro Rotulo="Valor" Id="n-valor" @bind-Valor="_nValor" Erro="@_resultadoNovo?.Erro(nameof(ComandoDeNovoTitulo.Valor))" />
@@ -180,7 +181,10 @@
 
     private bool _novo;
     private List<Opcao> _contrapartes = [];
-    private string? _nQuem, _nDescricao, _nOrigem = nameof(OrigemDoTitulo.Particular);
+    private string? _nQuem, _nDescricao, _nCategoria, _nOrigem = nameof(OrigemDoTitulo.Particular);
+    private List<Opcao> _categorias = [];
+    /// <summary>Gerada ao abrir cada formulário de dinheiro: o mesmo envio repetido grava uma vez só.</summary>
+    private Guid _chave = Guid.NewGuid();
     private decimal? _nValor;
     private DateOnly? _nVencimento;
     private ResultadoDaAcao? _resultadoNovo;
@@ -230,6 +234,7 @@
     {
         if (t.Saldo <= 0) return;
         await GarantirContasAsync();
+        _chave = Guid.NewGuid();
         _baixa = t;
         _valor = null;
         _data = Relogio.Hoje;
@@ -246,7 +251,7 @@
     {
         if (_baixa is null) return;
         _resultado = await Servico.RegistrarRecebimentoAsync(new(_baixa.Id, _valor, _data, Enum.TryParse<FormaDePagamento>(_forma, out var f) ? f : null,
-            Guid.TryParse(_conta, out var c) ? c : null, _novoVencimento, _observacao));
+            Guid.TryParse(_conta, out var c) ? c : null, _novoVencimento, _observacao, _chave));
         if (!_resultado.Ok) return;
         Notificacoes.Sucesso(_resultado.Mensagem);
         _mudou = _baixa.Id;
@@ -258,14 +263,16 @@
     {
         _contrapartes = (await Cadastros.ContrapartesAsync(string.Empty)).Where(c => c.Ativa && c.Papel != PapelDaContraparte.Fornecedor)
             .Select(c => new Opcao(c.Id.ToString(), c.Nome)).ToList();
-        _nQuem = null; _nDescricao = null; _nValor = null; _nVencimento = null; _resultadoNovo = null;
+        _categorias = (await Cadastros.CategoriasAsync()).Where(c => c.Ativa && c.Tipo == TipoDeCategoria.Receita).Select(c => new Opcao(c.Id.ToString(), $"{c.Grupo} · {c.Nome}")).ToList();
+        _nQuem = null; _nDescricao = null; _nValor = null; _nVencimento = null; _nCategoria = null; _resultadoNovo = null;
+        _chave = Guid.NewGuid();
         _novo = true;
     }
 
     private async Task CriarAsync()
     {
         _resultadoNovo = await Servico.CriarAsync(new(Guid.TryParse(_nQuem, out var q) ? q : null, _nDescricao,
-            Enum.TryParse<OrigemDoTitulo>(_nOrigem, out var o) ? o : null, _nValor, _nVencimento, null));
+            Enum.TryParse<OrigemDoTitulo>(_nOrigem, out var o) ? o : null, _nValor, _nVencimento, Guid.TryParse(_nCategoria, out var ca) ? ca : null, _chave));
         if (!_resultadoNovo.Ok) return;
         Notificacoes.Sucesso(_resultadoNovo.Mensagem);
         _novo = false;

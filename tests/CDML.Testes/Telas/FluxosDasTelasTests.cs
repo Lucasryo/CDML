@@ -177,6 +177,7 @@ public class FluxosDasTelasTests : ContextoDasTelas
 
         t.Find("[data-acao=sangria]").Click();
         t.WaitForElement("#m-valor").Change("5.000,00");
+        Escolher(t, "#m-conta", "Banco Pioneiro");
         t.Find("#m-motivo").Input("Depósito");
         t.Find("[data-acao=confirmar-movimento]").Click();
         Esperar(t, () => t.FindAll("#m-valor-erro").Count == 1);

@@ -17,7 +17,7 @@
     case EstadoDaLeitura.Carregando:
         <p class="so-leitor" role="status">Carregando o painel…</p>
         <FaixaDeIndicadores>
-            @foreach (var r in new[] { "A receber vencido", "A pagar hoje", "Saldo nas contas", "A receber no mês" })
+            @foreach (var r in new[] { "A receber vencido", "A pagar hoje", "Saldo nas contas", "A receber hoje" })
             {
                 <Indicador Rotulo="@r"><Esqueleto Tamanho="valor" /></Indicador>
             }
@@ -53,7 +53,7 @@
             <Indicador Rotulo="Saldo nas contas" Indice="2" Apoio="@(i.ExtratoConferidoAte is { } c ? $"extrato conferido até {Formato.DataCurta(c)}" : "extrato ainda não conferido")">
                 <Valor Quantia="i.SaldoNasContas" Contar="true" />
             </Indicador>
-            <Indicador Rotulo="A receber no mês" Indice="3" Apoio="@($"{i.TitulosNoMes} títulos em aberto")"><Valor Quantia="i.AReceberNoMes" Contar="true" /></Indicador>
+            <Indicador Rotulo="A receber hoje" Indice="3" Apoio="@($"{i.TitulosHoje} títulos vencem hoje")"><Valor Quantia="i.AReceberHoje" Contar="true" /></Indicador>
         </FaixaDeIndicadores>
         <div class="grade grade--painel">
             <div class="pilha g-24">
@@ -63,7 +63,7 @@
                         <p class="passo-cartao__rotulo"><span id="passo">Próximo passo</span></p>
                         <p class="passo-cartao__texto">@passo.Texto</p>
                         @if (passo.Apoio is not null) {<p class="passo-cartao__apoio">@passo.Apoio</p>}
-                        <div class="linha g-8"><Botao Tipo="sobre-destaque" Href="@passo.Href">@passo.Acao</Botao></div>
+                        @if (passo.Acao is not null && passo.Href is not null) {<div class="linha g-8"><Botao Tipo="sobre-destaque" Href="@passo.Href">@passo.Acao</Botao></div>}
                     </section>
                 }
                 <section class="secao entra" style="--i: 2" aria-labelledby="pendencias">
@@ -108,10 +108,10 @@
                 @if (p.PorOrigem.Count > 0)
                 {
                     <section class="cartao entra" style="--i: 3" aria-labelledby="por-origem">
-                        <div class="cartao__cab"><div><h2 class="cartao__titulo t-14" id="por-origem">A receber por origem</h2><p class="t-12 suave">Em aberto, vencido ou a vencer.</p></div><a href="receber">Ver contas a receber</a></div>
+                        <div class="cartao__cab"><div><h2 class="cartao__titulo t-14" id="por-origem">A receber de convênios</h2><p class="t-12 suave">Faturado e não pago, por convênio.</p></div><a href="receber">Ver contas a receber</a></div>
                         <div class="linha g-32">
                             <Rosca Valores="p.PorOrigem.Select(o => o.Valor).ToList()" RotuloDoCentro="A receber" ValorDoCentro="@Mil(p.PorOrigem.Sum(o => o.Valor))"
-                                   Descricao="A receber por origem; os valores estão na lista ao lado." />
+                                   Descricao="A receber de convênios, por convênio; os valores estão na lista ao lado." />
                             <ul class="legenda-lista">
                                 @for (var k = 0; k < p.PorOrigem.Count; k++)
                                 {

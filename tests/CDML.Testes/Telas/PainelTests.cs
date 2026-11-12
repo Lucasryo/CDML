@@ -28,7 +28,7 @@ public class PainelTests : ContextoDasTelas
         var tela = RenderComponent<Painel>();
         Esperar(tela, () => tela.FindAll(".acao-item").Count > 0);
 
-        tela.FindAll(".indicador__rotulo").Select(r => r.TextContent).Should().Equal("A receber vencido", "A pagar hoje", "Saldo nas contas", "A receber no mês");
+        tela.FindAll(".indicador__rotulo").Select(r => r.TextContent).Should().Equal("A receber vencido", "A pagar hoje", "Saldo nas contas", "A receber hoje");
         tela.Find(".passo-cartao").TextContent.Should().Contain("Próximo passo");
         tela.Find("#pendencias").TextContent.Should().Be("Pendências");
         tela.FindAll(".acao-item .selo").Should().NotBeEmpty();
