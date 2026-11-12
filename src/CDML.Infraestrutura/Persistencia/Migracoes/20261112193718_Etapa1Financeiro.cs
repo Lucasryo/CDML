@@ -344,6 +344,23 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                 });
 
             migrationBuilder.CreateTable(
+                name: "FeriadosLocais",
+                schema: "cdml",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uuid", nullable: false),
+                    Data = table.Column<DateOnly>(type: "date", nullable: false),
+                    Nome = table.Column<string>(type: "character varying(120)", maxLength: 120, nullable: false),
+                    Abrangencia = table.Column<int>(type: "integer", nullable: false),
+                    CriadoEm = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    CriadoPorNome = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_FeriadosLocais", x => x.Id);
+                });
+
+            migrationBuilder.CreateTable(
                 name: "FormasDePagamento",
                 schema: "cdml",
                 columns: table => new
@@ -592,6 +609,8 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                     Inicio = table.Column<DateOnly>(type: "date", nullable: false),
                     Fim = table.Column<DateOnly>(type: "date", nullable: true),
                     VigenteDesde = table.Column<DateOnly>(type: "date", nullable: false),
+                    PausadaDesde = table.Column<DateOnly>(type: "date", nullable: true),
+                    GerarAPartirDe = table.Column<DateOnly>(type: "date", nullable: false),
                     Ativa = table.Column<bool>(type: "boolean", nullable: false),
                     CriadaEm = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     CriadaPorNome = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: false)
@@ -1100,6 +1119,13 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                 filter: "\"ReabertoEm\" IS NULL");
 
             migrationBuilder.CreateIndex(
+                name: "IX_FeriadosLocais_Data",
+                schema: "cdml",
+                table: "FeriadosLocais",
+                column: "Data",
+                unique: true);
+
+            migrationBuilder.CreateIndex(
                 name: "IX_FormasDePagamento_Nome",
                 schema: "cdml",
                 table: "FormasDePagamento",
@@ -1358,6 +1384,10 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
 
             migrationBuilder.DropTable(
                 name: "FechamentosDeMes",
+                schema: "cdml");
+
+            migrationBuilder.DropTable(
+                name: "FeriadosLocais",
                 schema: "cdml");
 
             migrationBuilder.DropTable(

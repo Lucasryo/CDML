@@ -17,3 +17,9 @@ public sealed class SemFeriadosLocais : IFeriadosLocais
 {
     public IReadOnlyList<Feriado> DoAno(int ano) => [];
 }
+
+/// <summary>Os feriados locais do cadastro da clínica (financeiro), já em memória: o calendário pergunta sem ir ao banco.</summary>
+public sealed class FeriadosLocaisDoCadastro(CDML.Aplicacao.Financeiro.IFeriadosLocaisCadastrados cadastro) : IFeriadosLocais
+{
+    public IReadOnlyList<Feriado> DoAno(int ano) => cadastro.DoAno(ano);
+}

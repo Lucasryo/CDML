@@ -18,8 +18,16 @@ public static class RegistroDasIntegracoes
     {
         ArgumentNullException.ThrowIfNull(configuracao);
 
-        // Calendário: feriados locais são cadastro; quem integra troca a implementação vazia pela que lê o banco.
-        servicos.TryAddSingleton<IFeriadosLocais, SemFeriadosLocais>();
+        // Calendário: feriados locais são cadastro do financeiro. Com o cadastro registrado (AddInfraestrutura
+        // vem antes no Program.cs), o calendário lê dele; sem ele, nenhum feriado local.
+        if (servicos.Any(d => d.ServiceType == typeof(CDML.Aplicacao.Financeiro.IFeriadosLocaisCadastrados)))
+        {
+            servicos.TryAddSingleton<IFeriadosLocais, FeriadosLocaisDoCadastro>();
+        }
+        else
+        {
+            servicos.TryAddSingleton<IFeriadosLocais, SemFeriadosLocais>();
+        }
         servicos.AddScoped<ICalendarioDeDiasUteis, CalendarioBancario>();
 
         servicos.AddSingleton<IGeradorDePix, GeradorDePixEstatico>();

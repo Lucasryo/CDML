@@ -13,7 +13,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace CDML.Infraestrutura.Persistencia.Migracoes
 {
     [DbContext(typeof(BancoCdml))]
-    [Migration("20261112192026_Etapa1Financeiro")]
+    [Migration("20261112193718_Etapa1Financeiro")]
     partial class Etapa1Financeiro
     {
         /// <inheritdoc />
@@ -1043,6 +1043,39 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                     b.ToTable("FechamentosDeMes", "cdml");
                 });
 
+            modelBuilder.Entity("CDML.Dominio.Financeiro.FeriadoLocal", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Abrangencia")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("CriadoEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CriadoPorNome")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateOnly>("Data")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Nome")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Data")
+                        .IsUnique();
+
+                    b.ToTable("FeriadosLocais", "cdml");
+                });
+
             modelBuilder.Entity("CDML.Dominio.Financeiro.LinhaDoExtrato", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1404,6 +1437,9 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                     b.Property<DateOnly?>("Fim")
                         .HasColumnType("date");
 
+                    b.Property<DateOnly>("GerarAPartirDe")
+                        .HasColumnType("date");
+
                     b.Property<DateOnly>("Inicio")
                         .HasColumnType("date");
 
@@ -1412,6 +1448,9 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
 
                     b.Property<int>("Natureza")
                         .HasColumnType("integer");
+
+                    b.Property<DateOnly?>("PausadaDesde")
+                        .HasColumnType("date");
 
                     b.Property<decimal>("Valor")
                         .HasPrecision(14, 2)
