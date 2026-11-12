@@ -71,10 +71,44 @@ public sealed class CaixaSobreOMotor(IServicoDeCaixa caixa, IServicoDeCadastrosF
 }
 
 /// <summary>A conciliação sobre IServicoDeConciliacao. Guarda, por conexão, o par sugerido de cada linha e a prévia lida.</summary>
-public sealed class ConciliacaoSobreOMotor(IServicoDeConciliacao conciliacao, IServicoDeCadastrosFinanceiros cadastros) : IConciliacao
+/// <summary>
+/// O que a conciliação lembra ENTRE cliques (a sugestão de cada linha e a prévia da importação), fora do escopo da operação:
+/// cada chamada abre um escopo novo (PorOperacao). Chaves são Guid aleatórios; nada passa de 2 horas.
+/// </summary>
+public sealed class MemoriaDaConciliacao(IRelogio relogio)
 {
-    private readonly ConcurrentDictionary<Guid, Guid> _sugeridoDaLinha = new();
-    private readonly ConcurrentDictionary<Guid, (Guid Conta, M.PreviaDaImportacao Previa, FormatoDeExtrato Formato, MapeamentoDePlanilha? Mapa)> _previas = new();
+    private static readonly TimeSpan Validade = TimeSpan.FromHours(2);
+    private readonly ConcurrentDictionary<Guid, (Guid Movimento, DateTimeOffset Em)> _sugeridoDaLinha = new();
+    private readonly ConcurrentDictionary<Guid, ((Guid Conta, M.PreviaDaImportacao Previa, FormatoDeExtrato Formato, MapeamentoDePlanilha? Mapa) Dado, DateTimeOffset Em)> _previas = new();
+
+    public void Sugerir(Guid linha, Guid movimento) { Limpar(); _sugeridoDaLinha[linha] = (movimento, relogio.Agora); }
+
+    public bool Sugerido(Guid linha, out Guid movimento)
+    {
+        var ok = _sugeridoDaLinha.TryGetValue(linha, out var v) && relogio.Agora - v.Em < Validade;
+        movimento = ok ? v.Movimento : Guid.Empty;
+        return ok;
+    }
+
+    public void GuardarPrevia(Guid id, (Guid Conta, M.PreviaDaImportacao Previa, FormatoDeExtrato Formato, MapeamentoDePlanilha? Mapa) previa) { Limpar(); _previas[id] = (previa, relogio.Agora); }
+
+    public bool TirarPrevia(Guid id, out (Guid Conta, M.PreviaDaImportacao Previa, FormatoDeExtrato Formato, MapeamentoDePlanilha? Mapa) previa)
+    {
+        var ok = _previas.TryRemove(id, out var v) && relogio.Agora - v.Em < Validade;
+        previa = ok ? v.Dado : default;
+        return ok;
+    }
+
+    private void Limpar()
+    {
+        var limite = relogio.Agora - Validade;
+        foreach (var (k, v) in _sugeridoDaLinha) if (v.Em < limite) _sugeridoDaLinha.TryRemove(k, out _);
+        foreach (var (k, v) in _previas) if (v.Em < limite) _previas.TryRemove(k, out _);
+    }
+}
+
+public sealed class ConciliacaoSobreOMotor(IServicoDeConciliacao conciliacao, IServicoDeCadastrosFinanceiros cadastros, MemoriaDaConciliacao memoria) : IConciliacao
+{
 
     public async Task<IReadOnlyList<OpcaoDeCadastro>> ContasAsync(CancellationToken ct = default)
         => (await cadastros.ListarContasAsync(false, ct)).Where(c => c.Tipo != CDML.Dominio.Cadastros.TipoDeContaFinanceira.CaixaFisico).Select(c => new OpcaoDeCadastro(c.Id, c.Nome)).ToList();
@@ -95,7 +129,7 @@ public sealed class ConciliacaoSobreOMotor(IServicoDeConciliacao conciliacao, IS
             }
             else if (l.MelhorSugestao is { } s)
             {
-                _sugeridoDaLinha[l.LinhaId] = s.Lancamento.MovimentoId;
+                memoria.Sugerir(l.LinhaId, s.Lancamento.MovimentoId);
                 pares.Add(new(l.LinhaId, extrato, new(s.Lancamento.MovimentoId, s.Lancamento.Descricao, s.Lancamento.Valor, s.Motivo), EstadoDoPar.Sugerido, regra));
             }
             else
@@ -123,7 +157,7 @@ public sealed class ConciliacaoSobreOMotor(IServicoDeConciliacao conciliacao, IS
         var r = await conciliacao.LerExtratoAsync(contaFinanceiraId, arquivo, nome, formato, mapeamento, ct);
         if (!r.Sucesso || r.Valor is not { } p) throw new InvalidOperationException(r.Mensagem ?? "O arquivo não pôde ser lido como extrato.");
         var id = Guid.NewGuid();
-        _previas[id] = (contaFinanceiraId, p, formato, mapeamento);
+        memoria.GuardarPrevia(id, (contaFinanceiraId, p, formato, mapeamento));
         return new(id, p.NomeDoArquivo, null, p.Inicio, p.Fim, p.Novas, p.JaImportadas, p.Recusadas, p.Linhas.Select(l => new T.LinhaDaPrevia(l.Numero, l.Data, l.Descricao,
             l.Destino == DestinoDaLinhaNaPrevia.Recusada && l.Valor == 0 ? null : l.Valor,
             l.Destino switch { DestinoDaLinhaNaPrevia.Entra => "Entra", DestinoDaLinhaNaPrevia.JaImportada => "Já importada", _ => "Recusada" }, l.Motivo)).ToList());
@@ -131,14 +165,14 @@ public sealed class ConciliacaoSobreOMotor(IServicoDeConciliacao conciliacao, IS
 
     public async Task<ResultadoDaAcao> ImportarAsync(Guid previaId, CancellationToken ct = default)
     {
-        if (!_previas.TryRemove(previaId, out var p)) return ResultadoDaAcao.Recusado("A prévia expirou. Escolha o arquivo de novo.");
+        if (!memoria.TirarPrevia(previaId, out var p)) return ResultadoDaAcao.Recusado("A prévia expirou. Escolha o arquivo de novo.");
         var r = await conciliacao.ConfirmarImportacaoAsync(p.Conta, p.Previa.ChaveDoArquivo, p.Previa.NomeDoArquivo, p.Formato, p.Mapa, ct);
         return Traducao.Acao(r, r.Valor is { } x ? $"{x.Novas} linhas importadas. {x.ComSugestao} já têm par sugerido." : "Extrato importado.");
     }
 
     public async Task<ResultadoDaAcao> ConfirmarAsync(Guid parId, bool aprenderRegra, CancellationToken ct = default)
     {
-        if (!_sugeridoDaLinha.TryGetValue(parId, out var movimento)) return ResultadoDaAcao.Recusado("A sugestão mudou. Atualize a tela e confira de novo.");
+        if (!memoria.Sugerido(parId, out var movimento)) return ResultadoDaAcao.Recusado("A sugestão mudou. Atualize a tela e confira de novo.");
         return Traducao.Acao(await conciliacao.ConfirmarParAsync(parId, [movimento], ct), "Conciliado.");
     }
 

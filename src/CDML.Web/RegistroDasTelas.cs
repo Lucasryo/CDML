@@ -17,19 +17,29 @@ public static class RegistroDasTelas
     {
         servicos.TryAddScoped<Dialogos>();
         servicos.TryAddScoped<Notificacoes>();
-        // As telas sobre os serviços do motor financeiro (Ligacoes/: só tradução). Na prévia, os falsos valem por cima.
-        servicos.TryAddScoped<IContagensDoMenu, Ligacoes.ContagensSobreOMotor>();
-        servicos.TryAddScoped<IPainelFinanceiro, Ligacoes.PainelSobreOMotor>();
-        servicos.TryAddScoped<IContasAReceber, Ligacoes.ContasAReceberSobreOMotor>();
-        servicos.TryAddScoped<IContasAPagar, Ligacoes.ContasAPagarSobreOMotor>();
-        servicos.TryAddScoped<ICaixaDoDia, Ligacoes.CaixaSobreOMotor>();
-        servicos.TryAddScoped<IConciliacao, Ligacoes.ConciliacaoSobreOMotor>();
-        servicos.TryAddScoped<IFluxoDeCaixa, Ligacoes.FluxoSobreOMotor>();
-        servicos.TryAddScoped<IFechamentoDoMes, Ligacoes.FechamentoSobreOMotor>();
-        servicos.TryAddScoped<ICadastros, Ligacoes.CadastrosSobreOMotor>();
-        servicos.TryAddScoped<IIntegracoesDaClinica, Ligacoes.IntegracoesSobreOMotor>();
-        servicos.TryAddScoped<IReguaDeCobranca, Ligacoes.ReguaSobreOServico>();
+        // As telas sobre os serviços reais (Ligacoes/: só tradução). Cada chamada abre o próprio escopo (PorOperacao):
+        // nenhum DbContext vive o circuito inteiro. Na prévia, os falsos valem por cima.
+        servicos.TryAddSingleton<Ligacoes.MemoriaDaConciliacao>();
+        Ligar<IContagensDoMenu, Ligacoes.ContagensSobreOMotor>(servicos);
+        Ligar<IPainelFinanceiro, Ligacoes.PainelSobreOMotor>(servicos);
+        Ligar<IContasAReceber, Ligacoes.ContasAReceberSobreOMotor>(servicos);
+        Ligar<IContasAPagar, Ligacoes.ContasAPagarSobreOMotor>(servicos);
+        Ligar<ICaixaDoDia, Ligacoes.CaixaSobreOMotor>(servicos);
+        Ligar<IConciliacao, Ligacoes.ConciliacaoSobreOMotor>(servicos);
+        Ligar<IFluxoDeCaixa, Ligacoes.FluxoSobreOMotor>(servicos);
+        Ligar<IFechamentoDoMes, Ligacoes.FechamentoSobreOMotor>(servicos);
+        Ligar<ICadastros, Ligacoes.CadastrosSobreOMotor>(servicos);
+        Ligar<IIntegracoesDaClinica, Ligacoes.IntegracoesSobreOMotor>(servicos);
+        Ligar<IReguaDeCobranca, Ligacoes.ReguaSobreOServico>(servicos);
         return servicos;
+    }
+
+    private static void Ligar<TContrato, TLigacao>(IServiceCollection servicos)
+        where TContrato : class
+        where TLigacao : class, TContrato
+    {
+        servicos.TryAddScoped<TLigacao>();
+        servicos.TryAddScoped(sp => Ligacoes.PorOperacao.Criar<TContrato, TLigacao>(sp));
     }
 
     /// <summary>Os serviços falsos da prévia. Registrados SEM "Try": na prévia, eles valem sobre qualquer outro.</summary>
