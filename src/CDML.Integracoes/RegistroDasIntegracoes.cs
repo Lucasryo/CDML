@@ -1,5 +1,8 @@
+using System.Net.Http.Headers;
 using CDML.Aplicacao.Portas;
 using CDML.Integracoes.Calendario;
+using CDML.Integracoes.Cnpj;
+using CDML.Integracoes.Email;
 using CDML.Integracoes.Pix;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -20,6 +23,65 @@ public static class RegistroDasIntegracoes
 
         servicos.AddSingleton<IGeradorDePix, GeradorDePixEstatico>();
 
+        RegistrarCnpj(servicos, configuracao);
+        RegistrarEmail(servicos, configuracao);
+
         return servicos;
+    }
+
+    // Os HttpClient nomeados não têm nenhum tratador de repetição: o IHttpClientFactory padrão não
+    // repete nada. A única repetição é a do e-mail, feita no próprio adaptador e protegida pela
+    // chave de idempotência. O tempo limite do HttpClient é uma rede de segurança; o que vale é o
+    // tempo limite curto de cada adaptador, que vira NaoSeSabe.
+    private static void RegistrarCnpj(IServiceCollection servicos, IConfiguration configuracao)
+    {
+        var secao = configuracao.GetSection(OpcoesDeCnpj.Secao);
+        var opcoes = secao.Get<OpcoesDeCnpj>() ?? new OpcoesDeCnpj();
+        servicos.Configure<OpcoesDeCnpj>(secao);
+        servicos.AddMemoryCache();
+        servicos.AddHttpClient(ConsultaDeCnpjBrasilApi.NomeDoCliente, cliente =>
+        {
+            cliente.BaseAddress = new Uri(opcoes.Endereco);
+            cliente.Timeout = TimeSpan.FromSeconds(opcoes.TempoLimiteEmSegundos + 5);
+            cliente.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("CDML", "1.0"));
+            cliente.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+        });
+        servicos.AddSingleton<IConsultaDeCnpj, ConsultaDeCnpjBrasilApi>();
+    }
+
+    private static void RegistrarEmail(IServiceCollection servicos, IConfiguration configuracao)
+    {
+        var secao = configuracao.GetSection(OpcoesDeEmail.Secao);
+        OpcoesDeEmail opcoes;
+        try
+        {
+            opcoes = secao.Get<OpcoesDeEmail>() ?? new OpcoesDeEmail();
+        }
+        catch (InvalidOperationException ex)
+        {
+            throw new InvalidOperationException(
+                "Email:Modo (variável Email__Modo) só aceita Desligado, Arquivo ou Resend.", ex);
+        }
+
+        servicos.Configure<OpcoesDeEmail>(secao);
+        servicos.AddHttpClient(EmailPeloResend.NomeDoCliente, cliente =>
+        {
+            cliente.BaseAddress = new Uri(opcoes.Resend.Endereco);
+            cliente.Timeout = TimeSpan.FromSeconds(opcoes.Resend.TempoLimiteEmSegundos + 5);
+            cliente.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("CDML", "1.0"));
+        });
+
+        switch (opcoes.Modo)
+        {
+            case ModoDeEmail.Arquivo:
+                servicos.AddSingleton<IEnvioDeEmail, EmailEmArquivo>();
+                break;
+            case ModoDeEmail.Resend:
+                servicos.AddSingleton<IEnvioDeEmail, EmailPeloResend>();
+                break;
+            default:
+                servicos.AddSingleton<IEnvioDeEmail, EmailDesligado>();
+                break;
+        }
     }
 }
