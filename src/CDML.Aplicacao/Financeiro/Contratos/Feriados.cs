@@ -21,13 +21,15 @@ public interface IServicoDeFeriadosLocais
 
 /// <summary>
 /// Leitura rápida e síncrona dos feriados locais cadastrados, para o calendário de dias úteis
-/// (que pergunta ano a ano). Fica em memória e é recarregada quando o cadastro muda.
+/// (que pergunta ano a ano, de forma síncrona). Fica em memória: é carregada na partida e
+/// recarregada de forma assíncrona quando o cadastro muda. <see cref="DoAno"/> nunca espera tarefa
+/// assíncrona (não trava no renderizador do Blazor nem em quem tem SynchronizationContext).
 /// A frente de integrações liga o <c>IFeriadosLocais</c> do calendário a esta porta.
 /// </summary>
 public interface IFeriadosLocaisCadastrados
 {
     IReadOnlyList<Feriado> DoAno(int ano);
 
-    /// <summary>Esquece o que está em memória (chamado depois de incluir ou remover).</summary>
-    void Recarregar();
+    /// <summary>Relê o cadastro e troca o que está em memória (depois de incluir ou remover, e na partida).</summary>
+    Task RecarregarAsync(CancellationToken ct = default);
 }

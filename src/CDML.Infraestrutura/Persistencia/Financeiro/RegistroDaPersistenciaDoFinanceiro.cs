@@ -26,6 +26,7 @@ public static class RegistroDaPersistenciaDoFinanceiro
         servicos.AddScoped<IDadosDoFinanceiro, DadosDoFinanceiroEf>();
         servicos.AddSingleton<IArmazenamentoDeArquivos>(_ => new ArmazenamentoEmDisco(pasta));
         servicos.AddSingleton<IFeriadosLocaisCadastrados, FeriadosLocaisDoBanco>();
+        servicos.AddHostedService<CargaDosFeriadosLocais>();
 
         // Tarefa diária das recorrências; Financeiro__TarefasLigadas=false desliga (ex.: máquina reserva).
         servicos.AddSingleton(new OpcoesDasTarefasDoFinanceiro(!bool.TryParse(configuracao["Financeiro:TarefasLigadas"], out var ligadas) || ligadas));

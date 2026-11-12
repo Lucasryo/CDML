@@ -311,7 +311,7 @@ public sealed class ConsultasDoFinanceiro(IDadosDoFinanceiro dados, IUsuarioAtua
         lista.AddRange(caixas.Select(c => new Pendencia(TiposDePendencia.CaixaAberto, "Caixa", $"Caixa de {c.OperadorNome} aberto desde {c.DataDeAbertura:dd/MM}: feche com a contagem.", null, c.DataDeAbertura, "Fechar caixa", c.Id)));
         if (pagarVencido.Quantidade > 0)
         {
-            lista.Add(new Pendencia(TiposDePendencia.PagarVencidas, "Vencidas", $"{pagarVencido.Quantidade} conta(s) a pagar vencida(s), a mais antiga em {pagarVencido.MaisAntigo:dd/MM}.", pagarVencido.Valor, pagarVencido.MaisAntigo, "Pagar"));
+            lista.Add(new Pendencia(TiposDePendencia.PagarVencidas, "Vencidas", $"{Plural.Contagem(pagarVencido.Quantidade, "conta a pagar vencida", "contas a pagar vencidas")}{Plural.Palavra(pagarVencido.Quantidade, " em", ", a mais antiga em")} {pagarVencido.MaisAntigo:dd/MM}.", pagarVencido.Valor, pagarVencido.MaisAntigo, "Pagar"));
         }
 
         if (config.LimiteDeAprovacao is { } teto)
@@ -321,7 +321,7 @@ public sealed class ConsultasDoFinanceiro(IDadosDoFinanceiro dados, IUsuarioAtua
                 .GroupBy(_ => 1).Select(g => new { Qtd = g.Count(), Valor = g.Sum(p => p.Valor), Min = g.Min(p => p.Vencimento) }), ct).ConfigureAwait(false);
             if (aguardando is not null)
             {
-                lista.Add(new Pendencia(TiposDePendencia.Aprovar, "Aprovação", $"{aguardando.Qtd} pagamento(s) acima de {Moeda(teto)} aguardam a aprovação do gestor.", aguardando.Valor, aguardando.Min, "Aprovar"));
+                lista.Add(new Pendencia(TiposDePendencia.Aprovar, "Aprovação", $"{Plural.Contagem(aguardando.Qtd, "pagamento", "pagamentos")} acima de {Moeda(teto)} {Plural.Palavra(aguardando.Qtd, "aguarda", "aguardam")} a aprovação do gestor.", aguardando.Valor, aguardando.Min, "Aprovar"));
             }
         }
 
@@ -329,12 +329,12 @@ public sealed class ConsultasDoFinanceiro(IDadosDoFinanceiro dados, IUsuarioAtua
             .GroupBy(_ => 1).Select(g => new { Qtd = g.Count(), Max = g.Max(l => l.Data) }), ct).ConfigureAwait(false);
         if (semPar is not null)
         {
-            lista.Add(new Pendencia(TiposDePendencia.Conciliar, "Extrato", $"{semPar.Qtd} linha(s) do extrato sem lançamento correspondente.", null, semPar.Max, "Conciliar"));
+            lista.Add(new Pendencia(TiposDePendencia.Conciliar, "Extrato", $"{Plural.Contagem(semPar.Qtd, "linha", "linhas")} do extrato sem lançamento correspondente.", null, semPar.Max, "Conciliar"));
         }
 
         if (receberVencido.Quantidade > 0)
         {
-            lista.Add(new Pendencia(TiposDePendencia.ReceberVencidas, "Atrasado", $"{receberVencido.Quantidade} conta(s) a receber vencida(s), a mais antiga em {receberVencido.MaisAntigo:dd/MM}.", receberVencido.Valor, receberVencido.MaisAntigo, "Cobrar"));
+            lista.Add(new Pendencia(TiposDePendencia.ReceberVencidas, "Atrasado", $"{Plural.Contagem(receberVencido.Quantidade, "conta a receber vencida", "contas a receber vencidas")}{Plural.Palavra(receberVencido.Quantidade, " em", ", a mais antiga em")} {receberVencido.MaisAntigo:dd/MM}.", receberVencido.Valor, receberVencido.MaisAntigo, "Cobrar"));
         }
 
         var mesPassado = new DateOnly(hoje.Year, hoje.Month, 1).AddMonths(-1);

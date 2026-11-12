@@ -22,7 +22,7 @@ public sealed class ServicoDeRecorrencias(IDadosDoFinanceiro dados, IUsuarioAtua
             Dados.Adicionar(r);
             var config = await ConfiguracaoAsync(ct).ConfigureAwait(false);
             var gerados = await GerarAsync(r, Hoje.AddMonths(config.HorizonteDeRecorrenciaEmMeses), [], ct).ConfigureAwait(false);
-            Auditar("recorrencia.criada", nameof(Recorrencia), r.Id, $"Recorrência criada: {r.Descricao}, {Moeda(r.Valor)} todo dia {r.DiaDoVencimento} ({gerados} conta(s) geradas)");
+            Auditar("recorrencia.criada", nameof(Recorrencia), r.Id, $"Recorrência criada: {r.Descricao}, {Moeda(r.Valor)} todo dia {r.DiaDoVencimento} ({Plural.Contagem(gerados, "conta gerada", "contas geradas")})");
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
             return r.Id;
         }, ct);
@@ -46,7 +46,7 @@ public sealed class ServicoDeRecorrencias(IDadosDoFinanceiro dados, IUsuarioAtua
             }
 
             Auditar("recorrencia.alterada", nameof(Recorrencia), r.Id,
-                $"Recorrência alterada a partir de {r.VigenteDesde:MM/yyyy}: {r.Descricao}, {Moeda(r.Valor)} todo dia {r.DiaDoVencimento} ({atualizados} conta(s) futuras atualizadas)");
+                $"Recorrência alterada a partir de {r.VigenteDesde:MM/yyyy}: {r.Descricao}, {Moeda(r.Valor)} todo dia {r.DiaDoVencimento} ({Plural.Contagem(atualizados, "conta futura atualizada", "contas futuras atualizadas")})");
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
             return atualizados;
         }, ct);
@@ -65,7 +65,7 @@ public sealed class ServicoDeRecorrencias(IDadosDoFinanceiro dados, IUsuarioAtua
                 cancelados++;
             }
 
-            Auditar("recorrencia.encerrada", nameof(Recorrencia), r.Id, $"Recorrência encerrada na competência {depois:MM/yyyy}: {r.Descricao} ({cancelados} conta(s) futuras canceladas)");
+            Auditar("recorrencia.encerrada", nameof(Recorrencia), r.Id, $"Recorrência encerrada na competência {depois:MM/yyyy}: {r.Descricao} ({Plural.Contagem(cancelados, "conta futura cancelada", "contas futuras canceladas")})");
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
         }, ct);
 
@@ -101,7 +101,7 @@ public sealed class ServicoDeRecorrencias(IDadosDoFinanceiro dados, IUsuarioAtua
                 cancelados++;
             }
 
-            Auditar("recorrencia.pausada", nameof(Recorrencia), r.Id, $"Recorrência pausada a partir de {desde:MM/yyyy}: {r.Descricao} ({cancelados} conta(s) futuras canceladas)");
+            Auditar("recorrencia.pausada", nameof(Recorrencia), r.Id, $"Recorrência pausada a partir de {desde:MM/yyyy}: {r.Descricao} ({Plural.Contagem(cancelados, "conta futura cancelada", "contas futuras canceladas")})");
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
             return cancelados;
         }, ct);
@@ -114,7 +114,7 @@ public sealed class ServicoDeRecorrencias(IDadosDoFinanceiro dados, IUsuarioAtua
             var config = await ConfiguracaoAsync(ct).ConfigureAwait(false);
             var existentes = (await Dados.ListarAsync(Dados.Ler<Titulo>().Where(t => t.RecorrenciaId == id).Select(t => t.ChaveDeOrigem!), ct).ConfigureAwait(false)).ToHashSet();
             var gerados = await GerarAsync(r, Hoje.AddMonths(config.HorizonteDeRecorrenciaEmMeses), existentes, ct).ConfigureAwait(false);
-            Auditar("recorrencia.reativada", nameof(Recorrencia), r.Id, $"Recorrência reativada a partir de {r.GerarAPartirDe:MM/yyyy}: {r.Descricao} ({gerados} conta(s) geradas)");
+            Auditar("recorrencia.reativada", nameof(Recorrencia), r.Id, $"Recorrência reativada a partir de {r.GerarAPartirDe:MM/yyyy}: {r.Descricao} ({Plural.Contagem(gerados, "conta gerada", "contas geradas")})");
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
             return gerados;
         }, ct);
@@ -158,7 +158,7 @@ public sealed class ServicoDeRecorrencias(IDadosDoFinanceiro dados, IUsuarioAtua
 
         if (total > 0)
         {
-            Auditar("recorrencia.gerada", nameof(Recorrencia), null, $"{total} conta(s) gerada(s) pelas recorrências até {limite:dd/MM/yyyy}");
+            Auditar("recorrencia.gerada", nameof(Recorrencia), null, $"{Plural.Contagem(total, "conta gerada", "contas geradas")} pelas recorrências até {limite:dd/MM/yyyy}");
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
         }
 
