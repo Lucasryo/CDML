@@ -1,0 +1,245 @@
+using CDML.Aplicacao.Financeiro.Dados;
+using CDML.Aplicacao.Portas;
+using CDML.Dominio.Cadastros;
+using CDML.Dominio.Financeiro;
+
+namespace CDML.Aplicacao.Financeiro.Servicos;
+
+/// <summary>
+/// O que todo caso de uso do financeiro faz igual: confere a permissão (com frase), traduz regra
+/// violada em <see cref="Resultado"/>, registra a trilha no mesmo salvamento e passa toda data de
+/// lançamento pelo guardião do mês fechado.
+/// </summary>
+public abstract class ServicoDoFinanceiro(IDadosDoFinanceiro dados, IUsuarioAtual usuario, IRelogio relogio)
+{
+    private HashSet<(int Ano, int Mes)>? _mesesFechados;
+
+    protected IDadosDoFinanceiro Dados { get; } = dados;
+
+    protected IUsuarioAtual Usuario { get; } = usuario;
+
+    protected IRelogio Relogio { get; } = relogio;
+
+    protected Autor Autor => new(Usuario.Id, string.IsNullOrWhiteSpace(Usuario.Nome) ? "Sem nome" : Usuario.Nome);
+
+    protected DateOnly Hoje => Relogio.Hoje;
+
+    protected DateTimeOffset Agora => Relogio.Agora;
+
+    /// <summary>Frase de permissão negada: o que a pessoa tentou e a quem pedir.</summary>
+    public static string FraseSemPermissao(string permissao) => permissao switch
+    {
+        PermissoesDoFinanceiro.Ver => "Você não tem acesso ao financeiro. Peça ao gestor para liberar.",
+        PermissoesDoFinanceiro.Lancar => "Você não tem permissão para lançar contas. Peça ao gestor para liberar.",
+        PermissoesDoFinanceiro.Receber => "Você não tem permissão para registrar recebimentos. Peça ao gestor para liberar.",
+        PermissoesDoFinanceiro.Pagar => "Você não tem permissão para registrar pagamentos. Peça ao gestor para liberar.",
+        PermissoesDoFinanceiro.Estornar => "Estornar e cancelar é do gestor: peça a ele, explicando o motivo.",
+        PermissoesDoFinanceiro.Aprovar => "Só o gestor aprova pagamentos acima do limite.",
+        PermissoesDoFinanceiro.OperarCaixa => "Você não tem permissão para operar caixa. Peça ao gestor para liberar.",
+        PermissoesDoFinanceiro.ReabrirCaixa => "Só o gestor reabre um caixa fechado.",
+        PermissoesDoFinanceiro.FecharMes => "Só o gestor fecha o mês.",
+        PermissoesDoFinanceiro.ReabrirMes => "Só o gestor reabre um mês fechado.",
+        PermissoesDoFinanceiro.Conciliar => "Você não tem permissão para importar extrato e conciliar. Peça ao gestor para liberar.",
+        PermissoesDoFinanceiro.Configurar => "Só o gestor muda a configuração do financeiro.",
+        PermissoesDoFinanceiro.Exportar => "Você não tem permissão para exportar. Peça ao gestor para liberar.",
+        PermissoesDoFinanceiro.EditarCadastros => "Você não tem permissão para alterar cadastros. Peça ao gestor para liberar.",
+        _ => "Você não tem permissão para esta ação. Peça ao gestor para liberar.",
+    };
+
+    protected async Task<Resultado> ExecutarAsync(string permissao, Func<Task> acao, CancellationToken ct)
+    {
+        var r = await ExecutarAsync(permissao, async () =>
+        {
+            await acao().ConfigureAwait(false);
+            return true;
+        }, ct).ConfigureAwait(false);
+        return r.Sucesso ? Resultado.Ok() : r;
+    }
+
+    /// <summary>Executa o caso de uso: permissão, regra, conflito de gravação. Nunca deixa exceção de regra chegar à tela.</summary>
+    protected async Task<Resultado<T>> ExecutarAsync<T>(string permissao, Func<Task<T>> acao, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(acao);
+        if (!Usuario.Pode(permissao))
+        {
+            return Resultado.Falha<T>(FraseSemPermissao(permissao), null, MotivoDaFalha.SemPermissao);
+        }
+
+        try
+        {
+            return Resultado.Ok(await acao().ConfigureAwait(false));
+        }
+        catch (SemPermissaoException e)
+        {
+            Dados.Descartar();
+            return Resultado.Falha<T>(e.Message, null, MotivoDaFalha.SemPermissao);
+        }
+        catch (PeriodoFechadoException e)
+        {
+            Dados.Descartar();
+            return Resultado.Falha<T>(e.Message, e.Campo, MotivoDaFalha.PeriodoFechado);
+        }
+        catch (NaoEncontradoException e)
+        {
+            Dados.Descartar();
+            return Resultado.Falha<T>(e.Message, e.Campo, MotivoDaFalha.NaoEncontrado);
+        }
+        catch (RegraVioladaException e)
+        {
+            Dados.Descartar();
+            return Resultado.Falha<T>(e.Message, e.Campo, MotivoDaFalha.Regra);
+        }
+        catch (GravacaoConcorrenteException)
+        {
+            Dados.Descartar();
+            return Resultado.Falha<T>("Outra pessoa alterou este lançamento agora há pouco. Recarregue a tela, confira e tente de novo.", null, MotivoDaFalha.Conflito);
+        }
+        catch (RegistroRepetidoException e)
+        {
+            Dados.Descartar();
+            return Resultado.Falha<T>(FraseDeRepetido(e.Indice), null, MotivoDaFalha.Conflito);
+        }
+    }
+
+    protected virtual string FraseDeRepetido(string? indice) => indice switch
+    {
+        _ when indice?.Contains("ChaveDeIdempotencia", StringComparison.Ordinal) == true => "Este lançamento já foi registrado (clique repetido). Confira na lista.",
+        _ when indice?.Contains("ChaveDeOrigem", StringComparison.Ordinal) == true => "Esta conta já foi lançada (clique repetido ou geração repetida). Confira na lista.",
+        _ when indice?.Contains("UmaAbertaPorConta", StringComparison.Ordinal) == true => "Este caixa já está aberto por outra pessoa.",
+        _ when indice?.Contains("UmVigente", StringComparison.Ordinal) == true => "Este mês já está fechado.",
+        _ when indice?.Contains("Codigo", StringComparison.Ordinal) == true => "Já existe um cadastro com este código.",
+        _ when indice?.Contains("Nome", StringComparison.Ordinal) == true => "Já existe um cadastro com este nome.",
+        _ when indice?.Contains("Numero", StringComparison.Ordinal) == true => "Outra pessoa emitiu um recibo no mesmo instante. Tente de novo.",
+        _ => "Este registro já existe. Recarregue a tela e confira.",
+    };
+
+    /// <summary>Permissão que só se sabe no meio do caso de uso (receber × pagar depende do título).</summary>
+    protected void Exigir(string permissao)
+    {
+        if (!Usuario.Pode(permissao))
+        {
+            throw new SemPermissaoException(FraseSemPermissao(permissao));
+        }
+    }
+
+    /// <summary>Barreira das leituras: sem a permissão de ver, recusa com a frase (a tela já devia ter escondido).</summary>
+    protected void ExigirVer()
+    {
+        if (!Usuario.Pode(PermissoesDoFinanceiro.Ver))
+        {
+            throw new UnauthorizedAccessException(FraseSemPermissao(PermissoesDoFinanceiro.Ver));
+        }
+    }
+
+    protected void Auditar(string acao, string entidade, Guid? id, string resumo, string? motivo = null) =>
+        Dados.Adicionar(RegistroDeAuditoria.Novo(acao, entidade, id, resumo, motivo, Autor, Agora));
+
+    /// <summary>Recusa a data se cair em mês fechado (a frase diz o que fazer).</summary>
+    protected async Task ConferirPeriodoAsync(DateOnly data, string campo, CancellationToken ct)
+    {
+        _mesesFechados ??= (await Dados.ListarAsync(Dados.Ler<FechamentoDeMes>().Where(f => f.ReabertoEm == null).Select(f => new { f.Ano, f.Mes }), ct).ConfigureAwait(false))
+            .Select(f => (f.Ano, f.Mes)).ToHashSet();
+        GuardiaoDoPeriodo.Conferir(data, _mesesFechados, campo);
+    }
+
+    protected void EsquecerMesesFechados() => _mesesFechados = null;
+
+    protected async Task<ConfiguracaoDoFinanceiro> ConfiguracaoAsync(CancellationToken ct, bool paraAlterar = false)
+    {
+        var consulta = paraAlterar ? Dados.Consultar<ConfiguracaoDoFinanceiro>() : Dados.Ler<ConfiguracaoDoFinanceiro>();
+        var config = await Dados.PrimeiroAsync(consulta.Where(c => c.Id == ConfiguracaoDoFinanceiro.IdUnico), ct).ConfigureAwait(false);
+        if (config is null)
+        {
+            config = ConfiguracaoDoFinanceiro.Padrao();
+            if (paraAlterar)
+            {
+                Dados.Adicionar(config);
+            }
+        }
+
+        return config;
+    }
+
+    protected async Task<T> ObterAsync<T>(IQueryable<T> consulta, string frase, string? campo, CancellationToken ct)
+        where T : class =>
+        await Dados.PrimeiroAsync(consulta, ct).ConfigureAwait(false) ?? throw new NaoEncontradoException(frase, campo);
+
+    /// <summary>
+    /// A porta única de entrada de dinheiro numa conta: conta ativa e já iniciada, data não futura,
+    /// mês aberto e, em caixa físico, o caixa do próprio operador aberto (data de hoje). Devolve a sessão.
+    /// </summary>
+    protected async Task<(ContaFinanceira Conta, Guid? SessaoId)> PrepararMovimentoAsync(Guid contaId, DateOnly data, CancellationToken ct, string campoConta = "conta")
+    {
+        var conta = await ObterAsync(Dados.Ler<ContaFinanceira>().Where(c => c.Id == contaId), "Conta não encontrada: escolha a conta de novo.", campoConta, ct).ConfigureAwait(false);
+        conta.ConferirMovimento(data);
+        if (data > Hoje)
+        {
+            throw new RegraVioladaException("A data não pode ser futura: registre o pagamento quando ele acontecer.", "data");
+        }
+
+        await ConferirPeriodoAsync(data, "data", ct).ConfigureAwait(false);
+        if (conta.Tipo != TipoDeContaFinanceira.CaixaFisico)
+        {
+            return (conta, null);
+        }
+
+        if (data != Hoje)
+        {
+            throw new RegraVioladaException("No caixa em espécie, o lançamento é sempre do dia: use a data de hoje.", "data");
+        }
+
+        var sessao = await Dados.PrimeiroAsync(Dados.Ler<SessaoDeCaixa>().Where(s => s.ContaFinanceiraId == contaId && s.FechadaEm == null), ct).ConfigureAwait(false)
+            ?? throw new RegraVioladaException($"O caixa \"{conta.Nome}\" está fechado: abra o seu caixa antes de lançar em dinheiro.", campoConta);
+        sessao.ConferirMovimento(Autor);
+        return (conta, sessao.Id);
+    }
+
+    protected async Task<Guid> CategoriaDoPapelAsync(PapelDaCategoria papel, CancellationToken ct)
+    {
+        var id = await Dados.PrimeiroAsync(Dados.Ler<Categoria>().Where(c => c.Papel == papel && c.Ativa).Select(c => (Guid?)c.Id), ct).ConfigureAwait(false);
+        return id ?? throw new RegraVioladaException("O plano de contas não tem a categoria para este lançamento (tarifa, diferença de caixa…): crie o plano inicial em Configuração.", "categoria");
+    }
+
+    protected static string Moeda(decimal valor) => Dinheiro.Formatar(valor);
+}
+
+/// <summary>O registro pedido não existe (ou foi removido da tela por outra pessoa).</summary>
+public sealed class NaoEncontradoException : RegraVioladaException
+{
+    public NaoEncontradoException()
+    {
+    }
+
+    public NaoEncontradoException(string message)
+        : base(message)
+    {
+    }
+
+    public NaoEncontradoException(string message, Exception innerException)
+        : base(message, innerException)
+    {
+    }
+
+    public NaoEncontradoException(string message, string? campo)
+        : base(message, campo)
+    {
+    }
+}
+
+/// <summary>Permissão negada no meio do caso de uso.</summary>
+public sealed class SemPermissaoException : RegraVioladaException
+{
+    public SemPermissaoException()
+    {
+    }
+
+    public SemPermissaoException(string message)
+        : base(message)
+    {
+    }
+
+    public SemPermissaoException(string message, Exception innerException)
+        : base(message, innerException)
+    {
+    }
+}

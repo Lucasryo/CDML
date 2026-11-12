@@ -1,0 +1,55 @@
+using CDML.Aplicacao.Financeiro.Dados;
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
+
+namespace CDML.Infraestrutura.Persistencia.Financeiro;
+
+/// <summary>A porta de dados do financeiro sobre o <see cref="BancoCdml"/> (EF Core + PostgreSQL).</summary>
+public sealed class DadosDoFinanceiroEf(BancoCdml banco) : IDadosDoFinanceiro
+{
+    public IQueryable<T> Consultar<T>()
+        where T : class => banco.Set<T>();
+
+    public IQueryable<T> Ler<T>()
+        where T : class => banco.Set<T>().AsNoTracking();
+
+    public void Adicionar<T>(T entidade)
+        where T : class => banco.Set<T>().Add(entidade);
+
+    public Task<List<T>> ListarAsync<T>(IQueryable<T> consulta, CancellationToken ct = default) => consulta.ToListAsync(ct);
+
+    public Task<T?> PrimeiroAsync<T>(IQueryable<T> consulta, CancellationToken ct = default) => consulta.FirstOrDefaultAsync(ct);
+
+    public Task<int> ContarAsync<T>(IQueryable<T> consulta, CancellationToken ct = default) => consulta.CountAsync(ct);
+
+    public Task<bool> ExisteAsync<T>(IQueryable<T> consulta, CancellationToken ct = default) => consulta.AnyAsync(ct);
+
+    public async Task<decimal> SomarAsync(IQueryable<decimal> consulta, CancellationToken ct = default) =>
+        await consulta.SumAsync(ct).ConfigureAwait(false);
+
+    public async Task SalvarAsync(CancellationToken ct = default)
+    {
+        try
+        {
+            await banco.SaveChangesAsync(ct).ConfigureAwait(false);
+
+            // Cada caso de uso começa do banco: nada rastreado de um ato vaza para o próximo
+            // (no Blazor o escopo dura a sessão inteira da tela).
+            banco.ChangeTracker.Clear();
+        }
+        catch (DbUpdateConcurrencyException e)
+        {
+            throw new GravacaoConcorrenteException("Outra pessoa alterou este registro agora há pouco.", e);
+        }
+        catch (DbUpdateException e) when (e.InnerException is PostgresException { SqlState: PostgresErrorCodes.DeadlockDetected or PostgresErrorCodes.SerializationFailure })
+        {
+            throw new GravacaoConcorrenteException("Duas gravações se cruzaram no banco.", e);
+        }
+        catch (DbUpdateException e) when (e.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } pg)
+        {
+            throw new RegistroRepetidoException("Registro repetido.", pg.ConstraintName, e);
+        }
+    }
+
+    public void Descartar() => banco.ChangeTracker.Clear();
+}
