@@ -36,6 +36,8 @@ public interface IConciliacao
     Task<PreviaDaImportacao> PreverAsync(Guid contaFinanceiraId, Stream arquivo, string nome, FormatoDeExtrato formato, MapeamentoDePlanilha? mapeamento, CancellationToken ct = default);
     Task<ResultadoDaAcao> ImportarAsync(Guid previaId, CancellationToken ct = default);
     Task<ResultadoDaAcao> ConfirmarAsync(Guid parId, bool aprenderRegra, CancellationToken ct = default);
+    /// <summary>Confirma de uma vez todas as sugestões da conta; tudo ou nada.</summary>
+    Task<ResultadoDaAcao> ConfirmarSugeridasAsync(Guid contaFinanceiraId, CancellationToken ct = default);
     Task<ResultadoDaAcao> DesfazerAsync(Guid parId, CancellationToken ct = default);
     Task<ResultadoDaAcao> LancarDaLinhaAsync(Guid parId, Guid? categoriaId, string? descricao, CancellationToken ct = default);
 }

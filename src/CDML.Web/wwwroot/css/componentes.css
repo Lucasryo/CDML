@@ -588,3 +588,7 @@ textarea.entrada { height: auto; min-height: var(--alt-120); padding: var(--esp-
 #blazor-error-ui .reload { margin-left: var(--esp-8); color: var(--cor-erro-texto); font-weight: var(--peso-forte); }
 /* O título recebe o foco ao trocar de tela (leitor de tela anuncia a página); não é controle, então não ganha anel. */
 h1[tabindex="-1"]:focus { outline: none; }
+
+/* Recibo: o QR do PIX ao lado do copia e cola */
+.recibo__qr { flex: none; width: var(--larg-160); height: var(--larg-160); color: var(--cor-texto-suave); }
+.recibo__qr svg { width: 100%; height: 100%; }

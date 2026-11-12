@@ -320,6 +320,24 @@ public sealed class ConciliacaoDaPrevia(BancoDaPrevia b) : IConciliacao
             aprenderRegra ? "Conciliado. A regra foi aprendida e vale para as próximas linhas iguais." : "Conciliado.");
     }
 
+    public async Task<ResultadoDaAcao> ConfirmarSugeridasAsync(Guid contaFinanceiraId, CancellationToken ct = default)
+    {
+        await Espera.Curta(ct);
+        lock (b.Trava)
+        {
+            if (contaFinanceiraId != b.ContaMovimento) return ResultadoDaAcao.Recusado("Nenhuma sugestão nesta conta.");
+            var n = 0;
+            for (var i = 0; i < b.Pares.Count; i++)
+            {
+                if (b.Pares[i].Estado != EstadoDoPar.Sugerido) continue;
+                b.Pares[i] = b.Pares[i] with { Estado = EstadoDoPar.Conciliado };
+                n++;
+            }
+            var faltam = b.Pares.Count(p => p.Estado == EstadoDoPar.SemPar);
+            return n == 0 ? ResultadoDaAcao.Recusado("Não há sugestões para confirmar.") : ResultadoDaAcao.Feito($"{n} pares confirmados." + (faltam > 0 ? $" Faltam {faltam} linhas sem par." : ""));
+        }
+    }
+
     public async Task<ResultadoDaAcao> DesfazerAsync(Guid parId, CancellationToken ct = default)
     {
         await Espera.Curta(ct);

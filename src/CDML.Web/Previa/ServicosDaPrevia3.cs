@@ -7,46 +7,75 @@ namespace CDML.Web.Previa;
 
 public sealed class FluxoDaPrevia(BancoDaPrevia b) : IFluxoDeCaixa
 {
-    public async Task<FluxoEResultado> LerAsync(int ano, int mes, CancellationToken ct = default)
+    public async Task<FluxoDoMes> FluxoAsync(int ano, int mes, CancellationToken ct = default)
     {
         await Espera.Curta(ct);
-        var dias = DateTime.DaysInMonth(ano, mes);
         var hoje = b.Hoje;
-        var pontos = Enumerable.Range(1, dias).Select(d =>
+        var inicio = new DateOnly(ano, mes, 1);
+        var fim = inicio.AddMonths(1).AddDays(-1);
+        decimal[] ep = [18412.60m, 21890.35m, 16204.18m, 14713.90m, 7191.52m];
+        decimal[] er = [19120.30m, 22787.00m, 0, 0, 0];
+        decimal[] sp = [12617.25m, 13792.48m, 14886.10m, 7611.73m, 3205.91m];
+        decimal[] sr = [12240.12m, 12743.00m, 0, 0, 0];
+        var semanas = new List<SemanaDoFluxo>();
+        decimal saldoP = 41280m, saldoR = 41280m;
+        for (var k = 0; k < 5; k++)
         {
-            var data = new DateOnly(ano, mes, d);
-            var passou = data <= hoje;
-            var ep = 2400m + (d % 5 * 310.27m);
-            var sp = 1100m + (d % 7 * 190.43m);
-            return new PontoDoFluxo(data, ep, passou ? Math.Round(ep * (0.82m + (d % 3 * 0.07m)), 2) : 0, sp, passou ? Math.Round(sp * (0.95m + (d % 2 * 0.06m)), 2) : 0);
-        }).ToList();
-        LinhaDoResultado[] receitas = [new("Receitas de atendimento", "Convênios", 49317.42m), new("Receitas de atendimento", "Consultas particulares", 21608.90m), new("Outras receitas", "Sublocação de sala", 1200.00m)];
-        LinhaDoResultado[] despesas = [new("Pessoal", "Repasses", 18432.85m), new("Ocupação", "Aluguel", 1850.00m), new("Ocupação", "Água e energia", 612.37m),
-            new("Ocupação", "Telefone e internet", 452.47m), new("Operação", "Materiais", 3184.20m), new("Operação", "Terceiros", 2716.93m), new("Impostos", "Impostos", 4318.60m)];
-        var tr = receitas.Sum(r => r.Valor);
-        var td = despesas.Sum(r => r.Valor);
-        return new(ano, mes, pontos.Sum(p => p.EntradasPrevistas), pontos.Sum(p => p.EntradasRealizadas), pontos.Sum(p => p.SaidasPrevistas), pontos.Sum(p => p.SaidasRealizadas),
-            pontos, receitas, despesas, tr, td, tr - td, 38114.06m);
+            var de = inicio.AddDays(k * 7);
+            if (de > fim) break;
+            var ate = de.AddDays(6) > fim ? fim : de.AddDays(6);
+            var passou = de <= hoje;
+            saldoP += ep[k] - sp[k];
+            if (passou) saldoR += er[k] - sr[k];
+            semanas.Add(new(de == ate ? Formato.Data(de)[..5] : $"{de.Day:00} a {ate:dd/MM}", ep[k], passou ? er[k] : null, sp[k], passou ? sr[k] : null, saldoP, passou ? saldoR : null));
+        }
+        return new(ano, mes, 41280m, saldoR, saldoP, ep.Sum(), er.Sum(), sp.Sum(), sr.Sum(), semanas);
+    }
+
+    public async Task<ResultadoDoMes> ResultadoAsync(int ano, int mes, CancellationToken ct = default)
+    {
+        await Espera.Curta(ct);
+        static LinhaDoResultado L(string g, string c, decimal v, decimal a, bool total = false)
+        {
+            var variacao = a == 0 ? (decimal?)null : Math.Round((v - a) / Math.Abs(a) * 100, 1);
+            var boa = variacao is null || (v >= 0 ? variacao >= 0 : variacao <= 0);
+            return new(g, c, v, a, variacao, total, boa);
+        }
+        List<LinhaDoResultado> linhas =
+        [
+            L("Receita", "Particular", 38418.75m, 35907.20m), L("Receita", "Convênios", 61231.40m, 63482.65m), L("Receita", "Receita bruta", 99650.15m, 99389.85m, true),
+            L("Receita", "Impostos sobre a receita", -6975.50m, -6957.30m), L("Receita", "Receita líquida", 92674.65m, 92432.55m, true),
+            L("Despesas", "Pessoal", -28400m, -28400m), L("Despesas", "Repasses a profissionais", -24612.83m, -25127.44m), L("Despesas", "Aluguel e condomínio", -6200m, -6200m),
+            L("Despesas", "Materiais", -4830.40m, -5212.90m), L("Despesas", "Taxas de cartão e de banco", -1512.30m, -1398.75m), L("Despesas", "Outras despesas", -3940.10m, -3105.60m),
+            L("Despesas", "Total de despesas", -69495.63m, -69444.69m, true),
+        ];
+        const decimal resultado = 92674.65m - 69495.63m;
+        const decimal anterior = 92432.55m - 69444.69m;
+        var anteriorMes = new DateOnly(ano, mes, 1).AddMonths(-1);
+        return new(ano, mes, b.MesesFechados.Contains((ano, mes)), Formato.Mes(anteriorMes.Year, anteriorMes.Month).Split(' ')[0], linhas, 92674.65m, 69495.63m, resultado, anterior,
+            Math.Round((resultado - anterior) / anterior * 100, 1));
     }
 
     public async Task<PrevisaoDeCaixa> PrevisaoAsync(CancellationToken ct = default)
     {
         await Espera.Curta(ct);
-        var saldo = 58204.18m;
+        const decimal saldo = 58204.18m;
         var serie = new List<decimal>();
         var s = saldo;
         for (var d = 1; d <= 90; d++)
         {
-            s += (d % 7 == 3 ? 9800m : 1650m) - (d % 30 == 8 ? 21000m : 1100m);
+            s += (d % 7 == 3 ? 9800m : 1650m) - (d % 30 == 8 ? 21000m : 1100m) - (d == 38 ? 52000m : 0);
             serie.Add(Math.Round(s, 2));
         }
         HorizonteDaPrevisao H(int n)
         {
             var parte = serie.Take(n).ToList();
             var menor = parte.Min();
-            return new(n, Math.Round(n * 2900.33m, 2), Math.Round((n * 2900.33m) - (parte[^1] - saldo), 2), parte[^1], menor, b.Hoje.AddDays(parte.IndexOf(menor) + 1));
+            var entradas = Enumerable.Range(1, n).Sum(d => d % 7 == 3 ? 9800m : 1650m);
+            return new(n, entradas, entradas - (parte[^1] - saldo), parte[^1], menor, b.Hoje.AddDays(parte.IndexOf(menor) + 1));
         }
-        return new(saldo, [H(30), H(60), H(90)], serie);
+        var negativo = serie.FindIndex(v => v < 0);
+        return new(saldo, [H(30), H(60), H(90)], serie, negativo < 0 ? null : b.Hoje.AddDays(negativo + 1));
     }
 }
 

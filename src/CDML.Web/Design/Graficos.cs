@@ -11,6 +11,9 @@ public sealed record DesenhoDeLinha(
     int Largura, int Altura, string Linha, string Area, string? Meta,
     IReadOnlyList<double> Grade, IReadOnlyList<(double X, string Texto, string Ancora)> Eixo, PontoDoDesenho? Marcador);
 
+/// <summary>Uma barra pronta para desenhar.</summary>
+public sealed record BarraDoDesenho(double X, double Y, double Largura, double Altura, string Classe);
+
 /// <summary>Uma fatia da rosca: o comprimento do traço e onde começa, e a cor do token.</summary>
 public sealed record FatiaDoDesenho(string Traco, string Inicio, string Cor);
 
@@ -67,6 +70,33 @@ public static class Graficos
         var eixo = rotulos.Select(r => (X(r.Indice), r.Texto, r.Indice == 0 ? "start" : r.Indice == n - 1 ? "end" : "middle")).ToList();
         PontoDoDesenho? m = marcador is { } mi && mi >= 0 && mi < pontos.Count ? pontos[mi] : null;
         return new(largura, altura, linha, area, meta is { Count: >= 2 } ? Caminho(meta).D : null, grade, eixo, m);
+    }
+
+    /// <summary>
+    /// Barras agrupadas por período (ex.: semana): para cada grupo, os valores na ordem dada, lado a lado.
+    /// Valor nulo = barra que não existe ainda (período futuro). Altura 0 a <paramref name="maximo"/>.
+    /// </summary>
+    public static IReadOnlyList<BarraDoDesenho> Barras(IReadOnlyList<IReadOnlyList<decimal?>> grupos, IReadOnlyList<string> classes, decimal maximo,
+        int largura = 1040, int altura = 220)
+    {
+        ArgumentNullException.ThrowIfNull(grupos);
+        ArgumentNullException.ThrowIfNull(classes);
+        var barras = new List<BarraDoDesenho>();
+        if (grupos.Count == 0 || maximo <= 0) return barras;
+        const double baseY = 196, alturaUtil = 176, larguraDaBarra = 22, folga = 2, entreParesDeBarras = 8;
+        var porGrupo = (largura - 40.0) / grupos.Count;
+        for (var g = 0; g < grupos.Count; g++)
+        {
+            var x = 40 + (g * porGrupo);
+            for (var i = 0; i < grupos[g].Count; i++)
+            {
+                var deslocamento = (i * (larguraDaBarra + folga)) + (i >= 2 ? entreParesDeBarras : 0);
+                if (grupos[g][i] is not { } v) continue;
+                var h = (double)(Math.Max(0, v) / maximo) * alturaUtil;
+                barras.Add(new(Math.Round(x + deslocamento, 1), Math.Round(baseY - h, 1), larguraDaBarra, Math.Round(h, 1), classes[Math.Min(i, classes.Count - 1)]));
+            }
+        }
+        return barras;
     }
 
     /// <summary>As fatias da rosca (raio 80, centro 100,100), na ordem fixa das cores de categoria.</summary>

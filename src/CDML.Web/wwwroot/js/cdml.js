@@ -72,6 +72,13 @@
       return tema;
     },
     contar: contar,
+    baixar: function (nome, tipo, base64) {
+      var bytes = Uint8Array.from(atob(base64), function (c) { return c.charCodeAt(0); });
+      var url = URL.createObjectURL(new Blob([bytes], { type: tipo }));
+      var a = document.createElement('a');
+      a.href = url; a.download = nome; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+    },
     registrarLista: function (ref) { listas.push(ref); },
     soltarLista: function (ref) { listas = listas.filter(function (l) { return l !== ref; }); },
     abrirFlutuante: function (caixa) {
