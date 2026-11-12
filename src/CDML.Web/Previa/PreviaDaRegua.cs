@@ -221,7 +221,7 @@ public sealed class TitulosDaReguaNaPrevia : ILeituraDeTitulosParaCobranca
         Parcela("João Vitor Costa", -95, 280.00m, "(00) 90000-7711", null);
         Parcela("Fernanda Oliveira", 3, 412.30m, "(00) 90000-3344", "fernanda@exemplo.invalid");
         Parcela("José Roberto Alves", 5, 418.90m, null, "jose@exemplo.invalid");
-        Parcela("CASERV", -23, 5118.64m, null, null, false, false, OrigemDoTitulo.Convenio);
+        Parcela("Operadora Exemplo", -23, 5118.64m, null, null, false, false, OrigemDoTitulo.Convenio);
     }
 
     public List<ParcelaParaCobranca> Parcelas { get; } = [];
