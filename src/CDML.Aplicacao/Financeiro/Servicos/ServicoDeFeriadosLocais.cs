@@ -26,7 +26,7 @@ public sealed class ServicoDeFeriadosLocais(IDadosDoFinanceiro dados, IUsuarioAt
             Dados.Adicionar(novo);
             Auditar("feriado.incluido", nameof(FeriadoLocal), novo.Id, $"Feriado local incluído: {novo.Data:dd/MM/yyyy} · {novo.Nome}");
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
-            leitura.Recarregar();
+            await leitura.RecarregarAsync(ct).ConfigureAwait(false);
             return novo.Id;
         }, ct);
 
@@ -37,7 +37,7 @@ public sealed class ServicoDeFeriadosLocais(IDadosDoFinanceiro dados, IUsuarioAt
             Dados.Remover(f);
             Auditar("feriado.removido", nameof(FeriadoLocal), f.Id, $"Feriado local removido: {f.Data:dd/MM/yyyy} · {f.Nome}");
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
-            leitura.Recarregar();
+            await leitura.RecarregarAsync(ct).ConfigureAwait(false);
         }, ct);
 
     public async Task<IReadOnlyList<ItemDeFeriadoLocal>> ListarAsync(int? ano = null, CancellationToken ct = default)

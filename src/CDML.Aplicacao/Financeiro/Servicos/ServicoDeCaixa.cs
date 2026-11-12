@@ -187,14 +187,14 @@ public sealed class ServicoDeFechamentoDeMes(IDadosDoFinanceiro dados, IUsuarioA
         var semPar = await Dados.ContarAsync(Dados.Ler<LinhaDoExtrato>().Where(l => l.Situacao == SituacaoDaLinhaDoExtrato.SemPar && l.Data >= inicio && l.Data <= fim), ct).ConfigureAwait(false);
         if (semPar > 0)
         {
-            avisos.Add($"{semPar} linha(s) do extrato do mês sem lançamento correspondente na conciliação.");
+            avisos.Add($"{Plural.Contagem(semPar, "linha", "linhas")} do extrato do mês sem lançamento correspondente na conciliação.");
         }
 
         var pagarEmAberto = await Dados.ContarAsync(Dados.Ler<Parcela>().Where(p => p.Vencimento >= inicio && p.Vencimento <= fim && p.ValorBaixado < p.Valor)
             .Join(Dados.Ler<Titulo>().Where(t => t.Natureza == NaturezaDoTitulo.Pagar && t.CanceladoEm == null), p => p.TituloId, t => t.Id, (p, t) => p.Id), ct).ConfigureAwait(false);
         if (pagarEmAberto > 0)
         {
-            avisos.Add($"{pagarEmAberto} conta(s) a pagar do mês ainda em aberto.");
+            avisos.Add($"{Plural.Contagem(pagarEmAberto, "conta a pagar do mês ainda está", "contas a pagar do mês ainda estão")} em aberto.");
         }
 
         var anterior = inicio.AddMonths(-1);

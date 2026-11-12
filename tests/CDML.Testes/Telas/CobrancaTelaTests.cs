@@ -11,7 +11,7 @@ namespace CDML.Testes.Telas;
 /// <summary>
 /// A tela de Cobrança sobre a ligação real e as classes reais da régua (prévia: portas em memória, dados fictícios).
 /// Hoje: quinta, 12/11/2026. Tarefas de WhatsApp: Maria José Santos (no vencimento, sem e-mail autorizado) e Luciana
-/// Pereira (20 dias depois). Avisos: Patrícia Lima Duarte (ligar, 30 dias) e CASERV (convênio). Carlos Eduardo Silva
+/// Pereira (20 dias depois). Avisos: Patrícia Lima Duarte (ligar, 30 dias) e Operadora Exemplo (convênio). Carlos Eduardo Silva
 /// tem promessa até 19/11. João Vitor Costa pediu para não receber. O e-mail não está ligado.
 /// </summary>
 public class CobrancaTelaTests : ContextoDasTelas
@@ -101,7 +101,7 @@ public class CobrancaTelaTests : ContextoDasTelas
         var t = Abrir("tarefas");
 
         t.FindAll("[data-aviso]").Should().HaveCount(2);
-        t.Find("[data-avisos]").TextContent.Should().Contain("Ligar para Patrícia").And.Contain("Convênio em atraso: CASERV");
+        t.Find("[data-avisos]").TextContent.Should().Contain("Ligar para Patrícia").And.Contain("Convênio em atraso: Operadora Exemplo");
         t.FindAll("[data-acao=resolver-aviso]")[0].Click();
 
         Esperar(t, () => t.FindAll("[data-aviso]").Count == 1);

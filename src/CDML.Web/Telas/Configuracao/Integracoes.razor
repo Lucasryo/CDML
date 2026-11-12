@@ -28,7 +28,7 @@
             var email = _email ?? c.Email;
             <section class="cartao larg-form pilha g-16" aria-labelledby="email">
                 <div class="cartao__cab"><h2 class="cartao__titulo t-14" id="email">E-mail</h2>
-                    <Selo Texto="@(email.Configurado ? "Configurado" : "Não configurado")" Tipo="@(email.Configurado ? "sucesso" : "")" /></div>
+                    <span data-situacao-email><Selo Texto="@email.Rotulo" Tipo="@email.TomDoRotulo" /></span></div>
                 <p class="suave">Usado pela régua de cobrança, envio de recibos e pacote do contador. Enquanto estiver desligado, nada é enviado e as etapas por e-mail ficam em espera.</p>
                 <fieldset class="pilha g-8" data-modo-email>
                     <legend class="rotulo">Modo</legend>
@@ -38,9 +38,9 @@
                     }
                     <p class="dica">O modo muda na configuração do servidor (Email__Modo), por quem cuida dele; não nesta tela.</p>
                 </fieldset>
-                @if (email.Remetente is { } remetente)
+                @if (email.FraseDoRemetente is { } fraseDoRemetente)
                 {
-                    <p data-remetente>Recibos e lembretes saem de <strong>@remetente</strong>.</p>
+                    <p data-remetente>@fraseDoRemetente</p>
                 }
                 @if (email.Pendencias.Count > 0)
                 {

@@ -45,7 +45,7 @@ public sealed class ServicoDeTitulos(IDadosDoFinanceiro dados, IUsuarioAtual usu
             novo.DefinirObservacao(titulo.Observacao);
             Dados.Adicionar(novo);
             Auditar("titulo.lancado", nameof(Titulo), novo.Id,
-                $"{(novo.Natureza == NaturezaDoTitulo.Receber ? "Conta a receber" : "Conta a pagar")} lançada: {novo.Descricao}, {Moeda(novo.ValorTotal)} em {novo.Parcelas.Count} parcela(s)");
+                $"{(novo.Natureza == NaturezaDoTitulo.Receber ? "Conta a receber" : "Conta a pagar")} lançada: {novo.Descricao}, {Moeda(novo.ValorTotal)} em {Plural.Contagem(novo.Parcelas.Count, "parcela", "parcelas")}");
             try
             {
                 await Dados.SalvarAsync(ct).ConfigureAwait(false);

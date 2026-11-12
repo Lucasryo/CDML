@@ -129,7 +129,7 @@ public sealed class ServicoDoPacoteDoContador(IDadosDoFinanceiro dados, IUsuario
                     (faltando.Count > 0 ? $"\r\nComprovantes não encontrados no armazenamento: {string.Join(", ", faltando)}\r\n" : string.Empty));
             }
 
-            Auditar("pacote.gerado", "PacoteDoContador", null, $"Pacote do contador de {GuardiaoDoPeriodo.NomeDoMes(ano, mes)}: {movimentos.Count} lançamento(s), {anexos.Count - faltando.Count} comprovante(s)");
+            Auditar("pacote.gerado", "PacoteDoContador", null, $"Pacote do contador de {GuardiaoDoPeriodo.NomeDoMes(ano, mes)}: {Plural.Contagem(movimentos.Count, "lançamento", "lançamentos")}, {Plural.Contagem(anexos.Count - faltando.Count, "comprovante", "comprovantes")}");
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
             return new ArquivoGerado($"pacote-do-contador-{sufixo}.zip", "application/zip", memoria.ToArray());
         }, ct);

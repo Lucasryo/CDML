@@ -79,6 +79,7 @@ public sealed class VerificacaoDoEmailTests : IDisposable
 
         var estado = await verificacao.EstadoAsync();
         estado.Modo.Should().Be(ModoDoEnvioDeEmail.Resend);
+        estado.Situacao.Should().Be(SituacaoDoEnvioDeEmail.Ligado);
         estado.Configurado.Should().BeTrue();
         estado.Pendencias.Should().BeEmpty();
         estado.UltimoTeste.Should().BeEquivalentTo(new UltimoTesteDeEmail(r.Valor.Em, "Renata Gestora", "g***@exemplo.com.br", DesfechoExterno.Sucesso, r.Valor.Frase));
@@ -157,6 +158,7 @@ public sealed class VerificacaoDoEmailTests : IDisposable
         (await TrilhaAsync(ambiente)).Single().Acao.Should().Be("email.teste.naoconfigurado");
         var estado = await verificacao.EstadoAsync();
         estado.Modo.Should().Be(ModoDoEnvioDeEmail.Desligado);
+        estado.Situacao.Should().Be(SituacaoDoEnvioDeEmail.Desligado);
         estado.Configurado.Should().BeFalse();
         estado.Pendencias.Should().ContainSingle().Which.Should().Contain("desligado");
     }
@@ -172,6 +174,7 @@ public sealed class VerificacaoDoEmailTests : IDisposable
         var estado = await Verificacao(ambiente, escopo, PeloResend(manipulador, semNada), semNada).EstadoAsync();
 
         estado.Configurado.Should().BeFalse();
+        estado.Situacao.Should().Be(SituacaoDoEnvioDeEmail.FaltaConfigurar);
         estado.UltimoTeste.Should().BeNull();
         estado.Pendencias.Should().HaveCount(2);
         estado.Pendencias[0].Should().Contain("Email__Resend__ChaveApi");
@@ -180,6 +183,7 @@ public sealed class VerificacaoDoEmailTests : IDisposable
         var remetenteRuim = Resend(remetente: "financeiro sem arroba");
         var outro = await Verificacao(ambiente, escopo, PeloResend(manipulador, remetenteRuim), remetenteRuim).EstadoAsync();
         outro.Pendencias.Should().ContainSingle().Which.Should().Contain("não é um endereço de e-mail válido");
+        outro.Situacao.Should().Be(SituacaoDoEnvioDeEmail.FaltaConfigurar, "com chave mas remetente inválido não está ligado");
         JsonSerializer.Serialize(outro).Should().NotContain(ChaveFalsa);
         manipulador.Pedidos.Should().BeEmpty();
     }
@@ -197,7 +201,9 @@ public sealed class VerificacaoDoEmailTests : IDisposable
         r.Valor!.Desfecho.Should().Be(DesfechoExterno.Sucesso);
         r.Valor.Frase.Should().Contain("Nada foi enviado");
         Directory.GetFiles(_pasta, "email-teste-*.eml").Should().ContainSingle();
-        (await verificacao.EstadoAsync()).Modo.Should().Be(ModoDoEnvioDeEmail.Arquivo);
+        var estado = await verificacao.EstadoAsync();
+        estado.Modo.Should().Be(ModoDoEnvioDeEmail.Arquivo);
+        estado.Situacao.Should().Be(SituacaoDoEnvioDeEmail.SoEmArquivo, "no modo Arquivo nada sai: nunca \"ligado\"");
     }
 
     [Apoio.FatoComBanco]
@@ -274,6 +280,19 @@ public sealed class VerificacaoDoEmailTests : IDisposable
         estado.UltimoTeste!.Desfecho.Should().Be(DesfechoExterno.Sucesso);
         estado.UltimoTeste.Para.Should().Be("o***@exemplo.com.br");
         estado.UltimoTeste.Em.Should().Be(ambiente.Relogio.Agora);
+    }
+
+    [Apoio.FatoComBanco]
+    public async Task Arquivo_sem_pasta_e_falta_configurar()
+    {
+        await using var ambiente = await Apoio.AmbienteComBanco.CriarAsync();
+        using var escopo = ambiente.Escopos.CreateScope();
+        var opcoes = new OpcoesDeEmail { Modo = ModoDeEmail.Arquivo };
+
+        var estado = await Verificacao(ambiente, escopo, new EmailEmArquivo(Options.Create(opcoes), new RelogioFalso()), opcoes).EstadoAsync();
+
+        estado.Situacao.Should().Be(SituacaoDoEnvioDeEmail.FaltaConfigurar);
+        estado.Pendencias.Should().ContainSingle().Which.Should().Contain("Email__Arquivo__Pasta");
     }
 
     [Theory]
