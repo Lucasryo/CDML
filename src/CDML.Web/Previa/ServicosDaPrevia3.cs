@@ -213,20 +213,41 @@ public sealed class CadastrosDaPrevia(BancoDaPrevia b) : ICadastros
     }
 }
 
-public sealed class IntegracoesDaPrevia(BancoDaPrevia b) : IIntegracoesDaClinica
+/// <summary>
+/// Integrações na prévia. O e-mail está no modo Arquivo (o da homologação): o teste "grava" e nada sai. Endereço com
+/// "recusa" simula o provedor recusando; com "lento", o envio não confirmado. O último teste vale enquanto a tela estiver aberta.
+/// </summary>
+public sealed class IntegracoesDaPrevia(BancoDaPrevia b, IUsuarioAtual usuario, IRelogio relogio) : IIntegracoesDaClinica
 {
+    private const string Remetente = "Clínica Fictícia <financeiro@clinica-ficticia.exemplo>";
+    private UltimoTesteDeEmailNaTela? _ultimo;
+
+    private EstadoDoEmail Email() => new(ModoDoEmail.Arquivo, true, Remetente, [], _ultimo);
+
     public async Task<ConfiguracoesDeIntegracao> LerAsync(CancellationToken ct = default)
     {
         await Espera.Curta(ct);
         lock (b.Trava)
-            return new(new(ModoDoEmail.Desligado, false, null,
-                [
-                    new("Conta no Resend", "contratação pelo dono", SituacaoDoRequisito.Falta),
-                    new("Domínio de envio verificado", "registros SPF e DKIM no DNS do domínio da clínica; conferido no painel do Resend", SituacaoDoRequisito.NaoVerificado),
-                    new("Chave de API guardada no cofre", "variável Email__Resend__ChaveApi no servidor; nunca em tela ou planilha", SituacaoDoRequisito.Falta),
-                    new("Remetente", "variável Email__Remetente, ex.: financeiro@ (domínio da clínica)", SituacaoDoRequisito.Falta),
-                ]),
-                b.Pix, b.Feriados.OrderBy(f => f.Data).ToList(), b.Clinica);
+            return new(Email(), b.Pix, b.Feriados.OrderBy(f => f.Data).ToList(), b.Clinica);
+    }
+
+    public async Task<ResultadoDoTesteDeEmail> EnviarEmailDeTesteAsync(string? para, CancellationToken ct = default)
+    {
+        await Espera.Curta(ct);
+        var endereco = para?.Trim() ?? string.Empty;
+        var arroba = endereco.IndexOf('@', StringComparison.Ordinal);
+        if (endereco.Length == 0)
+            return new(false, null, "Nada foi enviado.", new Dictionary<string, string> { ["Para"] = "Digite o endereço que vai receber o teste." }, null);
+        if (arroba <= 0 || !endereco[arroba..].Contains('.', StringComparison.Ordinal) || endereco.Contains(' ', StringComparison.Ordinal))
+            return new(false, null, "Nada foi enviado.", new Dictionary<string, string> { ["Para"] = "Digite um endereço de e-mail válido (um só), como nome@dominio.com.br." }, null);
+
+        var (desfecho, frase) = endereco.Contains("recusa", StringComparison.OrdinalIgnoreCase)
+            ? (DesfechoDoTesteDeEmail.Recusado, "O provedor recusou o e-mail de teste. O provedor de e-mail recusou a mensagem. Motivo informado: The domain is not verified.")
+            : endereco.Contains("lento", StringComparison.OrdinalIgnoreCase)
+                ? (DesfechoDoTesteDeEmail.NaoConfirmado, "Não deu para confirmar o envio (o provedor de e-mail demorou demais para responder). Ele pode ter saído: confira a caixa de entrada antes de testar de novo.")
+                : (DesfechoDoTesteDeEmail.Aceito, "Gravado como arquivo na pasta de homologação. Nada foi enviado: abra o arquivo .eml para ver como o e-mail ficou.");
+        _ultimo = new(relogio.Agora, usuario.Nome, endereco[0] + "***" + endereco[arroba..], desfecho, frase);
+        return new(true, desfecho, frase, new Dictionary<string, string>(), Email());
     }
 
     public async Task<ResultadoDaAcao> SalvarPixAsync(ChavePixDaClinica pix, CancellationToken ct = default)
