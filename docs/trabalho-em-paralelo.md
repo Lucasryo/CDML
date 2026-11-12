@@ -24,7 +24,7 @@ Cada frente só altera as pastas dela. Precisa mudar algo de outra pasta? Peça 
 |---|---|---|
 | Base e integração | `etapa1/base`, `etapa1/financeiro` | `CDML.sln`, `Directory.Build.props`, `.github/`, `src/CDML.Web/Program.cs`, `src/CDML.Aplicacao/Portas/`, migrações, `docs/` gerais |
 | Entrada e servidor | `etapa1/entrada` | `src/CDML.Dominio/Acesso/`, `src/CDML.Aplicacao/Acesso/`, `src/CDML.Infraestrutura/Identidade/`, `src/CDML.Infraestrutura/Persistencia/Acesso/`, `src/CDML.Web/Entrada/`, `deploy/` |
-| Motor financeiro | `etapa1/financeiro-motor` | `src/CDML.Dominio/Financeiro/`, `src/CDML.Dominio/Cadastros/`, `src/CDML.Aplicacao/Financeiro/`, `src/CDML.Aplicacao/Cadastros/`, `src/CDML.Infraestrutura/Persistencia/Financeiro/`, `src/CDML.Infraestrutura/Persistencia/Cadastros/` |
+| Motor financeiro | `etapa1/financeiro-motor` | `src/CDML.Dominio/Financeiro/`, `src/CDML.Dominio/Cadastros/`, `src/CDML.Aplicacao/Financeiro/`, `src/CDML.Aplicacao/Cadastros/`, `src/CDML.Infraestrutura/Persistencia/Financeiro/`, `src/CDML.Infraestrutura/Persistencia/Cadastros/`, `src/CDML.Infraestrutura/Arquivos/` |
 | Integrações | `etapa1/integracoes` | `src/CDML.Integracoes/` |
 | Régua de cobrança | `etapa1/regua` | `src/CDML.Dominio/Cobranca/`, `src/CDML.Aplicacao/Cobranca/`, `src/CDML.Infraestrutura/Persistencia/Cobranca/`, `src/CDML.Infraestrutura/Cobranca/` |
 | Telas e design system | `etapa1/telas` | `src/CDML.Web/` (exceto `Program.cs` e `Entrada/`), `tools/conferir-grade.py` |
@@ -34,7 +34,7 @@ Testes de cada frente ficam em `tests/CDML.Testes/<Frente>/`.
 ## Pontos de encontro
 
 - **Contratos com o mundo de fora** estão em `src/CDML.Aplicacao/Portas/` (extrato, PIX, CNPJ,
-  calendário, e-mail, relógio). Mudar um contrato pede acordo com quem integra.
+  calendário, e-mail, relógio, usuário atual, arquivos). Mudar um contrato pede acordo com quem integra.
 - **Cada módulo registra seus serviços** no próprio método (`AddFinanceiro`, `AddCobranca`,
   `AddIntegracoes`); o `Program.cs` só os chama.
 - **Cada módulo mapeia suas tabelas** em `IEntityTypeConfiguration<T>` dentro de
