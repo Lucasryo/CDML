@@ -43,8 +43,16 @@
         var cartao = c.PorForma.Where(f => f.Forma is FormaDePagamento.CartaoDeDebito or FormaDePagamento.CartaoDeCredito).Sum(f => f.Valor);
         <FaixaDeIndicadores>
             <Indicador Rotulo="Dinheiro esperado na gaveta" Indice="0" Apoio="@($"troco {Formato.Numero(c.SaldoInicial)} + entradas − saídas em dinheiro")"><Valor Quantia="c.EsperadoEmDinheiro" Contar="true" /></Indicador>
-            <Indicador Rotulo="Pix" Indice="1" Apoio="conferir pelo extrato"><Valor Quantia="pix" /></Indicador>
-            <Indicador Rotulo="Cartão" Indice="2" Apoio="conferir pela maquininha"><Valor Quantia="cartao" /></Indicador>
+            @if (c.PorForma.Count > 0)
+            {
+                <Indicador Rotulo="Pix" Indice="1" Apoio="conferir pelo extrato"><Valor Quantia="pix" /></Indicador>
+                <Indicador Rotulo="Cartão" Indice="2" Apoio="conferir pela maquininha"><Valor Quantia="cartao" /></Indicador>
+            }
+            else
+            {
+                <Indicador Rotulo="Entradas no caixa" Indice="1" Apoio="recebimentos e suprimentos"><Valor Quantia="c.Entradas" /></Indicador>
+                <Indicador Rotulo="Saídas do caixa" Indice="2" Apoio="pagamentos e sangrias"><Valor Quantia="c.Saidas" /></Indicador>
+            }
             <Indicador Rotulo="@(c.Estado == EstadoDoCaixa.Fechado ? "Fechado" : "Aberto desde")" Indice="3" Apoio="@(c.AbertoPor is not null ? $"por {c.AbertoPor}" : null)"><span class="num">@(c.AbertoEm is { } a ? a.ToString("HH:mm", Formato.PtBr) : "–")</span></Indicador>
         </FaixaDeIndicadores>
         @if (c.Estado == EstadoDoCaixa.Fechado)
@@ -70,7 +78,15 @@
 <Flutuante Aberto="_abrir" OnFechar="() => _abrir = false" Id="abrir" Tipo="modal modal--dialogo" Titulo="Abrir o caixa">
     <ChildContent>
         <p>Conte o dinheiro que está na gaveta agora.</p>
+        @if (_leitura.Dado is { } esperado)
+        {
+            <dl class="dados"><dt>Esperado na gaveta</dt><dd><Valor Quantia="esperado.SaldoInicial" Tamanho="medio" /></dd></dl>
+        }
         <CampoDinheiro Rotulo="Dinheiro na gaveta" Id="a-saldo" @bind-Valor="_valor" Erro="@_r?.Erro("SaldoInicial")" data-foco />
+        @if (_valor is { } contado && _leitura.Dado is { } c0 && contado != c0.SaldoInicial)
+        {
+            <CampoTexto Rotulo="Motivo da diferença" Id="a-motivo" @bind-Valor="_motivo" Erro="@_r?.Erro("Justificativa")" Dica="O contado é diferente do que ficou na gaveta no último fechamento." />
+        }
     </ChildContent>
     <Rodape><Botao OnClick="() => _abrir = false">Cancelar</Botao><Botao Tipo="principal" OnClick="AbrirAsync" data-acao="confirmar-abrir">Abrir o caixa</Botao></Rodape>
 </Flutuante>
@@ -80,6 +96,7 @@
         <p>@(_movimento == "sangria" ? "Dinheiro que sai da gaveta (depósito no banco, troco para outro caixa)." : "Dinheiro que entra na gaveta sem ser recebimento (troco trazido do banco).")</p>
         @if (_r is { Ok: false, Erros.Count: 0 } r0) {<Aviso Tipo="erro">@r0.Mensagem</Aviso>}
         <CampoDinheiro Rotulo="Valor" Id="m-valor" @bind-Valor="_valor" Erro="@_r?.Erro("Valor")" data-foco />
+        <CampoSelecao Rotulo="@(_movimento == "sangria" ? "Para onde foi o dinheiro" : "De onde veio o dinheiro")" Id="m-conta" Opcoes="_contas" @bind-Valor="_conta" Erro="@_r?.Erro("Conta")" />
         <CampoTexto Rotulo="Motivo" Id="m-motivo" @bind-Valor="_motivo" Erro="@_r?.Erro("Motivo")" Exemplo="@(_movimento == "sangria" ? "Depósito no Banco Pioneiro" : "Troco do banco")" />
     </ChildContent>
     <Rodape><Botao OnClick="() => _movimento = null">Cancelar</Botao><Botao Tipo="principal" OnClick="MovimentarAsync" data-acao="confirmar-movimento">Registrar</Botao></Rodape>
@@ -112,7 +129,9 @@
     private bool _abrir, _fechar;
     private string? _movimento;
     private decimal? _valor;
-    private string? _motivo;
+    private string? _motivo, _conta;
+    private List<Opcao> _contas = [];
+    private Guid _chave = Guid.NewGuid();
     private ResultadoDaAcao? _r;
 
     protected override async Task OnInitializedAsync()
@@ -123,7 +142,11 @@
 
     private Task CarregarAsync() => _leitura.CarregarAsync(ct => Servico.LerAsync(Relogio.Hoje, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Caixa: leitura falhou"));
 
-    private void AbrirMovimento(string tipo) { _movimento = tipo; _valor = null; _motivo = null; _r = null; }
+    private async Task AbrirMovimento(string tipo)
+    {
+        if (_contas.Count == 0) _contas = (await Servico.ContasParaTransferirAsync()).Select(c => new Opcao(c.Id.ToString(), c.Nome)).ToList();
+        _movimento = tipo; _valor = null; _motivo = null; _conta = null; _r = null; _chave = Guid.NewGuid();
+    }
     private void AbrirFechar() { _fechar = true; _valor = null; _motivo = null; _r = null; }
 
     private async Task Concluir(Func<Task<ResultadoDaAcao>> acao, Action fechar)
@@ -136,7 +159,7 @@
         await CarregarAsync();
     }
 
-    private Task AbrirAsync() => Concluir(() => Servico.AbrirAsync(_valor), () => _abrir = false);
-    private Task MovimentarAsync() => Concluir(() => _movimento == "sangria" ? Servico.SangriaAsync(_valor, _motivo) : Servico.SuprimentoAsync(_valor, _motivo), () => _movimento = null);
+    private Task AbrirAsync() => Concluir(() => Servico.AbrirAsync(_valor, _motivo), () => _abrir = false);
+    private Task MovimentarAsync() => Concluir(() => _movimento == "sangria" ? Servico.SangriaAsync(_valor, _motivo, Guid.TryParse(_conta, out var d) ? d : null, _chave) : Servico.SuprimentoAsync(_valor, _motivo, Guid.TryParse(_conta, out var o) ? o : null, _chave), () => _movimento = null);
     private Task FecharAsync() => Concluir(() => Servico.FecharAsync(_valor, _motivo), () => _fechar = false);
 }

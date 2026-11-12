@@ -71,7 +71,7 @@ public sealed class ContasAPagarDaPrevia(BancoDaPrevia b) : IContasAPagar
             else if (comando.Parcelas.Sum(p => p.Valor) != comando.ValorTotal) erros[nameof(comando.Parcelas)] = $"A soma das parcelas ({Formato.Dinheiro(comando.Parcelas.Sum(p => p.Valor))}) é diferente do total ({Formato.Dinheiro(comando.ValorTotal.Value)}).";
             if (erros.Count > 0) return ResultadoDaAcao.Recusado("Nada foi lançado. Corrija os campos marcados.", erros);
             foreach (var p in comando.Parcelas)
-                b.Contas.Add(new(Guid.NewGuid(), p.Vencimento, credor!.Nome, comando.Descricao!.Trim(), cat!.Nome, comando.Parcelas.Count == 1 ? "única" : $"{p.Numero} de {comando.Parcelas.Count}", p.Valor,
+                b.Contas.Add(new(Guid.NewGuid(), Guid.NewGuid(), p.Vencimento, credor!.Nome, comando.Descricao!.Trim(), cat!.Nome, comando.Parcelas.Count == 1 ? "única" : $"{p.Numero} de {comando.Parcelas.Count}", p.Valor,
                     b.SituacaoDaContaEm(p.Vencimento), false));
             return ResultadoDaAcao.Feito(comando.Parcelas.Count == 1 ? "Conta lançada." : $"{comando.Parcelas.Count} parcelas lançadas. A primeira vence em {Formato.Data(comando.Parcelas[0].Vencimento)}.");
         }
@@ -109,6 +109,19 @@ public sealed class ContasAPagarDaPrevia(BancoDaPrevia b) : IContasAPagar
             if (i < 0 || b.Contas[i].Situacao != SituacaoDaConta.AguardandoAprovacao) return ResultadoDaAcao.Recusado("A conta não está aguardando aprovação.");
             b.Contas[i] = b.Contas[i] with { Situacao = b.SituacaoDaContaEm(b.Contas[i].Vencimento) };
             return ResultadoDaAcao.Feito("Conta aprovada. Ela entra na lista de pagamentos.");
+        }
+    }
+
+    public async Task<ResultadoDaAcao> RecusarAsync(Guid contaId, string? motivo, CancellationToken ct = default)
+    {
+        await Espera.Curta(ct);
+        if (string.IsNullOrWhiteSpace(motivo)) return ResultadoDaAcao.Recusado("Nada foi recusado.", new Dictionary<string, string> { ["Motivo"] = "Escreva o motivo da recusa: ele chega a quem lançou." });
+        lock (b.Trava)
+        {
+            var i = b.Contas.FindIndex(x => x.Id == contaId);
+            if (i < 0 || b.Contas[i].Situacao != SituacaoDaConta.AguardandoAprovacao) return ResultadoDaAcao.Recusado("A conta não está aguardando aprovação.");
+            b.Contas[i] = b.Contas[i] with { Situacao = SituacaoDaConta.Estornada };
+            return ResultadoDaAcao.Feito("Pagamento recusado. Quem lançou vê o motivo.");
         }
     }
 
@@ -166,12 +179,13 @@ public sealed class CaixaDaPrevia(BancoDaPrevia b) : ICaixaDoDia
             var porForma = movs.Where(m => m.Tipo == TipoDeMovimentoDeCaixa.Recebimento && m.Forma is not null)
                 .GroupBy(m => m.Forma!.Value).Select(g => new TotalPorForma(g.Key, g.Sum(m => m.Valor))).ToList();
             var abertura = movs.FirstOrDefault(m => m.Tipo == TipoDeMovimentoDeCaixa.Abertura);
-            return new(dia, b.EstadoDoCaixa, abertura?.Quando, abertura?.Quem, b.SaldoInicialDoCaixa, movs, porForma, dinheiro,
+            return new(dia, b.EstadoDoCaixa, abertura?.Quando, abertura?.Quem, b.SaldoInicialDoCaixa, movs, porForma,
+                movs.Where(m => m.Valor > 0).Sum(m => m.Valor), -movs.Where(m => m.Valor < 0).Sum(m => m.Valor), dinheiro,
                 b.ContadoNoFechamento, b.ContadoNoFechamento is { } c ? c - dinheiro : null, b.JustificativaDoCaixa);
         }
     }
 
-    public async Task<ResultadoDaAcao> AbrirAsync(decimal? saldoInicial, CancellationToken ct = default)
+    public async Task<ResultadoDaAcao> AbrirAsync(decimal? saldoInicial, string? justificativa, CancellationToken ct = default)
     {
         await Espera.Curta(ct);
         lock (b.Trava)
@@ -205,15 +219,23 @@ public sealed class CaixaDaPrevia(BancoDaPrevia b) : ICaixaDoDia
         }
     }
 
-    public async Task<ResultadoDaAcao> SuprimentoAsync(decimal? valor, string? motivo, CancellationToken ct = default)
+    public async Task<IReadOnlyList<OpcaoDeCadastro>> ContasParaTransferirAsync(CancellationToken ct = default)
+    {
+        await Task.Yield();
+        lock (b.Trava) return b.ContasFinanceiras.Where(c => c.Id != b.ContaCaixa).Select(c => new OpcaoDeCadastro(c.Id, c.Nome)).ToList();
+    }
+
+    public async Task<ResultadoDaAcao> SuprimentoAsync(decimal? valor, string? motivo, Guid? contaDeOrigemId, Guid chaveDeIdempotencia, CancellationToken ct = default)
     {
         await Espera.Curta(ct);
+        if (contaDeOrigemId is null) return ResultadoDaAcao.Recusado("Nada foi registrado.", new Dictionary<string, string> { ["Conta"] = "Escolha de onde veio o dinheiro." });
         return Movimento(TipoDeMovimentoDeCaixa.Suprimento, valor, motivo, "Suprimento");
     }
 
-    public async Task<ResultadoDaAcao> SangriaAsync(decimal? valor, string? motivo, CancellationToken ct = default)
+    public async Task<ResultadoDaAcao> SangriaAsync(decimal? valor, string? motivo, Guid? contaDeDestinoId, Guid chaveDeIdempotencia, CancellationToken ct = default)
     {
         await Espera.Curta(ct);
+        if (contaDeDestinoId is null) return ResultadoDaAcao.Recusado("Nada foi registrado.", new Dictionary<string, string> { ["Conta"] = "Escolha para onde o dinheiro foi." });
         return Movimento(TipoDeMovimentoDeCaixa.Sangria, valor, motivo, "Sangria");
     }
 

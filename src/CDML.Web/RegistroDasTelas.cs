@@ -17,6 +17,17 @@ public static class RegistroDasTelas
     {
         servicos.TryAddScoped<Dialogos>();
         servicos.TryAddScoped<Notificacoes>();
+        // As telas sobre os serviços do motor financeiro (Ligacoes/: só tradução). Na prévia, os falsos valem por cima.
+        servicos.TryAddScoped<IContagensDoMenu, Ligacoes.ContagensSobreOMotor>();
+        servicos.TryAddScoped<IPainelFinanceiro, Ligacoes.PainelSobreOMotor>();
+        servicos.TryAddScoped<IContasAReceber, Ligacoes.ContasAReceberSobreOMotor>();
+        servicos.TryAddScoped<IContasAPagar, Ligacoes.ContasAPagarSobreOMotor>();
+        servicos.TryAddScoped<ICaixaDoDia, Ligacoes.CaixaSobreOMotor>();
+        servicos.TryAddScoped<IConciliacao, Ligacoes.ConciliacaoSobreOMotor>();
+        servicos.TryAddScoped<IFluxoDeCaixa, Ligacoes.FluxoSobreOMotor>();
+        servicos.TryAddScoped<IFechamentoDoMes, Ligacoes.FechamentoSobreOMotor>();
+        servicos.TryAddScoped<ICadastros, Ligacoes.CadastrosSobreOMotor>();
+        servicos.TryAddScoped<IIntegracoesDaClinica, Ligacoes.IntegracoesSobreOMotor>();
         return servicos;
     }
 

@@ -108,12 +108,23 @@
         @if (_erroDoArquivo is not null) {<Aviso Tipo="erro"><strong>@_erroDoArquivo</strong> Nenhuma linha foi importada.</Aviso>}
         @if (_previa is null)
         {
+            @* A conta vem ANTES do arquivo e sem palpite: extrato de cartão pode chegar sem banco, agência nem conta. *@
+            <CampoSelecao Rotulo="Em qual conta entra este extrato" Id="cc-conta-importar" Opcoes="_contas" Valor="@_contaDaImportacao?.ToString()"
+                          ValorChanged="v => _contaDaImportacao = Guid.TryParse(v, out var g) ? g : null" Erro="@_erroDaConta"
+                          Dica="Banco ou cartão. As linhas que já existem nesta conta não entram de novo." data-foco />
+            @if (_contaDaImportacao is null)
+            {
+                <p class="dica" data-escolha-a-conta>Escolha a conta para liberar a escolha do arquivo.</p>
+            }
+            else
+            {
             <label class="soltar" for="cc-arquivo">
                 <Icone Nome="arquivo" Classe="icone--24" />
                 <strong>Escolha o arquivo do extrato</strong>
                 <span class="t-12 suave">OFX (no site ou aplicativo do banco, às vezes com o nome Money) ou planilha CSV.</span>
                 <InputFile id="cc-arquivo" class="so-leitor" accept=".ofx,.csv,.txt" OnChange="EscolherArquivoAsync" />
             </label>
+            }
             @if (_colunas is { } col)
             {
                 <section class="pilha g-16" aria-label="Colunas da planilha">
@@ -190,6 +201,8 @@
     private readonly Leitura<PainelDaConciliacao?> _leitura = new();
     private List<Opcao> _contas = [];
     private Guid? _conta;
+    private Guid? _contaDaImportacao;
+    private string? _erroDaConta;
     private string _filtro = "resolver";
     private string _busca = string.Empty;
     private Guid? _mudou;
@@ -246,7 +259,7 @@
     private Task DesfazerAsync(ParDaConciliacao p) => Agir(() => Servico.DesfazerAsync(p.Id), null);
     private Task ConfirmarSugeridasAsync() => _conta is { } c ? Agir(() => Servico.ConfirmarSugeridasAsync(c), null) : Task.CompletedTask;
 
-    private void AbrirImportar() { _importar = true; TrocarArquivo(); }
+    private void AbrirImportar() { _importar = true; _contaDaImportacao = null; _erroDaConta = null; TrocarArquivo(); }
     private void FecharImportar() { _importar = false; TrocarArquivo(); }
     private void TrocarArquivo() { _previa = null; _colunas = null; _arquivo = null; _erroDoArquivo = null; _nomeDoArquivo = null; }
 
@@ -283,7 +296,8 @@
 
     private async Task PreverAsync(FormatoDeExtrato formato, MapeamentoDePlanilha? mapa)
     {
-        if (_arquivo is null || _conta is not { } conta) return;
+        if (_arquivo is null) return;
+        if (_contaDaImportacao is not { } conta) { _erroDaConta = "Escolha em qual conta entra este extrato."; return; }
         _erroDoArquivo = null;
         try { _previa = await Servico.PreverAsync(conta, new MemoryStream(_arquivo), _nomeDoArquivo ?? "extrato", formato, mapa); }
 #pragma warning disable CA1031 // arquivo que não se lê é falha dita na tela, não queda da conexão
@@ -302,6 +316,7 @@
         if (!r.Ok) { _erroDoArquivo = r.Mensagem; return; }
         Notificacoes.Sucesso(r.Mensagem);
         FecharImportar();
+        _conta = _contaDaImportacao ?? _conta;
         await CarregarAsync();
     }
 

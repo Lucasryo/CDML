@@ -1,7 +1,7 @@
 namespace CDML.Web.Contratos;
 
 /// <summary>O próximo passo sugerido pelo sistema (um só), com a ação que resolve.</summary>
-public sealed record ProximoPasso(string Texto, string? Apoio, string Acao, string Href);
+public sealed record ProximoPasso(string Texto, string? Apoio, string? Acao, string? Href);
 
 /// <summary>Recebido no mês, dia a dia, contra o previsto pelos vencimentos.</summary>
 /// <param name="RealizadoAcumulado">Um valor por dia até hoje.</param>
@@ -17,7 +17,7 @@ public sealed record IndicadoresDoPainel(
     decimal AReceberVencido, int TitulosVencidos, DateOnly? VencidoMaisAntigo,
     decimal APagarHoje, int ContasHoje,
     decimal SaldoNasContas, DateOnly? ExtratoConferidoAte,
-    decimal AReceberNoMes, int TitulosNoMes);
+    decimal AReceberHoje, int TitulosHoje);
 
 /// <summary>Tudo o que o painel desenha, lido de uma vez. Sem movimento nenhum = <see cref="SemMovimento"/>.</summary>
 public sealed record PainelDoFinanceiro(

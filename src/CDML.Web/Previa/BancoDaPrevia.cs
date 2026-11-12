@@ -108,7 +108,7 @@ public sealed class BancoDaPrevia
         void Titulo(int dias, string quem, string desc, OrigemDoTitulo origem, decimal valor, decimal recebido = 0)
         {
             var venc = Hoje.AddDays(dias);
-            var t = new TituloAReceber(Guid.NewGuid(), venc, quem, desc, origem, valor, recebido, valor - recebido, SituacaoDe(venc, valor, recebido));
+            var t = new TituloAReceber(Guid.NewGuid(), Guid.NewGuid(), venc, quem, desc, origem, valor, recebido, valor - recebido, SituacaoDe(venc, valor, recebido));
             Titulos.Add(t);
             var h = new List<EventoDoTitulo> { new(Agora.AddDays(-10), $"Lançado · {desc}", Usuaria, true) };
             if (recebido > 0) h.Add(new(Agora.AddDays(-7), $"Recebido {Design.Formato.Dinheiro(recebido)} · Pix", "Banco Pioneiro · conferido no extrato", true));
@@ -128,7 +128,7 @@ public sealed class BancoDaPrevia
         Titulo(-12, "Fernanda Oliveira", "Particular · recibo 1150", OrigemDoTitulo.Particular, 380.00m, 380.00m);
 
         void Conta(int dias, string credor, string desc, string cat, string parcela, decimal valor, bool recorrente = false, SituacaoDaConta? sit = null)
-            => Contas.Add(new(Guid.NewGuid(), Hoje.AddDays(dias), credor, desc, cat, parcela, valor, sit ?? SituacaoDaContaEm(Hoje.AddDays(dias)), recorrente));
+            => Contas.Add(new(Guid.NewGuid(), Guid.NewGuid(), Hoje.AddDays(dias), credor, desc, cat, parcela, valor, sit ?? SituacaoDaContaEm(Hoje.AddDays(dias)), recorrente));
         Conta(-6, "Laboratório Biocentro", "Exames terceirizados · mês anterior", "Terceiros", "única", 478.35m);
         Conta(-3, "Lavanderia Higitex", "Enxoval · 2ª quinzena", "Terceiros", "única", 312.80m);
         Conta(-2, "NetFibra Telecom", "Internet", "Telefone e internet", "todo mês", 452.47m, true);

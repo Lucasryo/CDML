@@ -1,0 +1,150 @@
+using CDML.Aplicacao.Cadastros;
+using CDML.Aplicacao.Financeiro;
+using CDML.Aplicacao.Portas;
+using CDML.Web.Contratos;
+using D = CDML.Dominio.Cadastros;
+using T = CDML.Web.Contratos;
+
+namespace CDML.Web.Ligacoes;
+
+/// <summary>Cadastros sobre IServicoDeCadastrosFinanceiros e IServicoDeContrapartes; CNPJ pela porta IConsultaDeCnpj.</summary>
+public sealed class CadastrosSobreOMotor(IServicoDeCadastrosFinanceiros cadastros, IServicoDeContrapartes contrapartes, IRelogio relogio, IServiceProvider servicos) : ICadastros
+{
+    public async Task<IReadOnlyList<ContaFinanceira>> ContasAsync(CancellationToken ct = default)
+        => (await cadastros.ListarContasAsync(true, ct)).Select(c => new ContaFinanceira(c.Id, c.Nome, c.Tipo switch
+        {
+            D.TipoDeContaFinanceira.CaixaFisico => T.TipoDeContaFinanceira.Caixa,
+            D.TipoDeContaFinanceira.CartaoDeCredito => T.TipoDeContaFinanceira.CartaoDeCredito,
+            _ => T.TipoDeContaFinanceira.ContaCorrente
+        }, c.Banco, c.Agencia, c.Numero, c.SaldoInicial, c.DataDoSaldoInicial, c.Ativa)).ToList();
+
+    public async Task<ResultadoDaAcao> SalvarContaAsync(ContaFinanceira conta, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(conta);
+        var dados = new DadosDaContaFinanceira(conta.Nome.Trim(), conta.Tipo switch
+        {
+            T.TipoDeContaFinanceira.Caixa => D.TipoDeContaFinanceira.CaixaFisico,
+            T.TipoDeContaFinanceira.CartaoDeCredito => D.TipoDeContaFinanceira.CartaoDeCredito,
+            _ => D.TipoDeContaFinanceira.Banco
+        }, conta.Banco, conta.Agencia, conta.Numero, conta.SaldoInicial, conta.SaldoEm ?? relogio.Hoje, null);
+        var r = conta.Id == Guid.Empty ? await cadastros.CriarContaAsync(dados, ct) : await cadastros.AlterarContaAsync(conta.Id, dados, ct);
+        if (r.Sucesso && conta.Id != Guid.Empty) r = await cadastros.DefinirContaAtivaAsync(conta.Id, conta.Ativa, ct);
+        return Traducao.Acao(r, "Conta financeira salva.", Campos);
+    }
+
+    public async Task<IReadOnlyList<Categoria>> CategoriasAsync(CancellationToken ct = default)
+    {
+        var nos = await cadastros.ListarPlanoDeContasAsync(true, ct);
+        var nomes = nos.ToDictionary(n => n.Id, n => n.Nome);
+        return nos.Where(n => n.AceitaLancamento).OrderBy(n => n.Codigo, StringComparer.Ordinal)
+            .Select(n => new Categoria(n.Id, n.Nome, n.Natureza == D.NaturezaDaCategoria.Receita ? TipoDeCategoria.Receita : TipoDeCategoria.Despesa,
+                n.PaiId is { } p && nomes.TryGetValue(p, out var g) ? g : string.Empty, n.Ativa)).ToList();
+    }
+
+    /// <summary>
+    /// Categoria nova entra sob o grupo de mesmo nome. O código no plano é o do grupo + o próximo número
+    /// (pedido ao motor: gerar o código ele mesmo, para a regra não morar aqui).
+    /// </summary>
+    public async Task<ResultadoDaAcao> SalvarCategoriaAsync(Categoria categoria, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(categoria);
+        var nos = await cadastros.ListarPlanoDeContasAsync(true, ct);
+        if (categoria.Id != Guid.Empty)
+        {
+            var atual = nos.FirstOrDefault(n => n.Id == categoria.Id);
+            if (atual is null) return ResultadoDaAcao.Recusado("Categoria não encontrada.");
+            var r = await cadastros.AlterarCategoriaAsync(categoria.Id, atual.Codigo, categoria.Nome.Trim(), ct);
+            if (r.Sucesso) r = await cadastros.DefinirCategoriaAtivaAsync(categoria.Id, categoria.Ativa, ct);
+            return Traducao.Acao(r, "Categoria salva.", Campos);
+        }
+        var natureza = categoria.Tipo == TipoDeCategoria.Receita ? D.NaturezaDaCategoria.Receita : D.NaturezaDaCategoria.Despesa;
+        var pai = nos.FirstOrDefault(n => !n.AceitaLancamento && n.Natureza == natureza && string.Equals(n.Nome, categoria.Grupo.Trim(), StringComparison.OrdinalIgnoreCase));
+        if (pai is null) return ResultadoDaAcao.Recusado("Nada foi salvo.", new Dictionary<string, string> { ["Grupo"] = $"Não há grupo \"{categoria.Grupo}\" de {(natureza == D.NaturezaDaCategoria.Receita ? "receita" : "despesa")} no plano de contas." });
+        var codigo = $"{pai.Codigo}.{nos.Count(n => n.PaiId == pai.Id) + 1}";
+        return Traducao.Acao(await cadastros.CriarCategoriaAsync(new DadosDaCategoria(codigo, categoria.Nome.Trim(), natureza, pai.Id, true), ct), "Categoria salva.", Campos);
+    }
+
+    public async Task<IReadOnlyList<CentroDeCusto>> CentrosAsync(CancellationToken ct = default)
+        => (await cadastros.ListarCentrosDeCustoAsync(true, ct)).Select(c => new CentroDeCusto(c.Id, c.Nome, c.Ativo)).ToList();
+
+    public async Task<ResultadoDaAcao> SalvarCentroAsync(CentroDeCusto centro, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(centro);
+        var todos = await cadastros.ListarCentrosDeCustoAsync(true, ct);
+        if (centro.Id == Guid.Empty)
+            return Traducao.Acao(await cadastros.CriarCentroDeCustoAsync(new DadosDoCentroDeCusto($"CC{todos.Count + 1:00}", centro.Nome.Trim()), ct), "Centro de custo salvo.", Campos);
+        var atual = todos.FirstOrDefault(c => c.Id == centro.Id);
+        var r = await cadastros.AlterarCentroDeCustoAsync(centro.Id, new DadosDoCentroDeCusto(atual?.Codigo ?? string.Empty, centro.Nome.Trim()), ct);
+        if (r.Sucesso) r = await cadastros.DefinirCentroDeCustoAtivoAsync(centro.Id, centro.Ativo, ct);
+        return Traducao.Acao(r, "Centro de custo salvo.", Campos);
+    }
+
+    public async Task<IReadOnlyList<Contraparte>> ContrapartesAsync(string busca, CancellationToken ct = default)
+        => (await contrapartes.ListarAsync(new FiltroDeContrapartes(busca.Length == 0 ? null : busca, null, true, 1, 500), ct)).Itens
+            .Select(c => new Contraparte(c.Id, c.Nome, c.DocumentoFormatado, c.Tipo switch
+            {
+                D.TipoDeContraparte.Paciente or D.TipoDeContraparte.Convenio => PapelDaContraparte.Cliente,
+                D.TipoDeContraparte.Fornecedor or D.TipoDeContraparte.Profissional => PapelDaContraparte.Fornecedor,
+                _ => PapelDaContraparte.ClienteEFornecedor
+            }, c.Email, c.Telefone, null, c.Ativa)).ToList();
+
+    public async Task<ResultadoDaAcao> SalvarContraparteAsync(Contraparte contraparte, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(contraparte);
+        var tipo = contraparte.Papel switch
+        {
+            PapelDaContraparte.Cliente => D.TipoDeContraparte.Paciente,
+            PapelDaContraparte.Fornecedor => D.TipoDeContraparte.Fornecedor,
+            _ => D.TipoDeContraparte.Outro
+        };
+        var dados = new DadosDaContraparte(tipo, contraparte.Nome.Trim(), null, contraparte.Documento, contraparte.Email, contraparte.Telefone, contraparte.Cidade, null, null);
+        var r = contraparte.Id == Guid.Empty ? await contrapartes.CriarAsync(dados, ct) : await contrapartes.AlterarAsync(contraparte.Id, dados, ct);
+        if (r.Sucesso && contraparte.Id != Guid.Empty) r = await contrapartes.DefinirAtivaAsync(contraparte.Id, contraparte.Ativa, ct);
+        return Traducao.Acao(r, "Cadastro salvo.", Campos);
+    }
+
+    public async Task<RespostaDeCnpj> ConsultarCnpjAsync(string cnpj, CancellationToken ct = default)
+        => servicos.GetService(typeof(IConsultaDeCnpj)) is IConsultaDeCnpj consulta
+            ? await consulta.ConsultarAsync(cnpj, ct)
+            : new RespostaDeCnpj(DesfechoExterno.NaoConfigurado, null, "A consulta de CNPJ não está instalada nesta versão.");
+
+    private static readonly IReadOnlyDictionary<string, string> Campos = new Dictionary<string, string>
+    {
+        ["nome"] = "Nome", ["Nome"] = "Nome", ["Documento"] = "Documento", ["documento"] = "Documento", ["Codigo"] = "Nome",
+    };
+}
+
+/// <summary>
+/// Integrações: PIX por IServicoDeConfiguracaoDoFinanceiro; e-mail pela PRESENÇA da configuração no servidor
+/// (não testa o envio); feriados pela porta ICalendarioDeDiasUteis (só leitura nesta versão).
+/// </summary>
+public sealed class IntegracoesSobreOMotor(IServicoDeConfiguracaoDoFinanceiro configuracao, IConfiguration servidor, IRelogio relogio, IServiceProvider servicos) : IIntegracoesDaClinica
+{
+    public async Task<ConfiguracoesDeIntegracao> LerAsync(CancellationToken ct = default)
+    {
+        var c = await configuracao.ObterAsync(ct);
+        var faltando = new List<string>();
+        if (string.IsNullOrWhiteSpace(servidor["Email:Resend:ChaveApi"])) faltando.Add("Chave do serviço de e-mail (variável Email__Resend__ChaveApi no servidor)");
+        if (string.IsNullOrWhiteSpace(servidor["Email:Remetente"])) faltando.Add("Endereço do remetente (variável Email__Remetente)");
+        var feriados = servicos.GetService(typeof(ICalendarioDeDiasUteis)) is ICalendarioDeDiasUteis cal
+            ? cal.FeriadosDoAno(relogio.Hoje.Year).Where(f => !f.Nacional).Select(f => new FeriadoMunicipal(Guid.Empty, f.Data, f.Nome)).ToList()
+            : [];
+        return new(new(faltando.Count == 0, servidor["Email:Remetente"], faltando), new(c.ChavePix, c.NomeDoRecebedor, c.CidadeDoRecebedor), feriados, "da cidade");
+    }
+
+    public async Task<ResultadoDaAcao> SalvarPixAsync(ChavePixDaClinica pix, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(pix);
+        var c = await configuracao.ObterAsync(ct);
+        var r = await configuracao.SalvarAsync(new DadosDaConfiguracaoDoFinanceiro(c.LimiteDeAprovacao, pix.Chave, pix.NomeDoRecebedor, pix.Cidade, c.DocumentoDoRecebedor,
+            c.EnderecoNoRecibo, c.ToleranciaDeDiasNaConciliacao, c.HorizonteDeRecorrenciaEmMeses, c.LimitesDasFaixasDeAtraso), ct);
+        return Traducao.Acao(r, "Chave PIX salva. Os próximos recibos já saem com ela.",
+            new Dictionary<string, string> { ["ChavePix"] = "Chave", ["CidadeDoRecebedor"] = "Cidade" });
+    }
+
+    public Task<ResultadoDaAcao> AdicionarFeriadoAsync(DateOnly? data, string? nome, CancellationToken ct = default)
+        => Task.FromResult(ResultadoDaAcao.Recusado("O cadastro de feriados municipais ainda não está disponível nesta versão."));
+
+    public Task<ResultadoDaAcao> RemoverFeriadoAsync(Guid id, CancellationToken ct = default)
+        => Task.FromResult(ResultadoDaAcao.Recusado("O cadastro de feriados municipais ainda não está disponível nesta versão."));
+}
