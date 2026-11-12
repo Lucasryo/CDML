@@ -10,7 +10,7 @@ public sealed class RelatoriosDoFinanceiro(IDadosDoFinanceiro dados, IUsuarioAtu
     : ServicoDoFinanceiro(dados, usuario, relogio), IRelatoriosDoFinanceiro
 {
     /// <summary>
-    /// Previsão conservadora (ver docs/decisoes/financeiro-previsao-de-caixa.md): conta a pagar
+    /// Previsão conservadora (ver docs/decisoes/financeiro-regras-do-nucleo.md, seção 6): conta a pagar
     /// vencida entra hoje; conta a receber vencida NÃO entra (é mostrada à parte), porque dinheiro
     /// atrasado não é dinheiro certo.
     /// </summary>
