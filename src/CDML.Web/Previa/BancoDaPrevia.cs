@@ -41,13 +41,16 @@ public sealed class BancoDaPrevia
     public ChavePixDaClinica Pix { get; set; } = new("financeiro@clinicacdml.exemplo", "CLINICA CDML", "SAO PAULO");
     public List<FeriadoMunicipal> Feriados { get; } = [];
     public List<EtapaDaRegua> Etapas { get; } = [];
-    public List<ModeloDeMensagem> Modelos { get; } = [];
+    public bool ReguaLigada { get; set; }
+    public TimeOnly InicioDoEnvio { get; set; } = new(9, 0);
+    public TimeOnly FimDoEnvio { get; set; } = new(18, 0);
     public List<TarefaDeWhatsApp> Tarefas { get; } = [];
-    public List<DevedorNaCobranca> Devedores { get; } =
-    [
-        new(Guid.NewGuid(), "CASERV", 1, 5118.64m, 23), new(Guid.NewGuid(), "Carlos Eduardo Silva", 1, 947.80m, 6),
-        new(Guid.NewGuid(), "Luciana Pereira", 2, 1340.00m, 41), new(Guid.NewGuid(), "João Vitor Costa", 1, 280.00m, 95),
-    ];
+    public List<(Guid DevedorId, EnvioRealizado Envio)> Envios { get; } = [];
+    public List<(Guid DevedorId, PausaNaTela Pausa)> Pausas { get; } = [];
+    public List<DevedorNaCobranca> Devedores { get; } = [];
+
+    /// <summary>As variáveis que a mensagem aceita (decisão: sem descrição do serviço, que pode revelar dado de saúde).</summary>
+    public static readonly IReadOnlyList<string> Variaveis = ["{primeiro_nome}", "{valor}", "{vencimento}", "{dias_em_atraso}", "{parcelas}", "{pix_copia_e_cola}", "{clinica}", "{telefone_clinica}"];
 
     public const string Usuaria = "Camila Rodrigues";
 
@@ -165,26 +168,38 @@ public sealed class BancoDaPrevia
         Feriados.Add(new(Guid.NewGuid(), new DateOnly(Hoje.Year, 1, 25), "Aniversário da cidade"));
         Feriados.Add(new(Guid.NewGuid(), new DateOnly(Hoje.Year, 11, 20), "Dia da Consciência Negra (municipal)"));
 
-        var lembrete = new ModeloDeMensagem(Guid.NewGuid(), "Lembrete antes do vencimento", "Lembrete: {valor} vence em {vencimento}",
-            "Olá, {nome}. Lembramos que o valor de {valor} referente a {descricao} vence em {vencimento}. Pix: {pix}. Clínica CDML.",
-            ["{nome}", "{valor}", "{vencimento}", "{descricao}", "{pix}"]);
-        var vencido = new ModeloDeMensagem(Guid.NewGuid(), "Aviso de vencido", "Pagamento em aberto: {valor}",
-            "Olá, {nome}. Não identificamos o pagamento de {valor} ({descricao}), vencido em {vencimento}. Se já pagou, desconsidere. Pix: {pix}.",
-            ["{nome}", "{valor}", "{vencimento}", "{descricao}", "{pix}"]);
-        var whats = new ModeloDeMensagem(Guid.NewGuid(), "Contato por WhatsApp", null,
-            "Olá, {nome}, tudo bem? Aqui é do financeiro da Clínica CDML. Consta em aberto {valor} ({descricao}), vencido em {vencimento}. Posso enviar o Pix?",
-            ["{nome}", "{valor}", "{vencimento}", "{descricao}"]);
-        Modelos.AddRange([lembrete, vencido, whats]);
-        Etapas.AddRange(
+        // Cadência padrão decidida: −3 e-mail, 0 e-mail, +5 WhatsApp, +12 e-mail, +20 WhatsApp, +30 aviso interno. A régua nasce desligada.
+        void Etapa(string nome, int dias, CanalDeCobranca canal, string assunto, string texto)
+            => Etapas.Add(new(Guid.NewGuid(), nome, dias, dias == 0 ? "no vencimento" : dias < 0 ? $"{-dias} dias antes do vencimento" : $"{dias} dias depois do vencimento",
+                canal, true, assunto, texto, []));
+        const string Parar = " Para não receber mais estas mensagens, responda PARAR.";
+        Etapa("Lembrete", -3, CanalDeCobranca.Email, "Lembrete: {valor} vence em {vencimento}", "Olá, {primeiro_nome}. Lembramos que {valor} vence em {vencimento}. PIX copia e cola: {pix_copia_e_cola}. {clinica}, {telefone_clinica}." + Parar);
+        Etapa("Vencimento", 0, CanalDeCobranca.Email, "Hoje vence {valor}", "Olá, {primeiro_nome}. Hoje vence {valor}. PIX copia e cola: {pix_copia_e_cola}. Se já pagou, desconsidere. {clinica}." + Parar);
+        Etapa("Primeiro contato", 5, CanalDeCobranca.TarefaDeWhatsApp, string.Empty, "Olá, {primeiro_nome}, tudo bem? Aqui é do financeiro da {clinica}. Consta em aberto {valor}, vencido há {dias_em_atraso} dias. Posso enviar o PIX?" + Parar);
+        Etapa("Segundo aviso", 12, CanalDeCobranca.Email, "Pagamento em aberto: {valor}", "Olá, {primeiro_nome}. Não identificamos o pagamento de {valor}, vencido em {vencimento} ({parcelas} parcela). Fale com a gente: {telefone_clinica}." + Parar);
+        Etapa("Segundo contato", 20, CanalDeCobranca.TarefaDeWhatsApp, string.Empty, "Olá, {primeiro_nome}. Seguimos com {valor} em aberto há {dias_em_atraso} dias. Podemos combinar uma data?" + Parar);
+        Etapa("Aviso à gestão", 30, CanalDeCobranca.AvisoInterno, string.Empty, "{primeiro_nome}: {valor} em aberto há {dias_em_atraso} dias. Decidir o próximo passo.");
+
+        DevedorNaCobranca D(string nome, int parcelas, decimal valor, int dias, string faixa, string? proxima, int? emDias, DateOnly? pausa = null, string? motivo = null)
+            => new(Guid.NewGuid(), nome, parcelas, valor, dias, faixa, pausa, motivo, false, proxima, emDias is { } e ? Hoje.AddDays(e) : null);
+        Devedores.AddRange(
         [
-            new(Guid.NewGuid(), -3, CanalDeCobranca.Email, lembrete.Id, lembrete.Nome, true),
-            new(Guid.NewGuid(), 1, CanalDeCobranca.Email, vencido.Id, vencido.Nome, true),
-            new(Guid.NewGuid(), 7, CanalDeCobranca.TarefaDeWhatsApp, whats.Id, whats.Nome, true),
-            new(Guid.NewGuid(), 30, CanalDeCobranca.TarefaDeWhatsApp, whats.Id, whats.Nome, false),
+            D("Carlos Eduardo Silva", 1, 947.80m, 6, "6 a 15 dias", "Segundo aviso", 6),
+            D("Luciana Pereira", 2, 1340.00m, 41, "31 a 60 dias", null, null, Hoje.AddDays(8), "Promessa de pagamento"),
+            D("João Vitor Costa", 1, 280.00m, 95, "Acima de 60 dias", null, null),
+            D("Fernanda Oliveira", 1, 412.30m, 3, "1 a 5 dias", "Primeiro contato", 2),
         ]);
-        Tarefas.Add(new(Guid.NewGuid(), Hoje, "Carlos Eduardo Silva", "(11) 90000-0002",
-            "Olá, Carlos Eduardo Silva, tudo bem? Aqui é do financeiro da Clínica CDML. Consta em aberto R$ 947,80 (recibo 1182), vencido há 6 dias. Posso enviar o Pix?", 947.80m, EstadoDaTarefa.Pendente));
-        Tarefas.Add(new(Guid.NewGuid(), Hoje, "José Roberto Alves", null,
-            "Olá, José Roberto Alves, tudo bem? Aqui é do financeiro da Clínica CDML. Consta em aberto R$ 418,90 (parcela 2 de 3), vence hoje. Posso enviar o Pix?", 418.90m, EstadoDaTarefa.Pendente));
+        var carlos = Devedores[0];
+        Tarefas.Add(new(Guid.NewGuid(), carlos.Id, Hoje, carlos.Nome, "(00) 90000-0002", "https://wa.me/5500900000002",
+            "Olá, Carlos, tudo bem? Aqui é do financeiro da Clínica CDML. Consta em aberto R$ 947,80, vencido há 6 dias. Posso enviar o PIX? Para não receber mais estas mensagens, responda PARAR.",
+            947.80m, 6, "Primeiro contato"));
+        var fernanda = Devedores[3];
+        Tarefas.Add(new(Guid.NewGuid(), fernanda.Id, Hoje, fernanda.Nome, null, null,
+            "Olá, Fernanda, tudo bem? Aqui é do financeiro da Clínica CDML. Consta em aberto R$ 412,30. Posso enviar o PIX? Para não receber mais estas mensagens, responda PARAR.",
+            412.30m, 3, "Primeiro contato"));
+        Envios.Add((carlos.Id, new(Agora.AddDays(-9), "Lembrete", CanalDeCobranca.Email, "Enviado", "sucesso", null, "entregue ao provedor")));
+        Envios.Add((carlos.Id, new(Agora.AddDays(-6), "Vencimento", CanalDeCobranca.Email, "Não se sabe se chegou", "atencao", null, "o provedor não respondeu; não reenviado sozinho")));
+        Envios.Add((Devedores[1].Id, new(Agora.AddDays(-36), "Primeiro contato", CanalDeCobranca.TarefaDeWhatsApp, "Feito pela equipe", "sucesso", Usuaria, null)));
+        Pausas.Add((Devedores[1].Id, new(Hoje.AddDays(8), "Promessa de pagamento", Usuaria, true)));
     }
 }

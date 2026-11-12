@@ -219,26 +219,68 @@ public class FluxosDasTelasTests : ContextoDasTelas
     }
 
     [Fact]
-    public void Previa_do_modelo_troca_as_variaveis_enquanto_se_digita()
+    public void Previa_da_etapa_troca_as_variaveis_e_acusa_descricao_falta_de_PARAR_e_tom()
     {
-        NavegarPara("cobranca?aba=modelos");
-        var t = RenderComponent<CDML.Web.Telas.Financeiro.Cobranca>();
-        Esperar(t, () => t.FindAll("[data-acao=editar-modelo]").Count > 0);
-        t.FindAll("[data-acao=editar-modelo]")[0].Click();
+        NavegarPara("cobranca?aba=etapas");
+        var t = RenderComponent<TelaDaRegua>();
+        Esperar(t, () => t.FindAll("[data-acao=editar-etapa]").Count == 6);
+        t.FindAll("[data-pendencias]").Should().ContainSingle("sem razão social, CNPJ e endereço nada sai ao paciente");
+        t.FindAll("[data-acao=editar-etapa]")[0].Click();
 
-        t.WaitForElement("#m-corpo").Input("Oi {nome}, vence {vencimento}: {valor}.");
-        Contem(t, "[data-previa-modelo]", "Oi Maria José Santos, vence 13/11/2026: R$ 652,33.");
+        t.WaitForElement("#e-texto").Input("Oi {primeiro_nome}, vence {vencimento}: {valor}. Responda PARAR.");
+        Contem(t, "[data-previa-etapa]", "Oi Maria, vence 13/11/2026: R$ 652,33. Responda PARAR.");
+
+        t.Find("#e-texto").Input("ÚLTIMO AVISO {primeiro_nome}: {descricao}");
+        Contem(t, "[data-previa-etapa]", "{descricao} não existe");
+        Contem(t, "[data-previa-etapa]", "responda PARAR");
+        Esperar(t, () => t.FindAll("[data-tom]").Count == 2);
     }
 
     [Fact]
-    public void Tarefa_de_WhatsApp_marcada_como_enviada_sai_da_lista_de_pendentes()
+    public void Horario_com_inicio_depois_do_fim_e_recusado_junto_do_campo()
+    {
+        NavegarPara("cobranca?aba=etapas");
+        var t = RenderComponent<TelaDaRegua>();
+        Esperar(t, () => t.FindAll("[data-acao=horario]").Count == 1);
+        t.Find("[data-acao=horario]").Click();
+        t.WaitForElement("#h-inicio").Change("18");
+        t.Find("#h-fim").Change("9");
+        t.Find("[data-acao=salvar-horario]").Click();
+        Contem(t, "#h-inicio-erro", "início antes do fim");
+    }
+
+    [Fact]
+    public void Tarefa_de_WhatsApp_marcada_como_enviada_sai_da_lista_e_nao_consegui_pede_motivo()
     {
         NavegarPara("cobranca?aba=tarefas");
-        var t = RenderComponent<CDML.Web.Telas.Financeiro.Cobranca>();
+        var t = RenderComponent<TelaDaRegua>();
         Esperar(t, () => t.FindAll("[data-acao=marcar-enviada]").Count == 2);
         t.FindAll("[data-acao=marcar-enviada]")[0].Click();
         Esperar(t, () => t.FindAll("[data-acao=marcar-enviada]").Count == 1);
-        t.Markup.Should().Contain("Enviada");
+
+        t.Find("[data-acao=nao-conseguiu]").Click();
+        t.WaitForElement("[data-acao=salvar-nao-conseguiu]").Click();
+        Esperar(t, () => t.FindAll("#n-motivo-erro").Count == 1);
+        t.Find("#n-motivo").Input("número errado");
+        t.Find("[data-acao=salvar-nao-conseguiu]").Click();
+        Esperar(t, () => t.FindAll("[data-acao=marcar-enviada]").Count == 0);
+    }
+
+    [Fact]
+    public void Promessa_de_pagamento_pausa_o_devedor_e_o_historico_mostra_quem_marcou()
+    {
+        var t = RenderComponent<TelaDaRegua>();
+        Esperar(t, () => t.Markup.Contains("Carlos Eduardo Silva", StringComparison.Ordinal));
+        t.Markup.Should().Contain("Segundo aviso", "a próxima etapa prevista aparece por devedor");
+        t.FindAll("tbody tr").First(l => l.TextContent.Contains("Luciana Pereira", StringComparison.Ordinal)).Click();
+        Contem(t, "[data-historico]", "marcado por");
+
+        t.Find("[data-historico] [data-acao=promessa]").Click();
+        t.WaitForElement("[data-acao=salvar-promessa]").Click();
+        Esperar(t, () => t.FindAll("#p-ate-erro").Count == 1);
+        t.Find("#p-ate").Change("30/11/2026");
+        t.Find("[data-acao=salvar-promessa]").Click();
+        Esperar(t, () => t.Markup.Contains("Pausada até 30 nov", StringComparison.Ordinal));
     }
 
     [Fact]
