@@ -1,0 +1,21 @@
+<Campo Rotulo="@Rotulo" Id="@Id" Dica="@Dica" Erro="@Erro" Opcional="@Opcional" Classe="@Classe">
+    <input class="entrada@(Numerico ? " num" : "")" type="@Tipo" id="@Id" value="@Valor" placeholder="@Exemplo" maxlength="@Maximo"
+           aria-describedby="@Campo.Descricao(Id, Dica, Erro)" aria-invalid="@(Erro is not null ? "true" : null)" autocomplete="off"
+           @oninput="e => ValorChanged.InvokeAsync(e.Value?.ToString())" @attributes="Atributos" />
+</Campo>
+
+@code {
+    [Parameter, EditorRequired] public string Rotulo { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public string Id { get; set; } = string.Empty;
+    [Parameter] public string? Valor { get; set; }
+    [Parameter] public EventCallback<string?> ValorChanged { get; set; }
+    [Parameter] public string? Dica { get; set; }
+    [Parameter] public string? Erro { get; set; }
+    [Parameter] public bool Opcional { get; set; }
+    [Parameter] public bool Numerico { get; set; }
+    [Parameter] public string Tipo { get; set; } = "text";
+    [Parameter] public string? Exemplo { get; set; }
+    [Parameter] public int? Maximo { get; set; }
+    [Parameter] public string? Classe { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? Atributos { get; set; }
+}

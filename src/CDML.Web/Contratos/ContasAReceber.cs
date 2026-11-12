@@ -1,0 +1,56 @@
+namespace CDML.Web.Contratos;
+
+public enum SituacaoDoTitulo
+{
+    EmAberto,
+    VenceHoje,
+    Vencido,
+    RecebidoEmParte,
+    Recebido,
+    Estornado
+}
+
+public enum OrigemDoTitulo
+{
+    Particular,
+    Convenio,
+    OutrasReceitas
+}
+
+/// <summary>Uma linha da lista de contas a receber. O saldo e a situação vêm calculados pelo motor.</summary>
+public sealed record TituloAReceber(Guid Id, DateOnly Vencimento, string Devedor, string Descricao, OrigemDoTitulo Origem,
+    decimal Valor, decimal Recebido, decimal Saldo, SituacaoDoTitulo Situacao);
+
+public sealed record EventoDoTitulo(DateTimeOffset Quando, string Texto, string Quem, bool Feito);
+
+public sealed record DetalheDoTitulo(TituloAReceber Titulo, IReadOnlyList<EventoDoTitulo> Historico, Guid? ContraparteId);
+
+/// <summary>Filtro da lista. Situação nula = todas.</summary>
+public sealed record FiltroDeTitulos(string Busca, SituacaoDoTitulo? Situacao, OrigemDoTitulo? Origem, DateOnly? De, DateOnly? Ate);
+
+public sealed record ContagemDeTitulos(int EmAberto, int Vencidos, int RecebidosEmParte, int Recebidos, int Todos);
+
+public sealed record ListaDeTitulos(IReadOnlyList<TituloAReceber> Itens, ContagemDeTitulos Contagens, decimal SaldoDosItens, int TotalNaClinica);
+
+/// <summary>Registrar um recebimento, total ou parcial. Valor menor que o saldo = parcial; o resto ganha um novo vencimento.</summary>
+public sealed record ComandoDeRecebimento(Guid TituloId, decimal? Valor, DateOnly? Data, FormaDePagamento? Forma, Guid? ContaFinanceiraId,
+    DateOnly? NovoVencimentoDoSaldo, string? Observacao);
+
+/// <summary>O que um recebimento parcial deixa em aberto (para a tela avisar ANTES de gravar). Calculado pelo motor.</summary>
+public sealed record EfeitoDoRecebimento(decimal Saldo, decimal? FicaEmAberto, bool Parcial, string? Problema);
+
+public sealed record ComandoDeNovoTitulo(Guid? ContraparteId, string? Descricao, OrigemDoTitulo? Origem, decimal? Valor, DateOnly? Vencimento, Guid? CategoriaId);
+
+/// <summary>O recibo pronto para mostrar e imprimir, com o PIX copia e cola e o QR (o PIX vem da porta IGeradorDePix).</summary>
+public sealed record ReciboDoTitulo(string Numero, string Recebedor, string? DocumentoDoRecebedor, string Pagador, string Referente,
+    decimal Valor, DateOnly Data, string? PixCopiaECola, string? PixQrCodeSvg, string? MotivoSemPix);
+
+public interface IContasAReceber
+{
+    Task<ListaDeTitulos> ListarAsync(FiltroDeTitulos filtro, CancellationToken ct = default);
+    Task<DetalheDoTitulo?> DetalheAsync(Guid id, CancellationToken ct = default);
+    EfeitoDoRecebimento Simular(TituloAReceber titulo, decimal? valor);
+    Task<ResultadoDaAcao> RegistrarRecebimentoAsync(ComandoDeRecebimento comando, CancellationToken ct = default);
+    Task<ResultadoDaAcao> CriarAsync(ComandoDeNovoTitulo comando, CancellationToken ct = default);
+    Task<ReciboDoTitulo?> ReciboAsync(Guid id, CancellationToken ct = default);
+}

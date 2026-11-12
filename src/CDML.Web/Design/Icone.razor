@@ -1,0 +1,11 @@
+@* Ícone de linha (16 px). Com rótulo vira imagem lida pelo leitor de tela; sem rótulo, é escondido dele. *@
+<svg class="@Classes" viewBox="0 0 16 16" role="@(Rotulo is null ? null : "img")" aria-label="@Rotulo" aria-hidden="@(Rotulo is null ? "true" : null)">@((MarkupString)Icones.Desenho(Nome))</svg>
+
+@code {
+    [Parameter, EditorRequired] public string Nome { get; set; } = string.Empty;
+    [Parameter] public string? Rotulo { get; set; }
+    /// <summary>"icone--24" ou "icone--32" para tamanhos maiores.</summary>
+    [Parameter] public string? Classe { get; set; }
+
+    private string Classes => Classe is null ? "icone" : $"icone {Classe}";
+}

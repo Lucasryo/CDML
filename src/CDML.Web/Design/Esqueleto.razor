@@ -1,0 +1,9 @@
+@* Lugar de dado que ainda vem. Tamanhos: curto, medio, longo, valor, grafico. *@
+<span class="@Classes" aria-hidden="true"></span>
+
+@code {
+    [Parameter] public string Tamanho { get; set; } = "medio";
+    [Parameter] public bool Direita { get; set; }
+
+    private string Classes => "esqueleto esqueleto--" + Tamanho + (Direita ? " esqueleto--direita" : string.Empty);
+}

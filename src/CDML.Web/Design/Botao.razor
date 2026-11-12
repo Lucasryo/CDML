@@ -1,0 +1,43 @@
+@* O botão do sistema. Tipos: principal (UM por vista), secundario, texto, perigo, perigo-texto, sobre-destaque.
+   Enquanto a ação roda, fica ocupado e desabilitado: duplo clique não lança duas vezes (regra UX 7). *@
+@if (Href is not null && !Desabilitado)
+{
+    <a class="@Classes" href="@Href" @attributes="Atributos">@if (Icone is not null) {<Icone Nome="@Icone" />}@ChildContent</a>
+}
+else
+{
+    <button type="@(Enviar ? "submit" : "button")" class="@Classes" disabled="@(Desabilitado || _ocupado)" aria-busy="@(_ocupado ? "true" : null)"
+            aria-label="@RotuloAcessivel" title="@Dica" @onclick="ClicarAsync" @attributes="Atributos">
+        @if (_ocupado && Tipo != "icone") {<span class="girando" aria-hidden="true"></span>}
+        else if (Icone is not null) {<Icone Nome="@Icone" />}
+        @ChildContent
+    </button>
+}
+
+@code {
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public string Tipo { get; set; } = "secundario";
+    [Parameter] public string? Icone { get; set; }
+    [Parameter] public bool Compacto { get; set; }
+    [Parameter] public bool Largo { get; set; }
+    [Parameter] public bool Desabilitado { get; set; }
+    [Parameter] public bool Enviar { get; set; }
+    [Parameter] public string? Href { get; set; }
+    /// <summary>Obrigatório no botão só de ícone: é o nome que o leitor de tela lê.</summary>
+    [Parameter] public string? RotuloAcessivel { get; set; }
+    [Parameter] public string? Dica { get; set; }
+    [Parameter] public EventCallback OnClick { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? Atributos { get; set; }
+
+    private bool _ocupado;
+
+    private string Classes => "botao botao--" + Tipo + (Compacto ? " botao--compacto" : "") + (Largo ? " botao--largo" : "");
+
+    private async Task ClicarAsync()
+    {
+        if (_ocupado || Desabilitado || !OnClick.HasDelegate) return;
+        _ocupado = true;
+        try { await OnClick.InvokeAsync(); }
+        finally { _ocupado = false; }
+    }
+}

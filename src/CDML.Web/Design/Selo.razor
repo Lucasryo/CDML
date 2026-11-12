@@ -1,0 +1,12 @@
+@* Selo de estado: o texto É o estado ("Vencido", "Recebido em parte"). Cor só reforça. Tipos: "", info, atencao, erro, sucesso, contorno. *@
+<span class="@Classes" id="@Id">@Texto</span>
+
+@code {
+    [Parameter, EditorRequired] public string Texto { get; set; } = string.Empty;
+    [Parameter] public string Tipo { get; set; } = string.Empty;
+    /// <summary>Acabou de mudar (uma vez): o selo pisca curto para mostrar que o estado mudou.</summary>
+    [Parameter] public bool Mudou { get; set; }
+    [Parameter] public string? Id { get; set; }
+
+    private string Classes => "selo" + (Tipo.Length > 0 ? " selo--" + Tipo : string.Empty) + (Mudou ? " selo--mudou" : string.Empty);
+}

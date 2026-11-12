@@ -1,0 +1,36 @@
+namespace CDML.Web.Contratos;
+
+/// <summary>
+/// Resposta de uma ação que grava (registrar recebimento, lançar conta…). Nada pela metade: quando
+/// <see cref="Ok"/> é falso, NADA foi gravado, e os erros dizem, campo a campo, o que fazer.
+/// </summary>
+/// <param name="Erros">Campo (nome da propriedade do comando) → frase em português de clínica.</param>
+public sealed record ResultadoDaAcao(bool Ok, string Mensagem, IReadOnlyDictionary<string, string> Erros)
+{
+    public static ResultadoDaAcao Feito(string mensagem) => new(true, mensagem, new Dictionary<string, string>());
+
+    public static ResultadoDaAcao Recusado(string mensagem, IReadOnlyDictionary<string, string>? erros = null)
+        => new(false, mensagem, erros ?? new Dictionary<string, string>());
+
+    public string? Erro(string campo) => Erros.TryGetValue(campo, out var e) ? e : null;
+}
+
+/// <summary>Um item do que pede ação hoje. O estado e o rótulo vêm prontos ("Atrasado", "Prazo 14/11").</summary>
+public sealed record Pendencia(string Estado, string Rotulo, string Texto, decimal? Valor, string Acao, string Href);
+
+/// <summary>Uma opção de cadastro para listas (conta financeira, categoria, centro de custo, contraparte).</summary>
+public sealed record OpcaoDeCadastro(Guid Id, string Nome, string? Apoio = null);
+
+/// <summary>Formas de pagamento e recebimento.</summary>
+public enum FormaDePagamento
+{
+    Pix,
+    Dinheiro,
+    CartaoDeDebito,
+    CartaoDeCredito,
+    Transferencia,
+    Boleto
+}
+
+/// <summary>Um arquivo para baixar (pacote do contador, exportação). A tela só entrega ao navegador.</summary>
+public sealed record ArquivoGerado(string Nome, string TipoDeConteudo, byte[] Conteudo);

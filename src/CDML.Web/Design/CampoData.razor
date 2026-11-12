@@ -1,0 +1,41 @@
+@* Data em dd/mm/aaaa, algarismos de largura igual. Nula quando não é data: a tela diz em vez de adivinhar. *@
+<Campo Rotulo="@Rotulo" Id="@Id" Dica="@Dica" Erro="@(Erro ?? _erroDeLeitura)" Opcional="@Opcional" Classe="@Classe">
+    <input class="entrada num" type="text" inputmode="numeric" placeholder="dd/mm/aaaa" autocomplete="off" id="@Id" value="@_texto"
+           aria-describedby="@Campo.Descricao(Id, Dica, Erro ?? _erroDeLeitura)" aria-invalid="@((Erro ?? _erroDeLeitura) is not null ? "true" : null)"
+           @onchange="MudouAsync" @attributes="Atributos" />
+</Campo>
+
+@code {
+    [Parameter, EditorRequired] public string Rotulo { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public string Id { get; set; } = string.Empty;
+    [Parameter] public DateOnly? Valor { get; set; }
+    [Parameter] public EventCallback<DateOnly?> ValorChanged { get; set; }
+    [Parameter] public string? Dica { get; set; }
+    [Parameter] public string? Erro { get; set; }
+    [Parameter] public bool Opcional { get; set; }
+    [Parameter] public string? Classe { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? Atributos { get; set; }
+
+    private string _texto = string.Empty;
+    private DateOnly? _ultimo;
+    private string? _erroDeLeitura;
+
+    protected override void OnParametersSet()
+    {
+        if (Valor != _ultimo || (_texto.Length == 0 && Valor is not null))
+        {
+            _ultimo = Valor;
+            _texto = Valor is { } d ? Formato.Data(d) : (_erroDeLeitura is null ? string.Empty : _texto);
+        }
+    }
+
+    private async Task MudouAsync(ChangeEventArgs e)
+    {
+        _texto = e.Value?.ToString() ?? string.Empty;
+        var lida = Formato.LerData(_texto);
+        _erroDeLeitura = lida is null && _texto.Trim().Length > 0 ? "Data não reconhecida. Escreva como 12/11/2026." : null;
+        if (lida is not null) _texto = Formato.Data(lida.Value);
+        _ultimo = lida;
+        await ValorChanged.InvokeAsync(lida);
+    }
+}
