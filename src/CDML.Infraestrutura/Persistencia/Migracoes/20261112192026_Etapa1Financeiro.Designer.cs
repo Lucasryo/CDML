@@ -13,7 +13,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace CDML.Infraestrutura.Persistencia.Migracoes
 {
     [DbContext(typeof(BancoCdml))]
-    [Migration("20261112191409_Etapa1Financeiro")]
+    [Migration("20261112192026_Etapa1Financeiro")]
     partial class Etapa1Financeiro
     {
         /// <inheritdoc />
@@ -910,9 +910,21 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                         .IsRequired()
                         .HasColumnType("integer[]");
 
+                    b.Property<string>("NomeDaClinica")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
                     b.Property<string>("NomeDoRecebedor")
                         .HasMaxLength(25)
                         .HasColumnType("character varying(25)");
+
+                    b.Property<string>("RazaoSocial")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("TelefoneDaClinica")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
 
                     b.Property<int>("ToleranciaDeDiasNaConciliacao")
                         .HasColumnType("integer");
