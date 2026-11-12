@@ -1,5 +1,13 @@
+using System.Net.Http.Headers;
+using CDML.Aplicacao.Portas;
+using CDML.Integracoes.Calendario;
+using CDML.Integracoes.Cnpj;
+using CDML.Integracoes.Email;
+using CDML.Integracoes.Extrato;
+using CDML.Integracoes.Pix;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace CDML.Integracoes;
 
@@ -9,6 +17,85 @@ public static class RegistroDasIntegracoes
     public static IServiceCollection AddIntegracoes(this IServiceCollection servicos, IConfiguration configuracao)
     {
         ArgumentNullException.ThrowIfNull(configuracao);
+
+        // Calendário: feriados locais são cadastro do financeiro. Com o cadastro registrado (AddInfraestrutura
+        // vem antes no Program.cs), o calendário lê dele; sem ele, nenhum feriado local.
+        if (servicos.Any(d => d.ServiceType == typeof(CDML.Aplicacao.Financeiro.IFeriadosLocaisCadastrados)))
+        {
+            servicos.TryAddSingleton<IFeriadosLocais, FeriadosLocaisDoCadastro>();
+        }
+        else
+        {
+            servicos.TryAddSingleton<IFeriadosLocais, SemFeriadosLocais>();
+        }
+        servicos.AddScoped<ICalendarioDeDiasUteis, CalendarioBancario>();
+
+        servicos.AddSingleton<IGeradorDePix, GeradorDePixEstatico>();
+
+        // Extrato: o mesmo objeto lê o arquivo e sugere o mapeamento da planilha.
+        servicos.AddSingleton<ImportadorDeExtrato>();
+        servicos.AddSingleton<IImportadorDeExtrato>(sp => sp.GetRequiredService<ImportadorDeExtrato>());
+        servicos.AddSingleton<ISugestaoDeMapeamento>(sp => sp.GetRequiredService<ImportadorDeExtrato>());
+
+        RegistrarCnpj(servicos, configuracao);
+        RegistrarEmail(servicos, configuracao);
+
         return servicos;
+    }
+
+    // Os HttpClient nomeados não têm nenhum tratador de repetição: o IHttpClientFactory padrão não
+    // repete nada. A única repetição é a do e-mail, feita no próprio adaptador e protegida pela
+    // chave de idempotência. O tempo limite do HttpClient é uma rede de segurança; o que vale é o
+    // tempo limite curto de cada adaptador, que vira NaoSeSabe.
+    private static void RegistrarCnpj(IServiceCollection servicos, IConfiguration configuracao)
+    {
+        var secao = configuracao.GetSection(OpcoesDeCnpj.Secao);
+        var opcoes = secao.Get<OpcoesDeCnpj>() ?? new OpcoesDeCnpj();
+        servicos.Configure<OpcoesDeCnpj>(secao);
+        servicos.AddMemoryCache();
+        servicos.AddHttpClient(ConsultaDeCnpjBrasilApi.NomeDoCliente, cliente =>
+        {
+            cliente.BaseAddress = new Uri(opcoes.Endereco);
+            cliente.Timeout = TimeSpan.FromSeconds(opcoes.TempoLimiteEmSegundos + 5);
+            cliente.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("CDML", "1.0"));
+            cliente.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+        });
+        servicos.AddSingleton<IConsultaDeCnpj, ConsultaDeCnpjBrasilApi>();
+    }
+
+    private static void RegistrarEmail(IServiceCollection servicos, IConfiguration configuracao)
+    {
+        var secao = configuracao.GetSection(OpcoesDeEmail.Secao);
+        OpcoesDeEmail opcoes;
+        try
+        {
+            opcoes = secao.Get<OpcoesDeEmail>() ?? new OpcoesDeEmail();
+        }
+        catch (InvalidOperationException ex)
+        {
+            throw new InvalidOperationException(
+                "Email:Modo (variável Email__Modo) só aceita Desligado, Arquivo ou Resend.", ex);
+        }
+
+        servicos.Configure<OpcoesDeEmail>(secao);
+        servicos.AddHttpClient(EmailPeloResend.NomeDoCliente, cliente =>
+        {
+            cliente.BaseAddress = new Uri(opcoes.Resend.Endereco);
+            cliente.Timeout = TimeSpan.FromSeconds(opcoes.Resend.TempoLimiteEmSegundos + 5);
+            cliente.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("CDML", "1.0"));
+        });
+
+        switch (opcoes.Modo)
+        {
+            case ModoDeEmail.Arquivo:
+                servicos.AddSingleton<IEnvioDeEmail, EmailEmArquivo>();
+                break;
+            case ModoDeEmail.Resend:
+                servicos.AddSingleton<IEnvioDeEmail, EmailPeloResend>();
+                break;
+            default:
+                servicos.AddSingleton<IEnvioDeEmail, EmailDesligado>();
+                break;
+        }
     }
 }

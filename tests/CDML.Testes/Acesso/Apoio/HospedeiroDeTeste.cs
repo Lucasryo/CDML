@@ -1,0 +1,185 @@
+using CDML.Aplicacao.Cobranca;
+using CDML.Aplicacao.Financeiro;
+using CDML.Infraestrutura.Cobranca;
+using CDML.Integracoes;
+using CDML.Web;
+using System.Net;
+using System.Text.RegularExpressions;
+using CDML.Aplicacao.Acesso;
+using CDML.Aplicacao.Portas;
+using CDML.Infraestrutura;
+using CDML.Infraestrutura.Identidade;
+using CDML.Web.Components;
+using CDML.Web.Entrada;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing.Handlers;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+
+namespace CDML.Testes.Acesso.Apoio;
+
+/// <summary>
+/// A aplicação montada como o Program.cs vai montá-la (AddAcesso, UseAcesso, MapAcesso), num
+/// servidor de teste, sobre um PostgreSQL de verdade. O relógio das regras é falso (para o código
+/// do aplicativo não repetir passo); o resto é o de produção.
+/// </summary>
+public sealed partial class HospedeiroDeTeste : IAsyncDisposable
+{
+    private readonly WebApplication _app;
+    private readonly string _pastaDasChaves;
+
+    private HospedeiroDeTeste(WebApplication app, BancoDeTeste banco, string pasta)
+    {
+        _app = app;
+        Banco = banco;
+        _pastaDasChaves = pasta;
+    }
+
+    public BancoDeTeste Banco { get; }
+
+    public RelogioFalso Relogio { get; } = new();
+
+    public IServiceProvider Servicos => _app.Services;
+
+    public static async Task<HospedeiroDeTeste> CriarAsync(int enviosPorMinuto = 1000)
+    {
+        var banco = await BancoDeTeste.CriarAsync();
+        var pasta = Directory.CreateTempSubdirectory("cdml-chaves-").FullName;
+        RelogioFalso? relogio = null;
+        var construtor = WebApplication.CreateBuilder(new WebApplicationOptions
+        {
+            EnvironmentName = "Testes",
+            ApplicationName = typeof(App).Assembly.GetName().Name,
+        });
+        construtor.WebHost.UseTestServer();
+        construtor.Configuration["ConnectionStrings:Clinica"] = banco.Conexao;
+        construtor.Configuration["Acesso:PastaDasChaves"] = pasta;
+        construtor.Configuration["Acesso:EnviosDaEntradaPorMinuto"] = enviosPorMinuto.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        construtor.Logging.ClearProviders();
+
+        construtor.Configuration["Cobranca:TarefaLigada"] = "false";
+        construtor.Configuration["Financeiro:TarefasLigadas"] = "false";
+
+        // Os mesmos registros do Program.cs, na mesma ordem (só as tarefas em segundo plano desligadas).
+        construtor.Services.AddInfraestrutura(construtor.Configuration);
+        construtor.Services.AddIntegracoes(construtor.Configuration);
+        construtor.Services.AddAcesso(construtor.Configuration, construtor.Environment);
+        construtor.Services.AddFinanceiro();
+        construtor.Services.AddCobranca();
+        construtor.Services.AddCobrancaNaInfraestrutura(construtor.Configuration);
+        construtor.Services.AddTelas();
+        construtor.Services.AddRazorComponents().AddInteractiveServerComponents();
+        construtor.Services.AddSingleton<IRelogio>(_ => relogio!);
+        construtor.Services.AddSingleton<IHashDeSenha>(new HashDeSenhaPbkdf2(1_000));
+
+        var app = construtor.Build();
+        app.UseAcesso();
+        app.UseAntiforgery();
+        app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
+        app.MapAcesso();
+
+        var hospedeiro = new HospedeiroDeTeste(app, banco, pasta);
+        relogio = hospedeiro.Relogio;
+        await app.StartAsync();
+        return hospedeiro;
+    }
+
+    public NavegadorDeTeste NovoNavegador() => new(_app.GetTestServer());
+
+    /// <summary>O comando de implantação, como o operador o roda: devolve a senha provisória impressa.</summary>
+    public async Task<string> CriarGestorPeloComandoAsync(string email)
+    {
+        using var saida = new StringWriter();
+        using var erro = new StringWriter();
+        var codigo = await ComandosDoAcesso.ExecutarAsync(_app.Services, ["criar-gestor", "--nome", "Gestor de Teste", "--email", email], saida, erro);
+        if (codigo != 0)
+        {
+            throw new InvalidOperationException("O comando falhou: " + erro);
+        }
+
+        return SenhaImpressa().Match(saida.ToString()).Groups[1].Value;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await _app.StopAsync();
+        await _app.DisposeAsync();
+        await Banco.DisposeAsync();
+        Directory.Delete(_pastaDasChaves, recursive: true);
+    }
+
+    [GeneratedRegex("Senha provisória \\(aparece só agora, vence em 72 h\\): (\\S+)")]
+    private static partial Regex SenhaImpressa();
+}
+
+/// <summary>Um navegador mínimo: guarda cookies, não segue redirecionamento e envia formulários com os campos escondidos da página.</summary>
+public sealed partial class NavegadorDeTeste : IDisposable
+{
+    private readonly HttpClient _cliente;
+
+    public NavegadorDeTeste(TestServer servidor)
+    {
+        _cliente = new HttpClient(new CookieContainerHandler(Cookies) { InnerHandler = servidor.CreateHandler() })
+        {
+            BaseAddress = new Uri("https://localhost"),
+        };
+    }
+
+    public CookieContainer Cookies { get; } = new();
+
+    public string UltimaPagina { get; private set; } = string.Empty;
+
+    public async Task<Resposta> AbrirAsync(string caminho)
+    {
+        using var resposta = await _cliente.GetAsync(caminho);
+        return await LerAsync(resposta);
+    }
+
+    /// <summary>Envia o formulário da última página aberta, com os campos escondidos dela (antiforgery, _handler) e os informados.</summary>
+    public async Task<Resposta> EnviarAsync(string caminho, params (string Nome, string Valor)[] campos)
+    {
+        var dados = CamposEscondidos(UltimaPagina).Concat(campos.Select(c => new KeyValuePair<string, string>(c.Nome, c.Valor)));
+        using var conteudo = new FormUrlEncodedContent(dados);
+        using var resposta = await _cliente.PostAsync(caminho, conteudo);
+        return await LerAsync(resposta);
+    }
+
+    public void Dispose() => _cliente.Dispose();
+
+    private async Task<Resposta> LerAsync(HttpResponseMessage resposta)
+    {
+        var html = await resposta.Content.ReadAsStringAsync();
+        if (resposta.StatusCode == HttpStatusCode.OK)
+        {
+            UltimaPagina = html;
+        }
+
+        var destino = resposta.Headers.Location?.OriginalString;
+        if (destino?.StartsWith("https://localhost/", StringComparison.Ordinal) == true)
+        {
+            destino = destino["https://localhost".Length..];
+        }
+
+        return new Resposta(resposta.StatusCode, destino, WebUtility.HtmlDecode(html));
+    }
+
+    private static IEnumerable<KeyValuePair<string, string>> CamposEscondidos(string html) =>
+        CampoEscondido().Matches(html)
+            .Select(m => (Nome: Atributo(m.Value, "name"), Valor: Atributo(m.Value, "value")))
+            .Where(c => c.Nome is not null)
+            .Select(c => new KeyValuePair<string, string>(c.Nome!, WebUtility.HtmlDecode(c.Valor ?? string.Empty)));
+
+    private static string? Atributo(string tag, string nome)
+    {
+        var m = Regex.Match(tag, $"\\b{nome}=\"([^\"]*)\"");
+        return m.Success ? m.Groups[1].Value : null;
+    }
+
+    [GeneratedRegex("<input[^>]*type=\"hidden\"[^>]*>")]
+    private static partial Regex CampoEscondido();
+}
+
+public sealed record Resposta(HttpStatusCode Situacao, string? Destino, string Html);

@@ -239,7 +239,9 @@ public sealed record ItemDeRecorrencia(
     DateOnly? Fim,
     bool Ativa,
     DateOnly? ProximoVencimento,
-    int TitulosGerados);
+    int TitulosGerados,
+    bool Pausada = false,
+    DateOnly? PausadaDesde = null);
 
 public interface IServicoDeRecorrencias
 {
@@ -253,6 +255,15 @@ public interface IServicoDeRecorrencias
 
     /// <summary>Gera o que falta até <paramref name="ate"/> (padrão: hoje + horizonte). Idempotente: devolve quantos criou.</summary>
     Task<Resultado<int>> GerarPendentesAsync(DateOnly? ate = null, CancellationToken ct = default);
+
+    /// <summary>
+    /// Pausa a partir de <paramref name="aPartirDe"/> (padrão: mês atual). Contas já geradas dessa
+    /// competência em diante e ainda sem pagamento são canceladas ("Recorrência pausada"). Devolve quantas.
+    /// </summary>
+    Task<Resultado<int>> PausarAsync(Guid id, DateOnly? aPartirDe = null, CancellationToken ct = default);
+
+    /// <summary>Volta a gerar a partir de <paramref name="aPartirDe"/> (padrão: mês atual); os meses da pausa não são gerados. Devolve quantas contas gerou.</summary>
+    Task<Resultado<int>> ReativarAsync(Guid id, DateOnly? aPartirDe = null, CancellationToken ct = default);
 
     Task<IReadOnlyList<ItemDeRecorrencia>> ListarAsync(NaturezaDoTitulo? natureza = null, CancellationToken ct = default);
 }
@@ -390,7 +401,11 @@ public enum ComoLancarALinha
     Transferencia = 4
 }
 
-/// <summary>"Lançar a partir da linha": cria o lançamento com data e valor da linha e já concilia.</summary>
+/// <summary>
+/// "Lançar a partir da linha": cria o lançamento com data e valor da linha e já concilia.
+/// À vista: <see cref="CategoriaId"/> é obrigatória; <see cref="ContraparteId"/> é opcional (sem ela,
+/// o lançamento vai para o cadastro "Sem identificação (extrato)", para alguém completar depois).
+/// </summary>
 /// <param name="Aprender">Guarda a classificação como regra para linhas parecidas.</param>
 public sealed record LancamentoDaLinha(
     Guid LinhaId,
@@ -417,6 +432,12 @@ public interface IServicoDeConciliacao
 
     /// <summary>Casa a linha com um ou mais lançamentos (a soma tem de dar o valor da linha).</summary>
     Task<Resultado> ConfirmarParAsync(Guid linhaId, IReadOnlyList<Guid> movimentoIds, CancellationToken ct = default);
+
+    /// <summary>
+    /// "Confirmar e lembrar": casa como <see cref="ConfirmarParAsync"/> e guarda a regra (categoria e
+    /// contraparte dos lançamentos casados) para sugerir em linhas parecidas.
+    /// </summary>
+    Task<Resultado> ConfirmarParELembrarAsync(Guid linhaId, IReadOnlyList<Guid> movimentoIds, CancellationToken ct = default);
 
     /// <summary>"Confirmar as N sugeridas": confirma a melhor sugestão de cada linha que tem uma só sugestão forte.</summary>
     Task<Resultado<int>> ConfirmarSugeridasAsync(Guid contaFinanceiraId, CancellationToken ct = default);
@@ -490,7 +511,10 @@ public sealed record ConfiguracaoDoFinanceiroVista(
     bool PixConfigurado,
     DateTimeOffset? AlteradaEm,
     string? AlteradaPor,
-    IReadOnlyList<int> LimitesDasFaixasDeAtraso);
+    IReadOnlyList<int> LimitesDasFaixasDeAtraso,
+    string? NomeDaClinica,
+    string? RazaoSocial,
+    string? TelefoneDaClinica);
 
 public sealed record DadosDaConfiguracaoDoFinanceiro(
     decimal? LimiteDeAprovacao,
@@ -501,7 +525,10 @@ public sealed record DadosDaConfiguracaoDoFinanceiro(
     string? EnderecoNoRecibo,
     int ToleranciaDeDiasNaConciliacao = 3,
     int HorizonteDeRecorrenciaEmMeses = 3,
-    IReadOnlyList<int>? LimitesDasFaixasDeAtraso = null);
+    IReadOnlyList<int>? LimitesDasFaixasDeAtraso = null,
+    string? NomeDaClinica = null,
+    string? RazaoSocial = null,
+    string? TelefoneDaClinica = null);
 
 public interface IServicoDeConfiguracaoDoFinanceiro
 {

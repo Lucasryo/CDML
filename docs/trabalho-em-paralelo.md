@@ -49,6 +49,11 @@ Testes de cada frente ficam em `tests/CDML.Testes/<Frente>/`.
 por integração, depois de juntar as branches. Duas branches com migração brigam no snapshot do
 modelo; aprendemos isso no projeto anterior.
 
+Enquanto a etapa 1 não for publicada, a migração é uma só (`Etapa1Financeiro`) e é REFEITA a cada
+mudança de mapeamento: `tools/regerar-migracao-da-etapa.sh` (repõe o SQL escrito à mão). O teste
+`MigracaoTests.Nenhuma_mudanca_no_modelo_ficou_sem_migracao` reprova quando alguém esquece. Depois de
+publicada, mudança de modelo vira migração nova, só aditiva.
+
 ## Antes de pedir para integrar
 
 ```bash

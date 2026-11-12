@@ -80,6 +80,14 @@ public sealed class ConfiguracaoDoFinanceiro
 
     public string? EnderecoNoRecibo { get; private set; }
 
+    /// <summary>Como a clínica assina recibo e mensagem de cobrança. Nome neutro: não revelar especialidade (CFM, art. 73).</summary>
+    public string? NomeDaClinica { get; private set; }
+
+    /// <summary>Razão social: obrigatória em todo documento de cobrança, com CNPJ e endereço (CDC, art. 42-A).</summary>
+    public string? RazaoSocial { get; private set; }
+
+    public string? TelefoneDaClinica { get; private set; }
+
     /// <summary>Folga, em dias, entre a data do extrato e a do lançamento ao sugerir pares.</summary>
     public int ToleranciaDeDiasNaConciliacao { get; private set; } = 3;
 
@@ -90,7 +98,7 @@ public sealed class ConfiguracaoDoFinanceiro
     /// Limites superiores das faixas de atraso, em dias (padrão 5, 15, 30, 60 → 1–5, 6–15, 16–30,
     /// 31–60 e acima de 60). Configuração do gestor; a inadimplência e a régua leem daqui.
     /// </summary>
-    public int[] LimitesDasFaixasDeAtraso { get; private set; } = [.. FaixasDeAtraso.Padrao];
+    public int[] LimitesDasFaixasDeAtraso { get; private set; } = [.. FaixasDeAtraso.LimitesPadrao];
 
     public DateTimeOffset? AlteradaEm { get; private set; }
 
@@ -129,6 +137,24 @@ public sealed class ConfiguracaoDoFinanceiro
         EnderecoNoRecibo = Limpo(endereco);
     }
 
+    /// <summary>Identificação da clínica. Cada valor nulo mantém o atual; texto vazio apaga.</summary>
+    public void DefinirClinica(string? nome, string? razaoSocial, string? telefone)
+    {
+        if (nome is { Length: > 120 } || razaoSocial is { Length: > 200 })
+        {
+            throw new RegraVioladaException("Nome ou razão social longos demais: abrevie.", "razaoSocial");
+        }
+
+        if (!string.IsNullOrWhiteSpace(telefone) && new string(telefone.Where(char.IsAsciiDigit).ToArray()).Length is < 10 or > 13)
+        {
+            throw new RegraVioladaException("Telefone da clínica inválido: informe DDD e número.", "telefoneDaClinica");
+        }
+
+        NomeDaClinica = nome is null ? NomeDaClinica : Limpo(nome);
+        RazaoSocial = razaoSocial is null ? RazaoSocial : Limpo(razaoSocial);
+        TelefoneDaClinica = telefone is null ? TelefoneDaClinica : Limpo(telefone);
+    }
+
     public void DefinirConciliacaoERecorrencia(int toleranciaDias, int horizonteMeses)
     {
         if (toleranciaDias is < 0 or > 15)
@@ -145,7 +171,7 @@ public sealed class ConfiguracaoDoFinanceiro
         HorizonteDeRecorrenciaEmMeses = horizonteMeses;
     }
 
-    public void DefinirFaixasDeAtraso(IReadOnlyList<int> limites) => LimitesDasFaixasDeAtraso = [.. FaixasDeAtraso.Validar(limites)];
+    public void DefinirFaixasDeAtraso(IReadOnlyList<int> limites) => LimitesDasFaixasDeAtraso = [.. new FaixasDeAtraso(limites).LimitesSuperiores];
 
     public void MarcarAlteracao(Autor autor, DateTimeOffset agora)
     {
@@ -286,49 +312,70 @@ public sealed class Recibo
     }
 }
 
-/// <summary>Uma faixa de atraso: de <see cref="De"/> até <see cref="Ate"/> dias (nulo = sem teto).</summary>
-public sealed record FaixaConfigurada(string Rotulo, int De, int? Ate)
+/// <summary>Uma faixa de atraso: de <paramref name="DeDias"/> até <paramref name="AteDias"/> dias, inclusive (nulo = sem teto, só a última).</summary>
+public sealed record FaixaDefinida(string Nome, int DeDias, int? AteDias)
 {
-    public bool Contem(int diasDeAtraso) => diasDeAtraso >= De && (Ate is null || diasDeAtraso <= Ate);
+    public bool Contem(int diasEmAtraso) => diasEmAtraso >= DeDias && (AteDias is null || diasEmAtraso <= AteDias);
 }
 
-/// <summary>Faixas de atraso a partir dos limites superiores configurados pelo gestor.</summary>
-public static class FaixasDeAtraso
+/// <summary>
+/// As faixas de atraso da inadimplência, configuração do gestor e FONTE ÚNICA para financeiro, régua
+/// e telas. Guardadas como limites superiores crescentes: [5, 15, 30, 60] vira 1 a 5, 6 a 15, 16 a 30,
+/// 31 a 60 e "Acima de 60 dias". Montadas assim, as faixas nunca se sobrepõem nem deixam buraco: a
+/// primeira começa em 1 (o que vence hoje não está em atraso) e cada uma começa no dia seguinte ao
+/// fim da anterior.
+/// </summary>
+public sealed class FaixasDeAtraso
 {
-    /// <summary>Padrão do mockup aprovado: 1–5, 6–15, 16–30, 31–60 e acima de 60 dias.</summary>
-    public static IReadOnlyList<int> Padrao { get; } = [5, 15, 30, 60];
+    public const int MaximoDeLimites = 8;
 
-    public static IReadOnlyList<int> Validar(IReadOnlyList<int>? limites)
+    public FaixasDeAtraso(IEnumerable<int> limitesSuperiores)
     {
-        if (limites is null || limites.Count is < 1 or > 8)
+        ArgumentNullException.ThrowIfNull(limitesSuperiores);
+        var limites = limitesSuperiores.ToList();
+        if (limites.Count is < 1 or > MaximoDeLimites)
         {
-            throw new RegraVioladaException("Informe de 1 a 8 limites de faixa de atraso (por exemplo: 5, 15, 30, 60).", "faixasDeAtraso");
+            throw new RegraVioladaException($"Informe de 1 a {MaximoDeLimites} limites de faixa de atraso (por exemplo: 5, 15, 30, 60).", "faixasDeAtraso");
         }
 
         for (var i = 0; i < limites.Count; i++)
         {
             if (limites[i] < 1 || limites[i] > 3650 || (i > 0 && limites[i] <= limites[i - 1]))
             {
-                throw new RegraVioladaException("Os limites das faixas de atraso vão em dias, crescendo (por exemplo: 5, 15, 30, 60).", "faixasDeAtraso");
+                throw new RegraVioladaException("Os limites das faixas de atraso vão em dias, crescendo e sem repetir (por exemplo: 5, 15, 30, 60).", "faixasDeAtraso");
             }
         }
 
-        return limites;
-    }
-
-    /// <summary>[5, 15, 30, 60] → "1 a 5 dias", "6 a 15 dias", "16 a 30 dias", "31 a 60 dias", "Acima de 60 dias".</summary>
-    public static IReadOnlyList<FaixaConfigurada> Montar(IReadOnlyList<int> limites)
-    {
-        Validar(limites);
-        var faixas = new List<FaixaConfigurada>();
+        LimitesSuperiores = limites;
+        var faixas = new List<FaixaDefinida>();
         var de = 1;
         foreach (var ate in limites)
         {
-            faixas.Add(new FaixaConfigurada(de == ate ? $"{ate} {(ate == 1 ? "dia" : "dias")}" : $"{de} a {ate} dias", de, ate));
+            faixas.Add(new FaixaDefinida(de == ate ? $"{ate} {(ate == 1 ? "dia" : "dias")}" : $"{de} a {ate} dias", de, ate));
             de = ate + 1;
         }
 
-        faixas.Add(new FaixaConfigurada($"Acima de {limites[^1]} dias", de, null));
-        return faixas;
+        faixas.Add(new FaixaDefinida($"Acima de {limites[^1]} dias", de, null));
+        Faixas = faixas;
+    }
+
+    /// <summary>Limites do padrão do mockup aprovado: 1–5, 6–15, 16–30, 31–60 e acima de 60 dias.</summary>
+    public static IReadOnlyList<int> LimitesPadrao { get; } = [5, 15, 30, 60];
+
+    public static FaixasDeAtraso Padrao { get; } = new(LimitesPadrao);
+
+    public IReadOnlyList<int> LimitesSuperiores { get; }
+
+    public IReadOnlyList<FaixaDefinida> Faixas { get; }
+
+    /// <summary>A faixa de um atraso em dias (de 1 em diante). Zero ou menos não é atraso.</summary>
+    public FaixaDefinida FaixaDe(int diasEmAtraso)
+    {
+        if (diasEmAtraso < 1)
+        {
+            throw new RegraVioladaException("Quem vence hoje ou depois não está em atraso.", "diasDeAtraso");
+        }
+
+        return Faixas.First(f => f.Contem(diasEmAtraso));
     }
 }

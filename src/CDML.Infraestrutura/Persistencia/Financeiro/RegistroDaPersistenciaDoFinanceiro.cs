@@ -1,3 +1,4 @@
+using CDML.Aplicacao.Financeiro;
 using CDML.Aplicacao.Financeiro.Dados;
 using CDML.Aplicacao.Portas;
 using CDML.Infraestrutura.Arquivos;
@@ -7,7 +8,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace CDML.Infraestrutura.Persistencia.Financeiro;
 
 /// <summary>
-/// Registro da persistência do financeiro e do armazenamento de comprovantes. Chamado por
+/// Registro da persistência do financeiro, do armazenamento de comprovantes e da tarefa diária das recorrências. Chamado por
 /// <c>AddInfraestrutura</c> (quem integra liga a linha).
 /// </summary>
 public static class RegistroDaPersistenciaDoFinanceiro
@@ -24,6 +25,11 @@ public static class RegistroDaPersistenciaDoFinanceiro
 
         servicos.AddScoped<IDadosDoFinanceiro, DadosDoFinanceiroEf>();
         servicos.AddSingleton<IArmazenamentoDeArquivos>(_ => new ArmazenamentoEmDisco(pasta));
+        servicos.AddSingleton<IFeriadosLocaisCadastrados, FeriadosLocaisDoBanco>();
+
+        // Tarefa diária das recorrências; Financeiro__TarefasLigadas=false desliga (ex.: máquina reserva).
+        servicos.AddSingleton(new OpcoesDasTarefasDoFinanceiro(!bool.TryParse(configuracao["Financeiro:TarefasLigadas"], out var ligadas) || ligadas));
+        servicos.AddHostedService<TarefaDasRecorrencias>();
         return servicos;
     }
 }

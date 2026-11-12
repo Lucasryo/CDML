@@ -99,6 +99,9 @@ public class LeiturasReciboEPacoteTests
         (await a.Servico<IRelatoriosDoFinanceiro>().InadimplenciaAsync()).Faixas.Select(f => f.Rotulo).Should().Equal("1 a 7 dias", "8 a 30 dias", "Acima de 30 dias");
         inad.Devedores[0].Nome.Should().Be("Convênio Alfa Saúde");
         inad.Devedores[0].MaiorAtrasoEmDias.Should().Be(23);
+        inad.Devedores[0].Faixa.Should().Be("16 a 30 dias");
+        inad.Devedores[0].Parcelas.Should().Be(1);
+        inad.Devedores[0].VencimentoMaisAntigo.Should().Be(new DateOnly(2026, 10, 20));
         (await a.Servico<IRelatoriosDoFinanceiro>().InadimplenciaAsync(tipo: TipoDeContraparte.Paciente)).Total.Should().Be(1047.80m);
     }
 
@@ -230,6 +233,36 @@ public class LeiturasReciboEPacoteTests
         csv.Should().Contain("200,00").And.Contain("-12,90");
         using var aberto2 = new StreamReader(zip.GetEntry("titulos-em-aberto-2026-11-30.csv")!.Open());
         (await aberto2.ReadToEndAsync()).Should().Contain("Convênio Alfa Saúde").And.Contain("218,90");
+    }
+}
+
+public class InadimplenciaComVencimentoEfetivoTests
+{
+    [FatoComBanco]
+    public async Task Vence_hoje_nao_e_atraso_e_dia_nao_util_conta_do_proximo_dia_util()
+    {
+        await using var a = await AmbienteComBanco.CriarAsync(new DateOnly(2026, 11, 10));
+        await a.PlanoInicialAsync();
+        var paciente = await a.ContraparteAsync("Paciente Teste Prazo");
+        var categoria = await a.CategoriaAsync("1.01");
+        await a.TituloAsync(new NovoTitulo(NaturezaDoTitulo.Receber, paciente, "Vence hoje", null, categoria, new DateOnly(2026, 11, 1), [new ParcelaInformada(100m, new DateOnly(2026, 11, 10))]));
+        await a.TituloAsync(new NovoTitulo(NaturezaDoTitulo.Receber, paciente, "Venceu ontem", null, categoria, new DateOnly(2026, 11, 1), [new ParcelaInformada(40m, new DateOnly(2026, 11, 9))]));
+
+        var hoje = await a.Servico<IRelatoriosDoFinanceiro>().InadimplenciaAsync();
+        hoje.Total.Should().Be(40m, "o que vence hoje não está em atraso");
+        hoje.Devedores.Single().MaiorAtrasoEmDias.Should().Be(1);
+        hoje.Devedores.Single().Faixa.Should().Be("1 a 5 dias");
+
+        // A clínica cadastra depois um feriado municipal em 09/11: o vencimento efetivo passa a ser 10/11 (hoje).
+        a.Calendario.Feriados.Add(new DateOnly(2026, 11, 9));
+        var comFeriado = await a.Servico<IRelatoriosDoFinanceiro>().InadimplenciaAsync();
+        comFeriado.Total.Should().Be(0m, "vencimento em dia não útil passa para o próximo dia útil antes de contar o atraso");
+
+        a.Relogio.Hoje = new DateOnly(2026, 11, 12);
+        var depois = await a.Servico<IRelatoriosDoFinanceiro>().InadimplenciaAsync();
+        depois.Devedores.Single().MaiorAtrasoEmDias.Should().Be(2, "conta de 10/11 (efetivo), não de 09/11");
+        depois.Devedores.Single().Parcelas.Should().Be(2);
+        depois.Devedores.Single().VencimentoMaisAntigo.Should().Be(new DateOnly(2026, 11, 10));
     }
 }
 

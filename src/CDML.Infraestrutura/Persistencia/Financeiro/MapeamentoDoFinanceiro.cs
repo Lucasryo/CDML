@@ -176,6 +176,9 @@ internal sealed class MapeamentoDaConfiguracao : IEntityTypeConfiguration<Config
         b.Property(c => c.CidadeDoRecebedor).HasMaxLength(15);
         b.Property(c => c.DocumentoDoRecebedor).HasMaxLength(20);
         b.Property(c => c.EnderecoNoRecibo).HasMaxLength(300);
+        b.Property(c => c.NomeDaClinica).HasMaxLength(120);
+        b.Property(c => c.RazaoSocial).HasMaxLength(200);
+        b.Property(c => c.TelefoneDaClinica).HasMaxLength(30);
         b.Property(c => c.AlteradaPorNome).HasMaxLength(200);
         Convencoes.Versionar(b);
         Convencoes.AplicarPadroes(b);
@@ -260,6 +263,19 @@ internal sealed class MapeamentoDaRegraDeConciliacao : IEntityTypeConfiguration<
         b.HasKey(r => r.Id);
         b.Property(r => r.Padrao).HasMaxLength(400).IsRequired();
         b.HasIndex(r => new { r.ContaFinanceiraId, r.Padrao, r.Sentido }).IsUnique();
+        Convencoes.AplicarPadroes(b);
+    }
+}
+
+internal sealed class MapeamentoDoFeriadoLocal : IEntityTypeConfiguration<FeriadoLocal>
+{
+    public void Configure(EntityTypeBuilder<FeriadoLocal> b)
+    {
+        b.ToTable("FeriadosLocais");
+        b.HasKey(f => f.Id);
+        b.Property(f => f.Nome).HasMaxLength(120).IsRequired();
+        b.Property(f => f.CriadoPorNome).HasMaxLength(200).IsRequired();
+        b.HasIndex(f => f.Data).IsUnique();
         Convencoes.AplicarPadroes(b);
     }
 }

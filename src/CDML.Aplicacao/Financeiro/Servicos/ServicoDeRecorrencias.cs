@@ -86,6 +86,39 @@ public sealed class ServicoDeRecorrencias(IDadosDoFinanceiro dados, IUsuarioAtua
             }
         }, ct);
 
+    public Task<Resultado<int>> PausarAsync(Guid id, DateOnly? aPartirDe = null, CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDoFinanceiro.Lancar, async () =>
+        {
+            var r = await ObterAsync(Dados.Consultar<Recorrencia>().Where(x => x.Id == id), "Recorrência não encontrada.", null, ct).ConfigureAwait(false);
+            r.Pausar(aPartirDe ?? Hoje, Hoje);
+            var desde = r.PausadaDesde!.Value;
+            var futuros = await Dados.ListarAsync(Dados.Consultar<Titulo>().Where(t => t.RecorrenciaId == id && t.Competencia >= desde && t.CanceladoEm == null), ct).ConfigureAwait(false);
+            var cancelados = 0;
+            foreach (var t in futuros.Where(t => t.Parcelas.All(p => p.ValorBaixado == 0)))
+            {
+                t.Cancelar("Recorrência pausada", Autor, Agora);
+                t.LiberarChaveDeOrigem();
+                cancelados++;
+            }
+
+            Auditar("recorrencia.pausada", nameof(Recorrencia), r.Id, $"Recorrência pausada a partir de {desde:MM/yyyy}: {r.Descricao} ({cancelados} conta(s) futuras canceladas)");
+            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+            return cancelados;
+        }, ct);
+
+    public Task<Resultado<int>> ReativarAsync(Guid id, DateOnly? aPartirDe = null, CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDoFinanceiro.Lancar, async () =>
+        {
+            var r = await ObterAsync(Dados.Consultar<Recorrencia>().Where(x => x.Id == id), "Recorrência não encontrada.", null, ct).ConfigureAwait(false);
+            r.Reativar(aPartirDe ?? Hoje, Hoje);
+            var config = await ConfiguracaoAsync(ct).ConfigureAwait(false);
+            var existentes = (await Dados.ListarAsync(Dados.Ler<Titulo>().Where(t => t.RecorrenciaId == id).Select(t => t.ChaveDeOrigem!), ct).ConfigureAwait(false)).ToHashSet();
+            var gerados = await GerarAsync(r, Hoje.AddMonths(config.HorizonteDeRecorrenciaEmMeses), existentes, ct).ConfigureAwait(false);
+            Auditar("recorrencia.reativada", nameof(Recorrencia), r.Id, $"Recorrência reativada a partir de {r.GerarAPartirDe:MM/yyyy}: {r.Descricao} ({gerados} conta(s) geradas)");
+            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+            return gerados;
+        }, ct);
+
     public async Task<IReadOnlyList<ItemDeRecorrencia>> ListarAsync(NaturezaDoTitulo? natureza = null, CancellationToken ct = default)
     {
         ExigirVer();
@@ -108,7 +141,7 @@ public sealed class ServicoDeRecorrencias(IDadosDoFinanceiro dados, IUsuarioAtua
              })
              .OrderBy(x => x.r.Descricao), ct).ConfigureAwait(false);
         return lista.Select(x => new ItemDeRecorrencia(x.r.Id, x.r.Natureza, x.Contraparte, x.r.Descricao, x.Categoria, x.r.Valor, x.r.DiaDoVencimento, x.r.IntervaloEmMeses,
-            x.r.Inicio, x.r.Fim, x.r.Ativa, x.Proximo, x.Gerados)).ToList();
+            x.r.Inicio, x.r.Fim, x.r.Ativa, x.Proximo, x.Gerados, x.r.PausadaDesde is not null, x.r.PausadaDesde)).ToList();
     }
 
     private async Task<int> GerarTodasAsync(DateOnly? ate, CancellationToken ct)
@@ -228,7 +261,8 @@ public sealed class ServicoDeConfiguracaoDoFinanceiro(IDadosDoFinanceiro dados, 
         ExigirVer();
         var c = await ConfiguracaoAsync(ct).ConfigureAwait(false);
         return new ConfiguracaoDoFinanceiroVista(c.LimiteDeAprovacao, c.ChavePix, c.NomeDoRecebedor, c.CidadeDoRecebedor, c.DocumentoDoRecebedor, c.EnderecoNoRecibo,
-            c.ToleranciaDeDiasNaConciliacao, c.HorizonteDeRecorrenciaEmMeses, c.PixConfigurado, c.AlteradaEm, c.AlteradaPorNome, c.LimitesDasFaixasDeAtraso);
+            c.ToleranciaDeDiasNaConciliacao, c.HorizonteDeRecorrenciaEmMeses, c.PixConfigurado, c.AlteradaEm, c.AlteradaPorNome, c.LimitesDasFaixasDeAtraso,
+            c.NomeDaClinica, c.RazaoSocial, c.TelefoneDaClinica);
     }
 
     public Task<Resultado> SalvarAsync(DadosDaConfiguracaoDoFinanceiro dados, CancellationToken ct = default) =>
@@ -240,6 +274,7 @@ public sealed class ServicoDeConfiguracaoDoFinanceiro(IDadosDoFinanceiro dados, 
             c.DefinirLimiteDeAprovacao(dados.LimiteDeAprovacao);
             c.DefinirRecebedor(dados.ChavePix, dados.NomeDoRecebedor, dados.CidadeDoRecebedor, dados.DocumentoDoRecebedor, dados.EnderecoNoRecibo);
             c.DefinirConciliacaoERecorrencia(dados.ToleranciaDeDiasNaConciliacao, dados.HorizonteDeRecorrenciaEmMeses);
+            c.DefinirClinica(dados.NomeDaClinica, dados.RazaoSocial, dados.TelefoneDaClinica);
             if (dados.LimitesDasFaixasDeAtraso is { } limites)
             {
                 c.DefinirFaixasDeAtraso(limites);

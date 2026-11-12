@@ -1,0 +1,8 @@
+# Chamado quando uma tarefa do CDML falha. Manda o aviso pelo canal configurado em operacao.env.
+[Unit]
+Description=CDML: alerta de falha em %i
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/cdml/operacao.env
+ExecStart=/opt/cdml/scripts/alertar.sh %i

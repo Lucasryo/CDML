@@ -1,5 +1,6 @@
 using CDML.Aplicacao.Portas;
 using CDML.Infraestrutura.Persistencia;
+using CDML.Infraestrutura.Persistencia.Financeiro;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -15,6 +16,7 @@ public static class RegistroDaInfraestrutura
             ?? throw new InvalidOperationException("Falta a conexão do banco: defina ConnectionStrings__Clinica.");
         servicos.AddDbContext<BancoCdml>(o => o.UseNpgsql(conexao));
         servicos.AddSingleton<IRelogio, RelogioDaClinica>();
+        servicos.AddPersistenciaDoFinanceiro(configuracao);
         return servicos;
     }
 }

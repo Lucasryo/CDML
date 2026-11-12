@@ -1,0 +1,5 @@
+# Linhas a acrescentar em /etc/postgresql/16/main/pg_hba.conf (produção e reserva).
+# Aplicação: só pelo soquete local, autenticação pelo usuário do sistema (sem senha).
+local   cdml          cdml                                  peer
+# Replicação: só a outra máquina, pelo túnel, com senha forte (em .pgpass, nunca no repositório) e TLS.
+hostssl replication   replicacao   <endereço da outra máquina no túnel>/32   scram-sha-256

@@ -45,6 +45,7 @@ public sealed class AmbienteComBanco : IAsyncDisposable
         var servicos = new ServiceCollection();
         servicos.AddDbContext<BancoCdml>(o => o.UseNpgsql(ConexaoPara(nomeDoBanco)));
         servicos.AddScoped<IDadosDoFinanceiro, DadosDoFinanceiroEf>();
+        servicos.AddSingleton<IFeriadosLocaisCadastrados, FeriadosLocaisDoBanco>();
         servicos.AddSingleton<IRelogio>(Relogio);
         servicos.AddSingleton<IUsuarioAtual>(Usuario);
         servicos.AddSingleton<ICalendarioDeDiasUteis>(Calendario);
@@ -85,6 +86,9 @@ public sealed class AmbienteComBanco : IAsyncDisposable
         _escopos.Add(escopo);
         return escopo.ServiceProvider.GetRequiredService<T>();
     }
+
+    /// <summary>Fábrica de escopos, para testar tarefas em segundo plano com os serviços reais.</summary>
+    public IServiceScopeFactory Escopos => _provedor.GetRequiredService<IServiceScopeFactory>();
 
     /// <summary>Banco direto, para conferir o que foi gravado.</summary>
     public BancoCdml Banco() => Servico<BancoCdml>();

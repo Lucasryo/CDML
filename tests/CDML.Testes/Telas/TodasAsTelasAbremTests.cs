@@ -15,8 +15,11 @@ namespace CDML.Testes.Telas;
 /// </summary>
 public class TodasAsTelasAbremTests
 {
+    // As telas da entrada (CDML.Web.Entrada) ficam de fora: dependem do cookie, do antiforgery e do banco
+    // de verdade, e são abertas e percorridas por EntradaPeloNavegadorTests, pelo HTTP, sobre PostgreSQL.
     public static IEnumerable<object[]> Telas() => typeof(CDML.Web.RegistroDasTelas).Assembly.GetTypes()
-        .Where(t => typeof(IComponent).IsAssignableFrom(t) && t.GetCustomAttributes<RouteAttribute>().Any() && t.Name != "Error")
+        .Where(t => typeof(IComponent).IsAssignableFrom(t) && t.GetCustomAttributes<RouteAttribute>().Any() && t.Name != "Error"
+                    && t.Namespace?.StartsWith("CDML.Web.Entrada", StringComparison.Ordinal) != true)
         .OrderBy(t => t.Name)
         .Select(t => new object[] { t.Name });
 

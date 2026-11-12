@@ -1,0 +1,80 @@
+@page "/entrar/redefinir/{Token}"
+@layout LayoutDaEntrada
+@attribute [AllowAnonymous]
+@attribute [EnableRateLimiting(RegistroDoAcesso.LimiteDaEntrada)]
+@inherits PaginaDaEntrada
+@inject ServicoDeEntrada Entrada
+
+<PageTitle>Senha nova · CDML</PageTitle>
+
+<form method="post" @formname="redefinir" @onsubmit="EnviarAsync" class="entrar__caixa" aria-label="Criar senha nova" novalidate>
+    <AntiforgeryToken />
+    <MarcaDaEntrada />
+    <div>
+        <h1>Crie uma senha nova</h1>
+        <p class="suave">Depois, entre com ela. O código do aplicativo continua sendo pedido.</p>
+    </div>
+
+    @if (_feito)
+    {
+        <AvisoDaEntrada Tom="sucesso" Texto="Senha nova criada. Sessões abertas em outros aparelhos foram encerradas." />
+        <a class="botao botao--principal botao--toque botao--largo" href="/entrar" data-enhance-nav="false">Entrar</a>
+    }
+    else if (!_vale)
+    {
+        <AvisoDaEntrada Tom="atencao" Texto="Este endereço venceu ou já foi usado. Peça outro." />
+        <a class="botao botao--principal botao--toque botao--largo" href="/entrar/esqueci" data-enhance-nav="false">Pedir outro endereço</a>
+    }
+    else
+    {
+        <div class="@(_erro is null ? "campo" : "campo campo--erro")">
+            <label class="rotulo" for="e-nova">Senha nova</label>
+            <input class="entrada" type="password" id="e-nova" name="Dados.Nova" autocomplete="new-password" minlength="@PoliticaDeSenha.Minimo"
+                   aria-invalid="@(_erro is null ? null : "true")" aria-describedby="@(_erro is null ? "e-nova-dica" : "e-nova-erro")" autofocus />
+            @if (_erro is null)
+            {
+                <p class="dica" id="e-nova-dica">Pelo menos @PoliticaDeSenha.Minimo caracteres. Uma frase curta que você lembre funciona bem.</p>
+            }
+            <ErroDoCampo Id="e-nova-erro" Texto="@_erro" />
+        </div>
+        <div class="campo">
+            <label class="rotulo" for="e-conf">Repita a senha nova</label>
+            <input class="entrada" type="password" id="e-conf" name="Dados.Confirmacao" autocomplete="new-password" />
+        </div>
+        <label class="marca"><input type="checkbox" data-mostrar-senha="#e-nova, #e-conf" />Mostrar senha</label>
+        <button type="submit" class="botao botao--principal botao--toque botao--largo">Salvar senha nova</button>
+    }
+</form>
+
+@code {
+    [Parameter] public string Token { get; set; } = string.Empty;
+
+    [SupplyParameterFromForm(FormName = "redefinir")]
+    public DadosDaRedefinicao Dados { get; set; } = new();
+
+    private bool _vale;
+    private bool _feito;
+    private string? _erro;
+
+    protected override async Task OnInitializedAsync() => _vale = await Entrada.TokenDeRedefinicaoValeAsync(Token);
+
+    private async Task EnviarAsync()
+    {
+        var resultado = await Entrada.RedefinirSenhaAsync(Token, Dados.Nova ?? string.Empty, Dados.Confirmacao ?? string.Empty, Origem);
+        if (resultado.Ok)
+        {
+            _feito = true;
+            return;
+        }
+
+        _vale = await Entrada.TokenDeRedefinicaoValeAsync(Token);
+        _erro = resultado.Frase;
+    }
+
+    public sealed class DadosDaRedefinicao
+    {
+        public string? Nova { get; set; }
+
+        public string? Confirmacao { get; set; }
+    }
+}
