@@ -60,10 +60,11 @@ defeito:** espaço, cor, raio, sombra e tipografia vêm de token.
 
 | Escala | Valores |
 |---|---|
-| Espaço | 4 · 8 · 16 · 24 · 32 · 48 · 64 |
-| Altura de controle | 32 (compacto) · 40 (padrão) · 48 (toque) |
-| Raio | 4 (campo) · 8 (botão, cartão) · 16 (painel) |
-| Tipografia | 12 · 14 (corpo) · 16 · 20 · 24 · 32, com altura de linha em múltiplo de 4 |
+| Espaço | 4 · 8 · 16 · 24 · 32 · 40 · 48 · 64 |
+| Altura de controle | 24 (só selo e etiqueta) · 32 (compacto) · 40 (padrão) · 48 (toque) |
+| Raio | 4 (campo, selo) · 8 (botão, filtro) · 16 (cartão) · 24 (modal, painel lateral) · pílula |
+| Tipografia | 12 · 14 (corpo) · 16 · 20 · 24 · 32 · 40/48 (só o valor em destaque), com altura de linha em múltiplo de 4 |
+| Movimento | 120 · 160 · 200 · 320 ms para interface; 800 ms para dado entrando, uma vez |
 
 Princípios:
 
@@ -75,7 +76,7 @@ Princípios:
    algarismos de largura igual.
 5. **Componente antes de HTML solto.** Botão, campo, tabela, modal, aviso, selo, estado vazio e
    falha de leitura existem uma vez. Tela que redesenha um deles é a segunda cópia.
-6. **Movimento curto:** até 150 ms, só para indicar mudança de estado.
+6. **Movimento com função:** só para indicar mudança de estado, origem ou dado novo; tempos dos tokens; nada em laço; tudo a zero com "reduzir movimento" ligado.
 7. **Toda tela é vista antes de ser entregue**, em 1366 e em 1024 de largura, com dados
    fictícios, incluindo formulário aberto e estado de erro.
 
@@ -125,8 +126,39 @@ código. Componente novo entra nos dois.
 Imagem enviada pelo usuário costuma ter dado real: serve de especificação, nunca de fonte de
 valores. Antes de cada commit, procure no diff os números vistos em imagens e conversas.
 
-## Estado e decisões em aberto
+## Tecnologia
 
-A arquitetura (camadas, banco, autenticação, hospedagem) e a lista do que se aproveita do
-`Clinica` saem da fase de levantamento e entram em `docs/decisoes/`, cada uma nas quatro lentes.
-Até lá, este arquivo fixa as regras, não a tecnologia.
+C# 12 / .NET 8 (ASP.NET Core, Blazor no servidor), PostgreSQL com EF Core. Uma instalação e um
+banco por clínica. O sistema é construído do zero; o `Clinica` é só referência de regra de negócio.
+
+| Projeto | Papel |
+|---|---|
+| `src/CDML.Dominio` | Regras e entidades, sem dependência de banco nem de tela |
+| `src/CDML.Aplicacao` | Casos de uso; `Portas/` com os contratos do mundo de fora |
+| `src/CDML.Infraestrutura` | Banco (`BancoCdml`), relógio, identidade, tarefas em segundo plano |
+| `src/CDML.Integracoes` | Adaptadores: extrato OFX/planilha, PIX, CNPJ, calendário, e-mail (Resend) |
+| `src/CDML.Web` | Telas (Blazor no servidor) e o design system em CSS |
+| `tests/CDML.Testes` | Testes, um diretório por frente |
+
+## Comandos
+
+```bash
+dotnet build CDML.sln -warnaserror        # aviso é erro
+dotnet test CDML.sln                       # testes; os de banco real pedem CDML_TESTES_POSTGRES
+python3 tools/conferir-segredos.py         # segredo ou IP no repositório
+python3 tools/conferir-grade.py            # regra de 8 no CSS (chega com o design system)
+ConnectionStrings__Clinica="Host=...;Database=...;Username=...;Password=..." dotnet run --project src/CDML.Web
+```
+
+Configuração sensível só por variável de ambiente: `ConnectionStrings__Clinica`,
+`Email__Resend__ChaveApi`, `Email__Remetente`. Nunca no repositório.
+
+## Como as frentes trabalham juntas
+
+Ver [`docs/trabalho-em-paralelo.md`](docs/trabalho-em-paralelo.md): worktree por tarefa, dono por
+pasta, migração só na integração.
+
+## Decisões
+
+Registradas em `docs/decisoes/`, nas quatro lentes. O contexto da cliente está em
+[`docs/contexto-da-cliente.md`](docs/contexto-da-cliente.md).
