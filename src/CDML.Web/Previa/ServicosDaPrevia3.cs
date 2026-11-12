@@ -222,7 +222,12 @@ public sealed class IntegracoesDaPrevia(BancoDaPrevia b, IUsuarioAtual usuario, 
     private const string Remetente = "Clínica Fictícia <financeiro@clinica-ficticia.exemplo>";
     private UltimoTesteDeEmailNaTela? _ultimo;
 
-    private EstadoDoEmail Email() => new(ModoDoEmail.Arquivo, true, Remetente, [], _ultimo);
+    private EstadoDoEmail Email()
+    {
+        var (rotulo, tom) = Ligacoes.IntegracoesSobreOMotor.RotuloDoEmail(SituacaoDoEnvioDeEmail.SoEmArquivo);
+        return new(ModoDoEmail.Arquivo, true, Remetente, [], _ultimo, rotulo, tom,
+            Ligacoes.IntegracoesSobreOMotor.FraseDoRemetente(SituacaoDoEnvioDeEmail.SoEmArquivo, Remetente));
+    }
 
     public async Task<ConfiguracoesDeIntegracao> LerAsync(CancellationToken ct = default)
     {

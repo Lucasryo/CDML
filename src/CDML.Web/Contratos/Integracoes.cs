@@ -32,7 +32,11 @@ public sealed record UltimoTesteDeEmailNaTela(DateTimeOffset Em, string Por, str
 /// necessário para tentar; quem prova que o envio funciona é o e-mail de teste.
 /// </summary>
 /// <param name="Pendencias">O que falta configurar no servidor, uma frase por item, dizendo o que fazer.</param>
-public sealed record EstadoDoEmail(ModoDoEmail Modo, bool Configurado, string? Remetente, IReadOnlyList<string> Pendencias, UltimoTesteDeEmailNaTela? UltimoTeste);
+/// <param name="Rotulo">O selo, que diz a verdade em cada modo: "Desligado", "Só em arquivo (nada sai)", "Falta configurar" ou "Ligado".</param>
+/// <param name="TomDoRotulo">Tipo do Selo: "" (neutro), "atencao" ou "sucesso". Vem da ligação, nunca de regra na tela.</param>
+/// <param name="FraseDoRemetente">De onde os e-mails saem, ou, no modo Arquivo, que nada sai. Nula sem remetente.</param>
+public sealed record EstadoDoEmail(ModoDoEmail Modo, bool Configurado, string? Remetente, IReadOnlyList<string> Pendencias, UltimoTesteDeEmailNaTela? UltimoTeste,
+    string Rotulo, string TomDoRotulo, string? FraseDoRemetente);
 
 /// <summary>
 /// Resposta do e-mail de teste. <see cref="Ok"/> falso: nada foi tentado (endereço inválido, sem permissão) e <see cref="Erros"/>

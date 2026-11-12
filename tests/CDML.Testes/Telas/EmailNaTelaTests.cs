@@ -25,7 +25,11 @@ public class EmailNaTelaTests : ContextoDasTelas
         var t = AbrirAbaEmail();
 
         t.FindAll("[data-modo-email] input").Single(i => i.HasAttribute("checked")).Parent!.TextContent.Should().StartWith("Arquivo");
-        t.Find("[data-remetente]").TextContent.Should().Contain("financeiro@clinica-ficticia.exemplo");
+        var selo = t.Find("[data-situacao-email] .selo");
+        selo.TextContent.Should().Be("Só em arquivo (nada sai)");
+        selo.ClassList.Should().Contain("selo--atencao");
+        t.Markup.Should().NotContain(">Configurado<", "no modo Arquivo nada sai: o selo não diz \"configurado\"");
+        t.Find("[data-remetente]").TextContent.Should().Contain("financeiro@clinica-ficticia.exemplo").And.Contain("Nada sai para o paciente");
         t.FindAll("[data-pendencias-email]").Should().BeEmpty("na prévia nada falta configurar");
         t.Find("[data-ultimo-teste]").TextContent.Should().Contain("Nenhum teste feito ainda");
     }
