@@ -92,9 +92,9 @@ public sealed class BancoDaPrevia
             ("Carlos Eduardo Silva", "000.000.002-72", PapelDaContraparte.Cliente, "(11) 90000-0002"),
             ("José Roberto Alves", "000.000.003-53", PapelDaContraparte.Cliente, null),
             ("Maria José Santos", "000.000.004-34", PapelDaContraparte.Cliente, "(11) 90000-0004"),
-            ("Medivale", "00.000.000/0001-91", PapelDaContraparte.Cliente, null),
-            ("Altamar Seguradora", "00.000.000/0002-72", PapelDaContraparte.Cliente, null),
-            ("CASERV", "00.000.000/0003-53", PapelDaContraparte.Cliente, null),
+            ("Convênio Fictício A", "00.000.000/0001-91", PapelDaContraparte.Cliente, null),
+            ("Convênio Fictício B", "00.000.000/0002-72", PapelDaContraparte.Cliente, null),
+            ("Operadora Exemplo", "00.000.000/0003-53", PapelDaContraparte.Cliente, null),
             ("Imobiliária Ponto Certo", "00.000.000/0004-34", PapelDaContraparte.Fornecedor, null),
             ("Distribuidora Medilar", "00.000.000/0005-15", PapelDaContraparte.Fornecedor, null),
             ("Laboratório Biocentro", "00.000.000/0006-04", PapelDaContraparte.Fornecedor, null),
@@ -113,16 +113,16 @@ public sealed class BancoDaPrevia
             h.Add(new(venc.ToDateTime(TimeOnly.MinValue), $"Vencimento {Design.Formato.Data(venc)}", "aviso no dia do vencimento", false));
             Historicos[t.Id] = h;
         }
-        Titulo(-23, "CASERV", "Convênio · lote 0398", OrigemDoTitulo.Convenio, 5118.64m);
+        Titulo(-23, "Operadora Exemplo", "Convênio · lote 0398", OrigemDoTitulo.Convenio, 5118.64m);
         Titulo(-6, "Carlos Eduardo Silva", "Particular · recibo 1182", OrigemDoTitulo.Particular, 947.80m);
         Titulo(0, "Ana Paula Ferreira", "Particular · recibo 1204", OrigemDoTitulo.Particular, 1287.50m, 487.50m);
-        Titulo(0, "Medivale", "Convênio · lote 0409", OrigemDoTitulo.Convenio, 2936.15m);
+        Titulo(0, "Convênio Fictício A", "Convênio · lote 0409", OrigemDoTitulo.Convenio, 2936.15m);
         Titulo(0, "José Roberto Alves", "Particular · parcela 2 de 3", OrigemDoTitulo.Particular, 418.90m);
         Titulo(1, "Maria José Santos", "Particular · parcela 1 de 2", OrigemDoTitulo.Particular, 652.33m);
-        Titulo(4, "Altamar Seguradora", "Convênio · lote 0411", OrigemDoTitulo.Convenio, 8615.50m);
-        Titulo(8, "Medivale", "Convênio · lote 0412", OrigemDoTitulo.Convenio, 5517.29m);
+        Titulo(4, "Convênio Fictício B", "Convênio · lote 0411", OrigemDoTitulo.Convenio, 8615.50m);
+        Titulo(8, "Convênio Fictício A", "Convênio · lote 0412", OrigemDoTitulo.Convenio, 5517.29m);
         Titulo(13, "Sublocação de sala", "Aluguel · Dra. Juliana Martins", OrigemDoTitulo.OutrasReceitas, 1200.00m);
-        Titulo(18, "Plena Clin", "Convênio · lote 0414", OrigemDoTitulo.Convenio, 3209.87m);
+        Titulo(18, "Convênio Fictício C", "Convênio · lote 0414", OrigemDoTitulo.Convenio, 3209.87m);
         Titulo(-12, "Fernanda Oliveira", "Particular · recibo 1150", OrigemDoTitulo.Particular, 380.00m, 380.00m);
 
         void Conta(int dias, string credor, string desc, string cat, string parcela, decimal valor, bool recorrente = false, SituacaoDaConta? sit = null)
@@ -152,7 +152,7 @@ public sealed class BancoDaPrevia
         Par(-9, "PIX RECEBIDO C E SILVA", 960.00m, EstadoDoPar.Conciliado, "Carlos Eduardo Silva · recibo 1176", "Contas a receber · Pix");
         Par(-8, "PAG BOLETO DISTRIB MEDILAR", -315.40m, EstadoDoPar.Conciliado, "Distribuidora Medilar · pedido 8790", "Contas a pagar · boleto");
         Par(-7, "PIX RECEBIDO ANA P FERREIRA", 487.50m, EstadoDoPar.Sugerido, "Ana Paula Ferreira · recibo 1204 (parcial)", "Contas a receber · valor e nome iguais");
-        Par(-5, "TED MEDIVALE SAUDE", 4318.27m, EstadoDoPar.Sugerido, "Medivale · lote 0402", "Contas a receber · valor igual, data 2 dias depois");
+        Par(-5, "TED CONVENIO FICTICIO A", 4318.27m, EstadoDoPar.Sugerido, "Convênio Fictício A · lote 0402", "Contas a receber · valor igual, data 2 dias depois");
         Par(-4, "TARIFA PACOTE SERVICOS", -64.90m, EstadoDoPar.Sugerido, "Tarifa bancária", "Regra: tarifa do Banco Pioneiro", "TARIFA → Tarifas bancárias");
         Par(-3, "PAG CONTA ENERGIA", -152.46m, EstadoDoPar.Conciliado, "Concessionária de energia", "Contas a pagar · débito automático");
         Par(-2, "PIX RECEBIDO M J SANTOS", 290.00m, EstadoDoPar.SemPar);
