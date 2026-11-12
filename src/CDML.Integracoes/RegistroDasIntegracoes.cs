@@ -40,6 +40,13 @@ public static class RegistroDasIntegracoes
         RegistrarCnpj(servicos, configuracao);
         RegistrarEmail(servicos, configuracao);
 
+        // E-mail de teste e estado do e-mail: gravam na trilha do financeiro, então só existem com a
+        // persistência do financeiro registrada (AddInfraestrutura vem antes no Program.cs).
+        if (servicos.Any(d => d.ServiceType == typeof(CDML.Aplicacao.Financeiro.Dados.IDadosDoFinanceiro)))
+        {
+            servicos.AddScoped<IVerificacaoDoEmail, VerificacaoDoEmail>();
+        }
+
         return servicos;
     }
 
