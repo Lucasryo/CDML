@@ -270,9 +270,14 @@ public sealed record ResultadoDoMes(
 
 public sealed record FaixaDeAtraso(string Rotulo, int DiasDe, int? DiasAte, decimal Valor, int Quantidade);
 
-public sealed record DevedorEmAtraso(Guid ContraparteId, string Nome, TipoDeContraparte Tipo, decimal Valor, int Parcelas, int MaiorAtrasoEmDias, DateOnly VencimentoMaisAntigo);
+/// <summary>Uma linha por devedor, com o que a régua precisa sem recalcular. <see cref="Faixa"/> é a faixa do maior atraso; <see cref="VencimentoMaisAntigo"/> é o vencimento efetivo (dia útil).</summary>
+public sealed record DevedorEmAtraso(Guid ContraparteId, string Nome, TipoDeContraparte Tipo, decimal Valor, int Parcelas, int MaiorAtrasoEmDias, DateOnly VencimentoMaisAntigo, string Faixa);
 
-/// <summary>Inadimplência por faixa de atraso. As faixas são configuração do gestor (padrão 1–5, 6–15, 16–30, 31–60, acima de 60); a régua lê as mesmas.</summary>
+/// <summary>
+/// Inadimplência por faixa de atraso. As faixas são configuração do gestor (padrão 1–5, 6–15, 16–30,
+/// 31–60, acima de 60); a régua lê as mesmas. Atraso começa em 1 (vence hoje não é atraso) e conta do
+/// VENCIMENTO EFETIVO: vencimento em dia não útil vai para o próximo dia útil antes (Lei 7.089/1983).
+/// </summary>
 public sealed record Inadimplencia(DateOnly Data, NaturezaDoTitulo Natureza, decimal Total, IReadOnlyList<FaixaDeAtraso> Faixas, IReadOnlyList<DevedorEmAtraso> Devedores);
 
 public interface IRelatoriosDoFinanceiro

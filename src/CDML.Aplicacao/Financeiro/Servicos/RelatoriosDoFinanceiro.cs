@@ -142,8 +142,7 @@ public sealed class RelatoriosDoFinanceiro(IDadosDoFinanceiro dados, IUsuarioAtu
     public async Task<Inadimplencia> InadimplenciaAsync(NaturezaDoTitulo natureza = NaturezaDoTitulo.Receber, DateOnly? data = null, TipoDeContraparte? tipo = null, IReadOnlyList<int>? limitesDasFaixas = null, CancellationToken ct = default)
     {
         ExigirVer();
-        var limites = limitesDasFaixas ?? (await ConfiguracaoAsync(ct).ConfigureAwait(false)).LimitesDasFaixasDeAtraso;
-        var faixas = FaixasDeAtraso.Montar(limites);
+        var faixas = new FaixasDeAtraso(limitesDasFaixas ?? (await ConfiguracaoAsync(ct).ConfigureAwait(false)).LimitesDasFaixasDeAtraso);
         var dia = data ?? Hoje;
         var q = BaseDeLeitura.Abertas(BaseDeLeitura.Parcelas(Dados)).Where(p => p.Natureza == natureza && p.Vencimento < dia);
         if (tipo is { } t)
@@ -151,15 +150,23 @@ public sealed class RelatoriosDoFinanceiro(IDadosDoFinanceiro dados, IUsuarioAtu
             q = q.Where(p => p.TipoDeContraparte == t);
         }
 
-        var lista = await Dados.ListarAsync(q.Select(p => new { p.ContraparteId, p.Contraparte, p.TipoDeContraparte, p.Vencimento, Saldo = p.Valor - p.ValorBaixado }), ct).ConfigureAwait(false);
-        var resultado = faixas.Select(f =>
+        // Vencimento efetivo: dia não útil vai para o próximo dia útil; só então se conta o atraso (≥ 1).
+        var lista = (await Dados.ListarAsync(q.Select(p => new { p.ContraparteId, p.Contraparte, p.TipoDeContraparte, p.Vencimento, Saldo = p.Valor - p.ValorBaixado }), ct).ConfigureAwait(false))
+            .Select(p => new { p.ContraparteId, p.Contraparte, p.TipoDeContraparte, Efetivo = calendario.ProximoDiaUtil(p.Vencimento), p.Saldo })
+            .Select(p => new { p.ContraparteId, p.Contraparte, p.TipoDeContraparte, p.Efetivo, p.Saldo, Dias = dia.DayNumber - p.Efetivo.DayNumber })
+            .Where(p => p.Dias >= 1)
+            .ToList();
+        var resultado = faixas.Faixas.Select(f =>
         {
-            var itens = lista.Where(p => f.Contem(dia.DayNumber - p.Vencimento.DayNumber)).ToList();
-            return new FaixaDeAtraso(f.Rotulo, f.De, f.Ate, itens.Sum(i => i.Saldo), itens.Count);
+            var itens = lista.Where(p => f.Contem(p.Dias)).ToList();
+            return new FaixaDeAtraso(f.Nome, f.DeDias, f.AteDias, itens.Sum(i => i.Saldo), itens.Count);
         }).ToList();
         var devedores = lista.GroupBy(p => new { p.ContraparteId, p.Contraparte, p.TipoDeContraparte })
-            .Select(g => new DevedorEmAtraso(g.Key.ContraparteId, g.Key.Contraparte, g.Key.TipoDeContraparte, g.Sum(p => p.Saldo), g.Count(),
-                g.Max(p => dia.DayNumber - p.Vencimento.DayNumber), g.Min(p => p.Vencimento)))
+            .Select(g =>
+            {
+                var maior = g.Max(p => p.Dias);
+                return new DevedorEmAtraso(g.Key.ContraparteId, g.Key.Contraparte, g.Key.TipoDeContraparte, g.Sum(p => p.Saldo), g.Count(), maior, g.Min(p => p.Efetivo), faixas.FaixaDe(maior).Nome);
+            })
             .OrderByDescending(d => d.Valor).ToList();
         return new Inadimplencia(dia, natureza, lista.Sum(p => p.Saldo), resultado, devedores);
     }
