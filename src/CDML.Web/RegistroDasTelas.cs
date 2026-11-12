@@ -30,6 +30,7 @@ public static class RegistroDasTelas
         servicos.TryAddScoped<IFechamentoDoMes, Ligacoes.FechamentoSobreOMotor>();
         servicos.TryAddScoped<ICadastros, Ligacoes.CadastrosSobreOMotor>();
         servicos.TryAddScoped<IIntegracoesDaClinica, Ligacoes.IntegracoesSobreOMotor>();
+        servicos.TryAddScoped<IReguaDeCobranca, Ligacoes.ReguaSobreOServico>();
         return servicos;
     }
 

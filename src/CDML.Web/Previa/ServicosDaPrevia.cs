@@ -30,7 +30,7 @@ public sealed class ContagensDaPrevia(BancoDaPrevia b) : IContagensDoMenu
                 ["receber"] = b.Titulos.Count(t => t.Situacao == SituacaoDoTitulo.Vencido),
                 ["pagar"] = b.Contas.Count(c => c.Situacao is SituacaoDaConta.Vencida or SituacaoDaConta.AguardandoAprovacao),
                 ["conciliacao"] = b.Pares.Count(p => p.Estado != EstadoDoPar.Conciliado),
-                ["cobranca"] = b.Tarefas.Count(t => t.Estado == EstadoDaTarefa.Pendente),
+                ["cobranca"] = b.Tarefas.Count,
             };
             return Task.FromResult(r);
         }
@@ -62,7 +62,7 @@ public sealed class PainelDaPrevia(BancoDaPrevia b) : IPainelFinanceiro
                 pend.Add(new("info", "Extrato", $"{semPar} linhas do extrato sem lançamento correspondente", null, "Conciliar", "conciliacao"));
             var aprovar = b.Contas.Count(c => c.Situacao == SituacaoDaConta.AguardandoAprovacao);
             if (aprovar > 0) pend.Add(new("atencao", "Aprovação", $"{aprovar} conta aguardando aprovação", b.Contas.Where(c => c.Situacao == SituacaoDaConta.AguardandoAprovacao).Sum(c => c.Valor), "Aprovar", "pagar?situacao=aprovacao"));
-            var tarefas = b.Tarefas.Count(t => t.Estado == EstadoDaTarefa.Pendente);
+            var tarefas = b.Tarefas.Count;
             if (tarefas > 0) pend.Add(new("atencao", "Cobrança", $"{tarefas} mensagens de WhatsApp para enviar", null, "Enviar", "cobranca?aba=tarefas"));
             return new PainelDoFinanceiro(
                 b.Titulos.Count == 0 && b.Contas.Count == 0,

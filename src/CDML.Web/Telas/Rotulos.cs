@@ -69,7 +69,12 @@ public static class Rotulos
 
     public static readonly IReadOnlyList<Opcao> Formas = Enum.GetValues<FormaDePagamento>().Select(f => new Opcao(f.ToString(), De(f))).ToList();
 
-    public static string De(CanalDeCobranca c) => c == CanalDeCobranca.Email ? "E-mail" : "Tarefa de WhatsApp";
+    public static string De(CanalDeCobranca c) => c switch
+    {
+        CanalDeCobranca.Email => "E-mail",
+        CanalDeCobranca.TarefaDeWhatsApp => "Tarefa de WhatsApp",
+        _ => "Aviso interno"
+    };
 
     public static string De(TipoDeMovimentoDeCaixa t) => t switch
     {

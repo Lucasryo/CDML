@@ -245,90 +245,170 @@ public sealed class IntegracoesDaPrevia(BancoDaPrevia b) : IIntegracoesDaClinica
 
 public sealed class ReguaDaPrevia(BancoDaPrevia b) : IReguaDeCobranca
 {
-    public async Task<PainelDaCobranca> LerAsync(CancellationToken ct = default)
+    private static readonly string[] Agressivas = ["calote", "devedor", "processo", "justiça", "nome sujo", "último aviso", "protesto"];
+
+    public async Task<ConfiguracaoDaReguaNaTela> ConfiguracaoAsync(CancellationToken ct = default)
+    {
+        await Espera.Curta(ct);
+        lock (b.Trava)
+            return new(b.ReguaLigada, b.InicioDoEnvio, b.FimDoEnvio, 2, false,
+                ["Dados da clínica incompletos: razão social, CNPJ e endereço. Sem eles nenhuma mensagem sai ao paciente (CDC art. 42-A) e cada etapa vira tarefa da equipe."],
+                b.Etapas.OrderBy(e => e.Dias).Select(e => e with { AvisosDeTom = Avisos(e.Texto) }).ToList(), BancoDaPrevia.Variaveis);
+    }
+
+    private static List<string> Avisos(string texto)
+    {
+        var avisos = new List<string>();
+        var palavras = texto.Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(p => p.Length > 3 && p.All(char.IsLetter));
+        if (palavras.Any(p => p.All(char.IsUpper) && p != "PARAR" && p != "PIX")) avisos.Add("Há palavras em caixa alta: soa como grito.");
+        var agressiva = Agressivas.FirstOrDefault(a => texto.Contains(a, StringComparison.OrdinalIgnoreCase));
+        if (agressiva is not null) avisos.Add($"Tom agressivo: \"{agressiva}\". Prefira um convite a combinar.");
+        return avisos;
+    }
+
+    public async Task<PreviaDaEtapa> PreviaAsync(ComandoDeEtapa etapa, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(etapa);
+        await Task.Yield();
+        static string Trocar(string t) => t.Replace("{primeiro_nome}", "Maria", StringComparison.Ordinal).Replace("{valor}", "R$ 652,33", StringComparison.Ordinal)
+            .Replace("{vencimento}", "13/11/2026", StringComparison.Ordinal).Replace("{dias_em_atraso}", "6", StringComparison.Ordinal).Replace("{parcelas}", "1", StringComparison.Ordinal)
+            .Replace("{pix_copia_e_cola}", "00020101021126…(exemplo)", StringComparison.Ordinal).Replace("{clinica}", "Clínica CDML", StringComparison.Ordinal)
+            .Replace("{telefone_clinica}", "(00) 0000-0000", StringComparison.Ordinal);
+        var texto = etapa.Texto ?? string.Empty;
+        var erros = System.Text.RegularExpressions.Regex.Matches(texto, @"\{[a-z_]+\}").Select(m => m.Value).Where(v => !BancoDaPrevia.Variaveis.Contains(v)).Distinct()
+            .Select(v => v == "{descricao}" ? "A variável {descricao} não existe: a descrição do serviço pode revelar dado de saúde." : $"A variável {v} não existe.").ToList();
+        if (etapa.Canal != CanalDeCobranca.AvisoInterno && !texto.Contains("PARAR", StringComparison.Ordinal)) erros.Add("Toda mensagem ao paciente diz como parar de receber: inclua \"responda PARAR\".");
+        return new(Trocar(etapa.Assunto ?? string.Empty), Trocar(texto), erros, Avisos(texto));
+    }
+
+    public async Task<ResultadoDaAcao> LigarAsync(bool ligada, CancellationToken ct = default)
+    {
+        await Espera.Curta(ct);
+        lock (b.Trava) b.ReguaLigada = ligada;
+        return ResultadoDaAcao.Feito(ligada ? "Régua ligada. Os envios começam no próximo dia útil, dentro da janela." : "Régua desligada. Nada sai até ligar de novo.");
+    }
+
+    public async Task<ResultadoDaAcao> DefinirHorarioAsync(TimeOnly? inicio, TimeOnly? fim, CancellationToken ct = default)
+    {
+        await Espera.Curta(ct);
+        if (inicio is not { } i || fim is not { } f || i < new TimeOnly(8, 0) || f > new TimeOnly(20, 0) || i >= f)
+            return ResultadoDaAcao.Recusado("O horário não mudou.", new Dictionary<string, string> { ["Horario"] = "Entre 8h e 20h, com o início antes do fim." });
+        lock (b.Trava) { b.InicioDoEnvio = i; b.FimDoEnvio = f; }
+        return ResultadoDaAcao.Feito($"Envios das {i:HH\\:mm} às {f:HH\\:mm}, só em dia útil.");
+    }
+
+    public async Task<ResultadoDaAcao> SalvarEtapaAsync(ComandoDeEtapa etapa, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(etapa);
+        var previa = await PreviaAsync(etapa, ct);
+        var e = new Dictionary<string, string>();
+        if (string.IsNullOrWhiteSpace(etapa.Nome)) e["Nome"] = "Dê um nome à etapa.";
+        if (etapa.Dias is not (>= -30 and <= 180)) e["Dias"] = "De 30 dias antes (−30) a 180 dias depois do vencimento.";
+        if (etapa.Canal is null) e["Canal"] = "Escolha o canal.";
+        if (etapa.Canal == CanalDeCobranca.Email && string.IsNullOrWhiteSpace(etapa.Assunto)) e["Assunto"] = "E-mail precisa de assunto.";
+        if (string.IsNullOrWhiteSpace(etapa.Texto)) e["Texto"] = "Escreva a mensagem.";
+        else if (previa.Erros.Count > 0) e["Texto"] = previa.Erros[0];
+        if (e.Count > 0) return ResultadoDaAcao.Recusado("Nada foi salvo.", e);
+        lock (b.Trava)
+        {
+            var dias = etapa.Dias!.Value;
+            var nova = new EtapaDaRegua(etapa.Id ?? Guid.NewGuid(), etapa.Nome!.Trim(), dias, dias == 0 ? "no vencimento" : dias < 0 ? $"{-dias} dias antes do vencimento" : $"{dias} dias depois do vencimento",
+                etapa.Canal!.Value, true, etapa.Assunto ?? string.Empty, etapa.Texto!.Trim(), []);
+            var i = b.Etapas.FindIndex(x => x.Id == nova.Id);
+            if (i < 0) b.Etapas.Add(nova); else b.Etapas[i] = nova with { Ligada = b.Etapas[i].Ligada };
+        }
+        return ResultadoDaAcao.Feito("Etapa salva. Vale para os próximos envios.");
+    }
+
+    public async Task<ResultadoDaAcao> LigarEtapaAsync(Guid etapaId, bool ligada, CancellationToken ct = default)
     {
         await Espera.Curta(ct);
         lock (b.Trava)
         {
-            var h = b.Hoje;
-            var devedores = b.Devedores;
-            return new(
-                // Faixas = configuração do gestor; padrão decidido: 1–5, 6–15, 16–30, 31–60 e acima de 60 dias. A tela só as lê.
-                [new("1 a 5 dias", 0, 0, 0), new("6 a 15 dias", 1, 1, 947.80m), new("16 a 30 dias", 1, 1, 5118.64m), new("31 a 60 dias", 1, 2, 1340.00m), new("Acima de 60 dias", 1, 1, 280.00m)],
-                7686.44m,
-                [new(h.AddDays(1), "Maria José Santos", "Lembrete antes do vencimento", CanalDeCobranca.Email, 652.33m, false),
-                 new(h.AddDays(1), "José Roberto Alves", "Aviso de vencido", CanalDeCobranca.Email, 418.90m, true),
-                 new(h.AddDays(3), "Carlos Eduardo Silva", "Contato por WhatsApp", CanalDeCobranca.TarefaDeWhatsApp, 947.80m, false)],
-                b.Tarefas.ToList(), devedores, false);
+            var i = b.Etapas.FindIndex(x => x.Id == etapaId);
+            if (i < 0) return ResultadoDaAcao.Recusado("Etapa não encontrada.");
+            b.Etapas[i] = b.Etapas[i] with { Ligada = ligada };
         }
+        return ResultadoDaAcao.Feito(ligada ? "Etapa ligada." : "Etapa desligada.");
     }
 
-    public async Task<IReadOnlyList<EtapaDaRegua>> EtapasAsync(CancellationToken ct = default) { await Espera.Curta(ct); lock (b.Trava) return b.Etapas.OrderBy(e => e.DiasDoVencimento).ToList(); }
-    public async Task<IReadOnlyList<ModeloDeMensagem>> ModelosAsync(CancellationToken ct = default) { await Espera.Curta(ct); lock (b.Trava) return b.Modelos.ToList(); }
-
-    public string Previa(ModeloDeMensagem modelo)
-    {
-        ArgumentNullException.ThrowIfNull(modelo);
-        return modelo.Corpo.Replace("{nome}", "Maria José Santos", StringComparison.Ordinal).Replace("{valor}", "R$ 652,33", StringComparison.Ordinal)
-            .Replace("{vencimento}", Formato.Data(b.Hoje.AddDays(1)), StringComparison.Ordinal).Replace("{descricao}", "parcela 1 de 2", StringComparison.Ordinal)
-            .Replace("{pix}", b.Pix.Chave ?? "(chave PIX não cadastrada)", StringComparison.Ordinal);
-    }
-
-    public async Task<ResultadoDaAcao> SalvarEtapaAsync(ComandoDeEtapa comando, CancellationToken ct = default)
-    {
-        ArgumentNullException.ThrowIfNull(comando);
-        await Espera.Curta(ct);
-        lock (b.Trava)
-        {
-            var e = new Dictionary<string, string>();
-            var modelo = b.Modelos.FirstOrDefault(m => m.Id == comando.ModeloId);
-            if (comando.DiasDoVencimento is not (>= -30 and <= 180)) e[nameof(comando.DiasDoVencimento)] = "De 30 dias antes (−30) a 180 dias depois do vencimento.";
-            if (comando.Canal is null) e[nameof(comando.Canal)] = "Escolha o canal.";
-            if (modelo is null) e[nameof(comando.ModeloId)] = "Escolha o modelo de mensagem.";
-            if (e.Count > 0) return ResultadoDaAcao.Recusado("Nada foi salvo.", e);
-            var etapa = new EtapaDaRegua(comando.Id ?? Guid.NewGuid(), comando.DiasDoVencimento!.Value, comando.Canal!.Value, modelo!.Id, modelo.Nome, comando.Ativa);
-            var i = b.Etapas.FindIndex(x => x.Id == etapa.Id);
-            if (i < 0) b.Etapas.Add(etapa); else b.Etapas[i] = etapa;
-            return ResultadoDaAcao.Feito("Etapa salva. Vale para os próximos vencimentos.");
-        }
-    }
-
-    public async Task<ResultadoDaAcao> SalvarModeloAsync(ModeloDeMensagem modelo, CancellationToken ct = default)
-    {
-        ArgumentNullException.ThrowIfNull(modelo);
-        await Espera.Curta(ct);
-        if (string.IsNullOrWhiteSpace(modelo.Corpo)) return ResultadoDaAcao.Recusado("Nada foi salvo.", new Dictionary<string, string> { [nameof(modelo.Corpo)] = "Escreva o texto da mensagem." });
-        lock (b.Trava)
-        {
-            var i = b.Modelos.FindIndex(m => m.Id == modelo.Id);
-            if (i < 0) b.Modelos.Add(modelo); else b.Modelos[i] = modelo;
-        }
-        return ResultadoDaAcao.Feito("Modelo salvo.");
-    }
-
-    public async Task<ResultadoDaAcao> MarcarTarefaFeitaAsync(Guid tarefaId, CancellationToken ct = default)
+    public async Task<PainelDeInadimplencia> InadimplenciaAsync(CancellationToken ct = default)
     {
         await Espera.Curta(ct);
         lock (b.Trava)
         {
-            var i = b.Tarefas.FindIndex(t => t.Id == tarefaId);
-            if (i < 0) return ResultadoDaAcao.Recusado("Tarefa não encontrada.");
-            b.Tarefas[i] = b.Tarefas[i] with { Estado = EstadoDaTarefa.Feita };
-            return ResultadoDaAcao.Feito("Marcada como enviada. Fica no histórico do devedor.");
+            string[] faixas = ["1 a 5 dias", "6 a 15 dias", "16 a 30 dias", "31 a 60 dias", "Acima de 60 dias"];
+            return new(b.Devedores.Sum(d => d.Valor), b.Devedores.Count,
+                faixas.Select(f => new FaixaDeAtraso(f, b.Devedores.Count(d => d.Faixa == f), b.Devedores.Where(d => d.Faixa == f).Sum(d => d.Parcelas), b.Devedores.Where(d => d.Faixa == f).Sum(d => d.Valor))).ToList(),
+                b.Devedores.OrderByDescending(d => d.DiasDeAtraso).ToList());
         }
+    }
+
+    public async Task<ProximosEnvios> ProximosEnviosAsync(CancellationToken ct = default)
+    {
+        await Espera.Curta(ct);
+        static DateOnly Util(DateOnly d) => d.DayOfWeek switch { DayOfWeek.Saturday => d.AddDays(2), DayOfWeek.Sunday => d.AddDays(1), _ => d };
+        lock (b.Trava)
+            return new(b.ReguaLigada,
+                b.Devedores.Where(d => d.ProximaEtapa is not null && d.ProximaEtapaEm is not null && d.PausadaAte is null)
+                    .Select(d => new EnvioPrevisto(Util(d.ProximaEtapaEm!.Value), d.Id, d.Nome, d.ProximaEtapa!, d.ProximaEtapa == "Primeiro contato" ? CanalDeCobranca.TarefaDeWhatsApp : CanalDeCobranca.Email, d.Valor, null))
+                    .OrderBy(e => e.Data).ToList(),
+                b.Devedores.Where(d => d.PausadaAte is not null).Select(d => new ForaDaRegua(b.Hoje.AddDays(1), d.Nome, $"pausada até {Formato.Data(d.PausadaAte!.Value)}: {d.MotivoDaPausa}")).ToList());
+    }
+
+    public async Task<IReadOnlyList<TarefaDeWhatsApp>> TarefasAsync(CancellationToken ct = default)
+    {
+        await Espera.Curta(ct);
+        lock (b.Trava) return b.Tarefas.ToList();
+    }
+
+    private ResultadoDaAcao Concluir(Guid tarefaId, string situacao, string tom, string? detalhe, string feito)
+    {
+        lock (b.Trava)
+        {
+            var t = b.Tarefas.FirstOrDefault(x => x.Id == tarefaId);
+            if (t is null) return ResultadoDaAcao.Recusado("Tarefa não encontrada.");
+            b.Tarefas.Remove(t);
+            b.Envios.Add((t.DevedorId, new(b.Agora, t.Etapa, CanalDeCobranca.TarefaDeWhatsApp, situacao, tom, BancoDaPrevia.Usuaria, detalhe)));
+            return ResultadoDaAcao.Feito(feito);
+        }
+    }
+
+    public async Task<ResultadoDaAcao> MarcarEnviadaAsync(Guid tarefaId, CancellationToken ct = default)
+    {
+        await Espera.Curta(ct);
+        return Concluir(tarefaId, "Feito pela equipe", "sucesso", null, "Marcada como enviada. Fica no histórico do devedor, com quem marcou.");
+    }
+
+    public async Task<ResultadoDaAcao> MarcarNaoConseguiuAsync(Guid tarefaId, string? motivo, CancellationToken ct = default)
+    {
+        await Espera.Curta(ct);
+        if (string.IsNullOrWhiteSpace(motivo)) return ResultadoDaAcao.Recusado("Nada foi registrado.", new Dictionary<string, string> { ["Motivo"] = "Diga o que aconteceu (número errado, não atendeu…)." });
+        return Concluir(tarefaId, "A equipe não conseguiu", "atencao", motivo.Trim(), "Registrado. A régua segue para a próxima etapa.");
+    }
+
+    public async Task<ResultadoDaAcao> RegistrarPromessaAsync(Guid devedorId, DateOnly? ate, string? observacao, CancellationToken ct = default)
+    {
+        await Espera.Curta(ct);
+        if (ate is not { } d || d <= b.Hoje) return ResultadoDaAcao.Recusado("Nada foi registrado.", new Dictionary<string, string> { ["Ate"] = "Informe a data prometida (depois de hoje)." });
+        lock (b.Trava)
+        {
+            var i = b.Devedores.FindIndex(x => x.Id == devedorId);
+            if (i < 0) return ResultadoDaAcao.Recusado("Devedor não encontrado.");
+            b.Devedores[i] = b.Devedores[i] with { PausadaAte = d, MotivoDaPausa = "Promessa de pagamento" };
+            b.Pausas.Add((devedorId, new(d, "Promessa de pagamento", BancoDaPrevia.Usuaria, true)));
+            b.Tarefas.RemoveAll(t => t.DevedorId == devedorId);
+        }
+        return ResultadoDaAcao.Feito($"Promessa registrada: a régua pausa até {Formato.Data(d)}.");
     }
 
     public async Task<HistoricoDoDevedor?> HistoricoAsync(Guid devedorId, CancellationToken ct = default)
     {
-        var painel = await LerAsync(ct);
-        var d = painel.Devedores.FirstOrDefault(x => x.Id == devedorId) ?? (painel.Devedores.Count > 0 ? painel.Devedores[0] : null);
-        if (d is null) return null;
-        var a = b.Agora;
-        return new(d,
-        [
-            new(a.AddDays(-d.DiasDeAtraso - 3), "Lembrete antes do vencimento", CanalDeCobranca.Email, DesfechoDoEnvio.Enviado, "entregue ao provedor"),
-            new(a.AddDays(-d.DiasDeAtraso + 1), "Aviso de vencido", CanalDeCobranca.Email, DesfechoDoEnvio.NaoSeSabe, "o provedor não respondeu; não reenviado"),
-            new(a.AddDays(-Math.Max(0, d.DiasDeAtraso - 7)), "Contato por WhatsApp", CanalDeCobranca.TarefaDeWhatsApp, DesfechoDoEnvio.TarefaPendente, null),
-        ]);
+        await Espera.Curta(ct);
+        lock (b.Trava)
+            return b.Devedores.Any(d => d.Id == devedorId)
+                ? new(devedorId, b.Envios.Where(e => e.DevedorId == devedorId).Select(e => e.Envio).OrderByDescending(e => e.Quando).ToList(),
+                    b.Pausas.Where(p => p.DevedorId == devedorId).Select(p => p.Pausa).ToList(), b.Devedores.First(d => d.Id == devedorId).PediuParaNaoReceber)
+                : null;
     }
 }
