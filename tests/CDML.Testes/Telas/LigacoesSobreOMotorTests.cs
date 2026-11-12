@@ -110,7 +110,13 @@ public sealed class LigacoesSobreOMotorTests
         (await fluxo.FluxoAsync(hoje.Year, hoje.Month)).Semanas.Should().NotBeEmpty();
         (await fluxo.ResultadoAsync(hoje.Year, hoje.Month)).Mes.Should().Be(hoje.Month);
         (await fluxo.PrevisaoAsync()).Horizontes.Select(h => h.Dias).Should().Equal(30, 60, 90);
-        (await new FechamentoSobreOMotor(a.Servico<IServicoDeFechamentoDeMes>(), a.Servico<IServicoDoPacoteDoContador>()).LerAsync(hoje.Year, hoje.Month)).Itens.Should().NotBeEmpty();
+        var fechamento = new FechamentoSobreOMotor(a.Servico<IServicoDeFechamentoDeMes>(), a.Servico<IServicoDoPacoteDoContador>());
+        var conferencia = await fechamento.LerAsync(hoje.Year, hoje.Month);
+        conferencia.Itens.Should().NotBeEmpty();
+        conferencia.ConteudoDoPacote.Should().NotBeEmpty("a página do pacote mostra o que vai no arquivo");
+        var meses = await fechamento.MesesAsync();
+        meses.Should().HaveCount(12);
+        (meses[0].Ano, meses[0].Mes).Should().Be((hoje.Year, hoje.Month), "do mais recente ao mais antigo");
         var cadastros = new CadastrosSobreOMotor(a.Servico<IServicoDeCadastrosFinanceiros>(), a.Servico<IServicoDeContrapartes>(), a.Relogio, Vazio);
         (await cadastros.ContasAsync()).Should().ContainSingle(c => c.Nome == "Banco Pioneiro");
         (await cadastros.CategoriasAsync()).Should().NotBeEmpty();

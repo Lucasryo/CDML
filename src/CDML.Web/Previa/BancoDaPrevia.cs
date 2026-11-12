@@ -37,7 +37,7 @@ public sealed class BancoDaPrevia
     public decimal SaldoInicialDoCaixa { get; set; }
     public decimal? ContadoNoFechamento { get; set; }
     public string? JustificativaDoCaixa { get; set; }
-    public HashSet<(int Ano, int Mes)> MesesFechados { get; } = [];
+    public HashSet<(int Ano, int Mes)> MesesFechados { get; } = [(2026, 8), (2026, 9)];
     public ChavePixDaClinica Pix { get; set; } = new("financeiro@clinicacdml.exemplo", "CLINICA CDML", "SAO PAULO");
     public List<FeriadoMunicipal> Feriados { get; } = [];
     public List<EtapaDaRegua> Etapas { get; } = [];

@@ -207,6 +207,16 @@ public sealed class FluxoSobreOMotor(IRelatoriosDoFinanceiro relatorios) : IFlux
 /// <summary>Fechamento do mês sobre IServicoDeFechamentoDeMes e o pacote do contador.</summary>
 public sealed class FechamentoSobreOMotor(IServicoDeFechamentoDeMes fechamento, IServicoDoPacoteDoContador pacote) : IFechamentoDoMes
 {
+    /// <summary>O que o pacote do motor leva hoje (IServicoDoPacoteDoContador.GerarAsync). Muda junto com o motor.</summary>
+    private static readonly string[] ConteudoDoPacote =
+    [
+        "Lançamentos do mês (movimentos), em planilha CSV", "Contas lançadas no mês, em planilha CSV", "Contas em aberto no fim do mês, em planilha CSV",
+        "Plano de contas, em planilha CSV", "Comprovantes anexados às contas do mês, como foram enviados",
+    ];
+
+    public async Task<IReadOnlyList<MesNaTela>> MesesAsync(CancellationToken ct = default)
+        => (await fechamento.ListarAsync(12, ct)).Select(m => new MesNaTela(m.Ano, m.Mes, m.Fechado, m.FechadoPor, m.FechadoEm)).ToList();
+
     public async Task<FechamentoDoMes> LerAsync(int ano, int mes, CancellationToken ct = default)
     {
         var c = await fechamento.ConferirAsync(ano, mes, ct);
@@ -214,7 +224,7 @@ public sealed class FechamentoSobreOMotor(IServicoDeFechamentoDeMes fechamento, 
         var itens = c.Impedimentos.Select(i => new ItemDoFechamento(i, false, null, null))
             .Concat(c.Avisos.Select(a => new ItemDoFechamento(a, true, "aviso: não impede fechar", null))).ToList();
         if (itens.Count == 0) itens.Add(new ItemDoFechamento("Nada impede o fechamento do mês", true, null, null));
-        return new(ano, mes, situacao?.Fechado == true ? EstadoDoMes.Fechado : EstadoDoMes.Aberto, itens, situacao?.FechadoPor, situacao?.FechadoEm, []);
+        return new(ano, mes, situacao?.Fechado == true ? EstadoDoMes.Fechado : EstadoDoMes.Aberto, itens, situacao?.FechadoPor, situacao?.FechadoEm, ConteudoDoPacote);
     }
 
     public async Task<ResultadoDaAcao> FecharAsync(int ano, int mes, CancellationToken ct = default)

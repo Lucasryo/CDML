@@ -3,25 +3,25 @@
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject Notificacoes Notificacoes
 @inject Dialogos Dialogos
-@inject IJSRuntime JS
 @inject ILogger<TelaDoFechamento> Log
-@* Fechamento do mês: o que falta conferir, fechar (os lançamentos do mês param de mudar) e o pacote do contador. *@
+@* Fechamento do mês: o que falta conferir, fechar (os lançamentos do mês param de mudar), os meses fechados e o caminho ao pacote do contador. *@
 
 <PageTitle>Fechamento do mês · CDML</PageTitle>
-<CabecalhoDaPagina Titulo="Fechamento do mês" Serve="Conferência do mês antes de entregar ao contador. Fechado, nada do mês muda sem reabrir com motivo.">
+<CabecalhoDaPagina Titulo="Fechamento do mês" Serve="Confere o que falta, trava o mês e libera o pacote do contador. Mês fechado não aceita lançamento com data dele.">
     <Acoes>
-        <SeletorDePeriodo Valor="_periodo" ValorChanged="TrocarAsync" Hoje="Relogio.Hoje" Id="fechamento-mes" MesesParaTras="11" />
-        <Botao Icone="baixar" OnClick="BaixarPacoteAsync" Desabilitado="_leitura.Dado is null" data-acao="pacote">Pacote do contador</Botao>
         @if (_leitura.Dado is { Estado: EstadoDoMes.Aberto })
         {
             <Botao Tipo="principal" Icone="cadeado" OnClick="FecharAsync" data-acao="fechar-mes">Fechar @NomeDoMes</Botao>
         }
         else if (_leitura.Dado is { Estado: EstadoDoMes.Fechado })
         {
+            <Botao Icone="baixar" Href="@($"fechamento/pacote?mes={ChaveDoMes}")" data-acao="pacote">Pacote do contador</Botao>
             <Botao Tipo="perigo-texto" OnClick="() => _reabrir = true" data-acao="reabrir">Reabrir</Botao>
         }
     </Acoes>
 </CabecalhoDaPagina>
+
+<CampoSelecao Rotulo="Mês" Id="fechamento-mes" Opcoes="_opcoesDeMes" Valor="@ChaveDoMes" ValorChanged="TrocarAsync" Classe="campo--sem-rotulo campo--mes" />
 
 @switch (_leitura.Estado)
 {
@@ -42,28 +42,44 @@
         {
             <Aviso Tipo="atencao"><strong>@faltam @(faltam == 1 ? "item pede" : "itens pedem") conferência</strong> antes de fechar o mês.</Aviso>
         }
-        <div class="grade grade--lado">
-            <section class="cartao" aria-labelledby="conferencia">
-                <div class="cartao__cab"><h2 class="cartao__titulo t-14" id="conferencia">Conferência</h2><span class="suave num">@(f.Itens.Count - faltam) de @f.Itens.Count</span></div>
+        <section class="secao" aria-labelledby="conferencia">
+            <div class="secao__cab"><h2 id="conferencia">@(f.Estado == EstadoDoMes.Fechado ? $"Conferência de {NomeDoMes}" : $"Antes de fechar {NomeDoMes}")</h2>
+                <span class="suave num">@(f.Itens.Count - faltam) de @f.Itens.Count itens conferidos</span></div>
+            <div class="cartao">
                 <ul class="acoes-lista">
                     @foreach (var i in f.Itens)
                     {
                         <li class="acao-item">
                             <span class="acao-item__estado"><Selo Texto="@(i.Pronto ? "Pronto" : "Pendente")" Tipo="@(i.Pronto ? "sucesso" : "atencao")" /></span>
-                            <span class="acao-item__texto"><span>@i.Texto</span>@if (i.Pendencia is not null) {<span class="t-12 suave">@i.Pendencia</span>}</span>
+                            <span class="acao-item__texto"><span class="forte">@i.Texto</span>@if (i.Pendencia is not null) {<span class="t-12 suave">@i.Pendencia</span>}</span>
                             <span></span>
                             @if (!i.Pronto && i.Href is not null) {<Botao Tipo="texto" Compacto="true" Href="@i.Href">Resolver</Botao>} else {<span></span>}
                         </li>
                     }
                 </ul>
-            </section>
-            <aside class="cartao" aria-labelledby="pacote">
-                <h2 class="cartao__titulo t-14" id="pacote">Pacote do contador</h2>
-                <p class="suave">Um arquivo com tudo o que o contador pede todo mês:</p>
-                <ul class="pilha g-8">@foreach (var c in f.ConteudoDoPacote) {<li>@c</li>}</ul>
-                <Botao Icone="baixar" Largo="true" OnClick="BaixarPacoteAsync">Baixar o pacote</Botao>
-            </aside>
-        </div>
+            </div>
+        </section>
+        <section class="secao" aria-labelledby="fechados" data-meses-fechados>
+            <div class="secao__cab"><h2 id="fechados">Meses fechados</h2><span class="suave num">@_meses.Count(m => m.Fechado)</span></div>
+            @if (_meses.Any(m => m.Fechado))
+            {
+                <div class="cartao">
+                    <ul class="acoes-lista">
+                        @foreach (var m in _meses.Where(m => m.Fechado))
+                        {
+                            <li class="acao-item">
+                                <span class="acao-item__estado"><Selo Texto="Fechado" Tipo="sucesso" /></span>
+                                <span class="acao-item__texto"><span class="forte">@Formato.Mes(m.Ano, m.Mes)</span>
+                                    <span class="t-12 suave">@(m.FechadoPor is not null ? $"por {m.FechadoPor}" : "")@(m.FechadoEm is { } em ? $" em {Formato.DataHora(em)}" : "")</span></span>
+                                <span></span>
+                                <Botao Tipo="texto" Compacto="true" Href="@($"fechamento/pacote?mes={m.Ano:0000}-{m.Mes:00}")">Pacote do contador</Botao>
+                            </li>
+                        }
+                    </ul>
+                </div>
+            }
+            else {<EstadoVazio Titulo="Nenhum mês fechado" Texto="Os meses fechados aparecem aqui, com quem fechou e o pacote do contador." />}
+        </section>
         break;
 }
 
@@ -78,22 +94,47 @@
 @code {
     private readonly Leitura<FechamentoDoMes> _leitura = new();
     private Periodo _periodo = null!;
+    private IReadOnlyList<MesNaTela> _meses = [];
+    private List<Opcao> _opcoesDeMes = [];
+    [SupplyParameterFromQuery(Name = "mes")] public string? MesNaUrl { get; set; }
+
+    private string ChaveDoMes => $"{_periodo.Inicio.Year:0000}-{_periodo.Inicio.Month:00}";
     private bool _reabrir;
     private string? _motivo;
     private ResultadoDaAcao? _rReabrir;
 
     private string NomeDoMes => Formato.Mes(_periodo.Inicio.Year, _periodo.Inicio.Month).Split(' ')[0].ToLower(Formato.PtBr);
 
-    protected override Task OnInitializedAsync()
+    protected override async Task OnInitializedAsync()
     {
-        _periodo = Periodo.DoMes(Relogio.Hoje.Year, Relogio.Hoje.Month);
-        return CarregarAsync();
+        _periodo = LerMes(MesNaUrl) ?? Periodo.DoMes(Relogio.Hoje.Year, Relogio.Hoje.Month);
+        await CarregarAsync();
     }
 
-    private Task CarregarAsync() => _leitura.CarregarAsync(ct => Servico.LerAsync(_periodo.Inicio.Year, _periodo.Inicio.Month, ct), null, () => Relogio.Agora,
+    /// <summary>"2026-10" → outubro de 2026; nulo quando não é um mês.</summary>
+    internal static Periodo? LerMes(string? texto)
+        => texto is { Length: 7 } && int.TryParse(texto[..4], out var a) && int.TryParse(texto[5..], out var m) && m is >= 1 and <= 12 ? Periodo.DoMes(a, m) : null;
+
+    private async Task LerMesesAsync()
+    {
+        try { _meses = await Servico.MesesAsync(); }
+#pragma warning disable CA1031 // a lista de meses é apoio; a conferência do mês mostra a falha
+        catch (Exception ex) { Log.LogWarning(ex, "Fechamento: lista de meses falhou"); _meses = []; }
+#pragma warning restore CA1031
+        _opcoesDeMes = _meses.Select(m => new Opcao($"{m.Ano:0000}-{m.Mes:00}", $"{Formato.Mes(m.Ano, m.Mes)} · {(m.Fechado ? "fechado" : "em aberto")}")).ToList();
+        if (!_opcoesDeMes.Any(o => o.Valor == ChaveDoMes)) _opcoesDeMes.Insert(0, new(ChaveDoMes, Formato.Mes(_periodo.Inicio.Year, _periodo.Inicio.Month)));
+    }
+
+    private async Task CarregarAsync()
+    {
+        await LerMesesAsync();
+        await LerConferenciaAsync();
+    }
+
+    private Task LerConferenciaAsync() => _leitura.CarregarAsync(ct => Servico.LerAsync(_periodo.Inicio.Year, _periodo.Inicio.Month, ct), null, () => Relogio.Agora,
         ex => Log.LogError(ex, "Fechamento: leitura falhou"));
 
-    private Task TrocarAsync(Periodo p) { _periodo = Periodo.DoMes(p.Inicio.Year, p.Inicio.Month); return CarregarAsync(); }
+    private Task TrocarAsync(string? mes) { _periodo = LerMes(mes) ?? _periodo; return LerConferenciaAsync(); }
 
     private async Task FecharAsync()
     {
@@ -110,23 +151,5 @@
         Notificacoes.Sucesso(_rReabrir.Mensagem);
         _reabrir = false; _motivo = null; _rReabrir = null;
         await CarregarAsync();
-    }
-
-    private async Task BaixarPacoteAsync()
-    {
-        try
-        {
-            var a = await Servico.PacoteDoContadorAsync(_periodo.Inicio.Year, _periodo.Inicio.Month);
-            await JS.InvokeVoidAsync("cdml.baixar", a.Nome, a.TipoDeConteudo, Convert.ToBase64String(a.Conteudo));
-            Notificacoes.Sucesso($"Pacote {a.Nome} baixado.");
-        }
-        catch (JSException) { Notificacoes.Erro("O navegador não deixou baixar o arquivo. Tente de novo."); }
-#pragma warning disable CA1031 // o pacote que falha vira aviso; a tela continua
-        catch (Exception ex) when (ex is not JSDisconnectedException)
-        {
-            Log.LogError(ex, "Fechamento: pacote do contador falhou");
-            Notificacoes.Erro("O pacote não pôde ser gerado. Nada foi alterado.");
-        }
-#pragma warning restore CA1031
     }
 }

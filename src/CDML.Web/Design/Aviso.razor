@@ -1,5 +1,5 @@
 @* Aviso na própria tela. Erro é lido na hora pelo leitor de tela (alert); o resto, em status. *@
-<div class="@Classes" role="@(Tipo == "erro" ? "alert" : "status")">
+<div class="@Classes" role="@(Tipo == "erro" ? "alert" : "status")" @attributes="Atributos">
     <Icone Nome="@NomeDoIcone" />
     <div class="aviso__texto">@ChildContent</div>
     @Acao
@@ -10,6 +10,8 @@
     [Parameter] public string Tipo { get; set; } = "info";
     [Parameter] public RenderFragment? ChildContent { get; set; }
     [Parameter] public RenderFragment? Acao { get; set; }
+    /// <summary>Atributos extras (data-*, id) para teste e âncora.</summary>
+    [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? Atributos { get; set; }
 
     private string Classes => Tipo == "info" ? "aviso" : "aviso aviso--" + Tipo;
     private string NomeDoIcone => Tipo switch { "atencao" => "atencao", "erro" => "erro", "sucesso" => "check", _ => "info" };

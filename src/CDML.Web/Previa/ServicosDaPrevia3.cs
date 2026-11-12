@@ -81,6 +81,18 @@ public sealed class FluxoDaPrevia(BancoDaPrevia b) : IFluxoDeCaixa
 
 public sealed class FechamentoDaPrevia(BancoDaPrevia b) : IFechamentoDoMes
 {
+    public async Task<IReadOnlyList<MesNaTela>> MesesAsync(CancellationToken ct = default)
+    {
+        await Espera.Curta(ct);
+        lock (b.Trava)
+            return Enumerable.Range(0, 12).Select(i => b.Hoje.AddMonths(-i)).Select(d =>
+            {
+                var fechado = b.MesesFechados.Contains((d.Year, d.Month));
+                var em = new DateTimeOffset(d.Year, d.Month, 1, 18, 0, 0, TimeSpan.FromHours(-3)).AddMonths(1).AddDays(4);
+                return new MesNaTela(d.Year, d.Month, fechado, fechado ? BancoDaPrevia.Usuaria : null, fechado ? (em > b.Agora ? b.Agora : em) : null);
+            }).ToList();
+    }
+
     private static readonly string[] Pacote =
     [
         "Extrato conciliado de cada conta (PDF e planilha)", "Contas recebidas e pagas no mês, com categoria e centro de custo (planilha)",

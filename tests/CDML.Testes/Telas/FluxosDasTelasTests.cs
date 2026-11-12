@@ -190,7 +190,10 @@ public class FluxosDasTelasTests : ContextoDasTelas
 
         t.Find("[data-acao=fechar]").Click();
         t.WaitForElement("#f-contado").Change("440,00");
-        Contem(t, ".sobreposto", "Diferença de");
+        Contem(t, ".sobreposto", "Motivo da diferença de " + Formato.Dinheiro(10m));
+        t.Find("[data-acao=confirmar-fechar]").Click();
+        Esperar(t, () => t.FindAll("#f-conferir-erro").Count == 1);   // Pix e cartão ainda não conferidos: nada vai ao motor
+        foreach (var forma in t.FindAll("[data-conferir]").Select(e => e.GetAttribute("data-conferir")).ToList()) t.Find($"[data-conferir={forma}]").Change(true);
         t.Find("[data-acao=confirmar-fechar]").Click();
         Esperar(t, () => t.FindAll("#f-motivo-erro").Count == 1);
         t.Find("#f-motivo").Input("Troco dado a mais");
@@ -281,6 +284,30 @@ public class FluxosDasTelasTests : ContextoDasTelas
         t.Find("#p-ate").Change("30/11/2026");
         t.Find("[data-acao=salvar-promessa]").Click();
         Esperar(t, () => t.Markup.Contains("Pausada até 30 nov", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Pacote_do_contador_so_sai_de_mes_fechado_e_mostra_o_que_vai_no_arquivo()
+    {
+        NavegarPara("fechamento/pacote?mes=2026-11");
+        var t = RenderComponent<TelaDoPacote>();
+        Esperar(t, () => t.FindAll("[data-so-fechado]").Count == 1);
+        t.FindAll("[data-acao=gerar-pacote]").Should().BeEmpty("novembro está em aberto");
+
+        t.Find("#pacote-mes").Change("2026-09");
+        Esperar(t, () => t.FindAll("[data-acao=gerar-pacote]").Count == 1);
+        t.Find("[data-acao=gerar-pacote]").TextContent.Should().Contain("setembro");
+        t.FindAll("[data-conteudo-pacote] li").Should().NotBeEmpty();
+    }
+
+    [Fact]
+    public void Fechamento_lista_os_meses_fechados_com_o_caminho_ao_pacote()
+    {
+        var t = RenderComponent<TelaDoFechamento>();
+        Pronto(t);
+        Contem(t, "[data-meses-fechados]", "Setembro de 2026");
+        t.Find("[data-meses-fechados] a").GetAttribute("href").Should().StartWith("fechamento/pacote?mes=");
+        t.Find("#fechamento-mes").TextContent.Should().Contain("em aberto");
     }
 
     [Fact]

@@ -1,0 +1,116 @@
+@page "/fechamento/pacote"
+@inject IFechamentoDoMes Servico
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject Notificacoes Notificacoes
+@inject IJSRuntime JS
+@inject ILogger<TelaDoPacote> Log
+@* Pacote do contador: os arquivos de um mês FECHADO num único zip para o escritório de contabilidade.
+   Só mês fechado gera pacote; o que vai no arquivo vem do serviço (a tela não escolhe itens que o motor não separa). *@
+
+<PageTitle>Pacote do contador · CDML</PageTitle>
+<CabecalhoDaPagina Titulo="Pacote do contador" Serve="Arquivos do mês fechado, num único zip para o escritório de contabilidade.">
+    <Acoes>
+        @if (_mes is { Fechado: true } m)
+        {
+            <Botao Tipo="principal" Icone="baixar" OnClick="GerarAsync" data-acao="gerar-pacote">Gerar pacote de @NomeCurto(m)</Botao>
+        }
+    </Acoes>
+</CabecalhoDaPagina>
+
+@if (_estado == EstadoDaLeitura.Carregando)
+{
+    <p class="so-leitor" role="status">Carregando os meses…</p><div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+}
+else if (_estado == EstadoDaLeitura.Falha)
+{
+    <FalhaAoCarregar Titulo="Falha ao carregar os meses" Texto="A lista de meses não foi lida. Nenhum pacote foi gerado." OnTentarDeNovo="CarregarAsync" Quando="_falhouEm" />
+}
+else
+{
+    <CampoSelecao Rotulo="Mês" Id="pacote-mes" Opcoes="_opcoes" Valor="@_chave" ValorChanged="TrocarAsync" Classe="campo--sem-rotulo campo--mes" />
+    @if (_mes is { Fechado: false })
+    {
+        <Aviso Tipo="info" data-so-fechado>Só meses fechados geram pacote. @Formato.Mes(_mes.Ano, _mes.Mes).Split(' ')[0] fica disponível depois do fechamento.
+            <Botao Tipo="texto" Compacto="true" Href="@($"fechamento?mes={_chave}")">Ir ao fechamento</Botao></Aviso>
+    }
+    else if (_mes is { } fm)
+    {
+        <Aviso Tipo="info">@Formato.Mes(fm.Ano, fm.Mes) fechado@(fm.FechadoPor is not null ? $" por {fm.FechadoPor}" : "")@(fm.FechadoEm is { } em ? $" em {Formato.DataHora(em)}" : ""). O pacote sai como está o mês fechado.</Aviso>
+    }
+    <section class="secao" aria-labelledby="conteudo">
+        <div class="secao__cab"><h2 id="conteudo">O que vai no arquivo</h2></div>
+        @if (_conteudo.Count == 0)
+        {
+            <EstadoVazio Titulo="Conteúdo não informado" Texto="O serviço não disse o que o pacote leva. Gere e confira o arquivo antes de enviar ao contador." />
+        }
+        else
+        {
+            <div class="cartao"><ul class="acoes-lista" data-conteudo-pacote>
+                @foreach (var c in _conteudo) {<li class="acao-item"><span class="acao-item__estado"><Icone Nome="arquivo" /></span><span class="acao-item__texto"><span>@c</span></span><span></span><span></span></li>}
+            </ul></div>
+        }
+        <p class="dica">O zip é gerado na hora e baixado no navegador; nada é enviado por e-mail daqui.</p>
+    </section>
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "mes")] public string? MesNaUrl { get; set; }
+
+    private EstadoDaLeitura _estado = EstadoDaLeitura.Carregando;
+    private DateTimeOffset? _falhouEm;
+    private IReadOnlyList<MesNaTela> _meses = [];
+    private List<Opcao> _opcoes = [];
+    private MesNaTela? _mes;
+    private string? _chave;
+    private IReadOnlyList<string> _conteudo = [];
+
+    private static string NomeCurto(MesNaTela m) => Formato.Mes(m.Ano, m.Mes).Split(' ')[0].ToLower(Formato.PtBr);
+
+    protected override Task OnInitializedAsync() => CarregarAsync();
+
+    private async Task CarregarAsync()
+    {
+        _estado = EstadoDaLeitura.Carregando;
+        try
+        {
+            _meses = await Servico.MesesAsync();
+            _opcoes = _meses.Select(m => new Opcao($"{m.Ano:0000}-{m.Mes:00}", $"{Formato.Mes(m.Ano, m.Mes)} · {(m.Fechado ? "fechado" : "em aberto")}")).ToList();
+            var pedido = TelaDoFechamento.LerMes(MesNaUrl);
+            var escolhido = (pedido is { } p ? _meses.FirstOrDefault(m => m.Ano == p.Inicio.Year && m.Mes == p.Inicio.Month) : null)
+                            ?? _meses.FirstOrDefault(m => m.Fechado) ?? _meses.FirstOrDefault();
+            await EscolherAsync(escolhido);
+            _estado = EstadoDaLeitura.Pronto;
+        }
+#pragma warning disable CA1031 // a tela mostra a falha
+        catch (Exception ex) { Log.LogError(ex, "Pacote: leitura falhou"); _falhouEm = Relogio.Agora; _estado = EstadoDaLeitura.Falha; }
+#pragma warning restore CA1031
+    }
+
+    private async Task EscolherAsync(MesNaTela? m)
+    {
+        _mes = m;
+        _chave = m is null ? null : $"{m.Ano:0000}-{m.Mes:00}";
+        _conteudo = m is null ? [] : (await Servico.LerAsync(m.Ano, m.Mes)).ConteudoDoPacote;
+    }
+
+    private Task TrocarAsync(string? chave) => EscolherAsync(_meses.FirstOrDefault(m => $"{m.Ano:0000}-{m.Mes:00}" == chave));
+
+    private async Task GerarAsync()
+    {
+        if (_mes is not { Fechado: true } m) return;
+        try
+        {
+            var a = await Servico.PacoteDoContadorAsync(m.Ano, m.Mes);
+            await JS.InvokeVoidAsync("cdml.baixar", a.Nome, a.TipoDeConteudo, Convert.ToBase64String(a.Conteudo));
+            Notificacoes.Sucesso($"Pacote {a.Nome} baixado.");
+        }
+        catch (JSException) { Notificacoes.Erro("O navegador não deixou baixar o arquivo. Tente de novo."); }
+#pragma warning disable CA1031 // o pacote que falha vira aviso; a tela continua
+        catch (Exception ex) when (ex is not JSDisconnectedException)
+        {
+            Log.LogError(ex, "Pacote do contador falhou");
+            Notificacoes.Erro("O pacote não pôde ser gerado. Nada foi alterado.");
+        }
+#pragma warning restore CA1031
+    }
+}
