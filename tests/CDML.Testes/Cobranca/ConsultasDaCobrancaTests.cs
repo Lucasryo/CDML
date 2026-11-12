@@ -69,6 +69,36 @@ public class ConsultasDaCobrancaTests
     }
 
     [Fact]
+    public async Task Cada_devedor_mostra_a_proxima_etapa_prevista_ou_o_motivo()
+    {
+        var carlos = Guid.NewGuid();
+        var c = new Cenario(RelogioFalso.Em(2027, 3, 8));
+        c.Titulos.Parcelas.AddRange([
+            Parcela(D(1), 100m),                                              // Ana: +5 = sáb 06/03 → hoje, seg 08/03
+            Parcela(D(1, 2), 200m, Bruno, "Bruno Fictício"),                  // Bruno: todas as etapas já passaram
+            Parcela(D(1, 11).AddYears(-1), 300m, carlos, "Carlos Fictício")   // Carlos: atraso antigo, nada à frente
+        ]);
+
+        (await c.Consultas.InadimplenciaAsync()).PorDevedor.Should().OnlyContain(d => d.ProximaEtapa.Motivo == "A régua está desligada.");
+
+        await c.LigarReguaAsync();
+        await c.Acoes.RegistrarPromessaAsync(Bruno, D(19), "Paga dia 19");
+        var painel = await c.Consultas.InadimplenciaAsync();
+
+        var ana = painel.PorDevedor.Single(d => d.DevedorId == Ana).ProximaEtapa;
+        ana.Should().Be(new ProximaEtapaPrevista(D(8), "Primeiro aviso", CanalDeCobranca.TarefaWhatsApp, null));
+
+        var bruno = painel.PorDevedor.Single(d => d.DevedorId == Bruno).ProximaEtapa;
+        bruno.Dia.Should().Be(D(22), "a promessa vence na sexta 19; o aviso sai no próximo dia útil");
+        bruno.Etapa.Should().Be("Promessa vencida");
+        bruno.Canal.Should().Be(CanalDeCobranca.AvisoInterno);
+
+        var semEtapa = painel.PorDevedor.Single(d => d.DevedorId == carlos).ProximaEtapa;
+        semEtapa.Existe.Should().BeFalse();
+        semEtapa.Motivo.Should().Contain("Nenhuma etapa da régua nos próximos 60 dias");
+    }
+
+    [Fact]
     public async Task Proximos_envios_simulam_sete_dias_sem_gravar_nada()
     {
         var c = new Cenario(RelogioFalso.Em(2027, 3, 8), feriados: D(10));

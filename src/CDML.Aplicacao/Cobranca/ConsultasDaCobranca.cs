@@ -23,7 +23,17 @@ public sealed record DevedorInadimplente(
     string? MotivoDaPausa,
     bool PediuParaNaoReceber,
     DateOnly? UltimoContato,
-    string? UltimoContatoCanal);
+    string? UltimoContatoCanal,
+    ProximaEtapaPrevista ProximaEtapa);
+
+/// <summary>
+/// O próximo passo da régua para um devedor, se ninguém pagar: etapa, canal e dia; ou, quando não há,
+/// o motivo (régua desligada, pausa, limite, nenhuma etapa à frente).
+/// </summary>
+public sealed record ProximaEtapaPrevista(DateOnly? Dia, string? Etapa, CanalDeCobranca? Canal, string? Motivo)
+{
+    public bool Existe => Dia is not null;
+}
 
 /// <summary>A inadimplência: o que venceu e não foi pago, por faixa de atraso e por devedor.</summary>
 public sealed record PainelDeInadimplencia(
@@ -172,6 +182,7 @@ public sealed class ConsultasDaCobranca(
             return new FaixaDeAtraso(f.Nome, f.DeDias, f.AteDias, naFaixa.Select(x => x.Parcela.DevedorId).Distinct().Count(), naFaixa.Count, naFaixa.Sum(x => x.Parcela.SaldoEmAberto));
         }).ToList();
 
+        var simulacao = await SimularAsync(DiasParaAProximaEtapa, ct);
         var porDevedor = vencidas
             .GroupBy(x => (x.Parcela.DevedorId, x.Parcela.Origem))
             .Select(g =>
@@ -192,7 +203,8 @@ public sealed class ConsultasDaCobranca(
                     pausa is null ? null : RotulosDaCobranca.Motivo(pausa.Motivo),
                     recusas.Contains(g.Key.DevedorId) || g.Any(x => x.Parcela.PediuParaNaoReceber),
                     ultimo?.DiaDeReferencia,
-                    ultimo is null ? null : RotulosDaCobranca.Canal(ultimo.Canal));
+                    ultimo is null ? null : RotulosDaCobranca.Canal(ultimo.Canal),
+                    ProximaEtapa(g.Key.DevedorId, pausa, simulacao));
             })
             .OrderByDescending(d => d.Valor)
             .ThenByDescending(d => d.MaiorAtrasoEmDias)
@@ -208,7 +220,15 @@ public sealed class ConsultasDaCobranca(
     /// </summary>
     public async Task<SimulacaoDosProximosDias> ProximosEnviosAsync(int dias = 7, CancellationToken ct = default)
     {
-        dias = Math.Clamp(dias, 1, 31);
+        var simulacao = await SimularAsync(Math.Clamp(dias, 1, 31), ct);
+        return new SimulacaoDosProximosDias(simulacao.ReguaLigada, simulacao.Envios, simulacao.ForaDaRegua);
+    }
+
+    /// <summary>Até onde a inadimplência procura a próxima etapa de cada devedor.</summary>
+    public const int DiasParaAProximaEtapa = 60;
+
+    private async Task<SimulacaoDosProximosDias> SimularAsync(int dias, CancellationToken ct)
+    {
         var hoje = relogio.Hoje;
         var regua = await ExecutorDaRegua.ReguaDaInstalacaoAsync(repositorio, relogio, ct);
         var parcelas = await titulos.ParcelasEmAbertoAsync(hoje.AddDays(dias - 1 + regua.MaiorAntecedenciaEmDias), ct);
@@ -346,6 +366,29 @@ public sealed class ConsultasDaCobranca(
 
     public async Task<IReadOnlyList<RegistroDaTrilhaDeCobranca>> TrilhaAsync(Guid? alvoId = null, int maximo = 200, CancellationToken ct = default) =>
         await repositorio.TrilhaAsync(alvoId, maximo, ct);
+
+    private static ProximaEtapaPrevista ProximaEtapa(Guid devedorId, PausaDaCobranca? pausa, SimulacaoDosProximosDias simulacao)
+    {
+        if (!simulacao.ReguaLigada)
+        {
+            return new ProximaEtapaPrevista(null, null, null, "A régua está desligada.");
+        }
+
+        var proximo = simulacao.Envios.FirstOrDefault(e => e.DevedorId == devedorId);
+        if (proximo is not null)
+        {
+            return new ProximaEtapaPrevista(proximo.Dia, proximo.Etapa, proximo.Canal, proximo.Observacao);
+        }
+
+        if (pausa is not null)
+        {
+            return new ProximaEtapaPrevista(null, null, null, $"{RotulosDaCobranca.Motivo(pausa.Motivo)}: régua pausada até {ValoresDaMensagem.Data(pausa.Ate)}.");
+        }
+
+        var fora = simulacao.ForaDaRegua.FirstOrDefault(f => f.DevedorId == devedorId);
+        return new ProximaEtapaPrevista(null, null, null,
+            fora?.Motivo ?? $"Nenhuma etapa da régua nos próximos {DiasParaAProximaEtapa} dias. Para cobrar agora, use o envio manual.");
+    }
 
     internal static EnvioVisao Visao(EnvioDeCobranca e) => new(
         e.Id, e.DiaDeReferencia, e.CriadoEm, e.DevedorId, e.NomeDoDevedor, e.Canal, e.NomeDaEtapa, e.Manual, e.Situacao,
