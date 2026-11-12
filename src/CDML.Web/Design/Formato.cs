@@ -129,4 +129,8 @@ public static class Formato
         string[] formatos = ["dd/MM/yyyy", "d/M/yyyy", "dd/MM/yy", "d/M/yy", "ddMMyyyy", "yyyy-MM-dd"];
         return DateOnly.TryParseExact(t, formatos, PtBr, DateTimeStyles.None, out var d) ? d : null;
     }
+
+    /// <summary>Quantidade com a palavra no singular ou no plural: "1 parcela", "3 parcelas", "0 parcelas".</summary>
+    public static string Quantos(int quantidade, string singular, string plural) =>
+        $"{quantidade.ToString(PtBr)} {(quantidade == 1 ? singular : plural)}";
 }

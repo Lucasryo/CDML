@@ -81,4 +81,12 @@ public class FormatoTests
         Formato.Hora(utc).Should().Be("23:30");
         Formato.DataHora(new DateTimeOffset(2026, 11, 12, 23, 30, 0, TimeSpan.FromHours(-3))).Should().Be("12/11/2026 às 23:30");
     }
+
+    [Theory]
+    [InlineData(0, "0 parcelas")]
+    [InlineData(1, "1 parcela")]
+    [InlineData(2, "2 parcelas")]
+    [InlineData(1000, "1000 parcelas")]
+    public void Quantidade_concorda_com_a_palavra(int quantidade, string esperado) =>
+        Formato.Quantos(quantidade, "parcela", "parcelas").Should().Be(esperado);
 }

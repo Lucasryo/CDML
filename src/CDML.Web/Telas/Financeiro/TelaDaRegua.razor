@@ -183,11 +183,11 @@ else
 
         case "inadimplencia" when _painel is { } p:
             <FaixaDeIndicadores Colunas="4">
-                <Indicador Rotulo="Total vencido" Indice="0" Apoio="@($"{p.QuantidadeDeDevedores} devedores")"><span class="cor-erro"><Valor Quantia="p.Total" /></span></Indicador>
+                <Indicador Rotulo="Total vencido" Indice="0" Apoio="@Formato.Quantos(p.QuantidadeDeDevedores, "devedor", "devedores")"><span class="cor-erro"><Valor Quantia="p.Total" /></span></Indicador>
                 @{ var k = 1; }
                 @foreach (var f in p.Faixas.Take(3))
                 {
-                    <Indicador Rotulo="@f.Faixa" Indice="k++" Apoio="@($"{f.Devedores} devedores · {f.Parcelas} parcelas")"><Valor Quantia="f.Valor" /></Indicador>
+                    <Indicador Rotulo="@f.Faixa" Indice="k++" Apoio="@($"{Formato.Quantos(f.Devedores, "devedor", "devedores")} · {Formato.Quantos(f.Parcelas, "parcela", "parcelas")}")"><Valor Quantia="f.Valor" /></Indicador>
                 }
             </FaixaDeIndicadores>
             <TabelaExtrato TItem="FaixaDeAtraso" Itens="p.Faixas" Chave="f => f.Faixa" Legenda="Inadimplência por faixa de atraso">
@@ -210,7 +210,7 @@ else
                     </Linha>
                     <Detalhe Context="d">
                         <div class="pilha g-16" data-historico>
-                            <div class="pilha g-4"><h2 class="t-20">@d.Nome</h2><p class="suave">@d.Parcelas parcelas · @d.DiasDeAtraso dias de atraso · faixa @d.Faixa</p></div>
+                            <div class="pilha g-4"><h2 class="t-20">@d.Nome</h2><p class="suave">@Formato.Quantos(d.Parcelas, "parcela", "parcelas") · @Formato.Quantos(d.DiasDeAtraso, "dia", "dias") de atraso · faixa @d.Faixa</p></div>
                             <div class="indicador"><span class="indicador__rotulo">Em aberto</span><span class="indicador__valor"><Valor Quantia="d.Valor" Tamanho="grande" /></span></div>
                             @if (d.PausadaAte is { } pa) {<Aviso Tipo="info">Cobrança pausada até @Formato.Data(pa)@(d.MotivoDaPausa is not null ? $": {d.MotivoDaPausa}" : ""). Próxima etapa prevista: @((d.ProximaEtapa ?? "nenhuma").TrimEnd('.'))@(d.ProximaEtapaEm is { } pe ? $", em {Formato.Data(pe)}" : "").</Aviso>}
                             @if (d.PediuParaNaoReceber) {<Aviso Tipo="atencao">Pediu para não receber mensagens. A régua não envia nada a esta pessoa; as etapas viram avisos para a equipe.</Aviso>}
