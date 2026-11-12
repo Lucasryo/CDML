@@ -222,3 +222,24 @@ public class AlgoritmosDoAcessoTests
         public const string Errada = "financeiro pagar";
     }
 }
+
+public class ModoDasTelasDeEntradaTests
+{
+    [Theory]
+    [InlineData("/entrar", true)]
+    [InlineData("/entrar/codigo", true)]
+    [InlineData("/Entrar/aplicativo", true)]
+    [InlineData("/entrarx", false)]
+    [InlineData("/acessos", false)]
+    [InlineData("/minha-conta", false)]
+    [InlineData("/", false)]
+    public void Telas_de_entrada_ficam_sem_circuito_e_o_resto_interativo(string caminho, bool deEntrada)
+    {
+        var http = new Microsoft.AspNetCore.Http.DefaultHttpContext();
+        http.Request.Path = caminho;
+
+        CDML.Web.Entrada.ModoDasTelasDeEntrada.EhTelaDeEntrada(caminho).Should().Be(deEntrada);
+        (CDML.Web.Entrada.ModoDasTelasDeEntrada.Para(http) is null).Should().Be(deEntrada);
+        CDML.Web.Entrada.ModoDasTelasDeEntrada.Para(null).Should().NotBeNull();
+    }
+}

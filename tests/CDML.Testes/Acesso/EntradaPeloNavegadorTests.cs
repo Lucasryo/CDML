@@ -150,6 +150,36 @@ public partial class EntradaPeloNavegadorTests
     }
 
     [FatoComPostgres]
+    public async Task Minha_conta_mostra_a_pessoa_e_leva_sair_de_todos_os_aparelhos_a_quem_nao_e_gestor()
+    {
+        await using var hospedeiro = await HospedeiroDeTeste.CriarAsync();
+        using var gestor = hospedeiro.NovoNavegador();
+        await PrimeiroAcessoAsync(hospedeiro, gestor, Gestor, await hospedeiro.CriarGestorPeloComandoAsync(Gestor), SenhaDoGestor);
+        var provisoria = await CriarPessoaAsync(hospedeiro, "fat@clinica.exemplo", Perfil.NomeFaturamento);
+        using var faturista = hospedeiro.NovoNavegador();
+        await PrimeiroAcessoAsync(hospedeiro, faturista, "fat@clinica.exemplo", provisoria, "frase longa do faturamento");
+
+        var conta = await faturista.AbrirAsync("/minha-conta");
+
+        conta.Situacao.Should().Be(HttpStatusCode.OK, "toda pessoa com sessão alcança a própria conta, sem permissão especial");
+        conta.Html.Should().Contain("fat@clinica.exemplo").And.Contain("Faturamento").And.Contain("Aplicativo cadastrado")
+            .And.Contain("action=\"/sair/todas\"").And.Contain("Sair de todos os aparelhos");
+        (await faturista.EnviarAsync("/sair/todas")).Destino.Should().Be("/entrar?saiu=todas");
+        (await faturista.AbrirAsync("/minha-conta")).Situacao.Should().Be(HttpStatusCode.Redirect);
+    }
+
+    [FatoComPostgres]
+    public async Task Telas_de_entrada_trazem_o_logotipo_da_clinica_e_nao_o_monograma()
+    {
+        await using var hospedeiro = await HospedeiroDeTeste.CriarAsync();
+        using var navegador = hospedeiro.NovoNavegador();
+
+        var entrar = await navegador.AbrirAsync("/entrar");
+
+        entrar.Html.Should().Contain("class=\"logotipo logotipo--config\"").And.NotContain("entrar__logo");
+    }
+
+    [FatoComPostgres]
     public async Task Saude_responde_sem_sessao_e_diz_se_o_banco_aceita_escrita()
     {
         await using var hospedeiro = await HospedeiroDeTeste.CriarAsync();
