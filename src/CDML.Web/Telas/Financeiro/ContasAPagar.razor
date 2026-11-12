@@ -1,4 +1,7 @@
 @page "/pagar"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(P.Ver)]
+@using P = CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
 @inject IContasAPagar Servico
 @inject ICadastros Cadastros
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
@@ -10,7 +13,7 @@
 <PageTitle>Contas a pagar · CDML</PageTitle>
 <CabecalhoDaPagina Titulo="Contas a pagar" Serve="Fornecedores, impostos, repasses e despesas fixas. A conta fica em aberto até o pagamento ser registrado.">
     <Acoes>
-        <Botao Tipo="principal" Icone="mais" OnClick="AbrirLancarAsync" data-acao="lancar">Lançar conta</Botao>
+        @if (Usuario.Pode(P.Lancar)) {<Botao Tipo="principal" Icone="mais" OnClick="AbrirLancarAsync" data-acao="lancar">Lançar conta</Botao>}
     </Acoes>
 </CabecalhoDaPagina>
 
@@ -45,7 +48,7 @@
             if (l.Contagens.Todas == 0)
             {
                 <EstadoVazio Titulo="Nenhuma conta a pagar" Texto="Lance as contas em aberto: boleto, nota de fornecedor, imposto ou repasse.">
-                    <Acoes><Botao Tipo="principal" Icone="mais" OnClick="AbrirLancarAsync">Lançar conta</Botao></Acoes>
+                    <Acoes>@if (Usuario.Pode(P.Lancar)) {<Botao Tipo="principal" Icone="mais" OnClick="AbrirLancarAsync">Lançar conta</Botao>}</Acoes>
                 </EstadoVazio>
                 break;
             }
@@ -71,10 +74,10 @@
                     <td class="col-acao">
                         @if (c.Situacao == SituacaoDaConta.AguardandoAprovacao)
                         {
-                            <Botao Tipo="texto" Compacto="true" OnClick="() => AprovarAsync(c)" data-acao="aprovar">Aprovar</Botao>
-                            <Botao Tipo="perigo-texto" Compacto="true" OnClick="() => AbrirRecusa(c)" data-acao="recusar">Recusar</Botao>
+                            @if (Usuario.Pode(P.Aprovar)) {<Botao Tipo="texto" Compacto="true" OnClick="() => AprovarAsync(c)" data-acao="aprovar">Aprovar</Botao>
+                            <Botao Tipo="perigo-texto" Compacto="true" OnClick="() => AbrirRecusa(c)" data-acao="recusar">Recusar</Botao>}
                         }
-                        else if (c.Situacao is not SituacaoDaConta.Paga and not SituacaoDaConta.Estornada) {<Botao Tipo="texto" Compacto="true" OnClick="() => AbrirPagar(c)" data-acao="pagar">Pagar</Botao>}
+                        else if (c.Situacao is not SituacaoDaConta.Paga and not SituacaoDaConta.Estornada && Usuario.Pode(P.Pagar)) {<Botao Tipo="texto" Compacto="true" OnClick="() => AbrirPagar(c)" data-acao="pagar">Pagar</Botao>}
                     </td>
                 </Linha>
                 <Total><td colspan="5">Total desta lista (@l.Itens.Count contas)</td><td class="num"><Valor Quantia="-l.TotalDosItens" Tamanho="medio" /></td><td></td></Total>

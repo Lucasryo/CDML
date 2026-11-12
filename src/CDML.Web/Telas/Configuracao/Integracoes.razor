@@ -1,4 +1,6 @@
 @page "/configuracao/integracoes"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(P.Configurar)]
+@using P = CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro
 @inject IIntegracoesDaClinica Servico
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject Notificacoes Notificacoes

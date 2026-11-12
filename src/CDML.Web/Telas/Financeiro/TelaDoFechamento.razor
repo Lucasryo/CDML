@@ -1,4 +1,7 @@
 @page "/fechamento"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(P.Ver)]
+@using P = CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
 @inject IFechamentoDoMes Servico
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject Notificacoes Notificacoes
@@ -11,12 +14,12 @@
     <Acoes>
         @if (_leitura.Dado is { Estado: EstadoDoMes.Aberto })
         {
-            <Botao Tipo="principal" Icone="cadeado" OnClick="FecharAsync" data-acao="fechar-mes">Fechar @NomeDoMes</Botao>
+            @if (Usuario.Pode(P.FecharMes)) {<Botao Tipo="principal" Icone="cadeado" OnClick="FecharAsync" data-acao="fechar-mes">Fechar @NomeDoMes</Botao>}
         }
         else if (_leitura.Dado is { Estado: EstadoDoMes.Fechado })
         {
-            <Botao Icone="baixar" Href="@($"fechamento/pacote?mes={ChaveDoMes}")" data-acao="pacote">Pacote do contador</Botao>
-            <Botao Tipo="perigo-texto" OnClick="() => _reabrir = true" data-acao="reabrir">Reabrir</Botao>
+            @if (Usuario.Pode(P.Exportar)) {<Botao Icone="baixar" Href="@($"fechamento/pacote?mes={ChaveDoMes}")" data-acao="pacote">Pacote do contador</Botao>}
+            @if (Usuario.Pode(P.ReabrirMes)) {<Botao Tipo="perigo-texto" OnClick="() => _reabrir = true" data-acao="reabrir">Reabrir</Botao>}
         }
     </Acoes>
 </CabecalhoDaPagina>

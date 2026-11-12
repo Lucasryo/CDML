@@ -1,4 +1,6 @@
 @page "/caixa"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(P.OperarCaixa)]
+@using P = CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro
 @inject ICaixaDoDia Servico
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject Notificacoes Notificacoes

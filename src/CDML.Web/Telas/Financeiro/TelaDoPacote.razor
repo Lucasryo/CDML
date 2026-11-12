@@ -1,4 +1,6 @@
 @page "/fechamento/pacote"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(P.Exportar)]
+@using P = CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro
 @inject IFechamentoDoMes Servico
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject Notificacoes Notificacoes

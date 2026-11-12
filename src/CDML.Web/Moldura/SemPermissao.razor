@@ -1,0 +1,20 @@
+@using Microsoft.AspNetCore.Components.Authorization
+@* Navegação dentro do circuito para uma tela que a pessoa não pode abrir: sem sessão vai para a entrada (e volta depois);
+   com sessão e sem a permissão, para "acesso negado". A primeira carga já é barrada no servidor pelas políticas da entrada. *@
+@inject NavigationManager Navegacao
+
+@code {
+    [CascadingParameter] private Task<AuthenticationState>? Estado { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        var usuario = Estado is null ? null : (await Estado).User;
+        if (usuario?.Identity?.IsAuthenticated == true)
+        {
+            Navegacao.NavigateTo("/acesso-negado", forceLoad: true);
+            return;
+        }
+        var voltar = "/" + Navegacao.ToBaseRelativePath(Navegacao.Uri);
+        Navegacao.NavigateTo($"/entrar?voltar={Uri.EscapeDataString(voltar)}", forceLoad: true);
+    }
+}
