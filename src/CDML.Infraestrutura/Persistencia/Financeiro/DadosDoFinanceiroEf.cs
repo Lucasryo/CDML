@@ -41,6 +41,10 @@ public sealed class DadosDoFinanceiroEf(BancoCdml banco) : IDadosDoFinanceiro
         {
             throw new GravacaoConcorrenteException("Outra pessoa alterou este registro agora há pouco.", e);
         }
+        catch (DbUpdateException e) when (e.InnerException is PostgresException { SqlState: PostgresErrorCodes.DeadlockDetected or PostgresErrorCodes.SerializationFailure })
+        {
+            throw new GravacaoConcorrenteException("Duas gravações se cruzaram no banco.", e);
+        }
         catch (DbUpdateException e) when (e.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } pg)
         {
             throw new RegistroRepetidoException("Registro repetido.", pg.ConstraintName, e);

@@ -78,7 +78,7 @@ public sealed class ServicoDeRecorrencias(IDadosDoFinanceiro dados, IUsuarioAtua
                 {
                     return await GerarTodasAsync(ate, ct).ConfigureAwait(false);
                 }
-                catch (RegistroRepetidoException) when (tentativa < 3)
+                catch (Exception e) when (e is RegistroRepetidoException or GravacaoConcorrenteException && tentativa < 5)
                 {
                     // Outra geração rodou ao mesmo tempo: esquece e refaz lendo o que ela gravou.
                     Dados.Descartar();
