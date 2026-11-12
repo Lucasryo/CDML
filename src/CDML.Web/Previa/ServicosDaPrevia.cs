@@ -74,7 +74,7 @@ public sealed class PainelDaPrevia(BancoDaPrevia b) : IPainelFinanceiro
                     : null,
                 pend,
                 new(41907.30m, 78412.55m, previsto[diaHoje - 1], realizado, previsto, 41907.30m, 24983.12m, 16924.18m),
-                [new("Altamar Seguradora", 15506.18m, false), new("Medivale", 14873.42m, true), new("CASERV", 5118.64m, true), new("Plena Clin", 3209.87m, false)]);
+                [new("Convênio Fictício B", 15506.18m, false), new("Convênio Fictício A", 14873.42m, true), new("Operadora Exemplo", 5118.64m, true), new("Convênio Fictício C", 3209.87m, false)]);
         }
     }
 }

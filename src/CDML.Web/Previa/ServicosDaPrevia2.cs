@@ -299,7 +299,7 @@ public sealed class ConciliacaoDaPrevia(BancoDaPrevia b) : IConciliacao
             new(1, h.AddDays(-9), "PIX RECEBIDO C E SILVA", 960.00m, "Já importada", null),
             new(2, h.AddDays(-2), "PIX RECEBIDO L PEREIRA", 210.00m, "Entra", null),
             new(3, h.AddDays(-2), "PAG BOLETO LAVANDERIA HIGITEX", -312.80m, "Entra", null),
-            new(4, h.AddDays(-1), "TED CASERV ASSIST", 2440.17m, "Entra", null),
+            new(4, h.AddDays(-1), "TED OPERADORA EXEMPLO", 2440.17m, "Entra", null),
             new(5, null, "LINHA SEM DATA", null, "Recusada", "sem data na coluna Data"),
             new(6, h.AddDays(-1), "ESTORNO TARIFA", null, "Recusada", "valor \"1,2,3\" não é número"),
         };

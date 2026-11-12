@@ -67,7 +67,7 @@ public class FluxosDasTelasTests : ContextoDasTelas
     {
         var t = RenderComponent<ContasAReceber>();
         Pronto(t);
-        t.FindAll("tr[data-linha]").First(r => r.TextContent.Contains("Medivale", StringComparison.Ordinal)).Click();
+        t.FindAll("tr[data-linha]").First(r => r.TextContent.Contains("Convênio Fictício A", StringComparison.Ordinal)).Click();
         t.Find("[data-acao=receber]").Click();
         t.WaitForElement("#b-valor").Change("9.999,00");
 
