@@ -401,6 +401,9 @@ textarea.entrada { height: auto; min-height: var(--alt-120); padding: var(--esp-
 @keyframes cresce-barra { from { transform: scaleY(0); } to { transform: none; } }
 .cresce-barra { transform-origin: bottom; transform-box: fill-box; animation: cresce-barra var(--mov-dado) var(--curva-dado) both; }
 .rosca { width: var(--larg-200); height: var(--larg-200); flex: none; }
+/* Código QR (PIX, recibo, aplicativo autenticador na entrada): sempre quadrado, nunca esticado. */
+.qr { width: var(--larg-200); height: var(--larg-200); display: block; }
+.qr--pequeno { width: var(--larg-128); height: var(--larg-128); }
 .rosca circle { fill: none; stroke-width: var(--graf-rosca); }
 .rosca__trilho { stroke: var(--cor-superficie-3); }
 .rosca__fatia { transform: rotate(-90deg); transform-origin: center; transform-box: view-box; }
