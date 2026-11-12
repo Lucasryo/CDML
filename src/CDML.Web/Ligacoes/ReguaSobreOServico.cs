@@ -38,9 +38,29 @@ public sealed class ReguaSobreOServico(ConsultasDaCobranca consultas, Configurac
     public async Task<ConfiguracaoDaReguaNaTela> ConfiguracaoAsync(CancellationToken ct = default)
     {
         var r = await configuracao.ObterAsync(ct);
-        return new(r.Ligada, r.InicioDoEnvio, r.FimDoEnvio, r.MaximoPorSemana, r.EmailConfigurado, r.Pendencias,
+        return new(r.Ligada, r.InicioDoEnvio, r.FimDoEnvio, r.MaximoPorSemana, r.EmailConfigurado, Pendencias(r),
             r.Etapas.OrderBy(e => e.Dias).Select(e => new EtapaDaRegua(e.Id, e.Nome, e.Dias, e.Quando, Canal(e.Canal), e.Ligada, e.Assunto, TextoDoCanal(e), e.AvisosDeTom)).ToList(),
             r.Variaveis);
+    }
+
+    /// <summary>
+    /// As pendências da régua com tom e atalho. A da clínica (CDC art. 42-A) é atenção: sem ela nada sai ao paciente.
+    /// E-mail e PIX só limitam: informação. O texto vem da régua (ConfiguracaoDaRegua), igual em todas as abas.
+    /// </summary>
+    private static List<PendenciaDaRegua> Pendencias(ReguaVisao r)
+    {
+        var lista = new List<PendenciaDaRegua>();
+        foreach (var p in r.Pendencias)
+        {
+            if (p.StartsWith("Falta ", StringComparison.Ordinal))
+                lista.Add(new(p, "atencao", "Completar os dados da clínica", "configuracao/integracoes"));
+            else if (p.StartsWith("O e-mail", StringComparison.Ordinal))
+                lista.Add(new("E-mail não configurado: as etapas por e-mail ficam registradas como não enviadas, sem tentativa. Quando o e-mail for ligado, reenvie em Tarefas.", "info", "Ligar o e-mail", "configuracao/integracoes"));
+            else
+                lista.Add(new(p, "info", "Cadastrar a chave PIX", "configuracao/integracoes?aba=pix"));
+        }
+
+        return lista;
     }
 
     /// <summary>A tela edita UM texto: o do canal da etapa (e-mail: o texto longo; WhatsApp e aviso: o curto).</summary>
@@ -110,21 +130,76 @@ public sealed class ReguaSobreOServico(ConsultasDaCobranca consultas, Configurac
     }
 
     public async Task<IReadOnlyList<T.TarefaDeWhatsApp>> TarefasAsync(CancellationToken ct = default)
-        => (await consultas.TarefasDeWhatsAppPendentesAsync(ct)).Select(t => new T.TarefaDeWhatsApp(t.EnvioId, t.DevedorId, t.Dia, t.Nome, t.Telefone, t.Link, t.Mensagem,
-            t.Valor, t.DiasEmAtraso, t.Etapa)).ToList();
+        => (await consultas.TarefasDeWhatsAppPendentesAsync(ct)).Select(t => new T.TarefaDeWhatsApp(t.EnvioId, t.DevedorId, t.Dia, t.Nome, TelefoneMascarado(t.Telefone), t.Link, t.Mensagem,
+            t.Valor, t.DiasEmAtraso, t.Etapa, t.Observacao)).ToList();
+
+    /// <summary>"(00) 9••••-4821": a tela mostra o DDD e os quatro últimos; o número inteiro só vai no link do WhatsApp.</summary>
+    public static string? TelefoneMascarado(string? telefone)
+    {
+        var digitos = new string((telefone ?? string.Empty).Where(char.IsAsciiDigit).ToArray());
+        if (digitos.StartsWith("55", StringComparison.Ordinal) && digitos.Length >= 12) digitos = digitos[2..];
+        if (digitos.Length < 10) return null;
+        var resto = digitos[2..];
+        return $"({digitos[..2]}) {resto[0]}••••-{resto[^4..]}";
+    }
 
     public async Task<ResultadoDaAcao> MarcarEnviadaAsync(Guid tarefaId, CancellationToken ct = default) => Acao(await acoes.MarcarWhatsAppEnviadoAsync(tarefaId, null, ct));
 
-    public async Task<ResultadoDaAcao> MarcarNaoConseguiuAsync(Guid tarefaId, string? motivo, CancellationToken ct = default)
+    public async Task<ResultadoDaAcao> MarcarNaoConseguiuAsync(Guid tarefaId, Guid devedorId, string? motivo, CancellationToken ct = default)
     {
-        if (string.IsNullOrWhiteSpace(motivo)) return ResultadoDaAcao.Recusado("Nada foi registrado.", new Dictionary<string, string> { ["Motivo"] = "Diga o que aconteceu (número errado, não atendeu…)." });
-        return Acao(await acoes.MarcarWhatsAppNaoConseguiuAsync(tarefaId, motivo.Trim(), ct));
+        if (string.IsNullOrWhiteSpace(motivo)) return ResultadoDaAcao.Recusado("Nada foi registrado.", new Dictionary<string, string> { ["Motivo"] = "Escolha o que aconteceu." });
+        var marcado = await acoes.MarcarWhatsAppNaoConseguiuAsync(tarefaId, motivo.Trim(), ct);
+        if (!marcado.Ok || motivo.Trim() != MotivosDeNaoConseguiu.PediuParaNaoReceber) return Acao(marcado);
+
+        // "Pediu para não receber": o pedido é registrado na régua; quem já tinha pedido continua como está.
+        var pedido = await acoes.RegistrarRecusaDeContatoAsync(devedorId, "Pediu na conversa de WhatsApp (PARAR).", ct);
+        return pedido.Ok || pedido.Mensagem.Contains("já está registrado", StringComparison.Ordinal)
+            ? ResultadoDaAcao.Feito("Registrado. A régua não manda mais mensagens a esta pessoa; as etapas viram avisos para a equipe.")
+            : ResultadoDaAcao.Recusado($"A tarefa foi marcada, mas o pedido para não receber não foi registrado: {pedido.Mensagem}");
     }
 
     public async Task<ResultadoDaAcao> RegistrarPromessaAsync(Guid devedorId, DateOnly? ate, string? observacao, CancellationToken ct = default)
     {
         if (ate is null) return ResultadoDaAcao.Recusado("Nada foi registrado.", new Dictionary<string, string> { ["Ate"] = "Informe a data prometida." });
         return Acao(await acoes.RegistrarPromessaAsync(devedorId, ate.Value, observacao, ct));
+    }
+
+    public async Task<ResultadoDaAcao> RegistrarPausaAsync(Guid devedorId, MotivoDaPausaNaTela motivo, DateOnly? ate, string? observacao, CancellationToken ct = default)
+    {
+        if (ate is null) return ResultadoDaAcao.Recusado("Nada foi registrado.", new Dictionary<string, string> { ["Ate"] = "Informe até quando a régua fica pausada." });
+        var r = motivo == MotivoDaPausaNaTela.Contestacao
+            ? await acoes.RegistrarContestacaoAsync(devedorId, ate.Value, observacao, ct)
+            : await acoes.RegistrarPausaAPedidoAsync(devedorId, ate.Value, observacao, ct);
+        return r.Ok || r.Mensagem.StartsWith("Você não tem permissão", StringComparison.Ordinal)
+            ? Acao(r)
+            : ResultadoDaAcao.Recusado("Nada foi registrado.", new Dictionary<string, string> { ["Ate"] = r.Mensagem });
+    }
+
+    public async Task<ResultadoDaAcao> EncerrarPausaAsync(Guid pausaId, CancellationToken ct = default) => Acao(await acoes.EncerrarPausaAsync(pausaId, ct));
+
+    public async Task<ResultadoDaAcao> NaoQuerReceberAsync(Guid devedorId, bool naoQuer, CancellationToken ct = default) =>
+        Acao(naoQuer ? await acoes.RegistrarRecusaDeContatoAsync(devedorId, null, ct) : await acoes.RetirarRecusaDeContatoAsync(devedorId, ct));
+
+    public async Task<IReadOnlyList<AvisoDaRegua>> AvisosAsync(CancellationToken ct = default) =>
+        (await consultas.AvisosAbertosAsync(ct)).Select(a => new AvisoDaRegua(a.EnvioId, a.Dia, a.DevedorId, a.Nome, a.Titulo, a.Texto, a.Valor, a.Origem == R.OrigemDoTitulo.Convenio)).ToList();
+
+    public async Task<ResultadoDaAcao> ResolverAvisoAsync(Guid avisoId, CancellationToken ct = default) => Acao(await acoes.ResolverAvisoAsync(avisoId, null, ct));
+
+    public async Task<EmailsQueNaoSairam> EmailsAsync(CancellationToken ct = default)
+    {
+        var e = await consultas.EmailsComProblemaAsync(ct);
+        return new(e.EmailConfigurado, e.NaoConfigurados, e.Recusados.Concat(e.SemConfirmacao).OrderBy(x => x.CriadoEm)
+            .Select(x => new EmailQueNaoSaiu(x.Id, x.Dia, x.Nome, x.Etapa, x.SituacaoRotulo, x.Situacao == R.SituacaoDoEnvio.NaoSeSabe)).ToList());
+    }
+
+    public async Task<ResultadoDaAcao> ReenviarEmailAsync(Guid envioId, CancellationToken ct = default) => Acao(await acoes.ReenviarEmailAsync(envioId, ct));
+
+    public async Task<ResultadoDaAcao> ReenviarNaoConfiguradosAsync(CancellationToken ct = default) => Acao(await acoes.ReenviarNaoConfiguradosAsync(ct));
+
+    public async Task<ResultadoDaAcao> EnviarAgoraAsync(Guid devedorId, Guid? etapaId, CancellationToken ct = default)
+    {
+        if (etapaId is null) return ResultadoDaAcao.Recusado("Nada foi enviado.", new Dictionary<string, string> { ["Etapa"] = "Escolha a mensagem de qual etapa mandar." });
+        return Acao(await acoes.EnviarAgoraAsync(devedorId, etapaId.Value, ct));
     }
 
     public async Task<T.HistoricoDoDevedor?> HistoricoAsync(Guid devedorId, CancellationToken ct = default)
@@ -137,6 +212,6 @@ public sealed class ReguaSobreOServico(ConsultasDaCobranca consultas, Configurac
                 R.SituacaoDoEnvio.NaoSeSabe or R.SituacaoDoEnvio.EquipeNaoConseguiu or R.SituacaoDoEnvio.NaoConfigurado => "atencao",
                 _ => string.Empty
             }, e.ConcluidoPor, e.MotivoDoDesvio ?? e.Observacao)).ToList(),
-            h.Pausas.Select(p => new PausaNaTela(p.Ate, p.Motivo, p.RegistradaPor, p.EmVigor)).ToList(), h.PediuParaNaoReceber);
+            h.Pausas.Select(p => new PausaNaTela(p.Id, p.Ate, p.Motivo, p.RegistradaPor, p.EmVigor)).ToList(), h.PediuParaNaoReceber);
     }
 }
