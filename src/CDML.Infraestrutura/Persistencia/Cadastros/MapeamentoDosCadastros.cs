@@ -9,7 +9,8 @@ internal sealed class MapeamentoDaContraparte : IEntityTypeConfiguration<Contrap
 {
     public void Configure(EntityTypeBuilder<Contraparte> b)
     {
-        b.ToTable("Contrapartes");
+        // CPF (11 dígitos) ou CNPJ, inclusive alfanumérico (12 letras maiúsculas ou dígitos + 2 dígitos); sempre sem máscara.
+        b.ToTable("Contrapartes", t => t.HasCheckConstraint("CK_Contrapartes_Documento", "\"Documento\" IS NULL OR \"Documento\" ~ '^([0-9]{11}|[0-9A-Z]{12}[0-9]{2})$'"));
         b.HasKey(c => c.Id);
         b.Property(c => c.Nome).HasMaxLength(200).IsRequired();
         b.Property(c => c.NomeFantasia).HasMaxLength(200);

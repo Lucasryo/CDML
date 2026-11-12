@@ -143,3 +143,24 @@ public class FaixasDeAtrasoTests
         vazia.Should().Throw<RegraVioladaException>();
     }
 }
+
+public class CnpjAlfanumericoVetoresTests
+{
+    [Theory]
+    [InlineData("12ABC34501DE", "35")]
+    [InlineData("000000000001", "91")]
+    [InlineData("A1B2C3D40001", "93")]
+    [InlineData("ZX9K7Q2M0A1B", "52")]
+    [InlineData("AA3456780003", "86")]
+    public void Digitos_conferem_com_os_vetores_da_pesquisa(string raiz, string dv)
+    {
+        DocumentoFiscal.CompletarCnpj(raiz).Should().Be(raiz + dv);
+        DocumentoFiscal.CnpjValido(raiz + dv).Should().BeTrue();
+    }
+
+    [Fact]
+    public void Exemplo_com_digito_errado_do_FAQ_e_recusado()
+    {
+        DocumentoFiscal.CnpjValido("AA345678000329").Should().BeFalse();
+    }
+}
