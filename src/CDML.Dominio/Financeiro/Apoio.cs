@@ -80,6 +80,14 @@ public sealed class ConfiguracaoDoFinanceiro
 
     public string? EnderecoNoRecibo { get; private set; }
 
+    /// <summary>Como a clínica assina recibo e mensagem de cobrança. Nome neutro: não revelar especialidade (CFM, art. 73).</summary>
+    public string? NomeDaClinica { get; private set; }
+
+    /// <summary>Razão social: obrigatória em todo documento de cobrança, com CNPJ e endereço (CDC, art. 42-A).</summary>
+    public string? RazaoSocial { get; private set; }
+
+    public string? TelefoneDaClinica { get; private set; }
+
     /// <summary>Folga, em dias, entre a data do extrato e a do lançamento ao sugerir pares.</summary>
     public int ToleranciaDeDiasNaConciliacao { get; private set; } = 3;
 
@@ -127,6 +135,24 @@ public sealed class ConfiguracaoDoFinanceiro
         CidadeDoRecebedor = Limpo(cidade);
         DocumentoDoRecebedor = Limpo(documento);
         EnderecoNoRecibo = Limpo(endereco);
+    }
+
+    /// <summary>Identificação da clínica. Cada valor nulo mantém o atual; texto vazio apaga.</summary>
+    public void DefinirClinica(string? nome, string? razaoSocial, string? telefone)
+    {
+        if (nome is { Length: > 120 } || razaoSocial is { Length: > 200 })
+        {
+            throw new RegraVioladaException("Nome ou razão social longos demais: abrevie.", "razaoSocial");
+        }
+
+        if (!string.IsNullOrWhiteSpace(telefone) && new string(telefone.Where(char.IsAsciiDigit).ToArray()).Length is < 10 or > 13)
+        {
+            throw new RegraVioladaException("Telefone da clínica inválido: informe DDD e número.", "telefoneDaClinica");
+        }
+
+        NomeDaClinica = nome is null ? NomeDaClinica : Limpo(nome);
+        RazaoSocial = razaoSocial is null ? RazaoSocial : Limpo(razaoSocial);
+        TelefoneDaClinica = telefone is null ? TelefoneDaClinica : Limpo(telefone);
     }
 
     public void DefinirConciliacaoERecorrencia(int toleranciaDias, int horizonteMeses)

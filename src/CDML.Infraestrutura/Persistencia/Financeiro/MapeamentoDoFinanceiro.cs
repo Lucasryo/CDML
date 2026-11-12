@@ -176,6 +176,9 @@ internal sealed class MapeamentoDaConfiguracao : IEntityTypeConfiguration<Config
         b.Property(c => c.CidadeDoRecebedor).HasMaxLength(15);
         b.Property(c => c.DocumentoDoRecebedor).HasMaxLength(20);
         b.Property(c => c.EnderecoNoRecibo).HasMaxLength(300);
+        b.Property(c => c.NomeDaClinica).HasMaxLength(120);
+        b.Property(c => c.RazaoSocial).HasMaxLength(200);
+        b.Property(c => c.TelefoneDaClinica).HasMaxLength(30);
         b.Property(c => c.AlteradaPorNome).HasMaxLength(200);
         Convencoes.Versionar(b);
         Convencoes.AplicarPadroes(b);
