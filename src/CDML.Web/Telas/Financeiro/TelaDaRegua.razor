@@ -67,7 +67,7 @@ else
                     <Cabecalho><th scope="col">Quando</th><th scope="col">Etapa</th><th scope="col">Canal</th><th scope="col">Situação</th><th scope="col" class="col-acao"><span class="so-leitor">Ações</span></th></Cabecalho>
                     <Linha Context="e">
                         <td>@e.Quando</td>
-                        <td><Celula Sub="@(e.AvisosDeTom.Count > 0 ? $"{e.AvisosDeTom.Count} aviso(s) de tom" : null)">@e.Nome</Celula></td>
+                        <td><Celula Sub="@(e.AvisosDeTom.Count > 0 ? $"{Formato.Quantos(e.AvisosDeTom.Count, "aviso", "avisos")} de tom" : null)">@e.Nome</Celula></td>
                         <td>@Rotulos.De(e.Canal)</td>
                         <td><Selo Texto="@(e.Ligada ? "Ligada" : "Desligada")" Tipo="@(e.Ligada ? "sucesso" : "")" Mudou="e.Id == _mudou" /></td>
                         <td class="col-acao">@if (PodeConfigurar)
@@ -163,7 +163,7 @@ else
                     @if (em.NaoConfigurados > 0)
                     {
                         <div class="cartao linha g-16">
-                            <p class="pilha g-4"><span><strong class="num">@em.NaoConfigurados</strong> e-mail(s) registrados como não enviados porque o e-mail não estava ligado.</span>
+                            <p class="pilha g-4"><span><strong class="num">@em.NaoConfigurados</strong> @(em.NaoConfigurados == 1 ? "e-mail registrado como não enviado" : "e-mails registrados como não enviados") porque o e-mail não estava ligado.</span>
                                 <span class="t-12 suave">@(em.EmailConfigurado ? "O e-mail já está ligado: reenvie para eles saírem no próximo horário de envio." : "Ligue o e-mail em Integrações para poder reenviar.")</span></p>
                             @if (PodeEnviar) {<Botao Compacto="true" OnClick="ReenviarNaoConfiguradosAsync" Desabilitado="!em.EmailConfigurado" data-acao="reenviar-nao-configurados">Reenviar os não enviados</Botao>}
                         </div>
