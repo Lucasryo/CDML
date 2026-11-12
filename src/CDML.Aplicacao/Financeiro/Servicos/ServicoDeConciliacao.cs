@@ -65,7 +65,7 @@ public sealed class ServicoDeConciliacao(
             }
 
             Auditar("extrato.importado", nameof(ExtratoImportado), extrato.Id,
-                $"Extrato {nomeDoArquivo} importado: {novas.Count} linha(s) nova(s), {previa.Linhas.Count - novas.Count} já importada(s), {previa.Recusadas.Count} recusada(s)");
+                $"Extrato {nomeDoArquivo} importado: {Plural.Contagem(novas.Count, "linha nova", "linhas novas")}, {Plural.Contagem(previa.Linhas.Count - novas.Count, "já importada", "já importadas")}, {Plural.Contagem(previa.Recusadas.Count, "recusada", "recusadas")}");
             try
             {
                 await Dados.SalvarAsync(ct).ConfigureAwait(false);
@@ -426,7 +426,7 @@ public sealed class ServicoDeConciliacao(
         }
 
         linha.MarcarConciliada(Autor, Agora);
-        Auditar("conciliacao.confirmada", nameof(LinhaDoExtrato), linha.Id, $"Conciliado: {linha.Descricao}, {Moeda(linha.Valor)} em {linha.Data:dd/MM/yyyy} com {lista.Count} lançamento(s)");
+        Auditar("conciliacao.confirmada", nameof(LinhaDoExtrato), linha.Id, $"Conciliado: {linha.Descricao}, {Moeda(linha.Valor)} em {linha.Data:dd/MM/yyyy} com {Plural.Contagem(lista.Count, "lançamento", "lançamentos")}");
     }
 
     private async Task AprenderAsync(LinhaDoExtrato linha, Guid? categoriaId, Guid? contraparteId, CancellationToken ct)
