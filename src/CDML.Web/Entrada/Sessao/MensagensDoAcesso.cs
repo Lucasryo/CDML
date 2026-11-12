@@ -9,7 +9,7 @@ internal static partial class MensagensDoAcesso
     [LoggerMessage(EventId = 7002, Level = LogLevel.Warning, Message = "Permissão \"{Permissao}\" consultada sem ter sido declarada com [Permissao].")]
     public static partial void PermissaoNaoDeclarada(this ILogger log, string permissao);
 
-    [LoggerMessage(EventId = 7003, Level = LogLevel.Information, Message = "{Quantas} permissão(ões) nova(s) entregue(s) aos perfis de partida.")]
+    [LoggerMessage(EventId = 7003, Level = LogLevel.Information, Message = "Permissões novas entregues aos perfis de partida: {Quantas}.")]
     public static partial void PermissoesNovas(this ILogger log, int quantas);
 
     [LoggerMessage(EventId = 7004, Level = LogLevel.Error, Message = "Não consegui preparar os perfis de acesso na partida. O banco está migrado?")]

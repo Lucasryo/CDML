@@ -180,6 +180,45 @@ public partial class EntradaPeloNavegadorTests
     }
 
     [FatoComPostgres]
+    public async Task Esqueci_a_senha_na_homologacao_diz_que_o_email_ficou_em_arquivo()
+    {
+        var pasta = Directory.CreateTempSubdirectory("cdml-emails-").FullName;
+        try
+        {
+            await using var hospedeiro = await HospedeiroDeTeste.CriarAsync(configuracao: new Dictionary<string, string?>
+            {
+                ["Email:Modo"] = "Arquivo",
+                ["Email:Arquivo:Pasta"] = pasta,
+                ["Email:Remetente"] = "Clínica Fictícia <sistema@clinica.exemplo>",
+            });
+            await hospedeiro.CriarGestorPeloComandoAsync(Gestor);
+            using var navegador = hospedeiro.NovoNavegador();
+
+            var tela = await navegador.AbrirAsync("/entrar/esqueci");
+            tela.Html.Should().Contain("Ambiente de homologação").And.NotContain("Mandamos para o seu e-mail");
+
+            var depois = await navegador.EnviarAsync("/entrar/esqueci", ("Dados.Email", Gestor));
+            depois.Html.Should().Contain("gravado em arquivo no servidor, não enviado").And.NotContain("caixa de spam");
+            Directory.EnumerateFiles(pasta, "*.eml", SearchOption.AllDirectories).Should().ContainSingle("o e-mail existe, só que em arquivo");
+        }
+        finally
+        {
+            Directory.Delete(pasta, recursive: true);
+        }
+    }
+
+    [FatoComPostgres]
+    public async Task Esqueci_a_senha_sem_email_ligado_manda_falar_com_o_gestor_e_nao_mostra_formulario()
+    {
+        await using var hospedeiro = await HospedeiroDeTeste.CriarAsync(configuracao: new Dictionary<string, string?> { ["Email:Modo"] = "Desligado" });
+        using var navegador = hospedeiro.NovoNavegador();
+
+        var tela = await navegador.AbrirAsync("/entrar/esqueci");
+
+        tela.Html.Should().Contain("Esta instalação não envia e-mail").And.NotContain("id=\"e-email\"");
+    }
+
+    [FatoComPostgres]
     public async Task Saude_responde_sem_sessao_e_diz_se_o_banco_aceita_escrita()
     {
         await using var hospedeiro = await HospedeiroDeTeste.CriarAsync();

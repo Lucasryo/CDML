@@ -54,7 +54,7 @@ public static class ComandosDoAcesso
         {
             case "preparar":
                 var novas = await preparacao.PrepararAsync();
-                await saida.WriteLineAsync($"Perfis de partida conferidos; {novas} permissão(ões) nova(s) entregue(s).");
+                await saida.WriteLineAsync($"Perfis de partida conferidos; {Aplicacao.Financeiro.Plural.Contagem(novas, "permissão nova entregue", "permissões novas entregues")}.");
                 return 0;
 
             case "criar-gestor":

@@ -48,6 +48,7 @@ public static class RegistroDoAcesso
         servicos.AddHttpContextAccessor();
         servicos.AddScoped<SessaoDaConexao>();
         servicos.AddScoped<EscopoDeOperacao>();
+        servicos.AddScoped<SituacaoDoEmailNaEntrada>();
         servicos.TryAddSingleton<CDML.Aplicacao.Portas.IEnvioDeEmail, EmailNaoLigado>();
         servicos.AddScoped<CDML.Aplicacao.Portas.IUsuarioAtual, UsuarioAtualDaSessao>();
         servicos.TryAddEnumerable(ServiceDescriptor.Scoped<CircuitHandler, CircuitoDeAcesso>());

@@ -4,7 +4,7 @@
 @attribute [EnableRateLimiting(RegistroDoAcesso.LimiteDaEntrada)]
 @inherits PaginaDaEntrada
 @inject ServicoDeEntrada Entrada
-@inject CDML.Aplicacao.Portas.IEnvioDeEmail Email
+@inject SituacaoDoEmailNaEntrada EmailDaEntrada
 
 <PageTitle>Esqueci a senha · CDML</PageTitle>
 
@@ -13,16 +13,16 @@
     <MarcaDaEntrada />
     <div>
         <h1>Esqueci a senha</h1>
-        <p class="suave">@(Email.Configurado ? "Mandamos para o seu e-mail um endereço para criar uma senha nova." : "Quem cria uma senha nova para você é o gestor da clínica.")</p>
+        <p class="suave">@SituacaoDoEmailNaEntrada.Explicacao(_situacao)</p>
     </div>
 
-    @if (!Email.Configurado || _desfecho == DesfechoDoPedidoDeRedefinicao.EmailNaoConfigurado)
+    @if (!SituacaoDoEmailNaEntrada.TemFormulario(_situacao) || _desfecho == DesfechoDoPedidoDeRedefinicao.EmailNaoConfigurado)
     {
-        <AvisoDaEntrada Texto="Esta instalação não envia e-mail. Peça ao gestor da clínica uma senha provisória: na próxima entrada você troca por uma sua." />
+        <AvisoDaEntrada Texto="@SituacaoDoEmailNaEntrada.SemEnvio(_situacao)" />
     }
     else if (_desfecho == DesfechoDoPedidoDeRedefinicao.Aceito)
     {
-        <AvisoDaEntrada Tom="sucesso" Texto="Se o e-mail estiver cadastrado, a mensagem chega em alguns minutos. O endereço vale 30 minutos e uma vez. Confira também a caixa de spam." />
+        <AvisoDaEntrada Tom="@(_situacao == CDML.Aplicacao.Portas.SituacaoDoEnvioDeEmail.SoEmArquivo ? "atencao" : "sucesso")" Texto="@SituacaoDoEmailNaEntrada.Aceito(_situacao)" />
     }
     else
     {
@@ -47,6 +47,9 @@
     public DadosDoPedido Dados { get; set; } = new();
 
     private DesfechoDoPedidoDeRedefinicao? _desfecho;
+    private CDML.Aplicacao.Portas.SituacaoDoEnvioDeEmail _situacao;
+
+    protected override void OnInitialized() => _situacao = EmailDaEntrada.Situacao;
 
     private async Task EnviarAsync()
     {
