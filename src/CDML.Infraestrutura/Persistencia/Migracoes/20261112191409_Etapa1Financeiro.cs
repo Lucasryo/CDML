@@ -316,6 +316,7 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_Contrapartes", x => x.Id);
+                    table.CheckConstraint("CK_Contrapartes_Documento", "\"Documento\" IS NULL OR \"Documento\" ~ '^([0-9]{11}|[0-9A-Z]{12}[0-9]{2})$'");
                 });
 
             migrationBuilder.CreateTable(

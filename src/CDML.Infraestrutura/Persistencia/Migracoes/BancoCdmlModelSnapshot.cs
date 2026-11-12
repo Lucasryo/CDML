@@ -419,7 +419,10 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
 
                     b.HasIndex("Tipo", "Nome");
 
-                    b.ToTable("Contrapartes", "cdml");
+                    b.ToTable("Contrapartes", "cdml", t =>
+                        {
+                            t.HasCheckConstraint("CK_Contrapartes_Documento", "\"Documento\" IS NULL OR \"Documento\" ~ '^([0-9]{11}|[0-9A-Z]{12}[0-9]{2})$'");
+                        });
                 });
 
             modelBuilder.Entity("CDML.Dominio.Cadastros.FormaDePagamento", b =>

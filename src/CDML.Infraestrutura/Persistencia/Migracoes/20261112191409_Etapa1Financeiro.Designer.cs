@@ -13,7 +13,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace CDML.Infraestrutura.Persistencia.Migracoes
 {
     [DbContext(typeof(BancoCdml))]
-    [Migration("20261112181254_Etapa1Financeiro")]
+    [Migration("20261112191409_Etapa1Financeiro")]
     partial class Etapa1Financeiro
     {
         /// <inheritdoc />
@@ -422,7 +422,10 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
 
                     b.HasIndex("Tipo", "Nome");
 
-                    b.ToTable("Contrapartes", "cdml");
+                    b.ToTable("Contrapartes", "cdml", t =>
+                        {
+                            t.HasCheckConstraint("CK_Contrapartes_Documento", "\"Documento\" IS NULL OR \"Documento\" ~ '^([0-9]{11}|[0-9A-Z]{12}[0-9]{2})$'");
+                        });
                 });
 
             modelBuilder.Entity("CDML.Dominio.Cadastros.FormaDePagamento", b =>
