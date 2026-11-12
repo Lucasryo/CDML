@@ -102,21 +102,37 @@ public class ExtratoOfxTests
     }
 
     [Fact]
-    public void Debito_com_valor_positivo_vira_saida_quando_o_arquivo_nao_tem_negativos()
+    public void O_sinal_do_valor_manda_e_nao_o_tipo_da_transacao()
     {
-        Ler("ofx1-sinal-pelo-tipo.ofx").Linhas.Select(l => l.Valor).Should().Equal(500.00m, -120.00m, -12.50m);
+        // Bancos usam PAYMENT, OTHER, CHECK ou FEE para qualquer coisa: o valor positivo continua entrada.
+        Ler("ofx1-sinal-pelo-tipo.ofx").Linhas.Select(l => l.Valor).Should().Equal(500.00m, 120.00m, 12.50m);
+
+        var previa = LerTexto("<OFX><BANKTRANLIST>" +
+            "<STMTTRN><TRNTYPE>PAYMENT<DTPOSTED>20261001<TRNAMT>-10.00<FITID>1<MEMO>Pix enviado</STMTTRN>" +
+            "<STMTTRN><TRNTYPE>DEBIT<DTPOSTED>20261002<TRNAMT>10.00<FITID>2<MEMO>Estorno da compra</STMTTRN>" +
+            "</BANKTRANLIST></OFX>");
+        previa.Linhas.Select(l => l.Valor).Should().Equal(-10.00m, 10.00m);
     }
 
     [Fact]
-    public void Debito_positivo_nao_e_invertido_quando_o_arquivo_ja_usa_sinal()
+    public void Stmttrn_sem_fechamento_e_fechado_pelo_proximo()
     {
-        // Estorno de débito costuma vir como DEBIT positivo num arquivo que já usa sinal: fica como veio.
-        var previa = LerTexto("<OFX><BANKTRANLIST>" +
-            "<STMTTRN><TRNTYPE>DEBIT<DTPOSTED>20261001<TRNAMT>-10.00<FITID>1<MEMO>Compra</STMTTRN>" +
-            "<STMTTRN><TRNTYPE>DEBIT<DTPOSTED>20261002<TRNAMT>10.00<FITID>2<MEMO>Estorno da compra</STMTTRN>" +
+        var previa = LerTexto("<OFX><BANKTRANLIST>\n" +
+            "<STMTTRN>\n<DTPOSTED>20261001\n<TRNAMT>-10.00\n<FITID>1\n" +
+            "<STMTTRN>\n<DTPOSTED>20261002\n<TRNAMT>20.00\n<FITID>2\n<MEMO>Segundo\n" +
             "</BANKTRANLIST></OFX>");
 
-        previa.Linhas.Select(l => l.Valor).Should().Equal(-10.00m, 10.00m);
+        previa.Linhas.Should().Equal(
+            new LinhaDeExtrato(D(2026, 10, 1), -10.00m, "Sem descrição no extrato", "1", null, null),
+            new LinhaDeExtrato(D(2026, 10, 2), 20.00m, "Segundo", "2", null, null));
+    }
+
+    [Fact]
+    public void Menor_que_solto_no_texto_nao_vira_tag()
+    {
+        var previa = LerTexto("<OFX><STMTTRN><DTPOSTED>20261001<TRNAMT>5.00<FITID>1<MEMO>Pagto <5% de taxa & juros 1 < 2</STMTTRN></OFX>");
+
+        previa.Linhas.Single().Descricao.Should().Be("Pagto <5% de taxa & juros 1 < 2");
     }
 
     [Fact]

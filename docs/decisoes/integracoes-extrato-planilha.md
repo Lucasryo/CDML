@@ -24,9 +24,11 @@ dentro de aspas) e detecta o separador sozinho, que é o que mais muda entre ban
 
 **OFX** (`LeitorOfx`): 1.x SGML (com ou sem fechamento de tag, ou misturado) e 2.x XML; conta
 corrente e cartão de crédito; codificação declarada (USASCII/1252, ISO-8859-1, UTF-8) e declaração
-errada (diz 1252 e manda UTF-8); datas com e sem hora, milissegundos e fuso entre colchetes (o dia
-vale como o banco escreveu); vírgula decimal fora do padrão; débito positivo com tipo de saída
-quando o arquivo inteiro não usa sinal; FITID vazio ou repetido (repetido ganha "#2"); linhas de
+errada (diz 1252 e manda UTF-8, como Inter, Sicredi e BB); datas com e sem hora, milissegundos e
+fuso entre colchetes (o dia vale como o banco escreveu; data sem fuso é data local); vírgula
+decimal (Santander); **o sinal do valor manda, não o TRNTYPE** (PAYMENT, OTHER, CHECK); STMTTRN sem
+fechamento e "<" solto no texto; FITID vazio (fica nulo) ou repetido (repetido ganha "#2", na ordem
+do arquivo, o que preserva compra + IOF com o mesmo FITID); linhas de
 saldo e de valor zero recusadas com motivo; arquivo cortado; mais de uma conta (lê a primeira e
 avisa) e a mesma conta em vários blocos (junta). Cada variação tem um arquivo fictício em
 `tests/CDML.Testes/Integracoes/Exemplos/`.
@@ -52,8 +54,10 @@ deduz o formato da data. O que não consegue deduzir fica em branco, em `Pendenc
   ("exporte em OFX", "salve como .xlsx"). Nada é gravado sem confirmação.
 - 🛠️ **DX:** leitura de valor, data e texto num lugar só (`Leitura`); cada variação de banco tem
   arquivo de exemplo e teste. Arquivo ruim nunca lança exceção.
-- 🤝 **CX:** sem serviço externo nem custo; o FITID evita importar a mesma linha duas vezes; a
-  regra do sinal pelo tipo só age quando o arquivo não usa sinal nenhum, para não inverter estorno.
+- 🤝 **CX:** sem serviço externo nem custo; o FITID evita importar a mesma linha duas vezes. Com
+  FITID vazio, `IdentificadorNoBanco` vem nulo e quem grava deduplica por hash de (conta, data,
+  valor, descrição normalizada, ordem no arquivo), como recomenda a especificação de apoio
+  (`06-especificacoes-integracoes.md`, item 7.1).
 - 🎨 **UI:** a prévia separa as linhas aceitas das recusadas (estado de erro diferente de vazio);
   valores e datas em pt-BR, alinhados à direita.
 

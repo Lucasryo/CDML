@@ -24,7 +24,8 @@ arquivo). O nome do arquivo vem da chave de idempotência; a mesma chave não gr
 |---|---|---|
 | 2xx | `Sucesso`, com o id do Resend | — |
 | 4xx (endereço inválido, domínio não verificado, chave errada, mesma chave com outro conteúdo) | `Recusado`, com a mensagem do provedor | Não |
-| 5xx, 429 (limite), tempo esgotado, sem rede, envio concorrente com a mesma chave | `NaoSeSabe` | Sim, até `Email:Resend:Tentativas` (3) no total, com a **mesma** chave |
+| 5xx, 429 (limite), tempo esgotado, sem rede, envio concorrente com a mesma chave | `NaoSeSabe` | Sim, até `Email:Resend:Tentativas` (3) no total, com a **mesma** chave; no 429 espera o `retry-after` (se pedir mais de 10 s, para e devolve `NaoSeSabe`) |
+| Anexos acima de 40 MB depois do base64 (limite do Resend) | `Recusado` | Não tenta |
 | Sem chave ou sem remetente | `NaoConfigurado` | Não tenta |
 
 A repetição é segura porque toda chamada leva o cabeçalho `Idempotency-Key` com a
@@ -34,7 +35,7 @@ durante 24 horas. **Quem chama** deve montar a chave a partir do ato (ex.:
 duplique. Depois de 24 horas a proteção do provedor acaba; quem chama guarda o id devolvido e não
 reenvia o que já teve `Sucesso`.
 
-A chave da API nunca vai para log nem para mensagem. O endereço do destinatário também não vai para
+Toda chamada leva `User-Agent: CDML/1.0` (sem ele o Resend responde 403). A chave da API nunca vai para log nem para mensagem. O endereço do destinatário também não vai para
 log (é dado pessoal).
 
 ## Passo a passo para ligar

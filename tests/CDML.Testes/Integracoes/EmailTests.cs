@@ -180,6 +180,35 @@ public sealed class EmailTests : IDisposable
     }
 
     [Fact]
+    public async Task Resend_429_com_retry_after_longo_nao_fica_esperando()
+    {
+        var manipulador = new ManipuladorFalso((_, _, _) =>
+        {
+            var resposta = new HttpResponseMessage(HttpStatusCode.TooManyRequests) { Content = new StringContent("""{"name":"rate_limit_exceeded"}""") };
+            resposta.Headers.RetryAfter = new System.Net.Http.Headers.RetryConditionHeaderValue(TimeSpan.FromSeconds(60));
+            return Task.FromResult(resposta);
+        });
+
+        var resposta = await Resend(manipulador).EnviarAsync(Mensagem());
+
+        resposta.Desfecho.Should().Be(DesfechoExterno.NaoSeSabe);
+        manipulador.Pedidos.Should().ContainSingle("o provedor pediu um minuto: melhor devolver NaoSeSabe do que segurar a tela");
+    }
+
+    [Fact]
+    public async Task Resend_anexos_acima_de_40_mb_em_base64_sao_recusados_sem_chamar()
+    {
+        var manipulador = ManipuladorFalso.Responde(HttpStatusCode.OK, "{}");
+        var grande = new AnexoDeEmail("grande.pdf", "application/pdf", new byte[31 * 1024 * 1024]);
+
+        var resposta = await Resend(manipulador).EnviarAsync(Mensagem() with { Anexos = [grande] });
+
+        resposta.Desfecho.Should().Be(DesfechoExterno.Recusado);
+        resposta.Mensagem.Should().Contain("40 MB");
+        manipulador.Pedidos.Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task Resend_rede_caida_e_nao_sei_e_volta_quando_a_rede_volta()
     {
         var manipulador = new ManipuladorFalso((_, n, _) => n < 3

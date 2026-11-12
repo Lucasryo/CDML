@@ -17,7 +17,8 @@ namespace CDML.Integracoes.Extrato;
 /// <item>datas só com dia, com hora, com milissegundos e com fuso entre colchetes ([-3:BRT], [-03:EST], [0:GMT]);
 /// o dia vale como o banco escreveu: o fuso é lido mas não muda o dia;</item>
 /// <item>valor com ponto (padrão) e, fora do padrão, com vírgula decimal e milhar;</item>
-/// <item>débito com valor positivo e TRNTYPE de saída, quando o extrato inteiro não tem nenhum negativo;</item>
+/// <item>o sinal do valor manda, não o TRNTYPE (há banco que usa PAYMENT, OTHER ou CHECK para tudo);</item>
+/// <item>STMTTRN sem fechamento (o próximo &lt;STMTTRN&gt; fecha o anterior) e "&lt;" solto dentro de texto;</item>
 /// <item>FITID vazio (fica sem identificador) e FITID repetido no mesmo arquivo (ganha "#2", "#3"…, para não sumir com lançamento);</item>
 /// <item>linhas de saldo e de valor zero que alguns bancos põem como lançamento (recusadas com o motivo);</item>
 /// <item>arquivo cortado no meio (lê o que veio inteiro) e mais de uma conta no arquivo (lê a primeira e avisa).</item>
@@ -25,11 +26,6 @@ namespace CDML.Integracoes.Extrato;
 /// </summary>
 internal static partial class LeitorOfx
 {
-    private static readonly HashSet<string> TiposDeSaida = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "DEBIT", "PAYMENT", "CHECK", "FEE", "SRVCHG", "ATM", "POS", "DIRECTDEBIT", "CASH",
-    };
-
     /// <summary>Agregados do OFX: mesmo sem fechamento (arquivo cortado), abrem um grupo.</summary>
     private static readonly HashSet<string> Agregados = new(StringComparer.Ordinal)
     {
@@ -84,7 +80,7 @@ internal static partial class LeitorOfx
 
         var principal = extratos.Count > 0 ? extratos[0] : raiz;
         var transacoes = extrato.Descendentes().Where(n => n.Nome == "STMTTRN").ToList();
-        var lidas = new List<(LinhaDeExtrato Linha, string? Tipo, int NumeroDaLinha)>();
+        var lidas = new List<LinhaDeExtrato>();
         foreach (var t in transacoes)
         {
             var conteudo = Leitura.Resumir(texto[t.Inicio..Math.Min(texto.Length, Math.Max(t.Fim, t.Inicio))]);
@@ -95,17 +91,11 @@ internal static partial class LeitorOfx
             }
             else
             {
-                lidas.Add((linha, t.Valor("TRNTYPE"), t.Linha));
+                lidas.Add(linha);
             }
         }
 
-        // Débito com valor positivo: só se o extrato inteiro não tem nenhum negativo e o tipo diz que é saída.
-        if (lidas.Count > 0 && lidas.All(l => l.Linha.Valor > 0) && lidas.Any(l => l.Tipo is not null && TiposDeSaida.Contains(l.Tipo)))
-        {
-            lidas = lidas.Select(l => l.Tipo is not null && TiposDeSaida.Contains(l.Tipo) ? (l.Linha with { Valor = -l.Linha.Valor }, l.Tipo, l.NumeroDaLinha) : l).ToList();
-        }
-
-        var linhas = TornarIdentificadoresUnicos(lidas.Select(l => l.Linha)).ToList();
+        var linhas = TornarIdentificadoresUnicos(lidas).ToList();
 
         var lista = principal.Primeiro("BANKTRANLIST");
         var inicioDoPeriodo = Data(lista?.Valor("DTSTART"));
@@ -338,6 +328,18 @@ internal static partial class LeitorOfx
             }
             else
             {
+                // SGML sem </STMTTRN>: o próximo <STMTTRN> fecha o anterior, em vez de entrar nele.
+                if (tk.Nome == "STMTTRN" && pilha.Any(n => n.Nome == "STMTTRN"))
+                {
+                    No aberto;
+                    do
+                    {
+                        aberto = pilha.Pop();
+                        aberto.Fim = tk.Posicao;
+                    }
+                    while (aberto.Nome != "STMTTRN");
+                }
+
                 var agregado = new No(tk.Nome, null, tk.Linha, tk.Posicao, texto.Length);
                 pilha.Peek().Filhos.Add(agregado);
                 pilha.Push(agregado);
@@ -354,7 +356,8 @@ internal static partial class LeitorOfx
         var i = inicio;
         while (i < texto.Length)
         {
-            if (texto[i] == '<')
+            // "<" só abre tag se vier seguido de letra, "/", "?" ou "!"; senão é texto ("A<B" num MEMO).
+            if (texto[i] == '<' && i + 1 < texto.Length && (char.IsAsciiLetter(texto[i + 1]) || texto[i + 1] is '/' or '?' or '!'))
             {
                 if (string.CompareOrdinal(texto, i, "<!--", 0, 4) == 0)
                 {
@@ -392,7 +395,7 @@ internal static partial class LeitorOfx
             }
             else
             {
-                var proxima = texto.IndexOf('<', i);
+                var proxima = ProximaTag(texto, i + 1);
                 var ate = proxima < 0 ? texto.Length : proxima;
                 var pedaco = texto[i..ate];
                 if (!string.IsNullOrWhiteSpace(pedaco))
@@ -406,6 +409,19 @@ internal static partial class LeitorOfx
         }
 
         return tokens;
+    }
+
+    private static int ProximaTag(string texto, int de)
+    {
+        for (var k = de; k < texto.Length - 1; k++)
+        {
+            if (texto[k] == '<' && (char.IsAsciiLetter(texto[k + 1]) || texto[k + 1] is '/' or '?' or '!'))
+            {
+                return k;
+            }
+        }
+
+        return -1;
     }
 
     private static int CountNewLines(string texto, int de, int ate)
