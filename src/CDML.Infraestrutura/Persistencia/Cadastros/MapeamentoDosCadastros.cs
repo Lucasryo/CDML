@@ -1,0 +1,86 @@
+using CDML.Dominio.Cadastros;
+using CDML.Infraestrutura.Persistencia.Financeiro;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+
+namespace CDML.Infraestrutura.Persistencia.Cadastros;
+
+internal sealed class MapeamentoDaContraparte : IEntityTypeConfiguration<Contraparte>
+{
+    public void Configure(EntityTypeBuilder<Contraparte> b)
+    {
+        b.ToTable("Contrapartes");
+        b.HasKey(c => c.Id);
+        b.Property(c => c.Nome).HasMaxLength(200).IsRequired();
+        b.Property(c => c.NomeFantasia).HasMaxLength(200);
+        b.Property(c => c.Documento).HasMaxLength(14);
+        b.Property(c => c.Email).HasMaxLength(200);
+        b.Property(c => c.Telefone).HasMaxLength(30);
+        b.Property(c => c.Endereco).HasMaxLength(400);
+        b.Property(c => c.Observacao).HasMaxLength(1000);
+        b.OwnsOne(c => c.Consentimento, o =>
+        {
+            o.Property(x => x.Email).HasColumnName("ConsenteEmail");
+            o.Property(x => x.WhatsApp).HasColumnName("ConsenteWhatsApp");
+            o.Property(x => x.Sms).HasColumnName("ConsenteSms");
+            o.Property(x => x.RegistradoEm).HasColumnName("ConsentimentoRegistradoEm");
+            o.Property(x => x.RegistradoPor).HasColumnName("ConsentimentoRegistradoPor").HasMaxLength(200);
+            o.Property(x => x.Origem).HasColumnName("ConsentimentoOrigem").HasMaxLength(300);
+        });
+        b.Navigation(c => c.Consentimento).IsRequired();
+        b.HasIndex(c => c.Documento);
+        b.HasIndex(c => new { c.Tipo, c.Nome });
+        Convencoes.AplicarPadroes(b);
+    }
+}
+
+internal sealed class MapeamentoDaContaFinanceira : IEntityTypeConfiguration<ContaFinanceira>
+{
+    public void Configure(EntityTypeBuilder<ContaFinanceira> b)
+    {
+        b.ToTable("ContasFinanceiras");
+        b.HasKey(c => c.Id);
+        b.Property(c => c.Nome).HasMaxLength(120).IsRequired();
+        b.Property(c => c.Banco).HasMaxLength(120);
+        b.Property(c => c.Agencia).HasMaxLength(20);
+        b.Property(c => c.Numero).HasMaxLength(30);
+        Convencoes.AplicarPadroes(b);
+    }
+}
+
+internal sealed class MapeamentoDaCategoria : IEntityTypeConfiguration<Categoria>
+{
+    public void Configure(EntityTypeBuilder<Categoria> b)
+    {
+        b.ToTable("Categorias");
+        b.HasKey(c => c.Id);
+        b.Property(c => c.Codigo).HasMaxLength(20).IsRequired();
+        b.Property(c => c.Nome).HasMaxLength(120).IsRequired();
+        b.HasIndex(c => c.Codigo).IsUnique();
+        b.HasOne<Categoria>().WithMany().HasForeignKey(c => c.PaiId).OnDelete(DeleteBehavior.Restrict);
+        Convencoes.AplicarPadroes(b);
+    }
+}
+
+internal sealed class MapeamentoDoCentroDeCusto : IEntityTypeConfiguration<CentroDeCusto>
+{
+    public void Configure(EntityTypeBuilder<CentroDeCusto> b)
+    {
+        b.ToTable("CentrosDeCusto");
+        b.HasKey(c => c.Id);
+        b.Property(c => c.Codigo).HasMaxLength(20).IsRequired();
+        b.Property(c => c.Nome).HasMaxLength(120).IsRequired();
+        b.HasIndex(c => c.Codigo).IsUnique();
+    }
+}
+
+internal sealed class MapeamentoDaFormaDePagamento : IEntityTypeConfiguration<FormaDePagamento>
+{
+    public void Configure(EntityTypeBuilder<FormaDePagamento> b)
+    {
+        b.ToTable("FormasDePagamento");
+        b.HasKey(c => c.Id);
+        b.Property(c => c.Nome).HasMaxLength(80).IsRequired();
+        b.HasIndex(c => c.Nome).IsUnique();
+    }
+}

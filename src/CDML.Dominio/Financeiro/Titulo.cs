@@ -300,6 +300,25 @@ public sealed class Titulo
         Documento = string.IsNullOrWhiteSpace(documento) ? null : documento.Trim();
     }
 
+    /// <summary>Troca categoria e rateio (o que não é dinheiro). Título cancelado não muda.</summary>
+    public void Reclassificar(Guid categoriaId, IReadOnlyList<ParteDoRateio>? rateio)
+    {
+        if (Cancelado)
+        {
+            throw new RegraVioladaException("Este título está cancelado: não muda mais.", "titulo");
+        }
+
+        if (categoriaId == Guid.Empty)
+        {
+            throw new RegraVioladaException("Escolha a categoria do plano de contas.", "categoria");
+        }
+
+        var novo = RateioDoTitulo.Validar(rateio);
+        CategoriaId = categoriaId;
+        _rateio.Clear();
+        _rateio.AddRange(novo);
+    }
+
     public void DefinirObservacao(string? observacao) => Observacao = string.IsNullOrWhiteSpace(observacao) ? null : observacao.Trim();
 
     public void DefinirLinhaDigitavel(string? linha) => LinhaDigitavel = string.IsNullOrWhiteSpace(linha) ? null : new string(linha.Where(char.IsAsciiDigit).ToArray());
