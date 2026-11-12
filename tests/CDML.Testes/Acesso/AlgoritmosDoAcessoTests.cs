@@ -243,3 +243,39 @@ public class ModoDasTelasDeEntradaTests
         CDML.Web.Entrada.ModoDasTelasDeEntrada.Para(null).Should().NotBeNull();
     }
 }
+
+public class SituacaoDoEmailNaEntradaTests
+{
+    [Theory]
+    [InlineData(CDML.Integracoes.Email.ModoDeEmail.Desligado, false, CDML.Aplicacao.Portas.SituacaoDoEnvioDeEmail.Desligado)]
+    [InlineData(CDML.Integracoes.Email.ModoDeEmail.Arquivo, false, CDML.Aplicacao.Portas.SituacaoDoEnvioDeEmail.FaltaConfigurar)]
+    [InlineData(CDML.Integracoes.Email.ModoDeEmail.Arquivo, true, CDML.Aplicacao.Portas.SituacaoDoEnvioDeEmail.SoEmArquivo)]
+    [InlineData(CDML.Integracoes.Email.ModoDeEmail.Resend, false, CDML.Aplicacao.Portas.SituacaoDoEnvioDeEmail.FaltaConfigurar)]
+    [InlineData(CDML.Integracoes.Email.ModoDeEmail.Resend, true, CDML.Aplicacao.Portas.SituacaoDoEnvioDeEmail.Ligado)]
+    public void Cada_modo_tem_a_sua_situacao(CDML.Integracoes.Email.ModoDeEmail modo, bool configurado, CDML.Aplicacao.Portas.SituacaoDoEnvioDeEmail esperada)
+    {
+        CDML.Web.Entrada.SituacaoDoEmailNaEntrada.Calcular(modo, configurado).Should().Be(esperada);
+    }
+
+    [Fact]
+    public void So_o_modo_ligado_promete_caixa_de_entrada()
+    {
+        foreach (var s in Enum.GetValues<CDML.Aplicacao.Portas.SituacaoDoEnvioDeEmail>())
+        {
+            var textos = CDML.Web.Entrada.SituacaoDoEmailNaEntrada.Explicacao(s) + CDML.Web.Entrada.SituacaoDoEmailNaEntrada.Aceito(s);
+            if (s == CDML.Aplicacao.Portas.SituacaoDoEnvioDeEmail.Ligado)
+            {
+                textos.Should().Contain("Mandamos");
+            }
+            else if (s == CDML.Aplicacao.Portas.SituacaoDoEnvioDeEmail.SoEmArquivo)
+            {
+                textos.Should().NotContain("Mandamos").And.Contain("gravado em arquivo").And.NotContain("caixa de spam");
+            }
+            else
+            {
+                CDML.Web.Entrada.SituacaoDoEmailNaEntrada.TemFormulario(s).Should().BeFalse();
+                CDML.Web.Entrada.SituacaoDoEmailNaEntrada.Explicacao(s).Should().NotContain("Mandamos");
+            }
+        }
+    }
+}

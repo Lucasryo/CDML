@@ -44,7 +44,7 @@ public sealed partial class HospedeiroDeTeste : IAsyncDisposable
 
     public IServiceProvider Servicos => _app.Services;
 
-    public static async Task<HospedeiroDeTeste> CriarAsync(int enviosPorMinuto = 1000)
+    public static async Task<HospedeiroDeTeste> CriarAsync(int enviosPorMinuto = 1000, IReadOnlyDictionary<string, string?>? configuracao = null)
     {
         var banco = await BancoDeTeste.CriarAsync();
         var pasta = Directory.CreateTempSubdirectory("cdml-chaves-").FullName;
@@ -59,6 +59,10 @@ public sealed partial class HospedeiroDeTeste : IAsyncDisposable
         construtor.Configuration["Acesso:PastaDasChaves"] = pasta;
         construtor.Configuration["Acesso:EnviosDaEntradaPorMinuto"] = enviosPorMinuto.ToString(System.Globalization.CultureInfo.InvariantCulture);
         construtor.Logging.ClearProviders();
+        foreach (var (chave, valor) in configuracao ?? new Dictionary<string, string?>())
+        {
+            construtor.Configuration[chave] = valor;
+        }
 
         construtor.Configuration["Cobranca:TarefaLigada"] = "false";
         construtor.Configuration["Financeiro:TarefasLigadas"] = "false";
