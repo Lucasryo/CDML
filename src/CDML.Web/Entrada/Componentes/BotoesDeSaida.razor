@@ -1,0 +1,16 @@
+@* Sair e sair de todas as sessões. Para o menu do usuário da moldura. Formulários comuns (POST com antiforgery), funcionam com ou sem circuito. *@
+<form method="post" action="/sair" data-enhance="false" class="linha">
+    <AntiforgeryToken />
+    <button type="submit" class="botao botao--texto botao--compacto">Sair</button>
+</form>
+@if (MostrarTodas)
+{
+    <form method="post" action="/sair/todas" data-enhance="false" class="linha">
+        <AntiforgeryToken />
+        <button type="submit" class="botao botao--texto botao--compacto" title="Encerra a sessão em todos os computadores e celulares, inclusive os marcados como confiáveis.">Sair de todos os aparelhos</button>
+    </form>
+}
+
+@code {
+    [Parameter] public bool MostrarTodas { get; set; } = true;
+}

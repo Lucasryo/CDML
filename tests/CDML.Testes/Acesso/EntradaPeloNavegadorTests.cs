@@ -1,0 +1,228 @@
+using System.Net;
+using System.Text.RegularExpressions;
+using CDML.Aplicacao.Acesso;
+using CDML.Dominio.Acesso;
+using CDML.Testes.Acesso.Apoio;
+using FluentAssertions;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace CDML.Testes.Acesso;
+
+/// <summary>
+/// A entrada pelas telas de verdade (HTTP, cookies, antiforgery), sobre PostgreSQL: o caminho
+/// inteiro do primeiro gestor, as duas barreiras de permissão, sair e sair de todas, e o freio.
+/// </summary>
+public partial class EntradaPeloNavegadorTests
+{
+    private const string Gestor = "gestor@clinica.exemplo";
+    private const string SenhaDoGestor = "cafe forte com pao de queijo";
+
+    [FatoComPostgres]
+    public async Task Sem_sessao_toda_tela_manda_para_a_entrada()
+    {
+        await using var hospedeiro = await HospedeiroDeTeste.CriarAsync();
+        using var navegador = hospedeiro.NovoNavegador();
+
+        var resposta = await navegador.AbrirAsync("/acessos");
+
+        resposta.Situacao.Should().Be(HttpStatusCode.Redirect);
+        resposta.Destino.Should().Contain("/entrar?voltar=%2Facessos");
+        (await navegador.AbrirAsync("/entrar")).Html.Should().Contain("Passo 1 de 2: e-mail e senha.");
+        (await navegador.AbrirAsync("/entrar/codigo")).Destino.Should().Be("/entrar?venceu=1", "sem a senha, não se chega ao código");
+        (await navegador.AbrirAsync("/_framework/blazor.web.js")).Situacao.Should().Be(HttpStatusCode.OK, "a tela de entrada carrega o script do Blazor sem sessão");
+    }
+
+    [FatoComPostgres]
+    public async Task Primeiro_gestor_vai_do_comando_a_tela_de_acessos_e_volta_com_o_codigo()
+    {
+        await using var hospedeiro = await HospedeiroDeTeste.CriarAsync();
+        using var navegador = hospedeiro.NovoNavegador();
+        var segredo = await PrimeiroAcessoAsync(hospedeiro, navegador, Gestor, await hospedeiro.CriarGestorPeloComandoAsync(Gestor), SenhaDoGestor);
+
+        var acessos = await navegador.AbrirAsync("/acessos");
+        acessos.Situacao.Should().Be(HttpStatusCode.OK);
+        acessos.Html.Should().Contain("Usuários e acessos").And.Contain(Gestor).And.Contain("Cadastrado");
+
+        // Sair, e entrar de novo: agora pede o código do aplicativo.
+        await navegador.AbrirAsync("/entrar/esqueci");
+        (await navegador.EnviarAsync("/sair")).Destino.Should().Be("/entrar?saiu=1");
+        (await navegador.AbrirAsync("/acessos")).Situacao.Should().Be(HttpStatusCode.Redirect);
+
+        hospedeiro.Relogio.Avancar(TimeSpan.FromMinutes(1));
+        await navegador.AbrirAsync("/entrar");
+        (await navegador.EnviarAsync("/entrar", ("Dados.Email", Gestor), ("Dados.Senha", SenhaDoGestor))).Destino.Should().Be("/entrar/codigo");
+        await navegador.AbrirAsync("/entrar/codigo");
+        var incompleto = await navegador.EnviarAsync("/entrar/codigo", ("Dados.Codigo", "418 2"));
+        incompleto.Html.Should().Contain("Faltam 2 números.");
+        (await navegador.EnviarAsync("/entrar/codigo", ("Dados.Codigo", Codigo(hospedeiro, segredo)))).Destino.Should().Be("/");
+        (await navegador.AbrirAsync("/acessos")).Situacao.Should().Be(HttpStatusCode.OK);
+    }
+
+    [FatoComPostgres]
+    public async Task Sem_a_permissao_a_tela_de_acessos_nem_abre_e_o_servico_tambem_recusa()
+    {
+        await using var hospedeiro = await HospedeiroDeTeste.CriarAsync();
+        using var gestor = hospedeiro.NovoNavegador();
+        await PrimeiroAcessoAsync(hospedeiro, gestor, Gestor, await hospedeiro.CriarGestorPeloComandoAsync(Gestor), SenhaDoGestor);
+        var provisoria = await CriarPessoaAsync(hospedeiro, "fat@clinica.exemplo", Perfil.NomeFaturamento);
+
+        using var faturista = hospedeiro.NovoNavegador();
+        await PrimeiroAcessoAsync(hospedeiro, faturista, "fat@clinica.exemplo", provisoria, "frase longa do faturamento");
+
+        // Primeira barreira: a página.
+        var resposta = await faturista.AbrirAsync("/acessos");
+        resposta.Situacao.Should().Be(HttpStatusCode.Redirect);
+        resposta.Destino.Should().Contain("/acesso-negado");
+
+        // Segunda barreira: o serviço, chamado com a sessão do faturista, recusa sozinho.
+        await using var escopo = hospedeiro.Servicos.CreateAsyncScope();
+        var sessao = escopo.ServiceProvider.GetRequiredService<CDML.Web.Entrada.Sessao.SessaoDaConexao>();
+        sessao.DefinirPeloCircuito(await PrincipalDeAsync(hospedeiro, "fat@clinica.exemplo"));
+        var recusa = await escopo.ServiceProvider.GetRequiredService<ServicoDeUsuarios>().CriarAsync("Intrusa", "intrusa@clinica.exemplo", Guid.NewGuid());
+        recusa.Frase.Should().Be(ServicoDeUsuarios.FraseSemPermissao);
+    }
+
+    [FatoComPostgres]
+    public async Task Sair_de_todas_as_sessoes_derruba_o_outro_navegador_no_pedido_seguinte()
+    {
+        await using var hospedeiro = await HospedeiroDeTeste.CriarAsync();
+        using var noEscritorio = hospedeiro.NovoNavegador();
+        var segredo = await PrimeiroAcessoAsync(hospedeiro, noEscritorio, Gestor, await hospedeiro.CriarGestorPeloComandoAsync(Gestor), SenhaDoGestor);
+
+        using var emCasa = hospedeiro.NovoNavegador();
+        hospedeiro.Relogio.Avancar(TimeSpan.FromMinutes(1));
+        await EntrarAsync(hospedeiro, emCasa, Gestor, SenhaDoGestor, segredo);
+        (await emCasa.AbrirAsync("/acessos")).Situacao.Should().Be(HttpStatusCode.OK);
+
+        await noEscritorio.AbrirAsync("/entrar/esqueci");
+        (await noEscritorio.EnviarAsync("/sair/todas")).Destino.Should().Be("/entrar?saiu=todas");
+
+        (await emCasa.AbrirAsync("/acessos")).Situacao.Should().Be(HttpStatusCode.Redirect, "o carimbo mudou: a sessão da outra máquina caiu");
+    }
+
+    [FatoComPostgres]
+    public async Task Computador_marcado_como_confiavel_entra_so_com_a_senha()
+    {
+        await using var hospedeiro = await HospedeiroDeTeste.CriarAsync();
+        using var navegador = hospedeiro.NovoNavegador();
+        var segredo = await PrimeiroAcessoAsync(hospedeiro, navegador, Gestor, await hospedeiro.CriarGestorPeloComandoAsync(Gestor), SenhaDoGestor);
+        await navegador.AbrirAsync("/entrar/esqueci");
+        await navegador.EnviarAsync("/sair");
+
+        hospedeiro.Relogio.Avancar(TimeSpan.FromMinutes(1));
+        await EntrarAsync(hospedeiro, navegador, Gestor, SenhaDoGestor, segredo, confiar: true);
+        await navegador.AbrirAsync("/entrar/esqueci");
+        await navegador.EnviarAsync("/sair");
+
+        await navegador.AbrirAsync("/entrar");
+        (await navegador.EnviarAsync("/entrar", ("Dados.Email", Gestor), ("Dados.Senha", SenhaDoGestor))).Destino.Should().Be("/", "o computador confiável dispensa o código");
+    }
+
+    [FatoComPostgres]
+    public async Task Senha_errada_mostra_a_frase_e_o_freio_por_endereco_segura_a_enxurrada()
+    {
+        await using var hospedeiro = await HospedeiroDeTeste.CriarAsync(enviosPorMinuto: 3);
+        await hospedeiro.CriarGestorPeloComandoAsync(Gestor);
+        using var navegador = hospedeiro.NovoNavegador();
+
+        await navegador.AbrirAsync("/entrar");
+        (await navegador.EnviarAsync("/entrar", ("Dados.Email", Gestor), ("Dados.Senha", "errada mas comprida"))).Html.Should().Contain(ServicoDeEntrada.FraseDeRecusa);
+        await navegador.EnviarAsync("/entrar", ("Dados.Email", Gestor), ("Dados.Senha", "errada mas comprida"));
+        await navegador.EnviarAsync("/entrar", ("Dados.Email", Gestor), ("Dados.Senha", "errada mas comprida"));
+
+        (await navegador.EnviarAsync("/entrar", ("Dados.Email", Gestor), ("Dados.Senha", "errada mas comprida"))).Situacao.Should().Be(HttpStatusCode.TooManyRequests);
+    }
+
+    [FatoComPostgres]
+    public async Task Tela_de_entrada_manda_cabecalhos_de_seguranca_e_nao_fica_em_cache()
+    {
+        await using var hospedeiro = await HospedeiroDeTeste.CriarAsync();
+        using var cliente = hospedeiro.NovoNavegador();
+        var servidor = hospedeiro.Servicos.GetRequiredService<Microsoft.AspNetCore.Hosting.Server.IServer>() as Microsoft.AspNetCore.TestHost.TestServer;
+        using var http = servidor!.CreateClient();
+        http.BaseAddress = new Uri("https://localhost");
+
+        using var resposta = await http.GetAsync("/entrar");
+
+        resposta.Headers.GetValues("X-Frame-Options").Should().Equal("DENY");
+        resposta.Headers.GetValues("Referrer-Policy").Should().Equal("no-referrer");
+        resposta.Headers.CacheControl!.NoStore.Should().BeTrue();
+    }
+
+    [FatoComPostgres]
+    public async Task Saude_responde_sem_sessao_e_diz_se_o_banco_aceita_escrita()
+    {
+        await using var hospedeiro = await HospedeiroDeTeste.CriarAsync();
+        using var navegador = hospedeiro.NovoNavegador();
+
+        var resposta = await navegador.AbrirAsync("/saude");
+
+        resposta.Situacao.Should().Be(HttpStatusCode.OK);
+        resposta.Html.Should().Be("ok");
+    }
+
+    /// <summary>Senha provisória → senha nova → aplicativo (lendo a chave da tela) → códigos de recuperação. Devolve o segredo do aplicativo.</summary>
+    private static async Task<byte[]> PrimeiroAcessoAsync(HospedeiroDeTeste hospedeiro, NavegadorDeTeste navegador, string email, string provisoria, string senha)
+    {
+        await navegador.AbrirAsync("/entrar");
+        (await navegador.EnviarAsync("/entrar", ("Dados.Email", email), ("Dados.Senha", provisoria))).Destino.Should().Be("/entrar/nova-senha");
+        await navegador.AbrirAsync("/entrar/nova-senha");
+        (await navegador.EnviarAsync("/entrar/nova-senha", ("Dados.Nova", senha), ("Dados.Confirmacao", senha))).Destino.Should().Be("/entrar/aplicativo");
+
+        var tela = await navegador.AbrirAsync("/entrar/aplicativo");
+        tela.Html.Should().Contain("<svg class=\"qr\"");
+        var chave = Chave().Match(tela.Html).Groups[1].Value.Replace(" ", string.Empty, StringComparison.Ordinal);
+        var segredo = Base32.Decodificar(chave);
+        (await navegador.AbrirAsync("/entrar/aplicativo")).Html.Should().Contain(Chave().Match(tela.Html).Value, "recarregar não sorteia outro segredo");
+
+        var codigos = await navegador.EnviarAsync("/entrar/aplicativo", ("Dados.Codigo", Codigo(hospedeiro, segredo)));
+        codigos.Html.Should().Contain("Guarde os códigos de recuperação");
+        CodigoDeRecuperacao().Matches(codigos.Html).Should().HaveCount(10);
+        hospedeiro.Relogio.Avancar(TimeSpan.FromSeconds(Totp.SegundosPorPasso));
+        return segredo;
+    }
+
+    private static async Task EntrarAsync(HospedeiroDeTeste hospedeiro, NavegadorDeTeste navegador, string email, string senha, byte[] segredo, bool confiar = false)
+    {
+        await navegador.AbrirAsync("/entrar");
+        (await navegador.EnviarAsync("/entrar", ("Dados.Email", email), ("Dados.Senha", senha))).Destino.Should().Be("/entrar/codigo");
+        await navegador.AbrirAsync("/entrar/codigo");
+        var campos = new List<(string, string)> { ("Dados.Codigo", Codigo(hospedeiro, segredo)) };
+        if (confiar)
+        {
+            campos.Add(("Dados.Confiar", "true"));
+        }
+
+        (await navegador.EnviarAsync("/entrar/codigo", [.. campos])).Destino.Should().Be("/");
+        hospedeiro.Relogio.Avancar(TimeSpan.FromSeconds(Totp.SegundosPorPasso));
+    }
+
+    private static async Task<string> CriarPessoaAsync(HospedeiroDeTeste hospedeiro, string email, string perfil)
+    {
+        await using var escopo = hospedeiro.Servicos.CreateAsyncScope();
+        var gestor = await PrincipalDeAsync(hospedeiro, Gestor);
+        escopo.ServiceProvider.GetRequiredService<CDML.Web.Entrada.Sessao.SessaoDaConexao>().DefinirPeloCircuito(gestor);
+        var cache = hospedeiro.Servicos.GetRequiredService<CDML.Web.Entrada.Sessao.CacheDeAcessos>();
+        await cache.ObterAsync(Guid.Parse(gestor.FindFirst("cdml:id")!.Value));
+        var servico = escopo.ServiceProvider.GetRequiredService<ServicoDeUsuarios>();
+        var id = (await servico.PerfisAsync()).Single(p => p.Nome == perfil).Id;
+        return (await servico.CriarAsync("Pessoa de Teste", email, id)).SegredoParaMostrarUmaVez!;
+    }
+
+    private static async Task<System.Security.Claims.ClaimsPrincipal> PrincipalDeAsync(HospedeiroDeTeste hospedeiro, string email)
+    {
+        await using var escopo = hospedeiro.Servicos.CreateAsyncScope();
+        var usuario = (await escopo.ServiceProvider.GetRequiredService<IRepositorioDeAcesso>().UsuarioPorEmailAsync(email))!;
+        await hospedeiro.Servicos.GetRequiredService<CDML.Web.Entrada.Sessao.CacheDeAcessos>().ObterAsync(usuario.Id);
+        return new System.Security.Claims.ClaimsPrincipal(new System.Security.Claims.ClaimsIdentity(
+            [new System.Security.Claims.Claim("cdml:id", usuario.Id.ToString())], "teste"));
+    }
+
+    private static string Codigo(HospedeiroDeTeste hospedeiro, byte[] segredo) => Totp.Codigo(segredo, Totp.Passo(hospedeiro.Relogio.Agora));
+
+    [GeneratedRegex("<div class=\"copia-cola\"><code[^>]*>([A-Z2-7 ]+)</code>")]
+    private static partial Regex Chave();
+
+    [GeneratedRegex("<code class=\"linha-digitavel\">[a-z2-9]{5}-[a-z2-9]{5}</code>")]
+    private static partial Regex CodigoDeRecuperacao();
+}

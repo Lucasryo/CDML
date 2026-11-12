@@ -1,0 +1,17 @@
+@inherits LayoutComponentBase
+@* A moldura das telas de entrada: sem menu, a caixa no meio. Classes do design system (entrar, entrar__lado). *@
+<main class="entrar" id="conteudo">
+    <div class="entrar__lado">
+        @Body
+    </div>
+</main>
+@* "Mostrar senha": o único comportamento no navegador destas telas; sem ele, tudo funciona igual. *@
+<script>
+    document.addEventListener('change', function (e) {
+        var alvo = e.target;
+        if (!alvo || !alvo.matches('[data-mostrar-senha]')) return;
+        document.querySelectorAll(alvo.getAttribute('data-mostrar-senha')).forEach(function (campo) {
+            campo.type = alvo.checked ? 'text' : 'password';
+        });
+    });
+</script>

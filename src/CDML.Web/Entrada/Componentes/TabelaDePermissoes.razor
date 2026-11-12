@@ -1,0 +1,59 @@
+@* As permissões que os módulos declararam, uma linha por área. A tela não conhece módulo nenhum: lê o catálogo. *@
+<div class="tabela-caixa">
+    <div class="tabela-rolagem">
+        <table class="tabela">
+            <caption class="so-leitor">@Legenda</caption>
+            <thead><tr><th scope="col">Área</th><th scope="col">O que pode fazer</th></tr></thead>
+            <tbody>
+                @foreach (var area in Catalogo.Todas.GroupBy(p => p.Area))
+                {
+                    <tr>
+                        <td>@area.Key</td>
+                        <td>
+                            <div class="linha linha--quebra g-16">
+                                @foreach (var p in area)
+                                {
+                                    var marcada = Marcadas.Contains(p.Codigo);
+                                    <label class="marca" title="@p.Descricao">
+                                        <input type="checkbox" checked="@marcada" disabled="@SoLeitura" @onchange="e => Alternar(p.Codigo, e)" />
+                                        @p.Rotulo<span class="so-leitor"> em @area.Key</span>
+                                        @if (Base is not null && Base.Contains(p.Codigo) != marcada)
+                                        {
+                                            <span class="selo selo--mudou selo--sem-ponto">@(marcada ? "além do perfil" : "tirada do perfil")</span>
+                                        }
+                                    </label>
+                                }
+                            </div>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public CatalogoDePermissoes Catalogo { get; set; } = default!;
+
+    /// <summary>O conjunto editado (a tabela marca e desmarca nele).</summary>
+    [Parameter, EditorRequired] public HashSet<string> Marcadas { get; set; } = default!;
+
+    /// <summary>As do perfil, para marcar o que foi ajustado na pessoa. Nulo: sem comparação.</summary>
+    [Parameter] public IReadOnlySet<string>? Base { get; set; }
+
+    [Parameter] public bool SoLeitura { get; set; }
+
+    [Parameter, EditorRequired] public string Legenda { get; set; } = string.Empty;
+
+    private void Alternar(string codigo, ChangeEventArgs e)
+    {
+        if (e.Value is true)
+        {
+            Marcadas.Add(codigo);
+        }
+        else
+        {
+            Marcadas.Remove(codigo);
+        }
+    }
+}

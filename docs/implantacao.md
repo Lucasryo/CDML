@@ -1,0 +1,228 @@
+# Implantação e operação do CDML
+
+Roteiro para quem instala e cuida das máquinas. Os arquivos citados estão em [`deploy/`](../deploy/).
+As razões de cada escolha estão em `docs/decisoes/implantacao-01-producao-e-reserva.md` e
+`docs/decisoes/implantacao-02-backup-e-restauracao.md`.
+
+> Nenhum endereço, nome de máquina ou segredo de verdade entra neste repositório. Onde aparece
+> `sistema.clinica.exemplo`, `<endereço da reserva no túnel>` ou `<colar aqui>`, o valor de verdade
+> só existe na máquina.
+
+## O desenho
+
+```mermaid
+flowchart LR
+    N[Navegadores da clínica] -- HTTPS --> P
+    subgraph P[VPS de produção]
+        NX1[Nginx] --> A1[CDML<br/>soquete de arquivo] --> B1[(PostgreSQL<br/>primário)]
+    end
+    subgraph R[VPS de reserva]
+        NX2[Nginx] -.-> A2[CDML<br/>instalado, desligado] -.-> B2[(PostgreSQL<br/>réplica em espera)]
+    end
+    B1 -- replicação contínua<br/>pelo túnel WireGuard --> B2
+    P -- chaves, certificado, versão<br/>a cada 15 min --> R
+    B1 -- WAL contínuo + backup diário<br/>cifrado --> S[(Armazenamento de objetos<br/>FORA das duas)]
+    H[VPS de homologação<br/>só a clínica fictícia]
+```
+
+| Máquina | Papel | O que roda |
+|---|---|---|
+| Produção | atende a clínica | Nginx, CDML, PostgreSQL primário, backup, vigia, sincronização |
+| Reserva | assume se a produção cair | PostgreSQL réplica, vigia, ensaio mensal de restauração; CDML instalado e **desligado** |
+| Homologação | a cliente e a equipe testam antes | Nginx, CDML, PostgreSQL próprio com a **clínica fictícia**; nunca dado real |
+| Armazenamento de objetos | backup fora das duas | repositório pgBackRest cifrado (outro provedor ou outra região) |
+
+**Metas de projeto:** voltar em até **1 hora** e perder no máximo **5 minutos** de lançamento.
+O que torna isso realista, e quando não é, está em [Metas: são realistas?](#metas-são-realistas).
+
+## 1. Preparar cada máquina (as três)
+
+Ubuntu 24.04 LTS ou Debian 12, atualizado, com acesso por chave SSH (senha desligada).
+
+```bash
+# Pacotes: .NET 8 (runtime ASP.NET Core), PostgreSQL 16, Nginx, certbot, pgBackRest, WireGuard
+apt-get update && apt-get install -y aspnetcore-runtime-8.0 postgresql-16 nginx certbot \
+    python3-certbot-nginx pgbackrest wireguard rsync curl
+# Usuário da aplicação, sem login
+useradd --system --home /nonexistent --shell /usr/sbin/nologin cdml
+mkdir -p /opt/cdml/versoes /opt/cdml/scripts /etc/cdml
+cp deploy/scripts/*.sh /opt/cdml/scripts/ && chmod 755 /opt/cdml/scripts/*.sh
+cp deploy/systemd/* /etc/systemd/system/ && systemctl daemon-reload
+# Firewall: só HTTPS, HTTP (para o certificado) e SSH; a porta do WireGuard só entre as duas VPS
+ufw default deny incoming && ufw allow 80/tcp && ufw allow 443/tcp && ufw allow OpenSSH && ufw enable
+```
+
+Fuso da máquina indiferente: a aplicação usa sempre a hora de Brasília.
+
+## 2. Produção
+
+1. **Banco.** `sudo -u postgres createuser cdml && sudo -u postgres createdb -O cdml cdml`,
+   `GRANT pg_monitor TO cdml;` (o vigia lê o estado da replicação), as linhas de
+   `deploy/postgres/pg_hba.exemplo` e `deploy/postgres/producao.conf` em `conf.d/`. Papel de
+   replicação: `CREATE ROLE replicacao REPLICATION LOGIN PASSWORD '<gere uma frase longa>'`.
+2. **Configuração.** `deploy/config/cdml.env.exemplo` → `/etc/cdml/cdml.env` (root:cdml, 0640),
+   trocando o nome do sistema e o da clínica. `deploy/config/operacao.env.exemplo` →
+   `/etc/cdml/operacao.env` (root, 0600) com `PAPEL=producao`.
+3. **Aplicação.** `deploy/scripts/atualizar-aplicacao.sh pacote.tar.gz` (o pacote é a saída de
+   `dotnet publish src/CDML.Web -c Release` gerada na integração, com a migração do banco junto).
+4. **HTTPS.** `deploy/nginx/cdml.conf` → `/etc/nginx/sites-available/cdml`, link em `sites-enabled`,
+   `certbot --nginx -d sistema.clinica.exemplo`. Combine com quem cuida do DNS um **TTL de 300 s** no
+   nome do sistema (é o que deixa a troca chegar aos navegadores em 5 minutos).
+5. **Primeiro gestor.** Com a aplicação instalada e o banco migrado:
+   ```bash
+   # systemd-run lê o mesmo arquivo de ambiente da unidade (a cadeia de conexão tem ";", que o shell partiria)
+   systemd-run --wait --pipe --quiet --uid=cdml --gid=cdml -p EnvironmentFile=/etc/cdml/cdml.env \
+     /usr/bin/dotnet /opt/cdml/app/CDML.Web.dll acesso criar-gestor --nome "Nome do Gestor" --email gestor@clinica.exemplo
+   ```
+   O comando imprime **uma senha provisória, uma vez**. Ela vence em 72 h. Entregue-a ao gestor
+   pessoalmente ou por telefone. Na primeira entrada ele cria a senha dele e cadastra o aplicativo
+   autenticador (obrigatório). Não existe senha padrão no sistema.
+6. **Ligar.** `systemctl enable --now cdml cdml-vigia.timer cdml-backup.timer cdml-sincronizar-reserva.timer`.
+
+## 3. Reserva
+
+1. **Túnel.** WireGuard entre produção e reserva (um par de chaves por máquina; o endereço de
+   cada uma no túnel é privado). O PostgreSQL e o SSH de sincronização usam só o túnel.
+2. **Réplica.** Com o banco da reserva parado e vazio:
+   ```bash
+   sudo -u postgres pg_basebackup -h <endereço da produção no túnel> -U replicacao \
+     -D /var/lib/postgresql/16/main -R -C -S reserva -X stream -P
+   ```
+   (`-C -S reserva` cria o slot na produção; `-R` grava `standby.signal` e a conexão.) Copie
+   `deploy/postgres/reserva.conf` para `conf.d/` e suba o PostgreSQL.
+3. **Aplicação desligada.** Mesmo pacote, mesma configuração (vêm pela sincronização), mas
+   `systemctl disable cdml`. `operacao.env` próprio com `PAPEL=reserva`.
+4. **SSH da sincronização.** Na produção, uma chave só para isso, autorizada no root da reserva
+   (`/root/.ssh/config` com `Host reserva` apontando para o endereço no túnel).
+5. **Ligar.** `systemctl enable --now cdml-vigia.timer cdml-testar-restauracao.timer`; na
+   produção, rode `systemctl start cdml-sincronizar-reserva` uma vez e confira
+   `/var/lib/cdml/ultima-sincronizacao` na reserva.
+
+## 4. Backup fora das duas máquinas
+
+1. Um balde num armazenamento de objetos compatível com S3, **em outro provedor ou outra região**,
+   com uma chave de acesso só para ele.
+2. `deploy/postgres/pgbackrest.conf.exemplo` → `/etc/pgbackrest/pgbackrest.conf` (postgres, 0600)
+   nas duas máquinas. A **frase de cifra** do repositório fica também num cofre fora das máquinas:
+   sem ela, o backup não abre.
+3. `sudo -u postgres pgbackrest --stanza=cdml stanza-create` e
+   `sudo -u postgres pgbackrest --stanza=cdml check` (confere que o WAL está chegando).
+4. O `cdml-backup.timer` faz a completa aos domingos e a diferencial nos outros dias, às 02:30. O
+   WAL vai continuamente (`archive_timeout = 60`).
+5. Primeiro ensaio de restauração na hora, na reserva: `systemctl start cdml-testar-restauracao`
+   e `journalctl -u cdml-testar-restauracao`. A linha final diz quanto tempo levou: **anote**, é o
+   tempo de voltar num desastre das duas máquinas.
+
+## 5. Homologação
+
+- Máquina **separada** (a mais barata serve), mesmo pacote, `deploy/config/homologacao.env.exemplo`,
+  banco `cdml_homologacao`, outro nome (`homologacao.clinica.exemplo`) e outro certificado.
+- Só a **clínica fictícia** (semente oficial carregada pela integração) e um gestor fictício criado
+  pelo mesmo comando `acesso criar-gestor`. Sem e-mail ligado.
+- **Nunca** restaure um backup da produção na homologação: é dado de saúde real numa máquina com
+  outro controle de acesso.
+- Toda versão passa pela homologação antes da produção: `atualizar-aplicacao.sh` lá primeiro.
+
+## 6. Rotina
+
+| Quando | O quê | Onde ver |
+|---|---|---|
+| a cada 5 min | vigia: saúde, replicação, envio de WAL | `journalctl -u cdml-vigia` |
+| a cada 15 min | sincronização da reserva | `/var/lib/cdml/ultima-sincronizacao` na reserva |
+| todo dia 02:30 | backup | `sudo -u postgres pgbackrest info` |
+| dia 1 do mês | ensaio de restauração | `journalctl -u cdml-testar-restauracao` |
+| a cada 3 meses | **ensaio da troca** (seção 8) | anotar o tempo no histórico de operação |
+
+Toda falha de tarefa chama `cdml-alerta@`, que manda o aviso para `ALERTA_URL` (um endereço que
+aceite texto por POST: ntfy, webhook de chat ou serviço de e-mail). Sem `ALERTA_URL`, o aviso fica
+só no diário da máquina, e ninguém vê. **Configure antes de pôr a clínica em uso.**
+
+## 7. Troca para a reserva
+
+Quando: a produção caiu e não volta em 10–15 minutos (provedor fora, disco, máquina corrompida).
+Quem decide: a pessoa de plantão combinada com o dono. **Não troque por lentidão passageira.**
+
+Na reserva, como root: `/opt/cdml/scripts/trocar-para-reserva.sh`. O script pede confirmação a cada
+passo sem volta e mostra o tempo decorrido:
+
+1. **Produção desligada.** Desligue no painel do provedor (ou isole da rede). Duas produções
+   gravando ao mesmo tempo dividem o dado sem conserto: este é o passo que não se pula.
+2. **Conferência.** O script mostra o último dado recebido da produção e a última sincronização
+   das chaves. Sem as chaves, ele para (ver "Sem as chaves").
+3. **Promoção.** `pg_ctlcluster 16 main promote`: o banco passa a aceitar escrita.
+4. **Aplicação.** Sobe o CDML e o Nginx e espera `/saude` responder `ok`.
+5. **Nome.** Aponte o DNS (ou o IP flutuante, se o provedor tiver) para a reserva. Com TTL 300,
+   em até 5 minutos os navegadores chegam.
+6. **Aviso à clínica.** Quem estava com a tela aberta entra de novo (senha e código). O que foi
+   lançado até segundos antes da queda está lá.
+
+### Depois da troca
+
+A antiga produção **não volta a ligar como produção**. Quando ela estiver de pé:
+reconstrua-a como nova reserva (seção 3, passo 2, apontando para a máquina que agora é a
+produção), troque os `PAPEL` e os timers de lugar (backup e sincronização na nova produção;
+ensaio de restauração na nova reserva) e confira com o vigia. Voltar para a máquina original, se
+quiser, é um **ensaio planejado** (seção 8) num horário sem atendimento.
+
+### Sem as chaves
+
+Se a pasta `/var/lib/cdml/chaves` da reserva estiver vazia ou velha, a aplicação sobe, mas não
+decifra o segredo do aplicativo de ninguém: ninguém passa do segundo fator. Saída de emergência,
+pelo servidor:
+
+```bash
+systemd-run --wait --pipe --quiet --uid=cdml --gid=cdml -p EnvironmentFile=/etc/cdml/cdml.env \
+  /usr/bin/dotnet /opt/cdml/app/CDML.Web.dll acesso senha-provisoria --email gestor@clinica.exemplo --zerar-aplicativo
+```
+
+O gestor entra com a provisória, cadastra o aplicativo de novo e, pela tela Usuários e acessos,
+emite código de recuperação para as outras pessoas. Fica tudo na trilha. Por isso a sincronização
+de 15 em 15 minutos e o alerta quando ela falha.
+
+## 8. Ensaio da troca (a cada 3 meses)
+
+Num horário sem atendimento, com aviso à clínica. É a mesma troca da seção 7, de propósito:
+
+1. Anote a hora. Pare a aplicação na produção (`systemctl stop cdml`) e espere o vigia da reserva
+   mostrar atraso zero.
+2. Desligue a produção (o passo 1 do script, de verdade).
+3. Rode `trocar-para-reserva.sh` na reserva até o fim, inclusive o DNS.
+4. Entre no sistema pelo navegador com um usuário de teste e confira a última movimentação.
+5. Anote o tempo total. Se passou de 1 hora, o que atrasou vira correção neste roteiro.
+6. Reconstrua a antiga produção como reserva ("Depois da troca"), ou volte em seguida pelo mesmo caminho.
+
+## Metas: são realistas?
+
+**Perder no máximo 5 minutos: sim, com folga, se o vigia estiver ligado.** A replicação é contínua
+e o atraso típico entre as duas máquinas é de menos de um segundo; na queda da produção, perde-se
+só o que ainda não tinha atravessado o túnel (segundos). O risco real é a replicação parar e
+ninguém ver: aí a perda cresce sem limite. O vigia alerta acima de 2 minutos de atraso e quando a
+reserva desconecta. Num desastre das **duas** máquinas, a perda é a do envio contínuo de WAL ao
+backup externo: cerca de 1 minuto (`archive_timeout = 60`).
+
+**Voltar em até 1 hora: sim, com três condições.** Os passos da troca levam de 15 a 20 minutos com
+o roteiro ensaiado (promover leva segundos; a demora é desligar a produção pelo painel e propagar o
+DNS). O que consome a hora é **perceber e decidir**:
+
+1. **Alguém fica sabendo sozinho.** O vigia da reserva e um monitor externo do endereço do
+   sistema mandam alerta; sem isso, a hora começa quando a recepção liga reclamando.
+2. **Alguém pode agir no horário da clínica**, com acesso ao painel do provedor, ao DNS e à reserva.
+3. **A troca foi ensaiada nos últimos 3 meses** e as chaves sincronizadas (o vigia confere).
+
+Sem as três, a meta não se sustenta, e prometê-la à clínica seria garantia aparente.
+**Desastre das duas máquinas** (provedor inteiro fora): restaurar o backup externo numa máquina
+nova leva de 2 a 4 horas, dependendo do tamanho do banco e da velocidade do provedor. O ensaio
+mensal mede esse tempo; a meta de 1 hora **não** vale para esse caso.
+
+**Troca automática** (Patroni e afins) não foi escolhida: com só duas máquinas, ela precisa de uma
+terceira testemunha para não promover as duas ao mesmo tempo, e erra justamente nas quedas de rede
+entre as VPS. Ver a decisão.
+
+## O que este pacote não faz
+
+- Não instala nada sozinho: cada passo acima é feito por uma pessoa, na máquina.
+- Não aplica migração por conta própria: a migração vem no pacote da integração
+  (`migrar-banco`), e o `atualizar-aplicacao.sh` faz backup antes de rodá-la.
+- Não monitora de fora: um monitor externo do endereço público (serviço de terceiros, gratuito
+  ou barato) é parte da condição 1 e precisa ser contratado.
+- Não troca o DNS: o painel de DNS é do provedor escolhido pela clínica.

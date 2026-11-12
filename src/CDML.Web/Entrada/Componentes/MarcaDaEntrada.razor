@@ -1,0 +1,25 @@
+@inject IConfiguration Configuracao
+@* O topo da caixa de entrada: a marca, o nome da clínica (configuração) e as etapas. *@
+<div class="entrar__marca">
+    <span class="entrar__logo" aria-hidden="true">CDML</span>
+    <div>
+        <p class="t-20">@(Configuracao["Clinica:NomeDeExibicao"] ?? "CDML")</p>
+        <p class="suave t-12">Faturamento e financeiro</p>
+    </div>
+</div>
+@if (Passo > 0)
+{
+    <div class="etapas-entrada" role="img" aria-label="@($"Passo {Passo} de {De}")">
+        @for (var i = 1; i <= De; i++)
+        {
+            <span class="@(i <= Passo ? "feita" : null)"></span>
+        }
+    </div>
+}
+
+@code {
+    /// <summary>O passo atual (0 esconde as etapas).</summary>
+    [Parameter] public int Passo { get; set; }
+
+    [Parameter] public int De { get; set; } = 2;
+}
