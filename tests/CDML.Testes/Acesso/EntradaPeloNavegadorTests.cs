@@ -29,6 +29,7 @@ public partial class EntradaPeloNavegadorTests
         resposta.Destino.Should().Contain("/entrar?voltar=%2Facessos");
         (await navegador.AbrirAsync("/entrar")).Html.Should().Contain("Passo 1 de 2: e-mail e senha.");
         (await navegador.AbrirAsync("/entrar/codigo")).Destino.Should().Be("/entrar?venceu=1", "sem a senha, não se chega ao código");
+        (await navegador.AbrirAsync("/_framework/blazor.web.js")).Situacao.Should().Be(HttpStatusCode.OK, "a tela de entrada carrega o script do Blazor sem sessão");
     }
 
     [FatoComPostgres]
@@ -146,6 +147,18 @@ public partial class EntradaPeloNavegadorTests
         resposta.Headers.GetValues("X-Frame-Options").Should().Equal("DENY");
         resposta.Headers.GetValues("Referrer-Policy").Should().Equal("no-referrer");
         resposta.Headers.CacheControl!.NoStore.Should().BeTrue();
+    }
+
+    [FatoComPostgres]
+    public async Task Saude_responde_sem_sessao_e_diz_se_o_banco_aceita_escrita()
+    {
+        await using var hospedeiro = await HospedeiroDeTeste.CriarAsync();
+        using var navegador = hospedeiro.NovoNavegador();
+
+        var resposta = await navegador.AbrirAsync("/saude");
+
+        resposta.Situacao.Should().Be(HttpStatusCode.OK);
+        resposta.Html.Should().Be("ok");
     }
 
     /// <summary>Senha provisória → senha nova → aplicativo (lendo a chave da tela) → códigos de recuperação. Devolve o segredo do aplicativo.</summary>

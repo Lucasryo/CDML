@@ -24,7 +24,16 @@ public static class ComandosDoAcesso
             return false;
         }
 
-        Environment.ExitCode = await ExecutarAsync(app.Services, args[1..], Console.Out, Console.Error);
+        try
+        {
+            Environment.ExitCode = await ExecutarAsync(app.Services, args[1..], Console.Out, Console.Error);
+        }
+        catch (Exception e) when (e is System.Data.Common.DbException or InvalidOperationException)
+        {
+            await Console.Error.WriteLineAsync("O banco não respondeu ou ainda não foi migrado. Confira ConnectionStrings__Clinica e aplique a migração antes. Detalhe: " + e.Message);
+            Environment.ExitCode = 1;
+        }
+
         return true;
     }
 

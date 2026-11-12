@@ -15,12 +15,10 @@
         <p class="suave">Use um dos códigos de recuperação que você guardou ao cadastrar o aplicativo, ou o código que o gestor emitiu para você. Depois, você cadastra o aplicativo de novo.</p>
     </div>
 
-    <AvisoDaEntrada Tom="erro">
-        @if (_recusa is not null)
-        {
-            @_recusa <a href="/entrar" data-enhance-nav="false">Voltar ao começo</a>
-        }
-    </AvisoDaEntrada>
+    @if (_recusa is not null)
+    {
+        <AvisoDaEntrada Tom="erro">@_recusa <a href="/entrar" data-enhance-nav="false">Voltar ao começo</a></AvisoDaEntrada>
+    }
 
     <div class="@(_erro is null ? "campo" : "campo campo--erro")">
         <label class="rotulo" for="e-rec">Código de recuperação</label>

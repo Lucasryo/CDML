@@ -15,12 +15,10 @@
         <p class="suave">Primeiro acesso, passo 1 de 3. A senha que você recebeu era provisória: escolha a sua.</p>
     </div>
 
-    <AvisoDaEntrada Tom="erro">
-        @if (_recusa is not null)
-        {
-            @_recusa <a href="/entrar" data-enhance-nav="false">Voltar ao começo</a>
-        }
-    </AvisoDaEntrada>
+    @if (_recusa is not null)
+    {
+        <AvisoDaEntrada Tom="erro">@_recusa <a href="/entrar" data-enhance-nav="false">Voltar ao começo</a></AvisoDaEntrada>
+    }
 
     <div class="@(_erro is null ? "campo" : "campo campo--erro")">
         <label class="rotulo" for="e-nova">Senha nova</label>

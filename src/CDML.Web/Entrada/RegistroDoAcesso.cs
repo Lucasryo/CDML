@@ -12,6 +12,7 @@ using Microsoft.AspNetCore.Components.Server.Circuits;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace CDML.Web.Entrada;
@@ -105,8 +106,12 @@ public static class RegistroDoAcesso
         servicos.AddSingleton<IAuthorizationPolicyProvider, PoliticasDePermissao>();
         servicos.AddSingleton<IAuthorizationHandler, ConferenciaDePermissao>();
         servicos.AddAuthorizationBuilder()
-            // Toda página exige sessão, salvo a que disser [AllowAnonymous] (as da entrada).
-            .SetFallbackPolicy(new AuthorizationPolicyBuilder(NomesDaSessao.Esquema).RequireAuthenticatedUser().Build());
+            // Toda página exige sessão, salvo a que disser [AllowAnonymous] (as da entrada) e o
+            // script do Blazor (/_framework), que as telas de entrada também carregam.
+            .SetFallbackPolicy(new AuthorizationPolicyBuilder(NomesDaSessao.Esquema)
+                .RequireAssertion(c => c.User.Identity?.IsAuthenticated == true ||
+                                       (c.Resource is HttpContext http && http.Request.Path.StartsWithSegments("/_framework", StringComparison.Ordinal)))
+                .Build());
         servicos.AddCascadingAuthenticationState();
         servicos.AddScoped<AuthenticationStateProvider, EstadoDeAutenticacaoRevalidado>();
 
@@ -121,10 +126,19 @@ public static class RegistroDoAcesso
                 : RateLimitPartition.GetNoLimiter("leitura"));
         });
 
+        var proxyNoMesmoComputador = configuracao.GetValue("Servidor:ProxyNoMesmoComputador", false);
         servicos.Configure<ForwardedHeadersOptions>(o =>
         {
-            // O Nginx da mesma máquina repassa o endereço de quem pediu e o HTTPS. Só ele (loopback) é ouvido.
+            // O Nginx da mesma máquina repassa o endereço de quem pediu e o HTTPS. Por padrão, só o
+            // loopback é ouvido. Com a aplicação num soquete de arquivo (implantação padrão), não há
+            // endereço de origem; como só o Nginx alcança o soquete, Servidor__ProxyNoMesmoComputador=true
+            // manda confiar no cabeçalho dele. Nunca ligue isso com a aplicação escutando em porta pública.
             o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+            if (proxyNoMesmoComputador)
+            {
+                o.KnownNetworks.Clear();
+                o.KnownProxies.Clear();
+            }
         });
 
         return servicos;
@@ -182,6 +196,22 @@ public static class RegistroDoAcesso
             ComputadorConfiavel.Esquecer(http);
             return Results.LocalRedirect("/entrar?saiu=todas");
         }).WithMetadata(new RequireAntiforgeryTokenAttribute());
+
+        // Saúde: para o vigia, para o balanceador e para conferir a troca de máquina. Sem dado nenhum da clínica.
+        app.MapGet("/saude", async (CDML.Infraestrutura.Persistencia.BancoCdml banco, CancellationToken ct) =>
+        {
+            try
+            {
+                var somenteLeitura = await banco.Database.SqlQueryRaw<bool>("SELECT pg_is_in_recovery() AS \"Value\"").SingleAsync(ct);
+                return somenteLeitura
+                    ? Results.Text("banco somente leitura (reserva ainda não promovida)", statusCode: StatusCodes.Status503ServiceUnavailable)
+                    : Results.Text("ok");
+            }
+            catch (Exception e) when (e is System.Data.Common.DbException or InvalidOperationException or TimeoutException)
+            {
+                return Results.Text("banco fora do ar", statusCode: StatusCodes.Status503ServiceUnavailable);
+            }
+        }).AllowAnonymous().DisableRateLimiting();
 
         return app;
     }

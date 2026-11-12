@@ -1,0 +1,12 @@
+# Na RESERVA: todo mês, restaura o último backup numa pasta temporária e confere que ele abre.
+# Backup que nunca foi restaurado é esperança, não backup.
+[Unit]
+Description=CDML: ensaio mensal de restauração
+OnFailure=cdml-alerta@%n.service
+
+[Service]
+Type=oneshot
+User=postgres
+EnvironmentFile=/etc/cdml/operacao.env
+ExecStart=/opt/cdml/scripts/testar-restauracao.sh
+TimeoutStartSec=2h

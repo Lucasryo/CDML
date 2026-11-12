@@ -1,0 +1,10 @@
+# Na PRODUÇÃO: copia para a reserva o que não vem pela replicação do banco
+# (chaves da proteção de dados, certificado HTTPS, configuração e a versão da aplicação).
+[Unit]
+Description=CDML: sincronizar a reserva
+OnFailure=cdml-alerta@%n.service
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/cdml/operacao.env
+ExecStart=/opt/cdml/scripts/sincronizar-reserva.sh

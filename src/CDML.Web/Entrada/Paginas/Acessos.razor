@@ -19,16 +19,16 @@
     </div>
 </div>
 
-<AvisoDaEntrada Tom="@_tom">
-    @if (_aviso is not null)
-    {
+@if (_aviso is not null)
+{
+    <AvisoDaEntrada Tom="@_tom">
         <span>@_aviso</span>
         @if (_segredo is not null)
         {
             <span class="copia-cola"><code class="linha-digitavel">@_segredo</code></span>
         }
-    }
-</AvisoDaEntrada>
+    </AvisoDaEntrada>
+}
 
 @if (_falha is not null)
 {

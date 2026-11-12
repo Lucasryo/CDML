@@ -16,12 +16,10 @@
         <p class="suave">Passo 2 de 2: digite o código de 6 números do seu aplicativo autenticador.</p>
     </div>
 
-    <AvisoDaEntrada Texto="@_recusa" Tom="erro">
-        @if (_recusa is not null)
-        {
-            @_recusa <a href="/entrar" data-enhance-nav="false">Voltar ao começo</a>
-        }
-    </AvisoDaEntrada>
+    @if (_recusa is not null)
+    {
+        <AvisoDaEntrada Tom="erro">@_recusa <a href="/entrar" data-enhance-nav="false">Voltar ao começo</a></AvisoDaEntrada>
+    }
 
     <div class="@(_erro is null ? "campo" : "campo campo--erro")">
         <label class="rotulo" for="e-cod">Código</label>
