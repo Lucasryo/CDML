@@ -45,6 +45,7 @@ public sealed class AmbienteComBanco : IAsyncDisposable
         var servicos = new ServiceCollection();
         servicos.AddDbContext<BancoCdml>(o => o.UseNpgsql(ConexaoPara(nomeDoBanco)));
         servicos.AddScoped<IDadosDoFinanceiro, DadosDoFinanceiroEf>();
+        servicos.AddSingleton<IFeriadosLocaisCadastrados, FeriadosLocaisDoBanco>();
         servicos.AddSingleton<IRelogio>(Relogio);
         servicos.AddSingleton<IUsuarioAtual>(Usuario);
         servicos.AddSingleton<ICalendarioDeDiasUteis>(Calendario);

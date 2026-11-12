@@ -44,6 +44,17 @@ public sealed class Recorrencia
     /// <summary>Desde qual competência valem os dados atuais (a última alteração).</summary>
     public DateOnly VigenteDesde { get; private set; }
 
+    /// <summary>Competência (dia 1) desde a qual a recorrência está pausada; nulo quando não está.</summary>
+    public DateOnly? PausadaDesde { get; private set; }
+
+    /// <summary>
+    /// A geração só considera competências a partir daqui. Começa no início e avança ao reativar:
+    /// os meses da pausa não são gerados depois.
+    /// </summary>
+    public DateOnly GerarAPartirDe { get; private set; }
+
+    public bool Pausada => PausadaDesde is not null;
+
     public IReadOnlyList<RateioDoTitulo> Rateio => _rateio;
 
     public bool Ativa { get; private set; }
@@ -75,6 +86,7 @@ public sealed class Recorrencia
             IntervaloEmMeses = intervaloEmMeses,
             Inicio = Titulo.PrimeiroDia(inicio),
             VigenteDesde = Titulo.PrimeiroDia(inicio),
+            GerarAPartirDe = Titulo.PrimeiroDia(inicio),
             Ativa = true,
             CriadaEm = agora,
             CriadaPorNome = autor.Nome,
@@ -96,14 +108,17 @@ public sealed class Recorrencia
     /// <summary>Competências que vencem até <paramref name="ate"/> (inclusive), da primeira à última.</summary>
     public IEnumerable<DateOnly> CompetenciasAte(DateOnly ate)
     {
-        if (!Ativa)
+        if (!Ativa || Pausada)
         {
             yield break;
         }
 
         for (var c = Inicio; (Fim is null || c <= Fim) && VencimentoDa(c) <= ate; c = c.AddMonths(IntervaloEmMeses))
         {
-            yield return c;
+            if (c >= GerarAPartirDe)
+            {
+                yield return c;
+            }
         }
     }
 
@@ -132,6 +147,41 @@ public sealed class Recorrencia
         }
 
         Fim = fim;
+    }
+
+    /// <summary>Pausa a partir de uma competência (mês atual ou futuro). Nada é gerado enquanto pausada.</summary>
+    public void Pausar(DateOnly aPartirDe, DateOnly hoje)
+    {
+        if (Pausada)
+        {
+            throw new RegraVioladaException("Esta recorrência já está pausada.", "recorrencia");
+        }
+
+        var desde = Titulo.PrimeiroDia(aPartirDe);
+        if (desde < Titulo.PrimeiroDia(hoje))
+        {
+            throw new RegraVioladaException("A pausa vale do mês atual para a frente: meses passados ficam como estão.", "aPartirDe");
+        }
+
+        PausadaDesde = desde < Inicio ? Inicio : desde;
+    }
+
+    /// <summary>Volta a gerar a partir de uma competência (mês atual ou futuro); os meses da pausa ficam de fora.</summary>
+    public void Reativar(DateOnly aPartirDe, DateOnly hoje)
+    {
+        if (!Pausada)
+        {
+            throw new RegraVioladaException("Esta recorrência não está pausada.", "recorrencia");
+        }
+
+        var desde = Titulo.PrimeiroDia(aPartirDe);
+        if (desde < Titulo.PrimeiroDia(hoje) || desde < PausadaDesde)
+        {
+            throw new RegraVioladaException("A recorrência volta do mês atual para a frente, depois do início da pausa.", "aPartirDe");
+        }
+
+        PausadaDesde = null;
+        GerarAPartirDe = desde;
     }
 
     public void Desativar() => Ativa = false;

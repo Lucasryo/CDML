@@ -19,6 +19,13 @@ public interface IDadosDoFinanceiro
     void Adicionar<T>(T entidade)
         where T : class;
 
+    /// <summary>
+    /// Apaga um registro de cadastro sem efeito financeiro (feriado local). Lançamento financeiro
+    /// nunca passa por aqui: corrige-se com estorno.
+    /// </summary>
+    void Remover<T>(T entidade)
+        where T : class;
+
     Task<List<T>> ListarAsync<T>(IQueryable<T> consulta, CancellationToken ct = default);
 
     Task<T?> PrimeiroAsync<T>(IQueryable<T> consulta, CancellationToken ct = default);

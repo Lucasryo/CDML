@@ -266,3 +266,16 @@ internal sealed class MapeamentoDaRegraDeConciliacao : IEntityTypeConfiguration<
         Convencoes.AplicarPadroes(b);
     }
 }
+
+internal sealed class MapeamentoDoFeriadoLocal : IEntityTypeConfiguration<FeriadoLocal>
+{
+    public void Configure(EntityTypeBuilder<FeriadoLocal> b)
+    {
+        b.ToTable("FeriadosLocais");
+        b.HasKey(f => f.Id);
+        b.Property(f => f.Nome).HasMaxLength(120).IsRequired();
+        b.Property(f => f.CriadoPorNome).HasMaxLength(200).IsRequired();
+        b.HasIndex(f => f.Data).IsUnique();
+        Convencoes.AplicarPadroes(b);
+    }
+}

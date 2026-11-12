@@ -9,8 +9,50 @@ public sealed record TotalComQuantidade(decimal Valor, int Quantidade, DateOnly?
 
 public sealed record SaldoDeConta(Guid ContaId, string Nome, TipoDeContaFinanceira Tipo, decimal Saldo, DateOnly? ConciliadoAte);
 
+/// <summary>
+/// As chaves estáveis de <see cref="Pendencia.Tipo"/> e <see cref="PassoSeguinte.Tipo"/>, num lugar só.
+/// A tela escolhe ícone e destino por elas; o texto pode mudar, a chave não.
+/// </summary>
+public static class TiposDePendencia
+{
+    /// <summary>Contas a receber vencidas → contas a receber, aba "Vencidos".</summary>
+    public const string ReceberVencidas = "receber-vencidas";
+
+    /// <summary>Contas a pagar vencidas → contas a pagar, aba "Vencidas".</summary>
+    public const string PagarVencidas = "pagar-vencidas";
+
+    /// <summary>Pagamentos acima da alçada esperando o gestor → aprovações.</summary>
+    public const string Aprovar = "aprovar";
+
+    /// <summary>Linhas do extrato sem par → conciliação.</summary>
+    public const string Conciliar = "conciliar";
+
+    /// <summary>Caixa aberto desde um dia anterior → caixa (ReferenciaId = sessão).</summary>
+    public const string CaixaAberto = "caixa-aberto";
+
+    /// <summary>Mês anterior ainda aberto → fechamento do mês.</summary>
+    public const string FecharMes = "fechar-mes";
+
+    /// <summary>Chave PIX não configurada → configuração do financeiro.</summary>
+    public const string ConfigurarPix = "configurar-pix";
+
+    /// <summary>Só no próximo passo: nenhuma conta financeira cadastrada → cadastro de contas.</summary>
+    public const string CadastrarContas = "cadastrar-contas";
+
+    /// <summary>Só no próximo passo: plano de contas vazio → criar o plano inicial.</summary>
+    public const string CriarPlanoDeContas = "criar-plano-de-contas";
+
+    public static IReadOnlyList<string> Todos { get; } = [ReceberVencidas, PagarVencidas, Aprovar, Conciliar, CaixaAberto, FecharMes, ConfigurarPix, CadastrarContas, CriarPlanoDeContas];
+}
+
+/// <summary>O próximo passo do painel: frase, botão e a chave que a tela usa para montar o destino.</summary>
+/// <param name="Tipo">Uma das chaves de <see cref="TiposDePendencia"/>.</param>
+/// <param name="RotuloDoBotao">Texto do botão ("Pagar", "Conciliar", "Cadastrar contas").</param>
+/// <param name="ReferenciaId">Registro a abrir, quando houver (sessão de caixa, por exemplo).</param>
+public sealed record PassoSeguinte(string Tipo, string Frase, string RotuloDoBotao, Guid? ReferenciaId = null);
+
 /// <summary>Uma linha de "Pendências": o que pede ação, com a frase, o valor e o rótulo do botão.</summary>
-/// <param name="Tipo">Estável, para a tela escolher ícone e destino: "pagar-vencidas", "aprovar", "conciliar", "caixa-aberto", "fechar-mes", "receber-vencidas", "configurar-pix".</param>
+/// <param name="Tipo">Estável, uma das chaves de <see cref="TiposDePendencia"/>.</param>
 public sealed record Pendencia(string Tipo, string Etiqueta, string Frase, decimal? Valor, DateOnly? Data, string Acao, Guid? ReferenciaId = null);
 
 public sealed record PontoDiario(DateOnly Dia, decimal Realizado, decimal Previsto);
@@ -34,7 +76,8 @@ public sealed record PainelFinanceiro(
     IReadOnlyList<PontoDiario> RecebidoDiaADia,
     IReadOnlyList<AReceberPorContraparte> AReceberDeConvenios,
     IReadOnlyList<Pendencia> Pendencias,
-    string? ProximoPasso);
+    string? ProximoPasso,
+    PassoSeguinte? Passo = null);
 
 // ═════════════ Listas de títulos ═════════════
 

@@ -1,3 +1,4 @@
+using CDML.Aplicacao.Financeiro;
 using CDML.Aplicacao.Financeiro.Dados;
 using CDML.Aplicacao.Portas;
 using CDML.Infraestrutura.Arquivos;
@@ -24,6 +25,7 @@ public static class RegistroDaPersistenciaDoFinanceiro
 
         servicos.AddScoped<IDadosDoFinanceiro, DadosDoFinanceiroEf>();
         servicos.AddSingleton<IArmazenamentoDeArquivos>(_ => new ArmazenamentoEmDisco(pasta));
+        servicos.AddSingleton<IFeriadosLocaisCadastrados, FeriadosLocaisDoBanco>();
 
         // Tarefa diária das recorrências; Financeiro__TarefasLigadas=false desliga (ex.: máquina reserva).
         servicos.AddSingleton(new OpcoesDasTarefasDoFinanceiro(!bool.TryParse(configuracao["Financeiro:TarefasLigadas"], out var ligadas) || ligadas));

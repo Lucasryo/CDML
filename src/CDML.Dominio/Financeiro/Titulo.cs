@@ -415,6 +415,23 @@ public sealed class Titulo
         MotivoDoCancelamento = motivo.Trim();
     }
 
+    /// <summary>
+    /// Título cancelado devolve a chave de origem (fica com um sufixo único), para quem o gerou poder
+    /// gerar a mesma competência de novo. Só para título já cancelado.
+    /// </summary>
+    public void LiberarChaveDeOrigem()
+    {
+        if (!Cancelado)
+        {
+            throw new RegraVioladaException("Só título cancelado libera a chave de origem.", "titulo");
+        }
+
+        if (ChaveDeOrigem is { } chave && !chave.Contains(":cancelado:", StringComparison.Ordinal))
+        {
+            ChaveDeOrigem = $"{chave}:cancelado:{Id:N}";
+        }
+    }
+
     /// <summary>Recorrência alterada: o título gerado e ainda intocado (sem baixa) acompanha o novo valor.</summary>
     public bool AplicarAlteracaoDaRecorrencia(string descricao, Guid categoriaId, decimal valor, DateOnly vencimentoOriginal, DateOnly vencimento, IReadOnlyList<ParteDoRateio>? rateio)
     {
