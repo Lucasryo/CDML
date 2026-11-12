@@ -120,9 +120,49 @@ public sealed class LigacoesSobreOMotorTests
         var cadastros = new CadastrosSobreOMotor(a.Servico<IServicoDeCadastrosFinanceiros>(), a.Servico<IServicoDeContrapartes>(), a.Relogio, Vazio);
         (await cadastros.ContasAsync()).Should().ContainSingle(c => c.Nome == "Banco Pioneiro");
         (await cadastros.CategoriasAsync()).Should().NotBeEmpty();
-        var integracoes = await new IntegracoesSobreOMotor(a.Servico<IServicoDeConfiguracaoDoFinanceiro>(), new ConfigurationBuilder().Build(), a.Relogio, Vazio).LerAsync();
+        var integracoes = await Integracoes(a).LerAsync();
         integracoes.Email.Configurado.Should().BeFalse("sem as variáveis do servidor, a tela diz o que falta");
-        integracoes.Email.Faltando.Should().HaveCount(2);
+        integracoes.Email.Modo.Should().Be(ModoDoEmail.Desligado);
+        integracoes.Email.ParaLigar.Should().Contain(i => i.Situacao == SituacaoDoRequisito.Falta);
+    }
+
+    private static IntegracoesSobreOMotor Integracoes(AmbienteComBanco a) =>
+        new(a.Servico<IServicoDeConfiguracaoDoFinanceiro>(), a.Servico<IServicoDeFeriadosLocais>(), new ConfigurationBuilder().Build(), a.Relogio, Vazio);
+
+    [FatoComBanco]
+    public async Task Salvar_o_PIX_nao_apaga_os_dados_da_clinica_e_salvar_a_clinica_nao_apaga_o_PIX()
+    {
+        await using var a = await AmbienteComBanco.CriarAsync();
+        var tela = Integracoes(a);
+
+        (await tela.SalvarClinicaAsync(new("Clínica Fictícia de Exemplo Ltda", "Clínica Fictícia", null, "Rua das Amostras, 100", "(00) 0000-0000"))).Ok.Should().BeTrue();
+        var pix = await tela.SalvarPixAsync(new("financeiro@exemplo.invalid", "CLINICA FICTICIA", "CIDADE EXEMPLO"));
+        pix.Ok.Should().BeTrue(pix.Mensagem);
+
+        var lido = await tela.LerAsync();
+        lido.Clinica.RazaoSocial.Should().Be("Clínica Fictícia de Exemplo Ltda", "salvar o PIX reescreve a configuração inteira e precisa levar o resto");
+        lido.Clinica.NomeDeExibicao.Should().Be("Clínica Fictícia");
+        lido.Clinica.Telefone.Should().Be("(00) 0000-0000");
+        lido.Pix.Chave.Should().Be("financeiro@exemplo.invalid");
+
+        (await tela.SalvarClinicaAsync(lido.Clinica with { Telefone = "(00) 0000-0001" })).Ok.Should().BeTrue();
+        (await tela.LerAsync()).Pix.Chave.Should().Be("financeiro@exemplo.invalid");
+    }
+
+    [FatoComBanco]
+    public async Task Feriado_municipal_cadastrado_pela_tela_aparece_na_lista_e_sai_ao_remover()
+    {
+        await using var a = await AmbienteComBanco.CriarAsync();
+        var tela = Integracoes(a);
+        var dia = a.Relogio.Hoje.AddDays(26);
+
+        (await tela.AdicionarFeriadoAsync(dia, "Padroeira (exemplo)", TipoDeFeriado.Nacional)).Erro("Tipo").Should().NotBeNull("nacional vem da lista oficial");
+        (await tela.AdicionarFeriadoAsync(dia, "Padroeira (exemplo)", TipoDeFeriado.Municipal)).Ok.Should().BeTrue();
+
+        var feriado = (await tela.LerAsync()).Feriados.Should().ContainSingle(f => f.Nome == "Padroeira (exemplo)").Subject;
+        feriado.Tipo.Should().Be(TipoDeFeriado.Municipal);
+        (await tela.RemoverFeriadoAsync(feriado.Id!.Value)).Ok.Should().BeTrue();
+        (await tela.LerAsync()).Feriados.Should().NotContain(f => f.Nome == "Padroeira (exemplo)");
     }
 
     [FatoComBanco]

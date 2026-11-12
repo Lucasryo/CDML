@@ -115,36 +115,88 @@ public sealed class CadastrosSobreOMotor(IServicoDeCadastrosFinanceiros cadastro
 }
 
 /// <summary>
-/// Integrações: PIX por IServicoDeConfiguracaoDoFinanceiro; e-mail pela PRESENÇA da configuração no servidor
-/// (não testa o envio); feriados pela porta ICalendarioDeDiasUteis (só leitura nesta versão).
+/// Integrações: PIX e dados da clínica por IServicoDeConfiguracaoDoFinanceiro; e-mail pela configuração do servidor (modo,
+/// chave e remetente: só a PRESENÇA, nunca o valor da chave; não testa o envio); feriados nacionais pelo calendário e os
+/// locais por IServicoDeFeriadosLocais.
 /// </summary>
-public sealed class IntegracoesSobreOMotor(IServicoDeConfiguracaoDoFinanceiro configuracao, IConfiguration servidor, IRelogio relogio, IServiceProvider servicos) : IIntegracoesDaClinica
+public sealed class IntegracoesSobreOMotor(IServicoDeConfiguracaoDoFinanceiro configuracao, IServicoDeFeriadosLocais feriadosLocais, IConfiguration servidor,
+    IRelogio relogio, IServiceProvider servicos) : IIntegracoesDaClinica
 {
     public async Task<ConfiguracoesDeIntegracao> LerAsync(CancellationToken ct = default)
     {
         var c = await configuracao.ObterAsync(ct);
-        var faltando = new List<string>();
-        if (string.IsNullOrWhiteSpace(servidor["Email:Resend:ChaveApi"])) faltando.Add("Chave do serviço de e-mail (variável Email__Resend__ChaveApi no servidor)");
-        if (string.IsNullOrWhiteSpace(servidor["Email:Remetente"])) faltando.Add("Endereço do remetente (variável Email__Remetente)");
-        var feriados = servicos.GetService(typeof(ICalendarioDeDiasUteis)) is ICalendarioDeDiasUteis cal
-            ? cal.FeriadosDoAno(relogio.Hoje.Year).Where(f => !f.Nacional).Select(f => new FeriadoMunicipal(Guid.Empty, f.Data, f.Nome)).ToList()
-            : [];
-        return new(new(faltando.Count == 0, servidor["Email:Remetente"], faltando), new(c.ChavePix, c.NomeDoRecebedor, c.CidadeDoRecebedor), feriados, "da cidade");
+        return new(Email(), new(c.ChavePix, c.NomeDoRecebedor, c.CidadeDoRecebedor), await FeriadosAsync(ct),
+            new(c.RazaoSocial, c.NomeDaClinica, c.DocumentoDoRecebedor, c.EnderecoNoRecibo, c.TelefoneDaClinica));
     }
+
+    private EstadoDoEmail Email()
+    {
+        var modo = Enum.TryParse<ModoDoEmail>(servidor["Email:Modo"], true, out var m) ? m : ModoDoEmail.Desligado;
+        var temChave = !string.IsNullOrWhiteSpace(servidor["Email:Resend:ChaveApi"]);
+        var remetente = servidor["Email:Remetente"];
+        var temRemetente = !string.IsNullOrWhiteSpace(remetente);
+        List<RequisitoDoEmail> para =
+        [
+            new("Conta no Resend", "contratação pelo dono", temChave ? SituacaoDoRequisito.Pronto : SituacaoDoRequisito.Falta),
+            new("Domínio de envio verificado", "registros SPF e DKIM no DNS do domínio da clínica; conferido no painel do Resend", SituacaoDoRequisito.NaoVerificado),
+            new("Chave de API guardada no cofre", "variável Email__Resend__ChaveApi no servidor; nunca em tela ou planilha", temChave ? SituacaoDoRequisito.Pronto : SituacaoDoRequisito.Falta),
+            new("Remetente", "variável Email__Remetente, ex.: financeiro@ (domínio da clínica)", temRemetente ? SituacaoDoRequisito.Pronto : SituacaoDoRequisito.Falta),
+        ];
+        return new(modo, modo == ModoDoEmail.Resend && temChave && temRemetente, remetente, para);
+    }
+
+    private async Task<IReadOnlyList<FeriadoNaTela>> FeriadosAsync(CancellationToken ct)
+    {
+        var hoje = relogio.Hoje;
+        var nacionais = servicos.GetService(typeof(ICalendarioDeDiasUteis)) is ICalendarioDeDiasUteis cal
+            ? new[] { hoje.Year, hoje.Year + 1 }.SelectMany(cal.FeriadosDoAno).Where(f => f.Nacional).Select(f => new FeriadoNaTela(null, f.Data, f.Nome, TipoDeFeriado.Nacional))
+            : [];
+        var locais = (await feriadosLocais.ListarAsync(null, ct)).Select(f => new FeriadoNaTela(f.Id, f.Data, f.Nome,
+            f.Abrangencia == Dominio.Financeiro.AbrangenciaDoFeriado.Estadual ? TipoDeFeriado.Estadual : TipoDeFeriado.Municipal));
+        return nacionais.Concat(locais).Where(f => f.Data >= hoje && f.Data < hoje.AddYears(1)).OrderBy(f => f.Data).ToList();
+    }
+
+    /// <summary>Salvar a configuração reescreve todos os campos: o que esta tela não mexe vai como está.</summary>
+    private static DadosDaConfiguracaoDoFinanceiro Com(ConfiguracaoDoFinanceiroVista c, ChavePixDaClinica? pix = null, DadosDaClinica? clinica = null) => new(
+        c.LimiteDeAprovacao, pix is null ? c.ChavePix : pix.Chave, pix is null ? c.NomeDoRecebedor : pix.NomeDoRecebedor, pix is null ? c.CidadeDoRecebedor : pix.Cidade,
+        clinica is null ? c.DocumentoDoRecebedor : clinica.Cnpj, clinica is null ? c.EnderecoNoRecibo : clinica.Endereco,
+        c.ToleranciaDeDiasNaConciliacao, c.HorizonteDeRecorrenciaEmMeses, c.LimitesDasFaixasDeAtraso,
+        clinica is null ? c.NomeDaClinica : clinica.NomeDeExibicao, clinica is null ? c.RazaoSocial : clinica.RazaoSocial, clinica is null ? c.TelefoneDaClinica : clinica.Telefone);
+
+    private static string? Limpo(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
 
     public async Task<ResultadoDaAcao> SalvarPixAsync(ChavePixDaClinica pix, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(pix);
         var c = await configuracao.ObterAsync(ct);
-        var r = await configuracao.SalvarAsync(new DadosDaConfiguracaoDoFinanceiro(c.LimiteDeAprovacao, pix.Chave, pix.NomeDoRecebedor, pix.Cidade, c.DocumentoDoRecebedor,
-            c.EnderecoNoRecibo, c.ToleranciaDeDiasNaConciliacao, c.HorizonteDeRecorrenciaEmMeses, c.LimitesDasFaixasDeAtraso), ct);
+        var r = await configuracao.SalvarAsync(Com(c, pix: new(Limpo(pix.Chave), Limpo(pix.NomeDoRecebedor), Limpo(pix.Cidade))), ct);
         return Traducao.Acao(r, "Chave PIX salva. Os próximos recibos já saem com ela.",
             new Dictionary<string, string> { ["ChavePix"] = "Chave", ["CidadeDoRecebedor"] = "Cidade" });
     }
 
-    public Task<ResultadoDaAcao> AdicionarFeriadoAsync(DateOnly? data, string? nome, CancellationToken ct = default)
-        => Task.FromResult(ResultadoDaAcao.Recusado("O cadastro de feriados municipais ainda não está disponível nesta versão."));
+    public async Task<ResultadoDaAcao> SalvarClinicaAsync(DadosDaClinica clinica, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(clinica);
+        var c = await configuracao.ObterAsync(ct);
+        var limpo = new DadosDaClinica(Limpo(clinica.RazaoSocial), Limpo(clinica.NomeDeExibicao), Limpo(clinica.Cnpj), Limpo(clinica.Endereco), Limpo(clinica.Telefone));
+        var r = await configuracao.SalvarAsync(Com(c, clinica: limpo), ct);
+        return Traducao.Acao(r, "Dados da clínica salvos. Menu, recibos e mensagens já usam os novos.",
+            new Dictionary<string, string>
+            {
+                ["DocumentoDoRecebedor"] = "Cnpj", ["EnderecoNoRecibo"] = "Endereco", ["NomeDaClinica"] = "NomeDeExibicao", ["TelefoneDaClinica"] = "Telefone",
+            });
+    }
 
-    public Task<ResultadoDaAcao> RemoverFeriadoAsync(Guid id, CancellationToken ct = default)
-        => Task.FromResult(ResultadoDaAcao.Recusado("O cadastro de feriados municipais ainda não está disponível nesta versão."));
+    public async Task<ResultadoDaAcao> AdicionarFeriadoAsync(DateOnly? data, string? nome, TipoDeFeriado? tipo, CancellationToken ct = default)
+    {
+        if (Traducao.Faltando((data is null, "Data", "Informe a data."), (string.IsNullOrWhiteSpace(nome), "Nome", "Informe o nome do feriado."),
+                (tipo is null or TipoDeFeriado.Nacional, "Tipo", "Escolha estadual ou municipal; os nacionais já vêm da lista oficial.")) is { } falta)
+            return falta;
+        var abrangencia = tipo == TipoDeFeriado.Estadual ? Dominio.Financeiro.AbrangenciaDoFeriado.Estadual : Dominio.Financeiro.AbrangenciaDoFeriado.Municipal;
+        var r = await feriadosLocais.IncluirAsync(new(data!.Value, nome!.Trim(), abrangencia), ct);
+        return Traducao.Acao(r, "Feriado salvo. Vencimentos e envios nesse dia passam para o próximo dia útil.", new Dictionary<string, string> { ["data"] = "Data", ["nome"] = "Nome" });
+    }
+
+    public async Task<ResultadoDaAcao> RemoverFeriadoAsync(Guid id, CancellationToken ct = default)
+        => Traducao.Acao(await feriadosLocais.RemoverAsync(id, ct), "Feriado removido.");
 }

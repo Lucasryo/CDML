@@ -311,6 +311,22 @@ public class FluxosDasTelasTests : ContextoDasTelas
     }
 
     [Fact]
+    public void Dados_da_clinica_com_CNPJ_incompleto_e_recusado_no_campo_e_o_modo_do_email_so_se_le()
+    {
+        NavegarPara("configuracao/integracoes?aba=clinica");
+        var t = RenderComponent<CDML.Web.Telas.Configuracao.Integracoes>();
+        Esperar(t, () => t.FindAll("#cl-cnpj").Count == 1);
+        t.Find("#cl-cnpj").Input("12.345");
+        t.Find("[data-acao=salvar-clinica]").Click();
+        Esperar(t, () => t.FindAll("#cl-cnpj-erro").Count == 1);
+        t.Find("#cl-cnpj-erro").TextContent.Should().Contain("14 números");
+
+        t.FindAll("#aba-email, .segmento").First(b => b.TextContent.Contains("E-mail", StringComparison.Ordinal)).Click();
+        Esperar(t, () => t.FindAll("[data-modo-email] input").Count == 3);
+        t.FindAll("[data-modo-email] input").Should().OnlyContain(i => i.HasAttribute("disabled"), "o modo muda no servidor, não na tela");
+    }
+
+    [Fact]
     public void Fechar_o_mes_com_pendencia_e_recusado_e_o_mes_continua_aberto()
     {
         var t = RenderComponent<TelaDoFechamento>();

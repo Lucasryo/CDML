@@ -219,8 +219,14 @@ public sealed class IntegracoesDaPrevia(BancoDaPrevia b) : IIntegracoesDaClinica
     {
         await Espera.Curta(ct);
         lock (b.Trava)
-            return new(new(false, null, ["Chave do serviço de e-mail (variável Email__Resend__ChaveApi no servidor)", "Endereço do remetente (variável Email__Remetente)", "Domínio do remetente verificado no serviço de e-mail"]),
-                b.Pix, b.Feriados.OrderBy(f => f.Data).ToList(), "São Paulo");
+            return new(new(ModoDoEmail.Desligado, false, null,
+                [
+                    new("Conta no Resend", "contratação pelo dono", SituacaoDoRequisito.Falta),
+                    new("Domínio de envio verificado", "registros SPF e DKIM no DNS do domínio da clínica; conferido no painel do Resend", SituacaoDoRequisito.NaoVerificado),
+                    new("Chave de API guardada no cofre", "variável Email__Resend__ChaveApi no servidor; nunca em tela ou planilha", SituacaoDoRequisito.Falta),
+                    new("Remetente", "variável Email__Remetente, ex.: financeiro@ (domínio da clínica)", SituacaoDoRequisito.Falta),
+                ]),
+                b.Pix, b.Feriados.OrderBy(f => f.Data).ToList(), b.Clinica);
     }
 
     public async Task<ResultadoDaAcao> SalvarPixAsync(ChavePixDaClinica pix, CancellationToken ct = default)
@@ -236,15 +242,32 @@ public sealed class IntegracoesDaPrevia(BancoDaPrevia b) : IIntegracoesDaClinica
         return ResultadoDaAcao.Feito("Chave PIX salva. Os próximos recibos já saem com ela.");
     }
 
-    public async Task<ResultadoDaAcao> AdicionarFeriadoAsync(DateOnly? data, string? nome, CancellationToken ct = default)
+    public async Task<ResultadoDaAcao> SalvarClinicaAsync(DadosDaClinica clinica, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(clinica);
+        await Espera.Curta(ct);
+        var e = new Dictionary<string, string>();
+        if (string.IsNullOrWhiteSpace(clinica.NomeDeExibicao)) e[nameof(clinica.NomeDeExibicao)] = "Informe o nome que aparece no menu, nos recibos e nas mensagens.";
+        if (clinica.Cnpj is { Length: > 0 } cnpj && cnpj.Count(char.IsDigit) != 14) e[nameof(clinica.Cnpj)] = "O CNPJ tem 14 números.";
+        if (e.Count > 0) return ResultadoDaAcao.Recusado("Nada foi salvo.", e);
+        lock (b.Trava) b.Clinica = clinica;
+        return ResultadoDaAcao.Feito("Dados da clínica salvos. Menu, recibos e mensagens já usam os novos.");
+    }
+
+    public async Task<ResultadoDaAcao> AdicionarFeriadoAsync(DateOnly? data, string? nome, TipoDeFeriado? tipo, CancellationToken ct = default)
     {
         await Espera.Curta(ct);
         var e = new Dictionary<string, string>();
         if (data is null) e["Data"] = "Informe a data.";
         if (string.IsNullOrWhiteSpace(nome)) e["Nome"] = "Informe o nome do feriado.";
+        if (tipo is null or TipoDeFeriado.Nacional) e["Tipo"] = "Escolha estadual ou municipal; os nacionais já vêm da lista oficial.";
         if (e.Count > 0) return ResultadoDaAcao.Recusado("Nada foi salvo.", e);
-        lock (b.Trava) b.Feriados.Add(new(Guid.NewGuid(), data!.Value, nome!.Trim()));
-        return ResultadoDaAcao.Feito("Feriado salvo. Vencimentos nesse dia passam para o próximo dia útil.");
+        lock (b.Trava)
+        {
+            if (b.Feriados.Any(f => f.Data == data)) return ResultadoDaAcao.Recusado("Nada foi salvo.", new Dictionary<string, string> { ["Data"] = "Já há um feriado nessa data." });
+            b.Feriados.Add(new(Guid.NewGuid(), data!.Value, nome!.Trim(), tipo!.Value));
+        }
+        return ResultadoDaAcao.Feito("Feriado salvo. Vencimentos e envios nesse dia passam para o próximo dia útil.");
     }
 
     public async Task<ResultadoDaAcao> RemoverFeriadoAsync(Guid id, CancellationToken ct = default)
