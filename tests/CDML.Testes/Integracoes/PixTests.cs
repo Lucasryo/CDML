@@ -39,6 +39,30 @@ public class PixTests
         payload.Should().Be(ExemploEstaticoDoManualDoPix);
     }
 
+    [Theory]
+    [InlineData("00020101021226700014br.gov.bcb.pix2548pix.example.com/8b3da2f39a4140d1a91abd93113bd4415204000053039865802BR5913Fulano de Tal6008BRASILIA62070503***630464E4")]
+    [InlineData("00020126400014br.gov.bcb.pix0118fulano@example.com5204000053039865802BR5913FULANO DE TAL6009SAO PAULO62070503***63049F63")]
+    public void Crc_confere_com_os_demais_exemplos_conferidos_pelo_Radar(string payload)
+    {
+        Crc16.Calcular(payload[..^4]).Should().Be(payload[^4..]);
+        CrcIndependente(payload[..^4]).Should().Be(payload[^4..]);
+    }
+
+    [Fact]
+    public void Vetor_padrao_do_CRC16_CCITT_FALSE()
+    {
+        Crc16.Calcular("123456789").Should().Be("29B1");
+    }
+
+    [Fact]
+    public void Reproduz_os_exemplos_com_email_e_com_valor_e_txid()
+    {
+        GeradorDePixEstatico.MontarPayload(new CobrancaPix("fulano@example.com", "FULANO DE TAL", "SAO PAULO", null, "", null))
+            .Should().Be("00020126400014br.gov.bcb.pix0118fulano@example.com5204000053039865802BR5913FULANO DE TAL6009SAO PAULO62070503***63049F63");
+        GeradorDePixEstatico.MontarPayload(new CobrancaPix("00000000-0000-4000-8000-000000000000", "FULANO DE TAL", "SAO PAULO", 10.50m, "PEDIDO123", null))
+            .Should().Be("00020126580014br.gov.bcb.pix013600000000-0000-4000-8000-000000000000520400005303986540510.505802BR5913FULANO DE TAL6009SAO PAULO62130509PEDIDO12363041174");
+    }
+
     [Fact]
     public void Payload_com_valor_mensagem_e_identificador_tem_os_campos_certos_e_crc_conferido()
     {

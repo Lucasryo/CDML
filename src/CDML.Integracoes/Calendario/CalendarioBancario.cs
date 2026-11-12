@@ -4,11 +4,12 @@ using CDML.Aplicacao.Portas;
 namespace CDML.Integracoes.Calendario;
 
 /// <summary>
-/// Calendário bancário brasileiro: é o que vale para vencimento. Sábado, domingo, feriado nacional,
-/// segunda e terça de Carnaval, Corpus Christi e o último dia do ano (sem expediente bancário ao
-/// público) não são dias úteis. Quarta-feira de Cinzas é dia útil: os bancos abrem às 12h e o que
-/// vence nela vence nela. Feriados estaduais e municipais vêm de <see cref="IFeriadosLocais"/>.
-/// Tudo é calculado aqui, sem internet.
+/// Calendário bancário brasileiro (Resolução CMN 4.880/2020, art. 6º): é o que vale para
+/// vencimento. Sábado, domingo, feriado nacional, segunda e terça de Carnaval e Corpus Christi não
+/// são dias úteis. Quarta-feira de Cinzas e 24/12 são dias úteis com horário especial (art. 2º); o
+/// último dia útil do ano é dia útil para compensação, só sem atendimento ao público (art. 3º).
+/// Feriados estaduais e municipais vêm de <see cref="IFeriadosLocais"/>. Tudo é calculado aqui,
+/// sem internet; as datas de 2025 e 2026 conferem com a lista da FEBRABAN.
 /// </summary>
 public sealed class CalendarioBancario : ICalendarioDeDiasUteis
 {
@@ -124,7 +125,6 @@ public sealed class CalendarioBancario : ICalendarioDeDiasUteis
             new(new DateOnly(ano, 11, 2), "Finados", true),
             new(new DateOnly(ano, 11, 15), "Proclamação da República", true),
             new(new DateOnly(ano, 12, 25), "Natal", true),
-            new(new DateOnly(ano, 12, 31), "Último dia do ano (sem expediente bancário ao público)", true),
         };
 
         if (ano >= PrimeiroAnoDaConscienciaNegra)

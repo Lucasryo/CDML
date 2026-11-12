@@ -30,7 +30,7 @@ public class CalendarioBancarioTests
         datas.Should().Equal(
             D(2026, 1, 1), D(2026, 2, 16), D(2026, 2, 17), D(2026, 4, 3), D(2026, 4, 21), D(2026, 5, 1),
             D(2026, 6, 4), D(2026, 9, 7), D(2026, 10, 12), D(2026, 11, 2), D(2026, 11, 15), D(2026, 11, 20),
-            D(2026, 12, 25), D(2026, 12, 31));
+            D(2026, 12, 25));
         Calendario.FeriadosDoAno(2026).Should().OnlyContain(f => f.Nacional);
     }
 
@@ -54,12 +54,15 @@ public class CalendarioBancarioTests
     }
 
     [Fact]
-    public void Virada_de_ano_pula_o_ultimo_dia_do_ano_o_primeiro_e_o_fim_de_semana()
+    public void Virada_de_ano_pula_o_primeiro_do_ano_e_o_fim_de_semana_e_31_12_e_util()
     {
-        Calendario.ProximoDiaUtil(D(2026, 12, 31)).Should().Be(D(2027, 1, 4));
+        Calendario.EhDiaUtil(D(2026, 12, 24)).Should().BeTrue("24/12 tem só horário especial (Res. CMN 4.880, art. 2º)");
+        Calendario.EhDiaUtil(D(2026, 12, 31)).Should().BeTrue("o último dia útil do ano vale para compensação (art. 3º)");
+        Calendario.SomarDiasUteis(D(2026, 12, 31), 1).Should().Be(D(2027, 1, 4));
+        Calendario.ProximoDiaUtil(D(2027, 1, 1)).Should().Be(D(2027, 1, 4));
         Calendario.SomarDiasUteis(D(2025, 12, 24), 3).Should().Be(D(2025, 12, 30), "25 e o fim de semana não contam");
-        Calendario.SomarDiasUteis(D(2025, 12, 30), 1).Should().Be(D(2026, 1, 2));
-        Calendario.SomarDiasUteis(D(2026, 1, 2), -1).Should().Be(D(2025, 12, 30));
+        Calendario.SomarDiasUteis(D(2025, 12, 31), 1).Should().Be(D(2026, 1, 2));
+        Calendario.SomarDiasUteis(D(2026, 1, 2), -1).Should().Be(D(2025, 12, 31));
     }
 
     [Fact]
