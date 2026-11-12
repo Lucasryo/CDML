@@ -1,3 +1,4 @@
+using CDML.Web;
 using System.Net;
 using System.Text.RegularExpressions;
 using CDML.Aplicacao.Acesso;
@@ -58,6 +59,7 @@ public sealed partial class HospedeiroDeTeste : IAsyncDisposable
         construtor.Services.AddInfraestrutura(construtor.Configuration);
         construtor.Services.AddRazorComponents().AddInteractiveServerComponents();
         construtor.Services.AddAcesso(construtor.Configuration, construtor.Environment);
+        construtor.Services.AddTelas();
         construtor.Services.AddSingleton<IRelogio>(_ => relogio!);
         construtor.Services.AddSingleton<IHashDeSenha>(new HashDeSenhaPbkdf2(1_000));
 

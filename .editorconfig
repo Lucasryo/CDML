@@ -18,3 +18,7 @@ dotnet_sort_system_directives_first = true
 # Testes: nomes de teste são frases em português com sublinhado ("Baixa_parcial_mantem_o_saldo").
 [tests/**.cs]
 dotnet_diagnostic.CA1707.severity = none
+
+# Migrações são geradas pelo dotnet ef: código gerado, fora das análises de estilo.
+[src/CDML.Infraestrutura/Persistencia/Migracoes/**.cs]
+generated_code = true

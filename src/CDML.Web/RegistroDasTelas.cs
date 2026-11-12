@@ -5,8 +5,6 @@ using CDML.Web.Moldura;
 using CDML.Web.Previa;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
-[assembly: HostingStartup(typeof(CDML.Web.InicioDasTelas))]
-
 namespace CDML.Web;
 
 /// <summary>Registro do que é das telas (diálogos, notificações) e, só na prévia, dos serviços falsos com dados fictícios.</summary>
@@ -40,23 +38,5 @@ public static class RegistroDasTelas
         servicos.AddScoped<IReguaDeCobranca, ReguaDaPrevia>();
         servicos.TryAddSingleton<IGeradorDePix, PixDaPrevia>();
         return servicos;
-    }
-}
-
-/// <summary>
-/// Liga as telas sem mexer no Program.cs (que é de quem integra): o ASP.NET carrega este início
-/// porque ele está no próprio assembly da aplicação. Quem integra pode trocar por chamadas explícitas
-/// a AddTelas/AddPreviaDasTelas no Program.cs.
-/// </summary>
-public sealed class InicioDasTelas : IHostingStartup
-{
-    public void Configure(IWebHostBuilder builder)
-    {
-        ArgumentNullException.ThrowIfNull(builder);
-        builder.ConfigureServices((contexto, servicos) =>
-        {
-            servicos.AddTelas();
-            if (contexto.Configuration.GetValue<bool>(RegistroDasTelas.ChaveDaPrevia)) servicos.AddPreviaDasTelas();
-        });
     }
 }

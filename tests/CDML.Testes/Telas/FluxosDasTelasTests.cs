@@ -217,7 +217,7 @@ public class FluxosDasTelasTests : ContextoDasTelas
     public void Previa_do_modelo_troca_as_variaveis_enquanto_se_digita()
     {
         NavegarPara("cobranca?aba=regua");
-        var t = RenderComponent<Cobranca>();
+        var t = RenderComponent<CDML.Web.Telas.Financeiro.Cobranca>();
         Esperar(t, () => t.FindAll("[data-acao=editar-modelo]").Count > 0);
         t.FindAll("[data-acao=editar-modelo]")[0].Click();
 
@@ -229,7 +229,7 @@ public class FluxosDasTelasTests : ContextoDasTelas
     public void Tarefa_de_WhatsApp_marcada_como_enviada_sai_da_lista_de_pendentes()
     {
         NavegarPara("cobranca?aba=tarefas");
-        var t = RenderComponent<Cobranca>();
+        var t = RenderComponent<CDML.Web.Telas.Financeiro.Cobranca>();
         Esperar(t, () => t.FindAll("[data-acao=marcar-enviada]").Count == 2);
         t.FindAll("[data-acao=marcar-enviada]")[0].Click();
         Esperar(t, () => t.FindAll("[data-acao=marcar-enviada]").Count == 1);
