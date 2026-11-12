@@ -118,6 +118,27 @@ public sealed class ServicoDeConciliacao(
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
         }, ct);
 
+    public Task<Resultado> ConfirmarParELembrarAsync(Guid linhaId, IReadOnlyList<Guid> movimentoIds, CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDoFinanceiro.Conciliar, async () =>
+        {
+            ArgumentNullException.ThrowIfNull(movimentoIds);
+            var linha = await LinhaSemParAsync(linhaId, ct).ConfigureAwait(false);
+            await CasarAsync(linha, movimentoIds, ct).ConfigureAwait(false);
+
+            // Aprende o que os lançamentos casados têm em comum: a categoria (do título, ou da tarifa) e a contraparte.
+            var ids = movimentoIds.Distinct().ToList();
+            var casados = await Dados.ListarAsync(
+                Dados.Ler<Movimento>().Where(m => ids.Contains(m.Id))
+                    .Select(m => new { m.ContraparteId, Categoria = m.CategoriaId ?? Dados.Ler<Titulo>().Where(t => t.Id == m.TituloId).Select(t => (Guid?)t.CategoriaId).FirstOrDefault() }),
+                ct).ConfigureAwait(false);
+            var categorias = casados.Select(c => c.Categoria).Distinct().ToList();
+            var contrapartes = casados.Select(c => c.ContraparteId).Distinct().ToList();
+            var semIdentificacao = await IdDaContraparteSemIdentificacaoAsync(ct).ConfigureAwait(false);
+            var contraparte = contrapartes.Count == 1 && contrapartes[0] != semIdentificacao ? contrapartes[0] : null;
+            await AprenderAsync(linha, categorias.Count == 1 ? categorias[0] : null, contraparte, ct).ConfigureAwait(false);
+            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+        }, ct);
+
     public Task<Resultado<int>> ConfirmarSugeridasAsync(Guid contaFinanceiraId, CancellationToken ct = default) =>
         ExecutarAsync(PermissoesDoFinanceiro.Conciliar, async () =>
         {
@@ -170,6 +191,15 @@ public sealed class ServicoDeConciliacao(
         ExecutarAsync(PermissoesDoFinanceiro.Conciliar, async () =>
         {
             ArgumentNullException.ThrowIfNull(lancamento);
+
+            // À vista sem contraparte: vai para o cadastro "Sem identificação (extrato)". Resolvido antes
+            // de carregar a linha, porque criar o cadastro grava (e um salvamento recomeça o rastreamento).
+            Guid? semIdentificacao = null;
+            if (lancamento.Como == ComoLancarALinha.AVista && lancamento.ContraparteId is null)
+            {
+                semIdentificacao = await ContraparteSemIdentificacaoAsync(ct).ConfigureAwait(false);
+            }
+
             var linha = await LinhaSemParAsync(lancamento.LinhaId, ct).ConfigureAwait(false);
             var valor = Math.Abs(linha.Valor);
             var entra = linha.Valor > 0;
@@ -178,11 +208,7 @@ public sealed class ServicoDeConciliacao(
             switch (lancamento.Como)
             {
                 case ComoLancarALinha.AVista:
-                    if (lancamento.ContraparteId is not { } contraparte)
-                    {
-                        throw new RegraVioladaException(entra ? "Escolha de quem veio o dinheiro." : "Escolha para quem foi o dinheiro.", "contraparte");
-                    }
-
+                    var contraparte = lancamento.ContraparteId ?? semIdentificacao!.Value;
                     if (lancamento.CategoriaId is not { } categoria)
                     {
                         throw new RegraVioladaException("Escolha a categoria do plano de contas.", "categoria");
@@ -241,7 +267,8 @@ public sealed class ServicoDeConciliacao(
             linha.MarcarConciliada(Autor, Agora);
             if (lancamento.Aprender && lancamento.Como != ComoLancarALinha.Transferencia)
             {
-                await AprenderAsync(linha, categoriaAprendida, lancamento.ContraparteId ?? movimento.ContraparteId, ct).ConfigureAwait(false);
+                var contraparteAprendida = lancamento.ContraparteId ?? movimento.ContraparteId;
+                await AprenderAsync(linha, categoriaAprendida, contraparteAprendida == semIdentificacao ? null : contraparteAprendida, ct).ConfigureAwait(false);
             }
 
             Auditar("conciliacao.lancada", nameof(LinhaDoExtrato), linha.Id, $"Lançado a partir do extrato e conciliado: {linha.Descricao}, {Moeda(linha.Valor)} em {linha.Data:dd/MM/yyyy}");
@@ -295,6 +322,36 @@ public sealed class ServicoDeConciliacao(
         }, ct);
 
     // ───────────── Peças internas ─────────────
+
+    /// <summary>Nome do cadastro que recebe lançamento à vista do extrato sem contraparte informada.</summary>
+    public const string NomeDaContraparteSemIdentificacao = "Sem identificação (extrato)";
+
+    private Task<Guid?> IdDaContraparteSemIdentificacaoAsync(CancellationToken ct) =>
+        Dados.PrimeiroAsync(Dados.Ler<Contraparte>().Where(c => c.Tipo == TipoDeContraparte.Outro && c.Nome == NomeDaContraparteSemIdentificacao).Select(c => (Guid?)c.Id), ct);
+
+    /// <summary>O cadastro "Sem identificação (extrato)", criado na primeira vez (sem documento nem contato: não recebe cobrança).</summary>
+    private async Task<Guid> ContraparteSemIdentificacaoAsync(CancellationToken ct)
+    {
+        if (await IdDaContraparteSemIdentificacaoAsync(ct).ConfigureAwait(false) is { } id)
+        {
+            return id;
+        }
+
+        var nova = Contraparte.Criar(TipoDeContraparte.Outro, NomeDaContraparteSemIdentificacao, null, Agora);
+        nova.DefinirObservacao("Criado pela conciliação para lançamentos do extrato sem contraparte. Reclassifique quando souber de quem é.");
+        Dados.Adicionar(nova);
+        Auditar("contraparte.criada", nameof(Contraparte), nova.Id, $"Cadastro {NomeDaContraparteSemIdentificacao} criado pela conciliação");
+        try
+        {
+            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+            return nova.Id;
+        }
+        catch (RegistroRepetidoException)
+        {
+            Dados.Descartar();
+            return await IdDaContraparteSemIdentificacaoAsync(ct).ConfigureAwait(false) ?? throw new RegraVioladaException("Não consegui criar o cadastro sem identificação: tente de novo.");
+        }
+    }
 
     private async Task<ContaFinanceira> ContaDoExtratoAsync(Guid contaId, CancellationToken ct)
     {

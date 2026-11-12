@@ -53,22 +53,22 @@ public sealed class ConsultasDoFinanceiro(IDadosDoFinanceiro dados, IUsuarioAtua
         }
 
         var pendencias = await PendenciasAsync(config, pagarVencido, receberVencido, ct).ConfigureAwait(false);
-        string? proximo = null;
+        PassoSeguinte? passo = null;
         if (contas.Count == 0)
         {
-            proximo = "Cadastre as contas bancárias e o caixa para começar a registrar recebimentos e pagamentos.";
+            passo = new PassoSeguinte(TiposDePendencia.CadastrarContas, "Cadastre as contas bancárias e o caixa para começar a registrar recebimentos e pagamentos.", "Cadastrar contas");
         }
         else if (!await Dados.ExisteAsync(Dados.Ler<Categoria>(), ct).ConfigureAwait(false))
         {
-            proximo = "Crie o plano de contas inicial: é ele que organiza o resultado do mês.";
+            passo = new PassoSeguinte(TiposDePendencia.CriarPlanoDeContas, "Crie o plano de contas inicial: é ele que organiza o resultado do mês.", "Criar plano de contas");
         }
         else if (pendencias.Count > 0)
         {
-            proximo = pendencias[0].Frase;
+            passo = new PassoSeguinte(pendencias[0].Tipo, pendencias[0].Frase, pendencias[0].Acao, pendencias[0].ReferenciaId);
         }
 
         return new PainelFinanceiro(hoje, receberVencido, receberHoje, pagarHoje, pagarVencido, contas.Sum(c => c.Saldo), contas, conferidoAte,
-            entradas, saidas, entradas - saidas, previstoNoMes, diaADia, topConvenios, pendencias, proximo);
+            entradas, saidas, entradas - saidas, previstoNoMes, diaADia, topConvenios, pendencias, passo?.Frase, passo);
     }
 
     public async Task<ListaDeTitulos> ListarTitulosAsync(FiltroDeTitulos filtro, CancellationToken ct = default)
@@ -308,10 +308,10 @@ public sealed class ConsultasDoFinanceiro(IDadosDoFinanceiro dados, IUsuarioAtua
         var hoje = Hoje;
         var lista = new List<Pendencia>();
         var caixas = await Dados.ListarAsync(Dados.Ler<SessaoDeCaixa>().Where(s => s.FechadaEm == null && s.DataDeAbertura < hoje).Select(s => new { s.Id, s.OperadorNome, s.DataDeAbertura }), ct).ConfigureAwait(false);
-        lista.AddRange(caixas.Select(c => new Pendencia("caixa-aberto", "Caixa", $"Caixa de {c.OperadorNome} aberto desde {c.DataDeAbertura:dd/MM}: feche com a contagem.", null, c.DataDeAbertura, "Fechar caixa", c.Id)));
+        lista.AddRange(caixas.Select(c => new Pendencia(TiposDePendencia.CaixaAberto, "Caixa", $"Caixa de {c.OperadorNome} aberto desde {c.DataDeAbertura:dd/MM}: feche com a contagem.", null, c.DataDeAbertura, "Fechar caixa", c.Id)));
         if (pagarVencido.Quantidade > 0)
         {
-            lista.Add(new Pendencia("pagar-vencidas", "Vencidas", $"{pagarVencido.Quantidade} conta(s) a pagar vencida(s), a mais antiga em {pagarVencido.MaisAntigo:dd/MM}.", pagarVencido.Valor, pagarVencido.MaisAntigo, "Pagar"));
+            lista.Add(new Pendencia(TiposDePendencia.PagarVencidas, "Vencidas", $"{pagarVencido.Quantidade} conta(s) a pagar vencida(s), a mais antiga em {pagarVencido.MaisAntigo:dd/MM}.", pagarVencido.Valor, pagarVencido.MaisAntigo, "Pagar"));
         }
 
         if (config.LimiteDeAprovacao is { } teto)
@@ -321,7 +321,7 @@ public sealed class ConsultasDoFinanceiro(IDadosDoFinanceiro dados, IUsuarioAtua
                 .GroupBy(_ => 1).Select(g => new { Qtd = g.Count(), Valor = g.Sum(p => p.Valor), Min = g.Min(p => p.Vencimento) }), ct).ConfigureAwait(false);
             if (aguardando is not null)
             {
-                lista.Add(new Pendencia("aprovar", "Aprovação", $"{aguardando.Qtd} pagamento(s) acima de {Moeda(teto)} aguardam a aprovação do gestor.", aguardando.Valor, aguardando.Min, "Aprovar"));
+                lista.Add(new Pendencia(TiposDePendencia.Aprovar, "Aprovação", $"{aguardando.Qtd} pagamento(s) acima de {Moeda(teto)} aguardam a aprovação do gestor.", aguardando.Valor, aguardando.Min, "Aprovar"));
             }
         }
 
@@ -329,12 +329,12 @@ public sealed class ConsultasDoFinanceiro(IDadosDoFinanceiro dados, IUsuarioAtua
             .GroupBy(_ => 1).Select(g => new { Qtd = g.Count(), Max = g.Max(l => l.Data) }), ct).ConfigureAwait(false);
         if (semPar is not null)
         {
-            lista.Add(new Pendencia("conciliar", "Extrato", $"{semPar.Qtd} linha(s) do extrato sem lançamento correspondente.", null, semPar.Max, "Conciliar"));
+            lista.Add(new Pendencia(TiposDePendencia.Conciliar, "Extrato", $"{semPar.Qtd} linha(s) do extrato sem lançamento correspondente.", null, semPar.Max, "Conciliar"));
         }
 
         if (receberVencido.Quantidade > 0)
         {
-            lista.Add(new Pendencia("receber-vencidas", "Atrasado", $"{receberVencido.Quantidade} conta(s) a receber vencida(s), a mais antiga em {receberVencido.MaisAntigo:dd/MM}.", receberVencido.Valor, receberVencido.MaisAntigo, "Cobrar"));
+            lista.Add(new Pendencia(TiposDePendencia.ReceberVencidas, "Atrasado", $"{receberVencido.Quantidade} conta(s) a receber vencida(s), a mais antiga em {receberVencido.MaisAntigo:dd/MM}.", receberVencido.Valor, receberVencido.MaisAntigo, "Cobrar"));
         }
 
         var mesPassado = new DateOnly(hoje.Year, hoje.Month, 1).AddMonths(-1);
@@ -343,12 +343,12 @@ public sealed class ConsultasDoFinanceiro(IDadosDoFinanceiro dados, IUsuarioAtua
             && await Dados.ExisteAsync(Dados.Ler<Movimento>().Where(m => m.Data >= mesPassado && m.Data <= fimMesPassado), ct).ConfigureAwait(false)
             && !await Dados.ExisteAsync(Dados.Ler<FechamentoDeMes>().Where(f => f.Ano == mesPassado.Year && f.Mes == mesPassado.Month && f.ReabertoEm == null), ct).ConfigureAwait(false))
         {
-            lista.Add(new Pendencia("fechar-mes", "Fechamento", $"{GuardiaoDoPeriodo.NomeDoMes(mesPassado.Year, mesPassado.Month)} ainda está aberto: confira e feche o mês.", null, fimMesPassado, "Fechar o mês"));
+            lista.Add(new Pendencia(TiposDePendencia.FecharMes, "Fechamento", $"{GuardiaoDoPeriodo.NomeDoMes(mesPassado.Year, mesPassado.Month)} ainda está aberto: confira e feche o mês.", null, fimMesPassado, "Fechar o mês"));
         }
 
         if (!config.PixConfigurado)
         {
-            lista.Add(new Pendencia("configurar-pix", "Configuração", "A chave PIX da clínica não está configurada: o recibo sai sem PIX copia e cola.", null, null, "Configurar"));
+            lista.Add(new Pendencia(TiposDePendencia.ConfigurarPix, "Configuração", "A chave PIX da clínica não está configurada: o recibo sai sem PIX copia e cola.", null, null, "Configurar"));
         }
 
         return lista;

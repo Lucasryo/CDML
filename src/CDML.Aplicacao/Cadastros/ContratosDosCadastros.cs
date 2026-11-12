@@ -30,8 +30,10 @@ public sealed record DadosDaContaFinanceira(
     DateOnly DataDoSaldoInicial,
     int? DiaDeVencimentoDaFatura);
 
+/// <summary>Código vazio: o motor gera (próximo número dentro do grupo, como "7.05"; grupo novo, "10").</summary>
 public sealed record DadosDaCategoria(string Codigo, string Nome, NaturezaDaCategoria Natureza, Guid? PaiId, bool AceitaLancamento);
 
+/// <summary>Código vazio: o motor gera ("CC01", "CC02"…). Ao alterar, código vazio mantém o atual.</summary>
 public sealed record DadosDoCentroDeCusto(string Codigo, string Nome);
 
 public sealed record DadosDaFormaDePagamento(string Nome, TipoDeFormaDePagamento Tipo);

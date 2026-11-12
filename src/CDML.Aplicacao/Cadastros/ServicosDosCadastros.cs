@@ -285,7 +285,8 @@ public sealed class ServicoDeCadastrosFinanceiros(IDadosDoFinanceiro dados, IUsu
                 pai = await ObterAsync(Dados.Ler<Categoria>().Where(c => c.Id == paiId), "Grupo não encontrado.", "pai", ct).ConfigureAwait(false);
             }
 
-            var c = Categoria.Criar(dados.Codigo, dados.Nome, dados.Natureza, pai, dados.AceitaLancamento);
+            var codigo = string.IsNullOrWhiteSpace(dados.Codigo) ? await ProximoCodigoDeCategoriaAsync(pai, ct).ConfigureAwait(false) : dados.Codigo;
+            var c = Categoria.Criar(codigo, dados.Nome, dados.Natureza, pai, dados.AceitaLancamento);
             if (await Dados.ExisteAsync(Dados.Ler<Categoria>().Where(x => x.Codigo == c.Codigo), ct).ConfigureAwait(false))
             {
                 throw new RegraVioladaException($"Já existe uma categoria com o código {c.Codigo}.", "codigo");
@@ -348,7 +349,8 @@ public sealed class ServicoDeCadastrosFinanceiros(IDadosDoFinanceiro dados, IUsu
         ExecutarAsync(PermissoesDoFinanceiro.Configurar, async () =>
         {
             ArgumentNullException.ThrowIfNull(dados);
-            var c = CentroDeCusto.Criar(dados.Codigo, dados.Nome);
+            var codigo = string.IsNullOrWhiteSpace(dados.Codigo) ? await ProximoCodigoDeCentroAsync(ct).ConfigureAwait(false) : dados.Codigo;
+            var c = CentroDeCusto.Criar(codigo, dados.Nome);
             if (await Dados.ExisteAsync(Dados.Ler<CentroDeCusto>().Where(x => x.Codigo == c.Codigo), ct).ConfigureAwait(false))
             {
                 throw new RegraVioladaException($"Já existe um centro de custo com o código {c.Codigo}.", "codigo");
@@ -365,7 +367,7 @@ public sealed class ServicoDeCadastrosFinanceiros(IDadosDoFinanceiro dados, IUsu
         {
             ArgumentNullException.ThrowIfNull(dados);
             var c = await ObterAsync(Dados.Consultar<CentroDeCusto>().Where(x => x.Id == id), "Centro de custo não encontrado.", null, ct).ConfigureAwait(false);
-            c.Alterar(dados.Codigo, dados.Nome);
+            c.Alterar(string.IsNullOrWhiteSpace(dados.Codigo) ? c.Codigo : dados.Codigo, dados.Nome);
             Auditar("centro.alterado", nameof(CentroDeCusto), c.Id, $"Centro de custo {c.Codigo} {c.Nome}");
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
         }, ct);
@@ -437,5 +439,26 @@ public sealed class ServicoDeCadastrosFinanceiros(IDadosDoFinanceiro dados, IUsu
         }
 
         return await Dados.ListarAsync(q.OrderBy(c => c.Nome).Select(c => new ItemDeFormaDePagamento(c.Id, c.Nome, c.Tipo, c.Ativa)), ct).ConfigureAwait(false);
+    }
+
+    /// <summary>Próximo código: dentro do grupo, o maior filho + 1 com dois dígitos ("7.05"); sem grupo, o maior raiz + 1 ("10").</summary>
+    private async Task<string> ProximoCodigoDeCategoriaAsync(Categoria? pai, CancellationToken ct)
+    {
+        var paiId = pai?.Id;
+        var irmaos = await Dados.ListarAsync(Dados.Ler<Categoria>().Where(c => c.PaiId == paiId).Select(c => c.Codigo), ct).ConfigureAwait(false);
+        var maior = irmaos.Select(c => int.TryParse(c.Split('.')[^1], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var n) ? n : 0).DefaultIfEmpty(0).Max();
+        var proximo = maior + 1;
+        return pai is null
+            ? proximo.ToString(System.Globalization.CultureInfo.InvariantCulture)
+            : $"{pai.Codigo}.{proximo.ToString("00", System.Globalization.CultureInfo.InvariantCulture)}";
+    }
+
+    /// <summary>Próximo código de centro de custo: "CC" + o maior número já usado + 1, com dois dígitos ("CC03").</summary>
+    private async Task<string> ProximoCodigoDeCentroAsync(CancellationToken ct)
+    {
+        var codigos = await Dados.ListarAsync(Dados.Ler<CentroDeCusto>().Select(c => c.Codigo), ct).ConfigureAwait(false);
+        var maior = codigos.Where(c => c.StartsWith("CC", StringComparison.OrdinalIgnoreCase))
+            .Select(c => int.TryParse(c[2..], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var n) ? n : 0).DefaultIfEmpty(0).Max();
+        return "CC" + (maior + 1).ToString("00", System.Globalization.CultureInfo.InvariantCulture);
     }
 }

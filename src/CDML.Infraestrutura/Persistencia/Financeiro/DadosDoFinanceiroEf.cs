@@ -16,6 +16,9 @@ public sealed class DadosDoFinanceiroEf(BancoCdml banco) : IDadosDoFinanceiro
     public void Adicionar<T>(T entidade)
         where T : class => banco.Set<T>().Add(entidade);
 
+    public void Remover<T>(T entidade)
+        where T : class => banco.Set<T>().Remove(entidade);
+
     public Task<List<T>> ListarAsync<T>(IQueryable<T> consulta, CancellationToken ct = default) => consulta.ToListAsync(ct);
 
     public Task<T?> PrimeiroAsync<T>(IQueryable<T> consulta, CancellationToken ct = default) => consulta.FirstOrDefaultAsync(ct);
