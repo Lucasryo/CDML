@@ -18,8 +18,13 @@ public sealed class AcoesDaEquipe(
     IEnvioDeEmail email,
     ICalendarioDeDiasUteis calendario,
     IUsuarioAtual usuario,
-    IRelogio relogio)
+    IRelogio relogio,
+    IModoDoEmail? modoDoEmail = null)
 {
+    private const string SoEmArquivoNaoReenvia = "O e-mail está em modo arquivo (homologação): reenviar só gravaria outro arquivo, nada sairia ao paciente. Reenvie quando o e-mail for ligado de verdade.";
+
+    private bool SoEmArquivo => modoDoEmail is { EntregaDeVerdade: false };
+
     public Task<ResultadoDaCobranca> RegistrarPromessaAsync(Guid devedorId, DateOnly ate, string? observacao, CancellationToken ct = default) =>
         RegistrarPausaAsync(devedorId, MotivoDaPausa.PromessaDePagamento, ate, observacao, ct);
 
@@ -124,9 +129,14 @@ public sealed class AcoesDaEquipe(
             return ResultadoDaCobranca.Falha("Envio não encontrado. Recarregue a página.");
         }
 
-        if (envio.Situacao == SituacaoDoEnvio.NaoConfigurado && !email.Configurado)
+        if (envio.Situacao is (SituacaoDoEnvio.NaoConfigurado or SituacaoDoEnvio.GravadoEmArquivo) && !email.Configurado)
         {
             return ResultadoDaCobranca.Falha("O e-mail ainda não está configurado nesta instalação. Peça ao responsável técnico para ligá-lo.");
+        }
+
+        if (envio.Situacao == SituacaoDoEnvio.GravadoEmArquivo && SoEmArquivo)
+        {
+            return ResultadoDaCobranca.Falha(SoEmArquivoNaoReenvia);
         }
 
         var resultado = await PrepararReenvioAsync(envio, ct);
@@ -153,7 +163,13 @@ public sealed class AcoesDaEquipe(
             return ResultadoDaCobranca.Falha("O e-mail ainda não está configurado nesta instalação. Peça ao responsável técnico para ligá-lo.");
         }
 
-        var pendentes = await repositorio.EnviosNaSituacaoAsync(SituacaoDoEnvio.NaoConfigurado, CanalDeCobranca.Email, 1000, ct);
+        if (SoEmArquivo)
+        {
+            return ResultadoDaCobranca.Falha(SoEmArquivoNaoReenvia);
+        }
+
+        var pendentes = (await repositorio.EnviosNaSituacaoAsync(SituacaoDoEnvio.NaoConfigurado, CanalDeCobranca.Email, 1000, ct))
+            .Concat(await repositorio.EnviosNaSituacaoAsync(SituacaoDoEnvio.GravadoEmArquivo, CanalDeCobranca.Email, 1000, ct)).ToList();
         var devolvidos = 0;
         foreach (var envio in pendentes)
         {
@@ -326,6 +342,8 @@ public sealed class AcoesDaEquipe(
         var desfecho = await executor.EntregarAsync(envio, ct);
         return desfecho switch
         {
+            DesfechoDaTentativa.Sucesso when envio.Situacao == SituacaoDoEnvio.GravadoEmArquivo =>
+                ResultadoDaCobranca.Sucesso("Gravado em arquivo (homologação): nada foi enviado ao paciente.", envio.Id),
             DesfechoDaTentativa.Sucesso => ResultadoDaCobranca.Sucesso("E-mail enviado.", envio.Id),
             DesfechoDaTentativa.NaoConfigurado => ResultadoDaCobranca.Falha("O e-mail não está configurado nesta instalação; ficou registrado como não enviado."),
             DesfechoDaTentativa.Recusado => ResultadoDaCobranca.Falha("O provedor recusou o e-mail. Confira o endereço no cadastro."),

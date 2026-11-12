@@ -156,16 +156,20 @@ else
                 </ul>
             </section>
 
-            @if (em.NaoConfigurados > 0 || em.Lista.Count > 0)
+            @if (em.NaoConfigurados > 0 || em.SoEmArquivo > 0 || em.Lista.Count > 0)
             {
                 <section class="secao" aria-labelledby="emails" data-emails>
-                    <div class="secao__cab"><h2 id="emails">E-mails que não saíram</h2><span class="suave num">@(em.NaoConfigurados + em.Lista.Count)</span></div>
-                    @if (em.NaoConfigurados > 0)
+                    <div class="secao__cab"><h2 id="emails">E-mails que não saíram</h2><span class="suave num">@(em.NaoConfigurados + em.SoEmArquivo + em.Lista.Count)</span></div>
+                    @if (em.NaoConfigurados > 0 || em.SoEmArquivo > 0)
                     {
                         <div class="cartao linha g-16">
-                            <p class="pilha g-4"><span><strong class="num">@em.NaoConfigurados</strong> @(em.NaoConfigurados == 1 ? "e-mail registrado como não enviado" : "e-mails registrados como não enviados") porque o e-mail não estava ligado.</span>
-                                <span class="t-12 suave">@(em.EmailConfigurado ? "O e-mail já está ligado: reenvie para eles saírem no próximo horário de envio." : "Ligue o e-mail em Integrações para poder reenviar.")</span></p>
-                            @if (PodeEnviar) {<Botao Compacto="true" OnClick="ReenviarNaoConfiguradosAsync" Desabilitado="!em.EmailConfigurado" data-acao="reenviar-nao-configurados">Reenviar os não enviados</Botao>}
+                            <p class="pilha g-4">
+                                @if (em.NaoConfigurados > 0) {<span><strong class="num">@em.NaoConfigurados</strong> @(em.NaoConfigurados == 1 ? "e-mail registrado como não enviado" : "e-mails registrados como não enviados") porque o e-mail não estava ligado.</span>}
+                                @if (em.SoEmArquivo > 0) {<span data-so-em-arquivo><strong class="num">@em.SoEmArquivo</strong> @(em.SoEmArquivo == 1 ? "e-mail gravado" : "e-mails gravados") em arquivo (homologação): nada saiu ao paciente.</span>}
+                                <span class="t-12 suave">@(!em.EmailConfigurado ? "Ligue o e-mail em Integrações para poder reenviar."
+                                    : !em.EntregaDeVerdade ? "O e-mail está em modo arquivo (homologação): reenviar só gravaria outro arquivo. Reenvie quando ele entregar de verdade."
+                                    : "O e-mail entrega de verdade: reenvie para eles saírem no próximo horário de envio.")</span></p>
+                            @if (PodeEnviar) {<Botao Compacto="true" OnClick="ReenviarNaoConfiguradosAsync" Desabilitado="!em.PodeReenviar" data-acao="reenviar-nao-configurados">Reenviar os não enviados</Botao>}
                         </div>
                     }
                     <ul class="acoes-lista">

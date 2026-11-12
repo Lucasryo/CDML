@@ -14,7 +14,8 @@ public sealed record ResumoDoCiclo(
     int EmailsRecusados,
     int EmailsNaoConfigurados,
     int Cancelados,
-    int Interrompidos);
+    int Interrompidos,
+    int EmailsSoEmArquivo = 0);
 
 /// <summary>
 /// Uma rodada da régua: recupera entregas interrompidas, cancela o que não precisa mais (pago),
@@ -28,8 +29,12 @@ public sealed class ExecutorDaRegua(
     MontadorDeEnvios montador,
     IEnvioDeEmail email,
     ICalendarioDeDiasUteis calendario,
-    IRelogio relogio)
+    IRelogio relogio,
+    IModoDoEmail? modoDoEmail = null)
 {
+    /// <summary>Modo Arquivo (homologação): o e-mail é gravado, não sai ao paciente.</summary>
+    public bool SoEmArquivo => modoDoEmail is { EntregaDeVerdade: false };
+
     /// <summary>Entrega parada há mais que isto em "entregando" é dada como interrompida.</summary>
     public static readonly TimeSpan PrazoDeEntrega = TimeSpan.FromMinutes(15);
 
@@ -62,12 +67,17 @@ public sealed class ExecutorDaRegua(
         }
 
         var entregues = new int[4];
+        var soEmArquivo = 0;
         if (porQue is null)
         {
             foreach (var envio in await repositorio.EnviosNaSituacaoAsync(SituacaoDoEnvio.Pendente, CanalDeCobranca.Email, EmailsPorRodada, ct))
             {
                 var desfecho = await EntregarAsync(envio, ct);
-                if (desfecho is not null)
+                if (desfecho is not null && envio.Situacao == SituacaoDoEnvio.GravadoEmArquivo)
+                {
+                    soEmArquivo++;
+                }
+                else if (desfecho is not null)
                 {
                     entregues[(int)desfecho.Value]++;
                 }
@@ -81,7 +91,7 @@ public sealed class ExecutorDaRegua(
         return new ResumoDoCiclo(porQue is null, porQue, criados,
             entregues[(int)DesfechoDaTentativa.Sucesso], entregues[(int)DesfechoDaTentativa.NaoSeSabe],
             entregues[(int)DesfechoDaTentativa.Recusado], entregues[(int)DesfechoDaTentativa.NaoConfigurado],
-            cancelados, interrompidos);
+            cancelados, interrompidos, soEmArquivo);
     }
 
     /// <summary>Planeja o dia e grava a fila, as marcas de idempotência e a trilha num salvamento só.</summary>
@@ -167,7 +177,9 @@ public sealed class ExecutorDaRegua(
         }
 
         var desfecho = Converter(resposta.Desfecho);
-        envio.RegistrarDesfecho(desfecho, relogio.Agora, resposta.IdentificadorNoProvedor, resposta.Mensagem);
+        envio.RegistrarDesfecho(desfecho, relogio.Agora, resposta.IdentificadorNoProvedor,
+            desfecho == DesfechoDaTentativa.Sucesso && SoEmArquivo ? "Gravado em arquivo (homologação): nada foi enviado ao paciente." : resposta.Mensagem,
+            SoEmArquivo);
         await repositorio.SalvarAsync(CancellationToken.None);
         return desfecho;
     }

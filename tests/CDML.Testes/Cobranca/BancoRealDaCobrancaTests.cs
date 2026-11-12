@@ -103,6 +103,29 @@ public class BancoRealDaCobrancaTests(BancoDescartavel banco) : IClassFixture<Ba
     }
 
     [FactComPostgres]
+    public async Task Gravado_em_arquivo_fica_no_banco_e_o_pagamento_cancela()
+    {
+        var devedor = Guid.NewGuid();
+        await using var contexto = banco.Novo();
+        var c = new Cenario(RelogioFalso.Em(2027, 3, 8), new RepositorioDaCobranca(contexto));
+        c.Modo.EntregaDeVerdade = false;
+        c.Titulos.Parcelas.Add(Parcela(D(11), 75m, devedor));
+        await c.LigarReguaAsync();
+        await c.Executor.ExecutarCicloAsync();
+
+        await using (var lido = banco.Novo())
+        {
+            (await new RepositorioDaCobranca(lido).EnviosDoDevedorAsync(devedor)).Single().Situacao.Should().Be(SituacaoDoEnvio.GravadoEmArquivo);
+        }
+
+        c.Titulos.Pagar(c.Titulos.Parcelas[0].ParcelaId, D(8));
+        await c.Executor.ExecutarCicloAsync();
+
+        await using var depois = banco.Novo();
+        (await new RepositorioDaCobranca(depois).EnviosDoDevedorAsync(devedor)).Single().Situacao.Should().Be(SituacaoDoEnvio.Cancelado);
+    }
+
+    [FactComPostgres]
     public async Task O_banco_recusa_a_mesma_etapa_para_a_mesma_parcela_duas_vezes()
     {
         var parcela = Guid.NewGuid();

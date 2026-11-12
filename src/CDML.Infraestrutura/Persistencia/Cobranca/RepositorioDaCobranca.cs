@@ -84,7 +84,7 @@ public sealed class RepositorioDaCobranca(BancoCdml banco) : IRepositorioDaCobra
     public async Task<IReadOnlyList<EnvioDeCobranca>> EnviosEmAbertoAsync(int maximo, CancellationToken ct = default) =>
         await Envios
             .Where(e => e.Situacao == SituacaoDoEnvio.Pendente || e.Situacao == SituacaoDoEnvio.AguardandoEquipe
-                || e.Situacao == SituacaoDoEnvio.AvisoAberto || e.Situacao == SituacaoDoEnvio.NaoConfigurado
+                || e.Situacao == SituacaoDoEnvio.AvisoAberto || e.Situacao == SituacaoDoEnvio.NaoConfigurado || e.Situacao == SituacaoDoEnvio.GravadoEmArquivo
                 || e.Situacao == SituacaoDoEnvio.Recusado)
             .OrderBy(e => e.CriadoEm)
             .Take(maximo)
@@ -97,7 +97,7 @@ public sealed class RepositorioDaCobranca(BancoCdml banco) : IRepositorioDaCobra
         return await Envios
             .Where(e => envioIds.Contains(e.Id)
                 && (e.Situacao == SituacaoDoEnvio.Pendente || e.Situacao == SituacaoDoEnvio.AguardandoEquipe
-                    || e.Situacao == SituacaoDoEnvio.AvisoAberto || e.Situacao == SituacaoDoEnvio.NaoConfigurado
+                    || e.Situacao == SituacaoDoEnvio.AvisoAberto || e.Situacao == SituacaoDoEnvio.NaoConfigurado || e.Situacao == SituacaoDoEnvio.GravadoEmArquivo
                     || e.Situacao == SituacaoDoEnvio.Recusado))
             .ToListAsync(ct);
     }

@@ -141,7 +141,7 @@ public sealed class EnvioDeCobranca
 
     /// <summary>Ainda pede algo de alguém (entrega, equipe ou decisão).</summary>
     public bool EmAberto => Situacao is SituacaoDoEnvio.Pendente or SituacaoDoEnvio.AguardandoEquipe or SituacaoDoEnvio.AvisoAberto
-        or SituacaoDoEnvio.NaoConfigurado or SituacaoDoEnvio.Recusado or SituacaoDoEnvio.NaoSeSabe;
+        or SituacaoDoEnvio.NaoConfigurado or SituacaoDoEnvio.GravadoEmArquivo or SituacaoDoEnvio.Recusado or SituacaoDoEnvio.NaoSeSabe;
 
     /// <summary>Marca "entregando ao provedor" antes de chamar. Se o sistema cair no meio, a recuperação vira isto em <see cref="SituacaoDoEnvio.NaoSeSabe"/>.</summary>
     public void IniciarTentativa(DateTimeOffset agora)
@@ -155,7 +155,8 @@ public sealed class EnvioDeCobranca
         _tentativas.Add(new TentativaDeEnvio(Guid.NewGuid(), Id, agora, null, null, "Entregando ao provedor de e-mail."));
     }
 
-    public void RegistrarDesfecho(DesfechoDaTentativa desfecho, DateTimeOffset agora, string? identificadorNoProvedor, string? mensagem)
+    /// <param name="soEmArquivo">O e-mail está em modo arquivo (homologação): "sucesso" quer dizer gravado, não enviado.</param>
+    public void RegistrarDesfecho(DesfechoDaTentativa desfecho, DateTimeOffset agora, string? identificadorNoProvedor, string? mensagem, bool soEmArquivo = false)
     {
         if (Canal != CanalDeCobranca.Email || Situacao is not (SituacaoDoEnvio.Enviando or SituacaoDoEnvio.Pendente))
         {
@@ -174,6 +175,7 @@ public sealed class EnvioDeCobranca
 
         Situacao = desfecho switch
         {
+            DesfechoDaTentativa.Sucesso when soEmArquivo => SituacaoDoEnvio.GravadoEmArquivo,
             DesfechoDaTentativa.Sucesso => SituacaoDoEnvio.Enviado,
             DesfechoDaTentativa.Recusado => SituacaoDoEnvio.Recusado,
             DesfechoDaTentativa.NaoConfigurado => SituacaoDoEnvio.NaoConfigurado,
@@ -203,7 +205,7 @@ public sealed class EnvioDeCobranca
     /// </summary>
     public void PrepararReenvio(string? novoDestino, DateTimeOffset agora, string porNome)
     {
-        if (Canal != CanalDeCobranca.Email || Situacao is not (SituacaoDoEnvio.NaoConfigurado or SituacaoDoEnvio.NaoSeSabe or SituacaoDoEnvio.Recusado))
+        if (Canal != CanalDeCobranca.Email || Situacao is not (SituacaoDoEnvio.NaoConfigurado or SituacaoDoEnvio.GravadoEmArquivo or SituacaoDoEnvio.NaoSeSabe or SituacaoDoEnvio.Recusado))
         {
             throw new RegraDaCobrancaException("Só dá para reenviar e-mail não enviado, recusado ou sem confirmação.");
         }
@@ -263,7 +265,7 @@ public sealed class EnvioDeCobranca
     public bool Cancelar(DateTimeOffset agora, string motivo)
     {
         if (Situacao is not (SituacaoDoEnvio.Pendente or SituacaoDoEnvio.AguardandoEquipe or SituacaoDoEnvio.AvisoAberto
-            or SituacaoDoEnvio.NaoConfigurado or SituacaoDoEnvio.Recusado))
+            or SituacaoDoEnvio.NaoConfigurado or SituacaoDoEnvio.GravadoEmArquivo or SituacaoDoEnvio.Recusado))
         {
             return false;
         }

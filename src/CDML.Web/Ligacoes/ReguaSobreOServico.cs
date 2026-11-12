@@ -54,6 +54,8 @@ public sealed class ReguaSobreOServico(ConsultasDaCobranca consultas, Configurac
         {
             if (p.StartsWith("Falta ", StringComparison.Ordinal))
                 lista.Add(new(p, "atencao", "Completar os dados da clínica", "configuracao/integracoes"));
+            else if (p.StartsWith(ConfiguracaoDaRegua.PendenciaSoEmArquivo[..30], StringComparison.Ordinal))
+                lista.Add(new(p, "atencao", "Ver o e-mail", "configuracao/integracoes"));
             else if (p.StartsWith("O e-mail", StringComparison.Ordinal))
                 lista.Add(new("E-mail não configurado: as etapas por e-mail ficam registradas como não enviadas, sem tentativa. Quando o e-mail for ligado, reenvie em Tarefas.", "info", "Ligar o e-mail", "configuracao/integracoes"));
             else
@@ -189,7 +191,8 @@ public sealed class ReguaSobreOServico(ConsultasDaCobranca consultas, Configurac
     {
         var e = await consultas.EmailsComProblemaAsync(ct);
         return new(e.EmailConfigurado, e.NaoConfigurados, e.Recusados.Concat(e.SemConfirmacao).OrderBy(x => x.CriadoEm)
-            .Select(x => new EmailQueNaoSaiu(x.Id, x.Dia, x.Nome, x.Etapa, x.SituacaoRotulo, x.Situacao == R.SituacaoDoEnvio.NaoSeSabe)).ToList());
+            .Select(x => new EmailQueNaoSaiu(x.Id, x.Dia, x.Nome, x.Etapa, x.SituacaoRotulo, x.Situacao == R.SituacaoDoEnvio.NaoSeSabe)).ToList(),
+            e.GravadosEmArquivo, e.EntregaDeVerdade);
     }
 
     public async Task<ResultadoDaAcao> ReenviarEmailAsync(Guid envioId, CancellationToken ct = default) => Acao(await acoes.ReenviarEmailAsync(envioId, ct));
@@ -209,7 +212,7 @@ public sealed class ReguaSobreOServico(ConsultasDaCobranca consultas, Configurac
             {
                 R.SituacaoDoEnvio.Enviado or R.SituacaoDoEnvio.FeitoPelaEquipe or R.SituacaoDoEnvio.AvisoResolvido => "sucesso",
                 R.SituacaoDoEnvio.Recusado => "erro",
-                R.SituacaoDoEnvio.NaoSeSabe or R.SituacaoDoEnvio.EquipeNaoConseguiu or R.SituacaoDoEnvio.NaoConfigurado => "atencao",
+                R.SituacaoDoEnvio.NaoSeSabe or R.SituacaoDoEnvio.EquipeNaoConseguiu or R.SituacaoDoEnvio.NaoConfigurado or R.SituacaoDoEnvio.GravadoEmArquivo => "atencao",
                 _ => string.Empty
             }, e.ConcluidoPor, e.MotivoDoDesvio ?? e.Observacao)).ToList(),
             h.Pausas.Select(p => new PausaNaTela(p.Id, p.Ate, p.Motivo, p.RegistradaPor, p.EmVigor)).ToList(), h.PediuParaNaoReceber);

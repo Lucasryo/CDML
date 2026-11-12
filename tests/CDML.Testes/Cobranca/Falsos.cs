@@ -259,10 +259,10 @@ internal sealed class Cenario
         Calendario = new CalendarioFalso(feriados);
         Repositorio = repositorio ?? new RepositorioEmMemoria();
         Montador = new MontadorDeEnvios(new PixFalso());
-        Executor = new ExecutorDaRegua(Repositorio, Titulos, Clinica, Montador, Email, Calendario, Relogio);
-        Configuracao = new ConfiguracaoDaRegua(Repositorio, Clinica, Email, Usuario, Relogio);
-        Acoes = new AcoesDaEquipe(Repositorio, Titulos, Clinica, Montador, Executor, Email, Calendario, Usuario, Relogio);
-        Consultas = new ConsultasDaCobranca(Repositorio, Titulos, Clinica, Email, Calendario, Relogio);
+        Executor = new ExecutorDaRegua(Repositorio, Titulos, Clinica, Montador, Email, Calendario, Relogio, Modo);
+        Configuracao = new ConfiguracaoDaRegua(Repositorio, Clinica, Email, Usuario, Relogio, Modo);
+        Acoes = new AcoesDaEquipe(Repositorio, Titulos, Clinica, Montador, Executor, Email, Calendario, Usuario, Relogio, Modo);
+        Consultas = new ConsultasDaCobranca(Repositorio, Titulos, Clinica, Email, Calendario, Relogio, null, Modo);
     }
 
     public RelogioFalso Relogio { get; }
@@ -278,6 +278,9 @@ internal sealed class Cenario
     public ClinicaFalsa Clinica { get; } = new();
 
     public EmailFalso Email { get; } = new();
+
+    /// <summary>Entrega de verdade por padrão; falso imita o modo Arquivo (homologação).</summary>
+    public ModoDoEmailFalso Modo { get; } = new();
 
     public UsuarioFalso Usuario { get; } = UsuarioFalso.ComTudo();
 
@@ -296,4 +299,9 @@ internal sealed class Cenario
         (await Configuracao.LigarAsync(true)).Ok.Should().BeTrue();
         return (await Repositorio.ObterReguaAsync())!;
     }
+}
+
+internal sealed class ModoDoEmailFalso : IModoDoEmail
+{
+    public bool EntregaDeVerdade { get; set; } = true;
 }

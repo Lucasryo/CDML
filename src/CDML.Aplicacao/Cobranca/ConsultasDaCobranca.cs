@@ -127,12 +127,15 @@ public sealed record AvisoDeCobranca(
     decimal Valor,
     DateOnly Dia);
 
-/// <summary>E-mails que não saíram: não configurado, recusado ou sem confirmação.</summary>
+/// <summary>E-mails que não saíram: não configurado, gravado em arquivo (homologação), recusado ou sem confirmação.</summary>
+/// <param name="EntregaDeVerdade">Falso no modo Arquivo: reenviar não faria nada sair ao paciente.</param>
 public sealed record EmailsComProblema(
     bool EmailConfigurado,
     int NaoConfigurados,
     IReadOnlyList<EnvioVisao> Recusados,
-    IReadOnlyList<EnvioVisao> SemConfirmacao);
+    IReadOnlyList<EnvioVisao> SemConfirmacao,
+    int GravadosEmArquivo = 0,
+    bool EntregaDeVerdade = true);
 
 /// <summary>Quanto foi pago depois de cada etapa (o pagamento conta para a última etapa enviada antes dele).</summary>
 public sealed record EficaciaDaEtapa(
@@ -153,7 +156,8 @@ public sealed class ConsultasDaCobranca(
     IEnvioDeEmail email,
     ICalendarioDeDiasUteis calendario,
     IRelogio relogio,
-    IFaixasDeAtrasoDaClinica? faixasDaClinica = null)
+    IFaixasDeAtrasoDaClinica? faixasDaClinica = null,
+    IModoDoEmail? modoDoEmail = null)
 {
     /// <summary>
     /// Inadimplência de hoje por faixa e por devedor. <paramref name="origem"/> nula traz particular e
@@ -307,7 +311,9 @@ public sealed class ConsultasDaCobranca(
         var naoConfigurados = await repositorio.EnviosNaSituacaoAsync(SituacaoDoEnvio.NaoConfigurado, CanalDeCobranca.Email, 1000, ct);
         var recusados = await repositorio.EnviosNaSituacaoAsync(SituacaoDoEnvio.Recusado, CanalDeCobranca.Email, 200, ct);
         var semConfirmacao = await repositorio.EnviosNaSituacaoAsync(SituacaoDoEnvio.NaoSeSabe, CanalDeCobranca.Email, 200, ct);
-        return new EmailsComProblema(email.Configurado, naoConfigurados.Count, recusados.Select(Visao).ToList(), semConfirmacao.Select(Visao).ToList());
+        var gravados = await repositorio.EnviosNaSituacaoAsync(SituacaoDoEnvio.GravadoEmArquivo, CanalDeCobranca.Email, 1000, ct);
+        return new EmailsComProblema(email.Configurado, naoConfigurados.Count, recusados.Select(Visao).ToList(), semConfirmacao.Select(Visao).ToList(),
+            gravados.Count, modoDoEmail is not { EntregaDeVerdade: false });
     }
 
     /// <summary>
@@ -362,7 +368,8 @@ public sealed class ConsultasDaCobranca(
     }
 
     public async Task<ReguaVisao> ReguaAsync(CancellationToken ct = default) =>
-        ConfiguracaoDaRegua.Visao(await ExecutorDaRegua.ReguaDaInstalacaoAsync(repositorio, relogio, ct), email.Configurado, await dadosDaClinica.ObterAsync(ct));
+        ConfiguracaoDaRegua.Visao(await ExecutorDaRegua.ReguaDaInstalacaoAsync(repositorio, relogio, ct), email.Configurado, await dadosDaClinica.ObterAsync(ct),
+            email.Configurado && modoDoEmail is { EntregaDeVerdade: false });
 
     public async Task<IReadOnlyList<RegistroDaTrilhaDeCobranca>> TrilhaAsync(Guid? alvoId = null, int maximo = 200, CancellationToken ct = default) =>
         await repositorio.TrilhaAsync(alvoId, maximo, ct);
