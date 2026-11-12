@@ -53,7 +53,7 @@
                 <Indicador Rotulo="Entradas no caixa" Indice="1" Apoio="recebimentos e suprimentos"><Valor Quantia="c.Entradas" /></Indicador>
                 <Indicador Rotulo="Saídas do caixa" Indice="2" Apoio="pagamentos e sangrias"><Valor Quantia="c.Saidas" /></Indicador>
             }
-            <Indicador Rotulo="@(c.Estado == EstadoDoCaixa.Fechado ? "Fechado" : "Aberto desde")" Indice="3" Apoio="@(c.AbertoPor is not null ? $"por {c.AbertoPor}" : null)"><span class="num">@(c.AbertoEm is { } a ? a.ToString("HH:mm", Formato.PtBr) : "–")</span></Indicador>
+            <Indicador Rotulo="@(c.Estado == EstadoDoCaixa.Fechado ? "Fechado" : "Aberto desde")" Indice="3" Apoio="@(c.AbertoPor is not null ? $"por {c.AbertoPor}" : null)"><span class="num">@(c.AbertoEm is { } a ? Formato.Hora(a) : "–")</span></Indicador>
         </FaixaDeIndicadores>
         @if (c.Estado == EstadoDoCaixa.Fechado)
         {
@@ -64,7 +64,7 @@
         <TabelaExtrato TItem="MovimentoDeCaixa" Itens="c.Movimentos" Chave="m => m.Quando.Ticks + m.Descricao" Legenda="Movimentos do caixa no dia" TamanhoDaPagina="50">
             <Cabecalho><th scope="col" class="num">Hora</th><th scope="col">Movimento</th><th scope="col">Forma</th><th scope="col" class="col-media">Quem</th><th scope="col" class="num">Entrada</th><th scope="col" class="num">Saída</th></Cabecalho>
             <Linha Context="m">
-                <td class="num">@m.Quando.ToString("HH:mm", Formato.PtBr)</td>
+                <td class="num">@Formato.Hora(m.Quando)</td>
                 <td><Celula Sub="@Rotulos.De(m.Tipo)">@m.Descricao</Celula></td>
                 <td>@(m.Forma is { } f ? Rotulos.De(f) : m.Tipo is TipoDeMovimentoDeCaixa.Suprimento or TipoDeMovimentoDeCaixa.Sangria ? "Dinheiro" : "–")</td>
                 <td class="col-media">@m.Quem</td>
@@ -124,7 +124,7 @@
     private readonly Leitura<CaixaDoDia> _leitura = new();
 
     private string Subtitulo => _leitura.Dado is { AbertoEm: { } a, AbertoPor: { } quem } c
-        ? $"Caixa da recepção · aberto hoje às {a:HH:mm} por {quem} com {Formato.Dinheiro(c.SaldoInicial)} de troco."
+        ? $"Caixa da recepção · aberto hoje às {Formato.Hora(a)} por {quem} com {Formato.Dinheiro(c.SaldoInicial)} de troco."
         : $"Dinheiro, Pix e cartão recebidos na recepção em {Formato.Data(Relogio.Hoje)}. O fechamento compara o contado com o esperado.";
     private bool _abrir, _fechar;
     private string? _movimento;
