@@ -1,0 +1,42 @@
+@using System.Reflection
+@* O logo da clínica, inline em currentColor (cor de --cor-logo: marinho no claro, claro no escuro). RECRIAÇÃO PROVISÓRIA
+   da Lagomar a partir da foto da fachada (Design/Marca/LEIA-ME-da-marca.md): quando o original chegar, troca-se o SVG
+   com o mesmo nome. Área de proteção e tamanho mínimo: assinatura com 32 px ou mais; abaixo disso, só o símbolo. *@
+<span class="@($"logotipo logotipo--{Tamanho} {Classe}".Trim())" role="img" aria-label="Centro Médico Lagomar">@((MarkupString)Svg)</span>
+
+@code {
+    private static readonly Dictionary<string, string> Arquivos = new(StringComparer.Ordinal);
+    private static int _seq;
+
+    /// <summary>assinatura (símbolo + nome) ou simbolo.</summary>
+    [Parameter] public string Tipo { get; set; } = "assinatura";
+
+    /// <summary>nav (40), config (48), pequeno (32): tamanhos de token.</summary>
+    [Parameter] public string Tamanho { get; set; } = "nav";
+
+    [Parameter] public string? Classe { get; set; }
+
+    private readonly int _id = Interlocked.Increment(ref _seq);
+
+    private string Svg
+    {
+        get
+        {
+            string bruto;
+            lock (Arquivos)
+            {
+                if (!Arquivos.TryGetValue(Tipo, out bruto!))
+                {
+                    using var s = typeof(Logotipo).Assembly.GetManifestResourceStream($"Marca.lagomar-{Tipo}.svg")
+                                  ?? throw new InvalidOperationException($"Marca lagomar-{Tipo}.svg não embutida.");
+                    using var r = new StreamReader(s);
+                    bruto = r.ReadToEnd().Replace(" role=\"img\" aria-label=\"Centro Médico Lagomar\"", " aria-hidden=\"true\" focusable=\"false\"", StringComparison.Ordinal);
+                    Arquivos[Tipo] = bruto;
+                }
+            }
+            // Cada desenho com a própria máscara: dois logos na mesma página não se confundem.
+            return bruto.Replace("id=\"m-ap\"", $"id=\"m-ap-{_id}\"", StringComparison.Ordinal).Replace("url(#m-ap)", $"url(#m-ap-{_id})", StringComparison.Ordinal)
+                        .Replace("id=\"m-sp\"", $"id=\"m-sp-{_id}\"", StringComparison.Ordinal).Replace("url(#m-sp)", $"url(#m-sp-{_id})", StringComparison.Ordinal);
+        }
+    }
+}

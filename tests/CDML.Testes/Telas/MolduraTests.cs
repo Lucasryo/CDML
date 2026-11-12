@@ -19,7 +19,21 @@ public class MolduraTests : ContextoDasTelas
 
         m.FindAll(".nav__titulo").Select(t => t.TextContent).Should().Equal("Principal", "Financeiro", "Cobrança", "Faturamento", "Configuração");
         m.FindAll(".nav__item > span:first-of-type").Select(i => i.TextContent.Trim()).Should().Contain(["Contas a receber", "Contas a pagar", "Contas recorrentes", "Caixa do dia", "Conciliação", "Previsão de caixa", "Régua de cobrança", "Guias"]);
-        m.Find(".nav__logo").TextContent.Should().Be("CDML");
+        var marca = m.Find(".nav__marca .logotipo");
+        marca.GetAttribute("aria-label").Should().Be("Centro Médico Lagomar");
+        marca.QuerySelector("svg")!.InnerHtml.Should().Contain("currentColor", "a cor vem de --cor-logo: marinho no claro, claro no escuro");
+        m.Markup.Should().NotContain("Clínica CDML");
+    }
+
+    [Fact]
+    public void Usuarios_e_acessos_leva_a_tela_da_entrada_e_sair_e_um_POST_com_antiforgery()
+    {
+        MenuDoSistema.Todos.Single(i => i.Rotulo == "Usuários e acessos").Should().Match<ItemDoMenu>(i => i.Href == "acessos" && !i.EmConstrucao);
+        var m = Moldura();
+        var sair = m.Find(".topo__fim form");
+        sair.GetAttribute("method").Should().Be("post");
+        sair.GetAttribute("action").Should().Be("/sair");
+        m.FindAll(".topo__fim a[href='sair']").Should().BeEmpty("sair por GET deixaria um link de terceiro encerrar a sessão");
     }
 
     [Fact]
@@ -36,7 +50,7 @@ public class MolduraTests : ContextoDasTelas
     public void Itens_em_construcao_levam_a_pagina_honesta()
     {
         MenuDoSistema.Todos.Where(i => i.EmConstrucao).Select(i => i.Href)
-            .Should().BeEquivalentTo("repasses", "faturamento/guias", "faturamento/lotes", "configuracao/inicial", "configuracao/convenios", "configuracao/usuarios");
+            .Should().BeEquivalentTo("repasses", "faturamento/guias", "faturamento/lotes", "configuracao/inicial", "configuracao/convenios");
         var tela = RenderComponent<EmConstrucao>();
         tela.Find(".vazio h2").TextContent.Should().Be("Em construção");
     }

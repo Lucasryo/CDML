@@ -79,8 +79,8 @@
                     <CampoTexto Rotulo="Telefone" Id="cl-telefone" @bind-Valor="_telefone" Tipo="tel" Erro="@_rClinica?.Erro("Telefone")" />
                 </div>
                 <div class="pilha g-8"><span class="rotulo">Logotipo</span>
-                    <div class="linha g-16"><span class="nav__logo" aria-hidden="true">CDML</span>
-                        <span class="dica">Até chegar o arquivo original da marca, o menu, os recibos e as mensagens usam o monograma.</span></div>
+                    <div class="linha g-16"><Logotipo Tamanho="config" />
+                        <span class="dica">Recriação provisória a partir da foto da fachada. O arquivo original da marca (SVG, PDF ou PNG sem fundo) substitui este, com os mesmos nomes.</span></div>
                 </div>
                 <div class="linha g-8"><Botao Tipo="principal" OnClick="SalvarClinicaAsync" data-acao="salvar-clinica">Salvar</Botao></div>
             </section>

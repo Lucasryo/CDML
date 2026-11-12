@@ -2,7 +2,6 @@
 @page "/faturamento/guias"
 @page "/faturamento/lotes"
 @page "/configuracao/convenios"
-@page "/configuracao/usuarios"
 @page "/configuracao/inicial"
 @inject NavigationManager Nav
 @* A tela honesta de quem ainda não chegou: diz o que vai ter e em que etapa, e não finge funcionar. *@
@@ -24,7 +23,6 @@
         "faturamento/guias" or "faturamento/lotes" => "O faturamento de convênios (guias, lotes, envio e glosas) é a próxima etapa, depois do financeiro. Nenhuma guia é registrada aqui ainda.",
         "configuracao/convenios" => "O cadastro de convênios, prazos e preços chega junto com o faturamento.",
         "configuracao/inicial" => "O roteiro da primeira configuração (dados da clínica, contas, plano de contas, importação da planilha) chega depois das telas do financeiro.",
-        "configuracao/usuarios" => "O cadastro de usuários e permissões está sendo construído junto com a entrada no sistema.",
         _ => "Esta parte ainda não está disponível nesta versão."
     };
 }
