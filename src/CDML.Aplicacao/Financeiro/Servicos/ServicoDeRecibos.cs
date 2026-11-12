@@ -26,7 +26,9 @@ public sealed class ServicoDeRecibos(IDadosDoFinanceiro dados, IUsuarioAtual usu
                 var forma = m.FormaDePagamentoId is { } fid ? await Dados.PrimeiroAsync(Dados.Ler<FormaDePagamento>().Where(f => f.Id == fid).Select(f => f.Nome), ct).ConfigureAwait(false) : null;
                 var numero = (await Dados.PrimeiroAsync(Dados.Ler<Recibo>().OrderByDescending(r => r.Numero).Select(r => (long?)r.Numero), ct).ConfigureAwait(false) ?? 0) + 1;
                 var referente = titulo is null ? m.Descricao : ReferenteDe(titulo, m.ParcelaId);
-                var recibo = Recibo.Emitir(numero, m, contraparte?.Nome ?? "—", contraparte?.DocumentoFormatado, referente, forma, Autor, Agora);
+                var parcela = m.ParcelaId is { } pid ? titulo?.Parcelas.FirstOrDefault(p => p.Id == pid) : null;
+                var recebidoAntes = parcela is null ? 0m : Math.Max(0m, parcela.ValorBaixado - m.ValorPrincipal);
+                var recibo = Recibo.Emitir(numero, m, contraparte?.Nome ?? "—", contraparte?.DocumentoFormatado, referente, forma, Autor, Agora, parcela?.Valor, recebidoAntes);
                 Dados.Adicionar(recibo);
                 Auditar("recibo.emitido", nameof(Recibo), recibo.Id, $"Recibo nº {numero} de {Moeda(recibo.Valor)} para {recibo.PagadorNome}");
                 try
@@ -107,6 +109,7 @@ public sealed class ServicoDeRecibos(IDadosDoFinanceiro dados, IUsuarioAtual usu
         }
 
         return new DadosDoRecibo(r.Numero, r.DataDoPagamento, r.Valor, Extenso.Reais(r.Valor), r.PagadorNome, r.PagadorDocumento, r.Referente, r.FormaDePagamento,
-            config.NomeDoRecebedor, config.DocumentoDoRecebedor, config.EnderecoNoRecibo, r.EmitidoEm, r.EmitidoPorNome, m?.EstornadoPorId is not null, saldo, pix);
+            config.NomeDoRecebedor, config.DocumentoDoRecebedor, config.EnderecoNoRecibo, r.EmitidoEm, r.EmitidoPorNome, m?.EstornadoPorId is not null, saldo, pix,
+            r.ValorDoTitulo, r.RecebidoAntes);
     }
 }

@@ -272,7 +272,7 @@ public sealed record FaixaDeAtraso(string Rotulo, int DiasDe, int? DiasAte, deci
 
 public sealed record DevedorEmAtraso(Guid ContraparteId, string Nome, TipoDeContraparte Tipo, decimal Valor, int Parcelas, int MaiorAtrasoEmDias, DateOnly VencimentoMaisAntigo);
 
-/// <summary>Inadimplência por faixa de atraso (0-30, 31-60, 61-90, mais de 90). A régua de cobrança lê isto.</summary>
+/// <summary>Inadimplência por faixa de atraso. As faixas são configuração do gestor (padrão 1–5, 6–15, 16–30, 31–60, acima de 60); a régua lê as mesmas.</summary>
 public sealed record Inadimplencia(DateOnly Data, NaturezaDoTitulo Natureza, decimal Total, IReadOnlyList<FaixaDeAtraso> Faixas, IReadOnlyList<DevedorEmAtraso> Devedores);
 
 public interface IRelatoriosDoFinanceiro
@@ -284,5 +284,6 @@ public interface IRelatoriosDoFinanceiro
     /// <summary>Comparar com o mês anterior (padrão) ou com outro mês informado.</summary>
     Task<ResultadoDoMes> ResultadoDoMesAsync(int ano, int mes, int? anoComparado = null, int? mesComparado = null, CancellationToken ct = default);
 
-    Task<Inadimplencia> InadimplenciaAsync(NaturezaDoTitulo natureza = NaturezaDoTitulo.Receber, DateOnly? data = null, TipoDeContraparte? tipo = null, CancellationToken ct = default);
+    /// <param name="limitesDasFaixas">Limites superiores em dias; nulo usa a configuração do financeiro.</param>
+    Task<Inadimplencia> InadimplenciaAsync(NaturezaDoTitulo natureza = NaturezaDoTitulo.Receber, DateOnly? data = null, TipoDeContraparte? tipo = null, IReadOnlyList<int>? limitesDasFaixas = null, CancellationToken ct = default);
 }

@@ -228,7 +228,7 @@ public sealed class ServicoDeConfiguracaoDoFinanceiro(IDadosDoFinanceiro dados, 
         ExigirVer();
         var c = await ConfiguracaoAsync(ct).ConfigureAwait(false);
         return new ConfiguracaoDoFinanceiroVista(c.LimiteDeAprovacao, c.ChavePix, c.NomeDoRecebedor, c.CidadeDoRecebedor, c.DocumentoDoRecebedor, c.EnderecoNoRecibo,
-            c.ToleranciaDeDiasNaConciliacao, c.HorizonteDeRecorrenciaEmMeses, c.PixConfigurado, c.AlteradaEm, c.AlteradaPorNome);
+            c.ToleranciaDeDiasNaConciliacao, c.HorizonteDeRecorrenciaEmMeses, c.PixConfigurado, c.AlteradaEm, c.AlteradaPorNome, c.LimitesDasFaixasDeAtraso);
     }
 
     public Task<Resultado> SalvarAsync(DadosDaConfiguracaoDoFinanceiro dados, CancellationToken ct = default) =>
@@ -240,6 +240,11 @@ public sealed class ServicoDeConfiguracaoDoFinanceiro(IDadosDoFinanceiro dados, 
             c.DefinirLimiteDeAprovacao(dados.LimiteDeAprovacao);
             c.DefinirRecebedor(dados.ChavePix, dados.NomeDoRecebedor, dados.CidadeDoRecebedor, dados.DocumentoDoRecebedor, dados.EnderecoNoRecibo);
             c.DefinirConciliacaoERecorrencia(dados.ToleranciaDeDiasNaConciliacao, dados.HorizonteDeRecorrenciaEmMeses);
+            if (dados.LimitesDasFaixasDeAtraso is { } limites)
+            {
+                c.DefinirFaixasDeAtraso(limites);
+            }
+
             c.MarcarAlteracao(Autor, Agora);
             var limite = limiteAntes == c.LimiteDeAprovacao ? string.Empty : $"; limite de aprovação: {(c.LimiteDeAprovacao is { } l ? Moeda(l) : "sem limite")}";
             Auditar("configuracao.alterada", nameof(ConfiguracaoDoFinanceiro), c.Id, $"Configuração do financeiro alterada{limite}");

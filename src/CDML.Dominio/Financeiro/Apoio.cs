@@ -86,6 +86,12 @@ public sealed class ConfiguracaoDoFinanceiro
     /// <summary>Quantos meses à frente a recorrência gera títulos de verdade.</summary>
     public int HorizonteDeRecorrenciaEmMeses { get; private set; } = 3;
 
+    /// <summary>
+    /// Limites superiores das faixas de atraso, em dias (padrão 5, 15, 30, 60 → 1–5, 6–15, 16–30,
+    /// 31–60 e acima de 60). Configuração do gestor; a inadimplência e a régua leem daqui.
+    /// </summary>
+    public int[] LimitesDasFaixasDeAtraso { get; private set; } = [.. FaixasDeAtraso.Padrao];
+
     public DateTimeOffset? AlteradaEm { get; private set; }
 
     public string? AlteradaPorNome { get; private set; }
@@ -138,6 +144,8 @@ public sealed class ConfiguracaoDoFinanceiro
         ToleranciaDeDiasNaConciliacao = toleranciaDias;
         HorizonteDeRecorrenciaEmMeses = horizonteMeses;
     }
+
+    public void DefinirFaixasDeAtraso(IReadOnlyList<int> limites) => LimitesDasFaixasDeAtraso = [.. FaixasDeAtraso.Validar(limites)];
 
     public void MarcarAlteracao(Autor autor, DateTimeOffset agora)
     {
@@ -239,11 +247,18 @@ public sealed class Recibo
 
     public string? FormaDePagamento { get; private set; }
 
+    /// <summary>Valor da parcela recebida, congelado na emissão.</summary>
+    public decimal ValorDoTitulo { get; private set; }
+
+    /// <summary>Quanto da parcela já tinha entrado antes deste recebimento, congelado na emissão.</summary>
+    public decimal RecebidoAntes { get; private set; }
+
     public DateTimeOffset EmitidoEm { get; private set; }
 
     public string EmitidoPorNome { get; private set; }
 
-    public static Recibo Emitir(long numero, Movimento movimento, string pagador, string? documento, string referente, string? forma, Autor autor, DateTimeOffset agora)
+    public static Recibo Emitir(long numero, Movimento movimento, string pagador, string? documento, string referente, string? forma, Autor autor, DateTimeOffset agora,
+        decimal? valorDoTitulo = null, decimal recebidoAntes = 0)
     {
         ArgumentNullException.ThrowIfNull(movimento);
         ArgumentNullException.ThrowIfNull(autor);
@@ -263,8 +278,57 @@ public sealed class Recibo
             PagadorDocumento = documento,
             Referente = referente,
             FormaDePagamento = forma,
+            ValorDoTitulo = valorDoTitulo ?? movimento.Valor,
+            RecebidoAntes = recebidoAntes,
             EmitidoEm = agora,
             EmitidoPorNome = autor.Nome,
         };
+    }
+}
+
+/// <summary>Uma faixa de atraso: de <see cref="De"/> até <see cref="Ate"/> dias (nulo = sem teto).</summary>
+public sealed record FaixaConfigurada(string Rotulo, int De, int? Ate)
+{
+    public bool Contem(int diasDeAtraso) => diasDeAtraso >= De && (Ate is null || diasDeAtraso <= Ate);
+}
+
+/// <summary>Faixas de atraso a partir dos limites superiores configurados pelo gestor.</summary>
+public static class FaixasDeAtraso
+{
+    /// <summary>Padrão do mockup aprovado: 1–5, 6–15, 16–30, 31–60 e acima de 60 dias.</summary>
+    public static IReadOnlyList<int> Padrao { get; } = [5, 15, 30, 60];
+
+    public static IReadOnlyList<int> Validar(IReadOnlyList<int>? limites)
+    {
+        if (limites is null || limites.Count is < 1 or > 8)
+        {
+            throw new RegraVioladaException("Informe de 1 a 8 limites de faixa de atraso (por exemplo: 5, 15, 30, 60).", "faixasDeAtraso");
+        }
+
+        for (var i = 0; i < limites.Count; i++)
+        {
+            if (limites[i] < 1 || limites[i] > 3650 || (i > 0 && limites[i] <= limites[i - 1]))
+            {
+                throw new RegraVioladaException("Os limites das faixas de atraso vão em dias, crescendo (por exemplo: 5, 15, 30, 60).", "faixasDeAtraso");
+            }
+        }
+
+        return limites;
+    }
+
+    /// <summary>[5, 15, 30, 60] → "1 a 5 dias", "6 a 15 dias", "16 a 30 dias", "31 a 60 dias", "Acima de 60 dias".</summary>
+    public static IReadOnlyList<FaixaConfigurada> Montar(IReadOnlyList<int> limites)
+    {
+        Validar(limites);
+        var faixas = new List<FaixaConfigurada>();
+        var de = 1;
+        foreach (var ate in limites)
+        {
+            faixas.Add(new FaixaConfigurada(de == ate ? $"{ate} {(ate == 1 ? "dia" : "dias")}" : $"{de} a {ate} dias", de, ate));
+            de = ate + 1;
+        }
+
+        faixas.Add(new FaixaConfigurada($"Acima de {limites[^1]} dias", de, null));
+        return faixas;
     }
 }

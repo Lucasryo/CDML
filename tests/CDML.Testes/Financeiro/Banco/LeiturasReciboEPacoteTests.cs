@@ -89,7 +89,14 @@ public class LeiturasReciboEPacoteTests
 
         var inad = await a.Servico<IRelatoriosDoFinanceiro>().InadimplenciaAsync();
         inad.Total.Should().Be(6047.80m);
-        inad.Faixas.Select(f => (f.Rotulo, f.Valor, f.Quantidade)).Should().Equal(("Até 30 dias", 5947.80m, 2), ("31 a 60 dias", 0m, 0), ("61 a 90 dias", 0m, 0), ("Mais de 90 dias", 100m, 1));
+        inad.Faixas.Select(f => (f.Rotulo, f.Valor, f.Quantidade)).Should().Equal(
+            ("1 a 5 dias", 0m, 0), ("6 a 15 dias", 947.80m, 1), ("16 a 30 dias", 5000m, 1), ("31 a 60 dias", 0m, 0), ("Acima de 60 dias", 100m, 1));
+        var antigas = await a.Servico<IRelatoriosDoFinanceiro>().InadimplenciaAsync(limitesDasFaixas: [30, 60, 90]);
+        antigas.Faixas.Select(f => f.Valor).Should().Equal(5947.80m, 0m, 0m, 100m);
+        (await a.Servico<IServicoDeConfiguracaoDoFinanceiro>().SalvarAsync(new DadosDaConfiguracaoDoFinanceiro(null, null, null, null, null, null, LimitesDasFaixasDeAtraso: [10, 5]))).Campo.Should().Be("faixasDeAtraso");
+        (await a.Servico<IServicoDeConfiguracaoDoFinanceiro>().SalvarAsync(new DadosDaConfiguracaoDoFinanceiro(null, null, null, null, null, null, LimitesDasFaixasDeAtraso: [7, 30]))).Sucesso.Should().BeTrue();
+        (await a.Servico<IServicoDeConfiguracaoDoFinanceiro>().ObterAsync()).LimitesDasFaixasDeAtraso.Should().Equal(7, 30);
+        (await a.Servico<IRelatoriosDoFinanceiro>().InadimplenciaAsync()).Faixas.Select(f => f.Rotulo).Should().Equal("1 a 7 dias", "8 a 30 dias", "Acima de 30 dias");
         inad.Devedores[0].Nome.Should().Be("Convênio Alfa Saúde");
         inad.Devedores[0].MaiorAtrasoEmDias.Should().Be(23);
         (await a.Servico<IRelatoriosDoFinanceiro>().InadimplenciaAsync(tipo: TipoDeContraparte.Paciente)).Total.Should().Be(1047.80m);
@@ -153,6 +160,8 @@ public class LeiturasReciboEPacoteTests
         r1.Valor.ValorPorExtenso.Should().Be("duzentos reais");
         r1.Valor.Pagador.Should().Be("José Teste Alves");
         r1.Valor.SaldoRestanteDoTitulo.Should().Be(218.90m);
+        r1.Valor.ValorDoTitulo.Should().Be(418.90m);
+        r1.Valor.RecebidoAntes.Should().Be(0m);
         r1.Valor.PixDoSaldo.Should().BeNull();
         (await a.Servico<IServicoDeRecibos>().EmitirAsync(parcial)).Valor!.Numero.Should().Be(1, "o mesmo recebimento devolve o mesmo recibo");
 
@@ -160,6 +169,7 @@ public class LeiturasReciboEPacoteTests
         var outro = await a.Servico<IServicoDeMovimentos>().RegistrarBaixaAsync(new BaixaInformada(parcelaDeHoje, banco, new DateOnly(2026, 11, 12), 18.90m));
         var r2 = await a.Servico<IServicoDeRecibos>().EmitirAsync(outro.Valor);
         r2.Valor!.Numero.Should().Be(2);
+        r2.Valor.RecebidoAntes.Should().Be(200m);
         r2.Valor.PixDoSaldo.Should().NotBeNull();
         a.Pix.Gerados.Last().Valor.Should().Be(200m);
         a.Pix.Gerados.Last().NomeDoRecebedor.Should().Be("CLINICA EXEMPLO");
