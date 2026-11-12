@@ -205,6 +205,27 @@ public sealed class LigacoesSobreOMotorTests
     }
 
     [FatoComBanco]
+    public async Task Por_convenio_soma_so_os_convenios_e_marca_quem_tem_vencido()
+    {
+        await using var a = await AmbienteComBanco.CriarAsync();
+        await a.PlanoInicialAsync();
+        var receita = await a.CategoriaAsync("1.01");
+        var tela = Receber(a);
+        var conv = await a.ContraparteAsync("Convênio Fictício A", D.TipoDeContraparte.Convenio);
+        var paciente = await a.ContraparteAsync("Paciente Fictícia");
+        (await tela.CriarAsync(new(conv, "Lote 0001 (exemplo)", Web.Contratos.OrigemDoTitulo.Convenio, 5000m, a.Relogio.Hoje.AddDays(-10), receita, Guid.NewGuid()))).Ok.Should().BeTrue();
+        (await tela.CriarAsync(new(conv, "Lote 0002 (exemplo)", Web.Contratos.OrigemDoTitulo.Convenio, 1200m, a.Relogio.Hoje.AddDays(20), receita, Guid.NewGuid()))).Ok.Should().BeTrue();
+        (await tela.CriarAsync(new(paciente, "Consulta (exemplo)", Web.Contratos.OrigemDoTitulo.Particular, 300m, a.Relogio.Hoje, receita, Guid.NewGuid()))).Ok.Should().BeTrue();
+
+        var porConvenio = await tela.PorConvenioAsync();
+
+        var linha = porConvenio.Should().ContainSingle("o paciente particular não entra em Por convênio").Subject;
+        linha.Convenio.Should().Be("Convênio Fictício A");
+        linha.AReceber.Should().Be(6200m);
+        linha.TemVencido.Should().BeTrue();
+    }
+
+    [FatoComBanco]
     public async Task Salvar_o_PIX_nao_apaga_os_dados_da_clinica_e_salvar_a_clinica_nao_apaga_o_PIX()
     {
         await using var a = await AmbienteComBanco.CriarAsync();

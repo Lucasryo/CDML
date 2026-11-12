@@ -123,6 +123,11 @@ código. Componente novo entra nos dois.
 - **Infraestrutura identificável:** IP, porta, nome de servidor, desenho de rede.
 - **Marca ou regra de outra clínica**, inclusive a do `Clinica` de origem.
 
+A marca da PRÓPRIA cliente (logo em `src/CDML.Web/wwwroot/marca` e `Design/Logotipo`) é ativo do
+produto, não dado: pode estar no repositório. Hoje é uma recriação provisória a partir da foto da
+fachada; o arquivo original da cliente a substitui. Os dados dela (razão social, CNPJ, endereço,
+telefone, chave PIX) nunca: entram pela configuração, na instalação.
+
 Imagem enviada pelo usuário costuma ter dado real: serve de especificação, nunca de fonte de
 valores. Antes de cada commit, procure no diff os números vistos em imagens e conversas.
 

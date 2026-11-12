@@ -24,6 +24,50 @@
     <Aviso Tipo="info">Escolha na lista o título que foi pago (busca com <kbd>/</kbd>) e use <strong>Registrar recebimento</strong>.</Aviso>
 }
 
+<Abas Itens="Visoes" Ativa="@_visao" AtivaChanged="TrocarVisaoAsync" Rotulo="Visões de contas a receber" />
+
+@if (_visao == "convenio")
+{
+    @switch (_convenios.Estado)
+    {
+        case EstadoDaLeitura.Carregando when _convenios.Dado is null:
+            <p class="so-leitor" role="status">Carregando o saldo por convênio…</p>
+            <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+            break;
+        case EstadoDaLeitura.Falha:
+            <FalhaAoCarregar Titulo="Falha ao carregar o saldo por convênio" Texto="Os saldos não foram lidos. Nenhum título foi alterado." OnTentarDeNovo="CarregarConveniosAsync" Quando="_convenios.FalhouEm" />
+            break;
+        default:
+            var cs = _convenios.Dado!;
+            if (cs.Count == 0)
+            {
+                <EstadoVazio Titulo="Nenhum convênio com saldo" Texto="Os saldos aparecem aqui quando um lote de convênio entregue vira conta a receber." />
+                break;
+            }
+            var vencidos = cs.Count(c => c.TemVencido);
+            <FaixaDeIndicadores Colunas="2">
+                <Indicador Rotulo="A receber de convênios" Indice="0" Apoio="@Formato.Quantos(cs.Count, "convênio", "convênios")"><Valor Quantia="cs.Sum(c => c.AReceber)" Contar="true" /></Indicador>
+                <Indicador Rotulo="Com parcela vencida" Indice="1" Apoio="@(vencidos == 0 ? "nenhum convênio em atraso" : "veja os títulos vencidos de cada um")">
+                    <span class="@(vencidos > 0 ? "cor-erro" : null)">@Formato.Quantos(vencidos, "convênio", "convênios")</span></Indicador>
+            </FaixaDeIndicadores>
+            <div data-por-convenio>
+            <TabelaExtrato TItem="SaldoDoConvenio" Itens="cs" Chave='c => c.ConvenioId?.ToString() ?? c.Convenio' Legenda="Saldo em aberto por convênio">
+                <Cabecalho><th scope="col">Convênio</th><th scope="col">Situação</th><th scope="col" class="num">Ainda a receber</th><th scope="col" class="col-acao"><span class="so-leitor">Ação</span></th></Cabecalho>
+                <Linha Context="c">
+                    <td>@c.Convenio</td>
+                    <td><Selo Texto="@(c.TemVencido ? "Com vencido" : "Em dia")" Tipo="@(c.TemVencido ? "erro" : "sucesso")" /></td>
+                    <td class="num"><Valor Quantia="c.AReceber" /></td>
+                    <td class="col-acao"><Botao Tipo="texto" Compacto="true" OnClick="() => VerTitulosAsync(c)">Ver títulos</Botao></td>
+                </Linha>
+                <Total><td colspan="2">Total a receber de convênios</td><td class="num"><Valor Quantia="cs.Sum(c => c.AReceber)" Tamanho="medio" /></td><td></td></Total>
+            </TabelaExtrato>
+            </div>
+            <p class="dica">Já entrou, glosa em recurso e dias de atraso por convênio chegam com o faturamento de guias.</p>
+            break;
+    }
+}
+else
+{
 @switch (_leitura.Estado)
 {
     case EstadoDaLeitura.Carregando when _leitura.Dado is null:
@@ -69,7 +113,7 @@
                 <td><Selo Texto="@Rotulos.De(t.Situacao)" Tipo="@Rotulos.TipoDe(t.Situacao)" Mudou="t.Id == _mudou" /></td>
                 <td class="num"><Valor Quantia="t.Saldo" Tamanho="medio" /></td>
             </Linha>
-            <Total><td colspan="3">Saldo nesta lista (@lista.Itens.Count de @lista.TotalNaClinica títulos)</td><td class="num"><Valor Quantia="lista.SaldoDosItens" Tamanho="medio" /></td></Total>
+            <Total><td colspan="3">Saldo nesta lista (@lista.Itens.Count de @Formato.Quantos(lista.TotalNaClinica, "título", "títulos"))</td><td class="num"><Valor Quantia="lista.SaldoDosItens" Tamanho="medio" /></td></Total>
             <Detalhe Context="t">
                 <div class="pilha g-24" data-detalhe="@t.Id">
                     <div class="pilha g-8">
@@ -94,11 +138,12 @@
         </TabelaExtrato>
         @if (lista.Itens.Count == 0)
         {
-            <EstadoVazio Titulo="Nenhum título encontrado" Texto="@($"Há {lista.TotalNaClinica} títulos na clínica. Revise a busca ou o filtro.")">
+            <EstadoVazio Titulo="Nenhum título encontrado" Texto="@($"Há {Formato.Quantos(lista.TotalNaClinica, "título", "títulos")} na clínica. Revise a busca ou o filtro.")">
                 <Acoes><Botao OnClick="LimparAsync">Limpar busca e filtros</Botao></Acoes>
             </EstadoVazio>
         }
         break;
+}
 }
 
 @* ---------- Registrar recebimento (total ou parcial) ---------- *@
@@ -193,10 +238,35 @@
     private ResultadoDaAcao? _resultadoNovo;
     private ReciboDoTitulo? _recibo;
 
+    [SupplyParameterFromQuery(Name = "visao")] public string? VisaoNaUrl { get; set; }
+
+    private static readonly IReadOnlyList<Aba> Visoes = [new("titulos", "Títulos"), new("convenio", "Por convênio")];
+    private string _visao = "titulos";
+    private readonly Leitura<IReadOnlyList<SaldoDoConvenio>> _convenios = new();
+
     protected override async Task OnInitializedAsync()
     {
         _pedirEscolha = Acao == "receber";
-        await CarregarAsync();
+        if (VisaoNaUrl == "convenio") await TrocarVisaoAsync("convenio");
+        else await CarregarAsync();
+    }
+
+    private async Task TrocarVisaoAsync(string visao)
+    {
+        _visao = visao;
+        if (visao == "convenio") await CarregarConveniosAsync();
+        else await CarregarAsync();
+    }
+
+    private Task CarregarConveniosAsync() => _convenios.CarregarAsync(ct => Servico.PorConvenioAsync(ct), null, () => Relogio.Agora,
+        ex => Log.LogError(ex, "Contas a receber por convênio: leitura falhou"));
+
+    /// <summary>Do saldo do convênio para os títulos dele, na lista de sempre (busca pelo nome, só convênio).</summary>
+    private async Task VerTitulosAsync(SaldoDoConvenio c)
+    {
+        _busca = c.Convenio;
+        _origem = nameof(OrigemDoTitulo.Convenio);
+        await TrocarVisaoAsync("titulos");
     }
 
     private Task CarregarAsync() => _leitura.CarregarAsync(

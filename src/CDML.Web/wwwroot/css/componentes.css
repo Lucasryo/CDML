@@ -84,16 +84,24 @@ kbd { display: inline-grid; place-items: center; min-width: var(--esp-24); heigh
 .entra { animation: entra var(--mov-entrada) var(--curva-entrada) both; animation-delay: calc(var(--i, 0) * var(--mov-escalonar)); }
 
 /* ================= Estrutura ================= */
-.app { display: grid; grid-template-columns: var(--larg-nav) minmax(0, 1fr); min-height: var(--alt-tela); }
+.app { display: grid; grid-template-columns: var(--larg-nav) minmax(0, 1fr); grid-template-rows: auto; min-height: var(--alt-tela); }
+/* O fundo e a borda do menu ficam na COLUNA (altura da página inteira); o menu em si fica preso no alto da janela. */
+.app::before { content: ""; grid-column: 1; grid-row: 1; background: var(--cor-nav-fundo); border-right: var(--traco-1) solid var(--cor-nav-borda); }
+.app > .nav { grid-column: 1; grid-row: 1; align-self: start; }
+.app > :not(.nav) { grid-column: 2; grid-row: 1; min-width: 0; }
 .nav {
-  position: sticky; top: 0; height: var(--alt-tela); overflow-y: auto;
+  position: sticky; top: 0; max-height: var(--alt-tela); overflow-y: auto;
   display: flex; flex-direction: column; gap: var(--esp-24);
   padding: var(--esp-16) var(--esp-16) var(--esp-24);
-  background: var(--cor-nav-fundo); border-right: var(--traco-1) solid var(--cor-nav-borda);
 }
-.nav__marca { display: flex; align-items: center; gap: var(--esp-8); height: var(--controle-40); padding: 0 var(--esp-8); color: var(--cor-texto); font-weight: var(--peso-forte); font-size: var(--texto-16); line-height: var(--linha-16); }
+/* A marca no menu: assinatura de 40 px com 8 px de área de proteção em volta (regra da marca). */
+.nav__marca { display: flex; align-items: center; padding: var(--esp-8); color: var(--cor-logo); }
+.logotipo { display: block; flex: none; color: var(--cor-logo); line-height: 0; }
+.logotipo svg { display: block; height: 100%; width: auto; max-width: 100%; }
+.logotipo--nav { height: var(--controle-40); }
+.logotipo--config { height: var(--controle-48); }
+.logotipo--pequeno { height: var(--controle-32); }
 .nav__marca:hover { text-decoration: none; }
-.nav__logo { min-width: var(--larg-48); height: var(--controle-32); padding: 0 var(--esp-4); border-radius: var(--raio-4); background: var(--cor-texto); color: var(--cor-superficie); display: grid; place-items: center; font-size: var(--texto-12); line-height: var(--linha-12); font-weight: var(--peso-forte); }
 .nav__grupo { display: flex; flex-direction: column; gap: var(--esp-4); }
 .nav__titulo { padding: 0 var(--esp-8); color: var(--cor-nav-titulo); font-size: var(--texto-12); line-height: var(--linha-12); font-weight: var(--peso-medio); }
 .nav__item {
@@ -607,3 +615,6 @@ h1[tabindex="-1"]:focus { outline: none; }
 .tabela--conferencia tfoot th, .tabela--conferencia tfoot td { background: var(--cor-superficie-2); font-weight: var(--peso-medio); }
 /* Seletor de mês no alto da página (fechamento, pacote do contador). */
 .campo--mes { max-width: var(--larg-320); }
+
+/* O "Sair" da moldura é um formulário (POST com antiforgery): sem margem própria, alinhado aos outros itens do topo. */
+.topo__fim form { margin: 0; }

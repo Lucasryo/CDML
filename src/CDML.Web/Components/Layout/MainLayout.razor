@@ -4,12 +4,12 @@
 @inject IJSRuntime JS
 @inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
 @inject IServiceProvider Servicos
-@* A moldura: menu lateral, topo (Ctrl K, tema, usuário, sair), conteúdo, diálogos e notificações. *@
+@* A moldura: menu lateral, topo (Ctrl K, tema, usuário, sair por POST com antiforgery), conteúdo, diálogos e notificações. *@
 
 <a class="so-leitor" href="#conteudo">Pular para o conteúdo</a>
 <div class="app">
     <nav class="nav" aria-label="Menu principal">
-        <a class="nav__marca" href=""><span class="nav__logo" aria-hidden="true">CDML</span>Clínica CDML</a>
+        <a class="nav__marca" href="" aria-label="Centro Médico Lagomar · início"><Logotipo Tamanho="nav" /></a>
         @foreach (var grupo in MenuDoSistema.Grupos)
         {
             <div class="nav__grupo">
@@ -37,7 +37,7 @@
             <div class="topo__fim">
                 <button type="button" class="botao botao--icone" aria-pressed="@(_escuro ? "true" : "false")" aria-label="Modo escuro de conforto" title="Modo escuro de conforto" @onclick="TrocarTemaAsync"><Icone Nome="@(_escuro ? "sol" : "lua")" /></button>
                 <span class="usuario"><span class="iniciais" aria-hidden="true">@Iniciais</span><span class="pilha usuario__nome"><span class="medio">@Usuario.Nome</span></span></span>
-                <a class="botao botao--texto botao--compacto" href="sair" data-enhance-nav="false">Sair</a>
+                <CDML.Web.Entrada.Componentes.BotoesDeSaida MostrarTodas="false" />
             </div>
         </header>
         <main class="pagina" id="conteudo">

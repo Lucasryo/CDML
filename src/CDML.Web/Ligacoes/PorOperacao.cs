@@ -31,7 +31,7 @@ public class OperacaoNoProprioEscopo<TContrato, TLigacao> : DispatchProxy
     where TContrato : class
     where TLigacao : class, TContrato
 {
-    private static readonly MethodInfo EsperarComValor = typeof(OperacaoNoProprioEscopo<TContrato, TLigacao>).GetMethod(nameof(EsperarValorAsync), BindingFlags.NonPublic | BindingFlags.Static)!;
+    private static readonly MethodInfo RodarComValor = typeof(OperacaoNoProprioEscopo<TContrato, TLigacao>).GetMethod(nameof(RodarComValorAsync), BindingFlags.NonPublic | BindingFlags.Static)!;
 
     internal Func<AsyncServiceScope> Abrir { get; set; } = null!;
 
@@ -39,45 +39,43 @@ public class OperacaoNoProprioEscopo<TContrato, TLigacao> : DispatchProxy
     {
         ArgumentNullException.ThrowIfNull(targetMethod);
         var metodo = targetMethod;
+        // O escopo abre AQUI, na thread do circuito (leva quem está na tela); o trabalho roda fora dela.
         var escopo = Abrir();
-        object? resposta;
+        if (typeof(Task).IsAssignableFrom(metodo.ReturnType))
+        {
+            // Fora do contexto do renderizador: uma espera síncrona dentro de um serviço (ex.: um .GetAwaiter().GetResult())
+            // não trava a tela inteira esperando a própria thread.
+            return metodo.ReturnType.IsGenericType
+                ? RodarComValor.MakeGenericMethod(metodo.ReturnType.GetGenericArguments()[0]).Invoke(null, [metodo, args, escopo])
+                : RodarAsync(metodo, args, escopo);
+        }
+
+        try { return Chamar(metodo, args, escopo); }
+        finally { escopo.Dispose(); }
+    }
+
+    private static object? Chamar(MethodInfo metodo, object?[]? args, AsyncServiceScope escopo)
+    {
         try
         {
-            resposta = metodo.Invoke(escopo.ServiceProvider.GetRequiredService<TLigacao>(), args);
+            return metodo.Invoke(escopo.ServiceProvider.GetRequiredService<TLigacao>(), args);
         }
         catch (TargetInvocationException e) when (e.InnerException is not null)
         {
-            escopo.Dispose();
             ExceptionDispatchInfo.Throw(e.InnerException);
             throw;
         }
-        catch
-        {
-            escopo.Dispose();
-            throw;
-        }
-
-        switch (resposta)
-        {
-            case Task tarefa when metodo.ReturnType.IsGenericType:
-                return EsperarComValor.MakeGenericMethod(metodo.ReturnType.GetGenericArguments()[0]).Invoke(null, [tarefa, escopo]);
-            case Task tarefa:
-                return EsperarAsync(tarefa, escopo);
-            default:
-                escopo.Dispose();
-                return resposta;
-        }
     }
 
-    private static async Task<T> EsperarValorAsync<T>(Task<T> tarefa, AsyncServiceScope escopo)
+    private static Task<T> RodarComValorAsync<T>(MethodInfo metodo, object?[]? args, AsyncServiceScope escopo) => Task.Run(async () =>
     {
-        try { return await tarefa.ConfigureAwait(false); }
+        try { return await ((Task<T>)Chamar(metodo, args, escopo)!).ConfigureAwait(false); }
         finally { await escopo.DisposeAsync().ConfigureAwait(false); }
-    }
+    });
 
-    private static async Task EsperarAsync(Task tarefa, AsyncServiceScope escopo)
+    private static Task RodarAsync(MethodInfo metodo, object?[]? args, AsyncServiceScope escopo) => Task.Run(async () =>
     {
-        try { await tarefa.ConfigureAwait(false); }
+        try { await ((Task)Chamar(metodo, args, escopo)!).ConfigureAwait(false); }
         finally { await escopo.DisposeAsync().ConfigureAwait(false); }
-    }
+    });
 }

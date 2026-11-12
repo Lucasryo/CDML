@@ -31,8 +31,8 @@
             var l = _leitura.Dado!;
             var i = l.Indicadores;
             <FaixaDeIndicadores>
-                <Indicador Rotulo="Vence hoje" Indice="0" Apoio="@($"{i.ContasHoje} contas")"><Valor Quantia="i.VenceHoje" Contar="true" /></Indicador>
-                <Indicador Rotulo="Vencido" Indice="1" Apoio="@($"{i.ContasVencidas} contas" + (i.VencidaMaisAntiga is { } a ? $" · mais antiga: {Formato.DataCurta(a)}" : ""))">
+                <Indicador Rotulo="Vence hoje" Indice="0" Apoio="@Formato.Quantos(i.ContasHoje, "conta", "contas")"><Valor Quantia="i.VenceHoje" Contar="true" /></Indicador>
+                <Indicador Rotulo="Vencido" Indice="1" Apoio="@(Formato.Quantos(i.ContasVencidas, "conta", "contas") + (i.VencidaMaisAntiga is { } a ? $" · mais antiga: {Formato.DataCurta(a)}" : ""))">
                     <span class="cor-erro"><Valor Quantia="i.Vencido" /></span>
                 </Indicador>
                 <Indicador Rotulo="A pagar no mês" Indice="2" Apoio="em aberto, pelo vencimento"><Valor Quantia="i.APagarNoMes" Contar="true" /></Indicador>
@@ -80,7 +80,7 @@
                         else if (c.Situacao is not SituacaoDaConta.Paga and not SituacaoDaConta.Estornada && Usuario.Pode(P.Pagar)) {<Botao Tipo="texto" Compacto="true" OnClick="() => AbrirPagar(c)" data-acao="pagar">Pagar</Botao>}
                     </td>
                 </Linha>
-                <Total><td colspan="5">Total desta lista (@l.Itens.Count contas)</td><td class="num"><Valor Quantia="-l.TotalDosItens" Tamanho="medio" /></td><td></td></Total>
+                <Total><td colspan="5">Total desta lista (@Formato.Quantos(l.Itens.Count, "conta", "contas"))</td><td class="num"><Valor Quantia="-l.TotalDosItens" Tamanho="medio" /></td><td></td></Total>
             </TabelaExtrato>
             @if (l.Itens.Count == 0)
             {

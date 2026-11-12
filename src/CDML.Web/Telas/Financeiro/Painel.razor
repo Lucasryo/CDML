@@ -48,14 +48,14 @@
         var p = _leitura.Dado!;
         var i = p.Indicadores;
         <FaixaDeIndicadores>
-            <Indicador Rotulo="A receber vencido" Indice="0" Apoio="@($"{i.TitulosVencidos} títulos" + (i.VencidoMaisAntigo is { } a ? $" · mais antigo: {Formato.DataCurta(a)}" : ""))">
+            <Indicador Rotulo="A receber vencido" Indice="0" Apoio="@(Formato.Quantos(i.TitulosVencidos, "título", "títulos") + (i.VencidoMaisAntigo is { } a ? $" · mais antigo: {Formato.DataCurta(a)}" : ""))">
                 <Valor Quantia="i.AReceberVencido" Contar="true" />
             </Indicador>
-            <Indicador Rotulo="A pagar hoje" Indice="1" Apoio="@($"{i.ContasHoje} contas")"><Valor Quantia="i.APagarHoje" Contar="true" /></Indicador>
+            <Indicador Rotulo="A pagar hoje" Indice="1" Apoio="@Formato.Quantos(i.ContasHoje, "conta", "contas")"><Valor Quantia="i.APagarHoje" Contar="true" /></Indicador>
             <Indicador Rotulo="Saldo nas contas" Indice="2" Apoio="@(i.ExtratoConferidoAte is { } c ? $"extrato conferido até {Formato.DataCurta(c)}" : "extrato ainda não conferido")">
                 <Valor Quantia="i.SaldoNasContas" Contar="true" />
             </Indicador>
-            <Indicador Rotulo="A receber hoje" Indice="3" Apoio="@($"{i.TitulosHoje} títulos vencem hoje")"><Valor Quantia="i.AReceberHoje" Contar="true" /></Indicador>
+            <Indicador Rotulo="A receber hoje" Indice="3" Apoio="@Formato.Quantos(i.TitulosHoje, "título vence hoje", "títulos vencem hoje")"><Valor Quantia="i.AReceberHoje" Contar="true" /></Indicador>
         </FaixaDeIndicadores>
         <div class="grade grade--painel">
             <div class="pilha g-24">

@@ -327,6 +327,21 @@ public class FluxosDasTelasTests : ContextoDasTelas
     }
 
     [Fact]
+    public void Por_convenio_mostra_o_saldo_de_cada_convenio_e_leva_aos_titulos_dele()
+    {
+        NavegarPara("receber?visao=convenio");
+        var t = RenderComponent<ContasAReceber>();
+        Esperar(t, () => t.FindAll("[data-por-convenio] tbody tr").Count > 0);
+        var linhas = t.FindAll("[data-por-convenio] tbody tr");
+        linhas.Should().OnlyContain(l => l.TextContent.Contains("Em dia", StringComparison.Ordinal) || l.TextContent.Contains("Com vencido", StringComparison.Ordinal));
+        var primeiro = linhas[0].QuerySelector("td")!.TextContent.Trim();
+
+        linhas[0].QuerySelector("button")!.Click();
+        Esperar(t, () => t.FindAll("[data-por-convenio]").Count == 0 && t.FindAll("[data-estado=carregando]").Count == 0 && t.FindAll("tbody tr").Count > 0
+                         && t.FindAll("tbody tr").All(l => l.TextContent.Contains(primeiro, StringComparison.Ordinal)));
+    }
+
+    [Fact]
     public void Fechar_o_mes_com_pendencia_e_recusado_e_o_mes_continua_aberto()
     {
         var t = RenderComponent<TelaDoFechamento>();
