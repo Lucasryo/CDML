@@ -234,11 +234,11 @@ public class PlanejadorDaReguaTests
     [Fact]
     public void Etapa_anterior_a_uma_ja_feita_nao_volta()
     {
-        var parcela = Parcela(D(3)); // 0 = 03/03, ainda na tolerância no dia 04
-        var feitas = new HashSet<MarcaDeEtapa> { new(parcela.ParcelaId, EtapaDoDia(5)) };
+        var parcela = Parcela(new DateOnly(2027, 2, 24)); // +5 = 01/03, ainda na tolerância no dia 02
+        var feitas = new HashSet<MarcaDeEtapa> { new(parcela.ParcelaId, EtapaDoDia(12)) };
 
-        Planejar(D(4), [parcela], feitas: feitas).Envios.Should().BeEmpty();
-        Planejar(D(4), [parcela]).Envios.Should().ContainSingle("sem a marca, a etapa do dia sairia");
+        Planejar(D(2), [parcela], feitas: feitas).Envios.Should().BeEmpty();
+        Planejar(D(2), [parcela]).Envios.Should().ContainSingle("sem a marca, a etapa +5 sairia");
     }
 
     [Fact]
@@ -250,6 +250,24 @@ public class PlanejadorDaReguaTests
 
         envio.Etapa!.DiasEmRelacaoAoVencimento.Should().Be(0);
         envio.Itens.Should().ContainSingle();
+    }
+
+    [Fact]
+    public void Lembrete_e_vence_hoje_nao_saem_depois_do_vencimento()
+    {
+        var parcela = Parcela(D(9)); // terça; 0 = 09/03; +5 = 14/03 → 16/03 (15 é feriado fictício)
+
+        Planejar(D(9), [parcela]).Envios.Single().Etapa!.DiasEmRelacaoAoVencimento.Should().Be(0);
+        Planejar(D(10), [parcela]).Envios.Should().BeEmpty("no dia 10 o texto \"vence hoje\" seria falso");
+        Planejar(D(11), [parcela]).Envios.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Lembrete_atrasado_ainda_sai_se_o_vencimento_nao_chegou()
+    {
+        var parcela = Parcela(D(12)); // −3 = 09/03; 0 = 12/03
+
+        Planejar(D(10), [parcela]).Envios.Single().Etapa!.DiasEmRelacaoAoVencimento.Should().Be(-3);
     }
 
     [Fact]

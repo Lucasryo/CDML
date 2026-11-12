@@ -11,6 +11,14 @@ namespace CDML.Web.Ligacoes;
 /// </summary>
 public sealed class ReguaSobreOServico(ConsultasDaCobranca consultas, ConfiguracaoDaRegua configuracao, AcoesDaEquipe acoes) : IReguaDeCobranca
 {
+    /// <summary>Assunto quando a tela não manda um (etapa de WhatsApp ou aviso não tem o campo; o e-mail de reserva precisa de um).</summary>
+    public const string AssuntoPadrao = "Pagamento em aberto — {clinica}";
+
+    /// <summary>Texto curto de partida para etapa nova de e-mail (o WhatsApp de reserva, quando o paciente não autoriza e-mail).</summary>
+    public const string TextoCurtoPadrao = "Olá, {primeiro_nome}. Aqui é da {clinica}. Consta em aberto o valor de {valor}, com vencimento em {vencimento}.";
+
+    private static readonly TimeZoneInfo Brasilia = TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo");
+
     private static T.CanalDeCobranca Canal(R.CanalDeCobranca c) => c switch
     {
         R.CanalDeCobranca.TarefaWhatsApp => T.CanalDeCobranca.TarefaDeWhatsApp,
@@ -31,17 +39,33 @@ public sealed class ReguaSobreOServico(ConsultasDaCobranca consultas, Configurac
     {
         var r = await configuracao.ObterAsync(ct);
         return new(r.Ligada, r.InicioDoEnvio, r.FimDoEnvio, r.MaximoPorSemana, r.EmailConfigurado, r.Pendencias,
-            r.Etapas.OrderBy(e => e.Dias).Select(e => new EtapaDaRegua(e.Id, e.Nome, e.Dias, e.Quando, Canal(e.Canal), e.Ligada, e.Assunto, e.Texto, e.AvisosDeTom)).ToList(),
+            r.Etapas.OrderBy(e => e.Dias).Select(e => new EtapaDaRegua(e.Id, e.Nome, e.Dias, e.Quando, Canal(e.Canal), e.Ligada, e.Assunto, TextoDoCanal(e), e.AvisosDeTom)).ToList(),
             r.Variaveis);
     }
 
-    private static DadosDaEtapa Dados(ComandoDeEtapa e) => new(e.Nome?.Trim() ?? string.Empty, e.Dias ?? 0, Canal(e.Canal ?? T.CanalDeCobranca.Email),
-        e.Assunto?.Trim() ?? string.Empty, e.Texto?.Trim() ?? string.Empty, e.Texto?.Trim() ?? string.Empty);
+    /// <summary>A tela edita UM texto: o do canal da etapa (e-mail: o texto longo; WhatsApp e aviso: o curto).</summary>
+    private static string TextoDoCanal(EtapaVisao e) => e.Canal == R.CanalDeCobranca.Email ? e.Texto : e.TextoCurto;
+
+    /// <summary>
+    /// O comando da tela vira os dados da etapa sem perder o que a tela não mostra: o outro texto (o e-mail
+    /// de uma etapa de WhatsApp, ou o WhatsApp de reserva de uma etapa de e-mail) e o assunto continuam os da etapa.
+    /// </summary>
+    private async Task<DadosDaEtapa> DadosAsync(ComandoDeEtapa e, CancellationToken ct)
+    {
+        var canal = Canal(e.Canal ?? T.CanalDeCobranca.Email);
+        var texto = e.Texto?.Trim() ?? string.Empty;
+        var atual = e.Id is { } id ? (await configuracao.ObterAsync(ct)).Etapas.FirstOrDefault(x => x.Id == id) : null;
+        var assunto = !string.IsNullOrWhiteSpace(e.Assunto) ? e.Assunto.Trim()
+            : !string.IsNullOrWhiteSpace(atual?.Assunto) ? atual.Assunto : AssuntoPadrao;
+        return canal == R.CanalDeCobranca.Email
+            ? new(e.Nome?.Trim() ?? string.Empty, e.Dias ?? 0, canal, assunto, texto, atual?.TextoCurto ?? TextoCurtoPadrao, atual?.Html)
+            : new(e.Nome?.Trim() ?? string.Empty, e.Dias ?? 0, canal, assunto, atual?.Texto ?? texto, texto, atual?.Html);
+    }
 
     public async Task<PreviaDaEtapa> PreviaAsync(ComandoDeEtapa etapa, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(etapa);
-        var p = await configuracao.PreviaAsync(Dados(etapa), ct);
+        var p = await configuracao.PreviaAsync(await DadosAsync(etapa, ct), ct);
         return new(p.Assunto, etapa.Canal == T.CanalDeCobranca.Email ? p.Texto : p.TextoCurto, p.Erros, p.AvisosDeTom);
     }
 
@@ -60,8 +84,12 @@ public sealed class ReguaSobreOServico(ConsultasDaCobranca consultas, Configurac
         if (Traducao.Faltando((string.IsNullOrWhiteSpace(etapa.Nome), "Nome", "Dê um nome à etapa."), (etapa.Dias is null, "Dias", "Informe os dias em relação ao vencimento."),
                 (etapa.Canal is null, "Canal", "Escolha o canal."), (string.IsNullOrWhiteSpace(etapa.Texto), "Texto", "Escreva a mensagem.")) is { } falta)
             return falta;
-        var r = etapa.Id is { } id ? await configuracao.AlterarEtapaAsync(id, Dados(etapa), ct) : await configuracao.AdicionarEtapaAsync(Dados(etapa), ct);
-        return r.Ok ? ResultadoDaAcao.Feito(r.Mensagem) : ResultadoDaAcao.Recusado("Nada foi salvo.", new Dictionary<string, string> { ["Texto"] = r.Mensagem });
+        var dados = await DadosAsync(etapa, ct);
+        var r = etapa.Id is { } id ? await configuracao.AlterarEtapaAsync(id, dados, ct) : await configuracao.AdicionarEtapaAsync(dados, ct);
+        if (r.Ok) return ResultadoDaAcao.Feito(r.Mensagem);
+        if (r.Mensagem.StartsWith("Você não tem permissão", StringComparison.Ordinal)) return ResultadoDaAcao.Recusado(r.Mensagem);
+        var campo = r.Mensagem.Contains("etapa neste dia", StringComparison.Ordinal) || r.Mensagem.StartsWith("A etapa fica entre", StringComparison.Ordinal) ? "Dias" : "Texto";
+        return ResultadoDaAcao.Recusado("Nada foi salvo.", new Dictionary<string, string> { [campo] = r.Mensagem });
     }
 
     public async Task<ResultadoDaAcao> LigarEtapaAsync(Guid etapaId, bool ligada, CancellationToken ct = default) => Acao(await configuracao.LigarEtapaAsync(etapaId, ligada, ct));
@@ -102,7 +130,7 @@ public sealed class ReguaSobreOServico(ConsultasDaCobranca consultas, Configurac
     public async Task<T.HistoricoDoDevedor?> HistoricoAsync(Guid devedorId, CancellationToken ct = default)
     {
         var h = await consultas.HistoricoDoDevedorAsync(devedorId, ct);
-        return new(h.DevedorId, h.Envios.OrderByDescending(e => e.CriadoEm).Select(e => new EnvioRealizado(e.CriadoEm, e.Etapa, Canal(e.Canal), e.SituacaoRotulo, e.Situacao switch
+        return new(h.DevedorId, h.Envios.OrderByDescending(e => e.CriadoEm).Select(e => new EnvioRealizado(TimeZoneInfo.ConvertTime(e.CriadoEm, Brasilia), e.Etapa, Canal(e.Canal), e.SituacaoRotulo, e.Situacao switch
             {
                 R.SituacaoDoEnvio.Enviado or R.SituacaoDoEnvio.FeitoPelaEquipe or R.SituacaoDoEnvio.AvisoResolvido => "sucesso",
                 R.SituacaoDoEnvio.Recusado => "erro",

@@ -108,11 +108,18 @@ public sealed class MontadorDeEnvios(IGeradorDePix geradorDePix)
         return pronta;
     }
 
-    /// <summary>A identificação obrigatória da clínica (razão social, CNPJ e endereço) no fim da mensagem.</summary>
+    /// <summary>A linha que toda mensagem ao paciente leva e que o modelo não consegue tirar.</summary>
+    public const string LinhaParar = "Para não receber, responda PARAR.";
+
+    /// <summary>
+    /// O rodapé obrigatório de toda mensagem ao paciente: a identificação da clínica (razão social,
+    /// CNPJ e endereço, CDC art. 42-A) e, se o texto não tiver, "Para não receber, responda PARAR."
+    /// </summary>
     public static MensagemPronta ComIdentificacao(MensagemPronta mensagem, DadosDaClinicaParaCobranca clinica)
     {
         ArgumentNullException.ThrowIfNull(mensagem);
         ArgumentNullException.ThrowIfNull(clinica);
+        mensagem = ComParar(mensagem);
         if (clinica.FaltasNaIdentificacao().Count > 0)
         {
             return mensagem;
@@ -126,6 +133,17 @@ public sealed class MontadorDeEnvios(IGeradorDePix geradorDePix)
             Texto = mensagem.Texto + "\n\n--\n" + linha,
             Html = html,
             TextoCurto = mensagem.TextoCurto + " (" + linha + ")"
+        };
+    }
+
+    private static MensagemPronta ComParar(MensagemPronta mensagem)
+    {
+        static bool Tem(string texto) => texto.Contains("PARAR", StringComparison.Ordinal);
+        return mensagem with
+        {
+            Texto = Tem(mensagem.Texto) ? mensagem.Texto : mensagem.Texto + "\n\n" + LinhaParar,
+            Html = Tem(mensagem.Html) ? mensagem.Html : mensagem.Html + "<p style=\"margin:16px 0 0 0\">" + System.Net.WebUtility.HtmlEncode(LinhaParar) + "</p>",
+            TextoCurto = Tem(mensagem.TextoCurto) ? mensagem.TextoCurto : mensagem.TextoCurto + " " + LinhaParar
         };
     }
 

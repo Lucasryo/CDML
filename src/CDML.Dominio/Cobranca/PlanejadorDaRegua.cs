@@ -57,7 +57,7 @@ public sealed record PlanoDoDia(DateOnly Dia, IReadOnlyList<EnvioPlanejado> Envi
 /// <remarks>
 /// <list type="bullet">
 /// <item>Data da etapa: vencimento + dias. Se o vencimento cai em dia não útil, as etapas de depois contam a partir do próximo dia útil (o paciente pode pagar sem atraso nesse dia). Etapa que cai em dia não útil vai para o próximo dia útil.</item>
-/// <item>Etapa perdida sai até <see cref="Regua.ToleranciaEmDias"/> depois; mais que isso, é pulada. Entre várias devidas, sai só a mais avançada.</item>
+/// <item>Etapa perdida sai até <see cref="Regua.ToleranciaEmDias"/> depois; mais que isso, é pulada. Etapa de antes ou do dia do vencimento só sai até o vencimento (o texto dela diz "vence em" ou "vence hoje"). Entre várias devidas, sai só a mais avançada.</item>
 /// <item>Parcela + etapa: uma vez só, nunca duas.</item>
 /// <item>Várias parcelas do mesmo devedor numa mensagem; no máximo uma mensagem por devedor por dia e <see cref="Regua.MaximoPorSemana"/> em 7 dias, somando canais.</item>
 /// <item>Pausa (promessa, pedido ou contestação) suspende tudo do devedor até a data; promessa vencida vira aviso à equipe.</item>
@@ -226,6 +226,8 @@ public static class PlanejadorDaRegua
             .Where(e => !feitas.Contains(new MarcaDeEtapa(parcela.ParcelaId, e.Id)))
             .Select(e => (Etapa: e, Data: DataDaEtapa(parcela.Vencimento, e.DiasEmRelacaoAoVencimento, ehDiaUtil)))
             .Where(x => x.Data <= dia && dia.DayNumber - x.Data.DayNumber <= tolerancia)
+            // Lembrete e "vence hoje" não saem atrasados: depois do vencimento efetivo o texto deles seria falso.
+            .Where(x => x.Etapa.DiasEmRelacaoAoVencimento > 0 || dia <= ProximoDiaUtil(parcela.Vencimento, ehDiaUtil))
             .OrderByDescending(x => x.Etapa.DiasEmRelacaoAoVencimento)
             .Select(x => x.Etapa)
             .FirstOrDefault();
