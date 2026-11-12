@@ -63,6 +63,18 @@ public class RegistroDasIntegracoesTests
         escopo.ServiceProvider.GetRequiredService<ICalendarioDeDiasUteis>().EhDiaUtil(new DateOnly(2026, 1, 20)).Should().BeFalse();
     }
 
+    [Fact]
+    public void Verificacao_do_email_so_e_registrada_com_a_persistencia_do_financeiro()
+    {
+        var sem = new ServiceCollection().AddIntegracoes(new ConfigurationBuilder().Build());
+        sem.Should().NotContain(d => d.ServiceType == typeof(IVerificacaoDoEmail));
+
+        var com = new ServiceCollection()
+            .AddScoped<CDML.Aplicacao.Financeiro.Dados.IDadosDoFinanceiro>(_ => null!)
+            .AddIntegracoes(new ConfigurationBuilder().Build());
+        com.Should().ContainSingle(d => d.ServiceType == typeof(IVerificacaoDoEmail) && d.ImplementationType == typeof(VerificacaoDoEmail) && d.Lifetime == ServiceLifetime.Scoped);
+    }
+
     private sealed class UmFeriadoLocal : IFeriadosLocais
     {
         public IReadOnlyList<Feriado> DoAno(int ano) => [new Feriado(new DateOnly(ano, 1, 20), "Padroeiro fictício", false)];
