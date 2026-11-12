@@ -1,0 +1,20 @@
+@* "Não consegui ler": fundo de erro, diz que nada foi alterado e dá o horário para o suporte. *@
+<div class="falha" role="alert" data-estado="falha">
+    <h2>@Titulo</h2>
+    <p>@Texto</p>
+    @if (OnTentarDeNovo.HasDelegate)
+    {
+        <div class="linha g-8 centro"><Botao OnClick="OnTentarDeNovo">Tentar de novo</Botao></div>
+    }
+    @if (Quando is { } q)
+    {
+        <p class="detalhe-tecnico">Se persistir, informe ao suporte o horário: @Formato.DataHora(q).</p>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Titulo { get; set; } = string.Empty;
+    [Parameter] public string Texto { get; set; } = "Os dados não foram lidos. Nenhum lançamento foi alterado.";
+    [Parameter] public EventCallback OnTentarDeNovo { get; set; }
+    [Parameter] public DateTimeOffset? Quando { get; set; }
+}

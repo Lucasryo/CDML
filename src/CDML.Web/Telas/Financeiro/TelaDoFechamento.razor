@@ -1,0 +1,158 @@
+@page "/fechamento"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(P.Ver)]
+@using P = CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
+@inject IFechamentoDoMes Servico
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject Notificacoes Notificacoes
+@inject Dialogos Dialogos
+@inject ILogger<TelaDoFechamento> Log
+@* Fechamento do mês: o que falta conferir, fechar (os lançamentos do mês param de mudar), os meses fechados e o caminho ao pacote do contador. *@
+
+<PageTitle>Fechamento do mês · CDML</PageTitle>
+<CabecalhoDaPagina Titulo="Fechamento do mês" Serve="Confere o que falta, trava o mês e libera o pacote do contador. Mês fechado não aceita lançamento com data dele.">
+    <Acoes>
+        @if (_leitura.Dado is { Estado: EstadoDoMes.Aberto })
+        {
+            @if (Usuario.Pode(P.FecharMes)) {<Botao Tipo="principal" Icone="cadeado" OnClick="FecharAsync" data-acao="fechar-mes">Fechar @NomeDoMes</Botao>}
+        }
+        else if (_leitura.Dado is { Estado: EstadoDoMes.Fechado })
+        {
+            @if (Usuario.Pode(P.Exportar)) {<Botao Icone="baixar" Href="@($"fechamento/pacote?mes={ChaveDoMes}")" data-acao="pacote">Pacote do contador</Botao>}
+            @if (Usuario.Pode(P.ReabrirMes)) {<Botao Tipo="perigo-texto" OnClick="() => _reabrir = true" data-acao="reabrir">Reabrir</Botao>}
+        }
+    </Acoes>
+</CabecalhoDaPagina>
+
+<CampoSelecao Rotulo="Mês" Id="fechamento-mes" Opcoes="_opcoesDeMes" Valor="@ChaveDoMes" ValorChanged="TrocarAsync" Classe="campo--sem-rotulo campo--mes" />
+
+@switch (_leitura.Estado)
+{
+    case EstadoDaLeitura.Carregando when _leitura.Dado is null:
+        <p class="so-leitor" role="status">Conferindo o mês…</p><div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+        break;
+    case EstadoDaLeitura.Falha:
+        <FalhaAoCarregar Titulo="Falha ao conferir o mês" Texto="A conferência não foi lida. Nada foi fechado nem alterado." OnTentarDeNovo="CarregarAsync" Quando="_leitura.FalhouEm" />
+        break;
+    default:
+        var f = _leitura.Dado!;
+        var faltam = f.Itens.Count(i => !i.Pronto);
+        @if (f.Estado == EstadoDoMes.Fechado)
+        {
+            <Aviso Tipo="sucesso"><strong>@Formato.Mes(f.Ano, f.Mes) fechado</strong>@(f.FechadoPor is not null ? $" por {f.FechadoPor}" : "")@(f.FechadoEm is { } q ? $" em {Formato.DataHora(q)}" : ""). Os lançamentos do mês só mudam reabrindo, com motivo.</Aviso>
+        }
+        else if (faltam > 0)
+        {
+            <Aviso Tipo="atencao"><strong>@faltam @(faltam == 1 ? "item pede" : "itens pedem") conferência</strong> antes de fechar o mês.</Aviso>
+        }
+        <section class="secao" aria-labelledby="conferencia">
+            <div class="secao__cab"><h2 id="conferencia">@(f.Estado == EstadoDoMes.Fechado ? $"Conferência de {NomeDoMes}" : $"Antes de fechar {NomeDoMes}")</h2>
+                <span class="suave num">@(f.Itens.Count - faltam) de @Formato.Quantos(f.Itens.Count, "item conferido", "itens conferidos")</span></div>
+            <div class="cartao">
+                <ul class="acoes-lista">
+                    @foreach (var i in f.Itens)
+                    {
+                        <li class="acao-item">
+                            <span class="acao-item__estado"><Selo Texto="@(i.Pronto ? "Pronto" : "Pendente")" Tipo="@(i.Pronto ? "sucesso" : "atencao")" /></span>
+                            <span class="acao-item__texto"><span class="forte">@i.Texto</span>@if (i.Pendencia is not null) {<span class="t-12 suave">@i.Pendencia</span>}</span>
+                            <span></span>
+                            @if (!i.Pronto && i.Href is not null) {<Botao Tipo="texto" Compacto="true" Href="@i.Href">Resolver</Botao>} else {<span></span>}
+                        </li>
+                    }
+                </ul>
+            </div>
+        </section>
+        <section class="secao" aria-labelledby="fechados" data-meses-fechados>
+            <div class="secao__cab"><h2 id="fechados">Meses fechados</h2><span class="suave num">@_meses.Count(m => m.Fechado)</span></div>
+            @if (_meses.Any(m => m.Fechado))
+            {
+                <div class="cartao">
+                    <ul class="acoes-lista">
+                        @foreach (var m in _meses.Where(m => m.Fechado))
+                        {
+                            <li class="acao-item">
+                                <span class="acao-item__estado"><Selo Texto="Fechado" Tipo="sucesso" /></span>
+                                <span class="acao-item__texto"><span class="forte">@Formato.Mes(m.Ano, m.Mes)</span>
+                                    <span class="t-12 suave">@(m.FechadoPor is not null ? $"por {m.FechadoPor}" : "")@(m.FechadoEm is { } em ? $" em {Formato.DataHora(em)}" : "")</span></span>
+                                <span></span>
+                                <Botao Tipo="texto" Compacto="true" Href="@($"fechamento/pacote?mes={m.Ano:0000}-{m.Mes:00}")">Pacote do contador</Botao>
+                            </li>
+                        }
+                    </ul>
+                </div>
+            }
+            else {<EstadoVazio Titulo="Nenhum mês fechado" Texto="Os meses fechados aparecem aqui, com quem fechou e o pacote do contador." />}
+        </section>
+        break;
+}
+
+<Flutuante Aberto="_reabrir" OnFechar="() => _reabrir = false" Id="reabrir" Tipo="modal modal--dialogo" Titulo="@($"Reabrir {NomeDoMes}")">
+    <ChildContent>
+        <p>Com o mês reaberto, os lançamentos voltam a poder mudar. O motivo fica na trilha.</p>
+        <CampoTexto Rotulo="Motivo" Id="r-motivo" @bind-Valor="_motivo" Erro="@_rReabrir?.Erro("Motivo")" Exemplo="Nota de fornecedor chegou atrasada" data-foco />
+    </ChildContent>
+    <Rodape><Botao OnClick="() => _reabrir = false">Voltar</Botao><Botao Tipo="perigo" OnClick="ReabrirAsync" data-acao="confirmar-reabrir">Reabrir o mês</Botao></Rodape>
+</Flutuante>
+
+@code {
+    private readonly Leitura<FechamentoDoMes> _leitura = new();
+    private Periodo _periodo = null!;
+    private IReadOnlyList<MesNaTela> _meses = [];
+    private List<Opcao> _opcoesDeMes = [];
+    [SupplyParameterFromQuery(Name = "mes")] public string? MesNaUrl { get; set; }
+
+    private string ChaveDoMes => $"{_periodo.Inicio.Year:0000}-{_periodo.Inicio.Month:00}";
+    private bool _reabrir;
+    private string? _motivo;
+    private ResultadoDaAcao? _rReabrir;
+
+    private string NomeDoMes => Formato.Mes(_periodo.Inicio.Year, _periodo.Inicio.Month).Split(' ')[0].ToLower(Formato.PtBr);
+
+    protected override async Task OnInitializedAsync()
+    {
+        _periodo = LerMes(MesNaUrl) ?? Periodo.DoMes(Relogio.Hoje.Year, Relogio.Hoje.Month);
+        await CarregarAsync();
+    }
+
+    /// <summary>"2026-10" → outubro de 2026; nulo quando não é um mês.</summary>
+    internal static Periodo? LerMes(string? texto)
+        => texto is { Length: 7 } && int.TryParse(texto[..4], out var a) && int.TryParse(texto[5..], out var m) && m is >= 1 and <= 12 ? Periodo.DoMes(a, m) : null;
+
+    private async Task LerMesesAsync()
+    {
+        try { _meses = await Servico.MesesAsync(); }
+#pragma warning disable CA1031 // a lista de meses é apoio; a conferência do mês mostra a falha
+        catch (Exception ex) { Log.LogWarning(ex, "Fechamento: lista de meses falhou"); _meses = []; }
+#pragma warning restore CA1031
+        _opcoesDeMes = _meses.Select(m => new Opcao($"{m.Ano:0000}-{m.Mes:00}", $"{Formato.Mes(m.Ano, m.Mes)} · {(m.Fechado ? "fechado" : "em aberto")}")).ToList();
+        if (!_opcoesDeMes.Any(o => o.Valor == ChaveDoMes)) _opcoesDeMes.Insert(0, new(ChaveDoMes, Formato.Mes(_periodo.Inicio.Year, _periodo.Inicio.Month)));
+    }
+
+    private async Task CarregarAsync()
+    {
+        await LerMesesAsync();
+        await LerConferenciaAsync();
+    }
+
+    private Task LerConferenciaAsync() => _leitura.CarregarAsync(ct => Servico.LerAsync(_periodo.Inicio.Year, _periodo.Inicio.Month, ct), null, () => Relogio.Agora,
+        ex => Log.LogError(ex, "Fechamento: leitura falhou"));
+
+    private Task TrocarAsync(string? mes) { _periodo = LerMes(mes) ?? _periodo; return LerConferenciaAsync(); }
+
+    private async Task FecharAsync()
+    {
+        if (!await Dialogos.ConfirmarAsync($"Fechar {NomeDoMes}", "Depois de fechado, nenhum lançamento do mês muda sem reabrir com motivo.", "Fechar o mês")) return;
+        var r = await Servico.FecharAsync(_periodo.Inicio.Year, _periodo.Inicio.Month);
+        if (r.Ok) Notificacoes.Sucesso(r.Mensagem); else Notificacoes.Erro(r.Mensagem);
+        await CarregarAsync();
+    }
+
+    private async Task ReabrirAsync()
+    {
+        _rReabrir = await Servico.ReabrirAsync(_periodo.Inicio.Year, _periodo.Inicio.Month, _motivo);
+        if (!_rReabrir.Ok) return;
+        Notificacoes.Sucesso(_rReabrir.Mensagem);
+        _reabrir = false; _motivo = null; _rReabrir = null;
+        await CarregarAsync();
+    }
+}

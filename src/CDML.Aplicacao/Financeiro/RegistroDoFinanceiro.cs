@@ -1,0 +1,44 @@
+using CDML.Aplicacao.Cadastros;
+using CDML.Aplicacao.Cobranca.Portas;
+using CDML.Aplicacao.Financeiro.Cobranca;
+using CDML.Aplicacao.Financeiro.Servicos;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace CDML.Aplicacao.Financeiro;
+
+/// <summary>
+/// Registro dos serviços do financeiro e dos cadastros. Dono: frente do motor financeiro. O
+/// Program.cs só chama este método. Dependências de fora: <c>IDadosDoFinanceiro</c> e
+/// <c>IArmazenamentoDeArquivos</c> (AddPersistenciaDoFinanceiro), <c>IRelogio</c>,
+/// <c>IUsuarioAtual</c> (entrada), <c>ICalendarioDeDiasUteis</c>, <c>IImportadorDeExtrato</c> e
+/// <c>IGeradorDePix</c> (integrações).
+/// </summary>
+public static class RegistroDoFinanceiro
+{
+    public static IServiceCollection AddFinanceiro(this IServiceCollection servicos)
+    {
+        servicos.AddScoped<IServicoDeContrapartes, ServicoDeContrapartes>();
+        servicos.AddScoped<IServicoDeCadastrosFinanceiros, ServicoDeCadastrosFinanceiros>();
+        servicos.AddScoped<IServicoDeTitulos, ServicoDeTitulos>();
+        servicos.AddScoped<ServicoDeMovimentos>();
+        servicos.AddScoped<IServicoDeMovimentos>(s => s.GetRequiredService<ServicoDeMovimentos>());
+        servicos.AddScoped<IServicoDeCaixa, ServicoDeCaixa>();
+        servicos.AddScoped<IServicoDeFechamentoDeMes, ServicoDeFechamentoDeMes>();
+        servicos.AddScoped<IServicoDeRecorrencias, ServicoDeRecorrencias>();
+        servicos.AddScoped<IServicoDeAprovacoes, ServicoDeAprovacoes>();
+        servicos.AddScoped<IServicoDeAnexos, ServicoDeAnexos>();
+        servicos.AddScoped<IServicoDeConciliacao, ServicoDeConciliacao>();
+        servicos.AddScoped<IServicoDeRecibos, ServicoDeRecibos>();
+        servicos.AddScoped<IServicoDeConfiguracaoDoFinanceiro, ServicoDeConfiguracaoDoFinanceiro>();
+        servicos.AddScoped<IServicoDoPacoteDoContador, ServicoDoPacoteDoContador>();
+        servicos.AddScoped<IConsultasDoFinanceiro, ConsultasDoFinanceiro>();
+        servicos.AddScoped<IRelatoriosDoFinanceiro, RelatoriosDoFinanceiro>();
+        servicos.AddScoped<IServicoDeFeriadosLocais, ServicoDeFeriadosLocais>();
+
+        // As portas que a régua de cobrança usa para ler o financeiro.
+        servicos.AddScoped<ILeituraDeTitulosParaCobranca, LeituraDeTitulosParaCobranca>();
+        servicos.AddScoped<IDadosDaClinicaParaCobranca, DadosDaClinicaParaCobrancaDoFinanceiro>();
+        servicos.AddScoped<IFaixasDeAtrasoDaClinica, FaixasDeAtrasoDaClinicaDoFinanceiro>();
+        return servicos;
+    }
+}

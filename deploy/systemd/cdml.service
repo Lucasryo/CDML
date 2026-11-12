@@ -1,0 +1,61 @@
+# A aplicação CDML. Instalar em /etc/systemd/system/cdml.service (produção, reserva e homologação).
+# Na RESERVA ela fica instalada e DESLIGADA (systemctl disable cdml): só sobe na troca.
+# Endurecida: sem privilégio, sistema de arquivos só-leitura, só escreve na pasta de estado.
+[Unit]
+Description=CDML (faturamento e financeiro)
+Documentation=file:///opt/cdml/app/docs/implantacao.md
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+# exec: sobe quando o processo inicia (sem depender de sd_notify na aplicação).
+Type=exec
+User=cdml
+Group=cdml
+WorkingDirectory=/opt/cdml/app
+ExecStart=/usr/bin/dotnet /opt/cdml/app/CDML.Web.dll
+EnvironmentFile=/etc/cdml/cdml.env
+Environment=DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 DOTNET_PRINT_TELEMETRY_MESSAGE=false
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30
+KillSignal=SIGINT
+
+# Pastas que o systemd cria com o dono certo: /run/cdml (soquete) e /var/lib/cdml (chaves).
+RuntimeDirectory=cdml
+RuntimeDirectoryMode=0750
+StateDirectory=cdml
+StateDirectoryMode=0700
+UMask=0007
+
+# --- Endurecimento ---
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+ReadWritePaths=/var/lib/cdml /run/cdml
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectHostname=yes
+ProtectClock=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectProc=invisible
+ProcSubset=pid
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RemoveIPC=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources @mount @swap @reboot @raw-io @module @cpu-emulation @debug @obsolete
+# O .NET compila em tempo de execução (JIT): precisa de memória gravável e executável.
+MemoryDenyWriteExecute=no
+
+[Install]
+WantedBy=multi-user.target

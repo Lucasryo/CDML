@@ -1,0 +1,18 @@
+# Pacote de implantação do CDML
+
+O que se instala nas máquinas. **Nada aqui foi instalado em servidor nenhum**: o roteiro de quem
+instala e opera está em [`docs/implantacao.md`](../docs/implantacao.md), e as decisões em
+`docs/decisoes/implantacao-*.md`.
+
+| Pasta | O que é | Onde vai |
+|---|---|---|
+| `systemd/cdml.service` | a aplicação, endurecida, num soquete de arquivo | produção, reserva (desligada), homologação |
+| `systemd/cdml-vigia.*` | confere saúde e replicação a cada 5 min; falha vira alerta | as três |
+| `systemd/cdml-sincronizar-reserva.*` | chaves, certificado, configuração e versão para a reserva, a cada 15 min | produção |
+| `systemd/cdml-backup.*` | backup diário fora das duas máquinas (pgBackRest) | produção |
+| `systemd/cdml-testar-restauracao.*` | restauração de ensaio todo mês | reserva |
+| `systemd/cdml-alerta@.service` | manda o aviso de falha | as três |
+| `config/*.env.exemplo` | variáveis de ambiente, sem segredo | `/etc/cdml/` |
+| `nginx/cdml.conf` | HTTPS, WebSocket do Blazor, cabeçalhos | produção, reserva, homologação |
+| `postgres/` | primária, réplica, `pg_hba` e pgBackRest | produção e reserva |
+| `scripts/` | vigiar, alertar, sincronizar, testar restauração, trocar para a reserva, atualizar | `/opt/cdml/scripts/` |

@@ -1,0 +1,22 @@
+@* O topo da caixa de entrada: o logo da clínica (o mesmo do menu, em currentColor: marinho no claro, claro no
+   escuro), a linha do que o sistema é e as etapas. O nome da clínica já está no logo: não se repete em texto. *@
+<div class="pilha g-8">
+    <Logotipo Tamanho="config" />
+    <p class="suave t-12">Faturamento e financeiro</p>
+</div>
+@if (Passo > 0)
+{
+    <div class="etapas-entrada" role="img" aria-label="@($"Passo {Passo} de {De}")">
+        @for (var i = 1; i <= De; i++)
+        {
+            <span class="@(i <= Passo ? "feita" : null)"></span>
+        }
+    </div>
+}
+
+@code {
+    /// <summary>O passo atual (0 esconde as etapas).</summary>
+    [Parameter] public int Passo { get; set; }
+
+    [Parameter] public int De { get; set; } = 2;
+}

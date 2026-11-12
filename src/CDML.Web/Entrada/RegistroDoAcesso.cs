@@ -1,0 +1,247 @@
+using System.Threading.RateLimiting;
+using CDML.Aplicacao.Acesso;
+using CDML.Infraestrutura.Identidade;
+using CDML.Infraestrutura.Persistencia.Acesso;
+using CDML.Web.Entrada.Sessao;
+using Microsoft.AspNetCore.Antiforgery;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Components.Authorization;
+using Microsoft.AspNetCore.Components.Server.Circuits;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+
+namespace CDML.Web.Entrada;
+
+/// <summary>
+/// Liga a entrada inteira: usuários, senha, segundo fator, sessão em cookie, permissões,
+/// IUsuarioAtual e a trilha. O Program.cs chama três métodos:
+/// <code>
+/// builder.Services.AddAcesso(builder.Configuration, builder.Environment);
+/// var app = builder.Build();
+/// if (await app.ExecutarComandoDeAcessoAsync(args)) return;   // "acesso criar-gestor ..."
+/// app.UseAcesso();          // depois de UseStaticFiles, antes de UseAntiforgery
+/// app.MapAcesso();          // junto do MapRazorComponents
+/// </code>
+/// </summary>
+public static class RegistroDoAcesso
+{
+    public const string LimiteDaEntrada = "entrada";
+
+    public static IServiceCollection AddAcesso(this IServiceCollection servicos, IConfiguration configuracao, IHostEnvironment ambiente)
+    {
+        ArgumentNullException.ThrowIfNull(configuracao);
+        ArgumentNullException.ThrowIfNull(ambiente);
+
+        servicos.AddAcessoNaAplicacao();
+        servicos.TryAddSingleton(TimeProvider.System);
+        servicos.AddScoped<IRepositorioDeAcesso, RepositorioDeAcesso>();
+        servicos.AddSingleton<IHashDeSenha, HashDeSenhaPbkdf2>();
+        servicos.AddSingleton<IProtecaoDeSegredos, ProtecaoDeSegredos>();
+        servicos.AddSingleton<ComputadorConfiavel>();
+        servicos.AddSingleton<CacheDeAcessos>();
+        servicos.AddSingleton<IAvisoDeMudancaDeAcesso>(s => s.GetRequiredService<CacheDeAcessos>());
+        servicos.AddHttpContextAccessor();
+        servicos.AddScoped<SessaoDaConexao>();
+        servicos.AddScoped<EscopoDeOperacao>();
+        servicos.AddScoped<SituacaoDoEmailNaEntrada>();
+        servicos.TryAddSingleton<CDML.Aplicacao.Portas.IEnvioDeEmail, EmailNaoLigado>();
+        servicos.AddScoped<CDML.Aplicacao.Portas.IUsuarioAtual, UsuarioAtualDaSessao>();
+        servicos.TryAddEnumerable(ServiceDescriptor.Scoped<CircuitHandler, CircuitoDeAcesso>());
+        servicos.AddHostedService<PreparacaoNaPartida>();
+
+        // Chaves da proteção de dados: fora do banco, numa pasta que a implantação copia para a reserva.
+        var protecao = servicos.AddDataProtection().SetApplicationName("CDML");
+        var pasta = configuracao["Acesso:PastaDasChaves"];
+        if (!string.IsNullOrWhiteSpace(pasta))
+        {
+            protecao.PersistKeysToFileSystem(new DirectoryInfo(pasta));
+        }
+        else if (!ambiente.IsDevelopment() && !string.Equals(ambiente.EnvironmentName, "Testes", StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException(
+                "Falta a pasta das chaves: defina Acesso__PastaDasChaves. Sem ela, o segundo fator e as sessões se perdem a cada reinício.");
+        }
+
+        servicos.AddAuthentication(NomesDaSessao.Esquema)
+            .AddCookie(NomesDaSessao.Esquema, o =>
+            {
+                o.Cookie.Name = NomesDaSessao.CookieDaSessao;
+                o.Cookie.HttpOnly = true;
+                o.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+                o.Cookie.SameSite = SameSiteMode.Lax;
+                o.Cookie.Path = "/";
+                o.ExpireTimeSpan = NomesDaSessao.Ociosidade;
+                o.SlidingExpiration = true;
+                o.LoginPath = "/entrar";
+                o.LogoutPath = "/sair";
+                o.AccessDeniedPath = "/acesso-negado";
+                o.ReturnUrlParameter = "voltar";
+                o.Events.OnValidatePrincipal = async contexto =>
+                {
+                    var servicosDoPedido = contexto.HttpContext.RequestServices;
+                    if (contexto.Principal is null || !await EstadoDeAutenticacaoRevalidado.SessaoValeAsync(contexto.Principal,
+                            servicosDoPedido.GetRequiredService<CacheDeAcessos>(), servicosDoPedido.GetRequiredService<TimeProvider>(), contexto.HttpContext.RequestAborted))
+                    {
+                        contexto.RejectPrincipal();
+                        await contexto.HttpContext.SignOutAsync(NomesDaSessao.Esquema);
+                    }
+                };
+            })
+            .AddCookie(NomesDaSessao.EsquemaDaEntrada, o =>
+            {
+                o.Cookie.Name = NomesDaSessao.CookieDaEntrada;
+                o.Cookie.HttpOnly = true;
+                o.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+                o.Cookie.SameSite = SameSiteMode.Strict;
+                o.Cookie.Path = "/";
+                o.ExpireTimeSpan = NomesDaSessao.ValidadeDaEntrada;
+                o.SlidingExpiration = false;
+                o.LoginPath = "/entrar";
+            });
+
+        servicos.AddSingleton<IAuthorizationPolicyProvider, PoliticasDePermissao>();
+        servicos.AddSingleton<IAuthorizationHandler, ConferenciaDePermissao>();
+        servicos.AddAuthorizationBuilder()
+            // Toda página exige sessão, salvo a que disser [AllowAnonymous] (as da entrada) e o
+            // script do Blazor (/_framework), que as telas de entrada também carregam.
+            .SetFallbackPolicy(new AuthorizationPolicyBuilder(NomesDaSessao.Esquema)
+                .RequireAssertion(c => c.User.Identity?.IsAuthenticated == true ||
+                                       (c.Resource is HttpContext http && http.Request.Path.StartsWithSegments("/_framework", StringComparison.Ordinal)))
+                .Build());
+        servicos.AddCascadingAuthenticationState();
+        servicos.AddScoped<AuthenticationStateProvider, EstadoDeAutenticacaoRevalidado>();
+
+        // Freio por endereço nos formulários da entrada (o bloqueio por conta é a outra metade).
+        var enviosPorMinuto = configuracao.GetValue("Acesso:EnviosDaEntradaPorMinuto", 10);
+        servicos.AddRateLimiter(o =>
+        {
+            o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+            o.AddPolicy(LimiteDaEntrada, http => HttpMethods.IsPost(http.Request.Method)
+                ? RateLimitPartition.GetFixedWindowLimiter(http.Connection.RemoteIpAddress?.ToString() ?? "?",
+                    _ => new FixedWindowRateLimiterOptions { PermitLimit = enviosPorMinuto, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 })
+                : RateLimitPartition.GetNoLimiter("leitura"));
+        });
+
+        var proxyNoMesmoComputador = configuracao.GetValue("Servidor:ProxyNoMesmoComputador", false);
+        servicos.Configure<ForwardedHeadersOptions>(o =>
+        {
+            // O Nginx da mesma máquina repassa o endereço de quem pediu e o HTTPS. Por padrão, só o
+            // loopback é ouvido. Com a aplicação num soquete de arquivo (implantação padrão), não há
+            // endereço de origem; como só o Nginx alcança o soquete, Servidor__ProxyNoMesmoComputador=true
+            // manda confiar no cabeçalho dele. Nunca ligue isso com a aplicação escutando em porta pública.
+            o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+            if (proxyNoMesmoComputador)
+            {
+                o.KnownNetworks.Clear();
+                o.KnownProxies.Clear();
+            }
+        });
+
+        return servicos;
+    }
+
+    /// <summary>Cabeçalhos de segurança, proxy, freio, autenticação e autorização. Depois de UseStaticFiles e antes de UseAntiforgery.</summary>
+    public static WebApplication UseAcesso(this WebApplication app)
+    {
+        ArgumentNullException.ThrowIfNull(app);
+        app.UseForwardedHeaders();
+        app.Use(async (http, proximo) =>
+        {
+            var h = http.Response.Headers;
+            h["X-Content-Type-Options"] = "nosniff";
+            h["Referrer-Policy"] = "no-referrer"; // o endereço de redefinição de senha leva um token
+            h["X-Frame-Options"] = "DENY";
+            h["Content-Security-Policy"] = "frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'";
+            h["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()";
+            if (http.Request.Path.StartsWithSegments("/entrar", StringComparison.OrdinalIgnoreCase))
+            {
+                h.CacheControl = "no-store";
+            }
+
+            await proximo(http);
+        });
+        app.UseRateLimiter();
+        app.UseAuthentication();
+        app.UseAuthorization();
+        return app;
+    }
+
+    /// <summary>Os endereços de sair (POST com antiforgery). As páginas da entrada vêm pelo MapRazorComponents.</summary>
+    public static WebApplication MapAcesso(this WebApplication app)
+    {
+        ArgumentNullException.ThrowIfNull(app);
+        app.MapPost("/sair", async (HttpContext http, ServicoDeEntrada entrada, CDML.Aplicacao.Portas.IUsuarioAtual usuario) =>
+        {
+            if (usuario.Id is { } id)
+            {
+                await entrada.SairAsync(id, EntradaEmAndamento.Origem(http));
+            }
+
+            await http.SignOutAsync(NomesDaSessao.Esquema);
+            return Results.LocalRedirect("/entrar?saiu=1");
+        }).WithMetadata(new RequireAntiforgeryTokenAttribute());
+
+        app.MapPost("/sair/todas", async (HttpContext http, ServicoDeEntrada entrada, CDML.Aplicacao.Portas.IUsuarioAtual usuario) =>
+        {
+            if (usuario.Id is { } id)
+            {
+                await entrada.SairDeTodasAsync(id, EntradaEmAndamento.Origem(http));
+            }
+
+            await http.SignOutAsync(NomesDaSessao.Esquema);
+            ComputadorConfiavel.Esquecer(http);
+            return Results.LocalRedirect("/entrar?saiu=todas");
+        }).WithMetadata(new RequireAntiforgeryTokenAttribute());
+
+        // Saúde: para o vigia, para o balanceador e para conferir a troca de máquina. Sem dado nenhum da clínica.
+        app.MapGet("/saude", async (CDML.Infraestrutura.Persistencia.BancoCdml banco, CancellationToken ct) =>
+        {
+            try
+            {
+                var somenteLeitura = await banco.Database.SqlQueryRaw<bool>("SELECT pg_is_in_recovery() AS \"Value\"").SingleAsync(ct);
+                return somenteLeitura
+                    ? Results.Text("banco somente leitura (reserva ainda não promovida)", statusCode: StatusCodes.Status503ServiceUnavailable)
+                    : Results.Text("ok");
+            }
+            catch (Exception e) when (e is System.Data.Common.DbException or InvalidOperationException or TimeoutException)
+            {
+                return Results.Text("banco fora do ar", statusCode: StatusCodes.Status503ServiceUnavailable);
+            }
+        }).AllowAnonymous().DisableRateLimiting();
+
+        return app;
+    }
+}
+
+/// <summary>Na partida: garante os perfis de partida e entrega as permissões de módulo novo. Falha vira aviso no registro, não impede a partida.</summary>
+public sealed class PreparacaoNaPartida(IServiceScopeFactory escopos, IConfiguration configuracao, ILogger<PreparacaoNaPartida> log) : IHostedService
+{
+    public async Task StartAsync(CancellationToken cancellationToken)
+    {
+        if (!configuracao.GetValue("Acesso:PrepararNaPartida", true))
+        {
+            return;
+        }
+
+        try
+        {
+            await using var escopo = escopos.CreateAsyncScope();
+            var novas = await escopo.ServiceProvider.GetRequiredService<PreparacaoDoAcesso>().PrepararAsync(cancellationToken);
+            if (novas > 0)
+            {
+                log.PermissoesNovas(novas);
+            }
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            log.PreparacaoFalhou(e);
+        }
+    }
+
+    public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+}

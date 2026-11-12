@@ -1,0 +1,13 @@
+bin/
+obj/
+*.user
+.vs/
+.idea/
+TestResults/
+*.log
+*.pid
+.env
+*.env
+!*.env.example
+appsettings.*.local.json
+artefatos/

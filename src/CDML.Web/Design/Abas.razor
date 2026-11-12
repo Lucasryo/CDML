@@ -1,0 +1,36 @@
+@* Abas segmentadas. Com Href, cada aba é um endereço (uma porta, duas visões); sem Href, troca no lugar.
+   Setas esquerda/direita trocam de aba (padrão de abas acessível). *@
+@if (Itens.Any(i => i.Href is not null))
+{
+    <nav class="segmentado" aria-label="@Rotulo">
+        @foreach (var i in Itens)
+        {
+            <a class="segmento" href="@i.Href" aria-current="@(i.Id == Ativa ? "page" : null)">@i.Rotulo@if (i.Contagem is { } c) {<span class="num suave">&nbsp;@c</span>}</a>
+        }
+    </nav>
+}
+else
+{
+    <div class="segmentado" role="tablist" aria-label="@Rotulo" @onkeydown="TeclaAsync">
+        @foreach (var i in Itens)
+        {
+            <button type="button" class="segmento" role="tab" id="aba-@i.Id" aria-selected="@(i.Id == Ativa ? "true" : "false")" tabindex="@(i.Id == Ativa ? 0 : -1)"
+                    @onclick="() => AtivaChanged.InvokeAsync(i.Id)">@i.Rotulo@if (i.Contagem is { } c) {<span class="num suave">&nbsp;@c</span>}</button>
+        }
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<Aba> Itens { get; set; } = [];
+    [Parameter] public string? Ativa { get; set; }
+    [Parameter] public EventCallback<string> AtivaChanged { get; set; }
+    [Parameter] public string Rotulo { get; set; } = "Visões";
+
+    private Task TeclaAsync(KeyboardEventArgs e)
+    {
+        var i = Itens.ToList().FindIndex(x => x.Id == Ativa);
+        if (e.Key == "ArrowRight" && i < Itens.Count - 1) return AtivaChanged.InvokeAsync(Itens[i + 1].Id);
+        if (e.Key == "ArrowLeft" && i > 0) return AtivaChanged.InvokeAsync(Itens[i - 1].Id);
+        return Task.CompletedTask;
+    }
+}

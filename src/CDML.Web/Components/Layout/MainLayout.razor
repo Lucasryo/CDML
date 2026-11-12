@@ -1,0 +1,121 @@
+@inherits LayoutComponentBase
+@implements IDisposable
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
+@inject IServiceProvider Servicos
+@* A moldura: menu lateral, topo (Ctrl K, tema, usuário, sair por POST com antiforgery), conteúdo, diálogos e notificações. *@
+
+<a class="so-leitor" href="#conteudo">Pular para o conteúdo</a>
+<div class="app">
+    <nav class="nav" aria-label="Menu principal">
+        <a class="nav__marca" href="" aria-label="Centro Médico Lagomar · início"><Logotipo Tamanho="nav" /></a>
+        @foreach (var grupo in MenuDoSistema.Grupos)
+        {
+            <div class="nav__grupo">
+                <p class="nav__titulo">@grupo.Titulo</p>
+                <ul class="pilha g-4">
+                    @foreach (var item in grupo.Itens)
+                    {
+                        <li>
+                            <a class="nav__item" href="@item.Href" aria-current="@(item == _atual ? "page" : null)">
+                                <Icone Nome="@item.Icone" /><span>@item.Rotulo</span>
+                                @if (item.ChaveDaContagem is { } chave && _contagens.TryGetValue(chave, out var n) && n > 0)
+                                {
+                                    <span class="nav__conta">@n<span class="so-leitor"> pedem ação</span></span>
+                                }
+                            </a>
+                        </li>
+                    }
+                </ul>
+            </div>
+        }
+    </nav>
+    <div>
+        <header class="topo">
+            <button type="button" class="comando-gatilho" @onclick="AbrirComando"><Icone Nome="busca" /><span>Ir para ou fazer…</span><kbd>Ctrl K</kbd></button>
+            <div class="topo__fim">
+                <button type="button" class="botao botao--icone" aria-pressed="@(_escuro ? "true" : "false")" aria-label="Modo escuro de conforto" title="Modo escuro de conforto" @onclick="TrocarTemaAsync"><Icone Nome="@(_escuro ? "sol" : "lua")" /></button>
+                <span class="usuario"><span class="iniciais" aria-hidden="true">@Iniciais</span><span class="pilha usuario__nome"><span class="medio">@Usuario.Nome</span></span></span>
+                <CDML.Web.Entrada.Componentes.BotoesDeSaida MostrarTodas="false" />
+            </div>
+        </header>
+        <main class="pagina" id="conteudo">
+            @Body
+        </main>
+    </div>
+</div>
+<Comando Aberto="_comandoAberto" OnFechar="() => _comandoAberto = false" />
+<CamadaDeDialogos />
+
+<div id="blazor-error-ui" role="alert">
+    Algo falhou nesta tela e ela precisa ser recarregada. Nada foi gravado pela ação que falhou.
+    <a href="" class="reload">Recarregar</a>
+</div>
+
+@code {
+    [CascadingParameter] public string? Tema { get; set; }
+
+    private ItemDoMenu? _atual;
+    private IReadOnlyDictionary<string, int> _contagens = new Dictionary<string, int>();
+    private bool _comandoAberto;
+    private bool _escuro;
+    private DotNetObjectReference<MainLayout>? _ref;
+
+    private string Iniciais => string.Concat(Usuario.Nome.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(p => char.ToUpperInvariant(p[0])));
+
+    protected override async Task OnInitializedAsync()
+    {
+        _atual = MenuDoSistema.Do(Nav.ToBaseRelativePath(Nav.Uri));
+        Nav.LocationChanged += Mudou;
+        await LerContagensAsync();
+    }
+
+    private async Task LerContagensAsync()
+    {
+        if (Servicos.GetService(typeof(IContagensDoMenu)) is not IContagensDoMenu contagens) return;
+        try { _contagens = await contagens.LerAsync(); }
+#pragma warning disable CA1031 // contagem que falha só some do menu
+        catch (Exception) { _contagens = new Dictionary<string, int>(); }
+#pragma warning restore CA1031
+    }
+
+    private void Mudou(object? sender, LocationChangedEventArgs e)
+    {
+        _atual = MenuDoSistema.Do(Nav.ToBaseRelativePath(e.Location));
+        _ = InvokeAsync(async () => { await LerContagensAsync(); StateHasChanged(); });
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        _ref = DotNetObjectReference.Create(this);
+        try
+        {
+            _escuro = await JS.InvokeAsync<string>("cdml.iniciar", _ref) == "escuro";
+            StateHasChanged();
+        }
+        catch (JSDisconnectedException) { }
+        catch (InvalidOperationException) { }
+    }
+
+    [JSInvokable]
+    public Task AbrirComando()
+    {
+        _comandoAberto = true;
+        return InvokeAsync(StateHasChanged);
+    }
+
+    private async Task TrocarTemaAsync()
+    {
+        try { _escuro = await JS.InvokeAsync<string>("cdml.trocarTema") == "escuro"; }
+        catch (JSDisconnectedException) { }
+        catch (InvalidOperationException) { _escuro = !_escuro; }
+    }
+
+    public void Dispose()
+    {
+        Nav.LocationChanged -= Mudou;
+        _ref?.Dispose();
+    }
+}

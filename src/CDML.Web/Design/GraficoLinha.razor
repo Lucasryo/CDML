@@ -1,0 +1,32 @@
+@* Gráfico de linha em SVG: realizado (cheio) contra o previsto (tracejado). A linha se desenha UMA vez (--mov-dado).
+   O rótulo acessível diz os números; a legenda fica abaixo. *@
+<svg class="grafico" viewBox="0 0 @_d.Largura @_d.Altura" role="img" aria-label="@Descricao">
+    @foreach (var y in _d.Grade) {<line class="grafico__grade" x1="0" x2="@_d.Largura" y1="@N(y)" y2="@N(y)" />}
+    @if (_d.Meta is not null) {<path class="grafico__linha grafico__linha--meta" d="@_d.Meta" />}
+    <path class="grafico__area surge" d="@_d.Area" />
+    <path class="grafico__linha desenha" pathLength="1" d="@_d.Linha" />
+    @if (_d.Marcador is { } m && Etiqueta is not null)
+    {
+        var w = (8 * Etiqueta.Length) + 16;
+        var lx = Math.Min(Math.Max(m.X - (w / 2.0), 0), _d.Largura - w);
+        <g class="surge"><circle class="grafico__ponto" cx="@N(m.X)" cy="@N(m.Y)" r="5" />
+            <g class="grafico__etiqueta"><rect x="@N(lx)" y="@N(m.Y - 40)" width="@w" height="24" rx="8" />@Graficos.Texto(lx + (w / 2.0), m.Y - 24, "middle", Etiqueta, null)</g></g>
+    }
+    @foreach (var (x, t, a) in _d.Eixo) {@Graficos.Texto(x, _d.Altura - 4, a, t, "grafico__eixo")}
+</svg>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<decimal> Realizado { get; set; } = [];
+    [Parameter] public IReadOnlyList<decimal>? Previsto { get; set; }
+    [Parameter] public IReadOnlyList<(int Indice, string Texto)> Rotulos { get; set; } = [];
+    [Parameter] public int? Marcador { get; set; }
+    [Parameter] public string? Etiqueta { get; set; }
+    [Parameter] public decimal? Maximo { get; set; }
+    [Parameter, EditorRequired] public string Descricao { get; set; } = string.Empty;
+
+    private DesenhoDeLinha _d = null!;
+
+    protected override void OnParametersSet() => _d = Graficos.Linha(Realizado, Previsto, Rotulos, Marcador, Maximo);
+
+    private static string N(double v) => v.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
+}

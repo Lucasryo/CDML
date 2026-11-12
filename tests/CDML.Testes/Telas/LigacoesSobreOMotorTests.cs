@@ -1,0 +1,311 @@
+using CDML.Aplicacao.Cadastros;
+using CDML.Aplicacao.Financeiro;
+using CDML.Aplicacao.Portas;
+using CDML.Testes.Financeiro.Apoio;
+using CDML.Web.Contratos;
+using CDML.Web.Ligacoes;
+using FluentAssertions;
+using CDML.Aplicacao.Financeiro.Dados;
+using CDML.Integracoes.Email;
+using Microsoft.Extensions.Options;
+using Microsoft.Extensions.DependencyInjection;
+using D = CDML.Dominio.Cadastros;
+
+namespace CDML.Testes.Telas;
+
+/// <summary>
+/// As ligações das telas sobre o motor financeiro DE VERDADE, num PostgreSQL de verdade (CDML_TESTES_POSTGRES;
+/// localmente: eval "$(tools/postgres-local.sh --exportar)"). Provam que o que a tela manda chega ao motor
+/// e que o que o motor devolve vira o que a tela desenha: situação, saldo, erro no campo certo.
+/// </summary>
+public sealed class LigacoesSobreOMotorTests
+{
+    private static readonly IServiceProvider Vazio = new ServiceCollection().BuildServiceProvider();
+
+    private static ContasAReceberSobreOMotor Receber(AmbienteComBanco a) => new(a.Servico<IConsultasDoFinanceiro>(), a.Servico<IServicoDeMovimentos>(),
+        a.Servico<IServicoDeTitulos>(), a.Servico<IServicoDeRecibos>(), a.Servico<IServicoDeCadastrosFinanceiros>(), a.Relogio);
+
+    private static ContasAPagarSobreOMotor Pagar(AmbienteComBanco a) => new(a.Servico<IConsultasDoFinanceiro>(), a.Servico<IServicoDeTitulos>(), a.Servico<IServicoDeMovimentos>(),
+        a.Servico<IServicoDeAprovacoes>(), a.Servico<IServicoDeRecorrencias>(), a.Servico<IServicoDeCadastrosFinanceiros>(), a.Relogio);
+
+    [FatoComBanco]
+    public async Task Conta_a_receber_lancada_pela_tela_aparece_na_lista_e_a_baixa_parcial_deixa_o_saldo_em_aberto()
+    {
+        await using var a = await AmbienteComBanco.CriarAsync();
+        await a.PlanoInicialAsync();
+        var banco = await a.ContaAsync("Banco Pioneiro · conta movimento");
+        var paciente = await a.ContraparteAsync("Ana Paula Ferreira");
+        var receita = await a.CategoriaAsync("1.01");
+        var tela = Receber(a);
+
+        (await tela.CriarAsync(new(paciente, "Consulta de 12/11", Web.Contratos.OrigemDoTitulo.Particular, 1287.50m, a.Relogio.Hoje.AddDays(3), receita, Guid.NewGuid())))
+            .Ok.Should().BeTrue();
+        var lista = await tela.ListarAsync(new(string.Empty, SituacaoDoTitulo.EmAberto, null, null, null));
+        var titulo = lista.Itens.Should().ContainSingle().Subject;
+        titulo.Devedor.Should().Be("Ana Paula Ferreira");
+        titulo.Saldo.Should().Be(1287.50m);
+        titulo.Situacao.Should().Be(SituacaoDoTitulo.EmAberto);
+        lista.SaldoDosItens.Should().Be(1287.50m);
+
+        tela.Simular(titulo, 500m).Should().BeEquivalentTo(new EfeitoDoRecebimento(1287.50m, 787.50m, true, null));
+        var r = await tela.RegistrarRecebimentoAsync(new(titulo.Id, 500m, a.Relogio.Hoje, FormaDePagamento.Pix, banco, a.Relogio.Hoje.AddDays(10), null, Guid.NewGuid()));
+        r.Ok.Should().BeTrue(r.Mensagem);
+
+        var depois = (await tela.ListarAsync(new(string.Empty, null, null, null, null))).Itens.Single();
+        depois.Situacao.Should().Be(SituacaoDoTitulo.RecebidoEmParte);
+        depois.Saldo.Should().Be(787.50m);
+        (await tela.DetalheAsync(depois.Id))!.Historico.Should().NotBeEmpty();
+        (await tela.ReciboAsync(depois.Id))!.Valor.Should().Be(500m);
+    }
+
+    [FatoComBanco]
+    public async Task Recebimento_acima_do_saldo_volta_como_erro_no_campo_e_nada_muda()
+    {
+        await using var a = await AmbienteComBanco.CriarAsync();
+        await a.PlanoInicialAsync();
+        var banco = await a.ContaAsync("Banco Pioneiro");
+        var tela = Receber(a);
+        (await tela.CriarAsync(new(await a.ContraparteAsync("Carlos Eduardo Silva"), "Consulta", Web.Contratos.OrigemDoTitulo.Particular, 947.80m,
+            a.Relogio.Hoje, await a.CategoriaAsync("1.01"), Guid.NewGuid()))).Ok.Should().BeTrue();
+        var titulo = (await tela.ListarAsync(new(string.Empty, null, null, null, null))).Itens.Single();
+
+        var r = await tela.RegistrarRecebimentoAsync(new(titulo.Id, 2000m, a.Relogio.Hoje, FormaDePagamento.Pix, banco, null, null, Guid.NewGuid()));
+
+        r.Ok.Should().BeFalse();
+        r.Erros.Should().ContainKey("Valor");
+        (await tela.ListarAsync(new(string.Empty, null, null, null, null))).Itens.Single().Saldo.Should().Be(947.80m);
+    }
+
+    [FatoComBanco]
+    public async Task Conta_a_pagar_em_tres_vezes_pela_tela_gera_tres_parcelas_que_fecham_com_o_total_e_paga_uma()
+    {
+        await using var a = await AmbienteComBanco.CriarAsync();
+        await a.PlanoInicialAsync();
+        var banco = await a.ContaAsync("Banco Pioneiro");
+        var credor = await a.ContraparteAsync("Distribuidora Medilar", D.TipoDeContraparte.Fornecedor);
+        var tela = Pagar(a);
+
+        var parcelas = tela.DividirEmParcelas(3500m, 3, a.Relogio.Hoje.AddDays(5));
+        parcelas.Should().HaveCount(3);
+        parcelas.Sum(p => p.Valor).Should().Be(3500m);
+        (await tela.LancarAsync(new(credor, "Manutenção do autoclave", await a.CategoriaAsync("6.01"), null, null, null, 3500m, parcelas, Guid.NewGuid()))).Ok.Should().BeTrue();
+
+        var lista = await tela.ListarAsync(new(string.Empty, null, null, null));
+        lista.Itens.Should().HaveCount(3).And.OnlyContain(c => c.Parcela.EndsWith("de 3", StringComparison.Ordinal));
+        var primeira = lista.Itens.OrderBy(c => c.Vencimento).First();
+        var pago = await tela.PagarAsync(new(primeira.Id, null, null, a.Relogio.Hoje, FormaDePagamento.Boleto, banco, Guid.NewGuid()));
+        pago.Ok.Should().BeTrue(pago.Mensagem);
+        (await tela.ListarAsync(new(string.Empty, SituacaoDaConta.Paga, null, null))).Itens.Should().ContainSingle(c => c.Id == primeira.Id);
+    }
+
+    [FatoComBanco]
+    public async Task Leituras_do_painel_fluxo_resultado_previsao_fechamento_cadastros_e_integracoes_respondem_sobre_o_banco()
+    {
+        await using var a = await AmbienteComBanco.CriarAsync();
+        await a.PlanoInicialAsync();
+        await a.ContaAsync("Banco Pioneiro");
+        var hoje = a.Relogio.Hoje;
+
+        var painel = await new PainelSobreOMotor(a.Servico<IConsultasDoFinanceiro>()).LerAsync(hoje.Year, hoje.Month);
+        painel.Recebido.RealizadoAcumulado.Should().HaveCountGreaterThanOrEqualTo(2);
+        if (painel.ProximoPasso is { Acao: not null } passo) passo.Href.Should().NotBeNullOrEmpty("o botão do próximo passo leva à tela que resolve");
+        var fluxo = new FluxoSobreOMotor(a.Servico<IRelatoriosDoFinanceiro>());
+        (await fluxo.FluxoAsync(hoje.Year, hoje.Month)).Semanas.Should().NotBeEmpty();
+        (await fluxo.ResultadoAsync(hoje.Year, hoje.Month)).Mes.Should().Be(hoje.Month);
+        (await fluxo.PrevisaoAsync()).Horizontes.Select(h => h.Dias).Should().Equal(30, 60, 90);
+        var fechamento = new FechamentoSobreOMotor(a.Servico<IServicoDeFechamentoDeMes>(), a.Servico<IServicoDoPacoteDoContador>());
+        var conferencia = await fechamento.LerAsync(hoje.Year, hoje.Month);
+        conferencia.Itens.Should().NotBeEmpty();
+        conferencia.ConteudoDoPacote.Should().NotBeEmpty("a página do pacote mostra o que vai no arquivo");
+        var meses = await fechamento.MesesAsync();
+        meses.Should().HaveCount(12);
+        (meses[0].Ano, meses[0].Mes).Should().Be((hoje.Year, hoje.Month), "do mais recente ao mais antigo");
+        var cadastros = new CadastrosSobreOMotor(a.Servico<IServicoDeCadastrosFinanceiros>(), a.Servico<IServicoDeContrapartes>(), a.Relogio, Vazio);
+        (await cadastros.ContasAsync()).Should().ContainSingle(c => c.Nome == "Banco Pioneiro");
+        (await cadastros.CategoriasAsync()).Should().NotBeEmpty();
+        var integracoes = await Integracoes(a).LerAsync();
+        integracoes.Email.Configurado.Should().BeFalse("sem as variáveis do servidor, a tela diz o que falta");
+        integracoes.Email.Modo.Should().Be(ModoDoEmail.Desligado);
+        (integracoes.Email.Rotulo, integracoes.Email.TomDoRotulo).Should().Be(("Desligado", ""));
+        integracoes.Email.Pendencias.Should().ContainSingle().Which.Should().Contain("Email__Modo");
+        integracoes.Email.UltimoTeste.Should().BeNull();
+    }
+
+    [FatoComBanco]
+    public async Task Conta_recorrente_pausada_pela_tela_fica_pausada_e_reativa_sem_criar_outra()
+    {
+        await using var a = await AmbienteComBanco.CriarAsync();
+        await a.PlanoInicialAsync();
+        var credor = await a.ContraparteAsync("Imobiliária Exemplo", D.TipoDeContraparte.Fornecedor);
+        var tela = Pagar(a);
+        (await tela.CriarRecorrenteAsync(new(credor, "Aluguel da sala (exemplo)", await a.CategoriaAsync("6.01"), 3200m, 10, FrequenciaDaRecorrencia.Mensal))).Ok.Should().BeTrue();
+        var recorrente = (await tela.RecorrentesAsync()).Should().ContainSingle().Subject;
+        recorrente.Ativa.Should().BeTrue();
+
+        (await tela.PausarRecorrenteAsync(recorrente.Id, true)).Ok.Should().BeTrue();
+        (await tela.RecorrentesAsync()).Single().Ativa.Should().BeFalse("pausada aparece como pausada, não como encerrada");
+
+        var reativada = await tela.PausarRecorrenteAsync(recorrente.Id, false);
+        reativada.Ok.Should().BeTrue(reativada.Mensagem);
+        (await tela.RecorrentesAsync()).Should().ContainSingle(r => r.Id == recorrente.Id && r.Ativa, "reativar volta a mesma, sem criar outra");
+    }
+
+    private static IntegracoesSobreOMotor Integracoes(AmbienteComBanco a, IEnvioDeEmail? envio = null, OpcoesDeEmail? opcoes = null) =>
+        new(a.Servico<IServicoDeConfiguracaoDoFinanceiro>(), a.Servico<IServicoDeFeriadosLocais>(),
+            new VerificacaoDoEmail(a.Servico<IDadosDoFinanceiro>(), a.Usuario, a.Relogio, envio ?? new EmailDesligado(), Options.Create(opcoes ?? new OpcoesDeEmail())),
+            a.Relogio, Vazio);
+
+    [FatoComBanco]
+    public async Task Email_de_teste_pela_tela_no_modo_arquivo_volta_aceito_e_vira_o_ultimo_teste()
+    {
+        await using var a = await AmbienteComBanco.CriarAsync();
+        var pasta = Path.Combine(Path.GetTempPath(), "cdml-email-tela-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var opcoes = new OpcoesDeEmail { Modo = ModoDeEmail.Arquivo, Remetente = "Clínica Fictícia <financeiro@clinica-ficticia.exemplo>", Arquivo = new OpcoesDoArquivo { Pasta = pasta } };
+            var tela = Integracoes(a, new EmailEmArquivo(Options.Create(opcoes), a.Relogio), opcoes);
+
+            (await tela.EnviarEmailDeTesteAsync(" ")).Erro("Para").Should().Contain("Digite o endereço");
+            var invalido = await tela.EnviarEmailDeTesteAsync("sem-arroba");
+            invalido.Ok.Should().BeFalse();
+            invalido.Erro("Para").Should().Contain("endereço de e-mail válido");
+
+            var r = await tela.EnviarEmailDeTesteAsync("gestora.ficticia@exemplo.com.br");
+            r.Ok.Should().BeTrue(r.Mensagem);
+            r.Desfecho.Should().Be(DesfechoDoTesteDeEmail.Aceito);
+            r.Mensagem.Should().Contain("Nada foi enviado");
+            r.Email!.UltimoTeste.Should().BeEquivalentTo(new UltimoTesteDeEmailNaTela(a.Relogio.Agora, "Renata Gestora", "g***@exemplo.com.br", DesfechoDoTesteDeEmail.Aceito, r.Mensagem));
+            Directory.GetFiles(pasta, "*.eml").Should().ContainSingle();
+
+            var lido = (await tela.LerAsync()).Email;
+            lido.Modo.Should().Be(ModoDoEmail.Arquivo);
+            lido.Configurado.Should().BeTrue();
+            lido.Remetente.Should().Be("Clínica Fictícia <financeiro@clinica-ficticia.exemplo>");
+            lido.Pendencias.Should().BeEmpty();
+            lido.Rotulo.Should().Be("Só em arquivo (nada sai)", "no modo Arquivo nada chega a ninguém: o selo não pode dizer \"configurado\"");
+            lido.TomDoRotulo.Should().Be("atencao");
+            lido.FraseDoRemetente.Should().Contain("gravados em arquivo").And.Contain("Nada sai").And.NotContain("saem de");
+            lido.UltimoTeste!.Desfecho.Should().Be(DesfechoDoTesteDeEmail.Aceito);
+        }
+        finally
+        {
+            if (Directory.Exists(pasta)) Directory.Delete(pasta, true);
+        }
+    }
+
+    [Theory]
+    [InlineData(SituacaoDoEnvioDeEmail.Desligado, "Desligado", "")]
+    [InlineData(SituacaoDoEnvioDeEmail.SoEmArquivo, "Só em arquivo (nada sai)", "atencao")]
+    [InlineData(SituacaoDoEnvioDeEmail.FaltaConfigurar, "Falta configurar", "atencao")]
+    [InlineData(SituacaoDoEnvioDeEmail.Ligado, "Ligado", "sucesso")]
+    public void Selo_do_email_diz_a_verdade_em_cada_situacao(SituacaoDoEnvioDeEmail situacao, string rotulo, string tom)
+    {
+        IntegracoesSobreOMotor.RotuloDoEmail(situacao).Should().Be((rotulo, tom));
+    }
+
+    [Theory]
+    [InlineData(SituacaoDoEnvioDeEmail.Ligado, "Recibos e lembretes saem de R.")]
+    [InlineData(SituacaoDoEnvioDeEmail.SoEmArquivo, "Os e-mails são gravados em arquivo com o remetente R. Nada sai para o paciente.")]
+    [InlineData(SituacaoDoEnvioDeEmail.FaltaConfigurar, "Remetente configurado: R. Nada sai enquanto o envio não estiver ligado.")]
+    [InlineData(SituacaoDoEnvioDeEmail.Desligado, "Remetente configurado: R. Nada sai enquanto o envio não estiver ligado.")]
+    public void Frase_do_remetente_so_promete_envio_quando_ligado(SituacaoDoEnvioDeEmail situacao, string frase)
+    {
+        IntegracoesSobreOMotor.FraseDoRemetente(situacao, "R").Should().Be(frase);
+        IntegracoesSobreOMotor.FraseDoRemetente(situacao, null).Should().BeNull();
+    }
+
+    [FatoComBanco]
+    public async Task Email_de_teste_sem_a_permissao_de_configurar_volta_recusado_sem_enviar()
+    {
+        await using var a = await AmbienteComBanco.CriarAsync();
+        var semConfigurar = new UsuarioFalso("Ana Financeiro", [PermissoesDoFinanceiro.Ver]);
+        var tela = new IntegracoesSobreOMotor(a.Servico<IServicoDeConfiguracaoDoFinanceiro>(), a.Servico<IServicoDeFeriadosLocais>(),
+            new VerificacaoDoEmail(a.Servico<IDadosDoFinanceiro>(), semConfigurar, a.Relogio, new EmailDesligado(), Options.Create(new OpcoesDeEmail())), a.Relogio, Vazio);
+
+        var r = await tela.EnviarEmailDeTesteAsync("gestora.ficticia@exemplo.com.br");
+
+        r.Ok.Should().BeFalse();
+        r.Mensagem.Should().Contain("gestor");
+        r.Erros.Should().BeEmpty();
+    }
+
+    [FatoComBanco]
+    public async Task Por_convenio_soma_so_os_convenios_e_marca_quem_tem_vencido()
+    {
+        await using var a = await AmbienteComBanco.CriarAsync();
+        await a.PlanoInicialAsync();
+        var receita = await a.CategoriaAsync("1.01");
+        var tela = Receber(a);
+        var conv = await a.ContraparteAsync("Convênio Fictício A", D.TipoDeContraparte.Convenio);
+        var paciente = await a.ContraparteAsync("Paciente Fictícia");
+        (await tela.CriarAsync(new(conv, "Lote 0001 (exemplo)", Web.Contratos.OrigemDoTitulo.Convenio, 5000m, a.Relogio.Hoje.AddDays(-10), receita, Guid.NewGuid()))).Ok.Should().BeTrue();
+        (await tela.CriarAsync(new(conv, "Lote 0002 (exemplo)", Web.Contratos.OrigemDoTitulo.Convenio, 1200m, a.Relogio.Hoje.AddDays(20), receita, Guid.NewGuid()))).Ok.Should().BeTrue();
+        (await tela.CriarAsync(new(paciente, "Consulta (exemplo)", Web.Contratos.OrigemDoTitulo.Particular, 300m, a.Relogio.Hoje, receita, Guid.NewGuid()))).Ok.Should().BeTrue();
+
+        var porConvenio = await tela.PorConvenioAsync();
+
+        var linha = porConvenio.Should().ContainSingle("o paciente particular não entra em Por convênio").Subject;
+        linha.Convenio.Should().Be("Convênio Fictício A");
+        linha.AReceber.Should().Be(6200m);
+        linha.TemVencido.Should().BeTrue();
+    }
+
+    [FatoComBanco]
+    public async Task Salvar_o_PIX_nao_apaga_os_dados_da_clinica_e_salvar_a_clinica_nao_apaga_o_PIX()
+    {
+        await using var a = await AmbienteComBanco.CriarAsync();
+        var tela = Integracoes(a);
+
+        (await tela.SalvarClinicaAsync(new("Clínica Fictícia de Exemplo Ltda", "Clínica Fictícia", null, "Rua das Amostras, 100", "(00) 0000-0000"))).Ok.Should().BeTrue();
+        var pix = await tela.SalvarPixAsync(new("financeiro@exemplo.invalid", "CLINICA FICTICIA", "CIDADE EXEMPLO"));
+        pix.Ok.Should().BeTrue(pix.Mensagem);
+
+        var lido = await tela.LerAsync();
+        lido.Clinica.RazaoSocial.Should().Be("Clínica Fictícia de Exemplo Ltda", "salvar o PIX reescreve a configuração inteira e precisa levar o resto");
+        lido.Clinica.NomeDeExibicao.Should().Be("Clínica Fictícia");
+        lido.Clinica.Telefone.Should().Be("(00) 0000-0000");
+        lido.Pix.Chave.Should().Be("financeiro@exemplo.invalid");
+
+        (await tela.SalvarClinicaAsync(lido.Clinica with { Telefone = "(00) 0000-0001" })).Ok.Should().BeTrue();
+        (await tela.LerAsync()).Pix.Chave.Should().Be("financeiro@exemplo.invalid");
+    }
+
+    [FatoComBanco]
+    public async Task Feriado_municipal_cadastrado_pela_tela_aparece_na_lista_e_sai_ao_remover()
+    {
+        await using var a = await AmbienteComBanco.CriarAsync();
+        var tela = Integracoes(a);
+        var dia = a.Relogio.Hoje.AddDays(26);
+
+        (await tela.AdicionarFeriadoAsync(dia, "Padroeira (exemplo)", TipoDeFeriado.Nacional)).Erro("Tipo").Should().NotBeNull("nacional vem da lista oficial");
+        (await tela.AdicionarFeriadoAsync(dia, "Padroeira (exemplo)", TipoDeFeriado.Municipal)).Ok.Should().BeTrue();
+
+        var feriado = (await tela.LerAsync()).Feriados.Should().ContainSingle(f => f.Nome == "Padroeira (exemplo)").Subject;
+        feriado.Tipo.Should().Be(TipoDeFeriado.Municipal);
+        (await tela.RemoverFeriadoAsync(feriado.Id!.Value)).Ok.Should().BeTrue();
+        (await tela.LerAsync()).Feriados.Should().NotContain(f => f.Nome == "Padroeira (exemplo)");
+    }
+
+    [FatoComBanco]
+    public async Task Caixa_aberto_pela_tela_registra_sangria_para_o_banco_e_fecha_com_o_contado()
+    {
+        await using var a = await AmbienteComBanco.CriarAsync();
+        await a.PlanoInicialAsync();
+        var banco = await a.ContaAsync("Banco Pioneiro");
+        await a.ContaAsync("Caixa da recepção", D.TipoDeContaFinanceira.CaixaFisico, 0m);
+        var tela = new CaixaSobreOMotor(a.Servico<IServicoDeCaixa>(), a.Servico<IServicoDeCadastrosFinanceiros>());
+
+        (await tela.LerAsync(a.Relogio.Hoje)).SaldoInicial.Should().Be(0m, "a gaveta começa vazia");
+        (await tela.AbrirAsync(200m, null)).Ok.Should().BeFalse("contado diferente do esperado pede motivo");
+        (await tela.AbrirAsync(200m, "Troco trazido do banco")).Ok.Should().BeTrue();
+        (await tela.ContasParaTransferirAsync()).Should().ContainSingle(c => c.Id == banco);
+        var sangria = await tela.SangriaAsync(150m, "Depósito no banco", banco, Guid.NewGuid());
+        sangria.Ok.Should().BeTrue(sangria.Mensagem);
+        var aberto = await tela.LerAsync(a.Relogio.Hoje);
+        aberto.Estado.Should().Be(EstadoDoCaixa.Aberto);
+        aberto.EsperadoEmDinheiro.Should().Be(50m);
+
+        (await tela.FecharAsync(50m, null)).Ok.Should().BeTrue();
+        (await tela.LerAsync(a.Relogio.Hoje)).Estado.Should().Be(EstadoDoCaixa.Fechado);
+    }
+}

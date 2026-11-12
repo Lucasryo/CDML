@@ -1,0 +1,58 @@
+using CDML.Aplicacao.Cobranca;
+using CDML.Aplicacao.Financeiro;
+using CDML.Infraestrutura;
+using CDML.Infraestrutura.Cobranca;
+using CDML.Integracoes;
+using CDML.Web;
+using CDML.Web.Components;
+using CDML.Web.Entrada;
+
+var builder = WebApplication.CreateBuilder(args);
+
+// Cada módulo registra o que é seu no próprio método; este arquivo só os chama, nesta ordem:
+// as integrações antes da entrada, para o e-mail ligado (Resend ou arquivo) valer sobre o "não ligado".
+builder.Services.AddInfraestrutura(builder.Configuration);
+builder.Services.AddIntegracoes(builder.Configuration);
+builder.Services.AddAcesso(builder.Configuration, builder.Environment);
+builder.Services.AddFinanceiro();
+builder.Services.AddCobranca();
+builder.Services.AddCobrancaNaInfraestrutura(builder.Configuration);
+builder.Services.AddTelas();
+
+// A prévia (dados fictícios, sem banco de verdade por trás das telas) só com Telas__Previa=true. Nunca em produção.
+if (builder.Configuration.GetValue<bool>(RegistroDasTelas.ChaveDaPrevia))
+{
+    builder.Services.AddPreviaDasTelas();
+}
+
+builder.Services.AddRazorComponents()
+    .AddInteractiveServerComponents();
+
+var app = builder.Build();
+
+// "acesso criar-gestor | senha-provisoria | preparar": comandos de linha que rodam e saem.
+if (await app.ExecutarComandoDeAcessoAsync(args))
+{
+    return;
+}
+
+if (!app.Environment.IsDevelopment())
+{
+    app.UseExceptionHandler("/Error", createScopeForErrors: true);
+    app.UseHsts();
+}
+
+app.UseHttpsRedirection();
+
+app.UseStaticFiles();
+app.UseAcesso();
+app.UseAntiforgery();
+
+app.MapRazorComponents<App>()
+    .AddInteractiveServerRenderMode();
+app.MapAcesso();
+
+app.Run();
+
+/// <summary>Ponto de entrada; existe como tipo para os testes de integração subirem a aplicação.</summary>
+public partial class Program;

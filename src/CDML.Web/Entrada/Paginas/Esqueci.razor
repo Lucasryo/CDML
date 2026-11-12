@@ -1,0 +1,64 @@
+@page "/entrar/esqueci"
+@layout LayoutDaEntrada
+@attribute [AllowAnonymous]
+@attribute [EnableRateLimiting(RegistroDoAcesso.LimiteDaEntrada)]
+@inherits PaginaDaEntrada
+@inject ServicoDeEntrada Entrada
+@inject SituacaoDoEmailNaEntrada EmailDaEntrada
+
+<PageTitle>Esqueci a senha · CDML</PageTitle>
+
+<form method="post" @formname="esqueci" @onsubmit="EnviarAsync" class="entrar__caixa" aria-label="Esqueci a senha" novalidate>
+    <AntiforgeryToken />
+    <MarcaDaEntrada />
+    <div>
+        <h1>Esqueci a senha</h1>
+        <p class="suave">@SituacaoDoEmailNaEntrada.Explicacao(_situacao)</p>
+    </div>
+
+    @if (!SituacaoDoEmailNaEntrada.TemFormulario(_situacao) || _desfecho == DesfechoDoPedidoDeRedefinicao.EmailNaoConfigurado)
+    {
+        <AvisoDaEntrada Texto="@SituacaoDoEmailNaEntrada.SemEnvio(_situacao)" />
+    }
+    else if (_desfecho == DesfechoDoPedidoDeRedefinicao.Aceito)
+    {
+        <AvisoDaEntrada Tom="@(_situacao == CDML.Aplicacao.Portas.SituacaoDoEnvioDeEmail.SoEmArquivo ? "atencao" : "sucesso")" Texto="@SituacaoDoEmailNaEntrada.Aceito(_situacao)" />
+    }
+    else
+    {
+        @if (_desfecho == DesfechoDoPedidoDeRedefinicao.FalhaNoEnvio)
+        {
+            <AvisoDaEntrada Tom="erro" Texto="Não consegui enviar o e-mail agora. Tente de novo em alguns minutos ou peça ao gestor uma senha provisória." />
+        }
+
+        <div class="campo">
+            <label class="rotulo" for="e-email">E-mail</label>
+            <input class="entrada" type="email" id="e-email" name="Dados.Email" autocomplete="username" required autofocus />
+        </div>
+        <button type="submit" class="botao botao--principal botao--toque botao--largo">Enviar</button>
+    }
+    <div class="linha entre">
+        <a href="/entrar" data-enhance-nav="false">Voltar para a entrada</a>
+    </div>
+</form>
+
+@code {
+    [SupplyParameterFromForm(FormName = "esqueci")]
+    public DadosDoPedido Dados { get; set; } = new();
+
+    private DesfechoDoPedidoDeRedefinicao? _desfecho;
+    private CDML.Aplicacao.Portas.SituacaoDoEnvioDeEmail _situacao;
+
+    protected override void OnInitialized() => _situacao = EmailDaEntrada.Situacao;
+
+    private async Task EnviarAsync()
+    {
+        var raiz = $"{Http.Request.Scheme}://{Http.Request.Host}";
+        _desfecho = await Entrada.PedirRedefinicaoAsync(Dados.Email ?? string.Empty, token => $"{raiz}/entrar/redefinir/{token}", Origem);
+    }
+
+    public sealed class DadosDoPedido
+    {
+        public string? Email { get; set; }
+    }
+}

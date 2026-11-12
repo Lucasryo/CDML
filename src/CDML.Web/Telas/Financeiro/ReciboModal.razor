@@ -1,0 +1,58 @@
+@inject IJSRuntime JS
+@inject Notificacoes Notificacoes
+@* O recibo do título, com o PIX copia e cola e o QR quando há saldo a cobrar. Imprime pela janela do navegador. *@
+<Flutuante Aberto="Recibo is not null" OnFechar="OnFechar" Id="recibo" Tipo="modal" Titulo="@(Recibo is null ? "Recibo" : $"Recibo {Recibo.Numero}")">
+    <ChildContent>
+        @if (Recibo is { } r)
+        {
+            <dl class="dados">
+                <dt>Recebedor</dt><dd>@r.Recebedor@if (r.DocumentoDoRecebedor is not null) {<span class="t-12 suave"> · @r.DocumentoDoRecebedor</span>}</dd>
+                <dt>Pagador</dt><dd>@r.Pagador</dd><dt>Referente a</dt><dd>@r.Referente</dd><dt>Data</dt><dd class="num">@Formato.Data(r.Data)</dd>
+                <dt class="total">Valor</dt><dd class="total"><Valor Quantia="r.Valor" Tamanho="medio" /></dd>
+            </dl>
+            @if (r.PixCopiaECola is not null)
+            {
+                <div class="linha g-24 linha--topo">
+                    @if (r.PixQrCodeSvg is not null) {<span class="recibo__qr" aria-hidden="true">@((MarkupString)r.PixQrCodeSvg)</span>}
+                    <div class="pilha g-8 cresce">
+                        <CampoTexto Rotulo="PIX copia e cola" Id="pix-copia" Valor="@r.PixCopiaECola" readonly />
+                        <div class="linha g-8"><Botao Compacto="true" OnClick="CopiarAsync" data-acao="copiar-pix">Copiar o PIX</Botao></div>
+                        <p class="dica">O pagamento aparece no extrato do banco; a baixa é feita na conciliação ou ao registrar o recebimento.</p>
+                    </div>
+                </div>
+            }
+            else if (r.MotivoSemPix is not null)
+            {
+                <Aviso Tipo="info">@r.MotivoSemPix</Aviso>
+            }
+        }
+    </ChildContent>
+    <Rodape>
+        <Botao OnClick="OnFechar">Fechar</Botao>
+        <Botao Tipo="principal" Icone="arquivo" OnClick="ImprimirAsync">Imprimir</Botao>
+    </Rodape>
+</Flutuante>
+
+@code {
+    [Parameter] public ReciboDoTitulo? Recibo { get; set; }
+    [Parameter] public EventCallback OnFechar { get; set; }
+
+    private async Task CopiarAsync()
+    {
+        if (Recibo?.PixCopiaECola is not { } texto) return;
+        try
+        {
+            await JS.InvokeVoidAsync("navigator.clipboard.writeText", texto);
+            Notificacoes.Sucesso("PIX copiado.");
+        }
+        catch (JSException) { Notificacoes.Erro("Não foi possível copiar. Selecione o texto do campo e copie."); }
+        catch (InvalidOperationException) { }
+    }
+
+    private async Task ImprimirAsync()
+    {
+        try { await JS.InvokeVoidAsync("print"); }
+        catch (JSException) { Notificacoes.Erro("A impressão não abriu. Use Ctrl P."); }
+        catch (InvalidOperationException) { }
+    }
+}

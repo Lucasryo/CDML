@@ -1,0 +1,8 @@
+@* Barra de proporção (ex.: quanto já foi recebido). O número vem escrito no rótulo acessível. *@
+<span class="medidor" role="img" aria-label="@Rotulo"><span class="medidor__parte@(Tipo.Length > 0 ? " medidor__parte--" + Tipo : "")" style="--v: @(Percentual)%"></span></span>
+
+@code {
+    [Parameter] public int Percentual { get; set; }
+    [Parameter] public string Tipo { get; set; } = "entrada";
+    [Parameter, EditorRequired] public string Rotulo { get; set; } = string.Empty;
+}

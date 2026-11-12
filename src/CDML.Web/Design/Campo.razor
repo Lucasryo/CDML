@@ -1,0 +1,30 @@
+@* Moldura de campo: rótulo sempre visível, dica embaixo, erro junto do campo dizendo o que fazer. *@
+<div class="@Classes">
+    <label class="rotulo" for="@Id">@Rotulo@if (Opcional) {<span class="opcional">opcional</span>}</label>
+    @ChildContent
+    @if (Erro is not null) {<p class="erro-msg" id="@(Id)-erro"><Icone Nome="erro" /><span>@Erro</span></p>}
+    @if (Dica is not null) {<p class="dica" id="@(Id)-dica">@Dica</p>}
+    @DicaComAcao
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Rotulo { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public string Id { get; set; } = string.Empty;
+    [Parameter] public string? Dica { get; set; }
+    [Parameter] public RenderFragment? DicaComAcao { get; set; }
+    [Parameter] public string? Erro { get; set; }
+    [Parameter] public bool Opcional { get; set; }
+    [Parameter] public string? Classe { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    private string Classes => "campo" + (Erro is not null ? " campo--erro" : string.Empty) + (Classe is not null ? " " + Classe : string.Empty);
+
+    /// <summary>O aria-describedby do controle: erro primeiro, depois a dica.</summary>
+    public static string? Descricao(string id, string? dica, string? erro)
+    {
+        var ids = new List<string>();
+        if (erro is not null) ids.Add(id + "-erro");
+        if (dica is not null) ids.Add(id + "-dica");
+        return ids.Count == 0 ? null : string.Join(' ', ids);
+    }
+}

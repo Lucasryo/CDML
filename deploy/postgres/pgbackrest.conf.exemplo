@@ -1,0 +1,25 @@
+# /etc/pgbackrest/pgbackrest.conf (produção e reserva). Repositório FORA das duas máquinas,
+# num armazenamento de objetos compatível com S3, cifrado do lado da clínica.
+# Os valores <...> só existem na máquina (dono postgres, 0600). Nunca no repositório.
+
+[global]
+repo1-type=s3
+repo1-s3-endpoint=<endpoint do armazenamento>
+repo1-s3-bucket=<nome do balde>
+repo1-s3-region=<região>
+repo1-s3-key=<chave de acesso>
+repo1-s3-key-secret=<segredo de acesso>
+repo1-path=/cdml
+repo1-cipher-type=aes-256-cbc
+repo1-cipher-pass=<frase longa, guardada TAMBÉM fora das máquinas: sem ela, o backup não abre>
+# Guarda 4 completas (4 semanas) e os diferenciais e WAL entre elas.
+repo1-retention-full=4
+repo1-retention-diff=14
+compress-type=zst
+process-max=2
+start-fast=y
+log-level-console=info
+
+[cdml]
+pg1-path=/var/lib/postgresql/16/main
+pg1-socket-path=/var/run/postgresql

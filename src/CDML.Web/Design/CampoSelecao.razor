@@ -1,0 +1,25 @@
+@* Lista de escolha. Sem valor escolhido, mostra o texto de "escolha" e o campo fica marcado em branco: nunca um palpite. *@
+<Campo Rotulo="@Rotulo" Id="@Id" Dica="@Dica" Erro="@Erro" Opcional="@Opcional" Classe="@Classe">
+    <span class="select"><select class="entrada" id="@Id" aria-describedby="@Campo.Descricao(Id, Dica, Erro)" aria-invalid="@(Erro is not null ? "true" : null)"
+            @onchange="e => ValorChanged.InvokeAsync(string.IsNullOrEmpty(e.Value?.ToString()) ? null : e.Value!.ToString())" @attributes="Atributos">
+        @if (Valor is null) {<option value="" selected>@Escolha</option>}
+        @foreach (var o in Opcoes)
+        {
+            <option value="@o.Valor" selected="@(o.Valor == Valor)">@o.Rotulo</option>
+        }
+    </select><Icone Nome="seta" /></span>
+</Campo>
+
+@code {
+    [Parameter, EditorRequired] public string Rotulo { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public string Id { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public IReadOnlyList<Opcao> Opcoes { get; set; } = [];
+    [Parameter] public string? Valor { get; set; }
+    [Parameter] public EventCallback<string?> ValorChanged { get; set; }
+    [Parameter] public string Escolha { get; set; } = "Escolha…";
+    [Parameter] public string? Dica { get; set; }
+    [Parameter] public string? Erro { get; set; }
+    [Parameter] public bool Opcional { get; set; }
+    [Parameter] public string? Classe { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? Atributos { get; set; }
+}

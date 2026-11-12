@@ -1,0 +1,99 @@
+using System.Collections.Concurrent;
+using CDML.Aplicacao.Acesso;
+using CDML.Dominio.Acesso;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace CDML.Web.Entrada.Sessao;
+
+/// <summary>O que a sessão precisa saber de uma pessoa, lido do banco.</summary>
+public sealed record FotoDeAcesso(Guid Id, string Nome, bool Ativo, Guid Carimbo, IReadOnlySet<string> Permissoes, DateTimeOffset LidaEm);
+
+/// <summary>
+/// As permissões de cada pessoa em memória, para o <c>Pode</c> responder sem ir ao banco a cada
+/// botão. Uma instalação é um processo só (a reserva fica parada), então a mudança feita pelo
+/// gestor chega aqui na hora: a foto é relida em segundo plano e vale na próxima tela. Mudança
+/// feita por fora (o comando do servidor) chega em até um minuto, pela releitura periódica.
+/// </summary>
+public sealed class CacheDeAcessos(IServiceScopeFactory escopos, CatalogoDePermissoes catalogo, TimeProvider relogio, ILogger<CacheDeAcessos> log)
+    : IAvisoDeMudancaDeAcesso
+{
+    public static readonly TimeSpan Validade = TimeSpan.FromMinutes(1);
+
+    private readonly ConcurrentDictionary<Guid, FotoDeAcesso?> _fotos = new();
+
+    /// <summary>A foto em memória, mesmo velha (nunca vai ao banco). Nula se ainda não foi lida.</summary>
+    public FotoDeAcesso? Tentar(Guid id)
+    {
+        if (_fotos.TryGetValue(id, out var foto))
+        {
+            if (foto is not null && relogio.GetUtcNow() - foto.LidaEm > Validade)
+            {
+                Reler(id);
+            }
+
+            return foto;
+        }
+
+        Reler(id);
+        return null;
+    }
+
+    /// <summary>A foto, relida do banco se faltar ou passar de um minuto. Nula se a pessoa não existe.</summary>
+    public async Task<FotoDeAcesso?> ObterAsync(Guid id, CancellationToken ct = default)
+    {
+        if (_fotos.TryGetValue(id, out var foto) && foto is not null && relogio.GetUtcNow() - foto.LidaEm <= Validade)
+        {
+            return foto;
+        }
+
+        return await LerAsync(id, ct);
+    }
+
+    /// <summary>
+    /// Marca a foto como vencida NA HORA (a próxima conferência de sessão vai ao banco: "sair de
+    /// todas" e "desativar" valem no pedido seguinte) e relê em segundo plano para o Pode.
+    /// </summary>
+    public void Mudou(Guid usuarioId)
+    {
+        if (_fotos.TryGetValue(usuarioId, out var foto) && foto is not null)
+        {
+            _fotos[usuarioId] = foto with { LidaEm = DateTimeOffset.MinValue };
+        }
+
+        Reler(usuarioId);
+    }
+
+    public void MudouTudo()
+    {
+        foreach (var id in _fotos.Keys)
+        {
+            Mudou(id);
+        }
+    }
+
+    private void Reler(Guid id) => _ = Task.Run(async () =>
+    {
+        try
+        {
+            await LerAsync(id, CancellationToken.None);
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            log.ReleituraFalhou(e, id);
+        }
+    });
+
+    private async Task<FotoDeAcesso?> LerAsync(Guid id, CancellationToken ct)
+    {
+        await using var escopo = escopos.CreateAsyncScope();
+        var repositorio = escopo.ServiceProvider.GetRequiredService<IRepositorioDeAcesso>();
+        var usuario = await repositorio.UsuarioAsync(id, ct);
+        var perfil = usuario is null ? null : await repositorio.PerfilAsync(usuario.PerfilId, ct);
+        FotoDeAcesso? foto = usuario is null || perfil is null
+            ? null
+            : new FotoDeAcesso(usuario.Id, usuario.Nome, usuario.Ativo, usuario.CarimboDeSeguranca,
+                usuario.PermissoesEfetivas(perfil, catalogo.Codigos), relogio.GetUtcNow());
+        _fotos[id] = foto;
+        return foto;
+    }
+}

@@ -1,0 +1,61 @@
+@page "/previsao"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(P.Ver)]
+@using P = CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro
+@inject IFluxoDeCaixa Servico
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject ILogger<Previsao> Log
+@* Para onde o saldo vai nos próximos 30, 60 e 90 dias, pelos vencimentos em aberto e pelas recorrentes. *@
+
+<PageTitle>Previsão de caixa · CDML</PageTitle>
+<CabecalhoDaPagina Titulo="Previsão de caixa" Serve="Saldo previsto para os próximos 30, 60 e 90 dias, pelos vencimentos em aberto e pelas contas recorrentes.">
+    <Acoes><Botao Href="pagar" Icone="pagar">Ver contas a pagar</Botao><Botao Href="fluxo" Icone="fluxo">Fluxo do mês</Botao></Acoes>
+</CabecalhoDaPagina>
+
+@switch (_previsao.Estado)
+{
+    case EstadoDaLeitura.Carregando when _previsao.Dado is null:
+        <p class="so-leitor" role="status">Calculando a previsão…</p><div class="cartao" data-estado="carregando"><Esqueleto Tamanho="grafico" /></div>
+        break;
+    case EstadoDaLeitura.Falha:
+        <FalhaAoCarregar Titulo="Falha ao calcular a previsão" OnTentarDeNovo="CarregarAsync" Quando="_previsao.FalhouEm" />
+        break;
+    default:
+        var pv = _previsao.Dado!;
+        @if (pv.PrimeiroDiaNegativo is { } neg)
+        {
+            <Aviso Tipo="erro"><strong>O saldo fica negativo em @Formato.Data(neg)</strong> se nada mudar. Confira as contas a pagar dessa semana e os recebimentos previstos.</Aviso>
+        }
+        <FaixaDeIndicadores>
+            <Indicador Rotulo="Saldo hoje" Indice="0" Apoio="todas as contas"><Valor Quantia="pv.SaldoHoje" /></Indicador>
+            @for (var k = 0; k < pv.Horizontes.Count; k++)
+            {
+                var h = pv.Horizontes[k];
+                <Indicador Rotulo="@($"Em {h.Dias} dias")" Indice="k + 1" Apoio="@($"menor saldo: {Formato.Dinheiro(h.MenorSaldo)}{(h.DiaDoMenorSaldo is { } d ? $" em {Formato.DataCurta(d)}" : "")}")">
+                    <Valor Quantia="h.SaldoFinal" />
+                </Indicador>
+            }
+        </FaixaDeIndicadores>
+        <div class="cartao">
+            <div class="cartao__cab"><h2 class="cartao__titulo t-14">Saldo previsto, dia a dia, nos próximos 90 dias</h2></div>
+            <GraficoLinha Realizado="pv.SaldoDiario90" Rotulos="RotulosDaPrevisao" Maximo="Math.Max(pv.SaldoDiario90.Max(), 1) * 1.15m"
+                          Descricao="@($"Saldo previsto: hoje {Formato.Dinheiro(pv.SaldoHoje)}; em 90 dias {Formato.Dinheiro(pv.SaldoDiario90[^1])}. Os valores por horizonte estão na tabela.")" />
+        </div>
+        <TabelaExtrato TItem="HorizonteDaPrevisao" Itens="pv.Horizontes" Chave="h => h.Dias" Legenda="Previsão de saldo por horizonte">
+            <Cabecalho><th scope="col">Horizonte</th><th scope="col" class="num">Entradas previstas</th><th scope="col" class="num">Saídas previstas</th><th scope="col" class="num">Menor saldo</th><th scope="col" class="num">Saldo no fim</th></Cabecalho>
+            <Linha Context="h">
+                <td>Próximos @h.Dias dias</td><td class="num"><Valor Quantia="h.Entradas" /></td><td class="num"><Valor Quantia="-h.Saidas" /></td>
+                <td class="num"><Valor Quantia="h.MenorSaldo" /></td><td class="num"><Valor Quantia="h.SaldoFinal" Tamanho="medio" /></td>
+            </Linha>
+        </TabelaExtrato>
+        <p class="dica">Pelos vencimentos em aberto e pelas contas recorrentes. Recebimento atrasado entra na data em que venceu.</p>
+        break;
+}
+
+@code {
+    private static readonly IReadOnlyList<(int, string)> RotulosDaPrevisao = [(0, "hoje"), (29, "30 dias"), (59, "60 dias"), (89, "90 dias")];
+    private readonly Leitura<PrevisaoDeCaixa> _previsao = new();
+
+    protected override Task OnInitializedAsync() => CarregarAsync();
+
+    private Task CarregarAsync() => _previsao.CarregarAsync(ct => Servico.PrevisaoAsync(ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Previsão: leitura falhou"));
+}

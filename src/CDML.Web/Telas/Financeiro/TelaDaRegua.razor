@@ -1,0 +1,606 @@
+@page "/cobranca"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(P.EnviarManual)]
+@using P = CDML.Aplicacao.Cobranca.PermissoesDaCobranca
+@inject IReguaDeCobranca Servico
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject Notificacoes Notificacoes
+@inject IJSRuntime JS
+@inject ILogger<TelaDaRegua> Log
+@* A régua de cobrança: quem deve e qual a próxima etapa de cada um, o que sai nos próximos dias, o que a equipe precisa fazer
+   (WhatsApp, avisos, e-mails que não saíram) e as etapas com o horário. Regras (janela, limites, faixas, pendências, tom) vêm prontas
+   da régua. O sistema nunca reenvia cobrança sozinho; a tarefa de WhatsApp é enviada por gente, e quem marcou fica no histórico.
+   Cada botão aparece só para quem tem a permissão; o serviço confere de novo. Botao fica ocupado durante a ação: duplo clique não repete. *@
+
+<PageTitle>Régua de cobrança · CDML</PageTitle>
+<CabecalhoDaPagina Titulo="Régua de cobrança" Serve="Lembretes das contas a receber de pacientes por etapa em relação ao vencimento, inadimplência por faixa e o que a equipe precisa fazer hoje.">
+    <Acoes>
+        @if (_aba == "etapas" && _config is not null && PodeConfigurar) {<Botao Tipo="principal" Icone="mais" OnClick="NovaEtapa" data-acao="nova-etapa">Nova etapa</Botao>}
+    </Acoes>
+</CabecalhoDaPagina>
+
+<Abas Itens="_abas" Ativa="@_aba" AtivaChanged="TrocarAsync" Rotulo="Visões da cobrança" />
+
+@if (_config is { Pendencias.Count: > 0 } cp)
+{
+    <div class="pilha g-8" data-pendencias>
+        @foreach (var pend in cp.Pendencias)
+        {
+            <Aviso Tipo="@pend.Tom"><ChildContent>@pend.Texto</ChildContent>
+                <Acao>@if (pend.Href is not null) {<Botao Tipo="texto" Compacto="true" Href="@pend.Href">@pend.Acao</Botao>}</Acao></Aviso>
+        }
+    </div>
+}
+
+@if (_estado == EstadoDaLeitura.Carregando)
+{
+    <p class="so-leitor" role="status">Carregando a cobrança…</p>
+    <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+}
+else if (_estado == EstadoDaLeitura.Falha)
+{
+    <FalhaAoCarregar Titulo="Falha ao carregar a cobrança" Texto="Os dados não foram lidos. Nenhuma mensagem foi enviada e nada foi alterado." OnTentarDeNovo="() => TrocarAsync(_aba)" Quando="_falhouEm" />
+}
+else
+{
+    switch (_aba)
+    {
+        case "etapas" when _config is { } c:
+            <section class="secao" aria-labelledby="regua">
+                <div class="secao__cab"><h2 id="regua">A régua</h2>
+                    <Selo Texto="@(c.Ligada ? "Ligada" : "Desligada")" Tipo="@(c.Ligada ? "sucesso" : "")" Mudou="_mudouRegua" /></div>
+                <div class="cartao pilha g-16">
+                    <div class="linha g-16">
+                        <p class="pilha g-4"><span>Envios das <strong class="num">@c.Inicio.ToString("HH\\:mm", Formato.PtBr)</strong> às <strong class="num">@c.Fim.ToString("HH\\:mm", Formato.PtBr)</strong>, só em dia útil.</span>
+                            <span class="t-12 suave">No máximo uma mensagem por dia e @c.MaximoPorSemana em 7 dias para cada devedor, somando e-mail e WhatsApp.</span></p>
+                        @if (PodeConfigurar)
+                        {
+                            <Botao Tipo="texto" Compacto="true" OnClick="AbrirHorario" data-acao="horario">Mudar o horário</Botao>
+                            <Botao Tipo="@(c.Ligada ? "secundario" : "principal")" Compacto="true" OnClick="() => LigarAsync(!c.Ligada)" data-acao="ligar-regua">@(c.Ligada ? "Desligar a régua" : "Ligar a régua")</Botao>
+                        }
+                    </div>
+                </div>
+            </section>
+            <section class="secao" aria-labelledby="etapas">
+                <div class="secao__cab"><h2 id="etapas">Etapas</h2><span class="suave num">@c.Etapas.Count</span></div>
+                <TabelaExtrato TItem="EtapaDaRegua" Itens="c.Etapas" Chave="e => e.Id" Legenda="Etapas da régua de cobrança">
+                    <Cabecalho><th scope="col">Quando</th><th scope="col">Etapa</th><th scope="col">Canal</th><th scope="col">Situação</th><th scope="col" class="col-acao"><span class="so-leitor">Ações</span></th></Cabecalho>
+                    <Linha Context="e">
+                        <td>@e.Quando</td>
+                        <td><Celula Sub="@(e.AvisosDeTom.Count > 0 ? $"{Formato.Quantos(e.AvisosDeTom.Count, "aviso", "avisos")} de tom" : null)">@e.Nome</Celula></td>
+                        <td>@Rotulos.De(e.Canal)</td>
+                        <td><Selo Texto="@(e.Ligada ? "Ligada" : "Desligada")" Tipo="@(e.Ligada ? "sucesso" : "")" Mudou="e.Id == _mudou" /></td>
+                        <td class="col-acao">@if (PodeConfigurar)
+                            {<span class="linha g-8">
+                                <Botao Tipo="texto" Compacto="true" OnClick="() => LigarEtapaAsync(e)" data-acao="ligar-etapa">@(e.Ligada ? "Desligar" : "Ligar")</Botao>
+                                <Botao Tipo="texto" Compacto="true" OnClick="() => EditarEtapa(e)" data-acao="editar-etapa">Editar e ver prévia</Botao></span>}</td>
+                    </Linha>
+                </TabelaExtrato>
+            </section>
+            break;
+
+        case "proximos" when _proximos is { } px:
+            @if (!px.ReguaLigada)
+            {
+                <Aviso Tipo="info">A régua está desligada: esta é a simulação do que sairia se ela estivesse ligada. Nada é enviado.</Aviso>
+            }
+            <TabelaExtrato TItem="EnvioPrevisto" Itens="px.Envios" Chave='e => e.DevedorId.ToString() + e.Data.ToString("O") + e.Etapa' Legenda="Próximos envios da régua (7 dias)">
+                <Cabecalho><th scope="col">Quando</th><th scope="col">Devedor</th><th scope="col">Etapa</th><th scope="col">Canal</th><th scope="col" class="num">Valor</th></Cabecalho>
+                <Linha Context="e">
+                    <td><Celula Sub="@Formato.Data(e.Data)"><span class="data-relativa">@Formato.DataRelativa(e.Data, Relogio.Hoje)</span></Celula></td>
+                    <td>@e.Devedor</td>
+                    <td><Celula Sub="@e.Observacao">@e.Etapa</Celula></td>
+                    <td>@Rotulos.De(e.Canal)</td>
+                    <td class="num"><Valor Quantia="e.Valor" /></td>
+                </Linha>
+            </TabelaExtrato>
+            @if (px.Envios.Count == 0) {<EstadoVazio Titulo="Nada programado" Texto="Nenhum lembrete sai nos próximos 7 dias." />}
+            @if (px.Fora.Count > 0)
+            {
+                <section class="secao" aria-labelledby="fora" data-fora>
+                    <div class="secao__cab"><h2 id="fora">Fora da régua</h2><span class="suave num">@px.Fora.Count</span></div>
+                    <ul class="acoes-lista">
+                        @foreach (var f in px.Fora)
+                        {
+                            <li class="acao-item"><span class="acao-item__estado"><Selo Texto="@Formato.DataCurta(f.Data)" Tipo="contorno" /></span>
+                                <span class="acao-item__texto"><span>@f.Devedor</span><span class="t-12 suave">@f.Motivo</span></span><span></span><span></span></li>
+                        }
+                    </ul>
+                </section>
+            }
+            break;
+
+        case "tarefas" when _tarefas is { } ts && _avisos is { } avs && _emails is { } em:
+            <section class="secao" aria-labelledby="whatsapp">
+                <div class="secao__cab"><h2 id="whatsapp">Tarefas de WhatsApp</h2><span class="suave num">@ts.Count</span></div>
+                @if (ts.Count == 0) {<EstadoVazio Titulo="Nenhuma mensagem para enviar" Texto="As mensagens de WhatsApp da régua aparecem aqui no dia certo." />}
+                <ul class="pilha g-16">
+                    @foreach (var t in ts)
+                    {
+                        <li class="cartao" data-tarefa="@t.Id">
+                            <div class="cartao__cab"><div><h3 class="t-14 forte">@t.Devedor</h3>
+                                <p class="t-12 suave"><span class="num" data-telefone>@(t.Telefone ?? "sem telefone válido no cadastro")</span> · <Valor Quantia="t.Valor" /> · @t.DiasEmAtraso dias de atraso</p>
+                                @if (t.CanalTrocado is not null) {<p class="t-12 suave">@t.CanalTrocado</p>}</div>
+                                <Selo Texto="@t.Etapa" Tipo="atencao" /></div>
+                            <p>@t.Mensagem</p>
+                            @if (PodeEnviar)
+                            {
+                                <div class="linha g-8">
+                                    @if (t.Link is not null) {<Botao Compacto="true" Icone="celular" Href="@t.Link" target="_blank" rel="noopener">Abrir no WhatsApp</Botao>}
+                                    <Botao Tipo="texto" Compacto="true" OnClick="() => CopiarAsync(t.Mensagem)">Copiar a mensagem</Botao>
+                                    <Botao Tipo="texto" Compacto="true" OnClick="() => MarcarAsync(t)" data-acao="marcar-enviada">Enviei</Botao>
+                                    <Botao Tipo="texto" Compacto="true" OnClick="() => AbrirNaoConseguiu(t)" data-acao="nao-conseguiu">Não consegui</Botao>
+                                    @if (PodePausar) {<Botao Tipo="texto" Compacto="true" OnClick="() => AbrirPausa(t.DevedorId, t.Devedor, Promessa)" data-acao="promessa">Prometeu pagar</Botao>}
+                                </div>
+                            }
+                        </li>
+                    }
+                </ul>
+                <p class="dica">O sistema não envia WhatsApp: abra a conversa ou copie a mensagem, envie do celular da clínica e marque aqui. Quem marcou fica no histórico.</p>
+            </section>
+
+            <section class="secao" aria-labelledby="avisos" data-avisos>
+                <div class="secao__cab"><h2 id="avisos">Avisos para a equipe</h2><span class="suave num">@avs.Count</span></div>
+                @if (avs.Count == 0)
+                {
+                    <p class="suave">Nenhum aviso aberto. Aqui aparecem a etapa de ligar para o paciente, quem não pode receber mensagem e os convênios em atraso.</p>
+                }
+                <ul class="acoes-lista">
+                    @foreach (var a in avs)
+                    {
+                        <li class="acao-item" data-aviso="@a.Id"><span class="acao-item__estado"><Selo Texto="@(a.Convenio ? "Convênio" : "Paciente")" Tipo="contorno" /></span>
+                            <span class="acao-item__texto"><span>@a.Titulo</span><span class="t-12 suave">@a.Texto</span></span>
+                            <span class="num"><Valor Quantia="a.Valor" /></span>
+                            @if (PodeEnviar) {<Botao Tipo="texto" Compacto="true" OnClick="() => ResolverAvisoAsync(a)" data-acao="resolver-aviso">Resolvido</Botao>} else {<span></span>}</li>
+                    }
+                </ul>
+            </section>
+
+            @if (em.NaoConfigurados > 0 || em.SoEmArquivo > 0 || em.Lista.Count > 0)
+            {
+                <section class="secao" aria-labelledby="emails" data-emails>
+                    <div class="secao__cab"><h2 id="emails">E-mails que não saíram</h2><span class="suave num">@(em.NaoConfigurados + em.SoEmArquivo + em.Lista.Count)</span></div>
+                    @if (em.NaoConfigurados > 0 || em.SoEmArquivo > 0)
+                    {
+                        <div class="cartao linha g-16">
+                            <p class="pilha g-4">
+                                @if (em.NaoConfigurados > 0) {<span><strong class="num">@em.NaoConfigurados</strong> @(em.NaoConfigurados == 1 ? "e-mail registrado como não enviado" : "e-mails registrados como não enviados") porque o e-mail não estava ligado.</span>}
+                                @if (em.SoEmArquivo > 0) {<span data-so-em-arquivo><strong class="num">@em.SoEmArquivo</strong> @(em.SoEmArquivo == 1 ? "e-mail gravado" : "e-mails gravados") em arquivo (homologação): nada saiu ao paciente.</span>}
+                                <span class="t-12 suave">@(!em.EmailConfigurado ? "Ligue o e-mail em Integrações para poder reenviar."
+                                    : !em.EntregaDeVerdade ? "O e-mail está em modo arquivo (homologação): reenviar só gravaria outro arquivo. Reenvie quando ele entregar de verdade."
+                                    : "O e-mail entrega de verdade: reenvie para eles saírem no próximo horário de envio.")</span></p>
+                            @if (PodeEnviar) {<Botao Compacto="true" OnClick="ReenviarNaoConfiguradosAsync" Desabilitado="!em.PodeReenviar" data-acao="reenviar-nao-configurados">Reenviar os não enviados</Botao>}
+                        </div>
+                    }
+                    <ul class="acoes-lista">
+                        @foreach (var e in em.Lista)
+                        {
+                            <li class="acao-item" data-email="@e.Id"><span class="acao-item__estado"><Selo Texto="@e.Situacao" Tipo="@(e.PodeTerSaido ? "atencao" : "erro")" /></span>
+                                <span class="acao-item__texto"><span>@e.Devedor · @e.Etapa · @Formato.DataCurta(e.Data)</span>
+                                    <span class="t-12 suave">@(e.PodeTerSaido ? "Pode ter saído: confira com o paciente antes de reenviar." : "O provedor recusou: corrija o e-mail no cadastro e reenvie.")</span></span><span></span>
+                                @if (PodeEnviar) {<Botao Tipo="texto" Compacto="true" OnClick="() => ReenviarAsync(e)" data-acao="reenviar-email">Reenviar</Botao>} else {<span></span>}</li>
+                        }
+                    </ul>
+                </section>
+            }
+            break;
+
+        case "inadimplencia" when _painel is { } p:
+            <FaixaDeIndicadores Colunas="4">
+                <Indicador Rotulo="Total vencido" Indice="0" Apoio="@Formato.Quantos(p.QuantidadeDeDevedores, "devedor", "devedores")"><span class="cor-erro"><Valor Quantia="p.Total" /></span></Indicador>
+                @{ var k = 1; }
+                @foreach (var f in p.Faixas.Take(3))
+                {
+                    <Indicador Rotulo="@f.Faixa" Indice="k++" Apoio="@($"{Formato.Quantos(f.Devedores, "devedor", "devedores")} · {Formato.Quantos(f.Parcelas, "parcela", "parcelas")}")"><Valor Quantia="f.Valor" /></Indicador>
+                }
+            </FaixaDeIndicadores>
+            <TabelaExtrato TItem="FaixaDeAtraso" Itens="p.Faixas" Chave="f => f.Faixa" Legenda="Inadimplência por faixa de atraso">
+                <Cabecalho><th scope="col">Atraso</th><th scope="col" class="num">Devedores</th><th scope="col" class="num">Parcelas</th><th scope="col" class="num">Valor</th></Cabecalho>
+                <Linha Context="f"><td>@f.Faixa</td><td class="num">@f.Devedores</td><td class="num">@f.Parcelas</td><td class="num"><Valor Quantia="f.Valor" /></td></Linha>
+                <Total><td>Total vencido</td><td class="num">@p.Faixas.Sum(f => f.Devedores)</td><td class="num">@p.Faixas.Sum(f => f.Parcelas)</td><td class="num"><Valor Quantia="p.Total" Tamanho="medio" /></td></Total>
+            </TabelaExtrato>
+            <p class="dica">As faixas são definidas pela gerência na configuração.</p>
+            <section class="secao" aria-labelledby="devedores">
+                <div class="secao__cab"><h2 id="devedores">Devedores em atraso</h2><span class="suave num">@p.Devedores.Count</span></div>
+                <TabelaExtrato TItem="DevedorNaCobranca" Itens="p.Devedores" Chave="d => d.Id" Legenda="Devedores, próxima etapa e histórico de cobrança" RotuloDoDetalhe="Histórico do devedor"
+                               Selecionado="_devedor" SelecionadoChanged="VerHistoricoAsync">
+                    <Cabecalho><th scope="col">Devedor</th><th scope="col" class="num">Atraso</th><th scope="col" class="num">Parcelas</th><th scope="col" class="num">Valor</th><th scope="col">Próxima etapa prevista</th></Cabecalho>
+                    <Linha Context="d">
+                        <td><Celula Sub="@d.Faixa">@d.Nome</Celula></td><td class="num">@d.DiasDeAtraso dias</td><td class="num">@d.Parcelas</td><td class="num"><Valor Quantia="d.Valor" /></td>
+                        <td data-proxima-etapa><span class="pilha g-4">
+                            @if (d.PediuParaNaoReceber) {<Selo Texto="Pediu para não receber" Tipo="atencao" />}
+                            @if (d.PausadaAte is { } ate) {<Selo Texto="@($"Pausada até {Formato.DataCurta(ate)}")" Tipo="contorno" />}
+                            <Celula Sub="@(d.ProximaEtapaEm is { } emDia ? Formato.Data(emDia) : null)">@(d.ProximaEtapa ?? "—")</Celula></span></td>
+                    </Linha>
+                    <Detalhe Context="d">
+                        <div class="pilha g-16" data-historico>
+                            <div class="pilha g-4"><h2 class="t-20">@d.Nome</h2><p class="suave">@Formato.Quantos(d.Parcelas, "parcela", "parcelas") · @Formato.Quantos(d.DiasDeAtraso, "dia", "dias") de atraso · faixa @d.Faixa</p></div>
+                            <div class="indicador"><span class="indicador__rotulo">Em aberto</span><span class="indicador__valor"><Valor Quantia="d.Valor" Tamanho="grande" /></span></div>
+                            @if (d.PausadaAte is { } pa) {<Aviso Tipo="info">Cobrança pausada até @Formato.Data(pa)@(d.MotivoDaPausa is not null ? $": {d.MotivoDaPausa}" : ""). Próxima etapa prevista: @((d.ProximaEtapa ?? "nenhuma").TrimEnd('.'))@(d.ProximaEtapaEm is { } pe ? $", em {Formato.Data(pe)}" : "").</Aviso>}
+                            @if (d.PediuParaNaoReceber) {<Aviso Tipo="atencao">Pediu para não receber mensagens. A régua não envia nada a esta pessoa; as etapas viram avisos para a equipe.</Aviso>}
+                            @if (_historico?.DevedorId == d.Id)
+                            {
+                                <div class="pilha g-8"><h3>O que já foi feito</h3>
+                                    @if (_historico.Envios.Count == 0) {<p class="suave">Nenhuma mensagem até agora.</p>}
+                                    <ol class="historico">
+                                        @foreach (var h in _historico.Envios)
+                                        {
+                                            <li class="@(h.Tom == "sucesso" ? "feito" : null)">
+                                                <span class="pilha"><span>@h.Etapa · @Rotulos.De(h.Canal)</span>
+                                                    <span class="t-12 suave">@Formato.DataHora(h.Quando) · @h.Situacao@(h.QuemMarcou is not null ? $" · marcado por {h.QuemMarcou}" : "")@(h.Detalhe is not null ? $" ({h.Detalhe})" : "")</span></span>
+                                            </li>
+                                        }
+                                    </ol>
+                                </div>
+                                @if (_historico.Pausas.Count > 0)
+                                {
+                                    <div class="pilha g-8"><h3>Pausas</h3>
+                                        <ul class="pilha g-4">
+                                            @foreach (var pz in _historico.Pausas)
+                                            {
+                                                <li class="linha g-8"><span class="t-12">Até @Formato.Data(pz.Ate) · @pz.Motivo · registrada por @pz.RegistradaPor@(pz.EmVigor ? " · em vigor" : "")</span>
+                                                    @if (pz.EmVigor && PodePausar) {<Botao Tipo="texto" Compacto="true" OnClick="() => EncerrarPausaAsync(pz, d)" data-acao="encerrar-pausa">Encerrar a pausa</Botao>}</li>
+                                            }
+                                        </ul></div>
+                                }
+                            }
+                            @if (PodePausar)
+                            {
+                                <div class="linha g-8 linha--quebra">
+                                    <Botao OnClick="() => AbrirPausa(d.Id, d.Nome, Promessa)" data-acao="promessa">Prometeu pagar</Botao>
+                                    <Botao Tipo="texto" Compacto="true" OnClick="() => AbrirPausa(d.Id, d.Nome, PedidoDoPaciente)" data-acao="pausa-pedido">Pausa a pedido</Botao>
+                                    <Botao Tipo="texto" Compacto="true" OnClick="() => AbrirPausa(d.Id, d.Nome, Contestacao)" data-acao="contestacao">Contestação</Botao>
+                                    <Botao Tipo="texto" Compacto="true" OnClick="() => NaoQuerReceberAsync(d, !NaoQuer(d))" data-acao="nao-quer-receber">@(NaoQuer(d) ? "Voltar a receber mensagens" : "Não quer receber mensagens")</Botao>
+                                </div>
+                            }
+                            @if (PodeEnviar && _config is { } cfg)
+                            {
+                                <div class="linha linha--base g-8 linha--quebra">
+                                    <CampoSelecao Rotulo="Mandar agora a mensagem de" Id="manual-etapa" Opcoes="OpcoesDoEnvioManual(cfg)" @bind-Valor="_manualEtapa" Erro="@_rManual?.Erro("Etapa")" />
+                                    <Botao Compacto="true" OnClick="() => EnviarAgoraAsync(d)" data-acao="enviar-agora">Enviar agora</Botao>
+                                </div>
+                            }
+                            <Botao Tipo="texto" Href="receber">Ver em contas a receber</Botao>
+                        </div>
+                    </Detalhe>
+                </TabelaExtrato>
+                @if (p.Devedores.Count == 0) {<EstadoVazio Titulo="Ninguém em atraso" Texto="Nenhuma conta a receber de particular está vencida." />}
+            </section>
+            break;
+    }
+}
+
+<Flutuante Aberto="_editando" OnFechar="() => _editando = false" Id="etapa" Tipo="lateral lateral--larga" Titulo="@(_eId is null ? "Nova etapa" : "Editar etapa")" Subtitulo="Vale para os próximos envios. As palavras entre chaves são trocadas pelos dados de cada devedor.">
+    <ChildContent>
+        @if (_rEtapa is { Ok: false } r && r.Erros.Count == 0) {<Aviso Tipo="erro">@r.Mensagem</Aviso>}
+        <CampoTexto Rotulo="Nome da etapa" Id="e-nome" @bind-Valor="_eNome" Erro="@_rEtapa?.Erro("Nome")" data-foco />
+        <CampoTexto Rotulo="Dias em relação ao vencimento" Id="e-dias" Valor="@_eDias" ValorChanged="v => MudouAsync(() => _eDias = v)" Numerico="true" Erro="@_rEtapa?.Erro("Dias")" Dica="Negativo = antes de vencer (−3 = três dias antes); positivo = depois." />
+        <CampoSelecao Rotulo="Canal" Id="e-canal" Opcoes="Canais" Valor="@_eCanal" ValorChanged="v => MudouAsync(() => _eCanal = v)" Erro="@_rEtapa?.Erro("Canal")" />
+        @if (_eCanal == nameof(CanalDeCobranca.Email)) {<CampoTexto Rotulo="Assunto" Id="e-assunto" Valor="@_eAssunto" ValorChanged="v => MudouAsync(() => _eAssunto = v)" />}
+        <div class="campo@(_rEtapa?.Erro("Texto") is not null ? " campo--erro" : "")">
+            <label class="rotulo" for="e-texto">Mensagem</label>
+            <textarea class="entrada" id="e-texto" rows="8" value="@_eTexto" @oninput="e => MudouAsync(() => _eTexto = e.Value?.ToString())"></textarea>
+            @if (_rEtapa?.Erro("Texto") is { } erro) {<p class="erro-msg"><Icone Nome="erro" /><span>@erro</span></p>}
+            <p class="dica">Pode usar: @string.Join(", ", _config?.Variaveis ?? []). Toda mensagem ao paciente termina com a identificação da clínica e “Para não receber, responda PARAR.”</p>
+        </div>
+        <div class="pilha g-8" data-previa-etapa><h3>Prévia com um devedor de exemplo</h3>
+            @if (_previa is { } pv)
+            {
+                @foreach (var er in pv.Erros) {<Aviso Tipo="erro">@er</Aviso>}
+                @foreach (var tom in pv.AvisosDeTom) {<div data-tom><Aviso Tipo="atencao">@tom</Aviso></div>}
+                <div class="cartao pilha g-8">@if (!string.IsNullOrEmpty(pv.Assunto)) {<p class="forte">@pv.Assunto</p>}<p class="pre-linha">@pv.Texto</p></div>
+            }
+            else {<p class="suave">Escreva a mensagem para ver a prévia.</p>}
+        </div>
+    </ChildContent>
+    <Rodape><Botao OnClick="() => _editando = false">Cancelar</Botao><Botao Tipo="principal" OnClick="SalvarEtapaAsync" data-acao="salvar-etapa">Salvar etapa</Botao></Rodape>
+</Flutuante>
+
+<Flutuante Aberto="_horario" OnFechar="() => _horario = false" Id="horario" Tipo="modal" Titulo="Horário de envio" Subtitulo="Vale para a régua toda, só em dia útil.">
+    <ChildContent>
+        @if (_rHorario is { Ok: false } r && r.Erros.Count == 0) {<Aviso Tipo="erro">@r.Mensagem</Aviso>}
+        <div class="linha g-16">
+            <CampoSelecao Rotulo="Das" Id="h-inicio" Opcoes="Horas" @bind-Valor="_hInicio" Erro="@_rHorario?.Erro("Horario")" />
+            <CampoSelecao Rotulo="Até" Id="h-fim" Opcoes="Horas" @bind-Valor="_hFim" />
+        </div>
+        <p class="dica">Entre 8h e 20h. Sábado, domingo e feriado passam para o próximo dia útil.</p>
+    </ChildContent>
+    <Rodape><Botao OnClick="() => _horario = false">Cancelar</Botao><Botao Tipo="principal" OnClick="SalvarHorarioAsync" data-acao="salvar-horario">Salvar horário</Botao></Rodape>
+</Flutuante>
+
+<Flutuante Aberto="_naoConseguiu is not null" OnFechar="() => _naoConseguiu = null" Id="nao-conseguiu" Tipo="modal" Titulo="Não consegui enviar" Subtitulo="@_naoConseguiu?.Devedor">
+    <ChildContent>
+        @if (_rNao is { Ok: false } r && r.Erros.Count == 0) {<Aviso Tipo="erro">@r.Mensagem</Aviso>}
+        <CampoSelecao Rotulo="O que aconteceu" Id="n-motivo" Opcoes="Motivos" @bind-Valor="_motivo" Erro="@_rNao?.Erro("Motivo")" data-foco />
+        <p class="dica">“Pediu para não receber” tira a pessoa de todas as mensagens da régua; as etapas viram avisos para a equipe.</p>
+    </ChildContent>
+    <Rodape><Botao OnClick="() => _naoConseguiu = null">Cancelar</Botao><Botao Tipo="principal" OnClick="NaoConseguiuAsync" data-acao="salvar-nao-conseguiu">Registrar</Botao></Rodape>
+</Flutuante>
+
+<Flutuante Aberto="_pausaDe is not null" OnFechar="() => _pausaDe = null" Id="pausa" Tipo="modal" Titulo="@TituloDaPausa" Subtitulo="@_pausaNome">
+    <ChildContent>
+        @if (_rPausa is { Ok: false } r && r.Erros.Count == 0) {<Aviso Tipo="erro">@r.Mensagem</Aviso>}
+        <CampoData Rotulo="@(_pausaMotivo == Promessa ? "Prometeu pagar até" : "Pausar até")" Id="p-ate" @bind-Valor="_pausaAte" Erro="@_rPausa?.Erro("Ate")" data-foco />
+        <CampoTexto Rotulo="Observação" Id="p-obs" @bind-Valor="_pausaObs" Opcional="true" />
+        <p class="dica">A cobrança desta pessoa fica pausada até a data, e as mensagens que ainda não saíram são canceladas. Sem pagamento, a régua volta sozinha no dia seguinte@(_pausaMotivo == Promessa ? " e avisa a equipe" : "").</p>
+    </ChildContent>
+    <Rodape><Botao OnClick="() => _pausaDe = null">Cancelar</Botao><Botao Tipo="principal" OnClick="PausaAsync" data-acao="salvar-pausa">@(_pausaMotivo == Promessa ? "Registrar promessa" : "Registrar pausa")</Botao></Rodape>
+</Flutuante>
+
+@code {
+    [SupplyParameterFromQuery(Name = "aba")] public string? AbaNaUrl { get; set; }
+
+    private const string Promessa = "promessa", PedidoDoPaciente = "pedido", Contestacao = "contestacao";
+
+    private static readonly IReadOnlyList<Opcao> Canais =
+        [new(nameof(CanalDeCobranca.Email), "E-mail"), new(nameof(CanalDeCobranca.TarefaDeWhatsApp), "Tarefa de WhatsApp"), new(nameof(CanalDeCobranca.AvisoInterno), "Aviso interno")];
+    private static readonly IReadOnlyList<Opcao> Horas = Enumerable.Range(8, 13).Select(h => new Opcao(h.ToString(Formato.PtBr), $"{h}h")).ToList();
+    private static readonly IReadOnlyList<Opcao> Motivos = MotivosDeNaoConseguiu.Todos.Select(m => new Opcao(m, m)).ToList();
+
+    private List<Aba> _abas = Abas(null);
+    private string _aba = "inadimplencia";
+    private EstadoDaLeitura _estado = EstadoDaLeitura.Carregando;
+    private DateTimeOffset? _falhouEm;
+
+    private ConfiguracaoDaReguaNaTela? _config;
+    private PainelDeInadimplencia? _painel;
+    private ProximosEnvios? _proximos;
+    private IReadOnlyList<TarefaDeWhatsApp>? _tarefas;
+    private IReadOnlyList<AvisoDaRegua>? _avisos;
+    private EmailsQueNaoSairam? _emails;
+    private Guid? _mudou;
+    private bool _mudouRegua;
+    private DevedorNaCobranca? _devedor;
+    private HistoricoDoDevedor? _historico;
+
+    private bool _editando;
+    private Guid? _eId;
+    private string? _eNome, _eDias, _eCanal, _eAssunto, _eTexto;
+    private ResultadoDaAcao? _rEtapa;
+    private PreviaDaEtapa? _previa;
+    private int _versaoDaPrevia;
+
+    private bool _horario;
+    private string? _hInicio, _hFim;
+    private ResultadoDaAcao? _rHorario;
+
+    private TarefaDeWhatsApp? _naoConseguiu;
+    private string? _motivo;
+    private ResultadoDaAcao? _rNao;
+
+    private Guid? _pausaDe;
+    private string? _pausaNome, _pausaObs, _pausaMotivo;
+    private DateOnly? _pausaAte;
+    private ResultadoDaAcao? _rPausa;
+
+    private string? _manualEtapa;
+    private ResultadoDaAcao? _rManual;
+
+    private bool PodeConfigurar => Usuario.Pode(P.ConfigurarRegua);
+    private bool PodePausar => Usuario.Pode(P.RegistrarPromessa);
+    private bool PodeEnviar => Usuario.Pode(P.EnviarManual);
+
+    private string TituloDaPausa => _pausaMotivo switch { PedidoDoPaciente => "Pausa a pedido do paciente", Contestacao => "Contestação da cobrança", _ => "Promessa de pagamento" };
+
+    private bool NaoQuer(DevedorNaCobranca d) => _historico?.DevedorId == d.Id ? _historico.PediuParaNaoReceber : d.PediuParaNaoReceber;
+
+    private static List<Opcao> OpcoesDoEnvioManual(ConfiguracaoDaReguaNaTela c) =>
+        c.Etapas.Where(e => e.Canal != CanalDeCobranca.AvisoInterno).Select(e => new Opcao(e.Id.ToString(), $"{e.Quando} · {e.Nome}")).ToList();
+
+    protected override async Task OnInitializedAsync()
+    {
+        _aba = AbaNaUrl switch { "etapas" or "modelos" => "etapas", "proximos" => "proximos", "tarefas" => "tarefas", _ => "inadimplencia" };
+        try
+        {
+            _config = await Servico.ConfiguracaoAsync();
+            _abas = Abas((await Servico.TarefasAsync()).Count + (await Servico.AvisosAsync()).Count);
+        }
+#pragma warning disable CA1031 // pendências e contagem são apoio; a aba aberta mostra a falha
+        catch (Exception ex) { Log.LogWarning(ex, "Cobrança: pendências ou contagem falharam"); }
+#pragma warning restore CA1031
+        await TrocarAsync(_aba);
+    }
+
+    private async Task TrocarAsync(string aba)
+    {
+        _aba = aba;
+        _estado = EstadoDaLeitura.Carregando;
+        try
+        {
+            switch (aba)
+            {
+                case "etapas": _config = await Servico.ConfiguracaoAsync(); break;
+                case "proximos": _proximos = await Servico.ProximosEnviosAsync(); break;
+                case "tarefas":
+                    _tarefas = await Servico.TarefasAsync();
+                    _avisos = await Servico.AvisosAsync();
+                    _emails = await Servico.EmailsAsync();
+                    _abas = Abas(_tarefas.Count + _avisos.Count);
+                    break;
+                default: _painel = await Servico.InadimplenciaAsync(); _devedor = null; _historico = null; break;
+            }
+            _estado = EstadoDaLeitura.Pronto;
+        }
+#pragma warning disable CA1031 // a tela mostra a falha
+        catch (Exception ex) { Log.LogError(ex, "Cobrança: leitura da aba {Aba} falhou", aba); _falhouEm = Relogio.Agora; _estado = EstadoDaLeitura.Falha; }
+#pragma warning restore CA1031
+    }
+
+    private static List<Aba> Abas(int? tarefas) =>
+        [new("inadimplencia", "Inadimplência"), new("proximos", "Próximos envios"), new("tarefas", "Tarefas", tarefas), new("etapas", "Etapas e horário")];
+
+    private void Mostrar(ResultadoDaAcao r)
+    {
+        if (r.Ok) Notificacoes.Sucesso(r.Mensagem); else Notificacoes.Erro(r.Mensagem);
+    }
+
+    private async Task LigarAsync(bool ligada)
+    {
+        var r = await Servico.LigarAsync(ligada);
+        Mostrar(r);
+        _mudouRegua = r.Ok;
+        await TrocarAsync("etapas");
+    }
+
+    private async Task LigarEtapaAsync(EtapaDaRegua e)
+    {
+        var r = await Servico.LigarEtapaAsync(e.Id, !e.Ligada);
+        Mostrar(r);
+        if (r.Ok) _mudou = e.Id;
+        await TrocarAsync("etapas");
+    }
+
+    private void AbrirHorario()
+    {
+        _hInicio = _config?.Inicio.Hour.ToString(Formato.PtBr);
+        _hFim = _config?.Fim.Hour.ToString(Formato.PtBr);
+        _rHorario = null;
+        _horario = true;
+    }
+
+    private async Task SalvarHorarioAsync()
+    {
+        static TimeOnly? Hora(string? h) => int.TryParse(h, out var v) ? new TimeOnly(v, 0) : null;
+        _rHorario = await Servico.DefinirHorarioAsync(Hora(_hInicio), Hora(_hFim));
+        if (!_rHorario.Ok) return;
+        Notificacoes.Sucesso(_rHorario.Mensagem);
+        _horario = false;
+        await TrocarAsync("etapas");
+    }
+
+    private Task NovaEtapa()
+    {
+        _eId = null; _eNome = null; _eDias = null; _eCanal = nameof(CanalDeCobranca.Email); _eAssunto = null; _eTexto = null; _rEtapa = null; _previa = null; _editando = true;
+        return Task.CompletedTask;
+    }
+
+    private async Task EditarEtapa(EtapaDaRegua e)
+    {
+        _eId = e.Id; _eNome = e.Nome; _eDias = e.Dias.ToString(Formato.PtBr); _eCanal = e.Canal.ToString(); _eAssunto = e.Assunto; _eTexto = e.Texto; _rEtapa = null; _editando = true;
+        await AtualizarPreviaAsync();
+    }
+
+    private ComandoDeEtapa Comando() => new(_eId, _eNome, int.TryParse(_eDias?.Replace("−", "-", StringComparison.Ordinal), out var d) ? d : null,
+        Enum.TryParse<CanalDeCobranca>(_eCanal, out var c) ? c : null, _eCanal == nameof(CanalDeCobranca.Email) ? _eAssunto : null, _eTexto);
+
+    private async Task MudouAsync(Action mudar)
+    {
+        mudar();
+        await AtualizarPreviaAsync();
+    }
+
+    /// <summary>A prévia vem do serviço a cada mudança; uma resposta atrasada de um texto antigo não sobrescreve a mais nova.</summary>
+    private async Task AtualizarPreviaAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_eTexto)) { _previa = null; return; }
+        var versao = ++_versaoDaPrevia;
+        try
+        {
+            var p = await Servico.PreviaAsync(Comando());
+            if (versao == _versaoDaPrevia) _previa = p;
+        }
+#pragma warning disable CA1031 // a prévia é apoio; o salvar diz o erro de verdade
+        catch (Exception ex) { Log.LogWarning(ex, "Régua: prévia falhou"); if (versao == _versaoDaPrevia) _previa = new(string.Empty, string.Empty, ["Não consegui gerar a prévia agora. Salvar ainda confere o texto."], []); }
+#pragma warning restore CA1031
+    }
+
+    private async Task SalvarEtapaAsync()
+    {
+        _rEtapa = await Servico.SalvarEtapaAsync(Comando());
+        if (!_rEtapa.Ok) return;
+        Notificacoes.Sucesso(_rEtapa.Mensagem);
+        _editando = false;
+        await TrocarAsync("etapas");
+    }
+
+    private async Task VerHistoricoAsync(DevedorNaCobranca? d)
+    {
+        _devedor = d;
+        _manualEtapa = null;
+        _rManual = null;
+        _historico = d is null ? null : await Servico.HistoricoAsync(d.Id);
+    }
+
+    private async Task CopiarAsync(string texto)
+    {
+        try { await JS.InvokeVoidAsync("navigator.clipboard.writeText", texto); Notificacoes.Sucesso("Mensagem copiada. Envie do celular da clínica e marque aqui."); }
+        catch (JSException) { Notificacoes.Erro("Não foi possível copiar. Selecione o texto e copie."); }
+        catch (InvalidOperationException) { }
+    }
+
+    private async Task MarcarAsync(TarefaDeWhatsApp t)
+    {
+        Mostrar(await Servico.MarcarEnviadaAsync(t.Id));
+        await TrocarAsync("tarefas");
+    }
+
+    private void AbrirNaoConseguiu(TarefaDeWhatsApp t) { _naoConseguiu = t; _motivo = null; _rNao = null; }
+
+    private async Task NaoConseguiuAsync()
+    {
+        if (_naoConseguiu is null) return;
+        _rNao = await Servico.MarcarNaoConseguiuAsync(_naoConseguiu.Id, _naoConseguiu.DevedorId, _motivo);
+        if (!_rNao.Ok) return;
+        Notificacoes.Sucesso(_rNao.Mensagem);
+        _naoConseguiu = null;
+        await TrocarAsync("tarefas");
+    }
+
+    private void AbrirPausa(Guid devedorId, string nome, string motivo) { _pausaDe = devedorId; _pausaNome = nome; _pausaMotivo = motivo; _pausaAte = null; _pausaObs = null; _rPausa = null; }
+
+    private async Task PausaAsync()
+    {
+        if (_pausaDe is not { } id) return;
+        _rPausa = _pausaMotivo switch
+        {
+            PedidoDoPaciente => await Servico.RegistrarPausaAsync(id, MotivoDaPausaNaTela.PedidoDoPaciente, _pausaAte, _pausaObs),
+            Contestacao => await Servico.RegistrarPausaAsync(id, MotivoDaPausaNaTela.Contestacao, _pausaAte, _pausaObs),
+            _ => await Servico.RegistrarPromessaAsync(id, _pausaAte, _pausaObs)
+        };
+        if (!_rPausa.Ok) return;
+        Notificacoes.Sucesso(_rPausa.Mensagem);
+        _pausaDe = null;
+        await TrocarAsync(_aba);
+    }
+
+    private async Task EncerrarPausaAsync(PausaNaTela pausa, DevedorNaCobranca d)
+    {
+        Mostrar(await Servico.EncerrarPausaAsync(pausa.Id));
+        await TrocarAsync("inadimplencia");
+        _devedor = _painel?.Devedores.FirstOrDefault(x => x.Id == d.Id);
+        if (_devedor is not null) _historico = await Servico.HistoricoAsync(d.Id);
+    }
+
+    private async Task NaoQuerReceberAsync(DevedorNaCobranca d, bool naoQuer)
+    {
+        Mostrar(await Servico.NaoQuerReceberAsync(d.Id, naoQuer));
+        await TrocarAsync("inadimplencia");
+        _devedor = _painel?.Devedores.FirstOrDefault(x => x.Id == d.Id);
+        if (_devedor is not null) _historico = await Servico.HistoricoAsync(d.Id);
+    }
+
+    private async Task EnviarAgoraAsync(DevedorNaCobranca d)
+    {
+        _rManual = await Servico.EnviarAgoraAsync(d.Id, Guid.TryParse(_manualEtapa, out var etapa) ? etapa : null);
+        if (_rManual.Erros.Count == 0) Mostrar(_rManual);
+        if (_rManual.Ok) _historico = await Servico.HistoricoAsync(d.Id);
+    }
+
+    private async Task ResolverAvisoAsync(AvisoDaRegua a)
+    {
+        Mostrar(await Servico.ResolverAvisoAsync(a.Id));
+        await TrocarAsync("tarefas");
+    }
+
+    private async Task ReenviarAsync(EmailQueNaoSaiu e)
+    {
+        Mostrar(await Servico.ReenviarEmailAsync(e.Id));
+        await TrocarAsync("tarefas");
+    }
+
+    private async Task ReenviarNaoConfiguradosAsync()
+    {
+        Mostrar(await Servico.ReenviarNaoConfiguradosAsync());
+        await TrocarAsync("tarefas");
+    }
+}

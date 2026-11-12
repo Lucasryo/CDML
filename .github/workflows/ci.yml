@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  build-e-testes:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: cdml
+          POSTGRES_PASSWORD: cdml-ci
+          POSTGRES_DB: cdml_testes
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U cdml"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+      DOTNET_NOLOGO: "1"
+      # Testes que precisam de banco de verdade usam esta conexão; sem ela, eles são pulados localmente.
+      CDML_TESTES_POSTGRES: "Host=localhost;Port=5432;Username=cdml;Password=cdml-ci;Database=cdml_testes"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Build (aviso é erro)
+        run: dotnet build CDML.sln -c Release -warnaserror
+      - name: Testes
+        run: dotnet test CDML.sln -c Release --no-build --logger "console;verbosity=normal"
+      - name: Conferências (regra de 8, dado real e segredo)
+        run: |
+          set -e
+          for s in tools/conferir-*.py; do
+            [ -f "$s" ] && python3 "$s"
+          done

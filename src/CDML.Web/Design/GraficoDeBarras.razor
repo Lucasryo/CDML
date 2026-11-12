@@ -1,0 +1,24 @@
+@* Barras agrupadas (previsto × realizado por período). O número de cada barra está na tabela abaixo do gráfico. *@
+<svg class="grafico" viewBox="0 0 1040 220" role="img" aria-label="@Descricao">
+    @for (var k = 0; k < 5; k++) {<line class="grafico__grade" x1="0" x2="1040" y1="@(196 - (k * 44))" y2="@(196 - (k * 44))" />}
+    @foreach (var b in _barras) {<rect class="@b.Classe cresce-barra" x="@N(b.X)" y="@N(b.Y)" width="@N(b.Largura)" height="@N(b.Altura)" rx="6" />}
+    @for (var g = 0; g < Rotulos.Count; g++) {@Graficos.Texto(40 + (g * (1000.0 / Rotulos.Count)) + 50, 216, "middle", Rotulos[g], "grafico__eixo")}
+</svg>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<IReadOnlyList<decimal?>> Grupos { get; set; } = [];
+    [Parameter, EditorRequired] public IReadOnlyList<string> Classes { get; set; } = [];
+    [Parameter, EditorRequired] public IReadOnlyList<string> Rotulos { get; set; } = [];
+    [Parameter] public decimal? Maximo { get; set; }
+    [Parameter, EditorRequired] public string Descricao { get; set; } = string.Empty;
+
+    private IReadOnlyList<BarraDoDesenho> _barras = [];
+
+    protected override void OnParametersSet()
+    {
+        var maior = Grupos.SelectMany(g => g).Where(v => v is not null).Select(v => v!.Value).DefaultIfEmpty(1).Max();
+        _barras = Graficos.Barras(Grupos, Classes, Maximo ?? Math.Max(maior * 1.1m, 1));
+    }
+
+    private static string N(double v) => v.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
+}

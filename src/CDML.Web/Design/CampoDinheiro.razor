@@ -1,0 +1,43 @@
+@* Campo de dinheiro: "R$" fixo à esquerda, valor à direita com algarismos de largura igual.
+   Guarda o que foi digitado; o valor sai como decimal, ou nulo quando não dá para ler (e a tela diz). *@
+<Campo Rotulo="@Rotulo" Id="@Id" Dica="@Dica" DicaComAcao="@DicaComAcao" Erro="@(Erro ?? _erroDeLeitura)" Opcional="@Opcional" Classe="@Classe">
+    <span class="dinheiro"><span class="dinheiro__moeda" aria-hidden="true">R$</span><input class="entrada" type="text" inputmode="decimal" id="@Id"
+        value="@_texto" placeholder="0,00" aria-describedby="@Campo.Descricao(Id, Dica, Erro ?? _erroDeLeitura)" aria-invalid="@((Erro ?? _erroDeLeitura) is not null ? "true" : null)"
+        @onchange="MudouAsync" @attributes="Atributos" /></span>
+</Campo>
+
+@code {
+    [Parameter, EditorRequired] public string Rotulo { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public string Id { get; set; } = string.Empty;
+    [Parameter] public decimal? Valor { get; set; }
+    [Parameter] public EventCallback<decimal?> ValorChanged { get; set; }
+    [Parameter] public string? Dica { get; set; }
+    [Parameter] public RenderFragment? DicaComAcao { get; set; }
+    [Parameter] public string? Erro { get; set; }
+    [Parameter] public bool Opcional { get; set; }
+    [Parameter] public string? Classe { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? Atributos { get; set; }
+
+    private string _texto = string.Empty;
+    private decimal? _ultimo;
+    private string? _erroDeLeitura;
+
+    protected override void OnParametersSet()
+    {
+        if (Valor != _ultimo || (_texto.Length == 0 && Valor is not null))
+        {
+            _ultimo = Valor;
+            _texto = Valor is { } v ? Formato.Numero(v) : (_erroDeLeitura is null ? string.Empty : _texto);
+        }
+    }
+
+    private async Task MudouAsync(ChangeEventArgs e)
+    {
+        _texto = e.Value?.ToString() ?? string.Empty;
+        var lido = Formato.LerDinheiro(_texto);
+        _erroDeLeitura = lido is null && _texto.Trim().Length > 0 ? "Valor não reconhecido. Escreva como 1.234,56." : null;
+        if (lido is not null) _texto = Formato.Numero(lido.Value);
+        _ultimo = lido;
+        await ValorChanged.InvokeAsync(lido);
+    }
+}

@@ -1,0 +1,36 @@
+@* Dinheiro: "R$" e centavos menores e mais claros, algarismos de largura igual. A cor só aparece com o sinal
+   escrito (+ ou −). Contar = o número sobe de zero UMA vez na primeira carga (token --mov-dado; zero com "reduzir movimento"). *@
+@inject IJSRuntime JS
+<span class="@Classes" @ref="_elemento" data-conta="@(Contar ? Math.Abs(Quantia).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) : null)">@if (_p.Sinal.Length > 0) {<span class="valor__sinal">@_p.Sinal</span>}<span class="valor__moeda">R$</span><span class="valor__int">@_p.Inteiro</span><span class="valor__cent">@_p.Centavos</span></span>
+
+@code {
+    [Parameter] public decimal Quantia { get; set; }
+    /// <summary>Escreve "+" e pinta de entrada quando positivo. Negativo sempre leva "−" e a cor de saída.</summary>
+    [Parameter] public bool ComSinal { get; set; }
+    /// <summary>"" (corpo), "medio" ou "grande".</summary>
+    [Parameter] public string Tamanho { get; set; } = string.Empty;
+    [Parameter] public bool Contar { get; set; }
+
+    private ElementReference _elemento;
+    private PartesDoDinheiro _p = Formato.Partes(0);
+
+    protected override void OnParametersSet() => _p = Formato.Partes(Quantia, ComSinal);
+
+    private string Classes => "valor" + _p.Sentido switch
+    {
+        SentidoDoValor.Entrada => " valor--entrada",
+        SentidoDoValor.Saida => " valor--saida",
+        SentidoDoValor.Zero => " valor--zero",
+        _ => string.Empty
+    } + (Tamanho.Length > 0 ? " valor--" + Tamanho : string.Empty);
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && Contar)
+        {
+            try { await JS.InvokeVoidAsync("cdml.contar", _elemento); }
+            catch (JSDisconnectedException) { }
+            catch (InvalidOperationException) { }
+        }
+    }
+}

@@ -1,0 +1,11 @@
+@* Toda tela principal diz em UMA linha para que serve. As ações ficam à direita; uma só é a principal. *@
+<div class="pagina__cab">
+    <div><h1 tabindex="-1">@Titulo</h1><p>@Serve</p></div>
+    <div class="linha g-8">@Acoes</div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Titulo { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public string Serve { get; set; } = string.Empty;
+    [Parameter] public RenderFragment? Acoes { get; set; }
+}

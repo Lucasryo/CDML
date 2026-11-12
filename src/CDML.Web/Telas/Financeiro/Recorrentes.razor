@@ -1,0 +1,111 @@
+@page "/recorrentes"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(P.Ver)]
+@using P = CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
+@inject IContasAPagar Servico
+@inject ICadastros Cadastros
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject Notificacoes Notificacoes
+@inject ILogger<Recorrentes> Log
+@* Contas que se repetem (aluguel, internet, honorários): cadastradas uma vez, lançadas sozinhas a cada período, em aberto. *@
+
+<PageTitle>Contas recorrentes · CDML</PageTitle>
+<CabecalhoDaPagina Titulo="Contas recorrentes" Serve="Despesas que se repetem. Cada uma é lançada sozinha no período, em aberto, para conferência e pagamento.">
+    <Acoes>@if (Usuario.Pode(P.Lancar)) {<Botao Tipo="principal" Icone="mais" OnClick="AbrirRecorrenteAsync" data-acao="nova-recorrente">Nova conta recorrente</Botao>}</Acoes>
+</CabecalhoDaPagina>
+
+@switch (_recorrentes.Estado)
+{
+    case EstadoDaLeitura.Carregando:
+        <p class="so-leitor" role="status">Carregando as contas recorrentes…</p><div class="cartao"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+        break;
+    case EstadoDaLeitura.Falha:
+        <FalhaAoCarregar Titulo="Falha ao carregar as contas recorrentes" Texto="A lista não foi carregada. Nenhuma conta foi alterada." OnTentarDeNovo="CarregarRecorrentesAsync" Quando="_recorrentes.FalhouEm" />
+        break;
+    case EstadoDaLeitura.Vazio:
+        <EstadoVazio Titulo="Nenhuma conta recorrente" Texto="Aluguel, internet e honorários que se repetem entram aqui uma vez e são lançados sozinhos todo mês.">
+            <Acoes>@if (Usuario.Pode(P.Lancar)) {<Botao Tipo="principal" Icone="mais" OnClick="AbrirRecorrenteAsync">Nova conta recorrente</Botao>}</Acoes>
+        </EstadoVazio>
+        break;
+    default:
+        <TabelaExtrato TItem="ContaRecorrente" Itens="_recorrentes.Dado!" Chave="r => r.Id" Legenda="Contas recorrentes">
+            <Cabecalho><th scope="col">Credor</th><th scope="col" class="col-larga">Categoria</th><th scope="col">Vencimento</th><th scope="col">Próximo lançamento</th><th scope="col">Situação</th><th scope="col" class="num">Valor</th><th scope="col" class="col-acao"><span class="so-leitor">Ações</span></th></Cabecalho>
+            <Linha Context="r">
+                <td><Celula Sub="@r.Descricao">@r.Credor</Celula></td>
+                <td class="col-larga">@r.Categoria</td>
+                <td>@(r.Frequencia switch { FrequenciaDaRecorrencia.Mensal => "todo dia", FrequenciaDaRecorrencia.Trimestral => "a cada 3 meses, dia", _ => "todo ano, dia" }) <span class="num">@r.DiaDoVencimento</span></td>
+                <td class="num">@(r.Ativa ? Formato.Data(r.ProximoLancamento) : "–")</td>
+                <td><Selo Texto="@(r.Ativa ? "Ativa" : "Pausada")" Tipo="@(r.Ativa ? "sucesso" : "")" /></td>
+                <td class="num"><Valor Quantia="-r.Valor" /></td>
+                <td class="col-acao">@if (Usuario.Pode(P.Lancar)) {<Botao Tipo="texto" Compacto="true" OnClick="() => PausarAsync(r)">@(r.Ativa ? "Pausar" : "Reativar")</Botao>}</td>
+            </Linha>
+            <Total><td colspan="5">Por mês, das ativas</td><td class="num"><Valor Quantia="-_recorrentes.Dado!.Where(r => r.Ativa && r.Frequencia == FrequenciaDaRecorrencia.Mensal).Sum(r => r.Valor)" Tamanho="medio" /></td><td></td></Total>
+        </TabelaExtrato>
+        break;
+}
+
+@* ---------- Nova conta recorrente ---------- *@
+<Flutuante Aberto="_recorrente" OnFechar="() => _recorrente = false" Id="recorrente" Titulo="Nova conta recorrente" Subtitulo="Lançada sozinha a cada período, em aberto, para conferência e pagamento.">
+    <ChildContent>
+        @if (_rRecorrente is { Ok: false } r) {<Aviso Tipo="erro"><strong>@r.Mensagem</strong></Aviso>}
+        <CampoSelecao Rotulo="Credor" Id="r-credor" Opcoes="_credores" @bind-Valor="_rCredor" Erro="@_rRecorrente?.Erro(nameof(ComandoDeRecorrente.CredorId))" data-foco />
+        <CampoTexto Rotulo="Descrição" Id="r-desc" @bind-Valor="_rDescricao" Exemplo="Aluguel da sala" Erro="@_rRecorrente?.Erro(nameof(ComandoDeRecorrente.Descricao))" />
+        <CampoSelecao Rotulo="Categoria" Id="r-cat" Opcoes="_categorias" @bind-Valor="_rCategoria" Erro="@_rRecorrente?.Erro(nameof(ComandoDeRecorrente.CategoriaId))" />
+        <div class="grade grade--3">
+            <CampoDinheiro Rotulo="Valor" Id="r-valor" @bind-Valor="_rValor" Erro="@_rRecorrente?.Erro(nameof(ComandoDeRecorrente.Valor))" />
+            <CampoTexto Rotulo="Dia do vencimento" Id="r-dia" @bind-Valor="_rDia" Numerico="true" Maximo="2" Erro="@_rRecorrente?.Erro(nameof(ComandoDeRecorrente.DiaDoVencimento))" />
+            <CampoSelecao Rotulo="Repete" Id="r-freq" Opcoes="Frequencias" @bind-Valor="_rFrequencia" />
+        </div>
+    </ChildContent>
+    <Rodape>
+        <Botao OnClick="() => _recorrente = false">Cancelar</Botao>
+        <Botao Tipo="principal" OnClick="CriarRecorrenteAsync" data-acao="confirmar-recorrente">Criar conta recorrente</Botao>
+    </Rodape>
+</Flutuante>
+
+@code {
+    [SupplyParameterFromQuery(Name = "acao")] public string? Acao { get; set; }
+
+    private static readonly IReadOnlyList<Opcao> Frequencias = [new(nameof(FrequenciaDaRecorrencia.Mensal), "Todo mês"), new(nameof(FrequenciaDaRecorrencia.Trimestral), "A cada 3 meses"), new(nameof(FrequenciaDaRecorrencia.Anual), "Todo ano")];
+
+    private readonly Leitura<IReadOnlyList<ContaRecorrente>> _recorrentes = new();
+    private List<Opcao> _credores = [], _categorias = [];
+    private bool _recorrente;
+    private string? _rCredor, _rDescricao, _rCategoria, _rDia, _rFrequencia = nameof(FrequenciaDaRecorrencia.Mensal);
+    private decimal? _rValor;
+    private ResultadoDaAcao? _rRecorrente;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await CarregarRecorrentesAsync();
+        if (Acao == "nova") await AbrirRecorrenteAsync();
+    }
+
+    private Task CarregarRecorrentesAsync() => _recorrentes.CarregarAsync(ct => Servico.RecorrentesAsync(ct), r => r.Count == 0,
+        () => Relogio.Agora, ex => Log.LogError(ex, "Contas recorrentes: leitura falhou"));
+
+    private async Task AbrirRecorrenteAsync()
+    {
+        _credores = (await Cadastros.ContrapartesAsync(string.Empty)).Where(c => c.Ativa && c.Papel != PapelDaContraparte.Cliente).Select(c => new Opcao(c.Id.ToString(), c.Nome)).ToList();
+        _categorias = (await Cadastros.CategoriasAsync()).Where(c => c.Ativa && c.Tipo == TipoDeCategoria.Despesa).Select(c => new Opcao(c.Id.ToString(), $"{c.Grupo} · {c.Nome}")).ToList();
+        _rCredor = _rDescricao = _rCategoria = _rDia = null; _rValor = null; _rRecorrente = null; _rFrequencia = nameof(FrequenciaDaRecorrencia.Mensal);
+        _recorrente = true;
+    }
+
+    private async Task CriarRecorrenteAsync()
+    {
+        _rRecorrente = await Servico.CriarRecorrenteAsync(new(Guid.TryParse(_rCredor, out var cr) ? cr : null, _rDescricao, Guid.TryParse(_rCategoria, out var ca) ? ca : null,
+            _rValor, int.TryParse(_rDia, out var d) ? d : null, Enum.TryParse<FrequenciaDaRecorrencia>(_rFrequencia, out var f) ? f : null));
+        if (!_rRecorrente.Ok) return;
+        Notificacoes.Sucesso(_rRecorrente.Mensagem);
+        _recorrente = false;
+        await CarregarRecorrentesAsync();
+    }
+
+    private async Task PausarAsync(ContaRecorrente r)
+    {
+        var res = await Servico.PausarRecorrenteAsync(r.Id, r.Ativa);
+        if (res.Ok) Notificacoes.Sucesso(res.Mensagem); else Notificacoes.Erro(res.Mensagem);
+        await CarregarRecorrentesAsync();
+    }
+}

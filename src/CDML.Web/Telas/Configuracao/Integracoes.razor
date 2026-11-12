@@ -1,0 +1,243 @@
+@page "/configuracao/integracoes"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(P.Configurar)]
+@using P = CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro
+@inject IIntegracoesDaClinica Servico
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject Notificacoes Notificacoes
+@inject ILogger<Integracoes> Log
+@* O que o financeiro usa do mundo de fora e da própria clínica: e-mail de envio, chave PIX, feriados e dados da clínica. *@
+
+<PageTitle>Integrações · CDML</PageTitle>
+<CabecalhoDaPagina Titulo="Integrações" Serve="Serviços externos e dados da clínica usados pelo financeiro. Cada um mostra se está ligado e o que falta." />
+
+<Abas Itens="Visoes" Ativa="@_aba" AtivaChanged="a => _aba = a" Rotulo="Integrações" />
+
+@switch (_leitura.Estado)
+{
+    case EstadoDaLeitura.Carregando when _leitura.Dado is null:
+        <p class="so-leitor" role="status">Carregando…</p><div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+        break;
+    case EstadoDaLeitura.Falha:
+        <FalhaAoCarregar Titulo="Falha ao carregar as integrações" Texto="As configurações não foram lidas. Nada foi alterado." OnTentarDeNovo="CarregarAsync" Quando="_leitura.FalhouEm" />
+        break;
+    default:
+        var c = _leitura.Dado!;
+        @if (_aba == "email")
+        {
+            var email = _email ?? c.Email;
+            <section class="cartao larg-form pilha g-16" aria-labelledby="email">
+                <div class="cartao__cab"><h2 class="cartao__titulo t-14" id="email">E-mail</h2>
+                    <span data-situacao-email><Selo Texto="@email.Rotulo" Tipo="@email.TomDoRotulo" /></span></div>
+                <p class="suave">Usado pela régua de cobrança, envio de recibos e pacote do contador. Enquanto estiver desligado, nada é enviado e as etapas por e-mail ficam em espera.</p>
+                <fieldset class="pilha g-8" data-modo-email>
+                    <legend class="rotulo">Modo</legend>
+                    @foreach (var (modo, texto) in ModosDoEmail)
+                    {
+                        <label class="marca"><input type="radio" name="modo-email" checked="@(email.Modo == modo)" disabled />@texto</label>
+                    }
+                    <p class="dica">O modo muda na configuração do servidor (Email__Modo), por quem cuida dele; não nesta tela.</p>
+                </fieldset>
+                @if (email.FraseDoRemetente is { } fraseDoRemetente)
+                {
+                    <p data-remetente>@fraseDoRemetente</p>
+                }
+                @if (email.Pendencias.Count > 0)
+                {
+                    <div class="pilha g-8"><h3 class="t-14 forte">O que falta configurar</h3>
+                        <ul class="acoes-lista" data-pendencias-email>
+                            @foreach (var item in email.Pendencias)
+                            {
+                                <li class="acao-item"><span class="acao-item__estado"><Selo Texto="Falta" Tipo="atencao" /></span>
+                                    <span class="acao-item__texto">@item</span><span></span><span></span></li>
+                            }
+                        </ul>
+                    </div>
+                }
+                <div class="pilha g-8" data-teste-email><h3 class="t-14 forte">Testar o envio</h3>
+                    <p class="suave">Manda uma mensagem de teste, sem cobrança e sem dado de paciente, para o endereço que você digitar. É o jeito de saber se o envio funciona de verdade.</p>
+                    @if (Usuario.Pode(P.Configurar))
+                    {
+                        <CampoTexto Rotulo="Enviar para" Id="email-teste-para" Tipo="email" @bind-Valor="_paraTeste" Erro="@_rTeste?.Erro("Para")" Exemplo="voce@clinica.com.br" />
+                        <div class="linha g-8"><Botao Tipo="principal" Icone="enviar" OnClick="EnviarTesteAsync" data-acao="enviar-email-teste">Enviar e-mail de teste</Botao></div>
+                    }
+                    @if (_rTeste is { Ok: true, Desfecho: { } desfecho } feito)
+                    {
+                        <Aviso Tipo="@TipoDoAviso(desfecho)" data-resultado-teste="@desfecho">@feito.Mensagem</Aviso>
+                    }
+                    else if (_rTeste is { Ok: false } recusado && recusado.Erros.Count == 0)
+                    {
+                        <Aviso Tipo="erro">@recusado.Mensagem</Aviso>
+                    }
+                </div>
+                <div class="pilha g-4" data-ultimo-teste><h3 class="t-14 forte">Último teste</h3>
+                    @if (email.UltimoTeste is { } u)
+                    {
+                        <p class="linha linha--quebra g-8"><Selo Texto="@RotuloDoDesfecho(u.Desfecho)" Tipo="@TipoDoSelo(u.Desfecho)" />
+                            <span class="num">@Formato.DataHora(u.Em)</span><span class="suave">·</span><span>@u.Por</span><span class="suave">·</span><span>@u.Para</span></p>
+                        @if (_rTeste is not { Ok: true }) {<p class="t-12 suave">@u.Frase</p>}
+                    }
+                    else
+                    {
+                        <p class="suave">Nenhum teste feito ainda.</p>
+                    }
+                </div>
+            </section>
+        }
+        else if (_aba == "pix")
+        {
+            <section class="cartao larg-form" aria-labelledby="pix">
+                <div class="cartao__cab"><h2 class="cartao__titulo t-14" id="pix">Chave PIX da clínica</h2><Selo Texto="@(c.Pix.Chave is null ? "Não cadastrada" : "Cadastrada")" Tipo="@(c.Pix.Chave is null ? "atencao" : "sucesso")" /></div>
+                @if (_rPix is { Ok: false } r && r.Erros.Count == 0) {<Aviso Tipo="erro">@r.Mensagem</Aviso>}
+                <CampoTexto Rotulo="Chave" Id="pix-chave" @bind-Valor="_chave" Erro="@_rPix?.Erro("Chave")" Dica="CNPJ, e-mail, telefone ou chave aleatória, como cadastrada no banco." />
+                <div class="grade grade--2">
+                    <CampoTexto Rotulo="Nome do recebedor" Id="pix-nome" @bind-Valor="_nome" Maximo="25" Erro="@_rPix?.Erro("NomeDoRecebedor")" Dica="Até 25 letras, sem acento." />
+                    <CampoTexto Rotulo="Cidade" Id="pix-cidade" @bind-Valor="_cidade" Maximo="15" Erro="@_rPix?.Erro("Cidade")" Dica="Até 15 letras, sem acento." />
+                </div>
+                <div class="linha g-8"><Botao Tipo="principal" OnClick="SalvarPixAsync" data-acao="salvar-pix">Salvar</Botao></div>
+            </section>
+        }
+        else if (_aba == "clinica")
+        {
+            <section class="cartao larg-form pilha g-16" aria-labelledby="clinica" data-clinica>
+                <h2 class="cartao__titulo t-14" id="clinica">Dados da clínica</h2>
+                @if (_rClinica is { Ok: false } r && r.Erros.Count == 0) {<Aviso Tipo="erro">@r.Mensagem</Aviso>}
+                <CampoTexto Rotulo="Razão social" Id="cl-razao" @bind-Valor="_razao" Erro="@_rClinica?.Erro("RazaoSocial")" Dica="@(string.IsNullOrWhiteSpace(_razao) ? "A confirmar com a clínica. Sem ela, nenhuma cobrança sai ao paciente." : null)" />
+                <div class="grade grade--2">
+                    <CampoTexto Rotulo="Nome de exibição" Id="cl-nome" @bind-Valor="_exibicao" Erro="@_rClinica?.Erro("NomeDeExibicao")" Dica="Aparece no menu, nos recibos e nas mensagens." />
+                    <CampoTexto Rotulo="CNPJ" Id="cl-cnpj" @bind-Valor="_cnpj" Numerico="true" Erro="@_rClinica?.Erro("Cnpj")" />
+                </div>
+                <CampoTexto Rotulo="Endereço" Id="cl-endereco" @bind-Valor="_endereco" Erro="@_rClinica?.Erro("Endereco")" />
+                <div class="grade grade--2">
+                    <CampoTexto Rotulo="Telefone" Id="cl-telefone" @bind-Valor="_telefone" Tipo="tel" Erro="@_rClinica?.Erro("Telefone")" />
+                </div>
+                <div class="pilha g-8"><span class="rotulo">Logotipo</span>
+                    <div class="linha g-16"><Logotipo Tamanho="config" />
+                        <span class="dica">Recriação provisória a partir da foto da fachada. O arquivo original da marca (SVG, PDF ou PNG sem fundo) substitui este, com os mesmos nomes.</span></div>
+                </div>
+                <div class="linha g-8"><Botao Tipo="principal" OnClick="SalvarClinicaAsync" data-acao="salvar-clinica">Salvar</Botao></div>
+            </section>
+        }
+        else
+        {
+            <section class="cartao pilha g-16" aria-labelledby="feriados">
+                <div class="cartao__cab"><h2 class="cartao__titulo t-14" id="feriados">Feriados e dias úteis</h2>
+                    <Botao Icone="mais" Compacto="true" OnClick="NovoFeriado" data-acao="novo-feriado">Adicionar feriado</Botao></div>
+                <p class="suave">Usados no vencimento de boletos, na régua de cobrança e na previsão de caixa. Nacionais vêm da lista oficial; estaduais e municipais são cadastrados aqui.</p>
+                <TabelaExtrato TItem="FeriadoNaTela" Itens="c.Feriados" Chave='f => f.Id?.ToString() ?? f.Data.ToString("O")' Legenda="Feriados dos próximos 12 meses">
+                    <Cabecalho><th scope="col">Data</th><th scope="col">Feriado</th><th scope="col">Tipo</th><th scope="col">Origem</th><th scope="col" class="col-acao"><span class="so-leitor">Ação</span></th></Cabecalho>
+                    <Linha Context="f">
+                        <td class="num">@Formato.Data(f.Data)</td><td>@f.Nome</td><td>@Tipo(f.Tipo)</td>
+                        <td>@(f.Tipo == TipoDeFeriado.Nacional ? "Lista nacional" : "Cadastrado pela clínica")</td>
+                        <td class="col-acao">@if (f.Id is { } id) {<Botao Tipo="texto" Compacto="true" OnClick="() => RemoverAsync(id)" data-acao="remover-feriado">Remover</Botao>}</td>
+                    </Linha>
+                </TabelaExtrato>
+                @if (c.Feriados.Count == 0) {<EstadoVazio Titulo="Nenhum feriado nos próximos 12 meses" Texto="A lista oficial não foi lida; confira a integração do calendário." />}
+            </section>
+        }
+        break;
+}
+
+<Flutuante Aberto="_feriado" OnFechar="() => _feriado = false" Id="feriado" Tipo="modal modal--dialogo" Titulo="Adicionar feriado" Subtitulo="Estadual ou municipal. Vale para vencimentos, régua e previsão.">
+    <ChildContent>
+        @if (_rFeriado is { Ok: false } r && r.Erros.Count == 0) {<Aviso Tipo="erro">@r.Mensagem</Aviso>}
+        <CampoData Rotulo="Data" Id="fer-data" @bind-Valor="_fData" Erro="@_rFeriado?.Erro("Data")" data-foco />
+        <CampoTexto Rotulo="Nome do feriado" Id="fer-nome" @bind-Valor="_fNome" Erro="@_rFeriado?.Erro("Nome")" Exemplo="Aniversário da cidade" />
+        <CampoSelecao Rotulo="Tipo" Id="fer-tipo" Opcoes="TiposLocais" @bind-Valor="_fTipo" Erro="@_rFeriado?.Erro("Tipo")" />
+    </ChildContent>
+    <Rodape><Botao OnClick="() => _feriado = false">Cancelar</Botao><Botao Tipo="principal" OnClick="AdicionarFeriadoAsync" data-acao="adicionar-feriado">Adicionar</Botao></Rodape>
+</Flutuante>
+
+@code {
+    [SupplyParameterFromQuery(Name = "aba")] public string? AbaNaUrl { get; set; }
+
+    private static readonly IReadOnlyList<Aba> Visoes = [new("email", "E-mail"), new("pix", "PIX"), new("feriados", "Feriados"), new("clinica", "Dados da clínica")];
+    private static readonly (ModoDoEmail Modo, string Texto)[] ModosDoEmail =
+        [(ModoDoEmail.Desligado, "Desligado: nada é enviado"), (ModoDoEmail.Arquivo, "Arquivo de teste: as mensagens são gravadas em arquivo para conferência, sem envio"), (ModoDoEmail.Resend, "Resend: envio real")];
+    private static readonly IReadOnlyList<Opcao> TiposLocais = [new(nameof(TipoDeFeriado.Municipal), "Municipal"), new(nameof(TipoDeFeriado.Estadual), "Estadual")];
+    private string? _razao, _exibicao, _cnpj, _endereco, _telefone, _fTipo;
+    private bool _feriado;
+    private ResultadoDaAcao? _rClinica;
+
+    private string? _paraTeste;
+    private ResultadoDoTesteDeEmail? _rTeste;
+    private EstadoDoEmail? _email;
+
+    private static string TipoDoAviso(DesfechoDoTesteDeEmail d) => d switch
+    {
+        DesfechoDoTesteDeEmail.Aceito => "sucesso", DesfechoDoTesteDeEmail.Recusado => "erro", DesfechoDoTesteDeEmail.NaoConfirmado => "atencao", _ => "info",
+    };
+    private static string TipoDoSelo(DesfechoDoTesteDeEmail d) => d switch
+    {
+        DesfechoDoTesteDeEmail.Aceito => "sucesso", DesfechoDoTesteDeEmail.Recusado => "erro", DesfechoDoTesteDeEmail.NaoConfirmado => "atencao", _ => "",
+    };
+    private static string RotuloDoDesfecho(DesfechoDoTesteDeEmail d) => d switch
+    {
+        DesfechoDoTesteDeEmail.Aceito => "Aceito", DesfechoDoTesteDeEmail.Recusado => "Recusado", DesfechoDoTesteDeEmail.NaoConfirmado => "Não confirmado", _ => "Não ligado",
+    };
+    private static string Tipo(TipoDeFeriado t) => t switch { TipoDeFeriado.Nacional => "Nacional", TipoDeFeriado.Estadual => "Estadual", _ => "Municipal" };
+    private readonly Leitura<ConfiguracoesDeIntegracao> _leitura = new();
+    private string _aba = "email";
+    private string? _chave, _nome, _cidade, _fNome;
+    private DateOnly? _fData;
+    private ResultadoDaAcao? _rPix, _rFeriado;
+
+    protected override Task OnInitializedAsync()
+    {
+        if (AbaNaUrl is "pix" or "feriados" or "clinica") _aba = AbaNaUrl;
+        return CarregarAsync();
+    }
+
+    private async Task CarregarAsync()
+    {
+        await _leitura.CarregarAsync(ct => Servico.LerAsync(ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Integrações: leitura falhou"));
+        if (_leitura.Dado is { } c)
+        {
+            _chave = c.Pix.Chave; _nome = c.Pix.NomeDoRecebedor; _cidade = c.Pix.Cidade;
+            (_razao, _exibicao, _cnpj, _endereco, _telefone) = (c.Clinica.RazaoSocial, c.Clinica.NomeDeExibicao, c.Clinica.Cnpj, c.Clinica.Endereco, c.Clinica.Telefone);
+        }
+    }
+
+    /// <summary>O teste não recarrega a tela inteira: só o estado do e-mail (o resto pode ter edição não salva).</summary>
+    private async Task EnviarTesteAsync()
+    {
+        _rTeste = await Servico.EnviarEmailDeTesteAsync(_paraTeste);
+        if (_rTeste.Email is { } estado) _email = estado;
+    }
+
+    private async Task SalvarPixAsync()
+    {
+        _rPix = await Servico.SalvarPixAsync(new(_chave, _nome, _cidade));
+        if (!_rPix.Ok) return;
+        Notificacoes.Sucesso(_rPix.Mensagem);
+        _rPix = null;
+        await CarregarAsync();
+    }
+
+    private async Task SalvarClinicaAsync()
+    {
+        _rClinica = await Servico.SalvarClinicaAsync(new(_razao, _exibicao, _cnpj, _endereco, _telefone));
+        if (!_rClinica.Ok) return;
+        Notificacoes.Sucesso(_rClinica.Mensagem);
+        _rClinica = null;
+        await CarregarAsync();
+    }
+
+    private void NovoFeriado() { _fData = null; _fNome = null; _fTipo = nameof(TipoDeFeriado.Municipal); _rFeriado = null; _feriado = true; }
+
+    private async Task AdicionarFeriadoAsync()
+    {
+        _rFeriado = await Servico.AdicionarFeriadoAsync(_fData, _fNome, Enum.TryParse<TipoDeFeriado>(_fTipo, out var t) ? t : null);
+        if (!_rFeriado.Ok) return;
+        Notificacoes.Sucesso(_rFeriado.Mensagem);
+        _rFeriado = null; _feriado = false;
+        await CarregarAsync();
+    }
+
+    private async Task RemoverAsync(Guid id)
+    {
+        var r = await Servico.RemoverFeriadoAsync(id);
+        if (r.Ok) Notificacoes.Sucesso(r.Mensagem); else Notificacoes.Erro(r.Mensagem);
+        await CarregarAsync();
+    }
+}

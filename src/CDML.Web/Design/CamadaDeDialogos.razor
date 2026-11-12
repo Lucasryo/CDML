@@ -1,0 +1,45 @@
+@* Desenha a pergunta de Dialogos e as notificações. Fica uma vez na moldura. *@
+@implements IDisposable
+@inject Dialogos Dialogos
+@inject Notificacoes Notificacoes
+
+@if (Dialogos.Atual is { } p)
+{
+    <Flutuante Aberto="true" Tipo="modal modal--dialogo" Id="confirmacao" Titulo="@p.Titulo">
+        <ChildContent><p>@p.Texto</p></ChildContent>
+        <Rodape>
+            <Botao OnClick="() => Dialogos.Responder(false)" data-nao>Voltar</Botao>
+            <Botao Tipo="@(p.Perigo ? "perigo" : "principal")" OnClick="() => Dialogos.Responder(true)" data-sim>@p.Confirmar</Botao>
+        </Rodape>
+    </Flutuante>
+}
+@foreach (var n in Notificacoes.Itens)
+{
+    <div class="notificacao" role="status" @key="n.Id">
+        <span>@n.Texto</span>
+        @if (n.Desfazer is not null) {<Botao Tipo="texto" Compacto="true" OnClick="() => DesfazerAsync(n)">Desfazer</Botao>}
+        <Botao Tipo="texto" Compacto="true" OnClick="() => Notificacoes.Remover(n.Id)">Fechar</Botao>
+    </div>
+}
+
+@code {
+    protected override void OnInitialized()
+    {
+        Dialogos.Mudou += Redesenhar;
+        Notificacoes.Mudou += Redesenhar;
+    }
+
+    private void Redesenhar() => _ = InvokeAsync(StateHasChanged);
+
+    private async Task DesfazerAsync(Notificacao n)
+    {
+        Notificacoes.Remover(n.Id);
+        if (n.Desfazer is not null) await n.Desfazer();
+    }
+
+    public void Dispose()
+    {
+        Dialogos.Mudou -= Redesenhar;
+        Notificacoes.Mudou -= Redesenhar;
+    }
+}

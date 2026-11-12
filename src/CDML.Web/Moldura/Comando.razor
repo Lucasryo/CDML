@@ -1,0 +1,77 @@
+@* Comando global (Ctrl K): ir para uma tela ou fazer uma ação, só com o teclado. *@
+@inject NavigationManager Nav
+
+@if (Aberto)
+{
+    <div class="comando" @onkeydown="TeclaAsync">
+        <button type="button" class="veu" tabindex="-1" aria-label="Fechar" @onclick="FecharAsync"></button>
+        <div class="comando__caixa" role="dialog" aria-modal="true" aria-label="Ir para ou fazer">
+            <div class="comando__busca"><Icone Nome="busca" /><input type="text" aria-label="Digite o que procura" placeholder="Ir para uma tela ou fazer uma ação…"
+                value="@_termo" @oninput="e => Filtrar(e.Value?.ToString())" data-foco /><kbd>Esc</kbd></div>
+            <div class="comando__lista" role="listbox" aria-label="Resultados">
+                @foreach (var grupo in _visiveis.GroupBy(v => v.Grupo))
+                {
+                    <p class="comando__grupo">@grupo.Key</p>
+                    @foreach (var item in grupo)
+                    {
+                        <a class="comando__item" href="@item.Href" role="option" aria-selected="@(item == Atual ? "true" : "false")" @onclick="FecharAsync"><Icone Nome="@item.Icone" /><span>@item.Rotulo</span></a>
+                    }
+                }
+                @if (_visiveis.Count == 0) {<p class="comando__grupo">Nada encontrado para “@_termo”.</p>}
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public bool Aberto { get; set; }
+    [Parameter] public EventCallback OnFechar { get; set; }
+
+    private sealed record Entrada(string Grupo, string Href, string Rotulo, string Icone);
+
+    private static readonly IReadOnlyList<Entrada> Tudo =
+        MenuDoSistema.Todos.Select(i => new Entrada("Ir para", i.Href, i.Rotulo, i.Icone))
+            .Concat(MenuDoSistema.Acoes.Select(a => new Entrada("Fazer", a.Href, a.Rotulo, a.Icone))).ToList();
+
+    private string _termo = string.Empty;
+    private List<Entrada> _visiveis = Tudo.ToList();
+    private int _indice;
+
+    private Entrada? Atual => _visiveis.Count == 0 ? null : _visiveis[Math.Clamp(_indice, 0, _visiveis.Count - 1)];
+
+    protected override void OnParametersSet()
+    {
+        if (!Aberto) { _termo = string.Empty; Filtrar(string.Empty); }
+    }
+
+    private void Filtrar(string? termo)
+    {
+        _termo = termo ?? string.Empty;
+        var t = Normalizar(_termo);
+        _visiveis = Tudo.Where(e => t.Length == 0 || Normalizar(e.Rotulo).Contains(t, StringComparison.Ordinal)).ToList();
+        _indice = 0;
+    }
+
+    private static string Normalizar(string s)
+    {
+        var d = s.ToLowerInvariant().Normalize(System.Text.NormalizationForm.FormD);
+        return new string(d.Where(c => System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c) != System.Globalization.UnicodeCategory.NonSpacingMark).ToArray());
+    }
+
+    private async Task TeclaAsync(KeyboardEventArgs e)
+    {
+        switch (e.Key)
+        {
+            case "Escape": await FecharAsync(); break;
+            case "ArrowDown": _indice = Math.Min(_indice + 1, Math.Max(0, _visiveis.Count - 1)); break;
+            case "ArrowUp": _indice = Math.Max(_indice - 1, 0); break;
+            case "Enter" when Atual is not null:
+                var destino = Atual.Href;
+                await FecharAsync();
+                Nav.NavigateTo(destino);
+                break;
+        }
+    }
+
+    private Task FecharAsync() => OnFechar.InvokeAsync();
+}

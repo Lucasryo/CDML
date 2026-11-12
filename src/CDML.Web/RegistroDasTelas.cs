@@ -1,0 +1,64 @@
+using CDML.Aplicacao.Portas;
+using CDML.Web.Contratos;
+using CDML.Web.Design;
+using CDML.Web.Moldura;
+using CDML.Web.Previa;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+
+namespace CDML.Web;
+
+/// <summary>Registro do que é das telas (diálogos, notificações) e, só na prévia, dos serviços falsos com dados fictícios.</summary>
+public static class RegistroDasTelas
+{
+    /// <summary>A chave de configuração que liga a prévia: Telas__Previa=true. Nunca ligada em produção.</summary>
+    public const string ChaveDaPrevia = "Telas:Previa";
+
+    public static IServiceCollection AddTelas(this IServiceCollection servicos)
+    {
+        servicos.TryAddScoped<Dialogos>();
+        servicos.TryAddScoped<Notificacoes>();
+        // As telas sobre os serviços reais (Ligacoes/: só tradução). Cada chamada abre o próprio escopo (PorOperacao):
+        // nenhum DbContext vive o circuito inteiro. Na prévia, os falsos valem por cima.
+        servicos.TryAddSingleton<Ligacoes.MemoriaDaConciliacao>();
+        Ligar<IContagensDoMenu, Ligacoes.ContagensSobreOMotor>(servicos);
+        Ligar<IPainelFinanceiro, Ligacoes.PainelSobreOMotor>(servicos);
+        Ligar<IContasAReceber, Ligacoes.ContasAReceberSobreOMotor>(servicos);
+        Ligar<IContasAPagar, Ligacoes.ContasAPagarSobreOMotor>(servicos);
+        Ligar<ICaixaDoDia, Ligacoes.CaixaSobreOMotor>(servicos);
+        Ligar<IConciliacao, Ligacoes.ConciliacaoSobreOMotor>(servicos);
+        Ligar<IFluxoDeCaixa, Ligacoes.FluxoSobreOMotor>(servicos);
+        Ligar<IFechamentoDoMes, Ligacoes.FechamentoSobreOMotor>(servicos);
+        Ligar<ICadastros, Ligacoes.CadastrosSobreOMotor>(servicos);
+        Ligar<IIntegracoesDaClinica, Ligacoes.IntegracoesSobreOMotor>(servicos);
+        Ligar<IReguaDeCobranca, Ligacoes.ReguaSobreOServico>(servicos);
+        return servicos;
+    }
+
+    private static void Ligar<TContrato, TLigacao>(IServiceCollection servicos)
+        where TContrato : class
+        where TLigacao : class, TContrato
+    {
+        servicos.TryAddScoped<TLigacao>();
+        servicos.TryAddScoped(sp => Ligacoes.PorOperacao.Criar<TContrato, TLigacao>(sp));
+    }
+
+    /// <summary>Os serviços falsos da prévia. Registrados SEM "Try": na prévia, eles valem sobre qualquer outro.</summary>
+    public static IServiceCollection AddPreviaDasTelas(this IServiceCollection servicos)
+    {
+        servicos.AddSingleton<BancoDaPrevia>();
+        servicos.AddScoped<IUsuarioAtual, UsuarioDaPrevia>();
+        servicos.AddScoped<IContagensDoMenu, ContagensDaPrevia>();
+        servicos.AddScoped<IPainelFinanceiro, PainelDaPrevia>();
+        servicos.AddScoped<IContasAReceber, ContasAReceberDaPrevia>();
+        servicos.AddScoped<IContasAPagar, ContasAPagarDaPrevia>();
+        servicos.AddScoped<ICaixaDoDia, CaixaDaPrevia>();
+        servicos.AddSingleton<IConciliacao, ConciliacaoDaPrevia>();
+        servicos.AddScoped<IFluxoDeCaixa, FluxoDaPrevia>();
+        servicos.AddScoped<IFechamentoDoMes, FechamentoDaPrevia>();
+        servicos.AddScoped<ICadastros, CadastrosDaPrevia>();
+        servicos.AddScoped<IIntegracoesDaClinica, IntegracoesDaPrevia>();
+        servicos.AddScoped<IReguaDeCobranca, ReguaDaPrevia>();
+        servicos.TryAddSingleton<IGeradorDePix, PixDaPrevia>();
+        return servicos;
+    }
+}
