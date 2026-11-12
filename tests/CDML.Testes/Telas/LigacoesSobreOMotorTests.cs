@@ -106,6 +106,7 @@ public sealed class LigacoesSobreOMotorTests
 
         var painel = await new PainelSobreOMotor(a.Servico<IConsultasDoFinanceiro>()).LerAsync(hoje.Year, hoje.Month);
         painel.Recebido.RealizadoAcumulado.Should().HaveCountGreaterThanOrEqualTo(2);
+        if (painel.ProximoPasso is { Acao: not null } passo) passo.Href.Should().NotBeNullOrEmpty("o botão do próximo passo leva à tela que resolve");
         var fluxo = new FluxoSobreOMotor(a.Servico<IRelatoriosDoFinanceiro>());
         (await fluxo.FluxoAsync(hoje.Year, hoje.Month)).Semanas.Should().NotBeEmpty();
         (await fluxo.ResultadoAsync(hoje.Year, hoje.Month)).Mes.Should().Be(hoje.Month);
@@ -124,6 +125,25 @@ public sealed class LigacoesSobreOMotorTests
         integracoes.Email.Configurado.Should().BeFalse("sem as variáveis do servidor, a tela diz o que falta");
         integracoes.Email.Modo.Should().Be(ModoDoEmail.Desligado);
         integracoes.Email.ParaLigar.Should().Contain(i => i.Situacao == SituacaoDoRequisito.Falta);
+    }
+
+    [FatoComBanco]
+    public async Task Conta_recorrente_pausada_pela_tela_fica_pausada_e_reativa_sem_criar_outra()
+    {
+        await using var a = await AmbienteComBanco.CriarAsync();
+        await a.PlanoInicialAsync();
+        var credor = await a.ContraparteAsync("Imobiliária Exemplo", D.TipoDeContraparte.Fornecedor);
+        var tela = Pagar(a);
+        (await tela.CriarRecorrenteAsync(new(credor, "Aluguel da sala (exemplo)", await a.CategoriaAsync("6.01"), 3200m, 10, FrequenciaDaRecorrencia.Mensal))).Ok.Should().BeTrue();
+        var recorrente = (await tela.RecorrentesAsync()).Should().ContainSingle().Subject;
+        recorrente.Ativa.Should().BeTrue();
+
+        (await tela.PausarRecorrenteAsync(recorrente.Id, true)).Ok.Should().BeTrue();
+        (await tela.RecorrentesAsync()).Single().Ativa.Should().BeFalse("pausada aparece como pausada, não como encerrada");
+
+        var reativada = await tela.PausarRecorrenteAsync(recorrente.Id, false);
+        reativada.Ok.Should().BeTrue(reativada.Mensagem);
+        (await tela.RecorrentesAsync()).Should().ContainSingle(r => r.Id == recorrente.Id && r.Ativa, "reativar volta a mesma, sem criar outra");
     }
 
     private static IntegracoesSobreOMotor Integracoes(AmbienteComBanco a) =>

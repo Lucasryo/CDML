@@ -210,7 +210,7 @@ public sealed class ContasAPagarSobreOMotor(IConsultasDoFinanceiro consultas, IS
     public async Task<IReadOnlyList<ContaRecorrente>> RecorrentesAsync(CancellationToken ct = default)
         => (await recorrencias.ListarAsync(NaturezaDoTitulo.Pagar, ct)).Select(r => new ContaRecorrente(r.Id, r.Contraparte, r.Descricao, r.Categoria, r.Valor, r.DiaDoVencimento,
             r.IntervaloEmMeses switch { 3 => FrequenciaDaRecorrencia.Trimestral, 12 => FrequenciaDaRecorrencia.Anual, _ => FrequenciaDaRecorrencia.Mensal },
-            r.ProximoVencimento ?? r.Inicio, r.Ativa)).ToList();
+            r.ProximoVencimento ?? r.Inicio, r.Ativa && !r.Pausada)).ToList();
 
     public async Task<ResultadoDaAcao> CriarRecorrenteAsync(ComandoDeRecorrente comando, CancellationToken ct = default)
     {
@@ -228,11 +228,14 @@ public sealed class ContasAPagarSobreOMotor(IConsultasDoFinanceiro consultas, IS
         return Traducao.Acao(r, "Conta recorrente criada.");
     }
 
-    /// <summary>O motor encerra a recorrência (não há pausa nem reativação): pausar = encerrar no mês atual.</summary>
+    /// <summary>Pausar cancela as contas futuras ainda sem pagamento; reativar volta a gerar a partir de agora (os meses da pausa não voltam).</summary>
     public async Task<ResultadoDaAcao> PausarRecorrenteAsync(Guid id, bool pausar, CancellationToken ct = default)
     {
-        if (!pausar) return ResultadoDaAcao.Recusado("Reativar ainda não existe: crie a conta recorrente de novo.");
-        var hoje = relogio.Hoje;
-        return Traducao.Acao(await recorrencias.EncerrarAsync(id, new DateOnly(hoje.Year, hoje.Month, 1), ct), "Encerrada: nenhum lançamento novo depois deste mês.");
+        var r = pausar ? await recorrencias.PausarAsync(id, null, ct) : await recorrencias.ReativarAsync(id, null, ct);
+        return Traducao.Acao(r, pausar
+            ? $"Pausada. {Contas(r.Valor)} futura{(r.Valor == 1 ? "" : "s")} sem pagamento cancelada{(r.Valor == 1 ? "" : "s")}; as já pagas ficam."
+            : $"Reativada. {Contas(r.Valor)} lançada{(r.Valor == 1 ? "" : "s")} a partir de agora; os meses da pausa não voltam.");
     }
+
+    private static string Contas(int n) => n == 1 ? "1 conta" : $"{n} contas";
 }
