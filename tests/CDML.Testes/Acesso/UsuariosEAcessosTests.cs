@@ -1,0 +1,202 @@
+using CDML.Aplicacao.Acesso;
+using CDML.Dominio.Acesso;
+using CDML.Infraestrutura.Identidade;
+using CDML.Testes.Acesso.Apoio;
+using FluentAssertions;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace CDML.Testes.Acesso;
+
+/// <summary>O que o gestor faz na tela de acessos, sobre PostgreSQL de verdade. Inclui a segunda barreira: o serviço recusa sem a permissão.</summary>
+public class UsuariosEAcessosTests
+{
+    [FatoComPostgres]
+    public async Task Os_perfis_de_partida_existem_e_o_gestor_tem_todas_as_permissoes()
+    {
+        await using var ambiente = await AmbienteDeAcesso.CriarAsync();
+        var (id, _, _) = await ambiente.GestorProntoAsync();
+        await ambiente.SerAsync(id);
+
+        var perfis = await ambiente.UsuariosAsync(s => s.PerfisAsync());
+
+        perfis.Select(p => p.Nome).Should().BeEquivalentTo("Gestor", "Financeiro", "Faturamento");
+        perfis.Single(p => p.Nome == "Gestor").Permissoes.Should().BeEquivalentTo(ambiente.Catalogo.Codigos);
+        ambiente.UsuarioAtual.Permissoes.Should().Contain(PermissoesDoAcesso.Gerenciar);
+    }
+
+    [FatoComPostgres]
+    public async Task Sem_permissao_o_servico_recusa_mesmo_que_a_tela_deixe_passar()
+    {
+        await using var ambiente = await AmbienteDeAcesso.CriarAsync();
+        var (gestor, _, _) = await ambiente.GestorProntoAsync();
+        await ambiente.SerAsync(gestor);
+        var faturamento = (await ambiente.UsuariosAsync(s => s.PerfisAsync())).Single(p => p.Nome == "Faturamento").Id;
+        (await ambiente.UsuariosAsync(s => s.CriarAsync("Pessoa do Faturamento", "fat@clinica.exemplo", faturamento))).Ok.Should().BeTrue();
+
+        ambiente.UsuarioAtual.Permissoes.Clear(); // agora quem chama não pode gerenciar
+
+        var criar = await ambiente.UsuariosAsync(s => s.CriarAsync("Intrusa", "intrusa@clinica.exemplo", faturamento));
+        criar.Ok.Should().BeFalse();
+        criar.Frase.Should().Be(ServicoDeUsuarios.FraseSemPermissao);
+        var listar = () => ambiente.UsuariosAsync(s => s.ListarAsync());
+        await listar.Should().ThrowAsync<AcessoNegadoException>();
+        var fat = await ambiente.UsuarioAsync("fat@clinica.exemplo");
+        (await ambiente.UsuariosAsync(s => s.DefinirAcessosAsync(fat.Id, faturamento, [PermissoesDoAcesso.Gerenciar]))).Ok.Should().BeFalse();
+        (await ambiente.LerAsync(b => b.Set<Usuario>().CountAsync())).Should().Be(2, "nada foi criado sem permissão");
+    }
+
+    [FatoComPostgres]
+    public async Task Pessoa_criada_pelo_gestor_entra_com_a_senha_provisoria_e_cadastra_o_aplicativo()
+    {
+        await using var ambiente = await AmbienteDeAcesso.CriarAsync();
+        var (gestor, _, _) = await ambiente.GestorProntoAsync();
+        await ambiente.SerAsync(gestor);
+        var financeiro = (await ambiente.UsuariosAsync(s => s.PerfisAsync())).Single(p => p.Nome == "Financeiro").Id;
+
+        var criado = await ambiente.UsuariosAsync(s => s.CriarAsync("Pessoa do Financeiro", " Fin@Clinica.Exemplo ", financeiro));
+        (await ambiente.UsuariosAsync(s => s.CriarAsync("Outra", "fin@clinica.exemplo", financeiro))).Frase.Should().Be("Já existe um usuário com esse e-mail.");
+
+        var (id, _, _) = await ambiente.LevarAteASessaoAsync("fin@clinica.exemplo", criado.SegredoParaMostrarUmaVez!, "frase da pessoa do financeiro");
+        var linha = (await ambiente.UsuariosAsync(s => s.ListarAsync())).Single(u => u.Id == id);
+        linha.Perfil.Should().Be("Financeiro");
+        linha.SegundoFatorCadastrado.Should().BeTrue();
+        (await ambiente.TrilhaAsync()).Should().Contain(t => t.Tipo == TipoDeEventoDeAcesso.UsuarioCriado && t.UsuarioId == id && t.AutorId == gestor);
+    }
+
+    [FatoComPostgres]
+    public async Task Acessos_por_pessoa_guardam_so_a_diferenca_para_o_perfil()
+    {
+        await using var ambiente = await AmbienteDeAcesso.CriarAsync();
+        var (gestor, _, _) = await ambiente.GestorProntoAsync();
+        await ambiente.SerAsync(gestor);
+        var perfis = await ambiente.UsuariosAsync(s => s.PerfisAsync());
+        var financeiro = perfis.Single(p => p.Nome == "Financeiro");
+        await ambiente.UsuariosAsync(s => s.DefinirPermissoesDoPerfilAsync(financeiro.Id, [PermissoesDoAcesso.VerHistorico]));
+        await ambiente.UsuariosAsync(s => s.CriarAsync("Pessoa", "p@clinica.exemplo", financeiro.Id));
+        var pessoa = await ambiente.UsuarioAsync("p@clinica.exemplo");
+
+        // Tira a do perfil e dá uma extra.
+        (await ambiente.UsuariosAsync(s => s.DefinirAcessosAsync(pessoa.Id, financeiro.Id, [PermissoesDoAcesso.Gerenciar]))).Ok.Should().BeTrue();
+
+        var gravado = await ambiente.UsuarioAsync("p@clinica.exemplo");
+        gravado.PermissoesExtras.Should().BeEquivalentTo(PermissoesDoAcesso.Gerenciar);
+        gravado.PermissoesRetiradas.Should().BeEquivalentTo(PermissoesDoAcesso.VerHistorico);
+        var acessos = (await ambiente.UsuariosAsync(s => s.AcessosAsync(pessoa.Id)))!;
+        acessos.Efetivas.Should().BeEquivalentTo(PermissoesDoAcesso.Gerenciar);
+        ambiente.Aviso.Mudaram.Should().Contain(pessoa.Id, "o cache relê e a mudança vale na próxima tela");
+        (await ambiente.TrilhaAsync()).Should().Contain(t => t.Tipo == TipoDeEventoDeAcesso.AcessosAlterados && t.UsuarioId == pessoa.Id);
+    }
+
+    [FatoComPostgres]
+    public async Task A_clinica_nunca_fica_sem_quem_gerencie_acessos()
+    {
+        await using var ambiente = await AmbienteDeAcesso.CriarAsync();
+        var (gestor, _, _) = await ambiente.GestorProntoAsync();
+        await ambiente.SerAsync(gestor);
+        var faturamento = (await ambiente.UsuariosAsync(s => s.PerfisAsync())).Single(p => p.Nome == "Faturamento").Id;
+
+        var rebaixar = await ambiente.UsuariosAsync(s => s.DefinirAcessosAsync(gestor, faturamento, []));
+        rebaixar.Ok.Should().BeFalse();
+        rebaixar.Frase.Should().Contain("ficaria sem ninguém que gerencie acessos");
+
+        (await ambiente.UsuariosAsync(s => s.DesativarAsync(gestor))).Frase.Should().Be("Você não pode desativar o seu próprio acesso.");
+        var gestorPerfil = (await ambiente.UsuariosAsync(s => s.PerfisAsync())).Single(p => p.TodasAsPermissoes).Id;
+        (await ambiente.UsuariosAsync(s => s.DefinirPermissoesDoPerfilAsync(gestorPerfil, []))).Frase.Should().Contain("não se altera");
+    }
+
+    [FatoComPostgres]
+    public async Task Desativar_derruba_a_sessao_e_impede_a_entrada()
+    {
+        await using var ambiente = await AmbienteDeAcesso.CriarAsync();
+        var (gestor, _, _) = await ambiente.GestorProntoAsync();
+        await ambiente.SerAsync(gestor);
+        var faturamento = (await ambiente.UsuariosAsync(s => s.PerfisAsync())).Single(p => p.Nome == "Faturamento").Id;
+        var criado = await ambiente.UsuariosAsync(s => s.CriarAsync("Pessoa", "p@clinica.exemplo", faturamento));
+        var (id, _, senha) = await ambiente.LevarAteASessaoAsync("p@clinica.exemplo", criado.SegredoParaMostrarUmaVez!, "frase longa da pessoa");
+        var carimbo = (await ambiente.UsuarioAsync("p@clinica.exemplo")).CarimboDeSeguranca;
+
+        (await ambiente.UsuariosAsync(s => s.DesativarAsync(id))).Ok.Should().BeTrue();
+
+        var depois = await ambiente.UsuarioAsync("p@clinica.exemplo");
+        depois.Ativo.Should().BeFalse();
+        depois.CarimboDeSeguranca.Should().NotBe(carimbo, "o carimbo novo derruba toda sessão aberta");
+        (await ambiente.EntradaAsync(e => e.ConferirSenhaAsync("p@clinica.exemplo", senha, "teste"))).Frase.Should().Be(ServicoDeEntrada.FraseDeContaInativa);
+    }
+
+    [FatoComPostgres]
+    public async Task Codigo_avulso_do_gestor_vale_24_horas_para_quem_perdeu_o_celular()
+    {
+        await using var ambiente = await AmbienteDeAcesso.CriarAsync();
+        var (gestor, _, _) = await ambiente.GestorProntoAsync();
+        await ambiente.SerAsync(gestor);
+        var faturamento = (await ambiente.UsuariosAsync(s => s.PerfisAsync())).Single(p => p.Nome == "Faturamento").Id;
+        var criado = await ambiente.UsuariosAsync(s => s.CriarAsync("Pessoa", "p@clinica.exemplo", faturamento));
+        var (id, _, senha) = await ambiente.LevarAteASessaoAsync("p@clinica.exemplo", criado.SegredoParaMostrarUmaVez!, "frase longa da pessoa");
+
+        var avulso = (await ambiente.UsuariosAsync(s => s.EmitirCodigoDeRecuperacaoAsync(id))).SegredoParaMostrarUmaVez!;
+        (await ambiente.EntradaAsync(e => e.ConferirSenhaAsync("p@clinica.exemplo", senha, "teste"))).Etapa.Should().Be(EtapaDaEntrada.PedirCodigo);
+
+        ambiente.Relogio.Avancar(TimeSpan.FromHours(25));
+        (await ambiente.EntradaAsync(e => e.UsarCodigoDeRecuperacaoAsync(id, avulso, "teste"))).Etapa.Should().Be(EtapaDaEntrada.PedirCodigo, "venceu");
+
+        var outro = (await ambiente.UsuariosAsync(s => s.EmitirCodigoDeRecuperacaoAsync(id))).SegredoParaMostrarUmaVez!;
+        (await ambiente.EntradaAsync(e => e.UsarCodigoDeRecuperacaoAsync(id, outro, "teste"))).Etapa.Should().Be(EtapaDaEntrada.CadastrarSegundoFator);
+        (await ambiente.TrilhaAsync()).Should().Contain(t => t.Tipo == TipoDeEventoDeAcesso.EntrouComCodigoDeRecuperacao && t.Detalhe.Contains("gestor"));
+    }
+
+    [FatoComPostgres]
+    public async Task Gestor_desbloqueia_e_cria_senha_provisoria()
+    {
+        await using var ambiente = await AmbienteDeAcesso.CriarAsync();
+        var (gestor, _, _) = await ambiente.GestorProntoAsync();
+        await ambiente.SerAsync(gestor);
+        var faturamento = (await ambiente.UsuariosAsync(s => s.PerfisAsync())).Single(p => p.Nome == "Faturamento").Id;
+        var criado = await ambiente.UsuariosAsync(s => s.CriarAsync("Pessoa", "p@clinica.exemplo", faturamento));
+        var (id, _, _) = await ambiente.LevarAteASessaoAsync("p@clinica.exemplo", criado.SegredoParaMostrarUmaVez!, "frase longa da pessoa");
+        for (var i = 0; i < 5; i++)
+        {
+            await ambiente.EntradaAsync(e => e.ConferirSenhaAsync("p@clinica.exemplo", "errada mas comprida", "teste"));
+        }
+
+        (await ambiente.UsuariosAsync(s => s.ListarAsync())).Single(u => u.Id == id).BloqueadoAte.Should().NotBeNull();
+        (await ambiente.UsuariosAsync(s => s.DesbloquearAsync(id))).Ok.Should().BeTrue();
+        var provisoria = (await ambiente.UsuariosAsync(s => s.RedefinirSenhaAsync(id))).SegredoParaMostrarUmaVez!;
+
+        (await ambiente.EntradaAsync(e => e.ConferirSenhaAsync("p@clinica.exemplo", provisoria, "teste"))).Etapa.Should().Be(EtapaDaEntrada.TrocarSenha);
+    }
+
+    [FatoComPostgres]
+    public async Task Historico_pede_a_propria_permissao()
+    {
+        await using var ambiente = await AmbienteDeAcesso.CriarAsync();
+        var (gestor, _, _) = await ambiente.GestorProntoAsync();
+        await ambiente.SerAsync(gestor);
+
+        (await ambiente.UsuariosAsync(s => s.HistoricoAsync())).Should().Contain(h => h.Tipo == TipoDeEventoDeAcesso.PrimeiroGestorCriado);
+
+        ambiente.UsuarioAtual.Permissoes.Remove(PermissoesDoAcesso.VerHistorico);
+        var ler = () => ambiente.UsuariosAsync(s => s.HistoricoAsync());
+        await ler.Should().ThrowAsync<AcessoNegadoException>();
+    }
+
+    [FatoComPostgres]
+    public async Task Permissao_de_modulo_novo_chega_uma_vez_aos_perfis_de_partida_que_a_declaram()
+    {
+        await using var ambiente = await AmbienteDeAcesso.CriarAsync();
+        var catalogo = new CatalogoDePermissoes([typeof(AlgoritmosDoAcessoTests.PermissoesDeExemplo), typeof(PermissoesDoAcesso)]);
+        Task<int> Preparar() => ambiente.ComAsync(s => new PreparacaoDoAcesso(
+            s.GetRequiredService<IRepositorioDeAcesso>(), new HashDeSenhaPbkdf2(1_000), ambiente.Relogio, catalogo, ambiente.Aviso).PrepararAsync());
+
+        (await Preparar()).Should().Be(5);
+        var perfis = await ambiente.LerAsync(b => b.Set<Perfil>().AsNoTracking().ToListAsync());
+        perfis.Single(p => p.Partida == PerfilDePartida.Financeiro).Permissoes.Should().BeEquivalentTo("Teste.Pagar", "Teste.DarBaixa");
+        perfis.Single(p => p.Partida == PerfilDePartida.Faturamento).Permissoes.Should().BeEquivalentTo("Teste.DarBaixa");
+
+        // O gestor tira uma permissão do perfil; a próxima partida não a devolve.
+        await ambiente.LerAsync(b => b.Database.ExecuteSqlRawAsync("UPDATE cdml.acesso_perfis SET \"Permissoes\" = ARRAY['Teste.DarBaixa'] WHERE \"Partida\" = 1"));
+        (await Preparar()).Should().Be(0);
+        (await ambiente.LerAsync(b => b.Set<Perfil>().AsNoTracking().SingleAsync(p => p.Partida == PerfilDePartida.Financeiro))).Permissoes.Should().BeEquivalentTo("Teste.DarBaixa");
+        (await ambiente.TrilhaAsync()).Should().ContainSingle(t => t.Tipo == TipoDeEventoDeAcesso.PermissoesNovasIncorporadas);
+    }
+}

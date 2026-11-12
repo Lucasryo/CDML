@@ -1,0 +1,583 @@
+@page "/acessos"
+@attribute [ExigePermissao(PermissoesDoAcesso.Gerenciar)]
+@rendermode InteractiveServer
+@inject EscopoDeOperacao Operacao
+@inject CatalogoDePermissoes Catalogo
+@inject CDML.Aplicacao.Portas.IUsuarioAtual UsuarioAtual
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+
+<PageTitle>Usuários e acessos · CDML</PageTitle>
+
+<div class="pagina__cab">
+    <div>
+        <h1>Usuários e acessos</h1>
+        <p>Quem entra no sistema e o que cada pessoa pode fazer. Toda alteração fica no histórico.</p>
+    </div>
+    <div class="linha g-8">
+        <button type="button" class="botao botao--principal" @onclick="AbrirConvite" disabled="@(!_podeGerenciar || _ocupado)"
+                title="@(_podeGerenciar ? null : ServicoDeUsuarios.FraseSemPermissao)">Convidar pessoa</button>
+    </div>
+</div>
+
+<AvisoDaEntrada Tom="@_tom">
+    @if (_aviso is not null)
+    {
+        <span>@_aviso</span>
+        @if (_segredo is not null)
+        {
+            <span class="copia-cola"><code class="linha-digitavel">@_segredo</code></span>
+        }
+    }
+</AvisoDaEntrada>
+
+@if (_falha is not null)
+{
+    <div class="falha" role="alert">
+        <h2>Não consegui ler os usuários</h2>
+        <p>@_falha</p>
+        <div class="linha"><button type="button" class="botao botao--secundario" @onclick="CarregarAsync">Tentar de novo</button></div>
+    </div>
+}
+else if (_usuarios is null)
+{
+    <div class="esqueleto" role="status" aria-label="Carregando usuários"></div>
+}
+else
+{
+    <div class="segmentado" role="tablist" aria-label="Visões">
+        <button type="button" class="segmento" role="tab" aria-selected="@(_aba == Aba.Pessoas ? "true" : "false")" @onclick="() => _aba = Aba.Pessoas">
+            Pessoas <span class="num suave">@_usuarios.Count</span>
+        </button>
+        <button type="button" class="segmento" role="tab" aria-selected="@(_aba == Aba.Perfis ? "true" : "false")" @onclick="AbrirPerfis">
+            Perfis <span class="num suave">@(_perfis?.Count ?? 0)</span>
+        </button>
+        @if (_podeVerHistorico)
+        {
+            <button type="button" class="segmento" role="tab" aria-selected="@(_aba == Aba.Historico ? "true" : "false")" @onclick="AbrirHistoricoAsync">Histórico</button>
+        }
+    </div>
+
+    @if (_aba == Aba.Pessoas)
+    {
+        <div class="tabela-caixa" role="tabpanel">
+            <div class="tabela-rolagem">
+                <table class="tabela">
+                    <caption class="so-leitor">Usuários</caption>
+                    <thead>
+                        <tr>
+                            <th scope="col">Pessoa</th>
+                            <th scope="col">Perfil</th>
+                            <th scope="col">Segundo fator</th>
+                            <th scope="col">Última entrada</th>
+                            <th scope="col">Situação</th>
+                            <th scope="col"><span class="so-leitor">Ações</span></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var u in _usuarios)
+                        {
+                            <tr>
+                                <td>
+                                    <span class="quem">
+                                        <span class="iniciais" aria-hidden="true">@Iniciais(u.Nome)</span>
+                                        <span class="celula"><span>@u.Nome</span><span class="celula__sub">@u.Email</span></span>
+                                    </span>
+                                </td>
+                                <td>@u.Perfil</td>
+                                <td>
+                                    @if (u.SegundoFatorCadastrado)
+                                    {
+                                        <span class="selo selo--sucesso selo--sem-ponto">Cadastrado</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="selo selo--atencao selo--sem-ponto">Falta cadastrar</span>
+                                    }
+                                </td>
+                                <td>@Quando(u.UltimaEntradaEm, "nunca entrou")</td>
+                                <td>
+                                    @if (!u.Ativo)
+                                    {
+                                        <span class="selo selo--contorno selo--sem-ponto">Desativado</span>
+                                    }
+                                    else if (u.BloqueadoAte is { } ate)
+                                    {
+                                        <span class="selo selo--erro selo--sem-ponto">Bloqueado até @Hora(ate)</span>
+                                    }
+                                    else if (u.SenhaProvisoria)
+                                    {
+                                        <span class="selo selo--info selo--sem-ponto">Senha provisória</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="selo selo--sucesso selo--sem-ponto">Ativo</span>
+                                    }
+                                </td>
+                                <td class="col-acao">
+                                    <button type="button" class="botao botao--texto botao--compacto" @onclick="() => AbrirPessoaAsync(u)">
+                                        Acessos<span class="so-leitor"> de @u.Nome</span>
+                                    </button>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    }
+    else if (_aba == Aba.Perfis && _perfis is not null)
+    {
+        <div class="secao" role="tabpanel">
+            <div class="barra-ferramentas">
+                <div class="filtros">
+                    <span class="select">
+                        <label class="so-leitor" for="p-perfil">Perfil</label>
+                        <select class="entrada entrada--compacta filtro" id="p-perfil" value="@_perfilEmEdicao?.Id" @onchange="EscolherPerfil">
+                            @foreach (var p in _perfis)
+                            {
+                                <option value="@p.Id">Perfil @p.Nome</option>
+                            }
+                        </select>
+                    </span>
+                </div>
+                <button type="button" class="botao botao--principal" @onclick="SalvarPerfilAsync"
+                        disabled="@(!_podeGerenciar || _ocupado || _perfilEmEdicao is null || _perfilEmEdicao.TodasAsPermissoes)">Salvar perfil</button>
+            </div>
+            @if (_perfilEmEdicao is not null)
+            {
+                <AvisoDaEntrada Texto="@(_perfilEmEdicao.TodasAsPermissoes
+                    ? "O perfil Gestor tem todas as permissões, inclusive as de módulos que ainda vão chegar. Ele não se altera: é a garantia de sempre haver quem destrave um acesso."
+                    : "Mudar o perfil vale para todos que o usam. Para uma pessoa só, use Acessos na aba Pessoas.")" />
+                <TabelaDePermissoes Catalogo="Catalogo" Marcadas="_marcadasDoPerfil" Base="null" SoLeitura="@(_perfilEmEdicao.TodasAsPermissoes || !_podeGerenciar)"
+                                    Legenda="@($"Permissões do perfil {_perfilEmEdicao.Nome}")" />
+            }
+        </div>
+    }
+    else if (_aba == Aba.Historico)
+    {
+        @if (_historico is null)
+        {
+            <div class="esqueleto" role="status" aria-label="Carregando histórico"></div>
+        }
+        else if (_historico.Count == 0)
+        {
+            <div class="vazio"><h2>Nada no histórico ainda</h2><p>Entradas e alterações de acesso aparecem aqui.</p></div>
+        }
+        else
+        {
+            <div class="tabela-caixa" role="tabpanel">
+                <div class="tabela-rolagem">
+                    <table class="tabela">
+                        <caption class="so-leitor">Histórico de acesso, do mais recente</caption>
+                        <thead><tr><th scope="col">Quando</th><th scope="col">O que</th><th scope="col">Conta</th><th scope="col">Quem fez</th><th scope="col">Detalhe</th></tr></thead>
+                        <tbody>
+                            @foreach (var h in _historico)
+                            {
+                                <tr>
+                                    <td class="sem-quebra">@Quando(h.Quando, "")</td>
+                                    <td>@TextoDoEvento(h.Tipo)</td>
+                                    <td>@h.Email</td>
+                                    <td>@(h.Autor ?? "—")</td>
+                                    <td>@h.Detalhe</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        }
+    }
+}
+
+@if (_pessoa is not null)
+{
+    <div class="sobreposto">
+        <button type="button" class="veu" tabindex="-1" aria-label="Fechar" @onclick="Fechar"></button>
+        <section class="lateral lateral--larga" role="dialog" aria-modal="true" aria-labelledby="pessoa-t" @onkeydown="FecharComEsc">
+            <header class="flutua__cab">
+                <div><h2 class="t-20" id="pessoa-t">Acessos de @_pessoa.Nome</h2><p>@_pessoa.Email</p></div>
+            </header>
+            <div class="flutua__corpo">
+                <AvisoDaEntrada Tom="erro" Texto="@_erroDoPainel" />
+                <div class="campo">
+                    <label class="rotulo" for="pe-perfil">Perfil</label>
+                    <span class="select">
+                        <select class="entrada" id="pe-perfil" value="@_perfilDaPessoa" @onchange="TrocarPerfilDaPessoa" aria-describedby="pe-perfil-dica" disabled="@(!_podeGerenciar)">
+                            @foreach (var p in _perfis ?? [])
+                            {
+                                <option value="@p.Id">@p.Nome</option>
+                            }
+                        </select>
+                    </span>
+                    <p class="dica" id="pe-perfil-dica">Trocar o perfil traz as permissões dele. Depois, ajuste uma a uma: o que difere do perfil fica marcado como ajustado.</p>
+                </div>
+                <TabelaDePermissoes Catalogo="Catalogo" Marcadas="_marcadasDaPessoa" Base="BaseDaPessoa" SoLeitura="@(!_podeGerenciar || PerfilDaPessoaTemTodas)"
+                                    Legenda="@($"Permissões de {_pessoa.Nome}")" />
+                <div class="secao">
+                    <div class="secao__cab"><h3 class="t-16">Outras ações</h3></div>
+                    <div class="linha linha--quebra g-8">
+                        <button type="button" class="botao botao--secundario" disabled="@(_ocupado || !_podeGerenciar)" @onclick="RedefinirSenhaAsync">Criar senha provisória</button>
+                        <button type="button" class="botao botao--secundario" disabled="@(_ocupado || !_podeGerenciar)" @onclick="EmitirCodigoAsync">Emitir código de recuperação</button>
+                        @if (_pessoa.BloqueadoAte is not null)
+                        {
+                            <button type="button" class="botao botao--secundario" disabled="@(_ocupado || !_podeGerenciar)" @onclick="DesbloquearAsync">Desbloquear</button>
+                        }
+                        @if (_pessoa.Ativo)
+                        {
+                            <button type="button" class="botao botao--perigo-texto" disabled="@(_ocupado || !_podeGerenciar || _pessoa.Id == UsuarioAtual.Id)"
+                                    title="@(_pessoa.Id == UsuarioAtual.Id ? "Você não pode desativar o seu próprio acesso." : null)" @onclick="() => _confirmarDesativar = true">Desativar acesso</button>
+                        }
+                        else
+                        {
+                            <button type="button" class="botao botao--secundario" disabled="@(_ocupado || !_podeGerenciar)" @onclick="ReativarAsync">Reativar acesso</button>
+                        }
+                    </div>
+                    <p class="dica">Senha provisória e código de recuperação aparecem uma vez, aqui. Passe à pessoa pessoalmente ou por telefone, nunca por e-mail ou mensagem.</p>
+                </div>
+            </div>
+            <footer class="flutua__pe">
+                <button type="button" class="botao botao--secundario" @onclick="Fechar">Cancelar</button>
+                <button type="button" class="botao botao--principal" disabled="@(_ocupado || !_podeGerenciar)" @onclick="SalvarAcessosAsync">Salvar acessos</button>
+            </footer>
+        </section>
+    </div>
+}
+
+@if (_confirmarDesativar && _pessoa is not null)
+{
+    <div class="sobreposto">
+        <button type="button" class="veu" tabindex="-1" aria-label="Voltar" @onclick="() => _confirmarDesativar = false"></button>
+        <section class="modal modal--dialogo" role="alertdialog" aria-modal="true" aria-labelledby="desativar-t">
+            <header class="flutua__cab"><div><h2 class="t-20" id="desativar-t">Desativar @_pessoa.Nome?</h2></div></header>
+            <div class="flutua__corpo"><p>A pessoa deixa de entrar na hora, em todos os aparelhos. Tudo o que ela lançou continua no sistema e no histórico, com o nome dela.</p></div>
+            <footer class="flutua__pe">
+                <button type="button" class="botao botao--secundario" @onclick="() => _confirmarDesativar = false">Voltar</button>
+                <button type="button" class="botao botao--perigo" disabled="@_ocupado" @onclick="DesativarAsync">Desativar</button>
+            </footer>
+        </section>
+    </div>
+}
+
+@if (_convite is not null)
+{
+    <div class="sobreposto">
+        <button type="button" class="veu" tabindex="-1" aria-label="Fechar" @onclick="() => _convite = null"></button>
+        <section class="lateral" role="dialog" aria-modal="true" aria-labelledby="convidar-t">
+            <header class="flutua__cab"><div><h2 class="t-20" id="convidar-t">Convidar pessoa</h2><p>Ela recebe uma senha provisória e, na primeira entrada, cria a sua e cadastra o aplicativo autenticador.</p></div></header>
+            <div class="flutua__corpo">
+                <AvisoDaEntrada Tom="erro" Texto="@_erroDoPainel" />
+                <div class="campo">
+                    <label class="rotulo" for="cv-n">Nome</label>
+                    <input class="entrada" type="text" id="cv-n" @bind="_convite.Nome" autocomplete="off" />
+                </div>
+                <div class="campo">
+                    <label class="rotulo" for="cv-e">E-mail</label>
+                    <input class="entrada" type="email" id="cv-e" @bind="_convite.Email" autocomplete="off" />
+                </div>
+                <div class="campo">
+                    <label class="rotulo" for="cv-p">Perfil de partida</label>
+                    <span class="select">
+                        <select class="entrada" id="cv-p" @bind="_convite.PerfilId" aria-describedby="cv-p-dica">
+                            @foreach (var p in _perfis ?? [])
+                            {
+                                <option value="@p.Id">@p.Nome</option>
+                            }
+                        </select>
+                    </span>
+                    <p class="dica" id="cv-p-dica">Os acessos podem ser ajustados depois, um a um.</p>
+                </div>
+                <AvisoDaEntrada Texto="Segundo fator obrigatório: código de 6 números de um aplicativo autenticador, cadastrado no primeiro acesso." />
+            </div>
+            <footer class="flutua__pe">
+                <button type="button" class="botao botao--secundario" @onclick="() => _convite = null">Cancelar</button>
+                <button type="button" class="botao botao--principal" disabled="@_ocupado" @onclick="CriarAsync">Criar acesso</button>
+            </footer>
+        </section>
+    </div>
+}
+
+@code {
+    private enum Aba { Pessoas, Perfis, Historico }
+
+    private sealed class Convite
+    {
+        public string Nome { get; set; } = string.Empty;
+
+        public string Email { get; set; } = string.Empty;
+
+        public Guid PerfilId { get; set; }
+    }
+
+    private Aba _aba = Aba.Pessoas;
+    private IReadOnlyList<LinhaDeUsuario>? _usuarios;
+    private IReadOnlyList<LinhaDePerfil>? _perfis;
+    private IReadOnlyList<LinhaDoHistorico>? _historico;
+    private string? _falha;
+    private string? _aviso;
+    private string? _tom;
+    private string? _segredo;
+    private string? _erroDoPainel;
+    private bool _ocupado;
+    private bool _podeGerenciar;
+    private bool _podeVerHistorico;
+
+    private LinhaDeUsuario? _pessoa;
+    private AcessosDoUsuario? _acessosDaPessoa;
+    private Guid _perfilDaPessoa;
+    private HashSet<string> _marcadasDaPessoa = new(StringComparer.Ordinal);
+    private bool _confirmarDesativar;
+
+    private LinhaDePerfil? _perfilEmEdicao;
+    private HashSet<string> _marcadasDoPerfil = new(StringComparer.Ordinal);
+
+    private Convite? _convite;
+
+    private IReadOnlySet<string>? BaseDaPessoa =>
+        _perfis?.FirstOrDefault(p => p.Id == _perfilDaPessoa)?.Permissoes.ToHashSet(StringComparer.Ordinal);
+
+    private bool PerfilDaPessoaTemTodas => _perfis?.FirstOrDefault(p => p.Id == _perfilDaPessoa)?.TodasAsPermissoes == true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _podeGerenciar = UsuarioAtual.Pode(PermissoesDoAcesso.Gerenciar);
+        _podeVerHistorico = UsuarioAtual.Pode(PermissoesDoAcesso.VerHistorico);
+        await CarregarAsync();
+    }
+
+    private async Task CarregarAsync()
+    {
+        _falha = null;
+        try
+        {
+            await using var escopo = Operacao.Abrir();
+            var servico = escopo.ServiceProvider.GetRequiredService<ServicoDeUsuarios>();
+            _usuarios = await servico.ListarAsync();
+            _perfis = await servico.PerfisAsync();
+        }
+        catch (AcessoNegadoException e)
+        {
+            _falha = e.Message;
+        }
+        catch (Exception e) when (e is InvalidOperationException or System.Data.Common.DbException or TimeoutException)
+        {
+            _falha = "Pode ser a conexão com o banco. Nada foi alterado. Tente de novo em instantes.";
+        }
+    }
+
+    private async Task<bool> ExecutarAsync(Func<ServicoDeUsuarios, Task<ResultadoDeAcesso>> acao, string sucesso, bool mantemPainel = false)
+    {
+        if (_ocupado)
+        {
+            return false;
+        }
+
+        _ocupado = true;
+        _erroDoPainel = null;
+        try
+        {
+            await using var escopo = Operacao.Abrir();
+            var resultado = await acao(escopo.ServiceProvider.GetRequiredService<ServicoDeUsuarios>());
+            if (!resultado.Ok)
+            {
+                _erroDoPainel = resultado.Frase;
+                return false;
+            }
+
+            (_aviso, _tom, _segredo) = (sucesso, "sucesso", resultado.SegredoParaMostrarUmaVez);
+            if (!mantemPainel)
+            {
+                Fechar();
+            }
+
+            await CarregarAsync();
+            return true;
+        }
+        finally
+        {
+            _ocupado = false;
+        }
+    }
+
+    private async Task AbrirPessoaAsync(LinhaDeUsuario pessoa)
+    {
+        _erroDoPainel = null;
+        await using var escopo = Operacao.Abrir();
+        _acessosDaPessoa = await escopo.ServiceProvider.GetRequiredService<ServicoDeUsuarios>().AcessosAsync(pessoa.Id);
+        if (_acessosDaPessoa is null)
+        {
+            (_aviso, _tom, _segredo) = ("Usuário não encontrado. A lista foi recarregada.", "atencao", null);
+            await CarregarAsync();
+            return;
+        }
+
+        _pessoa = pessoa;
+        _perfilDaPessoa = _acessosDaPessoa.PerfilId;
+        _marcadasDaPessoa = new HashSet<string>(_acessosDaPessoa.Efetivas, StringComparer.Ordinal);
+    }
+
+    private void TrocarPerfilDaPessoa(ChangeEventArgs e)
+    {
+        if (Guid.TryParse(e.Value?.ToString(), out var id) && _perfis?.FirstOrDefault(p => p.Id == id) is { } perfil)
+        {
+            _perfilDaPessoa = id;
+            _marcadasDaPessoa = new HashSet<string>(perfil.Permissoes, StringComparer.Ordinal);
+        }
+    }
+
+    private Task SalvarAcessosAsync() =>
+        ExecutarAsync(s => s.DefinirAcessosAsync(_pessoa!.Id, _perfilDaPessoa, _marcadasDaPessoa),
+            $"Acessos de {_pessoa!.Nome} salvos. Valem a partir da próxima tela que a pessoa abrir.");
+
+    private Task RedefinirSenhaAsync() =>
+        ExecutarAsync(s => s.RedefinirSenhaAsync(_pessoa!.Id),
+            $"Senha provisória de {_pessoa!.Nome} (aparece só agora; vale 72 h; as sessões abertas dela caíram):");
+
+    private Task EmitirCodigoAsync() =>
+        ExecutarAsync(s => s.EmitirCodigoDeRecuperacaoAsync(_pessoa!.Id),
+            $"Código de recuperação de {_pessoa!.Nome} (aparece só agora; vale 24 h e uma entrada; depois ela cadastra o aplicativo de novo):");
+
+    private Task DesbloquearAsync() => ExecutarAsync(s => s.DesbloquearAsync(_pessoa!.Id), $"{_pessoa!.Nome} desbloqueado.");
+
+    private Task ReativarAsync() => ExecutarAsync(s => s.ReativarAsync(_pessoa!.Id), $"Acesso de {_pessoa!.Nome} reativado.");
+
+    private async Task DesativarAsync()
+    {
+        var nome = _pessoa!.Nome;
+        if (!await ExecutarAsync(s => s.DesativarAsync(_pessoa!.Id), $"{nome} desativado. Ele deixou de entrar em todos os aparelhos."))
+        {
+            _confirmarDesativar = false;
+        }
+    }
+
+    private void AbrirConvite()
+    {
+        _erroDoPainel = null;
+        _convite = new Convite { PerfilId = _perfis?.FirstOrDefault(p => p.Partida == PerfilDePartida.Faturamento)?.Id ?? _perfis?.FirstOrDefault()?.Id ?? Guid.Empty };
+    }
+
+    private async Task CriarAsync()
+    {
+        var convite = _convite!;
+        if (await ExecutarAsync(s => s.CriarAsync(convite.Nome, convite.Email, convite.PerfilId),
+                $"Acesso criado para {convite.Nome.Trim()}. Senha provisória (aparece só agora; passe pessoalmente ou por telefone; vale 72 h):", mantemPainel: true))
+        {
+            _convite = null;
+        }
+    }
+
+    private void AbrirPerfis()
+    {
+        _aba = Aba.Perfis;
+        if (_perfilEmEdicao is null && _perfis?.FirstOrDefault(p => !p.TodasAsPermissoes) is { } primeiro)
+        {
+            _perfilEmEdicao = primeiro;
+            _marcadasDoPerfil = new HashSet<string>(primeiro.Permissoes, StringComparer.Ordinal);
+        }
+    }
+
+    private void EscolherPerfil(ChangeEventArgs e)
+    {
+        if (Guid.TryParse(e.Value?.ToString(), out var id) && _perfis?.FirstOrDefault(p => p.Id == id) is { } perfil)
+        {
+            _perfilEmEdicao = perfil;
+            _marcadasDoPerfil = new HashSet<string>(perfil.Permissoes, StringComparer.Ordinal);
+        }
+    }
+
+    private async Task SalvarPerfilAsync()
+    {
+        var perfil = _perfilEmEdicao!;
+        if (await ExecutarAsync(s => s.DefinirPermissoesDoPerfilAsync(perfil.Id, _marcadasDoPerfil),
+                $"Perfil {perfil.Nome} salvo. Vale para todos que o usam, a partir da próxima tela.", mantemPainel: true))
+        {
+            _perfilEmEdicao = _perfis?.FirstOrDefault(p => p.Id == perfil.Id);
+        }
+        else
+        {
+            (_aviso, _tom, _segredo) = (_erroDoPainel, "erro", null);
+        }
+    }
+
+    private async Task AbrirHistoricoAsync()
+    {
+        _aba = Aba.Historico;
+        _historico = null;
+        try
+        {
+            await using var escopo = Operacao.Abrir();
+            _historico = await escopo.ServiceProvider.GetRequiredService<ServicoDeUsuarios>().HistoricoAsync();
+        }
+        catch (AcessoNegadoException e)
+        {
+            (_aviso, _tom, _segredo, _historico) = (e.Message, "erro", null, []);
+        }
+    }
+
+    private void Fechar()
+    {
+        _pessoa = null;
+        _acessosDaPessoa = null;
+        _confirmarDesativar = false;
+    }
+
+    private void FecharComEsc(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape")
+        {
+            Fechar();
+        }
+    }
+
+    private static string Iniciais(string nome) =>
+        string.Concat(nome.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(p => char.ToUpperInvariant(p[0])));
+
+    private string Hora(DateTimeOffset quando) => quando.ToOffset(Relogio.Agora.Offset).ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+
+    private string Quando(DateTimeOffset? quando, string nunca)
+    {
+        if (quando is not { } q)
+        {
+            return nunca;
+        }
+
+        var local = q.ToOffset(Relogio.Agora.Offset);
+        var dias = Relogio.Hoje.DayNumber - DateOnly.FromDateTime(local.DateTime).DayNumber;
+        var hora = local.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+        return dias switch
+        {
+            0 => $"hoje, {hora}",
+            1 => $"ontem, {hora}",
+            _ => local.ToString("dd/MM/yyyy HH:mm", System.Globalization.CultureInfo.InvariantCulture),
+        };
+    }
+
+    private static string TextoDoEvento(TipoDeEventoDeAcesso tipo) => tipo switch
+    {
+        TipoDeEventoDeAcesso.SenhaRecusada => "Senha recusada",
+        TipoDeEventoDeAcesso.ContaBloqueada => "Acesso bloqueado",
+        TipoDeEventoDeAcesso.EntradaDeContaBloqueada => "Tentativa durante bloqueio",
+        TipoDeEventoDeAcesso.CodigoRecusado => "Código recusado",
+        TipoDeEventoDeAcesso.Entrou => "Entrou",
+        TipoDeEventoDeAcesso.EntrouComCodigoDeRecuperacao => "Entrou com código de recuperação",
+        TipoDeEventoDeAcesso.EntrouEmComputadorConfiavel => "Entrou em computador confiável",
+        TipoDeEventoDeAcesso.Saiu => "Saiu",
+        TipoDeEventoDeAcesso.SaiuDeTodasAsSessoes => "Saiu de todas as sessões",
+        TipoDeEventoDeAcesso.SenhaTrocada => "Trocou a senha",
+        TipoDeEventoDeAcesso.SegundoFatorCadastrado => "Cadastrou o aplicativo",
+        TipoDeEventoDeAcesso.SegundoFatorZerado => "Aplicativo zerado",
+        TipoDeEventoDeAcesso.UsuarioCriado => "Usuário criado",
+        TipoDeEventoDeAcesso.AcessosAlterados => "Acessos alterados",
+        TipoDeEventoDeAcesso.UsuarioDesativado => "Usuário desativado",
+        TipoDeEventoDeAcesso.UsuarioReativado => "Usuário reativado",
+        TipoDeEventoDeAcesso.Desbloqueado => "Desbloqueado",
+        TipoDeEventoDeAcesso.CodigoDeRecuperacaoEmitido => "Código de recuperação emitido",
+        TipoDeEventoDeAcesso.RedefinicaoPedida => "Pediu senha nova por e-mail",
+        TipoDeEventoDeAcesso.SenhaRedefinida => "Criou senha nova por e-mail",
+        TipoDeEventoDeAcesso.SenhaProvisoriaDefinida => "Senha provisória criada",
+        TipoDeEventoDeAcesso.PrimeiroGestorCriado => "Primeiro gestor criado",
+        TipoDeEventoDeAcesso.PerfilAlterado => "Perfil alterado",
+        TipoDeEventoDeAcesso.PermissoesNovasIncorporadas => "Permissões novas de módulo",
+        TipoDeEventoDeAcesso.EntradaDeContaInativa => "Tentativa de acesso desativado",
+        _ => tipo.ToString(),
+    };
+}

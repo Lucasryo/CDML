@@ -1,0 +1,86 @@
+@page "/entrar/recuperacao"
+@layout LayoutDaEntrada
+@attribute [AllowAnonymous]
+@attribute [EnableRateLimiting(RegistroDoAcesso.LimiteDaEntrada)]
+@inherits PaginaDaEntrada
+@inject ServicoDeEntrada Entrada
+
+<PageTitle>Recuperar o acesso · CDML</PageTitle>
+
+<form method="post" @formname="recuperacao" @onsubmit="EnviarAsync" class="entrar__caixa" aria-label="Recuperar o acesso" novalidate>
+    <AntiforgeryToken />
+    <MarcaDaEntrada Passo="2" />
+    <div>
+        <h1>Entrar sem o aplicativo</h1>
+        <p class="suave">Use um dos códigos de recuperação que você guardou ao cadastrar o aplicativo, ou o código que o gestor emitiu para você. Depois, você cadastra o aplicativo de novo.</p>
+    </div>
+
+    <AvisoDaEntrada Tom="erro">
+        @if (_recusa is not null)
+        {
+            @_recusa <a href="/entrar" data-enhance-nav="false">Voltar ao começo</a>
+        }
+    </AvisoDaEntrada>
+
+    <div class="@(_erro is null ? "campo" : "campo campo--erro")">
+        <label class="rotulo" for="e-rec">Código de recuperação</label>
+        <input class="entrada" type="text" id="e-rec" name="Dados.Codigo" autocomplete="off" autocapitalize="none" spellcheck="false"
+               aria-invalid="@(_erro is null ? null : "true")" aria-describedby="@(_erro is null ? "e-rec-dica" : "e-rec-erro")" autofocus />
+        @if (_erro is null)
+        {
+            <p class="dica" id="e-rec-dica">Dez letras e números, como abcde-23456. Cada código vale uma vez.</p>
+        }
+        <ErroDoCampo Id="e-rec-erro" Texto="@_erro" />
+    </div>
+    <button type="submit" class="botao botao--principal botao--toque botao--largo">Continuar</button>
+    <div class="linha entre">
+        <a href="/entrar/codigo" data-enhance-nav="false">Voltar ao código do aplicativo</a>
+    </div>
+    <p class="t-12 suave">Sem nenhum código? Peça ao gestor da clínica um código de recuperação. Ele vale 24 horas.</p>
+</form>
+
+@code {
+    [SupplyParameterFromForm(FormName = "recuperacao")]
+    public DadosDaRecuperacao Dados { get; set; } = new();
+
+    private EntradaPendente? _pendente;
+    private string? _erro;
+    private string? _recusa;
+
+    protected override async Task OnInitializedAsync() => _pendente = await ExigirEtapaAsync(EtapaDaEntrada.PedirCodigo);
+
+    private async Task EnviarAsync()
+    {
+        if (_pendente is null)
+        {
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(Dados.Codigo))
+        {
+            _erro = "Digite o código de recuperação.";
+            return;
+        }
+
+        var resultado = await Entrada.UsarCodigoDeRecuperacaoAsync(_pendente.UsuarioId, Dados.Codigo, Origem);
+        switch (resultado.Etapa)
+        {
+            case EtapaDaEntrada.CadastrarSegundoFator:
+                await EntradaEmAndamento.MarcarAsync(Http, _pendente.UsuarioId, EtapaDaEntrada.CadastrarSegundoFator);
+                IrPara(EntradaEmAndamento.Rota(EtapaDaEntrada.CadastrarSegundoFator));
+                break;
+            case EtapaDaEntrada.PedirCodigo:
+                _erro = resultado.Frase;
+                break;
+            default:
+                await EntradaEmAndamento.EncerrarAsync(Http);
+                _recusa = resultado.Frase;
+                break;
+        }
+    }
+
+    public sealed class DadosDaRecuperacao
+    {
+        public string? Codigo { get; set; }
+    }
+}

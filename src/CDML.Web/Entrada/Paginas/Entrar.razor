@@ -1,0 +1,95 @@
+@page "/entrar"
+@layout LayoutDaEntrada
+@attribute [AllowAnonymous]
+@attribute [EnableRateLimiting(RegistroDoAcesso.LimiteDaEntrada)]
+@inherits PaginaDaEntrada
+@inject ServicoDeEntrada Entrada
+@inject ComputadorConfiavel Confiavel
+
+<PageTitle>Entrar · CDML</PageTitle>
+
+<form method="post" @formname="entrar" @onsubmit="EnviarAsync" class="entrar__caixa" aria-label="Entrar" novalidate>
+    <AntiforgeryToken />
+    <MarcaDaEntrada Passo="1" />
+    <div>
+        <h1>Entrar</h1>
+        <p class="suave">Passo 1 de 2: e-mail e senha.</p>
+    </div>
+
+    <AvisoDaEntrada Texto="@_aviso" Tom="@_tomDoAviso" />
+
+    <div class="campo">
+        <label class="rotulo" for="e-email">E-mail</label>
+        <input class="entrada" type="email" id="e-email" name="Dados.Email" value="@Dados.Email" autocomplete="username" required autofocus />
+    </div>
+    <div class="campo">
+        <label class="rotulo" for="e-senha">Senha</label>
+        <input class="entrada" type="password" id="e-senha" name="Dados.Senha" autocomplete="current-password" required />
+    </div>
+    <div class="linha entre">
+        <label class="marca"><input type="checkbox" data-mostrar-senha="#e-senha" />Mostrar senha</label>
+        <a href="/entrar/esqueci" data-enhance-nav="false">Esqueci a senha</a>
+    </div>
+    <button type="submit" class="botao botao--principal botao--toque botao--largo">Continuar</button>
+    <p class="t-12 suave">O segundo fator é obrigatório para todos os usuários.</p>
+</form>
+
+@code {
+    [SupplyParameterFromForm(FormName = "entrar")]
+    public DadosDeEntrada Dados { get; set; } = new();
+
+    [SupplyParameterFromQuery(Name = "saiu")] public string? Saiu { get; set; }
+
+    [SupplyParameterFromQuery(Name = "venceu")] public string? Venceu { get; set; }
+
+    private string? _aviso;
+    private string? _tomDoAviso;
+
+    protected override void OnInitialized()
+    {
+        if (!EhEnvio && Http.User.Identity?.IsAuthenticated == true)
+        {
+            IrPara("/");
+            return;
+        }
+
+        (_aviso, _tomDoAviso) = (Saiu, Venceu) switch
+        {
+            ("todas", _) => ("Você saiu de todas as sessões, em todos os aparelhos.", "sucesso"),
+            ({ }, _) => ("Você saiu. Até logo.", "sucesso"),
+            (_, { }) => (ServicoDeEntrada.FraseDeEntradaVencida, "atencao"),
+            _ => (null, null),
+        };
+    }
+
+    private async Task EnviarAsync()
+    {
+        var resultado = await Entrada.ConferirSenhaAsync(Dados.Email ?? string.Empty, Dados.Senha ?? string.Empty, Origem);
+        if (resultado.Etapa == EtapaDaEntrada.Recusada || resultado.UsuarioId is not { } id)
+        {
+            (_aviso, _tomDoAviso) = (resultado.Frase, "erro");
+            return;
+        }
+
+        if (resultado.Etapa == EtapaDaEntrada.PedirCodigo && Confiavel.Ler(Http, id) is { } carimbo)
+        {
+            var direta = await Entrada.EntrarEmComputadorConfiavelAsync(id, carimbo, Origem);
+            if (direta.Etapa == EtapaDaEntrada.Concluida && direta.Quem is { } quem)
+            {
+                await EntradaEmAndamento.AbrirSessaoAsync(Http, quem);
+                IrPara("/");
+                return;
+            }
+        }
+
+        await EntradaEmAndamento.MarcarAsync(Http, id, resultado.Etapa);
+        IrPara(EntradaEmAndamento.Rota(resultado.Etapa));
+    }
+
+    public sealed class DadosDeEntrada
+    {
+        public string? Email { get; set; }
+
+        public string? Senha { get; set; }
+    }
+}

@@ -1,0 +1,93 @@
+@page "/entrar/codigo"
+@layout LayoutDaEntrada
+@attribute [AllowAnonymous]
+@attribute [EnableRateLimiting(RegistroDoAcesso.LimiteDaEntrada)]
+@inherits PaginaDaEntrada
+@inject ServicoDeEntrada Entrada
+@inject ComputadorConfiavel Confiavel
+
+<PageTitle>Segundo fator · CDML</PageTitle>
+
+<form method="post" @formname="codigo" @onsubmit="EnviarAsync" class="entrar__caixa" aria-label="Segundo fator" novalidate>
+    <AntiforgeryToken />
+    <MarcaDaEntrada Passo="2" />
+    <div>
+        <h1>Confirme que é você</h1>
+        <p class="suave">Passo 2 de 2: digite o código de 6 números do seu aplicativo autenticador.</p>
+    </div>
+
+    <AvisoDaEntrada Texto="@_recusa" Tom="erro">
+        @if (_recusa is not null)
+        {
+            @_recusa <a href="/entrar" data-enhance-nav="false">Voltar ao começo</a>
+        }
+    </AvisoDaEntrada>
+
+    <div class="@(_erro is null ? "campo" : "campo campo--erro")">
+        <label class="rotulo" for="e-cod">Código</label>
+        <input class="entrada entrada--codigo" type="text" id="e-cod" name="Dados.Codigo" inputmode="numeric" autocomplete="one-time-code"
+               maxlength="9" value="@Dados.Codigo" aria-invalid="@(_erro is null ? null : "true")" aria-describedby="@(_erro is null ? null : "e-cod-erro")" autofocus />
+        <ErroDoCampo Id="e-cod-erro" Texto="@_erro" />
+    </div>
+    <label class="marca"><input type="checkbox" name="Dados.Confiar" value="true" checked="@Dados.Confiar" />Confiar neste computador por 30 dias</label>
+    <button type="submit" class="botao botao--principal botao--toque botao--largo">Entrar</button>
+    <div class="linha entre">
+        <a href="/entrar" data-enhance-nav="false">Voltar</a>
+        <a href="/entrar/recuperacao" data-enhance-nav="false">Perdi o acesso ao aplicativo</a>
+    </div>
+    <p class="t-12 suave">O segundo fator é obrigatório para todos os usuários. Sem o aplicativo, use um código de recuperação ou peça um ao gestor.</p>
+</form>
+
+@code {
+    [SupplyParameterFromForm(FormName = "codigo")]
+    public DadosDoCodigo Dados { get; set; } = new();
+
+    private EntradaPendente? _pendente;
+    private string? _erro;
+    private string? _recusa;
+
+    protected override async Task OnInitializedAsync() => _pendente = await ExigirEtapaAsync(EtapaDaEntrada.PedirCodigo);
+
+    private async Task EnviarAsync()
+    {
+        if (_pendente is null)
+        {
+            return;
+        }
+
+        _erro = ServicoDeEntrada.ConferirFormatoDoCodigo(Dados.Codigo);
+        if (_erro is not null)
+        {
+            return;
+        }
+
+        var resultado = await Entrada.ConferirCodigoAsync(_pendente.UsuarioId, Dados.Codigo!, Origem);
+        switch (resultado.Etapa)
+        {
+            case EtapaDaEntrada.Concluida when resultado.Quem is { } quem:
+                await EntradaEmAndamento.AbrirSessaoAsync(Http, quem);
+                if (Dados.Confiar)
+                {
+                    Confiavel.Marcar(Http, quem.Id, quem.CarimboDeSeguranca);
+                }
+
+                IrPara("/");
+                break;
+            case EtapaDaEntrada.PedirCodigo:
+                _erro = resultado.Frase;
+                Dados.Codigo = null;
+                break;
+            default:
+                await EntradaEmAndamento.EncerrarAsync(Http);
+                _recusa = resultado.Frase;
+                break;
+        }
+    }
+
+    public sealed class DadosDoCodigo
+    {
+        public string? Codigo { get; set; }
+
+        public bool Confiar { get; set; }
+    }
+}

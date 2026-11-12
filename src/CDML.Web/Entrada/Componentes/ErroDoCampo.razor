@@ -1,0 +1,13 @@
+@* A frase de erro junto do campo (design: erro-msg com o ícone de x). *@
+@if (!string.IsNullOrEmpty(Texto))
+{
+    <p class="erro-msg" id="@Id" role="alert">
+        <svg class="icone" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5" /><path d="m5.5 5.5 5 5m0-5-5 5" /></svg>
+        <span>@Texto</span>
+    </p>
+}
+
+@code {
+    [Parameter, EditorRequired] public string Id { get; set; } = string.Empty;
+    [Parameter] public string? Texto { get; set; }
+}

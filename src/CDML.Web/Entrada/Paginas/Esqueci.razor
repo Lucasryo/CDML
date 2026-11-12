@@ -1,0 +1,61 @@
+@page "/entrar/esqueci"
+@layout LayoutDaEntrada
+@attribute [AllowAnonymous]
+@attribute [EnableRateLimiting(RegistroDoAcesso.LimiteDaEntrada)]
+@inherits PaginaDaEntrada
+@inject ServicoDeEntrada Entrada
+@inject CDML.Aplicacao.Portas.IEnvioDeEmail Email
+
+<PageTitle>Esqueci a senha · CDML</PageTitle>
+
+<form method="post" @formname="esqueci" @onsubmit="EnviarAsync" class="entrar__caixa" aria-label="Esqueci a senha" novalidate>
+    <AntiforgeryToken />
+    <MarcaDaEntrada />
+    <div>
+        <h1>Esqueci a senha</h1>
+        <p class="suave">@(Email.Configurado ? "Mandamos para o seu e-mail um endereço para criar uma senha nova." : "Quem cria uma senha nova para você é o gestor da clínica.")</p>
+    </div>
+
+    @if (!Email.Configurado || _desfecho == DesfechoDoPedidoDeRedefinicao.EmailNaoConfigurado)
+    {
+        <AvisoDaEntrada Texto="Esta instalação não envia e-mail. Peça ao gestor da clínica uma senha provisória: na próxima entrada você troca por uma sua." />
+    }
+    else if (_desfecho == DesfechoDoPedidoDeRedefinicao.Aceito)
+    {
+        <AvisoDaEntrada Tom="sucesso" Texto="Se o e-mail estiver cadastrado, a mensagem chega em alguns minutos. O endereço vale 30 minutos e uma vez. Confira também a caixa de spam." />
+    }
+    else
+    {
+        @if (_desfecho == DesfechoDoPedidoDeRedefinicao.FalhaNoEnvio)
+        {
+            <AvisoDaEntrada Tom="erro" Texto="Não consegui enviar o e-mail agora. Tente de novo em alguns minutos ou peça ao gestor uma senha provisória." />
+        }
+
+        <div class="campo">
+            <label class="rotulo" for="e-email">E-mail</label>
+            <input class="entrada" type="email" id="e-email" name="Dados.Email" autocomplete="username" required autofocus />
+        </div>
+        <button type="submit" class="botao botao--principal botao--toque botao--largo">Enviar</button>
+    }
+    <div class="linha entre">
+        <a href="/entrar" data-enhance-nav="false">Voltar para a entrada</a>
+    </div>
+</form>
+
+@code {
+    [SupplyParameterFromForm(FormName = "esqueci")]
+    public DadosDoPedido Dados { get; set; } = new();
+
+    private DesfechoDoPedidoDeRedefinicao? _desfecho;
+
+    private async Task EnviarAsync()
+    {
+        var raiz = $"{Http.Request.Scheme}://{Http.Request.Host}";
+        _desfecho = await Entrada.PedirRedefinicaoAsync(Dados.Email ?? string.Empty, token => $"{raiz}/entrar/redefinir/{token}", Origem);
+    }
+
+    public sealed class DadosDoPedido
+    {
+        public string? Email { get; set; }
+    }
+}

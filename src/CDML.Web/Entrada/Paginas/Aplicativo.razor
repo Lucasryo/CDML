@@ -1,0 +1,146 @@
+@page "/entrar/aplicativo"
+@layout LayoutDaEntrada
+@attribute [AllowAnonymous]
+@attribute [EnableRateLimiting(RegistroDoAcesso.LimiteDaEntrada)]
+@inherits PaginaDaEntrada
+@inject ServicoDeEntrada Entrada
+
+<PageTitle>Cadastrar o aplicativo · CDML</PageTitle>
+
+@if (_codigos is not null)
+{
+    <section class="entrar__caixa" aria-labelledby="t-codigos">
+        <MarcaDaEntrada Passo="3" De="3" />
+        <div>
+            <h1 id="t-codigos">Guarde os códigos de recuperação</h1>
+            <p class="suave">Aplicativo cadastrado. Se um dia você perder o celular, cada código abaixo vale uma entrada. Eles aparecem só agora.</p>
+        </div>
+        <ol class="lista-verificacao" aria-label="Códigos de recuperação">
+            @foreach (var codigo in _codigos)
+            {
+                <li><code class="linha-digitavel">@codigo</code></li>
+            }
+        </ol>
+        <a class="botao botao--secundario botao--largo" download="codigos-de-recuperacao-cdml.txt" href="@ArquivoDosCodigos()">Baixar como arquivo de texto</a>
+        <AvisoDaEntrada Tom="atencao" Texto="Guarde fora do computador da clínica: num gerenciador de senhas ou impresso, em lugar seguro." />
+        <a class="botao botao--principal botao--toque botao--largo" href="/" data-enhance-nav="false">Já guardei, continuar</a>
+    </section>
+}
+else
+{
+    <form method="post" @formname="aplicativo" @onsubmit="EnviarAsync" class="entrar__caixa" aria-label="Cadastrar o aplicativo autenticador" novalidate>
+        <AntiforgeryToken />
+        <MarcaDaEntrada Passo="2" De="3" />
+        <div>
+            <h1>Cadastre o aplicativo autenticador</h1>
+            <p class="suave">Obrigatório para todos. A cada entrada, além da senha, o sistema pede o código que o aplicativo mostra no seu celular.</p>
+        </div>
+
+        <AvisoDaEntrada Tom="erro">
+            @if (_recusa is not null)
+            {
+                @_recusa <a href="/entrar" data-enhance-nav="false">Voltar ao começo</a>
+            }
+        </AvisoDaEntrada>
+
+        <ol class="pilha g-8">
+            <li>1. Instale um aplicativo autenticador no celular (Google Authenticator, Microsoft Authenticator ou outro).</li>
+            <li>2. No aplicativo, escolha adicionar conta e leia o código abaixo com a câmera.</li>
+            <li>3. Digite o código de 6 números que aparecer.</li>
+        </ol>
+        @if (_novo is not null)
+        {
+            <div class="centro">@((MarkupString)Qr.Svg(_novo.EnderecoParaAplicativo))</div>
+            <div class="campo">
+                <span class="rotulo" id="t-chave">Sem câmera? Digite esta chave no aplicativo</span>
+                <div class="copia-cola"><code aria-labelledby="t-chave">@Agrupar(_novo.SegredoBase32)</code></div>
+            </div>
+        }
+        <div class="@(_erro is null ? "campo" : "campo campo--erro")">
+            <label class="rotulo" for="e-cod">Código do aplicativo</label>
+            <input class="entrada entrada--codigo" type="text" id="e-cod" name="Dados.Codigo" inputmode="numeric" autocomplete="one-time-code" maxlength="9"
+                   aria-invalid="@(_erro is null ? null : "true")" aria-describedby="@(_erro is null ? null : "e-cod-erro")" />
+            <ErroDoCampo Id="e-cod-erro" Texto="@_erro" />
+        </div>
+        <button type="submit" class="botao botao--principal botao--toque botao--largo">Confirmar e entrar</button>
+    </form>
+}
+
+@code {
+    [SupplyParameterFromForm(FormName = "aplicativo")]
+    public DadosDoAplicativo Dados { get; set; } = new();
+
+    private EntradaPendente? _pendente;
+    private NovoSegundoFator? _novo;
+    private IReadOnlyList<string>? _codigos;
+    private string? _erro;
+    private string? _recusa;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _pendente = await ExigirEtapaAsync(EtapaDaEntrada.CadastrarSegundoFator);
+        if (_pendente is null)
+        {
+            return;
+        }
+
+        // O segredo é sorteado uma vez e viaja no cookie cifrado da entrada até a pessoa provar o primeiro código.
+        _novo = _pendente.SegredoPendente is { } segredo
+            ? await Entrada.SegundoFatorPendenteAsync(_pendente.UsuarioId, segredo)
+            : await Entrada.NovoSegundoFatorAsync(_pendente.UsuarioId);
+        if (_novo is null)
+        {
+            await EntradaEmAndamento.EncerrarAsync(Http);
+            IrPara("/entrar?venceu=1");
+            return;
+        }
+
+        if (_pendente.SegredoPendente is null)
+        {
+            await EntradaEmAndamento.MarcarAsync(Http, _pendente.UsuarioId, EtapaDaEntrada.CadastrarSegundoFator, _novo.SegredoBase32);
+        }
+    }
+
+    private async Task EnviarAsync()
+    {
+        if (_pendente is null || _novo is null)
+        {
+            return;
+        }
+
+        _erro = ServicoDeEntrada.ConferirFormatoDoCodigo(Dados.Codigo);
+        if (_erro is not null)
+        {
+            return;
+        }
+
+        var resultado = await Entrada.ConfirmarSegundoFatorAsync(_pendente.UsuarioId, _novo.SegredoBase32, Dados.Codigo!, Origem);
+        switch (resultado.Entrada.Etapa)
+        {
+            case EtapaDaEntrada.Concluida when resultado.Entrada.Quem is { } quem:
+                await EntradaEmAndamento.AbrirSessaoAsync(Http, quem);
+                _codigos = resultado.CodigosDeRecuperacao;
+                break;
+            case EtapaDaEntrada.CadastrarSegundoFator:
+                _erro = resultado.Entrada.Frase;
+                break;
+            default:
+                await EntradaEmAndamento.EncerrarAsync(Http);
+                _recusa = resultado.Entrada.Frase;
+                _novo = null;
+                break;
+        }
+    }
+
+    private string ArquivoDosCodigos() =>
+        "data:text/plain;charset=utf-8," + Uri.EscapeDataString(
+            "Códigos de recuperação do CDML. Cada um vale uma entrada sem o aplicativo.\n\n" + string.Join("\n", _codigos ?? []) + "\n");
+
+    private static string Agrupar(string chave) =>
+        string.Join(' ', Enumerable.Range(0, (chave.Length + 3) / 4).Select(i => chave.Substring(i * 4, Math.Min(4, chave.Length - i * 4))));
+
+    public sealed class DadosDoAplicativo
+    {
+        public string? Codigo { get; set; }
+    }
+}

@@ -1,0 +1,16 @@
+@* Um aviso no alto da caixa (design: aviso, aviso--erro, aviso--sucesso). *@
+@if (!string.IsNullOrEmpty(Texto) || ChildContent is not null)
+{
+    <div class="@($"aviso {(string.IsNullOrEmpty(Tom) ? "" : "aviso--" + Tom)}".Trim())" role="@(Tom == "erro" ? "alert" : "status")">
+        <div class="aviso__texto">@if (ChildContent is not null) { @ChildContent } else { @Texto }</div>
+    </div>
+}
+
+@code {
+    [Parameter] public string? Texto { get; set; }
+
+    /// <summary>"erro", "atencao", "sucesso" ou vazio (informação).</summary>
+    [Parameter] public string? Tom { get; set; }
+
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}
