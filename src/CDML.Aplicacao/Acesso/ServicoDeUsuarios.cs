@@ -143,7 +143,7 @@ public sealed class ServicoDeUsuarios(
             return ResultadoDeAcesso.Recusa("A clínica ficaria sem ninguém que gerencie acessos. Dê essa permissão a outra pessoa antes.");
         }
 
-        var antes = $"{usuario.PermissoesExtras.Count} extra(s), {usuario.PermissoesRetiradas.Count} retirada(s)";
+        var antes = $"{CDML.Aplicacao.Financeiro.Plural.Contagem(usuario.PermissoesExtras.Count, "extra", "extras")}, {CDML.Aplicacao.Financeiro.Plural.Contagem(usuario.PermissoesRetiradas.Count, "retirada", "retiradas")}";
         var perfilAntes = usuario.PerfilId;
         usuario.DefinirAcessos(perfil.Id, extras, retiradas);
         Registrar(usuario, TipoDeEventoDeAcesso.AcessosAlterados,
