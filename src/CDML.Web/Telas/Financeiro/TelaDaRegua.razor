@@ -212,7 +212,7 @@ else
                         <div class="pilha g-16" data-historico>
                             <div class="pilha g-4"><h2 class="t-20">@d.Nome</h2><p class="suave">@d.Parcelas parcelas · @d.DiasDeAtraso dias de atraso · faixa @d.Faixa</p></div>
                             <div class="indicador"><span class="indicador__rotulo">Em aberto</span><span class="indicador__valor"><Valor Quantia="d.Valor" Tamanho="grande" /></span></div>
-                            @if (d.PausadaAte is { } pa) {<Aviso Tipo="info">Cobrança pausada até @Formato.Data(pa)@(d.MotivoDaPausa is not null ? $": {d.MotivoDaPausa}" : ""). Próxima etapa prevista: @(d.ProximaEtapa ?? "nenhuma")@(d.ProximaEtapaEm is { } pe ? $", em {Formato.Data(pe)}" : "").</Aviso>}
+                            @if (d.PausadaAte is { } pa) {<Aviso Tipo="info">Cobrança pausada até @Formato.Data(pa)@(d.MotivoDaPausa is not null ? $": {d.MotivoDaPausa}" : ""). Próxima etapa prevista: @((d.ProximaEtapa ?? "nenhuma").TrimEnd('.'))@(d.ProximaEtapaEm is { } pe ? $", em {Formato.Data(pe)}" : "").</Aviso>}
                             @if (d.PediuParaNaoReceber) {<Aviso Tipo="atencao">Pediu para não receber mensagens. A régua não envia nada a esta pessoa; as etapas viram avisos para a equipe.</Aviso>}
                             @if (_historico?.DevedorId == d.Id)
                             {
