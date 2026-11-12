@@ -1,0 +1,13 @@
+@* Filtro compacto em lista suspensa, para a barra de ferramentas da tabela. *@
+<span class="select"><label class="so-leitor" for="@Id">@Rotulo</label><select class="entrada entrada--compacta filtro" id="@Id"
+    @onchange="e => ValorChanged.InvokeAsync(e.Value?.ToString() ?? string.Empty)">
+    @foreach (var o in Opcoes) {<option value="@o.Valor" selected="@(o.Valor == Valor)">@o.Rotulo</option>}
+</select><Icone Nome="seta" /></span>
+
+@code {
+    [Parameter, EditorRequired] public string Rotulo { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public string Id { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public IReadOnlyList<Opcao> Opcoes { get; set; } = [];
+    [Parameter] public string Valor { get; set; } = string.Empty;
+    [Parameter] public EventCallback<string> ValorChanged { get; set; }
+}

@@ -1,0 +1,54 @@
+@* O que flutua sobre a tela: painel lateral (lateral, lateral lateral--larga) e modal (modal, modal modal--largo, modal modal--dialogo).
+   Esc e o véu fecham (menos o diálogo de confirmação, que exige escolha); o foco vai ao primeiro campo e volta ao sair. *@
+@inject IJSRuntime JS
+@if (Aberto)
+{
+    <div class="sobreposto" @onkeydown="TeclaAsync">
+        @if (!EhDialogo) {<button type="button" class="veu" tabindex="-1" aria-label="Fechar" @onclick="FecharAsync"></button>}
+        else {<div class="veu"></div>}
+        <section class="@Tipo" role="@(EhDialogo ? "alertdialog" : "dialog")" aria-modal="true" aria-labelledby="@(Id)-t" @ref="_caixa" data-flutuante="@Id">
+            <header class="flutua__cab">
+                <div><h2 class="t-20" id="@(Id)-t">@Titulo</h2>@if (Subtitulo is not null) {<p>@Subtitulo</p>}</div>
+                @if (!EhDialogo) {<Botao Tipo="icone" Icone="fechar" RotuloAcessivel="Fechar" Dica="Fechar (Esc)" OnClick="FecharAsync" />}
+            </header>
+            <div class="flutua__corpo">@ChildContent</div>
+            @if (Rodape is not null) {<footer class="flutua__pe">@Rodape</footer>}
+        </section>
+    </div>
+}
+
+@code {
+    [Parameter] public bool Aberto { get; set; }
+    [Parameter] public EventCallback OnFechar { get; set; }
+    [Parameter, EditorRequired] public string Titulo { get; set; } = string.Empty;
+    [Parameter] public string? Subtitulo { get; set; }
+    [Parameter] public string Tipo { get; set; } = "lateral";
+    [Parameter] public string Id { get; set; } = "flutuante";
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public RenderFragment? Rodape { get; set; }
+
+    private ElementReference _caixa;
+    private bool _estavaAberto;
+    private bool EhDialogo => Tipo.Contains("dialogo", StringComparison.Ordinal);
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (Aberto && !_estavaAberto)
+        {
+            try { await JS.InvokeVoidAsync("cdml.abrirFlutuante", _caixa); }
+            catch (JSDisconnectedException) { }
+            catch (InvalidOperationException) { }
+        }
+        else if (!Aberto && _estavaAberto)
+        {
+            try { await JS.InvokeVoidAsync("cdml.devolverFoco"); }
+            catch (JSDisconnectedException) { }
+            catch (InvalidOperationException) { }
+        }
+        _estavaAberto = Aberto;
+    }
+
+    private Task FecharAsync() => OnFechar.InvokeAsync();
+
+    private Task TeclaAsync(KeyboardEventArgs e) => e.Key == "Escape" && !EhDialogo ? FecharAsync() : Task.CompletedTask;
+}

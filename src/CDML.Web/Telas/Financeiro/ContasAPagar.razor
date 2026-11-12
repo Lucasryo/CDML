@@ -1,0 +1,359 @@
+@page "/pagar"
+@inject IContasAPagar Servico
+@inject ICadastros Cadastros
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject Notificacoes Notificacoes
+@inject Dialogos Dialogos
+@inject ILogger<ContasAPagar> Log
+@* Contas a pagar: lançar (com parcelas e leitura de boleto), aprovar, pagar; e as recorrentes, na mesma porta. *@
+
+<PageTitle>Contas a pagar · CDML</PageTitle>
+<CabecalhoDaPagina Titulo="Contas a pagar" Serve="Fornecedores, impostos, repasses e despesas fixas. A conta fica em aberto até o pagamento ser registrado.">
+    <Acoes>
+        @if (_aba == "recorrentes")
+        {
+            <Botao Tipo="principal" Icone="mais" OnClick="AbrirRecorrenteAsync" data-acao="nova-recorrente">Nova conta recorrente</Botao>
+        }
+        else
+        {
+            <Botao Tipo="principal" Icone="mais" OnClick="AbrirLancarAsync" data-acao="lancar">Lançar conta</Botao>
+        }
+    </Acoes>
+</CabecalhoDaPagina>
+
+<Abas Itens="_abas" Ativa="@_aba" AtivaChanged="TrocarAbaAsync" Rotulo="Visões de contas a pagar" />
+
+@if (_aba == "recorrentes")
+{
+    @switch (_recorrentes.Estado)
+    {
+        case EstadoDaLeitura.Carregando:
+            <p class="so-leitor" role="status">Carregando as contas recorrentes…</p><div class="cartao"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+            break;
+        case EstadoDaLeitura.Falha:
+            <FalhaAoCarregar Titulo="Falha ao carregar as contas recorrentes" Texto="A lista não foi carregada. Nenhuma conta foi alterada." OnTentarDeNovo="CarregarRecorrentesAsync" Quando="_recorrentes.FalhouEm" />
+            break;
+        case EstadoDaLeitura.Vazio:
+            <EstadoVazio Titulo="Nenhuma conta recorrente" Texto="Aluguel, internet e honorários que se repetem entram aqui uma vez e são lançados sozinhos todo mês.">
+                <Acoes><Botao Tipo="principal" Icone="mais" OnClick="AbrirRecorrenteAsync">Nova conta recorrente</Botao></Acoes>
+            </EstadoVazio>
+            break;
+        default:
+            <TabelaExtrato TItem="ContaRecorrente" Itens="_recorrentes.Dado!" Chave="r => r.Id" Legenda="Contas recorrentes">
+                <Cabecalho><th scope="col">Credor</th><th scope="col" class="col-larga">Categoria</th><th scope="col">Vencimento</th><th scope="col">Próximo lançamento</th><th scope="col">Situação</th><th scope="col" class="num">Valor</th><th scope="col" class="col-acao"><span class="so-leitor">Ações</span></th></Cabecalho>
+                <Linha Context="r">
+                    <td><Celula Sub="@r.Descricao">@r.Credor</Celula></td>
+                    <td class="col-larga">@r.Categoria</td>
+                    <td>@(r.Frequencia switch { FrequenciaDaRecorrencia.Mensal => "todo dia", FrequenciaDaRecorrencia.Trimestral => "a cada 3 meses, dia", _ => "todo ano, dia" }) <span class="num">@r.DiaDoVencimento</span></td>
+                    <td class="num">@(r.Ativa ? Formato.Data(r.ProximoLancamento) : "–")</td>
+                    <td><Selo Texto="@(r.Ativa ? "Ativa" : "Pausada")" Tipo="@(r.Ativa ? "sucesso" : "")" /></td>
+                    <td class="num"><Valor Quantia="-r.Valor" /></td>
+                    <td class="col-acao"><Botao Tipo="texto" Compacto="true" OnClick="() => PausarAsync(r)">@(r.Ativa ? "Pausar" : "Reativar")</Botao></td>
+                </Linha>
+                <Total><td colspan="5">Por mês, das ativas</td><td class="num"><Valor Quantia="-_recorrentes.Dado!.Where(r => r.Ativa && r.Frequencia == FrequenciaDaRecorrencia.Mensal).Sum(r => r.Valor)" Tamanho="medio" /></td><td></td></Total>
+            </TabelaExtrato>
+            break;
+    }
+}
+else
+{
+    @switch (_leitura.Estado)
+    {
+        case EstadoDaLeitura.Carregando when _leitura.Dado is null:
+            <p class="so-leitor" role="status">Carregando as contas a pagar…</p>
+            <FaixaDeIndicadores>@foreach (var r in new[] { "Vence hoje", "Vencido", "A pagar no mês", "Pago no mês" }) {<Indicador Rotulo="@r"><Esqueleto Tamanho="valor" /></Indicador>}</FaixaDeIndicadores>
+            <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+            break;
+        case EstadoDaLeitura.Falha:
+            <FalhaAoCarregar Titulo="Falha ao carregar as contas a pagar" Texto="A lista não foi carregada. Nenhuma conta foi alterada." OnTentarDeNovo="CarregarAsync" Quando="_leitura.FalhouEm" />
+            break;
+        default:
+            var l = _leitura.Dado!;
+            var i = l.Indicadores;
+            <FaixaDeIndicadores>
+                <Indicador Rotulo="Vence hoje" Indice="0" Apoio="@($"{i.ContasHoje} contas")"><Valor Quantia="i.VenceHoje" Contar="true" /></Indicador>
+                <Indicador Rotulo="Vencido" Indice="1" Apoio="@($"{i.ContasVencidas} contas" + (i.VencidaMaisAntiga is { } a ? $" · mais antiga: {Formato.DataCurta(a)}" : ""))">
+                    <span class="cor-erro"><Valor Quantia="i.Vencido" /></span>
+                </Indicador>
+                <Indicador Rotulo="A pagar no mês" Indice="2" Apoio="em aberto, pelo vencimento"><Valor Quantia="i.APagarNoMes" Contar="true" /></Indicador>
+                <Indicador Rotulo="Pago no mês" Indice="3" Apoio="pela data do pagamento"><Valor Quantia="i.PagoNoMes" Contar="true" /></Indicador>
+            </FaixaDeIndicadores>
+            @if (i.AguardandoAprovacao > 0 && _situacao != SituacaoDaConta.AguardandoAprovacao)
+            {
+                <Aviso Tipo="atencao">
+                    <ChildContent><strong>@i.AguardandoAprovacao @(i.AguardandoAprovacao == 1 ? "conta aguarda" : "contas aguardam") aprovação</strong> antes de poder ser paga.</ChildContent>
+                    <Acao><Botao Tipo="texto" Compacto="true" OnClick="() => FiltrarAsync(SituacaoDaConta.AguardandoAprovacao)">Ver</Botao></Acao>
+                </Aviso>
+            }
+            if (l.Contagens.Todas == 0)
+            {
+                <EstadoVazio Titulo="Nenhuma conta a pagar" Texto="Lance as contas em aberto: boleto, nota de fornecedor, imposto ou repasse.">
+                    <Acoes><Botao Tipo="principal" Icone="mais" OnClick="AbrirLancarAsync">Lançar conta</Botao></Acoes>
+                </EstadoVazio>
+                break;
+            }
+            <TabelaExtrato TItem="ContaAPagar" Itens="l.Itens" Chave="c => c.Id" Legenda="Contas a pagar, por vencimento">
+                <Ferramentas>
+                    <div class="barra-ferramentas"><div class="filtros"><Busca Rotulo="Buscar credor ou descrição" Id="cp-busca" Valor="@_busca" ValorChanged="BuscarAsync" /></div></div>
+                    <div class="filtros" role="group" aria-label="Situação">
+                        <Filtro Texto="Em aberto" Contagem="l.Contagens.EmAberto" Ativo="_situacao == SituacaoDaConta.EmAberto" OnClick="() => FiltrarAsync(SituacaoDaConta.EmAberto)" />
+                        <Filtro Texto="Vencidas" Contagem="l.Contagens.Vencidas" Ativo="_situacao == SituacaoDaConta.Vencida" OnClick="() => FiltrarAsync(SituacaoDaConta.Vencida)" />
+                        <Filtro Texto="Aguardando aprovação" Contagem="l.Contagens.AguardandoAprovacao" Ativo="_situacao == SituacaoDaConta.AguardandoAprovacao" OnClick="() => FiltrarAsync(SituacaoDaConta.AguardandoAprovacao)" />
+                        <Filtro Texto="Pagas" Contagem="l.Contagens.Pagas" Ativo="_situacao == SituacaoDaConta.Paga" OnClick="() => FiltrarAsync(SituacaoDaConta.Paga)" />
+                        <Filtro Texto="Todas" Contagem="l.Contagens.Todas" Ativo="_situacao is null" OnClick="() => FiltrarAsync(null)" />
+                    </div>
+                </Ferramentas>
+                <Cabecalho><th scope="col">Vencimento</th><th scope="col">Credor</th><th scope="col" class="col-larga">Categoria</th><th scope="col" class="col-media">Parcela</th><th scope="col">Situação</th><th scope="col" class="num">Valor</th><th scope="col" class="col-acao"><span class="so-leitor">Ação</span></th></Cabecalho>
+                <Linha Context="c">
+                    <td><Celula Sub="@Formato.Data(c.Vencimento)"><span class="data-relativa">@Formato.DataRelativa(c.Vencimento, Relogio.Hoje)</span></Celula></td>
+                    <td><Celula Sub="@c.Descricao">@c.Credor</Celula></td>
+                    <td class="col-larga">@c.Categoria</td>
+                    <td class="col-media">@c.Parcela</td>
+                    <td><Selo Texto="@Rotulos.De(c.Situacao)" Tipo="@Rotulos.TipoDe(c.Situacao)" Mudou="c.Id == _mudou" /></td>
+                    <td class="num"><Valor Quantia="-c.Valor" /></td>
+                    <td class="col-acao">
+                        @if (c.Situacao == SituacaoDaConta.AguardandoAprovacao) {<Botao Tipo="texto" Compacto="true" OnClick="() => AprovarAsync(c)" data-acao="aprovar">Aprovar</Botao>}
+                        else if (c.Situacao is not SituacaoDaConta.Paga and not SituacaoDaConta.Estornada) {<Botao Tipo="texto" Compacto="true" OnClick="() => AbrirPagar(c)" data-acao="pagar">Pagar</Botao>}
+                    </td>
+                </Linha>
+                <Total><td colspan="5">Total desta lista (@l.Itens.Count contas)</td><td class="num"><Valor Quantia="-l.TotalDosItens" Tamanho="medio" /></td><td></td></Total>
+            </TabelaExtrato>
+            @if (l.Itens.Count == 0)
+            {
+                <EstadoVazio Titulo="Nenhuma conta encontrada" Texto="Revise a busca ou o filtro de situação."><Acoes><Botao OnClick="LimparAsync">Limpar busca e filtros</Botao></Acoes></EstadoVazio>
+            }
+            break;
+    }
+}
+
+@* ---------- Lançar conta (com parcelas e leitura de boleto) ---------- *@
+<Flutuante Aberto="_lancar" OnFechar="() => _lancar = false" Id="lancar" Tipo="lateral lateral--larga" Titulo="Lançar conta a pagar" Subtitulo="A conta fica em aberto até o pagamento ser registrado.">
+    <ChildContent>
+        @if (_rLancar is { Ok: false } r) {<Aviso Tipo="erro"><strong>@r.Mensagem</strong></Aviso>}
+        <CampoTexto Rotulo="Linha digitável do boleto" Id="l-boleto" @bind-Valor="_boleto" Opcional="true" Numerico="true" Exemplo="Cole os 47 números" Dica="Preenche valor e vencimento; confira antes de lançar." data-foco />
+        <div class="linha g-8"><Botao Compacto="true" OnClick="LerBoleto" Desabilitado="string.IsNullOrWhiteSpace(_boleto)" data-acao="ler-boleto">Ler o boleto</Botao></div>
+        @if (_boletoLido is { Valido: false } bl) {<Aviso Tipo="atencao">@bl.Motivo</Aviso>}
+        @if (_boletoLido is { Valido: true } bv) {<Aviso Tipo="sucesso">Boleto lido: @(bv.Banco)@(bv.Valor is { } bvv ? $", {Formato.Dinheiro(bvv)}" : "")@(bv.Vencimento is { } bvd ? $", vence {Formato.Data(bvd)}" : ""). Confira abaixo.</Aviso>}
+        <CampoSelecao Rotulo="Credor" Id="l-credor" Opcoes="_credores" @bind-Valor="_lCredor" Erro="@_rLancar?.Erro(nameof(ComandoDeConta.CredorId))" Dica="Não está na lista? Cadastre em Configuração, Cadastros." />
+        <CampoTexto Rotulo="Descrição" Id="l-desc" @bind-Valor="_lDescricao" Exemplo="Manutenção anual do autoclave" Erro="@_rLancar?.Erro(nameof(ComandoDeConta.Descricao))" />
+        <div class="grade grade--2">
+            <CampoSelecao Rotulo="Categoria" Id="l-cat" Opcoes="_categorias" @bind-Valor="_lCategoria" Dica="Do plano de contas da clínica." Erro="@_rLancar?.Erro(nameof(ComandoDeConta.CategoriaId))" />
+            <CampoSelecao Rotulo="Centro de custo" Id="l-centro" Opcoes="_centros" @bind-Valor="_lCentro" Opcional="true" />
+        </div>
+        <div class="grade grade--3">
+            <CampoDinheiro Rotulo="Valor total" Id="l-valor" Valor="_lValor" ValorChanged="v => { _lValor = v; Parcelar(); }" Erro="@_rLancar?.Erro(nameof(ComandoDeConta.ValorTotal))" />
+            <CampoSelecao Rotulo="Em quantas vezes" Id="l-vezes" Opcoes="Vezes" Valor="@_lVezes.ToString(Formato.PtBr)" ValorChanged="v => { _lVezes = int.TryParse(v, out var n) ? n : 1; Parcelar(); }" />
+            <CampoData Rotulo="Primeiro vencimento" Id="l-venc" Valor="_lVencimento" ValorChanged="d => { _lVencimento = d; Parcelar(); }" Erro="@_rLancar?.Erro(nameof(ComandoDeConta.Parcelas))" />
+        </div>
+        <CampoTexto Rotulo="Número do documento" Id="l-doc" @bind-Valor="_lDocumento" Opcional="true" Dica="Nota ou boleto, se houver." />
+        @if (_parcelas.Count > 1)
+        {
+            <div class="tabela-caixa"><div class="tabela-rolagem"><table class="tabela tabela--compacta"><caption class="so-leitor">Parcelas</caption>
+                <thead><tr><th scope="col">Parcela</th><th scope="col">Vencimento</th><th scope="col" class="num">Valor</th></tr></thead>
+                <tbody>@foreach (var p in _parcelas) {<tr><td>@p.Numero de @_parcelas.Count</td><td class="num">@Formato.Data(p.Vencimento)</td><td class="num"><Valor Quantia="p.Valor" /></td></tr>}</tbody>
+                <tfoot><tr><td colspan="2">Soma das parcelas</td><td class="num"><Valor Quantia="_parcelas.Sum(p => p.Valor)" Tamanho="medio" /></td></tr></tfoot>
+            </table></div></div>
+            <p class="dica">A diferença de arredondamento vai na primeira parcela; a soma é sempre igual ao total.</p>
+        }
+    </ChildContent>
+    <Rodape>
+        <Botao OnClick="() => _lancar = false">Cancelar</Botao>
+        <Botao Tipo="principal" OnClick="LancarAsync" data-acao="confirmar-lancar">@(_parcelas.Count > 1 ? $"Lançar {_parcelas.Count} parcelas" : "Lançar conta")</Botao>
+    </Rodape>
+</Flutuante>
+
+@* ---------- Registrar pagamento ---------- *@
+<Flutuante Aberto="_pagar is not null" OnFechar="() => _pagar = null" Id="pagar" Titulo="Registrar pagamento" Subtitulo="@(_pagar is null ? null : $"{_pagar.Credor} · {_pagar.Descricao} · vence em {Formato.Data(_pagar.Vencimento)}")">
+    <ChildContent>
+        @if (_pagar is { } c)
+        {
+            @if (_rPagar is { Ok: false } r) {<Aviso Tipo="erro"><strong>@r.Mensagem</strong></Aviso>}
+            @if (c.Situacao == SituacaoDaConta.Vencida) {<Aviso Tipo="atencao">Vencida em @Formato.Data(c.Vencimento). Informe juros ou multa, se houver.</Aviso>}
+            <div class="grade grade--2">
+                <CampoDinheiro Rotulo="Juros e multa" Id="p-juros" @bind-Valor="_juros" Opcional="true" data-foco />
+                <CampoDinheiro Rotulo="Desconto" Id="p-desc" @bind-Valor="_desconto" Opcional="true" Erro="@_rPagar?.Erro(nameof(ComandoDePagamento.Desconto))" />
+            </div>
+            <dl class="dados"><dt>Valor da conta</dt><dd><Valor Quantia="c.Valor" /></dd>
+                @if (_juros is > 0) {<dt>Juros e multa</dt><dd><Valor Quantia="_juros.Value" /></dd>}
+                @if (_desconto is > 0) {<dt>Desconto</dt><dd><Valor Quantia="-_desconto.Value" /></dd>}
+                <dt class="total">Total pago</dt><dd class="total"><Valor Quantia="TotalPago" Tamanho="medio" /></dd></dl>
+            <div class="grade grade--2">
+                <CampoData Rotulo="Data do pagamento" Id="p-data" @bind-Valor="_pData" Erro="@_rPagar?.Erro(nameof(ComandoDePagamento.Data))" />
+                <CampoSelecao Rotulo="Forma" Id="p-forma" Opcoes="Rotulos.Formas" @bind-Valor="_pForma" Erro="@_rPagar?.Erro(nameof(ComandoDePagamento.Forma))" />
+            </div>
+            <CampoSelecao Rotulo="Saiu de qual conta" Id="p-conta" Opcoes="_contas" @bind-Valor="_pConta" Erro="@_rPagar?.Erro(nameof(ComandoDePagamento.ContaFinanceiraId))" />
+        }
+    </ChildContent>
+    <Rodape>
+        <Botao OnClick="() => _pagar = null">Cancelar</Botao>
+        <Botao Tipo="principal" OnClick="PagarAsync" data-acao="confirmar-pagar">Registrar @Formato.Dinheiro(TotalPago)</Botao>
+    </Rodape>
+</Flutuante>
+
+@* ---------- Nova conta recorrente ---------- *@
+<Flutuante Aberto="_recorrente" OnFechar="() => _recorrente = false" Id="recorrente" Titulo="Nova conta recorrente" Subtitulo="Lançada sozinha a cada período, em aberto, para conferência e pagamento.">
+    <ChildContent>
+        @if (_rRecorrente is { Ok: false } r) {<Aviso Tipo="erro"><strong>@r.Mensagem</strong></Aviso>}
+        <CampoSelecao Rotulo="Credor" Id="r-credor" Opcoes="_credores" @bind-Valor="_rCredor" Erro="@_rRecorrente?.Erro(nameof(ComandoDeRecorrente.CredorId))" data-foco />
+        <CampoTexto Rotulo="Descrição" Id="r-desc" @bind-Valor="_rDescricao" Exemplo="Aluguel da sala" Erro="@_rRecorrente?.Erro(nameof(ComandoDeRecorrente.Descricao))" />
+        <CampoSelecao Rotulo="Categoria" Id="r-cat" Opcoes="_categorias" @bind-Valor="_rCategoria" Erro="@_rRecorrente?.Erro(nameof(ComandoDeRecorrente.CategoriaId))" />
+        <div class="grade grade--3">
+            <CampoDinheiro Rotulo="Valor" Id="r-valor" @bind-Valor="_rValor" Erro="@_rRecorrente?.Erro(nameof(ComandoDeRecorrente.Valor))" />
+            <CampoTexto Rotulo="Dia do vencimento" Id="r-dia" @bind-Valor="_rDia" Numerico="true" Maximo="2" Erro="@_rRecorrente?.Erro(nameof(ComandoDeRecorrente.DiaDoVencimento))" />
+            <CampoSelecao Rotulo="Repete" Id="r-freq" Opcoes="Frequencias" @bind-Valor="_rFrequencia" />
+        </div>
+    </ChildContent>
+    <Rodape>
+        <Botao OnClick="() => _recorrente = false">Cancelar</Botao>
+        <Botao Tipo="principal" OnClick="CriarRecorrenteAsync" data-acao="confirmar-recorrente">Criar conta recorrente</Botao>
+    </Rodape>
+</Flutuante>
+
+@code {
+    [SupplyParameterFromQuery(Name = "acao")] public string? Acao { get; set; }
+    [SupplyParameterFromQuery(Name = "situacao")] public string? SituacaoNaUrl { get; set; }
+
+    private static readonly IReadOnlyList<Opcao> Vezes = new[] { 1, 2, 3, 4, 5, 6, 10, 12 }.Select(n => new Opcao(n.ToString(Formato.PtBr), n == 1 ? "À vista" : $"{n} vezes")).ToList();
+    private static readonly IReadOnlyList<Opcao> Frequencias = [new(nameof(FrequenciaDaRecorrencia.Mensal), "Todo mês"), new(nameof(FrequenciaDaRecorrencia.Trimestral), "A cada 3 meses"), new(nameof(FrequenciaDaRecorrencia.Anual), "Todo ano")];
+
+    private readonly Leitura<ListaDeContas> _leitura = new();
+    private readonly Leitura<IReadOnlyList<ContaRecorrente>> _recorrentes = new();
+    private List<Aba> _abas = [new("contas", "Contas"), new("recorrentes", "Recorrentes")];
+    private string _aba = "contas";
+    private string _busca = string.Empty;
+    private SituacaoDaConta? _situacao = SituacaoDaConta.EmAberto;
+    private Guid? _mudou;
+
+    private List<Opcao> _credores = [], _categorias = [], _centros = [], _contas = [];
+
+    private bool _lancar;
+    private string? _boleto, _lCredor, _lDescricao, _lCategoria, _lCentro, _lDocumento;
+    private BoletoLido? _boletoLido;
+    private decimal? _lValor;
+    private int _lVezes = 1;
+    private DateOnly? _lVencimento;
+    private IReadOnlyList<ParcelaProposta> _parcelas = [];
+    private ResultadoDaAcao? _rLancar;
+
+    private ContaAPagar? _pagar;
+    private decimal? _juros, _desconto;
+    private DateOnly? _pData;
+    private string? _pForma, _pConta;
+    private ResultadoDaAcao? _rPagar;
+
+    private bool _recorrente;
+    private string? _rCredor, _rDescricao, _rCategoria, _rDia, _rFrequencia = nameof(FrequenciaDaRecorrencia.Mensal);
+    private decimal? _rValor;
+    private ResultadoDaAcao? _rRecorrente;
+
+    private decimal TotalPago => (_pagar?.Valor ?? 0) + (_juros ?? 0) - (_desconto ?? 0);
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (SituacaoNaUrl == "aprovacao") _situacao = SituacaoDaConta.AguardandoAprovacao;
+        await CarregarAsync();
+        if (Acao == "lancar") await AbrirLancarAsync();
+    }
+
+    private Task CarregarAsync() => _leitura.CarregarAsync(ct => Servico.ListarAsync(new(_busca.Trim(), _situacao, null, null), ct), null,
+        () => Relogio.Agora, ex => Log.LogError(ex, "Contas a pagar: leitura falhou"));
+
+    private Task CarregarRecorrentesAsync() => _recorrentes.CarregarAsync(ct => Servico.RecorrentesAsync(ct), r => r.Count == 0,
+        () => Relogio.Agora, ex => Log.LogError(ex, "Contas recorrentes: leitura falhou"));
+
+    private async Task TrocarAbaAsync(string aba)
+    {
+        _aba = aba;
+        if (aba == "recorrentes") await CarregarRecorrentesAsync(); else await CarregarAsync();
+    }
+
+    private Task BuscarAsync(string termo) { _busca = termo; return CarregarAsync(); }
+    private Task FiltrarAsync(SituacaoDaConta? s) { _situacao = s; return CarregarAsync(); }
+    private Task LimparAsync() { _busca = string.Empty; _situacao = null; return CarregarAsync(); }
+
+    private async Task CarregarListasAsync()
+    {
+        _credores = (await Cadastros.ContrapartesAsync(string.Empty)).Where(c => c.Ativa && c.Papel != PapelDaContraparte.Cliente).Select(c => new Opcao(c.Id.ToString(), c.Nome)).ToList();
+        _categorias = (await Cadastros.CategoriasAsync()).Where(c => c.Ativa && c.Tipo == TipoDeCategoria.Despesa).Select(c => new Opcao(c.Id.ToString(), $"{c.Grupo} · {c.Nome}")).ToList();
+        _centros = (await Cadastros.CentrosAsync()).Where(c => c.Ativo).Select(c => new Opcao(c.Id.ToString(), c.Nome)).ToList();
+        _contas = (await Cadastros.ContasAsync()).Where(c => c.Ativa).Select(c => new Opcao(c.Id.ToString(), c.Nome)).ToList();
+    }
+
+    private async Task AbrirLancarAsync()
+    {
+        await CarregarListasAsync();
+        _boleto = _lCredor = _lDescricao = _lCategoria = _lCentro = _lDocumento = null;
+        _boletoLido = null; _lValor = null; _lVezes = 1; _lVencimento = null; _parcelas = []; _rLancar = null;
+        _lancar = true;
+    }
+
+    private void LerBoleto()
+    {
+        _boletoLido = Servico.LerBoleto(_boleto ?? string.Empty);
+        if (!_boletoLido.Valido) return;
+        if (_boletoLido.Valor is { } v) _lValor = v;
+        if (_boletoLido.Vencimento is { } d) _lVencimento = d;
+        Parcelar();
+    }
+
+    private void Parcelar() => _parcelas = _lValor is > 0 && _lVencimento is { } d ? Servico.DividirEmParcelas(_lValor.Value, _lVezes, d) : [];
+
+    private async Task LancarAsync()
+    {
+        _rLancar = await Servico.LancarAsync(new(Guid.TryParse(_lCredor, out var cr) ? cr : null, _lDescricao, Guid.TryParse(_lCategoria, out var ca) ? ca : null,
+            Guid.TryParse(_lCentro, out var ce) ? ce : null, _lDocumento, _boleto, _lValor, _parcelas));
+        if (!_rLancar.Ok) return;
+        Notificacoes.Sucesso(_rLancar.Mensagem);
+        _lancar = false;
+        await CarregarAsync();
+    }
+
+    private async Task AbrirPagar(ContaAPagar c)
+    {
+        if (_contas.Count == 0) await CarregarListasAsync();
+        _pagar = c; _juros = null; _desconto = null; _pData = Relogio.Hoje; _pForma = null; _pConta = null; _rPagar = null;
+    }
+
+    private async Task PagarAsync()
+    {
+        if (_pagar is null) return;
+        _rPagar = await Servico.PagarAsync(new(_pagar.Id, _juros, _desconto, _pData, Enum.TryParse<FormaDePagamento>(_pForma, out var f) ? f : null, Guid.TryParse(_pConta, out var c) ? c : null));
+        if (!_rPagar.Ok) return;
+        Notificacoes.Sucesso(_rPagar.Mensagem);
+        _mudou = _pagar.Id;
+        _pagar = null;
+        await CarregarAsync();
+    }
+
+    private async Task AprovarAsync(ContaAPagar c)
+    {
+        if (!await Dialogos.ConfirmarAsync("Aprovar conta", $"Aprovar {Formato.Dinheiro(c.Valor)} para {c.Credor} ({c.Descricao})? Depois de aprovada, ela pode ser paga.", "Aprovar")) return;
+        var r = await Servico.AprovarAsync(c.Id);
+        if (r.Ok) { Notificacoes.Sucesso(r.Mensagem); _mudou = c.Id; await CarregarAsync(); }
+        else Notificacoes.Erro(r.Mensagem);
+    }
+
+    private async Task AbrirRecorrenteAsync()
+    {
+        await CarregarListasAsync();
+        _rCredor = _rDescricao = _rCategoria = _rDia = null; _rValor = null; _rRecorrente = null; _rFrequencia = nameof(FrequenciaDaRecorrencia.Mensal);
+        _recorrente = true;
+    }
+
+    private async Task CriarRecorrenteAsync()
+    {
+        _rRecorrente = await Servico.CriarRecorrenteAsync(new(Guid.TryParse(_rCredor, out var cr) ? cr : null, _rDescricao, Guid.TryParse(_rCategoria, out var ca) ? ca : null,
+            _rValor, int.TryParse(_rDia, out var d) ? d : null, Enum.TryParse<FrequenciaDaRecorrencia>(_rFrequencia, out var f) ? f : null));
+        if (!_rRecorrente.Ok) return;
+        Notificacoes.Sucesso(_rRecorrente.Mensagem);
+        _recorrente = false;
+        await CarregarRecorrentesAsync();
+    }
+
+    private async Task PausarAsync(ContaRecorrente r)
+    {
+        var res = await Servico.PausarRecorrenteAsync(r.Id, r.Ativa);
+        if (res.Ok) Notificacoes.Sucesso(res.Mensagem); else Notificacoes.Erro(res.Mensagem);
+        await CarregarRecorrentesAsync();
+    }
+}

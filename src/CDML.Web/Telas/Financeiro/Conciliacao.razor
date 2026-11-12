@@ -1,0 +1,325 @@
+@page "/conciliacao"
+@using CDML.Aplicacao.Portas
+@inject IConciliacao Servico
+@inject ICadastros Cadastros
+@inject IRelogio Relogio
+@inject Notificacoes Notificacoes
+@inject ILogger<Conciliacao> Log
+@* Conciliação bancária: extrato do banco e lançamentos do sistema lado a lado; o motor sugere, a pessoa confirma. *@
+
+<PageTitle>Conciliação · CDML</PageTitle>
+<CabecalhoDaPagina Titulo="Conciliação bancária" Serve="@($"Comparação entre o extrato do banco e os lançamentos do sistema{(_leitura.Dado is { } d ? $". {d.NomeDaConta}" : "")}.")">
+    <Acoes>
+        <FiltroDeLista Rotulo="Conta" Id="cc-conta" Opcoes="_contas" Valor="@(_conta?.ToString() ?? "")" ValorChanged="TrocarContaAsync" />
+        <Botao Tipo="@(_leitura.Dado is { Sugeridas: > 0 } ? "secundario" : "principal")" Icone="enviar" OnClick="AbrirImportar" data-acao="importar">Importar extrato</Botao>
+        @if (_leitura.Dado is { Sugeridas: > 0 } s)
+        {
+            <Botao Tipo="principal" Icone="check" OnClick="ConfirmarSugeridasAsync" data-acao="confirmar-sugeridas">Confirmar as @s.Sugeridas sugeridas</Botao>
+        }
+    </Acoes>
+</CabecalhoDaPagina>
+
+@switch (_leitura.Estado)
+{
+    case EstadoDaLeitura.Carregando when _leitura.Dado is null:
+        <p class="so-leitor" role="status">Lendo o extrato…</p>
+        <FaixaDeIndicadores>@foreach (var r in new[] { "Linhas do extrato", "Saldo no extrato", "Saldo pelo sistema", "Diferença a explicar" }) {<Indicador Rotulo="@r"><Esqueleto Tamanho="valor" /></Indicador>}</FaixaDeIndicadores>
+        <ul class="pares" data-estado="carregando">@for (var k = 0; k < 4; k++) {<li class="par"><div class="par__lado"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="curto" /></div><div class="par__meio"><Esqueleto Tamanho="curto" /></div><div class="par__lado"><Esqueleto Tamanho="longo" /><Esqueleto /></div></li>}</ul>
+        break;
+    case EstadoDaLeitura.Falha:
+        <FalhaAoCarregar Titulo="Falha ao carregar a conciliação" Texto="O extrato não foi lido. Nenhuma linha foi conciliada ou alterada." OnTentarDeNovo="CarregarAsync" Quando="_leitura.FalhouEm" />
+        break;
+    default:
+        var p = _leitura.Dado;
+        if (p is null || p.Linhas == 0)
+        {
+            <EstadoVazio Titulo="Nenhum extrato importado nesta conta" Texto="Baixe o extrato em OFX no site do banco (ou a planilha) e importe aqui. As linhas aparecem em prévia antes de gravar; o sistema sugere os pares para conferência.">
+                <Acoes><Botao Tipo="principal" Icone="enviar" OnClick="AbrirImportar">Importar extrato</Botao></Acoes>
+            </EstadoVazio>
+            break;
+        }
+        <FaixaDeIndicadores>
+            <Indicador Rotulo="Linhas do extrato" Indice="0" Apoio="@($"{p.Conciliadas} conciliadas · {p.Sugeridas} sugeridas · {p.SemPar} sem par")"><span class="num">@p.Linhas</span></Indicador>
+            <Indicador Rotulo="@($"Saldo no extrato{(p.DataDoSaldo is { } ds ? $" em {Formato.DataCurta(ds)}" : "")}")" Indice="1" Apoio="como o banco informou"><Valor Quantia="p.SaldoNoExtrato" /></Indicador>
+            <Indicador Rotulo="Saldo pelo sistema" Indice="2" Apoio="pelos lançamentos"><Valor Quantia="p.SaldoPeloSistema" /></Indicador>
+            <Indicador Rotulo="Diferença a explicar" Indice="3" Apoio="some quando tudo tiver par">
+                @if (p.Diferenca == 0) {<Valor Quantia="0" />} else {<span class="cor-erro"><Valor Quantia="p.Diferenca" /></span>}
+            </Indicador>
+        </FaixaDeIndicadores>
+        <div class="filtros" role="group" aria-label="Situação">
+            <Filtro Texto="A resolver" Contagem="p.Sugeridas + p.SemPar" Ativo='_filtro == "resolver"' OnClick='() => _filtro = "resolver"' />
+            <Filtro Texto="Sugeridas" Contagem="p.Sugeridas" Ativo='_filtro == "sugeridas"' OnClick='() => _filtro = "sugeridas"' />
+            <Filtro Texto="Sem par" Contagem="p.SemPar" Ativo='_filtro == "sem"' OnClick='() => _filtro = "sem"' />
+            <Filtro Texto="Conciliadas" Contagem="p.Conciliadas" Ativo='_filtro == "conciliadas"' OnClick='() => _filtro = "conciliadas"' />
+            <Busca Rotulo="Descrição ou valor" Id="cc-busca" @bind-Valor="_busca" />
+        </div>
+        var visiveis = Visiveis(p).ToList();
+        <section class="secao" aria-label="Extrato e lançamentos lado a lado">
+            <div class="par-cab" aria-hidden="true"><span>Extrato do banco (como veio)</span><span></span><span>Lançamentos do sistema</span></div>
+            @if (visiveis.Count == 0)
+            {
+                <EstadoVazio Titulo="Nada neste filtro" Texto="@(_filtro == "resolver" ? "Todas as linhas do extrato têm par. A diferença está explicada." : "Revise o filtro ou a busca.")" />
+            }
+            <ul class="pares">
+                @foreach (var par in visiveis)
+                {
+                    <li class="par par--@(par.Estado switch { EstadoDoPar.Conciliado => "conciliado", EstadoDoPar.Sugerido => "sugerido", _ => "sem" })" @key="par.Id" data-par="@par.Id">
+                        <div class="par__lado"><div class="par__linha"><span>@par.Extrato.Descricao</span><Valor Quantia="par.Extrato.Valor" ComSinal="true" /></div><span class="t-12 suave num">@Formato.Data(par.Extrato.Data)</span></div>
+                        <div class="par__meio">
+                            @switch (par.Estado)
+                            {
+                                case EstadoDoPar.Sugerido:
+                                    <Selo Texto="Sugerido" Tipo="contorno" />
+                                    <Botao Compacto="true" OnClick="() => ConfirmarAsync(par, false)" data-acao="confirmar">Confirmar</Botao>
+                                    break;
+                                case EstadoDoPar.Conciliado:
+                                    <Selo Texto="Conciliado" Tipo="sucesso" Mudou="par.Id == _mudou" />
+                                    <Botao Tipo="texto" Compacto="true" OnClick="() => DesfazerAsync(par)" data-acao="desfazer">Desfazer</Botao>
+                                    break;
+                                default:
+                                    <Selo Texto="Sem par" Tipo="atencao" />
+                                    break;
+                            }
+                        </div>
+                        <div class="par__lado par__lado--interno">
+                            @if (par.Lancamento is { } l)
+                            {
+                                <div class="par__linha"><span>@l.Descricao</span><Valor Quantia="l.Valor" ComSinal="true" /></div>
+                                <span class="t-12 suave">@l.Apoio</span>
+                                @if (par.Regra is not null) {<span class="t-12 suave">Regra aprendida: @par.Regra</span>}
+                                else if (par.Estado == EstadoDoPar.Sugerido) {<Botao Tipo="texto" Compacto="true" OnClick="() => ConfirmarAsync(par, true)" data-acao="confirmar-aprender">Confirmar e lembrar para as próximas</Botao>}
+                            }
+                            else
+                            {
+                                <span class="t-12 suave">Nenhum lançamento parecido.</span>
+                                <div class="linha g-8 linha--quebra"><Botao Compacto="true" OnClick="() => AbrirLancar(par)" data-acao="lancar-linha">@(par.Extrato.Valor < 0 ? "Lançar como despesa" : "Lançar como receita")</Botao></div>
+                            }
+                        </div>
+                    </li>
+                }
+            </ul>
+        </section>
+        break;
+}
+
+@* ---------- Importar extrato: arquivo, colunas (planilha), prévia, confirmação ---------- *@
+<Flutuante Aberto="_importar" OnFechar="FecharImportar" Id="importar" Tipo="modal modal--largo" Titulo="Importar extrato" Subtitulo="Prévia antes de gravar. O arquivo é guardado como veio; nada é enviado ao banco.">
+    <ChildContent>
+        @if (_erroDoArquivo is not null) {<Aviso Tipo="erro"><strong>@_erroDoArquivo</strong> Nenhuma linha foi importada.</Aviso>}
+        @if (_previa is null)
+        {
+            <label class="soltar" for="cc-arquivo">
+                <Icone Nome="arquivo" Classe="icone--24" />
+                <strong>Escolha o arquivo do extrato</strong>
+                <span class="t-12 suave">OFX (no site ou aplicativo do banco, às vezes com o nome Money) ou planilha CSV.</span>
+                <InputFile id="cc-arquivo" class="so-leitor" accept=".ofx,.csv,.txt" OnChange="EscolherArquivoAsync" />
+            </label>
+            @if (_colunas is { } col)
+            {
+                <section class="pilha g-16" aria-label="Colunas da planilha">
+                    <h3>Qual coluna é o quê</h3>
+                    <p class="suave">@_nomeDoArquivo · o mapeamento fica salvo para esta conta.</p>
+                    <div class="grade grade--3">
+                        <CampoSelecao Rotulo="Data" Id="m-data" Opcoes="OpcoesDeColuna(col)" @bind-Valor="_mData" />
+                        <CampoSelecao Rotulo="Descrição" Id="m-desc" Opcoes="OpcoesDeColuna(col)" @bind-Valor="_mDescricao" />
+                        <CampoSelecao Rotulo="Documento" Id="m-doc" Opcoes="OpcoesDeColuna(col)" @bind-Valor="_mDocumento" Opcional="true" />
+                        <CampoSelecao Rotulo="Entrada (crédito)" Id="m-ent" Opcoes="OpcoesDeColuna(col)" @bind-Valor="_mEntrada" Dica="Ou uma coluna de valor com sinal." />
+                        <CampoSelecao Rotulo="Saída (débito)" Id="m-sai" Opcoes="OpcoesDeColuna(col)" @bind-Valor="_mSaida" Opcional="true" />
+                        <CampoSelecao Rotulo="Formato da data" Id="m-fmt" Opcoes="FormatosDeData" @bind-Valor="_mFormato" />
+                    </div>
+                    <div class="tabela-caixa"><div class="tabela-rolagem"><table class="tabela tabela--compacta"><caption class="so-leitor">As três primeiras linhas</caption>
+                        <thead><tr>@foreach (var c in col.Colunas) {<th scope="col">@c</th>}</tr></thead>
+                        <tbody>@foreach (var linha in col.Exemplos) {<tr>@foreach (var v in linha) {<td>@v</td>}</tr>}</tbody>
+                    </table></div></div>
+                </section>
+            }
+        }
+        else
+        {
+            var pr = _previa;
+            <div class="linha g-16"><Icone Nome="arquivo" Classe="icone--24" /><div class="cresce"><strong>@pr.Arquivo</strong>
+                <p class="t-12 suave">@pr.Linhas.Count linhas@(pr.Inicio is { } i && pr.Fim is { } f ? $" · de {Formato.Data(i)} a {Formato.Data(f)}" : "")@(pr.Banco is not null ? $" · {pr.Banco}" : "")</p></div>
+                <Botao Tipo="texto" Compacto="true" OnClick="TrocarArquivo">Trocar arquivo</Botao></div>
+            <div class="contagem">
+                <div class="contagem__item contagem__item--ok"><span class="t-24 num">@pr.Novas</span><span>linhas novas entram</span></div>
+                <div class="contagem__item"><span class="t-24 num">@pr.JaImportadas</span><span>já importadas: ignoradas</span></div>
+                <div class="contagem__item contagem__item--recusa"><span class="t-24 num">@pr.Recusadas</span><span>recusadas, com o motivo</span></div>
+            </div>
+            <div class="tabela-caixa"><div class="tabela-rolagem"><table class="tabela"><caption class="so-leitor">Prévia da importação</caption>
+                <thead><tr><th scope="col" class="num">Linha</th><th scope="col">Data</th><th scope="col">Descrição no extrato</th><th scope="col" class="num">Valor</th><th scope="col">O que acontece</th></tr></thead>
+                <tbody>
+                    @foreach (var l in pr.Linhas)
+                    {
+                        <tr data-linha-previa="@l.Numero"><td class="num">@l.Numero</td><td class="num">@(l.Data is { } d ? Formato.Data(d) : "–")</td><td>@l.Descricao</td>
+                            <td class="num">@if (l.Valor is { } v) {<Valor Quantia="v" ComSinal="true" />} else {<span class="suave">–</span>}</td>
+                            <td><span class="pilha g-4"><Selo Texto="@l.Destino" Tipo="@(l.Destino switch { "Entra" => "sucesso", "Recusada" => "erro", _ => "" })" />@if (l.Motivo is not null) {<span class="t-12 cor-erro">@l.Motivo</span>}</span></td></tr>
+                    }
+                </tbody>
+            </table></div></div>
+        }
+    </ChildContent>
+    <Rodape>
+        <Botao OnClick="FecharImportar">Cancelar</Botao>
+        @if (_previa is null && _colunas is not null)
+        {
+            <Botao Tipo="principal" OnClick="PreverPlanilhaAsync" data-acao="ver-previa">Ver a prévia</Botao>
+        }
+        else if (_previa is { } prv)
+        {
+            <Botao Tipo="principal" Desabilitado="prv.Novas == 0" OnClick="ImportarAsync" data-acao="confirmar-importar">Importar @prv.Novas linhas</Botao>
+        }
+    </Rodape>
+</Flutuante>
+
+@* ---------- Lançar a partir de uma linha sem par ---------- *@
+<Flutuante Aberto="_lancar is not null" OnFechar="() => _lancar = null" Id="lancar-linha" Tipo="modal" Titulo="@(_lancar?.Extrato.Valor < 0 ? "Lançar como despesa" : "Lançar como receita")" Subtitulo="@(_lancar is null ? null : $"{_lancar.Extrato.Descricao} · {Formato.Dinheiro(_lancar.Extrato.Valor)} · {Formato.Data(_lancar.Extrato.Data)}")">
+    <ChildContent>
+        @if (_rLancar is { Ok: false } r && r.Erros.Count == 0) {<Aviso Tipo="erro">@r.Mensagem</Aviso>}
+        <CampoTexto Rotulo="Descrição" Id="ll-desc" @bind-Valor="_lDescricao" data-foco />
+        <CampoSelecao Rotulo="Categoria" Id="ll-cat" Opcoes="_categorias" @bind-Valor="_lCategoria" Erro="@_rLancar?.Erro("CategoriaId")" />
+    </ChildContent>
+    <Rodape><Botao OnClick="() => _lancar = null">Cancelar</Botao><Botao Tipo="principal" OnClick="LancarAsync" data-acao="confirmar-lancar-linha">Lançar e conciliar</Botao></Rodape>
+</Flutuante>
+
+@code {
+    [SupplyParameterFromQuery(Name = "acao")] public string? Acao { get; set; }
+
+    private static readonly IReadOnlyList<Opcao> FormatosDeData = [new("dd/MM/yyyy", "dd/mm/aaaa"), new("dd/MM", "dd/mm (ano do arquivo)"), new("yyyy-MM-dd", "aaaa-mm-dd")];
+    private const long TamanhoMaximo = 5 * 1024 * 1024;
+
+    private readonly Leitura<PainelDaConciliacao?> _leitura = new();
+    private List<Opcao> _contas = [];
+    private Guid? _conta;
+    private string _filtro = "resolver";
+    private string _busca = string.Empty;
+    private Guid? _mudou;
+
+    private bool _importar;
+    private string? _erroDoArquivo, _nomeDoArquivo;
+    private byte[]? _arquivo;
+    private ColunasDaPlanilha? _colunas;
+    private string? _mData, _mDescricao, _mDocumento, _mEntrada, _mSaida, _mFormato = "dd/MM/yyyy";
+    private PreviaDaImportacao? _previa;
+
+    private ParDaConciliacao? _lancar;
+    private string? _lDescricao, _lCategoria;
+    private List<Opcao> _categorias = [];
+    private ResultadoDaAcao? _rLancar;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _contas = (await Servico.ContasAsync()).Select(c => new Opcao(c.Id.ToString(), c.Nome)).ToList();
+        }
+#pragma warning disable CA1031 // a lista de contas que falha vira a falha da tela, abaixo
+        catch (Exception ex) { Log.LogError(ex, "Conciliação: contas não lidas"); }
+#pragma warning restore CA1031
+        _conta = _contas.Count > 0 ? Guid.Parse(_contas[0].Valor) : null;
+        await CarregarAsync();
+        if (Acao == "importar") AbrirImportar();
+    }
+
+    private Task CarregarAsync() => _leitura.CarregarAsync(ct => _conta is { } c ? Servico.LerAsync(c, ct) : Task.FromResult<PainelDaConciliacao?>(null), null,
+        () => Relogio.Agora, ex => Log.LogError(ex, "Conciliação: leitura falhou"));
+
+    private Task TrocarContaAsync(string id) { _conta = Guid.TryParse(id, out var g) ? g : null; return CarregarAsync(); }
+
+    private IEnumerable<ParDaConciliacao> Visiveis(PainelDaConciliacao p) => p.Pares
+        .Where(x => _filtro switch
+        {
+            "sugeridas" => x.Estado == EstadoDoPar.Sugerido,
+            "sem" => x.Estado == EstadoDoPar.SemPar,
+            "conciliadas" => x.Estado == EstadoDoPar.Conciliado,
+            _ => x.Estado != EstadoDoPar.Conciliado
+        })
+        .Where(x => _busca.Length == 0 || x.Extrato.Descricao.Contains(_busca, StringComparison.OrdinalIgnoreCase) || Formato.Numero(Math.Abs(x.Extrato.Valor)).Contains(_busca, StringComparison.Ordinal));
+
+    private async Task Agir(Func<Task<ResultadoDaAcao>> acao, Guid? par)
+    {
+        var r = await acao();
+        if (r.Ok) { Notificacoes.Sucesso(r.Mensagem); _mudou = par; } else Notificacoes.Erro(r.Mensagem);
+        await CarregarAsync();
+    }
+
+    private Task ConfirmarAsync(ParDaConciliacao p, bool aprender) => Agir(() => Servico.ConfirmarAsync(p.Id, aprender), p.Id);
+    private Task DesfazerAsync(ParDaConciliacao p) => Agir(() => Servico.DesfazerAsync(p.Id), null);
+    private Task ConfirmarSugeridasAsync() => _conta is { } c ? Agir(() => Servico.ConfirmarSugeridasAsync(c), null) : Task.CompletedTask;
+
+    private void AbrirImportar() { _importar = true; TrocarArquivo(); }
+    private void FecharImportar() { _importar = false; TrocarArquivo(); }
+    private void TrocarArquivo() { _previa = null; _colunas = null; _arquivo = null; _erroDoArquivo = null; _nomeDoArquivo = null; }
+
+    private async Task EscolherArquivoAsync(InputFileChangeEventArgs e)
+    {
+        TrocarArquivo();
+        var f = e.File;
+        _nomeDoArquivo = f.Name;
+        if (f.Size > TamanhoMaximo) { _erroDoArquivo = $"O arquivo {f.Name} passa de 5 MB."; return; }
+        var ext = Path.GetExtension(f.Name).ToLowerInvariant();
+        if (ext is not (".ofx" or ".csv" or ".txt")) { _erroDoArquivo = $"Arquivo não reconhecido: {f.Name}. Baixe o extrato no formato OFX (ou a planilha CSV) e importe de novo."; return; }
+        using var memoria = new MemoryStream();
+        await using (var s = f.OpenReadStream(TamanhoMaximo)) await s.CopyToAsync(memoria);
+        _arquivo = memoria.ToArray();
+        if (ext == ".ofx")
+        {
+            await PreverAsync(FormatoDeExtrato.Ofx, null);
+            return;
+        }
+        _colunas = await Servico.LerColunasAsync(new MemoryStream(_arquivo), f.Name);
+        var m = _colunas.MapeamentoSalvo;
+        _mData = m?.ColunaData; _mDescricao = m?.ColunaDescricao; _mDocumento = m?.ColunaDocumento; _mEntrada = m?.ColunaEntrada ?? m?.ColunaValor; _mSaida = m?.ColunaSaida;
+    }
+
+    private static List<Opcao> OpcoesDeColuna(ColunasDaPlanilha c) => c.Colunas.Select(x => new Opcao(x, x)).ToList();
+
+    private Task PreverPlanilhaAsync()
+    {
+        if (_mData is null || _mDescricao is null || _mEntrada is null) { _erroDoArquivo = "Indique ao menos as colunas de data, descrição e valor."; return Task.CompletedTask; }
+        var usarValorUnico = _mSaida is null;
+        return PreverAsync(FormatoDeExtrato.Planilha, new MapeamentoDePlanilha(_mData, _mDescricao, usarValorUnico ? _mEntrada : null,
+            usarValorUnico ? null : _mEntrada, _mSaida, _mDocumento, _mFormato ?? "dd/MM/yyyy", 1));
+    }
+
+    private async Task PreverAsync(FormatoDeExtrato formato, MapeamentoDePlanilha? mapa)
+    {
+        if (_arquivo is null || _conta is not { } conta) return;
+        _erroDoArquivo = null;
+        try { _previa = await Servico.PreverAsync(conta, new MemoryStream(_arquivo), _nomeDoArquivo ?? "extrato", formato, mapa); }
+#pragma warning disable CA1031 // arquivo que não se lê é falha dita na tela, não queda da conexão
+        catch (Exception ex)
+        {
+            Log.LogWarning(ex, "Conciliação: arquivo não lido");
+            _erroDoArquivo = $"O arquivo {_nomeDoArquivo} não pôde ser lido como extrato.";
+        }
+#pragma warning restore CA1031
+    }
+
+    private async Task ImportarAsync()
+    {
+        if (_previa is null) return;
+        var r = await Servico.ImportarAsync(_previa.Id);
+        if (!r.Ok) { _erroDoArquivo = r.Mensagem; return; }
+        Notificacoes.Sucesso(r.Mensagem);
+        FecharImportar();
+        await CarregarAsync();
+    }
+
+    private async Task AbrirLancar(ParDaConciliacao p)
+    {
+        var tipo = p.Extrato.Valor < 0 ? TipoDeCategoria.Despesa : TipoDeCategoria.Receita;
+        _categorias = (await Cadastros.CategoriasAsync()).Where(c => c.Ativa && c.Tipo == tipo).Select(c => new Opcao(c.Id.ToString(), $"{c.Grupo} · {c.Nome}")).ToList();
+        _lancar = p; _lDescricao = p.Extrato.Descricao; _lCategoria = null; _rLancar = null;
+    }
+
+    private async Task LancarAsync()
+    {
+        if (_lancar is null) return;
+        _rLancar = await Servico.LancarDaLinhaAsync(_lancar.Id, Guid.TryParse(_lCategoria, out var c) ? c : null, _lDescricao);
+        if (!_rLancar.Ok) return;
+        Notificacoes.Sucesso(_rLancar.Mensagem);
+        _mudou = _lancar.Id;
+        _lancar = null;
+        await CarregarAsync();
+    }
+}

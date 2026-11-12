@@ -1,0 +1,8 @@
+@* Variação contra o período anterior: o sinal está escrito; a cor diz se é bom ou ruim para a clínica. *@
+<span class="variacao@(Tipo == "bom" ? "" : " variacao--" + Tipo)">@if (Texto.StartsWith('+')) {<Icone Nome="sobe" />} else if (Texto.StartsWith(Formato.Menos, StringComparison.Ordinal) || Texto.StartsWith('-')) {<Icone Nome="desce" />}@Texto</span>
+
+@code {
+    [Parameter, EditorRequired] public string Texto { get; set; } = string.Empty;
+    /// <summary>bom, ruim, neutra.</summary>
+    [Parameter] public string Tipo { get; set; } = "bom";
+}

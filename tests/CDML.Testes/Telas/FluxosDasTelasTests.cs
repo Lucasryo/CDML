@@ -1,0 +1,254 @@
+using Bunit;
+using CDML.Web.Contratos;
+using CDML.Web.Design;
+using CDML.Web.Telas.Configuracao;
+using CDML.Web.Telas.Financeiro;
+using FluentAssertions;
+using Microsoft.AspNetCore.Components.Forms;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace CDML.Testes.Telas;
+
+/// <summary>
+/// Os caminhos com dinheiro, clicados como a pessoa clica, sobre os serviços da prévia: o que a tela manda
+/// ao serviço, o que mostra quando ele recusa (nada gravado, erro junto do campo) e o que muda quando aceita.
+/// </summary>
+public class FluxosDasTelasTests : ContextoDasTelas
+{
+    private static void Pronto(IRenderedFragment t) => Esperar(t, () => t.FindAll("[data-estado=carregando]").Count == 0 && !t.Markup.Contains("role=\"status\">Carregando", StringComparison.Ordinal));
+
+    /// <summary>Espera o texto aparecer: a tela redesenha depois da resposta assíncrona do serviço.</summary>
+    private static void Contem(IRenderedFragment t, string seletor, string texto)
+        => Esperar(t, () => t.FindAll(seletor).Any(e => e.TextContent.Contains(texto, StringComparison.Ordinal)));
+
+    /// <summary>O seletor de arquivo do formulário de importação, quando ele já estiver na tela.</summary>
+    private static IRenderedComponent<InputFile> ArquivoNoFormulario(IRenderedComponent<Conciliacao> t)
+    {
+        Esperar(t, () => t.FindComponents<InputFile>().Count == 1);
+        return t.FindComponent<InputFile>();
+    }
+
+    private static void Escolher(IRenderedFragment t, string seletor, string rotulo)
+    {
+        var sel = t.Find(seletor);
+        var valor = sel.QuerySelectorAll("option").First(o => o.TextContent.Contains(rotulo, StringComparison.Ordinal)).GetAttribute("value");
+        sel.Change(valor);
+    }
+
+    [Fact]
+    public void Recebimento_parcial_avisa_o_que_fica_em_aberto_exige_novo_vencimento_e_muda_a_situacao()
+    {
+        var t = RenderComponent<ContasAReceber>();
+        Pronto(t);
+        t.FindAll("tr[data-linha]").First(r => r.TextContent.Contains("Ana Paula Ferreira", StringComparison.Ordinal)).Click();
+        t.Find("[data-acao=receber]").Click();
+
+        t.WaitForElement("#b-valor").Change("500");
+        Contem(t, ".sobreposto", "Recebimento parcial: R$ 300,00 continuam em aberto");
+        Escolher(t, "#b-forma", "Pix");
+        Escolher(t, "#b-conta", "Banco Pioneiro");
+        t.Find("[data-acao=confirmar-baixa]").Click();
+        Esperar(t, () => t.FindAll("#b-novo-erro").Count == 1);
+        t.Find("#b-novo-erro").TextContent.Should().Contain("novo vencimento");
+
+        t.Find("#b-novo").Change("19/11/2026");
+        t.Find("[data-acao=confirmar-baixa]").Click();
+        Esperar(t, () => t.FindAll(".sobreposto").Count == 0);
+        Services.GetRequiredService<Notificacoes>().Itens[^1].Texto.Should().Be("Recebimento de R$ 500,00 registrado. Ficam R$ 300,00 em aberto.");
+        Esperar(t, () => t.Find("[data-detalhe]").TextContent.Contains("R$300,00", StringComparison.Ordinal) || t.Find("[data-detalhe] .indicador__valor").TextContent.Contains("300", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Recebimento_acima_do_saldo_e_recusado_e_nada_muda()
+    {
+        var t = RenderComponent<ContasAReceber>();
+        Pronto(t);
+        t.FindAll("tr[data-linha]").First(r => r.TextContent.Contains("Medivale", StringComparison.Ordinal)).Click();
+        t.Find("[data-acao=receber]").Click();
+        t.WaitForElement("#b-valor").Change("9.999,00");
+
+        Contem(t, "#b-valor-erro", "Valor acima do saldo");
+        t.Find("[data-acao=confirmar-baixa]").Click();
+        Esperar(t, () => t.FindAll(".sobreposto [role=alert]").Count > 0);
+        t.Find(".sobreposto [role=alert]").TextContent.Trim().Should().StartWith("Nada foi registrado");
+        Services.GetRequiredService<Notificacoes>().Itens.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Lancar_em_tres_vezes_mostra_as_parcelas_que_fecham_com_o_total_e_grava_as_tres()
+    {
+        var t = RenderComponent<ContasAPagar>();
+        Pronto(t);
+        var antes = Services.GetRequiredService<CDML.Web.Previa.BancoDaPrevia>().Contas.Count;
+        t.Find("[data-acao=lancar]").Click();
+        Esperar(t, () => t.FindAll("#l-credor option").Count > 1);
+
+        Escolher(t, "#l-credor", "Distribuidora Medilar");
+        t.Find("#l-desc").Input("Manutenção anual do autoclave");
+        Escolher(t, "#l-cat", "Equipamentos");
+        t.Find("#l-valor").Change("3.500,00");
+        Escolher(t, "#l-vezes", "3 vezes");
+        t.Find("#l-venc").Change("10/12/2026");
+
+        Esperar(t, () => t.FindAll(".sobreposto tbody tr").Count == 3);
+        var parcelas = t.FindAll(".sobreposto tbody tr");
+        parcelas.Should().HaveCount(3);
+        parcelas[0].TextContent.Should().Contain("1.166,68", "a diferença de arredondamento vai na primeira");
+        t.Find(".sobreposto tfoot").TextContent.Should().Contain("3.500,00");
+        t.Find("[data-acao=confirmar-lancar]").TextContent.Should().Be("Lançar 3 parcelas");
+
+        t.Find("[data-acao=confirmar-lancar]").Click();
+        Esperar(t, () => t.FindAll(".sobreposto").Count == 0);
+        Services.GetRequiredService<CDML.Web.Previa.BancoDaPrevia>().Contas.Count.Should().Be(antes + 3);
+    }
+
+    [Fact]
+    public void Boleto_com_linha_errada_avisa_e_nao_preenche_nada()
+    {
+        var t = RenderComponent<ContasAPagar>();
+        Pronto(t);
+        t.Find("[data-acao=lancar]").Click();
+        t.WaitForElement("#l-boleto").Input("1234");
+        t.Find("[data-acao=ler-boleto]").Click();
+
+        Contem(t, ".sobreposto", "A linha digitável do boleto tem 47 números");
+        t.Find("#l-valor").GetAttribute("value").Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Importar_OFX_mostra_a_previa_com_as_recusadas_e_o_motivo_antes_de_gravar()
+    {
+        var t = RenderComponent<Conciliacao>();
+        Pronto(t);
+        var semParAntes = Services.GetRequiredService<CDML.Web.Previa.BancoDaPrevia>().Pares.Count(p => p.Estado == EstadoDoPar.SemPar);
+        t.Find("[data-acao=importar]").Click();
+        ArquivoNoFormulario(t).UploadFiles(InputFileContent.CreateFromText("<OFX></OFX>", "extrato-pioneiro.ofx"));
+        Esperar(t, () => t.FindAll(".contagem").Count == 1);
+
+        t.Find(".contagem").TextContent.Should().Contain("3").And.Contain("linhas novas entram").And.Contain("recusadas, com o motivo");
+        t.Find("[data-linha-previa='5']").TextContent.Should().Contain("Recusada").And.Contain("sem data");
+        Services.GetRequiredService<CDML.Web.Previa.BancoDaPrevia>().Pares.Count(p => p.Estado == EstadoDoPar.SemPar).Should().Be(semParAntes, "a prévia não grava");
+
+        t.Find("[data-acao=confirmar-importar]").Click();
+        Esperar(t, () => t.FindAll(".sobreposto").Count == 0);
+        Services.GetRequiredService<CDML.Web.Previa.BancoDaPrevia>().Pares.Count(p => p.Estado == EstadoDoPar.SemPar).Should().Be(semParAntes + 3);
+    }
+
+    [Fact]
+    public void Arquivo_que_nao_e_extrato_e_recusado_com_a_saida()
+    {
+        var t = RenderComponent<Conciliacao>();
+        Pronto(t);
+        t.Find("[data-acao=importar]").Click();
+        ArquivoNoFormulario(t).UploadFiles(InputFileContent.CreateFromText("%PDF", "extrato-novembro.pdf"));
+
+        Esperar(t, () => t.FindAll(".sobreposto [role=alert]").Count == 1);
+        t.Find(".sobreposto [role=alert]").TextContent.Should().Contain("Arquivo não reconhecido: extrato-novembro.pdf").And.Contain("formato OFX").And.Contain("Nenhuma linha foi importada");
+    }
+
+    [Fact]
+    public void Planilha_pede_o_mapeamento_das_colunas_antes_da_previa()
+    {
+        var t = RenderComponent<Conciliacao>();
+        Pronto(t);
+        t.Find("[data-acao=importar]").Click();
+        ArquivoNoFormulario(t).UploadFiles(InputFileContent.CreateFromText("Data;Histórico", "extrato.csv"));
+        Esperar(t, () => t.FindAll("#m-data").Count == 1);
+
+        t.Find("[data-acao=ver-previa]").Click();
+        t.Find(".sobreposto [role=alert]").TextContent.Should().Contain("colunas de data, descrição e valor");
+        Escolher(t, "#m-data", "Data");
+        Escolher(t, "#m-desc", "Histórico");
+        Escolher(t, "#m-ent", "Crédito");
+        Escolher(t, "#m-sai", "Débito");
+        t.Find("[data-acao=ver-previa]").Click();
+        Esperar(t, () => t.FindAll(".contagem").Count == 1);
+    }
+
+    [Fact]
+    public void Caixa_abre_recusa_sangria_maior_que_a_gaveta_e_fechar_com_diferenca_pede_motivo()
+    {
+        var t = RenderComponent<TelaDoCaixa>();
+        Pronto(t);
+        t.Find("[data-acao=abrir]").Click();
+        t.WaitForElement("#a-saldo").Change("200,00");
+        t.Find("[data-acao=confirmar-abrir]").Click();
+        Esperar(t, () => t.FindAll("[data-acao=sangria]").Count == 1);
+
+        t.Find("[data-acao=sangria]").Click();
+        t.WaitForElement("#m-valor").Change("5.000,00");
+        t.Find("#m-motivo").Input("Depósito");
+        t.Find("[data-acao=confirmar-movimento]").Click();
+        Esperar(t, () => t.FindAll("#m-valor-erro").Count == 1);
+        t.Find("#m-valor-erro").TextContent.Should().Contain("Maior que o dinheiro na gaveta");
+        t.Find(".sobreposto .flutua__pe button").Click();
+
+        t.Find("[data-acao=fechar]").Click();
+        t.WaitForElement("#f-contado").Change("440,00");
+        Contem(t, ".sobreposto", "Diferença de");
+        t.Find("[data-acao=confirmar-fechar]").Click();
+        Esperar(t, () => t.FindAll("#f-motivo-erro").Count == 1);
+        t.Find("#f-motivo").Input("Troco dado a mais");
+        t.Find("[data-acao=confirmar-fechar]").Click();
+        Esperar(t, () => t.FindAll(".sobreposto").Count == 0);
+        t.Find("[role=status].aviso, .aviso").TextContent.Should().Contain("Caixa fechado");
+    }
+
+    [Fact]
+    public void Consulta_de_CNPJ_preenche_e_pede_conferencia_e_documento_errado_e_recusado_no_campo()
+    {
+        NavegarPara("configuracao/cadastros?aba=contrapartes");
+        var t = RenderComponent<Cadastros>();
+        Pronto(t);
+        t.Find("[data-acao=novo]").Click();
+        t.WaitForElement("[data-acao=consultar-cnpj]").HasAttribute("disabled").Should().BeTrue("sem 14 números não há o que consultar");
+        t.Find("#f-doc").Input("00.000.000/0009-10");
+        t.Find("[data-acao=consultar-cnpj]").Click();
+        Esperar(t, () => t.Find("#f-nome").GetAttribute("value") == "FORNECEDORA EXEMPLO DE MATERIAIS LTDA");
+        Contem(t, ".sobreposto", "Confira antes de salvar");
+
+        t.Find("#f-doc").Input("123");
+        t.Find("[data-acao=salvar]").Click();
+        Esperar(t, () => t.FindAll("#f-doc-erro").Count == 1);
+        t.Find("#f-doc-erro").TextContent.Should().Contain("CPF tem 11 números e CNPJ tem 14");
+    }
+
+    [Fact]
+    public void Previa_do_modelo_troca_as_variaveis_enquanto_se_digita()
+    {
+        NavegarPara("cobranca?aba=regua");
+        var t = RenderComponent<Cobranca>();
+        Esperar(t, () => t.FindAll("[data-acao=editar-modelo]").Count > 0);
+        t.FindAll("[data-acao=editar-modelo]")[0].Click();
+
+        t.WaitForElement("#m-corpo").Input("Oi {nome}, vence {vencimento}: {valor}.");
+        Contem(t, "[data-previa-modelo]", "Oi Maria José Santos, vence 13/11/2026: R$ 652,33.");
+    }
+
+    [Fact]
+    public void Tarefa_de_WhatsApp_marcada_como_enviada_sai_da_lista_de_pendentes()
+    {
+        NavegarPara("cobranca?aba=tarefas");
+        var t = RenderComponent<Cobranca>();
+        Esperar(t, () => t.FindAll("[data-acao=marcar-enviada]").Count == 2);
+        t.FindAll("[data-acao=marcar-enviada]")[0].Click();
+        Esperar(t, () => t.FindAll("[data-acao=marcar-enviada]").Count == 1);
+        t.Markup.Should().Contain("Enviada");
+    }
+
+    [Fact]
+    public void Fechar_o_mes_com_pendencia_e_recusado_e_o_mes_continua_aberto()
+    {
+        var t = RenderComponent<TelaDoFechamento>();
+        Pronto(t);
+        var camada = RenderComponent<CamadaDeDialogos>();
+        t.Find("[data-acao=fechar-mes]").Click();
+        camada.WaitForElement("[data-sim]").Click();
+
+        Esperar(t, () => Services.GetRequiredService<Notificacoes>().Itens.Count == 1);
+        Services.GetRequiredService<Notificacoes>().Itens[0].Texto.Should().StartWith("O mês não foi fechado");
+        t.FindAll("[data-acao=fechar-mes]").Should().HaveCount(1);
+    }
+
+    private void NavegarPara(string endereco) => Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>().NavigateTo(endereco);
+}

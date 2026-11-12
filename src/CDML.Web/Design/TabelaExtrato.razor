@@ -1,0 +1,133 @@
+@* A tabela no padrão extrato: barra de ferramentas (busca com /, filtros em pílula), linhas clicáveis, j/k mudam a
+   linha, Enter abre a ação da linha, painel de detalhe à direita e um rodapé com o total que fecha com as linhas.
+   A tela só entrega itens, cabeçalho, células e o total: a soma e a regra vêm da camada de aplicação. *@
+@typeparam TItem
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+
+@Ferramentas
+<div class="@(Detalhe is not null ? "grade grade--lado" : "")">
+    <div class="tabela-caixa">
+        <div class="tabela-rolagem">
+            <table class="tabela@(Compacta ? " tabela--compacta" : "")">
+                <caption class="so-leitor">@Legenda</caption>
+                <thead><tr>@Cabecalho</tr></thead>
+                <tbody>
+                    @foreach (var item in PaginaAtual)
+                    {
+                        var selecionado = Selecionado is not null && Equals(Chave(item), Chave(Selecionado));
+                        <tr class="@(Detalhe is not null || OnAbrir.HasDelegate ? "clicavel" : null)" tabindex="@(Detalhe is not null ? "0" : null)"
+                            aria-selected="@(Detalhe is not null ? (selecionado ? "true" : "false") : null)" data-linha="@Chave(item)" @key="Chave(item)"
+                            @onclick="() => SelecionarAsync(item)">@Linha(item)</tr>
+                    }
+                </tbody>
+                @if (Total is not null) {<tfoot><tr>@Total</tr></tfoot>}
+            </table>
+        </div>
+        @if (Itens.Count > TamanhoDaPagina)
+        {
+            <div class="tabela-rodape">
+                <span class="num">@(_pagina * TamanhoDaPagina + 1)–@Math.Min((_pagina + 1) * TamanhoDaPagina, Itens.Count) de @Itens.Count</span>
+                <nav class="paginacao" aria-label="Páginas">
+                    <button type="button" class="paginacao__pag" aria-label="Anterior" disabled="@(_pagina == 0)" @onclick="() => IrPara(_pagina - 1)"><Icone Nome="esquerda" /></button>
+                    @for (var p = 0; p < Paginas; p++)
+                    {
+                        var n = p;
+                        <button type="button" class="paginacao__pag" aria-current="@(n == _pagina ? "page" : null)" @onclick="() => IrPara(n)">@(n + 1)</button>
+                    }
+                    <button type="button" class="paginacao__pag" aria-label="Próxima" disabled="@(_pagina >= Paginas - 1)" @onclick="() => IrPara(_pagina + 1)"><Icone Nome="direita" /></button>
+                </nav>
+            </div>
+        }
+    </div>
+    @if (Detalhe is not null)
+    {
+        <aside class="detalhe" aria-label="@RotuloDoDetalhe" data-carregou="@(_carregou ? "" : null)" @key="Selecionado is null ? null : Chave(Selecionado)">
+            @if (Selecionado is not null) {@Detalhe(Selecionado)}
+            else
+            {
+                <div class="detalhe__vazio"><Icone Nome="calendario" Classe="icone--24" /><strong>Nenhuma linha selecionada</strong>
+                    <p class="t-12">Teclado: <kbd>j</kbd> e <kbd>k</kbd> mudam a linha, <kbd>Enter</kbd> abre a ação.</p></div>
+            }
+        </aside>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<TItem> Itens { get; set; } = [];
+    [Parameter, EditorRequired] public Func<TItem, object> Chave { get; set; } = null!;
+    [Parameter, EditorRequired] public RenderFragment Cabecalho { get; set; } = null!;
+    [Parameter, EditorRequired] public RenderFragment<TItem> Linha { get; set; } = null!;
+    [Parameter] public RenderFragment? Total { get; set; }
+    [Parameter] public RenderFragment? Ferramentas { get; set; }
+    [Parameter] public RenderFragment<TItem>? Detalhe { get; set; }
+    [Parameter] public string RotuloDoDetalhe { get; set; } = "Detalhe";
+    [Parameter, EditorRequired] public string Legenda { get; set; } = string.Empty;
+    [Parameter] public TItem? Selecionado { get; set; }
+    [Parameter] public EventCallback<TItem?> SelecionadoChanged { get; set; }
+    /// <summary>Enter na linha selecionada (ou clique, quando não há detalhe): a ação principal da linha.</summary>
+    [Parameter] public EventCallback<TItem> OnAbrir { get; set; }
+    [Parameter] public int TamanhoDaPagina { get; set; } = 25;
+    [Parameter] public bool Compacta { get; set; }
+
+    private int _pagina;
+    private bool _carregou;
+    private DotNetObjectReference<TabelaExtrato<TItem>>? _ref;
+
+    private int Paginas => (Itens.Count + TamanhoDaPagina - 1) / TamanhoDaPagina;
+    private IEnumerable<TItem> PaginaAtual => Itens.Skip(_pagina * TamanhoDaPagina).Take(TamanhoDaPagina);
+
+    protected override void OnParametersSet()
+    {
+        if (_pagina > 0 && _pagina >= Paginas) _pagina = Math.Max(0, Paginas - 1);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        _ref = DotNetObjectReference.Create(this);
+        try { await JS.InvokeVoidAsync("cdml.registrarLista", _ref); }
+        catch (JSDisconnectedException) { }
+        catch (InvalidOperationException) { }
+    }
+
+    private void IrPara(int pagina) => _pagina = Math.Clamp(pagina, 0, Math.Max(0, Paginas - 1));
+
+    private async Task SelecionarAsync(TItem item)
+    {
+        if (Detalhe is null)
+        {
+            if (OnAbrir.HasDelegate) await OnAbrir.InvokeAsync(item);
+            return;
+        }
+        _carregou = true;
+        Selecionado = item;
+        await SelecionadoChanged.InvokeAsync(item);
+    }
+
+    /// <summary>j/k e setas (cdml.js): move a seleção uma linha.</summary>
+    [JSInvokable]
+    public async Task Mover(int passo)
+    {
+        if (Detalhe is null || Itens.Count == 0) return;
+        var lista = Itens.ToList();
+        var atual = Selecionado is null ? -1 : lista.FindIndex(i => Equals(Chave(i), Chave(Selecionado)));
+        var novo = Math.Clamp(atual + passo, 0, lista.Count - 1);
+        _pagina = novo / TamanhoDaPagina;
+        await InvokeAsync(() => SelecionarAsync(lista[novo]));
+        StateHasChanged();
+    }
+
+    /// <summary>Enter (cdml.js): abre a ação principal da linha selecionada.</summary>
+    [JSInvokable]
+    public Task Abrir() => Selecionado is not null && OnAbrir.HasDelegate ? InvokeAsync(() => OnAbrir.InvokeAsync(Selecionado)) : Task.CompletedTask;
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_ref is null) return;
+        try { await JS.InvokeVoidAsync("cdml.soltarLista", _ref); }
+        catch (JSDisconnectedException) { }
+        catch (InvalidOperationException) { }
+        _ref.Dispose();
+    }
+}

@@ -1,0 +1,179 @@
+@page "/fluxo"
+@inject IFluxoDeCaixa Servico
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject ILogger<FluxoEResultado> Log
+@* Duas perguntas diferentes, uma porta: quanto entra e sai (caixa, por data de pagamento), quanto a clínica ganhou (competência)
+   e para onde o saldo vai nos próximos 30, 60 e 90 dias. *@
+
+<PageTitle>Fluxo e resultado · CDML</PageTitle>
+<CabecalhoDaPagina Titulo="Fluxo de caixa e resultado" Serve="Entradas e saídas por data de pagamento (caixa), resultado do mês por competência e a previsão do saldo.">
+    <Acoes><SeletorDePeriodo Valor="_periodo" ValorChanged="TrocarPeriodoAsync" Hoje="Relogio.Hoje" Id="fluxo-periodo" MesesParaTras="11" /></Acoes>
+</CabecalhoDaPagina>
+
+<Abas Itens="Visoes" Ativa="@_aba" AtivaChanged="TrocarAbaAsync" Rotulo="Visões" />
+
+@if (_aba == "fluxo")
+{
+    @switch (_fluxo.Estado)
+    {
+        case EstadoDaLeitura.Carregando when _fluxo.Dado is null:
+            <p class="so-leitor" role="status">Carregando o fluxo…</p><div class="cartao" data-estado="carregando"><Esqueleto Tamanho="grafico" /></div>
+            break;
+        case EstadoDaLeitura.Falha:
+            <FalhaAoCarregar Titulo="Falha ao carregar o fluxo de caixa" OnTentarDeNovo="CarregarAsync" Quando="_fluxo.FalhouEm" />
+            break;
+        default:
+            var f = _fluxo.Dado!;
+            <FaixaDeIndicadores>
+                <Indicador Rotulo="@($"Saldo em {Formato.DataCurta(new DateOnly(f.Ano, f.Mes, 1))}")" Indice="0" Apoio="início do mês"><Valor Quantia="f.SaldoNoInicio" /></Indicador>
+                <Indicador Rotulo="Entrou" Indice="1" Apoio="@($"de {Formato.Dinheiro(f.EntradasPrevistas)} previstos")"><Valor Quantia="f.EntradasRealizadas" Contar="true" /></Indicador>
+                <Indicador Rotulo="Saiu" Indice="2" Apoio="@($"de {Formato.Dinheiro(f.SaidasPrevistas)} previstos")"><Valor Quantia="f.SaidasRealizadas" Contar="true" /></Indicador>
+                <Indicador Rotulo="Saldo previsto no fim do mês" Indice="3" Apoio="@($"hoje: {Formato.Dinheiro(f.SaldoHoje)}")"><Valor Quantia="f.SaldoPrevistoNoFim" /></Indicador>
+            </FaixaDeIndicadores>
+            <div class="cartao">
+                <GraficoDeBarras Grupos="f.Semanas.Select(s => (IReadOnlyList<decimal?>)[s.EntradasPrevistas, s.EntradasRealizadas, s.SaidasPrevistas, s.SaidasRealizadas]).ToList()"
+                                 Classes="ClassesDasBarras" Rotulos="f.Semanas.Select(s => s.Rotulo).ToList()"
+                                 Descricao="Entradas e saídas por semana, previstas e realizadas; os números estão na tabela abaixo." />
+                <div class="legenda">
+                    <span class="legenda__item"><span class="legenda__bloco" style="--c: var(--cor-superficie-3)"></span>Previsto</span>
+                    <span class="legenda__item"><span class="legenda__bloco" style="--c: var(--graf-1)"></span>Entrou</span>
+                    <span class="legenda__item"><span class="legenda__bloco" style="--c: var(--graf-6)"></span>Saiu</span>
+                    <span class="legenda__item">Em cada semana: as duas primeiras barras são entradas, as duas últimas, saídas</span>
+                </div>
+            </div>
+            <TabelaExtrato TItem="SemanaDoFluxo" Itens="f.Semanas" Chave="s => s.Rotulo" Legenda="Fluxo de caixa do mês por semana">
+                <Cabecalho><th scope="col">Semana</th><th scope="col" class="num">Entradas previstas</th><th scope="col" class="num">Entraram</th><th scope="col" class="num col-media">Saídas previstas</th><th scope="col" class="num">Saíram</th><th scope="col" class="num col-larga">Saldo previsto</th><th scope="col" class="num">Saldo real</th></Cabecalho>
+                <Linha Context="s">
+                    <td>@s.Rotulo</td>
+                    <td class="num"><Valor Quantia="s.EntradasPrevistas" /></td>
+                    <td class="num">@if (s.EntradasRealizadas is { } er) {<Valor Quantia="er" />} else {<span class="suave">–</span>}</td>
+                    <td class="num col-media"><Valor Quantia="-s.SaidasPrevistas" /></td>
+                    <td class="num">@if (s.SaidasRealizadas is { } sr) {<Valor Quantia="-sr" />} else {<span class="suave">–</span>}</td>
+                    <td class="num col-larga"><Valor Quantia="s.SaldoPrevisto" /></td>
+                    <td class="num">@if (s.SaldoReal is { } r) {<Valor Quantia="r" />} else {<span class="suave">–</span>}</td>
+                </Linha>
+                <Total><td>@Formato.Mes(f.Ano, f.Mes).Split(' ')[0]</td><td class="num"><Valor Quantia="f.EntradasPrevistas" /></td><td class="num"><Valor Quantia="f.EntradasRealizadas" /></td>
+                    <td class="num col-media"><Valor Quantia="-f.SaidasPrevistas" /></td><td class="num"><Valor Quantia="-f.SaidasRealizadas" /></td><td class="num col-larga"><Valor Quantia="f.SaldoPrevistoNoFim" /></td><td class="num"><Valor Quantia="f.SaldoHoje" Tamanho="medio" /></td></Total>
+            </TabelaExtrato>
+            break;
+    }
+}
+else if (_aba == "resultado")
+{
+    @switch (_resultado.Estado)
+    {
+        case EstadoDaLeitura.Carregando when _resultado.Dado is null:
+            <p class="so-leitor" role="status">Carregando o resultado…</p><div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+            break;
+        case EstadoDaLeitura.Falha:
+            <FalhaAoCarregar Titulo="Falha ao carregar o resultado do mês" OnTentarDeNovo="CarregarAsync" Quando="_resultado.FalhouEm" />
+            break;
+        default:
+            var r = _resultado.Dado!;
+            @if (!r.MesFechado)
+            {
+                <Aviso Tipo="atencao"><ChildContent>@Formato.Mes(r.Ano, r.Mes) em aberto. Os valores podem mudar até o fechamento do mês.</ChildContent>
+                    <Acao><Botao Tipo="texto" Compacto="true" Href="fechamento">Fechamento do mês</Botao></Acao></Aviso>
+            }
+            <FaixaDeIndicadores Colunas="3">
+                <Indicador Rotulo="Receita líquida" Indice="0" Apoio="depois dos impostos"><Valor Quantia="r.ReceitaLiquida" Contar="true" /></Indicador>
+                <Indicador Rotulo="Despesas" Indice="1" Apoio="@($"{(r.ReceitaLiquida == 0 ? 0 : r.Despesas / r.ReceitaLiquida * 100).ToString("0.0", Formato.PtBr)}% da receita líquida")"><Valor Quantia="r.Despesas" Contar="true" /></Indicador>
+                <Indicador Rotulo="Resultado do mês" Indice="2" Apoio="@($"{(r.ReceitaLiquida == 0 ? 0 : r.Resultado / r.ReceitaLiquida * 100).ToString("0.0", Formato.PtBr)}% da receita líquida")">
+                    <ChildContent><Valor Quantia="r.Resultado" ComSinal="true" /></ChildContent>
+                    <Variacao>@if (r.VariacaoPercentual is { } v) {<Variacao Texto="@Percentual(v)" Tipo="@(v >= 0 ? "bom" : "ruim")" />}</Variacao>
+                </Indicador>
+            </FaixaDeIndicadores>
+            <TabelaExtrato TItem="LinhaDoResultado" Itens="r.Linhas" Chave="l => l.Grupo + l.Conta" Legenda="@($"Resultado de {Formato.Mes(r.Ano, r.Mes)} comparado a {r.RotuloDoAnterior}")" TamanhoDaPagina="100">
+                <Cabecalho><th scope="col">Conta</th><th scope="col" class="num">@Formato.Mes(r.Ano, r.Mes).Split(' ')[0]</th><th scope="col" class="num">@r.RotuloDoAnterior</th><th scope="col" class="num">Variação</th></Cabecalho>
+                <Linha Context="l">
+                    <td>@if (l.Total) {<strong>@l.Conta</strong>} else {@l.Conta}</td>
+                    <td class="num"><Valor Quantia="l.Valor" Tamanho="@(l.Total ? "medio" : "")" /></td>
+                    <td class="num">@if (l.ValorAnterior is { } a) {<Valor Quantia="a" />}</td>
+                    <td class="num">@if (l.VariacaoPercentual is { } v) {<Variacao Texto="@Percentual(v)" Tipo="@(v == 0 ? "neutra" : l.VariacaoBoa ? "bom" : "ruim")" />}</td>
+                </Linha>
+                <Total><td>Resultado do mês</td><td class="num"><Valor Quantia="r.Resultado" ComSinal="true" Tamanho="medio" /></td><td class="num">@if (r.ResultadoAnterior is { } ra) {<Valor Quantia="ra" ComSinal="true" />}</td>
+                    <td class="num">@if (r.VariacaoPercentual is { } vv) {<Variacao Texto="@Percentual(vv)" Tipo="@(vv >= 0 ? "bom" : "ruim")" />}</td></Total>
+            </TabelaExtrato>
+            break;
+    }
+}
+else
+{
+    @switch (_previsao.Estado)
+    {
+        case EstadoDaLeitura.Carregando when _previsao.Dado is null:
+            <p class="so-leitor" role="status">Calculando a previsão…</p><div class="cartao" data-estado="carregando"><Esqueleto Tamanho="grafico" /></div>
+            break;
+        case EstadoDaLeitura.Falha:
+            <FalhaAoCarregar Titulo="Falha ao calcular a previsão" OnTentarDeNovo="CarregarAsync" Quando="_previsao.FalhouEm" />
+            break;
+        default:
+            var pv = _previsao.Dado!;
+            @if (pv.PrimeiroDiaNegativo is { } neg)
+            {
+                <Aviso Tipo="erro"><strong>O saldo fica negativo em @Formato.Data(neg)</strong> se nada mudar. Confira as contas a pagar dessa semana e os recebimentos previstos.</Aviso>
+            }
+            <FaixaDeIndicadores>
+                <Indicador Rotulo="Saldo hoje" Indice="0" Apoio="todas as contas"><Valor Quantia="pv.SaldoHoje" /></Indicador>
+                @for (var k = 0; k < pv.Horizontes.Count; k++)
+                {
+                    var h = pv.Horizontes[k];
+                    <Indicador Rotulo="@($"Em {h.Dias} dias")" Indice="k + 1" Apoio="@($"menor saldo: {Formato.Dinheiro(h.MenorSaldo)}{(h.DiaDoMenorSaldo is { } d ? $" em {Formato.DataCurta(d)}" : "")}")">
+                        <Valor Quantia="h.SaldoFinal" />
+                    </Indicador>
+                }
+            </FaixaDeIndicadores>
+            <div class="cartao">
+                <div class="cartao__cab"><h2 class="cartao__titulo t-14">Saldo previsto, dia a dia, nos próximos 90 dias</h2></div>
+                <GraficoLinha Realizado="pv.SaldoDiario90" Rotulos="RotulosDaPrevisao" Maximo="Math.Max(pv.SaldoDiario90.Max(), 1) * 1.15m"
+                              Descricao="@($"Saldo previsto: hoje {Formato.Dinheiro(pv.SaldoHoje)}; em 90 dias {Formato.Dinheiro(pv.SaldoDiario90[^1])}. Os valores por horizonte estão na tabela.")" />
+            </div>
+            <TabelaExtrato TItem="HorizonteDaPrevisao" Itens="pv.Horizontes" Chave="h => h.Dias" Legenda="Previsão de saldo por horizonte">
+                <Cabecalho><th scope="col">Horizonte</th><th scope="col" class="num">Entradas previstas</th><th scope="col" class="num">Saídas previstas</th><th scope="col" class="num">Menor saldo</th><th scope="col" class="num">Saldo no fim</th></Cabecalho>
+                <Linha Context="h">
+                    <td>Próximos @h.Dias dias</td><td class="num"><Valor Quantia="h.Entradas" /></td><td class="num"><Valor Quantia="-h.Saidas" /></td>
+                    <td class="num"><Valor Quantia="h.MenorSaldo" /></td><td class="num"><Valor Quantia="h.SaldoFinal" Tamanho="medio" /></td>
+                </Linha>
+            </TabelaExtrato>
+            <p class="dica">Pelos vencimentos em aberto e pelas contas recorrentes. Recebimento atrasado entra na data em que venceu.</p>
+            break;
+    }
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "aba")] public string? AbaNaUrl { get; set; }
+
+    private static readonly IReadOnlyList<Aba> Visoes = [new("fluxo", "Fluxo de caixa: previsto e realizado"), new("resultado", "Resultado do mês"), new("previsao", "Previsão 30/60/90")];
+    private static readonly IReadOnlyList<string> ClassesDasBarras = ["grafico__barra--prev", "grafico__barra", "grafico__barra--prev", "grafico__barra--saida"];
+    private static readonly IReadOnlyList<(int, string)> RotulosDaPrevisao = [(0, "hoje"), (29, "30 dias"), (59, "60 dias"), (89, "90 dias")];
+
+    private readonly Leitura<FluxoDoMes> _fluxo = new();
+    private readonly Leitura<ResultadoDoMes> _resultado = new();
+    private readonly Leitura<PrevisaoDeCaixa> _previsao = new();
+    private Periodo _periodo = null!;
+    private string _aba = "fluxo";
+
+    protected override Task OnInitializedAsync()
+    {
+        _periodo = Periodo.DoMes(Relogio.Hoje.Year, Relogio.Hoje.Month);
+        if (AbaNaUrl is "resultado" or "previsao") _aba = AbaNaUrl;
+        return CarregarAsync();
+    }
+
+    private Task CarregarAsync()
+    {
+        int ano = _periodo.Inicio.Year, mes = _periodo.Inicio.Month;
+        void Falhou(Exception ex) => Log.LogError(ex, "Fluxo e resultado ({Aba}): leitura falhou", _aba);
+        return _aba switch
+        {
+            "resultado" => _resultado.CarregarAsync(ct => Servico.ResultadoAsync(ano, mes, ct), null, () => Relogio.Agora, Falhou),
+            "previsao" => _previsao.CarregarAsync(ct => Servico.PrevisaoAsync(ct), null, () => Relogio.Agora, Falhou),
+            _ => _fluxo.CarregarAsync(ct => Servico.FluxoAsync(ano, mes, ct), null, () => Relogio.Agora, Falhou)
+        };
+    }
+
+    private Task TrocarAbaAsync(string aba) { _aba = aba; return CarregarAsync(); }
+    private Task TrocarPeriodoAsync(Periodo p) { _periodo = Periodo.DoMes(p.Inicio.Year, p.Inicio.Month); return CarregarAsync(); }
+
+    private static string Percentual(decimal v) => $"{(v >= 0 ? "+" : Formato.Menos)}{Math.Abs(v).ToString("0.0", Formato.PtBr)}%";
+}

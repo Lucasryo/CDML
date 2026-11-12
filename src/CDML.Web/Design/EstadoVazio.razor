@@ -1,0 +1,12 @@
+@* "Não há nada": borda tracejada e uma saída. Nunca com a cara da falha. *@
+<div class="vazio" data-estado="vazio">
+    <h2>@Titulo</h2>
+    <p>@Texto</p>
+    @if (Acoes is not null) {<div class="linha g-8 centro">@Acoes</div>}
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Titulo { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public string Texto { get; set; } = string.Empty;
+    [Parameter] public RenderFragment? Acoes { get; set; }
+}

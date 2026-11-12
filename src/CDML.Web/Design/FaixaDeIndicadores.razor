@@ -1,0 +1,8 @@
+@* A faixa única de indicadores, com separador fino. Colunas: 2, 3 ou 4. *@
+<div class="grade grade--@Colunas" role="group" aria-label="@Rotulo">@ChildContent</div>
+
+@code {
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public int Colunas { get; set; } = 4;
+    [Parameter] public string Rotulo { get; set; } = "Indicadores";
+}

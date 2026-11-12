@@ -1,18 +1,24 @@
-﻿<!DOCTYPE html>
-<html lang="en">
-
+<!DOCTYPE html>
+@* O tema vem do cookie da pessoa (escolhido no botão do topo) já no primeiro desenho: nada pisca de claro para escuro. *@
+<html lang="pt-BR" data-tema="@Tema">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <base href="/" />
-    <link rel="stylesheet" href="app.css" />
-    <link rel="stylesheet" href="CDML.Web.styles.css" />
-    <HeadOutlet />
+    <link rel="preload" href="fontes/inter-var.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="css/tokens.css" />
+    <link rel="stylesheet" href="css/componentes.css" />
+    <HeadOutlet @rendermode="InteractiveServer" />
 </head>
-
 <body>
-    <Routes />
+    <Routes @rendermode="InteractiveServer" />
+    <script src="js/cdml.js"></script>
     <script src="_framework/blazor.web.js"></script>
 </body>
-
 </html>
+
+@code {
+    [CascadingParameter] public HttpContext? HttpContext { get; set; }
+
+    private string Tema => HttpContext?.Request.Cookies[PreferenciaDeTema.Cookie] == "escuro" ? "escuro" : "claro";
+}

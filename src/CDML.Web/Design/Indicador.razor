@@ -1,0 +1,17 @@
+@* Um número da faixa de indicadores: rótulo, valor e uma linha de apoio. Nunca um cartão por número. *@
+<div class="indicador entra" style="--i: @Indice">
+    <span class="indicador__rotulo">@Rotulo</span>
+    <span class="indicador__valor@(Tamanho.Length > 0 ? " indicador__valor--" + Tamanho : "")">@ChildContent@Variacao</span>
+    @if (Apoio is not null) {<span class="indicador__apoio">@Apoio</span>}
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Rotulo { get; set; } = string.Empty;
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public string? Apoio { get; set; }
+    [Parameter] public RenderFragment? Variacao { get; set; }
+    /// <summary>"" ou "medio" ou "heroi".</summary>
+    [Parameter] public string Tamanho { get; set; } = "medio";
+    /// <summary>Posição na faixa: atrasa a entrada em cena (no máximo 4).</summary>
+    [Parameter] public int Indice { get; set; }
+}

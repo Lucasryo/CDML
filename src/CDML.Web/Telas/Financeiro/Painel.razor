@@ -1,0 +1,164 @@
+@page "/"
+@inject IPainelFinanceiro Servico
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject ILogger<Painel> Log
+@* Painel do financeiro: o que entrou, o que vence e o que pede ação hoje. Tudo vem pronto do serviço. *@
+
+<PageTitle>Painel · CDML</PageTitle>
+<CabecalhoDaPagina Titulo="Painel" Serve="@($"{Formato.DiaPorExtenso(Relogio.Hoje)} Recebimentos, vencimentos e pendências do dia.")">
+    <Acoes>
+        <SeletorDePeriodo Valor="_periodo" ValorChanged="TrocarPeriodoAsync" Hoje="Relogio.Hoje" Id="painel-periodo" MesesParaTras="11" />
+        <Botao Tipo="principal" Icone="mais" Href="receber?acao=receber">Registrar recebimento</Botao>
+    </Acoes>
+</CabecalhoDaPagina>
+
+@switch (_leitura.Estado)
+{
+    case EstadoDaLeitura.Carregando:
+        <p class="so-leitor" role="status">Carregando o painel…</p>
+        <FaixaDeIndicadores>
+            @foreach (var r in new[] { "A receber vencido", "A pagar hoje", "Saldo nas contas", "A receber no mês" })
+            {
+                <Indicador Rotulo="@r"><Esqueleto Tamanho="valor" /></Indicador>
+            }
+        </FaixaDeIndicadores>
+        <div class="grade grade--painel" data-estado="carregando">
+            <div class="pilha g-24"><div class="cartao"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="valor" /><Esqueleto Tamanho="longo" /></div></div>
+            <div class="pilha g-24"><div class="cartao"><Esqueleto Tamanho="medio" /><Esqueleto Tamanho="valor" /><Esqueleto Tamanho="grafico" /></div></div>
+        </div>
+        break;
+    case EstadoDaLeitura.Falha:
+        <FalhaAoCarregar Titulo="Falha ao carregar o painel" OnTentarDeNovo="CarregarAsync" Quando="_leitura.FalhouEm" />
+        break;
+    case EstadoDaLeitura.Vazio:
+        <section class="passo-cartao entra" aria-labelledby="passo0">
+            <p class="passo-cartao__rotulo"><span id="passo0">Próximo passo</span></p>
+            <p class="passo-cartao__texto">Ainda não há lançamentos. Comece pelos cadastros e pelas contas em aberto.</p>
+            <ul class="passo-cartao__lista">
+                <li><span class="num">1</span><span>Cadastrar as contas do banco e do caixa</span><a href="configuracao/cadastros">Cadastros</a></li>
+                <li><span class="num">2</span><span>Lançar as contas a pagar e a receber em aberto</span><a href="pagar?acao=lancar">Lançar conta</a></li>
+                <li><span class="num">3</span><span>Importar o extrato do banco deste mês</span><a href="conciliacao?acao=importar">Importar extrato</a></li>
+            </ul>
+        </section>
+        <EstadoVazio Titulo="Sem lançamentos" Texto="Os indicadores aparecem depois do primeiro lançamento ou importação." />
+        break;
+    default:
+        var p = _leitura.Dado!;
+        var i = p.Indicadores;
+        <FaixaDeIndicadores>
+            <Indicador Rotulo="A receber vencido" Indice="0" Apoio="@($"{i.TitulosVencidos} títulos" + (i.VencidoMaisAntigo is { } a ? $" · mais antigo: {Formato.DataCurta(a)}" : ""))">
+                <Valor Quantia="i.AReceberVencido" Contar="true" />
+            </Indicador>
+            <Indicador Rotulo="A pagar hoje" Indice="1" Apoio="@($"{i.ContasHoje} contas")"><Valor Quantia="i.APagarHoje" Contar="true" /></Indicador>
+            <Indicador Rotulo="Saldo nas contas" Indice="2" Apoio="@(i.ExtratoConferidoAte is { } c ? $"extrato conferido até {Formato.DataCurta(c)}" : "extrato ainda não conferido")">
+                <Valor Quantia="i.SaldoNasContas" Contar="true" />
+            </Indicador>
+            <Indicador Rotulo="A receber no mês" Indice="3" Apoio="@($"{i.TitulosNoMes} títulos em aberto")"><Valor Quantia="i.AReceberNoMes" Contar="true" /></Indicador>
+        </FaixaDeIndicadores>
+        <div class="grade grade--painel">
+            <div class="pilha g-24">
+                @if (p.ProximoPasso is { } passo)
+                {
+                    <section class="passo-cartao entra" style="--i: 1" aria-labelledby="passo">
+                        <p class="passo-cartao__rotulo"><span id="passo">Próximo passo</span></p>
+                        <p class="passo-cartao__texto">@passo.Texto</p>
+                        @if (passo.Apoio is not null) {<p class="passo-cartao__apoio">@passo.Apoio</p>}
+                        <div class="linha g-8"><Botao Tipo="sobre-destaque" Href="@passo.Href">@passo.Acao</Botao></div>
+                    </section>
+                }
+                <section class="secao entra" style="--i: 2" aria-labelledby="pendencias">
+                    <div class="secao__cab"><h2 id="pendencias">Pendências</h2><span class="suave num">@p.Pendencias.Count</span></div>
+                    @if (p.Pendencias.Count == 0)
+                    {
+                        <p class="suave">Nada pede ação hoje.</p>
+                    }
+                    else
+                    {
+                        <ul class="acoes-lista">
+                            @foreach (var pe in p.Pendencias)
+                            {
+                                <li class="acao-item">
+                                    <span class="acao-item__estado"><Selo Texto="@pe.Rotulo" Tipo="@pe.Estado" /></span>
+                                    <span class="acao-item__texto"><span>@pe.Texto</span></span>
+                                    <span class="num">@if (pe.Valor is { } v) {<Valor Quantia="v" />}</span>
+                                    <Botao Tipo="texto" Compacto="true" Href="@pe.Href">@pe.Acao</Botao>
+                                </li>
+                            }
+                        </ul>
+                    }
+                </section>
+            </div>
+            <div class="pilha g-24">
+                <section class="cartao entra" style="--i: 1" aria-labelledby="recebido">
+                    <div class="cartao__cab"><h2 class="cartao__titulo t-14" id="recebido">Recebido em @Formato.Mes(_periodo.Inicio.Year, _periodo.Inicio.Month).Split(' ')[0].ToLower(Formato.PtBr)</h2><a href="fluxo">Ver fluxo</a></div>
+                    <div class="indicador__valor indicador__valor--heroi"><Valor Quantia="p.Recebido.Recebido" Tamanho="grande" Contar="true" /><span class="indicador__comparativo">de @Formato.Dinheiro(p.Recebido.Previsto) previstos</span></div>
+                    <GraficoLinha Realizado="p.Recebido.RealizadoAcumulado" Previsto="p.Recebido.PrevistoAcumulado" Rotulos="Rotulos(p.Recebido)"
+                                  Marcador="p.Recebido.RealizadoAcumulado.Count - 1" Etiqueta="@Etiqueta(p.Recebido)"
+                                  Descricao="@($"Recebido até hoje: {Formato.Dinheiro(p.Recebido.Recebido)}, contra {Formato.Dinheiro(p.Recebido.PrevistoAteHoje)} previstos para hoje.")" />
+                    <div class="legenda">
+                        <span class="legenda__item"><span class="legenda__traco" style="--c: var(--graf-1)"></span>Recebido, dia a dia</span>
+                        <span class="legenda__item"><span class="legenda__traco legenda__traco--tracejado" style="--c: var(--graf-6)"></span>Previsto pelos vencimentos</span>
+                    </div>
+                    <div class="trio">
+                        <div class="trio__item"><span class="suave">Entradas</span><Valor Quantia="p.Recebido.Entradas" Tamanho="medio" /></div>
+                        <div class="trio__item"><span class="suave">Saídas</span><Valor Quantia="p.Recebido.Saidas" Tamanho="medio" /></div>
+                        <div class="trio__item"><span class="suave">Resultado de caixa</span><Valor Quantia="p.Recebido.ResultadoDeCaixa" ComSinal="true" Tamanho="medio" /></div>
+                    </div>
+                </section>
+                @if (p.PorOrigem.Count > 0)
+                {
+                    <section class="cartao entra" style="--i: 3" aria-labelledby="por-origem">
+                        <div class="cartao__cab"><div><h2 class="cartao__titulo t-14" id="por-origem">A receber por origem</h2><p class="t-12 suave">Em aberto, vencido ou a vencer.</p></div><a href="receber">Ver contas a receber</a></div>
+                        <div class="linha g-32">
+                            <Rosca Valores="p.PorOrigem.Select(o => o.Valor).ToList()" RotuloDoCentro="A receber" ValorDoCentro="@Mil(p.PorOrigem.Sum(o => o.Valor))"
+                                   Descricao="A receber por origem; os valores estão na lista ao lado." />
+                            <ul class="legenda-lista">
+                                @for (var k = 0; k < p.PorOrigem.Count; k++)
+                                {
+                                    var o = p.PorOrigem[k];
+                                    <li><span class="legenda-lista__cor" style="--c: var(--graf-@(Math.Min(k + 1, 6)))"></span><span>@o.Nome</span>
+                                        @if (o.TemVencido) {<Selo Texto="Vencido" Tipo="erro" />} else {<span></span>}
+                                        <span class="num"><Valor Quantia="o.Valor" /></span></li>
+                                }
+                            </ul>
+                        </div>
+                    </section>
+                }
+            </div>
+        </div>
+        break;
+}
+
+@code {
+    private readonly Leitura<PainelDoFinanceiro> _leitura = new();
+    private Periodo _periodo = null!;
+
+    protected override Task OnInitializedAsync()
+    {
+        _periodo = Periodo.DoMes(Relogio.Hoje.Year, Relogio.Hoje.Month);
+        return CarregarAsync();
+    }
+
+    private Task CarregarAsync() => _leitura.CarregarAsync(ct => Servico.LerAsync(_periodo.Inicio.Year, _periodo.Inicio.Month, ct), p => p.SemMovimento,
+        () => Relogio.Agora, ex => Log.LogError(ex, "Painel: leitura falhou"));
+
+    private Task TrocarPeriodoAsync(Periodo p)
+    {
+        _periodo = Periodo.DoMes(p.Inicio.Year, p.Inicio.Month);
+        return CarregarAsync();
+    }
+
+    private static List<(int, string)> Rotulos(RecebidoNoMes r)
+    {
+        var n = Math.Max(r.RealizadoAcumulado.Count, r.PrevistoAcumulado.Count);
+        return [(0, "01"), (r.RealizadoAcumulado.Count - 1, r.RealizadoAcumulado.Count.ToString("00", Formato.PtBr)), (n - 1, n.ToString("00", Formato.PtBr))];
+    }
+
+    private static string? Etiqueta(RecebidoNoMes r)
+    {
+        var dif = r.Recebido - r.PrevistoAteHoje;
+        return dif == 0 ? null : $"{Formato.Dinheiro(Math.Abs(dif))} {(dif < 0 ? "abaixo" : "acima")}";
+    }
+
+    private static string Mil(decimal v) => $"R$ {(v / 1000m).ToString("0.0", Formato.PtBr)} mil";
+}

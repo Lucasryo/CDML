@@ -1,0 +1,134 @@
+@page "/caixa"
+@inject ICaixaDoDia Servico
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject Notificacoes Notificacoes
+@inject ILogger<TelaDoCaixa> Log
+@* O caixa da recepção no dia: abrir com o que há na gaveta, suprimento, sangria e fechar contando. *@
+
+<PageTitle>Caixa do dia · CDML</PageTitle>
+<CabecalhoDaPagina Titulo="Caixa do dia" Serve="@($"Dinheiro e cartões recebidos na recepção em {Formato.Data(Relogio.Hoje)}. O fechamento compara o contado com o esperado.")">
+    <Acoes>
+        @if (_leitura.Dado is { Estado: EstadoDoCaixa.Aberto })
+        {
+            <Botao Icone="mais" OnClick='() => AbrirMovimento("suprimento")' data-acao="suprimento">Suprimento</Botao>
+            <Botao Icone="baixar" OnClick='() => AbrirMovimento("sangria")' data-acao="sangria">Sangria</Botao>
+            <Botao Tipo="principal" Icone="cadeado" OnClick="AbrirFechar" data-acao="fechar">Fechar o caixa</Botao>
+        }
+        else if (_leitura.Dado is { Estado: EstadoDoCaixa.NaoAberto })
+        {
+            <Botao Tipo="principal" Icone="dinheiro" OnClick="() => _abrir = true" data-acao="abrir">Abrir o caixa</Botao>
+        }
+    </Acoes>
+</CabecalhoDaPagina>
+
+@switch (_leitura.Estado)
+{
+    case EstadoDaLeitura.Carregando when _leitura.Dado is null:
+        <p class="so-leitor" role="status">Carregando o caixa…</p>
+        <FaixaDeIndicadores Colunas="3">@foreach (var r in new[] { "Saldo inicial", "Esperado em dinheiro", "Recebido no dia" }) {<Indicador Rotulo="@r"><Esqueleto Tamanho="valor" /></Indicador>}</FaixaDeIndicadores>
+        break;
+    case EstadoDaLeitura.Falha:
+        <FalhaAoCarregar Titulo="Falha ao carregar o caixa" Texto="O caixa não foi lido. Nenhum movimento foi alterado." OnTentarDeNovo="CarregarAsync" Quando="_leitura.FalhouEm" />
+        break;
+    default:
+        var c = _leitura.Dado!;
+        if (c.Estado == EstadoDoCaixa.NaoAberto)
+        {
+            <EstadoVazio Titulo="Caixa ainda não aberto hoje" Texto="Conte o dinheiro da gaveta e abra o caixa. Os recebimentos da recepção em dinheiro e cartão passam a contar a partir daí.">
+                <Acoes><Botao Tipo="principal" Icone="dinheiro" OnClick="() => _abrir = true">Abrir o caixa</Botao></Acoes>
+            </EstadoVazio>
+            break;
+        }
+        <FaixaDeIndicadores Colunas="3">
+            <Indicador Rotulo="Saldo inicial" Indice="0" Apoio="@(c.AbertoEm is { } a ? $"aberto às {a:HH:mm} por {c.AbertoPor}" : null)"><Valor Quantia="c.SaldoInicial" /></Indicador>
+            <Indicador Rotulo="Esperado em dinheiro" Indice="1" Apoio="saldo inicial + dinheiro recebido + suprimentos − sangrias"><Valor Quantia="c.EsperadoEmDinheiro" Contar="true" /></Indicador>
+            <Indicador Rotulo="Recebido no dia" Indice="2" Apoio="@string.Join(" · ", c.PorForma.Select(f => $"{Rotulos.De(f.Forma)} {Formato.Dinheiro(f.Valor)}"))"><Valor Quantia="c.PorForma.Sum(f => f.Valor)" Contar="true" /></Indicador>
+        </FaixaDeIndicadores>
+        @if (c.Estado == EstadoDoCaixa.Fechado)
+        {
+            <Aviso Tipo="@(c.Diferenca is 0 ? "sucesso" : "atencao")">
+                <strong>Caixa fechado.</strong> Contado @Formato.Dinheiro(c.ContadoNoFechamento ?? 0)@(c.Diferenca is { } d && d != 0 ? $"; diferença de {Formato.Dinheiro(d)}. Motivo: {c.Justificativa}" : ", igual ao esperado.")
+            </Aviso>
+        }
+        <TabelaExtrato TItem="MovimentoDeCaixa" Itens="c.Movimentos" Chave="m => m.Quando.Ticks + m.Descricao" Legenda="Movimentos do caixa no dia" TamanhoDaPagina="50">
+            <Cabecalho><th scope="col">Hora</th><th scope="col">Movimento</th><th scope="col">Forma</th><th scope="col" class="col-media">Quem</th><th scope="col" class="num">Valor</th></Cabecalho>
+            <Linha Context="m">
+                <td class="num">@m.Quando.ToString("HH:mm", Formato.PtBr)</td>
+                <td><Celula Sub="@Rotulos.De(m.Tipo)">@m.Descricao</Celula></td>
+                <td>@(m.Forma is { } f && m.Tipo == TipoDeMovimentoDeCaixa.Recebimento ? Rotulos.De(f) : "–")</td>
+                <td class="col-media">@m.Quem</td>
+                <td class="num">@if (m.Valor != 0) {<Valor Quantia="m.Valor" ComSinal="true" />} else {<span class="suave">–</span>}</td>
+            </Linha>
+        </TabelaExtrato>
+        break;
+}
+
+<Flutuante Aberto="_abrir" OnFechar="() => _abrir = false" Id="abrir" Tipo="modal modal--dialogo" Titulo="Abrir o caixa">
+    <ChildContent>
+        <p>Conte o dinheiro que está na gaveta agora.</p>
+        <CampoDinheiro Rotulo="Dinheiro na gaveta" Id="a-saldo" @bind-Valor="_valor" Erro="@_r?.Erro("SaldoInicial")" data-foco />
+    </ChildContent>
+    <Rodape><Botao OnClick="() => _abrir = false">Cancelar</Botao><Botao Tipo="principal" OnClick="AbrirAsync" data-acao="confirmar-abrir">Abrir o caixa</Botao></Rodape>
+</Flutuante>
+
+<Flutuante Aberto="_movimento is not null" OnFechar="() => _movimento = null" Id="movimento" Tipo="modal modal--dialogo" Titulo="@(_movimento == "sangria" ? "Sangria" : "Suprimento")">
+    <ChildContent>
+        <p>@(_movimento == "sangria" ? "Dinheiro que sai da gaveta (depósito no banco, troco para outro caixa)." : "Dinheiro que entra na gaveta sem ser recebimento (troco trazido do banco).")</p>
+        @if (_r is { Ok: false, Erros.Count: 0 } r0) {<Aviso Tipo="erro">@r0.Mensagem</Aviso>}
+        <CampoDinheiro Rotulo="Valor" Id="m-valor" @bind-Valor="_valor" Erro="@_r?.Erro("Valor")" data-foco />
+        <CampoTexto Rotulo="Motivo" Id="m-motivo" @bind-Valor="_motivo" Erro="@_r?.Erro("Motivo")" Exemplo="@(_movimento == "sangria" ? "Depósito no Banco Pioneiro" : "Troco do banco")" />
+    </ChildContent>
+    <Rodape><Botao OnClick="() => _movimento = null">Cancelar</Botao><Botao Tipo="principal" OnClick="MovimentarAsync" data-acao="confirmar-movimento">Registrar</Botao></Rodape>
+</Flutuante>
+
+<Flutuante Aberto="_fechar" OnFechar="() => _fechar = false" Id="fechar" Tipo="modal" Titulo="Fechar o caixa" Subtitulo="Conte o dinheiro da gaveta. Cartão e Pix já constam pelos recebimentos.">
+    <ChildContent>
+        @if (_leitura.Dado is { } c)
+        {
+            <dl class="dados"><dt>Esperado em dinheiro</dt><dd><Valor Quantia="c.EsperadoEmDinheiro" Tamanho="medio" /></dd></dl>
+            <CampoDinheiro Rotulo="Dinheiro contado" Id="f-contado" @bind-Valor="_valor" Erro="@_r?.Erro("Contado")" data-foco />
+            @if (_valor is { } v && v != c.EsperadoEmDinheiro)
+            {
+                <Aviso Tipo="atencao">Diferença de @Formato.Dinheiro(v - c.EsperadoEmDinheiro). Conte de novo; se continuar, escreva o motivo.</Aviso>
+                <CampoTexto Rotulo="Motivo da diferença" Id="f-motivo" @bind-Valor="_motivo" Erro="@_r?.Erro("Justificativa")" />
+            }
+        }
+    </ChildContent>
+    <Rodape><Botao OnClick="() => _fechar = false">Cancelar</Botao><Botao Tipo="principal" OnClick="FecharAsync" data-acao="confirmar-fechar">Fechar o caixa</Botao></Rodape>
+</Flutuante>
+
+@code {
+    [SupplyParameterFromQuery(Name = "acao")] public string? Acao { get; set; }
+
+    private readonly Leitura<CaixaDoDia> _leitura = new();
+    private bool _abrir, _fechar;
+    private string? _movimento;
+    private decimal? _valor;
+    private string? _motivo;
+    private ResultadoDaAcao? _r;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await CarregarAsync();
+        if (Acao == "abrir" && _leitura.Dado is { Estado: EstadoDoCaixa.NaoAberto }) _abrir = true;
+    }
+
+    private Task CarregarAsync() => _leitura.CarregarAsync(ct => Servico.LerAsync(Relogio.Hoje, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Caixa: leitura falhou"));
+
+    private void AbrirMovimento(string tipo) { _movimento = tipo; _valor = null; _motivo = null; _r = null; }
+    private void AbrirFechar() { _fechar = true; _valor = null; _motivo = null; _r = null; }
+
+    private async Task Concluir(Func<Task<ResultadoDaAcao>> acao, Action fechar)
+    {
+        _r = await acao();
+        if (!_r.Ok) return;
+        Notificacoes.Sucesso(_r.Mensagem);
+        fechar();
+        _valor = null; _motivo = null; _r = null;
+        await CarregarAsync();
+    }
+
+    private Task AbrirAsync() => Concluir(() => Servico.AbrirAsync(_valor), () => _abrir = false);
+    private Task MovimentarAsync() => Concluir(() => _movimento == "sangria" ? Servico.SangriaAsync(_valor, _motivo) : Servico.SuprimentoAsync(_valor, _motivo), () => _movimento = null);
+    private Task FecharAsync() => Concluir(() => Servico.FecharAsync(_valor, _motivo), () => _fechar = false);
+}

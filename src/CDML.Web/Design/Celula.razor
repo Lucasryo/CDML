@@ -1,0 +1,7 @@
+@* Célula de duas linhas: o principal e um apoio menor. *@
+<span class="celula"><span>@ChildContent</span>@if (Sub is not null) {<span class="celula__sub">@Sub</span>}</span>
+
+@code {
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public string? Sub { get; set; }
+}

@@ -1,0 +1,22 @@
+@* Seletor de período: o mês corrente e os anteriores, e os atalhos de 30 dias. Devolve o intervalo. *@
+<FiltroDeLista Rotulo="Período" Id="@Id" Opcoes="_opcoes" Valor="@Valor.Chave" ValorChanged="EscolherAsync" />
+
+@code {
+    [Parameter, EditorRequired] public Periodo Valor { get; set; } = null!;
+    [Parameter] public EventCallback<Periodo> ValorChanged { get; set; }
+    [Parameter, EditorRequired] public DateOnly Hoje { get; set; }
+    [Parameter] public string Id { get; set; } = "periodo";
+    [Parameter] public int MesesParaTras { get; set; } = 12;
+
+    private List<Periodo> _periodos = [];
+    private List<Opcao> _opcoes = [];
+
+    protected override void OnParametersSet()
+    {
+        _periodos = Periodo.Opcoes(Hoje, MesesParaTras).ToList();
+        _opcoes = _periodos.Select(p => new Opcao(p.Chave, p.Rotulo)).ToList();
+    }
+
+    private Task EscolherAsync(string chave)
+        => ValorChanged.InvokeAsync(_periodos.FirstOrDefault(p => p.Chave == chave) ?? Valor);
+}
