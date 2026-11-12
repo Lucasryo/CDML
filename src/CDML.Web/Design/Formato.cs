@@ -55,7 +55,16 @@ public static class Formato
 
     public static string Data(DateOnly data) => data.ToString("dd/MM/yyyy", PtBr);
 
-    public static string DataHora(DateTimeOffset quando) => quando.ToString("dd/MM/yyyy 'às' HH:mm", PtBr);
+    /// <summary>Fuso da clínica. O banco grava todo instante em UTC (convenção da base); quem MOSTRA converte para cá.</summary>
+    public static readonly TimeZoneInfo Fuso = TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo");
+
+    /// <summary>O mesmo instante no relógio de Brasília, venha ele em UTC (do banco) ou já em −03:00.</summary>
+    public static DateTimeOffset NaClinica(DateTimeOffset quando) => TimeZoneInfo.ConvertTime(quando, Fuso);
+
+    public static string DataHora(DateTimeOffset quando) => NaClinica(quando).ToString("dd/MM/yyyy 'às' HH:mm", PtBr);
+
+    /// <summary>"14:05", no horário de Brasília.</summary>
+    public static string Hora(DateTimeOffset quando) => NaClinica(quando).ToString("HH:mm", PtBr);
 
     /// <summary>"12 nov": a data curta das listas, sem o ano.</summary>
     public static string DataCurta(DateOnly data) => data.ToString("dd MMM", PtBr).Replace(".", string.Empty, StringComparison.Ordinal);

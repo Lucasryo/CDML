@@ -72,4 +72,13 @@ public class FormatoTests
         Formato.DiaPorExtenso(new DateOnly(2026, 11, 12)).Should().Be("Quinta-feira, 12/11/2026.");
         Formato.Mes(2026, 11).Should().Be("Novembro de 2026");
     }
+
+    [Fact]
+    public void Instante_gravado_em_UTC_aparece_no_horario_de_Brasilia()
+    {
+        var utc = new DateTimeOffset(2026, 11, 13, 2, 30, 0, TimeSpan.Zero);   // 23h30 de 12/11 em Brasília
+        Formato.DataHora(utc).Should().Be("12/11/2026 às 23:30");
+        Formato.Hora(utc).Should().Be("23:30");
+        Formato.DataHora(new DateTimeOffset(2026, 11, 12, 23, 30, 0, TimeSpan.FromHours(-3))).Should().Be("12/11/2026 às 23:30");
+    }
 }
