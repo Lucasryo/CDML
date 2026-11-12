@@ -127,4 +127,44 @@ public class ConciliacaoTests
         var estornar = await a.Servico<IServicoDeMovimentos>().EstornarAsync(ids[0], "teste");
         estornar.Mensagem.Should().Contain("desfaça a conciliação");
     }
+
+    [FatoComBanco]
+    public async Task Periodo_sobreposto_sem_FITID_e_FITID_repetido_nao_duplicam_nenhuma_linha()
+    {
+        await using var a = await AmbienteComBanco.CriarAsync();
+        var cartao = await a.ContaAsync("Cartão Fictício", TipoDeContaFinanceira.CartaoDeCredito, 0m);
+        var conciliacao = a.Servico<IServicoDeConciliacao>();
+        async Task<ResumoDaImportacao> ImportarAsync(string texto, string nome)
+        {
+            var previa = await a.Servico<IServicoDeConciliacao>().LerExtratoAsync(cartao, Arquivo(texto), nome, FormatoDeExtrato.Ofx);
+            previa.Sucesso.Should().BeTrue(previa.Mensagem);
+            return (await a.Servico<IServicoDeConciliacao>().ConfirmarImportacaoAsync(cartao, previa.Valor!.ChaveDoArquivo, nome, FormatoDeExtrato.Ofx)).Valor!;
+        }
+
+        // Arquivo 1: 01 a 03/11, duas compras iguais no mesmo dia, compra + IOF no mesmo FITID.
+        const string primeiro =
+            "2026-11-01;-50.00;PADARIA EXEMPLO;\n" +
+            "2026-11-03;-12.00;CAFE EXEMPLO;\n" +
+            "2026-11-03;-12.00;CAFE EXEMPLO;\n" +
+            "2026-11-03;-100.00;LOJA ONLINE;X\n" +
+            "2026-11-03;-3.80;IOF LOJA ONLINE;X#2\n";
+        // Arquivo 2: 03 a 05/11, sobrepõe o dia 03 (mesmas linhas, mesma ordem) e traz um terceiro café.
+        const string segundo =
+            "2026-11-03;-12.00;CAFE EXEMPLO;\n" +
+            "2026-11-03;-12.00;CAFE EXEMPLO;\n" +
+            "2026-11-03;-100.00;LOJA ONLINE;X\n" +
+            "2026-11-03;-3.80;IOF LOJA ONLINE;X#2\n" +
+            "2026-11-05;-12.00;CAFE EXEMPLO;\n" +
+            "2026-11-05;-30.00;FARMACIA EXEMPLO;\n";
+
+        (await ImportarAsync(primeiro, "parte-1.ofx")).Novas.Should().Be(5);
+        (await ImportarAsync(primeiro, "parte-1-de-novo.ofx")).Novas.Should().Be(0);
+        var resumo = await ImportarAsync(segundo, "parte-2.ofx");
+        resumo.Novas.Should().Be(2);
+        resumo.JaImportadas.Should().Be(4);
+        var linhas = (await conciliacao.ObterAsync(cartao, FiltroDaConciliacao.Todas))!.Linhas;
+        linhas.Should().HaveCount(7);
+        linhas.Count(l => l.Descricao == "CAFE EXEMPLO").Should().Be(3);
+        linhas.Should().OnlyContain(l => l.Valor < 0, "o sinal do valor manda: compra no cartão é saída");
+    }
 }
