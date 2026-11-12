@@ -124,3 +124,15 @@ public class LeitorDeBoletoTests
         acao.Should().Throw<RegraVioladaException>().WithMessage("O 4º bloco*");
     }
 }
+
+public class LeitorDeBoletoComExemploOficialTests
+{
+    [Fact]
+    public void Exemplo_publico_da_FEBRABAN_confere_e_fator_de_15_11_2026_e_1631()
+    {
+        var b = LeitorDeBoleto.Ler("03399.02827 03356.661243 57800.201014 8 20460000027371", new DateOnly(2026, 11, 12));
+        b.CodigoDoBanco.Should().Be("033");
+        b.Valor.Should().Be(273.71m);
+        LeitorDeBoleto.FatorDa(new DateOnly(2026, 11, 15)).Should().Be(1631);
+    }
+}

@@ -126,3 +126,20 @@ public class DocumentoFiscalTests
         return string.Concat(d);
     }
 }
+
+public class FaixasDeAtrasoTests
+{
+    [Fact]
+    public void Padrao_do_mockup_e_limites_invalidos_recusados()
+    {
+        FaixasDeAtraso.Montar(FaixasDeAtraso.Padrao).Select(f => f.Rotulo).Should().Equal("1 a 5 dias", "6 a 15 dias", "16 a 30 dias", "31 a 60 dias", "Acima de 60 dias");
+        var faixas = FaixasDeAtraso.Montar([5, 15]);
+        faixas[0].Contem(1).Should().BeTrue();
+        faixas[0].Contem(6).Should().BeFalse();
+        faixas[^1].Contem(400).Should().BeTrue();
+        var decrescente = () => FaixasDeAtraso.Validar([30, 10]);
+        decrescente.Should().Throw<RegraVioladaException>().Which.Campo.Should().Be("faixasDeAtraso");
+        var vazia = () => FaixasDeAtraso.Validar([]);
+        vazia.Should().Throw<RegraVioladaException>();
+    }
+}

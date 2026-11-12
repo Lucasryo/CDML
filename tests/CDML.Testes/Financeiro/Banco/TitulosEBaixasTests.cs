@@ -167,6 +167,10 @@ public class TitulosEBaixasTests
         categoriaErrada.Campo.Should().Be("categoria");
         categoriaErrada.Mensagem.Should().Contain("escolha uma categoria de receita");
 
+        var multaAlta = await a.Servico<IServicoDeTitulos>().LancarAsync(new NovoTitulo(NaturezaDoTitulo.Receber, paciente, "Consulta", null, receita, new DateOnly(2026, 11, 1), [new ParcelaInformada(10m, new DateOnly(2026, 11, 12))], MultaPercentual: 10m));
+        multaAlta.Campo.Should().Be("multa");
+        multaAlta.Mensagem.Should().Contain("até 2%");
+
         var (_, parcela) = await a.TituloAsync(new NovoTitulo(NaturezaDoTitulo.Receber, paciente, "Consulta", null, receita, new DateOnly(2026, 11, 1), [new ParcelaInformada(100m, new DateOnly(2026, 11, 12))]));
         var acima = await a.Servico<IServicoDeMovimentos>().RegistrarBaixaAsync(new BaixaInformada(parcela, banco, new DateOnly(2026, 11, 12), 150m));
         acima.Campo.Should().Be("valor");

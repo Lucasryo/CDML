@@ -139,9 +139,11 @@ public sealed class RelatoriosDoFinanceiro(IDadosDoFinanceiro dados, IUsuarioAtu
         return new ResultadoDoMes(ano, mes, fechado, comparado.Year, comparado.Month, receitas, despesas, receitas - despesas, resultadoAnterior, linhas);
     }
 
-    public async Task<Inadimplencia> InadimplenciaAsync(NaturezaDoTitulo natureza = NaturezaDoTitulo.Receber, DateOnly? data = null, TipoDeContraparte? tipo = null, CancellationToken ct = default)
+    public async Task<Inadimplencia> InadimplenciaAsync(NaturezaDoTitulo natureza = NaturezaDoTitulo.Receber, DateOnly? data = null, TipoDeContraparte? tipo = null, IReadOnlyList<int>? limitesDasFaixas = null, CancellationToken ct = default)
     {
         ExigirVer();
+        var limites = limitesDasFaixas ?? (await ConfiguracaoAsync(ct).ConfigureAwait(false)).LimitesDasFaixasDeAtraso;
+        var faixas = FaixasDeAtraso.Montar(limites);
         var dia = data ?? Hoje;
         var q = BaseDeLeitura.Abertas(BaseDeLeitura.Parcelas(Dados)).Where(p => p.Natureza == natureza && p.Vencimento < dia);
         if (tipo is { } t)
@@ -150,10 +152,9 @@ public sealed class RelatoriosDoFinanceiro(IDadosDoFinanceiro dados, IUsuarioAtu
         }
 
         var lista = await Dados.ListarAsync(q.Select(p => new { p.ContraparteId, p.Contraparte, p.TipoDeContraparte, p.Vencimento, Saldo = p.Valor - p.ValorBaixado }), ct).ConfigureAwait(false);
-        var faixas = new (string Rotulo, int De, int? Ate)[] { ("Até 30 dias", 0, 30), ("31 a 60 dias", 31, 60), ("61 a 90 dias", 61, 90), ("Mais de 90 dias", 91, null) };
         var resultado = faixas.Select(f =>
         {
-            var itens = lista.Where(p => (dia.DayNumber - p.Vencimento.DayNumber) is var d && d >= f.De && (f.Ate is null || d <= f.Ate)).ToList();
+            var itens = lista.Where(p => f.Contem(dia.DayNumber - p.Vencimento.DayNumber)).ToList();
             return new FaixaDeAtraso(f.Rotulo, f.De, f.Ate, itens.Sum(i => i.Saldo), itens.Count);
         }).ToList();
         var devedores = lista.GroupBy(p => new { p.ContraparteId, p.Contraparte, p.TipoDeContraparte })

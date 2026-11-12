@@ -8,6 +8,9 @@ namespace CDML.Aplicacao.Financeiro.Servicos;
 public sealed class ServicoDeTitulos(IDadosDoFinanceiro dados, IUsuarioAtual usuario, IRelogio relogio, ICalendarioDeDiasUteis calendario)
     : ServicoDoFinanceiro(dados, usuario, relogio), IServicoDeTitulos
 {
+    /// <summary>Teto de multa por atraso em relação de consumo (paciente): CDC, art. 52, § 1º.</summary>
+    public const decimal MultaMaximaDoConsumidor = 2m;
+
     public Task<Resultado<Guid>> LancarAsync(NovoTitulo titulo, CancellationToken ct = default) =>
         ExecutarAsync(PermissoesDoFinanceiro.Lancar, async () =>
         {
@@ -25,6 +28,12 @@ public sealed class ServicoDeTitulos(IDadosDoFinanceiro dados, IUsuarioAtual usu
 
             await ValidarCadastrosAsync(titulo.Natureza, titulo.ContraparteId, titulo.CategoriaId, titulo.Rateio, ct).ConfigureAwait(false);
             await ConferirPeriodoAsync(titulo.Competencia, "competencia", ct).ConfigureAwait(false);
+            if (titulo.Natureza == NaturezaDoTitulo.Receber && titulo.MultaPercentual > MultaMaximaDoConsumidor
+                && await Dados.ExisteAsync(Dados.Ler<Contraparte>().Where(c => c.Id == titulo.ContraparteId && c.Tipo == TipoDeContraparte.Paciente), ct).ConfigureAwait(false))
+            {
+                throw new RegraVioladaException("Multa de atraso cobrada de paciente vai até 2% (Código de Defesa do Consumidor, art. 52).", "multa");
+            }
+
             var planejadas = titulo.Parcelas.Select(p => new ParcelaPlanejada(p.Valor, p.Vencimento, calendario.ProximoDiaUtil(p.Vencimento))).ToList();
             var novo = Titulo.Criar(titulo.Natureza, titulo.ContraparteId, titulo.Descricao, titulo.Documento, titulo.CategoriaId, titulo.Competencia, planejadas, titulo.Rateio,
                 new Encargos(titulo.MultaPercentual, titulo.JurosAoMesPercentual), OrigemDoTitulo.Manual, Autor, Agora, chave);

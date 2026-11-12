@@ -438,7 +438,10 @@ public interface IServicoDeConciliacao
 
 // ═════════════ Recibo e PIX ═════════════
 
-/// <summary>Os dados do recibo, prontos para a tela imprimir. <see cref="SemEfeito"/>: o recebimento foi estornado depois.</summary>
+/// <summary>
+/// Os dados do recibo, prontos para a tela imprimir. <see cref="SemEfeito"/>: o recebimento foi estornado depois.
+/// <see cref="ValorDoTitulo"/> e <see cref="RecebidoAntes"/> são da parcela recebida (valor e o que já tinha entrado antes deste recibo).
+/// </summary>
 public sealed record DadosDoRecibo(
     long Numero,
     DateOnly DataDoPagamento,
@@ -455,7 +458,9 @@ public sealed record DadosDoRecibo(
     string EmitidoPor,
     bool SemEfeito,
     decimal SaldoRestanteDoTitulo,
-    PixGerado? PixDoSaldo);
+    PixGerado? PixDoSaldo,
+    decimal ValorDoTitulo,
+    decimal RecebidoAntes);
 
 /// <summary>PIX copia e cola da clínica para cobrar o saldo de uma parcela.</summary>
 public sealed record CobrancaPixDaParcela(Guid ParcelaId, decimal Valor, string Identificador, PixGerado Pix);
@@ -484,7 +489,8 @@ public sealed record ConfiguracaoDoFinanceiroVista(
     int HorizonteDeRecorrenciaEmMeses,
     bool PixConfigurado,
     DateTimeOffset? AlteradaEm,
-    string? AlteradaPor);
+    string? AlteradaPor,
+    IReadOnlyList<int> LimitesDasFaixasDeAtraso);
 
 public sealed record DadosDaConfiguracaoDoFinanceiro(
     decimal? LimiteDeAprovacao,
@@ -494,7 +500,8 @@ public sealed record DadosDaConfiguracaoDoFinanceiro(
     string? DocumentoDoRecebedor,
     string? EnderecoNoRecibo,
     int ToleranciaDeDiasNaConciliacao = 3,
-    int HorizonteDeRecorrenciaEmMeses = 3);
+    int HorizonteDeRecorrenciaEmMeses = 3,
+    IReadOnlyList<int>? LimitesDasFaixasDeAtraso = null);
 
 public interface IServicoDeConfiguracaoDoFinanceiro
 {
