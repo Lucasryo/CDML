@@ -72,9 +72,15 @@ log (é dado pessoal).
    Email__Resend__Tentativas=3
    ```
 
-7. **Teste controlado.** Antes de liberar a régua, enviar um e-mail para um endereço da própria
-   clínica pela tela que dispara o envio e conferir: chegou, não caiu no spam, remetente certo,
-   anexo abre. Conferir no painel do Resend (*Emails*) o mesmo id que o sistema guardou.
+7. **Teste controlado.** Antes de liberar a régua, o gestor abre **Configuração › Integrações ›
+   E-mail**, confere que o modo é Resend e que não há nada em "O que falta configurar", digita um
+   endereço da própria clínica em **Enviar para** e clica em **Enviar e-mail de teste** (só aparece
+   para quem tem Financeiro.Configurar). A tela responde na hora: *Aceito* (o Resend aceitou;
+   aceito ainda não é entregue), *Recusado* (com o motivo do provedor, por exemplo domínio não
+   verificado), *Não confirmado* (rede ou provedor sem resposta: pode ter saído) ou *Não ligado*.
+   O teste fica na trilha do financeiro com o endereço mascarado e aparece em "Último teste". Depois
+   conferir na caixa de entrada: chegou, não caiu no spam, remetente certo. Na homologação (modo
+   Arquivo) o mesmo botão grava o `.eml` na pasta, sem enviar.
 8. **Voltar atrás** é trocar `Email__Modo` para `Desligado` e reiniciar: nada mais é enviado e as
    telas passam a dizer que o e-mail não está ligado.
 

@@ -2,6 +2,7 @@
 @attribute [CDML.Web.Entrada.Sessao.ExigePermissao(P.Configurar)]
 @using P = CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro
 @inject IIntegracoesDaClinica Servico
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject Notificacoes Notificacoes
 @inject ILogger<Integracoes> Log
@@ -24,30 +25,62 @@
         var c = _leitura.Dado!;
         @if (_aba == "email")
         {
+            var email = _email ?? c.Email;
             <section class="cartao larg-form pilha g-16" aria-labelledby="email">
                 <div class="cartao__cab"><h2 class="cartao__titulo t-14" id="email">E-mail</h2>
-                    <Selo Texto="@(c.Email.Configurado ? "Configurado" : "Não configurado")" Tipo="@(c.Email.Configurado ? "sucesso" : "")" /></div>
+                    <Selo Texto="@(email.Configurado ? "Configurado" : "Não configurado")" Tipo="@(email.Configurado ? "sucesso" : "")" /></div>
                 <p class="suave">Usado pela régua de cobrança, envio de recibos e pacote do contador. Enquanto estiver desligado, nada é enviado e as etapas por e-mail ficam em espera.</p>
                 <fieldset class="pilha g-8" data-modo-email>
                     <legend class="rotulo">Modo</legend>
                     @foreach (var (modo, texto) in ModosDoEmail)
                     {
-                        <label class="marca"><input type="radio" name="modo-email" checked="@(c.Email.Modo == modo)" disabled />@texto</label>
+                        <label class="marca"><input type="radio" name="modo-email" checked="@(email.Modo == modo)" disabled />@texto</label>
                     }
                     <p class="dica">O modo muda na configuração do servidor (Email__Modo), por quem cuida dele; não nesta tela.</p>
                 </fieldset>
-                @if (c.Email.Configurado)
+                @if (email.Remetente is { } remetente)
                 {
-                    <p>Recibos e lembretes saem de <strong>@c.Email.Remetente</strong>.</p>
+                    <p data-remetente>Recibos e lembretes saem de <strong>@remetente</strong>.</p>
                 }
-                <div class="pilha g-8"><h3 class="t-14 forte">Para ligar o envio real</h3>
-                    <ul class="acoes-lista" data-para-ligar>
-                        @foreach (var item in c.Email.ParaLigar)
-                        {
-                            <li class="acao-item"><span class="acao-item__estado"><Selo Texto="@Rotulo(item.Situacao)" Tipo="@(item.Situacao == SituacaoDoRequisito.Pronto ? "sucesso" : "")" /></span>
-                                <span class="acao-item__texto"><span class="forte">@item.Texto</span><span class="t-12 suave">@item.Detalhe</span></span><span></span><span></span></li>
-                        }
-                    </ul>
+                @if (email.Pendencias.Count > 0)
+                {
+                    <div class="pilha g-8"><h3 class="t-14 forte">O que falta configurar</h3>
+                        <ul class="acoes-lista" data-pendencias-email>
+                            @foreach (var item in email.Pendencias)
+                            {
+                                <li class="acao-item"><span class="acao-item__estado"><Selo Texto="Falta" Tipo="atencao" /></span>
+                                    <span class="acao-item__texto">@item</span><span></span><span></span></li>
+                            }
+                        </ul>
+                    </div>
+                }
+                <div class="pilha g-8" data-teste-email><h3 class="t-14 forte">Testar o envio</h3>
+                    <p class="suave">Manda uma mensagem de teste, sem cobrança e sem dado de paciente, para o endereço que você digitar. É o jeito de saber se o envio funciona de verdade.</p>
+                    @if (Usuario.Pode(P.Configurar))
+                    {
+                        <CampoTexto Rotulo="Enviar para" Id="email-teste-para" Tipo="email" @bind-Valor="_paraTeste" Erro="@_rTeste?.Erro("Para")" Exemplo="voce@clinica.com.br" />
+                        <div class="linha g-8"><Botao Tipo="principal" Icone="enviar" OnClick="EnviarTesteAsync" data-acao="enviar-email-teste">Enviar e-mail de teste</Botao></div>
+                    }
+                    @if (_rTeste is { Ok: true, Desfecho: { } desfecho } feito)
+                    {
+                        <Aviso Tipo="@TipoDoAviso(desfecho)" data-resultado-teste="@desfecho">@feito.Mensagem</Aviso>
+                    }
+                    else if (_rTeste is { Ok: false } recusado && recusado.Erros.Count == 0)
+                    {
+                        <Aviso Tipo="erro">@recusado.Mensagem</Aviso>
+                    }
+                </div>
+                <div class="pilha g-4" data-ultimo-teste><h3 class="t-14 forte">Último teste</h3>
+                    @if (email.UltimoTeste is { } u)
+                    {
+                        <p class="linha linha--quebra g-8"><Selo Texto="@RotuloDoDesfecho(u.Desfecho)" Tipo="@TipoDoSelo(u.Desfecho)" />
+                            <span class="num">@Formato.DataHora(u.Em)</span><span class="suave">·</span><span>@u.Por</span><span class="suave">·</span><span>@u.Para</span></p>
+                        @if (_rTeste is not { Ok: true }) {<p class="t-12 suave">@u.Frase</p>}
+                    }
+                    else
+                    {
+                        <p class="suave">Nenhum teste feito ainda.</p>
+                    }
                 </div>
             </section>
         }
@@ -126,7 +159,22 @@
     private bool _feriado;
     private ResultadoDaAcao? _rClinica;
 
-    private static string Rotulo(SituacaoDoRequisito s) => s switch { SituacaoDoRequisito.Pronto => "Pronto", SituacaoDoRequisito.Falta => "Falta", _ => "Conferir" };
+    private string? _paraTeste;
+    private ResultadoDoTesteDeEmail? _rTeste;
+    private EstadoDoEmail? _email;
+
+    private static string TipoDoAviso(DesfechoDoTesteDeEmail d) => d switch
+    {
+        DesfechoDoTesteDeEmail.Aceito => "sucesso", DesfechoDoTesteDeEmail.Recusado => "erro", DesfechoDoTesteDeEmail.NaoConfirmado => "atencao", _ => "info",
+    };
+    private static string TipoDoSelo(DesfechoDoTesteDeEmail d) => d switch
+    {
+        DesfechoDoTesteDeEmail.Aceito => "sucesso", DesfechoDoTesteDeEmail.Recusado => "erro", DesfechoDoTesteDeEmail.NaoConfirmado => "atencao", _ => "",
+    };
+    private static string RotuloDoDesfecho(DesfechoDoTesteDeEmail d) => d switch
+    {
+        DesfechoDoTesteDeEmail.Aceito => "Aceito", DesfechoDoTesteDeEmail.Recusado => "Recusado", DesfechoDoTesteDeEmail.NaoConfirmado => "Não confirmado", _ => "Não ligado",
+    };
     private static string Tipo(TipoDeFeriado t) => t switch { TipoDeFeriado.Nacional => "Nacional", TipoDeFeriado.Estadual => "Estadual", _ => "Municipal" };
     private readonly Leitura<ConfiguracoesDeIntegracao> _leitura = new();
     private string _aba = "email";
@@ -148,6 +196,13 @@
             _chave = c.Pix.Chave; _nome = c.Pix.NomeDoRecebedor; _cidade = c.Pix.Cidade;
             (_razao, _exibicao, _cnpj, _endereco, _telefone) = (c.Clinica.RazaoSocial, c.Clinica.NomeDeExibicao, c.Clinica.Cnpj, c.Clinica.Endereco, c.Clinica.Telefone);
         }
+    }
+
+    /// <summary>O teste não recarrega a tela inteira: só o estado do e-mail (o resto pode ter edição não salva).</summary>
+    private async Task EnviarTesteAsync()
+    {
+        _rTeste = await Servico.EnviarEmailDeTesteAsync(_paraTeste);
+        if (_rTeste.Email is { } estado) _email = estado;
     }
 
     private async Task SalvarPixAsync()

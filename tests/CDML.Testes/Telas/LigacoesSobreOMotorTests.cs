@@ -5,7 +5,9 @@ using CDML.Testes.Financeiro.Apoio;
 using CDML.Web.Contratos;
 using CDML.Web.Ligacoes;
 using FluentAssertions;
-using Microsoft.Extensions.Configuration;
+using CDML.Aplicacao.Financeiro.Dados;
+using CDML.Integracoes.Email;
+using Microsoft.Extensions.Options;
 using Microsoft.Extensions.DependencyInjection;
 using D = CDML.Dominio.Cadastros;
 
@@ -124,7 +126,8 @@ public sealed class LigacoesSobreOMotorTests
         var integracoes = await Integracoes(a).LerAsync();
         integracoes.Email.Configurado.Should().BeFalse("sem as variáveis do servidor, a tela diz o que falta");
         integracoes.Email.Modo.Should().Be(ModoDoEmail.Desligado);
-        integracoes.Email.ParaLigar.Should().Contain(i => i.Situacao == SituacaoDoRequisito.Falta);
+        integracoes.Email.Pendencias.Should().ContainSingle().Which.Should().Contain("Email__Modo");
+        integracoes.Email.UltimoTeste.Should().BeNull();
     }
 
     [FatoComBanco]
@@ -146,8 +149,60 @@ public sealed class LigacoesSobreOMotorTests
         (await tela.RecorrentesAsync()).Should().ContainSingle(r => r.Id == recorrente.Id && r.Ativa, "reativar volta a mesma, sem criar outra");
     }
 
-    private static IntegracoesSobreOMotor Integracoes(AmbienteComBanco a) =>
-        new(a.Servico<IServicoDeConfiguracaoDoFinanceiro>(), a.Servico<IServicoDeFeriadosLocais>(), new ConfigurationBuilder().Build(), a.Relogio, Vazio);
+    private static IntegracoesSobreOMotor Integracoes(AmbienteComBanco a, IEnvioDeEmail? envio = null, OpcoesDeEmail? opcoes = null) =>
+        new(a.Servico<IServicoDeConfiguracaoDoFinanceiro>(), a.Servico<IServicoDeFeriadosLocais>(),
+            new VerificacaoDoEmail(a.Servico<IDadosDoFinanceiro>(), a.Usuario, a.Relogio, envio ?? new EmailDesligado(), Options.Create(opcoes ?? new OpcoesDeEmail())),
+            a.Relogio, Vazio);
+
+    [FatoComBanco]
+    public async Task Email_de_teste_pela_tela_no_modo_arquivo_volta_aceito_e_vira_o_ultimo_teste()
+    {
+        await using var a = await AmbienteComBanco.CriarAsync();
+        var pasta = Path.Combine(Path.GetTempPath(), "cdml-email-tela-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var opcoes = new OpcoesDeEmail { Modo = ModoDeEmail.Arquivo, Remetente = "Clínica Fictícia <financeiro@clinica-ficticia.exemplo>", Arquivo = new OpcoesDoArquivo { Pasta = pasta } };
+            var tela = Integracoes(a, new EmailEmArquivo(Options.Create(opcoes), a.Relogio), opcoes);
+
+            (await tela.EnviarEmailDeTesteAsync(" ")).Erro("Para").Should().Contain("Digite o endereço");
+            var invalido = await tela.EnviarEmailDeTesteAsync("sem-arroba");
+            invalido.Ok.Should().BeFalse();
+            invalido.Erro("Para").Should().Contain("endereço de e-mail válido");
+
+            var r = await tela.EnviarEmailDeTesteAsync("gestora.ficticia@exemplo.com.br");
+            r.Ok.Should().BeTrue(r.Mensagem);
+            r.Desfecho.Should().Be(DesfechoDoTesteDeEmail.Aceito);
+            r.Mensagem.Should().Contain("Nada foi enviado");
+            r.Email!.UltimoTeste.Should().BeEquivalentTo(new UltimoTesteDeEmailNaTela(a.Relogio.Agora, "Renata Gestora", "g***@exemplo.com.br", DesfechoDoTesteDeEmail.Aceito, r.Mensagem));
+            Directory.GetFiles(pasta, "*.eml").Should().ContainSingle();
+
+            var lido = (await tela.LerAsync()).Email;
+            lido.Modo.Should().Be(ModoDoEmail.Arquivo);
+            lido.Configurado.Should().BeTrue();
+            lido.Remetente.Should().Be("Clínica Fictícia <financeiro@clinica-ficticia.exemplo>");
+            lido.Pendencias.Should().BeEmpty();
+            lido.UltimoTeste!.Desfecho.Should().Be(DesfechoDoTesteDeEmail.Aceito);
+        }
+        finally
+        {
+            if (Directory.Exists(pasta)) Directory.Delete(pasta, true);
+        }
+    }
+
+    [FatoComBanco]
+    public async Task Email_de_teste_sem_a_permissao_de_configurar_volta_recusado_sem_enviar()
+    {
+        await using var a = await AmbienteComBanco.CriarAsync();
+        var semConfigurar = new UsuarioFalso("Ana Financeiro", [PermissoesDoFinanceiro.Ver]);
+        var tela = new IntegracoesSobreOMotor(a.Servico<IServicoDeConfiguracaoDoFinanceiro>(), a.Servico<IServicoDeFeriadosLocais>(),
+            new VerificacaoDoEmail(a.Servico<IDadosDoFinanceiro>(), semConfigurar, a.Relogio, new EmailDesligado(), Options.Create(new OpcoesDeEmail())), a.Relogio, Vazio);
+
+        var r = await tela.EnviarEmailDeTesteAsync("gestora.ficticia@exemplo.com.br");
+
+        r.Ok.Should().BeFalse();
+        r.Mensagem.Should().Contain("gestor");
+        r.Erros.Should().BeEmpty();
+    }
 
     [FatoComBanco]
     public async Task Salvar_o_PIX_nao_apaga_os_dados_da_clinica_e_salvar_a_clinica_nao_apaga_o_PIX()
