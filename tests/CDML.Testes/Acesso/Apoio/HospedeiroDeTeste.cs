@@ -1,3 +1,7 @@
+using CDML.Aplicacao.Cobranca;
+using CDML.Aplicacao.Financeiro;
+using CDML.Infraestrutura.Cobranca;
+using CDML.Integracoes;
 using CDML.Web;
 using System.Net;
 using System.Text.RegularExpressions;
@@ -56,10 +60,18 @@ public sealed partial class HospedeiroDeTeste : IAsyncDisposable
         construtor.Configuration["Acesso:EnviosDaEntradaPorMinuto"] = enviosPorMinuto.ToString(System.Globalization.CultureInfo.InvariantCulture);
         construtor.Logging.ClearProviders();
 
+        construtor.Configuration["Cobranca:TarefaLigada"] = "false";
+        construtor.Configuration["Financeiro:TarefasLigadas"] = "false";
+
+        // Os mesmos registros do Program.cs, na mesma ordem (só as tarefas em segundo plano desligadas).
         construtor.Services.AddInfraestrutura(construtor.Configuration);
-        construtor.Services.AddRazorComponents().AddInteractiveServerComponents();
+        construtor.Services.AddIntegracoes(construtor.Configuration);
         construtor.Services.AddAcesso(construtor.Configuration, construtor.Environment);
+        construtor.Services.AddFinanceiro();
+        construtor.Services.AddCobranca();
+        construtor.Services.AddCobrancaNaInfraestrutura(construtor.Configuration);
         construtor.Services.AddTelas();
+        construtor.Services.AddRazorComponents().AddInteractiveServerComponents();
         construtor.Services.AddSingleton<IRelogio>(_ => relogio!);
         construtor.Services.AddSingleton<IHashDeSenha>(new HashDeSenhaPbkdf2(1_000));
 
