@@ -65,6 +65,12 @@ public enum SituacaoDoEnvio
     /// <summary>O e-mail não está ligado nesta instalação. Nada foi tentado; dá para reenviar quando ligar.</summary>
     NaoConfigurado,
 
+    /// <summary>
+    /// Homologação: o e-mail foi gravado em arquivo (modo Arquivo) e NÃO saiu ao paciente. Não conta como enviado
+    /// nem na eficácia; dá para reenviar quando o e-mail for ligado de verdade.
+    /// </summary>
+    GravadoEmArquivo,
+
     /// <summary>Tarefa de WhatsApp esperando alguém da equipe mandar.</summary>
     AguardandoEquipe,
 

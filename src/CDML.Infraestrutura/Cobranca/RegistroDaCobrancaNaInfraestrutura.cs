@@ -3,6 +3,7 @@ using CDML.Aplicacao.Cobranca.Portas;
 using CDML.Infraestrutura.Persistencia.Cobranca;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace CDML.Infraestrutura.Cobranca;
 
@@ -23,6 +24,9 @@ public static class RegistroDaCobrancaNaInfraestrutura
 
         servicos.AddSingleton(opcoes);
         servicos.AddScoped<IRepositorioDaCobranca, RepositorioDaCobranca>();
+
+        // O modo do e-mail (Arquivo = homologação, nada sai ao paciente). As Integrações podem registrar outro antes.
+        servicos.TryAddSingleton<IModoDoEmail>(new ModoDoEmailPelaConfiguracao(configuracao));
         servicos.AddHostedService<TarefaDaReguaDeCobranca>();
         return servicos;
     }

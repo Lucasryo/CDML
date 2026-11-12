@@ -52,6 +52,7 @@ public static class RotulosDaCobranca
         SituacaoDoEnvio.Recusado => "Recusado pelo provedor",
         SituacaoDoEnvio.NaoSeSabe => "Sem confirmação",
         SituacaoDoEnvio.NaoConfigurado => "E-mail não configurado",
+        SituacaoDoEnvio.GravadoEmArquivo => "Gravado em arquivo (homologação)",
         SituacaoDoEnvio.AguardandoEquipe => "Aguardando a equipe",
         SituacaoDoEnvio.FeitoPelaEquipe => "Enviado pela equipe",
         SituacaoDoEnvio.EquipeNaoConseguiu => "A equipe não conseguiu",

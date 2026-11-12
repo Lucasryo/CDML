@@ -30,9 +30,9 @@ public sealed partial class TarefaDaReguaDeCobranca(
             var executor = escopo.ServiceProvider.GetRequiredService<ExecutorDaRegua>();
             var resumo = await executor.ExecutarCicloAsync(ct);
             if (resumo.EnviosCriados + resumo.EmailsEntregues + resumo.EmailsSemConfirmacao + resumo.EmailsRecusados
-                + resumo.EmailsNaoConfigurados + resumo.Cancelados + resumo.Interrompidos > 0)
+                + resumo.EmailsNaoConfigurados + resumo.EmailsSoEmArquivo + resumo.Cancelados + resumo.Interrompidos > 0)
             {
-                Rodou(resumo.EnviosCriados, resumo.EmailsEntregues, resumo.EmailsNaoConfigurados, resumo.EmailsRecusados,
+                Rodou(resumo.EnviosCriados, resumo.EmailsEntregues, resumo.EmailsSoEmArquivo, resumo.EmailsNaoConfigurados, resumo.EmailsRecusados,
                     resumo.EmailsSemConfirmacao, resumo.Cancelados, resumo.Interrompidos);
             }
         }
@@ -65,8 +65,8 @@ public sealed partial class TarefaDaReguaDeCobranca(
     }
 
     [LoggerMessage(EventId = 8101, Level = LogLevel.Information,
-        Message = "Régua de cobrança: {Criados} envio(s) criado(s); e-mails: {Entregues} entregue(s), {NaoConfigurados} sem e-mail configurado, {Recusados} recusado(s), {SemConfirmacao} sem confirmação; {Cancelados} cancelado(s); {Interrompidos} interrompido(s).")]
-    private partial void Rodou(int criados, int entregues, int naoConfigurados, int recusados, int semConfirmacao, int cancelados, int interrompidos);
+        Message = "Régua de cobrança: {Criados} envio(s) criado(s); e-mails: {Entregues} entregue(s), {SoEmArquivo} só gravado(s) em arquivo (homologação), {NaoConfigurados} sem e-mail configurado, {Recusados} recusado(s), {SemConfirmacao} sem confirmação; {Cancelados} cancelado(s); {Interrompidos} interrompido(s).")]
+    private partial void Rodou(int criados, int entregues, int soEmArquivo, int naoConfigurados, int recusados, int semConfirmacao, int cancelados, int interrompidos);
 
     [LoggerMessage(EventId = 8102, Level = LogLevel.Error, Message = "Régua de cobrança: a rodada falhou e será tentada de novo no próximo intervalo.")]
     private partial void Falhou(Exception ex);

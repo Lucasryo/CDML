@@ -66,7 +66,13 @@ public sealed record AvisoDaRegua(Guid Id, DateOnly Data, Guid DevedorId, string
 public sealed record EmailQueNaoSaiu(Guid Id, DateOnly Data, string Devedor, string Etapa, string Situacao, bool PodeTerSaido);
 
 /// <param name="NaoConfigurados">Quantos ficaram registrados como "e-mail não configurado" e podem ser reenviados quando ele for ligado.</param>
-public sealed record EmailsQueNaoSairam(bool EmailConfigurado, int NaoConfigurados, IReadOnlyList<EmailQueNaoSaiu> Lista);
+/// <param name="SoEmArquivo">Quantos foram só gravados em arquivo (modo Arquivo, homologação): nada saiu ao paciente.</param>
+/// <param name="EntregaDeVerdade">Falso no modo Arquivo: reenviar só gravaria outro arquivo.</param>
+public sealed record EmailsQueNaoSairam(bool EmailConfigurado, int NaoConfigurados, IReadOnlyList<EmailQueNaoSaiu> Lista, int SoEmArquivo = 0, bool EntregaDeVerdade = true)
+{
+    /// <summary>Reenviar em lote faz sentido: o e-mail está ligado e entrega de verdade.</summary>
+    public bool PodeReenviar => EmailConfigurado && EntregaDeVerdade;
+}
 
 /// <summary>As pausas que a tela registra além da promessa (que tem método próprio).</summary>
 public enum MotivoDaPausaNaTela

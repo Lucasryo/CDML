@@ -46,7 +46,8 @@ public sealed record ReguaVisao(
     bool EmailConfigurado,
     IReadOnlyList<string> Pendencias,
     IReadOnlyList<EtapaVisao> Etapas,
-    IReadOnlyList<string> Variaveis);
+    IReadOnlyList<string> Variaveis,
+    bool EmailSoEmArquivo = false);
 
 /// <summary>A prévia de um modelo com dados fictícios, com os erros (impedem salvar) e os avisos de tom.</summary>
 public sealed record PreviaDaMensagem(
@@ -63,10 +64,13 @@ public sealed class ConfiguracaoDaRegua(
     IDadosDaClinicaParaCobranca dadosDaClinica,
     IEnvioDeEmail email,
     IUsuarioAtual usuario,
-    IRelogio relogio)
+    IRelogio relogio,
+    IModoDoEmail? modoDoEmail = null)
 {
+    private bool SoEmArquivo => email.Configurado && modoDoEmail is { EntregaDeVerdade: false };
+
     public async Task<ReguaVisao> ObterAsync(CancellationToken ct = default) =>
-        Visao(await ExecutorDaRegua.ReguaDaInstalacaoAsync(repositorio, relogio, ct), email.Configurado, await dadosDaClinica.ObterAsync(ct));
+        Visao(await ExecutorDaRegua.ReguaDaInstalacaoAsync(repositorio, relogio, ct), email.Configurado, await dadosDaClinica.ObterAsync(ct), SoEmArquivo);
 
     /// <summary>Prévia com dados fictícios. Não grava nada e não pede permissão.</summary>
     public async Task<PreviaDaMensagem> PreviaAsync(DadosDaEtapa dados, CancellationToken ct = default)
@@ -84,7 +88,9 @@ public sealed class ConfiguracaoDaRegua(
             if (ligada)
             {
                 regua.Ligar();
-                return email.Configurado
+                return SoEmArquivo
+                    ? "Régua ligada em homologação: o e-mail está em modo arquivo, e as etapas por e-mail são gravadas em arquivo, sem sair ao paciente."
+                    : email.Configurado
                     ? "Régua ligada. Os envios começam no próximo horário de envio em dia útil."
                     : "Régua ligada. O e-mail ainda não está configurado: as etapas por e-mail ficam registradas como \"e-mail não configurado\" até ele ser ligado.";
             }
@@ -170,7 +176,7 @@ public sealed class ConfiguracaoDaRegua(
         return ResultadoDaCobranca.Sucesso(mensagem, alvo ?? regua.Id);
     }
 
-    internal static ReguaVisao Visao(Regua regua, bool emailConfigurado, DadosDaClinicaParaCobranca clinica) => new(
+    internal static ReguaVisao Visao(Regua regua, bool emailConfigurado, DadosDaClinicaParaCobranca clinica, bool soEmArquivo = false) => new(
         regua.Id,
         regua.Nome,
         regua.Ligada,
@@ -179,13 +185,17 @@ public sealed class ConfiguracaoDaRegua(
         regua.ToleranciaEmDias,
         regua.MaximoPorSemana,
         emailConfigurado,
-        Pendencias(emailConfigurado, clinica),
+        Pendencias(emailConfigurado, clinica, soEmArquivo),
         regua.Etapas.Select(e => new EtapaVisao(
             e.Id, e.Nome, e.DiasEmRelacaoAoVencimento, e.Quando, e.Canal, e.Ligada,
             e.Modelo.Assunto, e.Modelo.Texto, e.Modelo.Html, e.Modelo.TextoCurto, e.Modelo.AvisosDeTom())).ToList(),
-        ModeloDeMensagem.VariaveisAceitas.Select(v => "{" + v + "}").ToList());
+        ModeloDeMensagem.VariaveisAceitas.Select(v => "{" + v + "}").ToList(),
+        soEmArquivo);
 
-    private static List<string> Pendencias(bool emailConfigurado, DadosDaClinicaParaCobranca clinica)
+    /// <summary>Texto da pendência do modo Arquivo (a ligação da tela o reconhece por este começo).</summary>
+    public const string PendenciaSoEmArquivo = "O e-mail está em modo arquivo (homologação): as etapas por e-mail são gravadas em arquivo e nada sai ao paciente. Elas aparecem como \"gravado em arquivo\" e podem ser reenviadas quando o e-mail for ligado de verdade.";
+
+    private static List<string> Pendencias(bool emailConfigurado, DadosDaClinicaParaCobranca clinica, bool soEmArquivo)
     {
         var pendencias = new List<string>();
         var faltas = clinica.FaltasNaIdentificacao();
@@ -197,6 +207,11 @@ public sealed class ConfiguracaoDaRegua(
         if (string.IsNullOrWhiteSpace(clinica.ChavePix))
         {
             pendencias.Add("A clínica não tem chave PIX cadastrada: as mensagens pedem para o paciente falar com a clínica.");
+        }
+
+        if (soEmArquivo)
+        {
+            pendencias.Add(PendenciaSoEmArquivo);
         }
 
         if (!emailConfigurado)

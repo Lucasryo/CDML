@@ -68,6 +68,7 @@ Os estados de cada e-mail:
 | Recusado pelo provedor | O endereço não existe ou foi bloqueado | Corrija o e-mail no cadastro e reenvie |
 | Sem confirmação | A rede falhou no meio; **pode ter saído** | Confira com o paciente antes de reenviar. A régua nunca reenvia sozinha |
 | E-mail não configurado | O e-mail não está ligado | Reenvie quando for ligado |
+| Gravado em arquivo (homologação) | O e-mail está no modo Arquivo: virou um arquivo e **nada saiu ao paciente**. Não conta como enviado nem na eficácia | Reenvie quando o e-mail entregar de verdade |
 
 ## As telas
 
