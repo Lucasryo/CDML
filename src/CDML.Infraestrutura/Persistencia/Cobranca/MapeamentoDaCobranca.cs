@@ -1,46 +1,12 @@
 using CDML.Dominio.Cobranca;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
-using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace CDML.Infraestrutura.Persistencia.Cobranca;
 
 // Tabelas da régua de cobrança. Prefixo "cobranca_" no esquema da clínica; enums gravados como texto
-// (legíveis numa consulta direta e estáveis se a ordem do enum mudar). Migração: só quem integra gera.
-
-/// <summary>
-/// O PostgreSQL (timestamptz, via Npgsql) só aceita horário em UTC, e o relógio da clínica entrega
-/// horário de Brasília (−03:00). Grava em UTC e devolve no horário de Brasília, para a tela mostrar
-/// a hora da clínica sem conversão.
-/// </summary>
-internal static class HorarioNoBanco
-{
-    private static readonly TimeZoneInfo Fuso = TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo");
-
-    private static readonly ValueConverter<DateTimeOffset, DateTimeOffset> Conversor = new(
-        v => v.ToUniversalTime(),
-        v => TimeZoneInfo.ConvertTime(v, Fuso));
-
-    private static readonly ValueConverter<DateTimeOffset?, DateTimeOffset?> ConversorOpcional = new(
-        v => v.HasValue ? v.Value.ToUniversalTime() : v,
-        v => v.HasValue ? TimeZoneInfo.ConvertTime(v.Value, Fuso) : v);
-
-    public static void Aplicar<T>(EntityTypeBuilder<T> b)
-        where T : class
-    {
-        foreach (var propriedade in b.Metadata.ClrType.GetProperties())
-        {
-            if (propriedade.PropertyType == typeof(DateTimeOffset))
-            {
-                b.Property(propriedade.Name).HasConversion(Conversor);
-            }
-            else if (propriedade.PropertyType == typeof(DateTimeOffset?))
-            {
-                b.Property(propriedade.Name).HasConversion(ConversorOpcional);
-            }
-        }
-    }
-}
+// (legíveis numa consulta direta e estáveis se a ordem do enum mudar). Data com hora: convenção global
+// do BancoCdml (gravada e lida em UTC; a tela converte para Brasília). Migração: só quem integra gera.
 
 internal sealed class MapeamentoDaRegua : IEntityTypeConfiguration<Regua>
 {
@@ -84,7 +50,6 @@ internal sealed class MapeamentoDoEnvio : IEntityTypeConfiguration<EnvioDeCobran
     public void Configure(EntityTypeBuilder<EnvioDeCobranca> b)
     {
         b.ToTable("cobranca_envio");
-        HorarioNoBanco.Aplicar(b);
         b.HasKey(e => e.Id);
         b.Property(e => e.Id).ValueGeneratedNever();
         b.Property(e => e.NomeDoDevedor).HasMaxLength(200).IsRequired();
@@ -136,7 +101,6 @@ internal sealed class MapeamentoDaTentativa : IEntityTypeConfiguration<Tentativa
     public void Configure(EntityTypeBuilder<TentativaDeEnvio> b)
     {
         b.ToTable("cobranca_envio_tentativa");
-        HorarioNoBanco.Aplicar(b);
         b.HasKey(t => t.Id);
         b.Property(t => t.Id).ValueGeneratedNever();
         b.Property(t => t.Desfecho).HasConversion<string>().HasMaxLength(20);
@@ -150,7 +114,6 @@ internal sealed class MapeamentoDaPausa : IEntityTypeConfiguration<PausaDaCobran
     public void Configure(EntityTypeBuilder<PausaDaCobranca> b)
     {
         b.ToTable("cobranca_pausa");
-        HorarioNoBanco.Aplicar(b);
         b.HasKey(p => p.Id);
         b.Property(p => p.Id).ValueGeneratedNever();
         b.Property(p => p.Motivo).HasConversion<string>().HasMaxLength(30);
@@ -166,7 +129,6 @@ internal sealed class MapeamentoDaRecusa : IEntityTypeConfiguration<RecusaDeCont
     public void Configure(EntityTypeBuilder<RecusaDeContato> b)
     {
         b.ToTable("cobranca_recusa_de_contato");
-        HorarioNoBanco.Aplicar(b);
         b.HasKey(r => r.Id);
         b.Property(r => r.Id).ValueGeneratedNever();
         b.Property(r => r.Observacao).HasMaxLength(1000);
@@ -182,7 +144,6 @@ internal sealed class MapeamentoDaTrilha : IEntityTypeConfiguration<RegistroDaTr
     public void Configure(EntityTypeBuilder<RegistroDaTrilhaDeCobranca> b)
     {
         b.ToTable("cobranca_trilha");
-        HorarioNoBanco.Aplicar(b);
         b.HasKey(t => t.Id);
         b.Property(t => t.Id).ValueGeneratedNever();
         b.Property(t => t.UsuarioNome).HasMaxLength(200).IsRequired();
