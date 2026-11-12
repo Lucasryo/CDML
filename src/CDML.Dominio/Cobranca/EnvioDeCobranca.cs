@@ -198,8 +198,8 @@ public sealed class EnvioDeCobranca
     }
 
     /// <summary>
-    /// Devolve o e-mail à fila por decisão de alguém da equipe. "Não se sabe" mantém a chave (se já
-    /// saiu, o provedor não duplica); recusado ganha chave nova, com o destino corrigido.
+    /// Devolve o e-mail à fila por decisão de alguém da equipe. "Não se sabe" para o mesmo endereço
+    /// mantém a chave (se já saiu, o provedor não duplica); recusado ou endereço novo ganha chave nova.
     /// </summary>
     public void PrepararReenvio(string? novoDestino, DateTimeOffset agora, string porNome)
     {
@@ -208,15 +208,17 @@ public sealed class EnvioDeCobranca
             throw new RegraDaCobrancaException("Só dá para reenviar e-mail não enviado, recusado ou sem confirmação.");
         }
 
-        if (Situacao == SituacaoDoEnvio.Recusado)
+        var destino = string.IsNullOrWhiteSpace(novoDestino) ? Destino : novoDestino.Trim();
+        var mudouODestino = !string.Equals(destino, Destino, StringComparison.OrdinalIgnoreCase);
+
+        // O provedor recusa a mesma chave com corpo diferente (Resend: 409). Mesma mensagem ao mesmo
+        // endereço mantém a chave (se a primeira saiu, ele não duplica); recusado ou endereço novo, chave nova.
+        if (Situacao == SituacaoDoEnvio.Recusado || mudouODestino)
         {
             ChaveDeIdempotencia = $"cobranca-{Id:N}-r{_tentativas.Count}";
         }
 
-        if (!string.IsNullOrWhiteSpace(novoDestino))
-        {
-            Destino = novoDestino.Trim();
-        }
+        Destino = destino;
 
         Situacao = SituacaoDoEnvio.Pendente;
         Observacao = $"Reenvio pedido por {porNome} em {ValoresDaMensagem.Data(DateOnly.FromDateTime(agora.DateTime))} às {agora.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture)}.";

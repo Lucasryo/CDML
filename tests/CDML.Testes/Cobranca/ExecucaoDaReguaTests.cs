@@ -402,4 +402,21 @@ public class ExecucaoDaReguaTests
         c.Relogio.IrPara(2027, 3, 8);
         (await c.Acoes.EnviarAgoraAsync(Ana, etapa)).Mensagem.Should().Contain("últimos 7 dias");
     }
+
+    [Fact]
+    public async Task Reenvio_sem_confirmacao_para_endereco_novo_usa_chave_nova()
+    {
+        var c = await CenarioLigadoAsync(Parcela(D(11)));
+        c.Email.Explodir = true;
+        await c.Executor.ExecutarCicloAsync();
+        var envio = c.Memoria.Envios.Single();
+        c.Email.Explodir = false;
+        c.Titulos.Parcelas[0] = c.Titulos.Parcelas[0] with { Email = "ana.nova@exemplo.invalid" };
+
+        (await c.Acoes.ReenviarEmailAsync(envio.Id)).Ok.Should().BeTrue();
+
+        var enviado = c.Email.Enviadas.Single();
+        enviado.Para.Should().Be("ana.nova@exemplo.invalid");
+        enviado.ChaveDeIdempotencia.Should().NotBe($"cobranca-{envio.Id:N}", "mesma chave com outro corpo o provedor recusa (409)");
+    }
 }
