@@ -22,13 +22,15 @@ public static class MenuDoSistema
         [
             new("receber", "Contas a receber", "receber", "receber"),
             new("pagar", "Contas a pagar", "pagar", "pagar"),
-            new("caixa", "Caixa do dia", "dinheiro"),
+            new("recorrentes", "Contas recorrentes", "recurso"),
             new("conciliacao", "Conciliação", "conciliar", "conciliacao"),
+            new("caixa", "Caixa do dia", "dinheiro"),
+            new("previsao", "Previsão de caixa", "fluxo"),
             new("fluxo", "Fluxo e resultado", "fluxo"),
-            new("cobranca", "Cobrança", "relogio", "cobranca"),
-            new("fechamento", "Fechamento do mês", "cadeado"),
             new("repasses", "Repasses", "repasse", EmConstrucao: true),
+            new("fechamento", "Fechamento do mês", "cadeado"),
         ]),
+        new("Cobrança", [new("cobranca", "Régua de cobrança", "relogio", "cobranca")]),
         new("Faturamento",
         [
             new("faturamento/guias", "Guias", "guia", EmConstrucao: true),
@@ -36,10 +38,11 @@ public static class MenuDoSistema
         ]),
         new("Configuração",
         [
-            new("configuracao/cadastros", "Cadastros", "predio"),
-            new("configuracao/integracoes", "Integrações", "banco"),
+            new("configuracao/inicial", "Primeira configuração", "roteiro", EmConstrucao: true),
             new("configuracao/convenios", "Convênios e preços", "convenio", EmConstrucao: true),
+            new("configuracao/cadastros", "Cadastros", "predio"),
             new("configuracao/usuarios", "Usuários e acessos", "usuarios", EmConstrucao: true),
+            new("configuracao/integracoes", "Integrações", "conciliar"),
         ]),
     ];
 
@@ -48,6 +51,7 @@ public static class MenuDoSistema
         new("receber?acao=receber", "Registrar recebimento", "receber"),
         new("pagar?acao=lancar", "Lançar conta a pagar", "pagar"),
         new("caixa?acao=abrir", "Abrir o caixa do dia", "dinheiro"),
+        new("recorrentes?acao=nova", "Nova conta recorrente", "recurso"),
         new("conciliacao?acao=importar", "Importar extrato", "enviar"),
         new("configuracao/cadastros?aba=contrapartes&acao=nova", "Cadastrar cliente ou fornecedor", "pessoa"),
     ];

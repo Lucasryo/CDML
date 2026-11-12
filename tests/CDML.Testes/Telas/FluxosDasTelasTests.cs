@@ -216,7 +216,7 @@ public class FluxosDasTelasTests : ContextoDasTelas
     [Fact]
     public void Previa_do_modelo_troca_as_variaveis_enquanto_se_digita()
     {
-        NavegarPara("cobranca?aba=regua");
+        NavegarPara("cobranca?aba=modelos");
         var t = RenderComponent<CDML.Web.Telas.Financeiro.Cobranca>();
         Esperar(t, () => t.FindAll("[data-acao=editar-modelo]").Count > 0);
         t.FindAll("[data-acao=editar-modelo]")[0].Click();

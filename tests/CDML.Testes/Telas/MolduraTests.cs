@@ -17,8 +17,8 @@ public class MolduraTests : ContextoDasTelas
     {
         var m = Moldura();
 
-        m.FindAll(".nav__titulo").Select(t => t.TextContent).Should().Equal("Principal", "Financeiro", "Faturamento", "Configuração");
-        m.FindAll(".nav__item > span:first-of-type").Select(i => i.TextContent.Trim()).Should().Contain(["Contas a receber", "Contas a pagar", "Caixa do dia", "Conciliação", "Cobrança", "Guias"]);
+        m.FindAll(".nav__titulo").Select(t => t.TextContent).Should().Equal("Principal", "Financeiro", "Cobrança", "Faturamento", "Configuração");
+        m.FindAll(".nav__item > span:first-of-type").Select(i => i.TextContent.Trim()).Should().Contain(["Contas a receber", "Contas a pagar", "Contas recorrentes", "Caixa do dia", "Conciliação", "Previsão de caixa", "Régua de cobrança", "Guias"]);
         m.Find(".nav__logo").TextContent.Should().Be("CDML");
     }
 
@@ -36,7 +36,7 @@ public class MolduraTests : ContextoDasTelas
     public void Itens_em_construcao_levam_a_pagina_honesta()
     {
         MenuDoSistema.Todos.Where(i => i.EmConstrucao).Select(i => i.Href)
-            .Should().BeEquivalentTo("repasses", "faturamento/guias", "faturamento/lotes", "configuracao/convenios", "configuracao/usuarios");
+            .Should().BeEquivalentTo("repasses", "faturamento/guias", "faturamento/lotes", "configuracao/inicial", "configuracao/convenios", "configuracao/usuarios");
         var tela = RenderComponent<EmConstrucao>();
         tela.Find(".vazio h2").TextContent.Should().Be("Em construção");
     }

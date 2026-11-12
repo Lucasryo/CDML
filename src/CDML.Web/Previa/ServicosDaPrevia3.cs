@@ -251,11 +251,7 @@ public sealed class ReguaDaPrevia(BancoDaPrevia b) : IReguaDeCobranca
         lock (b.Trava)
         {
             var h = b.Hoje;
-            List<DevedorNaCobranca> devedores =
-            [
-                new(Guid.NewGuid(), "CASERV", 1, 5118.64m, 23), new(Guid.NewGuid(), "Carlos Eduardo Silva", 1, 947.80m, 6),
-                new(Guid.NewGuid(), "Luciana Pereira", 2, 1340.00m, 41), new(Guid.NewGuid(), "João Vitor Costa", 1, 280.00m, 95),
-            ];
+            var devedores = b.Devedores;
             return new(
                 [new("1 a 15 dias", 1, 1, 947.80m), new("16 a 30 dias", 1, 1, 5118.64m), new("31 a 60 dias", 1, 2, 1340.00m), new("61 a 90 dias", 0, 0, 0), new("Mais de 90 dias", 1, 1, 280.00m)],
                 7686.44m,

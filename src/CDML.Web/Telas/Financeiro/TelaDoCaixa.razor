@@ -6,7 +6,7 @@
 @* O caixa da recepção no dia: abrir com o que há na gaveta, suprimento, sangria e fechar contando. *@
 
 <PageTitle>Caixa do dia · CDML</PageTitle>
-<CabecalhoDaPagina Titulo="Caixa do dia" Serve="@($"Dinheiro e cartões recebidos na recepção em {Formato.Data(Relogio.Hoje)}. O fechamento compara o contado com o esperado.")">
+<CabecalhoDaPagina Titulo="Caixa do dia" Serve="@Subtitulo">
     <Acoes>
         @if (_leitura.Dado is { Estado: EstadoDoCaixa.Aberto })
         {
@@ -39,10 +39,13 @@
             </EstadoVazio>
             break;
         }
-        <FaixaDeIndicadores Colunas="3">
-            <Indicador Rotulo="Saldo inicial" Indice="0" Apoio="@(c.AbertoEm is { } a ? $"aberto às {a:HH:mm} por {c.AbertoPor}" : null)"><Valor Quantia="c.SaldoInicial" /></Indicador>
-            <Indicador Rotulo="Esperado em dinheiro" Indice="1" Apoio="saldo inicial + dinheiro recebido + suprimentos − sangrias"><Valor Quantia="c.EsperadoEmDinheiro" Contar="true" /></Indicador>
-            <Indicador Rotulo="Recebido no dia" Indice="2" Apoio="@string.Join(" · ", c.PorForma.Select(f => $"{Rotulos.De(f.Forma)} {Formato.Dinheiro(f.Valor)}"))"><Valor Quantia="c.PorForma.Sum(f => f.Valor)" Contar="true" /></Indicador>
+        var pix = c.PorForma.Where(f => f.Forma == FormaDePagamento.Pix).Sum(f => f.Valor);
+        var cartao = c.PorForma.Where(f => f.Forma is FormaDePagamento.CartaoDeDebito or FormaDePagamento.CartaoDeCredito).Sum(f => f.Valor);
+        <FaixaDeIndicadores>
+            <Indicador Rotulo="Dinheiro esperado na gaveta" Indice="0" Apoio="@($"troco {Formato.Numero(c.SaldoInicial)} + entradas − saídas em dinheiro")"><Valor Quantia="c.EsperadoEmDinheiro" Contar="true" /></Indicador>
+            <Indicador Rotulo="Pix" Indice="1" Apoio="conferir pelo extrato"><Valor Quantia="pix" /></Indicador>
+            <Indicador Rotulo="Cartão" Indice="2" Apoio="conferir pela maquininha"><Valor Quantia="cartao" /></Indicador>
+            <Indicador Rotulo="@(c.Estado == EstadoDoCaixa.Fechado ? "Fechado" : "Aberto desde")" Indice="3" Apoio="@(c.AbertoPor is not null ? $"por {c.AbertoPor}" : null)"><span class="num">@(c.AbertoEm is { } a ? a.ToString("HH:mm", Formato.PtBr) : "–")</span></Indicador>
         </FaixaDeIndicadores>
         @if (c.Estado == EstadoDoCaixa.Fechado)
         {
@@ -51,13 +54,14 @@
             </Aviso>
         }
         <TabelaExtrato TItem="MovimentoDeCaixa" Itens="c.Movimentos" Chave="m => m.Quando.Ticks + m.Descricao" Legenda="Movimentos do caixa no dia" TamanhoDaPagina="50">
-            <Cabecalho><th scope="col">Hora</th><th scope="col">Movimento</th><th scope="col">Forma</th><th scope="col" class="col-media">Quem</th><th scope="col" class="num">Valor</th></Cabecalho>
+            <Cabecalho><th scope="col" class="num">Hora</th><th scope="col">Movimento</th><th scope="col">Forma</th><th scope="col" class="col-media">Quem</th><th scope="col" class="num">Entrada</th><th scope="col" class="num">Saída</th></Cabecalho>
             <Linha Context="m">
                 <td class="num">@m.Quando.ToString("HH:mm", Formato.PtBr)</td>
                 <td><Celula Sub="@Rotulos.De(m.Tipo)">@m.Descricao</Celula></td>
-                <td>@(m.Forma is { } f && m.Tipo == TipoDeMovimentoDeCaixa.Recebimento ? Rotulos.De(f) : "–")</td>
+                <td>@(m.Forma is { } f ? Rotulos.De(f) : m.Tipo is TipoDeMovimentoDeCaixa.Suprimento or TipoDeMovimentoDeCaixa.Sangria ? "Dinheiro" : "–")</td>
                 <td class="col-media">@m.Quem</td>
-                <td class="num">@if (m.Valor != 0) {<Valor Quantia="m.Valor" ComSinal="true" />} else {<span class="suave">–</span>}</td>
+                <td class="num">@if (m.Valor > 0) {<Valor Quantia="m.Valor" />} else {<span class="suave">–</span>}</td>
+                <td class="num">@if (m.Valor < 0) {<Valor Quantia="m.Valor" />} else {<span class="suave">–</span>}</td>
             </Linha>
         </TabelaExtrato>
         break;
@@ -101,6 +105,10 @@
     [SupplyParameterFromQuery(Name = "acao")] public string? Acao { get; set; }
 
     private readonly Leitura<CaixaDoDia> _leitura = new();
+
+    private string Subtitulo => _leitura.Dado is { AbertoEm: { } a, AbertoPor: { } quem } c
+        ? $"Caixa da recepção · aberto hoje às {a:HH:mm} por {quem} com {Formato.Dinheiro(c.SaldoInicial)} de troco."
+        : $"Dinheiro, Pix e cartão recebidos na recepção em {Formato.Data(Relogio.Hoje)}. O fechamento compara o contado com o esperado.";
     private bool _abrir, _fechar;
     private string? _movimento;
     private decimal? _valor;

@@ -43,6 +43,11 @@ public sealed class BancoDaPrevia
     public List<EtapaDaRegua> Etapas { get; } = [];
     public List<ModeloDeMensagem> Modelos { get; } = [];
     public List<TarefaDeWhatsApp> Tarefas { get; } = [];
+    public List<DevedorNaCobranca> Devedores { get; } =
+    [
+        new(Guid.NewGuid(), "CASERV", 1, 5118.64m, 23), new(Guid.NewGuid(), "Carlos Eduardo Silva", 1, 947.80m, 6),
+        new(Guid.NewGuid(), "Luciana Pereira", 2, 1340.00m, 41), new(Guid.NewGuid(), "João Vitor Costa", 1, 280.00m, 95),
+    ];
 
     public const string Usuaria = "Camila Rodrigues";
 
