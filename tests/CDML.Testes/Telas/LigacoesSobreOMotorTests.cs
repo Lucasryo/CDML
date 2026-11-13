@@ -23,10 +23,34 @@ public sealed class LigacoesSobreOMotorTests
     private static readonly IServiceProvider Vazio = new ServiceCollection().BuildServiceProvider();
 
     private static ContasAReceberSobreOMotor Receber(AmbienteComBanco a) => new(a.Servico<IConsultasDoFinanceiro>(), a.Servico<IServicoDeMovimentos>(),
-        a.Servico<IServicoDeTitulos>(), a.Servico<IServicoDeRecibos>(), a.Servico<IServicoDeCadastrosFinanceiros>(), a.Relogio);
+        a.Servico<IServicoDeTitulos>(), a.Servico<IServicoDeRecibos>(), a.Servico<IServicoDeCadastrosFinanceiros>(), a.Relogio, a.Servico<ILeiturasDoPainel>());
 
     private static ContasAPagarSobreOMotor Pagar(AmbienteComBanco a) => new(a.Servico<IConsultasDoFinanceiro>(), a.Servico<IServicoDeTitulos>(), a.Servico<IServicoDeMovimentos>(),
         a.Servico<IServicoDeAprovacoes>(), a.Servico<IServicoDeRecorrencias>(), a.Servico<IServicoDeCadastrosFinanceiros>(), a.Relogio);
+
+    [FatoComBanco]
+    public async Task Recebimento_em_frase_le_a_ultima_vez_do_devedor_e_o_vencimento_sugerido_do_resto()
+    {
+        await using var a = await AmbienteComBanco.CriarAsync();
+        await a.PlanoInicialAsync();
+        var banco = await a.ContaAsync("Banco Pioneiro · conta movimento");
+        var receita = await a.CategoriaAsync("1.01");
+        var paciente = await a.ContraparteAsync("Paciente Fictícia");
+        var tela = Receber(a);
+        (await tela.CriarAsync(new(paciente, "Pacote (exemplo)", Web.Contratos.OrigemDoTitulo.Particular, 900m, a.Relogio.Hoje.AddDays(3), receita, Guid.NewGuid()))).Ok.Should().BeTrue();
+        var titulo = (await tela.ListarAsync(new(string.Empty, null, null, null, null))).Itens.Single();
+
+        (await tela.UltimaVezAsync(paciente)).Should().BeNull("sem histórico, a forma e a conta ficam vazias e marcadas");
+        var resto = await tela.VencimentoDoRestoAsync(titulo.Id, a.Relogio.Hoje);
+        resto.Should().NotBeNull();
+        resto!.Regra.Should().NotBeNullOrWhiteSpace("a tela mostra a regra que o motor devolve");
+
+        (await tela.RegistrarRecebimentoAsync(new(titulo.Id, 300m, a.Relogio.Hoje, FormaDePagamento.Pix, banco, resto.Vencimento, null, Guid.NewGuid()))).Ok.Should().BeTrue();
+        var ultima = await tela.UltimaVezAsync(paciente);
+        ultima.Should().NotBeNull();
+        ultima!.Forma.Should().Be(FormaDePagamento.Pix);
+        ultima.ContaFinanceiraId.Should().Be(banco);
+    }
 
     [FatoComBanco]
     public async Task Painel_vivo_le_o_periodo_os_saldos_por_conta_e_a_rosca_por_origem_do_motor()

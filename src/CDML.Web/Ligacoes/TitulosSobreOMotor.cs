@@ -12,8 +12,19 @@ namespace CDML.Web.Ligacoes;
 
 /// <summary>Contas a receber sobre o motor: uma linha por parcela, baixa por IServicoDeMovimentos, recibo e PIX por IServicoDeRecibos.</summary>
 public sealed class ContasAReceberSobreOMotor(IConsultasDoFinanceiro consultas, IServicoDeMovimentos movimentos, IServicoDeTitulos titulos,
-    IServicoDeRecibos recibos, IServicoDeCadastrosFinanceiros cadastros, IRelogio relogio) : IContasAReceber
+    IServicoDeRecibos recibos, IServicoDeCadastrosFinanceiros cadastros, IRelogio relogio, ILeiturasDoPainel leituras) : IContasAReceber
 {
+    public async Task<UltimaVezDoDevedor?> UltimaVezAsync(Guid contraparteId, CancellationToken ct = default)
+    {
+        var u = await leituras.UltimoRecebimentoAsync(contraparteId, ct);
+        if (u is null) return null;
+        var forma = u.FormaDePagamentoId is { } id ? await Traducao.FormaDaTelaAsync(cadastros, id, ct) : null;
+        return new(u.Em, forma, u.ContaFinanceiraId, u.ContaFinanceira);
+    }
+
+    public async Task<RestoSugerido?> VencimentoDoRestoAsync(Guid parcelaId, DateOnly? data, CancellationToken ct = default)
+        => await leituras.VencimentoDoRestoAsync(parcelaId, data, ct) is { } v ? new RestoSugerido(v.Sugerido, v.Regra) : null;
+
     public async Task<IReadOnlyList<SaldoDoConvenio>> PorConvenioAsync(CancellationToken ct = default)
         => (await consultas.SaldoPorContraparteAsync(NaturezaDoTitulo.Receber, CDML.Dominio.Cadastros.TipoDeContraparte.Convenio, ct))
             .Where(c => c.Valor != 0).OrderByDescending(c => c.Valor).Select(c => new SaldoDoConvenio(c.ContraparteId, c.Nome, c.Valor, c.TemVencido)).ToList();

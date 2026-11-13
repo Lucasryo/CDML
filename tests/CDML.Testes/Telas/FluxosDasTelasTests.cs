@@ -39,42 +39,52 @@ public class FluxosDasTelasTests : ContextoDasTelas
         sel.Change(valor);
     }
 
-    [Fact]
-    public void Recebimento_parcial_avisa_o_que_fica_em_aberto_exige_novo_vencimento_e_muda_a_situacao()
+    private static void ReceberNaLinha(IRenderedFragment t, string devedor)
     {
-        var t = RenderComponent<ContasAReceber>();
         Pronto(t);
-        t.FindAll("tr[data-linha]").First(r => r.TextContent.Contains("Ana Paula Ferreira", StringComparison.Ordinal)).Click();
-        t.Find("[data-acao=receber]").Click();
-
-        t.WaitForElement("#b-valor").Change("500");
-        Contem(t, ".sobreposto", "Recebimento parcial: R$ 300,00 continuam em aberto");
-        Escolher(t, "#b-forma", "Pix");
-        Escolher(t, "#b-conta", "Banco Pioneiro");
-        t.Find("[data-acao=confirmar-baixa]").Click();
-        Esperar(t, () => t.FindAll("#b-novo-erro").Count == 1);
-        t.Find("#b-novo-erro").TextContent.Should().Contain("novo vencimento");
-
-        t.Find("#b-novo").Change("19/11/2026");
-        t.Find("[data-acao=confirmar-baixa]").Click();
-        Esperar(t, () => t.FindAll(".sobreposto").Count == 0);
-        Services.GetRequiredService<Notificacoes>().Itens[^1].Texto.Should().Be("Recebimento de R$ 500,00 registrado. Ficam R$ 300,00 em aberto.");
-        Esperar(t, () => t.Find("[data-detalhe]").TextContent.Contains("R$300,00", StringComparison.Ordinal) || t.Find("[data-detalhe] .indicador__valor").TextContent.Contains("300", StringComparison.Ordinal));
+        Esperar(t, () => t.FindAll("li[data-linha]").Any(r => r.TextContent.Contains(devedor, StringComparison.Ordinal)));
+        t.FindAll("li[data-linha]").First(r => r.TextContent.Contains(devedor, StringComparison.Ordinal)).QuerySelector("[data-acao=receber]")!.Click();
+        Esperar(t, () => t.FindAll("[data-popout-recebimento] #r-valor").Count == 1);
     }
 
     [Fact]
-    public void Recebimento_acima_do_saldo_e_recusado_e_nada_muda()
+    public void Recebimento_em_frase_vem_como_na_ultima_vez_e_o_parcial_mostra_o_resto_com_a_regra_do_motor()
     {
         var t = RenderComponent<ContasAReceber>();
-        Pronto(t);
-        t.FindAll("tr[data-linha]").First(r => r.TextContent.Contains("Convênio Fictício A", StringComparison.Ordinal)).Click();
-        t.Find("[data-acao=receber]").Click();
-        t.WaitForElement("#b-valor").Change("9.999,00");
+        ReceberNaLinha(t, "Ana Paula Ferreira");
 
-        Contem(t, "#b-valor-erro", "Valor acima do saldo");
+        t.Find("#r-valor").GetAttribute("value").Should().Be("800,00", "o valor vem com o saldo");
+        Contem(t, "[data-ultima-vez]", "como na última vez");
+        t.Find("#r-forma").GetAttribute("value").Should().Be(nameof(FormaDePagamento.Pix));
+
+        t.Find("#r-valor").Input("500");
+        Contem(t, "[data-resto]", "Resta R$\u00a0300,00");
+        Contem(t, "[data-regra]", "14 dias depois do recebimento");
+        t.Find("#r-resto").GetAttribute("value").Should().NotBeNullOrEmpty("o vencimento do resto vem sugerido pelo serviço");
+
         t.Find("[data-acao=confirmar-baixa]").Click();
-        Esperar(t, () => t.FindAll(".sobreposto [role=alert]").Count > 0);
-        t.Find(".sobreposto [role=alert]").TextContent.Trim().Should().StartWith("Nada foi registrado");
+        Esperar(t, () => t.FindAll("[data-popout-recebimento]").Count == 0);
+        Services.GetRequiredService<Notificacoes>().Itens[^1].Texto.Should().StartWith("Recebimento de R$\u00a0500,00 registrado");
+    }
+
+    [Fact]
+    public void Sem_historico_forma_e_conta_ficam_vazias_e_marcadas_e_valor_acima_do_saldo_e_recusado()
+    {
+        var t = RenderComponent<ContasAReceber>();
+        ReceberNaLinha(t, "Convênio Fictício A");
+
+        Contem(t, "[data-ultima-vez]", "Primeiro recebimento");
+        t.Find("#r-forma").ClassList.Should().Contain("campo-frase--marcado");
+        t.Find("#r-conta").ClassList.Should().Contain("campo-frase--marcado");
+        t.Find("[data-acao=confirmar-baixa]").HasAttribute("disabled").Should().BeTrue("sem forma e conta não se registra");
+
+        t.Find("#r-valor").Input("9.999,00");
+        Contem(t, "[data-popout-recebimento]", "Acima do saldo");
+        t.Find("#r-forma").Change(nameof(FormaDePagamento.Pix));
+        var conta = t.Find("#r-conta").QuerySelectorAll("option").Skip(1).First().GetAttribute("value");
+        t.Find("#r-conta").Change(conta);
+        t.Find("[data-acao=confirmar-baixa]").Click();
+        Esperar(t, () => t.FindAll("[data-popout-recebimento] [role=alert]").Count > 0);
         Services.GetRequiredService<Notificacoes>().Itens.Should().BeEmpty();
     }
 
@@ -337,8 +347,8 @@ public class FluxosDasTelasTests : ContextoDasTelas
         var primeiro = linhas[0].QuerySelector("td")!.TextContent.Trim();
 
         linhas[0].QuerySelector("button")!.Click();
-        Esperar(t, () => t.FindAll("[data-por-convenio]").Count == 0 && t.FindAll("[data-estado=carregando]").Count == 0 && t.FindAll("tbody tr").Count > 0
-                         && t.FindAll("tbody tr").All(l => l.TextContent.Contains(primeiro, StringComparison.Ordinal)));
+        Esperar(t, () => t.FindAll("[data-por-convenio]").Count == 0 && t.FindAll("[data-estado=carregando]").Count == 0 && t.FindAll("li[data-linha]").Count > 0
+                         && t.FindAll("li[data-linha]").All(l => l.TextContent.Contains(primeiro, StringComparison.Ordinal)));
     }
 
     [Fact]

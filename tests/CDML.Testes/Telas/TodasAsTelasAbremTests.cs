@@ -38,9 +38,17 @@ public class TodasAsTelasAbremTests
         tela.FindAll("button, a.botao, a[href]").Should().NotBeEmpty($"{nome} tem ao menos uma ação ou um caminho de saída");
         foreach (var rotulo in rotulos)
         {
-            var botao = Botoes(tela).FirstOrDefault(b => Rotulo(b) == rotulo);
-            if (botao is null || botao.HasAttribute("disabled")) continue;
-            var acao = () => botao.Click();
+            if (Botoes(tela).FirstOrDefault(b => Rotulo(b) == rotulo) is not { } primeiro || primeiro.HasAttribute("disabled")) continue;
+            // A tela pode redesenhar sozinha entre achar e clicar (pop-out que termina de carregar): acha de novo e tenta uma vez mais.
+            var acao = () =>
+            {
+                try { Botoes(tela).First(b => Rotulo(b) == rotulo).Click(); }
+                catch (Bunit.Rendering.UnknownEventHandlerIdException)
+                {
+                    Assentar(tela);
+                    Botoes(tela).FirstOrDefault(b => Rotulo(b) == rotulo)?.Click();
+                }
+            };
             acao.Should().NotThrow($"o botão «{rotulo}» de {nome} não pode quebrar a tela");
             Assentar(tela);
             // Desce um nível: clica o que o clique abriu (formulário, diálogo) e fecha.
@@ -63,7 +71,8 @@ public class TodasAsTelasAbremTests
 
     private static void Assentar(IRenderedFragment tela)
     {
-        try { tela.WaitForState(() => !tela.Markup.Contains("aria-busy=\"true\"", StringComparison.Ordinal), TimeSpan.FromSeconds(3)); }
+        // Espera o que está em andamento: botão ocupado e pop-out ainda carregando a lista (esqueleto).
+        try { tela.WaitForState(() => !tela.Markup.Contains("aria-busy=\"true\"", StringComparison.Ordinal) && tela.FindAll(".popout .esqueleto").Count == 0, TimeSpan.FromSeconds(3)); }
         catch (Bunit.Extensions.WaitForHelpers.WaitForFailedException) { }
     }
 

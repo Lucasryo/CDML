@@ -81,6 +81,32 @@ public sealed class PainelDaPrevia(BancoDaPrevia b) : IPainelFinanceiro
 
 public sealed class ContasAReceberDaPrevia(BancoDaPrevia b, IGeradorDePix? pix = null) : IContasAReceber
 {
+    /// <summary>Prévia: quem já pagou antes (os particulares com algo recebido) vem com Pix na conta movimento; os outros, sem histórico.</summary>
+    public async Task<UltimaVezDoDevedor?> UltimaVezAsync(Guid contraparteId, CancellationToken ct = default)
+    {
+        await Espera.Curta(ct);
+        lock (b.Trava)
+        {
+            var nome = b.Contrapartes.FirstOrDefault(c => c.Id == contraparteId)?.Nome;
+            if (nome is null || !b.Titulos.Any(x => x.Devedor == nome && x.Recebido > 0)) return null;
+            return new(b.Hoje.AddDays(-7), FormaDePagamento.Pix, b.ContaMovimento, b.ContasFinanceiras.First(c => c.Id == b.ContaMovimento).Nome);
+        }
+    }
+
+    /// <summary>Prévia: a mesma frase de regra do motor ("14 dias depois do recebimento, no dia útil").</summary>
+    public async Task<RestoSugerido?> VencimentoDoRestoAsync(Guid parcelaId, DateOnly? data, CancellationToken ct = default)
+    {
+        await Espera.Curta(ct);
+        lock (b.Trava)
+        {
+            var t = b.Titulos.FirstOrDefault(x => x.Id == parcelaId);
+            if (t is null || t.Saldo <= 0) return null;
+            var d = (data ?? b.Hoje).AddDays(14);
+            while (d.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday) d = d.AddDays(1);
+            return new(d, "14 dias depois do recebimento, no dia útil");
+        }
+    }
+
     public async Task<IReadOnlyList<SaldoDoConvenio>> PorConvenioAsync(CancellationToken ct = default)
     {
         await Espera.Curta(ct);
