@@ -79,17 +79,37 @@ public sealed class FaturamentoSobreOMotorTests
         (await a.Servico<IServicoDeGuias>().MarcarProntaAsync(pronta)).Sucesso.Should().BeTrue();
         (await a.Servico<IServicoDeGuias>().BaixarAsync(new LoteDeBaixa(a.Relogio.Hoje, [new BaixaDeGuia(baixada, "P-9001")]))).Sucesso.Should().BeTrue();
 
-        var p = await Painel(a).LerAsync();
+        var deOutubro = (await a.Servico<IServicoDeGuias>().CriarAsync(Guia(TipoDeGuia.Consulta, new DateOnly(2026, 10, 20), "10101012"))).Valor;
 
+        var p = await Painel(a).LerAsync(AbaDoPainel.Mes);
+
+        (p.Inicio, p.Fim).Should().Be((new DateOnly(2026, 11, 1), new DateOnly(2026, 11, 30)), "as datas da aba vêm de ILeiturasDoPainel.IntervaloDe");
         p.Da(SituacaoDaGuia.Pronta).Should().Match<TotalPorSituacaoDaGuia>(t => t.Quantidade == 1 && t.Valor == 150m);
         p.Da(SituacaoDaGuia.Baixada)!.Quantidade.Should().Be(1);
-        p.Da(SituacaoDaGuia.Rascunho)!.Quantidade.Should().Be(1);
+        p.Da(SituacaoDaGuia.Rascunho).Should().Match<TotalPorSituacaoDaGuia>(t => t.Quantidade == 1 && t.Valor == 80m, "o rascunho já tem valor; o de outubro fica fora do mês");
         p.PorConvenio.Should().ContainSingle().Which.Should().Match<GuiasDoConvenio>(g => g.Nome == "Convênio Gama Exemplo" && g.Guias == 3);
+        p.BaixadasNoPeriodo.Should().Be(new QuantasGuias(1, 150m), "baixada hoje, pela data da baixa");
         var hoje = p.Hoje.Should().ContainSingle().Subject;
         hoje.GuiaId.Should().Be(comPendencia);
+        hoje.Valor.Should().Be(80m);
+        var detalhe = (await a.Servico<IConsultasDoFaturamento>().ObterGuiaAsync(comPendencia))!;
+        hoje.Pendencias.Should().Be(detalhe.Pendencias.Count, "a contagem vem da lista (LinhaDaGuia.QuantidadeDePendencias), com as regras da conferência");
         hoje.PrimeiraPendencia.Should().Contain("exige autorização para 40304361", "a pendência é o texto do serviço");
-        p.ComPendencia.Guias.Should().Be(1);
-        p.PrazoVencido.Guias.Should().Be(2, "o rascunho de 02/11 e a pronta de 04/11 passaram do prazo de 5 dias; a baixada não conta");
+        p.ComPendencia.Should().Match<ChipDoFaturamento>(c => c.Guias == 1 && c.Valor == 80m, "contado no servidor com FiltroDeGuias.SoComPendencia");
+        p.PrazoVencido.Guias.Should().Be(3, "os rascunhos de 20/10 e 02/11 e a pronta de 04/11 passaram do prazo de 5 dias; a baixada não conta");
+        p.NenhumaGuia.Should().BeFalse();
+
+        var trinta = await Painel(a).LerAsync(AbaDoPainel.Trinta);
+        (trinta.Inicio, trinta.Fim).Should().Be((new DateOnly(2026, 10, 14), new DateOnly(2026, 11, 12)), "30 dias no faturamento olham para trás, terminando hoje");
+        trinta.Da(SituacaoDaGuia.Rascunho)!.Quantidade.Should().Be(2, "o rascunho de outubro entra nos 30 dias");
+        trinta.PorConvenio.Single().Guias.Should().Be(4);
+
+        var doDia = await Painel(a).LerAsync(AbaDoPainel.Hoje);
+        doDia.SemGuiaNoPeriodo.Should().BeTrue("nenhum atendimento hoje");
+        doDia.NenhumaGuia.Should().BeFalse("há guias em outros períodos: não é o estado vazio");
+        doDia.BaixadasNoPeriodo.Guias.Should().Be(1);
+        doDia.ComPendencia.Guias.Should().Be(1, "o que pede ação não depende da aba");
+        deOutubro.Should().NotBeEmpty();
 
         var contasAReceber = (await a.Servico<ILeiturasDoPainel>().AReceberPorOrigemAsync()).Fatias.Where(f => f.Origem == OrigemDoRecebivel.Convenio).Sum(f => f.Valor);
         p.AReceberDeConvenio.Should().Be(contasAReceber).And.Be(150m, "a guia baixada virou o recebível do convênio");

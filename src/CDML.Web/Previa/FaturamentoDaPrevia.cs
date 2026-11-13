@@ -225,36 +225,52 @@ public sealed class ConveniosDaPrevia(FaturamentoDaPrevia f, IRelogio relogio) :
 }
 
 /// <summary>O painel do faturamento na prévia, com os totais de dados-f1.md.</summary>
-public sealed class PainelDoFaturamentoDaPrevia : IPainelDoFaturamento
+/// <summary>O painel da prévia. O mês é o de dados-f1.md; Hoje e 30 dias mudam só o que é do período (ciclo, rosca, baixadas).</summary>
+public sealed class PainelDoFaturamentoDaPrevia(IRelogio relogio) : IPainelDoFaturamento
 {
-    public async Task<PainelDoFaturamento> LerAsync(CancellationToken ct = default)
+    private static readonly Guid A = Guid.Parse("00000000-0000-0000-0000-0000000000a1");
+    private static readonly Guid B = Guid.Parse("00000000-0000-0000-0000-0000000000a2");
+    private static readonly Guid C = Guid.Parse("00000000-0000-0000-0000-0000000000a3");
+    private static readonly Guid O = Guid.Parse("00000000-0000-0000-0000-0000000000a4");
+
+    public async Task<PainelDoFaturamento> LerAsync(AbaDoPainel aba, CancellationToken ct = default)
     {
         await Espera.Curta(ct);
-        return new PainelDoFaturamento(
-            [
-                new(SituacaoDaGuia.Rascunho, "Rascunho", 6, 474.87m),
-                new(SituacaoDaGuia.Pronta, "Pronta para baixar", 5, 443.94m),
-                new(SituacaoDaGuia.Baixada, "Baixada · aguardando pagamento", 5, 710.20m),
-                new(SituacaoDaGuia.Paga, "Paga", 2, 179.35m),
-                new(SituacaoDaGuia.Cancelada, "Cancelada", 0, 0m),
-            ],
-            [
-                new(Guid.NewGuid(), "Convênio Fictício A", 6, 692.82m),
-                new(Guid.NewGuid(), "Convênio Fictício B", 4, 388.92m),
-                new(Guid.NewGuid(), "Operadora Exemplo", 4, 392.17m),
-                new(Guid.NewGuid(), "Convênio Fictício C", 4, 334.45m),
-            ],
+        var hoje = relogio.Hoje;
+        var (inicio, fim) = aba switch
+        {
+            AbaDoPainel.Hoje => (hoje, hoje),
+            AbaDoPainel.Trinta => (hoje.AddDays(-29), hoje),
+            _ => (new DateOnly(hoje.Year, hoje.Month, 1), new DateOnly(hoje.Year, hoje.Month, 1).AddMonths(1).AddDays(-1)),
+        };
+        IReadOnlyList<TotalPorSituacaoDaGuia> ciclo = aba switch
+        {
+            AbaDoPainel.Hoje => [new(SituacaoDaGuia.Rascunho, "Rascunho", 2, 163.20m), new(SituacaoDaGuia.Pronta, "Pronta para baixar", 1, 120.00m),
+                new(SituacaoDaGuia.Baixada, "Baixada · aguardando pagamento", 0, 0m), new(SituacaoDaGuia.Paga, "Paga", 0, 0m), new(SituacaoDaGuia.Cancelada, "Cancelada", 0, 0m)],
+            AbaDoPainel.Trinta => [new(SituacaoDaGuia.Rascunho, "Rascunho", 6, 474.87m), new(SituacaoDaGuia.Pronta, "Pronta para baixar", 5, 443.94m),
+                new(SituacaoDaGuia.Baixada, "Baixada · aguardando pagamento", 8, 1011.40m), new(SituacaoDaGuia.Paga, "Paga", 6, 562.15m), new(SituacaoDaGuia.Cancelada, "Cancelada", 1, 43.37m)],
+            _ => [new(SituacaoDaGuia.Rascunho, "Rascunho", 6, 474.87m), new(SituacaoDaGuia.Pronta, "Pronta para baixar", 5, 443.94m),
+                new(SituacaoDaGuia.Baixada, "Baixada · aguardando pagamento", 5, 710.20m), new(SituacaoDaGuia.Paga, "Paga", 2, 179.35m), new(SituacaoDaGuia.Cancelada, "Cancelada", 0, 0m)],
+        };
+        IReadOnlyList<GuiasDoConvenio> porConvenio = aba switch
+        {
+            AbaDoPainel.Hoje => [new(A, "Convênio Fictício A", 2, 240.00m), new(B, "Convênio Fictício B", 1, 43.20m)],
+            AbaDoPainel.Trinta => [new(A, "Convênio Fictício A", 9, 1012.62m), new(B, "Convênio Fictício B", 6, 581.52m), new(O, "Operadora Exemplo", 5, 488.17m), new(C, "Convênio Fictício C", 5, 410.05m)],
+            _ => [new(A, "Convênio Fictício A", 6, 692.82m), new(B, "Convênio Fictício B", 4, 388.92m), new(O, "Operadora Exemplo", 4, 392.17m), new(C, "Convênio Fictício C", 4, 334.45m)],
+        };
+        var baixadas = aba switch { AbaDoPainel.Hoje => new QuantasGuias(0, 0m), AbaDoPainel.Trinta => new QuantasGuias(14, 1573.55m), _ => new QuantasGuias(7, 889.55m) };
+        return new PainelDoFaturamento(aba, inicio, fim, ciclo, porConvenio, baixadas,
             new ChipDoFaturamento(3, 234.57m, "3 guias · 4 pendências"),
             new ChipDoFaturamento(1, 93.25m, "1 guia · venceu em 07 nov"),
             26107.65m,
             4,
             [
                 new(Guid.NewGuid(), 1231, "José Roberto Alves", "Convênio Fictício A", TipoDeGuia.Consulta, 120.00m,
-                    "A carteirinha venceu em 31/10/2026, antes do atendimento: confira a carteirinha nova", 1),
+                    "a carteirinha venceu em 31/10/2026, antes do atendimento: confira a carteirinha nova", 1),
                 new(Guid.NewGuid(), 1236, "Lucas Henrique Barros", "Convênio Fictício B", TipoDeGuia.SpSadt, 71.20m,
-                    "O convênio exige autorização para 40304361: informe a senha da autorização (está no portal)", 2),
+                    "o convênio exige autorização para 40304361: informe a senha da autorização (está no portal)", 2),
                 new(Guid.NewGuid(), 1240, "Marina Souza Lima", "Convênio Fictício C", TipoDeGuia.Consulta, 43.37m,
-                    "O convênio está pausado: reative o convênio ou use outro", 1),
+                    "o convênio está pausado: reative o convênio ou use outro", 1),
             ]);
     }
 }

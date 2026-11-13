@@ -10,11 +10,13 @@
 @inject ILogger<PainelDoFaturamento> Log
 @* Painel do faturamento (F1, PDF página 3): o herói "Falta baixar" (as guias prontas) com a barra do ciclo, a rosca das guias
    por convênio, os três chips (rascunhos com pendência, prazo de envio vencido, a receber de convênio) e a lista "Hoje" com
-   as guias que pedem ação. Tudo vem pronto do IPainelDoFaturamento; a tela só desenha. Guias é a tela do Raio-X. *@
+   as guias que pedem ação. As abas Hoje · mês · 30 dias mudam o que é do período (ciclo, rosca e baixadas); o que pede ação
+   não depende da aba. Tudo vem pronto do IPainelDoFaturamento; a tela só desenha. Guias é a tela do Raio-X. *@
 
 <PageTitle>Painel do faturamento · CDML</PageTitle>
 <header class="painel-cab">
-    <div class="linha g-16"><h1>Painel do faturamento</h1><span class="chip-data"><Icone Nome="calendario" />@DataCurta(Relogio.Hoje)</span></div>
+    <div class="linha g-16"><h1>Painel do faturamento</h1><span class="chip-data" data-periodo><Icone Nome="calendario" />@RotuloDoPeriodo</span></div>
+    <Abas Itens="AbasDoPeriodo" Ativa="@_aba.ToString()" AtivaChanged="TrocarAbaAsync" Rotulo="Período do painel" />
 </header>
 
 @switch (_leitura.Estado)
@@ -31,7 +33,7 @@
         break;
     default:
         var p = _leitura.Dado!;
-        if (p.SemGuia)
+        if (p.NenhumaGuia)
         {
             <EstadoVazio Titulo="Nenhuma guia ainda" Texto="As guias aparecem aqui depois do primeiro atendimento lançado. Antes, confira os convênios e a tabela de preços.">
                 <Acoes><Botao Tipo="principal" Href="faturamento/guias?acao=nova">Nova guia</Botao><Botao Href="configuracao/convenios">Convênios e preços</Botao></Acoes>
@@ -60,6 +62,7 @@
                         <li><a href="@($"faturamento/guias?situacao={Chave(e.Situacao)}")"><span class="barra-ciclo__ponto" data-situacao="@Chave(e.Situacao)"></span>@e.Rotulo <b class="num">@e.Quantidade</b></a></li>
                     }
                 </ul>
+                <p class="heroi__apoio" data-baixadas-periodo>@(p.BaixadasNoPeriodo.Guias == 0 ? $"Nenhuma guia baixada {NoPeriodo}" : $"Baixadas {NoPeriodo}: {Formato.Quantos(p.BaixadasNoPeriodo.Guias, "guia", "guias")} · {Formato.Dinheiro(p.BaixadasNoPeriodo.Valor)}")</p>
                 <div><Botao Tipo="sobre-destaque" Icone="check" Href="faturamento/guias?lote=1" data-acao="baixar-em-lote">Baixar em lote</Botao></div>
             </section>
 
@@ -68,7 +71,7 @@
                 <h2 id="rosca-faturamento" class="cartao__titulo">Guias por convênio</h2>
                 @if (p.PorConvenio.Count == 0)
                 {
-                    <p class="suave">Nenhuma guia por convênio.</p>
+                    <p class="suave" data-rosca-vazia>Nenhuma guia atendida @NoPeriodo.</p>
                 }
                 else
                 {
@@ -142,7 +145,7 @@
 
         @* ---------- Hoje: guias que pedem ação ---------- *@
         <section class="cartao hoje-v5" data-entra aria-labelledby="hoje-faturamento">
-            <div class="cartao__cab"><h2 id="hoje-faturamento" class="cartao__titulo">Hoje</h2><span class="suave num" data-hoje-contagem>@p.Hoje.Count</span></div>
+            <div class="cartao__cab"><h2 id="hoje-faturamento" class="cartao__titulo">Hoje</h2><span class="suave num" data-hoje-contagem>@p.ComPendencia.Guias</span></div>
             @if (p.Hoje.Count == 0)
             {
                 <p class="suave">Nenhum rascunho com pendência.</p>
@@ -158,12 +161,15 @@
                             <span class="hoje-v5__texto"><span class="forte">@g.Paciente</span>
                                 <span class="t-12 suave">@g.Convenio · @(g.Tipo == TipoDeGuia.Consulta ? "Consulta" : "SP/SADT") · Nº @g.Numero@(g.Pendencias > 1 ? $" · {Formato.Quantos(g.Pendencias, "pendência", "pendências")}" : "")</span>
                                 <span class="linha-guia__aviso hoje-faturamento__pendencia" title="@Maiuscula(g.PrimeiraPendencia)">@Maiuscula(g.PrimeiraPendencia)</span></span>
-                            @* rascunho ainda não tem valor: o serviço aplica os preços ao conferir; sem valor, "—" *@
-                            <span class="hoje-v5__valor">@if (g.Valor > 0) {<Valor Quantia="g.Valor" Tamanho="medio" />} else {<span class="suave" title="O valor sai da tabela de preços ao marcar pronta">—</span>}</span>
+                                        <span class="hoje-v5__valor"><Valor Quantia="g.Valor" Tamanho="medio" /></span>
                             <Botao Tipo="@(k == 0 ? "principal" : "secundario")" Compacto="true" Href="@($"faturamento/guias?guia={g.GuiaId}")" data-acao="resolver">Resolver</Botao>
                         </li>
                     }
                 </ul>
+                @if (p.ComPendencia.Guias > p.Hoje.Count)
+                {
+                    <a class="link" href="faturamento/guias?situacao=rascunho&pendencia=1" data-ver-todas>Ver as @p.ComPendencia.Guias guias com pendência</a>
+                }
             }
         </section>
         break;
@@ -175,17 +181,37 @@
     private static readonly double Circunferencia = 2 * Math.PI * Raio;
 
     private readonly Leitura<CDML.Web.Contratos.PainelDoFaturamento> _leitura = new();
+    private AbaDoPainel _aba = AbaDoPainel.Mes;
     private int? _fatia;
     private bool _animou;
 
     protected override Task OnInitializedAsync() => CarregarAsync();
 
     private Task CarregarAsync() =>
-        _leitura.CarregarAsync(ct => Servico.LerAsync(ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Painel do faturamento: leitura falhou"));
+        _leitura.CarregarAsync(ct => Servico.LerAsync(_aba, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Painel do faturamento: leitura falhou"));
+
+    private async Task TrocarAbaAsync(string aba)
+    {
+        if (!Enum.TryParse<AbaDoPainel>(aba, out var a) || a == _aba) return;
+        _aba = a;
+        _fatia = null;
+        await CarregarAsync();
+    }
+
+    private string NomeDoMes => Formato.Mes(Relogio.Hoje.Year, Relogio.Hoje.Month).Split(' ')[0];
+
+    private List<Aba> AbasDoPeriodo => [new(nameof(AbaDoPainel.Hoje), "Hoje"), new(nameof(AbaDoPainel.Mes), NomeDoMes), new(nameof(AbaDoPainel.Trinta), "30 dias")];
+
+    /// <summary>O período escrito pelas datas que vieram do serviço (o chip do cabeçalho).</summary>
+    private string RotuloDoPeriodo => _leitura.Dado is { } p && p.Inicio != p.Fim
+        ? $"{p.Inicio:dd/MM} a {p.Fim:dd/MM}"
+        : DataCurta(_leitura.Dado?.Inicio ?? Relogio.Hoje);
+
+    private string NoPeriodo => _aba switch { AbaDoPainel.Hoje => "hoje", AbaDoPainel.Trinta => "nos últimos 30 dias", _ => $"em {NomeDoMes.ToLower(Formato.PtBr)}" };
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (_animou || _leitura.Dado is null || _leitura.Dado.SemGuia) return;
+        if (_animou || _leitura.Dado is null || _leitura.Dado.NenhumaGuia) return;
         _animou = true;
         try
         {

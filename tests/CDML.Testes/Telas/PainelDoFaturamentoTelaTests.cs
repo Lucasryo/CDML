@@ -66,4 +66,32 @@ public class PainelDoFaturamentoTelaTests : ContextoDasTelas
         primeira.QuerySelector("[data-acao=resolver]")!.GetAttribute("href").Should().StartWith("faturamento/guias?guia=");
         t.Find("[data-hoje-guia='1236']").TextContent.Should().Contain("SP/SADT").And.Contain("2 pendências");
     }
+
+    [Fact]
+    public void Abas_trocam_o_periodo_do_ciclo_e_da_rosca_e_o_que_pede_acao_fica()
+    {
+        var t = Abrir();
+        t.Find("[role=tab][aria-selected=true]").TextContent.Should().NotBe("Hoje", "o painel abre no mês corrente");
+        t.Find("[data-baixadas-periodo]").TextContent.Should().Contain("Baixadas em ").And.Contain("7 guias");
+
+        t.Find("#aba-Hoje").Click();
+        Esperar(t, () => t.Find("[data-guias-prontas]").TextContent == "1 guia");
+
+        t.Find("#aba-Hoje").GetAttribute("aria-selected").Should().Be("true");
+        t.Find("[data-baixadas-periodo]").TextContent.Should().Be("Nenhuma guia baixada hoje");
+        t.FindAll("[data-fatia]").Should().HaveCount(2);
+        t.Find("[data-chip-faturamento=pendencia]").TextContent.Should().Contain("3 guias · 4 pendências", "o que pede ação não depende da aba");
+
+        t.Find("#aba-Trinta").Click();
+        Esperar(t, () => t.Find("[data-baixadas-periodo]").TextContent.Contains("14 guias", StringComparison.Ordinal));
+        t.Find("[data-periodo]").TextContent.Should().Contain(" a ");
+    }
+
+    [Fact]
+    public void Rascunho_mostra_o_valor_na_lista_Hoje()
+    {
+        var t = Abrir();
+        t.Find("[data-hoje-guia='1236'] .hoje-v5__valor").TextContent.Should().Contain("71,20");
+        t.FindAll("[data-hoje-guia] .hoje-v5__valor").Select(v => v.TextContent).Should().NotContain(v => v.Contains('—', StringComparison.Ordinal));
+    }
 }

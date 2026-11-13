@@ -53,28 +53,41 @@ public sealed record ChipDoFaturamento(int Guias, decimal Valor, string Detalhe)
 /// <summary>Uma guia na lista "Hoje": rascunho com pendência, com a primeira pendência no texto do sistema.</summary>
 public sealed record GuiaQuePedeAcao(Guid GuiaId, long Numero, string Paciente, string Convenio, TipoDeGuia Tipo, decimal Valor, string PrimeiraPendencia, int Pendencias);
 
+/// <summary>Quantas guias e quanto, para os números do período.</summary>
+public sealed record QuantasGuias(int Guias, decimal Valor);
+
 /// <summary>
-/// O painel do faturamento, montado dos serviços: o ciclo por situação (o herói "Falta baixar" é a Pronta para baixar),
-/// a rosca por convênio, os chips e a lista "Hoje".
+/// O painel do faturamento, montado dos serviços, para uma aba (Hoje · mês corrente · últimos 30 dias). O que é do período
+/// (pela data do atendimento): o ciclo por situação (o herói "Falta baixar" é a Pronta para baixar) e a rosca por convênio;
+/// pela data da baixa: <see cref="BaixadasNoPeriodo"/>. O que pede ação não depende da aba: os chips e a lista "Hoje".
 /// </summary>
 /// <param name="AReceberDeConvenio">O total em aberto de convênios em Contas a receber (a mesma leitura da rosca de lá);
 /// nulo quando quem vê não tem acesso ao financeiro.</param>
 /// <param name="ConveniosComAReceber">Quantos convênios têm valor em aberto.</param>
+/// <param name="Hoje">As primeiras guias com pendência (as mais antigas), com a primeira pendência no texto do serviço;
+/// o total está em <see cref="ComPendencia"/>.</param>
+/// <param name="NenhumaGuia">Nenhuma guia no sistema, em período nenhum (o estado vazio de verdade).</param>
 public sealed record PainelDoFaturamento(
+    AbaDoPainel Aba,
+    DateOnly Inicio,
+    DateOnly Fim,
     IReadOnlyList<TotalPorSituacaoDaGuia> Ciclo,
     IReadOnlyList<GuiasDoConvenio> PorConvenio,
+    QuantasGuias BaixadasNoPeriodo,
     ChipDoFaturamento ComPendencia,
     ChipDoFaturamento PrazoVencido,
     decimal? AReceberDeConvenio,
     int ConveniosComAReceber,
-    IReadOnlyList<GuiaQuePedeAcao> Hoje)
+    IReadOnlyList<GuiaQuePedeAcao> Hoje,
+    bool NenhumaGuia = false)
 {
     public TotalPorSituacaoDaGuia? Da(SituacaoDaGuia situacao) => Ciclo.FirstOrDefault(c => c.Situacao == situacao);
 
-    public bool SemGuia => Ciclo.All(c => c.Quantidade == 0);
+    /// <summary>Nenhuma guia atendida no período (o sistema pode ter guias em outros períodos).</summary>
+    public bool SemGuiaNoPeriodo => Ciclo.All(c => c.Quantidade == 0);
 }
 
 public interface IPainelDoFaturamento
 {
-    Task<PainelDoFaturamento> LerAsync(CancellationToken ct = default);
+    Task<PainelDoFaturamento> LerAsync(AbaDoPainel aba, CancellationToken ct = default);
 }
