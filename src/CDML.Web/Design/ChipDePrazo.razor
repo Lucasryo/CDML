@@ -1,0 +1,26 @@
+@* O prazo em cor (v5): vencido "há N dias" (rosa), "hoje" (sol cheio), "amanhã"/"em N dias" (pedra), recebido (menta). *@
+<span class="@($"chip-prazo chip-prazo--{Tipo}")">@Texto</span>
+
+@code {
+    [Parameter] public DateOnly Vencimento { get; set; }
+    [Parameter] public DateOnly Hoje { get; set; }
+    [Parameter] public SituacaoDoTitulo Situacao { get; set; }
+
+    private int Dias => Vencimento.DayNumber - Hoje.DayNumber;
+    private string Tipo => Situacao switch
+    {
+        SituacaoDoTitulo.Recebido => "recebido",
+        _ when Dias < 0 => "vencido",
+        _ when Dias == 0 => "hoje",
+        _ => "avencer"
+    };
+    private string Texto => Situacao switch
+    {
+        SituacaoDoTitulo.Recebido => "recebido",
+        _ when Dias < 0 => Dias == -1 ? "ontem" : $"há {-Dias} dias",
+        _ when Dias == 0 => "hoje",
+        _ when Dias == 1 => "amanhã",
+        _ when Dias <= 6 => $"em {Dias} dias",
+        _ => Formato.DataCurta(Vencimento)
+    };
+}

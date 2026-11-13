@@ -1,0 +1,49 @@
+@* Pop-out da v5: sai do item que o chamou (o pai é a âncora, position relative). Leitura (hover/foco, sem botão) ou
+   ação (clique, prende o foco). Entra em 160 ms e sai em 120 ms pela camada de movimento; Esc fecha e devolve o foco.
+   Um aberto por vez é responsabilidade da tela (um campo "qual está aberto"). *@
+@inject IJSRuntime JS
+@if (Aberto)
+{
+    <div class="@($"popout popout--{Lado} {Classe}".Trim())" @ref="_el" role="@(Leitura ? "tooltip" : "dialog")" aria-label="@Rotulo"
+         tabindex="-1" @onkeydown="TeclaAsync" @attributes="Atributos">
+        @if (!Leitura && OnFechar.HasDelegate)
+        {
+            <button type="button" class="popout__fechar" aria-label="Fechar" @onclick="OnFechar"><Icone Nome="fechar" /></button>
+        }
+        @ChildContent
+    </div>
+}
+
+@code {
+    [Parameter] public bool Aberto { get; set; }
+    /// <summary>Pop-out só de leitura (hover/foco): role tooltip, sem prender o foco.</summary>
+    [Parameter] public bool Leitura { get; set; }
+    /// <summary>baixo (padrão), baixo-esq, cima, direita.</summary>
+    [Parameter] public string Lado { get; set; } = "baixo";
+    [Parameter] public string Rotulo { get; set; } = string.Empty;
+    [Parameter] public string? Classe { get; set; }
+    [Parameter] public EventCallback OnFechar { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? Atributos { get; set; }
+
+    private ElementReference _el;
+    private bool _animado;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (Aberto && !_animado)
+        {
+            _animado = true;
+            try { await JS.InvokeVoidAsync("cdmlMovimento.abrirPopout", _el, Lado.StartsWith("cima", StringComparison.Ordinal) ? "bottom left" : "top left"); }
+            catch (JSDisconnectedException) { }
+            catch (JSException) { }
+            catch (InvalidOperationException) { }
+        }
+        else if (!Aberto) _animado = false;
+    }
+
+    private async Task TeclaAsync(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape" && OnFechar.HasDelegate) await OnFechar.InvokeAsync();
+    }
+}
