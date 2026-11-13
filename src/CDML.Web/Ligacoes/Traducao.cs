@@ -33,6 +33,22 @@ internal static class Traducao
     }
 
     /// <summary>A forma de pagamento escolhida na tela, achada no cadastro de formas da clínica (pelo tipo).</summary>
+    /// <summary>O contrário de FormaAsync: a forma cadastrada (id) na forma da tela; nula se a forma não existe mais.</summary>
+    public static async Task<FormaDePagamento?> FormaDaTelaAsync(CDML.Aplicacao.Cadastros.IServicoDeCadastrosFinanceiros cadastros, Guid formaId, CancellationToken ct)
+    {
+        var f = (await cadastros.ListarFormasDePagamentoAsync(true, ct)).FirstOrDefault(x => x.Id == formaId);
+        return f?.Tipo switch
+        {
+            CDML.Dominio.Cadastros.TipoDeFormaDePagamento.Pix => FormaDePagamento.Pix,
+            CDML.Dominio.Cadastros.TipoDeFormaDePagamento.Dinheiro => FormaDePagamento.Dinheiro,
+            CDML.Dominio.Cadastros.TipoDeFormaDePagamento.CartaoDeDebito => FormaDePagamento.CartaoDeDebito,
+            CDML.Dominio.Cadastros.TipoDeFormaDePagamento.CartaoDeCredito => FormaDePagamento.CartaoDeCredito,
+            CDML.Dominio.Cadastros.TipoDeFormaDePagamento.Transferencia => FormaDePagamento.Transferencia,
+            CDML.Dominio.Cadastros.TipoDeFormaDePagamento.Boleto => FormaDePagamento.Boleto,
+            _ => null
+        };
+    }
+
     public static async Task<Guid?> FormaAsync(CDML.Aplicacao.Cadastros.IServicoDeCadastrosFinanceiros cadastros, FormaDePagamento? forma, CancellationToken ct)
     {
         if (forma is null) return null;

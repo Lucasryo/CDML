@@ -1,0 +1,41 @@
+@* Lista curta de títulos dentro de um pop-out do Painel: iniciais · devedor · prazo em cor · valor (até 5). *@
+@if (Titulos is null)
+{
+    <Esqueleto Tamanho="longo" />
+}
+else if (Titulos.Count == 0)
+{
+    <p class="suave t-12">Nenhum título.</p>
+}
+else
+{
+    <ul class="lista-curta">
+        @foreach (var t in Titulos.Take(5))
+        {
+            <li class="lista-curta__linha">
+                <span class="@($"iniciais-v5 iniciais-v5--{(t.Origem == OrigemDoTitulo.Convenio ? "convenio" : t.Origem == OrigemDoTitulo.Particular ? "particular" : "outras")}")" aria-hidden="true">@Iniciais(t.Devedor)</span>
+                <span class="lista-curta__texto"><span class="forte">@t.Devedor</span><span class="t-12 suave">@t.Descricao</span><ChipDePrazo Vencimento="t.Vencimento" Hoje="Hoje" Situacao="t.Situacao" /></span>
+                <span class="lista-curta__valor">@Formato.Dinheiro(t.Saldo)
+                    @if (ComAcao)
+                    {
+                        <a class="botao botao--secundario botao--compacto" href="@(t.Origem == OrigemDoTitulo.Particular ? "cobranca" : $"receber?busca={Uri.EscapeDataString(t.Devedor)}")">@(t.Origem == OrigemDoTitulo.Particular ? "Cobrar" : "Ver")</a>
+                    }
+                </span>
+            </li>
+        }
+    </ul>
+}
+
+@code {
+    [Parameter] public IReadOnlyList<TituloAReceber>? Titulos { get; set; }
+    [Parameter] public DateOnly Hoje { get; set; }
+    /// <summary>Mostra Cobrar (particular) ou Ver (convênio) em cada linha.</summary>
+    [Parameter] public bool ComAcao { get; set; }
+
+    public static string Iniciais(string nome)
+    {
+        // Só palavras que começam com letra (sem "(exemplo)", números ou siglas de ligação como "de", "da").
+        var partes = nome.Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(p => char.IsLetter(p[0]) && (p.Length > 2 || p.All(char.IsUpper))).ToArray();
+        return partes.Length switch { 0 => "?", 1 => partes[0][..Math.Min(2, partes[0].Length)].ToUpperInvariant(), _ => $"{char.ToUpperInvariant(partes[0][0])}{char.ToUpperInvariant(partes[^1][0])}" };
+    }
+}

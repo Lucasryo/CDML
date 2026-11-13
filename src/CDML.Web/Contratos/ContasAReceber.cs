@@ -52,8 +52,18 @@ public sealed record ReciboDoTitulo(string Numero, string Recebedor, string? Doc
 /// </summary>
 public sealed record SaldoDoConvenio(Guid? ConvenioId, string Convenio, decimal AReceber, bool TemVencido);
 
+/// <summary>Como o devedor pagou da última vez (para o recebimento vir preenchido). Campo nulo = o sistema não sabe: fica vazio e marcado.</summary>
+public sealed record UltimaVezDoDevedor(DateOnly Em, FormaDePagamento? Forma, Guid? ContaFinanceiraId, string? Conta);
+
+/// <summary>Vencimento sugerido para o resto de um recebimento parcial, com a regra em uma frase (vem do motor).</summary>
+public sealed record RestoSugerido(DateOnly Vencimento, string Regra);
+
 public interface IContasAReceber
 {
+    /// <summary>Nulo quando o devedor nunca teve recebimento registrado: a forma e a conta ficam vazias e marcadas.</summary>
+    Task<UltimaVezDoDevedor?> UltimaVezAsync(Guid contraparteId, CancellationToken ct = default);
+    /// <summary>Vencimento sugerido para o resto se a parcela for recebida em parte em <paramref name="data"/>; nulo se não há saldo.</summary>
+    Task<RestoSugerido?> VencimentoDoRestoAsync(Guid parcelaId, DateOnly? data, CancellationToken ct = default);
     /// <summary>Saldo em aberto por convênio, do maior para o menor.</summary>
     Task<IReadOnlyList<SaldoDoConvenio>> PorConvenioAsync(CancellationToken ct = default);
     Task<ListaDeTitulos> ListarAsync(FiltroDeTitulos filtro, CancellationToken ct = default);

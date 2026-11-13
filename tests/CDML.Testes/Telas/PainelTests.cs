@@ -23,16 +23,46 @@ public class PainelTests : ContextoDasTelas
     private static readonly PainelDoFinanceiro Vazio = new(true, new(0, 0, null, 0, 0, 0, null, 0, 0), null, [], new(0, 0, 0, [0, 0], [0, 0], 0, 0, 0), []);
 
     [Fact]
-    public void Pronto_mostra_indicadores_proximo_passo_e_pendencias_vindos_do_servico()
+    public void Pronto_mostra_o_heroi_com_grafico_a_rosca_os_tres_estados_e_a_lista_de_hoje()
     {
         var tela = RenderComponent<Painel>();
-        Esperar(tela, () => tela.FindAll(".acao-item").Count > 0);
+        Esperar(tela, () => tela.FindAll(".hoje-v5__linha").Count > 0 && tela.FindAll(".legenda-item").Count > 0);
 
-        tela.FindAll(".indicador__rotulo").Select(r => r.TextContent).Should().Equal("A receber vencido", "A pagar hoje", "Saldo nas contas", "A receber hoje");
-        tela.Find(".passo-cartao").TextContent.Should().Contain("Próximo passo");
-        tela.Find("#pendencias").TextContent.Should().Be("Pendências");
-        tela.FindAll(".acao-item .selo").Should().NotBeEmpty();
-        tela.Find("svg.grafico").GetAttribute("aria-label").Should().StartWith("Recebido até hoje: R$");
+        tela.Find("#heroi-titulo").TextContent.Should().Be("Recebido em novembro");
+        tela.Find("svg.grafico-heroi").GetAttribute("aria-label").Should().StartWith("Recebido R$");
+        tela.FindAll("[data-estado-v5]").Select(e => e.GetAttribute("data-estado-v5")).Should().Equal("vencido", "hoje", "saldo");
+        tela.FindAll(".rosca__fatia").Should().HaveCount(tela.FindAll(".legenda-item").Count, "uma fatia por item da legenda");
+        tela.Find("#hoje-titulo").TextContent.Should().Be("Hoje");
+    }
+
+    [Fact]
+    public void Hover_no_grafico_mostra_o_dia_e_o_clique_na_fatia_abre_os_titulos_dela()
+    {
+        var tela = RenderComponent<Painel>();
+        Esperar(tela, () => tela.FindAll(".grafico-heroi__alvo").Count > 1 && tela.FindAll(".legenda-item").Count > 0);
+
+        tela.FindAll(".grafico-heroi__alvo")[3].TriggerEvent("onmouseenter", new Microsoft.AspNetCore.Components.Web.MouseEventArgs());
+        Esperar(tela, () => tela.FindAll("[data-popout-grafico]").Count == 1);
+        tela.Find("[data-popout-grafico]").TextContent.Should().Contain("Recebido").And.Contain("Previsto");
+
+        tela.FindAll(".legenda-item")[0].Click();
+        Esperar(tela, () => tela.FindAll("[data-popout-fatia] .lista-curta__linha").Count > 0);
+        tela.FindAll("[data-popout-fatia]").Should().ContainSingle("um pop-out aberto por vez");
+        tela.FindAll("[data-popout-grafico]").Should().ContainSingle("o hover do gráfico é independente do clique");
+    }
+
+    [Fact]
+    public void Saldo_mostra_as_contas_no_hover_e_a_aba_30_dias_troca_o_heroi()
+    {
+        var tela = RenderComponent<Painel>();
+        Esperar(tela, () => tela.FindAll("[data-estado-v5=saldo]").Count == 1);
+
+        tela.Find("[data-estado-v5=saldo]").TriggerEvent("onmouseenter", new Microsoft.AspNetCore.Components.Web.MouseEventArgs());
+        Esperar(tela, () => tela.FindAll("[data-popout-saldo] dt").Count > 0);
+        tela.Find("[data-popout-saldo]").TextContent.Should().Contain("Banco Pioneiro");
+
+        tela.FindAll(".segmento").First(b => b.TextContent.Contains("30 dias", StringComparison.Ordinal)).Click();
+        Esperar(tela, () => tela.Find("#heroi-titulo").TextContent == "Recebido nos próximos 30 dias");
     }
 
     [Fact]
