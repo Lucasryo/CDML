@@ -10,6 +10,7 @@
 @inject Notificacoes Notificacoes
 @inject ILogger<Guias> Log
 @inject IJSRuntime JS
+@inject NavigationManager Nav
 @* Guias (Faturamento F1): chips-resumo com os totais do motor, linhas com o prazo de envio em cor, baixa na linha (cola o
    número do portal e Enter), baixa em lote (marca com Shift-clique, cola a coluna, confere linha a linha, grava tudo ou nada),
    a Trilha da guia na linha aberta e a Nova guia em frase com a conferência viva. A tela só desenha: quem decide é o motor. *@
@@ -40,6 +41,13 @@
                 @if (t.Situacao == SituacaoDaGuia.Rascunho && _comPendencia > 0) {<span class="chip-resumo__apoio" data-com-pendencia>@_comPendencia com pendência</span>}
             </button>
         }
+    </div>
+}
+@if (_soComPendencia || _soPrazoVencido)
+{
+    <div class="guias__filtros-ativos" role="group" aria-label="Filtros ativos" data-filtros-ativos>
+        @if (_soComPendencia) {<button type="button" class="chip-filtro" @onclick="() => TirarFiltroAsync(pendencia: true)" data-filtro="pendencia">Só com pendência <Icone Nome="fechar" /><span class="so-leitor">: tirar o filtro</span></button>}
+        @if (_soPrazoVencido) {<button type="button" class="chip-filtro" @onclick="() => TirarFiltroAsync(pendencia: false)" data-filtro="prazo">Prazo de envio vencido <Icone Nome="fechar" /><span class="so-leitor">: tirar o filtro</span></button>}
     </div>
 }
 
@@ -218,6 +226,21 @@
     private string? _teclasEm;
     private DotNetObjectReference<Guias>? _ponte;
 
+    // ───── Endereço: os links do Painel do faturamento chegam aqui; a mudança de filtro volta para o endereço ─────
+    [SupplyParameterFromQuery(Name = "situacao")] public string? SituacaoNaUrl { get; set; }
+    [SupplyParameterFromQuery(Name = "convenio")] public Guid? ConvenioNaUrl { get; set; }
+    [SupplyParameterFromQuery(Name = "prazo")] public string? PrazoNaUrl { get; set; }
+    [SupplyParameterFromQuery(Name = "pendencia")] public string? PendenciaNaUrl { get; set; }
+    [SupplyParameterFromQuery(Name = "tipo")] public string? TipoNaUrl { get; set; }
+    [SupplyParameterFromQuery(Name = "busca")] public string? BuscaNaUrl { get; set; }
+    [SupplyParameterFromQuery(Name = "vista")] public string? VistaNaUrl { get; set; }
+    [SupplyParameterFromQuery(Name = "lote")] public string? LoteNaUrl { get; set; }
+    [SupplyParameterFromQuery(Name = "guia")] public Guid? GuiaNaUrl { get; set; }
+    [SupplyParameterFromQuery(Name = "acao")] public string? AcaoNaUrl { get; set; }
+
+    private bool _soComPendencia, _soPrazoVencido;
+    private string? _enderecoAplicado;
+
     protected override async Task OnInitializedAsync()
     {
         _ponte = DotNetObjectReference.Create(this);
@@ -225,6 +248,83 @@
 #pragma warning disable CA1031 // a lista de convênios do filtro é apoio: sem ela, o filtro fica só com "todos"
         catch (Exception ex) { Log.LogWarning(ex, "Guias: convênios do filtro não carregaram"); }
 #pragma warning restore CA1031
+    }
+
+    /// <summary>
+    /// Aplica o endereço quando ele muda por fora (link do Painel, voltar do navegador). O endereço que a própria tela escreveu
+    /// (filtro trocado) não é reaplicado. Situação, convênio, prazo, pendência, tipo, busca e vista viram filtro; lote, guia e
+    /// acao=nova são pedidos de uma vez: abrem a seleção do lote, a guia com a trilha ou a nova guia, e saem do endereço.
+    /// </summary>
+    protected override async Task OnParametersSetAsync()
+    {
+        if (Nav.Uri == _enderecoAplicado) return;
+        _enderecoAplicado = Nav.Uri;
+        _situacao = SituacaoNaUrl?.ToLowerInvariant() switch
+        {
+            "rascunho" => SituacaoDaGuia.Rascunho,
+            "pronta" => SituacaoDaGuia.Pronta,
+            "baixada" => SituacaoDaGuia.Baixada,
+            "paga" => SituacaoDaGuia.Paga,
+            _ => null
+        };
+        _convenio = ConvenioNaUrl?.ToString() ?? string.Empty;
+        _soPrazoVencido = PrazoNaUrl == "vencido";
+        _soComPendencia = PendenciaNaUrl is "1" or "true";
+        _tipo = Enum.TryParse<TipoDeGuia>(TipoNaUrl, out var tipo) ? tipo.ToString() : string.Empty;
+        _busca = BuscaNaUrl ?? string.Empty;
+        _visao = VistaNaUrl == "convenio" ? "convenio" : "lista";
+        _pagina = 1;
+        var lote = LoteNaUrl is "1" or "true";
+        if (lote) _situacao = SituacaoDaGuia.Pronta;
+        DetalheDaGuia? pedida = null;
+        if (GuiaNaUrl is { } guiaId)
+        {
+            try { pedida = await Servico.DetalheAsync(guiaId); }
+#pragma warning disable CA1031 // a guia pedida que não abre não tira a lista
+            catch (Exception ex) { Log.LogWarning(ex, "Guias: guia do endereço não abriu"); }
+#pragma warning restore CA1031
+            if (pedida is not null) { _busca = pedida.Numero.ToString(System.Globalization.CultureInfo.InvariantCulture); _situacao = null; }
+            else Notificacoes.Erro("A guia do link não foi encontrada: veja a lista.");
+        }
+
+        await CarregarAsync();
+
+        if (lote && Usuario.Pode(P.Baixar))
+        {
+            foreach (var g in (_leitura.Dado?.Itens ?? []).Where(i => i.Acao == AcaoDaGuia.Baixar)) _marcadas[g.Id] = g;
+            if (_marcadas.Count > 0) await AbrirLoteAsync();
+        }
+
+        if (pedida is not null && _leitura.Dado?.Itens.FirstOrDefault(i => i.Id == pedida.GuiaId) is { } item) await AbrirLinhaAsync(item);
+        if (AcaoNaUrl == "nova" && Usuario.Pode(P.Lancar)) AbrirNova(null);
+        if (lote || GuiaNaUrl is not null || AcaoNaUrl is not null) AtualizarEndereco();
+    }
+
+    /// <summary>O endereço com os filtros de agora (replace: o voltar do navegador sai da tela, não refaz cada filtro).</summary>
+    private void AtualizarEndereco()
+    {
+        var uri = Nav.GetUriWithQueryParameters(new Dictionary<string, object?>
+        {
+            ["situacao"] = _situacao is { } s ? Situacao(s) : null,
+            ["convenio"] = string.IsNullOrEmpty(_convenio) ? null : _convenio,
+            ["prazo"] = _soPrazoVencido ? "vencido" : null,
+            ["pendencia"] = _soComPendencia ? "1" : null,
+            ["tipo"] = string.IsNullOrEmpty(_tipo) ? null : _tipo,
+            ["busca"] = string.IsNullOrWhiteSpace(_busca) ? null : _busca.Trim(),
+            ["vista"] = _visao == "convenio" ? "convenio" : null,
+            ["lote"] = null,
+            ["guia"] = null,
+            ["acao"] = null,
+        });
+        _enderecoAplicado = uri;
+        if (uri != Nav.Uri) Nav.NavigateTo(uri, replace: true);
+    }
+
+    private async Task TirarFiltroAsync(bool pendencia)
+    {
+        if (pendencia) _soComPendencia = false; else _soPrazoVencido = false;
+        _pagina = 1;
+        AtualizarEndereco();
         await CarregarAsync();
     }
 
@@ -234,12 +334,13 @@
         Busca: string.IsNullOrWhiteSpace(_busca) ? null : _busca.Trim(),
         Pagina: _visao == "convenio" ? 1 : _pagina,
         TamanhoDaPagina: _visao == "convenio" ? 200 : TamanhoDaPagina,
+        SoComPrazoDeEnvioVencido: _soPrazoVencido,
         Tipo: Enum.TryParse<TipoDeGuia>(_tipo, out var t) ? t : null);
 
     private async Task CarregarAsync()
     {
         var filtro = Filtro();
-        await _leitura.CarregarAsync(ct => Servico.ListarAsync(filtro, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Guias: leitura falhou"));
+        await _leitura.CarregarAsync(ct => Servico.ListarAsync(filtro, _soComPendencia, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Guias: leitura falhou"));
         try
         {
             _totais = await Servico.TotaisAsync(filtro);
@@ -274,16 +375,17 @@
         _ => string.Empty
     };
 
-    private async Task FiltrarAsync(SituacaoDaGuia? s) { _situacao = s; _pagina = 1; await CarregarAsync(); }
-    private async Task BuscarAsync(string v) { _busca = v; _pagina = 1; await CarregarAsync(); }
-    private async Task TrocarConvenioAsync(string v) { _convenio = v; _pagina = 1; await CarregarAsync(); }
-    private async Task TrocarTipoAsync(string v) { _tipo = v; _pagina = 1; await CarregarAsync(); }
-    private async Task TrocarVisaoAsync(string v) { _visao = v; _pagina = 1; await CarregarAsync(); }
+    private async Task FiltrarAsync(SituacaoDaGuia? s) { _situacao = s; if (s != SituacaoDaGuia.Rascunho) _soComPendencia = false; _pagina = 1; AtualizarEndereco(); await CarregarAsync(); }
+    private async Task BuscarAsync(string v) { _busca = v; _pagina = 1; AtualizarEndereco(); await CarregarAsync(); }
+    private async Task TrocarConvenioAsync(string v) { _convenio = v; _pagina = 1; AtualizarEndereco(); await CarregarAsync(); }
+    private async Task TrocarTipoAsync(string v) { _tipo = v; _pagina = 1; AtualizarEndereco(); await CarregarAsync(); }
+    private async Task TrocarVisaoAsync(string v) { _visao = v; _pagina = 1; AtualizarEndereco(); await CarregarAsync(); }
     private async Task IrParaAsync(int p) { _pagina = Math.Max(1, p); await CarregarAsync(); }
 
     private async Task LimparAsync()
     {
-        (_busca, _convenio, _tipo, _situacao, _pagina) = (string.Empty, string.Empty, string.Empty, null, 1);
+        (_busca, _convenio, _tipo, _situacao, _pagina, _soComPendencia, _soPrazoVencido) = (string.Empty, string.Empty, string.Empty, null, 1, false, false);
+        AtualizarEndereco();
         await CarregarAsync();
     }
 

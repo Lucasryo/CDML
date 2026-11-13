@@ -38,19 +38,23 @@ public sealed class GuiasSobreOMotor(
         return totais.Select(t => t.Situacao == SituacaoDaGuia.Rascunho ? t with { Valor = rascunhos.Sum(c => c.Valor) } : t).ToList();
     }
 
-    private async Task<List<ConferenciaDaGuia>> ConferenciasDosRascunhosAsync(FiltroDeGuias filtro, CancellationToken ct)
+    private async Task<List<ConferenciaDaGuia>> ConferenciasDosRascunhosAsync(FiltroDeGuias filtro, CancellationToken ct) =>
+        (await RascunhosConferidosAsync(filtro, ct)).Select(r => r.Conferencia).ToList();
+
+    /// <summary>Cada rascunho do filtro (na ordem da lista) com a conferência do motor.</summary>
+    private async Task<List<(LinhaDaGuia Linha, ConferenciaDaGuia Conferencia)>> RascunhosConferidosAsync(FiltroDeGuias filtro, CancellationToken ct)
     {
-        var conferencias = new List<ConferenciaDaGuia>();
+        var conferidos = new List<(LinhaDaGuia, ConferenciaDaGuia)>();
         for (var pagina = 1; ; pagina++)
         {
             var lista = await consultas.ListarGuiasAsync(filtro with { Situacao = SituacaoDaGuia.Rascunho, Pagina = pagina, TamanhoDaPagina = 100 }, ct);
             foreach (var l in lista.Pagina.Itens)
             {
                 var c = await servico.ConferirAsync(l.GuiaId, ct);
-                if (c.Sucesso && c.Valor is not null) conferencias.Add(c.Valor);
+                if (c.Sucesso && c.Valor is not null) conferidos.Add((l, c.Valor));
             }
 
-            if (pagina * 100 >= lista.Pagina.Total) return conferencias;
+            if (pagina * 100 >= lista.Pagina.Total) return conferidos;
         }
     }
 
@@ -60,8 +64,21 @@ public sealed class GuiasSobreOMotor(
         return (await ConferenciasDosRascunhosAsync(filtro, ct)).Count(c => !c.PodeFicarPronta);
     }
 
-    public async Task<ListaDeGuiasNaTela> ListarAsync(FiltroDeGuias filtro, CancellationToken ct = default)
+    public async Task<ListaDeGuiasNaTela> ListarAsync(FiltroDeGuias filtro, bool soComPendencia = false, CancellationToken ct = default)
     {
+        ArgumentNullException.ThrowIfNull(filtro);
+        if (soComPendencia)
+        {
+            // O motor não filtra por pendência (a conferência é calculada, não gravada): os rascunhos do filtro, conferidos um a um.
+            var comPendencia = (await RascunhosConferidosAsync(filtro, ct)).Where(r => !r.Conferencia.PodeFicarPronta).ToList();
+            var tamanho = Math.Max(1, filtro.TamanhoDaPagina);
+            var numero = Math.Max(1, filtro.Pagina);
+            var pagina = comPendencia.Skip((numero - 1) * tamanho).Take(tamanho)
+                .Select(r => Montar(r.Linha with { Valor = r.Conferencia.Valor }, r.Conferencia.Pendencias, null, relogio.Hoje)).ToList();
+            var todas = (await consultas.ListarGuiasAsync(new FiltroDeGuias(TamanhoDaPagina: 1), ct)).Pagina.Total;
+            return new ListaDeGuiasNaTela(pagina, comPendencia.Count, numero, tamanho, comPendencia.Sum(r => r.Conferencia.Valor), todas);
+        }
+
         var lista = await consultas.ListarGuiasAsync(filtro, ct);
         var itens = new List<GuiaNaLista>(lista.Pagina.Itens.Count);
         foreach (var l in lista.Pagina.Itens)

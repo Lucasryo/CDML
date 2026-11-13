@@ -144,7 +144,9 @@ public class GuiasTelaTests : ContextoDasTelas
     {
         var t = Abrir();
         LinhaDa(t, 153).QuerySelector("[data-marcar]")!.Click();
+        Esperar(t, () => t.FindAll("li[data-guia][aria-selected=true]").Count == 1);
         LinhaDa(t, 154).QuerySelector("[data-marcar]")!.Click();
+        Esperar(t, () => t.FindAll("[data-acao=abrir-lote]").Count == 1 && t.FindAll("li[data-guia][aria-selected=true]").Count == 2);
         t.Find("[data-acao=abrir-lote]").Click();
         Esperar(t, () => t.FindAll("[data-lote-campo]").Count == 2);
         await t.InvokeAsync(() => t.Instance.AoColarSobra(3));

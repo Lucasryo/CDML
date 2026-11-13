@@ -195,12 +195,13 @@ public sealed class GuiasDaPrevia(BancoDasGuiasDaPrevia b, IRelogio relogio) : I
         }
     }
 
-    public async Task<ListaDeGuiasNaTela> ListarAsync(FiltroDeGuias filtro, CancellationToken ct = default)
+    public async Task<ListaDeGuiasNaTela> ListarAsync(FiltroDeGuias filtro, bool soComPendencia = false, CancellationToken ct = default)
     {
+        ArgumentNullException.ThrowIfNull(filtro);
         await Task.Delay(20, ct);
         lock (b.Trava)
         {
-            var todas = Filtrar(filtro).OrderBy(g => g.DataDoAtendimento).ThenBy(g => g.Numero).ToList();
+            var todas = Filtrar(soComPendencia ? filtro with { Situacao = SituacaoDaGuia.Rascunho } : filtro).Where(g => !soComPendencia || b.Pendencias(g).Count > 0).OrderBy(g => g.DataDoAtendimento).ThenBy(g => g.Numero).ToList();
             var tamanho = Math.Max(1, filtro.TamanhoDaPagina);
             var pagina = Math.Max(1, filtro.Pagina);
             var itens = todas.Skip((pagina - 1) * tamanho).Take(tamanho)

@@ -56,6 +56,9 @@ public class GuiasNaTelaNoBancoTests
         lista.ValorDoFiltro.Should().Be(120m + 120m + 11.37m);
         lista.TotalNaClinica.Should().Be(3);
         (await Tela(a).RascunhosComPendenciaAsync(new FiltroDeGuias())).Should().Be(1);
+        var soComPendencia = await Tela(a).ListarAsync(new FiltroDeGuias(), soComPendencia: true);
+        soComPendencia.Itens.Should().ContainSingle(i => i.Id == g3);
+        soComPendencia.Should().Match<ListaDeGuiasNaTela>(l => l.Total == 1 && l.ValorDoFiltro == 11.37m && l.TotalNaClinica == 3);
         (await Tela(a).ListarAsync(new FiltroDeGuias(Tipo: TipoDeGuia.SpSadt))).Itens.Should().ContainSingle(i => i.Id == g3);
 
         var dicas = await Tela(a).ConferirNumerosAsync([new(g1, ""), new(g2, new string('9', 21)), new(g1, "P-1"), new(g2, "P-1")]);
