@@ -1,4 +1,6 @@
-/* CDML · Design system v2 · "Clara · azul de ação" · TOKENS
+/* CDML · Design system v5 · "Painel vivo" (paleta do Sistema Visual, 13/11/2026) · TOKENS
+   Os NOMES da v2 continuam (as telas usam), com os VALORES da v5; os tokens novos da v5 entram ao lado.
+   Fonte: design/squad/v5/tokens/cdml-v5-tokens.css e tokens.md. Sem marinho, sem azul de biblioteca, sem roxo/índigo, sem neon.
    O ÚNICO arquivo com cor, medida, tempo e curva. Componentes e telas usam só var(--…).
    Camadas: 1) primitivos (escala da regra de 8, tempo, curva) · 2) semânticos por tema (claro, escuro).
    Conferência: ferramentas/conferir-grade.py e ferramentas/conferir-contraste.py */
@@ -27,6 +29,9 @@
   --raio-16: 16px;  /* cartão, painel lateral */
   --raio-24: 24px;  /* cartão grande, modal */
   --raio-pilula: 999px; /* pílula: selo, filtro, aba segmentada (meia altura, qualquer altura) */
+  /* v5: papéis de raio (herói e pop-out 24, cartão e campo 16, quadrado de ícone 8, chip/aba/botão em pílula) */
+  --raio-cartao: var(--raio-16); --raio-heroi: var(--raio-24); --raio-popout: var(--raio-24); --raio-campo: var(--raio-16);
+  --raio-icone: var(--raio-8); --raio-botao: var(--raio-pilula); --raio-chip: var(--raio-pilula);
 
   /* Tipografia · altura de linha sempre múltiplo de 4 */
   --texto-12: 12px; --linha-12: 16px;
@@ -36,14 +41,36 @@
   --texto-24: 24px; --linha-24: 32px;
   --texto-32: 32px; --linha-32: 40px;
   --texto-40: 40px; --linha-40: 48px;  /* só o valor-herói de um cartão */
-  --peso-normal: 400; --peso-medio: 500; --peso-forte: 600;
+  --texto-48: 48px; --linha-48: 56px;  /* v5: número do cartão-herói */
+  --peso-normal: 400; --peso-medio: 500; --peso-forte: 600; --peso-numero: 650;
   --espacamento-titulo: -0.01em;       /* títulos de 24 para cima ficam um pouco mais juntos */
+  --espacamento-numero: -0.03em;       /* v5: número enorme fechado */
+  --espacamento-rotulo: 0.01em;
+  --numeros: tabular-nums;
+  /* v5: papéis de tipografia */
+  --tipo-numero-heroi: var(--peso-numero) var(--texto-48)/var(--linha-48) var(--fonte);
+  --tipo-numero-cartao: var(--peso-numero) var(--texto-32)/var(--linha-32) var(--fonte);
+  --tipo-numero-linha: var(--peso-forte) var(--texto-16)/var(--linha-16) var(--fonte);
+  --tipo-titulo-tela: var(--peso-forte) var(--texto-24)/var(--linha-24) var(--fonte);
+  --tipo-titulo-cartao: var(--peso-medio) var(--texto-14)/var(--linha-14) var(--fonte);
+  --tipo-frase: var(--peso-medio) var(--texto-20)/var(--linha-20) var(--fonte);
+  --tipo-corpo: var(--peso-normal) var(--texto-14)/var(--linha-14) var(--fonte);
+  --tipo-nome: var(--peso-forte) var(--texto-14)/var(--linha-14) var(--fonte);
+  --tipo-rotulo: var(--peso-medio) var(--texto-12)/var(--linha-12) var(--fonte);
+  --tipo-meta: var(--peso-normal) var(--texto-12)/var(--linha-12) var(--fonte);
+  --tipo-botao: var(--peso-forte) var(--texto-14)/var(--linha-14) var(--fonte);
+  /* v5: "R$" e centavos um passo abaixo */
+  --dinheiro-menor-48: var(--texto-24); --dinheiro-menor-32: var(--texto-16); --dinheiro-menor-16: var(--texto-12);
   --fonte: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 
   /* Traço */
   --traco-1: 1px; --traco-2: 2px;
   --icone-traco: 1.5px;   /* ícone de linha em 16 px */
-  --graf-linha: 2.5px;    /* linha de série no gráfico */
+  --graf-linha: 2px;      /* linha de série no gráfico (v5) */
+  --tracejado: 4px;       /* v5: linha prevista */
+  --rosca-espessura: 24px; --rosca-separacao: 2px; /* v5: anel da rosca e fio entre fatias */
+  --barra-8: 8px;         /* v5: barra do título no pop-out */
+  --icone-16: 16px; --icone-20: 20px; --icone-24: 24px;
   --graf-linha-fina: 1.5px; /* meta, comparação */
   --graf-rosca: 16px;     /* espessura do anel da rosca (em unidades do desenho) */
 
@@ -57,6 +84,8 @@
   --larg-480: 480px; --larg-560: 560px; --larg-640: 640px; --larg-720: 720px; --larg-960: 960px;
   --alt-64: 64px; --alt-120: 120px; --alt-160: 160px; --alt-200: 200px; --alt-240: 240px;
   --larg-celular: 392px;
+  /* v5: conteúdo centralizado, menu e pop-out */
+  --larg-conteudo: 1200px; --larg-menu: 240px; --larg-popout: 400px; --larg-popout-max: 480px;
   --alt-tela: 100vh;      /* altura da janela */
 
   /* Movimento · tempos */
@@ -66,11 +95,16 @@
   --mov-saida: 160ms;    /* o que sai é mais rápido do que o que entra */
   --mov-dado: 800ms;     /* contagem do valor e linha do gráfico, UMA vez, na primeira carga */
   --mov-espera: 1200ms;  /* ciclo do esqueleto e do girando enquanto durar a espera */
+  /* v5: os mesmos tempos pelo número (a camada de movimento e os componentes novos usam estes) */
+  --mov-120: 120ms; --mov-160: 160ms; --mov-200: 200ms; --mov-320: 320ms; --mov-800: 800ms;
   /* Movimento · curvas */
   --curva-padrao: cubic-bezier(0.2, 0, 0, 1);   /* mudança de estado */
   --curva-entrada: cubic-bezier(0, 0, 0, 1);    /* desacelera: chega e assenta */
   --curva-saida: cubic-bezier(0.3, 0, 1, 1);    /* acelera: sai do caminho */
   --curva-dado: cubic-bezier(0.16, 1, 0.3, 1);  /* número e gráfico: rápido no começo, assenta devagar */
+  --curva-popout: cubic-bezier(0.16, 1, 0.3, 1); /* v5: pop-out sai do ponto de origem e assenta, sem quicar */
+  --desloca-2: 2px; --desloca-8: 8px;            /* v5: hover sobe 2 px; cartão entra 8 px */
+  --escala-popout: 0.96;
   --desloca-entrada: 8px;                        /* quanto um elemento sobe ao aparecer */
   --desloca-lateral: 24px;                       /* de onde o painel lateral entra */
   --mov-escalonar: 40ms;                         /* atraso entre cartões que entram juntos (no máximo 4) */
@@ -78,92 +112,144 @@
 
   /* Ordem de empilhamento */
   --z-topo: 10; --z-veu: 20; --z-flutua: 30; --z-comando: 40;
+  --z-popout: 30; --z-paleta: 40; /* v5 */
 }
 
-/* ================= 2) SEMÂNTICOS · CLARO (padrão) ================= */
+/* ================= 2) SEMÂNTICOS · CLARO (padrão) · v5 ================= */
 :root, [data-tema="claro"] {
   color-scheme: light;
-  /* Fundo e superfícies: nunca branco puro em área grande; o branco é do cartão */
-  --cor-fundo: #F3F5F9;
+  /* Neutros: grafite sem azul (marinho e "azul quase preto" proibidos) */
+  --cor-fundo: #F7F9FC;          /* v5 --cor-chao */
   --cor-superficie: #FFFFFF;
-  --cor-superficie-2: #F7F9FC;   /* zebra, cabeçalho de tabela, faixa */
-  --cor-superficie-3: #EEF2F7;   /* campo desabilitado, trilho */
-  /* Marca: grafite neutro até a v5 definir a cor da marca. Azul-marinho é PROIBIDO no projeto (decisão do dono, 13/11/2026). */
-  --cor-marca: #1F2328;
-  --cor-logo: #1F2328;           /* o logo sobre o fundo da interface */
-  --cor-texto: #1B2230;          /* cinza muito escuro, não preto */
-  --cor-texto-suave: #5A6475;    /* rótulo, apoio, centavos */
-  --cor-borda: #E4E8EF;          /* separador fino */
-  --cor-borda-controle: #8792A2; /* contorno de campo (mín. 3:1) */
-  --cor-hover: #F2F5FA;
+  --cor-superficie-2: #F1F4F6;   /* zebra, cabeçalho de tabela, faixa (v5 --cor-hover) */
+  --cor-superficie-3: #EEF0F3;   /* campo desabilitado, trilho (v5 pedra) */
+  --cor-marca: #1D2022;          /* grafite até a cor da marca ser definida */
+  --cor-logo: #1D2022;
+  --cor-texto: #1D2022;
+  --cor-texto-suave: #65696F;
+  --cor-borda: #E4E6E9;          /* v5 --cor-fio */
+  --cor-borda-controle: #83878B; /* 3:1 */
+  --cor-hover: #F1F4F6;
 
-  /* Ação: UM azul */
-  --cor-acao: #1E5FE0;
-  --cor-acao-forte: #164BB5;
+  /* Ação e marca: azul-lagoa, o único azul do sistema */
+  --cor-acao: #017CA7;
+  --cor-acao-forte: #006F97;
   --cor-sobre-acao: #FFFFFF;
-  --cor-acao-suave: #EAF1FD;     /* item ativo, linha selecionada, cartão de dica claro */
-  --cor-acao-texto: #164BB5;     /* texto azul sobre o suave */
-  --cor-foco: #1E5FE0;
+  --cor-acao-suave: #DDF5FF;
+  --cor-acao-texto: #00729B;
+  --cor-foco: #017CA7;
 
-  /* Sinal do dinheiro: só no número e no selo, sempre com sinal ou texto junto */
-  --cor-entrada: #12784A;
-  --cor-saida: #C0352B;
+  /* Sinal do dinheiro: texto (AA) */
+  --cor-entrada: #02782E;
+  --cor-saida: #C21B0D;
 
-  /* Estados */
-  --cor-erro: #C0352B;       --cor-erro-fundo: #FDEDEB;    --cor-erro-texto: #9B2219;
-  --cor-atencao: #B86E00;    --cor-atencao-fundo: #FFF4DE; --cor-atencao-texto: #7A4700;
-  --cor-sucesso: #12784A;    --cor-sucesso-fundo: #E5F5EC; --cor-sucesso-texto: #0D5E39;
-  --cor-info: #1E5FE0;       --cor-info-fundo: #EAF1FD;    --cor-info-texto: #164BB5;
-  --cor-neutro-fundo: #EEF1F5; --cor-neutro-texto: #434C5B;
+  /* Estados (nomes da v2 sobre os estados da v5: erro = vencido, atenção = hoje, sucesso = entrou) */
+  --cor-erro: #DF2414;       --cor-erro-fundo: #FEE9E5;    --cor-erro-texto: #C21B0D;
+  --cor-atencao: #855904;    --cor-atencao-fundo: #FFF3D5; --cor-atencao-texto: #855904;
+  --cor-sucesso: #02782E;    --cor-sucesso-fundo: #D8FCD8; --cor-sucesso-texto: #02782E;
+  --cor-info: #017CA7;       --cor-info-fundo: #DDF5FF;    --cor-info-texto: #00729B;
+  --cor-neutro-fundo: #EEF0F3; --cor-neutro-texto: #44484C;
 
-  /* Cartão de próximo passo (azul cheio, como a dica das referências) */
-  --cor-destaque-fundo: #1E5FE0;
+  /* Cartão de destaque (próximo passo) = cartão-herói da v5: lagoa cheia, texto branco */
+  --cor-destaque-fundo: #017CA7;
   --cor-destaque-texto: #FFFFFF;
-  --cor-destaque-apoio: #E6EEFD;
-  --cor-destaque-borda: #4B7FE8;
+  --cor-destaque-apoio: #FFFFFF; /* nenhum tom mais claro que o branco passa 4,5:1 sobre a lagoa */
+  --cor-destaque-borda: #9AD9EE;
 
-  /* Gráficos: série principal = ação; comparação = cinza; categorias em ordem fixa */
-  --graf-1: #1E5FE0; --graf-2: #12A26B; --graf-3: #C77C00; --graf-4: #8A63D2; --graf-5: #E0574A; --graf-6: #848FA0;
-  --graf-grade: #E9EDF3;
-  --graf-preenche: rgb(30 95 224 / 0.12);
-  --graf-preenche-fim: rgb(30 95 224 / 0);
+  /* Gráficos: série principal = ação; depois entrou, e as cores de origem da v5 (sem roxo/índigo) */
+  --graf-1: #017CA7; --graf-2: #01B568; --graf-3: #F467CF; --graf-4: #09A19E; --graf-5: #68A1E7; --graf-6: #6E7377;
+  --graf-grade: #E4E6E9;
+  --graf-preenche: rgb(1 124 167 / 0.12);
+  --graf-preenche-fim: rgb(1 124 167 / 0);
 
   /* Menu lateral */
   --cor-nav-fundo: #FFFFFF;
-  --cor-nav-borda: #E4E8EF;
-  --cor-nav-texto: #434C5B;
-  --cor-nav-titulo: #5A6475;
-  --cor-nav-fundo-ativo: #EAF1FD;
-  --cor-nav-texto-ativo: #164BB5;
+  --cor-nav-borda: #E4E6E9;
+  --cor-nav-texto: #44484C;
+  --cor-nav-titulo: #65696F;
+  --cor-nav-fundo-ativo: #DDF5FF;
+  --cor-nav-texto-ativo: #00729B;
 
-  /* Elevação: quase invisível no cartão; um degrau só para o que flutua */
-  --sombra-cartao: 0 1px 2px rgb(27 34 48 / 0.04), 0 1px 1px rgb(27 34 48 / 0.02);
-  --sombra-flutua: 0 16px 48px rgb(27 34 48 / 0.16), 0 2px 8px rgb(27 34 48 / 0.06);
-  --cor-veu: rgb(27 34 48 / 0.32);
-  --cor-esqueleto: #EDF0F5;
-  --cor-esqueleto-brilho: #F6F8FB;
+  /* Profundidade: sombra macia de 2 camadas, grafite (nunca azul) */
+  --sombra-cartao: 0 1px 2px rgb(20 24 28 / 0.04), 0 8px 24px rgb(20 24 28 / 0.06);
+  --sombra-flutua: 0 4px 8px rgb(20 24 28 / 0.06), 0 24px 48px rgb(20 24 28 / 0.14);
+  --cor-veu: rgb(20 24 28 / 0.24);
+  --cor-esqueleto: #EEF0F3;
+  --cor-esqueleto-brilho: #F7F9FC;
+
+  /* ---- Tokens novos da v5 (mesmos nomes do cdml-v5-tokens.css) ---- */
+  --cor-chao: #F7F9FC;
+  --cor-sobreposicao: #FFFFFF;
+  --cor-fio: #E4E6E9;
+  --cor-fio-forte: #D1D5D8;
+  --cor-heroi-linha-prevista: #9AD9EE;
+  --cor-entrou-vivo: #01B568; --cor-entrou-texto: #02782E; --cor-entrou-fundo: #D8FCD8; --cor-entrou-agora: #00884D;
+  --cor-hoje-vivo: #F8C20D;   --cor-hoje-texto: #855904;   --cor-sobre-hoje: #3D2A02; --cor-hoje-fundo: #FFF3D5;
+  --cor-vencido-vivo: #DF2414; --cor-vencido-texto: #C21B0D; --cor-vencido-fundo: #FEE9E5;
+  --cor-avencer-texto: #44484C; --cor-avencer-fundo: #EEF0F3;
+  --cor-origem-particular-fundo: #FEECE1; --cor-origem-particular-texto: #9B4805;
+  --cor-origem-convenio-fundo: #DDF5FF;   --cor-origem-convenio-texto: #00729B;
+  --cor-origem-outras-fundo: #EEF0F3;     --cor-origem-outras-texto: #44484C;
+  --cor-graf-particular: #F467CF; --cor-graf-convenio-a: #85C4FF; --cor-graf-convenio-b: #9ADEF0;
+  --cor-graf-convenio-c: #09A19E; --cor-graf-operadora: #68A1E7;  --cor-graf-outras: #6E7377;
+  --sombra-cartao-hover: 0 2px 4px rgb(20 24 28 / 0.05), 0 16px 32px rgb(20 24 28 / 0.09);
+  --sombra-popout: 0 4px 8px rgb(20 24 28 / 0.06), 0 24px 48px rgb(20 24 28 / 0.14);
+  --sombra-heroi: 0 2px 4px rgb(20 24 28 / 0.06), 0 16px 32px rgb(20 24 28 / 0.12);
+  --veu: rgb(20 24 28 / 0.24);
+}
+
+/* v5: funções compostas (só nomes NOVOS: apontam para as cores do tema; os nomes da v2 ficam em cada tema) */
+:root, [data-tema] {
+  --cor-valor: var(--cor-texto); --cor-valor-menor: var(--cor-texto-suave); --cor-linha-hover: var(--cor-hover); --cor-marcador: var(--cor-acao);
+  --cor-heroi-fundo: var(--cor-acao); --cor-heroi-texto: var(--cor-sobre-acao); --cor-heroi-grafico: var(--cor-sobre-acao);
+  --cor-heroi-selo-fundo: var(--cor-hoje-vivo); --cor-heroi-selo-texto: var(--cor-sobre-hoje);
+  --chip-vencido-fundo: var(--cor-vencido-fundo);  --chip-vencido-texto: var(--cor-vencido-texto);
+  --chip-hoje-fundo: var(--cor-hoje-vivo);         --chip-hoje-texto: var(--cor-sobre-hoje);
+  --chip-avencer-fundo: var(--cor-avencer-fundo);  --chip-avencer-texto: var(--cor-avencer-texto);
+  --chip-recebido-fundo: var(--cor-entrou-fundo);  --chip-recebido-texto: var(--cor-entrou-texto);
+  --chip-parte-fundo: var(--cor-acao-suave);       --chip-parte-texto: var(--cor-acao-texto);
+  --estado-vencido-icone: var(--cor-sobre-acao);   --estado-vencido-fundo-icone: var(--cor-vencido-vivo);
+  --estado-hoje-icone: var(--cor-sobre-hoje);      --estado-hoje-fundo-icone: var(--cor-hoje-vivo);
+  --estado-saldo-icone: var(--cor-entrou-texto);   --estado-saldo-fundo-icone: var(--cor-entrou-fundo);
+  --cor-barra-trilho: var(--cor-fio-forte); --cor-barra-recebido: var(--cor-entrou-vivo); --cor-barra-agora: var(--cor-entrou-agora); --cor-barra-resta: var(--cor-fio-forte);
+  --cor-graf-grade: var(--cor-fio); --cor-graf-eixo: var(--cor-texto-suave);
+  /* nomes do protótipo (camada de movimento e componentes da v5) */
+  --sombra-superficie: var(--sombra-cartao); --sombra-sobreposicao: var(--sombra-popout); --sombra-hover: var(--sombra-cartao-hover);
+  --cor-heroi: var(--cor-acao); --cor-sobre-heroi: var(--cor-sobre-acao); --cor-sobre-heroi-suave: var(--cor-sobre-acao); --cor-sobre-heroi-linha: var(--cor-heroi-linha-prevista);
+  --cor-vencido-solido: var(--cor-vencido-vivo);  --cor-vencido-borda: var(--cor-vencido-vivo);
+  --cor-hoje-solido: var(--cor-hoje-vivo);        --cor-hoje-borda: var(--cor-hoje-vivo);
+  --cor-resolvido-solido: var(--cor-entrou-vivo); --cor-resolvido-borda: var(--cor-entrou-vivo);
+  --cor-resolvido-fundo: var(--cor-entrou-fundo); --cor-resolvido-texto: var(--cor-entrou-texto);
+  --cor-origem-1: var(--cor-graf-particular);  --cor-origem-1-suave: var(--cor-origem-particular-fundo); --cor-origem-1-texto: var(--cor-origem-particular-texto);
+  --cor-origem-2: var(--cor-graf-convenio-a);  --cor-origem-2-suave: var(--cor-origem-convenio-fundo);   --cor-origem-2-texto: var(--cor-origem-convenio-texto);
+  --cor-origem-3: var(--cor-graf-convenio-b);  --cor-origem-3-suave: var(--cor-origem-convenio-fundo);   --cor-origem-3-texto: var(--cor-origem-convenio-texto);
+  --cor-origem-4: var(--cor-graf-operadora);   --cor-origem-4-suave: var(--cor-origem-convenio-fundo);   --cor-origem-4-texto: var(--cor-origem-convenio-texto);
+  --cor-origem-5: var(--cor-graf-convenio-c);  --cor-origem-5-suave: var(--cor-origem-convenio-fundo);   --cor-origem-5-texto: var(--cor-origem-convenio-texto);
+  --cor-origem-6: var(--cor-graf-outras);      --cor-origem-6-suave: var(--cor-origem-outras-fundo);     --cor-origem-6-texto: var(--cor-origem-outras-texto);
 }
 
 /* ================= 2) SEMÂNTICOS · ESCURO DE CONFORTO ================= */
-/* Mesma hierarquia; nada de preto puro nem branco puro; menos saturação nas cores de estado. */
+/* Mesma hierarquia; nada de preto puro nem branco puro; menos saturação nas cores de estado.
+   PROVISÓRIO até o Sistema Visual entregar o escuro da v5: só saiu o marinho e o "azul quase preto" (agora grafite neutro);
+   os tokens novos da v5 ainda valem com o valor do claro neste tema. */
 [data-tema="escuro"] {
   color-scheme: dark;
-  --cor-fundo: #0F141B;
-  --cor-superficie: #161C25;
-  --cor-superficie-2: #1A212C;
+  --cor-fundo: #121416;
+  --cor-superficie: #1A1C1F;
+  --cor-superficie-2: #1F2225;
   --cor-marca: #E2E7EE;
   --cor-logo: #E2E7EE;           /* o logo claro sobre o menu escuro (14,2:1) */
-  --cor-superficie-3: #212935;
+  --cor-superficie-3: #26292D;
   --cor-texto: #E2E7EE;
   --cor-texto-suave: #9EA8B7;
-  --cor-borda: #263040;
+  --cor-borda: #2C3034;
   --cor-borda-controle: #6B7789;
-  --cor-hover: #1D2531;
+  --cor-hover: #222528;
 
   --cor-acao: #6E9BF5;
   --cor-acao-forte: #8FB2F8;
-  --cor-sobre-acao: #0B1422;
-  --cor-acao-suave: #1A2B47;
+  --cor-sobre-acao: #121416;
+  --cor-acao-suave: #26292D;
   --cor-acao-texto: #A9C3FA;
   --cor-foco: #8FB2F8;
 
@@ -173,31 +259,32 @@
   --cor-erro: #F08A80;       --cor-erro-fundo: #3A1E1E;    --cor-erro-texto: #F6B1A9;
   --cor-atencao: #E2A646;    --cor-atencao-fundo: #36290F; --cor-atencao-texto: #F0C77F;
   --cor-sucesso: #4CC28A;    --cor-sucesso-fundo: #13321F; --cor-sucesso-texto: #8EDCB4;
-  --cor-info: #6E9BF5;       --cor-info-fundo: #1A2B47;    --cor-info-texto: #A9C3FA;
-  --cor-neutro-fundo: #232B37; --cor-neutro-texto: #C3CBD6;
+  --cor-info: #6E9BF5;       --cor-info-fundo: #26292D;    --cor-info-texto: #A9C3FA;
+  --cor-neutro-fundo: #26292D; --cor-neutro-texto: #C3CBD6;
 
-  --cor-destaque-fundo: #1C3A73;
+  --cor-destaque-fundo: #26292D;
   --cor-destaque-texto: #F2F6FD;
   --cor-destaque-apoio: #C3D4F7;
-  --cor-destaque-borda: #2E4F8F;
+  --cor-destaque-borda: #3A3E43;
 
   --graf-1: #6E9BF5; --graf-2: #4CC28A; --graf-3: #E2A646; --graf-4: #AE91EA; --graf-5: #F08A80; --graf-6: #7D8899;
-  --graf-grade: #232B37;
+  --graf-grade: #26292D;
   --graf-preenche: rgb(110 155 245 / 0.18);
   --graf-preenche-fim: rgb(110 155 245 / 0);
 
-  --cor-nav-fundo: #131921;
-  --cor-nav-borda: #222B37;
+  --cor-nav-fundo: #16181A;
+  --cor-nav-borda: #2A2D31;
   --cor-nav-texto: #B7C0CD;
   --cor-nav-titulo: #8F9AAB;
-  --cor-nav-fundo-ativo: #1A2B47;
+  --cor-nav-fundo-ativo: #26292D;
   --cor-nav-texto-ativo: #C3D4F7;
 
+  --cor-chao: #121416; --cor-sobreposicao: #1A1C1F; --cor-fio: #2C3034; --cor-fio-forte: #3A3E43;
   --sombra-cartao: 0 0 0 1px rgb(255 255 255 / 0.02);
   --sombra-flutua: 0 16px 48px rgb(0 0 0 / 0.48), 0 0 0 1px rgb(255 255 255 / 0.04);
-  --cor-veu: rgb(5 8 12 / 0.6);
-  --cor-esqueleto: #1E2632;
-  --cor-esqueleto-brilho: #252E3B;
+  --cor-veu: rgb(10 11 12 / 0.6);
+  --cor-esqueleto: #222528;
+  --cor-esqueleto-brilho: #2A2D31;
 }
 
 /* Reduzir movimento: o sistema inteiro fica parado; mudanças de estado acontecem na hora */
@@ -205,9 +292,11 @@
   :root {
     --mov-rapido: 0ms; --mov-normal: 0ms; --mov-entrada: 0ms; --mov-saida: 0ms; --mov-dado: 0ms;
     --desloca-entrada: 0px; --desloca-lateral: 0px; --mov-escalonar: 0ms; --escala-pressiona: 1;
+    --mov-120: 0ms; --mov-160: 0ms; --mov-200: 0ms; --mov-320: 0ms; --mov-800: 0ms; --desloca-2: 0px; --desloca-8: 0px; --escala-popout: 1;
   }
 }
 [data-movimento="reduzido"] {
   --mov-rapido: 0ms; --mov-normal: 0ms; --mov-entrada: 0ms; --mov-saida: 0ms; --mov-dado: 0ms;
   --desloca-entrada: 0px; --desloca-lateral: 0px; --mov-escalonar: 0ms; --escala-pressiona: 1;
+  --mov-120: 0ms; --mov-160: 0ms; --mov-200: 0ms; --mov-320: 0ms; --mov-800: 0ms; --desloca-2: 0px; --desloca-8: 0px; --escala-popout: 1;
 }

@@ -1,7 +1,10 @@
 @* Dinheiro: "R$" e centavos menores e mais claros, algarismos de largura igual. A cor só aparece com o sinal
-   escrito (+ ou −). Contar = o número sobe de zero UMA vez na primeira carga (token --mov-dado; zero com "reduzir movimento"). *@
+   escrito (+ ou −). Contar = o número conta pela camada de movimento v5 (cdmlMovimento.contar): 800 ms na primeira vez
+   da sessão para este número, 160 ms quando o valor muda depois de uma ação, nada com "reduzir movimento".
+   O texto do servidor já é o valor final: sem JavaScript, ou se a camada falhar, o número aparece certo e parado. *@
 @inject IJSRuntime JS
-<span class="@Classes" @ref="_elemento" data-conta="@(Contar ? Math.Abs(Quantia).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) : null)">@if (_p.Sinal.Length > 0) {<span class="valor__sinal">@_p.Sinal</span>}<span class="valor__moeda">R$</span><span class="valor__int">@_p.Inteiro</span><span class="valor__cent">@_p.Centavos</span></span>
+@inject NavigationManager Nav
+<span class="@Classes" @ref="_elemento">@if (_p.Sinal.Length > 0) {<span class="valor__sinal">@_p.Sinal</span>}<span class="valor__moeda">R$</span><span class="valor__int">@_p.Inteiro</span><span class="valor__cent">@_p.Centavos</span></span>
 
 @code {
     [Parameter] public decimal Quantia { get; set; }
@@ -11,10 +14,22 @@
     [Parameter] public string Tamanho { get; set; } = string.Empty;
     [Parameter] public bool Contar { get; set; }
 
+    /// <summary>
+    /// O nome deste número na sessão (ex.: "painel-recebido"): a contagem longa acontece uma vez por chave. Sem chave, vale
+    /// a tela e o rótulo do tamanho; dê uma chave quando houver mais de um número que conta na mesma tela.
+    /// </summary>
+    [Parameter] public string? Chave { get; set; }
+
     private ElementReference _elemento;
     private PartesDoDinheiro _p = Formato.Partes(0);
+    private decimal? _mostrado;
+    private decimal? _anterior;
 
-    protected override void OnParametersSet() => _p = Formato.Partes(Quantia, ComSinal);
+    protected override void OnParametersSet()
+    {
+        _p = Formato.Partes(Quantia, ComSinal);
+        if (_mostrado is { } m && m != Quantia) _anterior = m;
+    }
 
     private string Classes => "valor" + _p.Sentido switch
     {
@@ -24,13 +39,22 @@
         _ => string.Empty
     } + (Tamanho.Length > 0 ? " valor--" + Tamanho : string.Empty);
 
+    private string ChaveDaSessao => "valor:" + (Chave ?? $"{Nav.ToBaseRelativePath(Nav.Uri).Split('?')[0]}:{Tamanho}");
+
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (firstRender && Contar)
+        var alvo = (double)Math.Abs(Quantia);
+        try
         {
-            try { await JS.InvokeVoidAsync("cdml.contar", _elemento); }
-            catch (JSDisconnectedException) { }
-            catch (InvalidOperationException) { }
+            if (firstRender && Contar)
+                await JS.InvokeVoidAsync("cdmlMovimento.contar", _elemento, 0, alvo, ChaveDaSessao);   // 800 ms, uma vez por sessão
+            else if (Contar && _anterior is { } antes)
+                await JS.InvokeVoidAsync("cdmlMovimento.contar", _elemento, (double)Math.Abs(antes), alvo); // 160 ms: mudou por ação
         }
+        catch (JSDisconnectedException) { }
+        catch (JSException) { }                 // camada ausente ou com erro: fica o valor final, parado
+        catch (InvalidOperationException) { }   // pré-renderização
+        _mostrado = Quantia;
+        _anterior = null;
     }
 }
