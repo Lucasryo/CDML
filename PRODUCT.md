@@ -52,8 +52,16 @@ com motivo.
 
 ## Brand Commitments
 
-- Marca: **Centro Médico Lagomar**, logo provisório recriado da foto da fachada (`wwwroot/marca`), marinho
-  `#162D4A` só na marca; a cor de ação é outra. O arquivo original da cliente substitui o provisório.
+- Marca: **Centro Médico Lagomar**, logo provisório recriado da foto da fachada (`wwwroot/marca`), em grafite
+  neutro até a v5 definir a cor da marca. O arquivo original da cliente substitui o provisório.
+- **PROIBIDO: azul-marinho** (e toda a família: navy, #162D4A, azul-petróleo escuro, azul quase preto) em qualquer
+  lugar — menu, fundo, marca, botão, gráfico. Decisão do dono (13/11/2026): "o pior de todos é o azul-marinho".
+- Também proibidas as **cores genéricas de IA**: azul-padrão de template, gradiente roxo-azul, índigo/violeta de
+  SaaS genérico, neon. O dono quer **branco, clean, com cores vivas e próprias** (hex escolhidos, não os de
+  biblioteca), casando com o design system atual.
+- Referências do dono para a próxima direção: **Dinzo, Visor Finance e AbacatePay** — clean, centralizado,
+  cores vivas, pop-outs interativos, itens animados, sistema guiado por animação. Pouco texto: não pode
+  parecer formulário.
 - O dono reprovou: design **genérico**, cara de template e **sinais de IA** (molduras coloridas, ícone
   decorativo, pastilha de ícone colorida em todo indicador, cartões aninhados, numeração, texto de efeito,
   dados redondos, gradiente roxo-azul, neon, vidro em tudo, animação em laço). Também não quer vídeo como

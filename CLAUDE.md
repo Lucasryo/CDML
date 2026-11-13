@@ -80,6 +80,16 @@ Princípios:
 7. **Toda tela é vista antes de ser entregue**, em 1366 e em 1024 de largura, com dados
    fictícios, incluindo formulário aberto e estado de erro.
 
+### Cor proibida (decisão do dono, 13/11/2026)
+
+- **Azul-marinho é proibido no projeto inteiro** — menu, fundo, marca, botão, gráfico, documento. Vale para toda a
+  família: navy, `#162D4A`, azul-petróleo escuro, azul quase preto. O logo provisório fica em grafite neutro até a
+  direção visual nova definir a cor da marca.
+- **Cores genéricas de IA também são proibidas:** azul-padrão de biblioteca, gradiente roxo-azul, índigo/violeta de
+  SaaS genérico, neon. A paleta é de hex escolhidos para o CDML, viva e própria, sobre branco.
+- Direção desejada: branco, clean, minimalista, cores vivas com função, pop-outs interativos e itens animados
+  (referências do dono: Dinzo, Visor Finance, AbacatePay). Pouco texto: tela não pode parecer formulário.
+
 O design system fica em `docs/design-system/` (princípios, tokens e componentes) e nos tokens do
 código. Componente novo entra nos dois.
 
