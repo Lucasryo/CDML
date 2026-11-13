@@ -5,6 +5,7 @@ using CDML.Integracoes.Cnpj;
 using CDML.Integracoes.Email;
 using CDML.Integracoes.Extrato;
 using CDML.Integracoes.Pix;
+using CDML.Integracoes.Tiss;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -36,6 +37,10 @@ public static class RegistroDasIntegracoes
         servicos.AddSingleton<ImportadorDeExtrato>();
         servicos.AddSingleton<IImportadorDeExtrato>(sp => sp.GetRequiredService<ImportadorDeExtrato>());
         servicos.AddSingleton<ISugestaoDeMapeamento>(sp => sp.GetRequiredService<ImportadorDeExtrato>());
+
+        // TISS (etapa 2, só arquivo): lote de guias e demonstrativo de retorno, com os XSD oficiais embutidos.
+        servicos.AddSingleton<IGeradorDeLoteTiss, GeradorDeLoteTiss>();
+        servicos.AddSingleton<ILeitorDeDemonstrativoTiss, LeitorDeDemonstrativoTiss>();
 
         RegistrarCnpj(servicos, configuracao);
         RegistrarEmail(servicos, configuracao);
