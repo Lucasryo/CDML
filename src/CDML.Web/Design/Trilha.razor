@@ -1,0 +1,137 @@
+@* Trilha viva: o padrão de animação do CDML (docs/design-system/animacao/trilha-viva.md). Desenha o EstadoTrilha que recebe;
+   nenhuma regra aqui. O movimento é da camada de movimento (js/cdml-movimento.js, window.cdmlTrilha), que monta a trilha
+   dentro de [data-trilha-js]: o Blazor nunca desenha ali dentro, para os dois não brigarem pelo mesmo DOM.
+   Até a camada assumir (ou se ela não carregar), a mesma trilha aparece estática, com as mesmas classes e a mesma
+   acessibilidade (ol, estado em texto oculto, contador com aria-label, aria-live com o anúncio). *@
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+
+<div class="trilha-viva" data-trilha>
+    @if (!_viva)
+    {
+        <div class="trilha" data-trilha-estatica>
+            <header class="trilha__cab">
+                <p class="trilha__titulo">@Estado.Titulo@if (Estado.Contexto is not null) {<span class="trilha__contexto"> · @Estado.Contexto</span>}</p>
+                <span class="trilha__contador" aria-label="@Estado.RotuloDoContador"><span class="trilha__n">@Estado.Concluidas</span>/@Estado.Etapas.Count</span>
+                @if (Estado.Link is { } link) {<a class="trilha__link" href="@link.Href">@link.Rotulo</a>}
+            </header>
+            <div class="trilha__corpo">
+                <ol class="trilha__lista">
+                    @foreach (var etapa in Estado.Etapas)
+                    {
+                        var abre = etapa.Subs is { Count: > 0 } && etapa.Estado != EstadoDaEtapa.Atual;
+                        var aberta = abre && Estado.Aberta == etapa.Id;
+                        <li class="etapa etapa--@Classe(etapa.Estado)" data-id="@etapa.Id" @key="etapa.Id">
+                            <button type="button" class="etapa__linha@(abre ? " etapa__linha--abre" : "")" aria-disabled="@(abre ? null : "true")"
+                                    aria-expanded="@(aberta ? "true" : "false")" @onclick="() => AlternarAsync(etapa, abre)">
+                                <svg viewBox="0 0 16 16" aria-hidden="true" class="marca"><circle class="marca__aro" cx="8" cy="8" r="6.5" /><circle class="marca__cheio" cx="8" cy="8" r="7.25" /><path class="marca__check" d="m4.75 8.25 2.25 2.25 4.25-4.5" /><path class="marca__x" d="m5.5 5.5 5 5m0-5-5 5" /></svg>
+                                <span class="etapa__rot">@etapa.Rotulo</span>
+                                <span class="so-leitor etapa__leitor">, @Leitor(etapa.Estado)</span>
+                                <span class="etapa__selo@(etapa.Selo is null ? "" : " etapa__selo--" + Classe(etapa.Estado))">@etapa.Selo</span>
+                                <span class="etapa__det">@etapa.Detalhe</span>
+                                <svg viewBox="0 0 16 16" class="etapa__seta" aria-hidden="true"><path d="m6 4 4 4-4 4" /></svg>
+                            </button>
+                            <div class="etapa__acao">@if (etapa.Acao is { } acao) {<button type="button" class="botao botao--principal botao--compacto" data-acao-trilha="@acao.Id" @onclick="() => AgirAsync(acao.Id, etapa.Id)">@acao.Rotulo</button>}</div>
+                            <ol class="etapa__subs@(aberta ? " etapa__subs--aberta" : "")">
+                                @if (aberta)
+                                {
+                                    @foreach (var sub in etapa.Subs!)
+                                    {
+                                        <li class="sub" title="@sub.Rotulo"><span class="sub__rot">@sub.Rotulo</span><span class="sub__det">@sub.Detalhe</span></li>
+                                    }
+                                }
+                            </ol>
+                        </li>
+                    }
+                </ol>
+            </div>
+        </div>
+    }
+    <div @ref="_el" data-trilha-js></div>
+    <p class="so-leitor" aria-live="polite" data-trilha-aviso>@(_viva ? null : Estado.Anuncio)</p>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public EstadoTrilha Estado { get; set; } = null!;
+
+    /// <summary>A pessoa clicou numa ação da etapa: quem usa chama o serviço e devolve o novo estado.</summary>
+    [Parameter] public EventCallback<AcaoNaTrilha> AoAgir { get; set; }
+
+    /// <summary>A pessoa abriu (id da etapa) ou recolheu (nulo) as subetapas: quem usa devolve o estado com <see cref="EstadoTrilha.Aberta"/>.</summary>
+    [Parameter] public EventCallback<string?> AoAbrir { get; set; }
+
+    /// <summary>Esc com nada aberto: quem usa pode recolher a trilha.</summary>
+    [Parameter] public EventCallback AoFechar { get; set; }
+
+    private ElementReference _el;
+    private DotNetObjectReference<Trilha>? _ref;
+    private int _id;
+    private bool _viva;
+    private EstadoTrilha? _enviado;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            try
+            {
+                _ref = DotNetObjectReference.Create(this);
+                _id = await JS.InvokeAsync<int>("cdmlTrilha.criar", _el, _ref);
+                if (_id <= 0) return; // sem a camada de movimento: fica a trilha estática
+                // Primeiro sai a trilha estática; o desenho vem no render seguinte (definir), sem as duas na tela ao mesmo tempo.
+                _viva = true;
+                StateHasChanged();
+            }
+            catch (JSException)
+            {
+                _id = 0; // a camada não carregou: a trilha estática continua, com as mesmas informações
+            }
+
+            return;
+        }
+
+        if (_viva && !ReferenceEquals(_enviado, Estado))
+        {
+            _enviado = Estado;
+            await JS.InvokeVoidAsync("cdmlTrilha.definir", _id, Estado);
+        }
+    }
+
+    [JSInvokable("AoAgir")]
+    public Task AgirPeloNavegadorAsync(string acao, string etapa) => AgirAsync(acao, etapa);
+
+    [JSInvokable("AoAbrir")]
+    public Task AbrirPeloNavegadorAsync(string? etapa) => AoAbrir.InvokeAsync(etapa);
+
+    [JSInvokable("AoFechar")]
+    public Task FecharPeloNavegadorAsync() => AoFechar.InvokeAsync();
+
+    private Task AgirAsync(string acao, string etapa) => AoAgir.InvokeAsync(new AcaoNaTrilha(acao, etapa));
+
+    private Task AlternarAsync(EtapaDaTrilha etapa, bool abre) =>
+        abre ? AoAbrir.InvokeAsync(Estado.Aberta == etapa.Id ? null : etapa.Id) : Task.CompletedTask;
+
+    private static string Classe(EstadoDaEtapa e) => e switch
+    {
+        EstadoDaEtapa.Feita => "feita", EstadoDaEtapa.Atual => "atual", EstadoDaEtapa.Espera => "espera", EstadoDaEtapa.Falha => "falha", _ => "pendente",
+    };
+
+    /// <summary>O estado em texto para o leitor de tela, o mesmo que a camada de movimento escreve.</summary>
+    private static string Leitor(EstadoDaEtapa e) => e switch
+    {
+        EstadoDaEtapa.Feita => "concluída", EstadoDaEtapa.Atual => "atual", EstadoDaEtapa.Espera => "precisa de você", EstadoDaEtapa.Falha => "falhou", _ => "pendente",
+    };
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_id > 0)
+        {
+            try { await JS.InvokeVoidAsync("cdmlTrilha.destruir", _id); }
+            catch (JSDisconnectedException) { } // o circuito já caiu: não há o que destruir no navegador
+            catch (JSException) { }
+        }
+
+        _ref?.Dispose();
+        GC.SuppressFinalize(this);
+    }
+}

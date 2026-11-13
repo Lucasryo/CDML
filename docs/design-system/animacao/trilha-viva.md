@@ -61,3 +61,24 @@ Não usar para enfeitar o que não é processo: uma tela estática não vira tri
 No sistema real (Blazor), o componente é desenhado em Razor e o movimento vem da camada TypeScript com a
 biblioteca Motion, chamada pelo Blazor. O estado de cada etapa vem da camada de aplicação, nunca de cálculo
 na tela.
+
+## No Blazor: `Design/Trilha.razor`
+
+```razor
+<Trilha Estado="_trilha" AoAgir="AgirAsync" AoAbrir="e => _trilha = _trilha with { Aberta = e }" />
+```
+
+- **Estado:** `EstadoTrilha` (`Design/EstadoTrilha.cs`): título, contexto, link, etapas (`EtapaDaTrilha`: id, rótulo,
+  `EstadoDaEtapa` Feita/Atual/Espera/Pendente/Falha, detalhe, selo, `AcaoDaEtapa`, subetapas, `InicioDaEtapa`), etapa aberta e
+  anúncio. Quem usa monta o estado a partir do que o serviço devolveu e passa um **novo** objeto a cada mudança (o componente
+  compara por referência e chama `cdmlTrilha.definir`). Nenhuma regra no componente.
+- **Callbacks:** `AoAgir(AcaoNaTrilha(acao, etapa))`, `AoAbrir(etapa ou nulo)`, `AoFechar`. Vêm do navegador por `[JSInvokable]`
+  ("AoAgir", "AoAbrir", "AoFechar") ou dos botões da versão estática.
+- **Ciclo:** 1º render → `cdmlTrilha.criar`; a versão estática sai; render seguinte → `definir`; cada estado novo → `definir`;
+  `DisposeAsync` → `destruir`. A camada de movimento é dona do DOM dentro de `[data-trilha-js]`: o Blazor nunca desenha ali.
+- **Sem a camada de movimento** (JS não carregou, teste bUnit): a mesma trilha aparece estática, com as mesmas classes, os
+  mesmos textos e a mesma acessibilidade; a etapa atual vira um ponto cheio (nada gira).
+- **Acessibilidade:** `ol`; estado de cada etapa em texto oculto (", concluída", ", atual", ", precisa de você", ", falhou",
+  ", pendente"); contador com `aria-label` "3 de 5 etapas concluídas"; `aria-live="polite"` com o anúncio; `aria-expanded` nas
+  etapas com subetapas.
+- **CSS:** bloco `.trilha-viva` em `wwwroot/css/componentes.css` (escopado, porque `trilha`, `etapa` e `marca` já tinham outro uso).

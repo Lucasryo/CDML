@@ -12,8 +12,19 @@ namespace CDML.Web.Ligacoes;
 
 /// <summary>Contas a receber sobre o motor: uma linha por parcela, baixa por IServicoDeMovimentos, recibo e PIX por IServicoDeRecibos.</summary>
 public sealed class ContasAReceberSobreOMotor(IConsultasDoFinanceiro consultas, IServicoDeMovimentos movimentos, IServicoDeTitulos titulos,
-    IServicoDeRecibos recibos, IServicoDeCadastrosFinanceiros cadastros, IRelogio relogio) : IContasAReceber
+    IServicoDeRecibos recibos, IServicoDeCadastrosFinanceiros cadastros, IRelogio relogio, ILeiturasDoPainel leituras) : IContasAReceber
 {
+    public async Task<UltimaVezDoDevedor?> UltimaVezAsync(Guid contraparteId, CancellationToken ct = default)
+    {
+        var u = await leituras.UltimoRecebimentoAsync(contraparteId, ct);
+        if (u is null) return null;
+        var forma = u.FormaDePagamentoId is { } id ? await Traducao.FormaDaTelaAsync(cadastros, id, ct) : null;
+        return new(u.Em, forma, u.ContaFinanceiraId, u.ContaFinanceira);
+    }
+
+    public async Task<RestoSugerido?> VencimentoDoRestoAsync(Guid parcelaId, DateOnly? data, CancellationToken ct = default)
+        => await leituras.VencimentoDoRestoAsync(parcelaId, data, ct) is { } v ? new RestoSugerido(v.Sugerido, v.Regra) : null;
+
     public async Task<IReadOnlyList<SaldoDoConvenio>> PorConvenioAsync(CancellationToken ct = default)
         => (await consultas.SaldoPorContraparteAsync(NaturezaDoTitulo.Receber, CDML.Dominio.Cadastros.TipoDeContraparte.Convenio, ct))
             .Where(c => c.Valor != 0).OrderByDescending(c => c.Valor).Select(c => new SaldoDoConvenio(c.ContraparteId, c.Nome, c.Valor, c.TemVencido)).ToList();
@@ -40,11 +51,15 @@ public sealed class ContasAReceberSobreOMotor(IConsultasDoFinanceiro consultas, 
             T.OrigemDoTitulo.OutrasReceitas => TipoDeContraparte.Outro,
             _ => null
         };
-        var l = await consultas.ListarTitulosAsync(new M.FiltroDeTitulos(NaturezaDoTitulo.Receber, situacao, filtro.Busca.Length == 0 ? null : filtro.Busca,
-            filtro.De, filtro.Ate, tipo, TamanhoDaPagina: Tudo), ct);
+        var filtroDoMotor = new M.FiltroDeTitulos(NaturezaDoTitulo.Receber, situacao, filtro.Busca.Length == 0 ? null : filtro.Busca,
+            filtro.De, filtro.Ate, tipo, TamanhoDaPagina: Tudo);
+        var l = await consultas.ListarTitulosAsync(filtroDoMotor, ct);
+        // Os chips mostram o total em R$ de cada situação, com o MESMO filtro da lista (o motor ignora a situação do filtro).
+        var t = await leituras.TotaisPorSituacaoAsync(filtroDoMotor, ct);
         var hoje = relogio.Hoje;
         var c = l.Contadores;
-        return new(l.Pagina.Itens.Select(i => Titulo(i, hoje)).ToList(), new(c.EmAberto, c.Vencidos, c.EmParte, c.Quitados, c.Todos), l.SaldoDoFiltro, c.Todos);
+        return new(l.Pagina.Itens.Select(i => Titulo(i, hoje)).ToList(), new(c.EmAberto, c.Vencidos, c.EmParte, c.Quitados, c.Todos), l.SaldoDoFiltro, c.Todos,
+            new T.TotaisDosChips(t.EmAberto.Valor, t.Vencidos.Valor, t.VenceHoje.Valor, t.EmParte.Valor, t.Quitados.Valor));
     }
 
     internal static TituloAReceber Titulo(LinhaDeTitulo i, DateOnly hoje) => new(i.ParcelaId, i.TituloId, i.Vencimento, i.Contraparte,
@@ -90,8 +105,14 @@ public sealed class ContasAReceberSobreOMotor(IConsultasDoFinanceiro consultas, 
         var forma = await Traducao.FormaAsync(cadastros, comando.Forma, ct);
         var r = await movimentos.RegistrarBaixaAsync(new BaixaInformada(comando.TituloId, comando.ContaFinanceiraId!.Value, comando.Data!.Value, comando.Valor!.Value,
             FormaDePagamentoId: forma, NovoVencimentoDoSaldo: comando.NovoVencimentoDoSaldo, Observacao: comando.Observacao, ChaveDeIdempotencia: comando.ChaveDeIdempotencia), ct);
-        return Traducao.Acao(r, $"Recebimento de {Formato.Dinheiro(comando.Valor.Value)} registrado.", Traducao.CamposDaBaixa);
+        var acao = Traducao.Acao(r, $"Recebimento de {Formato.Dinheiro(comando.Valor.Value)} registrado.", Traducao.CamposDaBaixa);
+        return r.Sucesso ? acao with { Id = r.Valor } : acao;
     }
+
+    public const string MotivoDoDesfazer = "desfeito logo após o registro";
+
+    public async Task<ResultadoDaAcao> DesfazerRecebimentoAsync(Guid movimentoId, CancellationToken ct = default)
+        => Traducao.Acao(await movimentos.EstornarAsync(movimentoId, MotivoDoDesfazer, null, ct), "Recebimento desfeito: o estorno ficou na trilha do título.");
 
     public async Task<ResultadoDaAcao> CriarAsync(ComandoDeNovoTitulo comando, CancellationToken ct = default)
     {

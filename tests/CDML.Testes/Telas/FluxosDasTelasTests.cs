@@ -39,42 +39,119 @@ public class FluxosDasTelasTests : ContextoDasTelas
         sel.Change(valor);
     }
 
-    [Fact]
-    public void Recebimento_parcial_avisa_o_que_fica_em_aberto_exige_novo_vencimento_e_muda_a_situacao()
+    private static void ReceberNaLinha(IRenderedFragment t, string devedor)
     {
-        var t = RenderComponent<ContasAReceber>();
         Pronto(t);
-        t.FindAll("tr[data-linha]").First(r => r.TextContent.Contains("Ana Paula Ferreira", StringComparison.Ordinal)).Click();
-        t.Find("[data-acao=receber]").Click();
-
-        t.WaitForElement("#b-valor").Change("500");
-        Contem(t, ".sobreposto", "Recebimento parcial: R$ 300,00 continuam em aberto");
-        Escolher(t, "#b-forma", "Pix");
-        Escolher(t, "#b-conta", "Banco Pioneiro");
-        t.Find("[data-acao=confirmar-baixa]").Click();
-        Esperar(t, () => t.FindAll("#b-novo-erro").Count == 1);
-        t.Find("#b-novo-erro").TextContent.Should().Contain("novo vencimento");
-
-        t.Find("#b-novo").Change("19/11/2026");
-        t.Find("[data-acao=confirmar-baixa]").Click();
-        Esperar(t, () => t.FindAll(".sobreposto").Count == 0);
-        Services.GetRequiredService<Notificacoes>().Itens[^1].Texto.Should().Be("Recebimento de R$ 500,00 registrado. Ficam R$ 300,00 em aberto.");
-        Esperar(t, () => t.Find("[data-detalhe]").TextContent.Contains("R$300,00", StringComparison.Ordinal) || t.Find("[data-detalhe] .indicador__valor").TextContent.Contains("300", StringComparison.Ordinal));
+        Esperar(t, () => t.FindAll("li[data-linha]").Any(r => r.TextContent.Contains(devedor, StringComparison.Ordinal)));
+        t.FindAll("li[data-linha]").First(r => r.TextContent.Contains(devedor, StringComparison.Ordinal)).QuerySelector("[data-acao=receber]")!.Click();
+        Esperar(t, () => t.FindAll("[data-popout-recebimento] #r-valor").Count == 1 && !string.IsNullOrEmpty(t.Find("#r-valor").GetAttribute("value"))
+                         && t.FindAll("[data-ultima-vez]").Count == 1);
     }
 
     [Fact]
-    public void Recebimento_acima_do_saldo_e_recusado_e_nada_muda()
+    public void Recebimento_em_frase_vem_como_na_ultima_vez_e_o_parcial_mostra_o_resto_com_a_regra_do_motor()
+    {
+        var t = RenderComponent<ContasAReceber>();
+        ReceberNaLinha(t, "Ana Paula Ferreira");
+
+        t.Find("#r-valor").GetAttribute("value").Should().Be("800,00", "o valor vem com o saldo");
+        Contem(t, "[data-ultima-vez]", "como na última vez");
+        t.Find("#r-forma").TextContent.Should().Contain("Pix", "forma como na última vez");
+
+        t.Find("#r-valor").Input("500");
+        Contem(t, "[data-resto]", "Resta R$\u00a0300,00");
+        Contem(t, "[data-regra]", "14 dias depois do recebimento");
+        t.Find("#r-resto").TextContent.Should().NotContain("vence quando?", "o vencimento do resto vem sugerido pelo serviço");
+
+        t.Find("[data-acao=confirmar-baixa]").Click();
+        Esperar(t, () => t.FindAll("[data-popout-recebimento]").Count == 0);
+        var aviso = Services.GetRequiredService<Notificacoes>().Itens[^1];
+        aviso.Texto.Should().StartWith("R$\u00a0500,00 de Ana").And.Contain("Recebimento de R$\u00a0500,00 registrado");
+        aviso.Desfazer.Should().NotBeNull("a prévia pode estornar: o aviso traz Desfazer");
+    }
+
+    private static void EscolherNoChip(IRenderedFragment t, string id, string rotulo)
+    {
+        t.Find($"#{id}").Click();
+        Esperar(t, () => t.FindAll($"[id^={id}-op-]").Count > 0);
+        t.FindAll($"[id^={id}-op-]").First(o => o.TextContent.Contains(rotulo, StringComparison.Ordinal)).Click();
+        Esperar(t, () => t.FindAll($"[id^={id}-op-]").Count == 0);
+    }
+
+    [Fact]
+    public void Chip_da_frase_abre_com_Enter_anda_com_as_setas_escolhe_com_Enter_e_fecha_com_Esc()
+    {
+        var t = RenderComponent<ContasAReceber>();
+        ReceberNaLinha(t, "Convênio Fictício A");
+
+        t.Find("#r-forma").KeyDown(new Microsoft.AspNetCore.Components.Web.KeyboardEventArgs { Key = "Enter" });
+        Esperar(t, () => t.FindAll("[role=listbox][aria-label=Forma]").Count == 1);
+        t.Find("[role=listbox][aria-label=Forma]").KeyDown(new Microsoft.AspNetCore.Components.Web.KeyboardEventArgs { Key = "ArrowDown" });
+        t.Find("[role=listbox][aria-label=Forma]").KeyDown(new Microsoft.AspNetCore.Components.Web.KeyboardEventArgs { Key = "Enter" });
+        Esperar(t, () => t.FindAll("[role=listbox][aria-label=Forma]").Count == 0);
+        t.Find("#r-forma").TextContent.Should().Contain(CDML.Web.Telas.Rotulos.Formas[1].Rotulo, "↓ andou uma opção e Enter escolheu");
+
+        t.Find("#r-conta").KeyDown(new Microsoft.AspNetCore.Components.Web.KeyboardEventArgs { Key = "ArrowDown" });
+        Esperar(t, () => t.FindAll("[role=listbox][aria-label=Conta]").Count == 1);
+        t.Find("[role=listbox][aria-label=Conta]").KeyDown(new Microsoft.AspNetCore.Components.Web.KeyboardEventArgs { Key = "Escape" });
+        Esperar(t, () => t.FindAll("[role=listbox][aria-label=Conta]").Count == 0);
+        t.Find("#r-conta").GetAttribute("aria-label").Should().Be("Conta: não escolhido");
+        t.FindAll("[data-popout-recebimento]").Should().ContainSingle("Esc no menu do chip fecha só o menu, não o recebimento");
+    }
+
+    [Fact]
+    public void Data_tem_hoje_ontem_e_escolher_data_no_calendario_do_componente()
+    {
+        var t = RenderComponent<ContasAReceber>();
+        ReceberNaLinha(t, "Convênio Fictício A");
+        t.Find("#r-data").TextContent.Should().Contain("hoje");
+
+        t.Find("#r-data").Click();
+        Esperar(t, () => t.FindAll("[id^=r-data-op-]").Count == 3);
+        t.FindAll("[id^=r-data-op-]").Select(o => o.TextContent).Should().Equal("hoje", "ontem", "escolher data…");
+        t.FindAll("[id^=r-data-op-]")[2].Click();
+        Esperar(t, () => t.FindAll(".calendario [data-dia]").Count > 0);
+        t.FindAll(".calendario [data-dia]").Where(b => b.HasAttribute("disabled")).Should().OnlyContain(b => string.CompareOrdinal(b.GetAttribute("data-dia"), "2026-11-12") > 0, "data futura não entra");
+        t.Find(".calendario [data-dia='2026-11-05']").Click();
+        Esperar(t, () => t.FindAll(".calendario").Count == 0);
+        t.Find("#r-data").TextContent.Should().Contain("05/11");
+    }
+
+    [Fact]
+    public void Iniciais_mostram_o_telefone_mascarado_e_Cobrar_leva_a_regua_do_devedor()
     {
         var t = RenderComponent<ContasAReceber>();
         Pronto(t);
-        t.FindAll("tr[data-linha]").First(r => r.TextContent.Contains("Convênio Fictício A", StringComparison.Ordinal)).Click();
-        t.Find("[data-acao=receber]").Click();
-        t.WaitForElement("#b-valor").Change("9.999,00");
+        var linha = t.FindAll("li[data-linha]").First(r => r.QuerySelector("[data-acao=cobrar]") is not null);
+        linha.QuerySelector("[data-iniciais]")!.TriggerEvent("onfocus", new Microsoft.AspNetCore.Components.Web.FocusEventArgs());
+        Esperar(t, () => t.FindAll("[data-popout-iniciais]").Count == 1 && !t.Find("[data-popout-iniciais]").TextContent.Contains("carregando", StringComparison.Ordinal));
+        t.Find("[data-popout-iniciais]").TextContent.Should().Contain("Em aberto");
+        t.Find("[data-popout-iniciais]").TextContent.Should().MatchRegex(@"•|sem telefone", "o telefone nunca aparece inteiro");
 
-        Contem(t, "#b-valor-erro", "Valor acima do saldo");
+        var nome = linha.QuerySelector(".linha-v5__texto .forte")!.TextContent;
+        t.FindAll("li[data-linha]").First(r => r.TextContent.Contains(nome, StringComparison.Ordinal)).QuerySelector("[data-acao=cobrar]")!.Click();
+        Esperar(t, () => Services.GetRequiredService<Bunit.TestDoubles.FakeNavigationManager>().Uri.Contains("cobranca", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Sem_historico_forma_e_conta_ficam_vazias_e_marcadas_e_valor_acima_do_saldo_e_recusado()
+    {
+        var t = RenderComponent<ContasAReceber>();
+        ReceberNaLinha(t, "Convênio Fictício A");
+
+        Contem(t, "[data-ultima-vez]", "Primeiro recebimento");
+        t.Find("#r-forma").ClassList.Should().Contain("campo-frase--marcado");
+        t.Find("#r-conta").ClassList.Should().Contain("campo-frase--marcado");
+        t.Find("[data-acao=confirmar-baixa]").HasAttribute("disabled").Should().BeTrue("sem forma e conta não se registra");
+
+        t.Find("#r-valor").Input("9.999,00");
+        Contem(t, "[data-popout-recebimento]", "Acima do saldo");
+        EscolherNoChip(t, "r-forma", "Pix");
+        t.Find("#r-conta").Click();
+        Esperar(t, () => t.FindAll("[id^=r-conta-op-]").Count > 0);
+        t.FindAll("[id^=r-conta-op-]")[0].Click();
         t.Find("[data-acao=confirmar-baixa]").Click();
-        Esperar(t, () => t.FindAll(".sobreposto [role=alert]").Count > 0);
-        t.Find(".sobreposto [role=alert]").TextContent.Trim().Should().StartWith("Nada foi registrado");
+        Esperar(t, () => t.FindAll("[data-popout-recebimento] [role=alert]").Count > 0);
         Services.GetRequiredService<Notificacoes>().Itens.Should().BeEmpty();
     }
 
@@ -337,8 +414,8 @@ public class FluxosDasTelasTests : ContextoDasTelas
         var primeiro = linhas[0].QuerySelector("td")!.TextContent.Trim();
 
         linhas[0].QuerySelector("button")!.Click();
-        Esperar(t, () => t.FindAll("[data-por-convenio]").Count == 0 && t.FindAll("[data-estado=carregando]").Count == 0 && t.FindAll("tbody tr").Count > 0
-                         && t.FindAll("tbody tr").All(l => l.TextContent.Contains(primeiro, StringComparison.Ordinal)));
+        Esperar(t, () => t.FindAll("[data-por-convenio]").Count == 0 && t.FindAll("[data-estado=carregando]").Count == 0 && t.FindAll("li[data-linha]").Count > 0
+                         && t.FindAll("li[data-linha]").All(l => l.TextContent.Contains(primeiro, StringComparison.Ordinal)));
     }
 
     [Fact]

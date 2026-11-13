@@ -38,9 +38,8 @@ public class TodasAsTelasAbremTests
         tela.FindAll("button, a.botao, a[href]").Should().NotBeEmpty($"{nome} tem ao menos uma ação ou um caminho de saída");
         foreach (var rotulo in rotulos)
         {
-            var botao = Botoes(tela).FirstOrDefault(b => Rotulo(b) == rotulo);
-            if (botao is null || botao.HasAttribute("disabled")) continue;
-            var acao = () => botao.Click();
+            if (Botoes(tela).FirstOrDefault(b => Rotulo(b) == rotulo) is not { } primeiro || primeiro.HasAttribute("disabled")) continue;
+            var acao = () => Clicar(tela, () => Botoes(tela).FirstOrDefault(b => Rotulo(b) == rotulo));
             acao.Should().NotThrow($"o botão «{rotulo}» de {nome} não pode quebrar a tela");
             Assentar(tela);
             // Desce um nível: clica o que o clique abriu (formulário, diálogo) e fecha.
@@ -48,7 +47,7 @@ public class TodasAsTelasAbremTests
             {
                 var b = tela.FindAll(".sobreposto button").FirstOrDefault(x => Rotulo(x) == dentro);
                 if (b is null || b.HasAttribute("disabled")) continue;
-                var acaoDentro = () => b.Click();
+                var acaoDentro = () => Clicar(tela, () => tela.FindAll(".sobreposto button").FirstOrDefault(x => Rotulo(x) == dentro));
                 acaoDentro.Should().NotThrow($"«{rotulo}» → «{dentro}» em {nome}");
                 Assentar(tela);
             }
@@ -57,14 +56,31 @@ public class TodasAsTelasAbremTests
         tela.FindAll("[data-estado=falha]").Should().BeEmpty($"{nome} não pode cair em falha depois dos cliques");
     }
 
+    /// <summary>
+    /// A tela pode redesenhar sozinha entre achar o botão e clicá-lo (contagem, pop-out que termina de carregar, Painel
+    /// que relê): o manipulador antigo some. Acha o botão de novo e tenta até três vezes; botão que sumiu de vez não é erro.
+    /// </summary>
+    private static void Clicar(IRenderedFragment tela, Func<IElement?> achar)
+    {
+        for (var tentativa = 1; ; tentativa++)
+        {
+            try { achar()?.Click(); return; }
+            catch (Bunit.Rendering.UnknownEventHandlerIdException) when (tentativa < 3) { Assentar(tela); }
+        }
+    }
+
     private static IEnumerable<IElement> Botoes(IRenderedFragment tela) => tela.FindAll("button").Where(b => b.Closest(".sobreposto") is null && b.Closest(".notificacao") is null);
 
     private static string Rotulo(IElement b) => (b.GetAttribute("aria-label") ?? b.TextContent).Trim();
 
     private static void Assentar(IRenderedFragment tela)
     {
-        try { tela.WaitForState(() => !tela.Markup.Contains("aria-busy=\"true\"", StringComparison.Ordinal), TimeSpan.FromSeconds(3)); }
+        // Espera o que está em andamento: botão ocupado e pop-out ainda carregando a lista (esqueleto).
+        try { tela.WaitForState(() => !tela.Markup.Contains("aria-busy=\"true\"", StringComparison.Ordinal) && tela.FindAll(".popout .esqueleto").Count == 0, TimeSpan.FromSeconds(3)); }
         catch (Bunit.Extensions.WaitForHelpers.WaitForFailedException) { }
+        // Um clique anterior que achou o botão antes de a tela redesenhar deixa este erro guardado no renderizador; ele
+        // não é defeito da tela (o botão foi trocado por outro igual). Qualquer outro erro continua reprovando.
+        catch (Bunit.Rendering.UnknownEventHandlerIdException) { }
     }
 
     private static void FecharTudo(IRenderedFragment tela, TestContext ctx)

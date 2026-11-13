@@ -23,10 +23,93 @@ public sealed class LigacoesSobreOMotorTests
     private static readonly IServiceProvider Vazio = new ServiceCollection().BuildServiceProvider();
 
     private static ContasAReceberSobreOMotor Receber(AmbienteComBanco a) => new(a.Servico<IConsultasDoFinanceiro>(), a.Servico<IServicoDeMovimentos>(),
-        a.Servico<IServicoDeTitulos>(), a.Servico<IServicoDeRecibos>(), a.Servico<IServicoDeCadastrosFinanceiros>(), a.Relogio);
+        a.Servico<IServicoDeTitulos>(), a.Servico<IServicoDeRecibos>(), a.Servico<IServicoDeCadastrosFinanceiros>(), a.Relogio, a.Servico<ILeiturasDoPainel>());
 
     private static ContasAPagarSobreOMotor Pagar(AmbienteComBanco a) => new(a.Servico<IConsultasDoFinanceiro>(), a.Servico<IServicoDeTitulos>(), a.Servico<IServicoDeMovimentos>(),
         a.Servico<IServicoDeAprovacoes>(), a.Servico<IServicoDeRecorrencias>(), a.Servico<IServicoDeCadastrosFinanceiros>(), a.Relogio);
+
+    [FatoComBanco]
+    public async Task Recebimento_em_frase_le_a_ultima_vez_do_devedor_e_o_vencimento_sugerido_do_resto()
+    {
+        await using var a = await AmbienteComBanco.CriarAsync();
+        await a.PlanoInicialAsync();
+        var banco = await a.ContaAsync("Banco Pioneiro · conta movimento");
+        var receita = await a.CategoriaAsync("1.01");
+        var paciente = await a.ContraparteAsync("Paciente Fictícia");
+        var tela = Receber(a);
+        (await tela.CriarAsync(new(paciente, "Pacote (exemplo)", Web.Contratos.OrigemDoTitulo.Particular, 900m, a.Relogio.Hoje.AddDays(3), receita, Guid.NewGuid()))).Ok.Should().BeTrue();
+        var titulo = (await tela.ListarAsync(new(string.Empty, null, null, null, null))).Itens.Single();
+
+        (await tela.UltimaVezAsync(paciente)).Should().BeNull("sem histórico, a forma e a conta ficam vazias e marcadas");
+        var resto = await tela.VencimentoDoRestoAsync(titulo.Id, a.Relogio.Hoje);
+        resto.Should().NotBeNull();
+        resto!.Regra.Should().NotBeNullOrWhiteSpace("a tela mostra a regra que o motor devolve");
+
+        (await tela.RegistrarRecebimentoAsync(new(titulo.Id, 300m, a.Relogio.Hoje, FormaDePagamento.Pix, banco, resto.Vencimento, null, Guid.NewGuid()))).Ok.Should().BeTrue();
+        var ultima = await tela.UltimaVezAsync(paciente);
+        ultima.Should().NotBeNull();
+        ultima!.Forma.Should().Be(FormaDePagamento.Pix);
+        ultima.ContaFinanceiraId.Should().Be(banco);
+    }
+
+    [FatoComBanco]
+    public async Task Desfazer_logo_apos_registrar_estorna_o_recebimento_e_o_saldo_volta()
+    {
+        await using var a = await AmbienteComBanco.CriarAsync();
+        await a.PlanoInicialAsync();
+        var banco = await a.ContaAsync("Banco Pioneiro · conta movimento");
+        var paciente = await a.ContraparteAsync("Paciente Fictícia");
+        var tela = Receber(a);
+        (await tela.CriarAsync(new(paciente, "Consulta (exemplo)", Web.Contratos.OrigemDoTitulo.Particular, 400m, a.Relogio.Hoje, await a.CategoriaAsync("1.01"), Guid.NewGuid()))).Ok.Should().BeTrue();
+        var titulo = (await tela.ListarAsync(new(string.Empty, null, null, null, null))).Itens.Single();
+
+        var registro = await tela.RegistrarRecebimentoAsync(new(titulo.Id, 400m, a.Relogio.Hoje, FormaDePagamento.Pix, banco, null, null, Guid.NewGuid()));
+        registro.Ok.Should().BeTrue(registro.Mensagem);
+        registro.Id.Should().NotBeNull("o movimento volta para o Desfazer");
+        (await tela.ListarAsync(new(string.Empty, null, null, null, null))).Itens.Single().Saldo.Should().Be(0m);
+
+        var desfeito = await tela.DesfazerRecebimentoAsync(registro.Id!.Value);
+        desfeito.Ok.Should().BeTrue(desfeito.Mensagem);
+        (await tela.ListarAsync(new(string.Empty, null, null, null, null))).Itens.Single().Saldo.Should().Be(400m, "o estorno devolve o saldo");
+        (await tela.DetalheAsync(titulo.Id))!.Historico.Should().Contain(h => h.Texto.Contains("desfeito logo após o registro", StringComparison.Ordinal));
+    }
+
+    [FatoComBanco]
+    public async Task Painel_vivo_le_o_periodo_os_saldos_por_conta_e_a_rosca_por_origem_do_motor()
+    {
+        await using var a = await AmbienteComBanco.CriarAsync();
+        await a.PlanoInicialAsync();
+        var banco = await a.ContaAsync("Banco Pioneiro · conta movimento", saldoInicial: 5000m);
+        var receita = await a.CategoriaAsync("1.01");
+        var receber = Receber(a);
+        var paciente = await a.ContraparteAsync("Paciente Fictícia");
+        var conv = await a.ContraparteAsync("Convênio Fictício A", D.TipoDeContraparte.Convenio);
+        (await receber.CriarAsync(new(paciente, "Consulta (exemplo)", Web.Contratos.OrigemDoTitulo.Particular, 300m, a.Relogio.Hoje.AddDays(2), receita, Guid.NewGuid()))).Ok.Should().BeTrue();
+        (await receber.CriarAsync(new(conv, "Lote (exemplo)", Web.Contratos.OrigemDoTitulo.Convenio, 1200m, a.Relogio.Hoje.AddDays(5), receita, Guid.NewGuid()))).Ok.Should().BeTrue();
+        var painel = new PainelVivoSobreOMotor(a.Servico<ILeiturasDoPainel>());
+
+        var trinta = await painel.PeriodoAsync(AbaDoPainel.Trinta);
+        trinta.AReceber.Should().Be(1500m);
+        trinta.TitulosAReceber.Should().Be(2);
+        trinta.Grafico.Dias.Should().HaveCount(30);
+        trinta.Grafico.Hoje.Should().Be(a.Relogio.Hoje);
+
+        var saldos = await painel.SaldosAsync();
+        saldos.Contas.Should().ContainSingle(c => c.Id == banco && c.Saldo == 5000m);
+        saldos.Total.Should().Be(saldos.Contas.Sum(c => c.Saldo));
+        saldos.Variacao.Should().NotBeNull("o \"+ R$\" do chip Saldo vem do motor (variação do mês)");
+
+        // Rosca: cada fatia com a quantidade de títulos; chips de Receber com o total em R$ por situação.
+        var origens = await painel.PorOrigemAsync();
+        origens.Should().Contain(f => f.Tipo == TipoDaOrigem.Particular && f.Valor == 300m && f.Titulos == 1);
+        origens.Should().Contain(f => f.Tipo == TipoDaOrigem.Convenio && f.Valor == 1200m && f.Titulos == 1 && f.ContraparteId == conv);
+        var lista = await receber.ListarAsync(new Web.Contratos.FiltroDeTitulos("", null, null, null, null));
+        lista.Totais.Should().NotBeNull();
+        lista.Totais!.EmAberto.Should().Be(1500m);
+
+        var rosca = await painel.PorOrigemAsync();
+        rosca.Select(f => (f.Nome, f.Tipo, f.Valor)).Should().Equal(("Convênio Fictício A", TipoDaOrigem.Convenio, 1200m), ("Particular", TipoDaOrigem.Particular, 300m));
+    }
 
     [FatoComBanco]
     public async Task Conta_a_receber_lancada_pela_tela_aparece_na_lista_e_a_baixa_parcial_deixa_o_saldo_em_aberto()

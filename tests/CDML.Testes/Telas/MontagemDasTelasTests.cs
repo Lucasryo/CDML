@@ -70,7 +70,7 @@ public sealed class MontagemDasTelasTests
                 .Where(t => t.Namespace == "CDML.Web.Ligacoes" && t is { IsClass: true, IsAbstract: false } && (t.Name.EndsWith("SobreOMotor", StringComparison.Ordinal) || t.Name.EndsWith("SobreOServico", StringComparison.Ordinal)))
                 .ToList();
             ligacoes.Select(l => l.Name).Should().BeEquivalentTo(
-                "ContagensSobreOMotor", "PainelSobreOMotor", "ContasAReceberSobreOMotor", "ContasAPagarSobreOMotor", "CaixaSobreOMotor", "ConciliacaoSobreOMotor",
+                "ContagensSobreOMotor", "PainelSobreOMotor", "PainelVivoSobreOMotor", "ContasAReceberSobreOMotor", "ContasAPagarSobreOMotor", "CaixaSobreOMotor", "ConciliacaoSobreOMotor",
                 "FluxoSobreOMotor", "FechamentoSobreOMotor", "CadastrosSobreOMotor", "IntegracoesSobreOMotor", "ReguaSobreOServico");
             foreach (var l in ligacoes)
                 s.GetService(l).Should().NotBeNull($"a ligação {l.Name} precisa dos serviços reais registrados");

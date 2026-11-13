@@ -8,11 +8,6 @@
   var listas = [];
   var ultimoFoco = null;
 
-  function tempo(nome) {
-    var v = getComputedStyle(raiz).getPropertyValue(nome).trim();
-    return v.endsWith('ms') ? parseFloat(v) : (parseFloat(v) * 1000 || 0);
-  }
-
   function digitando() {
     var a = document.activeElement;
     return a && (/INPUT|TEXTAREA|SELECT/.test(a.tagName) || a.isContentEditable);
@@ -41,26 +36,18 @@
     }
   });
 
-  function contar(el) {
-    var dur = tempo('--mov-dado');
-    if (!el || !dur) return;
-    var alvo = parseFloat(el.getAttribute('data-conta'));
-    var inteiro = el.querySelector('.valor__int');
-    var cent = el.querySelector('.valor__cent');
-    if (!inteiro || isNaN(alvo)) return;
-    var t0 = performance.now();
-    function passo(t) {
-      var p = Math.min(1, (t - t0) / dur);
-      var v = alvo * (1 - Math.pow(1 - p, 4));
-      var s = v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).split(',');
-      inteiro.textContent = s[0];
-      if (cent) cent.textContent = ',' + s[1];
-      if (p < 1) requestAnimationFrame(passo);
-    }
-    requestAnimationFrame(passo);
+  /* Pop-out que não cabe embaixo abre em cima (se couber); nunca sai cortado. No celular o CSS faz dele uma folha. */
+  function posicionarPopout(el) {
+    if (!el) return;
+    el.classList.remove('popout--cima-auto');
+    if (getComputedStyle(el).position === 'fixed') return;
+    var r = el.getBoundingClientRect();
+    var ancora = el.parentElement ? el.parentElement.getBoundingClientRect() : r;
+    if (r.bottom > window.innerHeight && ancora.top > r.height) el.classList.add('popout--cima-auto');
   }
 
   window.cdml = {
+    posicionarPopout: posicionarPopout,
     iniciar: function (ref) {
       moldura = ref;
       return raiz.getAttribute('data-tema') || 'claro';
@@ -71,7 +58,6 @@
       document.cookie = 'cdml-tema=' + tema + '; path=/; max-age=31536000; samesite=lax';
       return tema;
     },
-    contar: contar,
     baixar: function (nome, tipo, base64) {
       var bytes = Uint8Array.from(atob(base64), function (c) { return c.charCodeAt(0); });
       var url = URL.createObjectURL(new Blob([bytes], { type: tipo }));
