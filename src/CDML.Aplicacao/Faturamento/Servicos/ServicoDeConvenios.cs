@@ -99,16 +99,23 @@ public sealed class ServicoDeConvenios(IDadosDoFinanceiro dados, IUsuarioAtual u
             Dados.Adicionar(novo);
             Auditar("preco.incluido", nameof(ConvenioDeFaturamento), c.Id, $"Preço de {novo.CodigoTuss} ({novo.Descricao}): {Moeda(novo.Valor)} a partir de {novo.VigenteDe:dd/MM/yyyy}");
 
-            // Preço retroativo: guia pronta do período com outro valor volta a rascunho, para conferir de novo.
-            // Rascunho pega o preço novo na próxima conferência; guia baixada nunca muda de valor.
+            // Preço retroativo: rascunho e pronta do período passam a usar o preço novo na hora (a lista
+            // mostra o valor certo); a pronta volta a rascunho, com o aviso do que mudou. Baixada nunca muda.
             var inicio = novo.VigenteDe;
-            var afetadas = await Dados.ListarAsync(Dados.Consultar<Guia>().Where(g => g.ConvenioId == c.Id && g.Situacao == SituacaoDaGuia.Pronta
+            var afetadas = await Dados.ListarAsync(Dados.Consultar<Guia>().Where(g => g.ConvenioId == c.Id
+                && (g.Situacao == SituacaoDaGuia.Rascunho || g.Situacao == SituacaoDaGuia.Pronta)
                 && g.DataDoAtendimento >= inicio && g.Itens.Any(i => i.CodigoTuss == codigo)), ct).ConfigureAwait(false);
-            foreach (var guia in afetadas.Where(g => g.VoltarARascunhoSePrecoMudou(codigo, novo.Valor)))
+            foreach (var guia in afetadas)
             {
-                Auditar("guia.preco.alterado", nameof(Guia), guia.Id,
-                    $"Guia {guia.Numero} voltou a rascunho: o preço de {codigo} na data do atendimento passou a {Moeda(novo.Valor)}");
+                var estava = guia.Situacao;
+                if (guia.AtualizarPrecoRetroativo(codigo, novo.Valor, novo.Descricao, novo.CodigoTabela))
+                {
+                    Auditar("guia.preco.alterado", nameof(Guia), guia.Id, estava == SituacaoDaGuia.Pronta
+                        ? $"Guia {guia.Numero} voltou a rascunho: o preço de {codigo} na data do atendimento passou a {Moeda(novo.Valor)}"
+                        : $"Guia {guia.Numero}: o preço de {codigo} na data do atendimento passou a {Moeda(novo.Valor)}");
+                }
             }
+
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
             return novo.Id;
         }, ct);

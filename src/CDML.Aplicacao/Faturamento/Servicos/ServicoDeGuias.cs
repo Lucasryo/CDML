@@ -29,6 +29,7 @@ public sealed class ServicoDeGuias(IDadosDoFinanceiro dados, IUsuarioAtual usuar
             {
                 var numero = (await Dados.PrimeiroAsync(Dados.Ler<Guia>().OrderByDescending(g => g.Numero).Select(g => (long?)g.Numero), ct).ConfigureAwait(false) ?? 0) + 1;
                 var guia = Guia.Criar(numero, dados, Autor, Agora);
+                await ConferenciaCompleta.PrecificarAsync(Dados, guia, ct).ConfigureAwait(false);
                 Dados.Adicionar(guia);
                 Auditar("guia.criada", nameof(Guia), guia.Id, $"Guia {numero} criada: {guia.PacienteNome}, atendimento em {guia.DataDoAtendimento:dd/MM/yyyy}");
                 try
@@ -51,6 +52,7 @@ public sealed class ServicoDeGuias(IDadosDoFinanceiro dados, IUsuarioAtual usuar
             var guia = await GuiaAsync(guiaId, ct).ConfigureAwait(false);
             await ConferirCadastrosAsync(dados, exigirConvenioAtivo: dados.ConvenioId != guia.ConvenioId, ct).ConfigureAwait(false);
             guia.Editar(dados);
+            await ConferenciaCompleta.PrecificarAsync(Dados, guia, ct).ConfigureAwait(false);
             Auditar("guia.editada", nameof(Guia), guia.Id, $"Guia {guia.Numero} editada (volta a rascunho)");
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
         }, ct);

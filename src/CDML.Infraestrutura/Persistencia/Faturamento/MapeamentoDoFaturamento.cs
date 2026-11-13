@@ -63,6 +63,7 @@ internal sealed class MapeamentoDaGuia : IEntityTypeConfiguration<Guia>
         b.Property(g => g.IndicacaoClinica).HasMaxLength(500);
         b.Property(g => g.Observacao).HasMaxLength(500);
         b.Property(g => g.NumeroNoPortal).HasMaxLength(20);
+        b.Property(g => g.AvisoDePreco).HasMaxLength(300);
         b.Property(g => g.BaixadaPorNome).HasMaxLength(200);
         b.Property(g => g.MotivoDaGlosa).HasMaxLength(500);
         b.Property(g => g.MotivoDaPerda).HasMaxLength(500);

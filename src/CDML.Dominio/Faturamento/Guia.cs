@@ -213,6 +213,9 @@ public sealed class Guia
     /// <summary>O número que o portal da operadora gerou: numeroGuiaOperadora no TISS (até 20).</summary>
     public string? NumeroNoPortal { get; private set; }
 
+    /// <summary>O que mudou no preço desde a última vez que a guia foi marcada pronta (preço retroativo). Some ao marcar pronta.</summary>
+    public string? AvisoDePreco { get; private set; }
+
     public DateOnly? BaixadaEm { get; private set; }
 
     public string? BaixadaPorNome { get; private set; }
@@ -303,6 +306,7 @@ public sealed class Guia
         }
 
         Situacao = SituacaoDaGuia.Pronta;
+        AvisoDePreco = null;
     }
 
     /// <summary>Completa a autorização com o que o portal mostrou (senha e datas). Nulo mantém o que já havia.</summary>
@@ -318,23 +322,40 @@ public sealed class Guia
     }
 
     /// <summary>
-    /// Preço da tabela mudou para o período da guia (preço retroativo): a guia pronta volta a rascunho
-    /// para ser conferida de novo. Devolve se voltou. Guia baixada nunca muda de valor.
+    /// Preço da tabela mudou para o período da guia (preço retroativo): o rascunho e a pronta passam a
+    /// usar o preço novo na hora; a pronta volta a rascunho para ser conferida de novo, e fica o aviso
+    /// do que mudou até ser marcada pronta. Guia baixada nunca muda de valor. Devolve se mudou algo.
     /// </summary>
-    public bool VoltarARascunhoSePrecoMudou(string codigoTuss, decimal novoValorUnitario)
+    public bool AtualizarPrecoRetroativo(string codigoTuss, decimal novoValorUnitario, string descricao, string codigoTabela)
     {
-        if (Situacao != SituacaoDaGuia.Pronta)
+        if (Situacao is not (SituacaoDaGuia.Rascunho or SituacaoDaGuia.Pronta))
         {
             return false;
         }
 
         var codigo = Procedimento.LimparCodigo(codigoTuss);
-        if (!_itens.Any(i => i.CodigoTuss == codigo && i.ValorUnitario != novoValorUnitario))
+        var mudaram = _itens.Where(i => i.CodigoTuss == codigo && i.ValorUnitario != novoValorUnitario).ToList();
+        if (mudaram.Count == 0)
         {
             return false;
         }
 
-        Situacao = SituacaoDaGuia.Rascunho;
+        var anterior = mudaram.Select(i => i.ValorUnitario).FirstOrDefault(v => v is not null);
+        foreach (var item in mudaram)
+        {
+            item.DefinirPreco(novoValorUnitario, descricao, codigoTabela);
+        }
+
+        if (anterior is { } a)
+        {
+            AvisoDePreco = $"o preço de {codigo} mudou na tabela de {Dinheiro.Formatar(a)} para {Dinheiro.Formatar(novoValorUnitario)}: confira o valor e marque como pronta de novo";
+        }
+
+        if (Situacao == SituacaoDaGuia.Pronta)
+        {
+            Situacao = SituacaoDaGuia.Rascunho;
+        }
+
         return true;
     }
 
