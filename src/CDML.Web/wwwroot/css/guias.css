@@ -34,6 +34,8 @@
 .linha-guia[data-aberta="true"]:hover { transform: none; }
 .campo-baixa { min-width: var(--larg-280); }
 .campo-baixa__sinal svg { width: var(--icone-16); height: var(--icone-16); fill: none; stroke: currentColor; stroke-width: var(--icone-traco); }
+/* a frase do motor (vazio, mais de 20, já em outra guia) fica sob o campo; o ✓ fica ao lado */
+.campo-baixa[data-estado="erro"] .campo-baixa__sinal { grid-column: 1 / -1; margin-top: var(--esp-4); }
 .campo-baixa__dica { grid-column: 1 / -1; font: var(--tipo-meta); color: var(--cor-texto-suave); }
 
 /* Por convênio: cabeçalho do grupo e as mesmas linhas */
