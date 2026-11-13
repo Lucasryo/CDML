@@ -50,6 +50,8 @@ public class ConveniosTelaTests : ContextoDasTelas
         t.Find("[data-preco='20104219']").TextContent.Should().Contain("exige autorização");
 
         consulta.QuerySelector("[data-acao=historico]")!.Click();
+        // O histórico carrega depois do clique (leitura assíncrona): espera os itens antes de conferir.
+        Esperar(t, () => t.FindAll("[data-popout-historico] .preco-item").Count > 0);
         var itens = t.FindAll("[data-popout-historico] .preco-item");
         itens.Select(i => i.QuerySelector(".preco-item__valor")!.TextContent).Should().Equal(Formato.Dinheiro(120.00m), Formato.Dinheiro(112.75m), Formato.Dinheiro(98.40m));
         itens[0].GetAttribute("data-vigencia").Should().Be("vigente");
@@ -100,6 +102,8 @@ public class ConveniosTelaTests : ContextoDasTelas
         Esperar(t, () => t.Find("[data-preco='40101010']").TextContent.Contains(Formato.Dinheiro(42.50m), StringComparison.Ordinal));
         t.Find("[data-preco='40101010']").TextContent.Should().Contain("01/11/2026");
         t.Find("[data-preco='40101010'] [data-acao=historico]").Click();
+        // O histórico carrega depois do clique (leitura assíncrona): espera os itens antes de conferir.
+        Esperar(t, () => t.FindAll("[data-popout-historico] .preco-item__periodo").Count == 2);
         t.FindAll("[data-popout-historico] .preco-item__periodo").Select(p => p.TextContent).Should().Equal("desde 01/11/2026 · vigente", "01/01/2026 a 31/10/2026");
     }
 
