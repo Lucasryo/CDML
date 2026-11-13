@@ -1,4 +1,5 @@
 using CDML.Aplicacao.Cadastros;
+using CDML.Aplicacao.Faturamento;
 using CDML.Aplicacao.Financeiro;
 using CDML.Aplicacao.Financeiro.Dados;
 using CDML.Aplicacao.Portas;
@@ -41,7 +42,7 @@ public sealed class AmbienteComBanco : IAsyncDisposable
     {
         _nomeDoBanco = nomeDoBanco;
         Relogio = new RelogioFalso(hoje);
-        Usuario = new UsuarioFalso("Renata Gestora", PermissoesDoFinanceiro.Todas);
+        Usuario = new UsuarioFalso("Renata Gestora", UsuarioFalso.TodasAsPermissoes);
         var servicos = new ServiceCollection();
         servicos.AddDbContext<BancoCdml>(o => o.UseNpgsql(ConexaoPara(nomeDoBanco)));
         servicos.AddScoped<IDadosDoFinanceiro, DadosDoFinanceiroEf>();
@@ -53,6 +54,7 @@ public sealed class AmbienteComBanco : IAsyncDisposable
         servicos.AddSingleton<IArmazenamentoDeArquivos>(Arquivos);
         servicos.AddSingleton<IGeradorDePix>(Pix);
         servicos.AddFinanceiro();
+        servicos.AddFaturamento();
         _provedor = servicos.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
     }
 

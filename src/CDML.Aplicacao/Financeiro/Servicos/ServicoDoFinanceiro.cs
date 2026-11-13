@@ -43,6 +43,11 @@ public abstract class ServicoDoFinanceiro(IDadosDoFinanceiro dados, IUsuarioAtua
         PermissoesDoFinanceiro.Configurar => "Só o gestor muda a configuração do financeiro.",
         PermissoesDoFinanceiro.Exportar => "Você não tem permissão para exportar. Peça ao gestor para liberar.",
         PermissoesDoFinanceiro.EditarCadastros => "Você não tem permissão para alterar cadastros. Peça ao gestor para liberar.",
+        Faturamento.PermissoesDoFaturamento.Ver => "Você não tem acesso ao faturamento. Peça ao gestor para liberar.",
+        Faturamento.PermissoesDoFaturamento.Lancar => "Você não tem permissão para lançar guias. Peça ao gestor para liberar.",
+        Faturamento.PermissoesDoFaturamento.Baixar => "Você não tem permissão para dar baixa em guias. Peça ao gestor para liberar.",
+        Faturamento.PermissoesDoFaturamento.Configurar => "Só o gestor configura convênios e tabela de preço.",
+        Faturamento.PermissoesDoFaturamento.AprovarPerda => "Dar glosa como perda é da gestora: peça a aprovação dela, com o motivo.",
         _ => "Você não tem permissão para esta ação. Peça ao gestor para liberar.",
     };
 
@@ -123,6 +128,15 @@ public abstract class ServicoDoFinanceiro(IDadosDoFinanceiro dados, IUsuarioAtua
     }
 
     /// <summary>Barreira das leituras: sem a permissão de ver, recusa com a frase (a tela já devia ter escondido).</summary>
+    /// <summary>Barreira das leituras de outro módulo (faturamento): recusa com a frase da permissão.</summary>
+    protected void ExigirLeitura(string permissao)
+    {
+        if (!Usuario.Pode(permissao))
+        {
+            throw new UnauthorizedAccessException(FraseSemPermissao(permissao));
+        }
+    }
+
     protected void ExigirVer()
     {
         if (!Usuario.Pode(PermissoesDoFinanceiro.Ver))
