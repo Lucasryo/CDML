@@ -5,6 +5,7 @@
 @inject IPainelVivo Vivo
 @inject IContasAReceber Receber
 @inject IConciliacao Conciliacao
+@inject IContasAPagar Pagar
 @inject Notificacoes Notificacoes
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject IJSRuntime JS
@@ -18,7 +19,13 @@
     <div class="linha g-16"><h1>Painel</h1><span class="chip-data"><Icone Nome="calendario" />@DataCurta(Relogio.Hoje)</span></div>
     <div class="linha g-16">
         <Abas Itens="AbasDoPeriodo" Ativa="@_aba.ToString()" AtivaChanged="TrocarAbaAsync" Rotulo="Período do painel" />
-        <Botao Icone="receber" Href="receber?acao=receber">Registrar recebimento</Botao>
+        <div class="ancora">
+            <Botao Icone="receber" OnClick="AbrirRegistrarAsync" data-acao="registrar-topo">Registrar recebimento</Botao>
+            @if (_aberto == "registrar" && _emAberto is not null)
+            {
+                <RecebimentoEmFrase Escolhas="_emAberto" Lado="baixo-esq" OnFechar="Fechar" OnMudou="_ => RecarregarAsync()" />
+            }
+        </div>
     </div>
 </header>
 
@@ -131,7 +138,7 @@
                             {
                                 var o = _origens[k]; var idx = k;
                                 <li class="ancora">
-                                    <button type="button" class="legenda-item" @onmouseenter="() => _fatiaFoco = idx" @onmouseleave="() => _fatiaFoco = null" @onfocus="() => _fatiaFoco = idx"
+                                    <button type="button" class="legenda-item" @ref="_legenda[idx]" @onkeydown="e => TeclaNaLegendaAsync(e, idx)" @onmouseenter="() => _fatiaFoco = idx" @onmouseleave="() => _fatiaFoco = null" @onfocus="() => _fatiaFoco = idx"
                                             @onclick="() => AbrirFatiaAsync(idx)" aria-expanded="@(_aberto == $"fatia-{idx}" ? "true" : "false")" data-fatia="@idx">
                                         <span class="@($"ponto ponto--origem-{Cor(idx)}")"></span>
                                         <span class="legenda-item__nome">@o.Nome</span>
@@ -209,11 +216,28 @@
                     {
                         var pe = p.Pendencias[k];
                         var conciliar = pe.Href.StartsWith("conciliacao", StringComparison.Ordinal);
-                        <li class="hoje-v5__linha" data-chave="@($"hoje-{k}")">
+                        var aberta = _hojeAberta == k; var idxHoje = k;
+                        <li class="@($"hoje-v5__linha{(aberta ? " hoje-v5__linha--aberta" : "")}")" data-chave="@($"hoje-{k}")">
                             <span class="@($"quadrado-icone quadrado-icone--{pe.Estado}")"><Icone Nome="@IconeDe(pe.Href)" /></span>
                             <span class="hoje-v5__texto"><span class="forte">@pe.Texto</span><span class="t-12 suave">@pe.Rotulo</span></span>
                             @if (pe.Valor is { } v) {<span class="hoje-v5__valor"><Valor Quantia="v" Tamanho="medio" /></span>} else {<span></span>}
-                            <Botao Tipo="@(k == 0 ? "principal" : "secundario")" Compacto="true" Href="@pe.Href">@pe.Acao</Botao>
+                            <span class="linha g-8"><Botao Tipo="@(k == 0 ? "principal" : "secundario")" Compacto="true" Href="@pe.Href">@pe.Acao</Botao>
+                                @if (!conciliar)
+                                {
+                                    <button type="button" class="hoje-v5__abre" aria-expanded="@(aberta ? "true" : "false")" aria-label="@($"Ver detalhes: {pe.Texto}")" @onclick="() => ExpandirHojeAsync(idxHoje, pe)" data-hoje-abre="@idxHoje"><Icone Nome="abre" /></button>
+                                }</span>
+                            @if (aberta)
+                            {
+                                <div class="hoje-v5__detalhe" data-hoje-detalhe>
+                                    @if (_detalheHoje is { Count: > 0 } dh)
+                                    {
+                                        <ul class="lista-curta">@foreach (var (quem, oque, quanto) in dh.Take(3)) {<li class="lista-curta__linha lista-curta__linha--2"><span class="lista-curta__texto"><span class="forte">@quem</span><span class="t-12 suave">@oque</span></span><span class="lista-curta__valor">@Formato.Dinheiro(quanto)</span></li>}</ul>
+                                        @if (dh.Count > 3) {<a class="popout__link" href="@pe.Href">Ver os @dh.Count</a>}
+                                    }
+                                    else if (_detalheHoje is null) {<Esqueleto Tamanho="longo" />}
+                                    else {<p class="t-12 suave">@pe.Rotulo</p>}
+                                </div>
+                            }
                             @if (conciliar && _conciliacao is { } pc)
                             {
                                 @* A Trilha viva da conciliação de hoje: estado do mesmo tradutor da tela de Conciliação (a regra mora lá). *@
@@ -244,6 +268,10 @@
     private string? _aberto;
     private ElementReference _recorte, _selo;
     private bool _animou;
+    private IReadOnlyList<TituloAReceber>? _emAberto;
+    private readonly ElementReference[] _legenda = new ElementReference[16];
+    private int? _hojeAberta;
+    private IReadOnlyList<(string Quem, string OQue, decimal Quanto)>? _detalheHoje;
 
     // ---------- Trilha viva da conciliação de hoje ----------
     private PainelDaConciliacao? _conciliacao;
@@ -373,6 +401,42 @@
     }
 
     private void Nav(string href) => Navegacao.NavigateTo(href);
+
+    /// <summary>P10: o mesmo recebimento em frase da linha, com o devedor a escolher entre os títulos em aberto.</summary>
+    private async Task AbrirRegistrarAsync()
+    {
+        if (_aberto == "registrar") { Fechar(); return; }
+        _aberto = "registrar";
+        _emAberto = (await Receber.ListarAsync(new(string.Empty, SituacaoDoTitulo.EmAberto, null, null, null))).Itens;
+    }
+
+    private async Task RecarregarAsync()
+    {
+        _animou = true;   // recarregar não repete a entrada nem a contagem longa
+        await CarregarAsync();
+    }
+
+    /// <summary>P8: a linha expande no lugar com até 3 itens que decidem (os títulos ou as contas do que ela resume).</summary>
+    private async Task ExpandirHojeAsync(int k, Pendencia pe)
+    {
+        if (_hojeAberta == k) { _hojeAberta = null; return; }
+        _hojeAberta = k;
+        _detalheHoje = null;
+        if (pe.Href.StartsWith("receber", StringComparison.Ordinal))
+            _detalheHoje = (await Receber.ListarAsync(new(string.Empty, SituacaoDoTitulo.Vencido, null, null, null))).Itens.Select(t => (t.Devedor, $"vencido em {Formato.Data(t.Vencimento)}", t.Saldo)).ToList();
+        else if (pe.Href.StartsWith("pagar", StringComparison.Ordinal))
+            _detalheHoje = (await Pagar.ListarAsync(new(string.Empty, SituacaoDaConta.Vencida, null, null))).Itens.Select(c => (c.Credor, $"{c.Descricao} · vencida em {Formato.Data(c.Vencimento)}", c.Valor)).ToList();
+        else _detalheHoje = [];
+    }
+
+    /// <summary>↑ ↓ andam entre os itens da legenda da rosca (o foco mostra a fatia; Enter abre o pop-out).</summary>
+    private async Task TeclaNaLegendaAsync(KeyboardEventArgs e, int idx)
+    {
+        if (_origens is null) return;
+        var alvo = e.Key switch { "ArrowDown" => Math.Min(_origens.Count - 1, idx + 1), "ArrowUp" => Math.Max(0, idx - 1), "Home" => 0, "End" => _origens.Count - 1, _ => -1 };
+        if (alvo < 0 || alvo == idx) return;
+        try { await _legenda[alvo].FocusAsync(); } catch (JSException) { } catch (InvalidOperationException) { }
+    }
 
     /// <summary>A primeira conta com linhas a resolver (sugeridas ou sem par) é a conciliação de hoje.</summary>
     private async Task LerConciliacaoAsync()

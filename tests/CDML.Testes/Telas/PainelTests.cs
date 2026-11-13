@@ -74,6 +74,22 @@ public class PainelTests : ContextoDasTelas
     }
 
     [Fact]
+    public void Registrar_do_topo_abre_a_frase_com_quem_pagou_e_a_linha_de_hoje_expande_no_lugar()
+    {
+        var tela = RenderComponent<Painel>();
+        Esperar(tela, () => tela.FindAll("[data-acao=registrar-topo]").Count == 1 && tela.FindAll("[data-hoje-abre]").Count > 0);
+
+        tela.Find("[data-acao=registrar-topo]").Click();
+        Esperar(tela, () => tela.FindAll("[data-popout-recebimento] #r-devedor").Count == 1);
+        tela.Find("#r-devedor").TextContent.Should().Contain("quem pagou?");
+        tela.Find("[data-acao=confirmar-baixa]").HasAttribute("disabled").Should().BeTrue("sem devedor não se registra");
+
+        tela.Find("[data-hoje-abre]").Click();
+        Esperar(tela, () => tela.FindAll("[data-hoje-detalhe]").Count == 1 && tela.FindAll("[data-hoje-detalhe] .esqueleto").Count == 0);
+        tela.Find("[data-hoje-abre]").GetAttribute("aria-expanded").Should().Be("true");
+    }
+
+    [Fact]
     public void Falha_tem_cara_de_falha_e_tentar_de_novo_le_outra_vez()
     {
         var falso = new PainelQueFalha();

@@ -113,12 +113,24 @@ else
                 var aberta = _expandido == t.Id;
                 <li class="@($"linha-v5{(aberta ? " linha-v5--aberta" : "")}{(_receber?.Id == t.Id ? " linha-v5--recebendo" : "")}")" data-chave="@t.Id" data-linha="@t.Id">
                     <div class="linha-v5__corpo" tabindex="0" role="button" aria-expanded="@(aberta ? "true" : "false")" @onclick="() => ExpandirAsync(t)" @onkeydown="e => TeclaNaLinhaAsync(e, t)">
-                        <span class="@($"iniciais-v5 iniciais-v5--{(t.Origem == OrigemDoTitulo.Convenio ? "convenio" : t.Origem == OrigemDoTitulo.Particular ? "particular" : "outras")}")" aria-hidden="true">@TitulosDoPopout.Iniciais(t.Devedor)</span>
+                        <span class="ancora" @onclick:stopPropagation="true" @onmouseenter="() => AbrirIniciaisAsync(t)" @onmouseleave="() => _iniciaisDe = null">
+                            <span class="@($"iniciais-v5 iniciais-v5--{(t.Origem == OrigemDoTitulo.Convenio ? "convenio" : t.Origem == OrigemDoTitulo.Particular ? "particular" : "outras")}")" tabindex="0"
+                                  @onfocus="() => AbrirIniciaisAsync(t)" @onblur="() => _iniciaisDe = null" aria-label="@($"Sobre {t.Devedor}")" data-iniciais>@TitulosDoPopout.Iniciais(t.Devedor)</span>
+                            <PopOut Aberto="@(_iniciaisDe == t.Id)" Leitura="true" Lado="baixo" Rotulo="@t.Devedor" data-popout-iniciais>
+                                @{ var doDevedor = lista.Itens.Where(x => x.Devedor == t.Devedor && x.Saldo > 0).ToList(); }
+                                <p class="popout__titulo">@t.Devedor</p>
+                                <dl class="popout__dados">
+                                    <dt>Telefone</dt><dd>@(_telefone is null ? "carregando…" : _telefone == "" ? "sem telefone" : Mascarar(_telefone))</dd>
+                                    <dt>Em aberto</dt><dd>@Formato.Quantos(doDevedor.Count, "título", "títulos") · @Formato.Dinheiro(doDevedor.Sum(x => x.Saldo))</dd>
+                                </dl>
+                            </PopOut>
+                        </span>
                         <span class="linha-v5__texto"><span class="forte">@t.Devedor</span>
                             <span class="linha-v5__meta"><span class="t-12 suave">@Rotulos.De(t.Origem) · @t.Descricao</span>@if (t.Recebido > 0 && t.Saldo > 0) {<span class="chip-prazo chip-prazo--recebido">já recebido @Formato.Dinheiro(t.Recebido)</span>}</span></span>
                         <ChipDePrazo Vencimento="t.Vencimento" Hoje="Relogio.Hoje" Situacao="t.Situacao" />
                         <span class="linha-v5__valor"><Valor Quantia="t.Saldo > 0 ? t.Saldo : t.Valor" Tamanho="medio" /></span>
                         <span class="linha-v5__acao" @onclick:stopPropagation="true">
+                            @if (t.Situacao == SituacaoDoTitulo.Vencido && t.Origem == OrigemDoTitulo.Particular) {<Botao Tipo="secundario" Compacto="true" OnClick="() => CobrarAsync(t)" data-acao="cobrar">Cobrar</Botao>}
                             @if (t.Saldo > 0 && Usuario.Pode(P.Receber)) {<Botao Tipo="principal" Compacto="true" OnClick="() => AbrirReceberAsync(t)" data-acao="receber">Receber</Botao>}
                         </span>
                     </div>
@@ -300,6 +312,34 @@ else
     }
 
     private void FecharReceber() => _receber = null;
+
+    private Guid? _iniciaisDe;
+    private string? _telefone;
+
+    /// <summary>R8: hover/foco nas iniciais mostra o devedor, o telefone mascarado e o que ele tem em aberto.</summary>
+    private async Task AbrirIniciaisAsync(TituloAReceber t)
+    {
+        _iniciaisDe = t.Id;
+        _telefone = null;
+        var id = (await Servico.DetalheAsync(t.Id))?.ContraparteId;
+        var quem = id is { } c ? (await Cadastros.ContrapartesAsync(t.Devedor)).FirstOrDefault(x => x.Id == c) : null;
+        if (_iniciaisDe == t.Id) _telefone = quem?.Telefone ?? "";
+    }
+
+    /// <summary>Telefone com o miolo escondido: "(00) 9••••-0002" (só os 4 últimos dígitos aparecem).</summary>
+    private static string Mascarar(string tel)
+    {
+        var digitos = new string(tel.Where(char.IsDigit).ToArray());
+        if (digitos.Length < 8) return "••••";
+        return $"({digitos[..2]}) {new string('•', digitos.Length - 6)}-{digitos[^4..]}";
+    }
+
+    /// <summary>R7: Cobrar leva à régua de cobrança, no histórico deste devedor.</summary>
+    private async Task CobrarAsync(TituloAReceber t)
+    {
+        var id = (await Servico.DetalheAsync(t.Id))?.ContraparteId;
+        Nav.NavigateTo(id is { } c ? $"cobranca?devedor={c}" : "cobranca");
+    }
 
     private static string Pct(decimal parte, decimal total) => total <= 0 ? "0" : Math.Round(Math.Clamp(parte / total * 100, 0, 100), 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
 

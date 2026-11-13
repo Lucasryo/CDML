@@ -118,6 +118,22 @@ public class FluxosDasTelasTests : ContextoDasTelas
     }
 
     [Fact]
+    public void Iniciais_mostram_o_telefone_mascarado_e_Cobrar_leva_a_regua_do_devedor()
+    {
+        var t = RenderComponent<ContasAReceber>();
+        Pronto(t);
+        var linha = t.FindAll("li[data-linha]").First(r => r.QuerySelector("[data-acao=cobrar]") is not null);
+        linha.QuerySelector("[data-iniciais]")!.TriggerEvent("onfocus", new Microsoft.AspNetCore.Components.Web.FocusEventArgs());
+        Esperar(t, () => t.FindAll("[data-popout-iniciais]").Count == 1 && !t.Find("[data-popout-iniciais]").TextContent.Contains("carregando", StringComparison.Ordinal));
+        t.Find("[data-popout-iniciais]").TextContent.Should().Contain("Em aberto");
+        t.Find("[data-popout-iniciais]").TextContent.Should().MatchRegex(@"•|sem telefone", "o telefone nunca aparece inteiro");
+
+        var nome = linha.QuerySelector(".linha-v5__texto .forte")!.TextContent;
+        t.FindAll("li[data-linha]").First(r => r.TextContent.Contains(nome, StringComparison.Ordinal)).QuerySelector("[data-acao=cobrar]")!.Click();
+        Esperar(t, () => Services.GetRequiredService<Bunit.TestDoubles.FakeNavigationManager>().Uri.Contains("cobranca", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void Sem_historico_forma_e_conta_ficam_vazias_e_marcadas_e_valor_acima_do_saldo_e_recusado()
     {
         var t = RenderComponent<ContasAReceber>();
