@@ -1,0 +1,127 @@
+# Faturamento de convênios
+
+O faturamento tira a clínica da planilha: cada atendimento de convênio vira uma guia numerada, conferida,
+baixada com o número do portal da operadora e transformada sozinha em conta a receber no financeiro.
+
+Esta é a **fase 1**, na `main` desde 13/11/2026 (PR #7). As fases 2 e 3 estão no fim deste documento.
+
+## O caminho de uma guia
+
+```
+Rascunho → Pronta para baixar → Baixada · aguardando pagamento → Paga
+```
+
+1. **Rascunho.** A guia nasce numerada pelo sistema e já preenchida pelo cadastro: convênio e carteirinha
+   ativa do paciente, profissional (conselho, número, UF, CBO) e o preço da tabela vigente na data do
+   atendimento. A pessoa digita só a exceção.
+2. **Pronta para baixar.** A conferência diz o que falta, em frase, com o botão para resolver no lugar
+   (carteirinha vencida, autorização sem senha, procedimento sem preço, profissional incompleto…). Sem
+   pendência, a pessoa marca a guia como pronta.
+3. **Baixada.** A secretária efetiva a guia no portal da operadora, copia o número que o portal gerou e cola
+   no CDML, na própria linha ou em lote. Na mesma gravação, o valor entra no recebível do convênio.
+4. **Paga.** Registrada quando a operadora informa o pagamento. O dinheiro só sai do "a receber" quando
+   entra no banco e é conciliado no financeiro.
+
+A **Trilha viva** (o padrão de animação do projeto) mostra esse caminho em cada guia, com "Precisa de
+você" na etapa que espera a pessoa.
+
+## As telas
+
+| Tela | Endereço | Para quê |
+|---|---|---|
+| Painel do faturamento | `/faturamento` | O que falta baixar, o ciclo das guias, guias por convênio, prazos vencidos e o a receber de convênio, por período (Hoje, Mês, 30 dias) |
+| Guias | `/faturamento/guias` | Lista por situação, prazo e convênio; baixa na linha e em lote; nova guia; a trilha de cada guia |
+| Convênios e preços | `/configuracao/convenios` | Regras de cada convênio e a tabela de preços com vigência e histórico |
+| Profissionais da clínica | `/configuracao/profissionais` | Conselho, número, UF, CBO e especialidade de quem atende |
+| Carteirinhas | Ficha do paciente, em `/configuracao/cadastros` | Carteirinha por convênio, com validade e uma ativa por convênio |
+
+Os links do Painel abrem Guias já filtradas pelo endereço: `?situacao=`, `?convenio=`, `?prazo=vencido`,
+`?pendencia=1`, `?lote=1`, `?guia={id}` e `?acao=nova`.
+
+## Convênios e preços
+
+- **Convênio é cadastro, nunca código.** Cada um tem registro ANS, prazo de envio (dias depois do
+  atendimento), prazo de pagamento (padrão de 30 dias), quando exige autorização (nunca, sempre ou só em
+  certos procedimentos), versão TISS aceita, código da clínica na operadora e prazo de recurso de glosa
+  (vem do contrato; a ANS não fixa).
+- **Ativo, Pausado ou Encerrado.** Pausar é reversível. **Encerrar é definitivo**: encerrado não volta;
+  se a clínica voltar a atender, cadastra-se de novo. Só se exclui convênio que nunca teve guia.
+- **Tabela de preço com vigência.** Um preço novo fecha o anterior no dia anterior. Preço já usado não se
+  apaga, só se encerra. O histórico mostra quem incluiu e quem encerrou, e quando.
+- **Preço retroativo é permitido.** Rascunho e guia pronta do período passam ao preço novo (a pronta volta a
+  rascunho, com o aviso "preço alterado"). **Guia baixada nunca muda de valor.**
+
+## Baixa
+
+- **Na linha:** cola o número do portal e Enter. O sistema confere antes de gravar (vazio, mais de 20
+  caracteres, número já usado em outra guia do mesmo convênio) e, ao gravar, avisa "+ R$ … no recebível de
+  {convênio}".
+- **Em lote:** marca as guias (Shift-clique pega um intervalo), cola a coluna de números do portal na ordem
+  da lista e confere linha a linha. O botão diz "Corrija N números" até tudo estar certo. **O lote grava
+  inteiro ou não grava nada.**
+- **Corrigir o número** do portal fica no histórico da guia, com motivo. Nada se apaga.
+
+## O recebível do convênio
+
+A baixa cria ou soma, **no mesmo salvamento**, um título a receber por convênio e competência (o mês do
+atendimento), com vencimento na data da primeira baixa mais o prazo de pagamento do convênio, ajustado para
+dia útil. Se o mês já estiver fechado no financeiro, o valor entra como ajuste no mês aberto.
+
+## Permissões
+
+| Permissão | O que libera | Perfis que já nascem com ela |
+|---|---|---|
+| `Faturamento.Ver` | Ler o painel, as guias e os convênios | Faturamento, Financeiro |
+| `Faturamento.Lancar` | Criar e editar guias, cadastrar carteirinhas | Faturamento |
+| `Faturamento.Baixar` | Baixar guias (na linha e em lote) | Faturamento |
+| `Faturamento.Configurar` | Convênios, preços e profissionais | só a gestora |
+| `Faturamento.AprovarPerda` | Dar uma glosa como perda (fase 2) | só a gestora |
+
+## Padrão TISS
+
+Versão **4.03.00**, a vigente. A referência dos campos, do lote, do demonstrativo e das glosas está em
+[`docs/faturamento/tiss.md`](../faturamento/tiss.md); os esquemas oficiais da ANS e um validador ficam em
+`tools/tiss/`. O sistema já gera e valida o XML do lote e lê o demonstrativo de pagamento
+(`src/CDML.Integracoes/Tiss`); as telas disso são a fase 2.
+
+- O número do CDML é o `numeroGuiaPrestador`; o número colado do portal é o `numeroGuiaOperadora`.
+- Um lote leva um tipo de guia só (consulta **ou** SP/SADT): regra do padrão.
+
+## O que ele não faz (ainda)
+
+- **Não fala com a operadora.** Não consulta elegibilidade nem envia guia por webservice: a cliente ainda
+  não tem cadastro nos portais. A baixa é feita no portal e o número é colado aqui.
+- **Não envia lote, não lê demonstrativo e não trata glosa nas telas.** É a fase 2.
+- Internação, honorários e odontologia ficaram fora do padrão implementado.
+
+## Onde a regra mora
+
+| O quê | Onde |
+|---|---|
+| Domínio (guia, convênio, preço, conferência) | `src/CDML.Dominio/Faturamento` |
+| Casos de uso e contratos das telas | `src/CDML.Aplicacao/Faturamento` (`Contratos.cs`) |
+| Banco | `src/CDML.Infraestrutura/Persistencia/Faturamento`, migração `Etapa2Faturamento` |
+| Telas | `src/CDML.Web/Telas/Faturamento`, `Telas/Configuracao/Convenios.razor` e `Profissionais.razor`; tradução em `src/CDML.Web/Ligacoes` |
+| Visual e movimento | `docs/design-system/faturamento/`, `wwwroot/css/faturamento.css`, `window.cdmlFaturamento` |
+| Decisões | [`faturamento-nucleo.md`](../decisoes/faturamento-nucleo.md), [`faturamento-preco-retroativo.md`](../decisoes/faturamento-preco-retroativo.md) |
+| Testes | `tests/CDML.Testes/Faturamento`, `tests/CDML.Testes/Telas` (banco real com `CDML_TESTES_POSTGRES`) |
+
+## Próximas fases
+
+**Fase 2 — envio, prazos, pagamento e glosa**
+- Lotes XML na tela: juntar guias por convênio, competência e tipo; conferir e gerar o arquivo para o portal.
+- Prazos como aviso: guia sem baixa, lote perto do prazo de envio, autorização vencendo.
+- Demonstrativo de pagamento: importar o arquivo da operadora e conciliar guia por guia (pago, pago a menor,
+  glosado).
+- Glosa com recurso como padrão: motivo (código TISS), prazo do contrato, recurso montado e acompanhado;
+  dar como perda exige `Faturamento.AprovarPerda`.
+
+**Fase 3**
+- "Por convênio" completo no financeiro (faturado, recebido, glosado, em recurso, dias de atraso).
+- Importar a planilha atual de faturamento da clínica.
+- Relatórios: produção por profissional e convênio, taxa de glosa, tempo médio de pagamento.
+
+**Pendências conhecidas da fase 1**
+- "Uma carteirinha ativa por convênio" hoje é garantida pela tela em duas gravações; deve ir para o núcleo.
+- A ligação do profissional com o cadastro de repasse ainda não aparece na tela.
+- Não verificados: tema escuro, leitor de tela, envio real a uma operadora.
