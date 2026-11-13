@@ -51,6 +51,9 @@ public class GuiasNaTelaNoBancoTests
         lista.Itens.Select(i => i.Acao).Should().Equal(AcaoDaGuia.Baixar, AcaoDaGuia.Baixar, AcaoDaGuia.Resolver);
         lista.Itens[0].Should().Match<GuiaNaLista>(i => i.Prazo == TomDoPrazo.Perto && i.TextoDoPrazo == "há 10 dias sem baixa", "prazo 12/11: vence hoje, ainda não venceu");
         lista.Itens[2].Pendencias.Should().HaveCount(2);
+        lista.Itens[2].Linha.Valor.Should().Be(11.37m, "o rascunho vale o preço da tabela, mesmo antes de o motor gravar o preço");
+        (await Tela(a).TotaisAsync(new FiltroDeGuias())).Single(x => x.Situacao == SituacaoDaGuia.Rascunho).Valor.Should().Be(11.37m);
+        lista.ValorDoFiltro.Should().Be(120m + 120m + 11.37m);
         lista.TotalNaClinica.Should().Be(3);
         (await Tela(a).RascunhosComPendenciaAsync(new FiltroDeGuias())).Should().Be(1);
         (await Tela(a).ListarAsync(new FiltroDeGuias(Tipo: TipoDeGuia.SpSadt))).Itens.Should().ContainSingle(i => i.Id == g3);

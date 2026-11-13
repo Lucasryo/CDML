@@ -27,24 +27,37 @@ public sealed class GuiasSobreOMotor(
     /// <summary>O limite do TISS para o numeroGuiaOperadora (o mesmo do domínio, em Guia.Baixar).</summary>
     public const int LimiteDoNumeroNoPortal = 20;
 
-    public Task<IReadOnlyList<TotalPorSituacaoDaGuia>> TotaisAsync(FiltroDeGuias filtro, CancellationToken ct = default) =>
-        consultas.TotaisPorSituacaoAsync(filtro, ct);
-
-    public async Task<int> RascunhosComPendenciaAsync(FiltroDeGuias filtro, CancellationToken ct = default)
+    /// <summary>
+    /// Os totais do motor. O rascunho ainda não tem preço gravado (o motor grava os preços ao marcar pronta): o valor do chip
+    /// Rascunho é a soma da conferência de cada rascunho (preço da tabela vigente na data do atendimento), a mesma da linha.
+    /// </summary>
+    public async Task<IReadOnlyList<TotalPorSituacaoDaGuia>> TotaisAsync(FiltroDeGuias filtro, CancellationToken ct = default)
     {
-        ArgumentNullException.ThrowIfNull(filtro);
-        var total = 0;
+        var totais = await consultas.TotaisPorSituacaoAsync(filtro, ct);
+        var rascunhos = await ConferenciasDosRascunhosAsync(filtro, ct);
+        return totais.Select(t => t.Situacao == SituacaoDaGuia.Rascunho ? t with { Valor = rascunhos.Sum(c => c.Valor) } : t).ToList();
+    }
+
+    private async Task<List<ConferenciaDaGuia>> ConferenciasDosRascunhosAsync(FiltroDeGuias filtro, CancellationToken ct)
+    {
+        var conferencias = new List<ConferenciaDaGuia>();
         for (var pagina = 1; ; pagina++)
         {
             var lista = await consultas.ListarGuiasAsync(filtro with { Situacao = SituacaoDaGuia.Rascunho, Pagina = pagina, TamanhoDaPagina = 100 }, ct);
             foreach (var l in lista.Pagina.Itens)
             {
                 var c = await servico.ConferirAsync(l.GuiaId, ct);
-                if (c.Sucesso && c.Valor is { PodeFicarPronta: false }) total++;
+                if (c.Sucesso && c.Valor is not null) conferencias.Add(c.Valor);
             }
 
-            if (pagina * 100 >= lista.Pagina.Total) return total;
+            if (pagina * 100 >= lista.Pagina.Total) return conferencias;
         }
+    }
+
+    public async Task<int> RascunhosComPendenciaAsync(FiltroDeGuias filtro, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(filtro);
+        return (await ConferenciasDosRascunhosAsync(filtro, ct)).Count(c => !c.PodeFicarPronta);
     }
 
     public async Task<ListaDeGuiasNaTela> ListarAsync(FiltroDeGuias filtro, CancellationToken ct = default)
@@ -54,10 +67,11 @@ public sealed class GuiasSobreOMotor(
         foreach (var l in lista.Pagina.Itens)
         {
             IReadOnlyList<string> pendencias = [];
-            if (l.Situacao == SituacaoDaGuia.Rascunho)
+            var linha = l;
+            if (l.Situacao == SituacaoDaGuia.Rascunho && (await servico.ConferirAsync(l.GuiaId, ct)) is { Sucesso: true, Valor: { } conferencia })
             {
-                var c = await servico.ConferirAsync(l.GuiaId, ct);
-                pendencias = c.Sucesso && c.Valor is not null ? c.Valor.Pendencias : [];
+                pendencias = conferencia.Pendencias;
+                linha = l with { Valor = conferencia.Valor };   // o rascunho vale o preço da tabela (o motor só grava o preço ao marcar pronta)
             }
 
             DateOnly? vence = null;
@@ -66,13 +80,21 @@ public sealed class GuiasSobreOMotor(
                 vence = (await financeiro.ObterTituloAsync(tituloId, ct))?.Parcelas.Where(p => p.Valor > p.ValorBaixado).Select(p => (DateOnly?)p.Vencimento).FirstOrDefault();
             }
 
-            itens.Add(Montar(l, pendencias, vence, relogio.Hoje));
+            itens.Add(Montar(linha, pendencias, vence, relogio.Hoje));
         }
 
         var naClinica = filtro == new FiltroDeGuias(Pagina: filtro.Pagina, TamanhoDaPagina: filtro.TamanhoDaPagina)
             ? lista.Pagina.Total
             : (await consultas.ListarGuiasAsync(new FiltroDeGuias(TamanhoDaPagina: 1), ct)).Pagina.Total;
-        return new ListaDeGuiasNaTela(itens, lista.Pagina.Total, lista.Pagina.NumeroDaPagina, lista.Pagina.TamanhoDaPagina, lista.ValorDoFiltro, naClinica);
+        // O total do filtro com os rascunhos pelo preço da tabela (como nas linhas e no chip Rascunho).
+        var valorDoFiltro = lista.ValorDoFiltro;
+        if (filtro.Situacao is null or SituacaoDaGuia.Rascunho)
+        {
+            var doMotor = (await consultas.TotaisPorSituacaoAsync(filtro, ct)).Where(t => t.Situacao == SituacaoDaGuia.Rascunho).Sum(t => t.Valor);
+            valorDoFiltro += (await ConferenciasDosRascunhosAsync(filtro, ct)).Sum(c => c.Valor) - doMotor;
+        }
+
+        return new ListaDeGuiasNaTela(itens, lista.Pagina.Total, lista.Pagina.NumeroDaPagina, lista.Pagina.TamanhoDaPagina, valorDoFiltro, naClinica);
     }
 
     /// <summary>Tom e texto do prazo e a ação da linha: tradução direta da situação, das pendências e do prazo do motor.</summary>

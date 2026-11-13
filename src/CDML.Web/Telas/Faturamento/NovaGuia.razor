@@ -35,7 +35,7 @@
             <span>·</span>
             <MenuDeChip Id="ng-carater" Rotulo="Caráter do atendimento" Opcoes="Carateres" Valor="@_carater.ToString()" ValorChanged="TrocarCaraterAsync" />
             <span>· executado por</span>
-            <button type="button" class="@($"campo-frase campo-frase--chip{(_prof.Completo ? "" : " campo-frase--marcado")}")" @onclick="() => Resolver(PortaDaPendencia.Profissional)" data-profissional>
+            <button type="button" class="@($"campo-frase campo-frase--chip{(_prof.Completo ? "" : " campo-frase--marcado")}")" @onclick="() => Resolver(PortaDaPendencia.Profissional, ChaveDaFrase)" data-profissional>
                 @(string.IsNullOrWhiteSpace(_prof.Nome) ? "quem atendeu?" : _prof.Nome)</button>
             <span>,</span>
             <MenuDeChip @ref="_menuData" Id="ng-data" Rotulo="Data do atendimento" Opcoes="OpcoesDeData()" Valor="@_data.ToString("yyyy-MM-dd")" ValorChanged="EscolherDataAsync" ManterAbertoEm="escolher">
@@ -51,7 +51,7 @@
             {
                 <span>Sem carteirinha nas guias deste paciente: informe na conferência.</span>
             }
-            @if (_ultimaVez is { } u) {<span data-ultima-vez> · como na última guia ({u:dd/MM})</span>}
+            @if (_ultimaVez is { } u) {<span data-ultima-vez> · como na última guia (@u.ToString("dd/MM"))</span>}
         </p>
 
         <table class="itens-guia" aria-label="Procedimentos da guia">
@@ -93,10 +93,10 @@
                 <span class="chip conferencia__selo" data-pronta="@(faltam == 0 ? "true" : "false")" data-selo>@(faltam == 0 ? "Conferência · sem pendência" : $"Conferência · {Formato.Quantos(faltam, "pendência", "pendências")}")</span>
                 @foreach (var c in itens)
                 {
-                    <div class="conf-item" data-estado="@(c.Ok ? "ok" : _resolvendo == c.Porta && c.Porta != PortaDaPendencia.Nenhuma ? "resolvendo" : "falta")" data-conf="@c.Chave" tabindex="-1">
+                    <div class="conf-item" data-estado="@(c.Ok ? "ok" : _resolvendoChave == c.Chave ? "resolvendo" : "falta")" data-conf="@c.Chave" tabindex="-1">
                         <span class="conf-item__icone">@if (c.Ok) {<svg viewBox="0 0 16 16"><path d="M4 8l3 3 5-6" /></svg>} else {<svg viewBox="0 0 16 16"><path d="M8 4v5" /><circle cx="8" cy="11.5" r="0.5" /></svg>}</span>
                         <span>@c.Texto</span>
-                        @if (!c.Ok && _resolvendo != c.Porta)
+                        @if (!c.Ok && _resolvendoChave != c.Chave)
                         {
                             @switch (c.Porta)
                             {
@@ -115,14 +115,14 @@
                                 case PortaDaPendencia.Nenhuma:
                                     break;
                                 default:
-                                    <button type="button" class="conf-item__acao botao-suave" @onclick="() => Resolver(c.Porta)" data-porta="@c.Porta">@c.RotuloDaPorta</button>
+                                    <button type="button" class="conf-item__acao botao-suave" @onclick="() => Resolver(c.Porta, c.Chave)" data-porta="@c.Porta">@c.RotuloDaPorta</button>
                                     break;
                             }
                         }
-                        @if (!c.Ok && _resolvendo == c.Porta) {@NoLugar(c.Porta)}
+                        @if (!c.Ok && _resolvendoChave == c.Chave) {@NoLugar(c.Porta)}
                     </div>
                 }
-                @if (_resolvendo == PortaDaPendencia.Profissional && itens.All(i => i.Porta != PortaDaPendencia.Profissional)) {<div class="conf-item" data-estado="resolvendo"><span class="conf-item__icone"></span><span>Profissional</span>@NoLugar(PortaDaPendencia.Profissional)</div>}
+                @if (_resolvendoChave == ChaveDaFrase) {<div class="conf-item" data-estado="resolvendo"><span class="conf-item__icone"></span><span>Profissional</span>@NoLugar(PortaDaPendencia.Profissional)</div>}
             </section>
         }
     </aside>
@@ -184,6 +184,9 @@
     private List<ItemNaTela> _itens = [new(null, null, 1)];
     private ConferenciaDaGuia? _conferencia;
     private PortaDaPendencia? _resolvendo;
+    private string? _resolvendoChave;
+    /// <summary>O profissional aberto pelo chip da frase (fora da lista da conferência).</summary>
+    private const string ChaveDaFrase = "frase-profissional";
     private bool _salvando, _cancelando, _escolhendoData;
     private string? _falha, _motivo, _erroDoMotivo;
     private MenuDeChip? _menuData;
@@ -295,6 +298,7 @@
         if (!Guid.TryParse(valor, out var id)) return;
         _convenioId = id;
         _resolvendo = null;
+        _resolvendoChave = null;
         await CarregarProcedimentosAsync();
         await SalvarAsync();
     }
@@ -358,9 +362,10 @@
 
     // ───── Resolver no lugar ─────
 
-    private void Resolver(PortaDaPendencia porta)
+    private void Resolver(PortaDaPendencia porta, string chave)
     {
         _resolvendo = porta;
+        _resolvendoChave = chave;
         (_rCarteirinha, _rValidade) = (_carteirinha, _validade);
         (_rSenha, _rDataAut, _rValidadeSenha) = (_senha, _dataDaAutorizacao, _validadeDaSenha);
         (_rNome, _rConselho, _rNumero, _rUf, _rCbo) = (_prof.Nome, _prof.Conselho, _prof.NumeroNoConselho, _prof.UfDoConselho, _prof.Cbo);
@@ -401,7 +406,7 @@
                     break;
             }
             <Botao Tipo="secundario" Compacto="true" OnClick="AplicarResolucaoAsync" data-acao="salvar-resolucao">Salvar</Botao>
-            <Botao Tipo="texto" Compacto="true" OnClick="() => _resolvendo = null">Voltar</Botao>
+            <Botao Tipo="texto" Compacto="true" OnClick="() => { _resolvendo = null; _resolvendoChave = null; }">Voltar</Botao>
         </div>
     };
 
@@ -422,6 +427,7 @@
         }
 
         _resolvendo = null;
+        _resolvendoChave = null;
         await SalvarAsync();
     }
 

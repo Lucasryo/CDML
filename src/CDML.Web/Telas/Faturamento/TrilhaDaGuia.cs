@@ -26,7 +26,7 @@ public static class TrilhaDaGuia
         if (cancelada)
             pronta = new("pronta", "Pronta para baixar", EstadoDaEtapa.Pendente, "guia cancelada");
         else if (s == SituacaoDaGuia.Rascunho && g.Pendencias.Count > 0)
-            pronta = new("pronta", "Pronta para baixar", EstadoDaEtapa.Espera, string.Join(" · ", g.Pendencias), PrecisaDeVoce, new AcaoDaEtapa("resolver", "Resolver"));
+            pronta = new("pronta", "Pronta para baixar", EstadoDaEtapa.Espera, Formato.Quantos(g.Pendencias.Count, "pendência", "pendências"), PrecisaDeVoce, new AcaoDaEtapa("resolver", "Resolver"));
         else if (s == SituacaoDaGuia.Rascunho)
             pronta = new("pronta", "Pronta para baixar", EstadoDaEtapa.Espera, "conferida, sem pendência", PrecisaDeVoce, new AcaoDaEtapa("pronta", "Marcar pronta"));
         else
@@ -34,7 +34,7 @@ public static class TrilhaDaGuia
 
         EtapaDaTrilha baixada;
         if (s == SituacaoDaGuia.Pronta)
-            baixada = new("baixada", "Baixada · aguardando pagamento", EstadoDaEtapa.Espera, "cole o número que o portal gerou (até 20 caracteres)", PrecisaDeVoce, new AcaoDaEtapa("baixar", "Baixar"));
+            baixada = new("baixada", "Baixada · aguardando pagamento", EstadoDaEtapa.Espera, "cole o número do portal", PrecisaDeVoce, new AcaoDaEtapa("baixar", "Baixar"));
         else if (depoisDaBaixa)
             baixada = new("baixada", "Baixada · aguardando pagamento", EstadoDaEtapa.Feita,
                 s == SituacaoDaGuia.Baixada && venceEm is { } v ? $"{g.NumeroNoPortal} · a receber · vence {v:dd/MM}" : $"{g.NumeroNoPortal} · baixada em {g.BaixadaEm:dd/MM}");
