@@ -191,3 +191,38 @@
 .preco-item[data-vigencia="anterior"] .preco-item__valor,
 .preco-item[data-vigencia="anterior"] .preco-item__periodo { color: var(--tempo-texto-anterior); }
 .historico-preco__nota { font: var(--tipo-meta); color: var(--cor-texto-suave); }
+
+/* ── Tela Convênios e preços (Telas/Configuracao/Convenios.razor) ── */
+.lista-convenios { list-style: none; margin: 0; padding: 0; }
+a.cartao-convenio { color: inherit; text-decoration: none; height: 100%; }
+a.cartao-convenio:focus-visible { outline: var(--traco-2) solid var(--cor-foco); outline-offset: var(--traco-2); }
+.cartao-convenio__nome, .cartao-convenio__ans { display: block; }
+.voltar-convenios { display: inline-flex; align-items: center; gap: var(--esp-4); font: var(--tipo-botao); color: var(--cor-acao-texto); text-decoration: none; }
+.voltar-convenios:hover { text-decoration: underline; text-underline-offset: var(--esp-4); }
+.convenio-cab { display: flex; flex-wrap: wrap; align-items: center; gap: var(--esp-16); }
+.convenio-cab__nome { font: var(--tipo-titulo-tela); }
+.convenio-cab__acoes { margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; gap: var(--esp-8); }
+.tabela-precos .col-acao { white-space: nowrap; }
+.preco-item__acoes { grid-column: 2 / -1; display: flex; gap: var(--esp-8); }
+.regras-leitura { display: grid; grid-template-columns: minmax(0, var(--larg-240)) minmax(0, 1fr); gap: var(--esp-8) var(--esp-24); font: var(--tipo-corpo); }
+.regras-leitura dt { color: var(--cor-texto-suave); }
+
+/* ── Painel do faturamento (Telas/Faturamento/PainelDoFaturamento.razor): barra do ciclo no herói ── */
+.barra-ciclo { display: flex; gap: var(--traco-2); height: var(--esp-8); border-radius: var(--raio-pilula); overflow: hidden; background: var(--cor-superficie); }
+.barra-ciclo__trecho { flex: var(--peso) 1 0; min-width: var(--esp-4); background: var(--cor-superficie); } /* --peso: quantidade de guias no trecho */
+.barra-ciclo__trecho[data-situacao="rascunho"], .barra-ciclo__ponto[data-situacao="rascunho"] { background: var(--chip-guia-rascunho-fundo); }
+.barra-ciclo__trecho[data-situacao="pronta"], .barra-ciclo__ponto[data-situacao="pronta"]     { background: var(--chip-guia-pronta-fundo); }
+.barra-ciclo__trecho[data-situacao="baixada"], .barra-ciclo__ponto[data-situacao="baixada"]   { background: var(--chip-guia-baixada-fundo); }
+.barra-ciclo__trecho[data-situacao="paga"], .barra-ciclo__ponto[data-situacao="paga"]         { background: var(--chip-guia-paga-fundo); }
+.barra-ciclo__legenda { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--esp-8) var(--esp-16); font: var(--tipo-rotulo); }
+.barra-ciclo__legenda a { display: inline-flex; align-items: center; gap: var(--esp-8); color: inherit; text-decoration: none; }
+.barra-ciclo__legenda a:hover { text-decoration: underline; text-underline-offset: var(--esp-4); }
+.barra-ciclo__legenda b { font-variant-numeric: var(--numeros); }
+.barra-ciclo__ponto { width: var(--esp-8); height: var(--esp-8); border-radius: var(--raio-pilula); box-shadow: 0 0 0 var(--traco-1) var(--cor-superficie); }
+a.estado-v5 { color: inherit; text-decoration: none; }
+.hoje-faturamento__pendencia { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.historico-preco__nota { white-space: normal; max-width: var(--larg-320); }
+@media (max-width: 1279px) {
+  /* 1024: as duas ações da linha (Novo preço, Histórico) uma embaixo da outra, para nenhuma sumir da tabela */
+  .tabela-precos .col-acao > .linha { flex-direction: column; align-items: flex-end; gap: var(--esp-4); }
+}

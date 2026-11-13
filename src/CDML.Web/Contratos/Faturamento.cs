@@ -1,0 +1,80 @@
+using CDML.Aplicacao.Faturamento;
+using CDML.Dominio.Faturamento;
+
+namespace CDML.Web.Contratos;
+
+// Contratos das telas "Convênios e preços" e "Painel do faturamento". As leituras usam os registros do núcleo
+// (ItemDeConvenio, DetalheDoConvenio, LinhaDaTabela, TotalPorSituacaoDaGuia): a tela não recalcula nada.
+
+/// <summary>Uma escolha de lista para o formulário do convênio (cadastro do convênio, categoria de receita).</summary>
+public sealed record EscolhaDeConvenio(Guid Id, string Rotulo);
+
+/// <summary>Convênios e tabela de preços. Alterar pede Faturamento.Configurar; ler, Faturamento.Ver.</summary>
+public interface IConveniosDaClinica
+{
+    /// <summary>Todos, inclusive encerrados (o encerrado vai para o fim da lista).</summary>
+    Task<IReadOnlyList<ItemDeConvenio>> ListarAsync(CancellationToken ct = default);
+
+    Task<DetalheDoConvenio?> ObterAsync(Guid convenioId, CancellationToken ct = default);
+
+    /// <summary>Cadastros do tipo Convênio que ainda não têm o faturamento configurado (para "Novo convênio").</summary>
+    Task<IReadOnlyList<EscolhaDeConvenio>> CadastrosSemFaturamentoAsync(CancellationToken ct = default);
+
+    /// <summary>Categorias de receita que aceitam lançamento.</summary>
+    Task<IReadOnlyList<EscolhaDeConvenio>> CategoriasDeReceitaAsync(CancellationToken ct = default);
+
+    /// <summary>Cria (sem Id) ou altera as regras. Os erros vêm com o nome do campo do formulário.</summary>
+    Task<ResultadoDaAcao> SalvarAsync(Guid? convenioId, DadosDoConvenioDeFaturamento dados, CancellationToken ct = default);
+
+    Task<ResultadoDaAcao> PausarAsync(Guid convenioId, CancellationToken ct = default);
+
+    Task<ResultadoDaAcao> ReativarAsync(Guid convenioId, CancellationToken ct = default);
+
+    /// <summary>Definitivo: convênio encerrado não volta.</summary>
+    Task<ResultadoDaAcao> EncerrarAsync(Guid convenioId, DateOnly em, CancellationToken ct = default);
+
+    Task<ResultadoDaAcao> ExcluirAsync(Guid convenioId, CancellationToken ct = default);
+
+    /// <summary>Preço novo; pode começar no passado (guias já baixadas não mudam de valor: regra do serviço).</summary>
+    Task<ResultadoDaAcao> NovoPrecoAsync(NovoPreco preco, CancellationToken ct = default);
+
+    Task<ResultadoDaAcao> EncerrarPrecoAsync(Guid precoId, DateOnly ultimoDia, CancellationToken ct = default);
+
+    Task<ResultadoDaAcao> ExcluirPrecoAsync(Guid precoId, CancellationToken ct = default);
+}
+
+/// <summary>Guias de um convênio (fatia da rosca), sem as canceladas.</summary>
+public sealed record GuiasDoConvenio(Guid ConvenioId, string Nome, int Guias, decimal Valor);
+
+/// <summary>Uma contagem com valor para os chips do painel.</summary>
+/// <param name="Detalhe">Frase curta embaixo do rótulo ("3 guias · 4 pendências", "1 guia · venceu em 07/11").</param>
+public sealed record ChipDoFaturamento(int Guias, decimal Valor, string Detalhe);
+
+/// <summary>Uma guia na lista "Hoje": rascunho com pendência, com a primeira pendência no texto do sistema.</summary>
+public sealed record GuiaQuePedeAcao(Guid GuiaId, long Numero, string Paciente, string Convenio, TipoDeGuia Tipo, decimal Valor, string PrimeiraPendencia, int Pendencias);
+
+/// <summary>
+/// O painel do faturamento, montado dos serviços: o ciclo por situação (o herói "Falta baixar" é a Pronta para baixar),
+/// a rosca por convênio, os chips e a lista "Hoje".
+/// </summary>
+/// <param name="AReceberDeConvenio">O total em aberto de convênios em Contas a receber (a mesma leitura da rosca de lá);
+/// nulo quando quem vê não tem acesso ao financeiro.</param>
+/// <param name="ConveniosComAReceber">Quantos convênios têm valor em aberto.</param>
+public sealed record PainelDoFaturamento(
+    IReadOnlyList<TotalPorSituacaoDaGuia> Ciclo,
+    IReadOnlyList<GuiasDoConvenio> PorConvenio,
+    ChipDoFaturamento ComPendencia,
+    ChipDoFaturamento PrazoVencido,
+    decimal? AReceberDeConvenio,
+    int ConveniosComAReceber,
+    IReadOnlyList<GuiaQuePedeAcao> Hoje)
+{
+    public TotalPorSituacaoDaGuia? Da(SituacaoDaGuia situacao) => Ciclo.FirstOrDefault(c => c.Situacao == situacao);
+
+    public bool SemGuia => Ciclo.All(c => c.Quantidade == 0);
+}
+
+public interface IPainelDoFaturamento
+{
+    Task<PainelDoFaturamento> LerAsync(CancellationToken ct = default);
+}

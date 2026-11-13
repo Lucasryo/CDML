@@ -33,13 +33,14 @@ public static class MenuDoSistema
         new("Cobrança", [new("cobranca", "Régua de cobrança", "relogio", "cobranca")]),
         new("Faturamento",
         [
+            new("faturamento", "Painel do faturamento", "painel"),
             new("faturamento/guias", "Guias", "guia", EmConstrucao: true),
             new("faturamento/lotes", "Lotes e glosas", "lote", EmConstrucao: true),
         ]),
         new("Configuração",
         [
             new("configuracao/inicial", "Primeira configuração", "roteiro", EmConstrucao: true),
-            new("configuracao/convenios", "Convênios e preços", "convenio", EmConstrucao: true),
+            new("configuracao/convenios", "Convênios e preços", "convenio"),
             new("configuracao/cadastros", "Cadastros", "predio"),
             new("acessos", "Usuários e acessos", "usuarios"),
             new("configuracao/integracoes", "Integrações", "conciliar"),

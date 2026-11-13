@@ -1,0 +1,221 @@
+@page "/faturamento"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(F.Ver)]
+@using F = CDML.Aplicacao.Faturamento.PermissoesDoFaturamento
+@using CDML.Dominio.Faturamento
+@using CDML.Aplicacao.Faturamento
+@inject IPainelDoFaturamento Servico
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject IJSRuntime JS
+@inject ILogger<PainelDoFaturamento> Log
+@* Painel do faturamento (F1, PDF página 3): o herói "Falta baixar" (as guias prontas) com a barra do ciclo, a rosca das guias
+   por convênio, os três chips (rascunhos com pendência, prazo de envio vencido, a receber de convênio) e a lista "Hoje" com
+   as guias que pedem ação. Tudo vem pronto do IPainelDoFaturamento; a tela só desenha. Guias é a tela do Raio-X. *@
+
+<PageTitle>Painel do faturamento · CDML</PageTitle>
+<header class="painel-cab">
+    <div class="linha g-16"><h1>Painel do faturamento</h1><span class="chip-data"><Icone Nome="calendario" />@DataCurta(Relogio.Hoje)</span></div>
+</header>
+
+@switch (_leitura.Estado)
+{
+    case EstadoDaLeitura.Carregando when _leitura.Dado is null:
+        <p class="so-leitor" role="status">Carregando o faturamento…</p>
+        <div class="painel-grade" data-estado="carregando">
+            <div class="heroi heroi--carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="valor" /></div>
+            <div class="cartao"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="grafico" /></div>
+        </div>
+        break;
+    case EstadoDaLeitura.Falha:
+        <FalhaAoCarregar Titulo="Falha ao carregar o faturamento" Texto="Os números não foram lidos. Nenhuma guia foi alterada." OnTentarDeNovo="CarregarAsync" Quando="_leitura.FalhouEm" />
+        break;
+    default:
+        var p = _leitura.Dado!;
+        if (p.SemGuia)
+        {
+            <EstadoVazio Titulo="Nenhuma guia ainda" Texto="As guias aparecem aqui depois do primeiro atendimento lançado. Antes, confira os convênios e a tabela de preços.">
+                <Acoes><Botao Tipo="principal" Href="faturamento/guias?acao=nova">Nova guia</Botao><Botao Href="configuracao/convenios">Convênios e preços</Botao></Acoes>
+            </EstadoVazio>
+            break;
+        }
+        var pronta = p.Da(SituacaoDaGuia.Pronta);
+        var ciclo = Etapas.Select(s => p.Da(s) ?? new(s, s.ToString(), 0, 0m)).ToList();
+        var totalNoCiclo = Math.Max(1, ciclo.Sum(c => c.Quantidade));
+        <div class="painel-grade">
+            @* ---------- Herói: falta baixar ---------- *@
+            <section class="heroi" data-entra aria-labelledby="heroi-faturamento" data-heroi-faturamento>
+                <div class="heroi__cab"><h2 id="heroi-faturamento" class="heroi__titulo">Falta baixar</h2></div>
+                <p class="heroi__numero"><Valor Quantia="@(pronta?.Valor ?? 0m)" Tamanho="heroi" Contar="true" Chave="faturamento-falta-baixar" />
+                    <span class="heroi__de" data-guias-prontas>@Formato.Quantos(pronta?.Quantidade ?? 0, "guia", "guias")</span></p>
+                <div class="barra-ciclo" role="img" aria-label="@RotuloDoCiclo(ciclo)">
+                    @foreach (var e in ciclo.Where(c => c.Quantidade > 0))
+                    {
+                        <span class="barra-ciclo__trecho" data-situacao="@Chave(e.Situacao)" style="--peso: @e.Quantidade"></span>
+                    }
+                    @if (ciclo.All(c => c.Quantidade == 0)) {<span class="barra-ciclo__trecho" style="--peso: @totalNoCiclo"></span>}
+                </div>
+                <ul class="barra-ciclo__legenda" data-legenda-ciclo>
+                    @foreach (var e in ciclo)
+                    {
+                        <li><a href="@($"faturamento/guias?situacao={Chave(e.Situacao)}")"><span class="barra-ciclo__ponto" data-situacao="@Chave(e.Situacao)"></span>@e.Rotulo <b class="num">@e.Quantidade</b></a></li>
+                    }
+                </ul>
+                <div><Botao Tipo="sobre-destaque" Icone="check" Href="faturamento/guias?lote=1" data-acao="baixar-em-lote">Baixar em lote</Botao></div>
+            </section>
+
+            @* ---------- Rosca: guias por convênio ---------- *@
+            <section class="cartao rosca-cartao" data-entra aria-labelledby="rosca-faturamento">
+                <h2 id="rosca-faturamento" class="cartao__titulo">Guias por convênio</h2>
+                @if (p.PorConvenio.Count == 0)
+                {
+                    <p class="suave">Nenhuma guia por convênio.</p>
+                }
+                else
+                {
+                    var total = p.PorConvenio.Sum(c => c.Valor);
+                    var guias = p.PorConvenio.Sum(c => c.Guias);
+                    var foco = _fatia is { } ff && ff < p.PorConvenio.Count ? p.PorConvenio[ff] : null;
+                    <div class="rosca-v5">
+                        <div class="rosca-v5__desenho">
+                            <svg viewBox="0 0 160 160" class="rosca-v5__svg" aria-hidden="true">
+                                @{ var ini = 0d; }
+                                @for (var k = 0; k < p.PorConvenio.Count; k++)
+                                {
+                                    var len = total == 0 ? 0 : (double)(p.PorConvenio[k].Valor / total) * Circunferencia;
+                                    <circle class="@($"rosca__fatia rosca__fatia--{Cor(k)}{(_fatia == k ? " rosca__fatia--foco" : "")}")" cx="80" cy="80" r="@Raio"
+                                            stroke-dasharray="@($"{Num(len)} {Num(Circunferencia)}")" stroke-dashoffset="@Num(-ini)" data-len="@Num(len)" data-ini="@Num(ini)" />
+                                    ini += len;
+                                }
+                            </svg>
+                            <p class="rosca-v5__centro" data-rosca-centro>
+                                @if (foco is not null) {<Valor Quantia="foco.Valor" /><span class="t-12 suave">@Formato.Quantos(foco.Guias, "guia", "guias")</span>}
+                                else {<Valor Quantia="total" /><span class="t-12 suave">@Formato.Quantos(guias, "guia", "guias")</span>}
+                            </p>
+                        </div>
+                        <ul class="rosca-v5__legenda" aria-label="Guias por convênio">
+                            @for (var k = 0; k < p.PorConvenio.Count; k++)
+                            {
+                                var c = p.PorConvenio[k]; var idx = k;
+                                <li>
+                                    <a class="legenda-item" href="@($"faturamento/guias?convenio={c.ConvenioId}")" @onmouseenter="() => _fatia = idx" @onmouseleave="() => _fatia = null" @onfocus="() => _fatia = idx" @onblur="() => _fatia = null" data-fatia="@idx">
+                                        <span class="@($"ponto ponto--origem-{Cor(idx)}")"></span>
+                                        <span class="legenda-item__nome" title="@c.Nome">@c.Nome</span>
+                                        <span class="legenda-item__valor"><strong>@Formato.Dinheiro(c.Valor)</strong> <span class="suave">@Formato.Quantos(c.Guias, "guia", "guias")</span></span>
+                                    </a>
+                                </li>
+                            }
+                        </ul>
+                    </div>
+                }
+            </section>
+        </div>
+
+        @* ---------- Os três chips ---------- *@
+        <div class="estados-v5">
+            <a class="estado-v5" data-entra href="faturamento/guias?situacao=rascunho&pendencia=1" data-chip-faturamento="pendencia">
+                <span class="estado-v5__icone estado-v5__icone--vencido"><Icone Nome="atencao" /></span>
+                <span class="estado-v5__texto"><span class="estado-v5__rotulo"><strong>Rascunhos com pendência</strong> · @p.ComPendencia.Detalhe</span>
+                    @if (p.ComPendencia.Valor > 0) {<Valor Quantia="p.ComPendencia.Valor" Tamanho="cartao" Contar="true" Chave="faturamento-pendencia" />}
+                    else {<span class="t-24">@Formato.Quantos(p.ComPendencia.Guias, "guia", "guias")</span>}</span>
+            </a>
+            <a class="estado-v5" data-entra href="faturamento/guias?prazo=vencido" data-chip-faturamento="prazo">
+                <span class="estado-v5__icone estado-v5__icone--vencido"><Icone Nome="relogio" /></span>
+                <span class="estado-v5__texto"><span class="estado-v5__rotulo"><strong>Prazo de envio vencido</strong> · @p.PrazoVencido.Detalhe</span>
+                    <Valor Quantia="p.PrazoVencido.Valor" Tamanho="cartao" Contar="true" Chave="faturamento-prazo" /></span>
+            </a>
+            @if (p.AReceberDeConvenio is { } aReceber)
+            {
+                <a class="estado-v5" data-entra href="receber?origem=Convenio" data-chip-faturamento="receber">
+                    <span class="estado-v5__icone estado-v5__icone--saldo"><Icone Nome="receber" /></span>
+                    <span class="estado-v5__texto"><span class="estado-v5__rotulo"><strong>A receber de convênio</strong> · @Formato.Quantos(p.ConveniosComAReceber, "convênio", "convênios") · Ver contas a receber</span>
+                        <Valor Quantia="aReceber" Tamanho="cartao" Contar="true" Chave="faturamento-receber" /></span>
+                </a>
+            }
+            else
+            {
+                <div class="estado-v5" data-chip-faturamento="receber">
+                    <span class="estado-v5__icone estado-v5__icone--saldo"><Icone Nome="receber" /></span>
+                    <span class="estado-v5__texto"><span class="estado-v5__rotulo"><strong>A receber de convênio</strong> · sem acesso ao financeiro</span><span class="t-24">—</span></span>
+                </div>
+            }
+        </div>
+
+        @* ---------- Hoje: guias que pedem ação ---------- *@
+        <section class="cartao hoje-v5" data-entra aria-labelledby="hoje-faturamento">
+            <div class="cartao__cab"><h2 id="hoje-faturamento" class="cartao__titulo">Hoje</h2><span class="suave num" data-hoje-contagem>@p.Hoje.Count</span></div>
+            @if (p.Hoje.Count == 0)
+            {
+                <p class="suave">Nenhum rascunho com pendência.</p>
+            }
+            else
+            {
+                <ul class="hoje-v5__lista">
+                    @for (var k = 0; k < p.Hoje.Count; k++)
+                    {
+                        var g = p.Hoje[k];
+                        <li class="hoje-v5__linha" data-hoje-guia="@g.Numero">
+                            <span class="linha-guia__iniciais" data-origem="convenio" aria-hidden="true">@Iniciais(g.Paciente)</span>
+                            <span class="hoje-v5__texto"><span class="forte">@g.Paciente</span>
+                                <span class="t-12 suave">@g.Convenio · @(g.Tipo == TipoDeGuia.Consulta ? "Consulta" : "SP/SADT") · Nº @g.Numero@(g.Pendencias > 1 ? $" · {Formato.Quantos(g.Pendencias, "pendência", "pendências")}" : "")</span>
+                                <span class="linha-guia__aviso hoje-faturamento__pendencia" title="@Maiuscula(g.PrimeiraPendencia)">@Maiuscula(g.PrimeiraPendencia)</span></span>
+                            @* rascunho ainda não tem valor: o serviço aplica os preços ao conferir; sem valor, "—" *@
+                            <span class="hoje-v5__valor">@if (g.Valor > 0) {<Valor Quantia="g.Valor" Tamanho="medio" />} else {<span class="suave" title="O valor sai da tabela de preços ao marcar pronta">—</span>}</span>
+                            <Botao Tipo="@(k == 0 ? "principal" : "secundario")" Compacto="true" Href="@($"faturamento/guias?guia={g.GuiaId}")" data-acao="resolver">Resolver</Botao>
+                        </li>
+                    }
+                </ul>
+            }
+        </section>
+        break;
+}
+
+@code {
+    private static readonly SituacaoDaGuia[] Etapas = [SituacaoDaGuia.Rascunho, SituacaoDaGuia.Pronta, SituacaoDaGuia.Baixada, SituacaoDaGuia.Paga];
+    private const double Raio = 64;
+    private static readonly double Circunferencia = 2 * Math.PI * Raio;
+
+    private readonly Leitura<CDML.Web.Contratos.PainelDoFaturamento> _leitura = new();
+    private int? _fatia;
+    private bool _animou;
+
+    protected override Task OnInitializedAsync() => CarregarAsync();
+
+    private Task CarregarAsync() =>
+        _leitura.CarregarAsync(ct => Servico.LerAsync(ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Painel do faturamento: leitura falhou"));
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_animou || _leitura.Dado is null || _leitura.Dado.SemGuia) return;
+        _animou = true;
+        try
+        {
+            await JS.InvokeVoidAsync("cdmlMovimento.entrarCartoes", "[data-entra]");
+            await JS.InvokeVoidAsync("cdmlMovimento.abrirRosca", ".rosca__fatia", Circunferencia);
+        }
+        catch (JSException) { } // sem a camada de movimento: tudo já está no estado final
+        catch (InvalidOperationException) { } // pré-renderização
+    }
+
+    private static string Chave(SituacaoDaGuia s) => s switch
+    {
+        SituacaoDaGuia.Rascunho => "rascunho", SituacaoDaGuia.Pronta => "pronta", SituacaoDaGuia.Baixada => "baixada", SituacaoDaGuia.Paga => "paga", _ => "cancelada",
+    };
+
+    private static string RotuloDoCiclo(IEnumerable<TotalPorSituacaoDaGuia> ciclo) =>
+        "Ciclo das guias: " + string.Join("; ", ciclo.Select(c => $"{c.Rotulo} {c.Quantidade}"));
+
+    private static int Cor(int k) => (k % 6) + 1;
+
+    private static string Num(double v) => v.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+
+    private static string DataCurta(DateOnly d) => $"{d.ToString("ddd", Formato.PtBr).TrimEnd('.')}, {d:dd/MM}";
+
+    /// <summary>O texto da pendência é o do serviço; na tela, com a primeira letra em maiúscula (ux-texto-f1).</summary>
+    private static string Maiuscula(string texto) => texto.Length == 0 ? texto : char.ToUpper(texto[0], Formato.PtBr) + texto[1..];
+
+    private static string Iniciais(string nome)
+    {
+        var partes = nome.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return partes.Length switch { 0 => "?", 1 => partes[0][..1].ToUpperInvariant(), _ => $"{char.ToUpperInvariant(partes[0][0])}{char.ToUpperInvariant(partes[^1][0])}" };
+    }
+}
