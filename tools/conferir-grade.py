@@ -30,10 +30,13 @@ ESCALA = {
     "esp": {4, 8, 16, 24, 32, 40, 48, 64},
     "controle": {24, 32, 40, 48},
     "raio": {4, 8, 16, 24, 999},
-    "texto": {12, 14, 16, 20, 24, 32, 40},
+    "texto": {12, 14, 16, 20, 24, 32, 40, 48},   # 40/48 só o valor em destaque (CLAUDE.md)
     "traco": {1, 2},
+    "icone": {16, 20, 24},                        # v5: ícone de traço em 16/20/24
 }
-LIVRES = {"icone-traco", "graf-linha", "graf-linha-fina", "desloca-entrada", "desloca-lateral"}
+# Medidas de desenho, não de espaço: traço, deslocamento de movimento, anel e barra do gráfico (v5).
+LIVRES = {"icone-traco", "graf-linha", "graf-linha-fina", "desloca-entrada", "desloca-lateral",
+          "desloca-2", "desloca-8", "tracejado", "rosca-espessura", "rosca-separacao", "barra-8"}
 TEMPOS = {0, 40, 120, 160, 200, 320, 800, 1200}
 defeitos = []
 
