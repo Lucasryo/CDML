@@ -1,0 +1,275 @@
+using System.Globalization;
+using CDML.Aplicacao.Financeiro;
+using CDML.Aplicacao.Financeiro.Dados;
+using CDML.Aplicacao.Financeiro.Servicos;
+using CDML.Aplicacao.Portas;
+using CDML.Dominio.Cadastros;
+using CDML.Dominio.Faturamento;
+using CDML.Dominio.Financeiro;
+
+namespace CDML.Aplicacao.Faturamento.Servicos;
+
+/// <summary>
+/// O ciclo da guia: rascunho, conferência, pronta, baixa (com o número do portal e o recebível do
+/// convênio no mesmo salvamento), retorno da operadora e perda aprovada.
+/// </summary>
+public sealed class ServicoDeGuias(IDadosDoFinanceiro dados, IUsuarioAtual usuario, IRelogio relogio, ICalendarioDeDiasUteis calendario)
+    : ServicoDoFinanceiro(dados, usuario, relogio), IServicoDeGuias
+{
+    /// <summary>Chave do recebível do convênio por competência (única entre os títulos).</summary>
+    public static string ChaveDoRecebivel(Guid convenioId, DateOnly competencia) =>
+        $"faturamento:{convenioId:N}:{competencia.ToString("yyyy-MM", CultureInfo.InvariantCulture)}";
+
+    public Task<Resultado<Guid>> CriarAsync(DadosDaGuia dados, CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDoFaturamento.Lancar, async () =>
+        {
+            ArgumentNullException.ThrowIfNull(dados);
+            await ConferirCadastrosAsync(dados, exigirConvenioAtivo: true, ct).ConfigureAwait(false);
+            for (var tentativa = 1; ; tentativa++)
+            {
+                var numero = (await Dados.PrimeiroAsync(Dados.Ler<Guia>().OrderByDescending(g => g.Numero).Select(g => (long?)g.Numero), ct).ConfigureAwait(false) ?? 0) + 1;
+                var guia = Guia.Criar(numero, dados, Autor, Agora);
+                Dados.Adicionar(guia);
+                Auditar("guia.criada", nameof(Guia), guia.Id, $"Guia {numero} criada: {guia.PacienteNome}, atendimento em {guia.DataDoAtendimento:dd/MM/yyyy}");
+                try
+                {
+                    await Dados.SalvarAsync(ct).ConfigureAwait(false);
+                    return guia.Id;
+                }
+                catch (RegistroRepetidoException) when (tentativa < 5)
+                {
+                    // Outra guia pegou o mesmo número no mesmo instante: tenta o próximo.
+                    Dados.Descartar();
+                }
+            }
+        }, ct);
+
+    public Task<Resultado> EditarAsync(Guid guiaId, DadosDaGuia dados, CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDoFaturamento.Lancar, async () =>
+        {
+            ArgumentNullException.ThrowIfNull(dados);
+            var guia = await GuiaAsync(guiaId, ct).ConfigureAwait(false);
+            await ConferirCadastrosAsync(dados, exigirConvenioAtivo: dados.ConvenioId != guia.ConvenioId, ct).ConfigureAwait(false);
+            guia.Editar(dados);
+            Auditar("guia.editada", nameof(Guia), guia.Id, $"Guia {guia.Numero} editada (volta a rascunho)");
+            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+        }, ct);
+
+    public Task<Resultado<ConferenciaDaGuia>> ConferirAsync(Guid guiaId, CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDoFaturamento.Ver, async () =>
+        {
+            var guia = await GuiaAsync(guiaId, ct).ConfigureAwait(false);
+            var conferencia = await ConferirAsync(guia, ct).ConfigureAwait(false);
+            Dados.Descartar();
+            return conferencia;
+        }, ct);
+
+    public Task<Resultado<ConferenciaDaGuia>> MarcarProntaAsync(Guid guiaId, CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDoFaturamento.Lancar, async () =>
+        {
+            var guia = await GuiaAsync(guiaId, ct).ConfigureAwait(false);
+            var conferencia = await ConferirAsync(guia, ct).ConfigureAwait(false);
+            guia.MarcarPronta(conferencia.Pendencias);
+            Auditar("guia.pronta", nameof(Guia), guia.Id, $"Guia {guia.Numero} conferida e pronta para baixar: {Moeda(conferencia.Valor)}");
+            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+            return conferencia;
+        }, ct);
+
+    public Task<Resultado> CancelarAsync(Guid guiaId, string motivo, CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDoFaturamento.Lancar, async () =>
+        {
+            var guia = await GuiaAsync(guiaId, ct).ConfigureAwait(false);
+            guia.Cancelar(motivo);
+            Auditar("guia.cancelada", nameof(Guia), guia.Id, $"Guia {guia.Numero} cancelada", motivo);
+            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+        }, ct);
+
+    public Task<Resultado<ResumoDaBaixa>> BaixarAsync(LoteDeBaixa lote, CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDoFaturamento.Baixar, async () =>
+        {
+            ArgumentNullException.ThrowIfNull(lote);
+            for (var tentativa = 1; ; tentativa++)
+            {
+                try
+                {
+                    return await BaixarUmaVezAsync(lote, ct).ConfigureAwait(false);
+                }
+                catch (RegistroRepetidoException e) when (tentativa < 3 && e.Indice?.Contains("ChaveDeOrigem", StringComparison.Ordinal) == true)
+                {
+                    // Outro lote criou o recebível da mesma competência agora: refaz somando nele.
+                    Dados.Descartar();
+                }
+            }
+        }, ct);
+
+    public Task<Resultado> CorrigirNumeroDoPortalAsync(Guid guiaId, string novoNumero, string motivo, CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDoFaturamento.Baixar, async () =>
+        {
+            if (string.IsNullOrWhiteSpace(motivo))
+            {
+                throw new RegraVioladaException("Diga o motivo da correção (por exemplo, \"digitado errado\").", "motivo");
+            }
+
+            var guia = await GuiaAsync(guiaId, ct).ConfigureAwait(false);
+            var antigo = guia.CorrigirNumeroDoPortal(novoNumero);
+            Auditar("guia.numero.corrigido", nameof(Guia), guia.Id, $"Número do portal da guia {guia.Numero}: de {antigo} para {guia.NumeroNoPortal}", motivo);
+            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+        }, ct);
+
+    public Task<Resultado> RegistrarRetornoAsync(Guid guiaId, decimal valorPago, string? motivoDaGlosa = null, DateOnly? data = null, CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDoFaturamento.Baixar, async () =>
+        {
+            var guia = await GuiaAsync(guiaId, ct).ConfigureAwait(false);
+            guia.RegistrarRetorno(valorPago, motivoDaGlosa, data ?? Hoje);
+            var resumo = guia.Situacao == SituacaoDaGuia.Paga
+                ? $"Guia {guia.Numero} paga pela operadora: {Moeda(valorPago)}"
+                : $"Guia {guia.Numero} glosada em {Moeda(guia.ValorGlosado!.Value)} (paga {Moeda(valorPago)}); vai para recurso";
+            Auditar(guia.Situacao == SituacaoDaGuia.Paga ? "guia.paga" : "guia.glosada", nameof(Guia), guia.Id, resumo, motivoDaGlosa);
+            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+        }, ct);
+
+    public Task<Resultado> DarComoPerdaAsync(Guid guiaId, string motivo, CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDoFaturamento.AprovarPerda, async () =>
+        {
+            var guia = await GuiaAsync(guiaId, ct).ConfigureAwait(false);
+            guia.DarComoPerda(motivo, Autor);
+            Auditar("guia.perda", nameof(Guia), guia.Id, $"Glosa da guia {guia.Numero} dada como perda: {Moeda(guia.ValorGlosado ?? 0)}", motivo);
+            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+        }, ct);
+
+    // ───────────── Peças ─────────────
+
+    private async Task<ResumoDaBaixa> BaixarUmaVezAsync(LoteDeBaixa lote, CancellationToken ct)
+    {
+        if (lote.Guias is null || lote.Guias.Count == 0)
+        {
+            throw new RegraVioladaException("Escolha ao menos uma guia para baixar.", "guias");
+        }
+
+        if (lote.Data > Hoje)
+        {
+            throw new RegraVioladaException("A data da baixa não pode ser futura.", "data");
+        }
+
+        var repetidosNoLote = lote.Guias.GroupBy(b => b.GuiaId).Where(g => g.Count() > 1).Select(g => g.Key).ToList();
+        if (repetidosNoLote.Count > 0)
+        {
+            throw new RegraVioladaException("A mesma guia aparece duas vezes no lote.", "guias");
+        }
+
+        await ConferirPeriodoAsync(lote.Data, "data", ct).ConfigureAwait(false);
+        var ids = lote.Guias.Select(b => b.GuiaId).ToList();
+        var guias = await Dados.ListarAsync(Dados.Consultar<Guia>().Where(g => ids.Contains(g.Id)), ct).ConfigureAwait(false);
+        if (guias.Count != ids.Count)
+        {
+            throw new NaoEncontradoException("Alguma guia do lote não foi encontrada: recarregue a lista.", "guias");
+        }
+
+        var porId = guias.ToDictionary(g => g.Id);
+        foreach (var b in lote.Guias)
+        {
+            porId[b.GuiaId].Baixar(b.NumeroNoPortal, lote.Data, Autor);
+        }
+
+        var numerosRepetidos = guias.GroupBy(g => new { g.ConvenioId, g.NumeroNoPortal }).Where(g => g.Count() > 1).Select(g => g.Key.NumeroNoPortal).ToList();
+        if (numerosRepetidos.Count > 0)
+        {
+            throw new RegraVioladaException($"O número do portal {numerosRepetidos[0]} aparece em duas guias do mesmo convênio no lote.", "numeroNoPortal");
+        }
+
+        var convenioIds = guias.Select(g => g.ConvenioId).Distinct().ToList();
+        var convenios = (await Dados.ListarAsync(Dados.Ler<ConvenioDeFaturamento>().Where(c => convenioIds.Contains(c.Id)), ct).ConfigureAwait(false)).ToDictionary(c => c.Id);
+        var contraparteIds = convenios.Values.Select(c => c.ContraparteId).ToList();
+        var nomes = (await Dados.ListarAsync(Dados.Ler<Contraparte>().Where(c => contraparteIds.Contains(c.Id)).Select(c => new { c.Id, c.Nome }), ct).ConfigureAwait(false)).ToDictionary(c => c.Id, c => c.Nome);
+        var titulos = new List<Guid>();
+
+        foreach (var grupo in guias.GroupBy(g => (g.ConvenioId, g.Competencia)))
+        {
+            var convenio = convenios[grupo.Key.ConvenioId];
+            var nome = nomes.GetValueOrDefault(convenio.ContraparteId, "Convênio");
+
+            // Competência fechada no financeiro: o recebível entra na competência da baixa (ajuste no mês aberto).
+            var competencia = grupo.Key.Competencia;
+            try
+            {
+                await ConferirPeriodoAsync(competencia, "competencia", ct).ConfigureAwait(false);
+            }
+            catch (PeriodoFechadoException)
+            {
+                competencia = new DateOnly(lote.Data.Year, lote.Data.Month, 1);
+            }
+
+            var valor = grupo.Sum(g => g.ValorBaixado ?? 0m);
+            var chave = ChaveDoRecebivel(convenio.Id, competencia);
+            var titulo = await Dados.PrimeiroAsync(Dados.Consultar<Titulo>().Where(t => t.ChaveDeOrigem == chave), ct).ConfigureAwait(false);
+            if (titulo is not null && !titulo.Cancelado)
+            {
+                titulo.AcrescentarAoValor(valor);
+                Auditar("titulo.acrescido", nameof(Titulo), titulo.Id, $"Guias baixadas somadas ao recebível de {nome} ({competencia:MM/yyyy}): + {Moeda(valor)}");
+            }
+            else
+            {
+                if (titulo is not null)
+                {
+                    throw new RegraVioladaException($"O recebível de {nome} da competência {competencia:MM/yyyy} foi cancelado no financeiro: reative-o lá ou fale com o financeiro antes de baixar.", "guias");
+                }
+
+                var categoria = await ObterAsync(Dados.Ler<Categoria>().Where(c => c.Id == convenio.CategoriaDeReceitaId), "A categoria de receita do convênio não existe mais: ajuste o convênio.", "categoria", ct).ConfigureAwait(false);
+                categoria.ConferirLancamento(NaturezaDaCategoria.Receita);
+                var combinado = lote.Data.AddDays(convenio.PrazoDePagamentoEmDias);
+                titulo = Titulo.Criar(NaturezaDoTitulo.Receber, convenio.ContraparteId, $"{nome} · competência {competencia:MM/yyyy}", null, categoria.Id, competencia,
+                    [new ParcelaPlanejada(valor, combinado, calendario.ProximoDiaUtil(combinado))], null, null, OrigemDoTitulo.LoteDeConvenio, Autor, Agora, chave);
+                Dados.Adicionar(titulo);
+                Auditar("titulo.lancado", nameof(Titulo), titulo.Id, $"Recebível de {nome} ({competencia:MM/yyyy}) aberto com {Moeda(valor)}, vencimento em {titulo.Parcelas[0].Vencimento:dd/MM/yyyy}");
+            }
+
+            foreach (var guia in grupo)
+            {
+                guia.LigarAoTitulo(titulo.Id);
+                Auditar("guia.baixada", nameof(Guia), guia.Id, $"Guia {guia.Numero} baixada no portal com o número {guia.NumeroNoPortal} em {lote.Data:dd/MM/yyyy}: {Moeda(guia.ValorBaixado ?? 0)}");
+            }
+
+            titulos.Add(titulo.Id);
+        }
+
+        await Dados.SalvarAsync(ct).ConfigureAwait(false);
+        return new ResumoDaBaixa(guias.Count, guias.Sum(g => g.ValorBaixado ?? 0m), titulos.Distinct().ToList());
+    }
+
+    protected override string FraseDeRepetido(string? indice) =>
+        indice?.Contains("NumeroNoPortalPorConvenio", StringComparison.Ordinal) == true
+            ? "Este número do portal já está em outra guia do mesmo convênio: confira o número."
+            : base.FraseDeRepetido(indice);
+
+    private async Task<Guia> GuiaAsync(Guid id, CancellationToken ct) =>
+        await ObterAsync(Dados.Consultar<Guia>().Where(g => g.Id == id), "Guia não encontrada.", null, ct).ConfigureAwait(false);
+
+    /// <summary>Aplica os preços vigentes na data do atendimento e devolve o que falta.</summary>
+    private async Task<ConferenciaDaGuia> ConferirAsync(Guia guia, CancellationToken ct)
+    {
+        var convenio = await ObterAsync(Dados.Ler<ConvenioDeFaturamento>().Where(c => c.Id == guia.ConvenioId), "Convênio da guia não encontrado.", "convenio", ct).ConfigureAwait(false);
+        var codigos = guia.Itens.Select(i => i.CodigoTuss).Distinct().ToList();
+        var data = guia.DataDoAtendimento;
+        var precos = await Dados.ListarAsync(Dados.Ler<PrecoDeProcedimento>().Where(p => p.ConvenioId == guia.ConvenioId && codigos.Contains(p.CodigoTuss)
+            && p.VigenteDe <= data && (p.VigenteAte == null || p.VigenteAte >= data)), ct).ConfigureAwait(false);
+        guia.AplicarPrecos(codigo => precos.Where(p => p.CodigoTuss == codigo).OrderByDescending(p => p.VigenteDe).Select(p => ((decimal Valor, string Descricao)?)(p.Valor, p.Descricao)).FirstOrDefault());
+        return new ConferenciaDaGuia(guia.Id, guia.Valor, Conferencia.Pendencias(guia, convenio, Hoje));
+    }
+
+    private async Task ConferirCadastrosAsync(DadosDaGuia dados, bool exigirConvenioAtivo, CancellationToken ct)
+    {
+        var convenio = await ObterAsync(Dados.Ler<ConvenioDeFaturamento>().Where(c => c.Id == dados.ConvenioId), "Escolha o convênio (o faturamento dele não está configurado).", "convenio", ct).ConfigureAwait(false);
+        if (exigirConvenioAtivo && convenio.Situacao != SituacaoDoConvenio.Ativo)
+        {
+            throw new RegraVioladaException(convenio.Situacao == SituacaoDoConvenio.Pausado
+                ? "Este convênio está pausado: não aceita guia nova."
+                : "Este convênio está encerrado: não aceita guia nova.", "convenio");
+        }
+
+        var paciente = await ObterAsync(Dados.Ler<Contraparte>().Where(c => c.Id == dados.PacienteId), "Paciente não encontrado.", "paciente", ct).ConfigureAwait(false);
+        if (paciente.Tipo != TipoDeContraparte.Paciente)
+        {
+            throw new RegraVioladaException($"{paciente.Nome} não está cadastrado como paciente.", "paciente");
+        }
+    }
+}
