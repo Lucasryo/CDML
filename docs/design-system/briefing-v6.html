@@ -533,6 +533,32 @@ button.btn:disabled { opacity: 0.72; cursor: progress; }
 .tabela--glosas td b { white-space: nowrap; }
 .tabela--glosas .passos { width: 96px; }
 
+/* ============ Pop-outs do protótipo ============ */
+.pop { z-index: 35; top: auto; right: auto; box-shadow: var(--sombra-2); }
+.pop .cartao__corpo { gap: var(--e16); padding: var(--e16) var(--e24) var(--e24); }
+.pop__p { margin: 0; font: 400 14px/20px var(--fonte); max-width: none; }
+.pop__acoes { flex-wrap: wrap; }
+.pop .op { display: flex; align-items: center; gap: var(--e8); width: calc(100% + var(--e16)); margin: 0 calc(-1 * var(--e8)); min-height: 40px; padding: var(--e4) var(--e8); border: 0; border-radius: var(--r8); background: transparent; color: var(--texto); font: 500 14px/20px var(--fonte); text-align: left; cursor: pointer; }
+.pop .op + .op { margin-top: calc(-1 * var(--e8)); }
+.pop .op:hover, .pop .op:focus-visible { background: var(--nevoa); }
+.pop .op b { display: block; font-weight: 600; } .pop .op small { display: block; font: 400 12px/16px var(--fonte); color: var(--suave); }
+.pop .somas div span:last-child { text-align: right; }
+.somas--glossario div { flex-direction: column; gap: 0; } .somas--glossario div span:last-child { text-align: left; color: var(--suave); }
+.t-texto { color: var(--texto); }
+.meses { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--e8); }
+.meses .btn { padding: 0; }
+input.cx { width: 100%; font: 400 14px/20px var(--fonte); color: var(--texto); }
+input.cx:focus-visible { outline: 2px solid var(--acao); outline-offset: 0; border-color: var(--acao); }
+.ajuda { width: 40px; padding: 0; color: var(--suave); }
+.proto .kpi.tem-pop { cursor: pointer; }
+.proto .kpi.tem-pop:hover, .proto .kpi.tem-pop[aria-expanded] { background: var(--nevoa); }
+.proto .kpis .kpi:first-child { border-radius: 15px 0 0 15px; } .proto .kpis .kpi:last-child { border-radius: 0 15px 15px 0; }
+.proto .kpis--2 .kpi { border-radius: 0; }
+.proto tbody .selo, .proto .passos { cursor: pointer; }
+.proto [aria-expanded="true"].btn { background: var(--nevoa); }
+.pop h6 { font: 600 16px/24px var(--fonte); margin: 0; }
+.pop h6 + span { display: block; }
+
 .logo { background-image: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 152 152%22 role=%22img%22 aria-label=%22Centro M%C3%A9dico Lagomar%22%3E%3Crect width=%22152%22 height=%22152%22 rx=%2226%22 fill=%22%231F2328%22/%3E%3Cg transform=%22translate%2816.0 26.0%29%22%3E%3Cdefs%3E%3Cmask id=%22m-ic%22 maskUnits=%22userSpaceOnUse%22 x=%220%22 y=%220%22 width=%22120%22 height=%22100%22%3E%3Crect width=%22120%22 height=%22100%22 fill=%22%23fff%22/%3E%3Cg fill=%22%23000%22 stroke=%22%23000%22 stroke-width=%225%22%3E%3Cpath d=%22M52 76 A9 9 0 0 1 70 76 L70 92 L52 92 Z%22/%3E%3Ccircle cx=%2261%22 cy=%2261.5%22 r=%225%22/%3E%3C/g%3E%3C/mask%3E%3C/defs%3E%3Cg fill=%22%23FFFFFF%22%3E%3Cpath d=%22M76 96 C40 80 4 55 4 28 C4 10 18 3 30 3 C45 3 56 12 63 22 C70 10 82 2 98 2 C112 2 119 12 119 22 C119 38 110 52 98 62 L95 58.5 C104 49.5 111 37 111 24 C111 15 105.5 10.5 98 10.5 C87 10.5 75.5 18 64 32.5 C55 19.5 44.5 11.5 31 11.5 C20.5 11.5 12.5 17.5 12.5 29 C12.5 51 41 73 76 96 Z%22/%3E%3Cg mask=%22url%28%23m-ic%29%22%3E%3Cpath d=%22M34 62 A13.5 13.5 0 0 1 61 62 L61 77 L39 77 C36 77 34 75 34 72 Z M59 62 A14.5 14.5 0 0 1 88 62 L88 66 C88 72 83 76 77 77 L59 77 Z%22/%3E%3Ccircle cx=%2246.5%22 cy=%2240%22 r=%227%22/%3E%3Ccircle cx=%2274%22 cy=%2240%22 r=%227%22/%3E%3C/g%3E%3Cpath d=%22M52 76 A9 9 0 0 1 70 76 L70 92 L52 92 Z%22/%3E%3Ccircle cx=%2261%22 cy=%2261.5%22 r=%225%22/%3E%3C/g%3E%3C/g%3E%3C/svg%3E"); }
 </style>
 <main class="doc">
@@ -540,7 +566,7 @@ button.btn:disabled { opacity: 0.72; cursor: progress; }
 <header class="capa">
 <div class="capa__marca"><span class="logo logo--48"></span><div><span class="sobre">Briefing de produto e design · protótipo vivo</span><br><span class="forte">Centro Médico Lagomar · CDML</span></div></div>
 <div class="leitura"><h1>O sistema que a clínica <span class="pilulinha p-liga" aria-hidden="true"></span> escolheria <span class="pilulinha p-selo" aria-hidden="true"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Paga</span> de novo</h1>
-<p>O visual da Salte, o fluxo de trabalho da VidaCor e o motor financeiro que o CDML já tem. O protótipo abaixo é clicável: navegue pelas dez telas, baixe uma guia, envie um recurso de glosa, pergunte em português. Dados fictícios. Nada foi alterado no sistema.</p></div>
+<p>O visual da Salte, o fluxo de trabalho da VidaCor e o motor financeiro que o CDML já tem. O protótipo abaixo é clicável: navegue pelas dez telas, clique nos números e nos selos para abrir o detalhe, baixe uma guia, envie um recurso de glosa, pergunte em português. Dados fictícios. Nada foi alterado no sistema.</p></div>
 <div class="capa__acoes"><button class="btn btn--g" type="button" id="p-tour">Ver a apresentação guiada</button><button class="btn btn--g btn--vidro" type="button" id="p-abrir-busca">Buscar ou perguntar <kbd>Ctrl K</kbd></button></div>
 <div class="capa__dados"><span>13 de novembro de 2026</span><span>Estado: proposta, aguarda a sua aprovação</span></div>
 <nav class="indice" aria-label="Seções"><a href="#partida">As três fontes</a><a href="#sistema">Design system</a><a href="#movimento">Movimento ao vivo</a><a href="#telas">As dez telas</a><a href="#mapa">Mapa de funções</a><a href="#decisoes">Decisões suas</a><a href="#lentes">Quatro lentes e ondas</a></nav>
@@ -760,6 +786,19 @@ button.btn:disabled { opacity: 0.72; cursor: progress; }
 </div>
 </div>
 
+<div class="bloco"><h3>Pop-outs: o detalhe no lugar</h3>
+<p class="apoio">No protótipo do topo da página, tudo o que está nesta tabela abre. O pop-out nasce do ponto clicado, só um fica aberto por vez, fecha com Esc ou com um clique fora, e o foco volta para onde estava. Ação que não tem volta nunca fica em pop-out: essa pede confirmação em janela.</p>
+<div class="rolagem"><table class="plano"><thead><tr><th>Onde</th><th>Abre com</th><th>O que mostra</th></tr></thead><tbody>
+<tr><td>Número de topo</td><td>Clique no indicador</td><td>De onde vem o número, linha a linha, e a porta para a lista</td></tr>
+<tr><td>Linha de convênio</td><td>Clique na linha, no Início</td><td>A receber, vencido, prazo real e combinado, com as ações</td></tr>
+<tr><td>Selo de pendência</td><td>Clique no selo da guia</td><td>O que falta, o campo para resolver ali mesmo e o botão que grava</td></tr>
+<tr><td>Etapa do recurso</td><td>Clique na barra de passos</td><td>As quatro etapas e de quem é a vez</td></tr>
+<tr><td>Filtro de convênio e mês</td><td>Clique no botão</td><td>As opções com a contagem antes do clique</td></tr>
+<tr><td>Sino</td><td>Clique no topo</td><td>Os avisos que pedem ação, cada um com a sua porta</td></tr>
+<tr><td>Botão de mais</td><td>Clique no trilho</td><td>Os lançamentos mais usados, com atalho de teclado</td></tr>
+<tr><td>Interrogação</td><td>Clique no topo de cada tela</td><td>Para que a tela serve e o significado dos termos dela</td></tr>
+<tr><td>Conta e clínica</td><td>Clique no nome</td><td>Perfil, segundo fator, densidade, tamanho do texto, homologação</td></tr>
+</tbody></table></div></div>
 <div class="bloco"><h3>Componentes</h3><p class="apoio">Feitos com os mesmos estilos das telas abaixo. Cartão em destaque, resumo em frase e os seis últimos são novos.</p></div>
 
 <div class="grade grade--larga">
@@ -1218,7 +1257,7 @@ button.btn:disabled { opacity: 0.72; cursor: progress; }
   }
   function ir(k, rotulo) {
     if (!TELAS[k]) { brinde('<b>' + (rotulo || 'Esta tela') + '</b> ainda não foi desenhada neste protótipo.'); return false; }
-    fecharPaleta();
+    fecharPaleta(); fecharPop();
     if (k === atual) return true;
     if (document.startViewTransition && !calmo) document.startViewTransition(function () { mostrar(k); }); else mostrar(k);
     return true;
@@ -1406,9 +1445,145 @@ button.btn:disabled { opacity: 0.72; cursor: progress; }
   });
   document.addEventListener('keydown', function (e) {
     if ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K')) { e.preventDefault(); if (pal.hidden) abrirPaleta(); else fecharPaleta(); }
-    else if (e.key === 'Escape') { if (!pal.hidden) fecharPaleta(); parar(); }
+    else if (e.key === 'Escape') { var anc = popAncora; if (popAtual) { fecharPop(); if (anc && anc.focus) anc.focus(); } if (!pal.hidden) fecharPaleta(); parar(); }
   });
   var bBusca = document.getElementById('p-abrir-busca'); if (bBusca) bBusca.addEventListener('click', function () { proto.scrollIntoView({ block: 'start', behavior: calmo ? 'auto' : 'smooth' }); abrirPaleta(); });
+
+  // ---------- pop-outs ----------
+  var popAtual = null, popAncora = null;
+  function fecharPop() { if (!popAtual) return; popAtual.remove(); if (popAncora && popAncora.removeAttribute) popAncora.removeAttribute('aria-expanded'); popAtual = null; popAncora = null; }
+  function pop(anc, html, larg, depois) {
+    if (popAncora === anc) { fecharPop(); return; }
+    fecharPop();
+    var W = larg || 320, el = document.createElement('div');
+    el.className = 'flutua popout pop'; el.setAttribute('role', 'dialog'); el.style.width = W + 'px';
+    el.innerHTML = '<div class="cartao__corpo">' + html + '</div>'; palco.appendChild(el);
+    var s = escala(), pr = palco.getBoundingClientRect(), r = anc.getBoundingClientRect();
+    var ax = (r.left - pr.left) / s, ay = (r.top - pr.top) / s, aw = r.width / s, ah = r.height / s, H = el.offsetHeight, PH = palco.offsetHeight, x, y, baixo = true;
+    if (ax < 300 && aw < 260) { x = ax + aw + 8; y = Math.max(8, Math.min(ay, PH - H - 8)); el.style.transformOrigin = '0 ' + Math.max(0, ay - y + ah / 2) + 'px'; }
+    else {
+      x = ax + W <= 1352 ? ax : ax + aw - W; x = Math.max(8, Math.min(x, 1352 - W));
+      baixo = ay + ah + 8 + H < PH - 8 || ay - H - 8 < 0; y = baixo ? ay + ah + 8 : ay - H - 8;
+      el.style.transformOrigin = Math.max(0, Math.min(W, ax + aw / 2 - x)) + 'px ' + (baixo ? 0 : H) + 'px';
+    }
+    el.style.left = x + 'px'; el.style.top = y + 'px';
+    popAtual = el; popAncora = anc; if (anc.setAttribute) anc.setAttribute('aria-expanded', 'true');
+    $$('[data-vai]', el).forEach(function (b) { b.addEventListener('click', function () { var k = b.getAttribute('data-vai'); fecharPop(); ir(k, b.textContent.trim()); }); });
+    $$('[data-fecha]', el).forEach(function (b) { b.addEventListener('click', fecharPop); });
+    if (depois) depois(el);
+    var foco = el.querySelector('input, button'); if (foco) { try { foco.focus({ preventScroll: true }); } catch (e) {} }
+  }
+  function linhas(a) { return '<div class="somas">' + a.map(function (l) { return '<div><span class="suave">' + l[0] + '</span><span class="' + (l[2] || '') + '">' + l[1] + '</span></div>'; }).join('') + '</div>'; }
+  function botoes(a) { return '<div class="linha pop__acoes">' + a.map(function (b, i) { return '<button type="button" class="btn btn--p' + (i ? '' : ' btn--principal') + '" ' + (b[1] ? 'data-vai="' + b[1] + '"' : 'data-fecha') + '>' + b[0] + '</button>'; }).join('') + '</div>'; }
+  function ops(a) { return a.map(function (o) { return '<button type="button" class="op" ' + (o[1] ? 'data-vai="' + o[1] + '"' : 'data-nada') + '><span class="cresce">' + o[0] + '</span>' + (o[2] ? '<kbd>' + o[2] + '</kbd>' : '') + '</button>'; }).join(''); }
+  function cab(t, s, selo) { return '<div class="linha linha--entre linha--topo"><div><h6>' + t + '</h6>' + (s ? '<span class="suave">' + s + '</span>' : '') + '</div>' + (selo || '') + '</div>'; }
+
+  var KPI = {
+    'Vencido': [['Vitalis, há 47 dias', 'R$ 14.206,10', 't-erro'], ['Plano Sereno, há 12 dias', 'R$ 9.712,30', 't-erro'], ['Total vencido', 'R$ 23.918,40', 'forte'], 'O prazo conta da baixa da guia mais os dias combinados com o convênio.', ['Ver por convênio', 'indicadores']],
+    'Entrou em novembro': [['Convênios', 'R$ 29.684,30'], ['Particular', 'R$ 32.158,05'], ['Total até dia 13', 'R$ 61.842,35', 'forte'], 'Só conta o que já caiu no banco e foi conciliado.', ['Abrir o financeiro', 'financeiro']],
+    'Saldo em contas': [['Conta corrente', 'R$ 71.906,47'], ['Conta de recebimentos', 'R$ 24.448,35'], ['Total', 'R$ 96.354,82', 'forte'], 'Saldo do último extrato importado, de 12/11.', ['Abrir o financeiro', 'financeiro']],
+    'Glosa em recurso': [['Para agir', '5 guias'], ['Aguardando o convênio', '4 guias'], ['Vencem em até 5 dias', '4 guias', 't-erro'], 'Glosa é o que o convênio se recusou a pagar. Recorrer é pedir a revisão.', ['Abrir glosas', 'glosas']],
+    'Sem baixa': [['Prontas para baixar', '3 guias'], ['Com pendência', '2 guias', 't-atencao'], ['Rascunho', '1 guia'], 'Baixar é registrar aqui o número que o portal do convênio gerou.', null],
+    'Prazo de envio': [['Vence hoje', '1 guia', 't-erro'], ['Vence até sexta', '2 guias', 't-atencao'], null, 'Cada convênio dá um prazo depois do atendimento. Guia fora do prazo é glosada inteira.', null],
+    'Prazo vencendo': [['Otávio Rezende Lima', '3 dias', 't-erro'], ['Sérgio Antunes Braga', '4 dias', 't-erro'], ['Marta Coelho Dias', '5 dias', 't-erro'], 'O prazo de recurso vem do contrato com cada convênio.', null],
+    'Entradas': [['Convênios', 'R$ 29.684,30'], ['Particular', 'R$ 32.158,05'], ['Total', 'R$ 61.842,35', 'forte'], 'Dinheiro que caiu no banco em novembro, já conciliado.', null],
+    'Saídas': [['Folha e repasses', 'R$ 27.399,86'], ['Aluguel e contas fixas', 'R$ 9.846,20'], ['Fornecedores e outros', 'R$ 7.671,74'], 'Contas pagas em novembro, por data de pagamento.', null],
+    'Resultado': [['Entradas', 'R$ 61.842,35'], ['Saídas', '− R$ 44.917,80'], ['Resultado', 'R$ 16.924,55', 'forte'], 'Parcial: o mês ainda não fechou.', null],
+    'Bloqueadas': [['Senha vencida', '2 guias'], ['Procedimento diferente', '1 guia'], ['Número repetido', '1 guia'], 'Guia bloqueada não entra em lote até ser corrigida.', ['Abrir as guias', 'guias']],
+    'Glosado': [['Sem senha de autorização', '4 guias'], ['Fora do prazo de envio', '2 guias'], ['Cobrança em duplicidade', '1 guia'], 'O prazo para recorrer destas vai até 12/12.', ['Abrir glosas', 'glosas']],
+    'Prazo real de pagamento': [['Costa Verde', '29 dias', 't-ok'], ['Aurora Saúde', '34 dias'], ['Vitalis', '41 dias', 't-erro'], 'Média medida da baixa da guia ao crédito no banco, nos últimos 90 dias.', null]
+  };
+  var AJUDA = {
+    inicio: ['Mostra quanto os convênios devem e o que espera por você hoje.', [['A receber', 'Guias já baixadas que o convênio ainda não pagou.'], ['Precisa de você', 'A fila do que trava dinheiro. Cada item some quando é resolvido.']]],
+    guias: ['Cada atendimento de convênio vira uma guia. Aqui você confere e dá baixa.', [['Baixa', 'Registrar o número que o portal do convênio gerou.'], ['Prazo de envio', 'Dias que o convênio dá depois do atendimento.']]],
+    auditoria: ['Confere as guias pelas regras de cada convênio antes de montar o lote.', [['Lote', 'O arquivo com as guias de um convênio, enviado pelo portal.'], ['Bloqueia', 'A guia não entra no lote até ser corrigida.']]],
+    demonstrativos: ['Mostra, guia por guia, o que o convênio pagou.', [['Demonstrativo', 'O arquivo de pagamento que o convênio envia.'], ['Paga a menor', 'O convênio pagou menos do que foi apresentado.']]],
+    glosas: ['A fila do que o convênio não pagou, com o prazo para recorrer.', [['Glosa', 'Valor que o convênio se recusou a pagar.'], ['Recurso', 'O pedido de revisão, com justificativa e documentos.']]],
+    financeiro: ['O dinheiro do mês: o que entrou, o que saiu e o que sobrou.', [['Conciliado', 'Lançamento que bate com uma linha do extrato do banco.'], ['Resultado', 'Entradas menos saídas no período.']]],
+    caixa: ['Recebe do paciente particular e fecha o caixa do dia.', [['Sangria', 'Retirada de dinheiro da gaveta, com registro.'], ['Suprimento', 'Entrada de troco na gaveta.']]],
+    repasses: ['Calcula quanto cada profissional recebe pela regra cadastrada.', [['Repasse', 'A parte do profissional sobre o que a clínica recebeu.'], ['Fechar', 'Trava o cálculo e gera a conta a pagar.']]],
+    indicadores: ['Os números para decidir: prazo real, glosa e meta.', [['Prazo real', 'Dias entre a baixa da guia e o crédito no banco.'], ['Combinado', 'O prazo que está no cadastro do convênio.']]],
+    configuracao: ['O roteiro para a clínica começar a usar o sistema.', [['Vigência', 'A data a partir da qual um preço vale.'], ['Recusada', 'Linha da planilha que não entra, com o motivo.']]]
+  };
+  var PEND = {
+    'Falta a senha': ['A Vitalis exige senha de autorização para este exame. Peça no portal e informe aqui.', 'Senha de autorização', 'Salvar a senha'],
+    'Carteirinha vencida': ['A carteirinha do cadastro venceu em 31/10. Confira a nova validade com a paciente.', 'Nova validade', 'Salvar a validade'],
+    'Rascunho': ['A guia está completa, mas ainda não foi marcada como pronta.', null, 'Marcar como pronta']
+  };
+  function convDe(tr, guias) { return (guias ? tr.children[1] : tr.children[0]).querySelector('small').textContent; }
+
+  function tentarPop(t) {
+    var el, tl = $('.tela[data-tela="' + atual + '"]');
+    if ((el = t.closest('.ajuda'))) {
+      var a = AJUDA[atual];
+      pop(el, cab(TELAS[atual], 'Para que serve esta tela') + '<p class="pop__p">' + a[0] + '</p>' + linhas(a[1].map(function (x) { return ['<b class="forte t-texto">' + x[0] + '</b>', x[1]]; })).replace('class="somas"', 'class="somas somas--glossario"') + '<div class="linha pop__acoes"><button type="button" class="btn btn--p" id="pop-tour">Ver a apresentação guiada</button></div>', 360,
+        function (p) { p.querySelector('#pop-tour').addEventListener('click', function () { fecharPop(); tour(); }); });
+      return true;
+    }
+    if ((el = t.closest('.btn--icone'))) {
+      pop(el, cab('Avisos', '3 pedem ação') + ops([['<b>Recurso de glosa vence em 3 dias</b><small>Otávio Rezende Lima, Vitalis, R$ 186,90</small>', 'glosas'], ['<b>3 guias perdem o prazo de envio na sexta</b><small>Aurora Saúde, R$ 445,80</small>', 'guias'], ['<b>Caixa de ontem ainda aberto</b><small>Falta conferir o dinheiro contado</small>', 'caixa']]), 360);
+      return true;
+    }
+    if ((el = t.closest('.mais'))) {
+      pop(el, cab('Novo lançamento') + ops([['Nova guia de convênio', 'guias', 'G'], ['Receber de paciente particular', 'caixa', 'R'], ['Importar demonstrativo', 'demonstrativos', 'D'], ['Lançar conta a pagar', 'pagar', 'P'], ['Importar extrato do banco', 'conciliacao', 'E']]), 320);
+      return true;
+    }
+    if ((el = t.closest('.nav__pe'))) {
+      var nome = el.querySelector('b').textContent, perfil = el.querySelector(':scope > div span').textContent;
+      pop(el, cab(nome, perfil, '<span class="selo selo--ok">Segundo fator ativo</span>') + '<div class="linha linha--entre"><span>Densidade</span><span class="seg seg--p"><span class="on">Confortável</span><span>Compacta</span></span></div><div class="linha linha--entre"><span>Tamanho do texto</span><span class="seg seg--p"><span class="on">100%</span><span>115%</span><span>130%</span></span></div>' + ops([['Minha conta e senha', 'conta'], ['Atalhos de teclado', 'atalhos', '?'], ['Sair', 'sair']]), 336);
+      return true;
+    }
+    if ((el = t.closest('.nav__clinica'))) {
+      pop(el, cab('Centro Médico Lagomar', 'Produção, dados reais da clínica', '<span class="selo selo--ok">Em uso</span>') + ops([['<b>Homologação</b><small>Clínica fictícia, para treinar e testar</small>', 'homologacao']]), 336);
+      return true;
+    }
+    if ((el = t.closest('.btn')) && /^(Novembro 2026|Outubro de 2026|1ª quinzena de novembro)$/.test(el.textContent.trim())) {
+      var mm = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'], at = /Outubro/.test(el.textContent) ? 9 : 10;
+      pop(el, cab('2026', 'Escolha o mês') + '<div class="meses">' + mm.map(function (m, i) { return '<button type="button" class="btn btn--p' + (i === at ? ' btn--principal' : '') + (i > 10 ? ' btn--inativo' : '') + '" data-m="' + i + '">' + m + '</button>'; }).join('') + '</div>', 304,
+        function (p) { $$('[data-m]', p).forEach(function (b) { b.addEventListener('click', function () { fecharPop(); if (parseInt(b.getAttribute('data-m'), 10) !== at) brinde('Neste protótipo só <b>' + mm[at].toLowerCase() + '</b> tem dados.'); }); }); });
+      return true;
+    }
+    if ((el = t.closest('.btn')) && (atual === 'guias' || atual === 'glosas') && el.querySelector('svg') && el.closest('.filtros, .topo')) {
+      if (!/convênios$|Saúde$|Vitalis|Verde|Sereno|Médica/.test(el.textContent.trim())) return false;
+      var g = atual === 'guias', trs = $$('tbody tr', tl), conta = {};
+      trs.forEach(function (tr) { var c = convDe(tr, g); conta[c] = (conta[c] || 0) + 1; });
+      pop(el, cab('Convênio') + '<button type="button" class="op" data-c=""><span class="cresce">Todos os convênios</span><kbd>' + trs.length + '</kbd></button>' + Object.keys(conta).sort().map(function (c) { return '<button type="button" class="op" data-c="' + c + '"><span class="cresce">' + c + '</span><kbd>' + conta[c] + '</kbd></button>'; }).join(''), 288,
+        function (p) { $$('[data-c]', p).forEach(function (b) { b.addEventListener('click', function () { var c = b.getAttribute('data-c'); trs.forEach(function (tr) { tr.hidden = !!c && convDe(tr, g) !== c; }); el.lastChild.nodeValue = c || 'Todos os convênios'; fecharPop(); var pr = trs.filter(function (tr) { return !tr.hidden; })[0]; if (pr) (g ? selecionar : selGlosa)(pr); }); }); });
+      return true;
+    }
+    if ((el = t.closest('.tela[data-tela="guias"] tbody .selo')) && PEND[el.textContent]) {
+      var tr = el.closest('tr'), pd = PEND[el.textContent]; selecionar(tr);
+      pop(tr.querySelector('.selo'), cab(el.textContent, tr.children[0].querySelector('b').textContent) + '<p class="pop__p">' + pd[0] + '</p>' + (pd[1] ? '<div class="campo"><label for="pop-campo">' + pd[1] + '</label><input class="cx" id="pop-campo" autocomplete="off"></div>' : '') + '<div class="linha pop__acoes"><button type="button" class="btn btn--p btn--principal" id="pop-ok">' + pd[2] + '</button><button type="button" class="btn btn--p" data-fecha>Agora não</button></div>', 336,
+        function (p) {
+          p.querySelector('#pop-ok').addEventListener('click', function () {
+            var c = p.querySelector('#pop-campo'); if (c && !c.value.trim()) { c.value = pd[1] === 'Nova validade' ? '12/2028' : 'VT-55 0182'; }
+            fecharPop(); tr.querySelector('.selo').outerHTML = '<span class="selo selo--info">Pronta para baixar</span>'; selecionar(tr); pulso(tr.querySelector('.selo'));
+            brinde('<b>Pendência resolvida.</b> A guia de ' + tr.children[0].querySelector('b').textContent + ' está pronta para baixar.');
+          });
+        });
+      return true;
+    }
+    if ((el = t.closest('.tela[data-tela="glosas"] .passos'))) {
+      var e = etapaDe(el.closest('tr')); selGlosa(el.closest('tr'));
+      pop(el, cab('Etapa do recurso', ETAPAS[e]) + linhas([['1. Glosa recebida', 'vem do demonstrativo'], ['2. Recurso em preparo', 'faturamento'], ['3. Enviado ao convênio', 'faturamento, pelo portal'], ['4. Resposta do convênio', 'revertida ou mantida']].map(function (l, i) { return [l[0], l[1], i === e ? 'forte' : 'suave']; })), 336);
+      return true;
+    }
+    if ((el = t.closest('.tela[data-tela="inicio"] tbody tr:not(.soma)'))) {
+      var c = el.children, venc = /R\$/.test(c[3].textContent);
+      pop(c[4].querySelector('.selo'), cab(c[0].textContent.replace(/^[A-Z]{2}/, ''), c[1].textContent + ' guias baixadas', c[4].innerHTML) + linhas([['A receber', c[2].textContent, 'forte'], ['Vencido', venc ? c[3].textContent : 'nada', venc ? 't-erro' : ''], ['Paga, em média, em', c[4].textContent], ['Combinado no cadastro', c[5].textContent]]) + botoes([['Ver as guias', 'guias'], ['Ver indicadores', 'indicadores']]), 336);
+      return true;
+    }
+    if ((el = t.closest('.kpi'))) {
+      var k = KPI[el.firstElementChild.textContent]; if (!k) return false;
+      pop(el, cab(el.firstElementChild.textContent, 'De onde vem este número') + linhas(k.slice(0, 3).filter(Boolean)) + '<p class="pop__p suave">' + k[3] + '</p>' + (k[4] && k[4][1] !== atual ? botoes([k[4]]) : ''), 336);
+      return true;
+    }
+    return false;
+  }
+  $$('.tela').forEach(function (tl) {
+    var ac = tl.querySelector('.topo__acoes'); if (ac) { var a = document.createElement('span'); a.className = 'btn ajuda'; a.setAttribute('role', 'button'); a.setAttribute('tabindex', '0'); a.setAttribute('aria-label', 'Para que serve esta tela'); a.textContent = '?'; ac.insertBefore(a, ac.firstChild); }
+    $$('.kpi', tl).forEach(function (k) { if (KPI[k.firstElementChild.textContent]) { k.classList.add('tem-pop'); k.setAttribute('role', 'button'); k.setAttribute('tabindex', '0'); } });
+  });
 
   // ---------- cliques ----------
   var FILA = { Baixar: 'guias', Recorrer: 'glosas', Fechar: 'caixa', 'Ver por convênio': 'indicadores', 'Abrir nas guias': 'guias', 'Ver glosas e recursos': 'glosas', 'Abrir o caixa do dia': 'caixa', Lastro: 'demonstrativos', 'Atualizar os prazos': 'indicadores' };
@@ -1417,7 +1592,9 @@ button.btn:disabled { opacity: 0.72; cursor: progress; }
     var t = e.target, el;
     if (t === veu) return fecharPaleta();
     if ((el = t.closest('.paleta__item'))) return escolher(parseInt(el.getAttribute('data-n'), 10));
-    if (t.closest('#p-paleta') || t.closest('#p-brindes')) return;
+    if (t.closest('#p-paleta') || t.closest('#p-brindes') || t.closest('.pop')) return;
+    if (tentarPop(t)) return;
+    fecharPop();
     if (t.closest('[data-paleta]')) return abrirPaleta();
     if ((el = t.closest('[data-ir]'))) return ir(el.getAttribute('data-ir'), el.textContent.replace(/\d+$/, '').trim());
     if ((el = t.closest('.seg span'))) { $$('span', el.parentNode).forEach(function (s) { s.classList.toggle('on', s === el); }); return; }
@@ -1432,7 +1609,7 @@ button.btn:disabled { opacity: 0.72; cursor: progress; }
     if ((el = t.closest('.tela[data-tela="guias"] tbody tr'))) return selecionar(el);
     if ((el = t.closest('.tela[data-tela="glosas"] tbody tr'))) return selGlosa(el);
   });
-  palco.addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.target.matches('[data-ir], [data-paleta]')) e.target.click(); });
+  palco.addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.target.matches('[data-ir], [data-paleta], .ajuda, .tem-pop')) e.target.click(); });
   palco.addEventListener('pointermove', function (e) {
     var h = e.target.closest && e.target.closest('.heroi'); if (!h) return;
     var r = h.getBoundingClientRect(); h.style.setProperty('--mx', ((e.clientX - r.left) / r.width * 100) + '%'); h.style.setProperty('--my', ((e.clientY - r.top) / r.height * 100) + '%');
@@ -1452,7 +1629,7 @@ button.btn:disabled { opacity: 0.72; cursor: progress; }
   }
   function parar() {
     if (!rodando) return;
-    rodada++; rodando = false; cur.hidden = true; leg.hidden = true; dica(null);
+    rodada++; rodando = false; cur.hidden = true; leg.hidden = true; dica(null); fecharPop();
     if (bTour) bTour.textContent = 'Ver a apresentação guiada';
   }
   async function tour() {
@@ -1465,6 +1642,8 @@ button.btn:disabled { opacity: 0.72; cursor: progress; }
       fecharPaleta(); mostrar('inicio'); cur.style.transform = '';
       dizer('A gestora abre o sistema e vê quanto os convênios devem e o que espera por ela.');
       await espera(700); vivo(); await cursorPara($('.heroi__valor', tela())); await espera(1500); vivo();
+      dizer('Cada número abre o seu detalhe no lugar, sem trocar de tela.');
+      await clicar($$('.tela[data-tela="inicio"] tbody tr')[1].children[4]); await espera(2400); vivo(); fecharPop();
       dizer('Ela pergunta em português, sem procurar em menu.');
       await clicar($('[data-paleta]', tela()));
       var frase = 'quanto a vitalis me deve?';
