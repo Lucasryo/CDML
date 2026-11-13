@@ -62,6 +62,7 @@ internal static partial class ValidadorTiss
         };
 
         XmlReader? leitor = null;
+        var raizConferida = false;
         configuracao.ValidationEventHandler += (_, e) =>
         {
             var campo = caminho.Count > 0 ? caminho[^1] : null;
@@ -76,6 +77,19 @@ internal static partial class ValidadorTiss
                 {
                     if (leitor.NodeType == XmlNodeType.Element)
                     {
+                        if (!raizConferida)
+                        {
+                            raizConferida = true;
+                            if (leitor.LocalName != "mensagemTISS" || leitor.NamespaceURI != Namespace)
+                            {
+                                var linha = (IXmlLineInfo)leitor;
+                                falhas.Clear();
+                                falhas.Add(new FalhaTiss(linha.LineNumber, linha.LinePosition, leitor.LocalName,
+                                    "Este arquivo não é uma mensagem TISS (a primeira tag deveria ser mensagemTISS, no namespace da ANS)."));
+                                break;
+                            }
+                        }
+
                         var nome = leitor.LocalName;
                         if (nome is "guiaConsulta" or "guiaSP-SADT" or "relacaoGuias" or "guiasDoLote" or "detalhesGuia" or "procedimentoExecutado")
                         {
