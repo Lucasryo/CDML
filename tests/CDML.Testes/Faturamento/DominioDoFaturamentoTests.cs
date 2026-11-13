@@ -36,11 +36,11 @@ public class DominioDoFaturamentoTests
     public void Preco_novo_fecha_o_anterior_e_vigencia_decide_o_valor()
     {
         var antigo = PrecoDeProcedimento.Criar(Guid.NewGuid(), "40304361", "Exame", 80m, new DateOnly(2026, 1, 1), Ana, Agora);
-        antigo.EncerrarAntesDe(new DateOnly(2026, 11, 10));
+        antigo.EncerrarAntesDe(new DateOnly(2026, 11, 10), Ana, Agora);
         antigo.VigenteAte.Should().Be(new DateOnly(2026, 11, 9));
         antigo.VigenteEm(new DateOnly(2026, 11, 9)).Should().BeTrue();
         antigo.VigenteEm(new DateOnly(2026, 11, 10)).Should().BeFalse();
-        var antes = () => antigo.EncerrarAntesDe(new DateOnly(2026, 1, 1));
+        var antes = () => antigo.EncerrarAntesDe(new DateOnly(2026, 1, 1), Ana, Agora);
         antes.Should().Throw<RegraVioladaException>();
     }
 

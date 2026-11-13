@@ -36,6 +36,7 @@ internal sealed class MapeamentoDoPrecoDeProcedimento : IEntityTypeConfiguration
         b.Property(p => p.CodigoTabela).HasMaxLength(2).IsRequired();
         b.Property(p => p.Descricao).HasMaxLength(150).IsRequired();
         b.Property(p => p.CriadoPorNome).HasMaxLength(200).IsRequired();
+        b.Property(p => p.EncerradoPorNome).HasMaxLength(200);
         b.HasOne<ConvenioDeFaturamento>().WithMany().HasForeignKey(p => p.ConvenioId).OnDelete(DeleteBehavior.Restrict);
 
         // Um preço por procedimento e início de vigência no convênio.

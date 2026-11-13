@@ -173,7 +173,7 @@ public sealed class ConsultasDoFaturamento(IDadosDoFinanceiro dados, IUsuarioAtu
         foreach (var p in precos)
         {
             tabela.Add(new LinhaDaTabela(p.Id, p.CodigoTuss, p.CodigoTabela, p.Descricao, p.Valor, p.VigenteDe, p.VigenteAte, p.VigenteEm(hoje),
-                await ServicoDeConvenios.PrecoUsadoAsync(Dados, p, ct).ConfigureAwait(false)));
+                await ServicoDeConvenios.PrecoUsadoAsync(Dados, p, ct).ConfigureAwait(false), p.CriadoPorNome, p.CriadoEm, p.EncerradoPorNome, p.EncerradoEm));
         }
 
         return new DetalheDoConvenio(item, tabela);

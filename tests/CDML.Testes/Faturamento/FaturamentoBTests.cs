@@ -79,4 +79,24 @@ public class FaturamentoBTests
         (await guias.ConferirNumeroDoPortalAsync(primeira, "P-1")).Should().BeNull("o próprio número da guia não conta como repetido");
         (await a.Servico<IConsultasDoFaturamento>().ObterGuiaAsync(segunda))!.NumeroNoPortal.Should().BeNull("conferir não grava");
     }
+
+    [FatoComBanco]
+    public async Task Historico_de_preco_traz_quem_incluiu_e_quem_encerrou()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        a.Usuario.Entrar("Outra Gestora", UsuarioFalso.TodasAsPermissoes);
+        (await a.Servico<IServicoDeConvenios>().IncluirPrecoAsync(new NovoPreco(c.Convenio, Exame, "Exame fictício", 95m, new DateOnly(2026, 11, 5)))).Sucesso.Should().BeTrue();
+
+        var tabela = (await a.Servico<IConsultasDoFaturamento>().ObterConvenioAsync(c.Convenio))!.Tabela.Where(t => t.CodigoTuss == Exame).ToList();
+        var novo = tabela.Single(t => t.VigenteAte is null);
+        novo.IncluidoPor.Should().Be("Outra Gestora");
+        novo.IncluidoEm.Should().NotBeNull();
+        novo.EncerradoPor.Should().BeNull();
+        var antigo = tabela.Single(t => t.VigenteAte is not null);
+        antigo.IncluidoPor.Should().Be("Renata Gestora");
+        antigo.EncerradoPor.Should().Be("Outra Gestora", "o preço novo fechou a vigência do antigo");
+        antigo.EncerradoEm.Should().NotBeNull();
+        antigo.VigenteAte.Should().Be(new DateOnly(2026, 11, 4));
+    }
 }

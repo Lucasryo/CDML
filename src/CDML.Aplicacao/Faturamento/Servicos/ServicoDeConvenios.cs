@@ -93,7 +93,7 @@ public sealed class ServicoDeConvenios(IDadosDoFinanceiro dados, IUsuarioAtual u
             var abertos = await Dados.ListarAsync(Dados.Consultar<PrecoDeProcedimento>().Where(p => p.ConvenioId == c.Id && p.CodigoTuss == codigo && (p.VigenteAte == null || p.VigenteAte >= preco.VigenteDe)), ct).ConfigureAwait(false);
             foreach (var anterior in abertos)
             {
-                anterior.EncerrarAntesDe(novo.VigenteDe);
+                anterior.EncerrarAntesDe(novo.VigenteDe, Autor, Agora);
             }
 
             Dados.Adicionar(novo);
@@ -124,7 +124,7 @@ public sealed class ServicoDeConvenios(IDadosDoFinanceiro dados, IUsuarioAtual u
         ExecutarAsync(PermissoesDoFaturamento.Configurar, async () =>
         {
             var p = await ObterAsync(Dados.Consultar<PrecoDeProcedimento>().Where(x => x.Id == precoId), "Preço não encontrado.", null, ct).ConfigureAwait(false);
-            p.Encerrar(ultimoDia);
+            p.Encerrar(ultimoDia, Autor, Agora);
             Auditar("preco.encerrado", nameof(ConvenioDeFaturamento), p.ConvenioId, $"Preço de {p.CodigoTuss} vale até {ultimoDia:dd/MM/yyyy}");
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
         }, ct);

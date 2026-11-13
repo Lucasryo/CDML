@@ -273,7 +273,9 @@ public sealed record ItemDeConvenio(
 
 /// <summary>Uma linha da tabela de preço (vigentes e histórico).</summary>
 /// <param name="Usado">Alguma guia usou este preço (então não se exclui; encerra-se).</param>
-public sealed record LinhaDaTabela(Guid PrecoId, string CodigoTuss, string CodigoTabela, string Descricao, decimal Valor, DateOnly VigenteDe, DateOnly? VigenteAte, bool VigenteHoje, bool Usado);
+/// <param name="IncluidoPor">Quem incluiu o preço, e quando (<paramref name="IncluidoEm"/>).</param>
+/// <param name="EncerradoPor">Quem fechou a vigência (preço novo ou encerramento à mão), e quando (<paramref name="EncerradoEm"/>).</param>
+public sealed record LinhaDaTabela(Guid PrecoId, string CodigoTuss, string CodigoTabela, string Descricao, decimal Valor, DateOnly VigenteDe, DateOnly? VigenteAte, bool VigenteHoje, bool Usado, string? IncluidoPor = null, DateTimeOffset? IncluidoEm = null, string? EncerradoPor = null, DateTimeOffset? EncerradoEm = null);
 
 public sealed record DetalheDoConvenio(ItemDeConvenio Convenio, IReadOnlyList<LinhaDaTabela> Tabela);
 
