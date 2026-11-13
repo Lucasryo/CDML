@@ -12,26 +12,39 @@ namespace CDML.Aplicacao.Faturamento.Servicos;
 /// </summary>
 internal static class ConferenciaCompleta
 {
-    public static async Task<ConferenciaDaGuia> ConferirAsync(IDadosDoFinanceiro dados, Guia guia, ConvenioDeFaturamento convenio, DateOnly hoje, CancellationToken ct)
+    /// <summary>Aplica à guia (rascunho ou pronta) os preços da tabela vigente na data do atendimento.</summary>
+    public static async Task PrecificarAsync(IDadosDoFinanceiro dados, Guia guia, CancellationToken ct)
     {
         var codigos = guia.Itens.Select(i => i.CodigoTuss).Distinct().ToList();
         var data = guia.DataDoAtendimento;
         var precos = await dados.ListarAsync(dados.Ler<PrecoDeProcedimento>().Where(p => p.ConvenioId == guia.ConvenioId && codigos.Contains(p.CodigoTuss)
             && p.VigenteDe <= data && (p.VigenteAte == null || p.VigenteAte >= data)), ct).ConfigureAwait(false);
-
-        var antes = guia.Itens.Select(i => (i.CodigoTuss, i.ValorUnitario)).ToList();
         guia.AplicarPrecos(codigo => precos.Where(p => p.CodigoTuss == codigo).OrderByDescending(p => p.VigenteDe)
             .Select(p => ((decimal Valor, string Descricao, string CodigoTabela)?)(p.Valor, p.Descricao, p.CodigoTabela)).FirstOrDefault());
+    }
+
+    public static async Task<ConferenciaDaGuia> ConferirAsync(IDadosDoFinanceiro dados, Guia guia, ConvenioDeFaturamento convenio, DateOnly hoje, CancellationToken ct)
+    {
+        var codigos = guia.Itens.Select(i => i.CodigoTuss).Distinct().ToList();
+        var antes = guia.Itens.Select(i => (i.CodigoTuss, i.ValorUnitario)).ToList();
+        await PrecificarAsync(dados, guia, ct).ConfigureAwait(false);
 
         var avisos = new List<AvisoDaGuia>();
-        for (var i = 0; i < guia.Itens.Count && i < antes.Count; i++)
+        if (guia.AvisoDePreco is { } aviso)
         {
-            var (codigo, valorAntes) = antes[i];
-            var agora = guia.Itens[i].ValorUnitario;
-            if (valorAntes is { } va && agora is { } vn && va != vn)
+            avisos.Add(new AvisoDaGuia(CodigosDeAviso.PrecoAlterado, aviso));
+        }
+        else
+        {
+            for (var i = 0; i < guia.Itens.Count && i < antes.Count; i++)
             {
-                avisos.Add(new AvisoDaGuia(CodigosDeAviso.PrecoAlterado,
-                    $"o preço de {codigo} mudou na tabela de {Dinheiro.Formatar(va)} para {Dinheiro.Formatar(vn)}: confira o valor e marque como pronta de novo"));
+                var (codigo, valorAntes) = antes[i];
+                var agora = guia.Itens[i].ValorUnitario;
+                if (valorAntes is { } va && agora is { } vn && va != vn)
+                {
+                    avisos.Add(new AvisoDaGuia(CodigosDeAviso.PrecoAlterado,
+                        $"o preço de {codigo} mudou na tabela de {Dinheiro.Formatar(va)} para {Dinheiro.Formatar(vn)}: confira o valor e marque como pronta de novo"));
+                }
             }
         }
 

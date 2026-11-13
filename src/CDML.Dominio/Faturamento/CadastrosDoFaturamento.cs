@@ -1,0 +1,156 @@
+using CDML.Dominio.Financeiro;
+
+namespace CDML.Dominio.Faturamento;
+
+/// <summary>
+/// A carteirinha de um paciente num convênio, com validade. A nova guia vem preenchida por aqui
+/// (regra de UX 3); carteirinha trocada se desativa e a nova se cadastra, sem apagar a antiga.
+/// </summary>
+public sealed class CarteirinhaDoPaciente
+{
+    private CarteirinhaDoPaciente()
+    {
+        Numero = string.Empty;
+        CriadaPorNome = string.Empty;
+    }
+
+    public Guid Id { get; private set; }
+
+    /// <summary>A contraparte do tipo Paciente.</summary>
+    public Guid PacienteId { get; private set; }
+
+    public Guid ConvenioId { get; private set; }
+
+    /// <summary>numeroCarteira no TISS (até 20).</summary>
+    public string Numero { get; private set; }
+
+    public DateOnly? Validade { get; private set; }
+
+    public bool Ativa { get; private set; }
+
+    public DateTimeOffset CriadaEm { get; private set; }
+
+    public string CriadaPorNome { get; private set; }
+
+    public static CarteirinhaDoPaciente Criar(Guid pacienteId, Guid convenioId, string numero, DateOnly? validade, Autor autor, DateTimeOffset agora)
+    {
+        ArgumentNullException.ThrowIfNull(autor);
+        var c = new CarteirinhaDoPaciente { Id = Guid.NewGuid(), PacienteId = pacienteId, ConvenioId = convenioId, Ativa = true, CriadaEm = agora, CriadaPorNome = autor.Nome };
+        c.Alterar(numero, validade);
+        return c;
+    }
+
+    public void Alterar(string numero, DateOnly? validade)
+    {
+        var n = (numero ?? string.Empty).Trim();
+        if (n.Length == 0)
+        {
+            throw new RegraVioladaException("Informe o número da carteirinha.", "numero");
+        }
+
+        if (n.Length > 20)
+        {
+            throw new RegraVioladaException("O número da carteirinha tem até 20 caracteres (TISS).", "numero");
+        }
+
+        Numero = n;
+        Validade = validade;
+    }
+
+    public void Desativar() => Ativa = false;
+
+    public void Ativar() => Ativa = true;
+}
+
+/// <summary>
+/// Profissional da clínica com o que a guia pede: conselho, número, UF, CBO e especialidade. Pode estar
+/// ligado à contraparte do tipo Profissional (para o repasse); a guia copia os dados no atendimento.
+/// </summary>
+public sealed class ProfissionalDaClinica
+{
+    private ProfissionalDaClinica()
+    {
+        Nome = string.Empty;
+        Conselho = string.Empty;
+        NumeroNoConselho = string.Empty;
+        UfDoConselho = string.Empty;
+        Cbo = string.Empty;
+    }
+
+    public Guid Id { get; private set; }
+
+    public string Nome { get; private set; }
+
+    /// <summary>Sigla do conselho (CRM, CRP, CREFITO…); conferida na tabela 26 do TISS.</summary>
+    public string Conselho { get; private set; }
+
+    public string NumeroNoConselho { get; private set; }
+
+    /// <summary>Sigla da UF do conselho; conferida na tabela 59.</summary>
+    public string UfDoConselho { get; private set; }
+
+    /// <summary>CBO de 6 números (tabela 24).</summary>
+    public string Cbo { get; private set; }
+
+    public string? Especialidade { get; private set; }
+
+    public Guid? ContraparteId { get; private set; }
+
+    public bool Ativo { get; private set; }
+
+    public DateTimeOffset CriadoEm { get; private set; }
+
+    public static ProfissionalDaClinica Criar(string nome, string conselho, string numero, string uf, string cbo, string? especialidade, Guid? contraparteId, DateTimeOffset agora)
+    {
+        var p = new ProfissionalDaClinica { Id = Guid.NewGuid(), Ativo = true, CriadoEm = agora };
+        p.Alterar(nome, conselho, numero, uf, cbo, especialidade, contraparteId);
+        return p;
+    }
+
+    public void Alterar(string nome, string conselho, string numero, string uf, string cbo, string? especialidade, Guid? contraparteId)
+    {
+        var n = (nome ?? string.Empty).Trim();
+        if (n.Length == 0 || n.Length > 70)
+        {
+            throw new RegraVioladaException("Informe o nome do profissional (até 70 caracteres, como vai na guia).", "nome");
+        }
+
+        var c = (conselho ?? string.Empty).Trim().ToUpperInvariant();
+        if (!TabelasTiss.Conselhos.ContainsKey(c))
+        {
+            throw new RegraVioladaException("Conselho fora da tabela do TISS: use a sigla (CRM, CRP, CREFITO, COREN…).", "conselho");
+        }
+
+        var num = (numero ?? string.Empty).Trim();
+        if (num.Length == 0 || num.Length > 15)
+        {
+            throw new RegraVioladaException("Informe o número no conselho (até 15 caracteres).", "numeroNoConselho");
+        }
+
+        var u = (uf ?? string.Empty).Trim().ToUpperInvariant();
+        if (!TabelasTiss.Ufs.ContainsKey(u))
+        {
+            throw new RegraVioladaException("UF do conselho inválida: use a sigla do estado (SP, RJ…).", "uf");
+        }
+
+        var cb = (cbo ?? string.Empty).Trim();
+        if (cb.Length != 6 || !cb.All(char.IsAsciiDigit))
+        {
+            throw new RegraVioladaException("O CBO tem 6 números.", "cbo");
+        }
+
+        Nome = n;
+        Conselho = c;
+        NumeroNoConselho = num;
+        UfDoConselho = u;
+        Cbo = cb;
+        Especialidade = string.IsNullOrWhiteSpace(especialidade) ? null : especialidade.Trim();
+        ContraparteId = contraparteId;
+    }
+
+    public ProfissionalDaGuia ParaGuia() => new(Nome, Conselho, NumeroNoConselho, UfDoConselho, Cbo, ContraparteId);
+
+    public void Desativar() => Ativo = false;
+
+    public void Ativar() => Ativo = true;
+}

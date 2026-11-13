@@ -14,6 +14,7 @@ public static class RegistroDoFaturamento
         servicos.AddScoped<IServicoDeConvenios, ServicoDeConvenios>();
         servicos.AddScoped<IServicoDeGuias, ServicoDeGuias>();
         servicos.AddScoped<IConsultasDoFaturamento, ConsultasDoFaturamento>();
+        servicos.AddScoped<IServicoDeCadastrosDoFaturamento, ServicoDeCadastrosDoFaturamento>();
         return servicos;
     }
 }

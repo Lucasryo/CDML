@@ -53,6 +53,69 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                 });
 
             migrationBuilder.CreateTable(
+                name: "ProfissionaisDaClinica",
+                schema: "cdml",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uuid", nullable: false),
+                    Nome = table.Column<string>(type: "character varying(70)", maxLength: 70, nullable: false),
+                    Conselho = table.Column<string>(type: "character varying(10)", maxLength: 10, nullable: false),
+                    NumeroNoConselho = table.Column<string>(type: "character varying(15)", maxLength: 15, nullable: false),
+                    UfDoConselho = table.Column<string>(type: "character varying(2)", maxLength: 2, nullable: false),
+                    Cbo = table.Column<string>(type: "character varying(6)", maxLength: 6, nullable: false),
+                    Especialidade = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: true),
+                    ContraparteId = table.Column<Guid>(type: "uuid", nullable: true),
+                    Ativo = table.Column<bool>(type: "boolean", nullable: false),
+                    CriadoEm = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    xmin = table.Column<uint>(type: "xid", rowVersion: true, nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_ProfissionaisDaClinica", x => x.Id);
+                    table.ForeignKey(
+                        name: "FK_ProfissionaisDaClinica_Contrapartes_ContraparteId",
+                        column: x => x.ContraparteId,
+                        principalSchema: "cdml",
+                        principalTable: "Contrapartes",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Restrict);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "CarteirinhasDosPacientes",
+                schema: "cdml",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uuid", nullable: false),
+                    PacienteId = table.Column<Guid>(type: "uuid", nullable: false),
+                    ConvenioId = table.Column<Guid>(type: "uuid", nullable: false),
+                    Numero = table.Column<string>(type: "character varying(20)", maxLength: 20, nullable: false),
+                    Validade = table.Column<DateOnly>(type: "date", nullable: true),
+                    Ativa = table.Column<bool>(type: "boolean", nullable: false),
+                    CriadaEm = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    CriadaPorNome = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: false),
+                    xmin = table.Column<uint>(type: "xid", rowVersion: true, nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_CarteirinhasDosPacientes", x => x.Id);
+                    table.ForeignKey(
+                        name: "FK_CarteirinhasDosPacientes_Contrapartes_PacienteId",
+                        column: x => x.PacienteId,
+                        principalSchema: "cdml",
+                        principalTable: "Contrapartes",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Restrict);
+                    table.ForeignKey(
+                        name: "FK_CarteirinhasDosPacientes_ConveniosDeFaturamento_ConvenioId",
+                        column: x => x.ConvenioId,
+                        principalSchema: "cdml",
+                        principalTable: "ConveniosDeFaturamento",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Restrict);
+                });
+
+            migrationBuilder.CreateTable(
                 name: "Guias",
                 schema: "cdml",
                 columns: table => new
@@ -86,6 +149,7 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                     Observacao = table.Column<string>(type: "character varying(500)", maxLength: 500, nullable: true),
                     Situacao = table.Column<int>(type: "integer", nullable: false),
                     NumeroNoPortal = table.Column<string>(type: "character varying(20)", maxLength: 20, nullable: true),
+                    AvisoDePreco = table.Column<string>(type: "character varying(300)", maxLength: 300, nullable: true),
                     BaixadaEm = table.Column<DateOnly>(type: "date", nullable: true),
                     BaixadaPorNome = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: true),
                     TituloId = table.Column<Guid>(type: "uuid", nullable: true),
@@ -135,6 +199,8 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                     VigenteAte = table.Column<DateOnly>(type: "date", nullable: true),
                     CriadoEm = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     CriadoPorNome = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: false),
+                    EncerradoEm = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
+                    EncerradoPorNome = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: true),
                     xmin = table.Column<uint>(type: "xid", rowVersion: true, nullable: false)
                 },
                 constraints: table =>
@@ -174,6 +240,19 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                         principalColumn: "Id",
                         onDelete: ReferentialAction.Cascade);
                 });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_CarteirinhasDosPacientes_ConvenioId",
+                schema: "cdml",
+                table: "CarteirinhasDosPacientes",
+                column: "ConvenioId");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_CarteirinhasDosPacientes_PacienteId_ConvenioId_Numero",
+                schema: "cdml",
+                table: "CarteirinhasDosPacientes",
+                columns: new[] { "PacienteId", "ConvenioId", "Numero" },
+                unique: true);
 
             migrationBuilder.CreateIndex(
                 name: "IX_ConveniosDeFaturamento_CategoriaDeReceitaId",
@@ -233,17 +312,38 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                 table: "PrecosDeProcedimento",
                 columns: new[] { "ConvenioId", "CodigoTuss", "VigenteDe" },
                 unique: true);
+
+            migrationBuilder.CreateIndex(
+                name: "IX_ProfissionaisDaClinica_Conselho_NumeroNoConselho_UfDoConsel~",
+                schema: "cdml",
+                table: "ProfissionaisDaClinica",
+                columns: new[] { "Conselho", "NumeroNoConselho", "UfDoConselho" },
+                unique: true);
+
+            migrationBuilder.CreateIndex(
+                name: "IX_ProfissionaisDaClinica_ContraparteId",
+                schema: "cdml",
+                table: "ProfissionaisDaClinica",
+                column: "ContraparteId");
         }
 
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.DropTable(
+                name: "CarteirinhasDosPacientes",
+                schema: "cdml");
+
+            migrationBuilder.DropTable(
                 name: "ItensDaGuia",
                 schema: "cdml");
 
             migrationBuilder.DropTable(
                 name: "PrecosDeProcedimento",
+                schema: "cdml");
+
+            migrationBuilder.DropTable(
+                name: "ProfissionaisDaClinica",
                 schema: "cdml");
 
             migrationBuilder.DropTable(

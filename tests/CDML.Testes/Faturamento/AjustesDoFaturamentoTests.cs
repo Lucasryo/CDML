@@ -77,9 +77,12 @@ public class AjustesDoFaturamentoTests
         var detalhe = await a.Servico<IConsultasDoFaturamento>().ObterGuiaAsync(pronta);
         detalhe!.Avisos.Should().Contain(x => x.Codigo == CodigosDeAviso.PrecoAlterado);
 
+        guias[rascunho].Itens.Single().ValorUnitario.Should().Be(95m, "o rascunho já foi precificado na criação e passa ao preço novo na hora");
         var doRascunho = (await a.Servico<IServicoDeGuias>().ConferirAsync(rascunho)).Valor!;
-        doRascunho.Valor.Should().Be(95m, "rascunho pega o preço novo na conferência");
-        doRascunho.Avisos.Should().NotContain(x => x.Codigo == CodigosDeAviso.PrecoAlterado, "ele nunca tinha sido conferido");
+        doRascunho.Valor.Should().Be(95m);
+        doRascunho.Avisos.Should().Contain(x => x.Codigo == CodigosDeAviso.PrecoAlterado, "o rascunho tinha R$ 80,00 e passou a R$ 95,00");
+        var lista = await a.Servico<IConsultasDoFaturamento>().ListarGuiasAsync(new FiltroDeGuias(SituacaoDaGuia.Rascunho));
+        lista.Pagina.Itens.Single(l => l.GuiaId == rascunho).Valor.Should().Be(95m, "a lista lê o valor gravado, sem conferir");
         (await a.Servico<IServicoDeGuias>().MarcarProntaAsync(pronta)).Valor!.Valor.Should().Be(95m);
         (await a.Servico<IServicoDeGuias>().ConferirAsync(pronta)).Valor!.Avisos.Should().NotContain(x => x.Codigo == CodigosDeAviso.PrecoAlterado, "depois de marcar pronta, o valor está conferido");
     }
@@ -129,5 +132,21 @@ public class AjustesDoFaturamentoTests
 
         (await a.Servico<IServicoDeGuias>().CancelarAsync(primeira, "lançada em duplicidade")).Sucesso.Should().BeTrue();
         (await a.Servico<IConsultasDoFaturamento>().ObterGuiaAsync(segunda))!.Avisos.Should().BeNullOrEmpty("a pronta não tem conferência pendente, e a repetida foi cancelada");
+    }
+
+    [FatoComBanco]
+    public async Task Rascunho_ja_nasce_com_o_preco_da_tabela_e_a_leitura_traz_o_valor_sem_conferir()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        var guia = (await a.Servico<IServicoDeGuias>().CriarAsync(Dados(c, TipoDeGuia.SpSadt, new DateOnly(2026, 11, 6), Exame))).Valor;
+
+        var lista = await a.Servico<IConsultasDoFaturamento>().ListarGuiasAsync(new FiltroDeGuias(SituacaoDaGuia.Rascunho));
+        lista.Pagina.Itens.Single().Valor.Should().Be(80m);
+        lista.ValorDoFiltro.Should().Be(80m);
+        (await a.Servico<IConsultasDoFaturamento>().TotaisPorSituacaoAsync(new FiltroDeGuias())).Single(t => t.Situacao == SituacaoDaGuia.Rascunho).Valor.Should().Be(80m);
+
+        (await a.Servico<IServicoDeGuias>().EditarAsync(guia, Dados(c, TipoDeGuia.Consulta, new DateOnly(2026, 11, 6), Consulta))).Sucesso.Should().BeTrue();
+        (await a.Servico<IConsultasDoFaturamento>().ListarGuiasAsync(new FiltroDeGuias(SituacaoDaGuia.Rascunho))).Pagina.Itens.Single().Valor.Should().Be(150m, "editar precifica de novo");
     }
 }
