@@ -48,6 +48,13 @@ public sealed class DadosDoFinanceiroEf(BancoCdml banco) : IDadosDoFinanceiro
         {
             throw new GravacaoConcorrenteException("Duas gravações se cruzaram no banco.", e);
         }
+        // O Npgsql marca deadlock e falha de serialização como transitórios, e a estratégia de execução do EF (sem
+        // repetição) os entrega EMBRULHADOS numa InvalidOperationException. Sem este caso, a nova tentativa de quem
+        // chama nunca acontecia (deadlock visto no CI em Recorrencia_gera_sem_duplicar_e_alterar_so_afeta_o_futuro).
+        catch (InvalidOperationException e) when (e.InnerException is DbUpdateException { InnerException: PostgresException { SqlState: PostgresErrorCodes.DeadlockDetected or PostgresErrorCodes.SerializationFailure } })
+        {
+            throw new GravacaoConcorrenteException("Duas gravações se cruzaram no banco.", e);
+        }
         catch (DbUpdateException e) when (e.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } pg)
         {
             throw new RegistroRepetidoException("Registro repetido.", pg.ConstraintName, e);
