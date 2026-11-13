@@ -115,7 +115,8 @@
             <a class="estado-v5" data-entra href="faturamento/guias?situacao=rascunho&pendencia=1" data-chip-faturamento="pendencia">
                 <span class="estado-v5__icone estado-v5__icone--vencido"><Icone Nome="atencao" /></span>
                 <span class="estado-v5__texto"><span class="estado-v5__rotulo"><strong>Rascunhos com pendência</strong> · @p.ComPendencia.Detalhe</span>
-                    <Valor Quantia="p.ComPendencia.Valor" Tamanho="cartao" Contar="true" Chave="faturamento-pendencia" /></span>
+                    @if (p.ComPendencia.Valor > 0) {<Valor Quantia="p.ComPendencia.Valor" Tamanho="cartao" Contar="true" Chave="faturamento-pendencia" />}
+                    else {<span class="t-24">@Formato.Quantos(p.ComPendencia.Guias, "guia", "guias")</span>}</span>
             </a>
             <a class="estado-v5" data-entra href="faturamento/guias?prazo=vencido" data-chip-faturamento="prazo">
                 <span class="estado-v5__icone estado-v5__icone--vencido"><Icone Nome="relogio" /></span>
@@ -156,8 +157,9 @@
                             <span class="linha-guia__iniciais" data-origem="convenio" aria-hidden="true">@Iniciais(g.Paciente)</span>
                             <span class="hoje-v5__texto"><span class="forte">@g.Paciente</span>
                                 <span class="t-12 suave">@g.Convenio · @(g.Tipo == TipoDeGuia.Consulta ? "Consulta" : "SP/SADT") · Nº @g.Numero@(g.Pendencias > 1 ? $" · {Formato.Quantos(g.Pendencias, "pendência", "pendências")}" : "")</span>
-                                <span class="linha-guia__aviso hoje-faturamento__pendencia" title="@g.PrimeiraPendencia">@g.PrimeiraPendencia</span></span>
-                            <span class="hoje-v5__valor"><Valor Quantia="g.Valor" Tamanho="medio" /></span>
+                                <span class="linha-guia__aviso hoje-faturamento__pendencia" title="@Maiuscula(g.PrimeiraPendencia)">@Maiuscula(g.PrimeiraPendencia)</span></span>
+                            @* rascunho ainda não tem valor: o serviço aplica os preços ao conferir; sem valor, "—" *@
+                            <span class="hoje-v5__valor">@if (g.Valor > 0) {<Valor Quantia="g.Valor" Tamanho="medio" />} else {<span class="suave" title="O valor sai da tabela de preços ao marcar pronta">—</span>}</span>
                             <Botao Tipo="@(k == 0 ? "principal" : "secundario")" Compacto="true" Href="@($"faturamento/guias?guia={g.GuiaId}")" data-acao="resolver">Resolver</Botao>
                         </li>
                     }
@@ -207,6 +209,9 @@
     private static string Num(double v) => v.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
 
     private static string DataCurta(DateOnly d) => $"{d.ToString("ddd", Formato.PtBr).TrimEnd('.')}, {d:dd/MM}";
+
+    /// <summary>O texto da pendência é o do serviço; na tela, com a primeira letra em maiúscula (ux-texto-f1).</summary>
+    private static string Maiuscula(string texto) => texto.Length == 0 ? texto : char.ToUpper(texto[0], Formato.PtBr) + texto[1..];
 
     private static string Iniciais(string nome)
     {

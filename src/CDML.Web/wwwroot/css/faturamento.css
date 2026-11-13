@@ -221,3 +221,8 @@ a.cartao-convenio:focus-visible { outline: var(--traco-2) solid var(--cor-foco);
 .barra-ciclo__ponto { width: var(--esp-8); height: var(--esp-8); border-radius: var(--raio-pilula); box-shadow: 0 0 0 var(--traco-1) var(--cor-superficie); }
 a.estado-v5 { color: inherit; text-decoration: none; }
 .hoje-faturamento__pendencia { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.historico-preco__nota { white-space: normal; max-width: var(--larg-320); }
+@media (max-width: 1279px) {
+  /* 1024: as duas ações da linha (Novo preço, Histórico) uma embaixo da outra, para nenhuma sumir da tabela */
+  .tabela-precos .col-acao > .linha { flex-direction: column; align-items: flex-end; gap: var(--esp-4); }
+}

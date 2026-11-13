@@ -128,7 +128,7 @@ else
                                     var historico = $"hist-{l.Atual.CodigoTuss}";
                                     <tr data-preco="@l.Atual.CodigoTuss">
                                         <td class="num suave">@l.Atual.CodigoTuss</td>
-                                        <td><span class="linha linha--quebra g-8"><span class="forte">@l.Atual.Descricao</span>
+                                        <td class="quebra"><span class="linha linha--quebra g-8"><span class="forte">@l.Atual.Descricao</span>
                                             @if (ExigeAutorizacao(c, l.Atual.CodigoTuss)) {<span class="chip" data-tom="neutro">exige autorização</span>}
                                             @if (l.Proximo is { } p) {<span class="chip" data-prazo="perto" data-proximo-preco>@Formato.Dinheiro(p.Valor) a partir de @Formato.Data(p.VigenteDe)</span>}</span></td>
                                         <td class="num forte">@(l.Atual.VigenteHoje ? Formato.Dinheiro(l.Atual.Valor) : "—")</td>
