@@ -299,8 +299,7 @@ public sealed class GuiasDaPrevia(BancoDasGuiasDaPrevia b, IRelogio relogio) : I
     public Task<ResultadoDaAcao> MarcarProntaAsync(Guid guiaId, CancellationToken ct = default) => Fazer(guiaId, g =>
     {
         var pendencias = b.Pendencias(g);
-        if (pendencias.Count > 0) return ResultadoDaAcao.Recusado($"Ainda falta: {pendencias[0]}");
-        g.MarcarPronta(pendencias);
+        g.MarcarPronta(pendencias);   // com pendência, o domínio recusa com "Falta resolver: …" (o mesmo texto do motor)
         b.Evento(g, relogio.Agora, $"Guia {g.Numero} conferida e pronta para baixar: {BancoDasGuiasDaPrevia.Formato(g.Valor)}");
         return ResultadoDaAcao.Feito("Guia pronta para baixar.", g.Id);
     });

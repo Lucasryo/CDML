@@ -174,8 +174,7 @@ public sealed class GuiasSobreOMotor(
     {
         var r = await servico.MarcarProntaAsync(guiaId, ct);
         if (r.Sucesso) return ResultadoDaAcao.Feito("Guia pronta para baixar.", guiaId);
-        var pendencias = r.Valor?.Pendencias ?? [];
-        return ResultadoDaAcao.Recusado(pendencias.Count > 0 ? $"Ainda falta: {pendencias[0]}" : r.Mensagem ?? "A guia não ficou pronta.");
+        return ResultadoDaAcao.Recusado(r.Mensagem ?? "A guia não ficou pronta.");
     }
 
     public async Task<ResultadoDaAcao> RegistrarPagamentoAsync(Guid guiaId, decimal valorPago, DateOnly data, CancellationToken ct = default) =>
