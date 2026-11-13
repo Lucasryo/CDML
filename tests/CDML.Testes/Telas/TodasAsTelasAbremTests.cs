@@ -58,14 +58,16 @@ public class TodasAsTelasAbremTests
 
     /// <summary>
     /// A tela pode redesenhar sozinha entre achar o botão e clicá-lo (contagem, pop-out que termina de carregar, Painel
-    /// que relê): o manipulador antigo some. Acha o botão de novo e tenta até três vezes; botão que sumiu de vez não é erro.
+    /// que relê): o manipulador antigo some. Por isso achar e clicar acontecem juntos, dentro da fila do renderizador, onde
+    /// nenhum redesenho entra no meio (a saída que o bUnit recomenda). Se ainda assim o manipulador sumir, acha de novo e
+    /// tenta até cinco vezes; botão que sumiu de vez não é erro.
     /// </summary>
     private static void Clicar(IRenderedFragment tela, Func<IElement?> achar)
     {
         for (var tentativa = 1; ; tentativa++)
         {
-            try { achar()?.Click(); return; }
-            catch (Bunit.Rendering.UnknownEventHandlerIdException) when (tentativa < 3) { Assentar(tela); }
+            try { tela.InvokeAsync(() => achar()?.Click()).GetAwaiter().GetResult(); return; }
+            catch (Bunit.Rendering.UnknownEventHandlerIdException) when (tentativa < 5) { Assentar(tela); }
         }
     }
 
