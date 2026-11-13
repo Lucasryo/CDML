@@ -41,25 +41,6 @@
     }
   });
 
-  function contar(el) {
-    var dur = tempo('--mov-dado');
-    if (!el || !dur) return;
-    var alvo = parseFloat(el.getAttribute('data-conta'));
-    var inteiro = el.querySelector('.valor__int');
-    var cent = el.querySelector('.valor__cent');
-    if (!inteiro || isNaN(alvo)) return;
-    var t0 = performance.now();
-    function passo(t) {
-      var p = Math.min(1, (t - t0) / dur);
-      var v = alvo * (1 - Math.pow(1 - p, 4));
-      var s = v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).split(',');
-      inteiro.textContent = s[0];
-      if (cent) cent.textContent = ',' + s[1];
-      if (p < 1) requestAnimationFrame(passo);
-    }
-    requestAnimationFrame(passo);
-  }
-
   window.cdml = {
     iniciar: function (ref) {
       moldura = ref;
@@ -71,7 +52,6 @@
       document.cookie = 'cdml-tema=' + tema + '; path=/; max-age=31536000; samesite=lax';
       return tema;
     },
-    contar: contar,
     baixar: function (nome, tipo, base64) {
       var bytes = Uint8Array.from(atob(base64), function (c) { return c.charCodeAt(0); });
       var url = URL.createObjectURL(new Blob([bytes], { type: tipo }));

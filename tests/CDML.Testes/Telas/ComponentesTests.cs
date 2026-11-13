@@ -113,4 +113,27 @@ public class ComponentesTests : ContextoDasTelas
         falha.Find("div").ClassList.Should().Contain("falha");
         falha.Find("[role=alert]").TextContent.Should().Contain("Nenhum lançamento foi alterado").And.Contain("12/11/2026 às 09:41");
     }
+
+    [Fact]
+    public void Valor_que_conta_chama_a_camada_de_movimento_com_chave_na_primeira_vez_e_sem_chave_depois_de_mudar()
+    {
+        var v = RenderComponent<Valor>(p => p.Add(x => x.Quantia, 1234.56m).Add(x => x.Contar, true).Add(x => x.Chave, "painel-recebido"));
+        v.Find(".valor__int").TextContent.Should().Be("1.234", "o servidor já escreve o valor final");
+
+        var primeira = JSInterop.Invocations.Where(i => i.Identifier == "cdmlMovimento.contar").ToList();
+        primeira.Should().ContainSingle();
+        primeira[0].Arguments.Skip(1).Should().Equal(0d, 1234.56d, "valor:painel-recebido");
+
+        v.SetParametersAndRender(p => p.Add(x => x.Quantia, 1500m));
+        var depois = JSInterop.Invocations.Where(i => i.Identifier == "cdmlMovimento.contar").ToList();
+        depois.Should().HaveCount(2);
+        depois[1].Arguments.Skip(1).Should().Equal(1234.56d, 1500d);
+    }
+
+    [Fact]
+    public void Valor_que_nao_conta_nao_chama_a_camada()
+    {
+        RenderComponent<Valor>(p => p.Add(x => x.Quantia, 10m));
+        JSInterop.Invocations.Should().NotContain(i => i.Identifier == "cdmlMovimento.contar");
+    }
 }
