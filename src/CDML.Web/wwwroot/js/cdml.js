@@ -36,7 +36,18 @@
     }
   });
 
+  /* Pop-out que não cabe embaixo abre em cima (se couber); nunca sai cortado. No celular o CSS faz dele uma folha. */
+  function posicionarPopout(el) {
+    if (!el) return;
+    el.classList.remove('popout--cima-auto');
+    if (getComputedStyle(el).position === 'fixed') return;
+    var r = el.getBoundingClientRect();
+    var ancora = el.parentElement ? el.parentElement.getBoundingClientRect() : r;
+    if (r.bottom > window.innerHeight && ancora.top > r.height) el.classList.add('popout--cima-auto');
+  }
+
   window.cdml = {
+    posicionarPopout: posicionarPopout,
     iniciar: function (ref) {
       moldura = ref;
       return raiz.getAttribute('data-tema') || 'claro';

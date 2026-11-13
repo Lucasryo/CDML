@@ -22,7 +22,7 @@ from pathlib import Path
 RAIZ = Path(__file__).resolve().parent.parent
 WEB = RAIZ / "src" / "CDML.Web"
 TOKENS = WEB / "wwwroot" / "css" / "tokens.css"
-PONTOS_DE_QUEBRA = {"1439px", "1279px", "1151px"}
+PONTOS_DE_QUEBRA = {"1439px", "1279px", "1151px", "599px"}  # 599: celular (folha que sobe de baixo, blazor.md)
 MEDIDA = re.compile(r"(?<![\w#.-])-?\d*\.?\d+(px|rem|em|pt|ms|s|vw|vh|ch)\b")
 COR = re.compile(r"#[0-9a-fA-F]{3,8}\b|\b(rgb|rgba|hsl|hsla)\(|cubic-bezier\(")
 ESTILO_DADO = re.compile(r"^\s*(--[a-z0-9-]+:\s*(-?\d+(\.\d+)?%?|var\(--[a-z0-9-]+\)|\d+)\s*;?\s*)+$")

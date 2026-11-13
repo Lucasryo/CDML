@@ -34,7 +34,11 @@
         if (Aberto && !_animado)
         {
             _animado = true;
-            try { await JS.InvokeVoidAsync("cdmlMovimento.abrirPopout", _el, Lado.StartsWith("cima", StringComparison.Ordinal) ? "bottom left" : "top left"); }
+            try
+            {
+                await JS.InvokeVoidAsync("cdml.posicionarPopout", _el);   // abre em cima quando falta espaço embaixo
+                await JS.InvokeVoidAsync("cdmlMovimento.abrirPopout", _el, Lado.StartsWith("cima", StringComparison.Ordinal) ? "bottom left" : "top left");
+            }
             catch (JSDisconnectedException) { }
             catch (JSException) { }
             catch (InvalidOperationException) { }

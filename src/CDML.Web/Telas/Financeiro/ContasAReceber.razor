@@ -146,22 +146,13 @@ else
                                 <label class="so-leitor" for="r-valor">Valor</label>
                                 <input id="r-valor" class="@CampoFrase("Valor", valor is > 0)" inputmode="decimal" value="@_valorTexto" @oninput="e => _valorTexto = e.Value?.ToString()" data-foco aria-invalid="@(_resultado?.Erro("Valor") is not null ? "true" : null)" />
                                 <span>de @PrimeiroNome(t.Devedor) por</span>
-                                <label class="so-leitor" for="r-forma">Forma</label>
-                                <select id="r-forma" class="@CampoFrase("Forma", _forma is not null)" @bind="_forma">
-                                    <option value="">forma?</option>
-                                    @foreach (var f in Rotulos.Formas) {<option value="@f.Valor">@f.Rotulo</option>}
-                                </select>
+                                <MenuDeChip Id="r-forma" Rotulo="Forma" Opcoes="Rotulos.Formas" Valor="@_forma" ValorChanged="v => _forma = v" Vazio="forma?" Erro="@(_resultado?.Erro("Forma") is not null)" />
                                 <span>na</span>
-                                <label class="so-leitor" for="r-conta">Conta</label>
-                                <select id="r-conta" class="@CampoFrase("ContaFinanceiraId", _conta is not null)" @bind="_conta">
-                                    <option value="">conta?</option>
-                                    @foreach (var c in _contas) {<option value="@c.Valor">@c.Rotulo</option>}
-                                </select>
+                                <MenuDeChip Id="r-conta" Rotulo="Conta" Opcoes="_contas" Valor="@_conta" ValorChanged="v => _conta = v" Vazio="conta?" Erro="@(_resultado?.Erro("ContaFinanceiraId") is not null)" />
                                 <span>em</span>
-                                <label class="so-leitor" for="r-data">Data</label>
-                                <select id="r-data" class="@CampoFrase("Data", true)" value="@_data.ToString("yyyy-MM-dd")" @onchange="TrocarDataAsync">
-                                    @foreach (var (d, rotulo) in DiasRecentes()) {<option value="@d.ToString("yyyy-MM-dd")" selected="@(d == _data)">@rotulo</option>}
-                                </select>
+                                <MenuDeChip @ref="_menuData" Id="r-data" Rotulo="Data" Opcoes="OpcoesDeData()" Valor="@ValorDaData" ValorChanged="EscolherDataAsync" ManterAbertoEm="escolher">
+                                    <Rodape>@if (_escolhendoData) {<Calendario Valor="_data" Maximo="Relogio.Hoje" ValorChanged="DataDoCalendarioAsync" Rotulo="Data do recebimento" />}</Rodape>
+                                </MenuDeChip>
                             </fieldset>
                             <p class="t-12 suave" data-ultima-vez>@(_ultima is { } u ? $"Forma e conta como na última vez · {Formato.DataCurta(u.Em)}" : "Primeiro recebimento deste devedor: escolha a forma e a conta.")</p>
                             @foreach (var erro in (_resultado?.Erros ?? new Dictionary<string, string>()).Values) {<p class="erro-msg" role="alert"><Icone Nome="erro" /><span>@erro</span></p>}
@@ -375,11 +366,6 @@ else
         _novoVencimento = _restoSugerido?.Vencimento;
     }
 
-    private async Task TrocarDataAsync(ChangeEventArgs e)
-    {
-        if (DateOnly.TryParse(e.Value?.ToString(), out var d)) { _data = d; await SugerirRestoAsync(); }
-    }
-
     private void FecharReceber() { _receber = null; _resultado = null; }
 
     private async Task RegistrarAsync(TituloAReceber t)
@@ -400,15 +386,34 @@ else
         _deslizar = true;
     }
 
-    /// <summary>Hoje, ontem e os 5 dias antes (pt-BR); data futura não entra. Outra data: pelo recibo, depois.</summary>
-    private IEnumerable<(DateOnly, string)> DiasRecentes()
+    private MenuDeChip? _menuData;
+    private bool _escolhendoData;
+
+    /// <summary>"hoje", "ontem" e "escolher data" (o calendário do componente); a data escolhida aparece como opção própria.</summary>
+    private IReadOnlyList<Opcao> OpcoesDeData()
     {
         var hoje = Relogio.Hoje;
-        for (var k = 0; k < 7; k++)
-        {
-            var d = hoje.AddDays(-k);
-            yield return (d, k switch { 0 => "hoje", 1 => "ontem", _ => $"{d.ToString("ddd", Formato.PtBr).TrimEnd('.')}, {d:dd/MM}" });
-        }
+        var lista = new List<Opcao> { new(hoje.ToString("yyyy-MM-dd"), "hoje"), new(hoje.AddDays(-1).ToString("yyyy-MM-dd"), "ontem") };
+        if (_data < hoje.AddDays(-1)) lista.Add(new(_data.ToString("yyyy-MM-dd"), $"{_data.ToString("ddd", Formato.PtBr).TrimEnd('.')}, {_data:dd/MM}"));
+        lista.Add(new("escolher", "escolher data…"));
+        return lista;
+    }
+
+    private string ValorDaData => _data.ToString("yyyy-MM-dd");
+
+    private async Task EscolherDataAsync(string? v)
+    {
+        if (v == "escolher") { _escolhendoData = true; return; }
+        _escolhendoData = false;
+        if (DateOnly.TryParse(v, out var d)) { _data = d; await SugerirRestoAsync(); }
+    }
+
+    private async Task DataDoCalendarioAsync(DateOnly d)
+    {
+        _data = d;
+        _escolhendoData = false;
+        _menuData?.Fechar();
+        await SugerirRestoAsync();
     }
 
     private string CampoFrase(string campo, bool preenchido) =>

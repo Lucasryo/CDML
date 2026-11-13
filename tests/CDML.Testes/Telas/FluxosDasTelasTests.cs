@@ -55,7 +55,7 @@ public class FluxosDasTelasTests : ContextoDasTelas
 
         t.Find("#r-valor").GetAttribute("value").Should().Be("800,00", "o valor vem com o saldo");
         Contem(t, "[data-ultima-vez]", "como na última vez");
-        t.Find("#r-forma").GetAttribute("value").Should().Be(nameof(FormaDePagamento.Pix));
+        t.Find("#r-forma").TextContent.Should().Contain("Pix", "forma como na última vez");
 
         t.Find("#r-valor").Input("500");
         Contem(t, "[data-resto]", "Resta R$\u00a0300,00");
@@ -65,6 +65,53 @@ public class FluxosDasTelasTests : ContextoDasTelas
         t.Find("[data-acao=confirmar-baixa]").Click();
         Esperar(t, () => t.FindAll("[data-popout-recebimento]").Count == 0);
         Services.GetRequiredService<Notificacoes>().Itens[^1].Texto.Should().StartWith("Recebimento de R$\u00a0500,00 registrado");
+    }
+
+    private static void EscolherNoChip(IRenderedFragment t, string id, string rotulo)
+    {
+        t.Find($"#{id}").Click();
+        Esperar(t, () => t.FindAll($"[id^={id}-op-]").Count > 0);
+        t.FindAll($"[id^={id}-op-]").First(o => o.TextContent.Contains(rotulo, StringComparison.Ordinal)).Click();
+        Esperar(t, () => t.FindAll($"[id^={id}-op-]").Count == 0);
+    }
+
+    [Fact]
+    public void Chip_da_frase_abre_com_Enter_anda_com_as_setas_escolhe_com_Enter_e_fecha_com_Esc()
+    {
+        var t = RenderComponent<ContasAReceber>();
+        ReceberNaLinha(t, "Convênio Fictício A");
+
+        t.Find("#r-forma").KeyDown(new Microsoft.AspNetCore.Components.Web.KeyboardEventArgs { Key = "Enter" });
+        Esperar(t, () => t.FindAll("[role=listbox][aria-label=Forma]").Count == 1);
+        t.Find("[role=listbox][aria-label=Forma]").KeyDown(new Microsoft.AspNetCore.Components.Web.KeyboardEventArgs { Key = "ArrowDown" });
+        t.Find("[role=listbox][aria-label=Forma]").KeyDown(new Microsoft.AspNetCore.Components.Web.KeyboardEventArgs { Key = "Enter" });
+        Esperar(t, () => t.FindAll("[role=listbox][aria-label=Forma]").Count == 0);
+        t.Find("#r-forma").TextContent.Should().Contain(CDML.Web.Telas.Rotulos.Formas[1].Rotulo, "↓ andou uma opção e Enter escolheu");
+
+        t.Find("#r-conta").KeyDown(new Microsoft.AspNetCore.Components.Web.KeyboardEventArgs { Key = "ArrowDown" });
+        Esperar(t, () => t.FindAll("[role=listbox][aria-label=Conta]").Count == 1);
+        t.Find("[role=listbox][aria-label=Conta]").KeyDown(new Microsoft.AspNetCore.Components.Web.KeyboardEventArgs { Key = "Escape" });
+        Esperar(t, () => t.FindAll("[role=listbox][aria-label=Conta]").Count == 0);
+        t.Find("#r-conta").GetAttribute("aria-label").Should().Be("Conta: não escolhido");
+        t.FindAll("[data-popout-recebimento]").Should().ContainSingle("Esc no menu do chip fecha só o menu, não o recebimento");
+    }
+
+    [Fact]
+    public void Data_tem_hoje_ontem_e_escolher_data_no_calendario_do_componente()
+    {
+        var t = RenderComponent<ContasAReceber>();
+        ReceberNaLinha(t, "Convênio Fictício A");
+        t.Find("#r-data").TextContent.Should().Contain("hoje");
+
+        t.Find("#r-data").Click();
+        Esperar(t, () => t.FindAll("[id^=r-data-op-]").Count == 3);
+        t.FindAll("[id^=r-data-op-]").Select(o => o.TextContent).Should().Equal("hoje", "ontem", "escolher data…");
+        t.FindAll("[id^=r-data-op-]")[2].Click();
+        Esperar(t, () => t.FindAll(".calendario [data-dia]").Count > 0);
+        t.FindAll(".calendario [data-dia]").Where(b => b.HasAttribute("disabled")).Should().OnlyContain(b => string.CompareOrdinal(b.GetAttribute("data-dia"), "2026-11-12") > 0, "data futura não entra");
+        t.Find(".calendario [data-dia='2026-11-05']").Click();
+        Esperar(t, () => t.FindAll(".calendario").Count == 0);
+        t.Find("#r-data").TextContent.Should().Contain("05/11");
     }
 
     [Fact]
@@ -80,9 +127,10 @@ public class FluxosDasTelasTests : ContextoDasTelas
 
         t.Find("#r-valor").Input("9.999,00");
         Contem(t, "[data-popout-recebimento]", "Acima do saldo");
-        t.Find("#r-forma").Change(nameof(FormaDePagamento.Pix));
-        var conta = t.Find("#r-conta").QuerySelectorAll("option").Skip(1).First().GetAttribute("value");
-        t.Find("#r-conta").Change(conta);
+        EscolherNoChip(t, "r-forma", "Pix");
+        t.Find("#r-conta").Click();
+        Esperar(t, () => t.FindAll("[id^=r-conta-op-]").Count > 0);
+        t.FindAll("[id^=r-conta-op-]")[0].Click();
         t.Find("[data-acao=confirmar-baixa]").Click();
         Esperar(t, () => t.FindAll("[data-popout-recebimento] [role=alert]").Count > 0);
         Services.GetRequiredService<Notificacoes>().Itens.Should().BeEmpty();
