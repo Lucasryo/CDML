@@ -24,6 +24,10 @@ public class TissTests
 
     private static string Exemplo(string nome, [CallerFilePath] string arquivo = "") => Path.Combine(Path.GetDirectoryName(arquivo)!, "Exemplos", nome);
 
+    /// <summary>Os exemplos do Guia TISS (tools/tiss/exemplos, da branch etapa2/tiss-referencia).</summary>
+    private static string ExemploDoGuiaTiss(string nome, [CallerFilePath] string arquivo = "") =>
+        Path.GetFullPath(Path.Combine(Path.GetDirectoryName(arquivo)!, "..", "..", "..", "..", "tools", "tiss", "exemplos", nome));
+
     private static GuiaConsultaTiss Consulta(string numero, decimal valor = 150m, string? observacao = null) =>
         new(numero, new BeneficiarioTiss("0000000000000011"), Medica, new DateOnly(2026, 11, 10), new ProcedimentoTiss("22", "10101012", "Consulta em consultório"), valor, Observacao: observacao);
 
@@ -130,6 +134,39 @@ public class TissTests
         Gerador.Validar(arquivo).Should().BeEmpty();
     }
 
+    [Theory]
+    [InlineData("guia-consulta.xml")]
+    [InlineData("guia-sp-sadt.xml")]
+    [InlineData("lote-consultas.xml")]
+    public void Exemplos_validos_do_Guia_TISS_passam_no_XSD_e_no_hash(string arquivo)
+    {
+        using var xml = File.OpenRead(ExemploDoGuiaTiss(arquivo));
+
+        var falhas = Gerador.Validar(xml);
+
+        falhas.Should().BeEmpty(string.Join("\n", falhas.Select(f => $"{f.Linha}: {f.Frase} | {f.Detalhe}")));
+    }
+
+    [Fact]
+    public void Exemplo_do_Guia_TISS_com_hash_errado_e_recusado_pelo_hash()
+    {
+        using var xml = File.OpenRead(ExemploDoGuiaTiss(Path.Combine("invalidos", "hash-errado.xml")));
+
+        Gerador.Validar(xml).Should().ContainSingle().Which.Should().Match<FalhaTiss>(f =>
+            f.Campo == "hash" && f.Linha > 0 && f.Frase.StartsWith("O hash do epílogo não confere com o conteúdo", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Exemplo_do_Guia_TISS_com_consulta_e_SP_SADT_no_mesmo_lote_e_recusado_pelo_XSD()
+    {
+        using var xml = File.OpenRead(ExemploDoGuiaTiss(Path.Combine("invalidos", "lote-consulta-e-sp-sadt.xml")));
+
+        var falhas = Gerador.Validar(xml);
+
+        falhas.Should().NotBeEmpty();
+        falhas[0].Frase.Should().Be("Um lote TISS leva um tipo de guia só: a guiaSP-SADT não pode vir junto com as guias de outro tipo deste lote. Separe em lotes diferentes.");
+    }
+
     [Fact]
     public void XML_com_defeito_e_recusado_linha_a_linha_com_a_frase_certa()
     {
@@ -207,7 +244,7 @@ public class TissTests
 
         d.HashConfere.Should().BeFalse();
         d.Guias[1].ValorLiberado.Should().Be(190.00m);
-        d.Falhas.Should().ContainSingle().Which.Frase.Should().StartWith("O hash do arquivo não confere");
+        d.Falhas.Should().ContainSingle().Which.Frase.Should().StartWith("O hash do epílogo não confere com o conteúdo");
     }
 
     [Theory]

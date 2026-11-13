@@ -9,8 +9,8 @@ namespace CDML.Integracoes.Tiss;
 /// Lê o XML TISS de retorno da operadora: demonstrativo de análise de conta (guia a guia e item a item, com as glosas) ou
 /// demonstrativo de pagamento (por data, lote e guia). Tolerante: valida contra os XSD e devolve as falhas, mas lê o que
 /// der, porque a conciliação não pode depender de um arquivo perfeito. Nunca lança exceção por arquivo ruim.
-/// O hash do epílogo é recalculado (conteúdo das tags de cabeçalho e corpo, sem espaço entre tags, MD5 em ISO-8859-1) e
-/// comparado sem diferenciar maiúsculas.
+/// O hash do epílogo é conferido pelo validador (mesma regra do gerador): se não conferir, os valores são lidos mesmo
+/// assim e <see cref="DemonstrativoTissLido.HashConfere"/> vem falso, com a falha.
 /// </summary>
 public sealed class LeitorDeDemonstrativoTiss : ILeitorDeDemonstrativoTiss
 {
@@ -57,12 +57,7 @@ public sealed class LeitorDeDemonstrativoTiss : ILeitorDeDemonstrativoTiss
             falhas.Insert(0, new FalhaTiss(0, 0, "Padrao", $"O arquivo está na versão {versao} do padrão TISS; a conferência foi feita com os esquemas da {ValidadorTiss.Versao}. Os valores foram lidos mesmo assim: confira as diferenças."));
         }
 
-        var hashConfere = ConferirHash(raiz);
-        if (!hashConfere)
-        {
-            falhas.Add(new FalhaTiss(0, 0, "hash", "O hash do arquivo não confere com o conteúdo: o arquivo pode ter sido alterado depois de gerado. Os valores foram lidos; confira com a operadora antes de baixar."));
-        }
-
+        var hashConfere = !falhas.Any(f => f.Campo == "hash"); // o validador já conferiu o hash e disse a frase
         var analises = raiz.Descendants(Ans + "demonstrativoAnaliseConta").ToList();
         var pagamento = raiz.Descendants(Ans + "demonstrativoPagamento").FirstOrDefault();
         try
@@ -191,15 +186,6 @@ public sealed class LeitorDeDemonstrativoTiss : ILeitorDeDemonstrativoTiss
             Texto(cab?.Element(Ans + "registroANS")), Texto(cab?.Element(Ans + "numeroDemonstrativo")),
             Texto(cab?.Element(Ans + "nomeOperadora")), Data(cab?.Element(Ans + "dataEmissao")),
             guias, pagamentos, falhas, hashConfere);
-    }
-
-    private static bool ConferirHash(XElement raiz)
-    {
-        var informado = Texto(raiz.Element(Ans + "epilogo")?.Element(Ans + "hash"));
-        var cabecalho = raiz.Element(Ans + "cabecalho");
-        var corpo = raiz.Element(Ans + "operadoraParaPrestador") ?? raiz.Element(Ans + "prestadorParaOperadora");
-        if (informado is null || cabecalho is null || corpo is null) return false;
-        return string.Equals(GeradorDeLoteTiss.CalcularHash(cabecalho, corpo), informado, StringComparison.OrdinalIgnoreCase);
     }
 
     private static string? Texto(XElement? e) => string.IsNullOrWhiteSpace(e?.Value) ? null : e.Value.Trim();

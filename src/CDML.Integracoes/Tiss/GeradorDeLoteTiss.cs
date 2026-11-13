@@ -71,15 +71,15 @@ public sealed class GeradorDeLoteTiss : IGeradorDeLoteTiss
     public static string CalcularHash(params XElement[] partes)
     {
         ArgumentNullException.ThrowIfNull(partes);
+        XNamespace ds = "http://www.w3.org/2000/09/xmldsig#";
         var conteudo = new StringBuilder();
         foreach (var parte in partes)
         {
-            foreach (var texto in parte.DescendantNodes().OfType<XText>())
+            // Entram os textos das tags sem tags filhas, na ordem do arquivo; ficam de fora a assinatura digital
+            // (ds:Signature, em qualquer nível) e o espaço entre tags (a mesma leitura do tools/tiss/validar.py).
+            foreach (var folha in parte.DescendantsAndSelf().Where(e => !e.HasElements && e.Name.Namespace != ds && !e.Ancestors().Any(a => a.Name == ds + "Signature")))
             {
-                if (!string.IsNullOrWhiteSpace(texto.Value) || texto.Parent?.Elements().Any() == false)
-                {
-                    conteudo.Append(texto.Value);
-                }
+                conteudo.Append(string.Concat(folha.Nodes().OfType<XText>().Select(t => t.Value)));
             }
         }
 

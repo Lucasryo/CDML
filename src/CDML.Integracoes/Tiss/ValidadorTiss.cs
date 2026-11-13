@@ -117,9 +117,38 @@ internal static partial class ValidadorTiss
         {
             falhas.Add(new FalhaTiss(ex.LineNumber, ex.LinePosition, null,
                 "O arquivo não é um XML bem formado (tag aberta sem fechar, caractere inválido ou arquivo cortado). Gere ou baixe o arquivo de novo.", ex.Message));
+            return falhas;
+        }
+
+        if (raizConferida && !falhas.Any(f => f.Frase.StartsWith("Este arquivo não é uma mensagem TISS", StringComparison.Ordinal)) && xml.CanSeek)
+        {
+            xml.Position = 0;
+            if (ConferirHash(xml) is { } falhaDoHash) falhas.Add(falhaDoHash);
         }
 
         return falhas;
+    }
+
+    /// <summary>Recalcula o hash do epílogo (mesma regra do gerador) e compara sem diferenciar maiúsculas. Nulo quando confere.</summary>
+    internal static FalhaTiss? ConferirHash(Stream xml)
+    {
+        var documento = System.Xml.Linq.XDocument.Load(XmlReader.Create(xml, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null }),
+            System.Xml.Linq.LoadOptions.SetLineInfo);
+        System.Xml.Linq.XNamespace ans = Namespace;
+        var raiz = documento.Root!;
+        var elementoDoHash = raiz.Element(ans + "epilogo")?.Element(ans + "hash");
+        var cabecalho = raiz.Element(ans + "cabecalho");
+        var corpo = raiz.Element(ans + "operadoraParaPrestador") ?? raiz.Element(ans + "prestadorParaOperadora");
+        var informado = elementoDoHash?.Value.Trim();
+        if (string.IsNullOrEmpty(informado) || cabecalho is null || corpo is null)
+        {
+            return new FalhaTiss(0, 0, "hash", "O arquivo está sem o hash no epílogo: a operadora recusa (glosa 5014). Gere o arquivo de novo pelo sistema.");
+        }
+
+        if (string.Equals(GeradorDeLoteTiss.CalcularHash(cabecalho, corpo), informado, StringComparison.OrdinalIgnoreCase)) return null;
+        var linha = (IXmlLineInfo)elementoDoHash!;
+        return new FalhaTiss(linha.LineNumber, linha.LinePosition, "hash",
+            "O hash do epílogo não confere com o conteúdo: o arquivo foi alterado depois de gerado. A operadora recusa (glosa 5014); gere o arquivo de novo pelo sistema.");
     }
 
     private static XmlSchemaSet Carregar()
@@ -168,6 +197,11 @@ internal static partial class ValidadorTiss
         }
 
         m = FilhoInvalido().Match(limpa);
+        if (m.Success && m.Groups["pai"].Value == "guiasTISS" && m.Groups["filho"].Value.StartsWith("guia", StringComparison.Ordinal))
+        {
+            return $"Um lote TISS leva um tipo de guia só: a {m.Groups["filho"].Value} não pode vir junto com as guias de outro tipo deste lote. Separe em lotes diferentes.";
+        }
+
         if (m.Success)
         {
             var esperado = m.Groups["esperado"].Success && m.Groups["esperado"].Value.Length > 0 ? $" Era esperado: {Esperados(m.Groups["esperado"].Value)}." : string.Empty;
@@ -216,7 +250,9 @@ internal static partial class ValidadorTiss
 
     private static string Rotulo(string tag) => Rotulos.TryGetValue(tag, out var r) ? r : tag;
 
-    private static string Maiuscula(string texto) => texto.Length == 0 ? texto : char.ToUpperInvariant(texto[0]) + texto[1..];
+    /// <summary>Só o rótulo em português ganha maiúscula; nome de tag TISS fica como no padrão (guiaSP-SADT, CBOS).</summary>
+    private static string Maiuscula(string texto) =>
+        texto.Length == 0 || !Rotulos.ContainsValue(texto) ? texto : char.ToUpperInvariant(texto[0]) + texto[1..];
 
     [GeneratedRegex(@"The '(?<campo>[^']+)' element is invalid - The value '(?<valor>[^']*)' is invalid according to its datatype '[^']*' - (?<motivo>.*)", RegexOptions.Singleline)]
     private static partial Regex ValorInvalido();
