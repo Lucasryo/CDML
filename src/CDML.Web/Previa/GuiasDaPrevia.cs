@@ -147,6 +147,16 @@ public sealed class BancoDasGuiasDaPrevia
         return Conferencia.Pendencias(g, ConvenioDe(g.ConvenioId).Convenio, Hoje);
     }
 
+    /// <summary>O aviso de possível repetição, como o motor: outra guia não cancelada, mesmo paciente, convênio, data e algum procedimento.</summary>
+    public IReadOnlyList<AvisoDaGuia> Avisos(Guia g)
+    {
+        ArgumentNullException.ThrowIfNull(g);
+        var codigos = g.Itens.Select(i => i.CodigoTuss).ToHashSet();
+        return Guias.Where(o => o.Id != g.Id && o.Situacao != SituacaoDaGuia.Cancelada && o.PacienteId == g.PacienteId && o.ConvenioId == g.ConvenioId
+                && o.DataDoAtendimento == g.DataDoAtendimento && o.Itens.Any(i => codigos.Contains(i.CodigoTuss))).OrderBy(o => o.Numero)
+            .Select(o => new AvisoDaGuia(CodigosDeAviso.PossivelRepeticao, $"possível guia repetida: a guia {o.Numero} tem o mesmo paciente, convênio, procedimento e data", o.Id)).ToList();
+    }
+
     public void Evento(Guia g, DateTimeOffset quando, string frase, string? motivo = null)
     {
         ArgumentNullException.ThrowIfNull(g);
@@ -377,9 +387,9 @@ public sealed class GuiasDaPrevia(BancoDasGuiasDaPrevia b, IRelogio relogio) : I
             var g = b.Guias.FirstOrDefault(x => x.Id == guiaId);
             if (g is null) return Task.FromResult<ConferenciaDaGuia?>(null);
             var p = b.Pendencias(g);
-            // A mesma conferência estruturada do núcleo (Conferencia.Detalhadas); a prévia não simula avisos.
+            // A mesma conferência estruturada do núcleo (Conferencia.Detalhadas) e o aviso de possível repetição.
             var detalhes = Conferencia.Detalhadas(g, b.ConvenioDe(g.ConvenioId).Convenio, b.Hoje);
-            return Task.FromResult<ConferenciaDaGuia?>(new ConferenciaDaGuia(g.Id, g.Valor, p, detalhes, []));
+            return Task.FromResult<ConferenciaDaGuia?>(new ConferenciaDaGuia(g.Id, g.Valor, p, detalhes, b.Avisos(g)));
         }
     }
 
@@ -450,7 +460,8 @@ public sealed class GuiasDaPrevia(BancoDasGuiasDaPrevia b, IRelogio relogio) : I
             g.RegimeDeAtendimento, g.CaraterDoAtendimento, g.IndicacaoClinica, g.Observacao,
             g.Itens.Select(i => new ItemNaGuia(i.CodigoTuss, i.CodigoTabela, i.Descricao, i.Quantidade, i.ValorUnitario, i.Valor)).ToList(), ValorDa(g), g.Situacao, Conferencia.Rotulo(g.Situacao),
             g.NumeroNoPortal, g.BaixadaEm, g.BaixadaPorNome, g.TituloId, g.ValorPago, g.ValorGlosado, g.MotivoDaGlosa, g.MotivoDaPerda,
-            g.Situacao is SituacaoDaGuia.Rascunho ? b.Pendencias(g) : [], b.Historico.GetValueOrDefault(g.Id) ?? [], g.CriadaPorNome, g.CriadaEm);
+            g.Situacao is SituacaoDaGuia.Rascunho ? b.Pendencias(g) : [], b.Historico.GetValueOrDefault(g.Id) ?? [], g.CriadaPorNome, g.CriadaEm,
+            g.Situacao is SituacaoDaGuia.Rascunho ? Conferencia.Detalhadas(g, b.ConvenioDe(g.ConvenioId).Convenio, b.Hoje) : [], b.Avisos(g));
     }
 
     /// <summary>O vencimento do recebível da guia baixada (a prévia não tem o título; guarda só a data).</summary>

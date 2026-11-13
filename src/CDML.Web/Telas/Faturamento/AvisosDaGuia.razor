@@ -1,0 +1,23 @@
+@using CDML.Aplicacao.Faturamento
+@* Os avisos da conferência (motor: ConferenciaDaGuia.Avisos e DetalheDaGuia.Avisos). Não bloqueiam: a guia pode ficar pronta.
+   A possível repetição leva à outra guia; o preço alterado pede só conferência. *@
+@if (Avisos is { Count: > 0 })
+{
+    <div class="avisos-da-guia" data-avisos>
+        @foreach (var a in Avisos)
+        {
+            <Aviso Tipo="atencao" data-aviso="@a.Codigo">
+                <ChildContent>@PortasDaConferencia.Frase(a.Texto)</ChildContent>
+                <Acao>@if (a.Codigo == CodigosDeAviso.PossivelRepeticao && a.GuiaRelacionadaId is { } outra)
+                {
+                    <button type="button" class="link" @onclick="() => OnVerGuia.InvokeAsync(outra)" data-ver-guia="@outra">Ver a outra guia</button>
+                }</Acao>
+            </Aviso>
+        }
+    </div>
+}
+
+@code {
+    [Parameter] public IReadOnlyList<AvisoDaGuia>? Avisos { get; set; }
+    [Parameter] public EventCallback<Guid> OnVerGuia { get; set; }
+}

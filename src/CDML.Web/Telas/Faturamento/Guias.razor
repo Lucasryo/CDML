@@ -174,7 +174,7 @@
 
 @if (_novaAberta)
 {
-    <NovaGuia GuiaId="_editando" OnFechar="FecharNovaAsync" OnSalvou="NovaSalvaAsync" />
+    <NovaGuia GuiaId="_editando" OnFechar="FecharNovaAsync" OnSalvou="NovaSalvaAsync" OnVerGuia="VerGuia" />
 }
 </div>
 
@@ -476,6 +476,7 @@
                     else
                     {
                         <div data-trilha-guia><Trilha Estado="TrilhaDaGuia.Montar(_detalhe, item.VenceEm)" AoAgir="a => AgirNaTrilhaAsync(item, a)" /></div>
+                        <AvisosDaGuia Avisos="_detalhe.Avisos" OnVerGuia="VerGuia" />
                         @if (_detalhe.Situacao == SituacaoDaGuia.Baixada && Usuario.Pode(P.Baixar))
                         {
                             <fieldset class="frase-pagamento" data-frase-pagamento>
@@ -543,6 +544,14 @@
     private async Task AbrirPagamentoAsync(GuiaNaLista item)
     {
         if (_aberta != item.Id) await AbrirLinhaAsync(item);
+    }
+
+    /// <summary>Abre outra guia (aviso de possível repetição): o mesmo caminho do link ?guia= do Painel.</summary>
+    private void VerGuia(Guid guiaId)
+    {
+        _novaAberta = false;
+        _editando = null;
+        Nav.NavigateTo($"faturamento/guias?guia={guiaId}");
     }
 
     // ───── Baixa na linha ─────
