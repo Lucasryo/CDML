@@ -20,6 +20,19 @@ public sealed class BancoDasGuiasDaPrevia
 
     public sealed record PacienteDaPrevia(Guid Id, string Nome);
 
+    /// <summary>A carteirinha do paciente no cadastro (uma por convênio; a última informada vale).</summary>
+    public sealed record CarteirinhaDaPrevia(Guid Id, Guid PacienteId, Guid ConvenioId, string Numero, DateOnly? Validade);
+
+    public Dictionary<(Guid Paciente, Guid Convenio), CarteirinhaDaPrevia> Carteirinhas { get; } = [];
+
+    /// <summary>Os profissionais do cadastro do faturamento (com conselho e CBO).</summary>
+    public IReadOnlyList<(Guid Id, ProfissionalDaGuia Dados, string Especialidade)> Profissionais { get; } =
+    [
+        (Guid.NewGuid(), Patricia, "Clínica médica"),
+        (Guid.NewGuid(), Juliana, "Acupuntura"),
+        (Guid.NewGuid(), Renato, "Psicologia"),
+    ];
+
     public static readonly ProfissionalDaGuia Patricia = new("Dra. Patrícia Gomes", "CRM", "0000001", "RJ", "225125");
     public static readonly ProfissionalDaGuia Juliana = new("Dra. Juliana Martins", "CRM", "0000002", "RJ", "225105");
     public static readonly ProfissionalDaGuia Renato = new("Dr. Renato Lima", "CRP", "0000003", "RJ", "251510");
@@ -92,6 +105,7 @@ public sealed class BancoDasGuiasDaPrevia
                 itens.Select(i => (i.Codigo, (string?)null, i.Qtd)).ToList(), null, tipo == TipoDeGuia.Consulta ? TipoDeConsulta.Primeira : null, tipoDeAtendimento,
                 senha is null ? null : atendimento.AddDays(-1));
             var g = Guia.Criar(numero, dados, Secretaria, agora.AddDays(-diasAtras));
+            Carteirinhas[(p.Id, cv.Convenio.Id)] = new CarteirinhaDaPrevia(Guid.NewGuid(), p.Id, cv.Convenio.Id, carteirinha, validadeCart);
             Guias.Add(g);
             Evento(g, agora.AddDays(-diasAtras), $"Guia {numero} criada: {p.Nome}, atendimento em {atendimento:dd/MM/yyyy}");
             Precificar(g);
@@ -152,9 +166,10 @@ public sealed class BancoDasGuiasDaPrevia
     {
         ArgumentNullException.ThrowIfNull(g);
         var codigos = g.Itens.Select(i => i.CodigoTuss).ToHashSet();
-        return Guias.Where(o => o.Id != g.Id && o.Situacao != SituacaoDaGuia.Cancelada && o.PacienteId == g.PacienteId && o.ConvenioId == g.ConvenioId
+        IEnumerable<AvisoDaGuia> preco = g.AvisoDePreco is { } aviso ? [new AvisoDaGuia(CodigosDeAviso.PrecoAlterado, aviso)] : [];
+        return preco.Concat(Guias.Where(o => o.Id != g.Id && o.Situacao != SituacaoDaGuia.Cancelada && o.PacienteId == g.PacienteId && o.ConvenioId == g.ConvenioId
                 && o.DataDoAtendimento == g.DataDoAtendimento && o.Itens.Any(i => codigos.Contains(i.CodigoTuss))).OrderBy(o => o.Numero)
-            .Select(o => new AvisoDaGuia(CodigosDeAviso.PossivelRepeticao, $"possível guia repetida: a guia {o.Numero} tem o mesmo paciente, convênio, procedimento e data", o.Id)).ToList();
+            .Select(o => new AvisoDaGuia(CodigosDeAviso.PossivelRepeticao, $"possível guia repetida: a guia {o.Numero} tem o mesmo paciente, convênio, procedimento e data", o.Id))).ToList();
     }
 
     public void Evento(Guia g, DateTimeOffset quando, string frase, string? motivo = null)
@@ -201,17 +216,17 @@ public sealed class GuiasDaPrevia(BancoDasGuiasDaPrevia b, IRelogio relogio) : I
         ArgumentNullException.ThrowIfNull(filtro);
         lock (b.Trava)
         {
-            return Task.FromResult(Filtrar(filtro with { Situacao = SituacaoDaGuia.Rascunho }).Count(g => b.Pendencias(g).Count > 0));
+            return Task.FromResult(Filtrar(filtro with { Situacao = SituacaoDaGuia.Rascunho, SoComPendencia = true }).Count());
         }
     }
 
-    public async Task<ListaDeGuiasNaTela> ListarAsync(FiltroDeGuias filtro, bool soComPendencia = false, CancellationToken ct = default)
+    public async Task<ListaDeGuiasNaTela> ListarAsync(FiltroDeGuias filtro, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(filtro);
         await Task.Delay(20, ct);
         lock (b.Trava)
         {
-            var todas = Filtrar(soComPendencia ? filtro with { Situacao = SituacaoDaGuia.Rascunho } : filtro).Where(g => !soComPendencia || b.Pendencias(g).Count > 0).OrderBy(g => g.DataDoAtendimento).ThenBy(g => g.Numero).ToList();
+            var todas = Filtrar(filtro).OrderBy(g => g.DataDoAtendimento).ThenBy(g => g.Numero).ToList();
             var tamanho = Math.Max(1, filtro.TamanhoDaPagina);
             var pagina = Math.Max(1, filtro.Pagina);
             var itens = todas.Skip((pagina - 1) * tamanho).Take(tamanho)
@@ -253,12 +268,14 @@ public sealed class GuiasDaPrevia(BancoDasGuiasDaPrevia b, IRelogio relogio) : I
             {
                 var n = (numeros[i].Numero ?? string.Empty).Trim();
                 var cv = ConvenioDa(numeros[i].GuiaId);
-                if (n.Length == 0) { dicas[i] = "Vazio"; continue; }
-                if (n.Length > GuiasSobreOMotor.LimiteDoNumeroNoPortal) { dicas[i] = $"Passa de {GuiasSobreOMotor.LimiteDoNumeroNoPortal} caracteres"; continue; }
+                // As frases do motor (ServicoDeGuias.ConferirNumeroDoPortalAsync); a repetição no lote, como a ligação.
+                var numero = b.Guias.FirstOrDefault(g => g.Id == numeros[i].GuiaId)?.Numero;
+                if (n.Length == 0) { dicas[i] = $"Informe o número que o portal da operadora gerou para a guia {numero}."; continue; }
+                if (n.Length > 20) { dicas[i] = "O número do portal passa de 20 caracteres (limite do TISS): confira."; continue; }
                 var antes = Enumerable.Range(0, i).FirstOrDefault(j => (numeros[j].Numero ?? string.Empty).Trim() == n && ConvenioDa(numeros[j].GuiaId) == cv, -1);
                 if (antes >= 0) { dicas[i] = $"Repetido na linha {antes + 1}"; continue; }
-                var outra = b.Guias.FirstOrDefault(g => g.Id != numeros[i].GuiaId && g.ConvenioId == cv && string.Equals(g.NumeroNoPortal, n, StringComparison.OrdinalIgnoreCase));
-                if (outra is not null) dicas[i] = $"Já está na guia {outra.Numero}";
+                var outra = b.Guias.FirstOrDefault(g => g.Id != numeros[i].GuiaId && g.ConvenioId == cv && g.NumeroNoPortal == n);
+                if (outra is not null) dicas[i] = $"Este número do portal já está na guia {outra.Numero} do mesmo convênio: confira o número.";
             }
 
             return Task.FromResult<IReadOnlyList<string?>>(dicas);
@@ -275,10 +292,7 @@ public sealed class GuiasDaPrevia(BancoDasGuiasDaPrevia b, IRelogio relogio) : I
             if (guias.Count == 0) return ResultadoDaAcao.Recusado("Falha ao baixar. Nenhuma guia foi baixada. Escolha ao menos uma guia para baixar.");
             if (dicas.FirstOrDefault(d => d is not null) is { } dica)
             {
-                var frase = dica.StartsWith("Repetido", StringComparison.Ordinal) ? "O número do portal aparece em duas guias do mesmo convênio no lote."
-                    : dica.StartsWith("Já está", StringComparison.Ordinal) ? "Este número do portal já está em outra guia do mesmo convênio: confira o número."
-                    : dica == "Vazio" ? "Informe o número que o portal da operadora gerou para a guia."
-                    : "O número do portal passa de 20 caracteres (limite do TISS): confira.";
+                var frase = dica.StartsWith("Repetido", StringComparison.Ordinal) ? "O número do portal aparece em duas guias do mesmo convênio no lote." : dica;
                 return ResultadoDaAcao.Recusado($"Falha ao baixar. Nenhuma guia foi baixada. {frase}");
             }
 
@@ -335,14 +349,26 @@ public sealed class GuiasDaPrevia(BancoDasGuiasDaPrevia b, IRelogio relogio) : I
         }
     }
 
-    public Task<DetalheDaGuia?> UltimaGuiaAsync(Guid pacienteId, CancellationToken ct = default)
+    /// <summary>Como o motor: o convênio pedido ou o único com carteirinha; a carteirinha dele; o profissional escolhido.</summary>
+    public Task<PreenchimentoDaGuia?> PreencherAsync(Guid pacienteId, Guid? convenioId, Guid? profissionalId, CancellationToken ct = default)
     {
         lock (b.Trava)
         {
-            var g = b.Guias.Where(x => x.PacienteId == pacienteId && x.Situacao != SituacaoDaGuia.Cancelada).OrderByDescending(x => x.DataDoAtendimento).ThenByDescending(x => x.Numero).FirstOrDefault();
-            return Task.FromResult(g is null ? null : Detalhe(g));
+            var paciente = b.Pacientes.FirstOrDefault(p => p.Id == pacienteId);
+            if (paciente is null) return Task.FromResult<PreenchimentoDaGuia?>(null);
+            var carteirinhas = b.Carteirinhas.Values.Where(c => c.PacienteId == pacienteId)
+                .Select(c => new ItemDeCarteirinha(c.Id, c.PacienteId, c.ConvenioId, b.ConvenioDe(c.ConvenioId).Nome, c.Numero, c.Validade, c.Validade < relogio.Hoje, true)).ToList();
+            var convenios = carteirinhas.Select(c => c.ConvenioId).Distinct().ToList();
+            var convenio = convenioId ?? (convenios.Count == 1 ? convenios[0] : null);
+            var carteirinha = convenio is { } cv ? carteirinhas.FirstOrDefault(c => c.ConvenioId == cv) : null;
+            var profissional = profissionalId is { } pid ? b.Profissionais.Where(p => p.Id == pid).Select(p => p.Dados with { ContraparteId = null }).FirstOrDefault() : null;
+            return Task.FromResult<PreenchimentoDaGuia?>(new PreenchimentoDaGuia(pacienteId, paciente.Nome, convenio, carteirinha?.Numero, carteirinha?.Validade, carteirinhas, profissional));
         }
     }
+
+    public Task<IReadOnlyList<ItemDeProfissional>> ProfissionaisAsync(CancellationToken ct = default) =>
+        Task.FromResult<IReadOnlyList<ItemDeProfissional>>(b.Profissionais
+            .Select(p => new ItemDeProfissional(p.Id, p.Dados.Nome, p.Dados.Conselho, p.Dados.NumeroNoConselho, p.Dados.UfDoConselho, p.Dados.Cbo, p.Especialidade, null, true)).ToList());
 
     public Task<IReadOnlyList<ProcedimentoDoConvenio>> ProcedimentosAsync(Guid convenioId, CancellationToken ct = default)
     {
@@ -428,6 +454,7 @@ public sealed class GuiasDaPrevia(BancoDasGuiasDaPrevia b, IRelogio relogio) : I
         if (f.Situacao is { } s) q = q.Where(g => g.Situacao == s);
         if (f.ConvenioId is { } c) q = q.Where(g => g.ConvenioId == c);
         if (f.Tipo is { } t) q = q.Where(g => g.Tipo == t);
+        if (f.SoComPendencia) q = q.Where(g => g.Situacao is SituacaoDaGuia.Rascunho or SituacaoDaGuia.Pronta && b.Pendencias(g).Count > 0);
         if (f.Competencia is { } m) q = q.Where(g => g.Competencia == new DateOnly(m.Year, m.Month, 1));
         if (f.AtendimentoDe is { } de) q = q.Where(g => g.DataDoAtendimento >= de);
         if (f.AtendimentoAte is { } ate) q = q.Where(g => g.DataDoAtendimento <= ate);
@@ -449,7 +476,8 @@ public sealed class GuiasDaPrevia(BancoDasGuiasDaPrevia b, IRelogio relogio) : I
         var prazo = g.DataDoAtendimento.AddDays(cv.Convenio.PrazoDeEnvioEmDias);
         var antes = g.Situacao is SituacaoDaGuia.Rascunho or SituacaoDaGuia.Pronta;
         return new LinhaDaGuia(g.Id, g.Numero, g.Tipo, g.ConvenioId, cv.Nome, g.PacienteNome, g.DataDoAtendimento, g.Competencia, ValorDa(g), g.Situacao, Conferencia.Rotulo(g.Situacao),
-            g.NumeroNoPortal, g.BaixadaEm, prazo, antes ? relogio.Hoje.DayNumber - g.DataDoAtendimento.DayNumber : null, antes && prazo < relogio.Hoje);
+            g.NumeroNoPortal, g.BaixadaEm, prazo, antes ? relogio.Hoje.DayNumber - g.DataDoAtendimento.DayNumber : null, antes && prazo < relogio.Hoje,
+            antes ? b.Pendencias(g).Count : 0);
     }
 
     private DetalheDaGuia Detalhe(Guia g)

@@ -110,4 +110,20 @@ public class GuiasConferenciaTests : ContextoDasTelas
         c.FindAll("[data-aviso]").Should().ContainSingle();
         c.Find("[data-avisos-mais]").TextContent.Should().Be(" · e mais 2 guias iguais");
     }
+
+    [Fact]
+    public void Nova_guia_sem_cadastro_deixa_convenio_carteirinha_e_profissional_vazios_e_marcados()
+    {
+        var b = Services.GetRequiredService<BancoDasGuiasDaPrevia>();
+        b.Pacientes.Add(new BancoDasGuiasDaPrevia.PacienteDaPrevia(Guid.NewGuid(), "Paciente Fictício Sem Cadastro"));
+        var t = Abrir();
+        t.Find("[data-acao=nova]").Click();
+        Esperar(t, () => t.FindAll("#ng-paciente").Count == 1);
+        Escolher(t, "ng-paciente", "Paciente Fictício Sem Cadastro");
+        Esperar(t, () => t.Find("[data-carteirinha]").TextContent.Contains("Escolha o convênio", StringComparison.Ordinal));
+        t.Find("#ng-convenio").ClassList.Should().Contain("campo-frase--marcado");
+        t.Find("#ng-profissional").ClassList.Should().Contain("campo-frase--marcado");
+        t.FindAll("[data-do-cadastro]").Should().BeEmpty();
+        t.FindAll("[data-numero]").Should().BeEmpty("sem convênio não há rascunho: nada é gravado por palpite");
+    }
 }

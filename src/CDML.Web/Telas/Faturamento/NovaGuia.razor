@@ -35,8 +35,7 @@
             <span>·</span>
             <MenuDeChip Id="ng-carater" Rotulo="Caráter do atendimento" Opcoes="Carateres" Valor="@_carater.ToString()" ValorChanged="TrocarCaraterAsync" />
             <span>· executado por</span>
-            <button type="button" class="@($"campo-frase campo-frase--chip{(_prof.Completo ? "" : " campo-frase--marcado")}")" @onclick="() => Resolver(PortaDaPendencia.Profissional, ChaveDaFrase)" data-profissional>
-                @(string.IsNullOrWhiteSpace(_prof.Nome) ? "quem atendeu?" : _prof.Nome)</button>
+            <MenuDeChip Id="ng-profissional" Rotulo="Profissional que executou" Opcoes="OpcoesDeProfissional()" Valor="@ValorDoProfissional()" ValorChanged="EscolherProfissionalAsync" Vazio="quem atendeu?" />
             <span>,</span>
             <MenuDeChip @ref="_menuData" Id="ng-data" Rotulo="Data do atendimento" Opcoes="OpcoesDeData()" Valor="@_data.ToString("yyyy-MM-dd")" ValorChanged="EscolherDataAsync" ManterAbertoEm="escolher">
                 <Rodape>@if (_escolhendoData) {<Calendario Valor="_data" Maximo="Relogio.Hoje" ValorChanged="DataDoCalendarioAsync" Rotulo="Data do atendimento" />}</Rodape>
@@ -49,9 +48,9 @@
             }
             else if (_pacienteId is not null)
             {
-                <span>Sem carteirinha nas guias deste paciente: informe na conferência.</span>
+                <span>@(_convenioId is null ? "Escolha o convênio: o paciente não tem um só com carteirinha no cadastro." : "Sem carteirinha ativa deste convênio no cadastro: informe na conferência.")</span>
             }
-            @if (_ultimaVez is { } u) {<span data-ultima-vez> · como na última guia (@u.ToString("dd/MM"))</span>}
+            @if (_doCadastro && !string.IsNullOrWhiteSpace(_carteirinha)) {<span data-do-cadastro> · do cadastro</span>}
         </p>
 
         <table class="itens-guia" aria-label="Procedimentos da guia">
@@ -179,7 +178,12 @@
     private string _pacienteNome = string.Empty;
     private long? _numero;
     private string? _carteirinha;
-    private DateOnly? _validade, _ultimaVez;
+    private DateOnly? _validade;
+    /// <summary>A carteirinha veio do cadastro do paciente (PreencherNovaGuiaAsync).</summary>
+    private bool _doCadastro;
+    private IReadOnlyList<ItemDeProfissional> _profissionais = [];
+    private const string ProfissionalAMao = "a-mao";
+    private const string ProfissionalDaGuiaAtual = "atual";
     private ProfissionalDaGuia _prof = new(string.Empty, string.Empty, string.Empty, string.Empty, string.Empty);
     private CaraterDoAtendimento _carater = CaraterDoAtendimento.Eletivo;
     private DateOnly _data;
@@ -209,6 +213,7 @@
         {
             _convenios = await Servico.ConveniosAsync();
             _pacientes = (await Servico.PacientesAsync(null)).Select(p => new Opcao(p.Id.ToString(), p.Rotulo)).ToList();
+            _profissionais = await Servico.ProfissionaisAsync();
             if (GuiaId is { } id && await Servico.DetalheAsync(id) is { } g) await PreencherAsync(g, existente: true);
         }
 #pragma warning disable CA1031 // a falha de leitura aparece no painel, com o que já se sabe
@@ -233,10 +238,6 @@
             _tipoDeAtendimento = g.TipoDeAtendimento;
             _itens = g.Itens.Select(i => new ItemNaTela(i.CodigoTuss, i.Descricao, i.Quantidade)).ToList();
             if (_pacientes.All(p => p.Valor != g.PacienteId.ToString())) _pacientes.Add(new Opcao(g.PacienteId.ToString(), g.Paciente));
-        }
-        else
-        {
-            _ultimaVez = g.DataDoAtendimento;
         }
 
         _convenioId = g.ConvenioId;
@@ -291,12 +292,12 @@
         if (!Guid.TryParse(valor, out var id) || id == _pacienteId) return;
         _pacienteId = id;
         _pacienteNome = _pacientes.FirstOrDefault(p => p.Valor == valor)?.Rotulo ?? string.Empty;
-        _ultimaVez = null;
         if (_guiaId is null)
         {
-            _carteirinha = null;
-            _validade = null;
-            if (await Servico.UltimaGuiaAsync(id) is { } ultima) await PreencherAsync(ultima, existente: false);
+            // O cadastro preenche o que sabe (convênio só se houver um com carteirinha; nunca um palpite); o resto fica marcado.
+            _convenioId = null;
+            await DoCadastroAsync();
+            await CarregarProcedimentosAsync();
         }
 
         await SalvarAsync();
@@ -308,7 +309,41 @@
         _convenioId = id;
         _resolvendo = null;
         _resolvendoChave = null;
+        if (_guiaId is null) await DoCadastroAsync();
         await CarregarProcedimentosAsync();
+        await SalvarAsync();
+    }
+
+    /// <summary>Carteirinha (e convênio, se for um só) do cadastro do paciente, pelo motor.</summary>
+    private async Task DoCadastroAsync()
+    {
+        if (_pacienteId is not { } paciente) return;
+        var p = await Servico.PreencherAsync(paciente, _convenioId, null);
+        _convenioId = p?.ConvenioId ?? _convenioId;
+        _carteirinha = p?.Carteirinha;
+        _validade = p?.ValidadeDaCarteirinha;
+        _doCadastro = p?.Carteirinha is not null;
+    }
+
+    private IReadOnlyList<Opcao> OpcoesDeProfissional()
+    {
+        var opcoes = _profissionais.Select(p => new Opcao(p.ProfissionalId.ToString(), p.Nome)).ToList();
+        if (!string.IsNullOrWhiteSpace(_prof.Nome) && ValorDoCadastro() is null) opcoes.Add(new Opcao(ProfissionalDaGuiaAtual, _prof.Nome));
+        opcoes.Add(new Opcao(ProfissionalAMao, "Outro: completar à mão…"));
+        return opcoes;
+    }
+
+    /// <summary>O profissional da guia no cadastro (pelo conselho, número e UF), se estiver lá.</summary>
+    private string? ValorDoCadastro() => _profissionais.FirstOrDefault(p => p.Conselho == _prof.Conselho && p.NumeroNoConselho == _prof.NumeroNoConselho && p.UfDoConselho == _prof.UfDoConselho)
+        ?.ProfissionalId.ToString();
+
+    private string? ValorDoProfissional() => string.IsNullOrWhiteSpace(_prof.Nome) ? null : ValorDoCadastro() ?? ProfissionalDaGuiaAtual;
+
+    private async Task EscolherProfissionalAsync(string? valor)
+    {
+        if (valor == ProfissionalAMao) { Resolver(PortaDaPendencia.Profissional, ChaveDaFrase); return; }
+        if (!Guid.TryParse(valor, out var id) || _pacienteId is not { } paciente) return;
+        if ((await Servico.PreencherAsync(paciente, _convenioId, id))?.Profissional is { } prof) _prof = prof;
         await SalvarAsync();
     }
 

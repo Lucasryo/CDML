@@ -20,7 +20,7 @@ public class GuiasNaTelaNoBancoTests
     private static readonly ProfissionalDaGuia Medica = new("Dra. Exemplo Teste", "CRM", "123456", "SP", "225125");
 
     private static GuiasSobreOMotor Tela(AmbienteComBanco a) => new(a.Servico<IServicoDeGuias>(), a.Servico<IConsultasDoFaturamento>(), a.Servico<IConsultasDoFinanceiro>(),
-        a.Servico<IServicoDeContrapartes>(), a.Servico<IRelogio>());
+        a.Servico<IServicoDeContrapartes>(), a.Servico<IServicoDeCadastrosDoFaturamento>(), a.Servico<IRelogio>());
 
     [FatoComBanco]
     public async Task Lista_dica_do_numero_baixa_com_mensagem_do_recebivel_e_ultima_guia_do_paciente()
@@ -56,18 +56,19 @@ public class GuiasNaTelaNoBancoTests
         lista.ValorDoFiltro.Should().Be(120m + 120m + 11.37m);
         lista.TotalNaClinica.Should().Be(3);
         (await Tela(a).RascunhosComPendenciaAsync(new FiltroDeGuias())).Should().Be(1);
-        var soComPendencia = await Tela(a).ListarAsync(new FiltroDeGuias(), soComPendencia: true);
+        var soComPendencia = await Tela(a).ListarAsync(new FiltroDeGuias(SoComPendencia: true));
         soComPendencia.Itens.Should().ContainSingle(i => i.Id == g3);
         soComPendencia.Should().Match<ListaDeGuiasNaTela>(l => l.Total == 1 && l.ValorDoFiltro == 11.37m && l.TotalNaClinica == 3);
         (await Tela(a).ListarAsync(new FiltroDeGuias(Tipo: TipoDeGuia.SpSadt))).Itens.Should().ContainSingle(i => i.Id == g3);
 
         var dicas = await Tela(a).ConferirNumerosAsync([new(g1, ""), new(g2, new string('9', 21)), new(g1, "P-1"), new(g2, "P-1")]);
-        dicas.Should().Equal("Vazio", "Passa de 20 caracteres", null, "Repetido na linha 3");
+        dicas.Should().Equal($"Informe o número que o portal da operadora gerou para a guia {lista.Itens[0].Linha.Numero}.",
+            "O número do portal passa de 20 caracteres (limite do TISS): confira.", null, "Repetido na linha 3");
 
         var baixa = await Tela(a).BaixarAsync(new DateOnly(2026, 11, 12), [new(g1, " P-1 ")]);
         baixa.Ok.Should().BeTrue(baixa.Mensagem);
         baixa.Mensagem.Should().Be($"Guia {lista.Itens[0].Linha.Numero} baixada · + {Formato.Dinheiro(120m)} no recebível de Convênio Fictício Teste · competência 11/2026");
-        (await Tela(a).ConferirNumerosAsync([new(g2, "P-1")])).Should().Equal($"Já está na guia {lista.Itens[0].Linha.Numero}");
+        (await Tela(a).ConferirNumerosAsync([new(g2, "P-1")])).Should().Equal($"Este número do portal já está na guia {lista.Itens[0].Linha.Numero} do mesmo convênio: confira o número.");
         var recusa = await Tela(a).BaixarAsync(new DateOnly(2026, 11, 12), [new(g2, "P-1")]);
         recusa.Ok.Should().BeFalse();
         recusa.Mensagem.Should().StartWith("Falha ao baixar. Nenhuma guia foi baixada.");
@@ -78,8 +79,15 @@ public class GuiasNaTelaNoBancoTests
         (await Tela(a).CorrigirNumeroAsync(g1, "P-2", "digitado errado")).Ok.Should().BeTrue();
         (await Tela(a).RegistrarPagamentoAsync(g1, 120m, new DateOnly(2026, 11, 12))).Ok.Should().BeTrue();
 
-        var ultima = await Tela(a).UltimaGuiaAsync(paciente);
-        ultima!.GuiaId.Should().Be(g3, "a última guia do paciente preenche a nova");
+        // A nova guia vem do cadastro: sem carteirinha, nada; com a carteirinha e o profissional cadastrados, os dois.
+        (await Tela(a).PreencherAsync(paciente, null, null))!.Should().Match<PreenchimentoDaGuia>(p => p.ConvenioId == null && p.Carteirinha == null && p.Profissional == null);
+        a.Usuario.EntrarComoGestor();
+        (await a.Servico<IServicoDeCadastrosDoFaturamento>().IncluirCarteirinhaAsync(new DadosDaCarteirinha(paciente, convenio, "0001234599", new DateOnly(2027, 12, 31)))).Sucesso.Should().BeTrue();
+        var profissional = (await a.Servico<IServicoDeCadastrosDoFaturamento>().CriarProfissionalAsync(new DadosDoProfissional("Dra. Exemplo Cadastro", "CRM", "654321", "RJ", "225125"))).Valor;
+        (await Tela(a).ProfissionaisAsync()).Should().ContainSingle(p => p.ProfissionalId == profissional);
+        var preenchida = await Tela(a).PreencherAsync(paciente, null, profissional);
+        preenchida!.Should().Match<PreenchimentoDaGuia>(p => p.ConvenioId == convenio && p.Carteirinha == "0001234599" && p.ValidadeDaCarteirinha == new DateOnly(2027, 12, 31));
+        preenchida!.Profissional!.Cbo.Should().Be("225125");
         (await Tela(a).ProcedimentosAsync(convenio)).Select(p => p.CodigoTuss).Should().BeEquivalentTo(Consulta, Exame);
         (await Tela(a).PacientesAsync("Fictícia Tela")).Should().ContainSingle(p => p.Id == paciente);
         (await Tela(a).CancelarAsync(g3, "aberta por engano")).Ok.Should().BeTrue();

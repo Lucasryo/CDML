@@ -75,10 +75,10 @@ public class GuiasTelaTests : ContextoDasTelas
         t.Find("[data-campo-baixa] input").Input("");
         Esperar(t, () => t.Find("[data-campo-baixa]").GetAttribute("data-estado") == "normal");
         t.Find("[data-campo-baixa] input").Input("4820131902");
-        Esperar(t, () => t.Find("[data-campo-baixa] .campo-baixa__sinal").TextContent.Contains("Já está na guia 146", StringComparison.Ordinal));
+        Esperar(t, () => t.Find("[data-campo-baixa] .campo-baixa__sinal").TextContent.Contains("já está na guia 146 do mesmo convênio", StringComparison.Ordinal));
         t.Find("[data-campo-baixa]").GetAttribute("data-estado").Should().Be("erro");
         t.Find("[data-campo-baixa] input").Input("123456789012345678901");
-        Esperar(t, () => t.Find("[data-campo-baixa] .campo-baixa__sinal").TextContent == "Passa de 20 caracteres");
+        Esperar(t, () => t.Find("[data-campo-baixa] .campo-baixa__sinal").TextContent == "O número do portal passa de 20 caracteres (limite do TISS): confira.");
 
         t.Find("[data-campo-baixa] input").Input("4820140021");
         Esperar(t, () => t.Find("[data-campo-baixa]").GetAttribute("data-estado") == "colado");
@@ -112,7 +112,7 @@ public class GuiasTelaTests : ContextoDasTelas
         t.FindAll("[data-lote-campo]")[1].Input("FB2611090045");
         Esperar(t, () => t.FindAll("[data-lote-linha]")[1].TextContent.Contains("Repetido na linha 1", StringComparison.Ordinal));
         t.FindAll("[data-lote-campo]")[2].Input("4820131902");
-        Esperar(t, () => t.FindAll("[data-lote-linha]")[2].TextContent.Contains("Já está na guia 146", StringComparison.Ordinal));
+        Esperar(t, () => t.FindAll("[data-lote-linha]")[2].TextContent.Contains("já está na guia 146 do mesmo convênio", StringComparison.Ordinal));
 
         t.Find("[data-resumo-lote]").TextContent.Should().Be("3 de 3 preenchidos · 1 repetido · 1 já em outra guia");
         var botao = t.Find("[data-acao=baixar-lote]");
@@ -157,7 +157,7 @@ public class GuiasTelaTests : ContextoDasTelas
     }
 
     [Fact]
-    public void Nova_guia_em_frase_preenche_da_ultima_guia_e_mostra_a_pendencia_da_conferencia_sem_marcar_pronta()
+    public void Nova_guia_em_frase_preenche_pelo_cadastro_e_mostra_a_pendencia_da_conferencia_sem_marcar_pronta()
     {
         var t = Abrir();
         t.Find("[data-acao=nova]").Click();
@@ -165,9 +165,11 @@ public class GuiasTelaTests : ContextoDasTelas
 
         Escolher(t, "ng-tipo", "SP/SADT");
         Escolher(t, "ng-paciente", "Lucas Henrique Barros");
-        Esperar(t, () => t.Find("[data-carteirinha]").TextContent.Contains("como na última guia", StringComparison.Ordinal));
+        Esperar(t, () => t.Find("[data-carteirinha]").TextContent.Contains("do cadastro", StringComparison.Ordinal));
+        t.Find("[data-carteirinha]").TextContent.Should().Contain("Carteirinha 0981000012339954");
         t.Find("#ng-convenio").TextContent.Should().Contain("Convênio Fictício A");
-        t.Find("[data-profissional]").TextContent.Trim().Should().NotBe("quem atendeu?");
+        t.Find("#ng-profissional").TextContent.Trim().Should().Be("quem atendeu?", "o profissional não vem do paciente: escolhe-se no cadastro");
+        Escolher(t, "ng-profissional", "Dra. Juliana Martins");
 
         Escolher(t, "ng-item-0", "31601014");
         Esperar(t, () => t.FindAll("[data-numero]").Count == 1 && t.FindAll("[data-selo]").Count == 1);

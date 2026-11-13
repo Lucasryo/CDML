@@ -11,7 +11,7 @@ using CDML.Web.Design;
 namespace CDML.Web.Ligacoes;
 
 /// <summary>
-/// As guias sobre IServicoDeGuias e IConsultasDoFaturamento. Só junta leituras e traduz: a conferência, o formato do número
+/// As guias sobre IServicoDeGuias, IConsultasDoFaturamento e IServicoDeCadastrosDoFaturamento. Só junta leituras e traduz: a conferência, o formato do número
 /// no portal, o tudo-ou-nada do lote e os totais são do motor.
 /// </summary>
 public sealed class GuiasSobreOMotor(
@@ -19,6 +19,7 @@ public sealed class GuiasSobreOMotor(
     IConsultasDoFaturamento consultas,
     IConsultasDoFinanceiro financeiro,
     IServicoDeContrapartes contrapartes,
+    IServicoDeCadastrosDoFaturamento cadastros,
     IRelogio relogio) : IGuiasNaTela
 {
     /// <summary>Dias antes do prazo de envio em que o chip fica "perto" (componentes-f1.md: 3, pode virar configuração).</summary>
@@ -27,69 +28,28 @@ public sealed class GuiasSobreOMotor(
     /// <summary>O limite do TISS para o numeroGuiaOperadora (o mesmo do domínio, em Guia.Baixar).</summary>
     public const int LimiteDoNumeroNoPortal = 20;
 
-    /// <summary>
-    /// Os totais do motor. O rascunho ainda não tem preço gravado (o motor grava os preços ao marcar pronta): o valor do chip
-    /// Rascunho é a soma da conferência de cada rascunho (preço da tabela vigente na data do atendimento), a mesma da linha.
-    /// </summary>
-    public async Task<IReadOnlyList<TotalPorSituacaoDaGuia>> TotaisAsync(FiltroDeGuias filtro, CancellationToken ct = default)
-    {
-        var totais = await consultas.TotaisPorSituacaoAsync(filtro, ct);
-        var rascunhos = await ConferenciasDosRascunhosAsync(filtro, ct);
-        return totais.Select(t => t.Situacao == SituacaoDaGuia.Rascunho ? t with { Valor = rascunhos.Sum(c => c.Valor) } : t).ToList();
-    }
-
-    private async Task<List<ConferenciaDaGuia>> ConferenciasDosRascunhosAsync(FiltroDeGuias filtro, CancellationToken ct) =>
-        (await RascunhosConferidosAsync(filtro, ct)).Select(r => r.Conferencia).ToList();
-
-    /// <summary>Cada rascunho do filtro (na ordem da lista) com a conferência do motor.</summary>
-    private async Task<List<(LinhaDaGuia Linha, ConferenciaDaGuia Conferencia)>> RascunhosConferidosAsync(FiltroDeGuias filtro, CancellationToken ct)
-    {
-        var conferidos = new List<(LinhaDaGuia, ConferenciaDaGuia)>();
-        for (var pagina = 1; ; pagina++)
-        {
-            var lista = await consultas.ListarGuiasAsync(filtro with { Situacao = SituacaoDaGuia.Rascunho, Pagina = pagina, TamanhoDaPagina = 100 }, ct);
-            foreach (var l in lista.Pagina.Itens)
-            {
-                var c = await servico.ConferirAsync(l.GuiaId, ct);
-                if (c.Sucesso && c.Valor is not null) conferidos.Add((l, c.Valor));
-            }
-
-            if (pagina * 100 >= lista.Pagina.Total) return conferidos;
-        }
-    }
+    public Task<IReadOnlyList<TotalPorSituacaoDaGuia>> TotaisAsync(FiltroDeGuias filtro, CancellationToken ct = default) =>
+        consultas.TotaisPorSituacaoAsync(filtro, ct);
 
     public async Task<int> RascunhosComPendenciaAsync(FiltroDeGuias filtro, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(filtro);
-        return (await ConferenciasDosRascunhosAsync(filtro, ct)).Count(c => !c.PodeFicarPronta);
+        return (await consultas.ListarGuiasAsync(filtro with { Situacao = SituacaoDaGuia.Rascunho, SoComPendencia = true, Pagina = 1, TamanhoDaPagina = 1 }, ct)).Pagina.Total;
     }
 
-    public async Task<ListaDeGuiasNaTela> ListarAsync(FiltroDeGuias filtro, bool soComPendencia = false, CancellationToken ct = default)
+    /// <summary>
+    /// A página do motor. Só as linhas da página com pendência (LinhaDaGuia.QuantidadeDePendencias) são conferidas, para a tela
+    /// mostrar a primeira frase; o valor do rascunho, o filtro de pendência e os totais vêm prontos do motor.
+    /// </summary>
+    public async Task<ListaDeGuiasNaTela> ListarAsync(FiltroDeGuias filtro, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(filtro);
-        if (soComPendencia)
-        {
-            // O motor não filtra por pendência (a conferência é calculada, não gravada): os rascunhos do filtro, conferidos um a um.
-            var comPendencia = (await RascunhosConferidosAsync(filtro, ct)).Where(r => !r.Conferencia.PodeFicarPronta).ToList();
-            var tamanho = Math.Max(1, filtro.TamanhoDaPagina);
-            var numero = Math.Max(1, filtro.Pagina);
-            var pagina = comPendencia.Skip((numero - 1) * tamanho).Take(tamanho)
-                .Select(r => Montar(r.Linha with { Valor = r.Conferencia.Valor }, r.Conferencia.Pendencias, null, relogio.Hoje)).ToList();
-            var todas = (await consultas.ListarGuiasAsync(new FiltroDeGuias(TamanhoDaPagina: 1), ct)).Pagina.Total;
-            return new ListaDeGuiasNaTela(pagina, comPendencia.Count, numero, tamanho, comPendencia.Sum(r => r.Conferencia.Valor), todas);
-        }
-
         var lista = await consultas.ListarGuiasAsync(filtro, ct);
         var itens = new List<GuiaNaLista>(lista.Pagina.Itens.Count);
         foreach (var l in lista.Pagina.Itens)
         {
             IReadOnlyList<string> pendencias = [];
-            var linha = l;
-            if (l.Situacao == SituacaoDaGuia.Rascunho && (await servico.ConferirAsync(l.GuiaId, ct)) is { Sucesso: true, Valor: { } conferencia })
-            {
-                pendencias = conferencia.Pendencias;
-                linha = l with { Valor = conferencia.Valor };   // o rascunho vale o preço da tabela (o motor só grava o preço ao marcar pronta)
-            }
+            if (l.QuantidadeDePendencias > 0 && (await servico.ConferirAsync(l.GuiaId, ct)) is { Sucesso: true, Valor: { } conferencia }) pendencias = conferencia.Pendencias;
 
             DateOnly? vence = null;
             if (l.Situacao == SituacaoDaGuia.Baixada && (await consultas.ObterGuiaAsync(l.GuiaId, ct))?.TituloId is { } tituloId)
@@ -97,21 +57,13 @@ public sealed class GuiasSobreOMotor(
                 vence = (await financeiro.ObterTituloAsync(tituloId, ct))?.Parcelas.Where(p => p.Valor > p.ValorBaixado).Select(p => (DateOnly?)p.Vencimento).FirstOrDefault();
             }
 
-            itens.Add(Montar(linha, pendencias, vence, relogio.Hoje));
+            itens.Add(Montar(l, pendencias, vence, relogio.Hoje));
         }
 
         var naClinica = filtro == new FiltroDeGuias(Pagina: filtro.Pagina, TamanhoDaPagina: filtro.TamanhoDaPagina)
             ? lista.Pagina.Total
             : (await consultas.ListarGuiasAsync(new FiltroDeGuias(TamanhoDaPagina: 1), ct)).Pagina.Total;
-        // O total do filtro com os rascunhos pelo preço da tabela (como nas linhas e no chip Rascunho).
-        var valorDoFiltro = lista.ValorDoFiltro;
-        if (filtro.Situacao is null or SituacaoDaGuia.Rascunho)
-        {
-            var doMotor = (await consultas.TotaisPorSituacaoAsync(filtro, ct)).Where(t => t.Situacao == SituacaoDaGuia.Rascunho).Sum(t => t.Valor);
-            valorDoFiltro += (await ConferenciasDosRascunhosAsync(filtro, ct)).Sum(c => c.Valor) - doMotor;
-        }
-
-        return new ListaDeGuiasNaTela(itens, lista.Pagina.Total, lista.Pagina.NumeroDaPagina, lista.Pagina.TamanhoDaPagina, valorDoFiltro, naClinica);
+        return new ListaDeGuiasNaTela(itens, lista.Pagina.Total, lista.Pagina.NumeroDaPagina, lista.Pagina.TamanhoDaPagina, lista.ValorDoFiltro, naClinica);
     }
 
     /// <summary>Tom e texto do prazo e a ação da linha: tradução direta da situação, das pendências e do prazo do motor.</summary>
@@ -132,7 +84,7 @@ public sealed class GuiasSobreOMotor(
         };
         var acao = l.Situacao switch
         {
-            SituacaoDaGuia.Rascunho => pendencias.Count > 0 ? AcaoDaGuia.Resolver : AcaoDaGuia.MarcarPronta,
+            SituacaoDaGuia.Rascunho => pendencias.Count > 0 || l.QuantidadeDePendencias > 0 ? AcaoDaGuia.Resolver : AcaoDaGuia.MarcarPronta,
             SituacaoDaGuia.Pronta => AcaoDaGuia.Baixar,
             SituacaoDaGuia.Baixada => AcaoDaGuia.RegistrarPagamento,
             _ => AcaoDaGuia.Nenhuma
@@ -144,13 +96,20 @@ public sealed class GuiasSobreOMotor(
 
     public Task<IReadOnlyList<ItemDeConvenio>> ConveniosAsync(CancellationToken ct = default) => consultas.ListarConveniosAsync(false, ct);
 
+    /// <summary>
+    /// A dica de cada número é a do motor (ConferirNumeroDoPortalAsync: vazio, mais de 20, já em outra guia do convênio). A
+    /// repetição dentro do próprio lote (ainda não gravado) é comparada aqui; o motor a recusa de novo ao baixar.
+    /// </summary>
     public async Task<IReadOnlyList<string?>> ConferirNumerosAsync(IReadOnlyList<NumeroAConferir> numeros, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(numeros);
         var convenioDe = new Dictionary<Guid, Guid>();
-        foreach (var id in numeros.Select(n => n.GuiaId).Distinct())
+        if (numeros.Count > 1)
         {
-            if (await consultas.ObterGuiaAsync(id, ct) is { } g) convenioDe[id] = g.ConvenioId;
+            foreach (var id in numeros.Select(n => n.GuiaId).Distinct())
+            {
+                if (await consultas.ObterGuiaAsync(id, ct) is { } g) convenioDe[id] = g.ConvenioId;
+            }
         }
 
         var dicas = new string?[numeros.Count];
@@ -158,13 +117,9 @@ public sealed class GuiasSobreOMotor(
         {
             var numero = (numeros[i].Numero ?? string.Empty).Trim();
             var convenio = convenioDe.GetValueOrDefault(numeros[i].GuiaId);
-            if (numero.Length == 0) { dicas[i] = "Vazio"; continue; }
-            if (numero.Length > LimiteDoNumeroNoPortal) { dicas[i] = $"Passa de {LimiteDoNumeroNoPortal} caracteres"; continue; }
-            var antes = Enumerable.Range(0, i).FirstOrDefault(j => (numeros[j].Numero ?? string.Empty).Trim() == numero && convenioDe.GetValueOrDefault(numeros[j].GuiaId) == convenio, -1);
-            if (antes >= 0) { dicas[i] = $"Repetido na linha {antes + 1}"; continue; }
-            var achadas = await consultas.ListarGuiasAsync(new FiltroDeGuias(ConvenioId: convenio, Busca: numero, TamanhoDaPagina: 50), ct);
-            var outra = achadas.Pagina.Itens.FirstOrDefault(g => g.GuiaId != numeros[i].GuiaId && string.Equals(g.NumeroNoPortal, numero, StringComparison.OrdinalIgnoreCase));
-            if (outra is not null) dicas[i] = $"Já está na guia {outra.Numero}";
+            var antes = numero.Length == 0 ? -1
+                : Enumerable.Range(0, i).FirstOrDefault(j => (numeros[j].Numero ?? string.Empty).Trim() == numero && convenioDe.GetValueOrDefault(numeros[j].GuiaId) == convenio, -1);
+            dicas[i] = antes >= 0 ? $"Repetido na linha {antes + 1}" : await servico.ConferirNumeroDoPortalAsync(numeros[i].GuiaId, numero, ct);
         }
 
         return dicas;
@@ -223,18 +178,10 @@ public sealed class GuiasSobreOMotor(
     public Task<IReadOnlyList<OpcaoDeLista>> PacientesAsync(string? busca, CancellationToken ct = default) =>
         contrapartes.BuscarOpcoesAsync(busca, TipoDeContraparte.Paciente, ct);
 
-    public async Task<DetalheDaGuia?> UltimaGuiaAsync(Guid pacienteId, CancellationToken ct = default)
-    {
-        var paciente = await contrapartes.ObterAsync(pacienteId, ct);
-        if (paciente is null) return null;
-        var achadas = await consultas.ListarGuiasAsync(new FiltroDeGuias(Busca: paciente.Nome, TamanhoDaPagina: 50), ct);
-        foreach (var l in achadas.Pagina.Itens.Where(g => g.Situacao != SituacaoDaGuia.Cancelada).OrderByDescending(g => g.DataDoAtendimento).ThenByDescending(g => g.Numero))
-        {
-            if (await consultas.ObterGuiaAsync(l.GuiaId, ct) is { } d && d.PacienteId == pacienteId) return d;
-        }
+    public Task<PreenchimentoDaGuia?> PreencherAsync(Guid pacienteId, Guid? convenioId, Guid? profissionalId, CancellationToken ct = default) =>
+        cadastros.PreencherNovaGuiaAsync(pacienteId, convenioId, profissionalId, ct);
 
-        return null;
-    }
+    public Task<IReadOnlyList<ItemDeProfissional>> ProfissionaisAsync(CancellationToken ct = default) => cadastros.ListarProfissionaisAsync(false, ct);
 
     public async Task<IReadOnlyList<ProcedimentoDoConvenio>> ProcedimentosAsync(Guid convenioId, CancellationToken ct = default) =>
         (await consultas.ObterConvenioAsync(convenioId, ct))?.Tabela.Where(t => t.VigenteHoje).Select(t => new ProcedimentoDoConvenio(t.CodigoTuss, t.Descricao, t.Valor)).ToList()
