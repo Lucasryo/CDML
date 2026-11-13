@@ -131,7 +131,8 @@
                                     ini += len;
                                 }
                             </svg>
-                            <p class="rosca-v5__centro">@if (foco is not null) {<Valor Quantia="foco.Valor" /><span class="t-12 suave">@Pct(foco.Valor, total)</span>} else {<Valor Quantia="total" /><span class="t-12 suave">a receber</span>}</p>
+                            <p class="rosca-v5__centro">@if (foco is not null) {<Valor Quantia="foco.Valor" /><span class="t-12 suave">@(foco.Titulos is { } ft ? $"{Formato.Quantos(ft, "título", "títulos")} · " : "")@Pct(foco.Valor, total)</span>}
+                                else {<Valor Quantia="total" /><span class="t-12 suave" data-rosca-titulos>@(_origens.All(o => o.Titulos is not null) ? Formato.Quantos(_origens.Sum(o => o.Titulos!.Value), "título", "títulos") : "a receber")</span>}</p>
                         </div>
                         <ul class="rosca-v5__legenda" aria-label="A receber por origem">
                             @for (var k = 0; k < _origens.Count; k++)
@@ -141,7 +142,7 @@
                                     <button type="button" class="legenda-item" @ref="_legenda[idx]" @onkeydown="e => TeclaNaLegendaAsync(e, idx)" @onmouseenter="() => _fatiaFoco = idx" @onmouseleave="() => _fatiaFoco = null" @onfocus="() => _fatiaFoco = idx"
                                             @onclick="() => AbrirFatiaAsync(idx)" aria-expanded="@(_aberto == $"fatia-{idx}" ? "true" : "false")" data-fatia="@idx">
                                         <span class="@($"ponto ponto--origem-{Cor(idx)}")"></span>
-                                        <span class="legenda-item__nome">@o.Nome</span>
+                                        <span class="legenda-item__nome" title="@o.Nome">@o.Nome</span>
                                         <span class="legenda-item__valor"><strong>@Formato.Dinheiro(o.Valor)</strong> <span class="suave">@Pct(o.Valor, total)</span></span>
                                     </button>
                                     <PopOut Aberto="@(_aberto == $"fatia-{idx}")" Lado="baixo-esq" Rotulo="@($"Títulos de {o.Nome}")" OnFechar="Fechar" data-popout-fatia>
@@ -184,7 +185,8 @@
             <div class="ancora" @onmouseleave='() => FecharSe("saldo")'>
                 <button type="button" class="estado-v5" data-entra @onmouseenter="AbrirSaldosAsync" @onfocus="AbrirSaldosAsync" @onclick='() => Nav("conciliacao")' data-estado-v5="saldo">
                     <span class="estado-v5__icone estado-v5__icone--saldo"><Icone Nome="banco" /></span>
-                    <span class="estado-v5__texto"><span class="estado-v5__rotulo"><strong>Saldo nas contas</strong>@(i.ExtratoConferidoAte is { } c ? $" · conferido até {Formato.DataCurta(c)}" : "")</span>
+                    <span class="estado-v5__texto"><span class="estado-v5__rotulo"><strong>Saldo nas contas</strong>@if (_saldos?.Variacao is { } var) {<span class="@($"estado-v5__variacao{(var < 0 ? " estado-v5__variacao--negativa" : "")}")" data-saldo-variacao> · @(var >= 0 ? "+ " : "")@Formato.Dinheiro(var)</span>}
+                        else if (i.ExtratoConferidoAte is { } c) {<span> · conferido até @Formato.DataCurta(c)</span>}</span>
                         <Valor Quantia="_saldos?.Total ?? i.SaldoNasContas" Tamanho="cartao" Contar="true" Chave="painel-saldo" /></span>
                 </button>
                 <PopOut Aberto="@(_aberto == "saldo")" Leitura="true" Lado="baixo-esq" Rotulo="Saldo por conta" data-popout-saldo>
@@ -305,6 +307,7 @@
         {
             _periodo = await Vivo.PeriodoAsync(_aba);
             _origens = await Vivo.PorOrigemAsync();
+            _saldos = await Vivo.SaldosAsync();   // o total e, quando o motor der, a variação ("+ R$")
             if (_leitura.Dado!.Pendencias.Any(pe => pe.Href.StartsWith("conciliacao", StringComparison.Ordinal))) await LerConciliacaoAsync();
         }
 #pragma warning disable CA1031 // o herói e a rosca que falham ficam vazios; o resto do painel continua

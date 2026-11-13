@@ -89,6 +89,29 @@ public class PainelTests : ContextoDasTelas
         tela.Find("[data-hoje-abre]").GetAttribute("aria-expanded").Should().Be("true");
     }
 
+    private sealed class PainelVivoComOsNumerosNovos(IPainelVivo base_) : IPainelVivo
+    {
+        public Task<PeriodoDoPainel> PeriodoAsync(AbaDoPainel aba, CancellationToken ct = default) => base_.PeriodoAsync(aba, ct);
+        public async Task<SaldosDasContas> SaldosAsync(CancellationToken ct = default) => (await base_.SaldosAsync(ct)) with { Variacao = 1234.56m };
+        public async Task<IReadOnlyList<FatiaDaOrigem>> PorOrigemAsync(CancellationToken ct = default) => (await base_.PorOrigemAsync(ct)).Select(f => f with { Titulos = 2 }).ToList();
+    }
+
+    [Fact]
+    public void Sem_as_leituras_novas_nada_e_inventado_e_com_elas_o_mais_do_saldo_e_os_titulos_da_rosca_aparecem()
+    {
+        var sem = RenderComponent<Painel>();
+        Esperar(sem, () => sem.FindAll("[data-rosca-titulos]").Count == 1);
+        sem.Find("[data-rosca-titulos]").TextContent.Should().Be("a receber");
+        sem.FindAll("[data-saldo-variacao]").Should().BeEmpty("a variação do saldo ainda não vem do motor");
+
+        using var ctx = new ContextoDasTelas();
+        ctx.Services.AddScoped<IPainelVivo>(sp => new PainelVivoComOsNumerosNovos(new CDML.Web.Previa.PainelVivoDaPrevia(sp.GetRequiredService<CDML.Web.Previa.BancoDaPrevia>())));
+        var com = ctx.RenderComponent<Painel>();
+        Esperar(com, () => com.FindAll("[data-saldo-variacao]").Count == 1);
+        com.Find("[data-saldo-variacao]").TextContent.Should().Contain("+ R$\u00a01.234,56");
+        com.Find("[data-rosca-titulos]").TextContent.Should().EndWith("títulos");
+    }
+
     [Fact]
     public void Falha_tem_cara_de_falha_e_tentar_de_novo_le_outra_vez()
     {

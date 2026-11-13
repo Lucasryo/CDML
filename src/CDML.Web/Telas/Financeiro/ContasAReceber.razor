@@ -96,7 +96,8 @@ else
                 var ativo = _situacao == sit;
                 <button type="button" class="@($"chip-resumo{(ativo ? " chip-resumo--ativo" : "")}")" aria-pressed="@(ativo ? "true" : "false")" @onclick="() => FiltrarAsync(ativo && sit != SituacaoDoTitulo.EmAberto ? SituacaoDoTitulo.EmAberto : sit)" data-chip="@sit">
                     <span class="chip-resumo__cab"><span>@rotulo</span><span class="@($"chip-resumo__conta chip-resumo__conta--{tom}")">@qtd</span></span>
-                    @if (ativo) {<span class="chip-resumo__valor"><Valor Quantia="lista.SaldoDosItens" Contar="true" Chave="receber-chip" /></span>}
+                    @if (TotalDoChip(lista, sit) is { } totalChip) {<span class="chip-resumo__valor" data-chip-total><Valor Quantia="totalChip" /></span>}
+                    else if (ativo) {<span class="chip-resumo__valor"><Valor Quantia="lista.SaldoDosItens" Contar="true" Chave="receber-chip" /></span>}
                 </button>
             }
         </div>
@@ -312,6 +313,13 @@ else
     }
 
     private void FecharReceber() => _receber = null;
+
+    /// <summary>O total do chip vem do serviço (TotaisDosChips); sem ele, nada (o ativo mostra o saldo da lista).</summary>
+    private static decimal? TotalDoChip(ListaDeTitulos l, SituacaoDoTitulo s) => l.Totais is not { } t ? null : s switch
+    {
+        SituacaoDoTitulo.EmAberto => t.EmAberto, SituacaoDoTitulo.Vencido => t.Vencidos, SituacaoDoTitulo.VenceHoje => t.VenceHoje,
+        SituacaoDoTitulo.RecebidoEmParte => t.RecebidosEmParte, SituacaoDoTitulo.Recebido => t.Recebidos, _ => null
+    };
 
     private Guid? _iniciaisDe;
     private string? _telefone;

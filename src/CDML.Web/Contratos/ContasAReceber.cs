@@ -31,7 +31,11 @@ public sealed record FiltroDeTitulos(string Busca, SituacaoDoTitulo? Situacao, O
 
 public sealed record ContagemDeTitulos(int EmAberto, int Vencidos, int RecebidosEmParte, int Recebidos, int Todos);
 
-public sealed record ListaDeTitulos(IReadOnlyList<TituloAReceber> Itens, ContagemDeTitulos Contagens, decimal SaldoDosItens, int TotalNaClinica);
+/// <summary>O total em R$ de cada chip-resumo (Em aberto, Vencidos, Vence hoje, Recebidos em parte, Recebidos).</summary>
+public sealed record TotaisDosChips(decimal EmAberto, decimal Vencidos, decimal VenceHoje, decimal RecebidosEmParte, decimal Recebidos);
+
+/// <param name="Totais">Nulo enquanto o motor não dá os totais por situação (etapa1/leituras-v5b): os chips mostram só a contagem.</param>
+public sealed record ListaDeTitulos(IReadOnlyList<TituloAReceber> Itens, ContagemDeTitulos Contagens, decimal SaldoDosItens, int TotalNaClinica, TotaisDosChips? Totais = null);
 
 /// <summary>Registrar um recebimento, total ou parcial. Valor menor que o saldo = parcial; o resto ganha um novo vencimento.</summary>
 public sealed record ComandoDeRecebimento(Guid TituloId, decimal? Valor, DateOnly? Data, FormaDePagamento? Forma, Guid? ContaFinanceiraId,
