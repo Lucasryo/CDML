@@ -83,6 +83,54 @@ internal static class BaseDeLeitura
             RecusadaEm = p.RecusadaEm,
         };
 
+    /// <summary>
+    /// O filtro da lista de títulos (natureza, vencimento, contraparte, categoria, origem e busca), sem a
+    /// situação. A lista e os totais dos chips usam este mesmo filtro.
+    /// </summary>
+    public static IQueryable<ParcelaComTitulo> Filtrar(IQueryable<ParcelaComTitulo> q, FiltroDeTitulos filtro)
+    {
+        q = q.Where(p => p.Natureza == filtro.Natureza);
+        if (filtro.VencimentoDe is { } de)
+        {
+            q = q.Where(p => p.Vencimento >= de);
+        }
+
+        if (filtro.VencimentoAte is { } ate)
+        {
+            q = q.Where(p => p.Vencimento <= ate);
+        }
+
+        if (filtro.TipoDeContraparte is { } tipo)
+        {
+            q = q.Where(p => p.TipoDeContraparte == tipo);
+        }
+
+        if (filtro.ContraparteId is { } contraparte)
+        {
+            q = q.Where(p => p.ContraparteId == contraparte);
+        }
+
+        if (filtro.CategoriaId is { } categoria)
+        {
+            q = q.Where(p => p.CategoriaId == categoria);
+        }
+
+        if (filtro.Origem is { } origem)
+        {
+            q = q.Where(p => p.Origem == origem);
+        }
+
+        if (!string.IsNullOrWhiteSpace(filtro.Busca))
+        {
+            var termo = filtro.Busca.Trim().ToUpperInvariant();
+#pragma warning disable CA1304, CA1311, CA1862 // Expressão traduzida para SQL (upper do PostgreSQL).
+            q = q.Where(p => p.Contraparte.ToUpper().Contains(termo) || p.Descricao.ToUpper().Contains(termo) || (p.Documento != null && p.Documento.ToUpper().Contains(termo)));
+#pragma warning restore CA1304, CA1311, CA1862
+        }
+
+        return q;
+    }
+
     public static IQueryable<ParcelaComTitulo> Abertas(IQueryable<ParcelaComTitulo> q) => q.Where(p => !p.Cancelado && p.ValorBaixado < p.Valor);
 
     /// <summary>Entra no "sentido de entrada": entrada original, ou estorno de uma saída.</summary>

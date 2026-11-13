@@ -53,7 +53,39 @@ public sealed record ResumoDoPeriodo(
     SerieDiaria Serie,
     TotalComQuantidade AReceberEmAberto,
     TotalComQuantidade APagarEmAberto,
-    decimal Saidas);
+    decimal Saidas)
+{
+    /// <summary>
+    /// Quanto o saldo nas contas mudou no período: entradas − saídas (sem transferências, que só mudam o
+    /// dinheiro de conta). É o "+ R$ 16.924,18" do chip Saldo; positivo cresceu, negativo diminuiu.
+    /// </summary>
+    public decimal VariacaoDoSaldo => Serie.TotalRecebido - Saidas;
+}
+
+/// <summary>De quem é a fatia da rosca: particular (todos os devedores que não são convênio, juntos) ou um convênio.</summary>
+public enum OrigemDoRecebivel
+{
+    Particular = 1,
+    Convenio = 2
+}
+
+/// <summary>Uma fatia da rosca: particular, ou um convênio (com o Id e o nome dele).</summary>
+/// <param name="Quantidade">Parcelas em aberto (a mesma contagem da lista e do chip "Em aberto").</param>
+public sealed record FatiaDeRecebiveis(OrigemDoRecebivel Origem, Guid? ConvenioId, string Nome, decimal Valor, int Quantidade, bool TemVencido);
+
+/// <summary>A rosca de "A receber": total no centro ("10 títulos") e as fatias, da maior para a menor.</summary>
+public sealed record RecebiveisPorOrigem(TotalComQuantidade Total, IReadOnlyList<FatiaDeRecebiveis> Fatias);
+
+/// <summary>
+/// Os chips-resumo de Contas a receber (ou a pagar) com contagem e valor, com o mesmo filtro da lista.
+/// Em aberto, vencidos, vence hoje e em parte somam o SALDO; quitados somam o que foi recebido (pago).
+/// </summary>
+public sealed record TotaisDeTitulosPorSituacao(
+    TotalComQuantidade EmAberto,
+    TotalComQuantidade Vencidos,
+    TotalComQuantidade VenceHoje,
+    TotalComQuantidade EmParte,
+    TotalComQuantidade Quitados);
 
 /// <summary>Saldo de uma conta para o pop-out "Saldo nas contas".</summary>
 /// <param name="ConciliadoAte">Até que dia o extrato desta conta está todo resolvido (dia anterior à primeira linha sem par); nulo sem extrato.</param>
@@ -98,6 +130,12 @@ public interface ILeiturasDoPainel
     (DateOnly Inicio, DateOnly Fim) IntervaloDe(PeriodoDoPainel periodo);
 
     Task<SaldosPorConta> SaldosPorContaAsync(CancellationToken ct = default);
+
+    /// <summary>Contas a receber em aberto por origem (particular e cada convênio), com total e quantidade.</summary>
+    Task<RecebiveisPorOrigem> AReceberPorOrigemAsync(CancellationToken ct = default);
+
+    /// <summary>Contagem e valor por situação, com o filtro da lista (a situação do filtro é ignorada).</summary>
+    Task<TotaisDeTitulosPorSituacao> TotaisPorSituacaoAsync(FiltroDeTitulos filtro, CancellationToken ct = default);
 
     /// <summary>Nulo quando o devedor nunca teve recebimento registrado (ou só estornados).</summary>
     Task<UltimoRecebimentoDoDevedor?> UltimoRecebimentoAsync(Guid contraparteId, CancellationToken ct = default);

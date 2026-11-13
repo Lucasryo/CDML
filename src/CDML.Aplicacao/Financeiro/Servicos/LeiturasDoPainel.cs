@@ -108,6 +108,45 @@ public sealed class LeiturasDoPainel(IDadosDoFinanceiro dados, IUsuarioAtual usu
         return new SaldosPorConta(contas.Sum(c => c.Saldo), contas);
     }
 
+    public async Task<RecebiveisPorOrigem> AReceberPorOrigemAsync(CancellationToken ct = default)
+    {
+        ExigirVer();
+        var hoje = Hoje;
+        var grupos = await Dados.ListarAsync(
+            BaseDeLeitura.Abertas(BaseDeLeitura.Parcelas(Dados)).Where(p => p.Natureza == NaturezaDoTitulo.Receber)
+                .GroupBy(p => new { Convenio = p.TipoDeContraparte == TipoDeContraparte.Convenio, Id = p.TipoDeContraparte == TipoDeContraparte.Convenio ? p.ContraparteId : Guid.Empty, Nome = p.TipoDeContraparte == TipoDeContraparte.Convenio ? p.Contraparte : string.Empty })
+                .Select(g => new { g.Key.Convenio, g.Key.Id, g.Key.Nome, Valor = g.Sum(p => p.Valor - p.ValorBaixado), Qtd = g.Count(), Vencido = g.Any(p => p.Vencimento < hoje), Min = g.Min(p => p.Vencimento) }),
+            ct).ConfigureAwait(false);
+        var fatias = grupos
+            .Select(g => new FatiaDeRecebiveis(g.Convenio ? OrigemDoRecebivel.Convenio : OrigemDoRecebivel.Particular, g.Convenio ? g.Id : null, g.Convenio ? g.Nome : "Particular", g.Valor, g.Qtd, g.Vencido))
+            .OrderByDescending(f => f.Valor).ToList();
+        var total = grupos.Count == 0 ? new TotalComQuantidade(0, 0) : new TotalComQuantidade(grupos.Sum(g => g.Valor), grupos.Sum(g => g.Qtd), grupos.Min(g => g.Min));
+        return new RecebiveisPorOrigem(total, fatias);
+    }
+
+    public async Task<TotaisDeTitulosPorSituacao> TotaisPorSituacaoAsync(FiltroDeTitulos filtro, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(filtro);
+        ExigirVer();
+        var hoje = Hoje;
+        var q = BaseDeLeitura.Filtrar(BaseDeLeitura.Parcelas(Dados), filtro);
+        var abertas = q.Where(p => !p.Cancelado && p.ValorBaixado < p.Valor);
+        async Task<TotalComQuantidade> SaldoAsync(IQueryable<ParcelaComTitulo> c)
+        {
+            var r = await Dados.PrimeiroAsync(c.GroupBy(_ => 1).Select(g => new { Valor = g.Sum(p => p.Valor - p.ValorBaixado), Qtd = g.Count(), Min = g.Min(p => p.Vencimento) }), ct).ConfigureAwait(false);
+            return r is null ? new TotalComQuantidade(0, 0) : new TotalComQuantidade(r.Valor, r.Qtd, r.Min);
+        }
+
+        var quitados = await Dados.PrimeiroAsync(q.Where(p => !p.Cancelado && p.ValorBaixado >= p.Valor).GroupBy(_ => 1)
+            .Select(g => new { Valor = g.Sum(p => p.ValorBaixado), Qtd = g.Count(), Min = g.Min(p => p.Vencimento) }), ct).ConfigureAwait(false);
+        return new TotaisDeTitulosPorSituacao(
+            await SaldoAsync(abertas).ConfigureAwait(false),
+            await SaldoAsync(abertas.Where(p => p.Vencimento < hoje)).ConfigureAwait(false),
+            await SaldoAsync(abertas.Where(p => p.Vencimento == hoje)).ConfigureAwait(false),
+            await SaldoAsync(abertas.Where(p => p.ValorBaixado > 0)).ConfigureAwait(false),
+            quitados is null ? new TotalComQuantidade(0, 0) : new TotalComQuantidade(quitados.Valor, quitados.Qtd, quitados.Min));
+    }
+
     public async Task<UltimoRecebimentoDoDevedor?> UltimoRecebimentoAsync(Guid contraparteId, CancellationToken ct = default)
     {
         ExigirVer();
