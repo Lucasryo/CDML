@@ -98,6 +98,17 @@ public sealed class ServicoDeConvenios(IDadosDoFinanceiro dados, IUsuarioAtual u
 
             Dados.Adicionar(novo);
             Auditar("preco.incluido", nameof(ConvenioDeFaturamento), c.Id, $"Preço de {novo.CodigoTuss} ({novo.Descricao}): {Moeda(novo.Valor)} a partir de {novo.VigenteDe:dd/MM/yyyy}");
+
+            // Preço retroativo: guia pronta do período com outro valor volta a rascunho, para conferir de novo.
+            // Rascunho pega o preço novo na próxima conferência; guia baixada nunca muda de valor.
+            var inicio = novo.VigenteDe;
+            var afetadas = await Dados.ListarAsync(Dados.Consultar<Guia>().Where(g => g.ConvenioId == c.Id && g.Situacao == SituacaoDaGuia.Pronta
+                && g.DataDoAtendimento >= inicio && g.Itens.Any(i => i.CodigoTuss == codigo)), ct).ConfigureAwait(false);
+            foreach (var guia in afetadas.Where(g => g.VoltarARascunhoSePrecoMudou(codigo, novo.Valor)))
+            {
+                Auditar("guia.preco.alterado", nameof(Guia), guia.Id,
+                    $"Guia {guia.Numero} voltou a rascunho: o preço de {codigo} na data do atendimento passou a {Moeda(novo.Valor)}");
+            }
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
             return novo.Id;
         }, ct);
