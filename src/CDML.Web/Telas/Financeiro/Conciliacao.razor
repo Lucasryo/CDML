@@ -14,10 +14,6 @@
     <Acoes>
         <FiltroDeLista Rotulo="Conta" Id="cc-conta" Opcoes="_contas" Valor="@(_conta?.ToString() ?? "")" ValorChanged="TrocarContaAsync" />
         <Botao Tipo="@(_leitura.Dado is { Sugeridas: > 0 } ? "secundario" : "principal")" Icone="enviar" OnClick="AbrirImportar" data-acao="importar">Importar extrato</Botao>
-        @if (_leitura.Dado is { Sugeridas: > 0 } s)
-        {
-            <Botao Tipo="principal" Icone="check" OnClick="ConfirmarSugeridasAsync" data-acao="confirmar-sugeridas">@(s.Sugeridas == 1 ? "Confirmar a sugerida" : $"Confirmar as {s.Sugeridas} sugeridas")</Botao>
-        }
     </Acoes>
 </CabecalhoDaPagina>
 
@@ -40,6 +36,10 @@
             </EstadoVazio>
             break;
         }
+        @* O processo da importação como Trilha viva; "Confirmar as sugeridas" mora na etapa que precisa da pessoa. *@
+        <section class="secao" aria-label="Andamento da importação" data-trilha-conciliacao>
+            <Trilha Estado="TrilhaDaPagina(p)" AoAgir="AgirNaTrilhaAsync" AoAbrir="e => _abertaNaPagina = e" />
+        </section>
         <FaixaDeIndicadores>
             <Indicador Rotulo="Linhas do extrato" Indice="0" Apoio="@($"{Formato.Quantos(p.Conciliadas, "conciliada", "conciliadas")} · {Formato.Quantos(p.Sugeridas, "sugerida", "sugeridas")} · {p.SemPar} sem par")"><span class="num">@p.Linhas</span></Indicador>
             <Indicador Rotulo="@($"Saldo no extrato{(p.DataDoSaldo is { } ds ? $" em {Formato.DataCurta(ds)}" : "")}")" Indice="1" Apoio="como o banco informou"><Valor Quantia="p.SaldoNoExtrato" /></Indicador>
@@ -107,6 +107,7 @@
 @* ---------- Importar extrato: arquivo, colunas (planilha), prévia, confirmação ---------- *@
 <Flutuante Aberto="_importar" OnFechar="FecharImportar" Id="importar" Tipo="modal modal--largo" Titulo="Importar extrato" Subtitulo="Prévia antes de gravar. O arquivo é guardado como veio; nada é enviado ao banco.">
     <ChildContent>
+        <div data-trilha-importacao><Trilha Estado="TrilhaDoModal()" AoAbrir="e => _abertaNoModal = e" /></div>
         @if (_erroDoArquivo is not null) {<Aviso Tipo="erro"><strong>@_erroDoArquivo</strong> Nenhuma linha foi importada.</Aviso>}
         @if (_previa is null)
         {
@@ -216,6 +217,13 @@
     private string? _mData, _mDescricao, _mDocumento, _mEntrada, _mSaida, _mFormato = "dd/MM/yyyy";
     private PreviaDaImportacao? _previa;
 
+    private bool _lendo, _confirmando;
+    private string? _falhaAoConfirmar, _anuncio, _abertaNaPagina, _abertaNoModal;
+    private (object? Painel, bool Confirmando, string? Falha, string? Aberta, string? Anuncio) _chaveDaPagina;
+    private EstadoTrilha? _trilhaDaPagina;
+    private (string? Arquivo, bool Lendo, object? Previa, string? Aberta) _chaveDoModal;
+    private EstadoTrilha? _trilhaDoModal;
+
     private ParDaConciliacao? _lancar;
     private string? _lDescricao, _lCategoria;
     private List<Opcao> _categorias = [];
@@ -238,7 +246,52 @@
     private Task CarregarAsync() => _leitura.CarregarAsync(ct => _conta is { } c ? Servico.LerAsync(c, ct) : Task.FromResult<PainelDaConciliacao?>(null), null,
         () => Relogio.Agora, ex => Log.LogError(ex, "Conciliação: leitura falhou"));
 
-    private Task TrocarContaAsync(string id) { _conta = Guid.TryParse(id, out var g) ? g : null; return CarregarAsync(); }
+    private Task TrocarContaAsync(string id)
+    {
+        _conta = Guid.TryParse(id, out var g) ? g : null;
+        _falhaAoConfirmar = null; _anuncio = null; _abertaNaPagina = null;
+        return CarregarAsync();
+    }
+
+    /// <summary>A trilha só muda (e só anima) quando o que ela mostra muda: o mesmo objeto enquanto nada mudou.</summary>
+    private EstadoTrilha TrilhaDaPagina(PainelDaConciliacao p)
+    {
+        var chave = ((object?)p, _confirmando, _falhaAoConfirmar, _abertaNaPagina, _anuncio);
+        if (_trilhaDaPagina is null || chave != _chaveDaPagina)
+        {
+            _chaveDaPagina = chave;
+            _trilhaDaPagina = Ligacoes.TrilhaDaConciliacao.Montar(new(p.NomeDaConta, null, false, null, p, _confirmando, _falhaAoConfirmar, _abertaNaPagina, _anuncio));
+        }
+
+        return _trilhaDaPagina;
+    }
+
+    private EstadoTrilha TrilhaDoModal()
+    {
+        var chave = (_nomeDoArquivo, _lendo, (object?)_previa, _abertaNoModal);
+        if (_trilhaDoModal is null || chave != _chaveDoModal)
+        {
+            _chaveDoModal = chave;
+            var conta = _contas.FirstOrDefault(c => c.Valor == _contaDaImportacao?.ToString())?.Rotulo;
+            _trilhaDoModal = Ligacoes.TrilhaDaConciliacao.Montar(new(conta, _nomeDoArquivo, _lendo, _previa, null, Aberta: _abertaNoModal));
+        }
+
+        return _trilhaDoModal;
+    }
+
+    private Task AgirNaTrilhaAsync(AcaoNaTrilha a)
+    {
+        switch (a.Acao)
+        {
+            case Ligacoes.TrilhaDaConciliacao.ConfirmarSugeridas or Ligacoes.TrilhaDaConciliacao.TentarDeNovo:
+                return ConfirmarSugeridasAsync();
+            case Ligacoes.TrilhaDaConciliacao.VerSemPar:
+                _filtro = "sem";
+                break;
+        }
+
+        return Task.CompletedTask;
+    }
 
     private IEnumerable<ParDaConciliacao> Visiveis(PainelDaConciliacao p) => p.Pares
         .Where(x => _filtro switch
@@ -259,11 +312,33 @@
 
     private Task ConfirmarAsync(ParDaConciliacao p, bool aprender) => Agir(() => Servico.ConfirmarAsync(p.Id, aprender), p.Id);
     private Task DesfazerAsync(ParDaConciliacao p) => Agir(() => Servico.DesfazerAsync(p.Id), null);
-    private Task ConfirmarSugeridasAsync() => _conta is { } c ? Agir(() => Servico.ConfirmarSugeridasAsync(c), null) : Task.CompletedTask;
+    /// <summary>"Confirmando" só enquanto a gravação corre; falha fica na etapa, com "Tentar de novo" (nada foi confirmado).</summary>
+    private async Task ConfirmarSugeridasAsync()
+    {
+        if (_conta is not { } c || _confirmando) return;
+        _confirmando = true; _falhaAoConfirmar = null;
+        StateHasChanged();
+        ResultadoDaAcao r;
+        try { r = await Servico.ConfirmarSugeridasAsync(c); }
+        finally { _confirmando = false; }
+        if (r.Ok)
+        {
+            Notificacoes.Sucesso(r.Mensagem);
+            _anuncio = $"Confirmação concluída: {r.Mensagem}";
+        }
+        else
+        {
+            Notificacoes.Erro(r.Mensagem);
+            _falhaAoConfirmar = r.Mensagem;
+            _anuncio = "A confirmação falhou: nada foi confirmado.";
+        }
+
+        await CarregarAsync();
+    }
 
     private void AbrirImportar() { _importar = true; _contaDaImportacao = null; _erroDaConta = null; TrocarArquivo(); }
     private void FecharImportar() { _importar = false; TrocarArquivo(); }
-    private void TrocarArquivo() { _previa = null; _colunas = null; _arquivo = null; _erroDoArquivo = null; _nomeDoArquivo = null; }
+    private void TrocarArquivo() { _previa = null; _colunas = null; _arquivo = null; _erroDoArquivo = null; _nomeDoArquivo = null; _abertaNoModal = null; }
 
     private async Task EscolherArquivoAsync(InputFileChangeEventArgs e)
     {
@@ -301,6 +376,8 @@
         if (_arquivo is null) return;
         if (_contaDaImportacao is not { } conta) { _erroDaConta = "Escolha em qual conta entra este extrato."; return; }
         _erroDoArquivo = null;
+        _lendo = true;
+        StateHasChanged();
         try { _previa = await Servico.PreverAsync(conta, new MemoryStream(_arquivo), _nomeDoArquivo ?? "extrato", formato, mapa); }
 #pragma warning disable CA1031 // arquivo que não se lê é falha dita na tela, não queda da conexão
         catch (Exception ex)
@@ -309,6 +386,7 @@
             _erroDoArquivo = $"O arquivo {_nomeDoArquivo} não pôde ser lido como extrato.";
         }
 #pragma warning restore CA1031
+        finally { _lendo = false; }
     }
 
     private async Task ImportarAsync()
@@ -317,6 +395,8 @@
         var r = await Servico.ImportarAsync(_previa.Id);
         if (!r.Ok) { _erroDoArquivo = r.Mensagem; return; }
         Notificacoes.Sucesso(r.Mensagem);
+        _anuncio = $"Extrato importado: {r.Mensagem}";
+        _falhaAoConfirmar = null;
         FecharImportar();
         _conta = _contaDaImportacao ?? _conta;
         await CarregarAsync();
