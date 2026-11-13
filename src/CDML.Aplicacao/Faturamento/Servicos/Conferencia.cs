@@ -39,13 +39,18 @@ public static class Conferencia
         var exigem = guia.Itens.Where(i => convenio.ExigeAutorizacaoPara(i.CodigoTuss)).Select(i => i.CodigoTuss).Distinct().ToList();
         if (exigem.Count > 0)
         {
-            if (guia.NumeroDaAutorizacao is null)
+            if (guia.SenhaDaAutorizacao is null)
             {
-                p.Add($"o convênio exige autorização para {string.Join(", ", exigem)}: informe o número da autorização");
+                p.Add($"o convênio exige autorização para {string.Join(", ", exigem)}: informe a senha da autorização (está no portal)");
             }
-            else if (guia.ValidadeDaAutorizacao is { } va && va < guia.DataDoAtendimento)
+            else if (guia.ValidadeDaSenha is { } va && va < guia.DataDoAtendimento)
             {
-                p.Add($"a autorização venceu em {va:dd/MM/yyyy}, antes do atendimento: peça uma nova à operadora");
+                p.Add($"a senha da autorização venceu em {va:dd/MM/yyyy}, antes do atendimento: peça uma nova à operadora");
+            }
+
+            if (guia.DataDaAutorizacao is null)
+            {
+                p.Add("informe a data da autorização (está no portal)");
             }
         }
 
@@ -59,9 +64,53 @@ public static class Conferencia
             p.Add("guia de consulta tem um procedimento só, com quantidade 1: use SP/SADT para mais de um");
         }
 
+        if (guia.Tipo == TipoDeGuia.Consulta && guia.TipoDeConsulta is null)
+        {
+            p.Add("diga o tipo da consulta (primeira consulta ou retorno)");
+        }
+
+        if (guia.Tipo == TipoDeGuia.SpSadt)
+        {
+            if (guia.TipoDeAtendimento is null)
+            {
+                p.Add("diga o tipo de atendimento (exame, terapia, pequena cirurgia…)");
+            }
+            else if (guia.TipoDeAtendimento == TipoDeAtendimento.Consulta && guia.TipoDeConsulta is null)
+            {
+                p.Add("atendimento do tipo consulta pede o tipo da consulta (primeira consulta ou retorno)");
+            }
+        }
+
         if (!guia.Profissional.Completo)
         {
             p.Add("complete o profissional: nome, conselho, número, UF e CBO");
+        }
+        else
+        {
+            if (!TabelasTiss.Conselhos.ContainsKey(guia.Conselho))
+            {
+                p.Add($"conselho \"{guia.Conselho}\" não está na tabela do TISS: use a sigla (CRM, CRP, CREFITO, COREN…)");
+            }
+
+            if (!TabelasTiss.Ufs.ContainsKey(guia.UfDoConselho))
+            {
+                p.Add($"UF do conselho \"{guia.UfDoConselho}\" inválida: use a sigla do estado (SP, RJ…)");
+            }
+
+            if (guia.Cbo.Length != 6 || !guia.Cbo.All(char.IsAsciiDigit))
+            {
+                p.Add("o CBO do profissional tem 6 números");
+            }
+
+            if (guia.NumeroNoConselho.Length > 15)
+            {
+                p.Add("o número no conselho tem até 15 caracteres (TISS)");
+            }
+        }
+
+        if (guia.Valor > TabelasTiss.ValorMaximo || guia.Itens.Any(i => i.Valor > TabelasTiss.ValorMaximo))
+        {
+            p.Add("valor acima do que o TISS aceita (R$ 99.999.999,99)");
         }
 
         return p;

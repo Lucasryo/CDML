@@ -168,7 +168,9 @@ public sealed class ServicoDeGuias(IDadosDoFinanceiro dados, IUsuarioAtual usuar
         var porId = guias.ToDictionary(g => g.Id);
         foreach (var b in lote.Guias)
         {
-            porId[b.GuiaId].Baixar(b.NumeroNoPortal, lote.Data, Autor);
+            var guia = porId[b.GuiaId];
+            guia.CompletarAutorizacao(b.SenhaDaAutorizacao, b.DataDaAutorizacao, b.ValidadeDaSenha);
+            guia.Baixar(b.NumeroNoPortal, lote.Data, Autor);
         }
 
         var numerosRepetidos = guias.GroupBy(g => new { g.ConvenioId, g.NumeroNoPortal }).Where(g => g.Count() > 1).Select(g => g.Key.NumeroNoPortal).ToList();
@@ -252,7 +254,7 @@ public sealed class ServicoDeGuias(IDadosDoFinanceiro dados, IUsuarioAtual usuar
         var data = guia.DataDoAtendimento;
         var precos = await Dados.ListarAsync(Dados.Ler<PrecoDeProcedimento>().Where(p => p.ConvenioId == guia.ConvenioId && codigos.Contains(p.CodigoTuss)
             && p.VigenteDe <= data && (p.VigenteAte == null || p.VigenteAte >= data)), ct).ConfigureAwait(false);
-        guia.AplicarPrecos(codigo => precos.Where(p => p.CodigoTuss == codigo).OrderByDescending(p => p.VigenteDe).Select(p => ((decimal Valor, string Descricao)?)(p.Valor, p.Descricao)).FirstOrDefault());
+        guia.AplicarPrecos(codigo => precos.Where(p => p.CodigoTuss == codigo).OrderByDescending(p => p.VigenteDe).Select(p => ((decimal Valor, string Descricao, string CodigoTabela)?)(p.Valor, p.Descricao, p.CodigoTabela)).FirstOrDefault());
         return new ConferenciaDaGuia(guia.Id, guia.Valor, Conferencia.Pendencias(guia, convenio, Hoje));
     }
 

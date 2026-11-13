@@ -25,6 +25,7 @@ public sealed class ServicoDeConvenios(IDadosDoFinanceiro dados, IUsuarioAtual u
             await ConferirCategoriaAsync(dados.CategoriaDeReceitaId, ct).ConfigureAwait(false);
             var c = ConvenioDeFaturamento.Criar(dados.ContraparteId, dados.RegistroAns, dados.PrazoDeEnvioEmDias, dados.PrazoDePagamentoEmDias,
                 dados.ExigeAutorizacao, dados.ProcedimentosQueExigemAutorizacao, dados.CategoriaDeReceitaId, Agora);
+            c.DefinirTiss(dados.VersaoTiss, dados.PrazoDeRecursoEmDias, dados.CodigoDaClinicaNaOperadora);
             contraparte.DefinirPrazoDeRecebimento(c.PrazoDePagamentoEmDias);
             Dados.Adicionar(c);
             Auditar("convenio.criado", nameof(ConvenioDeFaturamento), c.Id, $"Faturamento configurado para {contraparte.Nome} (ANS {c.RegistroAns})");
@@ -44,6 +45,7 @@ public sealed class ServicoDeConvenios(IDadosDoFinanceiro dados, IUsuarioAtual u
 
             await ConferirCategoriaAsync(dados.CategoriaDeReceitaId, ct).ConfigureAwait(false);
             c.Alterar(dados.RegistroAns, dados.PrazoDeEnvioEmDias, dados.PrazoDePagamentoEmDias, dados.ExigeAutorizacao, dados.ProcedimentosQueExigemAutorizacao, dados.CategoriaDeReceitaId);
+            c.DefinirTiss(dados.VersaoTiss, dados.PrazoDeRecursoEmDias, dados.CodigoDaClinicaNaOperadora);
             var contraparte = await ContraparteDoConvenioAsync(c.ContraparteId, ct).ConfigureAwait(false);
             contraparte.DefinirPrazoDeRecebimento(c.PrazoDePagamentoEmDias);
             Auditar("convenio.alterado", nameof(ConvenioDeFaturamento), c.Id, $"Faturamento de {contraparte.Nome} alterado: envio em {c.PrazoDeEnvioEmDias} dias, pagamento em {c.PrazoDePagamentoEmDias} dias");
@@ -86,7 +88,7 @@ public sealed class ServicoDeConvenios(IDadosDoFinanceiro dados, IUsuarioAtual u
                 throw new RegraVioladaException("Convênio encerrado não recebe preço novo.", "convenio");
             }
 
-            var novo = PrecoDeProcedimento.Criar(c.Id, preco.CodigoTuss, preco.Descricao, preco.Valor, preco.VigenteDe, Autor, Agora);
+            var novo = PrecoDeProcedimento.Criar(c.Id, preco.CodigoTuss, preco.Descricao, preco.Valor, preco.VigenteDe, Autor, Agora, preco.CodigoTabela);
             var codigo = novo.CodigoTuss;
             var abertos = await Dados.ListarAsync(Dados.Consultar<PrecoDeProcedimento>().Where(p => p.ConvenioId == c.Id && p.CodigoTuss == codigo && (p.VigenteAte == null || p.VigenteAte >= preco.VigenteDe)), ct).ConfigureAwait(false);
             foreach (var anterior in abertos)

@@ -51,6 +51,15 @@ public sealed class ConvenioDeFaturamento
     /// <summary>Dias corridos da baixa até o pagamento (vencimento do recebível).</summary>
     public int PrazoDePagamentoEmDias { get; private set; }
 
+    /// <summary>Versão do TISS que a operadora aceita (cadastro; padrão 4.03.00).</summary>
+    public string VersaoTiss { get; private set; } = TabelasTiss.VersaoPadrao;
+
+    /// <summary>Prazo de recurso de glosa em dias: vem do contrato (RN 503; a ANS não fixa). Nulo enquanto não informado.</summary>
+    public int? PrazoDeRecursoEmDias { get; private set; }
+
+    /// <summary>Código da clínica na operadora (codigoPrestadorNaOperadora, até 14); sem ele, o XML usa o CNPJ da clínica.</summary>
+    public string? CodigoDaClinicaNaOperadora { get; private set; }
+
     public ExigenciaDeAutorizacao ExigeAutorizacao { get; private set; }
 
     /// <summary>Códigos TUSS que pedem autorização quando a exigência é <see cref="ExigenciaDeAutorizacao.SoNosProcedimentos"/>.</summary>
@@ -122,6 +131,31 @@ public sealed class ConvenioDeFaturamento
         _ => false,
     };
 
+    /// <summary>Dados TISS do contrato: versão aceita, prazo de recurso e código da clínica na operadora.</summary>
+    public void DefinirTiss(string? versaoTiss, int? prazoDeRecursoEmDias, string? codigoDaClinicaNaOperadora)
+    {
+        var versao = string.IsNullOrWhiteSpace(versaoTiss) ? TabelasTiss.VersaoPadrao : versaoTiss.Trim();
+        if (versao.Length != 7 || versao[1] != '.' || versao[4] != '.' || !versao.Where(c => c != '.').All(char.IsAsciiDigit))
+        {
+            throw new RegraVioladaException("A versão do TISS tem o formato 4.03.00.", "versaoTiss");
+        }
+
+        if (prazoDeRecursoEmDias is < 1 or > 365)
+        {
+            throw new RegraVioladaException("O prazo de recurso fica entre 1 e 365 dias (está no contrato com a operadora).", "prazoDeRecurso");
+        }
+
+        var codigo = string.IsNullOrWhiteSpace(codigoDaClinicaNaOperadora) ? null : codigoDaClinicaNaOperadora.Trim();
+        if (codigo is { Length: > 14 })
+        {
+            throw new RegraVioladaException("O código da clínica na operadora tem até 14 caracteres.", "codigoNaOperadora");
+        }
+
+        VersaoTiss = versao;
+        PrazoDeRecursoEmDias = prazoDeRecursoEmDias;
+        CodigoDaClinicaNaOperadora = codigo;
+    }
+
     public void Pausar()
     {
         if (Situacao == SituacaoDoConvenio.Encerrado)
@@ -174,6 +208,9 @@ public sealed class PrecoDeProcedimento
 
     public string CodigoTuss { get; private set; }
 
+    /// <summary>Tabela de referência TISS do código (tabela 87): 22 procedimentos, 18 diárias e taxas, 19 materiais, 20 medicamentos, 00 tabela própria.</summary>
+    public string CodigoTabela { get; private set; } = TabelasTiss.TabelaDeProcedimentos;
+
     public string Descricao { get; private set; }
 
     public decimal Valor { get; private set; }
@@ -189,8 +226,24 @@ public sealed class PrecoDeProcedimento
 
     public bool VigenteEm(DateOnly data) => data >= VigenteDe && (VigenteAte is null || data <= VigenteAte);
 
-    public static PrecoDeProcedimento Criar(Guid convenioId, string codigoTuss, string descricao, decimal valor, DateOnly vigenteDe, Autor autor, DateTimeOffset agora)
+    public static PrecoDeProcedimento Criar(Guid convenioId, string codigoTuss, string descricao, decimal valor, DateOnly vigenteDe, Autor autor, DateTimeOffset agora,
+        string codigoTabela = TabelasTiss.TabelaDeProcedimentos)
     {
+        if (!TabelasTiss.TabelasDeReferencia.Contains(codigoTabela))
+        {
+            throw new RegraVioladaException("Tabela de referência inválida: use 22 (procedimentos), 18, 19, 20 ou 00.", "codigoTabela");
+        }
+
+        if (valor > TabelasTiss.ValorMaximo)
+        {
+            throw new RegraVioladaException("Valor acima do que o TISS aceita (R$ 99.999.999,99).", "valor");
+        }
+
+        if (descricao?.Trim().Length > 150)
+        {
+            throw new RegraVioladaException("A descrição do procedimento tem até 150 caracteres (TISS).", "descricao");
+        }
+
         ArgumentNullException.ThrowIfNull(autor);
         var codigo = Procedimento.LimparCodigo(codigoTuss);
         if (codigo.Length is < 6 or > 10)
@@ -213,6 +266,7 @@ public sealed class PrecoDeProcedimento
             Id = Guid.NewGuid(),
             ConvenioId = convenioId,
             CodigoTuss = codigo,
+            CodigoTabela = codigoTabela,
             Descricao = descricao.Trim(),
             Valor = valor,
             VigenteDe = vigenteDe,

@@ -4,8 +4,26 @@ Data: 13/11/2026 · Frente: motor (faturamento de convênios) · Código: `src/C
 `src/CDML.Aplicacao/Faturamento`, `src/CDML.Infraestrutura/Persistencia/Faturamento` · Testes:
 `tests/CDML.Testes/Faturamento`.
 
-Os campos TISS detalhados (formatos, tamanhos, tabelas de domínio) virão da referência do Guia TISS
-(`docs/faturamento/tiss.md`). O núcleo guarda o que o ciclo precisa e deixa espaço para eles.
+Os campos seguem a referência TISS 4.03.00 do Guia TISS (`docs/faturamento/tiss.md`, branch
+`etapa2/tiss-referencia`, seção 2). Resumo do que ela mudou no modelo:
+
+- O número do CDML (`Guia.Numero`) é o **numeroGuiaPrestador**; o número colado do portal na baixa
+  (`Guia.NumeroNoPortal`, até 20) é o **numeroGuiaOperadora**.
+- A autorização segue o bloco `dadosAutorizacao`: **senha** (até 20), **data da autorização** e
+  **validade da senha**, copiadas do portal; podem vir já no rascunho ou completadas na baixa.
+- Campos de atendimento com o padrão do TISS, que só mudam na exceção: atendimento de recém-nato (N),
+  indicação de acidente (9, não acidente), regime (01, ambulatorial), caráter (1, eletivo). Tipo de
+  consulta (tabela 52) é obrigatório na consulta; tipo de atendimento (tabela 50, exame = 23) na SP/SADT;
+  indicação clínica e observação até 500.
+- Conselho e UF ficam pela sigla na guia e são conferidos nas tabelas 26 e 59 (o XML leva o código);
+  CBO com 6 números; número no conselho até 15; carteirinha até 20.
+- Item e preço levam a **tabela de referência** (tabela 87; 22 = procedimentos); descrição até 150.
+- Valores cabem em **decimal 10,2** (até R$ 99.999.999,99): conferido no preço e na guia.
+- **Cadastro do convênio**: versão TISS aceita (padrão 4.03.00), **prazo de recurso de glosa** (vem do
+  contrato, RN 503; nulo até ser informado), prazos de envio e de pagamento, e o código da clínica na
+  operadora. CNPJ continua texto (pode ser alfanumérico).
+- O lote de envio da fase 2 terá um tipo de guia só (consulta OU SP/SADT): a guia guarda o tipo, e nada
+  no modelo prende guias de tipos diferentes numa mesma baixa ou recebível.
 
 ## 1. Convênio de faturamento: entidade própria ligada à contraparte
 
