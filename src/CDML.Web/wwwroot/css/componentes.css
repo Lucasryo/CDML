@@ -773,3 +773,65 @@ h1[tabindex="-1"]:focus { outline: none; }
   .linha-v5__corpo { grid-template-columns: auto minmax(0, 1fr) auto var(--larg-128) var(--larg-96); padding: var(--esp-8) var(--esp-16); }
   .popout--recebimento { width: var(--larg-popout); }
 }
+
+/* ================= Trilha viva (padrão de animação do CDML; Design/Trilha.razor + js/cdml-movimento.js) =================
+   Escopo .trilha-viva: as classes da camada de movimento (trilha, etapa, marca) já existem no sistema com outro uso
+   (roteiro antigo e marca de seleção); aqui dentro valem estas. Tempos e cores só de token. */
+.trilha-viva { position: relative; }
+.trilha-viva .trilha { display: block; max-width: var(--larg-560); }
+.trilha-viva .trilha__cab { display: flex; align-items: center; gap: var(--esp-8); margin-bottom: var(--esp-8); }
+.trilha-viva .trilha__titulo { margin: 0; font-weight: var(--peso-forte); }
+.trilha-viva .trilha__contexto { font-weight: var(--peso-normal); color: var(--cor-texto-suave); }
+.trilha-viva .trilha__contador { display: inline-flex; align-items: center; height: var(--controle-24); padding: 0 var(--esp-8); border-radius: var(--raio-pilula); background: var(--cor-hover); font-size: var(--texto-12); font-weight: var(--peso-forte); font-variant-numeric: var(--numeros); overflow: hidden; }
+.trilha-viva .trilha__n { display: inline-block; }
+.trilha-viva .trilha__link { margin-left: auto; color: var(--cor-acao-texto); font-weight: var(--peso-medio); font-size: var(--texto-12); }
+.trilha-viva .trilha__link:hover { text-decoration: underline; text-underline-offset: var(--esp-4); }
+.trilha-viva .trilha__corpo { position: relative; }
+.trilha-viva .trilha__fio { position: absolute; left: var(--esp-16); top: 0; height: 0; width: var(--traco-1); translate: -50% 0; background: var(--cor-fio-forte); }
+.trilha-viva .trilha__fio--feito { width: var(--traco-2); background: var(--cor-acao); }
+.trilha-viva .trilha__lista { position: relative; margin: 0; padding: 0; list-style: none; }
+.trilha-viva .etapa { display: block; padding: 0; gap: 0; }
+.trilha-viva .etapa + .etapa::before { content: none; }
+.trilha-viva .etapa__linha { display: grid; grid-template-columns: var(--esp-16) minmax(0, 1fr) auto auto var(--esp-16); align-items: center; gap: var(--esp-8); width: 100%; min-height: var(--controle-32); padding: var(--esp-4) var(--esp-8);
+  border: 0; border-radius: var(--raio-8); background: transparent; color: var(--cor-texto); font: inherit; text-align: left; cursor: pointer; transition: background-color var(--mov-120) var(--curva-padrao); }
+.trilha-viva .etapa__linha:hover { background: var(--cor-hover); }
+.trilha-viva .etapa__linha[aria-disabled] { cursor: default; }
+.trilha-viva .etapa__rot { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.trilha-viva .etapa--pendente .etapa__rot { color: var(--cor-texto-suave); }
+.trilha-viva .etapa--espera .etapa__rot, .trilha-viva .etapa--atual .etapa__rot { font-weight: var(--peso-forte); }
+.trilha-viva .etapa__det { font-size: var(--texto-12); line-height: var(--linha-12); color: var(--cor-texto-suave); font-variant-numeric: var(--numeros); white-space: nowrap; }
+.trilha-viva .etapa__selo { display: inline-flex; align-items: center; height: var(--controle-24); padding: 0 var(--esp-8); border-radius: var(--raio-pilula); font-size: var(--texto-12); font-weight: var(--peso-forte); white-space: nowrap; overflow: hidden; }
+.trilha-viva .etapa__selo:empty { display: none; }
+.trilha-viva .etapa__selo--espera { background: var(--cor-hoje-vivo); color: var(--cor-sobre-hoje); }
+.trilha-viva .etapa__selo--atual { background: var(--cor-acao-suave); color: var(--cor-acao-texto); }
+.trilha-viva .etapa__selo--falha { background: var(--cor-vencido-fundo); color: var(--cor-vencido-texto); }
+.trilha-viva .etapa__seta { width: var(--esp-16); height: var(--esp-16); fill: none; stroke: var(--cor-texto-suave); stroke-width: var(--icone-traco); stroke-linecap: round; stroke-linejoin: round; opacity: 0;
+  transition: opacity var(--mov-120) var(--curva-padrao), rotate var(--mov-160) var(--curva-padrao); }
+.trilha-viva .etapa__linha--abre:hover .etapa__seta, .trilha-viva .etapa__linha--abre:focus-visible .etapa__seta, .trilha-viva .etapa__linha[aria-expanded="true"] .etapa__seta { opacity: 1; }
+.trilha-viva .etapa__linha[aria-expanded="true"] .etapa__seta { rotate: 90deg; }
+.trilha-viva .etapa__acao { padding: 0 0 var(--esp-8) var(--esp-32); }
+.trilha-viva .etapa__acao:empty { display: none; }
+.trilha-viva .marca { display: block; width: var(--esp-16); height: var(--esp-16); min-height: 0; gap: 0; cursor: inherit; overflow: visible; position: relative; z-index: var(--z-topo); }
+.trilha-viva .marca__aro { fill: var(--cor-superficie); stroke: var(--cor-fio-forte); stroke-width: var(--traco-1); }
+.trilha-viva .marca__cheio { fill: var(--cor-acao); transform-box: fill-box; transform-origin: center; opacity: 0; }
+.trilha-viva .marca__check { fill: none; stroke: var(--cor-sobre-acao); stroke-width: var(--icone-traco); stroke-linecap: round; stroke-linejoin: round; opacity: 0; }
+.trilha-viva .marca__x { fill: none; stroke: var(--cor-sobre-acao); stroke-width: var(--icone-traco); stroke-linecap: round; opacity: 0; }
+.trilha-viva .marca__giro { opacity: 0; transform-box: fill-box; transform-origin: center; }
+.trilha-viva .marca__trilho { fill: var(--cor-superficie); stroke: var(--cor-acao-suave); stroke-width: var(--traco-2); }
+.trilha-viva .marca__arco { fill: none; stroke: var(--cor-acao); stroke-width: var(--traco-2); stroke-linecap: round; stroke-dasharray: 0.3 0.7; }
+.trilha-viva .etapa--feita .marca__cheio, .trilha-viva .etapa--feita .marca__check { opacity: 1; }
+.trilha-viva .etapa--atual .marca__giro { opacity: 1; }
+.trilha-viva [data-trilha-estatica] .etapa--atual .marca__cheio { opacity: 1; } /* sem a camada de movimento nada gira: a atual é um ponto cheio */
+.trilha-viva .etapa--espera .marca__aro { stroke: var(--cor-hoje-texto); stroke-width: var(--traco-2); stroke-dasharray: var(--traco-2) var(--traco-2); }
+.trilha-viva .etapa--falha .marca__cheio { opacity: 1; fill: var(--cor-vencido-vivo); }
+.trilha-viva .etapa--falha .marca__x { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .trilha-viva .etapa--atual .marca__giro { opacity: 0; } .trilha-viva .etapa--atual .marca__cheio { opacity: 1; } }
+[data-movimento="reduzido"] .trilha-viva .etapa--atual .marca__giro { opacity: 0; }
+[data-movimento="reduzido"] .trilha-viva .etapa--atual .marca__cheio { opacity: 1; }
+.trilha-viva .etapa__subs { position: relative; margin: 0 0 0 var(--esp-24); padding: 0 0 0 var(--esp-16); list-style: none; overflow: hidden; display: none; }
+.trilha-viva .etapa__subs--aberta { display: block; }
+.trilha-viva .etapa__subs::before { content: ""; position: absolute; left: 0; top: 0; bottom: var(--esp-8); width: var(--traco-1); background: var(--cor-fio-forte); border-bottom-left-radius: var(--raio-8); }
+.trilha-viva .sub { position: relative; display: flex; justify-content: space-between; gap: var(--esp-16); height: var(--controle-24); align-items: center; font-size: var(--texto-12); line-height: var(--linha-12); color: var(--cor-texto-suave); }
+.trilha-viva .sub::before { content: ""; position: absolute; left: calc(-1 * var(--esp-16)); width: var(--esp-8); height: var(--esp-8); translate: -50% 0; border-radius: var(--raio-pilula); background: var(--cor-acao); box-shadow: 0 0 0 var(--traco-2) var(--cor-superficie); }
+.trilha-viva .sub__rot { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: var(--espacamento-rotulo); }
+.trilha-viva .sub__det { font-variant-numeric: var(--numeros); color: var(--cor-texto); font-weight: var(--peso-medio); white-space: nowrap; }
