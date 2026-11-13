@@ -104,6 +104,30 @@ public sealed class ServicoDeGuias(IDadosDoFinanceiro dados, IUsuarioAtual usuar
             }
         }, ct);
 
+    public async Task<string?> ConferirNumeroDoPortalAsync(Guid guiaId, string? numero, CancellationToken ct = default)
+    {
+        ExigirLeitura(PermissoesDoFaturamento.Ver);
+        var guia = await Dados.PrimeiroAsync(Dados.Ler<Guia>().Where(g => g.Id == guiaId).Select(g => new { g.ConvenioId, g.Numero }), ct).ConfigureAwait(false);
+        if (guia is null)
+        {
+            return "Guia não encontrada.";
+        }
+
+        var limpo = (numero ?? string.Empty).Trim();
+        if (limpo.Length == 0)
+        {
+            return $"Informe o número que o portal da operadora gerou para a guia {guia.Numero}.";
+        }
+
+        if (limpo.Length > 20)
+        {
+            return "O número do portal passa de 20 caracteres (limite do TISS): confira.";
+        }
+
+        var outra = await Dados.PrimeiroAsync(Dados.Ler<Guia>().Where(g => g.ConvenioId == guia.ConvenioId && g.Id != guiaId && g.NumeroNoPortal == limpo).Select(g => (long?)g.Numero), ct).ConfigureAwait(false);
+        return outra is { } n ? $"Este número do portal já está na guia {n} do mesmo convênio: confira o número." : null;
+    }
+
     public Task<Resultado> CorrigirNumeroDoPortalAsync(Guid guiaId, string novoNumero, string motivo, CancellationToken ct = default) =>
         ExecutarAsync(PermissoesDoFaturamento.Baixar, async () =>
         {

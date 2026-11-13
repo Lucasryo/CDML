@@ -145,6 +145,12 @@ public interface IServicoDeGuias
     /// <summary>Baixa com o número do portal e gera (ou soma) o recebível do convênio por competência.</summary>
     Task<Resultado<ResumoDaBaixa>> BaixarAsync(LoteDeBaixa lote, CancellationToken ct = default);
 
+    /// <summary>
+    /// Confere o número do portal sem gravar: nulo quando serve; senão a frase (vazio, mais de 20
+    /// caracteres, já usado em outra guia do mesmo convênio). Para a dica da tela na baixa.
+    /// </summary>
+    Task<string?> ConferirNumeroDoPortalAsync(Guid guiaId, string? numero, CancellationToken ct = default);
+
     Task<Resultado> CorrigirNumeroDoPortalAsync(Guid guiaId, string novoNumero, string motivo, CancellationToken ct = default);
 
     /// <summary>Retorno da operadora: valor igual ao da guia, paga; menor, glosa em recurso (a diferença fica guardada).</summary>
@@ -156,6 +162,12 @@ public interface IServicoDeGuias
 
 // ═════════════ Leituras ═════════════
 
+/// <summary>
+/// Filtro da lista e dos totais. Período do painel: <see cref="AtendimentoDe"/>/<see cref="AtendimentoAte"/>
+/// pela data do atendimento, ou <see cref="BaixadaDe"/>/<see cref="BaixadaAte"/> pela data da baixa
+/// (use <c>ILeiturasDoPainel.IntervaloDe</c> para as abas Hoje, Mês e 30 dias).
+/// <see cref="SoComPendencia"/>: só rascunho ou pronta que tenha alguma pendência na conferência.
+/// </summary>
 public sealed record FiltroDeGuias(
     SituacaoDaGuia? Situacao = null,
     Guid? ConvenioId = null,
@@ -166,7 +178,10 @@ public sealed record FiltroDeGuias(
     string? Busca = null,
     int Pagina = 1,
     int TamanhoDaPagina = 25,
-    TipoDeGuia? Tipo = null);
+    TipoDeGuia? Tipo = null,
+    bool SoComPendencia = false,
+    DateOnly? BaixadaDe = null,
+    DateOnly? BaixadaAte = null);
 
 /// <summary>Uma linha da lista de guias. <see cref="Numero"/> é o numeroGuiaPrestador; <see cref="NumeroNoPortal"/>, o numeroGuiaOperadora.</summary>
 /// <param name="DiasSemBaixa">Rascunho ou pronta: dias desde o atendimento ("há N dias sem baixa"); nulo depois da baixa.</param>
@@ -187,7 +202,8 @@ public sealed record LinhaDaGuia(
     DateOnly? BaixadaEm,
     DateOnly PrazoDeEnvio,
     int? DiasSemBaixa,
-    bool PrazoDeEnvioVencido);
+    bool PrazoDeEnvioVencido,
+    int QuantidadeDePendencias = 0);
 
 public sealed record ListaDeGuias(Pagina<LinhaDaGuia> Pagina, decimal ValorDoFiltro);
 
