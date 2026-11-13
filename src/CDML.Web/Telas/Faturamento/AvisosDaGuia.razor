@@ -1,13 +1,15 @@
 @using CDML.Aplicacao.Faturamento
-@* Os avisos da conferência (motor: ConferenciaDaGuia.Avisos e DetalheDaGuia.Avisos). Não bloqueiam: a guia pode ficar pronta.
+@* Os avisos da conferência (motor: ConferenciaDaGuia.Avisos e DetalheDaGuia.Avisos), um por tipo (os iguais viram "e mais N"). Não bloqueiam.
    A possível repetição leva à outra guia; o preço alterado pede só conferência. *@
 @if (Avisos is { Count: > 0 })
 {
     <div class="avisos-da-guia" data-avisos>
-        @foreach (var a in Avisos)
+        @foreach (var grupo in Avisos.GroupBy(a => a.Codigo))
         {
+            var a = grupo.First();
+            var mais = grupo.Count() - 1;
             <Aviso Tipo="atencao" data-aviso="@a.Codigo">
-                <ChildContent>@PortasDaConferencia.Frase(a.Texto)</ChildContent>
+                <ChildContent>@PortasDaConferencia.Frase(a.Texto)@if (mais > 0) {<span data-avisos-mais> · e mais @Formato.Quantos(mais, "guia igual", "guias iguais")</span>}</ChildContent>
                 <Acao>@if (a.Codigo == CodigosDeAviso.PossivelRepeticao && a.GuiaRelacionadaId is { } outra)
                 {
                     <button type="button" class="link" @onclick="() => OnVerGuia.InvokeAsync(outra)" data-ver-guia="@outra">Ver a outra guia</button>

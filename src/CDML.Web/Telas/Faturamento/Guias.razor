@@ -289,15 +289,32 @@
 
         await CarregarAsync();
 
-        if (lote && Usuario.Pode(P.Baixar))
+        // Os pedidos de uma vez esperam a tela interativa: na pré-renderização, mudar o endereço vira redirecionamento e o pedido se perde.
+        var nova = AcaoNaUrl == "nova";
+        var limpar = lote || GuiaNaUrl is not null || AcaoNaUrl is not null;
+        _pedidoDoEndereco = async () =>
         {
-            foreach (var g in (_leitura.Dado?.Itens ?? []).Where(i => i.Acao == AcaoDaGuia.Baixar)) _marcadas[g.Id] = g;
-            if (_marcadas.Count > 0) await AbrirLoteAsync();
-        }
+            if (lote && Usuario.Pode(P.Baixar))
+            {
+                foreach (var g in (_leitura.Dado?.Itens ?? []).Where(i => i.Acao == AcaoDaGuia.Baixar)) _marcadas[g.Id] = g;
+                if (_marcadas.Count > 0) await AbrirLoteAsync();
+            }
 
-        if (pedida is not null && _leitura.Dado?.Itens.FirstOrDefault(i => i.Id == pedida.GuiaId) is { } item) await AbrirLinhaAsync(item);
-        if (AcaoNaUrl == "nova" && Usuario.Pode(P.Lancar)) AbrirNova(null);
-        if (lote || GuiaNaUrl is not null || AcaoNaUrl is not null) AtualizarEndereco();
+            if (pedida is not null && _leitura.Dado?.Itens.FirstOrDefault(i => i.Id == pedida.GuiaId) is { } item) await AbrirLinhaAsync(item);
+            if (nova && Usuario.Pode(P.Lancar)) AbrirNova(null);
+            if (limpar) AtualizarEndereco();
+        };
+        if (_interativo) await AtenderPedidoDoEnderecoAsync();
+    }
+
+    private Func<Task>? _pedidoDoEndereco;
+    private bool _interativo;
+
+    private async Task AtenderPedidoDoEnderecoAsync()
+    {
+        var pedido = _pedidoDoEndereco;
+        _pedidoDoEndereco = null;
+        if (pedido is not null) await pedido();
     }
 
     /// <summary>O endereço com os filtros de agora (replace: o voltar do navegador sai da tela, não refaz cada filtro).</summary>
@@ -813,6 +830,16 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        if (!_interativo)
+        {
+            _interativo = true;
+            if (_pedidoDoEndereco is not null)
+            {
+                await AtenderPedidoDoEnderecoAsync();
+                StateHasChanged();
+            }
+        }
+
         try
         {
             if (_listaRef.Id is { } lista && lista != _teclasEm && _ponte is not null)

@@ -61,6 +61,7 @@ public class GuiasConferenciaTests : ContextoDasTelas
         LinhaDa(t, 160).QuerySelector("[data-acao=resolver]")!.Click();
         Esperar(t, () => t.FindAll("[data-porta=IncluirPreco]").Count == 1);
 
+        t.Find("#ng-item-0").TextContent.Should().Contain("40316491 · sem preço", "o código da guia aparece mesmo fora da tabela vigente");
         var link = t.Find("[data-porta=IncluirPreco]");
         link.TextContent.Should().Be("Incluir preço de 40316491");
         link.GetAttribute("href").Should().Be($"configuracao/convenios?convenio={operadora}&aba=tabela&procedimento=40316491");
@@ -95,5 +96,18 @@ public class GuiasConferenciaTests : ContextoDasTelas
             "o preço de 10101012 mudou na tabela de R$ 112,75 para R$ 120,00: confira o valor e marque como pronta de novo")]));
         c.Find("[data-aviso=preco-alterado] .aviso__texto").TextContent.Trim().Should().StartWith("O preço de 10101012 mudou");
         c.FindAll("[data-ver-guia]").Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Avisos_iguais_viram_um_com_e_mais_N()
+    {
+        var c = RenderComponent<AvisosDaGuia>(p => p.Add(x => x.Avisos,
+        [
+            new AvisoDaGuia(CodigosDeAviso.PossivelRepeticao, "possível guia repetida: a guia 31 tem o mesmo paciente, convênio, procedimento e data", Guid.NewGuid()),
+            new AvisoDaGuia(CodigosDeAviso.PossivelRepeticao, "possível guia repetida: a guia 32 tem o mesmo paciente, convênio, procedimento e data", Guid.NewGuid()),
+            new AvisoDaGuia(CodigosDeAviso.PossivelRepeticao, "possível guia repetida: a guia 33 tem o mesmo paciente, convênio, procedimento e data", Guid.NewGuid()),
+        ]));
+        c.FindAll("[data-aviso]").Should().ContainSingle();
+        c.Find("[data-avisos-mais]").TextContent.Should().Be(" · e mais 2 guias iguais");
     }
 }
