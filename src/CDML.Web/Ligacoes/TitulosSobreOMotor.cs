@@ -51,11 +51,15 @@ public sealed class ContasAReceberSobreOMotor(IConsultasDoFinanceiro consultas, 
             T.OrigemDoTitulo.OutrasReceitas => TipoDeContraparte.Outro,
             _ => null
         };
-        var l = await consultas.ListarTitulosAsync(new M.FiltroDeTitulos(NaturezaDoTitulo.Receber, situacao, filtro.Busca.Length == 0 ? null : filtro.Busca,
-            filtro.De, filtro.Ate, tipo, TamanhoDaPagina: Tudo), ct);
+        var filtroDoMotor = new M.FiltroDeTitulos(NaturezaDoTitulo.Receber, situacao, filtro.Busca.Length == 0 ? null : filtro.Busca,
+            filtro.De, filtro.Ate, tipo, TamanhoDaPagina: Tudo);
+        var l = await consultas.ListarTitulosAsync(filtroDoMotor, ct);
+        // Os chips mostram o total em R$ de cada situação, com o MESMO filtro da lista (o motor ignora a situação do filtro).
+        var t = await leituras.TotaisPorSituacaoAsync(filtroDoMotor, ct);
         var hoje = relogio.Hoje;
         var c = l.Contadores;
-        return new(l.Pagina.Itens.Select(i => Titulo(i, hoje)).ToList(), new(c.EmAberto, c.Vencidos, c.EmParte, c.Quitados, c.Todos), l.SaldoDoFiltro, c.Todos);
+        return new(l.Pagina.Itens.Select(i => Titulo(i, hoje)).ToList(), new(c.EmAberto, c.Vencidos, c.EmParte, c.Quitados, c.Todos), l.SaldoDoFiltro, c.Todos,
+            new T.TotaisDosChips(t.EmAberto.Valor, t.Vencidos.Valor, t.VenceHoje.Valor, t.EmParte.Valor, t.Quitados.Valor));
     }
 
     internal static TituloAReceber Titulo(LinhaDeTitulo i, DateOnly hoje) => new(i.ParcelaId, i.TituloId, i.Vencimento, i.Contraparte,

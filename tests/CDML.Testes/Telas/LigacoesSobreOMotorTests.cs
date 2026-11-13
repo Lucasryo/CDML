@@ -86,7 +86,7 @@ public sealed class LigacoesSobreOMotorTests
         var conv = await a.ContraparteAsync("Convênio Fictício A", D.TipoDeContraparte.Convenio);
         (await receber.CriarAsync(new(paciente, "Consulta (exemplo)", Web.Contratos.OrigemDoTitulo.Particular, 300m, a.Relogio.Hoje.AddDays(2), receita, Guid.NewGuid()))).Ok.Should().BeTrue();
         (await receber.CriarAsync(new(conv, "Lote (exemplo)", Web.Contratos.OrigemDoTitulo.Convenio, 1200m, a.Relogio.Hoje.AddDays(5), receita, Guid.NewGuid()))).Ok.Should().BeTrue();
-        var painel = new PainelVivoSobreOMotor(a.Servico<ILeiturasDoPainel>(), a.Servico<IConsultasDoFinanceiro>());
+        var painel = new PainelVivoSobreOMotor(a.Servico<ILeiturasDoPainel>());
 
         var trinta = await painel.PeriodoAsync(AbaDoPainel.Trinta);
         trinta.AReceber.Should().Be(1500m);
@@ -97,6 +97,15 @@ public sealed class LigacoesSobreOMotorTests
         var saldos = await painel.SaldosAsync();
         saldos.Contas.Should().ContainSingle(c => c.Id == banco && c.Saldo == 5000m);
         saldos.Total.Should().Be(saldos.Contas.Sum(c => c.Saldo));
+        saldos.Variacao.Should().NotBeNull("o \"+ R$\" do chip Saldo vem do motor (variação do mês)");
+
+        // Rosca: cada fatia com a quantidade de títulos; chips de Receber com o total em R$ por situação.
+        var origens = await painel.PorOrigemAsync();
+        origens.Should().Contain(f => f.Tipo == TipoDaOrigem.Particular && f.Valor == 300m && f.Titulos == 1);
+        origens.Should().Contain(f => f.Tipo == TipoDaOrigem.Convenio && f.Valor == 1200m && f.Titulos == 1 && f.ContraparteId == conv);
+        var lista = await receber.ListarAsync(new Web.Contratos.FiltroDeTitulos("", null, null, null, null));
+        lista.Totais.Should().NotBeNull();
+        lista.Totais!.EmAberto.Should().Be(1500m);
 
         var rosca = await painel.PorOrigemAsync();
         rosca.Select(f => (f.Nome, f.Tipo, f.Valor)).Should().Equal(("Convênio Fictício A", TipoDaOrigem.Convenio, 1200m), ("Particular", TipoDaOrigem.Particular, 300m));
