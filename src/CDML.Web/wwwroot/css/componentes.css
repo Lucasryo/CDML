@@ -112,6 +112,9 @@ kbd { display: inline-grid; place-items: center; min-width: var(--esp-24); heigh
 .nav__item > span:first-of-type { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nav__item:hover { background: var(--cor-hover); color: var(--cor-texto); text-decoration: none; }
 .nav__item[aria-current="page"] { background: var(--cor-nav-fundo-ativo); color: var(--cor-nav-texto-ativo); }
+.nav__item[aria-disabled="true"] { color: var(--cor-texto-suave); cursor: default; }
+.nav__item[aria-disabled="true"]:hover { background: none; color: var(--cor-texto-suave); }
+.nav__fase { font: var(--tipo-rotulo); padding: 0 var(--esp-8); border-radius: var(--raio-chip); background: var(--cor-superficie-3); color: var(--cor-texto-suave); }
 .nav__conta { min-width: var(--esp-24); height: var(--controle-24); padding: 0 var(--esp-8); border-radius: var(--raio-pilula); display: inline-grid; place-items: center; background: var(--cor-atencao-fundo); color: var(--cor-atencao-texto); font-size: var(--texto-12); line-height: var(--linha-12); font-weight: var(--peso-forte); font-variant-numeric: tabular-nums; }
 .nav__rodape { margin-top: auto; display: flex; flex-direction: column; gap: var(--esp-8); }
 

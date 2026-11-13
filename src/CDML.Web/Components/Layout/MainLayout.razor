@@ -18,6 +18,12 @@
                     @foreach (var item in grupo.Itens)
                     {
                         <li>
+                            @if (item.Fase2)
+                            {
+                                <span class="nav__item" aria-disabled="true" data-fase2><Icone Nome="@item.Icone" /><span>@item.Rotulo</span><span class="nav__fase">fase 2</span></span>
+                            }
+                            else
+                            {
                             <a class="nav__item" href="@item.Href" aria-current="@(item == _atual ? "page" : null)">
                                 <Icone Nome="@item.Icone" /><span>@item.Rotulo</span>
                                 @if (item.ChaveDaContagem is { } chave && _contagens.TryGetValue(chave, out var n) && n > 0)
@@ -25,6 +31,7 @@
                                     <span class="nav__conta">@n<span class="so-leitor"> pedem ação</span></span>
                                 }
                             </a>
+                            }
                         </li>
                     }
                 </ul>

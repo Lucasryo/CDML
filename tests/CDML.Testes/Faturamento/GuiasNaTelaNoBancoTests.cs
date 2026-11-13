@@ -1,0 +1,84 @@
+using CDML.Aplicacao.Cadastros;
+using CDML.Aplicacao.Faturamento;
+using CDML.Aplicacao.Financeiro;
+using CDML.Aplicacao.Portas;
+using CDML.Dominio.Cadastros;
+using CDML.Dominio.Faturamento;
+using CDML.Testes.Financeiro.Apoio;
+using CDML.Web.Contratos;
+using CDML.Web.Design;
+using CDML.Web.Ligacoes;
+using FluentAssertions;
+
+namespace CDML.Testes.Faturamento;
+
+/// <summary>A ligação da tela Guias (GuiasSobreOMotor) sobre o motor e o Postgres de verdade. Hoje: 12/11/2026.</summary>
+public class GuiasNaTelaNoBancoTests
+{
+    private const string Consulta = "10101012";
+    private const string Exame = "40304361";
+    private static readonly ProfissionalDaGuia Medica = new("Dra. Exemplo Teste", "CRM", "123456", "SP", "225125");
+
+    private static GuiasSobreOMotor Tela(AmbienteComBanco a) => new(a.Servico<IServicoDeGuias>(), a.Servico<IConsultasDoFaturamento>(), a.Servico<IConsultasDoFinanceiro>(),
+        a.Servico<IServicoDeContrapartes>(), a.Servico<IRelogio>());
+
+    [FatoComBanco]
+    public async Task Lista_dica_do_numero_baixa_com_mensagem_do_recebivel_e_ultima_guia_do_paciente()
+    {
+        await using var a = await AmbienteComBanco.CriarAsync();
+        await a.PlanoInicialAsync();
+        var contraparte = await a.ContraparteAsync("Convênio Fictício Teste", TipoDeContraparte.Convenio);
+        var paciente = await a.ContraparteAsync("Paciente Fictícia Tela");
+        var convenio = (await a.Servico<IServicoDeConvenios>().CriarAsync(new DadosDoConvenioDeFaturamento(contraparte, "999981", await a.CategoriaAsync("1.03"),
+            PrazoDeEnvioEmDias: 10, ExigeAutorizacao: ExigenciaDeAutorizacao.SoNosProcedimentos, ProcedimentosQueExigemAutorizacao: [Exame]))).Valor;
+        (await a.Servico<IServicoDeConvenios>().IncluirPrecoAsync(new NovoPreco(convenio, Consulta, "Consulta em consultório", 120m, new DateOnly(2026, 1, 1)))).Sucesso.Should().BeTrue();
+        (await a.Servico<IServicoDeConvenios>().IncluirPrecoAsync(new NovoPreco(convenio, Exame, "Hemograma", 11.37m, new DateOnly(2026, 1, 1)))).Sucesso.Should().BeTrue();
+        a.Usuario.EntrarComoFaturamento();
+
+        DadosDaGuia Dados(TipoDeGuia tipo, DateOnly dia, string codigo) => new(tipo, convenio, paciente, "Paciente Fictícia Tela", "0001234500", new DateOnly(2027, 6, 30), dia, Medica,
+            null, null, [(codigo, null, 1)], null, tipo == TipoDeGuia.Consulta ? TipoDeConsulta.Primeira : null, tipo == TipoDeGuia.SpSadt ? TipoDeAtendimento.Exame : null);
+        var tela = Tela(a);
+        var g1 = (await tela.CriarAsync(Dados(TipoDeGuia.Consulta, new DateOnly(2026, 11, 2), Consulta))).Id!.Value;
+        var g2 = (await Tela(a).CriarAsync(Dados(TipoDeGuia.Consulta, new DateOnly(2026, 11, 9), Consulta))).Id!.Value;
+        var g3 = (await Tela(a).CriarAsync(Dados(TipoDeGuia.SpSadt, new DateOnly(2026, 11, 10), Exame))).Id!.Value;
+        (await Tela(a).MarcarProntaAsync(g1)).Ok.Should().BeTrue();
+        (await Tela(a).MarcarProntaAsync(g2)).Ok.Should().BeTrue();
+        var semSenha = await Tela(a).MarcarProntaAsync(g3);
+        semSenha.Ok.Should().BeFalse();
+        semSenha.Mensagem.Should().StartWith("Falta resolver: o convênio exige autorização para 40304361");
+
+        var lista = await Tela(a).ListarAsync(new FiltroDeGuias());
+        lista.Itens.Select(i => i.Acao).Should().Equal(AcaoDaGuia.Baixar, AcaoDaGuia.Baixar, AcaoDaGuia.Resolver);
+        lista.Itens[0].Should().Match<GuiaNaLista>(i => i.Prazo == TomDoPrazo.Perto && i.TextoDoPrazo == "há 10 dias sem baixa", "prazo 12/11: vence hoje, ainda não venceu");
+        lista.Itens[2].Pendencias.Should().HaveCount(2);
+        lista.Itens[2].Linha.Valor.Should().Be(11.37m, "o rascunho vale o preço da tabela, mesmo antes de o motor gravar o preço");
+        (await Tela(a).TotaisAsync(new FiltroDeGuias())).Single(x => x.Situacao == SituacaoDaGuia.Rascunho).Valor.Should().Be(11.37m);
+        lista.ValorDoFiltro.Should().Be(120m + 120m + 11.37m);
+        lista.TotalNaClinica.Should().Be(3);
+        (await Tela(a).RascunhosComPendenciaAsync(new FiltroDeGuias())).Should().Be(1);
+        (await Tela(a).ListarAsync(new FiltroDeGuias(Tipo: TipoDeGuia.SpSadt))).Itens.Should().ContainSingle(i => i.Id == g3);
+
+        var dicas = await Tela(a).ConferirNumerosAsync([new(g1, ""), new(g2, new string('9', 21)), new(g1, "P-1"), new(g2, "P-1")]);
+        dicas.Should().Equal("Vazio", "Passa de 20 caracteres", null, "Repetido na linha 3");
+
+        var baixa = await Tela(a).BaixarAsync(new DateOnly(2026, 11, 12), [new(g1, " P-1 ")]);
+        baixa.Ok.Should().BeTrue(baixa.Mensagem);
+        baixa.Mensagem.Should().Be($"Guia {lista.Itens[0].Linha.Numero} baixada · + {Formato.Dinheiro(120m)} no recebível de Convênio Fictício Teste · competência 11/2026");
+        (await Tela(a).ConferirNumerosAsync([new(g2, "P-1")])).Should().Equal($"Já está na guia {lista.Itens[0].Linha.Numero}");
+        var recusa = await Tela(a).BaixarAsync(new DateOnly(2026, 11, 12), [new(g2, "P-1")]);
+        recusa.Ok.Should().BeFalse();
+        recusa.Mensagem.Should().StartWith("Falha ao baixar. Nenhuma guia foi baixada.");
+
+        var depois = await Tela(a).ListarAsync(new FiltroDeGuias(SituacaoDaGuia.Baixada));
+        depois.Itens.Single().Should().Match<GuiaNaLista>(i => i.Acao == AcaoDaGuia.RegistrarPagamento && i.VenceEm == new DateOnly(2026, 12, 14));
+        (await Tela(a).CorrigirNumeroAsync(g1, "P-2", "")).Erro("Motivo").Should().NotBeNull();
+        (await Tela(a).CorrigirNumeroAsync(g1, "P-2", "digitado errado")).Ok.Should().BeTrue();
+        (await Tela(a).RegistrarPagamentoAsync(g1, 120m, new DateOnly(2026, 11, 12))).Ok.Should().BeTrue();
+
+        var ultima = await Tela(a).UltimaGuiaAsync(paciente);
+        ultima!.GuiaId.Should().Be(g3, "a última guia do paciente preenche a nova");
+        (await Tela(a).ProcedimentosAsync(convenio)).Select(p => p.CodigoTuss).Should().BeEquivalentTo(Consulta, Exame);
+        (await Tela(a).PacientesAsync("Fictícia Tela")).Should().ContainSingle(p => p.Id == paciente);
+        (await Tela(a).CancelarAsync(g3, "aberta por engano")).Ok.Should().BeTrue();
+    }
+}

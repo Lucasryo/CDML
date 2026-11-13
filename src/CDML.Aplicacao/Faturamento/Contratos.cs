@@ -165,7 +165,8 @@ public sealed record FiltroDeGuias(
     bool SoComPrazoDeEnvioVencido = false,
     string? Busca = null,
     int Pagina = 1,
-    int TamanhoDaPagina = 25);
+    int TamanhoDaPagina = 25,
+    TipoDeGuia? Tipo = null);
 
 /// <summary>Uma linha da lista de guias. <see cref="Numero"/> é o numeroGuiaPrestador; <see cref="NumeroNoPortal"/>, o numeroGuiaOperadora.</summary>
 /// <param name="DiasSemBaixa">Rascunho ou pronta: dias desde o atendimento ("há N dias sem baixa"); nulo depois da baixa.</param>

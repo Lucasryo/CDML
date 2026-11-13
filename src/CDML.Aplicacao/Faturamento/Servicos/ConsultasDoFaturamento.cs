@@ -189,6 +189,11 @@ public sealed class ConsultasDoFaturamento(IDadosDoFinanceiro dados, IUsuarioAtu
             q = q.Where(g => g.ConvenioId == convenio);
         }
 
+        if (filtro.Tipo is { } tipo)
+        {
+            q = q.Where(g => g.Tipo == tipo);
+        }
+
         if (filtro.Competencia is { } competencia)
         {
             var mes = new DateOnly(competencia.Year, competencia.Month, 1);
