@@ -825,6 +825,10 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                     b.Property<Guid>("CategoriaDeReceitaId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("CodigoDaClinicaNaOperadora")
+                        .HasMaxLength(14)
+                        .HasColumnType("character varying(14)");
+
                     b.Property<Guid>("ContraparteId")
                         .HasColumnType("uuid");
 
@@ -841,6 +845,9 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                         .HasColumnType("integer");
 
                     b.Property<int>("PrazoDePagamentoEmDias")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("PrazoDeRecursoEmDias")
                         .HasColumnType("integer");
 
                     b.Property<string[]>("ProcedimentosQueExigemAutorizacao")
@@ -861,6 +868,11 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                         .HasColumnType("xid")
                         .HasColumnName("xmin");
 
+                    b.Property<string>("VersaoTiss")
+                        .IsRequired()
+                        .HasMaxLength(7)
+                        .HasColumnType("character varying(7)");
+
                     b.HasKey("Id");
 
                     b.HasIndex("CategoriaDeReceitaId");
@@ -877,6 +889,9 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<bool>("AtendimentoRecemNato")
+                        .HasColumnType("boolean");
+
                     b.Property<DateOnly?>("BaixadaEm")
                         .HasColumnType("date");
 
@@ -884,9 +899,12 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<int>("CaraterDoAtendimento")
+                        .HasColumnType("integer");
+
                     b.Property<string>("Carteirinha")
-                        .HasMaxLength(40)
-                        .HasColumnType("character varying(40)");
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
 
                     b.Property<string>("Cbo")
                         .IsRequired()
@@ -912,8 +930,18 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<DateOnly?>("DataDaAutorizacao")
+                        .HasColumnType("date");
+
                     b.Property<DateOnly>("DataDoAtendimento")
                         .HasColumnType("date");
+
+                    b.Property<string>("IndicacaoClinica")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<int>("IndicacaoDeAcidente")
+                        .HasColumnType("integer");
 
                     b.Property<string>("MotivoDaGlosa")
                         .HasMaxLength(500)
@@ -930,22 +958,18 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                     b.Property<long>("Numero")
                         .HasColumnType("bigint");
 
-                    b.Property<string>("NumeroDaAutorizacao")
-                        .HasMaxLength(40)
-                        .HasColumnType("character varying(40)");
-
                     b.Property<string>("NumeroNoConselho")
                         .IsRequired()
+                        .HasMaxLength(15)
+                        .HasColumnType("character varying(15)");
+
+                    b.Property<string>("NumeroNoPortal")
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
 
-                    b.Property<string>("NumeroNoPortal")
-                        .HasMaxLength(40)
-                        .HasColumnType("character varying(40)");
-
                     b.Property<string>("Observacao")
-                        .HasMaxLength(1000)
-                        .HasColumnType("character varying(1000)");
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
 
                     b.Property<Guid>("PacienteId")
                         .HasColumnType("uuid");
@@ -967,13 +991,26 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<int>("RegimeDeAtendimento")
+                        .HasColumnType("integer");
+
                     b.Property<DateOnly?>("RetornoEm")
                         .HasColumnType("date");
+
+                    b.Property<string>("SenhaDaAutorizacao")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
 
                     b.Property<int>("Situacao")
                         .HasColumnType("integer");
 
                     b.Property<int>("Tipo")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("TipoDeAtendimento")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("TipoDeConsulta")
                         .HasColumnType("integer");
 
                     b.Property<Guid?>("TituloId")
@@ -984,10 +1021,10 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                         .HasMaxLength(2)
                         .HasColumnType("character varying(2)");
 
-                    b.Property<DateOnly?>("ValidadeDaAutorizacao")
+                    b.Property<DateOnly?>("ValidadeDaCarteirinha")
                         .HasColumnType("date");
 
-                    b.Property<DateOnly?>("ValidadeDaCarteirinha")
+                    b.Property<DateOnly?>("ValidadeDaSenha")
                         .HasColumnType("date");
 
                     b.Property<decimal?>("ValorBaixado")
@@ -1033,6 +1070,11 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<string>("CodigoTabela")
+                        .IsRequired()
+                        .HasMaxLength(2)
+                        .HasColumnType("character varying(2)");
+
                     b.Property<string>("CodigoTuss")
                         .IsRequired()
                         .HasMaxLength(10)
@@ -1051,8 +1093,8 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
 
                     b.Property<string>("Descricao")
                         .IsRequired()
-                        .HasMaxLength(300)
-                        .HasColumnType("character varying(300)");
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
 
                     b.Property<decimal>("Valor")
                         .HasPrecision(14, 2)
@@ -2165,6 +2207,11 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
 
                             NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(b1.Property<int>("Id"));
 
+                            b1.Property<string>("CodigoTabela")
+                                .IsRequired()
+                                .HasMaxLength(2)
+                                .HasColumnType("character varying(2)");
+
                             b1.Property<string>("CodigoTuss")
                                 .IsRequired()
                                 .HasMaxLength(10)
@@ -2172,8 +2219,8 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
 
                             b1.Property<string>("Descricao")
                                 .IsRequired()
-                                .HasMaxLength(300)
-                                .HasColumnType("character varying(300)");
+                                .HasMaxLength(150)
+                                .HasColumnType("character varying(150)");
 
                             b1.Property<Guid>("GuiaId")
                                 .HasColumnType("uuid");
