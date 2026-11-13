@@ -88,9 +88,9 @@
   --cor-superficie: #FFFFFF;
   --cor-superficie-2: #F7F9FC;   /* zebra, cabeçalho de tabela, faixa */
   --cor-superficie-3: #EEF2F7;   /* campo desabilitado, trilho */
-  /* Marca (opção A): o marinho Lagomar só na marca; o azul de ação continua nos botões, links e foco. */
-  --cor-marca: #162D4A;
-  --cor-logo: #162D4A;           /* o logo sobre o fundo da interface */
+  /* Marca: grafite neutro até a v5 definir a cor da marca. Azul-marinho é PROIBIDO no projeto (decisão do dono, 13/11/2026). */
+  --cor-marca: #1F2328;
+  --cor-logo: #1F2328;           /* o logo sobre o fundo da interface */
   --cor-texto: #1B2230;          /* cinza muito escuro, não preto */
   --cor-texto-suave: #5A6475;    /* rótulo, apoio, centavos */
   --cor-borda: #E4E8EF;          /* separador fino */
@@ -151,7 +151,7 @@
   --cor-fundo: #0F141B;
   --cor-superficie: #161C25;
   --cor-superficie-2: #1A212C;
-  --cor-marca: #162D4A;
+  --cor-marca: #E2E7EE;
   --cor-logo: #E2E7EE;           /* o logo claro sobre o menu escuro (14,2:1) */
   --cor-superficie-3: #212935;
   --cor-texto: #E2E7EE;
