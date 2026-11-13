@@ -30,7 +30,8 @@ public enum PapelDaContraparte
     ClienteEFornecedor
 }
 
-public sealed record Contraparte(Guid Id, string Nome, string? Documento, PapelDaContraparte Papel, string? Email, string? Telefone, string? Cidade, bool Ativa);
+/// <param name="Paciente">Cadastrado como paciente (a ficha mostra as carteirinhas dos convênios).</param>
+public sealed record Contraparte(Guid Id, string Nome, string? Documento, PapelDaContraparte Papel, string? Email, string? Telefone, string? Cidade, bool Ativa, bool Paciente = false);
 
 public interface ICadastros
 {

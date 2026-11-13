@@ -86,7 +86,7 @@ public sealed class CadastrosSobreOMotor(IServicoDeCadastrosFinanceiros cadastro
                 D.TipoDeContraparte.Paciente or D.TipoDeContraparte.Convenio => PapelDaContraparte.Cliente,
                 D.TipoDeContraparte.Fornecedor or D.TipoDeContraparte.Profissional => PapelDaContraparte.Fornecedor,
                 _ => PapelDaContraparte.ClienteEFornecedor
-            }, c.Email, c.Telefone, null, c.Ativa)).ToList();
+            }, c.Email, c.Telefone, null, c.Ativa, c.Tipo == D.TipoDeContraparte.Paciente)).ToList();
 
     public async Task<ResultadoDaAcao> SalvarContraparteAsync(Contraparte contraparte, CancellationToken ct = default)
     {

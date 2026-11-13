@@ -1,0 +1,165 @@
+@using F = CDML.Aplicacao.Faturamento.PermissoesDoFaturamento
+@using CDML.Aplicacao.Faturamento
+@inject ICarteirinhasDoPaciente Servico
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject Notificacoes Notificacoes
+@inject Dialogos Dialogos
+@inject ILogger<CarteirinhasDoPaciente> Log
+@* Carteirinhas do paciente por convênio, na ficha do paciente (Cadastros). Número e validade como vão na guia; a vencida aparece
+   em cor de vencido; uma ativa por convênio (incluir ou reativar desativa a outra). Cada ação grava na hora, sem depender do
+   "Salvar" da ficha. Alterar pede Faturamento.Lancar; ler, Faturamento.Ver. *@
+
+@if (Usuario.Pode(F.Ver))
+{
+    <section class="carteirinhas" aria-labelledby="carteirinhas-titulo" data-carteirinhas>
+        <div class="carteirinhas__cab">
+            <h3 id="carteirinhas-titulo" class="t-16 forte">Carteirinhas</h3>
+            @if (PodeLancar && _form is null && _lista.Estado == EstadoDaLeitura.Pronto) {<Botao Tipo="texto" Compacto="true" Icone="mais" OnClick="Nova" data-acao="incluir-carteirinha">Incluir carteirinha</Botao>}
+        </div>
+        @switch (_lista.Estado)
+        {
+            case EstadoDaLeitura.Carregando when _lista.Dado is null:
+                <div data-estado="carregando"><Esqueleto Tamanho="longo" /></div>
+                break;
+            case EstadoDaLeitura.Falha:
+                <FalhaAoCarregar Titulo="Falha ao carregar as carteirinhas" Texto="As carteirinhas não foram lidas. Nada foi alterado." OnTentarDeNovo="CarregarAsync" Quando="_lista.FalhouEm" />
+                break;
+            default:
+                var itens = _lista.Dado!;
+                @if (itens.Count == 0 && _form is null)
+                {
+                    <p class="suave t-14" data-sem-carteirinha>Nenhuma carteirinha. Inclua a do convênio que o paciente usa: ela preenche a guia.</p>
+                }
+                <ul class="carteirinhas__lista">
+                    @foreach (var c in itens)
+                    {
+                        <li class="carteirinha" data-carteirinha="@c.Numero" data-ativa="@(c.Ativa ? "true" : "false")">
+                            <span class="carteirinha__texto">
+                                <span class="forte">@c.Convenio</span>
+                                <span class="num">@c.Numero</span>
+                                <span class="linha g-8 linha--quebra">
+                                    @if (c.Validade is { } v)
+                                    {
+                                        @if (c.Vencida) {<span class="chip" data-prazo="vencido" data-vencida>Venceu em @Formato.Data(v)</span>}
+                                        else {<span class="t-12 suave">Válida até @Formato.Data(v)</span>}
+                                    }
+                                    else {<span class="t-12 suave">Sem validade informada</span>}
+                                    <span class="chip" data-convenio="@(c.Ativa ? "ativo" : "encerrado")">@(c.Ativa ? "Ativa" : "Desativada")</span>
+                                </span>
+                            </span>
+                            @if (PodeLancar && _form is null)
+                            {
+                                <span class="carteirinha__acoes">
+                                    <Botao Tipo="texto" Compacto="true" OnClick="() => Editar(c)" data-acao="editar-carteirinha">Editar</Botao>
+                                    @if (c.Ativa) {<Botao Tipo="texto" Compacto="true" OnClick="() => DesativarAsync(c)" data-acao="desativar-carteirinha">Desativar</Botao>}
+                                    else {<Botao Tipo="texto" Compacto="true" OnClick="() => ReativarAsync(c)" data-acao="reativar-carteirinha">Reativar</Botao>}
+                                </span>
+                            }
+                        </li>
+                    }
+                </ul>
+                @if (_form is { } f)
+                {
+                    <div class="carteirinhas__form" role="group" aria-labelledby="carteirinha-form-titulo" data-form-carteirinha>
+                        <p id="carteirinha-form-titulo" class="forte">@(_editando is null ? "Nova carteirinha" : $"Editar carteirinha · {f.ConvenioNome}")</p>
+                        @if (_r is { Ok: false } r && r.Erros.Count == 0) {<Aviso Tipo="erro">@r.Mensagem</Aviso>}
+                        @if (_editando is null)
+                        {
+                            <CampoSelecao Rotulo="Convênio" Id="ct-convenio" Opcoes="_convenios" @bind-Valor="f.Convenio" Erro="@_r?.Erro("ConvenioId")" data-foco />
+                            @if (TrocaAAtiva(itens, f) is { } atual) {<p class="dica" data-aviso-troca>A carteirinha @atual.Numero deste convênio fica desativada.</p>}
+                        }
+                        <div class="grade grade--2">
+                            <CampoTexto Rotulo="Número da carteirinha" Id="ct-numero" @bind-Valor="f.Numero" Maximo="20" Erro="@_r?.Erro("Numero")" Dica="Como está no cartão do convênio." />
+                            <CampoData Rotulo="Validade" Id="ct-validade" @bind-Valor="f.Validade" Opcional="true" Erro="@_r?.Erro("Validade")" />
+                        </div>
+                        <div class="linha g-8"><Botao OnClick="() => _form = null">Cancelar</Botao><Botao Tipo="principal" OnClick="SalvarAsync" data-acao="salvar-carteirinha">Salvar carteirinha</Botao></div>
+                    </div>
+                }
+                break;
+        }
+    </section>
+}
+
+@code {
+    [Parameter, EditorRequired] public Guid PacienteId { get; set; }
+
+    private readonly Leitura<IReadOnlyList<ItemDeCarteirinha>> _lista = new();
+    private List<Opcao> _convenios = [];
+    private Guid? _carregado;
+    private FormularioDaCarteirinha? _form;
+    private Guid? _editando;
+    private ResultadoDaAcao? _r;
+
+    private bool PodeLancar => Usuario.Pode(F.Lancar);
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_carregado == PacienteId || !Usuario.Pode(F.Ver)) return;
+        _carregado = PacienteId;
+        _form = null;
+        await CarregarAsync();
+    }
+
+    private Task CarregarAsync() =>
+        _lista.CarregarAsync(ct => Servico.ListarAsync(PacienteId, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Carteirinhas: lista não lida"));
+
+    private async Task Nova()
+    {
+        if (_convenios.Count == 0) _convenios = (await Servico.ConveniosAsync()).Select(c => new Opcao(c.Id.ToString(), c.Rotulo)).ToList();
+        _editando = null;
+        _r = null;
+        _form = new FormularioDaCarteirinha { Convenio = _convenios.Count == 1 ? _convenios[0].Valor : null };
+    }
+
+    private void Editar(ItemDeCarteirinha c)
+    {
+        _editando = c.CarteirinhaId;
+        _r = null;
+        _form = new FormularioDaCarteirinha { Convenio = c.ConvenioId.ToString(), ConvenioNome = c.Convenio, Numero = c.Numero, Validade = c.Validade };
+    }
+
+    /// <summary>A ativa do convênio escolhido, que a nova vai substituir (só para o aviso; quem troca é a ligação).</summary>
+    private static ItemDeCarteirinha? TrocaAAtiva(IReadOnlyList<ItemDeCarteirinha> itens, FormularioDaCarteirinha f) =>
+        Guid.TryParse(f.Convenio, out var cv) ? itens.FirstOrDefault(c => c.Ativa && c.ConvenioId == cv) : null;
+
+    private async Task SalvarAsync()
+    {
+        if (_form is not { } f) return;
+        var faltando = new Dictionary<string, string>();
+        if (_editando is null && !Guid.TryParse(f.Convenio, out _)) faltando["ConvenioId"] = "Escolha o convênio da carteirinha.";
+        if (string.IsNullOrWhiteSpace(f.Numero)) faltando["Numero"] = "Informe o número da carteirinha.";
+        if (faltando.Count > 0) { _r = ResultadoDaAcao.Recusado("Nada foi gravado. Corrija os campos marcados.", faltando); return; }
+
+        _r = _editando is { } id
+            ? await Servico.AlterarAsync(id, f.Numero!, f.Validade)
+            : await Servico.IncluirAsync(new DadosDaCarteirinha(PacienteId, Guid.Parse(f.Convenio!), f.Numero!, f.Validade));
+        if (!_r.Ok) return;
+        Notificacoes.Sucesso(_r.Mensagem);
+        _form = null;
+        await CarregarAsync();
+    }
+
+    private async Task DesativarAsync(ItemDeCarteirinha c)
+    {
+        if (!await Dialogos.ConfirmarAsync($"Desativar a carteirinha {c.Numero}?", $"Ela sai da guia nova de {c.Convenio} e fica no histórico do paciente. Dá para reativar depois.", "Desativar")) return;
+        await AgirAsync(Servico.DefinirAtivaAsync(PacienteId, c.CarteirinhaId, false));
+    }
+
+    private Task ReativarAsync(ItemDeCarteirinha c) => AgirAsync(Servico.DefinirAtivaAsync(PacienteId, c.CarteirinhaId, true));
+
+    private async Task AgirAsync(Task<ResultadoDaAcao> acao)
+    {
+        var r = await acao;
+        if (r.Ok) Notificacoes.Sucesso(r.Mensagem); else Notificacoes.Erro(r.Mensagem);
+        await CarregarAsync();
+    }
+
+    private sealed class FormularioDaCarteirinha
+    {
+        public string? Convenio { get; set; }
+        public string? ConvenioNome { get; set; }
+        public string? Numero { get; set; }
+        public DateOnly? Validade { get; set; }
+    }
+}

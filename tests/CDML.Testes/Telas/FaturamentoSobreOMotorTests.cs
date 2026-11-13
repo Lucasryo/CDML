@@ -7,6 +7,7 @@ using CDML.Testes.Financeiro.Apoio;
 using CDML.Web.Contratos;
 using CDML.Web.Ligacoes;
 using FluentAssertions;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace CDML.Testes.Telas;
 
@@ -139,5 +140,41 @@ public sealed class FaturamentoSobreOMotorTests
         (await tela.DefinirAtivoAsync(item.ProfissionalId, false)).Ok.Should().BeTrue();
         (await tela.ListarAsync(false)).Should().BeEmpty();
         (await tela.ListarAsync(true)).Should().ContainSingle(p => !p.Ativo && p.Especialidade == "Geriatria");
+    }
+
+    [FatoComBanco]
+    public async Task Carteirinhas_pela_tela_uma_ativa_por_convenio_e_a_vencida_marcada()
+    {
+        await using var a = await AmbienteComBanco.CriarAsync();
+        await a.PlanoInicialAsync();
+        var paciente = await a.ContraparteAsync("Paciente Fictício das Carteirinhas");
+        var fornecedor = await a.ContraparteAsync("Fornecedor Exemplo", TipoDeContraparte.Fornecedor);
+        var contraparte = await a.ContraparteAsync("Convênio Delta Exemplo", TipoDeContraparte.Convenio);
+        var convenio = (await a.Servico<IServicoDeConvenios>().CriarAsync(new DadosDoConvenioDeFaturamento(contraparte, "444555", await a.CategoriaAsync("1.03")))).Valor;
+        var tela = new CarteirinhasSobreOMotor(a.Servico<IServicoDeCadastrosDoFaturamento>(), a.Servico<IConsultasDoFaturamento>());
+
+        var cadastros = new CadastrosSobreOMotor(a.Servico<IServicoDeCadastrosFinanceiros>(), a.Servico<IServicoDeContrapartes>(), a.Relogio, new ServiceCollection().BuildServiceProvider());
+        var fichas = await cadastros.ContrapartesAsync(string.Empty);
+        fichas.Single(c => c.Id == paciente).Paciente.Should().BeTrue("a ficha do paciente mostra as carteirinhas");
+        fichas.Single(c => c.Id == fornecedor).Paciente.Should().BeFalse();
+
+        (await tela.ConveniosAsync()).Should().ContainSingle(c => c.Id == convenio && c.Rotulo == "Convênio Delta Exemplo");
+        (await tela.IncluirAsync(new DadosDaCarteirinha(paciente, convenio, " ", null))).Erro("Numero").Should().Be("Informe o número da carteirinha.");
+        (await tela.IncluirAsync(new DadosDaCarteirinha(fornecedor, convenio, "0001", null))).Erro("PacienteId").Should().Contain("não está cadastrado como paciente");
+
+        (await tela.IncluirAsync(new DadosDaCarteirinha(paciente, convenio, "0009911111", new DateOnly(2026, 10, 31)))).Mensagem.Should().Be("Carteirinha incluída.");
+        (await tela.IncluirAsync(new DadosDaCarteirinha(paciente, convenio, "0009911111", null))).Erro("Numero").Should().Contain("já está no cadastro");
+        var segunda = await tela.IncluirAsync(new DadosDaCarteirinha(paciente, convenio, "0009922222", new DateOnly(2027, 10, 31)));
+        segunda.Mensagem.Should().Be("Carteirinha incluída. A anterior deste convênio foi desativada.");
+
+        var lista = await tela.ListarAsync(paciente);
+        lista.Select(c => (c.Numero, c.Ativa, c.Vencida)).Should().BeEquivalentTo([("0009922222", true, false), ("0009911111", false, true)]);
+
+        var antiga = lista.Single(c => c.Numero == "0009911111").CarteirinhaId;
+        (await tela.DefinirAtivaAsync(paciente, antiga, true)).Mensagem.Should().Be("Carteirinha reativada. A outra deste convênio foi desativada.");
+        (await tela.ListarAsync(paciente)).Single(c => c.Ativa).Numero.Should().Be("0009911111");
+
+        (await tela.AlterarAsync(antiga, "0009911111", new DateOnly(2027, 12, 31))).Ok.Should().BeTrue();
+        (await tela.ListarAsync(paciente)).Single(c => c.CarteirinhaId == antiga).Vencida.Should().BeFalse();
     }
 }
