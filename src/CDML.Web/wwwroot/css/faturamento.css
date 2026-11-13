@@ -204,6 +204,13 @@ a.cartao-convenio:focus-visible { outline: var(--traco-2) solid var(--cor-foco);
 .convenio-cab__acoes { margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; gap: var(--esp-8); }
 .tabela-precos .col-acao { white-space: nowrap; }
 .preco-item__acoes { grid-column: 2 / -1; display: flex; gap: var(--esp-8); }
+/* O histórico (com quem incluiu e encerrou) é mais alto que as linhas de baixo: a caixa da tabela de preços não corta o pop-out.
+   A tabela cabe em 1024 (procedimento quebra, ações empilhadas), então não precisa de rolagem lateral. */
+.tabela-caixa:has(.tabela-precos), .tabela-caixa:has(.tabela-precos) .tabela-rolagem { overflow: visible; }
+.tabela-precos thead th:first-child { border-top-left-radius: var(--raio-16); }
+.tabela-precos thead th:last-child { border-top-right-radius: var(--raio-16); }
+.preco-item__valor { white-space: nowrap; }
+.preco-item__periodo { white-space: normal; text-align: right; }
 .preco-item__autoria { grid-column: 2 / -1; font: var(--tipo-meta); color: var(--cor-texto-suave); white-space: normal; max-width: var(--larg-320); }
 .regras-leitura { display: grid; grid-template-columns: minmax(0, var(--larg-240)) minmax(0, 1fr); gap: var(--esp-8) var(--esp-24); font: var(--tipo-corpo); }
 .regras-leitura dt { color: var(--cor-texto-suave); }

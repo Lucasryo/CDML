@@ -85,7 +85,7 @@
                                 @for (var k = 0; k < p.PorConvenio.Count; k++)
                                 {
                                     var len = total == 0 ? 0 : (double)(p.PorConvenio[k].Valor / total) * Circunferencia;
-                                    <circle class="@($"rosca__fatia rosca__fatia--{Cor(k)}{(_fatia == k ? " rosca__fatia--foco" : "")}")" cx="80" cy="80" r="@Raio"
+                                    <circle @key="@($"{_aba}-{k}")" class="@($"rosca__fatia rosca__fatia--{Cor(k)}{(_fatia == k ? " rosca__fatia--foco" : "")}")" cx="80" cy="80" r="@Raio"
                                             stroke-dasharray="@($"{Num(len)} {Num(Circunferencia)}")" stroke-dashoffset="@Num(-ini)" data-len="@Num(len)" data-ini="@Num(ini)" />
                                     ini += len;
                                 }
@@ -184,6 +184,7 @@
     private AbaDoPainel _aba = AbaDoPainel.Mes;
     private int? _fatia;
     private bool _animou;
+    private bool _primeiraVez = true;
 
     protected override Task OnInitializedAsync() => CarregarAsync();
 
@@ -196,6 +197,8 @@
         _aba = a;
         _fatia = null;
         await CarregarAsync();
+        _animou = false; // dado novo: as fatias (outras, pela chave da aba) abrem de novo, uma vez
+
     }
 
     private string NomeDoMes => Formato.Mes(Relogio.Hoje.Year, Relogio.Hoje.Month).Split(' ')[0];
@@ -215,7 +218,8 @@
         _animou = true;
         try
         {
-            await JS.InvokeVoidAsync("cdmlMovimento.entrarCartoes", "[data-entra]");
+            if (firstRender || _primeiraVez) await JS.InvokeVoidAsync("cdmlMovimento.entrarCartoes", "[data-entra]");
+            _primeiraVez = false;
             await JS.InvokeVoidAsync("cdmlMovimento.abrirRosca", ".rosca__fatia", Circunferencia);
         }
         catch (JSException) { } // sem a camada de movimento: tudo já está no estado final

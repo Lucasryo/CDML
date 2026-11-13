@@ -42,7 +42,7 @@
             <Cabecalho><th scope="col">Profissional</th><th scope="col">Conselho</th><th scope="col" class="num">CBO</th><th scope="col">Situação</th><th scope="col" class="col-acao"><span class="so-leitor">Ações</span></th></Cabecalho>
             <Linha Context="p">
                 <td data-profissional="@p.NumeroNoConselho"><Celula Sub="@p.Especialidade">@p.Nome</Celula></td>
-                <td class="num">@p.Conselho @p.NumeroNoConselho/@p.UfDoConselho</td>
+                <td>@p.Conselho @p.NumeroNoConselho/@p.UfDoConselho</td>
                 <td class="num suave">@p.Cbo</td>
                 <td><Selo Texto="@(p.Ativo ? "Ativo" : "Desativado")" Tipo="@(p.Ativo ? "sucesso" : "")" /></td>
                 <td class="col-acao">@if (PodeConfigurar)

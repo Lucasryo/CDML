@@ -41,7 +41,9 @@
                                 <span class="linha g-8 linha--quebra">
                                     @if (c.Validade is { } v)
                                     {
-                                        @if (c.Vencida) {<span class="chip" data-prazo="vencido" data-vencida>Venceu em @Formato.Data(v)</span>}
+                                        @* vencida em cor de vencido só na ativa (é a que vai na guia); a desativada fica no histórico, em cinza *@
+                                        @if (c.Vencida && c.Ativa) {<span class="chip" data-prazo="vencido" data-vencida>Venceu em @Formato.Data(v)</span>}
+                                        else if (c.Vencida) {<span class="t-12 suave">Venceu em @Formato.Data(v)</span>}
                                         else {<span class="t-12 suave">Válida até @Formato.Data(v)</span>}
                                     }
                                     else {<span class="t-12 suave">Sem validade informada</span>}
@@ -73,7 +75,7 @@
                             <CampoTexto Rotulo="Número da carteirinha" Id="ct-numero" @bind-Valor="f.Numero" Maximo="20" Erro="@_r?.Erro("Numero")" Dica="Como está no cartão do convênio." />
                             <CampoData Rotulo="Validade" Id="ct-validade" @bind-Valor="f.Validade" Opcional="true" Erro="@_r?.Erro("Validade")" />
                         </div>
-                        <div class="linha g-8"><Botao OnClick="() => _form = null">Cancelar</Botao><Botao Tipo="principal" OnClick="SalvarAsync" data-acao="salvar-carteirinha">Salvar carteirinha</Botao></div>
+                        <div class="linha g-8"><Botao OnClick="() => _form = null">Cancelar</Botao><Botao OnClick="SalvarAsync" data-acao="salvar-carteirinha">Salvar carteirinha</Botao></div>
                     </div>
                 }
                 break;
