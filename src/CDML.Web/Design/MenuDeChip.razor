@@ -1,0 +1,96 @@
+@* Chip clicável da frase-formulário (v5) com menu próprio: Enter, Espaço ou ↓ abre; ↑ ↓ andam; Enter escolhe; Esc fecha e
+   devolve o foco. Vazio = o sistema não sabe: rótulo de pergunta ("forma?") marcado. O rótulo do leitor de tela é o do campo. *@
+<span class="menu-chip">
+    <button type="button" id="@Id" @ref="_botao" class="@Classes" aria-haspopup="listbox" aria-expanded="@(_aberto ? "true" : "false")"
+            aria-label="@($"{Rotulo}: {(Selecionada?.Rotulo ?? "não escolhido")}")" @onclick="Alternar" @onkeydown="TeclaNoBotaoAsync"
+            aria-invalid="@(Erro ? "true" : null)" data-menu-chip="@Id">
+        <span>@(Selecionada?.Rotulo ?? Vazio)</span><Icone Nome="abre" />
+    </button>
+    @if (_aberto)
+    {
+        <div class="menu-chip__menu" role="presentation">
+            <ul class="menu-chip__lista" role="listbox" aria-label="@Rotulo" tabindex="-1" @ref="_lista" @onkeydown="TeclaNaListaAsync"
+                aria-activedescendant="@($"{Id}-op-{_ativo}")" @onkeydown:preventDefault="true" @onkeydown:stopPropagation="true">
+                @for (var k = 0; k < Opcoes.Count; k++)
+                {
+                    var i = k; var o = Opcoes[k];
+                    <li id="@($"{Id}-op-{i}")" role="option" aria-selected="@(o.Valor == Valor ? "true" : "false")"
+                        class="@($"menu-chip__opcao{(i == _ativo ? " menu-chip__opcao--ativa" : "")}")" @onclick="() => EscolherAsync(i)" @onmouseenter="() => _ativo = i">@o.Rotulo</li>
+                }
+            </ul>
+            @Rodape
+        </div>
+    }
+</span>
+
+@code {
+    [Parameter, EditorRequired] public string Id { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public string Rotulo { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public IReadOnlyList<Opcao> Opcoes { get; set; } = [];
+    [Parameter] public string? Valor { get; set; }
+    [Parameter] public EventCallback<string?> ValorChanged { get; set; }
+    /// <summary>Texto quando nada foi escolhido ("forma?").</summary>
+    [Parameter] public string Vazio { get; set; } = "escolha";
+    [Parameter] public bool Erro { get; set; }
+    /// <summary>Conteúdo abaixo da lista (o calendário da data).</summary>
+    [Parameter] public RenderFragment? Rodape { get; set; }
+    /// <summary>A opção que, escolhida, mantém o menu aberto (ex.: "escolher" abre o calendário no rodapé).</summary>
+    [Parameter] public string? ManterAbertoEm { get; set; }
+
+    private bool _aberto;
+    private int _ativo;
+    private ElementReference _botao, _lista;
+    private bool _focarLista, _focarBotao;
+
+    private Opcao? Selecionada => Opcoes.FirstOrDefault(o => o.Valor == Valor);
+    private string Classes => "campo-frase campo-frase--chip" + (Erro ? " campo-frase--erro" : Selecionada is null ? " campo-frase--marcado" : "");
+
+    public void Fechar() { _aberto = false; _focarBotao = true; StateHasChanged(); }
+
+    private void Abrir()
+    {
+        _aberto = true;
+        _ativo = Math.Max(0, Opcoes.ToList().FindIndex(o => o.Valor == Valor));
+        _focarLista = true;
+    }
+
+    private void Alternar() { if (_aberto) { _aberto = false; } else Abrir(); }
+
+    private Task TeclaNoBotaoAsync(KeyboardEventArgs e)
+    {
+        if (!_aberto && e.Key is "Enter" or " " or "ArrowDown") Abrir();
+        return Task.CompletedTask;
+    }
+
+    private async Task TeclaNaListaAsync(KeyboardEventArgs e)
+    {
+        switch (e.Key)
+        {
+            case "ArrowDown": _ativo = Math.Min(Opcoes.Count - 1, _ativo + 1); break;
+            case "ArrowUp": _ativo = Math.Max(0, _ativo - 1); break;
+            case "Home": _ativo = 0; break;
+            case "End": _ativo = Opcoes.Count - 1; break;
+            case "Enter" or " ": await EscolherAsync(_ativo); break;
+            case "Escape" or "Tab": _aberto = false; _focarBotao = true; break;
+        }
+    }
+
+    private async Task EscolherAsync(int i)
+    {
+        if (i < 0 || i >= Opcoes.Count) return;
+        await ValorChanged.InvokeAsync(Opcoes[i].Valor);
+        if (Opcoes[i].Valor != ManterAbertoEm) { _aberto = false; _focarBotao = true; }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        try
+        {
+            if (_focarLista && _aberto) { _focarLista = false; await _lista.FocusAsync(); }
+            else if (_focarBotao) { _focarBotao = false; await _botao.FocusAsync(); }
+        }
+        catch (JSException) { }
+        catch (InvalidOperationException) { }
+        catch (JSDisconnectedException) { }
+    }
+}

@@ -25,6 +25,7 @@ public static class Icones
         ["seta"] = "<path d=\"m4 6 4 4 4-4\"/>",
         ["direita"] = "<path d=\"m6 4 4 4-4 4\"/>",
         ["esquerda"] = "<path d=\"m10 4-4 4 4 4\"/>",
+        ["abre"] = "<path d=\"m4 6 4 4 4-4\"/>",
         ["check"] = "<path d=\"m3.5 8.5 3 3 6-7\"/>",
         ["info"] = "<circle cx=\"8\" cy=\"8\" r=\"6.5\"/><path d=\"M8 7.5v3.5M8 5v.5\"/>",
         ["atencao"] = "<path d=\"M8 2 14.5 13.5h-13z\"/><path d=\"M8 6.5v3M8 11.5v.5\"/>",

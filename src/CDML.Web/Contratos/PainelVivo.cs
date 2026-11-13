@@ -22,7 +22,9 @@ public sealed record PeriodoDoPainel(AbaDoPainel Aba, DateOnly Inicio, DateOnly 
 /// <summary>Saldo de uma conta (pop-out "Saldo nas contas").</summary>
 public sealed record SaldoDeConta(Guid Id, string Nome, decimal Saldo, DateOnly? ConciliadoAte);
 
-public sealed record SaldosDasContas(decimal Total, IReadOnlyList<SaldoDeConta> Contas);
+/// <param name="Variacao">O "+ R$ …" ao lado do saldo (quanto o saldo mudou no período). Nulo enquanto o motor não dá
+/// essa leitura (etapa1/leituras-v5b): a tela não mostra nada no lugar, nunca um número calculado aqui.</param>
+public sealed record SaldosDasContas(decimal Total, IReadOnlyList<SaldoDeConta> Contas, decimal? Variacao = null);
 
 public enum TipoDaOrigem
 {
@@ -32,7 +34,9 @@ public enum TipoDaOrigem
 }
 
 /// <summary>Uma fatia da rosca "A receber por origem": particular (somado), cada convênio, e outras receitas.</summary>
-public sealed record FatiaDaOrigem(string Nome, TipoDaOrigem Tipo, decimal Valor, bool TemVencido, Guid? ContraparteId);
+/// <param name="Titulos">Quantos títulos em aberto há na fatia (o "N títulos" do centro da rosca). Nulo enquanto o motor não dá
+/// a contagem (etapa1/leituras-v5b): o centro diz só "a receber".</param>
+public sealed record FatiaDaOrigem(string Nome, TipoDaOrigem Tipo, decimal Valor, bool TemVencido, Guid? ContraparteId, int? Titulos = null);
 
 /// <summary>As leituras do Painel v5. A regra (série, períodos, saldos) mora no motor (ILeiturasDoPainel); aqui é só a forma da tela.</summary>
 public interface IPainelVivo

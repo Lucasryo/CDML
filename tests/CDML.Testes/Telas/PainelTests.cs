@@ -66,6 +66,53 @@ public class PainelTests : ContextoDasTelas
     }
 
     [Fact]
+    public void A_lista_Hoje_traz_a_Trilha_viva_da_conciliacao_no_lugar_do_marcador()
+    {
+        var tela = RenderComponent<Painel>();
+        Esperar(tela, () => tela.FindAll("[data-trilha-lugar=conciliacao] .trilha").Count == 1);
+        tela.Find("[data-trilha-lugar=conciliacao]").TextContent.Should().Contain("Importar extrato", "o estado vem do mesmo tradutor da Conciliação");
+    }
+
+    [Fact]
+    public void Registrar_do_topo_abre_a_frase_com_quem_pagou_e_a_linha_de_hoje_expande_no_lugar()
+    {
+        var tela = RenderComponent<Painel>();
+        Esperar(tela, () => tela.FindAll("[data-acao=registrar-topo]").Count == 1 && tela.FindAll("[data-hoje-abre]").Count > 0);
+
+        tela.Find("[data-acao=registrar-topo]").Click();
+        Esperar(tela, () => tela.FindAll("[data-popout-recebimento] #r-devedor").Count == 1);
+        tela.Find("#r-devedor").TextContent.Should().Contain("quem pagou?");
+        tela.Find("[data-acao=confirmar-baixa]").HasAttribute("disabled").Should().BeTrue("sem devedor não se registra");
+
+        tela.Find("[data-hoje-abre]").Click();
+        Esperar(tela, () => tela.FindAll("[data-hoje-detalhe]").Count == 1 && tela.FindAll("[data-hoje-detalhe] .esqueleto").Count == 0);
+        tela.Find("[data-hoje-abre]").GetAttribute("aria-expanded").Should().Be("true");
+    }
+
+    private sealed class PainelVivoComOsNumerosNovos(IPainelVivo base_) : IPainelVivo
+    {
+        public Task<PeriodoDoPainel> PeriodoAsync(AbaDoPainel aba, CancellationToken ct = default) => base_.PeriodoAsync(aba, ct);
+        public async Task<SaldosDasContas> SaldosAsync(CancellationToken ct = default) => (await base_.SaldosAsync(ct)) with { Variacao = 1234.56m };
+        public async Task<IReadOnlyList<FatiaDaOrigem>> PorOrigemAsync(CancellationToken ct = default) => (await base_.PorOrigemAsync(ct)).Select(f => f with { Titulos = 2 }).ToList();
+    }
+
+    [Fact]
+    public void Sem_as_leituras_novas_nada_e_inventado_e_com_elas_o_mais_do_saldo_e_os_titulos_da_rosca_aparecem()
+    {
+        var sem = RenderComponent<Painel>();
+        Esperar(sem, () => sem.FindAll("[data-rosca-titulos]").Count == 1);
+        sem.Find("[data-rosca-titulos]").TextContent.Should().Be("a receber");
+        sem.FindAll("[data-saldo-variacao]").Should().BeEmpty("a variação do saldo ainda não vem do motor");
+
+        using var ctx = new ContextoDasTelas();
+        ctx.Services.AddScoped<IPainelVivo>(sp => new PainelVivoComOsNumerosNovos(new CDML.Web.Previa.PainelVivoDaPrevia(sp.GetRequiredService<CDML.Web.Previa.BancoDaPrevia>())));
+        var com = ctx.RenderComponent<Painel>();
+        Esperar(com, () => com.FindAll("[data-saldo-variacao]").Count == 1);
+        com.Find("[data-saldo-variacao]").TextContent.Should().Contain("+ R$\u00a01.234,56");
+        com.Find("[data-rosca-titulos]").TextContent.Should().EndWith("títulos");
+    }
+
+    [Fact]
     public void Falha_tem_cara_de_falha_e_tentar_de_novo_le_outra_vez()
     {
         var falso = new PainelQueFalha();

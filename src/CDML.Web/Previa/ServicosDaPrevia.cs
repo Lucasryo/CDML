@@ -181,9 +181,26 @@ public sealed class ContasAReceberDaPrevia(BancoDaPrevia b, IGeradorDePix? pix =
             b.Titulos[i] = t with { Recebido = recebido, Saldo = t.Valor - recebido, Vencimento = venc, Situacao = b.SituacaoDe(venc, t.Valor, recebido) };
             b.Historicos[t.Id].Insert(b.Historicos[t.Id].Count - 1, new(b.Agora, $"Recebido {Formato.Dinheiro(comando.Valor.Value)} em {Formato.Data(comando.Data!.Value)} · {comando.Forma}", BancoDaPrevia.Usuaria, true));
             var resto = t.Valor - recebido;
+            var movimento = Guid.NewGuid();
+            _desfazer[movimento] = t;   // como o título estava antes, para o Desfazer da prévia
             return ResultadoDaAcao.Feito(resto > 0
                 ? $"Recebimento de {Formato.Dinheiro(comando.Valor.Value)} registrado. Ficam {Formato.Dinheiro(resto)} em aberto."
-                : $"Recebimento de {Formato.Dinheiro(comando.Valor.Value)} registrado. Título quitado.");
+                : $"Recebimento de {Formato.Dinheiro(comando.Valor.Value)} registrado. Título quitado.", movimento);
+        }
+    }
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, TituloAReceber> _desfazer = new();
+
+    public async Task<ResultadoDaAcao> DesfazerRecebimentoAsync(Guid movimentoId, CancellationToken ct = default)
+    {
+        await Espera.Curta(ct);
+        lock (b.Trava)
+        {
+            if (!_desfazer.TryRemove(movimentoId, out var antes)) return ResultadoDaAcao.Recusado("Esse recebimento não pode mais ser desfeito aqui.");
+            var i = b.Titulos.FindIndex(x => x.Id == antes.Id);
+            if (i >= 0) b.Titulos[i] = antes;
+            b.Historicos[antes.Id].Add(new(b.Agora, "Recebimento estornado: desfeito logo após o registro", BancoDaPrevia.Usuaria, true));
+            return ResultadoDaAcao.Feito("Recebimento desfeito: o estorno ficou na trilha do título.");
         }
     }
 

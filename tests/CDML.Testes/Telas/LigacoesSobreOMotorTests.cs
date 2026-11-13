@@ -53,6 +53,28 @@ public sealed class LigacoesSobreOMotorTests
     }
 
     [FatoComBanco]
+    public async Task Desfazer_logo_apos_registrar_estorna_o_recebimento_e_o_saldo_volta()
+    {
+        await using var a = await AmbienteComBanco.CriarAsync();
+        await a.PlanoInicialAsync();
+        var banco = await a.ContaAsync("Banco Pioneiro · conta movimento");
+        var paciente = await a.ContraparteAsync("Paciente Fictícia");
+        var tela = Receber(a);
+        (await tela.CriarAsync(new(paciente, "Consulta (exemplo)", Web.Contratos.OrigemDoTitulo.Particular, 400m, a.Relogio.Hoje, await a.CategoriaAsync("1.01"), Guid.NewGuid()))).Ok.Should().BeTrue();
+        var titulo = (await tela.ListarAsync(new(string.Empty, null, null, null, null))).Itens.Single();
+
+        var registro = await tela.RegistrarRecebimentoAsync(new(titulo.Id, 400m, a.Relogio.Hoje, FormaDePagamento.Pix, banco, null, null, Guid.NewGuid()));
+        registro.Ok.Should().BeTrue(registro.Mensagem);
+        registro.Id.Should().NotBeNull("o movimento volta para o Desfazer");
+        (await tela.ListarAsync(new(string.Empty, null, null, null, null))).Itens.Single().Saldo.Should().Be(0m);
+
+        var desfeito = await tela.DesfazerRecebimentoAsync(registro.Id!.Value);
+        desfeito.Ok.Should().BeTrue(desfeito.Mensagem);
+        (await tela.ListarAsync(new(string.Empty, null, null, null, null))).Itens.Single().Saldo.Should().Be(400m, "o estorno devolve o saldo");
+        (await tela.DetalheAsync(titulo.Id))!.Historico.Should().Contain(h => h.Texto.Contains("desfeito logo após o registro", StringComparison.Ordinal));
+    }
+
+    [FatoComBanco]
     public async Task Painel_vivo_le_o_periodo_os_saldos_por_conta_e_a_rosca_por_origem_do_motor()
     {
         await using var a = await AmbienteComBanco.CriarAsync();

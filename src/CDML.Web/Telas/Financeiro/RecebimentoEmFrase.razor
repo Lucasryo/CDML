@@ -1,0 +1,192 @@
+@inject IContasAReceber Servico
+@inject ICadastros Cadastros
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
+@inject Notificacoes Notificacoes
+@using P = CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro
+@* O recebimento em frase (v5), um só para a linha de Contas a receber e para o "Registrar recebimento" do Painel:
+   "Recebi [valor] de [devedor] por [forma] na [conta] em [data]". Valor vem com o saldo; forma e conta como na última vez
+   (do serviço; sem histórico, vazias e marcadas); no parcial, o resto com o vencimento e a regra do motor. Depois de
+   registrar, o aviso traz Desfazer quando a pessoa pode estornar (o estorno é do motor, com o motivo fixo). *@
+<PopOut Aberto="true" Lado="@Lado" Rotulo="Registrar recebimento" OnFechar="OnFechar" Classe="popout--recebimento" data-popout-recebimento>
+    @{ var t = _titulo; var valor = Formato.LerDinheiro(_valorTexto); var resta = t is not null && valor is { } vv ? t.Saldo - vv : (decimal?)null; }
+    @if (_resultado is { Ok: false } r && r.Erros.Count == 0) {<Aviso Tipo="erro">Falha ao registrar. Nada foi gravado. @r.Mensagem</Aviso>}
+    <fieldset class="frase-recebimento">
+        <legend class="so-leitor">Registrar recebimento</legend>
+        <span>Recebi</span>
+        <label class="so-leitor" for="r-valor">Valor</label>
+        <input id="r-valor" class="@CampoFrase("Valor", valor is > 0)" inputmode="decimal" value="@_valorTexto" @oninput="e => _valorTexto = e.Value?.ToString()" data-foco
+               aria-invalid="@(_resultado?.Erro("Valor") is not null ? "true" : null)" disabled="@(t is null)" />
+        <span>de</span>
+        @if (Titulo is null)
+        {
+            <MenuDeChip Id="r-devedor" Rotulo="Quem pagou" Opcoes="OpcoesDeDevedor()" Valor="@(_titulo?.Id.ToString())" ValorChanged="EscolherTituloAsync" Vazio="quem pagou?" />
+        }
+        else
+        {
+            <span>@PrimeiroNome(Titulo.Devedor)</span>
+        }
+        <span>por</span>
+        <MenuDeChip Id="r-forma" Rotulo="Forma" Opcoes="Rotulos.Formas" Valor="@_forma" ValorChanged="v => _forma = v" Vazio="forma?" Erro="@(_resultado?.Erro("Forma") is not null)" />
+        <span>na</span>
+        <MenuDeChip Id="r-conta" Rotulo="Conta" Opcoes="_contas" Valor="@_conta" ValorChanged="v => _conta = v" Vazio="conta?" Erro="@(_resultado?.Erro("ContaFinanceiraId") is not null)" />
+        <span>em</span>
+        <MenuDeChip @ref="_menuData" Id="r-data" Rotulo="Data" Opcoes="OpcoesDeData()" Valor="@_data.ToString("yyyy-MM-dd")" ValorChanged="EscolherDataAsync" ManterAbertoEm="escolher">
+            <Rodape>@if (_escolhendoData) {<Calendario Valor="_data" Maximo="Relogio.Hoje" ValorChanged="DataDoCalendarioAsync" Rotulo="Data do recebimento" />}</Rodape>
+        </MenuDeChip>
+    </fieldset>
+    @if (t is not null)
+    {
+        <p class="t-12 suave" data-ultima-vez>@(_ultima is { } u ? $"Forma e conta como na última vez · {Formato.DataCurta(u.Em)}" : "Primeiro recebimento deste devedor: escolha a forma e a conta.")</p>
+        @foreach (var erro in (_resultado?.Erros ?? new Dictionary<string, string>()).Values) {<p class="erro-msg" role="alert"><Icone Nome="erro" /><span>@erro</span></p>}
+        @if (valor is { } acima && acima > t.Saldo) {<p class="erro-msg"><Icone Nome="erro" /><span>Acima do saldo de @Formato.Dinheiro(t.Saldo)</span> <button type="button" class="link" @onclick="() => _valorTexto = Formato.Numero(t.Saldo)">Usar @Formato.Dinheiro(t.Saldo)</button></p>}
+        <div class="barra-titulo" role="img" aria-label="Barra do título" style="--recebido: @(Pct(t.Recebido, t.Valor))%; --agora: @(Pct(Math.Max(0, Math.Min(valor ?? 0, t.Saldo)), t.Valor))%">
+            <span class="barra-titulo__recebido"></span><span class="barra-titulo__agora"></span></div>
+        <p class="barra-titulo__numeros t-12">@Formato.Dinheiro(t.Recebido) · @Formato.Dinheiro(valor ?? 0)@(resta is > 0 ? $" · resta {Formato.Dinheiro(resta.Value)}" : "")</p>
+        @if (resta is > 0 && valor is > 0)
+        {
+            <div class="resto" data-resto>
+                <span>Resta @Formato.Dinheiro(resta.Value) · vence</span>
+                <MenuDeChip @ref="_menuResto" Id="r-resto" Rotulo="Vencimento do resto" Opcoes="OpcoesDoResto()" Valor="@(_novoVencimento?.ToString("yyyy-MM-dd"))" ValorChanged="EscolherRestoAsync"
+                            Vazio="vence quando?" ManterAbertoEm="escolher" Erro="@(_resultado?.Erro("NovoVencimentoDoSaldo") is not null)">
+                    <Rodape>@if (_escolhendoResto) {<Calendario Valor="_novoVencimento" ValorChanged="RestoDoCalendario" Rotulo="Vencimento do resto" />}</Rodape>
+                </MenuDeChip>
+                @if (_restoSugerido is { } rs) {<span class="t-12 suave" data-regra>@rs.Regra</span>}
+            </div>
+        }
+    }
+    <Botao Tipo="principal" Largo="true" OnClick="RegistrarAsync" Desabilitado="@(t is null || _forma is null || _conta is null || valor is not > 0)" data-acao="confirmar-baixa">
+        @(valor is > 0 && t is not null ? $"Registrar {Formato.Dinheiro(valor.Value)}" : t is null ? "Escolha quem pagou" : "Informe o valor")</Botao>
+</PopOut>
+
+@code {
+    /// <summary>O título da linha. Nulo = aberto do topo: o devedor se escolhe entre <see cref="Escolhas"/>.</summary>
+    [Parameter] public TituloAReceber? Titulo { get; set; }
+    [Parameter] public IReadOnlyList<TituloAReceber>? Escolhas { get; set; }
+    [Parameter] public string Lado { get; set; } = "baixo-esq";
+    [Parameter] public EventCallback OnFechar { get; set; }
+    /// <summary>Antes de gravar (a tela mede as linhas para o FLIP).</summary>
+    [Parameter] public EventCallback AntesDeGravar { get; set; }
+    /// <summary>Gravou ou desfez: a tela recarrega (o id é o do título).</summary>
+    [Parameter] public EventCallback<Guid> OnMudou { get; set; }
+
+    private TituloAReceber? _titulo;
+    private string? _valorTexto, _forma, _conta;
+    private DateOnly _data;
+    private DateOnly? _novoVencimento;
+    private UltimaVezDoDevedor? _ultima;
+    private RestoSugerido? _restoSugerido;
+    private ResultadoDaAcao? _resultado;
+    private List<Opcao> _contas = [];
+    private MenuDeChip? _menuData, _menuResto;
+    private bool _escolhendoData, _escolhendoResto;
+    private Guid _chave = Guid.NewGuid();
+
+    protected override async Task OnInitializedAsync()
+    {
+        _data = Relogio.Hoje;
+        _contas = (await Cadastros.ContasAsync()).Where(c => c.Ativa).Select(c => new Opcao(c.Id.ToString(), c.Nome)).ToList();
+        if (Titulo is not null) await PrepararAsync(Titulo);
+    }
+
+    private async Task PrepararAsync(TituloAReceber t)
+    {
+        _titulo = t;
+        _chave = Guid.NewGuid();
+        _valorTexto = Formato.Numero(t.Saldo);   // vem com o saldo; digitar substitui
+        _resultado = null;
+        _forma = null; _conta = null; _ultima = null;
+        var contraparte = (await Servico.DetalheAsync(t.Id))?.ContraparteId;
+        _ultima = contraparte is { } c ? await Servico.UltimaVezAsync(c) : null;
+        // Como na última vez, quando o serviço sabe; senão, vazio e marcado (nunca um palpite).
+        _forma = _ultima?.Forma?.ToString();
+        _conta = _ultima?.ContaFinanceiraId is { } cid && _contas.Any(x => x.Valor == cid.ToString()) ? cid.ToString() : null;
+        await SugerirRestoAsync();
+    }
+
+    private IReadOnlyList<Opcao> OpcoesDeDevedor() => (Escolhas ?? []).Where(x => x.Saldo > 0)
+        .Select(x => new Opcao(x.Id.ToString(), $"{x.Devedor} · {Formato.Dinheiro(x.Saldo)}")).ToList();
+
+    private async Task EscolherTituloAsync(string? id)
+    {
+        if (Escolhas?.FirstOrDefault(x => x.Id.ToString() == id) is { } t) await PrepararAsync(t);
+    }
+
+    private async Task SugerirRestoAsync()
+    {
+        if (_titulo is null) return;
+        _restoSugerido = await Servico.VencimentoDoRestoAsync(_titulo.Id, _data);
+        _novoVencimento = _restoSugerido?.Vencimento;
+    }
+
+    private IReadOnlyList<Opcao> OpcoesDeData()
+    {
+        var hoje = Relogio.Hoje;
+        var lista = new List<Opcao> { new(hoje.ToString("yyyy-MM-dd"), "hoje"), new(hoje.AddDays(-1).ToString("yyyy-MM-dd"), "ontem") };
+        if (_data < hoje.AddDays(-1)) lista.Add(new(_data.ToString("yyyy-MM-dd"), Curta(_data)));
+        lista.Add(new("escolher", "escolher data…"));
+        return lista;
+    }
+
+    private IReadOnlyList<Opcao> OpcoesDoResto()
+    {
+        var lista = new List<Opcao>();
+        if (_restoSugerido is { } rs) lista.Add(new(rs.Vencimento.ToString("yyyy-MM-dd"), Curta(rs.Vencimento)));
+        if (_novoVencimento is { } nv && nv != _restoSugerido?.Vencimento) lista.Add(new(nv.ToString("yyyy-MM-dd"), Curta(nv)));
+        lista.Add(new("escolher", "escolher data…"));
+        return lista;
+    }
+
+    private async Task EscolherDataAsync(string? v)
+    {
+        if (v == "escolher") { _escolhendoData = true; return; }
+        _escolhendoData = false;
+        if (DateOnly.TryParse(v, out var d)) { _data = d; await SugerirRestoAsync(); }
+    }
+
+    private async Task DataDoCalendarioAsync(DateOnly d)
+    {
+        _data = d; _escolhendoData = false; _menuData?.Fechar();
+        await SugerirRestoAsync();
+    }
+
+    private Task EscolherRestoAsync(string? v)
+    {
+        if (v == "escolher") { _escolhendoResto = true; return Task.CompletedTask; }
+        _escolhendoResto = false;
+        _novoVencimento = DateOnly.TryParse(v, out var d) ? d : null;
+        return Task.CompletedTask;
+    }
+
+    private void RestoDoCalendario(DateOnly d) { _novoVencimento = d; _escolhendoResto = false; _menuResto?.Fechar(); }
+
+    private async Task RegistrarAsync()
+    {
+        if (_titulo is not { } t) return;
+        var valor = Formato.LerDinheiro(_valorTexto);
+        var parcial = valor is { } v && v < t.Saldo;
+        await AntesDeGravar.InvokeAsync();
+        _resultado = await Servico.RegistrarRecebimentoAsync(new(t.Id, valor, _data, Enum.TryParse<FormaDePagamento>(_forma, out var f) ? f : null,
+            Guid.TryParse(_conta, out var c) ? c : null, parcial ? _novoVencimento : null, null, _chave));
+        if (!_resultado.Ok) return;
+        // Desfazer só quando o serviço deu o movimento e a pessoa pode estornar; o estorno e o motivo são do motor.
+        Func<Task>? desfazer = _resultado.Id is { } mov && Usuario.Pode(P.Estornar)
+            ? async () =>
+            {
+                var d = await Servico.DesfazerRecebimentoAsync(mov);
+                if (d.Ok) Notificacoes.Sucesso(d.Mensagem); else Notificacoes.Erro(d.Mensagem);
+                await OnMudou.InvokeAsync(t.Id);
+            }
+            : null;
+        Notificacoes.Sucesso($"{Formato.Dinheiro(valor!.Value)} de {PrimeiroNome(t.Devedor)}. {_resultado.Mensagem}", desfazer);
+        await OnMudou.InvokeAsync(t.Id);
+        await OnFechar.InvokeAsync();
+    }
+
+    private string CampoFrase(string campo, bool preenchido) =>
+        "campo-frase" + (_resultado?.Erro(campo) is not null ? " campo-frase--erro" : !preenchido ? " campo-frase--marcado" : "");
+
+    private static string Curta(DateOnly d) => $"{d.ToString("ddd", Formato.PtBr).TrimEnd('.')}, {d:dd/MM}";
+    private static string PrimeiroNome(string nome) => nome.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? nome;
+    private static string Pct(decimal parte, decimal total) => total <= 0 ? "0" : Math.Round(Math.Clamp(parte / total * 100, 0, 100), 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
+}

@@ -5,9 +5,10 @@ namespace CDML.Web.Contratos;
 /// <see cref="Ok"/> é falso, NADA foi gravado, e os erros dizem, campo a campo, o que fazer.
 /// </summary>
 /// <param name="Erros">Campo (nome da propriedade do comando) → frase em português de clínica.</param>
-public sealed record ResultadoDaAcao(bool Ok, string Mensagem, IReadOnlyDictionary<string, string> Erros)
+/// <param name="Id">O que a ação criou, quando a tela precisa dele depois (ex.: o movimento do recebimento, para desfazer).</param>
+public sealed record ResultadoDaAcao(bool Ok, string Mensagem, IReadOnlyDictionary<string, string> Erros, Guid? Id = null)
 {
-    public static ResultadoDaAcao Feito(string mensagem) => new(true, mensagem, new Dictionary<string, string>());
+    public static ResultadoDaAcao Feito(string mensagem, Guid? id = null) => new(true, mensagem, new Dictionary<string, string>(), id);
 
     public static ResultadoDaAcao Recusado(string mensagem, IReadOnlyDictionary<string, string>? erros = null)
         => new(false, mensagem, erros ?? new Dictionary<string, string>());

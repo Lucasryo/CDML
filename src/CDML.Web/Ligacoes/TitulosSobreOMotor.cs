@@ -101,8 +101,14 @@ public sealed class ContasAReceberSobreOMotor(IConsultasDoFinanceiro consultas, 
         var forma = await Traducao.FormaAsync(cadastros, comando.Forma, ct);
         var r = await movimentos.RegistrarBaixaAsync(new BaixaInformada(comando.TituloId, comando.ContaFinanceiraId!.Value, comando.Data!.Value, comando.Valor!.Value,
             FormaDePagamentoId: forma, NovoVencimentoDoSaldo: comando.NovoVencimentoDoSaldo, Observacao: comando.Observacao, ChaveDeIdempotencia: comando.ChaveDeIdempotencia), ct);
-        return Traducao.Acao(r, $"Recebimento de {Formato.Dinheiro(comando.Valor.Value)} registrado.", Traducao.CamposDaBaixa);
+        var acao = Traducao.Acao(r, $"Recebimento de {Formato.Dinheiro(comando.Valor.Value)} registrado.", Traducao.CamposDaBaixa);
+        return r.Sucesso ? acao with { Id = r.Valor } : acao;
     }
+
+    public const string MotivoDoDesfazer = "desfeito logo após o registro";
+
+    public async Task<ResultadoDaAcao> DesfazerRecebimentoAsync(Guid movimentoId, CancellationToken ct = default)
+        => Traducao.Acao(await movimentos.EstornarAsync(movimentoId, MotivoDoDesfazer, null, ct), "Recebimento desfeito: o estorno ficou na trilha do título.");
 
     public async Task<ResultadoDaAcao> CriarAsync(ComandoDeNovoTitulo comando, CancellationToken ct = default)
     {

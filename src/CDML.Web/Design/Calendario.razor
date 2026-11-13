@@ -1,0 +1,59 @@
+@* Calendário do componente (não o do navegador): mês em grade, ← → ↑ ↓ andam um dia/uma semana, Enter escolhe,
+   PageUp/PageDown trocam o mês. Dias depois de Maximo ficam desabilitados (nada de data futura no recebimento). *@
+<div class="calendario" role="group" aria-label="@Rotulo">
+    <div class="calendario__cab">
+        <button type="button" class="calendario__seta" aria-label="Mês anterior" @onclick="() => MudarMes(-1)"><Icone Nome="esquerda" /></button>
+        <span class="calendario__mes" aria-live="polite">@Formato.Mes(_mes.Year, _mes.Month)</span>
+        <button type="button" class="calendario__seta" aria-label="Próximo mês" @onclick="() => MudarMes(1)" disabled="@(Maximo is { } mx && _mes.AddMonths(1) > new DateOnly(mx.Year, mx.Month, 1))"><Icone Nome="direita" /></button>
+    </div>
+    <div class="calendario__grade" role="grid" @onkeydown="TeclaAsync" @onkeydown:preventDefault="true" @onkeydown:stopPropagation="true">
+        @foreach (var d in new[] { "dom", "seg", "ter", "qua", "qui", "sex", "sáb" }) {<span class="calendario__semana" aria-hidden="true">@d</span>}
+        @for (var k = 0; k < (int)_mes.DayOfWeek; k++) {<span></span>}
+        @for (var dia = 1; dia <= DateTime.DaysInMonth(_mes.Year, _mes.Month); dia++)
+        {
+            var data = new DateOnly(_mes.Year, _mes.Month, dia);
+            var fora = Maximo is { } m && data > m;
+            <button type="button" class="@($"calendario__dia{(data == Valor ? " calendario__dia--escolhido" : "")}{(data == _foco ? " calendario__dia--foco" : "")}")"
+                    disabled="@fora" tabindex="@(data == _foco ? 0 : -1)" aria-label="@Formato.DiaPorExtenso(data)" aria-pressed="@(data == Valor ? "true" : "false")"
+                    @onclick="() => EscolherAsync(data)" data-dia="@data.ToString("yyyy-MM-dd")">@dia</button>
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter] public DateOnly? Valor { get; set; }
+    [Parameter] public EventCallback<DateOnly> ValorChanged { get; set; }
+    [Parameter] public DateOnly? Maximo { get; set; }
+    [Parameter] public string Rotulo { get; set; } = "Escolher data";
+
+    private DateOnly _mes;
+    private DateOnly _foco;
+
+    protected override void OnInitialized()
+    {
+        _foco = Valor ?? Maximo ?? DateOnly.FromDateTime(DateTime.Today);
+        _mes = new DateOnly(_foco.Year, _foco.Month, 1);
+    }
+
+    private void MudarMes(int n) { _mes = _mes.AddMonths(n); _foco = _mes; }
+
+    private async Task TeclaAsync(KeyboardEventArgs e)
+    {
+        var novo = e.Key switch
+        {
+            "ArrowLeft" => _foco.AddDays(-1), "ArrowRight" => _foco.AddDays(1), "ArrowUp" => _foco.AddDays(-7), "ArrowDown" => _foco.AddDays(7),
+            "PageUp" => _foco.AddMonths(-1), "PageDown" => _foco.AddMonths(1), _ => _foco
+        };
+        if (e.Key is "Enter" or " ") { await EscolherAsync(_foco); return; }
+        if (Maximo is { } m && novo > m) novo = m;
+        _foco = novo;
+        _mes = new DateOnly(_foco.Year, _foco.Month, 1);
+    }
+
+    private async Task EscolherAsync(DateOnly d)
+    {
+        if (Maximo is { } m && d > m) return;
+        _foco = d;
+        await ValorChanged.InvokeAsync(d);
+    }
+}

@@ -96,7 +96,8 @@ else
                 var ativo = _situacao == sit;
                 <button type="button" class="@($"chip-resumo{(ativo ? " chip-resumo--ativo" : "")}")" aria-pressed="@(ativo ? "true" : "false")" @onclick="() => FiltrarAsync(ativo && sit != SituacaoDoTitulo.EmAberto ? SituacaoDoTitulo.EmAberto : sit)" data-chip="@sit">
                     <span class="chip-resumo__cab"><span>@rotulo</span><span class="@($"chip-resumo__conta chip-resumo__conta--{tom}")">@qtd</span></span>
-                    @if (ativo) {<span class="chip-resumo__valor"><Valor Quantia="lista.SaldoDosItens" Contar="true" Chave="receber-chip" /></span>}
+                    @if (TotalDoChip(lista, sit) is { } totalChip) {<span class="chip-resumo__valor" data-chip-total><Valor Quantia="totalChip" /></span>}
+                    else if (ativo) {<span class="chip-resumo__valor"><Valor Quantia="lista.SaldoDosItens" Contar="true" Chave="receber-chip" /></span>}
                 </button>
             }
         </div>
@@ -113,12 +114,24 @@ else
                 var aberta = _expandido == t.Id;
                 <li class="@($"linha-v5{(aberta ? " linha-v5--aberta" : "")}{(_receber?.Id == t.Id ? " linha-v5--recebendo" : "")}")" data-chave="@t.Id" data-linha="@t.Id">
                     <div class="linha-v5__corpo" tabindex="0" role="button" aria-expanded="@(aberta ? "true" : "false")" @onclick="() => ExpandirAsync(t)" @onkeydown="e => TeclaNaLinhaAsync(e, t)">
-                        <span class="@($"iniciais-v5 iniciais-v5--{(t.Origem == OrigemDoTitulo.Convenio ? "convenio" : t.Origem == OrigemDoTitulo.Particular ? "particular" : "outras")}")" aria-hidden="true">@TitulosDoPopout.Iniciais(t.Devedor)</span>
+                        <span class="ancora" @onclick:stopPropagation="true" @onmouseenter="() => AbrirIniciaisAsync(t)" @onmouseleave="() => _iniciaisDe = null">
+                            <span class="@($"iniciais-v5 iniciais-v5--{(t.Origem == OrigemDoTitulo.Convenio ? "convenio" : t.Origem == OrigemDoTitulo.Particular ? "particular" : "outras")}")" tabindex="0"
+                                  @onfocus="() => AbrirIniciaisAsync(t)" @onblur="() => _iniciaisDe = null" aria-label="@($"Sobre {t.Devedor}")" data-iniciais>@TitulosDoPopout.Iniciais(t.Devedor)</span>
+                            <PopOut Aberto="@(_iniciaisDe == t.Id)" Leitura="true" Lado="baixo" Rotulo="@t.Devedor" data-popout-iniciais>
+                                @{ var doDevedor = lista.Itens.Where(x => x.Devedor == t.Devedor && x.Saldo > 0).ToList(); }
+                                <p class="popout__titulo">@t.Devedor</p>
+                                <dl class="popout__dados">
+                                    <dt>Telefone</dt><dd>@(_telefone is null ? "carregando…" : _telefone == "" ? "sem telefone" : Mascarar(_telefone))</dd>
+                                    <dt>Em aberto</dt><dd>@Formato.Quantos(doDevedor.Count, "título", "títulos") · @Formato.Dinheiro(doDevedor.Sum(x => x.Saldo))</dd>
+                                </dl>
+                            </PopOut>
+                        </span>
                         <span class="linha-v5__texto"><span class="forte">@t.Devedor</span>
                             <span class="linha-v5__meta"><span class="t-12 suave">@Rotulos.De(t.Origem) · @t.Descricao</span>@if (t.Recebido > 0 && t.Saldo > 0) {<span class="chip-prazo chip-prazo--recebido">já recebido @Formato.Dinheiro(t.Recebido)</span>}</span></span>
                         <ChipDePrazo Vencimento="t.Vencimento" Hoje="Relogio.Hoje" Situacao="t.Situacao" />
                         <span class="linha-v5__valor"><Valor Quantia="t.Saldo > 0 ? t.Saldo : t.Valor" Tamanho="medio" /></span>
                         <span class="linha-v5__acao" @onclick:stopPropagation="true">
+                            @if (t.Situacao == SituacaoDoTitulo.Vencido && t.Origem == OrigemDoTitulo.Particular) {<Botao Tipo="secundario" Compacto="true" OnClick="() => CobrarAsync(t)" data-acao="cobrar">Cobrar</Botao>}
                             @if (t.Saldo > 0 && Usuario.Pode(P.Receber)) {<Botao Tipo="principal" Compacto="true" OnClick="() => AbrirReceberAsync(t)" data-acao="receber">Receber</Botao>}
                         </span>
                     </div>
@@ -137,49 +150,7 @@ else
                     }
                     @if (_receber?.Id == t.Id)
                     {
-                        <PopOut Aberto="true" Lado="baixo-esq" Rotulo="Registrar recebimento" OnFechar="FecharReceber" Classe="popout--recebimento" data-popout-recebimento>
-                            @{ var valor = Formato.LerDinheiro(_valorTexto); var resta = valor is { } vv ? t.Saldo - vv : (decimal?)null; }
-                            @if (_resultado is { Ok: false } r && r.Erros.Count == 0) {<Aviso Tipo="erro">Falha ao registrar. Nada foi gravado. @r.Mensagem</Aviso>}
-                            <fieldset class="frase-recebimento">
-                                <legend class="so-leitor">Registrar recebimento</legend>
-                                <span>Recebi</span>
-                                <label class="so-leitor" for="r-valor">Valor</label>
-                                <input id="r-valor" class="@CampoFrase("Valor", valor is > 0)" inputmode="decimal" value="@_valorTexto" @oninput="e => _valorTexto = e.Value?.ToString()" data-foco aria-invalid="@(_resultado?.Erro("Valor") is not null ? "true" : null)" />
-                                <span>de @PrimeiroNome(t.Devedor) por</span>
-                                <label class="so-leitor" for="r-forma">Forma</label>
-                                <select id="r-forma" class="@CampoFrase("Forma", _forma is not null)" @bind="_forma">
-                                    <option value="">forma?</option>
-                                    @foreach (var f in Rotulos.Formas) {<option value="@f.Valor">@f.Rotulo</option>}
-                                </select>
-                                <span>na</span>
-                                <label class="so-leitor" for="r-conta">Conta</label>
-                                <select id="r-conta" class="@CampoFrase("ContaFinanceiraId", _conta is not null)" @bind="_conta">
-                                    <option value="">conta?</option>
-                                    @foreach (var c in _contas) {<option value="@c.Valor">@c.Rotulo</option>}
-                                </select>
-                                <span>em</span>
-                                <label class="so-leitor" for="r-data">Data</label>
-                                <select id="r-data" class="@CampoFrase("Data", true)" value="@_data.ToString("yyyy-MM-dd")" @onchange="TrocarDataAsync">
-                                    @foreach (var (d, rotulo) in DiasRecentes()) {<option value="@d.ToString("yyyy-MM-dd")" selected="@(d == _data)">@rotulo</option>}
-                                </select>
-                            </fieldset>
-                            <p class="t-12 suave" data-ultima-vez>@(_ultima is { } u ? $"Forma e conta como na última vez · {Formato.DataCurta(u.Em)}" : "Primeiro recebimento deste devedor: escolha a forma e a conta.")</p>
-                            @foreach (var erro in (_resultado?.Erros ?? new Dictionary<string, string>()).Values) {<p class="erro-msg" role="alert"><Icone Nome="erro" /><span>@erro</span></p>}
-                            @if (valor is { } acima && acima > t.Saldo) {<p class="erro-msg"><Icone Nome="erro" /><span>Acima do saldo de @Formato.Dinheiro(t.Saldo)</span> <button type="button" class="link" @onclick="() => _valorTexto = Formato.Numero(t.Saldo)">Usar @Formato.Dinheiro(t.Saldo)</button></p>}
-                            <div class="barra-titulo" role="img" aria-label="Barra do título" style="--recebido: @(Pct(t.Recebido, t.Valor))%; --agora: @(Pct(Math.Max(0, Math.Min(valor ?? 0, t.Saldo)), t.Valor))%">
-                                <span class="barra-titulo__recebido"></span><span class="barra-titulo__agora"></span></div>
-                            <p class="barra-titulo__numeros t-12">@Formato.Dinheiro(t.Recebido) · @Formato.Dinheiro(valor ?? 0)@(resta is > 0 ? $" · resta {Formato.Dinheiro(resta.Value)}" : "")</p>
-                            @if (resta is > 0 && valor is > 0)
-                            {
-                                <div class="resto" data-resto>
-                                    <label for="r-resto">Resta @Formato.Dinheiro(resta.Value) · vence</label>
-                                    <input id="r-resto" type="date" class="@CampoFrase("NovoVencimentoDoSaldo", _novoVencimento is not null)" value="@(_novoVencimento?.ToString("yyyy-MM-dd"))" @onchange="e => _novoVencimento = DateOnly.TryParse(e.Value?.ToString(), out var d) ? d : null" />
-                                    @if (_restoSugerido is { } rs) {<span class="t-12 suave" data-regra>@rs.Regra</span>}
-                                </div>
-                            }
-                            <Botao Tipo="principal" Largo="true" OnClick="() => RegistrarAsync(t)" Desabilitado="@(_forma is null || _conta is null || valor is not > 0)" data-acao="confirmar-baixa">
-                                @(valor is > 0 ? $"Registrar {Formato.Dinheiro(Math.Min(valor.Value, Math.Max(valor.Value, 0)))}" : "Informe o valor")</Botao>
-                        </PopOut>
+                        <RecebimentoEmFrase Titulo="t" OnFechar="FecharReceber" AntesDeGravar="MedirAsync" OnMudou="MudouAsync" />
                     }
                 </li>
             }
@@ -227,15 +198,6 @@ else
     private bool _pedirEscolha;
 
     private TituloAReceber? _receber;
-    private string? _valorTexto;
-    private DateOnly _data;
-    private string? _forma;
-    private string? _conta;
-    private DateOnly? _novoVencimento;
-    private UltimaVezDoDevedor? _ultima;
-    private RestoSugerido? _restoSugerido;
-    private ResultadoDaAcao? _resultado;
-    private List<Opcao> _contas = [];
     private Guid? _expandido;
     private int _venceHoje;
     private bool _deslizar;
@@ -342,80 +304,67 @@ else
     private Task FiltrarAsync(SituacaoDoTitulo? s) { _situacao = s; return CarregarAsync(); }
     private Task LimparAsync() { _busca = string.Empty; _origem = string.Empty; _situacao = null; return CarregarAsync(); }
 
-    private async Task GarantirContasAsync()
+    private Task AbrirReceberAsync(TituloAReceber t)
     {
-        if (_contas.Count > 0) return;
-        _contas = (await Cadastros.ContasAsync()).Where(c => c.Ativa).Select(c => new Opcao(c.Id.ToString(), c.Nome)).ToList();
-    }
-
-    private async Task AbrirReceberAsync(TituloAReceber t)
-    {
-        if (t.Saldo <= 0) return;
-        if (_receber?.Id == t.Id) { FecharReceber(); return; }
-        await GarantirContasAsync();
-        _chave = Guid.NewGuid();
-        _receber = t;
+        if (t.Saldo <= 0) return Task.CompletedTask;
+        _receber = _receber?.Id == t.Id ? null : t;
         _pedirEscolha = false;
-        _valorTexto = Formato.Numero(t.Saldo);   // vem com o saldo; digitar substitui
-        _data = Relogio.Hoje;
-        _resultado = null;
-        _forma = null; _conta = null; _ultima = null; _novoVencimento = null; _restoSugerido = null;
-        var contraparte = (await Servico.DetalheAsync(t.Id))?.ContraparteId;
-        _ultima = contraparte is { } c ? await Servico.UltimaVezAsync(c) : null;
-        // Como na última vez, quando o serviço sabe; senão, vazio e marcado (nunca um palpite).
-        _forma = _ultima?.Forma?.ToString();
-        _conta = _ultima?.ContaFinanceiraId is { } cid && _contas.Any(x => x.Valor == cid.ToString()) ? cid.ToString() : null;
-        await SugerirRestoAsync();
+        return Task.CompletedTask;
     }
 
-    private async Task SugerirRestoAsync()
+    private void FecharReceber() => _receber = null;
+
+    /// <summary>O total do chip vem do serviço (TotaisDosChips); sem ele, nada (o ativo mostra o saldo da lista).</summary>
+    private static decimal? TotalDoChip(ListaDeTitulos l, SituacaoDoTitulo s) => l.Totais is not { } t ? null : s switch
     {
-        if (_receber is null) return;
-        _restoSugerido = await Servico.VencimentoDoRestoAsync(_receber.Id, _data);
-        _novoVencimento = _restoSugerido?.Vencimento;
+        SituacaoDoTitulo.EmAberto => t.EmAberto, SituacaoDoTitulo.Vencido => t.Vencidos, SituacaoDoTitulo.VenceHoje => t.VenceHoje,
+        SituacaoDoTitulo.RecebidoEmParte => t.RecebidosEmParte, SituacaoDoTitulo.Recebido => t.Recebidos, _ => null
+    };
+
+    private Guid? _iniciaisDe;
+    private string? _telefone;
+
+    /// <summary>R8: hover/foco nas iniciais mostra o devedor, o telefone mascarado e o que ele tem em aberto.</summary>
+    private async Task AbrirIniciaisAsync(TituloAReceber t)
+    {
+        _iniciaisDe = t.Id;
+        _telefone = null;
+        var id = (await Servico.DetalheAsync(t.Id))?.ContraparteId;
+        var quem = id is { } c ? (await Cadastros.ContrapartesAsync(t.Devedor)).FirstOrDefault(x => x.Id == c) : null;
+        if (_iniciaisDe == t.Id) _telefone = quem?.Telefone ?? "";
     }
 
-    private async Task TrocarDataAsync(ChangeEventArgs e)
+    /// <summary>Telefone com o miolo escondido: "(00) 9••••-0002" (só os 4 últimos dígitos aparecem).</summary>
+    private static string Mascarar(string tel)
     {
-        if (DateOnly.TryParse(e.Value?.ToString(), out var d)) { _data = d; await SugerirRestoAsync(); }
+        var digitos = new string(tel.Where(char.IsDigit).ToArray());
+        if (digitos.Length < 8) return "••••";
+        return $"({digitos[..2]}) {new string('•', digitos.Length - 6)}-{digitos[^4..]}";
     }
 
-    private void FecharReceber() { _receber = null; _resultado = null; }
-
-    private async Task RegistrarAsync(TituloAReceber t)
+    /// <summary>R7: Cobrar leva à régua de cobrança, no histórico deste devedor.</summary>
+    private async Task CobrarAsync(TituloAReceber t)
     {
-        var valor = Formato.LerDinheiro(_valorTexto);
-        var parcial = valor is { } v && v < t.Saldo;
-        _resultado = await Servico.RegistrarRecebimentoAsync(new(t.Id, valor, _data, Enum.TryParse<FormaDePagamento>(_forma, out var f) ? f : null,
-            Guid.TryParse(_conta, out var c) ? c : null, parcial ? _novoVencimento : null, null, _chave));
-        if (!_resultado.Ok) return;
-        Notificacoes.Sucesso(_resultado.Mensagem);
-        _mudou = t.Id;
-        _receber = null;
-        // FLIP: guarda onde cada linha estava; depois de recarregar, a que mudou de situação desliza ao novo lugar.
+        var id = (await Servico.DetalheAsync(t.Id))?.ContraparteId;
+        Nav.NavigateTo(id is { } c ? $"cobranca?devedor={c}" : "cobranca");
+    }
+
+    private static string Pct(decimal parte, decimal total) => total <= 0 ? "0" : Math.Round(Math.Clamp(parte / total * 100, 0, 100), 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>FLIP: guarda onde cada linha estava antes de gravar.</summary>
+    private async Task MedirAsync()
+    {
         try { await JS.InvokeVoidAsync("cdmlMovimento.medir", "[data-chave]"); }
         catch (JSException) { }
         catch (InvalidOperationException) { }
-        await RecarregarAsync();
-        _deslizar = true;
     }
 
-    /// <summary>Hoje, ontem e os 5 dias antes (pt-BR); data futura não entra. Outra data: pelo recibo, depois.</summary>
-    private IEnumerable<(DateOnly, string)> DiasRecentes()
+    private async Task MudouAsync(Guid titulo)
     {
-        var hoje = Relogio.Hoje;
-        for (var k = 0; k < 7; k++)
-        {
-            var d = hoje.AddDays(-k);
-            yield return (d, k switch { 0 => "hoje", 1 => "ontem", _ => $"{d.ToString("ddd", Formato.PtBr).TrimEnd('.')}, {d:dd/MM}" });
-        }
+        _mudou = titulo;
+        await RecarregarAsync();
+        _deslizar = true;   // a linha que mudou de situação desliza ao novo lugar no próximo desenho
     }
-
-    private string CampoFrase(string campo, bool preenchido) =>
-        "campo-frase" + (_resultado?.Erro(campo) is not null ? " campo-frase--erro" : !preenchido ? " campo-frase--marcado" : "");
-
-    private static string PrimeiroNome(string nome) => nome.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? nome;
-    private static string Pct(decimal parte, decimal total) => total <= 0 ? "0" : Math.Round(Math.Clamp(parte / total * 100, 0, 100), 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     private async Task AbrirNovo()
     {

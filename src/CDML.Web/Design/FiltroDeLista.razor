@@ -1,5 +1,5 @@
 @* Filtro compacto em lista suspensa, para a barra de ferramentas da tabela. *@
-<span class="select"><label class="so-leitor" for="@Id">@Rotulo</label><select class="entrada entrada--compacta filtro" id="@Id"
+<span class="select"><label class="so-leitor" for="@Id">@Rotulo</label><select class="entrada entrada--compacta filtro filtro--lista" id="@Id" title="@(Opcoes.FirstOrDefault(o => o.Valor == Valor)?.Rotulo)"
     @onchange="e => ValorChanged.InvokeAsync(e.Value?.ToString() ?? string.Empty)">
     @foreach (var o in Opcoes) {<option value="@o.Valor" selected="@(o.Valor == Valor)">@o.Rotulo</option>}
 </select><Icone Nome="seta" /></span>

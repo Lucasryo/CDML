@@ -680,9 +680,9 @@ h1[tabindex="-1"]:focus { outline: none; }
 .trilha-viva .sub::before { content: ""; position: absolute; left: calc(-1 * var(--esp-16)); width: var(--esp-8); height: var(--esp-8); translate: -50% 0; border-radius: var(--raio-pilula); background: var(--cor-acao); box-shadow: 0 0 0 var(--traco-2) var(--cor-superficie); }
 .trilha-viva .sub__rot { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: var(--espacamento-rotulo); }
 .trilha-viva .sub__det { font-variant-numeric: var(--numeros); color: var(--cor-texto); font-weight: var(--peso-medio); white-space: nowrap; }
-=======
 /* ================= v5 "Painel vivo" · Painel ================= */
-.painel-cab { display: flex; align-items: center; justify-content: space-between; gap: var(--esp-16); flex-wrap: wrap; }
+.painel-cab { display: flex; align-items: center; justify-content: space-between; gap: var(--esp-16); flex-wrap: nowrap; }
+.painel-cab > * { flex: none; flex-wrap: nowrap; }
 .painel-cab h1 { font: var(--tipo-titulo-tela); letter-spacing: var(--espacamento-titulo); }
 .chip-data { display: inline-flex; align-items: center; gap: var(--esp-4); height: var(--controle-32); padding: 0 var(--esp-16); border-radius: var(--raio-chip); background: var(--cor-superficie); box-shadow: var(--sombra-cartao); font: var(--tipo-rotulo); }
 .painel-grade { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--esp-24); align-items: stretch; }
@@ -739,7 +739,7 @@ h1[tabindex="-1"]:focus { outline: none; }
 .legenda-item { border: 0; background: none; display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: var(--esp-8); width: 100%; padding: var(--esp-4) var(--esp-8); border-radius: var(--raio-8); text-align: left; }
 .legenda-item:hover, .legenda-item:focus-visible { background: var(--cor-hover); }
 .legenda-item .ponto { grid-row: span 2; align-self: center; }
-.legenda-item__nome { font: var(--tipo-meta); color: var(--cor-texto-suave); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.legenda-item__nome { font: var(--tipo-meta); color: var(--cor-texto-suave); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .legenda-item__valor { font: var(--tipo-corpo); font-variant-numeric: var(--numeros); }
 
 .estados-v5 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--esp-24); }
@@ -834,4 +834,53 @@ h1[tabindex="-1"]:focus { outline: none; }
   .chips-resumo { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .linha-v5__corpo { grid-template-columns: auto minmax(0, 1fr) auto var(--larg-128) var(--larg-96); padding: var(--esp-8) var(--esp-16); }
   .popout--recebimento { width: var(--larg-popout); }
+}
+
+/* ================= v5 · Menu do chip, calendário e pop-out que não corta ================= */
+.campo-frase--chip { display: inline-flex; align-items: center; gap: var(--esp-4); cursor: pointer; }
+.menu-chip { position: relative; display: inline-flex; }
+.menu-chip__menu { position: absolute; top: calc(100% + var(--esp-4)); left: 0; z-index: var(--z-paleta); min-width: var(--larg-200); padding: var(--esp-8); border-radius: var(--raio-16); background: var(--cor-sobreposicao); box-shadow: var(--sombra-popout); display: flex; flex-direction: column; gap: var(--esp-8); }
+.menu-chip__lista { display: flex; flex-direction: column; outline: none; max-height: var(--alt-240); overflow-y: auto; }
+.menu-chip__opcao { padding: var(--esp-8) var(--esp-16); border-radius: var(--raio-8); font: var(--tipo-corpo); color: var(--cor-texto); cursor: pointer; white-space: nowrap; }
+.menu-chip__opcao[aria-selected="true"] { font-weight: var(--peso-forte); color: var(--cor-acao-texto); }
+.menu-chip__opcao--ativa { background: var(--cor-hover); }
+.menu-chip__lista:focus-visible .menu-chip__opcao--ativa { outline: var(--traco-2) solid var(--cor-foco); outline-offset: calc(-1 * var(--traco-2)); }
+
+.calendario { display: flex; flex-direction: column; gap: var(--esp-8); padding-top: var(--esp-8); border-top: var(--traco-1) solid var(--cor-fio); }
+.calendario__cab { display: flex; align-items: center; justify-content: space-between; }
+.calendario__mes { font: var(--tipo-nome); }
+.calendario__seta { border: 0; background: none; width: var(--controle-32); height: var(--controle-32); border-radius: var(--raio-pilula); display: grid; place-items: center; }
+.calendario__seta:hover { background: var(--cor-hover); }
+.calendario__grade { display: grid; grid-template-columns: repeat(7, var(--controle-32)); gap: var(--esp-4); }
+.calendario__semana { font: var(--tipo-meta); color: var(--cor-texto-suave); text-align: center; }
+.calendario__dia { border: 0; background: none; height: var(--controle-32); border-radius: var(--raio-pilula); font: var(--tipo-corpo); font-variant-numeric: var(--numeros); }
+.calendario__dia:hover:not(:disabled) { background: var(--cor-hover); }
+.calendario__dia:disabled { color: var(--cor-fio-forte); cursor: default; }
+.calendario__dia--escolhido { background: var(--cor-acao); color: var(--cor-sobre-acao); }
+.calendario__dia--foco { outline: var(--traco-2) solid var(--cor-foco); }
+
+.popout.popout--cima-auto { top: auto; bottom: calc(100% + var(--esp-8)); }
+
+/* Celular: o pop-out vira folha que sobe de baixo (blazor.md); a camada de movimento lê --modo-folha. */
+@media (max-width: 599px) {
+  .popout { --modo-folha: 1; position: fixed; left: 0; right: 0; bottom: 0; top: auto; width: auto; min-width: 0; max-width: none; max-height: 80%; overflow-y: auto; border-radius: var(--raio-24) var(--raio-24) 0 0; transform: none; }
+}
+
+/* ================= v5 · Painel: lista Hoje que expande, foco só no teclado ================= */
+.hoje-v5__abre { border: 0; background: none; width: var(--controle-32); height: var(--controle-32); border-radius: var(--raio-pilula); display: grid; place-items: center; color: var(--cor-texto-suave); transition: transform var(--mov-200) var(--curva-padrao); }
+.hoje-v5__abre:hover { background: var(--cor-hover); }
+.hoje-v5__linha--aberta .hoje-v5__abre { transform: rotate(180deg); }
+.hoje-v5__detalhe { grid-column: 2 / -1; }
+.lista-curta__linha--2 { grid-template-columns: minmax(0, 1fr) auto; }
+/* A borda de foco é do teclado: clique de mouse não desenha anel (o :focus-visible continua valendo). */
+:focus:not(:focus-visible) { outline: none; }
+
+/* Filtro em lista (ex.: a conta da Conciliação): cabe o nome da conta; se não couber, reticências e o nome inteiro no title. */
+select.filtro--lista { display: inline-block; width: var(--larg-320); max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.estado-v5__variacao { color: var(--cor-entrou-texto); font-weight: var(--peso-forte); }
+.estado-v5__variacao--negativa { color: var(--cor-vencido-texto); }
+/* A linha com um pop-out aberto (recebimento, iniciais) fica acima das vizinhas: o "sobe 2 px" do hover cria contexto de empilhamento. */
+.linha-v5:has(.popout), .linha-v5--recebendo { z-index: var(--z-popout); }
+@media (max-width: 1151px) {
+  .painel-cab { flex-wrap: wrap; }
 }
