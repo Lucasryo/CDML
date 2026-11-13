@@ -99,4 +99,48 @@ public class FaturamentoBTests
         antigo.EncerradoEm.Should().NotBeNull();
         antigo.VigenteAte.Should().Be(new DateOnly(2026, 11, 4));
     }
+
+    [FatoComBanco]
+    public async Task Carteirinha_por_convenio_e_profissional_da_clinica_preenchem_a_nova_guia()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        var cadastros = a.Servico<IServicoDeCadastrosDoFaturamento>();
+        var betaContraparte = await a.ContraparteAsync("Convênio Beta Saúde", TipoDeContraparte.Convenio);
+        var beta = (await a.Servico<IServicoDeConvenios>().CriarAsync(new DadosDoConvenioDeFaturamento(betaContraparte, "654321", await a.CategoriaAsync("1.03")))).Valor;
+
+        var sem = await cadastros.PreencherNovaGuiaAsync(c.Paciente);
+        sem!.Carteirinha.Should().BeNull("sem carteirinha cadastrada, o campo fica vazio");
+        sem.ConvenioId.Should().BeNull();
+
+        var antiga = (await cadastros.IncluirCarteirinhaAsync(new DadosDaCarteirinha(c.Paciente, c.Convenio, "0001111100", new DateOnly(2026, 6, 30)))).Valor;
+        (await a.Servico<IServicoDeCadastrosDoFaturamento>().DefinirCarteirinhaAtivaAsync(antiga, false)).Sucesso.Should().BeTrue();
+        (await a.Servico<IServicoDeCadastrosDoFaturamento>().IncluirCarteirinhaAsync(new DadosDaCarteirinha(c.Paciente, c.Convenio, "0002222200", new DateOnly(2027, 6, 30)))).Sucesso.Should().BeTrue();
+        (await a.Servico<IServicoDeCadastrosDoFaturamento>().IncluirCarteirinhaAsync(new DadosDaCarteirinha(c.Paciente, c.Convenio, "0002222200", null))).Campo.Should().Be("numero");
+        var fornecedor = await a.ContraparteAsync("Fornecedor Exemplo", TipoDeContraparte.Fornecedor);
+        (await a.Servico<IServicoDeCadastrosDoFaturamento>().IncluirCarteirinhaAsync(new DadosDaCarteirinha(fornecedor, c.Convenio, "1", null))).Campo.Should().Be("paciente");
+
+        var umConvenio = await a.Servico<IServicoDeCadastrosDoFaturamento>().PreencherNovaGuiaAsync(c.Paciente);
+        umConvenio!.ConvenioId.Should().Be(c.Convenio, "só há carteirinha ativa num convênio");
+        (umConvenio.Carteirinha, umConvenio.ValidadeDaCarteirinha).Should().Be(("0002222200", new DateOnly(2027, 6, 30)));
+        (await a.Servico<IServicoDeCadastrosDoFaturamento>().ListarCarteirinhasAsync(c.Paciente, incluirInativas: true)).Should().HaveCount(2);
+
+        (await a.Servico<IServicoDeCadastrosDoFaturamento>().IncluirCarteirinhaAsync(new DadosDaCarteirinha(c.Paciente, beta, "BETA-9", null))).Sucesso.Should().BeTrue();
+        (await a.Servico<IServicoDeCadastrosDoFaturamento>().PreencherNovaGuiaAsync(c.Paciente))!.ConvenioId.Should().BeNull("com dois convênios, não se adivinha");
+        (await a.Servico<IServicoDeCadastrosDoFaturamento>().PreencherNovaGuiaAsync(c.Paciente, beta))!.Carteirinha.Should().Be("BETA-9");
+
+        var invalido = await a.Servico<IServicoDeCadastrosDoFaturamento>().CriarProfissionalAsync(new DadosDoProfissional("Dra. Exemplo", "CRX", "123", "SP", "225125"));
+        invalido.Campo.Should().Be("conselho");
+        var prof = await a.Servico<IServicoDeCadastrosDoFaturamento>().CriarProfissionalAsync(new DadosDoProfissional("Dra. Exemplo Cadastro", "crm", "123456", "sp", "225125", "Cardiologia"));
+        prof.Sucesso.Should().BeTrue(prof.Mensagem);
+        (await a.Servico<IServicoDeCadastrosDoFaturamento>().CriarProfissionalAsync(new DadosDoProfissional("Outro Nome", "CRM", "123456", "SP", "225125"))).Campo.Should().Be("numeroNoConselho");
+        var lista = await a.Servico<IServicoDeCadastrosDoFaturamento>().ListarProfissionaisAsync();
+        lista.Single().Should().Be(new ItemDeProfissional(prof.Valor, "Dra. Exemplo Cadastro", "CRM", "123456", "SP", "225125", "Cardiologia", null, true));
+
+        var preenchida = await a.Servico<IServicoDeCadastrosDoFaturamento>().PreencherNovaGuiaAsync(c.Paciente, c.Convenio, prof.Valor);
+        preenchida!.Profissional.Should().Be(new ProfissionalDaGuia("Dra. Exemplo Cadastro", "CRM", "123456", "SP", "225125"));
+        a.Usuario.EntrarComoFaturamento();
+        (await a.Servico<IServicoDeCadastrosDoFaturamento>().CriarProfissionalAsync(new DadosDoProfissional("X", "CRM", "999", "SP", "225125"))).Motivo.Should().Be(CDML.Aplicacao.Financeiro.MotivoDaFalha.SemPermissao);
+        (await a.Servico<IServicoDeCadastrosDoFaturamento>().IncluirCarteirinhaAsync(new DadosDaCarteirinha(c.Paciente, beta, "BETA-10", null))).Sucesso.Should().BeTrue("o perfil Faturamento cadastra carteirinha");
+    }
 }

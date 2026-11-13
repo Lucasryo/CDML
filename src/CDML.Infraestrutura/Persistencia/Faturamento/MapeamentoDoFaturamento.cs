@@ -95,3 +95,42 @@ internal sealed class MapeamentoDaGuia : IEntityTypeConfiguration<Guia>
         Convencoes.AplicarPadroes(b);
     }
 }
+
+internal sealed class MapeamentoDaCarteirinhaDoPaciente : IEntityTypeConfiguration<CarteirinhaDoPaciente>
+{
+    public void Configure(EntityTypeBuilder<CarteirinhaDoPaciente> b)
+    {
+        b.ToTable("CarteirinhasDosPacientes");
+        b.HasKey(c => c.Id);
+        b.Property(c => c.Numero).HasMaxLength(20).IsRequired();
+        b.Property(c => c.CriadaPorNome).HasMaxLength(200).IsRequired();
+        b.HasOne<Contraparte>().WithMany().HasForeignKey(c => c.PacienteId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<ConvenioDeFaturamento>().WithMany().HasForeignKey(c => c.ConvenioId).OnDelete(DeleteBehavior.Restrict);
+
+        // A mesma carteirinha não se cadastra duas vezes para o paciente no convênio.
+        b.HasIndex(c => new { c.PacienteId, c.ConvenioId, c.Numero }).IsUnique();
+        Convencoes.Versionar(b);
+        Convencoes.AplicarPadroes(b);
+    }
+}
+
+internal sealed class MapeamentoDoProfissionalDaClinica : IEntityTypeConfiguration<ProfissionalDaClinica>
+{
+    public void Configure(EntityTypeBuilder<ProfissionalDaClinica> b)
+    {
+        b.ToTable("ProfissionaisDaClinica");
+        b.HasKey(p => p.Id);
+        b.Property(p => p.Nome).HasMaxLength(70).IsRequired();
+        b.Property(p => p.Conselho).HasMaxLength(10).IsRequired();
+        b.Property(p => p.NumeroNoConselho).HasMaxLength(15).IsRequired();
+        b.Property(p => p.UfDoConselho).HasMaxLength(2).IsRequired();
+        b.Property(p => p.Cbo).HasMaxLength(6).IsRequired();
+        b.Property(p => p.Especialidade).HasMaxLength(100);
+        b.HasOne<Contraparte>().WithMany().HasForeignKey(p => p.ContraparteId).OnDelete(DeleteBehavior.Restrict);
+
+        // Um profissional por registro no conselho.
+        b.HasIndex(p => new { p.Conselho, p.NumeroNoConselho, p.UfDoConselho }).IsUnique();
+        Convencoes.Versionar(b);
+        Convencoes.AplicarPadroes(b);
+    }
+}

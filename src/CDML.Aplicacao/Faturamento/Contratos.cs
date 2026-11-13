@@ -294,3 +294,55 @@ public interface IConsultasDoFaturamento
     /// <summary>Quantidade e valor por situação, com o filtro da lista (a situação do filtro é ignorada). Todas as situações vêm, inclusive com zero.</summary>
     Task<IReadOnlyList<TotalPorSituacaoDaGuia>> TotaisPorSituacaoAsync(FiltroDeGuias filtro, CancellationToken ct = default);
 }
+
+// ═════════════ Cadastros do faturamento: carteirinhas e profissionais ═════════════
+
+public sealed record DadosDaCarteirinha(Guid PacienteId, Guid ConvenioId, string Numero, DateOnly? Validade);
+
+/// <param name="Vencida">A validade já passou (hoje).</param>
+public sealed record ItemDeCarteirinha(Guid CarteirinhaId, Guid PacienteId, Guid ConvenioId, string Convenio, string Numero, DateOnly? Validade, bool Vencida, bool Ativa);
+
+/// <summary>Formulário do profissional da clínica. Conselho e UF pela sigla; CBO com 6 números.</summary>
+public sealed record DadosDoProfissional(string Nome, string Conselho, string NumeroNoConselho, string UfDoConselho, string Cbo, string? Especialidade = null, Guid? ContraparteId = null);
+
+public sealed record ItemDeProfissional(Guid ProfissionalId, string Nome, string Conselho, string NumeroNoConselho, string UfDoConselho, string Cbo, string? Especialidade, Guid? ContraparteId, bool Ativo);
+
+/// <summary>
+/// O que o cadastro sabe para a nova guia (regra de UX 3: preenche o que sabe; o que não sabe fica vazio).
+/// <see cref="ConvenioId"/>: o pedido, ou o único convênio em que o paciente tem carteirinha ativa; nulo se houver mais de um.
+/// <see cref="Carteirinha"/>: a carteirinha ativa mais recente do paciente nesse convênio; nula se não houver.
+/// <see cref="Profissional"/>: do cadastro, quando o profissional foi escolhido.
+/// </summary>
+public sealed record PreenchimentoDaGuia(
+    Guid PacienteId,
+    string PacienteNome,
+    Guid? ConvenioId,
+    string? Carteirinha,
+    DateOnly? ValidadeDaCarteirinha,
+    IReadOnlyList<ItemDeCarteirinha> Carteirinhas,
+    ProfissionalDaGuia? Profissional);
+
+public interface IServicoDeCadastrosDoFaturamento
+{
+    /// <summary>Faturamento.Lancar. O paciente precisa ser contraparte do tipo Paciente.</summary>
+    Task<Resultado<Guid>> IncluirCarteirinhaAsync(DadosDaCarteirinha dados, CancellationToken ct = default);
+
+    Task<Resultado> AlterarCarteirinhaAsync(Guid carteirinhaId, string numero, DateOnly? validade, CancellationToken ct = default);
+
+    /// <summary>Carteirinha trocada se desativa; não se apaga.</summary>
+    Task<Resultado> DefinirCarteirinhaAtivaAsync(Guid carteirinhaId, bool ativa, CancellationToken ct = default);
+
+    Task<IReadOnlyList<ItemDeCarteirinha>> ListarCarteirinhasAsync(Guid pacienteId, bool incluirInativas = false, CancellationToken ct = default);
+
+    /// <summary>Faturamento.Configurar.</summary>
+    Task<Resultado<Guid>> CriarProfissionalAsync(DadosDoProfissional dados, CancellationToken ct = default);
+
+    Task<Resultado> AlterarProfissionalAsync(Guid profissionalId, DadosDoProfissional dados, CancellationToken ct = default);
+
+    Task<Resultado> DefinirProfissionalAtivoAsync(Guid profissionalId, bool ativo, CancellationToken ct = default);
+
+    Task<IReadOnlyList<ItemDeProfissional>> ListarProfissionaisAsync(bool incluirInativos = false, CancellationToken ct = default);
+
+    /// <summary>Preenche a nova guia pelo cadastro: carteirinha do paciente no convênio e dados do profissional.</summary>
+    Task<PreenchimentoDaGuia?> PreencherNovaGuiaAsync(Guid pacienteId, Guid? convenioId = null, Guid? profissionalId = null, CancellationToken ct = default);
+}
