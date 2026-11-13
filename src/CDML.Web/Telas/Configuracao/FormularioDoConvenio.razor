@@ -1,0 +1,55 @@
+@using CDML.Dominio.Faturamento
+@* As regras do convênio (Novo convênio e aba Regras): prazos, autorização, versão TISS, código na operadora, prazo de recurso e
+   categoria de receita. Em só leitura (sem Faturamento.Configurar, ou convênio encerrado) os campos viram texto. *@
+
+@if (SoLeitura)
+{
+    <dl class="regras-leitura" data-regras-leitura>
+        <dt>Registro ANS</dt><dd class="num">@Formulario.RegistroAns</dd>
+        <dt>Envio</dt><dd>@Formulario.PrazoDeEnvio dias depois do atendimento</dd>
+        <dt>Pagamento</dt><dd>@Formulario.PrazoDePagamento dias depois da baixa</dd>
+        <dt>Autorização</dt><dd>@RotuloDaAutorizacao(Formulario.Autorizacao)@(Formulario.Autorizacao == nameof(ExigenciaDeAutorizacao.SoNosProcedimentos) ? $": {Formulario.Procedimentos}" : "")</dd>
+        <dt>Versão do TISS</dt><dd class="num">@Formulario.VersaoTiss</dd>
+        <dt>Prazo de recurso</dt><dd>@(string.IsNullOrWhiteSpace(Formulario.PrazoDeRecurso) ? "—" : $"{Formulario.PrazoDeRecurso} dias")</dd>
+        <dt>Código da clínica na operadora</dt><dd class="num">@(string.IsNullOrWhiteSpace(Formulario.CodigoNaOperadora) ? "—" : Formulario.CodigoNaOperadora)</dd>
+        <dt>Categoria de receita</dt><dd>@(Categorias.FirstOrDefault(c => c.Valor == Formulario.Categoria)?.Rotulo ?? "—")</dd>
+    </dl>
+}
+else
+{
+    <div class="grade grade--2">
+        <CampoTexto Rotulo="Registro ANS" Id="@($"{Prefixo}-ans")" @bind-Valor="Formulario.RegistroAns" Numerico="true" Maximo="6" Erro="@Erros?.Erro("RegistroAns")" Dica="6 números, no cartão do convênio." />
+        <CampoTexto Rotulo="Versão do TISS" Id="@($"{Prefixo}-tiss")" @bind-Valor="Formulario.VersaoTiss" Maximo="8" Erro="@Erros?.Erro("VersaoTiss")" Dica="A que o convênio aceita, como 4.03.00." />
+        <CampoTexto Rotulo="Envio em (dias)" Id="@($"{Prefixo}-envio")" @bind-Valor="Formulario.PrazoDeEnvio" Numerico="true" Maximo="3" Erro="@Erros?.Erro("PrazoDeEnvioEmDias")" Dica="Dias depois do atendimento para baixar no portal." />
+        <CampoTexto Rotulo="Pagamento em (dias)" Id="@($"{Prefixo}-pagamento")" @bind-Valor="Formulario.PrazoDePagamento" Numerico="true" Maximo="3" Erro="@Erros?.Erro("PrazoDePagamentoEmDias")" Dica="Dias depois da baixa." />
+        <CampoSelecao Rotulo="Autorização" Id="@($"{Prefixo}-autorizacao")" Opcoes="Exigencias" @bind-Valor="Formulario.Autorizacao" Erro="@Erros?.Erro("ExigeAutorizacao")" />
+        @if (Formulario.Autorizacao == nameof(ExigenciaDeAutorizacao.SoNosProcedimentos))
+        {
+            <CampoTexto Rotulo="Procedimentos que exigem autorização" Id="@($"{Prefixo}-procedimentos")" @bind-Valor="Formulario.Procedimentos" Erro="@Erros?.Erro("ProcedimentosQueExigemAutorizacao")" Dica="Códigos TUSS separados por vírgula." Exemplo="40304361, 20104219" />
+        }
+        else
+        {
+            <span></span>
+        }
+        <CampoTexto Rotulo="Código da clínica na operadora" Id="@($"{Prefixo}-codigo")" @bind-Valor="Formulario.CodigoNaOperadora" Maximo="14" Opcional="true" Erro="@Erros?.Erro("CodigoDaClinicaNaOperadora")" />
+        <CampoTexto Rotulo="Prazo de recurso (dias)" Id="@($"{Prefixo}-recurso")" @bind-Valor="Formulario.PrazoDeRecurso" Numerico="true" Maximo="3" Opcional="true" Erro="@Erros?.Erro("PrazoDeRecursoEmDias")" Dica="Está no contrato com a operadora." />
+        <CampoSelecao Rotulo="Categoria de receita" Id="@($"{Prefixo}-categoria")" Opcoes="Categorias" @bind-Valor="Formulario.Categoria" Erro="@Erros?.Erro("CategoriaDeReceitaId")" Dica="Onde o recebível do convênio entra no plano de contas." />
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public FormularioDeConvenio Formulario { get; set; } = null!;
+    [Parameter] public ResultadoDaAcao? Erros { get; set; }
+    [Parameter] public bool SoLeitura { get; set; }
+    [Parameter] public IReadOnlyList<Opcao> Categorias { get; set; } = [];
+    [Parameter] public string Prefixo { get; set; } = "cv";
+
+    private static readonly IReadOnlyList<Opcao> Exigencias =
+    [
+        new(nameof(ExigenciaDeAutorizacao.Nunca), "Nunca"),
+        new(nameof(ExigenciaDeAutorizacao.Sempre), "Sempre"),
+        new(nameof(ExigenciaDeAutorizacao.SoNosProcedimentos), "Só em certos procedimentos"),
+    ];
+
+    private static string RotuloDaAutorizacao(string? a) => Exigencias.FirstOrDefault(e => e.Valor == a)?.Rotulo ?? "Nunca";
+}

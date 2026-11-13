@@ -39,7 +39,7 @@ public static class MenuDoSistema
         new("Configuração",
         [
             new("configuracao/inicial", "Primeira configuração", "roteiro", EmConstrucao: true),
-            new("configuracao/convenios", "Convênios e preços", "convenio", EmConstrucao: true),
+            new("configuracao/convenios", "Convênios e preços", "convenio"),
             new("configuracao/cadastros", "Cadastros", "predio"),
             new("acessos", "Usuários e acessos", "usuarios"),
             new("configuracao/integracoes", "Integrações", "conciliar"),
