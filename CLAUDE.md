@@ -77,6 +77,8 @@ Princípios:
 5. **Componente antes de HTML solto.** Botão, campo, tabela, modal, aviso, selo, estado vazio e
    falha de leitura existem uma vez. Tela que redesenha um deles é a segunda cópia.
 6. **Movimento com função:** só para indicar mudança de estado, origem ou dado novo; tempos dos tokens; nada em laço; tudo a zero com "reduzir movimento" ligado.
+   **Padrão de animação do projeto: a Trilha viva** ([`docs/design-system/animacao/trilha-viva.md`](docs/design-system/animacao/trilha-viva.md)),
+   escolhida pelo dono. Toda animação nova se mede por ela; todo processo com etapas usa esse componente.
 7. **Toda tela é vista antes de ser entregue**, em 1366 e em 1024 de largura, com dados
    fictícios, incluindo formulário aberto e estado de erro.
 
