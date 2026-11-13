@@ -1,3 +1,5 @@
+using CDML.Aplicacao.Faturamento;
+
 namespace CDML.Web.Telas.Faturamento;
 
 /// <summary>A porta (botão) que resolve uma pendência no lugar (ux-texto-f1.md §1, "Pendências da conferência").</summary>
@@ -5,6 +7,7 @@ public enum PortaDaPendencia
 {
     Nenhuma,
     TrocarConvenio,
+    ReativarConvenio,
     CorrigirData,
     Carteirinha,
     Autorizacao,
@@ -15,35 +18,41 @@ public enum PortaDaPendencia
     Profissional
 }
 
-/// <summary>Um item da conferência viva: ok (✓ com o fato conferido) ou falta (a frase do motor e a porta).</summary>
-public sealed record ItemDaConferencia(string Chave, bool Ok, string Texto, PortaDaPendencia Porta, string? RotuloDaPorta);
+/// <summary>
+/// Um item da conferência viva: ok (✓ com o fato conferido) ou falta (a frase do motor e a porta). <see cref="Referencia"/> é a do
+/// motor (o código TUSS do item sem preço).
+/// </summary>
+public sealed record ItemDaConferencia(string Chave, bool Ok, string Texto, PortaDaPendencia Porta, string? RotuloDaPorta, string? Codigo = null, string? Referencia = null);
 
 /// <summary>
-/// Liga a frase da conferência (do motor, Conferencia.Pendencias) à porta que a resolve, e completa a lista com o que já está
-/// conferido. Não decide nada: a lista do que falta é a do motor; aqui só se escolhe o botão e o texto do ✓.
+/// Liga a pendência estruturada do motor (<see cref="PendenciaDaGuia"/>: código e ação estáveis) à porta que a resolve, e completa
+/// a lista com o que já está conferido. Não decide nada nem lê a frase: a lista do que falta é a do motor; aqui só se escolhe o
+/// botão pelo <see cref="PendenciaDaGuia.Acao"/> (e pelo código, para o rótulo) e o texto do ✓.
 /// </summary>
 public static class PortasDaConferencia
 {
-    public static (PortaDaPendencia Porta, string? Rotulo, string Grupo) Porta(string pendencia)
+    public static (PortaDaPendencia Porta, string? Rotulo, string Grupo) Porta(PendenciaDaGuia pendencia)
     {
         ArgumentNullException.ThrowIfNull(pendencia);
-        var p = pendencia.ToLowerInvariant();
-        if (p.StartsWith("o convênio está", StringComparison.Ordinal)) return (PortaDaPendencia.TrocarConvenio, "Trocar convênio", "convenio");
-        if (p.StartsWith("a data do atendimento", StringComparison.Ordinal)) return (PortaDaPendencia.CorrigirData, "Corrigir data", "data");
-        if (p.StartsWith("informe a carteirinha", StringComparison.Ordinal)) return (PortaDaPendencia.Carteirinha, "Informar", "carteirinha");
-        if (p.StartsWith("a carteirinha venceu", StringComparison.Ordinal)) return (PortaDaPendencia.Carteirinha, "Atualizar", "carteirinha");
-        if (p.StartsWith("o convênio exige autorização", StringComparison.Ordinal)) return (PortaDaPendencia.Autorizacao, "Informar senha e data", "autorizacao");
-        if (p.StartsWith("a senha da autorização venceu", StringComparison.Ordinal)) return (PortaDaPendencia.Autorizacao, "Atualizar senha", "autorizacao");
-        if (p.StartsWith("informe a data da autorização", StringComparison.Ordinal)) return (PortaDaPendencia.Autorizacao, "Informar data", "autorizacao");
-        if (p.StartsWith("sem preço na tabela", StringComparison.Ordinal)) return (PortaDaPendencia.IncluirPreco, "Incluir preço", "preco");
-        if (p.StartsWith("guia de consulta tem um procedimento", StringComparison.Ordinal)) return (PortaDaPendencia.MudarParaSpSadt, "Mudar para SP/SADT", "tipo");
-        if (p.StartsWith("diga o tipo da consulta", StringComparison.Ordinal) || p.StartsWith("atendimento do tipo consulta", StringComparison.Ordinal))
-            return (PortaDaPendencia.TipoDaConsulta, null, "tipo");
-        if (p.StartsWith("diga o tipo de atendimento", StringComparison.Ordinal)) return (PortaDaPendencia.TipoDeAtendimento, "Escolher", "tipo");
-        if (p.StartsWith("complete o profissional", StringComparison.Ordinal) || p.StartsWith("conselho", StringComparison.Ordinal) || p.StartsWith("uf do conselho", StringComparison.Ordinal)
-            || p.StartsWith("o cbo", StringComparison.Ordinal) || p.StartsWith("o número no conselho", StringComparison.Ordinal))
-            return (PortaDaPendencia.Profissional, "Completar profissional", "profissional");
-        return (PortaDaPendencia.Nenhuma, null, "outro");
+        return pendencia.Acao switch
+        {
+            AcoesDePendencia.ReativarConvenio => (PortaDaPendencia.ReativarConvenio, "Reativar o convênio", "convenio"),
+            AcoesDePendencia.TrocarConvenio => (PortaDaPendencia.TrocarConvenio, "Trocar convênio", "convenio"),
+            AcoesDePendencia.CorrigirData => (PortaDaPendencia.CorrigirData, "Corrigir data", "data"),
+            AcoesDePendencia.CompletarCarteirinha => (PortaDaPendencia.Carteirinha, pendencia.Codigo == CodigosDePendencia.CarteirinhaVencida ? "Atualizar" : "Informar", "carteirinha"),
+            AcoesDePendencia.InformarAutorizacao => (PortaDaPendencia.Autorizacao, pendencia.Codigo switch
+            {
+                CodigosDePendencia.AutorizacaoVencida => "Atualizar senha",
+                CodigosDePendencia.DataDaAutorizacaoAusente => "Informar data",
+                _ => "Informar senha e data"
+            }, "autorizacao"),
+            AcoesDePendencia.IncluirPreco => (PortaDaPendencia.IncluirPreco, "Incluir preço", "preco"),
+            AcoesDePendencia.EscolherTipoDeConsulta => (PortaDaPendencia.TipoDaConsulta, null, "tipo"),
+            AcoesDePendencia.EscolherTipoDeAtendimento => (PortaDaPendencia.TipoDeAtendimento, "Escolher", "tipo"),
+            AcoesDePendencia.CompletarProfissional => (PortaDaPendencia.Profissional, "Completar profissional", "profissional"),
+            AcoesDePendencia.RevisarItens when pendencia.Codigo == CodigosDePendencia.ConsultaComMaisDeUmItem => (PortaDaPendencia.MudarParaSpSadt, "Mudar para SP/SADT", "tipo"),
+            _ => (PortaDaPendencia.Nenhuma, null, "outro")
+        };
     }
 
     /// <summary>A frase do motor com a primeira letra maiúscula, como a tela mostra.</summary>
@@ -54,10 +63,10 @@ public static class PortasDaConferencia
     /// A lista da conferência viva: as pendências do motor (falta, com a porta) e, para cada grupo sem pendência, o ✓ com o fato
     /// conferido (carteirinha, profissional, preço, convênio e, quando o convênio exige, a autorização).
     /// </summary>
-    public static IReadOnlyList<ItemDaConferencia> Itens(IReadOnlyList<string> pendencias, DateOnly? validadeDaCarteirinha, bool exigeAutorizacao)
+    public static IReadOnlyList<ItemDaConferencia> Itens(IReadOnlyList<PendenciaDaGuia> pendencias, DateOnly? validadeDaCarteirinha, bool exigeAutorizacao)
     {
         ArgumentNullException.ThrowIfNull(pendencias);
-        var faltas = pendencias.Select((t, i) => (Texto: t, Porta: Porta(t), Indice: i)).ToList();
+        var faltas = pendencias.Select((p, i) => (Pendencia: p, Porta: Porta(p), Indice: i)).ToList();
         var grupos = faltas.Select(f => f.Porta.Grupo).ToHashSet();
         var itens = new List<ItemDaConferencia>();
         void Ok(string grupo, string texto)
@@ -69,8 +78,19 @@ public static class PortasDaConferencia
         Ok("profissional", "Profissional completo");
         Ok("preco", "Preço da tabela vigente");
         if (exigeAutorizacao) Ok("autorizacao", "Autorização com senha e data");
-        foreach (var f in faltas) itens.Add(new ItemDaConferencia($"{f.Porta.Grupo}-{f.Indice}", false, Frase(f.Texto), f.Porta.Porta, f.Porta.Rotulo));
+        foreach (var f in faltas)
+            itens.Add(new ItemDaConferencia($"{f.Pendencia.Codigo}-{f.Indice}", false, Frase(f.Pendencia.Texto), f.Porta.Porta, f.Porta.Rotulo, f.Pendencia.Codigo, f.Pendencia.Referencia));
         Ok("convenio", "Convênio ativo");
         return itens;
     }
+
+    /// <summary>
+    /// Para onde "Incluir preço" leva: a tabela do convênio em Convênios e preços. O código do procedimento vai em ?procedimento=
+    /// (a tela de Convênios ainda não o lê: abre a tabela do convênio sem escolher o procedimento).
+    /// </summary>
+    public static string EnderecoDoPreco(Guid convenioId, string? codigoTuss) =>
+        $"configuracao/convenios?convenio={convenioId}&aba=tabela{(string.IsNullOrWhiteSpace(codigoTuss) ? string.Empty : $"&procedimento={Uri.EscapeDataString(codigoTuss)}")}";
+
+    /// <summary>A página do convênio, onde se reativa o convênio pausado.</summary>
+    public static string EnderecoDoConvenio(Guid convenioId) => $"configuracao/convenios?convenio={convenioId}";
 }

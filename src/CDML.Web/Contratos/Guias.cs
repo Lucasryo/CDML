@@ -59,7 +59,8 @@ public interface IGuiasNaTela
     /// <summary>Quantos rascunhos do filtro têm pendência na conferência (o apoio do chip Rascunho: "3 com pendência").</summary>
     Task<int> RascunhosComPendenciaAsync(FiltroDeGuias filtro, CancellationToken ct = default);
 
-    Task<ListaDeGuiasNaTela> ListarAsync(FiltroDeGuias filtro, CancellationToken ct = default);
+    /// <param name="soComPendencia">Só rascunhos com pendência na conferência (o link "Rascunhos com pendência" do Painel).</param>
+    Task<ListaDeGuiasNaTela> ListarAsync(FiltroDeGuias filtro, bool soComPendencia = false, CancellationToken ct = default);
 
     Task<DetalheDaGuia?> DetalheAsync(Guid guiaId, CancellationToken ct = default);
 

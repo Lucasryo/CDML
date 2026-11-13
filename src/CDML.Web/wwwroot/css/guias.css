@@ -11,6 +11,12 @@
 .botao-suave:hover { background: var(--cor-hover); }
 .botao-suave:focus-visible { outline: var(--traco-2) solid var(--cor-foco); outline-offset: var(--traco-2); }
 .guias .chips-resumo { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+.guias__filtros-ativos { display: flex; flex-wrap: wrap; gap: var(--esp-8); }
+.chip-filtro { display: inline-flex; align-items: center; gap: var(--esp-4); height: var(--controle-32); padding: 0 var(--esp-8) 0 var(--esp-16); border: 0; border-radius: var(--raio-pilula); background: var(--cor-acao-suave); color: var(--cor-acao-texto); font: var(--tipo-botao); cursor: pointer; }
+.chip-filtro:hover { background: var(--cor-hover); }
+.chip-filtro:focus-visible { outline: var(--traco-2) solid var(--cor-foco); outline-offset: var(--traco-2); }
+.avisos-da-guia { display: flex; flex-direction: column; gap: var(--esp-8); margin-top: var(--esp-16); }
+.linha-guia__detalhe .avisos-da-guia { margin-top: 0; max-width: var(--larg-640); }
 .chip-resumo__apoio { font: var(--tipo-meta); color: var(--linha-guia-aviso); }
 
 /* Lista: linha-cartão (faturamento.css) em <li>, com o detalhe (trilha, frase de pagamento) por baixo */

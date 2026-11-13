@@ -87,7 +87,7 @@
         }
         else
         {
-            var itens = PortasDaConferencia.Itens(_conferencia.Pendencias, _validade, ExigeAutorizacao());
+            var itens = PortasDaConferencia.Itens(_conferencia.Detalhes, _validade, ExigeAutorizacao());
             var faltam = _conferencia.Pendencias.Count;
             <section class="conferencia" aria-live="polite">
                 <span class="chip conferencia__selo" data-pronta="@(faltam == 0 ? "true" : "false")" data-selo>@(faltam == 0 ? "Conferência · sem pendência" : $"Conferência · {Formato.Quantos(faltam, "pendência", "pendências")}")</span>
@@ -109,8 +109,12 @@
                                 case PortaDaPendencia.MudarParaSpSadt:
                                     <button type="button" class="conf-item__acao botao-suave" @onclick="() => TrocarTipoAsync(nameof(TipoDeGuia.SpSadt))">@c.RotuloDaPorta</button>
                                     break;
-                                case PortaDaPendencia.IncluirPreco:
-                                    <span class="conf-item__acao t-12 suave">Inclua o preço em Convênios e preços (a tabela é do convênio).</span>
+                                case PortaDaPendencia.IncluirPreco when _convenioId is { } cp:
+                                    <a class="conf-item__acao botao-suave" href="@PortasDaConferencia.EnderecoDoPreco(cp, c.Referencia)" data-porta="IncluirPreco">@c.RotuloDaPorta@(c.Referencia is { } tuss ? $" de {tuss}" : "")</a>
+                                    break;
+                                case PortaDaPendencia.ReativarConvenio when _convenioId is { } cr:
+                                    <a class="conf-item__acao botao-suave" href="@PortasDaConferencia.EnderecoDoConvenio(cr)" data-porta="ReativarConvenio">@c.RotuloDaPorta</a>
+                                    <button type="button" class="conf-item__acao botao-suave" @onclick="() => Resolver(PortaDaPendencia.TrocarConvenio, c.Chave)">Trocar convênio</button>
                                     break;
                                 case PortaDaPendencia.Nenhuma:
                                     break;
@@ -125,6 +129,7 @@
                 @if (_resolvendoChave == ChaveDaFrase) {<div class="conf-item" data-estado="resolvendo"><span class="conf-item__icone"></span><span>Profissional</span>@NoLugar(PortaDaPendencia.Profissional)</div>}
             </section>
         }
+        @if (_conferencia is not null) {<AvisosDaGuia Avisos="_conferencia.Avisos" OnVerGuia="OnVerGuia" />}
     </aside>
 
     <footer class="nova-guia__pe">
@@ -152,6 +157,7 @@
     [Parameter] public Guid? GuiaId { get; set; }
     [Parameter] public EventCallback OnFechar { get; set; }
     [Parameter] public EventCallback<string> OnSalvou { get; set; }
+    [Parameter] public EventCallback<Guid> OnVerGuia { get; set; }
 
     private sealed record ItemNaTela(string? Codigo, string? Descricao, int Quantidade);
 
@@ -252,8 +258,11 @@
     private IReadOnlyList<Opcao> OpcoesDeConvenio() =>
         _convenios.Where(c => c.Situacao == SituacaoDoConvenio.Ativo || c.ConvenioId == _convenioId).Select(c => new Opcao(c.ConvenioId.ToString(), c.Nome)).ToList();
 
+    /// <summary>A tabela vigente do convênio e, se a guia já tem um código fora dela (sem preço hoje), esse código também.</summary>
     private IReadOnlyList<Opcao> OpcoesDeProcedimento() =>
-        _procedimentos.Select(p => new Opcao(p.CodigoTuss, $"{p.CodigoTuss} · {p.Descricao}")).ToList();
+        [.. _procedimentos.Select(p => new Opcao(p.CodigoTuss, $"{p.CodigoTuss} · {p.Descricao}")),
+         .. _itens.Where(i => i.Codigo is not null && _procedimentos.All(p => p.CodigoTuss != i.Codigo)).Select(i => i.Codigo!).Distinct()
+             .Select(c => new Opcao(c, $"{c} · sem preço"))];
 
     private IReadOnlyList<Opcao> OpcoesDeData()
     {
