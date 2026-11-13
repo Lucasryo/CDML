@@ -62,6 +62,9 @@ com motivo.
 - Referências do dono para a próxima direção: **Dinzo, Visor Finance e AbacatePay** — clean, centralizado,
   cores vivas, pop-outs interativos, itens animados, sistema guiado por animação. Pouco texto: não pode
   parecer formulário.
+- **Padrão de animação: Trilha viva** (`docs/design-system/animacao/trilha-viva.md`), escolhido pelo dono:
+  etapas ligadas por uma linha que se desenha, check com mola, selo de situação vivo, subetapas que se
+  abrem no lugar, "Precisa de você" quando é a vez da pessoa.
 - O dono reprovou: design **genérico**, cara de template e **sinais de IA** (molduras coloridas, ícone
   decorativo, pastilha de ícone colorida em todo indicador, cartões aninhados, numeração, texto de efeito,
   dados redondos, gradiente roxo-azul, neon, vidro em tudo, animação em laço). Também não quer vídeo como
