@@ -83,16 +83,18 @@ public sealed class ConsultasDoFaturamento(IDadosDoFinanceiro dados, IUsuarioAtu
 
         var convenio = await Dados.PrimeiroAsync(Dados.Ler<ConvenioDeFaturamento>().Where(c => c.Id == g.ConvenioId), ct).ConfigureAwait(false);
         var nome = convenio is null ? "—" : await Dados.PrimeiroAsync(Dados.Ler<Contraparte>().Where(c => c.Id == convenio.ContraparteId).Select(c => c.Nome), ct).ConfigureAwait(false) ?? "—";
-        var pendencias = convenio is not null && g.Situacao is SituacaoDaGuia.Rascunho or SituacaoDaGuia.Pronta
-            ? await PendenciasAsync(g, convenio, ct).ConfigureAwait(false)
-            : [];
+        var conferencia = convenio is not null && g.Situacao is SituacaoDaGuia.Rascunho or SituacaoDaGuia.Pronta
+            ? await ConferenciaCompleta.ConferirAsync(Dados, g, convenio, Hoje, ct).ConfigureAwait(false)
+            : null;
+        var pendencias = conferencia?.Pendencias ?? [];
         var historico = await Dados.ListarAsync(Dados.Ler<RegistroDeAuditoria>().Where(r => r.EntidadeId == guiaId).OrderBy(r => r.Id)
             .Select(r => new EventoDoHistorico(r.Momento, r.UsuarioNome, r.Resumo, r.Motivo)), ct).ConfigureAwait(false);
         return new DetalheDaGuia(g.Id, g.Numero, g.Tipo, g.ConvenioId, nome, g.PacienteId, g.PacienteNome, g.Carteirinha, g.ValidadeDaCarteirinha, g.DataDoAtendimento,
             g.Competencia, g.Profissional, g.SenhaDaAutorizacao, g.DataDaAutorizacao, g.ValidadeDaSenha, g.TipoDeConsulta, g.TipoDeAtendimento, g.AtendimentoRecemNato,
             g.IndicacaoDeAcidente, g.RegimeDeAtendimento, g.CaraterDoAtendimento, g.IndicacaoClinica, g.Observacao,
             g.Itens.Select(i => new ItemNaGuia(i.CodigoTuss, i.CodigoTabela, i.Descricao, i.Quantidade, i.ValorUnitario, i.Valor)).ToList(), g.Valor, g.Situacao, Conferencia.Rotulo(g.Situacao),
-            g.NumeroNoPortal, g.BaixadaEm, g.BaixadaPorNome, g.TituloId, g.ValorPago, g.ValorGlosado, g.MotivoDaGlosa, g.MotivoDaPerda, pendencias, historico, g.CriadaPorNome, g.CriadaEm);
+            g.NumeroNoPortal, g.BaixadaEm, g.BaixadaPorNome, g.TituloId, g.ValorPago, g.ValorGlosado, g.MotivoDaGlosa, g.MotivoDaPerda, pendencias, historico, g.CriadaPorNome, g.CriadaEm,
+            conferencia?.Detalhes ?? [], conferencia?.Avisos ?? []);
     }
 
     public async Task<IReadOnlyList<ItemDeConvenio>> ListarConveniosAsync(bool incluirEncerrados = false, CancellationToken ct = default)
@@ -217,15 +219,5 @@ public sealed class ConsultasDoFaturamento(IDadosDoFinanceiro dados, IUsuarioAtu
         }
 
         return q;
-    }
-
-    private async Task<IReadOnlyList<string>> PendenciasAsync(Guia g, ConvenioDeFaturamento convenio, CancellationToken ct)
-    {
-        var codigos = g.Itens.Select(i => i.CodigoTuss).Distinct().ToList();
-        var data = g.DataDoAtendimento;
-        var precos = await Dados.ListarAsync(Dados.Ler<PrecoDeProcedimento>().Where(p => p.ConvenioId == g.ConvenioId && codigos.Contains(p.CodigoTuss)
-            && p.VigenteDe <= data && (p.VigenteAte == null || p.VigenteAte >= data)), ct).ConfigureAwait(false);
-        g.AplicarPrecos(codigo => precos.Where(p => p.CodigoTuss == codigo).OrderByDescending(p => p.VigenteDe).Select(p => ((decimal Valor, string Descricao, string CodigoTabela)?)(p.Valor, p.Descricao, p.CodigoTabela)).FirstOrDefault());
-        return Conferencia.Pendencias(g, convenio, Hoje);
     }
 }

@@ -250,12 +250,7 @@ public sealed class ServicoDeGuias(IDadosDoFinanceiro dados, IUsuarioAtual usuar
     private async Task<ConferenciaDaGuia> ConferirAsync(Guia guia, CancellationToken ct)
     {
         var convenio = await ObterAsync(Dados.Ler<ConvenioDeFaturamento>().Where(c => c.Id == guia.ConvenioId), "Convênio da guia não encontrado.", "convenio", ct).ConfigureAwait(false);
-        var codigos = guia.Itens.Select(i => i.CodigoTuss).Distinct().ToList();
-        var data = guia.DataDoAtendimento;
-        var precos = await Dados.ListarAsync(Dados.Ler<PrecoDeProcedimento>().Where(p => p.ConvenioId == guia.ConvenioId && codigos.Contains(p.CodigoTuss)
-            && p.VigenteDe <= data && (p.VigenteAte == null || p.VigenteAte >= data)), ct).ConfigureAwait(false);
-        guia.AplicarPrecos(codigo => precos.Where(p => p.CodigoTuss == codigo).OrderByDescending(p => p.VigenteDe).Select(p => ((decimal Valor, string Descricao, string CodigoTabela)?)(p.Valor, p.Descricao, p.CodigoTabela)).FirstOrDefault());
-        return new ConferenciaDaGuia(guia.Id, guia.Valor, Conferencia.Pendencias(guia, convenio, Hoje));
+        return await ConferenciaCompleta.ConferirAsync(Dados, guia, convenio, Hoje, ct).ConfigureAwait(false);
     }
 
     private async Task ConferirCadastrosAsync(DadosDaGuia dados, bool exigirConvenioAtivo, CancellationToken ct)

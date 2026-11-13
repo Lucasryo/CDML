@@ -47,10 +47,74 @@ public interface IServicoDeConvenios
 
 // ═════════════ Guias ═════════════
 
-/// <summary>O que falta para a guia ficar pronta, em frases. Vazio = pode marcar como pronta.</summary>
-public sealed record ConferenciaDaGuia(Guid GuiaId, decimal Valor, IReadOnlyList<string> Pendencias)
+/// <summary>
+/// Uma pendência da conferência, estruturada para a tela: <see cref="Codigo"/> estável (ver
+/// <see cref="CodigosDePendencia"/>), <see cref="Texto"/> (a frase que a pessoa lê), <see cref="Campo"/>
+/// (qual dado da guia) e <see cref="Acao"/> (o que a tela oferece; ver <see cref="AcoesDePendencia"/>).
+/// </summary>
+/// <param name="Referencia">O item a que se refere, quando houver (código TUSS do procedimento sem preço).</param>
+public sealed record PendenciaDaGuia(string Codigo, string Texto, string Campo, string Acao, string? Referencia = null);
+
+/// <summary>Aviso da conferência: não impede marcar como pronta (guia possivelmente repetida, preço que mudou).</summary>
+/// <param name="GuiaRelacionadaId">A outra guia, no aviso de possível repetição.</param>
+public sealed record AvisoDaGuia(string Codigo, string Texto, Guid? GuiaRelacionadaId = null);
+
+/// <summary>
+/// O que falta para a guia ficar pronta. <see cref="Pendencias"/> são as frases de sempre (as telas que
+/// já existem continuam lendo); <see cref="Detalhes"/> traz a mesma lista estruturada, na mesma ordem.
+/// <see cref="Avisos"/> não bloqueiam.
+/// </summary>
+public sealed record ConferenciaDaGuia(Guid GuiaId, decimal Valor, IReadOnlyList<string> Pendencias, IReadOnlyList<PendenciaDaGuia> Detalhes, IReadOnlyList<AvisoDaGuia> Avisos)
 {
     public bool PodeFicarPronta => Pendencias.Count == 0;
+}
+
+/// <summary>Os códigos estáveis das pendências da conferência.</summary>
+public static class CodigosDePendencia
+{
+    public const string ConvenioPausado = "convenio-pausado";
+    public const string ConvenioEncerrado = "convenio-encerrado";
+    public const string AtendimentoFuturo = "atendimento-futuro";
+    public const string CarteirinhaAusente = "carteirinha-ausente";
+    public const string CarteirinhaVencida = "carteirinha-vencida";
+    public const string AutorizacaoAusente = "autorizacao-ausente";
+    public const string AutorizacaoVencida = "autorizacao-vencida";
+    public const string DataDaAutorizacaoAusente = "data-da-autorizacao-ausente";
+    public const string ItemSemPreco = "item-sem-preco";
+    public const string ConsultaComMaisDeUmItem = "consulta-com-mais-de-um-item";
+    public const string TipoDeConsultaAusente = "tipo-de-consulta-ausente";
+    public const string TipoDeAtendimentoAusente = "tipo-de-atendimento-ausente";
+    public const string ProfissionalIncompleto = "profissional-incompleto";
+    public const string ConselhoInvalido = "conselho-invalido";
+    public const string UfInvalida = "uf-invalida";
+    public const string CboInvalido = "cbo-invalido";
+    public const string NumeroNoConselhoLongo = "numero-no-conselho-longo";
+    public const string ValorAcimaDoLimite = "valor-acima-do-limite";
+}
+
+/// <summary>O que a tela oferece para resolver cada pendência.</summary>
+public static class AcoesDePendencia
+{
+    public const string CompletarCarteirinha = "completar-carteirinha";
+    public const string InformarAutorizacao = "informar-autorizacao";
+    public const string IncluirPreco = "incluir-preco";
+    public const string EscolherTipoDeConsulta = "escolher-tipo-de-consulta";
+    public const string EscolherTipoDeAtendimento = "escolher-tipo-de-atendimento";
+    public const string CompletarProfissional = "completar-profissional";
+    public const string RevisarItens = "revisar-itens";
+    public const string CorrigirData = "corrigir-data";
+    public const string ReativarConvenio = "reativar-convenio";
+    public const string TrocarConvenio = "trocar-convenio";
+}
+
+/// <summary>Os códigos estáveis dos avisos da conferência.</summary>
+public static class CodigosDeAviso
+{
+    /// <summary>Outra guia com o mesmo paciente, convênio, procedimento e data.</summary>
+    public const string PossivelRepeticao = "possivel-repeticao";
+
+    /// <summary>O preço da tabela mudou desde a última conferência (preço retroativo, por exemplo).</summary>
+    public const string PrecoAlterado = "preco-alterado";
 }
 
 /// <summary>Uma guia do lote: o número do portal (numeroGuiaOperadora) e, se o portal mostrou, a senha e as datas da autorização.</summary>
@@ -167,7 +231,9 @@ public sealed record DetalheDaGuia(
     IReadOnlyList<string> Pendencias,
     IReadOnlyList<EventoDoHistorico> Historico,
     string CriadaPor,
-    DateTimeOffset CriadaEm);
+    DateTimeOffset CriadaEm,
+    IReadOnlyList<PendenciaDaGuia>? PendenciasDetalhadas = null,
+    IReadOnlyList<AvisoDaGuia>? Avisos = null);
 
 public sealed record ItemDeConvenio(
     Guid ConvenioId,
