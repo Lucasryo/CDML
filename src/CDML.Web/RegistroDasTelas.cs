@@ -22,6 +22,7 @@ public static class RegistroDasTelas
         servicos.TryAddSingleton<Ligacoes.MemoriaDaConciliacao>();
         Ligar<IContagensDoMenu, Ligacoes.ContagensSobreOMotor>(servicos);
         Ligar<IPainelFinanceiro, Ligacoes.PainelSobreOMotor>(servicos);
+        Ligar<IPainelVivo, Ligacoes.PainelVivoSobreOMotor>(servicos);
         Ligar<IContasAReceber, Ligacoes.ContasAReceberSobreOMotor>(servicos);
         Ligar<IContasAPagar, Ligacoes.ContasAPagarSobreOMotor>(servicos);
         Ligar<ICaixaDoDia, Ligacoes.CaixaSobreOMotor>(servicos);
@@ -49,6 +50,7 @@ public static class RegistroDasTelas
         servicos.AddScoped<IUsuarioAtual, UsuarioDaPrevia>();
         servicos.AddScoped<IContagensDoMenu, ContagensDaPrevia>();
         servicos.AddScoped<IPainelFinanceiro, PainelDaPrevia>();
+        servicos.AddScoped<IPainelVivo, PainelVivoDaPrevia>();
         servicos.AddScoped<IContasAReceber, ContasAReceberDaPrevia>();
         servicos.AddScoped<IContasAPagar, ContasAPagarDaPrevia>();
         servicos.AddScoped<ICaixaDoDia, CaixaDaPrevia>();

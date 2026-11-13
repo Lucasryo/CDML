@@ -29,6 +29,34 @@ public sealed class LigacoesSobreOMotorTests
         a.Servico<IServicoDeAprovacoes>(), a.Servico<IServicoDeRecorrencias>(), a.Servico<IServicoDeCadastrosFinanceiros>(), a.Relogio);
 
     [FatoComBanco]
+    public async Task Painel_vivo_le_o_periodo_os_saldos_por_conta_e_a_rosca_por_origem_do_motor()
+    {
+        await using var a = await AmbienteComBanco.CriarAsync();
+        await a.PlanoInicialAsync();
+        var banco = await a.ContaAsync("Banco Pioneiro · conta movimento", saldoInicial: 5000m);
+        var receita = await a.CategoriaAsync("1.01");
+        var receber = Receber(a);
+        var paciente = await a.ContraparteAsync("Paciente Fictícia");
+        var conv = await a.ContraparteAsync("Convênio Fictício A", D.TipoDeContraparte.Convenio);
+        (await receber.CriarAsync(new(paciente, "Consulta (exemplo)", Web.Contratos.OrigemDoTitulo.Particular, 300m, a.Relogio.Hoje.AddDays(2), receita, Guid.NewGuid()))).Ok.Should().BeTrue();
+        (await receber.CriarAsync(new(conv, "Lote (exemplo)", Web.Contratos.OrigemDoTitulo.Convenio, 1200m, a.Relogio.Hoje.AddDays(5), receita, Guid.NewGuid()))).Ok.Should().BeTrue();
+        var painel = new PainelVivoSobreOMotor(a.Servico<ILeiturasDoPainel>(), a.Servico<IConsultasDoFinanceiro>());
+
+        var trinta = await painel.PeriodoAsync(AbaDoPainel.Trinta);
+        trinta.AReceber.Should().Be(1500m);
+        trinta.TitulosAReceber.Should().Be(2);
+        trinta.Grafico.Dias.Should().HaveCount(30);
+        trinta.Grafico.Hoje.Should().Be(a.Relogio.Hoje);
+
+        var saldos = await painel.SaldosAsync();
+        saldos.Contas.Should().ContainSingle(c => c.Id == banco && c.Saldo == 5000m);
+        saldos.Total.Should().Be(saldos.Contas.Sum(c => c.Saldo));
+
+        var rosca = await painel.PorOrigemAsync();
+        rosca.Select(f => (f.Nome, f.Tipo, f.Valor)).Should().Equal(("Convênio Fictício A", TipoDaOrigem.Convenio, 1200m), ("Particular", TipoDaOrigem.Particular, 300m));
+    }
+
+    [FatoComBanco]
     public async Task Conta_a_receber_lancada_pela_tela_aparece_na_lista_e_a_baixa_parcial_deixa_o_saldo_em_aberto()
     {
         await using var a = await AmbienteComBanco.CriarAsync();

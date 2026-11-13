@@ -203,3 +203,67 @@ public sealed class ContasAReceberDaPrevia(BancoDaPrevia b, IGeradorDePix? pix =
         return new("R-" + t.Id.ToString("N")[..6].ToUpperInvariant(), "Clínica CDML", "00.000.000/0001-00", t.Devedor, t.Descricao, t.Recebido > 0 ? t.Recebido : t.Valor, b.Hoje, copia, qr, motivo);
     }
 }
+
+/// <summary>Painel v5 da prévia: série e números derivados dos títulos fictícios do banco da prévia.</summary>
+public sealed class PainelVivoDaPrevia(BancoDaPrevia b) : IPainelVivo
+{
+    public async Task<PeriodoDoPainel> PeriodoAsync(AbaDoPainel aba, CancellationToken ct = default)
+    {
+        await Espera.Curta(ct);
+        lock (b.Trava)
+        {
+            var hoje = b.Hoje;
+            var (ini, fim) = aba switch
+            {
+                AbaDoPainel.Hoje => (hoje, hoje),
+                AbaDoPainel.Trinta => (hoje, hoje.AddDays(29)),
+                _ => (b.InicioDoMes, b.InicioDoMes.AddMonths(1).AddDays(-1))
+            };
+            var dias = new List<DiaDoGrafico>();
+            decimal ra = 0, pa = 0;
+            for (var d = ini; d <= fim; d = d.AddDays(1))
+            {
+                var previsto = b.Titulos.Where(t => t.Vencimento == d).Sum(t => t.Valor);
+                // Fictício: até hoje entrou 80 % do previsto do dia (o "abaixo" aparece); depois de hoje, nada.
+                var recebido = d <= hoje ? Math.Round(previsto * 0.8m, 2) : 0m;
+                ra += recebido; pa += previsto;
+                dias.Add(new(d, recebido, previsto, ra, pa));
+            }
+            var ateHoje = dias.Where(x => x.Dia <= hoje).ToList();
+            var recebidoAteHoje = ateHoje.Sum(x => x.Recebido);
+            var previstoAteHoje = ateHoje.Sum(x => x.Previsto);
+            var grafico = new GraficoDoPeriodo(ini, fim, hoje >= ini && hoje <= fim ? hoje : null, dias, ra, pa, recebidoAteHoje, Math.Max(0, previstoAteHoje - recebidoAteHoje));
+            var aReceber = b.Titulos.Where(t => t.Vencimento >= ini && t.Vencimento <= fim && t.Saldo > 0).ToList();
+            var aPagar = b.Contas.Where(c => c.Vencimento >= ini && c.Vencimento <= fim && c.Situacao != SituacaoDaConta.Paga).ToList();
+            return new(aba, ini, fim, grafico, aReceber.Sum(t => t.Saldo), aReceber.Count, aPagar.Sum(c => c.Valor), aPagar.Count, 612.40m);
+        }
+    }
+
+    public async Task<SaldosDasContas> SaldosAsync(CancellationToken ct = default)
+    {
+        await Espera.Curta(ct);
+        lock (b.Trava)
+        {
+            var contas = b.ContasFinanceiras.Where(c => c.Ativa).Select(c => new SaldoDeConta(c.Id, c.Nome, c.SaldoInicial, b.Hoje.AddDays(-3))).ToList();
+            return new(contas.Sum(c => c.Saldo), contas);
+        }
+    }
+
+    public async Task<IReadOnlyList<FatiaDaOrigem>> PorOrigemAsync(CancellationToken ct = default)
+    {
+        await Espera.Curta(ct);
+        lock (b.Trava)
+        {
+            var abertos = b.Titulos.Where(t => t.Saldo > 0).ToList();
+            var fatias = new List<FatiaDaOrigem>();
+            var part = abertos.Where(t => t.Origem == OrigemDoTitulo.Particular).ToList();
+            if (part.Count > 0) fatias.Add(new("Particular", TipoDaOrigem.Particular, part.Sum(t => t.Saldo), part.Any(t => t.Situacao == SituacaoDoTitulo.Vencido), null));
+            fatias.AddRange(abertos.Where(t => t.Origem == OrigemDoTitulo.Convenio).GroupBy(t => t.Devedor)
+                .Select(g => new FatiaDaOrigem(g.Key, TipoDaOrigem.Convenio, g.Sum(t => t.Saldo), g.Any(t => t.Situacao == SituacaoDoTitulo.Vencido), null)));
+            fatias = fatias.OrderByDescending(f => f.Valor).ToList();
+            var outras = abertos.Where(t => t.Origem is not OrigemDoTitulo.Particular and not OrigemDoTitulo.Convenio).Sum(t => t.Saldo);
+            if (outras > 0) fatias.Add(new("Outras receitas", TipoDaOrigem.Outras, outras, false, null));
+            return fatias;
+        }
+    }
+}
