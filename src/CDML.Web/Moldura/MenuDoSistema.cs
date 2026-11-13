@@ -33,6 +33,7 @@ public static class MenuDoSistema
         new("Cobrança", [new("cobranca", "Régua de cobrança", "relogio", "cobranca")]),
         new("Faturamento",
         [
+            new("faturamento", "Painel do faturamento", "painel"),
             new("faturamento/guias", "Guias", "guia", EmConstrucao: true),
             new("faturamento/lotes", "Lotes e glosas", "lote", EmConstrucao: true),
         ]),
