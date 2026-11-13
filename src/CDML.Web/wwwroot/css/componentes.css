@@ -680,9 +680,9 @@ h1[tabindex="-1"]:focus { outline: none; }
 .trilha-viva .sub::before { content: ""; position: absolute; left: calc(-1 * var(--esp-16)); width: var(--esp-8); height: var(--esp-8); translate: -50% 0; border-radius: var(--raio-pilula); background: var(--cor-acao); box-shadow: 0 0 0 var(--traco-2) var(--cor-superficie); }
 .trilha-viva .sub__rot { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: var(--espacamento-rotulo); }
 .trilha-viva .sub__det { font-variant-numeric: var(--numeros); color: var(--cor-texto); font-weight: var(--peso-medio); white-space: nowrap; }
-=======
 /* ================= v5 "Painel vivo" · Painel ================= */
-.painel-cab { display: flex; align-items: center; justify-content: space-between; gap: var(--esp-16); flex-wrap: wrap; }
+.painel-cab { display: flex; align-items: center; justify-content: space-between; gap: var(--esp-16); flex-wrap: nowrap; }
+.painel-cab > * { flex: none; flex-wrap: nowrap; }
 .painel-cab h1 { font: var(--tipo-titulo-tela); letter-spacing: var(--espacamento-titulo); }
 .chip-data { display: inline-flex; align-items: center; gap: var(--esp-4); height: var(--controle-32); padding: 0 var(--esp-16); border-radius: var(--raio-chip); background: var(--cor-superficie); box-shadow: var(--sombra-cartao); font: var(--tipo-rotulo); }
 .painel-grade { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--esp-24); align-items: stretch; }
@@ -876,6 +876,11 @@ h1[tabindex="-1"]:focus { outline: none; }
 :focus:not(:focus-visible) { outline: none; }
 
 /* Filtro em lista (ex.: a conta da Conciliação): cabe o nome da conta; se não couber, reticências e o nome inteiro no title. */
-select.filtro--lista { display: inline-block; min-width: var(--larg-240); max-width: var(--larg-400); overflow: hidden; text-overflow: ellipsis; }
+select.filtro--lista { display: inline-block; width: var(--larg-320); max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .estado-v5__variacao { color: var(--cor-entrou-texto); font-weight: var(--peso-forte); }
 .estado-v5__variacao--negativa { color: var(--cor-vencido-texto); }
+/* A linha com um pop-out aberto (recebimento, iniciais) fica acima das vizinhas: o "sobe 2 px" do hover cria contexto de empilhamento. */
+.linha-v5:has(.popout), .linha-v5--recebendo { z-index: var(--z-popout); }
+@media (max-width: 1151px) {
+  .painel-cab { flex-wrap: wrap; }
+}

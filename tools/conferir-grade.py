@@ -73,6 +73,10 @@ def rel(p):
 
 
 def conferir_css(texto, onde):
+    # Marcador de conflito que sobrou de um merge: o navegador junta a linha seguinte num seletor inválido e descarta a regra.
+    for n, linha in enumerate(texto.splitlines(), 1):
+        if re.match(r"^(<<<<<<<|=======|>>>>>>>)( |$)", linha):
+            defeitos.append(f"{onde}:{n}: marcador de conflito de merge: {linha.strip()[:20]}")
     for n, linha in enumerate(sem_comentario(texto).splitlines(), 1):
         if linha.strip().startswith("@media"):
             for m in MEDIDA.finditer(linha):
