@@ -36,7 +36,9 @@ public class FaturamentoNoBancoTests
 
     private static DadosDaGuia Dados(Cenario c, TipoDeGuia tipo, DateOnly atendimento, string? autorizacao, params (string Codigo, int Qtd)[] itens) =>
         new(tipo, c.Convenio, c.Paciente, "Paciente Teste Convênio", "0001234500", new DateOnly(2027, 6, 30), atendimento, Medica, autorizacao,
-            autorizacao is null ? null : new DateOnly(2026, 12, 31), itens.Select(i => (i.Codigo, (string?)null, i.Qtd)).ToList(), null);
+            autorizacao is null ? null : new DateOnly(2026, 12, 31), itens.Select(i => (i.Codigo, (string?)null, i.Qtd)).ToList(), null,
+            tipo == TipoDeGuia.Consulta ? TipoDeConsulta.Primeira : null, tipo == TipoDeGuia.SpSadt ? TipoDeAtendimento.Exame : null,
+            autorizacao is null ? null : new DateOnly(2026, 11, 1));
 
     [FatoComBanco]
     public async Task Ciclo_completo_conferencia_baixa_em_lote_recebivel_por_competencia_e_retorno()
@@ -189,5 +191,29 @@ public class FaturamentoNoBancoTests
         campos[PermissoesDoFaturamento.Baixar].Should().Be(PerfilDePartida.Faturamento);
         campos[PermissoesDoFaturamento.Configurar].Should().Be(PerfilDePartida.Nenhum);
         campos[PermissoesDoFaturamento.AprovarPerda].Should().Be(PerfilDePartida.Nenhum);
+    }
+
+    [FatoComBanco]
+    public async Task Tiss_cadastro_do_convenio_e_autorizacao_completada_na_baixa_com_o_que_o_portal_mostrou()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        (await a.Servico<IServicoDeConvenios>().AlterarAsync(c.Convenio, new DadosDoConvenioDeFaturamento(c.ContraparteDoConvenio, "123456", await a.CategoriaAsync("1.03"), 10, 30,
+            ExigenciaDeAutorizacao.SoNosProcedimentos, [Exame], "4.03.00", 30, "CLI-0001"))).Sucesso.Should().BeTrue();
+        var convenio = (await a.Servico<IConsultasDoFaturamento>().ObterConvenioAsync(c.Convenio))!;
+        (convenio.Convenio.VersaoTiss, convenio.Convenio.PrazoDeRecursoEmDias, convenio.Convenio.CodigoDaClinicaNaOperadora).Should().Be(("4.03.00", 30, "CLI-0001"));
+        convenio.Tabela.Should().OnlyContain(l => l.CodigoTabela == "22");
+
+        var guia = (await a.Servico<IServicoDeGuias>().CriarAsync(Dados(c, TipoDeGuia.SpSadt, new DateOnly(2026, 11, 6), "SENHA-1", (Exame, 1)))).Valor;
+        (await a.Servico<IServicoDeGuias>().MarcarProntaAsync(guia)).Sucesso.Should().BeTrue();
+        (await a.Servico<IServicoDeGuias>().BaixarAsync(new LoteDeBaixa(new DateOnly(2026, 11, 12),
+            [new BaixaDeGuia(guia, "OPER-77", "SENHA-2", new DateOnly(2026, 11, 2), new DateOnly(2027, 1, 31))]))).Sucesso.Should().BeTrue();
+
+        var d = (await a.Servico<IConsultasDoFaturamento>().ObterGuiaAsync(guia))!;
+        d.NumeroNoPortal.Should().Be("OPER-77", "é o numeroGuiaOperadora");
+        (d.SenhaDaAutorizacao, d.DataDaAutorizacao, d.ValidadeDaSenha).Should().Be(("SENHA-2", new DateOnly(2026, 11, 2), new DateOnly(2027, 1, 31)));
+        (d.TipoDeAtendimento, d.IndicacaoDeAcidente, d.RegimeDeAtendimento, d.CaraterDoAtendimento, d.AtendimentoRecemNato)
+            .Should().Be((TipoDeAtendimento.Exame, IndicacaoDeAcidente.NaoAcidente, RegimeDeAtendimento.Ambulatorial, CaraterDoAtendimento.Eletivo, false));
+        d.Itens.Single().CodigoTabela.Should().Be("22");
     }
 }

@@ -14,6 +14,8 @@ internal sealed class MapeamentoDoConvenioDeFaturamento : IEntityTypeConfigurati
         b.HasKey(c => c.Id);
         b.Property(c => c.RegistroAns).HasMaxLength(6).IsRequired();
         b.Property(c => c.ProcedimentosQueExigemAutorizacao).IsRequired();
+        b.Property(c => c.VersaoTiss).HasMaxLength(7).IsRequired();
+        b.Property(c => c.CodigoDaClinicaNaOperadora).HasMaxLength(14);
         b.HasOne<Contraparte>().WithMany().HasForeignKey(c => c.ContraparteId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<Categoria>().WithMany().HasForeignKey(c => c.CategoriaDeReceitaId).OnDelete(DeleteBehavior.Restrict);
 
@@ -31,7 +33,8 @@ internal sealed class MapeamentoDoPrecoDeProcedimento : IEntityTypeConfiguration
         b.ToTable("PrecosDeProcedimento");
         b.HasKey(p => p.Id);
         b.Property(p => p.CodigoTuss).HasMaxLength(10).IsRequired();
-        b.Property(p => p.Descricao).HasMaxLength(300).IsRequired();
+        b.Property(p => p.CodigoTabela).HasMaxLength(2).IsRequired();
+        b.Property(p => p.Descricao).HasMaxLength(150).IsRequired();
         b.Property(p => p.CriadoPorNome).HasMaxLength(200).IsRequired();
         b.HasOne<ConvenioDeFaturamento>().WithMany().HasForeignKey(p => p.ConvenioId).OnDelete(DeleteBehavior.Restrict);
 
@@ -50,15 +53,16 @@ internal sealed class MapeamentoDaGuia : IEntityTypeConfiguration<Guia>
         b.HasKey(g => g.Id);
         b.Ignore(g => g.Profissional);
         b.Property(g => g.PacienteNome).HasMaxLength(200).IsRequired();
-        b.Property(g => g.Carteirinha).HasMaxLength(40);
+        b.Property(g => g.Carteirinha).HasMaxLength(20);
         b.Property(g => g.ProfissionalNome).HasMaxLength(200).IsRequired();
         b.Property(g => g.Conselho).HasMaxLength(20).IsRequired();
-        b.Property(g => g.NumeroNoConselho).HasMaxLength(20).IsRequired();
+        b.Property(g => g.NumeroNoConselho).HasMaxLength(15).IsRequired();
         b.Property(g => g.UfDoConselho).HasMaxLength(2).IsRequired();
         b.Property(g => g.Cbo).HasMaxLength(10).IsRequired();
-        b.Property(g => g.NumeroDaAutorizacao).HasMaxLength(40);
-        b.Property(g => g.Observacao).HasMaxLength(1000);
-        b.Property(g => g.NumeroNoPortal).HasMaxLength(40);
+        b.Property(g => g.SenhaDaAutorizacao).HasMaxLength(20);
+        b.Property(g => g.IndicacaoClinica).HasMaxLength(500);
+        b.Property(g => g.Observacao).HasMaxLength(500);
+        b.Property(g => g.NumeroNoPortal).HasMaxLength(20);
         b.Property(g => g.BaixadaPorNome).HasMaxLength(200);
         b.Property(g => g.MotivoDaGlosa).HasMaxLength(500);
         b.Property(g => g.MotivoDaPerda).HasMaxLength(500);
@@ -72,7 +76,8 @@ internal sealed class MapeamentoDaGuia : IEntityTypeConfiguration<Guia>
             i.HasKey(x => x.Id);
             i.Property(x => x.Id).UseIdentityAlwaysColumn();
             i.Property(x => x.CodigoTuss).HasMaxLength(10).IsRequired();
-            i.Property(x => x.Descricao).HasMaxLength(300).IsRequired();
+            i.Property(x => x.CodigoTabela).HasMaxLength(2).IsRequired();
+            i.Property(x => x.Descricao).HasMaxLength(150).IsRequired();
             i.Property(x => x.ValorUnitario).HasPrecision(14, 2);
         });
         b.Navigation(g => g.Itens).UsePropertyAccessMode(PropertyAccessMode.Field);

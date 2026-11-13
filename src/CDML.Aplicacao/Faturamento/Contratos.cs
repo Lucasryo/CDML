@@ -13,10 +13,13 @@ public sealed record DadosDoConvenioDeFaturamento(
     int PrazoDeEnvioEmDias = ConvenioDeFaturamento.PrazoPadraoEmDias,
     int PrazoDePagamentoEmDias = ConvenioDeFaturamento.PrazoPadraoEmDias,
     ExigenciaDeAutorizacao ExigeAutorizacao = ExigenciaDeAutorizacao.Nunca,
-    IReadOnlyList<string>? ProcedimentosQueExigemAutorizacao = null);
+    IReadOnlyList<string>? ProcedimentosQueExigemAutorizacao = null,
+    string? VersaoTiss = null,
+    int? PrazoDeRecursoEmDias = null,
+    string? CodigoDaClinicaNaOperadora = null);
 
 /// <summary>Preço novo na tabela. Se já houver preço do mesmo código, o anterior termina no dia antes de <paramref name="VigenteDe"/>.</summary>
-public sealed record NovoPreco(Guid ConvenioId, string CodigoTuss, string Descricao, decimal Valor, DateOnly VigenteDe);
+public sealed record NovoPreco(Guid ConvenioId, string CodigoTuss, string Descricao, decimal Valor, DateOnly VigenteDe, string CodigoTabela = TabelasTiss.TabelaDeProcedimentos);
 
 public interface IServicoDeConvenios
 {
@@ -50,7 +53,8 @@ public sealed record ConferenciaDaGuia(Guid GuiaId, decimal Valor, IReadOnlyList
     public bool PodeFicarPronta => Pendencias.Count == 0;
 }
 
-public sealed record BaixaDeGuia(Guid GuiaId, string NumeroNoPortal);
+/// <summary>Uma guia do lote: o número do portal (numeroGuiaOperadora) e, se o portal mostrou, a senha e as datas da autorização.</summary>
+public sealed record BaixaDeGuia(Guid GuiaId, string NumeroNoPortal, string? SenhaDaAutorizacao = null, DateOnly? DataDaAutorizacao = null, DateOnly? ValidadeDaSenha = null);
 
 /// <summary>Baixa em lote: todas as guias com a mesma data; grava inteiro ou não grava.</summary>
 public sealed record LoteDeBaixa(DateOnly Data, IReadOnlyList<BaixaDeGuia> Guias);
@@ -99,7 +103,7 @@ public sealed record FiltroDeGuias(
     int Pagina = 1,
     int TamanhoDaPagina = 25);
 
-/// <summary>Uma linha da lista de guias.</summary>
+/// <summary>Uma linha da lista de guias. <see cref="Numero"/> é o numeroGuiaPrestador; <see cref="NumeroNoPortal"/>, o numeroGuiaOperadora.</summary>
 /// <param name="DiasSemBaixa">Rascunho ou pronta: dias desde o atendimento ("há N dias sem baixa"); nulo depois da baixa.</param>
 /// <param name="PrazoDeEnvio">Último dia para baixar no portal (atendimento + prazo de envio do convênio).</param>
 public sealed record LinhaDaGuia(
@@ -122,7 +126,7 @@ public sealed record LinhaDaGuia(
 
 public sealed record ListaDeGuias(Pagina<LinhaDaGuia> Pagina, decimal ValorDoFiltro);
 
-public sealed record ItemNaGuia(string CodigoTuss, string Descricao, int Quantidade, decimal? ValorUnitario, decimal Valor);
+public sealed record ItemNaGuia(string CodigoTuss, string CodigoTabela, string Descricao, int Quantidade, decimal? ValorUnitario, decimal Valor);
 
 public sealed record DetalheDaGuia(
     Guid GuiaId,
@@ -137,8 +141,16 @@ public sealed record DetalheDaGuia(
     DateOnly DataDoAtendimento,
     DateOnly Competencia,
     ProfissionalDaGuia Profissional,
-    string? NumeroDaAutorizacao,
-    DateOnly? ValidadeDaAutorizacao,
+    string? SenhaDaAutorizacao,
+    DateOnly? DataDaAutorizacao,
+    DateOnly? ValidadeDaSenha,
+    TipoDeConsulta? TipoDeConsulta,
+    TipoDeAtendimento? TipoDeAtendimento,
+    bool AtendimentoRecemNato,
+    IndicacaoDeAcidente IndicacaoDeAcidente,
+    RegimeDeAtendimento RegimeDeAtendimento,
+    CaraterDoAtendimento CaraterDoAtendimento,
+    string? IndicacaoClinica,
     string? Observacao,
     IReadOnlyList<ItemNaGuia> Itens,
     decimal Valor,
@@ -162,6 +174,9 @@ public sealed record ItemDeConvenio(
     Guid ContraparteId,
     string Nome,
     string RegistroAns,
+    string VersaoTiss,
+    int? PrazoDeRecursoEmDias,
+    string? CodigoDaClinicaNaOperadora,
     SituacaoDoConvenio Situacao,
     DateOnly? EncerradoEm,
     int PrazoDeEnvioEmDias,
@@ -175,7 +190,7 @@ public sealed record ItemDeConvenio(
 
 /// <summary>Uma linha da tabela de preço (vigentes e histórico).</summary>
 /// <param name="Usado">Alguma guia usou este preço (então não se exclui; encerra-se).</param>
-public sealed record LinhaDaTabela(Guid PrecoId, string CodigoTuss, string Descricao, decimal Valor, DateOnly VigenteDe, DateOnly? VigenteAte, bool VigenteHoje, bool Usado);
+public sealed record LinhaDaTabela(Guid PrecoId, string CodigoTuss, string CodigoTabela, string Descricao, decimal Valor, DateOnly VigenteDe, DateOnly? VigenteAte, bool VigenteHoje, bool Usado);
 
 public sealed record DetalheDoConvenio(ItemDeConvenio Convenio, IReadOnlyList<LinhaDaTabela> Tabela);
 

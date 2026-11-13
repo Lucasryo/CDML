@@ -50,6 +50,9 @@ public sealed class ItemDaGuia
 
     public string CodigoTuss { get; private set; }
 
+    /// <summary>Tabela de referência TISS do código (tabela 87; 22 = procedimentos). Vem da tabela de preço.</summary>
+    public string CodigoTabela { get; private set; } = TabelasTiss.TabelaDeProcedimentos;
+
     public string Descricao { get; private set; }
 
     public int Quantidade { get; private set; }
@@ -71,12 +74,18 @@ public sealed class ItemDaGuia
             throw new RegraVioladaException("A quantidade de cada procedimento vai de 1 a 999.", "itens");
         }
 
-        return new ItemDaGuia { CodigoTuss = c, Descricao = (descricao ?? string.Empty).Trim(), Quantidade = quantidade };
+        var d = (descricao ?? string.Empty).Trim();
+        return new ItemDaGuia { CodigoTuss = c, Descricao = d.Length > 150 ? d[..150] : d, Quantidade = quantidade };
     }
 
-    internal void DefinirPreco(decimal? valorUnitario, string? descricaoDaTabela)
+    internal void DefinirPreco(decimal? valorUnitario, string? descricaoDaTabela, string? codigoTabela)
     {
         ValorUnitario = valorUnitario;
+        if (!string.IsNullOrWhiteSpace(codigoTabela))
+        {
+            CodigoTabela = codigoTabela;
+        }
+
         if (string.IsNullOrWhiteSpace(Descricao) && !string.IsNullOrWhiteSpace(descricaoDaTabela))
         {
             Descricao = descricaoDaTabela.Trim();
@@ -84,7 +93,16 @@ public sealed class ItemDaGuia
     }
 }
 
-/// <summary>Os dados de uma guia que a pessoa preenche (rascunho).</summary>
+/// <summary>
+/// Os dados de uma guia que a pessoa preenche (rascunho), com os campos TISS 4.03.00
+/// (docs/faturamento/tiss.md, seção 2). Os que têm padrão vêm preenchidos e só mudam na exceção.
+/// </summary>
+/// <param name="SenhaDaAutorizacao">Senha da autorização (dadosAutorizacao/senha), copiada do portal.</param>
+/// <param name="ValidadeDaSenha">dadosAutorizacao/dataValidadeSenha.</param>
+/// <param name="TipoDeConsulta">Obrigatório na consulta (primeira ou retorno); na SP/SADT, só se o tipo de atendimento for consulta.</param>
+/// <param name="TipoDeAtendimento">Obrigatório na SP/SADT (tabela 50; exame é 23).</param>
+/// <param name="DataDaAutorizacao">dadosAutorizacao/dataAutorizacao, quando houve autorização.</param>
+/// <param name="IndicacaoClinica">SP/SADT: obrigatória em pequena cirurgia, terapia e procedimento com diretriz.</param>
 public sealed record DadosDaGuia(
     TipoDeGuia Tipo,
     Guid ConvenioId,
@@ -94,10 +112,18 @@ public sealed record DadosDaGuia(
     DateOnly? ValidadeDaCarteirinha,
     DateOnly DataDoAtendimento,
     ProfissionalDaGuia Profissional,
-    string? NumeroDaAutorizacao,
-    DateOnly? ValidadeDaAutorizacao,
+    string? SenhaDaAutorizacao,
+    DateOnly? ValidadeDaSenha,
     IReadOnlyList<(string CodigoTuss, string? Descricao, int Quantidade)> Itens,
-    string? Observacao);
+    string? Observacao,
+    TipoDeConsulta? TipoDeConsulta = null,
+    TipoDeAtendimento? TipoDeAtendimento = null,
+    DateOnly? DataDaAutorizacao = null,
+    bool AtendimentoRecemNato = false,
+    IndicacaoDeAcidente IndicacaoDeAcidente = IndicacaoDeAcidente.NaoAcidente,
+    RegimeDeAtendimento RegimeDeAtendimento = RegimeDeAtendimento.Ambulatorial,
+    CaraterDoAtendimento CaraterDoAtendimento = CaraterDoAtendimento.Eletivo,
+    string? IndicacaoClinica = null);
 
 /// <summary>
 /// A guia de um atendimento por convênio. Numerada pelo sistema; baixada à mão no portal da
@@ -121,7 +147,7 @@ public sealed class Guia
 
     public Guid Id { get; private set; }
 
-    /// <summary>Número interno sequencial, único.</summary>
+    /// <summary>Número interno sequencial, único: é o numeroGuiaPrestador do TISS.</summary>
     public long Numero { get; private set; }
 
     public TipoDeGuia Tipo { get; private set; }
@@ -153,16 +179,38 @@ public sealed class Guia
 
     public Guid? ProfissionalId { get; private set; }
 
-    public string? NumeroDaAutorizacao { get; private set; }
+    /// <summary>dadosAutorizacao/senha (do portal).</summary>
+    public string? SenhaDaAutorizacao { get; private set; }
 
-    public DateOnly? ValidadeDaAutorizacao { get; private set; }
+    /// <summary>dadosAutorizacao/dataValidadeSenha.</summary>
+    public DateOnly? ValidadeDaSenha { get; private set; }
 
+    /// <summary>dadosAutorizacao/dataAutorizacao.</summary>
+    public DateOnly? DataDaAutorizacao { get; private set; }
+
+    public TipoDeConsulta? TipoDeConsulta { get; private set; }
+
+    public TipoDeAtendimento? TipoDeAtendimento { get; private set; }
+
+    /// <summary>atendimentoRN: recém-nato atendido no contrato do responsável.</summary>
+    public bool AtendimentoRecemNato { get; private set; }
+
+    public IndicacaoDeAcidente IndicacaoDeAcidente { get; private set; }
+
+    public RegimeDeAtendimento RegimeDeAtendimento { get; private set; }
+
+    public CaraterDoAtendimento CaraterDoAtendimento { get; private set; }
+
+    public string? IndicacaoClinica { get; private set; }
+
+    /// <summary>Até 500 caracteres (TISS).</summary>
     public string? Observacao { get; private set; }
 
     public IReadOnlyList<ItemDaGuia> Itens => _itens;
 
     public SituacaoDaGuia Situacao { get; private set; }
 
+    /// <summary>O número que o portal da operadora gerou: numeroGuiaOperadora no TISS (até 20).</summary>
     public string? NumeroNoPortal { get; private set; }
 
     public DateOnly? BaixadaEm { get; private set; }
@@ -225,7 +273,7 @@ public sealed class Guia
     }
 
     /// <summary>Copia os preços da tabela para os itens (valor unitário nulo quando o código não tem preço vigente).</summary>
-    public void AplicarPrecos(Func<string, (decimal Valor, string Descricao)?> precoVigente)
+    public void AplicarPrecos(Func<string, (decimal Valor, string Descricao, string CodigoTabela)?> precoVigente)
     {
         ArgumentNullException.ThrowIfNull(precoVigente);
         if (Situacao is not (SituacaoDaGuia.Rascunho or SituacaoDaGuia.Pronta))
@@ -236,7 +284,7 @@ public sealed class Guia
         foreach (var item in _itens)
         {
             var preco = precoVigente(item.CodigoTuss);
-            item.DefinirPreco(preco?.Valor, preco?.Descricao);
+            item.DefinirPreco(preco?.Valor, preco?.Descricao, preco?.CodigoTabela);
         }
     }
 
@@ -255,6 +303,18 @@ public sealed class Guia
         }
 
         Situacao = SituacaoDaGuia.Pronta;
+    }
+
+    /// <summary>Completa a autorização com o que o portal mostrou (senha e datas). Nulo mantém o que já havia.</summary>
+    public void CompletarAutorizacao(string? senha, DateOnly? dataDaAutorizacao, DateOnly? validadeDaSenha)
+    {
+        if (senha is not null)
+        {
+            SenhaDaAutorizacao = Limitar(senha, 20, "senha");
+        }
+
+        DataDaAutorizacao = dataDaAutorizacao ?? DataDaAutorizacao;
+        ValidadeDaSenha = validadeDaSenha ?? ValidadeDaSenha;
     }
 
     public void Baixar(string numeroNoPortal, DateOnly data, Autor autor)
@@ -374,12 +434,28 @@ public sealed class Guia
             throw new RegraVioladaException($"Informe o número que o portal da operadora gerou para a guia {guia}.", "numeroNoPortal");
         }
 
-        if (limpo.Length > 40)
+        if (limpo.Length > 20)
         {
-            throw new RegraVioladaException("O número do portal passa de 40 caracteres: confira.", "numeroNoPortal");
+            throw new RegraVioladaException("O número do portal passa de 20 caracteres (limite do TISS): confira.", "numeroNoPortal");
         }
 
         return limpo;
+    }
+
+    private static string? Limitar(string? texto, int maximo, string campo)
+    {
+        if (string.IsNullOrWhiteSpace(texto))
+        {
+            return null;
+        }
+
+        var t = texto.Trim();
+        if (t.Length > maximo)
+        {
+            throw new RegraVioladaException($"Passa de {maximo} caracteres (limite do TISS): confira.", campo);
+        }
+
+        return t;
     }
 
     private void AplicarDados(DadosDaGuia d)
@@ -405,7 +481,7 @@ public sealed class Guia
         ConvenioId = d.ConvenioId;
         PacienteId = d.PacienteId;
         PacienteNome = d.PacienteNome.Trim();
-        Carteirinha = string.IsNullOrWhiteSpace(d.Carteirinha) ? null : d.Carteirinha.Trim();
+        Carteirinha = Limitar(d.Carteirinha, 20, "carteirinha");
         ValidadeDaCarteirinha = d.ValidadeDaCarteirinha;
         DataDoAtendimento = d.DataDoAtendimento;
         Competencia = new DateOnly(d.DataDoAtendimento.Year, d.DataDoAtendimento.Month, 1);
@@ -415,9 +491,17 @@ public sealed class Guia
         UfDoConselho = (d.Profissional.UfDoConselho ?? string.Empty).Trim().ToUpperInvariant();
         Cbo = (d.Profissional.Cbo ?? string.Empty).Trim();
         ProfissionalId = d.Profissional.ContraparteId;
-        NumeroDaAutorizacao = string.IsNullOrWhiteSpace(d.NumeroDaAutorizacao) ? null : d.NumeroDaAutorizacao.Trim();
-        ValidadeDaAutorizacao = d.ValidadeDaAutorizacao;
-        Observacao = string.IsNullOrWhiteSpace(d.Observacao) ? null : d.Observacao.Trim();
+        SenhaDaAutorizacao = Limitar(d.SenhaDaAutorizacao, 20, "senha");
+        ValidadeDaSenha = d.ValidadeDaSenha;
+        DataDaAutorizacao = d.DataDaAutorizacao;
+        TipoDeConsulta = d.TipoDeConsulta;
+        TipoDeAtendimento = d.Tipo == TipoDeGuia.SpSadt ? d.TipoDeAtendimento : null;
+        AtendimentoRecemNato = d.AtendimentoRecemNato;
+        IndicacaoDeAcidente = d.IndicacaoDeAcidente;
+        RegimeDeAtendimento = d.RegimeDeAtendimento;
+        CaraterDoAtendimento = d.CaraterDoAtendimento;
+        IndicacaoClinica = Limitar(d.IndicacaoClinica, 500, "indicacaoClinica");
+        Observacao = Limitar(d.Observacao, 500, "observacao");
         _itens.Clear();
         _itens.AddRange(d.Itens.Select(i => ItemDaGuia.Novo(i.CodigoTuss, i.Descricao ?? string.Empty, i.Quantidade)));
     }
