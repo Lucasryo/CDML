@@ -4,6 +4,8 @@
 @inject IPainelFinanceiro Servico
 @inject IPainelVivo Vivo
 @inject IContasAReceber Receber
+@inject IConciliacao Conciliacao
+@inject Notificacoes Notificacoes
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject IJSRuntime JS
 @inject ILogger<Painel> Log
@@ -212,10 +214,12 @@
                             <span class="hoje-v5__texto"><span class="forte">@pe.Texto</span><span class="t-12 suave">@pe.Rotulo</span></span>
                             @if (pe.Valor is { } v) {<span class="hoje-v5__valor"><Valor Quantia="v" Tamanho="medio" /></span>} else {<span></span>}
                             <Botao Tipo="@(k == 0 ? "principal" : "secundario")" Compacto="true" Href="@pe.Href">@pe.Acao</Botao>
-                            @if (conciliar)
+                            @if (conciliar && _conciliacao is { } pc)
                             {
-                                @* Lugar da Trilha viva da conciliação de hoje (Trilha.razor, branch etapa1/trilha-viva): ligada na integração. *@
-                                <div class="trilha-lugar" data-trilha-lugar="conciliacao" aria-hidden="true"></div>
+                                @* A Trilha viva da conciliação de hoje: estado do mesmo tradutor da tela de Conciliação (a regra mora lá). *@
+                                <div class="trilha-lugar" data-trilha-lugar="conciliacao">
+                                    <Trilha Estado="TrilhaDaConciliacao(pc)" AoAgir="AgirNaTrilhaAsync" AoAbrir="e => _trilhaAberta = e" AoFechar="() => _trilhaAberta = null" />
+                                </div>
                             }
                         </li>
                     }
@@ -240,6 +244,13 @@
     private string? _aberto;
     private ElementReference _recorte, _selo;
     private bool _animou;
+
+    // ---------- Trilha viva da conciliação de hoje ----------
+    private PainelDaConciliacao? _conciliacao;
+    private bool _confirmando;
+    private string? _falhaAoConfirmar, _trilhaAberta, _anuncio;
+    private EstadoTrilha? _trilha;
+    private object? _chaveDaTrilha;
 
     [Inject] private NavigationManager Navegacao { get; set; } = null!;
 
@@ -266,6 +277,7 @@
         {
             _periodo = await Vivo.PeriodoAsync(_aba);
             _origens = await Vivo.PorOrigemAsync();
+            if (_leitura.Dado!.Pendencias.Any(pe => pe.Href.StartsWith("conciliacao", StringComparison.Ordinal))) await LerConciliacaoAsync();
         }
 #pragma warning disable CA1031 // o herói e a rosca que falham ficam vazios; o resto do painel continua
         catch (Exception ex) { Log.LogError(ex, "Painel: leituras do Painel vivo falharam"); _origens ??= []; }
@@ -361,6 +373,46 @@
     }
 
     private void Nav(string href) => Navegacao.NavigateTo(href);
+
+    /// <summary>A primeira conta com linhas a resolver (sugeridas ou sem par) é a conciliação de hoje.</summary>
+    private async Task LerConciliacaoAsync()
+    {
+        foreach (var conta in await Conciliacao.ContasAsync())
+        {
+            if (await Conciliacao.LerAsync(conta.Id) is { } p && p.Sugeridas + p.SemPar > 0) { _conciliacao = p; return; }
+        }
+        _conciliacao = null;
+    }
+
+    /// <summary>Objeto novo só quando o que a trilha mostra muda (o componente compara por referência).</summary>
+    private EstadoTrilha TrilhaDaConciliacao(PainelDaConciliacao p)
+    {
+        var chave = ((object)p, _confirmando, _falhaAoConfirmar, _trilhaAberta, _anuncio);
+        if (_trilha is null || !Equals(chave, _chaveDaTrilha))
+        {
+            _chaveDaTrilha = chave;
+            _trilha = Ligacoes.TrilhaDaConciliacao.Montar(new(p.NomeDaConta, null, false, null, p, _confirmando, _falhaAoConfirmar, _trilhaAberta, _anuncio));
+        }
+        return _trilha;
+    }
+
+    private async Task AgirNaTrilhaAsync(AcaoNaTrilha a)
+    {
+        if (_conciliacao is not { } p) return;
+        if (a.Acao == Ligacoes.TrilhaDaConciliacao.VerSemPar) { Nav("conciliacao"); return; }
+        if (a.Acao is not (Ligacoes.TrilhaDaConciliacao.ConfirmarSugeridas or Ligacoes.TrilhaDaConciliacao.TentarDeNovo)) return;
+        _confirmando = true; _falhaAoConfirmar = null; _anuncio = null;
+        StateHasChanged();
+        var r = await Conciliacao.ConfirmarSugeridasAsync(p.ContaFinanceiraId);
+        _confirmando = false;
+        if (r.Ok)
+        {
+            _anuncio = r.Mensagem;
+            Notificacoes.Sucesso(r.Mensagem);
+            _conciliacao = await Conciliacao.LerAsync(p.ContaFinanceiraId) ?? p;
+        }
+        else _falhaAoConfirmar = r.Mensagem;
+    }
 
     private static string HrefDaFatia(FatiaDaOrigem o) => o.Tipo switch
     {

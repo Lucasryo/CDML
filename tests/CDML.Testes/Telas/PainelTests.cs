@@ -66,6 +66,14 @@ public class PainelTests : ContextoDasTelas
     }
 
     [Fact]
+    public void A_lista_Hoje_traz_a_Trilha_viva_da_conciliacao_no_lugar_do_marcador()
+    {
+        var tela = RenderComponent<Painel>();
+        Esperar(tela, () => tela.FindAll("[data-trilha-lugar=conciliacao] .trilha").Count == 1);
+        tela.Find("[data-trilha-lugar=conciliacao]").TextContent.Should().Contain("Importar extrato", "o estado vem do mesmo tradutor da Conciliação");
+    }
+
+    [Fact]
     public void Falha_tem_cara_de_falha_e_tentar_de_novo_le_outra_vez()
     {
         var falso = new PainelQueFalha();
