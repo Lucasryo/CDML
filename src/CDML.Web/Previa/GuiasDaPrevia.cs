@@ -38,6 +38,7 @@ public sealed class BancoDasGuiasDaPrevia
         ArgumentNullException.ThrowIfNull(relogio);
         var hoje = relogio.Hoje;
         var agora = relogio.Agora;
+        Hoje = hoje;
         var a = Convenio("Convênio Fictício A", "999981", 60, ["31601014", "20104219"], agora, new()
         {
             ["10101012"] = ("Consulta em consultório (no horário normal ou preestabelecido)", 120.00m),
@@ -126,7 +127,6 @@ public sealed class BancoDasGuiasDaPrevia
         Nova(161, TipoDeGuia.Consulta, c, sonia, "7700012345836", validade, Patricia, 0, [("10101012", 1)], SituacaoDaGuia.Rascunho);
         Nova(162, TipoDeGuia.SpSadt, c, fernanda, "7700012345601", validade, Patricia, 0, [("40304361", 1), ("40302040", 1)], SituacaoDaGuia.Rascunho);
         Nova(163, TipoDeGuia.Consulta, o, ricardo, "00019840000124011", validade, Patricia, 0, [("10101012", 1)], SituacaoDaGuia.Rascunho);
-        Hoje = hoje;
     }
 
     public DateOnly Hoje { get; }
@@ -183,6 +183,15 @@ public sealed class GuiasDaPrevia(BancoDasGuiasDaPrevia b, IRelogio relogio) : I
             IReadOnlyList<TotalPorSituacaoDaGuia> totais = Enum.GetValues<SituacaoDaGuia>()
                 .Select(s => new TotalPorSituacaoDaGuia(s, Conferencia.Rotulo(s), base_.Count(g => g.Situacao == s), base_.Where(g => g.Situacao == s).Sum(ValorDa))).ToList();
             return Task.FromResult(totais);
+        }
+    }
+
+    public Task<int> RascunhosComPendenciaAsync(FiltroDeGuias filtro, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(filtro);
+        lock (b.Trava)
+        {
+            return Task.FromResult(Filtrar(filtro with { Situacao = SituacaoDaGuia.Rascunho }).Count(g => b.Pendencias(g).Count > 0));
         }
     }
 

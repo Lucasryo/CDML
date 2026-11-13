@@ -30,6 +30,23 @@ public sealed class GuiasSobreOMotor(
     public Task<IReadOnlyList<TotalPorSituacaoDaGuia>> TotaisAsync(FiltroDeGuias filtro, CancellationToken ct = default) =>
         consultas.TotaisPorSituacaoAsync(filtro, ct);
 
+    public async Task<int> RascunhosComPendenciaAsync(FiltroDeGuias filtro, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(filtro);
+        var total = 0;
+        for (var pagina = 1; ; pagina++)
+        {
+            var lista = await consultas.ListarGuiasAsync(filtro with { Situacao = SituacaoDaGuia.Rascunho, Pagina = pagina, TamanhoDaPagina = 100 }, ct);
+            foreach (var l in lista.Pagina.Itens)
+            {
+                var c = await servico.ConferirAsync(l.GuiaId, ct);
+                if (c.Sucesso && c.Valor is { PodeFicarPronta: false }) total++;
+            }
+
+            if (pagina * 100 >= lista.Pagina.Total) return total;
+        }
+    }
+
     public async Task<ListaDeGuiasNaTela> ListarAsync(FiltroDeGuias filtro, CancellationToken ct = default)
     {
         var lista = await consultas.ListarGuiasAsync(filtro, ct);
