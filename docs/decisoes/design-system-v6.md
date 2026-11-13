@@ -4,8 +4,9 @@
 protótipo navegável, é [`docs/design-system/briefing-v6.html`](../design-system/briefing-v6.html). A especificação
 escrita está em [`docs/design-system/README.md`](../design-system/README.md).
 
-**Estado:** definido na documentação. **O código ainda está na v5.** Levar a v6 para `tokens.css`, a moldura e os
-componentes é a onda 1 de entrega, com cada tela vista em 1366 e 1024 antes de entrar, como manda o `CLAUDE.md`.
+**Estado:** tokens, fonte de título e moldura (trilho de módulos e painel) já estão no código. O desenho novo de cada
+tela e os componentes novos entram em seguida, com cada tela vista em 1366 e 1024 antes de entrar, como manda o
+`CLAUDE.md`.
 
 ## O que foi decidido
 

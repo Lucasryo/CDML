@@ -3,8 +3,10 @@
 **O design system oficial é a v6** ("branco, fio fino e um azul só"), definida pelo dono em 13/11/2026:
 [decisão](../decisoes/design-system-v6.md) e [protótipo navegável](briefing-v6.html).
 
-> **O código ainda está na v5.** As tabelas "Onde" e "Componentes" abaixo descrevem o que existe hoje em
-> `src/CDML.Web`. Levar a v6 para o código é a onda 1; até lá, tela nova já se desenha pela v6.
+> **A v6 está chegando ao código por partes.** Já aplicados em `src/CDML.Web`: os valores de token (tela branca, fio no
+> lugar de sombra, lagoa clara, brilho só no botão principal), a fonte de título (Plus Jakarta Sans, embutida) nos títulos
+> e números, e a moldura em trilho de módulos com o painel do módulo aberto. Ainda na forma da v5: o desenho de cada
+> tela (lista com detalhe, abas com contagem), o cartão em destaque novo, "O sistema notou", pop-outs e o tema escuro.
 
 ## A v6 em uma página
 
@@ -47,6 +49,7 @@ estava; alcançável pelo teclado. Ação sem volta nunca fica em pop-out: essa 
 |---|---|
 | `src/CDML.Web/wwwroot/css/tokens.css` | Primitivos (escala da regra de 8, tempos, curvas) e semânticos dos temas claro e escuro; "reduzir movimento" zera os tempos |
 | `src/CDML.Web/wwwroot/css/componentes.css` | Os componentes, uma vez cada (vindos da v2, sem as partes de documentação) |
+| `src/CDML.Web/wwwroot/fontes/plus-jakarta-sans-var.woff2` | Fonte Plus Jakarta Sans variável (títulos e números da v6), embutida. Licença SIL Open Font License 1.1 |
 | `src/CDML.Web/wwwroot/fontes/inter-var.woff2` | Fonte Inter variável, embutida (nada vem da internet). Licença SIL Open Font License 1.1 |
 | `src/CDML.Web/Design/` | Os componentes Blazor (abaixo) e as regras de desenho puras (`Formato`, `Graficos`), com teste |
 | `src/CDML.Web/Moldura/` | Menu lateral, comando Ctrl K, página "em construção", preferência de tema |

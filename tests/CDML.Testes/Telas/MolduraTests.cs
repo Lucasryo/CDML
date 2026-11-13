@@ -13,18 +13,36 @@ public class MolduraTests : ContextoDasTelas
     private IRenderedComponent<MainLayout> Moldura() => RenderComponent<MainLayout>(p => p.Add(x => x.Body, (RenderFragment)(b => b.AddMarkupContent(0, "<h1>Conteúdo</h1>"))));
 
     [Fact]
-    public void Menu_tem_os_grupos_da_v2_com_o_financeiro_antes_do_faturamento()
+    public void Trilho_tem_os_modulos_da_v6_e_o_painel_mostra_so_o_modulo_aberto()
     {
+        Services.GetRequiredService<NavigationManager>().NavigateTo("receber");
         var m = Moldura();
 
-        m.FindAll(".nav__titulo").Select(t => t.TextContent).Should().Equal("Principal", "Financeiro", "Cobrança", "Faturamento", "Configuração");
-        m.FindAll(".nav__item > span:first-of-type").Select(i => i.TextContent.Trim()).Should().Contain(["Contas a receber", "Contas a pagar", "Contas recorrentes", "Caixa do dia", "Conciliação", "Previsão de caixa", "Régua de cobrança", "Guias"]);
-        var marca = m.Find(".nav__marca .logotipo");
+        m.FindAll(".trilho__item > span:last-child").Select(t => t.TextContent).Should().Equal("Início", "Faturamento", "Financeiro", "Particular", "Cadastros");
+        m.Find(".trilho__item[aria-current=true]").TextContent.Should().Contain("Financeiro");
+        m.FindAll(".nav__titulo").Select(t => t.TextContent).Should().Equal("Dinheiro da clínica");
+        m.FindAll(".nav__item > span:first-of-type").Select(i => i.TextContent.Trim())
+            .Should().Equal("Contas a receber", "Contas a pagar", "Contas recorrentes", "Conciliação", "Previsão de caixa", "Fluxo e resultado", "Repasses", "Fechamento do mês");
+        MenuDoSistema.Todos.Select(i => i.Rotulo).Should().Contain(["Caixa do dia", "Régua de cobrança", "Guias", "Painel"], "nenhuma tela some do menu: só muda de módulo");
+        var marca = m.Find(".trilho__marca .logotipo");
         marca.GetAttribute("aria-label").Should().Be("Centro Médico Lagomar");
         var desenho = marca.QuerySelector("svg")!.InnerHtml;
         desenho.Should().Contain("currentColor", "a cor vem de --cor-logo: grafite no claro, claro no escuro");
         desenho.Should().NotContain("fill=\"#000000\"", "nenhuma parte do desenho fica com cor fixa (só a máscara usa preto e branco)");
         m.Markup.Should().NotContain("Clínica CDML");
+    }
+
+    [Fact]
+    public void Trilho_avisa_o_modulo_que_tem_pendencia_e_leva_ao_primeiro_item_dele()
+    {
+        var m = Moldura();
+        Esperar(m, () => m.FindAll(".trilho__ponto").Count > 0);
+
+        var financeiro = m.FindAll(".trilho__item").Single(i => i.TextContent.Contains("Financeiro", StringComparison.Ordinal));
+        financeiro.GetAttribute("href").Should().Be("receber");
+        financeiro.QuerySelector(".trilho__ponto")!.TextContent.Should().MatchRegex(@"^\d+ pedem ação$");
+        MenuDoSistema.GrupoDe(MenuDoSistema.Do("faturamento/guias")).Titulo.Should().Be("Faturamento");
+        MenuDoSistema.GrupoDe(null).Titulo.Should().Be("Início", "endereço fora do menu abre o painel do Início");
     }
 
     [Fact]
@@ -41,6 +59,7 @@ public class MolduraTests : ContextoDasTelas
     [Fact]
     public void Contagem_do_que_pede_acao_aparece_no_menu_com_texto_para_o_leitor_de_tela()
     {
+        Services.GetRequiredService<NavigationManager>().NavigateTo("receber");
         var m = Moldura();
         Esperar(m, () => m.FindAll(".nav__conta").Count > 0);
 
