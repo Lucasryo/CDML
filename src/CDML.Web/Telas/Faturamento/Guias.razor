@@ -124,7 +124,7 @@
 {
     var guiasDoLote = Lote();
     var preenchidos = guiasDoLote.Count(g => !string.IsNullOrWhiteSpace(_numeros.GetValueOrDefault(g.Id)));
-    var errados = guiasDoLote.Count(g => DicaDoLote(g.Id) is { } d && d != "Vazio");
+    var errados = guiasDoLote.Count(g => !string.IsNullOrWhiteSpace(_numeros.GetValueOrDefault(g.Id)) && DicaDoLote(g.Id) is not null);
     var vazios = guiasDoLote.Count - preenchidos;
     <div class="lote-pop" role="dialog" aria-modal="false" aria-labelledby="lote-titulo" @ref="_loteRef" @onkeydown="TeclaNoLoteAsync" data-lote>
         <div class="lote-pop__cab"><h2 id="lote-titulo">Baixar @Formato.Quantos(guiasDoLote.Count, "guia", "guias")</h2><span class="t-12 suave">Cole a coluna do portal, na ordem desta lista</span>
@@ -352,12 +352,13 @@
         Pagina: _visao == "convenio" ? 1 : _pagina,
         TamanhoDaPagina: _visao == "convenio" ? 200 : TamanhoDaPagina,
         SoComPrazoDeEnvioVencido: _soPrazoVencido,
+        SoComPendencia: _soComPendencia,
         Tipo: Enum.TryParse<TipoDeGuia>(_tipo, out var t) ? t : null);
 
     private async Task CarregarAsync()
     {
         var filtro = Filtro();
-        await _leitura.CarregarAsync(ct => Servico.ListarAsync(filtro, _soComPendencia, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Guias: leitura falhou"));
+        await _leitura.CarregarAsync(ct => Servico.ListarAsync(filtro, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Guias: leitura falhou"));
         try
         {
             _totais = await Servico.TotaisAsync(filtro);
@@ -724,9 +725,10 @@
     private string ResumoDoLote(List<GuiaNaLista> lote, int preenchidos)
     {
         var partes = new List<string> { $"{preenchidos} de {lote.Count} preenchidos" };
-        var repetidos = lote.Count(g => DicaDoLote(g.Id)?.StartsWith("Repetido", StringComparison.Ordinal) == true);
-        var emOutra = lote.Count(g => DicaDoLote(g.Id)?.StartsWith("Já está", StringComparison.Ordinal) == true);
-        var longos = lote.Count(g => DicaDoLote(g.Id)?.StartsWith("Passa de", StringComparison.Ordinal) == true);
+        bool Preenchido(GuiaNaLista g) => !string.IsNullOrWhiteSpace(_numeros.GetValueOrDefault(g.Id));
+        var repetidos = lote.Count(g => Preenchido(g) && DicaDoLote(g.Id)?.StartsWith("Repetido", StringComparison.Ordinal) == true);
+        var emOutra = lote.Count(g => Preenchido(g) && DicaDoLote(g.Id)?.Contains("já está na guia", StringComparison.OrdinalIgnoreCase) == true);
+        var longos = lote.Count(g => Preenchido(g) && DicaDoLote(g.Id)?.Contains("passa de 20", StringComparison.OrdinalIgnoreCase) == true);
         if (repetidos > 0) partes.Add(Formato.Quantos(repetidos, "repetido", "repetidos"));
         if (emOutra > 0) partes.Add($"{emOutra} já em outra guia");
         if (longos > 0) partes.Add($"{longos} longo{(longos == 1 ? "" : "s")} demais");

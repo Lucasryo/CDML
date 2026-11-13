@@ -48,9 +48,9 @@ public sealed record ProcedimentoDoConvenio(string CodigoTuss, string Descricao,
 public sealed record NumeroAConferir(Guid GuiaId, string Numero);
 
 /// <summary>
-/// As guias na tela. A regra mora no motor (IServicoDeGuias, IConsultasDoFaturamento); a ligação só junta leituras e
-/// traduz respostas. A dica do número no portal enquanto se digita é montada com leituras (vazio, mais de 20, repetido
-/// no lote, já em outra guia do convênio): o motor não tem uma conferência sem gravar para o número (lacuna anotada).
+/// As guias na tela. A regra mora no motor (IServicoDeGuias, IConsultasDoFaturamento, IServicoDeCadastrosDoFaturamento); a
+/// ligação só junta leituras e traduz respostas. A dica do número no portal é a do motor (ConferirNumeroDoPortalAsync); só a
+/// repetição dentro do próprio lote (que ainda não está gravado) é comparada aqui, e o motor a recusa de novo ao baixar.
 /// </summary>
 public interface IGuiasNaTela
 {
@@ -59,8 +59,7 @@ public interface IGuiasNaTela
     /// <summary>Quantos rascunhos do filtro têm pendência na conferência (o apoio do chip Rascunho: "3 com pendência").</summary>
     Task<int> RascunhosComPendenciaAsync(FiltroDeGuias filtro, CancellationToken ct = default);
 
-    /// <param name="soComPendencia">Só rascunhos com pendência na conferência (o link "Rascunhos com pendência" do Painel).</param>
-    Task<ListaDeGuiasNaTela> ListarAsync(FiltroDeGuias filtro, bool soComPendencia = false, CancellationToken ct = default);
+    Task<ListaDeGuiasNaTela> ListarAsync(FiltroDeGuias filtro, CancellationToken ct = default);
 
     Task<DetalheDaGuia?> DetalheAsync(Guid guiaId, CancellationToken ct = default);
 
@@ -82,8 +81,11 @@ public interface IGuiasNaTela
 
     Task<IReadOnlyList<OpcaoDeLista>> PacientesAsync(string? busca, CancellationToken ct = default);
 
-    /// <summary>A última guia do paciente (o cadastro não guarda carteirinha nem convênio): serve para preencher a nova.</summary>
-    Task<DetalheDaGuia?> UltimaGuiaAsync(Guid pacienteId, CancellationToken ct = default);
+    /// <summary>O que o cadastro sabe para a nova guia (carteirinha ativa no convênio, profissional com conselho e CBO); nulo se o paciente não existe.</summary>
+    Task<PreenchimentoDaGuia?> PreencherAsync(Guid pacienteId, Guid? convenioId, Guid? profissionalId, CancellationToken ct = default);
+
+    /// <summary>Os profissionais ativos do cadastro do faturamento.</summary>
+    Task<IReadOnlyList<ItemDeProfissional>> ProfissionaisAsync(CancellationToken ct = default);
 
     Task<IReadOnlyList<ProcedimentoDoConvenio>> ProcedimentosAsync(Guid convenioId, CancellationToken ct = default);
 
