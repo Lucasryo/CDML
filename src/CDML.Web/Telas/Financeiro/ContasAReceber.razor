@@ -159,7 +159,9 @@ else
                                 </select>
                                 <span>em</span>
                                 <label class="so-leitor" for="r-data">Data</label>
-                                <input id="r-data" type="date" class="@CampoFrase("Data", true)" value="@_data.ToString("yyyy-MM-dd")" @onchange="TrocarDataAsync" max="@Relogio.Hoje.ToString("yyyy-MM-dd")" />
+                                <select id="r-data" class="@CampoFrase("Data", true)" value="@_data.ToString("yyyy-MM-dd")" @onchange="TrocarDataAsync">
+                                    @foreach (var (d, rotulo) in DiasRecentes()) {<option value="@d.ToString("yyyy-MM-dd")" selected="@(d == _data)">@rotulo</option>}
+                                </select>
                             </fieldset>
                             <p class="t-12 suave" data-ultima-vez>@(_ultima is { } u ? $"Forma e conta como na última vez · {Formato.DataCurta(u.Em)}" : "Primeiro recebimento deste devedor: escolha a forma e a conta.")</p>
                             @foreach (var erro in (_resultado?.Erros ?? new Dictionary<string, string>()).Values) {<p class="erro-msg" role="alert"><Icone Nome="erro" /><span>@erro</span></p>}
@@ -396,6 +398,17 @@ else
         catch (InvalidOperationException) { }
         await RecarregarAsync();
         _deslizar = true;
+    }
+
+    /// <summary>Hoje, ontem e os 5 dias antes (pt-BR); data futura não entra. Outra data: pelo recibo, depois.</summary>
+    private IEnumerable<(DateOnly, string)> DiasRecentes()
+    {
+        var hoje = Relogio.Hoje;
+        for (var k = 0; k < 7; k++)
+        {
+            var d = hoje.AddDays(-k);
+            yield return (d, k switch { 0 => "hoje", 1 => "ontem", _ => $"{d.ToString("ddd", Formato.PtBr).TrimEnd('.')}, {d:dd/MM}" });
+        }
     }
 
     private string CampoFrase(string campo, bool preenchido) =>
