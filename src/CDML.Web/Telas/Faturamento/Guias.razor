@@ -1,0 +1,883 @@
+@page "/faturamento/guias"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(P.Ver)]
+@implements IDisposable
+@using P = CDML.Aplicacao.Faturamento.PermissoesDoFaturamento
+@using CDML.Aplicacao.Faturamento
+@using CDML.Dominio.Faturamento
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
+@inject IGuiasNaTela Servico
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject Notificacoes Notificacoes
+@inject ILogger<Guias> Log
+@inject IJSRuntime JS
+@inject NavigationManager Nav
+@* Guias (Faturamento F1): chips-resumo com os totais do motor, linhas com o prazo de envio em cor, baixa na linha (cola o
+   número do portal e Enter), baixa em lote (marca com Shift-clique, cola a coluna, confere linha a linha, grava tudo ou nada),
+   a Trilha da guia na linha aberta e a Nova guia em frase com a conferência viva. A tela só desenha: quem decide é o motor. *@
+
+<PageTitle>Guias · CDML</PageTitle>
+<div class="guias">
+<header class="painel-cab">
+    <h1>Guias</h1>
+    <div class="linha g-8">
+        <Busca Rotulo="Paciente, nº da guia ou nº no portal" Id="g-busca" Valor="@_busca" ValorChanged="BuscarAsync" />
+        <FiltroDeLista Rotulo="Convênio" Id="g-convenio" Opcoes="OpcoesDeConvenio()" Valor="@_convenio" ValorChanged="TrocarConvenioAsync" />
+        <FiltroDeLista Rotulo="Tipo" Id="g-tipo" Opcoes="Tipos" Valor="@_tipo" ValorChanged="TrocarTipoAsync" />
+        <Abas Itens="Visoes" Ativa="@_visao" AtivaChanged="TrocarVisaoAsync" Rotulo="Vista das guias" />
+        @if (Usuario.Pode(P.Lancar)) {<Botao Tipo="icone" Icone="mais" OnClick="() => AbrirNova(null)" data-acao="nova" title="Nova guia" aria-label="Nova guia"></Botao>}
+    </div>
+</header>
+
+@if (_totais is { } totais)
+{
+    <div class="chips-resumo" role="group" aria-label="Situação das guias" data-chips>
+        @foreach (var t in Chips(totais))
+        {
+            var ativo = _situacao == t.Situacao;
+            <button type="button" class="@($"chip-resumo{(ativo ? " chip-resumo--ativo" : "")}")" aria-pressed="@(ativo ? "true" : "false")" data-chip="@Situacao(t.Situacao)"
+                    @onclick="() => FiltrarAsync(ativo ? null : t.Situacao)">
+                <span class="chip-resumo__cab"><span>@t.Rotulo</span><span class="@($"chip-resumo__conta{Tom(t.Situacao)}")">@t.Quantidade</span></span>
+                <span class="chip-resumo__valor" data-chip-total><Valor Quantia="t.Valor" /></span>
+                @if (t.Situacao == SituacaoDaGuia.Rascunho && _comPendencia > 0) {<span class="chip-resumo__apoio" data-com-pendencia>@_comPendencia com pendência</span>}
+            </button>
+        }
+    </div>
+}
+@if (_soComPendencia || _soPrazoVencido)
+{
+    <div class="guias__filtros-ativos" role="group" aria-label="Filtros ativos" data-filtros-ativos>
+        @if (_soComPendencia) {<button type="button" class="chip-filtro" @onclick="() => TirarFiltroAsync(pendencia: true)" data-filtro="pendencia">Só com pendência <Icone Nome="fechar" /><span class="so-leitor">: tirar o filtro</span></button>}
+        @if (_soPrazoVencido) {<button type="button" class="chip-filtro" @onclick="() => TirarFiltroAsync(pendencia: false)" data-filtro="prazo">Prazo de envio vencido <Icone Nome="fechar" /><span class="so-leitor">: tirar o filtro</span></button>}
+    </div>
+}
+
+@switch (_leitura.Estado)
+{
+    case EstadoDaLeitura.Carregando when _leitura.Dado is null:
+        <p class="so-leitor" role="status">Carregando as guias…</p>
+        <ul class="guias__lista" data-estado="carregando">@for (var k = 0; k < 6; k++) {<li class="linha-guia"><span></span><Esqueleto Tamanho="curto" /><Esqueleto Tamanho="longo" /><span></span><Esqueleto Tamanho="curto" /><span></span></li>}</ul>
+        break;
+    case EstadoDaLeitura.Falha:
+        <FalhaAoCarregar Titulo="Falha ao carregar as guias" Texto="A lista não foi carregada. Nenhuma guia foi alterada." OnTentarDeNovo="CarregarAsync" Quando="_leitura.FalhouEm" />
+        break;
+    default:
+        var lista = _leitura.Dado!;
+        if (lista.TotalNaClinica == 0)
+        {
+            <EstadoVazio Titulo="Nenhuma guia ainda" Texto="A guia nasce do atendimento por convênio: escolha o paciente e o sistema preenche o resto.">
+                <Acoes>@if (Usuario.Pode(P.Lancar)) {<Botao Tipo="principal" Icone="mais" OnClick="() => AbrirNova(null)">Nova guia</Botao>}</Acoes>
+            </EstadoVazio>
+            break;
+        }
+        if (lista.Itens.Count == 0)
+        {
+            <EstadoVazio Titulo="Nenhuma guia" Texto="@($"Há {Formato.Quantos(lista.TotalNaClinica, "guia", "guias")} na clínica. Revise a busca ou o filtro.")">
+                <Acoes><Botao OnClick="LimparAsync">Limpar filtro</Botao></Acoes>
+            </EstadoVazio>
+            break;
+        }
+        <div @ref="_listaRef" data-lista-guias>
+        @if (_visao == "convenio")
+        {
+            @foreach (var grupo in lista.Itens.GroupBy(i => i.Linha.Convenio).OrderBy(g => g.Key, StringComparer.Ordinal))
+            {
+                <section class="guias__grupo" aria-label="@grupo.Key" data-grupo="@grupo.Key">
+                    <h2 class="guias__grupo-cab"><span class="cartao-convenio__iniciais" aria-hidden="true">@TitulosDoPopout.Iniciais(grupo.Key)</span><span>@grupo.Key</span>
+                        <span class="guias__grupo-total">@Formato.Quantos(grupo.Count(), "guia", "guias") <b>@Formato.Dinheiro(grupo.Sum(i => i.Linha.Valor))</b></span></h2>
+                    <ul class="guias__lista">@foreach (var item in grupo) {@Linha(item)}</ul>
+                </section>
+            }
+        }
+        else
+        {
+            <ul class="guias__lista" aria-label="Guias, por data do atendimento">@foreach (var item in lista.Itens) {@Linha(item)}</ul>
+        }
+        </div>
+        @if (_marcadas.Count == 0)
+        {
+            <footer class="guias__rodape" data-rodape>
+                <span><b>@Formato.Quantos(lista.Total, "guia", "guias")</b> · @Formato.Dinheiro(lista.ValorDoFiltro)</span>
+                @if (lista.Total > lista.TamanhoDaPagina)
+                {
+                    var de = (lista.NumeroDaPagina - 1) * lista.TamanhoDaPagina + 1;
+                    var ate = Math.Min(lista.Total, lista.NumeroDaPagina * lista.TamanhoDaPagina);
+                    <span class="guias__paginas">@de–@ate de @lista.Total
+                        <Botao Tipo="icone" Compacto="true" Icone="esquerda" Desabilitado="@(lista.NumeroDaPagina == 1)" OnClick="() => IrParaAsync(lista.NumeroDaPagina - 1)" aria-label="Página anterior"></Botao>
+                        <Botao Tipo="icone" Compacto="true" Icone="direita" Desabilitado="@(ate >= lista.Total)" OnClick="() => IrParaAsync(lista.NumeroDaPagina + 1)" aria-label="Próxima página"></Botao>
+                    </span>
+                }
+            </footer>
+        }
+        break;
+}
+
+@if (_marcadas.Count > 0)
+{
+    <div class="barra-lote" role="region" aria-label="Guias marcadas" data-barra-lote>
+        <span class="barra-lote__resumo"><b>@Formato.Quantos(_marcadas.Count, "guia", "guias")</b> · @Formato.Dinheiro(_marcadas.Values.Sum(m => m.Linha.Valor))</span>
+        <button type="button" class="barra-lote__baixar" @onclick="AbrirLoteAsync" data-acao="abrir-lote">Baixar</button>
+        <button type="button" class="barra-lote__limpar" @onclick="LimparMarcadas">Limpar</button>
+    </div>
+}
+
+@if (_loteAberto)
+{
+    var guiasDoLote = Lote();
+    var preenchidos = guiasDoLote.Count(g => !string.IsNullOrWhiteSpace(_numeros.GetValueOrDefault(g.Id)));
+    var errados = guiasDoLote.Count(g => !string.IsNullOrWhiteSpace(_numeros.GetValueOrDefault(g.Id)) && DicaDoLote(g.Id) is not null);
+    var vazios = guiasDoLote.Count - preenchidos;
+    <div class="lote-pop" role="dialog" aria-modal="false" aria-labelledby="lote-titulo" @ref="_loteRef" @onkeydown="TeclaNoLoteAsync" data-lote>
+        <div class="lote-pop__cab"><h2 id="lote-titulo">Baixar @Formato.Quantos(guiasDoLote.Count, "guia", "guias")</h2><span class="t-12 suave">Cole a coluna do portal, na ordem desta lista</span>
+            <Botao Tipo="icone" Compacto="true" Icone="fechar" OnClick="FecharLote" aria-label="Fechar (os números ficam)"></Botao></div>
+        @if (_sobra is { } sobra)
+        {
+            <p class="lote-pop__sobra" role="alert" data-sobra>@sobra números para @guiasDoLote.Count guias <button type="button" class="link" @onclick="() => _sobra = null">Desfazer colagem</button></p>
+        }
+        @if (_falhaDoLote is { } falha) {<Aviso Tipo="erro" data-falha-lote>@falha <button type="button" class="link" @onclick="BaixarLoteAsync">Tentar de novo</button></Aviso>}
+        <div class="lote-pop__tabela">
+            <span class="lote-pop__titulo">Guia · Paciente</span><span class="lote-pop__titulo">Número no portal</span>
+            @for (var i = 0; i < guiasDoLote.Count; i++)
+            {
+                var g = guiasDoLote[i];
+                var dica = DicaDoLote(g.Id);
+                var numero = _numeros.GetValueOrDefault(g.Id) ?? string.Empty;
+                var estado = numero.Length == 0 ? "normal" : dica is null ? "colado" : "erro";
+                <div class="lote-pop__guia"><span class="linha-guia__iniciais" data-origem="convenio" aria-hidden="true">@TitulosDoPopout.Iniciais(g.Linha.Paciente)</span>
+                    <span><b>Nº @g.Linha.Numero</b><small>@g.Linha.Paciente · @g.Linha.DataDoAtendimento.ToString("dd/MM")</small></span></div>
+                <label class="campo-baixa" data-estado="@estado" data-lote-linha="@g.Id">
+                    <span class="so-leitor">Número no portal da guia @g.Linha.Numero</span>
+                    <input class="campo-baixa__entrada" data-lote-campo autocomplete="off" @ref="_camposDoLote[g.Id]" value="@numero" readonly="@_gravandoLote" aria-invalid="@(estado == "erro" ? "true" : null)"
+                           @oninput="e => DigitarNoLoteAsync(g.Id, e.Value?.ToString())" />
+                    <span class="campo-baixa__sinal" aria-live="polite">@if (estado == "colado") {<svg viewBox="0 0 16 16" aria-label="certo"><path data-check d="M4 8l3 3 5-6" /></svg>} else if (estado == "erro") {@dica}</span>
+                </label>
+            }
+        </div>
+        <div class="lote-pop__pe">
+            <span data-resumo-lote>@ResumoDoLote(guiasDoLote, preenchidos)</span>
+            @if (errados > 0)
+            {
+                <button type="button" class="barra-lote__baixar" aria-disabled="true" @onclick="FocarPrimeiroErradoAsync" data-acao="baixar-lote">Corrija @Formato.Quantos(errados, "número", "números")</button>
+            }
+            else if (vazios > 0)
+            {
+                <button type="button" class="barra-lote__baixar" aria-disabled="true" @onclick="FocarPrimeiroErradoAsync" data-acao="baixar-lote">Faltam @Formato.Quantos(vazios, "número", "números")</button>
+            }
+            else
+            {
+                <button type="button" class="barra-lote__baixar" @onclick="BaixarLoteAsync" disabled="@_gravandoLote" data-acao="baixar-lote">
+                    @if (_gravandoLote) {<span data-arco @ref="_arcoRef"></span><span>Baixando…</span>} else {<span>Baixar @guiasDoLote.Count</span>}</button>
+            }
+        </div>
+        <p class="t-12 suave">Baixada em @Relogio.Hoje.ToString("dd/MM/yyyy") · uma data para todas as guias do lote. Grava tudo ou nada.</p>
+    </div>
+}
+
+@if (_novaAberta)
+{
+    <NovaGuia GuiaId="_editando" OnFechar="FecharNovaAsync" OnSalvou="NovaSalvaAsync" OnVerGuia="VerGuia" />
+}
+</div>
+
+@code {
+    private static readonly IReadOnlyList<Aba> Visoes = [new("lista", "Lista"), new("convenio", "Por convênio")];
+    private static readonly IReadOnlyList<Opcao> Tipos = [new("", "Tipo: todos"), new(nameof(TipoDeGuia.Consulta), "Consulta"), new(nameof(TipoDeGuia.SpSadt), "SP/SADT")];
+    private const int TamanhoDaPagina = 25;
+
+    private readonly Leitura<ListaDeGuiasNaTela> _leitura = new();
+    private IReadOnlyList<TotalPorSituacaoDaGuia>? _totais;
+    private IReadOnlyList<ItemDeConvenio> _convenios = [];
+    private int _comPendencia;
+    private string _busca = string.Empty, _convenio = string.Empty, _tipo = string.Empty, _visao = "lista";
+    private SituacaoDaGuia? _situacao;
+    private int _pagina = 1;
+
+    // Linha aberta (trilha), baixa na linha, pagamento e correção
+    private Guid? _aberta;
+    private DetalheDaGuia? _detalhe;
+    private Guid? _baixando;
+    private string _numeroDaLinha = string.Empty;
+    private string? _dicaDaLinha;
+    private bool _gravandoLinha;
+    private string? _falhaDaLinha;
+    private ElementReference _campoDaLinha, _entradaDaLinha, _listaRef, _loteRef, _arcoRef;
+    private bool _focarCampo;
+    private decimal? _valorPago;
+    private ResultadoDaAcao? _resultadoDaLinha;
+    private bool _corrigindo;
+    private string? _numeroNovo, _motivo;
+
+    // Lote
+    private readonly Dictionary<Guid, GuiaNaLista> _marcadas = [];
+    private readonly Dictionary<Guid, string> _numeros = [];
+    private Dictionary<Guid, string?> _dicasDoLote = [];
+    private readonly Dictionary<Guid, ElementReference> _camposDoLote = [];
+    private int? _ultimaMarcada;
+    private bool _loteAberto, _ligarColagem, _gravandoLote;
+    private int? _sobra;
+    private string? _falhaDoLote;
+
+    // Nova guia
+    private bool _novaAberta;
+    private Guid? _editando;
+
+    // Movimento e teclado
+    private bool _deslizar;
+    private IReadOnlyList<Guid>? _focarProxima;
+    private string? _teclasEm;
+    private DotNetObjectReference<Guias>? _ponte;
+
+    // ───── Endereço: os links do Painel do faturamento chegam aqui; a mudança de filtro volta para o endereço ─────
+    [SupplyParameterFromQuery(Name = "situacao")] public string? SituacaoNaUrl { get; set; }
+    [SupplyParameterFromQuery(Name = "convenio")] public Guid? ConvenioNaUrl { get; set; }
+    [SupplyParameterFromQuery(Name = "prazo")] public string? PrazoNaUrl { get; set; }
+    [SupplyParameterFromQuery(Name = "pendencia")] public string? PendenciaNaUrl { get; set; }
+    [SupplyParameterFromQuery(Name = "tipo")] public string? TipoNaUrl { get; set; }
+    [SupplyParameterFromQuery(Name = "busca")] public string? BuscaNaUrl { get; set; }
+    [SupplyParameterFromQuery(Name = "vista")] public string? VistaNaUrl { get; set; }
+    [SupplyParameterFromQuery(Name = "lote")] public string? LoteNaUrl { get; set; }
+    [SupplyParameterFromQuery(Name = "guia")] public Guid? GuiaNaUrl { get; set; }
+    [SupplyParameterFromQuery(Name = "acao")] public string? AcaoNaUrl { get; set; }
+
+    private bool _soComPendencia, _soPrazoVencido;
+    private string? _enderecoAplicado;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _ponte = DotNetObjectReference.Create(this);
+        try { _convenios = await Servico.ConveniosAsync(); }
+#pragma warning disable CA1031 // a lista de convênios do filtro é apoio: sem ela, o filtro fica só com "todos"
+        catch (Exception ex) { Log.LogWarning(ex, "Guias: convênios do filtro não carregaram"); }
+#pragma warning restore CA1031
+    }
+
+    /// <summary>
+    /// Aplica o endereço quando ele muda por fora (link do Painel, voltar do navegador). O endereço que a própria tela escreveu
+    /// (filtro trocado) não é reaplicado. Situação, convênio, prazo, pendência, tipo, busca e vista viram filtro; lote, guia e
+    /// acao=nova são pedidos de uma vez: abrem a seleção do lote, a guia com a trilha ou a nova guia, e saem do endereço.
+    /// </summary>
+    protected override async Task OnParametersSetAsync()
+    {
+        if (Nav.Uri == _enderecoAplicado) return;
+        _enderecoAplicado = Nav.Uri;
+        _situacao = SituacaoNaUrl?.ToLowerInvariant() switch
+        {
+            "rascunho" => SituacaoDaGuia.Rascunho,
+            "pronta" => SituacaoDaGuia.Pronta,
+            "baixada" => SituacaoDaGuia.Baixada,
+            "paga" => SituacaoDaGuia.Paga,
+            _ => null
+        };
+        _convenio = ConvenioNaUrl?.ToString() ?? string.Empty;
+        _soPrazoVencido = PrazoNaUrl == "vencido";
+        _soComPendencia = PendenciaNaUrl is "1" or "true";
+        _tipo = Enum.TryParse<TipoDeGuia>(TipoNaUrl, out var tipo) ? tipo.ToString() : string.Empty;
+        _busca = BuscaNaUrl ?? string.Empty;
+        _visao = VistaNaUrl == "convenio" ? "convenio" : "lista";
+        _pagina = 1;
+        var lote = LoteNaUrl is "1" or "true";
+        if (lote) _situacao = SituacaoDaGuia.Pronta;
+        DetalheDaGuia? pedida = null;
+        if (GuiaNaUrl is { } guiaId)
+        {
+            try { pedida = await Servico.DetalheAsync(guiaId); }
+#pragma warning disable CA1031 // a guia pedida que não abre não tira a lista
+            catch (Exception ex) { Log.LogWarning(ex, "Guias: guia do endereço não abriu"); }
+#pragma warning restore CA1031
+            if (pedida is not null) { _busca = pedida.Numero.ToString(System.Globalization.CultureInfo.InvariantCulture); _situacao = null; }
+            else Notificacoes.Erro("A guia do link não foi encontrada: veja a lista.");
+        }
+
+        await CarregarAsync();
+
+        // Os pedidos de uma vez esperam a tela interativa: na pré-renderização, mudar o endereço vira redirecionamento e o pedido se perde.
+        var nova = AcaoNaUrl == "nova";
+        var limpar = lote || GuiaNaUrl is not null || AcaoNaUrl is not null;
+        _pedidoDoEndereco = async () =>
+        {
+            if (lote && Usuario.Pode(P.Baixar))
+            {
+                foreach (var g in (_leitura.Dado?.Itens ?? []).Where(i => i.Acao == AcaoDaGuia.Baixar)) _marcadas[g.Id] = g;
+                if (_marcadas.Count > 0) await AbrirLoteAsync();
+            }
+
+            if (pedida is not null && _leitura.Dado?.Itens.FirstOrDefault(i => i.Id == pedida.GuiaId) is { } item) await AbrirLinhaAsync(item);
+            if (nova && Usuario.Pode(P.Lancar)) AbrirNova(null);
+            if (limpar) AtualizarEndereco();
+        };
+        if (_interativo) await AtenderPedidoDoEnderecoAsync();
+    }
+
+    private Func<Task>? _pedidoDoEndereco;
+    private bool _interativo;
+
+    private async Task AtenderPedidoDoEnderecoAsync()
+    {
+        var pedido = _pedidoDoEndereco;
+        _pedidoDoEndereco = null;
+        if (pedido is not null) await pedido();
+    }
+
+    /// <summary>O endereço com os filtros de agora (replace: o voltar do navegador sai da tela, não refaz cada filtro).</summary>
+    private void AtualizarEndereco()
+    {
+        var uri = Nav.GetUriWithQueryParameters(new Dictionary<string, object?>
+        {
+            ["situacao"] = _situacao is { } s ? Situacao(s) : null,
+            ["convenio"] = string.IsNullOrEmpty(_convenio) ? null : _convenio,
+            ["prazo"] = _soPrazoVencido ? "vencido" : null,
+            ["pendencia"] = _soComPendencia ? "1" : null,
+            ["tipo"] = string.IsNullOrEmpty(_tipo) ? null : _tipo,
+            ["busca"] = string.IsNullOrWhiteSpace(_busca) ? null : _busca.Trim(),
+            ["vista"] = _visao == "convenio" ? "convenio" : null,
+            ["lote"] = null,
+            ["guia"] = null,
+            ["acao"] = null,
+        });
+        _enderecoAplicado = uri;
+        if (uri != Nav.Uri) Nav.NavigateTo(uri, replace: true);
+    }
+
+    private async Task TirarFiltroAsync(bool pendencia)
+    {
+        if (pendencia) _soComPendencia = false; else _soPrazoVencido = false;
+        _pagina = 1;
+        AtualizarEndereco();
+        await CarregarAsync();
+    }
+
+    private FiltroDeGuias Filtro(bool comSituacao = true) => new(
+        comSituacao ? _situacao : null,
+        Guid.TryParse(_convenio, out var c) ? c : null,
+        Busca: string.IsNullOrWhiteSpace(_busca) ? null : _busca.Trim(),
+        Pagina: _visao == "convenio" ? 1 : _pagina,
+        TamanhoDaPagina: _visao == "convenio" ? 200 : TamanhoDaPagina,
+        SoComPrazoDeEnvioVencido: _soPrazoVencido,
+        SoComPendencia: _soComPendencia,
+        Tipo: Enum.TryParse<TipoDeGuia>(_tipo, out var t) ? t : null);
+
+    private async Task CarregarAsync()
+    {
+        var filtro = Filtro();
+        await _leitura.CarregarAsync(ct => Servico.ListarAsync(filtro, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Guias: leitura falhou"));
+        try
+        {
+            _totais = await Servico.TotaisAsync(filtro);
+            _comPendencia = await Servico.RascunhosComPendenciaAsync(filtro);
+        }
+#pragma warning disable CA1031 // os chips são apoio da lista: a falha da lista já aparece acima
+        catch (Exception ex) { Log.LogWarning(ex, "Guias: totais falharam"); }
+#pragma warning restore CA1031
+    }
+
+    private IReadOnlyList<Opcao> OpcoesDeConvenio() =>
+        [new("", "Convênio: todos"), .. _convenios.OrderBy(c => c.Nome, StringComparer.Ordinal).Select(c => new Opcao(c.ConvenioId.ToString(), c.Nome))];
+
+    /// <summary>Os quatro do ciclo sempre; os demais (cancelada, glosa) só quando têm guia.</summary>
+    private static IEnumerable<TotalPorSituacaoDaGuia> Chips(IReadOnlyList<TotalPorSituacaoDaGuia> totais) =>
+        totais.Where(t => t.Situacao is SituacaoDaGuia.Rascunho or SituacaoDaGuia.Pronta or SituacaoDaGuia.Baixada or SituacaoDaGuia.Paga || t.Quantidade > 0);
+
+    private static string Situacao(SituacaoDaGuia s) => s switch
+    {
+        SituacaoDaGuia.Rascunho => "rascunho",
+        SituacaoDaGuia.Pronta => "pronta",
+        SituacaoDaGuia.Baixada => "baixada",
+        SituacaoDaGuia.Paga => "paga",
+        _ => s.ToString().ToLowerInvariant()
+    };
+
+    private static string Tom(SituacaoDaGuia s) => s switch
+    {
+        SituacaoDaGuia.Pronta => " chip-resumo__conta--hoje",
+        SituacaoDaGuia.Baixada or SituacaoDaGuia.Paga => " chip-resumo__conta--recebido",
+        SituacaoDaGuia.Glosada or SituacaoDaGuia.EmRecurso or SituacaoDaGuia.Perda => " chip-resumo__conta--vencido",
+        _ => string.Empty
+    };
+
+    private async Task FiltrarAsync(SituacaoDaGuia? s) { _situacao = s; if (s != SituacaoDaGuia.Rascunho) _soComPendencia = false; _pagina = 1; AtualizarEndereco(); await CarregarAsync(); }
+    private async Task BuscarAsync(string v) { _busca = v; _pagina = 1; AtualizarEndereco(); await CarregarAsync(); }
+    private async Task TrocarConvenioAsync(string v) { _convenio = v; _pagina = 1; AtualizarEndereco(); await CarregarAsync(); }
+    private async Task TrocarTipoAsync(string v) { _tipo = v; _pagina = 1; AtualizarEndereco(); await CarregarAsync(); }
+    private async Task TrocarVisaoAsync(string v) { _visao = v; _pagina = 1; AtualizarEndereco(); await CarregarAsync(); }
+    private async Task IrParaAsync(int p) { _pagina = Math.Max(1, p); await CarregarAsync(); }
+
+    private async Task LimparAsync()
+    {
+        (_busca, _convenio, _tipo, _situacao, _pagina, _soComPendencia, _soPrazoVencido) = (string.Empty, string.Empty, string.Empty, null, 1, false, false);
+        AtualizarEndereco();
+        await CarregarAsync();
+    }
+
+    // ───── A linha ─────
+
+    private RenderFragment Linha(GuiaNaLista item) => __builder =>
+    {
+        var l = item.Linha;
+        var aberta = _aberta == item.Id;
+        var baixando = _baixando == item.Id;
+        var marcada = _marcadas.ContainsKey(item.Id);
+        var (inteiro, centavos) = Partes(l.Valor);
+        <li class="linha-guia" data-guia="@item.Id" data-chave="@item.Id" data-acao="@(item.Acao == AcaoDaGuia.Baixar ? "Baixar" : item.Acao == AcaoDaGuia.Resolver ? "Resolver" : "")"
+            aria-selected="@(marcada ? "true" : "false")" data-baixando="@(baixando ? "true" : null)" data-aberta="@(aberta ? "true" : null)" data-situacao-guia="@Situacao(l.Situacao)">
+            @if (item.Acao == AcaoDaGuia.Baixar && Usuario.Pode(P.Baixar))
+            {
+                <input type="checkbox" class="linha-guia__marcar" checked="@marcada" aria-label="@($"Marcar guia {l.Numero} para o lote")" @onclick="e => MarcarAsync(item, e)" data-marcar />
+            }
+            else
+            {
+                <span class="linha-guia__vazio"></span>
+            }
+            <span class="linha-guia__iniciais" data-origem="convenio" aria-hidden="true">@TitulosDoPopout.Iniciais(l.Paciente)</span>
+            <div class="linha-guia__texto">
+                <button type="button" class="titulo__nome linha-guia__nome" aria-expanded="@(aberta ? "true" : "false")" @onclick="() => AbrirLinhaAsync(item)">@l.Paciente</button>
+                <span class="linha-guia__convenio">Nº @l.Numero · @(l.Tipo == TipoDeGuia.Consulta ? "Consulta" : "SP/SADT") · @l.Convenio</span>
+                @if (item.Pendencias.Count > 0) {<span class="linha-guia__aviso" title="@string.Join(" · ", item.Pendencias.Select(PortasDaConferencia.Frase))" data-pendencia>@PortasDaConferencia.Frase(item.Pendencias[0])</span>}
+            </div>
+            @if (item.Prazo != TomDoPrazo.Nenhum)
+            {
+                <span class="chip" data-prazo="@item.Prazo.ToString().ToLowerInvariant()" data-chip-prazo>@item.TextoDoPrazo</span>
+            }
+            else if (l.Situacao == SituacaoDaGuia.Baixada)
+            {
+                <span class="chip" data-situacao="baixada">@(item.VenceEm is { } v ? $"a receber · vence {v:dd/MM}" : l.RotuloDaSituacao)</span>
+            }
+            else if (l.Situacao == SituacaoDaGuia.Paga)
+            {
+                <span class="chip" data-situacao="paga">@l.RotuloDaSituacao</span>
+            }
+            else
+            {
+                <span class="chip" data-tom="neutro">@l.RotuloDaSituacao</span>
+            }
+            <span class="linha-guia__valor"><small>R$ </small>@inteiro<small>@centavos</small></span>
+            <span class="linha-guia__acao">
+                @if (baixando)
+                {
+                    var estado = _numeroDaLinha.Length == 0 ? "normal" : _dicaDaLinha is null ? "colado" : "erro";
+                    <label class="campo-baixa" data-estado="@estado" @ref="_campoDaLinha" data-campo-baixa>
+                        <span class="so-leitor">Número no portal</span>
+                        <input class="campo-baixa__entrada" autocomplete="off" placeholder="Número no portal" value="@_numeroDaLinha" readonly="@_gravandoLinha" @ref="_entradaDaLinha"
+                               aria-invalid="@(estado == "erro" ? "true" : null)" @oninput="e => DigitarNaLinhaAsync(e.Value?.ToString())" @onkeydown="TeclaNaBaixaAsync" />
+                        <span class="campo-baixa__sinal" aria-live="polite">@if (estado == "colado") {<svg viewBox="0 0 16 16" aria-label="certo"><path data-check d="M4 8l3 3 5-6" /></svg>} else if (estado == "erro") {@_dicaDaLinha}</span>
+                    </label>
+                    <Botao Tipo="principal" Compacto="true" OnClick="BaixarLinhaAsync" Desabilitado="@_gravandoLinha" data-acao="confirmar-baixa">@(_gravandoLinha ? "Baixando…" : "Baixar")</Botao>
+                }
+                else
+                {
+                    @switch (item.Acao)
+                    {
+                        case AcaoDaGuia.Baixar when Usuario.Pode(P.Baixar):
+                            <Botao Tipo="principal" Compacto="true" OnClick="() => AbrirBaixaAsync(item)" data-acao="baixar">Baixar</Botao>
+                            break;
+                        case AcaoDaGuia.Resolver when Usuario.Pode(P.Lancar):
+                            <Botao Tipo="secundario" Compacto="true" OnClick="() => AbrirNova(item.Id)" data-acao="resolver">Resolver</Botao>
+                            break;
+                        case AcaoDaGuia.MarcarPronta when Usuario.Pode(P.Lancar):
+                            <Botao Tipo="secundario" Compacto="true" OnClick="() => MarcarProntaAsync(item.Id)" data-acao="marcar-pronta">Marcar pronta</Botao>
+                            break;
+                        case AcaoDaGuia.RegistrarPagamento when Usuario.Pode(P.Baixar):
+                            <Botao Tipo="secundario" Compacto="true" OnClick="() => AbrirPagamentoAsync(item)" data-acao="registrar-pagamento">Registrar pagamento</Botao>
+                            break;
+                    }
+                }
+            </span>
+            @if (baixando && _falhaDaLinha is { } falha)
+            {
+                <div class="linha-guia__detalhe"><Aviso Tipo="erro" data-falha-baixa>@falha <button type="button" class="link" @onclick="BaixarLinhaAsync">Tentar de novo</button></Aviso></div>
+            }
+            @if (aberta)
+            {
+                <div class="linha-guia__detalhe" data-detalhe="@item.Id">
+                    @if (_detalhe is null || _detalhe.GuiaId != item.Id)
+                    {
+                        <Esqueleto Tamanho="longo" />
+                    }
+                    else
+                    {
+                        <div data-trilha-guia><Trilha Estado="TrilhaDaGuia.Montar(_detalhe, item.VenceEm)" AoAgir="a => AgirNaTrilhaAsync(item, a)" /></div>
+                        <AvisosDaGuia Avisos="_detalhe.Avisos" OnVerGuia="VerGuia" />
+                        @if (_detalhe.Situacao == SituacaoDaGuia.Baixada && Usuario.Pode(P.Baixar))
+                        {
+                            <fieldset class="frase-pagamento" data-frase-pagamento>
+                                <legend class="so-leitor">Registrar pagamento da operadora</legend>
+                                <span>A operadora pagou</span>
+                                <label class="so-leitor" for="pg-valor">Valor pago</label>
+                                <input id="pg-valor" class="@($"campo-frase{(_resultadoDaLinha?.Erro("Valor") is not null ? " campo-frase--erro" : "")}")" inputmode="decimal"
+                                       value="@(_valorPago is { } vp ? Formato.Numero(vp) : string.Empty)" @onchange="e => _valorPago = Formato.LerDinheiro(e.Value?.ToString())" />
+                                <span>em hoje</span>
+                                <Botao Tipo="principal" Compacto="true" OnClick="() => RegistrarPagamentoAsync(item)" Desabilitado="@(_valorPago is null)" data-acao="confirmar-pagamento">Registrar</Botao>
+                            </fieldset>
+                            @foreach (var erro in (_resultadoDaLinha?.Erros ?? new Dictionary<string, string>()).Values) {<p class="erro-msg" role="alert"><Icone Nome="erro" /><span>@erro</span></p>}
+                            @if (_resultadoDaLinha is { Ok: false, Erros.Count: 0 } r) {<Aviso Tipo="erro">@r.Mensagem</Aviso>}
+                            @if (!_corrigindo)
+                            {
+                                <button type="button" class="link t-12" @onclick="() => { _corrigindo = true; _numeroNovo = _detalhe.NumeroNoPortal; _motivo = null; }" data-acao="corrigir-numero">Corrigir número do portal</button>
+                            }
+                            else
+                            {
+                                <div class="correcao" data-correcao>
+                                    <CampoTexto Rotulo="Número novo no portal" Id="cr-numero" Valor="@_numeroNovo" ValorChanged="v => _numeroNovo = v" Erro="@_resultadoDaLinha?.Erro("Numero")" />
+                                    <CampoTexto Rotulo="Motivo" Id="cr-motivo" Valor="@_motivo" ValorChanged="v => _motivo = v" Erro="@_resultadoDaLinha?.Erro("Motivo")" Exemplo="digitado errado" />
+                                    <Botao Tipo="secundario" OnClick="() => CorrigirAsync(item)" data-acao="salvar-correcao">Corrigir</Botao>
+                                    <Botao Tipo="texto" OnClick="() => _corrigindo = false">Cancelar</Botao>
+                                </div>
+                            }
+                        }
+                    }
+                </div>
+            }
+        </li>
+    };
+
+    private static (string Inteiro, string Centavos) Partes(decimal valor)
+    {
+        var s = Formato.Numero(valor);
+        var i = s.LastIndexOf(',');
+        return i < 0 ? (s, ",00") : (s[..i], s[i..]);
+    }
+
+    private async Task AbrirLinhaAsync(GuiaNaLista item)
+    {
+        if (_aberta == item.Id) { _aberta = null; return; }
+        _aberta = item.Id;
+        _detalhe = null;
+        _corrigindo = false;
+        _resultadoDaLinha = null;
+        _valorPago = item.Linha.Valor;
+        try { _detalhe = await Servico.DetalheAsync(item.Id); }
+#pragma warning disable CA1031 // a trilha é leitura; a falha aparece como aviso, sem tirar a lista
+        catch (Exception ex) { Log.LogError(ex, "Guias: detalhe falhou"); Notificacoes.Erro("Falha ao abrir a guia. Tente de novo."); _aberta = null; }
+#pragma warning restore CA1031
+    }
+
+    private async Task AgirNaTrilhaAsync(GuiaNaLista item, AcaoNaTrilha a)
+    {
+        switch (a.Acao)
+        {
+            case "resolver": AbrirNova(item.Id); break;
+            case "pronta": await MarcarProntaAsync(item.Id); break;
+            case "baixar": await AbrirBaixaAsync(item); break;
+        }
+    }
+
+    private async Task AbrirPagamentoAsync(GuiaNaLista item)
+    {
+        if (_aberta != item.Id) await AbrirLinhaAsync(item);
+    }
+
+    /// <summary>Abre outra guia (aviso de possível repetição): o mesmo caminho do link ?guia= do Painel.</summary>
+    private void VerGuia(Guid guiaId)
+    {
+        _novaAberta = false;
+        _editando = null;
+        Nav.NavigateTo($"faturamento/guias?guia={guiaId}");
+    }
+
+    // ───── Baixa na linha ─────
+
+    private async Task AbrirBaixaAsync(GuiaNaLista item)
+    {
+        _baixando = item.Id;
+        _numeroDaLinha = _numeros.GetValueOrDefault(item.Id) ?? string.Empty;
+        _dicaDaLinha = null;
+        _falhaDaLinha = null;
+        _focarCampo = true;
+        if (_numeroDaLinha.Length > 0) await ConferirLinhaAsync();
+    }
+
+    private async Task DigitarNaLinhaAsync(string? valor)
+    {
+        _numeroDaLinha = valor ?? string.Empty;
+        _falhaDaLinha = null;
+        await ConferirLinhaAsync();
+    }
+
+    private async Task ConferirLinhaAsync()
+    {
+        if (_baixando is not { } id) return;
+        var dicas = await Servico.ConferirNumerosAsync([new NumeroAConferir(id, _numeroDaLinha)]);
+        _dicaDaLinha = dicas.Count > 0 ? dicas[0] : null;
+    }
+
+    private async Task TeclaNaBaixaAsync(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") await BaixarLinhaAsync();
+        else if (e.Key == "Escape") { if (_baixando is { } id && _numeroDaLinha.Length > 0) _numeros[id] = _numeroDaLinha; _baixando = null; }
+    }
+
+    private async Task BaixarLinhaAsync()
+    {
+        if (_baixando is not { } id || _gravandoLinha) return;
+        await ConferirLinhaAsync();
+        if (_dicaDaLinha is not null) return;
+        _gravandoLinha = true;
+        _falhaDaLinha = null;
+        StateHasChanged();
+        try
+        {
+            var r = await Servico.BaixarAsync(Relogio.Hoje, [new NumeroAConferir(id, _numeroDaLinha)]);
+            if (!r.Ok) { _falhaDaLinha = r.Mensagem; return; }
+            try { await JS.InvokeVoidAsync("cdmlFaturamento.marcarCampo", _campoDaLinha); await JS.InvokeVoidAsync("cdmlMovimento.medir", "[data-guia]"); }
+            catch (JSException) { }
+            catch (JSDisconnectedException) { }
+            Notificacoes.Sucesso(r.Mensagem);
+            _numeros.Remove(id);
+            _baixando = null;
+            _deslizar = true;
+            _focarProxima = [id];
+            await CarregarAsync();
+        }
+        finally { _gravandoLinha = false; }
+    }
+
+    private async Task MarcarProntaAsync(Guid id)
+    {
+        var r = await Servico.MarcarProntaAsync(id);
+        if (!r.Ok) { Notificacoes.Erro(r.Mensagem); return; }
+        Notificacoes.Sucesso(r.Mensagem);
+        await RecarregarAbertaAsync(id);
+    }
+
+    private async Task RegistrarPagamentoAsync(GuiaNaLista item)
+    {
+        _resultadoDaLinha = await Servico.RegistrarPagamentoAsync(item.Id, _valorPago ?? 0m, Relogio.Hoje);
+        if (!_resultadoDaLinha.Ok) return;
+        Notificacoes.Sucesso(_resultadoDaLinha.Mensagem);
+        await RecarregarAbertaAsync(item.Id);
+    }
+
+    private async Task CorrigirAsync(GuiaNaLista item)
+    {
+        _resultadoDaLinha = await Servico.CorrigirNumeroAsync(item.Id, _numeroNovo ?? string.Empty, _motivo ?? string.Empty);
+        if (!_resultadoDaLinha.Ok) return;
+        Notificacoes.Sucesso(_resultadoDaLinha.Mensagem);
+        _corrigindo = false;
+        await RecarregarAbertaAsync(item.Id);
+    }
+
+    private async Task RecarregarAbertaAsync(Guid id)
+    {
+        await CarregarAsync();
+        if (_aberta == id) _detalhe = await Servico.DetalheAsync(id);
+        _resultadoDaLinha = null;
+    }
+
+    // ───── Lote ─────
+
+    private async Task MarcarAsync(GuiaNaLista item, MouseEventArgs e)
+    {
+        var visiveis = (_leitura.Dado?.Itens ?? []).Where(i => i.Acao == AcaoDaGuia.Baixar).ToList();
+        var indice = visiveis.FindIndex(i => i.Id == item.Id);
+        if (e.ShiftKey && _ultimaMarcada is { } ultima && ultima < visiveis.Count && indice >= 0)
+        {
+            foreach (var g in visiveis.Skip(Math.Min(ultima, indice)).Take(Math.Abs(indice - ultima) + 1)) _marcadas[g.Id] = g;
+        }
+        else if (!_marcadas.Remove(item.Id))
+        {
+            _marcadas[item.Id] = item;
+        }
+
+        _ultimaMarcada = indice;
+        if (_loteAberto) await ConferirLoteAsync();
+    }
+
+    private void LimparMarcadas()
+    {
+        _marcadas.Clear();
+        _loteAberto = false;
+        _ultimaMarcada = null;
+    }
+
+    private List<GuiaNaLista> Lote() => _marcadas.Values.OrderBy(g => g.Linha.DataDoAtendimento).ThenBy(g => g.Linha.Numero).ToList();
+
+    private async Task AbrirLoteAsync()
+    {
+        _loteAberto = true;
+        _ligarColagem = true;
+        _sobra = null;
+        _falhaDoLote = null;
+        await ConferirLoteAsync();
+    }
+
+    private void FecharLote() => _loteAberto = false;   // os números digitados ficam (_numeros)
+
+    private async Task TeclaNoLoteAsync(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape") FecharLote();
+        await Task.CompletedTask;
+    }
+
+    private string? DicaDoLote(Guid id) => _dicasDoLote.TryGetValue(id, out var d) ? d : "Vazio";
+
+    private async Task DigitarNoLoteAsync(Guid id, string? valor)
+    {
+        _numeros[id] = (valor ?? string.Empty).Trim();
+        _falhaDoLote = null;
+        await ConferirLoteAsync();
+    }
+
+    private async Task ConferirLoteAsync()
+    {
+        var lote = Lote();
+        var dicas = await Servico.ConferirNumerosAsync(lote.Select(g => new NumeroAConferir(g.Id, _numeros.GetValueOrDefault(g.Id) ?? string.Empty)).ToList());
+        _dicasDoLote = lote.Select((g, i) => (g.Id, Dica: i < dicas.Count ? dicas[i] : null)).ToDictionary(x => x.Id, x => x.Dica);
+    }
+
+    private string ResumoDoLote(List<GuiaNaLista> lote, int preenchidos)
+    {
+        var partes = new List<string> { $"{preenchidos} de {lote.Count} preenchidos" };
+        bool Preenchido(GuiaNaLista g) => !string.IsNullOrWhiteSpace(_numeros.GetValueOrDefault(g.Id));
+        var repetidos = lote.Count(g => Preenchido(g) && DicaDoLote(g.Id)?.StartsWith("Repetido", StringComparison.Ordinal) == true);
+        var emOutra = lote.Count(g => Preenchido(g) && DicaDoLote(g.Id)?.Contains("já está na guia", StringComparison.OrdinalIgnoreCase) == true);
+        var longos = lote.Count(g => Preenchido(g) && DicaDoLote(g.Id)?.Contains("passa de 20", StringComparison.OrdinalIgnoreCase) == true);
+        if (repetidos > 0) partes.Add(Formato.Quantos(repetidos, "repetido", "repetidos"));
+        if (emOutra > 0) partes.Add($"{emOutra} já em outra guia");
+        if (longos > 0) partes.Add($"{longos} longo{(longos == 1 ? "" : "s")} demais");
+        return string.Join(" · ", partes);
+    }
+
+    [JSInvokable]
+    public async Task AoColar(int indice, string[] numeros)
+    {
+        ArgumentNullException.ThrowIfNull(numeros);
+        var lote = Lote();
+        for (var i = 0; i < numeros.Length && indice + i < lote.Count; i++) _numeros[lote[indice + i].Id] = numeros[i];
+        _sobra = null;
+        await ConferirLoteAsync();
+        StateHasChanged();
+    }
+
+    [JSInvokable]
+    public Task AoColarSobra(int quantidade)
+    {
+        _sobra = quantidade;
+        StateHasChanged();
+        return Task.CompletedTask;
+    }
+
+    private async Task FocarPrimeiroErradoAsync()
+    {
+        var primeiro = Lote().FirstOrDefault(g => DicaDoLote(g.Id) is not null);
+        if (primeiro is null || !_camposDoLote.TryGetValue(primeiro.Id, out var campo)) return;
+        try { await campo.FocusAsync(); }
+        catch (JSException) { }
+        catch (JSDisconnectedException) { }
+    }
+
+    private async Task BaixarLoteAsync()
+    {
+        if (_gravandoLote) return;
+        await ConferirLoteAsync();
+        var lote = Lote();
+        if (lote.Any(g => DicaDoLote(g.Id) is not null)) return;
+        _gravandoLote = true;
+        _falhaDoLote = null;
+        StateHasChanged();
+        try
+        {
+            try { await JS.InvokeVoidAsync("cdmlFaturamento.girarArco", _arcoRef); } catch (JSException) { } catch (JSDisconnectedException) { }
+            var r = await Servico.BaixarAsync(Relogio.Hoje, lote.Select(g => new NumeroAConferir(g.Id, _numeros[g.Id])).ToList());
+            try { await JS.InvokeVoidAsync("cdmlFaturamento.pararArco", _arcoRef); } catch (JSException) { } catch (JSDisconnectedException) { }
+            if (!r.Ok) { _falhaDoLote = r.Mensagem; return; }
+            try { await JS.InvokeVoidAsync("cdmlFaturamento.confirmarLote", _loteRef); await JS.InvokeVoidAsync("cdmlMovimento.medir", "[data-guia]"); }
+            catch (JSException) { }
+            catch (JSDisconnectedException) { }
+            Notificacoes.Sucesso(r.Mensagem);
+            var ids = lote.Select(g => g.Id).ToList();
+            foreach (var id in ids) _numeros.Remove(id);
+            LimparMarcadas();
+            _deslizar = true;
+            _focarProxima = ids;
+            await CarregarAsync();
+        }
+        finally { _gravandoLote = false; }
+    }
+
+    // ───── Nova guia ─────
+
+    private void AbrirNova(Guid? guiaId)
+    {
+        _editando = guiaId;
+        _novaAberta = true;
+    }
+
+    private async Task FecharNovaAsync()
+    {
+        _novaAberta = false;
+        _editando = null;
+        await CarregarAsync();
+    }
+
+    private async Task NovaSalvaAsync(string mensagem)
+    {
+        Notificacoes.Sucesso(mensagem);
+        await FecharNovaAsync();
+    }
+
+    // ───── Teclado e movimento ─────
+
+    [JSInvokable]
+    public async Task AoTecla(string tecla, string? guiaId)
+    {
+        var item = Guid.TryParse(guiaId, out var id) ? _leitura.Dado?.Itens.FirstOrDefault(i => i.Id == id) : null;
+        switch (tecla?.ToLowerInvariant())
+        {
+            case "n" when Usuario.Pode(P.Lancar): AbrirNova(null); break;
+            case "b" when item is { Acao: AcaoDaGuia.Baixar }: await AbrirBaixaAsync(item); break;
+            case "r" when item is { Acao: AcaoDaGuia.Resolver }: AbrirNova(item.Id); break;
+            case "x" when item is { Acao: AcaoDaGuia.Baixar }: await MarcarAsync(item, new MouseEventArgs()); break;
+        }
+
+        StateHasChanged();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_interativo)
+        {
+            _interativo = true;
+            if (_pedidoDoEndereco is not null)
+            {
+                await AtenderPedidoDoEnderecoAsync();
+                StateHasChanged();
+            }
+        }
+
+        try
+        {
+            if (_listaRef.Id is { } lista && lista != _teclasEm && _ponte is not null)
+            {
+                _teclasEm = lista;
+                await JS.InvokeVoidAsync("cdmlFaturamento.ligarTeclas", _listaRef, _ponte);
+            }
+
+            if (_ligarColagem && _loteAberto && _ponte is not null)
+            {
+                _ligarColagem = false;
+                await JS.InvokeVoidAsync("cdmlFaturamento.ligarColagem", _loteRef, _ponte);
+            }
+
+            if (_focarCampo && _baixando is not null)
+            {
+                _focarCampo = false;
+                await _entradaDaLinha.FocusAsync();
+            }
+
+            if (_deslizar)
+            {
+                _deslizar = false;
+                await JS.InvokeVoidAsync("cdmlMovimento.deslizar", "[data-guia]");
+            }
+
+            if (_focarProxima is { } ids)
+            {
+                _focarProxima = null;
+                await JS.InvokeVoidAsync("cdmlFaturamento.focarProxima", _listaRef, ids.Select(i => i.ToString()).ToArray());
+            }
+        }
+        catch (JSException ex) { Log.LogDebug(ex, "Guias: movimento indisponível"); }
+        catch (JSDisconnectedException) { }
+        catch (InvalidOperationException) { }   // pré-renderização ou teste sem navegador
+    }
+
+    public void Dispose() => _ponte?.Dispose();
+}

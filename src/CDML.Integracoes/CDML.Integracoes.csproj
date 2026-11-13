@@ -16,6 +16,11 @@
     <InternalsVisibleTo Include="CDML.Testes" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- XSD oficiais do Padrão TISS (ANS, Componente de Comunicação), lidos sem rede. Ver Tiss/Esquemas/LEIA-ME.md. -->
+    <EmbeddedResource Include="Tiss\Esquemas\4.03.00\*.xsd" LogicalName="tiss/4.03.00/%(Filename)%(Extension)" />
+  </ItemGroup>
+
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>

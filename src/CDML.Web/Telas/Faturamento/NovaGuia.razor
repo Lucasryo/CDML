@@ -1,0 +1,557 @@
+@using P = CDML.Aplicacao.Faturamento.PermissoesDoFaturamento
+@using CDML.Aplicacao.Faturamento
+@using CDML.Aplicacao.Financeiro
+@using CDML.Dominio.Faturamento
+@inject IGuiasNaTela Servico
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
+@inject ILogger<NovaGuia> Log
+@inject IJSRuntime JS
+@* Nova guia em frase (PDF aprovado): "SP/SADT de [paciente] por [convênio] · [eletiva] · executado por [profissional], [hoje]".
+   O sistema preenche o que sabe: carteirinha, convênio e profissional vêm da última guia do paciente (o cadastro de pacientes
+   ainda não guarda esses dados); sem histórico, ficam em branco e marcados. O rascunho nasce, numerado, quando há paciente,
+   convênio e procedimento; a cada mudança, a conferência viva ao lado é a do motor (ConferirAsync). "Marcar pronta" é
+   explícito: "Salvar e marcar pronta" só aparece sem pendência. Também abre um rascunho que já existe (Resolver). *@
+
+<div class="nova-guia__veu" @onclick="FecharAsync"></div>
+<section class="nova-guia" role="dialog" aria-modal="true" aria-labelledby="ng-titulo" @onkeydown="TeclaAsync" data-nova-guia>
+    <header class="nova-guia__cab">
+        <span id="ng-titulo">@(GuiaId is null ? "Nova guia" : "Guia")</span>
+        @if (_numero is { } n) {<b data-numero>Nº @n</b>}
+        <span class="chip" data-tom="neutro">@NomeDoTipo(_tipo)</span>
+        @if (_salvando) {<span class="t-12 suave" role="status">salvando…</span>}
+        <Botao Tipo="icone" Compacto="true" Icone="fechar" OnClick="FecharAsync" aria-label="Fechar"></Botao>
+    </header>
+
+    <div class="nova-guia__corpo">
+        @if (_falha is { } falha) {<Aviso Tipo="erro" data-falha>@falha</Aviso>}
+        <fieldset class="frase-guia" data-frase>
+            <legend class="so-leitor">Dados da guia</legend>
+            <MenuDeChip Id="ng-tipo" Rotulo="Tipo de guia" Opcoes="TiposDeGuia" Valor="@_tipo.ToString()" ValorChanged="TrocarTipoAsync" />
+            <span>de</span>
+            <MenuDeChip Id="ng-paciente" Rotulo="Paciente" Opcoes="_pacientes" Valor="@(_pacienteId?.ToString())" ValorChanged="EscolherPacienteAsync" Vazio="paciente?" />
+            <span>por</span>
+            <MenuDeChip Id="ng-convenio" Rotulo="Convênio" Opcoes="OpcoesDeConvenio()" Valor="@(_convenioId?.ToString())" ValorChanged="EscolherConvenioAsync" Vazio="convênio?" />
+            <span>·</span>
+            <MenuDeChip Id="ng-carater" Rotulo="Caráter do atendimento" Opcoes="Carateres" Valor="@_carater.ToString()" ValorChanged="TrocarCaraterAsync" />
+            <span>· executado por</span>
+            <MenuDeChip Id="ng-profissional" Rotulo="Profissional que executou" Opcoes="OpcoesDeProfissional()" Valor="@ValorDoProfissional()" ValorChanged="EscolherProfissionalAsync" Vazio="quem atendeu?" />
+            <span>,</span>
+            <MenuDeChip @ref="_menuData" Id="ng-data" Rotulo="Data do atendimento" Opcoes="OpcoesDeData()" Valor="@_data.ToString("yyyy-MM-dd")" ValorChanged="EscolherDataAsync" ManterAbertoEm="escolher">
+                <Rodape>@if (_escolhendoData) {<Calendario Valor="_data" Maximo="Relogio.Hoje" ValorChanged="DataDoCalendarioAsync" Rotulo="Data do atendimento" />}</Rodape>
+            </MenuDeChip>
+        </fieldset>
+        <p class="nova-guia__apoio" data-carteirinha>
+            @if (!string.IsNullOrWhiteSpace(_carteirinha))
+            {
+                <span>Carteirinha @_carteirinha@(_validade is { } v ? $" · válida até {v:dd/MM/yyyy}" : "")</span>
+            }
+            else if (_pacienteId is not null)
+            {
+                <span>@(_convenioId is null ? "Escolha o convênio: o paciente não tem um só com carteirinha no cadastro." : "Sem carteirinha ativa deste convênio no cadastro: informe na conferência.")</span>
+            }
+            @if (_doCadastro && !string.IsNullOrWhiteSpace(_carteirinha)) {<span data-do-cadastro> · do cadastro</span>}
+        </p>
+
+        <table class="itens-guia" aria-label="Procedimentos da guia">
+            <thead><tr><th scope="col">Código</th><th scope="col">Descrição</th><th scope="col" class="num">Qtd</th><th scope="col" class="num">Valor unit.</th><th scope="col" class="num">Total</th><th scope="col"><span class="so-leitor">Tirar</span></th></tr></thead>
+            <tbody>
+                @for (var i = 0; i < _itens.Count; i++)
+                {
+                    var k = i;
+                    var item = _itens[k];
+                    var preco = _procedimentos.FirstOrDefault(p => p.CodigoTuss == item.Codigo);
+                    <tr data-item="@k">
+                        <td><MenuDeChip Id="@($"ng-item-{k}")" Rotulo="Procedimento" Opcoes="OpcoesDeProcedimento()" Valor="@item.Codigo" ValorChanged="v => TrocarItemAsync(k, v, null)" Vazio="procedimento?" /></td>
+                        <td>@(preco?.Descricao ?? item.Descricao ?? "")</td>
+                        <td class="num"><label class="so-leitor" for="@($"ng-qtd-{k}")">Quantidade</label>
+                            <input id="@($"ng-qtd-{k}")" class="entrada entrada--compacta num" inputmode="numeric" value="@item.Quantidade" @onchange="e => TrocarItemAsync(k, null, e.Value?.ToString())" /></td>
+                        <td class="num">@(preco is null ? "sem preço" : Formato.Dinheiro(preco.Valor))</td>
+                        <td class="num">@(preco is null ? "—" : Formato.Dinheiro(preco.Valor * item.Quantidade))</td>
+                        <td>@if (_itens.Count > 1) {<Botao Tipo="icone" Compacto="true" Icone="fechar" OnClick="() => TirarItemAsync(k)" aria-label="Tirar o procedimento"></Botao>}</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        <div><Botao Tipo="texto" Icone="mais" Compacto="true" OnClick="IncluirItem" Desabilitado="@(_convenioId is null)" data-acao="incluir-item">Item</Botao></div>
+    </div>
+
+    <aside data-conferencia>
+        @if (_conferencia is null)
+        {
+            <section class="conferencia" aria-live="polite">
+                <span class="chip conferencia__selo" data-pronta="false">Conferência</span>
+                <p class="nova-guia__apoio">@(_guiaId is null ? "Escolha o paciente, o convênio e o procedimento: a conferência aparece aqui." : "Conferindo…")</p>
+            </section>
+        }
+        else
+        {
+            var itens = PortasDaConferencia.Itens(_conferencia.Detalhes, _validade, ExigeAutorizacao());
+            var faltam = _conferencia.Pendencias.Count;
+            <section class="conferencia" aria-live="polite">
+                <span class="chip conferencia__selo" data-pronta="@(faltam == 0 ? "true" : "false")" data-selo>@(faltam == 0 ? "Conferência · sem pendência" : $"Conferência · {Formato.Quantos(faltam, "pendência", "pendências")}")</span>
+                @foreach (var c in itens)
+                {
+                    <div class="conf-item" data-estado="@(c.Ok ? "ok" : _resolvendoChave == c.Chave ? "resolvendo" : "falta")" data-conf="@c.Chave" tabindex="-1">
+                        <span class="conf-item__icone">@if (c.Ok) {<svg viewBox="0 0 16 16"><path d="M4 8l3 3 5-6" /></svg>} else {<svg viewBox="0 0 16 16"><path d="M8 4v5" /><circle cx="8" cy="11.5" r="0.5" /></svg>}</span>
+                        <span>@c.Texto</span>
+                        @if (!c.Ok && _resolvendoChave != c.Chave)
+                        {
+                            @switch (c.Porta)
+                            {
+                                case PortaDaPendencia.TipoDaConsulta:
+                                    <span class="conf-item__acao linha g-8">
+                                        <button type="button" class="botao-suave" @onclick="() => TipoDaConsultaAsync(TipoDeConsulta.Primeira)">Primeira consulta</button>
+                                        <button type="button" class="botao-suave" @onclick="() => TipoDaConsultaAsync(TipoDeConsulta.Retorno)">Retorno</button>
+                                    </span>
+                                    break;
+                                case PortaDaPendencia.MudarParaSpSadt:
+                                    <button type="button" class="conf-item__acao botao-suave" @onclick="() => TrocarTipoAsync(nameof(TipoDeGuia.SpSadt))">@c.RotuloDaPorta</button>
+                                    break;
+                                case PortaDaPendencia.IncluirPreco when _convenioId is { } cp:
+                                    <a class="conf-item__acao botao-suave" href="@PortasDaConferencia.EnderecoDoPreco(cp, c.Referencia)" data-porta="IncluirPreco">@c.RotuloDaPorta@(c.Referencia is { } tuss ? $" de {tuss}" : "")</a>
+                                    break;
+                                case PortaDaPendencia.ReativarConvenio when _convenioId is { } cr:
+                                    <a class="conf-item__acao botao-suave" href="@PortasDaConferencia.EnderecoDoConvenio(cr)" data-porta="ReativarConvenio">@c.RotuloDaPorta</a>
+                                    <button type="button" class="conf-item__acao botao-suave" @onclick="() => Resolver(PortaDaPendencia.TrocarConvenio, c.Chave)">Trocar convênio</button>
+                                    break;
+                                case PortaDaPendencia.Nenhuma:
+                                    break;
+                                default:
+                                    <button type="button" class="conf-item__acao botao-suave" @onclick="() => Resolver(c.Porta, c.Chave)" data-porta="@c.Porta">@c.RotuloDaPorta</button>
+                                    break;
+                            }
+                        }
+                        @if (!c.Ok && _resolvendoChave == c.Chave) {@NoLugar(c.Porta)}
+                    </div>
+                }
+                @if (_resolvendoChave == ChaveDaFrase) {<div class="conf-item" data-estado="resolvendo"><span class="conf-item__icone"></span><span>Profissional</span>@NoLugar(PortaDaPendencia.Profissional)</div>}
+            </section>
+        }
+        @if (_conferencia is not null) {<AvisosDaGuia Avisos="_conferencia.Avisos" OnVerGuia="OnVerGuia" />}
+    </aside>
+
+    <footer class="nova-guia__pe">
+        <span class="nova-guia__total">Total<b data-total>@Formato.Dinheiro(_conferencia?.Valor ?? TotalNaTela())</b></span>
+        @if (_cancelando)
+        {
+            <span class="botoes">
+                <CampoTexto Rotulo="Motivo do cancelamento" Id="ng-motivo" Valor="@_motivo" ValorChanged="v => _motivo = v" Erro="@_erroDoMotivo" Exemplo="aberta por engano" />
+                <Botao Tipo="secundario" OnClick="CancelarGuiaAsync" data-acao="confirmar-cancelamento">Cancelar a guia</Botao>
+                <Botao Tipo="texto" OnClick="() => _cancelando = false">Voltar</Botao>
+            </span>
+        }
+        else
+        {
+            <span class="botoes">
+                <Botao Tipo="texto" OnClick="CancelarAsync" data-acao="cancelar">Cancelar</Botao>
+                <Botao Tipo="secundario" OnClick="SalvarRascunhoAsync" Desabilitado="@(_guiaId is null || _salvando)" data-acao="salvar-rascunho">Salvar rascunho</Botao>
+                @if (_conferencia is { PodeFicarPronta: true }) {<Botao Tipo="principal" OnClick="MarcarProntaAsync" Desabilitado="@_salvando" data-acao="salvar-pronta">Salvar e marcar pronta</Botao>}
+            </span>
+        }
+    </footer>
+</section>
+
+@code {
+    [Parameter] public Guid? GuiaId { get; set; }
+    [Parameter] public EventCallback OnFechar { get; set; }
+    [Parameter] public EventCallback<string> OnSalvou { get; set; }
+    [Parameter] public EventCallback<Guid> OnVerGuia { get; set; }
+
+    private sealed record ItemNaTela(string? Codigo, string? Descricao, int Quantidade);
+
+    private static readonly IReadOnlyList<Opcao> TiposDeGuia = [new(nameof(TipoDeGuia.Consulta), "Consulta"), new(nameof(TipoDeGuia.SpSadt), "SP/SADT")];
+    private static readonly IReadOnlyList<Opcao> Carateres = [new(nameof(CaraterDoAtendimento.Eletivo), "Eletiva"), new(nameof(CaraterDoAtendimento.UrgenciaEmergencia), "Urgência")];
+    private static readonly IReadOnlyList<Opcao> TiposDeAtendimento =
+    [
+        new(nameof(TipoDeAtendimento.Exame), "Exame"), new(nameof(TipoDeAtendimento.OutrasTerapias), "Terapia"), new(nameof(TipoDeAtendimento.PequenaCirurgia), "Pequena cirurgia"),
+        new(nameof(TipoDeAtendimento.PequenoAtendimento), "Pequeno atendimento"), new(nameof(TipoDeAtendimento.Consulta), "Consulta")
+    ];
+    /// <summary>O código TUSS da consulta em consultório: a guia de consulta já vem com ele quando a tabela do convênio o tem.</summary>
+    private const string CodigoDaConsulta = "10101012";
+
+    private TipoDeGuia _tipo = TipoDeGuia.Consulta;
+    private List<Opcao> _pacientes = [];
+    private IReadOnlyList<ItemDeConvenio> _convenios = [];
+    private IReadOnlyList<ProcedimentoDoConvenio> _procedimentos = [];
+    private Guid? _pacienteId, _convenioId, _guiaId;
+    private string _pacienteNome = string.Empty;
+    private long? _numero;
+    private string? _carteirinha;
+    private DateOnly? _validade;
+    /// <summary>A carteirinha veio do cadastro do paciente (PreencherNovaGuiaAsync).</summary>
+    private bool _doCadastro;
+    private IReadOnlyList<ItemDeProfissional> _profissionais = [];
+    private const string ProfissionalAMao = "a-mao";
+    private const string ProfissionalDaGuiaAtual = "atual";
+    private ProfissionalDaGuia _prof = new(string.Empty, string.Empty, string.Empty, string.Empty, string.Empty);
+    private CaraterDoAtendimento _carater = CaraterDoAtendimento.Eletivo;
+    private DateOnly _data;
+    private string? _senha;
+    private DateOnly? _dataDaAutorizacao, _validadeDaSenha;
+    private TipoDeConsulta? _tipoDeConsulta;
+    private TipoDeAtendimento? _tipoDeAtendimento;
+    private List<ItemNaTela> _itens = [new(null, null, 1)];
+    private ConferenciaDaGuia? _conferencia;
+    private PortaDaPendencia? _resolvendo;
+    private string? _resolvendoChave;
+    /// <summary>O profissional aberto pelo chip da frase (fora da lista da conferência).</summary>
+    private const string ChaveDaFrase = "frase-profissional";
+    private bool _salvando, _cancelando, _escolhendoData;
+    private string? _falha, _motivo, _erroDoMotivo;
+    private MenuDeChip? _menuData;
+
+    // Rascunho do "resolver no lugar"
+    private string? _rCarteirinha, _rSenha, _rNome, _rConselho, _rNumero, _rUf, _rCbo;
+    private DateOnly? _rValidade, _rDataAut, _rValidadeSenha, _rData;
+    private string? _rConvenio, _rTipoAtendimento;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _data = Relogio.Hoje;
+        try
+        {
+            _convenios = await Servico.ConveniosAsync();
+            _pacientes = (await Servico.PacientesAsync(null)).Select(p => new Opcao(p.Id.ToString(), p.Rotulo)).ToList();
+            _profissionais = await Servico.ProfissionaisAsync();
+            if (GuiaId is { } id && await Servico.DetalheAsync(id) is { } g) await PreencherAsync(g, existente: true);
+        }
+#pragma warning disable CA1031 // a falha de leitura aparece no painel, com o que já se sabe
+        catch (Exception ex) { Log.LogError(ex, "Nova guia: leitura falhou"); _falha = "Falha ao carregar os cadastros da guia. Feche e abra de novo."; }
+#pragma warning restore CA1031
+    }
+
+    private async Task PreencherAsync(DetalheDaGuia g, bool existente)
+    {
+        if (existente)
+        {
+            _guiaId = g.GuiaId;
+            _numero = g.Numero;
+            _tipo = g.Tipo;
+            _pacienteId = g.PacienteId;
+            _pacienteNome = g.Paciente;
+            _data = g.DataDoAtendimento;
+            _senha = g.SenhaDaAutorizacao;
+            _dataDaAutorizacao = g.DataDaAutorizacao;
+            _validadeDaSenha = g.ValidadeDaSenha;
+            _tipoDeConsulta = g.TipoDeConsulta;
+            _tipoDeAtendimento = g.TipoDeAtendimento;
+            _itens = g.Itens.Select(i => new ItemNaTela(i.CodigoTuss, i.Descricao, i.Quantidade)).ToList();
+            if (_pacientes.All(p => p.Valor != g.PacienteId.ToString())) _pacientes.Add(new Opcao(g.PacienteId.ToString(), g.Paciente));
+        }
+
+        _convenioId = g.ConvenioId;
+        _carteirinha = g.Carteirinha;
+        _validade = g.ValidadeDaCarteirinha;
+        _prof = g.Profissional;
+        _carater = g.CaraterDoAtendimento;
+        await CarregarProcedimentosAsync();
+        if (existente) await ConferirAsync();
+    }
+
+    private async Task CarregarProcedimentosAsync()
+    {
+        _procedimentos = _convenioId is { } c ? await Servico.ProcedimentosAsync(c) : [];
+        if (_tipo == TipoDeGuia.Consulta && _itens.All(i => i.Codigo is null) && _procedimentos.FirstOrDefault(p => p.CodigoTuss == CodigoDaConsulta) is { } consulta)
+            _itens = [new(consulta.CodigoTuss, consulta.Descricao, 1)];
+    }
+
+    private IReadOnlyList<Opcao> OpcoesDeConvenio() =>
+        _convenios.Where(c => c.Situacao == SituacaoDoConvenio.Ativo || c.ConvenioId == _convenioId).Select(c => new Opcao(c.ConvenioId.ToString(), c.Nome)).ToList();
+
+    /// <summary>A tabela vigente do convênio e, se a guia já tem um código fora dela (sem preço hoje), esse código também.</summary>
+    private IReadOnlyList<Opcao> OpcoesDeProcedimento() =>
+        [.. _procedimentos.Select(p => new Opcao(p.CodigoTuss, $"{p.CodigoTuss} · {p.Descricao}")),
+         .. _itens.Where(i => i.Codigo is not null && _procedimentos.All(p => p.CodigoTuss != i.Codigo)).Select(i => i.Codigo!).Distinct()
+             .Select(c => new Opcao(c, $"{c} · sem preço"))];
+
+    private IReadOnlyList<Opcao> OpcoesDeData()
+    {
+        var hoje = Relogio.Hoje;
+        var opcoes = new List<Opcao> { new(hoje.ToString("yyyy-MM-dd"), "hoje"), new(hoje.AddDays(-1).ToString("yyyy-MM-dd"), "ontem") };
+        if (_data < hoje.AddDays(-1)) opcoes.Add(new(_data.ToString("yyyy-MM-dd"), _data.ToString("dd/MM")));
+        opcoes.Add(new("escolher", "Escolher a data…"));
+        return opcoes;
+    }
+
+    private static string NomeDoTipo(TipoDeGuia t) => t == TipoDeGuia.Consulta ? "Consulta" : "SP/SADT";
+
+    private bool ExigeAutorizacao()
+    {
+        var c = _convenios.FirstOrDefault(x => x.ConvenioId == _convenioId);
+        return c is not null && (c.ExigeAutorizacao == ExigenciaDeAutorizacao.Sempre
+            || (c.ExigeAutorizacao == ExigenciaDeAutorizacao.SoNosProcedimentos && _itens.Any(i => i.Codigo is not null && c.ProcedimentosQueExigemAutorizacao.Contains(i.Codigo))));
+    }
+
+    private decimal TotalNaTela() => _itens.Sum(i => (_procedimentos.FirstOrDefault(p => p.CodigoTuss == i.Codigo)?.Valor ?? 0m) * i.Quantidade);
+
+    // ───── Mudanças na frase ─────
+
+    private async Task EscolherPacienteAsync(string? valor)
+    {
+        if (!Guid.TryParse(valor, out var id) || id == _pacienteId) return;
+        _pacienteId = id;
+        _pacienteNome = _pacientes.FirstOrDefault(p => p.Valor == valor)?.Rotulo ?? string.Empty;
+        if (_guiaId is null)
+        {
+            // O cadastro preenche o que sabe (convênio só se houver um com carteirinha; nunca um palpite); o resto fica marcado.
+            _convenioId = null;
+            await DoCadastroAsync();
+            await CarregarProcedimentosAsync();
+        }
+
+        await SalvarAsync();
+    }
+
+    private async Task EscolherConvenioAsync(string? valor)
+    {
+        if (!Guid.TryParse(valor, out var id)) return;
+        _convenioId = id;
+        _resolvendo = null;
+        _resolvendoChave = null;
+        if (_guiaId is null) await DoCadastroAsync();
+        await CarregarProcedimentosAsync();
+        await SalvarAsync();
+    }
+
+    /// <summary>Carteirinha (e convênio, se for um só) do cadastro do paciente, pelo motor.</summary>
+    private async Task DoCadastroAsync()
+    {
+        if (_pacienteId is not { } paciente) return;
+        var p = await Servico.PreencherAsync(paciente, _convenioId, null);
+        _convenioId = p?.ConvenioId ?? _convenioId;
+        _carteirinha = p?.Carteirinha;
+        _validade = p?.ValidadeDaCarteirinha;
+        _doCadastro = p?.Carteirinha is not null;
+    }
+
+    private IReadOnlyList<Opcao> OpcoesDeProfissional()
+    {
+        var opcoes = _profissionais.Select(p => new Opcao(p.ProfissionalId.ToString(), p.Nome)).ToList();
+        if (!string.IsNullOrWhiteSpace(_prof.Nome) && ValorDoCadastro() is null) opcoes.Add(new Opcao(ProfissionalDaGuiaAtual, _prof.Nome));
+        opcoes.Add(new Opcao(ProfissionalAMao, "Outro: completar à mão…"));
+        return opcoes;
+    }
+
+    /// <summary>O profissional da guia no cadastro (pelo conselho, número e UF), se estiver lá.</summary>
+    private string? ValorDoCadastro() => _profissionais.FirstOrDefault(p => p.Conselho == _prof.Conselho && p.NumeroNoConselho == _prof.NumeroNoConselho && p.UfDoConselho == _prof.UfDoConselho)
+        ?.ProfissionalId.ToString();
+
+    private string? ValorDoProfissional() => string.IsNullOrWhiteSpace(_prof.Nome) ? null : ValorDoCadastro() ?? ProfissionalDaGuiaAtual;
+
+    private async Task EscolherProfissionalAsync(string? valor)
+    {
+        if (valor == ProfissionalAMao) { Resolver(PortaDaPendencia.Profissional, ChaveDaFrase); return; }
+        if (!Guid.TryParse(valor, out var id) || _pacienteId is not { } paciente) return;
+        if ((await Servico.PreencherAsync(paciente, _convenioId, id))?.Profissional is { } prof) _prof = prof;
+        await SalvarAsync();
+    }
+
+    private async Task TrocarTipoAsync(string? valor)
+    {
+        if (!Enum.TryParse<TipoDeGuia>(valor, out var t) || t == _tipo) return;
+        _tipo = t;
+        if (t == TipoDeGuia.SpSadt) _tipoDeConsulta = null; else _tipoDeAtendimento = null;
+        await CarregarProcedimentosAsync();
+        await SalvarAsync();
+    }
+
+    private async Task TrocarCaraterAsync(string? valor)
+    {
+        if (!Enum.TryParse<CaraterDoAtendimento>(valor, out var c)) return;
+        _carater = c;
+        await SalvarAsync();
+    }
+
+    private async Task EscolherDataAsync(string? valor)
+    {
+        if (valor == "escolher") { _escolhendoData = true; return; }
+        if (!DateOnly.TryParse(valor, System.Globalization.CultureInfo.InvariantCulture, out var d)) return;
+        _data = d;
+        _escolhendoData = false;
+        await SalvarAsync();
+    }
+
+    private async Task DataDoCalendarioAsync(DateOnly d)
+    {
+        _data = d;
+        _escolhendoData = false;
+        _menuData?.Fechar();
+        await SalvarAsync();
+    }
+
+    private async Task TrocarItemAsync(int indice, string? codigo, string? quantidade)
+    {
+        var atual = _itens[indice];
+        var qtd = quantidade is null ? atual.Quantidade : int.TryParse(quantidade, out var q) ? Math.Clamp(q, 1, 999) : atual.Quantidade;
+        var cod = codigo ?? atual.Codigo;
+        _itens[indice] = new ItemNaTela(cod, _procedimentos.FirstOrDefault(p => p.CodigoTuss == cod)?.Descricao, qtd);
+        await SalvarAsync();
+    }
+
+    private void IncluirItem() => _itens.Add(new ItemNaTela(null, null, 1));
+
+    private async Task TirarItemAsync(int indice)
+    {
+        _itens.RemoveAt(indice);
+        await SalvarAsync();
+    }
+
+    private async Task TipoDaConsultaAsync(TipoDeConsulta t)
+    {
+        _tipoDeConsulta = t;
+        if (_tipo == TipoDeGuia.SpSadt) _tipoDeAtendimento ??= TipoDeAtendimento.Consulta;
+        await SalvarAsync();
+    }
+
+    // ───── Resolver no lugar ─────
+
+    private void Resolver(PortaDaPendencia porta, string chave)
+    {
+        _resolvendo = porta;
+        _resolvendoChave = chave;
+        (_rCarteirinha, _rValidade) = (_carteirinha, _validade);
+        (_rSenha, _rDataAut, _rValidadeSenha) = (_senha, _dataDaAutorizacao, _validadeDaSenha);
+        (_rNome, _rConselho, _rNumero, _rUf, _rCbo) = (_prof.Nome, _prof.Conselho, _prof.NumeroNoConselho, _prof.UfDoConselho, _prof.Cbo);
+        _rData = _data;
+        _rConvenio = _convenioId?.ToString();
+        _rTipoAtendimento = _tipoDeAtendimento?.ToString();
+    }
+
+    private RenderFragment NoLugar(PortaDaPendencia porta) => __builder =>
+    {
+        <div class="resolver-no-lugar" data-resolver="@porta">
+            @switch (porta)
+            {
+                case PortaDaPendencia.Carteirinha:
+                    <CampoTexto Rotulo="Carteirinha" Id="rs-carteirinha" Valor="@_rCarteirinha" ValorChanged="v => _rCarteirinha = v" />
+                    <CampoData Rotulo="Válida até" Id="rs-validade" Valor="_rValidade" ValorChanged="v => _rValidade = v" />
+                    break;
+                case PortaDaPendencia.Autorizacao:
+                    <CampoTexto Rotulo="Senha da autorização" Id="rs-senha" Valor="@_rSenha" ValorChanged="v => _rSenha = v" />
+                    <CampoData Rotulo="Data da autorização" Id="rs-data-aut" Valor="_rDataAut" ValorChanged="v => _rDataAut = v" />
+                    <CampoData Rotulo="Validade da senha" Id="rs-validade-senha" Valor="_rValidadeSenha" ValorChanged="v => _rValidadeSenha = v" Opcional="true" />
+                    break;
+                case PortaDaPendencia.CorrigirData:
+                    <CampoData Rotulo="Data do atendimento" Id="rs-data" Valor="_rData" ValorChanged="v => _rData = v" />
+                    break;
+                case PortaDaPendencia.TrocarConvenio:
+                    <MenuDeChip Id="rs-convenio" Rotulo="Convênio" Opcoes="OpcoesDeConvenio()" Valor="@_rConvenio" ValorChanged="v => _rConvenio = v" Vazio="convênio?" />
+                    break;
+                case PortaDaPendencia.TipoDeAtendimento:
+                    <MenuDeChip Id="rs-tipo-atendimento" Rotulo="Tipo de atendimento" Opcoes="TiposDeAtendimento" Valor="@_rTipoAtendimento" ValorChanged="v => _rTipoAtendimento = v" Vazio="tipo?" />
+                    break;
+                case PortaDaPendencia.Profissional:
+                    <CampoTexto Rotulo="Nome" Id="rs-nome" Valor="@_rNome" ValorChanged="v => _rNome = v" />
+                    <CampoTexto Rotulo="Conselho" Id="rs-conselho" Valor="@_rConselho" ValorChanged="v => _rConselho = v" Exemplo="CRM" />
+                    <CampoTexto Rotulo="Número no conselho" Id="rs-numero" Valor="@_rNumero" ValorChanged="v => _rNumero = v" />
+                    <CampoTexto Rotulo="UF" Id="rs-uf" Valor="@_rUf" ValorChanged="v => _rUf = v" Exemplo="RJ" />
+                    <CampoTexto Rotulo="CBO" Id="rs-cbo" Valor="@_rCbo" ValorChanged="v => _rCbo = v" Numerico="true" />
+                    break;
+            }
+            <Botao Tipo="secundario" Compacto="true" OnClick="AplicarResolucaoAsync" data-acao="salvar-resolucao">Salvar</Botao>
+            <Botao Tipo="texto" Compacto="true" OnClick="() => { _resolvendo = null; _resolvendoChave = null; }">Voltar</Botao>
+        </div>
+    };
+
+    private async Task AplicarResolucaoAsync()
+    {
+        switch (_resolvendo)
+        {
+            case PortaDaPendencia.Carteirinha: (_carteirinha, _validade) = (_rCarteirinha?.Trim(), _rValidade); break;
+            case PortaDaPendencia.Autorizacao: (_senha, _dataDaAutorizacao, _validadeDaSenha) = (_rSenha?.Trim(), _rDataAut, _rValidadeSenha); break;
+            case PortaDaPendencia.CorrigirData: _data = _rData ?? _data; break;
+            case PortaDaPendencia.TrocarConvenio:
+                if (Guid.TryParse(_rConvenio, out var c)) { _convenioId = c; await CarregarProcedimentosAsync(); }
+                break;
+            case PortaDaPendencia.TipoDeAtendimento: _tipoDeAtendimento = Enum.TryParse<TipoDeAtendimento>(_rTipoAtendimento, out var t) ? t : null; break;
+            case PortaDaPendencia.Profissional:
+                _prof = new ProfissionalDaGuia((_rNome ?? "").Trim(), (_rConselho ?? "").Trim().ToUpperInvariant(), (_rNumero ?? "").Trim(), (_rUf ?? "").Trim().ToUpperInvariant(), (_rCbo ?? "").Trim(), _prof.ContraparteId);
+                break;
+        }
+
+        _resolvendo = null;
+        _resolvendoChave = null;
+        await SalvarAsync();
+    }
+
+    // ───── Gravar e conferir ─────
+
+    private DadosDaGuia? Dados()
+    {
+        if (_pacienteId is not { } paciente || _convenioId is not { } convenio) return null;
+        var itens = _itens.Where(i => !string.IsNullOrWhiteSpace(i.Codigo)).Select(i => (i.Codigo!, i.Descricao, i.Quantidade)).ToList();
+        if (itens.Count == 0) return null;
+        return new DadosDaGuia(_tipo, convenio, paciente, _pacienteNome, _carteirinha, _validade, _data, _prof, _senha, _validadeDaSenha, itens, null,
+            _tipoDeConsulta, _tipo == TipoDeGuia.SpSadt ? _tipoDeAtendimento : null, _dataDaAutorizacao, CaraterDoAtendimento: _carater);
+    }
+
+    private async Task SalvarAsync()
+    {
+        if (Dados() is not { } dados) return;
+        _salvando = true;
+        _falha = null;
+        try
+        {
+            ResultadoDaAcao r;
+            if (_guiaId is null)
+            {
+                r = await Servico.CriarAsync(dados);
+                if (r.Ok && r.Id is { } id)
+                {
+                    _guiaId = id;
+                    _numero = (await Servico.DetalheAsync(id))?.Numero;
+                }
+            }
+            else
+            {
+                r = await Servico.EditarAsync(_guiaId.Value, dados);
+            }
+
+            if (!r.Ok) { _falha = r.Erros.Count > 0 ? string.Join(" ", r.Erros.Values) : r.Mensagem; return; }
+            await ConferirAsync();
+        }
+        finally { _salvando = false; }
+    }
+
+    private async Task ConferirAsync()
+    {
+        if (_guiaId is { } id) _conferencia = await Servico.ConferirAsync(id);
+    }
+
+    private async Task SalvarRascunhoAsync()
+    {
+        await SalvarAsync();
+        if (_falha is null && _numero is { } n) await OnSalvou.InvokeAsync($"Rascunho Nº {n} salvo");
+    }
+
+    private async Task MarcarProntaAsync()
+    {
+        await SalvarAsync();
+        if (_falha is not null || _guiaId is not { } id) return;
+        var r = await Servico.MarcarProntaAsync(id);
+        if (!r.Ok) { _falha = r.Mensagem; await ConferirAsync(); return; }
+        await OnSalvou.InvokeAsync($"Guia Nº {_numero} pronta para baixar");
+    }
+
+    private async Task CancelarAsync()
+    {
+        if (_guiaId is null || GuiaId is not null) { await FecharAsync(); return; }
+        _cancelando = true;
+    }
+
+    private async Task CancelarGuiaAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_motivo)) { _erroDoMotivo = "Diga o motivo do cancelamento."; return; }
+        var r = await Servico.CancelarAsync(_guiaId!.Value, _motivo.Trim());
+        if (!r.Ok) { _falha = r.Mensagem; return; }
+        await OnSalvou.InvokeAsync($"Guia Nº {_numero} cancelada");
+    }
+
+    private Task FecharAsync() => OnFechar.InvokeAsync();
+
+    private async Task TeclaAsync(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape" && _resolvendo is null && !_escolhendoData) await FecharAsync();
+    }
+}

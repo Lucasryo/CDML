@@ -32,6 +32,11 @@ public static class RegistroDasTelas
         Ligar<ICadastros, Ligacoes.CadastrosSobreOMotor>(servicos);
         Ligar<IIntegracoesDaClinica, Ligacoes.IntegracoesSobreOMotor>(servicos);
         Ligar<IReguaDeCobranca, Ligacoes.ReguaSobreOServico>(servicos);
+        Ligar<IConveniosDaClinica, Ligacoes.ConveniosSobreOMotor>(servicos);
+        Ligar<IProfissionaisDaClinica, Ligacoes.ProfissionaisSobreOMotor>(servicos);
+        Ligar<ICarteirinhasDoPaciente, Ligacoes.CarteirinhasSobreOMotor>(servicos);
+        Ligar<IPainelDoFaturamento, Ligacoes.PainelDoFaturamentoSobreOMotor>(servicos);
+        Ligar<IGuiasNaTela, Ligacoes.GuiasSobreOMotor>(servicos);
         return servicos;
     }
 
@@ -60,6 +65,14 @@ public static class RegistroDasTelas
         servicos.AddScoped<ICadastros, CadastrosDaPrevia>();
         servicos.AddScoped<IIntegracoesDaClinica, IntegracoesDaPrevia>();
         servicos.AddScoped<IReguaDeCobranca, ReguaDaPrevia>();
+        servicos.AddSingleton<FaturamentoDaPrevia>();
+        servicos.AddScoped<IConveniosDaClinica, ConveniosDaPrevia>();
+        servicos.AddScoped<IPainelDoFaturamento, PainelDoFaturamentoDaPrevia>();
+        servicos.AddSingleton<CadastrosDoFaturamentoDaPrevia>();
+        servicos.AddScoped<IProfissionaisDaClinica, ProfissionaisDaPrevia>();
+        servicos.AddScoped<ICarteirinhasDoPaciente, CarteirinhasDaPrevia>();
+        servicos.AddSingleton<BancoDasGuiasDaPrevia>();
+        servicos.AddScoped<IGuiasNaTela, GuiasDaPrevia>();
         servicos.TryAddSingleton<IGeradorDePix, PixDaPrevia>();
         return servicos;
     }

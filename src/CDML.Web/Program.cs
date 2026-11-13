@@ -1,4 +1,5 @@
 using CDML.Aplicacao.Cobranca;
+using CDML.Aplicacao.Faturamento;
 using CDML.Aplicacao.Financeiro;
 using CDML.Infraestrutura;
 using CDML.Infraestrutura.Cobranca;
@@ -15,6 +16,7 @@ builder.Services.AddInfraestrutura(builder.Configuration);
 builder.Services.AddIntegracoes(builder.Configuration);
 builder.Services.AddAcesso(builder.Configuration, builder.Environment);
 builder.Services.AddFinanceiro();
+builder.Services.AddFaturamento();
 builder.Services.AddCobranca();
 builder.Services.AddCobrancaNaInfraestrutura(builder.Configuration);
 builder.Services.AddTelas();

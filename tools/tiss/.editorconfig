@@ -1,0 +1,15 @@
+# Exceções ao .editorconfig da raiz para os arquivos do Padrão TISS.
+
+# Schemas oficiais da ANS: não se editam (ver LEIA-ME.md). Nenhuma regra de formatação se aplica.
+[xsd/*.xsd]
+charset = unset
+end_of_line = unset
+indent_style = unset
+indent_size = unset
+insert_final_newline = unset
+trim_trailing_whitespace = unset
+
+# Exemplos: ISO-8859-1, a codificação do padrão (o hash é calculado nesses bytes).
+[exemplos/**.xml]
+charset = latin1
+indent_size = 2

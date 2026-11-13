@@ -432,6 +432,31 @@ public sealed class Titulo
         }
     }
 
+    /// <summary>
+    /// Soma um valor ao título de uma parcela só (o recebível do convênio por competência, que cresce a
+    /// cada guia baixada). Título cancelado não soma: quem chama abre outro.
+    /// </summary>
+    public void AcrescentarAoValor(decimal valor)
+    {
+        if (Cancelado)
+        {
+            throw new RegraVioladaException("Este título está cancelado: não recebe valor novo.", "titulo");
+        }
+
+        if (_parcelas.Count != 1)
+        {
+            throw new RegraVioladaException("Só título de uma parcela recebe valor somado.", "titulo");
+        }
+
+        if (valor <= 0 || !Dinheiro.TemDuasCasas(valor))
+        {
+            throw new RegraVioladaException("O valor somado é maior que zero, com duas casas.", "valor");
+        }
+
+        var p = _parcelas[0];
+        p.Replanejar(p.Valor + valor, p.VencimentoOriginal, p.Vencimento);
+    }
+
     /// <summary>Recorrência alterada: o título gerado e ainda intocado (sem baixa) acompanha o novo valor.</summary>
     public bool AplicarAlteracaoDaRecorrencia(string descricao, Guid categoriaId, decimal valor, DateOnly vencimentoOriginal, DateOnly vencimento, IReadOnlyList<ParteDoRateio>? rateio)
     {

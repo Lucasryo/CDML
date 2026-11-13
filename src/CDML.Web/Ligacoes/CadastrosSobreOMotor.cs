@@ -86,20 +86,33 @@ public sealed class CadastrosSobreOMotor(IServicoDeCadastrosFinanceiros cadastro
                 D.TipoDeContraparte.Paciente or D.TipoDeContraparte.Convenio => PapelDaContraparte.Cliente,
                 D.TipoDeContraparte.Fornecedor or D.TipoDeContraparte.Profissional => PapelDaContraparte.Fornecedor,
                 _ => PapelDaContraparte.ClienteEFornecedor
-            }, c.Email, c.Telefone, null, c.Ativa)).ToList();
+            }, c.Email, c.Telefone, null, c.Ativa, c.Tipo == D.TipoDeContraparte.Paciente)).ToList();
 
     public async Task<ResultadoDaAcao> SalvarContraparteAsync(Contraparte contraparte, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(contraparte);
-        var tipo = contraparte.Papel switch
+        if (contraparte.Id == Guid.Empty)
         {
-            PapelDaContraparte.Cliente => D.TipoDeContraparte.Paciente,
-            PapelDaContraparte.Fornecedor => D.TipoDeContraparte.Fornecedor,
-            _ => D.TipoDeContraparte.Outro
-        };
-        var dados = new DadosDaContraparte(tipo, contraparte.Nome.Trim(), null, contraparte.Documento, contraparte.Email, contraparte.Telefone, contraparte.Cidade, null, null);
-        var r = contraparte.Id == Guid.Empty ? await contrapartes.CriarAsync(dados, ct) : await contrapartes.AlterarAsync(contraparte.Id, dados, ct);
-        if (r.Sucesso && contraparte.Id != Guid.Empty) r = await contrapartes.DefinirAtivaAsync(contraparte.Id, contraparte.Ativa, ct);
+            // Na criação, o papel escolhido na tela decide o tipo.
+            var tipo = contraparte.Papel switch
+            {
+                PapelDaContraparte.Cliente => D.TipoDeContraparte.Paciente,
+                PapelDaContraparte.Fornecedor => D.TipoDeContraparte.Fornecedor,
+                _ => D.TipoDeContraparte.Outro
+            };
+            var novo = new DadosDaContraparte(tipo, contraparte.Nome.Trim(), null, contraparte.Documento, contraparte.Email, contraparte.Telefone, contraparte.Cidade, null, null);
+            return Traducao.Acao(await contrapartes.CriarAsync(novo, ct), "Cadastro salvo.", Campos);
+        }
+
+        // Na edição, quem não edita PRESERVA: o tipo (convênio continua convênio, profissional continua profissional),
+        // o nome fantasia, a observação, o prazo de recebimento (o faturamento vence por ele) e o endereço, se a tela não
+        // trouxe outro. A tela só conhece Cliente/Fornecedor; trocar o tipo de um cadastro existente não é função dela.
+        var atual = await contrapartes.ObterAsync(contraparte.Id, ct);
+        if (atual is null) return ResultadoDaAcao.Recusado("Este cadastro não existe mais. Recarregue a página.", new Dictionary<string, string>());
+        var dados = new DadosDaContraparte(atual.Tipo, contraparte.Nome.Trim(), atual.NomeFantasia, contraparte.Documento, contraparte.Email, contraparte.Telefone,
+            contraparte.Cidade ?? atual.Endereco, atual.Observacao, atual.PrazoDeRecebimentoEmDias);
+        var r = await contrapartes.AlterarAsync(contraparte.Id, dados, ct);
+        if (r.Sucesso) r = await contrapartes.DefinirAtivaAsync(contraparte.Id, contraparte.Ativa, ct);
         return Traducao.Acao(r, "Cadastro salvo.", Campos);
     }
 

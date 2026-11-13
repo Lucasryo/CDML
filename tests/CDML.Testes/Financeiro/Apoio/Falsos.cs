@@ -39,7 +39,27 @@ public sealed class UsuarioFalso : IUsuarioAtual
         _permissoes = permissoes.ToHashSet();
     }
 
-    public void EntrarComoGestor() => Entrar("Renata Gestora", PermissoesDoFinanceiro.Todas);
+    /// <summary>Todas as permissões do financeiro e do faturamento (o gestor).</summary>
+    public static IReadOnlyList<string> TodasAsPermissoes { get; } =
+    [
+        .. PermissoesDoFinanceiro.Todas,
+        CDML.Aplicacao.Faturamento.PermissoesDoFaturamento.Ver,
+        CDML.Aplicacao.Faturamento.PermissoesDoFaturamento.Lancar,
+        CDML.Aplicacao.Faturamento.PermissoesDoFaturamento.Baixar,
+        CDML.Aplicacao.Faturamento.PermissoesDoFaturamento.Configurar,
+        CDML.Aplicacao.Faturamento.PermissoesDoFaturamento.AprovarPerda,
+    ];
+
+    public void EntrarComoGestor() => Entrar("Renata Gestora", TodasAsPermissoes);
+
+    /// <summary>O perfil de partida Faturamento: as permissões declaradas para ele no financeiro e no faturamento.</summary>
+    public void EntrarComoFaturamento() => Entrar("Diego Faturamento",
+    [
+        .. PermissoesDoFinanceiro.SugestaoPorPerfil["Faturamento"],
+        CDML.Aplicacao.Faturamento.PermissoesDoFaturamento.Ver,
+        CDML.Aplicacao.Faturamento.PermissoesDoFaturamento.Lancar,
+        CDML.Aplicacao.Faturamento.PermissoesDoFaturamento.Baixar,
+    ]);
 
     public void EntrarComoFinanceiro() => Entrar("Camila Financeiro", PermissoesDoFinanceiro.SugestaoPorPerfil["Financeiro"]);
 }

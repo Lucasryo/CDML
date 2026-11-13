@@ -1,0 +1,5 @@
+# Os schemas são cópia byte a byte dos arquivos da ANS (licença sem derivações, ver LEIA-ME.md):
+# o git não pode converter fim de linha nem tratar como texto.
+xsd/*.xsd -text
+# Os exemplos são ISO-8859-1, a codificação do padrão TISS; o hash depende dos bytes.
+exemplos/**/*.xml -text

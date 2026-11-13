@@ -1,5 +1,6 @@
 using System.Reflection;
 using CDML.Aplicacao.Cobranca;
+using CDML.Aplicacao.Faturamento;
 using CDML.Aplicacao.Financeiro;
 using CDML.Infraestrutura;
 using CDML.Infraestrutura.Cobranca;
@@ -36,6 +37,7 @@ public sealed class MontagemDasTelasTests
         construtor.Services.AddIntegracoes(construtor.Configuration);
         construtor.Services.AddAcesso(construtor.Configuration, construtor.Environment);
         construtor.Services.AddFinanceiro();
+        construtor.Services.AddFaturamento();
         construtor.Services.AddCobranca();
         construtor.Services.AddCobrancaNaInfraestrutura(construtor.Configuration);
         construtor.Services.AddTelas();
@@ -71,7 +73,7 @@ public sealed class MontagemDasTelasTests
                 .ToList();
             ligacoes.Select(l => l.Name).Should().BeEquivalentTo(
                 "ContagensSobreOMotor", "PainelSobreOMotor", "PainelVivoSobreOMotor", "ContasAReceberSobreOMotor", "ContasAPagarSobreOMotor", "CaixaSobreOMotor", "ConciliacaoSobreOMotor",
-                "FluxoSobreOMotor", "FechamentoSobreOMotor", "CadastrosSobreOMotor", "IntegracoesSobreOMotor", "ReguaSobreOServico");
+                "FluxoSobreOMotor", "FechamentoSobreOMotor", "CadastrosSobreOMotor", "IntegracoesSobreOMotor", "ReguaSobreOServico", "ConveniosSobreOMotor", "PainelDoFaturamentoSobreOMotor", "GuiasSobreOMotor", "ProfissionaisSobreOMotor", "CarteirinhasSobreOMotor");
             foreach (var l in ligacoes)
                 s.GetService(l).Should().NotBeNull($"a ligação {l.Name} precisa dos serviços reais registrados");
 

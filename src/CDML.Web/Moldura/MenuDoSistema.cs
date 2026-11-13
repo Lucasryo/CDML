@@ -2,7 +2,8 @@ namespace CDML.Web.Moldura;
 
 /// <summary>Um item do menu: endereço, rótulo, ícone e a chave da contagem do que pede ação (opcional).</summary>
 /// <param name="EmConstrucao">Leva à página honesta de "em construção" desta etapa.</param>
-public sealed record ItemDoMenu(string Href, string Rotulo, string Icone, string? ChaveDaContagem = null, bool EmConstrucao = false);
+/// <param name="Fase2">Aparece desabilitado, com a marca "fase 2": sem rota, sem tela, sem contador (blazor-f1.md §8).</param>
+public sealed record ItemDoMenu(string Href, string Rotulo, string Icone, string? ChaveDaContagem = null, bool EmConstrucao = false, bool Fase2 = false);
 
 public sealed record GrupoDoMenu(string Titulo, IReadOnlyList<ItemDoMenu> Itens);
 
@@ -33,13 +34,15 @@ public static class MenuDoSistema
         new("Cobrança", [new("cobranca", "Régua de cobrança", "relogio", "cobranca")]),
         new("Faturamento",
         [
-            new("faturamento/guias", "Guias", "guia", EmConstrucao: true),
-            new("faturamento/lotes", "Lotes e glosas", "lote", EmConstrucao: true),
+            new("faturamento", "Painel do faturamento", "painel"),
+            new("faturamento/guias", "Guias", "guia"),
+            new("faturamento/lotes", "Lotes e glosas", "lote", Fase2: true),
         ]),
         new("Configuração",
         [
             new("configuracao/inicial", "Primeira configuração", "roteiro", EmConstrucao: true),
-            new("configuracao/convenios", "Convênios e preços", "convenio", EmConstrucao: true),
+            new("configuracao/convenios", "Convênios e preços", "convenio"),
+            new("configuracao/profissionais", "Profissionais da clínica", "pessoa"),
             new("configuracao/cadastros", "Cadastros", "predio"),
             new("acessos", "Usuários e acessos", "usuarios"),
             new("configuracao/integracoes", "Integrações", "conciliar"),

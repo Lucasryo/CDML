@@ -1,0 +1,553 @@
+@page "/configuracao/convenios"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(F.Ver)]
+@using F = CDML.Aplicacao.Faturamento.PermissoesDoFaturamento
+@using CDML.Aplicacao.Faturamento
+@using CDML.Dominio.Faturamento
+@inject IConveniosDaClinica Servico
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject Notificacoes Notificacoes
+@inject Dialogos Dialogos
+@inject NavigationManager Nav
+@inject ILogger<Convenios> Log
+@* Convênios e preços (Faturamento F1, PDF páginas 12 a 14): os cartões dos convênios e, aberto, a tabela de preços com a
+   vigência à vista, o novo preço (retroativo permitido: a regra de não mexer em guia baixada é do serviço) e o histórico por
+   procedimento. Pausar é por um tempo; encerrar é definitivo. Ler pede Faturamento.Ver; alterar, Faturamento.Configurar. *@
+
+<PageTitle>Convênios e preços · CDML</PageTitle>
+
+@if (ConvenioNaUrl is null)
+{
+    <CabecalhoDaPagina Titulo="Convênios e preços" Serve="Regras de cada convênio, prazos e a tabela de preços com vigência.">
+        <Acoes>@if (PodeConfigurar) {<Botao Tipo="principal" Icone="mais" OnClick="AbrirNovoAsync" data-acao="novo-convenio">Novo convênio</Botao>}</Acoes>
+    </CabecalhoDaPagina>
+
+    @switch (_lista.Estado)
+    {
+        case EstadoDaLeitura.Carregando when _lista.Dado is null:
+            <p class="so-leitor" role="status">Carregando os convênios…</p>
+            <div class="grade grade--2 grade--24" data-estado="carregando">@for (var k = 0; k < 4; k++) {<div class="cartao"><Esqueleto Tamanho="longo" /><Esqueleto /></div>}</div>
+            break;
+        case EstadoDaLeitura.Falha:
+            <FalhaAoCarregar Titulo="Falha ao carregar os convênios" Texto="A lista não foi lida. Nada foi alterado." OnTentarDeNovo="CarregarListaAsync" Quando="_lista.FalhouEm" />
+            break;
+        default:
+            var lista = _lista.Dado ?? [];
+            if (lista.Count == 0)
+            {
+                <EstadoVazio Titulo="Nenhum convênio" Texto="Configure o primeiro convênio para lançar guias e cadastrar os preços.">
+                    <Acoes>@if (PodeConfigurar) {<Botao Tipo="principal" Icone="mais" OnClick="AbrirNovoAsync">Configurar convênio</Botao>}</Acoes>
+                </EstadoVazio>
+                break;
+            }
+            <ul class="grade grade--2 grade--24 lista-convenios" aria-label="Convênios">
+                @foreach (var c in lista)
+                {
+                    <li>
+                        <a class="cartao-convenio" data-convenio="@Chave(c.Situacao)" href="@($"configuracao/convenios?convenio={c.ConvenioId}")" data-cartao-convenio="@c.ConvenioId">
+                            <span class="cartao-convenio__iniciais" aria-hidden="true">@Iniciais(c.Nome)</span>
+                            <span><span class="cartao-convenio__nome">@c.Nome</span><span class="cartao-convenio__ans">ANS @c.RegistroAns</span></span>
+                            <span class="chip" data-convenio="@Chave(c.Situacao)">@RotuloDaSituacao(c)</span>
+                            <span class="cartao-convenio__fatos">
+                                <span>Envio em <b>@Formato.Quantos(c.PrazoDeEnvioEmDias, "dia", "dias")</b></span>
+                                <span>Pagamento em <b>@Formato.Quantos(c.PrazoDePagamentoEmDias, "dia", "dias")</b></span>
+                                <span>Autorização: <b>@Autorizacao(c)</b></span>
+                                <span><b>@c.PrecosVigentes</b> @(c.PrecosVigentes == 1 ? "preço vigente" : "preços vigentes")</span>
+                                @if (c.GuiasNaoBaixadas > 0) {<span><b>@c.GuiasNaoBaixadas</b> @(c.GuiasNaoBaixadas == 1 ? "guia não baixada" : "guias não baixadas")</span>}
+                            </span>
+                        </a>
+                    </li>
+                }
+            </ul>
+            break;
+    }
+}
+else
+{
+    <a class="voltar-convenios" href="configuracao/convenios" data-voltar><Icone Nome="esquerda" />Convênios e preços</a>
+    @switch (_detalhe.Estado)
+    {
+        case EstadoDaLeitura.Carregando when _detalhe.Dado is null:
+            <p class="so-leitor" role="status">Carregando o convênio…</p>
+            <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+            break;
+        case EstadoDaLeitura.Falha:
+            <FalhaAoCarregar Titulo="Falha ao carregar o convênio" Texto="O convênio não foi lido. Nada foi alterado." OnTentarDeNovo="CarregarDetalheAsync" Quando="_detalhe.FalhouEm" />
+            break;
+        default:
+            if (_detalhe.Dado is not { } d)
+            {
+                <EstadoVazio Titulo="Convênio não encontrado" Texto="Ele pode ter sido excluído. Volte à lista de convênios." />
+                break;
+            }
+            var c = d.Convenio;
+            var encerrado = c.Situacao == SituacaoDoConvenio.Encerrado;
+            <header class="convenio-cab">
+                <span class="cartao-convenio__iniciais" aria-hidden="true">@Iniciais(c.Nome)</span>
+                <h1 class="convenio-cab__nome">@c.Nome</h1>
+                <span class="chip" data-convenio="@Chave(c.Situacao)" data-situacao-convenio>@RotuloDaSituacao(c)</span>
+                <span class="convenio-cab__acoes">
+                    <Abas Itens="AbasDoConvenio" Ativa="@_aba" AtivaChanged="a => _aba = a" Rotulo="Convênio" />
+                    @if (PodeConfigurar && !encerrado)
+                    {
+                        @if (c.Situacao == SituacaoDoConvenio.Pausado)
+                        {
+                            <Botao OnClick="ReativarAsync" data-acao="reativar">Reativar</Botao>
+                        }
+                        else
+                        {
+                            <Botao OnClick="PausarAsync" data-acao="pausar">Pausar</Botao>
+                        }
+                        <Botao Tipo="perigo-texto" OnClick="AbrirEncerrar" data-acao="encerrar">Encerrar</Botao>
+                        @if (c.GuiasNaoBaixadas == 0) {<Botao Tipo="texto" OnClick="ExcluirAsync" data-acao="excluir">Excluir</Botao>}
+                    }
+                </span>
+            </header>
+            @if (encerrado)
+            {
+                <Aviso Tipo="info">Convênio encerrado em @(c.EncerradoEm is { } em ? Formato.Data(em) : "—"): não aceita guia nem preço novo. As guias e as contas dele continuam nos relatórios.</Aviso>
+            }
+
+            @if (_aba == "tabela")
+            {
+                <section class="cartao pilha g-16" aria-labelledby="tabela-titulo" data-tabela-precos>
+                    <div class="cartao__cab"><h2 id="tabela-titulo" class="cartao__titulo">Tabela de preços</h2>
+                        @if (PodeConfigurar && !encerrado) {<Botao Icone="mais" Compacto="true" OnClick="() => AbrirNovoPreco(null)" data-acao="incluir-procedimento">Incluir procedimento</Botao>}</div>
+                    @{ var linhas = PorProcedimento(d.Tabela); }
+                    @if (_procedimento is { } pedido && linhas.All(l => l.Atual.CodigoTuss != pedido) && _preco is null)
+                    {
+                        <Aviso Tipo="atencao" data-procedimento-sem-preco>O procedimento @pedido não está na tabela deste convênio.@if (PodeConfigurar && !encerrado) {<text> </text><button type="button" class="link" @onclick="() => AbrirIncluir(pedido)">Incluir o preço</button>}</Aviso>
+                    }
+                    @if (linhas.Count == 0)
+                    {
+                        <EstadoVazio Titulo="Nenhum preço na tabela" Texto="Inclua os procedimentos que a clínica cobra deste convênio, com o valor e o início da vigência." />
+                    }
+                    else
+                    {
+                        <div class="tabela-caixa"><div class="tabela-rolagem"><table class="tabela tabela-precos"><caption class="so-leitor">Preços vigentes por procedimento</caption>
+                            <thead><tr><th scope="col">Código</th><th scope="col">Procedimento</th><th scope="col" class="num">Valor</th><th scope="col" class="num">Desde</th><th scope="col" class="num">Até</th><th scope="col" class="col-acao"><span class="so-leitor">Ações</span></th></tr></thead>
+                            <tbody>
+                                @foreach (var l in linhas)
+                                {
+                                    var historico = $"hist-{l.Atual.CodigoTuss}";
+                                    <tr data-preco="@l.Atual.CodigoTuss" class="@(l.Atual.CodigoTuss == _procedimento ? "selecionada" : null)" aria-current="@(l.Atual.CodigoTuss == _procedimento ? "true" : null)" tabindex="@(l.Atual.CodigoTuss == _procedimento ? "-1" : null)" @ref="_linhas[l.Atual.CodigoTuss]">
+                                        <td class="num suave">@l.Atual.CodigoTuss</td>
+                                        <td class="quebra"><span class="linha linha--quebra g-8"><span class="forte">@l.Atual.Descricao</span>
+                                            @if (ExigeAutorizacao(c, l.Atual.CodigoTuss)) {<span class="chip" data-tom="neutro">exige autorização</span>}
+                                            @if (l.Proximo is { } p) {<span class="chip" data-prazo="perto" data-proximo-preco>@Formato.Dinheiro(p.Valor) a partir de @Formato.Data(p.VigenteDe)</span>}</span></td>
+                                        <td class="num forte">@(l.Atual.VigenteHoje ? Formato.Dinheiro(l.Atual.Valor) : "—")</td>
+                                        <td class="num suave">@Formato.Data(l.Atual.VigenteDe)</td>
+                                        <td class="num suave">@(l.Atual.VigenteAte is { } ate ? Formato.Data(ate) : "—")</td>
+                                        <td class="col-acao"><span class="linha g-8 ancora">
+                                            @if (PodeConfigurar && !encerrado) {<Botao Tipo="texto" Compacto="true" OnClick="() => AbrirNovoPreco(l.Atual)" data-acao="novo-preco">Novo preço</Botao>}
+                                            <Botao Tipo="texto" Compacto="true" OnClick="() => _historico = _historico == historico ? null : historico" aria-expanded="@(_historico == historico ? "true" : "false")" data-acao="historico">Histórico</Botao>
+                                            <PopOut Aberto="@(_historico == historico)" Lado="baixo-esq" Rotulo="@($"Histórico de preço do {l.Atual.CodigoTuss}")" OnFechar="() => _historico = null" data-popout-historico>
+                                                <div class="historico-preco">
+                                                    <div class="historico-preco__titulo">@l.Atual.CodigoTuss · @l.Atual.Descricao</div>
+                                                    <ol class="historico-preco__lista">
+                                                        @foreach (var h in l.Todos)
+                                                        {
+                                                            <li class="preco-item" data-vigencia="@(h.VigenteHoje ? "vigente" : "anterior")">
+                                                                <span class="preco-item__ponto"></span>
+                                                                <span class="preco-item__valor">@Formato.Dinheiro(h.Valor)</span>
+                                                                <span class="preco-item__periodo">@Periodo(h)</span>
+                                                                @if (Autoria(h) is { } autoria) {<span class="preco-item__autoria" data-autoria>@autoria</span>}
+                                                                @if (PodeConfigurar && !encerrado && (h.VigenteAte is null || h.VigenteAte >= Relogio.Hoje))
+                                                                {
+                                                                    <span class="preco-item__acoes">
+                                                                        @if (h.VigenteAte is null) {<Botao Tipo="texto" Compacto="true" OnClick="() => AbrirEncerrarPreco(h)" data-acao="encerrar-vigencia">Encerrar vigência</Botao>}
+                                                                        @if (!h.Usado) {<Botao Tipo="perigo-texto" Compacto="true" OnClick="() => ExcluirPrecoAsync(h)" data-acao="excluir-preco">Excluir</Botao>}
+                                                                    </span>
+                                                                }
+                                                            </li>
+                                                        }
+                                                    </ol>
+                                                    <p class="historico-preco__nota">Preço novo encerra o anterior no dia antes. Guias já baixadas não mudam de valor.</p>
+                                                </div>
+                                            </PopOut>
+                                        </span></td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table></div></div>
+                    }
+                </section>
+            }
+            else
+            {
+                <section class="cartao pilha g-16 larg-form" aria-labelledby="regras-titulo" data-regras>
+                    <h2 id="regras-titulo" class="cartao__titulo">Regras</h2>
+                    <FormularioDoConvenio Formulario="_regras" Erros="_rRegras" SoLeitura="@(!PodeConfigurar || encerrado)" Categorias="_categorias" />
+                    @if (_rRegras is { Ok: false } rr && rr.Erros.Count == 0) {<Aviso Tipo="erro">@rr.Mensagem</Aviso>}
+                    @if (PodeConfigurar && !encerrado) {<div class="linha g-8"><Botao Tipo="principal" OnClick="SalvarRegrasAsync" data-acao="salvar-regras">Salvar regras</Botao></div>}
+                </section>
+            }
+            break;
+    }
+}
+
+@* ---------- Novo convênio ---------- *@
+<Flutuante Aberto="_novo" OnFechar="() => _novo = false" Id="novo-convenio" Titulo="Novo convênio" Subtitulo="Regras do faturamento. Os preços entram depois, na tabela.">
+    <ChildContent>
+        @if (_cadastros.Count == 0)
+        {
+            <Aviso Tipo="info">Todo convênio cadastrado já tem o faturamento configurado. Cadastre o convênio em <a href="configuracao/cadastros?aba=contrapartes&acao=nova">Cadastros</a> (tipo Convênio) e volte aqui.</Aviso>
+        }
+        else
+        {
+            @if (_rNovo is { Ok: false } r && r.Erros.Count == 0) {<Aviso Tipo="erro">@r.Mensagem</Aviso>}
+            <CampoSelecao Rotulo="Convênio" Id="nc-cadastro" Opcoes="_cadastros" @bind-Valor="_novoForm.Cadastro" Erro="@_rNovo?.Erro("ContraparteId")" Dica="O convênio cadastrado em Cadastros." data-foco />
+            <FormularioDoConvenio Formulario="_novoForm" Erros="_rNovo" SoLeitura="false" Categorias="_categorias" Prefixo="nc" />
+        }
+    </ChildContent>
+    <Rodape><Botao OnClick="() => _novo = false">Cancelar</Botao>@if (_cadastros.Count > 0) {<Botao Tipo="principal" OnClick="CriarAsync" data-acao="criar-convenio">Configurar convênio</Botao>}</Rodape>
+</Flutuante>
+
+@* ---------- Novo preço (retroativo permitido) ---------- *@
+<Flutuante Aberto="_preco is not null" OnFechar="() => _preco = null" Id="novo-preco" Tipo="modal modal--dialogo" Titulo="@(_precoBase is null ? "Incluir procedimento" : "Novo preço")"
+           Subtitulo="@(_precoBase is { } pb ? $"{pb.CodigoTuss} · {pb.Descricao}" : "Código TUSS, descrição, valor e o início da vigência.")">
+    <ChildContent>
+        @if (_preco is { } np)
+        {
+            @if (_rPreco is { Ok: false } r && r.Erros.Count == 0) {<Aviso Tipo="erro">@r.Mensagem</Aviso>}
+            @if (_precoBase is null)
+            {
+                <CampoTexto Rotulo="Código do procedimento" Id="np-codigo" @bind-Valor="np.Codigo" Numerico="true" Maximo="8" Erro="@_rPreco?.Erro("CodigoTuss")" Dica="TUSS, 8 números." data-foco />
+                <CampoTexto Rotulo="Procedimento" Id="np-descricao" @bind-Valor="np.Descricao" Maximo="150" Erro="@_rPreco?.Erro("Descricao")" />
+            }
+            <div class="grade grade--2">
+                <CampoData Rotulo="A partir de" Id="np-desde" @bind-Valor="np.Desde" Erro="@_rPreco?.Erro("VigenteDe")" />
+                <CampoDinheiro Rotulo="Valor" Id="np-valor" @bind-Valor="np.Valor" Erro="@_rPreco?.Erro("Valor")" data-foco="@(_precoBase is not null)" />
+            </div>
+            @if (_precoBase is { } atual && np.Desde is { } desde && atual.VigenteDe < desde)
+            {
+                <p class="dica" data-aviso-anterior>O preço atual (@Formato.Dinheiro(atual.Valor)) termina em @Formato.Data(desde.AddDays(-1)).</p>
+            }
+            @if (np.Desde is { } dd && dd < Relogio.Hoje)
+            {
+                <Aviso Tipo="atencao" data-aviso-retroativo>Vigência retroativa, desde @Formato.Data(dd): rascunhos e guias prontas desse período passam a usar este preço. Guias já baixadas não mudam de valor.</Aviso>
+            }
+        }
+    </ChildContent>
+    <Rodape><Botao OnClick="() => _preco = null">Cancelar</Botao><Botao Tipo="principal" OnClick="SalvarPrecoAsync" data-acao="salvar-preco">Salvar preço</Botao></Rodape>
+</Flutuante>
+
+@* ---------- Encerrar vigência ---------- *@
+<Flutuante Aberto="_encerrarPreco is not null" OnFechar="() => _encerrarPreco = null" Id="encerrar-preco" Tipo="modal modal--dialogo" Titulo="Encerrar vigência"
+           Subtitulo="@(_encerrarPreco is { } ep ? $"{ep.CodigoTuss} · {Formato.Dinheiro(ep.Valor)} desde {Formato.Data(ep.VigenteDe)}" : null)">
+    <ChildContent>
+        @if (_rEncerrarPreco is { Ok: false } r && r.Erros.Count == 0) {<Aviso Tipo="erro">@r.Mensagem</Aviso>}
+        <CampoData Rotulo="Último dia" Id="ep-ultimo" @bind-Valor="_ultimoDiaDoPreco" Erro="@_rEncerrarPreco?.Erro("VigenteAte")" Dica="Depois desse dia, o procedimento fica sem preço até entrar um novo." data-foco />
+    </ChildContent>
+    <Rodape><Botao OnClick="() => _encerrarPreco = null">Voltar</Botao><Botao Tipo="principal" OnClick="EncerrarPrecoAsync" data-acao="confirmar-encerrar-vigencia">Encerrar vigência</Botao></Rodape>
+</Flutuante>
+
+@* ---------- Encerrar convênio: definitivo ---------- *@
+<Flutuante Aberto="_encerrar" OnFechar="() => _encerrar = false" Id="encerrar-convenio" Tipo="modal modal--dialogo" Titulo="@($"Encerrar {_detalhe.Dado?.Convenio.Nome}?")"
+           Subtitulo="Encerrar é definitivo: convênio encerrado não volta.">
+    <ChildContent>
+        @if (_rEncerrar is { Ok: false } r && r.Erros.Count == 0) {<Aviso Tipo="erro">@r.Mensagem</Aviso>}
+        <Aviso Tipo="atencao" data-aviso-encerrar>Depois de encerrado, o convênio não aceita guia nem preço novo e não pode ser reativado. As guias e as contas dele continuam nos relatórios. Para parar por um tempo, use <strong>Pausar</strong>.</Aviso>
+        <CampoData Rotulo="Encerrar em" Id="enc-data" @bind-Valor="_dataDoEncerramento" />
+    </ChildContent>
+    <Rodape><Botao OnClick="() => _encerrar = false" data-foco>Voltar</Botao><Botao Tipo="perigo" OnClick="EncerrarAsync" data-acao="confirmar-encerrar">Encerrar definitivamente</Botao></Rodape>
+</Flutuante>
+
+@code {
+    [SupplyParameterFromQuery(Name = "convenio")] public Guid? ConvenioNaUrl { get; set; }
+    [SupplyParameterFromQuery(Name = "aba")] public string? AbaNaUrl { get; set; }
+    /// <summary>Código TUSS: abre a tabela no procedimento (vem do "Incluir preço" da conferência da guia).</summary>
+    [SupplyParameterFromQuery(Name = "procedimento")] public string? ProcedimentoNaUrl { get; set; }
+
+    private static readonly IReadOnlyList<Aba> AbasDoConvenio = [new("tabela", "Tabela de preços"), new("regras", "Regras")];
+
+    private readonly Leitura<IReadOnlyList<ItemDeConvenio>> _lista = new();
+    private readonly Leitura<DetalheDoConvenio?> _detalhe = new();
+    private Guid? _carregado;
+    private string _aba = "tabela";
+    private string? _historico;
+    private string? _procedimento;
+    private bool _rolarAteProcedimento;
+    private readonly Dictionary<string, ElementReference> _linhas = [];
+    private List<Opcao> _categorias = [];
+    private List<Opcao> _cadastros = [];
+
+    private bool _novo;
+    private FormularioDeConvenio _novoForm = new();
+    private ResultadoDaAcao? _rNovo;
+    private FormularioDeConvenio _regras = new();
+    private ResultadoDaAcao? _rRegras;
+
+    private FormularioDePreco? _preco;
+    private LinhaDaTabela? _precoBase;
+    private ResultadoDaAcao? _rPreco;
+    private LinhaDaTabela? _encerrarPreco;
+    private DateOnly? _ultimoDiaDoPreco;
+    private ResultadoDaAcao? _rEncerrarPreco;
+
+    private bool _encerrar;
+    private DateOnly? _dataDoEncerramento;
+    private ResultadoDaAcao? _rEncerrar;
+
+    private bool PodeConfigurar => Usuario.Pode(F.Configurar);
+
+    /// <summary>Uma linha da tabela por procedimento: o preço vigente hoje (ou o mais recente) e o próximo, se for futuro.</summary>
+    private sealed record LinhaDoProcedimento(LinhaDaTabela Atual, LinhaDaTabela? Proximo, IReadOnlyList<LinhaDaTabela> Todos);
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (ConvenioNaUrl is { } id)
+        {
+            var procedimento = string.IsNullOrWhiteSpace(ProcedimentoNaUrl) ? null : ProcedimentoNaUrl.Trim();
+            if (_carregado != id || procedimento != _procedimento)
+            {
+                _carregado = id;
+                _procedimento = procedimento;
+                _aba = procedimento is not null ? "tabela" : AbaNaUrl is "regras" ? "regras" : "tabela";
+                _historico = null;
+                await CarregarDetalheAsync();
+                AbrirNoProcedimento();
+            }
+        }
+        else
+        {
+            _carregado = null;
+            await CarregarListaAsync();
+        }
+    }
+
+    /// <summary>
+    /// Com ?procedimento=: a linha fica marcada e, para quem configura, o formulário já abre: "Novo preço" se o código está
+    /// na tabela, "Incluir procedimento" com o código preenchido se não está.
+    /// </summary>
+    private void AbrirNoProcedimento()
+    {
+        if (_procedimento is not { } codigo || _detalhe.Dado is not { } d) return;
+        _rolarAteProcedimento = true;
+        if (!PodeConfigurar || d.Convenio.Situacao == SituacaoDoConvenio.Encerrado) return;
+        var linha = PorProcedimento(d.Tabela).FirstOrDefault(l => l.Atual.CodigoTuss == codigo);
+        if (linha is not null) AbrirNovoPreco(linha.Atual); else AbrirIncluir(codigo);
+    }
+
+    private void AbrirIncluir(string codigo)
+    {
+        AbrirNovoPreco(null);
+        _preco!.Codigo = codigo;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // Sem formulário aberto (só leitura), o foco vai para a linha pedida, que entra na tela; com formulário, o foco é dele.
+        if (!_rolarAteProcedimento || _procedimento is null || _detalhe.Dado is null) return;
+        _rolarAteProcedimento = false;
+        if (_preco is not null || !_linhas.TryGetValue(_procedimento, out var linha)) return;
+        try { await linha.FocusAsync(); }
+        catch (JSException) { }
+        catch (InvalidOperationException) { }
+    }
+
+    private Task CarregarListaAsync() =>
+        _lista.CarregarAsync(ct => Servico.ListarAsync(ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Convênios: lista não lida"));
+
+    private async Task CarregarDetalheAsync()
+    {
+        if (ConvenioNaUrl is not { } id) return;
+        await _detalhe.CarregarAsync(ct => Servico.ObterAsync(id, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Convênios: convênio não lido"));
+        if (_detalhe.Dado is { } d)
+        {
+            _regras = FormularioDeConvenio.De(d.Convenio);
+            _rRegras = null;
+            if (_categorias.Count == 0) _categorias = await CategoriasAsync();
+        }
+    }
+
+    private async Task<List<Opcao>> CategoriasAsync() =>
+        (await Servico.CategoriasDeReceitaAsync()).Select(c => new Opcao(c.Id.ToString(), c.Rotulo)).ToList();
+
+    private async Task AbrirNovoAsync()
+    {
+        _cadastros = (await Servico.CadastrosSemFaturamentoAsync()).Select(c => new Opcao(c.Id.ToString(), c.Rotulo)).ToList();
+        _categorias = await CategoriasAsync();
+        _novoForm = new FormularioDeConvenio { Categoria = _categorias.Count == 1 ? _categorias[0].Valor : null };
+        _rNovo = null;
+        _novo = true;
+    }
+
+    private async Task CriarAsync()
+    {
+        if (_novoForm.Dados(Guid.TryParse(_novoForm.Cadastro, out var cad) ? cad : Guid.Empty) is not { } dados) { _rNovo = _novoForm.ErroDeNumero(); return; }
+        _rNovo = await Servico.SalvarAsync(null, dados);
+        if (!_rNovo.Ok) return;
+        Notificacoes.Sucesso(_rNovo.Mensagem);
+        _novo = false;
+        await CarregarListaAsync();
+    }
+
+    private async Task SalvarRegrasAsync()
+    {
+        if (_detalhe.Dado is not { } d) return;
+        if (_regras.Dados(d.Convenio.ContraparteId) is not { } dados) { _rRegras = _regras.ErroDeNumero(); return; }
+        _rRegras = await Servico.SalvarAsync(d.Convenio.ConvenioId, dados);
+        if (!_rRegras.Ok) return;
+        Notificacoes.Sucesso(_rRegras.Mensagem);
+        await CarregarDetalheAsync();
+    }
+
+    private async Task PausarAsync()
+    {
+        if (_detalhe.Dado is not { } d) return;
+        if (!await Dialogos.ConfirmarAsync($"Pausar {d.Convenio.Nome}?", "Não aceita guia nova; as existentes seguem. Dá para reativar depois.", "Pausar")) return;
+        await AgirAsync(Servico.PausarAsync(d.Convenio.ConvenioId));
+    }
+
+    private async Task ReativarAsync()
+    {
+        if (_detalhe.Dado is { } d) await AgirAsync(Servico.ReativarAsync(d.Convenio.ConvenioId));
+    }
+
+    private void AbrirEncerrar() { _dataDoEncerramento = Relogio.Hoje; _rEncerrar = null; _encerrar = true; }
+
+    private async Task EncerrarAsync()
+    {
+        if (_detalhe.Dado is not { } d) return;
+        _rEncerrar = await Servico.EncerrarAsync(d.Convenio.ConvenioId, _dataDoEncerramento ?? Relogio.Hoje);
+        if (!_rEncerrar.Ok) return;
+        _encerrar = false;
+        Notificacoes.Sucesso(_rEncerrar.Mensagem);
+        await CarregarDetalheAsync();
+    }
+
+    private async Task ExcluirAsync()
+    {
+        if (_detalhe.Dado is not { } d) return;
+        if (!await Dialogos.ConfirmarAsync($"Excluir {d.Convenio.Nome}?", "Só convênio que nunca teve guia se exclui; a tabela de preços sai junto.", "Excluir", perigo: true)) return;
+        var r = await Servico.ExcluirAsync(d.Convenio.ConvenioId);
+        if (!r.Ok) { Notificacoes.Erro(r.Mensagem); return; }
+        Notificacoes.Sucesso(r.Mensagem);
+        Nav.NavigateTo("configuracao/convenios");
+    }
+
+    private async Task AgirAsync(Task<ResultadoDaAcao> acao)
+    {
+        var r = await acao;
+        if (r.Ok) Notificacoes.Sucesso(r.Mensagem); else Notificacoes.Erro(r.Mensagem);
+        await CarregarDetalheAsync();
+    }
+
+    private void AbrirNovoPreco(LinhaDaTabela? base_)
+    {
+        _precoBase = base_;
+        var hoje = Relogio.Hoje;
+        _preco = new FormularioDePreco { Codigo = base_?.CodigoTuss, Descricao = base_?.Descricao, Desde = new DateOnly(hoje.Year, hoje.Month, 1).AddMonths(1) };
+        _rPreco = null;
+        _historico = null;
+    }
+
+    private async Task SalvarPrecoAsync()
+    {
+        if (_preco is not { } np || _detalhe.Dado is not { } d) return;
+        var faltando = new Dictionary<string, string>();
+        if (np.Desde is null) faltando["VigenteDe"] = "Informe a data do início da vigência.";
+        if (np.Valor is null) faltando["Valor"] = "Informe o valor (maior que zero, duas casas).";
+        if (faltando.Count > 0)
+        {
+            _rPreco = ResultadoDaAcao.Recusado("Nada foi gravado. Corrija os campos marcados.", faltando);
+            return;
+        }
+
+        _rPreco = await Servico.NovoPrecoAsync(new NovoPreco(d.Convenio.ConvenioId, (np.Codigo ?? string.Empty).Trim(), (np.Descricao ?? string.Empty).Trim(), np.Valor!.Value, np.Desde!.Value));
+        if (!_rPreco.Ok) return;
+        Notificacoes.Sucesso(_rPreco.Mensagem);
+        _preco = null;
+        await CarregarDetalheAsync();
+    }
+
+    private void AbrirEncerrarPreco(LinhaDaTabela p) { _encerrarPreco = p; _ultimoDiaDoPreco = Relogio.Hoje; _rEncerrarPreco = null; _historico = null; }
+
+    private async Task EncerrarPrecoAsync()
+    {
+        if (_encerrarPreco is not { } p) return;
+        if (_ultimoDiaDoPreco is not { } ultimo) { _rEncerrarPreco = ResultadoDaAcao.Recusado("Nada foi gravado.", new Dictionary<string, string> { ["VigenteAte"] = "Informe o último dia." }); return; }
+        _rEncerrarPreco = await Servico.EncerrarPrecoAsync(p.PrecoId, ultimo);
+        if (!_rEncerrarPreco.Ok) return;
+        Notificacoes.Sucesso(_rEncerrarPreco.Mensagem);
+        _encerrarPreco = null;
+        await CarregarDetalheAsync();
+    }
+
+    private async Task ExcluirPrecoAsync(LinhaDaTabela p)
+    {
+        _historico = null;
+        if (!await Dialogos.ConfirmarAsync($"Excluir o preço de {p.CodigoTuss}?", $"{Formato.Dinheiro(p.Valor)} desde {Formato.Data(p.VigenteDe)}. Só preço que nenhuma guia usou se exclui.", "Excluir", perigo: true)) return;
+        await AgirAsync(Servico.ExcluirPrecoAsync(p.PrecoId));
+    }
+
+    private List<LinhaDoProcedimento> PorProcedimento(IReadOnlyList<LinhaDaTabela> tabela)
+    {
+        var hoje = Relogio.Hoje;
+        return tabela.GroupBy(t => t.CodigoTuss).Select(g =>
+        {
+            var todos = g.OrderByDescending(t => t.VigenteDe).ToList();
+            var atual = todos.FirstOrDefault(t => t.VigenteHoje) ?? todos.FirstOrDefault(t => t.VigenteDe <= hoje) ?? todos[^1];
+            var proximo = todos.Where(t => t.VigenteDe > hoje).OrderBy(t => t.VigenteDe).FirstOrDefault();
+            return new LinhaDoProcedimento(atual, proximo == atual ? null : proximo, todos);
+        }).OrderBy(l => l.Atual.CodigoTuss, StringComparer.Ordinal).ToList();
+    }
+
+    private string Periodo(LinhaDaTabela h) => h switch
+    {
+        { VigenteHoje: true, VigenteAte: null } => $"desde {Formato.Data(h.VigenteDe)} · vigente",
+        { VigenteHoje: true } => $"{Formato.Data(h.VigenteDe)} a {Formato.Data(h.VigenteAte!.Value)} · vigente",
+        _ when h.VigenteDe > Relogio.Hoje => $"a partir de {Formato.Data(h.VigenteDe)} · agendado",
+        { VigenteAte: { } ate } => $"{Formato.Data(h.VigenteDe)} a {Formato.Data(ate)}",
+        _ => $"desde {Formato.Data(h.VigenteDe)}",
+    };
+
+    /// <summary>Quem incluiu e quem encerrou o preço, e quando (do serviço; sem autor gravado, não escreve nada).</summary>
+    private static string? Autoria(LinhaDaTabela h)
+    {
+        var partes = new List<string>(2);
+        if (h.IncluidoPor is { } por) partes.Add($"incluído por {por}{(h.IncluidoEm is { } em ? $" em {Formato.Data(DateOnly.FromDateTime(Formato.NaClinica(em).DateTime))}" : "")}");
+        if (h.EncerradoPor is { } enc) partes.Add($"encerrado por {enc}{(h.EncerradoEm is { } em2 ? $" em {Formato.Data(DateOnly.FromDateTime(Formato.NaClinica(em2).DateTime))}" : "")}");
+        return partes.Count == 0 ? null : char.ToUpper(partes[0][0], Formato.PtBr) + string.Join(" · ", partes)[1..];
+    }
+
+    private static bool ExigeAutorizacao(ItemDeConvenio c, string codigo) =>
+        c.ExigeAutorizacao == ExigenciaDeAutorizacao.Sempre || (c.ExigeAutorizacao == ExigenciaDeAutorizacao.SoNosProcedimentos && c.ProcedimentosQueExigemAutorizacao.Contains(codigo));
+
+    private static string Chave(SituacaoDoConvenio s) => s switch { SituacaoDoConvenio.Pausado => "pausado", SituacaoDoConvenio.Encerrado => "encerrado", _ => "ativo" };
+
+    private static string RotuloDaSituacao(ItemDeConvenio c) => c.Situacao switch
+    {
+        SituacaoDoConvenio.Pausado => "Pausado",
+        SituacaoDoConvenio.Encerrado => c.EncerradoEm is { } em ? $"Encerrado em {em:dd/MM}" : "Encerrado",
+        _ => "Ativo",
+    };
+
+    private static string Autorizacao(ItemDeConvenio c) => c.ExigeAutorizacao switch
+    {
+        ExigenciaDeAutorizacao.Sempre => "sempre",
+        ExigenciaDeAutorizacao.SoNosProcedimentos => $"em {Formato.Quantos(c.ProcedimentosQueExigemAutorizacao.Count, "procedimento", "procedimentos")}",
+        _ => "nunca",
+    };
+
+    private static string Iniciais(string nome)
+    {
+        var partes = nome.Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(p => p.Length > 2 || char.IsUpper(p[0])).ToList();
+        return partes.Count switch
+        {
+            0 => "?",
+            1 => partes[0][..Math.Min(2, partes[0].Length)].ToUpperInvariant(),
+            _ => $"{char.ToUpperInvariant(partes[0][0])}{char.ToUpperInvariant(partes[^1][0])}",
+        };
+    }
+
+    /// <summary>O que a pessoa digita no novo preço.</summary>
+    private sealed class FormularioDePreco
+    {
+        public string? Codigo { get; set; }
+        public string? Descricao { get; set; }
+        public DateOnly? Desde { get; set; }
+        public decimal? Valor { get; set; }
+    }
+}

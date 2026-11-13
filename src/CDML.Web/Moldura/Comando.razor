@@ -30,7 +30,7 @@
     private sealed record Entrada(string Grupo, string Href, string Rotulo, string Icone);
 
     private static readonly IReadOnlyList<Entrada> Tudo =
-        MenuDoSistema.Todos.Select(i => new Entrada("Ir para", i.Href, i.Rotulo, i.Icone))
+        MenuDoSistema.Todos.Where(i => !i.Fase2).Select(i => new Entrada("Ir para", i.Href, i.Rotulo, i.Icone))
             .Concat(MenuDoSistema.Acoes.Select(a => new Entrada("Fazer", a.Href, a.Rotulo, a.Icone))).ToList();
 
     private string _termo = string.Empty;

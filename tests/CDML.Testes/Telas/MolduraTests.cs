@@ -52,7 +52,7 @@ public class MolduraTests : ContextoDasTelas
     public void Itens_em_construcao_levam_a_pagina_honesta()
     {
         MenuDoSistema.Todos.Where(i => i.EmConstrucao).Select(i => i.Href)
-            .Should().BeEquivalentTo("repasses", "faturamento/guias", "faturamento/lotes", "configuracao/inicial", "configuracao/convenios");
+            .Should().BeEquivalentTo("repasses", "configuracao/inicial");
         var tela = RenderComponent<EmConstrucao>();
         tela.Find(".vazio h2").TextContent.Should().Be("Em construção");
     }

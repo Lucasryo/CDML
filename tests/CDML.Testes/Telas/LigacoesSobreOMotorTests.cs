@@ -391,4 +391,27 @@ public sealed class LigacoesSobreOMotorTests
         (await tela.FecharAsync(50m, null)).Ok.Should().BeTrue();
         (await tela.LerAsync(a.Relogio.Hoje)).Estado.Should().Be(EstadoDoCaixa.Fechado);
     }
+
+    [FatoComBanco]
+    public async Task Editar_em_Cadastros_preserva_o_tipo_o_prazo_e_o_que_a_tela_nao_mostra()
+    {
+        await using var a = await AmbienteComBanco.CriarAsync();
+        var contrapartes = a.Servico<IServicoDeContrapartes>();
+        var criado = await contrapartes.CriarAsync(new DadosDaContraparte(D.TipoDeContraparte.Convenio, "Convênio Fictício A", "Fictício A Saúde",
+            null, null, null, "Rua Exemplo, 1", "observação de exemplo", 45));
+        criado.Sucesso.Should().BeTrue(criado.Mensagem);
+        var cadastros = new CadastrosSobreOMotor(a.Servico<IServicoDeCadastrosFinanceiros>(), contrapartes, a.Relogio, Vazio);
+
+        // A tela de Cadastros só conhece Cliente/Fornecedor e não mostra nome fantasia, observação nem prazo.
+        var naTela = (await cadastros.ContrapartesAsync("Fictício A")).Single();
+        var r = await cadastros.SalvarContraparteAsync(naTela with { Telefone = "(00) 90000-0001" });
+        r.Ok.Should().BeTrue(r.Mensagem);
+
+        var depois = await contrapartes.ObterAsync(criado.Valor);
+        depois!.Tipo.Should().Be(D.TipoDeContraparte.Convenio, "editar não transforma convênio em paciente");
+        depois.PrazoDeRecebimentoEmDias.Should().Be(45, "o faturamento vence pelo prazo do convênio");
+        depois.NomeFantasia.Should().Be("Fictício A Saúde");
+        depois.Observacao.Should().Be("observação de exemplo");
+        depois.Telefone.Should().Contain("90000-0001");
+    }
 }
