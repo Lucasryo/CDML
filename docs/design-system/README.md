@@ -1,8 +1,47 @@
 # Design system do CDML
 
-O design aprovado pelo dono (v2, "Clara · azul de ação") virou código. **Um só lugar para cor, medida,
-tempo e curva:** `src/CDML.Web/wwwroot/css/tokens.css`. Componentes e telas usam só `var(--…)`;
-`tools/conferir-grade.py` reprova no CI qualquer número, cor ou curva escrito fora dele.
+**O design system oficial é a v6** ("branco, fio fino e um azul só"), definida pelo dono em 13/11/2026:
+[decisão](../decisoes/design-system-v6.md) e [protótipo navegável](briefing-v6.html).
+
+> **O código ainda está na v5.** As tabelas "Onde" e "Componentes" abaixo descrevem o que existe hoje em
+> `src/CDML.Web`. Levar a v6 para o código é a onda 1; até lá, tela nova já se desenha pela v6.
+
+## A v6 em uma página
+
+| Fundamento | Regra |
+|---|---|
+| Superfície | Branco `#FFFFFF`; névoa `#F7F8F9` no trilho e no cabeçalho de tabela; fio `#E4E6E9` de 1 px em cartão, tabela e campo. Sombra só no que flutua |
+| Texto | Grafite `#1D2022`; apoio `#65696F` |
+| Ação | Lagoa `#017CA7` (única cor de ação); lagoa viva `#0AA0D2` no brilho do botão principal; lagoa clara `#EAF6FB` em destaque e seleção |
+| Estado | Entrou `#01B568` / texto `#02782E`; hoje `#F8C20D` / texto `#855904`; vencido `#DF2414` / texto `#C21B0D`. O texto diz o estado; a cor reforça |
+| Gráfico | Lagoa na série principal; particular `#F467CF` na segunda |
+| Fonte | Plus Jakarta Sans (títulos e números, peso 500 a 600) e Inter (texto), embutidas. "R$" em cinza, algarismos de largura igual |
+| Medidas | Regra de 8. Controle 32, 40 ou 48. Raio 8 (item de menu), 16 (cartão, campo, pop-out), 24 (janela), pílula (botão, selo) |
+| Movimento | 120 · 160 · 200 · 320 ms; 800 ms para número e gráfico entrando, uma vez. Trilha viva em todo processo com etapas |
+
+**Moldura.** Trilho de 6 módulos à esquerda (Início, Faturamento, Financeiro, Particular, Análise, Cadastros), com o
+botão de novo lançamento no topo. Ao lado, o painel com os itens do módulo aberto, em uma cor, com a contagem do que
+espera ação. O conteúdo começa pelo título com as ações à direita.
+
+**Esqueleto da tela.** Título, números de topo, abas com contagem, lista, painel de detalhe, ação principal no pé.
+
+**Componentes novos da v6** (ainda sem implementação no Blazor):
+
+| Componente | Para quê |
+|---|---|
+| Trilho de módulos e painel | Navegação em dois níveis |
+| Cartão em destaque | O número que responde a pergunta da tela, um por tela, em lagoa clara, com tendência |
+| "O sistema notou" | O dado mais importante dito em frase. É regra escrita e testada, não IA |
+| Barra de passos | A etapa de um processo dentro da linha de uma lista (recurso de glosa). Substitui o quadro de colunas, que não é usado |
+| Pop-out | Detalhe no lugar: número de topo, linha de convênio, selo de pendência, filtro, sino, botão de mais, conta e o "?" de cada tela |
+| Conferência automática | O que falta, em frase, com o botão que resolve |
+| Central de avisos | Tudo o que pede ação, cada item com a sua porta |
+| Busca com grupos | Telas, guias, pacientes e ações no Ctrl K |
+
+**Regras do pop-out.** Nasce do ponto clicado; um por vez; fecha com Esc ou clique fora; o foco volta para onde
+estava; alcançável pelo teclado. Ação sem volta nunca fica em pop-out: essa pede confirmação em janela.
+
+## O que existe no código hoje (v5)
 
 | Onde | O quê |
 |---|---|
@@ -11,8 +50,8 @@ tempo e curva:** `src/CDML.Web/wwwroot/css/tokens.css`. Componentes e telas usam
 | `src/CDML.Web/wwwroot/fontes/inter-var.woff2` | Fonte Inter variável, embutida (nada vem da internet). Licença SIL Open Font License 1.1 |
 | `src/CDML.Web/Design/` | Os componentes Blazor (abaixo) e as regras de desenho puras (`Formato`, `Graficos`), com teste |
 | `src/CDML.Web/Moldura/` | Menu lateral, comando Ctrl K, página "em construção", preferência de tema |
-| `docs/design-system/briefing.html` | A especificação visual completa da v2 (referência; os vídeos e as telas de mockup ficam na pasta do design) |
-| `docs/design-system/briefing-v6.html` | **Proposta da v6 (13/11/2026), aguardando aprovação do dono:** moldura nova, seis componentes novos e dez telas de financeiro e faturamento, com as quatro lentes. Só desenho, com dados fictícios; nada dela está no código |
+| `docs/design-system/briefing.html` | A especificação visual da v2, **substituída pela v6**; fica só como histórico |
+| `docs/design-system/briefing-v6.html` | **A v6, oficial desde 13/11/2026:** protótipo navegável das dez telas de financeiro e faturamento, com os componentes, os pop-outs e as quatro lentes. Dados fictícios; ainda não está no código |
 | `docs/design-system/documentacao.css` | Estilos só do briefing; a aplicação não os carrega |
 
 ## Componentes (uma vez cada)

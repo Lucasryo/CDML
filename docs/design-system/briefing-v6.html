@@ -361,7 +361,7 @@ kbd { font: 500 12px/16px var(--fonte); color: var(--texto-2); border: 1px solid
 .total b { white-space: nowrap; }
 .papel .total { flex-wrap: wrap; }
 
-/* ============ Segunda versão: tela branca, fio fino, trilho de módulos (Salte) + fluxo denso (VidaCor) ============ */
+/* ============ Segunda versão: tela branca, fio fino, trilho de módulos (Salte) + fluxo denso ============ */
 :root { --titulo: "Plus Jakarta Sans", "Inter", system-ui, sans-serif; --nevoa: #F7F8F9; --lagoa-clara: #EAF6FB; --lagoa-viva: #0AA0D2; --sombra-acao: 0 4px 16px rgb(1 124 167 / 0.28); }
 .doc h1, .doc h2, .doc h3 { font-family: var(--titulo); font-weight: 600; }
 .doc h1 { font-size: 56px; line-height: 64px; letter-spacing: -0.03em; }
@@ -566,9 +566,9 @@ input.cx:focus-visible { outline: 2px solid var(--acao); outline-offset: 0; bord
 <header class="capa">
 <div class="capa__marca"><span class="logo logo--48"></span><div><span class="sobre">Briefing de produto e design · protótipo vivo</span><br><span class="forte">Centro Médico Lagomar · CDML</span></div></div>
 <div class="leitura"><h1>O sistema que a clínica <span class="pilulinha p-liga" aria-hidden="true"></span> escolheria <span class="pilulinha p-selo" aria-hidden="true"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Paga</span> de novo</h1>
-<p>O visual da Salte, o fluxo de trabalho da VidaCor e o motor financeiro que o CDML já tem. O protótipo abaixo é clicável: navegue pelas dez telas, clique nos números e nos selos para abrir o detalhe, baixe uma guia, envie um recurso de glosa, pergunte em português. Dados fictícios. Nada foi alterado no sistema.</p></div>
+<p>O visual da Salte, o fluxo de trabalho da nossa referência de clínica e o motor financeiro que o CDML já tem. O protótipo abaixo é clicável: navegue pelas dez telas, clique nos números e nos selos para abrir o detalhe, baixe uma guia, envie um recurso de glosa, pergunte em português. Dados fictícios. Nada foi alterado no sistema.</p></div>
 <div class="capa__acoes"><button class="btn btn--g" type="button" id="p-tour">Ver a apresentação guiada</button><button class="btn btn--g btn--vidro" type="button" id="p-abrir-busca">Buscar ou perguntar <kbd>Ctrl K</kbd></button></div>
-<div class="capa__dados"><span>13 de novembro de 2026</span><span>Estado: proposta, aguarda a sua aprovação</span></div>
+<div class="capa__dados"><span>13 de novembro de 2026</span><span>Design system oficial desde 13/11/2026. Ainda não está no código.</span></div>
 <nav class="indice" aria-label="Seções"><a href="#partida">As três fontes</a><a href="#sistema">Design system</a><a href="#movimento">Movimento ao vivo</a><a href="#telas">As dez telas</a><a href="#mapa">Mapa de funções</a><a href="#decisoes">Decisões suas</a><a href="#lentes">Quatro lentes e ondas</a></nav>
 <div class="quadro proto" id="proto"><div class="palco"><div class="tela" data-tela="inicio"><div class="trilho-mod"><span class="logo"></span><span class="mais" title="Novo lançamento"><svg class="i i--20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14 M5 12h14"/></svg></span><div class="mod mod--on" data-ir="inicio"><span class="mod__i"><svg class="i i--20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/></svg></span>Início</div><div class="mod" data-ir="guias"><span class="mod__i"><svg class="i i--20" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h7l5 5v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z M14 3v5h5 M9 13h6 M9 17h6"/></svg></span>Faturamento</div><div class="mod" data-ir="financeiro"><span class="mod__i"><svg class="i i--20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z M4 7V6a2 2 0 0 1 2-2h10 M16 14h.5"/></svg></span>Financeiro</div><div class="mod" data-ir="caixa"><span class="mod__i"><svg class="i i--20" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h18v10H3z M12 12m-2.5 0a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0 M6 10v4 M18 10v4"/></svg></span>Particular</div><div class="mod" data-ir="indicadores"><span class="mod__i"><svg class="i i--20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16 M7 20v-7 M12 20V6 M17 20V10"/></svg></span>Análise</div><div class="mod" data-ir="configuracao"><span class="mod__i"><svg class="i i--20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10 M18 7h2 M16 5v4 M4 17h2 M10 17h10 M8 15v4"/></svg></span>Cadastros</div></div>
 <div class="nav">
@@ -726,10 +726,10 @@ input.cx:focus-visible { outline: 2px solid var(--acao); outline-offset: 0; bord
 
 <section class="secao" id="partida">
 <div class="leitura"><span class="sobre">As três fontes</span><h2>De cada um, o que ele faz melhor</h2>
-<p>A Salte ganha no primeiro olhar. A VidaCor ganha na tela de quem trabalha o dia inteiro. O CDML já ganha no que nenhum dos dois mostra: o dinheiro do convênio conferido até o banco.</p></div>
+<p>A Salte ganha no primeiro olhar. A referência de fluxo ganha na tela de quem trabalha o dia inteiro. O CDML já ganha no que nenhum dos dois mostra: o dinheiro do convênio conferido até o banco.</p></div>
 <div class="tres">
 <div><span class="sobre">Da Salte</span><b class="grande">O olhar</b><p>Tela branca com fio fino no lugar de sombra e fundo cinza.</p><p>Menu em dois níveis: um trilho de módulos e um painel curto com o módulo aberto.</p><p>Números grandes numa fonte de título, com o R$ em cinza.</p><p>Um cartão azul-claro para o número principal e um resumo do dia escrito em frase.</p></div>
-<div><span class="sobre">Da VidaCor</span><b class="grande">O fluxo</b><p>Abas com contagem, lista com painel de detalhe e a ação principal no pé.</p><p>Conferência automática ao lado do formulário.</p><p>Trilha de cada registro, busca em tudo, menu de contexto.</p><p>Estados e documentos impressos tratados como parte do sistema.</p></div>
+<div><span class="sobre">Da referência de fluxo</span><b class="grande">O fluxo</b><p>Abas com contagem, lista com painel de detalhe e a ação principal no pé.</p><p>Conferência automática ao lado do formulário.</p><p>Trilha de cada registro, busca em tudo, menu de contexto.</p><p>Estados e documentos impressos tratados como parte do sistema.</p></div>
 <div><span class="sobre">Do CDML</span><b class="grande">O motor</b><p>Financeiro completo e testado, régua de cobrança, guias com baixa e a receber automático.</p><p>Azul-lagoa como única cor de ação, regra de 8, Trilha viva.</p><p>A tela diz a verdade: pronta não é enviada, lançado não é pago.</p></div>
 </div>
 <div class="grade grade--larga">
@@ -1077,14 +1077,14 @@ input.cx:focus-visible { outline: 2px solid var(--acao); outline-offset: 0; bord
 </section>
 
 <section class="secao" id="decisoes">
-<div class="leitura"><span class="sobre">Decisões suas</span><h2>Seis pontos que eu não decido sozinho</h2></div>
+<div class="leitura"><span class="sobre">Decisões suas</span><h2>O que já foi decidido e o que continua aberto</h2></div>
 <div class="grade grade--larga">
-<div class="nota"><h4>O azul</h4><p>Mantive o azul-lagoa, mais vivo no botão e na capa. Se você achar que ainda fica atrás da Salte, o caminho é escolher um azul novo, próprio do Lagomar. O azul dela não pode ser, porque é o azul-padrão que você proibiu.</p></div>
-<div class="nota"><h4>Fonte nova</h4><p>Plus Jakarta Sans nos títulos e números é o que mais aproxima da Salte. É gratuita e fica embutida, sem carregar nada de fora.</p></div>
-<div class="nota"><h4>Menu em trilho</h4><p>O menu passa de 20 itens à vista para 6 módulos. Painel, previsão, fluxo e resultado viram abas de Financeiro. Nenhuma função some, mas muda de lugar. Recomendo fazer antes de a cliente conhecer o sistema.</p></div>
-<div class="nota"><h4>O que tem custo</h4><p>PIX com confirmação automática pede contrato com banco. WhatsApp pede a API oficial, paga por mensagem, e registro de LGPD. Nota fiscal pede certificado. Inteligência artificial tem custo por uso. As telas funcionam sem os quatro.</p></div>
-<div class="nota"><h4>Perguntar em português</h4><p>No protótipo as respostas são roteirizadas. No sistema há dois caminhos: perguntas fixas respondidas por regra, sem custo, ou um modelo de IA lendo os números da clínica, com custo por uso e decisão de LGPD registrada antes de ligar. Recomendo começar pelo primeiro.</p></div>
-<div class="nota"><h4>A ordem</h4><p>Recomendo apresentar à cliente depois da onda 2, quando o ciclo do convênio fecha: guia, lote, pagamento, glosa. É a dor que ela relatou e é o que a Salte não mostra no site.</p></div>
+<div class="nota"><h4>O azul <span class="selo selo--ok">Decidido</span></h4><p>Azul-lagoa como única cor de ação, mais vivo no botão principal e na capa. O azul da Salte não entra, porque é o azul-padrão que está proibido no projeto.</p></div>
+<div class="nota"><h4>Fonte nova <span class="selo selo--ok">Decidido</span></h4><p>Plus Jakarta Sans nos títulos e números, Inter no texto. Gratuitas e embutidas, sem carregar nada de fora.</p></div>
+<div class="nota"><h4>Menu em trilho <span class="selo selo--ok">Decidido</span></h4><p>O menu passa de 20 itens à vista para 6 módulos. Painel, previsão, fluxo e resultado viram abas de Financeiro. Nenhuma função some, mas muda de lugar. Entra antes de a cliente conhecer o sistema.</p></div>
+<div class="nota"><h4>O que tem custo <span class="selo selo--atencao">Aberto</span></h4><p>PIX com confirmação automática pede contrato com banco. WhatsApp pede a API oficial, paga por mensagem, e registro de LGPD. Nota fiscal pede certificado. Inteligência artificial tem custo por uso. As telas funcionam sem os quatro.</p></div>
+<div class="nota"><h4>Perguntar em português <span class="selo selo--atencao">Aberto</span></h4><p>No protótipo as respostas são roteirizadas. No sistema há dois caminhos: perguntas fixas respondidas por regra, sem custo, ou um modelo de IA lendo os números da clínica, com custo por uso e decisão de LGPD registrada antes de ligar. Recomendo começar pelo primeiro.</p></div>
+<div class="nota"><h4>A ordem <span class="selo selo--atencao">Aberto</span></h4><p>Recomendo apresentar à cliente depois da onda 2, quando o ciclo do convênio fecha: guia, lote, pagamento, glosa. É a dor que ela relatou e é o que a Salte não mostra no site.</p></div>
 </div>
 </section>
 
