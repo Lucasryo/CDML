@@ -40,6 +40,7 @@ public static class RegistroDasIntegracoes
 
         // TISS (etapa 2, só arquivo): lote de guias e demonstrativo de retorno, com os XSD oficiais embutidos.
         servicos.AddSingleton<IGeradorDeLoteTiss, GeradorDeLoteTiss>();
+        servicos.AddSingleton<ILeitorDeDemonstrativoTiss, LeitorDeDemonstrativoTiss>();
 
         RegistrarCnpj(servicos, configuracao);
         RegistrarEmail(servicos, configuracao);
