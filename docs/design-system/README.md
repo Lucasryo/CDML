@@ -12,6 +12,7 @@ tempo e curva:** `src/CDML.Web/wwwroot/css/tokens.css`. Componentes e telas usam
 | `src/CDML.Web/Design/` | Os componentes Blazor (abaixo) e as regras de desenho puras (`Formato`, `Graficos`), com teste |
 | `src/CDML.Web/Moldura/` | Menu lateral, comando Ctrl K, página "em construção", preferência de tema |
 | `docs/design-system/briefing.html` | A especificação visual completa da v2 (referência; os vídeos e as telas de mockup ficam na pasta do design) |
+| `docs/design-system/briefing-v6.html` | **Proposta da v6 (13/11/2026), aguardando aprovação do dono:** moldura nova, seis componentes novos e dez telas de financeiro e faturamento, com as quatro lentes. Só desenho, com dados fictícios; nada dela está no código |
 | `docs/design-system/documentacao.css` | Estilos só do briefing; a aplicação não os carrega |
 
 ## Componentes (uma vez cada)
