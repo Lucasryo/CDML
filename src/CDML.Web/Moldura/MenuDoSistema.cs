@@ -42,6 +42,7 @@ public static class MenuDoSistema
         [
             new("configuracao/inicial", "Primeira configuração", "roteiro", EmConstrucao: true),
             new("configuracao/convenios", "Convênios e preços", "convenio"),
+            new("configuracao/profissionais", "Profissionais da clínica", "pessoa"),
             new("configuracao/cadastros", "Cadastros", "predio"),
             new("acessos", "Usuários e acessos", "usuarios"),
             new("configuracao/integracoes", "Integrações", "conciliar"),

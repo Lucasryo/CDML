@@ -165,6 +165,52 @@ public class ConveniosTelaTests : ContextoDasTelas
         t.FindAll("[data-acao=historico]").Should().NotBeEmpty("o histórico é leitura");
     }
 
+    [Fact]
+    public void Historico_mostra_quem_incluiu_e_quem_encerrou_cada_preco_e_quando()
+    {
+        var t = AbrirConvenio("Convênio Fictício A");
+        t.Find("[data-preco='10101012'] [data-acao=historico]").Click();
+        Esperar(t, () => t.FindAll("[data-popout-historico] .preco-item").Count > 0);
+
+        var itens = t.FindAll("[data-popout-historico] .preco-item");
+        itens[0].QuerySelector("[data-autoria]")!.TextContent.Should().Be("Incluído por Camila Rodrigues em 01/08/2026");
+        itens[1].QuerySelector("[data-autoria]")!.TextContent.Should().Be("Incluído por Camila Rodrigues em 01/03/2026 · encerrado por Renata Gestora em 01/08/2026");
+    }
+
+    [Fact]
+    public void Procedimento_na_url_marca_a_linha_e_abre_o_novo_preco()
+    {
+        var t = Abrir($"configuracao/convenios?convenio={IdDe("Convênio Fictício A")}&procedimento=40304361");
+
+        t.Find("[data-preco='40304361']").GetAttribute("aria-current").Should().Be("true");
+        t.Find("[data-flutuante=novo-preco]").TextContent.Should().Contain("Novo preço").And.Contain("40304361 · Hemograma");
+    }
+
+    [Fact]
+    public void Procedimento_fora_da_tabela_abre_incluir_com_o_codigo_e_avisa_ao_fechar()
+    {
+        var t = Abrir($"configuracao/convenios?convenio={IdDe("Convênio Fictício A")}&procedimento=40302040");
+
+        t.Find("#np-codigo").GetAttribute("value").Should().Be("40302040");
+        t.Find("[data-flutuante=novo-preco]").TextContent.Should().Contain("Incluir procedimento");
+        t.Find("[data-flutuante=novo-preco]").QuerySelectorAll("footer button").Single(b => b.TextContent.Trim() == "Cancelar").Click();
+        Esperar(t, () => t.FindAll("[data-procedimento-sem-preco]").Count == 1);
+
+        t.Find("[data-procedimento-sem-preco]").TextContent.Should().Contain("O procedimento 40302040 não está na tabela deste convênio");
+        t.Find("[data-procedimento-sem-preco] button").Click();
+        t.Find("#np-codigo").GetAttribute("value").Should().Be("40302040");
+    }
+
+    [Fact]
+    public void Procedimento_na_url_sem_permissao_so_marca_a_linha()
+    {
+        Services.AddScoped<IUsuarioAtual>(_ => new SoVe());
+        var t = Abrir($"configuracao/convenios?convenio={IdDe("Convênio Fictício A")}&procedimento=40304361");
+
+        t.Find("[data-preco='40304361']").GetAttribute("aria-current").Should().Be("true");
+        t.FindAll("#np-valor").Should().BeEmpty();
+    }
+
     private sealed class SoVe : IUsuarioAtual
     {
         public Guid? Id { get; } = Guid.NewGuid();

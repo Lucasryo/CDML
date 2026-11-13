@@ -5,6 +5,7 @@ using CDML.Dominio.Cadastros;
 using CDML.Dominio.Faturamento;
 using CDML.Web.Contratos;
 using CDML.Web.Design;
+using PeriodoDoMotor = CDML.Aplicacao.Financeiro.PeriodoDoPainel;
 
 namespace CDML.Web.Ligacoes;
 
@@ -92,23 +93,44 @@ public sealed class ConveniosSobreOMotor(
 }
 
 /// <summary>
-/// Painel do faturamento sobre IConsultasDoFaturamento (ciclo, rosca, prazo vencido), IServicoDeGuias (as pendências,
-/// pela conferência do próprio serviço) e ILeiturasDoPainel (a receber de convênio, a MESMA leitura da rosca de Contas a
-/// receber, para os dois números baterem). A tela só desenha.
+/// Painel do faturamento sobre IConsultasDoFaturamento (ciclo e rosca do período, pendências contadas no servidor, prazo
+/// vencido) e ILeiturasDoPainel (as datas das abas e o a receber de convênio, a MESMA leitura da rosca de Contas a receber,
+/// para os dois números baterem). A tela só desenha.
 /// </summary>
 public sealed class PainelDoFaturamentoSobreOMotor(IConsultasDoFaturamento consultas, ILeiturasDoPainel financeiro) : IPainelDoFaturamento
 {
-    /// <summary>Rascunhos lidos para achar as pendências (a conferência é do serviço, guia a guia).</summary>
-    private const int RascunhosLidos = 200;
+    /// <summary>Guias da lista "Hoje": as mais antigas com pendência. Só elas são abertas para ler o texto da primeira pendência.</summary>
+    public const int GuiasNaListaHoje = 5;
 
-    public async Task<PainelDoFaturamento> LerAsync(CancellationToken ct = default)
+    /// <summary>
+    /// As datas da aba. Hoje e o mês vêm de ILeiturasDoPainel.IntervaloDe; "30 dias" no faturamento olha para trás (guia é
+    /// de atendimento que já aconteceu): os mesmos 30 dias do intervalo do financeiro, terminando hoje.
+    /// </summary>
+    public (DateOnly Inicio, DateOnly Fim) Intervalo(AbaDoPainel aba)
     {
-        var ciclo = await consultas.TotaisPorSituacaoAsync(new FiltroDeGuias(), ct);
+        switch (aba)
+        {
+            case AbaDoPainel.Hoje:
+                return financeiro.IntervaloDe(PeriodoDoMotor.Hoje);
+            case AbaDoPainel.Trinta:
+                var (inicio, fim) = financeiro.IntervaloDe(PeriodoDoMotor.Proximos30Dias);
+                return (inicio.AddDays(inicio.DayNumber - fim.DayNumber), inicio);
+            default:
+                return financeiro.IntervaloDe(PeriodoDoMotor.MesAtual);
+        }
+    }
+
+    public async Task<PainelDoFaturamento> LerAsync(AbaDoPainel aba, CancellationToken ct = default)
+    {
+        var (inicio, fim) = Intervalo(aba);
+        var doPeriodo = new FiltroDeGuias(AtendimentoDe: inicio, AtendimentoAte: fim);
+        var ciclo = await consultas.TotaisPorSituacaoAsync(doPeriodo, ct);
+        var nenhuma = ciclo.All(c => c.Quantidade == 0) && (await consultas.ListarGuiasAsync(new FiltroDeGuias(TamanhoDaPagina: 1), ct)).Pagina.Total == 0;
 
         var porConvenio = new List<GuiasDoConvenio>();
         foreach (var c in await consultas.ListarConveniosAsync(true, ct))
         {
-            var totais = await consultas.TotaisPorSituacaoAsync(new FiltroDeGuias(ConvenioId: c.ConvenioId), ct);
+            var totais = await consultas.TotaisPorSituacaoAsync(doPeriodo with { ConvenioId = c.ConvenioId }, ct);
             var vivas = totais.Where(t => t.Situacao != SituacaoDaGuia.Cancelada).ToList();
             if (vivas.Sum(t => t.Quantidade) > 0)
             {
@@ -116,24 +138,24 @@ public sealed class PainelDoFaturamentoSobreOMotor(IConsultasDoFaturamento consu
             }
         }
 
-        var rascunhos = (await consultas.ListarGuiasAsync(new FiltroDeGuias(SituacaoDaGuia.Rascunho, TamanhoDaPagina: RascunhosLidos), ct)).Pagina.Itens;
+        var baixadas = await consultas.ListarGuiasAsync(new FiltroDeGuias(BaixadaDe: inicio, BaixadaAte: fim, TamanhoDaPagina: 1), ct);
+
+        // Rascunhos com pendência: contados no servidor, com as regras da conferência (nenhuma guia aberta uma a uma).
+        var pendentes = await consultas.ListarGuiasAsync(new FiltroDeGuias(SituacaoDaGuia.Rascunho, SoComPendencia: true, TamanhoDaPagina: 500), ct);
+        var linhas = pendentes.Pagina.Itens;
+        var pendencias = linhas.Sum(l => l.QuantidadeDePendencias);
+        var comPendencia = new ChipDoFaturamento(pendentes.Pagina.Total, pendentes.ValorDoFiltro,
+            pendentes.Pagina.Total == 0 ? "nenhum rascunho com pendência" : $"{Formato.Quantos(pendentes.Pagina.Total, "guia", "guias")} · {Formato.Quantos(pendencias, "pendência", "pendências")}");
+
         var hoje = new List<GuiaQuePedeAcao>();
-        foreach (var r in rascunhos.OrderBy(r => r.DataDoAtendimento))
+        foreach (var r in linhas.Take(GuiasNaListaHoje))
         {
-            var detalhe = await consultas.ObterGuiaAsync(r.GuiaId, ct);
-            if (detalhe is { Pendencias.Count: > 0 } d)
-            {
-                hoje.Add(new GuiaQuePedeAcao(r.GuiaId, r.Numero, r.Paciente, r.Convenio, r.Tipo, r.Valor, d.Pendencias[0], d.Pendencias.Count));
-            }
+            var primeira = (await consultas.ObterGuiaAsync(r.GuiaId, ct))?.Pendencias is { Count: > 0 } lista ? lista[0] : null;
+            hoje.Add(new GuiaQuePedeAcao(r.GuiaId, r.Numero, r.Paciente, r.Convenio, r.Tipo, r.Valor, primeira ?? "confira a guia", r.QuantidadeDePendencias));
         }
 
-        var pendencias = hoje.Sum(h => h.Pendencias);
-        var comPendencia = new ChipDoFaturamento(hoje.Count, hoje.Sum(h => h.Valor),
-            hoje.Count == 0 ? "nenhum rascunho com pendência" : $"{Formato.Quantos(hoje.Count, "guia", "guias")} · {Formato.Quantos(pendencias, "pendência", "pendências")}");
-
-        var vencidas = await consultas.ListarGuiasAsync(new FiltroDeGuias(SoComPrazoDeEnvioVencido: true, TamanhoDaPagina: 1), ct);
-        var desde = (await consultas.ListarGuiasAsync(new FiltroDeGuias(SoComPrazoDeEnvioVencido: true, TamanhoDaPagina: RascunhosLidos), ct)).Pagina.Itens
-            .Select(g => (DateOnly?)g.PrazoDeEnvio).Min();
+        var vencidas = await consultas.ListarGuiasAsync(new FiltroDeGuias(SoComPrazoDeEnvioVencido: true, TamanhoDaPagina: 500), ct);
+        var desde = vencidas.Pagina.Itens.Select(g => (DateOnly?)g.PrazoDeEnvio).Min();
         var prazoVencido = new ChipDoFaturamento(vencidas.Pagina.Total, vencidas.ValorDoFiltro,
             vencidas.Pagina.Total == 0 ? "nenhuma guia com prazo vencido" : $"{Formato.Quantos(vencidas.Pagina.Total, "guia", "guias")}{(desde is { } dd ? $" · venceu em {Formato.DataCurta(dd)}" : "")}");
 
@@ -151,6 +173,92 @@ public sealed class PainelDoFaturamentoSobreOMotor(IConsultasDoFaturamento consu
             // quem só fatura não vê o financeiro: o chip mostra "—" e o link some
         }
 
-        return new PainelDoFaturamento(ciclo, porConvenio.OrderByDescending(p => p.Valor).ToList(), comPendencia, prazoVencido, aReceber, convenios, hoje);
+        return new PainelDoFaturamento(aba, inicio, fim, ciclo, porConvenio.OrderByDescending(p => p.Valor).ToList(), new QuantasGuias(baixadas.Pagina.Total, baixadas.ValorDoFiltro),
+            comPendencia, prazoVencido, aReceber, convenios, hoje, nenhuma);
+    }
+}
+
+/// <summary>Profissionais da clínica sobre IServicoDeCadastrosDoFaturamento. As regras (siglas da tabela TISS, CBO, registro único) são do serviço.</summary>
+public sealed class ProfissionaisSobreOMotor(IServicoDeCadastrosDoFaturamento cadastros) : IProfissionaisDaClinica
+{
+    private static readonly IReadOnlyDictionary<string, string> Campos = new Dictionary<string, string>
+    {
+        ["uf"] = nameof(DadosDoProfissional.UfDoConselho),
+        ["contraparte"] = nameof(DadosDoProfissional.ContraparteId),
+    };
+
+    public Task<IReadOnlyList<ItemDeProfissional>> ListarAsync(bool incluirInativos, CancellationToken ct = default) => cadastros.ListarProfissionaisAsync(incluirInativos, ct);
+
+    public async Task<ResultadoDaAcao> SalvarAsync(Guid? profissionalId, DadosDoProfissional dados, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(dados);
+        return profissionalId is { } id
+            ? Traducao.Acao(await cadastros.AlterarProfissionalAsync(id, dados, ct), $"{dados.Nome.Trim()}: cadastro salvo. Vale para as guias novas.", Campos)
+            : Traducao.Acao(await cadastros.CriarProfissionalAsync(dados, ct), $"{dados.Nome.Trim()} cadastrado. Já pode ir na guia.", Campos);
+    }
+
+    public async Task<ResultadoDaAcao> DefinirAtivoAsync(Guid profissionalId, bool ativo, CancellationToken ct = default) =>
+        Traducao.Acao(await cadastros.DefinirProfissionalAtivoAsync(profissionalId, ativo, ct),
+            ativo ? "Profissional reativado." : "Profissional desativado: não aparece na guia nova; as guias dele continuam.", Campos);
+}
+
+/// <summary>
+/// Carteirinhas do paciente sobre IServicoDeCadastrosDoFaturamento. "Uma ativa por convênio": ao incluir ou reativar, as
+/// outras ativas do mesmo convênio se desativam pelo próprio serviço (DefinirCarteirinhaAtivaAsync, que audita cada uma).
+/// </summary>
+public sealed class CarteirinhasSobreOMotor(IServicoDeCadastrosDoFaturamento cadastros, IConsultasDoFaturamento consultas) : ICarteirinhasDoPaciente
+{
+    private static readonly IReadOnlyDictionary<string, string> Campos = new Dictionary<string, string>
+    {
+        ["convenio"] = nameof(DadosDaCarteirinha.ConvenioId),
+        ["paciente"] = nameof(DadosDaCarteirinha.PacienteId),
+    };
+
+    public Task<IReadOnlyList<ItemDeCarteirinha>> ListarAsync(Guid pacienteId, CancellationToken ct = default) => cadastros.ListarCarteirinhasAsync(pacienteId, true, ct);
+
+    public async Task<IReadOnlyList<EscolhaDeConvenio>> ConveniosAsync(CancellationToken ct = default) =>
+        (await consultas.ListarConveniosAsync(false, ct))
+            .Where(c => c.Situacao != SituacaoDoConvenio.Encerrado)
+            .OrderBy(c => c.Nome, StringComparer.CurrentCulture)
+            .Select(c => new EscolhaDeConvenio(c.ConvenioId, c.Nome))
+            .ToList();
+
+    public async Task<ResultadoDaAcao> IncluirAsync(DadosDaCarteirinha dados, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(dados);
+        var antes = await cadastros.ListarCarteirinhasAsync(dados.PacienteId, false, ct);
+        var r = await cadastros.IncluirCarteirinhaAsync(dados, ct);
+        if (!r.Sucesso) return Traducao.Acao(r, string.Empty, Campos);
+        var trocadas = await DesativarAsOutrasAsync(antes, dados.ConvenioId, r.Valor, ct);
+        return Traducao.Acao(r, trocadas > 0 ? "Carteirinha incluída. A anterior deste convênio foi desativada." : "Carteirinha incluída.", Campos);
+    }
+
+    public async Task<ResultadoDaAcao> AlterarAsync(Guid carteirinhaId, string numero, DateOnly? validade, CancellationToken ct = default) =>
+        Traducao.Acao(await cadastros.AlterarCarteirinhaAsync(carteirinhaId, numero, validade, ct), "Carteirinha salva.", Campos);
+
+    public async Task<ResultadoDaAcao> DefinirAtivaAsync(Guid pacienteId, Guid carteirinhaId, bool ativa, CancellationToken ct = default)
+    {
+        if (!ativa)
+        {
+            return Traducao.Acao(await cadastros.DefinirCarteirinhaAtivaAsync(carteirinhaId, false, ct), "Carteirinha desativada. Ela fica no histórico do paciente.", Campos);
+        }
+
+        var antes = await cadastros.ListarCarteirinhasAsync(pacienteId, false, ct);
+        var r = await cadastros.DefinirCarteirinhaAtivaAsync(carteirinhaId, true, ct);
+        if (!r.Sucesso) return Traducao.Acao(r, string.Empty, Campos);
+        var convenio = (await cadastros.ListarCarteirinhasAsync(pacienteId, true, ct)).FirstOrDefault(c => c.CarteirinhaId == carteirinhaId)?.ConvenioId;
+        var trocadas = convenio is { } cv ? await DesativarAsOutrasAsync(antes, cv, carteirinhaId, ct) : 0;
+        return Traducao.Acao(r, trocadas > 0 ? "Carteirinha reativada. A outra deste convênio foi desativada." : "Carteirinha reativada.", Campos);
+    }
+
+    private async Task<int> DesativarAsOutrasAsync(IReadOnlyList<ItemDeCarteirinha> ativas, Guid convenioId, Guid ficar, CancellationToken ct)
+    {
+        var n = 0;
+        foreach (var c in ativas.Where(c => c.ConvenioId == convenioId && c.CarteirinhaId != ficar))
+        {
+            if ((await cadastros.DefinirCarteirinhaAtivaAsync(c.CarteirinhaId, false, ct)).Sucesso) n++;
+        }
+
+        return n;
     }
 }

@@ -112,6 +112,7 @@ else
                 <CampoSelecao Rotulo="Papel" Id="f-papel" Opcoes="Papeis" @bind-Valor="_fTipo" />
                 <div class="grade grade--2"><CampoTexto Rotulo="E-mail" Id="f-email" Tipo="email" @bind-Valor="_fEmail" Opcional="true" Dica="Para onde vão recibo e lembrete de cobrança." /><CampoTexto Rotulo="Telefone" Id="f-tel" @bind-Valor="_fTelefone" Opcional="true" Numerico="true" /></div>
                 <CampoTexto Rotulo="Cidade" Id="f-cidade" @bind-Valor="_fCidade" Opcional="true" />
+                @if (_fPaciente && _fId != Guid.Empty) {<CarteirinhasDoPaciente PacienteId="_fId" />}
                 break;
         }
     </ChildContent>
@@ -142,6 +143,7 @@ else
     private decimal? _fSaldo;
     private DateOnly? _fSaldoEm;
     private bool _fAtiva = true;
+    private bool _fPaciente;
     private RespostaDeCnpj? _consulta;
     private ResultadoDaAcao? _r;
 
@@ -191,7 +193,7 @@ else
 
     private void Limpar(string tipo)
     {
-        _editando = tipo; _fId = Guid.Empty; _r = null; _consulta = null; _fAtiva = true;
+        _editando = tipo; _fId = Guid.Empty; _r = null; _consulta = null; _fAtiva = true; _fPaciente = false;
         _fNome = _fTipo = _fBanco = _fAgencia = _fNumero = _fGrupo = _fDocumento = _fEmail = _fTelefone = _fCidade = null; _fSaldo = null; _fSaldoEm = null;
     }
 
@@ -209,7 +211,7 @@ else
     private void EditarConta(ContaFinanceira c) { Limpar("conta"); _fId = c.Id; _fNome = c.Nome; _fTipo = c.Tipo.ToString(); _fBanco = c.Banco; _fAgencia = c.Agencia; _fNumero = c.Numero; _fSaldo = c.SaldoInicial; _fSaldoEm = c.SaldoEm; _fAtiva = c.Ativa; }
     private void EditarCategoria(Categoria c) { Limpar("categoria"); _fId = c.Id; _fNome = c.Nome; _fGrupo = c.Grupo; _fTipo = c.Tipo.ToString(); _fAtiva = c.Ativa; }
     private void EditarCentro(CentroDeCusto c) { Limpar("centro"); _fId = c.Id; _fNome = c.Nome; _fAtiva = c.Ativo; }
-    private void EditarContraparte(Contraparte c) { Limpar("contraparte"); _fId = c.Id; _fNome = c.Nome; _fDocumento = c.Documento; _fTipo = c.Papel.ToString(); _fEmail = c.Email; _fTelefone = c.Telefone; _fCidade = c.Cidade; _fAtiva = c.Ativa; }
+    private void EditarContraparte(Contraparte c) { Limpar("contraparte"); _fId = c.Id; _fNome = c.Nome; _fDocumento = c.Documento; _fTipo = c.Papel.ToString(); _fEmail = c.Email; _fTelefone = c.Telefone; _fCidade = c.Cidade; _fAtiva = c.Ativa; _fPaciente = c.Paciente; }
 
     private async Task ConsultarCnpjAsync()
     {

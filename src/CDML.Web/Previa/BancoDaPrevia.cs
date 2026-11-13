@@ -100,7 +100,8 @@ public sealed class BancoDaPrevia
             ("Laboratório Biocentro", "00.000.000/0006-04", PapelDaContraparte.Fornecedor, null),
         })
         {
-            Contrapartes.Add(new(Guid.NewGuid(), nome, doc, papel, null, tel, "São Paulo", true));
+            // pessoa física (CPF) e cliente: paciente (a ficha mostra as carteirinhas)
+            Contrapartes.Add(new(Guid.NewGuid(), nome, doc, papel, null, tel, "São Paulo", true, papel == PapelDaContraparte.Cliente && doc.Length == 14));
         }
 
         void Titulo(int dias, string quem, string desc, OrigemDoTitulo origem, decimal valor, decimal recebido = 0)
