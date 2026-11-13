@@ -32,6 +32,7 @@ public static class RegistroDasTelas
         Ligar<ICadastros, Ligacoes.CadastrosSobreOMotor>(servicos);
         Ligar<IIntegracoesDaClinica, Ligacoes.IntegracoesSobreOMotor>(servicos);
         Ligar<IReguaDeCobranca, Ligacoes.ReguaSobreOServico>(servicos);
+        Ligar<IGuiasNaTela, Ligacoes.GuiasSobreOMotor>(servicos);
         return servicos;
     }
 
@@ -60,6 +61,8 @@ public static class RegistroDasTelas
         servicos.AddScoped<ICadastros, CadastrosDaPrevia>();
         servicos.AddScoped<IIntegracoesDaClinica, IntegracoesDaPrevia>();
         servicos.AddScoped<IReguaDeCobranca, ReguaDaPrevia>();
+        servicos.AddSingleton<BancoDasGuiasDaPrevia>();
+        servicos.AddScoped<IGuiasNaTela, GuiasDaPrevia>();
         servicos.TryAddSingleton<IGeradorDePix, PixDaPrevia>();
         return servicos;
     }

@@ -64,6 +64,7 @@ public class FaturamentoNoBancoTests
 
         var lista = await a.Servico<IConsultasDoFaturamento>().ListarGuiasAsync(new FiltroDeGuias(SituacaoDaGuia.Pronta));
         lista.Pagina.Total.Should().Be(3);
+        (await a.Servico<IConsultasDoFaturamento>().ListarGuiasAsync(new FiltroDeGuias(SituacaoDaGuia.Pronta, Tipo: TipoDeGuia.SpSadt))).Pagina.Total.Should().Be(2, "o filtro por tipo deixa só as SP/SADT");
         var linhaConsulta = lista.Pagina.Itens.Single(l => l.GuiaId == consulta);
         linhaConsulta.DiasSemBaixa.Should().Be(7);
         linhaConsulta.PrazoDeEnvio.Should().Be(new DateOnly(2026, 11, 15));
