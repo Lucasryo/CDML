@@ -44,7 +44,8 @@ public class FluxosDasTelasTests : ContextoDasTelas
         Pronto(t);
         Esperar(t, () => t.FindAll("li[data-linha]").Any(r => r.TextContent.Contains(devedor, StringComparison.Ordinal)));
         t.FindAll("li[data-linha]").First(r => r.TextContent.Contains(devedor, StringComparison.Ordinal)).QuerySelector("[data-acao=receber]")!.Click();
-        Esperar(t, () => t.FindAll("[data-popout-recebimento] #r-valor").Count == 1);
+        Esperar(t, () => t.FindAll("[data-popout-recebimento] #r-valor").Count == 1 && !string.IsNullOrEmpty(t.Find("#r-valor").GetAttribute("value"))
+                         && t.FindAll("[data-ultima-vez]").Count == 1);
     }
 
     [Fact]
@@ -60,11 +61,13 @@ public class FluxosDasTelasTests : ContextoDasTelas
         t.Find("#r-valor").Input("500");
         Contem(t, "[data-resto]", "Resta R$\u00a0300,00");
         Contem(t, "[data-regra]", "14 dias depois do recebimento");
-        t.Find("#r-resto").GetAttribute("value").Should().NotBeNullOrEmpty("o vencimento do resto vem sugerido pelo serviço");
+        t.Find("#r-resto").TextContent.Should().NotContain("vence quando?", "o vencimento do resto vem sugerido pelo serviço");
 
         t.Find("[data-acao=confirmar-baixa]").Click();
         Esperar(t, () => t.FindAll("[data-popout-recebimento]").Count == 0);
-        Services.GetRequiredService<Notificacoes>().Itens[^1].Texto.Should().StartWith("Recebimento de R$\u00a0500,00 registrado");
+        var aviso = Services.GetRequiredService<Notificacoes>().Itens[^1];
+        aviso.Texto.Should().StartWith("R$\u00a0500,00 de Ana").And.Contain("Recebimento de R$\u00a0500,00 registrado");
+        aviso.Desfazer.Should().NotBeNull("a prévia pode estornar: o aviso traz Desfazer");
     }
 
     private static void EscolherNoChip(IRenderedFragment t, string id, string rotulo)

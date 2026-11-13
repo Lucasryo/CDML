@@ -69,7 +69,10 @@ public interface IContasAReceber
     Task<ListaDeTitulos> ListarAsync(FiltroDeTitulos filtro, CancellationToken ct = default);
     Task<DetalheDoTitulo?> DetalheAsync(Guid id, CancellationToken ct = default);
     EfeitoDoRecebimento Simular(TituloAReceber titulo, decimal? valor);
+    /// <summary>No sucesso, <see cref="ResultadoDaAcao.Id"/> é o movimento do recebimento (para desfazer logo depois).</summary>
     Task<ResultadoDaAcao> RegistrarRecebimentoAsync(ComandoDeRecebimento comando, CancellationToken ct = default);
+    /// <summary>Estorna o recebimento recém-registrado, com o motivo "desfeito logo após o registro" (a regra e a trilha são do motor).</summary>
+    Task<ResultadoDaAcao> DesfazerRecebimentoAsync(Guid movimentoId, CancellationToken ct = default);
     Task<ResultadoDaAcao> CriarAsync(ComandoDeNovoTitulo comando, CancellationToken ct = default);
     Task<ReciboDoTitulo?> ReciboAsync(Guid id, CancellationToken ct = default);
 }
