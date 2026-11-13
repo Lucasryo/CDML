@@ -204,6 +204,7 @@ a.cartao-convenio:focus-visible { outline: var(--traco-2) solid var(--cor-foco);
 .convenio-cab__acoes { margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; gap: var(--esp-8); }
 .tabela-precos .col-acao { white-space: nowrap; }
 .preco-item__acoes { grid-column: 2 / -1; display: flex; gap: var(--esp-8); }
+.preco-item__autoria { grid-column: 2 / -1; font: var(--tipo-meta); color: var(--cor-texto-suave); white-space: normal; max-width: var(--larg-320); }
 .regras-leitura { display: grid; grid-template-columns: minmax(0, var(--larg-240)) minmax(0, 1fr); gap: var(--esp-8) var(--esp-24); font: var(--tipo-corpo); }
 .regras-leitura dt { color: var(--cor-texto-suave); }
 

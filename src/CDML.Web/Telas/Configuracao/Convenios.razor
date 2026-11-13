@@ -114,6 +114,10 @@ else
                     <div class="cartao__cab"><h2 id="tabela-titulo" class="cartao__titulo">Tabela de preços</h2>
                         @if (PodeConfigurar && !encerrado) {<Botao Icone="mais" Compacto="true" OnClick="() => AbrirNovoPreco(null)" data-acao="incluir-procedimento">Incluir procedimento</Botao>}</div>
                     @{ var linhas = PorProcedimento(d.Tabela); }
+                    @if (_procedimento is { } pedido && linhas.All(l => l.Atual.CodigoTuss != pedido) && _preco is null)
+                    {
+                        <Aviso Tipo="atencao" data-procedimento-sem-preco>O procedimento @pedido não está na tabela deste convênio.@if (PodeConfigurar && !encerrado) {<text> </text><button type="button" class="link" @onclick="() => AbrirIncluir(pedido)">Incluir o preço</button>}</Aviso>
+                    }
                     @if (linhas.Count == 0)
                     {
                         <EstadoVazio Titulo="Nenhum preço na tabela" Texto="Inclua os procedimentos que a clínica cobra deste convênio, com o valor e o início da vigência." />
@@ -126,7 +130,7 @@ else
                                 @foreach (var l in linhas)
                                 {
                                     var historico = $"hist-{l.Atual.CodigoTuss}";
-                                    <tr data-preco="@l.Atual.CodigoTuss">
+                                    <tr data-preco="@l.Atual.CodigoTuss" class="@(l.Atual.CodigoTuss == _procedimento ? "selecionada" : null)" aria-current="@(l.Atual.CodigoTuss == _procedimento ? "true" : null)" tabindex="@(l.Atual.CodigoTuss == _procedimento ? "-1" : null)" @ref="_linhas[l.Atual.CodigoTuss]">
                                         <td class="num suave">@l.Atual.CodigoTuss</td>
                                         <td class="quebra"><span class="linha linha--quebra g-8"><span class="forte">@l.Atual.Descricao</span>
                                             @if (ExigeAutorizacao(c, l.Atual.CodigoTuss)) {<span class="chip" data-tom="neutro">exige autorização</span>}
@@ -147,6 +151,7 @@ else
                                                                 <span class="preco-item__ponto"></span>
                                                                 <span class="preco-item__valor">@Formato.Dinheiro(h.Valor)</span>
                                                                 <span class="preco-item__periodo">@Periodo(h)</span>
+                                                                @if (Autoria(h) is { } autoria) {<span class="preco-item__autoria" data-autoria>@autoria</span>}
                                                                 @if (PodeConfigurar && !encerrado && (h.VigenteAte is null || h.VigenteAte >= Relogio.Hoje))
                                                                 {
                                                                     <span class="preco-item__acoes">
@@ -251,6 +256,8 @@ else
 @code {
     [SupplyParameterFromQuery(Name = "convenio")] public Guid? ConvenioNaUrl { get; set; }
     [SupplyParameterFromQuery(Name = "aba")] public string? AbaNaUrl { get; set; }
+    /// <summary>Código TUSS: abre a tabela no procedimento (vem do "Incluir preço" da conferência da guia).</summary>
+    [SupplyParameterFromQuery(Name = "procedimento")] public string? ProcedimentoNaUrl { get; set; }
 
     private static readonly IReadOnlyList<Aba> AbasDoConvenio = [new("tabela", "Tabela de preços"), new("regras", "Regras")];
 
@@ -259,6 +266,9 @@ else
     private Guid? _carregado;
     private string _aba = "tabela";
     private string? _historico;
+    private string? _procedimento;
+    private bool _rolarAteProcedimento;
+    private readonly Dictionary<string, ElementReference> _linhas = [];
     private List<Opcao> _categorias = [];
     private List<Opcao> _cadastros = [];
 
@@ -288,12 +298,15 @@ else
     {
         if (ConvenioNaUrl is { } id)
         {
-            if (_carregado != id)
+            var procedimento = string.IsNullOrWhiteSpace(ProcedimentoNaUrl) ? null : ProcedimentoNaUrl.Trim();
+            if (_carregado != id || procedimento != _procedimento)
             {
                 _carregado = id;
-                _aba = AbaNaUrl is "regras" ? "regras" : "tabela";
+                _procedimento = procedimento;
+                _aba = procedimento is not null ? "tabela" : AbaNaUrl is "regras" ? "regras" : "tabela";
                 _historico = null;
                 await CarregarDetalheAsync();
+                AbrirNoProcedimento();
             }
         }
         else
@@ -301,6 +314,36 @@ else
             _carregado = null;
             await CarregarListaAsync();
         }
+    }
+
+    /// <summary>
+    /// Com ?procedimento=: a linha fica marcada e, para quem configura, o formulário já abre: "Novo preço" se o código está
+    /// na tabela, "Incluir procedimento" com o código preenchido se não está.
+    /// </summary>
+    private void AbrirNoProcedimento()
+    {
+        if (_procedimento is not { } codigo || _detalhe.Dado is not { } d) return;
+        _rolarAteProcedimento = true;
+        if (!PodeConfigurar || d.Convenio.Situacao == SituacaoDoConvenio.Encerrado) return;
+        var linha = PorProcedimento(d.Tabela).FirstOrDefault(l => l.Atual.CodigoTuss == codigo);
+        if (linha is not null) AbrirNovoPreco(linha.Atual); else AbrirIncluir(codigo);
+    }
+
+    private void AbrirIncluir(string codigo)
+    {
+        AbrirNovoPreco(null);
+        _preco!.Codigo = codigo;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // Sem formulário aberto (só leitura), o foco vai para a linha pedida, que entra na tela; com formulário, o foco é dele.
+        if (!_rolarAteProcedimento || _procedimento is null || _detalhe.Dado is null) return;
+        _rolarAteProcedimento = false;
+        if (_preco is not null || !_linhas.TryGetValue(_procedimento, out var linha)) return;
+        try { await linha.FocusAsync(); }
+        catch (JSException) { }
+        catch (InvalidOperationException) { }
     }
 
     private Task CarregarListaAsync() =>
@@ -459,6 +502,15 @@ else
         { VigenteAte: { } ate } => $"{Formato.Data(h.VigenteDe)} a {Formato.Data(ate)}",
         _ => $"desde {Formato.Data(h.VigenteDe)}",
     };
+
+    /// <summary>Quem incluiu e quem encerrou o preço, e quando (do serviço; sem autor gravado, não escreve nada).</summary>
+    private static string? Autoria(LinhaDaTabela h)
+    {
+        var partes = new List<string>(2);
+        if (h.IncluidoPor is { } por) partes.Add($"incluído por {por}{(h.IncluidoEm is { } em ? $" em {Formato.Data(DateOnly.FromDateTime(Formato.NaClinica(em).DateTime))}" : "")}");
+        if (h.EncerradoPor is { } enc) partes.Add($"encerrado por {enc}{(h.EncerradoEm is { } em2 ? $" em {Formato.Data(DateOnly.FromDateTime(Formato.NaClinica(em2).DateTime))}" : "")}");
+        return partes.Count == 0 ? null : char.ToUpper(partes[0][0], Formato.PtBr) + string.Join(" · ", partes)[1..];
+    }
 
     private static bool ExigeAutorizacao(ItemDeConvenio c, string codigo) =>
         c.ExigeAutorizacao == ExigenciaDeAutorizacao.Sempre || (c.ExigeAutorizacao == ExigenciaDeAutorizacao.SoNosProcedimentos && c.ProcedimentosQueExigemAutorizacao.Contains(codigo));

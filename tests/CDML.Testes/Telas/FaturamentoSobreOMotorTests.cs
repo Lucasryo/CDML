@@ -46,6 +46,9 @@ public sealed class FaturamentoSobreOMotorTests
         retroativo.Ok.Should().BeTrue(retroativo.Mensagem);
         var tabela = (await tela.ObterAsync(convenio.ConvenioId))!.Tabela.Where(t => t.CodigoTuss == "10101012").OrderBy(t => t.VigenteDe).ToList();
         tabela.Select(t => (t.Valor, t.VigenteAte)).Should().Equal((100m, (DateOnly?)new DateOnly(2026, 9, 30)), (120m, (DateOnly?)null));
+        tabela[0].Should().Match<LinhaDaTabela>(t => t.IncluidoPor == "Renata Gestora" && t.IncluidoEm != null && t.EncerradoPor == "Renata Gestora" && t.EncerradoEm != null,
+            "o histórico da tela mostra quem incluiu e quem encerrou, e quando");
+        tabela[1].EncerradoPor.Should().BeNull();
         (await tela.NovoPrecoAsync(new NovoPreco(convenio.ConvenioId, "10101012", "Consulta em consultório", 130m, new DateOnly(2026, 9, 1)))).Erro("VigenteDe")
             .Should().Contain("Já existe preço para este procedimento desde 01/10/2026");
 

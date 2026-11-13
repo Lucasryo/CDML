@@ -44,8 +44,14 @@ public sealed class FaturamentoDaPrevia
         return id;
     }
 
-    private void Preco(Guid convenio, string codigo, string descricao, decimal valor, DateOnly de, DateOnly? ate, bool usado) =>
-        Precos.Add((convenio, new LinhaDaTabela(Guid.NewGuid(), codigo, TabelasTiss.TabelaDeProcedimentos, descricao, valor, de, ate, false, usado)));
+    /// <summary>Autoria fictícia: incluído um mês antes da vigência; encerrado por quem incluiu o seguinte.</summary>
+    private void Preco(Guid convenio, string codigo, string descricao, decimal valor, DateOnly de, DateOnly? ate, bool usado)
+    {
+        static DateTimeOffset Em(DateOnly d) => new(d.ToDateTime(new TimeOnly(10, 0)), TimeSpan.FromHours(-3));
+        var incluido = de.AddMonths(-1);
+        Precos.Add((convenio, new LinhaDaTabela(Guid.NewGuid(), codigo, TabelasTiss.TabelaDeProcedimentos, descricao, valor, de, ate, false, usado,
+            "Camila Rodrigues", Em(incluido), ate is null ? null : "Renata Gestora", ate is { } a ? Em(a.AddDays(1).AddMonths(-1)) : null)));
+    }
 }
 
 public sealed class ConveniosDaPrevia(FaturamentoDaPrevia f, IRelogio relogio) : IConveniosDaClinica
@@ -186,10 +192,10 @@ public sealed class ConveniosDaPrevia(FaturamentoDaPrevia f, IRelogio relogio) :
             foreach (var a in abertos)
             {
                 var i = f.Precos.IndexOf(a);
-                f.Precos[i] = (a.ConvenioId, a.Linha with { VigenteAte = preco.VigenteDe.AddDays(-1) });
+                f.Precos[i] = (a.ConvenioId, a.Linha with { VigenteAte = preco.VigenteDe.AddDays(-1), EncerradoPor = "Camila Rodrigues", EncerradoEm = relogio.Agora });
             }
 
-            f.Precos.Add((preco.ConvenioId, new LinhaDaTabela(Guid.NewGuid(), codigo, preco.CodigoTabela, preco.Descricao.Trim(), preco.Valor, preco.VigenteDe, null, false, false)));
+            f.Precos.Add((preco.ConvenioId, new LinhaDaTabela(Guid.NewGuid(), codigo, preco.CodigoTabela, preco.Descricao.Trim(), preco.Valor, preco.VigenteDe, null, false, false, "Camila Rodrigues", relogio.Agora)));
         }
 
         return ResultadoDaAcao.Feito($"Preço de {codigo} salvo: {Formato.Dinheiro(preco.Valor)} a partir de {Formato.Data(preco.VigenteDe)}.");
@@ -203,7 +209,7 @@ public sealed class ConveniosDaPrevia(FaturamentoDaPrevia f, IRelogio relogio) :
             var i = f.Precos.FindIndex(p => p.Linha.PrecoId == precoId);
             if (i < 0) return ResultadoDaAcao.Recusado("Preço não encontrado.");
             if (ultimoDia < f.Precos[i].Linha.VigenteDe) return Erro("VigenteAte", "O fim da vigência vem depois do início.");
-            f.Precos[i] = (f.Precos[i].ConvenioId, f.Precos[i].Linha with { VigenteAte = ultimoDia });
+            f.Precos[i] = (f.Precos[i].ConvenioId, f.Precos[i].Linha with { VigenteAte = ultimoDia, EncerradoPor = "Camila Rodrigues", EncerradoEm = relogio.Agora });
         }
 
         return ResultadoDaAcao.Feito($"Vigência encerrada em {Formato.Data(ultimoDia)}.");
