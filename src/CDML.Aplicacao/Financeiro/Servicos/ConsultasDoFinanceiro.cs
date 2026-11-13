@@ -78,42 +78,7 @@ public sealed class ConsultasDoFinanceiro(IDadosDoFinanceiro dados, IUsuarioAtua
         var hoje = Hoje;
         var config = await ConfiguracaoAsync(ct).ConfigureAwait(false);
         var teto = config.LimiteDeAprovacao ?? decimal.MaxValue;
-        var q = BaseDeLeitura.Parcelas(Dados).Where(p => p.Natureza == filtro.Natureza);
-        if (filtro.VencimentoDe is { } de)
-        {
-            q = q.Where(p => p.Vencimento >= de);
-        }
-
-        if (filtro.VencimentoAte is { } ate)
-        {
-            q = q.Where(p => p.Vencimento <= ate);
-        }
-
-        if (filtro.TipoDeContraparte is { } tipo)
-        {
-            q = q.Where(p => p.TipoDeContraparte == tipo);
-        }
-
-        if (filtro.ContraparteId is { } contraparte)
-        {
-            q = q.Where(p => p.ContraparteId == contraparte);
-        }
-
-        if (filtro.CategoriaId is { } categoria)
-        {
-            q = q.Where(p => p.CategoriaId == categoria);
-        }
-
-        if (filtro.Origem is { } origem)
-        {
-            q = q.Where(p => p.Origem == origem);
-        }
-
-        if (!string.IsNullOrWhiteSpace(filtro.Busca))
-        {
-            var termo = filtro.Busca.Trim().ToUpperInvariant();
-            q = q.Where(p => p.Contraparte.ToUpper().Contains(termo) || p.Descricao.ToUpper().Contains(termo) || (p.Documento != null && p.Documento.ToUpper().Contains(termo)));
-        }
+        var q = BaseDeLeitura.Filtrar(BaseDeLeitura.Parcelas(Dados), filtro);
 
         var abertas = q.Where(p => !p.Cancelado && p.ValorBaixado < p.Valor);
         var contadores = new ContadoresDeTitulos(
