@@ -142,3 +142,78 @@ let proxima = 1;
 };
 
 (window as any).cdmlMovimento = { entrarCartoes, contar, desenharGrafico, abrirRosca, abrirPopout, fecharPopout, expandir, recolher, medir, deslizar, barraDoTitulo, confirmar, moverFundo };
+
+// ---------- Faturamento F1 (window.cdmlFaturamento) ----------
+// O servidor decide (conferência, número já usado, baixa, Desfazer); o navegador só move, cola, foca e lê teclas.
+// No Blazor: await JS.InvokeVoidAsync("cdmlFaturamento.<função>", ...). Tudo vai a 0 com reduzir movimento.
+const arcos = new Map<HTMLElement, { stop(): void }>();
+/** Arco do lote: gira SÓ enquanto a gravação do lote roda (volta de 800 ms, linear). Nunca na trilha da guia nem na baixa de uma guia. */
+export function girarArco(el: HTMLElement) {
+  if (reduz() || arcos.has(el)) return;
+  arcos.set(el, animate(el, { rotate: [0, 360] }, { duration: seg("--mov-800"), ease: "linear", repeat: Infinity }));
+}
+/** Chamar quando a resposta da gravação chegar (sucesso ou falha). */
+export function pararArco(el: HTMLElement) { arcos.get(el)?.stop(); arcos.delete(el); el.style.transform = ""; }
+
+/** Baixa na linha: ✓ se desenha dentro do campo do número (160 ms). Devolve quando terminar; então o Blazor muda a guia de grupo. */
+export async function marcarCampo(campo: HTMLElement) {
+  const traco = campo.querySelector<SVGPathElement>("[data-check]");
+  if (!traco || reduz()) return;
+  await animate(traco, { pathLength: [0, 1] } as any, { duration: seg("--mov-160"), ease: CURVA.padrao }).finished;
+}
+
+/** Lote, depois da resposta: cada linha ganha ✓ uma após a outra (200 ms cada, 40 ms entre elas). */
+export async function confirmarLote(lote: HTMLElement) {
+  const tracos = Array.from(lote.querySelectorAll<SVGPathElement>("[data-check]"));
+  if (!tracos.length || reduz()) return;
+  await animate(tracos, { pathLength: [0, 1] } as any, { duration: seg("--mov-200"), delay: stagger(seg("--mov-escalonar")), ease: CURVA.padrao }).finished;
+}
+
+/** Colagem da coluna do portal: quebra por linha, tab ou ponto e vírgula; tira espaços e pontos.
+ *  Só distribui quando a quantidade bate com as guias a partir do campo; senão devolve numeros = null (nada é distribuído). */
+export function lerColagem(texto: string, restantes: number) {
+  const numeros = texto.split(/\r?\n|\t|;/).map((x) => x.replace(/[\s.]/g, "")).filter(Boolean);
+  return { quantidade: numeros.length, numeros: numeros.length === restantes ? numeros : null };
+}
+/** Liga a colagem nos campos [data-lote-campo] (na ordem da lista). Chama AoColar(indice, numeros) ou AoColarSobra(quantidade). */
+export function ligarColagem(lote: HTMLElement, ref: RefDotNet) {
+  lote.addEventListener("paste", (e) => {
+    const campos = Array.from(lote.querySelectorAll<HTMLInputElement>("[data-lote-campo]"));
+    const i = campos.indexOf(e.target as HTMLInputElement);
+    const texto = e.clipboardData?.getData("text") ?? "";
+    if (i < 0 || lerColagem(texto, 0).quantidade < 2) return; // um número só: colagem normal do navegador
+    e.preventDefault();
+    const r = lerColagem(texto, campos.length - i);
+    if (r.numeros) ref.invokeMethodAsync("AoColar", i, r.numeros); else ref.invokeMethodAsync("AoColarSobra", r.quantidade);
+  });
+}
+
+/** Depois de baixar: foco na próxima guia pronta da lista (li[data-acao="Baixar"]) que não foi baixada agora. */
+export function focarProxima(lista: HTMLElement, baixadas: string[] = []) {
+  setTimeout(() => {
+    const itens = Array.from(lista.querySelectorAll<HTMLElement>("li[data-guia]"));
+    const prox = itens.find((li) => li.dataset.acao === "Baixar" && !baixadas.includes(li.dataset.guia!));
+    (prox ?? itens[0])?.querySelector<HTMLElement>(".titulo__nome")?.focus({ preventScroll: true });
+  }, reduz() ? 0 : seg("--mov-160") * 1000 + 50);
+}
+
+/** Teclado da lista de guias: j/k e setas andam (no navegador); B baixa, R resolve, x marca para o lote, N abre a nova guia (no servidor: AoTecla(tecla, guiaId)). */
+export function ligarTeclas(lista: HTMLElement, ref: RefDotNet) {
+  lista.addEventListener("keydown", (e) => {
+    const li = (e.target as HTMLElement).closest<HTMLElement>("li[data-guia]");
+    if (!li || /INPUT|SELECT|TEXTAREA/.test((e.target as HTMLElement).tagName)) return;
+    const itens = Array.from(lista.querySelectorAll<HTMLElement>("li[data-guia]"));
+    const i = itens.indexOf(li);
+    const ir = (j: number) => { e.preventDefault(); itens[j]?.querySelector<HTMLElement>(".titulo__nome")?.focus(); };
+    const k = e.key.toLowerCase();
+    if ((k === "j" || e.key === "ArrowDown") && i < itens.length - 1) ir(i + 1);
+    else if ((k === "k" || e.key === "ArrowUp") && i > 0) ir(i - 1);
+    else if ((k === "b" && li.dataset.acao === "Baixar") || (k === "r" && li.dataset.acao === "Resolver") || (k === "x" && li.dataset.acao === "Baixar")) { e.preventDefault(); ref.invokeMethodAsync("AoTecla", k, li.dataset.guia); }
+  });
+  addEventListener("keydown", (e) => {
+    const a = document.activeElement as HTMLElement | null;
+    if (e.key.toLowerCase() === "n" && !e.ctrlKey && !e.metaKey && !(a && /INPUT|SELECT|TEXTAREA/.test(a.tagName))) { e.preventDefault(); ref.invokeMethodAsync("AoTecla", "n", null); }
+  });
+}
+
+(window as any).cdmlFaturamento = { girarArco, pararArco, marcarCampo, confirmarLote, lerColagem, ligarColagem, focarProxima, ligarTeclas };

@@ -300,3 +300,77 @@
   --desloca-entrada: 0px; --desloca-lateral: 0px; --mov-escalonar: 0ms; --escala-pressiona: 1;
   --mov-120: 0ms; --mov-160: 0ms; --mov-200: 0ms; --mov-320: 0ms; --mov-800: 0ms; --desloca-2: 0px; --desloca-8: 0px; --escala-popout: 1;
 }
+
+/* Faturamento F1: só apelidos das cores da v5 (nenhuma cor nova) */
+:root, [data-tema] {
+  /* Chip de situação da guia: os 4 rótulos reais (Conferencia.cs). Fase 2 (glosa) não aparece. */
+  --chip-guia-rascunho-fundo: var(--cor-avencer-fundo);   --chip-guia-rascunho-texto: var(--cor-avencer-texto);   /* "Rascunho": pedra */
+  --chip-guia-pendencias-fundo: var(--cor-vencido-vivo);  --chip-guia-pendencias-texto: var(--cor-sobre-acao);    /* contagem "2" dentro do Rascunho: coral cheio + branco */
+  --chip-guia-pronta-fundo: var(--cor-hoje-vivo);         --chip-guia-pronta-texto: var(--cor-sobre-hoje);        /* "Pronta para baixar": sol cheio, pede ação */
+  --chip-guia-baixada-fundo: var(--cor-acao-suave);       --chip-guia-baixada-texto: var(--cor-acao-texto);       /* "Baixada · aguardando pagamento": gelo; o dinheiro ainda não entrou */
+  --chip-guia-paga-fundo: var(--cor-entrou-texto);        --chip-guia-paga-texto: var(--cor-sobre-acao);          /* "Paga": verde escuro cheio + branco (5,6:1) */
+
+  /* Chip de prazo de envio (LinhaDaGuia.PrazoDeEnvio / PrazoDeEnvioVencido), não dias desde o atendimento */
+  --chip-prazo-longe-fundo: var(--cor-avencer-fundo);     --chip-prazo-longe-texto: var(--cor-avencer-texto);     /* falta muito: pedra */
+  --chip-prazo-perto-fundo: var(--cor-hoje-vivo);         --chip-prazo-perto-texto: var(--cor-sobre-hoje);        /* até 3 dias antes do prazo (padrão): sol */
+  --chip-prazo-vencido-fundo: var(--cor-vencido-fundo);   --chip-prazo-vencido-texto: var(--cor-vencido-texto);   /* PrazoDeEnvioVencido = true: coral */
+  /* nomes anteriores (mesmo valor) */
+  --chip-prazo-hoje-fundo: var(--chip-prazo-longe-fundo);       --chip-prazo-hoje-texto: var(--chip-prazo-longe-texto);
+  --chip-prazo-atencao-fundo: var(--chip-prazo-perto-fundo);    --chip-prazo-atencao-texto: var(--chip-prazo-perto-texto);
+  --chip-prazo-atrasado-fundo: var(--chip-prazo-vencido-fundo); --chip-prazo-atrasado-texto: var(--chip-prazo-vencido-texto);
+
+  /* Nomes antigos do protótipo (mesmo valor dos novos) */
+  --chip-guia-atendida-fundo: var(--chip-guia-rascunho-fundo);   --chip-guia-atendida-texto: var(--chip-guia-rascunho-texto);
+  --chip-guia-pendencia-fundo: var(--cor-vencido-fundo);         --chip-guia-pendencia-texto: var(--cor-vencido-texto);
+  --chip-guia-financeiro-fundo: var(--chip-guia-baixada-fundo);  --chip-guia-financeiro-texto: var(--chip-guia-baixada-texto);
+  --chip-sem-baixa-fundo: var(--chip-prazo-atencao-fundo); --chip-sem-baixa-texto: var(--chip-prazo-atencao-texto); /* nome antigo */
+
+  /* Linha da guia (linha-cartão) */
+  --linha-guia-fundo: var(--cor-superficie);
+  --linha-guia-sombra: var(--sombra-cartao);
+  --linha-guia-sombra-hover: var(--sombra-cartao-hover);
+  --linha-guia-borda-selecionada: var(--cor-acao);        /* marcada para o lote: contorno de 2 px, nunca fundo */
+  --linha-guia-aviso: var(--cor-vencido-texto);           /* "Sem preço vigente para 40304361" */
+
+  /* Item da conferência viva: ícone + texto, sem fundo na linha */
+  --conf-ok-icone: var(--cor-entrou-texto);       --conf-ok-fundo-icone: var(--cor-entrou-fundo);     --conf-ok-texto: var(--cor-texto-suave);
+  --conf-falta-icone: var(--cor-sobre-acao);      --conf-falta-fundo-icone: var(--cor-vencido-vivo);  --conf-falta-texto: var(--cor-texto);     /* o botão "Atualizar" é ação */
+  --conf-resolvendo-icone: var(--cor-acao-texto); --conf-resolvendo-fundo-icone: var(--cor-acao-suave); --conf-resolvendo-texto: var(--cor-texto); /* ícone parado, nunca girando em laço */
+  --conf-selo-pronta-fundo: var(--cor-entrou-texto); --conf-selo-pronta-texto: var(--cor-sobre-acao); /* "Guia pronta" quando tudo está ok (o selo passa de sol a esmeralda) */
+  --conf-selo-falta-fundo: var(--cor-hoje-vivo);     --conf-selo-falta-texto: var(--cor-sobre-hoje);  /* "Faltam 2" enquanto não está pronta */
+
+  /* Campo de baixa na linha ("Número no portal") */
+  --campo-baixa-borda: var(--cor-borda-controle);
+  --campo-baixa-borda-foco: var(--cor-foco);
+  --campo-baixa-borda-colado: var(--cor-entrou-agora);   /* número colado e válido: borda esmeralda + ✓ */
+  --campo-baixa-icone-colado: var(--cor-entrou-agora);
+  --campo-baixa-borda-erro: var(--cor-vencido-vivo);     /* repetido, formato errado ou vazio */
+  --campo-baixa-texto-erro: var(--cor-vencido-texto);    /* "Número já usado na guia 000123" */
+  --campo-baixa-fundo: var(--cor-superficie);            /* vazio */
+  --campo-baixa-fundo-colado: var(--cor-acao-suave);     /* número colado e válido (pop-out do lote): gelo */
+  --campo-baixa-fundo-erro: var(--cor-vencido-fundo);    /* repetido ou formato errado: rosa; a borda coral de 2 px é o sinal com 3:1 */
+
+  /* Barra de seleção de lote no rodapé ("5 guias · R$ 1.230,40 · Baixar") */
+  --lote-fundo: var(--cor-sobreposicao);
+  --lote-sombra: var(--sombra-popout);
+  --lote-raio: var(--raio-pilula);
+  --lote-texto: var(--cor-texto);
+  --lote-apoio: var(--cor-texto-suave);       /* "Limpar seleção" */
+  --lote-contagem-fundo: var(--cor-acao-suave); --lote-contagem-texto: var(--cor-acao-texto); /* "5 guias" */
+  --lote-botao: var(--cor-acao);              /* "Baixar": a ação principal */
+  --lote-marcador: var(--cor-acao);           /* caixa de marcar */
+
+  /* Estado do convênio */
+  --chip-convenio-ativo-fundo: var(--cor-entrou-fundo);      --chip-convenio-ativo-texto: var(--cor-entrou-texto);       /* menta */
+  --chip-convenio-pausado-fundo: transparent;                 --chip-convenio-pausado-texto: var(--cor-avencer-texto);    /* contorno, sem sol: pausado não é prazo */
+  --chip-convenio-pausado-borda: var(--cor-borda-controle);   /* 3,6:1 contra o branco */
+  --chip-convenio-encerrado-fundo: var(--cor-avencer-fundo);  --chip-convenio-encerrado-texto: var(--cor-avencer-texto);  /* pedra cheia, sem opacidade */
+
+  /* Linha do tempo do histórico de preço */
+  --tempo-linha: var(--cor-fio-forte);
+  --tempo-ponto-vigente: var(--cor-acao);          /* ponto cheio 12 px */
+  --tempo-texto-vigente: var(--cor-texto);         /* valor vigente em --tipo-numero-linha */
+  --tempo-chip-vigente-fundo: var(--cor-acao-suave); --tempo-chip-vigente-texto: var(--cor-acao-texto); /* "vigente desde 01/09" */
+  --tempo-ponto-anterior: var(--cor-borda-controle); /* ponto vazado (contorno de 2 px) */
+  --tempo-texto-anterior: var(--cor-texto-suave);  /* valor e período anteriores */
+}

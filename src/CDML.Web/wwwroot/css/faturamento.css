@@ -1,0 +1,193 @@
+/* CDML · Faturamento F1 · componentes (Sistema Visual, 13/11/2026)
+   CSS puro para o Blazor: só var(--…) do ../v5/tokens/cdml-v5-tokens.css (carregar antes deste arquivo).
+   Nenhuma medida, tempo ou cor solta. Estados por atributo (data-*, aria-*), para o Razor só trocar o valor.
+   Documentação e HTML mínimo: componentes-f1.md. */
+
+/* ---------- 1. Chip (base comum a situação, prazo, convênio e vigência) ---------- */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--esp-4);
+  height: var(--controle-24);
+  padding: 0 var(--esp-8);
+  border-radius: var(--raio-chip);
+  font: var(--tipo-rotulo);
+  letter-spacing: var(--espacamento-rotulo);
+  white-space: nowrap;
+  transition: background-color var(--mov-120) var(--curva-padrao), color var(--mov-120) var(--curva-padrao);
+}
+
+/* 1a. Situação da guia: 4 rótulos reais (Conferencia.cs) */
+.chip[data-situacao="rascunho"] { background: var(--chip-guia-rascunho-fundo); color: var(--chip-guia-rascunho-texto); }
+.chip[data-situacao="pronta"]   { background: var(--chip-guia-pronta-fundo);   color: var(--chip-guia-pronta-texto); }
+.chip[data-situacao="baixada"]  { background: var(--chip-guia-baixada-fundo);  color: var(--chip-guia-baixada-texto); }
+.chip[data-situacao="paga"]     { background: var(--chip-guia-paga-fundo);     color: var(--chip-guia-paga-texto); }
+/* contagem de pendências dentro do Rascunho ("Rascunho  2") */
+.chip__contagem {
+  display: inline-grid;
+  place-items: center;
+  min-width: var(--esp-16);
+  height: var(--esp-16);
+  padding: 0 var(--esp-4);
+  border-radius: var(--raio-pilula);
+  background: var(--chip-guia-pendencias-fundo);
+  color: var(--chip-guia-pendencias-texto);
+  font: var(--tipo-rotulo);
+}
+
+/* 1b. Prazo de envio (LinhaDaGuia.PrazoDeEnvio / PrazoDeEnvioVencido): longe · perto (3 dias antes) · vencido */
+.chip[data-prazo="longe"]   { background: var(--chip-prazo-longe-fundo);   color: var(--chip-prazo-longe-texto); }
+.chip[data-prazo="perto"]   { background: var(--chip-prazo-perto-fundo);   color: var(--chip-prazo-perto-texto); }
+.chip[data-prazo="vencido"] { background: var(--chip-prazo-vencido-fundo); color: var(--chip-prazo-vencido-texto); }
+
+/* 1c. Situação do convênio */
+.chip[data-convenio="ativo"]     { background: var(--chip-convenio-ativo-fundo);     color: var(--chip-convenio-ativo-texto); }
+.chip[data-convenio="pausado"]   { background: var(--chip-convenio-pausado-fundo);   color: var(--chip-convenio-pausado-texto); box-shadow: inset 0 0 0 var(--traco-1) var(--chip-convenio-pausado-borda); } /* contorno; não usa sol */
+.chip[data-convenio="encerrado"] { background: var(--chip-convenio-encerrado-fundo); color: var(--chip-convenio-encerrado-texto); }
+
+/* 1d. Neutro ("exige autorização", tipo de guia "SP/SADT") */
+.chip[data-tom="neutro"] { background: var(--cor-avencer-fundo); color: var(--cor-avencer-texto); }
+
+/* ---------- 2. Item da conferência viva ---------- */
+.conferencia { display: flex; flex-direction: column; gap: var(--esp-8); padding: var(--esp-16); border-radius: var(--raio-16); background: var(--cor-chao); }
+.conferencia__selo { align-self: flex-start; }
+.conferencia__selo[data-pronta="false"] { background: var(--conf-selo-falta-fundo); color: var(--conf-selo-falta-texto); }
+.conferencia__selo[data-pronta="true"]  { background: var(--conf-selo-pronta-fundo); color: var(--conf-selo-pronta-texto); }
+
+.conf-item { display: grid; grid-template-columns: var(--controle-24) minmax(0, 1fr); align-items: start; column-gap: var(--esp-8); font: var(--tipo-corpo); }
+.conf-item__icone {
+  display: grid; place-items: center;
+  width: var(--controle-24); height: var(--controle-24);
+  border-radius: var(--raio-pilula);
+  transition: background-color var(--mov-160) var(--curva-padrao), transform var(--mov-160) var(--curva-popout);
+}
+.conf-item__icone svg { width: var(--icone-16); height: var(--icone-16); fill: none; stroke: currentColor; stroke-width: var(--icone-traco); }
+.conf-item__acao { grid-column: 2; justify-self: start; margin-top: var(--esp-4); }
+
+.conf-item[data-estado="ok"] .conf-item__icone         { background: var(--conf-ok-fundo-icone); color: var(--conf-ok-icone); }
+.conf-item[data-estado="ok"]                           { color: var(--conf-ok-texto); }
+.conf-item[data-estado="falta"] .conf-item__icone      { background: var(--conf-falta-fundo-icone); color: var(--conf-falta-icone); }
+.conf-item[data-estado="falta"]                        { color: var(--conf-falta-texto); font: var(--tipo-nome); }
+.conf-item[data-estado="resolvendo"] .conf-item__icone { background: var(--conf-resolvendo-fundo-icone); color: var(--conf-resolvendo-icone); }
+.conf-item[data-estado="resolvendo"]                   { color: var(--conf-resolvendo-texto); }
+/* o ✓ entra com mola uma vez quando o item passa a ok (o Motion anima; aqui só o estado final) */
+
+/* ---------- 3. Campo de baixa (na linha e no pop-out do lote) ---------- */
+.campo-baixa { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: var(--esp-8); }
+.campo-baixa__entrada {
+  height: var(--controle-40);
+  padding: 0 var(--esp-16);
+  border: var(--traco-1) solid var(--campo-baixa-borda);
+  border-radius: var(--raio-campo);
+  background: var(--campo-baixa-fundo);
+  color: var(--cor-texto);
+  font: var(--tipo-numero-linha);
+  font-variant-numeric: var(--numeros);
+  transition: border-color var(--mov-120) var(--curva-padrao), background-color var(--mov-120) var(--curva-padrao);
+}
+.campo-baixa__entrada:focus-visible { outline: var(--traco-2) solid var(--campo-baixa-borda-foco); outline-offset: var(--traco-1); }
+.campo-baixa[data-estado="colado"] .campo-baixa__entrada { background: var(--campo-baixa-fundo-colado); border-color: var(--campo-baixa-borda-colado); }
+.campo-baixa[data-estado="erro"] .campo-baixa__entrada   { background: var(--campo-baixa-fundo-erro); border: var(--traco-2) solid var(--campo-baixa-borda-erro); }
+.campo-baixa__sinal { font: var(--tipo-rotulo); }
+.campo-baixa[data-estado="colado"] .campo-baixa__sinal { color: var(--campo-baixa-icone-colado); }
+.campo-baixa[data-estado="erro"] .campo-baixa__sinal   { color: var(--campo-baixa-texto-erro); } /* "repetido", "9 dígitos", "vazio" */
+
+/* ---------- 4. Barra de lote (rodapé fixo) ---------- */
+.barra-lote {
+  position: sticky;
+  bottom: var(--esp-16);
+  z-index: var(--z-popout);
+  display: flex;
+  align-items: center;
+  gap: var(--esp-16);
+  padding: var(--esp-8) var(--esp-8) var(--esp-8) var(--esp-24);
+  border-radius: var(--lote-raio);
+  background: var(--lote-fundo);
+  box-shadow: var(--lote-sombra);
+  color: var(--lote-texto);
+  font: var(--tipo-corpo);
+  transition: transform var(--mov-200) var(--curva-entrada), opacity var(--mov-200) var(--curva-entrada);
+}
+.barra-lote[hidden] { display: none; }
+.barra-lote__resumo { flex: 1; }
+.barra-lote__resumo b { font: var(--tipo-nome); font-variant-numeric: var(--numeros); }
+.barra-lote__limpar { background: none; border: 0; color: var(--cor-acao-texto); font: var(--tipo-botao); cursor: pointer; }
+.barra-lote__baixar { height: var(--controle-40); padding: 0 var(--esp-24); border: 0; border-radius: var(--raio-botao); background: var(--lote-botao); color: var(--cor-sobre-acao); font: var(--tipo-botao); cursor: pointer; }
+.barra-lote__baixar:hover { background: var(--cor-acao-forte); }
+
+/* ---------- 5. Linha da guia (linha-cartão) ---------- */
+.linha-guia {
+  display: grid;
+  grid-template-columns: var(--controle-24) var(--controle-40) minmax(0, 1fr) auto auto auto;
+  align-items: center;
+  column-gap: var(--esp-16);
+  padding: var(--esp-16) var(--esp-24);
+  border: var(--traco-2) solid transparent;
+  border-radius: var(--raio-cartao);
+  background: var(--linha-guia-fundo);
+  box-shadow: var(--linha-guia-sombra);
+  transition: transform var(--mov-120) var(--curva-padrao), box-shadow var(--mov-120) var(--curva-padrao), border-color var(--mov-120) var(--curva-padrao);
+}
+.linha-guia:hover { transform: translateY(calc(-1 * var(--desloca-2))); box-shadow: var(--linha-guia-sombra-hover); }
+.linha-guia[aria-selected="true"] { border-color: var(--linha-guia-borda-selecionada); }  /* marcada: contorno, nunca fundo */
+.linha-guia:focus-visible { outline: var(--traco-2) solid var(--cor-foco); outline-offset: var(--traco-2); }
+.linha-guia__marcar { width: var(--esp-16); height: var(--esp-16); accent-color: var(--lote-marcador); }
+.linha-guia__iniciais { display: grid; place-items: center; width: var(--controle-40); height: var(--controle-40); border-radius: var(--raio-icone); font: var(--tipo-nome); }
+.linha-guia__iniciais[data-origem="convenio"] { background: var(--cor-origem-convenio-fundo); color: var(--cor-origem-convenio-texto); }
+.linha-guia__iniciais[data-origem="particular"] { background: var(--cor-origem-particular-fundo); color: var(--cor-origem-particular-texto); }
+.linha-guia__nome { font: var(--peso-forte) var(--texto-16)/var(--linha-16) var(--fonte); color: var(--cor-texto); }
+.linha-guia__convenio { font: var(--tipo-corpo); color: var(--cor-texto-suave); }
+.linha-guia__meta { font: var(--tipo-meta); color: var(--cor-texto-suave); }
+.linha-guia__aviso { font: var(--peso-medio) var(--texto-12)/var(--linha-12) var(--fonte); color: var(--linha-guia-aviso); }
+.linha-guia__valor { font: var(--peso-numero) var(--texto-24)/var(--linha-24) var(--fonte); letter-spacing: var(--espacamento-numero); font-variant-numeric: var(--numeros); color: var(--cor-valor); text-align: right; }
+.linha-guia__valor small { font: var(--peso-medio) var(--texto-14)/var(--linha-14) var(--fonte); color: var(--cor-valor-menor); }
+/* ação da linha: visível no hover, no foco e na linha marcada (teclado e toque também a veem) */
+.linha-guia__acao { opacity: 0; transition: opacity var(--mov-120) var(--curva-padrao); }
+.linha-guia:hover .linha-guia__acao,
+.linha-guia:focus-within .linha-guia__acao,
+.linha-guia[aria-selected="true"] .linha-guia__acao { opacity: 1; }
+@media (hover: none) { .linha-guia__acao { opacity: 1; } }
+/* baixa na linha: o campo abre no lugar da ação */
+.linha-guia[data-baixando="true"] .linha-guia__acao { opacity: 1; }
+
+/* ---------- 6. Cartão de convênio ---------- */
+.cartao-convenio {
+  display: grid;
+  grid-template-columns: var(--controle-40) minmax(0, 1fr) auto;
+  gap: var(--esp-8) var(--esp-16);
+  padding: var(--esp-24);
+  border-radius: var(--raio-cartao);
+  background: var(--cor-superficie);
+  box-shadow: var(--sombra-cartao);
+  transition: transform var(--mov-120) var(--curva-padrao), box-shadow var(--mov-120) var(--curva-padrao);
+}
+.cartao-convenio:hover { transform: translateY(calc(-1 * var(--desloca-2))); box-shadow: var(--sombra-cartao-hover); }
+.cartao-convenio__iniciais { display: grid; place-items: center; width: var(--controle-40); height: var(--controle-40); border-radius: var(--raio-icone); background: var(--cor-origem-convenio-fundo); color: var(--cor-origem-convenio-texto); font: var(--tipo-nome); }
+.cartao-convenio__nome { font: var(--peso-forte) var(--texto-16)/var(--linha-16) var(--fonte); }
+.cartao-convenio__ans { font: var(--tipo-meta); color: var(--cor-texto-suave); }
+.cartao-convenio__fatos { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: var(--esp-8) var(--esp-24); font: var(--tipo-corpo); color: var(--cor-texto-suave); }
+.cartao-convenio__fatos b { font: var(--tipo-nome); color: var(--cor-texto); font-variant-numeric: var(--numeros); }
+/* Encerrado: o cartão fica no fim da lista e mais quieto, mas o texto continua AA */
+.cartao-convenio[data-convenio="encerrado"] { box-shadow: none; background: var(--cor-chao); }
+
+/* ---------- 7. Histórico de preço (linha do tempo, em pop-out) ---------- */
+.historico-preco { display: flex; flex-direction: column; gap: var(--esp-8); padding: var(--esp-16); border-radius: var(--raio-popout); background: var(--cor-sobreposicao); box-shadow: var(--sombra-popout); }
+.historico-preco__titulo { font: var(--tipo-nome); }
+.historico-preco__lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.preco-item { position: relative; display: grid; grid-template-columns: var(--esp-16) auto minmax(0, 1fr); align-items: center; column-gap: var(--esp-8); padding: var(--esp-4) 0; }
+.preco-item::before { /* fio vertical entre os pontos */
+  content: ""; position: absolute; left: calc(var(--esp-8) - var(--traco-1) / 2); top: 0; bottom: 0;
+  width: var(--traco-1); background: var(--tempo-linha);
+}
+.preco-item:first-child::before { top: 50%; }
+.preco-item:last-child::before { bottom: 50%; }
+.preco-item__ponto { position: relative; justify-self: center; width: var(--esp-8); height: var(--esp-8); border-radius: var(--raio-pilula); box-sizing: border-box; }
+.preco-item__valor { font: var(--tipo-numero-linha); font-variant-numeric: var(--numeros); }
+.preco-item__periodo { justify-self: end; font: var(--tipo-meta); }
+.preco-item[data-vigencia="vigente"] .preco-item__ponto    { background: var(--tempo-ponto-vigente); }
+.preco-item[data-vigencia="vigente"] .preco-item__valor    { color: var(--tempo-texto-vigente); }
+.preco-item[data-vigencia="vigente"] .preco-item__periodo  { color: var(--tempo-chip-vigente-texto); font: var(--tipo-rotulo); }
+.preco-item[data-vigencia="anterior"] .preco-item__ponto   { background: var(--cor-superficie); border: var(--traco-2) solid var(--tempo-ponto-anterior); }
+.preco-item[data-vigencia="anterior"] .preco-item__valor,
+.preco-item[data-vigencia="anterior"] .preco-item__periodo { color: var(--tempo-texto-anterior); }
+.historico-preco__nota { font: var(--tipo-meta); color: var(--cor-texto-suave); }
