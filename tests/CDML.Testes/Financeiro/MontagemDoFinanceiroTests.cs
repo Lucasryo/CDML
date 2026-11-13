@@ -1,6 +1,7 @@
 using CDML.Aplicacao.Cadastros;
 using CDML.Aplicacao.Cobranca;
 using CDML.Aplicacao.Cobranca.Portas;
+using CDML.Aplicacao.Faturamento;
 using CDML.Aplicacao.Financeiro;
 using CDML.Aplicacao.Financeiro.Dados;
 using CDML.Aplicacao.Portas;
@@ -46,6 +47,7 @@ public class MontagemDoFinanceiroTests
         construtor.Services.AddIntegracoes(construtor.Configuration);
         construtor.Services.AddAcesso(construtor.Configuration, construtor.Environment);
         construtor.Services.AddFinanceiro();
+        construtor.Services.AddFaturamento();
         construtor.Services.AddCobranca();
         construtor.Services.AddCobrancaNaInfraestrutura(construtor.Configuration);
         construtor.Services.AddTelas();
@@ -66,6 +68,10 @@ public class MontagemDoFinanceiroTests
             s.GetRequiredService<ILeituraDeTitulosParaCobranca>().Should().NotBeNull();
             s.GetRequiredService<IDadosDaClinicaParaCobranca>().Should().NotBeNull();
             s.GetRequiredService<IFaixasDeAtrasoDaClinica>().Should().NotBeNull();
+            // Faturamento (etapa 2): os serviços que as telas usam montam com o resto.
+            s.GetRequiredService<IServicoDeConvenios>().Should().NotBeNull();
+            s.GetRequiredService<IServicoDeGuias>().Should().NotBeNull();
+            s.GetRequiredService<IConsultasDoFaturamento>().Should().NotBeNull();
             foreach (var tipo in new[]
             {
                 typeof(IServicoDeContrapartes), typeof(IServicoDeCadastrosFinanceiros), typeof(IServicoDeTitulos), typeof(IServicoDeMovimentos),
