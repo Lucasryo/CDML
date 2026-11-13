@@ -1,0 +1,148 @@
+@page "/configuracao/profissionais"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(F.Ver)]
+@using F = CDML.Aplicacao.Faturamento.PermissoesDoFaturamento
+@using CDML.Aplicacao.Faturamento
+@inject IProfissionaisDaClinica Servico
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject Notificacoes Notificacoes
+@inject Dialogos Dialogos
+@inject ILogger<Profissionais> Log
+@* Profissionais da clínica: o executante que vai na guia (nome, conselho, número, UF, CBO e especialidade). As regras (siglas
+   da tabela TISS, CBO com 6 números, registro único) são do serviço; a recusa aparece junto do campo. Alterar pede
+   Faturamento.Configurar; ler, Faturamento.Ver. Quem saiu se desativa: as guias dele ficam. *@
+
+<PageTitle>Profissionais da clínica · CDML</PageTitle>
+<CabecalhoDaPagina Titulo="Profissionais da clínica" Serve="Quem atende e vai na guia como executante: conselho, número, UF e CBO.">
+    <Acoes>@if (PodeConfigurar) {<Botao Tipo="principal" Icone="mais" OnClick="Novo" data-acao="novo-profissional">Novo profissional</Botao>}</Acoes>
+</CabecalhoDaPagina>
+
+@switch (_lista.Estado)
+{
+    case EstadoDaLeitura.Carregando when _lista.Dado is null:
+        <p class="so-leitor" role="status">Carregando os profissionais…</p>
+        <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+        break;
+    case EstadoDaLeitura.Falha:
+        <FalhaAoCarregar Titulo="Falha ao carregar os profissionais" Texto="A lista não foi lida. Nenhum cadastro foi alterado." OnTentarDeNovo="CarregarAsync" Quando="_lista.FalhouEm" />
+        break;
+    default:
+        var itens = _lista.Dado!;
+        if (itens.Count == 0 && !_inativos)
+        {
+            <EstadoVazio Titulo="Nenhum profissional cadastrado" Texto="Cadastre quem atende pela clínica. Na guia, o conselho, o número, a UF e o CBO vêm daqui.">
+                <Acoes>@if (PodeConfigurar) {<Botao Tipo="principal" Icone="mais" OnClick="Novo">Novo profissional</Botao>}</Acoes>
+            </EstadoVazio>
+            break;
+        }
+        <TabelaExtrato TItem="ItemDeProfissional" Itens="itens" Chave="p => p.ProfissionalId" Legenda="Profissionais da clínica">
+            <Ferramentas><div class="barra-ferramentas"><div class="filtros">
+                <label class="marca"><input type="checkbox" checked="@_inativos" @onchange="MostrarInativosAsync" data-filtro-inativos />Mostrar desativados</label>
+            </div></div></Ferramentas>
+            <Cabecalho><th scope="col">Profissional</th><th scope="col">Conselho</th><th scope="col" class="num">CBO</th><th scope="col">Situação</th><th scope="col" class="col-acao"><span class="so-leitor">Ações</span></th></Cabecalho>
+            <Linha Context="p">
+                <td data-profissional="@p.NumeroNoConselho"><Celula Sub="@p.Especialidade">@p.Nome</Celula></td>
+                <td class="num">@p.Conselho @p.NumeroNoConselho/@p.UfDoConselho</td>
+                <td class="num suave">@p.Cbo</td>
+                <td><Selo Texto="@(p.Ativo ? "Ativo" : "Desativado")" Tipo="@(p.Ativo ? "sucesso" : "")" /></td>
+                <td class="col-acao">@if (PodeConfigurar)
+                {
+                    <span class="linha g-8">
+                        <Botao Tipo="texto" Compacto="true" OnClick="() => Editar(p)" data-acao="editar">Editar</Botao>
+                        @if (p.Ativo) {<Botao Tipo="texto" Compacto="true" OnClick="() => DesativarAsync(p)" data-acao="desativar">Desativar</Botao>}
+                        else {<Botao Tipo="texto" Compacto="true" OnClick="() => ReativarAsync(p)" data-acao="reativar">Reativar</Botao>}
+                    </span>
+                }</td>
+            </Linha>
+        </TabelaExtrato>
+        break;
+}
+
+<Flutuante Aberto="_form is not null" OnFechar="() => _form = null" Id="profissional" Titulo="@(_editando is null ? "Novo profissional" : "Editar profissional")"
+           Subtitulo="Como vai na guia TISS.">
+    <ChildContent>
+        @if (_form is { } f)
+        {
+            @if (_r is { Ok: false } r && r.Erros.Count == 0) {<Aviso Tipo="erro">@r.Mensagem</Aviso>}
+            <CampoTexto Rotulo="Nome" Id="pr-nome" @bind-Valor="f.Nome" Maximo="70" Erro="@_r?.Erro("Nome")" Dica="Como vai na guia, até 70 caracteres." data-foco />
+            <div class="grade grade--3">
+                <CampoTexto Rotulo="Conselho" Id="pr-conselho" @bind-Valor="f.Conselho" Maximo="10" Erro="@_r?.Erro("Conselho")" Dica="A sigla: CRM, CRP, CREFITO…" />
+                <CampoTexto Rotulo="Número no conselho" Id="pr-numero" @bind-Valor="f.Numero" Maximo="15" Erro="@_r?.Erro("NumeroNoConselho")" />
+                <CampoTexto Rotulo="UF do conselho" Id="pr-uf" @bind-Valor="f.Uf" Maximo="2" Erro="@_r?.Erro("UfDoConselho")" Dica="SP, RJ…" />
+            </div>
+            <div class="grade grade--2">
+                <CampoTexto Rotulo="CBO" Id="pr-cbo" @bind-Valor="f.Cbo" Numerico="true" Maximo="6" Erro="@_r?.Erro("Cbo")" Dica="6 números (ocupação na tabela TISS)." />
+                <CampoTexto Rotulo="Especialidade" Id="pr-especialidade" @bind-Valor="f.Especialidade" Opcional="true" Maximo="60" Erro="@_r?.Erro("Especialidade")" />
+            </div>
+        }
+    </ChildContent>
+    <Rodape><Botao OnClick="() => _form = null">Cancelar</Botao><Botao Tipo="principal" OnClick="SalvarAsync" data-acao="salvar-profissional">@(_editando is null ? "Cadastrar" : "Salvar")</Botao></Rodape>
+</Flutuante>
+
+@code {
+    private readonly Leitura<IReadOnlyList<ItemDeProfissional>> _lista = new();
+    private bool _inativos;
+    private FormularioDoProfissional? _form;
+    private Guid? _editando;
+    private ResultadoDaAcao? _r;
+
+    private bool PodeConfigurar => Usuario.Pode(F.Configurar);
+
+    protected override Task OnInitializedAsync() => CarregarAsync();
+
+    private Task CarregarAsync() =>
+        _lista.CarregarAsync(ct => Servico.ListarAsync(_inativos, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Profissionais: lista não lida"));
+
+    private Task MostrarInativosAsync(ChangeEventArgs e) { _inativos = e.Value is true; return CarregarAsync(); }
+
+    private void Novo() { _editando = null; _r = null; _form = new FormularioDoProfissional { Conselho = "CRM" }; }
+
+    private void Editar(ItemDeProfissional p)
+    {
+        _editando = p.ProfissionalId;
+        _r = null;
+        _form = new FormularioDoProfissional { Nome = p.Nome, Conselho = p.Conselho, Numero = p.NumeroNoConselho, Uf = p.UfDoConselho, Cbo = p.Cbo, Especialidade = p.Especialidade, ContraparteId = p.ContraparteId };
+    }
+
+    private async Task SalvarAsync()
+    {
+        if (_form is not { } f) return;
+        var faltando = new Dictionary<string, string>();
+        if (string.IsNullOrWhiteSpace(f.Nome)) faltando["Nome"] = "Informe o nome do profissional (até 70 caracteres, como vai na guia).";
+        if (string.IsNullOrWhiteSpace(f.Numero)) faltando["NumeroNoConselho"] = "Informe o número no conselho (até 15 caracteres).";
+        if (faltando.Count > 0) { _r = ResultadoDaAcao.Recusado("Nada foi gravado. Corrija os campos marcados.", faltando); return; }
+
+        _r = await Servico.SalvarAsync(_editando, new DadosDoProfissional(f.Nome!, f.Conselho ?? string.Empty, f.Numero!, f.Uf ?? string.Empty, f.Cbo ?? string.Empty, f.Especialidade, f.ContraparteId));
+        if (!_r.Ok) return;
+        Notificacoes.Sucesso(_r.Mensagem);
+        _form = null;
+        await CarregarAsync();
+    }
+
+    private async Task DesativarAsync(ItemDeProfissional p)
+    {
+        if (!await Dialogos.ConfirmarAsync($"Desativar {p.Nome}?", "Não aparece mais na guia nova. As guias dele continuam como estão; dá para reativar depois.", "Desativar")) return;
+        await AgirAsync(Servico.DefinirAtivoAsync(p.ProfissionalId, false));
+    }
+
+    private Task ReativarAsync(ItemDeProfissional p) => AgirAsync(Servico.DefinirAtivoAsync(p.ProfissionalId, true));
+
+    private async Task AgirAsync(Task<ResultadoDaAcao> acao)
+    {
+        var r = await acao;
+        if (r.Ok) Notificacoes.Sucesso(r.Mensagem); else Notificacoes.Erro(r.Mensagem);
+        await CarregarAsync();
+    }
+
+    /// <summary>O que a pessoa digita; a conferência é do serviço.</summary>
+    private sealed class FormularioDoProfissional
+    {
+        public string? Nome { get; set; }
+        public string? Conselho { get; set; }
+        public string? Numero { get; set; }
+        public string? Uf { get; set; }
+        public string? Cbo { get; set; }
+        public string? Especialidade { get; set; }
+        public Guid? ContraparteId { get; set; }
+    }
+}

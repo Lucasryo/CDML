@@ -280,3 +280,181 @@ public sealed class PainelDoFaturamentoDaPrevia(IRelogio relogio) : IPainelDoFat
             ]);
     }
 }
+
+/// <summary>Profissionais e carteirinhas da prévia (dados inventados). As frases de recusa são as do domínio (CadastrosDoFaturamento).</summary>
+public sealed class CadastrosDoFaturamentoDaPrevia
+{
+    public object Trava { get; } = new();
+
+    public List<ItemDeProfissional> Profissionais { get; } =
+    [
+        new(Guid.NewGuid(), "Dra. Helena Prado", "CRM", "000101", "SP", "225125", "Clínica médica", null, true),
+        new(Guid.NewGuid(), "Dr. Rafael Moura", "CRM", "000202", "SP", "225120", "Cardiologia", null, true),
+        new(Guid.NewGuid(), "Bruna Teixeira", "CRP", "000303", "SP", "251510", "Psicologia clínica", null, true),
+        new(Guid.NewGuid(), "Dr. Otávio Lins", "CRM", "000404", "RJ", "225125", null, null, false),
+    ];
+
+    /// <summary>Carteirinhas por paciente; semeadas pelo nome na primeira leitura.</summary>
+    public Dictionary<Guid, List<(ItemDeCarteirinha Item, DateTimeOffset CriadaEm)>> Carteirinhas { get; } = [];
+
+    internal static ResultadoDaAcao Erro(string campo, string frase) =>
+        ResultadoDaAcao.Recusado("Nada foi gravado. Corrija o campo marcado.", new Dictionary<string, string> { [campo] = frase });
+}
+
+public sealed class ProfissionaisDaPrevia(CadastrosDoFaturamentoDaPrevia c) : IProfissionaisDaClinica
+{
+    public async Task<IReadOnlyList<ItemDeProfissional>> ListarAsync(bool incluirInativos, CancellationToken ct = default)
+    {
+        await Espera.Curta(ct);
+        lock (c.Trava) return c.Profissionais.Where(p => incluirInativos || p.Ativo).OrderBy(p => p.Nome, StringComparer.CurrentCulture).ToList();
+    }
+
+    public async Task<ResultadoDaAcao> SalvarAsync(Guid? profissionalId, DadosDoProfissional dados, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(dados);
+        await Espera.Curta(ct);
+        var nome = dados.Nome.Trim();
+        var conselho = dados.Conselho.Trim().ToUpperInvariant();
+        var numero = dados.NumeroNoConselho.Trim();
+        var uf = dados.UfDoConselho.Trim().ToUpperInvariant();
+        var cbo = dados.Cbo.Trim();
+        if (nome.Length is 0 or > 70) return CadastrosDoFaturamentoDaPrevia.Erro("Nome", "Informe o nome do profissional (até 70 caracteres, como vai na guia).");
+        if (!TabelasTiss.Conselhos.ContainsKey(conselho)) return CadastrosDoFaturamentoDaPrevia.Erro("Conselho", "Conselho fora da tabela do TISS: use a sigla (CRM, CRP, CREFITO, COREN…).");
+        if (numero.Length is 0 or > 15) return CadastrosDoFaturamentoDaPrevia.Erro("NumeroNoConselho", "Informe o número no conselho (até 15 caracteres).");
+        if (!TabelasTiss.Ufs.ContainsKey(uf)) return CadastrosDoFaturamentoDaPrevia.Erro("UfDoConselho", "UF do conselho inválida: use a sigla do estado (SP, RJ…).");
+        if (cbo.Length != 6 || !cbo.All(char.IsAsciiDigit)) return CadastrosDoFaturamentoDaPrevia.Erro("Cbo", "O CBO tem 6 números.");
+        lock (c.Trava)
+        {
+            if (c.Profissionais.Any(p => p.ProfissionalId != profissionalId && p.Conselho == conselho && p.NumeroNoConselho == numero && p.UfDoConselho == uf))
+                return CadastrosDoFaturamentoDaPrevia.Erro("NumeroNoConselho", $"Já existe profissional com {conselho} {numero}/{uf}.");
+            var especialidade = string.IsNullOrWhiteSpace(dados.Especialidade) ? null : dados.Especialidade.Trim();
+            if (profissionalId is { } id)
+            {
+                var i = c.Profissionais.FindIndex(p => p.ProfissionalId == id);
+                c.Profissionais[i] = c.Profissionais[i] with { Nome = nome, Conselho = conselho, NumeroNoConselho = numero, UfDoConselho = uf, Cbo = cbo, Especialidade = especialidade };
+                return ResultadoDaAcao.Feito($"{nome}: cadastro salvo. Vale para as guias novas.");
+            }
+
+            c.Profissionais.Add(new(Guid.NewGuid(), nome, conselho, numero, uf, cbo, especialidade, null, true));
+            return ResultadoDaAcao.Feito($"{nome} cadastrado. Já pode ir na guia.");
+        }
+    }
+
+    public async Task<ResultadoDaAcao> DefinirAtivoAsync(Guid profissionalId, bool ativo, CancellationToken ct = default)
+    {
+        await Espera.Curta(ct);
+        lock (c.Trava)
+        {
+            var i = c.Profissionais.FindIndex(p => p.ProfissionalId == profissionalId);
+            c.Profissionais[i] = c.Profissionais[i] with { Ativo = ativo };
+        }
+
+        return ResultadoDaAcao.Feito(ativo ? "Profissional reativado." : "Profissional desativado: não aparece na guia nova; as guias dele continuam.");
+    }
+}
+
+public sealed class CarteirinhasDaPrevia(CadastrosDoFaturamentoDaPrevia c, FaturamentoDaPrevia f, BancoDaPrevia b, IRelogio relogio) : ICarteirinhasDoPaciente
+{
+    private List<(ItemDeCarteirinha Item, DateTimeOffset CriadaEm)> Do(Guid pacienteId)
+    {
+        if (c.Carteirinhas.TryGetValue(pacienteId, out var lista)) return lista;
+        lista = [];
+        string? nome;
+        lock (b.Trava) nome = b.Contrapartes.FirstOrDefault(x => x.Id == pacienteId)?.Nome;
+        var a = f.Convenios.First(x => x.Nome == "Convênio Fictício A");
+        var bb = f.Convenios.First(x => x.Nome == "Convênio Fictício B");
+        void Mais(ItemDeConvenio cv, string numero, DateOnly? validade, bool ativa, int diasAtras) =>
+            lista.Add((new ItemDeCarteirinha(Guid.NewGuid(), pacienteId, cv.ConvenioId, cv.Nome, numero, validade, validade is { } v && v < relogio.Hoje, ativa), relogio.Agora.AddDays(-diasAtras)));
+        if (nome == "José Roberto Alves")
+        {
+            Mais(a, "0009912345", new DateOnly(2026, 10, 31), true, 400);
+            Mais(bb, "B-0077881", new DateOnly(2027, 6, 30), true, 90);
+            Mais(a, "0009900017", new DateOnly(2025, 10, 31), false, 800);
+        }
+        else if (nome == "Ana Paula Ferreira")
+        {
+            Mais(a, "0009934567", new DateOnly(2027, 3, 31), true, 200);
+        }
+
+        c.Carteirinhas[pacienteId] = lista;
+        return lista;
+    }
+
+    public async Task<IReadOnlyList<ItemDeCarteirinha>> ListarAsync(Guid pacienteId, CancellationToken ct = default)
+    {
+        await Espera.Curta(ct);
+        lock (c.Trava) return Do(pacienteId).OrderByDescending(x => x.Item.Ativa).ThenByDescending(x => x.CriadaEm).Select(x => x.Item).ToList();
+    }
+
+    public async Task<IReadOnlyList<EscolhaDeConvenio>> ConveniosAsync(CancellationToken ct = default)
+    {
+        await Espera.Curta(ct);
+        return f.Convenios.Where(x => x.Situacao != SituacaoDoConvenio.Encerrado).OrderBy(x => x.Nome, StringComparer.CurrentCulture).Select(x => new EscolhaDeConvenio(x.ConvenioId, x.Nome)).ToList();
+    }
+
+    private static ResultadoDaAcao? ConferirNumero(string numero) =>
+        numero.Length == 0 ? CadastrosDoFaturamentoDaPrevia.Erro("Numero", "Informe o número da carteirinha.")
+        : numero.Length > 20 ? CadastrosDoFaturamentoDaPrevia.Erro("Numero", "O número da carteirinha tem até 20 caracteres (TISS).") : null;
+
+    public async Task<ResultadoDaAcao> IncluirAsync(DadosDaCarteirinha dados, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(dados);
+        await Espera.Curta(ct);
+        var numero = dados.Numero.Trim();
+        if (f.Convenios.FirstOrDefault(x => x.ConvenioId == dados.ConvenioId) is not { } cv) return CadastrosDoFaturamentoDaPrevia.Erro("ConvenioId", "Convênio não encontrado.");
+        if (ConferirNumero(numero) is { } erro) return erro;
+        lock (c.Trava)
+        {
+            var lista = Do(dados.PacienteId);
+            if (lista.Any(x => x.Item.ConvenioId == dados.ConvenioId && x.Item.Numero == numero))
+                return CadastrosDoFaturamentoDaPrevia.Erro("Numero", "Esta carteirinha já está no cadastro do paciente neste convênio.");
+            var trocadas = 0;
+            for (var i = 0; i < lista.Count; i++)
+            {
+                if (lista[i].Item.ConvenioId == dados.ConvenioId && lista[i].Item.Ativa) { lista[i] = (lista[i].Item with { Ativa = false }, lista[i].CriadaEm); trocadas++; }
+            }
+
+            lista.Add((new ItemDeCarteirinha(Guid.NewGuid(), dados.PacienteId, cv.ConvenioId, cv.Nome, numero, dados.Validade, dados.Validade is { } v && v < relogio.Hoje, true), relogio.Agora));
+            return ResultadoDaAcao.Feito(trocadas > 0 ? "Carteirinha incluída. A anterior deste convênio foi desativada." : "Carteirinha incluída.");
+        }
+    }
+
+    public async Task<ResultadoDaAcao> AlterarAsync(Guid carteirinhaId, string numero, DateOnly? validade, CancellationToken ct = default)
+    {
+        await Espera.Curta(ct);
+        numero = (numero ?? string.Empty).Trim();
+        if (ConferirNumero(numero) is { } erro) return erro;
+        lock (c.Trava)
+        {
+            foreach (var lista in c.Carteirinhas.Values)
+            {
+                var i = lista.FindIndex(x => x.Item.CarteirinhaId == carteirinhaId);
+                if (i >= 0) lista[i] = (lista[i].Item with { Numero = numero, Validade = validade, Vencida = validade is { } v && v < relogio.Hoje }, lista[i].CriadaEm);
+            }
+        }
+
+        return ResultadoDaAcao.Feito("Carteirinha salva.");
+    }
+
+    public async Task<ResultadoDaAcao> DefinirAtivaAsync(Guid pacienteId, Guid carteirinhaId, bool ativa, CancellationToken ct = default)
+    {
+        await Espera.Curta(ct);
+        lock (c.Trava)
+        {
+            var lista = Do(pacienteId);
+            var i = lista.FindIndex(x => x.Item.CarteirinhaId == carteirinhaId);
+            if (i < 0) return ResultadoDaAcao.Recusado("Carteirinha não encontrada.");
+            var trocadas = 0;
+            if (ativa)
+            {
+                for (var k = 0; k < lista.Count; k++)
+                {
+                    if (k != i && lista[k].Item.ConvenioId == lista[i].Item.ConvenioId && lista[k].Item.Ativa) { lista[k] = (lista[k].Item with { Ativa = false }, lista[k].CriadaEm); trocadas++; }
+                }
+            }
+
+            lista[i] = (lista[i].Item with { Ativa = ativa }, lista[i].CriadaEm);
+            return ResultadoDaAcao.Feito(!ativa ? "Carteirinha desativada. Ela fica no histórico do paciente." : trocadas > 0 ? "Carteirinha reativada. A outra deste convênio foi desativada." : "Carteirinha reativada.");
+        }
+    }
+}

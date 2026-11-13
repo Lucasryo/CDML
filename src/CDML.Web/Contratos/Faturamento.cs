@@ -91,3 +91,39 @@ public interface IPainelDoFaturamento
 {
     Task<PainelDoFaturamento> LerAsync(AbaDoPainel aba, CancellationToken ct = default);
 }
+
+/// <summary>
+/// Profissionais da clínica (o executante que vai na guia). Alterar pede Faturamento.Configurar; ler, Faturamento.Ver.
+/// As recusas do serviço (conselho fora da tabela TISS, CBO sem 6 números, registro repetido) voltam com o nome do campo.
+/// </summary>
+public interface IProfissionaisDaClinica
+{
+    /// <summary>Por nome; com <paramref name="incluirInativos"/>, os desativados também.</summary>
+    Task<IReadOnlyList<ItemDeProfissional>> ListarAsync(bool incluirInativos, CancellationToken ct = default);
+
+    /// <summary>Cria (sem Id) ou altera.</summary>
+    Task<ResultadoDaAcao> SalvarAsync(Guid? profissionalId, DadosDoProfissional dados, CancellationToken ct = default);
+
+    /// <summary>Profissional que saiu se desativa (as guias dele ficam); não se apaga.</summary>
+    Task<ResultadoDaAcao> DefinirAtivoAsync(Guid profissionalId, bool ativo, CancellationToken ct = default);
+}
+
+/// <summary>
+/// Carteirinhas do paciente por convênio, na ficha do paciente em Cadastros. Alterar pede Faturamento.Lancar; ler,
+/// Faturamento.Ver. Uma ativa por convênio: incluir ou reativar uma carteirinha desativa a outra ativa do mesmo convênio.
+/// </summary>
+public interface ICarteirinhasDoPaciente
+{
+    /// <summary>Todas, inclusive as desativadas (as ativas primeiro, a mais nova antes).</summary>
+    Task<IReadOnlyList<ItemDeCarteirinha>> ListarAsync(Guid pacienteId, CancellationToken ct = default);
+
+    /// <summary>Convênios que aceitam carteirinha nova (sem os encerrados).</summary>
+    Task<IReadOnlyList<EscolhaDeConvenio>> ConveniosAsync(CancellationToken ct = default);
+
+    Task<ResultadoDaAcao> IncluirAsync(DadosDaCarteirinha dados, CancellationToken ct = default);
+
+    Task<ResultadoDaAcao> AlterarAsync(Guid carteirinhaId, string numero, DateOnly? validade, CancellationToken ct = default);
+
+    /// <summary>Reativar desativa a outra ativa do mesmo convênio do paciente.</summary>
+    Task<ResultadoDaAcao> DefinirAtivaAsync(Guid pacienteId, Guid carteirinhaId, bool ativa, CancellationToken ct = default);
+}

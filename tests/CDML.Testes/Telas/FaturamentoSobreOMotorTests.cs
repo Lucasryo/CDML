@@ -118,4 +118,26 @@ public sealed class FaturamentoSobreOMotorTests
         p.AReceberDeConvenio.Should().Be(contasAReceber).And.Be(150m, "a guia baixada virou o recebível do convênio");
         p.ConveniosComAReceber.Should().Be(1);
     }
+
+    [FatoComBanco]
+    public async Task Profissionais_pela_tela_recusas_do_servico_voltam_no_campo_do_formulario()
+    {
+        await using var a = await AmbienteComBanco.CriarAsync();
+        var tela = new ProfissionaisSobreOMotor(a.Servico<IServicoDeCadastrosDoFaturamento>());
+        DadosDoProfissional Dados(string conselho = "CRM", string numero = "000777", string uf = "SP", string cbo = "225125") =>
+            new("Dra. Exemplo do Cadastro", conselho, numero, uf, cbo, "Clínica médica");
+
+        (await tela.SalvarAsync(null, Dados(conselho: "XYZ"))).Erro("Conselho").Should().Contain("Conselho fora da tabela do TISS");
+        (await tela.SalvarAsync(null, Dados(cbo: "2251"))).Erro("Cbo").Should().Be("O CBO tem 6 números.");
+        (await tela.SalvarAsync(null, Dados(uf: "XX"))).Erro("UfDoConselho").Should().Contain("UF do conselho inválida");
+        var criado = await tela.SalvarAsync(null, Dados());
+        criado.Ok.Should().BeTrue(criado.Mensagem);
+        (await tela.SalvarAsync(null, Dados() with { Nome = "Outro Nome Exemplo" })).Erro("NumeroNoConselho").Should().Contain("Já existe profissional com CRM 000777/SP");
+
+        var item = (await tela.ListarAsync(false)).Should().ContainSingle().Subject;
+        (await tela.SalvarAsync(item.ProfissionalId, Dados() with { Especialidade = "Geriatria" })).Ok.Should().BeTrue();
+        (await tela.DefinirAtivoAsync(item.ProfissionalId, false)).Ok.Should().BeTrue();
+        (await tela.ListarAsync(false)).Should().BeEmpty();
+        (await tela.ListarAsync(true)).Should().ContainSingle(p => !p.Ativo && p.Especialidade == "Geriatria");
+    }
 }

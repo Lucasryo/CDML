@@ -177,3 +177,88 @@ public sealed class PainelDoFaturamentoSobreOMotor(IConsultasDoFaturamento consu
             comPendencia, prazoVencido, aReceber, convenios, hoje, nenhuma);
     }
 }
+
+/// <summary>Profissionais da clínica sobre IServicoDeCadastrosDoFaturamento. As regras (siglas da tabela TISS, CBO, registro único) são do serviço.</summary>
+public sealed class ProfissionaisSobreOMotor(IServicoDeCadastrosDoFaturamento cadastros) : IProfissionaisDaClinica
+{
+    private static readonly IReadOnlyDictionary<string, string> Campos = new Dictionary<string, string>
+    {
+        ["uf"] = nameof(DadosDoProfissional.UfDoConselho),
+        ["contraparte"] = nameof(DadosDoProfissional.ContraparteId),
+    };
+
+    public Task<IReadOnlyList<ItemDeProfissional>> ListarAsync(bool incluirInativos, CancellationToken ct = default) => cadastros.ListarProfissionaisAsync(incluirInativos, ct);
+
+    public async Task<ResultadoDaAcao> SalvarAsync(Guid? profissionalId, DadosDoProfissional dados, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(dados);
+        return profissionalId is { } id
+            ? Traducao.Acao(await cadastros.AlterarProfissionalAsync(id, dados, ct), $"{dados.Nome.Trim()}: cadastro salvo. Vale para as guias novas.", Campos)
+            : Traducao.Acao(await cadastros.CriarProfissionalAsync(dados, ct), $"{dados.Nome.Trim()} cadastrado. Já pode ir na guia.", Campos);
+    }
+
+    public async Task<ResultadoDaAcao> DefinirAtivoAsync(Guid profissionalId, bool ativo, CancellationToken ct = default) =>
+        Traducao.Acao(await cadastros.DefinirProfissionalAtivoAsync(profissionalId, ativo, ct),
+            ativo ? "Profissional reativado." : "Profissional desativado: não aparece na guia nova; as guias dele continuam.", Campos);
+}
+
+/// <summary>
+/// Carteirinhas do paciente sobre IServicoDeCadastrosDoFaturamento. "Uma ativa por convênio": ao incluir ou reativar, as
+/// outras ativas do mesmo convênio se desativam pelo próprio serviço (DefinirCarteirinhaAtivaAsync, que audita cada uma).
+/// </summary>
+public sealed class CarteirinhasSobreOMotor(IServicoDeCadastrosDoFaturamento cadastros, IConsultasDoFaturamento consultas) : ICarteirinhasDoPaciente
+{
+    private static readonly IReadOnlyDictionary<string, string> Campos = new Dictionary<string, string>
+    {
+        ["convenio"] = nameof(DadosDaCarteirinha.ConvenioId),
+        ["paciente"] = nameof(DadosDaCarteirinha.PacienteId),
+    };
+
+    public Task<IReadOnlyList<ItemDeCarteirinha>> ListarAsync(Guid pacienteId, CancellationToken ct = default) => cadastros.ListarCarteirinhasAsync(pacienteId, true, ct);
+
+    public async Task<IReadOnlyList<EscolhaDeConvenio>> ConveniosAsync(CancellationToken ct = default) =>
+        (await consultas.ListarConveniosAsync(false, ct))
+            .Where(c => c.Situacao != SituacaoDoConvenio.Encerrado)
+            .OrderBy(c => c.Nome, StringComparer.CurrentCulture)
+            .Select(c => new EscolhaDeConvenio(c.ConvenioId, c.Nome))
+            .ToList();
+
+    public async Task<ResultadoDaAcao> IncluirAsync(DadosDaCarteirinha dados, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(dados);
+        var antes = await cadastros.ListarCarteirinhasAsync(dados.PacienteId, false, ct);
+        var r = await cadastros.IncluirCarteirinhaAsync(dados, ct);
+        if (!r.Sucesso) return Traducao.Acao(r, string.Empty, Campos);
+        var trocadas = await DesativarAsOutrasAsync(antes, dados.ConvenioId, r.Valor, ct);
+        return Traducao.Acao(r, trocadas > 0 ? "Carteirinha incluída. A anterior deste convênio foi desativada." : "Carteirinha incluída.", Campos);
+    }
+
+    public async Task<ResultadoDaAcao> AlterarAsync(Guid carteirinhaId, string numero, DateOnly? validade, CancellationToken ct = default) =>
+        Traducao.Acao(await cadastros.AlterarCarteirinhaAsync(carteirinhaId, numero, validade, ct), "Carteirinha salva.", Campos);
+
+    public async Task<ResultadoDaAcao> DefinirAtivaAsync(Guid pacienteId, Guid carteirinhaId, bool ativa, CancellationToken ct = default)
+    {
+        if (!ativa)
+        {
+            return Traducao.Acao(await cadastros.DefinirCarteirinhaAtivaAsync(carteirinhaId, false, ct), "Carteirinha desativada. Ela fica no histórico do paciente.", Campos);
+        }
+
+        var antes = await cadastros.ListarCarteirinhasAsync(pacienteId, false, ct);
+        var r = await cadastros.DefinirCarteirinhaAtivaAsync(carteirinhaId, true, ct);
+        if (!r.Sucesso) return Traducao.Acao(r, string.Empty, Campos);
+        var convenio = (await cadastros.ListarCarteirinhasAsync(pacienteId, true, ct)).FirstOrDefault(c => c.CarteirinhaId == carteirinhaId)?.ConvenioId;
+        var trocadas = convenio is { } cv ? await DesativarAsOutrasAsync(antes, cv, carteirinhaId, ct) : 0;
+        return Traducao.Acao(r, trocadas > 0 ? "Carteirinha reativada. A outra deste convênio foi desativada." : "Carteirinha reativada.", Campos);
+    }
+
+    private async Task<int> DesativarAsOutrasAsync(IReadOnlyList<ItemDeCarteirinha> ativas, Guid convenioId, Guid ficar, CancellationToken ct)
+    {
+        var n = 0;
+        foreach (var c in ativas.Where(c => c.ConvenioId == convenioId && c.CarteirinhaId != ficar))
+        {
+            if ((await cadastros.DefinirCarteirinhaAtivaAsync(c.CarteirinhaId, false, ct)).Sucesso) n++;
+        }
+
+        return n;
+    }
+}
