@@ -317,6 +317,27 @@ public sealed class Guia
         ValidadeDaSenha = validadeDaSenha ?? ValidadeDaSenha;
     }
 
+    /// <summary>
+    /// Preço da tabela mudou para o período da guia (preço retroativo): a guia pronta volta a rascunho
+    /// para ser conferida de novo. Devolve se voltou. Guia baixada nunca muda de valor.
+    /// </summary>
+    public bool VoltarARascunhoSePrecoMudou(string codigoTuss, decimal novoValorUnitario)
+    {
+        if (Situacao != SituacaoDaGuia.Pronta)
+        {
+            return false;
+        }
+
+        var codigo = Procedimento.LimparCodigo(codigoTuss);
+        if (!_itens.Any(i => i.CodigoTuss == codigo && i.ValorUnitario != novoValorUnitario))
+        {
+            return false;
+        }
+
+        Situacao = SituacaoDaGuia.Rascunho;
+        return true;
+    }
+
     public void Baixar(string numeroNoPortal, DateOnly data, Autor autor)
     {
         ArgumentNullException.ThrowIfNull(autor);
