@@ -55,21 +55,56 @@ public sealed class ConsultasDoFaturamento(IDadosDoFinanceiro dados, IUsuarioAtu
             q = q.Where(g => g.Situacao == s);
         }
 
-        var hoje = Hoje;
-        var total = await Dados.ContarAsync(q, ct).ConfigureAwait(false);
-        var valor = await Dados.SomarAsync(q.Select(g => g.Valor), ct).ConfigureAwait(false);
         var tamanho = Math.Clamp(filtro.TamanhoDaPagina, 1, 500);
         var pagina = Math.Max(1, filtro.Pagina);
-        var itens = await Dados.ListarAsync(q.OrderBy(g => g.DataDoAtendimento).ThenBy(g => g.Numero).Skip((pagina - 1) * tamanho).Take(tamanho), ct).ConfigureAwait(false);
+        var ordenada = q.OrderBy(g => g.DataDoAtendimento).ThenBy(g => g.Numero);
+        List<GuiaNaLista> itens;
+        Dictionary<Guid, int> pendencias;
+        int total;
+        decimal valor;
+        if (filtro.SoComPendencia)
+        {
+            // Só rascunho e pronta têm conferência; a contagem é feita aqui, com as regras da conferência.
+            var candidatas = await Dados.ListarAsync(ordenada.Where(g => g.Situacao == SituacaoDaGuia.Rascunho || g.Situacao == SituacaoDaGuia.Pronta), ct).ConfigureAwait(false);
+            pendencias = await ContarPendenciasAsync(candidatas.Select(g => g.Id).ToList(), ct).ConfigureAwait(false);
+            var comPendencia = candidatas.Where(g => pendencias.GetValueOrDefault(g.Id) > 0).ToList();
+            total = comPendencia.Count;
+            valor = comPendencia.Sum(g => g.Valor);
+            itens = comPendencia.Skip((pagina - 1) * tamanho).Take(tamanho).ToList();
+        }
+        else
+        {
+            total = await Dados.ContarAsync(q, ct).ConfigureAwait(false);
+            valor = await Dados.SomarAsync(q.Select(g => g.Valor), ct).ConfigureAwait(false);
+            itens = await Dados.ListarAsync(ordenada.Skip((pagina - 1) * tamanho).Take(tamanho), ct).ConfigureAwait(false);
+            pendencias = await ContarPendenciasAsync(itens.Where(g => g.Situacao is SituacaoDaGuia.Rascunho or SituacaoDaGuia.Pronta).Select(g => g.Id).ToList(), ct).ConfigureAwait(false);
+        }
+
+        var hoje = Hoje;
         var linhas = itens.Select(g =>
         {
             var prazo = g.DataDoAtendimento.AddDays(g.PrazoDeEnvio);
             var semBaixa = g.Situacao is SituacaoDaGuia.Rascunho or SituacaoDaGuia.Pronta;
             return new LinhaDaGuia(g.Id, g.Numero, g.Tipo, g.ConvenioId, g.Convenio, g.Paciente, g.DataDoAtendimento, g.Competencia, g.Valor, g.Situacao,
                 Conferencia.Rotulo(g.Situacao), g.NumeroNoPortal, g.BaixadaEm, prazo, semBaixa ? Math.Max(0, hoje.DayNumber - g.DataDoAtendimento.DayNumber) : null,
-                semBaixa && prazo < hoje);
+                semBaixa && prazo < hoje, pendencias.GetValueOrDefault(g.Id));
         }).ToList();
         return new ListaDeGuias(new Pagina<LinhaDaGuia>(linhas, total, pagina, tamanho), valor);
+    }
+
+    /// <summary>Quantas pendências cada guia (rascunho ou pronta) tem, pelas regras da conferência e com os preços já gravados.</summary>
+    private async Task<Dictionary<Guid, int>> ContarPendenciasAsync(List<Guid> ids, CancellationToken ct)
+    {
+        if (ids.Count == 0)
+        {
+            return [];
+        }
+
+        var guias = await Dados.ListarAsync(Dados.Ler<Guia>().Where(g => ids.Contains(g.Id)), ct).ConfigureAwait(false);
+        var convenioIds = guias.Select(g => g.ConvenioId).Distinct().ToList();
+        var convenios = (await Dados.ListarAsync(Dados.Ler<ConvenioDeFaturamento>().Where(c => convenioIds.Contains(c.Id)), ct).ConfigureAwait(false)).ToDictionary(c => c.Id);
+        var hoje = Hoje;
+        return guias.ToDictionary(g => g.Id, g => convenios.TryGetValue(g.ConvenioId, out var c) ? Conferencia.Detalhadas(g, c, hoje).Count : 0);
     }
 
     public async Task<DetalheDaGuia?> ObterGuiaAsync(Guid guiaId, CancellationToken ct = default)
@@ -138,7 +173,7 @@ public sealed class ConsultasDoFaturamento(IDadosDoFinanceiro dados, IUsuarioAtu
         foreach (var p in precos)
         {
             tabela.Add(new LinhaDaTabela(p.Id, p.CodigoTuss, p.CodigoTabela, p.Descricao, p.Valor, p.VigenteDe, p.VigenteAte, p.VigenteEm(hoje),
-                await ServicoDeConvenios.PrecoUsadoAsync(Dados, p, ct).ConfigureAwait(false)));
+                await ServicoDeConvenios.PrecoUsadoAsync(Dados, p, ct).ConfigureAwait(false), p.CriadoPorNome, p.CriadoEm, p.EncerradoPorNome, p.EncerradoEm));
         }
 
         return new DetalheDoConvenio(item, tabela);
@@ -208,6 +243,16 @@ public sealed class ConsultasDoFaturamento(IDadosDoFinanceiro dados, IUsuarioAtu
         if (filtro.AtendimentoAte is { } ate)
         {
             q = q.Where(g => g.DataDoAtendimento <= ate);
+        }
+
+        if (filtro.BaixadaDe is { } baixadaDe)
+        {
+            q = q.Where(g => g.BaixadaEm != null && g.BaixadaEm >= baixadaDe);
+        }
+
+        if (filtro.BaixadaAte is { } baixadaAte)
+        {
+            q = q.Where(g => g.BaixadaEm != null && g.BaixadaEm <= baixadaAte);
         }
 
         if (filtro.SoComPrazoDeEnvioVencido)

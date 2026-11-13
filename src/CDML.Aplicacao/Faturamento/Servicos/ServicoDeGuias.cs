@@ -29,6 +29,7 @@ public sealed class ServicoDeGuias(IDadosDoFinanceiro dados, IUsuarioAtual usuar
             {
                 var numero = (await Dados.PrimeiroAsync(Dados.Ler<Guia>().OrderByDescending(g => g.Numero).Select(g => (long?)g.Numero), ct).ConfigureAwait(false) ?? 0) + 1;
                 var guia = Guia.Criar(numero, dados, Autor, Agora);
+                await ConferenciaCompleta.PrecificarAsync(Dados, guia, ct).ConfigureAwait(false);
                 Dados.Adicionar(guia);
                 Auditar("guia.criada", nameof(Guia), guia.Id, $"Guia {numero} criada: {guia.PacienteNome}, atendimento em {guia.DataDoAtendimento:dd/MM/yyyy}");
                 try
@@ -51,6 +52,7 @@ public sealed class ServicoDeGuias(IDadosDoFinanceiro dados, IUsuarioAtual usuar
             var guia = await GuiaAsync(guiaId, ct).ConfigureAwait(false);
             await ConferirCadastrosAsync(dados, exigirConvenioAtivo: dados.ConvenioId != guia.ConvenioId, ct).ConfigureAwait(false);
             guia.Editar(dados);
+            await ConferenciaCompleta.PrecificarAsync(Dados, guia, ct).ConfigureAwait(false);
             Auditar("guia.editada", nameof(Guia), guia.Id, $"Guia {guia.Numero} editada (volta a rascunho)");
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
         }, ct);
@@ -101,6 +103,30 @@ public sealed class ServicoDeGuias(IDadosDoFinanceiro dados, IUsuarioAtual usuar
                 }
             }
         }, ct);
+
+    public async Task<string?> ConferirNumeroDoPortalAsync(Guid guiaId, string? numero, CancellationToken ct = default)
+    {
+        ExigirLeitura(PermissoesDoFaturamento.Ver);
+        var guia = await Dados.PrimeiroAsync(Dados.Ler<Guia>().Where(g => g.Id == guiaId).Select(g => new { g.ConvenioId, g.Numero }), ct).ConfigureAwait(false);
+        if (guia is null)
+        {
+            return "Guia não encontrada.";
+        }
+
+        var limpo = (numero ?? string.Empty).Trim();
+        if (limpo.Length == 0)
+        {
+            return $"Informe o número que o portal da operadora gerou para a guia {guia.Numero}.";
+        }
+
+        if (limpo.Length > 20)
+        {
+            return "O número do portal passa de 20 caracteres (limite do TISS): confira.";
+        }
+
+        var outra = await Dados.PrimeiroAsync(Dados.Ler<Guia>().Where(g => g.ConvenioId == guia.ConvenioId && g.Id != guiaId && g.NumeroNoPortal == limpo).Select(g => (long?)g.Numero), ct).ConfigureAwait(false);
+        return outra is { } n ? $"Este número do portal já está na guia {n} do mesmo convênio: confira o número." : null;
+    }
 
     public Task<Resultado> CorrigirNumeroDoPortalAsync(Guid guiaId, string novoNumero, string motivo, CancellationToken ct = default) =>
         ExecutarAsync(PermissoesDoFaturamento.Baixar, async () =>

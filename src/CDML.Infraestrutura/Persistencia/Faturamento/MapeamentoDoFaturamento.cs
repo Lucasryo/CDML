@@ -36,6 +36,7 @@ internal sealed class MapeamentoDoPrecoDeProcedimento : IEntityTypeConfiguration
         b.Property(p => p.CodigoTabela).HasMaxLength(2).IsRequired();
         b.Property(p => p.Descricao).HasMaxLength(150).IsRequired();
         b.Property(p => p.CriadoPorNome).HasMaxLength(200).IsRequired();
+        b.Property(p => p.EncerradoPorNome).HasMaxLength(200);
         b.HasOne<ConvenioDeFaturamento>().WithMany().HasForeignKey(p => p.ConvenioId).OnDelete(DeleteBehavior.Restrict);
 
         // Um preço por procedimento e início de vigência no convênio.
@@ -63,6 +64,7 @@ internal sealed class MapeamentoDaGuia : IEntityTypeConfiguration<Guia>
         b.Property(g => g.IndicacaoClinica).HasMaxLength(500);
         b.Property(g => g.Observacao).HasMaxLength(500);
         b.Property(g => g.NumeroNoPortal).HasMaxLength(20);
+        b.Property(g => g.AvisoDePreco).HasMaxLength(300);
         b.Property(g => g.BaixadaPorNome).HasMaxLength(200);
         b.Property(g => g.MotivoDaGlosa).HasMaxLength(500);
         b.Property(g => g.MotivoDaPerda).HasMaxLength(500);
@@ -89,6 +91,45 @@ internal sealed class MapeamentoDaGuia : IEntityTypeConfiguration<Guia>
         b.HasIndex(g => new { g.ConvenioId, g.NumeroNoPortal }).IsUnique().HasFilter("\"NumeroNoPortal\" IS NOT NULL").HasDatabaseName("IX_Guias_NumeroNoPortalPorConvenio");
         b.HasIndex(g => new { g.Situacao, g.Competencia });
         b.HasIndex(g => g.TituloId);
+        Convencoes.Versionar(b);
+        Convencoes.AplicarPadroes(b);
+    }
+}
+
+internal sealed class MapeamentoDaCarteirinhaDoPaciente : IEntityTypeConfiguration<CarteirinhaDoPaciente>
+{
+    public void Configure(EntityTypeBuilder<CarteirinhaDoPaciente> b)
+    {
+        b.ToTable("CarteirinhasDosPacientes");
+        b.HasKey(c => c.Id);
+        b.Property(c => c.Numero).HasMaxLength(20).IsRequired();
+        b.Property(c => c.CriadaPorNome).HasMaxLength(200).IsRequired();
+        b.HasOne<Contraparte>().WithMany().HasForeignKey(c => c.PacienteId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<ConvenioDeFaturamento>().WithMany().HasForeignKey(c => c.ConvenioId).OnDelete(DeleteBehavior.Restrict);
+
+        // A mesma carteirinha não se cadastra duas vezes para o paciente no convênio.
+        b.HasIndex(c => new { c.PacienteId, c.ConvenioId, c.Numero }).IsUnique();
+        Convencoes.Versionar(b);
+        Convencoes.AplicarPadroes(b);
+    }
+}
+
+internal sealed class MapeamentoDoProfissionalDaClinica : IEntityTypeConfiguration<ProfissionalDaClinica>
+{
+    public void Configure(EntityTypeBuilder<ProfissionalDaClinica> b)
+    {
+        b.ToTable("ProfissionaisDaClinica");
+        b.HasKey(p => p.Id);
+        b.Property(p => p.Nome).HasMaxLength(70).IsRequired();
+        b.Property(p => p.Conselho).HasMaxLength(10).IsRequired();
+        b.Property(p => p.NumeroNoConselho).HasMaxLength(15).IsRequired();
+        b.Property(p => p.UfDoConselho).HasMaxLength(2).IsRequired();
+        b.Property(p => p.Cbo).HasMaxLength(6).IsRequired();
+        b.Property(p => p.Especialidade).HasMaxLength(100);
+        b.HasOne<Contraparte>().WithMany().HasForeignKey(p => p.ContraparteId).OnDelete(DeleteBehavior.Restrict);
+
+        // Um profissional por registro no conselho.
+        b.HasIndex(p => new { p.Conselho, p.NumeroNoConselho, p.UfDoConselho }).IsUnique();
         Convencoes.Versionar(b);
         Convencoes.AplicarPadroes(b);
     }

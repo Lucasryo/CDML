@@ -224,6 +224,11 @@ public sealed class PrecoDeProcedimento
 
     public string CriadoPorNome { get; private set; } = string.Empty;
 
+    /// <summary>Quando a vigência foi fechada (por preço novo ou à mão) e por quem.</summary>
+    public DateTimeOffset? EncerradoEm { get; private set; }
+
+    public string? EncerradoPorNome { get; private set; }
+
     public bool VigenteEm(DateOnly data) => data >= VigenteDe && (VigenteAte is null || data <= VigenteAte);
 
     public static PrecoDeProcedimento Criar(Guid convenioId, string codigoTuss, string descricao, decimal valor, DateOnly vigenteDe, Autor autor, DateTimeOffset agora,
@@ -276,23 +281,29 @@ public sealed class PrecoDeProcedimento
     }
 
     /// <summary>Fecha a vigência no dia anterior ao início do preço que entra no lugar.</summary>
-    public void EncerrarAntesDe(DateOnly inicioDoNovo)
+    public void EncerrarAntesDe(DateOnly inicioDoNovo, Autor autor, DateTimeOffset agora)
     {
+        ArgumentNullException.ThrowIfNull(autor);
         if (inicioDoNovo <= VigenteDe)
         {
             throw new RegraVioladaException($"Já existe preço para este procedimento desde {VigenteDe:dd/MM/yyyy}: o novo começa depois disso.", "vigenteDe");
         }
 
         VigenteAte = inicioDoNovo.AddDays(-1);
+        EncerradoEm = agora;
+        EncerradoPorNome = autor.Nome;
     }
 
-    public void Encerrar(DateOnly ultimoDia)
+    public void Encerrar(DateOnly ultimoDia, Autor autor, DateTimeOffset agora)
     {
+        ArgumentNullException.ThrowIfNull(autor);
         if (ultimoDia < VigenteDe)
         {
             throw new RegraVioladaException("O fim da vigência vem depois do início.", "vigenteAte");
         }
 
         VigenteAte = ultimoDia;
+        EncerradoEm = agora;
+        EncerradoPorNome = autor.Nome;
     }
 }
