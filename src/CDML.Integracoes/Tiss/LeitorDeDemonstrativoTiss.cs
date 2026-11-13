@@ -29,12 +29,7 @@ public sealed class LeitorDeDemonstrativoTiss : ILeitorDeDemonstrativoTiss
         if (bytes.Length == 0) return Vazio([new FalhaTiss(0, 0, null, "O arquivo está vazio.")]);
 
         var falhas = new List<FalhaTiss>();
-        using (var validacao = new MemoryStream(bytes, writable: false))
-        {
-            falhas.AddRange(ValidadorTiss.Validar(validacao));
-        }
-
-        XDocument documento;
+        XDocument? documento = null;
         try
         {
             using var leitura = new MemoryStream(bytes, writable: false);
@@ -42,19 +37,27 @@ public sealed class LeitorDeDemonstrativoTiss : ILeitorDeDemonstrativoTiss
         }
         catch (XmlException)
         {
-            return Vazio(falhas); // a falha de XML mal formado já veio do validador, com a linha
+            // segue: o validador abaixo diz a falha de XML mal formado, com a linha
         }
 
-        var raiz = documento.Root;
-        if (raiz is null || raiz.Name != Ans + "mensagemTISS")
+        // Confere com os esquemas da versão que o próprio arquivo declara; se o sistema não tiver essa versão, com a atual.
+        var versao = Texto(documento?.Root?.Element(Ans + "cabecalho")?.Element(Ans + "Padrao"));
+        var versaoDaConferencia = ValidadorTiss.Suporta(versao) ? versao! : ValidadorTiss.VersaoAtual;
+        using (var validacao = new MemoryStream(bytes, writable: false))
+        {
+            falhas.AddRange(ValidadorTiss.Validar(validacao, versaoDaConferencia));
+        }
+
+        var raiz = documento?.Root;
+        if (raiz is null) return Vazio(falhas);
+        if (raiz.Name != Ans + "mensagemTISS")
         {
             return Vazio(falhas.Count > 0 ? falhas : [new FalhaTiss(1, 1, null, "Este arquivo não é uma mensagem TISS.")]);
         }
 
-        var versao = Texto(raiz.Element(Ans + "cabecalho")?.Element(Ans + "Padrao"));
-        if (versao is not null && versao != ValidadorTiss.Versao)
+        if (versao is not null && versao != versaoDaConferencia)
         {
-            falhas.Insert(0, new FalhaTiss(0, 0, "Padrao", $"O arquivo está na versão {versao} do padrão TISS; a conferência foi feita com os esquemas da {ValidadorTiss.Versao}. Os valores foram lidos mesmo assim: confira as diferenças."));
+            falhas.Insert(0, new FalhaTiss(0, 0, "Padrao", $"O arquivo está na versão {versao} do padrão TISS, que o sistema não tem; a conferência foi feita com os esquemas da {versaoDaConferencia}. Os valores foram lidos mesmo assim: confira as diferenças."));
         }
 
         var hashConfere = !falhas.Any(f => f.Campo == "hash"); // o validador já conferiu o hash e disse a frase

@@ -16,6 +16,7 @@ public class TissTests
 {
     private static readonly GeradorDeLoteTiss Gerador = new();
     private static readonly LeitorDeDemonstrativoTiss Leitor = new();
+    private const string V403 = "4.03.00";
     private static readonly DateTimeOffset Quando = new(2026, 11, 13, 9, 30, 0, TimeSpan.FromHours(-3));
 
     private static readonly PrestadorTiss Clinica = new(new IdentificacaoTiss(TipoDeIdentificacaoTiss.CodigoNaOperadora, "CLIN0001"), "Clínica Fictícia de Exemplo", "9999999");
@@ -38,8 +39,9 @@ public class TissTests
         ],
         "23", Autorizacao: new AutorizacaoTiss(new DateOnly(2026, 11, 3), "OP1", "SENHA1"), DataSolicitacao: new DateOnly(2026, 11, 1));
 
-    private static LoteParaTiss Lote(IReadOnlyList<GuiaConsultaTiss>? consultas = null, IReadOnlyList<GuiaSpSadtTiss>? sadt = null) =>
-        new("000123", "900001", Quando, Clinica, Operadora, consultas ?? [], sadt ?? []);
+    private static LoteDeConsultasTiss Lote(params GuiaConsultaTiss[] consultas) => new("000123", "900001", Quando, Clinica, Operadora, consultas);
+
+    private static LoteDeSpSadtTiss LoteSadt(params GuiaSpSadtTiss[] guias) => new("000123", "900001", Quando, Clinica, Operadora, guias);
 
     /// <summary>Outro cálculo do hash, independente do gerador: XmlReader lê o texto de cada tag até o epílogo.</summary>
     private static string HashIndependente(byte[] arquivo)
@@ -60,11 +62,12 @@ public class TissTests
     [Fact]
     public void Lote_de_consultas_passa_no_XSD_e_o_hash_confere_com_outro_calculo()
     {
-        var r = Gerador.Gerar(Lote([Consulta("C0001"), Consulta("C0002", 220.10m, "Retorno – sem custo adicional")]));
+        var r = Gerador.Gerar(Lote(Consulta("C0001"), Consulta("C0002", 220.10m, "Retorno – sem custo adicional")), V403);
 
         r.Falhas.Should().BeEmpty(string.Join("\n", r.Falhas.Select(f => f.Frase)));
         r.Valido.Should().BeTrue();
-        r.Versao.Should().Be("4.03.00");
+        r.Versao.Should().Be(V403);
+        r.Xml.Should().Contain("<ans:Padrao>4.03.00</ans:Padrao>");
         r.NomeDoArquivo.Should().Be("lote-tiss-000123.xml");
         r.Hash.Should().MatchRegex("^[0-9a-f]{32}$");
         r.Hash.Should().Be(HashIndependente(r.Arquivo));
@@ -79,7 +82,7 @@ public class TissTests
     [Fact]
     public void Lote_de_SP_SADT_passa_no_XSD_com_itens_e_total_da_guia()
     {
-        var r = Gerador.Gerar(Lote(sadt: [SpSadt("S0001"), SpSadt("S0002")]));
+        var r = Gerador.Gerar(LoteSadt(SpSadt("S0001"), SpSadt("S0002")), V403);
 
         r.Falhas.Should().BeEmpty(string.Join("\n", r.Falhas.Select(f => f.Frase)));
         r.Hash.Should().Be(HashIndependente(r.Arquivo));
@@ -89,27 +92,45 @@ public class TissTests
     [Fact]
     public void O_hash_muda_quando_qualquer_valor_muda()
     {
-        Gerador.Gerar(Lote([Consulta("C0001", 150m)])).Hash.Should().NotBe(Gerador.Gerar(Lote([Consulta("C0001", 150.01m)])).Hash);
+        Gerador.Gerar(Lote(Consulta("C0001", 150m)), V403).Hash.Should().NotBe(Gerador.Gerar(Lote(Consulta("C0001", 150.01m)), V403).Hash);
     }
 
     [Fact]
-    public void Lote_com_dois_tipos_de_guia_mais_de_100_guias_ou_guia_repetida_e_recusado_antes_de_gerar()
+    public void Lote_com_mais_de_100_guias_guia_repetida_ou_vazio_e_recusado_antes_de_gerar()
     {
-        var misto = Gerador.Gerar(Lote([Consulta("C1")], [SpSadt("S1")]));
-        misto.Valido.Should().BeFalse();
-        misto.Arquivo.Should().BeEmpty();
-        misto.Falhas.Should().ContainSingle().Which.Frase.Should().Be("Um lote TISS leva um tipo de guia só: separe as consultas e as SP/SADT em lotes diferentes.");
+        var grande = Gerador.Gerar(Lote(Enumerable.Range(1, 101).Select(i => Consulta($"C{i}")).ToArray()), V403);
+        grande.Valido.Should().BeFalse();
+        grande.Arquivo.Should().BeEmpty();
+        grande.Falhas.Single().Frase.Should().Be("O padrão aceita até 100 guias por lote; este tem 101. Divida em mais de um lote.");
+        Gerador.Gerar(Lote(Consulta("C1"), Consulta("C1")), V403).Falhas.Single().Frase.Should().Be("A guia C1 aparece mais de uma vez no lote.");
+        Gerador.Gerar(Lote(), V403).Falhas.Single().Frase.Should().Be("O lote está sem guias.");
+    }
 
-        Gerador.Gerar(Lote(Enumerable.Range(1, 101).Select(i => Consulta($"C{i}")).ToList())).Falhas.Single().Frase
-            .Should().Be("O padrão aceita até 100 guias por lote; este tem 101. Divida em mais de um lote.");
-        Gerador.Gerar(Lote([Consulta("C1"), Consulta("C1")])).Falhas.Single().Frase.Should().Be("A guia C1 aparece mais de uma vez no lote.");
-        Gerador.Gerar(Lote()).Falhas.Single().Frase.Should().Be("O lote está sem guias.");
+    [Fact]
+    public void Um_tipo_de_guia_por_lote_e_garantido_pelo_tipo_do_lote()
+    {
+        typeof(LoteParaTiss).IsAbstract.Should().BeTrue("não há como montar um lote com consultas e SP/SADT juntas");
+        typeof(LoteDeConsultasTiss).GetProperty("Guias")!.PropertyType.Should().Be(typeof(IReadOnlyList<GuiaConsultaTiss>));
+        typeof(LoteDeSpSadtTiss).GetProperty("Guias")!.PropertyType.Should().Be(typeof(IReadOnlyList<GuiaSpSadtTiss>));
+    }
+
+    [Fact]
+    public void A_versao_e_parametro_e_versao_que_o_sistema_nao_tem_volta_como_falha_sem_arquivo()
+    {
+        Gerador.VersoesSuportadas.Should().Equal(V403);
+
+        var r = Gerador.Gerar(Lote(Consulta("C1")), "4.02.00");
+
+        r.Valido.Should().BeFalse();
+        r.Arquivo.Should().BeEmpty();
+        r.Falhas.Single().Frase.Should().Be("A versão 4.02.00 do padrão TISS não está disponível no sistema. Versões disponíveis: 4.03.00. Confira a versão no cadastro do convênio.");
+        Gerador.Validar(new MemoryStream(Gerador.Gerar(Lote(Consulta("C1")), V403).Arquivo), "3.05.00").Single().Campo.Should().Be("Padrao");
     }
 
     [Fact]
     public void Caractere_fora_do_ISO_8859_1_e_recusado_porque_mudaria_o_hash()
     {
-        var r = Gerador.Gerar(Lote([Consulta("C1", observacao: "Paciente 🙂 orientada")]));
+        var r = Gerador.Gerar(Lote(Consulta("C1", observacao: "Paciente 🙂 orientada")), V403);
 
         r.Valido.Should().BeFalse();
         r.Falhas.Single().Should().Match<FalhaTiss>(f => f.Campo == "observacao" && f.Frase.Contains("fora do ISO-8859-1", StringComparison.Ordinal));
@@ -118,7 +139,7 @@ public class TissTests
     [Fact]
     public void Codigo_fora_da_tabela_TISS_no_lote_gerado_volta_com_a_frase_e_a_guia()
     {
-        var r = Gerador.Gerar(Lote([Consulta("C1"), Consulta("C2") with { Executante = Medica with { Uf = "XX" } }]));
+        var r = Gerador.Gerar(Lote(Consulta("C1"), Consulta("C2") with { Executante = Medica with { Uf = "XX" } }), V403);
 
         r.Valido.Should().BeFalse();
         r.Arquivo.Should().NotBeEmpty("o arquivo vem para conferência, mas não deve ser enviado");
@@ -131,7 +152,7 @@ public class TissTests
     {
         using var arquivo = File.OpenRead(Exemplo("lote-spsadt.xml"));
 
-        Gerador.Validar(arquivo).Should().BeEmpty();
+        Gerador.Validar(arquivo, V403).Should().BeEmpty();
     }
 
     [Theory]
@@ -142,7 +163,7 @@ public class TissTests
     {
         using var xml = File.OpenRead(ExemploDoGuiaTiss(arquivo));
 
-        var falhas = Gerador.Validar(xml);
+        var falhas = Gerador.Validar(xml, V403);
 
         falhas.Should().BeEmpty(string.Join("\n", falhas.Select(f => $"{f.Linha}: {f.Frase} | {f.Detalhe}")));
     }
@@ -152,7 +173,7 @@ public class TissTests
     {
         using var xml = File.OpenRead(ExemploDoGuiaTiss(Path.Combine("invalidos", "hash-errado.xml")));
 
-        Gerador.Validar(xml).Should().ContainSingle().Which.Should().Match<FalhaTiss>(f =>
+        Gerador.Validar(xml, V403).Should().ContainSingle().Which.Should().Match<FalhaTiss>(f =>
             f.Campo == "hash" && f.Linha > 0 && f.Frase.StartsWith("O hash do epílogo não confere com o conteúdo", StringComparison.Ordinal));
     }
 
@@ -161,7 +182,7 @@ public class TissTests
     {
         using var xml = File.OpenRead(ExemploDoGuiaTiss(Path.Combine("invalidos", "lote-consulta-e-sp-sadt.xml")));
 
-        var falhas = Gerador.Validar(xml);
+        var falhas = Gerador.Validar(xml, V403);
 
         falhas.Should().NotBeEmpty();
         falhas[0].Frase.Should().Be("Um lote TISS leva um tipo de guia só: a guiaSP-SADT não pode vir junto com as guias de outro tipo deste lote. Separe em lotes diferentes.");
@@ -174,7 +195,7 @@ public class TissTests
         var linhas = File.ReadAllLines(Exemplo("lote-com-defeito.xml"));
         int LinhaDe(string trecho, int ocorrencia = 1) => linhas.Select((l, i) => (l, i)).Where(x => x.l.Contains(trecho, StringComparison.Ordinal)).ElementAt(ocorrencia - 1).i + 1;
 
-        var falhas = Gerador.Validar(arquivo);
+        var falhas = Gerador.Validar(arquivo, V403);
 
         falhas.Select(f => f.Frase).Should().Equal(
             "Guia 1 do arquivo: Número da carteira está vazio: preencha antes de gerar o lote.",
@@ -189,8 +210,8 @@ public class TissTests
     [Fact]
     public void Arquivo_mal_formado_ou_que_nao_e_TISS_tem_frase_propria()
     {
-        Gerador.Validar(new MemoryStream(Encoding.ASCII.GetBytes("<ans:mensagemTISS><ans:cabecalho>"))).Single().Frase.Should().StartWith("O arquivo não é um XML bem formado");
-        Gerador.Validar(new MemoryStream(Encoding.ASCII.GetBytes("<nota><item>1</item></nota>"))).Single().Frase.Should().StartWith("Este arquivo não é uma mensagem TISS");
+        Gerador.Validar(new MemoryStream(Encoding.ASCII.GetBytes("<ans:mensagemTISS><ans:cabecalho>")), V403).Single().Frase.Should().StartWith("O arquivo não é um XML bem formado");
+        Gerador.Validar(new MemoryStream(Encoding.ASCII.GetBytes("<nota><item>1</item></nota>")), V403).Single().Frase.Should().StartWith("Este arquivo não é uma mensagem TISS");
     }
 
     [Fact]
@@ -263,9 +284,9 @@ public class TissTests
     [Fact]
     public void Um_lote_gerado_e_lido_de_volta_pelo_validador_sem_falha()
     {
-        var r = Gerador.Gerar(Lote(sadt: [SpSadt("S0001")]));
+        var r = Gerador.Gerar(LoteSadt(SpSadt("S0001")), V403);
 
-        Gerador.Validar(new MemoryStream(r.Arquivo)).Should().BeEmpty();
+        Gerador.Validar(new MemoryStream(r.Arquivo), V403).Should().BeEmpty();
     }
 
     [Fact]
@@ -273,7 +294,7 @@ public class TissTests
     {
         using var provedor = new ServiceCollection().AddLogging().AddIntegracoes(new ConfigurationBuilder().Build()).BuildServiceProvider();
 
-        provedor.GetRequiredService<IGeradorDeLoteTiss>().Versao.Should().Be("4.03.00");
+        provedor.GetRequiredService<IGeradorDeLoteTiss>().VersoesSuportadas.Should().Equal("4.03.00");
         provedor.GetRequiredService<ILeitorDeDemonstrativoTiss>().Should().BeOfType<LeitorDeDemonstrativoTiss>();
     }
 }

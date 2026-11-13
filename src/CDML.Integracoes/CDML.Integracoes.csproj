@@ -17,8 +17,10 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- XSD oficiais do Padrão TISS (ANS, Componente de Comunicação), lidos sem rede. Ver Tiss/Esquemas/LEIA-ME.md. -->
-    <EmbeddedResource Include="Tiss\Esquemas\4.03.00\*.xsd" LogicalName="tiss/4.03.00/%(Filename)%(Extension)" />
+    <!-- XSD oficiais do Padrão TISS 4.03.00 (ANS, CC BY-ND: cópia byte a byte, nunca editados), de tools/tiss/xsd, a única
+         cópia no repositório (ver tools/tiss/LEIA-ME.md). Embutidos para validar sem rede. Versão nova: pasta nova em
+         tools/tiss e outra linha aqui com o prefixo da versão. -->
+    <EmbeddedResource Include="..\..\tools\tiss\xsd\*.xsd" LogicalName="tiss/4.03.00/%(Filename)%(Extension)" />
   </ItemGroup>
 
   <PropertyGroup>

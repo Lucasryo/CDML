@@ -12,11 +12,21 @@ namespace CDML.Integracoes.Tiss;
 /// </summary>
 internal static partial class ValidadorTiss
 {
-    public const string Versao = "4.03.00";
+    /// <summary>A versão mais nova disponível: a que vale quando o arquivo lido não diz a dele.</summary>
+    public const string VersaoAtual = "4.03.00";
     public const string Namespace = "http://www.ans.gov.br/padroes/tiss/schemas";
-    private const string Raiz = "tissV4_03_00.xsd";
 
-    private static readonly Lazy<XmlSchemaSet> Esquemas = new(Carregar, LazyThreadSafetyMode.ExecutionAndPublication);
+    /// <summary>Versão → XSD raiz, embutido como tiss/&lt;versão&gt;/&lt;arquivo&gt;. Versão nova entra aqui e no .csproj.</summary>
+    private static readonly Dictionary<string, string> Raizes = new(StringComparer.Ordinal) { ["4.03.00"] = "tissV4_03_00.xsd" };
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Lazy<XmlSchemaSet>> Esquemas = new(StringComparer.Ordinal);
+
+    public static IReadOnlyList<string> Versoes { get; } = Raizes.Keys.Order(StringComparer.Ordinal).ToList();
+
+    public static bool Suporta(string? versao) => versao is not null && Raizes.ContainsKey(versao);
+
+    public static FalhaTiss VersaoNaoSuportada(string? versao) => new(0, 0, "Padrao",
+        $"A versão {versao} do padrão TISS não está disponível no sistema. Versões disponíveis: {string.Join(", ", Versoes)}. Confira a versão no cadastro do convênio.");
 
     /// <summary>Os rótulos de algumas tags, para a frase; o resto vai com o nome TISS da tag, que é o que o suporte da operadora usa.</summary>
     private static readonly Dictionary<string, string> Rotulos = new(StringComparer.Ordinal)
@@ -46,16 +56,17 @@ internal static partial class ValidadorTiss
         ["hash"] = "hash",
     };
 
-    public static IReadOnlyList<FalhaTiss> Validar(Stream xml)
+    public static IReadOnlyList<FalhaTiss> Validar(Stream xml, string versao)
     {
         ArgumentNullException.ThrowIfNull(xml);
+        if (!Suporta(versao)) return [VersaoNaoSuportada(versao)];
         var falhas = new List<FalhaTiss>();
         var caminho = new List<string>();
         var contagem = new Dictionary<string, int>(StringComparer.Ordinal);
         var configuracao = new XmlReaderSettings
         {
             ValidationType = ValidationType.Schema,
-            Schemas = Esquemas.Value,
+            Schemas = Esquemas.GetOrAdd(versao, v => new Lazy<XmlSchemaSet>(() => Carregar(v), LazyThreadSafetyMode.ExecutionAndPublication)).Value,
             DtdProcessing = DtdProcessing.Prohibit,
             XmlResolver = null,
             ValidationFlags = XmlSchemaValidationFlags.ReportValidationWarnings,
@@ -151,12 +162,13 @@ internal static partial class ValidadorTiss
             "O hash do epílogo não confere com o conteúdo: o arquivo foi alterado depois de gerado. A operadora recusa (glosa 5014); gere o arquivo de novo pelo sistema.");
     }
 
-    private static XmlSchemaSet Carregar()
+    private static XmlSchemaSet Carregar(string versao)
     {
-        var resolvedor = new ResolvedorDeRecursos();
+        var resolvedor = new ResolvedorDeRecursos(versao);
         var conjunto = new XmlSchemaSet { XmlResolver = resolvedor };
         var configuracao = new XmlReaderSettings { DtdProcessing = DtdProcessing.Parse, XmlResolver = resolvedor };
-        using var raiz = XmlReader.Create(ResolvedorDeRecursos.Abrir(Raiz), configuracao, ResolvedorDeRecursos.Base + Raiz);
+        var arquivoRaiz = Raizes[versao];
+        using var raiz = XmlReader.Create(resolvedor.Abrir(arquivoRaiz), configuracao, resolvedor.Base + arquivoRaiz);
         conjunto.Add(Namespace, raiz);
         conjunto.Compile();
         return conjunto;
@@ -220,7 +232,7 @@ internal static partial class ValidadorTiss
             return "Este arquivo não é uma mensagem TISS (a primeira tag deveria ser mensagemTISS, no namespace da ANS).";
         }
 
-        return $"{onde}O arquivo não segue o padrão TISS {Versao} neste ponto.";
+        return $"{onde}O arquivo não segue o padrão TISS neste ponto.";
     }
 
     private static string Onde(IReadOnlyList<string> caminho)
@@ -270,20 +282,19 @@ internal static partial class ValidadorTiss
     private static partial Regex RaizDesconhecida();
 
     /// <summary>Abre os XSD dos recursos embutidos; o que não for daqui (o DTD da W3C) volta vazio, sem rede.</summary>
-    private sealed class ResolvedorDeRecursos : XmlResolver
+    private sealed class ResolvedorDeRecursos(string versao) : XmlResolver
     {
-        public const string Base = "tiss://4.03.00/";
+        public string Base { get; } = $"tiss://{versao}/";
 
-        public static Stream Abrir(string arquivo) =>
-            typeof(ValidadorTiss).Assembly.GetManifestResourceStream("tiss/4.03.00/" + arquivo)
+        public Stream Abrir(string arquivo) =>
+            typeof(ValidadorTiss).Assembly.GetManifestResourceStream($"tiss/{versao}/{arquivo}")
             ?? throw new FileNotFoundException("XSD TISS não embutido no assembly.", arquivo);
 
         public override object? GetEntity(Uri absoluteUri, string? role, Type? ofObjectToReturn)
         {
             ArgumentNullException.ThrowIfNull(absoluteUri);
             var arquivo = Path.GetFileName(absoluteUri.AbsolutePath);
-            var recurso = Assembly.GetExecutingAssembly().GetManifestResourceStream("tiss/4.03.00/" + arquivo);
-            return recurso ?? new MemoryStream();
+            return Assembly.GetExecutingAssembly().GetManifestResourceStream($"tiss/{versao}/{arquivo}") ?? new MemoryStream();
         }
 
         public override Uri ResolveUri(Uri? baseUri, string? relativeUri) =>

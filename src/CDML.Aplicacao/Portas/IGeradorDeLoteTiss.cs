@@ -80,19 +80,20 @@ public sealed record GuiaSpSadtTiss(
     string? Observacao = null);
 
 /// <summary>
-/// Um lote para a operadora. O padrão aceita UM tipo de guia por lote e no máximo 100 guias: preencha só
-/// <see cref="GuiasDeConsulta"/> ou só <see cref="GuiasSpSadt"/>.
+/// Um lote para a operadora. O padrão aceita UM tipo de guia por lote (e no máximo 100 guias): por isso há um lote
+/// por tipo, <see cref="LoteDeConsultasTiss"/> ou <see cref="LoteDeSpSadtTiss"/>, e a aplicação separa as guias por tipo.
 /// </summary>
 /// <param name="SequencialTransacao">Sequencial da transação do prestador (até 12 caracteres), único por envio.</param>
 /// <param name="GeradoEm">Data e hora do registro da transação (vão no horário de Brasília).</param>
-public sealed record LoteParaTiss(
-    string NumeroLote,
-    string SequencialTransacao,
-    DateTimeOffset GeradoEm,
-    PrestadorTiss Prestador,
-    OperadoraTiss Operadora,
-    IReadOnlyList<GuiaConsultaTiss> GuiasDeConsulta,
-    IReadOnlyList<GuiaSpSadtTiss> GuiasSpSadt);
+public abstract record LoteParaTiss(string NumeroLote, string SequencialTransacao, DateTimeOffset GeradoEm, PrestadorTiss Prestador, OperadoraTiss Operadora);
+
+/// <summary>Lote só de guias de consulta.</summary>
+public sealed record LoteDeConsultasTiss(string NumeroLote, string SequencialTransacao, DateTimeOffset GeradoEm, PrestadorTiss Prestador, OperadoraTiss Operadora,
+    IReadOnlyList<GuiaConsultaTiss> Guias) : LoteParaTiss(NumeroLote, SequencialTransacao, GeradoEm, Prestador, Operadora);
+
+/// <summary>Lote só de guias de SP/SADT.</summary>
+public sealed record LoteDeSpSadtTiss(string NumeroLote, string SequencialTransacao, DateTimeOffset GeradoEm, PrestadorTiss Prestador, OperadoraTiss Operadora,
+    IReadOnlyList<GuiaSpSadtTiss> Guias) : LoteParaTiss(NumeroLote, SequencialTransacao, GeradoEm, Prestador, Operadora);
 
 /// <summary>Uma falha do arquivo TISS, linha a linha, com a frase em português e o texto técnico do validador.</summary>
 /// <param name="Linha">Linha no XML (0 quando a falha é do lote inteiro, antes de gerar).</param>
@@ -108,14 +109,17 @@ public sealed record LoteTissGerado(string Versao, string NomeDoArquivo, string 
     public bool Valido => Falhas.Count == 0;
 }
 
-/// <summary>Gera o XML do lote de guias no padrão TISS e confere contra os XSD oficiais da versão.</summary>
+/// <summary>
+/// Gera o XML do lote de guias no padrão TISS e confere contra os XSD oficiais. A versão é parâmetro: a que cada convênio
+/// aceita é cadastro do convênio. Versão fora de <see cref="VersoesSuportadas"/> volta como falha, sem arquivo.
+/// </summary>
 public interface IGeradorDeLoteTiss
 {
-    /// <summary>Versão do padrão que este gerador escreve ("4.03.00").</summary>
-    string Versao { get; }
+    /// <summary>As versões do padrão que este gerador sabe escrever e validar (hoje, "4.03.00").</summary>
+    IReadOnlyList<string> VersoesSuportadas { get; }
 
-    LoteTissGerado Gerar(LoteParaTiss lote);
+    LoteTissGerado Gerar(LoteParaTiss lote, string versao);
 
-    /// <summary>Confere um XML TISS qualquer (enviado ou recebido) contra os XSD da versão. Vazia = válido.</summary>
-    IReadOnlyList<FalhaTiss> Validar(Stream xml);
+    /// <summary>Confere um XML TISS qualquer (enviado ou recebido) contra os XSD da versão e confere o hash. Vazia = válido.</summary>
+    IReadOnlyList<FalhaTiss> Validar(Stream xml, string versao);
 }

@@ -13,7 +13,8 @@ namespace CDML.Integracoes.Tiss;
 /// sem os espaços). Hash: MD5, em hexadecimal minúsculo, da concatenação do conteúdo de todas as tags do cabeçalho e do
 /// corpo, na ordem do arquivo, sem os nomes das tags e sem o epílogo, com o texto em ISO-8859-1 (Componente
 /// Organizacional, item 148).</para>
-/// <para>Antes de gerar, confere o que o XSD não consegue dizer bem (um tipo de guia por lote, até 100 guias, número de
+/// <para>Um tipo de guia por lote é garantido pelo tipo do lote (<see cref="LoteDeConsultasTiss"/> ou
+/// <see cref="LoteDeSpSadtTiss"/>). Antes de gerar, confere o que o XSD não consegue dizer bem (até 100 guias, número de
 /// guia repetido, caractere fora do ISO-8859-1); depois de gerar, valida o arquivo contra os XSD oficiais. Com qualquer
 /// falha, <see cref="LoteTissGerado.Valido"/> é falso e o arquivo não deve ser enviado.</para>
 /// </summary>
@@ -23,32 +24,44 @@ public sealed class GeradorDeLoteTiss : IGeradorDeLoteTiss
     private static readonly XNamespace Ans = ValidadorTiss.Namespace;
     private static readonly TimeSpan Brasilia = TimeSpan.FromHours(-3);
 
-    public string Versao => ValidadorTiss.Versao;
+    public IReadOnlyList<string> VersoesSuportadas => ValidadorTiss.Versoes;
 
-    public IReadOnlyList<FalhaTiss> Validar(Stream xml) => ValidadorTiss.Validar(xml);
+    public IReadOnlyList<FalhaTiss> Validar(Stream xml, string versao) => ValidadorTiss.Validar(xml, versao);
 
-    public LoteTissGerado Gerar(LoteParaTiss lote)
+    /// <summary>
+    /// Gera na versão pedida (a do cadastro do convênio). Hoje só a 4.03.00 existe; versão nova que mude a estrutura das
+    /// guias ganha o seu próprio montador aqui, escolhido pela versão.
+    /// </summary>
+    public LoteTissGerado Gerar(LoteParaTiss lote, string versao)
     {
         ArgumentNullException.ThrowIfNull(lote);
+        if (!ValidadorTiss.Suporta(versao))
+        {
+            return new LoteTissGerado(versao, NomeDoArquivo(lote), string.Empty, [], string.Empty, [ValidadorTiss.VersaoNaoSuportada(versao)]);
+        }
+
         var falhas = ConferirAntes(lote);
         if (falhas.Count > 0)
         {
-            return new LoteTissGerado(Versao, NomeDoArquivo(lote), string.Empty, [], string.Empty, falhas);
+            return new LoteTissGerado(versao, NomeDoArquivo(lote), string.Empty, [], string.Empty, falhas);
         }
 
         var textos = new List<FalhaTiss>();
-        var cabecalho = Cabecalho(lote, textos);
+        var cabecalho = Cabecalho(lote, versao, textos);
+        var guias = lote switch
+        {
+            LoteDeConsultasTiss c => c.Guias.Select(g => Consulta(g, lote, textos)),
+            LoteDeSpSadtTiss s => s.Guias.Select(g => SpSadt(g, lote, textos)),
+            _ => throw new ArgumentException("Tipo de lote TISS desconhecido.", nameof(lote)),
+        };
         var corpo = new XElement(Ans + "prestadorParaOperadora",
             new XElement(Ans + "loteGuias",
                 E("numeroLote", lote.NumeroLote, textos),
-                new XElement(Ans + "guiasTISS",
-                    lote.GuiasDeConsulta.Count > 0
-                        ? lote.GuiasDeConsulta.Select(g => Consulta(g, lote, textos))
-                        : lote.GuiasSpSadt.Select(g => SpSadt(g, lote, textos)))));
+                new XElement(Ans + "guiasTISS", guias.ToList())));
 
         if (textos.Count > 0)
         {
-            return new LoteTissGerado(Versao, NomeDoArquivo(lote), string.Empty, [], string.Empty, textos);
+            return new LoteTissGerado(versao, NomeDoArquivo(lote), string.Empty, [], string.Empty, textos);
         }
 
         var hash = CalcularHash(cabecalho, corpo);
@@ -60,8 +73,8 @@ public sealed class GeradorDeLoteTiss : IGeradorDeLoteTiss
 
         var bytes = Escrever(documento);
         using var leitura = new MemoryStream(bytes, writable: false);
-        var validacao = ValidadorTiss.Validar(leitura);
-        return new LoteTissGerado(Versao, NomeDoArquivo(lote), Encoding.Latin1.GetString(bytes), bytes, hash, validacao);
+        var validacao = ValidadorTiss.Validar(leitura, versao);
+        return new LoteTissGerado(versao, NomeDoArquivo(lote), Encoding.Latin1.GetString(bytes), bytes, hash, validacao);
     }
 
     /// <summary>
@@ -96,19 +109,20 @@ public sealed class GeradorDeLoteTiss : IGeradorDeLoteTiss
 
         if (string.IsNullOrWhiteSpace(lote.NumeroLote)) Falha("O lote está sem número.", "numeroLote");
         if (string.IsNullOrWhiteSpace(lote.SequencialTransacao)) Falha("O lote está sem o sequencial da transação.", "sequencialTransacao");
-        var consultas = lote.GuiasDeConsulta?.Count ?? 0;
-        var sadt = lote.GuiasSpSadt?.Count ?? 0;
-        if (consultas > 0 && sadt > 0) Falha("Um lote TISS leva um tipo de guia só: separe as consultas e as SP/SADT em lotes diferentes.", "guiasTISS");
-        if (consultas + sadt == 0) Falha("O lote está sem guias.", "guiasTISS");
-        if (Math.Max(consultas, sadt) > MaximoDeGuias) Falha($"O padrão aceita até {MaximoDeGuias} guias por lote; este tem {Math.Max(consultas, sadt)}. Divida em mais de um lote.", "guiasTISS");
-
-        var numeros = (lote.GuiasDeConsulta ?? []).Select(g => g.NumeroGuiaPrestador).Concat((lote.GuiasSpSadt ?? []).Select(g => g.NumeroGuiaPrestador));
+        var numeros = lote switch
+        {
+            LoteDeConsultasTiss c => (c.Guias ?? []).Select(g => g.NumeroGuiaPrestador).ToList(),
+            LoteDeSpSadtTiss s => (s.Guias ?? []).Select(g => g.NumeroGuiaPrestador).ToList(),
+            _ => [],
+        };
+        if (numeros.Count == 0) Falha("O lote está sem guias.", "guiasTISS");
+        if (numeros.Count > MaximoDeGuias) Falha($"O padrão aceita até {MaximoDeGuias} guias por lote; este tem {numeros.Count}. Divida em mais de um lote.", "guiasTISS");
         foreach (var repetido in numeros.GroupBy(n => n, StringComparer.Ordinal).Where(g => g.Count() > 1).Select(g => g.Key))
         {
             Falha($"A guia {repetido} aparece mais de uma vez no lote.", "numeroGuiaPrestador");
         }
 
-        foreach (var guia in lote.GuiasSpSadt ?? [])
+        foreach (var guia in (lote as LoteDeSpSadtTiss)?.Guias ?? [])
         {
             if (guia.Procedimentos is not { Count: > 0 }) Falha($"A guia {guia.NumeroGuiaPrestador} está sem procedimentos executados.", "procedimentosExecutados");
             foreach (var seq in (guia.Procedimentos ?? []).GroupBy(p => p.Sequencial).Where(g => g.Count() > 1).Select(g => g.Key))
@@ -120,7 +134,7 @@ public sealed class GeradorDeLoteTiss : IGeradorDeLoteTiss
         return falhas;
     }
 
-    private static XElement Cabecalho(LoteParaTiss lote, List<FalhaTiss> textos)
+    private static XElement Cabecalho(LoteParaTiss lote, string versao, List<FalhaTiss> textos)
     {
         var quando = lote.GeradoEm.ToOffset(Brasilia);
         var id = lote.Prestador.Identificacao;
@@ -138,7 +152,7 @@ public sealed class GeradorDeLoteTiss : IGeradorDeLoteTiss
                 E("horaRegistroTransacao", quando.ToString("HH:mm:ss", CultureInfo.InvariantCulture), textos)),
             new XElement(Ans + "origem", new XElement(Ans + "identificacaoPrestador", origem)),
             new XElement(Ans + "destino", E("registroANS", lote.Operadora.RegistroAns, textos)),
-            E("Padrao", ValidadorTiss.Versao, textos));
+            E("Padrao", versao, textos));
     }
 
     private static XElement Contratado(IdentificacaoTiss id, List<FalhaTiss> textos) => id.Tipo switch
