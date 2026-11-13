@@ -8,11 +8,6 @@
   var listas = [];
   var ultimoFoco = null;
 
-  function tempo(nome) {
-    var v = getComputedStyle(raiz).getPropertyValue(nome).trim();
-    return v.endsWith('ms') ? parseFloat(v) : (parseFloat(v) * 1000 || 0);
-  }
-
   function digitando() {
     var a = document.activeElement;
     return a && (/INPUT|TEXTAREA|SELECT/.test(a.tagName) || a.isContentEditable);
