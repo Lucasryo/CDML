@@ -31,12 +31,6 @@ public class GuiasTelaTests : ContextoDasTelas
 
     private string UltimaNotificacao() => Services.GetRequiredService<Notificacoes>().Itens[^1].Texto;
 
-    private static void Escolher(IRenderedFragment t, string idDoChip, string rotulo)
-    {
-        t.Find($"#{idDoChip}").Click();
-        t.FindAll($"#{idDoChip} ~ .menu-chip__menu [role=option]").First(o => o.TextContent.Contains(rotulo, StringComparison.Ordinal)).Click();
-    }
-
     [Fact]
     public void Abre_com_os_chips_reais_os_totais_o_prazo_em_cor_e_a_acao_de_cada_linha()
     {
@@ -163,19 +157,19 @@ public class GuiasTelaTests : ContextoDasTelas
         t.Find("[data-acao=nova]").Click();
         Esperar(t, () => t.FindAll("[data-nova-guia]").Count == 1 && t.FindAll("#ng-paciente").Count == 1);
 
-        Escolher(t, "ng-tipo", "SP/SADT");
-        Escolher(t, "ng-paciente", "Lucas Henrique Barros");
+        EscolherNoChip(t, "ng-tipo", "SP/SADT");
+        EscolherNoChip(t, "ng-paciente", "Lucas Henrique Barros");
         Esperar(t, () => t.Find("[data-carteirinha]").TextContent.Contains("do cadastro", StringComparison.Ordinal));
         t.Find("[data-carteirinha]").TextContent.Should().Contain("Carteirinha 0981000012339954");
         t.Find("#ng-convenio").TextContent.Should().Contain("Convênio Fictício A");
         t.Find("#ng-profissional").TextContent.Trim().Should().Be("quem atendeu?", "o profissional não vem do paciente: escolhe-se no cadastro");
-        Escolher(t, "ng-profissional", "Dra. Juliana Martins");
+        EscolherNoChip(t, "ng-profissional", "Dra. Juliana Martins");
 
-        Escolher(t, "ng-item-0", "31601014");
+        EscolherNoChip(t, "ng-item-0", "31601014");
         Esperar(t, () => t.FindAll("[data-numero]").Count == 1 && t.FindAll("[data-selo]").Count == 1);
         t.Find("[data-numero]").TextContent.Should().Be("Nº 164", "o rascunho nasce numerado");
         t.Find("[data-porta=TipoDeAtendimento]").Click();
-        Escolher(t, "rs-tipo-atendimento", "Terapia");
+        EscolherNoChip(t, "rs-tipo-atendimento", "Terapia");
         t.Find("[data-acao=salvar-resolucao]").Click();
 
         Esperar(t, () => t.Find("[data-selo]").TextContent == "Conferência · 2 pendências");

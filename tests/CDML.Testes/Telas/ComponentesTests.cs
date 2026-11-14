@@ -99,6 +99,8 @@ public class ComponentesTests : ContextoDasTelas
         await camada.InvokeAsync(() => { nao = dialogos.ConfirmarAsync("Pagar", "Registrar?"); });
         camada.WaitForElement("[data-nao]").Click();
         (await nao).Should().BeFalse();
+        // A resposta solta a tarefa e o redesenho da camada vem em seguida, por conta própria: espera o diálogo sair.
+        Esperar(camada, () => camada.FindAll("[role=alertdialog]").Count == 0);
         camada.FindAll("[role=alertdialog]").Should().BeEmpty();
     }
 

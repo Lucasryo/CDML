@@ -83,11 +83,12 @@ public class MolduraTests : ContextoDasTelas
     public void Ctrl_K_abre_o_comando_que_filtra_sem_acento_e_navega_com_Enter()
     {
         var m = Moldura();
-        m.Find(".comando-gatilho").Click();
-        m.Find(".comando input").Input("conciliacao");
+        // A contagem do menu ainda está sendo lida e redesenha a moldura quando chega: cada evento acha e dispara dentro da fila.
+        NaFila(m, () => m.Find(".comando-gatilho").Click());
+        NaFila(m, () => m.Find(".comando input").Input("conciliacao"));
         m.FindAll(".comando__item").Select(i => i.TextContent).Should().Equal("Conciliação");
 
-        m.Find(".comando").KeyDown(new KeyboardEventArgs { Key = "Enter" });
+        NaFila(m, () => m.Find(".comando").KeyDown(new KeyboardEventArgs { Key = "Enter" }));
         Services.GetRequiredService<NavigationManager>().Uri.Should().EndWith("/conciliacao");
         m.FindAll(".comando").Should().BeEmpty();
     }

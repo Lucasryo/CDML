@@ -116,6 +116,8 @@ public class TrilhaDaConciliacaoTests : ContextoDasTelas
 
         var conta = t.Find("#cc-conta-importar");
         conta.Change(conta.QuerySelectorAll("option").First(o => o.TextContent.Contains("Banco Pioneiro", StringComparison.Ordinal)).GetAttribute("value"));
+        // O seletor de arquivo só entra na tela no redesenho que a escolha da conta provoca.
+        Esperar(t, () => t.FindComponents<InputFile>().Count == 1);
         t.FindComponent<InputFile>().UploadFiles(InputFileContent.CreateFromText("<OFX></OFX>", "extrato-pioneiro.ofx"));
 
         Esperar(t, () => t.Find("[data-trilha-importacao] li[data-id=linhas]").ClassList.Contains("etapa--feita"));

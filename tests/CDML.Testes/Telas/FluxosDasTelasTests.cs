@@ -29,6 +29,8 @@ public class FluxosDasTelasTests : ContextoDasTelas
         t.FindComponents<InputFile>().Should().BeEmpty();
         t.Find("[data-escolha-a-conta]").TextContent.Should().Contain("Escolha a conta");
         Escolher(t, "#cc-conta-importar", "Banco Pioneiro");
+        // O seletor de arquivo só entra na tela no redesenho que a escolha da conta provoca.
+        Esperar(t, () => t.FindComponents<InputFile>().Count == 1);
         return t.FindComponent<InputFile>();
     }
 
@@ -68,14 +70,6 @@ public class FluxosDasTelasTests : ContextoDasTelas
         var aviso = Services.GetRequiredService<Notificacoes>().Itens[^1];
         aviso.Texto.Should().StartWith("R$\u00a0500,00 de Ana").And.Contain("Recebimento de R$\u00a0500,00 registrado");
         aviso.Desfazer.Should().NotBeNull("a prévia pode estornar: o aviso traz Desfazer");
-    }
-
-    private static void EscolherNoChip(IRenderedFragment t, string id, string rotulo)
-    {
-        t.Find($"#{id}").Click();
-        Esperar(t, () => t.FindAll($"[id^={id}-op-]").Count > 0);
-        t.FindAll($"[id^={id}-op-]").First(o => o.TextContent.Contains(rotulo, StringComparison.Ordinal)).Click();
-        Esperar(t, () => t.FindAll($"[id^={id}-op-]").Count == 0);
     }
 
     [Fact]
@@ -237,6 +231,7 @@ public class FluxosDasTelasTests : ContextoDasTelas
         Esperar(t, () => t.FindAll("#m-data").Count == 1);
 
         t.Find("[data-acao=ver-previa]").Click();
+        Esperar(t, () => t.FindAll(".sobreposto [role=alert]").Count == 1);
         t.Find(".sobreposto [role=alert]").TextContent.Should().Contain("colunas de data, descrição e valor");
         Escolher(t, "#m-data", "Data");
         Escolher(t, "#m-desc", "Histórico");

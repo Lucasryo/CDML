@@ -86,6 +86,7 @@ public class CobrancaTelaTests : ContextoDasTelas
         var cartao = t.FindAll("[data-tarefa]").First(c => c.TextContent.Contains("Luciana Pereira", StringComparison.Ordinal));
         cartao.QuerySelector("[data-acao=nao-conseguiu]")!.Click();
 
+        Esperar(t, () => t.FindAll("#n-motivo").Count == 1);
         Escolher(t, "#n-motivo", MotivosDeNaoConseguiu.PediuParaNaoReceber);
         t.Find("[data-acao=salvar-nao-conseguiu]").Click();
 

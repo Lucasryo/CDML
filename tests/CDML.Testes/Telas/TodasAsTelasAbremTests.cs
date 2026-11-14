@@ -91,9 +91,10 @@ public class TodasAsTelasAbremTests
         if (dialogos.Atual is not null) tela.InvokeAsync(() => dialogos.Responder(false));
         for (var i = 0; i < 4; i++)
         {
-            var fechar = tela.FindAll(".sobreposto button[aria-label=Fechar], .sobreposto .flutua__pe button").FirstOrDefault(b => Rotulo(b) is "Fechar" or "Cancelar" or "Voltar");
-            if (fechar is null) break;
-            fechar.Click();
+            IElement? Fechar() => tela.FindAll(".sobreposto button[aria-label=Fechar], .sobreposto .flutua__pe button").FirstOrDefault(b => Rotulo(b) is "Fechar" or "Cancelar" or "Voltar");
+            if (Fechar() is null) break;
+            // A resposta ao diálogo e o fechamento anterior ainda podem estar redesenhando a tela: acha e clica juntos, como os outros cliques.
+            Clicar(tela, Fechar);
         }
     }
 }
