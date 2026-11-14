@@ -709,26 +709,14 @@ h1[tabindex="-1"]:focus { outline: none; }
 .heroi { position: relative; display: flex; flex-direction: column; gap: var(--esp-16); padding: var(--esp-32); border-radius: var(--raio-heroi); background: var(--cor-heroi-fundo); color: var(--cor-heroi-texto); box-shadow: var(--sombra-heroi); }
 .heroi__cab { display: flex; align-items: center; justify-content: space-between; }
 .heroi__titulo { font: var(--tipo-titulo-cartao); font-size: var(--texto-16); }
-.heroi__link { color: var(--cor-heroi-texto); font: var(--tipo-botao); }
 .heroi__numero { display: flex; align-items: baseline; gap: var(--esp-8); flex-wrap: wrap; }
 .heroi__de { font: var(--tipo-frase); }
 .heroi__apoio { font: var(--tipo-corpo); }
-.heroi__grafico { position: relative; height: var(--alt-160); }
-.heroi__eixo { display: flex; justify-content: space-between; margin-top: var(--esp-8); font: var(--tipo-rotulo); }
-.grafico-heroi { display: block; width: 100%; height: 100%; overflow: visible; outline: none; }
-.grafico-heroi:focus-visible { outline: var(--traco-2) solid var(--cor-heroi-texto); outline-offset: var(--esp-4); }
-.grafico-heroi__grade { stroke: var(--cor-sobre-heroi-linha); stroke-opacity: 0.25; stroke-width: var(--traco-1); vector-effect: non-scaling-stroke; }
-.grafico-heroi__previsto { fill: none; stroke: var(--cor-heroi-linha-prevista); stroke-width: var(--graf-linha); stroke-dasharray: var(--tracejado) var(--tracejado); vector-effect: non-scaling-stroke; }
-.grafico-heroi__recebido { fill: none; stroke: var(--cor-heroi-grafico); stroke-width: var(--graf-linha); vector-effect: non-scaling-stroke; }
-.grafico-heroi__hoje { fill: var(--cor-hoje-vivo); stroke: var(--cor-heroi-texto); stroke-width: var(--traco-2); vector-effect: non-scaling-stroke; }
-.grafico-heroi__alvo { fill: transparent; }
-.selo-abaixo { position: absolute; left: var(--x); top: var(--y); transform: translate(var(--esp-16), -50%); padding: var(--esp-4) var(--esp-8); border-radius: var(--raio-8); background: var(--cor-heroi-selo-fundo); color: var(--cor-heroi-selo-texto); font: var(--tipo-rotulo); font-weight: var(--peso-forte); white-space: nowrap; }
 
 .popout { position: absolute; z-index: var(--z-popout); min-width: var(--larg-320); max-width: var(--larg-popout-max); padding: var(--esp-16); border-radius: var(--raio-popout); background: var(--cor-sobreposicao); color: var(--cor-texto); box-shadow: var(--sombra-popout); display: flex; flex-direction: column; gap: var(--esp-8); text-align: left; }
 .popout--baixo { top: calc(100% + var(--esp-8)); left: 0; }
 .popout--baixo-esq { top: calc(100% + var(--esp-8)); right: 0; }
 .popout--cima { bottom: calc(100% + var(--esp-8)); left: 0; }
-.popout--grafico { left: var(--x); top: var(--esp-8); transform: translateX(-50%); pointer-events: none; }
 .popout__fechar { border: 0; background: none; position: absolute; top: var(--esp-8); right: var(--esp-8); width: var(--controle-32); height: var(--controle-32); border-radius: var(--raio-pilula); display: grid; place-items: center; color: var(--cor-texto-suave); }
 .popout__fechar:hover { background: var(--cor-hover); }
 .popout__titulo { display: flex; align-items: center; gap: var(--esp-8); font: var(--tipo-nome); padding-right: var(--esp-32); }
@@ -738,8 +726,6 @@ h1[tabindex="-1"]:focus { outline: none; }
 .popout__dados dd { text-align: right; font-weight: var(--peso-forte); font-variant-numeric: var(--numeros); }
 .popout__link { font: var(--tipo-botao); color: var(--cor-acao-texto); }
 .ponto { display: inline-block; width: var(--esp-8); height: var(--esp-8); border-radius: var(--raio-pilula); flex: none; }
-.ponto--recebido { background: var(--cor-acao); }
-.ponto--previsto { border: var(--traco-2) solid var(--cor-acao); }
 .ponto--origem-1 { background: var(--cor-origem-1); } .ponto--origem-2 { background: var(--cor-origem-2); } .ponto--origem-3 { background: var(--cor-origem-3); }
 .ponto--origem-4 { background: var(--cor-origem-4); } .ponto--origem-5 { background: var(--cor-origem-5); } .ponto--origem-6 { background: var(--cor-origem-6); }
 
@@ -779,8 +765,6 @@ h1[tabindex="-1"]:focus { outline: none; }
 .quadrado-icone { width: var(--controle-40); height: var(--controle-40); border-radius: var(--raio-icone); display: grid; place-items: center; background: var(--cor-acao-suave); color: var(--cor-acao-texto); }
 .quadrado-icone--erro { background: var(--cor-vencido-fundo); color: var(--cor-vencido-texto); }
 .quadrado-icone--atencao { background: var(--cor-hoje-fundo); color: var(--cor-hoje-texto); }
-.trilha-lugar { grid-column: 1 / -1; }
-.trilha-lugar:empty { display: none; }
 
 .lista-curta { display: flex; flex-direction: column; }
 .lista-curta__linha { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--esp-16); align-items: start; padding: var(--esp-8) 0; border-top: var(--traco-1) solid var(--cor-fio); }
@@ -885,20 +869,91 @@ h1[tabindex="-1"]:focus { outline: none; }
 }
 
 /* ================= v5 · Painel: lista Hoje que expande, foco só no teclado ================= */
-.hoje-v5__abre { border: 0; background: none; width: var(--controle-32); height: var(--controle-32); border-radius: var(--raio-pilula); display: grid; place-items: center; color: var(--cor-texto-suave); transition: transform var(--mov-200) var(--curva-padrao); }
-.hoje-v5__abre:hover { background: var(--cor-hover); }
-.hoje-v5__linha--aberta .hoje-v5__abre { transform: rotate(180deg); }
-.hoje-v5__detalhe { grid-column: 2 / -1; }
 .lista-curta__linha--2 { grid-template-columns: minmax(0, 1fr) auto; }
 /* A borda de foco é do teclado: clique de mouse não desenha anel (o :focus-visible continua valendo). */
 :focus:not(:focus-visible) { outline: none; }
 
 /* Filtro em lista (ex.: a conta da Conciliação): cabe o nome da conta; se não couber, reticências e o nome inteiro no title. */
 select.filtro--lista { display: inline-block; width: var(--larg-320); max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
-.estado-v5__variacao { color: var(--cor-entrou-texto); font-weight: var(--peso-forte); }
-.estado-v5__variacao--negativa { color: var(--cor-vencido-texto); }
 /* A linha com um pop-out aberto (recebimento, iniciais) fica acima das vizinhas: o "sobe 2 px" do hover cria contexto de empilhamento. */
 .linha-v5:has(.popout), .linha-v5--recebendo { z-index: var(--z-popout); }
 @media (max-width: 1151px) {
   .painel-cab { flex-wrap: wrap; }
 }
+
+/* ================= v6 · Painel (tela "Início"): destaque, faixa, "O sistema notou", fila e o "?" ================= */
+.inicio { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--esp-24); align-items: start; }
+.inicio__pilha { display: flex; flex-direction: column; gap: var(--esp-24); min-width: 0; }
+@media (max-width: 1279px) {
+  .inicio { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Faixa de indicadores em 2 colunas com 4 números: o fio separa em cruz, sem borda dobrada. */
+.grade--2:has(> .indicador) > .indicador:nth-child(odd) { border-left: 0; }
+.grade--2:has(> .indicador) > .indicador:nth-child(n+3) { border-top: var(--traco-1) solid var(--cor-borda); }
+.indicador--vencido .valor { color: var(--cor-vencido-texto); }
+
+/* Cartão em destaque: um por tela, lagoa clara, sem sombra. */
+.destaque { display: flex; flex-direction: column; gap: var(--esp-16); padding: var(--esp-24); border-radius: var(--raio-cartao); background: var(--cor-heroi-fundo); color: var(--cor-heroi-texto); min-width: 0; }
+.destaque__cab { display: flex; align-items: center; justify-content: space-between; gap: var(--esp-8) var(--esp-16); flex-wrap: wrap; min-height: var(--controle-24); }
+.destaque__rotulo { font: var(--tipo-titulo-cartao); color: var(--cor-acao-texto); }
+.destaque__variacao { display: inline-flex; align-items: center; height: var(--controle-24); padding: 0 var(--esp-4); border-radius: var(--raio-pilula); background: var(--cor-superficie); }
+.destaque__corpo { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--esp-16); flex-wrap: wrap; }
+.destaque__numero { display: flex; flex-direction: column; gap: var(--esp-4); min-width: 0; }
+.destaque__apoio { color: var(--cor-destaque-apoio); }
+.destaque__lado { display: flex; flex-direction: column; align-items: flex-end; gap: var(--esp-8); }
+.destaque__tendencia { display: block; width: var(--larg-160); height: var(--esp-48); overflow: visible; }
+.destaque__linha { fill: none; stroke: var(--cor-heroi-grafico); stroke-width: var(--graf-linha); stroke-linecap: round; stroke-linejoin: round; }
+.destaque__linha--prevista { stroke: var(--cor-heroi-linha-prevista); stroke-width: var(--graf-linha-fina); stroke-dasharray: var(--tracejado); }
+.valor--destaque { font: var(--peso-numero) var(--texto-40)/var(--linha-40) var(--fonte-titulo); letter-spacing: var(--espacamento-numero); --valor-menor: var(--texto-20); }
+
+/* "O sistema notou": uma frase, números realçados. */
+.notou { display: flex; flex-direction: column; gap: var(--esp-8); padding: var(--esp-16) var(--esp-24); border-radius: var(--raio-cartao); background: var(--cor-heroi-fundo); color: var(--cor-heroi-texto); }
+.notou__rotulo { font: var(--tipo-rotulo); color: var(--cor-acao-texto); }
+.notou__frase { font: var(--tipo-corpo); line-height: var(--linha-16); }
+.notou mark { border-radius: var(--raio-4); background: var(--cor-superficie); box-shadow: 0 0 0 var(--traco-2) var(--cor-superficie); /* o branco passa 2 px do número sem empurrar a pontuação */ color: var(--cor-acao-texto); font-weight: var(--peso-forte); font-variant-numeric: var(--numeros); white-space: nowrap; }
+
+/* Fila "Precisa de você": número grande, título, apoio e o botão que leva à tela que resolve. */
+.fila { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.fila__linha { display: grid; grid-template-columns: var(--esp-48) minmax(0, 1fr) auto; gap: var(--esp-16); align-items: center; padding: var(--esp-16) 0; border-bottom: var(--traco-1) solid var(--cor-fio); }
+.fila__linha:first-child { padding-top: 0; }
+.fila__linha:last-child { border-bottom: 0; padding-bottom: 0; }
+.fila__n { font: var(--peso-numero) var(--texto-24)/var(--linha-24) var(--fonte-titulo); font-variant-numeric: var(--numeros); text-align: center; }
+.fila__n--erro { color: var(--cor-vencido-texto); }
+.fila__n--atencao { color: var(--cor-hoje-texto); }
+.fila__texto { display: flex; flex-direction: column; min-width: 0; }
+
+/* O "?" da tela: botão discreto; a camada invisível atrás do pop-out é o "clique fora". */
+.ajuda-tela { display: inline-flex; }
+.ajuda-tela__botao { border: var(--traco-1) solid var(--cor-borda); font: var(--tipo-botao); }
+.ajuda-tela__botao[aria-expanded="true"] { background: var(--cor-acao-suave); border-color: var(--cor-acao-suave); color: var(--cor-acao-texto); }
+.popout-fora { position: fixed; inset: 0; z-index: var(--z-popout); border: 0; padding: 0; background: transparent; cursor: default; }
+.popout--ajuda { width: var(--larg-popout); }
+.ajuda-tela__serve { font: var(--tipo-corpo); }
+.ajuda-tela__termos { display: flex; flex-direction: column; gap: var(--esp-4); margin: 0; font: var(--tipo-corpo); }
+.ajuda-tela__termos dt { margin-top: var(--esp-8); font-weight: var(--peso-forte); }
+.ajuda-tela__termos dd { margin: 0; color: var(--cor-texto-suave); }
+
+/* Detalhe no lugar: o gatilho (botão) de um pop-out de número. Indicador inteiro ou valor de linha de tabela. */
+.detalhe-lugar__gatilho { border: 0; padding: 0; background: none; color: inherit; font: inherit; text-align: inherit; cursor: pointer; }
+.detalhe-lugar--na-linha { display: inline-block; }
+.detalhe-lugar__valor { display: inline-flex; align-items: center; gap: var(--esp-4); height: var(--controle-32); padding: 0 var(--esp-8); margin-right: calc(-1 * var(--esp-8)); border-radius: var(--raio-pilula); transition: background-color var(--mov-rapido) var(--curva-padrao); }
+.detalhe-lugar__valor:hover, .detalhe-lugar__valor[aria-expanded="true"] { background: var(--cor-acao-suave); }
+.detalhe-lugar__valor .icone { width: var(--esp-16); height: var(--esp-16); color: var(--cor-texto-suave); }
+.popout--detalhe { width: var(--larg-popout); white-space: normal; text-align: left; font: var(--tipo-corpo); cursor: default; }
+.popout__sob { display: block; }
+.indicador__gatilho { display: flex; flex-direction: column; gap: var(--esp-4); width: 100%; min-width: 0; }
+.indicador__gatilho .indicador__rotulo { display: inline-flex; align-items: center; gap: var(--esp-4); transition: color var(--mov-rapido) var(--curva-padrao); }
+.indicador__gatilho .indicador__rotulo .icone { width: var(--esp-16); height: var(--esp-16); }
+.indicador__gatilho:hover .indicador__rotulo, .indicador__gatilho[aria-expanded="true"] .indicador__rotulo { color: var(--cor-acao-texto); }
+/* Tabela com pop-out na linha: a caixa não corta o que flutua; os cantos são arredondados nas células. */
+.tabela-caixa--popout { overflow: visible; }
+.tabela-caixa--popout thead th:first-child { border-top-left-radius: var(--raio-16); }
+.tabela-caixa--popout thead th:last-child { border-top-right-radius: var(--raio-16); }
+.tabela-caixa--popout tfoot td:first-child { border-bottom-left-radius: var(--raio-16); }
+.tabela-caixa--popout tfoot td:last-child { border-bottom-right-radius: var(--raio-16); }
+/* Leitura do dia na linha de tendência do cartão em destaque. */
+.destaque__leitura { display: flex; justify-content: flex-end; width: var(--larg-160); overflow: visible; /* o texto cresce para a esquerda sem empurrar a linha de lugar */ min-height: var(--linha-12); font: var(--tipo-rotulo); font-variant-numeric: var(--numeros); color: var(--cor-destaque-apoio); white-space: nowrap; }
+.destaque__alvo { fill: transparent; }
+.destaque__cursor { stroke: var(--cor-heroi-texto); stroke-width: var(--traco-1); }
+.destaque__tendencia:focus-visible { outline: var(--traco-2) solid var(--cor-foco); outline-offset: var(--esp-4); }

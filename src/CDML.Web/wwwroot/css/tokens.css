@@ -37,7 +37,7 @@
   --raio-24: 24px;  /* cartão grande, modal */
   --raio-pilula: 999px; /* pílula: selo, filtro, aba segmentada (meia altura, qualquer altura) */
   /* v5: papéis de raio (herói e pop-out 24, cartão e campo 16, quadrado de ícone 8, chip/aba/botão em pílula) */
-  --raio-cartao: var(--raio-16); --raio-heroi: var(--raio-24); --raio-popout: var(--raio-24); --raio-campo: var(--raio-16);
+  --raio-cartao: var(--raio-16); --raio-heroi: var(--raio-24); --raio-popout: var(--raio-16); --raio-campo: var(--raio-16);
   --raio-icone: var(--raio-8); --raio-botao: var(--raio-pilula); --raio-chip: var(--raio-pilula);
 
   /* Tipografia · altura de linha sempre múltiplo de 4 */

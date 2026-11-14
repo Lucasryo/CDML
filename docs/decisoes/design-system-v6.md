@@ -8,6 +8,20 @@ escrita está em [`docs/design-system/README.md`](../design-system/README.md).
 tela e os componentes novos entram em seguida, com cada tela vista em 1366 e 1024 antes de entrar, como manda o
 `CLAUDE.md`.
 
+**Primeira tela no desenho novo: o Painel** (`/`), com o cartão em destaque, a faixa de indicadores com fio, "O sistema
+notou", a fila "Precisa de você", a tabela de a receber por origem e o "?" da tela. A frase de "O sistema notou" é a
+`RegraDoDestaqueDoDia`, na camada de aplicação, com teste.
+
+No Painel, o detalhe abre no lugar: os quatro indicadores e o valor de cada linha de "A receber por origem" abrem
+pop-out (componente `DetalheNoLugar`), um por vez, com a porta para a tela que resolve; a linha de tendência do cartão
+em destaque lê o valor de cada dia no cursor e nas setas do teclado.
+
+**Mudança deliberada: a Trilha viva da conciliação saiu do Painel.** Na v5 a linha "Extrato" da lista "Hoje" trazia a
+Trilha e confirmava as sugestões ali mesmo. Na v6 a fila "Precisa de você" só leva à tela que resolve: o botão
+"Conciliar" abre a Conciliação, onde a Trilha continua. Motivo: uma porta por pergunta (regra 1 de UX) e fila de leitura
+rápida. Saíram junto a rosca (virou tabela), o gráfico grande (virou a linha de tendência com leitura por dia) e a
+expansão da linha de "Hoje" (o botão leva à lista).
+
 ## O que foi decidido
 
 | Assunto | Decisão |

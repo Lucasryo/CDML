@@ -26,7 +26,12 @@ public sealed record PainelDoFinanceiro(
     ProximoPasso? ProximoPasso,
     IReadOnlyList<Pendencia> Pendencias,
     RecebidoNoMes Recebido,
-    IReadOnlyList<AReceberPorOrigem> PorOrigem);
+    IReadOnlyList<AReceberPorOrigem> PorOrigem,
+    IReadOnlyList<TrechoNotado>? Notou = null);
+
+/// <summary>Um pedaço da frase de "O sistema notou"; <see cref="Destaque"/> marca o número realçado. A frase vem pronta do motor
+/// (RegraDoDestaqueDoDia): a tela só desenha, e sem frase não mostra o bloco.</summary>
+public sealed record TrechoNotado(string Texto, bool Destaque);
 
 /// <summary>Leitura do painel do financeiro. Dono do contrato real: motor financeiro.</summary>
 public interface IPainelFinanceiro

@@ -53,7 +53,11 @@ public sealed record PassoSeguinte(string Tipo, string Frase, string RotuloDoBot
 
 /// <summary>Uma linha de "Pendências": o que pede ação, com a frase, o valor e o rótulo do botão.</summary>
 /// <param name="Tipo">Estável, uma das chaves de <see cref="TiposDePendencia"/>.</param>
-public sealed record Pendencia(string Tipo, string Etiqueta, string Frase, decimal? Valor, DateOnly? Data, string Acao, Guid? ReferenciaId = null);
+/// <param name="Quantidade">Quantos itens a linha reúne (3 contas, 7 linhas do extrato); 1 quando a linha é uma coisa só.</param>
+/// <param name="Titulo">O nome curto do que pede ação, sem a contagem ("Contas a pagar vencidas"): a fila do Painel põe o número ao lado.</param>
+/// <param name="Apoio">Uma linha que completa o título ("a mais antiga venceu em 03/11").</param>
+public sealed record Pendencia(string Tipo, string Etiqueta, string Frase, decimal? Valor, DateOnly? Data, string Acao, Guid? ReferenciaId = null,
+    int Quantidade = 1, string? Titulo = null, string? Apoio = null);
 
 public sealed record PontoDiario(DateOnly Dia, decimal Realizado, decimal Previsto);
 
@@ -77,7 +81,11 @@ public sealed record PainelFinanceiro(
     IReadOnlyList<AReceberPorContraparte> AReceberDeConvenios,
     IReadOnlyList<Pendencia> Pendencias,
     string? ProximoPasso,
-    PassoSeguinte? Passo = null);
+    PassoSeguinte? Passo = null)
+{
+    /// <summary>A frase do bloco "O sistema notou", pela <see cref="RegraDoDestaqueDoDia"/>; nulo quando não há o que dizer.</summary>
+    public DestaqueDoDia? Destaque => RegraDoDestaqueDoDia.Escolher(new(Hoje, AReceberVencido, AReceberHoje, EntradasNoMes, EntradasPrevistasNoMes));
+}
 
 // ═════════════ Listas de títulos ═════════════
 

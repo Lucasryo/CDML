@@ -1,0 +1,51 @@
+@* Detalhe no lugar (v6): um gatilho (botão) que abre um PopOut preso a ele. É a casca dos pop-outs de número:
+   indicador da faixa, valor de linha de tabela. Quem diz se está aberto é a TELA (um por vez); aqui moram as regras:
+   clique ou Enter abre e fecha; Esc, o "×" e o clique fora (a camada invisível atrás) fecham e devolvem o foco ao
+   gatilho; aria-expanded e rótulo acessível. Fechado pela tela (outro pop-out abriu), não puxa o foco.
+   Só leitura e portas: ação sem volta nunca fica aqui. *@
+<div class="@($"ancora detalhe-lugar {Classe}".Trim())" style="--i: @Indice">
+    <button type="button" class="@($"detalhe-lugar__gatilho {ClasseDoGatilho}".Trim())" @ref="_gatilho" aria-haspopup="dialog" aria-expanded="@(Aberto ? "true" : "false")"
+            aria-label="@RotuloDoGatilho" @onclick="AoAlternar" @onkeydown="TeclaAsync" @attributes="Atributos">@Gatilho</button>
+    @if (Aberto)
+    {
+        <button type="button" class="popout-fora" tabindex="-1" aria-hidden="true" @onclick="FecharAsync" data-clique-fora></button>
+    }
+    <PopOut Aberto="Aberto" Lado="@Lado" Rotulo="@Rotulo" Classe="popout--detalhe" OnFechar="FecharAsync" data-popout-detalhe="@Chave">@ChildContent</PopOut>
+</div>
+
+@code {
+    [Parameter] public bool Aberto { get; set; }
+    /// <summary>Clique no gatilho, e também todo fechar daqui (Esc, ×, clique fora): a tela troca o "qual está aberto".</summary>
+    [Parameter] public EventCallback AoAlternar { get; set; }
+    /// <summary>O que o botão mostra (o número, o indicador inteiro).</summary>
+    [Parameter, EditorRequired] public RenderFragment Gatilho { get; set; } = null!;
+    /// <summary>O conteúdo do pop-out.</summary>
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    /// <summary>O nome do pop-out para o leitor de tela ("Títulos vencidos").</summary>
+    [Parameter, EditorRequired] public string Rotulo { get; set; } = string.Empty;
+    /// <summary>Nome do botão quando o conteúdo sozinho não diz o que abre; nulo: o leitor lê o conteúdo.</summary>
+    [Parameter] public string? RotuloDoGatilho { get; set; }
+    [Parameter] public string Lado { get; set; } = "baixo";
+    [Parameter] public string? Classe { get; set; }
+    [Parameter] public string? ClasseDoGatilho { get; set; }
+    /// <summary>Posição entre os irmãos: atrasa a entrada em cena quando a classe da raiz anima (--i).</summary>
+    [Parameter] public int Indice { get; set; }
+    /// <summary>Identifica o pop-out em teste (data-popout-detalhe).</summary>
+    [Parameter] public string Chave { get; set; } = string.Empty;
+    /// <summary>Atributos extras do gatilho (data-*).</summary>
+    [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? Atributos { get; set; }
+
+    private ElementReference _gatilho;
+
+    private async Task FecharAsync()
+    {
+        if (!Aberto) return;
+        await AoAlternar.InvokeAsync();
+        try { await _gatilho.FocusAsync(); }
+        catch (JSDisconnectedException) { }
+        catch (JSException) { }
+        catch (InvalidOperationException) { }
+    }
+
+    private Task TeclaAsync(KeyboardEventArgs e) => e.Key == "Escape" ? FecharAsync() : Task.CompletedTask;
+}

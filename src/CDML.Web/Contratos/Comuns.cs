@@ -17,7 +17,11 @@ public sealed record ResultadoDaAcao(bool Ok, string Mensagem, IReadOnlyDictiona
 }
 
 /// <summary>Um item do que pede ação hoje. O estado e o rótulo vêm prontos ("Atrasado", "Prazo 14/11").</summary>
-public sealed record Pendencia(string Estado, string Rotulo, string Texto, decimal? Valor, string Acao, string Href);
+/// <param name="Quantidade">Quantos itens a linha reúne: é o número grande da fila "Precisa de você".</param>
+/// <param name="Titulo">O nome curto, sem a contagem; nulo quando a origem só tem a frase (a fila usa o <paramref name="Texto"/>).</param>
+/// <param name="Apoio">A linha de apoio, pronta.</param>
+public sealed record Pendencia(string Estado, string Rotulo, string Texto, decimal? Valor, string Acao, string Href,
+    int Quantidade = 1, string? Titulo = null, string? Apoio = null);
 
 /// <summary>Uma opção de cadastro para listas (conta financeira, categoria, centro de custo, contraparte).</summary>
 public sealed record OpcaoDeCadastro(Guid Id, string Nome, string? Apoio = null);
