@@ -1,9 +1,11 @@
 @* Filtro em pílula, com a contagem visível ANTES do clique. *@
-<button type="button" class="filtro" aria-pressed="@(Ativo ? "true" : "false")" @onclick="OnClick">@Texto@if (Contagem is { } c) {<span class="num">@c</span>}</button>
+<button type="button" class="filtro" aria-pressed="@(Ativo ? "true" : "false")" @onclick="OnClick" @attributes="Atributos">@Texto@if (Contagem is { } c) {<span class="num">@c</span>}</button>
 
 @code {
     [Parameter, EditorRequired] public string Texto { get; set; } = string.Empty;
     [Parameter] public int? Contagem { get; set; }
     [Parameter] public bool Ativo { get; set; }
     [Parameter] public EventCallback OnClick { get; set; }
+    /// <summary>Atributos extras do botão (data-*).</summary>
+    [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? Atributos { get; set; }
 }

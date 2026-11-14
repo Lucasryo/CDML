@@ -4,23 +4,25 @@
 @inject IPainelFinanceiro Servico
 @inject IPainelVivo Vivo
 @inject IContasAReceber Receber
-@inject IConciliacao Conciliacao
 @inject IContasAPagar Pagar
-@inject Notificacoes Notificacoes
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
-@inject IJSRuntime JS
 @inject ILogger<Painel> Log
-@* Painel v5 "Painel vivo": o herói com o recebido do período, a rosca do que há a receber por origem, os três estados
-   (vencido, vence hoje, saldo) e a lista do que pede ação hoje. Tudo vem pronto dos serviços; a tela só desenha.
-   O hover só mostra (pop-out de leitura); o clique age. Um pop-out aberto por vez. *@
+@* Painel no desenho da v6 (tela "Início"): o cartão em destaque com o recebido do período, a faixa de indicadores,
+   "O sistema notou", a fila "Precisa de você" e a tabela do que há a receber por origem.
+   Tudo vem pronto dos serviços (números, ordem da fila e a frase do dia); a tela só desenha.
+   Uma ação principal: Registrar recebimento. Um pop-out aberto por vez (o "?" e o recebimento). *@
 
 <PageTitle>Painel · CDML</PageTitle>
 <header class="painel-cab">
-    <div class="linha g-16"><h1>Painel</h1><span class="chip-data"><Icone Nome="calendario" />@DataCurta(Relogio.Hoje)</span></div>
+    <div class="linha g-8">
+        <h1>Painel</h1>
+        <AjudaDaTela @ref="_ajuda" Tela="Painel" Serve="Mostra o que entrou no período, o que há a receber e o que pede ação hoje." Termos="Termos" AoAbrir="Fechar" />
+        <span class="chip-data"><Icone Nome="calendario" />@DataCurta(Relogio.Hoje)</span>
+    </div>
     <div class="linha g-16">
         <Abas Itens="AbasDoPeriodo" Ativa="@_aba.ToString()" AtivaChanged="TrocarAbaAsync" Rotulo="Período do painel" />
         <div class="ancora">
-            <Botao Icone="receber" OnClick="AbrirRegistrarAsync" data-acao="registrar-topo">Registrar recebimento</Botao>
+            <Botao Tipo="principal" Icone="receber" OnClick="AbrirRegistrarAsync" data-acao="registrar-topo">Registrar recebimento</Botao>
             @if (_aberto == "registrar" && _emAberto is not null)
             {
                 <RecebimentoEmFrase Escolhas="_emAberto" Lado="baixo-esq" OnFechar="Fechar" OnMudou="_ => RecarregarAsync()" />
@@ -33,8 +35,11 @@
 {
     case EstadoDaLeitura.Carregando:
         <p class="so-leitor" role="status">Carregando o painel…</p>
-        <div class="painel-grade" data-estado="carregando">
-            <div class="heroi heroi--carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="valor" /></div>
+        <div class="inicio" data-estado="carregando">
+            <div class="inicio__pilha">
+                <div class="destaque"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="valor" /></div>
+                <div class="cartao"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+            </div>
             <div class="cartao"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="grafico" /></div>
         </div>
         break;
@@ -56,237 +61,214 @@
     default:
         var p = _leitura.Dado!;
         var i = p.Indicadores;
-        <div class="painel-grade">
-            @* ---------- Herói: recebido no período, gráfico recebido × previsto ---------- *@
-            <section class="heroi" data-entra aria-labelledby="heroi-titulo">
-                <div class="heroi__cab"><h2 id="heroi-titulo" class="heroi__titulo">@TituloDoHeroi</h2><a class="heroi__link" href="fluxo">Ver fluxo</a></div>
+        <div class="inicio">
+            <div class="inicio__pilha">
+                @* ---------- Cartão em destaque: recebido no período ---------- *@
                 @if (_periodo is { } per)
                 {
                     var g = per.Grafico;
-                    <p class="heroi__numero"><Valor Quantia="g.TotalRecebido" Tamanho="heroi" Contar="true" Chave="painel-recebido" /><span class="heroi__de"> / @Formato.Dinheiro(g.TotalPrevisto)</span></p>
-                    @if (g.Dias.Count >= 2)
-                    {
-                        var pts = Pontos(g);
-                        <div class="heroi__grafico" @onmouseleave="() => _dia = null">
-                            <svg viewBox="0 0 @L @A" preserveAspectRatio="none" class="grafico-heroi" role="img" tabindex="0" @onkeydown="TeclaNoGraficoAsync"
-                                 aria-label="@($"Recebido {Formato.Dinheiro(g.RecebidoAteHoje)} até hoje; previsto {Formato.Dinheiro(g.TotalPrevisto)} no período{(g.AbaixoDoPrevisto > 0 ? $"; {Formato.Dinheiro(g.AbaixoDoPrevisto)} abaixo do previsto até hoje" : "")}.")">
-                                <defs><clipPath id="recorte-heroi"><rect @ref="_recorte" x="0" y="0" width="@pts.LarguraAteHoje" height="@A" /></clipPath></defs>
-                                @foreach (var y in new[] { 0.25, 0.5, 0.75 }) {<line class="grafico-heroi__grade" x1="0" x2="@L" y1="@(Num(A * y))" y2="@(Num(A * y))" />}
-                                <polyline class="grafico-heroi__previsto" points="@pts.Previsto" />
-                                <polyline class="grafico-heroi__recebido" points="@pts.Recebido" clip-path="url(#recorte-heroi)" />
-                                @if (pts.Hoje is { } h) {<circle class="grafico-heroi__hoje" cx="@h.X" cy="@h.Y" r="7" />}
-                                @for (var k = 0; k < g.Dias.Count; k++)
-                                {
-                                    var dia = k;
-                                    <rect class="grafico-heroi__alvo" x="@Num(pts.X(dia) - pts.Passo / 2)" y="0" width="@Num(pts.Passo)" height="@A" @onmouseenter="() => _dia = dia" />
-                                }
-                            </svg>
-                            @if (pts.Hoje is { } hh && g.AbaixoDoPrevisto > 0)
-                            {
-                                <span class="selo-abaixo" @ref="_selo" style="--x: @(Num(hh.X / L * 100))%; --y: @(Num(hh.Y / A * 100))%">@Formato.Dinheiro(g.AbaixoDoPrevisto) abaixo</span>
-                            }
-                            @if (_dia is { } d && d < g.Dias.Count)
-                            {
-                                var dd = g.Dias[d];
-                                <div class="popout popout--leitura popout--grafico" role="tooltip" style="--x: @(Num(pts.X(d) / L * 100))%" data-popout-grafico>
-                                    <p class="popout__titulo">@DataCurta(dd.Dia)</p>
-                                    <dl class="popout__dados"><dt><span class="ponto ponto--recebido"></span>Recebido</dt><dd>@Formato.Dinheiro(dd.RecebidoAcumulado)</dd>
-                                        <dt><span class="ponto ponto--previsto"></span>Previsto</dt><dd>@Formato.Dinheiro(dd.PrevistoAcumulado)</dd></dl>
-                                </div>
-                            }
-                            <div class="heroi__eixo"><span>@g.Inicio.Day.ToString("00", Formato.PtBr)</span>@if (g.Hoje is not null) {<span>hoje</span>}<span>@g.Fim.Day.ToString("00", Formato.PtBr)</span></div>
-                        </div>
-                    }
-                    else
-                    {
-                        <p class="heroi__apoio">Previsto para hoje: @Formato.Dinheiro(g.TotalPrevisto).</p>
-                    }
+                    <CartaoEmDestaque Id="destaque-titulo" Rotulo="@TituloDoDestaque" Quantia="g.TotalRecebido" Chave="painel-recebido"
+                                      Apoio="@($"de {Formato.Dinheiro(g.TotalPrevisto)} {(_aba == AbaDoPainel.Hoje ? "previstos para hoje" : "previstos no período")}")"
+                                      Variacao="@(g.AbaixoDoPrevisto > 0 ? $"{Formato.Dinheiro(g.AbaixoDoPrevisto)} abaixo do previsto até hoje" : null)" TomDaVariacao="ruim"
+                                      Tendencia="RecebidoAteHoje(g)" TendenciaPrevista="g.Dias.Select(d => d.PrevistoAcumulado).ToList()"
+                                      LeituraDosDias="LeituraDosDias(g)"
+                                      DescricaoDaTendencia="@($"Recebido {Formato.Dinheiro(g.RecebidoAteHoje)} até hoje, de {Formato.Dinheiro(g.TotalPrevisto)} previstos de {Formato.Data(g.Inicio)} a {Formato.Data(g.Fim)}.")"
+                                      data-destaque>
+                        <Acoes><Botao Compacto="true" Href="fluxo">Ver fluxo</Botao></Acoes>
+                    </CartaoEmDestaque>
                 }
-            </section>
-
-            @* ---------- Rosca: a receber por origem ---------- *@
-            <section class="cartao rosca-cartao" data-entra aria-labelledby="rosca-titulo">
-                <h2 id="rosca-titulo" class="cartao__titulo">A receber</h2>
-                @if (_origens is null)
+                else if (_vivoFalhou)
                 {
-                    <Esqueleto Tamanho="grafico" />
-                }
-                else if (_origens.Count == 0)
-                {
-                    <p class="suave">Nada a receber em aberto.</p>
+                    <Aviso Tipo="erro" data-falha-do-periodo><ChildContent>Não consegui ler o recebido do período. Nenhum lançamento foi alterado.</ChildContent>
+                        <Acao><Botao Tipo="texto" OnClick="CarregarAsync">Tentar de novo</Botao></Acao></Aviso>
                 }
                 else
                 {
-                    var total = _origens.Sum(o => o.Valor);
-                    var foco = _fatiaFoco is { } ff && ff < _origens.Count ? _origens[ff] : null;
-                    <div class="rosca-v5">
-                        <div class="rosca-v5__desenho">
-                            <svg viewBox="0 0 160 160" class="rosca-v5__svg" aria-hidden="true">
-                                @{ var ini = 0d; }
-                                @for (var k = 0; k < _origens.Count; k++)
-                                {
-                                    var len = (double)(_origens[k].Valor / total) * Circunferencia;
-                                    <circle class="@($"rosca__fatia rosca__fatia--{Cor(k)}{(_fatiaFoco == k ? " rosca__fatia--foco" : "")}")" cx="80" cy="80" r="@Raio"
-                                            stroke-dasharray="@($"{Num(len)} {Num(Circunferencia)}")" stroke-dashoffset="@Num(-ini)" data-len="@Num(len)" data-ini="@Num(ini)" />
-                                    ini += len;
-                                }
-                            </svg>
-                            <p class="rosca-v5__centro">@if (foco is not null) {<Valor Quantia="foco.Valor" /><span class="t-12 suave">@(foco.Titulos is { } ft ? $"{Formato.Quantos(ft, "título", "títulos")} · " : "")@Pct(foco.Valor, total)</span>}
-                                else {<Valor Quantia="total" /><span class="t-12 suave" data-rosca-titulos>@(_origens.All(o => o.Titulos is not null) ? Formato.Quantos(_origens.Sum(o => o.Titulos!.Value), "título", "títulos") : "a receber")</span>}</p>
-                        </div>
-                        <ul class="rosca-v5__legenda" aria-label="A receber por origem">
-                            @for (var k = 0; k < _origens.Count; k++)
+                    <div class="destaque" aria-hidden="true"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="valor" /></div>
+                }
+
+                @* ---------- Faixa de indicadores (fio fino, sem ícone) ---------- *@
+                <FaixaDeIndicadores Colunas="2" Rotulo="Números de hoje">
+                    <Indicador Rotulo="A receber vencido" Indice="1" Chave="vencido" RotuloDoDetalhe="Títulos vencidos" Aberto="@(_aberto == "vencido")" AoAlternar='() => AlternarTitulosAsync("vencido", SituacaoDoTitulo.Vencido)'
+                               Apoio="@($"{Formato.Quantos(i.TitulosVencidos, "título", "títulos")}{(i.VencidoMaisAntigo is { } va ? $", desde {Formato.DataCurta(va)}" : "")}")">
+                        <ChildContent><span class="@(i.AReceberVencido > 0 ? "indicador--vencido" : null)" data-indicador="vencido"><Valor Quantia="i.AReceberVencido" /></span></ChildContent>
+                        <Detalhe>@TitulosNoPopout("A receber vencido", i.AReceberVencido, Enderecos.Receber(SituacaoDoTitulo.Vencido), true, "vencido", "vencidos")</Detalhe>
+                    </Indicador>
+                    <Indicador Rotulo="A receber hoje" Indice="2" Chave="hoje" RotuloDoDetalhe="Títulos que vencem hoje" Lado="baixo-esq" Aberto="@(_aberto == "hoje")" AoAlternar='() => AlternarTitulosAsync("hoje", SituacaoDoTitulo.VenceHoje)'
+                               Apoio="@Formato.Quantos(i.TitulosHoje, "título", "títulos")">
+                        <ChildContent><span data-indicador="hoje"><Valor Quantia="i.AReceberHoje" /></span></ChildContent>
+                        <Detalhe>@TitulosNoPopout("A receber hoje", i.AReceberHoje, Enderecos.Receber(SituacaoDoTitulo.VenceHoje), false, "que vence hoje", "que vencem hoje")</Detalhe>
+                    </Indicador>
+                    <Indicador Rotulo="A pagar hoje" Indice="3" Chave="pagar" RotuloDoDetalhe="Contas que vencem hoje" Aberto="@(_aberto == "pagar")" AoAlternar="AlternarContasAsync"
+                               Apoio="@Formato.Quantos(i.ContasHoje, "conta", "contas")">
+                        <ChildContent><span data-indicador="pagar"><Valor Quantia="i.APagarHoje" /></span></ChildContent>
+                        <Detalhe>
+                            <p class="popout__titulo">A pagar hoje <span class="popout__total">@Formato.Dinheiro(i.APagarHoje)</span></p>
+                            @if (_falhaNoPopout)
                             {
-                                var o = _origens[k]; var idx = k;
-                                <li class="ancora">
-                                    <button type="button" class="legenda-item" @ref="_legenda[idx]" @onkeydown="e => TeclaNaLegendaAsync(e, idx)" @onmouseenter="() => _fatiaFoco = idx" @onmouseleave="() => _fatiaFoco = null" @onfocus="() => _fatiaFoco = idx"
-                                            @onclick="() => AbrirFatiaAsync(idx)" aria-expanded="@(_aberto == $"fatia-{idx}" ? "true" : "false")" data-fatia="@idx">
-                                        <span class="@($"ponto ponto--origem-{Cor(idx)}")"></span>
-                                        <span class="legenda-item__nome" title="@o.Nome">@o.Nome</span>
-                                        <span class="legenda-item__valor"><strong>@Formato.Dinheiro(o.Valor)</strong> <span class="suave">@Pct(o.Valor, total)</span></span>
-                                    </button>
-                                    <PopOut Aberto="@(_aberto == $"fatia-{idx}")" Lado="baixo-esq" Rotulo="@($"Títulos de {o.Nome}")" OnFechar="Fechar" data-popout-fatia>
-                                        <p class="popout__titulo"><span class="@($"ponto ponto--origem-{Cor(idx)}")"></span>@o.Nome <span class="popout__total">@Formato.Dinheiro(o.Valor)</span></p>
-                                        <TitulosDoPopout Titulos="_titulosDoPopout" Hoje="Relogio.Hoje" />
-                                        <a class="popout__link" href="@HrefDaFatia(o)">@(_titulosDoPopout is { Count: > 0 } tl ? $"Ver {(tl.Count == 1 ? "o título" : $"os {tl.Count} títulos")}" : "Ver em contas a receber")</a>
-                                    </PopOut>
-                                </li>
+                                <Aviso Tipo="erro" data-popout-falha>Não consegui ler as contas. Nenhum lançamento foi alterado.</Aviso>
                             }
-                        </ul>
-                    </div>
+                            else if (_contasDoPopout is null)
+                            {
+                                <Esqueleto Tamanho="longo" />
+                            }
+                            else if (_contasDoPopout.Count == 0)
+                            {
+                                <p class="suave t-12" data-popout-vazio>Nenhuma conta vence hoje.</p>
+                            }
+                            else
+                            {
+                                <ul class="lista-curta">
+                                    @foreach (var conta in _contasDoPopout.Take(Mostrar))
+                                    {
+                                        <li class="lista-curta__linha lista-curta__linha--2"><span class="lista-curta__texto"><span class="forte">@conta.Credor</span><span class="t-12 suave">@conta.Descricao</span></span><span class="lista-curta__valor">@Formato.Dinheiro(conta.Valor)</span></li>
+                                    }
+                                </ul>
+                                @if (_contasDoPopout.Count > Mostrar) {<p class="suave t-12">Mostrando @Mostrar de @_contasDoPopout.Count.</p>}
+                            }
+                            @* A porta abre a lista com o mesmo filtro deste pop-out; o número é o das contas que ele leu. *@
+                            <a class="popout__link" href="@Enderecos.Pagar(SituacaoDaConta.VenceHoje)" data-porta>@(_contasDoPopout switch
+                            {
+                                null => "Abrir em contas a pagar",
+                                { Count: 0 } => "Abrir contas a pagar",
+                                { Count: 1 } => "Abrir a conta que vence hoje",
+                                var cs => $"Abrir as {cs.Count} contas que vencem hoje"
+                            })</a>
+                        </Detalhe>
+                    </Indicador>
+                    <Indicador Rotulo="Saldo nas contas" Indice="4" Chave="saldo" RotuloDoDetalhe="Saldo por conta" Lado="baixo-esq" Aberto="@(_aberto == "saldo")" AoAlternar='() => Alternar("saldo")'
+                               Apoio="@(i.ExtratoConferidoAte is { } c ? $"extrato conferido até {Formato.DataCurta(c)}" : "extrato ainda não conferido")">
+                        <ChildContent><span data-indicador="saldo"><Valor Quantia="_saldos?.Total ?? i.SaldoNasContas" /></span></ChildContent>
+                        <Variacao>@if (_saldos?.Variacao is { } var) {<span data-saldo-variacao><Variacao Texto="@($"{(var >= 0 ? "+ " : "")}{Formato.Dinheiro(var)} no mês")" Tipo="@(var < 0 ? "ruim" : "bom")" /></span>}</Variacao>
+                        <Detalhe>
+                            <p class="popout__titulo">Saldo nas contas <span class="popout__total">@Formato.Dinheiro(_saldos?.Total ?? i.SaldoNasContas)</span></p>
+                            @if (_saldos is null && _vivoFalhou)
+                            {
+                                <Aviso Tipo="erro" data-popout-falha>Não consegui ler o saldo por conta. Nenhum lançamento foi alterado.</Aviso>
+                            }
+                            else if (_saldos is null)
+                            {
+                                <Esqueleto Tamanho="longo" />
+                            }
+                            else if (_saldos.Contas.Count == 0)
+                            {
+                                <p class="suave t-12" data-popout-vazio>Nenhuma conta cadastrada.</p>
+                            }
+                            else
+                            {
+                                <dl class="popout__dados">
+                                    @foreach (var conta in _saldos.Contas)
+                                    {
+                                        <dt><span>@conta.Nome<span class="t-12 suave popout__sob">@(conta.ConciliadoAte is { } ca ? $"extrato conferido até {Formato.DataCurta(ca)}" : "extrato ainda não conferido")</span></span></dt><dd>@Formato.Dinheiro(conta.Saldo)</dd>
+                                    }
+                                </dl>
+                            }
+                            <a class="popout__link" href="conciliacao">Abrir a conciliação</a>
+                        </Detalhe>
+                    </Indicador>
+                </FaixaDeIndicadores>
+
+                @* ---------- O sistema notou: a frase do dia, pronta do motor; sem frase, sem bloco ---------- *@
+                <OSistemaNotou Trechos="p.Notou" />
+            </div>
+
+            @* ---------- Precisa de você: a fila do que pede ação, na ordem do motor ---------- *@
+            <section class="cartao" aria-labelledby="fila-titulo" data-fila>
+                <div class="cartao__cab"><h2 id="fila-titulo">Precisa de você</h2>@if (p.Pendencias.Count > 0) {<span class="t-12 suave">do mais urgente ao menos</span>}</div>
+                @if (p.Pendencias.Count == 0)
+                {
+                    <p class="suave" data-fila-vazia>Nada pede ação hoje.</p>
+                }
+                else
+                {
+                    <ul class="fila">
+                        @foreach (var pe in p.Pendencias)
+                        {
+                            <li class="fila__linha" data-fila-linha>
+                                <span class="@($"fila__n{(pe.Estado is "erro" or "atencao" ? $" fila__n--{pe.Estado}" : "")}")">@pe.Quantidade.ToString("N0", Formato.PtBr)</span>
+                                <span class="fila__texto"><span class="forte">@(pe.Titulo ?? pe.Texto)</span>
+                                    <span class="t-12 suave">@(pe.Titulo is null ? pe.Rotulo : pe.Apoio)@if (pe.Valor is { } v) {<span class="num"> · @Formato.Dinheiro(v)</span>}</span></span>
+                                <Botao Compacto="true" Href="@pe.Href" aria-label="@($"{pe.Acao}: {pe.Titulo ?? pe.Texto}")">@pe.Acao</Botao>
+                            </li>
+                        }
+                    </ul>
                 }
             </section>
         </div>
 
-        @* ---------- Os três estados ---------- *@
-        <div class="estados-v5">
-            <div class="ancora">
-                <button type="button" class="estado-v5" data-entra @onclick='() => AbrirListaAsync("vencido", SituacaoDoTitulo.Vencido)' aria-expanded="@(_aberto == "vencido" ? "true" : "false")" data-estado-v5="vencido">
-                    <span class="estado-v5__icone estado-v5__icone--vencido"><Icone Nome="atencao" /></span>
-                    <span class="estado-v5__texto"><span class="estado-v5__rotulo"><strong>Vencido</strong> · @Formato.Quantos(i.TitulosVencidos, "título", "títulos")@(i.VencidoMaisAntigo is { } va ? $" · desde {Formato.DataCurta(va)}" : "")</span>
-                        <Valor Quantia="i.AReceberVencido" Tamanho="cartao" Contar="true" Chave="painel-vencido" /></span>
-                </button>
-                <PopOut Aberto="@(_aberto == "vencido")" Rotulo="Títulos vencidos" OnFechar="Fechar" data-popout-vencido>
-                    <p class="popout__titulo">Vencido <span class="popout__total">@Formato.Dinheiro(i.AReceberVencido)</span></p>
-                    <TitulosDoPopout Titulos="_titulosDoPopout" Hoje="Relogio.Hoje" ComAcao="true" />
-                </PopOut>
-            </div>
-            <div class="ancora" @onmouseleave='() => FecharSe("hoje")'>
-                <button type="button" class="estado-v5" data-entra @onmouseenter='() => AbrirListaAsync("hoje", SituacaoDoTitulo.VenceHoje)' @onfocus='() => AbrirListaAsync("hoje", SituacaoDoTitulo.VenceHoje)'
-                        @onclick='() => Nav("receber?situacao=hoje")' data-estado-v5="hoje">
-                    <span class="estado-v5__icone estado-v5__icone--hoje"><Icone Nome="sol" /></span>
-                    <span class="estado-v5__texto"><span class="estado-v5__rotulo"><strong>Vence hoje</strong> · @Formato.Quantos(i.TitulosHoje, "título", "títulos")</span>
-                        <Valor Quantia="i.AReceberHoje" Tamanho="cartao" Contar="true" Chave="painel-hoje" /></span>
-                </button>
-                <PopOut Aberto="@(_aberto == "hoje")" Leitura="true" Rotulo="Vencem hoje" data-popout-hoje>
-                    <TitulosDoPopout Titulos="_titulosDoPopout" Hoje="Relogio.Hoje" />
-                </PopOut>
-            </div>
-            <div class="ancora" @onmouseleave='() => FecharSe("saldo")'>
-                <button type="button" class="estado-v5" data-entra @onmouseenter="AbrirSaldosAsync" @onfocus="AbrirSaldosAsync" @onclick='() => Nav("conciliacao")' data-estado-v5="saldo">
-                    <span class="estado-v5__icone estado-v5__icone--saldo"><Icone Nome="banco" /></span>
-                    <span class="estado-v5__texto"><span class="estado-v5__rotulo"><strong>Saldo nas contas</strong>@if (_saldos?.Variacao is { } var) {<span class="@($"estado-v5__variacao{(var < 0 ? " estado-v5__variacao--negativa" : "")}")" data-saldo-variacao> · @(var >= 0 ? "+ " : "")@Formato.Dinheiro(var)</span>}
-                        else if (i.ExtratoConferidoAte is { } c) {<span> · conferido até @Formato.DataCurta(c)</span>}</span>
-                        <Valor Quantia="_saldos?.Total ?? i.SaldoNasContas" Tamanho="cartao" Contar="true" Chave="painel-saldo" /></span>
-                </button>
-                <PopOut Aberto="@(_aberto == "saldo")" Leitura="true" Lado="baixo-esq" Rotulo="Saldo por conta" data-popout-saldo>
-                    @if (_saldos is null) {<Esqueleto Tamanho="longo" />}
-                    else
-                    {
-                        <dl class="popout__dados popout__dados--contas">
-                            @foreach (var conta in _saldos.Contas)
-                            {
-                                <dt>@conta.Nome@if (conta.ConciliadoAte is { } ca) {<span class="t-12 suave"> · conferido até @Formato.DataCurta(ca)</span>}</dt><dd><Valor Quantia="conta.Saldo" /></dd>
-                            }
-                        </dl>
-                    }
-                </PopOut>
-            </div>
-        </div>
-
-        @* ---------- Hoje: o que pede ação ---------- *@
-        <section class="cartao hoje-v5" data-entra aria-labelledby="hoje-titulo">
-            <div class="cartao__cab"><h2 id="hoje-titulo" class="cartao__titulo">Hoje</h2><span class="suave num">@p.Pendencias.Count</span></div>
-            @if (p.Pendencias.Count == 0)
+        @* ---------- A receber por origem, em tabela, com total que fecha ---------- *@
+        <section class="secao" aria-labelledby="origem-titulo" data-por-origem>
+            <h2 id="origem-titulo">A receber por origem</h2>
+            @if (_origens is null && _vivoFalhou)
             {
-                <p class="suave">Nada pede ação hoje.</p>
+                <Aviso Tipo="erro"><ChildContent>Não consegui ler o que há a receber por origem. Nenhum lançamento foi alterado.</ChildContent>
+                    <Acao><Botao Tipo="texto" OnClick="CarregarAsync">Tentar de novo</Botao></Acao></Aviso>
+            }
+            else if (_origens is null)
+            {
+                <div class="cartao" aria-hidden="true"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+            }
+            else if (_origens.Count == 0)
+            {
+                <p class="suave" data-origem-vazia>Nada a receber em aberto.</p>
             }
             else
             {
-                <ul class="hoje-v5__lista">
-                    @for (var k = 0; k < p.Pendencias.Count; k++)
-                    {
-                        var pe = p.Pendencias[k];
-                        var conciliar = pe.Href.StartsWith("conciliacao", StringComparison.Ordinal);
-                        var aberta = _hojeAberta == k; var idxHoje = k;
-                        <li class="@($"hoje-v5__linha{(aberta ? " hoje-v5__linha--aberta" : "")}")" data-chave="@($"hoje-{k}")">
-                            <span class="@($"quadrado-icone quadrado-icone--{pe.Estado}")"><Icone Nome="@IconeDe(pe.Href)" /></span>
-                            <span class="hoje-v5__texto"><span class="forte">@pe.Texto</span><span class="t-12 suave">@pe.Rotulo</span></span>
-                            @if (pe.Valor is { } v) {<span class="hoje-v5__valor"><Valor Quantia="v" Tamanho="medio" /></span>} else {<span></span>}
-                            <span class="linha g-8"><Botao Tipo="@(k == 0 ? "principal" : "secundario")" Compacto="true" Href="@pe.Href">@pe.Acao</Botao>
-                                @if (!conciliar)
-                                {
-                                    <button type="button" class="hoje-v5__abre" aria-expanded="@(aberta ? "true" : "false")" aria-label="@($"Ver detalhes: {pe.Texto}")" @onclick="() => ExpandirHojeAsync(idxHoje, pe)" data-hoje-abre="@idxHoje"><Icone Nome="abre" /></button>
-                                }</span>
-                            @if (aberta)
+                var comTitulos = _origens.All(o => o.Titulos is not null);
+                <div class="tabela-caixa tabela-caixa--popout">
+                    <table class="tabela">
+                        <thead><tr><th scope="col">Origem</th>@if (comTitulos) {<th scope="col" class="num">Títulos</th>}<th scope="col" class="num">A receber</th><th scope="col">Situação</th></tr></thead>
+                        <tbody>
+                            @for (var k = 0; k < _origens.Count; k++)
                             {
-                                <div class="hoje-v5__detalhe" data-hoje-detalhe>
-                                    @if (_detalheHoje is { Count: > 0 } dh)
-                                    {
-                                        <ul class="lista-curta">@foreach (var (quem, oque, quanto) in dh.Take(3)) {<li class="lista-curta__linha lista-curta__linha--2"><span class="lista-curta__texto"><span class="forte">@quem</span><span class="t-12 suave">@oque</span></span><span class="lista-curta__valor">@Formato.Dinheiro(quanto)</span></li>}</ul>
-                                        @if (dh.Count > 3) {<a class="popout__link" href="@pe.Href">Ver os @dh.Count</a>}
-                                    }
-                                    else if (_detalheHoje is null) {<Esqueleto Tamanho="longo" />}
-                                    else {<p class="t-12 suave">@pe.Rotulo</p>}
-                                </div>
+                                var o = _origens[k]; var chave = $"origem-{k}"; var idx = k;
+                                <tr data-origem>
+                                    <td><a href="@HrefDaOrigem(o)">@o.Nome</a></td>
+                                    @if (comTitulos) {<td class="num">@o.Titulos!.Value.ToString("N0", Formato.PtBr)</td>}
+                                    <td class="num">
+                                        <DetalheNoLugar Classe="detalhe-lugar--na-linha" ClasseDoGatilho="detalhe-lugar__valor" Lado="baixo-esq" Chave="@chave" Rotulo="@($"Títulos de {o.Nome}")" RotuloDoGatilho="@($"{Formato.Dinheiro(o.Valor)} a receber de {o.Nome}: ver os títulos")"
+                                                        Aberto="@(_aberto == chave)" AoAlternar="() => AlternarOrigemAsync(idx)" data-origem-abre="@idx">
+                                            <Gatilho><Valor Quantia="o.Valor" /><Icone Nome="abre" /></Gatilho>
+                                            <ChildContent>@TitulosNoPopout(o.Nome, o.Valor, HrefDaOrigem(o), false, $"em aberto de {o.Nome}", $"em aberto de {o.Nome}")</ChildContent>
+                                        </DetalheNoLugar>
+                                    </td>
+                                    <td>@if (o.TemVencido) {<Selo Texto="Tem vencido" Tipo="erro" />} else {<span class="suave">Em dia</span>}</td>
+                                </tr>
                             }
-                            @if (conciliar && _conciliacao is { } pc)
-                            {
-                                @* A Trilha viva da conciliação de hoje: estado do mesmo tradutor da tela de Conciliação (a regra mora lá). *@
-                                <div class="trilha-lugar" data-trilha-lugar="conciliacao">
-                                    <Trilha Estado="TrilhaDaConciliacao(pc)" AoAgir="AgirNaTrilhaAsync" AoAbrir="e => _trilhaAberta = e" AoFechar="() => _trilhaAberta = null" />
-                                </div>
-                            }
-                        </li>
-                    }
-                </ul>
+                        </tbody>
+                        <tfoot><tr data-origem-total><td>Total</td>@if (comTitulos) {<td class="num">@_origens.Sum(o => o.Titulos!.Value).ToString("N0", Formato.PtBr)</td>}<td class="num"><Valor Quantia="_origens.Sum(o => o.Valor)" /></td><td></td></tr></tfoot>
+                    </table>
+                </div>
             }
         </section>
         break;
 }
 
 @code {
-    private const int L = 1000, A = 160;
-    private const double Raio = 64;
-    private static readonly double Circunferencia = 2 * Math.PI * Raio;
+    private static readonly IReadOnlyList<TermoDaAjuda> Termos =
+    [
+        new("Previsto", "a soma das contas a receber que vencem no período."),
+        new("Vencido", "conta a receber que passou do vencimento e ainda tem saldo."),
+        new("O sistema notou", "uma frase escolhida por regra fixa entre os números desta tela: o vencido, o que vence hoje ou quanto falta para o previsto do mês."),
+    ];
 
     private readonly Leitura<PainelDoFinanceiro> _leitura = new();
     private AbaDoPainel _aba = AbaDoPainel.Mes;
     private CDML.Web.Contratos.PeriodoDoPainel? _periodo;
     private IReadOnlyList<FatiaDaOrigem>? _origens;
     private SaldosDasContas? _saldos;
-    private IReadOnlyList<TituloAReceber>? _titulosDoPopout;
-    private int? _dia, _fatiaFoco;
+    private bool _vivoFalhou;
     private string? _aberto;
-    private ElementReference _recorte, _selo;
-    private bool _animou;
+    private const int Mostrar = 5;   // o pop-out mostra os primeiros; a porta leva à lista inteira
+    private IReadOnlyList<TituloAReceber>? _titulosDoPopout;
+    private IReadOnlyList<ContaAPagar>? _contasDoPopout;
+    private bool _falhaNoPopout;
     private IReadOnlyList<TituloAReceber>? _emAberto;
-    private readonly ElementReference[] _legenda = new ElementReference[16];
-    private int? _hojeAberta;
-    private IReadOnlyList<(string Quem, string OQue, decimal Quanto)>? _detalheHoje;
-
-    // ---------- Trilha viva da conciliação de hoje ----------
-    private PainelDaConciliacao? _conciliacao;
-    private bool _confirmando;
-    private string? _falhaAoConfirmar, _trilhaAberta, _anuncio;
-    private EstadoTrilha? _trilha;
-    private object? _chaveDaTrilha;
-
-    [Inject] private NavigationManager Navegacao { get; set; } = null!;
+    private AjudaDaTela? _ajuda;
 
     private List<Aba> AbasDoPeriodo => [new(nameof(AbaDoPainel.Hoje), "Hoje"), new(nameof(AbaDoPainel.Mes), Formato.Mes(Relogio.Hoje.Year, Relogio.Hoje.Month).Split(' ')[0]), new(nameof(AbaDoPainel.Trinta), "30 dias")];
 
-    private string TituloDoHeroi => _aba switch
+    private string TituloDoDestaque => _aba switch
     {
         AbaDoPainel.Hoje => "Recebido hoje",
         AbaDoPainel.Trinta => "Recebido nos próximos 30 dias",
@@ -301,17 +283,17 @@
     private async Task CarregarAsync()
     {
         var hoje = Relogio.Hoje;
+        _vivoFalhou = false;
         await _leitura.CarregarAsync(ct => Servico.LerAsync(hoje.Year, hoje.Month, ct), p => p.SemMovimento, () => Relogio.Agora, ex => Log.LogError(ex, "Painel: leitura falhou"));
         if (_leitura.Estado != EstadoDaLeitura.Pronto) return;
         try
         {
             _periodo = await Vivo.PeriodoAsync(_aba);
             _origens = await Vivo.PorOrigemAsync();
-            _saldos = await Vivo.SaldosAsync();   // o total e, quando o motor der, a variação ("+ R$")
-            if (_leitura.Dado!.Pendencias.Any(pe => pe.Href.StartsWith("conciliacao", StringComparison.Ordinal))) await LerConciliacaoAsync();
+            _saldos = await Vivo.SaldosAsync();   // o total e a variação do mês ("+ R$")
         }
-#pragma warning disable CA1031 // o herói e a rosca que falham ficam vazios; o resto do painel continua
-        catch (Exception ex) { Log.LogError(ex, "Painel: leituras do Painel vivo falharam"); _origens ??= []; }
+#pragma warning disable CA1031 // o destaque e a tabela que falham dizem que falharam; o resto do painel continua
+        catch (Exception ex) { Log.LogError(ex, "Painel: leituras do período, da origem ou dos saldos falharam"); _vivoFalhou = true; }
 #pragma warning restore CA1031
     }
 
@@ -319,187 +301,114 @@
     {
         if (!Enum.TryParse<AbaDoPainel>(aba, out var a) || a == _aba) return;
         _aba = a;
-        _dia = null;
         _periodo = await Vivo.PeriodoAsync(a);
     }
 
-    protected override async Task OnAfterRenderAsync(bool firstRender)
+    /// <summary>A linha de tendência vai até hoje: o que ainda não aconteceu não se desenha como recebido.</summary>
+    private List<decimal> RecebidoAteHoje(GraficoDoPeriodo g)
     {
-        if (_animou || _leitura.Estado != EstadoDaLeitura.Pronto || _periodo is null || _origens is null) return;
-        _animou = true;
-        try
-        {
-            await JS.InvokeVoidAsync("cdmlMovimento.entrarCartoes", "[data-entra]");
-            if (_periodo.Grafico.Dias.Count >= 2) await JS.InvokeVoidAsync("cdmlMovimento.desenharGrafico", _recorte, Pontos(_periodo.Grafico).LarguraAteHoje, _selo);
-            await JS.InvokeVoidAsync("cdmlMovimento.abrirRosca", ".rosca__fatia", Circunferencia);
-        }
-        catch (JSDisconnectedException) { }
-        catch (JSException) { }                 // camada ausente: tudo fica desenhado, parado
-        catch (InvalidOperationException) { }
+        var ate = g.Hoje ?? (g.Fim < Relogio.Hoje ? g.Fim : g.Inicio.AddDays(-1));
+        return g.Dias.Where(d => d.Dia <= ate).Select(d => d.RecebidoAcumulado).ToList();
     }
 
-    // ---------- gráfico (só geometria: os valores vêm da série) ----------
-    private sealed record Geometria(string Recebido, string Previsto, (double X, double Y)? Hoje, double LarguraAteHoje, double Passo, Func<int, double> X);
-
-    private static Geometria Pontos(GraficoDoPeriodo g)
+    /// <summary>A leitura de cada dia da linha de tendência: até hoje, o recebido contra o previsto; depois, só o previsto.</summary>
+    private List<string> LeituraDosDias(GraficoDoPeriodo g)
     {
-        var n = g.Dias.Count;
-        var max = (double)Math.Max(1m, Math.Max(g.Dias.Max(d => d.PrevistoAcumulado), g.Dias.Max(d => d.RecebidoAcumulado)));
-        double X(int k) => n == 1 ? L / 2d : k * (double)L / (n - 1);
-        double Y(decimal v) => A - 8 - (double)v / max * (A - 24);
-        var hojeIdx = g.Hoje is { } h ? g.Dias.ToList().FindIndex(d => d.Dia == h) : (g.Dias[^1].Dia < DateOnly.FromDateTime(DateTime.Today) ? n - 1 : -1);
-        var ateHoje = hojeIdx >= 0 ? hojeIdx : n - 1;
-        var previsto = string.Join(' ', g.Dias.Select((d, k) => $"{Num(X(k))},{Num(Y(d.PrevistoAcumulado))}"));
-        var recebido = string.Join(' ', g.Dias.Take(ateHoje + 1).Select((d, k) => $"{Num(X(k))},{Num(Y(d.RecebidoAcumulado))}"));
-        (double, double)? ponto = hojeIdx >= 0 ? (X(hojeIdx), Y(g.Dias[hojeIdx].RecebidoAcumulado)) : null;
-        return new(recebido, previsto, ponto, X(ateHoje), n > 1 ? L / (double)(n - 1) : L, X);
+        var ate = g.Hoje ?? (g.Fim < Relogio.Hoje ? g.Fim : g.Inicio.AddDays(-1));
+        return g.Dias.Select(d => d.Dia <= ate
+            ? $"{d.Dia:dd/MM} · {Formato.Dinheiro(d.RecebidoAcumulado)} de {Formato.Dinheiro(d.PrevistoAcumulado)}"
+            : $"{d.Dia:dd/MM} · previsto {Formato.Dinheiro(d.PrevistoAcumulado)}").ToList();
     }
 
-    private async Task TeclaNoGraficoAsync(KeyboardEventArgs e)
-    {
-        if (_periodo is not { } per || per.Grafico.Dias.Count < 2) return;
-        var n = per.Grafico.Dias.Count;
-        var hoje = per.Grafico.Hoje is { } h ? per.Grafico.Dias.ToList().FindIndex(d => d.Dia == h) : n - 1;
-        _dia = e.Key switch
-        {
-            "ArrowRight" => Math.Min(n - 1, (_dia ?? hoje) + 1),
-            "ArrowLeft" => Math.Max(0, (_dia ?? hoje) - 1),
-            "Home" => 0,
-            "End" => hoje,
-            "Escape" => null,
-            _ => _dia
-        };
-        await Task.CompletedTask;
-    }
+    // ---------- pop-outs: um por vez ----------
+    private void Fechar() { _aberto = null; _titulosDoPopout = null; _contasDoPopout = null; _falhaNoPopout = false; }
 
-    // ---------- pop-outs ----------
-    private void Fechar() { _aberto = null; _titulosDoPopout = null; }
-    private void FecharSe(string qual) { if (_aberto == qual) Fechar(); }
-
-    private async Task AbrirListaAsync(string qual, SituacaoDoTitulo situacao)
+    /// <summary>Abre o pop-out pedido (fechando o que estiver aberto) ou fecha, se já era ele. Devolve se abriu.</summary>
+    private bool Alternar(string qual)
     {
-        if (_aberto == qual) { if (qual == "vencido") Fechar(); return; }
+        var abrir = _aberto != qual;
+        Fechar();
+        if (!abrir) return false;
+        _ajuda?.Fechar();
         _aberto = qual;
-        _titulosDoPopout = null;
-        var lista = await Receber.ListarAsync(new(string.Empty, situacao, null, null, null));
-        if (_aberto == qual) _titulosDoPopout = lista.Itens;
+        return true;
     }
 
-    private async Task AbrirFatiaAsync(int idx)
+    private Task AlternarTitulosAsync(string qual, SituacaoDoTitulo situacao)
     {
-        var chave = $"fatia-{idx}";
-        if (_aberto == chave || _origens is null) { Fechar(); return; }
-        _aberto = chave;
-        _titulosDoPopout = null;
+        // "Vence hoje" vai com a data: o filtro de situação do motor só separa vencido de em aberto.
+        DateOnly? dia = situacao == SituacaoDoTitulo.VenceHoje ? Relogio.Hoje : null;
+        return Alternar(qual) ? LerNoPopoutAsync(qual, async () => _titulosDoPopout = (await Receber.ListarAsync(new(string.Empty, situacao, null, dia, dia))).Itens) : Task.CompletedTask;
+    }
+
+    private Task AlternarContasAsync() => Alternar("pagar")
+        ? LerNoPopoutAsync("pagar", async () => _contasDoPopout = (await Pagar.ListarAsync(new(string.Empty, SituacaoDaConta.VenceHoje, Relogio.Hoje, Relogio.Hoje))).Itens)
+        : Task.CompletedTask;
+
+    private Task AlternarOrigemAsync(int idx)
+    {
+        var chave = $"origem-{idx}";
+        if (_origens is null || !Alternar(chave)) return Task.CompletedTask;
         var o = _origens[idx];
-        var lista = await Receber.ListarAsync(new(o.Tipo == TipoDaOrigem.Convenio ? o.Nome : string.Empty, SituacaoDoTitulo.EmAberto,
-            o.Tipo switch { TipoDaOrigem.Particular => OrigemDoTitulo.Particular, TipoDaOrigem.Convenio => OrigemDoTitulo.Convenio, _ => null }, null, null));
-        if (_aberto == chave) _titulosDoPopout = o.Tipo == TipoDaOrigem.Outras ? lista.Itens.Where(t => t.Origem is not OrigemDoTitulo.Particular and not OrigemDoTitulo.Convenio).ToList() : lista.Itens;
+        return LerNoPopoutAsync(chave, async () =>
+        {
+            // O mesmo filtro da porta (HrefDaOrigem): o que o pop-out lista é o que Contas a receber abre.
+            _titulosDoPopout = (await Receber.ListarAsync(new(o.Tipo == TipoDaOrigem.Convenio ? o.Nome : string.Empty, SituacaoDoTitulo.EmAberto, OrigemDa(o), null, null))).Itens;
+        });
     }
 
-    private async Task AbrirSaldosAsync()
+    /// <summary>Lê o conteúdo do pop-out. Se falhar, ele diz que falhou; se outro abriu no meio, o resultado é descartado.</summary>
+    private async Task LerNoPopoutAsync(string qual, Func<Task> ler)
     {
-        _aberto = "saldo";
-        _saldos ??= await Vivo.SaldosAsync();
+        try { await ler(); }
+#pragma warning disable CA1031 // a falha fica dentro do pop-out, com cara de falha; o painel continua
+        catch (Exception ex) { Log.LogError(ex, "Painel: leitura do pop-out {Qual} falhou", qual); if (_aberto == qual) _falhaNoPopout = true; }
+#pragma warning restore CA1031
+        if (_aberto != qual) { _titulosDoPopout = null; _contasDoPopout = null; }
     }
 
-    private void Nav(string href) => Navegacao.NavigateTo(href);
+    /// <summary>
+    /// O miolo dos pop-outs de títulos: total do motor no título, até 5 títulos, e a porta para a lista.
+    /// A porta abre Contas a receber com o MESMO filtro que este pop-out leu; por isso o número dela é o dos títulos lidos
+    /// (enquanto não leu, ou se a leitura falhou, a porta não promete número).
+    /// </summary>
+    private RenderFragment TitulosNoPopout(string titulo, decimal total, string href, bool comAcao, string qual, string quais) => @<text>
+        <p class="popout__titulo">@titulo <span class="popout__total">@Formato.Dinheiro(total)</span></p>
+        @if (_falhaNoPopout)
+        {
+            <Aviso Tipo="erro" data-popout-falha>Não consegui ler os títulos. Nenhum lançamento foi alterado.</Aviso>
+        }
+        else
+        {
+            <TitulosDoPopout Titulos="_titulosDoPopout" Hoje="Relogio.Hoje" ComAcao="comAcao" />
+            @if (_titulosDoPopout is { Count: > Mostrar } t) {<p class="suave t-12">Mostrando @Mostrar de @t.Count.</p>}
+        }
+        <a class="popout__link" href="@href" data-porta>@(_falhaNoPopout ? "Abrir em contas a receber" : _titulosDoPopout switch
+        {
+            null => "Abrir em contas a receber",
+            { Count: 0 } => "Abrir contas a receber",
+            { Count: 1 } => $"Abrir o título {qual}",
+            var ts => $"Abrir os {ts.Count} títulos {quais}"
+        })</a></text>;
 
-    /// <summary>P10: o mesmo recebimento em frase da linha, com o devedor a escolher entre os títulos em aberto.</summary>
+    /// <summary>O recebimento em frase, com o devedor a escolher entre os títulos em aberto.</summary>
     private async Task AbrirRegistrarAsync()
     {
-        if (_aberto == "registrar") { Fechar(); return; }
-        _aberto = "registrar";
+        if (!Alternar("registrar")) return;
         _emAberto = (await Receber.ListarAsync(new(string.Empty, SituacaoDoTitulo.EmAberto, null, null, null))).Itens;
     }
 
-    private async Task RecarregarAsync()
-    {
-        _animou = true;   // recarregar não repete a entrada nem a contagem longa
-        await CarregarAsync();
-    }
+    private Task RecarregarAsync() => CarregarAsync();
 
-    /// <summary>P8: a linha expande no lugar com até 3 itens que decidem (os títulos ou as contas do que ela resume).</summary>
-    private async Task ExpandirHojeAsync(int k, Pendencia pe)
+    private static OrigemDoTitulo OrigemDa(FatiaDaOrigem o) => o.Tipo switch
     {
-        if (_hojeAberta == k) { _hojeAberta = null; return; }
-        _hojeAberta = k;
-        _detalheHoje = null;
-        if (pe.Href.StartsWith("receber", StringComparison.Ordinal))
-            _detalheHoje = (await Receber.ListarAsync(new(string.Empty, SituacaoDoTitulo.Vencido, null, null, null))).Itens.Select(t => (t.Devedor, $"vencido em {Formato.Data(t.Vencimento)}", t.Saldo)).ToList();
-        else if (pe.Href.StartsWith("pagar", StringComparison.Ordinal))
-            _detalheHoje = (await Pagar.ListarAsync(new(string.Empty, SituacaoDaConta.Vencida, null, null))).Itens.Select(c => (c.Credor, $"{c.Descricao} · vencida em {Formato.Data(c.Vencimento)}", c.Valor)).ToList();
-        else _detalheHoje = [];
-    }
-
-    /// <summary>↑ ↓ andam entre os itens da legenda da rosca (o foco mostra a fatia; Enter abre o pop-out).</summary>
-    private async Task TeclaNaLegendaAsync(KeyboardEventArgs e, int idx)
-    {
-        if (_origens is null) return;
-        var alvo = e.Key switch { "ArrowDown" => Math.Min(_origens.Count - 1, idx + 1), "ArrowUp" => Math.Max(0, idx - 1), "Home" => 0, "End" => _origens.Count - 1, _ => -1 };
-        if (alvo < 0 || alvo == idx) return;
-        try { await _legenda[alvo].FocusAsync(); } catch (JSException) { } catch (InvalidOperationException) { }
-    }
-
-    /// <summary>A primeira conta com linhas a resolver (sugeridas ou sem par) é a conciliação de hoje.</summary>
-    private async Task LerConciliacaoAsync()
-    {
-        foreach (var conta in await Conciliacao.ContasAsync())
-        {
-            if (await Conciliacao.LerAsync(conta.Id) is { } p && p.Sugeridas + p.SemPar > 0) { _conciliacao = p; return; }
-        }
-        _conciliacao = null;
-    }
-
-    /// <summary>Objeto novo só quando o que a trilha mostra muda (o componente compara por referência).</summary>
-    private EstadoTrilha TrilhaDaConciliacao(PainelDaConciliacao p)
-    {
-        var chave = ((object)p, _confirmando, _falhaAoConfirmar, _trilhaAberta, _anuncio);
-        if (_trilha is null || !Equals(chave, _chaveDaTrilha))
-        {
-            _chaveDaTrilha = chave;
-            _trilha = Ligacoes.TrilhaDaConciliacao.Montar(new(p.NomeDaConta, null, false, null, p, _confirmando, _falhaAoConfirmar, _trilhaAberta, _anuncio));
-        }
-        return _trilha;
-    }
-
-    private async Task AgirNaTrilhaAsync(AcaoNaTrilha a)
-    {
-        if (_conciliacao is not { } p) return;
-        if (a.Acao == Ligacoes.TrilhaDaConciliacao.VerSemPar) { Nav("conciliacao"); return; }
-        if (a.Acao is not (Ligacoes.TrilhaDaConciliacao.ConfirmarSugeridas or Ligacoes.TrilhaDaConciliacao.TentarDeNovo)) return;
-        _confirmando = true; _falhaAoConfirmar = null; _anuncio = null;
-        StateHasChanged();
-        var r = await Conciliacao.ConfirmarSugeridasAsync(p.ContaFinanceiraId);
-        _confirmando = false;
-        if (r.Ok)
-        {
-            _anuncio = r.Mensagem;
-            Notificacoes.Sucesso(r.Mensagem);
-            _conciliacao = await Conciliacao.LerAsync(p.ContaFinanceiraId) ?? p;
-        }
-        else _falhaAoConfirmar = r.Mensagem;
-    }
-
-    private static string HrefDaFatia(FatiaDaOrigem o) => o.Tipo switch
-    {
-        TipoDaOrigem.Convenio => $"receber?origem=Convenio&busca={Uri.EscapeDataString(o.Nome)}",
-        TipoDaOrigem.Particular => "receber?origem=Particular",
-        _ => "receber"
+        TipoDaOrigem.Particular => OrigemDoTitulo.Particular,
+        TipoDaOrigem.Convenio => OrigemDoTitulo.Convenio,
+        _ => OrigemDoTitulo.OutrasReceitas
     };
 
-    // ---------- apresentação ----------
-    private static string Num(double v) => v.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
-    private static string Pct(decimal parte, decimal total) => total == 0 ? "" : $"{Math.Round(parte / total * 100):0}%";
-    private static int Cor(int k) => k >= 5 ? 6 : k + 1;
+    /// <summary>A porta da origem: Contas a receber, em aberto, só daquela origem (o convênio, pelo nome).</summary>
+    private static string HrefDaOrigem(FatiaDaOrigem o) => Enderecos.Receber(SituacaoDoTitulo.EmAberto, OrigemDa(o), o.Tipo == TipoDaOrigem.Convenio ? o.Nome : null);
+
     private static string DataCurta(DateOnly d) => $"{d.ToString("ddd", Formato.PtBr).TrimEnd('.')}, {d:dd/MM}";
-    private static string IconeDe(string href) => href switch
-    {
-        var h when h.StartsWith("conciliacao", StringComparison.Ordinal) => "conciliar",
-        var h when h.StartsWith("pagar", StringComparison.Ordinal) => "pagar",
-        var h when h.StartsWith("receber", StringComparison.Ordinal) => "receber",
-        var h when h.StartsWith("caixa", StringComparison.Ordinal) => "dinheiro",
-        var h when h.StartsWith("fechamento", StringComparison.Ordinal) => "cadeado",
-        _ => "info"
-    };
 }

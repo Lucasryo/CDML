@@ -31,8 +31,12 @@
     if (!lista) return;
     if (e.key === 'j' || e.key === 'ArrowDown') { e.preventDefault(); lista.invokeMethodAsync('Mover', 1); }
     else if (e.key === 'k' || e.key === 'ArrowUp') { e.preventDefault(); lista.invokeMethodAsync('Mover', -1); }
-    else if (e.key === 'Enter' && document.activeElement === document.body || (e.key === 'Enter' && document.activeElement && document.activeElement.closest('tr[data-linha]'))) {
-      e.preventDefault(); lista.invokeMethodAsync('Abrir');
+    else if (e.key === 'Enter') {
+      /* Com o foco na própria linha, a ação é a daquela linha; fora de qualquer controle (a página, o título), a da
+         linha escolhida. Enter num botão, link ou aba é do botão, do link ou da aba. */
+      var a = document.activeElement;
+      if (a && a.matches && a.matches('tr[data-linha]')) { e.preventDefault(); lista.invokeMethodAsync('AbrirLinha', a.getAttribute('data-linha')); }
+      else if (!a || !a.closest || !a.closest('a, button, summary, [role=tab], [role=option], [role=button], [tabindex="0"]')) { e.preventDefault(); lista.invokeMethodAsync('Abrir'); }
     }
   });
 

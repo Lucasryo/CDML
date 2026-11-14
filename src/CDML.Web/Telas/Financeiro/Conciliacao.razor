@@ -7,22 +7,30 @@
 @inject IRelogio Relogio
 @inject Notificacoes Notificacoes
 @inject ILogger<Conciliacao> Log
-@* Conciliação bancária: extrato do banco e lançamentos do sistema lado a lado; o motor sugere, a pessoa confirma. *@
+@inject NavigationManager Nav
+@* Conciliação bancária no desenho da v6: título com o "?", a Trilha viva da importação (a confirmação em lote mora
+   na etapa dela), faixa de indicadores com fio (Linhas do extrato e Diferença a explicar abrem o detalhe no lugar),
+   filtros de situação com contagem e o extrato lado a lado com os lançamentos, numa caixa só, com fio entre as linhas.
+   O motor sugere, a pessoa confirma. O filtro vem do endereço (?situacao=) e volta para ele. A tela só desenha. *@
 
 <PageTitle>Conciliação · CDML</PageTitle>
-<CabecalhoDaPagina Titulo="Conciliação bancária" Serve="@($"Comparação entre o extrato do banco e os lançamentos do sistema{(_leitura.Dado is { } d ? $". {d.NomeDaConta}" : "")}.")">
-    <Acoes>
+<header class="painel-cab">
+    <div class="linha g-8">
+        <h1>Conciliação bancária</h1>
+        <AjudaDaTela @ref="_ajuda" Tela="Conciliação bancária" Serve="Compara o extrato do banco com os lançamentos do sistema: o sistema sugere os pares e a pessoa confirma." Termos="Termos" AoAbrir="FecharPopouts" />
+    </div>
+    <div class="linha g-8">
         <FiltroDeLista Rotulo="Conta" Id="cc-conta" Opcoes="_contas" Valor="@(_conta?.ToString() ?? "")" ValorChanged="TrocarContaAsync" />
-        <Botao Tipo="@(_leitura.Dado is { Sugeridas: > 0 } ? "secundario" : "principal")" Icone="enviar" OnClick="AbrirImportar" data-acao="importar">Importar extrato</Botao>
-    </Acoes>
-</CabecalhoDaPagina>
+        <Botao Tipo="@(_leitura.Dado is { Linhas: > 0, Sugeridas: 0 } ? "principal" : "secundario")" Icone="enviar" OnClick="AbrirImportar" data-acao="importar">Importar extrato</Botao>
+    </div>
+</header>
 
 @switch (_leitura.Estado)
 {
     case EstadoDaLeitura.Carregando when _leitura.Dado is null:
         <p class="so-leitor" role="status">Lendo o extrato…</p>
-        <FaixaDeIndicadores>@foreach (var r in new[] { "Linhas do extrato", "Saldo no extrato", "Saldo pelo sistema", "Diferença a explicar" }) {<Indicador Rotulo="@r"><Esqueleto Tamanho="valor" /></Indicador>}</FaixaDeIndicadores>
-        <ul class="pares" data-estado="carregando">@for (var k = 0; k < 4; k++) {<li class="par"><div class="par__lado"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="curto" /></div><div class="par__meio"><Esqueleto Tamanho="curto" /></div><div class="par__lado"><Esqueleto Tamanho="longo" /><Esqueleto /></div></li>}</ul>
+        <FaixaDeIndicadores Rotulo="Números da conciliação">@foreach (var r in new[] { "Linhas do extrato", "Saldo no extrato", "Saldo pelo sistema", "Diferença a explicar" }) {<Indicador Rotulo="@r"><Esqueleto Tamanho="valor" /></Indicador>}</FaixaDeIndicadores>
+        <div class="pares-caixa" data-estado="carregando"><ul class="pares">@for (var k = 0; k < 4; k++) {<li class="par"><div class="par__lado"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="curto" /></div><div class="par__meio"><Esqueleto Tamanho="curto" /></div><div class="par__lado"><Esqueleto Tamanho="longo" /><Esqueleto /></div></li>}</ul></div>
         break;
     case EstadoDaLeitura.Falha:
         <FalhaAoCarregar Titulo="Falha ao carregar a conciliação" Texto="O extrato não foi lido. Nenhuma linha foi conciliada ou alterada." OnTentarDeNovo="CarregarAsync" Quando="_leitura.FalhouEm" />
@@ -31,7 +39,7 @@
         var p = _leitura.Dado;
         if (p is null || p.Linhas == 0)
         {
-            <EstadoVazio Titulo="Nenhum extrato importado nesta conta" Texto="Baixe o extrato em OFX no site do banco (ou a planilha) e importe aqui. As linhas aparecem em prévia antes de gravar; o sistema sugere os pares para conferência.">
+            <EstadoVazio Titulo="Nenhum extrato importado nesta conta" Texto="Baixe o extrato em OFX no site do banco (ou a planilha) e importe aqui. As linhas aparecem em prévia antes de gravar.">
                 <Acoes><Botao Tipo="principal" Icone="enviar" OnClick="AbrirImportar">Importar extrato</Botao></Acoes>
             </EstadoVazio>
             break;
@@ -40,28 +48,62 @@
         <section class="secao" aria-label="Andamento da importação" data-trilha-conciliacao>
             <Trilha Estado="TrilhaDaPagina(p)" AoAgir="AgirNaTrilhaAsync" AoAbrir="e => _abertaNaPagina = e" />
         </section>
-        <FaixaDeIndicadores>
-            <Indicador Rotulo="Linhas do extrato" Indice="0" Apoio="@($"{Formato.Quantos(p.Conciliadas, "conciliada", "conciliadas")} · {Formato.Quantos(p.Sugeridas, "sugerida", "sugeridas")} · {p.SemPar} sem par")"><span class="num">@p.Linhas</span></Indicador>
+        <FaixaDeIndicadores Rotulo="Números da conciliação">
+            <Indicador Rotulo="Linhas do extrato" Indice="0" Chave="linhas" RotuloDoDetalhe="Linhas do extrato, por situação" Aberto="@(_aberto == "linhas")" AoAlternar="@(() => Alternar("linhas"))"
+                       Apoio="@($"{Formato.Quantos(p.Conciliadas, "conciliada", "conciliadas")} · {Formato.Quantos(p.Sugeridas, "sugerida", "sugeridas")} · {p.SemPar} sem par")">
+                <ChildContent><span class="num" data-indicador="linhas">@p.Linhas</span></ChildContent>
+                <Detalhe>
+                    <p class="popout__titulo">Linhas do extrato <span class="popout__total num">@p.Linhas</span></p>
+                    <dl class="popout__dados">
+                        <dt>Conciliadas</dt><dd>@p.Conciliadas</dd>
+                        <dt>Sugeridas, para conferir</dt><dd>@p.Sugeridas</dd>
+                        <dt>Sem par</dt><dd>@p.SemPar</dd>
+                    </dl>
+                    @PortaDoPopout(Enderecos.AResolver, p.Sugeridas + p.SemPar, "A lista abaixo já mostra as linhas a resolver.", p.Sugeridas + p.SemPar == 1 ? "Mostrar na lista a linha a resolver" : $"Mostrar na lista as {p.Sugeridas + p.SemPar} a resolver")
+                </Detalhe>
+            </Indicador>
             <Indicador Rotulo="@($"Saldo no extrato{(p.DataDoSaldo is { } ds ? $" em {Formato.DataCurta(ds)}" : "")}")" Indice="1" Apoio="como o banco informou"><Valor Quantia="p.SaldoNoExtrato" /></Indicador>
             <Indicador Rotulo="Saldo pelo sistema" Indice="2" Apoio="pelos lançamentos"><Valor Quantia="p.SaldoPeloSistema" /></Indicador>
-            <Indicador Rotulo="Diferença a explicar" Indice="3" Apoio="some quando tudo tiver par">
-                @if (p.Diferenca == 0) {<Valor Quantia="0" />} else {<span class="cor-erro"><Valor Quantia="p.Diferenca" /></span>}
+            <Indicador Rotulo="Diferença a explicar" Indice="3" Chave="diferenca" RotuloDoDetalhe="De onde vem a diferença" Lado="baixo-esq" Aberto="@(_aberto == "diferenca")" AoAlternar="@(() => Alternar("diferenca"))" Apoio="some quando tudo tiver par">
+                <ChildContent><span class="@(p.Diferenca != 0 ? "indicador--vencido" : null)" data-indicador="diferenca"><Valor Quantia="p.Diferenca" /></span></ChildContent>
+                <Detalhe>
+                    <p class="popout__titulo">Diferença a explicar <span class="popout__total">@Formato.Dinheiro(p.Diferenca)</span></p>
+                    <dl class="popout__dados">
+                        <dt>Saldo no extrato</dt><dd>@Formato.Dinheiro(p.SaldoNoExtrato)</dd>
+                        <dt>Saldo pelo sistema</dt><dd>@Formato.Dinheiro(p.SaldoPeloSistema)</dd>
+                    </dl>
+                    @{ var semPar = p.Pares.Where(x => x.Estado == EstadoDoPar.SemPar).ToList(); }
+                    @if (semPar.Count > 0)
+                    {
+                        <ul class="lista-curta" data-popout-sem-par>
+                            @foreach (var x in semPar.Take(Mostrar))
+                            {
+                                <li class="lista-curta__linha lista-curta__linha--2"><span class="lista-curta__texto"><span class="forte">@x.Extrato.Descricao</span><span class="t-12 suave">sem par · @Formato.Data(x.Extrato.Data)</span></span><span class="lista-curta__valor">@Formato.Dinheiro(x.Extrato.Valor)</span></li>
+                            }
+                        </ul>
+                        @if (semPar.Count > Mostrar) {<p class="suave t-12">Mostrando @Mostrar de @semPar.Count.</p>}
+                    }
+                    @PortaDoPopout(Enderecos.SemPar, p.SemPar, "A lista abaixo já mostra as linhas sem par.", p.SemPar == 1 ? "Mostrar na lista a linha sem par" : $"Mostrar na lista as {p.SemPar} sem par")
+                </Detalhe>
             </Indicador>
         </FaixaDeIndicadores>
         <div class="filtros" role="group" aria-label="Situação">
-            <Filtro Texto="A resolver" Contagem="p.Sugeridas + p.SemPar" Ativo='_filtro == "resolver"' OnClick='() => _filtro = "resolver"' />
-            <Filtro Texto="Sugeridas" Contagem="p.Sugeridas" Ativo='_filtro == "sugeridas"' OnClick='() => _filtro = "sugeridas"' />
-            <Filtro Texto="Sem par" Contagem="p.SemPar" Ativo='_filtro == "sem"' OnClick='() => _filtro = "sem"' />
-            <Filtro Texto="Conciliadas" Contagem="p.Conciliadas" Ativo='_filtro == "conciliadas"' OnClick='() => _filtro = "conciliadas"' />
+            <Filtro Texto="A resolver" Contagem="p.Sugeridas + p.SemPar" Ativo="_filtro == Enderecos.AResolver" OnClick="() => Filtrar(Enderecos.AResolver)" data-chip="resolver" />
+            <Filtro Texto="Sugeridas" Contagem="p.Sugeridas" Ativo="_filtro == Enderecos.Sugeridas" OnClick="() => Filtrar(Enderecos.Sugeridas)" data-chip="sugeridas" />
+            <Filtro Texto="Sem par" Contagem="p.SemPar" Ativo="_filtro == Enderecos.SemPar" OnClick="() => Filtrar(Enderecos.SemPar)" data-chip="sem" />
+            <Filtro Texto="Conciliadas" Contagem="p.Conciliadas" Ativo="_filtro == Enderecos.Conciliadas" OnClick="() => Filtrar(Enderecos.Conciliadas)" data-chip="conciliadas" />
             <Busca Rotulo="Descrição ou valor" Id="cc-busca" @bind-Valor="_busca" />
         </div>
         var visiveis = Visiveis(p).ToList();
         <section class="secao" aria-label="Extrato e lançamentos lado a lado">
-            <div class="par-cab" aria-hidden="true"><span>Extrato do banco (como veio)</span><span></span><span>Lançamentos do sistema</span></div>
             @if (visiveis.Count == 0)
             {
-                <EstadoVazio Titulo="Nada neste filtro" Texto="@(_filtro == "resolver" ? "Todas as linhas do extrato têm par. A diferença está explicada." : "Revise o filtro ou a busca.")" />
+                <EstadoVazio Titulo="Nada neste filtro" Texto="@(_filtro == Enderecos.AResolver && _busca.Length == 0 ? "Todas as linhas do extrato têm par. A diferença está explicada." : "Revise o filtro ou a busca.")" />
             }
+            else
+            {
+            <div class="pares-caixa">
+            <div class="par-cab" aria-hidden="true"><span>Extrato do banco (como veio)</span><span></span><span>Lançamentos do sistema</span></div>
             <ul class="pares">
                 @foreach (var par in visiveis)
                 {
@@ -72,7 +114,7 @@
                             {
                                 case EstadoDoPar.Sugerido:
                                     <Selo Texto="Sugerido" Tipo="contorno" />
-                                    <Botao Compacto="true" OnClick="() => ConfirmarAsync(par, false)" data-acao="confirmar">Confirmar</Botao>
+                                    <Botao Tipo="texto" Compacto="true" OnClick="() => ConfirmarAsync(par, false)" data-acao="confirmar">Confirmar</Botao>
                                     break;
                                 case EstadoDoPar.Conciliado:
                                     <Selo Texto="Conciliado" Tipo="sucesso" Mudou="par.Id == _mudou" />
@@ -89,17 +131,19 @@
                                 <div class="par__linha"><span>@l.Descricao</span><Valor Quantia="l.Valor" ComSinal="true" /></div>
                                 <span class="t-12 suave">@l.Apoio</span>
                                 @if (par.Regra is not null) {<span class="t-12 suave">Regra aprendida: @par.Regra</span>}
-                                else if (par.Estado == EstadoDoPar.Sugerido) {<Botao Tipo="texto" Compacto="true" OnClick="() => ConfirmarAsync(par, true)" data-acao="confirmar-aprender">Confirmar e lembrar para as próximas</Botao>}
+                                else if (par.Estado == EstadoDoPar.Sugerido) {<div class="linha g-8"><Botao Tipo="texto" Compacto="true" OnClick="() => ConfirmarAsync(par, true)" data-acao="confirmar-aprender">Confirmar e lembrar para as próximas</Botao></div>}
                             }
                             else
                             {
                                 <span class="t-12 suave">Nenhum lançamento parecido.</span>
-                                <div class="linha g-8 linha--quebra"><Botao Compacto="true" OnClick="() => AbrirLancar(par)" data-acao="lancar-linha">@(par.Extrato.Valor < 0 ? "Lançar como despesa" : "Lançar como receita")</Botao></div>
+                                <div class="linha g-8 linha--quebra"><Botao Tipo="texto" Compacto="true" OnClick="() => AbrirLancar(par)" data-acao="lancar-linha">@(par.Extrato.Valor < 0 ? "Lançar como despesa" : "Lançar como receita")</Botao></div>
                             }
                         </div>
                     </li>
                 }
             </ul>
+            </div>
+            }
         </section>
         break;
 }
@@ -197,6 +241,21 @@
 
 @code {
     [SupplyParameterFromQuery(Name = "acao")] public string? Acao { get; set; }
+    [SupplyParameterFromQuery(Name = "situacao")] public string? SituacaoNaUrl { get; set; }
+
+    private static readonly IReadOnlyList<TermoDaAjuda> Termos =
+    [
+        new("Conciliar", "confirmar que uma linha do extrato do banco e um lançamento do sistema são o mesmo dinheiro."),
+        new("Sugerida", "linha para a qual o sistema achou um lançamento parecido; só vale depois de confirmada."),
+        new("Sem par", "linha do extrato sem lançamento parecido: lance como receita ou despesa para ela ter par."),
+        new("Diferença a explicar", "o saldo do extrato menos o saldo pelo sistema; some quando toda linha tem par."),
+    ];
+
+    // pop-outs dos indicadores: um por vez (o "?" também conta)
+    private const int Mostrar = 5;
+    private AjudaDaTela? _ajuda;
+    private string? _aberto;
+    private string? _enderecoAplicado;
 
     private static readonly IReadOnlyList<Opcao> FormatosDeData = [new("dd/MM/yyyy", "dd/mm/aaaa"), new("dd/MM", "dd/mm (ano do arquivo)"), new("yyyy-MM-dd", "aaaa-mm-dd")];
     private const long TamanhoMaximo = 5 * 1024 * 1024;
@@ -206,7 +265,7 @@
     private Guid? _conta;
     private Guid? _contaDaImportacao;
     private string? _erroDaConta;
-    private string _filtro = "resolver";
+    private string _filtro = Enderecos.AResolver;
     private string _busca = string.Empty;
     private Guid? _mudou;
 
@@ -243,6 +302,39 @@
         if (Acao == "importar") AbrirImportar();
     }
 
+    /// <summary>O filtro vem do endereço quando ele muda por fora (porta de outra tela, Ctrl K, voltar do navegador). Não relê nada.</summary>
+    protected override void OnParametersSet()
+    {
+        if (Nav.Uri == _enderecoAplicado) return;
+        _enderecoAplicado = Nav.Uri;
+        _filtro = Enderecos.FiltroDaConciliacaoEm(SituacaoNaUrl);
+        FecharPopouts();
+    }
+
+    /// <summary>Troca o filtro e o devolve ao endereço (replace: o Voltar sai da tela). "acao=importar" é pedido de uma vez.</summary>
+    private void Filtrar(string filtro)
+    {
+        _filtro = filtro;
+        FecharPopouts();
+        var uri = Nav.GetUriWithQueryParameters(new Dictionary<string, object?> { ["situacao"] = filtro == Enderecos.AResolver ? null : filtro, ["acao"] = null });
+        _enderecoAplicado = uri;
+        if (uri != Nav.Uri) Nav.NavigateTo(uri, replace: true);
+    }
+
+    private void FecharPopouts() => _aberto = null;
+
+    private void Alternar(string qual)
+    {
+        var abrir = _aberto != qual;
+        _aberto = abrir ? qual : null;
+        if (abrir) _ajuda?.Fechar();
+    }
+
+    /// <summary>O pé do pop-out: a porta para a lista filtrada, aqui mesmo; ou a frase de que a lista já mostra aquilo.</summary>
+    private RenderFragment PortaDoPopout(string filtro, int quantas, string ja, string rotulo) => @<text>
+        @if (_filtro == filtro && _busca.Length == 0) {<p class="suave t-12" data-popout-ja>@ja</p>}
+        else if (quantas > 0) {<button type="button" class="link popout__link" @onclick="() => { _busca = string.Empty; Filtrar(filtro); }" data-popout-filtrar>@rotulo</button>}</text>;
+
     private Task CarregarAsync() => _leitura.CarregarAsync(ct => _conta is { } c ? Servico.LerAsync(c, ct) : Task.FromResult<PainelDaConciliacao?>(null), null,
         () => Relogio.Agora, ex => Log.LogError(ex, "Conciliação: leitura falhou"));
 
@@ -250,6 +342,7 @@
     {
         _conta = Guid.TryParse(id, out var g) ? g : null;
         _falhaAoConfirmar = null; _anuncio = null; _abertaNaPagina = null;
+        FecharPopouts();
         return CarregarAsync();
     }
 
@@ -286,7 +379,7 @@
             case Ligacoes.TrilhaDaConciliacao.ConfirmarSugeridas or Ligacoes.TrilhaDaConciliacao.TentarDeNovo:
                 return ConfirmarSugeridasAsync();
             case Ligacoes.TrilhaDaConciliacao.VerSemPar:
-                _filtro = "sem";
+                Filtrar(Enderecos.SemPar);
                 break;
         }
 
@@ -296,9 +389,9 @@
     private IEnumerable<ParDaConciliacao> Visiveis(PainelDaConciliacao p) => p.Pares
         .Where(x => _filtro switch
         {
-            "sugeridas" => x.Estado == EstadoDoPar.Sugerido,
-            "sem" => x.Estado == EstadoDoPar.SemPar,
-            "conciliadas" => x.Estado == EstadoDoPar.Conciliado,
+            Enderecos.Sugeridas => x.Estado == EstadoDoPar.Sugerido,
+            Enderecos.SemPar => x.Estado == EstadoDoPar.SemPar,
+            Enderecos.Conciliadas => x.Estado == EstadoDoPar.Conciliado,
             _ => x.Estado != EstadoDoPar.Conciliado
         })
         .Where(x => _busca.Length == 0 || x.Extrato.Descricao.Contains(_busca, StringComparison.OrdinalIgnoreCase) || Formato.Numero(Math.Abs(x.Extrato.Valor)).Contains(_busca, StringComparison.Ordinal));

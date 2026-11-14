@@ -4,17 +4,25 @@
 @inject IFluxoDeCaixa Servico
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject ILogger<Previsao> Log
-@* Para onde o saldo vai nos próximos 30, 60 e 90 dias, pelos vencimentos em aberto e pelas recorrentes. *@
+@* Previsão de caixa no desenho da v6: título com o "?", faixa de indicadores com fio (cada horizonte abre o detalhe no
+   lugar, com as entradas, as saídas e o menor saldo que a tela já leu), o saldo dia a dia e a tabela por horizonte.
+   Tela de leitura: não tem ação principal; as portas para Contas a pagar e Fluxo são secundárias. A tela só desenha. *@
 
 <PageTitle>Previsão de caixa · CDML</PageTitle>
-<CabecalhoDaPagina Titulo="Previsão de caixa" Serve="Saldo previsto para os próximos 30, 60 e 90 dias, pelos vencimentos em aberto e pelas contas recorrentes.">
-    <Acoes><Botao Href="pagar" Icone="pagar">Ver contas a pagar</Botao><Botao Href="fluxo" Icone="fluxo">Fluxo do mês</Botao></Acoes>
-</CabecalhoDaPagina>
+<header class="painel-cab">
+    <div class="linha g-8">
+        <h1>Previsão de caixa</h1>
+        <AjudaDaTela @ref="_ajuda" Tela="Previsão de caixa" Serve="Mostra para onde o saldo vai nos próximos 30, 60 e 90 dias, pelos vencimentos em aberto e pelas contas recorrentes." Termos="Termos" AoAbrir="() => _aberto = null" />
+    </div>
+    <div class="linha g-8"><Botao Href="pagar" Icone="pagar">Ver contas a pagar</Botao><Botao Href="fluxo" Icone="fluxo">Fluxo do mês</Botao></div>
+</header>
 
 @switch (_previsao.Estado)
 {
     case EstadoDaLeitura.Carregando when _previsao.Dado is null:
-        <p class="so-leitor" role="status">Calculando a previsão…</p><div class="cartao" data-estado="carregando"><Esqueleto Tamanho="grafico" /></div>
+        <p class="so-leitor" role="status">Calculando a previsão…</p>
+        <FaixaDeIndicadores Rotulo="Números da previsão">@foreach (var r in new[] { "Saldo hoje", "Em 30 dias", "Em 60 dias", "Em 90 dias" }) {<Indicador Rotulo="@r"><Esqueleto Tamanho="valor" /></Indicador>}</FaixaDeIndicadores>
+        <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="grafico" /></div>
         break;
     case EstadoDaLeitura.Falha:
         <FalhaAoCarregar Titulo="Falha ao calcular a previsão" OnTentarDeNovo="CarregarAsync" Quando="_previsao.FalhouEm" />
@@ -25,13 +33,25 @@
         {
             <Aviso Tipo="erro"><strong>O saldo fica negativo em @Formato.Data(neg)</strong> se nada mudar. Confira as contas a pagar dessa semana e os recebimentos previstos.</Aviso>
         }
-        <FaixaDeIndicadores>
+        <FaixaDeIndicadores Rotulo="Números da previsão">
             <Indicador Rotulo="Saldo hoje" Indice="0" Apoio="todas as contas"><Valor Quantia="pv.SaldoHoje" /></Indicador>
             @for (var k = 0; k < pv.Horizontes.Count; k++)
             {
                 var h = pv.Horizontes[k];
-                <Indicador Rotulo="@($"Em {h.Dias} dias")" Indice="k + 1" Apoio="@($"menor saldo: {Formato.Dinheiro(h.MenorSaldo)}{(h.DiaDoMenorSaldo is { } d ? $" em {Formato.DataCurta(d)}" : "")}")">
-                    <Valor Quantia="h.SaldoFinal" />
+                var chave = $"h{h.Dias}";
+                <Indicador Rotulo="@($"Em {h.Dias} dias")" Indice="k + 1" Chave="@chave" RotuloDoDetalhe="@($"Previsão para os próximos {h.Dias} dias")" Lado="@(k >= 1 ? "baixo-esq" : "baixo")"
+                           Aberto="@(_aberto == chave)" AoAlternar="@(() => Alternar(chave))" Apoio="@($"menor saldo: {Formato.Dinheiro(h.MenorSaldo)}{(h.DiaDoMenorSaldo is { } d ? $" em {Formato.DataCurta(d)}" : "")}")">
+                    <ChildContent><span class="@(h.SaldoFinal < 0 ? "indicador--vencido" : null)" data-indicador="@chave"><Valor Quantia="h.SaldoFinal" /></span></ChildContent>
+                    <Detalhe>
+                        <p class="popout__titulo">Em @h.Dias dias <span class="popout__total">@Formato.Dinheiro(h.SaldoFinal)</span></p>
+                        <dl class="popout__dados">
+                            <dt>Saldo hoje</dt><dd>@Formato.Dinheiro(pv.SaldoHoje)</dd>
+                            <dt>Entradas previstas</dt><dd>@Formato.Dinheiro(h.Entradas)</dd>
+                            <dt>Saídas previstas</dt><dd>@Formato.Dinheiro(-h.Saidas)</dd>
+                            <dt>Menor saldo@(h.DiaDoMenorSaldo is { } dm ? $", em {Formato.DataCurta(dm)}" : "")</dt><dd>@Formato.Dinheiro(h.MenorSaldo)</dd>
+                        </dl>
+                        <a class="link popout__link" href="@Enderecos.Pagar()" data-porta>Ver as contas a pagar em aberto</a>
+                    </Detalhe>
                 </Indicador>
             }
         </FaixaDeIndicadores>
@@ -47,12 +67,29 @@
                 <td class="num"><Valor Quantia="h.MenorSaldo" /></td><td class="num"><Valor Quantia="h.SaldoFinal" Tamanho="medio" /></td>
             </Linha>
         </TabelaExtrato>
-        <p class="dica">Pelos vencimentos em aberto e pelas contas recorrentes. Recebimento atrasado entra na data em que venceu.</p>
         break;
 }
 
 @code {
     private static readonly IReadOnlyList<(int, string)> RotulosDaPrevisao = [(0, "hoje"), (29, "30 dias"), (59, "60 dias"), (89, "90 dias")];
+    private static readonly IReadOnlyList<TermoDaAjuda> Termos =
+    [
+        new("Saldo previsto", "o saldo de hoje mais o que vence a receber, menos o que vence a pagar e as contas recorrentes."),
+        new("Menor saldo", "o ponto mais baixo do período: é ele que diz se vai faltar dinheiro antes do fim."),
+        new("Recebimento atrasado", "entra na data em que venceu: a previsão não adivinha quando o devedor paga."),
+    ];
+
+    // pop-outs dos horizontes: um por vez (o "?" também conta)
+    private AjudaDaTela? _ajuda;
+    private string? _aberto;
+
+    private void Alternar(string qual)
+    {
+        var abrir = _aberto != qual;
+        _aberto = abrir ? qual : null;
+        if (abrir) _ajuda?.Fechar();
+    }
+
     private readonly Leitura<PrevisaoDeCaixa> _previsao = new();
 
     protected override Task OnInitializedAsync() => CarregarAsync();

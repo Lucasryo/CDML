@@ -1,0 +1,15 @@
+@* "O sistema notou" (v6): UMA frase com o dado mais importante do dia, os números em destaque, em lagoa clara.
+   A frase vem PRONTA da camada de aplicação (RegraDoDestaqueDoDia: regra fixa, escrita e testada). Este componente
+   só desenha. Sem frase, não desenha nada: o bloco some, nunca um palpite. Não é IA e nada aqui sugere que seja. *@
+@if (Trechos is { Count: > 0 })
+{
+    <section class="notou entra" aria-labelledby="@Id" data-notou>
+        <h2 class="notou__rotulo" id="@Id">O sistema notou</h2>
+        <p class="notou__frase">@foreach (var t in Trechos) {if (t.Destaque) {<mark>@t.Texto</mark>} else {@t.Texto}}</p>
+    </section>
+}
+
+@code {
+    [Parameter] public IReadOnlyList<TrechoNotado>? Trechos { get; set; }
+    [Parameter] public string Id { get; set; } = "notou-rotulo";
+}

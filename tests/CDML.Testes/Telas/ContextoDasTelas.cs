@@ -27,9 +27,46 @@ public class ContextoDasTelas : TestContext
         if (previa) Services.AddPreviaDasTelas();
     }
 
-    /// <summary>Espera a leitura assíncrona da tela terminar (a prévia demora um instante, como a rede).</summary>
-    public static void Esperar(IRenderedFragment tela, Func<bool> condicao) => tela.WaitForAssertion(() =>
+    /// <summary>
+    /// Espera a leitura assíncrona da tela terminar (a prévia demora um instante, como a rede) e só volta com a fila do
+    /// renderizador livre. A condição passa DENTRO do redesenho, na linha de execução do renderizador, que ainda está
+    /// terminando o lote (redesenho dos botões, foco, o resto da continuação). Sem a barreira, o teste acorda com a fila
+    /// ocupada: o próximo evento entra na fila em vez de rodar na hora, e a leitura seguinte vê a tela de antes dele
+    /// (ou o evento chega a um manipulador que o redesenho trocou). Em máquina lenta isso acontece; aqui, quase nunca.
+    /// </summary>
+    public static void Esperar(IRenderedFragment tela, Func<bool> condicao)
     {
-        if (!condicao()) throw new TimeoutException("A tela não chegou ao estado esperado.");
-    }, TimeSpan.FromSeconds(5));
+        tela.WaitForAssertion(() =>
+        {
+            if (!condicao()) throw new TimeoutException("A tela não chegou ao estado esperado.");
+        }, TimeSpan.FromSeconds(5));
+        NaFila(tela, () => { });
+    }
+
+    /// <summary>
+    /// Acha o elemento e dispara o evento num passo só, dentro da fila do renderizador (a saída que o bUnit recomenda):
+    /// nenhum redesenho entra entre o achar e o disparar, e o evento não fica esperando atrás de um redesenho em curso.
+    /// Quando volta, o efeito SÍNCRONO do manipulador já está na tela; o que depende de serviço ainda pede Esperar.
+    /// É para evento disparado com leitura da tela em andamento (a contagem do menu, uma lista que recarrega).
+    /// </summary>
+    public static void NaFila(IRenderedFragment tela, Action acao)
+    {
+        ArgumentNullException.ThrowIfNull(tela);
+        tela.InvokeAsync(acao).GetAwaiter().GetResult();
+    }
+
+    /// <summary>
+    /// Escolhe uma opção num chip da frase (MenuDeChip): abre, espera a opção existir, clica e espera o menu fechar.
+    /// O menu só fecha depois de a tela terminar o que a escolha dispara (preencher pelo cadastro, gravar, conferir):
+    /// quem chama já encontra o resultado. O manipulador de cada opção é recriado a cada redesenho, por isso o clique
+    /// acha e dispara dentro da fila. Não serve para a opção que mantém o menu aberto ("escolher data…").
+    /// </summary>
+    public static void EscolherNoChip(IRenderedFragment tela, string id, string rotulo)
+    {
+        ArgumentNullException.ThrowIfNull(tela);
+        NaFila(tela, () => tela.Find($"#{id}").Click());
+        Esperar(tela, () => tela.FindAll($"[id^={id}-op-]").Any(o => o.TextContent.Contains(rotulo, StringComparison.Ordinal)));
+        NaFila(tela, () => tela.FindAll($"[id^={id}-op-]").First(o => o.TextContent.Contains(rotulo, StringComparison.Ordinal)).Click());
+        Esperar(tela, () => tela.FindAll($"[id^={id}-op-]").Count == 0);
+    }
 }

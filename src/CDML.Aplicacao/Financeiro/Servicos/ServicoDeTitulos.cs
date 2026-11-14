@@ -147,6 +147,11 @@ public sealed class ServicoDeTitulos(IDadosDoFinanceiro dados, IUsuarioAtual usu
         ExecutarAsync(PermissoesDoFinanceiro.Estornar, async () =>
         {
             var t = await ObterAsync(Dados.Consultar<Titulo>().Where(x => x.Id == tituloId), "Conta não encontrada.", null, ct).ConfigureAwait(false);
+            if (await ServicoDeRepasses.EhContaDeRepasseVigenteAsync(Dados, t.Id, ct).ConfigureAwait(false))
+            {
+                throw new RegraVioladaException("Esta conta nasceu do fechamento de um repasse: estorne o fechamento em Repasses, e a conta é cancelada junto.", "titulo");
+            }
+
             await ConferirPeriodoAsync(t.Competencia, "competencia", ct).ConfigureAwait(false);
             t.Cancelar(motivo, Autor, Agora);
             Auditar("titulo.cancelado", nameof(Titulo), t.Id, $"Conta cancelada: {t.Descricao}, {Moeda(t.ValorTotal)}", motivo);

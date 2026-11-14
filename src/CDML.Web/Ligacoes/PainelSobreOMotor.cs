@@ -1,5 +1,6 @@
 using CDML.Aplicacao.Financeiro;
 using CDML.Web.Contratos;
+using CDML.Web.Telas;
 using CDML.Web.Moldura;
 using T = CDML.Web.Contratos;
 
@@ -33,23 +34,27 @@ public sealed class PainelSobreOMotor(IConsultasDoFinanceiro consultas) : IPaine
                 : p.ProximoPasso is null ? null : new ProximoPasso(p.ProximoPasso, null, null, null),
             p.Pendencias.Select(Pendencia).ToList(),
             new(p.EntradasNoMes, p.EntradasPrevistasNoMes, previstoAteHoje, realizado, previsto, p.EntradasNoMes, p.SaidasNoMes, p.ResultadoDeCaixaNoMes),
-            p.AReceberDeConvenios.Select(c => new AReceberPorOrigem(c.Nome, c.Valor, c.TemVencido)).ToList());
+            p.AReceberDeConvenios.Select(c => new AReceberPorOrigem(c.Nome, c.Valor, c.TemVencido)).ToList(),
+            Notou(p.Destaque));
     }
 
     /// <summary>O tipo da pendência (chave do motor) diz o tom do selo e a tela que resolve.</summary>
     internal static T.Pendencia Pendencia(CDML.Aplicacao.Financeiro.Pendencia p)
     {
         var (tom, endereco) = Destino(p.Tipo);
-        return new(tom, p.Etiqueta, p.Frase, p.Valor, p.Acao, endereco);
+        return new(tom, p.Etiqueta, p.Frase, p.Valor, p.Acao, endereco, p.Quantidade, p.Titulo, p.Apoio);
     }
 
+    /// <summary>A frase do dia do motor, na forma da tela. Sem frase, nulo: o bloco não aparece.</summary>
+    internal static IReadOnlyList<TrechoNotado>? Notou(DestaqueDoDia? d) => d?.Trechos.Select(t => new TrechoNotado(t.Texto, t.Destaque)).ToList();
+
     /// <summary>Chave estável do motor (TiposDePendencia) → tom do selo e tela que resolve. Vale para pendência e próximo passo.</summary>
-    internal static (string Tom, string Endereco) Destino(string tipo)
+    public static (string Tom, string Endereco) Destino(string tipo)
         => tipo switch
         {
-            "receber-vencidas" => ("erro", "receber"),
-            "pagar-vencidas" => ("erro", "pagar"),
-            "aprovar" => ("atencao", "pagar?situacao=aprovacao"),
+            "receber-vencidas" => ("erro", Enderecos.Receber(SituacaoDoTitulo.Vencido)),
+            "pagar-vencidas" => ("erro", Enderecos.Pagar(SituacaoDaConta.Vencida)),
+            "aprovar" => ("atencao", Enderecos.Pagar(SituacaoDaConta.AguardandoAprovacao)),
             "conciliar" => ("info", "conciliacao"),
             "caixa-aberto" => ("atencao", "caixa"),
             "fechar-mes" => ("atencao", "fechamento"),

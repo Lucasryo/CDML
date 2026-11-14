@@ -1,6 +1,7 @@
 using System.Text;
 using CDML.Aplicacao.Portas;
 using CDML.Web.Contratos;
+using CDML.Web.Telas;
 using CDML.Web.Design;
 
 namespace CDML.Web.Previa;
@@ -113,7 +114,7 @@ public sealed class FechamentoDaPrevia(BancoDaPrevia b) : IFechamentoDoMes
                 new("Contas pagas com categoria", true, null, null),
                 new("Recebimentos com conta de destino", true, null, null),
                 new("Contas aguardando aprovação resolvidas", !b.Contas.Any(c => c.Situacao == SituacaoDaConta.AguardandoAprovacao),
-                    b.Contas.Any(c => c.Situacao == SituacaoDaConta.AguardandoAprovacao) ? "1 conta aguardando aprovação" : null, "pagar"),
+                    b.Contas.Any(c => c.Situacao == SituacaoDaConta.AguardandoAprovacao) ? "1 conta aguardando aprovação" : null, Enderecos.Pagar(SituacaoDaConta.AguardandoAprovacao)),
             ];
             return new(ano, mes, fechado ? EstadoDoMes.Fechado : EstadoDoMes.Aberto, itens, fechado ? BancoDaPrevia.Usuaria : null, fechado ? b.Agora : null, Pacote);
         }

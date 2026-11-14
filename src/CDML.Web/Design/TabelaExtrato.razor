@@ -1,14 +1,17 @@
 @* A tabela no padrão extrato: barra de ferramentas (busca com /, filtros em pílula), linhas clicáveis, j/k mudam a
-   linha, Enter abre a ação da linha, painel de detalhe à direita e um rodapé com o total que fecha com as linhas.
+   linha, Enter abre a ação da linha, painel de detalhe e um rodapé com o total que fecha com as linhas.
+   O painel de detalhe fica à direita ou, com DetalheNaLinha, abre no lugar, logo abaixo da linha escolhida (a tabela
+   de dinheiro mantém todas as colunas de 1024 px para cima; clicar de novo na linha fecha).
+   Com Flutua, a caixa não corta o que flutua (pop-out que nasce da linha); a tabela então precisa caber sem rolagem.
    A tela só entrega itens, cabeçalho, células e o total: a soma e a regra vêm da camada de aplicação. *@
 @typeparam TItem
 @implements IAsyncDisposable
 @inject IJSRuntime JS
 
 @Ferramentas
-<div class="@(Detalhe is not null ? "grade grade--lado" : "")">
-    <div class="tabela-caixa">
-        <div class="tabela-rolagem">
+<div class="@(AoLado ? "grade grade--lado" : null)">
+    <div class="@(Flutua ? "tabela-caixa tabela-caixa--popout" : "tabela-caixa")">
+        <div class="@(Flutua ? null : "tabela-rolagem")">
             <table class="tabela@(Compacta ? " tabela--compacta" : "")">
                 <caption class="so-leitor">@Legenda</caption>
                 <thead><tr>@Cabecalho</tr></thead>
@@ -17,8 +20,12 @@
                     {
                         var selecionado = Selecionado is not null && Equals(Chave(item), Chave(Selecionado));
                         <tr class="@(Detalhe is not null || OnAbrir.HasDelegate ? "clicavel" : null)" tabindex="@(Detalhe is not null ? "0" : null)"
-                            aria-selected="@(Detalhe is not null ? (selecionado ? "true" : "false") : null)" data-linha="@Chave(item)" @key="Chave(item)"
+                            aria-selected="@(Detalhe is not null ? (selecionado ? "true" : "false") : null)" data-linha="@Chave(item)" data-chave="@Chave(item)" @key="Chave(item)"
                             @onclick="() => SelecionarAsync(item)">@Linha(item)</tr>
+                        @if (selecionado && Detalhe is not null && DetalheNaLinha)
+                        {
+                            <tr class="tabela__detalhe" data-detalhe="@Chave(item)" @key="@($"detalhe-{Chave(item)}")"><td colspan="@Colunas"><div class="detalhe-na-linha" role="region" aria-label="@RotuloDoDetalhe">@Detalhe(item)</div></td></tr>
+                        }
                     }
                 </tbody>
                 @if (Total is not null) {<tfoot><tr>@Total</tr></tfoot>}
@@ -40,10 +47,10 @@
             </div>
         }
     </div>
-    @if (Detalhe is not null)
+    @if (AoLado)
     {
         <aside class="detalhe" aria-label="@RotuloDoDetalhe" data-carregou="@(_carregou ? "" : null)" @key="Selecionado is null ? null : Chave(Selecionado)">
-            @if (Selecionado is not null) {@Detalhe(Selecionado)}
+            @if (Selecionado is not null) {@Detalhe!(Selecionado)}
             else
             {
                 <div class="detalhe__vazio"><Icone Nome="calendario" Classe="icone--24" /><strong>Nenhuma linha selecionada</strong>
@@ -69,11 +76,18 @@
     [Parameter] public EventCallback<TItem> OnAbrir { get; set; }
     [Parameter] public int TamanhoDaPagina { get; set; } = 25;
     [Parameter] public bool Compacta { get; set; }
+    /// <summary>O detalhe abre no lugar, numa linha logo abaixo da escolhida, em vez do painel à direita. Pede <see cref="Colunas"/>.</summary>
+    [Parameter] public bool DetalheNaLinha { get; set; }
+    /// <summary>Quantas colunas a tabela tem (a linha do detalhe atravessa todas).</summary>
+    [Parameter] public int Colunas { get; set; } = 1;
+    /// <summary>Há pop-out que nasce da linha: a caixa não corta o que flutua (e não rola de lado).</summary>
+    [Parameter] public bool Flutua { get; set; }
 
     private int _pagina;
     private bool _carregou;
     private DotNetObjectReference<TabelaExtrato<TItem>>? _ref;
 
+    private bool AoLado => Detalhe is not null && !DetalheNaLinha;
     private int Paginas => (Itens.Count + TamanhoDaPagina - 1) / TamanhoDaPagina;
     private IEnumerable<TItem> PaginaAtual => Itens.Skip(_pagina * TamanhoDaPagina).Take(TamanhoDaPagina);
 
@@ -100,6 +114,18 @@
             if (OnAbrir.HasDelegate) await OnAbrir.InvokeAsync(item);
             return;
         }
+        // No lugar, clicar de novo na linha escolhida fecha o detalhe.
+        if (DetalheNaLinha && Selecionado is not null && Equals(Chave(item), Chave(Selecionado)))
+        {
+            Selecionado = default;
+            await SelecionadoChanged.InvokeAsync(default);
+            return;
+        }
+        await EscolherAsync(item);
+    }
+
+    private async Task EscolherAsync(TItem item)
+    {
         _carregou = true;
         Selecionado = item;
         await SelecionadoChanged.InvokeAsync(item);
@@ -114,13 +140,24 @@
         var atual = Selecionado is null ? -1 : lista.FindIndex(i => Equals(Chave(i), Chave(Selecionado)));
         var novo = Math.Clamp(atual + passo, 0, lista.Count - 1);
         _pagina = novo / TamanhoDaPagina;
-        await InvokeAsync(() => SelecionarAsync(lista[novo]));
+        if (novo != atual) await InvokeAsync(() => EscolherAsync(lista[novo]));
         StateHasChanged();
     }
 
     /// <summary>Enter (cdml.js): abre a ação principal da linha selecionada.</summary>
     [JSInvokable]
     public Task Abrir() => Selecionado is not null && OnAbrir.HasDelegate ? InvokeAsync(() => OnAbrir.InvokeAsync(Selecionado)) : Task.CompletedTask;
+
+    /// <summary>Enter com o foco numa linha (cdml.js): a ação principal DAQUELA linha, que passa a ser a escolhida.</summary>
+    [JSInvokable]
+    public Task AbrirLinha(string chave) => InvokeAsync(async () =>
+    {
+        var item = Itens.FirstOrDefault(i => string.Equals(Chave(i)?.ToString(), chave, StringComparison.Ordinal));
+        if (item is null) return;
+        if (Detalhe is not null && (Selecionado is null || !Equals(Chave(item), Chave(Selecionado)))) await EscolherAsync(item);
+        if (OnAbrir.HasDelegate) await OnAbrir.InvokeAsync(item);
+        StateHasChanged();
+    });
 
     public async ValueTask DisposeAsync()
     {

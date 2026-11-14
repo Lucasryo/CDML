@@ -7,17 +7,27 @@
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject Notificacoes Notificacoes
 @inject ILogger<Recorrentes> Log
-@* Contas que se repetem (aluguel, internet, honorários): cadastradas uma vez, lançadas sozinhas a cada período, em aberto. *@
+@* Contas recorrentes no desenho da v6: título com o "?", faixa de indicadores com fio, filtros de situação com contagem
+   e a lista em tabela com fio. Cadastradas uma vez, lançadas sozinhas a cada período, em aberto. UMA ação principal:
+   nova conta recorrente; pausar e reativar são botões de texto na linha. A tela só desenha. *@
 
 <PageTitle>Contas recorrentes · CDML</PageTitle>
-<CabecalhoDaPagina Titulo="Contas recorrentes" Serve="Despesas que se repetem. Cada uma é lançada sozinha no período, em aberto, para conferência e pagamento.">
-    <Acoes>@if (Usuario.Pode(P.Lancar)) {<Botao Tipo="principal" Icone="mais" OnClick="AbrirRecorrenteAsync" data-acao="nova-recorrente">Nova conta recorrente</Botao>}</Acoes>
-</CabecalhoDaPagina>
+<header class="painel-cab">
+    <div class="linha g-8">
+        <h1>Contas recorrentes</h1>
+        <AjudaDaTela Tela="Contas recorrentes" Serve="Guarda as despesas que se repetem: cada uma é lançada sozinha no período, em aberto, para conferência e pagamento." Termos="Termos" />
+    </div>
+    <div class="linha g-8">
+        @if (Usuario.Pode(P.Lancar)) {<Botao Tipo="@(_recorrentes.Estado == EstadoDaLeitura.Vazio ? "secundario" : "principal")" Icone="mais" OnClick="AbrirRecorrenteAsync" data-acao="nova-recorrente">Nova conta recorrente</Botao>}
+    </div>
+</header>
 
 @switch (_recorrentes.Estado)
 {
-    case EstadoDaLeitura.Carregando:
-        <p class="so-leitor" role="status">Carregando as contas recorrentes…</p><div class="cartao"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+    case EstadoDaLeitura.Carregando when _recorrentes.Dado is null:
+        <p class="so-leitor" role="status">Carregando as contas recorrentes…</p>
+        <FaixaDeIndicadores Colunas="3" Rotulo="Números das contas recorrentes">@foreach (var r in new[] { "Por mês, das ativas", "Ativas", "Próximo lançamento" }) {<Indicador Rotulo="@r"><Esqueleto Tamanho="valor" /></Indicador>}</FaixaDeIndicadores>
+        <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
         break;
     case EstadoDaLeitura.Falha:
         <FalhaAoCarregar Titulo="Falha ao carregar as contas recorrentes" Texto="A lista não foi carregada. Nenhuma conta foi alterada." OnTentarDeNovo="CarregarRecorrentesAsync" Quando="_recorrentes.FalhouEm" />
@@ -28,18 +38,37 @@
         </EstadoVazio>
         break;
     default:
-        <TabelaExtrato TItem="ContaRecorrente" Itens="_recorrentes.Dado!" Chave="r => r.Id" Legenda="Contas recorrentes">
+        var todas = _recorrentes.Dado!;
+        var ativas = todas.Where(r => r.Ativa).ToList();
+        var proxima = ativas.OrderBy(r => r.ProximoLancamento).FirstOrDefault();
+        var visiveis = _filtro switch { "ativas" => ativas, "pausadas" => todas.Where(r => !r.Ativa).ToList(), _ => todas };
+        <FaixaDeIndicadores Colunas="3" Rotulo="Números das contas recorrentes">
+            <Indicador Rotulo="Por mês, das ativas" Indice="0" Apoio="só as que repetem todo mês"><span data-indicador="por-mes"><Valor Quantia="ativas.Where(r => r.Frequencia == FrequenciaDaRecorrencia.Mensal).Sum(r => r.Valor)" Contar="true" /></span></Indicador>
+            <Indicador Rotulo="Ativas" Indice="1" Apoio="@Formato.Quantos(todas.Count - ativas.Count, "pausada", "pausadas")"><span class="num" data-indicador="ativas">@ativas.Count</span></Indicador>
+            <Indicador Rotulo="Próximo lançamento" Indice="2" Apoio="@(proxima is null ? "nenhuma conta ativa" : $"{proxima.Credor} · {Formato.Dinheiro(proxima.Valor)}")"><span class="num" data-indicador="proximo">@(proxima is null ? "–" : Formato.DataCurta(proxima.ProximoLancamento))</span></Indicador>
+        </FaixaDeIndicadores>
+        <div class="filtros" role="group" aria-label="Situação">
+            <Filtro Texto="Todas" Contagem="todas.Count" Ativo='_filtro == "todas"' OnClick='() => _filtro = "todas"' data-chip="todas" />
+            <Filtro Texto="Ativas" Contagem="ativas.Count" Ativo='_filtro == "ativas"' OnClick='() => _filtro = "ativas"' data-chip="ativas" />
+            <Filtro Texto="Pausadas" Contagem="todas.Count - ativas.Count" Ativo='_filtro == "pausadas"' OnClick='() => _filtro = "pausadas"' data-chip="pausadas" />
+        </div>
+        @if (visiveis.Count == 0)
+        {
+            <EstadoVazio Titulo="@(_filtro == "pausadas" ? "Nenhuma conta pausada" : "Nenhuma conta ativa")" Texto="Troque o filtro para ver as demais."><Acoes><Botao OnClick='() => _filtro = "todas"'>Ver todas</Botao></Acoes></EstadoVazio>
+            break;
+        }
+        <TabelaExtrato TItem="ContaRecorrente" Itens="visiveis" Chave="r => r.Id" Legenda="Contas recorrentes">
             <Cabecalho><th scope="col">Credor</th><th scope="col" class="col-larga">Categoria</th><th scope="col">Vencimento</th><th scope="col">Próximo lançamento</th><th scope="col">Situação</th><th scope="col" class="num">Valor</th><th scope="col" class="col-acao"><span class="so-leitor">Ações</span></th></Cabecalho>
             <Linha Context="r">
-                <td><Celula Sub="@r.Descricao">@r.Credor</Celula></td>
+                <td><Celula Sub="@r.Descricao"><span class="forte">@r.Credor</span></Celula></td>
                 <td class="col-larga">@r.Categoria</td>
                 <td>@(r.Frequencia switch { FrequenciaDaRecorrencia.Mensal => "todo dia", FrequenciaDaRecorrencia.Trimestral => "a cada 3 meses, dia", _ => "todo ano, dia" }) <span class="num">@r.DiaDoVencimento</span></td>
                 <td class="num">@(r.Ativa ? Formato.Data(r.ProximoLancamento) : "–")</td>
                 <td><Selo Texto="@(r.Ativa ? "Ativa" : "Pausada")" Tipo="@(r.Ativa ? "sucesso" : "")" /></td>
                 <td class="num"><Valor Quantia="-r.Valor" /></td>
-                <td class="col-acao">@if (Usuario.Pode(P.Lancar)) {<Botao Tipo="texto" Compacto="true" OnClick="() => PausarAsync(r)">@(r.Ativa ? "Pausar" : "Reativar")</Botao>}</td>
+                <td class="col-acao">@if (Usuario.Pode(P.Lancar)) {<Botao Tipo="texto" Compacto="true" OnClick="() => PausarAsync(r)" data-acao="pausar">@(r.Ativa ? "Pausar" : "Reativar")</Botao>}</td>
             </Linha>
-            <Total><td colspan="5">Por mês, das ativas</td><td class="num"><Valor Quantia="-_recorrentes.Dado!.Where(r => r.Ativa && r.Frequencia == FrequenciaDaRecorrencia.Mensal).Sum(r => r.Valor)" Tamanho="medio" /></td><td></td></Total>
+            <Total><td>Por mês, das ativas@(_filtro == "pausadas" ? " (nenhuma nesta lista)" : "")</td><td class="col-larga"></td><td colspan="3"></td><td class="num"><Valor Quantia="-visiveis.Where(r => r.Ativa && r.Frequencia == FrequenciaDaRecorrencia.Mensal).Sum(r => r.Valor)" Tamanho="medio" /></td><td></td></Total>
         </TabelaExtrato>
         break;
 }
@@ -68,6 +97,14 @@
 
     private static readonly IReadOnlyList<Opcao> Frequencias = [new(nameof(FrequenciaDaRecorrencia.Mensal), "Todo mês"), new(nameof(FrequenciaDaRecorrencia.Trimestral), "A cada 3 meses"), new(nameof(FrequenciaDaRecorrencia.Anual), "Todo ano")];
 
+    private static readonly IReadOnlyList<TermoDaAjuda> Termos =
+    [
+        new("Recorrente", "despesa que se repete (aluguel, internet, honorários): cadastrada uma vez, lançada sozinha em cada período."),
+        new("Próximo lançamento", "o dia em que o sistema lança a conta do período em Contas a pagar, em aberto."),
+        new("Pausada", "não gera lançamento novo até ser reativada; o que já foi lançado continua em Contas a pagar."),
+    ];
+
+    private string _filtro = "todas";
     private readonly Leitura<IReadOnlyList<ContaRecorrente>> _recorrentes = new();
     private List<Opcao> _credores = [], _categorias = [];
     private bool _recorrente;

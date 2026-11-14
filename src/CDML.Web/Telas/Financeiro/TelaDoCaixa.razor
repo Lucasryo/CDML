@@ -5,11 +5,18 @@
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject Notificacoes Notificacoes
 @inject ILogger<TelaDoCaixa> Log
-@* O caixa da recepção no dia: abrir com o que há na gaveta, suprimento, sangria e fechar contando. *@
+@* O caixa da recepção no desenho da v6: título com o "?" e o dia, faixa de indicadores com fio (o dinheiro esperado,
+   o Pix e o cartão abrem o detalhe no lugar, com os movimentos que somam o número), os movimentos em tabela com fio e
+   UMA ação principal: abrir o caixa ou, aberto, fechar contando. Suprimento e sangria são secundárias. A tela só desenha. *@
 
 <PageTitle>Caixa do dia · CDML</PageTitle>
-<CabecalhoDaPagina Titulo="Caixa do dia" Serve="@Subtitulo">
-    <Acoes>
+<header class="painel-cab">
+    <div class="linha g-8">
+        <h1>Caixa do dia</h1>
+        <AjudaDaTela @ref="_ajuda" Tela="Caixa do dia" Serve="Acompanha o dinheiro, o Pix e o cartão recebidos na recepção no dia: abrir com o que há na gaveta, movimentar e fechar contando." Termos="Termos" AoAbrir="FecharPopouts" />
+        <span class="suave num" data-dia-do-caixa>@Formato.Data(Relogio.Hoje)</span>
+    </div>
+    <div class="linha g-8">
         @if (_leitura.Dado is { Estado: EstadoDoCaixa.Aberto })
         {
             <Botao Icone="mais" OnClick='() => AbrirMovimento("suprimento")' data-acao="suprimento">Suprimento</Botao>
@@ -18,16 +25,18 @@
         }
         else if (_leitura.Dado is { Estado: EstadoDoCaixa.NaoAberto })
         {
-            <Botao Tipo="principal" Icone="dinheiro" OnClick="() => _abrir = true" data-acao="abrir">Abrir o caixa</Botao>
+            @* A ação principal desta vista é a do estado vazio, logo abaixo: aqui fica o atalho, em contorno. *@
+            <Botao Icone="dinheiro" OnClick="() => _abrir = true" data-acao="abrir">Abrir o caixa</Botao>
         }
-    </Acoes>
-</CabecalhoDaPagina>
+    </div>
+</header>
 
 @switch (_leitura.Estado)
 {
     case EstadoDaLeitura.Carregando when _leitura.Dado is null:
         <p class="so-leitor" role="status">Carregando o caixa…</p>
-        <FaixaDeIndicadores Colunas="3">@foreach (var r in new[] { "Saldo inicial", "Esperado em dinheiro", "Recebido no dia" }) {<Indicador Rotulo="@r"><Esqueleto Tamanho="valor" /></Indicador>}</FaixaDeIndicadores>
+        <FaixaDeIndicadores Rotulo="Números do caixa">@foreach (var r in new[] { "Esperado na gaveta", "Pix", "Cartão", "Aberto desde" }) {<Indicador Rotulo="@r"><Esqueleto Tamanho="valor" /></Indicador>}</FaixaDeIndicadores>
+        <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
         break;
     case EstadoDaLeitura.Falha:
         <FalhaAoCarregar Titulo="Falha ao carregar o caixa" Texto="O caixa não foi lido. Nenhum movimento foi alterado." OnTentarDeNovo="CarregarAsync" Quando="_leitura.FalhouEm" />
@@ -43,12 +52,22 @@
         }
         var pix = c.PorForma.Where(f => f.Forma == FormaDePagamento.Pix).Sum(f => f.Valor);
         var cartao = c.PorForma.Where(f => f.Forma is FormaDePagamento.CartaoDeDebito or FormaDePagamento.CartaoDeCredito).Sum(f => f.Valor);
-        <FaixaDeIndicadores>
-            <Indicador Rotulo="Dinheiro esperado na gaveta" Indice="0" Apoio="@($"troco {Formato.Numero(c.SaldoInicial)} + entradas − saídas em dinheiro")"><Valor Quantia="c.EsperadoEmDinheiro" Contar="true" /></Indicador>
+        <FaixaDeIndicadores Rotulo="Números do caixa">
+            <Indicador Rotulo="Esperado na gaveta" Indice="0" Chave="gaveta" RotuloDoDetalhe="Movimentos em dinheiro" Aberto="@(_aberto == "gaveta")" AoAlternar="@(() => Alternar("gaveta"))"
+                       Apoio="@($"troco {Formato.Numero(c.SaldoInicial)} + entradas − saídas em dinheiro")">
+                <ChildContent><span data-indicador="gaveta"><Valor Quantia="c.EsperadoEmDinheiro" Contar="true" /></span></ChildContent>
+                <Detalhe>@MovimentosNoPopout("Esperado na gaveta", c.EsperadoEmDinheiro, c.Movimentos.Where(EmDinheiro).ToList(), c.SaldoInicial)</Detalhe>
+            </Indicador>
             @if (c.PorForma.Count > 0)
             {
-                <Indicador Rotulo="Pix" Indice="1" Apoio="conferir pelo extrato"><Valor Quantia="pix" /></Indicador>
-                <Indicador Rotulo="Cartão" Indice="2" Apoio="conferir pela maquininha"><Valor Quantia="cartao" /></Indicador>
+                <Indicador Rotulo="Pix" Indice="1" Chave="pix" RotuloDoDetalhe="Recebimentos por Pix" Aberto="@(_aberto == "pix")" AoAlternar="@(() => Alternar("pix"))" Apoio="conferir pelo extrato">
+                    <ChildContent><span data-indicador="pix"><Valor Quantia="pix" /></span></ChildContent>
+                    <Detalhe>@MovimentosNoPopout("Pix", pix, c.Movimentos.Where(m => m.Forma == FormaDePagamento.Pix).ToList(), null)</Detalhe>
+                </Indicador>
+                <Indicador Rotulo="Cartão" Indice="2" Chave="cartao" RotuloDoDetalhe="Recebimentos por cartão" Aberto="@(_aberto == "cartao")" AoAlternar="@(() => Alternar("cartao"))" Apoio="conferir pela maquininha">
+                    <ChildContent><span data-indicador="cartao"><Valor Quantia="cartao" /></span></ChildContent>
+                    <Detalhe>@MovimentosNoPopout("Cartão", cartao, c.Movimentos.Where(m => m.Forma is FormaDePagamento.CartaoDeDebito or FormaDePagamento.CartaoDeCredito).ToList(), null)</Detalhe>
+                </Indicador>
             }
             else
             {
@@ -63,12 +82,17 @@
                 <strong>Caixa fechado.</strong> Contado @Formato.Dinheiro(c.ContadoNoFechamento ?? 0)@(c.Diferenca is { } d && d != 0 ? $"; diferença de {Formato.Dinheiro(d)}. Motivo: {c.Justificativa}" : ", igual ao esperado.")
             </Aviso>
         }
+        @if (c.Movimentos.Count == 0)
+        {
+            <EstadoVazio Titulo="Nenhum movimento ainda" Texto="Os recebimentos da recepção, os suprimentos e as sangrias do dia aparecem aqui." />
+            break;
+        }
         <TabelaExtrato TItem="MovimentoDeCaixa" Itens="c.Movimentos" Chave="m => m.Quando.Ticks + m.Descricao" Legenda="Movimentos do caixa no dia" TamanhoDaPagina="50">
             <Cabecalho><th scope="col" class="num">Hora</th><th scope="col">Movimento</th><th scope="col">Forma</th><th scope="col" class="col-media">Quem</th><th scope="col" class="num">Entrada</th><th scope="col" class="num">Saída</th></Cabecalho>
             <Linha Context="m">
                 <td class="num">@Formato.Hora(m.Quando)</td>
                 <td><Celula Sub="@Rotulos.De(m.Tipo)">@m.Descricao</Celula></td>
-                <td>@(m.Forma is { } f ? Rotulos.De(f) : m.Tipo is TipoDeMovimentoDeCaixa.Suprimento or TipoDeMovimentoDeCaixa.Sangria ? "Dinheiro" : "–")</td>
+                <td>@FormaDe(m)</td>
                 <td class="col-media">@m.Quem</td>
                 <td class="num">@if (m.Valor > 0) {<Valor Quantia="m.Valor" />} else {<span class="suave">–</span>}</td>
                 <td class="num">@if (m.Valor < 0) {<Valor Quantia="m.Valor" />} else {<span class="suave">–</span>}</td>
@@ -144,9 +168,48 @@
 
     private readonly Leitura<CaixaDoDia> _leitura = new();
 
-    private string Subtitulo => _leitura.Dado is { AbertoEm: { } a, AbertoPor: { } quem } c
-        ? $"Caixa da recepção · aberto hoje às {Formato.Hora(a)} por {quem} com {Formato.Dinheiro(c.SaldoInicial)} de troco."
-        : $"Dinheiro, Pix e cartão recebidos na recepção em {Formato.Data(Relogio.Hoje)}. O fechamento compara o contado com o esperado.";
+    private static readonly IReadOnlyList<TermoDaAjuda> Termos =
+    [
+        new("Suprimento", "dinheiro que entra na gaveta sem ser recebimento, como o troco trazido do banco."),
+        new("Sangria", "dinheiro que sai da gaveta sem ser pagamento, como o depósito no banco."),
+        new("Esperado na gaveta", "o troco da abertura mais as entradas, menos as saídas em dinheiro; o fechamento compara com o contado."),
+    ];
+
+    // pop-outs dos indicadores: um por vez (o "?" também conta)
+    private const int Mostrar = 5;
+    private AjudaDaTela? _ajuda;
+    private string? _aberto;
+
+    private void FecharPopouts() => _aberto = null;
+
+    private void Alternar(string qual)
+    {
+        var abrir = _aberto != qual;
+        _aberto = abrir ? qual : null;
+        if (abrir) _ajuda?.Fechar();
+    }
+
+    private static string FormaDe(MovimentoDeCaixa m) => m.Forma is { } f ? Rotulos.De(f) : m.Tipo is TipoDeMovimentoDeCaixa.Suprimento or TipoDeMovimentoDeCaixa.Sangria ? "Dinheiro" : "–";
+
+    /// <summary>Movimento que mexe na gaveta: recebido ou pago em dinheiro, suprimento e sangria.</summary>
+    private static bool EmDinheiro(MovimentoDeCaixa m) => m.Forma == FormaDePagamento.Dinheiro || (m.Forma is null && m.Tipo is TipoDeMovimentoDeCaixa.Suprimento or TipoDeMovimentoDeCaixa.Sangria);
+
+    /// <summary>O miolo do pop-out: o total do indicador e os movimentos do dia que a tela já leu (os mais recentes primeiro). Só leitura.</summary>
+    private RenderFragment MovimentosNoPopout(string titulo, decimal total, IReadOnlyList<MovimentoDeCaixa> movimentos, decimal? troco) => @<text>
+        <p class="popout__titulo">@titulo <span class="popout__total">@Formato.Dinheiro(total)</span></p>
+        @if (troco is { } t) {<dl class="popout__dados"><dt>Troco na abertura</dt><dd>@Formato.Dinheiro(t)</dd></dl>}
+        @if (movimentos.Count == 0) {<p class="suave t-12" data-popout-vazio>Nenhum movimento no dia.</p>}
+        else
+        {
+            <ul class="lista-curta">
+                @foreach (var m in movimentos.OrderByDescending(m => m.Quando).Take(Mostrar))
+                {
+                    <li class="lista-curta__linha lista-curta__linha--2"><span class="lista-curta__texto"><span class="forte">@m.Descricao</span><span class="t-12 suave">@Formato.Hora(m.Quando) · @Rotulos.De(m.Tipo)</span></span><span class="lista-curta__valor">@Formato.Dinheiro(m.Valor)</span></li>
+                }
+            </ul>
+            @if (movimentos.Count > Mostrar) {<p class="suave t-12">Mostrando os @Mostrar mais recentes de @movimentos.Count. Todos estão na tabela abaixo.</p>}
+        }</text>;
+
     private bool _abrir, _fechar;
     private string? _movimento;
     private decimal? _valor;

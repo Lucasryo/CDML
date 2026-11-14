@@ -4,39 +4,55 @@
 @inject IJSRuntime JS
 @inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
 @inject IServiceProvider Servicos
-@* A moldura: menu lateral, topo (Ctrl K, tema, usuário, sair por POST com antiforgery), conteúdo, diálogos e notificações. *@
+@* A moldura (design system v6): trilho de módulos, painel do módulo aberto, topo (Ctrl K, tema, usuário, sair por POST com antiforgery), conteúdo, diálogos e notificações. *@
 
 <a class="so-leitor" href="#conteudo">Pular para o conteúdo</a>
 <div class="app">
-    <nav class="nav" aria-label="Menu principal">
-        <a class="nav__marca" href="" aria-label="Centro Médico Lagomar · início"><Logotipo Tamanho="nav" /></a>
-        @foreach (var grupo in MenuDoSistema.Grupos)
-        {
-            <div class="nav__grupo">
-                <p class="nav__titulo">@grupo.Titulo</p>
-                <ul class="pilha g-4">
-                    @foreach (var item in grupo.Itens)
-                    {
-                        <li>
-                            @if (item.Fase2)
+    <nav class="trilho" aria-label="Módulos">
+        <a class="trilho__marca" href="" aria-label="Centro Médico Lagomar · início"><Logotipo Tipo="simbolo" Tamanho="nav" /></a>
+        <ul class="trilho__lista">
+            @foreach (var grupo in MenuDoSistema.Grupos)
+            {
+                var pendentes = MenuDoSistema.Pendencias(grupo, _contagens);
+                <li>
+                    <a class="trilho__item" href="@grupo.Itens[0].Href" aria-current="@(grupo == _grupo ? "true" : null)">
+                        <span class="trilho__icone"><Icone Nome="@grupo.Icone" Classe="icone--20" />
+                            @if (pendentes > 0)
                             {
-                                <span class="nav__item" aria-disabled="true" data-fase2><Icone Nome="@item.Icone" /><span>@item.Rotulo</span><span class="nav__fase">fase 2</span></span>
+                                <span class="trilho__ponto"><span class="so-leitor">@pendentes pedem ação</span></span>
                             }
-                            else
+                        </span>
+                        <span>@grupo.Titulo</span>
+                    </a>
+                </li>
+            }
+        </ul>
+    </nav>
+    <nav class="nav" aria-label="@_grupo.Titulo">
+        <div class="nav__grupo">
+            <p class="nav__titulo">@_grupo.Subtitulo</p>
+            <ul class="pilha g-4">
+                @foreach (var item in _grupo.Itens)
+                {
+                    <li>
+                        @if (item.Fase2)
+                        {
+                            <span class="nav__item" aria-disabled="true" data-fase2><Icone Nome="@item.Icone" /><span>@item.Rotulo</span><span class="nav__fase">fase 2</span></span>
+                        }
+                        else
+                        {
+                        <a class="nav__item" href="@item.Href" aria-current="@(item == _atual ? "page" : null)">
+                            <Icone Nome="@item.Icone" /><span>@item.Rotulo</span>
+                            @if (item.ChaveDaContagem is { } chave && _contagens.TryGetValue(chave, out var n) && n > 0)
                             {
-                            <a class="nav__item" href="@item.Href" aria-current="@(item == _atual ? "page" : null)">
-                                <Icone Nome="@item.Icone" /><span>@item.Rotulo</span>
-                                @if (item.ChaveDaContagem is { } chave && _contagens.TryGetValue(chave, out var n) && n > 0)
-                                {
-                                    <span class="nav__conta">@n<span class="so-leitor"> pedem ação</span></span>
-                                }
-                            </a>
+                                <span class="nav__conta">@n<span class="so-leitor"> pedem ação</span></span>
                             }
-                        </li>
-                    }
-                </ul>
-            </div>
-        }
+                        </a>
+                        }
+                    </li>
+                }
+            </ul>
+        </div>
     </nav>
     <div>
         <header class="topo">
@@ -64,6 +80,7 @@
     [CascadingParameter] public string? Tema { get; set; }
 
     private ItemDoMenu? _atual;
+    private GrupoDoMenu _grupo = MenuDoSistema.Grupos[0];
     private IReadOnlyDictionary<string, int> _contagens = new Dictionary<string, int>();
     private bool _comandoAberto;
     private bool _escuro;
@@ -74,6 +91,7 @@
     protected override async Task OnInitializedAsync()
     {
         _atual = MenuDoSistema.Do(Nav.ToBaseRelativePath(Nav.Uri));
+        _grupo = MenuDoSistema.GrupoDe(_atual);
         Nav.LocationChanged += Mudou;
         await LerContagensAsync();
     }
@@ -90,6 +108,7 @@
     private void Mudou(object? sender, LocationChangedEventArgs e)
     {
         _atual = MenuDoSistema.Do(Nav.ToBaseRelativePath(e.Location));
+        _grupo = MenuDoSistema.GrupoDe(_atual);
         _ = InvokeAsync(async () => { await LerContagensAsync(); StateHasChanged(); });
     }
 

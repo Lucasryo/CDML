@@ -24,12 +24,6 @@ public class GuiasConferenciaTests : ContextoDasTelas
     private static AngleSharp.Dom.IElement LinhaDa(IRenderedFragment t, long numero) =>
         t.FindAll("li[data-guia]").Single(l => l.QuerySelector(".linha-guia__convenio")!.TextContent.StartsWith($"Nº {numero} ", StringComparison.Ordinal));
 
-    private static void Escolher(IRenderedFragment t, string idDoChip, string rotulo)
-    {
-        t.Find($"#{idDoChip}").Click();
-        t.FindAll($"#{idDoChip} ~ .menu-chip__menu [role=option]").First(o => o.TextContent.Contains(rotulo, StringComparison.Ordinal)).Click();
-    }
-
     [Theory]
     [InlineData(AcoesDePendencia.CompletarCarteirinha, CodigosDePendencia.CarteirinhaVencida, PortaDaPendencia.Carteirinha, "Atualizar")]
     [InlineData(AcoesDePendencia.CompletarCarteirinha, CodigosDePendencia.CarteirinhaAusente, PortaDaPendencia.Carteirinha, "Informar")]
@@ -75,7 +69,7 @@ public class GuiasConferenciaTests : ContextoDasTelas
         var t = Abrir();
         t.Find("[data-acao=nova]").Click();
         Esperar(t, () => t.FindAll("#ng-paciente").Count == 1);
-        Escolher(t, "ng-paciente", "Sônia Freitas Leal");
+        EscolherNoChip(t, "ng-paciente", "Sônia Freitas Leal");
         Esperar(t, () => t.FindAll("[data-nova-guia] [data-aviso=possivel-repeticao]").Count == 1);
 
         var aviso = t.Find("[data-nova-guia] [data-aviso=possivel-repeticao]");
@@ -119,7 +113,7 @@ public class GuiasConferenciaTests : ContextoDasTelas
         var t = Abrir();
         t.Find("[data-acao=nova]").Click();
         Esperar(t, () => t.FindAll("#ng-paciente").Count == 1);
-        Escolher(t, "ng-paciente", "Paciente Fictício Sem Cadastro");
+        EscolherNoChip(t, "ng-paciente", "Paciente Fictício Sem Cadastro");
         Esperar(t, () => t.Find("[data-carteirinha]").TextContent.Contains("Escolha o convênio", StringComparison.Ordinal));
         t.Find("#ng-convenio").ClassList.Should().Contain("campo-frase--marcado");
         t.Find("#ng-profissional").ClassList.Should().Contain("campo-frase--marcado");

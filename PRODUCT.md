@@ -53,15 +53,16 @@ com motivo.
 ## Brand Commitments
 
 - Marca: **Centro Médico Lagomar**, logo provisório recriado da foto da fachada (`wwwroot/marca`), em grafite
-  neutro até a v5 definir a cor da marca. O arquivo original da cliente substitui o provisório.
+  neutro até o arquivo original da cliente definir a cor da marca. O arquivo original da cliente substitui o provisório.
 - **PROIBIDO: azul-marinho** (e toda a família: navy, #162D4A, azul-petróleo escuro, azul quase preto) em qualquer
   lugar — menu, fundo, marca, botão, gráfico. Decisão do dono (13/11/2026): "o pior de todos é o azul-marinho".
 - Também proibidas as **cores genéricas de IA**: azul-padrão de template, gradiente roxo-azul, índigo/violeta de
   SaaS genérico, neon. O dono quer **branco, clean, com cores vivas e próprias** (hex escolhidos, não os de
   biblioteca), casando com o design system atual.
-- Referências do dono para a próxima direção: **Dinzo, Visor Finance e AbacatePay** — clean, centralizado,
-  cores vivas, pop-outs interativos, itens animados, sistema guiado por animação. Pouco texto: não pode
-  parecer formulário.
+- **Design system oficial: v6** (13/11/2026), em `docs/decisoes/design-system-v6.md` e
+  `docs/design-system/briefing-v6.html`: tela branca com fio fino, azul-lagoa como única cor de ação, Plus Jakarta
+  Sans nos títulos e números, menu em trilho de módulos, lista com detalhe (sem quadro de colunas) e pop-outs.
+  Referências do dono: **Salte, Dinzo, Visor Finance e AbacatePay**. Pouco texto: não pode parecer formulário.
 - **Padrão de animação: Trilha viva** (`docs/design-system/animacao/trilha-viva.md`), escolhido pelo dono:
   etapas ligadas por uma linha que se desenha, check com mola, selo de situação vivo, subetapas que se
   abrem no lugar, "Precisa de você" quando é a vez da pessoa.

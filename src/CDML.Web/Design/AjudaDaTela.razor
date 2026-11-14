@@ -1,0 +1,88 @@
+@* O "?" da tela (v6): um botão discreto ao lado do título que abre um pop-out dizendo, em UMA frase, para que a tela
+   serve, e o significado de 2 ou 3 termos dela. Só leitura: nenhuma ação mora aqui.
+   Regras do pop-out: fecha com Esc, com clique fora (a camada invisível atrás dele) e quando o foco sai dele pelo
+   teclado; ao fechar por Esc, pelo "×" ou pelo próprio "?", o foco volta ao "?". Um por vez: a tela chama Fechar() ao
+   abrir outro pop-out, e ouve AoAbrir para fechar os dela. *@
+<span class="ancora ajuda-tela" @onkeydown="TeclaAsync" @onfocusin="() => _focoDentro = true" @onfocusout="FocoSaiuAsync">
+    <button type="button" class="botao botao--icone botao--compacto ajuda-tela__botao" @ref="_botao" aria-label="@($"Para que serve a tela {Tela}")" title="Para que serve esta tela"
+            aria-haspopup="dialog" aria-expanded="@(_aberto ? "true" : "false")" @onclick="AlternarAsync" data-ajuda-da-tela><span aria-hidden="true">?</span></button>
+    @if (_aberto)
+    {
+        <button type="button" class="popout-fora" tabindex="-1" aria-hidden="true" @onclick="() => FecharAsync(true)" data-ajuda-fora></button>
+    }
+    <PopOut Aberto="_aberto" Lado="@Lado" Rotulo="@($"Ajuda da tela {Tela}")" Classe="popout--ajuda" OnFechar="() => FecharAsync(true)" data-popout-ajuda>
+        <p class="popout__titulo">Para que serve</p>
+        <p class="ajuda-tela__serve">@Serve</p>
+        @if (Termos.Count > 0)
+        {
+            <dl class="ajuda-tela__termos">
+                @foreach (var t in Termos)
+                {
+                    <dt>@t.Nome</dt><dd>@t.Significado</dd>
+                }
+            </dl>
+        }
+    </PopOut>
+</span>
+
+@code {
+    /// <summary>O nome da tela, como está no título ("Painel"): entra no rótulo que o leitor de tela lê.</summary>
+    [Parameter, EditorRequired] public string Tela { get; set; } = string.Empty;
+    /// <summary>Para que a tela serve, em UMA frase.</summary>
+    [Parameter, EditorRequired] public string Serve { get; set; } = string.Empty;
+    /// <summary>Os 2 ou 3 termos da tela que pedem explicação.</summary>
+    [Parameter] public IReadOnlyList<TermoDaAjuda> Termos { get; set; } = [];
+    /// <summary>baixo (padrão: o "?" fica à esquerda, junto do título) ou baixo-esq.</summary>
+    [Parameter] public string Lado { get; set; } = "baixo";
+    /// <summary>A ajuda abriu: a tela fecha os outros pop-outs dela (um por vez).</summary>
+    [Parameter] public EventCallback AoAbrir { get; set; }
+
+    private const int EsperaDoFocoMs = 160;
+    private ElementReference _botao;
+    private bool _aberto, _focoDentro;
+
+    public bool Aberto => _aberto;
+
+    /// <summary>Para a tela fechar a ajuda quando abre outro pop-out. Não mexe no foco (ele já está no outro).</summary>
+    public void Fechar()
+    {
+        if (!_aberto) return;
+        _aberto = false;
+        StateHasChanged();
+    }
+
+    private async Task AlternarAsync()
+    {
+        if (_aberto) { await FecharAsync(true); return; }
+        _aberto = true;
+        await AoAbrir.InvokeAsync();
+        await FocarOBotaoAsync();   // navegador que não foca botão no clique: sem isto o Esc não chegaria aqui
+    }
+
+    private async Task FecharAsync(bool devolverFoco)
+    {
+        if (!_aberto) return;
+        _aberto = false;
+        if (devolverFoco) await FocarOBotaoAsync();
+    }
+
+    private Task TeclaAsync(KeyboardEventArgs e) => e.Key == "Escape" ? FecharAsync(true) : Task.CompletedTask;
+
+    /// <summary>O foco saiu de um elemento da ajuda. Se, um instante depois, não entrou em outro elemento dela, saiu da
+    /// ajuda (Tab para o resto da tela): fecha, sem puxar o foco de volta.</summary>
+    private async Task FocoSaiuAsync()
+    {
+        _focoDentro = false;
+        if (!_aberto) return;
+        await Task.Delay(EsperaDoFocoMs);
+        if (!_focoDentro) await FecharAsync(false);
+    }
+
+    private async Task FocarOBotaoAsync()
+    {
+        try { await _botao.FocusAsync(); }
+        catch (JSDisconnectedException) { }
+        catch (JSException) { }
+        catch (InvalidOperationException) { }
+    }
+}

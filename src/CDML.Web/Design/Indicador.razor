@@ -1,9 +1,15 @@
-@* Um número da faixa de indicadores: rótulo, valor e uma linha de apoio. Nunca um cartão por número. *@
-<div class="indicador entra" style="--i: @Indice">
-    <span class="indicador__rotulo">@Rotulo</span>
-    <span class="indicador__valor@(Tamanho.Length > 0 ? " indicador__valor--" + Tamanho : "")">@ChildContent@Variacao</span>
-    @if (Apoio is not null) {<span class="indicador__apoio">@Apoio</span>}
-</div>
+@* Um número da faixa de indicadores: rótulo, valor e uma linha de apoio. Nunca um cartão por número.
+   Com Detalhe (v6), o indicador inteiro é o gatilho de um pop-out (DetalheNoLugar): a tela diz qual está aberto.
+   A entrada em cena anima o botão, não a raiz: elemento animado prende dentro de si o que é fixo e o que flutua. *@
+@if (Detalhe is null)
+{
+    <div class="indicador entra" style="--i: @Indice">@Conteudo</div>
+}
+else
+{
+    <DetalheNoLugar Classe="indicador indicador--abre" Indice="Indice" ClasseDoGatilho="indicador__gatilho entra" Aberto="Aberto" AoAlternar="AoAlternar"
+                    Rotulo="@(RotuloDoDetalhe ?? Rotulo)" Lado="@Lado" Chave="@Chave" Gatilho="Conteudo" data-indicador-abre="@Chave">@Detalhe</DetalheNoLugar>
+}
 
 @code {
     [Parameter, EditorRequired] public string Rotulo { get; set; } = string.Empty;
@@ -14,4 +20,17 @@
     [Parameter] public string Tamanho { get; set; } = "medio";
     /// <summary>Posição na faixa: atrasa a entrada em cena (no máximo 4).</summary>
     [Parameter] public int Indice { get; set; }
+
+    /// <summary>O conteúdo do pop-out. Com ele, o indicador vira botão.</summary>
+    [Parameter] public RenderFragment? Detalhe { get; set; }
+    [Parameter] public bool Aberto { get; set; }
+    [Parameter] public EventCallback AoAlternar { get; set; }
+    /// <summary>Nome do pop-out para o leitor de tela; sem ele, vale o rótulo do indicador.</summary>
+    [Parameter] public string? RotuloDoDetalhe { get; set; }
+    [Parameter] public string Lado { get; set; } = "baixo";
+    [Parameter] public string Chave { get; set; } = string.Empty;
+
+    private RenderFragment Conteudo => @<text><span class="indicador__rotulo">@Rotulo@if (Detalhe is not null) {<Icone Nome="abre" />}</span>
+        <span class="indicador__valor@(Tamanho.Length > 0 ? " indicador__valor--" + Tamanho : "")">@ChildContent@Variacao</span>
+        @if (Apoio is not null) {<span class="indicador__apoio">@Apoio</span>}</text>;
 }

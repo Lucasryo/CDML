@@ -92,6 +92,8 @@ public class ConveniosTelaTests : ContextoDasTelas
         t.FindAll("[data-aviso-retroativo]").Should().BeEmpty();
 
         t.Find("#np-desde").Change("01/11/2026");
+        // O aviso só aparece no redesenho que a troca da data provoca: espera, em vez de procurar na hora.
+        Esperar(t, () => t.FindAll("[data-aviso-retroativo]").Count == 1);
         var aviso = t.Find("[data-aviso-retroativo]");
         aviso.TextContent.Should().Contain("Vigência retroativa, desde 01/11/2026").And.Contain("Guias já baixadas não mudam de valor");
         t.Find("[data-aviso-anterior]").TextContent.Should().Contain(Formato.Dinheiro(38.90m)).And.Contain("termina em 31/10/2026");
@@ -198,6 +200,7 @@ public class ConveniosTelaTests : ContextoDasTelas
 
         t.Find("[data-procedimento-sem-preco]").TextContent.Should().Contain("O procedimento 40302040 não está na tabela deste convênio");
         t.Find("[data-procedimento-sem-preco] button").Click();
+        Esperar(t, () => t.FindAll("#np-codigo").Count == 1);
         t.Find("#np-codigo").GetAttribute("value").Should().Be("40302040");
     }
 

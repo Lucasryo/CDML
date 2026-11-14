@@ -8,6 +8,9 @@ public static class Icones
 {
     public static readonly IReadOnlyDictionary<string, string> Desenhos = new Dictionary<string, string>
     {
+        ["inicio"] = "<path d=\"M2.5 7.5 8 3l5.5 4.5V13a1 1 0 0 1-1 1h-2.5v-4h-4v4H3.5a1 1 0 0 1-1-1z\"/>",
+        ["carteira"] = "<path d=\"M2.5 5h9.5a1.5 1.5 0 0 1 1.5 1.5v6A1.5 1.5 0 0 1 12 14H4a1.5 1.5 0 0 1-1.5-1.5z\"/><path d=\"M2.5 5V4A1.5 1.5 0 0 1 4 2.5h7\"/><path d=\"M10.5 9.5h.5\"/>",
+        ["ajustes"] = "<path d=\"M2.5 5h6M11.5 5h2M10 3.5v3M2.5 11h2M7.5 11h6M6 9.5v3\"/>",
         ["painel"] = "<rect x=\"2\" y=\"2\" width=\"5\" height=\"6\" rx=\"1.5\"/><rect x=\"9\" y=\"2\" width=\"5\" height=\"3.5\" rx=\"1.5\"/><rect x=\"2\" y=\"10\" width=\"5\" height=\"4\" rx=\"1.5\"/><rect x=\"9\" y=\"7.5\" width=\"5\" height=\"6.5\" rx=\"1.5\"/>",
         ["receber"] = "<path d=\"M12 4 4 12M4 6v6h6\"/>",
         ["pagar"] = "<path d=\"m4 12 8-8M6 4h6v6\"/>",

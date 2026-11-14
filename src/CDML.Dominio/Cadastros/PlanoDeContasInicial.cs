@@ -36,7 +36,7 @@ public static class PlanoDeContasInicial
         new("4.02", "Encargos e benefícios", D, "4", true),
         new("4.03", "Pró-labore", D, "4", true),
         new("5", "Repasses a profissionais", D, null, false),
-        new("5.01", "Repasses", D, "5", true),
+        new("5.01", "Repasses", D, "5", true, PapelDaCategoria.Repasses),
         new("6", "Ocupação", D, null, false),
         new("6.01", "Aluguel e condomínio", D, "6", true),
         new("6.02", "Água e energia", D, "6", true),

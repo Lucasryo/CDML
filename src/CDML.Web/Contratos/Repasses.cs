@@ -1,0 +1,40 @@
+using CDML.Aplicacao.Financeiro;
+using CDML.Dominio.Financeiro;
+
+namespace CDML.Web.Contratos;
+
+/// <summary>O que a gestora preencheu no formulário de regra. O que falta fica nulo: a recusa volta junto do campo.</summary>
+/// <param name="Valor">O percentual ou o valor em reais por procedimento, conforme o <paramref name="Tipo"/>.</param>
+public sealed record RegraDeRepasseInformada(Guid? ProfissionalId, Guid? ConvenioId, string? CodigoDoProcedimento, TipoDeRepasse Tipo, decimal? Valor, BaseDoRepasse? Base, DateOnly? VigenteDe);
+
+/// <summary>
+/// A tela Repasses: a competência (indicadores e profissionais), o detalhe de um profissional com de onde veio cada
+/// valor, o fechamento (que gera a conta a pagar) e as regras. O cálculo e as recusas são do serviço de aplicação;
+/// aqui os dados já chegam em frase. Ler pede Financeiro.Ver; regras e fechamento são da gestora.
+/// </summary>
+public interface IRepasses
+{
+    Task<ResumoDosRepasses> ResumirAsync(int ano, int mes, CancellationToken ct = default);
+
+    /// <summary>O repasse do profissional na competência (prévia ou fechamento); nulo se o profissional não existe mais.</summary>
+    Task<PreviaDoRepasse?> DetalharAsync(Guid profissionalId, int ano, int mes, CancellationToken ct = default);
+
+    /// <summary>Grava o fechamento e a conta a pagar juntos, ou nada. Os erros voltam por campo: Vencimento, Contraparte, Categoria, Mes.</summary>
+    Task<ResultadoDaAcao> FecharAsync(PedidoDeFechamentoDeRepasse pedido, CancellationToken ct = default);
+
+    /// <summary>
+    /// Estorna o fechamento, com motivo: a conta a pagar é cancelada junto e as guias voltam a poder ser fechadas.
+    /// Os erros voltam por campo: Motivo (em branco), Titulo (a conta já tem pagamento), Fechamento (já estornado).
+    /// </summary>
+    Task<ResultadoDaAcao> EstornarAsync(Guid fechamentoId, string? motivo, CancellationToken ct = default);
+
+    Task<IReadOnlyList<RegraDeRepasseNaLista>> RegrasAsync(bool incluirEncerradas, CancellationToken ct = default);
+
+    Task<OpcoesDeRegraDeRepasse> OpcoesDeRegraAsync(CancellationToken ct = default);
+
+    /// <summary>Os erros voltam por campo: Profissional, Convenio, Procedimento, Tipo, Valor, Base, VigenteDe.</summary>
+    Task<ResultadoDaAcao> IncluirRegraAsync(RegraDeRepasseInformada regra, CancellationToken ct = default);
+
+    /// <summary>Regra não se apaga: encerra-se com o último dia em que vale. O erro volta no campo VigenteAte.</summary>
+    Task<ResultadoDaAcao> EncerrarRegraAsync(Guid regraId, DateOnly? ultimoDia, CancellationToken ct = default);
+}

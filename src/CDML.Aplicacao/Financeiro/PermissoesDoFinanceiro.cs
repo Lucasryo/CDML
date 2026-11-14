@@ -62,12 +62,20 @@ public static class PermissoesDoFinanceiro
     [Permissao("Fechamento do mês", "pacote do contador e exportações", PerfisDePartida = PerfilDePartida.Financeiro)]
     public const string Exportar = "Financeiro.Exportar";
 
+    /// <summary>Cadastrar e encerrar regras de repasse dos profissionais. Da gestora.</summary>
+    [Permissao("Repasses", "configurar regras")]
+    public const string ConfigurarRepasses = "Financeiro.ConfigurarRepasses";
+
+    /// <summary>Fechar o repasse de um profissional e gerar a conta a pagar. Da gestora.</summary>
+    [Permissao("Repasses", "fechar e gerar conta a pagar")]
+    public const string FecharRepasses = "Financeiro.FecharRepasses";
+
     /// <summary>Criar e alterar cadastros de contrapartes (paciente, convênio, fornecedor…).</summary>
     [Permissao("Cadastros", "criar e alterar", PerfisDePartida = PerfilDePartida.Financeiro | PerfilDePartida.Faturamento)]
     public const string EditarCadastros = "Cadastros.Editar";
 
     public static IReadOnlyList<string> Todas { get; } =
-        [Ver, Lancar, Receber, Pagar, Estornar, Aprovar, OperarCaixa, ReabrirCaixa, FecharMes, ReabrirMes, Conciliar, Configurar, Exportar, EditarCadastros];
+        [Ver, Lancar, Receber, Pagar, Estornar, Aprovar, OperarCaixa, ReabrirCaixa, FecharMes, ReabrirMes, Conciliar, Configurar, Exportar, EditarCadastros, ConfigurarRepasses, FecharRepasses];
 
     /// <summary>
     /// Os perfis de partida, lidos dos atributos acima (a fonte única que o catálogo de acessos também lê).

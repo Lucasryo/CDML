@@ -35,6 +35,7 @@ public static class RegistroDoFinanceiro
         servicos.AddScoped<IRelatoriosDoFinanceiro, RelatoriosDoFinanceiro>();
         servicos.AddScoped<ILeiturasDoPainel, LeiturasDoPainel>();
         servicos.AddScoped<IServicoDeFeriadosLocais, ServicoDeFeriadosLocais>();
+        servicos.AddScoped<IServicoDeRepasses, ServicoDeRepasses>();
 
         // As portas que a régua de cobrança usa para ler o financeiro.
         servicos.AddScoped<ILeituraDeTitulosParaCobranca, LeituraDeTitulosParaCobranca>();

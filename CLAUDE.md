@@ -62,8 +62,8 @@ defeito:** espaço, cor, raio, sombra e tipografia vêm de token.
 |---|---|
 | Espaço | 4 · 8 · 16 · 24 · 32 · 40 · 48 · 64 |
 | Altura de controle | 24 (só selo e etiqueta) · 32 (compacto) · 40 (padrão) · 48 (toque) |
-| Raio | 4 (campo, selo) · 8 (botão, filtro) · 16 (cartão) · 24 (modal, painel lateral) · pílula |
-| Tipografia | 12 · 14 (corpo) · 16 · 20 · 24 · 32 · 40/48 (só o valor em destaque), com altura de linha em múltiplo de 4 |
+| Raio | 4 (foco) · 8 (item de menu) · 16 (cartão, campo, pop-out) · 24 (janela, capa) · pílula (botão, selo, filtro) |
+| Tipografia | 12 · 14 (corpo) · 16 · 20 · 24 · 32 · 40/48 (só o valor em destaque), com altura de linha em múltiplo de 4. Plus Jakarta Sans em títulos e números, Inter no texto, as duas embutidas |
 | Movimento | 120 · 160 · 200 · 320 ms para interface; 800 ms para dado entrando, uma vez |
 
 Princípios:
@@ -81,6 +81,17 @@ Princípios:
    escolhida pelo dono. Toda animação nova se mede por ela; todo processo com etapas usa esse componente.
 7. **Toda tela é vista antes de ser entregue**, em 1366 e em 1024 de largura, com dados
    fictícios, incluindo formulário aberto e estado de erro.
+8. **Fio no lugar de sombra.** Tela branca; cartão, tabela e campo com contorno de 1 px. Sombra só no que
+   flutua (busca, avisos, pop-out, menu de contexto).
+9. **O mesmo esqueleto em toda tela:** título, números de topo, abas com contagem, lista, painel de detalhe,
+   ação principal no pé. Fila com etapas é lista com barra de passos na linha; **quadro de colunas (kanban)
+   não é usado**.
+10. **Detalhe no lugar, em pop-out:** nasce do ponto clicado, um por vez, fecha com Esc ou clique fora e
+    devolve o foco. Ação sem volta nunca fica em pop-out. Cada tela tem um "?" que diz para que ela serve.
+
+**Design system oficial: a v6** (decisão do dono, 13/11/2026), em
+[`docs/decisoes/design-system-v6.md`](docs/decisoes/design-system-v6.md), com o protótipo navegável em
+[`docs/design-system/briefing-v6.html`](docs/design-system/briefing-v6.html). Tela nova se mede por ela.
 
 ### Cor proibida (decisão do dono, 13/11/2026)
 
@@ -89,8 +100,9 @@ Princípios:
   direção visual nova definir a cor da marca.
 - **Cores genéricas de IA também são proibidas:** azul-padrão de biblioteca, gradiente roxo-azul, índigo/violeta de
   SaaS genérico, neon. A paleta é de hex escolhidos para o CDML, viva e própria, sobre branco.
-- Direção desejada: branco, clean, minimalista, cores vivas com função, pop-outs interativos e itens animados
-  (referências do dono: Dinzo, Visor Finance, AbacatePay). Pouco texto: tela não pode parecer formulário.
+- Direção definida na v6: branco com fio fino, azul-lagoa como única cor de ação, números em destaque,
+  pop-outs interativos e itens animados (referências do dono: Salte, Dinzo, Visor Finance, AbacatePay).
+  Pouco texto: tela não pode parecer formulário.
 
 O design system fica em `docs/design-system/` (princípios, tokens e componentes) e nos tokens do
 código. Componente novo entra nos dois.

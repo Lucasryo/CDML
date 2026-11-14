@@ -1,5 +1,6 @@
 using CDML.Aplicacao.Portas;
 using CDML.Web.Contratos;
+using CDML.Web.Telas;
 using CDML.Web.Design;
 using CDML.Web.Moldura;
 
@@ -55,26 +56,38 @@ public sealed class PainelDaPrevia(BancoDaPrevia b) : IPainelFinanceiro
             realizado[^1] = 41907.30m;
             var pend = new List<Pendencia>();
             if (vencidos.FirstOrDefault(v => v.Origem == OrigemDoTitulo.Convenio) is { } conv)
-                pend.Add(new("erro", "Atrasado", $"{conv.Devedor}: {conv.Descricao.Replace("Convênio · ", string.Empty, StringComparison.Ordinal)} vencido em {Formato.Data(conv.Vencimento)}", conv.Saldo, "Ver", "receber"));
+                pend.Add(new("erro", "Atrasado", $"{conv.Devedor}: {conv.Descricao.Replace("Convênio · ", string.Empty, StringComparison.Ordinal)} vencido em {Formato.Data(conv.Vencimento)}", vencidos.Sum(v => v.Saldo), "Cobrar", Enderecos.Receber(SituacaoDoTitulo.Vencido),
+                    vencidos.Count, vencidos.Count == 1 ? "Conta a receber vencida" : "Contas a receber vencidas", $"{(vencidos.Count == 1 ? "Venceu em" : "A mais antiga venceu em")} {vencidos.Min(v => v.Vencimento):dd/MM}"));
             if (contasVencidas.Count > 0)
-                pend.Add(new("erro", "Vencidas", $"{contasVencidas.Count} contas a pagar", contasVencidas.Sum(c => c.Valor), "Pagar", "pagar"));
+                pend.Add(new("erro", "Vencidas", $"{contasVencidas.Count} contas a pagar", contasVencidas.Sum(c => c.Valor), "Pagar", Enderecos.Pagar(SituacaoDaConta.Vencida),
+                    contasVencidas.Count, contasVencidas.Count == 1 ? "Conta a pagar vencida" : "Contas a pagar vencidas", $"{(contasVencidas.Count == 1 ? "Venceu em" : "A mais antiga venceu em")} {contasVencidas.Min(c => c.Vencimento):dd/MM}"));
             if (semPar > 0)
-                pend.Add(new("info", "Extrato", $"{semPar} linhas do extrato sem lançamento correspondente", null, "Conciliar", "conciliacao"));
+                pend.Add(new("info", "Extrato", $"{semPar} linhas do extrato sem lançamento correspondente", null, "Conciliar", "conciliacao",
+                    semPar, semPar == 1 ? "Linha do extrato sem par" : "Linhas do extrato sem par", $"Extrato conferido até {b.Hoje.AddDays(-2):dd/MM}"));
             var aprovar = b.Contas.Count(c => c.Situacao == SituacaoDaConta.AguardandoAprovacao);
-            if (aprovar > 0) pend.Add(new("atencao", "Aprovação", $"{aprovar} conta aguardando aprovação", b.Contas.Where(c => c.Situacao == SituacaoDaConta.AguardandoAprovacao).Sum(c => c.Valor), "Aprovar", "pagar?situacao=aprovacao"));
+            if (aprovar > 0) pend.Add(new("atencao", "Aprovação", $"{aprovar} conta aguardando aprovação", b.Contas.Where(c => c.Situacao == SituacaoDaConta.AguardandoAprovacao).Sum(c => c.Valor), "Aprovar", Enderecos.Pagar(SituacaoDaConta.AguardandoAprovacao),
+                aprovar, aprovar == 1 ? "Pagamento aguardando aprovação" : "Pagamentos aguardando aprovação", "Acima da alçada, com o gestor"));
             var tarefas = b.Regua.TarefasAbertas();
-            if (tarefas > 0) pend.Add(new("atencao", "Cobrança", $"{tarefas} tarefas da régua para a equipe", null, "Enviar", "cobranca?aba=tarefas"));
+            if (tarefas > 0) pend.Add(new("atencao", "Cobrança", $"{tarefas} tarefas da régua para a equipe", null, "Enviar", "cobranca?aba=tarefas",
+                tarefas, tarefas == 1 ? "Tarefa da régua de cobrança" : "Tarefas da régua de cobrança", "Mensagens para a equipe enviar"));
+            // A mesma definição da lista da prévia (situação "vence hoje"): o indicador e o pop-out dele fecham.
+            var vencemHoje = b.Titulos.Where(t => t.Situacao == SituacaoDoTitulo.VenceHoje).ToList();
+            DateOnly? maisAntigo = vencidos.Count == 0 ? null : vencidos.Min(v => v.Vencimento);
+            // A frase de "O sistema notou" é a MESMA regra do motor, sobre os números fictícios desta prévia.
+            var notou = Ligacoes.PainelSobreOMotor.Notou(CDML.Aplicacao.Financeiro.RegraDoDestaqueDoDia.Escolher(new(b.Hoje,
+                new(vencidos.Sum(v => v.Saldo), vencidos.Count, maisAntigo), new(vencemHoje.Sum(t => t.Saldo), vencemHoje.Count), 41907.30m, 78412.55m)));
             return new PainelDoFinanceiro(
                 b.Titulos.Count == 0 && b.Contas.Count == 0,
-                new(vencidos.Sum(v => v.Saldo), vencidos.Count, vencidos.Count == 0 ? null : vencidos.Min(v => v.Vencimento),
+                new(vencidos.Sum(v => v.Saldo), vencidos.Count, maisAntigo,
                     hoje.Sum(c => c.Valor), hoje.Count, 58204.18m, b.Hoje.AddDays(-2),
-                    b.Titulos.Where(t => t.Vencimento == b.Hoje && t.Saldo > 0).Sum(t => t.Saldo), b.Titulos.Count(t => t.Vencimento == b.Hoje && t.Saldo > 0)),
+                    vencemHoje.Sum(t => t.Saldo), vencemHoje.Count),
                 semPar > 0
                     ? new($"{semPar} linhas do extrato sem par. Sem conciliar, o saldo do sistema não bate com o do banco.", $"Diferença a explicar hoje: {Formato.Dinheiro(290m)}.", "Conciliar o extrato", "conciliacao")
                     : null,
                 pend,
                 new(41907.30m, 78412.55m, previsto[diaHoje - 1], realizado, previsto, 41907.30m, 24983.12m, 16924.18m),
-                [new("Convênio Fictício B", 15506.18m, false), new("Convênio Fictício A", 14873.42m, true), new("Operadora Exemplo", 5118.64m, true), new("Convênio Fictício C", 3209.87m, false)]);
+                [new("Convênio Fictício B", 15506.18m, false), new("Convênio Fictício A", 14873.42m, true), new("Operadora Exemplo", 5118.64m, true), new("Convênio Fictício C", 3209.87m, false)],
+                notou);
         }
     }
 }
@@ -126,6 +139,14 @@ public sealed class ContasAReceberDaPrevia(BancoDaPrevia b, IGeradorDePix? pix =
             IEnumerable<TituloAReceber> q = todos;
             if (filtro.Busca.Length > 0) q = q.Where(t => (t.Devedor + " " + t.Descricao).Contains(filtro.Busca, StringComparison.OrdinalIgnoreCase));
             if (filtro.Origem is { } o) q = q.Where(t => t.Origem == o);
+            // Os totais em R$ de cada situação, com a mesma busca e origem da lista (como o motor entrega).
+            var daBusca = q.ToList();
+            var totais = new TotaisDosChips(
+                daBusca.Where(t => t.Situacao is not SituacaoDoTitulo.Recebido and not SituacaoDoTitulo.Estornado).Sum(t => t.Saldo),
+                daBusca.Where(t => t.Situacao == SituacaoDoTitulo.Vencido).Sum(t => t.Saldo),
+                daBusca.Where(t => t.Situacao == SituacaoDoTitulo.VenceHoje).Sum(t => t.Saldo),
+                daBusca.Where(t => t.Situacao == SituacaoDoTitulo.RecebidoEmParte).Sum(t => t.Saldo),
+                daBusca.Where(t => t.Situacao == SituacaoDoTitulo.Recebido).Sum(t => t.Valor));
             q = filtro.Situacao switch
             {
                 null => q,
@@ -133,9 +154,10 @@ public sealed class ContasAReceberDaPrevia(BancoDaPrevia b, IGeradorDePix? pix =
                 var s => q.Where(t => t.Situacao == s)
             };
             var itens = q.ToList();
-            var abertos = todos.Count(t => t.Situacao is not SituacaoDoTitulo.Recebido and not SituacaoDoTitulo.Estornado);
-            return new(itens, new(abertos, todos.Count(t => t.Situacao == SituacaoDoTitulo.Vencido), todos.Count(t => t.Situacao == SituacaoDoTitulo.RecebidoEmParte),
-                todos.Count(t => t.Situacao == SituacaoDoTitulo.Recebido), todos.Count), itens.Sum(t => t.Saldo), todos.Count);
+            // As contagens seguem a mesma busca e origem da lista (como o motor entrega); o total da clínica, não.
+            var abertos = daBusca.Count(t => t.Situacao is not SituacaoDoTitulo.Recebido and not SituacaoDoTitulo.Estornado);
+            return new(itens, new(abertos, daBusca.Count(t => t.Situacao == SituacaoDoTitulo.Vencido), daBusca.Count(t => t.Situacao == SituacaoDoTitulo.RecebidoEmParte),
+                daBusca.Count(t => t.Situacao == SituacaoDoTitulo.Recebido), daBusca.Count), itens.Sum(t => t.Saldo), todos.Count, totais);
         }
     }
 
@@ -300,12 +322,12 @@ public sealed class PainelVivoDaPrevia(BancoDaPrevia b) : IPainelVivo
             var abertos = b.Titulos.Where(t => t.Saldo > 0).ToList();
             var fatias = new List<FatiaDaOrigem>();
             var part = abertos.Where(t => t.Origem == OrigemDoTitulo.Particular).ToList();
-            if (part.Count > 0) fatias.Add(new("Particular", TipoDaOrigem.Particular, part.Sum(t => t.Saldo), part.Any(t => t.Situacao == SituacaoDoTitulo.Vencido), null));
+            if (part.Count > 0) fatias.Add(new("Particular", TipoDaOrigem.Particular, part.Sum(t => t.Saldo), part.Any(t => t.Situacao == SituacaoDoTitulo.Vencido), null, part.Count));
             fatias.AddRange(abertos.Where(t => t.Origem == OrigemDoTitulo.Convenio).GroupBy(t => t.Devedor)
-                .Select(g => new FatiaDaOrigem(g.Key, TipoDaOrigem.Convenio, g.Sum(t => t.Saldo), g.Any(t => t.Situacao == SituacaoDoTitulo.Vencido), null)));
+                .Select(g => new FatiaDaOrigem(g.Key, TipoDaOrigem.Convenio, g.Sum(t => t.Saldo), g.Any(t => t.Situacao == SituacaoDoTitulo.Vencido), null, g.Count())));
             fatias = fatias.OrderByDescending(f => f.Valor).ToList();
-            var outras = abertos.Where(t => t.Origem is not OrigemDoTitulo.Particular and not OrigemDoTitulo.Convenio).Sum(t => t.Saldo);
-            if (outras > 0) fatias.Add(new("Outras receitas", TipoDaOrigem.Outras, outras, false, null));
+            var outras = abertos.Where(t => t.Origem is not OrigemDoTitulo.Particular and not OrigemDoTitulo.Convenio).ToList();
+            if (outras.Sum(t => t.Saldo) > 0) fatias.Add(new("Outras receitas", TipoDaOrigem.Outras, outras.Sum(t => t.Saldo), false, null, outras.Count));
             return fatias;
         }
     }
