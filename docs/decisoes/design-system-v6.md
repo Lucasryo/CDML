@@ -25,8 +25,8 @@ expansão da linha de "Hoje" (o botão leva à lista).
 **Telas no desenho novo até aqui:** Painel (`/`), Contas a receber (`/receber`), Contas a pagar (`/pagar`), Repasses
 (`/repasses`, nasceu no esqueleto novo) e, agora, o resto do financeiro: Conciliação (`/conciliacao`), Caixa do dia
 (`/caixa`), Fechamento do mês (`/fechamento`), Régua de cobrança (`/cobranca`), Contas recorrentes (`/recorrentes`),
-Previsão de caixa (`/previsao`), Fluxo e resultado (`/fluxo`) e Guias (`/faturamento/guias`). Continuam na forma da
-v5: o resto do faturamento (Painel do faturamento, Lotes e glosas, Nova guia), os Cadastros, a Configuração, o Pacote do
+Previsão de caixa (`/previsao`), Fluxo e resultado (`/fluxo`), Guias (`/faturamento/guias`) e Painel do faturamento
+(`/faturamento`). Continuam na forma da v5: o resto do faturamento (Lotes e glosas, Nova guia), os Cadastros, a Configuração, o Pacote do
 contador (`/fechamento/pacote`) e o tema escuro.
 
 ### O protótipo é o gabarito (14/11/2026)
@@ -43,6 +43,11 @@ guia escolhida. Mudou de lugar: "Baixar", "Resolver" e "Marcar pronta" saíram d
 Trilha que pede a pessoa, ou o pé); "Baixar em lote" ganhou botão no título. Nenhuma função saiu. Diferenças que
 ficaram, por falta do dado: a coluna do protótipo "Procedimento" mostra o tipo da guia (o procedimento aparece no
 painel), e o painel começa vazio (o protótipo já abre com a primeira guia).
+
+**Painel do faturamento, na mesma forma do Início:** cartão em destaque "Falta baixar", faixa de indicadores com fio
+(pendência e prazo vencido em vermelho só quando há problema), "Hoje" em lista com fio, guias por situação em quatro
+números e guias por convênio em tabela (era rosca). Mudou de lugar: "Baixar em lote" foi para o título, como única
+ação principal; os links de cada número viraram "Ver guias" no apoio. Nenhuma função saiu.
 
 ### As demais telas do financeiro
 
