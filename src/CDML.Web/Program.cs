@@ -47,6 +47,8 @@ if (!app.Environment.IsDevelopment())
 app.UseHttpsRedirection();
 
 app.UseStaticFiles();
+// Endereço sem tela: reexecuta na página de "não encontrada" (com a moldura e a saída) e mantém o 404.
+app.UseStatusCodePagesWithReExecute("/nao-encontrada");
 app.UseAcesso();
 app.UseAntiforgery();
 
