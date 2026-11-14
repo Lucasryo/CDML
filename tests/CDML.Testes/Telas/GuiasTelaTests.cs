@@ -68,6 +68,51 @@ public class GuiasTelaTests : ContextoDasTelas
     }
 
     [Fact]
+    public void Fechar_o_detalhe_no_x_ou_no_Esc_devolve_o_foco_ao_nome_da_guia_que_estava_aberta()
+    {
+        var t = Abrir();
+        // O bUnit não tem navegador: a prova é a referência que cada pedido de foco leva (Blazor.focus, o caminho do
+        // ElementReference.FocusAsync). A mesma guia leva sempre a mesma referência; guias diferentes, referências diferentes.
+        const string focar = "Blazor._internal.domWrapper.focus";
+        int Focos() => JSInterop.Invocations.Count(i => i.Identifier == focar);
+        string UltimoFoco() => ((Microsoft.AspNetCore.Components.ElementReference)JSInterop.Invocations.Last(i => i.Identifier == focar).Arguments[0]!).Id;
+        void Abre(long numero)
+        {
+            LinhaDa(t, numero).QuerySelector(".titulo__nome")!.Click();
+            Esperar(t, () => t.FindAll(".guias__detalhe [data-detalhe]").Count == 1);
+        }
+        string FechaCom(Action fechar)
+        {
+            var antes = Focos();
+            fechar();
+            Esperar(t, () => t.Find(".guias__detalhe").GetAttribute("data-vazio") == "true" && Focos() == antes + 1);
+            return UltimoFoco();
+        }
+
+        // Guia paga (sem campo de baixa): o × do painel.
+        Abre(141);
+        var da141 = FechaCom(() => t.Find(".guias__detalhe [aria-label='Fechar o detalhe']").Click());
+
+        // Esc em qualquer ponto do painel.
+        Abre(146);
+        var da146 = FechaCom(() => t.Find(".guias__detalhe").KeyDown(new KeyboardEventArgs { Key = "Escape" }));
+        da146.Should().NotBe(da141, "o foco volta para a guia que estava aberta, não para uma linha fixa");
+
+        Abre(141);
+        FechaCom(() => t.Find(".guias__detalhe").KeyDown(new KeyboardEventArgs { Key = "Escape" })).Should().Be(da141, "a guia 141 de novo: a mesma referência da primeira vez");
+
+        // Esc dentro do campo do número (guia pronta): fecha e devolve o foco do mesmo jeito, uma vez só.
+        Abre(153);
+        Esperar(t, () => t.FindAll("[data-campo-baixa] input").Count == 1);
+        FechaCom(() => t.Find("[data-campo-baixa] input").KeyDown(new KeyboardEventArgs { Key = "Escape" })).Should().NotBe(da141).And.NotBe(da146);
+
+        // Esc com o painel vazio não puxa o foco.
+        var semPainel = Focos();
+        t.Find(".guias__detalhe").KeyDown(new KeyboardEventArgs { Key = "Escape" });
+        Focos().Should().Be(semPainel);
+    }
+
+    [Fact]
     public void Baixar_uma_cola_o_numero_Enter_marca_e_avisa_o_recebivel_sem_desfazer()
     {
         var t = Abrir();

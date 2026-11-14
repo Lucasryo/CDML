@@ -150,25 +150,8 @@
 /* baixa na linha: o campo abre no lugar da ação */
 .linha-guia[data-baixando="true"] .linha-guia__acao { opacity: 1; }
 
-/* ---------- 6. Cartão de convênio ---------- */
-.cartao-convenio {
-  display: grid;
-  grid-template-columns: var(--controle-40) minmax(0, 1fr) auto;
-  gap: var(--esp-8) var(--esp-16);
-  padding: var(--esp-24);
-  border-radius: var(--raio-cartao);
-  background: var(--cor-superficie);
-  box-shadow: var(--sombra-cartao);
-  transition: transform var(--mov-120) var(--curva-padrao), box-shadow var(--mov-120) var(--curva-padrao);
-}
-.cartao-convenio:hover { transform: translateY(calc(-1 * var(--desloca-2))); box-shadow: var(--sombra-cartao-hover); }
+/* ---------- 6. Convênio: as iniciais (cabeçalho do convênio aberto). A lista é tabela com fio (TabelaExtrato). ---------- */
 .cartao-convenio__iniciais { display: grid; place-items: center; width: var(--controle-40); height: var(--controle-40); border-radius: var(--raio-icone); background: var(--cor-origem-convenio-fundo); color: var(--cor-origem-convenio-texto); font: var(--tipo-nome); }
-.cartao-convenio__nome { font: var(--peso-forte) var(--texto-16)/var(--linha-16) var(--fonte); }
-.cartao-convenio__ans { font: var(--tipo-meta); color: var(--cor-texto-suave); }
-.cartao-convenio__fatos { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: var(--esp-8) var(--esp-24); font: var(--tipo-corpo); color: var(--cor-texto-suave); }
-.cartao-convenio__fatos b { font: var(--tipo-nome); color: var(--cor-texto); font-variant-numeric: var(--numeros); }
-/* Encerrado: o cartão fica no fim da lista e mais quieto, mas o texto continua AA */
-.cartao-convenio[data-convenio="encerrado"] { box-shadow: none; background: var(--cor-chao); }
 
 /* ---------- 7. Histórico de preço (linha do tempo, em pop-out) ---------- */
 .historico-preco { display: flex; flex-direction: column; gap: var(--esp-8); padding: var(--esp-16); border-radius: var(--raio-popout); background: var(--cor-sobreposicao); box-shadow: var(--sombra-popout); }
@@ -193,10 +176,13 @@
 .historico-preco__nota { font: var(--tipo-meta); color: var(--cor-texto-suave); }
 
 /* ── Tela Convênios e preços (Telas/Configuracao/Convenios.razor) ── */
-.lista-convenios { list-style: none; margin: 0; padding: 0; }
-a.cartao-convenio { color: inherit; text-decoration: none; height: 100%; }
-a.cartao-convenio:focus-visible { outline: var(--traco-2) solid var(--cor-foco); outline-offset: var(--traco-2); }
-.cartao-convenio__nome, .cartao-convenio__ans { display: block; }
+/* A lista: o nome é o link que abre o convênio (a linha inteira também abre); encerrado fica no fim e mais quieto, ainda AA. */
+.linha-convenio__nome { color: inherit; font-weight: var(--peso-forte); text-decoration: none; }
+.linha-convenio__nome:hover { text-decoration: underline; text-underline-offset: var(--esp-4); }
+.linha-convenio__nome:focus-visible { outline: var(--traco-2) solid var(--cor-foco); outline-offset: var(--traco-2); border-radius: var(--raio-4); }
+.tabela tr[data-convenio="encerrado"] .linha-convenio__nome, .tabela tr[data-convenio="encerrado"] td { color: var(--cor-texto-suave); }
+/* De 1024 a 1279 a regra de autorização quebra em duas linhas ("Em 2 / procedimentos") para o nome caber inteiro. */
+@media (max-width: 1279px) { .tabela td[data-autorizacao] { white-space: normal; } }
 .voltar-convenios { display: inline-flex; align-items: center; gap: var(--esp-4); font: var(--tipo-botao); color: var(--cor-acao-texto); text-decoration: none; }
 .voltar-convenios:hover { text-decoration: underline; text-underline-offset: var(--esp-4); }
 .convenio-cab { display: flex; flex-wrap: wrap; align-items: center; gap: var(--esp-16); }

@@ -1011,6 +1011,11 @@ select.filtro--lista { display: inline-block; width: var(--larg-320); max-width:
 .grade--lado .tabela th:first-child, .grade--lado .tabela td:first-child { padding-left: var(--esp-16); }
 .grade--lado .tabela th:last-child, .grade--lado .tabela td:last-child { padding-right: var(--esp-16); }
 .grade--lado .pessoa { gap: var(--esp-8); }
+/* Ao lado do painel a coluna de quem deve ou recebe fica estreita (de 1280 a 1365 px, menos que o nome): o nome
+   nunca é cortado, quebra em duas linhas equilibradas, como o nome da guia na lista de Guias; o apoio segue encurtando.
+   Fora do painel ao lado, a coluna pede o mesmo com col-folga--quebra. Com o nome em duas linhas a linha passa de 48 para 64 (4 + 4 de respiro no texto); em uma, segue em 48. */
+.grade--lado .tabela .col-folga .celula > span:first-child, .tabela .col-folga--quebra .celula > span:first-child { white-space: normal; overflow: visible; overflow-wrap: anywhere; text-wrap: balance; }
+.grade--lado .tabela .col-folga .celula, .tabela .col-folga--quebra .celula { padding: var(--esp-4) 0; }
 .detalhe__corpo { display: flex; flex-direction: column; gap: var(--esp-16); min-width: 0; }
 .detalhe__cab { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--esp-4) var(--esp-8); }
 .detalhe__cab h2 { margin: 0; font: var(--peso-forte) var(--texto-16)/var(--linha-16) var(--fonte-titulo); overflow-wrap: anywhere; }

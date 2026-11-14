@@ -646,6 +646,38 @@ public class TabelaComDetalheNaLinhaTests : ContextoDasTelas
     }
 
     [Fact]
+    public void Fechar_o_painel_ao_lado_no_x_ou_no_Esc_devolve_o_foco_a_linha_que_estava_escolhida()
+    {
+        var t = RenderComponent<TabelaExtrato<Item>>(p => p
+            .Add(x => x.Itens, Itens).Add(x => x.Chave, i => i.Id).Add(x => x.Legenda, "Itens de teste")
+            .Add(x => x.Cabecalho, "<th>Nome</th><th>Ação</th>")
+            .Add(x => x.Linha, i => $"<td>{i.Nome}</td><td></td>")
+            .Add(x => x.Detalhe, i => $"<p data-miolo>Detalhe de {i.Nome}</p>"));
+
+        // O bUnit não tem navegador: a prova é a referência que cada pedido de foco leva. A mesma linha leva sempre a
+        // mesma referência; linhas diferentes, referências diferentes (no navegador, a prova é o elemento com o foco).
+        string Foco(int ordem) => ((ElementReference)JSInterop.VerifyFocusAsyncInvoke(calledTimes: ordem)[ordem - 1].Arguments[0]!).Id;
+
+        t.Find("tr[data-linha='2']").Click();
+        JSInterop.Invocations.Should().NotContain(i => i.Identifier == "Blazor._internal.domWrapper.focus", "escolher a linha não mexe no foco");
+        t.Find("[data-acao=fechar-detalhe]").Click();
+        var daLinha2 = Foco(1);
+
+        t.Find("tr[data-linha='3']").Click();
+        t.Find("aside.detalhe").KeyDown(new KeyboardEventArgs { Key = "Escape" });
+        var daLinha3 = Foco(2);
+        daLinha3.Should().NotBe(daLinha2, "o foco volta para a linha que estava escolhida, não para uma linha fixa");
+
+        t.Find("tr[data-linha='2']").Click();
+        t.Find("aside.detalhe").KeyDown(new KeyboardEventArgs { Key = "Escape" });
+        Foco(3).Should().Be(daLinha2, "a linha 2 de novo: a mesma referência da primeira vez");
+
+        // Esc com o painel já vazio não puxa o foco de ninguém.
+        t.Find("aside.detalhe").KeyDown(new KeyboardEventArgs { Key = "Escape" });
+        JSInterop.VerifyFocusAsyncInvoke(calledTimes: 3);
+    }
+
+    [Fact]
     public async Task Enter_na_linha_escolhe_aquela_linha_e_chama_a_acao_dela_e_as_setas_param_na_ponta()
     {
         var abertos = new List<string>();

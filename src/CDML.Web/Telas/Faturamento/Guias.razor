@@ -234,6 +234,7 @@
     private readonly Dictionary<Guid, string> _numeros = [];
     private Dictionary<Guid, string?> _dicasDoLote = [];
     private readonly Dictionary<Guid, ElementReference> _camposDoLote = [];
+    private readonly Dictionary<Guid, ElementReference> _nomesDasLinhas = [];
     private int? _ultimaMarcada;
     private bool _loteAberto, _ligarColagem, _gravandoLote;
     private int? _sobra;
@@ -448,7 +449,7 @@
                 <span class="linha-guia__vazio"></span>
             }
             <div class="linha-guia__texto">
-                <button type="button" class="titulo__nome linha-guia__nome" aria-expanded="@(aberta ? "true" : "false")" @onclick="() => AbrirLinhaAsync(item)" @onclick:stopPropagation="true">@l.Paciente</button>
+                <button type="button" class="titulo__nome linha-guia__nome" @ref="_nomesDasLinhas[item.Id]" aria-expanded="@(aberta ? "true" : "false")" @onclick="() => AbrirLinhaAsync(item)" @onclick:stopPropagation="true">@l.Paciente</button>
                 <span class="linha-guia__meta">Nº @l.Numero · @l.DataDoAtendimento.ToString("dd/MM")</span>
             </div>
             <div class="linha-guia__texto">
@@ -485,7 +486,7 @@
         <div class="guias__detalhe-corpo" data-detalhe="@item.Id">
             <div class="guias__detalhe-cab">
                 <h2>@l.Paciente</h2>
-                <Botao Tipo="icone" Compacto="true" Icone="fechar" OnClick="FecharDetalhe" aria-label="Fechar o detalhe"></Botao>
+                <Botao Tipo="icone" Compacto="true" Icone="fechar" OnClick="FecharEDevolverOFocoAsync" aria-label="Fechar o detalhe"></Botao>
                 <p class="guias__detalhe-sub"><span class="chip" data-situacao="@Situacao(l.Situacao)">@RotuloCurto(l)</span><span class="suave t-12">Nº @l.Numero, atendimento em @l.DataDoAtendimento.ToString("dd/MM")</span></p>
             </div>
             @if (_detalhe is null || _detalhe.GuiaId != item.Id)
@@ -602,7 +603,19 @@
 
     private void FecharDetalhe() { _aberta = null; _baixando = null; }
 
-    private void TeclaNoDetalhe(KeyboardEventArgs e) { if (e.Key == "Escape") FecharDetalhe(); }
+    /// <summary>O × e o Esc: fecha o painel e devolve o foco ao nome da guia que estava aberta (o botão da linha).</summary>
+    private async Task FecharEDevolverOFocoAsync()
+    {
+        if (_aberta is not { } id) return;
+        FecharDetalhe();
+        if (!_nomesDasLinhas.TryGetValue(id, out var nome)) return;
+        try { await nome.FocusAsync(); }
+        catch (JSDisconnectedException) { }
+        catch (JSException) { }
+        catch (InvalidOperationException) { }
+    }
+
+    private Task TeclaNoDetalhe(KeyboardEventArgs e) => e.Key == "Escape" ? FecharEDevolverOFocoAsync() : Task.CompletedTask;
 
     /// <summary>Clique na linha: escolhe a guia (não fecha a que já está aberta; fechar é no × ou no Esc).</summary>
     private async Task EscolherAsync(GuiaNaLista item) { if (_aberta != item.Id) await AbrirLinhaAsync(item); }
@@ -682,7 +695,7 @@
     private async Task TeclaNaBaixaAsync(KeyboardEventArgs e)
     {
         if (e.Key == "Enter") await BaixarLinhaAsync();
-        else if (e.Key == "Escape") { if (_baixando is { } id && _numeroDaLinha.Length > 0) _numeros[id] = _numeroDaLinha; FecharDetalhe(); }
+        else if (e.Key == "Escape") { if (_baixando is { } id && _numeroDaLinha.Length > 0) _numeros[id] = _numeroDaLinha; await FecharEDevolverOFocoAsync(); }
     }
 
     private async Task BaixarLinhaAsync()

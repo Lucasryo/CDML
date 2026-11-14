@@ -10,8 +10,8 @@
 @inject Dialogos Dialogos
 @inject NavigationManager Nav
 @inject ILogger<Convenios> Log
-@* Convênios e preços (Faturamento F1, PDF páginas 12 a 14): os cartões dos convênios e, aberto, a tabela de preços com a
-   vigência à vista, o novo preço (retroativo permitido: a regra de não mexer em guia baixada é do serviço) e o histórico por
+@* Convênios e preços (Faturamento F1, PDF páginas 12 a 14): a lista dos convênios (uma linha por convênio, numa caixa com fio; a
+   linha inteira abre o convênio) e, aberto, a tabela de preços com a vigência à vista, o novo preço (retroativo permitido: a regra de não mexer em guia baixada é do serviço) e o histórico por
    procedimento. Pausar é por um tempo; encerrar é definitivo. Ler pede Faturamento.Ver; alterar, Faturamento.Configurar. *@
 
 <PageTitle>Convênios e preços · CDML</PageTitle>
@@ -26,7 +26,7 @@
     {
         case EstadoDaLeitura.Carregando when _lista.Dado is null:
             <p class="so-leitor" role="status">Carregando os convênios…</p>
-            <div class="grade grade--2 grade--24" data-estado="carregando">@for (var k = 0; k < 4; k++) {<div class="cartao"><Esqueleto Tamanho="longo" /><Esqueleto /></div>}</div>
+            <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
             break;
         case EstadoDaLeitura.Falha:
             <FalhaAoCarregar Titulo="Falha ao carregar os convênios" Texto="A lista não foi lida. Nada foi alterado." OnTentarDeNovo="CarregarListaAsync" Quando="_lista.FalhouEm" />
@@ -40,25 +40,21 @@
                 </EstadoVazio>
                 break;
             }
-            <ul class="grade grade--2 grade--24 lista-convenios" aria-label="Convênios">
-                @foreach (var c in lista)
-                {
-                    <li>
-                        <a class="cartao-convenio" data-convenio="@Chave(c.Situacao)" href="@($"configuracao/convenios?convenio={c.ConvenioId}")" data-cartao-convenio="@c.ConvenioId">
-                            <span class="cartao-convenio__iniciais" aria-hidden="true">@Iniciais(c.Nome)</span>
-                            <span><span class="cartao-convenio__nome">@c.Nome</span><span class="cartao-convenio__ans">ANS @c.RegistroAns</span></span>
-                            <span class="chip" data-convenio="@Chave(c.Situacao)">@RotuloDaSituacao(c)</span>
-                            <span class="cartao-convenio__fatos">
-                                <span>Envio em <b>@Formato.Quantos(c.PrazoDeEnvioEmDias, "dia", "dias")</b></span>
-                                <span>Pagamento em <b>@Formato.Quantos(c.PrazoDePagamentoEmDias, "dia", "dias")</b></span>
-                                <span>Autorização: <b>@Autorizacao(c)</b></span>
-                                <span><b>@c.PrecosVigentes</b> @(c.PrecosVigentes == 1 ? "preço vigente" : "preços vigentes")</span>
-                                @if (c.GuiasNaoBaixadas > 0) {<span><b>@c.GuiasNaoBaixadas</b> @(c.GuiasNaoBaixadas == 1 ? "guia não baixada" : "guias não baixadas")</span>}
-                            </span>
-                        </a>
-                    </li>
-                }
-            </ul>
+            <TabelaExtrato TItem="ItemDeConvenio" Itens="lista" Chave="c => c.ConvenioId" Legenda="Convênios" AtributosDaLinha="DadosDaLinha" OnAbrir="c => Nav.NavigateTo(Endereco(c))">
+                <Cabecalho><th scope="col" class="col-folga col-folga--quebra">Convênio</th><th scope="col">Envio e pagamento</th><th scope="col">Autorização</th><th scope="col">Preços e guias</th><th scope="col">Situação</th></Cabecalho>
+                <Linha Context="c">
+                    <td class="col-folga col-folga--quebra">
+                        <span class="pessoa">
+                            <span class="iniciais-v5 iniciais-v5--convenio" aria-hidden="true">@Iniciais(c.Nome)</span>
+                            <Celula Sub="@($"ANS {c.RegistroAns}")"><a class="linha-convenio__nome" href="@Endereco(c)" @onclick:stopPropagation="true" data-abrir-convenio>@c.Nome</a></Celula>
+                        </span>
+                    </td>
+                    <td data-prazos><Celula Sub="@($"Pagamento em {Formato.Quantos(c.PrazoDePagamentoEmDias, "dia", "dias")}")">Envio em @Formato.Quantos(c.PrazoDeEnvioEmDias, "dia", "dias")</Celula></td>
+                    <td data-autorizacao>@Autorizacao(c)</td>
+                    <td data-precos-e-guias><Celula Sub="@(c.GuiasNaoBaixadas > 0 ? Formato.Quantos(c.GuiasNaoBaixadas, "guia não baixada", "guias não baixadas") : null)">@Formato.Quantos(c.PrecosVigentes, "preço vigente", "preços vigentes")</Celula></td>
+                    <td data-situacao-da-linha><Celula Sub="@(c.Situacao == SituacaoDoConvenio.Encerrado && c.EncerradoEm is { } em ? $"em {em:dd/MM}" : null)"><span class="chip" data-convenio="@Chave(c.Situacao)">@RotuloCurtoDaSituacao(c)</span></Celula></td>
+                </Linha>
+            </TabelaExtrato>
             break;
     }
 }
@@ -517,6 +513,9 @@ else
 
     private static string Chave(SituacaoDoConvenio s) => s switch { SituacaoDoConvenio.Pausado => "pausado", SituacaoDoConvenio.Encerrado => "encerrado", _ => "ativo" };
 
+    /// <summary>O selo da lista: só a situação; a data do encerramento vai no apoio, embaixo do selo.</summary>
+    private static string RotuloCurtoDaSituacao(ItemDeConvenio c) => c.Situacao switch { SituacaoDoConvenio.Pausado => "Pausado", SituacaoDoConvenio.Encerrado => "Encerrado", _ => "Ativo" };
+
     private static string RotuloDaSituacao(ItemDeConvenio c) => c.Situacao switch
     {
         SituacaoDoConvenio.Pausado => "Pausado",
@@ -524,12 +523,19 @@ else
         _ => "Ativo",
     };
 
+    /// <summary>A coluna Autorização da lista: quando o convênio exige.</summary>
     private static string Autorizacao(ItemDeConvenio c) => c.ExigeAutorizacao switch
     {
-        ExigenciaDeAutorizacao.Sempre => "sempre",
-        ExigenciaDeAutorizacao.SoNosProcedimentos => $"em {Formato.Quantos(c.ProcedimentosQueExigemAutorizacao.Count, "procedimento", "procedimentos")}",
-        _ => "nunca",
+        ExigenciaDeAutorizacao.Sempre => "Sempre",
+        ExigenciaDeAutorizacao.SoNosProcedimentos => $"Em {Formato.Quantos(c.ProcedimentosQueExigemAutorizacao.Count, "procedimento", "procedimentos")}",
+        _ => "Nunca",
     };
+
+    private static string Endereco(ItemDeConvenio c) => $"configuracao/convenios?convenio={c.ConvenioId}";
+
+    /// <summary>O que a linha da lista leva além do que a tabela põe: a chave do convênio e a situação (o encerrado fica mais quieto).</summary>
+    private static IReadOnlyDictionary<string, object> DadosDaLinha(ItemDeConvenio c) =>
+        new Dictionary<string, object> { ["data-cartao-convenio"] = c.ConvenioId, ["data-convenio"] = Chave(c.Situacao) };
 
     private static string Iniciais(string nome)
     {
