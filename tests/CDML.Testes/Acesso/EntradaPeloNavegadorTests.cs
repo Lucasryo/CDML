@@ -74,6 +74,10 @@ public partial class EntradaPeloNavegadorTests
         resposta.Situacao.Should().Be(HttpStatusCode.Redirect);
         resposta.Destino.Should().Contain("/acesso-negado");
 
+        // Tela que aceita uma de várias permissões (Indicadores: "Financeiro.Ver|Faturamento.Ver"): a política separa os nomes;
+        // sem isso, nenhuma permissão teria esse nome composto e a tela não abriria para ninguém.
+        (await faturista.AbrirAsync("/indicadores")).Situacao.Should().Be(HttpStatusCode.OK);
+
         // Segunda barreira: o serviço, chamado com a sessão do faturista, recusa sozinho.
         await using var escopo = hospedeiro.Servicos.CreateAsyncScope();
         var sessao = escopo.ServiceProvider.GetRequiredService<CDML.Web.Entrada.Sessao.SessaoDaConexao>();

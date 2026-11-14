@@ -415,7 +415,70 @@ public interface IConsultasDoFaturamento
     /// (sem prazo cadastrado no fim), e os números do topo.
     /// </summary>
     Task<FilaDeGlosasERecursos> ListarGlosasAsync(CancellationToken ct = default);
+
+    /// <summary>
+    /// A auditoria das guias em rascunho e prontas: cada uma passa pela conferência inteira (a mesma do detalhe da guia) e o
+    /// resultado vem agrupado por regra e convênio, com as guias que cada regra segura. Só leitura: nada é gravado.
+    /// </summary>
+    Task<ResultadoDaAuditoria> AuditarGuiasAsync(CancellationToken ct = default);
+
+    /// <summary>
+    /// Glosa (glosado sobre apresentado) e prazo real de pagamento (da baixa ao retorno registrado, contra o prazo do cadastro),
+    /// geral e por convênio, das guias não canceladas com retorno registrado no intervalo (as duas datas inclusive).
+    /// </summary>
+    Task<IndicadoresDosConvenios> IndicadoresDosConveniosAsync(DateOnly de, DateOnly ate, CancellationToken ct = default);
 }
+
+// ═════════════ Auditoria das guias ═════════════
+
+/// <summary>
+/// O que uma regra da conferência faz com a guia. O motor só distingue dois efeitos: a pendência bloqueia (a guia não fica
+/// pronta) e o aviso pede atenção (não bloqueia). Não há severidade intermediária.
+/// </summary>
+public enum EfeitoDaRegra
+{
+    Bloqueia = 1,
+    Atencao = 2
+}
+
+/// <summary>Uma guia segura por uma regra, com a frase da conferência para ela (a mesma do detalhe da guia).</summary>
+public sealed record GuiaNaAuditoria(Guid GuiaId, long Numero, string Paciente, DateOnly DataDoAtendimento, decimal Valor, string Frase);
+
+/// <summary>Uma regra da conferência num convênio, com as guias que ela segura (cada guia uma vez).</summary>
+/// <param name="Codigo">O código estável (<see cref="CodigosDePendencia"/> ou <see cref="CodigosDeAviso"/>).</param>
+/// <param name="Regra">A regra em uma frase geral (<see cref="Servicos.AuditoriaDasGuias.Regra"/>).</param>
+public sealed record AchadoDaAuditoria(string Codigo, string Regra, EfeitoDaRegra Efeito, Guid ConvenioId, string Convenio, IReadOnlyList<GuiaNaAuditoria> Guias)
+{
+    public decimal Valor => Guias.Sum(g => g.Valor);
+}
+
+/// <summary>Os números do topo da auditoria: contados das guias em rascunho e prontas, nada estimado.</summary>
+/// <param name="SemPendencia">Guias sem nenhuma pendência (podem ficar ou já estão prontas).</param>
+/// <param name="JaProntas">Das sem pendência, as que já foram marcadas como prontas.</param>
+/// <param name="ComAviso">Guias com algum aviso (não bloqueia), com ou sem pendência.</param>
+public sealed record ResumoDaAuditoria(int Conferidas, int Convenios, int SemPendencia, decimal ValorSemPendencia, int JaProntas, int ComPendencia, decimal ValorComPendencia, int ComAviso);
+
+public sealed record ResultadoDaAuditoria(ResumoDaAuditoria Resumo, IReadOnlyList<AchadoDaAuditoria> Achados);
+
+// ═════════════ Indicadores dos convênios (Análise) ═════════════
+
+/// <summary>Um convênio nos indicadores, pelas guias com retorno registrado no período.</summary>
+/// <param name="Apresentado">Soma do valor baixado (cobrado) das guias com retorno.</param>
+/// <param name="PercentualDeGlosa">Glosado sobre apresentado, em %, com uma casa (meio para longe do zero); nulo sem valor apresentado.</param>
+/// <param name="PrazoRealEmDias">Média dos dias da baixa ao retorno registrado, arredondada ao inteiro (meio para longe do zero).</param>
+public sealed record ConvenioNosIndicadores(Guid ConvenioId, string Nome, int GuiasComRetorno, decimal Apresentado, decimal Glosado, decimal? PercentualDeGlosa, int PrazoRealEmDias, int PrazoCombinadoEmDias)
+{
+    /// <summary>Dias além do combinado (negativo: paga antes).</summary>
+    public int Atraso => PrazoRealEmDias - PrazoCombinadoEmDias;
+}
+
+/// <summary>
+/// Glosa e prazo real de pagamento, geral e por convênio, das guias com retorno registrado entre <see cref="De"/> e
+/// <see cref="Ate"/>. Sem nenhuma guia com retorno, <see cref="PercentualDeGlosa"/> e <see cref="PrazoRealEmDias"/> são nulos:
+/// a tela mostra estado vazio, nunca zero.
+/// </summary>
+public sealed record IndicadoresDosConvenios(DateOnly De, DateOnly Ate, int GuiasComRetorno, decimal Apresentado, decimal Glosado, decimal? PercentualDeGlosa, int? PrazoRealEmDias,
+    IReadOnlyList<ConvenioNosIndicadores> Convenios);
 
 // ═════════════ Cadastros do faturamento: carteirinhas e profissionais ═════════════
 

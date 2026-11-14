@@ -1,0 +1,237 @@
+@page "/indicadores"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(Fin.Ver + "|" + Fat.Ver)]
+@using Fin = CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro
+@using Fat = CDML.Aplicacao.Faturamento.PermissoesDoFaturamento
+@using CDML.Aplicacao.Analise
+@using CDML.Aplicacao.Faturamento
+@inject IIndicadoresNaTela Servico
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject ILogger<Indicadores> Log
+@* Indicadores (Análise), no esqueleto da v6, só de leitura: o que entrou no período contra o período anterior até o mesmo
+   ponto, a glosa e o prazo real de pagamento dos convênios (guias com retorno registrado no período) e o particular em atraso
+   hoje (a mesma leitura da Régua de cobrança). Cada bloco aparece só para quem tem a permissão dele; sem guia com retorno, o
+   bloco diz isso em vez de mostrar zero. Meta de receita, "Atualizar os prazos", Exportar, a aba Profissionais e as frases de
+   diagnóstico do protótipo não têm lastro no motor: não estão aqui. A tela só desenha: intervalo, percentuais e médias vêm
+   prontos (IntervaloDaAnalise, IndicadoresDeConvenios). Sem ação principal: a tela é de leitura, com portas para onde se age. *@
+
+<PageTitle>Indicadores · CDML</PageTitle>
+<header class="painel-cab">
+    <div class="painel-cab__titulo">
+        <div class="linha g-8">
+            <h1>Indicadores</h1>
+            <AjudaDaTela Tela="Indicadores" Serve="Mostra quanto entrou no período, quanto os convênios glosam, em quantos dias pagam e quanto o particular deve em atraso." Termos="Termos" />
+        </div>
+        @if (_leitura.Dado is { } lido) {<p data-periodo>@RotuloDoPeriodo(lido.Intervalo)</p>}
+    </div>
+    <div class="linha g-8">
+        <Abas Itens="Periodos" Ativa="@_periodo.ToString()" AtivaChanged="TrocarPeriodoAsync" Rotulo="Período dos indicadores" Seletor="true" />
+    </div>
+</header>
+
+@switch (_leitura.Estado)
+{
+    case EstadoDaLeitura.Carregando when _leitura.Dado is null:
+        <p class="so-leitor" role="status">Carregando os indicadores…</p>
+        <FaixaDeIndicadores Rotulo="Números dos indicadores">@foreach (var r in new[] { "Entrou no período", "Prazo real de pagamento", "Glosa", "Particular em atraso" }) {<Indicador Rotulo="@r"><Esqueleto Tamanho="valor" /></Indicador>}</FaixaDeIndicadores>
+        <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+        break;
+    case EstadoDaLeitura.Falha:
+        <FalhaAoCarregar Titulo="Falha ao carregar os indicadores" Texto="Os números não foram lidos. Nada foi alterado." OnTentarDeNovo="CarregarAsync" Quando="_leitura.FalhouEm" />
+        break;
+    default:
+        var d = _leitura.Dado!;
+        var cv = d.Convenios;
+        var i = 0;
+        <FaixaDeIndicadores Rotulo="Números dos indicadores" Colunas="@((d.Entradas is null ? 0 : 2) + (cv is null ? 0 : 2))">
+            @if (d.Entradas is { } e)
+            {
+                <Indicador Rotulo="@($"Entrou {NoPeriodo(d.Intervalo)}")" Indice="@(i++)" Apoio="@($"{Formato.Dinheiro(e.EntrouNoAnterior)} {NoAnterior(d.Intervalo)}")" data-numero="entrou">
+                    <ChildContent><Valor Quantia="e.Entrou" Contar="true" /></ChildContent>
+                    <Variacao>@if (e.Variacao is { } v) {<span data-entrou-variacao><Variacao Texto="@Percentual(v, true)" Tipo="@(v == 0 ? "neutra" : v > 0 ? "bom" : "ruim")" /></span>}</Variacao>
+                </Indicador>
+            }
+            @if (cv is not null)
+            {
+                <Indicador Rotulo="Prazo real de pagamento" Indice="@(i++)" Apoio="@(cv.PrazoRealEmDias is null ? "nenhuma guia com retorno no período" : $"da baixa ao retorno registrado, em {Formato.Quantos(cv.GuiasComRetorno, "guia", "guias")}")" data-numero="prazo">
+                    @if (cv.PrazoRealEmDias is { } dias) {<span data-conta>@dias</span><span class="t-16 suave"> @(dias == 1 ? "dia" : "dias")</span>} else {<span class="suave" data-sem-dado>Sem dado</span>}
+                </Indicador>
+                <Indicador Rotulo="Glosa" Indice="@(i++)" data-numero="glosa">
+                    <ChildContent>@if (cv.PercentualDeGlosa is { } g) {<span data-conta>@Percentual(g)</span>} else {<span class="suave" data-sem-dado>Sem dado</span>}</ChildContent>
+                    <ApoioRico>
+                        @if (cv.PercentualDeGlosa is null) {<span>nenhuma guia com retorno no período</span>}
+                        else
+                        {
+                            <span>@Formato.Dinheiro(cv.Glosado) de @Formato.Dinheiro(cv.Apresentado)</span>
+                            @if (d.GlosaNoAnterior is { } ga) {<text> · </text><span data-glosa-anterior>era @Percentual(ga) @AnteriorInteiro(d.Intervalo)</span>}
+                        }
+                    </ApoioRico>
+                </Indicador>
+            }
+            @if (d.Particular is { } pa)
+            {
+                <Indicador Rotulo="Particular em atraso" Indice="@(i++)" Apoio="@($"{Formato.Quantos(pa.Devedores, "paciente", "pacientes")} na régua de cobrança, hoje")" data-numero="particular"><Valor Quantia="pa.Total" Contar="true" /></Indicador>
+            }
+        </FaixaDeIndicadores>
+        <Abas Itens="AbasDe(d)" Ativa="@AbaAtiva(d)" AtivaChanged="x => _aba = x" Rotulo="Visões dos indicadores" />
+        if (AbaAtiva(d) == "convenios" && cv is not null)
+        {
+            if (cv.Convenios.Count == 0)
+            {
+                <EstadoVazio Titulo="Nenhuma guia com retorno no período" Texto="@($"Glosa e prazo real são medidos nas guias com o pagamento do convênio registrado. Nenhum retorno foi registrado {NoPeriodo(d.Intervalo)}: escolha um período maior ou registre os pagamentos em Guias.")">
+                    <Acoes><Botao Href="faturamento/guias?situacao=baixada">Ver as guias baixadas</Botao></Acoes>
+                </EstadoVazio>
+                break;
+            }
+            var maiorPrazo = Math.Max(1, cv.Convenios.Max(c => Math.Max(c.PrazoRealEmDias, c.PrazoCombinadoEmDias)));
+            <section class="secao" aria-labelledby="ind-prazo" data-prazo-por-convenio>
+                <div><h2 id="ind-prazo">Em quantos dias cada convênio paga</h2>
+                    <p class="suave t-12">Da baixa da guia no portal ao retorno registrado em Guias, nas guias com retorno @NoPeriodo(d.Intervalo). O combinado é o prazo do cadastro do convênio.</p></div>
+                <div class="tabela-caixa"><div class="tabela-rolagem">
+                    <table class="tabela">
+                        <thead><tr><th scope="col">Convênio</th><th scope="col" class="num">Guias</th><th scope="col" class="num">Combinado</th><th scope="col" class="num">Real</th><th scope="col" class="col-folga">Real contra o combinado</th></tr></thead>
+                        <tbody>
+                            @foreach (var c in cv.Convenios)
+                            {
+                                <tr data-prazo-do-convenio>
+                                    <td><a href="@($"configuracao/convenios?convenio={c.ConvenioId}")">@c.Nome</a></td>
+                                    <td class="num">@c.GuiasComRetorno</td>
+                                    <td class="num">@Formato.Quantos(c.PrazoCombinadoEmDias, "dia", "dias")</td>
+                                    <td class="num forte" data-prazo-real>@Formato.Quantos(c.PrazoRealEmDias, "dia", "dias")</td>
+                                    <td class="col-folga"><Celula Sub="@Atraso(c)"><Medidor Percentual="@(c.PrazoRealEmDias * 100 / maiorPrazo)" Tipo="@(c.Atraso > 0 ? "atencao" : "entrada")" Rotulo="@($"{c.Nome}: {c.PrazoRealEmDias} dias reais, {c.PrazoCombinadoEmDias} combinados")" /></Celula></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div></div>
+            </section>
+            var maiorGlosa = Math.Max(1m, cv.Convenios.Max(c => c.PercentualDeGlosa ?? 0m));
+            <section class="secao" aria-labelledby="ind-glosa" data-glosa-por-convenio>
+                <div><h2 id="ind-glosa">Glosa por convênio</h2>
+                    <p class="suave t-12">Valor glosado sobre o valor apresentado, nas guias com retorno @NoPeriodo(d.Intervalo).</p></div>
+                <div class="tabela-caixa"><div class="tabela-rolagem">
+                    <table class="tabela">
+                        <thead><tr><th scope="col">Convênio</th><th scope="col" class="num">Apresentado</th><th scope="col" class="num">Glosado</th><th scope="col" class="num">Glosa</th><th scope="col" class="col-folga">Proporção</th></tr></thead>
+                        <tbody>
+                            @foreach (var c in cv.Convenios.OrderByDescending(c => c.PercentualDeGlosa ?? 0m).ThenBy(c => c.Nome, StringComparer.Ordinal))
+                            {
+                                <tr data-glosa-do-convenio>
+                                    <td>@c.Nome</td>
+                                    <td class="num"><Valor Quantia="c.Apresentado" /></td>
+                                    <td class="num"><Valor Quantia="c.Glosado" /></td>
+                                    <td class="num forte" data-glosa-percentual>@(c.PercentualDeGlosa is { } pg ? Percentual(pg) : "Sem dado")</td>
+                                    <td class="col-folga"><Medidor Percentual="@((int)((c.PercentualDeGlosa ?? 0m) * 100m / maiorGlosa))" Tipo="@((c.PercentualDeGlosa ?? 0m) > 0 ? "atencao" : "entrada")" Rotulo="@($"{c.Nome}: glosa de {(c.PercentualDeGlosa is { } p2 ? Percentual(p2) : "sem dado")}")" /></td>
+                                </tr>
+                            }
+                        </tbody>
+                        <tfoot><tr data-glosa-total><td>Total</td><td class="num"><Valor Quantia="cv.Apresentado" /></td><td class="num"><Valor Quantia="cv.Glosado" /></td><td class="num">@(cv.PercentualDeGlosa is { } pt ? Percentual(pt) : "")</td><td></td></tr></tfoot>
+                    </table>
+                </div></div>
+                <div class="linha g-8"><Botao Href="faturamento/glosas" data-acao="ver-glosas">Ver glosas e recursos</Botao></div>
+            </section>
+        }
+        else if (d.Particular is { } p)
+        {
+            if (p.Total == 0)
+            {
+                <EstadoVazio Titulo="Nenhum particular em atraso" Texto="Nenhuma parcela de particular está vencida hoje." />
+                break;
+            }
+            <section class="secao" aria-labelledby="ind-particular" data-particular-por-faixa>
+                <div><h2 id="ind-particular">Particular em atraso por faixa</h2>
+                    <p class="suave t-12">O que venceu e não foi pago, hoje, pelas faixas de atraso da régua de cobrança. Não muda com o período.</p></div>
+                <div class="tabela-caixa"><div class="tabela-rolagem">
+                    <table class="tabela">
+                        <thead><tr><th scope="col">Atraso</th><th scope="col" class="num">Pacientes</th><th scope="col" class="num">Parcelas</th><th scope="col" class="num">Valor</th></tr></thead>
+                        <tbody>
+                            @foreach (var f in p.Faixas)
+                            {
+                                <tr data-faixa><td>@f.Faixa</td><td class="num">@f.Devedores</td><td class="num">@f.Parcelas</td><td class="num"><Valor Quantia="f.Valor" /></td></tr>
+                            }
+                        </tbody>
+                        <tfoot><tr data-faixa-total><td>Total</td><td class="num">@p.Devedores</td><td class="num">@p.Faixas.Sum(f => f.Parcelas)</td><td class="num"><Valor Quantia="p.Total" /></td></tr></tfoot>
+                    </table>
+                </div></div>
+                <div class="linha g-8"><Botao Href="cobranca" data-acao="abrir-regua">Abrir a régua de cobrança</Botao></div>
+            </section>
+        }
+        break;
+}
+
+@code {
+    private static readonly IReadOnlyList<TermoDaAjuda> Termos =
+    [
+        new("Entrou no período", "O dinheiro que entrou nas contas do primeiro dia do período até hoje, comparado ao período anterior até o mesmo ponto."),
+        new("Prazo real", "Média dos dias entre a baixa da guia no portal e o retorno do convênio registrado em Guias. Não é a data do crédito conferido no banco."),
+        new("Glosa", "O valor que os convênios deixaram de pagar, dividido pelo valor apresentado, nas guias com retorno registrado no período."),
+    ];
+
+    private static readonly IReadOnlyList<Aba> Periodos =
+        [new(nameof(PeriodoDaAnalise.Mes), "Mês"), new(nameof(PeriodoDaAnalise.Trimestre), "Trimestre"), new(nameof(PeriodoDaAnalise.Ano), "Ano")];
+
+    private readonly Leitura<IndicadoresNaTela> _leitura = new();
+    private PeriodoDaAnalise _periodo = PeriodoDaAnalise.Mes;
+    private string _aba = "convenios";
+
+    protected override Task OnInitializedAsync() => CarregarAsync();
+
+    private Task CarregarAsync()
+    {
+        var periodo = _periodo;
+        return _leitura.CarregarAsync(ct => Servico.LerAsync(periodo, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Indicadores: leitura falhou"));
+    }
+
+    private Task TrocarPeriodoAsync(string id)
+    {
+        _periodo = Enum.Parse<PeriodoDaAnalise>(id);
+        return CarregarAsync();
+    }
+
+    /// <summary>As abas que quem vê pode ler: Convênios pede o faturamento; Particular, o financeiro.</summary>
+    private static List<Aba> AbasDe(IndicadoresNaTela d)
+    {
+        var abas = new List<Aba>();
+        if (d.Convenios is { } c) abas.Add(new("convenios", "Convênios", c.Convenios.Count));
+        if (d.Particular is { } p) abas.Add(new("particular", "Particular", p.Devedores));
+        return abas;
+    }
+
+    private string AbaAtiva(IndicadoresNaTela d) => _aba == "convenios" && d.Convenios is null ? "particular" : _aba == "particular" && d.Particular is null ? "convenios" : _aba;
+
+    private static string NomeDoMes(DateOnly dia) => dia.ToString("MMMM", Formato.PtBr);
+
+    private static int Trimestre(DateOnly dia) => ((dia.Month - 1) / 3) + 1;
+
+    private static string NoPeriodo(IntervaloDaAnalise i) => i.Periodo switch
+    {
+        PeriodoDaAnalise.Trimestre => $"no {Trimestre(i.Inicio)}º trimestre",
+        PeriodoDaAnalise.Ano => $"em {i.Inicio.Year}",
+        _ => $"em {NomeDoMes(i.Inicio)}"
+    };
+
+    /// <summary>O período anterior até o mesmo ponto, como o apoio de "Entrou" o escreve.</summary>
+    private static string NoAnterior(IntervaloDaAnalise i) => i.Periodo switch
+    {
+        PeriodoDaAnalise.Trimestre => $"no {Trimestre(i.AnteriorInicio)}º trimestre até {Formato.Data(i.AnteriorAteOMesmoPonto)}",
+        PeriodoDaAnalise.Ano => $"em {i.AnteriorInicio.Year} até {Formato.Data(i.AnteriorAteOMesmoPonto)}",
+        _ => $"em {NomeDoMes(i.AnteriorInicio)} até o dia {i.AnteriorAteOMesmoPonto.Day}"
+    };
+
+    private static string AnteriorInteiro(IntervaloDaAnalise i) => i.Periodo switch
+    {
+        PeriodoDaAnalise.Trimestre => $"no {Trimestre(i.AnteriorInicio)}º trimestre",
+        PeriodoDaAnalise.Ano => $"em {i.AnteriorInicio.Year}",
+        _ => $"em {NomeDoMes(i.AnteriorInicio)}"
+    };
+
+    private static string RotuloDoPeriodo(IntervaloDaAnalise i) => $"De {Formato.Data(i.Inicio)} até hoje, {Formato.Data(i.Fim)}.";
+
+    private static string Percentual(decimal v, bool comSinal = false) =>
+        $"{(comSinal && v > 0 ? "+" : v < 0 ? Formato.Menos : string.Empty)}{Math.Abs(v).ToString("0.0", Formato.PtBr)}%";
+
+    private static string Atraso(ConvenioNosIndicadores c) => c.Atraso switch
+    {
+        > 0 => $"{Formato.Quantos(c.Atraso, "dia", "dias")} além do combinado",
+        < 0 => $"{Formato.Quantos(-c.Atraso, "dia", "dias")} antes do combinado",
+        _ => "no prazo combinado"
+    };
+}

@@ -25,7 +25,7 @@ public static class MenuDoSistema
             new("faturamento", "Painel do faturamento", "painel"),
             new("faturamento/guias", "Guias", "guia"),
             new("faturamento/autorizacoes", "Autorizações", "escudo", "autorizacoes"),
-            new("faturamento/lotes", "Auditoria e lotes", "lote", Fase2: true),
+            new("faturamento/lotes", "Auditoria", "lote"),
             new("faturamento/demonstrativos", "Demonstrativos", "arquivo", Fase2: true),
             new("faturamento/glosas", "Glosas e recursos", "atencao", "glosas"),
         ]),
@@ -44,6 +44,10 @@ public static class MenuDoSistema
         [
             new("caixa", "Caixa do dia", "dinheiro"),
             new("cobranca", "Régua de cobrança", "relogio", "cobranca"),
+        ]),
+        new("Análise", "barras", "Números",
+        [
+            new("indicadores", "Indicadores", "barras"),
         ]),
         new("Cadastros", "ajustes", "Configuração",
         [

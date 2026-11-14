@@ -224,6 +224,37 @@ public sealed class ConsultasDoFaturamento(IDadosDoFinanceiro dados, IUsuarioAtu
             .Select(g => FilaDeGlosas.Linha(g, convenios[g.ConvenioId].Convenio, convenios[g.ConvenioId].Nome, hoje, perdaEm.TryGetValue(g.Id, out var em) ? em : null)).OfType<LinhaDeGlosa>(), hoje);
     }
 
+    public async Task<ResultadoDaAuditoria> AuditarGuiasAsync(CancellationToken ct = default)
+    {
+        ExigirLeitura(PermissoesDoFaturamento.Ver);
+        var guias = await Dados.ListarAsync(Dados.Ler<Guia>().Where(g => g.Situacao == SituacaoDaGuia.Rascunho || g.Situacao == SituacaoDaGuia.Pronta).OrderBy(g => g.Numero), ct).ConfigureAwait(false);
+        var convenios = await ConveniosDasGuiasAsync(guias, ct).ConfigureAwait(false);
+        var hoje = Hoje;
+        var conferidas = new List<GuiaConferida>();
+        foreach (var g in guias.Where(g => convenios.ContainsKey(g.ConvenioId)))
+        {
+            // A conferência inteira, como no detalhe da guia: preço da tabela vigente, pendências e avisos.
+            var (convenio, nome) = convenios[g.ConvenioId];
+            var c = await ConferenciaCompleta.ConferirAsync(Dados, g, convenio, hoje, ct).ConfigureAwait(false);
+            conferidas.Add(new GuiaConferida(g.Id, g.Numero, g.PacienteNome, g.DataDoAtendimento, g.ConvenioId, nome, c.Valor, g.Situacao, c.Detalhes, c.Avisos));
+        }
+
+        return AuditoriaDasGuias.Montar(conferidas);
+    }
+
+    public async Task<IndicadoresDosConvenios> IndicadoresDosConveniosAsync(DateOnly de, DateOnly ate, CancellationToken ct = default)
+    {
+        ExigirLeitura(PermissoesDoFaturamento.Ver);
+        var retornos = await Dados.ListarAsync(
+            from g in Dados.Ler<Guia>()
+            join c in Dados.Ler<ConvenioDeFaturamento>() on g.ConvenioId equals c.Id
+            join p in Dados.Ler<Contraparte>() on c.ContraparteId equals p.Id
+            where g.Situacao != SituacaoDaGuia.Cancelada && g.RetornoEm != null && g.RetornoEm >= de && g.RetornoEm <= ate && g.BaixadaEm != null && g.ValorBaixado != null
+            select new { g.ConvenioId, p.Nome, c.PrazoDePagamentoEmDias, g.BaixadaEm, g.RetornoEm, g.ValorBaixado, g.ValorGlosado }, ct).ConfigureAwait(false);
+        return IndicadoresDeConvenios.Montar(
+            retornos.Select(r => new RetornoDeGuia(r.ConvenioId, r.Nome, r.PrazoDePagamentoEmDias, r.BaixadaEm!.Value, r.RetornoEm!.Value, r.ValorBaixado!.Value, r.ValorGlosado ?? 0m)), de, ate);
+    }
+
     /// <summary>O verbo da trilha quando a glosa é dada como perda (o mesmo que o ServicoDeGuias grava).</summary>
     public const string AcaoDePerda = "guia.perda";
 

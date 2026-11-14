@@ -18,7 +18,8 @@ public class MolduraTests : ContextoDasTelas
         Services.GetRequiredService<NavigationManager>().NavigateTo("receber");
         var m = Moldura();
 
-        m.FindAll(".trilho__item > span:last-child").Select(t => t.TextContent).Should().Equal("Início", "Faturamento", "Financeiro", "Particular", "Cadastros");
+        m.FindAll(".trilho__item > span:last-child").Select(t => t.TextContent).Should().Equal("Início", "Faturamento", "Financeiro", "Particular", "Análise", "Cadastros");
+        MenuDoSistema.Grupos.Single(g => g.Titulo == "Análise").Should().Match<GrupoDoMenu>(g => g.Icone == "barras" && g.Subtitulo == "Números" && g.Itens.Single().Href == "indicadores");
         m.Find(".trilho__item[aria-current=true]").TextContent.Should().Contain("Financeiro");
         m.FindAll(".nav__titulo").Select(t => t.TextContent).Should().Equal("Dinheiro da clínica");
         m.FindAll(".nav__item > span:first-of-type").Select(i => i.TextContent.Trim())

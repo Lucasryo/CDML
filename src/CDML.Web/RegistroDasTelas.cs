@@ -39,6 +39,8 @@ public static class RegistroDasTelas
         Ligar<IGuiasNaTela, Ligacoes.GuiasSobreOMotor>(servicos);
         Ligar<IAutorizacoesNaTela, Ligacoes.AutorizacoesSobreOMotor>(servicos);
         Ligar<IGlosasNaTela, Ligacoes.GlosasSobreOMotor>(servicos);
+        Ligar<IAuditoriaNaTela, Ligacoes.AuditoriaSobreOMotor>(servicos);
+        Ligar<IIndicadoresNaTela, Ligacoes.IndicadoresSobreOMotor>(servicos);
         Ligar<IRepasses, Ligacoes.RepassesSobreOMotor>(servicos);
         return servicos;
     }
@@ -78,6 +80,8 @@ public static class RegistroDasTelas
         servicos.AddScoped<IGuiasNaTela, GuiasDaPrevia>();
         servicos.AddScoped<IAutorizacoesNaTela, AutorizacoesDaPrevia>();
         servicos.AddScoped<IGlosasNaTela, GlosasDaPrevia>();
+        servicos.AddScoped<IAuditoriaNaTela, AuditoriaDaPrevia>();
+        servicos.AddScoped<IIndicadoresNaTela, IndicadoresDaPrevia>();
         servicos.AddSingleton<IRepasses, RepassesDaPrevia>();
         servicos.TryAddSingleton<IGeradorDePix, PixDaPrevia>();
         return servicos;

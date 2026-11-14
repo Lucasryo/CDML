@@ -7,11 +7,15 @@ namespace CDML.Web.Entrada.Sessao;
 /// <summary>
 /// A primeira barreira numa tela inteira: <c>@attribute [ExigePermissao(PermissoesDoFinanceiro.Pagar)]</c>.
 /// Sem a permissão, a página nem abre (vai para "acesso negado"). A segunda barreira continua no
-/// serviço, que confere <c>IUsuarioAtual.Pode</c> de qualquer jeito.
+/// serviço, que confere <c>IUsuarioAtual.Pode</c> de qualquer jeito. Tela que serve a mais de um módulo (Indicadores)
+/// aceita qualquer uma de várias permissões, separadas por <see cref="Ou"/>: <c>[ExigePermissao(A + "|" + B)]</c>.
 /// </summary>
 [AttributeUsage(AttributeTargets.Class | AttributeTargets.Method, AllowMultiple = true)]
 public sealed class ExigePermissaoAttribute(string permissao) : AuthorizeAttribute(PoliticasDePermissao.Prefixo + permissao)
 {
+    /// <summary>Separa as permissões quando basta ter uma delas.</summary>
+    public const char Ou = '|';
+
     public string Permissao { get; } = permissao;
 }
 
@@ -47,7 +51,7 @@ public sealed class ConferenciaDePermissao(CacheDeAcessos cache) : Authorization
     protected override async Task HandleRequirementAsync(AuthorizationHandlerContext context, RequisitoDePermissao requirement)
     {
         if (Guid.TryParse(context.User.FindFirstValue(NomesDaSessao.AfirmacaoId), out var id) &&
-            await cache.ObterAsync(id) is { Ativo: true } foto && foto.Permissoes.Contains(requirement.Permissao))
+            await cache.ObterAsync(id) is { Ativo: true } foto && requirement.Permissao.Split(ExigePermissaoAttribute.Ou).Any(foto.Permissoes.Contains))
         {
             context.Succeed(requirement);
         }

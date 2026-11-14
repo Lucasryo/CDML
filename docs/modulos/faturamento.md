@@ -91,7 +91,7 @@ Versão **4.03.00**, a vigente. A referência dos campos, do lote, do demonstrat
 
 ## Autorizações e Glosas e recursos
 
-No menu do Faturamento, depois de Guias: **Autorizações**, Auditoria e lotes (fase 2), Demonstrativos (fase 2) e
+No menu do Faturamento, depois de Guias: **Autorizações**, **Auditoria** (ver a seção própria), Demonstrativos (fase 2) e
 **Glosas e recursos**. As duas telas novas ficam no esqueleto da v6 e mostram só o que o motor garante.
 
 **Autorizações** (`/faturamento/autorizacoes`): entram as guias em rascunho ou prontas cujo convênio exige
@@ -114,11 +114,42 @@ vencido ou vencendo em até 5 dias), *Todas em recurso* e *Dadas como perda*.
 Testes: `tests/CDML.Testes/Faturamento/FilasDoFaturamentoTests.cs` (regras), `FilasDoFaturamentoNoBancoTests.cs`
 (consultas e casos de uso no PostgreSQL) e `tests/CDML.Testes/Telas/FilasDoFaturamentoTelaTests.cs` (telas).
 
+## Auditoria
+
+**Auditoria** (`/faturamento/lotes`), só de leitura: passa cada guia em rascunho ou pronta pela conferência inteira
+(a mesma do detalhe da guia: preço da tabela vigente, pendências e avisos) e mostra o resultado por **regra e
+convênio**, com as guias que cada regra segura. O protótipo chama a tela de "Auditoria e lotes"; aqui o item do menu é
+só **Auditoria**, porque a tela não gera lote e o nome não pode prometer o que ela não faz. O endereço ficou
+`/faturamento/lotes` para a geração de lotes da fase 2 entrar na mesma porta.
+
+- **Números do topo:** guias conferidas (e de quantos convênios), sem pendência (valor e quantas já estão marcadas
+  como prontas), com pendência (valor) e com aviso. Tudo contado das guias; nada estimado.
+- **Efeito:** o motor distingue dois. A pendência **bloqueia** (a guia não fica pronta); o aviso pede **atenção**
+  (possível guia repetida, preço que mudou) e não bloqueia. Não há "corrigir antes" nem outra severidade.
+- **Painel ao lado:** as guias que a regra segura (paciente, número, data, a frase da conferência para aquela guia e
+  o valor), cada uma com a porta para a própria guia. A ação principal, "Abrir nas guias", leva a Guias com o filtro
+  de pendência daquele convênio. A correção é feita em Guias.
+
+| Lente | Auditoria |
+|---|---|
+| UX | Uma pergunta: o que segura as guias antes da baixa? Abre com as regras que bloqueiam primeiro, da que segura mais guias à que segura menos. Um clique mostra as guias; outro leva à guia. Sem guia para conferir e sem achado são estados vazios diferentes, cada um com a saída. |
+| DX | Regra em `AuditoriaDasGuias` (agrupa, ordena, conta e guarda a frase geral de cada código); a conferência é a `ConferenciaCompleta` de sempre. Consulta `IConsultasDoFaturamento.AuditarGuiasAsync` (`Faturamento.Ver`). Pendência ou aviso novo precisa da frase em `AuditoriaDasGuias`: há teste que reprova código sem frase. Sem migração. |
+| CX | A faturista vê de uma vez o que impede a baixa, em vez de abrir guia por guia. Nada é gravado nem sai da clínica. Custo: a conferência faz duas consultas por guia em aberto a cada abertura da tela; com centenas de guias em rascunho a tela demora mais (não foi medido com volume). |
+| UI | O esqueleto da v6: título com "?", quatro números com fio, uma aba com contagem, tabela com fio e painel ao lado, ação principal no pé do painel. Sem CSS novo. |
+
+**O que a Auditoria não faz:** não gera lote XML, não lista lotes gerados, não tem regra com versão nem regra
+editável por convênio, não estima "glosa evitada" e não corrige a guia no lugar. Nada disso tem entidade no motor.
+
+Testes: `tests/CDML.Testes/Faturamento/AuditoriaEIndicadoresTests.cs` (regras),
+`AuditoriaEIndicadoresNoBancoTests.cs` (consulta no PostgreSQL) e
+`tests/CDML.Testes/Telas/AuditoriaEIndicadoresTelaTests.cs` (tela).
+
 ## O que ele não faz (ainda)
 
 - **Não fala com a operadora.** Não consulta elegibilidade nem envia guia por webservice: a cliente ainda
   não tem cadastro nos portais. A baixa é feita no portal e o número é colado aqui.
-- **Não envia lote nem lê demonstrativo.** É a fase 2. A glosa é lançada à mão, em Guias.
+- **Não envia lote nem lê demonstrativo.** É a fase 2. A glosa é lançada à mão, em Guias. A Auditoria confere as
+  guias, mas não gera o lote.
 - **Não monta nem envia recurso de glosa.** Glosas e recursos mostra a glosa, o prazo e a perda. Etapas do recurso
   (em preparo, enviado, respondido), justificativa, anexos e valor recuperado não existem no motor e não aparecem.
 - Internação, honorários e odontologia ficaram fora do padrão implementado.
