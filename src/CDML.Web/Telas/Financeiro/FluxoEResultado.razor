@@ -4,12 +4,19 @@
 @inject IFluxoDeCaixa Servico
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject ILogger<FluxoEResultado> Log
-@* Duas perguntas, uma porta: quanto entra e sai (caixa, por data de pagamento) e quanto a clínica ganhou (competência). *@
+@inject NavigationManager Nav
+@* Fluxo e resultado no desenho da v6: título com o "?", o período ao lado, as duas visões em abas (pelo endereço) e,
+   em cada uma, a faixa de indicadores com fio e a tabela com fio. Duas perguntas, uma porta: quanto entra e sai (caixa,
+   por data de pagamento) e quanto a clínica ganhou (competência). Tela de leitura, sem ação principal. A tela só desenha. *@
 
 <PageTitle>Fluxo e resultado · CDML</PageTitle>
-<CabecalhoDaPagina Titulo="Fluxo de caixa e resultado" Serve="Entradas e saídas por data de pagamento (caixa) e resultado do mês por competência.">
-    <Acoes><SeletorDePeriodo Valor="_periodo" ValorChanged="TrocarPeriodoAsync" Hoje="Relogio.Hoje" Id="fluxo-periodo" MesesParaTras="11" /></Acoes>
-</CabecalhoDaPagina>
+<header class="painel-cab">
+    <div class="linha g-8">
+        <h1>Fluxo de caixa e resultado</h1>
+        <AjudaDaTela Tela="Fluxo de caixa e resultado" Serve="Mostra quanto entrou e saiu no mês, contra o previsto, e quanto a clínica ganhou no mês." Termos="Termos" />
+    </div>
+    <div class="linha g-8"><SeletorDePeriodo Valor="_periodo" ValorChanged="TrocarPeriodoAsync" Hoje="Relogio.Hoje" Id="fluxo-periodo" MesesParaTras="11" /></div>
+</header>
 
 <Abas Itens="Visoes" Ativa="@_aba" AtivaChanged="TrocarAbaAsync" Rotulo="Visões" />
 
@@ -18,14 +25,16 @@
     @switch (_fluxo.Estado)
     {
         case EstadoDaLeitura.Carregando when _fluxo.Dado is null:
-            <p class="so-leitor" role="status">Carregando o fluxo…</p><div class="cartao" data-estado="carregando"><Esqueleto Tamanho="grafico" /></div>
+            <p class="so-leitor" role="status">Carregando o fluxo…</p>
+            <FaixaDeIndicadores Rotulo="Números do fluxo de caixa">@foreach (var r in new[] { "Saldo no início", "Entrou", "Saiu", "Saldo previsto no fim do mês" }) {<Indicador Rotulo="@r"><Esqueleto Tamanho="valor" /></Indicador>}</FaixaDeIndicadores>
+            <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="grafico" /></div>
             break;
         case EstadoDaLeitura.Falha:
             <FalhaAoCarregar Titulo="Falha ao carregar o fluxo de caixa" OnTentarDeNovo="CarregarAsync" Quando="_fluxo.FalhouEm" />
             break;
         default:
             var f = _fluxo.Dado!;
-            <FaixaDeIndicadores>
+            <FaixaDeIndicadores Rotulo="Números do fluxo de caixa">
                 <Indicador Rotulo="@($"Saldo em {Formato.DataCurta(new DateOnly(f.Ano, f.Mes, 1))}")" Indice="0" Apoio="início do mês"><Valor Quantia="f.SaldoNoInicio" /></Indicador>
                 <Indicador Rotulo="Entrou" Indice="1" Apoio="@($"de {Formato.Dinheiro(f.EntradasPrevistas)} previstos")"><Valor Quantia="f.EntradasRealizadas" Contar="true" /></Indicador>
                 <Indicador Rotulo="Saiu" Indice="2" Apoio="@($"de {Formato.Dinheiro(f.SaidasPrevistas)} previstos")"><Valor Quantia="f.SaidasRealizadas" Contar="true" /></Indicador>
@@ -76,7 +85,7 @@ else
                 <Aviso Tipo="atencao"><ChildContent>@Formato.Mes(r.Ano, r.Mes) em aberto. Os valores podem mudar até o fechamento do mês.</ChildContent>
                     <Acao><Botao Tipo="texto" Compacto="true" Href="fechamento">Fechamento do mês</Botao></Acao></Aviso>
             }
-            <FaixaDeIndicadores Colunas="3">
+            <FaixaDeIndicadores Colunas="3" Rotulo="Números do resultado do mês">
                 <Indicador Rotulo="Receita líquida" Indice="0" Apoio="depois dos impostos"><Valor Quantia="r.ReceitaLiquida" Contar="true" /></Indicador>
                 <Indicador Rotulo="Despesas" Indice="1" Apoio="@($"{(r.ReceitaLiquida == 0 ? 0 : r.Despesas / r.ReceitaLiquida * 100).ToString("0.0", Formato.PtBr)}% da receita líquida")"><Valor Quantia="r.Despesas" Contar="true" /></Indicador>
                 <Indicador Rotulo="Resultado do mês" Indice="2" Apoio="@($"{(r.ReceitaLiquida == 0 ? 0 : r.Resultado / r.ReceitaLiquida * 100).ToString("0.0", Formato.PtBr)}% da receita líquida")">
@@ -110,10 +119,31 @@ else
     private Periodo _periodo = null!;
     private string _aba = "fluxo";
 
+    private static readonly IReadOnlyList<TermoDaAjuda> Termos =
+    [
+        new("Caixa", "o dinheiro pela data em que foi pago ou recebido: é o que o fluxo mostra."),
+        new("Competência", "a receita e a despesa pelo mês a que pertencem, pagas ou não: é o que o resultado mostra."),
+        new("Previsto e realizado", "o que vencia no período contra o que de fato entrou e saiu."),
+    ];
+
+    private string? _enderecoAplicado;
+
     protected override Task OnInitializedAsync()
     {
         _periodo = Periodo.DoMes(Relogio.Hoje.Year, Relogio.Hoje.Month);
-        if (AbaNaUrl == "resultado") _aba = AbaNaUrl;
+        _aba = Enderecos.AbaDoFluxoEm(AbaNaUrl);
+        _enderecoAplicado = Nav.Uri;
+        return CarregarAsync();
+    }
+
+    /// <summary>O endereço mudou por fora (porta do Painel, Ctrl K, voltar do navegador): abre a visão pedida.</summary>
+    protected override Task OnParametersSetAsync()
+    {
+        if (_enderecoAplicado is null || Nav.Uri == _enderecoAplicado) return Task.CompletedTask;
+        _enderecoAplicado = Nav.Uri;
+        var aba = Enderecos.AbaDoFluxoEm(AbaNaUrl);
+        if (aba == _aba) return Task.CompletedTask;
+        _aba = aba;
         return CarregarAsync();
     }
 
@@ -128,7 +158,15 @@ else
         };
     }
 
-    private Task TrocarAbaAsync(string aba) { _aba = aba; return CarregarAsync(); }
+    /// <summary>A visão trocada na tela volta para o endereço (replace: o Voltar sai da tela).</summary>
+    private Task TrocarAbaAsync(string aba)
+    {
+        _aba = aba;
+        var uri = Nav.GetUriWithQueryParameter("aba", aba == "fluxo" ? null : aba);
+        _enderecoAplicado = uri;
+        if (uri != Nav.Uri) Nav.NavigateTo(uri, replace: true);
+        return CarregarAsync();
+    }
     private Task TrocarPeriodoAsync(Periodo p) { _periodo = Periodo.DoMes(p.Inicio.Year, p.Inicio.Month); return CarregarAsync(); }
 
     private static string Percentual(decimal v) => $"{(v >= 0 ? "+" : Formato.Menos)}{Math.Abs(v).ToString("0.0", Formato.PtBr)}%";

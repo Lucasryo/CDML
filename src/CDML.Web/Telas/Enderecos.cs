@@ -3,7 +3,7 @@ using CDML.Web.Contratos;
 namespace CDML.Web.Telas;
 
 /// <summary>
-/// O vocabulário do endereço de Contas a receber e de Contas a pagar, num lugar só: quem monta a porta (Painel, fila,
+/// O vocabulário do endereço das telas do financeiro (contas, conciliação, abas da cobrança e do fluxo), num lugar só: quem monta a porta (Painel, fila,
 /// pop-out) e quem a lê (a tela) usam as mesmas palavras. É vocabulário, não regra: QUAIS títulos são "vencidos" quem
 /// decide é o serviço; aqui só se escreve e se lê o filtro pedido.
 /// Sem "situacao" no endereço, vale a lista de partida (em aberto). Valor que não se reconhece é ignorado: a tela abre
@@ -67,6 +67,24 @@ public static class Enderecos
     /// <summary>A porta para Contas a pagar já filtrada.</summary>
     public static string Pagar(SituacaoDaConta? situacao = SituacaoDaConta.EmAberto, string? busca = null)
         => Montar("pagar", situacao == SituacaoDaConta.EmAberto ? null : Palavra(situacao), null, busca);
+
+    // ───── Conciliação: ?situacao=resolver|sugeridas|sem|conciliadas (sem valor, ou desconhecido: a resolver) ─────
+    public const string AResolver = "resolver", Sugeridas = "sugeridas", SemPar = "sem", Conciliadas = "conciliadas";
+
+    /// <summary>Lê o filtro do endereço da Conciliação. Sem valor, ou com valor desconhecido: a resolver.</summary>
+    public static string FiltroDaConciliacaoEm(string? valor)
+        => Limpo(valor) switch { Sugeridas => Sugeridas, SemPar or "sem-par" or "sempar" => SemPar, Conciliadas => Conciliadas, _ => AResolver };
+
+    /// <summary>A porta para a Conciliação já filtrada.</summary>
+    public static string Conciliacao(string filtro = AResolver) => Montar("conciliacao", FiltroDaConciliacaoEm(filtro) is var f && f == AResolver ? null : f, null, null);
+
+    // ───── Abas pelo endereço (?aba=): Régua de cobrança e Fluxo e resultado ─────
+    /// <summary>A aba da Régua de cobrança. Sem valor, ou desconhecida: inadimplência. "modelos" é o nome antigo de "etapas".</summary>
+    public static string AbaDaCobrancaEm(string? valor)
+        => Limpo(valor) switch { "etapas" or "modelos" => "etapas", "proximos" => "proximos", "tarefas" => "tarefas", _ => "inadimplencia" };
+
+    /// <summary>A aba de Fluxo e resultado. Sem valor, ou desconhecida: fluxo.</summary>
+    public static string AbaDoFluxoEm(string? valor) => Limpo(valor) == "resultado" ? "resultado" : "fluxo";
 
     private static string Montar(string tela, string? situacao, string? origem, string? busca)
     {

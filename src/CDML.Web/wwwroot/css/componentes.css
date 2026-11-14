@@ -498,15 +498,18 @@ textarea.entrada { height: auto; min-height: var(--alt-120); padding: var(--esp-
 .comando__item .suave { margin-left: auto; }
 
 /* ================= Conciliação lado a lado ================= */
-.par-cab { display: grid; grid-template-columns: minmax(0, 1fr) var(--larg-160) minmax(0, 1fr); color: var(--cor-texto-suave); font-size: var(--texto-12); line-height: var(--linha-12); font-weight: var(--peso-medio); }
-.par-cab > * { padding: 0 var(--esp-16) var(--esp-8); }
-.pares { display: flex; flex-direction: column; gap: var(--esp-8); }
-.par { display: grid; grid-template-columns: minmax(0, 1fr) var(--larg-160) minmax(0, 1fr); background: var(--cor-superficie); border: var(--traco-1) solid var(--cor-borda); border-radius: var(--raio-16); transition: border-color var(--mov-normal) var(--curva-padrao), background-color var(--mov-normal) var(--curva-padrao); }
+/* v6: uma caixa só, com fio entre as linhas (nada de cartão por linha); o cabeçalho é a faixa de névoa, como na tabela. */
+.pares-caixa { border: var(--traco-1) solid var(--cor-borda); border-radius: var(--raio-16); overflow: hidden; background: var(--cor-superficie); }
+.par-cab { display: grid; grid-template-columns: minmax(0, 1fr) var(--larg-160) minmax(0, 1fr); background: var(--cor-superficie-2); border-bottom: var(--traco-1) solid var(--cor-borda); color: var(--cor-texto-suave); font-size: var(--texto-12); line-height: var(--linha-12); font-weight: var(--peso-medio); }
+.par-cab > * { padding: var(--esp-8) var(--esp-16); }
+.pares { display: flex; flex-direction: column; }
+.par { display: grid; grid-template-columns: minmax(0, 1fr) var(--larg-160) minmax(0, 1fr); border-bottom: var(--traco-1) solid var(--cor-fio); transition: background-color var(--mov-normal) var(--curva-padrao); }
+.par:last-child { border-bottom: 0; }
 .par__lado { padding: var(--esp-16); display: flex; flex-direction: column; justify-content: center; gap: var(--esp-4); min-width: 0; }
 .par__linha { display: flex; justify-content: space-between; align-items: baseline; gap: var(--esp-16); }
 .par__linha > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .par__meio { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--esp-8); padding: var(--esp-8); border-left: var(--traco-1) dashed var(--cor-borda); border-right: var(--traco-1) dashed var(--cor-borda); }
-.par--sugerido .par__lado--interno { background: var(--cor-superficie-2); border-radius: 0 var(--raio-16) var(--raio-16) 0; }
+.par--sugerido .par__lado--interno { background: var(--cor-superficie-2); }
 .par--conciliado { background: var(--cor-superficie-2); }
 .par--conciliado .par__lado { color: var(--cor-texto-suave); }
 
@@ -866,6 +869,13 @@ select.filtro--lista { display: inline-block; width: var(--larg-320); max-width:
 @media (max-width: 1151px) {
   .painel-cab { flex-wrap: wrap; }
 }
+.painel-cab .select { min-width: var(--larg-200); }
+.painel-cab .campo { margin: 0; }
+/* Lista com fio (v6): itens com texto e ações numa caixa só, separados por fio. No lugar do cartão por item. */
+.lista-fio { border: var(--traco-1) solid var(--cor-borda); border-radius: var(--raio-16); background: var(--cor-superficie); display: flex; flex-direction: column; }
+.lista-fio > li { display: flex; flex-direction: column; gap: var(--esp-8); padding: var(--esp-16); border-bottom: var(--traco-1) solid var(--cor-fio); }
+.lista-fio > li:last-child { border-bottom: 0; }
+.lista-fio--linhas > li { flex-direction: row; align-items: center; gap: var(--esp-16); padding: var(--esp-8) var(--esp-16); min-height: var(--controle-48); }
 
 /* ================= v6 · Painel (tela "Início"): destaque, faixa, "O sistema notou", fila e o "?" ================= */
 .inicio { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--esp-24); align-items: start; }

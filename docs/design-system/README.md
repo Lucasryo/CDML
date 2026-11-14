@@ -6,9 +6,10 @@
 > **A v6 está chegando ao código por partes.** Já aplicados em `src/CDML.Web`: os valores de token (tela branca, fio no
 > lugar de sombra, lagoa clara, brilho só no botão principal), a fonte de título (Plus Jakarta Sans, embutida) nos títulos
 > e números, e a moldura em trilho de módulos com o painel do módulo aberto. **Telas já no desenho da v6:** o Painel
-> (`/`), Contas a receber (`/receber`) e Contas a pagar (`/pagar`); Repasses (`/repasses`) nasceu no esqueleto novo.
-> Ainda na forma da v5: as demais telas (Guias, Conciliação, Caixa, Régua, Fluxo, Previsão, Fechamento, Cadastros) e o
-> tema escuro.
+> (`/`) e todo o financeiro: Contas a receber (`/receber`), Contas a pagar (`/pagar`), Repasses (`/repasses`),
+> Conciliação (`/conciliacao`), Caixa (`/caixa`), Fechamento (`/fechamento`), Régua de cobrança (`/cobranca`),
+> Recorrentes (`/recorrentes`), Previsão (`/previsao`) e Fluxo e resultado (`/fluxo`).
+> Ainda na forma da v5: Guias e o resto do faturamento, Cadastros, Configuração, o Pacote do contador e o tema escuro.
 
 ## A v6 em uma página
 
@@ -39,6 +40,13 @@ pessoa troca o filtro (com `replace`: o Voltar sai da tela). Contas a receber: `
 `?situacao=aberto|hoje|vencida|aprovacao|paga|todas`, `?busca=`. Sem `situacao`, vale "em aberto"; valor desconhecido é
 ignorado. O vocabulário mora em `Telas/Enderecos.cs`, usado por quem monta a porta e por quem a lê. A porta só promete
 número quando abre a lista com o mesmo filtro que leu ("Abrir os 2 títulos vencidos").
+
+**Nas demais telas do financeiro** valem as mesmas peças. Lista que não é tabela usa `lista-fio` (uma caixa, fio entre
+os itens; `lista-fio--linhas` para item de uma linha) e a conciliação lado a lado usa `pares-caixa`: nunca um cartão por
+item. Processo com etapas é Trilha viva: `TrilhaDaConciliacao` e `TrilhaDoFechamento` (em `Ligacoes/`) só traduzem o
+que o serviço devolveu. Endereços: Conciliação `?situacao=resolver|sugeridas|sem|conciliadas`; Régua de cobrança
+`?aba=inadimplencia|proximos|tarefas|etapas`; Fluxo e resultado `?aba=fluxo|resultado`. O valor de partida não entra
+no endereço; valor desconhecido abre na partida.
 
 **Componentes novos da v6.** Já no Blazor (na tabela "Componentes" abaixo): cartão em destaque (`CartaoEmDestaque`),
 "O sistema notou" (`OSistemaNotou`) e o "?" de cada tela (`AjudaDaTela`), os três estreados no Painel. Ainda sem

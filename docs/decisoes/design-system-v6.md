@@ -22,8 +22,28 @@ Trilha e confirmava as sugestões ali mesmo. Na v6 a fila "Precisa de você" só
 rápida. Saíram junto a rosca (virou tabela), o gráfico grande (virou a linha de tendência com leitura por dia) e a
 expansão da linha de "Hoje" (o botão leva à lista).
 
-**Telas no desenho novo até aqui:** Painel (`/`), Contas a receber (`/receber`) e Contas a pagar (`/pagar`). Repasses
-(`/repasses`) nasceu no esqueleto novo. As demais continuam na forma da v5.
+**Telas no desenho novo até aqui:** Painel (`/`), Contas a receber (`/receber`), Contas a pagar (`/pagar`), Repasses
+(`/repasses`, nasceu no esqueleto novo) e, agora, o resto do financeiro: Conciliação (`/conciliacao`), Caixa do dia
+(`/caixa`), Fechamento do mês (`/fechamento`), Régua de cobrança (`/cobranca`), Contas recorrentes (`/recorrentes`),
+Previsão de caixa (`/previsao`) e Fluxo e resultado (`/fluxo`). Continuam na forma da v5: Guias e o resto do
+faturamento, os Cadastros, a Configuração, o Pacote do contador (`/fechamento/pacote`) e o tema escuro.
+
+### As demais telas do financeiro
+
+O mesmo esqueleto das contas, sem reescrever o que já estava certo. Em todas: o "?" ao lado do título no lugar do
+parágrafo explicativo, a faixa de indicadores com fio, no máximo uma ação principal por vista e lista com fio.
+
+| Tela | O que mudou | O que mudou de lugar |
+|---|---|---|
+| Conciliação | Pares numa caixa só, com fio entre as linhas (`pares-caixa`), no lugar de um cartão por par; ações da linha em texto; "Linhas do extrato" e "Diferença a explicar" abrem o detalhe no lugar; filtro pelo endereço (`?situacao=resolver\|sugeridas\|sem\|conciliadas`) | O nome da conta saiu do subtítulo: está no seletor de conta. "Importar extrato" só é principal quando não há sugestão a confirmar (a principal é a da etapa da Trilha) |
+| Caixa | "Esperado na gaveta", Pix e Cartão abrem os movimentos que somam o número; estado vazio quando o caixa aberto ainda não tem movimento | A frase "aberto às… por… com… de troco" saiu do subtítulo: está nos indicadores. Com o caixa não aberto, a principal é a do estado vazio; o atalho do título fica em contorno |
+| Fechamento | O processo virou Trilha viva (conferir, fechar, pacote do contador: `TrilhaDoFechamento`, só leitura); conferência em lista com fio; meses fechados em tabela | O seletor de mês subiu para o título. O aviso "N itens pedem conferência" saiu: a etapa "Conferir · Precisa de você" diz o mesmo |
+| Régua de cobrança | Total vencido e faixas abrem os devedores no lugar; o histórico do devedor abre logo abaixo da linha (era painel ao lado); tarefas de WhatsApp em lista com fio (era cartão por tarefa); aba pelo endereço (`?aba=`) | "As faixas são definidas pela gerência" foi para o "?". "Nova etapa" fica em contorno enquanto a régua está desligada (a principal é "Ligar a régua"). "Editar e ver prévia" virou "Editar" (a prévia continua no formulário) |
+| Recorrentes | Faixa nova (por mês, ativas, próximo lançamento) e filtros Todas / Ativas / Pausadas com contagem | Nada |
+| Previsão | Cada horizonte abre o detalhe no lugar (entradas, saídas, menor saldo) com a porta para Contas a pagar | A dica do rodapé foi para o "?" |
+| Fluxo e resultado | Período no título; a visão trocada volta para o endereço (`?aba=resultado`) | Nada |
+
+Nenhuma consulta nova foi criada para os pop-outs: todos mostram o que a tela já leu. Regra de negócio não mudou.
 
 ### Contas a receber e Contas a pagar
 

@@ -7,19 +7,25 @@
 @inject Notificacoes Notificacoes
 @inject IJSRuntime JS
 @inject ILogger<TelaDaRegua> Log
+@inject NavigationManager Nav
 @* A régua de cobrança: quem deve e qual a próxima etapa de cada um, o que sai nos próximos dias, o que a equipe precisa fazer
    (WhatsApp, avisos, e-mails que não saíram) e as etapas com o horário. Regras (janela, limites, faixas, pendências, tom) vêm prontas
    da régua. O sistema nunca reenvia cobrança sozinho; a tarefa de WhatsApp é enviada por gente, e quem marcou fica no histórico.
    Cada botão aparece só para quem tem a permissão; o serviço confere de novo. Botao fica ocupado durante a ação: duplo clique não repete. *@
 
 <PageTitle>Régua de cobrança · CDML</PageTitle>
-<CabecalhoDaPagina Titulo="Régua de cobrança" Serve="Lembretes das contas a receber de pacientes por etapa em relação ao vencimento, inadimplência por faixa e o que a equipe precisa fazer hoje.">
-    <Acoes>
-        @if (_aba == "etapas" && _config is not null && PodeConfigurar) {<Botao Tipo="principal" Icone="mais" OnClick="NovaEtapa" data-acao="nova-etapa">Nova etapa</Botao>}
-    </Acoes>
-</CabecalhoDaPagina>
+<header class="painel-cab">
+    <div class="linha g-8">
+        <h1>Régua de cobrança</h1>
+        <AjudaDaTela @ref="_ajuda" Tela="Régua de cobrança" Serve="Mostra quem está em atraso, o que a régua vai enviar e o que a equipe precisa fazer hoje na cobrança dos pacientes." Termos="Termos" AoAbrir="FecharPopouts" />
+    </div>
+    <div class="linha g-8">
+        @* Uma ação principal por vista: com a régua desligada, a principal é ligá-la; "Nova etapa" fica em contorno. *@
+        @if (_aba == "etapas" && _config is not null && PodeConfigurar) {<Botao Tipo="@(_config.Ligada ? "principal" : "secundario")" Icone="mais" OnClick="NovaEtapa" data-acao="nova-etapa">Nova etapa</Botao>}
+    </div>
+</header>
 
-<Abas Itens="_abas" Ativa="@_aba" AtivaChanged="TrocarAsync" Rotulo="Visões da cobrança" />
+<Abas Itens="_abas" Ativa="@_aba" AtivaChanged="TrocarDeAbaAsync" Rotulo="Visões da cobrança" />
 
 @if (_config is { Pendencias.Count: > 0 } cp)
 {
@@ -73,7 +79,7 @@ else
                         <td class="col-acao">@if (PodeConfigurar)
                             {<span class="linha g-8">
                                 <Botao Tipo="texto" Compacto="true" OnClick="() => LigarEtapaAsync(e)" data-acao="ligar-etapa">@(e.Ligada ? "Desligar" : "Ligar")</Botao>
-                                <Botao Tipo="texto" Compacto="true" OnClick="() => EditarEtapa(e)" data-acao="editar-etapa">Editar e ver prévia</Botao></span>}</td>
+                                <Botao Tipo="texto" Compacto="true" OnClick="() => EditarEtapa(e)" data-acao="editar-etapa" title="Editar a etapa e ver a prévia da mensagem">Editar</Botao></span>}</td>
                     </Linha>
                 </TabelaExtrato>
             </section>
@@ -84,6 +90,9 @@ else
             {
                 <Aviso Tipo="info">A régua está desligada: esta é a simulação do que sairia se ela estivesse ligada. Nada é enviado.</Aviso>
             }
+            @if (px.Envios.Count == 0) {<EstadoVazio Titulo="Nada programado" Texto="Nenhum lembrete sai nos próximos 7 dias." />}
+            else
+            {
             <TabelaExtrato TItem="EnvioPrevisto" Itens="px.Envios" Chave='e => e.DevedorId.ToString() + e.Data.ToString("O") + e.Etapa' Legenda="Próximos envios da régua (7 dias)">
                 <Cabecalho><th scope="col">Quando</th><th scope="col">Devedor</th><th scope="col">Etapa</th><th scope="col">Canal</th><th scope="col" class="num">Valor</th></Cabecalho>
                 <Linha Context="e">
@@ -94,7 +103,7 @@ else
                     <td class="num"><Valor Quantia="e.Valor" /></td>
                 </Linha>
             </TabelaExtrato>
-            @if (px.Envios.Count == 0) {<EstadoVazio Titulo="Nada programado" Texto="Nenhum lembrete sai nos próximos 7 dias." />}
+            }
             @if (px.Fora.Count > 0)
             {
                 <section class="secao" aria-labelledby="fora" data-fora>
@@ -114,18 +123,20 @@ else
             <section class="secao" aria-labelledby="whatsapp">
                 <div class="secao__cab"><h2 id="whatsapp">Tarefas de WhatsApp</h2><span class="suave num">@ts.Count</span></div>
                 @if (ts.Count == 0) {<EstadoVazio Titulo="Nenhuma mensagem para enviar" Texto="As mensagens de WhatsApp da régua aparecem aqui no dia certo." />}
-                <ul class="pilha g-16">
+                @if (ts.Count > 0)
+                {
+                <ul class="lista-fio" data-tarefas>
                     @foreach (var t in ts)
                     {
-                        <li class="cartao" data-tarefa="@t.Id">
-                            <div class="cartao__cab"><div><h3 class="t-14 forte">@t.Devedor</h3>
+                        <li data-tarefa="@t.Id">
+                            <div class="secao__cab"><div><h3 class="t-14 forte">@t.Devedor</h3>
                                 <p class="t-12 suave"><span class="num" data-telefone>@(t.Telefone ?? "sem telefone válido no cadastro")</span> · <Valor Quantia="t.Valor" /> · @t.DiasEmAtraso dias de atraso</p>
                                 @if (t.CanalTrocado is not null) {<p class="t-12 suave">@t.CanalTrocado</p>}</div>
                                 <Selo Texto="@t.Etapa" Tipo="atencao" /></div>
                             <p>@t.Mensagem</p>
                             @if (PodeEnviar)
                             {
-                                <div class="linha g-8">
+                                <div class="linha g-8 linha--quebra">
                                     @if (t.Link is not null) {<Botao Compacto="true" Icone="celular" Href="@t.Link" target="_blank" rel="noopener">Abrir no WhatsApp</Botao>}
                                     <Botao Tipo="texto" Compacto="true" OnClick="() => CopiarAsync(t.Mensagem)">Copiar a mensagem</Botao>
                                     <Botao Tipo="texto" Compacto="true" OnClick="() => MarcarAsync(t)" data-acao="marcar-enviada">Enviei</Botao>
@@ -136,6 +147,7 @@ else
                         </li>
                     }
                 </ul>
+                }
                 <p class="dica">O sistema não envia WhatsApp: abra a conversa ou copie a mensagem, envie do celular da clínica e marque aqui. Quem marcou fica no histórico.</p>
             </section>
 
@@ -186,12 +198,21 @@ else
             break;
 
         case "inadimplencia" when _painel is { } p:
-            <FaixaDeIndicadores Colunas="4">
-                <Indicador Rotulo="Total vencido" Indice="0" Apoio="@Formato.Quantos(p.QuantidadeDeDevedores, "devedor", "devedores")"><span class="cor-erro"><Valor Quantia="p.Total" /></span></Indicador>
+            <FaixaDeIndicadores Colunas="4" Rotulo="Números da inadimplência">
+                <Indicador Rotulo="Total vencido" Indice="0" Chave="total" RotuloDoDetalhe="Devedores em atraso" Aberto="@(_aberto == "total")" AoAlternar="@(() => Alternar("total"))" Apoio="@Formato.Quantos(p.QuantidadeDeDevedores, "devedor", "devedores")">
+                    <ChildContent><span class="@(p.Total > 0 ? "indicador--vencido" : null)" data-indicador="total"><Valor Quantia="p.Total" /></span></ChildContent>
+                    <Detalhe>@DevedoresNoPopout("Total vencido", p.Total, p.Devedores)</Detalhe>
+                </Indicador>
                 @{ var k = 1; }
                 @foreach (var f in p.Faixas.Take(3))
                 {
-                    <Indicador Rotulo="@f.Faixa" Indice="k++" Apoio="@($"{Formato.Quantos(f.Devedores, "devedor", "devedores")} · {Formato.Quantos(f.Parcelas, "parcela", "parcelas")}")"><Valor Quantia="f.Valor" /></Indicador>
+                    var chave = $"faixa-{k}";
+                    <Indicador Rotulo="@f.Faixa" Indice="k" Chave="@chave" RotuloDoDetalhe="@($"Devedores com atraso de {f.Faixa}")" Lado="@(k == 3 ? "baixo-esq" : "baixo")" Aberto="@(_aberto == chave)" AoAlternar="@(() => Alternar(chave))"
+                               Apoio="@($"{Formato.Quantos(f.Devedores, "devedor", "devedores")} · {Formato.Quantos(f.Parcelas, "parcela", "parcelas")}")">
+                        <ChildContent><Valor Quantia="f.Valor" /></ChildContent>
+                        <Detalhe>@DevedoresNoPopout(f.Faixa, f.Valor, p.Devedores.Where(d => d.Faixa == f.Faixa).ToList())</Detalhe>
+                    </Indicador>
+                    k++;
                 }
             </FaixaDeIndicadores>
             <TabelaExtrato TItem="FaixaDeAtraso" Itens="p.Faixas" Chave="f => f.Faixa" Legenda="Inadimplência por faixa de atraso">
@@ -199,23 +220,25 @@ else
                 <Linha Context="f"><td>@f.Faixa</td><td class="num">@f.Devedores</td><td class="num">@f.Parcelas</td><td class="num"><Valor Quantia="f.Valor" /></td></Linha>
                 <Total><td>Total vencido</td><td class="num">@p.Faixas.Sum(f => f.Devedores)</td><td class="num">@p.Faixas.Sum(f => f.Parcelas)</td><td class="num"><Valor Quantia="p.Total" Tamanho="medio" /></td></Total>
             </TabelaExtrato>
-            <p class="dica">As faixas são definidas pela gerência na configuração.</p>
             <section class="secao" aria-labelledby="devedores">
                 <div class="secao__cab"><h2 id="devedores">Devedores em atraso</h2><span class="suave num">@p.Devedores.Count</span></div>
+                @if (p.Devedores.Count == 0) {<EstadoVazio Titulo="Ninguém em atraso" Texto="Nenhuma conta a receber de particular está vencida." />}
+                else
+                {
                 <TabelaExtrato TItem="DevedorNaCobranca" Itens="p.Devedores" Chave="d => d.Id" Legenda="Devedores, próxima etapa e histórico de cobrança" RotuloDoDetalhe="Histórico do devedor"
-                               Selecionado="_devedor" SelecionadoChanged="VerHistoricoAsync">
+                               DetalheNaLinha="true" Colunas="5" Selecionado="_devedor" SelecionadoChanged="VerHistoricoAsync">
                     <Cabecalho><th scope="col">Devedor</th><th scope="col" class="num">Atraso</th><th scope="col" class="num">Parcelas</th><th scope="col" class="num">Valor</th><th scope="col">Próxima etapa prevista</th></Cabecalho>
                     <Linha Context="d">
                         <td><Celula Sub="@d.Faixa">@d.Nome</Celula></td><td class="num">@d.DiasDeAtraso dias</td><td class="num">@d.Parcelas</td><td class="num"><Valor Quantia="d.Valor" /></td>
                         <td data-proxima-etapa><span class="pilha g-4">
-                            @if (d.PediuParaNaoReceber) {<Selo Texto="Pediu para não receber" Tipo="atencao" />}
-                            @if (d.PausadaAte is { } ate) {<Selo Texto="@($"Pausada até {Formato.DataCurta(ate)}")" Tipo="contorno" />}
+                            @if (d.PediuParaNaoReceber) {<span><Selo Texto="Pediu para não receber" Tipo="atencao" /></span>}
+                            @if (d.PausadaAte is { } ate) {<span><Selo Texto="@($"Pausada até {Formato.DataCurta(ate)}")" Tipo="contorno" /></span>}
                             <Celula Sub="@(d.ProximaEtapaEm is { } emDia ? Formato.Data(emDia) : null)">@(d.ProximaEtapa ?? "—")</Celula></span></td>
                     </Linha>
                     <Detalhe Context="d">
                         <div class="pilha g-16" data-historico>
-                            <div class="pilha g-4"><h2 class="t-20">@d.Nome</h2><p class="suave">@Formato.Quantos(d.Parcelas, "parcela", "parcelas") · @Formato.Quantos(d.DiasDeAtraso, "dia", "dias") de atraso · faixa @d.Faixa</p></div>
-                            <div class="indicador"><span class="indicador__rotulo">Em aberto</span><span class="indicador__valor"><Valor Quantia="d.Valor" Tamanho="grande" /></span></div>
+                            <div class="pilha g-4"><h3 class="t-16 forte">@d.Nome</h3><p class="suave">@Formato.Quantos(d.Parcelas, "parcela", "parcelas") · @Formato.Quantos(d.DiasDeAtraso, "dia", "dias") de atraso · faixa @d.Faixa</p></div>
+                            <dl class="dados"><dt>Em aberto</dt><dd><Valor Quantia="d.Valor" Tamanho="medio" /></dd></dl>
                             @if (d.PausadaAte is { } pa) {<Aviso Tipo="info">Cobrança pausada até @Formato.Data(pa)@(d.MotivoDaPausa is not null ? $": {d.MotivoDaPausa}" : ""). Próxima etapa prevista: @((d.ProximaEtapa ?? "nenhuma").TrimEnd('.'))@(d.ProximaEtapaEm is { } pe ? $", em {Formato.Data(pe)}" : "").</Aviso>}
                             @if (d.PediuParaNaoReceber) {<Aviso Tipo="atencao">Pediu para não receber mensagens. A régua não envia nada a esta pessoa; as etapas viram avisos para a equipe.</Aviso>}
                             @if (_historico?.DevedorId == d.Id)
@@ -264,7 +287,7 @@ else
                         </div>
                     </Detalhe>
                 </TabelaExtrato>
-                @if (p.Devedores.Count == 0) {<EstadoVazio Titulo="Ninguém em atraso" Texto="Nenhuma conta a receber de particular está vencida." />}
+                }
             </section>
             break;
     }
@@ -330,6 +353,63 @@ else
 @code {
     [SupplyParameterFromQuery(Name = "aba")] public string? AbaNaUrl { get; set; }
 
+    private static readonly IReadOnlyList<TermoDaAjuda> Termos =
+    [
+        new("Régua", "a sequência de lembretes de cada conta de paciente, antes e depois do vencimento, só em dia útil e no horário definido."),
+        new("Etapa", "um lembrete da régua: quando sai em relação ao vencimento, por qual canal e com qual mensagem."),
+        new("Faixa de atraso", "o grupo de dias em atraso (1 a 5, 6 a 15…); as faixas são definidas pela gerência na configuração."),
+        new("Pausa", "promessa de pagamento, pedido do paciente ou contestação: a régua não cobra a pessoa até a data."),
+    ];
+
+    // pop-outs dos indicadores: um por vez (o "?" também conta)
+    private const int NoPopout = 5;
+    private AjudaDaTela? _ajuda;
+    private string? _aberto;
+    private string? _enderecoAplicado;
+
+    private void FecharPopouts() => _aberto = null;
+
+    private void Alternar(string qual)
+    {
+        var abrir = _aberto != qual;
+        _aberto = abrir ? qual : null;
+        if (abrir) _ajuda?.Fechar();
+    }
+
+    /// <summary>O miolo do pop-out: o total do indicador e os devedores que ele soma, os de maior valor primeiro. Só leitura: o histórico e as ações ficam na lista.</summary>
+    private RenderFragment DevedoresNoPopout(string titulo, decimal total, IReadOnlyList<DevedorNaCobranca> devedores) => @<text>
+        <p class="popout__titulo">@titulo <span class="popout__total">@Formato.Dinheiro(total)</span></p>
+        @if (devedores.Count == 0) {<p class="suave t-12" data-popout-vazio>Ninguém nesta faixa.</p>}
+        else
+        {
+            <ul class="lista-curta">
+                @foreach (var d in devedores.OrderByDescending(d => d.Valor).Take(NoPopout))
+                {
+                    <li class="lista-curta__linha lista-curta__linha--2"><span class="lista-curta__texto"><span class="forte">@d.Nome</span><span class="t-12 suave">@Formato.Quantos(d.DiasDeAtraso, "dia", "dias") de atraso · @Formato.Quantos(d.Parcelas, "parcela", "parcelas")</span></span><span class="lista-curta__valor">@Formato.Dinheiro(d.Valor)</span></li>
+                }
+            </ul>
+            @if (devedores.Count > NoPopout) {<p class="suave t-12">Mostrando os @NoPopout maiores de @devedores.Count.</p>}
+            <p class="suave t-12">O histórico e as ações de cada um estão na lista abaixo.</p>
+        }</text>;
+
+    /// <summary>A aba trocada na tela volta para o endereço (replace: o Voltar sai da tela).</summary>
+    private Task TrocarDeAbaAsync(string aba)
+    {
+        var uri = Nav.GetUriWithQueryParameter("aba", aba == "inadimplencia" ? null : aba);
+        _enderecoAplicado = uri;
+        if (uri != Nav.Uri) Nav.NavigateTo(uri, replace: true);
+        return TrocarAsync(aba);
+    }
+
+    /// <summary>O endereço mudou por fora (porta de outra tela, Ctrl K, voltar do navegador): abre a aba pedida.</summary>
+    protected override Task OnParametersSetAsync()
+    {
+        if (_enderecoAplicado is null || Nav.Uri == _enderecoAplicado) return Task.CompletedTask;
+        _enderecoAplicado = Nav.Uri;
+        var aba = Enderecos.AbaDaCobrancaEm(AbaNaUrl);
+        return aba == _aba ? Task.CompletedTask : TrocarAsync(aba);
+    }
+
     private const string Promessa = "promessa", PedidoDoPaciente = "pedido", Contestacao = "contestacao";
 
     private static readonly IReadOnlyList<Opcao> Canais =
@@ -389,7 +469,8 @@ else
 
     protected override async Task OnInitializedAsync()
     {
-        _aba = AbaNaUrl switch { "etapas" or "modelos" => "etapas", "proximos" => "proximos", "tarefas" => "tarefas", _ => "inadimplencia" };
+        _aba = Enderecos.AbaDaCobrancaEm(AbaNaUrl);
+        _enderecoAplicado = Nav.Uri;
         try
         {
             _config = await Servico.ConfiguracaoAsync();
@@ -404,6 +485,7 @@ else
     private async Task TrocarAsync(string aba)
     {
         _aba = aba;
+        FecharPopouts();
         _estado = EstadoDaLeitura.Carregando;
         try
         {

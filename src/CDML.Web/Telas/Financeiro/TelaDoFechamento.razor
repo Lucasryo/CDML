@@ -7,11 +7,19 @@
 @inject Notificacoes Notificacoes
 @inject Dialogos Dialogos
 @inject ILogger<TelaDoFechamento> Log
-@* Fechamento do mês: o que falta conferir, fechar (os lançamentos do mês param de mudar), os meses fechados e o caminho ao pacote do contador. *@
+@* Fechamento do mês no desenho da v6: título com o "?", o mês escolhido ao lado das ações, o processo como Trilha viva
+   (conferir, fechar, pacote do contador), a conferência em lista com fio e os meses fechados em tabela com fio.
+   UMA ação principal: fechar o mês (aberto). Fechado: pacote do contador em contorno e reabrir em texto de perigo.
+   Quais itens estão prontos e se o mês pode fechar quem decide é o serviço. A tela só desenha. *@
 
 <PageTitle>Fechamento do mês · CDML</PageTitle>
-<CabecalhoDaPagina Titulo="Fechamento do mês" Serve="Confere o que falta, trava o mês e libera o pacote do contador. Mês fechado não aceita lançamento com data dele.">
-    <Acoes>
+<header class="painel-cab">
+    <div class="linha g-8">
+        <h1>Fechamento do mês</h1>
+        <AjudaDaTela Tela="Fechamento do mês" Serve="Confere o que falta, trava o mês e libera o pacote do contador." Termos="Termos" />
+    </div>
+    <div class="linha g-8">
+        <CampoSelecao Rotulo="Mês" Id="fechamento-mes" Opcoes="_opcoesDeMes" Valor="@ChaveDoMes" ValorChanged="TrocarAsync" Classe="campo--sem-rotulo campo--mes" />
         @if (_leitura.Dado is { Estado: EstadoDoMes.Aberto })
         {
             @if (Usuario.Pode(P.FecharMes)) {<Botao Tipo="principal" Icone="cadeado" OnClick="FecharAsync" data-acao="fechar-mes">Fechar @NomeDoMes</Botao>}
@@ -21,10 +29,8 @@
             @if (Usuario.Pode(P.Exportar)) {<Botao Icone="baixar" Href="@($"fechamento/pacote?mes={ChaveDoMes}")" data-acao="pacote">Pacote do contador</Botao>}
             @if (Usuario.Pode(P.ReabrirMes)) {<Botao Tipo="perigo-texto" OnClick="() => _reabrir = true" data-acao="reabrir">Reabrir</Botao>}
         }
-    </Acoes>
-</CabecalhoDaPagina>
-
-<CampoSelecao Rotulo="Mês" Id="fechamento-mes" Opcoes="_opcoesDeMes" Valor="@ChaveDoMes" ValorChanged="TrocarAsync" Classe="campo--sem-rotulo campo--mes" />
+    </div>
+</header>
 
 @switch (_leitura.Estado)
 {
@@ -41,45 +47,37 @@
         {
             <Aviso Tipo="sucesso"><strong>@Formato.Mes(f.Ano, f.Mes) fechado</strong>@(f.FechadoPor is not null ? $" por {f.FechadoPor}" : "")@(f.FechadoEm is { } q ? $" em {Formato.DataHora(q)}" : ""). Os lançamentos do mês só mudam reabrindo, com motivo.</Aviso>
         }
-        else if (faltam > 0)
-        {
-            <Aviso Tipo="atencao"><strong>@faltam @(faltam == 1 ? "item pede" : "itens pedem") conferência</strong> antes de fechar o mês.</Aviso>
-        }
-        <section class="secao" aria-labelledby="conferencia">
+        <section class="secao" aria-label="Andamento do fechamento" data-trilha-fechamento>
+            @* Outro mês é outra trilha: nasce de novo, com o mês certo no título (a camada de movimento só troca as etapas). *@
+            <Trilha @key="(f.Ano, f.Mes)" Estado="TrilhaDoMes(f)" AoAbrir="e => _aberta = e" />
+        </section>
+        <section class="secao" aria-labelledby="conferencia" data-conferencia>
             <div class="secao__cab"><h2 id="conferencia">@(f.Estado == EstadoDoMes.Fechado ? $"Conferência de {NomeDoMes}" : $"Antes de fechar {NomeDoMes}")</h2>
                 <span class="suave num">@(f.Itens.Count - faltam) de @Formato.Quantos(f.Itens.Count, "item conferido", "itens conferidos")</span></div>
-            <div class="cartao">
-                <ul class="acoes-lista">
-                    @foreach (var i in f.Itens)
-                    {
-                        <li class="acao-item">
-                            <span class="acao-item__estado"><Selo Texto="@(i.Pronto ? "Pronto" : "Pendente")" Tipo="@(i.Pronto ? "sucesso" : "atencao")" /></span>
-                            <span class="acao-item__texto"><span class="forte">@i.Texto</span>@if (i.Pendencia is not null) {<span class="t-12 suave">@i.Pendencia</span>}</span>
-                            <span></span>
-                            @if (!i.Pronto && i.Href is not null) {<Botao Tipo="texto" Compacto="true" Href="@i.Href">Resolver</Botao>} else {<span></span>}
-                        </li>
-                    }
-                </ul>
-            </div>
+            <ul class="lista-fio lista-fio--linhas">
+                @foreach (var i in f.Itens)
+                {
+                    <li class="acao-item" data-item="@(i.Pronto ? "pronto" : "pendente")">
+                        <span class="acao-item__estado"><Selo Texto="@(i.Pronto ? "Pronto" : "Pendente")" Tipo="@(i.Pronto ? "sucesso" : "atencao")" /></span>
+                        <span class="acao-item__texto"><span class="forte">@i.Texto</span>@if (i.Pendencia is not null) {<span class="t-12 suave">@i.Pendencia</span>}</span>
+                        @if (!i.Pronto && i.Href is not null) {<Botao Tipo="texto" Compacto="true" Href="@i.Href">Resolver</Botao>}
+                    </li>
+                }
+            </ul>
         </section>
         <section class="secao" aria-labelledby="fechados" data-meses-fechados>
             <div class="secao__cab"><h2 id="fechados">Meses fechados</h2><span class="suave num">@_meses.Count(m => m.Fechado)</span></div>
             @if (_meses.Any(m => m.Fechado))
             {
-                <div class="cartao">
-                    <ul class="acoes-lista">
-                        @foreach (var m in _meses.Where(m => m.Fechado))
-                        {
-                            <li class="acao-item">
-                                <span class="acao-item__estado"><Selo Texto="Fechado" Tipo="sucesso" /></span>
-                                <span class="acao-item__texto"><span class="forte">@Formato.Mes(m.Ano, m.Mes)</span>
-                                    <span class="t-12 suave">@(m.FechadoPor is not null ? $"por {m.FechadoPor}" : "")@(m.FechadoEm is { } em ? $" em {Formato.DataHora(em)}" : "")</span></span>
-                                <span></span>
-                                <Botao Tipo="texto" Compacto="true" Href="@($"fechamento/pacote?mes={m.Ano:0000}-{m.Mes:00}")">Pacote do contador</Botao>
-                            </li>
-                        }
-                    </ul>
-                </div>
+                <TabelaExtrato TItem="MesNaTela" Itens="_meses.Where(m => m.Fechado).ToList()" Chave="m => m.Ano * 100 + m.Mes" Legenda="Meses fechados, com quem fechou e o pacote do contador">
+                    <Cabecalho><th scope="col">Mês</th><th scope="col">Fechado por</th><th scope="col">Quando</th><th scope="col" class="col-acao"><span class="so-leitor">Pacote</span></th></Cabecalho>
+                    <Linha Context="m">
+                        <td><span class="forte">@Formato.Mes(m.Ano, m.Mes)</span></td>
+                        <td>@(m.FechadoPor ?? "–")</td>
+                        <td class="num">@(m.FechadoEm is { } em ? Formato.DataHora(em) : "–")</td>
+                        <td class="col-acao"><Botao Tipo="texto" Compacto="true" Href="@($"fechamento/pacote?mes={m.Ano:0000}-{m.Mes:00}")">Pacote do contador</Botao></td>
+                    </Linha>
+                </TabelaExtrato>
             }
             else {<EstadoVazio Titulo="Nenhum mês fechado" Texto="Os meses fechados aparecem aqui, com quem fechou e o pacote do contador." />}
         </section>
@@ -105,6 +103,30 @@
     private bool _reabrir;
     private string? _motivo;
     private ResultadoDaAcao? _rReabrir;
+
+    private static readonly IReadOnlyList<TermoDaAjuda> Termos =
+    [
+        new("Fechar o mês", "travar os lançamentos com data do mês: depois de fechado, nada dele muda sem reabrir."),
+        new("Reabrir", "destravar um mês fechado, com motivo; quem reabriu e por quê ficam na trilha."),
+        new("Pacote do contador", "os arquivos do mês fechado para a contabilidade, gerados em formato aberto."),
+    ];
+
+    // A trilha só muda (e só anima) quando o que ela mostra muda: o mesmo objeto enquanto nada mudou.
+    private string? _aberta;
+    private (object? Dado, string? Aberta) _chaveDaTrilha;
+    private EstadoTrilha? _trilha;
+
+    private EstadoTrilha TrilhaDoMes(FechamentoDoMes f)
+    {
+        var chave = ((object?)f, _aberta);
+        if (_trilha is null || chave != _chaveDaTrilha)
+        {
+            _chaveDaTrilha = chave;
+            _trilha = Ligacoes.TrilhaDoFechamento.Montar(f, _aberta);
+        }
+
+        return _trilha;
+    }
 
     private string NomeDoMes => Formato.Mes(_periodo.Inicio.Year, _periodo.Inicio.Month).Split(' ')[0].ToLower(Formato.PtBr);
 
@@ -137,7 +159,7 @@
     private Task LerConferenciaAsync() => _leitura.CarregarAsync(ct => Servico.LerAsync(_periodo.Inicio.Year, _periodo.Inicio.Month, ct), null, () => Relogio.Agora,
         ex => Log.LogError(ex, "Fechamento: leitura falhou"));
 
-    private Task TrocarAsync(string? mes) { _periodo = LerMes(mes) ?? _periodo; return LerConferenciaAsync(); }
+    private Task TrocarAsync(string? mes) { _periodo = LerMes(mes) ?? _periodo; _aberta = null; return LerConferenciaAsync(); }
 
     private async Task FecharAsync()
     {
