@@ -126,7 +126,7 @@ estava; alcançável pelo teclado. Ação sem volta nunca fica em pop-out: essa 
 | Cobrança · Régua de cobrança | `/cobranca` | `Financeiro/Cobranca.razor` |
 | Configuração · Cadastros | `/configuracao/cadastros` | `Configuracao/Cadastros.razor` |
 | Configuração · Integrações | `/configuracao/integracoes` | `Configuracao/Integracoes.razor` |
-| Guias, Lotes e glosas, Primeira configuração, Convênios e preços, Usuários e acessos | vários | `Moldura/EmConstrucao.razor` (diz o que vem e em que etapa) |
+| Guias, Primeira configuração, Convênios e preços, Usuários e acessos | vários | `Moldura/EmConstrucao.razor` (diz o que vem e em que etapa) |
 
 ## Prévia com dados fictícios
 

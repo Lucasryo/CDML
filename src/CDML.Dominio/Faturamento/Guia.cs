@@ -321,6 +321,47 @@ public sealed class Guia
         ValidadeDaSenha = validadeDaSenha ?? ValidadeDaSenha;
     }
 
+    /// <summary>A senha que já tinha vencido no dia do atendimento não vale para a guia (a conferência e a fila de Autorizações usam esta regra).</summary>
+    public static bool SenhaVenceAntesDoAtendimento(DateOnly? validadeDaSenha, DateOnly dataDoAtendimento) =>
+        validadeDaSenha is { } validade && validade < dataDoAtendimento;
+
+    /// <summary>
+    /// Informa a autorização inteira (fila de Autorizações): senha, data e validade passam a ser as informadas;
+    /// validade nula = a operadora não deu validade. Só antes da baixa (o que foi enviado fica como está) e nunca com senha
+    /// que já tinha vencido no atendimento: informar deixa a autorização em dia.
+    /// </summary>
+    public void InformarAutorizacao(string? senha, DateOnly? dataDaAutorizacao, DateOnly? validadeDaSenha)
+    {
+        if (Situacao is not (SituacaoDaGuia.Rascunho or SituacaoDaGuia.Pronta))
+        {
+            throw new RegraVioladaException("Guia baixada não muda de autorização: o que foi enviado à operadora fica como está.", "situacao");
+        }
+
+        if (string.IsNullOrWhiteSpace(senha))
+        {
+            throw new RegraVioladaException("Informe a senha da autorização (está no portal).", "senhaDaAutorizacao");
+        }
+
+        if (dataDaAutorizacao is null)
+        {
+            throw new RegraVioladaException("Informe a data da autorização (está no portal).", "dataDaAutorizacao");
+        }
+
+        if (validadeDaSenha is { } validade && validade < dataDaAutorizacao)
+        {
+            throw new RegraVioladaException("A validade da senha não pode ser antes da data da autorização: confira as duas datas.", "validadeDaSenha");
+        }
+
+        if (SenhaVenceAntesDoAtendimento(validadeDaSenha, DataDoAtendimento))
+        {
+            throw new RegraVioladaException($"A senha venceu em {validadeDaSenha:dd/MM/yyyy}, antes do atendimento ({DataDoAtendimento:dd/MM/yyyy}): peça uma nova à operadora.", "validadeDaSenha");
+        }
+
+        SenhaDaAutorizacao = Limitar(senha, 20, "senhaDaAutorizacao");
+        DataDaAutorizacao = dataDaAutorizacao;
+        ValidadeDaSenha = validadeDaSenha;
+    }
+
     /// <summary>
     /// Preço da tabela mudou para o período da guia (preço retroativo): o rascunho e a pronta passam a
     /// usar o preço novo na hora; a pronta volta a rascunho para ser conferida de novo, e fica o aviso

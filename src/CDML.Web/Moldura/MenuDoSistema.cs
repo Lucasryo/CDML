@@ -24,7 +24,10 @@ public static class MenuDoSistema
         [
             new("faturamento", "Painel do faturamento", "painel"),
             new("faturamento/guias", "Guias", "guia"),
-            new("faturamento/lotes", "Lotes e glosas", "lote", Fase2: true),
+            new("faturamento/autorizacoes", "Autorizações", "escudo", "autorizacoes"),
+            new("faturamento/lotes", "Auditoria e lotes", "lote", Fase2: true),
+            new("faturamento/demonstrativos", "Demonstrativos", "arquivo", Fase2: true),
+            new("faturamento/glosas", "Glosas e recursos", "atencao", "glosas"),
         ]),
         new("Financeiro", "carteira", "Dinheiro da clínica",
         [

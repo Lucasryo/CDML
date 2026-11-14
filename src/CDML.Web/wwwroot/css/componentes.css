@@ -1044,4 +1044,6 @@ select.filtro--lista { display: inline-block; width: var(--larg-320); max-width:
   .grade--lado > .detalhe[data-vazio="true"] { display: none; }
   /* o que nasce do pé do painel flutuante abre sobre ele, preso à janela: o painel rola, o pop-out não é cortado */
   .grade--lado > .detalhe .detalhe__pe .popout { position: fixed; top: var(--alt-64); right: var(--esp-16); bottom: auto; left: auto; }
+  /* a confirmação que nasce do pé do painel flutuante (ação sem volta) abre por cima dele, nunca por baixo */
+  .acima-do-detalhe > .sobreposto { z-index: var(--z-comando); }
 }

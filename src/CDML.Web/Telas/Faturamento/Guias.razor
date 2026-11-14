@@ -225,6 +225,7 @@
     private ElementReference _campoDaLinha, _entradaDaLinha, _listaRef, _loteRef, _arcoRef;
     private bool _focarCampo;
     private decimal? _valorPago;
+    private string? _motivoDaGlosa;
     private ResultadoDaAcao? _resultadoDaLinha;
     private bool _corrigindo;
     private string? _numeroNovo, _motivo;
@@ -531,9 +532,15 @@
                                    value="@(_valorPago is { } vp ? Formato.Numero(vp) : string.Empty)" @onchange="e => _valorPago = Formato.LerDinheiro(e.Value?.ToString())" />
                             <span>em hoje</span>
                         </fieldset>
-                        @foreach (var erro in (_resultadoDaLinha?.Erros ?? new Dictionary<string, string>()).Values) {<p class="erro-msg" role="alert"><Icone Nome="erro" /><span>@erro</span></p>}
+                        @{ var comGlosa = _valorPago is { } pago && pago < l.Valor; }
+                        @if (comGlosa)
+                        {
+                            <CampoTexto Rotulo="Motivo da glosa" Id="pg-motivo" Valor="@_motivoDaGlosa" ValorChanged="v => _motivoDaGlosa = v" Erro="@_resultadoDaLinha?.Erro("MotivoDaGlosa")"
+                                        Dica="@($"Faltam {Formato.Dinheiro(l.Valor - _valorPago!.Value)}: a guia vai para recurso.")" data-motivo-da-glosa />
+                        }
+                        @foreach (var erro in (_resultadoDaLinha?.Erros ?? new Dictionary<string, string>()).Where(e => e.Key != "MotivoDaGlosa").Select(e => e.Value)) {<p class="erro-msg" role="alert"><Icone Nome="erro" /><span>@erro</span></p>}
                         @if (_resultadoDaLinha is { Ok: false, Erros.Count: 0 } r) {<Aviso Tipo="erro">@r.Mensagem</Aviso>}
-                        <Botao Tipo="principal" Largo="true" OnClick="() => RegistrarPagamentoAsync(item)" Desabilitado="@(_valorPago is null)" data-acao="confirmar-pagamento">Registrar pagamento</Botao>
+                        <Botao Tipo="principal" Largo="true" OnClick="() => RegistrarPagamentoAsync(item)" Desabilitado="@(_valorPago is null)" data-acao="confirmar-pagamento">@(comGlosa ? "Registrar pagamento com glosa" : "Registrar pagamento")</Botao>
                         @if (!_corrigindo)
                         {
                             <button type="button" class="link t-12" @onclick="() => { _corrigindo = true; _numeroNovo = _detalhe.NumeroNoPortal; _motivo = null; }" data-acao="corrigir-numero">Corrigir número do portal</button>
@@ -586,6 +593,10 @@
         SituacaoDaGuia.Pronta => "Prontas para baixar",
         SituacaoDaGuia.Baixada => "Baixadas",
         SituacaoDaGuia.Paga => "Pagas",
+        SituacaoDaGuia.Glosada => "Glosadas",
+        SituacaoDaGuia.EmRecurso => "Em recurso",
+        SituacaoDaGuia.Perda => "Perdas",
+        SituacaoDaGuia.Cancelada => "Canceladas",
         _ => t.Rotulo
     };
 
@@ -636,6 +647,7 @@
         _corrigindo = false;
         _resultadoDaLinha = null;
         _valorPago = item.Linha.Valor;
+        _motivoDaGlosa = null;
         try { _detalhe = await Servico.DetalheAsync(item.Id); }
 #pragma warning disable CA1031 // a trilha é leitura; a falha aparece como aviso, sem tirar a lista
         catch (Exception ex) { Log.LogError(ex, "Guias: detalhe falhou"); Notificacoes.Erro("Falha ao abrir a guia. Tente de novo."); FecharDetalhe(); }
@@ -733,7 +745,7 @@
 
     private async Task RegistrarPagamentoAsync(GuiaNaLista item)
     {
-        _resultadoDaLinha = await Servico.RegistrarPagamentoAsync(item.Id, _valorPago ?? 0m, Relogio.Hoje);
+        _resultadoDaLinha = await Servico.RegistrarPagamentoAsync(item.Id, _valorPago ?? 0m, Relogio.Hoje, _valorPago < item.Linha.Valor ? _motivoDaGlosa : null);
         if (!_resultadoDaLinha.Ok) return;
         Notificacoes.Sucesso(_resultadoDaLinha.Mensagem);
         await RecarregarAbertaAsync(item.Id);

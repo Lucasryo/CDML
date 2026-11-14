@@ -190,6 +190,62 @@ public sealed class ConsultasDoFaturamento(IDadosDoFinanceiro dados, IUsuarioAtu
             .ToList();
     }
 
+    public async Task<FilaDasAutorizacoes> ListarAutorizacoesAsync(CancellationToken ct = default)
+    {
+        ExigirLeitura(PermissoesDoFaturamento.Ver);
+        var guias = await Dados.ListarAsync(Dados.Ler<Guia>().Where(g => g.Situacao == SituacaoDaGuia.Rascunho || g.Situacao == SituacaoDaGuia.Pronta), ct).ConfigureAwait(false);
+        var convenios = await ConveniosDasGuiasAsync(guias, ct).ConfigureAwait(false);
+        var hoje = Hoje;
+        return FilaDeAutorizacoes.Montar(guias.Where(g => convenios.ContainsKey(g.ConvenioId))
+            .Select(g => FilaDeAutorizacoes.Linha(g, convenios[g.ConvenioId].Convenio, convenios[g.ConvenioId].Nome, hoje)).OfType<LinhaDeAutorizacao>());
+    }
+
+    public async Task<FilaDeGlosasERecursos> ListarGlosasAsync(CancellationToken ct = default)
+    {
+        ExigirLeitura(PermissoesDoFaturamento.Ver);
+        var guias = await Dados.ListarAsync(Dados.Ler<Guia>().Where(g => g.Situacao == SituacaoDaGuia.Glosada || g.Situacao == SituacaoDaGuia.EmRecurso || g.Situacao == SituacaoDaGuia.Perda), ct).ConfigureAwait(false);
+        var convenios = await ConveniosDasGuiasAsync(guias, ct).ConfigureAwait(false);
+
+        // A data da perda está na trilha (a guia guarda o motivo e quem aprovou): o último "guia.perda" de cada guia.
+        var perdidas = guias.Where(g => g.Situacao == SituacaoDaGuia.Perda).Select(g => (Guid?)g.Id).ToList();
+        var perdaEm = new Dictionary<Guid, DateOnly>();
+        if (perdidas.Count > 0)
+        {
+            var fuso = Agora.Offset;
+            foreach (var r in await Dados.ListarAsync(Dados.Ler<RegistroDeAuditoria>().Where(r => r.Acao == AcaoDePerda && perdidas.Contains(r.EntidadeId)).OrderBy(r => r.Id)
+                .Select(r => new { r.EntidadeId, r.Momento }), ct).ConfigureAwait(false))
+            {
+                perdaEm[r.EntidadeId!.Value] = DateOnly.FromDateTime(r.Momento.ToOffset(fuso).DateTime);
+            }
+        }
+
+        var hoje = Hoje;
+        return FilaDeGlosas.Montar(guias.Where(g => convenios.ContainsKey(g.ConvenioId))
+            .Select(g => FilaDeGlosas.Linha(g, convenios[g.ConvenioId].Convenio, convenios[g.ConvenioId].Nome, hoje, perdaEm.TryGetValue(g.Id, out var em) ? em : null)).OfType<LinhaDeGlosa>(), hoje);
+    }
+
+    /// <summary>O verbo da trilha quando a glosa é dada como perda (o mesmo que o ServicoDeGuias grava).</summary>
+    public const string AcaoDePerda = "guia.perda";
+
+    /// <summary>O verbo da trilha quando a autorização é informada pela fila de Autorizações.</summary>
+    public const string AcaoDeAutorizacao = "guia.autorizacao";
+
+    private async Task<Dictionary<Guid, (ConvenioDeFaturamento Convenio, string Nome)>> ConveniosDasGuiasAsync(List<Guia> guias, CancellationToken ct)
+    {
+        var ids = guias.Select(g => g.ConvenioId).Distinct().ToList();
+        if (ids.Count == 0)
+        {
+            return [];
+        }
+
+        var lista = await Dados.ListarAsync(
+            from c in Dados.Ler<ConvenioDeFaturamento>()
+            join p in Dados.Ler<Contraparte>() on c.ContraparteId equals p.Id
+            where ids.Contains(c.Id)
+            select new { C = c, p.Nome }, ct).ConfigureAwait(false);
+        return lista.ToDictionary(x => x.C.Id, x => (x.C, x.Nome));
+    }
+
     private static ItemDeConvenio ParaItem(ConvenioDeFaturamento c, string nome, string categoria, int vigentes, int naoBaixadas) =>
         new(c.Id, c.ContraparteId, nome, c.RegistroAns, c.VersaoTiss, c.PrazoDeRecursoEmDias, c.CodigoDaClinicaNaOperadora, c.Situacao, c.EncerradoEm, c.PrazoDeEnvioEmDias, c.PrazoDePagamentoEmDias, c.ExigeAutorizacao,
             c.ProcedimentosQueExigemAutorizacao, c.CategoriaDeReceitaId, categoria, vigentes, naoBaixadas);

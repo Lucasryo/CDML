@@ -63,16 +63,29 @@ public sealed class PainelSobreOMotor(IConsultasDoFinanceiro consultas) : IPaine
         };
 }
 
-/// <summary>As contagens do menu (o que pede ação), do mesmo painel.</summary>
-public sealed class ContagensSobreOMotor(IConsultasDoFinanceiro consultas) : IContagensDoMenu
+/// <summary>
+/// As contagens do menu (o que pede ação): as do financeiro, do mesmo painel; as do faturamento, das filas de
+/// autorizações (sem senha, vencidas e vencendo) e de glosas (em recurso com prazo vencendo ou vencido). Cada módulo só é
+/// lido por quem pode vê-lo: quem é só do faturamento não fica sem número por causa do financeiro, e vice-versa.
+/// </summary>
+public sealed class ContagensSobreOMotor(IConsultasDoFinanceiro consultas, CDML.Aplicacao.Faturamento.IConsultasDoFaturamento faturamento, CDML.Aplicacao.Portas.IUsuarioAtual usuario) : IContagensDoMenu
 {
     public async Task<IReadOnlyDictionary<string, int>> LerAsync(CancellationToken ct = default)
     {
-        var p = await consultas.ObterPainelAsync(ct);
-        return new Dictionary<string, int>
+        var contagens = new Dictionary<string, int>();
+        if (usuario.Pode(PermissoesDoFinanceiro.Ver))
         {
-            ["receber"] = p.AReceberVencido.Quantidade,
-            ["pagar"] = p.APagarVencido.Quantidade,
-        };
+            var p = await consultas.ObterPainelAsync(ct);
+            contagens["receber"] = p.AReceberVencido.Quantidade;
+            contagens["pagar"] = p.APagarVencido.Quantidade;
+        }
+
+        if (usuario.Pode(CDML.Aplicacao.Faturamento.PermissoesDoFaturamento.Ver))
+        {
+            contagens["autorizacoes"] = (await faturamento.ListarAutorizacoesAsync(ct)).Resumo.PedemAcao;
+            contagens["glosas"] = (await faturamento.ListarGlosasAsync(ct)).Resumo.PedemAcao;
+        }
+
+        return contagens;
     }
 }

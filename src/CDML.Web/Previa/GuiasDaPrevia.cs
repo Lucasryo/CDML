@@ -38,6 +38,7 @@ public sealed class BancoDasGuiasDaPrevia
     public static readonly ProfissionalDaGuia Renato = new("Dr. Renato Lima", "CRP", "0000003", "RJ", "251510");
 
     private static readonly Autor Secretaria = new(null, "Camila Rodrigues");
+    private static readonly Autor Gestora = new(null, "Marina Albuquerque");
 
     public object Trava { get; } = new();
     public List<ConvenioDaPrevia> Convenios { get; } = [];
@@ -45,6 +46,9 @@ public sealed class BancoDasGuiasDaPrevia
     public List<Guia> Guias { get; } = [];
     public Dictionary<Guid, DateOnly> Vencimentos { get; } = [];
     public Dictionary<Guid, List<EventoDoHistorico>> Historico { get; } = [];
+
+    /// <summary>Quando cada glosa foi dada como perda (no motor, a data vem da trilha).</summary>
+    public Dictionary<Guid, DateOnly> PerdasEm { get; } = [];
 
     public BancoDasGuiasDaPrevia(IRelogio relogio)
     {
@@ -97,11 +101,11 @@ public sealed class BancoDasGuiasDaPrevia
         var validade = hoje.AddYears(1);
 
         void Nova(long numero, TipoDeGuia tipo, ConvenioDaPrevia cv, PacienteDaPrevia p, string carteirinha, DateOnly? validadeCart, ProfissionalDaGuia prof, int diasAtras,
-            (string Codigo, int Qtd)[] itens, SituacaoDaGuia ate, string? senha = null, string? portal = null, int baixaDepois = 1)
+            (string Codigo, int Qtd)[] itens, SituacaoDaGuia ate, string? senha = null, string? portal = null, int baixaDepois = 1, int? senhaValeAte = null)
         {
             var atendimento = hoje.AddDays(-diasAtras);
             var tipoDeAtendimento = tipo == TipoDeGuia.SpSadt ? itens.Any(i => i.Codigo is "31601014" or "20104219") ? TipoDeAtendimento.OutrasTerapias : TipoDeAtendimento.Exame : (TipoDeAtendimento?)null;
-            var dados = new DadosDaGuia(tipo, cv.Convenio.Id, p.Id, p.Nome, carteirinha, validadeCart, atendimento, prof, senha, senha is null ? null : atendimento.AddDays(29),
+            var dados = new DadosDaGuia(tipo, cv.Convenio.Id, p.Id, p.Nome, carteirinha, validadeCart, atendimento, prof, senha, senha is null ? null : senhaValeAte is { } vale ? hoje.AddDays(vale) : atendimento.AddDays(29),
                 itens.Select(i => (i.Codigo, (string?)null, i.Qtd)).ToList(), null, tipo == TipoDeGuia.Consulta ? TipoDeConsulta.Primeira : null, tipoDeAtendimento,
                 senha is null ? null : atendimento.AddDays(-1));
             var g = Guia.Criar(numero, dados, Secretaria, agora.AddDays(-diasAtras));
@@ -134,14 +138,54 @@ public sealed class BancoDasGuiasDaPrevia
         Nova(154, TipoDeGuia.Consulta, c, otavio, "7700012345719", validade, Patricia, 7, [("10101012", 1)], SituacaoDaGuia.Pronta);
         Nova(155, TipoDeGuia.SpSadt, b, carlos, "B20260004417", validade, Patricia, 4, [("40101010", 1), ("40301630", 1)], SituacaoDaGuia.Pronta);
         Nova(156, TipoDeGuia.SpSadt, b, helena, "B20260003902", validade, Juliana, 3, [("31601014", 3)], SituacaoDaGuia.Pronta, "B33018");
-        Nova(157, TipoDeGuia.SpSadt, a, lucas, "0981000012339954", validade, Renato, 3, [("20104219", 1)], SituacaoDaGuia.Pronta, "A7740215");
+        Nova(157, TipoDeGuia.SpSadt, a, lucas, "0981000012339954", validade, Renato, 3, [("20104219", 1)], SituacaoDaGuia.Pronta, "A7740215", senhaValeAte: 4);
         Nova(158, TipoDeGuia.Consulta, a, jose, "0981000012340021", hoje.AddDays(-13), Patricia, 2, [("10101012", 1)], SituacaoDaGuia.Rascunho);
         Nova(159, TipoDeGuia.SpSadt, a, lucas, "0981000012339954", validade, Juliana, 2, [("31601014", 2)], SituacaoDaGuia.Rascunho);
         Nova(160, TipoDeGuia.SpSadt, o, ricardo, "00019840000124011", validade, Patricia, 1, [("40316491", 1), ("40301630", 1)], SituacaoDaGuia.Rascunho);
         Nova(161, TipoDeGuia.Consulta, c, sonia, "7700012345836", validade, Patricia, 0, [("10101012", 1)], SituacaoDaGuia.Rascunho);
         Nova(162, TipoDeGuia.SpSadt, c, fernanda, "7700012345601", validade, Patricia, 0, [("40304361", 1), ("40302040", 1)], SituacaoDaGuia.Rascunho);
         Nova(163, TipoDeGuia.Consulta, o, ricardo, "00019840000124011", validade, Patricia, 0, [("10101012", 1)], SituacaoDaGuia.Rascunho);
+
+        // Glosas (Glosas e recursos): o convênio A e o B têm prazo de recurso cadastrado; o C e a Operadora Exemplo, não.
+        a.Convenio.DefinirTiss(null, 30, null);
+        b.Convenio.DefinirTiss(null, 30, null);
+        void Glosa(long numero, TipoDeGuia tipo, ConvenioDaPrevia cv, PacienteDaPrevia p, string carteirinha, ProfissionalDaGuia prof, int diasAtras, (string Codigo, int Qtd)[] itens, string portal,
+            decimal glosado, string motivo, int retornoHa, string? senha = null, string? motivoDaPerda = null, int perdaHa = 0)
+        {
+            Nova(numero, tipo, cv, p, carteirinha, validade, prof, diasAtras, itens, SituacaoDaGuia.Baixada, senha, portal);
+            var g = Guias[^1];
+            var pago = (g.ValorBaixado ?? g.Valor) - glosado;
+            g.RegistrarRetorno(pago, motivo, hoje.AddDays(-retornoHa));
+            Vencimentos.Remove(g.Id);
+            Evento(g, agora.AddDays(-retornoHa), $"Guia {numero} glosada em {Formato(glosado)} (paga {Formato(pago)}); vai para recurso", motivo);
+            if (motivoDaPerda is null) return;
+            g.DarComoPerda(motivoDaPerda, Gestora);
+            PerdasEm[g.Id] = hoje.AddDays(-perdaHa);
+            Historico[g.Id].Add(new EventoDoHistorico(agora.AddDays(-perdaHa), Gestora.Nome, $"Glosa da guia {numero} dada como perda: {Formato(glosado)}", motivoDaPerda));
+        }
+
+        // Pacientes só das glosas: os outros ficam com as carteirinhas que já tinham (a nova guia preenche por elas).
+        var paulo = Paciente("Paulo Sérgio Antunes");
+        var marta = Paciente("Marta Coelho Dias");
+        var bianca = Paciente("Bianca Furtado Reis");
+        var vera = Paciente("Vera Lúcia Pacheco");
+        var sergio = Paciente("Sérgio Braga Neto");
+        Glosa(143, TipoDeGuia.Consulta, a, paulo, "0981000012341187", Patricia, 47, [("10101012", 1)], "4820120488", 120.00m, "Cobrança em duplicidade", retornoHa: 27);
+        Glosa(144, TipoDeGuia.SpSadt, b, marta, "B20260004630", Patricia, 55, [("40101010", 1), ("40304361", 1)], "FB2609180934", 12.08m, "Falta o pedido médico", retornoHa: 32);
+        Glosa(145, TipoDeGuia.SpSadt, a, bianca, "0981000012342290", Juliana, 40, [("31601014", 4)], "4820125517", 54.35m, "Sessão além da quantidade autorizada", retornoHa: 5, senha: "A7718830");
+        Glosa(148, TipoDeGuia.SpSadt, c, vera, "7700012345902", Renato, 38, [("20104219", 2)], "73011406-9", 66.40m, "Valor diferente da tabela", retornoHa: 10, senha: "C-54077");
+        Glosa(151, TipoDeGuia.Consulta, o, sergio, "00019840000120075", Patricia, 70, [("10101012", 1)], "202600017261", 131.90m, "Guia fora do prazo de envio", retornoHa: 41,
+            motivoDaPerda: "O prazo de envio da operadora já tinha passado: sem recurso possível", perdaHa: 12);
     }
+
+    /// <summary>A fila de autorizações, pela mesma regra do motor (FilaDeAutorizacoes). Chamar com a trava.</summary>
+    public FilaDasAutorizacoes Autorizacoes() =>
+        FilaDeAutorizacoes.Montar(Guias.Select(g => { Precificar(g); return FilaDeAutorizacoes.Linha(g, ConvenioDe(g.ConvenioId).Convenio, ConvenioDe(g.ConvenioId).Nome, Hoje); }).OfType<LinhaDeAutorizacao>());
+
+    /// <summary>Glosas e recursos, pela mesma regra do motor (FilaDeGlosas). Chamar com a trava.</summary>
+    public FilaDeGlosasERecursos Glosas() =>
+        FilaDeGlosas.Montar(Guias.Select(g => FilaDeGlosas.Linha(g, ConvenioDe(g.ConvenioId).Convenio, ConvenioDe(g.ConvenioId).Nome, Hoje, PerdasEm.TryGetValue(g.Id, out var em) ? em : null))
+            .OfType<LinhaDeGlosa>(), Hoje);
 
     public DateOnly Hoje { get; }
 
@@ -329,14 +373,21 @@ public sealed class GuiasDaPrevia(BancoDasGuiasDaPrevia b, IRelogio relogio) : I
         return ResultadoDaAcao.Feito("Guia pronta para baixar.", g.Id);
     });
 
-    public Task<ResultadoDaAcao> RegistrarPagamentoAsync(Guid guiaId, decimal valorPago, DateOnly data, CancellationToken ct = default) => Fazer(guiaId, g =>
+    public Task<ResultadoDaAcao> RegistrarPagamentoAsync(Guid guiaId, decimal valorPago, DateOnly data, string? motivoDaGlosa = null, CancellationToken ct = default) => Fazer(guiaId, g =>
     {
-        if (valorPago < (g.ValorBaixado ?? g.Valor))
-            return ResultadoDaAcao.Recusado("Nada foi gravado. Corrija o campo marcado.", new Dictionary<string, string> { ["Valor"] = "Valor menor que o da guia é glosa: o registro da glosa chega na fase 2." });
-        g.RegistrarRetorno(valorPago, null, data);
+        // A recusa e o destino são do domínio (Guia.RegistrarRetorno): valor menor sem motivo é recusado; com motivo, vai para recurso.
+        try { g.RegistrarRetorno(valorPago, string.IsNullOrWhiteSpace(motivoDaGlosa) ? null : motivoDaGlosa.Trim(), data); }
+        catch (RegraVioladaException e) when (e.Campo is "motivoDaGlosa" or "valorPago")
+        {
+            return ResultadoDaAcao.Recusado("Nada foi gravado. Corrija o campo marcado.", new Dictionary<string, string> { [e.Campo == "valorPago" ? "Valor" : "MotivoDaGlosa"] = e.Message });
+        }
+
         b.Vencimentos.Remove(g.Id);
-        b.Evento(g, relogio.Agora, $"Guia {g.Numero} paga pela operadora: {BancoDasGuiasDaPrevia.Formato(valorPago)}");
-        return ResultadoDaAcao.Feito("Pagamento da operadora registrado.");
+        var glosada = g.Situacao == SituacaoDaGuia.EmRecurso;
+        b.Evento(g, relogio.Agora, glosada
+            ? $"Guia {g.Numero} glosada em {BancoDasGuiasDaPrevia.Formato(g.ValorGlosado ?? 0m)} (paga {BancoDasGuiasDaPrevia.Formato(valorPago)}); vai para recurso"
+            : $"Guia {g.Numero} paga pela operadora: {BancoDasGuiasDaPrevia.Formato(valorPago)}", glosada ? g.MotivoDaGlosa : null);
+        return ResultadoDaAcao.Feito(GuiasSobreOMotor.MensagemDoRetorno(glosada ? g.ValorGlosado : null));
     });
 
     public Task<IReadOnlyList<OpcaoDeLista>> PacientesAsync(string? busca, CancellationToken ct = default)
@@ -494,4 +545,70 @@ public sealed class GuiasDaPrevia(BancoDasGuiasDaPrevia b, IRelogio relogio) : I
 
     /// <summary>O vencimento do recebível da guia baixada (a prévia não tem o título; guarda só a data).</summary>
     public DateOnly? VencimentoDe(Guid guiaId) => b.Vencimentos.TryGetValue(guiaId, out var v) ? v : null;
+}
+
+/// <summary>A fila de autorizações sobre o banco da prévia: a mesma regra do motor (FilaDeAutorizacoes, Conferencia, Guia.InformarAutorizacao).</summary>
+public sealed class AutorizacoesDaPrevia(BancoDasGuiasDaPrevia b, IRelogio relogio) : IAutorizacoesNaTela
+{
+    public async Task<FilaDasAutorizacoes> ListarAsync(CancellationToken ct = default)
+    {
+        await Task.Delay(20, ct);
+        lock (b.Trava) return b.Autorizacoes();
+    }
+
+    public Task<ResultadoDaAcao> InformarAsync(Guid guiaId, DadosDaAutorizacao dados, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(dados);
+        lock (b.Trava)
+        {
+            var g = b.Guias.FirstOrDefault(x => x.Id == guiaId);
+            if (g is null) return Task.FromResult(ResultadoDaAcao.Recusado("Guia não encontrada."));
+            ResultadoDaAcao Recusa(string frase, string? campo) =>
+                campo is not null && AutorizacoesSobreOMotor.CamposDaAutorizacao.TryGetValue(campo, out var naTela)
+                    ? ResultadoDaAcao.Recusado("Nada foi gravado. Corrija o campo marcado.", new Dictionary<string, string> { [naTela] = frase })
+                    : ResultadoDaAcao.Recusado(frase);
+
+            if (dados.Data > relogio.Hoje) return Task.FromResult(Recusa("A data da autorização não pode ser futura.", "dataDaAutorizacao"));
+            try { g.InformarAutorizacao(dados.Senha, dados.Data, dados.Validade); }
+            catch (RegraVioladaException e) { return Task.FromResult(Recusa(e.Message, e.Campo)); }
+
+            b.Evento(g, relogio.Agora, $"Autorização da guia {g.Numero} informada: de {g.DataDaAutorizacao:dd/MM/yyyy}, {(g.ValidadeDaSenha is { } v ? $"válida até {v:dd/MM/yyyy}" : "sem validade informada")}");
+            return Task.FromResult(ResultadoDaAcao.Feito("Autorização informada."));
+        }
+    }
+}
+
+/// <summary>Glosas e recursos sobre o banco da prévia: a mesma regra do motor (FilaDeGlosas, Guia.DarComoPerda).</summary>
+public sealed class GlosasDaPrevia(BancoDasGuiasDaPrevia b, IRelogio relogio) : IGlosasNaTela
+{
+    public async Task<FilaDeGlosasERecursos> ListarAsync(CancellationToken ct = default)
+    {
+        await Task.Delay(20, ct);
+        lock (b.Trava) return b.Glosas();
+    }
+
+    public Task<DetalheDaGuia?> DetalheAsync(Guid guiaId, CancellationToken ct = default) => new GuiasDaPrevia(b, relogio).DetalheAsync(guiaId, ct);
+
+    public Task<ResultadoDaAcao> DarComoPerdaAsync(Guid guiaId, string motivo, CancellationToken ct = default)
+    {
+        lock (b.Trava)
+        {
+            var g = b.Guias.FirstOrDefault(x => x.Id == guiaId);
+            if (g is null) return Task.FromResult(ResultadoDaAcao.Recusado("Guia não encontrada."));
+            try
+            {
+                g.DarComoPerda(motivo, new Autor(null, BancoDaPrevia.Usuaria));
+            }
+            catch (RegraVioladaException e)
+            {
+                return Task.FromResult(e.Campo == "motivo"
+                    ? ResultadoDaAcao.Recusado("Nada foi gravado. Corrija o campo marcado.", new Dictionary<string, string> { ["Motivo"] = e.Message })
+                    : ResultadoDaAcao.Recusado(e.Message));
+            }
+
+            b.PerdasEm[g.Id] = relogio.Hoje;
+            b.Evento(g, relogio.Agora, $"Glosa da guia {g.Numero} dada como perda: {BancoDasGuiasDaPrevia.Formato(g.ValorGlosado ?? 0m)}", motivo.Trim());
+            return Task.FromResult(ResultadoDaAcao.Feito("Glosa dada como perda."));
+        }
+    }
 }

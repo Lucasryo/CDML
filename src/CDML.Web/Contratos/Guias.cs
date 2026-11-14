@@ -75,7 +75,11 @@ public interface IGuiasNaTela
 
     Task<ResultadoDaAcao> MarcarProntaAsync(Guid guiaId, CancellationToken ct = default);
 
-    Task<ResultadoDaAcao> RegistrarPagamentoAsync(Guid guiaId, decimal valorPago, DateOnly data, CancellationToken ct = default);
+    /// <summary>
+    /// O retorno da operadora. Valor igual ao da guia: paga. Menor: glosa, que pede o motivo (campo MotivoDaGlosa) e leva a
+    /// guia para recurso. Quem decide é o motor; a mensagem de sucesso diz qual dos dois aconteceu.
+    /// </summary>
+    Task<ResultadoDaAcao> RegistrarPagamentoAsync(Guid guiaId, decimal valorPago, DateOnly data, string? motivoDaGlosa = null, CancellationToken ct = default);
 
     // ───── Nova guia ─────
 

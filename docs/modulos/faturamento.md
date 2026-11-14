@@ -31,6 +31,8 @@ você" na etapa que espera a pessoa.
 |---|---|---|
 | Painel do faturamento | `/faturamento` | O que falta baixar, o ciclo das guias, guias por convênio, prazos vencidos e o a receber de convênio, por período (Hoje, Mês, 30 dias) |
 | Guias | `/faturamento/guias` | Lista por situação, prazo e convênio; baixa na linha e em lote; nova guia; a trilha de cada guia |
+| Autorizações | `/faturamento/autorizacoes` | A fila das senhas de autorização das guias ainda não baixadas: sem senha, vencidas, vencendo e em dia; informa a senha copiada do portal |
+| Glosas e recursos | `/faturamento/glosas` | As guias que o convênio pagou a menos, com o prazo do recurso, e a glosa dada como perda (com aprovação) |
 | Convênios e preços | `/configuracao/convenios` | Regras de cada convênio e a tabela de preços com vigência e histórico |
 | Profissionais da clínica | `/configuracao/profissionais` | Conselho, número, UF, CBO e especialidade de quem atende |
 | Carteirinhas | Ficha do paciente, em `/configuracao/cadastros` | Carteirinha por convênio, com validade e uma ativa por convênio |
@@ -87,11 +89,38 @@ Versão **4.03.00**, a vigente. A referência dos campos, do lote, do demonstrat
 - O número do CDML é o `numeroGuiaPrestador`; o número colado do portal é o `numeroGuiaOperadora`.
 - Um lote leva um tipo de guia só (consulta **ou** SP/SADT): regra do padrão.
 
+## Autorizações e Glosas e recursos
+
+No menu do Faturamento, depois de Guias: **Autorizações**, Auditoria e lotes (fase 2), Demonstrativos (fase 2) e
+**Glosas e recursos**. As duas telas novas ficam no esqueleto da v6 e mostram só o que o motor garante.
+
+**Autorizações** (`/faturamento/autorizacoes`): entram as guias em rascunho ou prontas cujo convênio exige
+autorização para algum procedimento. Situações: *sem senha* (falta a senha ou a data), *vencida* (a senha venceu
+antes do atendimento), *vencendo* (a validade cai de hoje até 7 dias) e *em dia*. Senha que já venceu mas valia
+no dia do atendimento está em dia, como na conferência, e a linha diz "valia no atendimento".
+
+**Glosas e recursos** (`/faturamento/glosas`): a glosa nasce em Guias, na frase "A operadora pagou …": valor
+menor que o da guia pede o motivo e leva a guia para recurso. O prazo do recurso é a data do retorno mais o prazo
+de recurso do cadastro do convênio; convênio sem prazo mostra "prazo não informado". Abas: *Para agir* (prazo
+vencido ou vencendo em até 5 dias), *Todas em recurso* e *Dadas como perda*.
+
+| Lente | Autorizações | Glosas e recursos |
+|---|---|---|
+| UX | Uma fila, da que mais pede ação à que está em dia. Clique na linha, senha, data e validade no painel, um botão. O formulário vem com o que a guia já tem; o que falta fica em branco. Erro junto do campo. O contador do menu soma sem senha, vencidas e vencendo. | Abre no que pede ação. Painel com motivo, valores, prazo e os últimos passos da guia. "Dar como perda" não tem volta: abre em modal de confirmação e pede o motivo. Aviso quando há guia em recurso de convênio sem prazo cadastrado. O contador do menu soma prazo vencendo e vencido. |
+| DX | Regra em `FilaDeAutorizacoes` (constante `DiasDeSenhaVencendo`), sobre as pendências da `Conferencia`. Caso de uso `IServicoDeGuias.InformarAutorizacaoAsync` (`Faturamento.Lancar`), com `Guia.InformarAutorizacao` e trilha `guia.autorizacao`. Consulta `ListarAutorizacoesAsync`. | Regra em `FilaDeGlosas` (constante `DiasDePrazoVencendo`). Consulta `ListarGlosasAsync`; a data da perda vem da trilha (`guia.perda`). A perda usa o `DarComoPerdaAsync` que já existia (`Faturamento.AprovarPerda`). Sem migração. |
+| CX | Guia deixa de parar no portal por senha esquecida ou vencida. Nada sai da clínica: a senha é copiada do portal à mão. | A clínica vê quanto está em recurso e o que vence, sem planilha. A perda fica com motivo, quem aprovou e quando. Prazo de recurso é dado do convênio: sem cadastro, a tela não inventa. |
+| UI | Título com "?", quatro números com fio, abas com contagem, tabela com fio e painel ao lado; ação principal "Informar senha" no pé. Sem CSS novo. | O mesmo esqueleto. Não há botão cheio: nenhuma ação desta tela é o caminho principal; "Dar como perda" é contorno e a confirmação, no modal, é a de perigo. Sem CSS novo. |
+
+Testes: `tests/CDML.Testes/Faturamento/FilasDoFaturamentoTests.cs` (regras), `FilasDoFaturamentoNoBancoTests.cs`
+(consultas e casos de uso no PostgreSQL) e `tests/CDML.Testes/Telas/FilasDoFaturamentoTelaTests.cs` (telas).
+
 ## O que ele não faz (ainda)
 
 - **Não fala com a operadora.** Não consulta elegibilidade nem envia guia por webservice: a cliente ainda
   não tem cadastro nos portais. A baixa é feita no portal e o número é colado aqui.
-- **Não envia lote, não lê demonstrativo e não trata glosa nas telas.** É a fase 2.
+- **Não envia lote nem lê demonstrativo.** É a fase 2. A glosa é lançada à mão, em Guias.
+- **Não monta nem envia recurso de glosa.** Glosas e recursos mostra a glosa, o prazo e a perda. Etapas do recurso
+  (em preparo, enviado, respondido), justificativa, anexos e valor recuperado não existem no motor e não aparecem.
 - Internação, honorários e odontologia ficaram fora do padrão implementado.
 
 ## Onde a regra mora
@@ -110,11 +139,11 @@ Versão **4.03.00**, a vigente. A referência dos campos, do lote, do demonstrat
 
 **Fase 2 — envio, prazos, pagamento e glosa**
 - Lotes XML na tela: juntar guias por convênio, competência e tipo; conferir e gerar o arquivo para o portal.
-- Prazos como aviso: guia sem baixa, lote perto do prazo de envio, autorização vencendo.
+- Prazos como aviso: guia sem baixa e lote perto do prazo de envio (autorização vencendo já tem fila e contador).
 - Demonstrativo de pagamento: importar o arquivo da operadora e conciliar guia por guia (pago, pago a menor,
   glosado).
-- Glosa com recurso como padrão: motivo (código TISS), prazo do contrato, recurso montado e acompanhado;
-  dar como perda exige `Faturamento.AprovarPerda`.
+- Recurso de glosa montado e acompanhado: motivo pelo código TISS, etapas, envio e resposta da operadora, valor
+  recuperado. (Hoje: motivo em texto, prazo pelo cadastro do convênio e perda com `Faturamento.AprovarPerda`.)
 
 **Fase 3**
 - "Por convênio" completo no financeiro (faturado, recebido, glosado, em recurso, dias de atraso).

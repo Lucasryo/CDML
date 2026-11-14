@@ -1,0 +1,195 @@
+@page "/faturamento/autorizacoes"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(P.Ver)]
+@using P = CDML.Aplicacao.Faturamento.PermissoesDoFaturamento
+@using CDML.Aplicacao.Faturamento
+@using CDML.Aplicacao.Faturamento.Servicos
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
+@inject IAutorizacoesNaTela Servico
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject Notificacoes Notificacoes
+@inject ILogger<Autorizacoes> Log
+@* Autorizações (Faturamento): a fila das senhas de autorização das guias ainda não baixadas, no esqueleto da v6 (título
+   com o "?", números com fio, abas com contagem, lista com fio e o painel ao lado com a ação principal no pé).
+   A tela só desenha: quais guias entram, a situação de cada uma e a recusa ao informar vêm do motor
+   (FilaDeAutorizacoes, Conferencia e Guia.InformarAutorizacao). *@
+
+<PageTitle>Autorizações · CDML</PageTitle>
+<header class="painel-cab">
+    <div class="linha g-8">
+        <h1>Autorizações</h1>
+        <AjudaDaTela Tela="Autorizações" Serve="Mostra as guias ainda não baixadas que precisam de senha de autorização do convênio e registra a senha copiada do portal." Termos="Termos" />
+    </div>
+</header>
+
+@switch (_leitura.Estado)
+{
+    case EstadoDaLeitura.Carregando when _leitura.Dado is null:
+        <p class="so-leitor" role="status">Carregando as autorizações…</p>
+        <FaixaDeIndicadores Rotulo="Números das autorizações">@foreach (var r in new[] { "Sem senha", "Vencidas", "Vencendo", "Em dia" }) {<Indicador Rotulo="@r"><Esqueleto Tamanho="valor" /></Indicador>}</FaixaDeIndicadores>
+        <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+        break;
+    case EstadoDaLeitura.Falha:
+        <FalhaAoCarregar Titulo="Falha ao carregar as autorizações" Texto="A fila não foi carregada. Nenhuma guia foi alterada." OnTentarDeNovo="CarregarAsync" Quando="_leitura.FalhouEm" />
+        break;
+    default:
+        var fila = _leitura.Dado!;
+        var n = fila.Resumo;
+        if (fila.Itens.Count == 0)
+        {
+            <EstadoVazio Titulo="Nenhuma guia pede autorização" Texto="Entram aqui as guias ainda não baixadas de convênio que exige senha para o procedimento. A exigência fica no cadastro do convênio.">
+                <Acoes><Botao Href="faturamento/guias">Ver as guias</Botao></Acoes>
+            </EstadoVazio>
+            break;
+        }
+        var semData = fila.Itens.Count(l => l.Situacao == SituacaoDaAutorizacao.SemSenha && l.Senha is not null);
+        <FaixaDeIndicadores Rotulo="Números das autorizações">
+            <Indicador Rotulo="Sem senha" Indice="0" Apoio="@(semData > 0 ? $"{Formato.Quantos(semData, "com senha, sem a data", "com senha, sem a data")}" : "a guia não fica pronta sem ela")" data-numero="sem-senha">
+                <span class="@(n.SemSenha > 0 ? "cor-erro" : null)" data-conta>@n.SemSenha</span></Indicador>
+            <Indicador Rotulo="Vencidas" Indice="1" Apoio="venceram antes do atendimento" data-numero="vencidas"><span class="@(n.Vencidas > 0 ? "cor-erro" : null)" data-conta>@n.Vencidas</span></Indicador>
+            <Indicador Rotulo="Vencendo" Indice="2" Apoio="@($"em até {FilaDeAutorizacoes.DiasDeSenhaVencendo} dias")" data-numero="vencendo"><span class="@(n.Vencendo > 0 ? "cor-atencao" : null)" data-conta>@n.Vencendo</span></Indicador>
+            <Indicador Rotulo="Em dia" Indice="3" Apoio="senha e data informadas" data-numero="em-dia"><span data-conta>@n.EmDia</span></Indicador>
+        </FaixaDeIndicadores>
+        <Abas Itens="AbasDaFila(n, fila.Itens.Count)" Ativa="@_aba" AtivaChanged="TrocarAba" Rotulo="Situação das autorizações" />
+        var itens = DaAba(fila.Itens);
+        if (itens.Count == 0)
+        {
+            <EstadoVazio Titulo="Nenhuma guia nesta situação" Texto="@($"Há {Formato.Quantos(fila.Itens.Count, "guia", "guias")} na fila de autorizações.")">
+                <Acoes><Botao OnClick="@(() => TrocarAba("todas"))">Ver todas</Botao></Acoes>
+            </EstadoVazio>
+            break;
+        }
+        <TabelaExtrato TItem="LinhaDeAutorizacao" Itens="itens" Chave="l => l.GuiaId" Legenda="Autorizações, da que mais pede ação à que está em dia" AtributosDaLinha="AtributosDa"
+                       RotuloDoDetalhe="Detalhe da autorização" TituloDoDetalhe="l => l.Paciente" TituloDoVazio="Nenhuma guia escolhida" IconeDoVazio="escudo"
+                       TextoDoVazio="Clique numa guia para ver a autorização e informar a senha." Selecionado="Escolhida(itens)" SelecionadoChanged="Selecionar">
+            <Cabecalho><th scope="col" class="col-folga">Paciente e guia</th><th scope="col">Convênio e procedimento</th><th scope="col">Senha e validade</th><th scope="col">Situação</th></Cabecalho>
+            <Linha Context="l">
+                <td class="col-folga"><Celula Sub="@($"Nº {l.Numero} · {l.DataDoAtendimento:dd/MM}")"><span class="forte" data-paciente>@l.Paciente</span></Celula></td>
+                <td><Celula Sub="@l.Procedimento">@l.Convenio</Celula></td>
+                <td><Celula Sub="@Validade(l)"><span class="@(l.Senha is null ? "suave" : "num")" data-senha>@(l.Senha ?? "Sem senha")</span></Celula></td>
+                <td><Selo Texto="@Rotulo(l)" Tipo="@Tom(l)" /></td>
+            </Linha>
+            <ApoioDoDetalhe Context="l"><Selo Texto="@Rotulo(l)" Tipo="@Tom(l)" /><span class="suave t-12">Nº @l.Numero, atendimento em @Formato.Data(l.DataDoAtendimento)</span></ApoioDoDetalhe>
+            <Detalhe Context="l">
+                <dl class="dados" data-dados-da-autorizacao>
+                    <dt>Convênio</dt><dd>@l.Convenio</dd>
+                    <dt>Procedimento</dt><dd>@l.Procedimento</dd>
+                    <dt>Senha</dt><dd>@(l.Senha ?? "Não informada")</dd>
+                    <dt>Data</dt><dd>@(l.DataDaAutorizacao is { } da ? Formato.Data(da) : "Não informada")</dd>
+                    <dt>Validade</dt><dd>@(l.ValidadeDaSenha is { } va ? Formato.Data(va) : "Não informada")</dd>
+                </dl>
+                @if (l.Pendencia is { } pendencia) {<Aviso Tipo="atencao" data-pendencia>@(char.ToUpperInvariant(pendencia[0]) + pendencia[1..]).</Aviso>}
+                <div class="detalhe__pe">
+                    @if (Usuario.Pode(P.Lancar))
+                    {
+                        <CampoTexto Rotulo="Senha da autorização" Id="au-senha" Valor="@_senha" ValorChanged="v => _senha = v" Maximo="20" Erro="@_resultado?.Erro("Senha")" Dica="Como aparece no portal do convênio." />
+                        <CampoData Rotulo="Data da autorização" Id="au-data" Valor="_data" ValorChanged="v => _data = v" Erro="@_resultado?.Erro("Data")" />
+                        <CampoData Rotulo="Validade da senha" Id="au-validade" Valor="_validade" ValorChanged="v => _validade = v" Erro="@_resultado?.Erro("Validade")" Opcional="true" />
+                        @if (_resultado is { Ok: false, Erros.Count: 0 } recusa) {<Aviso Tipo="erro" data-recusa>@recusa.Mensagem</Aviso>}
+                        <Botao Tipo="principal" Largo="true" OnClick="() => InformarAsync(l)" data-acao="informar">@(l.Senha is null ? "Informar senha" : "Atualizar senha")</Botao>
+                    }
+                    <Botao Tipo="texto" Compacto="true" Href="@($"faturamento/guias?guia={l.GuiaId}")" data-acao="abrir-guia">Abrir a guia</Botao>
+                </div>
+            </Detalhe>
+        </TabelaExtrato>
+        break;
+}
+
+@code {
+    private static readonly IReadOnlyList<TermoDaAjuda> Termos =
+    [
+        new("Senha", "O código que o convênio dá quando autoriza o procedimento. Fica no portal do convênio."),
+        new("Vencida", "A validade da senha acabou antes do dia do atendimento: é preciso pedir outra."),
+        new("Vencendo", $"A validade da senha acaba em até {FilaDeAutorizacoes.DiasDeSenhaVencendo} dias: baixe a guia antes."),
+    ];
+
+    private readonly Leitura<FilaDasAutorizacoes> _leitura = new();
+    private string _aba = "todas";
+    private Guid? _escolhida;
+    private string? _senha;
+    private DateOnly? _data, _validade;
+    private ResultadoDaAcao? _resultado;
+    private bool _gravando;
+
+    protected override Task OnInitializedAsync() => CarregarAsync();
+
+    private Task CarregarAsync() =>
+        _leitura.CarregarAsync(ct => Servico.ListarAsync(ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Autorizações: leitura falhou"));
+
+    private static List<Aba> AbasDaFila(ResumoDasAutorizacoes n, int todas) =>
+    [
+        new("sem-senha", "Sem senha", n.SemSenha), new("vencidas", "Vencidas", n.Vencidas), new("vencendo", "Vencendo", n.Vencendo),
+        new("em-dia", "Em dia", n.EmDia), new("todas", "Todas", todas),
+    ];
+
+    private List<LinhaDeAutorizacao> DaAba(IReadOnlyList<LinhaDeAutorizacao> itens) => _aba switch
+    {
+        "sem-senha" => itens.Where(l => l.Situacao == SituacaoDaAutorizacao.SemSenha).ToList(),
+        "vencidas" => itens.Where(l => l.Situacao == SituacaoDaAutorizacao.Vencida).ToList(),
+        "vencendo" => itens.Where(l => l.Situacao == SituacaoDaAutorizacao.Vencendo).ToList(),
+        "em-dia" => itens.Where(l => l.Situacao == SituacaoDaAutorizacao.EmDia).ToList(),
+        _ => itens.ToList()
+    };
+
+    private void TrocarAba(string aba) => _aba = aba;
+
+    private LinhaDeAutorizacao? Escolhida(List<LinhaDeAutorizacao> itens) => _escolhida is { } id ? itens.FirstOrDefault(l => l.GuiaId == id) : null;
+
+    /// <summary>A linha escolhida leva ao formulário o que a guia já tem; o que falta fica em branco (nunca um palpite).</summary>
+    private void Selecionar(LinhaDeAutorizacao? l)
+    {
+        _escolhida = l?.GuiaId;
+        _resultado = null;
+        (_senha, _data, _validade) = (l?.Senha, l?.DataDaAutorizacao, l?.ValidadeDaSenha);
+    }
+
+    private async Task InformarAsync(LinhaDeAutorizacao l)
+    {
+        if (_gravando) return;
+        _gravando = true;
+        try
+        {
+            _resultado = await Servico.InformarAsync(l.GuiaId, new DadosDaAutorizacao(_senha, _data, _validade));
+            if (!_resultado.Ok) return;
+            Notificacoes.Sucesso($"{_resultado.Mensagem} Guia {l.Numero}, {l.Paciente}.");
+            await CarregarAsync();
+            Selecionar(_leitura.Dado?.Itens.FirstOrDefault(x => x.GuiaId == l.GuiaId));
+        }
+        finally { _gravando = false; }
+    }
+
+    private static IReadOnlyDictionary<string, object> AtributosDa(LinhaDeAutorizacao l) =>
+        new Dictionary<string, object> { ["data-autorizacao"] = Chave(l.Situacao), ["data-guia-numero"] = l.Numero };
+
+    private static string Chave(SituacaoDaAutorizacao s) => s switch
+    {
+        SituacaoDaAutorizacao.SemSenha => "sem-senha",
+        SituacaoDaAutorizacao.Vencida => "vencida",
+        SituacaoDaAutorizacao.Vencendo => "vencendo",
+        _ => "em-dia"
+    };
+
+    private static string Rotulo(LinhaDeAutorizacao l) => l.Situacao switch
+    {
+        SituacaoDaAutorizacao.SemSenha => l.Senha is null ? "Sem senha" : "Falta a data",
+        SituacaoDaAutorizacao.Vencida => "Vencida",
+        SituacaoDaAutorizacao.Vencendo => l.DiasParaVencer == 0 ? "Vence hoje" : $"Vence em {Formato.Quantos(l.DiasParaVencer ?? 0, "dia", "dias")}",
+        _ => "Em dia"
+    };
+
+    private static string Tom(LinhaDeAutorizacao l) => l.Situacao switch
+    {
+        SituacaoDaAutorizacao.SemSenha or SituacaoDaAutorizacao.Vencida => "erro",
+        SituacaoDaAutorizacao.Vencendo => "atencao",
+        _ => "sucesso"
+    };
+
+    /// <summary>A linha de apoio da senha: a validade como a guia a tem. Senha que já venceu mas valia no atendimento está em dia, e a tela diz isso.</summary>
+    private static string Validade(LinhaDeAutorizacao l) => l switch
+    {
+        { Senha: null } => "copie do portal do convênio",
+        { ValidadeDaSenha: null } => "sem validade informada",
+        { Situacao: SituacaoDaAutorizacao.Vencida, ValidadeDaSenha: { } v } => $"venceu em {Formato.Data(v)}",
+        { Situacao: SituacaoDaAutorizacao.EmDia, DiasParaVencer: < 0, ValidadeDaSenha: { } v } => $"valia no atendimento · venceu em {Formato.Data(v)}",
+        { ValidadeDaSenha: { } v } => $"válida até {Formato.Data(v)}"
+    };
+}

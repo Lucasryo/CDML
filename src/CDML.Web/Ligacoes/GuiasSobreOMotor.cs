@@ -171,9 +171,16 @@ public sealed class GuiasSobreOMotor(
         return ResultadoDaAcao.Recusado(r.Mensagem ?? "A guia não ficou pronta.");
     }
 
-    public async Task<ResultadoDaAcao> RegistrarPagamentoAsync(Guid guiaId, decimal valorPago, DateOnly data, CancellationToken ct = default) =>
-        Traducao.Acao(await servico.RegistrarRetornoAsync(guiaId, valorPago, null, data, ct), "Pagamento da operadora registrado.",
-            new Dictionary<string, string> { ["valorPago"] = "Valor", ["data"] = "Data" });
+    public async Task<ResultadoDaAcao> RegistrarPagamentoAsync(Guid guiaId, decimal valorPago, DateOnly data, string? motivoDaGlosa = null, CancellationToken ct = default)
+    {
+        var r = await servico.RegistrarRetornoAsync(guiaId, valorPago, string.IsNullOrWhiteSpace(motivoDaGlosa) ? null : motivoDaGlosa.Trim(), data, ct);
+        var glosada = r.Sucesso && (await consultas.ObterGuiaAsync(guiaId, ct)) is { Situacao: SituacaoDaGuia.EmRecurso } g ? g.ValorGlosado : null;
+        return Traducao.Acao(r, MensagemDoRetorno(glosada), new Dictionary<string, string> { ["valorPago"] = "Valor", ["data"] = "Data", ["motivoDaGlosa"] = "MotivoDaGlosa" });
+    }
+
+    /// <summary>O que a tela diz depois do retorno: pago inteiro, ou glosa (com o valor) que foi para recurso.</summary>
+    public static string MensagemDoRetorno(decimal? valorGlosado) =>
+        valorGlosado is { } glosa ? $"Glosa de {Formato.Dinheiro(glosa)} registrada: a guia foi para recurso." : "Pagamento da operadora registrado.";
 
     public Task<IReadOnlyList<OpcaoDeLista>> PacientesAsync(string? busca, CancellationToken ct = default) =>
         contrapartes.BuscarOpcoesAsync(busca, TipoDeContraparte.Paciente, ct);

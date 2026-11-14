@@ -64,9 +64,10 @@ public class ConveniosTelaTests : ContextoDasTelas
         linha.QuerySelector("a[data-abrir-convenio]")!.GetAttribute("href").Should().Be($"configuracao/convenios?convenio={id}");
         linha.QuerySelector("a[data-abrir-convenio]")!.TextContent.Should().Be("Convênio Fictício B");
 
-        linha.Click();
+        // Achar e clicar no mesmo passo da fila do renderizador, e esperar a navegação: a linha pode ser redesenhada entre um e outro.
+        NaFila(t, () => t.Find($"tr[data-cartao-convenio='{id}']").Click());
 
-        Services.GetRequiredService<NavigationManager>().Uri.Should().EndWith($"configuracao/convenios?convenio={id}");
+        Esperar(t, () => Services.GetRequiredService<NavigationManager>().Uri.EndsWith($"configuracao/convenios?convenio={id}", StringComparison.Ordinal));
     }
 
     [Fact]

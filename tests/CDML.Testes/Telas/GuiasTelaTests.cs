@@ -41,12 +41,12 @@ public class GuiasTelaTests : ContextoDasTelas
         numeros.Select(c => c.QuerySelector(".indicador__rotulo")!.TextContent).Should().Equal("Rascunho", "Pronta para baixar", "Baixada · aguardando pagamento", "Paga");
         numeros.Select(c => c.QuerySelector("[data-total-conta]")!.TextContent).Should().Equal("6", "5", "5", "2");
         t.Find("[data-total=pronta] [data-total-valor]").TextContent.Should().Contain("443,94", "a soma das 5 prontas de dados-f1.md");
-        t.FindAll(".segmentado--abas [role=tab]").Select(a => a.TextContent.Replace("\u00a0", "", StringComparison.Ordinal)).Should().Equal("Rascunhos6", "Prontas para baixar5", "Baixadas5", "Pagas2", "Todas18");
+        t.FindAll(".segmentado--abas [role=tab]").Select(a => a.TextContent.Replace("\u00a0", "", StringComparison.Ordinal)).Should().Equal("Rascunhos6", "Prontas para baixar5", "Baixadas5", "Pagas2", "Em recurso4", "Perdas1", "Todas23");
         t.Find("#aba-todas").GetAttribute("aria-selected").Should().Be("true");
         t.FindAll(".chip-resumo, .linha-guia__detalhe").Should().BeEmpty("a lista é tabela com fio e o detalhe fica no painel ao lado");
         t.Find("[data-com-pendencia]").TextContent.Should().Be("3 com pendência");
 
-        t.FindAll("li[data-guia]").Should().HaveCount(18);
+        t.FindAll("li[data-guia]").Should().HaveCount(23, "as 18 do ciclo e as 5 glosadas da prévia (4 em recurso e 1 perda)");
         LinhaDa(t, 153).GetAttribute("data-acao").Should().Be("Baixar");
         LinhaDa(t, 158).GetAttribute("data-acao").Should().Be("Resolver");
         LinhaDa(t, 158).QuerySelector("[data-pendencia]")!.TextContent.Should().StartWith("A carteirinha venceu em");
@@ -268,12 +268,17 @@ public class GuiasTelaTests : ContextoDasTelas
     }
 
     [Fact]
-    public void Menu_guias_aponta_a_tela_e_lotes_fica_desabilitado_como_fase_2()
+    public void Menu_do_faturamento_segue_o_prototipo_e_so_o_que_nao_tem_tela_fica_como_fase_2()
     {
         var guias = MenuDoSistema.Todos.Single(i => i.Rotulo == "Guias");
         guias.EmConstrucao.Should().BeFalse();
         guias.Href.Should().Be("faturamento/guias");
-        MenuDoSistema.Todos.Single(i => i.Rotulo == "Lotes e glosas").Fase2.Should().BeTrue();
+        var faturamento = MenuDoSistema.Grupos.Single(g => g.Titulo == "Faturamento").Itens;
+        faturamento.Select(i => i.Rotulo).Should().Equal("Painel do faturamento", "Guias", "Autorizações", "Auditoria e lotes", "Demonstrativos", "Glosas e recursos");
+        faturamento.Where(i => i.Fase2).Select(i => i.Href).Should().Equal("faturamento/lotes", "faturamento/demonstrativos");
+        faturamento.Single(i => i.Rotulo == "Autorizações").Should().Match<ItemDoMenu>(i => i.Href == "faturamento/autorizacoes" && i.ChaveDaContagem == "autorizacoes" && !i.EmConstrucao);
+        faturamento.Single(i => i.Rotulo == "Glosas e recursos").Should().Match<ItemDoMenu>(i => i.Href == "faturamento/glosas" && i.ChaveDaContagem == "glosas" && !i.EmConstrucao);
+        MenuDoSistema.Todos.Should().NotContain(i => i.Rotulo == "Lotes e glosas", "função que saiu, sai inteira");
     }
 
     [Fact]

@@ -20,14 +20,23 @@ public sealed class UsuarioDaPrevia : IUsuarioAtual
     public bool Pode(string permissao) => true;
 }
 
-public sealed class ContagensDaPrevia(BancoDaPrevia b) : IContagensDoMenu
+public sealed class ContagensDaPrevia(BancoDaPrevia b, BancoDasGuiasDaPrevia guias) : IContagensDoMenu
 {
     public Task<IReadOnlyDictionary<string, int>> LerAsync(CancellationToken ct = default)
     {
+        int autorizacoes, glosas;
+        lock (guias.Trava)
+        {
+            autorizacoes = guias.Autorizacoes().Resumo.PedemAcao;
+            glosas = guias.Glosas().Resumo.PedemAcao;
+        }
+
         lock (b.Trava)
         {
             IReadOnlyDictionary<string, int> r = new Dictionary<string, int>
             {
+                ["autorizacoes"] = autorizacoes,
+                ["glosas"] = glosas,
                 ["receber"] = b.Titulos.Count(t => t.Situacao == SituacaoDoTitulo.Vencido),
                 ["pagar"] = b.Contas.Count(c => c.Situacao is SituacaoDaConta.Vencida or SituacaoDaConta.AguardandoAprovacao),
                 ["conciliacao"] = b.Pares.Count(p => p.Estado != EstadoDoPar.Conciliado),
