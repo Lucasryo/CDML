@@ -60,7 +60,7 @@
         <TabelaExtrato TItem="ContaRecorrente" Itens="visiveis" Chave="r => r.Id" Legenda="Contas recorrentes">
             <Cabecalho><th scope="col">Credor</th><th scope="col" class="col-larga">Categoria</th><th scope="col">Vencimento</th><th scope="col">Próximo lançamento</th><th scope="col">Situação</th><th scope="col" class="num">Valor</th><th scope="col" class="col-acao"><span class="so-leitor">Ações</span></th></Cabecalho>
             <Linha Context="r">
-                <td><Celula Sub="@r.Descricao"><span class="forte">@r.Credor</span></Celula></td>
+                <td class="quebra"><Celula Sub="@r.Descricao"><span class="forte">@r.Credor</span></Celula></td>
                 <td class="col-larga">@r.Categoria</td>
                 <td>@(r.Frequencia switch { FrequenciaDaRecorrencia.Mensal => "todo dia", FrequenciaDaRecorrencia.Trimestral => "a cada 3 meses, dia", _ => "todo ano, dia" }) <span class="num">@r.DiaDoVencimento</span></td>
                 <td class="num">@(r.Ativa ? Formato.Data(r.ProximoLancamento) : "–")</td>

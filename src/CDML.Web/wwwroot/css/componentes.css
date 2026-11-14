@@ -16,6 +16,8 @@ h1, h2, h3, h4, p, ul, ol, dl, dd, figure, fieldset { margin: 0; padding: 0; bor
 ul, ol { list-style: none; }
 a { color: var(--cor-acao); text-decoration: none; }
 a:hover { text-decoration: underline; text-underline-offset: var(--traco-2); }
+/* link no meio de uma frase não se distingue só pela cor (WCAG 1.4.1): vem sublinhado */
+p a:not(.botao), .indicador__apoio a { text-decoration: underline; text-underline-offset: var(--traco-2); }
 button, input, select, textarea { font: inherit; color: inherit; }
 [hidden] { display: none !important; }
 :focus-visible { outline: var(--traco-2) solid var(--cor-foco); outline-offset: var(--traco-2); border-radius: var(--raio-4); }
@@ -45,7 +47,9 @@ kbd { display: inline-grid; place-items: center; min-width: var(--esp-24); heigh
 /* v6: "R$" e centavos no mesmo tamanho do número; nos números de destaque o "R$" fica em cinza. */
 .valor__moeda { font-size: inherit; color: inherit; font-weight: inherit; margin-right: var(--esp-4); }
 .valor__cent { font-size: inherit; color: inherit; font-weight: inherit; }
-.valor--destaque .valor__moeda, .valor--grande .valor__moeda, .valor--medio .valor__moeda, .indicador__valor .valor__moeda, .valor--cartao .valor__moeda { color: var(--cor-borda-controle); }
+.valor--destaque .valor__moeda, .valor--grande .valor__moeda, .indicador__valor .valor__moeda, .valor--cartao .valor__moeda { color: var(--cor-borda-controle); }
+/* no tamanho médio (16 px, total de tabela) o "R$" é texto pequeno: precisa de 4,5:1, inclusive sobre a faixa do rodapé */
+.valor--medio .valor__moeda { color: var(--cor-valor-menor); }
 .valor__sinal { margin-right: var(--esp-4); }
 .valor--entrada, .valor--entrada .valor__moeda, .valor--entrada .valor__cent { color: var(--cor-entrada); }
 .valor--saida, .valor--saida .valor__moeda, .valor--saida .valor__cent { color: var(--cor-saida); }
@@ -371,7 +375,8 @@ textarea.entrada { height: auto; min-height: var(--alt-120); padding: var(--esp-
 .notificacao .botao--texto { color: var(--cor-superficie); }
 
 /* ================= Tabela no padrão "extrato" ================= */
-.tabela-caixa { background: var(--cor-superficie); border: var(--traco-1) solid var(--cor-borda); border-radius: var(--raio-16); overflow: hidden; }
+/* A caixa corta só na vertical (o raio); na horizontal, tabela que não couber rola dentro da caixa: nenhuma coluna nem ação some. */
+.tabela-caixa { background: var(--cor-superficie); border: var(--traco-1) solid var(--cor-borda); border-radius: var(--raio-16); overflow: auto hidden; }
 .tabela-rolagem { overflow-x: auto; }
 .tabela { width: 100%; border-collapse: collapse; }
 .tabela th, .tabela td { padding: 0 var(--esp-16); text-align: left; vertical-align: middle; }
@@ -386,7 +391,12 @@ textarea.entrada { height: auto; min-height: var(--alt-120); padding: var(--esp-
 .tabela .num { text-align: right; }
 .tabela .col-marca { width: var(--esp-48); padding-right: 0; }
 .tabela .col-acao { text-align: right; width: var(--traco-1); }
-.tabela td.quebra { white-space: normal; }
+.tabela td.quebra { white-space: normal; overflow-wrap: break-word; }
+/* texto sem espaços (lista de permissões, endereço): quebra em qualquer ponto, mas a coluna nunca fica mais estreita que 160 */
+.tabela td.quebra--livre { overflow-wrap: anywhere; min-width: var(--larg-160); }
+/* célula de duas linhas dentro de uma célula que quebra: o texto quebra, nunca é cortado */
+.tabela td.quebra .celula { max-width: none; padding: var(--esp-4) 0; }
+.tabela td.quebra .celula > span { white-space: normal; overflow: visible; }
 .tabela td.grupo { background: var(--cor-superficie-2); font-weight: var(--peso-forte); height: var(--controle-40); }
 .tabela tfoot td { height: var(--controle-48); border-top: var(--traco-1) solid var(--cor-borda); border-bottom: 0; background: var(--cor-superficie-2); font-weight: var(--peso-forte); }
 .tabela--compacta td { height: var(--controle-40); }
@@ -442,7 +452,7 @@ textarea.entrada { height: auto; min-height: var(--alt-120); padding: var(--esp-
 .grafico__etiqueta rect { fill: var(--cor-texto); }
 .grafico__etiqueta text { fill: var(--cor-superficie); font-size: var(--texto-12); font-weight: var(--peso-forte); font-family: var(--fonte); }
 .grafico__barra { fill: var(--graf-1); }
-.grafico__barra--prev { fill: var(--cor-superficie-3); }
+.grafico__barra--prev { fill: var(--graf-previsto); }
 .grafico__barra--saida { fill: var(--graf-6); }
 .para-preenche-inicio, .para-preenche-fim { stop-color: var(--graf-1); stop-opacity: 0.08; }
 @keyframes desenha { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
@@ -1040,10 +1050,10 @@ select.filtro--lista { display: inline-block; width: var(--larg-320); max-width:
   /* tela estreita: a lista ocupa a largura (o nome de quem deve ou recebe não cabe ao lado do painel) e o detalhe
      flutua à direita quando há linha escolhida */
   .grade--lado { grid-template-columns: minmax(0, 1fr); }
-  .grade--lado > .detalhe { position: fixed; top: var(--alt-64); right: var(--esp-16); z-index: var(--z-paleta); width: var(--larg-320); max-height: calc(var(--alt-tela) - var(--alt-64) - var(--esp-16)); overflow-y: auto; box-shadow: var(--sombra-popout); }
+  .grade--lado > .detalhe { position: fixed; top: var(--topo-flutuante); right: var(--esp-16); z-index: var(--z-paleta); width: var(--larg-320); max-height: calc(var(--alt-tela) - var(--topo-flutuante) - var(--esp-16)); overflow-y: auto; box-shadow: var(--sombra-popout); }
   .grade--lado > .detalhe[data-vazio="true"] { display: none; }
   /* o que nasce do pé do painel flutuante abre sobre ele, preso à janela: o painel rola, o pop-out não é cortado */
-  .grade--lado > .detalhe .detalhe__pe .popout { position: fixed; top: var(--alt-64); right: var(--esp-16); bottom: auto; left: auto; }
+  .grade--lado > .detalhe .detalhe__pe .popout { position: fixed; top: var(--topo-flutuante); right: var(--esp-16); bottom: auto; left: auto; }
   /* a confirmação que nasce do pé do painel flutuante (ação sem volta) abre por cima dele, nunca por baixo */
   .acima-do-detalhe > .sobreposto { z-index: var(--z-comando); }
 }

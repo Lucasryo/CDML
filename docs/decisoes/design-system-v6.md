@@ -26,8 +26,8 @@ expansão da linha de "Hoje" (o botão leva à lista).
 (`/repasses`, nasceu no esqueleto novo) e, agora, o resto do financeiro: Conciliação (`/conciliacao`), Caixa do dia
 (`/caixa`), Fechamento do mês (`/fechamento`), Régua de cobrança (`/cobranca`), Contas recorrentes (`/recorrentes`),
 Previsão de caixa (`/previsao`), Fluxo e resultado (`/fluxo`), Guias (`/faturamento/guias`) e Painel do faturamento
-(`/faturamento`). Continuam na forma da v5: o resto do faturamento (Lotes e glosas, Nova guia), os Cadastros, a Configuração, o Pacote do
-contador (`/fechamento/pacote`) e o tema escuro.
+(`/faturamento`). Continuam na forma da v5: o resto do faturamento (Lotes e glosas, Nova guia), os Cadastros, a Configuração e o Pacote do
+contador (`/fechamento/pacote`). O tema escuro foi refeito para a v6 (seção "Tema escuro da v6").
 
 ### O protótipo é o gabarito (14/11/2026)
 
@@ -120,6 +120,32 @@ Nenhuma consulta nova foi criada para os pop-outs: todos mostram o que a tela j�
 Continuam valendo da v5: as cores de estado (entrou, hoje, vencido), a regra de 8, os tempos e curvas, e todas as
 cores proibidas.
 
+## Tema escuro da v6
+
+O bloco `[data-tema="escuro"]` de `tokens.css` era o da versão anterior (ação em azul-lavanda, estados e cartões com
+as cores do claro por herança). Foi refeito na passada de verificação de 14/11/2026: **grafite, fio fino e um azul só**.
+É o claro espelhado, sem mudar componente nem tela; só valores de token.
+
+| Assunto | Decisão |
+|---|---|
+| Superfície | Tela grafite `#121416`; cartão, tabela e campo `#1A1C1F`; faixa e cabeçalho de tabela `#1F2225`; pedra `#26292D`. Neutros derivados do grafite do texto do claro (`#1D2022`), sem matiz azul. O fio continua de 1 px, em `#33373C` (1,4:1; no claro é 1,25:1). Sombra só no que flutua, preta |
+| Texto | `#E6E8EA` (13,9:1); apoio `#A6ABB1` (7,4:1; 6,3:1 sobre a pedra) |
+| Cor de ação | A lagoa viva `#0AA0D2` é a cor de ação (botão cheio, marcador, barra da linha escolhida: 5,7:1), com texto grafite `#121416` por cima (6,1:1). Passar o mouse e foco: `#3DB8E3`. Link e texto de ação: lagoa-clara `#6CCBEC` (9,3:1) |
+| Seleção e destaque | **Grafite, nunca lagoa escura:** um tom escuro de lagoa é azul-petróleo, proibido. A linha escolhida fica em `#26292D` com a barra de 2 px em lagoa; o cartão em destaque em `#222528` com o pontilhado em lagoa |
+| Estado | Fundo escuro do próprio matiz, texto claro: vencido `#3A1E1E` / `#FF9E94`; hoje `#36290F` / `#F0C77F`; entrou `#13321F` / `#7FD8A8`. Os cheios continuam os do claro (coral `#DF2414` com texto branco, sol `#F8C20D` com texto marrom) |
+| Origem (avatar, selo) | Particular `#3A2414` / `#F5B98A`; convênio `#26292D` / `#6CCBEC`; outras `#26292D` / `#C5C9CE` |
+| Gráfico | Lagoa `#0AA0D2` na série principal; as demais séries são as do claro, que passam de 3:1 sobre o grafite; cinza `#8A9096`. Nenhuma série roxa (a versão anterior tinha uma) |
+| Logo | `#E6E8EA` sobre o grafite, até a cor da marca ser definida |
+
+Regras do tema: todo token de cor do claro tem valor no escuro (nada herda cor do claro); nenhuma cor nova fora de
+`tokens.css`; o que é texto passa de 4,5:1 e o que é contorno de controle, de 3:1. Texto sobre o coral cheio usa
+`--cor-sobre-vivo` (branco nos dois temas), porque no escuro `--cor-sobre-acao` é grafite.
+
+**Como foi conferido:** todas as rotas em 1366 no tema escuro, com os dados fictícios da prévia, vistas uma a uma, e
+o axe-core (WCAG 2.1 A e AA) nas mesmas rotas, com zero violação nos dois temas. **Aberto:** a barra do "previsto" no
+gráfico do Fluxo fica abaixo de 3:1 nos dois temas (é um apoio atrás do realizado, e os números estão na tabela);
+subir o contraste dela pede decisão de desenho (hachura ou cinza mais forte).
+
 ## O que continua aberto
 
 - **Perguntar em português na busca.** No protótipo as respostas são roteirizadas. No sistema há dois caminhos:
@@ -127,7 +153,6 @@ cores proibidas.
   registrada antes de ligar.
 - **O que tem custo:** PIX com confirmação automática, WhatsApp e nota fiscal. As telas foram desenhadas para
   funcionar sem os três.
-- **Tema escuro da v6.** Não foi desenhado.
 - **Ordem e prazo das ondas.** Ainda não estimados.
 
 ## As quatro lentes
@@ -149,4 +174,6 @@ cores proibidas.
 
 - O protótipo é HTML estático com dados fictícios. No Blazor, o Painel, Contas a receber e Contas a pagar foram vistos
   em 1366 e 1024 com os dados fictícios da prévia; **não foram vistos sobre o banco real de uma clínica**.
-- Tema escuro e leitor de tela não foram verificados em nenhuma tela. As demais telas ainda não estão no desenho novo.
+- Leitor de tela de verdade (NVDA, VoiceOver) não foi usado em nenhuma tela: a acessibilidade foi conferida por máquina
+  (axe-core, ordem do Tab e foco visível por script). O tema escuro foi visto em 1366; em 1024 as telas foram vistas no tema claro e, no escuro, só medidas por script
+  (rolagem horizontal e ação fora da tela).

@@ -440,7 +440,7 @@
         var aberta = _aberta == item.Id;
         var marcada = _marcadas.ContainsKey(item.Id);
         <li class="linha-guia" data-guia="@item.Id" data-chave="@item.Id" data-guia-numero="@l.Numero" data-acao="@(item.Acao == AcaoDaGuia.Baixar ? "Baixar" : item.Acao == AcaoDaGuia.Resolver ? "Resolver" : "")"
-            aria-selected="@(marcada ? "true" : "false")" data-aberta="@(aberta ? "true" : null)" data-situacao-guia="@Situacao(l.Situacao)" @onclick="() => EscolherAsync(item)">
+            data-marcada="@(marcada ? "true" : "false")" data-aberta="@(aberta ? "true" : null)" data-situacao-guia="@Situacao(l.Situacao)" @onclick="() => EscolherAsync(item)">
             @if (item.Acao == AcaoDaGuia.Baixar && Usuario.Pode(P.Baixar))
             {
                 <input type="checkbox" class="linha-guia__marcar" checked="@marcada" aria-label="@($"Marcar guia {l.Numero} para o lote")" @onclick="e => MarcarAsync(item, e)" @onclick:stopPropagation="true" data-marcar />

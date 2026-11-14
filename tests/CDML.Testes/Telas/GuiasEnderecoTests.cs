@@ -85,7 +85,7 @@ public class GuiasEnderecoTests : ContextoDasTelas
     {
         var t = Abrir("?lote=1");
         Esperar(t, () => t.FindAll("[data-lote-campo]").Count == 5);
-        t.FindAll("li[data-guia][aria-selected=true]").Should().HaveCount(5);
+        t.FindAll("li[data-guia][data-marcada=true]").Should().HaveCount(5);
         t.Find("[data-barra-lote]").TextContent.Should().Contain("5 guias");
         Nav.Uri.Should().NotContain("lote=", "o pedido sai do endereço depois de atendido").And.Contain("situacao=pronta");
     }

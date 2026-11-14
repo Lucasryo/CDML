@@ -127,8 +127,8 @@
                 <TabelaExtrato TItem="FeriadoNaTela" Itens="c.Feriados" Chave='f => f.Id?.ToString() ?? f.Data.ToString("O")' Legenda="Feriados dos próximos 12 meses">
                     <Cabecalho><th scope="col">Data</th><th scope="col">Feriado</th><th scope="col">Tipo</th><th scope="col">Origem</th><th scope="col" class="col-acao"><span class="so-leitor">Ação</span></th></Cabecalho>
                     <Linha Context="f">
-                        <td class="num">@Formato.Data(f.Data)</td><td>@f.Nome</td><td>@Tipo(f.Tipo)</td>
-                        <td>@(f.Tipo == TipoDeFeriado.Nacional ? "Lista nacional" : "Cadastrado pela clínica")</td>
+                        <td class="num">@Formato.Data(f.Data)</td><td class="quebra">@f.Nome</td><td>@Tipo(f.Tipo)</td>
+                        <td class="quebra">@(f.Tipo == TipoDeFeriado.Nacional ? "Lista nacional" : "Cadastrado pela clínica")</td>
                         <td class="col-acao">@if (f.Id is { } id) {<Botao Tipo="texto" Compacto="true" OnClick="() => RemoverAsync(id)" data-acao="remover-feriado">Remover</Botao>}</td>
                     </Linha>
                 </TabelaExtrato>

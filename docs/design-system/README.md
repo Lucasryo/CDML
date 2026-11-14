@@ -9,7 +9,8 @@
 > (`/`) e todo o financeiro: Contas a receber (`/receber`), Contas a pagar (`/pagar`), Repasses (`/repasses`),
 > Conciliação (`/conciliacao`), Caixa (`/caixa`), Fechamento (`/fechamento`), Régua de cobrança (`/cobranca`),
 > Recorrentes (`/recorrentes`), Previsão (`/previsao`) e Fluxo e resultado (`/fluxo`).
-> Ainda na forma da v5: Guias e o resto do faturamento, Cadastros, Configuração, o Pacote do contador e o tema escuro.
+> Ainda na forma da v5: Guias e o resto do faturamento, Cadastros, Configuração e o Pacote do contador. O tema escuro
+> já é o da v6 (tabela abaixo).
 
 ## A v6 em uma página
 
@@ -23,6 +24,17 @@
 | Fonte | Plus Jakarta Sans (títulos e números, peso 500 a 600) e Inter (texto), embutidas. "R$" em cinza, algarismos de largura igual |
 | Medidas | Regra de 8. Controle 32, 40 ou 48. Raio 8 (item de menu), 16 (cartão, campo, pop-out: `--raio-popout`), 24 (janela), pílula (botão, selo) |
 | Movimento | 120 · 160 · 200 · 320 ms; 800 ms para número e gráfico entrando, uma vez. Trilha viva em todo processo com etapas |
+
+**Tema escuro da v6** (grafite, fio fino e a mesma lagoa; decisão em
+[`../decisoes/design-system-v6.md`](../decisoes/design-system-v6.md), seção "Tema escuro da v6"):
+
+| Fundamento | Regra no escuro |
+|---|---|
+| Superfície | Tela grafite `#121416`; cartão, tabela e campo `#1A1C1F`; faixa `#1F2225`; pedra `#26292D`; fio `#33373C` de 1 px. Grafite neutro: nenhum azul-marinho nem azul quase preto |
+| Texto | `#E6E8EA`; apoio `#A6ABB1` |
+| Ação | Lagoa viva `#0AA0D2` com texto grafite `#121416`; passar o mouse e foco `#3DB8E3`; link e texto de ação em lagoa-clara `#6CCBEC`. Seleção e destaque em grafite (`#26292D`, `#222528`), com a lagoa na barra e no fio |
+| Estado | Vencido `#3A1E1E` / texto `#FF9E94`; hoje `#36290F` / texto `#F0C77F`; entrou `#13321F` / texto `#7FD8A8`; os cheios (`#DF2414`, `#F8C20D`, `#01B568`) são os do claro |
+| Gráfico | Lagoa `#0AA0D2` na série principal; particular `#F467CF` na segunda; nenhuma série roxa |
 
 **Moldura.** Trilho de 6 módulos à esquerda (Início, Faturamento, Financeiro, Particular, Análise, Cadastros), com o
 botão de novo lançamento no topo. Ao lado, o painel com os itens do módulo aberto, em uma cor, com a contagem do que
@@ -108,7 +120,7 @@ estava; alcançável pelo teclado. Ação sem volta nunca fica em pop-out: essa 
 - 🧑‍💻 **UX** — o que a pessoa vê é o mockup aprovado; teclado completo (Ctrl K, `/`, `j`/`k`, Enter, Esc); foco visível; três estados distintos; dinheiro legível.
 - 🛠️ **DX** — um componente por peça, um arquivo de tokens, conferência automática da grade; o que decide a tela vem da camada de aplicação.
 - 🤝 **CX** — a tela que a clínica aprovou é a que ela recebe; nada carrega de fora (fonte embutida); "em construção" honesto no que ainda não existe.
-- 🎨 **UI** — regra de 8, uma cor de ação, tema escuro de conforto, nenhum dos sinais de IA retirados na revisão (faixa colorida em cartão, ícone em todo item, tudo em cartão).
+- 🎨 **UI** — regra de 8, uma cor de ação, tema escuro em grafite com a mesma lagoa, nenhum dos sinais de IA retirados na revisão (faixa colorida em cartão, ícone em todo item, tudo em cartão).
 
 ## Telas da etapa 1 e onde ficam no menu
 

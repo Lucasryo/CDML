@@ -9,7 +9,7 @@ Sistema Visual, 13/11/2026. Este catálogo serve para o Raio-X montar em Razor s
 | capturas do protótipo | `capturas/` (referência visual) |
 
 Regras para o Razor:
-- **Estado por atributo**: `data-situacao`, `data-prazo`, `data-estado`, `data-convenio`, `data-vigencia`, `aria-selected`. O componente só troca o valor; nenhuma classe muda com o estado.
+- **Estado por atributo**: `data-situacao`, `data-prazo`, `data-estado`, `data-convenio`, `data-vigencia`, `data-marcada` (a linha marcada para o lote; `aria-selected` não vale em item de lista). O componente só troca o valor; nenhuma classe muda com o estado.
 - **Texto do estado**: vem do servidor, já pronto (`Conferencia.cs`, linhas 121 a 124). A cor só acompanha.
 - **Movimento**: fica com a camada TS (Motion). O CSS traz só as transições curtas, com `--mov-*`, e elas vão a zero com "reduzir movimento".
 - **Medidas e cores**: nenhuma solta; tudo vem dos tokens da v5.
@@ -105,7 +105,7 @@ O chip só aparece enquanto a guia é Rascunho ou Pronta. O texto do chip vem do
 
 ## 5. Linha da guia (linha-cartão)
 ```html
-<article class="linha-guia" tabindex="0" aria-selected="false">          <!-- aria-selected="true" quando marcada -->
+<article class="linha-guia" tabindex="0" data-marcada="false">           <!-- data-marcada="true" quando marcada; quem diz o estado ao leitor de tela é a caixa de marcar -->
   <input class="linha-guia__marcar" type="checkbox" aria-label="Marcar guia 000228">
   <span class="linha-guia__iniciais" data-origem="convenio">CS</span>
   <div>

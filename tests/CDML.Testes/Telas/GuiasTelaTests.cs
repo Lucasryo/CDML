@@ -145,9 +145,12 @@ public class GuiasTelaTests : ContextoDasTelas
         var t = Abrir();
         // Shift-clique marca o intervalo entre a última marcada e a clicada (na ordem da lista): 155 a 157
         LinhaDa(t, 155).QuerySelector("[data-marcar]")!.Click();
-        Esperar(t, () => t.FindAll("li[data-guia][aria-selected=true]").Count == 1);
+        Esperar(t, () => t.FindAll("li[data-guia][data-marcada=true]").Count == 1);
         LinhaDa(t, 157).QuerySelector("[data-marcar]")!.Click(new MouseEventArgs { ShiftKey = true });
-        Esperar(t, () => t.FindAll("li[data-guia][aria-selected=true]").Count == 3);
+        Esperar(t, () => t.FindAll("li[data-guia][data-marcada=true]").Count == 3);
+        // item de lista não aceita aria-selected (WCAG 4.1.2): quem diz "marcada" ao leitor de tela é a caixa de marcar
+        t.FindAll("li[data-guia][aria-selected]").Should().BeEmpty();
+        t.FindAll("li[data-guia][data-marcada=true] [data-marcar]").Should().OnlyContain(c => c.HasAttribute("checked"));
         t.Find("[data-barra-lote]").TextContent.Should().Contain("3 guias").And.Contain(Formato.Dinheiro(47.27m + 176.70m + 71.80m));
 
         t.Find("[data-acao=abrir-lote]").Click();
@@ -169,7 +172,7 @@ public class GuiasTelaTests : ContextoDasTelas
 
         // O serviço recusa o lote inteiro com o número repetido (tudo ou nada)
         var servico = Services.GetRequiredService<IGuiasNaTela>();
-        var ids = t.FindAll("li[data-guia][aria-selected=true]").Select(l => Guid.Parse(l.GetAttribute("data-guia")!)).ToList();
+        var ids = t.FindAll("li[data-guia][data-marcada=true]").Select(l => Guid.Parse(l.GetAttribute("data-guia")!)).ToList();
         var r = (await servico.BaixarAsync(new DateOnly(2026, 11, 12), [new(ids[0], "FB2611090045"), new(ids[1], "FB2611090045")]));
         r.Ok.Should().BeFalse();
         r.Mensagem.Should().StartWith("Falha ao baixar. Nenhuma guia foi baixada.");
@@ -190,9 +193,9 @@ public class GuiasTelaTests : ContextoDasTelas
     {
         var t = Abrir();
         LinhaDa(t, 153).QuerySelector("[data-marcar]")!.Click();
-        Esperar(t, () => t.FindAll("li[data-guia][aria-selected=true]").Count == 1);
+        Esperar(t, () => t.FindAll("li[data-guia][data-marcada=true]").Count == 1);
         LinhaDa(t, 154).QuerySelector("[data-marcar]")!.Click();
-        Esperar(t, () => t.FindAll("[data-acao=abrir-lote]").Count == 1 && t.FindAll("li[data-guia][aria-selected=true]").Count == 2);
+        Esperar(t, () => t.FindAll("[data-acao=abrir-lote]").Count == 1 && t.FindAll("li[data-guia][data-marcada=true]").Count == 2);
         t.Find("[data-acao=abrir-lote]").Click();
         Esperar(t, () => t.FindAll("[data-lote-campo]").Count == 2);
         await t.InvokeAsync(() => t.Instance.AoColarSobra(3));

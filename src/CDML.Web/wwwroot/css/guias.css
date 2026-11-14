@@ -53,7 +53,7 @@
 .guias__lista .linha-guia { position: relative; min-height: var(--alt-64); padding-top: var(--esp-8); padding-bottom: var(--esp-8); border: 0; border-bottom: var(--traco-1) solid var(--cor-borda); border-radius: 0; background: transparent; box-shadow: none; cursor: pointer; transition: background-color var(--mov-120) var(--curva-padrao); }
 .guias__lista .linha-guia:hover { transform: none; box-shadow: none; background: var(--cor-superficie-2); }
 .guias__lista .linha-guia[data-aberta="true"] { background: var(--cor-acao-suave); box-shadow: inset var(--traco-2) 0 0 var(--cor-acao); }
-.guias__lista .linha-guia[aria-selected="true"] { background: var(--cor-acao-suave); }
+.guias__lista .linha-guia[data-marcada="true"] { background: var(--cor-acao-suave); }
 .linha-guia__texto { min-width: 0; display: flex; flex-direction: column; gap: var(--esp-4); }
 .linha-guia__texto .titulo__nome { align-self: flex-start; padding: 0; border: 0; background: none; text-align: left; cursor: pointer; }
 .linha-guia__texto .titulo__nome:focus-visible { outline: var(--traco-2) solid var(--cor-foco); outline-offset: var(--traco-2); border-radius: var(--raio-4); }
@@ -62,7 +62,8 @@
 .linha-guia__tipo { font: var(--tipo-corpo); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .guias__lista .linha-guia__valor { font: var(--peso-medio) var(--texto-14)/var(--linha-14) var(--fonte-titulo); color: var(--cor-texto); letter-spacing: 0; white-space: nowrap; }
 .linha-guia__estado { align-items: flex-start; }
-.linha-guia__estado .chip { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* em bloco (não flex): só assim o texto que não cabe termina em reticências; a frase inteira está no title e no painel */
+.linha-guia__estado .chip { display: block; max-width: 100%; line-height: var(--controle-24); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .linha-guia__prazo[data-prazo="vencido"] { color: var(--cor-erro); }
 .linha-guia__prazo[data-prazo="perto"] { color: var(--cor-atencao-texto); }
 .linha-guia__vazio { width: var(--esp-16); }
@@ -137,8 +138,11 @@
 @media (max-width: 1151px) {
   /* tela estreita: a lista ocupa a largura e o detalhe flutua à direita quando há guia escolhida */
   .guias__corpo { grid-template-columns: minmax(0, 1fr); }
-  .guias__detalhe { position: fixed; top: var(--alt-64); right: var(--esp-16); bottom: var(--esp-16); z-index: var(--z-paleta); width: var(--larg-320); overflow-y: auto; box-shadow: var(--sombra-popout); }
+  .guias__detalhe { position: fixed; top: var(--topo-flutuante); right: var(--esp-16); bottom: var(--esp-16); z-index: var(--z-paleta); width: var(--larg-320); overflow-y: auto; box-shadow: var(--sombra-popout); }
   .guias__detalhe[data-vazio="true"] { display: none; }
+  /* as abas de situação ganham a linha inteira (a última, "Todas", não fica fora da tela); o modo de ver sobe para a linha de cima */
+  .guias__abas { flex-wrap: wrap-reverse; justify-content: flex-end; row-gap: var(--esp-8); }
+  .guias__abas .segmentado--abas { flex: 1 1 100%; flex-wrap: wrap; column-gap: var(--esp-16); overflow-x: visible; }
   .nova-guia { grid-template-columns: minmax(0, 1fr); top: var(--esp-32); }
   .resolver-no-lugar { grid-column: 1 / -1; }
 }
