@@ -108,6 +108,69 @@ public class RepassesTelaTests : ContextoDasTelas
     }
 
     [Fact]
+    public void Estornar_e_acao_secundaria_pede_o_motivo_junto_do_campo_e_o_profissional_volta_a_fechar_com_o_estornado_a_vista()
+    {
+        var t = Abrir();
+        t.FindAll("[data-acao=estornar-fechamento]").Should().BeEmpty("quem está a fechar não tem o que estornar");
+        t.Find("[data-profissional='Bruna Teixeira']").Click();
+        Esperar(t, () => t.Find("[data-detalhe] h2").TextContent == "Bruna Teixeira");
+        var estornar = t.Find("[data-acao=estornar-fechamento]");
+        estornar.ClassList.Should().Contain("botao--perigo-texto").And.NotContain("botao--principal", "estornar nunca é o botão principal");
+        t.FindAll("[data-estornados]").Should().BeEmpty();
+
+        estornar.Click();
+        Esperar(t, () => t.FindAll("#es-motivo").Count == 1);
+        t.Find("[data-flutuante=estornar]").TextContent.Should().Contain("Estornar o fechamento de outubro de 2026").And.Contain("A conta a pagar gerada é cancelada junto");
+        t.Find("[data-acao=confirmar-estorno]").Click();
+        Esperar(t, () => t.FindAll("#es-motivo-erro").Count == 1);
+        t.Find("#es-motivo-erro").TextContent.Should().Be("Diga o motivo do estorno: fica na trilha, junto do fechamento.");
+        t.Find("[data-profissional='Bruna Teixeira']").TextContent.Should().Contain("Fechado", "sem motivo nada é estornado");
+
+        t.Find("#es-motivo").Input("Valor por sessão cadastrado errado");
+        t.Find("[data-acao=confirmar-estorno]").Click();
+        Esperar(t, () => t.FindAll("#es-motivo").Count == 0 && t.FindAll("[data-estornados]").Count == 1);
+
+        t.Find("[data-profissional='Bruna Teixeira']").TextContent.Should().Contain("A fechar");
+        t.FindAll("[data-fechado], [data-acao=estornar-fechamento]").Should().BeEmpty();
+        t.FindAll("[data-acao=fechar-repasse]").Should().ContainSingle("estornado, o repasse volta a poder ser fechado");
+        Texto(t.Find("[data-estornados]")).Should().StartWith("Fechamento estornado Estornado Fechamento de R$ 2.240,00, feito por")
+            .And.Contain("em 06/11/2026, estornado por").And.Contain("em 12/11/2026 às 10:00. Motivo: Valor por sessão cadastrado errado");
+        t.FindAll(".indicador").Select(Texto).Should().Contain(["A fechar R$12.856,683 profissionais", "Fechado, a pagar R$0,00nenhuma conta em aberto"]);
+        Services.GetRequiredService<Notificacoes>().Itens.Should().Contain(n => n.Texto == "Fechamento estornado. A conta a pagar foi cancelada e o repasse voltou a fechar.");
+    }
+
+    [Fact]
+    public void Recusa_do_estorno_sem_campo_aparece_em_frase_no_dialogo_que_fica_aberto()
+    {
+        var falso = new RepassesComContaPaga();
+        Services.AddSingleton<IRepasses>(falso);
+        var t = RenderComponent<Tela>();
+        Esperar(t, () => t.FindAll("[data-fechado]").Count == 1);
+
+        t.Find("[data-acao=estornar-fechamento]").Click();
+        Esperar(t, () => t.FindAll("#es-motivo").Count == 1);
+        t.Find("#es-motivo").Input("Fechado no profissional errado");
+        t.Find("[data-acao=confirmar-estorno]").Click();
+        Esperar(t, () => t.FindAll("[data-recusa-estorno]").Count == 1);
+        Texto(t.Find("[data-recusa-estorno]")).Should().Be("A conta a pagar deste repasse já tem pagamento registrado (R$ 54,00): estorne o pagamento em Contas a pagar e depois estorne o fechamento.");
+        falso.Estornos.Should().Equal((RepassesComContaPaga.Fechamento, "Fechado no profissional errado"));
+        t.FindAll("#es-motivo").Should().ContainSingle("o diálogo fica aberto com a recusa");
+        t.FindAll("[data-fechado]").Should().ContainSingle();
+    }
+
+    [Fact]
+    public void Quem_so_ve_nao_recebe_a_acao_de_estornar()
+    {
+        Services.AddScoped<IUsuarioAtual>(_ => new SoVe());
+        var t = Abrir();
+        t.Find("[data-profissional='Bruna Teixeira']").Click();
+        Esperar(t, () => t.FindAll("[data-fechado]").Count == 1);
+
+        t.FindAll("[data-acao=estornar-fechamento]").Should().BeEmpty();
+        t.Find("[data-fechado] a[href=pagar]").Should().NotBeNull();
+    }
+
+    [Fact]
     public void Cancelar_a_confirmacao_nao_fecha_nada()
     {
         var t = Abrir();
@@ -276,6 +339,7 @@ public class RepassesTelaTests : ContextoDasTelas
 
         public Task<PreviaDoRepasse?> DetalharAsync(Guid profissionalId, int ano, int mes, CancellationToken ct = default) => Task.FromResult<PreviaDoRepasse?>(null);
         public Task<ResultadoDaAcao> FecharAsync(PedidoDeFechamentoDeRepasse pedido, CancellationToken ct = default) => Task.FromResult(ResultadoDaAcao.Recusado("não usado"));
+        public Task<ResultadoDaAcao> EstornarAsync(Guid fechamentoId, string? motivo, CancellationToken ct = default) => Task.FromResult(ResultadoDaAcao.Recusado("não usado"));
         public Task<IReadOnlyList<RegraDeRepasseNaLista>> RegrasAsync(bool incluirEncerradas, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<RegraDeRepasseNaLista>>([]);
         public Task<OpcoesDeRegraDeRepasse> OpcoesDeRegraAsync(CancellationToken ct = default) => Task.FromResult(new OpcoesDeRegraDeRepasse([], [], []));
         public Task<ResultadoDaAcao> IncluirRegraAsync(RegraDeRepasseInformada regra, CancellationToken ct = default) => Task.FromResult(ResultadoDaAcao.Recusado("não usado"));
@@ -309,6 +373,39 @@ public class RepassesTelaTests : ContextoDasTelas
                 : ResultadoDaAcao.Recusado("Nada foi gravado. Corrija o campo marcado.", new Dictionary<string, string> { ["Mes"] = "Outubro de 2026 está fechado: não dá para lançar com data de 01/10/2026." }));
         }
 
+        public Task<ResultadoDaAcao> EstornarAsync(Guid fechamentoId, string? motivo, CancellationToken ct = default) => Task.FromResult(ResultadoDaAcao.Recusado("não usado"));
+        public Task<IReadOnlyList<RegraDeRepasseNaLista>> RegrasAsync(bool incluirEncerradas, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<RegraDeRepasseNaLista>>([]);
+        public Task<OpcoesDeRegraDeRepasse> OpcoesDeRegraAsync(CancellationToken ct = default) => Task.FromResult(new OpcoesDeRegraDeRepasse([], [], []));
+        public Task<ResultadoDaAcao> IncluirRegraAsync(RegraDeRepasseInformada regra, CancellationToken ct = default) => Task.FromResult(ResultadoDaAcao.Recusado("não usado"));
+        public Task<ResultadoDaAcao> EncerrarRegraAsync(Guid regraId, DateOnly? ultimoDia, CancellationToken ct = default) => Task.FromResult(ResultadoDaAcao.Recusado("não usado"));
+    }
+
+    /// <summary>Um repasse fechado cuja conta já tem pagamento: o estorno volta recusado no campo Titulo; guarda o que a tela mandou.</summary>
+    private sealed class RepassesComContaPaga : IRepasses
+    {
+        public static readonly Guid Profissional = Guid.NewGuid();
+        public static readonly Guid Fechamento = Guid.NewGuid();
+
+        public List<(Guid, string?)> Estornos { get; } = [];
+
+        public Task<ResumoDosRepasses> ResumirAsync(int ano, int mes, CancellationToken ct = default) => Task.FromResult(
+            new ResumoDosRepasses(ano, mes, 154m, 0, 0, 100m, new DateOnly(2026, 11, 30), 0, 0, 0, 0, [new ProfissionalNoRepasse(Profissional, "Dra. Exemplo Repasse", null, 154m, SituacaoDoRepasse.Fechado, 0)]));
+
+        public Task<PreviaDoRepasse?> DetalharAsync(Guid profissionalId, int ano, int mes, CancellationToken ct = default) => Task.FromResult<PreviaDoRepasse?>(
+            new PreviaDoRepasse(Profissional, "Dra. Exemplo Repasse", null, ano, mes, SituacaoDoRepasse.Fechado, "Regra vigente desde 01/01/2026: 60% do faturado.",
+                [new OrigemDoRepasse("Consulta em consultório", "Convênio Alfa Saúde · 1 guia", BaseDoRepasse.Faturado, 150m, "60%", 90m, 1)], [], 154m, null, [], [],
+                new RepasseFechado(Fechamento, new DateTimeOffset(2026, 11, 10, 9, 0, 0, TimeSpan.FromHours(-3)), "Renata Gestora", Guid.NewGuid(), new DateOnly(2026, 11, 30))));
+
+        public Task<ResultadoDaAcao> EstornarAsync(Guid fechamentoId, string? motivo, CancellationToken ct = default)
+        {
+            Estornos.Add((fechamentoId, motivo));
+            return Task.FromResult(ResultadoDaAcao.Recusado("Nada foi gravado. Corrija o campo marcado.", new Dictionary<string, string>
+            {
+                ["Titulo"] = "A conta a pagar deste repasse já tem pagamento registrado (R$ 54,00): estorne o pagamento em Contas a pagar e depois estorne o fechamento.",
+            }));
+        }
+
+        public Task<ResultadoDaAcao> FecharAsync(PedidoDeFechamentoDeRepasse pedido, CancellationToken ct = default) => Task.FromResult(ResultadoDaAcao.Recusado("não usado"));
         public Task<IReadOnlyList<RegraDeRepasseNaLista>> RegrasAsync(bool incluirEncerradas, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<RegraDeRepasseNaLista>>([]);
         public Task<OpcoesDeRegraDeRepasse> OpcoesDeRegraAsync(CancellationToken ct = default) => Task.FromResult(new OpcoesDeRegraDeRepasse([], [], []));
         public Task<ResultadoDaAcao> IncluirRegraAsync(RegraDeRepasseInformada regra, CancellationToken ct = default) => Task.FromResult(ResultadoDaAcao.Recusado("não usado"));

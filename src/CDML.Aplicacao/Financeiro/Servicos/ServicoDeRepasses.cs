@@ -117,7 +117,7 @@ public sealed class ServicoDeRepasses(IDadosDoFinanceiro dados, IUsuarioAtual us
         var profissionais = await Dados.ListarAsync(Dados.Ler<ProfissionalDaClinica>(), ct).ConfigureAwait(false);
         var regras = await Dados.ListarAsync(Dados.Ler<RegraDeRepasse>(), ct).ConfigureAwait(false);
         var guias = await GuiasPendentesAsync(fim, null, ct).ConfigureAwait(false);
-        var fechamentos = await Dados.ListarAsync(Dados.Ler<FechamentoDeRepasse>().Where(f => f.Ano == ano && f.Mes == mes)
+        var fechamentos = await Dados.ListarAsync(Dados.Ler<FechamentoDeRepasse>().Where(f => f.Ano == ano && f.Mes == mes && f.EstornadoEm == null)
             .Select(f => new { f.ProfissionalId, f.Total, f.TituloId }), ct).ConfigureAwait(false);
 
         var porRegistro = guias.ToLookup(Registro);
@@ -181,13 +181,16 @@ public sealed class ServicoDeRepasses(IDadosDoFinanceiro dados, IUsuarioAtual us
         var convenios = await NomesDosConveniosAsync(ct).ConfigureAwait(false);
         var regras = await Dados.ListarAsync(Dados.Ler<RegraDeRepasse>().Where(r => r.ProfissionalId == profissionalId), ct).ConfigureAwait(false);
         var frase = RegraEmFrase(regras, convenios, fim, ano, mes);
-        var fechamento = await Dados.PrimeiroAsync(Dados.Ler<FechamentoDeRepasse>().Where(f => f.ProfissionalId == profissionalId && f.Ano == ano && f.Mes == mes), ct).ConfigureAwait(false);
+        var daCompetencia = await Dados.ListarAsync(Dados.Ler<FechamentoDeRepasse>().Where(f => f.ProfissionalId == profissionalId && f.Ano == ano && f.Mes == mes), ct).ConfigureAwait(false);
+        var estornados = daCompetencia.Where(f => !f.Vigente).OrderByDescending(f => f.EstornadoEm)
+            .Select(f => new RepasseEstornado(f.Id, f.Total, f.FechadoEm, f.FechadoPorNome, f.EstornadoEm!.Value, f.EstornadoPorNome ?? string.Empty, f.MotivoDoEstorno ?? string.Empty)).ToList();
+        var fechamento = daCompetencia.FirstOrDefault(f => f.Vigente);
         if (fechamento is not null)
         {
             var vencimento = await Dados.PrimeiroAsync(Dados.Ler<Parcela>().Where(p => p.TituloId == fechamento.TituloId).OrderBy(p => p.Numero).Select(p => (DateOnly?)p.Vencimento), ct).ConfigureAwait(false);
             return new PreviaDoRepasse(profissional.Id, profissional.Nome, profissional.Especialidade, ano, mes, SituacaoDoRepasse.Fechado, frase,
                 Origens(fechamento.Itens.Select(i => i.ComoLinha()), convenios), [], fechamento.Total, null, [], [],
-                new RepasseFechado(fechamento.Id, fechamento.FechadoEm, fechamento.FechadoPorNome, fechamento.TituloId, vencimento));
+                new RepasseFechado(fechamento.Id, fechamento.FechadoEm, fechamento.FechadoPorNome, fechamento.TituloId, vencimento)) { Estornados = estornados };
         }
 
         var calculo = MotorDeRepasse.Calcular(profissional.Id, await GuiasPendentesAsync(fim, profissional, ct).ConfigureAwait(false), regras, fim);
@@ -202,7 +205,7 @@ public sealed class ServicoDeRepasses(IDadosDoFinanceiro dados, IUsuarioAtual us
                 .Select(c => new OpcaoDeLista(c.Id, c.Codigo + " " + c.Nome, null)), ct).ConfigureAwait(false);
         return new PreviaDoRepasse(profissional.Id, profissional.Nome, profissional.Especialidade, ano, mes,
             calculo.Total > 0 ? SituacaoDoRepasse.AFechar : SituacaoDoRepasse.SemValor, frase, Origens(calculo.Linhas, convenios), DeFora(calculo.DeFora), calculo.Total,
-            impedimento, quemRecebe, categorias, null);
+            impedimento, quemRecebe, categorias, null) { Estornados = estornados };
     }
 
     public Task<Resultado<Guid>> FecharAsync(PedidoDeFechamentoDeRepasse pedido, CancellationToken ct = default) =>
@@ -295,6 +298,60 @@ public sealed class ServicoDeRepasses(IDadosDoFinanceiro dados, IUsuarioAtual us
             return fechamento.Id;
         }, ct);
 
+    public Task<Resultado> EstornarFechamentoAsync(Guid fechamentoId, string? motivo, CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDoFinanceiro.FecharRepasses, async () =>
+        {
+            var fechamento = await ObterAsync(Dados.Consultar<FechamentoDeRepasse>().Where(f => f.Id == fechamentoId), "Fechamento não encontrado: recarregue a tela.", null, ct).ConfigureAwait(false);
+            fechamento.Estornar(motivo, Autor, Agora);
+            var nome = await Dados.PrimeiroAsync(Dados.Ler<ProfissionalDaClinica>().Where(p => p.Id == fechamento.ProfissionalId).Select(p => p.Nome), ct).ConfigureAwait(false) ?? "profissional";
+            var nomeDoMes = GuardiaoDoPeriodo.NomeDoMes(fechamento.Ano, fechamento.Mes).ToLower(PtBr);
+
+            // A conta a pagar sai junto, pelo cancelamento de título que o motor já tem. Com pagamento vivo, nada é estornado.
+            var titulo = await ObterAsync(Dados.Consultar<Titulo>().Where(t => t.Id == fechamento.TituloId), "A conta a pagar deste repasse não foi encontrada.", null, ct).ConfigureAwait(false);
+            if (!titulo.Cancelado)
+            {
+                if (titulo.Parcelas.Any(p => p.ValorBaixado != 0))
+                {
+                    throw new RegraVioladaException(
+                        $"A conta a pagar deste repasse já tem pagamento registrado ({Moeda(titulo.Parcelas.Sum(p => p.ValorBaixado))}): estorne o pagamento em Contas a pagar e depois estorne o fechamento.", "titulo");
+                }
+
+                await ConferirPeriodoAsync(titulo.Competencia, "titulo", ct).ConfigureAwait(false);
+                var motivoDaConta = $"Estorno do fechamento do repasse: {fechamento.MotivoDoEstorno}";
+                titulo.Cancelar(motivoDaConta.Length > 500 ? motivoDaConta[..500] : motivoDaConta, Autor, Agora);
+                titulo.LiberarChaveDeOrigem();
+                Auditar("titulo.cancelado", nameof(Titulo), titulo.Id, $"Conta cancelada pelo estorno do fechamento do repasse: {titulo.Descricao}, {Moeda(titulo.ValorTotal)}", fechamento.MotivoDoEstorno);
+            }
+
+            var guias = fechamento.Itens.Select(i => i.GuiaId).Distinct().Count();
+            Auditar("repasse.estornado", nameof(FechamentoDeRepasse), fechamento.Id,
+                $"Fechamento do repasse de {nomeDoMes} de {nome} estornado: {Moeda(fechamento.Total)}, {Plural.Contagem(guias, "guia volta", "guias voltam")} a poder entrar em outro fechamento",
+                fechamento.MotivoDoEstorno);
+            try
+            {
+                await Dados.SalvarAsync(ct).ConfigureAwait(false);
+            }
+            catch (GravacaoConcorrenteException)
+            {
+                // Outro envio estornou primeiro (duplo clique, duas pessoas): nada deste entrou.
+                Dados.Descartar();
+                var agora = await Dados.PrimeiroAsync(Dados.Ler<FechamentoDeRepasse>().Where(f => f.Id == fechamentoId), ct).ConfigureAwait(false);
+                if (agora is { Vigente: false })
+                {
+                    throw new RegraVioladaException($"Este fechamento já foi estornado por {agora.EstornadoPorNome} em {DiaEmBrasilia.De(agora.EstornadoEm!.Value):dd/MM/yyyy}.", "fechamento");
+                }
+
+                throw;
+            }
+        }, ct);
+
+    /// <summary>
+    /// A conta a pagar que nasceu de um fechamento de repasse ainda vigente? Contas a pagar pergunta antes de
+    /// cancelar: essa conta só sai pelo estorno do fechamento, para a tela de Repasses nunca dizer "Fechado" sem conta.
+    /// </summary>
+    internal static Task<bool> EhContaDeRepasseVigenteAsync(IDadosDoFinanceiro dados, Guid tituloId, CancellationToken ct) =>
+        dados.ExisteAsync(dados.Ler<FechamentoDeRepasse>().Where(f => f.TituloId == tituloId && f.EstornadoEm == null), ct);
+
     protected override string FraseDeRepetido(string? indice) =>
         indice?.Contains("Repasse", StringComparison.Ordinal) == true || indice?.Contains("ChaveDeOrigem", StringComparison.Ordinal) == true
             ? "Este repasse já foi fechado (clique repetido, ou outra pessoa fechou agora). Recarregue a tela e confira."
@@ -305,7 +362,7 @@ public sealed class ServicoDeRepasses(IDadosDoFinanceiro dados, IUsuarioAtual us
     /// <summary>Um fechamento por profissional e competência: o segundo é recusado com quem fechou e quando.</summary>
     private async Task RecusarSeJaFechadoAsync(Guid profissionalId, string nome, int ano, int mes, CancellationToken ct)
     {
-        var jaFechado = await Dados.PrimeiroAsync(Dados.Ler<FechamentoDeRepasse>().Where(f => f.ProfissionalId == profissionalId && f.Ano == ano && f.Mes == mes)
+        var jaFechado = await Dados.PrimeiroAsync(Dados.Ler<FechamentoDeRepasse>().Where(f => f.ProfissionalId == profissionalId && f.Ano == ano && f.Mes == mes && f.EstornadoEm == null)
             .Select(f => new { f.FechadoEm, f.FechadoPorNome }), ct).ConfigureAwait(false);
         if (jaFechado is not null)
         {
@@ -322,7 +379,7 @@ public sealed class ServicoDeRepasses(IDadosDoFinanceiro dados, IUsuarioAtual us
     private Task<List<Guia>> GuiasPendentesAsync(DateOnly fim, ProfissionalDaClinica? profissional, CancellationToken ct)
     {
         var repassadas = Dados.Ler<ItemDoFechamentoDeRepasse>();
-        var consulta = Dados.Ler<Guia>().Where(g => Faturadas.Contains(g.Situacao) && g.BaixadaEm <= fim && !repassadas.Any(i => i.GuiaId == g.Id));
+        var consulta = Dados.Ler<Guia>().Where(g => Faturadas.Contains(g.Situacao) && g.BaixadaEm <= fim && !repassadas.Any(i => i.GuiaId == g.Id && i.EstornadoEm == null));
         if (profissional is not null)
         {
             var (conselho, numero, uf) = Registro(profissional);

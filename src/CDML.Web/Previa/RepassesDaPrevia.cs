@@ -20,6 +20,7 @@ public sealed class RepassesDaPrevia : IRepasses
     private readonly List<Pessoa> _pessoas;
     private readonly List<RegraDeRepasseNaLista> _regras;
     private readonly Dictionary<Guid, RepasseFechado> _fechados = [];
+    private readonly Dictionary<Guid, List<RepasseEstornado>> _estornados = [];
     private readonly OpcoesDeRegraDeRepasse _opcoes;
 
     public RepassesDaPrevia(IRelogio relogio, CadastrosDoFaturamentoDaPrevia cadastros)
@@ -94,9 +95,10 @@ public sealed class RepassesDaPrevia : IRepasses
         lock (_trava)
         {
             if ((ano, mes) != _competencia || _pessoas.FirstOrDefault(p => p.Id == profissionalId) is not { } p) return null;
+            IReadOnlyList<RepasseEstornado> estornados = _estornados.TryGetValue(p.Id, out var lista) ? lista.ToList() : [];
             return _fechados.TryGetValue(p.Id, out var fechado)
-                ? new PreviaDoRepasse(p.Id, p.Nome, p.Especialidade, ano, mes, SituacaoDoRepasse.Fechado, p.Regra, p.Origens, [], p.Total, null, [], [], fechado)
-                : new PreviaDoRepasse(p.Id, p.Nome, p.Especialidade, ano, mes, SituacaoDoRepasse.AFechar, p.Regra, p.Origens, p.DeFora, p.Total, null, [], [], null);
+                ? new PreviaDoRepasse(p.Id, p.Nome, p.Especialidade, ano, mes, SituacaoDoRepasse.Fechado, p.Regra, p.Origens, [], p.Total, null, [], [], fechado) { Estornados = estornados }
+                : new PreviaDoRepasse(p.Id, p.Nome, p.Especialidade, ano, mes, SituacaoDoRepasse.AFechar, p.Regra, p.Origens, p.DeFora, p.Total, null, [], [], null) { Estornados = estornados };
         }
     }
 
@@ -113,6 +115,22 @@ public sealed class RepassesDaPrevia : IRepasses
             if (_fechados.ContainsKey(pessoa.Id)) return ResultadoDaAcao.Recusado($"O repasse de {pessoa.Nome} já foi fechado. A conta a pagar está em Contas a pagar.");
             _fechados[pessoa.Id] = new RepasseFechado(Guid.NewGuid(), _agora, BancoDaPrevia.Usuaria, Guid.NewGuid(), pedido.Vencimento);
             return ResultadoDaAcao.Feito(FormularioDeRepasse.Fechado);
+        }
+    }
+
+    public async Task<ResultadoDaAcao> EstornarAsync(Guid fechamentoId, string? motivo, CancellationToken ct = default)
+    {
+        await Espera.Curta(ct);
+        if (FormularioDeRepasse.FaltandoNoEstorno(motivo) is { } faltando) return faltando;
+        lock (_trava)
+        {
+            var achado = _fechados.FirstOrDefault(f => f.Value.FechamentoId == fechamentoId);
+            if (achado.Value is not { } fechado) return ResultadoDaAcao.Recusado("Este fechamento já foi estornado. Recarregue a tela.");
+            var pessoa = _pessoas.First(p => p.Id == achado.Key);
+            _fechados.Remove(achado.Key);
+            if (!_estornados.TryGetValue(pessoa.Id, out var lista)) _estornados[pessoa.Id] = lista = [];
+            lista.Insert(0, new RepasseEstornado(fechado.FechamentoId, pessoa.Total, fechado.FechadoEm, fechado.FechadoPor, _agora, BancoDaPrevia.Usuaria, motivo!.Trim()));
+            return ResultadoDaAcao.Feito(FormularioDeRepasse.Estornado);
         }
     }
 

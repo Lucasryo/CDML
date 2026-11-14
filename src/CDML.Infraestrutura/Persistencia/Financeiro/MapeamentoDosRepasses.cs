@@ -35,14 +35,19 @@ internal sealed class MapeamentoDoFechamentoDeRepasse : IEntityTypeConfiguration
         b.ToTable("FechamentosDeRepasse");
         b.HasKey(f => f.Id);
         b.Property(f => f.FechadoPorNome).HasMaxLength(200).IsRequired();
+        b.Property(f => f.EstornadoPorNome).HasMaxLength(200);
+        b.Property(f => f.MotivoDoEstorno).HasMaxLength(500);
+        b.Ignore(f => f.Vigente);
         b.HasMany(f => f.Itens).WithOne().HasForeignKey(i => i.FechamentoId).OnDelete(DeleteBehavior.Restrict);
         b.Navigation(f => f.Itens).UsePropertyAccessMode(PropertyAccessMode.Field).AutoInclude();
         b.HasOne<ProfissionalDaClinica>().WithMany().HasForeignKey(f => f.ProfissionalId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<Contraparte>().WithMany().HasForeignKey(f => f.ContraparteId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<Titulo>().WithMany().HasForeignKey(f => f.TituloId).OnDelete(DeleteBehavior.Restrict);
-        b.HasIndex(f => new { f.ProfissionalId, f.Ano, f.Mes }).IsUnique().HasDatabaseName(IndiceUmPorProfissionalEMes);
+        // Só entre os que valem: o estornado fica guardado e não impede fechar a competência de novo.
+        b.HasIndex(f => new { f.ProfissionalId, f.Ano, f.Mes }).IsUnique().HasFilter("\"EstornadoEm\" IS NULL").HasDatabaseName(IndiceUmPorProfissionalEMes);
         b.HasIndex(f => new { f.Ano, f.Mes });
         b.HasIndex(f => f.TituloId);
+        Convencoes.Versionar(b);
         Convencoes.AplicarPadroes(b);
     }
 }
@@ -61,7 +66,7 @@ internal sealed class MapeamentoDoItemDoFechamentoDeRepasse : IEntityTypeConfigu
         b.HasOne<Guia>().WithMany().HasForeignKey(i => i.GuiaId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<RegraDeRepasse>().WithMany().HasForeignKey(i => i.RegraId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<ConvenioDeFaturamento>().WithMany().HasForeignKey(i => i.ConvenioId).OnDelete(DeleteBehavior.Restrict);
-        b.HasIndex(i => new { i.GuiaId, i.ItemDaGuiaId }).IsUnique().HasDatabaseName(IndiceGuiaUmaVez);
+        b.HasIndex(i => new { i.GuiaId, i.ItemDaGuiaId }).IsUnique().HasFilter("\"EstornadoEm\" IS NULL").HasDatabaseName(IndiceGuiaUmaVez);
         b.HasIndex(i => i.FechamentoId);
         Convencoes.AplicarPadroes(b);
     }

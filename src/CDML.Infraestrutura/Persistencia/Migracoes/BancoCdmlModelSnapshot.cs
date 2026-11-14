@@ -1474,6 +1474,16 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                     b.Property<Guid>("ContraparteId")
                         .HasColumnType("uuid");
 
+                    b.Property<DateTimeOffset?>("EstornadoEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("EstornadoPorId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("EstornadoPorNome")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
                     b.Property<DateTimeOffset>("FechadoEm")
                         .HasColumnType("timestamp with time zone");
 
@@ -1488,6 +1498,10 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                     b.Property<int>("Mes")
                         .HasColumnType("integer");
 
+                    b.Property<string>("MotivoDoEstorno")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
                     b.Property<Guid>("ProfissionalId")
                         .HasColumnType("uuid");
 
@@ -1497,6 +1511,12 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                     b.Property<decimal>("Total")
                         .HasPrecision(14, 2)
                         .HasColumnType("numeric(14,2)");
+
+                    b.Property<uint>("Versao")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
 
                     b.HasKey("Id");
 
@@ -1508,7 +1528,8 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
 
                     b.HasIndex("ProfissionalId", "Ano", "Mes")
                         .IsUnique()
-                        .HasDatabaseName("IX_FechamentosDeRepasse_UmPorProfissionalEMes");
+                        .HasDatabaseName("IX_FechamentosDeRepasse_UmPorProfissionalEMes")
+                        .HasFilter("\"EstornadoEm\" IS NULL");
 
                     b.ToTable("FechamentosDeRepasse", "cdml");
                 });
@@ -1571,6 +1592,9 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                         .HasMaxLength(150)
                         .HasColumnType("character varying(150)");
 
+                    b.Property<DateTimeOffset?>("EstornadoEm")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<Guid>("FechamentoId")
                         .HasColumnType("uuid");
 
@@ -1614,7 +1638,8 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
 
                     b.HasIndex("GuiaId", "ItemDaGuiaId")
                         .IsUnique()
-                        .HasDatabaseName("IX_ItensDoFechamentoDeRepasse_GuiaUmaVez");
+                        .HasDatabaseName("IX_ItensDoFechamentoDeRepasse_GuiaUmaVez")
+                        .HasFilter("\"EstornadoEm\" IS NULL");
 
                     b.ToTable("ItensDoFechamentoDeRepasse", "cdml");
                 });

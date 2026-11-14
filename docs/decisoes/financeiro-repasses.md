@@ -4,7 +4,7 @@ Data: 13/11/2026 · Decisão do dono (item 8 de `docs/contexto-da-cliente.md`) �
 
 Onde mora: `src/CDML.Dominio/Financeiro/RegraDeRepasse.cs` (regra e `MotorDeRepasse`),
 `src/CDML.Dominio/Financeiro/FechamentoDeRepasse.cs`, `src/CDML.Aplicacao/Financeiro/Servicos/ServicoDeRepasses.cs`,
-`src/CDML.Infraestrutura/Persistencia/Financeiro/MapeamentoDosRepasses.cs` (migração `Etapa3Repasses`),
+`src/CDML.Infraestrutura/Persistencia/Financeiro/MapeamentoDosRepasses.cs` (migrações `Etapa3Repasses` e `Etapa4EstornoDeRepasse`),
 `src/CDML.Web/Telas/Financeiro/Repasses.razor`.
 
 Testes: `tests/CDML.Testes/Financeiro/Dominio/RepasseTests.cs`, `tests/CDML.Testes/Financeiro/Banco/RepassesTests.cs`,
@@ -57,8 +57,20 @@ recebido, com vigência. O fechamento do repasse mostra de onde veio cada valor 
 13. **O que o sistema não sabe, pergunta**: profissional sem cadastro para pagamento, ou plano de contas sem a
     categoria de repasses, fazem a tela pedir "quem recebe" e "categoria" em branco. Quem recebe fica ligado ao
     profissional para as próximas vezes, no mesmo salvamento.
-14. **Permissões**: ver = `Financeiro.Ver`; regras = `Financeiro.ConfigurarRepasses`; fechar =
-    `Financeiro.FecharRepasses`. As duas novas nascem só no perfil Gestor e chegam às instalações pelo
+14. **Estorno do fechamento** (14/11/2026): com motivo obrigatório, por quem pode fechar. O fechamento não se
+    apaga: fica marcado com quem estornou, quando e por quê, e as linhas dele ficam guardadas, marcadas como
+    estornadas. No **mesmo salvamento**, a conta a pagar é cancelada pelo cancelamento de título que o motor já
+    tem (a chave de origem é liberada), as guias voltam a poder entrar em outro fechamento e a trilha recebe
+    os dois atos. Se a conta já tem pagamento, no todo ou em parte, o estorno é **recusado** com a saída:
+    estornar o pagamento em Contas a pagar e depois o fechamento. O segundo envio é recusado ("já foi
+    estornado por…"); se dois chegam juntos, a marca de versão do fechamento deixa passar um só. A competência
+    pode ser fechada de novo: os índices únicos (um fechamento por profissional e mês; procedimento da guia uma
+    vez só) passam a valer só entre os não estornados.
+15. **A conta do repasse só sai pelo estorno do fechamento.** Cancelar essa conta direto em Contas a pagar é
+    recusado com a frase "estorne o fechamento em Repasses, e a conta é cancelada junto". Assim a tela de
+    Repasses nunca diz "Fechado" sem conta viva por trás.
+16. **Permissões**: ver = `Financeiro.Ver`; regras = `Financeiro.ConfigurarRepasses`; fechar =
+    `Financeiro.FecharRepasses` (que também estorna o fechamento). As duas novas nascem só no perfil Gestor e chegam às instalações pelo
     mecanismo de permissões novas (`acesso preparar` / partida da aplicação).
 
 ## Opções consideradas, nas quatro lentes
@@ -85,17 +97,33 @@ recebido, com vigência. O fechamento do repasse mostra de onde veio cada valor 
 | **Só mês terminado; leva o que ficou devido até o fim dele** ✅ | "Fechado" quer dizer o mês inteiro; o atrasado entra no próximo sem ninguém lembrar | Uma data de corte, um fechamento por mês | Bate com a rotina de fim de mês da clínica | A tela abre no mês que acabou de terminar |
 | Fechar a qualquer dia | Flexível | Dois fechamentos no mesmo mês, ou atendimento do mês de fora de um mês "fechado" | Quem paga repasse no dia 25 teria de esperar o dia 1º | — |
 
+### A conta do repasse cancelada por fora (Contas a pagar)
+
+| Opção | 🧑‍💻 UX | 🛠️ DX | 🤝 CX | 🎨 UI |
+|---|---|---|---|---|
+| **Recusar por lá, com a frase que manda estornar pelo Repasses** ✅ | Uma porta para desfazer; a frase diz onde | Uma checagem no cancelamento de título; nenhum estado novo para as telas refletirem | Fechamento e conta nunca ficam desencontrados | Nada muda em Contas a pagar além da frase |
+| Deixar cancelar e refletir "conta cancelada" no Repasses | Dois jeitos de desfazer, com resultados diferentes | Um estado a mais (fechado sem conta) em toda leitura | Guias presas num fechamento sem conta, até alguém notar | Selo e aviso novos |
+| Cancelar por lá estornando o fechamento junto | Um clique | Contas a pagar passaria a conhecer o repasse e a pedir a permissão dele | Estorno de repasse sem a pessoa perceber que estornou | — |
+
+### O fechamento estornado, onde fica
+
+| Opção | 🧑‍💻 UX | 🛠️ DX | 🤝 CX | 🎨 UI |
+|---|---|---|---|---|
+| **No detalhe do profissional, na competência, com selo "Estornado", quem e o motivo** ✅ | Está onde a pessoa procura: junto do repasse que voltou a fechar | Vem na mesma leitura do detalhe | A profissional pergunta "por que mudou?" e a resposta está na tela | Uma lista discreta no pé do cartão |
+| Só na trilha de auditoria | Ninguém acha | Nada a fazer | Parece que o fechamento sumiu | — |
+
 ## As quatro lentes da entrega
 
 - 🧑‍💻 **UX** — Uma porta: `/repasses`, com duas visões (competência e regras). A competência abre no mês que já dá
   para fechar. Um botão principal por vista ("Fechar e gerar conta a pagar"; na outra, "Nova regra"), que fica
-  ocupado enquanto roda. Fechar pede confirmação, porque não tem volta nesta entrega. Erro em frase junto do
+  ocupado enquanto roda. Fechar pede confirmação. Desfazer é o estorno: ação secundária no repasse fechado,
+  num diálogo que pede o motivo (erro junto do campo; a recusa por conta paga aparece em frase, com a saída). Erro em frase junto do
   campo (vencimento, quem recebe, categoria, campos da regra). Carregando, vazio e falha com caras diferentes.
   A tela diz a verdade: "Fechado" não é "pago" (o aviso diz que a conta segue em Contas a pagar), e mês que não
   terminou mostra por que não fecha em vez de oferecer o botão.
 - 🛠️ **DX** — A regra mora no domínio (`MotorDeRepasse`, `RegraDeRepasse`, `FechamentoDeRepasse`), com teste sem
   banco; o serviço junta dados, monta as frases e grava; a tela só desenha. Nenhum nome de operadora no código.
-  Dinheiro em `decimal`. Migração nova e só aditiva (três tabelas). Permissões declaradas com `[Permissao]`.
+  Dinheiro em `decimal`. Migrações novas: três tabelas; depois, as colunas do estorno e os dois índices únicos refeitos com filtro (nenhum dado muda). Permissões declaradas com `[Permissao]`.
 - 🤝 **CX** — Nada publica sozinho. Não remove capacidade de ninguém (a tela era "em construção"). Sem serviço
   pago nem terceiro. Dado novo: regras e linhas de repasse (finalidade: calcular e provar o pagamento ao
   profissional); as linhas guardam o número da guia, não o nome do paciente. Nenhum envio a terceiro.
@@ -105,9 +133,6 @@ recebido, com vigência. O fechamento do repasse mostra de onde veio cada valor 
 
 ## O que ficou de fora (pendências)
 
-- **Estorno do fechamento.** Não foi feito pela metade: hoje o fechamento não se desfaz. Cancelar a conta a
-  pagar em Contas a pagar NÃO libera as guias para outro fechamento, e a tela continua mostrando "Fechado". O
-  estorno (com motivo, cancelando a conta e liberando as guias) é a próxima peça, antes de a clínica usar.
 - **Atendimento particular** como origem do repasse (depende de o particular ter profissional).
 - **Extrato do profissional** (PDF, guia a guia). As linhas guia a guia estão gravadas; a tela mostra agrupado
   por procedimento, convênio e regra.
@@ -121,6 +146,11 @@ recebido, com vigência. O fechamento do repasse mostra de onde veio cada valor 
   sem o papel; a tela pede a categoria a cada fechamento até existir um jeito de marcar o papel.
 - Se o registro no conselho de um profissional for alterado no cadastro, as guias antigas (com o registro
   antigo) deixam de ser reconhecidas como dele.
+
+- **Corrida entre pagar e estornar**: se um pagamento da conta for registrado no mesmo instante do estorno, os
+  dois podem passar (o cancelamento de título do motor tem a mesma janela). Fecha-se versionando o título.
+- **Mês fechado no financeiro**: se a competência da conta já foi fechada, o estorno é recusado com a frase do
+  período fechado (reabrir o mês antes), como qualquer cancelamento de conta.
 
 ## O que não foi verificado
 

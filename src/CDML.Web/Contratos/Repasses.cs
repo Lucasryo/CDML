@@ -22,6 +22,12 @@ public interface IRepasses
     /// <summary>Grava o fechamento e a conta a pagar juntos, ou nada. Os erros voltam por campo: Vencimento, Contraparte, Categoria, Mes.</summary>
     Task<ResultadoDaAcao> FecharAsync(PedidoDeFechamentoDeRepasse pedido, CancellationToken ct = default);
 
+    /// <summary>
+    /// Estorna o fechamento, com motivo: a conta a pagar é cancelada junto e as guias voltam a poder ser fechadas.
+    /// Os erros voltam por campo: Motivo (em branco), Titulo (a conta já tem pagamento), Fechamento (já estornado).
+    /// </summary>
+    Task<ResultadoDaAcao> EstornarAsync(Guid fechamentoId, string? motivo, CancellationToken ct = default);
+
     Task<IReadOnlyList<RegraDeRepasseNaLista>> RegrasAsync(bool incluirEncerradas, CancellationToken ct = default);
 
     Task<OpcoesDeRegraDeRepasse> OpcoesDeRegraAsync(CancellationToken ct = default);

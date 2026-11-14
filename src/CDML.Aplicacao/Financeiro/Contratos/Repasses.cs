@@ -83,6 +83,9 @@ public sealed record ForaDoRepasse(MotivoDeFicarDeFora Motivo, int Guias, decima
 /// <summary>O fechamento já feito: quem, quando e a conta a pagar gerada.</summary>
 public sealed record RepasseFechado(Guid FechamentoId, DateTimeOffset FechadoEm, string FechadoPor, Guid TituloId, DateOnly? Vencimento);
 
+/// <summary>Um fechamento desta competência que foi estornado: continua à vista, com quem estornou e por quê.</summary>
+public sealed record RepasseEstornado(Guid FechamentoId, decimal Total, DateTimeOffset FechadoEm, string FechadoPor, DateTimeOffset EstornadoEm, string EstornadoPor, string Motivo);
+
 /// <summary>
 /// O repasse de um profissional numa competência: a prévia (calculada agora) ou o fechamento (como foi gravado).
 /// </summary>
@@ -104,7 +107,11 @@ public sealed record PreviaDoRepasse(
     string? Impedimento,
     IReadOnlyList<OpcaoDeLista> QuemRecebe,
     IReadOnlyList<OpcaoDeLista> Categorias,
-    RepasseFechado? Fechamento);
+    RepasseFechado? Fechamento)
+{
+    /// <summary>Os fechamentos estornados do profissional nesta competência, do mais recente ao mais antigo.</summary>
+    public IReadOnlyList<RepasseEstornado> Estornados { get; init; } = [];
+}
 
 /// <summary>O pedido de fechamento. Quem recebe e a categoria só vão quando o sistema ainda não sabe.</summary>
 public sealed record PedidoDeFechamentoDeRepasse(Guid ProfissionalId, int Ano, int Mes, DateOnly? Vencimento, Guid? ContraparteId = null, Guid? CategoriaId = null);
@@ -139,4 +146,11 @@ public interface IServicoDeRepasses
     /// (inteiro ou nada). O segundo envio da mesma competência é recusado, na aplicação e no banco.
     /// </summary>
     Task<Resultado<Guid>> FecharAsync(PedidoDeFechamentoDeRepasse pedido, CancellationToken ct = default);
+
+    /// <summary>
+    /// Estorna um fechamento, com motivo: ele fica marcado (quem, quando, por quê), as guias voltam a poder
+    /// entrar em outro fechamento e a conta a pagar é cancelada no mesmo salvamento. Recusa se a conta já
+    /// tem pagamento (estorne o pagamento antes, em Contas a pagar). Pede Financeiro.FecharRepasses.
+    /// </summary>
+    Task<Resultado> EstornarFechamentoAsync(Guid fechamentoId, string? motivo, CancellationToken ct = default);
 }

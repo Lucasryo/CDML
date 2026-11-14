@@ -30,6 +30,11 @@
 .repasses__pe .campo { flex: 1; min-width: var(--larg-200); max-width: var(--larg-280); }
 .repasses__pe .botao { margin-left: auto; margin-top: var(--esp-24); }
 
+/* Fechamentos estornados: continuam à vista, discretos, com quem estornou e o motivo. */
+.repasses__estornos { display: flex; flex-direction: column; gap: var(--esp-8); padding-top: var(--esp-16); border-top: var(--traco-1) solid var(--cor-fio); }
+.repasses__estornos ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--esp-8); }
+.repasses__estornos li { display: flex; align-items: flex-start; gap: var(--esp-8); color: var(--cor-texto-suave); }
+
 @media (max-width: 1279px) {
   .repasses__colunas { grid-template-columns: minmax(0, 1fr); }
 }

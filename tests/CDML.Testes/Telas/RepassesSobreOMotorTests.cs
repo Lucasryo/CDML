@@ -81,6 +81,16 @@ public sealed class RepassesSobreOMotorTests
         (await Tela(a).FecharAsync(new PedidoDeFechamentoDeRepasse(profissional, 2026, 10, new DateOnly(2026, 11, 25)))).Erro("Mes").Should().Contain("já foi fechado");
         (await Tela(a).DetalharAsync(profissional, 2026, 10))!.Situacao.Should().Be(SituacaoDoRepasse.Fechado);
 
+        // Estornar: o motivo é obrigatório; estornado, o repasse volta a fechar e a conta sai junto.
+        var fechamentoId = (await Tela(a).DetalharAsync(profissional, 2026, 10))!.Fechamento!.FechamentoId;
+        (await Tela(a).EstornarAsync(fechamentoId, " ")).Erro("Motivo").Should().Be("Diga o motivo do estorno: fica na trilha, junto do fechamento.");
+        var estornado = await Tela(a).EstornarAsync(fechamentoId, "Fechado com a regra errada");
+        (estornado.Ok, estornado.Mensagem).Should().Be((true, "Fechamento estornado. A conta a pagar foi cancelada e o repasse voltou a fechar."));
+        (await Tela(a).EstornarAsync(fechamentoId, "De novo")).Erro("Fechamento").Should().Contain("já foi estornado");
+        var aberto = await Tela(a).DetalharAsync(profissional, 2026, 10);
+        (aberto!.Situacao, aberto.Estornados.Count).Should().Be((SituacaoDoRepasse.AFechar, 1));
+        (await a.Banco().Set<Titulo>().SingleAsync(t => t.Origem == CDML.Dominio.Financeiro.OrigemDoTitulo.Repasse)).Cancelado.Should().BeTrue();
+
         // Encerrar: a data é obrigatória; a regra encerrada sai da lista das vigentes e continua na completa.
         (await Tela(a).EncerrarRegraAsync(regra.RegraId, null)).Erro("VigenteAte").Should().Be("Informe o último dia em que a regra vale.");
         (await Tela(a).EncerrarRegraAsync(regra.RegraId, new DateOnly(2025, 6, 30))).Erro("VigenteAte").Should().Contain("vale desde 01/01/2026");

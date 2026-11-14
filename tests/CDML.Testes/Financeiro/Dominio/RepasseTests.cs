@@ -246,4 +246,29 @@ public class RepasseTests
         var mesInvalido = () => FechamentoDeRepasse.FimDaCompetencia(2026, 13);
         mesInvalido.Should().Throw<RegraVioladaException>();
     }
+
+    [Fact]
+    public void Estorno_guarda_quem_quando_e_por_que_marca_as_linhas_e_nao_se_repete()
+    {
+        var guia = Baixada(1, ConvenioAlfa, null, (Consulta, 1, 150m), (Exame, 2, 80m));
+        var f = FechamentoDeRepasse.Fechar(Profissional, 2026, 10, MotorDeRepasse.Calcular(Profissional, [guia], [Regra(60m)], FimDeOutubro), Guid.NewGuid(), new DateOnly(2026, 11, 12), Renata, Agora);
+        f.Vigente.Should().BeTrue();
+        f.Itens.Should().OnlyContain(i => i.EstornadoEm == null);
+
+        var semMotivo = () => f.Estornar("  ", Renata, Agora);
+        semMotivo.Should().Throw<RegraVioladaException>().Which.Campo.Should().Be("motivo");
+        var longo = () => f.Estornar(new string('x', 501), Renata, Agora);
+        longo.Should().Throw<RegraVioladaException>().Which.Campo.Should().Be("motivo");
+        f.Vigente.Should().BeTrue("recusa não estorna");
+
+        var quando = Agora.AddDays(1);
+        f.Estornar("  Percentual cadastrado errado ", Renata, quando);
+
+        f.Vigente.Should().BeFalse();
+        (f.EstornadoEm, f.EstornadoPorId, f.EstornadoPorNome, f.MotivoDoEstorno).Should().Be((quando, Renata.Id, "Renata Gestora", "Percentual cadastrado errado"));
+        f.Itens.Should().HaveCount(2, "nada se apaga").And.OnlyContain(i => i.EstornadoEm == quando);
+        f.Total.Should().Be(186m, "o valor do fechamento estornado continua registrado");
+        var deNovo = () => f.Estornar("outra vez", Renata, Agora);
+        deNovo.Should().Throw<RegraVioladaException>().WithMessage("Este fechamento já foi estornado por Renata Gestora em 13/11/2026.");
+    }
 }

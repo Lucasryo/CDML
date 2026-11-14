@@ -20,6 +20,10 @@ public sealed class RepassesSobreOMotor(IServicoDeRepasses repasses) : IRepasses
             ?? Traducao.Acao(await repasses.FecharAsync(pedido, ct), FormularioDeRepasse.Fechado);
     }
 
+    public async Task<ResultadoDaAcao> EstornarAsync(Guid fechamentoId, string? motivo, CancellationToken ct = default) =>
+        FormularioDeRepasse.FaltandoNoEstorno(motivo)
+        ?? Traducao.Acao(await repasses.EstornarFechamentoAsync(fechamentoId, motivo, ct), FormularioDeRepasse.Estornado);
+
     public Task<IReadOnlyList<RegraDeRepasseNaLista>> RegrasAsync(bool incluirEncerradas, CancellationToken ct = default) => repasses.ListarRegrasAsync(incluirEncerradas, ct);
 
     public Task<OpcoesDeRegraDeRepasse> OpcoesDeRegraAsync(CancellationToken ct = default) => repasses.OpcoesParaRegraAsync(ct);
@@ -43,11 +47,15 @@ public sealed class RepassesSobreOMotor(IServicoDeRepasses repasses) : IRepasses
 internal static class FormularioDeRepasse
 {
     public const string Fechado = "Repasse fechado. A conta a pagar foi gerada.";
+    public const string Estornado = "Fechamento estornado. A conta a pagar foi cancelada e o repasse voltou a fechar.";
     public const string RegraIncluida = "Regra de repasse cadastrada.";
     public const string RegraEncerrada = "Regra encerrada. O que já foi fechado não muda.";
 
     public static ResultadoDaAcao? FaltandoNoFechamento(PedidoDeFechamentoDeRepasse pedido) =>
         Traducao.Faltando((pedido.Vencimento is null, "Vencimento", "Informe o vencimento da conta a pagar."));
+
+    public static ResultadoDaAcao? FaltandoNoEstorno(string? motivo) =>
+        Traducao.Faltando((string.IsNullOrWhiteSpace(motivo), "Motivo", "Diga o motivo do estorno: fica na trilha, junto do fechamento."));
 
     public static ResultadoDaAcao? FaltandoNaRegra(RegraDeRepasseInformada regra) => Traducao.Faltando(
         (regra.ProfissionalId is null, "Profissional", "Escolha o profissional."),

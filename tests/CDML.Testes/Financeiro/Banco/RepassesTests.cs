@@ -375,4 +375,139 @@ public class RepassesTests
         var opcoes = () => a.Servico<IServicoDeRepasses>().OpcoesParaRegraAsync();
         await opcoes.Should().ThrowAsync<UnauthorizedAccessException>();
     }
+
+    private static async Task<(Guid Fechamento, Guid Titulo)> OutubroFechadoAsync(Cenario c)
+    {
+        await OutubroAsync(c);
+        var fechado = await c.A.Servico<IServicoDeRepasses>().FecharAsync(new PedidoDeFechamentoDeRepasse(c.Profissional, 2026, 10, Vencimento));
+        fechado.Sucesso.Should().BeTrue(fechado.Mensagem);
+        return (fechado.Valor, await c.A.Banco().Set<FechamentoDeRepasse>().Where(f => f.Id == fechado.Valor).Select(f => f.TituloId).SingleAsync());
+    }
+
+    [FatoComBanco]
+    public async Task Estornar_marca_o_fechamento_cancela_a_conta_no_mesmo_salvamento_e_libera_as_guias_para_fechar_de_novo()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        var (fechamentoId, tituloId) = await OutubroFechadoAsync(c);
+        a.Usuario.Entrar("Helena Diretora", UsuarioFalso.TodasAsPermissoes);
+
+        var estorno = await a.Servico<IServicoDeRepasses>().EstornarFechamentoAsync(fechamentoId, " Percentual da regra estava errado ");
+
+        estorno.Sucesso.Should().BeTrue(estorno.Mensagem);
+        var estornado = await a.Banco().Set<FechamentoDeRepasse>().SingleAsync();
+        (estornado.Vigente, estornado.EstornadoPorNome, estornado.EstornadoPorId, estornado.MotivoDoEstorno, estornado.Total, estornado.FechadoPorNome)
+            .Should().Be((false, "Helena Diretora", a.Usuario.Id, "Percentual da regra estava errado", 154m, "Renata Gestora"));
+        estornado.EstornadoEm.Should().NotBeNull();
+        estornado.Itens.Should().HaveCount(2, "as linhas do fechamento estornado não se apagam").And.OnlyContain(i => i.EstornadoEm != null);
+        var conta = await a.Banco().Set<Titulo>().SingleAsync(t => t.Id == tituloId);
+        (conta.Cancelado, conta.CanceladoPorNome, conta.MotivoDoCancelamento).Should().Be((true, "Helena Diretora", "Estorno do fechamento do repasse: Percentual da regra estava errado"));
+        conta.ChaveDeOrigem.Should().Contain(":cancelado:", "a chave volta a ficar livre para a conta do fechamento novo");
+        var trilha = await a.Banco().Set<RegistroDeAuditoria>().Where(r => r.Acao == "repasse.estornado" || r.Acao == "titulo.cancelado").OrderBy(r => r.Id).ToListAsync();
+        trilha.Select(t => (t.Acao, t.UsuarioNome, t.Motivo, t.Resumo)).Should().Equal(
+            ("titulo.cancelado", "Helena Diretora", "Percentual da regra estava errado", "Conta cancelada pelo estorno do fechamento do repasse: Repasse de outubro de 2026 · Dra. Exemplo Repasse, R$ 154,00"),
+            ("repasse.estornado", "Helena Diretora", "Percentual da regra estava errado", "Fechamento do repasse de outubro de 2026 de Dra. Exemplo Repasse estornado: R$ 154,00, 2 guias voltam a poder entrar em outro fechamento"));
+
+        // A tela volta a dizer a verdade: a fechar, com o estornado à vista.
+        var previa = await a.Servico<IServicoDeRepasses>().CalcularPreviaAsync(c.Profissional, 2026, 10);
+        (previa!.Situacao, previa.Total, previa.Fechamento).Should().Be((SituacaoDoRepasse.AFechar, 154m, null));
+        previa.Estornados.Should().ContainSingle().Which.Should().BeEquivalentTo(new
+        {
+            FechamentoId = fechamentoId, Total = 154m, FechadoPor = "Renata Gestora", EstornadoPor = "Helena Diretora", Motivo = "Percentual da regra estava errado",
+        });
+        (await a.Servico<IServicoDeRepasses>().ResumirAsync(2026, 10)).Should().BeEquivalentTo(new { Total = 154m, AFechar = 154m, ProfissionaisAFechar = 1, FechadoAPagar = 0m });
+
+        // As guias entram num fechamento novo, com conta nova; o estornado continua guardado.
+        var deNovo = await a.Servico<IServicoDeRepasses>().FecharAsync(new PedidoDeFechamentoDeRepasse(c.Profissional, 2026, 10, Vencimento));
+        deNovo.Sucesso.Should().BeTrue(deNovo.Mensagem);
+        var fechamentos = await a.Banco().Set<FechamentoDeRepasse>().ToListAsync();
+        fechamentos.Should().HaveCount(2);
+        fechamentos.Single(f => f.Vigente).Id.Should().Be(deNovo.Valor);
+        var itens = await a.Banco().Set<ItemDoFechamentoDeRepasse>().ToListAsync();
+        itens.Should().HaveCount(4);
+        itens.Where(i => i.EstornadoEm == null).Should().HaveCount(2).And.OnlyContain(i => i.FechamentoId == deNovo.Valor);
+        var contas = await a.Banco().Set<Titulo>().Where(t => t.Origem == OrigemDoTitulo.Repasse).ToListAsync();
+        contas.Should().HaveCount(2);
+        contas.Single(t => !t.Cancelado).ValorTotal.Should().Be(154m);
+        var depois = await a.Servico<IServicoDeRepasses>().CalcularPreviaAsync(c.Profissional, 2026, 10);
+        (depois!.Situacao, depois.Fechamento!.FechamentoId).Should().Be((SituacaoDoRepasse.Fechado, deNovo.Valor));
+        depois.Estornados.Should().ContainSingle("o histórico continua no fechado");
+    }
+
+    [FatoComBanco]
+    public async Task Estorno_e_recusado_com_a_saida_quando_a_conta_ja_tem_pagamento_e_passa_depois_de_estornar_o_pagamento()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        var (fechamentoId, tituloId) = await OutubroFechadoAsync(c);
+        var banco = await a.ContaAsync("Banco Fictício");
+        var parcela = await a.Banco().Set<Parcela>().Where(p => p.TituloId == tituloId).Select(p => p.Id).SingleAsync();
+        var pagamento = await a.Servico<IServicoDeMovimentos>().RegistrarBaixaAsync(new BaixaInformada(parcela, banco, new DateOnly(2026, 11, 12), 54m, NovoVencimentoDoSaldo: new DateOnly(2026, 11, 30)));
+        pagamento.Sucesso.Should().BeTrue(pagamento.Mensagem);
+        var trilhaAntes = await a.Banco().Set<RegistroDeAuditoria>().CountAsync();
+
+        var recusa = await a.Servico<IServicoDeRepasses>().EstornarFechamentoAsync(fechamentoId, "Fechado no profissional errado");
+
+        recusa.Sucesso.Should().BeFalse();
+        recusa.Campo.Should().Be("titulo");
+        recusa.Mensagem.Should().Be("A conta a pagar deste repasse já tem pagamento registrado (R$ 54,00): estorne o pagamento em Contas a pagar e depois estorne o fechamento.");
+        (await a.Banco().Set<FechamentoDeRepasse>().SingleAsync()).Vigente.Should().BeTrue("recusa não estorna nada");
+        (await a.Banco().Set<ItemDoFechamentoDeRepasse>().CountAsync(i => i.EstornadoEm != null)).Should().Be(0);
+        (await a.Banco().Set<Titulo>().SingleAsync(t => t.Id == tituloId)).Cancelado.Should().BeFalse();
+        (await a.Banco().Set<RegistroDeAuditoria>().CountAsync()).Should().Be(trilhaAntes);
+        (await a.Servico<IServicoDeRepasses>().CalcularPreviaAsync(c.Profissional, 2026, 10))!.Situacao.Should().Be(SituacaoDoRepasse.Fechado);
+
+        (await a.Servico<IServicoDeMovimentos>().EstornarAsync(pagamento.Valor, "Pagamento lançado na conta errada")).Sucesso.Should().BeTrue();
+        var agoraVai = await a.Servico<IServicoDeRepasses>().EstornarFechamentoAsync(fechamentoId, "Fechado no profissional errado");
+        agoraVai.Sucesso.Should().BeTrue(agoraVai.Mensagem);
+        (await a.Banco().Set<Titulo>().SingleAsync(t => t.Id == tituloId)).Cancelado.Should().BeTrue();
+    }
+
+    [FatoComBanco]
+    public async Task Nao_estorna_duas_vezes_nem_em_sequencia_nem_ao_mesmo_tempo_e_pede_motivo_e_permissao()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        var (fechamentoId, _) = await OutubroFechadoAsync(c);
+
+        var semMotivo = await a.Servico<IServicoDeRepasses>().EstornarFechamentoAsync(fechamentoId, " ");
+        (semMotivo.Campo, semMotivo.Mensagem).Should().Be(("motivo", "Diga o motivo do estorno: fica na trilha, junto do fechamento."));
+        (await a.Servico<IServicoDeRepasses>().EstornarFechamentoAsync(Guid.NewGuid(), "não existe")).Motivo.Should().Be(MotivoDaFalha.NaoEncontrado);
+        a.Usuario.EntrarComoFinanceiro();
+        var semPermissao = await a.Servico<IServicoDeRepasses>().EstornarFechamentoAsync(fechamentoId, "Tentativa de quem não é a gestora");
+        (semPermissao.Motivo, semPermissao.Mensagem).Should().Be((MotivoDaFalha.SemPermissao, "Só a gestora fecha o repasse e gera a conta a pagar."));
+        (await a.Banco().Set<FechamentoDeRepasse>().SingleAsync()).Vigente.Should().BeTrue();
+        a.Usuario.EntrarComoGestor();
+
+        var servicos = Enumerable.Range(0, 4).Select(_ => a.Servico<IServicoDeRepasses>()).ToList(); // um escopo por envio
+        var respostas = await Task.WhenAll(servicos.Select(s => Task.Run(() => s.EstornarFechamentoAsync(fechamentoId, "Clique repetido"))));
+
+        respostas.Count(r => r.Sucesso).Should().Be(1, "só um dos envios estorna");
+        respostas.Where(r => !r.Sucesso).Select(r => r.Mensagem).Should().OnlyContain(m => m!.Contains("já foi estornado por Renata Gestora", StringComparison.Ordinal));
+        (await a.Banco().Set<RegistroDeAuditoria>().CountAsync(r => r.Acao == "repasse.estornado")).Should().Be(1);
+        (await a.Banco().Set<RegistroDeAuditoria>().CountAsync(r => r.Acao == "titulo.cancelado")).Should().Be(1);
+        var depois = await a.Servico<IServicoDeRepasses>().EstornarFechamentoAsync(fechamentoId, "Mais uma vez");
+        (depois.Sucesso, depois.Campo).Should().Be((false, "fechamento"));
+        depois.Mensagem.Should().Be("Este fechamento já foi estornado por Renata Gestora em 12/11/2026.");
+    }
+
+    [FatoComBanco]
+    public async Task A_conta_do_repasse_nao_se_cancela_por_Contas_a_pagar_so_pelo_estorno_do_fechamento()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        var (fechamentoId, tituloId) = await OutubroFechadoAsync(c);
+
+        var porFora = await a.Servico<IServicoDeTitulos>().CancelarAsync(tituloId, "Cancelando direto na conta");
+
+        (porFora.Sucesso, porFora.Campo).Should().Be((false, "titulo"));
+        porFora.Mensagem.Should().Be("Esta conta nasceu do fechamento de um repasse: estorne o fechamento em Repasses, e a conta é cancelada junto.");
+        (await a.Banco().Set<Titulo>().SingleAsync(t => t.Id == tituloId)).Cancelado.Should().BeFalse();
+        (await a.Servico<IServicoDeRepasses>().CalcularPreviaAsync(c.Profissional, 2026, 10))!.Situacao.Should().Be(SituacaoDoRepasse.Fechado, "a tela de Repasses continua dizendo a verdade");
+
+        // Conta a pagar comum continua cancelando como antes.
+        var (comum, _) = await a.TituloAsync(new NovoTitulo(NaturezaDoTitulo.Pagar, c.QuemRecebe, "Reembolso fictício", null, await a.CategoriaAsync("5.01"), new DateOnly(2026, 11, 1), [new ParcelaInformada(100m, new DateOnly(2026, 11, 20))]));
+        (await a.Servico<IServicoDeTitulos>().CancelarAsync(comum, "Lançada em dobro")).Sucesso.Should().BeTrue();
+        (await a.Servico<IServicoDeRepasses>().EstornarFechamentoAsync(fechamentoId, "Fechado antes da hora")).Sucesso.Should().BeTrue();
+    }
 }

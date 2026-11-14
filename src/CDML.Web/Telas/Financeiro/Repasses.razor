@@ -134,7 +134,8 @@
                                     <Aviso Tipo="sucesso" data-fechado>
                                         <ChildContent><strong>Fechado por @fechado.FechadoPor em @Formato.DataHora(fechado.FechadoEm).</strong>
                                             A conta a pagar foi gerada@(fechado.Vencimento is { } venc ? $", com vencimento em {Formato.Data(venc)}" : "") e segue em Contas a pagar até o pagamento ser registrado.</ChildContent>
-                                        <Acao><Botao Tipo="texto" Compacto="true" Href="pagar">Contas a pagar</Botao></Acao></Aviso>
+                                        <Acao><span class="linha g-8 linha--quebra fim"><Botao Tipo="texto" Compacto="true" Href="pagar">Contas a pagar</Botao>
+                                            @if (PodeFechar) {<Botao Tipo="perigo-texto" Compacto="true" OnClick="() => AbrirEstorno(fechado)" data-acao="estornar-fechamento">Estornar fechamento</Botao>}</span></Acao></Aviso>
                                 }
                                 else if (d.Impedimento is not null)
                                 {
@@ -159,6 +160,20 @@
                                             <CampoSelecao Rotulo="Categoria no plano de contas" Id="rp-categoria" Opcoes="@Opcoes(d.Categorias)" @bind-Valor="_categoria" Erro="@_rFechar?.Erro("Categoria")" />
                                         }
                                         <Botao Tipo="principal" Icone="check" OnClick="FecharAsync" data-acao="fechar-repasse">Fechar e gerar conta a pagar</Botao>
+                                    </div>
+                                }
+                                @if (d.Estornados.Count > 0)
+                                {
+                                    <div class="repasses__estornos" data-estornados>
+                                        <h3 class="t-14 forte">@(d.Estornados.Count == 1 ? "Fechamento estornado" : "Fechamentos estornados")</h3>
+                                        <ul>
+                                            @foreach (var e in d.Estornados)
+                                            {
+                                                <li @key="e.FechamentoId"><Selo Texto="Estornado" />
+                                                    <span>Fechamento de @Formato.Dinheiro(e.Total), feito por @e.FechadoPor em @Formato.Data(DateOnly.FromDateTime(Formato.NaClinica(e.FechadoEm).DateTime)),
+                                                        estornado por @e.EstornadoPor em @Formato.DataHora(e.EstornadoEm). Motivo: @e.Motivo</span></li>
+                                            }
+                                        </ul>
                                     </div>
                                 }
                             </div>
@@ -244,6 +259,18 @@ else
     <Rodape><Botao OnClick="() => _encerrando = null">Voltar</Botao><Botao Tipo="perigo" OnClick="EncerrarAsync" data-acao="confirmar-encerrar">Encerrar a regra</Botao></Rodape>
 </Flutuante>
 
+<Flutuante Aberto="_estornando is not null" OnFechar="() => _estornando = null" Id="estornar" Tipo="modal modal--dialogo" Titulo="@($"Estornar o fechamento de {NomeDoMes}")">
+    <ChildContent>
+        @if (_estornando is not null)
+        {
+            <p>A conta a pagar gerada é cancelada junto, e as guias voltam a poder entrar em um fechamento novo. O fechamento estornado continua à vista, com o motivo.</p>
+            @if (_rEstornar is { Ok: false } recusa && recusa.Erro("Motivo") is null) {<Aviso Tipo="erro" data-recusa-estorno>@(recusa.Erros.Values.FirstOrDefault() ?? recusa.Mensagem)</Aviso>}
+            <CampoTexto Rotulo="Motivo" Id="es-motivo" @bind-Valor="_motivoDoEstorno" Maximo="500" Erro="@_rEstornar?.Erro("Motivo")" Exemplo="Regra cadastrada com o percentual errado" data-foco />
+        }
+    </ChildContent>
+    <Rodape><Botao OnClick="() => _estornando = null">Voltar</Botao><Botao Tipo="perigo" OnClick="EstornarAsync" data-acao="confirmar-estorno">Estornar o fechamento</Botao></Rodape>
+</Flutuante>
+
 @code {
     private const string AbaMes = "mes";
     private const string AbaRegras = "regras";
@@ -263,6 +290,10 @@ else
     private string? _quemRecebe;
     private string? _categoria;
     private ResultadoDaAcao? _rFechar;
+
+    private RepasseFechado? _estornando;
+    private string? _motivoDoEstorno;
+    private ResultadoDaAcao? _rEstornar;
 
     private bool _encerradas;
     private OpcoesDeRegraDeRepasse? _opcoes;
@@ -344,6 +375,18 @@ else
         if (!_rFechar.Ok) return;
         Notificacoes.Sucesso(_rFechar.Mensagem);
         _rFechar = null; _vencimento = null; _quemRecebe = null; _categoria = null;
+        await CarregarMesAsync();
+    }
+
+    private void AbrirEstorno(RepasseFechado fechado) { _estornando = fechado; _motivoDoEstorno = null; _rEstornar = null; }
+
+    private async Task EstornarAsync()
+    {
+        if (_estornando is not { } fechado) return;
+        _rEstornar = await Servico.EstornarAsync(fechado.FechamentoId, _motivoDoEstorno);
+        if (!_rEstornar.Ok) return;
+        Notificacoes.Sucesso(_rEstornar.Mensagem);
+        _estornando = null;
         await CarregarMesAsync();
     }
 

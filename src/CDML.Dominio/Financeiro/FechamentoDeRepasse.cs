@@ -46,6 +46,11 @@ public sealed class ItemDoFechamentoDeRepasse
 
     public decimal Valor { get; private set; }
 
+    /// <summary>Quando o fechamento desta linha foi estornado. Linha estornada não se apaga, mas deixa a guia livre para outro fechamento.</summary>
+    public DateTimeOffset? EstornadoEm { get; private set; }
+
+    internal void MarcarEstorno(DateTimeOffset agora) => EstornadoEm = agora;
+
     internal static ItemDoFechamentoDeRepasse De(Guid fechamentoId, LinhaDeRepasse l) => new()
     {
         Id = Guid.NewGuid(),
@@ -73,7 +78,8 @@ public sealed class ItemDoFechamentoDeRepasse
 /// <summary>
 /// "Repasse de outubro de 2026 da profissional, fechado por fulana em tal dia": as linhas com de onde
 /// veio cada valor, o total e a conta a pagar gerada no mesmo salvamento. Um por profissional e
-/// competência. Não se apaga nem se altera.
+/// competência. Não se apaga nem se altera: desfaz-se com estorno, que guarda quem, quando e por quê,
+/// cancela a conta a pagar no mesmo salvamento e deixa as guias livres para um fechamento novo.
 /// </summary>
 public sealed class FechamentoDeRepasse
 {
@@ -106,6 +112,17 @@ public sealed class FechamentoDeRepasse
     public Guid? FechadoPorId { get; private set; }
 
     public string FechadoPorNome { get; private set; }
+
+    public DateTimeOffset? EstornadoEm { get; private set; }
+
+    public Guid? EstornadoPorId { get; private set; }
+
+    public string? EstornadoPorNome { get; private set; }
+
+    public string? MotivoDoEstorno { get; private set; }
+
+    /// <summary>Fechamento que vale: não foi estornado.</summary>
+    public bool Vigente => EstornadoEm is null;
 
     public IReadOnlyList<ItemDoFechamentoDeRepasse> Itens => _itens;
 
@@ -171,6 +188,39 @@ public sealed class FechamentoDeRepasse
         };
         f._itens.AddRange(calculo.Linhas.Select(l => ItemDoFechamentoDeRepasse.De(f.Id, l)));
         return f;
+    }
+
+    /// <summary>
+    /// Estorna o fechamento: fica marcado com quem, quando e por quê, e as linhas dele deixam as guias
+    /// livres para outro fechamento. Quem chama cancela a conta a pagar no mesmo salvamento (e recusa
+    /// antes, se ela já tiver pagamento).
+    /// </summary>
+    public void Estornar(string? motivo, Autor autor, DateTimeOffset agora)
+    {
+        ArgumentNullException.ThrowIfNull(autor);
+        if (!Vigente)
+        {
+            throw new RegraVioladaException($"Este fechamento já foi estornado por {EstornadoPorNome} em {DiaEmBrasilia.De(EstornadoEm!.Value):dd/MM/yyyy}.", "fechamento");
+        }
+
+        if (string.IsNullOrWhiteSpace(motivo))
+        {
+            throw new RegraVioladaException("Diga o motivo do estorno: fica na trilha, junto do fechamento.", "motivo");
+        }
+
+        if (motivo.Trim().Length > 500)
+        {
+            throw new RegraVioladaException("O motivo passa de 500 caracteres: resuma.", "motivo");
+        }
+
+        EstornadoEm = agora;
+        EstornadoPorId = autor.Id;
+        EstornadoPorNome = autor.Nome;
+        MotivoDoEstorno = motivo.Trim();
+        foreach (var item in _itens)
+        {
+            item.MarcarEstorno(agora);
+        }
     }
 
     /// <summary>Liga a conta a pagar gerada no mesmo salvamento. Só uma vez.</summary>
