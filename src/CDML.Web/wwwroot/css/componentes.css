@@ -76,7 +76,7 @@ kbd { display: inline-grid; place-items: center; min-width: var(--esp-24); heigh
 .grade--4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .grade--24 { gap: var(--esp-24); }
 .grade--painel { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: var(--esp-24); align-items: start; }
-.grade--lado { grid-template-columns: minmax(0, 1fr) var(--larg-detalhe); gap: var(--esp-24); align-items: start; }
+.grade--lado { grid-template-columns: minmax(0, 1fr) var(--larg-detalhe); gap: var(--esp-16); align-items: start; }
 .ocupa-2 { grid-column: span 2; }
 .ocupa-tudo { grid-column: 1 / -1; }
 .larg-form { max-width: var(--larg-720); }
@@ -1000,4 +1000,33 @@ select.filtro--lista { display: inline-block; width: var(--larg-320); max-width:
 .tabela-caixa--popout:has(> .tabela-rodape) tfoot td { border-radius: 0; }
 @media (max-width: 1279px) {
   .pessoa { gap: var(--esp-8); }
+}
+
+/* ================= v6 · lista em tabela com o painel de detalhe ao lado (Contas a receber e a pagar) ================= */
+/* O esqueleto da v6: a lista e, à direita, o painel da linha escolhida, com cabeçalho (nome, apoio, ×), dados e a ação
+   principal no pé. O painel não corta o que flutua (o recebimento em frase nasce do botão do pé). */
+.grade--lado > .detalhe { gap: var(--esp-16); padding: var(--esp-16); min-width: 0; }
+/* A tabela fica mais estreita ao lado do painel: 16 nas pontas e 8 + 8 entre as colunas (o mesmo respiro da lista de Guias). */
+.grade--lado .tabela th, .grade--lado .tabela td { padding: 0 var(--esp-8); }
+.grade--lado .tabela th:first-child, .grade--lado .tabela td:first-child { padding-left: var(--esp-16); }
+.grade--lado .tabela th:last-child, .grade--lado .tabela td:last-child { padding-right: var(--esp-16); }
+.grade--lado .pessoa { gap: var(--esp-8); }
+.detalhe__corpo { display: flex; flex-direction: column; gap: var(--esp-16); min-width: 0; }
+.detalhe__cab { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--esp-4) var(--esp-8); }
+.detalhe__cab h2 { margin: 0; font: var(--peso-forte) var(--texto-16)/var(--linha-16) var(--fonte-titulo); overflow-wrap: anywhere; }
+.detalhe__cab > .botao { grid-column: 2; grid-row: 1; }
+.detalhe__sub { grid-column: 1 / -1; display: flex; align-items: center; flex-wrap: wrap; gap: var(--esp-8); margin: 0; }
+.detalhe__corpo .dados { grid-template-columns: var(--larg-96) minmax(0, 1fr); }
+.detalhe__corpo .dados dd { text-align: left; overflow-wrap: anywhere; }
+.detalhe__pe { display: flex; flex-direction: column; gap: var(--esp-8); padding-top: var(--esp-16); border-top: var(--traco-1) solid var(--cor-borda); }
+.detalhe__pe > .ancora { display: flex; flex-direction: column; }
+.detalhe__pe > .botao--texto, .detalhe__pe > .botao--perigo-texto { align-self: center; }
+@media (max-width: 1279px) {
+  /* tela estreita: a lista ocupa a largura (o nome de quem deve ou recebe não cabe ao lado do painel) e o detalhe
+     flutua à direita quando há linha escolhida */
+  .grade--lado { grid-template-columns: minmax(0, 1fr); }
+  .grade--lado > .detalhe { position: fixed; top: var(--alt-64); right: var(--esp-16); z-index: var(--z-paleta); width: var(--larg-320); max-height: calc(var(--alt-tela) - var(--alt-64) - var(--esp-16)); overflow-y: auto; box-shadow: var(--sombra-popout); }
+  .grade--lado > .detalhe[data-vazio="true"] { display: none; }
+  /* o que nasce do pé do painel flutuante abre sobre ele, preso à janela: o painel rola, o pop-out não é cortado */
+  .grade--lado > .detalhe .detalhe__pe .popout { position: fixed; top: var(--alt-64); right: var(--esp-16); bottom: auto; left: auto; }
 }

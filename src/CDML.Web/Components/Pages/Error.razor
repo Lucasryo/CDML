@@ -3,7 +3,7 @@
 @* A página de erro do servidor (fora do Blazor interativo). Não mostra detalhe técnico; dá o código para o suporte. *@
 
 <PageTitle>Erro · CDML</PageTitle>
-<CabecalhoDaPagina Titulo="Algo falhou" Serve="A tela não pôde ser montada. Nada foi gravado pela ação que falhou." />
+<CabecalhoDaPagina Recado="true" Titulo="Algo falhou" Serve="A tela não pôde ser montada. Nada foi gravado pela ação que falhou." />
 <FalhaAoCarregar Titulo="Falha no servidor" Texto="@($"Volte ao painel e tente de novo. Se persistir, informe ao suporte o código {RequestId ?? "não disponível"}.")" />
 <div class="linha g-8"><Botao Href="">Voltar ao painel</Botao></div>
 

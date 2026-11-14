@@ -49,6 +49,17 @@ painel), e o painel começa vazio (o protótipo já abre com a primeira guia).
 números e guias por convênio em tabela (era rosca). Mudou de lugar: "Baixar em lote" foi para o título, como única
 ação principal; os links de cada número viraram "Ver guias" no apoio. Nenhuma função saiu.
 
+**Contas a receber e Contas a pagar: o detalhe passou para o painel ao lado**, como no protótipo (a decisão anterior,
+de abrir abaixo da linha, fica revogada). O modo "ao lado" do `TabelaExtrato` ganhou cabeçalho (nome, × e apoio), estado
+"nenhuma linha escolhida", fechar no × ou com Esc, e flutua à direita de 1024 a 1279 px quando há linha escolhida. Em
+Contas a pagar a data relativa ("hoje", "há 6 dias") saiu da linha e fica no apoio do painel. A ação principal (Registrar
+recebimento, Registrar pagamento, Aprovar pagamento) fica no pé do painel. Nenhuma função saiu. Pendente: o × e o Esc
+não devolvem o foco à linha (em Guias também não).
+
+**O "?" no título de todas as telas.** O `CabecalhoDaPagina` mostrava um parágrafo sob o título (Repasses, Cadastros,
+Profissionais, Convênios, Integrações, Pacote do contador, Minha conta). A frase foi para o "?"; fica à vista só nas
+telas que são um recado (página não encontrada, falha, parte ainda não disponível).
+
 ### As demais telas do financeiro
 
 O mesmo esqueleto das contas, sem reescrever o que já estava certo. Em todas: o "?" ao lado do título no lugar do

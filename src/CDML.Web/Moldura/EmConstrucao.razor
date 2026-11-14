@@ -3,7 +3,7 @@
 @* A tela honesta de quem ainda não chegou: diz o que vai ter e em que etapa, e não finge funcionar. *@
 
 <PageTitle>@(_item?.Rotulo ?? "Em construção") · CDML</PageTitle>
-<CabecalhoDaPagina Titulo="@(_item?.Rotulo ?? "Em construção")" Serve="Esta parte ainda não está disponível nesta versão." />
+<CabecalhoDaPagina Recado="true" Titulo="@(_item?.Rotulo ?? "Em construção")" Serve="Esta parte ainda não está disponível nesta versão." />
 <EstadoVazio Titulo="Em construção" Texto="@Texto">
     <Acoes><Botao Href="" Tipo="secundario">Voltar ao painel</Botao></Acoes>
 </EstadoVazio>
