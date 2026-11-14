@@ -34,7 +34,7 @@ public static class MenuDoSistema
             new("conciliacao", "Conciliação", "conciliar", "conciliacao"),
             new("previsao", "Previsão de caixa", "fluxo"),
             new("fluxo", "Fluxo e resultado", "fluxo"),
-            new("repasses", "Repasses", "repasse", EmConstrucao: true),
+            new("repasses", "Repasses", "repasse"),
             new("fechamento", "Fechamento do mês", "cadeado"),
         ]),
         new("Particular", "dinheiro", "Balcão",

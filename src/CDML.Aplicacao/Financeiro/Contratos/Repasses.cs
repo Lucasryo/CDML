@@ -1,0 +1,142 @@
+using CDML.Dominio.Financeiro;
+
+namespace CDML.Aplicacao.Financeiro;
+
+// ═════════════ Regras de repasse ═════════════
+
+/// <summary>Uma regra nova. Convênio e procedimento em branco valem para todos.</summary>
+/// <param name="Valor">O percentual (até 100) ou o valor em reais por procedimento.</param>
+public sealed record NovaRegraDeRepasse(Guid ProfissionalId, Guid? ConvenioId, string? CodigoDoProcedimento, TipoDeRepasse Tipo, decimal Valor, BaseDoRepasse Base, DateOnly VigenteDe);
+
+/// <summary>Uma regra na lista, já em frase: a quem alcança e quanto paga.</summary>
+/// <param name="Alcance">"Todos os atendimentos", "Consulta em consultório", "Convênio Alfa", "Consulta em consultório · Convênio Alfa".</param>
+/// <param name="Regra">"60% do recebido", "R$ 50,00 por procedimento faturado".</param>
+/// <param name="Vigente">Vale hoje.</param>
+public sealed record RegraDeRepasseNaLista(
+    Guid RegraId,
+    Guid ProfissionalId,
+    string Profissional,
+    string Alcance,
+    string Regra,
+    TipoDeRepasse Tipo,
+    decimal Valor,
+    BaseDoRepasse Base,
+    DateOnly VigenteDe,
+    DateOnly? VigenteAte,
+    bool Vigente,
+    string CriadaPor);
+
+/// <summary>Um procedimento das tabelas de preço, para escolher na regra.</summary>
+public sealed record OpcaoDeProcedimento(string Codigo, string Descricao);
+
+/// <summary>O que o formulário de regra oferece: profissionais ativos, convênios e procedimentos das tabelas de preço.</summary>
+public sealed record OpcoesDeRegraDeRepasse(IReadOnlyList<OpcaoDeLista> Profissionais, IReadOnlyList<OpcaoDeLista> Convenios, IReadOnlyList<OpcaoDeProcedimento> Procedimentos);
+
+// ═════════════ Repasse da competência ═════════════
+
+public enum SituacaoDoRepasse
+{
+    /// <summary>Há valor calculado e ainda não fechado.</summary>
+    AFechar = 1,
+
+    /// <summary>Fechado: as linhas estão gravadas e a conta a pagar foi gerada.</summary>
+    Fechado = 2,
+
+    /// <summary>Nada a fechar: só guias que ficaram de fora (sem regra ou à espera do convênio).</summary>
+    SemValor = 3
+}
+
+/// <summary>Um profissional na lista da competência.</summary>
+/// <param name="Valor">O total fechado, ou o calculado até agora.</param>
+/// <param name="GuiasSemRegra">Guias dele que ficaram de fora por falta de regra: pedem ação da gestora.</param>
+public sealed record ProfissionalNoRepasse(Guid ProfissionalId, string Nome, string? Especialidade, decimal Valor, SituacaoDoRepasse Situacao, int GuiasSemRegra);
+
+/// <summary>A competência inteira: os indicadores e a lista de profissionais com repasse.</summary>
+/// <param name="FechadoAPagar">Saldo ainda não pago das contas a pagar geradas pelos fechamentos desta competência.</param>
+/// <param name="ProximoVencimento">O vencimento mais próximo entre essas contas em aberto.</param>
+/// <param name="FicaParaOProximo">Valor das guias que esperam o convênio pagar (ou o recurso de glosa terminar).</param>
+/// <param name="GuiasSemProfissionalCadastrado">Guias baixadas cujo executante não está no cadastro de profissionais: não entram em repasse nenhum.</param>
+public sealed record ResumoDosRepasses(
+    int Ano,
+    int Mes,
+    decimal Total,
+    decimal AFechar,
+    int ProfissionaisAFechar,
+    decimal FechadoAPagar,
+    DateOnly? ProximoVencimento,
+    decimal FicaParaOProximo,
+    int GuiasQueFicam,
+    int GuiasSemRegra,
+    int GuiasSemProfissionalCadastrado,
+    IReadOnlyList<ProfissionalNoRepasse> Profissionais);
+
+/// <summary>Uma linha do "de onde veio": os atendimentos de um procedimento num convênio, pela mesma regra.</summary>
+/// <param name="Origem">O procedimento ("Consulta em consultório").</param>
+/// <param name="Detalhe">"Convênio Alfa · 23 atendimentos".</param>
+/// <param name="Regra">"60%" ou "R$ 50,00 por procedimento".</param>
+public sealed record OrigemDoRepasse(string Origem, string Detalhe, BaseDoRepasse Base, decimal ValorBase, string Regra, decimal Valor, int Guias);
+
+/// <summary>O que ficou de fora, por motivo, em frase.</summary>
+/// <param name="Frase">"3 guias (R$ 450,00) ainda não foram pagas pelo convênio. Entram no repasse do mês em que o convênio pagar."</param>
+public sealed record ForaDoRepasse(MotivoDeFicarDeFora Motivo, int Guias, decimal Valor, string Frase);
+
+/// <summary>O fechamento já feito: quem, quando e a conta a pagar gerada.</summary>
+public sealed record RepasseFechado(Guid FechamentoId, DateTimeOffset FechadoEm, string FechadoPor, Guid TituloId, DateOnly? Vencimento);
+
+/// <summary>
+/// O repasse de um profissional numa competência: a prévia (calculada agora) ou o fechamento (como foi gravado).
+/// </summary>
+/// <param name="RegraEmFrase">As regras vigentes no fim da competência, em uma frase.</param>
+/// <param name="Impedimento">Por que ainda não dá para fechar (mês não terminou, nada a fechar); nulo quando dá.</param>
+/// <param name="QuemRecebe">Vazio quando o profissional já está ligado a um cadastro para pagamento; senão, as opções para escolher.</param>
+/// <param name="Categorias">Vazio quando o plano de contas já tem a categoria de repasses; senão, as opções para escolher.</param>
+public sealed record PreviaDoRepasse(
+    Guid ProfissionalId,
+    string Nome,
+    string? Especialidade,
+    int Ano,
+    int Mes,
+    SituacaoDoRepasse Situacao,
+    string RegraEmFrase,
+    IReadOnlyList<OrigemDoRepasse> Origens,
+    IReadOnlyList<ForaDoRepasse> DeFora,
+    decimal Total,
+    string? Impedimento,
+    IReadOnlyList<OpcaoDeLista> QuemRecebe,
+    IReadOnlyList<OpcaoDeLista> Categorias,
+    RepasseFechado? Fechamento);
+
+/// <summary>O pedido de fechamento. Quem recebe e a categoria só vão quando o sistema ainda não sabe.</summary>
+public sealed record PedidoDeFechamentoDeRepasse(Guid ProfissionalId, int Ano, int Mes, DateOnly? Vencimento, Guid? ContraparteId = null, Guid? CategoriaId = null);
+
+/// <summary>
+/// Repasses aos profissionais (docs/decisoes/financeiro-repasses.md): regras cadastradas, a prévia da
+/// competência com de onde veio cada valor e o fechamento, que grava as linhas e gera a conta a pagar
+/// no mesmo salvamento. Ver pede Financeiro.Ver; regras, Financeiro.ConfigurarRepasses; fechar,
+/// Financeiro.FecharRepasses.
+/// </summary>
+public interface IServicoDeRepasses
+{
+    /// <summary>As regras, por profissional e início de vigência (as vigentes primeiro).</summary>
+    Task<IReadOnlyList<RegraDeRepasseNaLista>> ListarRegrasAsync(bool incluirEncerradas = false, CancellationToken ct = default);
+
+    Task<OpcoesDeRegraDeRepasse> OpcoesParaRegraAsync(CancellationToken ct = default);
+
+    /// <summary>Inclui uma regra. Recusa quando já existe regra do mesmo alcance valendo no período: encerre a atual antes.</summary>
+    Task<Resultado<Guid>> IncluirRegraAsync(NovaRegraDeRepasse regra, CancellationToken ct = default);
+
+    /// <summary>Encerra a regra: <paramref name="ultimoDia"/> é o último dia em que ela vale. Regra não se apaga.</summary>
+    Task<Resultado> EncerrarRegraAsync(Guid regraId, DateOnly ultimoDia, CancellationToken ct = default);
+
+    /// <summary>Os indicadores e os profissionais com repasse na competência.</summary>
+    Task<ResumoDosRepasses> ResumirAsync(int ano, int mes, CancellationToken ct = default);
+
+    /// <summary>O repasse de um profissional na competência; nulo quando o profissional não existe.</summary>
+    Task<PreviaDoRepasse?> CalcularPreviaAsync(Guid profissionalId, int ano, int mes, CancellationToken ct = default);
+
+    /// <summary>
+    /// Fecha o repasse: grava as linhas e cria a conta a pagar do profissional no mesmo salvamento
+    /// (inteiro ou nada). O segundo envio da mesma competência é recusado, na aplicação e no banco.
+    /// </summary>
+    Task<Resultado<Guid>> FecharAsync(PedidoDeFechamentoDeRepasse pedido, CancellationToken ct = default);
+}

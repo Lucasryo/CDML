@@ -20,7 +20,10 @@ public enum PapelDaCategoria
     DescontosConcedidos = 3,
     DescontosObtidos = 4,
     TarifasBancarias = 5,
-    DiferencaDeCaixa = 6
+    DiferencaDeCaixa = 6,
+
+    /// <summary>Repasses a profissionais: a conta a pagar que o fechamento do repasse gera.</summary>
+    Repasses = 7
 }
 
 /// <summary>

@@ -1,4 +1,3 @@
-@page "/repasses"
 @page "/configuracao/inicial"
 @inject NavigationManager Nav
 @* A tela honesta de quem ainda não chegou: diz o que vai ter e em que etapa, e não finge funcionar. *@
@@ -16,7 +15,6 @@
 
     private string Texto => _item?.Href switch
     {
-        "repasses" => "O cálculo e o pagamento dos repasses aos profissionais entram depois do financeiro básico. Nada é calculado aqui ainda.",
         "configuracao/inicial" => "O roteiro da primeira configuração (dados da clínica, contas, plano de contas, importação da planilha) chega depois das telas do financeiro.",
         _ => "Esta parte ainda não está disponível nesta versão."
     };

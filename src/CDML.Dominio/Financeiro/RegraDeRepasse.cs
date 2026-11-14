@@ -1,0 +1,354 @@
+using System.Globalization;
+using CDML.Dominio.Faturamento;
+
+namespace CDML.Dominio.Financeiro;
+
+/// <summary>Como a regra calcula: uma parte do valor, ou um valor combinado por procedimento realizado.</summary>
+public enum TipoDeRepasse
+{
+    Percentual = 1,
+
+    /// <summary>Valor fixo por procedimento realizado (vezes a quantidade na guia).</summary>
+    ValorFixo = 2
+}
+
+/// <summary>Sobre o que a regra incide e, por isso, QUANDO o repasse passa a ser devido.</summary>
+public enum BaseDoRepasse
+{
+    /// <summary>O valor da guia baixada no portal: devido assim que a guia vira recebível.</summary>
+    Faturado = 1,
+
+    /// <summary>O que o convênio pagou: devido só depois do retorno da operadora.</summary>
+    Recebido = 2
+}
+
+/// <summary>Os dados de uma regra nova, como a gestora informa.</summary>
+/// <param name="ProfissionalId">O profissional da clínica (cadastro de profissionais).</param>
+/// <param name="ConvenioId">Nulo = vale para todos os convênios.</param>
+/// <param name="CodigoDoProcedimento">Nulo = vale para todos os procedimentos.</param>
+/// <param name="Valor">O percentual (até 100, duas casas) ou o valor fixo em reais.</param>
+public sealed record DadosDaRegraDeRepasse(
+    Guid ProfissionalId,
+    Guid? ConvenioId,
+    string? CodigoDoProcedimento,
+    string? DescricaoDoProcedimento,
+    TipoDeRepasse Tipo,
+    decimal Valor,
+    BaseDoRepasse Base,
+    DateOnly VigenteDe);
+
+/// <summary>
+/// Regra de repasse de um profissional: quanto ele recebe pelos atendimentos, em percentual ou valor
+/// fixo, sobre o faturado ou sobre o recebido, com vigência. Pode valer para tudo o que ele atende ou
+/// só para um convênio, um procedimento, ou os dois. Regra não se apaga nem se altera: encerra-se com
+/// data e cadastra-se a nova; o que já foi fechado guarda o valor calculado na época.
+/// </summary>
+public sealed class RegraDeRepasse
+{
+    private static readonly CultureInfo PtBr = CultureInfo.GetCultureInfo("pt-BR");
+
+    private RegraDeRepasse()
+    {
+        CriadaPorNome = string.Empty;
+    }
+
+    public Guid Id { get; private set; }
+
+    public Guid ProfissionalId { get; private set; }
+
+    public Guid? ConvenioId { get; private set; }
+
+    /// <summary>Só os dígitos do código (TUSS), como na guia; nulo = todos os procedimentos.</summary>
+    public string? CodigoDoProcedimento { get; private set; }
+
+    /// <summary>A descrição do procedimento na hora do cadastro, para a lista de regras se explicar.</summary>
+    public string? DescricaoDoProcedimento { get; private set; }
+
+    public TipoDeRepasse Tipo { get; private set; }
+
+    /// <summary>O percentual (Tipo = Percentual) ou o valor em reais por procedimento (Tipo = ValorFixo).</summary>
+    public decimal Valor { get; private set; }
+
+    public BaseDoRepasse Base { get; private set; }
+
+    public DateOnly VigenteDe { get; private set; }
+
+    /// <summary>Último dia de validade; nulo enquanto vale.</summary>
+    public DateOnly? VigenteAte { get; private set; }
+
+    public DateTimeOffset CriadaEm { get; private set; }
+
+    public Guid? CriadaPorId { get; private set; }
+
+    public string CriadaPorNome { get; private set; }
+
+    public DateTimeOffset? EncerradaEm { get; private set; }
+
+    public string? EncerradaPorNome { get; private set; }
+
+    /// <summary>Quanto mais específica, maior: procedimento e convênio (3) > só procedimento (2) > só convênio (1) > geral (0).</summary>
+    public int Especificidade => (CodigoDoProcedimento is null ? 0 : 2) + (ConvenioId is null ? 0 : 1);
+
+    public static RegraDeRepasse Criar(DadosDaRegraDeRepasse dados, Autor autor, DateTimeOffset agora)
+    {
+        ArgumentNullException.ThrowIfNull(dados);
+        ArgumentNullException.ThrowIfNull(autor);
+        if (dados.ProfissionalId == Guid.Empty)
+        {
+            throw new RegraVioladaException("Escolha o profissional.", "profissional");
+        }
+
+        if (!Enum.IsDefined(dados.Tipo))
+        {
+            throw new RegraVioladaException("Escolha se o repasse é em percentual ou em valor fixo.", "tipo");
+        }
+
+        if (!Enum.IsDefined(dados.Base))
+        {
+            throw new RegraVioladaException("Escolha se o repasse é sobre o faturado ou sobre o recebido.", "base");
+        }
+
+        if (dados.Valor <= 0 || !Dinheiro.TemDuasCasas(dados.Valor))
+        {
+            throw new RegraVioladaException(dados.Tipo == TipoDeRepasse.Percentual
+                ? "Informe o percentual (maior que zero, até duas casas)."
+                : "Informe o valor por procedimento (maior que zero, duas casas).", "valor");
+        }
+
+        if (dados.Tipo == TipoDeRepasse.Percentual && dados.Valor > 100m)
+        {
+            throw new RegraVioladaException("O percentual de repasse vai até 100%.", "valor");
+        }
+
+        var codigo = Procedimento.LimparCodigo(dados.CodigoDoProcedimento);
+        var descricao = string.IsNullOrWhiteSpace(dados.DescricaoDoProcedimento) ? null : dados.DescricaoDoProcedimento.Trim();
+        return new RegraDeRepasse
+        {
+            Id = Guid.NewGuid(),
+            ProfissionalId = dados.ProfissionalId,
+            ConvenioId = dados.ConvenioId,
+            CodigoDoProcedimento = codigo.Length == 0 ? null : codigo,
+            DescricaoDoProcedimento = codigo.Length == 0 ? null : (descricao is { Length: > 150 } ? descricao[..150] : descricao),
+            Tipo = dados.Tipo,
+            Valor = dados.Valor,
+            Base = dados.Base,
+            VigenteDe = dados.VigenteDe,
+            CriadaEm = agora,
+            CriadaPorId = autor.Id,
+            CriadaPorNome = autor.Nome,
+        };
+    }
+
+    public bool VigenteEm(DateOnly data) => data >= VigenteDe && (VigenteAte is null || data <= VigenteAte);
+
+    /// <summary>A regra alcança um procedimento de uma guia deste convênio? (O profissional e a data conferem à parte.)</summary>
+    public bool Alcanca(Guid convenioId, string codigoDoProcedimento) =>
+        (ConvenioId is null || ConvenioId == convenioId)
+        && (CodigoDoProcedimento is null || CodigoDoProcedimento == Procedimento.LimparCodigo(codigoDoProcedimento));
+
+    /// <summary>O mesmo profissional, o mesmo convênio (ou nenhum) e o mesmo procedimento (ou nenhum).</summary>
+    public bool TemOMesmoAlcance(Guid profissionalId, Guid? convenioId, string? codigoDoProcedimento)
+    {
+        var codigo = Procedimento.LimparCodigo(codigoDoProcedimento);
+        return ProfissionalId == profissionalId && ConvenioId == convenioId && CodigoDoProcedimento == (codigo.Length == 0 ? null : codigo);
+    }
+
+    /// <summary>Esta regra ainda vale em algum dia a partir de <paramref name="inicio"/>? (Duas regras do mesmo alcance não valem no mesmo dia.)</summary>
+    public bool ValeApartirDe(DateOnly inicio) => VigenteAte is null || VigenteAte >= inicio;
+
+    /// <summary>
+    /// Encerra a regra: <paramref name="ultimoDia"/> é o último dia em que ela vale. A véspera do início
+    /// é aceita e quer dizer "nunca chegou a valer" (regra cadastrada por engano).
+    /// </summary>
+    public void Encerrar(DateOnly ultimoDia, Autor autor, DateTimeOffset agora)
+    {
+        ArgumentNullException.ThrowIfNull(autor);
+        if (VigenteAte is not null)
+        {
+            throw new RegraVioladaException($"Esta regra já foi encerrada em {VigenteAte:dd/MM/yyyy}.", "vigenteAte");
+        }
+
+        if (ultimoDia < VigenteDe.AddDays(-1))
+        {
+            throw new RegraVioladaException($"A regra vale desde {VigenteDe:dd/MM/yyyy}: o último dia vem depois disso (ou a véspera, se ela nunca devia ter valido).", "vigenteAte");
+        }
+
+        VigenteAte = ultimoDia;
+        EncerradaEm = agora;
+        EncerradaPorNome = autor.Nome;
+    }
+
+    /// <summary>
+    /// O repasse de um procedimento da guia. Percentual: a parte da base, com arredondamento comercial
+    /// (docs/decisoes/financeiro-arredondamento.md). Valor fixo: o valor vezes a quantidade; sobre o
+    /// recebido, só é devido se o procedimento recebeu alguma coisa.
+    /// </summary>
+    public decimal Calcular(decimal valorBase, int quantidade) => Tipo switch
+    {
+        TipoDeRepasse.Percentual => Dinheiro.Arredondar(valorBase * Valor / 100m),
+        _ => Base == BaseDoRepasse.Recebido && valorBase <= 0 ? 0m : Dinheiro.Arredondar(Valor * quantidade),
+    };
+
+    /// <summary>"60%" ou "R$ 50,00 por procedimento".</summary>
+    public static string ValorEmTexto(TipoDeRepasse tipo, decimal valor) => tipo == TipoDeRepasse.Percentual
+        ? valor.ToString("0.##", PtBr) + "%"
+        : Dinheiro.Formatar(valor) + " por procedimento";
+
+    /// <summary>"60% do recebido", "R$ 50,00 por procedimento faturado".</summary>
+    public string EmFrase() => Tipo == TipoDeRepasse.Percentual
+        ? $"{ValorEmTexto(Tipo, Valor)} do {(Base == BaseDoRepasse.Faturado ? "faturado" : "recebido")}"
+        : $"{ValorEmTexto(Tipo, Valor)} {(Base == BaseDoRepasse.Faturado ? "faturado" : "recebido")}";
+}
+
+/// <summary>Por que uma guia ficou de fora do repasse. Nunca um palpite: sem regra ou sem dinheiro, não entra.</summary>
+public enum MotivoDeFicarDeFora
+{
+    /// <summary>Algum procedimento da guia não tem regra vigente na data do atendimento.</summary>
+    SemRegra = 1,
+
+    /// <summary>A regra é sobre o recebido e o convênio ainda não pagou até o fim da competência.</summary>
+    AguardandoPagamento = 2,
+
+    /// <summary>A regra é sobre o recebido e a guia foi glosada: entra quando o recurso terminar.</summary>
+    EmRecursoDeGlosa = 3
+}
+
+/// <summary>Uma linha do repasse: um procedimento de uma guia, a base, a regra aplicada e o valor.</summary>
+public sealed record LinhaDeRepasse(
+    Guid GuiaId,
+    long NumeroDaGuia,
+    int ItemDaGuiaId,
+    string CodigoDoProcedimento,
+    string DescricaoDoProcedimento,
+    int Quantidade,
+    Guid ConvenioId,
+    DateOnly DataDoAtendimento,
+    BaseDoRepasse Base,
+    decimal ValorBase,
+    Guid RegraId,
+    TipoDeRepasse TipoDaRegra,
+    decimal ValorDaRegra,
+    decimal Valor);
+
+/// <summary>Uma guia que não entrou, com o motivo e o valor dela (o da baixa no portal).</summary>
+public sealed record GuiaForaDoRepasse(Guid GuiaId, long NumeroDaGuia, Guid ConvenioId, DateOnly DataDoAtendimento, decimal ValorDaGuia, MotivoDeFicarDeFora Motivo, string? ProcedimentoSemRegra);
+
+/// <summary>O repasse calculado de um profissional: o que entra, linha a linha, e o que ficou de fora.</summary>
+public sealed record CalculoDeRepasse(IReadOnlyList<LinhaDeRepasse> Linhas, IReadOnlyList<GuiaForaDoRepasse> DeFora)
+{
+    public decimal Total => Linhas.Sum(l => l.Valor);
+}
+
+/// <summary>
+/// O cálculo do repasse sobre as guias de convênio, num lugar só (ver docs/decisoes/financeiro-repasses.md):
+/// <list type="bullet">
+/// <item>Cada procedimento da guia usa a regra vigente na DATA DO ATENDIMENTO e a mais específica:
+/// procedimento e convênio > só procedimento > só convênio > geral do profissional.</item>
+/// <item>A guia entra inteira ou fica de fora: um procedimento sem regra, ou à espera do pagamento,
+/// segura a guia toda. Assim uma guia nunca aparece em dois fechamentos.</item>
+/// <item>Sobre o faturado: a base é o valor do procedimento na guia baixada. Sobre o recebido: a base é
+/// o que o convênio pagou; em pagamento menor que o da guia, o pago é repartido entre os procedimentos
+/// na proporção do valor de cada um (centavo para baixo, sobra no primeiro, como nas parcelas).</item>
+/// </list>
+/// </summary>
+public static class MotorDeRepasse
+{
+    /// <summary>A guia já virou recebível (foi baixada no portal)? Antes disso não há o que repassar.</summary>
+    public static bool JaFaturada(SituacaoDaGuia situacao) =>
+        situacao is SituacaoDaGuia.Baixada or SituacaoDaGuia.Paga or SituacaoDaGuia.Glosada or SituacaoDaGuia.EmRecurso or SituacaoDaGuia.Perda;
+
+    /// <summary>A regra vigente na data e a mais específica para o procedimento; nula quando não há regra.</summary>
+    public static RegraDeRepasse? EscolherRegra(IEnumerable<RegraDeRepasse> regras, Guid profissionalId, Guid convenioId, string codigoDoProcedimento, DateOnly dataDoAtendimento)
+    {
+        ArgumentNullException.ThrowIfNull(regras);
+        return regras
+            .Where(r => r.ProfissionalId == profissionalId && r.VigenteEm(dataDoAtendimento) && r.Alcanca(convenioId, codigoDoProcedimento))
+            .OrderByDescending(r => r.Especificidade)
+            .ThenByDescending(r => r.VigenteDe)
+            .ThenByDescending(r => r.CriadaEm)
+            .FirstOrDefault();
+    }
+
+    /// <summary>
+    /// Calcula o repasse do profissional sobre as guias dele até <paramref name="fimDaCompetencia"/>.
+    /// Guia não baixada, ou baixada depois dessa data, é ignorada (ainda não é desta competência).
+    /// </summary>
+    public static CalculoDeRepasse Calcular(Guid profissionalId, IEnumerable<Guia> guias, IReadOnlyCollection<RegraDeRepasse> regras, DateOnly fimDaCompetencia)
+    {
+        ArgumentNullException.ThrowIfNull(guias);
+        ArgumentNullException.ThrowIfNull(regras);
+        var linhas = new List<LinhaDeRepasse>();
+        var deFora = new List<GuiaForaDoRepasse>();
+        foreach (var guia in guias.Where(g => JaFaturada(g.Situacao) && g.BaixadaEm <= fimDaCompetencia).OrderBy(g => g.DataDoAtendimento).ThenBy(g => g.Numero))
+        {
+            var valorDaGuia = guia.ValorBaixado ?? guia.Valor;
+            var escolhidas = guia.Itens.Select(i => (Item: i, Regra: EscolherRegra(regras, profissionalId, guia.ConvenioId, i.CodigoTuss, guia.DataDoAtendimento))).ToList();
+            var semRegra = escolhidas.FindIndex(e => e.Regra is null);
+            if (semRegra >= 0)
+            {
+                var item = escolhidas[semRegra].Item;
+                deFora.Add(Fora(guia, valorDaGuia, MotivoDeFicarDeFora.SemRegra, string.IsNullOrWhiteSpace(item.Descricao) ? item.CodigoTuss : item.Descricao));
+                continue;
+            }
+
+            IReadOnlyList<decimal>? recebidoPorItem = null;
+            if (escolhidas.Any(e => e.Regra!.Base == BaseDoRepasse.Recebido))
+            {
+                if (guia.Situacao is SituacaoDaGuia.Glosada or SituacaoDaGuia.EmRecurso)
+                {
+                    deFora.Add(Fora(guia, valorDaGuia, MotivoDeFicarDeFora.EmRecursoDeGlosa, null));
+                    continue;
+                }
+
+                if (guia.Situacao == SituacaoDaGuia.Baixada || guia.RetornoEm is null || guia.RetornoEm > fimDaCompetencia)
+                {
+                    deFora.Add(Fora(guia, valorDaGuia, MotivoDeFicarDeFora.AguardandoPagamento, null));
+                    continue;
+                }
+
+                recebidoPorItem = RepartirRecebido(guia.ValorPago ?? 0m, guia.Itens.Select(i => i.Valor).ToList());
+            }
+
+            for (var i = 0; i < escolhidas.Count; i++)
+            {
+                var (item, regra) = escolhidas[i];
+                var valorBase = regra!.Base == BaseDoRepasse.Faturado ? item.Valor : recebidoPorItem![i];
+                linhas.Add(new LinhaDeRepasse(guia.Id, guia.Numero, item.Id, item.CodigoTuss, item.Descricao, item.Quantidade, guia.ConvenioId, guia.DataDoAtendimento,
+                    regra.Base, valorBase, regra.Id, regra.Tipo, regra.Valor, regra.Calcular(valorBase, item.Quantidade)));
+            }
+        }
+
+        return new CalculoDeRepasse(linhas, deFora);
+    }
+
+    /// <summary>
+    /// Reparte o que o convênio pagou entre os procedimentos da guia, na proporção do valor de cada um:
+    /// cada parte arredondada para baixo no centavo, a sobra no primeiro. A soma é sempre o valor pago.
+    /// </summary>
+    public static IReadOnlyList<decimal> RepartirRecebido(decimal valorPago, IReadOnlyList<decimal> valoresDosItens)
+    {
+        ArgumentNullException.ThrowIfNull(valoresDosItens);
+        if (valoresDosItens.Count == 0)
+        {
+            return [];
+        }
+
+        var total = valoresDosItens.Sum();
+        if (total <= 0 || valorPago <= 0)
+        {
+            return valoresDosItens.Select(_ => 0m).ToArray();
+        }
+
+        if (valorPago >= total)
+        {
+            return valoresDosItens.ToArray();
+        }
+
+        var partes = valoresDosItens.Select(v => Math.Floor(valorPago * v / total * 100m) / 100m).ToArray();
+        partes[0] += valorPago - partes.Sum();
+        return partes;
+    }
+
+    private static GuiaForaDoRepasse Fora(Guia guia, decimal valor, MotivoDeFicarDeFora motivo, string? procedimento) =>
+        new(guia.Id, guia.Numero, guia.ConvenioId, guia.DataDoAtendimento, valor, motivo, procedimento);
+}

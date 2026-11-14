@@ -1,0 +1,399 @@
+using System.Globalization;
+using CDML.Aplicacao.Financeiro.Dados;
+using CDML.Aplicacao.Portas;
+using CDML.Dominio.Cadastros;
+using CDML.Dominio.Faturamento;
+using CDML.Dominio.Financeiro;
+
+namespace CDML.Aplicacao.Financeiro.Servicos;
+
+/// <summary>
+/// Repasses aos profissionais sobre as guias de convênio (docs/decisoes/financeiro-repasses.md). O
+/// cálculo mora no domínio (<see cref="MotorDeRepasse"/>); aqui se juntam os dados, se monta a prévia
+/// em frase e se fecha: as linhas e a conta a pagar entram no mesmo salvamento, com a trilha.
+/// O profissional é o do cadastro de profissionais da clínica; as guias dele são as que levam o mesmo
+/// registro no conselho (sigla, número e UF), que é o que a guia copia no atendimento.
+/// </summary>
+public sealed class ServicoDeRepasses(IDadosDoFinanceiro dados, IUsuarioAtual usuario, IRelogio relogio, ICalendarioDeDiasUteis calendario)
+    : ServicoDoFinanceiro(dados, usuario, relogio), IServicoDeRepasses
+{
+    private static readonly CultureInfo PtBr = CultureInfo.GetCultureInfo("pt-BR");
+
+    private static readonly SituacaoDaGuia[] Faturadas =
+        [SituacaoDaGuia.Baixada, SituacaoDaGuia.Paga, SituacaoDaGuia.Glosada, SituacaoDaGuia.EmRecurso, SituacaoDaGuia.Perda];
+
+    /// <summary>Chave da conta a pagar do repasse (única entre os títulos): um por profissional e competência.</summary>
+    public static string ChaveDoTitulo(Guid profissionalId, int ano, int mes) =>
+        string.Create(CultureInfo.InvariantCulture, $"repasse:{profissionalId:N}:{ano:0000}-{mes:00}");
+
+    // ───────────── Regras ─────────────
+
+    public async Task<IReadOnlyList<RegraDeRepasseNaLista>> ListarRegrasAsync(bool incluirEncerradas = false, CancellationToken ct = default)
+    {
+        ExigirVer();
+        var hoje = Hoje;
+        var regras = await Dados.ListarAsync(Dados.Ler<RegraDeRepasse>(), ct).ConfigureAwait(false);
+        var profissionais = (await Dados.ListarAsync(Dados.Ler<ProfissionalDaClinica>().Select(p => new { p.Id, p.Nome }), ct).ConfigureAwait(false)).ToDictionary(p => p.Id, p => p.Nome);
+        var convenios = await NomesDosConveniosAsync(ct).ConfigureAwait(false);
+        return regras
+            .Where(r => incluirEncerradas || r.ValeApartirDe(hoje))
+            .Select(r => new RegraDeRepasseNaLista(r.Id, r.ProfissionalId, profissionais.GetValueOrDefault(r.ProfissionalId, "Profissional"), Alcance(r, convenios), r.EmFrase(),
+                r.Tipo, r.Valor, r.Base, r.VigenteDe, r.VigenteAte, r.VigenteEm(hoje), r.CriadaPorNome))
+            .OrderBy(r => r.Profissional, StringComparer.Create(PtBr, ignoreCase: true))
+            .ThenByDescending(r => r.VigenteAte is null)
+            .ThenByDescending(r => r.VigenteDe)
+            .ThenBy(r => r.Alcance, StringComparer.Create(PtBr, ignoreCase: true))
+            .ToList();
+    }
+
+    public async Task<OpcoesDeRegraDeRepasse> OpcoesParaRegraAsync(CancellationToken ct = default)
+    {
+        ExigirVer();
+        var profissionais = await Dados.ListarAsync(Dados.Ler<ProfissionalDaClinica>().Where(p => p.Ativo).OrderBy(p => p.Nome).Select(p => new OpcaoDeLista(p.Id, p.Nome, p.Especialidade)), ct).ConfigureAwait(false);
+        var convenios = (await NomesDosConveniosAsync(ct).ConfigureAwait(false))
+            .Select(c => new OpcaoDeLista(c.Key, c.Value)).OrderBy(c => c.Rotulo, StringComparer.Create(PtBr, ignoreCase: true)).ToList();
+        var precos = await Dados.ListarAsync(Dados.Ler<PrecoDeProcedimento>().Select(p => new { p.CodigoTuss, p.Descricao, p.VigenteDe }), ct).ConfigureAwait(false);
+        var procedimentos = precos.GroupBy(p => p.CodigoTuss)
+            .Select(g => new OpcaoDeProcedimento(g.Key, g.OrderByDescending(p => p.VigenteDe).First().Descricao))
+            .OrderBy(p => p.Descricao, StringComparer.Create(PtBr, ignoreCase: true)).ToList();
+        return new OpcoesDeRegraDeRepasse(profissionais, convenios, procedimentos);
+    }
+
+    public Task<Resultado<Guid>> IncluirRegraAsync(NovaRegraDeRepasse regra, CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDoFinanceiro.ConfigurarRepasses, async () =>
+        {
+            ArgumentNullException.ThrowIfNull(regra);
+            var profissional = await ObterAsync(Dados.Ler<ProfissionalDaClinica>().Where(p => p.Id == regra.ProfissionalId), "Escolha o profissional.", "profissional", ct).ConfigureAwait(false);
+            string? nomeDoConvenio = null;
+            if (regra.ConvenioId is { } convenioId)
+            {
+                nomeDoConvenio = (await NomesDosConveniosAsync(ct).ConfigureAwait(false)).GetValueOrDefault(convenioId)
+                    ?? throw new NaoEncontradoException("Convênio não encontrado: escolha de novo.", "convenio");
+            }
+
+            var codigo = Procedimento.LimparCodigo(regra.CodigoDoProcedimento);
+            string? descricao = null;
+            if (codigo.Length > 0)
+            {
+                descricao = await Dados.PrimeiroAsync(Dados.Ler<PrecoDeProcedimento>().Where(p => p.CodigoTuss == codigo).OrderByDescending(p => p.VigenteDe).Select(p => p.Descricao), ct).ConfigureAwait(false)
+                    ?? throw new RegraVioladaException("Este procedimento não está em nenhuma tabela de preço: confira o código.", "procedimento");
+            }
+
+            var nova = RegraDeRepasse.Criar(new DadosDaRegraDeRepasse(profissional.Id, regra.ConvenioId, codigo, descricao, regra.Tipo, regra.Valor, regra.Base, regra.VigenteDe), Autor, Agora);
+            var doProfissional = await Dados.ListarAsync(Dados.Ler<RegraDeRepasse>().Where(r => r.ProfissionalId == profissional.Id), ct).ConfigureAwait(false);
+            var emConflito = doProfissional.Where(r => r.TemOMesmoAlcance(nova.ProfissionalId, nova.ConvenioId, nova.CodigoDoProcedimento) && r.ValeApartirDe(nova.VigenteDe))
+                .OrderBy(r => r.VigenteDe).FirstOrDefault();
+            if (emConflito is not null)
+            {
+                throw new RegraVioladaException(
+                    $"{profissional.Nome} já tem regra para este alcance desde {emConflito.VigenteDe:dd/MM/yyyy} ({emConflito.EmFrase()}): encerre-a com data antes de {nova.VigenteDe:dd/MM/yyyy}, ou comece a nova depois dela.",
+                    "vigenteDe");
+            }
+
+            Dados.Adicionar(nova);
+            var alcance = Alcance(nova, nomeDoConvenio is null ? [] : new Dictionary<Guid, string> { [regra.ConvenioId!.Value] = nomeDoConvenio });
+            Auditar("repasse.regra.incluida", nameof(RegraDeRepasse), nova.Id,
+                $"Regra de repasse de {profissional.Nome}: {nova.EmFrase()}, {alcance.ToLower(PtBr)}, a partir de {nova.VigenteDe:dd/MM/yyyy}");
+            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+            return nova.Id;
+        }, ct);
+
+    public Task<Resultado> EncerrarRegraAsync(Guid regraId, DateOnly ultimoDia, CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDoFinanceiro.ConfigurarRepasses, async () =>
+        {
+            var regra = await ObterAsync(Dados.Consultar<RegraDeRepasse>().Where(r => r.Id == regraId), "Regra não encontrada: recarregue a lista.", null, ct).ConfigureAwait(false);
+            regra.Encerrar(ultimoDia, Autor, Agora);
+            var nome = await Dados.PrimeiroAsync(Dados.Ler<ProfissionalDaClinica>().Where(p => p.Id == regra.ProfissionalId).Select(p => p.Nome), ct).ConfigureAwait(false);
+            Auditar("repasse.regra.encerrada", nameof(RegraDeRepasse), regra.Id, $"Regra de repasse de {nome} ({regra.EmFrase()}) encerrada: vale até {ultimoDia:dd/MM/yyyy}");
+            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+        }, ct);
+
+    // ───────────── Competência ─────────────
+
+    public async Task<ResumoDosRepasses> ResumirAsync(int ano, int mes, CancellationToken ct = default)
+    {
+        ExigirVer();
+        var fim = FechamentoDeRepasse.FimDaCompetencia(ano, mes);
+        var profissionais = await Dados.ListarAsync(Dados.Ler<ProfissionalDaClinica>(), ct).ConfigureAwait(false);
+        var regras = await Dados.ListarAsync(Dados.Ler<RegraDeRepasse>(), ct).ConfigureAwait(false);
+        var guias = await GuiasPendentesAsync(fim, null, ct).ConfigureAwait(false);
+        var fechamentos = await Dados.ListarAsync(Dados.Ler<FechamentoDeRepasse>().Where(f => f.Ano == ano && f.Mes == mes)
+            .Select(f => new { f.ProfissionalId, f.Total, f.TituloId }), ct).ConfigureAwait(false);
+
+        var porRegistro = guias.ToLookup(Registro);
+        var linhas = new List<ProfissionalNoRepasse>();
+        decimal aFechar = 0, fica = 0;
+        int profissionaisAFechar = 0, guiasQueFicam = 0, guiasSemRegra = 0;
+        foreach (var p in profissionais)
+        {
+            if (fechamentos.FirstOrDefault(f => f.ProfissionalId == p.Id) is { } fechado)
+            {
+                linhas.Add(new ProfissionalNoRepasse(p.Id, p.Nome, p.Especialidade, fechado.Total, SituacaoDoRepasse.Fechado, 0));
+                continue;
+            }
+
+            var calculo = MotorDeRepasse.Calcular(p.Id, porRegistro[Registro(p)], regras, fim);
+            if (calculo.Linhas.Count == 0 && calculo.DeFora.Count == 0)
+            {
+                continue;
+            }
+
+            var semRegra = calculo.DeFora.Count(g => g.Motivo == MotivoDeFicarDeFora.SemRegra);
+            var esperam = calculo.DeFora.Where(g => g.Motivo != MotivoDeFicarDeFora.SemRegra).ToList();
+            guiasSemRegra += semRegra;
+            guiasQueFicam += esperam.Count;
+            fica += esperam.Sum(g => g.ValorDaGuia);
+            if (calculo.Total > 0)
+            {
+                aFechar += calculo.Total;
+                profissionaisAFechar++;
+            }
+
+            linhas.Add(new ProfissionalNoRepasse(p.Id, p.Nome, p.Especialidade, calculo.Total, calculo.Total > 0 ? SituacaoDoRepasse.AFechar : SituacaoDoRepasse.SemValor, semRegra));
+        }
+
+        var titulos = fechamentos.Select(f => f.TituloId).ToList();
+        var emAberto = titulos.Count == 0
+            ? []
+            : await Dados.ListarAsync(
+                from parcela in Dados.Ler<Parcela>()
+                join titulo in Dados.Ler<Titulo>() on parcela.TituloId equals titulo.Id
+                where titulos.Contains(titulo.Id) && titulo.CanceladoEm == null && parcela.ValorBaixado < parcela.Valor
+                select new { Saldo = parcela.Valor - parcela.ValorBaixado, parcela.Vencimento }, ct).ConfigureAwait(false);
+
+        var registros = profissionais.Select(Registro).ToHashSet();
+        return new ResumoDosRepasses(ano, mes, aFechar + fechamentos.Sum(f => f.Total), aFechar, profissionaisAFechar,
+            emAberto.Sum(p => p.Saldo), emAberto.Count == 0 ? null : emAberto.Min(p => p.Vencimento), fica, guiasQueFicam, guiasSemRegra,
+            guias.Count(g => !registros.Contains(Registro(g))),
+            linhas.OrderBy(l => l.Situacao == SituacaoDoRepasse.SemValor).ThenBy(l => l.Nome, StringComparer.Create(PtBr, ignoreCase: true)).ToList());
+    }
+
+    public async Task<PreviaDoRepasse?> CalcularPreviaAsync(Guid profissionalId, int ano, int mes, CancellationToken ct = default)
+    {
+        ExigirVer();
+        var fim = FechamentoDeRepasse.FimDaCompetencia(ano, mes);
+        var profissional = await Dados.PrimeiroAsync(Dados.Ler<ProfissionalDaClinica>().Where(p => p.Id == profissionalId), ct).ConfigureAwait(false);
+        if (profissional is null)
+        {
+            return null;
+        }
+
+        var convenios = await NomesDosConveniosAsync(ct).ConfigureAwait(false);
+        var regras = await Dados.ListarAsync(Dados.Ler<RegraDeRepasse>().Where(r => r.ProfissionalId == profissionalId), ct).ConfigureAwait(false);
+        var frase = RegraEmFrase(regras, convenios, fim, ano, mes);
+        var fechamento = await Dados.PrimeiroAsync(Dados.Ler<FechamentoDeRepasse>().Where(f => f.ProfissionalId == profissionalId && f.Ano == ano && f.Mes == mes), ct).ConfigureAwait(false);
+        if (fechamento is not null)
+        {
+            var vencimento = await Dados.PrimeiroAsync(Dados.Ler<Parcela>().Where(p => p.TituloId == fechamento.TituloId).OrderBy(p => p.Numero).Select(p => (DateOnly?)p.Vencimento), ct).ConfigureAwait(false);
+            return new PreviaDoRepasse(profissional.Id, profissional.Nome, profissional.Especialidade, ano, mes, SituacaoDoRepasse.Fechado, frase,
+                Origens(fechamento.Itens.Select(i => i.ComoLinha()), convenios), [], fechamento.Total, null, [], [],
+                new RepasseFechado(fechamento.Id, fechamento.FechadoEm, fechamento.FechadoPorNome, fechamento.TituloId, vencimento));
+        }
+
+        var calculo = MotorDeRepasse.Calcular(profissional.Id, await GuiasPendentesAsync(fim, profissional, ct).ConfigureAwait(false), regras, fim);
+        var impedimento = FechamentoDeRepasse.ImpedimentoDeData(ano, mes, Hoje)
+            ?? (calculo.Total > 0 ? null : "Não há valor de repasse a fechar nesta competência.");
+        var quemRecebe = profissional.ContraparteId is not null
+            ? []
+            : await Dados.ListarAsync(Dados.Ler<Contraparte>().Where(c => c.Tipo == TipoDeContraparte.Profissional && c.Ativa).OrderBy(c => c.Nome).Select(c => new OpcaoDeLista(c.Id, c.Nome, null)), ct).ConfigureAwait(false);
+        var categorias = await CategoriaDeRepassesAsync(ct).ConfigureAwait(false) is not null
+            ? []
+            : await Dados.ListarAsync(Dados.Ler<Categoria>().Where(c => c.Natureza == NaturezaDaCategoria.Despesa && c.AceitaLancamento && c.Ativa).OrderBy(c => c.Codigo)
+                .Select(c => new OpcaoDeLista(c.Id, c.Codigo + " " + c.Nome, null)), ct).ConfigureAwait(false);
+        return new PreviaDoRepasse(profissional.Id, profissional.Nome, profissional.Especialidade, ano, mes,
+            calculo.Total > 0 ? SituacaoDoRepasse.AFechar : SituacaoDoRepasse.SemValor, frase, Origens(calculo.Linhas, convenios), DeFora(calculo.DeFora), calculo.Total,
+            impedimento, quemRecebe, categorias, null);
+    }
+
+    public Task<Resultado<Guid>> FecharAsync(PedidoDeFechamentoDeRepasse pedido, CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDoFinanceiro.FecharRepasses, async () =>
+        {
+            ArgumentNullException.ThrowIfNull(pedido);
+            var fim = FechamentoDeRepasse.FimDaCompetencia(pedido.Ano, pedido.Mes);
+            var nomeDoMes = GuardiaoDoPeriodo.NomeDoMes(pedido.Ano, pedido.Mes).ToLower(PtBr);
+            var profissional = await ObterAsync(Dados.Consultar<ProfissionalDaClinica>().Where(p => p.Id == pedido.ProfissionalId), "Profissional não encontrado: recarregue a tela.", "profissional", ct).ConfigureAwait(false);
+            await RecusarSeJaFechadoAsync(profissional.Id, profissional.Nome, pedido.Ano, pedido.Mes, ct).ConfigureAwait(false);
+
+            if (FechamentoDeRepasse.ImpedimentoDeData(pedido.Ano, pedido.Mes, Hoje) is { } cedo)
+            {
+                throw new RegraVioladaException(cedo, "mes");
+            }
+
+            if (pedido.Vencimento is not { } vencimento)
+            {
+                throw new RegraVioladaException("Informe o vencimento da conta a pagar.", "vencimento");
+            }
+
+            if (vencimento < Hoje)
+            {
+                throw new RegraVioladaException("O vencimento da conta a pagar não pode ser antes de hoje.", "vencimento");
+            }
+
+            var regras = await Dados.ListarAsync(Dados.Ler<RegraDeRepasse>().Where(r => r.ProfissionalId == profissional.Id), ct).ConfigureAwait(false);
+            var calculo = MotorDeRepasse.Calcular(profissional.Id, await GuiasPendentesAsync(fim, profissional, ct).ConfigureAwait(false), regras, fim);
+
+            if (calculo.Total <= 0)
+            {
+                // Entre a conferência acima e a leitura das guias, outro envio pode ter fechado: a frase certa é "já foi fechado".
+                await RecusarSeJaFechadoAsync(profissional.Id, profissional.Nome, pedido.Ano, pedido.Mes, ct).ConfigureAwait(false);
+                throw new RegraVioladaException("Não há valor de repasse a fechar nesta competência.", "mes");
+            }
+
+            var contraparteId = profissional.ContraparteId ?? pedido.ContraparteId
+                ?? throw new RegraVioladaException($"Escolha quem recebe: {profissional.Nome} ainda não está ligado a um cadastro para pagamento.", "contraparte");
+            var categoriaId = pedido.CategoriaId ?? await CategoriaDeRepassesAsync(ct).ConfigureAwait(false)
+                ?? throw new RegraVioladaException("Escolha a categoria do plano de contas para o repasse.", "categoria");
+            await ValidacaoDeCadastros.ConferirAsync(Dados, NaturezaDoTitulo.Pagar, contraparteId, categoriaId, null, ct).ConfigureAwait(false);
+            if (profissional.ContraparteId is null)
+            {
+                var quem = await ObterAsync(Dados.Ler<Contraparte>().Where(c => c.Id == contraparteId), "Escolha quem recebe (o cadastro não foi encontrado).", "contraparte", ct).ConfigureAwait(false);
+                if (quem.Tipo != TipoDeContraparte.Profissional)
+                {
+                    throw new RegraVioladaException($"{quem.Nome} não está cadastrado como profissional: escolha um cadastro do tipo profissional.", "contraparte");
+                }
+
+                profissional.Alterar(profissional.Nome, profissional.Conselho, profissional.NumeroNoConselho, profissional.UfDoConselho, profissional.Cbo, profissional.Especialidade, contraparteId);
+                Auditar("profissional.ligado", nameof(ProfissionalDaClinica), profissional.Id, $"{profissional.Nome} ligado ao cadastro {quem.Nome} para receber repasses");
+            }
+
+            // Competência fechada no financeiro: a conta entra no mês de hoje (ajuste no mês aberto), como no recebível do convênio.
+            var competencia = new DateOnly(pedido.Ano, pedido.Mes, 1);
+            try
+            {
+                await ConferirPeriodoAsync(competencia, "mes", ct).ConfigureAwait(false);
+            }
+            catch (PeriodoFechadoException)
+            {
+                competencia = new DateOnly(Hoje.Year, Hoje.Month, 1);
+                await ConferirPeriodoAsync(competencia, "mes", ct).ConfigureAwait(false);
+            }
+
+            var fechamento = FechamentoDeRepasse.Fechar(profissional.Id, pedido.Ano, pedido.Mes, calculo, contraparteId, Hoje, Autor, Agora);
+            var titulo = Titulo.Criar(NaturezaDoTitulo.Pagar, contraparteId, $"Repasse de {nomeDoMes} · {profissional.Nome}", null, categoriaId, competencia,
+                [new ParcelaPlanejada(fechamento.Total, vencimento, calendario.ProximoDiaUtil(vencimento))], null, null, OrigemDoTitulo.Repasse, Autor, Agora,
+                ChaveDoTitulo(profissional.Id, pedido.Ano, pedido.Mes));
+            fechamento.LigarAoTitulo(titulo.Id);
+            Dados.Adicionar(titulo);
+            Dados.Adicionar(fechamento);
+            var guias = fechamento.Itens.Select(i => i.GuiaId).Distinct().Count();
+            Auditar("repasse.fechado", nameof(FechamentoDeRepasse), fechamento.Id,
+                $"Repasse de {nomeDoMes} de {profissional.Nome} fechado: {Moeda(fechamento.Total)} sobre {Plural.Contagem(guias, "guia", "guias")}");
+            Auditar("titulo.lancado", nameof(Titulo), titulo.Id,
+                $"Conta a pagar lançada pelo fechamento do repasse: {titulo.Descricao}, {Moeda(titulo.ValorTotal)}, vencimento em {titulo.Parcelas[0].Vencimento:dd/MM/yyyy}");
+            try
+            {
+                await Dados.SalvarAsync(ct).ConfigureAwait(false);
+            }
+            catch (Exception e) when (e is RegistroRepetidoException or GravacaoConcorrenteException)
+            {
+                // Outro envio da mesma competência gravou primeiro (duplo clique, duas pessoas): nada deste entrou.
+                Dados.Descartar();
+                await RecusarSeJaFechadoAsync(pedido.ProfissionalId, profissional.Nome, pedido.Ano, pedido.Mes, ct).ConfigureAwait(false);
+                throw;
+            }
+
+            return fechamento.Id;
+        }, ct);
+
+    protected override string FraseDeRepetido(string? indice) =>
+        indice?.Contains("Repasse", StringComparison.Ordinal) == true || indice?.Contains("ChaveDeOrigem", StringComparison.Ordinal) == true
+            ? "Este repasse já foi fechado (clique repetido, ou outra pessoa fechou agora). Recarregue a tela e confira."
+            : base.FraseDeRepetido(indice);
+
+    // ───────────── Peças ─────────────
+
+    /// <summary>Um fechamento por profissional e competência: o segundo é recusado com quem fechou e quando.</summary>
+    private async Task RecusarSeJaFechadoAsync(Guid profissionalId, string nome, int ano, int mes, CancellationToken ct)
+    {
+        var jaFechado = await Dados.PrimeiroAsync(Dados.Ler<FechamentoDeRepasse>().Where(f => f.ProfissionalId == profissionalId && f.Ano == ano && f.Mes == mes)
+            .Select(f => new { f.FechadoEm, f.FechadoPorNome }), ct).ConfigureAwait(false);
+        if (jaFechado is not null)
+        {
+            throw new RegraVioladaException(
+                $"O repasse de {GuardiaoDoPeriodo.NomeDoMes(ano, mes).ToLower(PtBr)} de {nome} já foi fechado por {jaFechado.FechadoPorNome} em {DiaEmBrasilia.De(jaFechado.FechadoEm):dd/MM/yyyy}. A conta a pagar está em Contas a pagar.", "mes");
+        }
+    }
+
+    private static (string Conselho, string Numero, string Uf) Registro(ProfissionalDaClinica p) => (p.Conselho, p.NumeroNoConselho, p.UfDoConselho);
+
+    private static (string Conselho, string Numero, string Uf) Registro(Guia g) => (g.Conselho, g.NumeroNoConselho, g.UfDoConselho);
+
+    /// <summary>As guias já baixadas até o fim da competência que ainda não entraram em fechamento nenhum (de um profissional, ou de todos).</summary>
+    private Task<List<Guia>> GuiasPendentesAsync(DateOnly fim, ProfissionalDaClinica? profissional, CancellationToken ct)
+    {
+        var repassadas = Dados.Ler<ItemDoFechamentoDeRepasse>();
+        var consulta = Dados.Ler<Guia>().Where(g => Faturadas.Contains(g.Situacao) && g.BaixadaEm <= fim && !repassadas.Any(i => i.GuiaId == g.Id));
+        if (profissional is not null)
+        {
+            var (conselho, numero, uf) = Registro(profissional);
+            consulta = consulta.Where(g => g.Conselho == conselho && g.NumeroNoConselho == numero && g.UfDoConselho == uf);
+        }
+
+        return Dados.ListarAsync(consulta, ct);
+    }
+
+    private async Task<Dictionary<Guid, string>> NomesDosConveniosAsync(CancellationToken ct) =>
+        (await Dados.ListarAsync(
+            from convenio in Dados.Ler<ConvenioDeFaturamento>()
+            join contraparte in Dados.Ler<Contraparte>() on convenio.ContraparteId equals contraparte.Id
+            select new { convenio.Id, contraparte.Nome }, ct).ConfigureAwait(false)).ToDictionary(c => c.Id, c => c.Nome);
+
+    private Task<Guid?> CategoriaDeRepassesAsync(CancellationToken ct) =>
+        Dados.PrimeiroAsync(Dados.Ler<Categoria>().Where(c => c.Papel == PapelDaCategoria.Repasses && c.Ativa && c.AceitaLancamento).Select(c => (Guid?)c.Id), ct);
+
+    private static string Alcance(RegraDeRepasse r, IReadOnlyDictionary<Guid, string> convenios)
+    {
+        var procedimento = r.CodigoDoProcedimento is null ? null : r.DescricaoDoProcedimento ?? r.CodigoDoProcedimento;
+        var convenio = r.ConvenioId is { } id ? convenios.GetValueOrDefault(id, "Convênio") : null;
+        return (procedimento, convenio) switch
+        {
+            (null, null) => "Todos os atendimentos",
+            (not null, null) => procedimento,
+            (null, not null) => convenio,
+            _ => $"{procedimento} · {convenio}",
+        };
+    }
+
+    private static string RegraEmFrase(IEnumerable<RegraDeRepasse> regras, IReadOnlyDictionary<Guid, string> convenios, DateOnly fim, int ano, int mes)
+    {
+        var vigentes = regras.Where(r => r.VigenteEm(fim)).OrderBy(r => r.Especificidade).ThenBy(r => r.VigenteDe).ToList();
+        if (vigentes.Count == 0)
+        {
+            return $"Sem regra de repasse vigente no fim de {GuardiaoDoPeriodo.NomeDoMes(ano, mes).ToLower(PtBr)}.";
+        }
+
+        var frases = vigentes.Select(r => r.Especificidade == 0 ? r.EmFrase() : $"{Alcance(r, convenios)}: {r.EmFrase()}");
+        return vigentes.Count == 1
+            ? $"Regra vigente desde {vigentes[0].VigenteDe:dd/MM/yyyy}: {frases.First()}."
+            : $"Regras vigentes: {string.Join("; ", frases)}.";
+    }
+
+    private static List<OrigemDoRepasse> Origens(IEnumerable<LinhaDeRepasse> linhas, IReadOnlyDictionary<Guid, string> convenios) =>
+        linhas.GroupBy(l => (l.CodigoDoProcedimento, l.ConvenioId, l.RegraId, l.Base, l.TipoDaRegra, l.ValorDaRegra))
+            .Select(g =>
+            {
+                var descricao = g.Select(l => l.DescricaoDoProcedimento).FirstOrDefault(d => !string.IsNullOrWhiteSpace(d)) ?? g.Key.CodigoDoProcedimento;
+                var guias = g.Select(l => l.GuiaId).Distinct().Count();
+                return new OrigemDoRepasse(descricao, $"{convenios.GetValueOrDefault(g.Key.ConvenioId, "Convênio")} · {Plural.Contagem(guias, "guia", "guias")}",
+                    g.Key.Base, g.Sum(l => l.ValorBase), RegraDeRepasse.ValorEmTexto(g.Key.TipoDaRegra, g.Key.ValorDaRegra), g.Sum(l => l.Valor), guias);
+            })
+            .OrderByDescending(o => o.Valor).ThenBy(o => o.Origem, StringComparer.Create(PtBr, ignoreCase: true)).ToList();
+
+    private static List<ForaDoRepasse> DeFora(IReadOnlyList<GuiaForaDoRepasse> deFora) =>
+        deFora.GroupBy(g => g.Motivo).OrderBy(g => g.Key).Select(g =>
+        {
+            var n = g.Count();
+            var valor = g.Sum(x => x.ValorDaGuia);
+            var guias = Plural.Contagem(n, "guia", "guias");
+            var frase = g.Key switch
+            {
+                MotivoDeFicarDeFora.SemRegra =>
+                    $"{guias} ({Moeda(valor)}) sem regra de repasse para {string.Join(", ", g.Select(x => x.ProcedimentoSemRegra).Where(p => p is not null).Distinct().Take(3))}. " +
+                    $"Cadastre a regra em Regras de repasse para {Plural.Palavra(n, "ela entrar", "elas entrarem")}.",
+                MotivoDeFicarDeFora.AguardandoPagamento =>
+                    $"{Moeda(valor)} em {guias} ainda não {Plural.Palavra(n, "foi pago", "foram pagos")} pelo convênio. {Plural.Palavra(n, "Entra", "Entram")} no repasse do mês em que o convênio pagar.",
+                _ => $"{Moeda(valor)} em {guias} com glosa em recurso. {Plural.Palavra(n, "Entra", "Entram")} no repasse quando o recurso terminar.",
+            };
+            return new ForaDoRepasse(g.Key, n, valor, frase);
+        }).ToList();
+}

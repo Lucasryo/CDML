@@ -1,0 +1,133 @@
+# Financeiro · repasses aos profissionais
+
+Data: 13/11/2026 · Decisão do dono (item 8 de `docs/contexto-da-cliente.md`) · Frente: motor financeiro e telas
+
+Onde mora: `src/CDML.Dominio/Financeiro/RegraDeRepasse.cs` (regra e `MotorDeRepasse`),
+`src/CDML.Dominio/Financeiro/FechamentoDeRepasse.cs`, `src/CDML.Aplicacao/Financeiro/Servicos/ServicoDeRepasses.cs`,
+`src/CDML.Infraestrutura/Persistencia/Financeiro/MapeamentoDosRepasses.cs` (migração `Etapa3Repasses`),
+`src/CDML.Web/Telas/Financeiro/Repasses.razor`.
+
+Testes: `tests/CDML.Testes/Financeiro/Dominio/RepasseTests.cs`, `tests/CDML.Testes/Financeiro/Banco/RepassesTests.cs`,
+`tests/CDML.Testes/Telas/RepassesTelaTests.cs`, `tests/CDML.Testes/Telas/RepassesSobreOMotorTests.cs`.
+
+## O que foi decidido pelo dono
+
+"Regra por profissional, procedimento e convênio, em percentual ou valor fixo, sobre o faturado ou sobre o
+recebido, com vigência. O fechamento do repasse mostra de onde veio cada valor e gera a conta a pagar."
+
+## As regras, como ficaram
+
+1. **A base desta entrega são as guias de convênio.** Atendimento particular ainda não está ligado a
+   profissional no sistema; quando estiver, entra como outra origem no mesmo motor.
+2. **O profissional é o do cadastro de profissionais da clínica.** As guias dele são as que levam o mesmo
+   registro no conselho (sigla, número e UF), que é o que a guia copia no atendimento. Guia de executante
+   fora do cadastro não entra em repasse nenhum, e a tela conta quantas são.
+3. **Regra de repasse**: profissional (obrigatório), convênio e procedimento (opcionais), percentual ou valor
+   fixo, sobre o faturado ou sobre o recebido, vigente a partir de uma data. Regra não se altera nem se apaga:
+   encerra-se com o último dia em que vale e cadastra-se a nova. Duas regras do mesmo alcance não valem no
+   mesmo dia: a inclusão é recusada com a frase que diz qual encerrar.
+4. **Escolha da regra**: a vigente na **data do atendimento** e a **mais específica**: procedimento e convênio,
+   depois só procedimento, depois só convênio, depois a geral do profissional.
+5. **Sem regra, nunca um palpite**: a guia aparece como "sem regra" e não entra no total.
+6. **A guia entra inteira ou fica de fora.** Um procedimento sem regra, ou à espera do pagamento, segura a guia
+   toda. É o que garante que uma guia nunca aparece em dois fechamentos.
+7. **Sobre o faturado**, a base é o valor do procedimento na guia baixada no portal (a glosa não muda a base).
+   **Sobre o recebido**, a guia só entra depois do retorno da operadora:
+   - paga inteira: a base é o valor do procedimento;
+   - glosa em recurso: fica de fora até o recurso terminar;
+   - glosa dada como perda: a base é o que o convênio pagou, repartido entre os procedimentos da guia na
+     proporção do valor de cada um (centavo para baixo, sobra no primeiro, como nas parcelas).
+8. **Valor fixo é por procedimento realizado** (vezes a quantidade na guia). Sobre o recebido, só é devido se o
+   procedimento recebeu alguma coisa.
+9. **Arredondamento**: o de `financeiro-arredondamento.md`. Percentual calculado procedimento a procedimento,
+   com arredondamento comercial em duas casas; o total é a soma das linhas (pode diferir em centavos do
+   percentual aplicado sobre a soma das bases, e é a soma das linhas que vale).
+10. **Competência**: o repasse de um mês leva tudo o que ficou devido **até o último dia dele** e ainda não
+    entrou em fechamento nenhum (guia baixada até lá, sobre o faturado; paga até lá, sobre o recebido). O que
+    chega atrasado entra no próximo fechamento, nunca se perde.
+11. **Fechar**: um fechamento por profissional e competência, só de mês terminado e com valor maior que zero.
+    Grava as linhas (guia, procedimento, base, regra aplicada e valor, congelados) e cria a conta a pagar do
+    profissional **no mesmo salvamento**, com a trilha de quem fez login. O segundo envio é recusado na
+    aplicação e, se dois chegarem juntos, pelo banco (três índices únicos: fechamento por profissional e mês,
+    procedimento da guia uma vez só, chave de origem do título).
+12. **A conta a pagar**: origem "Repasse", credor = o cadastro (contraparte) ligado ao profissional, categoria =
+    a do plano de contas com o papel "Repasses" (o plano inicial já traz em 5.01), vencimento informado no
+    fechamento e levado ao próximo dia útil, competência = a do repasse (ou o mês de hoje, se aquela já foi
+    fechada no financeiro, como no recebível do convênio). A alçada de aprovação vale como em qualquer conta.
+13. **O que o sistema não sabe, pergunta**: profissional sem cadastro para pagamento, ou plano de contas sem a
+    categoria de repasses, fazem a tela pedir "quem recebe" e "categoria" em branco. Quem recebe fica ligado ao
+    profissional para as próximas vezes, no mesmo salvamento.
+14. **Permissões**: ver = `Financeiro.Ver`; regras = `Financeiro.ConfigurarRepasses`; fechar =
+    `Financeiro.FecharRepasses`. As duas novas nascem só no perfil Gestor e chegam às instalações pelo
+    mecanismo de permissões novas (`acesso preparar` / partida da aplicação).
+
+## Opções consideradas, nas quatro lentes
+
+### Quando a guia tem mais de um procedimento
+
+| Opção | 🧑‍💻 UX | 🛠️ DX | 🤝 CX | 🎨 UI |
+|---|---|---|---|---|
+| **Regra por procedimento, guia entra inteira ou fica de fora** ✅ | Uma frase explica: "a guia entra inteira"; o que ficou de fora aparece com o motivo | Um índice único por procedimento da guia garante no banco que nada se repassa duas vezes | A profissional nunca recebe duas vezes pela mesma guia nem pela metade sem saber | Uma linha por origem (procedimento e convênio), aviso do que ficou de fora |
+| Uma regra por guia | Mais simples de ler | A regra "por procedimento" do dono não caberia | Guia com consulta e exame pagaria tudo por uma regra só | — |
+| Cada procedimento entra quando puder | Mais dinheiro mais cedo | A mesma guia apareceria em dois fechamentos | Difícil de conferir com o extrato do profissional | Linhas da mesma guia em meses diferentes |
+
+### Glosa em recurso, com regra sobre o recebido
+
+| Opção | 🧑‍💻 UX | 🛠️ DX | 🤝 CX | 🎨 UI |
+|---|---|---|---|---|
+| **Esperar o recurso terminar** ✅ | A tela diz "com glosa em recurso: entra quando o recurso terminar" | A guia continua entrando uma vez só | Nada do que o recurso recuperar se perde para a profissional | Aviso de informação no detalhe |
+| Repassar já o que foi pago | Dinheiro mais cedo | Pediria um complemento de repasse quando o recurso vencesse (não existe) | O que o recurso recuperasse ficaria sem repasse | — |
+
+### Competência e momento de fechar
+
+| Opção | 🧑‍💻 UX | 🛠️ DX | 🤝 CX | 🎨 UI |
+|---|---|---|---|---|
+| **Só mês terminado; leva o que ficou devido até o fim dele** ✅ | "Fechado" quer dizer o mês inteiro; o atrasado entra no próximo sem ninguém lembrar | Uma data de corte, um fechamento por mês | Bate com a rotina de fim de mês da clínica | A tela abre no mês que acabou de terminar |
+| Fechar a qualquer dia | Flexível | Dois fechamentos no mesmo mês, ou atendimento do mês de fora de um mês "fechado" | Quem paga repasse no dia 25 teria de esperar o dia 1º | — |
+
+## As quatro lentes da entrega
+
+- 🧑‍💻 **UX** — Uma porta: `/repasses`, com duas visões (competência e regras). A competência abre no mês que já dá
+  para fechar. Um botão principal por vista ("Fechar e gerar conta a pagar"; na outra, "Nova regra"), que fica
+  ocupado enquanto roda. Fechar pede confirmação, porque não tem volta nesta entrega. Erro em frase junto do
+  campo (vencimento, quem recebe, categoria, campos da regra). Carregando, vazio e falha com caras diferentes.
+  A tela diz a verdade: "Fechado" não é "pago" (o aviso diz que a conta segue em Contas a pagar), e mês que não
+  terminou mostra por que não fecha em vez de oferecer o botão.
+- 🛠️ **DX** — A regra mora no domínio (`MotorDeRepasse`, `RegraDeRepasse`, `FechamentoDeRepasse`), com teste sem
+  banco; o serviço junta dados, monta as frases e grava; a tela só desenha. Nenhum nome de operadora no código.
+  Dinheiro em `decimal`. Migração nova e só aditiva (três tabelas). Permissões declaradas com `[Permissao]`.
+- 🤝 **CX** — Nada publica sozinho. Não remove capacidade de ninguém (a tela era "em construção"). Sem serviço
+  pago nem terceiro. Dado novo: regras e linhas de repasse (finalidade: calcular e provar o pagamento ao
+  profissional); as linhas guardam o número da guia, não o nome do paciente. Nenhum envio a terceiro.
+- 🎨 **UI** — Design system v6: faixa de indicadores, lista de profissionais com selo, detalhe com tabela "de onde
+  veio", avisos e pé com a ação. Sem quadro de colunas. CSS só com tokens (`repasses.css`); abaixo de 1280 px a
+  lista vai para cima do detalhe; na lista de regras, a ação "Encerrar" cabe em 1024 px sem rolar.
+
+## O que ficou de fora (pendências)
+
+- **Estorno do fechamento.** Não foi feito pela metade: hoje o fechamento não se desfaz. Cancelar a conta a
+  pagar em Contas a pagar NÃO libera as guias para outro fechamento, e a tela continua mostrando "Fechado". O
+  estorno (com motivo, cancelando a conta e liberando as guias) é a próxima peça, antes de a clínica usar.
+- **Atendimento particular** como origem do repasse (depende de o particular ter profissional).
+- **Extrato do profissional** (PDF, guia a guia). As linhas guia a guia estão gravadas; a tela mostra agrupado
+  por procedimento, convênio e regra.
+- **Recurso de glosa.** Com regra sobre o recebido, a guia glosada espera o recurso terminar; hoje o recurso só
+  termina como perda (o fluxo de recurso é da fase 2 do faturamento). Até lá, o que o convênio pagou dessa
+  guia não é repassado.
+- **Aviso** de repasse a fechar no painel e na contagem do menu (regra de UX 6): não entrou.
+- **Ligar o profissional ao cadastro para pagamento** continua sem campo na tela de Profissionais; a ligação
+  acontece no primeiro fechamento.
+- **Papel "Repasses" em plano de contas que já existia**: instalação criada antes desta entrega tem a conta 5.01
+  sem o papel; a tela pede a categoria a cada fechamento até existir um jeito de marcar o papel.
+- Se o registro no conselho de um profissional for alterado no cadastro, as guias antigas (com o registro
+  antigo) deixam de ser reconhecidas como dele.
+
+## O que não foi verificado
+
+- A tela foi vista em 1366 e 1024 px a partir do HTML que o teste de tela gera, com o CSS do sistema, **fora
+  da moldura real e sem interação** (sem navegador ligado ao servidor): foco, hover, leitor de tela e a
+  animação de entrada não foram conferidos à mão.
+- Volume: o resumo da competência lê todas as guias baixadas ainda não repassadas e calcula em memória. Não foi
+  medido com milhares de guias.
+- A migração foi conferida pelo teste que sobe as migrações num banco vazio e pelo teste de diferença de
+  modelo; não foi aplicada sobre uma cópia de banco com dados.

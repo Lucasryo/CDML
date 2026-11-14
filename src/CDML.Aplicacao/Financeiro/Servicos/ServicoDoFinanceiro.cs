@@ -42,6 +42,8 @@ public abstract class ServicoDoFinanceiro(IDadosDoFinanceiro dados, IUsuarioAtua
         PermissoesDoFinanceiro.Conciliar => "Você não tem permissão para importar extrato e conciliar. Peça ao gestor para liberar.",
         PermissoesDoFinanceiro.Configurar => "Só o gestor muda a configuração do financeiro.",
         PermissoesDoFinanceiro.Exportar => "Você não tem permissão para exportar. Peça ao gestor para liberar.",
+        PermissoesDoFinanceiro.ConfigurarRepasses => "Só a gestora cadastra e encerra regras de repasse.",
+        PermissoesDoFinanceiro.FecharRepasses => "Só a gestora fecha o repasse e gera a conta a pagar.",
         PermissoesDoFinanceiro.EditarCadastros => "Você não tem permissão para alterar cadastros. Peça ao gestor para liberar.",
         Faturamento.PermissoesDoFaturamento.Ver => "Você não tem acesso ao faturamento. Peça ao gestor para liberar.",
         Faturamento.PermissoesDoFaturamento.Lancar => "Você não tem permissão para lançar guias. Peça ao gestor para liberar.",

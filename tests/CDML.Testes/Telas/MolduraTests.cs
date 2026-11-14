@@ -71,7 +71,10 @@ public class MolduraTests : ContextoDasTelas
     public void Itens_em_construcao_levam_a_pagina_honesta()
     {
         MenuDoSistema.Todos.Where(i => i.EmConstrucao).Select(i => i.Href)
-            .Should().BeEquivalentTo("repasses", "configuracao/inicial");
+            .Should().Equal("configuracao/inicial");
+        MenuDoSistema.Do("repasses").Should().BeEquivalentTo(new { Rotulo = "Repasses", EmConstrucao = false }, "Repasses deixou de ser promessa: tem tela própria");
+        typeof(CDML.Web.Telas.Financeiro.Repasses).GetCustomAttributes(typeof(Microsoft.AspNetCore.Components.RouteAttribute), false)
+            .Cast<Microsoft.AspNetCore.Components.RouteAttribute>().Select(r => r.Template).Should().Equal("/repasses");
         var tela = RenderComponent<EmConstrucao>();
         tela.Find(".vazio h2").TextContent.Should().Be("Em construção");
     }

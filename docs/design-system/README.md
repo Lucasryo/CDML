@@ -94,11 +94,12 @@ estava; alcançável pelo teclado. Ação sem volta nunca fica em pop-out: essa 
 | Financeiro · Caixa do dia | `/caixa` | `Financeiro/TelaDoCaixa.razor` |
 | Financeiro · Previsão de caixa | `/previsao` | `Financeiro/Previsao.razor` |
 | Financeiro · Fluxo e resultado | `/fluxo` | `Financeiro/FluxoEResultado.razor` |
+| Financeiro · Repasses | `/repasses` | `Financeiro/Repasses.razor` (competência e regras; arranjo em `wwwroot/css/repasses.css`; decisão em `docs/decisoes/financeiro-repasses.md`) |
 | Financeiro · Fechamento do mês | `/fechamento` | `Financeiro/TelaDoFechamento.razor` |
 | Cobrança · Régua de cobrança | `/cobranca` | `Financeiro/Cobranca.razor` |
 | Configuração · Cadastros | `/configuracao/cadastros` | `Configuracao/Cadastros.razor` |
 | Configuração · Integrações | `/configuracao/integracoes` | `Configuracao/Integracoes.razor` |
-| Repasses, Guias, Lotes e glosas, Primeira configuração, Convênios e preços, Usuários e acessos | vários | `Moldura/EmConstrucao.razor` (diz o que vem e em que etapa) |
+| Guias, Lotes e glosas, Primeira configuração, Convênios e preços, Usuários e acessos | vários | `Moldura/EmConstrucao.razor` (diz o que vem e em que etapa) |
 
 ## Prévia com dados fictícios
 

@@ -1,0 +1,35 @@
+/* CDML · tela Repasses. Só arranjo da tela sobre os componentes do design system (cartão, tabela, selo, aviso, campo):
+   lista de profissionais à esquerda, detalhe à direita, e o pé com a ação principal. Só var(--…) dos tokens. */
+
+.repasses__colunas { display: grid; grid-template-columns: var(--larg-320) minmax(0, 1fr); gap: var(--esp-24); align-items: start; }
+
+/* Lista de profissionais: uma linha por pessoa, com o valor e o selo no fim. A escolhida leva o fundo de seleção. */
+.repasses__lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.repasses__lista li + li { border-top: var(--traco-1) solid var(--cor-fio); }
+.repasses__pessoa { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--esp-16); width: 100%; min-height: var(--alt-64); padding: var(--esp-8) var(--esp-16); border: 0; background: transparent; color: var(--cor-texto); font: var(--tipo-corpo); text-align: left; cursor: pointer; transition: background-color var(--mov-rapido) var(--curva-padrao); }
+.repasses__pessoa:hover { background: var(--cor-hover); }
+.repasses__pessoa:focus-visible { outline: var(--traco-2) solid var(--cor-foco); outline-offset: calc(var(--traco-2) * -1); }
+.repasses__pessoa[aria-current="true"] { background: var(--cor-acao-suave); box-shadow: inset var(--traco-2) 0 0 var(--cor-acao); }
+.repasses__nome { display: flex; flex-direction: column; min-width: 0; }
+.repasses__nome > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.repasses__fim { display: flex; flex-direction: column; align-items: flex-end; gap: var(--esp-4); font-variant-numeric: var(--numeros); white-space: nowrap; }
+
+/* Detalhe: o cartão não tem respiro próprio para a tabela ir de borda a borda; os blocos de texto levam o respiro. */
+.repasses__bloco { display: flex; flex-direction: column; gap: var(--esp-16); padding: var(--esp-24); }
+.repasses__detalhe .tabela-rolagem { border-top: var(--traco-1) solid var(--cor-borda); border-bottom: var(--traco-1) solid var(--cor-borda); }
+.repasses__detalhe .tabela th:first-child, .repasses__detalhe .tabela td:first-child { padding-left: var(--esp-24); }
+.repasses__detalhe .tabela th:last-child, .repasses__detalhe .tabela td:last-child { padding-right: var(--esp-24); }
+.repasses__detalhe .tabela .num { font-variant-numeric: var(--numeros); }
+.repasses__base { align-items: flex-end; max-width: none; }
+
+/* Lista de regras: a frase da regra quebra em vez de cortar ("faturado" e "recebido" não podem sumir na reticência). */
+.celula.repasses__regra > span { white-space: normal; overflow: visible; }
+
+/* Pé: o que falta para fechar (vencimento e, só quando o sistema não sabe, quem recebe e a categoria) e a ação principal. */
+.repasses__pe { display: flex; align-items: flex-start; gap: var(--esp-16); flex-wrap: wrap; }
+.repasses__pe .campo { flex: 1; min-width: var(--larg-200); max-width: var(--larg-280); }
+.repasses__pe .botao { margin-left: auto; margin-top: var(--esp-24); }
+
+@media (max-width: 1279px) {
+  .repasses__colunas { grid-template-columns: minmax(0, 1fr); }
+}
