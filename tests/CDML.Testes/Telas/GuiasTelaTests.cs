@@ -22,12 +22,12 @@ public class GuiasTelaTests : ContextoDasTelas
     private IRenderedComponent<Guias> Abrir()
     {
         var t = RenderComponent<Guias>();
-        Esperar(t, () => t.FindAll("li[data-guia]").Count > 0 && t.FindAll("[data-chip]").Count > 0 && t.FindAll("[data-com-pendencia]").Count == 1);
+        Esperar(t, () => t.FindAll("li[data-guia]").Count > 0 && t.FindAll("[data-total]").Count > 0 && t.FindAll("[data-com-pendencia]").Count == 1);
         return t;
     }
 
     private static AngleSharp.Dom.IElement LinhaDa(IRenderedFragment t, long numero) =>
-        t.FindAll("li[data-guia]").Single(l => l.QuerySelector(".linha-guia__convenio")!.TextContent.StartsWith($"Nº {numero} ", StringComparison.Ordinal));
+        t.FindAll("li[data-guia]").Single(l => l.GetAttribute("data-guia-numero") == numero.ToString(System.Globalization.CultureInfo.InvariantCulture));
 
     private string UltimaNotificacao() => Services.GetRequiredService<Notificacoes>().Itens[^1].Texto;
 
@@ -36,24 +36,31 @@ public class GuiasTelaTests : ContextoDasTelas
     {
         var t = Abrir();
 
-        var chips = t.FindAll("[data-chip]");
-        chips.Select(c => c.QuerySelector(".chip-resumo__cab span")!.TextContent).Should().Equal("Rascunho", "Pronta para baixar", "Baixada · aguardando pagamento", "Paga");
-        chips.Select(c => c.QuerySelector(".chip-resumo__conta")!.TextContent).Should().Equal("6", "5", "5", "2");
-        t.Find("[data-chip=pronta] [data-chip-total]").TextContent.Should().Contain("443,94", "a soma das 5 prontas de dados-f1.md");
+        // Os quatro números do ciclo no topo (contagem em destaque, valor no apoio) e as abas de situação com a contagem
+        var numeros = t.FindAll("[data-total]");
+        numeros.Select(c => c.QuerySelector(".indicador__rotulo")!.TextContent).Should().Equal("Rascunho", "Pronta para baixar", "Baixada · aguardando pagamento", "Paga");
+        numeros.Select(c => c.QuerySelector("[data-total-conta]")!.TextContent).Should().Equal("6", "5", "5", "2");
+        t.Find("[data-total=pronta] [data-total-valor]").TextContent.Should().Contain("443,94", "a soma das 5 prontas de dados-f1.md");
+        t.FindAll(".segmentado--abas [role=tab]").Select(a => a.TextContent.Replace("\u00a0", "", StringComparison.Ordinal)).Should().Equal("Rascunhos6", "Prontas para baixar5", "Baixadas5", "Pagas2", "Todas18");
+        t.Find("#aba-todas").GetAttribute("aria-selected").Should().Be("true");
+        t.FindAll(".chip-resumo, .linha-guia__detalhe").Should().BeEmpty("a lista é tabela com fio e o detalhe fica no painel ao lado");
         t.Find("[data-com-pendencia]").TextContent.Should().Be("3 com pendência");
 
         t.FindAll("li[data-guia]").Should().HaveCount(18);
         LinhaDa(t, 153).GetAttribute("data-acao").Should().Be("Baixar");
         LinhaDa(t, 158).GetAttribute("data-acao").Should().Be("Resolver");
         LinhaDa(t, 158).QuerySelector("[data-pendencia]")!.TextContent.Should().StartWith("A carteirinha venceu em");
-        LinhaDa(t, 161).QuerySelector("[data-acao=marcar-pronta]").Should().NotBeNull("rascunho sem pendência pede o clique explícito");
-        LinhaDa(t, 146).QuerySelector(".chip[data-situacao=baixada]")!.TextContent.Should().StartWith("a receber · vence");
+        LinhaDa(t, 161).QuerySelector(".titulo__nome")!.Click();
+        Esperar(t, () => t.FindAll("[data-detalhe] [data-acao-trilha=pronta]").Count == 1);   // rascunho sem pendência pede o clique explícito, na trilha do detalhe
+        t.FindAll(".botao--principal").Should().HaveCount(2, "a principal da tela (Nova guia) e a da etapa que pede a pessoa");
+        LinhaDa(t, 146).QuerySelector(".chip[data-situacao=baixada]")!.TextContent.Should().Be("Baixada");
+        LinhaDa(t, 146).QuerySelector("[data-vence]")!.TextContent.Should().StartWith("a receber · vence");
         LinhaDa(t, 141).QuerySelector(".chip[data-situacao=paga]").Should().NotBeNull();
         LinhaDa(t, 155).QuerySelector("[data-chip-prazo]")!.GetAttribute("data-prazo").Should().Be("longe");
         LinhaDa(t, 155).QuerySelector("[data-chip-prazo]")!.TextContent.Should().Be("há 4 dias sem baixa");
 
         // Filtro por situação (o chip) e vista por convênio
-        t.Find("[data-chip=pronta]").Click();
+        t.Find("#aba-pronta").Click();
         Esperar(t, () => t.FindAll("li[data-guia]").Count == 5);
         t.Find("#aba-convenio").Click();
         Esperar(t, () => t.FindAll("[data-grupo]").Count == 3);
@@ -64,7 +71,7 @@ public class GuiasTelaTests : ContextoDasTelas
     public void Baixar_uma_cola_o_numero_Enter_marca_e_avisa_o_recebivel_sem_desfazer()
     {
         var t = Abrir();
-        LinhaDa(t, 153).QuerySelector("[data-acao=baixar]")!.Click();
+        LinhaDa(t, 153).QuerySelector(".titulo__nome")!.Click();   // a guia pronta abre o detalhe já com o campo do número
         Esperar(t, () => t.FindAll("[data-campo-baixa] input").Count == 1);
         t.Find("[data-campo-baixa] input").Input("");
         Esperar(t, () => t.Find("[data-campo-baixa]").GetAttribute("data-estado") == "normal");

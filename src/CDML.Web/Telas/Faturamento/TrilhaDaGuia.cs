@@ -13,7 +13,8 @@ public static class TrilhaDaGuia
 {
     public const string PrecisaDeVoce = "Precisa de você";
 
-    public static EstadoTrilha Montar(DetalheDaGuia g, DateOnly? venceEm)
+    /// <param name="baixaNoPe">O campo do número e o botão de baixar já estão no pé do painel: a etapa só diz que precisa da pessoa, sem repetir o botão.</param>
+    public static EstadoTrilha Montar(DetalheDaGuia g, DateOnly? venceEm, bool baixaNoPe = false)
     {
         ArgumentNullException.ThrowIfNull(g);
         var s = g.Situacao;
@@ -34,7 +35,7 @@ public static class TrilhaDaGuia
 
         EtapaDaTrilha baixada;
         if (s == SituacaoDaGuia.Pronta)
-            baixada = new("baixada", "Baixada · aguardando pagamento", EstadoDaEtapa.Espera, "cole o número do portal", PrecisaDeVoce, new AcaoDaEtapa("baixar", "Baixar"));
+            baixada = new("baixada", "Baixada · aguardando pagamento", EstadoDaEtapa.Espera, "cole o número do portal", PrecisaDeVoce, baixaNoPe ? null : new AcaoDaEtapa("baixar", "Baixar"));
         else if (depoisDaBaixa)
             baixada = new("baixada", "Baixada · aguardando pagamento", EstadoDaEtapa.Feita,
                 s == SituacaoDaGuia.Baixada && venceEm is { } v ? $"{g.NumeroNoPortal} · a receber · vence {v:dd/MM}" : $"{g.NumeroNoPortal} · baixada em {g.BaixadaEm:dd/MM}");

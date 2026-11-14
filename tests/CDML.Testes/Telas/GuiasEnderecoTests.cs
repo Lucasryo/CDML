@@ -22,7 +22,7 @@ public class GuiasEnderecoTests : ContextoDasTelas
     {
         Services.GetRequiredService<NavigationManager>().NavigateTo($"faturamento/guias{consulta}");
         var t = RenderComponent<Guias>();
-        Esperar(t, () => t.FindAll("[data-chip]").Count > 0 && (t.FindAll("li[data-guia]").Count > 0 || t.FindAll(".vazio").Count > 0));
+        Esperar(t, () => t.FindAll("[data-total]").Count > 0 && (t.FindAll("li[data-guia]").Count > 0 || t.FindAll(".vazio").Count > 0));
         return t;
     }
 
@@ -38,7 +38,7 @@ public class GuiasEnderecoTests : ContextoDasTelas
         var t = Abrir($"?situacao={situacao}");
         Esperar(t, () => t.FindAll("li[data-guia]").Count == linhas);
         Situacoes(t).Should().Equal(situacao);
-        t.Find($"[data-chip={situacao}]").GetAttribute("aria-pressed").Should().Be("true");
+        t.Find($"#aba-{situacao}").GetAttribute("aria-selected").Should().Be("true");
     }
 
     [Fact]
@@ -115,7 +115,7 @@ public class GuiasEnderecoTests : ContextoDasTelas
     {
         var t = Abrir("");
         Esperar(t, () => t.FindAll("li[data-guia]").Count == 18);
-        t.Find("[data-chip=pronta]").Click();
+        t.Find("#aba-pronta").Click();
         Esperar(t, () => Nav.Uri.Contains("situacao=pronta", StringComparison.Ordinal));
         t.Find("#g-tipo").Change(nameof(TipoDeGuia.SpSadt));
         Esperar(t, () => Nav.Uri.Contains("tipo=SpSadt", StringComparison.Ordinal) && t.FindAll("li[data-guia]").Count == 4);
@@ -124,6 +124,6 @@ public class GuiasEnderecoTests : ContextoDasTelas
         // O voltar do navegador (endereço novo, de fora) reaplica o filtro
         Nav.NavigateTo("faturamento/guias?situacao=paga");
         Esperar(t, () => t.FindAll("li[data-guia]").Count == 2);
-        t.Find("[data-chip=paga]").GetAttribute("aria-pressed").Should().Be("true");
+        t.Find("#aba-paga").GetAttribute("aria-selected").Should().Be("true");
     }
 }

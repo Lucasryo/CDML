@@ -25,8 +25,24 @@ expansão da linha de "Hoje" (o botão leva à lista).
 **Telas no desenho novo até aqui:** Painel (`/`), Contas a receber (`/receber`), Contas a pagar (`/pagar`), Repasses
 (`/repasses`, nasceu no esqueleto novo) e, agora, o resto do financeiro: Conciliação (`/conciliacao`), Caixa do dia
 (`/caixa`), Fechamento do mês (`/fechamento`), Régua de cobrança (`/cobranca`), Contas recorrentes (`/recorrentes`),
-Previsão de caixa (`/previsao`) e Fluxo e resultado (`/fluxo`). Continuam na forma da v5: Guias e o resto do
-faturamento, os Cadastros, a Configuração, o Pacote do contador (`/fechamento/pacote`) e o tema escuro.
+Previsão de caixa (`/previsao`), Fluxo e resultado (`/fluxo`) e Guias (`/faturamento/guias`). Continuam na forma da
+v5: o resto do faturamento (Painel do faturamento, Lotes e glosas, Nova guia), os Cadastros, a Configuração, o Pacote do
+contador (`/fechamento/pacote`) e o tema escuro.
+
+### O protótipo é o gabarito (14/11/2026)
+
+O dono apontou que as telas entregues não batiam com o protótipo. A regra de trabalho passa a ser: **cada tela é
+refeita pelo protótipo e comparada com a captura dele, na mesma largura, antes de ser entregue.** O que mudou em todas
+as telas: saiu a barra global (clínica e busca no alto do painel do menu, usuário no pé); o título da tela é o topo do
+conteúdo, com fio; botões, filtros e selos em pílula; abas sublinhadas com contagem; selos em tinta leve.
+
+**Guias, refeita pelo protótipo:** quatro números no topo (contagem em destaque, valor no apoio), abas de situação com
+contagem, lista numa caixa só com fio entre as linhas e o painel de detalhe ao lado (dados da guia, Trilha e a ação
+principal no pé: o campo do número do portal e "Baixar guia"). De 1024 a 1151 px o painel flutua à direita quando há
+guia escolhida. Mudou de lugar: "Baixar", "Resolver" e "Marcar pronta" saíram da linha e ficam no painel (a etapa da
+Trilha que pede a pessoa, ou o pé); "Baixar em lote" ganhou botão no título. Nenhuma função saiu. Diferenças que
+ficaram, por falta do dado: a coluna do protótipo "Procedimento" mostra o tipo da guia (o procedimento aparece no
+painel), e o painel começa vazio (o protótipo já abre com a primeira guia).
 
 ### As demais telas do financeiro
 

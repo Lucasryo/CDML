@@ -36,6 +36,7 @@ kbd { display: inline-grid; place-items: center; min-width: var(--esp-24); heigh
 .num { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .direita { text-align: right; }
 .cor-erro { color: var(--cor-erro); }
+.cor-atencao { color: var(--cor-atencao-texto); }
 .cor-entrada { color: var(--cor-entrada); }
 .cor-saida { color: var(--cor-saida); }
 

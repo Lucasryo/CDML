@@ -320,13 +320,13 @@
   /* Chip de situação da guia: os 4 rótulos reais (Conferencia.cs). Fase 2 (glosa) não aparece. */
   --chip-guia-rascunho-fundo: var(--cor-avencer-fundo);   --chip-guia-rascunho-texto: var(--cor-avencer-texto);   /* "Rascunho": pedra */
   --chip-guia-pendencias-fundo: var(--cor-vencido-vivo);  --chip-guia-pendencias-texto: var(--cor-sobre-acao);    /* contagem "2" dentro do Rascunho: coral cheio + branco */
-  --chip-guia-pronta-fundo: var(--cor-hoje-vivo);         --chip-guia-pronta-texto: var(--cor-sobre-hoje);        /* "Pronta para baixar": sol cheio, pede ação */
-  --chip-guia-baixada-fundo: var(--cor-acao-suave);       --chip-guia-baixada-texto: var(--cor-acao-texto);       /* "Baixada · aguardando pagamento": gelo; o dinheiro ainda não entrou */
-  --chip-guia-paga-fundo: var(--cor-entrou-texto);        --chip-guia-paga-texto: var(--cor-sobre-acao);          /* "Paga": verde escuro cheio + branco (5,6:1) */
+  --chip-guia-pronta-fundo: var(--cor-acao-suave);        --chip-guia-pronta-texto: var(--cor-acao-texto);        /* "Pronta para baixar": lagoa clara (v6), é a próxima ação */
+  --chip-guia-baixada-fundo: var(--cor-atencao-fundo);    --chip-guia-baixada-texto: var(--cor-atencao-texto);    /* "Baixada · aguardando pagamento": âmbar suave; o dinheiro ainda não entrou */
+  --chip-guia-paga-fundo: var(--cor-sucesso-fundo);       --chip-guia-paga-texto: var(--cor-sucesso-texto);       /* "Paga": verde suave (v6: selo em tinta leve) */
 
   /* Chip de prazo de envio (LinhaDaGuia.PrazoDeEnvio / PrazoDeEnvioVencido), não dias desde o atendimento */
   --chip-prazo-longe-fundo: var(--cor-avencer-fundo);     --chip-prazo-longe-texto: var(--cor-avencer-texto);     /* falta muito: pedra */
-  --chip-prazo-perto-fundo: var(--cor-hoje-vivo);         --chip-prazo-perto-texto: var(--cor-sobre-hoje);        /* até 3 dias antes do prazo (padrão): sol */
+  --chip-prazo-perto-fundo: var(--cor-atencao-fundo);     --chip-prazo-perto-texto: var(--cor-atencao-texto);     /* até 3 dias antes do prazo (padrão): âmbar suave */
   --chip-prazo-vencido-fundo: var(--cor-vencido-fundo);   --chip-prazo-vencido-texto: var(--cor-vencido-texto);   /* PrazoDeEnvioVencido = true: coral */
   /* nomes anteriores (mesmo valor) */
   --chip-prazo-hoje-fundo: var(--chip-prazo-longe-fundo);       --chip-prazo-hoje-texto: var(--chip-prazo-longe-texto);
