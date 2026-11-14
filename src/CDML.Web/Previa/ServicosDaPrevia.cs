@@ -270,8 +270,34 @@ public sealed class ContasAReceberDaPrevia(BancoDaPrevia b, IGeradorDePix? pix =
 }
 
 /// <summary>Painel v5 da prévia: série e números derivados dos títulos fictícios do banco da prévia.</summary>
-public sealed class PainelVivoDaPrevia(BancoDaPrevia b) : IPainelVivo
+public sealed class PainelVivoDaPrevia(BancoDaPrevia b, BancoDasGuiasDaPrevia? guias = null) : IPainelVivo
 {
+    /// <summary>Os convênios com valor em aberto nos títulos fictícios; guias baixadas e prazo vêm do banco das guias da prévia, pelo nome.</summary>
+    public async Task<AReceberDeConvenios> PorConvenioAsync(CancellationToken ct = default)
+    {
+        await Espera.Curta(ct);
+        Dictionary<string, (int Guias, int Combinado)> doFaturamento = [];
+        if (guias is not null)
+        {
+            lock (guias.Trava)
+            {
+                doFaturamento = guias.Convenios.ToDictionary(c => c.Nome, c => (guias.Guias.Count(g => g.ConvenioId == c.Convenio.Id && g.Situacao == CDML.Dominio.Faturamento.SituacaoDaGuia.Baixada), c.Convenio.PrazoDePagamentoEmDias));
+            }
+        }
+        lock (b.Trava)
+        {
+            var abertos = b.Titulos.Where(t => t.Saldo > 0).ToList();
+            var fora = abertos.Where(t => t.Origem != OrigemDoTitulo.Convenio).ToList();
+            var convenios = abertos.Where(t => t.Origem == OrigemDoTitulo.Convenio).GroupBy(t => t.Devedor).Select(g =>
+            {
+                var vencidos = g.Where(t => t.Situacao == SituacaoDoTitulo.Vencido).ToList();
+                (int Guias, int Combinado)? fat = doFaturamento.TryGetValue(g.Key, out var x) ? x : null;
+                return new ConvenioAReceber(null, g.Key, g.Count(), g.Sum(t => t.Saldo), vencidos.Sum(t => t.Saldo), vencidos.Count == 0 ? null : vencidos.Min(t => t.Vencimento), fat?.Guias, fat?.Combinado);
+            }).OrderByDescending(c => c.AReceber).ToList();
+            return new(convenios, fora.Sum(t => t.Saldo), fora.Count);
+        }
+    }
+
     public async Task<PeriodoDoPainel> PeriodoAsync(AbaDoPainel aba, CancellationToken ct = default)
     {
         await Espera.Curta(ct);
@@ -311,24 +337,6 @@ public sealed class PainelVivoDaPrevia(BancoDaPrevia b) : IPainelVivo
         {
             var contas = b.ContasFinanceiras.Where(c => c.Ativa).Select(c => new SaldoDeConta(c.Id, c.Nome, c.SaldoInicial, b.Hoje.AddDays(-3))).ToList();
             return new(contas.Sum(c => c.Saldo), contas);
-        }
-    }
-
-    public async Task<IReadOnlyList<FatiaDaOrigem>> PorOrigemAsync(CancellationToken ct = default)
-    {
-        await Espera.Curta(ct);
-        lock (b.Trava)
-        {
-            var abertos = b.Titulos.Where(t => t.Saldo > 0).ToList();
-            var fatias = new List<FatiaDaOrigem>();
-            var part = abertos.Where(t => t.Origem == OrigemDoTitulo.Particular).ToList();
-            if (part.Count > 0) fatias.Add(new("Particular", TipoDaOrigem.Particular, part.Sum(t => t.Saldo), part.Any(t => t.Situacao == SituacaoDoTitulo.Vencido), null, part.Count));
-            fatias.AddRange(abertos.Where(t => t.Origem == OrigemDoTitulo.Convenio).GroupBy(t => t.Devedor)
-                .Select(g => new FatiaDaOrigem(g.Key, TipoDaOrigem.Convenio, g.Sum(t => t.Saldo), g.Any(t => t.Situacao == SituacaoDoTitulo.Vencido), null, g.Count())));
-            fatias = fatias.OrderByDescending(f => f.Valor).ToList();
-            var outras = abertos.Where(t => t.Origem is not OrigemDoTitulo.Particular and not OrigemDoTitulo.Convenio).ToList();
-            if (outras.Sum(t => t.Saldo) > 0) fatias.Add(new("Outras receitas", TipoDaOrigem.Outras, outras.Sum(t => t.Saldo), false, null, outras.Count));
-            return fatias;
         }
     }
 }

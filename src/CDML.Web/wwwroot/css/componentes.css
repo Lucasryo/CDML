@@ -946,6 +946,16 @@ select.filtro--lista { display: inline-block; width: var(--larg-320); max-width:
 .fila__n--erro { color: var(--cor-vencido-texto); }
 .fila__n--atencao { color: var(--cor-hoje-texto); }
 .fila__texto { display: flex; flex-direction: column; min-width: 0; }
+/* O cartão da fila acompanha a altura da coluna ao lado; o pé (uma frase, depois de um fio) fica no fundo. */
+.inicio > .cartao--fila { align-self: stretch; }
+.cartao__pe { margin: auto calc(-1 * var(--esp-24)) calc(-1 * var(--esp-24)); padding: var(--esp-16) var(--esp-24); border-top: var(--traco-1) solid var(--cor-fio); }
+/* Tabela "A receber por convênio": o vencido em cor de estado; iniciais junto do nome. */
+.texto-vencido { color: var(--cor-vencido-texto); }
+.pessoa--justa { gap: var(--esp-8); }
+/* Pop-out com dois assuntos (o período e o que vence hoje): um fio entre eles; a linha de tendência à esquerda. */
+.popout__fio { width: 100%; margin: var(--esp-8) 0; border: 0; border-top: var(--traco-1) solid var(--cor-fio); }
+.popout__tendencia { display: flex; flex-direction: column; align-items: flex-start; gap: var(--esp-4); padding: var(--esp-8) 0; }
+.popout__tendencia .destaque__leitura { justify-content: flex-start; }
 
 /* O "?" da tela: botão discreto; a camada invisível atrás do pop-out é o "clique fora". */
 .ajuda-tela { display: inline-flex; }

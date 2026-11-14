@@ -48,6 +48,8 @@ public class LeiturasDoPainelV5bTests
             (OrigemDoRecebivel.Convenio, "Convênio Alfa Saúde", 5000m, 1, true),
             (OrigemDoRecebivel.Convenio, "Convênio Beta Saúde", 2000m, 1, false),
             (OrigemDoRecebivel.Particular, "Particular", 900m, 2, true));
+        rosca.Fatias.Select(f => (f.Vencido, f.VencidoDesde)).Should().Equal(new (decimal, DateOnly?)[] { (5000m, new DateOnly(2026, 10, 20)), (0m, null), (600m, new DateOnly(2026, 11, 5)) },
+            "o vencido de cada fatia é o saldo das parcelas que venceram antes de hoje, com a data da mais antiga; quem está em dia não tem data, e o que vence hoje não está vencido");
         rosca.Fatias[0].ConvenioId.Should().Be(alfa);
         rosca.Fatias[2].ConvenioId.Should().BeNull();
 

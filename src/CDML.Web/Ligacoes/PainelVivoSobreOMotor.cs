@@ -1,12 +1,15 @@
+using CDML.Aplicacao.Faturamento;
 using CDML.Aplicacao.Financeiro;
+using CDML.Dominio.Faturamento;
 using CDML.Web.Contratos;
 using M = CDML.Aplicacao.Financeiro;
 using T = CDML.Web.Contratos;
 
 namespace CDML.Web.Ligacoes;
 
-/// <summary>Painel v5 sobre ILeiturasDoPainel (série, períodos, saldos, a receber por origem). Só tradução.</summary>
-public sealed class PainelVivoSobreOMotor(ILeiturasDoPainel leituras) : IPainelVivo
+/// <summary>Painel v5 sobre ILeiturasDoPainel (série, períodos, saldos, a receber por origem) e, para "A receber por convênio",
+/// IConsultasDoFaturamento (guias baixadas e prazo de pagamento do cadastro). Só tradução: nenhuma conta é feita aqui além de juntar as duas leituras.</summary>
+public sealed class PainelVivoSobreOMotor(ILeiturasDoPainel leituras, IConsultasDoFaturamento faturamento) : IPainelVivo
 {
     private static M.PeriodoDoPainel Periodo(AbaDoPainel aba) => aba switch
     {
@@ -33,12 +36,33 @@ public sealed class PainelVivoSobreOMotor(ILeiturasDoPainel leituras) : IPainelV
         return new(s.Total, s.Contas.Select(c => new T.SaldoDeConta(c.ContaId, c.Nome, c.Saldo, c.ConciliadoAte)).ToList(), mes.VariacaoDoSaldo);
     }
 
-    public async Task<IReadOnlyList<FatiaDaOrigem>> PorOrigemAsync(CancellationToken ct = default)
+    public async Task<AReceberDeConvenios> PorConvenioAsync(CancellationToken ct = default)
     {
-        // O motor agrupa: particular (todo devedor que não é convênio) e cada convênio, com valor e quantidade de títulos.
+        // O valor, o vencido e a contagem de títulos vêm da MESMA leitura da rosca de Contas a receber: os números batem.
         var r = await leituras.AReceberPorOrigemAsync(ct);
-        return r.Fatias.Where(f => f.Valor > 0).Select(f => new FatiaDaOrigem(f.Nome,
-            f.Origem == M.OrigemDoRecebivel.Convenio ? TipoDaOrigem.Convenio : TipoDaOrigem.Particular,
-            f.Valor, f.TemVencido, f.ConvenioId, f.Quantidade)).ToList();
+        var fatias = r.Fatias.Where(f => f.Origem == M.OrigemDoRecebivel.Convenio && f.Valor > 0).ToList();
+        var fora = r.Fatias.Where(f => f.Origem != M.OrigemDoRecebivel.Convenio).ToList();
+
+        // Guias e prazo combinado são do faturamento. Quem não tem acesso a ele vê a tabela sem essas duas colunas.
+        var doFaturamento = new Dictionary<Guid, (int Guias, int Combinado)>();
+        try
+        {
+            foreach (var c in (await faturamento.ListarConveniosAsync(true, ct)).Where(c => fatias.Any(f => f.ConvenioId == c.ContraparteId)))
+            {
+                var baixadas = (await faturamento.TotaisPorSituacaoAsync(new FiltroDeGuias(ConvenioId: c.ConvenioId), ct)).First(t => t.Situacao == SituacaoDaGuia.Baixada);
+                doFaturamento[c.ContraparteId] = (baixadas.Quantidade, c.PrazoDePagamentoEmDias);
+            }
+        }
+        catch (UnauthorizedAccessException)
+        {
+            doFaturamento.Clear();
+        }
+
+        return new(fatias.Select(f =>
+            {
+                (int Guias, int Combinado)? fat = f.ConvenioId is { } id && doFaturamento.TryGetValue(id, out var x) ? x : null;
+                return new ConvenioAReceber(f.ConvenioId, f.Nome, f.Quantidade, f.Valor, f.Vencido, f.VencidoDesde, fat?.Guias, fat?.Combinado);
+            }).ToList(),
+            fora.Sum(f => f.Valor), fora.Sum(f => f.Quantidade));
     }
 }

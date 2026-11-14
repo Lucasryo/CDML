@@ -1,7 +1,6 @@
 @* Cartão em destaque (v6): o número que responde a pergunta da tela. UM por tela, em lagoa clara, sem sombra.
    Rótulo, o valor na fonte de título com o "R$" em cinza, uma linha de apoio, a variação do período e uma linha de
-   tendência pequena. Tudo chega pronto: aqui só há geometria. Sem variação ou sem série, o lugar fica vazio.
-   A linha se desenha UMA vez (--mov-dado), e não se move com "reduzir movimento". *@
+   tendência pequena (LinhaDeTendencia). Tudo chega pronto. Sem variação ou sem série, o lugar fica vazio. *@
 <section class="destaque entra" aria-labelledby="@Id" @attributes="Atributos">
     <div class="destaque__cab">
         <h2 class="destaque__rotulo" id="@Id">@if (Icone is not null) {<span class="destaque__icone" aria-hidden="true"><Icone Nome="@Icone" /></span>}@Rotulo</h2>
@@ -16,25 +15,7 @@
             @if (!string.IsNullOrEmpty(Apoio)) {<span class="destaque__apoio">@Apoio</span>}
         </div>
         <div class="destaque__lado">
-            @if (_linha is not null)
-            {
-                var lendo = LeituraDosDias is { Count: > 0 };
-                @if (lendo) {<span class="destaque__leitura" role="status" data-destaque-leitura>@(_dia is { } d && d < LeituraDosDias!.Count ? LeituraDosDias[d] : string.Empty)</span>}
-                <svg class="destaque__tendencia" viewBox="0 0 @L @A" role="img" aria-label="@(lendo ? DescricaoDaTendencia + " Setas esquerda e direita leem cada dia." : DescricaoDaTendencia)" data-destaque-tendencia
-                     tabindex="@(lendo ? "0" : null)" @onkeydown="Tecla" @onmouseleave="() => _dia = null" @onblur="() => _dia = null">
-                    @if (_prevista is not null) {<polyline class="destaque__linha destaque__linha--prevista" points="@_prevista" />}
-                    <polyline class="destaque__linha desenha" pathLength="1" points="@_linha" />
-                    @if (lendo && _dia is { } dia) {<line class="destaque__cursor" x1="@Num(X(dia))" x2="@Num(X(dia))" y1="0" y2="@A" />}
-                    @if (lendo)
-                    {
-                        @for (var k = 0; k < Math.Min(_n, LeituraDosDias!.Count); k++)
-                        {
-                            var alvo = k;
-                            <rect class="destaque__alvo" x="@Num(X(alvo) - (Passo / 2))" y="0" width="@Num(Passo)" height="@A" @onmouseenter="() => _dia = alvo" />
-                        }
-                    }
-                </svg>
-            }
+            <LinhaDeTendencia Realizada="Tendencia" Prevista="TendenciaPrevista" Descricao="@DescricaoDaTendencia" LeituraDosDias="LeituraDosDias" />
             @Acoes
         </div>
     </div>
@@ -43,8 +24,6 @@
 @code {
     /// <summary>Ícone do rótulo, numa bolinha branca (opcional).</summary>
     [Parameter] public string? Icone { get; set; }
-
-    private const int L = 160, A = 48, Folga = 4;
 
     [Parameter, EditorRequired] public string Rotulo { get; set; } = string.Empty;
     [Parameter, EditorRequired] public decimal Quantia { get; set; }
@@ -68,44 +47,4 @@
     [Parameter] public string? Chave { get; set; }
     [Parameter] public string Id { get; set; } = "destaque-rotulo";
     [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? Atributos { get; set; }
-
-    private string? _linha, _prevista;
-    private int _n = 2, _hoje;
-    private int? _dia;
-
-    private double Passo => (double)L / (_n - 1);
-    private double X(int k) => k * Passo;
-
-    protected override void OnParametersSet()
-    {
-        _linha = _prevista = null;
-        if (Tendencia is not { Count: >= 2 } real) { _dia = null; return; }
-        var prev = TendenciaPrevista is { Count: >= 2 } p ? p : null;
-        _n = Math.Max(real.Count, prev?.Count ?? 0);
-        _hoje = real.Count - 1;
-        if (_dia >= _n) _dia = null;
-        var max = (double)Math.Max(1m, Math.Max(real.Max(), prev?.Max() ?? 0m));
-        string Pontos(IReadOnlyList<decimal> serie) => string.Join(' ', serie.Select((v, k) =>
-            $"{Num(X(k))},{Num(A - Folga - (Math.Max(0d, (double)v) / max * (A - (2 * Folga))))}"));
-        _linha = Pontos(real);
-        if (prev is not null) _prevista = Pontos(prev);
-    }
-
-    /// <summary>← → andam dia a dia a partir de hoje (o último ponto realizado); Home e End vão às pontas; Esc sai.</summary>
-    private void Tecla(KeyboardEventArgs e)
-    {
-        if (LeituraDosDias is not { Count: > 0 } leituras) return;
-        var ultimo = Math.Min(_n, leituras.Count) - 1;
-        _dia = e.Key switch
-        {
-            "ArrowRight" => Math.Min(ultimo, (_dia ?? _hoje) + (_dia is null ? 0 : 1)),
-            "ArrowLeft" => Math.Max(0, (_dia ?? _hoje) - (_dia is null ? 0 : 1)),
-            "Home" => 0,
-            "End" => ultimo,
-            "Escape" => null,
-            _ => _dia
-        };
-    }
-
-    private static string Num(double v) => v.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
 }
