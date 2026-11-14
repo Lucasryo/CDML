@@ -5,8 +5,10 @@
 
 > **A v6 está chegando ao código por partes.** Já aplicados em `src/CDML.Web`: os valores de token (tela branca, fio no
 > lugar de sombra, lagoa clara, brilho só no botão principal), a fonte de título (Plus Jakarta Sans, embutida) nos títulos
-> e números, e a moldura em trilho de módulos com o painel do módulo aberto. Ainda na forma da v5: o desenho de cada
-> tela (lista com detalhe, abas com contagem), o cartão em destaque novo, "O sistema notou", pop-outs e o tema escuro.
+> e números, e a moldura em trilho de módulos com o painel do módulo aberto. **Telas já no desenho da v6:** o Painel
+> (`/`), Contas a receber (`/receber`) e Contas a pagar (`/pagar`); Repasses (`/repasses`) nasceu no esqueleto novo.
+> Ainda na forma da v5: as demais telas (Guias, Conciliação, Caixa, Régua, Fluxo, Previsão, Fechamento, Cadastros) e o
+> tema escuro.
 
 ## A v6 em uma página
 
@@ -26,6 +28,17 @@ botão de novo lançamento no topo. Ao lado, o painel com os itens do módulo ab
 espera ação. O conteúdo começa pelo título com as ações à direita.
 
 **Esqueleto da tela.** Título, números de topo, abas com contagem, lista, painel de detalhe, ação principal no pé.
+Em Contas a receber e Contas a pagar o esqueleto está assim: título com o "?"; faixa de indicadores com fio (os que
+têm lista por trás abrem o detalhe no lugar); filtros de situação em pílula, com contagem; a lista em tabela com fio;
+o painel de detalhe **logo abaixo da linha escolhida** (de 1024 a 1366 px não cabe uma tabela de dinheiro e um painel
+ao lado sem tirar coluna), com a única ação principal da tela no pé dele. Na linha, a ação rápida é botão de texto.
+
+**Filtro pelo endereço.** A lista que tem porta em outra tela lê o filtro do endereço e o devolve para ele quando a
+pessoa troca o filtro (com `replace`: o Voltar sai da tela). Contas a receber: `?situacao=aberto|vencido|hoje|parcial|recebido|todas`,
+`?origem=Particular|Convenio|OutrasReceitas`, `?busca=`, `?visao=convenio`. Contas a pagar:
+`?situacao=aberto|hoje|vencida|aprovacao|paga|todas`, `?busca=`. Sem `situacao`, vale "em aberto"; valor desconhecido é
+ignorado. O vocabulário mora em `Telas/Enderecos.cs`, usado por quem monta a porta e por quem a lê. A porta só promete
+número quando abre a lista com o mesmo filtro que leu ("Abrir os 2 títulos vencidos").
 
 **Componentes novos da v6.** Já no Blazor (na tabela "Componentes" abaixo): cartão em destaque (`CartaoEmDestaque`),
 "O sistema notou" (`OSistemaNotou`) e o "?" de cada tela (`AjudaDaTela`), os três estreados no Painel. Ainda sem
@@ -71,7 +84,7 @@ estava; alcançável pelo teclado. Ação sem volta nunca fica em pop-out: essa 
 | `AjudaDaTela` + `TermoDaAjuda` | v6: o "?" ao lado do título. Abre um `PopOut` com a frase "para que serve" e 2 ou 3 termos da tela. Fecha com Esc, clique fora, "×" ou quando o foco sai dele; devolve o foco ao "?"; `aria-expanded` e rótulo acessível. Um por vez: a tela chama `Fechar()` ao abrir outro pop-out e ouve `AoAbrir` |
 | `DetalheNoLugar` | v6: o gatilho (botão) de um pop-out de número, sobre o `PopOut`. A tela diz qual está aberto (um por vez); o componente cuida de `aria-expanded`, rótulo, Esc, "×", clique fora e de devolver o foco ao gatilho. `Indicador` com `Detalhe` usa-o com o indicador inteiro como botão; em tabela, vai no valor da linha (o nome continua link), com a caixa `tabela-caixa--popout`, que não corta o que flutua |
 | classe `fila` | v6: a fila "Precisa de você": número grande, título, uma linha de apoio e o botão (secundário) que leva à tela que resolve. A ordem vem do serviço. No lugar do quadro de colunas, que não é usado |
-| `TabelaExtrato` | o padrão extrato: busca com `/`, filtros em pílula, `j`/`k` mudam a linha, `Enter` abre a ação, painel de detalhe à direita, total que fecha, paginação |
+| `TabelaExtrato` | o padrão extrato: busca com `/`, filtros em pílula, `j`/`k` mudam a linha, `Enter` abre a ação (com o foco numa linha, a daquela linha; `Enter` num botão da linha é do botão), total que fecha, paginação. O painel de detalhe fica à direita ou, com `DetalheNaLinha`, abre no lugar, logo abaixo da linha escolhida (clicar de novo fecha); nesse modo nenhuma coluna some por largura, e a coluna `col-folga` encurta o texto com reticências para a tabela caber em 1024. Com `Flutua`, a caixa não corta o pop-out que nasce da linha |
 | `Filtro`, `Busca`, `FiltroDeLista`, `Abas`, `SeletorDePeriodo` | filtros com contagem antes do clique; abas segmentadas (no lugar ou por endereço) |
 | `Flutuante` | painel lateral e modal (e o diálogo de confirmação); Esc fecha, foco vai ao primeiro campo e volta ao sair |
 | `Dialogos` + `CamadaDeDialogos` | confirmação em HTML (`await dialogos.ConfirmarAsync(...)`) e notificações passageiras com "Desfazer" |
@@ -92,8 +105,8 @@ estava; alcançável pelo teclado. Ação sem volta nunca fica em pop-out: essa 
 | Menu | Endereço | Tela (`src/CDML.Web/Telas/`) |
 |---|---|---|
 | Principal · Painel | `/` | `Financeiro/Painel.razor` |
-| Financeiro · Contas a receber | `/receber` | `Financeiro/ContasAReceber.razor` (+ `ReciboModal.razor`) |
-| Financeiro · Contas a pagar | `/pagar` | `Financeiro/ContasAPagar.razor` |
+| Financeiro · Contas a receber | `/receber` | `Financeiro/ContasAReceber.razor` (+ `RecebimentoEmFrase.razor`, `ReciboModal.razor`), no desenho da v6, com filtro pelo endereço |
+| Financeiro · Contas a pagar | `/pagar` | `Financeiro/ContasAPagar.razor`, no desenho da v6, com filtro pelo endereço |
 | Financeiro · Contas recorrentes | `/recorrentes` | `Financeiro/Recorrentes.razor` |
 | Financeiro · Conciliação | `/conciliacao` | `Financeiro/Conciliacao.razor` |
 | Financeiro · Caixa do dia | `/caixa` | `Financeiro/TelaDoCaixa.razor` |

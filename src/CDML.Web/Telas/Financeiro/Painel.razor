@@ -92,12 +92,12 @@
                     <Indicador Rotulo="A receber vencido" Indice="1" Chave="vencido" RotuloDoDetalhe="Títulos vencidos" Aberto="@(_aberto == "vencido")" AoAlternar='() => AlternarTitulosAsync("vencido", SituacaoDoTitulo.Vencido)'
                                Apoio="@($"{Formato.Quantos(i.TitulosVencidos, "título", "títulos")}{(i.VencidoMaisAntigo is { } va ? $", desde {Formato.DataCurta(va)}" : "")}")">
                         <ChildContent><span class="@(i.AReceberVencido > 0 ? "indicador--vencido" : null)" data-indicador="vencido"><Valor Quantia="i.AReceberVencido" /></span></ChildContent>
-                        <Detalhe>@TitulosNoPopout("A receber vencido", i.AReceberVencido, i.TitulosVencidos, "receber", true)</Detalhe>
+                        <Detalhe>@TitulosNoPopout("A receber vencido", i.AReceberVencido, Enderecos.Receber(SituacaoDoTitulo.Vencido), true, "vencido", "vencidos")</Detalhe>
                     </Indicador>
                     <Indicador Rotulo="A receber hoje" Indice="2" Chave="hoje" RotuloDoDetalhe="Títulos que vencem hoje" Lado="baixo-esq" Aberto="@(_aberto == "hoje")" AoAlternar='() => AlternarTitulosAsync("hoje", SituacaoDoTitulo.VenceHoje)'
                                Apoio="@Formato.Quantos(i.TitulosHoje, "título", "títulos")">
                         <ChildContent><span data-indicador="hoje"><Valor Quantia="i.AReceberHoje" /></span></ChildContent>
-                        <Detalhe>@TitulosNoPopout("A receber hoje", i.AReceberHoje, i.TitulosHoje, "receber", false)</Detalhe>
+                        <Detalhe>@TitulosNoPopout("A receber hoje", i.AReceberHoje, Enderecos.Receber(SituacaoDoTitulo.VenceHoje), false, "que vence hoje", "que vencem hoje")</Detalhe>
                     </Indicador>
                     <Indicador Rotulo="A pagar hoje" Indice="3" Chave="pagar" RotuloDoDetalhe="Contas que vencem hoje" Aberto="@(_aberto == "pagar")" AoAlternar="AlternarContasAsync"
                                Apoio="@Formato.Quantos(i.ContasHoje, "conta", "contas")">
@@ -126,7 +126,14 @@
                                 </ul>
                                 @if (_contasDoPopout.Count > Mostrar) {<p class="suave t-12">Mostrando @Mostrar de @_contasDoPopout.Count.</p>}
                             }
-                            <a class="popout__link" href="pagar">Abrir contas a pagar</a>
+                            @* A porta abre a lista com o mesmo filtro deste pop-out; o número é o das contas que ele leu. *@
+                            <a class="popout__link" href="@Enderecos.Pagar(SituacaoDaConta.VenceHoje)" data-porta>@(_contasDoPopout switch
+                            {
+                                null => "Abrir em contas a pagar",
+                                { Count: 0 } => "Abrir contas a pagar",
+                                { Count: 1 } => "Abrir a conta que vence hoje",
+                                var cs => $"Abrir as {cs.Count} contas que vencem hoje"
+                            })</a>
                         </Detalhe>
                     </Indicador>
                     <Indicador Rotulo="Saldo nas contas" Indice="4" Chave="saldo" RotuloDoDetalhe="Saldo por conta" Lado="baixo-esq" Aberto="@(_aberto == "saldo")" AoAlternar='() => Alternar("saldo")'
@@ -222,7 +229,7 @@
                                         <DetalheNoLugar Classe="detalhe-lugar--na-linha" ClasseDoGatilho="detalhe-lugar__valor" Lado="baixo-esq" Chave="@chave" Rotulo="@($"Títulos de {o.Nome}")" RotuloDoGatilho="@($"{Formato.Dinheiro(o.Valor)} a receber de {o.Nome}: ver os títulos")"
                                                         Aberto="@(_aberto == chave)" AoAlternar="() => AlternarOrigemAsync(idx)" data-origem-abre="@idx">
                                             <Gatilho><Valor Quantia="o.Valor" /><Icone Nome="abre" /></Gatilho>
-                                            <ChildContent>@TitulosNoPopout(o.Nome, o.Valor, o.Titulos, HrefDaOrigem(o), false)</ChildContent>
+                                            <ChildContent>@TitulosNoPopout(o.Nome, o.Valor, HrefDaOrigem(o), false, $"em aberto de {o.Nome}", $"em aberto de {o.Nome}")</ChildContent>
                                         </DetalheNoLugar>
                                     </td>
                                     <td>@if (o.TemVencido) {<Selo Texto="Tem vencido" Tipo="erro" />} else {<span class="suave">Em dia</span>}</td>
@@ -345,9 +352,8 @@
         var o = _origens[idx];
         return LerNoPopoutAsync(chave, async () =>
         {
-            var lista = await Receber.ListarAsync(new(o.Tipo == TipoDaOrigem.Convenio ? o.Nome : string.Empty, SituacaoDoTitulo.EmAberto,
-                o.Tipo switch { TipoDaOrigem.Particular => OrigemDoTitulo.Particular, TipoDaOrigem.Convenio => OrigemDoTitulo.Convenio, _ => null }, null, null));
-            _titulosDoPopout = o.Tipo == TipoDaOrigem.Outras ? lista.Itens.Where(t => t.Origem is not OrigemDoTitulo.Particular and not OrigemDoTitulo.Convenio).ToList() : lista.Itens;
+            // O mesmo filtro da porta (HrefDaOrigem): o que o pop-out lista é o que Contas a receber abre.
+            _titulosDoPopout = (await Receber.ListarAsync(new(o.Tipo == TipoDaOrigem.Convenio ? o.Nome : string.Empty, SituacaoDoTitulo.EmAberto, OrigemDa(o), null, null))).Itens;
         });
     }
 
@@ -361,8 +367,12 @@
         if (_aberto != qual) { _titulosDoPopout = null; _contasDoPopout = null; }
     }
 
-    /// <summary>O miolo dos pop-outs de títulos: total do motor no título, até 5 títulos, e a porta para a lista.</summary>
-    private RenderFragment TitulosNoPopout(string titulo, decimal total, int? quantos, string href, bool comAcao) => @<text>
+    /// <summary>
+    /// O miolo dos pop-outs de títulos: total do motor no título, até 5 títulos, e a porta para a lista.
+    /// A porta abre Contas a receber com o MESMO filtro que este pop-out leu; por isso o número dela é o dos títulos lidos
+    /// (enquanto não leu, ou se a leitura falhou, a porta não promete número).
+    /// </summary>
+    private RenderFragment TitulosNoPopout(string titulo, decimal total, string href, bool comAcao, string qual, string quais) => @<text>
         <p class="popout__titulo">@titulo <span class="popout__total">@Formato.Dinheiro(total)</span></p>
         @if (_falhaNoPopout)
         {
@@ -373,7 +383,13 @@
             <TitulosDoPopout Titulos="_titulosDoPopout" Hoje="Relogio.Hoje" ComAcao="comAcao" />
             @if (_titulosDoPopout is { Count: > Mostrar } t) {<p class="suave t-12">Mostrando @Mostrar de @t.Count.</p>}
         }
-        <a class="popout__link" href="@href">@(quantos is > 0 ? $"Abrir {Formato.Quantos(quantos.Value, "título", "títulos")} em contas a receber" : "Abrir contas a receber")</a></text>;
+        <a class="popout__link" href="@href" data-porta>@(_falhaNoPopout ? "Abrir em contas a receber" : _titulosDoPopout switch
+        {
+            null => "Abrir em contas a receber",
+            { Count: 0 } => "Abrir contas a receber",
+            { Count: 1 } => $"Abrir o título {qual}",
+            var ts => $"Abrir os {ts.Count} títulos {quais}"
+        })</a></text>;
 
     /// <summary>O recebimento em frase, com o devedor a escolher entre os títulos em aberto.</summary>
     private async Task AbrirRegistrarAsync()
@@ -384,12 +400,15 @@
 
     private Task RecarregarAsync() => CarregarAsync();
 
-    private static string HrefDaOrigem(FatiaDaOrigem o) => o.Tipo switch
+    private static OrigemDoTitulo OrigemDa(FatiaDaOrigem o) => o.Tipo switch
     {
-        TipoDaOrigem.Convenio => $"receber?origem=Convenio&busca={Uri.EscapeDataString(o.Nome)}",
-        TipoDaOrigem.Particular => "receber?origem=Particular",
-        _ => "receber"
+        TipoDaOrigem.Particular => OrigemDoTitulo.Particular,
+        TipoDaOrigem.Convenio => OrigemDoTitulo.Convenio,
+        _ => OrigemDoTitulo.OutrasReceitas
     };
+
+    /// <summary>A porta da origem: Contas a receber, em aberto, só daquela origem (o convênio, pelo nome).</summary>
+    private static string HrefDaOrigem(FatiaDaOrigem o) => Enderecos.Receber(SituacaoDoTitulo.EmAberto, OrigemDa(o), o.Tipo == TipoDaOrigem.Convenio ? o.Nome : null);
 
     private static string DataCurta(DateOnly d) => $"{d.ToString("ddd", Formato.PtBr).TrimEnd('.')}, {d:dd/MM}";
 }

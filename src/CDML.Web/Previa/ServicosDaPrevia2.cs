@@ -16,6 +16,8 @@ public sealed class ContasAPagarDaPrevia(BancoDaPrevia b) : IContasAPagar
             var todas = b.Contas.OrderBy(c => c.Vencimento).ToList();
             IEnumerable<ContaAPagar> q = todas;
             if (filtro.Busca.Length > 0) q = q.Where(c => (c.Credor + " " + c.Descricao).Contains(filtro.Busca, StringComparison.OrdinalIgnoreCase));
+            // As contagens dos filtros seguem a mesma busca da lista (como o motor entrega); os indicadores são da clínica.
+            var daBusca = q.ToList();
             q = filtro.Situacao switch
             {
                 null => q,
@@ -27,7 +29,8 @@ public sealed class ContasAPagarDaPrevia(BancoDaPrevia b) : IContasAPagar
             var vencidas = todas.Where(c => c.Situacao == SituacaoDaConta.Vencida).ToList();
             var hoje = todas.Where(c => c.Situacao == SituacaoDaConta.VenceHoje).ToList();
             return new(itens,
-                new(abertas.Count, vencidas.Count, todas.Count(c => c.Situacao == SituacaoDaConta.AguardandoAprovacao), todas.Count(c => c.Situacao == SituacaoDaConta.Paga), todas.Count),
+                new(daBusca.Count(c => c.Situacao is SituacaoDaConta.EmAberto or SituacaoDaConta.VenceHoje or SituacaoDaConta.Vencida), daBusca.Count(c => c.Situacao == SituacaoDaConta.Vencida),
+                    daBusca.Count(c => c.Situacao == SituacaoDaConta.AguardandoAprovacao), daBusca.Count(c => c.Situacao == SituacaoDaConta.Paga), daBusca.Count),
                 new(hoje.Sum(c => c.Valor), hoje.Count, vencidas.Sum(c => c.Valor), vencidas.Count, vencidas.Count == 0 ? null : vencidas.Min(c => c.Vencimento),
                     todas.Where(c => c.Situacao != SituacaoDaConta.Paga && c.Vencimento.Month == b.Hoje.Month).Sum(c => c.Valor),
                     19870.15m + todas.Where(c => c.Situacao == SituacaoDaConta.Paga && c.Vencimento.Month == b.Hoje.Month).Sum(c => c.Valor),

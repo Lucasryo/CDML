@@ -216,8 +216,8 @@ public class PainelTests : ContextoDasTelas
             .Should().Be(tela.Find("[data-indicador=vencido]").TextContent, "o total do pop-out é o do indicador");
         pop.QuerySelector(".lista-curta__valor")!.TextContent.Should().Contain("R$");
         var porta = pop.QuerySelector("a.popout__link")!;
-        porta.GetAttribute("href").Should().Be("receber");
-        porta.TextContent.Should().Be("Abrir 2 títulos em contas a receber");
+        porta.GetAttribute("href").Should().Be("receber?situacao=vencido", "a porta abre a lista já filtrada pelos vencidos");
+        porta.TextContent.Should().Be("Abrir os 2 títulos vencidos", "o número da porta é o dos títulos que o pop-out leu, com o mesmo filtro");
     }
 
     [Fact]
@@ -239,7 +239,8 @@ public class PainelTests : ContextoDasTelas
         Esperar(tela, () => tela.FindAll("[data-popout-detalhe=pagar] .lista-curta__linha").Count > 0);
         var pop = tela.Find("[data-popout-detalhe=pagar]");
         pop.QuerySelectorAll(".lista-curta__linha").Should().HaveCount(indicadores.ContasHoje, "idem para as contas a pagar");
-        pop.QuerySelector("a.popout__link")!.GetAttribute("href").Should().Be("pagar");
+        pop.QuerySelector("a.popout__link")!.GetAttribute("href").Should().Be("pagar?situacao=hoje", "a porta abre a lista já filtrada pelas contas de hoje");
+        pop.QuerySelector("a.popout__link")!.TextContent.Should().Be($"Abrir as {indicadores.ContasHoje} contas que vencem hoje");
         pop.QuerySelector(".popout__total")!.TextContent.Should().StartWith("R$");
     }
 

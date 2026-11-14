@@ -22,6 +22,34 @@ Trilha e confirmava as sugestões ali mesmo. Na v6 a fila "Precisa de você" só
 rápida. Saíram junto a rosca (virou tabela), o gráfico grande (virou a linha de tendência com leitura por dia) e a
 expansão da linha de "Hoje" (o botão leva à lista).
 
+**Telas no desenho novo até aqui:** Painel (`/`), Contas a receber (`/receber`) e Contas a pagar (`/pagar`). Repasses
+(`/repasses`) nasceu no esqueleto novo. As demais continuam na forma da v5.
+
+### Contas a receber e Contas a pagar
+
+- **O filtro vem do endereço e volta para ele.** As portas do Painel ("Abrir os 2 títulos vencidos", a fila "Precisa
+  de você", a tabela por origem) abrem a lista já filtrada: situação, origem e busca em Contas a receber; situação e
+  busca em Contas a pagar. Trocar o filtro na tela reescreve o endereço (o link pode ser copiado; o Voltar sai da
+  tela). Valor desconhecido é ignorado. O vocabulário fica em `Telas/Enderecos.cs`.
+- **A porta diz a verdade.** O número da porta é o dos títulos que o pop-out leu, e a porta abre a lista com o mesmo
+  filtro. Há teste que abre cada porta do Painel e conta as linhas.
+- **Lista em tabela com fio, no lugar do cartão por linha** (Contas a receber). Os cinco totais dos chips antigos
+  continuam: quatro na faixa de indicadores e o "recebido em parte" no apoio de "Em aberto".
+- **O painel de detalhe abre logo abaixo da linha escolhida**, não ao lado. Motivo: de 1024 a 1366 px o conteúdo tem
+  de 656 a 998 px; tabela de dinheiro com painel de 320 px ao lado perderia colunas ou rolaria de lado. A ação
+  principal (Registrar recebimento; Registrar pagamento ou Aprovar pagamento) fica no pé do detalhe; na linha, a ação
+  rápida é botão de texto. O painel à direita continua existindo no componente (Régua).
+- **Mudou de lugar em Contas a pagar:** "Recusar" saiu da linha e fica no pé do detalhe, ao lado de "Aprovar
+  pagamento" (a linha mantém "Aprovar"); a categoria saiu da coluna que só aparecia acima de 1440 px e fica no detalhe;
+  a parcela fica sob o valor. "Vence hoje" virou filtro. Nenhuma função saiu.
+
+| Lente | O que muda |
+|---|---|
+| 🧑‍💻 UX | Um clique no Painel leva à lista certa; o detalhe abre onde a pessoa clicou; teclado: `/`, `j`/`k`, Enter, R, Esc |
+| 🛠️ DX | Uma classe para o vocabulário do endereço; `TabelaExtrato` ganhou `DetalheNaLinha` e `Flutua`; testes bUnit do endereço, do desenho e das portas |
+| 🤝 CX | Nenhuma capacidade retirada; duas ações mudaram de lugar (acima); nada publicado |
+| 🎨 UI | Tabela com fio, sem sombra em cartão, indicadores sem ícone, uma ação principal, tudo por token |
+
 ## O que foi decidido
 
 | Assunto | Decisão |
@@ -67,5 +95,6 @@ cores proibidas.
 
 ## O que não foi verificado
 
-- A v6 **não foi aplicada nem vista no sistema real**: o protótipo é HTML estático com dados fictícios.
-- Tema escuro, leitor de tela e larguras de 1024 e 1366 no Blazor ficam para a onda 1.
+- O protótipo é HTML estático com dados fictícios. No Blazor, o Painel, Contas a receber e Contas a pagar foram vistos
+  em 1366 e 1024 com os dados fictícios da prévia; **não foram vistos sobre o banco real de uma clínica**.
+- Tema escuro e leitor de tela não foram verificados em nenhuma tela. As demais telas ainda não estão no desenho novo.

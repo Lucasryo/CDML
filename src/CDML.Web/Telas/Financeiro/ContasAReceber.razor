@@ -9,17 +9,20 @@
 @inject NavigationManager Nav
 @inject ILogger<ContasAReceber> Log
 @inject IJSRuntime JS
-@* Contas a receber v5: chips-resumo que filtram, linhas com o prazo em cor, a linha expande no lugar, e o recebimento
-   em frase sai da própria linha ("Recebi R$ … de … por … na … em …"), com forma e conta como na última vez (do serviço;
-   sem histórico, vazias e marcadas), a barra do título e o vencimento do resto sugerido pelo motor com a regra. *@
+@* Contas a receber no desenho da v6: título com o "?", faixa de indicadores com fio (Vencido e Vence hoje abrem o
+   detalhe no lugar), filtros de situação com contagem, a lista em tabela com fio e o painel de detalhe, que abre logo
+   abaixo da linha escolhida, com a ação principal no pé (Registrar recebimento). O recebimento em frase nasce do botão
+   clicado. Os filtros (situação, origem, busca, visão) vêm do endereço e voltam para ele. A tela só desenha: saldo,
+   situação, contagens, totais e a regra do recebimento vêm do serviço. *@
 
 <PageTitle>Contas a receber · CDML</PageTitle>
 <header class="painel-cab">
-    <h1>Contas a receber</h1>
     <div class="linha g-8">
-        <Busca Rotulo="Devedor, recibo ou lote" Id="cr-busca" Valor="@_busca" ValorChanged="BuscarAsync" />
-        <FiltroDeLista Rotulo="Origem" Id="cr-origem" Opcoes="Origens" Valor="@_origem" ValorChanged="TrocarOrigemAsync" />
-        @if (Usuario.Pode(P.Lancar)) {<Botao Tipo="icone" Icone="mais" OnClick="AbrirNovo" data-acao="nova" title="Nova conta a receber" aria-label="Nova conta a receber"></Botao>}
+        <h1>Contas a receber</h1>
+        <AjudaDaTela @ref="_ajuda" Tela="Contas a receber" Serve="Mostra o que a clínica tem a receber, por vencimento, e registra o que foi pago." Termos="Termos" AoAbrir="FecharPopouts" />
+    </div>
+    <div class="linha g-8">
+        @if (Usuario.Pode(P.Lancar)) {<Botao Icone="mais" OnClick="AbrirNovo" data-acao="nova">Nova conta</Botao>}
     </div>
 </header>
 
@@ -28,7 +31,16 @@
     <Aviso Tipo="info">Escolha na lista o título que foi pago (busca com <kbd>/</kbd>) e use <strong>Receber</strong> na linha.</Aviso>
 }
 
-<Abas Itens="Visoes" Ativa="@_visao" AtivaChanged="TrocarVisaoAsync" Rotulo="Visões de contas a receber" />
+<div class="barra-ferramentas">
+    <Abas Itens="Visoes" Ativa="@_visao" AtivaChanged="TrocarVisaoAsync" Rotulo="Visões de contas a receber" />
+    @if (_visao == "titulos")
+    {
+        <div class="filtros">
+            <Busca Rotulo="Devedor, recibo ou lote" Id="cr-busca" Valor="@_busca" ValorChanged="BuscarAsync" />
+            <FiltroDeLista Rotulo="Origem" Id="cr-origem" Opcoes="Origens" Valor="@_origem" ValorChanged="TrocarOrigemAsync" />
+        </div>
+    }
+</div>
 
 @if (_visao == "convenio")
 {
@@ -49,7 +61,7 @@
                 break;
             }
             var vencidos = cs.Count(c => c.TemVencido);
-            <FaixaDeIndicadores Colunas="2">
+            <FaixaDeIndicadores Colunas="2" Rotulo="Números por convênio">
                 <Indicador Rotulo="A receber de convênios" Indice="0" Apoio="@Formato.Quantos(cs.Count, "convênio", "convênios")"><Valor Quantia="cs.Sum(c => c.AReceber)" Contar="true" /></Indicador>
                 <Indicador Rotulo="Com parcela vencida" Indice="1" Apoio="@(vencidos == 0 ? "nenhum convênio em atraso" : "veja os títulos vencidos de cada um")">
                     <span class="@(vencidos > 0 ? "cor-erro" : null)">@Formato.Quantos(vencidos, "convênio", "convênios")</span></Indicador>
@@ -76,86 +88,114 @@ else
 {
     case EstadoDaLeitura.Carregando when _leitura.Dado is null:
         <p class="so-leitor" role="status">Carregando as contas a receber…</p>
-        <ul class="receber-v5__lista" data-estado="carregando">@for (var k = 0; k < 6; k++) {<li class="linha-v5"><div class="linha-v5__corpo"><Esqueleto Tamanho="curto" /><Esqueleto Tamanho="longo" /><span></span><Esqueleto Tamanho="curto" /></div></li>}</ul>
+        <FaixaDeIndicadores Rotulo="Números de contas a receber">@foreach (var r in new[] { "Em aberto", "Vencido", "Vence hoje", "Recebido" }) {<Indicador Rotulo="@r"><Esqueleto Tamanho="valor" /></Indicador>}</FaixaDeIndicadores>
+        <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
         break;
     case EstadoDaLeitura.Falha:
         <FalhaAoCarregar Titulo="Falha ao carregar as contas a receber" Texto="A lista não foi carregada. Nenhum título foi alterado." OnTentarDeNovo="CarregarAsync" Quando="_leitura.FalhouEm" />
         break;
     default:
         var lista = _leitura.Dado!;
-        if (lista.TotalNaClinica == 0)
+        var n = _numeros ?? Numeros.Da(lista, _situacao);
+        if (n.SemData && n.NaClinica == 0 && !ComBuscaOuOrigem)
         {
             <EstadoVazio Titulo="Nenhuma conta a receber" Texto="As contas a receber nascem do atendimento particular, do lote de convênio entregue ou do lançamento à mão.">
                 <Acoes>@if (Usuario.Pode(P.Lancar)) {<Botao Tipo="principal" Icone="mais" OnClick="AbrirNovo">Nova conta a receber</Botao>}</Acoes>
             </EstadoVazio>
             break;
         }
-        <div class="chips-resumo" role="group" aria-label="Situação">
-            @foreach (var (sit, rotulo, qtd, tom) in Chips(lista))
+        <FaixaDeIndicadores Rotulo="Números de contas a receber">
+            <Indicador Rotulo="Em aberto" Indice="0" Apoio="@ApoioDoEmAberto(n)"><span data-indicador="aberto">@Numero(n.TotalEmAberto, n.Contagens.EmAberto, true)</span></Indicador>
+            <Indicador Rotulo="Vencido" Indice="1" Chave="vencido" RotuloDoDetalhe="Títulos vencidos" Aberto="@(_aberto == "vencido")" AoAlternar="() => AlternarAsync(SituacaoDoTitulo.Vencido)"
+                       Apoio="@Formato.Quantos(n.Contagens.Vencidos, "título", "títulos")">
+                <ChildContent><span class="@(n.Contagens.Vencidos > 0 ? "indicador--vencido" : null)" data-indicador="vencido">@Numero(n.TotalVencido, n.Contagens.Vencidos)</span></ChildContent>
+                <Detalhe>@TitulosNoPopout("Vencido", n.TotalVencido, n.Contagens.Vencidos, SituacaoDoTitulo.Vencido, "vencidos")</Detalhe>
+            </Indicador>
+            <Indicador Rotulo="Vence hoje" Indice="2" Chave="hoje" RotuloDoDetalhe="Títulos que vencem hoje" Lado="baixo-esq" Aberto="@(_aberto == "hoje")" AoAlternar="() => AlternarAsync(SituacaoDoTitulo.VenceHoje)"
+                       Apoio="@Formato.Quantos(n.Hoje, "título", "títulos")">
+                <ChildContent><span data-indicador="hoje">@Numero(n.TotalHoje, n.Hoje)</span></ChildContent>
+                <Detalhe>@TitulosNoPopout("Vence hoje", n.TotalHoje, n.Hoje, SituacaoDoTitulo.VenceHoje, "que vencem hoje")</Detalhe>
+            </Indicador>
+            <Indicador Rotulo="Recebido" Indice="3" Apoio="@Formato.Quantos(n.Contagens.Recebidos, "título quitado", "títulos quitados")"><span data-indicador="recebido">@Numero(n.TotalRecebido, n.Contagens.Recebidos)</span></Indicador>
+        </FaixaDeIndicadores>
+        <div class="filtros" role="group" aria-label="Situação">
+            @foreach (var (sit, rotulo, qtd) in Filtros(n))
             {
-                var ativo = _situacao == sit;
-                <button type="button" class="@($"chip-resumo{(ativo ? " chip-resumo--ativo" : "")}")" aria-pressed="@(ativo ? "true" : "false")" @onclick="() => FiltrarAsync(ativo && sit != SituacaoDoTitulo.EmAberto ? SituacaoDoTitulo.EmAberto : sit)" data-chip="@sit">
-                    <span class="chip-resumo__cab"><span>@rotulo</span><span class="@($"chip-resumo__conta chip-resumo__conta--{tom}")">@qtd</span></span>
-                    @if (TotalDoChip(lista, sit) is { } totalChip) {<span class="chip-resumo__valor" data-chip-total><Valor Quantia="totalChip" /></span>}
-                    else if (ativo) {<span class="chip-resumo__valor"><Valor Quantia="lista.SaldoDosItens" Contar="true" Chave="receber-chip" /></span>}
-                </button>
+                <Filtro Texto="@rotulo" Contagem="qtd" Ativo="_situacao == sit" OnClick="() => FiltrarAsync(sit)" data-chip="@Enderecos.Palavra(sit)" />
             }
         </div>
         @if (lista.Itens.Count == 0)
         {
-            <EstadoVazio Titulo="Nenhum título encontrado" Texto="@($"Há {Formato.Quantos(lista.TotalNaClinica, "título", "títulos")} na clínica. Revise a busca ou o filtro.")">
+            <EstadoVazio Titulo="Nenhum título encontrado" Texto="Revise a busca ou o filtro.">
                 <Acoes><Botao OnClick="LimparAsync">Limpar busca e filtros</Botao></Acoes>
             </EstadoVazio>
             break;
         }
-        <ul class="receber-v5__lista" aria-label="Contas a receber, por vencimento">
-            @foreach (var t in lista.Itens)
-            {
-                var aberta = _expandido == t.Id;
-                <li class="@($"linha-v5{(aberta ? " linha-v5--aberta" : "")}{(_receber?.Id == t.Id ? " linha-v5--recebendo" : "")}")" data-chave="@t.Id" data-linha="@t.Id">
-                    <div class="linha-v5__corpo" tabindex="0" role="button" aria-expanded="@(aberta ? "true" : "false")" @onclick="() => ExpandirAsync(t)" @onkeydown="e => TeclaNaLinhaAsync(e, t)">
-                        <span class="ancora" @onclick:stopPropagation="true" @onmouseenter="() => AbrirIniciaisAsync(t)" @onmouseleave="() => _iniciaisDe = null">
-                            <span class="@($"iniciais-v5 iniciais-v5--{(t.Origem == OrigemDoTitulo.Convenio ? "convenio" : t.Origem == OrigemDoTitulo.Particular ? "particular" : "outras")}")" tabindex="0"
-                                  @onfocus="() => AbrirIniciaisAsync(t)" @onblur="() => _iniciaisDe = null" aria-label="@($"Sobre {t.Devedor}")" data-iniciais>@TitulosDoPopout.Iniciais(t.Devedor)</span>
-                            <PopOut Aberto="@(_iniciaisDe == t.Id)" Leitura="true" Lado="baixo" Rotulo="@t.Devedor" data-popout-iniciais>
-                                @{ var doDevedor = lista.Itens.Where(x => x.Devedor == t.Devedor && x.Saldo > 0).ToList(); }
-                                <p class="popout__titulo">@t.Devedor</p>
-                                <dl class="popout__dados">
-                                    <dt>Telefone</dt><dd>@(_telefone is null ? "carregando…" : _telefone == "" ? "sem telefone" : Mascarar(_telefone))</dd>
-                                    <dt>Em aberto</dt><dd>@Formato.Quantos(doDevedor.Count, "título", "títulos") · @Formato.Dinheiro(doDevedor.Sum(x => x.Saldo))</dd>
-                                </dl>
-                            </PopOut>
+        <div class="pilha g-16" @onkeydown="TeclaNaLista">
+            <TabelaExtrato TItem="TituloAReceber" Itens="lista.Itens" Chave="t => t.Id" Legenda="Contas a receber, por vencimento" Flutua="true" DetalheNaLinha="true" Colunas="4"
+                           RotuloDoDetalhe="Detalhe do título" Selecionado="_selecionado" SelecionadoChanged="SelecionarAsync" OnAbrir="t => AbrirReceber(t, NaLinha)">
+                <Cabecalho><th scope="col">Vencimento</th><th scope="col" class="col-folga">Devedor</th><th scope="col" class="num">Valor</th><th scope="col" class="col-acao"><span class="so-leitor">Ação</span></th></Cabecalho>
+                <Linha Context="t">
+                    <td><Celula Sub="@Formato.Data(t.Vencimento)"><ChipDePrazo Vencimento="t.Vencimento" Hoje="Relogio.Hoje" Situacao="t.Situacao" /></Celula></td>
+                    <td class="col-folga">
+                        <span class="pessoa">
+                            <span class="ancora" @onclick:stopPropagation="true" @onmouseenter="() => AbrirIniciaisAsync(t)" @onmouseleave="() => _iniciaisDe = null">
+                                <span class="@($"iniciais-v5 iniciais-v5--{(t.Origem == OrigemDoTitulo.Convenio ? "convenio" : t.Origem == OrigemDoTitulo.Particular ? "particular" : "outras")}")" tabindex="0"
+                                      @onfocus="() => AbrirIniciaisAsync(t)" @onblur="() => _iniciaisDe = null" aria-label="@($"Sobre {t.Devedor}")" data-iniciais>@TitulosDoPopout.Iniciais(t.Devedor)</span>
+                                <PopOut Aberto="@(_iniciaisDe == t.Id)" Leitura="true" Lado="baixo" Rotulo="@t.Devedor" data-popout-iniciais>
+                                    @{ var doDevedor = lista.Itens.Where(x => x.Devedor == t.Devedor && x.Saldo > 0).ToList(); }
+                                    <p class="popout__titulo">@t.Devedor</p>
+                                    <dl class="popout__dados">
+                                        <dt>Telefone</dt><dd>@(_telefone is null ? "carregando…" : _telefone == "" ? "sem telefone" : Mascarar(_telefone))</dd>
+                                        <dt>Em aberto</dt><dd>@Formato.Quantos(doDevedor.Count, "título", "títulos") · @Formato.Dinheiro(doDevedor.Sum(x => x.Saldo))</dd>
+                                    </dl>
+                                </PopOut>
+                            </span>
+                            <Celula Sub="@($"{Rotulos.De(t.Origem)} · {t.Descricao}")"><span class="forte" data-devedor>@t.Devedor</span></Celula>
                         </span>
-                        <span class="linha-v5__texto"><span class="forte">@t.Devedor</span>
-                            <span class="linha-v5__meta"><span class="t-12 suave">@Rotulos.De(t.Origem) · @t.Descricao</span>@if (t.Recebido > 0 && t.Saldo > 0) {<span class="chip-prazo chip-prazo--recebido">já recebido @Formato.Dinheiro(t.Recebido)</span>}</span></span>
-                        <ChipDePrazo Vencimento="t.Vencimento" Hoje="Relogio.Hoje" Situacao="t.Situacao" />
-                        <span class="linha-v5__valor"><Valor Quantia="t.Saldo > 0 ? t.Saldo : t.Valor" Tamanho="medio" /></span>
-                        <span class="linha-v5__acao" @onclick:stopPropagation="true">
-                            @if (t.Situacao == SituacaoDoTitulo.Vencido && t.Origem == OrigemDoTitulo.Particular) {<Botao Tipo="secundario" Compacto="true" OnClick="() => CobrarAsync(t)" data-acao="cobrar">Cobrar</Botao>}
-                            @if (t.Saldo > 0 && Usuario.Pode(P.Receber)) {<Botao Tipo="principal" Compacto="true" OnClick="() => AbrirReceberAsync(t)" data-acao="receber">Receber</Botao>}
-                        </span>
-                    </div>
-                    @if (aberta)
-                    {
-                        <div class="linha-v5__detalhe" data-detalhe="@t.Id">
-                            <div class="barra-titulo" role="img" aria-label="@($"{Formato.Dinheiro(t.Recebido)} recebidos de {Formato.Dinheiro(t.Valor)}")"
-                                 style="--recebido: @(Pct(t.Recebido, t.Valor))%; --agora: 0%"><span class="barra-titulo__recebido"></span></div>
-                            <p class="t-12 suave">@Formato.Dinheiro(t.Recebido) recebidos · resta @Formato.Dinheiro(t.Saldo) · vence @Formato.Data(t.Vencimento)</p>
-                            @if (_detalhe?.Titulo.Id == t.Id && _detalhe.Historico.Count > 0)
+                    </td>
+                    <td class="num">
+                        <span class="celula celula--num"><span><Valor Quantia="t.Saldo > 0 ? t.Saldo : t.Valor" /></span>
+                            @if (t.Recebido > 0 && t.Saldo > 0) {<span class="celula__sub" data-ja-recebido>já recebido @Formato.Dinheiro(t.Recebido)</span>}</span>
+                    </td>
+                    <td class="col-acao">
+                        <span class="linha g-8 fim ancora" @onclick:stopPropagation="true" @onkeydown="TeclaNoRecebimento" @onkeydown:stopPropagation="true">
+                            @if (t.Situacao == SituacaoDoTitulo.Vencido && t.Origem == OrigemDoTitulo.Particular) {<Botao Tipo="texto" Compacto="true" OnClick="() => CobrarAsync(t)" data-acao="cobrar">Cobrar</Botao>}
+                            @if (t.Saldo > 0 && Usuario.Pode(P.Receber)) {<Botao Tipo="texto" Compacto="true" OnClick="() => AbrirReceber(t, NaLinha)" data-acao="receber">Receber</Botao>}
+                            @if (_receber?.Id == t.Id && _receberEm == NaLinha)
                             {
-                                <ol class="historico">@foreach (var h in _detalhe.Historico.TakeLast(3)) {<li class="feito"><span class="pilha"><span>@h.Texto</span><span class="t-12 suave">@Formato.DataHora(h.Quando) · @h.Quem</span></span></li>}</ol>
+                                <RecebimentoEmFrase Titulo="t" OnFechar="FecharReceber" AntesDeGravar="MedirAsync" OnMudou="MudouAsync" />
                             }
-                            <div class="linha g-8"><Botao Tipo="texto" Compacto="true" OnClick="() => AbrirReciboAsync(t)" data-acao="recibo">@(t.Recebido > 0 ? "Recibo" : "Recibo com PIX para cobrar")</Botao></div>
-                        </div>
-                    }
-                    @if (_receber?.Id == t.Id)
+                        </span>
+                    </td>
+                </Linha>
+                <Total><td colspan="2">Saldo desta lista (@Formato.Quantos(lista.Itens.Count, "título", "títulos"))</td><td class="num" data-saldo-da-lista><Valor Quantia="lista.SaldoDosItens" Tamanho="medio" /></td><td></td></Total>
+                <Detalhe Context="t">
+                    <div class="pilha g-8">
+                        <div class="barra-titulo" role="img" aria-label="@($"{Formato.Dinheiro(t.Recebido)} recebidos de {Formato.Dinheiro(t.Valor)}")"
+                             style="--recebido: @(Pct(t.Recebido, t.Valor))%; --agora: 0%"><span class="barra-titulo__recebido"></span></div>
+                        <p class="t-12 suave">@Formato.Dinheiro(t.Recebido) recebidos · resta @Formato.Dinheiro(t.Saldo) · vence @Formato.Data(t.Vencimento)</p>
+                    </div>
+                    @if (_detalhe?.Titulo.Id == t.Id && _detalhe.Historico.Count > 0)
                     {
-                        <RecebimentoEmFrase Titulo="t" OnFechar="FecharReceber" AntesDeGravar="MedirAsync" OnMudou="MudouAsync" />
+                        <ol class="historico">@foreach (var h in _detalhe.Historico.TakeLast(3)) {<li class="feito"><span class="pilha"><span>@h.Texto</span><span class="t-12 suave">@Formato.DataHora(h.Quando) · @h.Quem</span></span></li>}</ol>
                     }
-                </li>
-            }
-        </ul>
-        <p class="t-12 suave">Saldo nesta lista: @Formato.Dinheiro(lista.SaldoDosItens) (@lista.Itens.Count de @Formato.Quantos(lista.TotalNaClinica, "título", "títulos"))</p>
+                    <div class="detalhe-na-linha__pe">
+                        <Botao Tipo="texto" Compacto="true" OnClick="() => AbrirReciboAsync(t)" data-acao="recibo">@(t.Recebido > 0 ? "Recibo" : "Recibo com PIX para cobrar")</Botao>
+                        @if (t.Saldo > 0 && Usuario.Pode(P.Receber))
+                        {
+                            <span class="ancora" @onkeydown="TeclaNoRecebimento" @onkeydown:stopPropagation="true">
+                                <Botao Tipo="principal" Icone="receber" OnClick="() => AbrirReceber(t, NoDetalhe)" data-acao="registrar">Registrar recebimento</Botao>
+                                @if (_receber?.Id == t.Id && _receberEm == NoDetalhe)
+                                {
+                                    <RecebimentoEmFrase Titulo="t" OnFechar="FecharReceber" AntesDeGravar="MedirAsync" OnMudou="MudouAsync" />
+                                }
+                            </span>
+                        }
+                    </div>
+                </Detalhe>
+            </TabelaExtrato>
+        </div>
         break;
 }
 }
@@ -183,24 +223,65 @@ else
 <ReciboModal Recibo="_recibo" OnFechar="() => _recibo = null" />
 
 @code {
+    // ───── Endereço: as portas do Painel chegam aqui; o filtro trocado na tela volta para o endereço ─────
+    [SupplyParameterFromQuery(Name = "situacao")] public string? SituacaoNaUrl { get; set; }
+    [SupplyParameterFromQuery(Name = "origem")] public string? OrigemNaUrl { get; set; }
+    [SupplyParameterFromQuery(Name = "busca")] public string? BuscaNaUrl { get; set; }
+    [SupplyParameterFromQuery(Name = "visao")] public string? VisaoNaUrl { get; set; }
     [SupplyParameterFromQuery(Name = "acao")] public string? Acao { get; set; }
+
+    private const string NaLinha = "linha", NoDetalhe = "detalhe";
+
+    private static readonly IReadOnlyList<TermoDaAjuda> Termos =
+    [
+        new("Em aberto", "tudo o que ainda tem saldo a receber, vencido ou não."),
+        new("Vencido", "título que passou do vencimento e ainda tem saldo."),
+        new("Recebido em parte", "entrou uma parte; o resto continua em aberto, com vencimento novo."),
+    ];
 
     private static readonly IReadOnlyList<Opcao> Origens =
         [new("", "Origem: todas"), new(nameof(OrigemDoTitulo.Particular), "Particular"), new(nameof(OrigemDoTitulo.Convenio), "Convênio"), new(nameof(OrigemDoTitulo.OutrasReceitas), "Outras receitas")];
     private static readonly IReadOnlyList<Opcao> OrigensParaLancar = Origens.Skip(1).ToList();
+    private static readonly IReadOnlyList<Aba> Visoes = [new("titulos", "Títulos"), new("convenio", "Por convênio")];
+
+    /// <summary>Os números do topo e dos filtros, todos do serviço: contagens e totais da busca (sem data), e o que vence hoje.</summary>
+    /// <param name="SemData">As contagens vieram de uma leitura sem data: só então "nenhum título" quer dizer clínica sem título.</param>
+    private sealed record Numeros(ContagemDeTitulos Contagens, int Hoje, int NaClinica, bool SemData, decimal? TotalEmAberto, decimal? TotalVencido, decimal? TotalHoje, decimal? TotalEmParte, decimal? TotalRecebido)
+    {
+        /// <summary>Só com a lista em mãos (a segunda leitura ainda não chegou ou falhou): o que ela sozinha garante.</summary>
+        public static Numeros Da(ListaDeTitulos l, SituacaoDoTitulo? situacao) => De(l, situacao == SituacaoDoTitulo.VenceHoje ? l : null, situacao) with { SemData = situacao != SituacaoDoTitulo.VenceHoje };
+
+        public static Numeros De(ListaDeTitulos geral, ListaDeTitulos? deHoje, SituacaoDoTitulo? situacaoDaGeral) => new(geral.Contagens, deHoje?.Itens.Count ?? 0, geral.TotalNaClinica, true,
+            geral.Totais?.EmAberto ?? (situacaoDaGeral == SituacaoDoTitulo.EmAberto ? geral.SaldoDosItens : null),
+            geral.Totais?.Vencidos ?? (situacaoDaGeral == SituacaoDoTitulo.Vencido ? geral.SaldoDosItens : null),
+            geral.Totais?.VenceHoje ?? deHoje?.SaldoDosItens,
+            geral.Totais?.RecebidosEmParte ?? (situacaoDaGeral == SituacaoDoTitulo.RecebidoEmParte ? geral.SaldoDosItens : null),
+            geral.Totais?.Recebidos);
+    }
 
     private readonly Leitura<ListaDeTitulos> _leitura = new();
+    private readonly Leitura<IReadOnlyList<SaldoDoConvenio>> _convenios = new();
+    private string? _enderecoAplicado;
+    private string _visao = "titulos";
     private string _busca = string.Empty;
     private string _origem = string.Empty;
     private SituacaoDoTitulo? _situacao = SituacaoDoTitulo.EmAberto;
-    private DetalheDoTitulo? _detalhe;
-    private Guid? _mudou;
+    private Numeros? _numeros;
+    private int _geracao;
     private bool _pedirEscolha;
 
+    private TituloAReceber? _selecionado;
+    private DetalheDoTitulo? _detalhe;
     private TituloAReceber? _receber;
-    private Guid? _expandido;
-    private int _venceHoje;
+    private string _receberEm = NaLinha;
     private bool _deslizar;
+
+    // pop-outs dos indicadores: um por vez
+    private AjudaDaTela? _ajuda;
+    private string? _aberto;
+    private const int Mostrar = 5;
+    private IReadOnlyList<TituloAReceber>? _titulosDoPopout;
+    private bool _falhaNoPopout;
 
     private bool _novo;
     private List<Opcao> _contrapartes = [];
@@ -213,23 +294,49 @@ else
     private ResultadoDaAcao? _resultadoNovo;
     private ReciboDoTitulo? _recibo;
 
-    [SupplyParameterFromQuery(Name = "visao")] public string? VisaoNaUrl { get; set; }
+    private bool ComBuscaOuOrigem => _busca.Trim().Length > 0 || _origem.Length > 0;
+    private OrigemDoTitulo? Origem => Enderecos.OrigemEm(_origem);
 
-    private static readonly IReadOnlyList<Aba> Visoes = [new("titulos", "Títulos"), new("convenio", "Por convênio")];
-    private string _visao = "titulos";
-    private readonly Leitura<IReadOnlyList<SaldoDoConvenio>> _convenios = new();
-
-    protected override async Task OnInitializedAsync()
+    /// <summary>
+    /// Aplica o endereço quando ele muda por fora (porta do Painel, menu, voltar do navegador). O endereço que a própria
+    /// tela escreveu (filtro trocado) não é reaplicado. Valor desconhecido é ignorado: vale a lista de partida.
+    /// </summary>
+    protected override async Task OnParametersSetAsync()
     {
+        if (Nav.Uri == _enderecoAplicado) return;
+        _enderecoAplicado = Nav.Uri;
+        _situacao = Enderecos.SituacaoDoTituloEm(SituacaoNaUrl);
+        _origem = Enderecos.OrigemEm(OrigemNaUrl)?.ToString() ?? string.Empty;
+        _busca = BuscaNaUrl?.Trim() ?? string.Empty;
+        _visao = VisaoNaUrl == "convenio" ? "convenio" : "titulos";
         _pedirEscolha = Acao == "receber";
-        if (VisaoNaUrl == "convenio") await TrocarVisaoAsync("convenio");
+        _selecionado = null; _receber = null;
+        FecharPopouts();
+        if (_visao == "convenio") await CarregarConveniosAsync();
         else await CarregarAsync();
+    }
+
+    /// <summary>O endereço com os filtros de agora (replace: o voltar do navegador sai da tela, não refaz cada filtro).</summary>
+    private void AtualizarEndereco()
+    {
+        var uri = Nav.GetUriWithQueryParameters(new Dictionary<string, object?>
+        {
+            ["situacao"] = _situacao == SituacaoDoTitulo.EmAberto ? null : Enderecos.Palavra(_situacao),
+            ["origem"] = _origem.Length == 0 ? null : _origem,
+            ["busca"] = string.IsNullOrWhiteSpace(_busca) ? null : _busca.Trim(),
+            ["visao"] = _visao == "convenio" ? "convenio" : null,
+            ["acao"] = null,
+        });
+        _enderecoAplicado = uri;
+        if (uri != Nav.Uri) Nav.NavigateTo(uri, replace: true);
     }
 
     private async Task TrocarVisaoAsync(string visao)
     {
-        _visao = visao;
-        if (visao == "convenio") await CarregarConveniosAsync();
+        _visao = visao == "convenio" ? "convenio" : "titulos";
+        FecharPopouts();
+        AtualizarEndereco();
+        if (_visao == "convenio") await CarregarConveniosAsync();
         else await CarregarAsync();
     }
 
@@ -244,82 +351,157 @@ else
         await TrocarVisaoAsync("titulos");
     }
 
+    /// <summary>
+    /// Lê a lista do filtro e, em seguida, os números do topo. "Vence hoje" é situação com a data de hoje (sobre o motor,
+    /// a situação sozinha traria tudo o que está em aberto). As contagens e os totais vêm da leitura sem data; a contagem
+    /// de hoje, da leitura de hoje: são duas leituras, e a que não é a lista é apoio (se falhar, a lista continua).
+    /// </summary>
     private async Task CarregarAsync()
     {
+        var geracao = ++_geracao;
         var hoje = Relogio.Hoje;
-        var origem = Enum.TryParse<OrigemDoTitulo>(_origem, out var o) ? o : (OrigemDoTitulo?)null;
-        // "Vence hoje" é a lista em aberto com vencimento hoje (o filtro de data é do serviço).
-        await _leitura.CarregarAsync(ct => _situacao == SituacaoDoTitulo.VenceHoje
-                ? Servico.ListarAsync(new(_busca.Trim(), SituacaoDoTitulo.EmAberto, origem, hoje, hoje), ct)
-                : Servico.ListarAsync(new(_busca.Trim(), _situacao, origem, null, null), ct),
-            null, () => Relogio.Agora, ex => Log.LogError(ex, "Contas a receber: leitura falhou"));
-        try { _venceHoje = (await Servico.ListarAsync(new(_busca.Trim(), SituacaoDoTitulo.EmAberto, origem, hoje, hoje))).Itens.Count; }
-#pragma warning disable CA1031 // a contagem do chip é apoio
-        catch (Exception ex) { Log.LogWarning(ex, "Contas a receber: contagem de hoje falhou"); }
+        var busca = _busca.Trim();
+        var origem = Origem;
+        var situacao = _situacao;
+        var deHoje = new FiltroDeTitulos(busca, SituacaoDoTitulo.VenceHoje, origem, hoje, hoje);
+        var daLista = situacao == SituacaoDoTitulo.VenceHoje ? deHoje : new FiltroDeTitulos(busca, situacao, origem, null, null);
+        await _leitura.CarregarAsync(ct => Servico.ListarAsync(daLista, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Contas a receber: leitura falhou"));
+        if (geracao != _geracao || _leitura.Estado != EstadoDaLeitura.Pronto || _leitura.Dado is not { } lista) return;
+        // A linha escolhida continua escolhida se ainda está na lista, já com os valores novos.
+        if (_selecionado is { } s) _selecionado = lista.Itens.FirstOrDefault(i => i.Id == s.Id);
+        if (_receber is { } r) _receber = lista.Itens.FirstOrDefault(i => i.Id == r.Id);
+        _numeros = Numeros.Da(lista, situacao);
+        StateHasChanged();   // a lista aparece já; os números do topo chegam em seguida
+        try
+        {
+            var outra = await Servico.ListarAsync(situacao == SituacaoDoTitulo.VenceHoje ? new FiltroDeTitulos(busca, SituacaoDoTitulo.EmAberto, origem, null, null) : deHoje);
+            if (geracao != _geracao) return;
+            _numeros = situacao == SituacaoDoTitulo.VenceHoje ? Numeros.De(outra, lista, SituacaoDoTitulo.EmAberto) : Numeros.De(lista, outra, situacao);
+        }
+#pragma warning disable CA1031 // os números do topo são apoio: sem a segunda leitura, ficam os que a lista garante
+        catch (Exception ex) { Log.LogWarning(ex, "Contas a receber: leitura dos números do topo falhou"); }
 #pragma warning restore CA1031
     }
 
-    private IEnumerable<(SituacaoDoTitulo, string, int, string)> Chips(ListaDeTitulos l) =>
+    private static IEnumerable<(SituacaoDoTitulo? Situacao, string Rotulo, int Quantos)> Filtros(Numeros n) =>
     [
-        (SituacaoDoTitulo.EmAberto, "Em aberto", l.Contagens.EmAberto, "neutro"),
-        (SituacaoDoTitulo.Vencido, "Vencidos", l.Contagens.Vencidos, "vencido"),
-        (SituacaoDoTitulo.VenceHoje, "Vence hoje", _venceHoje, "hoje"),
-        (SituacaoDoTitulo.RecebidoEmParte, "Recebidos em parte", l.Contagens.RecebidosEmParte, "recebido"),
-        (SituacaoDoTitulo.Recebido, "Recebidos", l.Contagens.Recebidos, "recebido"),
+        (SituacaoDoTitulo.EmAberto, "Em aberto", n.Contagens.EmAberto),
+        (SituacaoDoTitulo.Vencido, "Vencidos", n.Contagens.Vencidos),
+        (SituacaoDoTitulo.VenceHoje, "Vence hoje", n.Hoje),
+        (SituacaoDoTitulo.RecebidoEmParte, "Recebidos em parte", n.Contagens.RecebidosEmParte),
+        (SituacaoDoTitulo.Recebido, "Recebidos", n.Contagens.Recebidos),
+        (null, "Todos", n.Contagens.Todos),
     ];
+
+    /// <summary>O número do indicador: o total em R$ quando o serviço o dá; sem ele, a contagem (nunca um palpite).</summary>
+    private static RenderFragment Numero(decimal? total, int quantos, bool contar = false) => @<text>@if (total is { } v) {<Valor Quantia="v" Contar="contar" />} else {<span>@Formato.Quantos(quantos, "título", "títulos")</span>}</text>;
+
+    private static string ApoioDoEmAberto(Numeros n)
+    {
+        var titulos = Formato.Quantos(n.Contagens.EmAberto, "título", "títulos");
+        if (n.Contagens.RecebidosEmParte == 0) return titulos;
+        var emParte = n.Contagens.RecebidosEmParte == 1 ? "1 recebido em parte" : $"{n.Contagens.RecebidosEmParte} recebidos em parte";
+        return n.TotalEmParte is { } v ? $"{titulos} · {emParte} ({Formato.Dinheiro(v)})" : $"{titulos} · {emParte}";
+    }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (!_deslizar) return;
         _deslizar = false;
-        try { await JS.InvokeVoidAsync("cdmlMovimento.deslizar", "[data-chave]"); }
+        try { await JS.InvokeVoidAsync("cdmlMovimento.deslizar", "tr[data-chave]"); }
         catch (JSDisconnectedException) { }
         catch (JSException) { }
         catch (InvalidOperationException) { }
     }
 
-    private async Task ExpandirAsync(TituloAReceber t)
+    // ───── a linha escolhida e o detalhe dela ─────
+    private async Task SelecionarAsync(TituloAReceber? t)
     {
-        if (_expandido == t.Id) { _expandido = null; return; }
-        _expandido = t.Id;
+        _selecionado = t;
         _pedirEscolha = false;
+        if (_receber is not null && _receber.Id != t?.Id) _receber = null;
+        if (t is null) return;
         _detalhe = await Servico.DetalheAsync(t.Id);
     }
 
-    private async Task TeclaNaLinhaAsync(KeyboardEventArgs e, TituloAReceber t)
+    /// <summary>Teclas com o foco na lista: R abre o recebimento da linha escolhida; Esc fecha o recebimento e o detalhe.</summary>
+    private void TeclaNaLista(KeyboardEventArgs e)
     {
-        if (e.Key == "Enter") await ExpandirAsync(t);
-        else if (e.Key is "r" or "R" && t.Saldo > 0 && Usuario.Pode(P.Receber)) await AbrirReceberAsync(t);
-        else if (e.Key == "Escape") { _expandido = null; FecharReceber(); }
+        if (e.Key is "r" or "R" && _receber is null && _selecionado is { Saldo: > 0 } t && Usuario.Pode(P.Receber)) AbrirReceber(t, NaLinha);
+        else if (e.Key == "Escape") { _receber = null; _selecionado = null; }
+    }
+
+    /// <summary>Esc com o foco no botão que abriu o recebimento (ou dentro dele) fecha só o recebimento; o detalhe fica.</summary>
+    private void TeclaNoRecebimento(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape") _receber = null;
     }
 
     private async Task RecarregarAsync()
     {
         await CarregarAsync();
-        if (_expandido is { } e) _detalhe = await Servico.DetalheAsync(e);
+        if (_selecionado is { } s) _detalhe = await Servico.DetalheAsync(s.Id);
     }
 
-    private Task BuscarAsync(string termo) { _busca = termo; return CarregarAsync(); }
-    private Task TrocarOrigemAsync(string origem) { _origem = origem; return CarregarAsync(); }
-    private Task FiltrarAsync(SituacaoDoTitulo? s) { _situacao = s; return CarregarAsync(); }
-    private Task LimparAsync() { _busca = string.Empty; _origem = string.Empty; _situacao = null; return CarregarAsync(); }
+    private async Task BuscarAsync(string termo) { _busca = termo; AtualizarEndereco(); await CarregarAsync(); }
+    private async Task TrocarOrigemAsync(string origem) { _origem = Enderecos.OrigemEm(origem)?.ToString() ?? string.Empty; AtualizarEndereco(); await CarregarAsync(); }
+    private async Task FiltrarAsync(SituacaoDoTitulo? s) { _situacao = s; FecharPopouts(); AtualizarEndereco(); await CarregarAsync(); }
+    private async Task LimparAsync() { _busca = string.Empty; _origem = string.Empty; _situacao = null; AtualizarEndereco(); await CarregarAsync(); }
 
-    private Task AbrirReceberAsync(TituloAReceber t)
+    /// <summary>O recebimento em frase nasce do botão clicado: o da linha ou o do pé do detalhe. Um por vez; o mesmo botão fecha.</summary>
+    private void AbrirReceber(TituloAReceber t, string onde)
     {
-        if (t.Saldo <= 0) return Task.CompletedTask;
-        _receber = _receber?.Id == t.Id ? null : t;
+        if (t.Saldo <= 0 || !Usuario.Pode(P.Receber)) return;
+        var fechar = _receber?.Id == t.Id && _receberEm == onde;
+        FecharPopouts();
+        _ajuda?.Fechar();
+        _receber = fechar ? null : t;
+        _receberEm = onde;
         _pedirEscolha = false;
-        return Task.CompletedTask;
     }
 
     private void FecharReceber() => _receber = null;
 
-    /// <summary>O total do chip vem do serviço (TotaisDosChips); sem ele, nada (o ativo mostra o saldo da lista).</summary>
-    private static decimal? TotalDoChip(ListaDeTitulos l, SituacaoDoTitulo s) => l.Totais is not { } t ? null : s switch
+    // ───── pop-outs dos indicadores (Vencido e Vence hoje): um por vez ─────
+    private void FecharPopouts() { _aberto = null; _titulosDoPopout = null; _falhaNoPopout = false; _iniciaisDe = null; }
+
+    private async Task AlternarAsync(SituacaoDoTitulo situacao)
     {
-        SituacaoDoTitulo.EmAberto => t.EmAberto, SituacaoDoTitulo.Vencido => t.Vencidos, SituacaoDoTitulo.VenceHoje => t.VenceHoje,
-        SituacaoDoTitulo.RecebidoEmParte => t.RecebidosEmParte, SituacaoDoTitulo.Recebido => t.Recebidos, _ => null
-    };
+        var qual = Enderecos.Palavra(situacao);
+        var abrir = _aberto != qual;
+        FecharPopouts();
+        if (!abrir) return;
+        _ajuda?.Fechar();
+        _receber = null;
+        _aberto = qual;
+        // Com a busca e a origem da tela: o pop-out mostra os mesmos títulos que o número conta.
+        DateOnly? dia = situacao == SituacaoDoTitulo.VenceHoje ? Relogio.Hoje : null;
+        try
+        {
+            var itens = (await Servico.ListarAsync(new(_busca.Trim(), situacao, Origem, dia, dia))).Itens;
+            if (_aberto == qual) _titulosDoPopout = itens;
+        }
+#pragma warning disable CA1031 // a falha fica dentro do pop-out, com cara de falha; a tela continua
+        catch (Exception ex) { Log.LogError(ex, "Contas a receber: leitura do pop-out {Qual} falhou", qual); if (_aberto == qual) _falhaNoPopout = true; }
+#pragma warning restore CA1031
+    }
+
+    /// <summary>O miolo do pop-out: o total do indicador, até 5 títulos e a porta para a lista filtrada (aqui mesmo).</summary>
+    private RenderFragment TitulosNoPopout(string titulo, decimal? total, int quantos, SituacaoDoTitulo situacao, string quais) => @<text>
+        <p class="popout__titulo">@titulo @if (total is { } v) {<span class="popout__total">@Formato.Dinheiro(v)</span>}</p>
+        @if (_falhaNoPopout)
+        {
+            <Aviso Tipo="erro" data-popout-falha>Não consegui ler os títulos. Nenhum lançamento foi alterado.</Aviso>
+        }
+        else
+        {
+            <TitulosDoPopout Titulos="_titulosDoPopout" Hoje="Relogio.Hoje" />
+            @if (_titulosDoPopout is { Count: > Mostrar } t) {<p class="suave t-12">Mostrando @Mostrar de @t.Count.</p>}
+        }
+        @if (_situacao == situacao) {<p class="suave t-12" data-popout-ja>A lista abaixo já mostra estes títulos.</p>}
+        else if (quantos > 0) {<button type="button" class="link popout__link" @onclick="() => FiltrarAsync(situacao)" data-popout-filtrar>@(quantos == 1 ? $"Mostrar na lista o título {Singular(quais)}" : $"Mostrar na lista os {quantos} títulos {quais}")</button>}</text>;
+
+    private static string Singular(string quais) => quais == "vencidos" ? "vencido" : "que vence hoje";
 
     private Guid? _iniciaisDe;
     private string? _telefone;
@@ -354,14 +536,13 @@ else
     /// <summary>FLIP: guarda onde cada linha estava antes de gravar.</summary>
     private async Task MedirAsync()
     {
-        try { await JS.InvokeVoidAsync("cdmlMovimento.medir", "[data-chave]"); }
+        try { await JS.InvokeVoidAsync("cdmlMovimento.medir", "tr[data-chave]"); }
         catch (JSException) { }
         catch (InvalidOperationException) { }
     }
 
     private async Task MudouAsync(Guid titulo)
     {
-        _mudou = titulo;
         await RecarregarAsync();
         _deslizar = true;   // a linha que mudou de situação desliza ao novo lugar no próximo desenho
     }
@@ -373,6 +554,7 @@ else
         _categorias = (await Cadastros.CategoriasAsync()).Where(c => c.Ativa && c.Tipo == TipoDeCategoria.Receita).Select(c => new Opcao(c.Id.ToString(), $"{c.Grupo} · {c.Nome}")).ToList();
         _nQuem = null; _nDescricao = null; _nValor = null; _nVencimento = null; _nCategoria = null; _resultadoNovo = null;
         _chave = Guid.NewGuid();
+        FecharPopouts();
         _novo = true;
     }
 

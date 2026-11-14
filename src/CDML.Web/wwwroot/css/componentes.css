@@ -792,7 +792,7 @@ h1[tabindex="-1"]:focus { outline: none; }
   .valor--cartao { font-size: var(--texto-24); line-height: var(--linha-24); }
 }
 
-/* ================= v5 "Painel vivo" · Contas a receber ================= */
+/* ================= v5 "Painel vivo" · chips-resumo (Guias) e recebimento em frase ================= */
 .chips-resumo { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--esp-16); }
 .chip-resumo { display: flex; flex-direction: column; gap: var(--esp-8); min-height: var(--alt-64); padding: var(--esp-16); border-radius: var(--raio-cartao); background: var(--cor-superficie); box-shadow: var(--sombra-cartao); border: var(--traco-2) solid transparent; text-align: left; transition: border-color var(--mov-200) var(--curva-padrao), box-shadow var(--mov-120) var(--curva-padrao); }
 .chip-resumo:hover { box-shadow: var(--sombra-cartao-hover); }
@@ -804,17 +804,6 @@ h1[tabindex="-1"]:focus { outline: none; }
 .chip-resumo__conta--recebido { background: var(--chip-recebido-fundo); color: var(--chip-recebido-texto); }
 .chip-resumo__valor { font: var(--tipo-numero-linha); font-family: var(--fonte-titulo); font-weight: var(--peso-numero); font-size: var(--texto-20); line-height: var(--linha-20); }
 
-.receber-v5__lista { display: flex; flex-direction: column; gap: var(--esp-8); }
-.linha-v5 { position: relative; border-radius: var(--raio-cartao); background: var(--cor-superficie); box-shadow: var(--sombra-cartao); transition: transform var(--mov-120) var(--curva-padrao), box-shadow var(--mov-120) var(--curva-padrao); }
-.linha-v5:hover, .linha-v5:focus-within { transform: translateY(calc(-1 * var(--desloca-2))); box-shadow: var(--sombra-cartao-hover); }
-.linha-v5__corpo { display: grid; grid-template-columns: auto minmax(0, 1fr) auto var(--larg-160) var(--larg-128); align-items: center; gap: var(--esp-16); min-height: var(--alt-64); padding: var(--esp-8) var(--esp-24); border-radius: var(--raio-cartao); cursor: pointer; }
-.linha-v5__corpo:focus-visible { outline: var(--traco-2) solid var(--cor-foco); outline-offset: var(--traco-2); }
-.linha-v5__texto { display: flex; flex-direction: column; min-width: 0; }
-.linha-v5__meta { display: flex; align-items: center; gap: var(--esp-8); flex-wrap: wrap; }
-.linha-v5__valor { text-align: right; }
-.linha-v5__acao { display: flex; justify-content: flex-end; opacity: 0; transition: opacity var(--mov-120) var(--curva-padrao); }
-.linha-v5:hover .linha-v5__acao, .linha-v5:focus-within .linha-v5__acao, .linha-v5--recebendo .linha-v5__acao { opacity: 1; }
-.linha-v5__detalhe { display: flex; flex-direction: column; gap: var(--esp-8); padding: 0 var(--esp-24) var(--esp-16); }
 
 .barra-titulo { position: relative; height: var(--barra-8); border-radius: var(--raio-pilula); background: var(--cor-barra-trilho); overflow: hidden; }
 .barra-titulo__recebido, .barra-titulo__agora { position: absolute; top: 0; bottom: 0; transition: width var(--mov-120) var(--curva-padrao), left var(--mov-120) var(--curva-padrao); }
@@ -834,7 +823,6 @@ h1[tabindex="-1"]:focus { outline: none; }
 
 @media (max-width: 1279px) {
   .chips-resumo { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .linha-v5__corpo { grid-template-columns: auto minmax(0, 1fr) auto var(--larg-128) var(--larg-96); padding: var(--esp-8) var(--esp-16); }
   .popout--recebimento { width: var(--larg-popout); }
 }
 
@@ -875,8 +863,6 @@ h1[tabindex="-1"]:focus { outline: none; }
 
 /* Filtro em lista (ex.: a conta da Conciliação): cabe o nome da conta; se não couber, reticências e o nome inteiro no title. */
 select.filtro--lista { display: inline-block; width: var(--larg-320); max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
-/* A linha com um pop-out aberto (recebimento, iniciais) fica acima das vizinhas: o "sobe 2 px" do hover cria contexto de empilhamento. */
-.linha-v5:has(.popout), .linha-v5--recebendo { z-index: var(--z-popout); }
 @media (max-width: 1151px) {
   .painel-cab { flex-wrap: wrap; }
 }
@@ -957,3 +943,23 @@ select.filtro--lista { display: inline-block; width: var(--larg-320); max-width:
 .destaque__alvo { fill: transparent; }
 .destaque__cursor { stroke: var(--cor-heroi-texto); stroke-width: var(--traco-1); }
 .destaque__tendencia:focus-visible { outline: var(--traco-2) solid var(--cor-foco); outline-offset: var(--esp-4); }
+
+/* ================= v6 · lista em tabela com o painel de detalhe no lugar (Contas a receber e a pagar) ================= */
+/* O detalhe abre logo abaixo da linha escolhida, com o fio de seleção continuando; a ação principal fica no pé. */
+.tabela tbody tr.tabela__detalhe, .tabela tbody tr.tabela__detalhe:hover { background: var(--cor-superficie); }
+.tabela tr.tabela__detalhe > td { height: auto; padding: var(--esp-16) var(--esp-24) var(--esp-24); white-space: normal; box-shadow: inset var(--traco-2) 0 0 var(--cor-acao); }
+.detalhe-na-linha { display: flex; flex-direction: column; gap: var(--esp-16); animation: aparece var(--mov-normal) var(--curva-entrada); }
+.detalhe-na-linha__pe { display: flex; align-items: center; justify-content: space-between; gap: var(--esp-8) var(--esp-16); flex-wrap: wrap; }
+.detalhe-na-linha .dados { max-width: var(--larg-480); }
+.tabela tbody tr.clicavel:focus-visible { outline: var(--traco-2) solid var(--cor-foco); outline-offset: calc(var(--traco-2) * -1); }
+/* Célula com o número à direita e um apoio embaixo; a pessoa da linha (iniciais + nome com apoio); e a coluna de folga:
+   fica com a largura que sobra e encurta o texto com reticências, para a tabela caber sem rolagem de lado em 1024. */
+.celula--num { align-items: flex-end; max-width: none; }
+.pessoa { display: flex; align-items: center; gap: var(--esp-16); min-width: 0; }
+.pessoa > .celula { flex: 1; }
+.tabela .col-folga { width: 100%; max-width: 0; }
+.tabela .col-folga .celula { max-width: none; }
+.tabela-caixa--popout:has(> .tabela-rodape) tfoot td { border-radius: 0; }
+@media (max-width: 1279px) {
+  .pessoa { gap: var(--esp-8); }
+}

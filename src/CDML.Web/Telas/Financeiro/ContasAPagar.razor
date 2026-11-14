@@ -7,21 +7,31 @@
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject Notificacoes Notificacoes
 @inject Dialogos Dialogos
+@inject NavigationManager Nav
 @inject ILogger<ContasAPagar> Log
-@* Contas a pagar: lançar (com parcelas e leitura de boleto), aprovar e pagar. As recorrentes têm a tela delas. *@
+@* Contas a pagar no desenho da v6: título com o "?", faixa de indicadores com fio (Vence hoje e Vencido abrem o
+   detalhe no lugar), filtros de situação com contagem, a lista em tabela com fio e o painel de detalhe, que abre logo
+   abaixo da linha escolhida, com a ação principal no pé (Registrar pagamento; na conta que aguarda aprovação, Aprovar).
+   Lançar (com parcelas e leitura de boleto), aprovar, recusar e pagar continuam; as recorrentes têm a tela delas.
+   Os filtros (situação e busca) vêm do endereço e voltam para ele. A tela só desenha. *@
 
 <PageTitle>Contas a pagar · CDML</PageTitle>
-<CabecalhoDaPagina Titulo="Contas a pagar" Serve="Fornecedores, impostos, repasses e despesas fixas. A conta fica em aberto até o pagamento ser registrado.">
-    <Acoes>
-        @if (Usuario.Pode(P.Lancar)) {<Botao Tipo="principal" Icone="mais" OnClick="AbrirLancarAsync" data-acao="lancar">Lançar conta</Botao>}
-    </Acoes>
-</CabecalhoDaPagina>
+<header class="painel-cab">
+    <div class="linha g-8">
+        <h1>Contas a pagar</h1>
+        <AjudaDaTela @ref="_ajuda" Tela="Contas a pagar" Serve="Mostra o que a clínica tem a pagar, por vencimento: fornecedores, impostos, repasses e despesas fixas." Termos="Termos" AoAbrir="FecharPopouts" />
+    </div>
+    <div class="linha g-8">
+        <Busca Rotulo="Buscar credor ou descrição" Id="cp-busca" Valor="@_busca" ValorChanged="BuscarAsync" />
+        @if (Usuario.Pode(P.Lancar)) {<Botao Icone="mais" OnClick="AbrirLancarAsync" data-acao="lancar">Lançar conta</Botao>}
+    </div>
+</header>
 
 @switch (_leitura.Estado)
     {
         case EstadoDaLeitura.Carregando when _leitura.Dado is null:
             <p class="so-leitor" role="status">Carregando as contas a pagar…</p>
-            <FaixaDeIndicadores>@foreach (var r in new[] { "Vence hoje", "Vencido", "A pagar no mês", "Pago no mês" }) {<Indicador Rotulo="@r"><Esqueleto Tamanho="valor" /></Indicador>}</FaixaDeIndicadores>
+            <FaixaDeIndicadores Rotulo="Números de contas a pagar">@foreach (var r in new[] { "Vence hoje", "Vencido", "A pagar no mês", "Pago no mês" }) {<Indicador Rotulo="@r"><Esqueleto Tamanho="valor" /></Indicador>}</FaixaDeIndicadores>
             <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
             break;
         case EstadoDaLeitura.Falha:
@@ -30,13 +40,20 @@
         default:
             var l = _leitura.Dado!;
             var i = l.Indicadores;
-            <FaixaDeIndicadores>
-                <Indicador Rotulo="Vence hoje" Indice="0" Apoio="@Formato.Quantos(i.ContasHoje, "conta", "contas")"><Valor Quantia="i.VenceHoje" Contar="true" /></Indicador>
-                <Indicador Rotulo="Vencido" Indice="1" Apoio="@(Formato.Quantos(i.ContasVencidas, "conta", "contas") + (i.VencidaMaisAntiga is { } a ? $" · mais antiga: {Formato.DataCurta(a)}" : ""))">
-                    <span class="cor-erro"><Valor Quantia="i.Vencido" /></span>
+            var cont = _contagens ?? l.Contagens;
+            <FaixaDeIndicadores Rotulo="Números de contas a pagar">
+                <Indicador Rotulo="Vence hoje" Indice="0" Chave="hoje" RotuloDoDetalhe="Contas que vencem hoje" Aberto="@(_aberto == "hoje")" AoAlternar="() => AlternarAsync(SituacaoDaConta.VenceHoje)"
+                           Apoio="@Formato.Quantos(i.ContasHoje, "conta", "contas")">
+                    <ChildContent><span data-indicador="hoje"><Valor Quantia="i.VenceHoje" Contar="true" /></span></ChildContent>
+                    <Detalhe>@ContasNoPopout("Vence hoje", i.VenceHoje, i.ContasHoje, SituacaoDaConta.VenceHoje, "que vencem hoje")</Detalhe>
                 </Indicador>
-                <Indicador Rotulo="A pagar no mês" Indice="2" Apoio="em aberto, pelo vencimento"><Valor Quantia="i.APagarNoMes" Contar="true" /></Indicador>
-                <Indicador Rotulo="Pago no mês" Indice="3" Apoio="pela data do pagamento"><Valor Quantia="i.PagoNoMes" Contar="true" /></Indicador>
+                <Indicador Rotulo="Vencido" Indice="1" Chave="vencida" RotuloDoDetalhe="Contas vencidas" Aberto="@(_aberto == "vencida")" AoAlternar="() => AlternarAsync(SituacaoDaConta.Vencida)"
+                           Apoio="@(Formato.Quantos(i.ContasVencidas, "conta", "contas") + (i.VencidaMaisAntiga is { } a ? $" · mais antiga: {Formato.DataCurta(a)}" : ""))">
+                    <ChildContent><span class="@(i.Vencido > 0 ? "indicador--vencido" : null)" data-indicador="vencida"><Valor Quantia="i.Vencido" /></span></ChildContent>
+                    <Detalhe>@ContasNoPopout("Vencido", i.Vencido, i.ContasVencidas, SituacaoDaConta.Vencida, "vencidas")</Detalhe>
+                </Indicador>
+                <Indicador Rotulo="A pagar no mês" Indice="2" Apoio="em aberto, pelo vencimento"><Valor Quantia="i.APagarNoMes" /></Indicador>
+                <Indicador Rotulo="Pago no mês" Indice="3" Apoio="pela data do pagamento"><Valor Quantia="i.PagoNoMes" /></Indicador>
             </FaixaDeIndicadores>
             @if (i.AguardandoAprovacao > 0 && _situacao != SituacaoDaConta.AguardandoAprovacao)
             {
@@ -45,47 +62,77 @@
                     <Acao><Botao Tipo="texto" Compacto="true" OnClick="() => FiltrarAsync(SituacaoDaConta.AguardandoAprovacao)">Ver</Botao></Acao>
                 </Aviso>
             }
-            if (l.Contagens.Todas == 0)
+            if (_contagens is not null && cont.Todas == 0 && _busca.Trim().Length == 0)
             {
                 <EstadoVazio Titulo="Nenhuma conta a pagar" Texto="Lance as contas em aberto: boleto, nota de fornecedor, imposto ou repasse.">
                     <Acoes>@if (Usuario.Pode(P.Lancar)) {<Botao Tipo="principal" Icone="mais" OnClick="AbrirLancarAsync">Lançar conta</Botao>}</Acoes>
                 </EstadoVazio>
                 break;
             }
-            <TabelaExtrato TItem="ContaAPagar" Itens="l.Itens" Chave="c => c.Id" Legenda="Contas a pagar, por vencimento">
-                <Ferramentas>
-                    <div class="barra-ferramentas"><div class="filtros"><Busca Rotulo="Buscar credor ou descrição" Id="cp-busca" Valor="@_busca" ValorChanged="BuscarAsync" /></div></div>
-                    <div class="filtros" role="group" aria-label="Situação">
-                        <Filtro Texto="Em aberto" Contagem="l.Contagens.EmAberto" Ativo="_situacao == SituacaoDaConta.EmAberto" OnClick="() => FiltrarAsync(SituacaoDaConta.EmAberto)" />
-                        <Filtro Texto="Vencidas" Contagem="l.Contagens.Vencidas" Ativo="_situacao == SituacaoDaConta.Vencida" OnClick="() => FiltrarAsync(SituacaoDaConta.Vencida)" />
-                        <Filtro Texto="Aguardando aprovação" Contagem="l.Contagens.AguardandoAprovacao" Ativo="_situacao == SituacaoDaConta.AguardandoAprovacao" OnClick="() => FiltrarAsync(SituacaoDaConta.AguardandoAprovacao)" />
-                        <Filtro Texto="Pagas" Contagem="l.Contagens.Pagas" Ativo="_situacao == SituacaoDaConta.Paga" OnClick="() => FiltrarAsync(SituacaoDaConta.Paga)" />
-                        <Filtro Texto="Todas" Contagem="l.Contagens.Todas" Ativo="_situacao is null" OnClick="() => FiltrarAsync(null)" />
-                    </div>
-                </Ferramentas>
-                <Cabecalho><th scope="col">Vencimento</th><th scope="col">Credor</th><th scope="col" class="col-larga">Categoria</th><th scope="col" class="col-media">Parcela</th><th scope="col">Situação</th><th scope="col" class="num">Valor</th><th scope="col" class="col-acao"><span class="so-leitor">Ação</span></th></Cabecalho>
-                <Linha Context="c">
-                    <td><Celula Sub="@Formato.Data(c.Vencimento)"><span class="data-relativa">@Formato.DataRelativa(c.Vencimento, Relogio.Hoje)</span></Celula></td>
-                    <td><Celula Sub="@c.Descricao">@c.Credor</Celula></td>
-                    <td class="col-larga">@c.Categoria</td>
-                    <td class="col-media">@c.Parcela</td>
-                    <td><Selo Texto="@Rotulos.De(c.Situacao)" Tipo="@Rotulos.TipoDe(c.Situacao)" Mudou="c.Id == _mudou" /></td>
-                    <td class="num"><Valor Quantia="-c.Valor" /></td>
-                    <td class="col-acao">
-                        @if (c.Situacao == SituacaoDaConta.AguardandoAprovacao)
-                        {
-                            @if (Usuario.Pode(P.Aprovar)) {<Botao Tipo="texto" Compacto="true" OnClick="() => AprovarAsync(c)" data-acao="aprovar">Aprovar</Botao>
-                            <Botao Tipo="perigo-texto" Compacto="true" OnClick="() => AbrirRecusa(c)" data-acao="recusar">Recusar</Botao>}
-                        }
-                        else if (c.Situacao is not SituacaoDaConta.Paga and not SituacaoDaConta.Estornada && Usuario.Pode(P.Pagar)) {<Botao Tipo="texto" Compacto="true" OnClick="() => AbrirPagar(c)" data-acao="pagar">Pagar</Botao>}
-                    </td>
-                </Linha>
-                <Total><td colspan="5">Total desta lista (@Formato.Quantos(l.Itens.Count, "conta", "contas"))</td><td class="num"><Valor Quantia="-l.TotalDosItens" Tamanho="medio" /></td><td></td></Total>
-            </TabelaExtrato>
+            <div class="filtros" role="group" aria-label="Situação">
+                    <Filtro Texto="Em aberto" Contagem="cont.EmAberto" Ativo="_situacao == SituacaoDaConta.EmAberto" OnClick="() => FiltrarAsync(SituacaoDaConta.EmAberto)" data-chip="aberto" />
+                    <Filtro Texto="Vence hoje" Contagem="_hoje ?? (_busca.Trim().Length == 0 ? i.ContasHoje : null)" Ativo="_situacao == SituacaoDaConta.VenceHoje" OnClick="() => FiltrarAsync(SituacaoDaConta.VenceHoje)" data-chip="hoje" />
+                    <Filtro Texto="Vencidas" Contagem="cont.Vencidas" Ativo="_situacao == SituacaoDaConta.Vencida" OnClick="() => FiltrarAsync(SituacaoDaConta.Vencida)" data-chip="vencida" />
+                    <Filtro Texto="Aguardando aprovação" Contagem="cont.AguardandoAprovacao" Ativo="_situacao == SituacaoDaConta.AguardandoAprovacao" OnClick="() => FiltrarAsync(SituacaoDaConta.AguardandoAprovacao)" data-chip="aprovacao" />
+                    <Filtro Texto="Pagas" Contagem="cont.Pagas" Ativo="_situacao == SituacaoDaConta.Paga" OnClick="() => FiltrarAsync(SituacaoDaConta.Paga)" data-chip="paga" />
+                    <Filtro Texto="Todas" Contagem="cont.Todas" Ativo="_situacao is null" OnClick="() => FiltrarAsync(null)" data-chip="todas" />
+            </div>
             @if (l.Itens.Count == 0)
             {
                 <EstadoVazio Titulo="Nenhuma conta encontrada" Texto="Revise a busca ou o filtro de situação."><Acoes><Botao OnClick="LimparAsync">Limpar busca e filtros</Botao></Acoes></EstadoVazio>
+                break;
             }
+            <div class="pilha g-16" @onkeydown="TeclaNaLista">
+                <TabelaExtrato TItem="ContaAPagar" Itens="l.Itens" Chave="c => c.Id" Legenda="Contas a pagar, por vencimento" DetalheNaLinha="true" Colunas="5" RotuloDoDetalhe="Detalhe da conta"
+                               Selecionado="_selecionada" SelecionadoChanged="Selecionar" OnAbrir="PagarPeloTecladoAsync">
+                    <Cabecalho><th scope="col">Vencimento</th><th scope="col" class="col-folga">Credor</th><th scope="col">Situação</th><th scope="col" class="num">Valor</th><th scope="col" class="col-acao"><span class="so-leitor">Ação</span></th></Cabecalho>
+                    <Linha Context="c">
+                        <td><Celula Sub="@Formato.Data(c.Vencimento)"><span class="data-relativa">@Formato.DataRelativa(c.Vencimento, Relogio.Hoje)</span></Celula></td>
+                        <td class="col-folga"><Celula Sub="@c.Descricao"><span class="forte" data-credor>@c.Credor</span></Celula></td>
+                        <td><Selo Texto="@Rotulos.De(c.Situacao)" Tipo="@Rotulos.TipoDe(c.Situacao)" Mudou="c.Id == _mudou" /></td>
+                        <td class="num"><span class="celula celula--num"><span><Valor Quantia="-c.Valor" /></span><span class="celula__sub" data-parcela>@c.Parcela</span></span></td>
+                        <td class="col-acao">
+                            <span class="linha g-8 fim" @onclick:stopPropagation="true" @onkeydown:stopPropagation="true">
+                                @if (c.Situacao == SituacaoDaConta.AguardandoAprovacao)
+                                {
+                                    @if (Usuario.Pode(P.Aprovar)) {<Botao Tipo="texto" Compacto="true" OnClick="() => AprovarAsync(c)" data-acao="aprovar">Aprovar</Botao>}
+                                }
+                                else if (PodePagar(c)) {<Botao Tipo="texto" Compacto="true" OnClick="() => AbrirPagar(c)" data-acao="pagar">Pagar</Botao>}
+                            </span>
+                        </td>
+                    </Linha>
+                    <Total><td colspan="3">Total desta lista (@Formato.Quantos(l.Itens.Count, "conta", "contas"))</td><td class="num" data-total-da-lista><Valor Quantia="-l.TotalDosItens" Tamanho="medio" /></td><td></td></Total>
+                    <Detalhe Context="c">
+                        <dl class="dados" data-dados-da-conta>
+                            <dt>Descrição</dt><dd>@c.Descricao</dd>
+                            <dt>Categoria</dt><dd>@c.Categoria</dd>
+                            <dt>Parcela</dt><dd>@c.Parcela@(c.Recorrente && c.Parcela != "recorrente" ? " · recorrente" : "")</dd>
+                            <dt>Vencimento</dt><dd>@Formato.Data(c.Vencimento)</dd>
+                            <dt>Valor</dt><dd>@Formato.Dinheiro(c.Valor)</dd>
+                        </dl>
+                        <div class="detalhe-na-linha__pe">
+                            @if (c.Situacao == SituacaoDaConta.AguardandoAprovacao)
+                            {
+                                <span class="suave">Acima da alçada: precisa de aprovação antes de ser paga.</span>
+                                @if (Usuario.Pode(P.Aprovar))
+                                {
+                                    <span class="linha g-8"><Botao Tipo="perigo-texto" OnClick="() => AbrirRecusa(c)" data-acao="recusar">Recusar</Botao>
+                                        <Botao Tipo="principal" Icone="check" OnClick="() => AprovarAsync(c)" data-acao="aprovar-no-detalhe">Aprovar pagamento</Botao></span>
+                                }
+                            }
+                            else if (PodePagar(c))
+                            {
+                                <span class="suave">A conta fica em aberto até o pagamento ser registrado.</span>
+                                <Botao Tipo="principal" Icone="pagar" OnClick="() => AbrirPagar(c)" data-acao="registrar-pagamento">Registrar pagamento</Botao>
+                            }
+                            else
+                            {
+                                <span class="suave">@(c.Situacao == SituacaoDaConta.Paga ? "Conta paga: nada a fazer aqui." : c.Situacao == SituacaoDaConta.Estornada ? "Conta estornada." : "Registrar o pagamento pede a permissão de pagar contas.")</span>
+                            }
+                        </div>
+                    </Detalhe>
+                </TabelaExtrato>
+            </div>
             break;
     }
 
@@ -163,15 +210,36 @@
 </Flutuante>
 
 @code {
+    // ───── Endereço: as portas do Painel chegam aqui; o filtro trocado na tela volta para o endereço ─────
     [SupplyParameterFromQuery(Name = "acao")] public string? Acao { get; set; }
     [SupplyParameterFromQuery(Name = "situacao")] public string? SituacaoNaUrl { get; set; }
+    [SupplyParameterFromQuery(Name = "busca")] public string? BuscaNaUrl { get; set; }
+
+    private static readonly IReadOnlyList<TermoDaAjuda> Termos =
+    [
+        new("Em aberto", "conta lançada que ainda não foi paga, vencida ou não."),
+        new("Aguardando aprovação", "conta acima da alçada: só pode ser paga depois de aprovada por quem tem essa permissão."),
+        new("Pago no mês", "a soma do que saiu neste mês, pela data do pagamento."),
+    ];
 
     private static readonly IReadOnlyList<Opcao> Vezes = new[] { 1, 2, 3, 4, 5, 6, 10, 12 }.Select(n => new Opcao(n.ToString(Formato.PtBr), n == 1 ? "À vista" : $"{n} vezes")).ToList();
 
     private readonly Leitura<ListaDeContas> _leitura = new();
+    private string? _enderecoAplicado;
     private string _busca = string.Empty;
     private SituacaoDaConta? _situacao = SituacaoDaConta.EmAberto;
+    private ContaAPagar? _selecionada;
+    private ContagemDeContas? _contagens;
+    private int? _hoje;
+    private int _geracao;
     private Guid? _mudou;
+
+    // pop-outs dos indicadores: um por vez
+    private AjudaDaTela? _ajuda;
+    private string? _aberto;
+    private const int Mostrar = 5;
+    private IReadOnlyList<ContaAPagar>? _contasDoPopout;
+    private bool _falhaNoPopout;
 
     private List<Opcao> _credores = [], _categorias = [], _centros = [], _contas = [];
 
@@ -196,19 +264,141 @@
 
     private decimal TotalPago => (_pagar?.Valor ?? 0) + (_juros ?? 0) - (_desconto ?? 0);
 
-    protected override async Task OnInitializedAsync()
+    private bool PodePagar(ContaAPagar c) => c.Situacao is not SituacaoDaConta.Paga and not SituacaoDaConta.Estornada and not SituacaoDaConta.AguardandoAprovacao && Usuario.Pode(P.Pagar);
+
+    /// <summary>
+    /// Aplica o endereço quando ele muda por fora (porta do Painel, menu, voltar do navegador). O endereço que a própria
+    /// tela escreveu (filtro trocado) não é reaplicado. Valor desconhecido é ignorado: vale a lista de partida.
+    /// "acao=lancar" é pedido de uma vez: abre o formulário e sai do endereço na próxima troca de filtro.
+    /// </summary>
+    protected override async Task OnParametersSetAsync()
     {
-        if (SituacaoNaUrl == "aprovacao") _situacao = SituacaoDaConta.AguardandoAprovacao;
+        if (Nav.Uri == _enderecoAplicado) return;
+        _enderecoAplicado = Nav.Uri;
+        _situacao = Enderecos.SituacaoDaContaEm(SituacaoNaUrl);
+        _busca = BuscaNaUrl?.Trim() ?? string.Empty;
+        _selecionada = null;
+        FecharPopouts();
         await CarregarAsync();
-        if (Acao == "lancar") await AbrirLancarAsync();
+        if (Acao == "lancar" && Usuario.Pode(P.Lancar)) await AbrirLancarAsync();
     }
 
-    private Task CarregarAsync() => _leitura.CarregarAsync(ct => Servico.ListarAsync(new(_busca.Trim(), _situacao, null, null), ct), null,
-        () => Relogio.Agora, ex => Log.LogError(ex, "Contas a pagar: leitura falhou"));
+    /// <summary>O endereço com os filtros de agora (replace: o voltar do navegador sai da tela, não refaz cada filtro).</summary>
+    private void AtualizarEndereco()
+    {
+        var uri = Nav.GetUriWithQueryParameters(new Dictionary<string, object?>
+        {
+            ["situacao"] = _situacao == SituacaoDaConta.EmAberto ? null : Enderecos.Palavra(_situacao),
+            ["busca"] = string.IsNullOrWhiteSpace(_busca) ? null : _busca.Trim(),
+            ["acao"] = null,
+        });
+        _enderecoAplicado = uri;
+        if (uri != Nav.Uri) Nav.NavigateTo(uri, replace: true);
+    }
 
-    private Task BuscarAsync(string termo) { _busca = termo; return CarregarAsync(); }
-    private Task FiltrarAsync(SituacaoDaConta? s) { _situacao = s; return CarregarAsync(); }
-    private Task LimparAsync() { _busca = string.Empty; _situacao = null; return CarregarAsync(); }
+    /// <summary>"Vence hoje" vai com a data de hoje: sobre o motor, a situação sozinha traria tudo o que está em aberto.</summary>
+    private FiltroDeContas FiltroDe(SituacaoDaConta? situacao)
+    {
+        DateOnly? dia = situacao == SituacaoDaConta.VenceHoje ? Relogio.Hoje : null;
+        return new(_busca.Trim(), situacao, dia, dia);
+    }
+
+    /// <summary>
+    /// Lê a lista do filtro e, em seguida, as contagens dos filtros, com a mesma busca: as de situação vêm da leitura sem
+    /// data, a de "Vence hoje" da leitura de hoje. São duas leituras; a que não é a lista é apoio (se falhar, a lista continua).
+    /// </summary>
+    private async Task CarregarAsync()
+    {
+        var geracao = ++_geracao;
+        var situacao = _situacao;
+        var filtro = FiltroDe(situacao);
+        await _leitura.CarregarAsync(ct => Servico.ListarAsync(filtro, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Contas a pagar: leitura falhou"));
+        if (geracao != _geracao || _leitura.Estado != EstadoDaLeitura.Pronto || _leitura.Dado is not { } lista) return;
+        // A linha escolhida continua escolhida se ainda está na lista, já com os valores novos.
+        if (_selecionada is { } s) _selecionada = lista.Itens.FirstOrDefault(c => c.Id == s.Id);
+        var eHoje = situacao == SituacaoDaConta.VenceHoje;
+        if (!eHoje) _contagens = lista.Contagens;   // em "Vence hoje" ficam as de antes até a segunda leitura chegar
+        _hoje = eHoje ? lista.Itens.Count : null;
+        StateHasChanged();   // a lista aparece já; as contagens dos filtros chegam em seguida
+        try
+        {
+            var outra = await Servico.ListarAsync(FiltroDe(eHoje ? SituacaoDaConta.EmAberto : SituacaoDaConta.VenceHoje));
+            if (geracao != _geracao) return;
+            if (eHoje) _contagens = outra.Contagens; else _hoje = outra.Itens.Count;
+        }
+#pragma warning disable CA1031 // as contagens dos filtros são apoio: sem a segunda leitura, ficam as que a lista garante
+        catch (Exception ex) { Log.LogWarning(ex, "Contas a pagar: leitura das contagens falhou"); }
+#pragma warning restore CA1031
+    }
+
+    private async Task BuscarAsync(string termo) { _busca = termo; AtualizarEndereco(); await CarregarAsync(); }
+    private async Task FiltrarAsync(SituacaoDaConta? s) { _situacao = s; FecharPopouts(); AtualizarEndereco(); await CarregarAsync(); }
+    private async Task LimparAsync() { _busca = string.Empty; _situacao = null; AtualizarEndereco(); await CarregarAsync(); }
+
+    private void Selecionar(ContaAPagar? c) => _selecionada = c;
+
+    /// <summary>Enter na linha: registrar o pagamento. A conta que aguarda aprovação não se aprova pelo Enter.</summary>
+    private Task PagarPeloTecladoAsync(ContaAPagar c) => PodePagar(c) ? AbrirPagar(c) : Task.CompletedTask;
+
+    /// <summary>Esc com o foco na lista fecha o detalhe.</summary>
+    private void TeclaNaLista(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape") _selecionada = null;
+    }
+
+    // ───── pop-outs dos indicadores (Vence hoje e Vencido): um por vez ─────
+    private void FecharPopouts() { _aberto = null; _contasDoPopout = null; _falhaNoPopout = false; }
+
+    private async Task AlternarAsync(SituacaoDaConta situacao)
+    {
+        var qual = Enderecos.Palavra(situacao);
+        var abrir = _aberto != qual;
+        FecharPopouts();
+        if (!abrir) return;
+        _ajuda?.Fechar();
+        _aberto = qual;
+        try
+        {
+            // Sem a busca da tela: os indicadores são da clínica inteira, e o pop-out mostra o que o número conta.
+            DateOnly? dia = situacao == SituacaoDaConta.VenceHoje ? Relogio.Hoje : null;
+            var itens = (await Servico.ListarAsync(new(string.Empty, situacao, dia, dia))).Itens;
+            if (_aberto == qual) _contasDoPopout = itens;
+        }
+#pragma warning disable CA1031 // a falha fica dentro do pop-out, com cara de falha; a tela continua
+        catch (Exception ex) { Log.LogError(ex, "Contas a pagar: leitura do pop-out {Qual} falhou", qual); if (_aberto == qual) _falhaNoPopout = true; }
+#pragma warning restore CA1031
+    }
+
+    /// <summary>O miolo do pop-out: o total do indicador, até 5 contas e a porta para a lista filtrada (aqui mesmo, sem a busca).</summary>
+    private RenderFragment ContasNoPopout(string titulo, decimal total, int quantas, SituacaoDaConta situacao, string quais) => @<text>
+        <p class="popout__titulo">@titulo <span class="popout__total">@Formato.Dinheiro(total)</span></p>
+        @if (_falhaNoPopout)
+        {
+            <Aviso Tipo="erro" data-popout-falha>Não consegui ler as contas. Nenhum lançamento foi alterado.</Aviso>
+        }
+        else if (_contasDoPopout is null)
+        {
+            <Esqueleto Tamanho="longo" />
+        }
+        else if (_contasDoPopout.Count == 0)
+        {
+            <p class="suave t-12" data-popout-vazio>Nenhuma conta.</p>
+        }
+        else
+        {
+            <ul class="lista-curta">
+                @foreach (var conta in _contasDoPopout.Take(Mostrar))
+                {
+                    <li class="lista-curta__linha lista-curta__linha--2"><span class="lista-curta__texto"><span class="forte">@conta.Credor</span><span class="t-12 suave">@conta.Descricao · @Formato.DataRelativa(conta.Vencimento, Relogio.Hoje)</span></span><span class="lista-curta__valor">@Formato.Dinheiro(conta.Valor)</span></li>
+                }
+            </ul>
+            @if (_contasDoPopout.Count > Mostrar) {<p class="suave t-12">Mostrando @Mostrar de @_contasDoPopout.Count.</p>}
+        }
+        @if (_situacao == situacao && _busca.Trim().Length == 0) {<p class="suave t-12" data-popout-ja>A lista abaixo já mostra estas contas.</p>}
+        else if (quantas > 0) {<button type="button" class="link popout__link" @onclick="() => MostrarNaListaAsync(situacao)" data-popout-filtrar>@(quantas == 1 ? $"Mostrar na lista a conta {(situacao == SituacaoDaConta.Vencida ? "vencida" : "que vence hoje")}" : $"Mostrar na lista as {quantas} contas {quais}")</button>}</text>;
+
+    /// <summary>A porta do pop-out: a lista com a situação dele e sem busca, para mostrar exatamente as contas que o número conta.</summary>
+    private Task MostrarNaListaAsync(SituacaoDaConta situacao) { _busca = string.Empty; return FiltrarAsync(situacao); }
 
     private async Task CarregarListasAsync()
     {

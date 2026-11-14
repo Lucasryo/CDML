@@ -44,8 +44,8 @@ public class FluxosDasTelasTests : ContextoDasTelas
     private static void ReceberNaLinha(IRenderedFragment t, string devedor)
     {
         Pronto(t);
-        Esperar(t, () => t.FindAll("li[data-linha]").Any(r => r.TextContent.Contains(devedor, StringComparison.Ordinal)));
-        t.FindAll("li[data-linha]").First(r => r.TextContent.Contains(devedor, StringComparison.Ordinal)).QuerySelector("[data-acao=receber]")!.Click();
+        Esperar(t, () => t.FindAll("tr[data-linha]").Any(r => r.TextContent.Contains(devedor, StringComparison.Ordinal)));
+        t.FindAll("tr[data-linha]").First(r => r.TextContent.Contains(devedor, StringComparison.Ordinal)).QuerySelector("[data-acao=receber]")!.Click();
         Esperar(t, () => t.FindAll("[data-popout-recebimento] #r-valor").Count == 1 && !string.IsNullOrEmpty(t.Find("#r-valor").GetAttribute("value"))
                          && t.FindAll("[data-ultima-vez]").Count == 1);
     }
@@ -116,14 +116,14 @@ public class FluxosDasTelasTests : ContextoDasTelas
     {
         var t = RenderComponent<ContasAReceber>();
         Pronto(t);
-        var linha = t.FindAll("li[data-linha]").First(r => r.QuerySelector("[data-acao=cobrar]") is not null);
+        var linha = t.FindAll("tr[data-linha]").First(r => r.QuerySelector("[data-acao=cobrar]") is not null);
         linha.QuerySelector("[data-iniciais]")!.TriggerEvent("onfocus", new Microsoft.AspNetCore.Components.Web.FocusEventArgs());
         Esperar(t, () => t.FindAll("[data-popout-iniciais]").Count == 1 && !t.Find("[data-popout-iniciais]").TextContent.Contains("carregando", StringComparison.Ordinal));
         t.Find("[data-popout-iniciais]").TextContent.Should().Contain("Em aberto");
         t.Find("[data-popout-iniciais]").TextContent.Should().MatchRegex(@"•|sem telefone", "o telefone nunca aparece inteiro");
 
-        var nome = linha.QuerySelector(".linha-v5__texto .forte")!.TextContent;
-        t.FindAll("li[data-linha]").First(r => r.TextContent.Contains(nome, StringComparison.Ordinal)).QuerySelector("[data-acao=cobrar]")!.Click();
+        var nome = linha.QuerySelector("[data-devedor]")!.TextContent;
+        t.FindAll("tr[data-linha]").First(r => r.TextContent.Contains(nome, StringComparison.Ordinal)).QuerySelector("[data-acao=cobrar]")!.Click();
         Esperar(t, () => Services.GetRequiredService<Bunit.TestDoubles.FakeNavigationManager>().Uri.Contains("cobranca", StringComparison.Ordinal));
     }
 
@@ -409,8 +409,8 @@ public class FluxosDasTelasTests : ContextoDasTelas
         var primeiro = linhas[0].QuerySelector("td")!.TextContent.Trim();
 
         linhas[0].QuerySelector("button")!.Click();
-        Esperar(t, () => t.FindAll("[data-por-convenio]").Count == 0 && t.FindAll("[data-estado=carregando]").Count == 0 && t.FindAll("li[data-linha]").Count > 0
-                         && t.FindAll("li[data-linha]").All(l => l.TextContent.Contains(primeiro, StringComparison.Ordinal)));
+        Esperar(t, () => t.FindAll("[data-por-convenio]").Count == 0 && t.FindAll("[data-estado=carregando]").Count == 0 && t.FindAll("tr[data-linha]").Count > 0
+                         && t.FindAll("tr[data-linha]").All(l => l.TextContent.Contains(primeiro, StringComparison.Ordinal)));
     }
 
     [Fact]

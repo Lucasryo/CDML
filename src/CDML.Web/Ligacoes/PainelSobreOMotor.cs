@@ -1,5 +1,6 @@
 using CDML.Aplicacao.Financeiro;
 using CDML.Web.Contratos;
+using CDML.Web.Telas;
 using CDML.Web.Moldura;
 using T = CDML.Web.Contratos;
 
@@ -48,12 +49,12 @@ public sealed class PainelSobreOMotor(IConsultasDoFinanceiro consultas) : IPaine
     internal static IReadOnlyList<TrechoNotado>? Notou(DestaqueDoDia? d) => d?.Trechos.Select(t => new TrechoNotado(t.Texto, t.Destaque)).ToList();
 
     /// <summary>Chave estável do motor (TiposDePendencia) → tom do selo e tela que resolve. Vale para pendência e próximo passo.</summary>
-    internal static (string Tom, string Endereco) Destino(string tipo)
+    public static (string Tom, string Endereco) Destino(string tipo)
         => tipo switch
         {
-            "receber-vencidas" => ("erro", "receber"),
-            "pagar-vencidas" => ("erro", "pagar"),
-            "aprovar" => ("atencao", "pagar?situacao=aprovacao"),
+            "receber-vencidas" => ("erro", Enderecos.Receber(SituacaoDoTitulo.Vencido)),
+            "pagar-vencidas" => ("erro", Enderecos.Pagar(SituacaoDaConta.Vencida)),
+            "aprovar" => ("atencao", Enderecos.Pagar(SituacaoDaConta.AguardandoAprovacao)),
             "conciliar" => ("info", "conciliacao"),
             "caixa-aberto" => ("atencao", "caixa"),
             "fechar-mes" => ("atencao", "fechamento"),

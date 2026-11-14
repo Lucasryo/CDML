@@ -18,7 +18,7 @@ else
                 <span class="lista-curta__valor">@Formato.Dinheiro(t.Saldo)
                     @if (ComAcao)
                     {
-                        <a class="botao botao--secundario botao--compacto" href="@(t.Origem == OrigemDoTitulo.Particular ? "cobranca" : $"receber?busca={Uri.EscapeDataString(t.Devedor)}")">@(t.Origem == OrigemDoTitulo.Particular ? "Cobrar" : "Ver")</a>
+                        <a class="botao botao--secundario botao--compacto" href="@(t.Origem == OrigemDoTitulo.Particular ? "cobranca" : CDML.Web.Telas.Enderecos.Receber(SituacaoDoTitulo.EmAberto, t.Origem, t.Devedor))">@(t.Origem == OrigemDoTitulo.Particular ? "Cobrar" : "Ver")</a>
                     }
                 </span>
             </li>
