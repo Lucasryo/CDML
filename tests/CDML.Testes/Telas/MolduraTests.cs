@@ -23,7 +23,7 @@ public class MolduraTests : ContextoDasTelas
         m.FindAll(".nav__titulo").Select(t => t.TextContent).Should().Equal("Dinheiro da clínica");
         m.FindAll(".nav__item > span:first-of-type").Select(i => i.TextContent.Trim())
             .Should().Equal("Contas a receber", "Contas a pagar", "Contas recorrentes", "Conciliação", "Previsão de caixa", "Fluxo e resultado", "Repasses", "Fechamento do mês");
-        MenuDoSistema.Todos.Select(i => i.Rotulo).Should().Contain(["Caixa do dia", "Régua de cobrança", "Guias", "Painel"], "nenhuma tela some do menu: só muda de módulo");
+        MenuDoSistema.Todos.Select(i => i.Rotulo).Should().Contain(["Caixa do dia", "Régua de cobrança", "Guias", "Início"], "nenhuma tela some do menu: só muda de módulo");
         var marca = m.Find(".trilho__marca .logotipo");
         marca.GetAttribute("aria-label").Should().Be("Centro Médico Lagomar");
         var desenho = marca.QuerySelector("svg")!.InnerHtml;

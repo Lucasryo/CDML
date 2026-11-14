@@ -6,21 +6,24 @@
 @inject IContasAReceber Receber
 @inject IContasAPagar Pagar
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
 @inject ILogger<Painel> Log
 @* Painel no desenho da v6 (tela "Início"): o cartão em destaque com o recebido do período, a faixa de indicadores,
    "O sistema notou", a fila "Precisa de você" e a tabela do que há a receber por origem.
    Tudo vem pronto dos serviços (números, ordem da fila e a frase do dia); a tela só desenha.
    Uma ação principal: Registrar recebimento. Um pop-out aberto por vez (o "?" e o recebimento). *@
 
-<PageTitle>Painel · CDML</PageTitle>
+<PageTitle>Início · CDML</PageTitle>
 <header class="painel-cab">
-    <div class="linha g-8">
-        <h1>Painel</h1>
-        <AjudaDaTela @ref="_ajuda" Tela="Painel" Serve="Mostra o que entrou no período, o que há a receber e o que pede ação hoje." Termos="Termos" AoAbrir="Fechar" />
-        <span class="chip-data"><Icone Nome="calendario" />@DataCurta(Relogio.Hoje)</span>
+    <div class="painel-cab__titulo">
+        <div class="linha g-8">
+            <h1>Início</h1>
+            <AjudaDaTela @ref="_ajuda" Tela="Início" Serve="Mostra o que entrou no período, o que há a receber e o que pede ação hoje." Termos="Termos" AoAbrir="Fechar" />
+        </div>
+        <p data-saudacao>@Saudacao</p>
     </div>
-    <div class="linha g-16">
-        <Abas Itens="AbasDoPeriodo" Ativa="@_aba.ToString()" AtivaChanged="TrocarAbaAsync" Rotulo="Período do painel" />
+    <div class="linha g-8">
+        <Abas Itens="AbasDoPeriodo" Ativa="@_aba.ToString()" AtivaChanged="TrocarAbaAsync" Rotulo="Período do painel" Seletor="true" />
         <div class="ancora">
             <Botao Tipo="principal" Icone="receber" OnClick="AbrirRegistrarAsync" data-acao="registrar-topo">Registrar recebimento</Botao>
             @if (_aberto == "registrar" && _emAberto is not null)
@@ -67,7 +70,7 @@
                 @if (_periodo is { } per)
                 {
                     var g = per.Grafico;
-                    <CartaoEmDestaque Id="destaque-titulo" Rotulo="@TituloDoDestaque" Quantia="g.TotalRecebido" Chave="painel-recebido"
+                    <CartaoEmDestaque Id="destaque-titulo" Icone="receber" Rotulo="@TituloDoDestaque" Quantia="g.TotalRecebido" Chave="painel-recebido"
                                       Apoio="@($"de {Formato.Dinheiro(g.TotalPrevisto)} {(_aba == AbaDoPainel.Hoje ? "previstos para hoje" : "previstos no período")}")"
                                       Variacao="@(g.AbaixoDoPrevisto > 0 ? $"{Formato.Dinheiro(g.AbaixoDoPrevisto)} abaixo do previsto até hoje" : null)" TomDaVariacao="ruim"
                                       Tendencia="RecebidoAteHoje(g)" TendenciaPrevista="g.Dias.Select(d => d.PrevistoAcumulado).ToList()"
@@ -245,6 +248,22 @@
 }
 
 @code {
+    private static readonly System.Globalization.CultureInfo PtBr = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
+
+    /// <summary>"Bom dia, Renata. Sábado, 14 de novembro." Só apresentação: a hora e o dia vêm do relógio do sistema.</summary>
+    private string Saudacao
+    {
+        get
+        {
+            var hora = Relogio.Agora.Hour;
+            var cumprimento = hora < 12 ? "Bom dia" : hora < 18 ? "Boa tarde" : "Boa noite";
+            var nome = Usuario.Nome.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
+            var dia = Relogio.Hoje.ToString("dddd, d 'de' MMMM", PtBr);
+            dia = char.ToUpper(dia[0], PtBr) + dia[1..];
+            return nome is null ? $"{cumprimento}. {dia}." : $"{cumprimento}, {nome}. {dia}.";
+        }
+    }
+
     private static readonly IReadOnlyList<TermoDaAjuda> Termos =
     [
         new("Previsto", "a soma das contas a receber que vencem no período."),

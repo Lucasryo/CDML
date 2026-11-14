@@ -4,12 +4,13 @@
 @inject IJSRuntime JS
 @inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
 @inject IServiceProvider Servicos
-@* A moldura (design system v6): trilho de módulos, painel do módulo aberto, topo (Ctrl K, tema, usuário, sair por POST com antiforgery), conteúdo, diálogos e notificações. *@
+@* A moldura (design system v6): trilho de módulos, painel do módulo aberto (clínica, busca Ctrl K, itens e o usuário no pé), sem barra global: o topo (Ctrl K, tema, usuário, sair por POST com antiforgery), conteúdo, diálogos e notificações. *@
 
 <a class="so-leitor" href="#conteudo">Pular para o conteúdo</a>
 <div class="app">
     <nav class="trilho" aria-label="Módulos">
         <a class="trilho__marca" href="" aria-label="Centro Médico Lagomar · início"><Logotipo Tipo="simbolo" Tamanho="nav" /></a>
+        <button type="button" class="trilho__novo" aria-label="Ir para ou fazer" title="Ir para ou fazer (Ctrl K)" @onclick="AbrirComando"><Icone Nome="mais" Classe="icone--20" /></button>
         <ul class="trilho__lista">
             @foreach (var grupo in MenuDoSistema.Grupos)
             {
@@ -29,6 +30,8 @@
         </ul>
     </nav>
     <nav class="nav" aria-label="@_grupo.Titulo">
+        <div class="nav__clinica"><span class="nav__clinica-inicial" aria-hidden="true">L</span><span>Lagomar</span></div>
+        <button type="button" class="comando-gatilho" @onclick="AbrirComando"><Icone Nome="busca" /><span>Buscar</span><kbd>Ctrl K</kbd></button>
         <div class="nav__grupo">
             <p class="nav__titulo">@_grupo.Subtitulo</p>
             <ul class="pilha g-4">
@@ -53,16 +56,15 @@
                 }
             </ul>
         </div>
-    </nav>
-    <div>
-        <header class="topo">
-            <button type="button" class="comando-gatilho" @onclick="AbrirComando"><Icone Nome="busca" /><span>Ir para ou fazer…</span><kbd>Ctrl K</kbd></button>
-            <div class="topo__fim">
-                <button type="button" class="botao botao--icone" aria-pressed="@(_escuro ? "true" : "false")" aria-label="Modo escuro de conforto" title="Modo escuro de conforto" @onclick="TrocarTemaAsync"><Icone Nome="@(_escuro ? "sol" : "lua")" /></button>
-                <span class="usuario"><span class="iniciais" aria-hidden="true">@Iniciais</span><span class="pilha usuario__nome"><span class="medio">@Usuario.Nome</span></span></span>
+        <details class="nav__pe">
+            <summary class="usuario"><span class="iniciais" aria-hidden="true">@Iniciais</span><span class="pilha usuario__nome"><span class="medio">@Usuario.Nome</span><span class="suave nav__perfil">Minha conta e sair</span></span></summary>
+            <div class="nav__menu topo__fim">
+                <button type="button" class="botao botao--texto botao--compacto" aria-pressed="@(_escuro ? "true" : "false")" title="Modo escuro de conforto" @onclick="TrocarTemaAsync"><Icone Nome="@(_escuro ? "sol" : "lua")" /><span>Modo escuro</span></button>
                 <CDML.Web.Entrada.Componentes.BotoesDeSaida MostrarTodas="false" />
             </div>
-        </header>
+        </details>
+    </nav>
+    <div>
         <main class="pagina" id="conteudo">
             @Body
         </main>

@@ -19,7 +19,7 @@ public static class MenuDoSistema
 {
     public static readonly IReadOnlyList<GrupoDoMenu> Grupos =
     [
-        new("Início", "inicio", "Visão geral", [new("", "Painel", "painel")]),
+        new("Início", "inicio", "Visão geral", [new("", "Início", "inicio")]),
         new("Faturamento", "guia", "Convênios",
         [
             new("faturamento", "Painel do faturamento", "painel"),

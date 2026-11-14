@@ -58,7 +58,7 @@
   --tipo-numero-heroi: var(--peso-numero) var(--texto-48)/var(--linha-48) var(--fonte-titulo);
   --tipo-numero-cartao: var(--peso-numero) var(--texto-32)/var(--linha-32) var(--fonte-titulo);
   --tipo-numero-linha: var(--peso-forte) var(--texto-16)/var(--linha-16) var(--fonte);
-  --tipo-titulo-tela: var(--peso-forte) var(--texto-24)/var(--linha-24) var(--fonte-titulo);
+  --tipo-titulo-tela: var(--peso-forte) var(--texto-20)/var(--linha-20) var(--fonte-titulo); /* v6: título da tela em 20, como no protótipo */
   --tipo-titulo-cartao: var(--peso-medio) var(--texto-14)/var(--linha-14) var(--fonte);
   --tipo-frase: var(--peso-medio) var(--texto-20)/var(--linha-20) var(--fonte);
   --tipo-corpo: var(--peso-normal) var(--texto-14)/var(--linha-14) var(--fonte);
@@ -206,6 +206,7 @@
   --sombra-popout: 0 4px 8px rgb(20 24 28 / 0.06), 0 24px 48px rgb(20 24 28 / 0.14);
   --sombra-heroi: 0 0 0 0 transparent; /* v6: o cartão em destaque não tem sombra */
   --sombra-acao: 0 4px 16px rgb(1 124 167 / 0.28); /* v6: só o botão principal */
+  --cor-heroi-textura: rgb(1 124 167 / 0.22); --mascara-textura: linear-gradient(to left, #000, transparent); /* v6: pontilhado do cartão em destaque, sumindo para a esquerda */
   --veu: rgb(20 24 28 / 0.24);
 }
 
@@ -245,6 +246,7 @@
    os tokens novos da v5 ainda valem com o valor do claro neste tema. */
 [data-tema="escuro"] {
   color-scheme: dark;
+  --cor-heroi-textura: rgb(255 255 255 / 0.06); --mascara-textura: linear-gradient(to left, #000, transparent);
   --cor-acao-viva: #6E9BF5; --sombra-acao: 0 0 0 0 transparent; --cor-trilho-fundo: #16181A; /* v6: o escuro ainda é o provisório da v5 */
   --cor-fundo: #121416;
   --cor-superficie: #1A1C1F;

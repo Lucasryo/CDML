@@ -4,7 +4,7 @@
    A linha se desenha UMA vez (--mov-dado), e não se move com "reduzir movimento". *@
 <section class="destaque entra" aria-labelledby="@Id" @attributes="Atributos">
     <div class="destaque__cab">
-        <h2 class="destaque__rotulo" id="@Id">@Rotulo</h2>
+        <h2 class="destaque__rotulo" id="@Id">@if (Icone is not null) {<span class="destaque__icone" aria-hidden="true"><Icone Nome="@Icone" /></span>}@Rotulo</h2>
         @if (!string.IsNullOrEmpty(Variacao))
         {
             <span class="destaque__variacao" data-destaque-variacao><Variacao Texto="@Variacao" Tipo="@TomDaVariacao" /></span>
@@ -41,6 +41,9 @@
 </section>
 
 @code {
+    /// <summary>Ícone do rótulo, numa bolinha branca (opcional).</summary>
+    [Parameter] public string? Icone { get; set; }
+
     private const int L = 160, A = 48, Folga = 4;
 
     [Parameter, EditorRequired] public string Rotulo { get; set; } = string.Empty;
