@@ -219,6 +219,11 @@ filtrado em `IdNaMeta`; FK para `Agendamentos`, `Contrapartes`, `ProfissionaisDa
 
 1. O nome do profissional vai na mensagem (pedido do brief). Em especialidade sensível, a clínica prefere um nome neutro no
    cadastro do profissional para a mensagem?
-2. Número: usar um número novo só para o sistema (recomendado) ou migrar o número atual da recepção para a API?
+2. ~~Número: usar um número novo só para o sistema (recomendado) ou migrar o número atual da recepção para a API?~~
+   **Decidido pelo dono (15/11/2026): o número da clínica.** A clínica já tem acesso à API oficial, mas **não cadastra agora**:
+   o sistema fica com `WhatsApp__Modo` desligado (nada sai) até a clínica registrar o número, aprovar os dois modelos e ligar
+   em Integrações › WhatsApp. **Atenção na hora de cadastrar:** pelo que lemos, o número registrado na Cloud API deixa de
+   conversar pelo aplicativo do celular; manter os dois ao mesmo tempo ("coexistência") depende de provedor e não foi avaliado.
+   Antes de registrar, conferir isso com a Meta ou com o provedor.
 3. Retenção do texto livre recebido: apagar o texto (mantendo o registro) depois de quantos dias?
 4. A hora padrão de envio (10:00) serve?
