@@ -23,6 +23,8 @@ public class ContextoDasTelas : TestContext
         JSInterop.Mode = JSRuntimeMode.Loose;
         Services.AddSingleton<IRelogio, RelogioParado>();
         Services.AddLogging();
+        // Os avisos de sucesso só saem quando o teste avança o relógio (RelogioDeTeste), nunca pelo tempo que a máquina leva.
+        Services.AddScoped(_ => new CDML.Web.Design.Notificacoes(new RelogioDeTeste()));
         Services.AddTelas();
         if (previa) Services.AddPreviaDasTelas();
     }
