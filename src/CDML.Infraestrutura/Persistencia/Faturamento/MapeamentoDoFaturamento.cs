@@ -96,6 +96,26 @@ internal sealed class MapeamentoDaGuia : IEntityTypeConfiguration<Guia>
     }
 }
 
+/// <summary>O recurso da glosa: um por guia (o índice único segura o segundo, mesmo com dois cliques juntos).</summary>
+internal sealed class MapeamentoDoRecursoDeGlosa : IEntityTypeConfiguration<RecursoDeGlosa>
+{
+    public void Configure(EntityTypeBuilder<RecursoDeGlosa> b)
+    {
+        b.ToTable("RecursosDeGlosa");
+        b.HasKey(r => r.Id);
+        b.Property(r => r.Justificativa).HasMaxLength(RecursoDeGlosa.MaximoDaJustificativa).IsRequired();
+        b.Property(r => r.PreparadoPorNome).HasMaxLength(200).IsRequired();
+        b.Property(r => r.Protocolo).HasMaxLength(RecursoDeGlosa.MaximoDoProtocolo);
+        b.Property(r => r.EnvioRegistradoPorNome).HasMaxLength(200);
+        b.Property(r => r.RespostaRegistradaPorNome).HasMaxLength(200);
+        b.HasOne<Guia>().WithMany().HasForeignKey(r => r.GuiaId).OnDelete(DeleteBehavior.Restrict);
+        b.HasIndex(r => r.GuiaId).IsUnique().HasDatabaseName("IX_RecursosDeGlosa_UmPorGuia");
+        b.HasIndex(r => r.Etapa);
+        Convencoes.Versionar(b);
+        Convencoes.AplicarPadroes(b);
+    }
+}
+
 internal sealed class MapeamentoDaCarteirinhaDoPaciente : IEntityTypeConfiguration<CarteirinhaDoPaciente>
 {
     public void Configure(EntityTypeBuilder<CarteirinhaDoPaciente> b)

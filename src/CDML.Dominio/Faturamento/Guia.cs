@@ -235,6 +235,24 @@ public sealed class Guia
 
     public DateOnly? RetornoEm { get; private set; }
 
+    /// <summary>
+    /// Quanto da glosa foi abatido do recebível do convênio no retorno (docs/decisoes/glosa-e-recurso.md). Pode ser menor que a
+    /// glosa (o título já tinha recebido mais do que o valor novo, ou estava cancelado); nulo antes do retorno.
+    /// </summary>
+    public decimal? ValorAbatidoDoTitulo { get; private set; }
+
+    /// <summary>Quanto o recurso acatado devolveu ao recebível (nunca mais do que foi abatido).</summary>
+    public decimal? ValorDevolvidoAoTitulo { get; private set; }
+
+    /// <summary>Quanto o recurso recuperou da glosa (resposta do convênio). Já está somado em <see cref="ValorPago"/>.</summary>
+    public decimal? ValorRecuperado { get; private set; }
+
+    /// <summary>A parte da glosa que ainda não voltou: o que um recurso ainda disputa, ou o que a perda dá por perdido.</summary>
+    public decimal GlosaEmAberto => (ValorGlosado ?? 0m) - (ValorRecuperado ?? 0m);
+
+    /// <summary>O que foi abatido do título e ainda não voltou para ele: o máximo que um recurso acatado devolve.</summary>
+    public decimal AbatidoSemDevolucao => (ValorAbatidoDoTitulo ?? 0m) - (ValorDevolvidoAoTitulo ?? 0m);
+
     public string? MotivoDaPerda { get; private set; }
 
     public string? PerdaAprovadaPorNome { get; private set; }
@@ -491,6 +509,37 @@ public sealed class Guia
         MotivoDaPerda = motivo.Trim();
         PerdaAprovadaPorNome = aprovador.Nome;
         Situacao = SituacaoDaGuia.Perda;
+    }
+
+    /// <summary>Guarda quanto da glosa foi abatido do recebível no retorno (quem calcula é <see cref="GlosaNoTitulo"/>).</summary>
+    internal void RegistrarAbatimento(decimal abatido) => ValorAbatidoDoTitulo = abatido;
+
+    /// <summary>Guarda quanto o recurso devolveu ao recebível (quem calcula é <see cref="GlosaNoTitulo"/>).</summary>
+    internal void RegistrarDevolucao(decimal devolvido) => ValorDevolvidoAoTitulo = (ValorDevolvidoAoTitulo ?? 0m) + devolvido;
+
+    /// <summary>
+    /// A resposta do convênio ao recurso (docs/decisoes/glosa-e-recurso.md): o recuperado soma no pago. Acatado inteiro: a guia
+    /// fica paga. Em parte ou negado: a guia continua em recurso, com o resto da glosa em aberto, até a gestora dar como perda
+    /// (o sistema nunca dá perda sozinho).
+    /// </summary>
+    internal void AplicarRespostaDoRecurso(decimal recuperado)
+    {
+        if (Situacao is not (SituacaoDaGuia.Glosada or SituacaoDaGuia.EmRecurso))
+        {
+            throw new RegraVioladaException($"A guia {Numero} não está em recurso.", "situacao");
+        }
+
+        if (recuperado < 0 || !Dinheiro.TemDuasCasas(recuperado) || recuperado > GlosaEmAberto)
+        {
+            throw new RegraVioladaException($"O valor recuperado vai de zero até a glosa em aberto ({Dinheiro.Formatar(GlosaEmAberto)}), com duas casas.", "valorRecuperado");
+        }
+
+        ValorRecuperado = (ValorRecuperado ?? 0m) + recuperado;
+        ValorPago = (ValorPago ?? 0m) + recuperado;
+        if (GlosaEmAberto == 0m)
+        {
+            Situacao = SituacaoDaGuia.Paga;
+        }
     }
 
     public void Cancelar(string motivo)

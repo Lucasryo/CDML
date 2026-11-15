@@ -1057,3 +1057,16 @@ select.filtro--lista { display: inline-block; width: var(--larg-320); max-width:
   /* a confirmação que nasce do pé do painel flutuante (ação sem volta) abre por cima dele, nunca por baixo */
   .acima-do-detalhe > .sobreposto { z-index: var(--z-comando); }
 }
+
+/* ---------- Barra de passos na linha (Design/Passos.razor) ----------
+   Fila com etapas: um traço por passo, cheio até onde o processo está (protótipo v6, Glosas e recursos). */
+.passos { display: flex; gap: var(--esp-4); width: var(--larg-96); margin-bottom: var(--esp-4); }
+.passos__passo { flex: 1; height: var(--esp-4); border-radius: var(--raio-pilula); background: var(--cor-borda); }
+.passos__passo--feito { background: var(--cor-acao); }
+@media (prefers-reduced-motion: no-preference) { .passos__passo { transition: background-color var(--mov-320) var(--curva-padrao); } }
+.cor-sucesso { color: var(--cor-sucesso-texto); }
+
+/* Trilha viva no painel de detalhe (largura de 320): o detalhe da etapa desce para baixo do rótulo e quebra a linha,
+   para o rótulo não virar reticências. Mesmas peças e estados da trilha; só a grade muda. */
+.trilha-estreita .trilha-viva .etapa__linha { grid-template-columns: var(--esp-16) minmax(0, 1fr) auto var(--esp-16); }
+.trilha-estreita .trilha-viva .etapa__det { grid-column: 2 / 4; grid-row: 2; white-space: normal; }

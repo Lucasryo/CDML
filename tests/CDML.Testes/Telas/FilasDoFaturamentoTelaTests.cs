@@ -136,8 +136,9 @@ public class AutorizacoesSoLeituraTests : ContextoDasTelas
 }
 
 /// <summary>
-/// A tela Glosas e recursos sobre a prévia (hoje: 12/11/2026). Em recurso: 144 (venceu há 2 dias), 143 (vence em 3 dias),
-/// 145 (faltam 25 dias) e 148 (convênio sem prazo cadastrado). Perda: 151.
+/// A tela Glosas e recursos sobre a prévia (hoje: 12/11/2026). Na vez da clínica: 144 (venceu há 2 dias), 143 (vence em 3 dias) e
+/// 148 (recurso em preparo, convênio sem prazo cadastrado). Aguardando o convênio: 145 (enviado em 09/11). Respondidas: 139
+/// (acatado em parte, o resto segue em recurso) e 140 (acatado, paga). Perda: 151.
 /// </summary>
 public class GlosasTelaTests : ContextoDasTelas
 {
@@ -148,103 +149,192 @@ public class GlosasTelaTests : ContextoDasTelas
         return t;
     }
 
-    private static string[] Abas(IRenderedFragment t) => t.FindAll(".segmentado--abas [role=tab]").Select(a => a.TextContent.Replace(" ", "", StringComparison.Ordinal)).ToArray();
+    private static string[] Abas(IRenderedFragment t) => t.FindAll(".segmentado--abas [role=tab]").Select(a => new string(a.TextContent.Where(c => !char.IsWhiteSpace(c)).ToArray())).ToArray();
 
     private static string[] Guias(IRenderedFragment t) => t.FindAll("tr[data-linha]").Select(l => l.GetAttribute("data-guia-numero")!).ToArray();
 
+    private static void Escolher(IRenderedFragment t, string numero)
+    {
+        NaFila(t, () => t.Find($"tr[data-guia-numero='{numero}']").Click());
+        Esperar(t, () => t.FindAll("[data-detalhe] [data-dados-da-glosa]").Count == 1);
+    }
+
     [Fact]
-    public void Abre_no_que_pede_acao_com_os_numeros_somados_das_guias_e_o_prazo_de_cada_uma()
+    public void Abre_no_que_e_da_clinica_com_os_numeros_do_prototipo_e_a_etapa_de_cada_recurso()
     {
         var t = Abrir();
         t.Find("h1").TextContent.Should().Be("Glosas e recursos");
         t.FindAll("[data-ajuda-da-tela]").Should().ContainSingle();
-        t.FindAll("[data-numero] .indicador__rotulo").Select(r => r.TextContent).Should().Equal("Glosado em novembro", "Em recurso", "Prazo vencendo", "Perdas em 2026");
+        t.FindAll("[data-numero] .indicador__rotulo").Select(r => r.TextContent).Should().Equal("Glosado em novembro", "Em recurso", "Recuperado em 2026", "Prazo vencendo");
         t.Find("[data-numero=mes]").TextContent.Should().Contain("120,75").And.Contain("2 guias");
-        t.Find("[data-numero=recurso]").TextContent.Should().Contain("252,83").And.Contain("4 guias em 3 convênios");
+        t.Find("[data-numero=recurso]").TextContent.Should().Contain("273,90").And.Contain("5 guias em 3 convênios", "a 139 conta só os R$ 21,07 que ainda estão em recurso");
+        t.Find("[data-numero=recuperado]").TextContent.Should().Contain("57,08").And.Contain("73% do que foi recorrido");
         t.Find("[data-numero=vencendo] [data-conta]").TextContent.Should().Be("1");
         string.Join(' ', t.Find("[data-numero=vencendo] .indicador__apoio").TextContent.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).Should().Be("em até 5 dias · 1 já vencido");
-        t.Find("[data-numero=perdas]").TextContent.Should().Contain("131,90").And.Contain("1 guia");
-        t.Find("[data-sem-prazo]").TextContent.Should().Contain("1 guia em recurso é de convênio sem prazo de recurso cadastrado");
+        t.Find("[data-sem-prazo]").TextContent.Should().Contain("1 glosa a recorrer é de convênio sem prazo de recurso cadastrado");
         t.Find("[data-sem-prazo] a").GetAttribute("href").Should().Be("configuracao/convenios");
 
-        Abas(t).Should().Equal("Para agir2", "Todas em recurso4", "Dadas como perda1");
+        Abas(t).Should().Equal("Paraagir3", "Aguardandooconvênio1", "Respondidas2", "Todas7");
         t.Find("#aba-agir").GetAttribute("aria-selected").Should().Be("true");
-        Guias(t).Should().Equal("144", "143");
-        t.FindAll("tr[data-linha] .selo").Select(s => s.TextContent).Should().Equal("Venceu há 2 dias", "Vence em 3 dias");
+        Guias(t).Should().Equal("144", "143", "148");
+        t.FindAll("tr[data-linha] .selo").Select(s => s.TextContent).Should().Equal("Venceu há 2 dias", "Vence em 3 dias", "Prazo não informado");
+        t.FindAll("tr[data-linha] [data-etapa-texto]").Select(s => s.TextContent).Should().Equal("Glosa recebida", "Glosa recebida", "Recurso em preparo");
+        t.FindAll("tr[data-linha] [data-passos]").Select(s => s.GetAttribute("data-passos")).Should().Equal("1", "1", "2");
         t.Find("tr[data-guia-numero='144']").TextContent.Should().Contain("Marta Coelho Dias").And.Contain("Convênio Fictício B · Falta o pedido médico").And.Contain("12,08").And.Contain("até 10/11/2026");
-        t.Find("[data-total-da-lista]").TextContent.Should().Contain("132,08");
+        t.Find("[data-total-da-lista]").TextContent.Should().Contain("198,48");
 
-        NaFila(t, () => t.Find("#aba-recurso").Click());
-        Guias(t).Should().Equal("144", "143", "145", "148");
-        t.FindAll("tr[data-linha] .selo").Select(s => s.TextContent).Should().Equal("Venceu há 2 dias", "Vence em 3 dias", "Faltam 25 dias", "Prazo não informado");
-        NaFila(t, () => t.Find("#aba-perdas").Click());
-        Guias(t).Should().Equal("151");
-        t.Find("tr[data-linha]").TextContent.Should().Contain("Perda aprovada").And.Contain("em 31/10/2026");
+        NaFila(t, () => t.Find("#aba-aguardando").Click());
+        Guias(t).Should().Equal("145");
+        t.Find("tr[data-linha] .selo").TextContent.Should().Be("Aguardando o convênio");
+        t.Find("tr[data-linha]").TextContent.Should().Contain("enviado em 09/11/2026");
+        NaFila(t, () => t.Find("#aba-respondidas").Click());
+        Guias(t).Should().Equal("139", "140");
+        t.FindAll("tr[data-linha] .selo").Select(s => s.TextContent).Should().Equal("Recuperada em parte", "Recuperada");
+        t.FindAll("tr[data-linha] [data-etapa-texto]").Select(s => s.TextContent).Should().Equal("Respondido: acatado em parte", "Respondido: acatado");
+        NaFila(t, () => t.Find("#aba-todas").Click());
+        Guias(t).Should().Equal("144", "143", "148", "145", "139", "140", "151");
+        t.Find("tr[data-guia-numero='151']").TextContent.Should().Contain("Perda aprovada").And.Contain("em 31/10/2026");
 
-        // Só o que o motor garante: nada de envio de recurso, etapas, justificativa ou valor recuperado.
-        t.Markup.Should().NotContain("Enviar recurso").And.NotContain("Recuperado").And.NotContain("Justificativa").And.NotContain("Etapa do recurso");
-        t.FindAll(".botao--principal").Should().BeEmpty("a tela não tem ação principal que o código sustente");
+        // O sistema não envia nada ao convênio: nenhum botão diz "Enviar recurso".
+        t.Markup.Should().NotContain("Enviar recurso");
     }
 
     [Fact]
-    public void Painel_mostra_motivo_valores_prazo_e_historico_e_convenio_sem_prazo_diz_que_nao_foi_informado()
+    public void Painel_mostra_a_trilha_do_recurso_os_valores_e_a_acao_do_passo_atual_no_pe()
     {
         var t = Abrir();
-        NaFila(t, () => t.Find("tr[data-guia-numero='143']").Click());
+        Escolher(t, "143");
         Esperar(t, () => t.FindAll("[data-detalhe] [data-historico] li").Count > 0);
         t.Find("[data-detalhe] h2").TextContent.Should().Be("Paulo Sérgio Antunes");
-        var dados = t.Find("[data-dados-da-glosa]").TextContent;
-        dados.Should().Contain("Cobrança em duplicidade").And.Contain("16/10/2026").And.Contain("15/11/2026");
-        t.FindAll("[data-dados-da-glosa] dd").Select(d => d.TextContent).Should().ContainInOrder(Formato.Dinheiro(120m), Formato.Dinheiro(0m), Formato.Dinheiro(120m));
-        t.FindAll("[data-historico] li").Select(l => l.TextContent).Should().Contain(f => f.Contains("glosada em", StringComparison.Ordinal) && f.Contains("vai para recurso", StringComparison.Ordinal));
-        t.Find("[data-acao=perda]").TextContent.Should().Be("Dar como perda");
+        t.Find("[data-dados-da-glosa]").TextContent.Should().Contain("Cobrança em duplicidade").And.Contain("16/10/2026").And.Contain("15/11/2026");
+        t.FindAll("[data-trilha-recurso] .etapa .etapa__rot").Select(e => e.TextContent).Should().Equal("Glosa recebida", "Recurso em preparo", "Enviado ao convênio", "Resposta do convênio");
+        t.FindAll("[data-trilha-recurso] .etapa--espera").Select(e => e.GetAttribute("data-id")).Should().Equal("preparo");
+        t.FindAll("[data-trilha-recurso] [data-acao-trilha]").Should().BeEmpty("a ação do passo fica no pé, uma vez só");
+        var principal = t.FindAll("[data-detalhe] .botao--principal").Should().ContainSingle().Subject;
+        principal.TextContent.Should().Be("Preparar recurso");
         t.Find("[data-acao=perda]").ClassList.Should().NotContain("botao--principal");
         t.Find("[data-acao=abrir-guia]").GetAttribute("href").Should().Be($"faturamento/guias?guia={t.Find("tr[data-guia-numero='143']").GetAttribute("data-linha")}");
 
-        NaFila(t, () => t.Find("#aba-recurso").Click());
-        NaFila(t, () => t.Find("tr[data-guia-numero='148']").Click());
+        Escolher(t, "148");
         Esperar(t, () => t.Find("[data-detalhe] h2").TextContent == "Vera Lúcia Pacheco");
         t.Find("[data-prazo-do-recurso]").TextContent.Should().Be("Não informado no cadastro do convênio", "sem prazo cadastrado, a tela não inventa um");
+        t.Find("[data-justificativa]").TextContent.Should().StartWith("O valor cobrado é o da tabela vigente");
+        t.Find("[data-detalhe] .botao--principal").TextContent.Should().Be("Registrar envio");
+        t.FindAll("[data-acao=reescrever]").Should().ContainSingle();
 
-        NaFila(t, () => t.Find("#aba-perdas").Click());
-        NaFila(t, () => t.Find("tr[data-guia-numero='151']").Click());
+        NaFila(t, () => t.Find("#aba-aguardando").Click());
+        Escolher(t, "145");
+        t.Find("[data-protocolo]").TextContent.Should().Be("4820-R-02077, em 09/11/2026");
+        t.Find("[data-detalhe] .botao--principal").TextContent.Should().Be("Registrar resposta");
+        t.FindAll("[data-acao=perda]").Should().BeEmpty("recurso enviado e sem resposta não se dá como perda");
+
+        NaFila(t, () => t.Find("#aba-respondidas").Click());
+        Escolher(t, "139");
+        t.Find("[data-recuperado]").TextContent.Should().Be(Formato.Dinheiro(21.08m));
+        t.FindAll("[data-detalhe] .botao--principal").Should().BeEmpty("respondido: a clínica não tem passo de recurso; só a gestora decide o resto");
+        t.Find("[data-acao=perda]").TextContent.Should().Be("Dar como perda");
+        t.FindAll("[data-trilha-recurso] .etapa--feita").Should().HaveCount(4);
+
+        Escolher(t, "140");
+        t.FindAll("[data-acao=perda]").Should().BeEmpty("guia paga não tem perda");
+        t.FindAll("[data-detalhe] .botao--principal").Should().BeEmpty();
+
+        NaFila(t, () => t.Find("#aba-todas").Click());
+        Escolher(t, "151");
         Esperar(t, () => t.FindAll("[data-motivo-da-perda]").Count == 1);
         t.Find("[data-dados-da-glosa]").TextContent.Should().Contain("O prazo de envio da operadora já tinha passado").And.Contain("Marina Albuquerque, em 31/10/2026");
         t.FindAll("[data-acao=perda]").Should().BeEmpty("perda já dada não se dá de novo");
     }
 
     [Fact]
+    public async Task Recurso_anda_pelos_tres_passos_em_modal_com_recusa_junto_do_campo()
+    {
+        var t = Abrir();
+        var banco = Services.GetRequiredService<BancoDasGuiasDaPrevia>();
+        var guia = banco.Guias.Single(g => g.Numero == 143);
+
+        // 1. Preparar: justificativa obrigatória; o texto conta os caracteres e diz que nada vai ao convênio.
+        Escolher(t, "143");
+        NaFila(t, () => t.Find("[data-acao=preparar]").Click());
+        var modal = t.Find(".sobreposto [role=alertdialog]");
+        modal.TextContent.Should().Contain("Preparar o recurso").And.Contain("Paulo Sérgio Antunes, guia 143");
+        t.Find("[data-contador]").TextContent.Should().Contain("0 de 500 caracteres").And.Contain("O sistema não envia ao convênio");
+        NaFila(t, () => t.Find("[data-acao=confirmar-passo]").Click());
+        Esperar(t, () => t.FindAll("#rec-justificativa-erro").Count == 1);
+        t.Find("#rec-justificativa-erro").TextContent.Should().Be("Escreva a justificativa do recurso (o que vai no portal do convênio).");
+        banco.Recursos.ContainsKey(guia.Id).Should().BeFalse("recusa não grava nada");
+        NaFila(t, () => t.Find("#rec-justificativa").Input("A consulta foi cobrada uma vez só: segue o comprovante no portal."));
+        NaFila(t, () => t.Find("[data-acao=confirmar-passo]").Click());
+        Esperar(t, () => t.FindAll(".sobreposto").Count == 0);
+        banco.Recursos[guia.Id].Etapa.Should().Be(EtapaDoRecurso.EmPreparo);
+        Services.GetRequiredService<Notificacoes>().Itens[^1].Texto.Should().Be("Recurso preparado. Guia 143, Paulo Sérgio Antunes.");
+        Esperar(t, () => t.FindAll("[data-detalhe] .botao--principal").Count == 1 && t.Find("[data-detalhe] .botao--principal").TextContent == "Registrar envio");
+
+        // 2. Registrar envio: data (hoje, preenchida) e protocolo copiado do portal.
+        NaFila(t, () => t.Find("[data-acao=envio]").Click());
+        t.Find("#rec-data").GetAttribute("value").Should().Be("12/11/2026", "o sistema preenche o que sabe");
+        NaFila(t, () => t.Find("[data-acao=confirmar-passo]").Click());
+        Esperar(t, () => t.FindAll("#rec-protocolo-erro").Count == 1);
+        t.Find("#rec-protocolo-erro").TextContent.Should().Be("Informe o protocolo que o portal do convênio deu ao recurso.");
+        NaFila(t, () => t.Find("#rec-protocolo").Input("4820-R-03001"));
+        NaFila(t, () => t.Find("[data-acao=confirmar-passo]").Click());
+        Esperar(t, () => t.FindAll(".sobreposto").Count == 0);
+        Esperar(t, () => Abas(t).SequenceEqual(["Paraagir2", "Aguardandooconvênio2", "Respondidas2", "Todas7"]));
+        t.FindAll("[data-detalhe]").Should().BeEmpty("a guia saiu da aba Para agir: o painel não fica preso a ela");
+        (await Services.GetRequiredService<IContagensDoMenu>().LerAsync())["glosas"].Should().Be(1, "recurso enviado cumpriu o prazo: não pede mais ação");
+
+        // 3. Registrar resposta: em parte pede o valor; o que volta ao a receber está em frase antes do clique.
+        NaFila(t, () => t.Find("#aba-aguardando").Click());
+        Escolher(t, "143");
+        NaFila(t, () => t.Find("[data-acao=resposta]").Click());
+        NaFila(t, () => t.Find("[data-acao=confirmar-passo]").Click());
+        Esperar(t, () => t.FindAll("#rec-resultado-erro").Count == 1);
+        t.Find("#rec-resultado-erro").TextContent.Should().Be("Escolha a resposta do convênio.");
+        NaFila(t, () => t.Find("#rec-resultado").Change(nameof(ResultadoDoRecurso.AcatadoEmParte)));
+        NaFila(t, () => t.Find("#rec-valor").Change("150,00"));
+        NaFila(t, () => t.Find("[data-acao=confirmar-passo]").Click());
+        Esperar(t, () => t.FindAll("#rec-valor-erro").Count == 1);
+        t.Find("#rec-valor-erro").TextContent.Should().Contain("menos que a glosa");
+        NaFila(t, () => t.Find("#rec-valor").Change("80,00"));
+        t.Find("[data-frase-da-resposta]").TextContent.Should().Be($"{Formato.Dinheiro(80m)} voltam ao a receber do convênio; {Formato.Dinheiro(40m)} continuam em recurso até a gestora decidir.");
+        NaFila(t, () => t.Find("[data-acao=confirmar-passo]").Click());
+        Esperar(t, () => t.FindAll(".sobreposto").Count == 0);
+        (guia.Situacao, guia.ValorRecuperado, guia.GlosaEmAberto).Should().Be((SituacaoDaGuia.EmRecurso, 80m, 40m));
+        Esperar(t, () => Abas(t).SequenceEqual(["Paraagir2", "Aguardandooconvênio1", "Respondidas3", "Todas7"]));
+        t.Markup.Should().NotContain("Enviar recurso");
+    }
+
+    [Fact]
     public async Task Dar_como_perda_pede_confirmacao_em_modal_com_motivo_e_tira_a_guia_do_recurso()
     {
         var t = Abrir();
-        NaFila(t, () => t.Find("tr[data-guia-numero='144']").Click());
+        Escolher(t, "144");
         t.FindAll(".sobreposto").Should().BeEmpty();
         NaFila(t, () => t.Find("[data-acao=perda]").Click());
         var modal = t.Find(".sobreposto [role=alertdialog]");
         modal.ClassList.Should().Contain("modal--dialogo", "ação sem volta abre em modal de confirmação, nunca em pop-out");
-        modal.TextContent.Should().Contain("Dar a glosa como perda?").And.Contain("Marta Coelho Dias, guia 144").And.Contain("12,08").And.Contain("Não tem volta.");
+        modal.TextContent.Should().Contain("Dar a glosa como perda?").And.Contain("Marta Coelho Dias, guia 144").And.Contain("12,08").And.Contain("O a receber não muda").And.Contain("Não tem volta.");
 
         NaFila(t, () => t.Find("[data-acao=confirmar-perda]").Click());
         Esperar(t, () => t.FindAll("#perda-motivo-erro").Count == 1);
         t.Find("#perda-motivo-erro").TextContent.Should().Be("Diga por que a glosa vai ser dada como perda.");
-        Abas(t).Should().Equal(["Para agir2", "Todas em recurso4", "Dadas como perda1"], "recusa não grava nada");
+        Abas(t).Should().Equal(["Paraagir3", "Aguardandooconvênio1", "Respondidas2", "Todas7"], "recusa não grava nada");
 
         NaFila(t, () => t.Find("#perda-motivo").Input("Pedido médico não foi localizado"));
         NaFila(t, () => t.Find("[data-acao=confirmar-perda]").Click());
-        Esperar(t, () => Abas(t).SequenceEqual(["Para agir1", "Todas em recurso3", "Dadas como perda2"]));
+        Esperar(t, () => Abas(t).SequenceEqual(["Paraagir2", "Aguardandooconvênio1", "Respondidas2", "Todas7"]));
         t.FindAll(".sobreposto").Should().BeEmpty();
-        Guias(t).Should().Equal("143");
+        Guias(t).Should().Equal("143", "148");
         t.FindAll("[data-detalhe]").Should().BeEmpty("a guia saiu da aba: o painel não fica preso a ela");
         Services.GetRequiredService<Notificacoes>().Itens[^1].Texto.Should().StartWith("Glosa dada como perda. Guia 144");
-        t.Find("[data-numero=perdas]").TextContent.Should().Contain("143,98").And.Contain("2 guias");
 
         var banco = Services.GetRequiredService<BancoDasGuiasDaPrevia>();
         var guia = banco.Guias.Single(g => g.Numero == 144);
         (guia.Situacao, guia.MotivoDaPerda, guia.PerdaAprovadaPorNome).Should().Be((SituacaoDaGuia.Perda, "Pedido médico não foi localizado", BancoDaPrevia.Usuaria));
-        (await Services.GetRequiredService<IContagensDoMenu>().LerAsync())["glosas"].Should().Be(1, "o contador do menu: em recurso com prazo vencendo ou vencido");
+        (await Services.GetRequiredService<IContagensDoMenu>().LerAsync())["glosas"].Should().Be(1, "o contador do menu: na vez da clínica com prazo vencendo ou vencido");
 
         // Cancelar fecha o modal sem gravar.
-        NaFila(t, () => t.Find("tr[data-guia-numero='143']").Click());
+        Escolher(t, "143");
         NaFila(t, () => t.Find("[data-acao=perda]").Click());
         NaFila(t, () => t.FindAll(".sobreposto .flutua__pe button").First(b => b.TextContent.Trim() == "Cancelar").Click());
         t.FindAll(".sobreposto").Should().BeEmpty();
@@ -255,14 +345,17 @@ public class GlosasTelaTests : ContextoDasTelas
 public class GlosasSoLeituraTests : ContextoDasTelas
 {
     [Fact]
-    public void Quem_nao_aprova_perda_ve_a_glosa_e_o_aviso_de_que_a_perda_e_da_gestora()
+    public void Quem_so_ve_o_faturamento_ve_o_recurso_sem_os_botoes_dos_passos_nem_a_perda()
     {
         Services.AddScoped<IUsuarioAtual, SoVeOFaturamento>();
         var t = RenderComponent<Glosas>();
-        Esperar(t, () => t.FindAll("tr[data-linha]").Count == 2);
+        Esperar(t, () => t.FindAll("tr[data-linha]").Count == 3);
         NaFila(t, () => t.Find("tr[data-guia-numero='143']").Click());
+        Esperar(t, () => t.FindAll("[data-detalhe] [data-dados-da-glosa]").Count == 1);
         t.FindAll("[data-acao=perda]").Should().BeEmpty();
+        t.FindAll("[data-detalhe] .botao--principal").Should().BeEmpty("preparar e registrar o recurso pede Faturamento.Baixar");
         t.Find("[data-so-gestora]").TextContent.Should().Be("Dar uma glosa como perda pede a aprovação da gestora.");
+        t.FindAll("[data-trilha-recurso] .etapa__selo").Select(s => s.TextContent).Should().NotContain("Precisa de você", "quem não pode agir não é chamado a agir");
     }
 }
 

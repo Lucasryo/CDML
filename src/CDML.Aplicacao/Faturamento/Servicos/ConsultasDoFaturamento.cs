@@ -203,8 +203,12 @@ public sealed class ConsultasDoFaturamento(IDadosDoFinanceiro dados, IUsuarioAtu
     public async Task<FilaDeGlosasERecursos> ListarGlosasAsync(CancellationToken ct = default)
     {
         ExigirLeitura(PermissoesDoFaturamento.Ver);
-        var guias = await Dados.ListarAsync(Dados.Ler<Guia>().Where(g => g.Situacao == SituacaoDaGuia.Glosada || g.Situacao == SituacaoDaGuia.EmRecurso || g.Situacao == SituacaoDaGuia.Perda), ct).ConfigureAwait(false);
+        var recursos = Dados.Ler<RecursoDeGlosa>();
+        var guias = await Dados.ListarAsync(Dados.Ler<Guia>().Where(g => g.Situacao == SituacaoDaGuia.Glosada || g.Situacao == SituacaoDaGuia.EmRecurso || g.Situacao == SituacaoDaGuia.Perda
+            || recursos.Any(r => r.GuiaId == g.Id)), ct).ConfigureAwait(false);
         var convenios = await ConveniosDasGuiasAsync(guias, ct).ConfigureAwait(false);
+        var ids = guias.Select(g => g.Id).ToList();
+        var recursoDa = (await Dados.ListarAsync(Dados.Ler<RecursoDeGlosa>().Where(r => ids.Contains(r.GuiaId)), ct).ConfigureAwait(false)).ToDictionary(r => r.GuiaId);
 
         // A data da perda está na trilha (a guia guarda o motivo e quem aprovou): o último "guia.perda" de cada guia.
         var perdidas = guias.Where(g => g.Situacao == SituacaoDaGuia.Perda).Select(g => (Guid?)g.Id).ToList();
@@ -221,7 +225,8 @@ public sealed class ConsultasDoFaturamento(IDadosDoFinanceiro dados, IUsuarioAtu
 
         var hoje = Hoje;
         return FilaDeGlosas.Montar(guias.Where(g => convenios.ContainsKey(g.ConvenioId))
-            .Select(g => FilaDeGlosas.Linha(g, convenios[g.ConvenioId].Convenio, convenios[g.ConvenioId].Nome, hoje, perdaEm.TryGetValue(g.Id, out var em) ? em : null)).OfType<LinhaDeGlosa>(), hoje);
+            .Select(g => FilaDeGlosas.Linha(g, convenios[g.ConvenioId].Convenio, convenios[g.ConvenioId].Nome, hoje, perdaEm.TryGetValue(g.Id, out var em) ? em : null,
+                recursoDa.GetValueOrDefault(g.Id))).OfType<LinhaDeGlosa>(), hoje);
     }
 
     public async Task<ResultadoDaAuditoria> AuditarGuiasAsync(CancellationToken ct = default)

@@ -257,6 +257,18 @@ public sealed class RelatoriosDoFinanceiro(IDadosDoFinanceiro dados, IUsuarioAtu
             valores[t.Categoria] = valores.GetValueOrDefault(t.Categoria) + t.Valor;
         }
 
+        // Ajuste de valor (glosa, recurso) feito com a competência do título já fechada conta no mês do ajuste: o valor da
+        // parcela já mudou, então sai da competência do título e entra na do ajuste. Mês fechado não muda de resultado.
+        var deslocados = await Dados.ListarAsync(
+            Dados.Ler<AjusteDeValorDoTitulo>()
+                .Join(Dados.Ler<Titulo>(), a => a.TituloId, t => t.Id, (a, t) => new { a.Valor, a.Competencia, Doc = t.Competencia, t.CategoriaId, t.CanceladoEm })
+                .Where(x => x.CanceladoEm == null && x.Competencia != x.Doc && (x.Competencia == mes || x.Doc == mes)), ct).ConfigureAwait(false);
+        foreach (var d in deslocados)
+        {
+            var sinal = d.Competencia == mes ? 1m : -1m;
+            valores[d.CategoriaId] = valores.GetValueOrDefault(d.CategoriaId) + (sinal * d.Valor);
+        }
+
         Guid? Papel(PapelDaCategoria p) => plano.FirstOrDefault(c => c.Papel == p)?.Id;
         var encargos = await Dados.ListarAsync(
             Dados.Ler<Movimento>().Where(m => m.TituloId != null && m.Data >= mes && m.Data <= fim && (m.Juros != 0 || m.Multa != 0 || m.Desconto != 0))
