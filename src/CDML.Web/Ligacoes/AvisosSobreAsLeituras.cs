@@ -1,0 +1,67 @@
+using CDML.Aplicacao.Financeiro;
+using CDML.Aplicacao.Portas;
+using CDML.Web.Contratos;
+using CDML.Web.Moldura;
+
+namespace CDML.Web.Ligacoes;
+
+/// <summary>
+/// A central de avisos (O1) sobre as leituras que as telas já fazem: a fila "Precisa de você" do Início
+/// (<see cref="IPainelFinanceiro"/>, que já vem do motor na ordem do mais urgente) e as contagens do menu do faturamento
+/// (<see cref="IContagensDoMenu"/>: autorizações e glosas que pedem ação; a régua de cobrança, onde houver). Só traduz:
+/// nenhum número é calculado aqui. Como fala com os contratos das telas, vale igual no modo real e na prévia.
+/// Cada aviso só chega a quem pode abrir a tela dele (<see cref="PermissaoDasTelas"/>). Uma fonte que falha não apaga a
+/// outra: a resposta sai marcada como incompleta.
+/// </summary>
+public sealed partial class AvisosSobreAsLeituras(IPainelFinanceiro painel, IContagensDoMenu contagens, IUsuarioAtual usuario, IRelogio relogio,
+    ILogger<AvisosSobreAsLeituras> log) : IAvisosDaCentral
+{
+    /// <summary>As contagens do menu que viram aviso (as do financeiro já vêm, com frase, da fila do Início).</summary>
+    private static readonly IReadOnlyList<(string Chave, string Tom, string Singular, string Plural, string Apoio, string Href)> DoMenu =
+    [
+        ("autorizacoes", "atencao", "autorização pede ação", "autorizações pedem ação", "Sem senha, vencida ou vencendo", "faturamento/autorizacoes"),
+        ("glosas", "atencao", "glosa com prazo de recurso correndo", "glosas com prazo de recurso correndo", "Prazo vencendo ou já vencido", "faturamento/glosas"),
+        ("cobranca", "info", "tarefa na régua de cobrança", "tarefas na régua de cobrança", "Mensagens para mandar hoje", "cobranca"),
+    ];
+
+    public async Task<AvisosDaCentral> LerAsync(CancellationToken ct = default)
+    {
+        var itens = new List<AvisoDaCentral>();
+        var incompleto = false;
+
+        if (usuario.Pode(PermissoesDoFinanceiro.Ver))
+        {
+            try
+            {
+                var hoje = relogio.Hoje;
+                var p = await painel.LerAsync(hoje.Year, hoje.Month, ct);
+                itens.AddRange(p.Pendencias.Where(x => x.Href.Length > 0).Select(x => new AvisoDaCentral(
+                    $"fila:{x.Href}:{x.Titulo ?? x.Texto}", x.Estado, x.Titulo ?? x.Texto, x.Titulo is null ? x.Rotulo : x.Apoio, x.Href, x.Quantidade)));
+            }
+#pragma warning disable CA1031 // a fila que falha fica de fora, dita como "incompleto"; a do faturamento continua
+            catch (Exception ex) { FonteFalhou(log, ex, "a fila do Início"); incompleto = true; }
+#pragma warning restore CA1031
+        }
+
+        try
+        {
+            var n = await contagens.LerAsync(ct);
+            foreach (var (chave, tom, singular, plural, apoio, href) in DoMenu)
+                if (n.TryGetValue(chave, out var q) && q > 0)
+                    itens.Add(new AvisoDaCentral($"menu:{chave}", tom, $"{q} {(q == 1 ? singular : plural)}", apoio, href, q));
+        }
+#pragma warning disable CA1031 // idem: o que veio da fila continua
+        catch (Exception ex) { FonteFalhou(log, ex, "as contagens do menu"); incompleto = true; }
+#pragma warning restore CA1031
+
+        // Do mais urgente ao menos; dentro do mesmo tom, a ordem de quem leu (o motor já ordena a fila).
+        var ordenados = itens.Where(a => PermissaoDasTelas.PodeAbrir(usuario, a.Href))
+            .Select((a, i) => (a, i)).OrderBy(x => Urgencia(x.a.Tom)).ThenBy(x => x.i).Select(x => x.a).ToList();
+        return new(ordenados, incompleto);
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Central de avisos: {Fonte} não foi lida")]
+    private static partial void FonteFalhou(ILogger logger, Exception ex, string fonte);
+
+    private static int Urgencia(string tom) => tom switch { "erro" => 0, "atencao" => 1, "info" => 2, _ => 3 };
+}

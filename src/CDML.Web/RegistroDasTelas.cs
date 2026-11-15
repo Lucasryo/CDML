@@ -43,6 +43,8 @@ public static class RegistroDasTelas
         Ligar<ILotesNaTela, Ligacoes.LotesSobreOMotor>(servicos);
         Ligar<IIndicadoresNaTela, Ligacoes.IndicadoresSobreOMotor>(servicos);
         Ligar<IRepasses, Ligacoes.RepassesSobreOMotor>(servicos);
+        // A central de avisos fala com os contratos acima (já um escopo por chamada): vale igual no real e na prévia.
+        servicos.TryAddScoped<IAvisosDaCentral, Ligacoes.AvisosSobreAsLeituras>();
         return servicos;
     }
 

@@ -60,10 +60,20 @@
                 </ApoioRico>
             </Indicador>
         </FaixaDeIndicadores>
+        @* O3 · o que pede ação hoje desce como faixa e fica até ser resolvido: o recurso que vence hoje ou já venceu
+           (DiasParaOPrazo e PrazoVencido vêm de FilaDeGlosas) e o convênio sem prazo cadastrado. *@
+        var venceHoje = fila.Itens.Count(l => l.EmRecurso && l.DiasParaOPrazo == 0);
+        @if (venceHoje > 0 || n.PrazoVencido > 0)
+        {
+            <FaixaDeAcao Tipo="@(n.PrazoVencido > 0 ? "erro" : "atencao")" data-prazo-hoje>
+                <ChildContent>@if (venceHoje > 0) {<strong>@(venceHoje == 1 ? "1 recurso vence hoje." : $"{venceHoje} recursos vencem hoje.")</strong><text> Hoje é o último dia para contestar. </text>}@if (n.PrazoVencido > 0) {<strong>@Formato.Quantos(n.PrazoVencido, "recurso já está com o prazo vencido.", "recursos já estão com o prazo vencido.")</strong>}</ChildContent>
+                <Acao>@if (_aba != "agir") {<Botao Tipo="texto" Compacto="true" OnClick="@(() => TrocarAba("agir"))" data-acao="ver-prazos">Ver</Botao>}</Acao>
+            </FaixaDeAcao>
+        }
         @if (n.SemPrazo > 0)
         {
-            <Aviso Tipo="atencao" data-sem-prazo>@Formato.Quantos(n.SemPrazo, "glosa a recorrer é de convênio", "glosas a recorrer são de convênio") sem prazo de recurso cadastrado: o sistema não sabe quando vence.
-                <a class="link" href="configuracao/convenios">Informar o prazo em Convênios e preços</a></Aviso>
+            <FaixaDeAcao data-sem-prazo>@Formato.Quantos(n.SemPrazo, "glosa a recorrer é de convênio", "glosas a recorrer são de convênio") sem prazo de recurso cadastrado: o sistema não sabe quando vence.
+                <a class="link" href="configuracao/convenios">Informar o prazo em Convênios e preços</a></FaixaDeAcao>
         }
         <Abas Itens="AbasDaFila(fila)" Ativa="@_aba" AtivaChanged="TrocarAba" Rotulo="Etapa do recurso" />
         var itens = DaAba(fila.Itens);

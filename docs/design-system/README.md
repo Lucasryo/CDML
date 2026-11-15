@@ -157,6 +157,31 @@ O JS só anima e devolve o elemento ao que o Blazor desenhou; o que sai da tela 
 | F2 o erro abre junto do campo | a frase abre por altura (160 ms) e fecha do mesmo jeito; o ✓ do número do portal se desenha (160 ms). Nada treme | `Campo` (`data-erro-campo`), `campo-baixa`, observador do DOM | todos os formulários |
 | F3 o par se encaixa | o fio se desenha entre o extrato e o lançamento (320 ms), o ✓ entra no meio (mola de 160 ms), o par vira "Conciliado" (200 ms) e depois sai da aba (L1) | `encaixar(seletorDoPar)` | Conciliação |
 
+### Movimento · pop-outs e avisos
+
+Mora em `wwwroot/js/cdml-anima-popouts.js` (`window.cdmlAnima.popouts`), em JS puro com a Web Animations API, e no bloco
+"Movimento: pop-outs, avisos e espera" do fim de `componentes.css`. O componente só marca o elemento (`data-mov`,
+`data-abas`, `data-dica`); o arquivo observa o DOM: quando o Blazor põe a peça, anima a entrada e cancela no fim (o
+elemento volta a ser só do Blazor); quando o Blazor a tira, anima a saída numa cópia inerte (sem id, foco nem clique) que
+some em seguida. Tempos e curvas vêm dos tokens: com "reduzir movimento" nada se mexe. Sem JS tudo aparece no estado final.
+
+| Código | Componente | O que faz |
+|---|---|---|
+| P1 | `PopOut` (todos: `DetalheNoLugar`, `Indicador`, iniciais) | nasce do gatilho, escala 0,96 → 1 em 200 ms; fecha em 160 ms |
+| P3 | `Abas` | um traço só (abas) ou uma pílula só (`Seletor`) desliza até a escolhida em 200 ms e acompanha a largura; a contagem que muda troca subindo (160 ms) |
+| O1 | `Moldura/CentralDeAvisos` (no `MainLayout`, ao lado do nome da clínica) | sino com o número de avisos; o painel cai do sino (200 ms), os avisos entram com 40 ms entre eles, do mais urgente ao menos; o aberto leva à tela e sai da lista (desliza 160 ms, a linha fecha 200 ms). Fonte: `IAvisosDaCentral` → `AvisosSobreAsLeituras`, que junta a fila "Precisa de você" (`IPainelFinanceiro`) e as contagens do menu (`IContagensDoMenu`) e filtra pela permissão da tela de destino (`PermissaoDasTelas`, lida do `[ExigePermissao]` da própria tela). "Lido" = aberto nesta sessão do navegador (memória, não banco) |
+| O2 | `CamadaDeDialogos` + `Notificacoes` | pilha no canto, no máximo 3 (`Notificacoes.MaximoVisiveis`); o novo entra por baixo (320 ms), os outros sobem (FLIP, 200 ms), o que sai encolhe (160 ms); o erro não sai sozinho. Com uma janela aberta a pilha fica sob o véu e não cobre a ação dela |
+| O3 | `FaixaDeAcao` (o `Aviso` numa casca) | desce empurrando o conteúdo (200 ms), sem cobrir, e fica até o dado dizer que foi resolvido; sai fechando a altura (160 ms). Em Glosas (recurso que vence hoje ou já venceu; convênio sem prazo) e em Contas a pagar (conta aguardando aprovação) |
+| O4 | `AjudaDaTela` | o pop-out do "?" com a ponta apontando para ele (`popout--com-seta`), 200/160 ms; o foco volta ao "?" |
+| O5 | `Dica` | tooltip acessível (`role="tooltip"`, `aria-describedby`, abre no foco, Esc fecha), espera de 400 ms, 120 ms aparecendo e sumindo; preso à janela (célula e tabela não o cortam). Nos selos de prazo de Contas a pagar e a receber (texto do dado da linha), no "?" e no sino, no lugar do `title` |
+| O6 | `MenuDaLinha` + `AcaoDoMenu` | `role="menu"`, foco no 1º item, setas/Home/End, Enter, Esc devolve o foco ao botão, Tab fecha; 160/120 ms; a ação sem volta separada, em vermelho, e só abre a confirmação. Em Contas a pagar |
+| O7 | `Moldura/Comando` (Ctrl K) | véu 200 ms, a busca desce (200 ms), os grupos entram com 40 ms entre eles; Esc ou véu fecham (160 ms) e o foco volta |
+| O8 | `Flutuante` modal e `Dialogos.ConfirmarAsync` | véu 200 ms, a janela sobe 8 px com escala 0,98 → 1 em 320 ms, sai em 160 ms; na confirmação perigosa o foco começa em "Cancelar". Tudo com véu fica acima de qualquer painel flutuante |
+| O9 | `Flutuante` lateral | desliza da direita (320 ms) e sai para o mesmo lado (160 ms) |
+| O10 | `CartaoDaPessoa` | as iniciais de devedor (Contas a receber) e credor (Contas a pagar): espera 300 ms no hover (no foco, nenhuma), 200 ms aparecendo, 120 ms sumindo |
+| E1 | `CamadaDeDialogos` | a linha fina mostra o prazo real de `Notificacoes.Prazo` (5 s, o mesmo do "Desfazer"); mouse ou foco em cima param o prazo no servidor e a linha no navegador |
+| E2 | `Esqueleto` e o padrão de carregamento | o brilho corre só enquanto o esqueleto existe; o conteúdo que toma o lugar dele aparece no lugar (200 ms), sem empurrar |
+
 ## As quatro lentes
 
 - 🧑‍💻 **UX** — o que a pessoa vê é o mockup aprovado; teclado completo (Ctrl K, `/`, `j`/`k`, Enter, Esc); foco visível; três estados distintos; dinheiro legível.

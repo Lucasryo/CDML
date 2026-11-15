@@ -59,10 +59,11 @@
             </FaixaDeIndicadores>
             @if (i.AguardandoAprovacao > 0 && _situacao != SituacaoDaConta.AguardandoAprovacao)
             {
-                <Aviso Tipo="atencao">
+                @* O3 · pede ação hoje: desce como faixa e fica até a conta ser aprovada ou recusada *@
+                <FaixaDeAcao data-aguardando-aprovacao>
                     <ChildContent><strong>@i.AguardandoAprovacao @(i.AguardandoAprovacao == 1 ? "conta aguarda" : "contas aguardam") aprovação</strong> antes de poder ser paga.</ChildContent>
                     <Acao><Botao Tipo="texto" Compacto="true" OnClick="() => FiltrarAsync(SituacaoDaConta.AguardandoAprovacao)">Ver</Botao></Acao>
-                </Aviso>
+                </FaixaDeAcao>
             }
             if (_contagens is not null && cont.Todas == 0 && _busca.Trim().Length == 0)
             {
@@ -90,9 +91,22 @@
                                Selecionado="_selecionada" SelecionadoChanged="Selecionar" OnAbrir="PagarPeloTecladoAsync" Resolvido="_mudou" Novas="_novas">
                     <Cabecalho><th scope="col" class="col-folga">Credor</th><th scope="col" class="num">Valor</th><th scope="col">Situação e vencimento</th><th scope="col" class="col-acao"><span class="so-leitor">Ação</span></th></Cabecalho>
                     <Linha Context="c">
-                        <td class="col-folga"><Celula Sub="@c.Descricao"><span class="forte" data-credor>@c.Credor</span></Celula></td>
+                        <td class="col-folga">
+                            <span class="pessoa">
+                                @* O10 · quem é o credor, sem sair da lista: o que esta lista já leu dele *@
+                                <CartaoDaPessoa Nome="@c.Credor" Aberto="@(_credorDe == c.Id)" AoAbrir="() => AbrirCredor(c)" AoFechar="() => _credorDe = null" data-popout-credor>
+                                    @{ var doCredor = l.Itens.Where(x => x.Credor == c.Credor && x.Situacao is not SituacaoDaConta.Paga and not SituacaoDaConta.Estornada).ToList(); }
+                                    <dl class="popout__dados">
+                                        <dt>Em aberto nesta lista</dt><dd>@Formato.Quantos(doCredor.Count, "conta", "contas") · @Formato.Dinheiro(doCredor.Sum(x => x.Valor))</dd>
+                                        <dt>Vencidas</dt><dd>@doCredor.Count(x => x.Situacao == SituacaoDaConta.Vencida)</dd>
+                                        @if (doCredor.Count > 0) {<dt>Próximo vencimento</dt><dd>@Formato.Data(doCredor.Min(x => x.Vencimento))</dd>}
+                                    </dl>
+                                </CartaoDaPessoa>
+                                <Celula Sub="@c.Descricao"><span class="forte" data-credor>@c.Credor</span></Celula>
+                            </span>
+                        </td>
                         <td class="num"><span class="celula celula--num"><span><Valor Quantia="-c.Valor" /></span><span class="celula__sub" data-parcela>@c.Parcela</span></span></td>
-                        <td><Celula Sub="@Formato.Data(c.Vencimento)"><Selo Texto="@Rotulos.De(c.Situacao)" Tipo="@Rotulos.TipoDe(c.Situacao)" Mudou="c.Id == _mudou" /></Celula></td>
+                        <td><Celula Sub="@Formato.Data(c.Vencimento)"><Dica Texto="@DicaDoPrazo(c)" Focavel="true" data-dica-do-prazo><Selo Texto="@Rotulos.De(c.Situacao)" Tipo="@Rotulos.TipoDe(c.Situacao)" Mudou="c.Id == _mudou" /></Dica></Celula></td>
                         <td class="col-acao">
                             <span class="linha g-8 fim" @onclick:stopPropagation="true" @onkeydown:stopPropagation="true">
                                 @if (c.Situacao == SituacaoDaConta.AguardandoAprovacao)
@@ -100,6 +114,7 @@
                                     @if (Usuario.Pode(P.Aprovar)) {<Botao Tipo="texto" Compacto="true" OnClick="() => AprovarAsync(c)" data-acao="aprovar">Aprovar</Botao>}
                                 }
                                 else if (PodePagar(c)) {<Botao Tipo="texto" Compacto="true" OnClick="() => AbrirPagar(c)" data-acao="pagar">Pagar</Botao>}
+                                <MenuDaLinha Rotulo="@($"Mais ações da conta de {c.Credor}")" Acoes="AcoesDa(c)" Chave="@c.Id.ToString()" />
                             </span>
                         </td>
                     </Linha>
@@ -346,6 +361,32 @@
 
     private void Selecionar(ContaAPagar? c) => _selecionada = c;
 
+    // ───── O6 · o menu da linha: só ações que a tela já tem; a sem volta (recusar) abre a confirmação com o motivo ─────
+    private IReadOnlyList<AcaoDoMenu> AcoesDa(ContaAPagar c)
+    {
+        var acoes = new List<AcaoDoMenu>();
+        if (c.Situacao == SituacaoDaConta.AguardandoAprovacao && Usuario.Pode(P.Aprovar)) acoes.Add(new("Aprovar pagamento", () => AprovarAsync(c), Chave: "aprovar"));
+        if (PodePagar(c)) acoes.Add(new("Registrar pagamento", () => AbrirPagar(c), Chave: "pagar"));
+        acoes.Add(new("Ver o detalhe", () => { Selecionar(c); return Task.CompletedTask; }, Chave: "detalhe"));
+        acoes.Add(new($"Ver as contas de {c.Credor}", () => BuscarAsync(c.Credor), Chave: "credor"));
+        if (c.Situacao == SituacaoDaConta.AguardandoAprovacao && Usuario.Pode(P.Aprovar)) acoes.Add(new("Recusar o pagamento…", () => { AbrirRecusa(c); return Task.CompletedTask; }, SemVolta: true, Chave: "recusar"));
+        return acoes;
+    }
+
+    // ───── O5 · a dica do selo: a data e o que acontece, com as frases que a tela já usa ─────
+    private string DicaDoPrazo(ContaAPagar c) => c.Situacao switch
+    {
+        SituacaoDaConta.AguardandoAprovacao => $"Vence em {Formato.Data(c.Vencimento)}. Acima da alçada: precisa de aprovação antes de ser paga.",
+        SituacaoDaConta.Paga => $"Vencimento em {Formato.Data(c.Vencimento)}. Pagamento registrado.",
+        SituacaoDaConta.Estornada => $"Vencimento em {Formato.Data(c.Vencimento)}. Conta estornada.",
+        SituacaoDaConta.Vencida => $"Venceu em {Formato.Data(c.Vencimento)} ({Formato.DataRelativa(c.Vencimento, Relogio.Hoje)}). Ao pagar, informe juros ou multa, se houver.",
+        _ => $"Vence em {Formato.Data(c.Vencimento)} ({Formato.DataRelativa(c.Vencimento, Relogio.Hoje)}). Fica em aberto até o pagamento ser registrado."
+    };
+
+    // ───── O10 · o cartão do credor: um por vez ─────
+    private Guid? _credorDe;
+    private void AbrirCredor(ContaAPagar c) => _credorDe = c.Id;
+
     /// <summary>Enter na linha: registrar o pagamento. A conta que aguarda aprovação não se aprova pelo Enter.</summary>
     private Task PagarPeloTecladoAsync(ContaAPagar c) => PodePagar(c) ? AbrirPagar(c) : Task.CompletedTask;
 
@@ -356,7 +397,7 @@
     }
 
     // ───── pop-outs dos indicadores (Vence hoje e Vencido): um por vez ─────
-    private void FecharPopouts() { _aberto = null; _contasDoPopout = null; _falhaNoPopout = false; }
+    private void FecharPopouts() { _aberto = null; _contasDoPopout = null; _falhaNoPopout = false; _credorDe = null; }
 
     private async Task AlternarAsync(SituacaoDaConta situacao)
     {

@@ -1,13 +1,16 @@
 @* O que flutua sobre a tela: painel lateral (lateral, lateral lateral--larga) e modal (modal, modal modal--largo, modal modal--dialogo).
    Esc e o véu fecham (menos o diálogo de confirmação, que exige escolha; e, com EscFecha falso, o Esc fica com quem está
-   no meio de uma escolha dentro dele); o foco vai ao primeiro campo e volta ao sair. Selos: o número e o tipo ao lado do título. *@
+   no meio de uma escolha dentro dele); o foco vai ao primeiro campo e volta ao sair. Selos: o número e o tipo ao lado do título.
+   Movimento (cdml-anima-popouts.js, data-mov="camada"): o véu entra em 200 ms e sai em 160 ms; o modal (O8) sobe 8 px com
+   escala 0,98 → 1 em 320 ms e sai em 160 ms; o painel lateral (O9) desliza da direita em 320 ms e sai para o mesmo lado
+   em 160 ms. *@
 @inject IJSRuntime JS
 @if (Aberto)
 {
-    <div class="sobreposto" @onkeydown="TeclaAsync">
+    <div class="sobreposto" @onkeydown="TeclaAsync" data-mov="camada">
         @if (!EhDialogo) {<button type="button" class="veu" tabindex="-1" aria-label="Fechar" @onclick="FecharAsync"></button>}
         else {<div class="veu"></div>}
-        <section class="@Tipo" role="@(EhDialogo ? "alertdialog" : "dialog")" aria-modal="true" aria-labelledby="@(Id)-t" @ref="_caixa" data-flutuante="@Id" @attributes="Atributos">
+        <section class="@Tipo" role="@(EhDialogo ? "alertdialog" : "dialog")" aria-modal="true" aria-labelledby="@(Id)-t" @ref="_caixa" data-flutuante="@Id" data-mov-caixa="@(Tipo.StartsWith("lateral", StringComparison.Ordinal) ? "lateral" : "modal")" @attributes="Atributos">
             <header class="flutua__cab">
                 <div>@if (Selos is null) {<h2 class="t-20" id="@(Id)-t">@Titulo</h2>} else {<div class="linha linha--quebra g-8"><h2 class="t-20" id="@(Id)-t">@Titulo</h2>@Selos</div>}@if (Subtitulo is not null) {<p>@Subtitulo</p>}</div>
                 @if (!EhDialogo) {<Botao Tipo="icone" Icone="fechar" RotuloAcessivel="Fechar" Dica="Fechar (Esc)" OnClick="FecharAsync" />}
