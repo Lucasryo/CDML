@@ -47,20 +47,23 @@
             {
                 <i class="grade-agenda__linha" style="--topo: @(Topo(h))" aria-hidden="true"></i>
             }
+            @* Dia fechado com horários já marcados: o motivo fica no cabeçalho da coluna e para o leitor de tela; escrito no fundo, vazaria
+               entre os blocos. *@
+            @{ var rotuloDoFundo = col.Blocos.Count > 0 ? "so-leitor" : null; }
             @if (col.BloqueioDoDia is { } motivoDoDia)
             {
-                <div class="grade-agenda__fechado grade-agenda__fechado--dia" style="--topo: 0; --altura: @(Linhas)" data-fechado><span>@motivoDoDia</span></div>
+                <div class="grade-agenda__fechado grade-agenda__fechado--dia" style="--topo: 0; --altura: @(Linhas)" data-fechado><span class="@rotuloDoFundo">@motivoDoDia</span></div>
             }
             else if (!col.TemGrade)
             {
                 <div class="grade-agenda__fechado grade-agenda__fechado--dia" style="--topo: 0; --altura: @(Linhas)" data-sem-grade>
-                    <span>Sem grade de atendimento.</span>
+                    <span class="@rotuloDoFundo">Sem grade de atendimento.</span>
                     @if (SemGrade is not null) {@SemGrade(col)}
                 </div>
             }
             else if (col.TurnoInicio is not { } ti || col.TurnoFim is not { } tf)
             {
-                <div class="grade-agenda__fechado grade-agenda__fechado--dia" style="--topo: 0; --altura: @(Linhas)" data-fechado><span>Não atende neste dia.</span></div>
+                <div class="grade-agenda__fechado grade-agenda__fechado--dia" style="--topo: 0; --altura: @(Linhas)" data-fechado><span class="@rotuloDoFundo">Não atende neste dia.</span></div>
             }
             else
             {
