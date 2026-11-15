@@ -1,3 +1,4 @@
+using CDML.Aplicacao.Filtros;
 using CDML.Aplicacao.Financeiro;
 using CDML.Aplicacao.Recepcao;
 using CDML.Dominio.Recepcao;
@@ -19,6 +20,8 @@ public sealed class PacientesSobreOMotor(IServicoDePacientes servico, IServicoDe
     };
 
     public Task<IReadOnlyList<PacienteNaLista>> BuscarAsync(string? texto, CancellationToken ct = default) => servico.BuscarAsync(texto, 50, ct);
+
+    public Task<ListaFiltrada<PacienteNaLista>> ListarAsync(string? texto, FiltroDePacientes filtro, CancellationToken ct = default) => servico.ListarAsync(texto, filtro, 50, ct);
 
     public Task<FichaDoPaciente?> ObterAsync(Guid pacienteId, CancellationToken ct = default) => servico.ObterAsync(pacienteId, ct);
 
@@ -158,6 +161,10 @@ public sealed class AgendaSobreOMotor(IServicoDaAgenda agenda, IServicoDoAtendim
     public Task<IReadOnlyList<TimeOnly>> HorariosLivresAsync(Guid profissionalId, DateOnly data, CancellationToken ct = default) => consultas.HorariosLivresAsync(profissionalId, data, ct);
 
     public Task<IReadOnlyList<AgendamentoNaTela>> PedemAcaoAsync(CancellationToken ct = default) => consultas.PedemAcaoAsync(ct);
+
+    public Task<ListaFiltrada<AgendamentoNaTela>> PedemAcaoAsync(FiltroDaAgenda filtro, CancellationToken ct = default) => consultas.PedemAcaoAsync(filtro, ct);
+
+    public Task<FilaDoDia> FilaAsync(DateOnly data, FiltroDaAgenda filtro, CancellationToken ct = default) => consultas.FilaAsync(data, filtro, ct);
 
     public Task<FilaDoDia> FilaAsync(DateOnly data, CancellationToken ct = default) => consultas.FilaAsync(data, ct);
 

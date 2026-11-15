@@ -1,3 +1,4 @@
+using CDML.Aplicacao.Filtros;
 using CDML.Aplicacao.Financeiro;
 using CDML.Aplicacao.Portas;
 using CDML.Dominio.Recepcao;
@@ -41,7 +42,7 @@ public sealed record TesteDoWhatsApp(DesfechoExterno Desfecho, bool SoEmArquivo,
 public sealed record MensagemDoPacienteNaTela(Guid Id, DateTimeOffset RecebidaEm, Guid? PacienteId, string Quem, string TelefoneMascarado, Guid? AgendamentoId,
     string? Horario, string? Profissional, TipoDaMensagemRecebida Tipo, RespostaDoPaciente Interpretacao, string? Texto, string Efeito, bool PedeAcao, DateTimeOffset? ResolvidaEm,
     string? ResolvidaPor, DesfechoDoPedido Desfecho = DesfechoDoPedido.Aberto, bool EhPedido = false, DateOnly? Data = null, SituacaoDoAgendamento? SituacaoDoAgendamento = null,
-    bool HorarioMudou = false)
+    bool HorarioMudou = false, Guid? ProfissionalId = null)
 {
     public bool Aberta => PedeAcao && ResolvidaEm is null;
 }
@@ -52,12 +53,16 @@ public sealed record MensagemDoPacienteNaTela(Guid Id, DateTimeOffset RecebidaEm
 /// <param name="PedidoId">O pedido aberto do paciente (remarcar, cancelar), para a secretária resolver.</param>
 public sealed record ConfirmacaoDoHorario(Guid AgendamentoId, Guid PacienteId, string Paciente, string Profissional, DateOnly Data, TimeOnly Inicio,
     SituacaoDoAgendamento SituacaoDoAgendamento, SituacaoDaMensagem? Situacao, RespostaDoPaciente Resposta, string? Motivo, string? Previsto,
-    DateTimeOffset? EnviadaEm, EstadoDaConfirmacao Estado, Guid? PedidoId, string? ConfirmadoPor);
+    DateTimeOffset? EnviadaEm, EstadoDaConfirmacao Estado, Guid? PedidoId, string? ConfirmadoPor, Guid ProfissionalId = default, Guid? ConvenioId = null,
+    string? Convenio = null, Guid? TipoDeAtendimentoId = null);
 
 /// <summary>As confirmações de um dia: os horários e os números do topo.</summary>
 /// <param name="EnvioLigado">A clínica ligou a confirmação automática e o servidor não está desligado.</param>
-public sealed record ConfirmacoesDoDia(DateOnly Data, bool Ligada, ModoDoEnvioDeWhatsApp Modo, IReadOnlyList<ConfirmacaoDoHorario> Itens)
+public sealed record ConfirmacoesDoDia(DateOnly Data, bool Ligada, ModoDoEnvioDeWhatsApp Modo, IReadOnlyList<ConfirmacaoDoHorario> Itens, int? SemFiltro = null)
 {
+    /// <summary>Quantos horários o dia tem sem filtro (para "12 de 33").</summary>
+    public int Total => SemFiltro ?? Itens.Count;
+
     public bool EnvioLigado => Ligada && Modo != ModoDoEnvioDeWhatsApp.Desligado;
 
     public int Quantos(GrupoDaConfirmacao grupo) => Itens.Count(i => RegrasDaConfirmacao.Grupo(i.Estado) == grupo);
@@ -110,6 +115,9 @@ public interface IServicoDoWhatsApp
     /// <summary>Recepcao.Ver: as que pedem ação primeiro (pedidos, depois leituras), depois as dos últimos 7 dias.</summary>
     Task<IReadOnlyList<MensagemDoPacienteNaTela>> MensagensDosPacientesAsync(CancellationToken ct = default);
 
+    /// <summary>Recepcao.Ver: as mesmas, com o filtro (tipo de pedido, profissional, recebido em) e a contagem com e sem ele.</summary>
+    Task<ListaFiltrada<MensagemDoPacienteNaTela>> MensagensDosPacientesAsync(FiltroDosPedidos filtro, CancellationToken ct = default);
+
     /// <summary>Recepcao.Agendar: a recepção leu e resolveu (texto livre, resposta a horário que mudou, resposta à oferta de vaga).</summary>
     Task<Resultado> ResolverAsync(Guid mensagemRecebidaId, CancellationToken ct = default);
 
@@ -126,6 +134,12 @@ public interface IServicoDoWhatsApp
 
     /// <summary>Recepcao.Ver: os horários de um dia e a confirmação por WhatsApp de cada um.</summary>
     Task<ConfirmacoesDoDia> ConfirmacoesAsync(DateOnly data, CancellationToken ct = default);
+
+    /// <summary>
+    /// Recepcao.Ver: as confirmações do dia com o filtro (profissional, convênio, tipo, grupo). <see cref="ConfirmacoesDoDia.Total"/>
+    /// diz quantos horários o dia tem sem filtro.
+    /// </summary>
+    Task<ConfirmacoesDoDia> ConfirmacoesAsync(DateOnly data, FiltroDasConfirmacoes filtro, CancellationToken ct = default);
 
     /// <summary>Recepcao.Ver ou Recepcao.VerPropriaAgenda: o selo de cada agendamento que tem mensagem.</summary>
     Task<IReadOnlyDictionary<Guid, SeloDoWhatsApp>> SelosAsync(IReadOnlyCollection<Guid> agendamentos, CancellationToken ct = default);

@@ -1,3 +1,4 @@
+using CDML.Aplicacao.Filtros;
 using CDML.Aplicacao.Recepcao;
 using CDML.Dominio.Recepcao;
 
@@ -13,6 +14,12 @@ public sealed record SerieNaTela(ResultadoDaAcao Resultado, IReadOnlyList<Sessao
 public interface IMarcacaoNaTela
 {
     Task<GradeDaAgenda> GradeDoDiaAsync(DateOnly data, Guid? profissionalId = null, string? especialidade = null, CancellationToken ct = default);
+
+    Task<GradeDaAgenda> GradeDoDiaAsync(DateOnly data, FiltroDaAgenda filtro, CancellationToken ct = default);
+
+    Task<GradeDaAgenda?> GradeDaSemanaAsync(Guid profissionalId, DateOnly inicio, FiltroDaAgenda filtro, CancellationToken ct = default);
+
+    Task<ListaFiltrada<EsperaNaTela>> ListaDeEsperaAsync(FiltroDaEspera filtro, CancellationToken ct = default);
 
     Task<GradeDaAgenda?> GradeDaSemanaAsync(Guid profissionalId, DateOnly inicio, CancellationToken ct = default);
 

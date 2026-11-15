@@ -1,3 +1,4 @@
+using CDML.Aplicacao.Filtros;
 using CDML.Aplicacao.Faturamento;
 using CDML.Aplicacao.Financeiro;
 using CDML.Aplicacao.Financeiro.Dados;
@@ -73,6 +74,14 @@ public sealed class ServicoDoPreAtendimento(IDadosDoFinanceiro dados, IUsuarioAt
             Auditar("autorizacao.negada", nameof(Agendamento), a.Id, $"Convênio negou a autorização do horário de {a.Data:dd/MM/yyyy} às {a.Inicio:HH\\:mm}", registro.MotivoDaNegativa);
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
         }, ct);
+
+    public async Task<FilaDeAutorizacoesPrevias> AutorizacoesAsync(FiltroDasAutorizacoes filtro, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(filtro);
+        var todas = await AutorizacoesAsync(ct).ConfigureAwait(false);
+        var hoje = Hoje;
+        return new FilaDeAutorizacoesPrevias(todas.Itens.Where(l => filtro.Aceita(l, hoje)).ToList(), todas.Itens.Count);
+    }
 
     public async Task<FilaDeAutorizacoesPrevias> AutorizacoesAsync(CancellationToken ct = default)
     {
@@ -151,6 +160,31 @@ public sealed class ServicoDoPreAtendimento(IDadosDoFinanceiro dados, IUsuarioAt
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
             return ligacao.Id;
         }, ct);
+
+    /// <summary>O período mais longo que a lista de ligações lê de uma vez.</summary>
+    public const int DiasNoPeriodoDasLigacoes = 92;
+
+    public async Task<LigacoesDoPeriodo> LigacoesAsync(FiltroDasLigacoes filtro, CancellationToken ct = default)
+    {
+        ExigirLeitura(PermissoesDaRecepcao.Ver);
+        ArgumentNullException.ThrowIfNull(filtro);
+        var hoje = Hoje;
+        var ateDia = filtro.Periodo.Ate ?? hoje;
+        var deDia = filtro.Periodo.De ?? (filtro.Periodo.Ate is null ? hoje : ateDia);
+        if (ateDia.DayNumber - deDia.DayNumber >= DiasNoPeriodoDasLigacoes)
+        {
+            deDia = ateDia.AddDays(-(DiasNoPeriodoDasLigacoes - 1));
+        }
+
+        var de = new DateTimeOffset(deDia.ToDateTime(TimeOnly.MinValue), DiaEmBrasilia.Deslocamento).ToUniversalTime();
+        var ate = new DateTimeOffset(ateDia.ToDateTime(TimeOnly.MinValue), DiaEmBrasilia.Deslocamento).ToUniversalTime().AddDays(1);
+        var todas = await LigacoesAsync(Dados.Ler<LigacaoRecebida>().Where(l => l.RecebidaEm >= de && l.RecebidaEm < ate), ct).ConfigureAwait(false);
+        var ligacoes = todas.Where(filtro.Aceita).ToList();
+        var porMotivo = ligacoes.GroupBy(l => l.Motivo).Select(g => new ContagemPorMotivo(g.Key, g.Count())).OrderByDescending(c => c.Quantas).ThenBy(c => c.Motivo).ToList();
+        var porHora = ligacoes.GroupBy(l => l.Em.ToOffset(DiaEmBrasilia.Deslocamento).Hour).Select(g => new ContagemPorHora(g.Key, g.Count())).OrderBy(c => c.Hora).ToList();
+        var atendentes = todas.Select(l => l.Por).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(n => n, StringComparer.Create(PtBr, true)).ToList();
+        return new LigacoesDoPeriodo(deDia, ateDia, ligacoes, todas.Count, porMotivo, porHora, atendentes);
+    }
 
     public async Task<LigacoesDoDia> LigacoesDoDiaAsync(DateOnly dia, CancellationToken ct = default)
     {

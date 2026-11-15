@@ -1,3 +1,4 @@
+using CDML.Aplicacao.Filtros;
 using CDML.Aplicacao.Financeiro;
 using CDML.Dominio.Recepcao;
 
@@ -94,6 +95,12 @@ public interface IServicoDePacientes
     /// ou carteirinha. Sem texto: os últimos cadastrados.
     /// </summary>
     Task<IReadOnlyList<PacienteNaLista>> BuscarAsync(string? texto, int limite = 50, CancellationToken ct = default);
+
+    /// <summary>
+    /// A lista de pacientes com a busca e o filtro (<see cref="FiltroDePacientes"/>), aplicados no banco. Encontrados conta todos
+    /// os que passam (a lista corta no limite); Total, os pacientes ativos sem busca nem filtro.
+    /// </summary>
+    Task<ListaFiltrada<PacienteNaLista>> ListarAsync(string? texto, FiltroDePacientes filtro, int limite = 50, CancellationToken ct = default);
 
     Task<FichaDoPaciente?> ObterAsync(Guid pacienteId, CancellationToken ct = default);
 
@@ -225,8 +232,23 @@ public sealed record ResumoDoDia(int Agendados, int Chegaram, int Aguardando, in
 
 /// <param name="LimiteDeEspera">Minutos de espera que acendem o alerta suave (configurável pela clínica).</param>
 /// <param name="ToleranciaDeAtraso">Minutos depois do horário antes de quem não chegou aparecer como atrasado.</param>
+/// <remarks>
+/// Com filtro, <see cref="Itens"/> e <see cref="Resumo"/> são os do filtro; <see cref="Total"/> conta os horários do dia sem ele e
+/// <see cref="NaEspera"/> traz TODOS os que chegaram e esperam: a ordem sugerida da fila não muda porque a tela filtrou.
+/// </remarks>
 public sealed record FilaDoDia(DateOnly Data, ResumoDoDia Resumo, IReadOnlyList<AgendamentoNaTela> Itens,
-    int LimiteDeEspera = RegrasDaFila.LimiteDeEsperaPadrao, int ToleranciaDeAtraso = RegrasDaFila.ToleranciaDeAtrasoPadrao);
+    int LimiteDeEspera = RegrasDaFila.LimiteDeEsperaPadrao, int ToleranciaDeAtraso = RegrasDaFila.ToleranciaDeAtrasoPadrao, int? SemFiltro = null,
+    IReadOnlyList<EsperaNaFila>? NaEspera = null)
+{
+    /// <summary>Quem chegou e espera (de todos os horários do dia, com ou sem filtro), para a ordem sugerida.</summary>
+    public IReadOnlyList<EsperaNaFila> Esperando => NaEspera ?? QuemEspera(Itens);
+
+    public static IReadOnlyList<EsperaNaFila> QuemEspera(IEnumerable<AgendamentoNaTela> itens) =>
+        itens.Where(a => a.Situacao == SituacaoDoAgendamento.Chegou && a.ChegouEm is not null)
+            .Select(a => new EsperaNaFila(a.AgendamentoId, a.ProfissionalId, a.ChegouEm!.Value, a.Inicio, a.SemHorario, a.Prioridade)).ToList();
+
+    public int Total => SemFiltro ?? Itens.Count;
+}
 
 /// <summary>O que o sistema sabe na chegada, para a recepção conferir (regra de UX 3): telefone e a carteirinha do convênio no dia.</summary>
 /// <param name="Prioridade">As condições já marcadas neste horário ou, se nenhuma, as permanentes da última chegada (o sistema preenche).</param>
@@ -335,6 +357,9 @@ public interface IConsultasDaRecepcao
     /// <summary>Recepcao.Ver. A fila do dia, na ordem do horário.</summary>
     Task<FilaDoDia> FilaAsync(DateOnly data, CancellationToken ct = default);
 
+    /// <summary>A fila do dia com o filtro (profissional, situação, convênio, prioridade).</summary>
+    Task<FilaDoDia> FilaAsync(DateOnly data, FiltroDaAgenda filtro, CancellationToken ct = default);
+
     Task<AgendamentoNaTela?> AgendamentoAsync(Guid agendamentoId, CancellationToken ct = default);
 
     /// <summary>Recepcao.Ver. O que o sistema sabe para a chegada (o telefone e a carteirinha do dia).</summary>
@@ -354,6 +379,9 @@ public interface IConsultasDaRecepcao
     /// data). As confirmações estão em Pré-atendimento › Confirmações (<see cref="WhatsApp.IServicoDoWhatsApp.ConfirmacoesAsync"/>).
     /// </summary>
     Task<IReadOnlyList<AgendamentoNaTela>> PedemAcaoAsync(CancellationToken ct = default);
+
+    /// <summary>O que pede ação, com o filtro dos horários.</summary>
+    Task<ListaFiltrada<AgendamentoNaTela>> PedemAcaoAsync(FiltroDaAgenda filtro, CancellationToken ct = default);
 }
 
 // ═════════════ Fila do dia, chamada e painel ═════════════

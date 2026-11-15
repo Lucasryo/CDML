@@ -1,5 +1,6 @@
 using System.Globalization;
 using CDML.Aplicacao.Faturamento;
+using CDML.Aplicacao.Filtros;
 using CDML.Aplicacao.Financeiro;
 using CDML.Aplicacao.Financeiro.Dados;
 using CDML.Aplicacao.Portas;
@@ -18,17 +19,23 @@ namespace CDML.Aplicacao.Recepcao;
 public sealed class ServicoDePacientes(IDadosDoFinanceiro dados, IUsuarioAtual usuario, IRelogio relogio, ICalendarioDeDiasUteis calendario)
     : BaseDaRecepcao(dados, usuario, relogio, calendario), IServicoDePacientes
 {
-    public async Task<IReadOnlyList<PacienteNaLista>> BuscarAsync(string? texto, int limite = 50, CancellationToken ct = default)
+    public async Task<IReadOnlyList<PacienteNaLista>> BuscarAsync(string? texto, int limite = 50, CancellationToken ct = default) =>
+        (await ListarAsync(texto, FiltroDePacientes.Nenhum, limite, ct).ConfigureAwait(false)).Itens;
+
+    public async Task<ListaFiltrada<PacienteNaLista>> ListarAsync(string? texto, FiltroDePacientes filtro, int limite = 50, CancellationToken ct = default)
     {
         ExigirLeitura(PermissoesDaRecepcao.Ver);
-        var q = from c in Dados.Ler<Contraparte>().Where(c => c.Tipo == TipoDeContraparte.Paciente && c.Ativa)
-                join f in Dados.Ler<Paciente>() on c.Id equals f.Id into fichas
-                from f in fichas.DefaultIfEmpty()
-                select new LinhaDaBusca
-                {
-                    Id = c.Id, Nome = c.Nome, NomeSocial = f == null ? null : f.NomeSocial, Nascimento = f == null ? null : f.DataDeNascimento,
-                    Documento = c.Documento, Telefone = c.Telefone, TemFicha = f != null, PreCadastro = f != null && f.PreCadastro, CriadaEm = c.CriadaEm,
-                };
+        ArgumentNullException.ThrowIfNull(filtro);
+        var todos = from c in Dados.Ler<Contraparte>().Where(c => c.Tipo == TipoDeContraparte.Paciente && c.Ativa)
+                    join f in Dados.Ler<Paciente>() on c.Id equals f.Id into fichas
+                    from f in fichas.DefaultIfEmpty()
+                    select new LinhaDaBusca
+                    {
+                        Id = c.Id, Nome = c.Nome, NomeSocial = f == null ? null : f.NomeSocial, Nascimento = f == null ? null : f.DataDeNascimento,
+                        Documento = c.Documento, Telefone = c.Telefone, TemFicha = f != null, PreCadastro = f != null && f.PreCadastro, CriadaEm = c.CriadaEm,
+                        OutroTelefone = f == null ? null : f.TelefoneSecundario, ConsenteWhatsApp = c.Consentimento.WhatsApp,
+                    };
+        var q = Filtrar(todos, filtro);
         var carteirinhas = Dados.Ler<CarteirinhaDoPaciente>();
         var t = (texto ?? string.Empty).Trim();
         var digitos = new string(t.Where(char.IsAsciiDigit).ToArray());
@@ -56,10 +63,27 @@ public sealed class ServicoDePacientes(IDadosDoFinanceiro dados, IUsuarioAtual u
         }
 
         var ordenada = t.Length == 0 ? q.OrderByDescending(l => l.CriadaEm) : q.OrderBy(l => l.Nome);
-        var linhas = await Dados.ListarAsync(ordenada.Take(Math.Clamp(limite, 1, 200)), ct).ConfigureAwait(false);
+        var corte = Math.Clamp(limite, 1, 200);
+        var total = await Dados.ContarAsync(todos, ct).ConfigureAwait(false);
+        List<LinhaDaBusca> linhas;
+        int encontrados;
+        if (filtro.SemCelular)
+        {
+            // "Sem celular" segue a regra do WhatsApp (TelefoneCelular), que não vira SQL: o resto do filtro já cortou no banco.
+            var candidatos = await Dados.ListarAsync(ordenada, ct).ConfigureAwait(false);
+            var semCelular = candidatos.Where(l => !TelefoneCelular.EhCelular(l.Telefone) && !TelefoneCelular.EhCelular(l.OutroTelefone)).ToList();
+            encontrados = semCelular.Count;
+            linhas = semCelular.Take(corte).ToList();
+        }
+        else
+        {
+            encontrados = filtro.Ativo || t.Length > 0 ? await Dados.ContarAsync(q, ct).ConfigureAwait(false) : total;
+            linhas = await Dados.ListarAsync(ordenada.Take(corte), ct).ConfigureAwait(false);
+        }
+
         if (linhas.Count == 0)
         {
-            return [];
+            return new ListaFiltrada<PacienteNaLista>([], encontrados, total);
         }
 
         var ids = linhas.Select(l => l.Id).ToList();
@@ -71,11 +95,53 @@ public sealed class ServicoDePacientes(IDadosDoFinanceiro dados, IUsuarioAtual u
                 .Where(a => ids.Contains(a.PacienteId) && a.Data >= hoje && (a.Situacao == SituacaoDoAgendamento.Agendado || a.Situacao == SituacaoDoAgendamento.Confirmado))
                 .Select(a => new { a.PacienteId, a.Data }), ct).ConfigureAwait(false))
             .GroupBy(a => a.PacienteId).ToDictionary(g => g.Key, g => g.Min(a => a.Data));
-        return linhas.Select(l => new PacienteNaLista(l.Id, Paciente.NomeParaChamar(l.Nome, l.NomeSocial), l.Nome, l.Nascimento,
+        var itens = linhas.Select(l => new PacienteNaLista(l.Id, Paciente.NomeParaChamar(l.Nome, l.NomeSocial), l.Nome, l.Nascimento,
                 l.Documento is { Length: 11 } cpf ? DocumentoFiscal.Ler(cpf).Formatado : null, l.Telefone,
                 convenios[l.Id].Where(n => n is not null).Distinct().ToList() is { Count: > 0 } cs ? string.Join(", ", cs) : null,
                 proximos.TryGetValue(l.Id, out var p) ? p : null, !l.TemFicha || l.Nascimento is null || l.PreCadastro))
             .ToList();
+        return new ListaFiltrada<PacienteNaLista>(itens, encontrados, total);
+    }
+
+    /// <summary>
+    /// O filtro da lista de pacientes no banco (ver <see cref="FiltroDePacientes"/>): cada critério vira uma condição da consulta,
+    /// para a lista e a contagem baterem com qualquer paginação. "Sem celular" fica para depois (regra do WhatsApp, em memória).
+    /// </summary>
+    private IQueryable<LinhaDaBusca> Filtrar(IQueryable<LinhaDaBusca> q, FiltroDePacientes filtro)
+    {
+        if (filtro.Convenios.Count > 0)
+        {
+            var convenios = filtro.Convenios.ToList();
+            var carteirinhas = Dados.Ler<CarteirinhaDoPaciente>();
+            q = q.Where(l => carteirinhas.Any(k => k.PacienteId == l.Id && k.Ativa && convenios.Contains(k.ConvenioId)));
+        }
+
+        var agendamentos = Dados.Ler<Agendamento>();
+        if (filtro.ComFaltas)
+        {
+            q = q.Where(l => agendamentos.Any(a => a.PacienteId == l.Id && a.Situacao == SituacaoDoAgendamento.Faltou));
+        }
+
+        if (filtro.SemConsentimentoDeWhatsApp)
+        {
+            q = q.Where(l => !l.ConsenteWhatsApp);
+        }
+
+        if (filtro.CadastroIncompleto)
+        {
+            q = q.Where(l => !l.TemFicha || l.Nascimento == null || l.PreCadastro);
+        }
+
+        // O ÚLTIMO atendimento cai no período: há atendimento dentro dele e nenhum depois do fim.
+        if (filtro.UltimoAtendimento is { Ativo: true } periodo)
+        {
+            var de = periodo.De ?? DateOnly.MinValue;
+            var ate = periodo.Ate ?? DateOnly.MaxValue;
+            q = q.Where(l => agendamentos.Any(a => a.PacienteId == l.Id && a.Situacao == SituacaoDoAgendamento.Atendido && a.Data >= de && a.Data <= ate)
+                && !agendamentos.Any(a => a.PacienteId == l.Id && a.Situacao == SituacaoDoAgendamento.Atendido && a.Data > ate));
+        }
+
+        return q;
     }
 
     public async Task<FichaDoPaciente?> ObterAsync(Guid pacienteId, CancellationToken ct = default)
@@ -375,5 +441,9 @@ public sealed class ServicoDePacientes(IDadosDoFinanceiro dados, IUsuarioAtual u
         public bool PreCadastro { get; init; }
 
         public DateTimeOffset CriadaEm { get; init; }
+
+        public string? OutroTelefone { get; init; }
+
+        public bool ConsenteWhatsApp { get; init; }
     }
 }

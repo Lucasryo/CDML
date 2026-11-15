@@ -8,6 +8,7 @@
 @inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject ILogger<RecadosEPendencias> Log
+@inject NavigationManager Nav
 @* "Recados e pendências" (v6): o que circula entre a recepção, os profissionais e o paciente, numa porta só — o livro de
    recados, quem deve voltar e não marcou, e os documentos que o paciente vai buscar. Título com "?", os números do que pede
    ação, as abas com contagem, a lista com o painel ao lado e a ação principal da aba no topo. Cada aba é um componente (o mesmo
@@ -72,7 +73,17 @@
         <ListaLida Estado="_documentos.Estado" TemDado="_documentos.Dado is not null" FalhouEm="_documentos.FalhouEm" OQue="os documentos" OnTentarDeNovo="CarregarDocumentosAsync"><ListaDeDocumentos @ref="_listaDeDocumentos" Documentos="_documentos.Dado!" OnMudou="CarregarDocumentosAsync" /></ListaLida>
         break;
     default:
-        <ListaLida Estado="_recados.Estado" TemDado="_recados.Dado is not null" FalhouEm="_recados.FalhouEm" OQue="os recados" OnTentarDeNovo="CarregarRecadosAsync"><ListaDeRecados @ref="_listaDeRecados" Recados="_recados.Dado!" OnMudou="CarregarRecadosAsync" /></ListaLida>
+        <BarraDeFiltros @ref="_barra" Id="rc" Rotulo="Filtros dos recados" RotuloDaBusca="Quem ligou, assunto ou para quem" Definicoes="DefinicoesDosRecados()"
+                        Estado="_filtros" EstadoChanged="FiltrarAsync" Encontrados="@(_recados.Dado is null ? null : _contagemDosRecados.Encontrados)"
+                        Total="_contagemDosRecados.Total" Unidade="recados" UnidadeNoSingular="recado" />
+        @if (_recados.Dado is { Count: 0 } && _contagemDosRecados.Total > 0)
+        {
+            <VazioDoFiltro Texto="@($"Há {Formato.Quantos(_contagemDosRecados.Total, "recado", "recados")} no livro, mas nenhum com estes filtros.")" OnLimpar="LimparFiltrosAsync" />
+        }
+        else
+        {
+            <ListaLida Estado="_recados.Estado" TemDado="_recados.Dado is not null" FalhouEm="_recados.FalhouEm" OQue="os recados" OnTentarDeNovo="CarregarRecadosAsync"><ListaDeRecados @ref="_listaDeRecados" Recados="_recados.Dado!" OnMudou="CarregarRecadosAsync" /></ListaLida>
+        }
         break;
 }
 
@@ -94,10 +105,41 @@
     private PrazosDeRetorno? _prazos;
     private string _aba = "recados";
 
+    // Os filtros do livro de recados (no endereço). Os números do topo e a contagem da aba seguem o filtro.
+    private EstadoDosFiltros _filtros = EstadoDosFiltros.Nenhum;
+    private BarraDeFiltros? _barra;
+    private (int Encontrados, int Total) _contagemDosRecados;
+    private IReadOnlyList<ProfissionalDestinatario> _profissionais = [];
+
+    private IReadOnlyList<DefinicaoDeFiltro> DefinicoesDosRecados() =>
+    [
+        new(FiltrosNaTela.Situacao, "Situação", FiltrosNaTela.SituacoesDoRecado, Principal: true),
+        new(FiltrosNaTela.Destino, "Para", FiltrosNaTela.DestinosDoRecado, Principal: true),
+        new(FiltrosNaTela.Prazo, "Prazo", FiltrosNaTela.PrazosDoRecado, Varios: false, Principal: true),
+        new(FiltrosNaTela.Urgencia, "Urgência", FiltrosNaTela.UrgenciasDoRecado),
+        new(FiltrosNaTela.Profissional, "Profissional", _profissionais.OrderBy(p => p.Nome, StringComparer.Create(Formato.PtBr, true)).Select(p => new Opcao(p.ProfissionalId.ToString(), p.Nome)).ToList()),
+    ];
+
+    private async Task FiltrarAsync(EstadoDosFiltros estado)
+    {
+        _filtros = estado;
+        await CarregarRecadosAsync();
+    }
+
+    private async Task LimparFiltrosAsync()
+    {
+        if (_barra is not null) await _barra.LimparAsync();
+    }
+
     protected override async Task OnInitializedAsync()
     {
         _aba = AbaNaUrl is "retornos" or "documentos" ? AbaNaUrl : "recados";
         if (_aba == "recados" && !Usuario.Pode(P.Recados)) _aba = Usuario.Pode(P.RetornosDevidos) ? "retornos" : "documentos";
+        try { _profissionais = await Servico.ProfissionaisAsync(); }
+#pragma warning disable CA1031 // sem a lista, o filtro de profissional fica sem opções; o livro continua
+        catch (Exception ex) { Log.LogWarning(ex, "Recados: profissionais do filtro não lidos"); }
+#pragma warning restore CA1031
+        _filtros = EstadoDosFiltros.DoEndereco(Nav.Uri, DefinicoesDosRecados());
         await Task.WhenAll(CarregarRecadosAsync(), CarregarRetornosAsync(), CarregarDocumentosAsync());
     }
 
@@ -137,9 +179,17 @@
         await InvokeAsync(StateHasChanged);
     }
 
-    private Task CarregarRecadosAsync() => Usuario.Pode(P.Recados)
-        ? _recados.CarregarAsync(ct => Servico.RecadosAsync(false, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Recados: não lidos"))
-        : Task.CompletedTask;
+    private Task CarregarRecadosAsync()
+    {
+        if (!Usuario.Pode(P.Recados)) return Task.CompletedTask;
+        var filtro = FiltrosNaTela.Recados(_filtros);
+        return _recados.CarregarAsync(async ct =>
+        {
+            var r = await Servico.RecadosAsync(false, filtro, ct);
+            _contagemDosRecados = (r.Encontrados, r.Total);
+            return r.Itens;
+        }, null, () => Relogio.Agora, ex => Log.LogError(ex, "Recados: não lidos"));
+    }
 
     private Task CarregarRetornosAsync() => Usuario.Pode(P.RetornosDevidos)
         ? _retornos.CarregarAsync(ct => Servico.RetornosAsync(false, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Retornos devidos: não lidos"))

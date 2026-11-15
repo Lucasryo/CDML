@@ -1,3 +1,4 @@
+using CDML.Aplicacao.Filtros;
 using CDML.Aplicacao.Financeiro;
 using CDML.Dominio.Recepcao;
 
@@ -35,8 +36,11 @@ public sealed record LinhaDeAutorizacaoPrevia(
     DateTimeOffset? RespondidaEm,
     string? RespondidaPor);
 
-public sealed record FilaDeAutorizacoesPrevias(IReadOnlyList<LinhaDeAutorizacaoPrevia> Itens)
+public sealed record FilaDeAutorizacoesPrevias(IReadOnlyList<LinhaDeAutorizacaoPrevia> Itens, int? SemFiltro = null)
 {
+    /// <summary>Quantas a fila tem sem filtro (para "12 de 33").</summary>
+    public int Total => SemFiltro ?? Itens.Count;
+
     public int Quantas(EstadoDaAutorizacaoPrevia estado) => Itens.Count(i => i.Estado == estado);
 
     public int PedemAcao => Itens.Count(i => RegrasDaAutorizacaoPrevia.PedeAcao(i.Estado));
@@ -56,6 +60,13 @@ public sealed record ContagemPorHora(int Hora, int Quantas);
 
 /// <summary>As ligações de um dia: a lista e o indicador (por motivo e por hora).</summary>
 public sealed record LigacoesDoDia(DateOnly Dia, IReadOnlyList<LigacaoNaTela> Itens, IReadOnlyList<ContagemPorMotivo> PorMotivo, IReadOnlyList<ContagemPorHora> PorHora);
+
+/// <summary>
+/// As ligações de um período, com o filtro (motivo, quem atendeu): a lista e o indicador do filtro, quantas o período tem sem
+/// ele e quem atendeu no período (as opções do filtro).
+/// </summary>
+public sealed record LigacoesDoPeriodo(DateOnly De, DateOnly Ate, IReadOnlyList<LigacaoNaTela> Itens, int Total, IReadOnlyList<ContagemPorMotivo> PorMotivo,
+    IReadOnlyList<ContagemPorHora> PorHora, IReadOnlyList<string> Atendentes);
 
 /// <summary>
 /// O paciente ao telefone: os contatos, os próximos horários, as pendências (carteirinha, autorização) e o que falta na ficha.
@@ -103,8 +114,14 @@ public interface IConsultasDoPreAtendimento
     /// </summary>
     Task<FilaDeAutorizacoesPrevias> AutorizacoesAsync(CancellationToken ct = default);
 
+    /// <summary>As mesmas, com o filtro (convênio, situação, prazo, profissional).</summary>
+    Task<FilaDeAutorizacoesPrevias> AutorizacoesAsync(FiltroDasAutorizacoes filtro, CancellationToken ct = default);
+
     /// <summary>Recepcao.Ver. As ligações recebidas num dia, com o indicador.</summary>
     Task<LigacoesDoDia> LigacoesDoDiaAsync(DateOnly dia, CancellationToken ct = default);
+
+    /// <summary>Recepcao.Ver. As ligações de um período (sem período: hoje), com o filtro. O período vai até 92 dias.</summary>
+    Task<LigacoesDoPeriodo> LigacoesAsync(FiltroDasLigacoes filtro, CancellationToken ct = default);
 
     /// <summary>Recepcao.Ver. O paciente ao telefone (nulo: não achado).</summary>
     Task<PacienteAoTelefone?> PacienteAoTelefoneAsync(Guid pacienteId, CancellationToken ct = default);

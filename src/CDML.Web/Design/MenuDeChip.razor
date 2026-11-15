@@ -1,23 +1,28 @@
-@* Escolha com menu próprio, em duas formas: o chip da frase (recebimento em frase) e, com Campo, a caixa de um formulário
-   da v6 (raio 16, contorno de 1 px; vazia, contorno tracejado e o texto em cinza: o sistema não sabe, nunca um palpite).
+@* Escolha com menu próprio, em três formas: o chip da frase (recebimento em frase); com Campo, a caixa de um formulário da v6
+   (raio 16, contorno de 1 px; vazia, contorno tracejado e o texto em cinza: o sistema não sabe, nunca um palpite); com Filtro,
+   a pílula da barra de filtros (BarraDeFiltros), que mostra o rótulo, a opção escolhida ou "Rótulo · 2".
+   Com Varios, escolhe-se mais de uma opção: cada clique (ou Enter, Espaço) marca ou desmarca e o menu fica aberto.
    Teclado: Enter, Espaço ou ↓ abre; ↑ ↓ andam; digitar leva à primeira opção que começa com o que foi digitado; Enter
-   escolhe; Esc fecha e devolve o foco. O rótulo do leitor de tela é o do campo. *@
-<span class="@(Campo ? "menu-chip menu-chip--campo" : "menu-chip")">
+   escolhe; Esc fecha e devolve o foco. Clique fora fecha. O rótulo do leitor de tela é o do campo. *@
+<span class="@ClasseDaCaixa">
     <button type="button" id="@Id" @ref="_botao" class="@Classes" aria-haspopup="listbox" aria-expanded="@(_aberto ? "true" : "false")"
-            aria-label="@($"{Rotulo}: {(Selecionada?.Rotulo ?? "não escolhido")}")" @onclick="Alternar" @onkeydown="TeclaNoBotaoAsync"
-            aria-invalid="@(Erro ? "true" : null)" data-menu-chip="@Id" @attributes="Atributos">
-        <span>@(Selecionada?.Rotulo ?? Vazio)</span><Icone Nome="abre" />
+            aria-label="@RotuloAcessivel" @onclick="Alternar" @onkeydown="TeclaNoBotaoAsync"
+            aria-invalid="@(Erro ? "true" : null)" data-menu-chip="@Id" data-ativo="@(Filtro && Escolhidas.Count > 0 ? "true" : null)" @attributes="Atributos">
+        <span>@TextoDoBotao</span><Icone Nome="abre" />
     </button>
     @if (_aberto)
     {
+        <button type="button" class="popout-fora" tabindex="-1" aria-hidden="true" @onclick="FecharPorFora" data-menu-fora></button>
         <div class="menu-chip__menu" role="presentation">
-            <ul class="menu-chip__lista" role="listbox" aria-label="@Rotulo" tabindex="-1" @ref="_lista" @onkeydown="TeclaNaListaAsync"
+            <ul class="menu-chip__lista" role="listbox" aria-label="@Rotulo" aria-multiselectable="@(Varios ? "true" : null)" tabindex="-1" @ref="_lista" @onkeydown="TeclaNaListaAsync"
                 aria-activedescendant="@($"{Id}-op-{_ativo}")" @onkeydown:preventDefault="true" @onkeydown:stopPropagation="true">
                 @for (var k = 0; k < Opcoes.Count; k++)
                 {
                     var i = k; var o = Opcoes[k];
-                    <li id="@($"{Id}-op-{i}")" role="option" aria-selected="@(o.Valor == Valor ? "true" : "false")"
-                        class="@($"menu-chip__opcao{(i == _ativo ? " menu-chip__opcao--ativa" : "")}")" @onclick="() => EscolherAsync(i)" @onmouseenter="() => _ativo = i">@o.Rotulo</li>
+                    var marcada = Varios ? Escolhidas.Contains(o.Valor) : o.Valor == Valor;
+                    <li id="@($"{Id}-op-{i}")" role="option" aria-selected="@(marcada ? "true" : "false")"
+                        class="@($"menu-chip__opcao{(i == _ativo ? " menu-chip__opcao--ativa" : "")}")" @onclick="() => EscolherAsync(i)" @onmouseenter="() => _ativo = i">
+                        @if (Varios) {<span class="menu-chip__marca" aria-hidden="true">@if (marcada) {<Icone Nome="check" />}</span>}@o.Rotulo</li>
                 }
             </ul>
             @Rodape
@@ -31,6 +36,10 @@
     [Parameter, EditorRequired] public IReadOnlyList<Opcao> Opcoes { get; set; } = [];
     [Parameter] public string? Valor { get; set; }
     [Parameter] public EventCallback<string?> ValorChanged { get; set; }
+    /// <summary>Escolha de vários valores (o filtro): <see cref="Valores"/> e <see cref="ValoresChanged"/> no lugar de Valor.</summary>
+    [Parameter] public bool Varios { get; set; }
+    [Parameter] public IReadOnlyList<string>? Valores { get; set; }
+    [Parameter] public EventCallback<IReadOnlyList<string>> ValoresChanged { get; set; }
     /// <summary>Texto quando nada foi escolhido ("forma?").</summary>
     [Parameter] public string Vazio { get; set; } = "escolha";
     [Parameter] public bool Erro { get; set; }
@@ -45,23 +54,45 @@
     private bool _focarLista, _focarBotao;
 
     private Opcao? Selecionada => Opcoes.FirstOrDefault(o => o.Valor == Valor);
+    private IReadOnlyList<string> Escolhidas => Varios ? Valores ?? [] : Valor is null ? [] : [Valor];
     /// <summary>A caixa de formulário da v6 (a pessoa põe o rótulo em cima, com o componente Campo), no lugar do chip da frase.</summary>
     [Parameter] public bool Campo { get; set; }
+    /// <summary>A pílula da barra de filtros: o rótulo quando nada foi escolhido; a opção, quando uma; "Rótulo · 2", quando várias.</summary>
+    [Parameter] public bool Filtro { get; set; }
     /// <summary>Atributos a mais no botão (data-foco: o primeiro campo do formulário).</summary>
     [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? Atributos { get; set; }
 
-    private string Classes => Campo
-        ? "escolha" + (Erro ? " escolha--erro" : Selecionada is null ? " escolha--vazia" : "")
-        : "campo-frase campo-frase--chip" + (Erro ? " campo-frase--erro" : Selecionada is null ? " campo-frase--marcado" : "");
+    private string ClasseDaCaixa => Campo ? "menu-chip menu-chip--campo" : Filtro ? "menu-chip menu-chip--filtro" : "menu-chip";
+
+    private string Classes => Filtro
+        ? "filtro filtro--menu"
+        : Campo
+            ? "escolha" + (Erro ? " escolha--erro" : Selecionada is null ? " escolha--vazia" : "")
+            : "campo-frase campo-frase--chip" + (Erro ? " campo-frase--erro" : Selecionada is null ? " campo-frase--marcado" : "");
+
+    private string RotuloDaOpcao(string valor) => Opcoes.FirstOrDefault(o => o.Valor == valor)?.Rotulo ?? valor;
+
+    private string TextoDoBotao => Filtro
+        ? Escolhidas switch { [] => Rotulo, [var v] => RotuloDaOpcao(v), _ => $"{Rotulo} · {Escolhidas.Count}" }
+        : Varios ? (Escolhidas.Count == 0 ? Vazio : string.Join(", ", Escolhidas.Select(RotuloDaOpcao)))
+        : Selecionada?.Rotulo ?? Vazio;
+
+    private string RotuloAcessivel => Escolhidas.Count == 0
+        ? $"{Rotulo}: {(Filtro ? "todos" : "não escolhido")}"
+        : $"{Rotulo}: {string.Join(", ", Escolhidas.Select(RotuloDaOpcao))}";
+
     private string _digitado = string.Empty;
     private DateTime _ultimaTecla;
 
     public void Fechar() { _aberto = false; _focarBotao = true; StateHasChanged(); }
 
+    private void FecharPorFora() => _aberto = false;
+
     private void Abrir()
     {
         _aberto = true;
-        _ativo = Math.Max(0, Opcoes.ToList().FindIndex(o => o.Valor == Valor));
+        var escolhidas = Escolhidas;
+        _ativo = Math.Max(0, Opcoes.ToList().FindIndex(o => escolhidas.Contains(o.Valor)));
         _focarLista = true;
     }
 
@@ -100,7 +131,18 @@
     private async Task EscolherAsync(int i)
     {
         if (i < 0 || i >= Opcoes.Count) return;
-        await ValorChanged.InvokeAsync(Opcoes[i].Valor);
+        _ativo = i;
+        if (Varios)
+        {
+            var valor = Opcoes[i].Valor;
+            var atuais = Escolhidas;
+            await ValoresChanged.InvokeAsync(atuais.Contains(valor) ? atuais.Where(v => v != valor).ToList() : [.. atuais, valor]);
+            _focarLista = true;
+            return;
+        }
+
+        // No filtro, escolher de novo a opção escolhida tira o filtro (volta a "todos").
+        await ValorChanged.InvokeAsync(Filtro && Opcoes[i].Valor == Valor ? null : Opcoes[i].Valor);
         if (Opcoes[i].Valor != ManterAbertoEm) { _aberto = false; _focarBotao = true; }
     }
 

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
+using CDML.Aplicacao.Filtros;
 using CDML.Aplicacao.Financeiro;
 using CDML.Aplicacao.Financeiro.Dados;
 using CDML.Aplicacao.Integracoes;
@@ -99,6 +100,14 @@ public sealed class ServicoDoWhatsApp(IDadosDoFinanceiro dados, IUsuarioAtual us
             };
         }, ct);
 
+    public async Task<ListaFiltrada<MensagemDoPacienteNaTela>> MensagensDosPacientesAsync(FiltroDosPedidos filtro, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(filtro);
+        var todas = await MensagensDosPacientesAsync(ct).ConfigureAwait(false);
+        var offset = Agora.Offset;
+        return ListaFiltrada.De(todas.ToList(), m => filtro.Aceita(m, em => DateOnly.FromDateTime(em.ToOffset(offset).DateTime)));
+    }
+
     public async Task<IReadOnlyList<MensagemDoPacienteNaTela>> MensagensDosPacientesAsync(CancellationToken ct = default)
     {
         ExigirLeitura(PermissoesDaRecepcao.Ver);
@@ -122,7 +131,7 @@ public sealed class ServicoDoWhatsApp(IDadosDoFinanceiro dados, IUsuarioAtual us
         var horarios = (await Dados.ListarAsync(
             from a in Dados.Ler<Agendamento>().Where(a => agendamentos.Contains(a.Id))
             join p in Dados.Ler<ProfissionalDaClinica>() on a.ProfissionalId equals p.Id
-            select new { a.Id, a.Data, a.Inicio, a.Situacao, Profissional = p.Nome }, ct).ConfigureAwait(false))
+            select new { a.Id, a.Data, a.Inicio, a.Situacao, a.ProfissionalId, Profissional = p.Nome }, ct).ConfigureAwait(false))
             .ToDictionary(x => x.Id);
         var respondidas = linhas.Where(l => l.MensagemId != null).Select(l => l.MensagemId!.Value).Distinct().ToList();
         var levaram = respondidas.Count == 0 ? [] : (await Dados.ListarAsync(Dados.Ler<MensagemDeWhatsApp>().Where(m => respondidas.Contains(m.Id))
@@ -139,7 +148,7 @@ public sealed class ServicoDoWhatsApp(IDadosDoFinanceiro dados, IUsuarioAtual us
                     TelefoneCelular.Mascarar(l.Telefone), l.AgendamentoId,
                     h is null ? null : $"{h.Data.ToString("ddd dd/MM", PtBr)} às {h.Inicio:HH\\:mm}", h?.Profissional, l.Tipo, l.Interpretacao,
                     l.Texto, l.Efeito, l.PedeAcao, l.ResolvidaEm, l.ResolvidaPorNome, l.Desfecho, l.EhPedidoDoHorario, h?.Data, h?.Situacao,
-                    h is not null && levou is not null && (levou.DataDoHorario != h.Data || levou.HoraDoHorario != h.Inicio));
+                    h is not null && levou is not null && (levou.DataDoHorario != h.Data || levou.HoraDoHorario != h.Inicio), h?.ProfissionalId);
             })
             .ToList();
     }
@@ -238,8 +247,11 @@ public sealed class ServicoDoWhatsApp(IDadosDoFinanceiro dados, IUsuarioAtual us
     /// <summary>O motivo que o cancelamento pelo pedido leva (a tela mostra antes de confirmar).</summary>
     public const string MotivoDoCancelamentoPeloPaciente = "O paciente pediu pelo WhatsApp.";
 
-    public async Task<ConfirmacoesDoDia> ConfirmacoesAsync(DateOnly data, CancellationToken ct = default)
+    public Task<ConfirmacoesDoDia> ConfirmacoesAsync(DateOnly data, CancellationToken ct = default) => ConfirmacoesAsync(data, FiltroDasConfirmacoes.Nenhum, ct);
+
+    public async Task<ConfirmacoesDoDia> ConfirmacoesAsync(DateOnly data, FiltroDasConfirmacoes filtro, CancellationToken ct = default)
     {
+        ArgumentNullException.ThrowIfNull(filtro);
         ExigirLeitura(PermissoesDaRecepcao.Ver);
         var config = await ConfiguracaoAsync(paraAlterar: false, ct).ConfigureAwait(false);
         var linhas = await Dados.ListarAsync(
@@ -249,7 +261,8 @@ public sealed class ServicoDoWhatsApp(IDadosDoFinanceiro dados, IUsuarioAtual us
             from f in fichas.DefaultIfEmpty()
             join p in Dados.Ler<ProfissionalDaClinica>() on a.ProfissionalId equals p.Id
             select new { a.Id, a.PacienteId, a.Data, a.Inicio, a.Situacao, a.ConfirmadoPorNome, c.Nome, NomeSocial = f == null ? null : f.NomeSocial, c.Telefone,
-                ConsenteWhatsApp = c.Consentimento.WhatsApp, Profissional = p.Nome }, ct).ConfigureAwait(false);
+                ConsenteWhatsApp = c.Consentimento.WhatsApp, Profissional = p.Nome, a.ProfissionalId, a.ConvenioId, a.TipoDeAtendimentoId }, ct).ConfigureAwait(false);
+        var nomesDosConvenios = await NomesDosConveniosAsync(ct).ConfigureAwait(false);
         var ids = linhas.Select(l => l.Id).ToList();
         var mensagens = await UltimasConfirmacoesAsync(ids, ct).ConfigureAwait(false);
         var pedidos = await PedidosAsync(ids, ct).ConfigureAwait(false);
@@ -273,11 +286,13 @@ public sealed class ServicoDoWhatsApp(IDadosDoFinanceiro dados, IUsuarioAtual us
             var previsto = estado == EstadoDaConfirmacao.VaiSair ? $"{diaDoEnvio.ToString("ddd dd/MM", PtBr)}, a partir das {config.HoraDaConfirmacao:HH\\:mm}" : null;
             return new ConfirmacaoDoHorario(l.Id, l.PacienteId, Paciente.NomeParaChamar(l.Nome, l.NomeSocial), l.Profissional, l.Data, l.Inicio, l.Situacao,
                 m?.Situacao, m?.Resposta ?? RespostaDoPaciente.Nenhuma, m?.Motivo, previsto, m?.EnviadaEm, estado, pedido?.PedidoId,
-                l.Situacao == SituacaoDoAgendamento.Confirmado ? l.ConfirmadoPorNome : null);
+                l.Situacao == SituacaoDoAgendamento.Confirmado ? l.ConfirmadoPorNome : null, l.ProfissionalId, l.ConvenioId,
+                l.ConvenioId is { } cid ? nomesDosConvenios.GetValueOrDefault(cid) : null, l.TipoDeAtendimentoId);
         })
+            .Where(filtro.Aceita)
             .OrderBy(i => RegrasDaConfirmacao.Grupo(i.Estado)).ThenBy(i => i.Estado).ThenBy(i => i.Inicio).ThenBy(i => i.Profissional, StringComparer.Create(PtBr, true))
             .ToList();
-        return new ConfirmacoesDoDia(data, config.ConfirmacaoLigada, envio.Modo, itens);
+        return new ConfirmacoesDoDia(data, config.ConfirmacaoLigada, envio.Modo, itens, linhas.Count);
     }
 
     public async Task<IReadOnlyDictionary<Guid, SeloDoWhatsApp>> SelosAsync(IReadOnlyCollection<Guid> agendamentos, CancellationToken ct = default)
