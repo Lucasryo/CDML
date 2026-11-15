@@ -1,0 +1,123 @@
+@using P = CDML.Aplicacao.Recepcao.PermissoesDasPendencias
+@using CDML.Aplicacao.Recepcao
+@using CDML.Dominio.Recepcao
+@inject IPendenciasNaTela Servico
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject Notificacoes Notificacoes
+@* Os retornos devidos (v6): quem deve voltar e ainda não marcou, do prazo mais curto ao mais longo, com a barra do prazo na
+   linha. "Agendar o retorno" abre a agenda com o paciente, o profissional e o dia já preenchidos; o retorno marcado sai da lista
+   sozinho (o motor lê a agenda). Registrar contato e dispensar (com motivo) ficam no painel. O profissional vê os que pediu. *@
+
+@{ var devem = Retornos.Where(r => r.Estado != EstadoDoRetorno.Marcado).ToList(); var marcados = Retornos.Where(r => r.Estado == EstadoDoRetorno.Marcado).ToList(); }
+<div class="linha linha--quebra g-8 pendencias-filtro" role="group" aria-label="Quais retornos">
+    <Filtro Texto="Devem marcar" Contagem="devem.Count" Ativo="!_verMarcados" OnClick="() => _verMarcados = false" data-filtro="devem" />
+    <Filtro Texto="Já marcados" Contagem="marcados.Count" Ativo="_verMarcados" OnClick="() => _verMarcados = true" data-filtro="marcados" />
+</div>
+@{ var itens = _verMarcados ? marcados : devem; }
+@if (itens.Count == 0)
+{
+    <EstadoVazio Titulo="@(_verMarcados ? "Nenhum retorno marcado ainda" : SoOsMeus ? "Nenhum retorno pedido por você em aberto" : "Ninguém deve retorno agora")"
+                 Texto="@(SoOsMeus ? "Peça o retorno pela Minha agenda: a recepção liga e marca." : "A consulta que dá direito a retorno (pelo prazo do cadastro) e o retorno pedido pelo profissional aparecem aqui até o horário ser marcado.")" />
+}
+else
+{
+    <TabelaExtrato TItem="RetornoNaTela" Itens="itens" Chave="r => r.RetornoId" Legenda="Retornos devidos" RotuloDoDetalhe="Retorno escolhido" TituloDoDetalhe="r => r.Paciente"
+                   TituloDoVazio="Nenhum retorno escolhido" IconeDoVazio="calendario" TextoDoVazio="Clique num paciente para agendar, registrar contato ou dispensar."
+                   Resolvido="_resolvido" AtributosDaLinha="AtributosDa"
+                   Selecionado="@(_escolhido is { } e ? itens.FirstOrDefault(r => r.RetornoId == e) : null)" SelecionadoChanged="r => { _escolhido = r?.RetornoId; }">
+        <Cabecalho><th scope="col" class="num">Até</th><th scope="col" class="col-folga">Paciente</th><th scope="col">Com quem</th><th scope="col">Situação</th></Cabecalho>
+        <Linha Context="r">
+            <td class="num">@Formato.Data(r.Prazo)</td>
+            <td class="col-folga"><Celula Sub="@RegrasDoRetorno.Rotulo(r.Origem)"><span class="forte">@r.Paciente</span></Celula></td>
+            <td><Celula Sub="@(r.Tentativas > 0 ? Formato.Quantos(r.Tentativas, "tentativa", "tentativas") : null)">@r.ComQuem</Celula></td>
+            <td>@{ var s = RotulosDasPendencias.Selo(r); }<Selo Texto="@s.Texto" Tipo="@s.Tom" /></td>
+        </Linha>
+        <Detalhe Context="r">
+            <dl class="dados">
+                <dt>Por quê</dt><dd>@RegrasDoRetorno.Rotulo(r.Origem)@(r.PedidoPor is { } pp && r.Origem != OrigemDoRetorno.DireitoDeRetorno ? $" · {pp}" : null)</dd>
+                <dt>Com quem</dt><dd>@r.ComQuem</dd>
+                <dt>Marcar entre</dt><dd>@Formato.Data(r.APartirDe) e @Formato.Data(r.Prazo)</dd>
+                <dt>Origem</dt><dd>@Formato.Data(r.DataDeOrigem)</dd>
+                @if (r.Telefone is { } tel) {<dt>Telefone</dt><dd class="num">@tel</dd>}
+                @if (r.MarcadoPara is { } m) {<dt>Marcado</dt><dd>@Formato.Data(m)</dd>}
+            </dl>
+            @if (r.Orientacao is { } o) {<Aviso Tipo="info" data-orientacao>@o</Aviso>}
+            @if (r.Estado == EstadoDoRetorno.Vencido && r.Origem == OrigemDoRetorno.DireitoDeRetorno) {<p class="t-12 suave">O prazo do retorno passou: marcar agora conta como consulta nova.</p>}
+            @if (r.UltimoContatoEm is { } uc) {<p class="t-12 suave" data-ultimo-contato>Último contato @Formato.DataHora(uc): @r.UltimoContato</p>}
+            <div class="detalhe__pe">
+                @if (!SoOsMeus && r.Estado != EstadoDoRetorno.Marcado)
+                {
+                    @if (Usuario.Pode(CDML.Aplicacao.Recepcao.PermissoesDaRecepcao.Agendar))
+                    {
+                        <Botao Tipo="principal" Largo="true" Href="@EnderecoDeAgendar(r)" data-acao="agendar-retorno">Agendar o retorno</Botao>
+                    }
+                    @if (Usuario.Pode(P.RetornosDevidos))
+                    {
+                        <Botao Compacto="true" OnClick="() => Abrir(r, false)" data-acao="registrar-contato">Registrar contato</Botao>
+                        <Botao Tipo="texto" Compacto="true" OnClick="() => Abrir(r, true)" data-acao="dispensar">Dispensar…</Botao>
+                    }
+                }
+                @if (!SoOsMeus) {<Botao Tipo="texto" Compacto="true" Href="@($"recepcao/pacientes?paciente={r.PacienteId}")" data-acao="ficha">Abrir a ficha</Botao>}
+            </div>
+        </Detalhe>
+    </TabelaExtrato>
+}
+
+<Flutuante Aberto="_daVez is not null" OnFechar="() => _daVez = null" Id="passo-do-retorno" Tipo="modal modal--dialogo" Titulo="@(_dispensar ? "Dispensar o retorno" : "Registrar contato")"
+           Subtitulo="@(_daVez is { } dv ? $"{dv.Paciente} · {dv.ComQuem}" : null)">
+    <ChildContent>
+        @if (_rPasso is { Ok: false, Erros.Count: 0 } rp) {<Aviso Tipo="erro" data-recusa>@rp.Mensagem</Aviso>}
+        @if (!_dispensar)
+        {
+            @if (_daVez?.Telefone is { } tel) {<p class="t-14">Telefone <strong class="num">@tel</strong></p>}
+            <CampoSelecao Rotulo="Por onde" Id="rt-meio" Opcoes="RotulosDasPendencias.Meios" Valor="@_meio.ToString()" ValorChanged="v => _meio = Enum.Parse<MeioDeContato>(v ?? nameof(MeioDeContato.Telefone))" />
+        }
+        <CampoTexto Rotulo="@(_dispensar ? "Motivo" : "No que deu")" Id="rt-texto" Valor="@_texto" ValorChanged="v => _texto = v" Maximo="RetornoDevido.MotivoMaximo"
+                    Erro="@(_rPasso?.Erro("motivo") ?? _rPasso?.Erro("resumo"))"
+                    Exemplo="@(_dispensar ? "Mudou de cidade; já voltou por outro profissional" : "Não atendeu; vai ligar para marcar")" data-foco />
+        @if (_dispensar) {<p class="t-12 suave">O retorno sai da lista e fica na trilha, com o motivo. Não se apaga.</p>}
+    </ChildContent>
+    <Rodape><Botao OnClick="() => _daVez = null">Voltar</Botao><Botao Tipo="principal" OnClick="ConfirmarAsync" RotuloAoGravar="Gravando…" data-acao="confirmar-retorno">@(_dispensar ? "Dispensar" : "Registrar")</Botao></Rodape>
+</Flutuante>
+
+@code {
+    [Parameter] public IReadOnlyList<RetornoNaTela> Retornos { get; set; } = [];
+    [Parameter] public bool SoOsMeus { get; set; }
+    [Parameter] public EventCallback OnMudou { get; set; }
+
+    private bool _verMarcados;
+    private RetornoNaTela? _daVez;
+    private bool _dispensar;
+    private string? _texto;
+    private MeioDeContato _meio = MeioDeContato.Telefone;
+    private ResultadoDaAcao? _rPasso;
+    private Guid? _escolhido, _resolvido;
+
+    /// <summary>A agenda abre no formulário de agendar com o paciente, o profissional e o dia (a partir de quando) já preenchidos.</summary>
+    private string EnderecoDeAgendar(RetornoNaTela r) =>
+        $"recepcao/agenda?acao=agendar&paciente={r.PacienteId}&dia={r.DiaParaAgendar:yyyy-MM-dd}{(r.ProfissionalId is { } p ? $"&profissional={p}" : string.Empty)}&retorno=1";
+
+    private void Abrir(RetornoNaTela r, bool dispensar)
+    {
+        _daVez = r;
+        _dispensar = dispensar;
+        _texto = null;
+        _rPasso = null;
+        _meio = MeioDeContato.Telefone;
+    }
+
+    private async Task ConfirmarAsync()
+    {
+        if (_daVez is not { } r) return;
+        _rPasso = _dispensar ? await Servico.DispensarRetornoAsync(r.RetornoId, _texto) : await Servico.RegistrarContatoDoRetornoAsync(r.RetornoId, _meio, _texto);
+        if (!_rPasso.Ok) return;
+        Notificacoes.Sucesso($"{_rPasso.Mensagem} {r.Paciente}.");
+        _daVez = null;
+        _resolvido = r.RetornoId;
+        await OnMudou.InvokeAsync();
+    }
+
+    private static IReadOnlyDictionary<string, object> AtributosDa(RetornoNaTela r) =>
+        new Dictionary<string, object> { ["data-retorno"] = r.RetornoId, ["data-estado"] = r.Estado.ToString() };
+}

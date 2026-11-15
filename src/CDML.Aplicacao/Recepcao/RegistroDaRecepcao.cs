@@ -18,6 +18,7 @@ public static class RegistroDaRecepcao
         servicos.AddScoped<IConsultasDaRecepcao, ConsultasDaRecepcao>();
         servicos.AddScoped<IServicoDaFila, ServicoDaFila>();
         servicos.AddScoped<IServicoDeMescla, ServicoDeMescla>();
+        servicos.AddScoped<IServicoDasPendencias, ServicoDasPendencias>();
 
         // WhatsApp oficial (Cloud API): a porta IEnvioDeWhatsApp vem das Integrações (AddIntegracoes).
         servicos.AddScoped<WhatsApp.IServicoDoWhatsApp, WhatsApp.ServicoDoWhatsApp>();

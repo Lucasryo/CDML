@@ -318,6 +318,7 @@
         </dl>
         @if (f.MenorDeIdade && d.ResponsavelNome is null) {<Aviso Tipo="atencao">Menor de idade sem responsável: complete a ficha.</Aviso>}
         @if (f.PreCadastro) {<Aviso Tipo="atencao" data-pre-cadastro>Pré-cadastro feito no balcão: complete a ficha (CPF, sexo, endereço, consentimento).</Aviso>}
+        <PendenciasDoPacienteNaFicha PacienteId="f.PacienteId" />
         <p class="t-12 suave" data-contadores>@Formato.Quantos(f.Agendamentos.Count, "horário", "horários") no histórico · <span class="@(f.Faltas > 0 ? "cor-erro" : null)" data-faltas>@Formato.Quantos(f.Faltas, "falta", "faltas")</span> · @Formato.Quantos(f.Cancelamentos, "cancelamento", "cancelamentos")</p>
         <section class="pilha g-8" aria-labelledby="fi-carteirinhas" data-carteirinhas>
             <div class="linha g-8"><h3 id="fi-carteirinhas" class="t-12 suave cresce">Carteirinhas</h3>

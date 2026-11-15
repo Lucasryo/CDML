@@ -515,6 +515,9 @@
     [SupplyParameterFromQuery(Name = "ag")] public Guid? AgendamentoPedido { get; set; }
     [SupplyParameterFromQuery(Name = "paciente")] public Guid? PacientePedido { get; set; }
     [SupplyParameterFromQuery(Name = "visao")] public string? VisaoPedida { get; set; }
+    // Recados e pendências › Retornos: "Agendar o retorno" chega com o profissional e o tipo retorno já escolhidos.
+    [SupplyParameterFromQuery(Name = "profissional")] public Guid? ProfissionalPedido { get; set; }
+    [SupplyParameterFromQuery(Name = "retorno")] public int? RetornoPedido { get; set; }
 
     private static readonly DayOfWeek[] DiasUteis = [DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Thursday, DayOfWeek.Friday, DayOfWeek.Saturday];
     private static readonly List<Opcao> Frequencias = [new("1", "Toda semana"), new("2", "A cada duas semanas")];
@@ -1215,11 +1218,11 @@
     {
         _aberto = null;
         _rForm = null;
-        var p = profissional ?? _filtro;
+        var p = profissional ?? (Acao == "agendar" ? ProfissionalPedido : null) ?? _filtro;
         _form = new FormularioDoAgendamento
         {
             ProfissionalId = p, Data = data ?? (_dia < Relogio.Hoje ? Relogio.Hoje : _dia), Hora = hora is { } h ? RotulosDaRecepcao.Hora(h) : null, Encaixe = encaixe,
-            TipoId = TipoPadrao(p)?.TipoId,
+            TipoId = (RetornoPedido == 1 && Acao == "agendar" ? _tipos.FirstOrDefault(t => t.Natureza == TipoDeAgendamento.Retorno) : null)?.TipoId ?? TipoPadrao(p)?.TipoId,
         };
         if (encaixe) _form.Hora = RotulosDaRecepcao.Hora(TimeOnly.FromDateTime(Formato.NaClinica(Relogio.Agora).DateTime.AddMinutes(5)));
         if (PacientePedido is { } paciente && Acao is "agendar" or "encaixe")

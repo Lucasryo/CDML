@@ -69,6 +69,15 @@ public sealed class ServicoDeMescla(IDadosDoFinanceiro dados, IUsuarioAtual usua
             var contatos = await Dados.ListarAsync(Dados.Consultar<ContatoComPaciente>().Where(c => c.PacienteId == saiId), ct).ConfigureAwait(false);
             contatos.ForEach(c => c.TransferirPaciente(ficaId));
             Contar("contatos", contatos.Count);
+            var recados = await Dados.ListarAsync(Dados.Consultar<Recado>().Where(r => r.PacienteId == saiId), ct).ConfigureAwait(false);
+            recados.ForEach(r => r.TransferirPaciente(ficaId));
+            Contar("recados", recados.Count);
+            var retornos = await Dados.ListarAsync(Dados.Consultar<RetornoDevido>().Where(r => r.PacienteId == saiId), ct).ConfigureAwait(false);
+            retornos.ForEach(r => r.TransferirPaciente(ficaId));
+            Contar("retornos devidos", retornos.Count);
+            var documentos = await Dados.ListarAsync(Dados.Consultar<DocumentoParaEntregar>().Where(d => d.PacienteId == saiId), ct).ConfigureAwait(false);
+            documentos.ForEach(d => d.TransferirPaciente(ficaId));
+            Contar("documentos", documentos.Count);
             var declaracoes = await Dados.ListarAsync(Dados.Consultar<DeclaracaoEmitida>().Where(d => d.PacienteId == saiId), ct).ConfigureAwait(false);
             declaracoes.ForEach(d => d.TransferirPaciente(ficaId));
             Contar("declarações", declaracoes.Count);

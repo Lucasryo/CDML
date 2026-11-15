@@ -1,0 +1,111 @@
+@using CDML.Aplicacao.Recepcao
+@using CDML.Dominio.Recepcao
+@inject IPendenciasNaTela Servico
+@inject IMarcacaoNaTela Marcacao
+@inject IPacientesNaTela Pacientes
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject Notificacoes Notificacoes
+@inject ILogger<PrazosDeRetorno> Log
+@* O cadastro do prazo de retorno (Configurar › Prazos de retorno): o tipo de atendimento dá direito a retorno em N dias, para
+   todos ou para um convênio (o do convênio vence o geral; zero dias: não dá retorno). Convênio é dado, não código. Quem atende
+   e marca "atendido" gera o retorno devido pelo prazo daqui. *@
+
+<Flutuante Aberto="_aberto" OnFechar="() => _aberto = false" Id="prazos-de-retorno" Tipo="lateral" Titulo="Prazos de retorno"
+           Subtitulo="Em quantos dias cada tipo de atendimento dá direito a retorno. O do convênio vence o de todos; zero: não dá retorno.">
+    <ChildContent>
+        @switch (_lista.Estado)
+        {
+            case EstadoDaLeitura.Carregando when _lista.Dado is null:
+                <Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" />
+                break;
+            case EstadoDaLeitura.Falha:
+                <FalhaAoCarregar Titulo="Falha ao carregar os prazos" Texto="Os prazos não foram lidos. Nada foi alterado." OnTentarDeNovo="CarregarAsync" Quando="_lista.FalhouEm" />
+                break;
+            default:
+                @if (_lista.Dado is { Count: > 0 } prazos)
+                {
+                    <ul class="lista-fio lista-fio--linhas" data-prazos>
+                        @foreach (var p in prazos)
+                        {
+                            <li class="linha entre" data-prazo="@p.PrazoId">
+                                <span class="pilha"><span class="forte">@p.Tipo</span><span class="t-12 suave">@p.Convenio</span></span>
+                                <span class="linha g-8"><span class="num">@(p.Dias == 0 ? "não dá retorno" : Formato.Quantos(p.Dias, "dia", "dias"))</span>
+                                    <Botao Tipo="texto" Compacto="true" OnClick="() => DesativarAsync(p)" data-acao="desativar-prazo">Tirar</Botao></span>
+                            </li>
+                        }
+                    </ul>
+                }
+                else
+                {
+                    <EstadoVazio Titulo="Nenhum prazo de retorno" Texto="Sem prazo, o atendimento não gera retorno devido. Comece pela consulta." />
+                }
+                break;
+        }
+        <h3 class="t-16">Definir um prazo</h3>
+        @if (_r is { Ok: false, Erros.Count: 0 } r) {<Aviso Tipo="erro" data-recusa>@r.Mensagem</Aviso>}
+        <CampoSelecao Rotulo="Tipo de atendimento" Id="pr-tipo" Opcoes="_tipos" Valor="@_tipo" ValorChanged="v => _tipo = v" Erro="@_r?.Erro("tipo")" />
+        <CampoSelecao Rotulo="Convênio" Id="pr-convenio" Opcoes="_convenios" Valor="@(_convenio ?? Todos)" ValorChanged="EscolherConvenio" Erro="@_r?.Erro("convenio")" />
+        <CampoTexto Rotulo="Retorno em quantos dias" Id="pr-dias" Numerico="true" Valor="@_dias" ValorChanged="v => _dias = v" Maximo="3" Erro="@_r?.Erro("dias")"
+                    Dica="Zero: este convênio não dá retorno." />
+    </ChildContent>
+    <Rodape><Botao OnClick="() => _aberto = false">Fechar</Botao><Botao Tipo="principal" OnClick="DefinirAsync" RotuloAoGravar="Salvando…" data-acao="salvar-prazo">Salvar o prazo</Botao></Rodape>
+</Flutuante>
+
+@code {
+    private const string Todos = "todos";
+
+    private readonly Leitura<IReadOnlyList<PrazoDeRetornoNaTela>> _lista = new();
+    private List<Opcao> _tipos = [];
+    private List<Opcao> _convenios = [new("todos", "Todos (e particular)")];
+    private bool _aberto;
+    private string? _tipo, _convenio, _dias;
+    private ResultadoDaAcao? _r;
+
+    public async Task AbrirAsync()
+    {
+        _aberto = true;
+        _r = null;
+        try
+        {
+            _tipos = [.. (await Marcacao.TiposAsync()).Select(t => new Opcao(t.TipoId.ToString(), t.Nome))];
+            _convenios = [new("todos", "Todos (e particular)"), .. (await Pacientes.ConveniosAsync()).Select(c => new Opcao(c.ConvenioId.ToString(), c.Nome))];
+        }
+#pragma warning disable CA1031 // sem as listas, os campos ficam vazios e a frase do motor pede para escolher
+        catch (Exception ex) { Log.LogWarning(ex, "Prazos de retorno: tipos ou convênios não lidos"); }
+#pragma warning restore CA1031
+        await CarregarAsync();
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private void EscolherConvenio(string? v) => _convenio = v == Todos ? null : v;
+
+    private Task CarregarAsync() => _lista.CarregarAsync(ct => Servico.PrazosDeRetornoAsync(ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Prazos de retorno: não lidos"));
+
+    private async Task DefinirAsync()
+    {
+        if (!Guid.TryParse(_tipo, out var tipo))
+        {
+            _r = ResultadoDaAcao.Recusado("Nada foi gravado.", new Dictionary<string, string> { ["tipo"] = "Escolha o tipo de atendimento." });
+            return;
+        }
+
+        if (!int.TryParse(_dias, out var dias))
+        {
+            _r = ResultadoDaAcao.Recusado("Nada foi gravado.", new Dictionary<string, string> { ["dias"] = "Escreva o número de dias (0 se não dá retorno)." });
+            return;
+        }
+
+        _r = await Servico.DefinirPrazoDeRetornoAsync(new DadosDoPrazoDeRetorno(tipo, Guid.TryParse(_convenio, out var c) ? c : null, dias));
+        if (!_r.Ok) return;
+        Notificacoes.Sucesso(_r.Mensagem);
+        _dias = null;
+        await CarregarAsync();
+    }
+
+    private async Task DesativarAsync(PrazoDeRetornoNaTela p)
+    {
+        var r = await Servico.DesativarPrazoDeRetornoAsync(p.PrazoId);
+        if (r.Ok) Notificacoes.Sucesso($"Prazo de {p.Tipo} ({p.Convenio}) tirado."); else Notificacoes.Erro(r.Mensagem);
+        await CarregarAsync();
+    }
+}

@@ -1,0 +1,316 @@
+@using P = CDML.Aplicacao.Recepcao.PermissoesDasPendencias
+@using CDML.Aplicacao.Recepcao
+@using CDML.Dominio.Recepcao
+@inject IPendenciasNaTela Servico
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject Notificacoes Notificacoes
+@inject ILogger<ListaDeDocumentos> Log
+@* Os documentos para entregar (v6), por protocolo: a barra de passos na linha (pedido → na clínica → avisado → entregue), o que
+   está parado primeiro, e no painel a ação do momento (chegou, avisei, entregar). A retirada guarda quem retirou e só o final do
+   documento dele. O arquivo do laudo não entra no sistema nesta etapa: aqui é só o controle. O profissional vê os pedidos a ele
+   e marca "pronto". A tela só desenha: o que está parado e o que cada passo aceita vêm do motor. *@
+
+@if (Documentos.Count == 0)
+{
+    <EstadoVazio Titulo="@(SoOsMeus ? "Nenhum documento pedido a você" : "Nenhum documento para entregar")"
+                 Texto="@(SoOsMeus ? "Quando a recepção pedir um relatório, atestado ou laudo a você, ele aparece aqui." : "Protocole o laudo, a receita, o atestado ou o relatório que o paciente vai buscar: o sistema avisa o que parar.")">
+        <Acoes>@if (!SoOsMeus && Usuario.Pode(P.Documentos)) {<Botao Tipo="principal" Icone="mais" OnClick="AbrirProtocolarAsync" data-acao="protocolar-vazio">Protocolar documento</Botao>}</Acoes>
+    </EstadoVazio>
+}
+else
+{
+    <TabelaExtrato TItem="DocumentoNaTela" Itens="Documentos" Chave="d => d.DocumentoId" Legenda="@(SoOsMeus ? "Documentos pedidos a você" : "Documentos para entregar")"
+                   RotuloDoDetalhe="Documento escolhido" TituloDoDetalhe="d => d.Paciente" TituloDoVazio="Nenhum documento escolhido" IconeDoVazio="arquivo"
+                   TextoDoVazio="Clique num documento para avisar o paciente ou registrar a entrega." Resolvido="_resolvido" AtributosDaLinha="AtributosDa"
+                   Selecionado="@(_escolhido is { } e ? Documentos.FirstOrDefault(d => d.DocumentoId == e) : null)" SelecionadoChanged="d => { _escolhido = d?.DocumentoId; _r = null; }">
+        <Cabecalho><th scope="col" class="num">Protocolo</th><th scope="col" class="col-folga">Paciente</th><th scope="col">Caminho</th><th scope="col">Situação</th></Cabecalho>
+        <Linha Context="d">
+            <td class="num">@d.Protocolo</td>
+            <td class="col-folga"><Celula Sub="@($"{RegrasDosDocumentos.Rotulo(d.Tipo)} · {d.Descricao}")"><span class="forte">@d.Paciente</span></Celula></td>
+            <td><span class="etapa-na-linha"><Passos Feitos="RegrasDosDocumentos.Passos(d.Situacao)" /><span class="t-12 suave">@Etapa(d)</span></span></td>
+            <td>@{ var s = RotulosDasPendencias.Selo(d); }<Selo Texto="@s.Texto" Tipo="@s.Tom" /></td>
+        </Linha>
+        <Detalhe Context="d">
+            @if (d.Parado is { } parado) {<Aviso Tipo="atencao" data-motivo-parado>@parado</Aviso>}
+            <dl class="dados">
+                <dt>Protocolo</dt><dd class="num">@d.Protocolo</dd>
+                <dt>Documento</dt><dd>@RegrasDosDocumentos.Rotulo(d.Tipo) · @d.Descricao</dd>
+                @if (d.Profissional is { } prof) {<dt>Profissional</dt><dd>@prof</dd>}
+                @if (d.PrometidoPara is { } pr) {<dt>Prometido para</dt><dd>@Formato.Data(pr)</dd>}
+                <dt>Protocolado</dt><dd>@Formato.DataHora(d.PedidoEm) por @d.PedidoPor</dd>
+                @if (d.NaClinicaEm is { } nc) {<dt>Na clínica</dt><dd>@Formato.DataHora(nc)</dd>}
+                @if (d.AvisadoEm is { } av) {<dt>Avisado</dt><dd>@Formato.DataHora(av)@(d.MeioDoAviso is { } m ? $" · {ContatoComPaciente.Rotulo(m)}" : null)</dd>}
+                @if (d.EntregueEm is { } en)
+                {
+                    <dt>@(d.Forma is { } f ? RegrasDosDocumentos.Rotulo(f) : "Entregue")</dt>
+                    <dd data-entrega>@Formato.DataHora(en)@(d.Quem is { } q ? $" · {RegrasDosDocumentos.Rotulo(q)}" : null)@(d.RetiradoPor is { } rp ? $" ({rp})" : null)@(d.DocumentoDeQuemRetirou is { } dq ? $" · {dq}" : null)@(d.EnviadoPara is { } ep ? $" · {ep}" : null)</dd>
+                }
+                @if (!SoOsMeus && d.Telefone is { } tel) {<dt>Telefone</dt><dd class="num">@tel</dd>}
+                @if (d.MotivoDoCancelamento is { } mc) {<dt>Cancelado</dt><dd>@mc</dd>}
+            </dl>
+            @if (d.Observacao is { } obs) {<p class="t-12 suave">@obs</p>}
+            @if (_r is { Ok: false } recusa) {<Aviso Tipo="erro" data-recusa>@recusa.Mensagem</Aviso>}
+            <div class="detalhe__pe">
+                @if (SoOsMeus)
+                {
+                    @if (d.Situacao == SituacaoDoDocumento.PedidoAoProfissional)
+                    {
+                        <Botao Tipo="principal" Largo="true" OnClick="() => NaClinicaAsync(d)" RotuloAoGravar="Gravando…" data-acao="pronto">Pronto: deixei na recepção</Botao>
+                    }
+                }
+                else if (Usuario.Pode(P.Documentos))
+                {
+                    @switch (d.Situacao)
+                    {
+                        case SituacaoDoDocumento.PedidoAoProfissional or SituacaoDoDocumento.AguardandoChegar:
+                            <Botao Tipo="principal" Largo="true" OnClick="() => NaClinicaAsync(d)" RotuloAoGravar="Gravando…" data-acao="chegou">Chegou à clínica</Botao>
+                            break;
+                        case SituacaoDoDocumento.NaClinica:
+                            <Botao Tipo="principal" Largo="true" OnClick="() => AbrirAviso(d)" data-acao="avisar">Avisei o paciente</Botao>
+                            <Botao Compacto="true" OnClick="() => AbrirEntrega(d)" data-acao="entregar">Entregar</Botao>
+                            break;
+                        case SituacaoDoDocumento.PacienteAvisado:
+                            <Botao Tipo="principal" Largo="true" OnClick="() => AbrirEntrega(d)" data-acao="entregar">Entregar</Botao>
+                            <Botao Compacto="true" OnClick="() => AbrirAviso(d)" data-acao="avisar">Avisar de novo</Botao>
+                            break;
+                    }
+                    @if (d.Situacao is not (SituacaoDoDocumento.Entregue or SituacaoDoDocumento.Cancelado))
+                    {
+                        <Botao Tipo="texto" Compacto="true" OnClick="() => AbrirCancelar(d)" data-acao="cancelar-documento">Cancelar…</Botao>
+                    }
+                    <Botao Tipo="texto" Compacto="true" Href="@($"recepcao/pacientes?paciente={d.PacienteId}")" data-acao="ficha">Abrir a ficha</Botao>
+                }
+            </div>
+        </Detalhe>
+    </TabelaExtrato>
+}
+
+@* ───────────── Protocolar ───────────── *@
+<Flutuante Aberto="_novo is not null" OnFechar="() => _novo = null" Id="protocolar" Tipo="lateral" Titulo="Protocolar documento"
+           Subtitulo="O sistema dá o protocolo para o paciente levar e avisa quando o documento parar.">
+    <ChildContent>
+        @if (_novo is { } n)
+        {
+            @if (_rNovo is { Ok: false, Erros.Count: 0 } rn) {<Aviso Tipo="erro" data-recusa>@rn.Mensagem</Aviso>}
+            <EscolhaDePaciente @bind-PacienteId="n.PacienteId" @bind-Nome="n.Paciente" Erro="@_rNovo?.Erro("paciente")" />
+            <CampoSelecao Rotulo="Tipo" Id="dc-tipo" Opcoes="Tipos" Valor="@n.Tipo.ToString()" ValorChanged="v => n.Tipo = Enum.Parse<TipoDoDocumentoParaEntregar>(v ?? nameof(TipoDoDocumentoParaEntregar.Laudo))"
+                          Erro="@_rNovo?.Erro("tipo")" />
+            <CampoTexto Rotulo="Qual documento" Id="dc-descricao" Valor="@n.Descricao" ValorChanged="v => n.Descricao = v" Maximo="DocumentoParaEntregar.DescricaoMaxima"
+                        Erro="@_rNovo?.Erro("descricao")" Exemplo="Ultrassom de abdome; relatório para a escola" Dica="Como o paciente reconhece. Nunca o resultado." />
+            <fieldset class="escolha-em-linha" data-inicio>
+                <legend class="rotulo">Onde está agora</legend>
+                <div class="linha linha--quebra g-8">
+                    @foreach (var (inicio, rotulo) in Inicios)
+                    {
+                        <label class="marca marca--chip"><input type="radio" name="dc-inicio" checked="@(n.Inicio == inicio)" @onchange="() => TrocarInicio(n, inicio)" />@rotulo</label>
+                    }
+                </div>
+            </fieldset>
+            <CampoSelecao Rotulo="Profissional" Id="dc-profissional" Opcoes="OpcoesDeProfissional()" Valor="@n.ProfissionalId?.ToString()"
+                          ValorChanged="v => n.ProfissionalId = Guid.TryParse(v, out var g) ? g : null" Opcional="@(n.Inicio != InicioDoDocumento.PedirAoProfissional)"
+                          Erro="@_rNovo?.Erro("profissional")" Dica="@(n.Inicio == InicioDoDocumento.PedirAoProfissional ? "Ele vê o pedido na tela dele." : null)" />
+            @if (n.Inicio != InicioDoDocumento.JaNaClinica)
+            {
+                <CampoData Rotulo="Prometido ao paciente para" Id="dc-prometido" Valor="@n.Prometido" ValorChanged="v => n.Prometido = v" Erro="@_rNovo?.Erro("prometido")" />
+            }
+            <CampoTexto Rotulo="Observação" Id="dc-observacao" Opcional="true" Valor="@n.Observacao" ValorChanged="v => n.Observacao = v" Maximo="DocumentoParaEntregar.ObservacaoMaxima"
+                        Erro="@_rNovo?.Erro("observacao")" Dica="Administrativa: quem pode retirar, se vai por e-mail. Nunca resultado nem diagnóstico." />
+        }
+    </ChildContent>
+    <Rodape><Botao OnClick="() => _novo = null">Cancelar</Botao><Botao Tipo="principal" OnClick="ProtocolarAsync" RotuloAoGravar="Protocolando…" data-acao="salvar-documento">Protocolar</Botao></Rodape>
+</Flutuante>
+
+@* ───────────── Avisar, entregar e cancelar ───────────── *@
+<Flutuante Aberto="_passo is not null" OnFechar="() => _passo = null" Id="passo-do-documento" Tipo="modal modal--dialogo" Titulo="@TituloDoPasso()"
+           Subtitulo="@(_daVez is { } dv ? $"{dv.Paciente} · {RegrasDosDocumentos.Rotulo(dv.Tipo)} · {dv.Protocolo}" : null)">
+    <ChildContent>
+        @if (_rPasso is { Ok: false, Erros.Count: 0 } rp) {<Aviso Tipo="erro" data-recusa>@rp.Mensagem</Aviso>}
+        @switch (_passo)
+        {
+            case "avisar":
+                @if (_daVez?.Telefone is { } tel) {<p class="t-14">Telefone <strong class="num">@tel</strong></p>}
+                <CampoSelecao Rotulo="Por onde avisou" Id="dp-meio" Opcoes="RotulosDasPendencias.Meios" Valor="@_meio.ToString()" ValorChanged="v => _meio = Enum.Parse<MeioDeContato>(v ?? nameof(MeioDeContato.Telefone))"
+                              Erro="@_rPasso?.Erro("meio")" />
+                <p class="t-12 suave">Diga só que o documento está pronto: o resultado é o profissional quem explica.</p>
+                break;
+            case "entregar" when _entrega is { } e:
+                <fieldset class="escolha-em-linha" data-forma>
+                    <legend class="rotulo">Como foi entregue</legend>
+                    <div class="linha linha--quebra g-8">
+                        @foreach (var f in Formas)
+                        {
+                            <label class="marca marca--chip"><input type="radio" name="dp-forma" checked="@(e.Forma == f)" @onchange="() => e.Forma = f" />@RegrasDosDocumentos.Rotulo(f)</label>
+                        }
+                    </div>
+                </fieldset>
+                @if (e.Forma == FormaDeEntrega.Retirado)
+                {
+                    <fieldset class="escolha-em-linha" data-quem>
+                        <legend class="rotulo">Quem retirou</legend>
+                        <div class="linha linha--quebra g-8">
+                            @foreach (var q in Quem)
+                            {
+                                <label class="marca marca--chip"><input type="radio" name="dp-quem" checked="@(e.Quem == q)" @onchange="() => e.Quem = q" />@RegrasDosDocumentos.Rotulo(q)</label>
+                            }
+                        </div>
+                        @if (_rPasso?.Erro("quem") is { } eq) {<p class="erro-msg" data-erro-campo><Icone Nome="erro" /><span>@eq</span></p>}
+                    </fieldset>
+                    @if (e.Quem is not QuemRetirou.OProprio)
+                    {
+                        <CampoTexto Rotulo="Nome de quem retirou" Id="dp-nome" Valor="@e.Nome" ValorChanged="v => e.Nome = v" Maximo="DocumentoParaEntregar.NomeMaximo" Erro="@_rPasso?.Erro("nome")" />
+                    }
+                    <CampoTexto Rotulo="Documento de quem retirou" Id="dp-documento" Valor="@e.Documento" ValorChanged="v => e.Documento = v" Maximo="30" Erro="@_rPasso?.Erro("documento")"
+                                Exemplo="RG 00.000.000-0" Dica="Confira o documento com foto. O sistema guarda só o tipo e os 4 últimos números." />
+                }
+                else
+                {
+                    <CampoTexto Rotulo="Enviado para" Id="dp-enviado" Valor="@e.EnviadoPara" ValorChanged="v => e.EnviadoPara = v" Maximo="DocumentoParaEntregar.EnviadoParaMaximo"
+                                Erro="@_rPasso?.Erro("enviadoPara")" Exemplo="@(e.Forma == FormaDeEntrega.Email ? "o e-mail do paciente" : "o endereço do paciente")" />
+                }
+                break;
+            case "cancelar":
+                <CampoTexto Rotulo="Motivo" Id="dp-motivo" Valor="@_motivo" ValorChanged="v => _motivo = v" Maximo="DocumentoParaEntregar.ObservacaoMaxima" Erro="@_rPasso?.Erro("motivo")"
+                            Exemplo="Pedido em duplicidade; o paciente desistiu" data-foco />
+                <p class="t-12 suave">O protocolo fica na trilha, com o motivo. Não se apaga.</p>
+                break;
+        }
+    </ChildContent>
+    <Rodape>
+        <Botao OnClick="() => _passo = null">Voltar</Botao>
+        <Botao Tipo="@(_passo == "cancelar" ? "perigo" : "principal")" OnClick="ConfirmarAsync" RotuloAoGravar="Gravando…" data-acao="confirmar-documento">@(_passo switch { "avisar" => "Registrar o aviso", "entregar" => "Registrar a entrega", _ => "Cancelar o documento" })</Botao>
+    </Rodape>
+</Flutuante>
+
+@code {
+    private static readonly List<Opcao> Tipos = [.. Enum.GetValues<TipoDoDocumentoParaEntregar>().Select(t => new Opcao(t.ToString(), RegrasDosDocumentos.Rotulo(t)))];
+    private static readonly (InicioDoDocumento, string)[] Inicios =
+        [(InicioDoDocumento.PedirAoProfissional, "Pedir ao profissional"), (InicioDoDocumento.AguardarChegar, "Aguardando chegar"), (InicioDoDocumento.JaNaClinica, "Já está na clínica")];
+    private static readonly FormaDeEntrega[] Formas = [FormaDeEntrega.Retirado, FormaDeEntrega.Email, FormaDeEntrega.Correio];
+    private static readonly QuemRetirou[] Quem = [QuemRetirou.OProprio, QuemRetirou.Responsavel, QuemRetirou.Autorizado];
+
+    [Parameter] public IReadOnlyList<DocumentoNaTela> Documentos { get; set; } = [];
+    [Parameter] public bool SoOsMeus { get; set; }
+    [Parameter] public EventCallback OnMudou { get; set; }
+
+    private IReadOnlyList<ProfissionalDestinatario> _profissionais = [];
+    private FormularioDoDocumento? _novo;
+    private FormularioDaEntrega? _entrega;
+    private DocumentoNaTela? _daVez;
+    private string? _passo, _motivo;
+    private MeioDeContato _meio = MeioDeContato.Telefone;
+    private ResultadoDaAcao? _r, _rNovo, _rPasso;
+    private Guid? _escolhido, _resolvido;
+
+    /// <summary>A ação principal da página ("Protocolar documento") abre o formulário daqui.</summary>
+    public async Task AbrirProtocolarAsync()
+    {
+        _rNovo = null;
+        _novo = new FormularioDoDocumento { Prometido = Relogio.Hoje.AddDays(3) };
+        if (_profissionais.Count == 0)
+        {
+            try { _profissionais = await Servico.ProfissionaisAsync(); }
+#pragma warning disable CA1031 // sem a lista, o campo de profissional fica vazio
+            catch (Exception ex) { Log.LogWarning(ex, "Documentos: profissionais não lidos"); }
+#pragma warning restore CA1031
+        }
+
+        StateHasChanged();
+    }
+
+    private void TrocarInicio(FormularioDoDocumento n, InicioDoDocumento i)
+    {
+        n.Inicio = i;
+        n.Prometido ??= Relogio.Hoje.AddDays(3);
+    }
+
+    private List<Opcao> OpcoesDeProfissional() => [.. _profissionais.Select(p => new Opcao(p.ProfissionalId.ToString(), p.Nome))];
+
+    private async Task ProtocolarAsync()
+    {
+        if (_novo is not { } n) return;
+        if (n.PacienteId is null)
+        {
+            _rNovo = ResultadoDaAcao.Recusado("Nada foi gravado. Corrija o campo marcado.", new Dictionary<string, string> { ["paciente"] = "Escolha o paciente." });
+            return;
+        }
+
+        _rNovo = await Servico.ProtocolarDocumentoAsync(new DadosDoDocumento(n.PacienteId.Value, n.Tipo, n.Descricao, n.Inicio, n.ProfissionalId,
+            n.Inicio == InicioDoDocumento.JaNaClinica ? null : n.Prometido, n.Observacao));
+        if (!_rNovo.Ok) return;
+        Notificacoes.Sucesso($"{_rNovo.Mensagem}: anote no papel do paciente.");
+        _novo = null;
+        _resolvido = _rNovo.Id;
+        _escolhido = _rNovo.Id;
+        await OnMudou.InvokeAsync();
+    }
+
+    private async Task NaClinicaAsync(DocumentoNaTela d)
+    {
+        _r = await Servico.DocumentoNaClinicaAsync(d.DocumentoId);
+        if (!_r.Ok) return;
+        Notificacoes.Sucesso(SoOsMeus ? $"Avisamos a recepção: {RegrasDosDocumentos.Rotulo(d.Tipo).ToLowerInvariant()} de {d.Paciente} pronto." : $"{d.Protocolo} na clínica: avise o paciente.");
+        _r = null;
+        _resolvido = d.DocumentoId;
+        await OnMudou.InvokeAsync();
+    }
+
+    private void AbrirAviso(DocumentoNaTela d) { _daVez = d; _passo = "avisar"; _meio = MeioDeContato.Telefone; _rPasso = null; }
+
+    private void AbrirEntrega(DocumentoNaTela d) { _daVez = d; _passo = "entregar"; _entrega = new FormularioDaEntrega(); _rPasso = null; }
+
+    private void AbrirCancelar(DocumentoNaTela d) { _daVez = d; _passo = "cancelar"; _motivo = null; _rPasso = null; }
+
+    private string TituloDoPasso() => _passo switch { "avisar" => "Avisar o paciente", "entregar" => "Registrar a entrega", _ => "Cancelar o documento" };
+
+    private async Task ConfirmarAsync()
+    {
+        if (_daVez is not { } d) return;
+        _rPasso = _passo switch
+        {
+            "avisar" => await Servico.AvisarDocumentoAsync(d.DocumentoId, _meio),
+            "entregar" when _entrega is { } e => await Servico.EntregarDocumentoAsync(d.DocumentoId,
+                new DadosDaEntrega(e.Forma, e.Forma == FormaDeEntrega.Retirado ? e.Quem : null, e.Nome, e.Documento, e.EnviadoPara)),
+            _ => await Servico.CancelarDocumentoAsync(d.DocumentoId, _motivo),
+        };
+        if (!_rPasso.Ok) return;
+        Notificacoes.Sucesso($"{_rPasso.Mensagem} {d.Protocolo}.");
+        _passo = null;
+        _resolvido = d.DocumentoId;
+        await OnMudou.InvokeAsync();
+    }
+
+    private string Etapa(DocumentoNaTela d) => d.Situacao switch
+    {
+        SituacaoDoDocumento.PedidoAoProfissional => $"Com {d.Profissional ?? "o profissional"}",
+        SituacaoDoDocumento.AguardandoChegar => d.PrometidoPara is { } p ? $"Prometido {Formato.DataRelativa(p, Relogio.Hoje)}" : "Aguardando chegar",
+        SituacaoDoDocumento.NaClinica => "Na clínica",
+        SituacaoDoDocumento.PacienteAvisado => "Aguardando retirada",
+        SituacaoDoDocumento.Entregue => d.Forma == FormaDeEntrega.Retirado ? "Retirado" : "Enviado",
+        _ => "Cancelado",
+    };
+
+    private static IReadOnlyDictionary<string, object> AtributosDa(DocumentoNaTela d) =>
+        new Dictionary<string, object> { ["data-documento"] = d.Protocolo, ["data-situacao"] = d.Situacao.ToString(), ["data-parado"] = d.Parado is null ? "nao" : "sim" };
+
+    private sealed class FormularioDoDocumento
+    {
+        public Guid? PacienteId { get; set; }
+        public string? Paciente { get; set; }
+        public TipoDoDocumentoParaEntregar Tipo { get; set; } = TipoDoDocumentoParaEntregar.Laudo;
+        public string? Descricao { get; set; }
+        public InicioDoDocumento Inicio { get; set; } = InicioDoDocumento.PedirAoProfissional;
+        public Guid? ProfissionalId { get; set; }
+        public DateOnly? Prometido { get; set; }
+        public string? Observacao { get; set; }
+    }
+
+    private sealed class FormularioDaEntrega
+    {
+        public FormaDeEntrega Forma { get; set; } = FormaDeEntrega.Retirado;
+        public QuemRetirou? Quem { get; set; } = QuemRetirou.OProprio;
+        public string? Nome { get; set; }
+        public string? Documento { get; set; }
+        public string? EnviadoPara { get; set; }
+    }
+}

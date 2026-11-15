@@ -149,6 +149,7 @@ public sealed class ServicoDoAtendimento(IDadosDoFinanceiro dados, IUsuarioAtual
             {
                 a.MarcarAtendido(Autor, Agora);
                 Auditar("recepcao.atendido", nameof(Agendamento), a.Id, $"Atendido às {Agora:HH\\:mm}");
+                await RetornoDoAtendimento.GerarSemSalvarAsync(Dados, a, Autor, Agora, ct).ConfigureAwait(false);
             }
             else if (a.Guia != GuiaDoAtendimento.Pendente)
             {
@@ -197,6 +198,7 @@ public sealed class ServicoDoAtendimento(IDadosDoFinanceiro dados, IUsuarioAtual
                 {
                     sozinho.MarcarAtendido(Autor, Agora);
                     Auditar("recepcao.atendido", nameof(Agendamento), sozinho.Id, $"Atendido às {Agora:HH\\:mm}");
+                    await RetornoDoAtendimento.GerarSemSalvarAsync(Dados, sozinho, Autor, Agora, ct).ConfigureAwait(false);
                 }
 
                 const string motivo = "O número da guia não pôde ser reservado agora (muitas guias ao mesmo tempo). Crie a guia de novo.";

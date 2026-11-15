@@ -24,6 +24,7 @@ public class PermissoesNoCatalogoTests
         [typeof(PermissoesDoAcesso)],
         [typeof(PermissoesDaRecepcao)],
         [typeof(PermissoesDoParticular)],
+        [typeof(PermissoesDasPendencias)],
     ];
 
     [Theory]

@@ -167,7 +167,7 @@
     /// </summary>
     private string? PortaDosRecados(Guid pacienteId)
     {
-        var href = $"recepcao/recados?acao=novo&paciente={pacienteId}";
+        var href = $"recepcao/pendencias?acao=novo&paciente={pacienteId}";
         return CDML.Web.Moldura.PermissaoDasTelas.PodeAbrir(Usuario, href) ? href : null;
     }
 
