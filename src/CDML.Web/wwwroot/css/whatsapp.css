@@ -1,0 +1,14 @@
+/* ================= WhatsApp oficial (Telas/Configuracao/AbaDoWhatsApp e Telas/Recepcao/WhatsApp): os modelos a cadastrar na
+   Meta, os campos curtos e a mensagem do paciente. Tudo de token (regra de 8); a cor só diz o estado. ========================= */
+
+/* Campo de largura curta (hora, celular): o formulário não estica um campo de cinco caracteres pela tela toda. */
+.whatsapp-campo { max-width: var(--larg-240); }
+
+/* Um modelo a cadastrar: cartão de fio fino, o texto como o paciente lê. */
+.modelo-whatsapp { padding: var(--esp-16); border: var(--traco-1) solid var(--cor-borda); border-radius: var(--raio-16); background: var(--cor-superficie); }
+.modelo-whatsapp code, .whatsapp-webhook { overflow-wrap: anywhere; }
+.modelo-whatsapp__texto { margin: 0; padding: var(--esp-8) var(--esp-16); border-radius: var(--raio-8); background: var(--cor-superficie-2); font: var(--tipo-corpo); }
+
+/* A mensagem que o paciente escreveu: citada, para não se confundir com o texto do sistema. */
+.mensagem-do-paciente { margin: 0; padding: var(--esp-8) var(--esp-16); border-left: var(--traco-1) solid var(--cor-borda-controle);
+  background: var(--cor-superficie-2); border-radius: 0 var(--raio-8) var(--raio-8) 0; font: var(--tipo-corpo); overflow-wrap: anywhere; }

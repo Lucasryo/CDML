@@ -1,0 +1,181 @@
+@using CDML.Aplicacao.Portas
+@using CDML.Aplicacao.Recepcao.WhatsApp
+@using CDML.Dominio.Recepcao
+@inject IWhatsAppNaTela Servico
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject NavigationManager Navegacao
+@inject Notificacoes Notificacoes
+@inject ILogger<AbaDoWhatsApp> Log
+@* A aba WhatsApp de Integrações (administração): o modo do servidor e o que falta, a decisão da clínica (ligar a confirmação,
+   a hora, a oferta de vaga), os modelos que a clínica cadastra na Meta (nome e texto exatos), o endereço do webhook e o teste.
+   Credencial nunca aparece aqui: ela é do servidor. A tela só desenha; o estado vem do motor. *@
+
+@switch (_leitura.Estado)
+{
+    case EstadoDaLeitura.Carregando when _leitura.Dado is null:
+        <p class="so-leitor" role="status">Carregando o WhatsApp…</p>
+        <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+        break;
+    case EstadoDaLeitura.Falha:
+        <FalhaAoCarregar Titulo="Falha ao carregar o WhatsApp" Texto="A configuração do WhatsApp não foi lida. Nada foi alterado." OnTentarDeNovo="CarregarAsync" Quando="_leitura.FalhouEm" />
+        break;
+    default:
+        var w = _leitura.Dado!;
+        var (rotulo, tom) = Situacao(w);
+        <section class="cartao larg-form pilha g-24" aria-labelledby="whatsapp" data-whatsapp>
+            <div class="cartao__cab"><h2 class="cartao__titulo t-14" id="whatsapp">WhatsApp</h2>
+                <span data-situacao-whatsapp><Selo Texto="@rotulo" Tipo="@tom" /></span></div>
+            <p class="suave">Pela API oficial da Meta: a confirmação do horário no dia útil anterior e a oferta de vaga da lista de espera. Só para quem consentiu WhatsApp na ficha e tem celular válido.</p>
+
+            <dl class="dados" data-servidor-whatsapp>
+                <dt>Modo</dt><dd>@Modo(w.Modo)</dd>
+                <dt>Número da clínica</dt><dd>@(w.NumeroExibido ?? "Não informado (WhatsApp__NumeroExibido)")</dd>
+                <dt>Webhook</dt><dd><code class="t-12 whatsapp-webhook" data-webhook>@Webhook(w)</code></dd>
+            </dl>
+            <p class="dica">O modo e as credenciais mudam na configuração do servidor, por quem cuida dele; não nesta tela.</p>
+
+            @if (w.Pendencias.Count > 0)
+            {
+                <div class="pilha g-8"><h3 class="t-14 forte">O que falta configurar</h3>
+                    <ul class="acoes-lista" data-pendencias-whatsapp>
+                        @foreach (var item in w.Pendencias)
+                        {
+                            <li class="acao-item"><span class="acao-item__estado"><Selo Texto="Falta" Tipo="atencao" /></span>
+                                <span class="acao-item__texto">@item</span><span></span><span></span></li>
+                        }
+                    </ul>
+                </div>
+            }
+
+            <div class="pilha g-16" data-decisao-whatsapp><h3 class="t-14 forte">O que a clínica decide</h3>
+                @if (_r is { Ok: false, Erros.Count: 0 } recusa) {<Aviso Tipo="erro">@recusa.Mensagem</Aviso>}
+                <label class="marca"><input type="checkbox" checked="@_ligada" @onchange="e => _ligada = e.Value is true" disabled="@(!Pode)" data-confirmacao-ligada />Mandar a confirmação no dia útil anterior</label>
+                <CampoSelecao Rotulo="Hora do envio" Id="wa-hora" Opcoes="Horas" Valor="@_hora" ValorChanged="v => _hora = v" Erro="@_r?.Erro("Hora")"
+                              Dica="As que não saírem até as 20h ficam para a recepção ligar." Classe="whatsapp-campo" disabled="@(!Pode)" />
+                <label class="marca"><input type="checkbox" checked="@_oferta" @onchange="e => _oferta = e.Value is true" disabled="@(!Pode)" data-oferta-ligada />Oferecer por WhatsApp o horário que abrir a quem está na lista de espera</label>
+                @if (w.AlteradaEm is { } em) {<p class="t-12 suave">Alterado por @w.AlteradaPor em @Formato.DataHora(em).</p>}
+                @if (Pode) {<div class="linha g-8"><Botao Tipo="principal" OnClick="SalvarAsync" RotuloAoGravar="Salvando…" data-acao="salvar-whatsapp">Salvar</Botao></div>}
+            </div>
+
+            <div class="pilha g-16" data-modelos><h3 class="t-14 forte">Modelos para cadastrar na Meta</h3>
+                <p class="suave">Cadastre cada um no Gerenciador do WhatsApp com o nome, o idioma, a categoria e o texto exatos. A mensagem só sai depois de a Meta aprovar.</p>
+                @foreach (var m in w.Modelos)
+                {
+                    <div class="modelo-whatsapp pilha g-8" data-modelo="@m.Nome">
+                        <div class="linha linha--quebra g-8"><code class="forte">@m.Nome</code><Selo Texto="@Finalidade(m.Finalidade)" Tipo="contorno" />
+                            <span class="t-12 suave">Português (Brasil) · @m.Idioma · Utilidade (@m.Categoria)</span></div>
+                        <p class="modelo-whatsapp__texto">@m.Corpo</p>
+                        @if (m.Rodape is { } rodape) {<p class="t-12 suave">Rodapé: @rodape</p>}
+                        <div class="linha linha--quebra g-8"><span class="t-12 suave">Botões de resposta rápida:</span>@foreach (var b in m.Botoes) {<Selo Texto="@b" Tipo="info" />}</div>
+                    </div>
+                }
+            </div>
+
+            <div class="pilha g-8" data-teste-whatsapp><h3 class="t-14 forte">Testar o envio</h3>
+                <p class="suave">Manda a confirmação com dados de teste (nenhum paciente) para o celular que você digitar. Quando chegar, o último teste passa a "Entregue": é o webhook funcionando.</p>
+                @if (Pode)
+                {
+                    <CampoTexto Rotulo="Celular" Id="wa-teste" Tipo="tel" Valor="@_numero" ValorChanged="v => _numero = v" Erro="@_rTeste?.Erro("Numero")" Exemplo="(11) 98765-4321" Classe="whatsapp-campo" />
+                    <div class="linha g-8"><Botao Tipo="secundario" Icone="enviar" OnClick="TestarAsync" RotuloAoGravar="Enviando…" data-acao="testar-whatsapp">Enviar mensagem de teste</Botao></div>
+                }
+                @if (_rTeste is { Ok: true, Teste: { } t })
+                {
+                    <Aviso Tipo="@TipoDoAviso(t)" data-resultado-teste-whatsapp>@t.Frase</Aviso>
+                }
+                else if (_rTeste is { Ok: false, Erros.Count: 0 } rt)
+                {
+                    <Aviso Tipo="erro">@rt.Mensagem</Aviso>
+                }
+            </div>
+            <div class="pilha g-4" data-ultimo-teste-whatsapp><h3 class="t-14 forte">Último teste</h3>
+                @if (w.UltimoTeste is { } u)
+                {
+                    <p class="linha linha--quebra g-8"><Selo Texto="@MensagemDeWhatsApp.Rotulo(u.Situacao)" Tipo="@TomDaSituacao(u.Situacao)" />
+                        <span class="num">@Formato.DataHora(u.Em)</span><span class="suave">·</span><span>@u.Por</span><span class="suave">·</span><span>@u.Para</span></p>
+                    @if (u.Motivo is { } motivo) {<p class="t-12 suave">@motivo</p>}
+                }
+                else
+                {
+                    <p class="suave">Nenhum teste feito ainda.</p>
+                }
+            </div>
+        </section>
+        break;
+}
+
+@code {
+    private static readonly IReadOnlyList<Opcao> Horas = Enumerable.Range(14, 25)
+        .Select(i => new TimeOnly(i / 2, i % 2 * 30)).Select(h => new Opcao(h.ToString("HH\\:mm"), h.ToString("HH\\:mm"))).ToList();
+
+    private readonly Leitura<EstadoDoWhatsApp> _leitura = new();
+    private bool _ligada, _oferta;
+    private string? _hora, _numero;
+    private ResultadoDaAcao? _r;
+    private ResultadoDoTesteDoWhatsApp? _rTeste;
+
+    private bool Pode => Usuario.Pode(CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro.Configurar);
+
+    protected override Task OnInitializedAsync() => CarregarAsync();
+
+    private async Task CarregarAsync()
+    {
+        await _leitura.CarregarAsync(ct => Servico.EstadoAsync(ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Integrações: WhatsApp não lido"));
+        if (_leitura.Dado is { } w)
+        {
+            (_ligada, _oferta, _hora) = (w.ConfirmacaoLigada, w.OfertaDeVagaLigada, w.HoraDaConfirmacao.ToString("HH\\:mm"));
+        }
+    }
+
+    private async Task SalvarAsync()
+    {
+        _r = await Servico.SalvarAsync(_ligada, TimeOnly.TryParse(_hora, out var h) ? h : null, _oferta);
+        if (!_r.Ok) return;
+        Notificacoes.Sucesso(_r.Mensagem);
+        _r = null;
+        await CarregarAsync();
+    }
+
+    private async Task TestarAsync()
+    {
+        _rTeste = await Servico.EnviarTesteAsync(_numero);
+        if (_rTeste.Ok) await CarregarAsync();
+    }
+
+    private string Webhook(EstadoDoWhatsApp w) => Navegacao.BaseUri.TrimEnd('/') + w.EnderecoDoWebhook;
+
+    /// <summary>O selo diz a verdade em cada modo: arquivo nunca é "ligado" (nada sai); ligado só sem pendência E com a clínica tendo ligado algo.</summary>
+    private static (string Rotulo, string Tom) Situacao(EstadoDoWhatsApp w) => w.Modo switch
+    {
+        ModoDoEnvioDeWhatsApp.Desligado => ("Desligado", ""),
+        _ when !w.Configurado || w.Pendencias.Count > 0 => ("Falta configurar", "atencao"),
+        ModoDoEnvioDeWhatsApp.Arquivo => ("Só em arquivo (nada sai)", ""),
+        _ when !w.ConfirmacaoLigada && !w.OfertaDeVagaLigada => ("Pronto, mas desligado pela clínica", ""),
+        _ => ("Ligado", "sucesso"),
+    };
+
+    private static string Modo(ModoDoEnvioDeWhatsApp m) => m switch
+    {
+        ModoDoEnvioDeWhatsApp.Arquivo => "Arquivo de teste: as mensagens são gravadas em arquivo, sem envio",
+        ModoDoEnvioDeWhatsApp.CloudApi => "Cloud API da Meta: envio real",
+        _ => "Desligado: nada é enviado",
+    };
+
+    private static string Finalidade(FinalidadeDaMensagem f) => f == FinalidadeDaMensagem.OfertaDeVaga ? "Oferta de vaga" : "Confirmação de horário";
+
+    private static string TipoDoAviso(TesteDoWhatsApp t) => t.Desfecho switch
+    {
+        DesfechoExterno.Sucesso => t.SoEmArquivo ? "info" : "sucesso",
+        DesfechoExterno.Recusado => "erro",
+        DesfechoExterno.NaoSeSabe => "atencao",
+        _ => "info",
+    };
+
+    private static string TomDaSituacao(SituacaoDaMensagem s) => s switch
+    {
+        SituacaoDaMensagem.Entregue or SituacaoDaMensagem.Lida => "sucesso",
+        SituacaoDaMensagem.Falhou => "erro",
+        SituacaoDaMensagem.SemConfirmacao => "atencao",
+        _ => "",
+    };
+}

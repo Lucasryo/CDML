@@ -6,6 +6,7 @@ using CDML.Integracoes.Email;
 using CDML.Integracoes.Extrato;
 using CDML.Integracoes.Pix;
 using CDML.Integracoes.Tiss;
+using CDML.Integracoes.WhatsApp;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -44,6 +45,7 @@ public static class RegistroDasIntegracoes
 
         RegistrarCnpj(servicos, configuracao);
         RegistrarEmail(servicos, configuracao);
+        RegistrarWhatsApp(servicos, configuracao);
 
         // E-mail de teste e estado do e-mail: gravam na trilha do financeiro, então só existem com a
         // persistência do financeiro registrada (AddInfraestrutura vem antes no Program.cs).
@@ -107,6 +109,42 @@ public static class RegistroDasIntegracoes
                 break;
             default:
                 servicos.AddSingleton<IEnvioDeEmail, EmailDesligado>();
+                break;
+        }
+    }
+
+    /// <summary>WhatsApp oficial (Cloud API): desligado por padrão; arquivo na homologação; CloudApi de verdade. Sem repetição automática.</summary>
+    private static void RegistrarWhatsApp(IServiceCollection servicos, IConfiguration configuracao)
+    {
+        var secao = configuracao.GetSection(OpcoesDoWhatsApp.Secao);
+        OpcoesDoWhatsApp opcoes;
+        try
+        {
+            opcoes = secao.Get<OpcoesDoWhatsApp>() ?? new OpcoesDoWhatsApp();
+        }
+        catch (InvalidOperationException ex)
+        {
+            throw new InvalidOperationException("WhatsApp:Modo (variável WhatsApp__Modo) só aceita Desligado, Arquivo ou CloudApi.", ex);
+        }
+
+        servicos.Configure<OpcoesDoWhatsApp>(secao);
+        servicos.AddHttpClient(WhatsAppPelaCloudApi.NomeDoCliente, cliente =>
+        {
+            cliente.BaseAddress = new Uri(opcoes.Endereco);
+            cliente.Timeout = TimeSpan.FromSeconds(opcoes.TempoLimiteEmSegundos + 5);
+            cliente.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("CDML", "1.0"));
+        });
+
+        switch (opcoes.Modo)
+        {
+            case ModoDoEnvioDeWhatsApp.Arquivo:
+                servicos.AddSingleton<IEnvioDeWhatsApp, WhatsAppEmArquivo>();
+                break;
+            case ModoDoEnvioDeWhatsApp.CloudApi:
+                servicos.AddSingleton<IEnvioDeWhatsApp, WhatsAppPelaCloudApi>();
+                break;
+            default:
+                servicos.AddSingleton<IEnvioDeWhatsApp, WhatsAppDesligado>();
                 break;
         }
     }

@@ -131,6 +131,13 @@ public sealed class RecepcaoDaPrevia
             new ConsultasDaRecepcao(dados, usuario, relogio, _calendario));
     }
 
+    /// <summary>O WhatsApp da recepção na prévia: o motor de verdade, sobre os mesmos dados, com um envio que nunca fala com a Meta.</summary>
+    public CDML.Web.Contratos.IWhatsAppNaTela WhatsApp(IServiceProvider sp)
+    {
+        var (dados, usuario, relogio) = Partes(sp);
+        return new WhatsAppSobreOMotor(new CDML.Aplicacao.Recepcao.WhatsApp.ServicoDoWhatsApp(dados, usuario, relogio, _calendario, new WhatsAppDaPrevia.EnvioDaPrevia()));
+    }
+
     private (DadosEmMemoria, IUsuarioAtual, IRelogio) Partes(IServiceProvider sp)
     {
         var relogio = sp.GetRequiredService<IRelogio>();
@@ -337,6 +344,7 @@ public sealed class RecepcaoDaPrevia
 
         d.Por(BloqueioDaAgenda.Criar(caio.Id, hoje.AddDays(7), hoje.AddDays(11), null, null, "Férias", autor, agora));
         d.Por(BloqueioDaAgenda.Criar(null, hoje.AddDays(2), hoje.AddDays(2), new TimeOnly(16, 0), new TimeOnly(17, 0), "Manutenção do ar-condicionado", autor, agora));
+        WhatsAppDaPrevia.Semear(d, hoje, calendario, agora);
         return d;
     }
 

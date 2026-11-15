@@ -22,4 +22,10 @@ internal static partial class RegistrosDeLog
 
     [LoggerMessage(EventId = 7203, Level = LogLevel.Information, Message = "E-mail sem resposta certa do Resend (tentativa {Tentativa} de {Total}); repetindo com a mesma chave de idempotência.")]
     public static partial void ResendRepetindo(this ILogger log, int tentativa, int total);
+
+    [LoggerMessage(EventId = 7301, Level = LogLevel.Warning, Message = "WhatsApp (Cloud API) respondeu {Codigo} com o erro {CodigoDaMeta}.")]
+    public static partial void WhatsAppRespondeuErro(this ILogger log, int codigo, int? codigoDaMeta);
+
+    [LoggerMessage(EventId = 7302, Level = LogLevel.Warning, Message = "WhatsApp (Cloud API) sem resposta: {Erro}.")]
+    public static partial void WhatsAppSemResposta(this ILogger log, string erro);
 }

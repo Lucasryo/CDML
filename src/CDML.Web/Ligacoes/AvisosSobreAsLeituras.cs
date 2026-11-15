@@ -24,7 +24,8 @@ namespace CDML.Web.Ligacoes;
 /// outra: a resposta sai marcada como incompleta.
 /// </summary>
 public sealed partial class AvisosSobreAsLeituras(IPainelFinanceiro painel, IContagensDoMenu contagens, IUsuarioAtual usuario, IRelogio relogio,
-    ILogger<AvisosSobreAsLeituras> log, IIndicadoresNaTela? indicadores = null, ILotesNaTela? lotes = null, IAgendaNaTela? agenda = null) : IAvisosDaCentral
+    ILogger<AvisosSobreAsLeituras> log, IIndicadoresNaTela? indicadores = null, ILotesNaTela? lotes = null, IAgendaNaTela? agenda = null,
+    IWhatsAppNaTela? whatsApp = null) : IAvisosDaCentral
 {
     /// <summary>As contagens do menu que viram aviso (as do financeiro já vêm, com frase, da fila do Início).</summary>
     private static readonly IReadOnlyList<(string Chave, string Tom, string Singular, string Plural, string Apoio, string Href)> DoMenu =
@@ -115,6 +116,22 @@ public sealed partial class AvisosSobreAsLeituras(IPainelFinanceiro painel, ICon
 #pragma warning restore CA1031
         }
 
+        // WhatsApp: o que os pacientes responderam e pede a recepção ("Preciso remarcar", texto livre, horário que mudou).
+        if (whatsApp is not null && usuario.Pode(PermissoesDaRecepcao.Ver))
+        {
+            try
+            {
+                var q = await whatsApp.PendentesAsync(ct);
+                if (q > 0)
+                    itens.Add(new AvisoDaCentral("recepcao:whatsapp", "atencao",
+                        $"{q} {(q == 1 ? "resposta de paciente pelo WhatsApp pede leitura" : "respostas de pacientes pelo WhatsApp pedem leitura")}",
+                        "Pedido para remarcar ou mensagem escrita · o sistema não remarca sozinho", PortaDoWhatsApp, q));
+            }
+#pragma warning disable CA1031 // idem
+            catch (Exception ex) { FonteFalhou(log, ex, "o WhatsApp"); incompleto = true; }
+#pragma warning restore CA1031
+        }
+
         // Do mais urgente ao menos; dentro do mesmo tom, a ordem de quem leu (o motor já ordena a fila).
         var ordenados = itens.Where(a => PermissaoDasTelas.PodeAbrir(usuario, a.Href))
             .Select((a, i) => (a, i)).OrderBy(x => Urgencia(x.a.Tom)).ThenBy(x => x.i).Select(x => x.a).ToList();
@@ -126,6 +143,9 @@ public sealed partial class AvisosSobreAsLeituras(IPainelFinanceiro painel, ICon
 
     /// <summary>A visão "Pedem ação" da agenda: os horários a confirmar e as carteirinhas a pedir.</summary>
     public const string PortaDaRecepcao = "recepcao/agenda?visao=acao";
+
+    /// <summary>As respostas dos pacientes pelo WhatsApp que pedem a recepção.</summary>
+    public const string PortaDoWhatsApp = "recepcao/whatsapp";
 
     /// <summary>Os atendimentos de convênio cujo rascunho de guia não nasceu.</summary>
     public const string PortaDosSemGuia = "faturamento/atendimentos-sem-guia";

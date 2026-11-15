@@ -1,0 +1,252 @@
+using CDML.Aplicacao.Financeiro.Dados;
+using CDML.Aplicacao.Portas;
+using CDML.Dominio.Cadastros;
+using CDML.Dominio.Financeiro;
+using CDML.Dominio.Recepcao;
+
+namespace CDML.Aplicacao.Recepcao.WhatsApp;
+
+/// <summary>O que um lote do webhook mudou (para o registro do servidor; nenhum dado de paciente).</summary>
+public sealed record ResumoDoWebhook(int StatusAplicados, int StatusIgnorados, int Recebidas, int Repetidas, int Confirmados, int Pendencias);
+
+/// <summary>
+/// O que a Meta conta pelo webhook, já com a assinatura conferida. Idempotente: a Meta reentrega o mesmo evento (a documentação
+/// diz que repete por até 7 dias e que pode duplicar), e a segunda entrega não faz nada de novo:
+/// <list type="bullet">
+/// <item>status só avançam (<see cref="MensagemDeWhatsApp.AplicarStatus"/>); o mesmo status de novo não muda nada;</item>
+/// <item>cada mensagem recebida tem o id da Meta único no banco: a segunda vez é ignorada.</item>
+/// </list>
+/// "Confirmo" confirma o agendamento em nome do paciente ("Paciente, por WhatsApp", na trilha), só se o horário ainda é o que
+/// a mensagem levou e ainda está agendado. "Preciso remarcar", texto livre e qualquer resposta a horário que mudou viram
+/// pendência da recepção: o sistema NÃO remarca nem cancela sozinho.
+/// </summary>
+public sealed class ProcessadorDoWebhookDoWhatsApp(IDadosDoFinanceiro dados, IRelogio relogio)
+{
+    /// <summary>Quem assina o que o paciente fez pelo WhatsApp (não há login: é a resposta dele, pelo número cadastrado).</summary>
+    public static readonly Autor PeloPaciente = new(null, "Paciente, por WhatsApp");
+
+    public async Task<ResumoDoWebhook> ProcessarAsync(LoteDoWebhookDoWhatsApp lote, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(lote);
+        int aplicados = 0, ignorados = 0, recebidas = 0, repetidas = 0, confirmados = 0, pendencias = 0;
+        foreach (var s in lote.Status)
+        {
+            if (await AplicarStatusAsync(s, ct).ConfigureAwait(false))
+            {
+                aplicados++;
+            }
+            else
+            {
+                ignorados++;
+            }
+        }
+
+        foreach (var r in lote.Recebidas)
+        {
+            var feita = await ReceberAsync(r, ct).ConfigureAwait(false);
+            if (feita is null)
+            {
+                repetidas++;
+                continue;
+            }
+
+            recebidas++;
+            if (feita.Interpretacao == RespostaDoPaciente.Confirmou && !feita.PedeAcao)
+            {
+                confirmados++;
+            }
+
+            if (feita.PedeAcao)
+            {
+                pendencias++;
+            }
+        }
+
+        return new ResumoDoWebhook(aplicados, ignorados, recebidas, repetidas, confirmados, pendencias);
+    }
+
+    private async Task<bool> AplicarStatusAsync(StatusDoWhatsApp s, CancellationToken ct)
+    {
+        for (var tentativa = 1; ; tentativa++)
+        {
+            var mensagem = await AcharAsync(s.IdNaMeta, s.ChaveDoNegocio, ct).ConfigureAwait(false);
+            if (mensagem is null)
+            {
+                return false;
+            }
+
+            var antes = mensagem.Situacao;
+            if (!mensagem.AplicarStatus(s.Status, s.Quando, s.IdNaMeta, s.Motivo))
+            {
+                dados.Descartar();
+                return false;
+            }
+
+            // Na trilha só o que muda a vida de alguém: falhou, ou um "não sei" que se resolveu. Entregue/lida ficam na própria mensagem.
+            if (mensagem.Situacao == SituacaoDaMensagem.Falhou || antes == SituacaoDaMensagem.SemConfirmacao)
+            {
+                dados.Adicionar(RegistroDeAuditoria.Novo($"whatsapp.status.{s.Status}", mensagem.AgendamentoId is null ? nameof(MensagemDeWhatsApp) : nameof(Agendamento),
+                    mensagem.AgendamentoId ?? mensagem.Id, $"WhatsApp para {mensagem.TelefoneMascarado}: {MensagemDeWhatsApp.Rotulo(mensagem.Situacao)}"
+                        + (mensagem.Motivo is { } m ? $" ({m})" : string.Empty), null, Autor.Sistema, relogio.Agora));
+            }
+
+            try
+            {
+                await dados.SalvarAsync(ct).ConfigureAwait(false);
+                return true;
+            }
+            catch (GravacaoConcorrenteException) when (tentativa < 3)
+            {
+                dados.Descartar();
+            }
+        }
+    }
+
+    private async Task<MensagemDeWhatsApp?> AcharAsync(string? idNaMeta, string? chave, CancellationToken ct)
+    {
+        if (!string.IsNullOrWhiteSpace(idNaMeta))
+        {
+            var pelaMeta = await dados.PrimeiroAsync(dados.Consultar<MensagemDeWhatsApp>().Where(m => m.IdNaMeta == idNaMeta), ct).ConfigureAwait(false);
+            if (pelaMeta is not null)
+            {
+                return pelaMeta;
+            }
+        }
+
+        return string.IsNullOrWhiteSpace(chave)
+            ? null
+            : await dados.PrimeiroAsync(dados.Consultar<MensagemDeWhatsApp>().Where(m => m.ChaveDeIdempotencia == chave), ct).ConfigureAwait(false);
+    }
+
+    /// <summary>Registra a mensagem do paciente e faz o que ela pede. Nulo: já recebida antes (reentrega da Meta).</summary>
+    private async Task<MensagemRecebidaDoWhatsApp?> ReceberAsync(RecebidaDoWhatsApp r, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(r.IdNaMeta) ||
+            await dados.ExisteAsync(dados.Ler<MensagemRecebidaDoWhatsApp>().Where(x => x.IdNaMeta == r.IdNaMeta), ct).ConfigureAwait(false))
+        {
+            return null;
+        }
+
+        var respondida = string.IsNullOrWhiteSpace(r.EmRespostaA) ? null
+            : await dados.PrimeiroAsync(dados.Consultar<MensagemDeWhatsApp>().Where(m => m.IdNaMeta == r.EmRespostaA), ct).ConfigureAwait(false);
+        var agora = relogio.Agora;
+        var interpretacao = r.Tipo == TipoDaMensagemRecebida.Botao && respondida is not null
+            ? ModelosDoWhatsApp.Interpretar(respondida.Finalidade, r.Texto)
+            : RespostaDoPaciente.Nenhuma;
+
+        string efeito;
+        var pedeAcao = true;
+        Guid? pacienteId = respondida?.PacienteId;
+        if (respondida?.Finalidade == FinalidadeDaMensagem.Teste)
+        {
+            efeito = "Resposta à mensagem de teste: nada a fazer.";
+            pedeAcao = false;
+        }
+        else if (interpretacao == RespostaDoPaciente.Nenhuma)
+        {
+            pacienteId ??= await PacientePeloTelefoneAsync(r.De, ct).ConfigureAwait(false);
+            efeito = pacienteId is null
+                ? "Mensagem de um número que não está no cadastro: leia e, se precisar, ligue de volta."
+                : "Mensagem do paciente: leia e ligue de volta se precisar (o sistema não responde pelo WhatsApp).";
+        }
+        else if (respondida!.Resposta != RespostaDoPaciente.Nenhuma && respondida.Resposta != interpretacao)
+        {
+            efeito = $"Mudou a resposta (antes: {Rotulo(respondida.Resposta)}; agora: {Rotulo(interpretacao)}). Fale com o paciente.";
+        }
+        else if (respondida.Resposta == interpretacao)
+        {
+            efeito = $"Tocou de novo em \"{r.Texto}\": nada muda.";
+            pedeAcao = false;
+        }
+        else
+        {
+            respondida.RegistrarResposta(interpretacao, r.Quando);
+            (efeito, pedeAcao) = interpretacao switch
+            {
+                RespostaDoPaciente.Confirmou => await ConfirmarAsync(respondida, agora, ct).ConfigureAwait(false),
+                RespostaDoPaciente.PediuRemarcar => ("Pediu para remarcar: ligue e remarque na agenda. O horário continua marcado até a recepção mudar.", true),
+                RespostaDoPaciente.AceitouVaga => ("Quer o horário oferecido: marque na agenda, se ainda estiver livre, e avise o paciente.", true),
+                _ => ("Não pode no horário oferecido: ofereça ao próximo da lista de espera.", true),
+            };
+        }
+
+        var recebida = MensagemRecebidaDoWhatsApp.Registrar(r.IdNaMeta, r.De, r.Tipo, r.Texto, r.Quando, respondida, pacienteId, interpretacao, efeito, pedeAcao);
+        dados.Adicionar(recebida);
+        dados.Adicionar(RegistroDeAuditoria.Novo("whatsapp.recebida", recebida.AgendamentoId is null ? nameof(MensagemRecebidaDoWhatsApp) : nameof(Agendamento),
+            recebida.AgendamentoId ?? recebida.Id, $"Mensagem de {TelefoneCelular.Mascarar(r.De)} pelo WhatsApp: {efeito}", null, PeloPaciente, agora));
+        try
+        {
+            await dados.SalvarAsync(ct).ConfigureAwait(false);
+            return recebida;
+        }
+        catch (RegistroRepetidoException)
+        {
+            // Duas entregas do mesmo evento ao mesmo tempo: a outra gravou primeiro.
+            dados.Descartar();
+            return null;
+        }
+        catch (GravacaoConcorrenteException)
+        {
+            // A recepção mexeu no agendamento no mesmo instante: a Meta reentrega o evento e ele é refeito sobre o estado novo.
+            dados.Descartar();
+            throw;
+        }
+    }
+
+    private async Task<(string Efeito, bool PedeAcao)> ConfirmarAsync(MensagemDeWhatsApp m, DateTimeOffset agora, CancellationToken ct)
+    {
+        var a = m.AgendamentoId is { } id
+            ? await dados.PrimeiroAsync(dados.Consultar<Agendamento>().Where(x => x.Id == id), ct).ConfigureAwait(false)
+            : null;
+        if (a is null)
+        {
+            return ("Confirmou, mas o horário não foi encontrado: fale com o paciente.", true);
+        }
+
+        var mesmoHorario = a.Data == m.DataDoHorario && a.Inicio == m.HoraDoHorario;
+        if (mesmoHorario && a.Situacao == SituacaoDoAgendamento.Agendado)
+        {
+            a.Confirmar(PeloPaciente, agora);
+            dados.Adicionar(RegistroDeAuditoria.Novo("agenda.confirmado", nameof(Agendamento), a.Id,
+                $"Presença confirmada pelo paciente, por WhatsApp, para {a.Data:dd/MM/yyyy} às {a.Inicio:HH\\:mm}", null, PeloPaciente, agora));
+            return ("Horário confirmado pelo paciente.", false);
+        }
+
+        if (mesmoHorario && a.Situacao == SituacaoDoAgendamento.Confirmado)
+        {
+            return ("Confirmou; o horário já estava confirmado.", false);
+        }
+
+        return (a.Situacao == SituacaoDoAgendamento.Cancelado
+            ? "Confirmou um horário que já foi cancelado: avise o paciente."
+            : !mesmoHorario
+                ? $"Confirmou o horário antigo ({m.DataDoHorario:dd/MM} às {m.HoraDoHorario:HH\\:mm}); o horário mudou: confirme o novo com o paciente."
+                : $"Confirmou, mas o horário está \"{Agendamento.Rotulo(a.Situacao).ToLowerInvariant()}\": confira.", true);
+    }
+
+    /// <summary>O paciente pelo celular de quem mandou (texto livre sem contexto). Só quando um paciente só tem aquele número.</summary>
+    private async Task<Guid?> PacientePeloTelefoneAsync(string de, CancellationToken ct)
+    {
+        var numero = TelefoneCelular.Normalizar(de);
+        if (numero is null)
+        {
+            return null;
+        }
+
+        var final = numero[^8..];
+        var candidatos = await dados.ListarAsync(dados.Ler<Contraparte>()
+            .Where(c => c.Tipo == TipoDeContraparte.Paciente && c.Telefone != null && c.Telefone.Replace("-", "").Replace(" ", "").Contains(final))
+            .Select(c => new { c.Id, c.Telefone }), ct).ConfigureAwait(false);
+        var achados = candidatos.Where(c => TelefoneCelular.Normalizar(c.Telefone) == numero).Select(c => c.Id).Distinct().ToList();
+        return achados.Count == 1 ? achados[0] : null;
+    }
+
+    private static string Rotulo(RespostaDoPaciente r) => r switch
+    {
+        RespostaDoPaciente.Confirmou => "confirmou",
+        RespostaDoPaciente.PediuRemarcar => "pediu para remarcar",
+        RespostaDoPaciente.AceitouVaga => "quer o horário",
+        RespostaDoPaciente.RecusouVaga => "não pode",
+        _ => "nenhuma",
+    };
+}
