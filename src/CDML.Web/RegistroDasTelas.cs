@@ -52,7 +52,7 @@ public static class RegistroDasTelas
         Ligar<ITabelaDoParticularNaTela, Ligacoes.TabelaDoParticularSobreOMotor>(servicos);
         Ligar<IMarcacaoNaTela, Ligacoes.MarcacaoSobreOMotor>(servicos);
         Ligar<IPreAtendimentoNaTela, Ligacoes.PreAtendimentoSobreOMotor>(servicos);
-        // O atalho "Ligação" (moldura, Ctrl K, central de confirmação): uma porta por circuito para o mesmo painel.
+        // O atalho "Ligação" (moldura, Ctrl K, Pré-atendimento): uma porta por circuito para o mesmo painel.
         servicos.TryAddScoped<PortaDaLigacao>();
         Ligar<IPendenciasNaTela, Ligacoes.PendenciasSobreOMotor>(servicos);
         Ligar<IMesaNaTela, Ligacoes.MesaSobreOMotor>(servicos);

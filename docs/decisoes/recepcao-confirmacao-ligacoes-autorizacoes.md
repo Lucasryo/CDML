@@ -7,6 +7,29 @@ está muito crua; precisamos de muito mais funções e mais profissionalismo na 
 da clínica**, mas a clínica **não cadastra agora**: o envio fica desligado e tudo tem de funcionar **por telefone**, pronto para
 o WhatsApp quando ligar ([`whatsapp-oficial.md`](whatsapp-oficial.md)).
 
+> **Atualização de 15/11/2026 — a central de confirmação por telefone SAIU, inteira.** Decisão do dono: *"A gente não vai
+> trabalhar com ligações para confirmações. A gente vai enviar pedido de confirmação via API oficial do WhatsApp e a pessoa vai
+> confirmar, ou pedir para remarcar ou cancelar. E isso vai refletir na agenda e/ou [virar] pedido para a secretária cancelar ou
+> marcar."*
+>
+> **Saiu:** a aba "Confirmar" (fila na ordem de ligar, roteiro da ligação, tentativas — não atendeu, deixei recado, número
+> errado, ligar de novo, sem contato —, próxima tentativa, "Confirmou / Desmarcou…" em um clique), as regras dela
+> (`RegrasDaConfirmacao.Estado/Ordem/PorQueLigarPrimeiro/ProximaTentativa/Roteiro`), o caso de uso
+> (`RegistrarTentativaAsync`, `FilaDeConfirmacaoAsync`), os contratos, a prévia, os testes, os textos e a tela Recepção ›
+> WhatsApp. **Por quê:** a clínica não liga para confirmar; quem confirma é o paciente, pelo WhatsApp, e o que ele pede vira
+> pedido para a secretária.
+>
+> **Entrou no lugar** (decisão e opções nas quatro lentes em [`whatsapp-oficial.md`](whatsapp-oficial.md), seção "Confirmação só
+> pelo WhatsApp"): o Pré-atendimento passa a ter as abas **Confirmações** (o estado da confirmação pelo WhatsApp de cada horário do
+> próximo dia útil: confirmou, pediu para remarcar ou cancelar, sem resposta, não pôde receber e por quê, não enviada, "não
+> sei", envio desligado) · **Pedidos dos pacientes** (cancelar o horário, remarcar na agenda ou manter; ler o texto livre) ·
+> **Autorizações** · **Ligações**.
+>
+> **Ficam:** a aba **Autorizações** (seção 3), o **Atender ligação** e a aba **Ligações** (seção 2: as ligações RECEBIDAS), o
+> "o que falta na ficha" (`RegrasDaConfirmacao.ACompletar`, agora usado pela ligação recebida). As seções 1 e 4 (linhas da
+> central, "confirmar a série na mesma ligação", "mensagem pronta para copiar") e as perguntas 1, 4 e 5 abaixo ficam **como
+> registro histórico**: perderam o objeto. O que segue descreve a volta como foi entregue antes da decisão.
+
 Esta volta cobre o que a secretária resolve **antes de o paciente chegar**: confirmar os horários do dia seguinte, atender o
 telefone com o paciente na tela e garantir a autorização do convênio. O que o módulo faz: [`docs/modulos/recepcao.md`](../modulos/recepcao.md),
 seção "Pré-atendimento".
@@ -21,7 +44,7 @@ seção "Pré-atendimento".
 | Qual é a senha? | `Guia.SenhaDaAutorizacao`, `DataDaAutorizacao`, `ValidadeDaSenha` e a fila **Faturamento › Autorizações** (guias já criadas) | A senha que a recepção registra **vai no rascunho da guia**, no mesmo salvamento do "atendido" (`ServicoDoAtendimento.DadosDaGuiaAsync`). A guia nasce com senha e não cai como "sem senha" na fila do faturamento. A fila do faturamento continua sendo a porta **depois** que a guia existe (guia feita à mão, senha vencida). |
 | A vaga que abriu combina com alguém? | `QuemCombinaAsync`, `AgendarDaEsperaAsync`, `RegistrarRecusaAsync` | O "Desmarcou" devolve a vaga e mostra quem combina, com as mesmas ações (componente `QuemCombinaComAVaga`). |
 
-## 1. Central de confirmação: aba da Agenda, tela própria ou parte da tela WhatsApp?
+## 1. Central de confirmação: aba da Agenda, tela própria ou parte da tela WhatsApp? (saiu em 15/11/2026)
 
 | Lente | A. Aba da Agenda | B. Tela própria "Pré-atendimento" (Confirmar · Autorizações · Ligações) — **escolhida** | C. Parte da tela WhatsApp |
 |---|---|---|---|
@@ -32,7 +55,7 @@ seção "Pré-atendimento".
 
 **Decisão:** B. O menu da Recepção ganha **Pré-atendimento** (`/recepcao/pre-atendimento`), logo depois da Agenda.
 
-### Como a fila funciona (regras em `RegrasDaConfirmacao`, com teste)
+### Como a fila funcionava (saiu em 15/11/2026; a tela de Confirmações no lugar está em `whatsapp-oficial.md`)
 
 - **Dia:** o próximo dia útil pelo calendário da clínica (o mesmo do aviso do sino); setas para outros dias.
 - **Estado de cada horário:** pediu para remarcar (WhatsApp ou telefone) → a ligar → ligar de novo → tentar mais tarde (com a
@@ -97,7 +120,7 @@ como anotação da ligação (motivo "Recado").
 - Ao **marcar** ou **remarcar**, o aviso já diz "o convênio pede autorização para este atendimento: a pendência está em
   Pré-atendimento › Autorizações".
 
-## 4. Duas funções a mais (pré-atendimento, telefone, convênio)
+## 4. Duas funções a mais (pré-atendimento, telefone, convênio) — as ligadas à ligação de confirmação perderam o objeto em 15/11/2026
 
 | Proposta | O que faz | Situação |
 |---|---|---|
@@ -113,7 +136,7 @@ como anotação da ligação (motivo "Recado").
 |---|---|---|
 | `AutorizacoesDosAgendamentos`: convênio, código, situação, protocolo, quem pediu e quando, quantos pedidos, senha, data, validade, motivo da negativa, quem respondeu e quando | Pedir a autorização a tempo e levar a senha à guia (cobrança ao convênio). O motivo da negativa é administrativo, **nunca dado clínico** (o rótulo diz) | Recepção (sem a senha), quem tem `Faturamento.Ver` (com a senha), Gerente |
 | `LigacoesRecebidas`: quando, paciente (se identificado), motivo, horário de que se tratou, anotação curta, quem atendeu | Medir a demanda do telefone (motivos e horários de pico) para dimensionar a recepção. **Não guarda o número que ligou** nem a conversa | Recepção, Gerente |
-| Tentativas de confirmação | Já existiam (`ContatosDosAgendamentos`, finalidade escrita em `recepcao.md` 14.7) | — |
+| Tentativas de confirmação | Já existiam (`ContatosDosAgendamentos`, finalidade escrita em `recepcao.md` 14.7). Desde 15/11/2026 a central não grava mais tentativa (não há ligação de confirmação); a tabela continua com o "Registrar contato" da agenda | — |
 
 Nenhum dado novo é enviado a terceiro. O WhatsApp continua decidido em `whatsapp-oficial.md`.
 
@@ -132,7 +155,10 @@ Autorizações dele (guias) e recebe a senha pronta na guia. O aviso de autoriza
 
 ## 7. Avisos (regra de UX 6)
 
-- "N horários de dd mmm sem confirmação" → agora leva à **central** (`recepcao/pre-atendimento`).
+- "N horários de dd mmm sem confirmação" → leva a **Pré-atendimento › Confirmações** (`recepcao/pre-atendimento?aba=confirmacoes`;
+  desde 15/11/2026 em tom de informação: não há ligação a fazer).
+- **Desde 15/11/2026:** "N pedidos de pacientes pelo WhatsApp esperam a recepção" → `recepcao/pre-atendimento?aba=pedidos` (antes ia
+  à tela WhatsApp, que saiu).
 - **Novo:** "N atendimentos sem autorização do convênio · a partir de dd mmm" (tom de erro) → `recepcao/pre-atendimento?aba=autorizacoes`.
 - O resto não mudou.
 
@@ -164,12 +190,18 @@ Nenhuma coluna existente muda. Permissões novas entram pelo catálogo (atributo
 
 ## Perguntas para o dono
 
-1. **Quantas tentativas** antes de "sem contato" (hoje 3) e o intervalo entre elas (hoje 2 horas)? E o horário de ligar começa e
-   termina quando (hoje a fila não limita)?
+As perguntas 1, 4 e 5 perderam o objeto com a decisão de 15/11/2026 (sem ligação de confirmação). As perguntas novas estão em
+[`whatsapp-oficial.md`](whatsapp-oficial.md), seção "Confirmação só pelo WhatsApp".
+
+1. ~~**Quantas tentativas** antes de "sem contato" (hoje 3) e o intervalo entre elas (hoje 2 horas)? E o horário de ligar começa e
+   termina quando (hoje a fila não limita)?~~ (saiu)
 2. **Alerta de autorização a 3 dias** do atendimento serve para todos os convênios, ou cada convênio deve ter o seu prazo de
    resposta no cadastro (alguns levam 5 dias úteis)?
 3. **Quem pede a autorização**, na prática: a recepção, o faturamento, ou os dois? De partida, só a recepção (e o gerente); se o
    faturamento também pedir, basta dar `Recepcao.AutorizacaoPrevia` ao perfil Financeiro (ele passa a ver Recepção › Pré-atendimento
    só com a aba Autorizações).
-4. "**Desmarcou**" na ligação deve oferecer a vaga à lista de espera na hora (como está) ou só deixá-la livre?
-5. As propostas da seção 4 (confirmar a série na mesma ligação, mensagem pronta para copiar, indicador de confirmação).
+4. ~~"**Desmarcou**" na ligação deve oferecer a vaga à lista de espera na hora (como está) ou só deixá-la livre?~~ (saiu; o
+   "Cancelar o horário" do pedido pelo WhatsApp oferece a vaga na hora, como o cancelamento da agenda)
+5. ~~As propostas da seção 4 (confirmar a série na mesma ligação, mensagem pronta para copiar)~~ (saíram). O **indicador de
+   confirmação** para o gerente continua proposta (taxa de confirmação pelo WhatsApp, pedidos, faltas de quem confirmou × de quem
+   não respondeu).

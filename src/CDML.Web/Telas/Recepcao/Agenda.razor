@@ -7,6 +7,7 @@
 @inject IAgendaNaTela Servico
 @inject IMarcacaoNaTela Marcacao
 @inject IPacientesNaTela Pacientes
+@inject IWhatsAppNaTela WhatsApp
 @inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject Notificacoes Notificacoes
@@ -564,6 +565,7 @@
     private QuemCombina? _vagaAberta;
     private ResultadoDaAcao? _rForm, _rCancelar, _rGrade, _rBloqueio, _rContato, _rEspera, _rRetirar, _rTipo;
     private Guid? _resolvido, _resolvidoNaEspera;
+    private IReadOnlyDictionary<Guid, CDML.Aplicacao.Recepcao.WhatsApp.PedidoAbertoDoHorario> _pedidosAbertos = new Dictionary<Guid, CDML.Aplicacao.Recepcao.WhatsApp.PedidoAbertoDoHorario>();
 
     protected override async Task OnInitializedAsync()
     {
@@ -601,12 +603,43 @@
 
     private Task CarregarAsync() => _visao switch
     {
-        "semana" => _filtro is { } p
-            ? _gradeDaSemana.CarregarAsync(ct => Marcacao.GradeDaSemanaAsync(p, InicioDaSemana(_dia), ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Agenda: semana não lida"))
-            : Task.CompletedTask,
+        "semana" => _filtro is { } p ? CarregarSemanaAsync(p) : Task.CompletedTask,
         "acao" => _leituraDoQuePedeAcao.CarregarAsync(ct => Servico.PedemAcaoAsync(ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Agenda: o que pede ação não foi lido")),
         "espera" => _leituraDaEspera.CarregarAsync(ct => Marcacao.ListaDeEsperaAsync(ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Agenda: lista de espera não lida")),
-        _ => _gradeDoDia.CarregarAsync(ct => Marcacao.GradeDoDiaAsync(_dia, _filtro, _especialidade, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Agenda: dia não lido")),
+        _ => CarregarDiaAsync(),
+    };
+
+    private async Task CarregarDiaAsync()
+    {
+        await _gradeDoDia.CarregarAsync(ct => Marcacao.GradeDoDiaAsync(_dia, _filtro, _especialidade, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Agenda: dia não lido"));
+        await LerPedidosAsync(_gradeDoDia.Dado);
+    }
+
+    private async Task CarregarSemanaAsync(Guid profissional)
+    {
+        await _gradeDaSemana.CarregarAsync(ct => Marcacao.GradeDaSemanaAsync(profissional, InicioDaSemana(_dia), ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Agenda: semana não lida"));
+        await LerPedidosAsync(_gradeDaSemana.Dado);
+    }
+
+    /// <summary>
+    /// Os pedidos dos pacientes ainda abertos (remarcar, cancelar pelo WhatsApp), para o bloco mostrar até a secretária agir. Sem a
+    /// leitura, o bloco fica sem a marca e o pop-out (o selo) diz que não leu: a grade não some por isso.
+    /// </summary>
+    private async Task LerPedidosAsync(GradeDaAgenda? grade)
+    {
+        _pedidosAbertos = new Dictionary<Guid, CDML.Aplicacao.Recepcao.WhatsApp.PedidoAbertoDoHorario>();
+        if (grade is null) return;
+        try { _pedidosAbertos = await WhatsApp.PedidosAbertosAsync(grade.Colunas.SelectMany(c => c.Blocos).Select(b => b.Agendamento.AgendamentoId).ToList()); }
+#pragma warning disable CA1031 // a marca do pedido é um detalhe; a grade continua
+        catch (Exception ex) { Log.LogWarning(ex, "Agenda: pedidos dos pacientes não lidos"); }
+#pragma warning restore CA1031
+    }
+
+    private static string? PedidoNoBloco(CDML.Aplicacao.Recepcao.WhatsApp.PedidoAbertoDoHorario? p) => p?.Pedido switch
+    {
+        null => null,
+        RespostaDoPaciente.PediuCancelar => "Pediu para cancelar",
+        _ => "Pediu para remarcar",
     };
 
     private static DateOnly InicioDaSemana(DateOnly d) => d.AddDays(-(((int)d.DayOfWeek + 6) % 7));
@@ -734,6 +767,7 @@
             }
             <span><i class="legenda-da-agenda__encaixe"></i>Encaixe</span>
             <span><i class="legenda-da-agenda__espera"></i>Vaga que combina com a lista de espera</span>
+            <span><i class="legenda-da-agenda__pedido"></i>O paciente pediu para remarcar ou cancelar</span>
         </p>
     };
 
@@ -769,16 +803,17 @@
         var a = b.Agendamento;
         var chave = $"ag:{a.AgendamentoId}";
         var minutos = (int)(a.Fim.ToTimeSpan() - a.Inicio.ToTimeSpan()).TotalMinutes;
-        var resumo = $"{a.Paciente}, {RotulosDaRecepcao.Hora(a.Inicio)}–{RotulosDaRecepcao.Hora(a.Fim)}, {RotulosDaRecepcao.De(a.Situacao)}, {b.Tipo}";
+        var pedido = PedidoNoBloco(_pedidosAbertos.GetValueOrDefault(a.AgendamentoId));
+        var resumo = $"{a.Paciente}, {RotulosDaRecepcao.Hora(a.Inicio)}–{RotulosDaRecepcao.Hora(a.Fim)}, {RotulosDaRecepcao.De(a.Situacao)}, {b.Tipo}{(pedido is null ? string.Empty : $" · {pedido}")}";
         <DetalheNoLugar Classe="bloco-lugar" ClasseDoGatilho="bloco" Aberto="_aberto == chave" AoAlternar="() => AlternarBlocoAsync(chave, a.AgendamentoId)" Chave="@a.AgendamentoId.ToString()"
                         Lado="@LadoDoPopout(a.Inicio, a.ProfissionalId, a.Data)" Rotulo="@($"{a.Paciente}, {RotulosDaRecepcao.Hora(a.Inicio)}")" RotuloDoGatilho="@($"{resumo}: ver as ações")"
-                        data-situacao="@RotulosDaRecepcao.Chave(a.Situacao)" data-agendamento="@a.AgendamentoId">
+                        data-situacao="@RotulosDaRecepcao.Chave(a.Situacao)" data-agendamento="@a.AgendamentoId" data-pedido="@pedido">
             <Gatilho>
                 <Dica Texto="@resumo" Classe="bloco__dica">
                     <span class="bloco__linha"><span class="bloco__hora num">@RotulosDaRecepcao.Hora(a.Inicio)</span><span class="bloco__nome">@a.Paciente</span></span>
                     @if (minutos >= 30)
                     {
-                        <span class="bloco__apoio">@RotulosDaRecepcao.De(a.Situacao) · @b.Tipo@(a.Encaixe ? " · encaixe" : string.Empty)@(b.Sessao is { } s ? $" · {s}" : string.Empty)</span>
+                        <span class="bloco__apoio">@if (pedido is not null) {<span class="bloco__pedido">@pedido · </span>}@RotulosDaRecepcao.De(a.Situacao) · @b.Tipo@(a.Encaixe ? " · encaixe" : string.Empty)@(b.Sessao is { } s ? $" · {s}" : string.Empty)</span>
                     }
                 </Dica>
             </Gatilho>
@@ -1093,12 +1128,12 @@
                 var itens = _leituraDoQuePedeAcao.Dado!;
                 if (itens.Count == 0)
                 {
-                    <EstadoVazio Titulo="Nenhuma carteirinha a pedir" Texto="Aqui entram os horários de convênio dos próximos dias com a carteirinha vencida ou sem carteirinha. Os horários a confirmar estão no Pré-atendimento.">
-                        <Acoes><Botao Tipo="texto" Compacto="true" Href="recepcao/pre-atendimento" data-acao="ir-confirmar">Abrir a central de confirmação</Botao></Acoes>
+                    <EstadoVazio Titulo="Nenhuma carteirinha a pedir" Texto="Aqui entram os horários de convênio dos próximos dias com a carteirinha vencida ou sem carteirinha. As confirmações pelo WhatsApp estão no Pré-atendimento.">
+                        <Acoes><Botao Tipo="texto" Compacto="true" Href="recepcao/pre-atendimento?aba=confirmacoes" data-acao="ir-confirmar">Ver as confirmações</Botao></Acoes>
                     </EstadoVazio>
                     break;
                 }
-                <Aviso Tipo="info" data-confirmar-mudou>Os horários a confirmar estão em <a href="recepcao/pre-atendimento">Pré-atendimento › Confirmar</a>, na ordem de ligar.</Aviso>
+                <Aviso Tipo="info" data-confirmar-mudou>As confirmações pelo WhatsApp e os pedidos dos pacientes estão em <a href="recepcao/pre-atendimento?aba=confirmacoes">Pré-atendimento › Confirmações</a>.</Aviso>
                 <TabelaExtrato TItem="AgendamentoNaTela" Itens="itens" Chave="a => a.AgendamentoId" Legenda="Horários que pedem ação da recepção" RotuloDoDetalhe="Horário escolhido"
                                TituloDoDetalhe="a => a.Paciente" TituloDoVazio="Nenhum horário escolhido" IconeDoVazio="calendario" TextoDoVazio="Clique num horário para confirmar a presença, registrar o contato ou abrir a ficha."
                                Selecionado="@(_escolhidoNaLista is { } e ? itens.FirstOrDefault(a => a.AgendamentoId == e) : null)" SelecionadoChanged="a => _escolhidoNaLista = a?.AgendamentoId" Resolvido="_resolvido">

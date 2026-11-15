@@ -5,7 +5,7 @@ namespace CDML.Dominio.Recepcao;
 /// <summary>Para que a mensagem foi mandada. Cada finalidade tem o seu modelo aprovado na Meta.</summary>
 public enum FinalidadeDaMensagem
 {
-    /// <summary>Confirmação do horário no dia útil anterior, com os botões "Confirmo" e "Preciso remarcar".</summary>
+    /// <summary>Confirmação do horário no dia útil anterior, com os botões "Confirmo", "Preciso remarcar" e "Preciso cancelar".</summary>
     ConfirmacaoDeHorario = 1,
 
     /// <summary>Oferta de um horário que abriu a quem está na lista de espera.</summary>
@@ -43,14 +43,18 @@ public enum SituacaoDaMensagem
     GravadaEmArquivo = 7
 }
 
-/// <summary>O que o paciente respondeu pelos botões do modelo.</summary>
+/// <summary>
+/// O que o paciente respondeu pelos botões do modelo. "Confirmou" muda a agenda sozinho; "PediuRemarcar" e "PediuCancelar" viram
+/// pedido para a secretária (decisão do dono, 15/11/2026): o horário continua marcado até ela agir.
+/// </summary>
 public enum RespostaDoPaciente
 {
     Nenhuma = 0,
     Confirmou = 1,
     PediuRemarcar = 2,
     AceitouVaga = 3,
-    RecusouVaga = 4
+    RecusouVaga = 4,
+    PediuCancelar = 5
 }
 
 /// <summary>

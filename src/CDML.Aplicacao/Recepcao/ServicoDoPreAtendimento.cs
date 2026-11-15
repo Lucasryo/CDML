@@ -2,7 +2,6 @@ using CDML.Aplicacao.Faturamento;
 using CDML.Aplicacao.Financeiro;
 using CDML.Aplicacao.Financeiro.Dados;
 using CDML.Aplicacao.Portas;
-using CDML.Aplicacao.Recepcao.WhatsApp;
 using CDML.Dominio.Cadastros;
 using CDML.Dominio.Faturamento;
 using CDML.Dominio.Financeiro;
@@ -11,114 +10,15 @@ using CDML.Dominio.Recepcao;
 namespace CDML.Aplicacao.Recepcao;
 
 /// <summary>
-/// O pré-atendimento: a central de confirmação (o telefone do dia anterior, sobre o mesmo contato do horário que a agenda usa e o
-/// mesmo estado "confirmado" do WhatsApp), a autorização prévia do convênio (a regra é a do cadastro do convênio; a senha segue
-/// para a guia) e a ligação recebida. As regras moram em <see cref="RegrasDaConfirmacao"/> e <see cref="RegrasDaAutorizacaoPrevia"/>;
-/// aqui se lê o que elas precisam e se grava com a trilha, num salvamento só.
+/// O pré-atendimento: a autorização prévia do convênio (a regra é a do cadastro do convênio; a senha segue para a guia) e a
+/// ligação recebida. A confirmação de presença é só pelo WhatsApp (decisão do dono, 15/11/2026): a fila de ligações de
+/// confirmação saiu inteira; as confirmações e os pedidos dos pacientes moram em <see cref="WhatsApp.IServicoDoWhatsApp"/>. A regra da
+/// autorização mora em <see cref="RegrasDaAutorizacaoPrevia"/>; aqui se lê o que ela precisa e se grava com a trilha, num
+/// salvamento só.
 /// </summary>
-public sealed class ServicoDoPreAtendimento(IDadosDoFinanceiro dados, IUsuarioAtual usuario, IRelogio relogio, ICalendarioDeDiasUteis calendario,
-    IServicoDoWhatsApp? whatsApp = null)
+public sealed class ServicoDoPreAtendimento(IDadosDoFinanceiro dados, IUsuarioAtual usuario, IRelogio relogio, ICalendarioDeDiasUteis calendario)
     : BaseDaRecepcao(dados, usuario, relogio, calendario), IServicoDoPreAtendimento, IConsultasDoPreAtendimento
 {
-    private const string MotivoDoDesmarcou = "O paciente desmarcou na ligação de confirmação.";
-
-    // ───────────── Central de confirmação ─────────────
-
-    public Task<Resultado<TentativaRegistrada>> RegistrarTentativaAsync(Guid agendamentoId, ResultadoDaConfirmacao resultado, string? observacao, CancellationToken ct = default) =>
-        ExecutarAsync(PermissoesDaRecepcao.Agendar, async () =>
-        {
-            if (!Enum.IsDefined(resultado))
-            {
-                throw new RegraVioladaException("Escolha no que deu a ligação.", "resultado");
-            }
-
-            var a = await AgendamentoParaAlterarAsync(agendamentoId, ct).ConfigureAwait(false);
-            var doContato = resultado switch
-            {
-                ResultadoDaConfirmacao.Confirmou => ResultadoDoContato.Confirmou,
-                ResultadoDaConfirmacao.Desmarcou => ResultadoDoContato.VaiCancelar,
-                ResultadoDaConfirmacao.PediuParaRemarcar => ResultadoDoContato.PediuParaRemarcar,
-                ResultadoDaConfirmacao.NaoAtendeu => ResultadoDoContato.NaoAtendeu,
-                ResultadoDaConfirmacao.DeixouRecado => ResultadoDoContato.DeixouRecado,
-                _ => ResultadoDoContato.NumeroErrado,
-            };
-            var contato = ContatoDoAgendamento.Registrar(a, MeioDoContato.Telefone, doContato, observacao, Autor, Agora);
-            Dados.Adicionar(contato);
-            var quando = $"{a.Data:dd/MM/yyyy} às {a.Inicio:HH\\:mm}";
-            VagaPedida? vaga = null;
-            var efeito = string.Empty;
-            if (resultado == ResultadoDaConfirmacao.Confirmou && a.Situacao == SituacaoDoAgendamento.Agendado)
-            {
-                a.Confirmar(Autor, Agora);
-                efeito = "; presença confirmada";
-            }
-            else if (resultado == ResultadoDaConfirmacao.Desmarcou)
-            {
-                a.Cancelar(contato.Observacao ?? MotivoDoDesmarcou, Autor, Agora);
-                Auditar("agenda.cancelado", nameof(Agendamento), a.Id, $"Horário de {quando} cancelado", a.MotivoDoCancelamento);
-                vaga = new VagaPedida(a.ProfissionalId, a.Data, a.Inicio);
-                efeito = "; horário cancelado";
-            }
-
-            Auditar("confirmacao.tentativa", nameof(Agendamento), a.Id, $"Ligação de confirmação do horário de {quando}: {ContatoDoAgendamento.Rotulo(doContato)}{efeito}",
-                contato.Observacao);
-            await Dados.SalvarAsync(ct).ConfigureAwait(false);
-            return new TentativaRegistrada(contato.Id, vaga);
-        }, ct);
-
-    public async Task<FilaDeConfirmacao> FilaDeConfirmacaoAsync(DateOnly dia, CancellationToken ct = default)
-    {
-        ExigirLeitura(PermissoesDaRecepcao.Ver);
-        var naTela = await NaTelaAsync(Dados.Ler<Agendamento>().Where(a => a.Data == dia && !a.SemHorario), ct).ConfigureAwait(false);
-        var ids = naTela.Select(a => a.AgendamentoId).ToList();
-        var brutos = ids.Count == 0 ? [] : await Dados.ListarAsync(Dados.Ler<Agendamento>().Where(a => ids.Contains(a.Id)), ct).ConfigureAwait(false);
-        var porId = brutos.ToDictionary(a => a.Id);
-        var contatos = ids.Count == 0 ? [] : (await Dados.ListarAsync(Dados.Ler<ContatoDoAgendamento>().Where(c => ids.Contains(c.AgendamentoId)), ct).ConfigureAwait(false));
-        var porAgendamento = contatos.ToLookup(c => c.AgendamentoId);
-        var pacientes = naTela.Select(a => a.PacienteId).Distinct().ToList();
-        var historico = await HistoricoAsync(pacientes, dia, ct).ConfigureAwait(false);
-        var fichas = await FichasAsync(pacientes, ct).ConfigureAwait(false);
-        var tipos = await TiposAsync(brutos, ct).ConfigureAwait(false);
-        var autorizacoes = await AutorizacoesDosHorariosAsync(brutos, ct).ConfigureAwait(false);
-
-        // O que o WhatsApp contou de cada horário (quando a confirmação automática está ligada): o mesmo serviço da tela WhatsApp.
-        IReadOnlyDictionary<Guid, ConfirmacaoDoHorario> doWhatsApp = new Dictionary<Guid, ConfirmacaoDoHorario>();
-        var ligado = false;
-        if (whatsApp is not null && ids.Count > 0)
-        {
-            var c = await whatsApp.ConfirmacoesAsync(dia, ct).ConfigureAwait(false);
-            doWhatsApp = c.Itens.ToDictionary(i => i.AgendamentoId);
-            ligado = c.Ligada && c.Modo != ModoDoEnvioDeWhatsApp.Desligado;
-        }
-
-        var agora = Agora;
-        var linhas = new List<(LinhaDeConfirmacao Linha, (int, int, TimeOnly) Ordem)>();
-        foreach (var a in naTela)
-        {
-            var bruto = porId[a.AgendamentoId];
-            var ficha = fichas.GetValueOrDefault(a.PacienteId);
-            var (primeiraVez, faltas) = historico.GetValueOrDefault(a.PacienteId, (true, 0));
-            var w = doWhatsApp.GetValueOrDefault(a.AgendamentoId);
-            var tentativas = porAgendamento[a.AgendamentoId].OrderByDescending(c => c.RegistradoEm).ToList();
-            var h = new HorarioParaConfirmar(a.Situacao, a.Inicio, primeiraVez, faltas, a.Telefone is not null || ficha?.OutroTelefone is not null,
-                w?.Situacao, w?.Resposta ?? RespostaDoPaciente.Nenhuma, tentativas.Select(t => new TentativaDeContato(t.Resultado, t.Meio, t.RegistradoEm)).ToList());
-            var tipo = bruto.TipoDeAtendimentoId is { } t && tipos.TryGetValue(t, out var tp) ? tp : (Nome: Agendamento.Rotulo(a.Tipo), Preparo: (string?)null);
-            var autorizacao = autorizacoes.TryGetValue(a.AgendamentoId, out var au) ? au.Estado : (EstadoDaAutorizacaoPrevia?)null;
-            var aCompletar = ficha is null ? RegrasDaConfirmacao.ACompletar(false, false, a.Telefone, null, false)
-                : RegrasDaConfirmacao.ACompletar(ficha.TemCpf, ficha.TemNascimento, a.Telefone, ficha.OutroTelefone, ficha.ConsenteWhatsApp);
-            var roteiro = RegrasDaConfirmacao.Roteiro(new DadosDoRoteiro(a.Paciente, ficha?.Responsavel, a.Profissional, tipo.Nome, a.Data, a.Inicio, a.Convenio, primeiraVez,
-                tipo.Preparo, autorizacao, aCompletar), AgoraNaClinica.Hour);
-            var (textoDoWhatsApp, tom) = TextoDoWhatsApp(w);
-            var linha = new LinhaDeConfirmacao(a, tipo.Nome, RegrasDaConfirmacao.Estado(h, agora), RegrasDaConfirmacao.PorQueLigarPrimeiro(h), primeiraVez, faltas,
-                tentativas.Select(c => new ContatoNaTela(c.Id, c.Meio, c.Resultado, c.Observacao, c.RegistradoEm, c.RegistradoPorNome)).ToList(),
-                RegrasDaConfirmacao.ProximaTentativa(h), textoDoWhatsApp, tom, ficha?.OutroTelefone, ficha?.Responsavel, tipo.Preparo, autorizacao, aCompletar, roteiro);
-            linhas.Add((linha, RegrasDaConfirmacao.Ordem(h, agora)));
-        }
-
-        var (confirmados, total) = RegrasDaConfirmacao.Progresso(naTela.Select(a => a.Situacao));
-        return new FilaDeConfirmacao(dia, confirmados, total, linhas.OrderBy(l => l.Ordem).Select(l => l.Linha).ToList(), ligado);
-    }
-
     // ───────────── Autorização prévia ─────────────
 
     public Task<Resultado> PedirAutorizacaoAsync(Guid agendamentoId, string? protocolo, CancellationToken ct = default) =>
@@ -365,22 +265,6 @@ public sealed class ServicoDoPreAtendimento(IDadosDoFinanceiro dados, IUsuarioAt
         return resultado;
     }
 
-    /// <summary>Por paciente: se é a primeira vez (nenhum atendido antes do dia) e quantas faltas tem.</summary>
-    private async Task<Dictionary<Guid, (bool PrimeiraVez, int Faltas)>> HistoricoAsync(IReadOnlyCollection<Guid> pacientes, DateOnly dia, CancellationToken ct)
-    {
-        if (pacientes.Count == 0)
-        {
-            return [];
-        }
-
-        var passado = await Dados.ListarAsync(Dados.Ler<Agendamento>().Where(a => pacientes.Contains(a.PacienteId) && a.Data < dia
-                && (a.Situacao == SituacaoDoAgendamento.Atendido || a.Situacao == SituacaoDoAgendamento.Faltou))
-            .Select(a => new { a.PacienteId, a.Situacao }), ct).ConfigureAwait(false);
-        var porPaciente = passado.ToLookup(p => p.PacienteId);
-        return pacientes.ToDictionary(p => p, p => (!porPaciente[p].Any(x => x.Situacao == SituacaoDoAgendamento.Atendido),
-            porPaciente[p].Count(x => x.Situacao == SituacaoDoAgendamento.Faltou)));
-    }
-
     private sealed record FichaParaLigar(string? NomeSocial, string? OutroTelefone, string? Responsavel, bool TemCpf, bool TemNascimento, bool ConsenteWhatsApp);
 
     private async Task<Dictionary<Guid, FichaParaLigar>> FichasAsync(IReadOnlyCollection<Guid> pacientes, CancellationToken ct)
@@ -425,16 +309,4 @@ public sealed class ServicoDoPreAtendimento(IDadosDoFinanceiro dados, IUsuarioAt
             .Select(l => new LigacaoNaTela(l.Id, l.RecebidaEm, l.PacienteId, l.PacienteId is { } p ? nomes.GetValueOrDefault(p) : null, l.Motivo, l.Observacao, l.RegistradaPorNome))
             .ToList();
     }
-
-    /// <summary>O que o WhatsApp contou, em palavras da recepção, e o tom do selo.</summary>
-    private static (string? Texto, string Tom) TextoDoWhatsApp(ConfirmacaoDoHorario? w) => w switch
-    {
-        null => (null, string.Empty),
-        { Resposta: RespostaDoPaciente.Confirmou } => ("Confirmou pelo WhatsApp", "sucesso"),
-        { Resposta: RespostaDoPaciente.PediuRemarcar } => ("Pediu para remarcar pelo WhatsApp", "atencao"),
-        { Situacao: SituacaoDaMensagem.Falhou or SituacaoDaMensagem.SemConfirmacao } => ("O WhatsApp não chegou", "erro"),
-        { Situacao: { } s } => ($"WhatsApp {MensagemDeWhatsApp.Rotulo(s).ToLower(PtBr)}, sem resposta", string.Empty),
-        { Previsto: { } p } => ($"WhatsApp sai {p}", "info"),
-        _ => (null, string.Empty),
-    };
 }

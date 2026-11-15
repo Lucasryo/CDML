@@ -25,14 +25,15 @@ public static class ModelosDoWhatsApp
 
     public const string BotaoConfirmo = "Confirmo";
     public const string BotaoRemarcar = "Preciso remarcar";
+    public const string BotaoCancelar = "Preciso cancelar";
     public const string BotaoQueroVaga = "Quero o horário";
     public const string BotaoNaoPosso = "Não posso";
 
     private const string Rodape = "Para outros assuntos, ligue para a clínica.";
 
     public static readonly ModeloEsperado Confirmacao = new(FinalidadeDaMensagem.ConfirmacaoDeHorario, "cdml_confirmacao_de_horario", Idioma, "UTILITY",
-        "Olá, {{primeiro_nome}}! Seu horário na {{clinica}} com {{profissional}} está marcado para {{data}}, às {{hora}}. Você confirma a presença?",
-        [BotaoConfirmo, BotaoRemarcar], Rodape);
+        "Olá, {{primeiro_nome}}! Seu horário na {{clinica}} com {{profissional}} está marcado para {{data}}, às {{hora}}. Você confirma a presença? Se precisar remarcar ou cancelar, toque no botão e a recepção cuida do seu pedido.",
+        [BotaoConfirmo, BotaoRemarcar, BotaoCancelar], Rodape);
 
     public static readonly ModeloEsperado OfertaDeVaga = new(FinalidadeDaMensagem.OfertaDeVaga, "cdml_oferta_de_horario", Idioma, "UTILITY",
         "Olá, {{primeiro_nome}}! Abriu um horário na {{clinica}} com {{profissional}} em {{data}}, às {{hora}}, como você pediu na lista de espera. Quer ficar com ele?",
@@ -82,6 +83,7 @@ public static class ModelosDoWhatsApp
         {
             FinalidadeDaMensagem.ConfirmacaoDeHorario when Igual(BotaoConfirmo) => RespostaDoPaciente.Confirmou,
             FinalidadeDaMensagem.ConfirmacaoDeHorario when Igual(BotaoRemarcar) => RespostaDoPaciente.PediuRemarcar,
+            FinalidadeDaMensagem.ConfirmacaoDeHorario when Igual(BotaoCancelar) => RespostaDoPaciente.PediuCancelar,
             FinalidadeDaMensagem.OfertaDeVaga when Igual(BotaoQueroVaga) => RespostaDoPaciente.AceitouVaga,
             FinalidadeDaMensagem.OfertaDeVaga when Igual(BotaoNaoPosso) => RespostaDoPaciente.RecusouVaga,
             _ => RespostaDoPaciente.Nenhuma,

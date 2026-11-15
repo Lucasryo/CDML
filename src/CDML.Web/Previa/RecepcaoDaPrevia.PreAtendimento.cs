@@ -13,16 +13,15 @@ namespace CDML.Web.Previa;
 /// <summary>
 /// O pré-atendimento na prévia: dois convênios que pedem autorização (um "só nos procedimentos", com o código do ultrassom e do
 /// eletrocardiograma; outro "sempre"), exames e consultas de convênio nos próximos dias em todos os estados da autorização (a
-/// pedir, aguardando, autorizada, negada, vence antes do dia), mais tentativas de confirmação no próximo dia útil e as ligações
-/// de hoje. Tudo fictício; os serviços são os do motor.
+/// pedir, aguardando, autorizada, negada, vence antes do dia) e as ligações de hoje. As confirmações e os pedidos dos pacientes
+/// são do WhatsApp (WhatsAppDaPrevia). Tudo fictício; os serviços são os do motor.
 /// </summary>
 public sealed partial class RecepcaoDaPrevia
 {
     public IPreAtendimentoNaTela PreAtendimento(IServiceProvider sp)
     {
         var (dados, usuario, relogio) = Partes(sp);
-        var whatsApp = new CDML.Aplicacao.Recepcao.WhatsApp.ServicoDoWhatsApp(dados, usuario, relogio, _calendario, new WhatsAppDaPrevia.EnvioDaPrevia());
-        var servico = new ServicoDoPreAtendimento(dados, usuario, relogio, _calendario, whatsApp);
+        var servico = new ServicoDoPreAtendimento(dados, usuario, relogio, _calendario);
         return new PreAtendimentoSobreOMotor(servico, servico);
     }
 
@@ -122,19 +121,6 @@ public sealed partial class RecepcaoDaPrevia
         // Mais à frente, sem pressa: a pedir.
         Marcar("Kátia Ventura Malta", caio, dias[5], ultrassom, vitalis.Id);
         Marcar("Giovana Teles Arruda", livia, dias[5], consulta, costa.Id);
-
-        // A confirmação do próximo dia útil: mais tentativas (número errado, confirmou por telefone, não atendeu agora há pouco).
-        var abertos = d.Ler<Agendamento>().Where(a => a.Data == dias[0] && a.Situacao == SituacaoDoAgendamento.Agendado && !a.SemHorario)
-            .Where(a => !d.Ler<ContatoDoAgendamento>().Any(c => c.AgendamentoId == a.Id)).OrderByDescending(a => a.Inicio).ToList();
-        if (abertos.Count > 3)
-        {
-            d.Por(ContatoDoAgendamento.Registrar(abertos[0], MeioDoContato.Telefone, ResultadoDoContato.NumeroErrado, "Atendeu outra pessoa", autor, agoraReal.AddMinutes(-50)));
-            d.Por(ContatoDoAgendamento.Registrar(abertos[1], MeioDoContato.Telefone, ResultadoDoContato.NaoAtendeu, null, autor, agoraReal.AddMinutes(-30)));
-            d.Por(ContatoDoAgendamento.Registrar(abertos[2], MeioDoContato.Telefone, ResultadoDoContato.NaoAtendeu, null, autor, agoraReal.AddHours(-5)));
-            var confirmou = abertos[3];
-            d.Por(ContatoDoAgendamento.Registrar(confirmou, MeioDoContato.Telefone, ResultadoDoContato.Confirmou, null, autor, agoraReal.AddMinutes(-15)));
-            confirmou.Confirmar(autor, agoraReal.AddMinutes(-15));
-        }
 
         // As ligações de hoje (o indicador): do começo do expediente até agora.
         var inicioDoDia = new DateTimeOffset(hoje.ToDateTime(new TimeOnly(8, 0)), Fuso);

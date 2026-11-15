@@ -1,176 +1,147 @@
-using System.Globalization;
-
 namespace CDML.Dominio.Recepcao;
 
-/// <summary>Em que pé está a confirmação de um horário, como a central de confirmação mostra. A ordem é a da fila de trabalho.</summary>
+/// <summary>
+/// Em que pé está a confirmação de um horário, como Pré-atendimento › Confirmações mostra. A confirmação é só pelo WhatsApp
+/// (decisão do dono, 15/11/2026: a clínica não liga para confirmar). A ordem é a da lista: primeiro o que pede a secretária
+/// (os pedidos), depois o que não chegou ao paciente, depois quem ainda pode responder, por fim o resolvido.
+/// </summary>
 public enum EstadoDaConfirmacao
 {
-    /// <summary>O paciente pediu para remarcar (pelo WhatsApp ou por telefone) e o horário ainda não mudou: a recepção resolve.</summary>
-    PediuRemarcar = 1,
+    /// <summary>O paciente tocou em "Preciso cancelar" e a secretária ainda não agiu: o horário continua marcado.</summary>
+    PediuCancelar = 1,
 
-    /// <summary>Ninguém falou com o paciente ainda.</summary>
-    ALigar = 2,
+    /// <summary>O paciente tocou em "Preciso remarcar" e a secretária ainda não agiu: o horário continua marcado.</summary>
+    PediuRemarcar = 2,
 
-    /// <summary>Não atendeu (ou ficou recado) e já passou a hora da próxima tentativa.</summary>
-    LigarDeNovo = 3,
+    /// <summary>Não se sabe se a mensagem saiu (a Meta não respondeu a tempo). O sistema não reenvia sozinho.</summary>
+    NaoSei = 3,
 
-    /// <summary>Não atendeu há pouco: a próxima tentativa tem hora.</summary>
-    Aguardando = 4,
+    /// <summary>A Meta recusou ou avisou que não entregou (o motivo fica guardado).</summary>
+    NaoEnviada = 4,
 
-    /// <summary>Número errado, sem telefone ou tentativas esgotadas: o horário fica sem confirmação (não se desmarca sem falar).</summary>
-    SemContato = 5,
+    /// <summary>O paciente não autorizou contato por WhatsApp na ficha.</summary>
+    SemConsentimento = 5,
 
-    Confirmado = 6,
+    /// <summary>Não há celular brasileiro válido na ficha.</summary>
+    SemCelular = 6,
 
-    /// <summary>Cancelado (o paciente desmarcou ou a clínica cancelou).</summary>
-    Desmarcou = 7,
+    /// <summary>O envio estava ligado e a mensagem deste horário não saiu até a hora limite (não sai mais).</summary>
+    NaoSaiu = 7,
 
-    /// <summary>Já chegou, foi atendido ou faltou (o dia passou): fora da fila.</summary>
-    ForaDaFila = 8
+    /// <summary>O envio pelo WhatsApp está desligado: ninguém recebe (a situação até a clínica cadastrar o número na Meta).</summary>
+    EnvioDesligado = 8,
+
+    /// <summary>Homologação: o pedido foi gravado em arquivo; nada chegou ao paciente.</summary>
+    SoEmArquivo = 9,
+
+    /// <summary>A mensagem saiu (enviada, entregue ou lida) e o paciente ainda não respondeu.</summary>
+    SemResposta = 10,
+
+    /// <summary>O paciente pediu para remarcar ou cancelar; a recepção falou com ele e manteve o horário (não é confirmação).</summary>
+    Mantido = 11,
+
+    /// <summary>A mensagem ainda vai sair (no dia útil anterior, a partir da hora escolhida).</summary>
+    VaiSair = 12,
+
+    /// <summary>Confirmado: pelo paciente (WhatsApp) ou pela recepção (no balcão, ao atender a ligação dele).</summary>
+    Confirmado = 13,
+
+    /// <summary>Cancelado (pelo pedido do paciente ou pela clínica).</summary>
+    Cancelado = 14,
+
+    /// <summary>Já chegou, foi atendido ou faltou: fora da confirmação.</summary>
+    ForaDaFila = 15
 }
 
-/// <summary>Uma tentativa de contato sobre o horário (o <see cref="ContatoDoAgendamento"/> que a recepção registrou).</summary>
-public sealed record TentativaDeContato(ResultadoDoContato Resultado, MeioDoContato Meio, DateTimeOffset Em);
+/// <summary>Os grupos dos números do topo e dos filtros da lista.</summary>
+public enum GrupoDaConfirmacao
+{
+    Pedido = 1,
+    NaoRecebeu = 2,
+    Aguardando = 3,
+    Confirmado = 4,
+    Encerrado = 5
+}
 
-/// <summary>O que a fila precisa saber de um horário para dizer o estado e a ordem de ligar.</summary>
-/// <param name="PrimeiraVez">O paciente nunca foi atendido na clínica (nenhum horário atendido antes).</param>
-/// <param name="Faltas">Quantas vezes faltou (só o número).</param>
-/// <param name="TemTelefone">Há telefone no cadastro (principal ou outro).</param>
-/// <param name="WhatsApp">O que aconteceu com a confirmação pelo WhatsApp (nula: não houve mensagem — desligado, sem celular ou sem consentimento).</param>
-public sealed record HorarioParaConfirmar(
+/// <summary>O que a lista precisa saber de um horário para dizer em que pé está a confirmação dele.</summary>
+/// <param name="Mensagem">A situação da mensagem de confirmação deste horário (nula: não houve mensagem para o horário atual).</param>
+/// <param name="PedidoAberto">O pedido do paciente que ainda espera a secretária (remarcar ou cancelar); <see cref="RespostaDoPaciente.Nenhuma"/> se não há.</param>
+/// <param name="SemWhatsApp">Por que o horário não recebe (consentimento, celular), pela <see cref="RegraDaConfirmacaoPorWhatsApp"/>.</param>
+/// <param name="EnvioLigado">A clínica ligou a confirmação automática e o servidor envia (não está desligado).</param>
+/// <param name="AindaVaiSair">O envio deste horário ainda está por vir (antes da hora limite do dia útil anterior).</param>
+/// <param name="Respondeu">O que o paciente tocou na mensagem deste horário (a primeira resposta), para dizer "mantido" depois do pedido.</param>
+public sealed record HorarioNaConfirmacao(
     SituacaoDoAgendamento Situacao,
-    TimeOnly Inicio,
-    bool PrimeiraVez,
-    int Faltas,
-    bool TemTelefone,
-    SituacaoDaMensagem? WhatsApp,
-    RespostaDoPaciente RespostaPeloWhatsApp,
-    IReadOnlyList<TentativaDeContato> Tentativas);
-
-/// <summary>O que a recepção lê ao paciente na ligação de confirmação (o roteiro curto).</summary>
-/// <param name="Paciente">O nome para chamar (o social, quando há).</param>
-/// <param name="Responsavel">O responsável, quando o paciente é menor (fala-se com ele).</param>
-/// <param name="ACompletar">Os dados que faltam na ficha, para pedir na mesma ligação.</param>
-public sealed record DadosDoRoteiro(
-    string Paciente,
-    string? Responsavel,
-    string Profissional,
-    string Tipo,
-    DateOnly Data,
-    TimeOnly Inicio,
-    string? Convenio,
-    bool PrimeiraVez,
-    string? Preparo,
-    EstadoDaAutorizacaoPrevia? Autorizacao,
-    IReadOnlyList<string> ACompletar);
+    SituacaoDaMensagem? Mensagem,
+    RespostaDoPaciente PedidoAberto,
+    MotivoSemWhatsApp SemWhatsApp,
+    bool EnvioLigado,
+    bool AindaVaiSair,
+    RespostaDoPaciente Respondeu = RespostaDoPaciente.Nenhuma);
 
 /// <summary>
-/// As regras da central de confirmação, num lugar só: o estado de cada horário, quem ligar primeiro (e por quê), quando tentar
-/// de novo, o roteiro da ligação e o que falta na ficha. A tela só desenha; a fila, os números do topo e o aviso usam estas.
+/// As regras da tela de confirmações, num lugar só: o estado de cada horário, o grupo (números do topo), o rótulo, o tom e a
+/// frase do que aquilo quer dizer. A tela só desenha. A verdade vem antes de tudo: "enviada" não é "confirmada", "não sei" não é
+/// "não enviada", e com o envio desligado nada finge confirmação.
 /// </summary>
 public static class RegrasDaConfirmacao
 {
-    /// <summary>Depois de "não atendeu" ou "deixou recado", espera-se este tempo para ligar de novo.</summary>
-    public static readonly TimeSpan IntervaloEntreTentativas = TimeSpan.FromHours(2);
-
-    /// <summary>Tentativas sem resposta (não atendeu, recado) até o horário ficar "sem contato".</summary>
-    public const int TentativasMaximas = 3;
-
-    /// <summary>O estado do horário na fila de confirmação.</summary>
-    public static EstadoDaConfirmacao Estado(HorarioParaConfirmar h, DateTimeOffset agora)
+    public static EstadoDaConfirmacao Estado(HorarioNaConfirmacao h)
     {
         ArgumentNullException.ThrowIfNull(h);
         switch (h.Situacao)
         {
-            case SituacaoDoAgendamento.Confirmado:
-                return EstadoDaConfirmacao.Confirmado;
             case SituacaoDoAgendamento.Cancelado:
-                return EstadoDaConfirmacao.Desmarcou;
-            case SituacaoDoAgendamento.Agendado:
+                return EstadoDaConfirmacao.Cancelado;
+            case SituacaoDoAgendamento.Agendado or SituacaoDoAgendamento.Confirmado:
                 break;
             default:
                 return EstadoDaConfirmacao.ForaDaFila;
         }
 
-        var ultima = h.Tentativas.OrderByDescending(t => t.Em).FirstOrDefault();
-        if (ultima?.Resultado is ResultadoDoContato.PediuParaRemarcar or ResultadoDoContato.VaiCancelar
-            || (h.RespostaPeloWhatsApp == RespostaDoPaciente.PediuRemarcar && ultima is null))
+        // O pedido aberto vem primeiro: mesmo confirmado antes, o paciente pediu outra coisa depois.
+        if (h.PedidoAberto == RespostaDoPaciente.PediuCancelar)
+        {
+            return EstadoDaConfirmacao.PediuCancelar;
+        }
+
+        if (h.PedidoAberto == RespostaDoPaciente.PediuRemarcar)
         {
             return EstadoDaConfirmacao.PediuRemarcar;
         }
 
-        if (ultima?.Resultado == ResultadoDoContato.NumeroErrado || (!h.TemTelefone && h.WhatsApp is null))
+        if (h.Situacao == SituacaoDoAgendamento.Confirmado)
         {
-            return EstadoDaConfirmacao.SemContato;
+            return EstadoDaConfirmacao.Confirmado;
         }
 
-        var semResposta = h.Tentativas.Count(t => t.Resultado is ResultadoDoContato.NaoAtendeu or ResultadoDoContato.DeixouRecado);
-        if (semResposta >= TentativasMaximas)
+        if (h.Respondeu is RespostaDoPaciente.PediuRemarcar or RespostaDoPaciente.PediuCancelar)
         {
-            return EstadoDaConfirmacao.SemContato;
+            return EstadoDaConfirmacao.Mantido; // pediu, a recepção resolveu e o horário ficou (o pedido não está mais aberto)
         }
 
-        if (ProximaTentativa(h) is { } proxima)
+        return h.Mensagem switch
         {
-            return proxima > agora ? EstadoDaConfirmacao.Aguardando : EstadoDaConfirmacao.LigarDeNovo;
-        }
-
-        return EstadoDaConfirmacao.ALigar;
+            SituacaoDaMensagem.Enviada or SituacaoDaMensagem.Entregue or SituacaoDaMensagem.Lida => EstadoDaConfirmacao.SemResposta,
+            SituacaoDaMensagem.Falhou => EstadoDaConfirmacao.NaoEnviada,
+            SituacaoDaMensagem.SemConfirmacao or SituacaoDaMensagem.Preparada => EstadoDaConfirmacao.NaoSei,
+            SituacaoDaMensagem.GravadaEmArquivo => EstadoDaConfirmacao.SoEmArquivo,
+            _ when h.SemWhatsApp == MotivoSemWhatsApp.SemConsentimento => EstadoDaConfirmacao.SemConsentimento,
+            _ when h.SemWhatsApp == MotivoSemWhatsApp.SemCelular => EstadoDaConfirmacao.SemCelular,
+            _ when !h.EnvioLigado => EstadoDaConfirmacao.EnvioDesligado,
+            _ when h.AindaVaiSair => EstadoDaConfirmacao.VaiSair,
+            _ => EstadoDaConfirmacao.NaoSaiu,
+        };
     }
 
-    /// <summary>Quando ligar de novo: a última tentativa sem resposta mais o intervalo; nula quando não há o que esperar.</summary>
-    public static DateTimeOffset? ProximaTentativa(HorarioParaConfirmar h)
+    public static GrupoDaConfirmacao Grupo(EstadoDaConfirmacao e) => e switch
     {
-        ArgumentNullException.ThrowIfNull(h);
-        var ultima = h.Tentativas.OrderByDescending(t => t.Em).FirstOrDefault();
-        return ultima?.Resultado is ResultadoDoContato.NaoAtendeu or ResultadoDoContato.DeixouRecado ? ultima.Em + IntervaloEntreTentativas : null;
-    }
-
-    /// <summary>
-    /// Por que este horário vem antes na fila (frases curtas, na ordem de peso): pediu para remarcar, primeira vez na clínica,
-    /// faltas, o WhatsApp que não chegou ou não teve resposta.
-    /// </summary>
-    public static IReadOnlyList<string> PorQueLigarPrimeiro(HorarioParaConfirmar h)
-    {
-        ArgumentNullException.ThrowIfNull(h);
-        var motivos = new List<string>();
-        if (h.RespostaPeloWhatsApp == RespostaDoPaciente.PediuRemarcar)
-        {
-            motivos.Add("Pediu para remarcar pelo WhatsApp");
-        }
-
-        if (h.PrimeiraVez)
-        {
-            motivos.Add("Primeira vez na clínica");
-        }
-
-        if (h.Faltas > 0)
-        {
-            motivos.Add(h.Faltas == 1 ? "1 falta" : $"{h.Faltas} faltas");
-        }
-
-        if (h.WhatsApp is SituacaoDaMensagem.Falhou or SituacaoDaMensagem.SemConfirmacao)
-        {
-            motivos.Add("O WhatsApp não chegou");
-        }
-        else if (h.WhatsApp is SituacaoDaMensagem.Enviada or SituacaoDaMensagem.Entregue or SituacaoDaMensagem.Lida && h.RespostaPeloWhatsApp == RespostaDoPaciente.Nenhuma)
-        {
-            motivos.Add("Não respondeu ao WhatsApp");
-        }
-
-        return motivos;
-    }
-
-    /// <summary>
-    /// A chave de ordem da fila (menor primeiro): o estado; dentro de "a ligar", quem pesa mais (pediu remarcar, primeira vez,
-    /// faltas, WhatsApp sem resposta) e depois o horário mais cedo.
-    /// </summary>
-    public static (int Estado, int Peso, TimeOnly Inicio) Ordem(HorarioParaConfirmar h, DateTimeOffset agora)
-    {
-        ArgumentNullException.ThrowIfNull(h);
-        var peso = (h.PrimeiraVez ? 4 : 0) + Math.Min(h.Faltas, 3) * 2 + (PorQueLigarPrimeiro(h).Any(m => m.Contains("WhatsApp", StringComparison.Ordinal)) ? 1 : 0);
-        return ((int)Estado(h, agora), -peso, h.Inicio);
-    }
+        EstadoDaConfirmacao.PediuCancelar or EstadoDaConfirmacao.PediuRemarcar => GrupoDaConfirmacao.Pedido,
+        EstadoDaConfirmacao.SemResposta or EstadoDaConfirmacao.VaiSair or EstadoDaConfirmacao.Mantido => GrupoDaConfirmacao.Aguardando,
+        EstadoDaConfirmacao.Confirmado => GrupoDaConfirmacao.Confirmado,
+        EstadoDaConfirmacao.Cancelado or EstadoDaConfirmacao.ForaDaFila => GrupoDaConfirmacao.Encerrado,
+        _ => GrupoDaConfirmacao.NaoRecebeu,
+    };
 
     /// <summary>Confirmados (e quem já chegou) de quantos: o progresso do dia ("32 de 40 confirmados"). Cancelado não conta.</summary>
     public static (int Confirmados, int Total) Progresso(IEnumerable<SituacaoDoAgendamento> situacoes)
@@ -180,63 +151,57 @@ public static class RegrasDaConfirmacao
         return (validos.Count(s => s != SituacaoDoAgendamento.Agendado), validos.Count);
     }
 
-    /// <summary>
-    /// O roteiro curto da ligação de confirmação: cumprimento, o horário, o que trazer (primeira vez, convênio), o preparo do tipo
-    /// de atendimento, a autorização e o que falta na ficha. Texto da clínica; nunca dado clínico do paciente.
-    /// </summary>
-    public static IReadOnlyList<string> Roteiro(DadosDoRoteiro d, int horaAgora)
+    public static string Rotulo(EstadoDaConfirmacao e) => e switch
     {
-        ArgumentNullException.ThrowIfNull(d);
-        var ptBr = CultureInfo.GetCultureInfo("pt-BR");
-        var cumprimento = horaAgora < 12 ? "Bom dia" : horaAgora < 18 ? "Boa tarde" : "Boa noite";
-        var primeiro = d.Paciente.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? d.Paciente;
-        var linhas = new List<string>
-        {
-            d.Responsavel is { } r
-                ? $"{cumprimento}, aqui é da recepção da clínica. Falo com {r}, responsável por {primeiro}?"
-                : $"{cumprimento}, aqui é da recepção da clínica. Falo com {primeiro}?",
-            $"Estou ligando para confirmar {d.Tipo.ToLower(ptBr)} com {d.Profissional} {d.Data.ToString("dddd, dd/MM", ptBr)}, às {d.Inicio.ToString("HH:mm", ptBr)}.",
-        };
-        if (d.PrimeiraVez)
-        {
-            linhas.Add(d.Convenio is { } c
-                ? $"Como é a primeira vez, chegue 15 minutos antes, com documento com foto e a carteirinha do {c}."
-                : "Como é a primeira vez, chegue 15 minutos antes, com documento com foto.");
-        }
-        else if (d.Convenio is { } c)
-        {
-            linhas.Add($"Traga a carteirinha do {c}.");
-        }
+        EstadoDaConfirmacao.PediuCancelar => "Pediu para cancelar",
+        EstadoDaConfirmacao.PediuRemarcar => "Pediu para remarcar",
+        EstadoDaConfirmacao.NaoSei => "Envio sem confirmação",
+        EstadoDaConfirmacao.NaoEnviada => "Não enviada",
+        EstadoDaConfirmacao.SemConsentimento => "Sem consentimento",
+        EstadoDaConfirmacao.SemCelular => "Sem celular",
+        EstadoDaConfirmacao.NaoSaiu => "Não saiu a tempo",
+        EstadoDaConfirmacao.EnvioDesligado => "Envio desligado",
+        EstadoDaConfirmacao.SoEmArquivo => "Só em arquivo",
+        EstadoDaConfirmacao.SemResposta => "Sem resposta",
+        EstadoDaConfirmacao.Mantido => "Mantido pela recepção",
+        EstadoDaConfirmacao.VaiSair => "Vai sair",
+        EstadoDaConfirmacao.Confirmado => "Confirmado",
+        EstadoDaConfirmacao.Cancelado => "Cancelado",
+        _ => "Já passou",
+    };
 
-        if (d.Preparo is { Length: > 0 } preparo)
-        {
-            linhas.Add($"Preparo: {preparo}");
-        }
+    public static string Tom(EstadoDaConfirmacao e) => e switch
+    {
+        EstadoDaConfirmacao.PediuCancelar or EstadoDaConfirmacao.PediuRemarcar => "atencao",
+        EstadoDaConfirmacao.NaoSei or EstadoDaConfirmacao.NaoEnviada => "erro",
+        EstadoDaConfirmacao.Confirmado => "sucesso",
+        EstadoDaConfirmacao.VaiSair => "info",
+        _ => string.Empty,
+    };
 
-        var autorizacao = d.Autorizacao switch
-        {
-            EstadoDaAutorizacaoPrevia.APedir => "Este atendimento precisa de autorização do convênio: confirme que há pedido médico e peça uma foto dele.",
-            EstadoDaAutorizacaoPrevia.Aguardando => "A autorização do convênio já foi pedida: avisamos quando sair.",
-            EstadoDaAutorizacaoPrevia.Negada => "O convênio negou a autorização: explique as saídas (particular, novo pedido médico ou remarcar).",
-            EstadoDaAutorizacaoPrevia.VenceAntesDoDia => "A autorização vence antes do dia: ela será pedida de novo.",
-            _ => null,
-        };
-        if (autorizacao is not null)
-        {
-            linhas.Add(autorizacao);
-        }
-
-        if (d.ACompletar.Count > 0)
-        {
-            linhas.Add($"Aproveite para completar a ficha: {Juntar(d.ACompletar)}.");
-        }
-
-        return linhas;
-    }
+    /// <summary>O que o estado quer dizer e o que (se algo) a secretária faz. Nunca manda ligar para confirmar.</summary>
+    public static string Explicacao(EstadoDaConfirmacao e) => e switch
+    {
+        EstadoDaConfirmacao.PediuCancelar => "O paciente pediu pelo WhatsApp para cancelar. O horário continua marcado até você cancelar (a vaga volta para a agenda) ou falar com ele e manter.",
+        EstadoDaConfirmacao.PediuRemarcar => "O paciente pediu pelo WhatsApp para remarcar. O horário continua marcado até você remarcar na agenda ou falar com ele e manter.",
+        EstadoDaConfirmacao.NaoSei => "Não deu para saber se a mensagem saiu (a Meta não respondeu a tempo). O sistema não manda de novo para o paciente não receber duas. Se a Meta contar depois, o estado muda sozinho.",
+        EstadoDaConfirmacao.NaoEnviada => "A Meta não entregou a mensagem (o motivo está abaixo). Confira o celular na ficha.",
+        EstadoDaConfirmacao.SemConsentimento => "O paciente não autorizou receber mensagens pelo WhatsApp. Pergunte quando ele vier ou ligar e marque na ficha: a partir daí ele recebe.",
+        EstadoDaConfirmacao.SemCelular => "Não há celular válido na ficha. Peça um celular com DDD quando ele vier ou ligar.",
+        EstadoDaConfirmacao.NaoSaiu => "A mensagem deste horário não saiu até as 20h do dia anterior e não sai mais. O horário continua marcado.",
+        EstadoDaConfirmacao.EnvioDesligado => "O envio pelo WhatsApp está desligado: nenhuma mensagem sai. O horário continua marcado; ninguém confirma sozinho.",
+        EstadoDaConfirmacao.SoEmArquivo => "Homologação: o pedido foi gravado num arquivo e nada chegou ao paciente.",
+        EstadoDaConfirmacao.SemResposta => "A mensagem saiu e o paciente ainda não respondeu. Sem resposta, o horário continua marcado.",
+        EstadoDaConfirmacao.Mantido => "O paciente pediu para remarcar ou cancelar; a recepção falou com ele e manteve o horário. Não é confirmação de presença.",
+        EstadoDaConfirmacao.VaiSair => "A mensagem sai no dia útil anterior, a partir da hora que a clínica escolheu.",
+        EstadoDaConfirmacao.Confirmado => "Presença confirmada.",
+        EstadoDaConfirmacao.Cancelado => "Horário cancelado.",
+        _ => "O dia do horário já chegou: fora da confirmação.",
+    };
 
     /// <summary>
-    /// O que falta na ficha para pedir na ligação: CPF, nascimento, um celular e a autorização para receber mensagens pelo
-    /// WhatsApp (é o que deixa a confirmação automática pronta para quando a clínica ligar o WhatsApp).
+    /// O que falta na ficha (CPF, nascimento, um celular e a autorização para receber mensagens pelo WhatsApp). Sem celular e sem
+    /// consentimento, o paciente não recebe a confirmação: a ligação recebida e a ficha pedem na mesma conversa.
     /// </summary>
     public static IReadOnlyList<string> ACompletar(bool temCpf, bool temNascimento, string? telefone, string? outroTelefone, bool consenteWhatsApp)
     {
@@ -264,29 +229,4 @@ public static class RegrasDaConfirmacao
 
         return faltam;
     }
-
-    public static string Rotulo(EstadoDaConfirmacao e) => e switch
-    {
-        EstadoDaConfirmacao.PediuRemarcar => "Pediu para remarcar",
-        EstadoDaConfirmacao.ALigar => "A ligar",
-        EstadoDaConfirmacao.LigarDeNovo => "Ligar de novo",
-        EstadoDaConfirmacao.Aguardando => "Tentar mais tarde",
-        EstadoDaConfirmacao.SemContato => "Sem contato",
-        EstadoDaConfirmacao.Confirmado => "Confirmado",
-        EstadoDaConfirmacao.Desmarcou => "Desmarcou",
-        _ => "Já passou",
-    };
-
-    public static string Tom(EstadoDaConfirmacao e) => e switch
-    {
-        EstadoDaConfirmacao.PediuRemarcar => "atencao",
-        EstadoDaConfirmacao.LigarDeNovo => "atencao",
-        EstadoDaConfirmacao.SemContato => "erro",
-        EstadoDaConfirmacao.Confirmado => "sucesso",
-        EstadoDaConfirmacao.Aguardando => "info",
-        _ => string.Empty,
-    };
-
-    private static string Juntar(IReadOnlyList<string> itens) =>
-        itens.Count == 1 ? itens[0] : string.Join(", ", itens.Take(itens.Count - 1)) + " e " + itens[^1];
 }

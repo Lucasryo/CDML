@@ -1,18 +1,13 @@
-/* ================= Pré-atendimento (Telas/Recepcao/PreAtendimento e AtenderLigacao): a central de confirmação, a autorização
-   prévia do convênio e a ligação recebida. Tudo de token (regra de 8); a cor só diz o estado, nunca sozinha. ================= */
+/* ================= Pré-atendimento (Telas/Recepcao/PreAtendimento e AtenderLigacao): as confirmações pelo WhatsApp, os pedidos
+   dos pacientes, a autorização prévia do convênio e a ligação recebida. Tudo de token (regra de 8); a cor só diz o estado. ======= */
 
 /* O progresso do dia ao lado do dia: a barra (Medidor) e o "32 de 40" escrito. */
 .confirmacao-progresso { display: flex; align-items: center; gap: var(--esp-8); min-width: var(--larg-200); }
 .confirmacao-progresso .medidor { flex: 1; }
 
-/* O roteiro da ligação: o que falar, numerado, com fio fino à esquerda (texto da clínica, não do paciente). */
-.roteiro { display: flex; flex-direction: column; gap: var(--esp-8); padding: var(--esp-8) var(--esp-16); border-left: var(--traco-2) solid var(--cor-acao);
+/* O pedido do paciente, no painel: o que ele tocou em destaque e o horário logo abaixo (a ação principal fica no pé). */
+.pedido-do-paciente { display: flex; flex-direction: column; gap: var(--esp-4); padding: var(--esp-8) var(--esp-16); border-left: var(--traco-2) solid var(--cor-atencao);
   background: var(--cor-superficie-2); border-radius: 0 var(--raio-8) var(--raio-8) 0; }
-.roteiro h3 { margin: 0; }
-.roteiro__lista { margin: 0; padding-left: var(--esp-16); display: flex; flex-direction: column; gap: var(--esp-4); font: var(--tipo-corpo); }
-
-/* Os outros resultados da ligação, em fila que quebra: um clique cada; o principal ("Confirmou") fica acima, cheio. */
-.resultados-da-ligacao { display: flex; flex-wrap: wrap; gap: var(--esp-8); }
 
 /* As ligações de hoje por motivo: o número em destaque, o motivo ao lado, em pílulas de fio. */
 .ligacoes-por-motivo { display: flex; flex-wrap: wrap; gap: var(--esp-8); }

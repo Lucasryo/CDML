@@ -9,8 +9,9 @@ namespace CDML.Testes.Telas;
 
 /// <summary>
 /// O pré-atendimento sobre a prévia (o motor de verdade sobre dados fictícios; hoje é quinta, 12/11/2026, 10h): o esqueleto da
-/// v6, a central de confirmação com o roteiro e o resultado em um clique, as autorizações com o erro junto do campo e a ligação
-/// recebida, que mora uma vez só (na moldura) e registra o motivo. A regra é do motor (PreAtendimentoNoBancoTests).
+/// v6, as confirmações pelo WhatsApp (sem fila de ligações: decisão do dono, 15/11/2026), os pedidos dos pacientes resolvidos de
+/// ponta a ponta (cancelar com a vaga, manter), o envio desligado dito na tela, as autorizações com o erro junto do campo e a
+/// ligação recebida, que mora uma vez só (na moldura). A regra é do motor (WhatsAppNoBancoTests, PreAtendimentoNoBancoTests).
 /// </summary>
 public class PreAtendimentoTelaTests : ContextoDasTelas
 {
@@ -23,34 +24,78 @@ public class PreAtendimentoTelaTests : ContextoDasTelas
         return t;
     }
 
+    private static string Rotulo(AngleSharp.Dom.IElement aba) => new string(aba.TextContent.TakeWhile(c => !char.IsDigit(c)).ToArray()).Trim();
+
     [Fact]
-    public void Central_de_confirmacao_tem_o_esqueleto_da_v6_a_fila_e_nenhum_valor()
+    public void Confirmacoes_tem_o_esqueleto_da_v6_o_estado_de_cada_horario_e_nenhuma_fila_de_ligacoes()
     {
         var t = Abrir();
         t.Find("h1").TextContent.Should().Be("Pré-atendimento");
         t.FindAll("[data-ajuda-da-tela]").Should().ContainSingle();
-        t.FindAll("[data-numero] .indicador__rotulo").Select(r => r.TextContent).Should().Equal("Confirmados", "A ligar agora", "Autorizações", "Ligações hoje");
-        t.FindAll(".segmentado--abas [role=tab]").Select(a => new string(a.TextContent.TakeWhile(char.IsLetter).ToArray())).Should().Equal("Confirmar", "Autorizações", "Ligações");
+        t.FindAll("[data-numero] .indicador__rotulo").Select(r => r.TextContent).Should().Equal("Confirmados", "Pedidos dos pacientes", "Não receberam", "Autorizações");
+        t.FindAll(".segmentado--abas [role=tab]").Select(Rotulo).Should().Equal("Confirmações", "Pedidos dos pacientes", "Autorizações", "Ligações");
         t.Find("[data-dia-confirmacao]").GetAttribute("data-dia-confirmacao").Should().Be("2026-11-13", "o próximo dia útil");
         t.FindAll("[data-progresso]").Should().ContainSingle();
+        var estados = t.FindAll("[data-estado-da-confirmacao]").Select(e => e.GetAttribute("data-estado-da-confirmacao")).ToList();
+        estados.Should().Contain(["PediuCancelar", "PediuRemarcar", "SemResposta", "NaoEnviada", "NaoSei", "SemConsentimento", "SemCelular", "Confirmado"]);
+        estados.IndexOf("PediuCancelar").Should().BeLessThan(estados.IndexOf("SemResposta"), "o que pede a secretária vem primeiro");
+        t.FindAll("[data-envio-desligado]").Should().BeEmpty("a prévia simula o envio ligado");
         t.Markup.Should().NotContain("R$", "a recepção não vê dinheiro");
+        t.Markup.Should().NotContainAny("Não atendeu", "Deixei recado", "Número errado", "Ligar de novo", "roteiro");
         t.FindAll(".botao--principal").Should().ContainSingle().Which.TextContent.Should().Contain("Atender ligação");
+
+        NaFila(t, () => t.FindAll("[data-estado-da-confirmacao=PediuCancelar]")[0].ParentElement!.Click());
+        Esperar(t, () => t.FindAll("[data-acao=abrir-pedido]").Count == 1);
+        t.Find("[data-explicacao]").TextContent.Should().Contain("continua marcado");
+        NaFila(t, () => t.Find("[data-acao=abrir-pedido]").Click());
+        Esperar(t, () => t.FindAll("[data-pedido-do-paciente]").Count == 1);
     }
 
     [Fact]
-    public void Um_clique_registra_o_resultado_e_a_fila_vai_para_o_proximo()
+    public void Pedido_de_cancelar_e_resolvido_de_ponta_a_ponta_com_confirmacao_e_a_vaga_aberta()
     {
-        var t = Abrir();
-        var primeiro = t.FindAll("tr[data-linha]")[0].TextContent;
-        NaFila(t, () => t.FindAll("tr[data-linha]")[0].Click());
-        Esperar(t, () => t.FindAll("[data-roteiro] li").Count >= 2);
-        t.Find("[data-roteiro] li").TextContent.Should().Contain("aqui é da recepção da clínica");
-        t.FindAll(".detalhe__pe .botao--principal").Should().ContainSingle().Which.TextContent.Should().Be("Confirmou");
+        var camada = RenderComponent<CamadaDeDialogos>();
+        var t = Abrir("pedidos");
+        var abertos = t.FindAll("tr[data-linha]").Count;
+        NaFila(t, () => t.FindAll("[data-pedido=PediuCancelar]")[0].ParentElement!.Click());
+        Esperar(t, () => t.FindAll("[data-acao=cancelar-horario]").Count == 1);
+        t.FindAll(".detalhe__pe .botao--principal").Should().ContainSingle().Which.TextContent.Should().Contain("Cancelar o horário");
+        t.FindAll("[data-acao=manter]").Should().ContainSingle();
 
-        NaFila(t, () => t.Find("[data-acao=confirmou]").Click());
+        NaFila(t, () => t.Find("[data-acao=cancelar-horario]").Click());
+        Esperar(t, () => Services.GetRequiredService<Dialogos>().Atual is not null);
+        Services.GetRequiredService<Dialogos>().Atual!.Texto.Should().Contain("O paciente pediu pelo WhatsApp.");
+        camada.WaitForElement("[data-sim]").Click();
+
         var notificacoes = Services.GetRequiredService<Notificacoes>();
-        Esperar(t, () => notificacoes.Itens.Any(n => n.Texto.Contains("Presença confirmada", StringComparison.Ordinal)));
-        Esperar(t, () => t.FindAll("tr[data-linha]").Count > 0 && t.FindAll("tr[data-linha]")[0].TextContent != primeiro);
+        Esperar(t, () => notificacoes.Itens.Any(n => n.Texto.Contains("Horário cancelado", StringComparison.Ordinal)));
+        Esperar(t, () => t.FindAll("tr[data-linha]").Count == abertos - 1);
+        Esperar(t, () => t.FindAll("[data-flutuante=vaga-aberta]").Count == 1);
+    }
+
+    [Fact]
+    public void Falei_com_o_paciente_mantem_e_o_pedido_sai_da_lista()
+    {
+        var t = Abrir("pedidos");
+        var abertos = t.FindAll("tr[data-linha]").Count;
+        NaFila(t, () => t.FindAll("[data-pedido=PediuRemarcar]")[0].ParentElement!.Click());
+        Esperar(t, () => t.FindAll("[data-acao=remarcar]").Count == 1);
+        t.Find("[data-acao=remarcar]").GetAttribute("href").Should().StartWith("recepcao/agenda?acao=remarcar&ag=").And.Contain("&dia=2026-11-13");
+        NaFila(t, () => t.Find("[data-acao=manter]").Click());
+        var notificacoes = Services.GetRequiredService<Notificacoes>();
+        Esperar(t, () => notificacoes.Itens.Any(n => n.Texto.Contains("continua marcado", StringComparison.Ordinal)));
+        Esperar(t, () => t.FindAll("tr[data-linha]").Count == abertos - 1);
+    }
+
+    [Fact]
+    public async Task Com_o_envio_desligado_a_tela_diz_isso_e_nada_finge_confirmacao()
+    {
+        (await Services.GetRequiredService<IWhatsAppNaTela>().SalvarAsync(false, new TimeOnly(10, 0), false)).Ok.Should().BeTrue();
+        var t = Abrir();
+        t.Find("[data-envio-desligado]").TextContent.Should().Contain("está desligado");
+        t.Find("[data-numero=nao-receberam]").TextContent.Should().Contain("desligado");
+        t.FindAll("[data-estado-da-confirmacao=VaiSair]").Should().BeEmpty("desligado, nada vai sair");
+        t.FindAll("[data-estado-da-confirmacao=EnvioDesligado]").Should().NotBeEmpty();
     }
 
     [Fact]

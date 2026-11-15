@@ -8,10 +8,12 @@ using Contraparte = CDML.Dominio.Cadastros.Contraparte;
 namespace CDML.Web.Previa;
 
 /// <summary>
-/// O WhatsApp na prévia: o MOTOR de verdade (ServicoDoWhatsApp) sobre os dados fictícios da recepção, com mensagens em todos
-/// os estados (lida e confirmada pelo paciente, entregue sem resposta, pediu para remarcar, não enviada, sem consentimento,
-/// texto livre de paciente e de número fora do cadastro). O envio da prévia NÃO fala com a Meta: devolve um id de mentira.
-/// Telefones fictícios com DDD 99 e números 9000x.
+/// O WhatsApp na prévia: o MOTOR de verdade (ServicoDoWhatsApp) sobre os dados fictícios da recepção, com a confirmação de
+/// amanhã em todos os estados (confirmou, entregue e lida sem resposta, pediu para remarcar, pediu para cancelar, pedido já
+/// mantido pela recepção, não enviada, "não sei", sem consentimento, sem celular) e as mensagens livres (de paciente e de número
+/// fora do cadastro). A prévia simula o envio LIGADO (a clínica ainda não cadastrou o número na Meta: na instalação real, nasce
+/// desligado); para ver a tela desligada, desligue em Integrações › WhatsApp. O envio da prévia NÃO fala com a Meta: devolve um
+/// id de mentira. Telefones fictícios com DDD 99 e números 9000x.
 /// </summary>
 public static class WhatsAppDaPrevia
 {
@@ -76,7 +78,7 @@ public static class WhatsAppDaPrevia
             mr.RegistrarResposta(RespostaDoPaciente.PediuRemarcar, hoje10.AddMinutes(31));
             d.Por(MensagemRecebidaDoWhatsApp.Registrar("wamid.PREVIA-r2", "5599900030003", TipoDaMensagemRecebida.Botao, ModelosDoWhatsApp.BotaoRemarcar,
                 hoje10.AddMinutes(31), mr, null, RespostaDoPaciente.PediuRemarcar,
-                "Pediu para remarcar: ligue e remarque na agenda. O horário continua marcado até a recepção mudar.", true));
+                "Pediu para remarcar. O horário continua marcado até a recepção remarcar ou manter.", true));
         }
 
         if (Mensagem(Quem("Irene"), amanha, hoje10) is { } mi)
@@ -103,6 +105,83 @@ public static class WhatsAppDaPrevia
             "Vou chegar uns 10 minutos atrasado.", ontem, null, Quem("José")?.Id, RespostaDoPaciente.Nenhuma,
             "Mensagem do paciente: leia e ligue de volta se precisar (o sistema não responde pelo WhatsApp).", true));
         resolvida.Resolver(autor, ontem.AddMinutes(12));
+    }
+
+    /// <summary>
+    /// Os pedidos e os outros estados da confirmação de amanhã, sobre a agenda já cheia (depois da agenda de verdade e do
+    /// pré-atendimento): pediu para cancelar, pediu para remarcar (o de Rui já existe), pedido mantido pela recepção, lida sem
+    /// resposta, "não sei" e sem celular. Quem recebe ganha consentimento e celular fictícios.
+    /// </summary>
+    public static void SemearPedidos(DadosEmMemoria d, DateOnly hoje, ICalendarioDeDiasUteis calendario, DateTimeOffset agora)
+    {
+        ArgumentNullException.ThrowIfNull(d);
+        ArgumentNullException.ThrowIfNull(calendario);
+        var amanha = calendario.ProximoDiaUtil(hoje.AddDays(1));
+        var hoje10 = new DateTimeOffset(hoje.ToDateTime(new TimeOnly(10, 1)), TimeSpan.FromHours(-3));
+        var joana = new Autor(null, "Joana Matos");
+        var comMensagem = d.Ler<MensagemDeWhatsApp>().Where(m => m.AgendamentoId != null).Select(m => m.AgendamentoId!.Value).ToHashSet();
+        var pacientes = d.Ler<Contraparte>().Where(c => c.Tipo == TipoDeContraparte.Paciente).ToDictionary(c => c.Id);
+        var livres = d.Ler<Agendamento>().Where(a => a.Data == amanha && a.Situacao == SituacaoDoAgendamento.Agendado && !a.SemHorario && !comMensagem.Contains(a.Id))
+            .GroupBy(a => a.PacienteId).Select(g => g.OrderBy(a => a.Inicio).First()).OrderBy(a => a.Inicio).ToList();
+        var n = 20;
+        Agendamento? Proximo()
+        {
+            if (livres.Count == 0) return null;
+            var a = livres[0];
+            livres.RemoveAt(0);
+            return a;
+        }
+
+        (Agendamento A, MensagemDeWhatsApp M)? ComMensagem()
+        {
+            if (Proximo() is not { } a) return null;
+            n++;
+            var c = pacientes[a.PacienteId];
+            c.DefinirContato(null, $"(99) 900{n:D2}-00{n:D2}", null);
+            c.DefinirConsentimento(ConsentimentoDeComunicacao.Registrar(false, true, false, "Ficha assinada na recepção", joana, agora.AddDays(-20)));
+            var m = d.Por(MensagemDeWhatsApp.Preparar(FinalidadeDaMensagem.ConfirmacaoDeHorario, RegraDaConfirmacaoPorWhatsApp.Chave(a.Id, a.Data, a.Inicio),
+                ModelosDoWhatsApp.Confirmacao.NomePadrao, TelefoneCelular.Normalizar(c.Telefone) ?? "5599900000000", a.Id, a.PacienteId, a.ProfissionalId, null,
+                a.Data, a.Inicio, Autor.Sistema, hoje10));
+            return (a, m);
+        }
+
+        void Pedido((Agendamento A, MensagemDeWhatsApp M)? x, RespostaDoPaciente resposta, string botao, int minutos, bool manter = false)
+        {
+            if (x is not { } p) return;
+            p.M.RegistrarAceite($"wamid.PREVIA-p{n}", hoje10);
+            p.M.AplicarStatus("read", hoje10.AddMinutes(minutos - 2), null, null);
+            p.M.RegistrarResposta(resposta, hoje10.AddMinutes(minutos));
+            var efeito = resposta == RespostaDoPaciente.PediuCancelar
+                ? "Pediu para cancelar. O horário continua marcado até a recepção cancelar ou manter."
+                : "Pediu para remarcar. O horário continua marcado até a recepção remarcar ou manter.";
+            var r = d.Por(MensagemRecebidaDoWhatsApp.Registrar($"wamid.PREVIA-pr{n}", TelefoneCelular.Normalizar(pacientes[p.A.PacienteId].Telefone) ?? "5599900000000",
+                TipoDaMensagemRecebida.Botao, botao, hoje10.AddMinutes(minutos), p.M, null, resposta, efeito, true));
+            if (manter) r.Fechar(DesfechoDoPedido.Mantido, joana, hoje10.AddMinutes(minutos + 40));
+        }
+
+        // Os pedidos: dois de cancelar (um para resolver na hora, outro para ver a agenda com o selo) e um de remarcar.
+        Pedido(ComMensagem(), RespostaDoPaciente.PediuCancelar, ModelosDoWhatsApp.BotaoCancelar, 22);
+        Pedido(ComMensagem(), RespostaDoPaciente.PediuRemarcar, ModelosDoWhatsApp.BotaoRemarcar, 48);
+        Pedido(ComMensagem(), RespostaDoPaciente.PediuCancelar, ModelosDoWhatsApp.BotaoCancelar, 63);
+        // Pediu para remarcar, a recepção falou com ele e manteve.
+        Pedido(ComMensagem(), RespostaDoPaciente.PediuRemarcar, ModelosDoWhatsApp.BotaoRemarcar, 15, manter: true);
+
+        // Lida sem resposta; "não sei" (a Meta não respondeu a tempo: nunca é reenviada).
+        if (ComMensagem() is { } lida)
+        {
+            lida.M.RegistrarAceite($"wamid.PREVIA-l{n}", hoje10);
+            lida.M.AplicarStatus("read", hoje10.AddMinutes(55), null, null);
+        }
+
+        if (ComMensagem() is { } naoSei) naoSei.M.RegistrarSemConfirmacao("A Meta não respondeu em 10 segundos.");
+
+        // Sem celular: consentiu, mas só tem telefone fixo.
+        if (Proximo() is { } fixo)
+        {
+            var c = pacientes[fixo.PacienteId];
+            c.DefinirContato(null, "(99) 3200-0099", null);
+            c.DefinirConsentimento(ConsentimentoDeComunicacao.Registrar(false, true, false, "Ficha assinada na recepção", joana, agora.AddDays(-20)));
+        }
     }
 
     /// <summary>O envio da prévia: nunca fala com a Meta. Diz que está ligado para a tela mostrar o estado de uso.</summary>

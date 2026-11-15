@@ -35,6 +35,24 @@ public abstract class BaseDaRecepcao(IDadosDoFinanceiro dados, IUsuarioAtual usu
         return await Dados.PrimeiroAsync(q.Where(p => p.Id == PreferenciasDaRecepcao.Unica), ct).ConfigureAwait(false) ?? PreferenciasDaRecepcao.Padrao();
     }
 
+    /// <summary>
+    /// Fecha, no MESMO salvamento do ato da agenda, os pedidos do paciente (remarcar, cancelar pelo WhatsApp) ainda abertos para
+    /// este horário: cancelar ou remarcar na agenda responde ao pedido, e o selo "Pediu para…" sai do horário. Quem chama salva.
+    /// </summary>
+    protected async Task FecharPedidosDoHorarioAsync(Agendamento a, DesfechoDoPedido desfecho, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(a);
+        var abertos = await Dados.ListarAsync(Dados.Consultar<MensagemRecebidaDoWhatsApp>()
+            .Where(r => r.AgendamentoId == a.Id && r.PedeAcao && r.ResolvidaEm == null
+                && (r.Interpretacao == RespostaDoPaciente.PediuRemarcar || r.Interpretacao == RespostaDoPaciente.PediuCancelar)), ct).ConfigureAwait(false);
+        foreach (var r in abertos)
+        {
+            r.Fechar(desfecho, Autor, Agora);
+            Auditar("whatsapp.pedido-fechado", nameof(Agendamento), a.Id,
+                $"Pedido do paciente pelo WhatsApp ({(r.Interpretacao == RespostaDoPaciente.PediuCancelar ? "cancelar" : "remarcar")}) fechado: {MensagemRecebidaDoWhatsApp.Rotulo(desfecho).ToLower(PtBr)}");
+        }
+    }
+
     protected Task<List<CarteirinhaComPaciente>> CarteirinhasAsync(IReadOnlyCollection<Guid> pacientes, CancellationToken ct) =>
         Dados.ListarAsync(Dados.Ler<CarteirinhaDoPaciente>().Where(c => pacientes.Contains(c.PacienteId))
             .Select(c => new CarteirinhaComPaciente(c.PacienteId, c.ConvenioId, c.Numero, c.Validade, c.Ativa)), ct);

@@ -17,7 +17,7 @@ namespace CDML.Web.Ligacoes;
 /// (<see cref="IContagensDoMenu"/>: autorizações e glosas que pedem ação; a régua de cobrança, onde houver), a meta de receita que
 /// falta (<see cref="IIndicadoresNaTela.MetasQueFaltamAsync"/>, pela RegraDoAvisoDeMeta, só para quem pode defini-la) e os lotes
 /// gerados aguardando entrega (a mesma leitura da aba Lotes, <see cref="ILotesNaTela"/>) e o que a recepção e o faturamento precisam
-/// resolver do atendimento (<see cref="IAgendaNaTela.AvisosAsync"/>: consultas do próximo dia útil sem confirmação, carteirinha vencida
+/// resolver do atendimento (<see cref="IAgendaNaTela.AvisosAsync"/>: horários do próximo dia útil sem confirmação, carteirinha vencida
 /// ou ausente de quem está agendado, e atendimento de convênio sem guia; cada número só vem para quem tem a permissão). Só traduz:
 /// nenhum número é calculado aqui. Como fala com os contratos das telas, vale igual no modo real e na prévia.
 /// Cada aviso só chega a quem pode abrir a tela dele (<see cref="PermissaoDasTelas"/>). Uma fonte que falha não apaga a
@@ -104,9 +104,9 @@ public sealed partial class AvisosSobreAsLeituras(IPainelFinanceiro painel, ICon
             {
                 var r = await agenda.AvisosAsync(ct);
                 if (r.AmanhaSemConfirmar > 0)
-                    itens.Add(new AvisoDaCentral($"recepcao:confirmar:{r.Amanha:yyyy-MM-dd}", "atencao",
+                    itens.Add(new AvisoDaCentral($"recepcao:confirmar:{r.Amanha:yyyy-MM-dd}", "info",
                         $"{r.AmanhaSemConfirmar} {(r.AmanhaSemConfirmar == 1 ? "horário" : "horários")} de {Formato.DataCurta(r.Amanha)} sem confirmação",
-                        "Ligue na ordem da central de confirmação", PortaDaConfirmacao, r.AmanhaSemConfirmar));
+                        "Veja quem não respondeu ao WhatsApp e quem não pôde receber", PortaDaConfirmacao, r.AmanhaSemConfirmar));
                 if (r.CarteirinhasComProblema > 0)
                     itens.Add(new AvisoDaCentral("recepcao:carteirinhas", "atencao",
                         $"{r.CarteirinhasComProblema} {(r.CarteirinhasComProblema == 1 ? "paciente agendado" : "pacientes agendados")} com carteirinha vencida ou ausente",
@@ -121,7 +121,7 @@ public sealed partial class AvisosSobreAsLeituras(IPainelFinanceiro painel, ICon
 #pragma warning restore CA1031
         }
 
-        // WhatsApp: o que os pacientes responderam e pede a recepção ("Preciso remarcar", texto livre, horário que mudou).
+        // WhatsApp: o que os pacientes pediram e espera a secretária ("Preciso remarcar", "Preciso cancelar", texto livre, horário que mudou).
         if (whatsApp is not null && usuario.Pode(PermissoesDaRecepcao.Ver))
         {
             try
@@ -129,8 +129,8 @@ public sealed partial class AvisosSobreAsLeituras(IPainelFinanceiro painel, ICon
                 var q = await whatsApp.PendentesAsync(ct);
                 if (q > 0)
                     itens.Add(new AvisoDaCentral("recepcao:whatsapp", "atencao",
-                        $"{q} {(q == 1 ? "resposta de paciente pelo WhatsApp pede leitura" : "respostas de pacientes pelo WhatsApp pedem leitura")}",
-                        "Pedido para remarcar ou mensagem escrita · o sistema não remarca sozinho", PortaDoWhatsApp, q));
+                        $"{q} {(q == 1 ? "pedido de paciente pelo WhatsApp espera a recepção" : "pedidos de pacientes pelo WhatsApp esperam a recepção")}",
+                        "Remarcar, cancelar ou mensagem escrita · o horário só muda quando a recepção agir", PortaDoWhatsApp, q));
             }
 #pragma warning disable CA1031 // idem
             catch (Exception ex) { FonteFalhou(log, ex, "o WhatsApp"); incompleto = true; }
@@ -262,8 +262,8 @@ public sealed partial class AvisosSobreAsLeituras(IPainelFinanceiro painel, ICon
     /// <summary>A visão "Pedem ação" da agenda: as carteirinhas a pedir.</summary>
     public const string PortaDaRecepcao = "recepcao/agenda?visao=acao";
 
-    /// <summary>A central de confirmação (Pré-atendimento › Confirmar): os horários do próximo dia útil na ordem de ligar.</summary>
-    public const string PortaDaConfirmacao = "recepcao/pre-atendimento";
+    /// <summary>Pré-atendimento › Confirmações: como está a confirmação pelo WhatsApp de cada horário do próximo dia útil.</summary>
+    public const string PortaDaConfirmacao = "recepcao/pre-atendimento?aba=confirmacoes";
 
     /// <summary>As autorizações do convênio que pedem ação (Pré-atendimento › Autorizações).</summary>
     public const string PortaDasAutorizacoes = "recepcao/pre-atendimento?aba=autorizacoes";
@@ -271,8 +271,8 @@ public sealed partial class AvisosSobreAsLeituras(IPainelFinanceiro painel, ICon
     /// <summary>A recepção do dia, com a mesa da secretária (profissionais e imprevistos).</summary>
     public const string PortaDaMesa = "recepcao";
 
-    /// <summary>As respostas dos pacientes pelo WhatsApp que pedem a recepção.</summary>
-    public const string PortaDoWhatsApp = "recepcao/whatsapp";
+    /// <summary>Pré-atendimento › Pedidos dos pacientes: o que os pacientes pediram pelo WhatsApp e espera a recepção.</summary>
+    public const string PortaDoWhatsApp = "recepcao/pre-atendimento?aba=pedidos";
 
     /// <summary>O Caixa do dia, onde o financeiro confere o balcão da recepção.</summary>
     public const string PortaDoBalcao = "caixa";

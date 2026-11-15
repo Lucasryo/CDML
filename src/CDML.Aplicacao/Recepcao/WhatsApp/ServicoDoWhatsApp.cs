@@ -122,17 +122,25 @@ public sealed class ServicoDoWhatsApp(IDadosDoFinanceiro dados, IUsuarioAtual us
         var horarios = (await Dados.ListarAsync(
             from a in Dados.Ler<Agendamento>().Where(a => agendamentos.Contains(a.Id))
             join p in Dados.Ler<ProfissionalDaClinica>() on a.ProfissionalId equals p.Id
-            select new { a.Id, a.Data, a.Inicio, Profissional = p.Nome }, ct).ConfigureAwait(false))
-            .ToDictionary(x => x.Id, x => (Horario: $"{x.Data.ToString("ddd dd/MM", PtBr)} às {x.Inicio:HH\\:mm}", x.Profissional));
+            select new { a.Id, a.Data, a.Inicio, a.Situacao, Profissional = p.Nome }, ct).ConfigureAwait(false))
+            .ToDictionary(x => x.Id);
+        var respondidas = linhas.Where(l => l.MensagemId != null).Select(l => l.MensagemId!.Value).Distinct().ToList();
+        var levaram = respondidas.Count == 0 ? [] : (await Dados.ListarAsync(Dados.Ler<MensagemDeWhatsApp>().Where(m => respondidas.Contains(m.Id))
+            .Select(m => new { m.Id, m.DataDoHorario, m.HoraDoHorario }), ct).ConfigureAwait(false)).ToDictionary(m => m.Id);
 
         return linhas
-            .OrderByDescending(l => l.Pendente).ThenByDescending(l => l.RecebidaEm)
-            .Select(l => new MensagemDoPacienteNaTela(l.Id, l.RecebidaEm, l.PacienteId,
-                l.PacienteId is { } p && nomes.TryGetValue(p, out var nome) ? nome : "Número não cadastrado",
-                TelefoneCelular.Mascarar(l.Telefone), l.AgendamentoId,
-                l.AgendamentoId is { } ag && horarios.TryGetValue(ag, out var h) ? h.Horario : null,
-                l.AgendamentoId is { } ag2 && horarios.TryGetValue(ag2, out var h2) ? h2.Profissional : null, l.Tipo, l.Interpretacao,
-                l.Texto, l.Efeito, l.PedeAcao, l.ResolvidaEm, l.ResolvidaPorNome))
+            .OrderByDescending(l => l.Pendente).ThenByDescending(l => l.Pendente && l.EhPedidoDoHorario).ThenByDescending(l => l.RecebidaEm)
+            .Select(l =>
+            {
+                var h = l.AgendamentoId is { } ag && horarios.TryGetValue(ag, out var x) ? x : null;
+                var levou = l.MensagemId is { } mid && levaram.TryGetValue(mid, out var y) ? y : null;
+                return new MensagemDoPacienteNaTela(l.Id, l.RecebidaEm, l.PacienteId,
+                    l.PacienteId is { } p && nomes.TryGetValue(p, out var nome) ? nome : "Número não cadastrado",
+                    TelefoneCelular.Mascarar(l.Telefone), l.AgendamentoId,
+                    h is null ? null : $"{h.Data.ToString("ddd dd/MM", PtBr)} às {h.Inicio:HH\\:mm}", h?.Profissional, l.Tipo, l.Interpretacao,
+                    l.Texto, l.Efeito, l.PedeAcao, l.ResolvidaEm, l.ResolvidaPorNome, l.Desfecho, l.EhPedidoDoHorario, h?.Data, h?.Situacao,
+                    h is not null && levou is not null && (levou.DataDoHorario != h.Data || levou.HoraDoHorario != h.Inicio));
+            })
             .ToList();
     }
 
@@ -147,55 +155,128 @@ public sealed class ServicoDoWhatsApp(IDadosDoFinanceiro dados, IUsuarioAtual us
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
         }, ct);
 
+    public Task<Resultado<PedidoResolvido>> ResolverPedidoAsync(Guid mensagemRecebidaId, DesfechoDoPedido desfecho, CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDaRecepcao.Agendar, async () =>
+        {
+            var r = await ObterAsync(Dados.Consultar<MensagemRecebidaDoWhatsApp>().Where(x => x.Id == mensagemRecebidaId),
+                "Pedido não encontrado: recarregue a tela.", null, ct).ConfigureAwait(false);
+            if (!r.Pendente)
+            {
+                throw new RegraVioladaException(r.ResolvidaPorNome is { } por ? $"Já resolvido por {por}." : "Este pedido não está aberto.", "resolver");
+            }
+
+            if (!r.EhPedidoDoHorario)
+            {
+                throw new RegraVioladaException("Esta mensagem não é um pedido de remarcar ou cancelar: marque como lida.", "resolver");
+            }
+
+            var a = await ObterAsync(Dados.Consultar<Agendamento>().Where(x => x.Id == r.AgendamentoId), "O horário do pedido não foi encontrado: recarregue a tela.", null, ct)
+                .ConfigureAwait(false);
+            var quando = $"{a.Data:dd/MM/yyyy} às {a.Inicio:HH\\:mm}";
+            VagaPedida? vaga = null;
+            switch (desfecho)
+            {
+                case DesfechoDoPedido.HorarioCancelado when a.Aberto:
+                    a.Cancelar(MotivoDoCancelamentoPeloPaciente, Autor, Agora);
+                    Auditar("agenda.cancelado", nameof(Agendamento), a.Id, $"Horário de {quando} cancelado a pedido do paciente pelo WhatsApp", a.MotivoDoCancelamento);
+                    vaga = new VagaPedida(a.ProfissionalId, a.Data, a.Inicio);
+                    break;
+                case DesfechoDoPedido.HorarioCancelado when a.Situacao != SituacaoDoAgendamento.Cancelado:
+                    throw new RegraVioladaException($"O horário está \"{Agendamento.Rotulo(a.Situacao).ToLower(PtBr)}\": não se cancela mais. Mantenha e fale com o paciente.", "resolver");
+                case DesfechoDoPedido.HorarioRemarcado:
+                    var levou = r.MensagemId is { } mid
+                        ? await Dados.PrimeiroAsync(Dados.Ler<MensagemDeWhatsApp>().Where(m => m.Id == mid).Select(m => new { m.DataDoHorario, m.HoraDoHorario }), ct)
+                            .ConfigureAwait(false)
+                        : null;
+                    if (levou is null || (levou.DataDoHorario == a.Data && levou.HoraDoHorario == a.Inicio))
+                    {
+                        throw new RegraVioladaException("Remarque na agenda: o pedido fecha sozinho quando o horário novo for gravado.", "resolver");
+                    }
+
+                    break;
+                case DesfechoDoPedido.Mantido or DesfechoDoPedido.HorarioCancelado:
+                    break;
+                default:
+                    throw new RegraVioladaException("Escolha: cancelar o horário, remarcar ou manter.", "resolver");
+            }
+
+            r.Fechar(desfecho, Autor, Agora);
+            Auditar("whatsapp.pedido-fechado", nameof(Agendamento), a.Id,
+                $"Pedido do paciente pelo WhatsApp ({(r.Interpretacao == RespostaDoPaciente.PediuCancelar ? "cancelar" : "remarcar")}) do horário de {quando} fechado: "
+                + MensagemRecebidaDoWhatsApp.Rotulo(desfecho).ToLower(PtBr));
+            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+            return new PedidoResolvido(desfecho, vaga);
+        }, ct);
+
+    public async Task<IReadOnlyDictionary<Guid, PedidoAbertoDoHorario>> PedidosAbertosAsync(IReadOnlyCollection<Guid> agendamentos, CancellationToken ct = default)
+    {
+        if (!Usuario.Pode(PermissoesDaRecepcao.Ver) && !Usuario.Pode(PermissoesDaRecepcao.VerPropriaAgenda))
+        {
+            throw new UnauthorizedAccessException(FraseSemPermissao(PermissoesDaRecepcao.Ver));
+        }
+
+        ArgumentNullException.ThrowIfNull(agendamentos);
+        return agendamentos.Count == 0 ? new Dictionary<Guid, PedidoAbertoDoHorario>() : await PedidosAsync(agendamentos.Distinct().ToList(), ct).ConfigureAwait(false);
+    }
+
+    /// <summary>O pedido aberto mais recente de cada horário (remarcar ou cancelar pelo WhatsApp).</summary>
+    private async Task<Dictionary<Guid, PedidoAbertoDoHorario>> PedidosAsync(List<Guid> agendamentos, CancellationToken ct)
+    {
+        if (agendamentos.Count == 0)
+        {
+            return [];
+        }
+
+        var abertos = await Dados.ListarAsync(Dados.Ler<MensagemRecebidaDoWhatsApp>()
+            .Where(r => r.AgendamentoId != null && agendamentos.Contains(r.AgendamentoId.Value) && r.PedeAcao && r.ResolvidaEm == null
+                && (r.Interpretacao == RespostaDoPaciente.PediuRemarcar || r.Interpretacao == RespostaDoPaciente.PediuCancelar))
+            .Select(r => new { r.Id, AgendamentoId = r.AgendamentoId!.Value, r.Interpretacao, r.RecebidaEm }), ct).ConfigureAwait(false);
+        return abertos.GroupBy(r => r.AgendamentoId)
+            .ToDictionary(g => g.Key, g => g.OrderByDescending(r => r.RecebidaEm).Select(r => new PedidoAbertoDoHorario(r.Id, r.Interpretacao)).First());
+    }
+
+    /// <summary>O motivo que o cancelamento pelo pedido leva (a tela mostra antes de confirmar).</summary>
+    public const string MotivoDoCancelamentoPeloPaciente = "O paciente pediu pelo WhatsApp.";
+
     public async Task<ConfirmacoesDoDia> ConfirmacoesAsync(DateOnly data, CancellationToken ct = default)
     {
         ExigirLeitura(PermissoesDaRecepcao.Ver);
         var config = await ConfiguracaoAsync(paraAlterar: false, ct).ConfigureAwait(false);
         var linhas = await Dados.ListarAsync(
-            from a in Dados.Ler<Agendamento>().Where(a => a.Data == data && a.Situacao != SituacaoDoAgendamento.Cancelado)
+            from a in Dados.Ler<Agendamento>().Where(a => a.Data == data && !a.SemHorario)
             join c in Dados.Ler<Contraparte>() on a.PacienteId equals c.Id
             join f in Dados.Ler<Paciente>() on a.PacienteId equals f.Id into fichas
             from f in fichas.DefaultIfEmpty()
             join p in Dados.Ler<ProfissionalDaClinica>() on a.ProfissionalId equals p.Id
-            select new { a.Id, a.PacienteId, a.Data, a.Inicio, a.Situacao, c.Nome, NomeSocial = f == null ? null : f.NomeSocial, c.Telefone,
+            select new { a.Id, a.PacienteId, a.Data, a.Inicio, a.Situacao, a.ConfirmadoPorNome, c.Nome, NomeSocial = f == null ? null : f.NomeSocial, c.Telefone,
                 ConsenteWhatsApp = c.Consentimento.WhatsApp, Profissional = p.Nome }, ct).ConfigureAwait(false);
         var ids = linhas.Select(l => l.Id).ToList();
         var mensagens = await UltimasConfirmacoesAsync(ids, ct).ConfigureAwait(false);
+        var pedidos = await PedidosAsync(ids, ct).ConfigureAwait(false);
+        var ligado = config.ConfirmacaoLigada && envio.Modo != ModoDoEnvioDeWhatsApp.Desligado;
 
-        // Quando sai a confirmação deste dia: no dia útil anterior, a partir da hora escolhida.
+        // Quando sai a confirmação deste dia: no dia útil anterior, a partir da hora escolhida e antes da hora limite.
         var diaDoEnvio = DiaUtilAnterior(data);
-        var itens = linhas.OrderBy(l => l.Inicio).ThenBy(l => l.Profissional, StringComparer.Create(PtBr, true)).Select(l =>
+        var aindaVaiSair = AgoraNaClinica < diaDoEnvio.ToDateTime(RegraDaConfirmacaoPorWhatsApp.HoraLimite);
+        var itens = linhas.Select(l =>
         {
             var m = mensagens.GetValueOrDefault(l.Id);
-            var chaveAtual = RegraDaConfirmacaoPorWhatsApp.Chave(l.Id, l.Data, l.Inicio);
-            if (m is not null && m.ChaveDeIdempotencia != chaveAtual)
+            if (m is not null && m.ChaveDeIdempotencia != RegraDaConfirmacaoPorWhatsApp.Chave(l.Id, l.Data, l.Inicio))
             {
                 m = null; // a mensagem era do horário antigo (remarcado)
             }
 
-            var motivo = RegraDaConfirmacaoPorWhatsApp.QuemRecebe(l.Situacao, l.ConsenteWhatsApp, l.Telefone);
-            string? semEnvio = null, previsto = null;
-            if (m is null)
-            {
-                if (motivo is MotivoSemWhatsApp.SemConsentimento or MotivoSemWhatsApp.SemCelular)
-                {
-                    semEnvio = RegraDaConfirmacaoPorWhatsApp.Rotulo(motivo);
-                }
-                else if (motivo == MotivoSemWhatsApp.Nenhum)
-                {
-                    var limite = diaDoEnvio.ToDateTime(RegraDaConfirmacaoPorWhatsApp.HoraLimite);
-                    previsto = !config.ConfirmacaoLigada
-                        ? null
-                        : AgoraNaClinica < limite
-                            ? $"{diaDoEnvio.ToString("ddd dd/MM", PtBr)}, a partir das {config.HoraDaConfirmacao:HH\\:mm}"
-                            : null;
-                    semEnvio = previsto is null ? config.ConfirmacaoLigada ? "Não saiu a tempo: confirme por telefone" : "Confirmação automática desligada" : null;
-                }
-            }
-
+            var pedido = pedidos.GetValueOrDefault(l.Id);
+            var estado = RegrasDaConfirmacao.Estado(new HorarioNaConfirmacao(l.Situacao, m?.Situacao, pedido?.Pedido ?? RespostaDoPaciente.Nenhuma,
+                RegraDaConfirmacaoPorWhatsApp.QuemRecebe(SituacaoDoAgendamento.Agendado, l.ConsenteWhatsApp, l.Telefone), ligado, aindaVaiSair,
+                m?.Resposta ?? RespostaDoPaciente.Nenhuma));
+            var previsto = estado == EstadoDaConfirmacao.VaiSair ? $"{diaDoEnvio.ToString("ddd dd/MM", PtBr)}, a partir das {config.HoraDaConfirmacao:HH\\:mm}" : null;
             return new ConfirmacaoDoHorario(l.Id, l.PacienteId, Paciente.NomeParaChamar(l.Nome, l.NomeSocial), l.Profissional, l.Data, l.Inicio, l.Situacao,
-                m?.Situacao, m?.Resposta ?? RespostaDoPaciente.Nenhuma, m?.Motivo, semEnvio, previsto, m?.EnviadaEm);
-        }).ToList();
+                m?.Situacao, m?.Resposta ?? RespostaDoPaciente.Nenhuma, m?.Motivo, previsto, m?.EnviadaEm, estado, pedido?.PedidoId,
+                l.Situacao == SituacaoDoAgendamento.Confirmado ? l.ConfirmadoPorNome : null);
+        })
+            .OrderBy(i => RegrasDaConfirmacao.Grupo(i.Estado)).ThenBy(i => i.Estado).ThenBy(i => i.Inicio).ThenBy(i => i.Profissional, StringComparer.Create(PtBr, true))
+            .ToList();
         return new ConfirmacoesDoDia(data, config.ConfirmacaoLigada, envio.Modo, itens);
     }
 
@@ -216,6 +297,7 @@ public sealed class ServicoDoWhatsApp(IDadosDoFinanceiro dados, IUsuarioAtual us
         var mensagens = await UltimasConfirmacoesAsync(ids, ct).ConfigureAwait(false);
         var horarios = (await Dados.ListarAsync(Dados.Ler<Agendamento>().Where(a => ids.Contains(a.Id)).Select(a => new { a.Id, a.Data, a.Inicio }), ct)
             .ConfigureAwait(false)).ToDictionary(a => a.Id);
+        var pedidos = await PedidosAsync(ids, ct).ConfigureAwait(false);
         var selos = new Dictionary<Guid, SeloDoWhatsApp>();
         foreach (var (id, m) in mensagens)
         {
@@ -223,6 +305,14 @@ public sealed class ServicoDoWhatsApp(IDadosDoFinanceiro dados, IUsuarioAtual us
             {
                 selos[id] = Selo(m);
             }
+        }
+
+        // O pedido aberto manda no selo até a secretária agir (mesmo vindo de mensagem de um horário que já mudou).
+        foreach (var (id, p) in pedidos)
+        {
+            selos[id] = p.Pedido == RespostaDoPaciente.PediuCancelar
+                ? new SeloDoWhatsApp("Pediu para cancelar", "atencao", "Pelo WhatsApp: cancele o horário ou fale com o paciente", p.PedidoId)
+                : new SeloDoWhatsApp("Pediu para remarcar", "atencao", "Pelo WhatsApp: remarque ou fale com o paciente", p.PedidoId);
         }
 
         return selos;
@@ -305,19 +395,26 @@ public sealed class ServicoDoWhatsApp(IDadosDoFinanceiro dados, IUsuarioAtual us
         return m.Resposta switch
         {
             RespostaDoPaciente.Confirmou => new("Confirmado pelo WhatsApp", "sucesso", m.RespondidaEm is { } em ? $"O paciente tocou em \"Confirmo\" ({em:dd/MM HH\\:mm})" : null),
-            RespostaDoPaciente.PediuRemarcar => new("Pediu para remarcar", "atencao", "O paciente tocou em \"Preciso remarcar\": ligue e remarque"),
-            _ => m.Situacao switch
+            // O pedido aberto vira selo em SelosAsync; aqui, o pedido que a secretária já resolveu (mantido): diz o que houve.
+            RespostaDoPaciente.PediuRemarcar or RespostaDoPaciente.PediuCancelar => DaSituacao(m) with
             {
-                SituacaoDaMensagem.Preparada => new("WhatsApp enviando", "info", null),
-                SituacaoDaMensagem.Enviada => new("WhatsApp enviado", string.Empty, "A Meta aceitou; ainda não chegou ao celular"),
-                SituacaoDaMensagem.Entregue => new("WhatsApp entregue", string.Empty, "Chegou ao celular; sem resposta ainda"),
-                SituacaoDaMensagem.Lida => new("WhatsApp lido", "info", "Lido; sem resposta ainda"),
-                SituacaoDaMensagem.Falhou => new("WhatsApp não enviado", "erro", m.Motivo),
-                SituacaoDaMensagem.SemConfirmacao => new("WhatsApp sem confirmação", "atencao", "Pode ter saído; o sistema não reenvia. Confirme por telefone"),
-                _ => new("WhatsApp só em arquivo", string.Empty, "Homologação: nada foi enviado ao paciente"),
+                Tom = string.Empty,
+                Apoio = m.Resposta == RespostaDoPaciente.PediuCancelar ? "Pediu para cancelar; a recepção já resolveu" : "Pediu para remarcar; a recepção já resolveu",
             },
+            _ => DaSituacao(m),
         };
     }
+
+    private static SeloDoWhatsApp DaSituacao(MensagemDeWhatsApp m) => m.Situacao switch
+    {
+        SituacaoDaMensagem.Preparada => new("WhatsApp enviando", "info", null),
+        SituacaoDaMensagem.Enviada => new("WhatsApp enviado", string.Empty, "A Meta aceitou; ainda não chegou ao celular"),
+        SituacaoDaMensagem.Entregue => new("WhatsApp entregue", string.Empty, "Chegou ao celular; sem resposta ainda"),
+        SituacaoDaMensagem.Lida => new("WhatsApp lido", "info", "Lido; sem resposta ainda"),
+        SituacaoDaMensagem.Falhou => new("WhatsApp não enviado", "erro", m.Motivo),
+        SituacaoDaMensagem.SemConfirmacao => new("WhatsApp sem confirmação", "atencao", "Pode ter saído; o sistema não reenvia sozinho"),
+        _ => new("WhatsApp só em arquivo", string.Empty, "Homologação: nada foi enviado ao paciente"),
+    };
 
     private DateOnly DiaUtilAnterior(DateOnly data)
     {

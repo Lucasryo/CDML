@@ -351,7 +351,7 @@ public interface IConsultasDaRecepcao
 
     /// <summary>
     /// Recepcao.Ver. Os horários dos próximos dias que pedem a carteirinha (de convênio, com a carteirinha vencida ou ausente na
-    /// data). Os horários a confirmar estão na central de confirmação (<see cref="IConsultasDoPreAtendimento.FilaDeConfirmacaoAsync"/>).
+    /// data). As confirmações estão em Pré-atendimento › Confirmações (<see cref="WhatsApp.IServicoDoWhatsApp.ConfirmacoesAsync"/>).
     /// </summary>
     Task<IReadOnlyList<AgendamentoNaTela>> PedemAcaoAsync(CancellationToken ct = default);
 }

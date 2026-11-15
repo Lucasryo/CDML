@@ -160,6 +160,7 @@ public sealed partial class ServicoDaAgenda(IDadosDoFinanceiro dados, IUsuarioAt
             await ConferirAsync(pedido, agenda, ct).ConfigureAwait(false);
             a.Remarcar(data, inicio, a.DuracaoEmMinutos, encaixe);
             Auditar("agenda.remarcado", nameof(Agendamento), a.Id, $"Remarcado de {antes} para {data:dd/MM/yyyy} às {inicio:HH\\:mm}{(encaixe ? " (encaixe)" : string.Empty)}");
+            await FecharPedidosDoHorarioAsync(a, DesfechoDoPedido.HorarioRemarcado, ct).ConfigureAwait(false);
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
             return new AgendamentoMarcado(a.Id, await AvisosAsync(a, ct).ConfigureAwait(false));
         }, ct);
@@ -179,6 +180,7 @@ public sealed partial class ServicoDaAgenda(IDadosDoFinanceiro dados, IUsuarioAt
             var a = await AgendamentoAsync(agendamentoId, ct).ConfigureAwait(false);
             a.Cancelar(motivo ?? string.Empty, Autor, Agora);
             Auditar("agenda.cancelado", nameof(Agendamento), a.Id, $"Horário de {a.Data:dd/MM/yyyy} às {a.Inicio:HH\\:mm} cancelado", a.MotivoDoCancelamento);
+            await FecharPedidosDoHorarioAsync(a, DesfechoDoPedido.HorarioCancelado, ct).ConfigureAwait(false);
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
         }, ct);
 

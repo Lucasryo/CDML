@@ -12,8 +12,7 @@ using Microsoft.EntityFrameworkCore;
 namespace CDML.Testes.Recepcao;
 
 /// <summary>
-/// O pré-atendimento sobre o motor e um PostgreSQL de verdade (dados fictícios): a central de confirmação (tentativas, confirmar,
-/// desmarcar com a vaga que volta, a ordem e o progresso), a autorização prévia (a regra do cadastro do convênio, o pedido, a
+/// O pré-atendimento sobre o motor e um PostgreSQL de verdade (dados fictícios): a autorização prévia (a regra do cadastro do convênio, o pedido, a
 /// resposta e a senha que chega na guia no mesmo salvamento do atendido) e a ligação recebida. Hoje é quinta, 12/11/2026, 10h.
 /// </summary>
 public class PreAtendimentoNoBancoTests
@@ -62,48 +61,6 @@ public class PreAtendimentoNoBancoTests
             codigo is null ? TipoDeAgendamento.Consulta : TipoDeAgendamento.Exame, convenio, CodigoDoProcedimento: codigo));
         r.Sucesso.Should().BeTrue(r.Mensagem);
         return r.Valor!.AgendamentoId;
-    }
-
-    [FatoComBanco]
-    public async Task Central_de_confirmacao_registra_cada_tentativa_confirma_e_desmarca_com_a_vaga_e_a_trilha()
-    {
-        var c = await CenarioAsync();
-        await using var a = c.A;
-        var cedo = await MarcarAsync(c, c.Paciente, Amanha, 8);
-        var tarde = await MarcarAsync(c, c.Outro, Amanha, 11);
-        var consultas = a.Servico<IConsultasDoPreAtendimento>();
-        var servico = a.Servico<IServicoDoPreAtendimento>();
-
-        var fila = await consultas.FilaDeConfirmacaoAsync(Amanha);
-        (fila.Confirmados, fila.Total).Should().Be((0, 2));
-        fila.Itens.Select(i => i.Agendamento.AgendamentoId).Should().Equal(cedo, tarde);
-        fila.Itens.Should().OnlyContain(i => i.Estado == EstadoDaConfirmacao.ALigar && i.PrimeiraVez && i.Roteiro.Count >= 2);
-        fila.Itens[0].ACompletar.Should().Contain("CPF").And.Contain("se aceita receber a confirmação pelo WhatsApp");
-
-        (await servico.RegistrarTentativaAsync(cedo, ResultadoDaConfirmacao.NaoAtendeu, null)).Sucesso.Should().BeTrue();
-        var depois = await consultas.FilaDeConfirmacaoAsync(Amanha);
-        depois.Itens.Select(i => (i.Agendamento.AgendamentoId, i.Estado)).Should()
-            .Equal((tarde, EstadoDaConfirmacao.ALigar), (cedo, EstadoDaConfirmacao.Aguardando));
-        depois.Itens[1].ProximaTentativa.Should().Be(a.Relogio.Agora + RegrasDaConfirmacao.IntervaloEntreTentativas);
-
-        var confirmou = await servico.RegistrarTentativaAsync(tarde, ResultadoDaConfirmacao.Confirmou, "Falou com a filha");
-        confirmou.Sucesso.Should().BeTrue(confirmou.Mensagem);
-        confirmou.Valor!.VagaAberta.Should().BeNull();
-        var desmarcou = await servico.RegistrarTentativaAsync(cedo, ResultadoDaConfirmacao.Desmarcou, null);
-        desmarcou.Sucesso.Should().BeTrue(desmarcou.Mensagem);
-        desmarcou.Valor!.VagaAberta.Should().Be(new VagaPedida(c.Profissional, Amanha, new TimeOnly(8, 0)));
-
-        var banco = a.Banco();
-        var ags = await banco.Set<Agendamento>().ToDictionaryAsync(x => x.Id);
-        (ags[tarde].Situacao, ags[tarde].ConfirmadoPorNome).Should().Be((SituacaoDoAgendamento.Confirmado, "Joana Recepção"));
-        (ags[cedo].Situacao, ags[cedo].MotivoDoCancelamento).Should().Be((SituacaoDoAgendamento.Cancelado, "O paciente desmarcou na ligação de confirmação."));
-        (await banco.Set<ContatoDoAgendamento>().CountAsync()).Should().Be(3, "cada tentativa é um contato do horário, o mesmo que a agenda mostra");
-        (await banco.Set<RegistroDeAuditoria>().CountAsync(r => r.Acao == "confirmacao.tentativa")).Should().Be(3);
-        (await banco.Set<RegistroDeAuditoria>().CountAsync(r => r.Acao == "agenda.cancelado")).Should().Be(1);
-
-        var fim = await consultas.FilaDeConfirmacaoAsync(Amanha);
-        (fim.Confirmados, fim.Total).Should().Be((1, 1), "o desmarcado sai da conta");
-        (await servico.RegistrarTentativaAsync(cedo, ResultadoDaConfirmacao.Confirmou, null)).Campo.Should().Be("situacao", "horário desmarcado não recebe outra tentativa");
     }
 
     [FatoComBanco]
@@ -166,8 +123,8 @@ public class PreAtendimentoNoBancoTests
         (await servico.RegistrarAutorizadaAsync(exame, new DadosDaAutorizacaoPrevia("S-900", Hoje, null))).Sucesso.Should().BeTrue();
         (await consultas.AutorizacoesAsync()).Itens.Single().Senha.Should().Be("S-900", "quem fatura vê a senha");
         (await a.Banco().Set<AutorizacaoDoAgendamento>().SingleAsync()).Pedidos.Should().Be(2);
-        var semVer = () => consultas.FilaDeConfirmacaoAsync(Amanha);
-        await semVer.Should().ThrowAsync<UnauthorizedAccessException>("o financeiro não vê a central de confirmação");
+        var semVer = () => consultas.LigacoesDoDiaAsync(Hoje);
+        await semVer.Should().ThrowAsync<UnauthorizedAccessException>("o financeiro não vê as ligações da recepção");
         (await servico.RegistrarLigacaoAsync(new DadosDaLigacao(null, MotivoDaLigacao.Informacao, null, null))).Sucesso.Should().BeFalse();
     }
 
