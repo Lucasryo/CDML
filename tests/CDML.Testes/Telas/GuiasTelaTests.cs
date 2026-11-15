@@ -206,7 +206,7 @@ public class GuiasTelaTests : ContextoDasTelas
     }
 
     [Fact]
-    public void Nova_guia_em_frase_preenche_pelo_cadastro_e_mostra_a_pendencia_da_conferencia_sem_marcar_pronta()
+    public void Nova_guia_no_formulario_preenche_pelo_cadastro_e_mostra_a_pendencia_da_conferencia_sem_marcar_pronta()
     {
         var t = Abrir();
         t.Find("[data-acao=nova]").Click();
@@ -217,7 +217,7 @@ public class GuiasTelaTests : ContextoDasTelas
         Esperar(t, () => t.Find("[data-carteirinha]").TextContent.Contains("do cadastro", StringComparison.Ordinal));
         t.Find("[data-carteirinha]").TextContent.Should().Contain("Carteirinha 0981000012339954");
         t.Find("#ng-convenio").TextContent.Should().Contain("Convênio Fictício A");
-        t.Find("#ng-profissional").TextContent.Trim().Should().Be("quem atendeu?", "o profissional não vem do paciente: escolhe-se no cadastro");
+        t.Find("#ng-profissional").TextContent.Trim().Should().Be("Escolha quem atendeu", "o profissional não vem do paciente: escolhe-se no cadastro");
         EscolherNoChip(t, "ng-profissional", "Dra. Juliana Martins");
 
         EscolherNoChip(t, "ng-item-0", "31601014");
@@ -227,7 +227,7 @@ public class GuiasTelaTests : ContextoDasTelas
         EscolherNoChip(t, "rs-tipo-atendimento", "Terapia");
         t.Find("[data-acao=salvar-resolucao]").Click();
 
-        Esperar(t, () => t.Find("[data-selo]").TextContent == "Conferência · 2 pendências");
+        Esperar(t, () => t.Find("[data-selo]").TextContent == "2 pendências");
         var faltas = t.FindAll(".conf-item[data-estado=falta]");
         faltas.Select(f => f.QuerySelector("span:nth-child(2)")!.TextContent).Should().Equal(
             "O convênio exige autorização para 31601014: informe a senha da autorização (está no portal)", "Informe a data da autorização (está no portal)");
@@ -241,7 +241,7 @@ public class GuiasTelaTests : ContextoDasTelas
         t.Find("#rs-senha").Input("A7750001");
         t.Find("#rs-data-aut").Change("11/11/2026");
         t.Find("[data-acao=salvar-resolucao]").Click();
-        Esperar(t, () => t.Find("[data-selo]").TextContent == "Conferência · sem pendência");
+        Esperar(t, () => t.Find("[data-selo]").TextContent == "sem pendência");
         t.Find("[data-acao=salvar-pronta]").Click();
         Esperar(t, () => Services.GetRequiredService<Notificacoes>().Itens.Count == 1);
         UltimaNotificacao().Should().Be("Guia Nº 164 pronta para baixar");

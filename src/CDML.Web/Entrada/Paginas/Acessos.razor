@@ -32,11 +32,7 @@
 
 @if (_falha is not null)
 {
-    <div class="falha" role="alert">
-        <h2>Não consegui ler os usuários</h2>
-        <p>@_falha</p>
-        <div class="linha"><button type="button" class="botao botao--secundario" @onclick="CarregarAsync">Tentar de novo</button></div>
-    </div>
+    <FalhaAoCarregar Titulo="Não consegui ler os usuários" Texto="@_falha" OnTentarDeNovo="CarregarAsync" />
 }
 else if (_usuarios is null)
 {
@@ -161,7 +157,7 @@ else
         }
         else if (_historico.Count == 0)
         {
-            <div class="vazio"><h2>Nada no histórico ainda</h2><p>Entradas e alterações de acesso aparecem aqui.</p></div>
+            <EstadoVazio Titulo="Nada no histórico ainda" Texto="Entradas e alterações de acesso aparecem aqui." />
         }
         else
         {

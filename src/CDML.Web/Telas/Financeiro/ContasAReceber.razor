@@ -140,7 +140,7 @@ else
                     <td class="col-folga">
                         <span class="pessoa">
                             <span class="ancora" @onclick:stopPropagation="true" @onmouseenter="() => AbrirIniciaisAsync(t)" @onmouseleave="() => _iniciaisDe = null">
-                                <span class="@($"iniciais-v5 iniciais-v5--{(t.Origem == OrigemDoTitulo.Convenio ? "convenio" : t.Origem == OrigemDoTitulo.Particular ? "particular" : "outras")}")" tabindex="0"
+                                <span class="iniciais" tabindex="0"
                                       @onfocus="() => AbrirIniciaisAsync(t)" @onblur="() => _iniciaisDe = null" aria-label="@($"Sobre {t.Devedor}")" data-iniciais>@TitulosDoPopout.Iniciais(t.Devedor)</span>
                                 <PopOut Aberto="@(_iniciaisDe == t.Id)" Leitura="true" Lado="baixo" Rotulo="@t.Devedor" data-popout-iniciais>
                                     @{ var doDevedor = lista.Itens.Where(x => x.Devedor == t.Devedor && x.Saldo > 0).ToList(); }

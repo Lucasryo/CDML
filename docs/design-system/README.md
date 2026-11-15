@@ -3,14 +3,11 @@
 **O design system oficial é a v6** ("branco, fio fino e um azul só"), definida pelo dono em 13/11/2026:
 [decisão](../decisoes/design-system-v6.md) e [protótipo navegável](briefing-v6.html).
 
-> **A v6 está chegando ao código por partes.** Já aplicados em `src/CDML.Web`: os valores de token (tela branca, fio no
-> lugar de sombra, lagoa clara, brilho só no botão principal), a fonte de título (Plus Jakarta Sans, embutida) nos títulos
-> e números, e a moldura em trilho de módulos com o painel do módulo aberto. **Telas já no desenho da v6:** o Painel
-> (`/`) e todo o financeiro: Contas a receber (`/receber`), Contas a pagar (`/pagar`), Repasses (`/repasses`),
-> Conciliação (`/conciliacao`), Caixa (`/caixa`), Fechamento (`/fechamento`), Régua de cobrança (`/cobranca`),
-> Recorrentes (`/recorrentes`), Previsão (`/previsao`) e Fluxo e resultado (`/fluxo`).
-> Ainda na forma da v5: Guias e o resto do faturamento, Cadastros, Configuração e o Pacote do contador. O tema escuro
-> já é o da v6 (tabela abaixo).
+> **Não há outro design system no projeto.** O que era da v5 e das versões anteriores saiu do código em 15/11/2026
+> (classes, componentes, tokens que eram só apelido, funções de movimento e a especificação antiga); a história fica no
+> git. Tela nova se mede pelo protótipo da v6. No código: os tokens (tela branca, fio no lugar de sombra, lagoa clara,
+> brilho só no botão principal), a fonte de título (Plus Jakarta Sans, embutida), a moldura em trilho de módulos, o tema
+> escuro da v6 e as telas do financeiro e do faturamento (Guias e a Nova guia, Glosas, Convênios e preços).
 
 ## A v6 em uma página
 
@@ -19,7 +16,9 @@
 | Superfície | Branco `#FFFFFF`; névoa `#F7F8F9` no trilho e no cabeçalho de tabela; fio `#E4E6E9` de 1 px em cartão, tabela e campo. Sombra só no que flutua |
 | Texto | Grafite `#1D2022`; apoio `#65696F` |
 | Ação | Lagoa `#017CA7` (única cor de ação); lagoa viva `#0AA0D2` no brilho do botão principal; lagoa clara `#EAF6FB` em destaque e seleção |
-| Estado | Entrou `#01B568` / texto `#02782E`; hoje `#F8C20D` / texto `#855904`; vencido `#DF2414` / texto `#C21B0D`. O texto diz o estado; a cor reforça |
+| Estado | Entrou `#01B568` / texto `#02782E`; hoje `#F8C20D` / texto `#855904`; vencido `#DF2414` / texto `#C21B0D`. O texto diz o estado; a cor reforça. Selo em **tinta leve** (fundo claro do estado, texto escuro do estado); o cheio só no que pede a pessoa ("Precisa de você", da Trilha viva) e no ponto de aviso do trilho |
+| Estados da tela | Vazio: branco, fio de 1 px, centrado, uma saída. Falha: tinta leve de erro com fio de 1 px, à esquerda, ícone de erro discreto no título, "Tentar de novo" e o horário para o suporte. Carregando: esqueleto. Nunca se parecem |
+| Formulário | Rótulo em cima; campo de 40 px com raio 16 e contorno de 1 px; o que o sistema não sabe fica em branco com contorno tracejado (nunca um palpite); o erro fica junto do campo, em frase que diz o que fazer |
 | Gráfico | Lagoa na série principal; particular `#F467CF` na segunda |
 | Fonte | Plus Jakarta Sans (títulos e números, peso 500 a 600) e Inter (texto), embutidas. "R$" em cinza, algarismos de largura igual |
 | Medidas | Regra de 8. Controle 32, 40 ou 48. Raio 8 (item de menu), 16 (cartão, campo, pop-out: `--raio-popout`), 24 (janela), pílula (botão, selo) |
@@ -69,36 +68,36 @@ implementação no Blazor:
 | Trilho de módulos e painel | Navegação em dois níveis (a moldura já está no código, em `Moldura/`) |
 | Barra de passos | A etapa de um processo dentro da linha de uma lista (recurso de glosa). Substitui o quadro de colunas, que não é usado |
 | Pop-out | Detalhe no lugar: número de topo, linha de convênio, selo de pendência, filtro, sino, botão de mais e conta (o `PopOut` existe; o "?" de cada tela já o usa) |
-| Conferência automática | O que falta, em frase, com o botão que resolve |
 | Central de avisos | Tudo o que pede ação, cada item com a sua porta |
 | Busca com grupos | Telas, guias, pacientes e ações no Ctrl K |
 
 **Regras do pop-out.** Nasce do ponto clicado; um por vez; fecha com Esc ou clique fora; o foco volta para onde
 estava; alcançável pelo teclado. Ação sem volta nunca fica em pop-out: essa pede confirmação em janela.
 
-## O que existe no código hoje (v5)
+## O que existe no código hoje
 
 | Onde | O quê |
 |---|---|
 | `src/CDML.Web/wwwroot/css/tokens.css` | Primitivos (escala da regra de 8, tempos, curvas) e semânticos dos temas claro e escuro; "reduzir movimento" zera os tempos |
-| `src/CDML.Web/wwwroot/css/componentes.css` | Os componentes, uma vez cada (vindos da v2, sem as partes de documentação) |
+| `src/CDML.Web/wwwroot/css/componentes.css` | Os componentes, uma vez cada (só os que alguma tela usa) |
 | `src/CDML.Web/wwwroot/fontes/plus-jakarta-sans-var.woff2` | Fonte Plus Jakarta Sans variável (títulos e números da v6), embutida. Licença SIL Open Font License 1.1 |
 | `src/CDML.Web/wwwroot/fontes/inter-var.woff2` | Fonte Inter variável, embutida (nada vem da internet). Licença SIL Open Font License 1.1 |
 | `src/CDML.Web/Design/` | Os componentes Blazor (abaixo) e as regras de desenho puras (`Formato`, `Graficos`), com teste |
 | `src/CDML.Web/Moldura/` | Menu lateral, comando Ctrl K, página "em construção", preferência de tema |
-| `docs/design-system/briefing.html` | A especificação visual da v2, **substituída pela v6**; fica só como histórico |
-| `docs/design-system/briefing-v6.html` | **A v6, oficial desde 13/11/2026:** protótipo navegável das dez telas de financeiro e faturamento, com os componentes, os pop-outs e as quatro lentes. Dados fictícios; ainda não está no código |
-| `docs/design-system/documentacao.css` | Estilos só do briefing; a aplicação não os carrega |
+| `docs/design-system/briefing-v6.html` | **A v6, oficial desde 13/11/2026:** protótipo navegável das dez telas de financeiro e faturamento, com os componentes, os pop-outs e as quatro lentes. Dados fictícios. É o gabarito de toda tela |
 
 ## Componentes (uma vez cada)
 
 | Componente | Para quê |
 |---|---|
-| `Botao` | principal (um por vista), secundário, texto, perigo, sobre-destaque, ícone. Fica ocupado e desabilitado enquanto a ação roda: duplo clique não lança duas vezes |
+| `Botao` | principal (um por vista), secundário, texto, perigo (cheio, só na confirmação), perigo-contorno (abre a confirmação de uma ação sem volta), perigo-texto, ícone. Fica ocupado e desabilitado enquanto a ação roda: duplo clique não lança duas vezes |
 | `Campo`, `CampoTexto`, `CampoDinheiro`, `CampoData`, `CampoSelecao` | rótulo sempre visível, dica, erro junto do campo e ligado por `aria-describedby`. Dinheiro e data leem o que foi digitado em pt-BR e dizem quando não entendem (nunca gravam zero por engano) |
 | `Valor` | dinheiro com "R$" e centavos menores, algarismos de largura igual; cor só com o sinal escrito; `Contar` sobe o número uma vez na primeira carga |
 | `Icone` (`Design/Icones.cs`) | linha de 16 px, só com função (menu, botão, estado). `barras` é o ícone do módulo Análise no trilho e do item Indicadores |
-| `Selo` | o estado escrito ("Vencido", "Recebido em parte"); cor só reforça |
+| `Selo` | o estado escrito ("Vencido", "Recebido em parte"), em tinta leve; cor só reforça. `ChipDePrazo` é o selo do prazo do título ("há 3 dias", "hoje", "amanhã") |
+| `CabecalhoDaPagina` | título, "?" e ações à direita. Num registro aberto (um convênio), `Voltar` põe o botão de voltar antes do título e `Selos` a situação depois do "?" |
+| `MenuDeChip` | escolha com menu próprio e teclado (setas, Enter, Esc, digitar leva à opção). Com `Campo`, é a caixa de um formulário da v6 (vazia: tracejada); sem, o chip do recebimento em frase |
+| classes `conferencia`, `confere`, `conf-item` | a conferência automática da v6: lista com fio, a bola do estado em tinta leve (ok, falta, resolvendo), a frase do que falta e o botão que resolve no lugar (Nova guia) |
 | `Passos` | a barra de passos na linha de uma fila com etapas (CLAUDE.md UI 9): um traço por passo, aceso até onde o processo está, com "2 de 4 passos" para o leitor de tela; o texto da etapa vai ao lado. Primeiro uso: Glosas e recursos. Para a `Trilha` no painel de detalhe (320 de largura), o invólucro `trilha-estreita` desce o detalhe da etapa para baixo do rótulo |
 | `FaixaDeIndicadores` + `Indicador` + `Variacao` | uma faixa só, com separador fino (nada de quatro cartões iguais), sem pastilha de ícone. Com 2 colunas e 4 números o fio separa em cruz |
 | `CartaoEmDestaque` | v6: o número que responde a pergunta da tela, **um por tela**, em lagoa clara e sem sombra. Rótulo, valor na fonte de título com o "R$" em cinza, linha de apoio, variação do período (`Variacao`) e uma linha de tendência pequena (realizado cheio, previsto tracejado), que se desenha uma vez. Com `LeituraDosDias`, o cursor ou as setas do teclado leem o valor de cada dia, sem JavaScript. Tudo chega pronto: sem variação ou sem série, o lugar fica vazio |
@@ -109,11 +108,11 @@ estava; alcançável pelo teclado. Ação sem volta nunca fica em pop-out: essa 
 | classe `fila` | v6: a fila "Precisa de você": número grande, título, uma linha de apoio e o botão (secundário) que leva à tela que resolve. A ordem vem do serviço. No lugar do quadro de colunas, que não é usado |
 | `TabelaExtrato` | o padrão extrato: busca com `/`, filtros em pílula, `j`/`k` mudam a linha, `Enter` abre a ação (com o foco numa linha, a daquela linha; `Enter` num botão da linha é do botão), total que fecha, paginação. O painel de detalhe fica à direita (fecha no × ou com Esc e devolve o foco à linha que estava escolhida; ao lado dele o nome da coluna `col-folga` quebra em duas linhas em vez de ser cortado; fora dele, `col-folga--quebra` pede o mesmo) ou, com `DetalheNaLinha`, abre no lugar, logo abaixo da linha escolhida (clicar de novo fecha); nesse modo nenhuma coluna some por largura, e a coluna `col-folga` encurta o texto com reticências para a tabela caber em 1024. Com `Flutua`, a caixa não corta o pop-out que nasce da linha. `AtributosDaLinha` põe `data-*` na linha (situação que o CSS lê) |
 | `Filtro`, `Busca`, `FiltroDeLista`, `Abas`, `SeletorDePeriodo` | filtros com contagem antes do clique; abas segmentadas (no lugar ou por endereço) |
-| `Flutuante` | painel lateral e modal (e o diálogo de confirmação); Esc fecha, foco vai ao primeiro campo e volta ao sair |
+| `Flutuante` | painel lateral e modal (e o diálogo de confirmação); Esc fecha (com `EscFecha` falso, fica com a escolha aberta lá dentro), foco vai ao primeiro campo (ou ao `data-foco`) e volta ao sair; `Selos` ao lado do título |
 | `Dialogos` + `CamadaDeDialogos` | confirmação em HTML (`await dialogos.ConfirmarAsync(...)`) e notificações passageiras com "Desfazer" |
 | `Aviso`, `EstadoVazio`, `FalhaAoCarregar`, `Esqueleto` | os três estados com caras diferentes; a falha diz que nada foi alterado e dá o horário ao suporte |
-| classe `qr` / `qr--pequeno` | código QR (PIX, recibo, aplicativo autenticador na entrada) em 200 ou 128, sempre quadrado |
-| `GraficoLinha`, `Rosca`, `Medidor` | SVG desenhado no servidor; o número sempre está no rótulo acessível ou na legenda |
+| classe `qr` | código QR (PIX, recibo, aplicativo autenticador na entrada) em 200, sempre quadrado |
+| `GraficoLinha`, `GraficoDeBarras`, `Medidor` | SVG desenhado no servidor; o número sempre está no rótulo acessível ou na legenda. A rosca saiu com a v5 (virou tabela) |
 | `Leitura<T>` | estado da leitura de uma tela, com contador de geração (troca rápida de filtro nunca mostra resultado velho) |
 
 ## As quatro lentes
@@ -140,7 +139,9 @@ estava; alcançável pelo teclado. Ação sem volta nunca fica em pop-out: essa 
 | Cobrança · Régua de cobrança | `/cobranca` | `Financeiro/Cobranca.razor` |
 | Configuração · Cadastros | `/configuracao/cadastros` | `Configuracao/Cadastros.razor` |
 | Configuração · Integrações | `/configuracao/integracoes` | `Configuracao/Integracoes.razor` |
-| Guias, Primeira configuração, Convênios e preços, Usuários e acessos | vários | `Moldura/EmConstrucao.razor` (diz o que vem e em que etapa) |
+| Faturamento · Guias | `/faturamento/guias` | `Faturamento/Guias.razor` (+ `NovaGuia.razor`, formulário da v6 com a conferência ao lado) |
+| Configuração · Convênios e preços | `/configuracao/convenios` | `Configuracao/Convenios.razor` (a lista e o convênio aberto no esqueleto da v6) |
+| Configuração · Primeira configuração | `/configuracao/inicial` | `Moldura/EmConstrucao.razor` (diz o que vem e em que etapa) |
 
 ## Prévia com dados fictícios
 

@@ -22,7 +22,7 @@ public sealed class GuiasSobreOMotor(
     IServicoDeCadastrosDoFaturamento cadastros,
     IRelogio relogio) : IGuiasNaTela
 {
-    /// <summary>Dias antes do prazo de envio em que o chip fica "perto" (componentes-f1.md: 3, pode virar configuração).</summary>
+    /// <summary>Dias antes do prazo de envio em que o chip fica "perto" (3 dias; pode virar configuração).</summary>
     public const int DiasDePrazoPerto = 3;
 
     /// <summary>O limite do TISS para o numeroGuiaOperadora (o mesmo do domínio, em Guia.Baixar).</summary>

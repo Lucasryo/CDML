@@ -11,9 +11,10 @@
 @inject ILogger<Guias> Log
 @inject IJSRuntime JS
 @inject NavigationManager Nav
-@* Guias (Faturamento F1): chips-resumo com os totais do motor, linhas com o prazo de envio em cor, baixa na linha (cola o
-   número do portal e Enter, no painel ao lado), baixa em lote (marca com Shift-clique, cola a coluna, confere linha a linha, grava tudo ou nada),
-   a Trilha da guia na linha aberta e a Nova guia em frase com a conferência viva. A tela só desenha: quem decide é o motor. *@
+@* Guias (v6): os números do ciclo no topo, abas de situação com contagem, lista com fio e o painel de detalhe ao lado
+   (dados, Trilha da guia e a ação principal no pé: a baixa com o número do portal, o pagamento com a glosa); baixa em
+   lote (marca com Shift-clique, cola a coluna, confere linha a linha, grava tudo ou nada) e a Nova guia, formulário com
+   a conferência viva. A tela só desenha: quem decide é o motor. *@
 
 <PageTitle>Guias · CDML</PageTitle>
 <div class="guias">
@@ -165,7 +166,7 @@
                 var dica = DicaDoLote(g.Id);
                 var numero = _numeros.GetValueOrDefault(g.Id) ?? string.Empty;
                 var estado = numero.Length == 0 ? "normal" : dica is null ? "colado" : "erro";
-                <div class="lote-pop__guia"><span class="linha-guia__iniciais" data-origem="convenio" aria-hidden="true">@TitulosDoPopout.Iniciais(g.Linha.Paciente)</span>
+                <div class="lote-pop__guia"><span class="iniciais" aria-hidden="true">@TitulosDoPopout.Iniciais(g.Linha.Paciente)</span>
                     <span><b>Nº @g.Linha.Numero</b><small>@g.Linha.Paciente · @g.Linha.DataDoAtendimento.ToString("dd/MM")</small></span></div>
                 <label class="campo-baixa" data-estado="@estado" data-lote-linha="@g.Id">
                     <span class="so-leitor">Número no portal da guia @g.Linha.Numero</span>
@@ -408,14 +409,6 @@
         SituacaoDaGuia.Baixada => "baixada",
         SituacaoDaGuia.Paga => "paga",
         _ => s.ToString().ToLowerInvariant()
-    };
-
-    private static string Tom(SituacaoDaGuia s) => s switch
-    {
-        SituacaoDaGuia.Pronta => " chip-resumo__conta--hoje",
-        SituacaoDaGuia.Baixada or SituacaoDaGuia.Paga => " chip-resumo__conta--recebido",
-        SituacaoDaGuia.Glosada or SituacaoDaGuia.EmRecurso or SituacaoDaGuia.Perda => " chip-resumo__conta--vencido",
-        _ => string.Empty
     };
 
     private async Task FiltrarAsync(SituacaoDaGuia? s) { _situacao = s; if (s != SituacaoDaGuia.Rascunho) _soComPendencia = false; _pagina = 1; AtualizarEndereco(); await CarregarAsync(); }

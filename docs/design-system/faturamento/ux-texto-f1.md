@@ -1,5 +1,9 @@
 # Faturamento F1 · Todo texto das 4 telas (alinhado ao sistema)
 
+> **O desenho deste documento é o da v5 e foi substituído pela v6** ([decisão](../../decisoes/design-system-v6.md),
+> [protótipo](../briefing-v6.html)). Daqui valem o comportamento, as regras e os textos; cor, chip, linha-cartão e a
+> "frase" da nova guia não valem mais. A tela no código é a referência do desenho.
+
 UX do squad, 13/11/2026, 2ª versão. Fonte da verdade: branch `etapa2/faturamento` do repo CDML (commit 0d9faba):
 `Contratos.cs`, `Conferencia.cs` (Pendencias e Rotulo), `Guia.cs`, `ConvenioDeFaturamento.cs`, `ServicoDeGuias.cs`, `ServicoDeConvenios.cs`.
 Onde o texto do sistema existe, **ele vai na tela como está**. O que é só de tela (rótulos, botões, vazios) segue as regras da v5:
@@ -132,13 +136,12 @@ Cancelar guia 1231? · Motivo [__] · Cancelar guia · erro "Diga o motivo do ca
 | Lugar | Texto |
 |---|---|
 | Título | Nova guia · Nº 1244 (numerada ao criar o rascunho) |
-| Frase (Consulta) | Consulta de [paciente] por [convênio] com [profissional] em [hoje] · [Primeira consulta ▾] · [10101012 Consulta em consultório] R$ 120,00 |
+| Campos (formulário da v6) | Tipo de guia · Caráter do atendimento · Data do atendimento · Paciente · Convênio · Profissional que executou · Procedimentos |
 | Apoio do preço | tabela desde 01/09/2026 |
-| Frase (SP/SADT) | SP/SADT de [paciente] por [convênio] · [tipo de atendimento ▾] · [Eletiva ▾] · executado por [profissional] em [hoje] |
-| Itens | Código · Descrição · Qtd · Valor unit. · Total · + Procedimento |
+| Itens | Procedimento · Qtd · Valor unit. · Total · + Incluir procedimento |
 | Autorização (quando algum item exige) | Senha [__] · Data da autorização [__] · Validade da senha [__] |
-| Conferência | Conferência · 2 pendências → Pronta para baixar |
-| Botões | **Marcar pronta** (habilitado sem pendência) · Salvar rascunho · Cancelar |
+| Conferência | Conferência · selo "2 pendências" → "sem pendência" |
+| Botões | Cancelar · **Salvar rascunho** (principal enquanto há pendência) · **Marcar pronta** (só sem pendência; passa a ser a principal) |
 | Sucesso | Guia 1244 pronta para baixar · Baixar agora |
 | Rascunho salvo | Guia 1244 salva como rascunho · 2 pendências |
 | Erros de criação (sistema) | Escolha o convênio. · Escolha o paciente. · Inclua ao menos um procedimento. · Este convênio está pausado: não aceita guia nova. · Este convênio está encerrado: não aceita guia nova. · {nome} não está cadastrado como paciente. · A quantidade de cada procedimento vai de 1 a 999. |

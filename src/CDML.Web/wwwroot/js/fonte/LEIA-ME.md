@@ -7,7 +7,11 @@ O site carrega só o `.js`; este `.ts` não é compilado no build do .NET.
 Para mudar: altere a fonte no protótipo do squad, compile lá (esbuild) e copie os dois arquivos para cá.
 O `.ts` importa `../../src/trilha/trilha` e `motion`, que estão no protótipo, não neste repositório.
 
-API (window): `cdmlMovimento` (`contar`, `entrarCartoes`, `desenharGrafico`, `abrirRosca`, `abrirPopout`,
+API (window): `cdmlMovimento` (`contar`, `abrirPopout`,
 `fecharPopout`, `expandir`, `recolher`, `medir`, `deslizar`, `barraDoTitulo`, `confirmar`, `moverFundo`) e
 `cdmlTrilha` (`criar`, `definir`, `destruir`). Tudo vai a zero com `prefers-reduced-motion` ou
 `[data-movimento="reduzido"]`.
+
+**Diferença deliberada do protótipo do squad (15/11/2026):** `entrarCartoes`, `desenharGrafico` e `abrirRosca` (cartões,
+gráfico do herói e rosca do Painel da v5) saíram daqui e do `.js`, porque o design system v6 não tem mais essas peças.
+Ao copiar uma versão nova do protótipo, tire as três de novo.

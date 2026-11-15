@@ -85,8 +85,8 @@ public class ContasNoDesenhoV6Tests : ContextoDasTelas
 
         var ana = Linha(t, "Ana Paula Ferreira");
         ana.QuerySelector("[data-ja-recebido]")!.TextContent.Replace(" ", " ", StringComparison.Ordinal).Should().Be("já recebido R$ 487,50");
-        ana.QuerySelector(".chip-prazo")!.TextContent.Should().Be("hoje");
-        ana.QuerySelector(".chip-prazo")!.Closest(".celula")!.QuerySelector(".celula__sub")!.TextContent.Should().Be("12/11/2026", "a data inteira fica sob o prazo");
+        ana.QuerySelector("[data-prazo-do-titulo]")!.TextContent.Should().Be("hoje");
+        ana.QuerySelector("[data-prazo-do-titulo]")!.Closest(".celula")!.QuerySelector(".celula__sub")!.TextContent.Should().Be("12/11/2026", "a data inteira fica sob o prazo");
         t.Find("tfoot").TextContent.Should().Contain("Saldo desta lista (10 títulos)");
         t.Find("[data-saldo-da-lista]").TextContent.Replace(" ", string.Empty, StringComparison.Ordinal).Should().Be("R$29.416,48");
     }
@@ -124,7 +124,7 @@ public class ContasNoDesenhoV6Tests : ContextoDasTelas
         detalhe.QuerySelector("[data-detalhe]")!.GetAttribute("data-detalhe").Should().Be(linha.GetAttribute("data-linha"), "o painel ao lado mostra a linha clicada");
         t.FindAll("tr.tabela__detalhe").Should().BeEmpty("o detalhe fica no painel ao lado, não abaixo da linha");
         detalhe.QuerySelector(".detalhe__cab h2")!.TextContent.Should().Be("Ana Paula Ferreira");
-        detalhe.QuerySelector(".detalhe__sub .chip-prazo")!.TextContent.Should().Be("hoje");
+        detalhe.QuerySelector(".detalhe__sub [data-prazo-do-titulo]")!.TextContent.Should().Be("hoje");
         detalhe.QuerySelector(".detalhe__sub")!.TextContent.Should().Contain("Particular");
         detalhe.QuerySelectorAll("[data-dados-do-titulo] dt").Select(d => d.TextContent).Should().Equal("Descrição", "Vencimento", "Valor");
         detalhe.QuerySelectorAll("[data-dados-do-titulo] dd").Select(d => d.TextContent.Replace("\u00a0", " ", StringComparison.Ordinal)).Should().Equal("Particular · recibo 1204", "12/11/2026", "R$ 1.287,50");
