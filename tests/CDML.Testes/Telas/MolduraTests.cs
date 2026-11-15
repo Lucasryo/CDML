@@ -28,7 +28,7 @@ public class MolduraTests : ContextoDasTelas
         var marca = m.Find(".trilho__marca .logotipo");
         marca.GetAttribute("aria-label").Should().Be("Centro Médico Lagomar");
         var desenho = marca.QuerySelector("svg")!.InnerHtml;
-        desenho.Should().Contain("currentColor", "a cor vem de --cor-logo: grafite no claro, claro no escuro");
+        desenho.Should().Contain("currentColor", "a cor vem de --cor-logo: marinho Lagomar no claro, claro no escuro");
         desenho.Should().NotContain("fill=\"#000000\"", "nenhuma parte do desenho fica com cor fixa (só a máscara usa preto e branco)");
         m.Markup.Should().NotContain("Clínica CDML");
     }

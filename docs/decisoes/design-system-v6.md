@@ -120,6 +120,9 @@ Nenhuma consulta nova foi criada para os pop-outs: todos mostram o que a tela j�
 Continuam valendo da v5: as cores de estado (entrou, hoje, vencido), a regra de 8, os tempos e curvas, e todas as
 cores proibidas.
 
+**Cor do logo (decisão do dono, 15/11/2026):** o logo volta ao marinho Lagomar `#162D4A` (`--cor-marca`). É o único
+azul-marinho permitido no projeto, e só no próprio logo; no tema escuro ele fica claro, por contraste.
+
 ## Tema escuro da v6
 
 O bloco `[data-tema="escuro"]` de `tokens.css` era o da versão anterior (ação em azul-lavanda, estados e cartões com

@@ -132,8 +132,8 @@
   --cor-superficie: #FFFFFF;
   --cor-superficie-2: #F7F8F9;   /* v6 névoa: trilho, cabeçalho de tabela, faixa */
   --cor-superficie-3: #EEF0F3;   /* campo desabilitado, trilho (v5 pedra) */
-  --cor-marca: #1D2022;          /* grafite até a cor da marca ser definida */
-  --cor-logo: #1D2022;
+  --cor-marca: #162D4A;          /* azul-marinho do logo da clínica: o ÚNICO marinho permitido, só no logo (CLAUDE.md) */
+  --cor-logo: var(--cor-marca);
   --cor-texto: #1D2022;
   --cor-texto-suave: #65696F;
   --cor-borda: #E4E6E9;          /* v5 --cor-fio */

@@ -1,4 +1,4 @@
-> **Atualização de 13/11/2026:** o dono proibiu o azul-marinho no projeto. O logo é usado em **grafite neutro** (`--cor-logo`) ou branco até a direção visual nova definir a cor da marca. Os arquivos `*-marinho.*` abaixo ficam só como histórico: não use.
+> **Atualização de 15/11/2026:** o logo volta ao **marinho Lagomar `#162D4A`** (`--cor-logo`). É o único azul-marinho permitido no projeto, e só no próprio logo (decisão do dono, registrada no `CLAUDE.md`). No tema escuro o logo fica claro, por contraste. Os arquivos `*-marinho.*` abaixo voltam a valer para uso sobre fundo claro.
 
 # Marca · Centro Médico Lagomar
 

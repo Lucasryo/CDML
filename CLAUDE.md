@@ -95,9 +95,11 @@ Princípios:
 
 ### Cor proibida (decisão do dono, 13/11/2026)
 
-- **Azul-marinho é proibido no projeto inteiro** — menu, fundo, marca, botão, gráfico, documento. Vale para toda a
-  família: navy, `#162D4A`, azul-petróleo escuro, azul quase preto. O logo provisório fica em grafite neutro até a
-  direção visual nova definir a cor da marca.
+- **Azul-marinho é proibido no projeto inteiro** — menu, fundo, botão, gráfico, documento, texto. Vale para toda a
+  família: navy, azul-petróleo escuro, azul quase preto.
+- **Única exceção: a cor do logo da clínica.** O azul-marinho do logo, `#162D4A` (token `--cor-marca` / `--cor-logo`),
+  é o ÚNICO azul-marinho permitido no projeto, e só no próprio logo (decisão do dono, 15/11/2026). Nenhuma outra peça
+  pode usar esse token nem outro tom da família. No tema escuro o logo fica em claro, por contraste.
 - **Cores genéricas de IA também são proibidas:** azul-padrão de biblioteca, gradiente roxo-azul, índigo/violeta de
   SaaS genérico, neon. A paleta é de hex escolhidos para o CDML, viva e própria, sobre branco.
 - Direção definida na v6: branco com fio fino, azul-lagoa como única cor de ação, números em destaque,
