@@ -35,7 +35,7 @@
 {
     case EstadoDaLeitura.Carregando when _leitura.Dado is null:
         <p class="so-leitor" role="status">Carregando o seu caixa…</p>
-        <FaixaDeIndicadores Rotulo="O seu turno">@foreach (var r in new[] { "Seu caixa", "Gaveta", "Recebimentos hoje", "Estornos pedidos" }) {<Indicador Rotulo="@r"><Esqueleto Tamanho="valor" /></Indicador>}</FaixaDeIndicadores>
+        <FaixaDeIndicadores Colunas="3" Rotulo="O seu turno">@foreach (var r in new[] { "Seu caixa", "Recebimentos hoje", "Estornos pedidos" }) {<Indicador Rotulo="@r"><Esqueleto Tamanho="valor" /></Indicador>}</FaixaDeIndicadores>
         <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
         break;
     case EstadoDaLeitura.Falha:
@@ -44,11 +44,11 @@
     default:
         var t = _leitura.Dado!;
         var pedidos = t.Recebimentos.Count(r => r.Situacao == SituacaoDoRecebimento.EstornoPedido);
-        <FaixaDeIndicadores Rotulo="O seu turno">
+        @* O número em destaque é dado: o nome da gaveta (texto) vai no apoio do "Seu caixa", não num indicador próprio. *@
+        <FaixaDeIndicadores Colunas="3" Rotulo="O seu turno">
             <Indicador Rotulo="Seu caixa" Indice="0" Apoio="@ApoioDoEstado(t)" data-numero="estado"><span class="@(t.Estado == EstadoDoCaixaDoBalcao.Aberto ? "cor-sucesso" : null)" data-estado-do-caixa="@t.Estado">@RotuloDoEstado(t)</span></Indicador>
-            <Indicador Rotulo="Gaveta" Indice="1" Apoio="@(t.Gavetas.Count > 1 ? $"{t.Gavetas.Count} gavetas na clínica" : "o caixa em espécie da recepção")"><span>@(t.Gaveta ?? "—")</span></Indicador>
-            <Indicador Rotulo="Recebimentos hoje" Indice="2" Apoio="os que você fez" data-numero="recebimentos"><span data-conta>@t.Recebimentos.Count</span></Indicador>
-            <Indicador Rotulo="Estornos pedidos" Indice="3" Apoio="o financeiro faz o estorno" data-numero="estornos"><span class="@(pedidos > 0 ? "cor-atencao" : null)" data-conta>@pedidos</span></Indicador>
+            <Indicador Rotulo="Recebimentos hoje" Indice="1" Apoio="os que você fez" data-numero="recebimentos"><span data-conta>@t.Recebimentos.Count</span></Indicador>
+            <Indicador Rotulo="Estornos pedidos" Indice="2" Apoio="o financeiro faz o estorno" data-numero="estornos"><span class="@(pedidos > 0 ? "cor-atencao" : null)" data-conta>@pedidos</span></Indicador>
         </FaixaDeIndicadores>
         if (t.Estado != EstadoDoCaixaDoBalcao.Aberto && Usuario.Pode(P.ReceberNoBalcao))
         {
@@ -75,9 +75,9 @@
             <ApoioDoDetalhe Context="r"><Selo Texto="@Rotulo(r.Situacao)" Tipo="@Tom(r.Situacao)" /><span class="suave t-12">Comprovante @r.NumeroFormatado</span></ApoioDoDetalhe>
             <Detalhe Context="r">
                 <dl class="dados">
-                    <dt>Referente a</dt><dd>@r.Referente</dd>
+                    <dt>Referente</dt><dd>@r.Referente</dd>
                     <dt>Formas</dt><dd>@r.Formas</dd>
-                    <dt>Recebido às</dt><dd class="num">@Formato.Hora(r.RecebidoEm)</dd>
+                    <dt>Hora</dt><dd class="num">@Formato.Hora(r.RecebidoEm)</dd>
                     <dt class="total">Valor</dt><dd class="total"><Valor Quantia="r.Total" Tamanho="medio" /></dd>
                 </dl>
                 @if (r.Situacao == SituacaoDoRecebimento.EstornoPedido) {<Aviso Tipo="atencao">Estorno pedido: o financeiro foi avisado e faz o estorno.</Aviso>}
@@ -161,7 +161,10 @@
         _ => "Não aberto",
     };
 
-    private string? ApoioDoEstado(TurnoNoBalcao t) => t.Estado switch
+    /// <summary>Desde quando e em qual gaveta (o caixa em espécie da recepção): "desde as 07:50 · Gaveta da recepção".</summary>
+    private string? ApoioDoEstado(TurnoNoBalcao t) => t.Gaveta is { } g && t.Estado == EstadoDoCaixaDoBalcao.Aberto ? $"{EstadoSemGaveta(t)} · {g}" : EstadoSemGaveta(t);
+
+    private string? EstadoSemGaveta(TurnoNoBalcao t) => t.Estado switch
     {
         EstadoDoCaixaDoBalcao.Aberto when t.AbertoEm is { } a => Formato.NaClinica(a).Date < Relogio.Hoje.ToDateTime(TimeOnly.MinValue)
             ? $"desde {Formato.DataHora(a)}: feche contando" : $"desde as {Formato.Hora(a)}",

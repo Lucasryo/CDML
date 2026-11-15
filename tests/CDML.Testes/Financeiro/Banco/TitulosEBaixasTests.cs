@@ -128,7 +128,7 @@ public class TitulosEBaixasTests
         var (a, banco, paciente, receita, _, _) = await CenarioAsync();
         await using var _a = a;
         var trilhaAntes = await a.Banco().Set<RegistroDeAuditoria>().CountAsync();
-        a.Usuario.Entrar("Pessoa Faturamento", PermissoesDoFinanceiro.SugestaoPorPerfil["Faturamento"]);
+        a.Usuario.Entrar("Pessoa Faturamento", UsuarioFalso.SoFatura);
 
         var r = await a.Servico<IServicoDeTitulos>().LancarAsync(new NovoTitulo(NaturezaDoTitulo.Receber, paciente, "Consulta", null, receita, new DateOnly(2026, 11, 1), [new ParcelaInformada(10m, new DateOnly(2026, 11, 12))]));
 

@@ -42,7 +42,7 @@ public class FilasDoFaturamentoNoBancoTests
             (await convenios.IncluirPrecoAsync(new NovoPreco(convenio, Exame, "Hemograma", 80m, new DateOnly(2026, 1, 1)))).Sucesso.Should().BeTrue();
         }
 
-        a.Usuario.EntrarComoFaturamento();
+        a.Usuario.EntrarComoQuemSoFatura();
         return new Cenario(comPrazo, semPrazo, paciente);
     }
 
@@ -92,7 +92,7 @@ public class FilasDoFaturamentoNoBancoTests
         var semVer = async () => await a.Servico<IConsultasDoFaturamento>().ListarAutorizacoesAsync();
         await semVer.Should().ThrowAsync<UnauthorizedAccessException>();
 
-        a.Usuario.EntrarComoFaturamento();
+        a.Usuario.EntrarComoQuemSoFatura();
         (await a.Servico<IServicoDeGuias>().InformarAutorizacaoAsync(semSenha, new DadosDaAutorizacao(" S-NOVA ", new DateOnly(2026, 11, 9), null))).Sucesso.Should().BeTrue();
         (await a.Servico<IServicoDeGuias>().InformarAutorizacaoAsync(vencida, new DadosDaAutorizacao("S-OUTRA", new DateOnly(2026, 11, 9), new DateOnly(2026, 11, 14)))).Sucesso.Should().BeTrue();
         var depois = await a.Servico<IConsultasDoFaturamento>().ListarAutorizacoesAsync();

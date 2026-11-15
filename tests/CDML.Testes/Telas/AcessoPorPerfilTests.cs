@@ -48,12 +48,12 @@ public class AcessoPorPerfilTests : ContextoDasTelas
         { "Master", "Início: Início" + Recepcao + Consultorio + " | Faturamento: " + string.Join(", ", Faturamento) + " | Financeiro: " + string.Join(", ", Financeiro)
             + " | Particular: Caixa do dia, Régua de cobrança | Análise: Indicadores"
             + " | Cadastros: Primeira configuração, Convênios e preços, Tabela do particular, Profissionais da clínica, Cadastros, Usuários e acessos, Integrações" },
+        // O Gerente configura o financeiro (15/11/2026): vê a Primeira configuração e as Integrações (só PIX, feriados e dados da clínica).
         { "Gerente", "Início: Início" + Recepcao + Consultorio + " | Faturamento: " + string.Join(", ", Faturamento) + " | Financeiro: " + string.Join(", ", Financeiro)
-            + " | Particular: Caixa do dia, Régua de cobrança | Análise: Indicadores | Cadastros: Convênios e preços, Tabela do particular, Profissionais da clínica, Cadastros" },
+            + " | Particular: Caixa do dia, Régua de cobrança | Análise: Indicadores"
+            + " | Cadastros: Primeira configuração, Convênios e preços, Tabela do particular, Profissionais da clínica, Cadastros, Integrações" },
         { "Financeiro", "Início: Início | Faturamento: " + string.Join(", ", Faturamento) + " | Financeiro: " + string.Join(", ", Financeiro)
             + " | Particular: Caixa do dia, Régua de cobrança | Análise: Indicadores | Cadastros: Convênios e preços, Tabela do particular, Profissionais da clínica, Cadastros" },
-        { "Faturamento", "Início: Início | Faturamento: " + string.Join(", ", Faturamento) + " | Financeiro: " + string.Join(", ", Financeiro.Where(f => f != "Conciliação"))
-            + " | Particular: Caixa do dia | Análise: Indicadores | Cadastros: Convênios e preços, Profissionais da clínica, Cadastros" },
         { "Recepção", "Início: Início" + Recepcao },
         { "Profissional", "Início: Início" + Consultorio },
         { "Painel de chamada", "Início: Início" },
@@ -239,7 +239,7 @@ public class AcessoPorPerfilTests : ContextoDasTelas
         verComo.Atual(UsuarioDaPrevia.IdFixo).Nome.Should().Be("Recepção", "código desconhecido não muda nada");
         verComo.Escolher(UsuarioDaPrevia.IdFixo, "master").Should().BeTrue();
         usuario.Pode(CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro.Ver).Should().BeTrue();
-        VerComoNaPrevia.Perfis.Select(p => p.Nome).Should().Equal("Master", "Gerente", "Financeiro", "Faturamento", "Recepção", "Profissional", "Painel de chamada");
+        VerComoNaPrevia.Perfis.Select(p => p.Nome).Should().Equal("Master", "Gerente", "Financeiro", "Recepção", "Profissional", "Painel de chamada");
     }
 
     [Fact]

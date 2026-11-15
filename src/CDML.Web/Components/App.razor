@@ -1,6 +1,6 @@
 <!DOCTYPE html>
-@* O tema vem do cookie da pessoa (escolhido no botão do topo) já no primeiro desenho: nada pisca de claro para escuro. *@
-<html lang="pt-BR" data-tema="@Tema">
+@* O tema e o menu recolhido vêm dos cookies da pessoa já no primeiro desenho: nada pisca de claro para escuro nem de aberto para recolhido. *@
+<html lang="pt-BR" data-tema="@Tema" data-menu="@Menu">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -37,4 +37,7 @@
     [CascadingParameter] public HttpContext? HttpContext { get; set; }
 
     private string Tema => HttpContext?.Request.Cookies[PreferenciaDeTema.Cookie] == "escuro" ? "escuro" : "claro";
+
+    /// <summary>O menu do módulo como a pessoa deixou (nulo: sem escolha, a largura da janela decide no CSS).</summary>
+    private string? Menu => PreferenciaDoMenu.Ler(HttpContext?.Request.Cookies[PreferenciaDoMenu.Cookie]);
 }

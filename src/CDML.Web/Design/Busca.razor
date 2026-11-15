@@ -1,5 +1,5 @@
 @* Busca da lista. A tecla / põe o foco aqui (cdml.js). *@
-<span class="busca"><label class="so-leitor" for="@Id">@Rotulo</label><Icone Nome="busca" /><input class="entrada entrada--compacta" type="search" id="@Id" data-busca
+<span class="@(Larga ? "busca busca--larga" : "busca")"><label class="so-leitor" for="@Id">@Rotulo</label><Icone Nome="busca" /><input class="entrada entrada--compacta" type="search" id="@Id" data-busca
     placeholder="@Rotulo" value="@Valor" @oninput="e => ValorChanged.InvokeAsync(e.Value?.ToString() ?? string.Empty)" /><kbd>/</kbd></span>
 
 @code {
@@ -7,4 +7,6 @@
     [Parameter, EditorRequired] public string Id { get; set; } = string.Empty;
     [Parameter] public string Valor { get; set; } = string.Empty;
     [Parameter] public EventCallback<string> ValorChanged { get; set; }
+    /// <summary>A busca é o caminho principal da tela (Pacientes): mais larga, para o rótulo caber inteiro.</summary>
+    [Parameter] public bool Larga { get; set; }
 }

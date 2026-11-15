@@ -310,7 +310,7 @@ public sealed class LigacoesSobreOMotorTests
         var r = await tela.EnviarEmailDeTesteAsync("gestora.ficticia@exemplo.com.br");
 
         r.Ok.Should().BeFalse();
-        r.Mensagem.Should().Contain("gestor");
+        r.Mensagem.Should().Contain("Master", "configurar o e-mail segue só do Master (Integracoes.Configurar)");
         r.Erros.Should().BeEmpty();
     }
 

@@ -6,15 +6,15 @@ namespace CDML.Aplicacao.Faturamento;
 public static class PermissoesDoFaturamento
 {
     /// <summary>Ver guias, convênios, tabela de preço e totais.</summary>
-    [Permissao("Faturamento", "ver", PerfisDePartida = PerfilDePartida.Faturamento | PerfilDePartida.Financeiro)]
+    [Permissao("Faturamento", "ver", PerfisDePartida = PerfilDePartida.Financeiro)]
     public const string Ver = "Faturamento.Ver";
 
     /// <summary>Criar, editar, conferir e cancelar guias.</summary>
-    [Permissao("Guias", "lançar", PerfisDePartida = PerfilDePartida.Faturamento)]
+    [Permissao("Guias", "lançar", PerfisDePartida = PerfilDePartida.Financeiro)]
     public const string Lancar = "Faturamento.Lancar";
 
     /// <summary>Dar baixa com o número do portal, corrigir o número e registrar o retorno da operadora.</summary>
-    [Permissao("Guias", "baixar", PerfisDePartida = PerfilDePartida.Faturamento)]
+    [Permissao("Guias", "baixar", PerfisDePartida = PerfilDePartida.Financeiro)]
     public const string Baixar = "Faturamento.Baixar";
 
     /// <summary>Convênios, regras, prazos e tabela de preço.</summary>

@@ -208,7 +208,7 @@ public class RecepcaoNoBancoTests
         var consultas = a.Servico<IConsultasDaRecepcao>();
         (await consultas.AvisosAsync()).AtendimentosSemGuia.Should().Be(0, "a recepção não vê o aviso do faturamento");
 
-        a.Usuario.EntrarComoFaturamento();
+        a.Usuario.EntrarComoQuemSoFatura();
         (await consultas.AvisosAsync()).AtendimentosSemGuia.Should().Be(1);
         var pendente = (await consultas.AtendimentosSemGuiaAsync()).Single();
         (pendente.Paciente, pendente.Convenio).Should().Be(("Paciente Exemplo Agenda", "Convênio Alfa Saúde"));
@@ -216,7 +216,7 @@ public class RecepcaoNoBancoTests
         a.Usuario.Entrar("Joana Recepção", DaRecepcao);
         var turnos = Enumerable.Range(1, 5).Select(d => new TurnoInformado((DayOfWeek)d, new TimeOnly(8, 0), new TimeOnly(17, 0))).ToList();
         (await a.Servico<IServicoDaAgenda>().DefinirGradeAsync(new DadosDaGrade(c.Profissional, 30, turnos, Consulta, null))).Sucesso.Should().BeTrue();
-        a.Usuario.EntrarComoFaturamento();
+        a.Usuario.EntrarComoQuemSoFatura();
         var deNovo = await a.Servico<IServicoDoAtendimento>().CriarGuiaPendenteAsync(marcado.AgendamentoId);
         deNovo.Sucesso.Should().BeTrue(deNovo.Mensagem);
         deNovo.Valor!.Guia.Should().Be(GuiaDoAtendimento.Enviada);

@@ -468,7 +468,7 @@ else
     private void AbrirConvite()
     {
         _erroDoPainel = null;
-        _convite = new Convite { PerfilId = _perfis?.FirstOrDefault(p => p.Partida == PerfilDePartida.Faturamento)?.Id ?? _perfis?.FirstOrDefault()?.Id ?? Guid.Empty };
+        _convite = new Convite { PerfilId = _perfis?.FirstOrDefault(p => p.Partida == PerfilDePartida.Financeiro)?.Id ?? _perfis?.FirstOrDefault()?.Id ?? Guid.Empty };
     }
 
     private async Task CriarAsync()

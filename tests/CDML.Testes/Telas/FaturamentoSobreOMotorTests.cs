@@ -70,7 +70,7 @@ public sealed class FaturamentoSobreOMotorTests
             PrazoDeEnvioEmDias: 5, ExigeAutorizacao: ExigenciaDeAutorizacao.SoNosProcedimentos, ProcedimentosQueExigemAutorizacao: ["40304361"]))).Valor;
         (await a.Servico<IServicoDeConvenios>().IncluirPrecoAsync(new NovoPreco(convenio, "10101012", "Consulta em consultório", 150m, new DateOnly(2026, 1, 1)))).Sucesso.Should().BeTrue();
         (await a.Servico<IServicoDeConvenios>().IncluirPrecoAsync(new NovoPreco(convenio, "40304361", "Exame fictício", 80m, new DateOnly(2026, 1, 1)))).Sucesso.Should().BeTrue();
-        a.Usuario.EntrarComoFaturamento();
+        a.Usuario.EntrarComoQuemSoFatura();
 
         DadosDaGuia Guia(TipoDeGuia tipo, DateOnly quando, string codigo) => new(tipo, convenio, paciente, "Paciente Fictícia do Painel", "0009998800", new DateOnly(2027, 6, 30), quando, Medica,
             null, null, [(codigo, (string?)null, 1)], null, tipo == TipoDeGuia.Consulta ? TipoDeConsulta.Primeira : null, tipo == TipoDeGuia.SpSadt ? TipoDeAtendimento.Exame : null, null);

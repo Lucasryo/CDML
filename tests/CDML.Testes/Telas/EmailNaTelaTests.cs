@@ -83,20 +83,23 @@ public class EmailNaTelaTests : ContextoDasTelas
     }
 
     [Fact]
-    public void Sem_a_permissao_de_configurar_o_botao_nao_aparece()
+    public void O_Gerente_configura_o_financeiro_mas_nao_ve_as_abas_de_e_mail_e_WhatsApp()
     {
-        Services.AddScoped<IUsuarioAtual>(_ => new UsuarioSoVer());
-        var t = AbrirAbaEmail();
+        Services.AddScoped<IUsuarioAtual>(_ => new UsuarioGerente());
+        Services.GetRequiredService<NavigationManager>().NavigateTo("configuracao/integracoes?aba=email");
+        var t = RenderComponent<Tela>();
+        Esperar(t, () => t.FindAll("[data-clinica], #pix").Count > 0 || t.FindAll("[role=tab]").Count > 0);
 
+        t.FindAll("[role=tab]").Select(a => a.TextContent.Trim()).Should().Equal(["PIX", "Feriados", "Dados da clínica"],
+            "configurar o e-mail e o WhatsApp manda mensagem a paciente: segue só do Master (Integracoes.Configurar)");
+        t.FindAll("[data-teste-email]").Should().BeEmpty("o endereço ?aba=email não abre a aba que a pessoa não tem");
         t.FindAll("[data-acao=enviar-email-teste]").Should().BeEmpty();
-        t.FindAll("#email-teste-para").Should().BeEmpty();
-        t.Find("[data-ultimo-teste]").Should().NotBeNull("o estado continua visível");
     }
 
-    private sealed class UsuarioSoVer : IUsuarioAtual
+    private sealed class UsuarioGerente : IUsuarioAtual
     {
         public Guid? Id { get; } = Guid.NewGuid();
-        public string Nome => "Ana Financeiro";
-        public bool Pode(string permissao) => permissao == CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro.Ver;
+        public string Nome => "Bruno Gerente";
+        public bool Pode(string permissao) => permissao is CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro.Ver or CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro.Configurar;
     }
 }

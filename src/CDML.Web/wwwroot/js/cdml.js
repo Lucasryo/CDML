@@ -1,5 +1,5 @@
-/* CDML · o mínimo de navegador que o Blazor não faz sozinho: tema guardado, atalhos de teclado
-   (Ctrl K, /, j/k, Enter), foco ao abrir e fechar o que flutua, e a contagem do valor na primeira carga.
+/* CDML · o mínimo de navegador que o Blazor não faz sozinho: tema e menu recolhido guardados, atalhos de teclado
+   (Ctrl K, Ctrl \, /, j/k, Enter), foco ao abrir e fechar o que flutua, e a contagem do valor na primeira carga.
    Todo tempo vem do CSS (tokens): com "reduzir movimento" ligado, a contagem não acontece. */
 (function () {
   'use strict';
@@ -15,10 +15,32 @@
 
   function algoFlutuando() { return !!document.querySelector('.sobreposto, .comando'); }
 
+  /* O menu do módulo (o painel ao lado do trilho). Com escolha gravada, vale o data-menu do <html> (posto pelo servidor a
+     partir do cookie); sem escolha, a largura: recolhido abaixo de 1152 px (o mesmo ponto de quebra do CSS). */
+  var estreita = window.matchMedia ? window.matchMedia('(max-width: 1151px)') : null;
+  function menuRecolhido() {
+    var m = raiz.getAttribute('data-menu');
+    if (m === 'recolhido' || m === 'aberto') return m === 'recolhido';
+    return !!(estreita && estreita.matches);
+  }
+  function estadoDoMenu() { return menuRecolhido() ? 'recolhido' : 'aberto'; }
+  if (estreita && estreita.addEventListener) {
+    estreita.addEventListener('change', function () {
+      if (!raiz.getAttribute('data-menu') && moldura) moldura.invokeMethodAsync('MenuMudou', estadoDoMenu());
+    });
+  }
+
   document.addEventListener('keydown', function (e) {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
       e.preventDefault();
       if (moldura) moldura.invokeMethodAsync('AbrirComando');
+      return;
+    }
+    /* Ctrl \ (⌘ \ no Mac): abre e recolhe o menu. No teclado ABNT2 a barra invertida é a tecla ao lado do Shift esquerdo
+       (IntlBackslash); no americano, acima do Enter (Backslash). Vale até digitando: é combinação, não letra solta. */
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === '\\' || e.code === 'Backslash' || e.code === 'IntlBackslash')) {
+      e.preventDefault();
+      if (moldura && !algoFlutuando()) moldura.invokeMethodAsync('AlternarMenu');
       return;
     }
     if (digitando() || algoFlutuando() || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -55,6 +77,22 @@
     iniciar: function (ref) {
       moldura = ref;
       return raiz.getAttribute('data-tema') || 'claro';
+    },
+    menu: {
+      estado: estadoDoMenu,
+      /* Troca, grava a escolha (cookie de um ano, como o tema) e cuida do foco: quem estava dentro do menu que recolheu
+         vai para o botão do pé do trilho, que não sai do lugar. */
+      alternar: function () {
+        var novo = menuRecolhido() ? 'aberto' : 'recolhido';
+        raiz.setAttribute('data-menu', novo);
+        document.cookie = 'cdml-menu=' + novo + '; path=/; max-age=31536000; samesite=lax';
+        var painel = document.querySelector('[data-menu-do-modulo]');
+        if (novo === 'recolhido' && painel && painel.contains(document.activeElement)) {
+          var botao = document.querySelector('[data-alternar-menu]');
+          if (botao) botao.focus();
+        }
+        return novo;
+      }
     },
     trocarTema: function () {
       var tema = raiz.getAttribute('data-tema') === 'escuro' ? 'claro' : 'escuro';

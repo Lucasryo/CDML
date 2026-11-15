@@ -140,7 +140,7 @@ public class MetaDeReceitaNoBancoTests
         (await Tela().DefinirMetaAsync(TipoDeMeta.Mensal, null, null)).Erro("Valor").Should().NotBeNull();
         (await Tela().DefinirMetaAsync(TipoDeMeta.Mensal, 6000m, "Campanha de exames")).Ok.Should().BeTrue();
 
-        a.Usuario.EntrarComoFaturamento();
+        a.Usuario.EntrarComoQuemSoFatura();
         var perfilFaturamento = await Tela().LerAsync(PeriodoDaAnalise.Mes);
         (perfilFaturamento.Meta is not null, perfilFaturamento.PodeDefinirMeta).Should().Be((true, false), "o perfil Faturamento vê o financeiro, mas não define a meta");
 

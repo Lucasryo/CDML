@@ -83,7 +83,7 @@ estava; alcançável pelo teclado. Ação sem volta nunca fica em pop-out: essa 
 | `src/CDML.Web/wwwroot/fontes/plus-jakarta-sans-var.woff2` | Fonte Plus Jakarta Sans variável (títulos e números da v6), embutida. Licença SIL Open Font License 1.1 |
 | `src/CDML.Web/wwwroot/fontes/inter-var.woff2` | Fonte Inter variável, embutida (nada vem da internet). Licença SIL Open Font License 1.1 |
 | `src/CDML.Web/Design/` | Os componentes Blazor (abaixo) e as regras de desenho puras (`Formato`, `Graficos`), com teste |
-| `src/CDML.Web/Moldura/` | Menu lateral, comando Ctrl K, página "em construção", preferência de tema |
+| `src/CDML.Web/Moldura/` | Menu lateral (que recolhe: [`moldura.md`](moldura.md), com os atalhos de teclado), comando Ctrl K, página "em construção", preferências de tema e de menu |
 | `docs/design-system/briefing-v6.html` | **A v6, oficial desde 13/11/2026:** protótipo navegável das dez telas de financeiro e faturamento, com os componentes, os pop-outs e as quatro lentes. Dados fictícios. É o gabarito de toda tela |
 
 ## Componentes (uma vez cada)
@@ -169,7 +169,7 @@ some em seguida. Tempos e curvas vêm dos tokens: com "reduzir movimento" nada s
 |---|---|---|
 | P1 | `PopOut` (todos: `DetalheNoLugar`, `Indicador`, iniciais) | nasce do gatilho, escala 0,96 → 1 em 200 ms; fecha em 160 ms |
 | P3 | `Abas` | um traço só (abas) ou uma pílula só (`Seletor`) desliza até a escolhida em 200 ms e acompanha a largura; a contagem que muda troca subindo (160 ms) |
-| O1 | `Moldura/CentralDeAvisos` (no `MainLayout`, ao lado do nome da clínica) | sino com o número de avisos; o painel cai do sino (200 ms), os avisos entram com 40 ms entre eles, do mais urgente ao menos; o aberto leva à tela e sai da lista (desliza 160 ms, a linha fecha 200 ms). Fonte: `IAvisosDaCentral` → `AvisosSobreAsLeituras`, que junta a fila "Precisa de você" (`IPainelFinanceiro`) e as contagens do menu (`IContagensDoMenu`), a meta de receita que falta (`IIndicadoresNaTela.MetasQueFaltamAsync`, pela `RegraDoAvisoDeMeta`, só para quem tem `Analise.DefinirMeta`; a da fila do Início não se repete) e os lotes gerados aguardando entrega (`ILotesNaTela`, a leitura da aba Lotes, porta `faturamento/lotes?aba=lotes`), e o que pede ação do atendimento (`IAgendaNaTela.AvisosAsync`: horários do próximo dia útil sem confirmação e carteirinha vencida de quem está agendado, porta `recepcao/agenda?visao=acao`; atendimento de convênio sem guia, porta `faturamento/atendimentos-sem-guia`) e filtra pela permissão da tela de destino (`PermissaoDasTelas`, lida do `[ExigePermissao]` da própria tela). "Lido" = aberto nesta sessão do navegador (memória, não banco) |
+| O1 | `Moldura/CentralDeAvisos` (no `MainLayout`, ao lado do nome da clínica; com o menu recolhido, no pé do trilho, e o painel abre ao lado) | sino com o número de avisos; o painel cai do sino (200 ms), os avisos entram com 40 ms entre eles, do mais urgente ao menos; o aberto leva à tela e sai da lista (desliza 160 ms, a linha fecha 200 ms). Fonte: `IAvisosDaCentral` → `AvisosSobreAsLeituras`, que junta a fila "Precisa de você" (`IPainelFinanceiro`) e as contagens do menu (`IContagensDoMenu`), a meta de receita que falta (`IIndicadoresNaTela.MetasQueFaltamAsync`, pela `RegraDoAvisoDeMeta`, só para quem tem `Analise.DefinirMeta`; a da fila do Início não se repete) e os lotes gerados aguardando entrega (`ILotesNaTela`, a leitura da aba Lotes, porta `faturamento/lotes?aba=lotes`), e o que pede ação do atendimento (`IAgendaNaTela.AvisosAsync`: horários do próximo dia útil sem confirmação e carteirinha vencida de quem está agendado, porta `recepcao/agenda?visao=acao`; atendimento de convênio sem guia, porta `faturamento/atendimentos-sem-guia`) e filtra pela permissão da tela de destino (`PermissaoDasTelas`, lida do `[ExigePermissao]` da própria tela). "Lido" = aberto nesta sessão do navegador (memória do circuito em `LidosDaCentral`, não banco: o sino muda de lugar sem "desler") |
 | O2 | `CamadaDeDialogos` + `Notificacoes` | pilha no canto, no máximo 3 (`Notificacoes.MaximoVisiveis`); o novo entra por baixo (320 ms), os outros sobem (FLIP, 200 ms), o que sai encolhe (160 ms); o erro não sai sozinho. Com uma janela aberta a pilha fica sob o véu e não cobre a ação dela |
 | O3 | `FaixaDeAcao` (o `Aviso` numa casca) | desce empurrando o conteúdo (200 ms), sem cobrir, e fica até o dado dizer que foi resolvido; sai fechando a altura (160 ms). Em Glosas (recurso que vence hoje ou já venceu; convênio sem prazo), em Contas a pagar (conta aguardando aprovação) e em Auditoria e lotes (geração bloqueada sem CNES, com a porta para Dados da clínica) |
 | O4 | `AjudaDaTela` | o pop-out do "?" com a ponta apontando para ele (`popout--com-seta`), 200/160 ms; o foco volta ao "?" |
@@ -184,7 +184,7 @@ some em seguida. Tempos e curvas vêm dos tokens: com "reduzir movimento" nada s
 
 ## As quatro lentes
 
-- 🧑‍💻 **UX** — o que a pessoa vê é o mockup aprovado; teclado completo (Ctrl K, `/`, `j`/`k`, Enter, Esc); foco visível; três estados distintos; dinheiro legível.
+- 🧑‍💻 **UX** — o que a pessoa vê é o mockup aprovado; teclado completo (Ctrl K, `Ctrl \` para recolher o menu, `/`, `j`/`k`, Enter, Esc: tabela em [`moldura.md`](moldura.md)); foco visível; três estados distintos; dinheiro legível.
 - 🛠️ **DX** — um componente por peça, um arquivo de tokens, conferência automática da grade; o que decide a tela vem da camada de aplicação.
 - 🤝 **CX** — a tela que a clínica aprovou é a que ela recebe; nada carrega de fora (fonte embutida); "em construção" honesto no que ainda não existe.
 - 🎨 **UI** — regra de 8, uma cor de ação, tema escuro em grafite com a mesma lagoa, nenhum dos sinais de IA retirados na revisão (faixa colorida em cartão, ícone em todo item, tudo em cartão).
@@ -225,5 +225,5 @@ ASPNETCORE_URLS=http://127.0.0.1:5299 Telas__Previa=true ConnectionStrings__Clin
 
 `Telas__Previa=true` registra os serviços falsos de `src/CDML.Web/Previa/` (dados inventados, em memória, datas relativas a
 hoje). Nunca ligar em produção. Na prévia, a faixa "Prévia · ver como" no pé do menu mostra o sistema como cada perfil
-(Master, Gerente, Financeiro, Faturamento, Recepção, Profissional): ver [acesso-por-perfil.md](../decisoes/acesso-por-perfil.md). As telas falam com as interfaces de `src/CDML.Web/Contratos/`, espelho provisório até os
+(Master, Gerente, Financeiro, Recepção, Profissional, Painel de chamada; Financeiro e Faturamento são um perfil só desde 15/11/2026): ver [acesso-por-perfil.md](../decisoes/acesso-por-perfil.md). As telas falam com as interfaces de `src/CDML.Web/Contratos/`, espelho provisório até os
 contratos do motor financeiro e da régua serem ligados.
