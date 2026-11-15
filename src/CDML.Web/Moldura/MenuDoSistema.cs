@@ -19,12 +19,15 @@ public static class MenuDoSistema
 {
     public static readonly IReadOnlyList<GrupoDoMenu> Grupos =
     [
-        new("Início", "inicio", "Visão geral", [new("", "Painel", "painel")]),
+        new("Início", "inicio", "Visão geral", [new("", "Início", "inicio")]),
         new("Faturamento", "guia", "Convênios",
         [
             new("faturamento", "Painel do faturamento", "painel"),
             new("faturamento/guias", "Guias", "guia"),
-            new("faturamento/lotes", "Lotes e glosas", "lote", Fase2: true),
+            new("faturamento/autorizacoes", "Autorizações", "escudo", "autorizacoes"),
+            new("faturamento/lotes", "Auditoria", "lote"),
+            new("faturamento/demonstrativos", "Demonstrativos", "arquivo", Fase2: true),
+            new("faturamento/glosas", "Glosas e recursos", "atencao", "glosas"),
         ]),
         new("Financeiro", "carteira", "Dinheiro da clínica",
         [
@@ -41,6 +44,10 @@ public static class MenuDoSistema
         [
             new("caixa", "Caixa do dia", "dinheiro"),
             new("cobranca", "Régua de cobrança", "relogio", "cobranca"),
+        ]),
+        new("Análise", "barras", "Números",
+        [
+            new("indicadores", "Indicadores", "barras"),
         ]),
         new("Cadastros", "ajustes", "Configuração",
         [

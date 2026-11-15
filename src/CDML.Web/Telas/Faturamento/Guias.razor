@@ -12,35 +12,39 @@
 @inject IJSRuntime JS
 @inject NavigationManager Nav
 @* Guias (Faturamento F1): chips-resumo com os totais do motor, linhas com o prazo de envio em cor, baixa na linha (cola o
-   número do portal e Enter), baixa em lote (marca com Shift-clique, cola a coluna, confere linha a linha, grava tudo ou nada),
+   número do portal e Enter, no painel ao lado), baixa em lote (marca com Shift-clique, cola a coluna, confere linha a linha, grava tudo ou nada),
    a Trilha da guia na linha aberta e a Nova guia em frase com a conferência viva. A tela só desenha: quem decide é o motor. *@
 
 <PageTitle>Guias · CDML</PageTitle>
 <div class="guias">
 <header class="painel-cab">
-    <h1>Guias</h1>
     <div class="linha g-8">
-        <Busca Rotulo="Paciente, nº da guia ou nº no portal" Id="g-busca" Valor="@_busca" ValorChanged="BuscarAsync" />
-        <FiltroDeLista Rotulo="Convênio" Id="g-convenio" Opcoes="OpcoesDeConvenio()" Valor="@_convenio" ValorChanged="TrocarConvenioAsync" />
-        <FiltroDeLista Rotulo="Tipo" Id="g-tipo" Opcoes="Tipos" Valor="@_tipo" ValorChanged="TrocarTipoAsync" />
-        <Abas Itens="Visoes" Ativa="@_visao" AtivaChanged="TrocarVisaoAsync" Rotulo="Vista das guias" />
-        @if (Usuario.Pode(P.Lancar)) {<Botao Tipo="icone" Icone="mais" OnClick="() => AbrirNova(null)" data-acao="nova" title="Nova guia" aria-label="Nova guia"></Botao>}
+        <h1>Guias</h1>
+        <AjudaDaTela Tela="Guias" Serve="Mostra as guias de convênio, do rascunho ao pagamento, e registra a baixa feita no portal do convênio." Termos="Termos" />
+    </div>
+    <div class="linha g-8">
+        @if (Usuario.Pode(P.Baixar)) {<Botao OnClick="BaixarEmLoteAsync" data-acao="lote-do-topo">Baixar em lote</Botao>}
+        @if (Usuario.Pode(P.Lancar)) {<Botao Tipo="principal" OnClick="() => AbrirNova(null)" data-acao="nova">Nova guia</Botao>}
     </div>
 </header>
 
 @if (_totais is { } totais)
 {
-    <div class="chips-resumo" role="group" aria-label="Situação das guias" data-chips>
-        @foreach (var t in Chips(totais))
+    var ciclo = Ciclo(totais);
+    <FaixaDeIndicadores Colunas="4" Rotulo="Números das guias">
+        @for (var k = 0; k < ciclo.Count; k++)
         {
-            var ativo = _situacao == t.Situacao;
-            <button type="button" class="@($"chip-resumo{(ativo ? " chip-resumo--ativo" : "")}")" aria-pressed="@(ativo ? "true" : "false")" data-chip="@Situacao(t.Situacao)"
-                    @onclick="() => FiltrarAsync(ativo ? null : t.Situacao)">
-                <span class="chip-resumo__cab"><span>@t.Rotulo</span><span class="@($"chip-resumo__conta{Tom(t.Situacao)}")">@t.Quantidade</span></span>
-                <span class="chip-resumo__valor" data-chip-total><Valor Quantia="t.Valor" /></span>
-                @if (t.Situacao == SituacaoDaGuia.Rascunho && _comPendencia > 0) {<span class="chip-resumo__apoio" data-com-pendencia>@_comPendencia com pendência</span>}
-            </button>
+            var t = ciclo[k];
+            var pendentes = t.Situacao == SituacaoDaGuia.Rascunho ? _comPendencia : 0;
+            <Indicador Rotulo="@t.Rotulo" Indice="k" data-total="@Situacao(t.Situacao)">
+                <ChildContent><span class="@CorDoNumero(t)" data-total-conta>@t.Quantidade</span></ChildContent>
+                <ApoioRico><span data-total-valor>@Formato.Dinheiro(t.Valor)</span>@if (pendentes > 0) {<text> · </text><span class="cor-erro" data-com-pendencia>@pendentes com pendência</span>}</ApoioRico>
+            </Indicador>
         }
+    </FaixaDeIndicadores>
+    <div class="guias__abas">
+        <Abas Itens="AbasDeSituacao(totais)" Ativa="@(_situacao is { } sa ? Situacao(sa) : "todas")" AtivaChanged="TrocarAbaAsync" Rotulo="Situação das guias" />
+        <Abas Itens="Visoes" Ativa="@_visao" AtivaChanged="TrocarVisaoAsync" Rotulo="Vista das guias" Seletor="true" />
     </div>
 }
 @if (_soComPendencia || _soPrazoVencido)
@@ -51,11 +55,19 @@
     </div>
 }
 
+<div class="guias__corpo">
+<div class="tabela-caixa guias__caixa">
+<div class="guias__ferramentas">
+    <Busca Rotulo="Paciente, nº da guia ou nº no portal" Id="g-busca" Valor="@_busca" ValorChanged="BuscarAsync" />
+    <FiltroDeLista Rotulo="Convênio" Id="g-convenio" Opcoes="OpcoesDeConvenio()" Valor="@_convenio" ValorChanged="TrocarConvenioAsync" />
+    <FiltroDeLista Rotulo="Tipo" Id="g-tipo" Opcoes="Tipos" Valor="@_tipo" ValorChanged="TrocarTipoAsync" />
+</div>
+<div class="guias__colunas" aria-hidden="true"><span></span><span>Paciente e guia</span><span>Tipo e convênio</span><span class="num">Valor</span><span>Situação e prazo</span></div>
 @switch (_leitura.Estado)
 {
     case EstadoDaLeitura.Carregando when _leitura.Dado is null:
         <p class="so-leitor" role="status">Carregando as guias…</p>
-        <ul class="guias__lista" data-estado="carregando">@for (var k = 0; k < 6; k++) {<li class="linha-guia"><span></span><Esqueleto Tamanho="curto" /><Esqueleto Tamanho="longo" /><span></span><Esqueleto Tamanho="curto" /><span></span></li>}</ul>
+        <ul class="guias__lista" data-estado="carregando">@for (var k = 0; k < 6; k++) {<li class="linha-guia"><span></span><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="curto" /><Esqueleto Tamanho="curto" /></li>}</ul>
         break;
     case EstadoDaLeitura.Falha:
         <FalhaAoCarregar Titulo="Falha ao carregar as guias" Texto="A lista não foi carregada. Nenhuma guia foi alterada." OnTentarDeNovo="CarregarAsync" Quando="_leitura.FalhouEm" />
@@ -93,23 +105,34 @@
             <ul class="guias__lista" aria-label="Guias, por data do atendimento">@foreach (var item in lista.Itens) {@Linha(item)}</ul>
         }
         </div>
-        @if (_marcadas.Count == 0)
-        {
-            <footer class="guias__rodape" data-rodape>
-                <span><b>@Formato.Quantos(lista.Total, "guia", "guias")</b> · @Formato.Dinheiro(lista.ValorDoFiltro)</span>
-                @if (lista.Total > lista.TamanhoDaPagina)
-                {
-                    var de = (lista.NumeroDaPagina - 1) * lista.TamanhoDaPagina + 1;
-                    var ate = Math.Min(lista.Total, lista.NumeroDaPagina * lista.TamanhoDaPagina);
-                    <span class="guias__paginas">@de–@ate de @lista.Total
-                        <Botao Tipo="icone" Compacto="true" Icone="esquerda" Desabilitado="@(lista.NumeroDaPagina == 1)" OnClick="() => IrParaAsync(lista.NumeroDaPagina - 1)" aria-label="Página anterior"></Botao>
-                        <Botao Tipo="icone" Compacto="true" Icone="direita" Desabilitado="@(ate >= lista.Total)" OnClick="() => IrParaAsync(lista.NumeroDaPagina + 1)" aria-label="Próxima página"></Botao>
-                    </span>
-                }
-            </footer>
-        }
+        <footer class="guias__rodape" data-rodape>
+            <span><b>@Formato.Quantos(lista.Total, "guia", "guias")</b> · @Formato.Dinheiro(lista.ValorDoFiltro)</span>
+            @if (lista.Total > lista.TamanhoDaPagina)
+            {
+                var de = (lista.NumeroDaPagina - 1) * lista.TamanhoDaPagina + 1;
+                var ate = Math.Min(lista.Total, lista.NumeroDaPagina * lista.TamanhoDaPagina);
+                <span class="guias__paginas">@de–@ate de @lista.Total
+                    <Botao Tipo="icone" Compacto="true" Icone="esquerda" Desabilitado="@(lista.NumeroDaPagina == 1)" OnClick="() => IrParaAsync(lista.NumeroDaPagina - 1)" aria-label="Página anterior"></Botao>
+                    <Botao Tipo="icone" Compacto="true" Icone="direita" Desabilitado="@(ate >= lista.Total)" OnClick="() => IrParaAsync(lista.NumeroDaPagina + 1)" aria-label="Próxima página"></Botao>
+                </span>
+            }
+        </footer>
         break;
 }
+</div>
+@{ var escolhida = _aberta is { } idAberta ? _leitura.Dado?.Itens.FirstOrDefault(i => i.Id == idAberta) : null; }
+<aside class="detalhe guias__detalhe" aria-label="Detalhe da guia" data-vazio="@(escolhida is null ? "true" : null)" @onkeydown="TeclaNoDetalhe">
+    @if (escolhida is null)
+    {
+        <div class="detalhe__vazio"><Icone Nome="guia" Classe="icone--24" /><strong>Nenhuma guia escolhida</strong>
+            <p class="t-12">Clique numa guia para ver a trilha e a próxima ação.</p></div>
+    }
+    else
+    {
+        @Detalhe(escolhida)
+    }
+</aside>
+</div>
 
 @if (_marcadas.Count > 0)
 {
@@ -202,6 +225,7 @@
     private ElementReference _campoDaLinha, _entradaDaLinha, _listaRef, _loteRef, _arcoRef;
     private bool _focarCampo;
     private decimal? _valorPago;
+    private string? _motivoDaGlosa;
     private ResultadoDaAcao? _resultadoDaLinha;
     private bool _corrigindo;
     private string? _numeroNovo, _motivo;
@@ -211,6 +235,7 @@
     private readonly Dictionary<Guid, string> _numeros = [];
     private Dictionary<Guid, string?> _dicasDoLote = [];
     private readonly Dictionary<Guid, ElementReference> _camposDoLote = [];
+    private readonly Dictionary<Guid, ElementReference> _nomesDasLinhas = [];
     private int? _ultimaMarcada;
     private bool _loteAberto, _ligarColagem, _gravandoLote;
     private int? _sobra;
@@ -413,139 +438,219 @@
     {
         var l = item.Linha;
         var aberta = _aberta == item.Id;
-        var baixando = _baixando == item.Id;
         var marcada = _marcadas.ContainsKey(item.Id);
-        var (inteiro, centavos) = Partes(l.Valor);
-        <li class="linha-guia" data-guia="@item.Id" data-chave="@item.Id" data-acao="@(item.Acao == AcaoDaGuia.Baixar ? "Baixar" : item.Acao == AcaoDaGuia.Resolver ? "Resolver" : "")"
-            aria-selected="@(marcada ? "true" : "false")" data-baixando="@(baixando ? "true" : null)" data-aberta="@(aberta ? "true" : null)" data-situacao-guia="@Situacao(l.Situacao)">
+        <li class="linha-guia" data-guia="@item.Id" data-chave="@item.Id" data-guia-numero="@l.Numero" data-acao="@(item.Acao == AcaoDaGuia.Baixar ? "Baixar" : item.Acao == AcaoDaGuia.Resolver ? "Resolver" : "")"
+            data-marcada="@(marcada ? "true" : "false")" data-aberta="@(aberta ? "true" : null)" data-situacao-guia="@Situacao(l.Situacao)" @onclick="() => EscolherAsync(item)">
             @if (item.Acao == AcaoDaGuia.Baixar && Usuario.Pode(P.Baixar))
             {
-                <input type="checkbox" class="linha-guia__marcar" checked="@marcada" aria-label="@($"Marcar guia {l.Numero} para o lote")" @onclick="e => MarcarAsync(item, e)" data-marcar />
+                <input type="checkbox" class="linha-guia__marcar" checked="@marcada" aria-label="@($"Marcar guia {l.Numero} para o lote")" @onclick="e => MarcarAsync(item, e)" @onclick:stopPropagation="true" data-marcar />
             }
             else
             {
                 <span class="linha-guia__vazio"></span>
             }
-            <span class="linha-guia__iniciais" data-origem="convenio" aria-hidden="true">@TitulosDoPopout.Iniciais(l.Paciente)</span>
             <div class="linha-guia__texto">
-                <button type="button" class="titulo__nome linha-guia__nome" aria-expanded="@(aberta ? "true" : "false")" @onclick="() => AbrirLinhaAsync(item)">@l.Paciente</button>
-                <span class="linha-guia__convenio">Nº @l.Numero · @(l.Tipo == TipoDeGuia.Consulta ? "Consulta" : "SP/SADT") · @l.Convenio</span>
-                @if (item.Pendencias.Count > 0) {<span class="linha-guia__aviso" title="@string.Join(" · ", item.Pendencias.Select(PortasDaConferencia.Frase))" data-pendencia>@PortasDaConferencia.Frase(item.Pendencias[0])</span>}
+                <button type="button" class="titulo__nome linha-guia__nome" @ref="_nomesDasLinhas[item.Id]" aria-expanded="@(aberta ? "true" : "false")" @onclick="() => AbrirLinhaAsync(item)" @onclick:stopPropagation="true">@l.Paciente</button>
+                <span class="linha-guia__meta">Nº @l.Numero · @l.DataDoAtendimento.ToString("dd/MM")</span>
             </div>
-            @if (item.Prazo != TomDoPrazo.Nenhum)
-            {
-                <span class="chip" data-prazo="@item.Prazo.ToString().ToLowerInvariant()" data-chip-prazo>@item.TextoDoPrazo</span>
-            }
-            else if (l.Situacao == SituacaoDaGuia.Baixada)
-            {
-                <span class="chip" data-situacao="baixada">@(item.VenceEm is { } v ? $"a receber · vence {v:dd/MM}" : l.RotuloDaSituacao)</span>
-            }
-            else if (l.Situacao == SituacaoDaGuia.Paga)
-            {
-                <span class="chip" data-situacao="paga">@l.RotuloDaSituacao</span>
-            }
-            else
-            {
-                <span class="chip" data-tom="neutro">@l.RotuloDaSituacao</span>
-            }
-            <span class="linha-guia__valor"><small>R$ </small>@inteiro<small>@centavos</small></span>
-            <span class="linha-guia__acao">
-                @if (baixando)
+            <div class="linha-guia__texto">
+                <span class="linha-guia__tipo">@(l.Tipo == TipoDeGuia.Consulta ? "Consulta" : "SP/SADT")</span>
+                <span class="linha-guia__convenio">@l.Convenio</span>
+            </div>
+            <span class="linha-guia__valor">@Formato.Dinheiro(l.Valor)</span>
+            <div class="linha-guia__texto linha-guia__estado">
+                @if (item.Pendencias.Count > 0)
                 {
-                    var estado = _numeroDaLinha.Length == 0 ? "normal" : _dicaDaLinha is null ? "colado" : "erro";
-                    <label class="campo-baixa" data-estado="@estado" @ref="_campoDaLinha" data-campo-baixa>
-                        <span class="so-leitor">Número no portal</span>
-                        <input class="campo-baixa__entrada" autocomplete="off" placeholder="Número no portal" value="@_numeroDaLinha" readonly="@_gravandoLinha" @ref="_entradaDaLinha"
-                               aria-invalid="@(estado == "erro" ? "true" : null)" @oninput="e => DigitarNaLinhaAsync(e.Value?.ToString())" @onkeydown="TeclaNaBaixaAsync" />
-                        <span class="campo-baixa__sinal" aria-live="polite">@if (estado == "colado") {<svg viewBox="0 0 16 16" aria-label="certo"><path data-check d="M4 8l3 3 5-6" /></svg>} else if (estado == "erro") {@_dicaDaLinha}</span>
-                    </label>
-                    <Botao Tipo="principal" Compacto="true" OnClick="BaixarLinhaAsync" Desabilitado="@_gravandoLinha" data-acao="confirmar-baixa">@(_gravandoLinha ? "Baixando…" : "Baixar")</Botao>
+                    <span class="chip" data-prazo="vencido" title="@string.Join(" · ", item.Pendencias.Select(PortasDaConferencia.Frase))" data-pendencia>@PortasDaConferencia.Frase(item.Pendencias[0])</span>
                 }
                 else
                 {
-                    @switch (item.Acao)
-                    {
-                        case AcaoDaGuia.Baixar when Usuario.Pode(P.Baixar):
-                            <Botao Tipo="principal" Compacto="true" OnClick="() => AbrirBaixaAsync(item)" data-acao="baixar">Baixar</Botao>
-                            break;
-                        case AcaoDaGuia.Resolver when Usuario.Pode(P.Lancar):
-                            <Botao Tipo="secundario" Compacto="true" OnClick="() => AbrirNova(item.Id)" data-acao="resolver">Resolver</Botao>
-                            break;
-                        case AcaoDaGuia.MarcarPronta when Usuario.Pode(P.Lancar):
-                            <Botao Tipo="secundario" Compacto="true" OnClick="() => MarcarProntaAsync(item.Id)" data-acao="marcar-pronta">Marcar pronta</Botao>
-                            break;
-                        case AcaoDaGuia.RegistrarPagamento when Usuario.Pode(P.Baixar):
-                            <Botao Tipo="secundario" Compacto="true" OnClick="() => AbrirPagamentoAsync(item)" data-acao="registrar-pagamento">Registrar pagamento</Botao>
-                            break;
-                    }
+                    <span class="chip" data-situacao="@Situacao(l.Situacao)">@RotuloCurto(l)</span>
                 }
-            </span>
-            @if (baixando && _falhaDaLinha is { } falha)
-            {
-                <div class="linha-guia__detalhe"><Aviso Tipo="erro" data-falha-baixa>@falha <button type="button" class="link" @onclick="BaixarLinhaAsync">Tentar de novo</button></Aviso></div>
-            }
-            @if (aberta)
-            {
-                <div class="linha-guia__detalhe" data-detalhe="@item.Id">
-                    @if (_detalhe is null || _detalhe.GuiaId != item.Id)
-                    {
-                        <Esqueleto Tamanho="longo" />
-                    }
-                    else
-                    {
-                        <div data-trilha-guia><Trilha Estado="TrilhaDaGuia.Montar(_detalhe, item.VenceEm)" AoAgir="a => AgirNaTrilhaAsync(item, a)" /></div>
-                        <AvisosDaGuia Avisos="_detalhe.Avisos" OnVerGuia="VerGuia" />
-                        @if (_detalhe.Situacao == SituacaoDaGuia.Baixada && Usuario.Pode(P.Baixar))
-                        {
-                            <fieldset class="frase-pagamento" data-frase-pagamento>
-                                <legend class="so-leitor">Registrar pagamento da operadora</legend>
-                                <span>A operadora pagou</span>
-                                <label class="so-leitor" for="pg-valor">Valor pago</label>
-                                <input id="pg-valor" class="@($"campo-frase{(_resultadoDaLinha?.Erro("Valor") is not null ? " campo-frase--erro" : "")}")" inputmode="decimal"
-                                       value="@(_valorPago is { } vp ? Formato.Numero(vp) : string.Empty)" @onchange="e => _valorPago = Formato.LerDinheiro(e.Value?.ToString())" />
-                                <span>em hoje</span>
-                                <Botao Tipo="principal" Compacto="true" OnClick="() => RegistrarPagamentoAsync(item)" Desabilitado="@(_valorPago is null)" data-acao="confirmar-pagamento">Registrar</Botao>
-                            </fieldset>
-                            @foreach (var erro in (_resultadoDaLinha?.Erros ?? new Dictionary<string, string>()).Values) {<p class="erro-msg" role="alert"><Icone Nome="erro" /><span>@erro</span></p>}
-                            @if (_resultadoDaLinha is { Ok: false, Erros.Count: 0 } r) {<Aviso Tipo="erro">@r.Mensagem</Aviso>}
-                            @if (!_corrigindo)
-                            {
-                                <button type="button" class="link t-12" @onclick="() => { _corrigindo = true; _numeroNovo = _detalhe.NumeroNoPortal; _motivo = null; }" data-acao="corrigir-numero">Corrigir número do portal</button>
-                            }
-                            else
-                            {
-                                <div class="correcao" data-correcao>
-                                    <CampoTexto Rotulo="Número novo no portal" Id="cr-numero" Valor="@_numeroNovo" ValorChanged="v => _numeroNovo = v" Erro="@_resultadoDaLinha?.Erro("Numero")" />
-                                    <CampoTexto Rotulo="Motivo" Id="cr-motivo" Valor="@_motivo" ValorChanged="v => _motivo = v" Erro="@_resultadoDaLinha?.Erro("Motivo")" Exemplo="digitado errado" />
-                                    <Botao Tipo="secundario" OnClick="() => CorrigirAsync(item)" data-acao="salvar-correcao">Corrigir</Botao>
-                                    <Botao Tipo="texto" OnClick="() => _corrigindo = false">Cancelar</Botao>
-                                </div>
-                            }
-                        }
-                    }
-                </div>
-            }
+                @if (item.Prazo != TomDoPrazo.Nenhum)
+                {
+                    <span class="linha-guia__prazo" data-prazo="@item.Prazo.ToString().ToLowerInvariant()" data-chip-prazo>@item.TextoDoPrazo</span>
+                }
+                else if (l.Situacao == SituacaoDaGuia.Baixada && item.VenceEm is { } v)
+                {
+                    <span class="linha-guia__prazo" data-vence>a receber · vence @v.ToString("dd/MM")</span>
+                }
+            </div>
         </li>
     };
 
-    private static (string Inteiro, string Centavos) Partes(decimal valor)
+    /// <summary>O painel ao lado: quem é a guia, os dados, a trilha e a ação principal no pé.</summary>
+    private RenderFragment Detalhe(GuiaNaLista item) => __builder =>
     {
-        var s = Formato.Numero(valor);
-        var i = s.LastIndexOf(',');
-        return i < 0 ? (s, ",00") : (s[..i], s[i..]);
+        var l = item.Linha;
+        var baixando = _baixando == item.Id;
+        <div class="guias__detalhe-corpo" data-detalhe="@item.Id">
+            <div class="guias__detalhe-cab">
+                <h2>@l.Paciente</h2>
+                <Botao Tipo="icone" Compacto="true" Icone="fechar" OnClick="FecharEDevolverOFocoAsync" aria-label="Fechar o detalhe"></Botao>
+                <p class="guias__detalhe-sub"><span class="chip" data-situacao="@Situacao(l.Situacao)">@RotuloCurto(l)</span><span class="suave t-12">Nº @l.Numero, atendimento em @l.DataDoAtendimento.ToString("dd/MM")</span></p>
+            </div>
+            @if (_detalhe is null || _detalhe.GuiaId != item.Id)
+            {
+                <Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="curto" />
+            }
+            else
+            {
+                <dl class="dados guias__dados">
+                    <dt>Convênio</dt><dd>@_detalhe.Convenio</dd>
+                    <dt>Carteirinha</dt><dd>@(string.IsNullOrWhiteSpace(_detalhe.Carteirinha) ? "Não informada" : _detalhe.Carteirinha)</dd>
+                    @if (_detalhe.Itens.Count > 0) {<dt>Procedimento</dt><dd>@_detalhe.Itens[0].Descricao@(_detalhe.Itens.Count > 1 ? $" e mais {_detalhe.Itens.Count - 1}" : "")</dd>}
+                    <dt>Profissional</dt><dd>@_detalhe.Profissional.Nome</dd>
+                    <dt>Valor</dt><dd>@Formato.Dinheiro(_detalhe.Valor)</dd>
+                    @if (!string.IsNullOrWhiteSpace(_detalhe.NumeroNoPortal)) {<dt>Número no portal</dt><dd>@_detalhe.NumeroNoPortal</dd>}
+                </dl>
+                <div data-trilha-guia><Trilha Estado="TrilhaDaGuia.Montar(_detalhe, item.VenceEm, baixaNoPe: baixando && Usuario.Pode(P.Baixar))" AoAgir="a => AgirNaTrilhaAsync(item, a)" /></div>
+                <AvisosDaGuia Avisos="_detalhe.Avisos" OnVerGuia="VerGuia" />
+                @if (baixando && Usuario.Pode(P.Baixar))
+                {
+                    var estado = _numeroDaLinha.Length == 0 ? "normal" : _dicaDaLinha is null ? "colado" : "erro";
+                    <div class="guias__pe">
+                        <label class="campo-baixa" data-estado="@estado" @ref="_campoDaLinha" data-campo-baixa>
+                            <span class="campo-baixa__rotulo">Número da guia no portal</span>
+                            <input class="campo-baixa__entrada" autocomplete="off" placeholder="Cole aqui o número" value="@_numeroDaLinha" readonly="@_gravandoLinha" @ref="_entradaDaLinha"
+                                   aria-invalid="@(estado == "erro" ? "true" : null)" @oninput="e => DigitarNaLinhaAsync(e.Value?.ToString())" @onkeydown="TeclaNaBaixaAsync" @onkeydown:stopPropagation="true" />
+                            <span class="campo-baixa__sinal" aria-live="polite">@if (estado == "colado") {<svg viewBox="0 0 16 16" aria-label="certo"><path data-check d="M4 8l3 3 5-6" /></svg>} else if (estado == "erro") {@_dicaDaLinha}</span>
+                        </label>
+                        <p class="suave t-12">Ao baixar, @Formato.Dinheiro(l.Valor) entram no a receber de @l.Convenio.</p>
+                        @if (_falhaDaLinha is { } falha) {<Aviso Tipo="erro" data-falha-baixa>@falha <button type="button" class="link" @onclick="BaixarLinhaAsync">Tentar de novo</button></Aviso>}
+                        <Botao Tipo="principal" Largo="true" OnClick="BaixarLinhaAsync" Desabilitado="@_gravandoLinha" data-acao="confirmar-baixa">@(_gravandoLinha ? "Baixando…" : "Baixar guia")</Botao>
+                    </div>
+                }
+                else if (_detalhe.Situacao == SituacaoDaGuia.Baixada && Usuario.Pode(P.Baixar))
+                {
+                    <div class="guias__pe">
+                        <fieldset class="frase-pagamento" data-frase-pagamento>
+                            <legend class="so-leitor">Registrar pagamento da operadora</legend>
+                            <span>A operadora pagou</span>
+                            <label class="so-leitor" for="pg-valor">Valor pago</label>
+                            <input id="pg-valor" class="@($"campo-frase{(_resultadoDaLinha?.Erro("Valor") is not null ? " campo-frase--erro" : "")}")" inputmode="decimal"
+                                   value="@(_valorPago is { } vp ? Formato.Numero(vp) : string.Empty)" @onchange="e => _valorPago = Formato.LerDinheiro(e.Value?.ToString())" />
+                            <span>em hoje</span>
+                        </fieldset>
+                        @{ var comGlosa = _valorPago is { } pago && pago < l.Valor; }
+                        @if (comGlosa)
+                        {
+                            <CampoTexto Rotulo="Motivo da glosa" Id="pg-motivo" Valor="@_motivoDaGlosa" ValorChanged="v => _motivoDaGlosa = v" Erro="@_resultadoDaLinha?.Erro("MotivoDaGlosa")"
+                                        Dica="@($"Faltam {Formato.Dinheiro(l.Valor - _valorPago!.Value)}: a guia vai para recurso.")" data-motivo-da-glosa />
+                        }
+                        @foreach (var erro in (_resultadoDaLinha?.Erros ?? new Dictionary<string, string>()).Where(e => e.Key != "MotivoDaGlosa").Select(e => e.Value)) {<p class="erro-msg" role="alert"><Icone Nome="erro" /><span>@erro</span></p>}
+                        @if (_resultadoDaLinha is { Ok: false, Erros.Count: 0 } r) {<Aviso Tipo="erro">@r.Mensagem</Aviso>}
+                        <Botao Tipo="principal" Largo="true" OnClick="() => RegistrarPagamentoAsync(item)" Desabilitado="@(_valorPago is null)" data-acao="confirmar-pagamento">@(comGlosa ? "Registrar pagamento com glosa" : "Registrar pagamento")</Botao>
+                        @if (!_corrigindo)
+                        {
+                            <button type="button" class="link t-12" @onclick="() => { _corrigindo = true; _numeroNovo = _detalhe.NumeroNoPortal; _motivo = null; }" data-acao="corrigir-numero">Corrigir número do portal</button>
+                        }
+                        else
+                        {
+                            <div class="correcao" data-correcao>
+                                <CampoTexto Rotulo="Número novo no portal" Id="cr-numero" Valor="@_numeroNovo" ValorChanged="v => _numeroNovo = v" Erro="@_resultadoDaLinha?.Erro("Numero")" />
+                                <CampoTexto Rotulo="Motivo" Id="cr-motivo" Valor="@_motivo" ValorChanged="v => _motivo = v" Erro="@_resultadoDaLinha?.Erro("Motivo")" Exemplo="digitado errado" />
+                                <Botao Tipo="secundario" OnClick="() => CorrigirAsync(item)" data-acao="salvar-correcao">Corrigir</Botao>
+                                <Botao Tipo="texto" OnClick="() => _corrigindo = false">Cancelar</Botao>
+                            </div>
+                        }
+                    </div>
+                }
+            }
+        </div>
+    };
+
+    private static string RotuloCurto(LinhaDaGuia l) => l.Situacao switch
+    {
+        SituacaoDaGuia.Baixada => "Baixada",
+        _ => l.RotuloDaSituacao
+    };
+
+    private static readonly IReadOnlyList<TermoDaAjuda> Termos =
+    [
+        new("Baixa", "A guia foi lançada no portal do convênio e o número que o portal gerou foi registrado aqui."),
+        new("Prazo de envio", "Último dia que o convênio aceita a guia, contado do atendimento."),
+        new("Pendência", "O que a conferência achou e impede a guia de ficar pronta."),
+    ];
+
+    /// <summary>Os quatro números do ciclo, sempre nesta ordem.</summary>
+    private static List<TotalPorSituacaoDaGuia> Ciclo(IReadOnlyList<TotalPorSituacaoDaGuia> totais) =>
+        totais.Where(t => t.Situacao is SituacaoDaGuia.Rascunho or SituacaoDaGuia.Pronta or SituacaoDaGuia.Baixada or SituacaoDaGuia.Paga).ToList();
+
+    private static string? CorDoNumero(TotalPorSituacaoDaGuia t) => t.Quantidade == 0 ? null : t.Situacao switch
+    {
+        SituacaoDaGuia.Rascunho or SituacaoDaGuia.Pronta => "cor-atencao",
+        _ => null
+    };
+
+    /// <summary>As abas de situação com a contagem: as do ciclo sempre, as demais só quando têm guia, e "Todas" no fim.</summary>
+    private static List<Aba> AbasDeSituacao(IReadOnlyList<TotalPorSituacaoDaGuia> totais) =>
+        [.. Chips(totais).Select(t => new Aba(Situacao(t.Situacao), RotuloDaAba(t), t.Quantidade)), new Aba("todas", "Todas", totais.Sum(t => t.Quantidade))];
+
+    private static string RotuloDaAba(TotalPorSituacaoDaGuia t) => t.Situacao switch
+    {
+        SituacaoDaGuia.Rascunho => "Rascunhos",
+        SituacaoDaGuia.Pronta => "Prontas para baixar",
+        SituacaoDaGuia.Baixada => "Baixadas",
+        SituacaoDaGuia.Paga => "Pagas",
+        SituacaoDaGuia.Glosada => "Glosadas",
+        SituacaoDaGuia.EmRecurso => "Em recurso",
+        SituacaoDaGuia.Perda => "Perdas",
+        SituacaoDaGuia.Cancelada => "Canceladas",
+        _ => t.Rotulo
+    };
+
+    private Task TrocarAbaAsync(string id) =>
+        FiltrarAsync(_totais?.Select(t => (SituacaoDaGuia?)t.Situacao).FirstOrDefault(x => Situacao(x!.Value) == id));
+
+    /// <summary>O botão do topo: marca as guias prontas da lista e abre o lote (o mesmo caminho do link ?lote=1).</summary>
+    private async Task BaixarEmLoteAsync()
+    {
+        if (_situacao != SituacaoDaGuia.Pronta) await FiltrarAsync(SituacaoDaGuia.Pronta);
+        foreach (var g in (_leitura.Dado?.Itens ?? []).Where(i => i.Acao == AcaoDaGuia.Baixar)) _marcadas[g.Id] = g;
+        if (_marcadas.Count > 0) await AbrirLoteAsync();
+        else Notificacoes.Erro("Nenhuma guia pronta para baixar. As prontas aparecem aqui depois da conferência.");
     }
+
+    private void FecharDetalhe() { _aberta = null; _baixando = null; }
+
+    /// <summary>O × e o Esc: fecha o painel e devolve o foco ao nome da guia que estava aberta (o botão da linha).</summary>
+    private async Task FecharEDevolverOFocoAsync()
+    {
+        if (_aberta is not { } id) return;
+        FecharDetalhe();
+        if (!_nomesDasLinhas.TryGetValue(id, out var nome)) return;
+        try { await nome.FocusAsync(); }
+        catch (JSDisconnectedException) { }
+        catch (JSException) { }
+        catch (InvalidOperationException) { }
+    }
+
+    private Task TeclaNoDetalhe(KeyboardEventArgs e) => e.Key == "Escape" ? FecharEDevolverOFocoAsync() : Task.CompletedTask;
+
+    /// <summary>Clique na linha: escolhe a guia (não fecha a que já está aberta; fechar é no × ou no Esc).</summary>
+    private async Task EscolherAsync(GuiaNaLista item) { if (_aberta != item.Id) await AbrirLinhaAsync(item); }
 
     private async Task AbrirLinhaAsync(GuiaNaLista item)
     {
-        if (_aberta == item.Id) { _aberta = null; return; }
+        if (_aberta == item.Id) { FecharDetalhe(); return; }
         _aberta = item.Id;
         _detalhe = null;
+        _baixando = null;
+        if (item.Acao == AcaoDaGuia.Baixar && Usuario.Pode(P.Baixar))
+        {
+            _baixando = item.Id;
+            _numeroDaLinha = _numeros.GetValueOrDefault(item.Id) ?? string.Empty;
+            _dicaDaLinha = null;
+            _falhaDaLinha = null;
+        }
         _corrigindo = false;
         _resultadoDaLinha = null;
         _valorPago = item.Linha.Valor;
+        _motivoDaGlosa = null;
         try { _detalhe = await Servico.DetalheAsync(item.Id); }
 #pragma warning disable CA1031 // a trilha é leitura; a falha aparece como aviso, sem tirar a lista
-        catch (Exception ex) { Log.LogError(ex, "Guias: detalhe falhou"); Notificacoes.Erro("Falha ao abrir a guia. Tente de novo."); _aberta = null; }
+        catch (Exception ex) { Log.LogError(ex, "Guias: detalhe falhou"); Notificacoes.Erro("Falha ao abrir a guia. Tente de novo."); FecharDetalhe(); }
 #pragma warning restore CA1031
     }
 
@@ -576,6 +681,7 @@
 
     private async Task AbrirBaixaAsync(GuiaNaLista item)
     {
+        if (_aberta != item.Id) await AbrirLinhaAsync(item);
         _baixando = item.Id;
         _numeroDaLinha = _numeros.GetValueOrDefault(item.Id) ?? string.Empty;
         _dicaDaLinha = null;
@@ -601,7 +707,7 @@
     private async Task TeclaNaBaixaAsync(KeyboardEventArgs e)
     {
         if (e.Key == "Enter") await BaixarLinhaAsync();
-        else if (e.Key == "Escape") { if (_baixando is { } id && _numeroDaLinha.Length > 0) _numeros[id] = _numeroDaLinha; _baixando = null; }
+        else if (e.Key == "Escape") { if (_baixando is { } id && _numeroDaLinha.Length > 0) _numeros[id] = _numeroDaLinha; await FecharEDevolverOFocoAsync(); }
     }
 
     private async Task BaixarLinhaAsync()
@@ -624,7 +730,7 @@
             _baixando = null;
             _deslizar = true;
             _focarProxima = [id];
-            await CarregarAsync();
+            await RecarregarAbertaAsync(id);
         }
         finally { _gravandoLinha = false; }
     }
@@ -639,7 +745,7 @@
 
     private async Task RegistrarPagamentoAsync(GuiaNaLista item)
     {
-        _resultadoDaLinha = await Servico.RegistrarPagamentoAsync(item.Id, _valorPago ?? 0m, Relogio.Hoje);
+        _resultadoDaLinha = await Servico.RegistrarPagamentoAsync(item.Id, _valorPago ?? 0m, Relogio.Hoje, _valorPago < item.Linha.Valor ? _motivoDaGlosa : null);
         if (!_resultadoDaLinha.Ok) return;
         Notificacoes.Sucesso(_resultadoDaLinha.Mensagem);
         await RecarregarAbertaAsync(item.Id);
@@ -657,7 +763,11 @@
     private async Task RecarregarAbertaAsync(Guid id)
     {
         await CarregarAsync();
-        if (_aberta == id) _detalhe = await Servico.DetalheAsync(id);
+        if (_aberta == id)
+        {
+            if (_leitura.Dado?.Itens.Any(i => i.Id == id) == true) _detalhe = await Servico.DetalheAsync(id);
+            else FecharDetalhe();   // a guia saiu do filtro: o painel não fica preso a uma linha que não está na lista
+        }
         _resultadoDaLinha = null;
     }
 

@@ -9,7 +9,8 @@
 > (`/`) e todo o financeiro: Contas a receber (`/receber`), Contas a pagar (`/pagar`), Repasses (`/repasses`),
 > Conciliação (`/conciliacao`), Caixa (`/caixa`), Fechamento (`/fechamento`), Régua de cobrança (`/cobranca`),
 > Recorrentes (`/recorrentes`), Previsão (`/previsao`) e Fluxo e resultado (`/fluxo`).
-> Ainda na forma da v5: Guias e o resto do faturamento, Cadastros, Configuração, o Pacote do contador e o tema escuro.
+> Ainda na forma da v5: Guias e o resto do faturamento, Cadastros, Configuração e o Pacote do contador. O tema escuro
+> já é o da v6 (tabela abaixo).
 
 ## A v6 em uma página
 
@@ -23,6 +24,17 @@
 | Fonte | Plus Jakarta Sans (títulos e números, peso 500 a 600) e Inter (texto), embutidas. "R$" em cinza, algarismos de largura igual |
 | Medidas | Regra de 8. Controle 32, 40 ou 48. Raio 8 (item de menu), 16 (cartão, campo, pop-out: `--raio-popout`), 24 (janela), pílula (botão, selo) |
 | Movimento | 120 · 160 · 200 · 320 ms; 800 ms para número e gráfico entrando, uma vez. Trilha viva em todo processo com etapas |
+
+**Tema escuro da v6** (grafite, fio fino e a mesma lagoa; decisão em
+[`../decisoes/design-system-v6.md`](../decisoes/design-system-v6.md), seção "Tema escuro da v6"):
+
+| Fundamento | Regra no escuro |
+|---|---|
+| Superfície | Tela grafite `#121416`; cartão, tabela e campo `#1A1C1F`; faixa `#1F2225`; pedra `#26292D`; fio `#33373C` de 1 px. Grafite neutro: nenhum azul-marinho nem azul quase preto |
+| Texto | `#E6E8EA`; apoio `#A6ABB1` |
+| Ação | Lagoa viva `#0AA0D2` com texto grafite `#121416`; passar o mouse e foco `#3DB8E3`; link e texto de ação em lagoa-clara `#6CCBEC`. Seleção e destaque em grafite (`#26292D`, `#222528`), com a lagoa na barra e no fio |
+| Estado | Vencido `#3A1E1E` / texto `#FF9E94`; hoje `#36290F` / texto `#F0C77F`; entrou `#13321F` / texto `#7FD8A8`; os cheios (`#DF2414`, `#F8C20D`, `#01B568`) são os do claro |
+| Gráfico | Lagoa `#0AA0D2` na série principal; particular `#F467CF` na segunda; nenhuma série roxa |
 
 **Moldura.** Trilho de 6 módulos à esquerda (Início, Faturamento, Financeiro, Particular, Análise, Cadastros), com o
 botão de novo lançamento no topo. Ao lado, o painel com os itens do módulo aberto, em uma cor, com a contagem do que
@@ -85,14 +97,16 @@ estava; alcançável pelo teclado. Ação sem volta nunca fica em pop-out: essa 
 | `Botao` | principal (um por vista), secundário, texto, perigo, sobre-destaque, ícone. Fica ocupado e desabilitado enquanto a ação roda: duplo clique não lança duas vezes |
 | `Campo`, `CampoTexto`, `CampoDinheiro`, `CampoData`, `CampoSelecao` | rótulo sempre visível, dica, erro junto do campo e ligado por `aria-describedby`. Dinheiro e data leem o que foi digitado em pt-BR e dizem quando não entendem (nunca gravam zero por engano) |
 | `Valor` | dinheiro com "R$" e centavos menores, algarismos de largura igual; cor só com o sinal escrito; `Contar` sobe o número uma vez na primeira carga |
+| `Icone` (`Design/Icones.cs`) | linha de 16 px, só com função (menu, botão, estado). `barras` é o ícone do módulo Análise no trilho e do item Indicadores |
 | `Selo` | o estado escrito ("Vencido", "Recebido em parte"); cor só reforça |
 | `FaixaDeIndicadores` + `Indicador` + `Variacao` | uma faixa só, com separador fino (nada de quatro cartões iguais), sem pastilha de ícone. Com 2 colunas e 4 números o fio separa em cruz |
 | `CartaoEmDestaque` | v6: o número que responde a pergunta da tela, **um por tela**, em lagoa clara e sem sombra. Rótulo, valor na fonte de título com o "R$" em cinza, linha de apoio, variação do período (`Variacao`) e uma linha de tendência pequena (realizado cheio, previsto tracejado), que se desenha uma vez. Com `LeituraDosDias`, o cursor ou as setas do teclado leem o valor de cada dia, sem JavaScript. Tudo chega pronto: sem variação ou sem série, o lugar fica vazio |
+| `LinhaDeTendencia` | v6: a linha de tendência pequena (realizado cheio, previsto tracejado), fora do cartão: mora no `CartaoEmDestaque` e, no Início, dentro do pop-out de "Entrou". Com `LeituraDosDias`, o cursor ou as setas leem o valor de cada dia. Menos de dois pontos: nada se desenha |
 | `OSistemaNotou` | v6: UMA frase com o dado mais importante do dia, números em destaque (`<mark>`). A frase vem pronta da camada de aplicação (`RegraDoDestaqueDoDia`, regra fixa por prioridade, com teste); sem frase o bloco não é desenhado. Não é IA e a tela não sugere que seja |
 | `AjudaDaTela` + `TermoDaAjuda` | v6: o "?" ao lado do título. Abre um `PopOut` com a frase "para que serve" e 2 ou 3 termos da tela. Fecha com Esc, clique fora, "×" ou quando o foco sai dele; devolve o foco ao "?"; `aria-expanded` e rótulo acessível. Um por vez: a tela chama `Fechar()` ao abrir outro pop-out e ouve `AoAbrir` |
 | `DetalheNoLugar` | v6: o gatilho (botão) de um pop-out de número, sobre o `PopOut`. A tela diz qual está aberto (um por vez); o componente cuida de `aria-expanded`, rótulo, Esc, "×", clique fora e de devolver o foco ao gatilho. `Indicador` com `Detalhe` usa-o com o indicador inteiro como botão; em tabela, vai no valor da linha (o nome continua link), com a caixa `tabela-caixa--popout`, que não corta o que flutua |
 | classe `fila` | v6: a fila "Precisa de você": número grande, título, uma linha de apoio e o botão (secundário) que leva à tela que resolve. A ordem vem do serviço. No lugar do quadro de colunas, que não é usado |
-| `TabelaExtrato` | o padrão extrato: busca com `/`, filtros em pílula, `j`/`k` mudam a linha, `Enter` abre a ação (com o foco numa linha, a daquela linha; `Enter` num botão da linha é do botão), total que fecha, paginação. O painel de detalhe fica à direita ou, com `DetalheNaLinha`, abre no lugar, logo abaixo da linha escolhida (clicar de novo fecha); nesse modo nenhuma coluna some por largura, e a coluna `col-folga` encurta o texto com reticências para a tabela caber em 1024. Com `Flutua`, a caixa não corta o pop-out que nasce da linha |
+| `TabelaExtrato` | o padrão extrato: busca com `/`, filtros em pílula, `j`/`k` mudam a linha, `Enter` abre a ação (com o foco numa linha, a daquela linha; `Enter` num botão da linha é do botão), total que fecha, paginação. O painel de detalhe fica à direita (fecha no × ou com Esc e devolve o foco à linha que estava escolhida; ao lado dele o nome da coluna `col-folga` quebra em duas linhas em vez de ser cortado; fora dele, `col-folga--quebra` pede o mesmo) ou, com `DetalheNaLinha`, abre no lugar, logo abaixo da linha escolhida (clicar de novo fecha); nesse modo nenhuma coluna some por largura, e a coluna `col-folga` encurta o texto com reticências para a tabela caber em 1024. Com `Flutua`, a caixa não corta o pop-out que nasce da linha. `AtributosDaLinha` põe `data-*` na linha (situação que o CSS lê) |
 | `Filtro`, `Busca`, `FiltroDeLista`, `Abas`, `SeletorDePeriodo` | filtros com contagem antes do clique; abas segmentadas (no lugar ou por endereço) |
 | `Flutuante` | painel lateral e modal (e o diálogo de confirmação); Esc fecha, foco vai ao primeiro campo e volta ao sair |
 | `Dialogos` + `CamadaDeDialogos` | confirmação em HTML (`await dialogos.ConfirmarAsync(...)`) e notificações passageiras com "Desfazer" |
@@ -106,7 +120,7 @@ estava; alcançável pelo teclado. Ação sem volta nunca fica em pop-out: essa 
 - 🧑‍💻 **UX** — o que a pessoa vê é o mockup aprovado; teclado completo (Ctrl K, `/`, `j`/`k`, Enter, Esc); foco visível; três estados distintos; dinheiro legível.
 - 🛠️ **DX** — um componente por peça, um arquivo de tokens, conferência automática da grade; o que decide a tela vem da camada de aplicação.
 - 🤝 **CX** — a tela que a clínica aprovou é a que ela recebe; nada carrega de fora (fonte embutida); "em construção" honesto no que ainda não existe.
-- 🎨 **UI** — regra de 8, uma cor de ação, tema escuro de conforto, nenhum dos sinais de IA retirados na revisão (faixa colorida em cartão, ícone em todo item, tudo em cartão).
+- 🎨 **UI** — regra de 8, uma cor de ação, tema escuro em grafite com a mesma lagoa, nenhum dos sinais de IA retirados na revisão (faixa colorida em cartão, ícone em todo item, tudo em cartão).
 
 ## Telas da etapa 1 e onde ficam no menu
 
@@ -125,7 +139,7 @@ estava; alcançável pelo teclado. Ação sem volta nunca fica em pop-out: essa 
 | Cobrança · Régua de cobrança | `/cobranca` | `Financeiro/Cobranca.razor` |
 | Configuração · Cadastros | `/configuracao/cadastros` | `Configuracao/Cadastros.razor` |
 | Configuração · Integrações | `/configuracao/integracoes` | `Configuracao/Integracoes.razor` |
-| Guias, Lotes e glosas, Primeira configuração, Convênios e preços, Usuários e acessos | vários | `Moldura/EmConstrucao.razor` (diz o que vem e em que etapa) |
+| Guias, Primeira configuração, Convênios e preços, Usuários e acessos | vários | `Moldura/EmConstrucao.razor` (diz o que vem e em que etapa) |
 
 ## Prévia com dados fictícios
 

@@ -3,7 +3,7 @@
    A entrada em cena anima o botão, não a raiz: elemento animado prende dentro de si o que é fixo e o que flutua. *@
 @if (Detalhe is null)
 {
-    <div class="indicador entra" style="--i: @Indice">@Conteudo</div>
+    <div class="indicador entra" style="--i: @Indice" @attributes="Atributos">@Conteudo</div>
 }
 else
 {
@@ -15,6 +15,10 @@ else
     [Parameter, EditorRequired] public string Rotulo { get; set; } = string.Empty;
     [Parameter] public RenderFragment? ChildContent { get; set; }
     [Parameter] public string? Apoio { get; set; }
+    /// <summary>Apoio com marcação (dois dados na mesma linha); sem ele, vale <see cref="Apoio"/>.</summary>
+    [Parameter] public RenderFragment? ApoioRico { get; set; }
+    /// <summary>Atributos extras (data-*) do indicador sem pop-out.</summary>
+    [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? Atributos { get; set; }
     [Parameter] public RenderFragment? Variacao { get; set; }
     /// <summary>"" ou "medio" ou "heroi".</summary>
     [Parameter] public string Tamanho { get; set; } = "medio";
@@ -32,5 +36,5 @@ else
 
     private RenderFragment Conteudo => @<text><span class="indicador__rotulo">@Rotulo@if (Detalhe is not null) {<Icone Nome="abre" />}</span>
         <span class="indicador__valor@(Tamanho.Length > 0 ? " indicador__valor--" + Tamanho : "")">@ChildContent@Variacao</span>
-        @if (Apoio is not null) {<span class="indicador__apoio">@Apoio</span>}</text>;
+        @if (ApoioRico is not null) {<span class="indicador__apoio">@ApoioRico</span>} else if (Apoio is not null) {<span class="indicador__apoio">@Apoio</span>}</text>;
 }

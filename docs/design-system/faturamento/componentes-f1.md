@@ -9,7 +9,7 @@ Sistema Visual, 13/11/2026. Este catálogo serve para o Raio-X montar em Razor s
 | capturas do protótipo | `capturas/` (referência visual) |
 
 Regras para o Razor:
-- **Estado por atributo**: `data-situacao`, `data-prazo`, `data-estado`, `data-convenio`, `data-vigencia`, `aria-selected`. O componente só troca o valor; nenhuma classe muda com o estado.
+- **Estado por atributo**: `data-situacao`, `data-prazo`, `data-estado`, `data-convenio`, `data-vigencia`, `data-marcada` (a linha marcada para o lote; `aria-selected` não vale em item de lista). O componente só troca o valor; nenhuma classe muda com o estado.
 - **Texto do estado**: vem do servidor, já pronto (`Conferencia.cs`, linhas 121 a 124). A cor só acompanha.
 - **Movimento**: fica com a camada TS (Motion). O CSS traz só as transições curtas, com `--mov-*`, e elas vão a zero com "reduzir movimento".
 - **Medidas e cores**: nenhuma solta; tudo vem dos tokens da v5.
@@ -105,7 +105,7 @@ O chip só aparece enquanto a guia é Rascunho ou Pronta. O texto do chip vem do
 
 ## 5. Linha da guia (linha-cartão)
 ```html
-<article class="linha-guia" tabindex="0" aria-selected="false">          <!-- aria-selected="true" quando marcada -->
+<article class="linha-guia" tabindex="0" data-marcada="false">           <!-- data-marcada="true" quando marcada; quem diz o estado ao leitor de tela é a caixa de marcar -->
   <input class="linha-guia__marcar" type="checkbox" aria-label="Marcar guia 000228">
   <span class="linha-guia__iniciais" data-origem="convenio">CS</span>
   <div>
@@ -124,20 +124,25 @@ O chip só aparece enquanto a guia é Rascunho ou Pronta. O texto do chip vem do
 - **Ação da linha**: aparece no hover, no foco por teclado, na linha marcada e sempre em tela de toque.
 - **Valor**: grafite, com "R$" e centavos menores. A cor fica no chip, nunca no valor.
 
-## 6. Cartão de convênio
+## 6. Lista de convênios
+Lista numa caixa só, com fio (`TabelaExtrato`), uma linha por convênio; não é grade de cartões. A linha inteira abre o
+convênio e o nome é o link (para o teclado).
 ```html
-<article class="cartao-convenio" data-convenio="ativo">
-  <span class="cartao-convenio__iniciais">FA</span>
-  <div><div class="cartao-convenio__nome">Convênio Fictício A</div><div class="cartao-convenio__ans">ANS 000101</div></div>
-  <span class="chip" data-convenio="ativo">Ativo</span>
-  <div class="cartao-convenio__fatos">
-    <span>Envio <b>30 dias</b></span><span>Pagamento <b>30 dias</b> · média medida 34</span><span><b>3</b> exigem autorização</span>
-  </div>
-</article>
+<tr class="clicavel" data-cartao-convenio="…" data-convenio="ativo">
+  <td class="col-folga col-folga--quebra"><span class="pessoa"><span class="iniciais-v5 iniciais-v5--convenio">FA</span>
+    <span class="celula"><span><a class="linha-convenio__nome" href="…">Convênio Fictício A</a></span><span class="celula__sub">ANS 000101</span></span></span></td>
+  <td><span class="celula"><span>Envio em 30 dias</span><span class="celula__sub">Pagamento em 30 dias</span></span></td>
+  <td>Em 3 procedimentos</td>                                  <!-- Autorização: Sempre · Nunca · Em N procedimentos -->
+  <td><span class="celula"><span>12 preços vigentes</span><span class="celula__sub">4 guias não baixadas</span></span></td>
+  <td><span class="celula"><span><span class="chip" data-convenio="ativo">Ativo</span></span></span></td>   <!-- encerrado: apoio "em 30/06" -->
+</tr>
 ```
-- **Encerrado**: vai para o fim da lista e fica sem sombra, sobre o chão. O texto continua AA.
+- **Colunas**: Convênio (nome + registro ANS) · Envio e pagamento · Autorização · Preços e guias · Situação.
+- **Encerrado**: vai para o fim da lista e a linha fica em cinza de apoio; a data vai embaixo do selo. O texto continua AA.
+- **Largura**: o nome nunca é cortado (`col-folga--quebra`: quebra em duas linhas se faltar espaço); de 1024 a 1279 a autorização quebra em duas linhas.
+- **Convênio aberto**: o cabeçalho usa as iniciais em `cartao-convenio__iniciais`.
 - **Pausado**: chip só com contorno cinza (texto 9,2:1, contorno 3,6:1). Não usa sol nem creme, para não ler como "vence hoje". Não aceita guia nova, e as existentes seguem.
-- **Encerrado**: pedra cheia (8,1:1; 8,7:1 sobre o chão do cartão encerrado), sem opacidade.
+- **Encerrado**: pedra cheia (8,1:1), sem opacidade.
 
 ## 7. Histórico de preço (pop-out)
 ```html

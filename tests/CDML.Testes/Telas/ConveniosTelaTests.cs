@@ -26,18 +26,48 @@ public class ConveniosTelaTests : ContextoDasTelas
     private IRenderedComponent<Tela> AbrirConvenio(string nome) => Abrir($"configuracao/convenios?convenio={IdDe(nome)}");
 
     [Fact]
-    public void Abre_com_os_cartoes_ativo_pausado_e_encerrado_no_fim()
+    public void Abre_com_uma_linha_por_convenio_numa_caixa_so_ativo_pausado_e_encerrado_no_fim()
     {
         var t = Abrir();
 
-        var cartoes = t.FindAll("[data-cartao-convenio]");
-        cartoes.Should().HaveCount(5);
-        cartoes[^1].TextContent.Should().Contain("Convênio Fictício D").And.Contain("Encerrado em 30/06");
-        var a = cartoes.Single(c => c.TextContent.Contains("Convênio Fictício A", StringComparison.Ordinal));
+        // Lista com fio, não cartões: uma tabela numa caixa só, uma linha por convênio.
+        t.FindAll(".tabela-caixa").Should().ContainSingle().Which.QuerySelectorAll("table.tabela").Should().ContainSingle();
+        t.FindAll(".cartao-convenio, .lista-convenios, .grade--2").Should().BeEmpty("os cartões em grade saíram");
+        t.FindAll("thead th").Select(h => h.TextContent).Should().Equal("Convênio", "Envio e pagamento", "Autorização", "Preços e guias", "Situação");
+
+        var linhas = t.FindAll("tbody tr[data-cartao-convenio]");
+        linhas.Should().HaveCount(5);
+        linhas[^1].TextContent.Should().Contain("Convênio Fictício D");
+        linhas[^1].QuerySelector("[data-situacao-da-linha] .chip")!.TextContent.Should().Be("Encerrado");
+        linhas[^1].QuerySelector("[data-situacao-da-linha] .celula__sub")!.TextContent.Should().Be("em 30/06", "a data do encerramento fica no apoio, embaixo do selo");
+        linhas[^1].GetAttribute("data-convenio").Should().Be("encerrado");
+        var a = linhas.Single(c => c.TextContent.Contains("Convênio Fictício A", StringComparison.Ordinal));
         a.GetAttribute("data-convenio").Should().Be("ativo");
-        a.TextContent.Should().Contain("ANS 999981").And.Contain("Envio em 60 dias").And.Contain("Pagamento em 30 dias").And.Contain("Autorização: em 2 procedimentos");
-        cartoes.Single(c => c.TextContent.Contains("Convênio Fictício C", StringComparison.Ordinal)).QuerySelector(".chip")!.TextContent.Should().Be("Pausado");
+        a.GetAttribute("data-cartao-convenio").Should().Be(IdDe("Convênio Fictício A").ToString());
+        a.TextContent.Should().Contain("ANS 999981").And.Contain("Envio em 60 dias").And.Contain("Pagamento em 30 dias");
+        a.QuerySelector("[data-autorizacao]")!.TextContent.Should().Be("Em 2 procedimentos");
+        a.QuerySelector("[data-precos-e-guias]")!.TextContent.Should().MatchRegex(@"^\d+ preços? vigentes?(\d+ guias? não baixadas?)?$");
+        a.QuerySelector(".chip")!.TextContent.Should().Be("Ativo");
+        a.QuerySelectorAll("[data-situacao-da-linha] .celula__sub").Should().BeEmpty("só o encerrado tem data");
+        linhas.Single(c => c.TextContent.Contains("Convênio Fictício C", StringComparison.Ordinal)).QuerySelector(".chip")!.TextContent.Should().Be("Pausado");
         t.FindAll("[data-acao=novo-convenio]").Should().ContainSingle();
+    }
+
+    [Fact]
+    public void A_linha_inteira_abre_o_convenio_e_o_nome_e_o_link_para_o_teclado()
+    {
+        var t = Abrir();
+        var id = IdDe("Convênio Fictício B");
+        var linha = t.Find($"tr[data-cartao-convenio='{id}']");
+
+        linha.ClassList.Should().Contain("clicavel");
+        linha.QuerySelector("a[data-abrir-convenio]")!.GetAttribute("href").Should().Be($"configuracao/convenios?convenio={id}");
+        linha.QuerySelector("a[data-abrir-convenio]")!.TextContent.Should().Be("Convênio Fictício B");
+
+        // Achar e clicar no mesmo passo da fila do renderizador, e esperar a navegação: a linha pode ser redesenhada entre um e outro.
+        NaFila(t, () => t.Find($"tr[data-cartao-convenio='{id}']").Click());
+
+        Esperar(t, () => Services.GetRequiredService<NavigationManager>().Uri.EndsWith($"configuracao/convenios?convenio={id}", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -77,7 +107,7 @@ public class ConveniosTelaTests : ContextoDasTelas
         t.Find("[data-acao=criar-convenio]").Click();
 
         Esperar(t, () => t.FindAll("[data-cartao-convenio]").Count == 6);
-        t.FindAll("[data-cartao-convenio]").Should().Contain(c => c.TextContent.Contains("Plano Saúde Exemplo", StringComparison.Ordinal) && c.TextContent.Contains("Envio em 45 dias", StringComparison.Ordinal));
+        t.FindAll("tr[data-cartao-convenio]").Should().Contain(c => c.TextContent.Contains("Plano Saúde Exemplo", StringComparison.Ordinal) && c.TextContent.Contains("Envio em 45 dias", StringComparison.Ordinal));
         Services.GetRequiredService<Notificacoes>().Itens.Should().Contain(n => n.Texto.StartsWith("Convênio configurado", StringComparison.Ordinal));
     }
 

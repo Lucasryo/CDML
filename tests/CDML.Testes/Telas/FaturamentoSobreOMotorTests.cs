@@ -118,6 +118,16 @@ public sealed class FaturamentoSobreOMotorTests
         var contasAReceber = (await a.Servico<ILeiturasDoPainel>().AReceberPorOrigemAsync()).Fatias.Where(f => f.Origem == OrigemDoRecebivel.Convenio).Sum(f => f.Valor);
         p.AReceberDeConvenio.Should().Be(contasAReceber).And.Be(150m, "a guia baixada virou o recebível do convênio");
         p.ConveniosComAReceber.Should().Be(1);
+
+        // O Início ("A receber por convênio") junta as duas leituras: o valor do financeiro, as guias baixadas e o prazo do faturamento.
+        var cadastro = (await a.Servico<IConsultasDoFaturamento>().ListarConveniosAsync()).Single();
+        var inicio = await new PainelVivoSobreOMotor(a.Servico<ILeiturasDoPainel>(), a.Servico<IConsultasDoFaturamento>()).PorConvenioAsync();
+        var linha = inicio.Convenios.Should().ContainSingle().Subject;
+        linha.Should().Match<ConvenioAReceber>(c => c.ConvenioId == cadastro.ContraparteId && c.Nome == cadastro.Nome && c.AReceber == 150m && c.Titulos == 1,
+            "o a receber do convênio é o mesmo de Contas a receber");
+        linha.Guias.Should().Be(p.Da(SituacaoDaGuia.Baixada)!.Quantidade).And.Be(1, "só a guia baixada que ainda espera o pagamento conta; rascunho e pronta não viraram recebível");
+        linha.CombinadoEmDias.Should().Be(cadastro.PrazoDePagamentoEmDias, "o combinado é o prazo de pagamento do cadastro do convênio");
+        (inicio.Total, inicio.Guias).Should().Be((150m, 1));
     }
 
     [FatoComBanco]

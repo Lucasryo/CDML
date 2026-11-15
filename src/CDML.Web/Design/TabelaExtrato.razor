@@ -1,7 +1,10 @@
 @* A tabela no padrão extrato: barra de ferramentas (busca com /, filtros em pílula), linhas clicáveis, j/k mudam a
    linha, Enter abre a ação da linha, painel de detalhe e um rodapé com o total que fecha com as linhas.
-   O painel de detalhe fica à direita ou, com DetalheNaLinha, abre no lugar, logo abaixo da linha escolhida (a tabela
-   de dinheiro mantém todas as colunas de 1024 px para cima; clicar de novo na linha fecha).
+   O painel de detalhe fica AO LADO, à direita (o esqueleto da v6): cabeçalho com o nome, o apoio e o × de fechar, o
+   miolo que a tela entrega e a ação principal no pé (detalhe__pe). Sem linha escolhida, o painel diz isso. De 1024 a
+   1279 px a lista ocupa a largura e o painel flutua à direita, só quando há linha escolhida. Fecha no × ou com Esc,
+   e o foco volta para a linha que estava escolhida; clicar de novo na linha escolhida não fecha.
+   Com DetalheNaLinha, o detalhe abre no lugar, logo abaixo da linha escolhida (clicar de novo na linha fecha).
    Com Flutua, a caixa não corta o que flutua (pop-out que nasce da linha); a tabela então precisa caber sem rolagem.
    A tela só entrega itens, cabeçalho, células e o total: a soma e a regra vêm da camada de aplicação. *@
 @typeparam TItem
@@ -19,8 +22,8 @@
                     @foreach (var item in PaginaAtual)
                     {
                         var selecionado = Selecionado is not null && Equals(Chave(item), Chave(Selecionado));
-                        <tr class="@(Detalhe is not null || OnAbrir.HasDelegate ? "clicavel" : null)" tabindex="@(Detalhe is not null ? "0" : null)"
-                            aria-selected="@(Detalhe is not null ? (selecionado ? "true" : "false") : null)" data-linha="@Chave(item)" data-chave="@Chave(item)" @key="Chave(item)"
+                        <tr @attributes="AtributosDaLinha?.Invoke(item)" class="@(Detalhe is not null || OnAbrir.HasDelegate ? "clicavel" : null)" tabindex="@(Detalhe is not null ? "0" : null)"
+                            aria-selected="@(Detalhe is not null ? (selecionado ? "true" : "false") : null)" data-linha="@Chave(item)" data-chave="@Chave(item)" @key="Chave(item)" @ref="_linhas[Chave(item)]"
                             @onclick="() => SelecionarAsync(item)">@Linha(item)</tr>
                         @if (selecionado && Detalhe is not null && DetalheNaLinha)
                         {
@@ -49,12 +52,23 @@
     </div>
     @if (AoLado)
     {
-        <aside class="detalhe" aria-label="@RotuloDoDetalhe" data-carregou="@(_carregou ? "" : null)" @key="Selecionado is null ? null : Chave(Selecionado)">
-            @if (Selecionado is not null) {@Detalhe!(Selecionado)}
+        <aside class="detalhe" aria-label="@RotuloDoDetalhe" data-vazio="@(Selecionado is null ? "true" : null)" data-carregou="@(_carregou ? "" : null)"
+               @key="Selecionado is null ? null : Chave(Selecionado)" @onkeydown="TeclaNoDetalheAsync">
+            @if (Selecionado is not null)
+            {
+                <div class="detalhe__corpo" data-detalhe="@Chave(Selecionado)">
+                    <div class="detalhe__cab">
+                        @if (TituloDoDetalhe is not null) {<h2>@TituloDoDetalhe(Selecionado)</h2>}
+                        <Botao Tipo="icone" Compacto="true" Icone="fechar" OnClick="FecharDetalheAsync" aria-label="Fechar o detalhe" data-acao="fechar-detalhe"></Botao>
+                        @if (ApoioDoDetalhe is not null) {<p class="detalhe__sub">@ApoioDoDetalhe(Selecionado)</p>}
+                    </div>
+                    @Detalhe!(Selecionado)
+                </div>
+            }
             else
             {
-                <div class="detalhe__vazio"><Icone Nome="calendario" Classe="icone--24" /><strong>Nenhuma linha selecionada</strong>
-                    <p class="t-12">Teclado: <kbd>j</kbd> e <kbd>k</kbd> mudam a linha, <kbd>Enter</kbd> abre a ação.</p></div>
+                <div class="detalhe__vazio"><Icone Nome="@IconeDoVazio" Classe="icone--24" /><strong>@TituloDoVazio</strong>
+                    <p class="t-12">@(TextoDoVazio ?? "Clique numa linha para ver o detalhe e a próxima ação.")</p></div>
             }
         </aside>
     }
@@ -65,10 +79,21 @@
     [Parameter, EditorRequired] public Func<TItem, object> Chave { get; set; } = null!;
     [Parameter, EditorRequired] public RenderFragment Cabecalho { get; set; } = null!;
     [Parameter, EditorRequired] public RenderFragment<TItem> Linha { get; set; } = null!;
+    /// <summary>Atributos extras da linha (data-*): a situação que o CSS lê, a chave que o teste procura. Os da tabela
+    /// (classe, data-linha, aria-selected) vêm depois e valem sobre estes.</summary>
+    [Parameter] public Func<TItem, IReadOnlyDictionary<string, object>>? AtributosDaLinha { get; set; }
     [Parameter] public RenderFragment? Total { get; set; }
     [Parameter] public RenderFragment? Ferramentas { get; set; }
     [Parameter] public RenderFragment<TItem>? Detalhe { get; set; }
     [Parameter] public string RotuloDoDetalhe { get; set; } = "Detalhe";
+    /// <summary>Painel ao lado: o nome de quem é a linha escolhida, no cabeçalho do painel.</summary>
+    [Parameter] public Func<TItem, string>? TituloDoDetalhe { get; set; }
+    /// <summary>Painel ao lado: a linha de apoio sob o nome (selo de situação, prazo).</summary>
+    [Parameter] public RenderFragment<TItem>? ApoioDoDetalhe { get; set; }
+    /// <summary>Painel ao lado, sem linha escolhida: o que o painel diz.</summary>
+    [Parameter] public string TituloDoVazio { get; set; } = "Nenhuma linha escolhida";
+    [Parameter] public string? TextoDoVazio { get; set; }
+    [Parameter] public string IconeDoVazio { get; set; } = "calendario";
     [Parameter, EditorRequired] public string Legenda { get; set; } = string.Empty;
     [Parameter] public TItem? Selecionado { get; set; }
     [Parameter] public EventCallback<TItem?> SelecionadoChanged { get; set; }
@@ -85,6 +110,8 @@
 
     private int _pagina;
     private bool _carregou;
+    /// <summary>As linhas já desenhadas, pela chave: é para onde o foco volta quando o painel fecha.</summary>
+    private readonly Dictionary<object, ElementReference> _linhas = [];
     private DotNetObjectReference<TabelaExtrato<TItem>>? _ref;
 
     private bool AoLado => Detalhe is not null && !DetalheNaLinha;
@@ -123,6 +150,22 @@
         }
         await EscolherAsync(item);
     }
+
+    /// <summary>Painel ao lado: o × e o Esc fecham o detalhe (a linha deixa de estar escolhida) e devolvem o foco à
+    /// linha que estava escolhida, para o teclado seguir de onde parou.</summary>
+    private async Task FecharDetalheAsync()
+    {
+        var chave = Selecionado is null ? null : Chave(Selecionado);
+        Selecionado = default;
+        await SelecionadoChanged.InvokeAsync(default);
+        if (chave is null || !_linhas.TryGetValue(chave, out var linha)) return;
+        try { await linha.FocusAsync(); }
+        catch (JSDisconnectedException) { }
+        catch (JSException) { }
+        catch (InvalidOperationException) { }
+    }
+
+    private Task TeclaNoDetalheAsync(KeyboardEventArgs e) => e.Key == "Escape" && Selecionado is not null ? FecharDetalheAsync() : Task.CompletedTask;
 
     private async Task EscolherAsync(TItem item)
     {

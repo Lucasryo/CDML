@@ -50,7 +50,7 @@ public static class Conferencia
             {
                 Add(CodigosDePendencia.AutorizacaoAusente, $"o convênio exige autorização para {string.Join(", ", exigem)}: informe a senha da autorização (está no portal)", "senhaDaAutorizacao", AcoesDePendencia.InformarAutorizacao);
             }
-            else if (guia.ValidadeDaSenha is { } va && va < guia.DataDoAtendimento)
+            else if (guia.ValidadeDaSenha is { } va && Guia.SenhaVenceAntesDoAtendimento(va, guia.DataDoAtendimento))
             {
                 Add(CodigosDePendencia.AutorizacaoVencida, $"a senha da autorização venceu em {va:dd/MM/yyyy}, antes do atendimento: peça uma nova à operadora", "validadeDaSenha", AcoesDePendencia.InformarAutorizacao);
             }

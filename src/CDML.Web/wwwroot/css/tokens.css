@@ -4,7 +4,7 @@
    Fonte: design/squad/v5/tokens/cdml-v5-tokens.css e tokens.md. Sem marinho, sem azul de biblioteca, sem roxo/índigo, sem neon.
    O ÚNICO arquivo com cor, medida, tempo e curva. Componentes e telas usam só var(--…).
    Camadas: 1) primitivos (escala da regra de 8, tempo, curva) · 2) semânticos por tema (claro, escuro).
-   Conferência: ferramentas/conferir-grade.py e ferramentas/conferir-contraste.py */
+   Conferência: tools/conferir-grade.py; o contraste dos dois temas foi medido com o axe-core (WCAG 2.1 AA) em todas as telas. */
 
 @font-face {
   font-family: "Inter";
@@ -58,7 +58,7 @@
   --tipo-numero-heroi: var(--peso-numero) var(--texto-48)/var(--linha-48) var(--fonte-titulo);
   --tipo-numero-cartao: var(--peso-numero) var(--texto-32)/var(--linha-32) var(--fonte-titulo);
   --tipo-numero-linha: var(--peso-forte) var(--texto-16)/var(--linha-16) var(--fonte);
-  --tipo-titulo-tela: var(--peso-forte) var(--texto-24)/var(--linha-24) var(--fonte-titulo);
+  --tipo-titulo-tela: var(--peso-forte) var(--texto-20)/var(--linha-20) var(--fonte-titulo); /* v6: título da tela em 20, como no protótipo */
   --tipo-titulo-cartao: var(--peso-medio) var(--texto-14)/var(--linha-14) var(--fonte);
   --tipo-frase: var(--peso-medio) var(--texto-20)/var(--linha-20) var(--fonte);
   --tipo-corpo: var(--peso-normal) var(--texto-14)/var(--linha-14) var(--fonte);
@@ -95,6 +95,7 @@
   /* v5: conteúdo centralizado, menu e pop-out */
   --larg-conteudo: 1200px; --larg-menu: 240px; --larg-popout: 400px; --larg-popout-max: 480px;
   --alt-tela: 100vh;      /* altura da janela */
+  --topo-flutuante: calc(var(--alt-64) + var(--esp-40)); /* painel de detalhe flutuante (tela estreita): nasce abaixo do cabeçalho da tela, sem cobrir a ação principal */
 
   /* Movimento · tempos */
   --mov-rapido: 120ms;   /* hover, foco, pressionar */
@@ -168,6 +169,7 @@
   /* Gráficos: série principal = ação; depois entrou, e as cores de origem da v5 (sem roxo/índigo) */
   --graf-1: #017CA7; --graf-2: #01B568; --graf-3: #F467CF; --graf-4: #09A19E; --graf-5: #68A1E7; --graf-6: #6E7377;
   --graf-grade: #E4E6E9;
+  --graf-previsto: #EEF0F3;      /* barra do previsto (pedra): fica atrás do realizado */
   --graf-preenche: rgb(1 124 167 / 0.12);
   --graf-preenche-fim: rgb(1 124 167 / 0);
 
@@ -196,6 +198,7 @@
   --cor-entrou-vivo: #01B568; --cor-entrou-texto: #02782E; --cor-entrou-fundo: #D8FCD8; --cor-entrou-agora: #00884D;
   --cor-hoje-vivo: #F8C20D;   --cor-hoje-texto: #855904;   --cor-sobre-hoje: #3D2A02; --cor-hoje-fundo: #FFF3D5;
   --cor-vencido-vivo: #DF2414; --cor-vencido-texto: #C21B0D; --cor-vencido-fundo: #FEE9E5;
+  --cor-sobre-vivo: #FFFFFF;     /* texto e ícone sobre o coral cheio (4,8:1), nos dois temas */
   --cor-avencer-texto: #44484C; --cor-avencer-fundo: #EEF0F3;
   --cor-origem-particular-fundo: #FEECE1; --cor-origem-particular-texto: #9B4805;
   --cor-origem-convenio-fundo: #DDF5FF;   --cor-origem-convenio-texto: #00729B;
@@ -206,6 +209,7 @@
   --sombra-popout: 0 4px 8px rgb(20 24 28 / 0.06), 0 24px 48px rgb(20 24 28 / 0.14);
   --sombra-heroi: 0 0 0 0 transparent; /* v6: o cartão em destaque não tem sombra */
   --sombra-acao: 0 4px 16px rgb(1 124 167 / 0.28); /* v6: só o botão principal */
+  --cor-heroi-textura: rgb(1 124 167 / 0.22); --mascara-textura: linear-gradient(to left, #000, transparent); /* v6: pontilhado do cartão em destaque, sumindo para a esquerda */
   --veu: rgb(20 24 28 / 0.24);
 }
 
@@ -219,7 +223,7 @@
   --chip-avencer-fundo: var(--cor-avencer-fundo);  --chip-avencer-texto: var(--cor-avencer-texto);
   --chip-recebido-fundo: var(--cor-entrou-fundo);  --chip-recebido-texto: var(--cor-entrou-texto);
   --chip-parte-fundo: var(--cor-acao-suave);       --chip-parte-texto: var(--cor-acao-texto);
-  --estado-vencido-icone: var(--cor-sobre-acao);   --estado-vencido-fundo-icone: var(--cor-vencido-vivo);
+  --estado-vencido-icone: var(--cor-sobre-vivo);   --estado-vencido-fundo-icone: var(--cor-vencido-vivo);
   --estado-hoje-icone: var(--cor-sobre-hoje);      --estado-hoje-fundo-icone: var(--cor-hoje-vivo);
   --estado-saldo-icone: var(--cor-entrou-texto);   --estado-saldo-fundo-icone: var(--cor-entrou-fundo);
   --cor-barra-trilho: var(--cor-fio-forte); --cor-barra-recebido: var(--cor-entrou-vivo); --cor-barra-agora: var(--cor-entrou-agora); --cor-barra-resta: var(--cor-fio-forte);
@@ -239,64 +243,102 @@
   --cor-origem-6: var(--cor-graf-outras);      --cor-origem-6-suave: var(--cor-origem-outras-fundo);     --cor-origem-6-texto: var(--cor-origem-outras-texto);
 }
 
-/* ================= 2) SEMÂNTICOS · ESCURO DE CONFORTO ================= */
-/* Mesma hierarquia; nada de preto puro nem branco puro; menos saturação nas cores de estado.
-   PROVISÓRIO até o Sistema Visual entregar o escuro da v5: só saiu o marinho e o "azul quase preto" (agora grafite neutro);
-   os tokens novos da v5 ainda valem com o valor do claro neste tema. */
+/* ================= 2) SEMÂNTICOS · ESCURO DA v6 ================= */
+/* "Grafite, fio fino e um azul só" (docs/decisoes/design-system-v6.md, seção "Tema escuro da v6").
+   A mesma hierarquia do claro, espelhada: tela grafite, superfícies um passo acima, fio de 1 px, a lagoa como única cor de ação.
+   · Neutros: a escala do grafite da marca (#1D2022), sem matiz azul: nem marinho, nem "azul quase preto", nem ardósia azulada.
+   · Ação: a lagoa viva do claro (#0AA0D2) passa a ser a cor de ação (5,7:1 sobre a superfície), com texto grafite por cima
+     (6,1:1); a lagoa-clara (#6CCBEC) é o texto e o link de ação. Sem índigo, sem lavanda, sem roxo.
+   · Fundos de seleção e de destaque são GRAFITE (um tom escuro de lagoa seria azul-petróleo, proibido); a lagoa entra no fio,
+     na barra da linha escolhida e no texto.
+   · Estados: fundo escuro do próprio matiz (vinho, âmbar, verde: nunca azul) com texto claro, todos AA (4,5:1 ou mais).
+   Todo token de cor do claro tem valor aqui: nada herda cor do tema claro. */
 [data-tema="escuro"] {
   color-scheme: dark;
-  --cor-acao-viva: #6E9BF5; --sombra-acao: 0 0 0 0 transparent; --cor-trilho-fundo: #16181A; /* v6: o escuro ainda é o provisório da v5 */
-  --cor-fundo: #121416;
-  --cor-superficie: #1A1C1F;
-  --cor-superficie-2: #1F2225;
-  --cor-marca: #E2E7EE;
-  --cor-logo: #E2E7EE;           /* o logo claro sobre o menu escuro (14,2:1) */
-  --cor-superficie-3: #26292D;
-  --cor-texto: #E2E7EE;
-  --cor-texto-suave: #9EA8B7;
-  --cor-borda: #2C3034;
-  --cor-borda-controle: #6B7789;
+  /* Neutros: grafite (derivados de #1D2022, a cor do texto do claro) */
+  --cor-fundo: #121416;          /* a tela */
+  --cor-superficie: #1A1C1F;     /* cartão, tabela, campo */
+  --cor-superficie-2: #1F2225;   /* cabeçalho de tabela, faixa, trilho */
+  --cor-superficie-3: #26292D;   /* campo desabilitado, pedra */
+  --cor-marca: #E6E8EA;
+  --cor-logo: #E6E8EA;           /* o logo claro sobre o grafite (13,9:1) */
+  --cor-texto: #E6E8EA;          /* 13,9:1 sobre a superfície */
+  --cor-texto-suave: #A6ABB1;    /* 7,4:1 sobre a superfície; 6,3:1 sobre a pedra */
+  --cor-borda: #33373C;          /* o fio: 1,4:1 sobre a superfície (no claro, 1,25:1) */
+  --cor-borda-controle: #7C8187; /* contorno de campo e "R$" grande: 3,7:1 no pior fundo */
   --cor-hover: #222528;
 
-  --cor-acao: #6E9BF5;
-  --cor-acao-forte: #8FB2F8;
-  --cor-sobre-acao: #121416;
-  --cor-acao-suave: #26292D;
-  --cor-acao-texto: #A9C3FA;
-  --cor-foco: #8FB2F8;
+  /* Ação: a lagoa, na versão para fundo escuro */
+  --cor-acao: #0AA0D2;           /* a lagoa viva do claro: botão cheio, marcador, barra da linha escolhida */
+  --cor-acao-forte: #3DB8E3;     /* passar o mouse: um passo mais clara */
+  --cor-acao-viva: #3DB8E3;      /* brilho do topo do botão principal */
+  --cor-sobre-acao: #121416;     /* texto grafite sobre a lagoa (6,1:1) */
+  --cor-acao-suave: #26292D;     /* seleção e destaque: grafite, nunca lagoa escura */
+  --cor-acao-texto: #6CCBEC;     /* lagoa-clara: link e texto de ação (9,3:1; 7,9:1 sobre a pedra) */
+  --cor-foco: #3DB8E3;           /* contorno de foco: 7,5:1 */
+  --sombra-acao: 0 0 0 0 transparent; /* no escuro o botão principal não brilha para fora */
 
-  --cor-entrada: #4CC28A;
-  --cor-saida: #F08A80;
+  /* Sinal do dinheiro: texto (AA) */
+  --cor-entrada: #5FD39A;        /* 9,2:1 */
+  --cor-saida: #FF8A7D;          /* 7,5:1 */
 
-  --cor-erro: #F08A80;       --cor-erro-fundo: #3A1E1E;    --cor-erro-texto: #F6B1A9;
+  /* Estados */
+  --cor-erro: #FF8A7D;       --cor-erro-fundo: #3A1E1E;    --cor-erro-texto: #FF9E94;
   --cor-atencao: #E2A646;    --cor-atencao-fundo: #36290F; --cor-atencao-texto: #F0C77F;
-  --cor-sucesso: #4CC28A;    --cor-sucesso-fundo: #13321F; --cor-sucesso-texto: #8EDCB4;
-  --cor-info: #6E9BF5;       --cor-info-fundo: #26292D;    --cor-info-texto: #A9C3FA;
-  --cor-neutro-fundo: #26292D; --cor-neutro-texto: #C3CBD6;
+  --cor-sucesso: #5FD39A;    --cor-sucesso-fundo: #13321F; --cor-sucesso-texto: #7FD8A8;
+  --cor-info: #0AA0D2;       --cor-info-fundo: #26292D;    --cor-info-texto: #6CCBEC;
+  --cor-neutro-fundo: #26292D; --cor-neutro-texto: #C5C9CE;
 
-  --cor-destaque-fundo: #26292D;
-  --cor-destaque-texto: #F2F6FD;
-  --cor-destaque-apoio: #C3D4F7;
+  /* Cartão em destaque: grafite um passo acima, com fio; a lagoa fica no pontilhado e no ícone */
+  --cor-destaque-fundo: #222528;
+  --cor-destaque-texto: #E6E8EA;
+  --cor-destaque-apoio: #C5C9CE;
   --cor-destaque-borda: #3A3E43;
 
-  --graf-1: #6E9BF5; --graf-2: #4CC28A; --graf-3: #E2A646; --graf-4: #AE91EA; --graf-5: #F08A80; --graf-6: #7D8899;
-  --graf-grade: #26292D;
-  --graf-preenche: rgb(110 155 245 / 0.18);
-  --graf-preenche-fim: rgb(110 155 245 / 0);
+  /* Gráficos: série principal = ação; as demais são as do claro, que já passam de 3:1 sobre o grafite (sem roxo/índigo) */
+  --graf-1: #0AA0D2; --graf-2: #01B568; --graf-3: #F467CF; --graf-4: #09A19E; --graf-5: #68A1E7; --graf-6: #8A9096;
+  --graf-grade: #33373C;
+  --graf-previsto: #4A4F55;      /* barra do previsto: o fio forte (2:1), para não sumir no grafite */
+  --graf-preenche: rgb(10 160 210 / 0.14);
+  --graf-preenche-fim: rgb(10 160 210 / 0);
 
-  --cor-nav-fundo: #16181A;
-  --cor-nav-borda: #2A2D31;
-  --cor-nav-texto: #B7C0CD;
-  --cor-nav-titulo: #8F9AAB;
+  /* Menu lateral */
+  --cor-nav-fundo: #1A1C1F;
+  --cor-nav-borda: #33373C;
+  --cor-nav-texto: #E6E8EA;
+  --cor-nav-titulo: #A6ABB1;
   --cor-nav-fundo-ativo: #26292D;
-  --cor-nav-texto-ativo: #C3D4F7;
+  --cor-nav-texto-ativo: #E6E8EA;
+  --cor-trilho-fundo: #16181A;
 
-  --cor-chao: #121416; --cor-sobreposicao: #1A1C1F; --cor-fio: #2C3034; --cor-fio-forte: #3A3E43;
-  --sombra-cartao: 0 0 0 1px rgb(255 255 255 / 0.02);
-  --sombra-flutua: 0 16px 48px rgb(0 0 0 / 0.48), 0 0 0 1px rgb(255 255 255 / 0.04);
-  --cor-veu: rgb(10 11 12 / 0.6);
+  /* Profundidade: o fio continua no lugar da sombra; sombra só no que flutua (preta, nunca azul) */
+  --sombra-cartao: 0 0 0 1px #33373C;
+  --sombra-flutua: 0 0 0 1px #3A3E43, 0 16px 48px rgb(0 0 0 / 0.56);
+  --cor-veu: rgb(10 11 12 / 0.64);
   --cor-esqueleto: #222528;
   --cor-esqueleto-brilho: #2A2D31;
+
+  /* ---- Tokens da v5/v6 (os mesmos nomes do claro) ---- */
+  --cor-chao: #121416;
+  --cor-sobreposicao: #1F2225;   /* o que flutua fica um passo acima do cartão */
+  --cor-fio: #33373C;
+  --cor-fio-forte: #4A4F55;
+  --cor-heroi-linha-prevista: #6FBFDC;
+  --cor-entrou-vivo: #01B568; --cor-entrou-texto: #7FD8A8; --cor-entrou-fundo: #13321F; --cor-entrou-agora: #2FCB85;
+  --cor-hoje-vivo: #F8C20D;   --cor-hoje-texto: #F0C77F;   --cor-sobre-hoje: #3D2A02; --cor-hoje-fundo: #36290F;
+  --cor-vencido-vivo: #DF2414; --cor-vencido-texto: #FF9E94; --cor-vencido-fundo: #3A1E1E;
+  --cor-sobre-vivo: #FFFFFF;     /* branco sobre o coral cheio (4,8:1); o grafite de --cor-sobre-acao ficaria em 3,9:1 */
+  --cor-avencer-texto: #C5C9CE; --cor-avencer-fundo: #26292D;
+  --cor-origem-particular-fundo: #3A2414; --cor-origem-particular-texto: #F5B98A;
+  --cor-origem-convenio-fundo: #26292D;   --cor-origem-convenio-texto: #6CCBEC;
+  --cor-origem-outras-fundo: #26292D;     --cor-origem-outras-texto: #C5C9CE;
+  --cor-graf-particular: #F467CF; --cor-graf-convenio-a: #85C4FF; --cor-graf-convenio-b: #9ADEF0;
+  --cor-graf-convenio-c: #09A19E; --cor-graf-operadora: #68A1E7;  --cor-graf-outras: #8A9096;
+  --sombra-cartao-hover: 0 0 0 1px #4A4F55, 0 4px 16px rgb(0 0 0 / 0.32);
+  --sombra-popout: 0 0 0 1px #3A3E43, 0 16px 48px rgb(0 0 0 / 0.56);
+  --sombra-heroi: 0 0 0 0 transparent;
+  --cor-heroi-textura: rgb(10 160 210 / 0.28); --mascara-textura: linear-gradient(to left, #000, transparent);
+  --veu: rgb(10 11 12 / 0.64);
 }
 
 /* Reduzir movimento: o sistema inteiro fica parado; mudanças de estado acontecem na hora */
@@ -317,14 +359,14 @@
 :root, [data-tema] {
   /* Chip de situação da guia: os 4 rótulos reais (Conferencia.cs). Fase 2 (glosa) não aparece. */
   --chip-guia-rascunho-fundo: var(--cor-avencer-fundo);   --chip-guia-rascunho-texto: var(--cor-avencer-texto);   /* "Rascunho": pedra */
-  --chip-guia-pendencias-fundo: var(--cor-vencido-vivo);  --chip-guia-pendencias-texto: var(--cor-sobre-acao);    /* contagem "2" dentro do Rascunho: coral cheio + branco */
-  --chip-guia-pronta-fundo: var(--cor-hoje-vivo);         --chip-guia-pronta-texto: var(--cor-sobre-hoje);        /* "Pronta para baixar": sol cheio, pede ação */
-  --chip-guia-baixada-fundo: var(--cor-acao-suave);       --chip-guia-baixada-texto: var(--cor-acao-texto);       /* "Baixada · aguardando pagamento": gelo; o dinheiro ainda não entrou */
-  --chip-guia-paga-fundo: var(--cor-entrou-texto);        --chip-guia-paga-texto: var(--cor-sobre-acao);          /* "Paga": verde escuro cheio + branco (5,6:1) */
+  --chip-guia-pendencias-fundo: var(--cor-vencido-vivo);  --chip-guia-pendencias-texto: var(--cor-sobre-vivo);    /* contagem "2" dentro do Rascunho: coral cheio + branco */
+  --chip-guia-pronta-fundo: var(--cor-acao-suave);        --chip-guia-pronta-texto: var(--cor-acao-texto);        /* "Pronta para baixar": lagoa clara (v6), é a próxima ação */
+  --chip-guia-baixada-fundo: var(--cor-atencao-fundo);    --chip-guia-baixada-texto: var(--cor-atencao-texto);    /* "Baixada · aguardando pagamento": âmbar suave; o dinheiro ainda não entrou */
+  --chip-guia-paga-fundo: var(--cor-sucesso-fundo);       --chip-guia-paga-texto: var(--cor-sucesso-texto);       /* "Paga": verde suave (v6: selo em tinta leve) */
 
   /* Chip de prazo de envio (LinhaDaGuia.PrazoDeEnvio / PrazoDeEnvioVencido), não dias desde o atendimento */
   --chip-prazo-longe-fundo: var(--cor-avencer-fundo);     --chip-prazo-longe-texto: var(--cor-avencer-texto);     /* falta muito: pedra */
-  --chip-prazo-perto-fundo: var(--cor-hoje-vivo);         --chip-prazo-perto-texto: var(--cor-sobre-hoje);        /* até 3 dias antes do prazo (padrão): sol */
+  --chip-prazo-perto-fundo: var(--cor-atencao-fundo);     --chip-prazo-perto-texto: var(--cor-atencao-texto);     /* até 3 dias antes do prazo (padrão): âmbar suave */
   --chip-prazo-vencido-fundo: var(--cor-vencido-fundo);   --chip-prazo-vencido-texto: var(--cor-vencido-texto);   /* PrazoDeEnvioVencido = true: coral */
   /* nomes anteriores (mesmo valor) */
   --chip-prazo-hoje-fundo: var(--chip-prazo-longe-fundo);       --chip-prazo-hoje-texto: var(--chip-prazo-longe-texto);
@@ -346,7 +388,7 @@
 
   /* Item da conferência viva: ícone + texto, sem fundo na linha */
   --conf-ok-icone: var(--cor-entrou-texto);       --conf-ok-fundo-icone: var(--cor-entrou-fundo);     --conf-ok-texto: var(--cor-texto-suave);
-  --conf-falta-icone: var(--cor-sobre-acao);      --conf-falta-fundo-icone: var(--cor-vencido-vivo);  --conf-falta-texto: var(--cor-texto);     /* o botão "Atualizar" é ação */
+  --conf-falta-icone: var(--cor-sobre-vivo);      --conf-falta-fundo-icone: var(--cor-vencido-vivo);  --conf-falta-texto: var(--cor-texto);     /* o botão "Atualizar" é ação */
   --conf-resolvendo-icone: var(--cor-acao-texto); --conf-resolvendo-fundo-icone: var(--cor-acao-suave); --conf-resolvendo-texto: var(--cor-texto); /* ícone parado, nunca girando em laço */
   --conf-selo-pronta-fundo: var(--cor-entrou-texto); --conf-selo-pronta-texto: var(--cor-sobre-acao); /* "Guia pronta" quando tudo está ok (o selo passa de sol a esmeralda) */
   --conf-selo-falta-fundo: var(--cor-hoje-vivo);     --conf-selo-falta-texto: var(--cor-sobre-hoje);  /* "Faltam 2" enquanto não está pronta */

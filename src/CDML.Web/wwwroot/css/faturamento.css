@@ -129,7 +129,7 @@
   transition: transform var(--mov-120) var(--curva-padrao), box-shadow var(--mov-120) var(--curva-padrao), border-color var(--mov-120) var(--curva-padrao);
 }
 .linha-guia:hover { transform: translateY(calc(-1 * var(--desloca-2))); box-shadow: var(--linha-guia-sombra-hover); }
-.linha-guia[aria-selected="true"] { border-color: var(--linha-guia-borda-selecionada); }  /* marcada: contorno, nunca fundo */
+.linha-guia[data-marcada="true"] { border-color: var(--linha-guia-borda-selecionada); }  /* marcada: contorno, nunca fundo */
 .linha-guia:focus-visible { outline: var(--traco-2) solid var(--cor-foco); outline-offset: var(--traco-2); }
 .linha-guia__marcar { width: var(--esp-16); height: var(--esp-16); accent-color: var(--lote-marcador); }
 .linha-guia__iniciais { display: grid; place-items: center; width: var(--controle-40); height: var(--controle-40); border-radius: var(--raio-icone); font: var(--tipo-nome); }
@@ -145,30 +145,13 @@
 .linha-guia__acao { opacity: 0; transition: opacity var(--mov-120) var(--curva-padrao); }
 .linha-guia:hover .linha-guia__acao,
 .linha-guia:focus-within .linha-guia__acao,
-.linha-guia[aria-selected="true"] .linha-guia__acao { opacity: 1; }
+.linha-guia[data-marcada="true"] .linha-guia__acao { opacity: 1; }
 @media (hover: none) { .linha-guia__acao { opacity: 1; } }
 /* baixa na linha: o campo abre no lugar da ação */
 .linha-guia[data-baixando="true"] .linha-guia__acao { opacity: 1; }
 
-/* ---------- 6. Cartão de convênio ---------- */
-.cartao-convenio {
-  display: grid;
-  grid-template-columns: var(--controle-40) minmax(0, 1fr) auto;
-  gap: var(--esp-8) var(--esp-16);
-  padding: var(--esp-24);
-  border-radius: var(--raio-cartao);
-  background: var(--cor-superficie);
-  box-shadow: var(--sombra-cartao);
-  transition: transform var(--mov-120) var(--curva-padrao), box-shadow var(--mov-120) var(--curva-padrao);
-}
-.cartao-convenio:hover { transform: translateY(calc(-1 * var(--desloca-2))); box-shadow: var(--sombra-cartao-hover); }
+/* ---------- 6. Convênio: as iniciais (cabeçalho do convênio aberto). A lista é tabela com fio (TabelaExtrato). ---------- */
 .cartao-convenio__iniciais { display: grid; place-items: center; width: var(--controle-40); height: var(--controle-40); border-radius: var(--raio-icone); background: var(--cor-origem-convenio-fundo); color: var(--cor-origem-convenio-texto); font: var(--tipo-nome); }
-.cartao-convenio__nome { font: var(--peso-forte) var(--texto-16)/var(--linha-16) var(--fonte); }
-.cartao-convenio__ans { font: var(--tipo-meta); color: var(--cor-texto-suave); }
-.cartao-convenio__fatos { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: var(--esp-8) var(--esp-24); font: var(--tipo-corpo); color: var(--cor-texto-suave); }
-.cartao-convenio__fatos b { font: var(--tipo-nome); color: var(--cor-texto); font-variant-numeric: var(--numeros); }
-/* Encerrado: o cartão fica no fim da lista e mais quieto, mas o texto continua AA */
-.cartao-convenio[data-convenio="encerrado"] { box-shadow: none; background: var(--cor-chao); }
 
 /* ---------- 7. Histórico de preço (linha do tempo, em pop-out) ---------- */
 .historico-preco { display: flex; flex-direction: column; gap: var(--esp-8); padding: var(--esp-16); border-radius: var(--raio-popout); background: var(--cor-sobreposicao); box-shadow: var(--sombra-popout); }
@@ -193,10 +176,13 @@
 .historico-preco__nota { font: var(--tipo-meta); color: var(--cor-texto-suave); }
 
 /* ── Tela Convênios e preços (Telas/Configuracao/Convenios.razor) ── */
-.lista-convenios { list-style: none; margin: 0; padding: 0; }
-a.cartao-convenio { color: inherit; text-decoration: none; height: 100%; }
-a.cartao-convenio:focus-visible { outline: var(--traco-2) solid var(--cor-foco); outline-offset: var(--traco-2); }
-.cartao-convenio__nome, .cartao-convenio__ans { display: block; }
+/* A lista: o nome é o link que abre o convênio (a linha inteira também abre); encerrado fica no fim e mais quieto, ainda AA. */
+.linha-convenio__nome { color: inherit; font-weight: var(--peso-forte); text-decoration: none; }
+.linha-convenio__nome:hover { text-decoration: underline; text-underline-offset: var(--esp-4); }
+.linha-convenio__nome:focus-visible { outline: var(--traco-2) solid var(--cor-foco); outline-offset: var(--traco-2); border-radius: var(--raio-4); }
+.tabela tr[data-convenio="encerrado"] .linha-convenio__nome, .tabela tr[data-convenio="encerrado"] td { color: var(--cor-texto-suave); }
+/* De 1024 a 1279 a regra de autorização quebra em duas linhas ("Em 2 / procedimentos") para o nome caber inteiro. */
+@media (max-width: 1279px) { .tabela td[data-autorizacao] { white-space: normal; } }
 .voltar-convenios { display: inline-flex; align-items: center; gap: var(--esp-4); font: var(--tipo-botao); color: var(--cor-acao-texto); text-decoration: none; }
 .voltar-convenios:hover { text-decoration: underline; text-underline-offset: var(--esp-4); }
 .convenio-cab { display: flex; flex-wrap: wrap; align-items: center; gap: var(--esp-16); }
@@ -215,20 +201,17 @@ a.cartao-convenio:focus-visible { outline: var(--traco-2) solid var(--cor-foco);
 .regras-leitura { display: grid; grid-template-columns: minmax(0, var(--larg-240)) minmax(0, 1fr); gap: var(--esp-8) var(--esp-24); font: var(--tipo-corpo); }
 .regras-leitura dt { color: var(--cor-texto-suave); }
 
-/* ── Painel do faturamento (Telas/Faturamento/PainelDoFaturamento.razor): barra do ciclo no herói ── */
-.barra-ciclo { display: flex; gap: var(--traco-2); height: var(--esp-8); border-radius: var(--raio-pilula); overflow: hidden; background: var(--cor-superficie); }
-.barra-ciclo__trecho { flex: var(--peso) 1 0; min-width: var(--esp-4); background: var(--cor-superficie); } /* --peso: quantidade de guias no trecho */
-.barra-ciclo__trecho[data-situacao="rascunho"], .barra-ciclo__ponto[data-situacao="rascunho"] { background: var(--chip-guia-rascunho-fundo); }
-.barra-ciclo__trecho[data-situacao="pronta"], .barra-ciclo__ponto[data-situacao="pronta"]     { background: var(--chip-guia-pronta-fundo); }
-.barra-ciclo__trecho[data-situacao="baixada"], .barra-ciclo__ponto[data-situacao="baixada"]   { background: var(--chip-guia-baixada-fundo); }
-.barra-ciclo__trecho[data-situacao="paga"], .barra-ciclo__ponto[data-situacao="paga"]         { background: var(--chip-guia-paga-fundo); }
-.barra-ciclo__legenda { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--esp-8) var(--esp-16); font: var(--tipo-rotulo); }
-.barra-ciclo__legenda a { display: inline-flex; align-items: center; gap: var(--esp-8); color: inherit; text-decoration: none; }
-.barra-ciclo__legenda a:hover { text-decoration: underline; text-underline-offset: var(--esp-4); }
-.barra-ciclo__legenda b { font-variant-numeric: var(--numeros); }
-.barra-ciclo__ponto { width: var(--esp-8); height: var(--esp-8); border-radius: var(--raio-pilula); box-shadow: 0 0 0 var(--traco-1) var(--cor-superficie); }
-a.estado-v5 { color: inherit; text-decoration: none; }
-.hoje-faturamento__pendencia { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+/* ── Painel do faturamento (Telas/Faturamento/PainelDoFaturamento.razor): a lista "Hoje", com fio, numa caixa só ── */
+.hoje-guias__cab { display: flex; align-items: center; justify-content: space-between; gap: var(--esp-16); min-height: var(--alt-64); padding: 0 var(--esp-24); border-bottom: var(--traco-1) solid var(--cor-borda); }
+.hoje-guias__lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.hoje-guias__linha { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: var(--esp-16); padding: var(--esp-16) var(--esp-24); border-bottom: var(--traco-1) solid var(--cor-borda); }
+.hoje-guias__linha:last-child { border-bottom: 0; }
+.hoje-guias__texto { display: flex; flex-direction: column; gap: var(--esp-4); min-width: 0; }
+.hoje-guias__valor { text-align: right; white-space: nowrap; font-variant-numeric: var(--numeros); }
+.hoje-guias__pe { padding: var(--esp-16) var(--esp-24); }
+/* a porta no apoio do indicador ("Ver guias") não se parte em duas linhas */
+.indicador__apoio a { white-space: nowrap; }
+.hoje-guias__lista + .hoje-guias__pe { border-top: var(--traco-1) solid var(--cor-borda); }
 .historico-preco__nota { white-space: normal; max-width: var(--larg-320); }
 @media (max-width: 1279px) {
   /* 1024: as duas ações da linha (Novo preço, Histórico) uma embaixo da outra, para nenhuma sumir da tabela */

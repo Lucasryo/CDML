@@ -1,6 +1,15 @@
-@* Toda tela principal diz em UMA linha para que serve. As ações ficam à direita; uma só é a principal. *@
+@* O título da tela (v6): o nome e o "?" que diz, em UMA frase, para que ela serve. As ações ficam à direita; uma só é a
+   principal. Com Recado, a frase fica à vista sob o título: é o caso das telas que SÃO um recado (página não encontrada,
+   falha, parte ainda não disponível), onde esconder a frase no "?" deixaria a tela muda. *@
 <div class="pagina__cab">
-    <div><h1 tabindex="-1">@Titulo</h1><p>@Serve</p></div>
+    @if (Recado)
+    {
+        <div><h1 tabindex="-1">@Titulo</h1><p>@Serve</p></div>
+    }
+    else
+    {
+        <div class="linha g-8"><h1 tabindex="-1">@Titulo</h1><AjudaDaTela Tela="@Titulo" Serve="@Serve" /></div>
+    }
     <div class="linha g-8">@Acoes</div>
 </div>
 
@@ -8,4 +17,6 @@
     [Parameter, EditorRequired] public string Titulo { get; set; } = string.Empty;
     [Parameter, EditorRequired] public string Serve { get; set; } = string.Empty;
     [Parameter] public RenderFragment? Acoes { get; set; }
+    /// <summary>A frase é o recado da tela e fica à vista (erro, não encontrada, em construção).</summary>
+    [Parameter] public bool Recado { get; set; }
 }

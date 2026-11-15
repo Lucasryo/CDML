@@ -10,9 +10,9 @@
 @inject ILogger<ContasAReceber> Log
 @inject IJSRuntime JS
 @* Contas a receber no desenho da v6: título com o "?", faixa de indicadores com fio (Vencido e Vence hoje abrem o
-   detalhe no lugar), filtros de situação com contagem, a lista em tabela com fio e o painel de detalhe, que abre logo
-   abaixo da linha escolhida, com a ação principal no pé (Registrar recebimento). O recebimento em frase nasce do botão
-   clicado. Os filtros (situação, origem, busca, visão) vêm do endereço e voltam para ele. A tela só desenha: saldo,
+   detalhe no lugar), filtros de situação com contagem, a lista em tabela com fio e, ao lado, o painel de detalhe da
+   linha escolhida, com a ação principal no pé (Registrar recebimento). De 1024 a 1279 px o painel flutua à direita.
+   O recebimento em frase nasce do botão clicado. Os filtros (situação, origem, busca, visão) vêm do endereço e voltam para ele. A tela só desenha: saldo,
    situação, contagens, totais e a regra do recebimento vêm do serviço. *@
 
 <PageTitle>Contas a receber · CDML</PageTitle>
@@ -132,11 +132,11 @@ else
             break;
         }
         <div class="pilha g-16" @onkeydown="TeclaNaLista">
-            <TabelaExtrato TItem="TituloAReceber" Itens="lista.Itens" Chave="t => t.Id" Legenda="Contas a receber, por vencimento" Flutua="true" DetalheNaLinha="true" Colunas="4"
-                           RotuloDoDetalhe="Detalhe do título" Selecionado="_selecionado" SelecionadoChanged="SelecionarAsync" OnAbrir="t => AbrirReceber(t, NaLinha)">
-                <Cabecalho><th scope="col">Vencimento</th><th scope="col" class="col-folga">Devedor</th><th scope="col" class="num">Valor</th><th scope="col" class="col-acao"><span class="so-leitor">Ação</span></th></Cabecalho>
+            <TabelaExtrato TItem="TituloAReceber" Itens="lista.Itens" Chave="t => t.Id" Legenda="Contas a receber, por vencimento" Flutua="true"
+                           RotuloDoDetalhe="Detalhe do título" TituloDoDetalhe="t => t.Devedor" TituloDoVazio="Nenhum título escolhido" IconeDoVazio="receber"
+                           TextoDoVazio="Clique num título para ver o que já entrou e registrar o recebimento." Selecionado="_selecionado" SelecionadoChanged="SelecionarAsync" OnAbrir="t => AbrirReceber(t, NaLinha)">
+                <Cabecalho><th scope="col" class="col-folga">Devedor</th><th scope="col" class="num">Valor</th><th scope="col">Vencimento</th><th scope="col" class="col-acao"><span class="so-leitor">Ação</span></th></Cabecalho>
                 <Linha Context="t">
-                    <td><Celula Sub="@Formato.Data(t.Vencimento)"><ChipDePrazo Vencimento="t.Vencimento" Hoje="Relogio.Hoje" Situacao="t.Situacao" /></Celula></td>
                     <td class="col-folga">
                         <span class="pessoa">
                             <span class="ancora" @onclick:stopPropagation="true" @onmouseenter="() => AbrirIniciaisAsync(t)" @onmouseleave="() => _iniciaisDe = null">
@@ -158,6 +158,7 @@ else
                         <span class="celula celula--num"><span><Valor Quantia="t.Saldo > 0 ? t.Saldo : t.Valor" /></span>
                             @if (t.Recebido > 0 && t.Saldo > 0) {<span class="celula__sub" data-ja-recebido>já recebido @Formato.Dinheiro(t.Recebido)</span>}</span>
                     </td>
+                    <td><Celula Sub="@Formato.Data(t.Vencimento)"><ChipDePrazo Vencimento="t.Vencimento" Hoje="Relogio.Hoje" Situacao="t.Situacao" /></Celula></td>
                     <td class="col-acao">
                         <span class="linha g-8 fim ancora" @onclick:stopPropagation="true" @onkeydown="TeclaNoRecebimento" @onkeydown:stopPropagation="true">
                             @if (t.Situacao == SituacaoDoTitulo.Vencido && t.Origem == OrigemDoTitulo.Particular) {<Botao Tipo="texto" Compacto="true" OnClick="() => CobrarAsync(t)" data-acao="cobrar">Cobrar</Botao>}
@@ -169,8 +170,14 @@ else
                         </span>
                     </td>
                 </Linha>
-                <Total><td colspan="2">Saldo desta lista (@Formato.Quantos(lista.Itens.Count, "título", "títulos"))</td><td class="num" data-saldo-da-lista><Valor Quantia="lista.SaldoDosItens" Tamanho="medio" /></td><td></td></Total>
+                <Total><td class="quebra">Saldo desta lista (@Formato.Quantos(lista.Itens.Count, "título", "títulos"))</td><td class="num" data-saldo-da-lista><Valor Quantia="lista.SaldoDosItens" Tamanho="medio" /></td><td colspan="2"></td></Total>
+                <ApoioDoDetalhe Context="t"><ChipDePrazo Vencimento="t.Vencimento" Hoje="Relogio.Hoje" Situacao="t.Situacao" /><span class="suave t-12">@Rotulos.De(t.Origem)</span></ApoioDoDetalhe>
                 <Detalhe Context="t">
+                    <dl class="dados" data-dados-do-titulo>
+                        <dt>Descrição</dt><dd>@t.Descricao</dd>
+                        <dt>Vencimento</dt><dd>@Formato.Data(t.Vencimento)</dd>
+                        <dt>Valor</dt><dd>@Formato.Dinheiro(t.Valor)</dd>
+                    </dl>
                     <div class="pilha g-8">
                         <div class="barra-titulo" role="img" aria-label="@($"{Formato.Dinheiro(t.Recebido)} recebidos de {Formato.Dinheiro(t.Valor)}")"
                              style="--recebido: @(Pct(t.Recebido, t.Valor))%; --agora: 0%"><span class="barra-titulo__recebido"></span></div>
@@ -180,18 +187,18 @@ else
                     {
                         <ol class="historico">@foreach (var h in _detalhe.Historico.TakeLast(3)) {<li class="feito"><span class="pilha"><span>@h.Texto</span><span class="t-12 suave">@Formato.DataHora(h.Quando) · @h.Quem</span></span></li>}</ol>
                     }
-                    <div class="detalhe-na-linha__pe">
-                        <Botao Tipo="texto" Compacto="true" OnClick="() => AbrirReciboAsync(t)" data-acao="recibo">@(t.Recebido > 0 ? "Recibo" : "Recibo com PIX para cobrar")</Botao>
+                    <div class="detalhe__pe">
                         @if (t.Saldo > 0 && Usuario.Pode(P.Receber))
                         {
                             <span class="ancora" @onkeydown="TeclaNoRecebimento" @onkeydown:stopPropagation="true">
-                                <Botao Tipo="principal" Icone="receber" OnClick="() => AbrirReceber(t, NoDetalhe)" data-acao="registrar">Registrar recebimento</Botao>
+                                <Botao Tipo="principal" Icone="receber" Largo="true" OnClick="() => AbrirReceber(t, NoDetalhe)" data-acao="registrar">Registrar recebimento</Botao>
                                 @if (_receber?.Id == t.Id && _receberEm == NoDetalhe)
                                 {
                                     <RecebimentoEmFrase Titulo="t" OnFechar="FecharReceber" AntesDeGravar="MedirAsync" OnMudou="MudouAsync" />
                                 }
                             </span>
                         }
+                        <Botao Tipo="texto" Compacto="true" OnClick="() => AbrirReciboAsync(t)" data-acao="recibo">@(t.Recebido > 0 ? "Recibo" : "Recibo com PIX para cobrar")</Botao>
                     </div>
                 </Detalhe>
             </TabelaExtrato>

@@ -71,7 +71,10 @@ public enum OrigemDoRecebivel
 
 /// <summary>Uma fatia da rosca: particular, ou um convênio (com o Id e o nome dele).</summary>
 /// <param name="Quantidade">Parcelas em aberto (a mesma contagem da lista e do chip "Em aberto").</param>
-public sealed record FatiaDeRecebiveis(OrigemDoRecebivel Origem, Guid? ConvenioId, string Nome, decimal Valor, int Quantidade, bool TemVencido);
+/// <param name="Vencido">Do <paramref name="Valor"/>, o saldo das parcelas com vencimento antes de hoje (a mesma regra do chip "Vencidos").</param>
+/// <param name="VencidoDesde">O vencimento mais antigo entre as parcelas vencidas; nulo quando nada venceu.</param>
+public sealed record FatiaDeRecebiveis(OrigemDoRecebivel Origem, Guid? ConvenioId, string Nome, decimal Valor, int Quantidade, bool TemVencido,
+    decimal Vencido = 0m, DateOnly? VencidoDesde = null);
 
 /// <summary>A rosca de "A receber": total no centro ("10 títulos") e as fatias, da maior para a menor.</summary>
 public sealed record RecebiveisPorOrigem(TotalComQuantidade Total, IReadOnlyList<FatiaDeRecebiveis> Fatias);

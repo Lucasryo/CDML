@@ -156,9 +156,119 @@ public interface IServicoDeGuias
     /// <summary>Retorno da operadora: valor igual ao da guia, paga; menor, glosa em recurso (a diferença fica guardada).</summary>
     Task<Resultado> RegistrarRetornoAsync(Guid guiaId, decimal valorPago, string? motivoDaGlosa = null, DateOnly? data = null, CancellationToken ct = default);
 
+    /// <summary>
+    /// Informa a autorização de uma guia ainda não baixada (senha, data e validade do portal). Pede Faturamento.Lancar.
+    /// Recusa a senha que já tinha vencido no atendimento (a mesma regra da conferência) e a data futura: informar deixa a autorização em dia.
+    /// </summary>
+    Task<Resultado> InformarAutorizacaoAsync(Guid guiaId, DadosDaAutorizacao dados, CancellationToken ct = default);
+
     /// <summary>Dá a glosa como perda. Pede Faturamento.AprovarPerda e motivo.</summary>
     Task<Resultado> DarComoPerdaAsync(Guid guiaId, string motivo, CancellationToken ct = default);
 }
+
+/// <summary>A autorização como o portal da operadora mostra. Validade nula = a operadora não deu validade.</summary>
+public sealed record DadosDaAutorizacao(string? Senha, DateOnly? Data, DateOnly? Validade);
+
+// ═════════════ Fila de autorizações ═════════════
+
+/// <summary>Como está a senha de autorização de uma guia ainda não baixada.</summary>
+public enum SituacaoDaAutorizacao
+{
+    /// <summary>Falta a senha ou a data da autorização (a conferência pede as duas).</summary>
+    SemSenha = 1,
+
+    /// <summary>A senha venceu antes do atendimento: a conferência recusa a guia.</summary>
+    Vencida = 2,
+
+    /// <summary>A validade cai de hoje até <see cref="Servicos.FilaDeAutorizacoes.DiasDeSenhaVencendo"/> dias.</summary>
+    Vencendo = 3,
+    EmDia = 4
+}
+
+/// <summary>Uma guia (rascunho ou pronta) cujo convênio exige autorização para algum procedimento dela.</summary>
+/// <param name="Procedimento">O primeiro procedimento que exige autorização (descrição, ou o código quando não há).</param>
+/// <param name="Pendencia">A frase da conferência quando a autorização impede a guia; nula quando não impede.</param>
+/// <param name="DiasParaVencer">Dias de hoje até a validade (negativo: já passou); nulo sem validade informada.</param>
+public sealed record LinhaDeAutorizacao(
+    Guid GuiaId,
+    long Numero,
+    SituacaoDaGuia SituacaoDaGuia,
+    Guid ConvenioId,
+    string Convenio,
+    string Paciente,
+    DateOnly DataDoAtendimento,
+    string Procedimento,
+    IReadOnlyList<string> CodigosQueExigem,
+    string? Senha,
+    DateOnly? DataDaAutorizacao,
+    DateOnly? ValidadeDaSenha,
+    SituacaoDaAutorizacao Situacao,
+    string? Pendencia,
+    int? DiasParaVencer);
+
+public sealed record ResumoDasAutorizacoes(int SemSenha, int Vencidas, int Vencendo, int EmDia)
+{
+    /// <summary>O que pede ação (o contador do menu): sem senha, vencidas e vencendo.</summary>
+    public int PedemAcao => SemSenha + Vencidas + Vencendo;
+}
+
+public sealed record FilaDasAutorizacoes(IReadOnlyList<LinhaDeAutorizacao> Itens, ResumoDasAutorizacoes Resumo);
+
+// ═════════════ Glosas e recursos ═════════════
+
+/// <summary>Uma guia glosada: em recurso ou dada como perda.</summary>
+/// <param name="PrazoDoRecurso">Retorno da operadora + prazo de recurso do convênio; nulo quando o convênio não tem prazo cadastrado (nunca um palpite).</param>
+/// <param name="DiasParaOPrazo">Dias de hoje até o prazo (negativo: venceu); nulo sem prazo ou depois da perda.</param>
+/// <param name="PedeAcao">Em recurso com o prazo vencido ou vencendo em até <see cref="Servicos.FilaDeGlosas.DiasDePrazoVencendo"/> dias.</param>
+/// <param name="PerdaEm">Quando a glosa foi dada como perda (da trilha); nulo enquanto em recurso.</param>
+public sealed record LinhaDeGlosa(
+    Guid GuiaId,
+    long Numero,
+    SituacaoDaGuia Situacao,
+    Guid ConvenioId,
+    string Convenio,
+    string Paciente,
+    DateOnly DataDoAtendimento,
+    decimal ValorBaixado,
+    decimal ValorPago,
+    decimal ValorGlosado,
+    string? Motivo,
+    DateOnly? RetornoEm,
+    DateOnly? PrazoDoRecurso,
+    int? DiasParaOPrazo,
+    bool PedeAcao,
+    string? MotivoDaPerda,
+    string? PerdaAprovadaPor,
+    DateOnly? PerdaEm)
+{
+    public bool EmRecurso => Situacao is SituacaoDaGuia.EmRecurso or SituacaoDaGuia.Glosada;
+
+    public bool PrazoVencido => EmRecurso && DiasParaOPrazo < 0;
+}
+
+/// <summary>Os números do topo de Glosas e recursos. Tudo somado das guias; nada estimado.</summary>
+/// <param name="GlosadoNoMes">Valor glosado nos retornos registrados no mês de hoje (em recurso ou já dado como perda).</param>
+/// <param name="PrazoVencendo">Em recurso com o prazo de hoje até o limite de dias (não conta o que já venceu).</param>
+/// <param name="SemPrazo">Em recurso em convênio sem prazo de recurso cadastrado.</param>
+/// <param name="PerdasNoAno">Valor das glosas dadas como perda no ano de hoje.</param>
+public sealed record ResumoDasGlosas(
+    decimal GlosadoNoMes,
+    int GuiasGlosadasNoMes,
+    decimal EmRecurso,
+    int GuiasEmRecurso,
+    int ConveniosEmRecurso,
+    int PrazoVencendo,
+    int PrazoVencido,
+    int SemPrazo,
+    decimal PerdasNoAno,
+    int GuiasPerdidasNoAno,
+    int Perdas)
+{
+    /// <summary>O que pede ação (o contador do menu): em recurso com prazo vencendo ou vencido.</summary>
+    public int PedemAcao => PrazoVencendo + PrazoVencido;
+}
+
+public sealed record FilaDeGlosasERecursos(IReadOnlyList<LinhaDeGlosa> Itens, ResumoDasGlosas Resumo);
 
 // ═════════════ Leituras ═════════════
 
@@ -293,7 +403,82 @@ public interface IConsultasDoFaturamento
 
     /// <summary>Quantidade e valor por situação, com o filtro da lista (a situação do filtro é ignorada). Todas as situações vêm, inclusive com zero.</summary>
     Task<IReadOnlyList<TotalPorSituacaoDaGuia>> TotaisPorSituacaoAsync(FiltroDeGuias filtro, CancellationToken ct = default);
+
+    /// <summary>
+    /// A fila das senhas de autorização: guias em rascunho ou prontas cujo convênio exige autorização para algum procedimento,
+    /// da que mais pede ação (sem senha, vencida, vencendo) à que está em dia. O resumo conta as quatro situações.
+    /// </summary>
+    Task<FilaDasAutorizacoes> ListarAutorizacoesAsync(CancellationToken ct = default);
+
+    /// <summary>
+    /// As guias glosadas (em recurso e dadas como perda) com o prazo do recurso, da que vence primeiro à que vence por último
+    /// (sem prazo cadastrado no fim), e os números do topo.
+    /// </summary>
+    Task<FilaDeGlosasERecursos> ListarGlosasAsync(CancellationToken ct = default);
+
+    /// <summary>
+    /// A auditoria das guias em rascunho e prontas: cada uma passa pela conferência inteira (a mesma do detalhe da guia) e o
+    /// resultado vem agrupado por regra e convênio, com as guias que cada regra segura. Só leitura: nada é gravado.
+    /// </summary>
+    Task<ResultadoDaAuditoria> AuditarGuiasAsync(CancellationToken ct = default);
+
+    /// <summary>
+    /// Glosa (glosado sobre apresentado) e prazo real de pagamento (da baixa ao retorno registrado, contra o prazo do cadastro),
+    /// geral e por convênio, das guias não canceladas com retorno registrado no intervalo (as duas datas inclusive).
+    /// </summary>
+    Task<IndicadoresDosConvenios> IndicadoresDosConveniosAsync(DateOnly de, DateOnly ate, CancellationToken ct = default);
 }
+
+// ═════════════ Auditoria das guias ═════════════
+
+/// <summary>
+/// O que uma regra da conferência faz com a guia. O motor só distingue dois efeitos: a pendência bloqueia (a guia não fica
+/// pronta) e o aviso pede atenção (não bloqueia). Não há severidade intermediária.
+/// </summary>
+public enum EfeitoDaRegra
+{
+    Bloqueia = 1,
+    Atencao = 2
+}
+
+/// <summary>Uma guia segura por uma regra, com a frase da conferência para ela (a mesma do detalhe da guia).</summary>
+public sealed record GuiaNaAuditoria(Guid GuiaId, long Numero, string Paciente, DateOnly DataDoAtendimento, decimal Valor, string Frase);
+
+/// <summary>Uma regra da conferência num convênio, com as guias que ela segura (cada guia uma vez).</summary>
+/// <param name="Codigo">O código estável (<see cref="CodigosDePendencia"/> ou <see cref="CodigosDeAviso"/>).</param>
+/// <param name="Regra">A regra em uma frase geral (<see cref="Servicos.AuditoriaDasGuias.Regra"/>).</param>
+public sealed record AchadoDaAuditoria(string Codigo, string Regra, EfeitoDaRegra Efeito, Guid ConvenioId, string Convenio, IReadOnlyList<GuiaNaAuditoria> Guias)
+{
+    public decimal Valor => Guias.Sum(g => g.Valor);
+}
+
+/// <summary>Os números do topo da auditoria: contados das guias em rascunho e prontas, nada estimado.</summary>
+/// <param name="SemPendencia">Guias sem nenhuma pendência (podem ficar ou já estão prontas).</param>
+/// <param name="JaProntas">Das sem pendência, as que já foram marcadas como prontas.</param>
+/// <param name="ComAviso">Guias com algum aviso (não bloqueia), com ou sem pendência.</param>
+public sealed record ResumoDaAuditoria(int Conferidas, int Convenios, int SemPendencia, decimal ValorSemPendencia, int JaProntas, int ComPendencia, decimal ValorComPendencia, int ComAviso);
+
+public sealed record ResultadoDaAuditoria(ResumoDaAuditoria Resumo, IReadOnlyList<AchadoDaAuditoria> Achados);
+
+// ═════════════ Indicadores dos convênios (Análise) ═════════════
+
+/// <summary>Um convênio nos indicadores, pelas guias com retorno registrado no período.</summary>
+/// <param name="Apresentado">Soma do valor baixado (cobrado) das guias com retorno.</param>
+/// <param name="PercentualDeGlosa">Glosado sobre apresentado, em %, com uma casa (meio para longe do zero); nulo sem valor apresentado.</param>
+/// <param name="PrazoRealEmDias">Média dos dias da baixa ao retorno registrado, arredondada ao inteiro (meio para longe do zero).</param>
+public sealed record ConvenioNosIndicadores(Guid ConvenioId, string Nome, int GuiasComRetorno, decimal Apresentado, decimal Glosado, decimal? PercentualDeGlosa, int PrazoRealEmDias, int PrazoCombinadoEmDias)
+{
+    /// <summary>Dias além do combinado (negativo: paga antes).</summary>
+    public int Atraso => PrazoRealEmDias - PrazoCombinadoEmDias;
+}
+
+/// <summary>
+/// Glosa e prazo real de pagamento, geral e por convênio, das guias com retorno registrado entre <see cref="De"/> e
+/// <see cref="Ate"/>. Sem nenhuma guia com retorno, <see cref="PercentualDeGlosa"/> e <see cref="PrazoRealEmDias"/> são nulos:
+/// a tela mostra estado vazio, nunca zero.
+/// </summary>
+public sealed record IndicadoresDosConvenios(DateOnly De, DateOnly Ate, int GuiasComRetorno, decimal Apresentado, decimal Glosado, decimal? PercentualDeGlosa, int? PrazoRealEmDias,
+    IReadOnlyList<ConvenioNosIndicadores> Convenios);
 
 // ═════════════ Cadastros do faturamento: carteirinhas e profissionais ═════════════
 

@@ -22,7 +22,7 @@ public class GuiasEnderecoTests : ContextoDasTelas
     {
         Services.GetRequiredService<NavigationManager>().NavigateTo($"faturamento/guias{consulta}");
         var t = RenderComponent<Guias>();
-        Esperar(t, () => t.FindAll("[data-chip]").Count > 0 && (t.FindAll("li[data-guia]").Count > 0 || t.FindAll(".vazio").Count > 0));
+        Esperar(t, () => t.FindAll("[data-total]").Count > 0 && (t.FindAll("li[data-guia]").Count > 0 || t.FindAll(".vazio").Count > 0));
         return t;
     }
 
@@ -38,7 +38,7 @@ public class GuiasEnderecoTests : ContextoDasTelas
         var t = Abrir($"?situacao={situacao}");
         Esperar(t, () => t.FindAll("li[data-guia]").Count == linhas);
         Situacoes(t).Should().Equal(situacao);
-        t.Find($"[data-chip={situacao}]").GetAttribute("aria-pressed").Should().Be("true");
+        t.Find($"#aba-{situacao}").GetAttribute("aria-selected").Should().Be("true");
     }
 
     [Fact]
@@ -47,7 +47,7 @@ public class GuiasEnderecoTests : ContextoDasTelas
         var b = Services.GetRequiredService<BancoDasGuiasDaPrevia>();
         var convenioB = b.Convenios.Single(c => c.Nome == "Convênio Fictício B").Convenio.Id;
         var t = Abrir($"?convenio={convenioB}");
-        Esperar(t, () => t.FindAll("li[data-guia]").Count == 4);
+        Esperar(t, () => t.FindAll("li[data-guia]").Count == 5);   // as 4 do ciclo e a 144, glosada em recurso
         t.FindAll(".linha-guia__convenio").Should().OnlyContain(c => c.TextContent.EndsWith("Convênio Fictício B", StringComparison.Ordinal));
         t.Find("#g-convenio").GetAttribute("title").Should().Be("Convênio Fictício B");
     }
@@ -67,7 +67,7 @@ public class GuiasEnderecoTests : ContextoDasTelas
         t.Find("[data-filtro=prazo]").TextContent.Should().Contain("Prazo de envio vencido");
 
         t.Find("[data-filtro=prazo]").Click();
-        Esperar(t, () => t.FindAll("li[data-guia]").Count == 19);
+        Esperar(t, () => t.FindAll("li[data-guia]").Count == 24);   // 18 do ciclo, 5 glosadas (4 em recurso e 1 perda) e a criada acima
         Nav.Uri.Should().NotContain("prazo=");
     }
 
@@ -85,7 +85,7 @@ public class GuiasEnderecoTests : ContextoDasTelas
     {
         var t = Abrir("?lote=1");
         Esperar(t, () => t.FindAll("[data-lote-campo]").Count == 5);
-        t.FindAll("li[data-guia][aria-selected=true]").Should().HaveCount(5);
+        t.FindAll("li[data-guia][data-marcada=true]").Should().HaveCount(5);
         t.Find("[data-barra-lote]").TextContent.Should().Contain("5 guias");
         Nav.Uri.Should().NotContain("lote=", "o pedido sai do endereço depois de atendido").And.Contain("situacao=pronta");
     }
@@ -114,8 +114,8 @@ public class GuiasEnderecoTests : ContextoDasTelas
     public void Filtro_trocado_na_tela_volta_ao_endereco_com_replace()
     {
         var t = Abrir("");
-        Esperar(t, () => t.FindAll("li[data-guia]").Count == 18);
-        t.Find("[data-chip=pronta]").Click();
+        Esperar(t, () => t.FindAll("li[data-guia]").Count == 23);   // 18 do ciclo e 5 glosadas (4 em recurso e 1 perda)
+        t.Find("#aba-pronta").Click();
         Esperar(t, () => Nav.Uri.Contains("situacao=pronta", StringComparison.Ordinal));
         t.Find("#g-tipo").Change(nameof(TipoDeGuia.SpSadt));
         Esperar(t, () => Nav.Uri.Contains("tipo=SpSadt", StringComparison.Ordinal) && t.FindAll("li[data-guia]").Count == 4);
@@ -124,6 +124,6 @@ public class GuiasEnderecoTests : ContextoDasTelas
         // O voltar do navegador (endereço novo, de fora) reaplica o filtro
         Nav.NavigateTo("faturamento/guias?situacao=paga");
         Esperar(t, () => t.FindAll("li[data-guia]").Count == 2);
-        t.Find("[data-chip=paga]").GetAttribute("aria-pressed").Should().Be("true");
+        t.Find("#aba-paga").GetAttribute("aria-selected").Should().Be("true");
     }
 }

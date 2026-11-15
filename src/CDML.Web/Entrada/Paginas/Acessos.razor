@@ -9,9 +9,9 @@
 <PageTitle>Usuários e acessos · CDML</PageTitle>
 
 <div class="pagina__cab">
-    <div>
+    <div class="linha g-8">
         <h1>Usuários e acessos</h1>
-        <p>Quem entra no sistema e o que cada pessoa pode fazer. Toda alteração fica no histórico.</p>
+        <AjudaDaTela Tela="Usuários e acessos" Serve="Quem entra no sistema e o que cada pessoa pode fazer. Toda alteração fica no histórico." />
     </div>
     <div class="linha g-8">
         <button type="button" class="botao botao--principal" @onclick="AbrirConvite" disabled="@(!_podeGerenciar || _ocupado)"
@@ -44,7 +44,7 @@ else if (_usuarios is null)
 }
 else
 {
-    <div class="segmentado" role="tablist" aria-label="Visões">
+    <div class="segmentado segmentado--abas" role="tablist" aria-label="Visões">
         <button type="button" class="segmento" role="tab" aria-selected="@(_aba == Aba.Pessoas ? "true" : "false")" @onclick="() => _aba = Aba.Pessoas">
             Pessoas <span class="num suave">@_usuarios.Count</span>
         </button>
@@ -175,10 +175,10 @@ else
                             {
                                 <tr>
                                     <td class="sem-quebra">@Quando(h.Quando, "")</td>
-                                    <td>@TextoDoEvento(h.Tipo)</td>
+                                    <td class="quebra">@TextoDoEvento(h.Tipo)</td>
                                     <td>@h.Email</td>
                                     <td>@(h.Autor ?? "—")</td>
-                                    <td>@h.Detalhe</td>
+                                    <td class="quebra quebra--livre">@h.Detalhe</td>
                                 </tr>
                             }
                         </tbody>

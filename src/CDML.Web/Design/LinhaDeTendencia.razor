@@ -1,0 +1,77 @@
+@* Linha de tendência pequena (v6): a série realizada e, tracejada, a prevista, na mesma escala. Mora no cartão em
+   destaque ou dentro de um pop-out. Tudo chega pronto: aqui só há geometria. Menos de dois pontos: nada se desenha.
+   Com a leitura de cada dia, o cursor e as setas do teclado leem o valor do dia.
+   A linha se desenha UMA vez (--mov-dado), e não se move com "reduzir movimento". *@
+@if (_linha is not null)
+{
+    var lendo = LeituraDosDias is { Count: > 0 };
+    @if (lendo) {<span class="destaque__leitura" role="status" data-destaque-leitura>@(_dia is { } d && d < LeituraDosDias!.Count ? LeituraDosDias[d] : string.Empty)</span>}
+    <svg class="destaque__tendencia" viewBox="0 0 @L @A" role="img" aria-label="@(lendo ? Descricao + " Setas esquerda e direita leem cada dia." : Descricao)" data-destaque-tendencia
+         tabindex="@(lendo ? "0" : null)" @onkeydown="Tecla" @onmouseleave="() => _dia = null" @onblur="() => _dia = null">
+        @if (_prevista is not null) {<polyline class="destaque__linha destaque__linha--prevista" points="@_prevista" />}
+        <polyline class="destaque__linha desenha" pathLength="1" points="@_linha" />
+        @if (lendo && _dia is { } dia) {<line class="destaque__cursor" x1="@Num(X(dia))" x2="@Num(X(dia))" y1="0" y2="@A" />}
+        @if (lendo)
+        {
+            @for (var k = 0; k < Math.Min(_n, LeituraDosDias!.Count); k++)
+            {
+                var alvo = k;
+                <rect class="destaque__alvo" x="@Num(X(alvo) - (Passo / 2))" y="0" width="@Num(Passo)" height="@A" @onmouseenter="() => _dia = alvo" />
+            }
+        }
+    </svg>
+}
+
+@code {
+    private const int L = 160, A = 48, Folga = 4;
+
+    /// <summary>A série realizada (um valor por dia, acumulado). Menos de dois pontos: sem linha.</summary>
+    [Parameter] public IReadOnlyList<decimal>? Realizada { get; set; }
+    /// <summary>A série prevista do período inteiro (tracejada), na mesma escala.</summary>
+    [Parameter] public IReadOnlyList<decimal>? Prevista { get; set; }
+    /// <summary>O que a linha mostra, em palavras e números (o desenho não é lido pelo leitor de tela).</summary>
+    [Parameter] public string Descricao { get; set; } = "Tendência do período";
+    /// <summary>A leitura de cada dia, já escrita ("05/11 · R$ 1.200,00 de R$ 2.000,00"), na ordem da série mais longa.
+    /// Com ela, passar o cursor ou focar a linha e usar as setas mostra o dia. Sem ela, a linha é só desenho.</summary>
+    [Parameter] public IReadOnlyList<string>? LeituraDosDias { get; set; }
+
+    private string? _linha, _prevista;
+    private int _n = 2, _hoje;
+    private int? _dia;
+
+    private double Passo => (double)L / (_n - 1);
+    private double X(int k) => k * Passo;
+
+    protected override void OnParametersSet()
+    {
+        _linha = _prevista = null;
+        if (Realizada is not { Count: >= 2 } real) { _dia = null; return; }
+        var prev = Prevista is { Count: >= 2 } p ? p : null;
+        _n = Math.Max(real.Count, prev?.Count ?? 0);
+        _hoje = real.Count - 1;
+        if (_dia >= _n) _dia = null;
+        var max = (double)Math.Max(1m, Math.Max(real.Max(), prev?.Max() ?? 0m));
+        string Pontos(IReadOnlyList<decimal> serie) => string.Join(' ', serie.Select((v, k) =>
+            $"{Num(X(k))},{Num(A - Folga - (Math.Max(0d, (double)v) / max * (A - (2 * Folga))))}"));
+        _linha = Pontos(real);
+        if (prev is not null) _prevista = Pontos(prev);
+    }
+
+    /// <summary>← → andam dia a dia a partir de hoje (o último ponto realizado); Home e End vão às pontas; Esc sai.</summary>
+    private void Tecla(KeyboardEventArgs e)
+    {
+        if (LeituraDosDias is not { Count: > 0 } leituras) return;
+        var ultimo = Math.Min(_n, leituras.Count) - 1;
+        _dia = e.Key switch
+        {
+            "ArrowRight" => Math.Min(ultimo, (_dia ?? _hoje) + (_dia is null ? 0 : 1)),
+            "ArrowLeft" => Math.Max(0, (_dia ?? _hoje) - (_dia is null ? 0 : 1)),
+            "Home" => 0,
+            "End" => ultimo,
+            "Escape" => null,
+            _ => _dia
+        };
+    }
+
+    private static string Num(double v) => v.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+}

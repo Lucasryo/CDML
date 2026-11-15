@@ -154,12 +154,29 @@ public sealed class ServicoDeGuias(IDadosDoFinanceiro dados, IUsuarioAtual usuar
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
         }, ct);
 
+    public Task<Resultado> InformarAutorizacaoAsync(Guid guiaId, DadosDaAutorizacao dados, CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDoFaturamento.Lancar, async () =>
+        {
+            ArgumentNullException.ThrowIfNull(dados);
+            if (dados.Data is { } data && data > Hoje)
+            {
+                throw new RegraVioladaException("A data da autorização não pode ser futura.", "dataDaAutorizacao");
+            }
+
+            var guia = await GuiaAsync(guiaId, ct).ConfigureAwait(false);
+            guia.InformarAutorizacao(dados.Senha, dados.Data, dados.Validade);
+
+            var validade = guia.ValidadeDaSenha is { } v ? $"válida até {v:dd/MM/yyyy}" : "sem validade informada";
+            Auditar(ConsultasDoFaturamento.AcaoDeAutorizacao, nameof(Guia), guia.Id, $"Autorização da guia {guia.Numero} informada: de {guia.DataDaAutorizacao:dd/MM/yyyy}, {validade}");
+            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+        }, ct);
+
     public Task<Resultado> DarComoPerdaAsync(Guid guiaId, string motivo, CancellationToken ct = default) =>
         ExecutarAsync(PermissoesDoFaturamento.AprovarPerda, async () =>
         {
             var guia = await GuiaAsync(guiaId, ct).ConfigureAwait(false);
             guia.DarComoPerda(motivo, Autor);
-            Auditar("guia.perda", nameof(Guia), guia.Id, $"Glosa da guia {guia.Numero} dada como perda: {Moeda(guia.ValorGlosado ?? 0)}", motivo);
+            Auditar(ConsultasDoFaturamento.AcaoDePerda, nameof(Guia), guia.Id, $"Glosa da guia {guia.Numero} dada como perda: {Moeda(guia.ValorGlosado ?? 0)}", motivo);
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
         }, ct);
 

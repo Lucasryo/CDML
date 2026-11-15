@@ -22,12 +22,12 @@ public class GuiasTelaTests : ContextoDasTelas
     private IRenderedComponent<Guias> Abrir()
     {
         var t = RenderComponent<Guias>();
-        Esperar(t, () => t.FindAll("li[data-guia]").Count > 0 && t.FindAll("[data-chip]").Count > 0 && t.FindAll("[data-com-pendencia]").Count == 1);
+        Esperar(t, () => t.FindAll("li[data-guia]").Count > 0 && t.FindAll("[data-total]").Count > 0 && t.FindAll("[data-com-pendencia]").Count == 1);
         return t;
     }
 
     private static AngleSharp.Dom.IElement LinhaDa(IRenderedFragment t, long numero) =>
-        t.FindAll("li[data-guia]").Single(l => l.QuerySelector(".linha-guia__convenio")!.TextContent.StartsWith($"Nº {numero} ", StringComparison.Ordinal));
+        t.FindAll("li[data-guia]").Single(l => l.GetAttribute("data-guia-numero") == numero.ToString(System.Globalization.CultureInfo.InvariantCulture));
 
     private string UltimaNotificacao() => Services.GetRequiredService<Notificacoes>().Itens[^1].Texto;
 
@@ -36,24 +36,31 @@ public class GuiasTelaTests : ContextoDasTelas
     {
         var t = Abrir();
 
-        var chips = t.FindAll("[data-chip]");
-        chips.Select(c => c.QuerySelector(".chip-resumo__cab span")!.TextContent).Should().Equal("Rascunho", "Pronta para baixar", "Baixada · aguardando pagamento", "Paga");
-        chips.Select(c => c.QuerySelector(".chip-resumo__conta")!.TextContent).Should().Equal("6", "5", "5", "2");
-        t.Find("[data-chip=pronta] [data-chip-total]").TextContent.Should().Contain("443,94", "a soma das 5 prontas de dados-f1.md");
+        // Os quatro números do ciclo no topo (contagem em destaque, valor no apoio) e as abas de situação com a contagem
+        var numeros = t.FindAll("[data-total]");
+        numeros.Select(c => c.QuerySelector(".indicador__rotulo")!.TextContent).Should().Equal("Rascunho", "Pronta para baixar", "Baixada · aguardando pagamento", "Paga");
+        numeros.Select(c => c.QuerySelector("[data-total-conta]")!.TextContent).Should().Equal("6", "5", "5", "2");
+        t.Find("[data-total=pronta] [data-total-valor]").TextContent.Should().Contain("443,94", "a soma das 5 prontas de dados-f1.md");
+        t.FindAll(".segmentado--abas [role=tab]").Select(a => a.TextContent.Replace("\u00a0", "", StringComparison.Ordinal)).Should().Equal("Rascunhos6", "Prontas para baixar5", "Baixadas5", "Pagas2", "Em recurso4", "Perdas1", "Todas23");
+        t.Find("#aba-todas").GetAttribute("aria-selected").Should().Be("true");
+        t.FindAll(".chip-resumo, .linha-guia__detalhe").Should().BeEmpty("a lista é tabela com fio e o detalhe fica no painel ao lado");
         t.Find("[data-com-pendencia]").TextContent.Should().Be("3 com pendência");
 
-        t.FindAll("li[data-guia]").Should().HaveCount(18);
+        t.FindAll("li[data-guia]").Should().HaveCount(23, "as 18 do ciclo e as 5 glosadas da prévia (4 em recurso e 1 perda)");
         LinhaDa(t, 153).GetAttribute("data-acao").Should().Be("Baixar");
         LinhaDa(t, 158).GetAttribute("data-acao").Should().Be("Resolver");
         LinhaDa(t, 158).QuerySelector("[data-pendencia]")!.TextContent.Should().StartWith("A carteirinha venceu em");
-        LinhaDa(t, 161).QuerySelector("[data-acao=marcar-pronta]").Should().NotBeNull("rascunho sem pendência pede o clique explícito");
-        LinhaDa(t, 146).QuerySelector(".chip[data-situacao=baixada]")!.TextContent.Should().StartWith("a receber · vence");
+        LinhaDa(t, 161).QuerySelector(".titulo__nome")!.Click();
+        Esperar(t, () => t.FindAll("[data-detalhe] [data-acao-trilha=pronta]").Count == 1);   // rascunho sem pendência pede o clique explícito, na trilha do detalhe
+        t.FindAll(".botao--principal").Should().HaveCount(2, "a principal da tela (Nova guia) e a da etapa que pede a pessoa");
+        LinhaDa(t, 146).QuerySelector(".chip[data-situacao=baixada]")!.TextContent.Should().Be("Baixada");
+        LinhaDa(t, 146).QuerySelector("[data-vence]")!.TextContent.Should().StartWith("a receber · vence");
         LinhaDa(t, 141).QuerySelector(".chip[data-situacao=paga]").Should().NotBeNull();
         LinhaDa(t, 155).QuerySelector("[data-chip-prazo]")!.GetAttribute("data-prazo").Should().Be("longe");
         LinhaDa(t, 155).QuerySelector("[data-chip-prazo]")!.TextContent.Should().Be("há 4 dias sem baixa");
 
         // Filtro por situação (o chip) e vista por convênio
-        t.Find("[data-chip=pronta]").Click();
+        t.Find("#aba-pronta").Click();
         Esperar(t, () => t.FindAll("li[data-guia]").Count == 5);
         t.Find("#aba-convenio").Click();
         Esperar(t, () => t.FindAll("[data-grupo]").Count == 3);
@@ -61,10 +68,55 @@ public class GuiasTelaTests : ContextoDasTelas
     }
 
     [Fact]
+    public void Fechar_o_detalhe_no_x_ou_no_Esc_devolve_o_foco_ao_nome_da_guia_que_estava_aberta()
+    {
+        var t = Abrir();
+        // O bUnit não tem navegador: a prova é a referência que cada pedido de foco leva (Blazor.focus, o caminho do
+        // ElementReference.FocusAsync). A mesma guia leva sempre a mesma referência; guias diferentes, referências diferentes.
+        const string focar = "Blazor._internal.domWrapper.focus";
+        int Focos() => JSInterop.Invocations.Count(i => i.Identifier == focar);
+        string UltimoFoco() => ((Microsoft.AspNetCore.Components.ElementReference)JSInterop.Invocations.Last(i => i.Identifier == focar).Arguments[0]!).Id;
+        void Abre(long numero)
+        {
+            LinhaDa(t, numero).QuerySelector(".titulo__nome")!.Click();
+            Esperar(t, () => t.FindAll(".guias__detalhe [data-detalhe]").Count == 1);
+        }
+        string FechaCom(Action fechar)
+        {
+            var antes = Focos();
+            fechar();
+            Esperar(t, () => t.Find(".guias__detalhe").GetAttribute("data-vazio") == "true" && Focos() == antes + 1);
+            return UltimoFoco();
+        }
+
+        // Guia paga (sem campo de baixa): o × do painel.
+        Abre(141);
+        var da141 = FechaCom(() => t.Find(".guias__detalhe [aria-label='Fechar o detalhe']").Click());
+
+        // Esc em qualquer ponto do painel.
+        Abre(146);
+        var da146 = FechaCom(() => t.Find(".guias__detalhe").KeyDown(new KeyboardEventArgs { Key = "Escape" }));
+        da146.Should().NotBe(da141, "o foco volta para a guia que estava aberta, não para uma linha fixa");
+
+        Abre(141);
+        FechaCom(() => t.Find(".guias__detalhe").KeyDown(new KeyboardEventArgs { Key = "Escape" })).Should().Be(da141, "a guia 141 de novo: a mesma referência da primeira vez");
+
+        // Esc dentro do campo do número (guia pronta): fecha e devolve o foco do mesmo jeito, uma vez só.
+        Abre(153);
+        Esperar(t, () => t.FindAll("[data-campo-baixa] input").Count == 1);
+        FechaCom(() => t.Find("[data-campo-baixa] input").KeyDown(new KeyboardEventArgs { Key = "Escape" })).Should().NotBe(da141).And.NotBe(da146);
+
+        // Esc com o painel vazio não puxa o foco.
+        var semPainel = Focos();
+        t.Find(".guias__detalhe").KeyDown(new KeyboardEventArgs { Key = "Escape" });
+        Focos().Should().Be(semPainel);
+    }
+
+    [Fact]
     public void Baixar_uma_cola_o_numero_Enter_marca_e_avisa_o_recebivel_sem_desfazer()
     {
         var t = Abrir();
-        LinhaDa(t, 153).QuerySelector("[data-acao=baixar]")!.Click();
+        LinhaDa(t, 153).QuerySelector(".titulo__nome")!.Click();   // a guia pronta abre o detalhe já com o campo do número
         Esperar(t, () => t.FindAll("[data-campo-baixa] input").Count == 1);
         t.Find("[data-campo-baixa] input").Input("");
         Esperar(t, () => t.Find("[data-campo-baixa]").GetAttribute("data-estado") == "normal");
@@ -93,9 +145,12 @@ public class GuiasTelaTests : ContextoDasTelas
         var t = Abrir();
         // Shift-clique marca o intervalo entre a última marcada e a clicada (na ordem da lista): 155 a 157
         LinhaDa(t, 155).QuerySelector("[data-marcar]")!.Click();
-        Esperar(t, () => t.FindAll("li[data-guia][aria-selected=true]").Count == 1);
+        Esperar(t, () => t.FindAll("li[data-guia][data-marcada=true]").Count == 1);
         LinhaDa(t, 157).QuerySelector("[data-marcar]")!.Click(new MouseEventArgs { ShiftKey = true });
-        Esperar(t, () => t.FindAll("li[data-guia][aria-selected=true]").Count == 3);
+        Esperar(t, () => t.FindAll("li[data-guia][data-marcada=true]").Count == 3);
+        // item de lista não aceita aria-selected (WCAG 4.1.2): quem diz "marcada" ao leitor de tela é a caixa de marcar
+        t.FindAll("li[data-guia][aria-selected]").Should().BeEmpty();
+        t.FindAll("li[data-guia][data-marcada=true] [data-marcar]").Should().OnlyContain(c => c.HasAttribute("checked"));
         t.Find("[data-barra-lote]").TextContent.Should().Contain("3 guias").And.Contain(Formato.Dinheiro(47.27m + 176.70m + 71.80m));
 
         t.Find("[data-acao=abrir-lote]").Click();
@@ -117,7 +172,7 @@ public class GuiasTelaTests : ContextoDasTelas
 
         // O serviço recusa o lote inteiro com o número repetido (tudo ou nada)
         var servico = Services.GetRequiredService<IGuiasNaTela>();
-        var ids = t.FindAll("li[data-guia][aria-selected=true]").Select(l => Guid.Parse(l.GetAttribute("data-guia")!)).ToList();
+        var ids = t.FindAll("li[data-guia][data-marcada=true]").Select(l => Guid.Parse(l.GetAttribute("data-guia")!)).ToList();
         var r = (await servico.BaixarAsync(new DateOnly(2026, 11, 12), [new(ids[0], "FB2611090045"), new(ids[1], "FB2611090045")]));
         r.Ok.Should().BeFalse();
         r.Mensagem.Should().StartWith("Falha ao baixar. Nenhuma guia foi baixada.");
@@ -138,9 +193,9 @@ public class GuiasTelaTests : ContextoDasTelas
     {
         var t = Abrir();
         LinhaDa(t, 153).QuerySelector("[data-marcar]")!.Click();
-        Esperar(t, () => t.FindAll("li[data-guia][aria-selected=true]").Count == 1);
+        Esperar(t, () => t.FindAll("li[data-guia][data-marcada=true]").Count == 1);
         LinhaDa(t, 154).QuerySelector("[data-marcar]")!.Click();
-        Esperar(t, () => t.FindAll("[data-acao=abrir-lote]").Count == 1 && t.FindAll("li[data-guia][aria-selected=true]").Count == 2);
+        Esperar(t, () => t.FindAll("[data-acao=abrir-lote]").Count == 1 && t.FindAll("li[data-guia][data-marcada=true]").Count == 2);
         t.Find("[data-acao=abrir-lote]").Click();
         Esperar(t, () => t.FindAll("[data-lote-campo]").Count == 2);
         await t.InvokeAsync(() => t.Instance.AoColarSobra(3));
@@ -216,12 +271,18 @@ public class GuiasTelaTests : ContextoDasTelas
     }
 
     [Fact]
-    public void Menu_guias_aponta_a_tela_e_lotes_fica_desabilitado_como_fase_2()
+    public void Menu_do_faturamento_segue_o_prototipo_e_so_o_que_nao_tem_tela_fica_como_fase_2()
     {
         var guias = MenuDoSistema.Todos.Single(i => i.Rotulo == "Guias");
         guias.EmConstrucao.Should().BeFalse();
         guias.Href.Should().Be("faturamento/guias");
-        MenuDoSistema.Todos.Single(i => i.Rotulo == "Lotes e glosas").Fase2.Should().BeTrue();
+        var faturamento = MenuDoSistema.Grupos.Single(g => g.Titulo == "Faturamento").Itens;
+        faturamento.Select(i => i.Rotulo).Should().Equal("Painel do faturamento", "Guias", "Autorizações", "Auditoria", "Demonstrativos", "Glosas e recursos");
+        faturamento.Where(i => i.Fase2).Select(i => i.Href).Should().Equal("faturamento/demonstrativos");
+        faturamento.Single(i => i.Rotulo == "Auditoria").Href.Should().Be("faturamento/lotes", "a tela audita; não gera lote, e por isso o item não promete lotes");
+        faturamento.Single(i => i.Rotulo == "Autorizações").Should().Match<ItemDoMenu>(i => i.Href == "faturamento/autorizacoes" && i.ChaveDaContagem == "autorizacoes" && !i.EmConstrucao);
+        faturamento.Single(i => i.Rotulo == "Glosas e recursos").Should().Match<ItemDoMenu>(i => i.Href == "faturamento/glosas" && i.ChaveDaContagem == "glosas" && !i.EmConstrucao);
+        MenuDoSistema.Todos.Should().NotContain(i => i.Rotulo == "Lotes e glosas", "função que saiu, sai inteira");
     }
 
     [Fact]

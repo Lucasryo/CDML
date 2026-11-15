@@ -97,8 +97,8 @@ else
                 <Cabecalho><th scope="col">Quando</th><th scope="col">Devedor</th><th scope="col">Etapa</th><th scope="col">Canal</th><th scope="col" class="num">Valor</th></Cabecalho>
                 <Linha Context="e">
                     <td><Celula Sub="@Formato.Data(e.Data)"><span class="data-relativa">@Formato.DataRelativa(e.Data, Relogio.Hoje)</span></Celula></td>
-                    <td>@e.Devedor</td>
-                    <td><Celula Sub="@e.Observacao">@e.Etapa</Celula></td>
+                    <td class="quebra">@e.Devedor</td>
+                    <td class="quebra"><Celula Sub="@e.Observacao">@e.Etapa</Celula></td>
                     <td>@Rotulos.De(e.Canal)</td>
                     <td class="num"><Valor Quantia="e.Valor" /></td>
                 </Linha>

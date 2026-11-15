@@ -1,0 +1,69 @@
+using CDML.Aplicacao.Analise;
+using CDML.Aplicacao.Faturamento;
+using CDML.Aplicacao.Faturamento.Servicos;
+using CDML.Aplicacao.Financeiro;
+using CDML.Aplicacao.Portas;
+using CDML.Dominio.Faturamento;
+using CDML.Web.Contratos;
+
+namespace CDML.Web.Previa;
+
+/// <summary>A auditoria da prévia: as guias fictícias pela conferência e pelo agrupamento de verdade (AuditoriaDasGuias).</summary>
+public sealed class AuditoriaDaPrevia(BancoDasGuiasDaPrevia b) : IAuditoriaNaTela
+{
+    public async Task<ResultadoDaAuditoria> LerAsync(CancellationToken ct = default)
+    {
+        await Task.Delay(20, ct);
+        lock (b.Trava)
+        {
+            return AuditoriaDasGuias.Montar(b.Guias.Where(g => g.Situacao is SituacaoDaGuia.Rascunho or SituacaoDaGuia.Pronta).OrderBy(g => g.Numero).Select(g =>
+            {
+                b.Precificar(g);
+                var cv = b.ConvenioDe(g.ConvenioId);
+                return new GuiaConferida(g.Id, g.Numero, g.PacienteNome, g.DataDoAtendimento, g.ConvenioId, cv.Nome, g.Valor, g.Situacao, Conferencia.Detalhadas(g, cv.Convenio, b.Hoje), b.Avisos(g));
+            }).ToList());
+        }
+    }
+}
+
+/// <summary>
+/// Os Indicadores da prévia. Glosa e prazo real saem das guias fictícias pela regra de verdade (IndicadoresDeConvenios); o
+/// particular em atraso é o da régua da prévia; o que entrou é fictício como no Início (80 % do previsto de cada dia).
+/// </summary>
+public sealed class IndicadoresDaPrevia(BancoDaPrevia b, BancoDasGuiasDaPrevia guias, IReguaDeCobranca regua, IUsuarioAtual usuario, IRelogio relogio) : IIndicadoresNaTela
+{
+    public async Task<IndicadoresNaTela> LerAsync(PeriodoDaAnalise periodo, CancellationToken ct = default)
+    {
+        var i = IntervaloDaAnalise.De(periodo, relogio.Hoje);
+        EntradasDoPeriodo? entradas = null;
+        ParticularEmAtraso? particular = null;
+        if (usuario.Pode(PermissoesDoFinanceiro.Ver))
+        {
+            lock (b.Trava)
+            {
+                decimal Entrou(DateOnly de, DateOnly ate) => b.Titulos.Where(t => t.Vencimento >= de && t.Vencimento <= ate).GroupBy(t => t.Vencimento).Sum(d => Math.Round(d.Sum(t => t.Valor) * 0.8m, 2));
+                entradas = new EntradasDoPeriodo(Entrou(i.Inicio, i.Fim), Entrou(i.AnteriorInicio, i.AnteriorAteOMesmoPonto));
+            }
+
+            var p = await regua.InadimplenciaAsync(ct);
+            particular = new ParticularEmAtraso(p.Total, p.QuantidadeDeDevedores, p.Faixas);
+        }
+
+        IndicadoresDosConvenios? convenios = null;
+        decimal? glosaAntes = null;
+        if (usuario.Pode(PermissoesDoFaturamento.Ver))
+        {
+            lock (guias.Trava)
+            {
+                IndicadoresDosConvenios Ler(DateOnly de, DateOnly ate) => IndicadoresDeConvenios.Montar(
+                    guias.Guias.Where(g => g.Situacao != SituacaoDaGuia.Cancelada && g.RetornoEm is { } r && r >= de && r <= ate && g.BaixadaEm is not null && g.ValorBaixado is not null)
+                        .Select(g => new RetornoDeGuia(g.ConvenioId, guias.ConvenioDe(g.ConvenioId).Nome, guias.ConvenioDe(g.ConvenioId).Convenio.PrazoDePagamentoEmDias, g.BaixadaEm!.Value, g.RetornoEm!.Value,
+                            g.ValorBaixado!.Value, g.ValorGlosado ?? 0m)), de, ate);
+                convenios = Ler(i.Inicio, i.Fim);
+                glosaAntes = Ler(i.AnteriorInicio, i.AnteriorFim).PercentualDeGlosa;
+            }
+        }
+
+        return new IndicadoresNaTela(i, entradas, particular, convenios, glosaAntes);
+    }
+}

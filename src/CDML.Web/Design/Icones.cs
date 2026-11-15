@@ -62,6 +62,7 @@ public static class Icones
         ["teclado"] = "<rect x=\"1.5\" y=\"4\" width=\"13\" height=\"8\" rx=\"2\"/><path d=\"M4 7h.1M6.5 7h.1M9 7h.1M11.5 7h.1M5 9.5h6\"/>",
         ["lampada"] = "<path d=\"M5.5 10.5a4.5 4.5 0 1 1 5 0V12h-5z\"/><path d=\"M6 14h4\"/>",
         ["lixeira"] = "<path d=\"M2.5 4.5h11M6 4.5V2.5h4v2M4 4.5l.8 9.5h6.4l.8-9.5\"/>",
+        ["barras"] = "<path d=\"M2 14h12\"/><path d=\"M4 14V9M8 14V3M12 14V6.5\"/>",
         ["recurso"] = "<path d=\"M3 8a5 5 0 1 0 1.5-3.5\"/><path d=\"M3 2.5v3h3\"/>",
     };
 

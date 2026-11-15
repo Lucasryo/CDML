@@ -1,0 +1,9 @@
+@page "/nao-encontrada"
+@* Endereço que não é de nenhuma tela. O servidor reexecuta aqui (Program.cs) para a pessoa ver a moldura, o recado e a
+   saída, em vez de uma página em branco. A resposta continua sendo 404. *@
+
+<PageTitle>Página não encontrada · CDML</PageTitle>
+<CabecalhoDaPagina Recado="true" Titulo="Página não encontrada" Serve="O endereço não corresponde a nenhuma tela." />
+<EstadoVazio Titulo="Endereço inexistente" Texto="Confira o endereço ou use o menu ao lado.">
+    <Acoes><Botao Href="">Ir para o Início</Botao></Acoes>
+</EstadoVazio>

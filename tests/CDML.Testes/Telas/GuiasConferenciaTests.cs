@@ -22,7 +22,7 @@ public class GuiasConferenciaTests : ContextoDasTelas
     }
 
     private static AngleSharp.Dom.IElement LinhaDa(IRenderedFragment t, long numero) =>
-        t.FindAll("li[data-guia]").Single(l => l.QuerySelector(".linha-guia__convenio")!.TextContent.StartsWith($"Nº {numero} ", StringComparison.Ordinal));
+        t.FindAll("li[data-guia]").Single(l => l.GetAttribute("data-guia-numero") == numero.ToString(System.Globalization.CultureInfo.InvariantCulture));
 
     [Theory]
     [InlineData(AcoesDePendencia.CompletarCarteirinha, CodigosDePendencia.CarteirinhaVencida, PortaDaPendencia.Carteirinha, "Atualizar")]
@@ -52,7 +52,9 @@ public class GuiasConferenciaTests : ContextoDasTelas
         var b = Services.GetRequiredService<BancoDasGuiasDaPrevia>();
         var operadora = b.Convenios.Single(c => c.Nome == "Operadora Exemplo").Convenio.Id;
         var t = Abrir();
-        LinhaDa(t, 160).QuerySelector("[data-acao=resolver]")!.Click();
+        LinhaDa(t, 160).QuerySelector(".titulo__nome")!.Click();
+        Esperar(t, () => t.FindAll("[data-detalhe] [data-acao-trilha=resolver]").Count == 1);
+        t.Find("[data-detalhe] [data-acao-trilha=resolver]").Click();
         Esperar(t, () => t.FindAll("[data-porta=IncluirPreco]").Count == 1);
 
         t.Find("#ng-item-0").TextContent.Should().Contain("40316491 · sem preço", "o código da guia aparece mesmo fora da tabela vigente");
@@ -80,7 +82,7 @@ public class GuiasConferenciaTests : ContextoDasTelas
         t.Find("[data-ver-guia]").Click();
         Esperar(t, () => t.FindAll("[data-nova-guia]").Count == 0 && t.FindAll("[data-trilha-guia]").Count == 1);
         t.Find("li[data-aberta]").GetAttribute("data-guia").Should().Be(outra.Id.ToString());
-        t.Find("li[data-aberta] [data-aviso=possivel-repeticao]").TextContent.Should().Contain("a guia 164", "a 161 também é avisada da nova");
+        t.Find("[data-detalhe] [data-aviso=possivel-repeticao]").TextContent.Should().Contain("a guia 164", "a 161 também é avisada da nova");
     }
 
     [Fact]

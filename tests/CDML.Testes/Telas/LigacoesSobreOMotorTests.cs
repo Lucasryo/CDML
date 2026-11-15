@@ -86,7 +86,7 @@ public sealed class LigacoesSobreOMotorTests
         var conv = await a.ContraparteAsync("Convênio Fictício A", D.TipoDeContraparte.Convenio);
         (await receber.CriarAsync(new(paciente, "Consulta (exemplo)", Web.Contratos.OrigemDoTitulo.Particular, 300m, a.Relogio.Hoje.AddDays(2), receita, Guid.NewGuid()))).Ok.Should().BeTrue();
         (await receber.CriarAsync(new(conv, "Lote (exemplo)", Web.Contratos.OrigemDoTitulo.Convenio, 1200m, a.Relogio.Hoje.AddDays(5), receita, Guid.NewGuid()))).Ok.Should().BeTrue();
-        var painel = new PainelVivoSobreOMotor(a.Servico<ILeiturasDoPainel>());
+        var painel = new PainelVivoSobreOMotor(a.Servico<ILeiturasDoPainel>(), a.Servico<CDML.Aplicacao.Faturamento.IConsultasDoFaturamento>());
 
         var trinta = await painel.PeriodoAsync(AbaDoPainel.Trinta);
         trinta.AReceber.Should().Be(1500m);
@@ -99,16 +99,17 @@ public sealed class LigacoesSobreOMotorTests
         saldos.Total.Should().Be(saldos.Contas.Sum(c => c.Saldo));
         saldos.Variacao.Should().NotBeNull("o \"+ R$\" do chip Saldo vem do motor (variação do mês)");
 
-        // Rosca: cada fatia com a quantidade de títulos; chips de Receber com o total em R$ por situação.
-        var origens = await painel.PorOrigemAsync();
-        origens.Should().Contain(f => f.Tipo == TipoDaOrigem.Particular && f.Valor == 300m && f.Titulos == 1);
-        origens.Should().Contain(f => f.Tipo == TipoDaOrigem.Convenio && f.Valor == 1200m && f.Titulos == 1 && f.ContraparteId == conv);
+        // A receber por convênio: cada convênio com a quantidade de títulos, e o particular somado fora; chips de Receber com o total em R$ por situação.
+        var convenios = await painel.PorConvenioAsync();
+        (convenios.ForaDeConvenio, convenios.TitulosForaDeConvenio).Should().Be((300m, 1), "o particular não tem linha: fica somado fora dos convênios");
+        convenios.Convenios.Should().ContainSingle().Which.Should().Match<ConvenioAReceber>(c => c.Nome == "Convênio Fictício A" && c.AReceber == 1200m && c.Titulos == 1 && c.ConvenioId == conv);
+        convenios.Convenios[0].Should().Match<ConvenioAReceber>(c => c.Vencido == 0m && c.VencidoDesde == null, "vence em 5 dias: nada vencido");
+        convenios.Convenios[0].Should().Match<ConvenioAReceber>(c => c.Guias == null && c.CombinadoEmDias == null,
+            "convênio sem o faturamento configurado não tem guia nem prazo: a tela não mostra número no lugar");
+        (convenios.Total, convenios.Guias).Should().Be((1200m, null));
         var lista = await receber.ListarAsync(new Web.Contratos.FiltroDeTitulos("", null, null, null, null));
         lista.Totais.Should().NotBeNull();
         lista.Totais!.EmAberto.Should().Be(1500m);
-
-        var rosca = await painel.PorOrigemAsync();
-        rosca.Select(f => (f.Nome, f.Tipo, f.Valor)).Should().Equal(("Convênio Fictício A", TipoDaOrigem.Convenio, 1200m), ("Particular", TipoDaOrigem.Particular, 300m));
     }
 
     [FatoComBanco]

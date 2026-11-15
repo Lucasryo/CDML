@@ -1,0 +1,118 @@
+@page "/faturamento/lotes"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(P.Ver)]
+@using P = CDML.Aplicacao.Faturamento.PermissoesDoFaturamento
+@using CDML.Aplicacao.Faturamento
+@inject IAuditoriaNaTela Servico
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject ILogger<Auditoria> Log
+@* Auditoria (Faturamento), no esqueleto da v6, só de leitura: o que a conferência acha nas guias em rascunho e prontas,
+   por regra e convênio, com as guias que cada regra segura. Os efeitos são os dois que o motor distingue: a pendência
+   bloqueia e o aviso pede atenção. Lote XML, lotes gerados, versão de regra, glosa evitada estimada e regra editável por
+   convênio não existem no motor: não há botão, aba nem número deles aqui. A tela só desenha; quem agrupa e conta é
+   AuditoriaDasGuias. A correção é feita em Guias: a ação principal é a porta para lá. *@
+
+<PageTitle>Auditoria · CDML</PageTitle>
+<header class="painel-cab">
+    <div class="linha g-8">
+        <h1>Auditoria</h1>
+        <AjudaDaTela Tela="Auditoria" Serve="Mostra o que a conferência achou nas guias que ainda não foram baixadas no portal e quais guias cada regra segura." Termos="Termos" />
+    </div>
+</header>
+
+@switch (_leitura.Estado)
+{
+    case EstadoDaLeitura.Carregando when _leitura.Dado is null:
+        <p class="so-leitor" role="status">Carregando a auditoria…</p>
+        <FaixaDeIndicadores Rotulo="Números da auditoria">@foreach (var r in new[] { "Guias conferidas", "Sem pendência", "Com pendência", "Com aviso" }) {<Indicador Rotulo="@r"><Esqueleto Tamanho="valor" /></Indicador>}</FaixaDeIndicadores>
+        <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+        break;
+    case EstadoDaLeitura.Falha:
+        <FalhaAoCarregar Titulo="Falha ao carregar a auditoria" Texto="As guias não foram conferidas agora. Nenhuma guia foi alterada." OnTentarDeNovo="CarregarAsync" Quando="_leitura.FalhouEm" />
+        break;
+    default:
+        var a = _leitura.Dado!;
+        var n = a.Resumo;
+        if (n.Conferidas == 0)
+        {
+            <EstadoVazio Titulo="Nenhuma guia para conferir" Texto="A auditoria confere as guias em rascunho e prontas. Todas as guias já foram baixadas no portal ou ainda não há guia lançada.">
+                <Acoes><Botao Href="faturamento/guias">Abrir as guias</Botao></Acoes>
+            </EstadoVazio>
+            break;
+        }
+        <FaixaDeIndicadores Rotulo="Números da auditoria">
+            <Indicador Rotulo="Guias conferidas" Indice="0" Apoio="@($"de {Formato.Quantos(n.Convenios, "convênio", "convênios")}, em rascunho e prontas")" data-numero="conferidas"><span data-conta>@n.Conferidas</span></Indicador>
+            <Indicador Rotulo="Sem pendência" Indice="1" data-numero="sem-pendencia">
+                <ChildContent><span data-conta>@n.SemPendencia</span></ChildContent>
+                <ApoioRico><span>@Formato.Dinheiro(n.ValorSemPendencia)</span><text> · </text><span data-ja-prontas>@Formato.Quantos(n.JaProntas, "já marcada como pronta", "já marcadas como prontas")</span></ApoioRico>
+            </Indicador>
+            <Indicador Rotulo="Com pendência" Indice="2" Apoio="@($"{Formato.Dinheiro(n.ValorComPendencia)} · não ficam prontas")" data-numero="com-pendencia"><span class="@(n.ComPendencia > 0 ? "cor-erro" : null)" data-conta>@n.ComPendencia</span></Indicador>
+            <Indicador Rotulo="Com aviso" Indice="3" Apoio="não bloqueia, pede atenção" data-numero="com-aviso"><span class="@(n.ComAviso > 0 ? "cor-atencao" : null)" data-conta>@n.ComAviso</span></Indicador>
+        </FaixaDeIndicadores>
+        <Abas Itens="@([new Aba("achados", "O que a auditoria encontrou", a.Achados.Count)])" Ativa="achados" Rotulo="Visões da auditoria" />
+        if (a.Achados.Count == 0)
+        {
+            <EstadoVazio Titulo="Nenhuma pendência nem aviso" Texto="@($"A conferência não achou nada nas {Formato.Quantos(n.Conferidas, "guia conferida", "guias conferidas")}.")">
+                <Acoes><Botao Href="faturamento/guias?lote=1">Baixar em lote nas guias</Botao></Acoes>
+            </EstadoVazio>
+            break;
+        }
+        <TabelaExtrato TItem="AchadoDaAuditoria" Itens="a.Achados" Chave="x => Chave(x)" Legenda="O que a conferência achou, por regra e convênio: primeiro o que bloqueia" AtributosDaLinha="AtributosDo"
+                       RotuloDoDetalhe="Guias que a regra segura" TituloDoDetalhe="x => x.Regra" TituloDoVazio="Nenhuma regra escolhida" IconeDoVazio="escudo"
+                       TextoDoVazio="Clique numa regra para ver as guias que ela segura." Selecionado="Escolhido(a.Achados)" SelecionadoChanged="x => _escolhido = x is null ? null : Chave(x)">
+            <Cabecalho><th scope="col" class="col-folga">Regra e convênio</th><th scope="col" class="num">Guias</th><th scope="col">Efeito</th></Cabecalho>
+            <Linha Context="x">
+                <td class="col-folga"><Celula Sub="@x.Convenio"><span class="forte" data-regra>@x.Regra</span></Celula></td>
+                <td class="num" data-guias>@x.Guias.Count</td>
+                <td><Selo Texto="@Efeito(x.Efeito)" Tipo="@Tom(x.Efeito)" /></td>
+            </Linha>
+            <ApoioDoDetalhe Context="x"><Selo Texto="@Efeito(x.Efeito)" Tipo="@Tom(x.Efeito)" /><span class="suave t-12">@x.Convenio · @Formato.Quantos(x.Guias.Count, "guia", "guias") · @Formato.Dinheiro(x.Valor)</span></ApoioDoDetalhe>
+            <Detalhe Context="x">
+                <p class="t-12 suave" data-efeito-em-frase>@(x.Efeito == EfeitoDaRegra.Bloqueia ? "Enquanto a pendência existir, a guia não fica pronta para baixar no portal." : "O aviso não impede a guia de ficar pronta: confira antes de baixar.")</p>
+                <ul class="lista-toque" data-guias-da-regra>
+                    @foreach (var g in x.Guias)
+                    {
+                        <li><a class="lista-toque__item" href="@($"faturamento/guias?guia={g.GuiaId}")" data-guia-numero="@g.Numero">
+                            <span class="lista-toque__texto"><span class="forte">@g.Paciente</span><span class="t-12 suave">Nº @g.Numero · @Formato.Data(g.DataDoAtendimento) · @PortasDaConferencia.Frase(g.Frase)</span></span>
+                            <Valor Quantia="g.Valor" />
+                        </a></li>
+                    }
+                </ul>
+                @if (x.Efeito == EfeitoDaRegra.Bloqueia)
+                {
+                    <div class="detalhe__pe">
+                        <Botao Tipo="principal" Largo="true" Href="@($"faturamento/guias?pendencia=1&convenio={x.ConvenioId}")" data-acao="abrir-nas-guias">Abrir nas guias</Botao>
+                        <p class="t-12 suave">Abre as guias com pendência de @x.Convenio. A correção é feita lá.</p>
+                    </div>
+                }
+            </Detalhe>
+        </TabelaExtrato>
+        break;
+}
+
+@code {
+    private static readonly IReadOnlyList<TermoDaAjuda> Termos =
+    [
+        new("Guias conferidas", "As guias em rascunho e prontas, que ainda não foram baixadas no portal. Cada uma passa pela mesma conferência da tela Guias."),
+        new("Bloqueia", "A pendência impede a guia de ficar pronta. Some quando o dado é corrigido na guia ou no cadastro."),
+        new("Atenção", "O aviso não impede nada: pede uma conferência antes da baixa (guia possivelmente repetida, preço que mudou)."),
+    ];
+
+    private readonly Leitura<ResultadoDaAuditoria> _leitura = new();
+    private string? _escolhido;
+
+    protected override Task OnInitializedAsync() => CarregarAsync();
+
+    private Task CarregarAsync() =>
+        _leitura.CarregarAsync(ct => Servico.LerAsync(ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Auditoria: leitura falhou"));
+
+    private static string Chave(AchadoDaAuditoria x) => $"{x.Codigo}|{x.ConvenioId}";
+
+    private AchadoDaAuditoria? Escolhido(IReadOnlyList<AchadoDaAuditoria> achados) => _escolhido is { } c ? achados.FirstOrDefault(x => Chave(x) == c) : null;
+
+    private static IReadOnlyDictionary<string, object> AtributosDo(AchadoDaAuditoria x) =>
+        new Dictionary<string, object> { ["data-regra-codigo"] = x.Codigo, ["data-efeito"] = x.Efeito == EfeitoDaRegra.Bloqueia ? "bloqueia" : "atencao" };
+
+    private static string Efeito(EfeitoDaRegra e) => e == EfeitoDaRegra.Bloqueia ? "Bloqueia" : "Atenção";
+
+    private static string Tom(EfeitoDaRegra e) => e == EfeitoDaRegra.Bloqueia ? "erro" : "atencao";
+}

@@ -254,9 +254,9 @@ public class ContasAReceberEnderecoTests : ContextoDasTelas
     public void Cada_porta_do_Painel_abre_em_Contas_a_receber_exatamente_os_titulos_que_promete()
     {
         var painel = RenderComponent<Painel>();
-        Esperar(painel, () => painel.FindAll("[data-indicador-abre]").Count == 4 && painel.FindAll("[data-origem-abre]").Count > 0);
-        var gatilhos = new List<string> { "[data-indicador-abre=vencido]", "[data-indicador-abre=hoje]" };
-        gatilhos.AddRange(Enumerable.Range(0, painel.FindAll("[data-origem-abre]").Count).Select(k => $"[data-origem-abre='{k}']"));
+        Esperar(painel, () => painel.FindAll("[data-indicador-abre]").Count == 4 && painel.FindAll("[data-convenio-abre]").Count > 0);
+        var gatilhos = new List<string> { "[data-indicador-abre=vencido]", "[data-indicador-abre=entrou]" };   // "A receber hoje" mora no pop-out de "Entrou"
+        gatilhos.AddRange(Enumerable.Range(0, painel.FindAll("[data-convenio-abre]").Count).Select(k => $"[data-convenio-abre='{k}']"));
 
         var portas = new List<(string Href, int Prometidos, string Texto)>();
         foreach (var gatilho in gatilhos)
