@@ -104,6 +104,7 @@
   --curva-entrada: cubic-bezier(0, 0, 0, 1);    /* desacelera: chega e assenta */
   --curva-saida: cubic-bezier(0.3, 0, 1, 1);    /* acelera: sai do caminho */
   --curva-dado: cubic-bezier(0.16, 1, 0.3, 1);  /* número e gráfico: rápido no começo, assenta devagar */
+  --curva-mola: cubic-bezier(0.34, 1.56, 0.64, 1); /* ✓ que entra (Trilha viva, lote, par conciliado): passa um pouco e assenta */
   --desloca-2: 2px; --desloca-8: 8px;            /* v5: hover sobe 2 px; cartão entra 8 px */
   --desloca-entrada: 8px;                        /* quanto um elemento sobe ao aparecer */
   --desloca-lateral: 24px;                       /* de onde o painel lateral entra */

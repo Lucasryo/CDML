@@ -185,7 +185,9 @@ public class GuiasTelaTests : ContextoDasTelas
         t.Find("[data-acao=baixar-lote]").Click();
         Esperar(t, () => Services.GetRequiredService<Notificacoes>().Itens.Count == 1);
         UltimaNotificacao().Should().StartWith($"3 guias baixadas · + {Formato.Dinheiro(295.77m)} nos recebíveis de 2 convênios");
-        JSInterop.VerifyInvoke("cdmlFaturamento.confirmarLote");
+        // L4: depois da resposta, o ✓ entra linha a linha no lote. Em "Todas", as baixadas continuam na lista: nada sai (L1).
+        JSInterop.VerifyInvoke("cdmlAnima.listas.cascata").Arguments[1].Should().Be("[data-lote-linha]");
+        JSInterop.Invocations.Should().NotContain(i => i.Identifier == "cdmlAnima.listas.sair");
     }
 
     [Fact]

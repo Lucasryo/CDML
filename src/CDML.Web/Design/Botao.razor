@@ -1,17 +1,34 @@
 @* O botão do sistema. Tipos: principal (UM por vista), secundario, texto, perigo (cheio: só na confirmação), perigo-contorno (abre a
    confirmação de uma ação sem volta), perigo-texto, icone.
-   Enquanto a ação roda, fica ocupado e desabilitado: duplo clique não lança duas vezes (regra UX 7). *@
+   Enquanto a ação roda, fica ocupado e desabilitado: duplo clique não lança duas vezes (regra UX 7).
+   F1 "o botão vira a resposta" (data-estado): "gravando" mostra o arco girando SÓ enquanto a tarefa roda, com o
+   RotuloAoGravar ("Baixando…"); "feito" (a tela passa Feito="Baixada" depois que o servidor confirmou) mostra o ✓
+   desenhado em 160 ms e o rótulo do resultado, em tinta leve de sucesso, sem aceitar clique. A tela limpa o Feito
+   quando o painel troca de registro. Gravando nulo: o arco segue o próprio clique; com valor, a tela decide (o
+   botão que abre uma confirmação antes de gravar não diz "Fechando…" enquanto a pessoa ainda decide). *@
 @if (Href is not null && !Desabilitado)
 {
     <a class="@Classes" href="@Href" aria-label="@RotuloAcessivel" title="@Dica" @attributes="Atributos">@if (Icone is not null) {<Icone Nome="@Icone" />}@ChildContent</a>
 }
 else
 {
-    <button type="@(Enviar ? "submit" : "button")" class="@Classes" disabled="@(Desabilitado || _ocupado)" aria-busy="@(_ocupado ? "true" : null)"
-            aria-label="@RotuloAcessivel" title="@Dica" @onclick="ClicarAsync" @attributes="Atributos">
-        @if (_ocupado && Tipo != "icone") {<span class="girando" aria-hidden="true"></span>}
-        else if (Icone is not null) {<Icone Nome="@Icone" />}
-        @ChildContent
+    var gravando = Gravando ?? _ocupado;
+    <button type="@(Enviar ? "submit" : "button")" class="@Classes" disabled="@(Desabilitado || _ocupado || Feito is not null)" aria-busy="@(gravando ? "true" : null)"
+            aria-label="@RotuloAcessivel" title="@Dica" data-estado="@(Feito is not null ? "feito" : gravando ? "gravando" : null)" @onclick="ClicarAsync" @attributes="Atributos">
+        @if (Feito is not null && Tipo != "icone")
+        {
+            <svg class="botao__check" viewBox="0 0 16 16" aria-hidden="true"><path pathLength="1" d="M3.5 8.5l3 3 6-7" /></svg>@Feito
+        }
+        else if (gravando && Tipo != "icone")
+        {
+            <span class="girando" aria-hidden="true"></span>
+            @if (RotuloAoGravar is not null) {@RotuloAoGravar} else {@ChildContent}
+        }
+        else
+        {
+            @if (Icone is not null) {<Icone Nome="@Icone" />}
+            @ChildContent
+        }
     </button>
 }
 
@@ -28,6 +45,12 @@ else
     [Parameter] public string? RotuloAcessivel { get; set; }
     [Parameter] public string? Dica { get; set; }
     [Parameter] public EventCallback OnClick { get; set; }
+    /// <summary>F1: o rótulo enquanto grava ("Baixando…", "Registrando…"). Nulo: o próprio rótulo, com o arco.</summary>
+    [Parameter] public string? RotuloAoGravar { get; set; }
+    /// <summary>F1: quem decide se está gravando. Nulo: enquanto o OnClick roda.</summary>
+    [Parameter] public bool? Gravando { get; set; }
+    /// <summary>F1: o resultado ("Baixada", "Paga"), depois que o servidor confirmou. Com valor, o botão não aceita clique.</summary>
+    [Parameter] public string? Feito { get; set; }
     [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? Atributos { get; set; }
 
     private bool _ocupado;
@@ -36,7 +59,7 @@ else
 
     private async Task ClicarAsync()
     {
-        if (_ocupado || Desabilitado || !OnClick.HasDelegate) return;
+        if (_ocupado || Desabilitado || Feito is not null || !OnClick.HasDelegate) return;
         _ocupado = true;
         try { await OnClick.InvokeAsync(); }
         finally { _ocupado = false; }

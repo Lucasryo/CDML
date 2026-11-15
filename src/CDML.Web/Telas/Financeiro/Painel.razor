@@ -8,6 +8,7 @@
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
 @inject ILogger<Painel> Log
+@inject IJSRuntime JS
 @* Início no desenho da v6 (o protótipo briefing-v6, tela "Início"): o cartão em destaque com o que há a receber dos convênios,
    a faixa de indicadores (vencido, o que entrou no período, saldo em contas, a pagar hoje), "O sistema notou", a fila
    "Precisa de você" e a tabela "A receber por convênio". Tudo vem pronto dos serviços (números, ordem da fila e a frase do dia);
@@ -203,10 +204,10 @@
                 }
                 else
                 {
-                    <ul class="fila">
+                    <ul class="fila" data-fila-lista>
                         @foreach (var pe in p.Pendencias)
                         {
-                            <li class="fila__linha" data-fila-linha>
+                            <li class="fila__linha" data-fila-linha @key="ChaveDaFila(pe)" data-chave="@ChaveDaFila(pe)">
                                 <span class="@($"fila__n{(pe.Estado is "erro" or "atencao" ? $" fila__n--{pe.Estado}" : "")}")">@pe.Quantidade.ToString("N0", Formato.PtBr)</span>
                                 <span class="fila__texto"><span class="forte">@(pe.Titulo ?? pe.Texto)</span>
                                     <span class="t-12 suave">@(pe.Titulo is null ? pe.Rotulo : pe.Apoio)@if (pe.Valor is { } v) {<span class="num"> · @Formato.Dinheiro(v)</span>}</span></span>
@@ -476,7 +477,21 @@
         _emAberto = (await Receber.ListarAsync(new(string.Empty, SituacaoDoTitulo.EmAberto, null, null, null))).Itens;
     }
 
-    private Task RecarregarAsync() => CarregarAsync();
+    /// <summary>L1: depois de registrar, o item da fila "Precisa de você" que foi resolvido desliza e some antes do redesenho.</summary>
+    private async Task RecarregarAsync()
+    {
+        var antes = (_leitura.Dado?.Pendencias ?? []).Select(ChaveDaFila).ToHashSet();
+        await CarregarAsync();
+        var saem = antes.Except((_leitura.Dado?.Pendencias ?? []).Select(ChaveDaFila)).ToArray();
+        if (saem.Length == 0 || _leitura.Estado != EstadoDaLeitura.Pronto) return;
+        try { await JS.InvokeVoidAsync("cdmlAnima.listas.sair", "[data-fila-lista]", saem); }
+        catch (JSException ex) { Log.LogDebug(ex, "Painel: movimento indisponível"); }
+        catch (JSDisconnectedException) { }
+        catch (InvalidOperationException) { }
+    }
+
+    /// <summary>A chave estável de um item da fila: para onde ele leva e o nome curto (sem a contagem).</summary>
+    private static string ChaveDaFila(Pendencia pe) => $"{pe.Href}|{pe.Titulo ?? pe.Texto}";
 
     /// <summary>A porta do convênio: Contas a receber, em aberto, só daquele convênio (pelo nome).</summary>
     private static string HrefDoConvenio(ConvenioAReceber c) => Enderecos.Receber(SituacaoDoTitulo.EmAberto, OrigemDoTitulo.Convenio, c.Nome);

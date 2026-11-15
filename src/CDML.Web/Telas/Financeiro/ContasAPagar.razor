@@ -9,6 +9,7 @@
 @inject Dialogos Dialogos
 @inject NavigationManager Nav
 @inject ILogger<ContasAPagar> Log
+@inject IJSRuntime JS
 @* Contas a pagar no desenho da v6: título com o "?", faixa de indicadores com fio (Vence hoje e Vencido abrem o
    detalhe no lugar), filtros de situação com contagem, a lista em tabela com fio e, ao lado, o painel de detalhe da
    linha escolhida, com a ação principal no pé (Registrar pagamento; na conta que aguarda aprovação, Aprovar).
@@ -86,7 +87,7 @@
             <div class="pilha g-16" @onkeydown="TeclaNaLista">
                 <TabelaExtrato TItem="ContaAPagar" Itens="l.Itens" Chave="c => c.Id" Legenda="Contas a pagar, por vencimento" RotuloDoDetalhe="Detalhe da conta"
                                TituloDoDetalhe="c => c.Credor" TituloDoVazio="Nenhuma conta escolhida" IconeDoVazio="pagar" TextoDoVazio="Clique numa conta para ver o detalhe e registrar o pagamento."
-                               Selecionado="_selecionada" SelecionadoChanged="Selecionar" OnAbrir="PagarPeloTecladoAsync">
+                               Selecionado="_selecionada" SelecionadoChanged="Selecionar" OnAbrir="PagarPeloTecladoAsync" Resolvido="_mudou" Novas="_novas">
                     <Cabecalho><th scope="col" class="col-folga">Credor</th><th scope="col" class="num">Valor</th><th scope="col">Situação e vencimento</th><th scope="col" class="col-acao"><span class="so-leitor">Ação</span></th></Cabecalho>
                     <Linha Context="c">
                         <td class="col-folga"><Celula Sub="@c.Descricao"><span class="forte" data-credor>@c.Credor</span></Celula></td>
@@ -207,7 +208,7 @@
     </ChildContent>
     <Rodape>
         <Botao OnClick="() => _pagar = null">Cancelar</Botao>
-        <Botao Tipo="principal" OnClick="PagarAsync" data-acao="confirmar-pagar">Registrar @Formato.Dinheiro(TotalPago)</Botao>
+        <Botao Tipo="principal" OnClick="PagarAsync" RotuloAoGravar="Registrando…" Feito="@_feitoPagar" data-acao="confirmar-pagar">Registrar @Formato.Dinheiro(TotalPago)</Botao>
     </Rodape>
 </Flutuante>
 
@@ -255,6 +256,10 @@
     private ResultadoDaAcao? _rLancar;
 
     private ContaAPagar? _pagar;
+    /// <summary>F1: o botão do pagamento vira "Pagamento registrado" por um instante antes de a janela fechar.</summary>
+    private string? _feitoPagar;
+    /// <summary>L2: as contas que o lançamento acabou de criar, acesas uma vez na tabela.</summary>
+    private IReadOnlyCollection<object>? _novas;
     private decimal? _juros, _desconto;
     private DateOnly? _pData;
     private string? _pForma, _pConta;
@@ -309,6 +314,8 @@
     /// Lê a lista do filtro e, em seguida, as contagens dos filtros, com a mesma busca: as de situação vêm da leitura sem
     /// data, a de "Vence hoje" da leitura de hoje. São duas leituras; a que não é a lista é apoio (se falhar, a lista continua).
     /// </summary>
+    private HashSet<Guid> IdsNaTabela() => _leitura.Dado?.Itens.Select(c => c.Id).ToHashSet() ?? [];
+
     private async Task CarregarAsync()
     {
         var geracao = ++_geracao;
@@ -437,7 +444,10 @@
         if (!_rLancar.Ok) return;
         Notificacoes.Sucesso(_rLancar.Mensagem);
         _lancar = false;
+        var antes = IdsNaTabela();
         await CarregarAsync();
+        var novas = IdsNaTabela().Except(antes).Cast<object>().ToList();
+        if (antes.Count > 0 && novas.Count > 0) _novas = novas;   // L2: o lançamento recém-feito se acende na tabela
     }
 
     private async Task AbrirPagar(ContaAPagar c)
@@ -452,7 +462,15 @@
         _rPagar = await Servico.PagarAsync(new(_pagar.Id, _juros, _desconto, _pData, Enum.TryParse<FormaDePagamento>(_pForma, out var f) ? f : null, Guid.TryParse(_pConta, out var c) ? c : null, _chave));
         if (!_rPagar.Ok) return;
         Notificacoes.Sucesso(_rPagar.Mensagem);
-        _mudou = _pagar.Id;
+        var paga = _pagar.Id;
+        _feitoPagar = "Pagamento registrado";
+        StateHasChanged();
+        try { await JS.InvokeVoidAsync("cdmlAnima.listas.esperar", "--mov-320"); }
+        catch (JSException ex) { Log.LogDebug(ex, "Contas a pagar: movimento indisponível"); }
+        catch (JSDisconnectedException) { }
+        catch (InvalidOperationException) { }
+        _feitoPagar = null;
+        _mudou = paga;   // L1: se a conta paga sai do filtro, a tabela a tira com movimento
         _pagar = null;
         await CarregarAsync();
     }
