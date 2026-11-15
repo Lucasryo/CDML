@@ -963,3 +963,44 @@ tr[data-anima-oculta] { display: none; }
 .anima-encaixe line { stroke: var(--cor-acao); stroke-width: var(--traco-2); stroke-linecap: round; }
 .anima-encaixe circle { fill: var(--cor-acao); transform-box: fill-box; transform-origin: center; }
 .anima-encaixe path { fill: none; stroke: var(--cor-sobre-acao); stroke-width: var(--traco-2); stroke-linecap: round; stroke-linejoin: round; }
+/* ===== Movimento: números, dinheiro e menu (D1–D5, E3, E4) ===== */
+/* D1 e D2: enquanto o número conta ou gira, uma cópia (aria-hidden, cdml-anima-numeros.js) ocupa o lugar dele, com as
+   mesmas classes; o original, que é do Blazor, só se esconde e volta no fim. Sem JS, nada disto entra em cena. */
+[data-anima-numero] > :not(.anima-copia):not(.anima-delta) { display: none; }
+.anima-copia { white-space: nowrap; }
+/* Cada dígito que muda é uma coluna de 0 a 9 que corre por trás de uma janela do tamanho de um dígito. */
+.anima-d { display: inline-block; position: relative; clip-path: inset(0); }
+.anima-d__fantasma { visibility: hidden; }
+.anima-d__col { position: absolute; top: 0; left: 0; right: 0; display: flex; flex-direction: column; }
+.anima-d__col > span { display: block; text-align: center; }
+/* D3: o que a ação somou, ao lado do total; sobe e some (o JS faz o movimento). */
+[data-anima-delta] { position: relative; }
+.anima-delta { position: absolute; left: 100%; top: 50%; margin: calc(var(--controle-24) / -2) 0 0 var(--esp-8); height: var(--controle-24); padding: 0 var(--esp-8);
+  display: inline-flex; align-items: center; border-radius: var(--raio-pilula); background: var(--cor-entrou-fundo); color: var(--cor-entrou-texto);
+  font: var(--peso-forte) var(--texto-12)/var(--linha-16) var(--fonte); font-variant-numeric: var(--numeros); letter-spacing: normal; white-space: nowrap; pointer-events: none; }
+.anima-delta--abaixo { left: 0; top: 100%; margin: var(--esp-4) 0 0 0; }
+/* Na linha de apoio, o dinheiro tem o peso do texto em volta. */
+.indicador__apoio .valor { font-weight: inherit; }
+.contagem { font-variant-numeric: var(--numeros); white-space: nowrap; }
+
+/* D4: a barra enche até onde está, uma vez, ao aparecer. O traço (Marca) mostra onde deveria estar e não se move. */
+@keyframes medidor-enche { from { width: 0; } }
+.medidor__parte { animation: medidor-enche var(--mov-800) var(--curva-dado) both; }
+.medidor--marca { position: relative; overflow: visible; }
+.medidor--marca .medidor__parte { border-radius: inherit; }
+.medidor__marca { position: absolute; top: calc(-1 * var(--esp-4)); bottom: calc(-1 * var(--esp-4)); left: var(--m); width: var(--traco-2);
+  margin-left: calc(-1 * var(--traco-1)); border-radius: var(--raio-pilula); background: var(--cor-texto); }
+
+/* D5: o ponto de hoje cresce do próprio centro (mola, pelo JS). */
+.destaque__ponto { fill: var(--cor-heroi-grafico); stroke: var(--cor-heroi-fundo); stroke-width: var(--traco-2); }
+[data-anima-linha="ponto"] { transform-box: fill-box; transform-origin: center; }
+
+/* E3: no menu, o número novo entra pelo mesmo lugar do velho, que sai; o contorno pulsa pelo JS. */
+.nav__conta { position: relative; overflow: hidden; }
+.nav__conta > [data-conta-n], .anima-conta-velho { grid-area: 1 / 1; }
+
+/* E4: em "O sistema notou", cada número se destaca como marca-texto, um por vez (320 ms cada, 120 ms entre eles), depois
+   que o bloco entra. A ordem vem da marca (--k). Com "reduzir movimento" os tempos são zero: já aparece marcado. */
+@keyframes marca-texto { from { background-size: 0% 100%; box-shadow: 0 0 0 var(--traco-2) transparent; } }
+.notou mark { background: linear-gradient(var(--cor-superficie), var(--cor-superficie)) no-repeat left center / 100% 100%;
+  animation: marca-texto var(--mov-320) var(--curva-entrada) both; animation-delay: calc(var(--mov-320) + var(--k, 0) * (var(--mov-320) + var(--mov-120))); }

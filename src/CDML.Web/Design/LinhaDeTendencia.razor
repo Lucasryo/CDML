@@ -1,15 +1,19 @@
 @* Linha de tendência pequena (v6): a série realizada e, tracejada, a prevista, na mesma escala. Mora no cartão em
    destaque ou dentro de um pop-out. Tudo chega pronto: aqui só há geometria. Menos de dois pontos: nada se desenha.
    Com a leitura de cada dia, o cursor e as setas do teclado leem o valor do dia.
-   A linha se desenha UMA vez (--mov-dado), e não se move com "reduzir movimento". *@
+   D5: a linha do realizado se desenha (800 ms) e o ponto de hoje entra no fim (160 ms, mola), uma vez por visita à tela
+   (cdmlAnima.numeros.desenharLinha); a prevista, tracejada, fica parada. Sem JavaScript ou com "reduzir movimento", o
+   desenho já está completo. *@
+@inject IJSRuntime JS
 @if (_linha is not null)
 {
     var lendo = LeituraDosDias is { Count: > 0 };
     @if (lendo) {<span class="destaque__leitura" role="status" data-destaque-leitura>@(_dia is { } d && d < LeituraDosDias!.Count ? LeituraDosDias[d] : string.Empty)</span>}
-    <svg class="destaque__tendencia" viewBox="0 0 @L @A" role="img" aria-label="@(lendo ? Descricao + " Setas esquerda e direita leem cada dia." : Descricao)" data-destaque-tendencia
+    <svg class="destaque__tendencia" @ref="_svg" viewBox="0 0 @L @A" role="img" aria-label="@(lendo ? Descricao + " Setas esquerda e direita leem cada dia." : Descricao)" data-destaque-tendencia
          tabindex="@(lendo ? "0" : null)" @onkeydown="Tecla" @onmouseleave="() => _dia = null" @onblur="() => _dia = null">
         @if (_prevista is not null) {<polyline class="destaque__linha destaque__linha--prevista" points="@_prevista" />}
-        <polyline class="destaque__linha desenha" pathLength="1" points="@_linha" />
+        <polyline class="destaque__linha destaque__linha--realizada" pathLength="1" points="@_linha" data-anima-linha="realizado" />
+        <circle class="destaque__ponto" cx="@Num(X(_hoje))" cy="@Num(_yHoje)" r="3" data-anima-linha="ponto" />
         @if (lendo && _dia is { } dia) {<line class="destaque__cursor" x1="@Num(X(dia))" x2="@Num(X(dia))" y1="0" y2="@A" />}
         @if (lendo)
         {
@@ -35,7 +39,9 @@
     /// Com ela, passar o cursor ou focar a linha e usar as setas mostra o dia. Sem ela, a linha é só desenho.</summary>
     [Parameter] public IReadOnlyList<string>? LeituraDosDias { get; set; }
 
-    private string? _linha, _prevista;
+    private string? _linha, _prevista, _desenhada;
+    private double _yHoje;
+    private ElementReference _svg;
     private int _n = 2, _hoje;
     private int? _dia;
 
@@ -51,10 +57,22 @@
         _hoje = real.Count - 1;
         if (_dia >= _n) _dia = null;
         var max = (double)Math.Max(1m, Math.Max(real.Max(), prev?.Max() ?? 0m));
-        string Pontos(IReadOnlyList<decimal> serie) => string.Join(' ', serie.Select((v, k) =>
-            $"{Num(X(k))},{Num(A - Folga - (Math.Max(0d, (double)v) / max * (A - (2 * Folga))))}"));
+        double Y(decimal v) => A - Folga - (Math.Max(0d, (double)v) / max * (A - (2 * Folga)));
+        string Pontos(IReadOnlyList<decimal> serie) => string.Join(' ', serie.Select((v, k) => $"{Num(X(k))},{Num(Y(v))}"));
+        _yHoje = Y(real[_hoje]);
         _linha = Pontos(real);
         if (prev is not null) _prevista = Pontos(prev);
+    }
+
+    /// <summary>A linha nova (outra série) pede o desenho; o JS desenha uma vez por visita, pelo que ela descreve.</summary>
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_linha is null || _linha == _desenhada) return;
+        _desenhada = _linha;
+        try { await JS.InvokeVoidAsync("cdmlAnima.numeros.desenharLinha", _svg, Descricao); }
+        catch (JSDisconnectedException) { }
+        catch (JSException) { }
+        catch (InvalidOperationException) { }
     }
 
     /// <summary>← → andam dia a dia a partir de hoje (o último ponto realizado); Home e End vão às pontas; Esc sai.</summary>

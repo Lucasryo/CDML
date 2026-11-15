@@ -69,6 +69,22 @@ public class MolduraTests : ContextoDasTelas
     }
 
     [Fact]
+    public void Contagens_do_menu_dizem_o_que_subiu_e_o_que_desceu_e_a_primeira_leitura_nada()
+    {
+        var chaves = MenuDoSistema.Todos.Select(i => i.ChaveDaContagem).OfType<string>().Distinct().Take(2).ToList();
+        chaves.Should().HaveCount(2);
+        MudancaDeContagem.Entre(null, new Dictionary<string, int> { [chaves[0]] = 3 }).Should().BeEmpty("na primeira carga nada se move");
+
+        var antes = new Dictionary<string, int> { [chaves[0]] = 2, [chaves[1]] = 5 };
+        var depois = new Dictionary<string, int> { [chaves[0]] = 3, [chaves[1]] = 4 };
+        var m = MudancaDeContagem.Entre(antes, depois);
+        m.Where(x => !x.Modulo).Should().BeEquivalentTo([new MudancaDeContagem(chaves[0], 2, 3, false), new MudancaDeContagem(chaves[1], 5, 4, false)]);
+        m.Single(x => x.Chave == chaves[0]).Subiu.Should().BeTrue();
+        m.Single(x => x.Chave == chaves[1]).Subiu.Should().BeFalse("desceu: só troca, sem pulso");
+        MudancaDeContagem.Entre(antes, antes).Should().BeEmpty("nada mudou, nada se move");
+    }
+
+    [Fact]
     public void Itens_em_construcao_levam_a_pagina_honesta()
     {
         MenuDoSistema.Todos.Where(i => i.EmConstrucao).Select(i => i.Href)

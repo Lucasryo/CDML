@@ -92,7 +92,8 @@ estava; alcançável pelo teclado. Ação sem volta nunca fica em pop-out: essa 
 |---|---|
 | `Botao` | principal (um por vista), secundário, texto, perigo (cheio, só na confirmação), perigo-contorno (abre a confirmação de uma ação sem volta), perigo-texto, ícone. Fica ocupado e desabilitado enquanto a ação roda: duplo clique não lança duas vezes |
 | `Campo`, `CampoTexto`, `CampoDinheiro`, `CampoData`, `CampoSelecao` | rótulo sempre visível, dica, erro junto do campo e ligado por `aria-describedby`. Dinheiro e data leem o que foi digitado em pt-BR e dizem quando não entendem (nunca gravam zero por engano) |
-| `Valor` | dinheiro com "R$" e centavos menores, algarismos de largura igual; cor só com o sinal escrito; `Contar` sobe o número uma vez na primeira carga |
+| `Valor` | dinheiro com "R$" e centavos menores, algarismos de largura igual; cor só com o sinal escrito; `Contar` (ou estar no número de um `Indicador`) sobe o número na primeira carga da tela; `Acao` gira os dígitos quando o total muda com uma ação; `ComDelta` mostra o "+ R$" que a ação somou (veja Movimento) |
+| `Contagem` | uma contagem em destaque (quantas guias), algarismos de largura igual; com `Acao`, gira como o `Valor` |
 | `Icone` (`Design/Icones.cs`) | linha de 16 px, só com função (menu, botão, estado). `barras` é o ícone do módulo Análise no trilho e do item Indicadores |
 | `Selo` | o estado escrito ("Vencido", "Recebido em parte"), em tinta leve; cor só reforça. `ChipDePrazo` é o selo do prazo do título ("há 3 dias", "hoje", "amanhã") |
 | `CabecalhoDaPagina` | título, "?" e ações à direita. Num registro aberto (um convênio), `Voltar` põe o botão de voltar antes do título e `Selos` a situação depois do "?" |
@@ -114,6 +115,29 @@ estava; alcançável pelo teclado. Ação sem volta nunca fica em pop-out: essa 
 | classe `qr` | código QR (PIX, recibo, aplicativo autenticador na entrada) em 200, sempre quadrado |
 | `GraficoLinha`, `GraficoDeBarras`, `Medidor` | SVG desenhado no servidor; o número sempre está no rótulo acessível ou na legenda. A rosca saiu com a v5 (virou tabela) |
 | `Leitura<T>` | estado da leitura de uma tela, com contador de geração (troca rápida de filtro nunca mostra resultado velho) |
+
+## Movimento
+
+Régua: a Trilha viva ([`animacao/trilha-viva.md`](animacao/trilha-viva.md)) e o catálogo aprovado pelo dono. Tempos e curvas só
+dos tokens (`--mov-*`, `--curva-*`); com "reduzir movimento" tudo vai a zero. Sem JavaScript, a tela já está no estado final.
+
+### Movimento · números e dinheiro
+
+Camada: `wwwroot/js/cdml-anima-numeros.js` (`window.cdmlAnima.numeros`) e o bloco "Movimento: números, dinheiro e menu" no
+fim de `componentes.css`. O que conta ou gira é uma cópia `aria-hidden` posta no lugar do número; o original, do Blazor, só
+se esconde e volta no fim. "Primeira carga da tela" = antes de a pessoa tocar na tela (clique ou tecla) naquele endereço.
+
+| Código | O que faz | Onde mora | Tempo |
+|---|---|---|---|
+| D1 | O número conta de zero até o valor ao chegar; trocar de aba, período ou filtro não repete | `Valor` (`Contar`, ou dentro do número de um `Indicador`) e `CartaoEmDestaque`: Início, Painel do faturamento, Indicadores e as faixas das telas | 800 ms, `--curva-dado` |
+| D2 | Quando um total muda JUNTO com uma ação (recebimento, baixa, glosa, estorno, suprimento), só os dígitos que mudaram giram, da direita para a esquerda; filtro muda o número parado. O valor final é dito ao leitor de tela uma vez | `Valor` e `Contagem` com `Acao` (`AcaoNoTotal`): Início, Contas a receber, Guias (números do topo), Glosas, Caixa do dia | 200 ms por dígito, `--mov-escalonar` entre eles |
+| D3 | O que a ação somou ("+ R$ X", do resultado do serviço: `ResultadoDaAcao.Valor`) aparece ao lado do total, sobe e some enquanto ele gira; se não cabe ao lado, vai para baixo do número | `Valor` com `ComDelta`: Guias (baixadas, na baixa e no lote), Contas a receber (Recebido), Caixa do dia (gaveta, no suprimento), Início (Entrou) | 320 ms entrando, 1,2 s parado, 160 ms saindo |
+| D4 | A barra enche até o valor ao aparecer; o traço (`Marca`) mostra onde deveria estar e não se move | `Medidor`: Indicadores (prazo real contra o combinado; glosa por convênio). A meta de receita não existe no motor: não há barra de meta nem traço de "hoje" | 800 ms, uma vez (só CSS) |
+| D5 | A linha do realizado se desenha, a área surge junto e o ponto de hoje entra no fim; o previsto tracejado fica parado. Uma vez por gráfico em cada visita | `LinhaDeTendencia` (Início, pop-out de "Entrou"; `CartaoEmDestaque`) e `GraficoLinha` (Previsão de caixa) | 800 ms a linha; 160 ms o ponto, `--curva-mola` |
+| E3 | Quando uma contagem do menu SOBE entre duas leituras, o número troca subindo e o contorno pulsa uma vez; quando desce, só troca; na primeira carga, nada | `MainLayout` (painel do menu e ponto do trilho), com `MudancaDeContagem` | 160 ms o número, 320 ms o pulso |
+| E4 | Os números de "O sistema notou" se destacam um por vez, como marca-texto | `OSistemaNotou` (ordem em `--k`; só CSS) | 320 ms cada, 120 ms entre eles, uma vez |
+
+A tela que grava guarda um `AcaoNoTotal` e, depois de gravar e antes de reler, troca por `_acao.Depois(resultado.Valor)`.
 
 ### Movimento · listas e confirmação
 

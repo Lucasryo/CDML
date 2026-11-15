@@ -1,8 +1,12 @@
-@* Barra de proporção (ex.: quanto já foi recebido). O número vem escrito no rótulo acessível. *@
-<span class="medidor" role="img" aria-label="@Rotulo"><span class="medidor__parte@(Tipo.Length > 0 ? " medidor__parte--" + Tipo : "")" style="--v: @(Percentual)%"></span></span>
+@* Barra de proporção (ex.: quanto já foi recebido). O número vem escrito no rótulo acessível.
+   D4: a barra enche de zero até o valor ao aparecer (800 ms, curva de dado, uma vez; só CSS). Com Marca, um traço fino
+   mostra onde deveria estar (o combinado, o ritmo): se a parte cheia passa do traço, a pessoa vê de longe. *@
+<span class="@($"medidor{(Marca is not null ? " medidor--marca" : "")}")" role="img" aria-label="@Rotulo"><span class="medidor__parte@(Tipo.Length > 0 ? " medidor__parte--" + Tipo : "")" style="--v: @(Percentual)%"></span>@if (Marca is { } m) {<span class="medidor__marca" style="--m: @(Math.Clamp(m, 0, 100))%" data-medidor-marca></span>}</span>
 
 @code {
     [Parameter] public int Percentual { get; set; }
     [Parameter] public string Tipo { get; set; } = "entrada";
     [Parameter, EditorRequired] public string Rotulo { get; set; } = string.Empty;
+    /// <summary>Onde deveria estar, em % da barra (o traço). Nulo: sem traço. O rótulo acessível diz o número.</summary>
+    [Parameter] public int? Marca { get; set; }
 }

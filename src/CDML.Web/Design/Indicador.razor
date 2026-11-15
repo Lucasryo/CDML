@@ -1,6 +1,7 @@
 @* Um número da faixa de indicadores: rótulo, valor e uma linha de apoio. Nunca um cartão por número.
    Com Detalhe (v6), o indicador inteiro é o gatilho de um pop-out (DetalheNoLugar): a tela diz qual está aberto.
-   A entrada em cena anima o botão, não a raiz: elemento animado prende dentro de si o que é fixo e o que flutua. *@
+   A entrada em cena anima o botão, não a raiz: elemento animado prende dentro de si o que é fixo e o que flutua.
+   O número (ChildContent) leva NaFaixa em cascata: o Valor ali dentro conta ao chegar, na primeira carga da tela (D1). *@
 @if (Detalhe is null)
 {
     <div class="indicador entra" style="--i: @Indice" @attributes="Atributos">@Conteudo</div>
@@ -12,6 +13,9 @@ else
 }
 
 @code {
+    /// <summary>Nome do valor em cascata que diz ao <see cref="Valor"/> que ele é o número da faixa: conta ao chegar (D1).</summary>
+    public const string NaFaixa = "cdml-indicador-numero";
+
     [Parameter, EditorRequired] public string Rotulo { get; set; } = string.Empty;
     [Parameter] public RenderFragment? ChildContent { get; set; }
     [Parameter] public string? Apoio { get; set; }
@@ -35,6 +39,6 @@ else
     [Parameter] public string Chave { get; set; } = string.Empty;
 
     private RenderFragment Conteudo => @<text><span class="indicador__rotulo">@Rotulo@if (Detalhe is not null) {<Icone Nome="abre" />}</span>
-        <span class="indicador__valor@(Tamanho.Length > 0 ? " indicador__valor--" + Tamanho : "")">@ChildContent@Variacao</span>
+        <span class="indicador__valor@(Tamanho.Length > 0 ? " indicador__valor--" + Tamanho : "")"><CascadingValue Name="@NaFaixa" Value="true" IsFixed="true">@ChildContent</CascadingValue>@Variacao</span>
         @if (ApoioRico is not null) {<span class="indicador__apoio">@ApoioRico</span>} else if (Apoio is not null) {<span class="indicador__apoio">@Apoio</span>}</text>;
 }

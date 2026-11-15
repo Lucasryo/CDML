@@ -66,6 +66,7 @@ public sealed class LigacoesSobreOMotorTests
         var registro = await tela.RegistrarRecebimentoAsync(new(titulo.Id, 400m, a.Relogio.Hoje, FormaDePagamento.Pix, banco, null, null, Guid.NewGuid()));
         registro.Ok.Should().BeTrue(registro.Mensagem);
         registro.Id.Should().NotBeNull("o movimento volta para o Desfazer");
+        registro.Valor.Should().Be(400m, "o que entrou volta para o \"+ R$\" ao lado do total (D3)");
         (await tela.ListarAsync(new(string.Empty, null, null, null, null))).Itens.Single().Saldo.Should().Be(0m);
 
         var desfeito = await tela.DesfazerRecebimentoAsync(registro.Id!.Value);

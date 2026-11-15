@@ -188,6 +188,9 @@ public class GuiasTelaTests : ContextoDasTelas
         // L4: depois da resposta, o ✓ entra linha a linha no lote. Em "Todas", as baixadas continuam na lista: nada sai (L1).
         JSInterop.VerifyInvoke("cdmlAnima.listas.cascata").Arguments[1].Should().Be("[data-lote-linha]");
         JSInterop.Invocations.Should().NotContain(i => i.Identifier == "cdmlAnima.listas.sair");
+        // D2 e D3: os números do topo giram com a baixa, e o que ela somou (do serviço) aparece ao lado das baixadas
+        Esperar(t, () => JSInterop.Invocations.Any(i => i.Identifier == "cdmlAnima.numeros.mudar" && Equals(i.Arguments[2], $"+ {Formato.Dinheiro(295.77m)}")));
+        t.Find("[data-total=baixada] [data-total-conta]").TextContent.Should().Be("8", "as 5 que já estavam e as 3 do lote");
     }
 
     [Fact]

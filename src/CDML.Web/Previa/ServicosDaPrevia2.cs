@@ -218,7 +218,7 @@ public sealed class CaixaDaPrevia(BancoDaPrevia b) : ICaixaDoDia
             if (erros.Count > 0) return ResultadoDaAcao.Recusado("Nada foi registrado.", erros);
             var v = tipo == TipoDeMovimentoDeCaixa.Sangria ? -valor!.Value : valor!.Value;
             b.MovimentosDoCaixa.Add(new(b.Agora, tipo, motivo!.Trim(), null, v, BancoDaPrevia.Usuaria));
-            return ResultadoDaAcao.Feito($"{verbo} de {Formato.Dinheiro(valor.Value)} registrado.");
+            return ResultadoDaAcao.Feito($"{verbo} de {Formato.Dinheiro(valor.Value)} registrado.", valor: v);
         }
     }
 

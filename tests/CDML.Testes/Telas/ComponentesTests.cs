@@ -117,25 +117,86 @@ public class ComponentesTests : ContextoDasTelas
     }
 
     [Fact]
-    public void Valor_que_conta_chama_a_camada_de_movimento_com_chave_na_primeira_vez_e_sem_chave_depois_de_mudar()
+    public void Valor_que_conta_chama_a_contagem_so_na_primeira_vez_e_muda_parado_sem_acao()
     {
         var v = RenderComponent<Valor>(p => p.Add(x => x.Quantia, 1234.56m).Add(x => x.Contar, true).Add(x => x.Chave, "painel-recebido"));
         v.Find(".valor__int").TextContent.Should().Be("1.234", "o servidor já escreve o valor final");
 
-        var primeira = JSInterop.Invocations.Where(i => i.Identifier == "cdmlMovimento.contar").ToList();
-        primeira.Should().ContainSingle();
-        primeira[0].Arguments.Skip(1).Should().Equal(0d, 1234.56d, "valor:painel-recebido");
+        var contar = JSInterop.Invocations.Where(i => i.Identifier == "cdmlAnima.numeros.contar").ToList();
+        contar.Should().ContainSingle("D1: conta ao chegar, uma vez");
+        contar[0].Arguments.Skip(1).Should().Equal(1234.56d, "painel-recebido");
 
         v.SetParametersAndRender(p => p.Add(x => x.Quantia, 1500m));
-        var depois = JSInterop.Invocations.Where(i => i.Identifier == "cdmlMovimento.contar").ToList();
-        depois.Should().HaveCount(2);
-        depois[1].Arguments.Skip(1).Should().Equal(1234.56d, 1500d);
+        v.Find(".valor__int").TextContent.Should().Be("1.500");
+        JSInterop.Invocations.Count(i => i.Identifier == "cdmlAnima.numeros.contar").Should().Be(1, "trocar de filtro ou período não conta de novo");
+        JSInterop.Invocations.Should().NotContain(i => i.Identifier == "cdmlAnima.numeros.mudar", "sem ação, o número muda parado");
+    }
+
+    [Fact]
+    public void Valor_que_muda_com_uma_acao_gira_os_digitos_e_mostra_o_que_ela_somou()
+    {
+        var acao = new AcaoNoTotal();
+        var v = RenderComponent<Valor>(p => p.Add(x => x.Quantia, 889.55m).Add(x => x.Acao, acao).Add(x => x.ComDelta, true));
+
+        acao = acao.Depois(54.92m);
+        v.SetParametersAndRender(p => p.Add(x => x.Quantia, 944.47m).Add(x => x.Acao, acao));
+        var mudar = JSInterop.Invocations.Single(i => i.Identifier == "cdmlAnima.numeros.mudar");
+        var antes = (string[][])mudar.Arguments[1]!;
+        antes.Select(x => string.Join('=', x)).Should().Contain(["valor__int=889", "valor__cent=,55"], "o odômetro parte dos dígitos de antes");
+        mudar.Arguments[2].Should().Be($"+ {Formato.Dinheiro(54.92m)}", "D3: o valor vem da ação, escrito pela tela");
+        v.Find(".valor__int").TextContent.Should().Be("944", "o texto do servidor já é o final");
+
+        // a mesma ação não gira de novo: um filtro depois dela muda o número parado
+        v.SetParametersAndRender(p => p.Add(x => x.Quantia, 10m).Add(x => x.Acao, acao));
+        JSInterop.Invocations.Count(i => i.Identifier == "cdmlAnima.numeros.mudar").Should().Be(1);
+
+        // sem ComDelta (ou ação que não soma: estorno, glosa) gira sem o "+ R$"
+        var semDelta = RenderComponent<Valor>(p => p.Add(x => x.Quantia, 100m));
+        semDelta.SetParametersAndRender(p => p.Add(x => x.Quantia, 90m).Add(x => x.Acao, new AcaoNoTotal().Depois(20m)));
+        JSInterop.Invocations.Where(i => i.Identifier == "cdmlAnima.numeros.mudar").Last().Arguments[2].Should().BeNull();
     }
 
     [Fact]
     public void Valor_que_nao_conta_nao_chama_a_camada()
     {
         RenderComponent<Valor>(p => p.Add(x => x.Quantia, 10m));
-        JSInterop.Invocations.Should().NotContain(i => i.Identifier == "cdmlMovimento.contar");
+        JSInterop.Invocations.Should().NotContain(i => i.Identifier.StartsWith("cdmlAnima.numeros", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Valor_no_numero_do_indicador_conta_sem_pedir_e_no_apoio_nao()
+    {
+        RenderComponent<Indicador>(p => p.Add(x => x.Rotulo, "Recebido")
+            .Add(x => x.ChildContent, (RenderFragment)(b => { b.OpenComponent<Valor>(0); b.AddAttribute(1, nameof(Valor.Quantia), 300m); b.CloseComponent(); }))
+            .Add(x => x.ApoioRico, (RenderFragment)(b => { b.OpenComponent<Valor>(0); b.AddAttribute(1, nameof(Valor.Quantia), 50m); b.CloseComponent(); })));
+        JSInterop.Invocations.Where(i => i.Identifier == "cdmlAnima.numeros.contar").Select(i => i.Arguments[1])
+            .Should().Equal([300d], "D1 vale para todo número de destaque da faixa, não para o apoio");
+    }
+
+    [Fact]
+    public void Contagem_gira_so_quando_muda_com_uma_acao()
+    {
+        var c = RenderComponent<Contagem>(p => p.Add(x => x.Quantidade, 1234));
+        c.Find(".contagem__n").TextContent.Should().Be("1.234");
+        c.SetParametersAndRender(p => p.Add(x => x.Quantidade, 7));
+        JSInterop.Invocations.Should().NotContain(i => i.Identifier == "cdmlAnima.numeros.mudar", "filtro: muda parado");
+
+        c.SetParametersAndRender(p => p.Add(x => x.Quantidade, 8).Add(x => x.Acao, new AcaoNoTotal().Depois()));
+        var mudar = JSInterop.Invocations.Single(i => i.Identifier == "cdmlAnima.numeros.mudar");
+        ((string[][])mudar.Arguments[1]!).Should().ContainSingle().Which.Should().Equal("contagem__n", "7");
+        c.Find(".contagem__n").TextContent.Should().Be("8");
+    }
+
+    [Fact]
+    public void Medidor_com_marca_desenha_o_traco_onde_deveria_estar()
+    {
+        var m = RenderComponent<Medidor>(p => p.Add(x => x.Percentual, 45).Add(x => x.Marca, 63).Add(x => x.Rotulo, "Real 45 dias, combinado 63"));
+        m.Find(".medidor").ClassList.Should().Contain("medidor--marca");
+        m.Find(".medidor__parte").GetAttribute("style").Should().Be("--v: 45%");
+        m.Find("[data-medidor-marca]").GetAttribute("style").Should().Be("--m: 63%");
+        m.Find(".medidor").GetAttribute("aria-label").Should().Be("Real 45 dias, combinado 63", "o traço não é lido: o rótulo diz os números");
+
+        RenderComponent<Medidor>(p => p.Add(x => x.Percentual, 10).Add(x => x.Rotulo, "x")).FindAll("[data-medidor-marca]").Should().BeEmpty();
+        RenderComponent<Medidor>(p => p.Add(x => x.Percentual, 10).Add(x => x.Marca, 140).Add(x => x.Rotulo, "x")).Find("[data-medidor-marca]").GetAttribute("style").Should().Be("--m: 100%");
     }
 }

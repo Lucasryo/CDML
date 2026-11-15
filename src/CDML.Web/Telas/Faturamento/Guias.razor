@@ -38,8 +38,8 @@
             var t = ciclo[k];
             var pendentes = t.Situacao == SituacaoDaGuia.Rascunho ? _comPendencia : 0;
             <Indicador Rotulo="@t.Rotulo" Indice="k" data-total="@Situacao(t.Situacao)">
-                <ChildContent><span class="@CorDoNumero(t)" data-total-conta>@t.Quantidade</span></ChildContent>
-                <ApoioRico><span data-total-valor>@Formato.Dinheiro(t.Valor)</span>@if (pendentes > 0) {<text> · </text><span class="cor-erro" data-com-pendencia>@pendentes com pendência</span>}</ApoioRico>
+                <ChildContent><span class="@CorDoNumero(t)" data-total-conta><Contagem Quantidade="t.Quantidade" Acao="_acao" /></span></ChildContent>
+                <ApoioRico><span data-total-valor><Valor Quantia="t.Valor" Acao="_acao" ComDelta="@(t.Situacao == SituacaoDaGuia.Baixada)" /></span>@if (pendentes > 0) {<text> · </text><span class="cor-erro" data-com-pendencia>@pendentes com pendência</span>}</ApoioRico>
             </Indicador>
         }
     </FaixaDeIndicadores>
@@ -230,6 +230,7 @@
     private ResultadoDaAcao? _resultadoDaLinha;
     /// <summary>F1: o resultado que o botão do pé mostra depois que o servidor confirmou; limpo quando o painel troca de guia.</summary>
     private string? _feitoNaLinha;
+    private AcaoNoTotal _acao;   // a última baixa, pagamento ou marcação: os números do topo giram; a baixa mostra o "+ R$"
     private bool _corrigindo;
     private string? _numeroNovo, _motivo;
 
@@ -727,6 +728,7 @@
             Notificacoes.Sucesso(r.Mensagem);
             _numeros.Remove(id);
             var antes = IdsNaLista();
+            _acao = _acao.Depois(r.Valor);
             await RecarregarAbertaAsync(id);
             await SairDaListaAsync(antes);
             _baixando = null;
@@ -742,6 +744,7 @@
         var r = await Servico.MarcarProntaAsync(id);
         if (!r.Ok) { Notificacoes.Erro(r.Mensagem); return; }
         Notificacoes.Sucesso(r.Mensagem);
+        _acao = _acao.Depois();
         await RecarregarAbertaAsync(id);
     }
 
@@ -755,6 +758,7 @@
         StateHasChanged();
         await AnimarAsync("cdmlAnima.listas.esperar", "--mov-320");
         var antes = IdsNaLista();
+        _acao = _acao.Depois();
         await RecarregarAbertaAsync(item.Id);
         await SairDaListaAsync(antes);
         _feitoNaLinha = null;
@@ -903,6 +907,7 @@
             var ids = lote.Select(g => g.Id).ToList();
             foreach (var id in ids) _numeros.Remove(id);
             var antes = IdsNaLista();
+            _acao = _acao.Depois(r.Valor);
             await CarregarAsync();
             await SairDaListaAsync(antes);
             LimparMarcadas();

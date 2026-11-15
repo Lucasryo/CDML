@@ -46,11 +46,11 @@
         }
         var hoje = Relogio.Hoje;
         <FaixaDeIndicadores Rotulo="Números das glosas">
-            <Indicador Rotulo="@($"Glosado em {hoje.ToString("MMMM", Formato.PtBr)}")" Indice="0" Apoio="@Formato.Quantos(n.GuiasGlosadasNoMes, "guia", "guias")" data-numero="mes"><Valor Quantia="n.GlosadoNoMes" Contar="true" /></Indicador>
-            <Indicador Rotulo="Em recurso" Indice="1" Apoio="@($"{Formato.Quantos(n.GuiasEmRecurso, "guia", "guias")} em {Formato.Quantos(n.ConveniosEmRecurso, "convênio", "convênios")}")" data-numero="recurso"><Valor Quantia="n.EmRecurso" Contar="true" /></Indicador>
+            <Indicador Rotulo="@($"Glosado em {hoje.ToString("MMMM", Formato.PtBr)}")" Indice="0" Apoio="@Formato.Quantos(n.GuiasGlosadasNoMes, "guia", "guias")" data-numero="mes"><Valor Quantia="n.GlosadoNoMes" Contar="true" Acao="_acao" /></Indicador>
+            <Indicador Rotulo="Em recurso" Indice="1" Apoio="@($"{Formato.Quantos(n.GuiasEmRecurso, "guia", "guias")} em {Formato.Quantos(n.ConveniosEmRecurso, "convênio", "convênios")}")" data-numero="recurso"><Valor Quantia="n.EmRecurso" Contar="true" Acao="_acao" /></Indicador>
             <Indicador Rotulo="@($"Recuperado em {hoje.Year}")" Indice="2" data-numero="recuperado"
                        Apoio="@(n.PercentualRecuperado is { } pct ? $"{pct}% do que foi recorrido" : "nenhum recurso respondido no ano")">
-                <span class="@(n.RecuperadoNoAno > 0 ? "cor-sucesso" : null)"><Valor Quantia="n.RecuperadoNoAno" Contar="true" /></span>
+                <span class="@(n.RecuperadoNoAno > 0 ? "cor-sucesso" : null)"><Valor Quantia="n.RecuperadoNoAno" Contar="true" Acao="_acao" /></span>
             </Indicador>
             <Indicador Rotulo="Prazo vencendo" Indice="3" data-numero="vencendo">
                 <ChildContent><span class="@(n.PrazoVencendo > 0 ? "cor-atencao" : null)" data-conta>@n.PrazoVencendo</span></ChildContent>
@@ -224,6 +224,7 @@
     private LinhaDeGlosa? _perda;
     private string? _motivo;
     private ResultadoDaAcao? _resultado;
+    private AcaoNoTotal _acao;
     private bool _gravando;
 
     private string? _passo;
@@ -349,6 +350,7 @@
             if (!_resultado.Ok) return;
             Notificacoes.Sucesso($"{_resultado.Mensagem} Guia {l.Numero}, {l.Paciente}.");
             FecharPasso();
+            _acao = _acao.Depois();   // o passo do recurso pode mudar os números do topo (recuperado), que giram
             await RecarregarMantendoAsync(l.GuiaId);
         }
         finally { _gravando = false; }
@@ -368,6 +370,7 @@
             if (!_resultado.Ok) return;
             Notificacoes.Sucesso($"{_resultado.Mensagem} Guia {l.Numero}, {Formato.Dinheiro(l.GlosaEmAberto)}.");
             FecharPerda();
+            _acao = _acao.Depois();   // antes de reler: a perda muda os números do topo, que giram
             await RecarregarMantendoAsync(l.GuiaId);
         }
         finally { _gravando = false; }

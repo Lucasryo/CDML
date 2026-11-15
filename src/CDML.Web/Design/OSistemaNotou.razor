@@ -1,11 +1,13 @@
 @* "O sistema notou" (v6): UMA frase com o dado mais importante do dia, os números em destaque, em lagoa clara.
    A frase vem PRONTA da camada de aplicação (RegraDoDestaqueDoDia: regra fixa, escrita e testada). Este componente
-   só desenha. Sem frase, não desenha nada: o bloco some, nunca um palpite. Não é IA e nada aqui sugere que seja. *@
+   só desenha. Sem frase, não desenha nada: o bloco some, nunca um palpite. Não é IA e nada aqui sugere que seja.
+   E4: ao chegar, os números se destacam um por vez, como marca-texto (320 ms cada, 120 ms entre eles), uma vez; só CSS,
+   pela ordem de cada marca (--k). *@
 @if (Trechos is { Count: > 0 })
 {
     <section class="notou entra" aria-labelledby="@Id" data-notou>
         <h2 class="notou__rotulo" id="@Id">O sistema notou</h2>
-        <p class="notou__frase">@foreach (var t in Trechos) {if (t.Destaque) {<mark>@t.Texto</mark>} else {@t.Texto}}</p>
+        <p class="notou__frase">@{ var k = 0; }@foreach (var t in Trechos) {if (t.Destaque) {<mark style="--k: @(k++)">@t.Texto</mark>} else {@t.Texto}}</p>
     </section>
 }
 
