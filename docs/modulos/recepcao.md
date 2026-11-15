@@ -242,8 +242,7 @@ A recepção do dia (`/recepcao`) virou o posto de comando da secretária. Decis
 
 ### Na tela
 
-- **Dia anterior · Hoje · Próximo** ao lado da data; **Passar o turno** no fim da linha (só hoje).
-- **Faixa da última passagem de turno** (quem, quando, recado; as pendências a um clique).
+- **Dia anterior · Hoje · Próximo** ao lado da data.
 - **Faixas do que pede ação**: profissional atrasado sem aviso ("Registrar imprevisto") e imprevisto com paciente sem decisão ("Resolver"). Vão também para o sino.
 - **Profissionais do dia**: estado (chegou, atrasado, avisou, não vem, em pausa, foi embora), horário, ocupação (marcados, encaixes, livres, livres que combinam com a lista de espera), quantos esperam e quanto a fila dele está atrasada. O clique abre o pop-out com o histórico do dia e as ações: registrar chegada, pausa, volta, saída (com "aconteceu às", opcional) e o imprevisto.
 - **Imprevisto** (painel lateral): vai atrasar / não vem / sai mais cedo, com a prévia dos afetados antes de gravar e a opção de fechar a agenda. Registrado, a Trilha viva mostra registrado → avisar → decidir → encerrar, e a lista dos afetados recebe as ações em lote: avisar, remarcar (proposta antes), manter, cancelar.
@@ -256,8 +255,7 @@ A recepção do dia (`/recepcao`) virou o posto de comando da secretária. Decis
 |---|---|
 | Presença e estado do profissional | `CDML.Dominio/Recepcao/PresencaDoProfissional.cs` (`RegrasDaPresenca`) |
 | Imprevisto, afetados, cascata, proposta de remarcação | `CDML.Dominio/Recepcao/ImprevistoDoProfissional.cs` (`RegrasDoImprevisto`) |
-| Passagem de turno | `CDML.Dominio/Recepcao/PassagemDeTurno.cs` |
 | Casos de uso | `CDML.Aplicacao/Recepcao/ServicoDaMesa.cs`, `ContratosDaMesa.cs`; porta `Portas/IAvisoDeImprevistoAoPaciente.cs` (desligada) |
 | Banco | `CDML.Infraestrutura/Persistencia/Recepcao/MapeamentoDaMesa.cs` |
-| Telas | `RecepcaoDoDia.razor`, `ProfissionaisDoDia.razor`, `PainelDoImprevisto.razor`, `LinhaDoTempoDoDia.razor`, `PassagemDoTurno.razor`, `RotulosDaMesa.cs`; CSS `wwwroot/css/mesa.css` |
+| Telas | `RecepcaoDoDia.razor`, `ProfissionaisDoDia.razor`, `PainelDoImprevisto.razor`, `LinhaDoTempoDoDia.razor`, `RotulosDaMesa.cs`; CSS `wwwroot/css/mesa.css` |
 | Testes | `Recepcao/RegrasDaMesaTests.cs`, `Recepcao/MesaNoBancoTests.cs`, `Telas/MesaDaSecretariaTelaTests.cs` |

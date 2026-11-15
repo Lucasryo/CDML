@@ -63,20 +63,3 @@ internal sealed class MapeamentoDoImprevistoDoProfissional : IEntityTypeConfigur
         Convencoes.AplicarPadroes(b);
     }
 }
-
-/// <summary>A passagem de turno da recepção. Imutável: corrige-se com outra, que aponta a anterior.</summary>
-internal sealed class MapeamentoDaPassagemDeTurno : IEntityTypeConfiguration<PassagemDeTurno>
-{
-    public void Configure(EntityTypeBuilder<PassagemDeTurno> b)
-    {
-        b.ToTable("PassagensDeTurno");
-        b.HasKey(p => p.Id);
-        b.HasOne<PassagemDeTurno>().WithMany().HasForeignKey(p => p.SubstituiId).OnDelete(DeleteBehavior.Restrict);
-        b.Property(p => p.RegistradaPorNome).HasMaxLength(200).IsRequired();
-        b.Property(p => p.RecebimentosPorForma).HasMaxLength(200);
-        b.Property(p => p.Pendencias).HasMaxLength(PassagemDeTurno.PendenciasMaximo);
-        b.Property(p => p.Observacao).HasMaxLength(PassagemDeTurno.ObservacaoMaxima);
-        b.HasIndex(p => new { p.Data, p.RegistradaEm });
-        Convencoes.AplicarPadroes(b);
-    }
-}

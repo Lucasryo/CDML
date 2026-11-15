@@ -13,7 +13,7 @@ namespace CDML.Testes.Telas;
 /// 12/11/2026, 10h). Na prévia: a Dra. Lívia chegou às 07:48, o Dr. Caio está em pausa, a fisioterapeuta tem sessão desde as
 /// 09:30 e ninguém registrou a chegada dela (atrasada sem aviso), e o Dr. Hélio avisou que não vem (um paciente cancelado, um
 /// avisado, um sem resposta e dois sem decisão). A regra é do motor (MesaNoBancoTests, RegrasDaMesaTests); aqui, o que a tela
-/// promete: o estado de cada um, o que pede ação, o fluxo do imprevisto inteiro e a passagem de turno.
+/// promete: o estado de cada um, o que pede ação, o fluxo do imprevisto inteiro.
 /// </summary>
 public class MesaDaSecretariaTelaTests : ContextoDasTelas
 {
@@ -45,7 +45,6 @@ public class MesaDaSecretariaTelaTests : ContextoDasTelas
         t.Find("[data-faixa-profissional]").TextContent.Should().Contain("Ft. Marina Albuquerque Sampaio: 30 min de atraso, sem aviso: 1 paciente espera");
         t.Find("[data-faixa-imprevisto]").TextContent.Should().Contain("Dr. Hélio Prates: não vem hoje").And.Contain("4 de 5 pacientes sem decisão");
         t.Find("[data-agora-bloco=avisos]").TextContent.Should().Contain("1 profissional atrasado sem aviso").And.Contain("4 pacientes afetados por imprevisto sem decisão");
-        t.Find("[data-ultima-passagem]").TextContent.Should().Contain("Passagem de turno de Joana Matos").And.Contain("sem toner");
         t.FindAll("tr[data-linha] [data-selo-do-profissional]").Select(s => s.TextContent).Should().Contain("Profissional atrasado", "o paciente da fisioterapeuta vê o atraso dela");
         t.FindAll(".botao--principal").Should().BeEmpty("sem paciente escolhido não há ação principal na tela");
         t.Markup.Should().NotContain("R$", "a recepção não vê dinheiro");
@@ -151,32 +150,12 @@ public class MesaDaSecretariaTelaTests : ContextoDasTelas
     }
 
     [Fact]
-    public void Passagem_de_turno_mostra_o_resumo_sem_valor_e_quem_chega_le_o_recado()
-    {
-        var t = Abrir();
-        NaFila(t, () => t.Find("[data-acao=passar-turno]").Click());
-        Esperar(t, () => t.FindAll("[data-passagem-resumo]").Count == 1);
-        t.Find("[data-passagem=atendidos]").TextContent.Should().MatchRegex(@"^\d+$");
-        t.Find("[data-ainda-na-clinica]").TextContent.Should().Contain("Dra. Lívia Moraes");
-        t.Find("[data-pendencias]").TextContent.Should().Contain("ainda na clínica");
-        t.Find("[data-flutuante=passagem]").TextContent.Should().NotContain("R$", "o caixa fecha às cegas: só quantos, por forma");
-
-        NaFila(t, () => t.Find("#pt-observacao").Input("O Dr. Hélio volta amanhã; remarcar os dois que faltam."));
-        NaFila(t, () => t.Find("[data-acao=registrar-passagem]").Click());
-        EsperarAviso(t, "Passagem de turno registrada");
-        Esperar(t, () => t.FindAll("[data-flutuante=passagem]").Count == 0 && t.Find("[data-ultima-passagem]").TextContent.Contains("volta amanhã", StringComparison.Ordinal));
-        t.Find("[data-ultima-passagem]").TextContent.Should().Contain("hoje às 10:00");
-    }
-
-    [Fact]
     public void Outro_dia_mostra_a_agenda_dos_profissionais_sem_registrar_presenca()
     {
         var t = Abrir();
         NaFila(t, () => t.Find("[data-acao=dia-seguinte]").Click());
         Esperar(t, () => t.Find("[data-dia]").TextContent.Contains("13", StringComparison.Ordinal) && t.FindAll("[data-profissional]").Count > 0);
         t.FindAll("[data-faixa-profissional]").Should().BeEmpty("atraso só existe hoje");
-        t.FindAll("[data-ultima-passagem]").Should().BeEmpty();
-        t.FindAll("[data-acao=passar-turno]").Should().BeEmpty("passa-se o turno de hoje");
         NaFila(t, () => t.FindAll(".mesa-prof__linha")[0].Click());
         Esperar(t, () => t.FindAll("[data-pop-profissional]").Count == 1);
         t.FindAll("[data-pop-profissional] [data-acao^=presenca-]").Should().BeEmpty("a presença se registra no dia");

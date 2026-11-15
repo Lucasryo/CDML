@@ -108,11 +108,6 @@ public static class PermissoesDaRecepcao
     [Permissao("Mesa da secretária", "remarcar e cancelar em lote", PerfisDePartida = Balcao,
         Descricao = "Remarcar ou cancelar de uma vez os pacientes afetados por um imprevisto do profissional, depois de conferir a proposta. Grava todos ou nenhum, com a trilha.")]
     public const string ResolverEmLote = "Recepcao.ResolverEmLote";
-
-    /// <summary>Registrar a passagem de turno (o resumo conferido e o recado para o próximo turno).</summary>
-    [Permissao("Mesa da secretária", "passar o turno", PerfisDePartida = Balcao,
-        Descricao = "Conferir o resumo do dia (atendidos, faltas, quem ainda está na clínica, pendências) e registrar a passagem de turno com o recado para quem chega.")]
-    public const string PassarTurno = "Recepcao.PassarTurno";
 }
 
 /// <summary>

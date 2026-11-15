@@ -12,7 +12,7 @@ namespace CDML.Aplicacao.Recepcao;
 
 /// <summary>
 /// O dia do paciente na clínica: chegada (com a conferência do telefone e da carteirinha), atendimento, falta, a declaração
-/// de comparecimento e a passagem para o faturamento. Atendimento de convênio marcado atendido cria o rascunho da guia pelo
+/// de comparecimento e a entrega ao faturamento. Atendimento de convênio marcado atendido cria o rascunho da guia pelo
 /// caso de uso do faturamento (ServicoDeGuias.AdicionarRascunhoAsync) no MESMO salvamento; se o rascunho não puder nascer, o
 /// atendimento fica atendido com "guia pendente" e o motivo, e o faturamento resolve (docs/decisoes/recepcao.md).
 /// </summary>

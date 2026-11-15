@@ -5,7 +5,8 @@
 O dono: "quem controla a clínica é a secretária, assim como no hotel quem controla é o setor de reservas. A recepção está
 muito crua". A recepção do dia já tinha a fila (chegada, chamada, prioridade legal, atendido). Faltava o que a secretária-chefe
 controla de verdade: **os profissionais** (quem chegou, quem atrasou, quem não vem), **o que fazer com os pacientes quando o
-profissional falha**, **o desenho do dia no tempo** (o que vem, onde cabe encaixe) e **a passagem de turno**.
+profissional falha** e **o desenho do dia no tempo** (o que vem, onde cabe encaixe). A passagem de turno, proposta na
+primeira versão, foi retirada por decisão do dono (seção 5).
 
 ## 1. Onde mora: tela nova ou a recepção do dia?
 
@@ -16,7 +17,7 @@ profissional falha**, **o desenho do dia no tempo** (o que vem, onde cabe encaix
 | C. Painel lateral fixo com os profissionais | Sempre à vista | Mesma leitura de B | — | Não cabe em 1024 px sem esconder a fila (UX 10) |
 
 **Decisão: B.** A seção "Profissionais do dia" entra entre os números e o "agora"; a linha do tempo é uma aba a mais da fila
-(a mesma pergunta — "como está o dia" — vista no tempo, não uma tela nova); imprevisto e passagem são painéis laterais.
+(a mesma pergunta — "como está o dia" — vista no tempo, não uma tela nova); o imprevisto é painel lateral.
 
 ## 2. Presença do profissional: estado gravado ou derivado?
 
@@ -59,7 +60,8 @@ imprevisto" grava. Opção no mesmo salvamento: **fechar a agenda no período** 
 | Encerrar | motivo; afetados sem decisão continuam como estão na agenda | `RegistrarImprevisto` |
 
 Remarcar para outro profissional usa o método novo `Agendamento.RemarcarCom` (mesma regra do `Remarcar`: só horário aberto;
-a confirmação anterior cai).
+a confirmação anterior cai). Muda o profissional do agendamento; o convênio e o tipo ficam. **O dono respondeu (15/11/2026):
+"o faturamento aceita"** — fica assim, sem cancelar e marcar de novo.
 
 ### WhatsApp (o envio de mensagem)
 
@@ -76,18 +78,13 @@ os que combinam com a lista de espera vêm marcados com "+N" e levam à lista; o
 hora: N chegam · M livres · K combinam com a lista de espera". Os livres e quem combina vêm da **mesma leitura da agenda**
 (`IConsultasDaAgenda.GradeDoDiaAsync`): uma regra, um lugar. Clicar num atendimento abre o paciente na fila.
 
-## 5. Passagem de turno
+## 5. Passagem de turno — retirada (decisão do dono, 15/11/2026)
 
-O resumo é **calculado na hora** (atendidos, faltas, cancelados, na clínica, a chegar, pendências: quem ainda está na
-clínica, horários que passaram sem chegada nem falta, imprevistos sem decisão, amanhã sem confirmação, caixa aberto) e
-gravado imutável (`PassagemDeTurno`) com o recado. Corrigir = registrar outra que aponta a anterior (`SubstituiId`); vale a
-mais nova que ninguém corrigiu. Quem abre o dia vê a última passagem (de hoje ou do último dia que teve) numa faixa, com as
-pendências a um clique.
-
-**Balcão:** o pedido falava em "recebido no balcão por forma — só o que a recepção já pode ver". A recepção vê os
-recebimentos que ELA fez hoje, **sem soma**, porque o caixa fecha **às cegas** (decisão do dono, pagamento-no-balcao.md).
-Mostrar o total por forma entregaria o "esperado" da contagem cega. Por isso a passagem mostra **quantos recebimentos, por
-forma** ("Dinheiro: 2 · PIX: 1"), nunca valor. (Pergunta ao dono abaixo.)
+O dono: **"Não vamos ter passagem de turno."** A primeira versão desta frente trazia o resumo do dia gravado ao sair (com o
+recado para quem chega) e a faixa da última passagem ao abrir o dia. Saiu inteira (UX 9): o botão e a faixa da recepção do
+dia, o painel, o serviço e os contratos, a permissão de passar o turno, a entidade e a tabela, a semente da prévia, os testes,
+o CSS e os textos. A tabela nunca chegou a uma migração aplicada (a migração desta volta é gerada na integração), então não há
+dado a migrar nem coluna a remover. A pergunta sobre o balcão na passagem (contar por forma ou levar o total) caiu junto.
 
 ## 6. Permissões novas (`PermissoesDaRecepcao`)
 
@@ -96,7 +93,6 @@ forma** ("Dinheiro: 2 · PIX: 1"), nunca valor. (Pergunta ao dono abaixo.)
 | `Recepcao.RegistrarPresencaDoProfissional` | Recepção, Gerente | chegada, pausa, volta, saída |
 | `Recepcao.RegistrarImprevisto` | Recepção, Gerente | registrar, avisar, manter, encerrar |
 | `Recepcao.ResolverEmLote` | Recepção, Gerente | remarcar/cancelar muitos de uma vez (permissão própria: o gerente pode tirar sem tirar o "agendar") |
-| `Recepcao.PassarTurno` | Recepção, Gerente | registrar a passagem |
 
 Fechar a agenda no imprevisto exige também `ConfigurarAgenda` (a mesma do bloqueio).
 
@@ -136,9 +132,6 @@ Tabelas novas (esquema `cdml`):
   `InicioOriginal` (time), `AtrasoPrevisto` (int?), `JaNaClinica` (bool), `AvisadoEm`, `AvisadoPorNome` (200),
   `MeioDoAviso` (int?), `Falou` (bool?), `Decisao` (int?), `DetalheDaDecisao` (200), `DecididoEm`, `DecididoPorNome` (200).
   Índice `AgendamentoId`.
-- `PassagensDeTurno`: `Id`, `Data`, `RegistradaEm`, `RegistradaPorId` (uuid?), `RegistradaPorNome` (200), `Agendados`,
-  `Atendidos`, `Faltas`, `Cancelados`, `NaClinica`, `AChegar`, `PendenciasAbertas`, `Recebimentos` (int), `RecebimentosPorForma`
-  (200), `CaixaAberto` (bool), `Pendencias` (2000), `Observacao` (1000), `SubstituiId` (FK própria, nulo). Índice (`Data`, `RegistradaEm`).
 
 Enum ampliado (sem coluna nova): `ResultadoDoContato.Avisado = 7`. Só acrescenta; nada renomeado.
 
@@ -146,8 +139,7 @@ Enum ampliado (sem coluna nova): `ResultadoDoContato.Avisado = 7`. Só acrescent
 
 Presença e imprevisto: organizar o dia da clínica (dado do profissional, administrativo). O "motivo" do imprevisto é
 administrativo — a tela pede "nunca dado de saúde". Aviso e decisão por paciente: prestar contas de quem foi avisado da
-mudança do próprio horário. Passagem: continuidade do trabalho entre turnos; o recado é administrativo. Nenhum envio a
-terceiro foi ligado.
+mudança do próprio horário. Nenhum envio a terceiro foi ligado.
 
 ## As quatro lentes da entrega
 
@@ -164,10 +156,12 @@ terceiro foi ligado.
 
 ## Perguntas para o dono
 
-1. **Passagem e o balcão:** contar recebimentos por forma (sem valor) basta, ou a passagem deve levar o total? (O total
-   quebraria a contagem cega do caixa.)
-2. **WhatsApp no imprevisto:** quando a clínica tiver o número cadastrado na Meta, cadastramos o modelo "mudança no seu
+1. **WhatsApp no imprevisto:** quando a clínica tiver o número cadastrado na Meta, cadastramos o modelo "mudança no seu
    horário" e ligamos a porta? Precisa da decisão de LGPD registrada.
-3. **Tolerância do profissional:** usar a mesma tolerância de atraso da fila (hoje) ou uma própria?
-4. **Remarcar para outro profissional** muda o profissional do agendamento (o convênio e o tipo ficam). O faturamento aceita
-   assim, ou prefere cancelar e marcar de novo?
+2. **Tolerância do profissional:** usar a mesma tolerância de atraso da fila (hoje) ou uma própria?
+
+## Respostas do dono
+
+- **Passagem de turno** (15/11/2026): "Não vamos ter passagem de turno." Retirada inteira (seção 5).
+- **Remarcar para outro profissional** (15/11/2026): "o faturamento aceita." A troca de profissional pelo
+  `Agendamento.RemarcarCom` fica como está (seção 3).

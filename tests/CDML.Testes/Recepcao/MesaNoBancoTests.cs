@@ -11,7 +11,7 @@ namespace CDML.Testes.Recepcao;
 
 /// <summary>
 /// A mesa da secretária sobre o motor e um PostgreSQL de verdade (dados fictícios): a presença do profissional, o imprevisto
-/// com os afetados, as ações em lote que gravam tudo ou nada (UX 7), a trilha no mesmo salvamento e a passagem de turno.
+/// com os afetados, as ações em lote que gravam tudo ou nada (UX 7) e a trilha no mesmo salvamento.
 /// Hoje é quinta, 12/11/2026, 10h.
 /// </summary>
 public class MesaNoBancoTests
@@ -22,7 +22,7 @@ public class MesaNoBancoTests
     [
         PermissoesDaRecepcao.Ver, PermissoesDaRecepcao.CadastrarPaciente, PermissoesDaRecepcao.Agendar, PermissoesDaRecepcao.RegistrarChegada,
         PermissoesDaRecepcao.ConfigurarAgenda, PermissoesDaRecepcao.RegistrarPresencaDoProfissional, PermissoesDaRecepcao.RegistrarImprevisto,
-        PermissoesDaRecepcao.ResolverEmLote, PermissoesDaRecepcao.PassarTurno,
+        PermissoesDaRecepcao.ResolverEmLote,
     ];
 
     private sealed record Cenario(AmbienteComBanco A, Guid Livia, Guid Bruno, Guid[] Pacientes);
@@ -164,35 +164,5 @@ public class MesaNoBancoTests
         final.Pendentes.Should().Be(0);
         (await banco.Set<RegistroDeAuditoria>().CountAsync(x => x.Acao == "agenda.remarcado")).Should().Be(2);
         (await banco.Set<RegistroDeAuditoria>().CountAsync(x => x.Acao.StartsWith("recepcao.imprevisto"))).Should().Be(4, "registro, aviso, remarcados e cancelados");
-    }
-
-    [FatoComBanco]
-    public async Task Passagem_de_turno_grava_o_resumo_e_corrige_com_outra_sem_apagar()
-    {
-        var c = await CenarioAsync();
-        await using var a = c.A;
-        var ids = await MarcarAsync(c, c.Livia);
-        (await a.Servico<IServicoDoAtendimento>().RegistrarChegadaAsync(ids[0], new ConferenciaDaChegada(null, null, null))).Sucesso.Should().BeTrue();
-        var mesa = a.Servico<IServicoDaMesa>();
-
-        var resumo = await mesa.ResumoDaPassagemAsync();
-        (resumo.Numeros.Agendados, resumo.Numeros.NaClinica, resumo.Numeros.AChegar, resumo.Numeros.Recebimentos).Should().Be((3, 1, 2, 0));
-        resumo.AindaNaClinica.Single().Should().StartWith("Paciente Mesa Um · Dra. Exemplo Mesa · espera há");
-        resumo.Pendencias.Should().Contain("1 paciente(s) ainda na clínica");
-
-        var primeira = await mesa.PassarTurnoAsync("A impressora está sem papel.", null);
-        primeira.Sucesso.Should().BeTrue(primeira.Mensagem);
-        var corrige = await mesa.PassarTurnoAsync("A impressora está sem papel; já pedi.", primeira.Valor);
-        corrige.Sucesso.Should().BeTrue(corrige.Mensagem);
-        (await mesa.PassarTurnoAsync(null, Guid.NewGuid())).Campo.Should().Be("substitui");
-
-        var passagens = await a.Banco().Set<PassagemDeTurno>().AsNoTracking().OrderBy(p => p.RegistradaEm).ThenBy(p => p.SubstituiId).ToListAsync();
-        passagens.Should().HaveCount(2, "a correção não apaga a anterior");
-        passagens.Single(p => p.SubstituiId is not null).SubstituiId.Should().Be(primeira.Valor);
-        var ultima = (await mesa.MesaAsync(Hoje)).UltimaPassagem!;
-        (ultima.Observacao, ultima.Corrige, ultima.Numeros.NaClinica, ultima.Por).Should().Be(("A impressora está sem papel; já pedi.", true, 1, "Joana Recepção"));
-
-        a.Usuario.Entrar("Sem passagem", DaRecepcao.Where(p => p != PermissoesDaRecepcao.PassarTurno));
-        (await mesa.PassarTurnoAsync("x", null)).Motivo.Should().Be(MotivoDaFalha.SemPermissao);
     }
 }

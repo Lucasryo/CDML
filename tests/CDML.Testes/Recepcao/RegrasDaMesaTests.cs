@@ -6,8 +6,8 @@ namespace CDML.Testes.Recepcao;
 
 /// <summary>
 /// As regras da mesa da secretária, sem banco: a presença do profissional (sequência e estado de agora), quem o imprevisto
-/// alcança (com o atraso em cascata), a proposta de remarcação em lote sem repetir horário, a decisão que grava uma vez e a
-/// passagem de turno imutável. Hoje é quinta, 12/11/2026.
+/// alcança (com o atraso em cascata), a proposta de remarcação em lote sem repetir horário e a decisão que grava uma vez.
+/// Hoje é quinta, 12/11/2026.
 /// </summary>
 public class RegrasDaMesaTests
 {
@@ -154,20 +154,5 @@ public class RegrasDaMesaTests
         deNovoEncerrar.Should().Throw<RegraVioladaException>().WithMessage("Este imprevisto já foi encerrado*");
         var deFora = () => i.Afetado(Guid.NewGuid());
         deFora.Should().Throw<RegraVioladaException>().Which.Campo.Should().Be("afetados");
-    }
-
-    [Fact]
-    public void Passagem_de_turno_e_imutavel_e_guarda_as_pendencias_uma_por_linha()
-    {
-        var numeros = new NumerosDaPassagem(10, 7, 1, 1, 1, 0, 2, 3, "Dinheiro: 2 · PIX: 1", true);
-        var p = PassagemDeTurno.Registrar(Hoje, numeros, ["Um paciente ainda na clínica", " ", "Seu caixa do balcão está aberto"], "  Recado  ", null, Joana, As(18, 0));
-        p.ListaDePendencias().Should().Equal("Um paciente ainda na clínica", "Seu caixa do balcão está aberto");
-        (p.Observacao, p.Atendidos, p.CaixaAberto, p.RecebimentosPorForma).Should().Be(("Recado", 7, true, "Dinheiro: 2 · PIX: 1"));
-        typeof(PassagemDeTurno).GetProperties().Should().OnlyContain(x => x.SetMethod == null || !x.SetMethod.IsPublic, "não se altera: corrige-se com outra");
-
-        var corrige = PassagemDeTurno.Registrar(Hoje, numeros, [], null, p.Id, Joana, As(18, 5));
-        corrige.SubstituiId.Should().Be(p.Id);
-        var longa = () => PassagemDeTurno.Registrar(Hoje, numeros, [], new string('a', PassagemDeTurno.ObservacaoMaxima + 1), null, Joana, As(18, 0));
-        longa.Should().Throw<RegraVioladaException>().Which.Campo.Should().Be("observacao");
     }
 }
