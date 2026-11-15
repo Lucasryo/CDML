@@ -1,0 +1,19 @@
+using Microsoft.Extensions.DependencyInjection;
+
+namespace CDML.Aplicacao.Recepcao;
+
+/// <summary>
+/// Registro da recepção. O Program.cs chama depois de <c>AddFaturamento()</c>: usa a mesma porta de dados, o relógio, o usuário
+/// atual e o calendário da clínica, e cria o rascunho da guia pelo caso de uso do faturamento.
+/// </summary>
+public static class RegistroDaRecepcao
+{
+    public static IServiceCollection AddRecepcao(this IServiceCollection servicos)
+    {
+        servicos.AddScoped<IServicoDePacientes, ServicoDePacientes>();
+        servicos.AddScoped<IServicoDaAgenda, ServicoDaAgenda>();
+        servicos.AddScoped<IServicoDoAtendimento, ServicoDoAtendimento>();
+        servicos.AddScoped<IConsultasDaRecepcao, ConsultasDaRecepcao>();
+        return servicos;
+    }
+}

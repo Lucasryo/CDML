@@ -4,6 +4,7 @@ using CDML.Aplicacao.Faturamento;
 using CDML.Aplicacao.Financeiro;
 using CDML.Aplicacao.Financeiro.Dados;
 using CDML.Aplicacao.Portas;
+using CDML.Aplicacao.Recepcao;
 using CDML.Dominio.Cadastros;
 using CDML.Infraestrutura.Persistencia;
 using CDML.Infraestrutura.Persistencia.Financeiro;
@@ -58,6 +59,7 @@ public sealed class AmbienteComBanco : IAsyncDisposable
         servicos.AddSingleton<IGeradorDeLoteTiss, CDML.Integracoes.Tiss.GeradorDeLoteTiss>();
         servicos.AddFinanceiro();
         servicos.AddFaturamento();
+        servicos.AddRecepcao();
         servicos.AddAnalise();
         _provedor = servicos.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
     }

@@ -64,6 +64,7 @@ public static class Icones
         ["lampada"] = "<path d=\"M5.5 10.5a4.5 4.5 0 1 1 5 0V12h-5z\"/><path d=\"M6 14h4\"/>",
         ["lixeira"] = "<path d=\"M2.5 4.5h11M6 4.5V2.5h4v2M4 4.5l.8 9.5h6.4l.8-9.5\"/>",
         ["barras"] = "<path d=\"M2 14h12\"/><path d=\"M4 14V9M8 14V3M12 14V6.5\"/>",
+        ["recepcao"] = "<path d=\"M3 11.5a5 5 0 0 1 10 0\"/><path d=\"M1.5 11.5h13M2.5 14h11M8 4.5v2M6.5 4.5h3\"/>",
         ["recurso"] = "<path d=\"M3 8a5 5 0 1 0 1.5-3.5\"/><path d=\"M3 2.5v3h3\"/>",
     };
 

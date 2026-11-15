@@ -1,0 +1,279 @@
+@page "/recepcao"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(P.Ver)]
+@using P = CDML.Aplicacao.Recepcao.PermissoesDaRecepcao
+@using CDML.Aplicacao.Recepcao
+@using CDML.Dominio.Recepcao
+@inject IAgendaNaTela Servico
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject Notificacoes Notificacoes
+@inject ILogger<RecepcaoDoDia> Log
+@inject IJSRuntime JS
+@* A recepção do dia (a tela inicial da recepção), no esqueleto da v6: título com o "?", os números do dia, abas com
+   contagem, a fila como LISTA com a barra de passos na linha (agendado → chegou → em atendimento → atendido; sem kanban) e,
+   ao lado, o painel do paciente escolhido com a ação principal no pé. "Registrar chegada" confere no painel o que o sistema
+   já sabe (telefone e a carteirinha do dia): a recepção só digita a exceção. Nenhum valor aparece aqui (decisão do dono).
+   A tela só desenha: situação, passos, aviso da carteirinha e a guia vêm do motor. *@
+
+<PageTitle>Recepção · CDML</PageTitle>
+<CabecalhoDaPagina Titulo="Recepção" Serve="A fila do dia: quem está marcado, quem chegou, quem está em atendimento e quem já foi atendido.">
+    <Acoes>
+        <Botao Tipo="texto" Icone="pessoa" Href="recepcao/pacientes" data-acao="pacientes">Buscar paciente</Botao>
+        @if (Usuario.Pode(P.Agendar)) {<Botao Icone="mais" Href="@($"recepcao/agenda?acao=encaixe&dia={_dia:yyyy-MM-dd}")" data-acao="encaixe">Encaixar paciente</Botao>}
+    </Acoes>
+</CabecalhoDaPagina>
+<p class="suave t-12 recepcao-data" data-dia>@Formato.DiaPorExtenso(_dia).TrimEnd('.')@(_dia == Relogio.Hoje ? $" · agora são {Formato.Hora(Relogio.Agora)}" : string.Empty)</p>
+
+@switch (_leitura.Estado)
+{
+    case EstadoDaLeitura.Carregando when _leitura.Dado is null:
+        <p class="so-leitor" role="status">Carregando a fila do dia…</p>
+        <FaixaDeIndicadores Rotulo="Números do dia">@foreach (var r in new[] { "Agendados hoje", "Chegaram", "Aguardando", "Faltas" }) {<Indicador Rotulo="@r"><Esqueleto Tamanho="valor" /></Indicador>}</FaixaDeIndicadores>
+        <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+        break;
+    case EstadoDaLeitura.Falha:
+        <FalhaAoCarregar Titulo="Falha ao carregar a fila do dia" Texto="A fila não foi lida. Nenhuma chegada foi alterada." OnTentarDeNovo="CarregarAsync" Quando="_leitura.FalhouEm" />
+        break;
+    default:
+        var fila = _leitura.Dado!;
+        var n = fila.Resumo;
+        if (fila.Itens.Count == 0)
+        {
+            <EstadoVazio Titulo="Ninguém marcado para hoje" Texto="Os pacientes aparecem aqui assim que são agendados para o dia. Use a agenda para marcar ou encaixar.">
+                <Acoes><Botao Href="recepcao/agenda">Abrir a agenda</Botao></Acoes>
+            </EstadoVazio>
+            break;
+        }
+        <FaixaDeIndicadores Rotulo="Números do dia">
+            <Indicador Rotulo="Agendados hoje" Indice="0" Apoio="@Formato.Quantos(n.AChegar, "a chegar", "a chegar")" data-numero="agendados"><span data-conta>@n.Agendados</span></Indicador>
+            <Indicador Rotulo="Chegaram" Indice="1" Apoio="@($"{n.EmAtendimento} em atendimento · {n.Atendidos} atendidos")" data-numero="chegaram"><span data-conta>@n.Chegaram</span></Indicador>
+            <Indicador Rotulo="Aguardando" Indice="2" Apoio="chegaram e ainda não entraram" data-numero="aguardando"><span class="@(n.Aguardando > 0 ? "cor-atencao" : null)" data-conta>@n.Aguardando</span></Indicador>
+            <Indicador Rotulo="Faltas" Indice="3" Apoio="@Formato.Quantos(n.Cancelados, "cancelado", "cancelados")" data-numero="faltas"><span class="@(n.Faltas > 0 ? "cor-erro" : null)" data-conta>@n.Faltas</span></Indicador>
+        </FaixaDeIndicadores>
+        <Abas Itens="AbasDaFila(fila)" Ativa="@_aba" AtivaChanged="TrocarAba" Rotulo="Etapas da fila" />
+        var itens = DaAba(fila.Itens);
+        if (itens.Count == 0)
+        {
+            <EstadoVazio Titulo="Ninguém nesta etapa" Texto="@($"Há {Formato.Quantos(fila.Itens.Count, "paciente", "pacientes")} na fila de hoje.")">
+                <Acoes><Botao OnClick="@(() => TrocarAba("todos"))">Ver todos</Botao></Acoes>
+            </EstadoVazio>
+            break;
+        }
+        <TabelaExtrato TItem="AgendamentoNaTela" Itens="itens" Chave="a => a.AgendamentoId" Legenda="A fila do dia, pelo horário" AtributosDaLinha="AtributosDa"
+                       RotuloDoDetalhe="Paciente escolhido" TituloDoDetalhe="a => a.Paciente" TituloDoVazio="Nenhum paciente escolhido" IconeDoVazio="recepcao"
+                       TextoDoVazio="Clique num paciente para conferir os dados e registrar a chegada." Selecionado="Escolhido(itens)" SelecionadoChanged="SelecionarAsync" Resolvido="_resolvido">
+            <Cabecalho><th scope="col" class="num">Horário</th><th scope="col" class="col-folga">Paciente</th><th scope="col">Profissional</th><th scope="col">Etapa</th><th scope="col">Situação</th></Cabecalho>
+            <Linha Context="a">
+                <td class="num" data-horario>@RotulosDaRecepcao.Hora(a.Inicio)</td>
+                <td class="col-folga"><Celula Sub="@RotulosDaRecepcao.Pagador(a)"><span class="forte" data-paciente>@a.Paciente</span></Celula></td>
+                <td><Celula Sub="@RotulosDaRecepcao.Tipo(a.Tipo)">@a.Profissional</Celula></td>
+                <td data-etapa="@a.Passos"><span class="etapa-na-linha"><Passos Feitos="a.Passos" /><span class="t-12 suave" data-etapa-texto>@RotulosDaRecepcao.Etapa(a, Relogio.Agora)</span></span></td>
+                <td><Selo Texto="@RotulosDaRecepcao.De(a.Situacao)" Tipo="@RotulosDaRecepcao.Tom(a.Situacao)" /></td>
+            </Linha>
+            <ApoioDoDetalhe Context="a"><Selo Texto="@RotulosDaRecepcao.De(a.Situacao)" Tipo="@RotulosDaRecepcao.Tom(a.Situacao)" /><span class="suave t-12">@RotulosDaRecepcao.Hora(a.Inicio) com @a.Profissional</span></ApoioDoDetalhe>
+            <Detalhe Context="a">
+                <dl class="dados" data-dados-do-atendimento>
+                    <dt>Tipo</dt><dd>@RotulosDaRecepcao.Tipo(a.Tipo)@(a.Encaixe ? " (encaixe)" : null)</dd>
+                    <dt>Convênio</dt><dd>@(a.Convenio ?? "Particular")</dd>
+                    <dt>Etapa</dt><dd>@RotulosDaRecepcao.Etapa(a, Relogio.Agora)</dd>
+                    @if (a.Observacao is { } obs) {<dt>Observação</dt><dd>@obs</dd>}
+                    @if (a.MotivoDoCancelamento is { } motivo) {<dt>Motivo</dt><dd>@motivo (@a.CanceladoPor)</dd>}
+                </dl>
+                @if (RotulosDaRecepcao.Guia(a) is { } guia)
+                {
+                    <Aviso Tipo="@(a.Guia == GuiaDoAtendimento.Enviada ? "sucesso" : "atencao")" data-guia>@guia@(a.MotivoDaGuiaPendente is { } m ? $": {m}" : ".")</Aviso>
+                }
+                @if (a.Aberto && a.Data == Relogio.Hoje && Usuario.Pode(P.RegistrarChegada))
+                {
+                    <div class="pilha g-16" data-chegada>
+                        <p class="t-12 suave">Confira com o paciente. O que já está no cadastro vem preenchido.</p>
+                        @if (_chegada is { Aviso: { } avisoDaCarteirinha }) {<Aviso Tipo="atencao" data-aviso-carteirinha>@avisoDaCarteirinha</Aviso>}
+                        <CampoTexto Rotulo="Telefone" Id="ch-telefone" Valor="@_telefone" ValorChanged="v => _telefone = v" Tipo="tel" Erro="@_r?.Erro("Telefone")" Opcional="true" />
+                        @if (a.ConvenioId is not null)
+                        {
+                            <div class="grade grade--2">
+                                <CampoTexto Rotulo="Carteirinha" Id="ch-carteirinha" Valor="@_carteirinha" ValorChanged="v => _carteirinha = v" Maximo="20" Erro="@_r?.Erro("Carteirinha")"
+                                            Dica="@(a.Convenio)" Opcional="true" />
+                                <CampoData Rotulo="Validade" Id="ch-validade" Valor="_validade" ValorChanged="v => _validade = v" Erro="@_r?.Erro("Validade")" Opcional="true" />
+                            </div>
+                        }
+                    </div>
+                }
+                else if (a.AvisoDeCarteirinha is { } aviso && a.Aberto)
+                {
+                    <Aviso Tipo="atencao">@aviso</Aviso>
+                }
+                @if (_r is { Ok: false, Erros.Count: 0 } recusa) {<Aviso Tipo="erro" data-recusa>@recusa.Mensagem</Aviso>}
+                <div class="detalhe__pe">
+                    @foreach (var acao in Acoes(a))
+                    {
+                        <Botao Tipo="@acao.Tipo" Largo="@(acao.Tipo == "principal")" Compacto="@(acao.Tipo != "principal")" OnClick="acao.Fazer" Href="@acao.Href" RotuloAoGravar="@acao.Gravando" Feito="@(acao.Tipo == "principal" ? _feito : null)" data-acao="@acao.Chave">@acao.Rotulo</Botao>
+                    }
+                </div>
+            </Detalhe>
+        </TabelaExtrato>
+        break;
+}
+
+<Flutuante Aberto="_cancelando is not null" OnFechar="() => _cancelando = null" Id="cancelar" Tipo="modal modal--dialogo" Titulo="Cancelar o horário?"
+           Subtitulo="O registro fica, com o motivo, quem cancelou e quando. O horário volta a ficar livre.">
+    <ChildContent>
+        @if (_rCancelar is { Ok: false, Erros.Count: 0 } rc) {<Aviso Tipo="erro">@rc.Mensagem</Aviso>}
+        <CampoTexto Rotulo="Motivo" Id="ca-motivo" Valor="@_motivo" ValorChanged="v => _motivo = v" Maximo="300" Erro="@_rCancelar?.Erro("Motivo")" Dica="Por exemplo: o paciente pediu, o profissional não atende." data-foco />
+    </ChildContent>
+    <Rodape><Botao OnClick="() => _cancelando = null">Voltar</Botao><Botao Tipo="perigo" OnClick="CancelarAsync" RotuloAoGravar="Cancelando…" data-acao="confirmar-cancelamento">Cancelar o horário</Botao></Rodape>
+</Flutuante>
+
+@code {
+    /// <summary>O agendamento a abrir no painel (vindo da agenda ou da "Minha agenda").</summary>
+    [SupplyParameterFromQuery(Name = "ag")] public Guid? Ag { get; set; }
+
+    private readonly Leitura<FilaDoDia> _leitura = new();
+    private DateOnly _dia;
+    private string _aba = "a-chegar";
+    private Guid? _escolhido;
+    private DadosDaChegada? _chegada;
+    private string? _telefone, _carteirinha, _motivo, _feito;
+    private DateOnly? _validade;
+    private ResultadoDaAcao? _r, _rCancelar;
+    private AgendamentoNaTela? _cancelando;
+    private Guid? _resolvido;
+    private bool _gravando;
+
+    private sealed record AcaoDoPainel(string Chave, string Rotulo, string Tipo, EventCallback Fazer, string? Href = null, string? Gravando = null);
+
+    protected override Task OnInitializedAsync()
+    {
+        _dia = Relogio.Hoje;
+        if (Ag is { } id) { _escolhido = id; _aba = "todos"; }
+        return CarregarAsync();
+    }
+
+    private async Task CarregarAsync()
+    {
+        await _leitura.CarregarAsync(ct => Servico.FilaAsync(_dia, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Recepção do dia: fila não lida"));
+        if (_escolhido is { } id && _chegada?.AgendamentoId != id && _leitura.Dado?.Itens.FirstOrDefault(a => a.AgendamentoId == id) is { } a) await PrepararAsync(a);
+    }
+
+    private static List<Aba> AbasDaFila(FilaDoDia f) =>
+    [
+        new("a-chegar", "A chegar", f.Itens.Count(a => a.Aberto)),
+        new("na-clinica", "Na clínica", f.Itens.Count(a => a.Situacao is SituacaoDoAgendamento.Chegou or SituacaoDoAgendamento.EmAtendimento)),
+        new("atendidos", "Atendidos", f.Itens.Count(a => a.Situacao == SituacaoDoAgendamento.Atendido)),
+        new("faltas", "Faltas e cancelados", f.Itens.Count(a => a.Situacao is SituacaoDoAgendamento.Faltou or SituacaoDoAgendamento.Cancelado)),
+        new("todos", "Todos", f.Itens.Count),
+    ];
+
+    private List<AgendamentoNaTela> DaAba(IReadOnlyList<AgendamentoNaTela> itens) => _aba switch
+    {
+        "a-chegar" => itens.Where(a => a.Aberto).ToList(),
+        "na-clinica" => itens.Where(a => a.Situacao is SituacaoDoAgendamento.Chegou or SituacaoDoAgendamento.EmAtendimento).ToList(),
+        "atendidos" => itens.Where(a => a.Situacao == SituacaoDoAgendamento.Atendido).ToList(),
+        "faltas" => itens.Where(a => a.Situacao is SituacaoDoAgendamento.Faltou or SituacaoDoAgendamento.Cancelado).ToList(),
+        _ => itens.ToList(),
+    };
+
+    private void TrocarAba(string aba) => _aba = aba;
+
+    private AgendamentoNaTela? Escolhido(List<AgendamentoNaTela> itens) => _escolhido is { } id ? itens.FirstOrDefault(a => a.AgendamentoId == id) : null;
+
+    private async Task SelecionarAsync(AgendamentoNaTela? a)
+    {
+        _escolhido = a?.AgendamentoId;
+        _r = null;
+        _feito = null;
+        _chegada = null;
+        if (a is not null) await PrepararAsync(a);
+    }
+
+    /// <summary>O sistema preenche o que sabe (regra de UX 3): o telefone do cadastro e a carteirinha do convênio no dia.</summary>
+    private async Task PrepararAsync(AgendamentoNaTela a)
+    {
+        (_telefone, _carteirinha, _validade) = (a.Telefone, null, null);
+        if (!a.Aberto) return;
+        try
+        {
+            _chegada = await Servico.PrepararChegadaAsync(a.AgendamentoId);
+            if (_chegada is { } c) (_telefone, _carteirinha, _validade) = (c.Telefone, c.NumeroDaCarteirinha, c.ValidadeDaCarteirinha);
+        }
+#pragma warning disable CA1031 // sem a conferência pronta, os campos ficam com o que a linha já tinha: a pessoa digita
+        catch (Exception ex) { Log.LogWarning(ex, "Recepção do dia: dados da chegada não lidos"); }
+#pragma warning restore CA1031
+    }
+
+    private IEnumerable<AcaoDoPainel> Acoes(AgendamentoNaTela a)
+    {
+        var chegada = Usuario.Pode(P.RegistrarChegada);
+        var agendar = Usuario.Pode(P.Agendar);
+        switch (a.Situacao)
+        {
+            case SituacaoDoAgendamento.Agendado or SituacaoDoAgendamento.Confirmado:
+                if (chegada && a.Data == Relogio.Hoje) yield return new("chegada", "Registrar chegada", "principal", Cb(() => AgirAsync(a, () => Servico.RegistrarChegadaAsync(a.AgendamentoId, new ConferenciaDaChegada(_telefone, _carteirinha, _validade)), "Chegada registrada", "na-clinica")), Gravando: "Registrando…");
+                if (agendar && a.Situacao == SituacaoDoAgendamento.Agendado) yield return new("confirmar", "Confirmar presença", "secundario", Cb(() => AgirAsync(a, () => Servico.ConfirmarAsync(a.AgendamentoId), null, null)));
+                if (agendar) yield return new("remarcar", "Remarcar", "texto", default, $"recepcao/agenda?acao=remarcar&ag={a.AgendamentoId}&dia={a.Data:yyyy-MM-dd}");
+                if (chegada) yield return new("falta", "Registrar falta", "texto", Cb(() => AgirAsync(a, () => Servico.RegistrarFaltaAsync(a.AgendamentoId), null, "faltas")));
+                if (agendar) yield return new("cancelar", "Cancelar…", "perigo-contorno", Cb(() => { AbrirCancelar(a); return Task.CompletedTask; }));
+                break;
+            case SituacaoDoAgendamento.Chegou:
+                if (chegada) yield return new("iniciar", "Iniciar atendimento", "principal", Cb(() => AgirAsync(a, () => Servico.IniciarAtendimentoAsync(a.AgendamentoId), "Em atendimento", null)), Gravando: "Gravando…");
+                if (chegada) yield return new("atendido", "Marcar atendido", "secundario", Cb(() => AgirAsync(a, () => Servico.MarcarAtendidoAsync(a.AgendamentoId), null, "atendidos")));
+                if (chegada) yield return new("declaracao", "Declaração de comparecimento", "texto", default, $"recepcao/declaracao/{a.AgendamentoId}");
+                break;
+            case SituacaoDoAgendamento.EmAtendimento:
+                if (chegada) yield return new("atendido", "Marcar atendido", "principal", Cb(() => AgirAsync(a, () => Servico.MarcarAtendidoAsync(a.AgendamentoId), "Atendido", "atendidos")), Gravando: "Gravando…");
+                if (chegada) yield return new("declaracao", "Declaração de comparecimento", "texto", default, $"recepcao/declaracao/{a.AgendamentoId}");
+                break;
+            case SituacaoDoAgendamento.Atendido:
+                if (chegada) yield return new("declaracao", "Declaração de comparecimento", "principal", default, $"recepcao/declaracao/{a.AgendamentoId}");
+                break;
+        }
+
+        yield return new("ficha", "Abrir a ficha", "texto", default, $"recepcao/pacientes?paciente={a.PacienteId}");
+    }
+
+    private EventCallback Cb(Func<Task> f) => EventCallback.Factory.Create(this, f);
+
+    /// <summary>Grava, mostra o "feito" no botão, e relê; se a linha sai da aba, sai com movimento (L1).</summary>
+    private async Task AgirAsync(AgendamentoNaTela a, Func<Task<ResultadoDaAcao>> acao, string? feito, string? sai)
+    {
+        if (_gravando) return;
+        _gravando = true;
+        try
+        {
+            _r = await acao();
+            if (!_r.Ok) { if (_r.Erros.Count == 0) Notificacoes.Erro(_r.Mensagem); return; }
+            Notificacoes.Sucesso($"{_r.Mensagem} {a.Paciente}.");
+            if (feito is not null)
+            {
+                _feito = feito;
+                StateHasChanged();
+                try { await JS.InvokeVoidAsync("cdmlAnima.listas.esperar", "--mov-320"); }
+                catch (JSException) { }
+                catch (JSDisconnectedException) { }
+                catch (InvalidOperationException) { }
+            }
+            if (sai is not null && sai != _aba && _aba != "todos") _resolvido = a.AgendamentoId;
+            _chegada = null;
+            _feito = null;
+            await CarregarAsync();
+            if (_leitura.Dado?.Itens.FirstOrDefault(x => x.AgendamentoId == a.AgendamentoId) is { } nova) await PrepararAsync(nova);
+        }
+        finally { _gravando = false; }
+    }
+
+    private void AbrirCancelar(AgendamentoNaTela a) { _cancelando = a; _motivo = null; _rCancelar = null; }
+
+    private async Task CancelarAsync()
+    {
+        if (_cancelando is not { } a) return;
+        _rCancelar = await Servico.CancelarAsync(a.AgendamentoId, _motivo);
+        if (!_rCancelar.Ok) return;
+        Notificacoes.Sucesso($"{_rCancelar.Mensagem} {a.Paciente}.");
+        _cancelando = null;
+        if (_aba != "todos") _resolvido = a.AgendamentoId;
+        await CarregarAsync();
+    }
+
+    private static IReadOnlyDictionary<string, object> AtributosDa(AgendamentoNaTela a) =>
+        new Dictionary<string, object> { ["data-situacao"] = RotulosDaRecepcao.Chave(a.Situacao), ["data-agendamento"] = a.AgendamentoId };
+}

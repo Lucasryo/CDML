@@ -1,0 +1,415 @@
+@page "/recepcao/pacientes"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(P.Ver)]
+@using P = CDML.Aplicacao.Recepcao.PermissoesDaRecepcao
+@using CDML.Aplicacao.Recepcao
+@using CDML.Dominio.Recepcao
+@inject IPacientesNaTela Servico
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject Notificacoes Notificacoes
+@inject Dialogos Dialogos
+@inject ILogger<Pacientes> Log
+@* Pacientes (v6): título com o "?", busca rápida (nome, CPF, nascimento, telefone, carteirinha), os números do que foi achado,
+   abas com contagem, a lista com fio e, ao lado, a ficha com a ação principal no pé. O paciente é a MESMA pessoa do
+   faturamento e do financeiro (contraparte do tipo Paciente); a ficha da recepção completa o que falta. CPF repetido recusa;
+   mesmo nome e nascimento avisa e deixa a recepção decidir. Nenhum dado clínico, nenhum valor. *@
+
+<PageTitle>Pacientes · CDML</PageTitle>
+<CabecalhoDaPagina Titulo="Pacientes" Serve="Achar e cadastrar pacientes: identificação, contato, responsável e carteirinha do convênio.">
+    <Acoes>@if (Usuario.Pode(P.CadastrarPaciente)) {<Botao Tipo="principal" Icone="mais" OnClick="Novo" data-acao="novo-paciente">Novo paciente</Botao>}</Acoes>
+</CabecalhoDaPagina>
+
+<div class="barra-ferramentas">
+    <div class="filtros">
+        <Busca Rotulo="Nome, CPF, nascimento, telefone ou carteirinha" Id="pa-busca" Valor="@_busca" ValorChanged="BuscarAsync" />
+    </div>
+</div>
+
+@switch (_lista.Estado)
+{
+    case EstadoDaLeitura.Carregando when _lista.Dado is null:
+        <p class="so-leitor" role="status">Carregando os pacientes…</p>
+        <FaixaDeIndicadores Colunas="3" Rotulo="Números dos pacientes">@foreach (var r in new[] { "Pacientes", "Com horário marcado", "Ficha incompleta" }) {<Indicador Rotulo="@r"><Esqueleto Tamanho="valor" /></Indicador>}</FaixaDeIndicadores>
+        <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+        break;
+    case EstadoDaLeitura.Falha:
+        <FalhaAoCarregar Titulo="Falha ao carregar os pacientes" Texto="A lista não foi lida. Nenhum cadastro foi alterado." OnTentarDeNovo="CarregarAsync" Quando="_lista.FalhouEm" />
+        break;
+    default:
+        var lista = _lista.Dado!;
+        if (lista.Count == 0)
+        {
+            if (string.IsNullOrWhiteSpace(_busca))
+            {
+                <EstadoVazio Titulo="Nenhum paciente cadastrado" Texto="Cadastre o paciente no primeiro contato. Ele é a mesma pessoa no faturamento e no financeiro.">
+                    <Acoes>@if (Usuario.Pode(P.CadastrarPaciente)) {<Botao Tipo="principal" Icone="mais" OnClick="Novo">Novo paciente</Botao>}</Acoes>
+                </EstadoVazio>
+            }
+            else
+            {
+                <EstadoVazio Titulo="Ninguém encontrado" Texto="Confira o nome, o CPF (só os números), a data (dd/mm/aaaa) ou o telefone. Se é a primeira vez, cadastre.">
+                    <Acoes><Botao OnClick="() => BuscarAsync(string.Empty)">Limpar a busca</Botao>@if (Usuario.Pode(P.CadastrarPaciente)) {<Botao Tipo="principal" Icone="mais" OnClick="Novo">Cadastrar</Botao>}</Acoes>
+                </EstadoVazio>
+            }
+            break;
+        }
+        <FaixaDeIndicadores Colunas="3" Rotulo="Números dos pacientes">
+            <Indicador Rotulo="Pacientes" Indice="0" Apoio="@(string.IsNullOrWhiteSpace(_busca) ? "os últimos cadastrados" : "achados na busca")" data-numero="pacientes"><span data-conta>@lista.Count</span></Indicador>
+            <Indicador Rotulo="Com horário marcado" Indice="1" Apoio="de hoje em diante" data-numero="com-horario"><span data-conta>@lista.Count(p => p.ProximoAgendamento is not null)</span></Indicador>
+            <Indicador Rotulo="Ficha incompleta" Indice="2" Apoio="sem data de nascimento" data-numero="incompletas"><span class="@(lista.Any(p => p.FichaIncompleta) ? "cor-atencao" : null)" data-conta>@lista.Count(p => p.FichaIncompleta)</span></Indicador>
+        </FaixaDeIndicadores>
+        <Abas Itens="@([new("todos", "Todos", lista.Count), new("incompletas", "Ficha incompleta", lista.Count(p => p.FichaIncompleta))])" Ativa="@_aba" AtivaChanged="a => _aba = a" Rotulo="Pacientes" />
+        var itens = _aba == "incompletas" ? lista.Where(p => p.FichaIncompleta).ToList() : lista.ToList();
+        <TabelaExtrato TItem="PacienteNaLista" Itens="itens" Chave="p => p.PacienteId" Legenda="Pacientes" RotuloDoDetalhe="Ficha do paciente" TituloDoDetalhe="p => p.Nome"
+                       TituloDoVazio="Nenhum paciente escolhido" IconeDoVazio="pessoa" TextoDoVazio="Clique num paciente para ver a ficha, as carteirinhas e os próximos horários."
+                       Selecionado="@(_escolhido is { } e ? itens.FirstOrDefault(p => p.PacienteId == e) : null)" SelecionadoChanged="SelecionarAsync">
+            <Cabecalho><th scope="col" class="col-folga">Paciente</th><th scope="col">CPF</th><th scope="col">Telefone</th><th scope="col">Convênio</th><th scope="col">Próximo horário</th></Cabecalho>
+            <Linha Context="p">
+                <td class="col-folga"><Celula Sub="@ApoioDoNome(p)"><span class="forte" data-paciente>@p.Nome</span></Celula></td>
+                <td class="num">@(p.Cpf ?? "—")</td>
+                <td class="num">@(p.Telefone ?? "—")</td>
+                <td>@(p.Convenios ?? "Particular")</td>
+                <td>@if (p.ProximoAgendamento is { } d) {<span class="num">@Formato.Data(d)</span>} else {<span class="suave">—</span>}</td>
+            </Linha>
+            <ApoioDoDetalhe Context="p">@if (p.FichaIncompleta) {<Selo Texto="Ficha incompleta" Tipo="atencao" />}<span class="suave t-12">@ApoioDoNome(p)</span></ApoioDoDetalhe>
+            <Detalhe Context="p">@Ficha(p)</Detalhe>
+        </TabelaExtrato>
+        break;
+}
+
+@* ───────────── A ficha (cadastro e edição) ───────────── *@
+<Flutuante Aberto="_form is not null" OnFechar="() => _form = null" Id="paciente" Tipo="lateral lateral--larga" Titulo="@(_editando is null ? "Novo paciente" : "Editar a ficha")"
+           Subtitulo="O que já está no cadastro vem preenchido. Nenhum dado clínico aqui.">
+    <ChildContent>
+        @if (_form is { } f)
+        {
+            @if (_r is { Ok: false } r && r.Erro("Homonimo") is { } homonimo)
+            {
+                <Aviso Tipo="atencao" data-homonimo>
+                    <ChildContent>@homonimo</ChildContent>
+                    <Acao><Botao Compacto="true" OnClick="CadastrarMesmoAssimAsync" data-acao="outra-pessoa">É outra pessoa: cadastrar</Botao></Acao>
+                </Aviso>
+            }
+            else if (_r is { Ok: false } recusa) {<Aviso Tipo="erro" data-recusa>@recusa.Mensagem</Aviso>}
+            <section class="secao-do-form" aria-labelledby="pa-ident">
+                <h3 id="pa-ident">Identificação</h3>
+                <CampoTexto Rotulo="Nome completo" Id="pa-nome" @bind-Valor="f.Nome" Maximo="200" Erro="@_r?.Erro("Nome")" Dica="Como no documento." data-foco />
+                <CampoTexto Rotulo="Nome social" Id="pa-nome-social" @bind-Valor="f.NomeSocial" Maximo="200" Opcional="true" Erro="@_r?.Erro("NomeSocial")" Dica="Como a pessoa quer ser chamada. A tela mostra este nome." />
+                <div class="grade grade--3">
+                    <CampoData Rotulo="Nascimento" Id="pa-nascimento" Valor="f.Nascimento" ValorChanged="v => f.Nascimento = v" Erro="@_r?.Erro("Nascimento")" Opcional="true" />
+                    <CampoTexto Rotulo="CPF" Id="pa-cpf" @bind-Valor="f.Cpf" Numerico="true" Maximo="14" Opcional="true" Erro="@_r?.Erro("Cpf")" />
+                    <CampoSelecao Rotulo="Sexo" Id="pa-sexo" Opcoes="RotulosDaRecepcao.Sexos" Valor="@f.Sexo.ToString()" ValorChanged="v => f.Sexo = Enum.Parse<SexoDoPaciente>(v ?? nameof(SexoDoPaciente.NaoInformado))" />
+                </div>
+            </section>
+            <section class="secao-do-form" aria-labelledby="pa-contato">
+                <h3 id="pa-contato">Contato</h3>
+                <div class="grade grade--2">
+                    <CampoTexto Rotulo="Telefone" Id="pa-telefone" @bind-Valor="f.Telefone" Tipo="tel" Maximo="30" Opcional="true" Erro="@_r?.Erro("Telefone")" Exemplo="(00) 90000-0000" />
+                    <CampoTexto Rotulo="Outro telefone" Id="pa-telefone2" @bind-Valor="f.TelefoneSecundario" Tipo="tel" Maximo="30" Opcional="true" Erro="@_r?.Erro("TelefoneSecundario")" Dica="Recado ou trabalho." />
+                </div>
+                <CampoTexto Rotulo="E-mail" Id="pa-email" @bind-Valor="f.Email" Tipo="email" Maximo="200" Opcional="true" Erro="@_r?.Erro("Email")" />
+                <CampoTexto Rotulo="Endereço" Id="pa-endereco" @bind-Valor="f.Endereco" Maximo="400" Opcional="true" />
+                <fieldset class="pilha g-8" data-consentimento>
+                    <legend class="rotulo">Pode receber aviso da clínica por</legend>
+                    <div class="linha g-16">
+                        <label class="marca"><input type="checkbox" checked="@f.WhatsApp" @onchange="e => f.WhatsApp = e.Value is true" />WhatsApp</label>
+                        <label class="marca"><input type="checkbox" checked="@f.Sms" @onchange="e => f.Sms = e.Value is true" />SMS</label>
+                        <label class="marca"><input type="checkbox" checked="@f.EmailOk" @onchange="e => f.EmailOk = e.Value is true" />E-mail</label>
+                    </div>
+                    @if (f.WhatsApp || f.Sms || f.EmailOk)
+                    {
+                        <CampoTexto Rotulo="Como o paciente consentiu" Id="pa-consentimento" @bind-Valor="f.Origem" Maximo="300" Erro="@_r?.Erro("Consentimento")" Dica="Por exemplo: ficha assinada na recepção." />
+                    }
+                    else if (_r?.Erro("Consentimento") is { } erroConsentimento) {<p class="campo__erro" role="alert">@erroConsentimento</p>}
+                </fieldset>
+            </section>
+            @if (MenorDeIdade(f) || !string.IsNullOrWhiteSpace(f.Responsavel) || _r?.Erro("Responsavel") is not null)
+            {
+                <section class="secao-do-form" aria-labelledby="pa-resp" data-responsavel>
+                    <h3 id="pa-resp">Responsável</h3>
+                    @if (MenorDeIdade(f)) {<p class="t-12 suave">Paciente menor de idade: o responsável é obrigatório.</p>}
+                    <div class="grade grade--2">
+                        <CampoTexto Rotulo="Nome do responsável" Id="pa-resp-nome" @bind-Valor="f.Responsavel" Maximo="200" Erro="@_r?.Erro("Responsavel")" />
+                        <CampoTexto Rotulo="Parentesco" Id="pa-resp-parentesco" @bind-Valor="f.Parentesco" Maximo="60" Opcional="true" Exemplo="Mãe, pai, tutor" />
+                    </div>
+                    <div class="grade grade--2">
+                        <CampoTexto Rotulo="Telefone do responsável" Id="pa-resp-tel" @bind-Valor="f.ResponsavelTelefone" Tipo="tel" Maximo="30" Opcional="true" Erro="@_r?.Erro("ResponsavelTelefone")" />
+                        <CampoTexto Rotulo="CPF do responsável" Id="pa-resp-cpf" @bind-Valor="f.ResponsavelCpf" Numerico="true" Maximo="14" Opcional="true" Erro="@_r?.Erro("ResponsavelCpf")" />
+                    </div>
+                </section>
+            }
+            else
+            {
+                <Botao Tipo="texto" Compacto="true" Icone="mais" OnClick="() => f.Responsavel = string.Empty" data-acao="responsavel">Informar um responsável</Botao>
+            }
+            <section class="secao-do-form" aria-labelledby="pa-obs">
+                <h3 id="pa-obs">Observação</h3>
+                <CampoTexto Rotulo="Observação administrativa" Id="pa-observacao" @bind-Valor="f.Observacao" Maximo="500" Opcional="true" Erro="@_r?.Erro("Observacao")"
+                            Dica="Por exemplo: prefere a manhã, precisa de cadeira de rodas. Nunca escreva dado clínico aqui." />
+            </section>
+        }
+    </ChildContent>
+    <Rodape><Botao OnClick="() => _form = null">Cancelar</Botao><Botao Tipo="principal" OnClick="() => SalvarAsync(false)" RotuloAoGravar="Salvando…" data-acao="salvar-paciente">@(_editando is null ? "Cadastrar" : "Salvar a ficha")</Botao></Rodape>
+</Flutuante>
+
+@* ───────────── Carteirinha ───────────── *@
+<Flutuante Aberto="_carteirinha is not null" OnFechar="() => _carteirinha = null" Id="carteirinha" Tipo="modal" Titulo="@(_carteirinha?.Id is null ? "Incluir carteirinha" : "Atualizar a carteirinha")"
+           Subtitulo="A mesma carteirinha que o faturamento usa na guia.">
+    <ChildContent>
+        @if (_carteirinha is { } c)
+        {
+            @if (_rCarteirinha is { Ok: false, Erros.Count: 0 } rc) {<Aviso Tipo="erro">@rc.Mensagem</Aviso>}
+            @if (c.Id is null)
+            {
+                <CampoSelecao Rotulo="Convênio" Id="ct-convenio" Opcoes="_convenios.Select(x => new Opcao(x.ConvenioId.ToString(), x.Nome)).ToList()" Valor="@c.Convenio" ValorChanged="v => c.Convenio = v" Erro="@_rCarteirinha?.Erro("Convenio")" />
+            }
+            <div class="grade grade--2">
+                <CampoTexto Rotulo="Número" Id="ct-numero" @bind-Valor="c.Numero" Maximo="20" Erro="@_rCarteirinha?.Erro("Numero")" data-foco />
+                <CampoData Rotulo="Validade" Id="ct-validade" Valor="c.Validade" ValorChanged="v => c.Validade = v" Opcional="true" Erro="@_rCarteirinha?.Erro("Validade")" />
+            </div>
+        }
+    </ChildContent>
+    <Rodape><Botao OnClick="() => _carteirinha = null">Cancelar</Botao><Botao Tipo="principal" OnClick="SalvarCarteirinhaAsync" RotuloAoGravar="Salvando…" data-acao="salvar-carteirinha">Salvar</Botao></Rodape>
+</Flutuante>
+
+@code {
+    [SupplyParameterFromQuery(Name = "paciente")] public Guid? PacientePedido { get; set; }
+    [SupplyParameterFromQuery(Name = "acao")] public string? Acao { get; set; }
+
+    private readonly Leitura<IReadOnlyList<PacienteNaLista>> _lista = new();
+    private string _busca = string.Empty;
+    private string _aba = "todos";
+    private Guid? _escolhido;
+    private FichaDoPaciente? _ficha;
+    private bool _fichaFalhou;
+    private FormularioDoPaciente? _form;
+    private Guid? _editando;
+    private ResultadoDaAcao? _r, _rCarteirinha;
+    private FormularioDaCarteirinha? _carteirinha;
+    private IReadOnlyList<ConvenioDaRecepcao> _convenios = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        await CarregarAsync();
+        if (PacientePedido is { } id)
+        {
+            _escolhido = id;
+            await LerFichaAsync(id);
+            if (_ficha is not null && _lista.Dado?.Any(p => p.PacienteId == id) != true)
+            {
+                _busca = _ficha.Dados.Nome;
+                await CarregarAsync();
+            }
+        }
+
+        if (Acao == "novo" && Usuario.Pode(P.CadastrarPaciente)) Novo();
+    }
+
+    private Task CarregarAsync() =>
+        _lista.CarregarAsync(ct => Servico.BuscarAsync(_busca, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Pacientes: lista não lida"));
+
+    private async Task BuscarAsync(string texto)
+    {
+        _busca = texto;
+        await CarregarAsync();
+    }
+
+    private async Task SelecionarAsync(PacienteNaLista? p)
+    {
+        _escolhido = p?.PacienteId;
+        _ficha = null;
+        if (p is not null) await LerFichaAsync(p.PacienteId);
+    }
+
+    private async Task LerFichaAsync(Guid id)
+    {
+        _fichaFalhou = false;
+        try { _ficha = await Servico.ObterAsync(id); }
+#pragma warning disable CA1031 // o painel diz que a ficha não foi lida, com "tentar de novo"
+        catch (Exception ex) { Log.LogWarning(ex, "Pacientes: ficha não lida"); _fichaFalhou = true; }
+#pragma warning restore CA1031
+    }
+
+    private RenderFragment Ficha(PacienteNaLista p) => __builder =>
+    {
+        if (_fichaFalhou)
+        {
+            <Aviso Tipo="erro">A ficha não foi lida. <button type="button" class="link" @onclick="() => LerFichaAsync(p.PacienteId)">Tentar de novo</button></Aviso>
+            return;
+        }
+
+        if (_ficha is not { } f || f.PacienteId != p.PacienteId)
+        {
+            <Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" />
+            return;
+        }
+
+        var d = f.Dados;
+        <dl class="dados" data-ficha>
+            @if (d.NomeSocial is not null) {<dt>Nome civil</dt><dd>@d.Nome</dd>}
+            <dt>Nascimento</dt><dd>@(d.DataDeNascimento is { } n ? $"{Formato.Data(n)} ({f.Idade} anos)" : "Não informado")</dd>
+            <dt>CPF</dt><dd>@(f.CpfFormatado ?? "Não informado")</dd>
+            <dt>Telefone</dt><dd>@(d.Telefone ?? "Não informado")</dd>
+            @if (d.TelefoneSecundario is not null) {<dt>Outro telefone</dt><dd>@d.TelefoneSecundario</dd>}
+            @if (d.Email is not null) {<dt>E-mail</dt><dd>@d.Email</dd>}
+            <dt>Aviso por</dt><dd>@Canais(d)</dd>
+            @if (d.ResponsavelNome is not null) {<dt>Responsável</dt><dd>@d.ResponsavelNome@(d.ResponsavelParentesco is { } pa ? $" ({pa})" : null)</dd>}
+            @if (d.ObservacaoAdministrativa is not null) {<dt>Observação</dt><dd>@d.ObservacaoAdministrativa</dd>}
+        </dl>
+        @if (f.MenorDeIdade && d.ResponsavelNome is null) {<Aviso Tipo="atencao">Menor de idade sem responsável: complete a ficha.</Aviso>}
+        <section class="pilha g-8" aria-labelledby="fi-carteirinhas" data-carteirinhas>
+            <div class="linha g-8"><h3 id="fi-carteirinhas" class="t-12 suave cresce">Carteirinhas</h3>
+                @if (Usuario.Pode(P.CadastrarPaciente)) {<Botao Tipo="texto" Compacto="true" Icone="mais" OnClick="() => AbrirCarteirinhaAsync(null)" data-acao="incluir-carteirinha">Incluir</Botao>}</div>
+            @if (f.Carteirinhas.Count == 0) {<p class="t-12 suave">Particular: nenhuma carteirinha cadastrada.</p>}
+            else
+            {
+                <ul class="lista-simples">
+                    @foreach (var c in f.Carteirinhas)
+                    {
+                        <li data-carteirinha="@c.Numero">
+                            <Celula Sub="@(c.Validade is { } v ? $"{c.Numero} · válida até {Formato.Data(v)}" : $"{c.Numero} · sem validade")">@c.Convenio</Celula>
+                            @if (!c.Ativa) {<Selo Texto="Desativada" Tipo="" />}
+                            else if (c.Vencida) {<Selo Texto="Vencida" Tipo="erro" />}
+                            @if (c.Ativa && Usuario.Pode(P.CadastrarPaciente))
+                            {
+                                <MenuDaLinha Rotulo="@($"Ações da carteirinha {c.Numero}")" Chave="@c.CarteirinhaId.ToString()"
+                                             Acoes="@([new AcaoDoMenu("Atualizar número ou validade", () => AbrirCarteirinhaAsync(c)), new AcaoDoMenu("Desativar…", () => DesativarAsync(c), SemVolta: true)])" />
+                            }
+                        </li>
+                    }
+                </ul>
+            }
+        </section>
+        @if (f.Agendamentos.Count > 0)
+        {
+            <section class="pilha g-8" aria-labelledby="fi-horarios" data-horarios-do-paciente>
+                <h3 id="fi-horarios" class="t-12 suave">Horários</h3>
+                <ul class="lista-simples">
+                    @foreach (var a in f.Agendamentos)
+                    {
+                        <li><Celula Sub="@($"{RotulosDaRecepcao.Tipo(a.Tipo)} com {a.Profissional}")"><span class="num">@Formato.Data(a.Data) · @RotulosDaRecepcao.Hora(a.Inicio)</span></Celula>
+                            <Selo Texto="@RotulosDaRecepcao.De(a.Situacao)" Tipo="@RotulosDaRecepcao.Tom(a.Situacao)" /></li>
+                    }
+                </ul>
+            </section>
+        }
+        <p class="t-12 suave">Cadastrado por @f.CadastradoPor em @Formato.Data(DateOnly.FromDateTime(Formato.NaClinica(f.CadastradoEm).DateTime)).</p>
+        <div class="detalhe__pe">
+            @if (Usuario.Pode(P.CadastrarPaciente)) {<Botao Tipo="principal" Largo="true" OnClick="() => Editar(f)" data-acao="editar">@(p.FichaIncompleta ? "Completar a ficha" : "Editar a ficha")</Botao>}
+            @if (Usuario.Pode(P.Agendar)) {<Botao Tipo="texto" Compacto="true" Icone="calendario" Href="@($"recepcao/agenda?acao=agendar&paciente={p.PacienteId}")" data-acao="agendar">Agendar</Botao>}
+        </div>
+    };
+
+    private static string ApoioDoNome(PacienteNaLista p)
+    {
+        var partes = new List<string>();
+        if (p.Nome != p.NomeCivil) partes.Add($"civil: {p.NomeCivil}");
+        partes.Add(p.DataDeNascimento is { } n ? $"nasc. {Formato.Data(n)}" : "sem data de nascimento");
+        return string.Join(" · ", partes);
+    }
+
+    private static string Canais(DadosDoPaciente d)
+    {
+        var canais = new[] { d.ConsenteWhatsApp ? "WhatsApp" : null, d.ConsenteSms ? "SMS" : null, d.ConsenteEmail ? "e-mail" : null }.Where(c => c is not null).ToList();
+        return canais.Count == 0 ? "Nenhum canal consentido" : string.Join(", ", canais);
+    }
+
+    private bool MenorDeIdade(FormularioDoPaciente f) => Paciente.MenorDeIdade(f.Nascimento, Relogio.Hoje);
+
+    private void Novo() { _editando = null; _r = null; _form = new FormularioDoPaciente { Nome = string.IsNullOrWhiteSpace(_busca) || _busca.Any(char.IsAsciiDigit) ? null : _busca.Trim() }; }
+
+    private void Editar(FichaDoPaciente f)
+    {
+        var d = f.Dados;
+        _editando = f.PacienteId;
+        _r = null;
+        _form = new FormularioDoPaciente
+        {
+            Nome = d.Nome, NomeSocial = d.NomeSocial, Nascimento = d.DataDeNascimento, Cpf = d.Cpf, Sexo = d.Sexo, Telefone = d.Telefone, TelefoneSecundario = d.TelefoneSecundario,
+            Email = d.Email, Endereco = d.Endereco, WhatsApp = d.ConsenteWhatsApp, Sms = d.ConsenteSms, EmailOk = d.ConsenteEmail, Origem = d.OrigemDoConsentimento,
+            Responsavel = d.ResponsavelNome, Parentesco = d.ResponsavelParentesco, ResponsavelTelefone = d.ResponsavelTelefone, ResponsavelCpf = d.ResponsavelCpf, Observacao = d.ObservacaoAdministrativa,
+        };
+    }
+
+    private Task CadastrarMesmoAssimAsync() => SalvarAsync(true);
+
+    private async Task SalvarAsync(bool outraPessoa)
+    {
+        if (_form is not { } f) return;
+        var dados = new DadosDoPaciente(f.Nome ?? string.Empty, f.NomeSocial, f.Nascimento, f.Cpf, f.Sexo, f.Telefone, f.TelefoneSecundario, f.Email, f.Endereco,
+            f.WhatsApp, f.Sms, f.EmailOk, f.Origem, string.IsNullOrWhiteSpace(f.Responsavel) ? null : f.Responsavel, f.Parentesco, f.ResponsavelTelefone, f.ResponsavelCpf, f.Observacao, outraPessoa);
+        _r = await Servico.SalvarAsync(_editando, dados);
+        if (!_r.Ok) return;
+        Notificacoes.Sucesso(_r.Mensagem);
+        var id = _r.Id ?? _editando;
+        _form = null;
+        if (_editando is null && dados.Nome.Length > 0) _busca = dados.Nome.Trim();
+        await CarregarAsync();
+        if (id is { } pid) { _escolhido = pid; await LerFichaAsync(pid); }
+    }
+
+    private async Task AbrirCarteirinhaAsync(CarteirinhaNaFicha? c)
+    {
+        _rCarteirinha = null;
+        _carteirinha = new FormularioDaCarteirinha { Id = c?.CarteirinhaId, Numero = c?.Numero, Validade = c?.Validade };
+        if (c is null && _convenios.Count == 0)
+        {
+            try { _convenios = await Servico.ConveniosAsync(); }
+#pragma warning disable CA1031 // sem a lista, o campo fica vazio e a recusa diz para escolher
+            catch (Exception ex) { Log.LogWarning(ex, "Pacientes: convênios não lidos"); }
+#pragma warning restore CA1031
+        }
+    }
+
+    private async Task SalvarCarteirinhaAsync()
+    {
+        if (_carteirinha is not { } c || _escolhido is not { } paciente) return;
+        _rCarteirinha = c.Id is { } id
+            ? await Servico.AlterarCarteirinhaAsync(id, c.Numero, c.Validade)
+            : await Servico.IncluirCarteirinhaAsync(paciente, c.Convenio is null ? null : Guid.Parse(c.Convenio), c.Numero, c.Validade);
+        if (!_rCarteirinha.Ok) return;
+        Notificacoes.Sucesso(_rCarteirinha.Mensagem);
+        _carteirinha = null;
+        await LerFichaAsync(paciente);
+        await CarregarAsync();
+    }
+
+    private async Task DesativarAsync(CarteirinhaNaFicha c)
+    {
+        if (!await Dialogos.ConfirmarAsync($"Desativar a carteirinha {c.Numero}?", "Ela sai da agenda e da guia nova, e continua no histórico. Para uma carteirinha nova, inclua a nova.", "Desativar", perigo: true)) return;
+        var r = await Servico.DesativarCarteirinhaAsync(c.CarteirinhaId);
+        if (r.Ok) Notificacoes.Sucesso(r.Mensagem); else Notificacoes.Erro(r.Mensagem);
+        if (_escolhido is { } id) await LerFichaAsync(id);
+        await CarregarAsync();
+    }
+
+    private sealed class FormularioDoPaciente
+    {
+        public string? Nome { get; set; }
+        public string? NomeSocial { get; set; }
+        public DateOnly? Nascimento { get; set; }
+        public string? Cpf { get; set; }
+        public SexoDoPaciente Sexo { get; set; }
+        public string? Telefone { get; set; }
+        public string? TelefoneSecundario { get; set; }
+        public string? Email { get; set; }
+        public string? Endereco { get; set; }
+        public bool WhatsApp { get; set; }
+        public bool Sms { get; set; }
+        public bool EmailOk { get; set; }
+        public string? Origem { get; set; }
+        public string? Responsavel { get; set; }
+        public string? Parentesco { get; set; }
+        public string? ResponsavelTelefone { get; set; }
+        public string? ResponsavelCpf { get; set; }
+        public string? Observacao { get; set; }
+    }
+
+    private sealed class FormularioDaCarteirinha
+    {
+        public Guid? Id { get; set; }
+        public string? Convenio { get; set; }
+        public string? Numero { get; set; }
+        public DateOnly? Validade { get; set; }
+    }
+}

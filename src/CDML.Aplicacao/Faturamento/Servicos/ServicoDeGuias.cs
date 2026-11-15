@@ -24,14 +24,9 @@ public sealed class ServicoDeGuias(IDadosDoFinanceiro dados, IUsuarioAtual usuar
         ExecutarAsync(PermissoesDoFaturamento.Lancar, async () =>
         {
             ArgumentNullException.ThrowIfNull(dados);
-            await ConferirCadastrosAsync(dados, exigirConvenioAtivo: true, ct).ConfigureAwait(false);
             for (var tentativa = 1; ; tentativa++)
             {
-                var numero = (await Dados.PrimeiroAsync(Dados.Ler<Guia>().OrderByDescending(g => g.Numero).Select(g => (long?)g.Numero), ct).ConfigureAwait(false) ?? 0) + 1;
-                var guia = Guia.Criar(numero, dados, Autor, Agora);
-                await ConferenciaCompleta.PrecificarAsync(Dados, guia, ct).ConfigureAwait(false);
-                Dados.Adicionar(guia);
-                Auditar("guia.criada", nameof(Guia), guia.Id, $"Guia {numero} criada: {guia.PacienteNome}, atendimento em {guia.DataDoAtendimento:dd/MM/yyyy}");
+                var guia = await AdicionarRascunhoAsync(Dados, dados, Autor, Agora, null, ct).ConfigureAwait(false);
                 try
                 {
                     await Dados.SalvarAsync(ct).ConfigureAwait(false);
@@ -428,9 +423,32 @@ public sealed class ServicoDeGuias(IDadosDoFinanceiro dados, IUsuarioAtual usuar
         return await ConferenciaCompleta.ConferirAsync(Dados, guia, convenio, Hoje, ct).ConfigureAwait(false);
     }
 
-    private async Task ConferirCadastrosAsync(DadosDaGuia dados, bool exigirConvenioAtivo, CancellationToken ct)
+    /// <summary>
+    /// O caso de uso de criar o rascunho, sem gravar: confere os cadastros, numera, aplica o preço vigente, acrescenta a guia e a
+    /// trilha a <paramref name="dados"/>. Quem chama grava no MESMO salvamento: o faturamento (<see cref="CriarAsync"/>) e a
+    /// recepção, que cria o rascunho quando o atendimento de convênio é marcado atendido (docs/decisoes/recepcao.md). A permissão
+    /// é de quem chama. Numeração repetida no salvar (outra guia no mesmo instante) se resolve tentando de novo.
+    /// </summary>
+    /// <param name="origem">De onde veio o rascunho, para a trilha ("pela recepção, do atendimento de 12/11 às 09:00"); nulo no faturamento.</param>
+    internal static async Task<Guia> AdicionarRascunhoAsync(IDadosDoFinanceiro dados, DadosDaGuia d, Autor autor, DateTimeOffset agora, string? origem, CancellationToken ct)
     {
-        var convenio = await ObterAsync(Dados.Ler<ConvenioDeFaturamento>().Where(c => c.Id == dados.ConvenioId), "Escolha o convênio (o faturamento dele não está configurado).", "convenio", ct).ConfigureAwait(false);
+        await ConferirCadastrosAsync(dados, d, exigirConvenioAtivo: true, ct).ConfigureAwait(false);
+        var numero = (await dados.PrimeiroAsync(dados.Ler<Guia>().OrderByDescending(g => g.Numero).Select(g => (long?)g.Numero), ct).ConfigureAwait(false) ?? 0) + 1;
+        var guia = Guia.Criar(numero, d, autor, agora);
+        await ConferenciaCompleta.PrecificarAsync(dados, guia, ct).ConfigureAwait(false);
+        dados.Adicionar(guia);
+        var resumo = $"Guia {numero} criada: {guia.PacienteNome}, atendimento em {guia.DataDoAtendimento:dd/MM/yyyy}" + (origem is null ? string.Empty : $" ({origem})");
+        dados.Adicionar(RegistroDeAuditoria.Novo("guia.criada", nameof(Guia), guia.Id, resumo, null, autor, agora));
+        return guia;
+    }
+
+    private Task ConferirCadastrosAsync(DadosDaGuia dados, bool exigirConvenioAtivo, CancellationToken ct) =>
+        ConferirCadastrosAsync(Dados, dados, exigirConvenioAtivo, ct);
+
+    private static async Task ConferirCadastrosAsync(IDadosDoFinanceiro banco, DadosDaGuia dados, bool exigirConvenioAtivo, CancellationToken ct)
+    {
+        var convenio = await banco.PrimeiroAsync(banco.Ler<ConvenioDeFaturamento>().Where(c => c.Id == dados.ConvenioId), ct).ConfigureAwait(false)
+            ?? throw new NaoEncontradoException("Escolha o convênio (o faturamento dele não está configurado).", "convenio");
         if (exigirConvenioAtivo && convenio.Situacao != SituacaoDoConvenio.Ativo)
         {
             throw new RegraVioladaException(convenio.Situacao == SituacaoDoConvenio.Pausado
@@ -438,7 +456,8 @@ public sealed class ServicoDeGuias(IDadosDoFinanceiro dados, IUsuarioAtual usuar
                 : "Este convênio está encerrado: não aceita guia nova.", "convenio");
         }
 
-        var paciente = await ObterAsync(Dados.Ler<Contraparte>().Where(c => c.Id == dados.PacienteId), "Paciente não encontrado.", "paciente", ct).ConfigureAwait(false);
+        var paciente = await banco.PrimeiroAsync(banco.Ler<Contraparte>().Where(c => c.Id == dados.PacienteId), ct).ConfigureAwait(false)
+            ?? throw new NaoEncontradoException("Paciente não encontrado.", "paciente");
         if (paciente.Tipo != TipoDeContraparte.Paciente)
         {
             throw new RegraVioladaException($"{paciente.Nome} não está cadastrado como paciente.", "paciente");

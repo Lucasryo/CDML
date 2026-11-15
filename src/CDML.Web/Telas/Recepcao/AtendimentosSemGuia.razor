@@ -1,0 +1,89 @@
+@page "/faturamento/atendimentos-sem-guia"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(F.Ver)]
+@using F = CDML.Aplicacao.Faturamento.PermissoesDoFaturamento
+@using CDML.Aplicacao.Recepcao
+@inject IAgendaNaTela Servico
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject Notificacoes Notificacoes
+@inject ILogger<AtendimentosSemGuia> Log
+@* Do atendimento ao faturamento: os atendimentos de convênio que a recepção marcou atendido e cujo rascunho de guia NÃO
+   nasceu (procedimento que falta, convênio pausado, cadastro incompleto). A frase do motivo vem do motor; "Criar a guia
+   de novo" refaz o rascunho pelo caso de uso do faturamento depois de o cadastro ser corrigido. É a porta do aviso
+   "atendimentos sem guia" do sino (só para quem vê o faturamento). *@
+
+<PageTitle>Atendimentos sem guia · CDML</PageTitle>
+<CabecalhoDaPagina Titulo="Atendimentos sem guia" Serve="Atendimentos de convênio já feitos cuja guia não foi criada sozinha: o motivo e o caminho para criar.">
+    <Acoes><Botao Tipo="texto" Href="faturamento/guias" data-acao="guias">Ver as guias</Botao></Acoes>
+</CabecalhoDaPagina>
+
+@switch (_leitura.Estado)
+{
+    case EstadoDaLeitura.Carregando when _leitura.Dado is null:
+        <p class="so-leitor" role="status">Carregando os atendimentos sem guia…</p>
+        <FaixaDeIndicadores Colunas="2" Rotulo="Números">@foreach (var r in new[] { "Sem guia", "Mais antigo" }) {<Indicador Rotulo="@r"><Esqueleto Tamanho="valor" /></Indicador>}</FaixaDeIndicadores>
+        <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+        break;
+    case EstadoDaLeitura.Falha:
+        <FalhaAoCarregar Titulo="Falha ao carregar os atendimentos sem guia" Texto="A lista não foi lida. Nenhuma guia foi criada." OnTentarDeNovo="CarregarAsync" Quando="_leitura.FalhouEm" />
+        break;
+    default:
+        var itens = _leitura.Dado!;
+        if (itens.Count == 0)
+        {
+            <EstadoVazio Titulo="Todo atendimento de convênio tem guia" Texto="Quando a recepção marca atendido, o rascunho da guia nasce sozinho. Se não puder nascer, o atendimento aparece aqui com o motivo.">
+                <Acoes><Botao Href="faturamento/guias">Ver as guias</Botao></Acoes>
+            </EstadoVazio>
+            break;
+        }
+        <FaixaDeIndicadores Colunas="2" Rotulo="Números">
+            <Indicador Rotulo="Sem guia" Indice="0" Apoio="atendimentos de convênio" data-numero="sem-guia"><span class="cor-atencao" data-conta>@itens.Count</span></Indicador>
+            <Indicador Rotulo="Mais antigo" Indice="1" Apoio="atendimento" data-numero="mais-antigo"><span class="num">@Formato.Data(itens.Min(a => a.Data))</span></Indicador>
+        </FaixaDeIndicadores>
+        <TabelaExtrato TItem="AtendimentoSemGuia" Itens="itens" Chave="a => a.AgendamentoId" Legenda="Atendimentos de convênio sem guia" RotuloDoDetalhe="Atendimento escolhido"
+                       TituloDoDetalhe="a => a.Paciente" TituloDoVazio="Nenhum atendimento escolhido" IconeDoVazio="guia" TextoDoVazio="Clique num atendimento para ver o motivo e criar a guia."
+                       Selecionado="@(_escolhido is { } e ? itens.FirstOrDefault(a => a.AgendamentoId == e) : null)" SelecionadoChanged="a => _escolhido = a?.AgendamentoId" Resolvido="_resolvido">
+            <Cabecalho><th scope="col">Atendimento</th><th scope="col" class="col-folga">Paciente</th><th scope="col">Convênio</th></Cabecalho>
+            <Linha Context="a">
+                <td class="num">@Formato.Data(a.Data) · @RotulosDaRecepcao.Hora(a.Inicio)</td>
+                <td class="col-folga"><Celula Sub="@($"{RotulosDaRecepcao.Tipo(a.Tipo)} com {a.Profissional}")"><span class="forte">@a.Paciente</span></Celula></td>
+                <td>@a.Convenio</td>
+            </Linha>
+            <Detalhe Context="a">
+                <dl class="dados">
+                    <dt>Atendimento</dt><dd>@Formato.Data(a.Data) às @RotulosDaRecepcao.Hora(a.Inicio)</dd>
+                    <dt>Profissional</dt><dd>@a.Profissional</dd>
+                    <dt>Tipo</dt><dd>@RotulosDaRecepcao.Tipo(a.Tipo)</dd>
+                    <dt>Convênio</dt><dd>@a.Convenio</dd>
+                </dl>
+                <Aviso Tipo="atencao" data-motivo>@a.Motivo</Aviso>
+                @if (_r is { Ok: false } r) {<Aviso Tipo="erro" data-recusa>@r.Mensagem</Aviso>}
+                <div class="detalhe__pe">
+                    @if (Usuario.Pode(F.Lancar)) {<Botao Tipo="principal" Largo="true" OnClick="() => CriarAsync(a)" RotuloAoGravar="Criando…" data-acao="criar-guia">Criar a guia de novo</Botao>}
+                    <Botao Tipo="texto" Compacto="true" Href="faturamento/guias" data-acao="guia-a-mao">Criar a guia à mão, em Guias</Botao>
+                </div>
+            </Detalhe>
+        </TabelaExtrato>
+        break;
+}
+
+@code {
+    private readonly Leitura<IReadOnlyList<AtendimentoSemGuia>> _leitura = new();
+    private Guid? _escolhido, _resolvido;
+    private ResultadoDaAcao? _r;
+
+    protected override Task OnInitializedAsync() => CarregarAsync();
+
+    private Task CarregarAsync() =>
+        _leitura.CarregarAsync(ct => Servico.AtendimentosSemGuiaAsync(ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Atendimentos sem guia: lista não lida"));
+
+    private async Task CriarAsync(AtendimentoSemGuia a)
+    {
+        _r = await Servico.CriarGuiaPendenteAsync(a.AgendamentoId);
+        if (!_r.Ok) return;
+        Notificacoes.Sucesso($"{_r.Mensagem} {a.Paciente}.");
+        _r = null;
+        _resolvido = a.AgendamentoId;
+        await CarregarAsync();
+    }
+}

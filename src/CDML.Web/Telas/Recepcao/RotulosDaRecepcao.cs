@@ -1,0 +1,91 @@
+using CDML.Aplicacao.Recepcao;
+using CDML.Dominio.Recepcao;
+using CDML.Web.Design;
+
+namespace CDML.Web.Telas.Recepcao;
+
+/// <summary>
+/// Como a recepção escreve cada estado: vocabulário da tela, não regra (QUAL é a situação vem do motor). Um lugar só, para o
+/// mesmo estado ter o mesmo nome e o mesmo tom na recepção do dia, na agenda, na ficha e na "Minha agenda".
+/// </summary>
+public static class RotulosDaRecepcao
+{
+    public static string De(SituacaoDoAgendamento s) => s switch
+    {
+        SituacaoDoAgendamento.Agendado => "Sem confirmação",
+        SituacaoDoAgendamento.Chegou => "Na recepção",
+        _ => Agendamento.Rotulo(s),
+    };
+
+    public static string Tom(SituacaoDoAgendamento s) => s switch
+    {
+        SituacaoDoAgendamento.Confirmado => "contorno",
+        SituacaoDoAgendamento.Chegou => "atencao",
+        SituacaoDoAgendamento.EmAtendimento => "info",
+        SituacaoDoAgendamento.Atendido => "sucesso",
+        SituacaoDoAgendamento.Faltou => "erro",
+        _ => string.Empty,
+    };
+
+    /// <summary>A chave do ponto de cor na agenda (data-situacao).</summary>
+    public static string Chave(SituacaoDoAgendamento s) => s switch
+    {
+        SituacaoDoAgendamento.Agendado => "agendado",
+        SituacaoDoAgendamento.Confirmado => "confirmado",
+        SituacaoDoAgendamento.Chegou => "chegou",
+        SituacaoDoAgendamento.EmAtendimento => "em-atendimento",
+        SituacaoDoAgendamento.Atendido => "atendido",
+        SituacaoDoAgendamento.Faltou => "faltou",
+        _ => "cancelado",
+    };
+
+    public static string Tipo(TipoDeAgendamento t) => Agendamento.Rotulo(t);
+
+    /// <summary>A linha de apoio do paciente: convênio ou particular, e o encaixe.</summary>
+    public static string Pagador(AgendamentoNaTela a) => (a.Convenio ?? "Particular") + (a.Encaixe ? " · encaixe" : string.Empty);
+
+    /// <summary>A etapa em palavras, ao lado da barra de passos (com o horário de cada marco e a espera de quem aguarda).</summary>
+    public static string Etapa(AgendamentoNaTela a, DateTimeOffset agora) => a.Situacao switch
+    {
+        SituacaoDoAgendamento.Agendado => "Agendado, sem confirmação",
+        SituacaoDoAgendamento.Confirmado => "Confirmado",
+        SituacaoDoAgendamento.Chegou when a.ChegouEm is { } c => $"Chegou às {Formato.Hora(c)} · espera {Minutos(agora - c)}",
+        SituacaoDoAgendamento.EmAtendimento when a.AtendimentoIniciadoEm is { } i => $"Em atendimento desde {Formato.Hora(i)}",
+        SituacaoDoAgendamento.Atendido when a.AtendidoEm is { } f => $"Atendido às {Formato.Hora(f)}",
+        SituacaoDoAgendamento.Faltou => "Não veio",
+        SituacaoDoAgendamento.Cancelado => "Cancelado",
+        _ => De(a.Situacao),
+    };
+
+    /// <summary>O que a recepção vê do faturamento: enviada ou pendente. Nunca valor.</summary>
+    public static string? Guia(AgendamentoNaTela a) => a.Guia switch
+    {
+        GuiaDoAtendimento.Enviada => "Guia enviada ao faturamento",
+        GuiaDoAtendimento.Pendente => "Guia pendente para o faturamento",
+        _ => null,
+    };
+
+    public static string Minutos(TimeSpan t)
+    {
+        var m = Math.Max(0, (int)t.TotalMinutes);
+        return m < 60 ? $"{m} min" : $"{m / 60} h {m % 60:D2} min";
+    }
+
+    public static string Hora(TimeOnly h) => h.ToString("HH:mm", Formato.PtBr);
+
+    public static string DiaDaSemana(DateOnly d) => d.ToString("ddd, dd/MM", Formato.PtBr).Replace(".", string.Empty, StringComparison.Ordinal);
+
+    public static IReadOnlyList<Opcao> Tipos { get; } =
+    [
+        new(nameof(TipoDeAgendamento.Consulta), "Consulta"),
+        new(nameof(TipoDeAgendamento.Retorno), "Retorno"),
+        new(nameof(TipoDeAgendamento.Exame), "Exame"),
+    ];
+
+    public static IReadOnlyList<Opcao> Sexos { get; } =
+    [
+        new(nameof(SexoDoPaciente.NaoInformado), "Não informado"),
+        new(nameof(SexoDoPaciente.Feminino), "Feminino"),
+        new(nameof(SexoDoPaciente.Masculino), "Masculino"),
+    ];
+}

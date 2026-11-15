@@ -1,0 +1,878 @@
+@page "/recepcao/agenda"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(P.Ver)]
+@using P = CDML.Aplicacao.Recepcao.PermissoesDaRecepcao
+@using System.Globalization
+@using CDML.Aplicacao.Recepcao
+@using CDML.Dominio.Recepcao
+@inject IAgendaNaTela Servico
+@inject IPacientesNaTela Pacientes
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject Notificacoes Notificacoes
+@inject ILogger<Agenda> Log
+@* A agenda (v6): título com o "?", os números do dia, as visões em abas (o dia de todos os profissionais lado a lado, a
+   semana de um profissional e o que pede ação), e a ação principal "Agendar". Um clique no horário livre agenda nele; um
+   clique no paciente abre o pop-out com as ações (confirmar, remarcar, abrir na recepção; cancelar abre a confirmação com o
+   motivo). A grade de cada profissional e os bloqueios moram aqui também (Recepcao.ConfigurarAgenda). A tela só desenha:
+   horário livre, conflito, grade, bloqueio, feriado e o aviso da carteirinha vêm do motor (RegrasDaAgenda). Sem valores. *@
+
+<PageTitle>Agenda · CDML</PageTitle>
+<CabecalhoDaPagina Titulo="Agenda" Serve="Os horários de cada profissional: marcar, encaixar, confirmar, remarcar e cancelar, e a grade e os bloqueios da agenda.">
+    <Acoes>
+        @if (Usuario.Pode(P.ConfigurarAgenda))
+        {
+            <Botao Tipo="texto" Icone="cadeado" OnClick="AbrirBloqueio" data-acao="bloquear">Bloquear horário</Botao>
+            <Botao Tipo="texto" Icone="ajustes" OnClick="() => AbrirGrade(null)" data-acao="grade">Grade dos profissionais</Botao>
+        }
+        @if (Usuario.Pode(P.Agendar)) {<Botao Tipo="principal" Icone="mais" OnClick="() => AbrirAgendar(null, null, false)" data-acao="agendar">Agendar</Botao>}
+    </Acoes>
+</CabecalhoDaPagina>
+
+<div class="agenda-barra">
+    <div class="agenda-barra__dia">
+        <Botao Tipo="icone" Compacto="true" Icone="esquerda" OnClick="() => MudarDiaAsync(-1)" RotuloAcessivel="@(_visao == "semana" ? "Semana anterior" : "Dia anterior")" data-acao="anterior" />
+        <h2 data-dia="@_dia.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)">@TituloDoPeriodo()</h2>
+        <Botao Tipo="icone" Compacto="true" Icone="direita" OnClick="() => MudarDiaAsync(1)" RotuloAcessivel="@(_visao == "semana" ? "Próxima semana" : "Próximo dia")" data-acao="proximo" />
+        @if (_dia != Relogio.Hoje) {<Botao Tipo="texto" Compacto="true" OnClick="IrParaHojeAsync" data-acao="hoje">Hoje</Botao>}
+    </div>
+    @if (_profissionais.Dado is { Count: > 0 } ps)
+    {
+        <CampoSelecao Rotulo="Profissional" Id="ag-filtro" Opcoes="@(OpcoesDeProfissional(ps, _visao != "semana"))" Valor="@(_filtro?.ToString() ?? (_visao == "semana" ? null : "todos"))"
+                      ValorChanged="FiltrarAsync" Escolha="Escolha o profissional" />
+    }
+</div>
+
+<Abas Itens="AbasDaAgenda()" Ativa="@_visao" AtivaChanged="TrocarVisaoAsync" Rotulo="Visões da agenda" />
+
+@switch (_visao)
+{
+    case "semana":
+        @Semana()
+        break;
+    case "acao":
+        @PedemAcao()
+        break;
+    default:
+        @Dia()
+        break;
+}
+
+@* ───────────── Agendar e encaixar ───────────── *@
+<Flutuante Aberto="_form is not null" OnFechar="() => _form = null" Id="agendar" Titulo="@(_form?.Encaixe == true ? "Encaixar paciente" : "Agendar")"
+           Subtitulo="@(_form?.Encaixe == true ? "Fora da grade ou por cima de outro horário, marcado como encaixe." : "Um horário livre da grade do profissional.")">
+    <ChildContent>
+        @if (_form is { } f)
+        {
+            @if (_rForm is { Ok: false, Erros.Count: 0 } r) {<Aviso Tipo="erro" data-recusa>@r.Mensagem</Aviso>}
+            <EscolhaDePaciente @bind-PacienteId="f.PacienteId" @bind-Nome="f.Paciente" Erro="@_rForm?.Erro("Paciente")" AoEscolher="PacienteEscolhidoAsync" />
+            <CampoSelecao Rotulo="Profissional" Id="ag-profissional" Opcoes="OpcoesDeProfissional(_profissionais.Dado ?? [], false)" Valor="@f.ProfissionalId?.ToString()"
+                          ValorChanged="v => TrocarProfissionalAsync(v)" Erro="@_rForm?.Erro("Profissional")" />
+            <div class="grade grade--2">
+                <CampoData Rotulo="Dia" Id="ag-data" Valor="f.Data" ValorChanged="v => TrocarDataAsync(v)" Erro="@_rForm?.Erro("Data")" />
+                @if (f.Encaixe)
+                {
+                    <CampoTexto Rotulo="Horário" Id="ag-hora" Tipo="time" Valor="@f.Hora" ValorChanged="v => f.Hora = v" Erro="@_rForm?.Erro("Inicio")" />
+                }
+                else
+                {
+                    <CampoSelecao Rotulo="Horário livre" Id="ag-hora" Opcoes="_livres.Select(h => new Opcao(RotulosDaRecepcao.Hora(h), RotulosDaRecepcao.Hora(h))).ToList()" Valor="@f.Hora"
+                                  ValorChanged="v => f.Hora = v" Erro="@_rForm?.Erro("Inicio")" Escolha="@(_livres.Count == 0 ? "Sem horário livre" : "Escolha o horário")"
+                                  Dica="@(_livres.Count == 0 && f.ProfissionalId is not null && f.Data is not null ? "Nenhum horário livre neste dia: escolha outro dia ou marque como encaixe." : null)" />
+                }
+            </div>
+            <label class="marca"><input type="checkbox" checked="@f.Encaixe" @onchange="e => TrocarEncaixe(e.Value is true)" data-encaixe />É encaixe (fora da grade ou por cima de outro horário)</label>
+            <div class="grade grade--2">
+                <CampoSelecao Rotulo="Tipo" Id="ag-tipo" Opcoes="RotulosDaRecepcao.Tipos" Valor="@f.Tipo.ToString()" ValorChanged="v => f.Tipo = Enum.Parse<TipoDeAgendamento>(v ?? nameof(TipoDeAgendamento.Consulta))" Erro="@_rForm?.Erro("Tipo")" />
+                <CampoSelecao Rotulo="Convênio" Id="ag-convenio" Opcoes="OpcoesDeConvenio()" Valor="@f.Convenio" ValorChanged="v => f.Convenio = v" Erro="@_rForm?.Erro("Convenio")"
+                              Escolha="Particular ou convênio?" Dica="@f.DicaDoConvenio" />
+            </div>
+            @if (f.Tipo == TipoDeAgendamento.Exame)
+            {
+                <CampoTexto Rotulo="Código do exame (TUSS)" Id="ag-procedimento" Valor="@f.Procedimento" ValorChanged="v => f.Procedimento = v" Numerico="true" Maximo="10" Opcional="true"
+                            Erro="@_rForm?.Erro("Procedimento")" Dica="Vai para a guia do convênio. Sem ele, o faturamento escolhe o procedimento." />
+            }
+            <CampoTexto Rotulo="Observação" Id="ag-observacao" Valor="@f.Observacao" ValorChanged="v => f.Observacao = v" Maximo="300" Opcional="true" Erro="@_rForm?.Erro("Observacao")"
+                        Dica="Administrativa (trazer exames anteriores). Nunca dado clínico." />
+        }
+    </ChildContent>
+    <Rodape><Botao OnClick="() => _form = null">Cancelar</Botao><Botao Tipo="principal" OnClick="MarcarAsync" RotuloAoGravar="Marcando…" data-acao="salvar-agendamento">@(_form?.Encaixe == true ? "Encaixar" : "Agendar")</Botao></Rodape>
+</Flutuante>
+
+@* ───────────── Remarcar ───────────── *@
+<Flutuante Aberto="_remarcar is not null" OnFechar="() => _remarcar = null" Id="remarcar" Titulo="Remarcar" Subtitulo="@(_remarcar is { } rm ? $"{rm.Agendamento.Paciente}, com {rm.Agendamento.Profissional}" : null)">
+    <ChildContent>
+        @if (_remarcar is { } rm)
+        {
+            @if (_rForm is { Ok: false, Erros.Count: 0 } r) {<Aviso Tipo="erro" data-recusa>@r.Mensagem</Aviso>}
+            <p class="t-12 suave">Hoje está em @RotulosDaRecepcao.DiaDaSemana(rm.Agendamento.Data) às @RotulosDaRecepcao.Hora(rm.Agendamento.Inicio). A confirmação, se havia, não vale para o horário novo.</p>
+            <div class="grade grade--2">
+                <CampoData Rotulo="Dia novo" Id="rm-data" Valor="rm.Data" ValorChanged="v => TrocarDataDoRemarcarAsync(v)" Erro="@_rForm?.Erro("Data")" />
+                @if (rm.Encaixe)
+                {
+                    <CampoTexto Rotulo="Horário novo" Id="rm-hora" Tipo="time" Valor="@rm.Hora" ValorChanged="v => rm.Hora = v" Erro="@_rForm?.Erro("Inicio")" />
+                }
+                else
+                {
+                    <CampoSelecao Rotulo="Horário livre" Id="rm-hora" Opcoes="_livres.Select(h => new Opcao(RotulosDaRecepcao.Hora(h), RotulosDaRecepcao.Hora(h))).ToList()" Valor="@rm.Hora"
+                                  ValorChanged="v => rm.Hora = v" Erro="@_rForm?.Erro("Inicio")" Escolha="@(_livres.Count == 0 ? "Sem horário livre" : "Escolha o horário")" />
+                }
+            </div>
+            <label class="marca"><input type="checkbox" checked="@rm.Encaixe" @onchange="e => rm.Encaixe = e.Value is true" />É encaixe</label>
+        }
+    </ChildContent>
+    <Rodape><Botao OnClick="() => _remarcar = null">Voltar</Botao><Botao Tipo="principal" OnClick="RemarcarAsync" RotuloAoGravar="Remarcando…" data-acao="salvar-remarcacao">Remarcar</Botao></Rodape>
+</Flutuante>
+
+@* ───────────── Cancelar (ação sem volta: sempre na confirmação, com o motivo) ───────────── *@
+<Flutuante Aberto="_cancelando is not null" OnFechar="() => _cancelando = null" Id="cancelar" Tipo="modal modal--dialogo" Titulo="Cancelar o horário?"
+           Subtitulo="O registro fica, com o motivo, quem cancelou e quando. O horário volta a ficar livre.">
+    <ChildContent>
+        @if (_rCancelar is { Ok: false, Erros.Count: 0 } rc) {<Aviso Tipo="erro">@rc.Mensagem</Aviso>}
+        <CampoTexto Rotulo="Motivo" Id="ag-motivo" Valor="@_motivo" ValorChanged="v => _motivo = v" Maximo="300" Erro="@_rCancelar?.Erro("Motivo")" Dica="Por exemplo: o paciente pediu, o profissional não atende." data-foco />
+    </ChildContent>
+    <Rodape><Botao OnClick="() => _cancelando = null">Voltar</Botao><Botao Tipo="perigo" OnClick="CancelarAsync" RotuloAoGravar="Cancelando…" data-acao="confirmar-cancelamento">Cancelar o horário</Botao></Rodape>
+</Flutuante>
+
+@* ───────────── Grade do profissional ───────────── *@
+<Flutuante Aberto="_grade is not null" OnFechar="() => _grade = null" Id="grade" Tipo="lateral lateral--larga" Titulo="Grade do profissional"
+           Subtitulo="Dias, horários e duração da consulta. Mudar a grade não mexe no que já foi marcado.">
+    <ChildContent>
+        @if (_grade is { } g)
+        {
+            @if (_rGrade is { Ok: false, Erros.Count: 0 } r) {<Aviso Tipo="erro" data-recusa>@r.Mensagem</Aviso>}
+            <CampoSelecao Rotulo="Profissional" Id="gr-profissional" Opcoes="OpcoesDeProfissional(_profissionais.Dado ?? [], false)" Valor="@g.ProfissionalId?.ToString()"
+                          ValorChanged="v => CarregarGrade(v is null ? null : Guid.Parse(v))" />
+            @if (g.ProfissionalId is not null)
+            {
+                <div class="grade grade--2">
+                    <CampoTexto Rotulo="Duração da consulta (minutos)" Id="gr-duracao" Valor="@g.Duracao" ValorChanged="v => g.Duracao = v" Numerico="true" Maximo="3" Erro="@_rGrade?.Erro("Duracao")" />
+                    <CampoTexto Rotulo="Código da consulta (TUSS)" Id="gr-procedimento" Valor="@g.Procedimento" ValorChanged="v => g.Procedimento = v" Numerico="true" Maximo="10" Opcional="true"
+                                Erro="@_rGrade?.Erro("Procedimento")" Dica="Vai no rascunho da guia de consulta e retorno." />
+                </div>
+                <fieldset class="secao-do-form" data-turnos>
+                    <legend class="so-leitor">Dias de atendimento</legend>
+                    <h3>Dias de atendimento</h3>
+                    @if (_rGrade?.Erro("Turnos") is { } erroTurnos) {<Aviso Tipo="erro">@erroTurnos</Aviso>}
+                    <div class="grade-semanal">
+                        <div class="grade-semanal__dia grade-semanal__cab" aria-hidden="true"><span>Dia</span><span>Início</span><span>Fim</span><span>Pausa de</span><span>Pausa até</span></div>
+                        @foreach (var t in g.Turnos)
+                        {
+                            <div class="grade-semanal__dia" data-dia-da-grade="@t.Dia">
+                                <label class="marca"><input type="checkbox" checked="@t.Atende" @onchange="e => t.Atende = e.Value is true" />@TurnoDaAgenda.NomeDoDia(t.Dia)</label>
+                                <CampoTexto Rotulo="@($"{TurnoDaAgenda.NomeDoDia(t.Dia)}: início")" Id="@($"gr-ini-{t.Dia}")" Tipo="time" Valor="@t.Inicio" ValorChanged="v => t.Inicio = v" Classe="campo--sem-rotulo" disabled="@(!t.Atende)" />
+                                <CampoTexto Rotulo="@($"{TurnoDaAgenda.NomeDoDia(t.Dia)}: fim")" Id="@($"gr-fim-{t.Dia}")" Tipo="time" Valor="@t.Fim" ValorChanged="v => t.Fim = v" Classe="campo--sem-rotulo" disabled="@(!t.Atende)" />
+                                <CampoTexto Rotulo="@($"{TurnoDaAgenda.NomeDoDia(t.Dia)}: começo da pausa")" Id="@($"gr-pde-{t.Dia}")" Tipo="time" Valor="@t.PausaDe" ValorChanged="v => t.PausaDe = v" Opcional="true" Classe="campo--sem-rotulo" disabled="@(!t.Atende)" />
+                                <CampoTexto Rotulo="@($"{TurnoDaAgenda.NomeDoDia(t.Dia)}: fim da pausa")" Id="@($"gr-pate-{t.Dia}")" Tipo="time" Valor="@t.PausaAte" ValorChanged="v => t.PausaAte = v" Opcional="true" Classe="campo--sem-rotulo" disabled="@(!t.Atende)" />
+                            </div>
+                        }
+                    </div>
+                </fieldset>
+                <CampoSelecao Rotulo="Usuário do sistema" Id="gr-usuario" Opcoes="OpcoesDeUsuario(g.ProfissionalId.Value)" Valor="@(g.UsuarioId?.ToString() ?? "nenhum")"
+                              ValorChanged="@(v => g.UsuarioId = v is null or "nenhum" ? null : Guid.Parse(v))" Erro="@_rGrade?.Erro("Usuario")" Opcional="true"
+                              Dica="Quem entra com este usuário vê a própria agenda em Minha agenda." />
+            }
+        }
+    </ChildContent>
+    <Rodape><Botao OnClick="() => _grade = null">Cancelar</Botao><Botao Tipo="principal" OnClick="SalvarGradeAsync" Desabilitado="@(_grade?.ProfissionalId is null)" RotuloAoGravar="Salvando…" data-acao="salvar-grade">Salvar a grade</Botao></Rodape>
+</Flutuante>
+
+@* ───────────── Bloqueios ───────────── *@
+<Flutuante Aberto="_bloqueio is not null" OnFechar="() => _bloqueio = null" Id="bloqueio" Titulo="Bloquear horário"
+           Subtitulo="Férias, congresso, manutenção. Feriado já vem do calendário da clínica. Quem já estava marcado continua: remarque.">
+    <ChildContent>
+        @if (_bloqueio is { } b)
+        {
+            @if (_rBloqueio is { Ok: false, Erros.Count: 0 } r) {<Aviso Tipo="erro" data-recusa>@r.Mensagem</Aviso>}
+            <CampoSelecao Rotulo="De quem" Id="bl-alcance" Opcoes="OpcoesDeAlcance()" Valor="@b.Alcance" ValorChanged="@(v => b.Alcance = v ?? "clinica")" Erro="@_rBloqueio?.Erro("Profissional")" />
+            <div class="grade grade--2">
+                <CampoData Rotulo="Primeiro dia" Id="bl-de" Valor="b.De" ValorChanged="v => b.De = v" Erro="@_rBloqueio?.Erro("De")" />
+                <CampoData Rotulo="Último dia" Id="bl-ate" Valor="b.Ate" ValorChanged="v => b.Ate = v" Erro="@_rBloqueio?.Erro("Ate")" Opcional="true" Dica="Vazio: só o primeiro dia." />
+            </div>
+            <div class="grade grade--2">
+                <CampoTexto Rotulo="Das" Id="bl-hde" Tipo="time" Valor="@b.HoraDe" ValorChanged="v => b.HoraDe = v" Opcional="true" Dica="Vazio: o dia inteiro." />
+                <CampoTexto Rotulo="Até" Id="bl-hate" Tipo="time" Valor="@b.HoraAte" ValorChanged="v => b.HoraAte = v" Opcional="true" Erro="@_rBloqueio?.Erro("HoraAte")" />
+            </div>
+            <CampoTexto Rotulo="Motivo" Id="bl-motivo" Valor="@b.Motivo" ValorChanged="v => b.Motivo = v" Maximo="200" Erro="@_rBloqueio?.Erro("Motivo")" />
+            <section class="secao-do-form" aria-labelledby="bl-proximos" data-bloqueios>
+                <h3 id="bl-proximos">Próximos bloqueios e feriados</h3>
+                @if (_bloqueios is null) {<Esqueleto Tamanho="longo" />}
+                else if (_bloqueios.Count == 0) {<p class="t-12 suave">Nenhum bloqueio nem feriado nos próximos 60 dias.</p>}
+                else
+                {
+                    <ul class="lista-simples">
+                        @foreach (var x in _bloqueios)
+                        {
+                            <li data-bloqueio="@x.BloqueioId">
+                                <Celula Sub="@($"{x.Alcance} · {Periodo(x)}")">@x.Motivo</Celula>
+                                @if (x.Feriado) {<Selo Texto="Feriado" Tipo="contorno" />}
+                                else if (x.BloqueioId is { } id) {<Botao Tipo="texto" Compacto="true" OnClick="() => RemoverBloqueioAsync(id)" data-acao="remover-bloqueio">Remover</Botao>}
+                            </li>
+                        }
+                    </ul>
+                }
+            </section>
+        }
+    </ChildContent>
+    <Rodape><Botao OnClick="() => _bloqueio = null">Fechar</Botao><Botao Tipo="principal" OnClick="BloquearAsync" RotuloAoGravar="Bloqueando…" data-acao="salvar-bloqueio">Bloquear</Botao></Rodape>
+</Flutuante>
+
+@code {
+    [SupplyParameterFromQuery(Name = "acao")] public string? Acao { get; set; }
+    [SupplyParameterFromQuery(Name = "dia")] public string? DiaPedido { get; set; }
+    [SupplyParameterFromQuery(Name = "ag")] public Guid? AgendamentoPedido { get; set; }
+    [SupplyParameterFromQuery(Name = "paciente")] public Guid? PacientePedido { get; set; }
+    [SupplyParameterFromQuery(Name = "visao")] public string? VisaoPedida { get; set; }
+
+    private readonly Leitura<IReadOnlyList<ProfissionalNaAgenda>> _profissionais = new();
+    private readonly Leitura<DiaDaAgenda> _leituraDoDia = new();
+    private readonly Leitura<SemanaDaAgenda?> _leituraDaSemana = new();
+    private readonly Leitura<IReadOnlyList<AgendamentoNaTela>> _leituraDoQuePedeAcao = new();
+    private IReadOnlyList<ConvenioDaRecepcao> _convenios = [];
+    private IReadOnlyList<UsuarioParaLigar> _usuarios = [];
+    private IReadOnlyList<TimeOnly> _livres = [];
+    private IReadOnlyList<BloqueioNaAgenda>? _bloqueios;
+    private string _visao = "dia";
+    private DateOnly _dia;
+    private Guid? _filtro;
+    private Guid? _aberto, _escolhidoNaLista;
+    private FormularioDoAgendamento? _form;
+    private FormularioDoRemarcar? _remarcar;
+    private FormularioDaGrade? _grade;
+    private FormularioDoBloqueio? _bloqueio;
+    private AgendamentoNaTela? _cancelando;
+    private string? _motivo;
+    private ResultadoDaAcao? _rForm, _rCancelar, _rGrade, _rBloqueio;
+    private Guid? _resolvido;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _dia = DateOnly.TryParseExact(DiaPedido, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : Relogio.Hoje;
+        if (VisaoPedida is "semana" or "acao") _visao = VisaoPedida;
+        await _profissionais.CarregarAsync(ct => Servico.ProfissionaisAsync(ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Agenda: profissionais não lidos"));
+        try { _convenios = await Pacientes.ConveniosAsync(); }
+#pragma warning disable CA1031 // sem a lista de convênios, o campo fica só com "Particular" e a frase diz para tentar de novo
+        catch (Exception ex) { Log.LogWarning(ex, "Agenda: convênios não lidos"); }
+#pragma warning restore CA1031
+        if (_visao == "semana") _filtro = _profissionais.Dado?.FirstOrDefault()?.ProfissionalId;
+        await RecarregarAsync();
+        switch (Acao)
+        {
+            case "agendar" when Usuario.Pode(P.Agendar): await AbrirAgendar(null, null, false); break;
+            case "encaixe" when Usuario.Pode(P.Agendar): await AbrirAgendar(null, null, true); break;
+            case "remarcar" when AgendamentoPedido is { } id && Usuario.Pode(P.Agendar):
+                if (_leituraDoDia.Dado?.Profissionais.SelectMany(c => c.Horarios).SelectMany(h => h.Agendamentos).FirstOrDefault(a => a.AgendamentoId == id) is { } a) await AbrirRemarcarAsync(a);
+                break;
+        }
+    }
+
+    private Task CarregarAsync() => _visao switch
+    {
+        "semana" => _filtro is { } p
+            ? _leituraDaSemana.CarregarAsync(ct => Servico.SemanaAsync(p, InicioDaSemana(_dia), ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Agenda: semana não lida"))
+            : Task.CompletedTask,
+        "acao" => _leituraDoQuePedeAcao.CarregarAsync(ct => Servico.PedemAcaoAsync(ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Agenda: o que pede ação não foi lido")),
+        _ => _leituraDoDia.CarregarAsync(ct => Servico.DiaAsync(_dia, _filtro, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Agenda: dia não lido")),
+    };
+
+    private static DateOnly InicioDaSemana(DateOnly d) => d.AddDays(-(((int)d.DayOfWeek + 6) % 7));
+
+    private string TituloDoPeriodo() => _visao == "semana"
+        ? $"{RotulosDaRecepcao.DiaDaSemana(InicioDaSemana(_dia))} a {RotulosDaRecepcao.DiaDaSemana(InicioDaSemana(_dia).AddDays(6))}"
+        : Formato.DiaPorExtenso(_dia).TrimEnd('.');
+
+    private List<Aba> AbasDaAgenda() =>
+    [
+        new("dia", "Dia"),
+        new("semana", "Semana"),
+        new("acao", "Pedem ação", _leituraDoQuePedeAcao.Dado?.Count),
+    ];
+
+    private async Task TrocarVisaoAsync(string visao)
+    {
+        _visao = visao;
+        _aberto = null;
+        if (visao == "semana" && _filtro is null) _filtro = _profissionais.Dado?.FirstOrDefault()?.ProfissionalId;
+        await CarregarAsync();
+    }
+
+    private async Task MudarDiaAsync(int passo)
+    {
+        _dia = _dia.AddDays(_visao == "semana" ? passo * 7 : passo);
+        _aberto = null;
+        await CarregarAsync();
+    }
+
+    private async Task IrParaHojeAsync() { _dia = Relogio.Hoje; _aberto = null; await CarregarAsync(); }
+
+    private async Task FiltrarAsync(string? valor)
+    {
+        _filtro = valor is null or "todos" ? null : Guid.Parse(valor);
+        _aberto = null;
+        await CarregarAsync();
+    }
+
+    // ───────────── O dia ─────────────
+
+    private RenderFragment Dia() => __builder =>
+    {
+        switch (_leituraDoDia.Estado)
+        {
+            case EstadoDaLeitura.Carregando when _leituraDoDia.Dado is null:
+                <p class="so-leitor" role="status">Carregando a agenda do dia…</p>
+                <FaixaDeIndicadores Rotulo="Números do dia">@foreach (var r in new[] { "Agendados", "Horários livres", "Sem confirmação", "Encaixes" }) {<Indicador Rotulo="@r"><Esqueleto Tamanho="valor" /></Indicador>}</FaixaDeIndicadores>
+                <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+                break;
+            case EstadoDaLeitura.Falha:
+                <FalhaAoCarregar Titulo="Falha ao carregar a agenda" Texto="A agenda do dia não foi lida. Nenhum horário foi alterado." OnTentarDeNovo="CarregarAsync" Quando="_leituraDoDia.FalhouEm" />
+                break;
+            default:
+                var dia = _leituraDoDia.Dado!;
+                if (dia.Profissionais.Count == 0)
+                {
+                    <EstadoVazio Titulo="Nenhum profissional ativo" Texto="A agenda mostra os profissionais da clínica. Cadastre-os em Profissionais da clínica e defina a grade de cada um.">
+                        <Acoes><Botao Href="configuracao/profissionais">Profissionais da clínica</Botao></Acoes>
+                    </EstadoVazio>
+                    break;
+                }
+                var todos = dia.Profissionais.SelectMany(c => c.Horarios).SelectMany(h => h.Agendamentos).ToList();
+                <FaixaDeIndicadores Rotulo="Números do dia">
+                    <Indicador Rotulo="Agendados" Indice="0" Apoio="@Formato.Quantos(todos.Count(a => a.Situacao == SituacaoDoAgendamento.Atendido), "já atendido", "já atendidos")" data-numero="agendados"><span data-conta>@todos.Count</span></Indicador>
+                    <Indicador Rotulo="Horários livres" Indice="1" Apoio="@(dia.Feriado is { } fer ? $"feriado: {fer}" : "na grade, a partir de agora")" data-numero="livres"><span data-conta>@dia.Profissionais.Sum(c => c.Livres)</span></Indicador>
+                    <Indicador Rotulo="Sem confirmação" Indice="2" Apoio="ainda não confirmaram a presença" data-numero="sem-confirmacao">
+                        <span class="@(todos.Any(a => a.Situacao == SituacaoDoAgendamento.Agendado) ? "cor-atencao" : null)" data-conta>@todos.Count(a => a.Situacao == SituacaoDoAgendamento.Agendado)</span></Indicador>
+                    <Indicador Rotulo="Encaixes" Indice="3" Apoio="fora da grade ou por cima" data-numero="encaixes"><span data-conta>@todos.Count(a => a.Encaixe)</span></Indicador>
+                </FaixaDeIndicadores>
+                @if (dia.Feriado is { } feriado) {<Aviso Tipo="info" data-feriado>Feriado: @feriado. A clínica não atende; os horários que já estavam marcados aparecem abaixo.</Aviso>}
+                <div class="agenda-rolagem">
+                    <div class="agenda-dia" style="--colunas: @dia.Profissionais.Count" data-agenda-do-dia>
+                        @foreach (var col in dia.Profissionais)
+                        {
+                            <section class="agenda-col" aria-label="@($"Agenda de {col.Nome}")" data-coluna="@col.ProfissionalId">
+                                <header class="agenda-col__cab">
+                                    <span class="agenda-col__nome">@col.Nome</span>
+                                    <span class="agenda-col__apoio">@ApoioDaColuna(col)</span>
+                                </header>
+                                @if (!col.TemGrade && col.Horarios.Count == 0)
+                                {
+                                    <p class="agenda-col__vazio">Sem grade de atendimento.@if (Usuario.Pode(P.ConfigurarAgenda)) {<span> </span><button type="button" class="link" @onclick="() => AbrirGrade(col.ProfissionalId)" data-acao="definir-grade">Definir a grade</button>}</p>
+                                }
+                                else if (col.Horarios.Count == 0)
+                                {
+                                    <p class="agenda-col__vazio">@(col.Bloqueio ?? "Não atende neste dia.")</p>
+                                }
+                                else
+                                {
+                                    @foreach (var h in col.Horarios)
+                                    {
+                                        <div class="@(h.Bloqueio is not null && h.Agendamentos.Count == 0 ? "horario horario--bloqueado" : "horario")" data-horario="@RotulosDaRecepcao.Hora(h.Inicio)">
+                                            <span class="horario__hora">@RotulosDaRecepcao.Hora(h.Inicio)</span>
+                                            <div class="horario__itens">
+                                                @foreach (var a in h.Agendamentos) {@Marcacao(a)}
+                                                @if (h.Livre && Usuario.Pode(P.Agendar))
+                                                {
+                                                    <button type="button" class="horario__livre" @onclick="() => AbrirAgendar(col.ProfissionalId, h.Inicio, false)" aria-label="@($"Agendar com {col.Nome} às {RotulosDaRecepcao.Hora(h.Inicio)}")" data-livre>Livre</button>
+                                                }
+                                                else if (h.Agendamentos.Count == 0 && h.Bloqueio is { } motivo)
+                                                {
+                                                    <span class="horario__bloqueio">@motivo</span>
+                                                }
+                                                else if (h.Agendamentos.Count == 0)
+                                                {
+                                                    <span class="horario__bloqueio">Passou</span>
+                                                }
+                                            </div>
+                                        </div>
+                                    }
+                                }
+                            </section>
+                        }
+                    </div>
+                </div>
+                <p class="legenda-da-agenda" aria-hidden="true">
+                    @foreach (var s in new[] { SituacaoDoAgendamento.Agendado, SituacaoDoAgendamento.Confirmado, SituacaoDoAgendamento.Chegou, SituacaoDoAgendamento.EmAtendimento, SituacaoDoAgendamento.Atendido, SituacaoDoAgendamento.Faltou })
+                    {
+                        <span data-situacao="@RotulosDaRecepcao.Chave(s)"><i class="ponto-situacao"></i>@RotulosDaRecepcao.De(s)</span>
+                    }
+                </p>
+                break;
+        }
+    };
+
+    private static string ApoioDaColuna(ColunaDoProfissional c) =>
+        c.Bloqueio ?? (!c.TemGrade ? c.Especialidade ?? "Sem grade" : !c.AtendeNoDia ? "Não atende neste dia" : $"{c.Especialidade ?? "Atende"} · {Formato.Quantos(c.Livres, "livre", "livres")}");
+
+    /// <summary>O paciente no horário: um gatilho que abre o pop-out com as ações (um por vez; Esc e clique fora fecham).</summary>
+    private RenderFragment Marcacao(AgendamentoNaTela a) => __builder =>
+    {
+        var chave = a.AgendamentoId.ToString();
+        <DetalheNoLugar Classe="marcacao-lugar" ClasseDoGatilho="marcacao" Aberto="_aberto == a.AgendamentoId" AoAlternar="() => Alternar(a.AgendamentoId)" Chave="@chave"
+                        Rotulo="@($"{a.Paciente}, {RotulosDaRecepcao.Hora(a.Inicio)}")" RotuloDoGatilho="@($"{a.Paciente}, {RotulosDaRecepcao.Hora(a.Inicio)}, {RotulosDaRecepcao.De(a.Situacao)}: ver as ações")"
+                        data-situacao="@RotulosDaRecepcao.Chave(a.Situacao)" data-agendamento="@a.AgendamentoId">
+            <Gatilho><i class="ponto-situacao" data-situacao="@RotulosDaRecepcao.Chave(a.Situacao)" aria-hidden="true"></i><span class="marcacao__nome">@a.Paciente</span>
+                <span class="marcacao__apoio">@RotulosDaRecepcao.Tipo(a.Tipo) · @RotulosDaRecepcao.Pagador(a)</span></Gatilho>
+            <ChildContent>
+                <div class="pilha g-8 marcacao-popout">
+                    <span class="pilha g-4"><strong>@a.Paciente</strong><span class="t-12 suave">@RotulosDaRecepcao.DiaDaSemana(a.Data), @RotulosDaRecepcao.Hora(a.Inicio)–@RotulosDaRecepcao.Hora(a.Fim) com @a.Profissional</span></span>
+                    <span class="linha g-8"><Selo Texto="@RotulosDaRecepcao.De(a.Situacao)" Tipo="@RotulosDaRecepcao.Tom(a.Situacao)" /><span class="t-12 suave">@RotulosDaRecepcao.Tipo(a.Tipo) · @RotulosDaRecepcao.Pagador(a)</span></span>
+                    @if (a.Telefone is { } tel) {<span class="t-12">Telefone @tel</span>}
+                    @if (a.AvisoDeCarteirinha is { } aviso && a.Aberto) {<Aviso Tipo="atencao">@aviso</Aviso>}
+                    @if (RotulosDaRecepcao.Guia(a) is { } guia) {<span class="t-12 suave" data-guia>@guia</span>}
+                    @if (a.MotivoDoCancelamento is { } m) {<span class="t-12 suave">Cancelado por @a.CanceladoPor: @m</span>}
+                    <div class="marcacao-popout__acoes">
+                        @if (a.Situacao == SituacaoDoAgendamento.Agendado && Usuario.Pode(P.Agendar)) {<Botao Tipo="secundario" Compacto="true" OnClick="() => ConfirmarAsync(a)" data-acao="confirmar">Confirmar presença</Botao>}
+                        @if (a.Aberto && Usuario.Pode(P.Agendar)) {<Botao Tipo="texto" Compacto="true" OnClick="() => AbrirRemarcarAsync(a)" data-acao="remarcar">Remarcar</Botao>}
+                        @if (a.Data == Relogio.Hoje) {<Botao Tipo="texto" Compacto="true" Href="@($"recepcao?ag={a.AgendamentoId}")" data-acao="na-recepcao">Abrir na recepção</Botao>}
+                        <Botao Tipo="texto" Compacto="true" Href="@($"recepcao/pacientes?paciente={a.PacienteId}")" data-acao="ficha">Ficha</Botao>
+                        @if (a.Aberto && Usuario.Pode(P.Agendar)) {<Botao Tipo="perigo-texto" Compacto="true" OnClick="() => AbrirCancelar(a)" data-acao="cancelar">Cancelar…</Botao>}
+                    </div>
+                </div>
+            </ChildContent>
+        </DetalheNoLugar>
+    };
+
+    private void Alternar(Guid id) => _aberto = _aberto == id ? null : id;
+
+    // ───────────── A semana ─────────────
+
+    private RenderFragment Semana() => __builder =>
+    {
+        if (_filtro is null)
+        {
+            <EstadoVazio Titulo="Escolha o profissional" Texto="A semana mostra a agenda de um profissional por vez." />
+            return;
+        }
+
+        switch (_leituraDaSemana.Estado)
+        {
+            case EstadoDaLeitura.Carregando when _leituraDaSemana.Dado is null:
+                <p class="so-leitor" role="status">Carregando a semana…</p>
+                <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+                break;
+            case EstadoDaLeitura.Falha:
+                <FalhaAoCarregar Titulo="Falha ao carregar a semana" Texto="A semana não foi lida. Nenhum horário foi alterado." OnTentarDeNovo="CarregarAsync" Quando="_leituraDaSemana.FalhouEm" />
+                break;
+            default:
+                if (_leituraDaSemana.Dado is not { } semana)
+                {
+                    <EstadoVazio Titulo="Profissional não encontrado" Texto="Ele pode ter sido desativado. Escolha outro profissional." />
+                    break;
+                }
+                var todos = semana.Dias.SelectMany(d => d.Agendamentos).ToList();
+                <FaixaDeIndicadores Rotulo="Números da semana">
+                    <Indicador Rotulo="Agendados" Indice="0" Apoio="@semana.Profissional" data-numero="agendados-semana"><span data-conta>@todos.Count</span></Indicador>
+                    <Indicador Rotulo="Horários livres" Indice="1" Apoio="na grade, a partir de agora" data-numero="livres-semana"><span data-conta>@semana.Dias.Sum(d => d.Livres)</span></Indicador>
+                    <Indicador Rotulo="Sem confirmação" Indice="2" Apoio="ainda não confirmaram" data-numero="sem-confirmacao-semana"><span data-conta>@todos.Count(a => a.Situacao == SituacaoDoAgendamento.Agendado)</span></Indicador>
+                    <Indicador Rotulo="Dias bloqueados" Indice="3" Apoio="férias, feriado, congresso" data-numero="bloqueados"><span data-conta>@semana.Dias.Count(d => d.Bloqueio is not null)</span></Indicador>
+                </FaixaDeIndicadores>
+                <div class="agenda-rolagem">
+                    <div class="agenda-semana" data-agenda-da-semana>
+                        @foreach (var d in semana.Dias)
+                        {
+                            <section class="dia-da-semana" aria-label="@RotulosDaRecepcao.DiaDaSemana(d.Data)" data-hoje="@(d.Data == Relogio.Hoje ? "" : null)">
+                                <header class="dia-da-semana__cab">
+                                    <span class="forte">@RotulosDaRecepcao.DiaDaSemana(d.Data)</span>
+                                    <span class="t-12 suave">@(d.Bloqueio ?? (d.Atende ? Formato.Quantos(d.Livres, "livre", "livres") : "Não atende"))</span>
+                                </header>
+                                <div class="dia-da-semana__lista">
+                                    @foreach (var a in d.Agendamentos) {@Marcacao(a)}
+                                    @if (d.Livres > 0 && Usuario.Pode(P.Agendar))
+                                    {
+                                        <button type="button" class="horario__livre" @onclick="() => AbrirAgendarNoDia(semana.ProfissionalId, d.Data)" data-livre>Agendar neste dia</button>
+                                    }
+                                </div>
+                            </section>
+                        }
+                    </div>
+                </div>
+                break;
+        }
+    };
+
+    // ───────────── O que pede ação ─────────────
+
+    private RenderFragment PedemAcao() => __builder =>
+    {
+        switch (_leituraDoQuePedeAcao.Estado)
+        {
+            case EstadoDaLeitura.Carregando when _leituraDoQuePedeAcao.Dado is null:
+                <p class="so-leitor" role="status">Carregando o que pede ação…</p>
+                <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+                break;
+            case EstadoDaLeitura.Falha:
+                <FalhaAoCarregar Titulo="Falha ao carregar o que pede ação" Texto="A lista não foi lida. Nenhum horário foi alterado." OnTentarDeNovo="CarregarAsync" Quando="_leituraDoQuePedeAcao.FalhouEm" />
+                break;
+            default:
+                var itens = _leituraDoQuePedeAcao.Dado!;
+                if (itens.Count == 0)
+                {
+                    <EstadoVazio Titulo="Nada pede ação agora" Texto="Aqui entram os horários do próximo dia útil ainda sem confirmação e os de convênio com a carteirinha vencida ou sem carteirinha." />
+                    break;
+                }
+                <TabelaExtrato TItem="AgendamentoNaTela" Itens="itens" Chave="a => a.AgendamentoId" Legenda="Horários que pedem ação da recepção" RotuloDoDetalhe="Horário escolhido"
+                               TituloDoDetalhe="a => a.Paciente" TituloDoVazio="Nenhum horário escolhido" IconeDoVazio="calendario" TextoDoVazio="Clique num horário para confirmar a presença ou abrir a ficha."
+                               Selecionado="@(_escolhidoNaLista is { } e ? itens.FirstOrDefault(a => a.AgendamentoId == e) : null)" SelecionadoChanged="a => _escolhidoNaLista = a?.AgendamentoId" Resolvido="_resolvido">
+                    <Cabecalho><th scope="col">Quando</th><th scope="col" class="col-folga">Paciente</th><th scope="col">Profissional</th><th scope="col">O que falta</th></Cabecalho>
+                    <Linha Context="a">
+                        <td class="num">@RotulosDaRecepcao.DiaDaSemana(a.Data) · @RotulosDaRecepcao.Hora(a.Inicio)</td>
+                        <td class="col-folga"><Celula Sub="@(a.Telefone ?? "sem telefone")"><span class="forte">@a.Paciente</span></Celula></td>
+                        <td>@a.Profissional</td>
+                        <td>@if (a.AvisoDeCarteirinha is not null) {<Selo Texto="Carteirinha" Tipo="atencao" />} @if (a.Situacao == SituacaoDoAgendamento.Agendado) {<Selo Texto="Confirmar" Tipo="" />}</td>
+                    </Linha>
+                    <Detalhe Context="a">
+                        <dl class="dados">
+                            <dt>Quando</dt><dd>@RotulosDaRecepcao.DiaDaSemana(a.Data) às @RotulosDaRecepcao.Hora(a.Inicio)</dd>
+                            <dt>Telefone</dt><dd>@(a.Telefone ?? "Não cadastrado")</dd>
+                            <dt>Convênio</dt><dd>@(a.Convenio ?? "Particular")</dd>
+                        </dl>
+                        @if (a.AvisoDeCarteirinha is { } aviso) {<Aviso Tipo="atencao">@aviso</Aviso>}
+                        <div class="detalhe__pe">
+                            @if (a.Situacao == SituacaoDoAgendamento.Agendado && Usuario.Pode(P.Agendar))
+                            {
+                                <Botao Tipo="principal" Largo="true" OnClick="() => ConfirmarAsync(a)" data-acao="confirmar">Confirmar presença</Botao>
+                                <Botao Tipo="texto" Compacto="true" Href="@($"recepcao/pacientes?paciente={a.PacienteId}")">Abrir a ficha</Botao>
+                            }
+                            else
+                            {
+                                <Botao Tipo="principal" Largo="true" Href="@($"recepcao/pacientes?paciente={a.PacienteId}")" data-acao="ficha">Atualizar a carteirinha na ficha</Botao>
+                            }
+                        </div>
+                    </Detalhe>
+                </TabelaExtrato>
+                break;
+        }
+    };
+
+    // ───────────── Ações ─────────────
+
+    private async Task AgirAsync(Func<Task<ResultadoDaAcao>> acao, Guid? sai = null)
+    {
+        var r = await acao();
+        if (r.Ok) Notificacoes.Sucesso(r.Mensagem); else Notificacoes.Erro(r.Mensagem);
+        _aberto = null;
+        if (r.Ok && sai is not null) _resolvido = sai;
+        await RecarregarAsync();
+    }
+
+    private async Task RecarregarAsync()
+    {
+        await CarregarAsync();
+        if (_visao != "acao") await _leituraDoQuePedeAcao.CarregarAsync(ct => Servico.PedemAcaoAsync(ct), null, () => Relogio.Agora);
+    }
+
+    private Task ConfirmarAsync(AgendamentoNaTela a) => AgirAsync(() => Servico.ConfirmarAsync(a.AgendamentoId), a.AgendamentoId);
+
+    private void AbrirCancelar(AgendamentoNaTela a) { _aberto = null; _cancelando = a; _motivo = null; _rCancelar = null; }
+
+    private async Task CancelarAsync()
+    {
+        if (_cancelando is not { } a) return;
+        _rCancelar = await Servico.CancelarAsync(a.AgendamentoId, _motivo);
+        if (!_rCancelar.Ok) return;
+        Notificacoes.Sucesso($"{_rCancelar.Mensagem} {a.Paciente}.");
+        _cancelando = null;
+        await RecarregarAsync();
+    }
+
+    private async Task AbrirAgendar(Guid? profissional, TimeOnly? hora, bool encaixe)
+    {
+        _aberto = null;
+        _rForm = null;
+        _form = new FormularioDoAgendamento
+        {
+            ProfissionalId = profissional ?? _filtro, Data = _dia < Relogio.Hoje ? Relogio.Hoje : _dia, Hora = hora is { } h ? RotulosDaRecepcao.Hora(h) : null, Encaixe = encaixe,
+        };
+        if (encaixe) _form.Hora = RotulosDaRecepcao.Hora(TimeOnly.FromDateTime(Formato.NaClinica(Relogio.Agora).DateTime.AddMinutes(5)));
+        if (PacientePedido is { } p && Acao is "agendar" or "encaixe")
+        {
+            _form.PacienteId = p;
+            await PacienteEscolhidoAsync(p);
+        }
+        await LerLivresAsync(_form.ProfissionalId, _form.Data);
+    }
+
+    private Task AbrirAgendarNoDia(Guid profissional, DateOnly dia)
+    {
+        _dia = dia;
+        return AbrirAgendar(profissional, null, false);
+    }
+
+    /// <summary>O sistema preenche o que sabe: o convênio da única carteirinha ativa do paciente. Mais de uma, ou nenhuma: fica em branco.</summary>
+    private async Task PacienteEscolhidoAsync(Guid pacienteId)
+    {
+        if (_form is not { } f) return;
+        _rForm = null;
+        try
+        {
+            var ficha = await Pacientes.ObterAsync(pacienteId);
+            if (ficha is null) return;
+            f.Paciente = ficha.Dados.NomeSocial ?? ficha.Dados.Nome;
+            var ativas = ficha.Carteirinhas.Where(c => c.Ativa).Select(c => c.ConvenioId).Distinct().ToList();
+            (f.Convenio, f.DicaDoConvenio) = ativas.Count == 1
+                ? (ativas[0].ToString(), "Do cadastro: a carteirinha ativa do paciente.")
+                : ativas.Count == 0 ? (null, "Sem carteirinha no cadastro: escolha particular ou o convênio.") : (null, "O paciente tem carteirinha em mais de um convênio: escolha.");
+        }
+#pragma warning disable CA1031 // sem a ficha, o convênio fica em branco: a recepção escolhe
+        catch (Exception ex) { Log.LogWarning(ex, "Agenda: ficha do paciente não lida"); }
+#pragma warning restore CA1031
+    }
+
+    private async Task TrocarProfissionalAsync(string? valor)
+    {
+        if (_form is not { } f) return;
+        _rForm = null;
+        f.ProfissionalId = valor is null ? null : Guid.Parse(valor);
+        f.Hora = f.Encaixe ? f.Hora : null;
+        await LerLivresAsync(f.ProfissionalId, f.Data);
+    }
+
+    private async Task TrocarDataAsync(DateOnly? data)
+    {
+        if (_form is not { } f) return;
+        _rForm = null;
+        f.Data = data;
+        f.Hora = f.Encaixe ? f.Hora : null;
+        await LerLivresAsync(f.ProfissionalId, f.Data);
+    }
+
+    private void TrocarEncaixe(bool encaixe)
+    {
+        if (_form is not { } f) return;
+        f.Encaixe = encaixe;
+        if (!encaixe && f.Hora is not null && !_livres.Any(h => RotulosDaRecepcao.Hora(h) == f.Hora)) f.Hora = null;
+    }
+
+    private async Task LerLivresAsync(Guid? profissional, DateOnly? data)
+    {
+        _livres = [];
+        if (profissional is not { } p || data is not { } d) return;
+        try { _livres = await Servico.HorariosLivresAsync(p, d); }
+#pragma warning disable CA1031 // sem a lista, o campo diz que não há horário livre; o encaixe continua possível
+        catch (Exception ex) { Log.LogWarning(ex, "Agenda: horários livres não lidos"); }
+#pragma warning restore CA1031
+    }
+
+    private async Task MarcarAsync()
+    {
+        if (_form is not { } f) return;
+        var faltando = new Dictionary<string, string>();
+        if (f.PacienteId is null) faltando["Paciente"] = "Escolha o paciente (busque pelo nome, CPF ou telefone).";
+        if (f.ProfissionalId is null) faltando["Profissional"] = "Escolha o profissional.";
+        if (f.Data is null) faltando["Data"] = "Escolha o dia.";
+        if (!TimeOnly.TryParseExact(f.Hora, "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var hora)) faltando["Inicio"] = f.Encaixe ? "Informe o horário do encaixe." : "Escolha um horário livre (ou marque como encaixe).";
+        if (f.Convenio is null) faltando["Convenio"] = "Escolha particular ou o convênio.";
+        if (faltando.Count > 0) { _rForm = ResultadoDaAcao.Recusado($"Nada foi gravado. Corrija {(faltando.Count == 1 ? "o campo marcado" : $"os {faltando.Count} campos marcados")}.", faltando); return; }
+
+        var convenio = f.Convenio == "particular" ? (Guid?)null : Guid.Parse(f.Convenio!);
+        _rForm = await Servico.MarcarAsync(new DadosDoAgendamento(f.PacienteId!.Value, f.ProfissionalId!.Value, f.Data!.Value, hora, f.Tipo, convenio, f.Encaixe,
+            CodigoDoProcedimento: f.Tipo == TipoDeAgendamento.Exame ? f.Procedimento : null, Observacao: f.Observacao));
+        if (!_rForm.Ok) return;
+        Notificacoes.Sucesso($"{_rForm.Mensagem} {f.Paciente}.");
+        _form = null;
+        if (_visao == "dia" && f.Data != _dia) _dia = f.Data!.Value;
+        await RecarregarAsync();
+    }
+
+    private async Task AbrirRemarcarAsync(AgendamentoNaTela a)
+    {
+        _aberto = null;
+        _rForm = null;
+        _remarcar = new FormularioDoRemarcar(a) { Data = a.Data < Relogio.Hoje ? Relogio.Hoje : a.Data, Encaixe = a.Encaixe };
+        await LerLivresAsync(a.ProfissionalId, _remarcar.Data);
+    }
+
+    private async Task TrocarDataDoRemarcarAsync(DateOnly? data)
+    {
+        if (_remarcar is not { } rm) return;
+        rm.Data = data;
+        rm.Hora = rm.Encaixe ? rm.Hora : null;
+        await LerLivresAsync(rm.Agendamento.ProfissionalId, data);
+    }
+
+    private async Task RemarcarAsync()
+    {
+        if (_remarcar is not { } rm) return;
+        TimeOnly? hora = TimeOnly.TryParseExact(rm.Hora, "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var h) ? h : null;
+        _rForm = await Servico.RemarcarAsync(rm.Agendamento.AgendamentoId, rm.Data, hora, rm.Encaixe);
+        if (!_rForm.Ok) return;
+        Notificacoes.Sucesso($"{_rForm.Mensagem} {rm.Agendamento.Paciente}.");
+        _remarcar = null;
+        await RecarregarAsync();
+    }
+
+    // ───────────── Grade e bloqueio ─────────────
+
+    private void AbrirGrade(Guid? profissional)
+    {
+        _rGrade = null;
+        _grade = new FormularioDaGrade();
+        _ = CarregarUsuariosAsync();
+        CarregarGrade(profissional ?? _filtro ?? _profissionais.Dado?.FirstOrDefault()?.ProfissionalId);
+    }
+
+    private async Task CarregarUsuariosAsync()
+    {
+        try { _usuarios = await Servico.UsuariosAsync(); await InvokeAsync(StateHasChanged); }
+#pragma warning disable CA1031 // sem a lista, o campo de usuário mostra só "nenhum"
+        catch (Exception ex) { Log.LogWarning(ex, "Agenda: usuários não lidos"); }
+#pragma warning restore CA1031
+    }
+
+    /// <summary>A grade que já existe vem no formulário; a de quem ainda não tem começa de segunda a sexta, 8h às 18h, almoço ao meio-dia.</summary>
+    private void CarregarGrade(Guid? profissional)
+    {
+        if (_grade is not { } g) return;
+        g.ProfissionalId = profissional;
+        var p = _profissionais.Dado?.FirstOrDefault(x => x.ProfissionalId == profissional);
+        if (p is null) return;
+        g.Duracao = p.DuracaoEmMinutos.ToString(CultureInfo.InvariantCulture);
+        g.Procedimento = p.ProcedimentoDaConsulta;
+        g.UsuarioId = p.UsuarioId;
+        g.Turnos = [.. new[] { DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Thursday, DayOfWeek.Friday, DayOfWeek.Saturday, DayOfWeek.Sunday }.Select(d =>
+        {
+            var t = p.Turnos.FirstOrDefault(x => x.Dia == d);
+            return t is not null
+                ? new TurnoNoForm(d) { Atende = true, Inicio = RotulosDaRecepcao.Hora(t.Inicio), Fim = RotulosDaRecepcao.Hora(t.Fim), PausaDe = t.PausaDe is { } pd ? RotulosDaRecepcao.Hora(pd) : null, PausaAte = t.PausaAte is { } pa ? RotulosDaRecepcao.Hora(pa) : null }
+                : new TurnoNoForm(d) { Atende = !p.Configurada && d is not (DayOfWeek.Saturday or DayOfWeek.Sunday), Inicio = "08:00", Fim = "18:00", PausaDe = "12:00", PausaAte = "13:00" };
+        })];
+    }
+
+    private async Task SalvarGradeAsync()
+    {
+        if (_grade is not { ProfissionalId: { } profissional } g) return;
+        static TimeOnly? Ler(string? v) => TimeOnly.TryParseExact(v, "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var h) ? h : null;
+        var turnos = new List<TurnoInformado>();
+        foreach (var t in g.Turnos.Where(t => t.Atende))
+        {
+            if (Ler(t.Inicio) is not { } ini || Ler(t.Fim) is not { } fim)
+            {
+                _rGrade = ResultadoDaAcao.Recusado("Nada foi gravado. Corrija o campo marcado.", new Dictionary<string, string> { ["Turnos"] = $"{TurnoDaAgenda.NomeDoDia(t.Dia)}: informe o início e o fim." });
+                return;
+            }
+
+            turnos.Add(new TurnoInformado(t.Dia, ini, fim, Ler(t.PausaDe), Ler(t.PausaAte)));
+        }
+
+        if (!int.TryParse(g.Duracao, NumberStyles.None, CultureInfo.InvariantCulture, out var duracao))
+        {
+            _rGrade = ResultadoDaAcao.Recusado("Nada foi gravado. Corrija o campo marcado.", new Dictionary<string, string> { ["Duracao"] = "Informe a duração em minutos (por exemplo, 30)." });
+            return;
+        }
+
+        _rGrade = await Servico.DefinirGradeAsync(new DadosDaGrade(profissional, duracao, turnos, g.Procedimento, g.UsuarioId));
+        if (!_rGrade.Ok) return;
+        Notificacoes.Sucesso(_rGrade.Mensagem);
+        _grade = null;
+        await _profissionais.CarregarAsync(ct => Servico.ProfissionaisAsync(ct), null, () => Relogio.Agora);
+        await RecarregarAsync();
+    }
+
+    private void AbrirBloqueio()
+    {
+        _rBloqueio = null;
+        _bloqueio = new FormularioDoBloqueio { Alcance = _filtro?.ToString() ?? "clinica", De = _dia };
+        _bloqueios = null;
+        _ = CarregarBloqueiosAsync();
+    }
+
+    private async Task CarregarBloqueiosAsync()
+    {
+        try { _bloqueios = await Servico.BloqueiosAsync(Relogio.Hoje, Relogio.Hoje.AddDays(60)); }
+#pragma warning disable CA1031 // a lista é apoio do formulário: sem ela, o formulário continua
+        catch (Exception ex) { Log.LogWarning(ex, "Agenda: bloqueios não lidos"); _bloqueios = []; }
+#pragma warning restore CA1031
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task BloquearAsync()
+    {
+        if (_bloqueio is not { } b) return;
+        static TimeOnly? Ler(string? v) => TimeOnly.TryParseExact(v, "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var h) ? h : null;
+        _rBloqueio = await Servico.BloquearAsync(new DadosDoBloqueio(b.Alcance is null or "clinica" ? null : Guid.Parse(b.Alcance), b.De, b.Ate, Ler(b.HoraDe), Ler(b.HoraAte), b.Motivo));
+        if (!_rBloqueio.Ok) return;
+        Notificacoes.Sucesso(_rBloqueio.Mensagem);
+        _bloqueio = null;
+        await RecarregarAsync();
+    }
+
+    private async Task RemoverBloqueioAsync(Guid id)
+    {
+        var r = await Servico.RemoverBloqueioAsync(id);
+        if (r.Ok) Notificacoes.Sucesso(r.Mensagem); else Notificacoes.Erro(r.Mensagem);
+        await CarregarBloqueiosAsync();
+        await RecarregarAsync();
+    }
+
+    private static string Periodo(BloqueioNaAgenda b)
+    {
+        var dias = b.De == b.Ate ? Formato.Data(b.De) : $"{Formato.Data(b.De)} a {Formato.Data(b.Ate)}";
+        return b.HoraDe is { } hd && b.HoraAte is { } ha ? $"{dias}, {RotulosDaRecepcao.Hora(hd)}–{RotulosDaRecepcao.Hora(ha)}" : dias;
+    }
+
+    // ───────────── Opções ─────────────
+
+    private static List<Opcao> OpcoesDeProfissional(IReadOnlyList<ProfissionalNaAgenda> ps, bool comTodos) =>
+        [.. comTodos ? [new Opcao("todos", "Todos os profissionais")] : Array.Empty<Opcao>(), .. ps.Select(p => new Opcao(p.ProfissionalId.ToString(), p.Nome))];
+
+    private List<Opcao> OpcoesDeConvenio() => [new("particular", "Particular"), .. _convenios.Select(c => new Opcao(c.ConvenioId.ToString(), c.Nome))];
+
+    private List<Opcao> OpcoesDeAlcance() => [new("clinica", "A clínica toda"), .. (_profissionais.Dado ?? []).Select(p => new Opcao(p.ProfissionalId.ToString(), p.Nome))];
+
+    private List<Opcao> OpcoesDeUsuario(Guid profissional) =>
+    [
+        new("nenhum", "Nenhum"),
+        .. _usuarios.Where(u => u.Profissional is null || _profissionais.Dado?.FirstOrDefault(p => p.ProfissionalId == profissional)?.UsuarioId == u.UsuarioId)
+            .Select(u => new Opcao(u.UsuarioId.ToString(), u.Nome)),
+    ];
+
+    private sealed class FormularioDoAgendamento
+    {
+        public Guid? PacienteId { get; set; }
+        public string? Paciente { get; set; }
+        public Guid? ProfissionalId { get; set; }
+        public DateOnly? Data { get; set; }
+        public string? Hora { get; set; }
+        public bool Encaixe { get; set; }
+        public TipoDeAgendamento Tipo { get; set; } = TipoDeAgendamento.Consulta;
+        public string? Convenio { get; set; }
+        public string? DicaDoConvenio { get; set; }
+        public string? Procedimento { get; set; }
+        public string? Observacao { get; set; }
+    }
+
+    private sealed class FormularioDoRemarcar(AgendamentoNaTela agendamento)
+    {
+        public AgendamentoNaTela Agendamento { get; } = agendamento;
+        public DateOnly? Data { get; set; }
+        public string? Hora { get; set; }
+        public bool Encaixe { get; set; }
+    }
+
+    private sealed class FormularioDaGrade
+    {
+        public Guid? ProfissionalId { get; set; }
+        public string? Duracao { get; set; } = "30";
+        public string? Procedimento { get; set; }
+        public Guid? UsuarioId { get; set; }
+        public List<TurnoNoForm> Turnos { get; set; } = [];
+    }
+
+    private sealed class TurnoNoForm(DayOfWeek dia)
+    {
+        public DayOfWeek Dia { get; } = dia;
+        public bool Atende { get; set; }
+        public string? Inicio { get; set; }
+        public string? Fim { get; set; }
+        public string? PausaDe { get; set; }
+        public string? PausaAte { get; set; }
+    }
+
+    private sealed class FormularioDoBloqueio
+    {
+        public string? Alcance { get; set; }
+        public DateOnly? De { get; set; }
+        public DateOnly? Ate { get; set; }
+        public string? HoraDe { get; set; }
+        public string? HoraAte { get; set; }
+        public string? Motivo { get; set; }
+    }
+}

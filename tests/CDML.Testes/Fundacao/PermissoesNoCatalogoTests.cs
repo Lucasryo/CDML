@@ -2,6 +2,7 @@ using System.Reflection;
 using CDML.Aplicacao.Acesso;
 using CDML.Aplicacao.Cobranca;
 using CDML.Aplicacao.Financeiro;
+using CDML.Aplicacao.Recepcao;
 using CDML.Dominio.Acesso;
 using FluentAssertions;
 
@@ -21,6 +22,7 @@ public class PermissoesNoCatalogoTests
         [typeof(PermissoesDoFinanceiro)],
         [typeof(PermissoesDaCobranca)],
         [typeof(PermissoesDoAcesso)],
+        [typeof(PermissoesDaRecepcao)],
     ];
 
     [Theory]
@@ -43,5 +45,17 @@ public class PermissoesNoCatalogoTests
             .And.NotContain([PermissoesDoFinanceiro.Estornar, PermissoesDoFinanceiro.ReabrirMes]);
         PermissoesDoFinanceiro.SugestaoPorPerfil["Faturamento"].Should().Contain(PermissoesDoFinanceiro.Receber)
             .And.NotContain(PermissoesDoFinanceiro.Pagar);
+    }
+
+    [Fact]
+    public void Recepcao_nasce_com_o_balcao_o_profissional_so_com_a_propria_agenda_e_o_gerente_com_tudo()
+    {
+        var porCodigo = typeof(PermissoesDaRecepcao).GetFields(BindingFlags.Public | BindingFlags.Static)
+            .ToDictionary(f => (string)f.GetRawConstantValue()!, f => f.GetCustomAttribute<PermissaoAttribute>()!.PerfisDePartida);
+        porCodigo.Where(p => p.Value.HasFlag(PerfilDePartida.Recepcao)).Select(p => p.Key).Should().BeEquivalentTo(
+            [PermissoesDaRecepcao.Ver, PermissoesDaRecepcao.CadastrarPaciente, PermissoesDaRecepcao.Agendar, PermissoesDaRecepcao.RegistrarChegada, PermissoesDaRecepcao.ConfigurarAgenda]);
+        porCodigo.Where(p => p.Value.HasFlag(PerfilDePartida.Profissional)).Select(p => p.Key).Should().Equal(PermissoesDaRecepcao.VerPropriaAgenda);
+        porCodigo.Values.Should().OnlyContain(p => p.HasFlag(PerfilDePartida.Gerente));
+        porCodigo.Values.Should().NotContain(p => p.HasFlag(PerfilDePartida.Financeiro) || p.HasFlag(PerfilDePartida.Faturamento));
     }
 }
