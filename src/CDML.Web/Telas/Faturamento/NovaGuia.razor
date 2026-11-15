@@ -12,7 +12,9 @@
    um com carteirinha; nunca um palpite) e a consulta já vem com o código da tabela; o que ele não sabe fica em branco e
    marcado (contorno tracejado). O rascunho nasce, numerado, quando há paciente, convênio e procedimento; a cada mudança, a
    conferência ao lado é a do motor (ConferirAsync), e cada pendência resolve no lugar. Uma ação principal no pé: "Salvar
-   rascunho" enquanto há pendência, "Marcar pronta" quando não há. Também abre um rascunho que já existe (Resolver). *@
+   rascunho" enquanto há pendência, "Marcar pronta" quando não há. Também abre um rascunho que já existe (Resolver).
+   F1: os dois botões do pé giram enquanto gravam e viram o resultado ("Rascunho salvo", "Pronta") por um instante antes de
+   o formulário fechar; duplo clique não grava duas vezes. *@
 
 <Flutuante Aberto="true" OnFechar="FecharAsync" Id="ng" Tipo="modal modal--largo modal--nova-guia" Titulo="@(GuiaId is null ? "Nova guia" : "Guia")"
            EscFecha="@(_resolvendo is null && !_escolhendoData)" data-nova-guia>
@@ -162,8 +164,10 @@
         {
             var podePronta = _conferencia is { PodeFicarPronta: true };
             <Botao Tipo="texto" OnClick="CancelarAsync" data-acao="cancelar">Cancelar</Botao>
-            <Botao Tipo="@(podePronta ? "secundario" : "principal")" OnClick="SalvarRascunhoAsync" Desabilitado="@(_guiaId is null || _salvando)" data-acao="salvar-rascunho">Salvar rascunho</Botao>
-            @if (podePronta) {<Botao Tipo="principal" OnClick="MarcarProntaAsync" Desabilitado="@_salvando" data-acao="salvar-pronta">Marcar pronta</Botao>}
+            <Botao Tipo="@(podePronta ? "secundario" : "principal")" OnClick="SalvarRascunhoAsync" Desabilitado="@(_guiaId is null || (_salvando && _feitoNoPe is null))" RotuloAoGravar="Salvando…"
+                   Feito="@(_feitoNoPe == "rascunho" ? "Rascunho salvo" : null)" data-acao="salvar-rascunho">Salvar rascunho</Botao>
+            @if (podePronta) {<Botao Tipo="principal" OnClick="MarcarProntaAsync" Desabilitado="@(_salvando && _feitoNoPe is null)" RotuloAoGravar="Marcando…"
+                                     Feito="@(_feitoNoPe == "pronta" ? "Pronta para baixar" : null)" data-acao="salvar-pronta">Marcar pronta</Botao>}
         }
     </Rodape>
 </Flutuante>
@@ -214,6 +218,7 @@
     /// <summary>O profissional completado à mão pelo campo "Profissional que executou" (fora da lista da conferência).</summary>
     private const string ChaveDaFrase = "frase-profissional";
     private bool _salvando, _cancelando, _escolhendoData;
+    private string? _feitoNoPe;   // F1: "rascunho" ou "pronta" depois de o servidor confirmar, até o formulário fechar
     private string? _falha, _motivo, _erroDoMotivo;
     /// <summary>A última recusa do motor ao gravar: o erro de cada campo aparece junto dele; o que não é de um campo, no alto.</summary>
     private ResultadoDaAcao? _resultado;
@@ -543,17 +548,36 @@
 
     private async Task SalvarRascunhoAsync()
     {
+        if (_feitoNoPe is not null) return;
         await SalvarAsync();
-        if (_falha is null && _numero is { } n) await OnSalvou.InvokeAsync($"Rascunho Nº {n} salvo");
+        if (_falha is null && _numero is { } n)
+        {
+            await MostrarFeitoAsync("rascunho");
+            await OnSalvou.InvokeAsync($"Rascunho Nº {n} salvo");
+        }
     }
 
     private async Task MarcarProntaAsync()
     {
+        if (_feitoNoPe is not null) return;
         await SalvarAsync();
         if (_falha is not null || _guiaId is not { } id) return;
         var r = await Servico.MarcarProntaAsync(id);
         if (!r.Ok) { _falha = r.Mensagem; await ConferirAsync(); return; }
+        await MostrarFeitoAsync("pronta");
         await OnSalvou.InvokeAsync($"Guia Nº {_numero} pronta para baixar");
+    }
+
+    /// <summary>F1: o resultado fica um instante no botão do pé antes de o formulário fechar. O botão "feito" não aceita
+    /// clique: o formulário fecha sem gravar de novo. Zero com "reduzir movimento"; sem JS, nada espera.</summary>
+    private async Task MostrarFeitoAsync(string qual)
+    {
+        _feitoNoPe = qual;
+        StateHasChanged();
+        try { await JS.InvokeVoidAsync("cdmlAnima.listas.esperar", "--mov-320"); }
+        catch (JSException ex) { Log.LogDebug(ex, "Nova guia: movimento indisponível"); }
+        catch (JSDisconnectedException) { }
+        catch (InvalidOperationException) { }
     }
 
     private async Task CancelarAsync()

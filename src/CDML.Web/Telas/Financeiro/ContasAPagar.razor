@@ -365,13 +365,17 @@
     private IReadOnlyList<AcaoDoMenu> AcoesDa(ContaAPagar c)
     {
         var acoes = new List<AcaoDoMenu>();
-        if (c.Situacao == SituacaoDaConta.AguardandoAprovacao && Usuario.Pode(P.Aprovar)) acoes.Add(new("Aprovar pagamento", () => AprovarAsync(c), Chave: "aprovar"));
-        if (PodePagar(c)) acoes.Add(new("Registrar pagamento", () => AbrirPagar(c), Chave: "pagar"));
-        acoes.Add(new("Ver o detalhe", () => { Selecionar(c); return Task.CompletedTask; }, Chave: "detalhe"));
-        acoes.Add(new($"Ver as contas de {c.Credor}", () => BuscarAsync(c.Credor), Chave: "credor"));
-        if (c.Situacao == SituacaoDaConta.AguardandoAprovacao && Usuario.Pode(P.Aprovar)) acoes.Add(new("Recusar o pagamento…", () => { AbrirRecusa(c); return Task.CompletedTask; }, SemVolta: true, Chave: "recusar"));
+        if (c.Situacao == SituacaoDaConta.AguardandoAprovacao && Usuario.Pode(P.Aprovar)) acoes.Add(new("Aprovar pagamento", NaTela(() => AprovarAsync(c)), Chave: "aprovar"));
+        if (PodePagar(c)) acoes.Add(new("Registrar pagamento", NaTela(() => AbrirPagar(c)), Chave: "pagar"));
+        acoes.Add(new("Ver o detalhe", NaTela(() => { Selecionar(c); return Task.CompletedTask; }), Chave: "detalhe"));
+        acoes.Add(new($"Ver as contas de {c.Credor}", NaTela(() => BuscarAsync(c.Credor)), Chave: "credor"));
+        if (c.Situacao == SituacaoDaConta.AguardandoAprovacao && Usuario.Pode(P.Aprovar)) acoes.Add(new("Recusar o pagamento…", NaTela(() => { AbrirRecusa(c); return Task.CompletedTask; }), SemVolta: true, Chave: "recusar"));
         return acoes;
     }
+
+    /// <summary>A ação roda no clique do menu (outro componente): sem isto, a tela não se redesenha e a janela que a ação
+    /// abre não aparece. A tela se redesenha ao fim dela.</summary>
+    private Func<Task> NaTela(Func<Task> acao) => async () => { await acao(); StateHasChanged(); };
 
     // ───── O5 · a dica do selo: a data e o que acontece, com as frases que a tela já usa ─────
     private string DicaDoPrazo(ContaAPagar c) => c.Situacao switch

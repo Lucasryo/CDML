@@ -41,6 +41,10 @@ public sealed class IndicadoresDaPrevia(BancoDaPrevia b, BancoDasGuiasDaPrevia g
         return metas.DoPeriodo(tipo, relogio.Hoje);
     }
 
+    /// <summary>A mesma regra do motor (RegraDoAvisoDeMeta), sobre as metas da prévia; só para quem pode definir.</summary>
+    public Task<IReadOnlyList<MetaQueFalta>> MetasQueFaltamAsync(CancellationToken ct = default) =>
+        Task.FromResult(usuario.Pode(PermissoesDaAnalise.DefinirMeta) ? metas.QueFaltam() : (IReadOnlyList<MetaQueFalta>)[]);
+
     public async Task<ResultadoDaAcao> DefinirMetaAsync(TipoDeMeta tipo, decimal? valor, string? motivo, CancellationToken ct = default)
     {
         await Task.Delay(120, ct);
@@ -109,7 +113,7 @@ public sealed class IndicadoresDaPrevia(BancoDaPrevia b, BancoDasGuiasDaPrevia g
                 meta = new ReceitaSobreAMeta(m, realizado, m.Valor is { } v ? CalculoDaMeta.Calcular(v, realizado, m.Inicio, m.Fim, relogio.Hoje, calendario ?? SoDiasDeSemana.Instancia) : null);
             }
 
-            contraAMeta = FatiasDaMeta.Montar(periodo, relogio.Hoje, porDia, metas.Valores());
+            contraAMeta = FatiasDaMeta.Montar(periodo, relogio.Hoje, porDia, metas.Valores(), calendario ?? SoDiasDeSemana.Instancia);
         }
 
         return new IndicadoresNaTela(i, entradas, particular, convenios, glosaAntes, meta, contraAMeta, usuario.Pode(PermissoesDaAnalise.DefinirMeta));

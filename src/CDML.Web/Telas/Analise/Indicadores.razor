@@ -9,6 +9,7 @@
 @inject Notificacoes Notificacoes
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject ILogger<Indicadores> Log
+@inject IJSRuntime JS
 @* Indicadores (Análise), no esqueleto da v6, só de leitura: o que entrou no período contra o período anterior até o mesmo
    ponto, a glosa e o prazo real de pagamento dos convênios (guias com retorno registrado no período) e o particular em atraso
    hoje (a mesma leitura da Régua de cobrança). Cada bloco aparece só para quem tem a permissão dele; sem guia com retorno, o
@@ -19,7 +20,10 @@
    aviso do Início (indicadores?definir=mensal|semanal). "Atualizar os prazos", Exportar, a aba Profissionais e as frases de
    diagnóstico do protótipo não têm lastro no motor: não estão aqui. A tela só desenha: intervalo, percentuais, ritmo e
    médias vêm prontos (IntervaloDaAnalise, IndicadoresDeConvenios, CalculoDaMeta, FatiasDaMeta). Sem ação principal: a tela
-   é de leitura, com portas para onde se age; no formulário da meta, a principal é "Salvar meta". *@
+   é de leitura, com portas para onde se age; no formulário da meta, a principal é "Salvar meta".
+   Movimento (catálogo): D4, a barra da meta enche ao aparecer e o traço de "hoje" mostra onde a receita deveria estar
+   (ProgressoDaMeta.EsperadoAteHoje, dias úteis passados sobre os do período; na aba, só a semana ou o mês corrente); F1 no
+   "Salvar meta"; D2, o percentual do cartão gira junto com o salvamento (AcaoNoTotal). *@
 
 <PageTitle>Indicadores · CDML</PageTitle>
 <header class="painel-cab">
@@ -52,9 +56,15 @@
         <FaixaDeIndicadores Rotulo="Números dos indicadores" Colunas="@((d.Entradas is null ? 0 : 2) + (cv is null ? 0 : 2))">
             @if (d.Meta is { } rm)
             {
-                <Indicador Rotulo="Receita sobre a meta" Indice="@(i++)" Chave="meta" RotuloDoDetalhe="@($"Receita e meta {NoPeriodo(d.Intervalo)}")" Aberto="@(_aberto == "meta")" AoAlternar='() => Alternar("meta")'
-                           Apoio="@ApoioDaMeta(rm)">
-                    <ChildContent>@if (rm.Progresso is { } pr) {<span data-meta-percentual><span data-conta>@pr.Percentual</span><span class="t-16 suave"> %</span></span>} else {<span class="suave" data-sem-meta>Sem meta</span>}</ChildContent>
+                <Indicador Rotulo="Receita sobre a meta" Indice="@(i++)" Chave="meta" RotuloDoDetalhe="@($"Receita e meta {NoPeriodo(d.Intervalo)}")" Aberto="@(_aberto == "meta")" AoAlternar='() => Alternar("meta")'>
+                    <ChildContent>@if (rm.Progresso is { } pr) {<span data-meta-percentual><span data-conta><Contagem Quantidade="pr.Percentual" Acao="_acaoMeta" /></span><span class="t-16 suave"> %</span></span>} else {<span class="suave" data-sem-meta>Sem meta</span>}</ChildContent>
+                    <ApoioRico>
+                        @if (rm.Progresso is { } pb)
+                        {
+                            <span class="indicador__barra" data-meta-barra><Medidor Percentual="@Math.Min(100, pb.Percentual)" Marca="pb.EsperadoAteHoje" Tipo="@(pb.Alcancada ? "entrada" : "")" Rotulo="@RotuloDaBarra(pb.Percentual, pb.EsperadoAteHoje)" /></span>
+                        }
+                        <span>@ApoioDaMeta(rm)</span>
+                    </ApoioRico>
                     <Detalhe>
                         <p class="popout__titulo">@($"Entrou {NoPeriodo(d.Intervalo)}") <span class="popout__total" data-meta-realizado>@Formato.Dinheiro(rm.Realizado)</span></p>
                         @if (d.Entradas?.Variacao is { } v) {<span data-entrou-variacao><Variacao Texto="@($"{Percentual(v, true)} contra {Formato.Dinheiro(d.Entradas.EntrouNoAnterior)} {NoAnterior(d.Intervalo)}")" Tipo="@(v == 0 ? "neutra" : v > 0 ? "bom" : "ruim")" /></span>}
@@ -131,7 +141,7 @@
                                     <td class="num">@if (f.Futura) {<span class="suave">–</span>} else {<Valor Quantia="f.Realizado" />}</td>
                                     <td class="num">@if (f.Meta is { } fm) {<Valor Quantia="fm" />} else {<span class="suave" data-fatia-sem-meta>Sem meta</span>}</td>
                                     <td class="num forte" data-fatia-percentual>@(f.Percentual is { } fp ? $"{fp} %" : "–")</td>
-                                    <td class="col-folga">@if (f.Percentual is { } mp) {<Medidor Percentual="@Math.Min(100, mp)" Tipo="@(mp >= 100 ? "entrada" : "")" Rotulo="@($"{RotuloLongo(f)}: {mp} % da meta")" />}</td>
+                                    <td class="col-folga">@if (f.Percentual is { } mp) {<Medidor Percentual="@Math.Min(100, mp)" Marca="f.EsperadoAteHoje" Tipo="@(mp >= 100 ? "entrada" : "")" Rotulo="@($"{RotuloLongo(f)}: {RotuloDaBarra(mp, f.EsperadoAteHoje)}")" />}</td>
                                 </tr>
                             }
                         </tbody>
@@ -264,7 +274,7 @@
             }
         }
     </ChildContent>
-    <Rodape><Botao OnClick="FecharMeta">Cancelar</Botao><Botao Tipo="principal" OnClick="SalvarMetaAsync" Desabilitado="@(_metaNoForm is null)" data-acao="salvar-meta">Salvar meta</Botao></Rodape>
+    <Rodape><Botao OnClick="FecharMeta">Cancelar</Botao><Botao Tipo="principal" OnClick="SalvarMetaAsync" Desabilitado="@(_metaNoForm is null)" RotuloAoGravar="Salvando…" Feito="@_metaFeita" data-acao="salvar-meta">Salvar meta</Botao></Rodape>
 </Flutuante>
 
 @code {
@@ -297,6 +307,8 @@
     private decimal? _valorDaMeta;
     private string? _motivoDaMeta;
     private ResultadoDaAcao? _rMeta;
+    private string? _metaFeita;          // F1: "Meta salva", um instante, antes de o formulário fechar
+    private AcaoNoTotal _acaoMeta;       // D2: o percentual do cartão gira quando muda junto com o salvamento
 
     protected override async Task OnInitializedAsync()
     {
@@ -346,9 +358,21 @@
         _rMeta = await Servico.DefinirMetaAsync(tipo, _valorDaMeta, _metaNoForm?.Valor is null ? null : _motivoDaMeta);
         if (!_rMeta.Ok) return;
         Notificacoes.Sucesso(_rMeta.Mensagem);
+        _metaFeita = "Meta salva";
+        StateHasChanged();
+        try { await JS.InvokeVoidAsync("cdmlAnima.listas.esperar", "--mov-320"); }
+        catch (JSException ex) { Log.LogDebug(ex, "Indicadores: movimento indisponível"); }
+        catch (JSDisconnectedException) { }
+        catch (InvalidOperationException) { }
+        _metaFeita = null;
         FecharMeta();
+        _acaoMeta = _acaoMeta.Depois();   // antes de reler: o percentual novo chega junto com a ação e gira
         await CarregarAsync();
     }
+
+    /// <summary>O rótulo acessível da barra da meta: o número dela e, quando há, onde deveria estar hoje (o traço).</summary>
+    private static string RotuloDaBarra(int percentual, int? esperado) =>
+        esperado is { } e ? $"{percentual} % da meta; pelo ritmo dos dias úteis, hoje deveria estar em {e} %" : $"{percentual} % da meta";
 
     /// <summary>Erro que não é de Valor nem de Motivo (período encerrado, permissão, conflito): aviso no topo do formulário.</summary>
     private string? ErroGeralDaMeta => _rMeta is { Ok: false } r

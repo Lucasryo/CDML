@@ -312,11 +312,15 @@
 
 /* Faturamento F1: só apelidos das cores da v5 (nenhuma cor nova) */
 :root, [data-tema] {
-  /* Chip de situação da guia: os 4 rótulos reais (Conferencia.cs). Fase 2 (glosa) não aparece. */
+  /* Chip de situação da guia: os 4 rótulos do ciclo (Conferencia.cs) e os da fase 2 (glosa, recurso, perda) e a cancelada. */
   --chip-guia-rascunho-fundo: var(--cor-avencer-fundo);   --chip-guia-rascunho-texto: var(--cor-avencer-texto);   /* "Rascunho": pedra */
   --chip-guia-pronta-fundo: var(--cor-acao-suave);        --chip-guia-pronta-texto: var(--cor-acao-texto);        /* "Pronta para baixar": lagoa clara (v6), é a próxima ação */
   --chip-guia-baixada-fundo: var(--cor-atencao-fundo);    --chip-guia-baixada-texto: var(--cor-atencao-texto);    /* "Baixada · aguardando pagamento": âmbar suave; o dinheiro ainda não entrou */
   --chip-guia-paga-fundo: var(--cor-sucesso-fundo);       --chip-guia-paga-texto: var(--cor-sucesso-texto);       /* "Paga": verde suave (v6: selo em tinta leve) */
+  --chip-guia-glosada-fundo: var(--cor-erro-fundo);       --chip-guia-glosada-texto: var(--cor-erro-texto);       /* "Glosada": coral suave; o convênio não pagou tudo */
+  --chip-guia-recurso-fundo: var(--cor-erro-fundo);       --chip-guia-recurso-texto: var(--cor-erro-texto);       /* "Glosada · em recurso": ainda glosada até a resposta */
+  --chip-guia-perda-fundo: var(--cor-avencer-fundo);      --chip-guia-perda-texto: var(--cor-avencer-texto);      /* "Perda": pedra, como em Glosas (decidido, sem ação) */
+  --chip-guia-cancelada-fundo: var(--cor-avencer-fundo);  --chip-guia-cancelada-texto: var(--cor-avencer-texto);  /* "Cancelada": pedra; não segue mais */
 
   /* Chip de prazo de envio (LinhaDaGuia.PrazoDeEnvio / PrazoDeEnvioVencido), não dias desde o atendimento */
   --chip-prazo-longe-fundo: var(--cor-avencer-fundo);     --chip-prazo-longe-texto: var(--cor-avencer-texto);     /* falta muito: pedra */

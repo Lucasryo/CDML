@@ -17,11 +17,15 @@
   transition: background-color var(--mov-120) var(--curva-padrao), color var(--mov-120) var(--curva-padrao);
 }
 
-/* 1a. Situação da guia: 4 rótulos reais (Conferencia.cs) */
+/* 1a. Situação da guia: os 4 do ciclo (Conferencia.cs) e os da fase 2 (glosa) e a cancelada; o valor é o do endereço (?situacao=) */
 .chip[data-situacao="rascunho"] { background: var(--chip-guia-rascunho-fundo); color: var(--chip-guia-rascunho-texto); }
 .chip[data-situacao="pronta"] { background: var(--chip-guia-pronta-fundo);   color: var(--chip-guia-pronta-texto); }
 .chip[data-situacao="baixada"] { background: var(--chip-guia-baixada-fundo);  color: var(--chip-guia-baixada-texto); }
 .chip[data-situacao="paga"] { background: var(--chip-guia-paga-fundo);     color: var(--chip-guia-paga-texto); }
+.chip[data-situacao="glosada"] { background: var(--chip-guia-glosada-fundo);  color: var(--chip-guia-glosada-texto); }
+.chip[data-situacao="emrecurso"] { background: var(--chip-guia-recurso-fundo); color: var(--chip-guia-recurso-texto); }
+.chip[data-situacao="perda"] { background: var(--chip-guia-perda-fundo);    color: var(--chip-guia-perda-texto); }
+.chip[data-situacao="cancelada"] { background: var(--chip-guia-cancelada-fundo); color: var(--chip-guia-cancelada-texto); }
 
 /* 1b. Prazo de envio (LinhaDaGuia.PrazoDeEnvio / PrazoDeEnvioVencido): longe · perto (3 dias antes) · vencido */
 .chip[data-prazo="longe"] { background: var(--chip-prazo-longe-fundo);   color: var(--chip-prazo-longe-texto); }

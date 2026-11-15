@@ -108,7 +108,8 @@ public class MetaDeReceitaNoBancoTests
         var entrou = (await a.Servico<ILeiturasDoPainel>().SerieAsync(new DateOnly(2026, 11, 1), Hoje)).TotalRecebido;
         mes.Realizado.Should().Be(entrou, "o realizado é o mesmo 'Entrou' dos Indicadores");
         // 12 a 30/11 no calendário de teste (sem 15 e 20/11): 12, 13, 16–19, 23–27, 30 = 12 dias úteis; 3.400 / 12 = 283,333… → 283,34.
-        mes.Progresso.Should().Be(new ProgressoDaMeta(5000m, 1600m, 32, 3400m, 12, 283.34m));
+        mes.Progresso.Should().Be(new ProgressoDaMeta(5000m, 1600m, 32, 3400m, 12, 283.34m, 19));
+        mes.Progresso!.EsperadoAteHoje.Should().Be(36, "7 dos 19 dias úteis de novembro já passaram (3 a 11/11, sem o feriado de 02/11): 36,8 %, para baixo");
         var semana = await a.Servico<IServicoDeMetas>().ReceitaSobreAMetaAsync(TipoDeMeta.Semanal);
         (semana.Meta.Inicio, semana.Realizado, semana.Progresso!.Percentual).Should().Be((new DateOnly(2026, 11, 9), 600m, 60));
 

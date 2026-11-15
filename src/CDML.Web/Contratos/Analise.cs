@@ -45,4 +45,7 @@ public interface IIndicadoresNaTela
 
     /// <summary>Define (ou altera, com motivo) a meta da semana ou do mês de hoje. Erros junto dos campos Valor e Motivo.</summary>
     Task<ResultadoDaAcao> DefinirMetaAsync(TipoDeMeta tipo, decimal? valor, string? motivo, CancellationToken ct = default);
+
+    /// <summary>As metas que faltam hoje (RegraDoAvisoDeMeta), para a central de avisos; vazio para quem não pode definir.</summary>
+    Task<IReadOnlyList<MetaQueFalta>> MetasQueFaltamAsync(CancellationToken ct = default);
 }

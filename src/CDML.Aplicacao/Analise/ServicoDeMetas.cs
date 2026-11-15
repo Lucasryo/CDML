@@ -125,7 +125,7 @@ public sealed class ServicoDeMetas(IDadosDoFinanceiro dados, IUsuarioAtual usuar
         var tipo = pedacos[0].Tipo;
         var metas = (await Dados.ListarAsync(Dados.Ler<MetaDeReceita>().Where(m => m.Tipo == tipo && m.Inicio >= de && m.Inicio <= ate).Select(m => new { m.Tipo, m.Inicio, m.Valor }), ct).ConfigureAwait(false))
             .ToDictionary(m => (m.Tipo, m.Inicio), m => m.Valor);
-        return FatiasDaMeta.Montar(periodo, Hoje, serie.Dias.ToDictionary(d => d.Dia, d => d.Recebido), metas);
+        return FatiasDaMeta.Montar(periodo, Hoje, serie.Dias.ToDictionary(d => d.Dia, d => d.Recebido), metas, calendario);
     }
 
     public async Task<IReadOnlyList<MetaQueFalta>> MetasQueFaltamAsync(CancellationToken ct = default)

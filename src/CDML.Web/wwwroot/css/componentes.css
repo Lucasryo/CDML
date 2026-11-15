@@ -1086,3 +1086,9 @@ tr[data-anima-oculta] { display: none; }
    baixo do véu e não cobre a ação dela; volta para cima quando a janela fecha. */
 .sobreposto { z-index: var(--z-comando); }
 body:has(.sobreposto:not([data-fantasma])) .pilha-de-avisos { z-index: var(--z-veu); }
+
+/* ===== Movimento: fase 2 do faturamento (meta, lotes, recurso) ===== */
+/* A Contagem (D2) é um número no meio do texto: nunca a grade de contagens da conciliação, que tem o mesmo nome. */
+.contagem[data-contagem] { display: inline-block; }
+/* D4 no cartão "Receita sobre a meta": a barra entre o número e a linha de apoio, com respiro para o traço de hoje. */
+.indicador__barra { display: block; padding: var(--esp-4) 0 var(--esp-8); }

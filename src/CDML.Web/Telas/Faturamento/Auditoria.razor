@@ -14,7 +14,11 @@
 @* Auditoria e lotes (Faturamento), no esqueleto da v6. Duas visões numa porta:
    - "O que a auditoria encontrou": só leitura do que a conferência acha nas guias em rascunho e prontas (AuditoriaDasGuias).
    - "Lotes": as guias JÁ BAIXADAS viram o arquivo XML TISS para o convênio (docs/decisoes/lote-de-guias.md). O sistema GERA o
-     arquivo; a pessoa entrega no portal e registra a entrega. A tela nunca diz "enviado". Quem decide é IServicoDeLotes. *@
+     arquivo; a pessoa entrega no portal e registra a entrega. A tela nunca diz "enviado". Quem decide é IServicoDeLotes.
+   Movimento (catálogo): F1 nos botões que gravam (gerar, registrar a entrega, cancelar); ao gerar, o ✓ entra em cascata nas
+   linhas de "Baixadas sem lote" que entraram no lote (L4), elas saem da lista (L1) e o lote novo acende na lista (L2); os
+   números do topo giram junto com a ação (D2) e o "Aguardando entrega" mostra o valor que a geração somou (D3, do serviço);
+   o bloqueio "sem CNES" é a faixa que pede ação (O3); cada lote tem o menu da linha (O6). *@
 
 <PageTitle>Auditoria e lotes · CDML</PageTitle>
 <header class="painel-cab">
@@ -24,7 +28,8 @@
     </div>
     @if (_aba == AbaLotes && _lotes.Dado is { SemLote.Count: > 0 } pl && PodeGerar)
     {
-        <Botao Tipo="principal" Icone="arquivo" OnClick="GerarTodosAsync" Desabilitado="@(pl.ImpedimentoDaClinica is not null)" data-acao="gerar-lotes">
+        <Botao Tipo="principal" Icone="arquivo" OnClick="GerarTodosAsync" Desabilitado="@(pl.ImpedimentoDaClinica is not null)" Gravando="@(_gerando == TodosOsGrupos)"
+               RotuloAoGravar="Gerando os lotes…" Feito="@(_gerado == TodosOsGrupos ? "Lotes gerados" : null)" data-acao="gerar-lotes">
             Gerar lotes das @pl.Resumo.BaixadasSemLote baixadas</Botao>
     }
 </header>
@@ -124,19 +129,24 @@ else
             var p = _lotes.Dado!;
             var s = p.Resumo;
             <FaixaDeIndicadores Rotulo="Números dos lotes">
-                <Indicador Rotulo="Baixadas sem lote" Indice="0" Apoio="@Formato.Dinheiro(s.ValorSemLote)" data-numero="sem-lote"><span data-conta>@s.BaixadasSemLote</span></Indicador>
-                <Indicador Rotulo="Lotes gerados no mês" Indice="1" Apoio="arquivos XML, sem os cancelados" data-numero="gerados"><span data-conta>@s.GeradosNoMes</span></Indicador>
-                <Indicador Rotulo="Entregues no mês" Indice="2" Apoio="entrega registrada, com protocolo" data-numero="entregues"><span data-conta>@s.EntreguesNoMes</span></Indicador>
-                <Indicador Rotulo="Aguardando entrega" Indice="3" Apoio="@($"{Formato.Dinheiro(s.ValorAguardando)} · gerados, ainda não entregues")" data-numero="aguardando">
-                    <span class="@(s.AguardandoEntrega > 0 ? "cor-atencao" : null)" data-conta>@s.AguardandoEntrega</span></Indicador>
+                <Indicador Rotulo="Baixadas sem lote" Indice="0" data-numero="sem-lote">
+                    <ChildContent><span data-conta><Contagem Quantidade="s.BaixadasSemLote" Acao="_acao" /></span></ChildContent>
+                    <ApoioRico><Valor Quantia="s.ValorSemLote" Acao="_acao" /></ApoioRico>
+                </Indicador>
+                <Indicador Rotulo="Lotes gerados no mês" Indice="1" Apoio="arquivos XML, sem os cancelados" data-numero="gerados"><span data-conta><Contagem Quantidade="s.GeradosNoMes" Acao="_acao" /></span></Indicador>
+                <Indicador Rotulo="Entregues no mês" Indice="2" Apoio="entrega registrada, com protocolo" data-numero="entregues"><span data-conta><Contagem Quantidade="s.EntreguesNoMes" Acao="_acao" /></span></Indicador>
+                <Indicador Rotulo="Aguardando entrega" Indice="3" data-numero="aguardando">
+                    <ChildContent><span class="@(s.AguardandoEntrega > 0 ? "cor-atencao" : null)" data-conta><Contagem Quantidade="s.AguardandoEntrega" Acao="_acao" /></span></ChildContent>
+                    <ApoioRico><Valor Quantia="s.ValorAguardando" Acao="_acao" ComDelta="true" /><text> · gerados, ainda não entregues</text></ApoioRico>
+                </Indicador>
             </FaixaDeIndicadores>
             @AbasDaTela(AchadosNaAba, p.Lotes.Count)
             @if (p.ImpedimentoDaClinica is { } falta && p.SemLote.Count > 0)
             {
-                <Aviso Tipo="atencao" data-impedimento>
+                <FaixaDeAcao data-impedimento>
                     <ChildContent><strong>Gerar lote está bloqueado.</strong> @falta</ChildContent>
                     <Acao><Botao Tipo="texto" Compacto="true" Href="configuracao/integracoes?aba=clinica" data-acao="abrir-dados-da-clinica">Dados da clínica</Botao></Acao>
-                </Aviso>
+                </FaixaDeAcao>
             }
             @if (_rGerar is { Ok: false } recusa)
             {
@@ -150,7 +160,7 @@ else
             }
             @if (p.SemLote.Count > 0)
             {
-                <section class="cartao cartao--sem-respiro" aria-labelledby="sem-lote" data-sem-lote>
+                <section class="cartao cartao--sem-respiro" aria-labelledby="sem-lote" data-sem-lote @ref="_semLoteRef">
                     <div class="tabela-rolagem">
                         <table class="tabela">
                             <caption class="so-leitor" id="sem-lote">Guias baixadas que ainda não estão em lote, por convênio, competência e tipo</caption>
@@ -158,13 +168,14 @@ else
                             <tbody>
                                 @foreach (var g in p.SemLote)
                                 {
-                                    <tr data-grupo="@g.Convenio">
+                                    <tr data-grupo="@g.Convenio" data-chave="@ChaveDoGrupo(g)" @key="ChaveDoGrupo(g)">
                                         <td class="col-folga"><Celula Sub="@((p.ImpedimentoDaClinica is null ? g.Impedimento : null) ?? (g.Lotes > 1 ? $"vira {g.Lotes} lotes (até 100 guias cada)" : null))"><span class="forte">@g.Convenio</span></Celula></td>
                                         <td>@Competencia(g.Competencia)</td>
                                         <td>@TipoDeGuia(g.Tipo)</td>
                                         <td class="num">@g.Guias</td>
                                         <td class="num">@Formato.Dinheiro(g.Valor)</td>
-                                        <td class="col-acao">@if (PodeGerar && g.Impedimento is null) {<Botao Tipo="texto" Compacto="true" OnClick="() => GerarAsync(g)" data-acao="gerar-um">Gerar este</Botao>}</td>
+                                        <td class="col-acao" data-cascata-marca>@if (PodeGerar && g.Impedimento is null) {<Botao Tipo="texto" Compacto="true" OnClick="() => GerarAsync(g)" Gravando="@(_gerando == ChaveDoGrupo(g))"
+                                            RotuloAoGravar="Gerando…" Feito="@(_gerado == ChaveDoGrupo(g) ? "Gerado" : null)" data-acao="gerar-um">Gerar este</Botao>}</td>
                                     </tr>
                                 }
                             </tbody>
@@ -179,14 +190,16 @@ else
             }
             <TabelaExtrato TItem="LoteNaLista" Itens="p.Lotes" Chave="x => x.LoteId" Legenda="Lotes gerados, do mais novo ao mais antigo" AtributosDaLinha="AtributosDoLote"
                            RotuloDoDetalhe="Guias do lote" TituloDoDetalhe="@(x => $"Lote {x.Numero} · {x.Convenio}")" TituloDoVazio="Nenhum lote escolhido" IconeDoVazio="arquivo"
-                           TextoDoVazio="Clique num lote para ver as guias, baixar o arquivo e registrar a entrega." Selecionado="LoteEscolhido(p.Lotes)" SelecionadoChanged="EscolherLoteAsync">
-                <Cabecalho><th scope="col" class="num">Lote</th><th scope="col" class="col-folga">Convênio</th><th scope="col" class="num">Guias</th><th scope="col" class="num">Valor</th><th scope="col">Situação</th></Cabecalho>
+                           TextoDoVazio="Clique num lote para ver as guias, baixar o arquivo e registrar a entrega." Selecionado="LoteEscolhido(p.Lotes)" SelecionadoChanged="EscolherLoteAsync"
+                           Novas="_lotesNovos">
+                <Cabecalho><th scope="col" class="num">Lote</th><th scope="col" class="col-folga">Convênio</th><th scope="col" class="num">Guias</th><th scope="col" class="num">Valor</th><th scope="col">Situação</th><th scope="col" class="col-acao"><span class="so-leitor">Ações</span></th></Cabecalho>
                 <Linha Context="x">
                     <td class="num forte" data-numero-do-lote>@x.Numero</td>
                     <td class="col-folga"><Celula Sub="@($"{Competencia(x.Competencia)} · {TipoDeGuia(x.Tipo)}")"><span class="forte">@x.Convenio</span></Celula></td>
                     <td class="num">@x.Guias</td>
                     <td class="num">@Formato.Dinheiro(x.Valor)</td>
                     <td data-situacao><Selo Texto="@Situacao(x)" Tipo="@TomDaSituacao(x.Situacao)" /></td>
+                    <td class="col-acao" @onkeydown:stopPropagation="true"><MenuDaLinha Rotulo="@($"Mais ações do lote {x.Numero} de {x.Convenio}")" Acoes="AcoesDo(x)" Chave="@x.LoteId.ToString()" /></td>
                 </Linha>
                 <ApoioDoDetalhe Context="x"><Selo Texto="@Situacao(x)" Tipo="@TomDaSituacao(x.Situacao)" /><span class="suave t-12">@Competencia(x.Competencia) · @TipoDeGuia(x.Tipo) · @Formato.Quantos(x.Guias, "guia", "guias") · @Formato.Dinheiro(x.Valor)</span></ApoioDoDetalhe>
                 <Detalhe Context="x">
@@ -251,7 +264,7 @@ else
         <CampoData Rotulo="Dia da entrega no portal" Id="lote-entrega-data" @bind-Valor="_dataDaEntrega" Erro="@_rEntrega?.Erro("Data")" data-foco />
         <CampoTexto Rotulo="Protocolo" Id="lote-entrega-protocolo" @bind-Valor="_protocolo" Maximo="40" Erro="@_rEntrega?.Erro("Protocolo")" Dica="O número que o portal mostrou ao receber o arquivo." />
     </ChildContent>
-    <Rodape><Botao OnClick="() => _entregando = null">Voltar</Botao><Botao Tipo="principal" OnClick="RegistrarEntregaAsync" data-acao="confirmar-entrega">Registrar entrega</Botao></Rodape>
+    <Rodape><Botao OnClick="() => _entregando = null">Voltar</Botao><Botao Tipo="principal" OnClick="RegistrarEntregaAsync" RotuloAoGravar="Registrando…" Feito="@_feitoNoModal" data-acao="confirmar-entrega">Registrar entrega</Botao></Rodape>
 </Flutuante>
 
 <Flutuante Aberto="_cancelando is not null" OnFechar="() => _cancelando = null" Id="cancelar-lote" Tipo="modal modal--dialogo" Titulo="@($"Cancelar o lote {_cancelando?.Numero}")">
@@ -263,7 +276,7 @@ else
             <CampoTexto Rotulo="Motivo" Id="lote-motivo" @bind-Valor="_motivo" Maximo="500" Erro="@_rCancelar?.Erro("Motivo")" Exemplo="Carteirinha errada numa das guias" data-foco />
         }
     </ChildContent>
-    <Rodape><Botao OnClick="() => _cancelando = null">Voltar</Botao><Botao Tipo="perigo" OnClick="CancelarAsync" data-acao="confirmar-cancelamento">Cancelar o lote</Botao></Rodape>
+    <Rodape><Botao OnClick="() => _cancelando = null">Voltar</Botao><Botao Tipo="perigo" OnClick="CancelarAsync" RotuloAoGravar="Cancelando…" Feito="@_feitoNoModal" data-acao="confirmar-cancelamento">Cancelar o lote</Botao></Rodape>
 </Flutuante>
 
 @code {
@@ -288,6 +301,16 @@ else
     private string? _escolhido;
     private Guid? _loteEscolhido;
     private ResultadoDaGeracaoDeLotes? _rGerar;
+
+    // Movimento (F1, L1, L2, L4, D2, D3): quem está gerando ("*" = todos os grupos), o que acabou de gerar, a última ação
+    // que muda os números do topo e os lotes que acabaram de nascer.
+    private const string TodosOsGrupos = "*";
+    private string? _gerando;
+    private string? _gerado;
+    private string? _feitoNoModal;
+    private AcaoNoTotal _acao;
+    private IReadOnlyCollection<object>? _lotesNovos;
+    private ElementReference _semLoteRef;
 
     private LoteNaLista? _entregando;
     private DateOnly? _dataDaEntrega;
@@ -344,20 +367,76 @@ else
         if (!await Dialogos.ConfirmarAsync($"Gerar {Formato.Quantos(lotes, "lote", "lotes")} das {p.Resumo.BaixadasSemLote} baixadas",
                 $"{texto}. O sistema gera os arquivos XML e confere no padrão TISS; nada é enviado ao convênio. Se uma guia tiver problema, nenhum lote é gerado.",
                 $"Gerar {Formato.Quantos(lotes, "lote", "lotes")}")) return;
-        await GerarAsync([]);
+        await GerarAsync([], TodosOsGrupos, p.SemLote.Select(ChaveDoGrupo).ToList());
     }
 
-    private Task GerarAsync(GrupoSemLote g) => GerarAsync([new PedidoDeLote(g.ConvenioId, g.Competencia, g.Tipo)]);
+    private Task GerarAsync(GrupoSemLote g) => GerarAsync([new PedidoDeLote(g.ConvenioId, g.Competencia, g.Tipo)], ChaveDoGrupo(g), [ChaveDoGrupo(g)]);
 
-    private async Task GerarAsync(IReadOnlyList<PedidoDeLote> pedidos)
+    /// <param name="quem">Quem disparou: o botão do topo (todos) ou o "Gerar este" de um grupo; é o botão que gira e vira "feito".</param>
+    /// <param name="linhas">As linhas de "Baixadas sem lote" que entram no lote: nelas o ✓ entra em cascata depois da resposta.</param>
+    private async Task GerarAsync(IReadOnlyList<PedidoDeLote> pedidos, string quem, IReadOnlyList<string> linhas)
     {
-        _rGerar = await Lotes.GerarAsync(pedidos);
-        if (!_rGerar.Ok) return;
-        Notificacoes.Sucesso(_rGerar.Mensagem);
-        _loteEscolhido = _rGerar.Lotes?.Lotes.FirstOrDefault()?.LoteId;
+        if (_gerando is not null) return;   // duplo clique (ou o outro botão) enquanto a geração roda: não gera duas vezes
+        _gerando = quem;
         _rGerar = null;
-        await CarregarLotesAsync();
+        StateHasChanged();
+        try
+        {
+            var r = await Lotes.GerarAsync(pedidos);
+            if (!r.Ok) { _rGerar = r; return; }
+            // F1 + L4: o botão vira "feito" e o ✓ entra em cada linha que entrou no lote, uma depois da outra.
+            _gerando = null;
+            _gerado = quem;
+            StateHasChanged();
+            await AnimarAsync("cdmlAnima.listas.cascata", _semLoteRef, string.Join(", ", linhas.Select(l => $"tr[data-chave=\"{l}\"]")));
+            Notificacoes.Sucesso(r.Mensagem);
+            _loteEscolhido = r.Lotes?.Lotes.FirstOrDefault()?.LoteId;
+            // D2/D3: os números do topo giram com a ação; o valor que a geração somou ao "Aguardando entrega" vem do serviço.
+            _acao = _acao.Depois(r.Lotes?.Valor);
+            var antes = _lotes.Dado?.SemLote.Select(ChaveDoGrupo).ToHashSet() ?? [];
+            await CarregarLotesAsync();
+            // L1: as linhas que entraram no lote saem antes de a lista se redesenhar; L2: o lote novo acende na lista.
+            var saem = antes.Except(_lotes.Dado?.SemLote.Select(ChaveDoGrupo) ?? []).ToArray();
+            if (saem.Length > 0) await AnimarAsync("cdmlAnima.listas.sair", _semLoteRef, saem);
+            _lotesNovos = r.Lotes?.Lotes.Select(l => (object)l.LoteId).ToList();
+        }
+        finally { _gerando = null; _gerado = null; }
     }
+
+    /// <summary>A chave de um grupo de "Baixadas sem lote": convênio, competência e tipo (o que vira um lote).</summary>
+    private static string ChaveDoGrupo(GrupoSemLote g) => $"{g.ConvenioId:N}-{g.Competencia:yyyyMM}-{g.Tipo}";
+
+    /// <summary>F1: o "feito" fica um instante no botão do formulário antes de ele fechar (zero com "reduzir movimento").</summary>
+    private async Task MostrarFeitoAsync(string feito)
+    {
+        _feitoNoModal = feito;
+        StateHasChanged();
+        await AnimarAsync("cdmlAnima.listas.esperar", "--mov-320");
+        _feitoNoModal = null;
+    }
+
+    /// <summary>Movimento é enfeite: sem JS (teste, pré-renderização, conexão caída) a tela segue no estado final.</summary>
+    private async Task AnimarAsync(string funcao, params object?[] argumentos)
+    {
+        try { await JS.InvokeVoidAsync(funcao, argumentos); }
+        catch (JSException ex) { Log.LogDebug(ex, "Lotes: movimento indisponível"); }
+        catch (JSDisconnectedException) { }
+        catch (InvalidOperationException) { }
+    }
+
+    // ───── O6 · o menu da linha do lote: só ações que a tela já tem; cancelar (sem volta) abre a confirmação com o motivo ─────
+    private IReadOnlyList<AcaoDoMenu> AcoesDo(LoteNaLista x)
+    {
+        var acoes = new List<AcaoDoMenu>();
+        if (x.Situacao != SituacaoDoLote.Cancelado) acoes.Add(new("Baixar o XML", () => BaixarArquivoAsync(x), Chave: "baixar-xml"));
+        if (x.Situacao == SituacaoDoLote.Gerado && PodeGerar) acoes.Add(new("Registrar entrega", NaTela(() => { AbrirEntrega(x); return Task.CompletedTask; }), Chave: "registrar-entrega"));
+        acoes.Add(new("Ver as guias", NaTela(() => EscolherLoteAsync(x)), Chave: "ver-guias"));
+        if (x.Situacao == SituacaoDoLote.Gerado && PodeGerar) acoes.Add(new("Cancelar lote…", NaTela(() => { AbrirCancelamento(x); return Task.CompletedTask; }), SemVolta: true, Chave: "cancelar-lote"));
+        return acoes;
+    }
+
+    /// <summary>A ação roda no clique do menu (outro componente): a tela se redesenha ao fim dela.</summary>
+    private Func<Task> NaTela(Func<Task> acao) => async () => { await acao(); StateHasChanged(); };
 
     private async Task BaixarArquivoAsync(LoteNaLista lote)
     {
@@ -386,7 +465,9 @@ else
         _rEntrega = await Lotes.RegistrarEntregaAsync(lote.LoteId, _dataDaEntrega, _protocolo);
         if (!_rEntrega.Ok) return;
         Notificacoes.Sucesso(_rEntrega.Mensagem);
+        await MostrarFeitoAsync("Entrega registrada");
         _entregando = null;
+        _acao = _acao.Depois();   // antes de reler: entregues e aguardando giram; o selo do lote troca (L3)
         await CarregarLotesAsync();
     }
 
@@ -398,7 +479,9 @@ else
         _rCancelar = await Lotes.CancelarAsync(lote.LoteId, _motivo);
         if (!_rCancelar.Ok) return;
         Notificacoes.Sucesso(_rCancelar.Mensagem);
+        await MostrarFeitoAsync("Lote cancelado");
         _cancelando = null;
+        _acao = _acao.Depois();   // as guias voltam para as baixadas sem lote: os números giram; o selo do lote troca (L3)
         await CarregarLotesAsync();
     }
 

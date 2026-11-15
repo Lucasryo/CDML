@@ -9,12 +9,15 @@
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject Notificacoes Notificacoes
 @inject ILogger<Glosas> Log
+@inject IJSRuntime JS
 @* Glosas e recursos (Faturamento), no esqueleto da v6 (protótipo data-tela="glosas"): a glosa registrada no retorno da
    operadora (já abatida do a receber do convênio), o prazo do recurso pelo cadastro do convênio, o recurso em passos
    (preparo → envio registrado → resposta) e a perda aprovada. O sistema NÃO envia nada ao convênio: a pessoa recorre no
    portal e registra aqui a data e o protocolo; por isso nenhum botão diz "Enviar recurso".
    A tela só desenha: prazo, abas, o que pede ação e os números vêm de FilaDeGlosas; a regra de cada passo mora no motor
-   (RecursoDeGlosa, GlosaNoTitulo). Os três passos e a perda gravam coisas sem volta e por isso abrem em modal, nunca em pop-out. *@
+   (RecursoDeGlosa, GlosaNoTitulo). Os três passos e a perda gravam coisas sem volta e por isso abrem em modal, nunca em pop-out.
+   F1: o botão que grava o passo gira enquanto o serviço responde e vira o resultado ("Envio registrado") por um instante antes
+   de o modal fechar; o selo de prazo da linha troca de estado (L3) e os números do topo giram (D2). *@
 
 <PageTitle>Glosas e recursos · CDML</PageTitle>
 <header class="painel-cab">
@@ -163,7 +166,7 @@
     </ChildContent>
     <Rodape>
         <Botao Tipo="texto" OnClick="FecharPerda">Cancelar</Botao>
-        <Botao Tipo="perigo" OnClick="DarComoPerdaAsync" data-acao="confirmar-perda">Dar como perda</Botao>
+        <Botao Tipo="perigo" OnClick="DarComoPerdaAsync" RotuloAoGravar="Registrando…" Feito="@_feito" data-acao="confirmar-perda">Dar como perda</Botao>
     </Rodape>
 </Flutuante>
 
@@ -201,7 +204,7 @@
     </ChildContent>
     <Rodape>
         <Botao Tipo="texto" OnClick="FecharPasso">Cancelar</Botao>
-        <Botao Tipo="principal" OnClick="GravarPassoAsync" data-acao="confirmar-passo">@(_passo is { } pp ? RotuloDo(pp) : "")</Botao>
+        <Botao Tipo="principal" OnClick="GravarPassoAsync" RotuloAoGravar="@(_passo == PassoPreparar ? "Preparando…" : "Registrando…")" Feito="@_feito" data-acao="confirmar-passo">@(_passo is { } pp ? RotuloDo(pp) : "")</Botao>
     </Rodape>
 </Flutuante>
 </div>
@@ -236,6 +239,7 @@
     private ResultadoDaAcao? _resultado;
     private AcaoNoTotal _acao;
     private bool _gravando;
+    private string? _feito;   // F1: o resultado no botão do modal, um instante antes de ele fechar
 
     private string? _passo;
     private LinhaDeGlosa? _daVez;
@@ -359,11 +363,31 @@
             };
             if (!_resultado.Ok) return;
             Notificacoes.Sucesso($"{_resultado.Mensagem} Guia {l.Numero}, {l.Paciente}.");
+            await MostrarFeitoAsync(FeitoDo(passo));
             FecharPasso();
             _acao = _acao.Depois();   // o passo do recurso pode mudar os números do topo (recuperado), que giram
             await RecarregarMantendoAsync(l.GuiaId);
         }
         finally { _gravando = false; }
+    }
+
+    private static string FeitoDo(string passo) => passo switch
+    {
+        PassoPreparar => "Recurso preparado",
+        PassoEnvio => "Envio registrado",
+        _ => "Resposta registrada"
+    };
+
+    /// <summary>F1: o "feito" fica um instante no botão antes de o modal fechar (zero com "reduzir movimento"; sem JS, nada espera).</summary>
+    private async Task MostrarFeitoAsync(string feito)
+    {
+        _feito = feito;
+        StateHasChanged();
+        try { await JS.InvokeVoidAsync("cdmlAnima.listas.esperar", "--mov-320"); }
+        catch (JSException ex) { Log.LogDebug(ex, "Glosas: movimento indisponível"); }
+        catch (JSDisconnectedException) { }
+        catch (InvalidOperationException) { }
+        _feito = null;
     }
 
     private void AbrirPerda(LinhaDeGlosa l) => (_perda, _motivo, _resultado) = (l, null, null);
@@ -379,6 +403,7 @@
             _resultado = await Servico.DarComoPerdaAsync(l.GuiaId, _motivo ?? string.Empty);
             if (!_resultado.Ok) return;
             Notificacoes.Sucesso($"{_resultado.Mensagem} Guia {l.Numero}, {Formato.Dinheiro(l.GlosaEmAberto)}.");
+            await MostrarFeitoAsync("Perda registrada");
             FecharPerda();
             _acao = _acao.Depois();   // antes de reler: a perda muda os números do topo, que giram
             await RecarregarMantendoAsync(l.GuiaId);

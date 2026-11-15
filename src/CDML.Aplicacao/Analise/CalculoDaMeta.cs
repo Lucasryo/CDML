@@ -15,9 +15,22 @@ namespace CDML.Aplicacao.Analise;
 /// <param name="RitmoPorDiaUtil">Quanto precisa entrar por dia útil para chegar à meta: o que falta dividido pelos dias úteis
 /// que faltam, ARREDONDADO PARA CIMA no centavo (seguir o ritmo chega à meta, nunca fica um centavo abaixo). Nulo quando
 /// nada falta ou não sobra dia útil.</param>
-public sealed record ProgressoDaMeta(decimal Meta, decimal Realizado, int Percentual, decimal Falta, int DiasUteisQueFaltam, decimal? RitmoPorDiaUtil)
+/// <param name="DiasUteisDoPeriodo">Dias úteis do período inteiro, do primeiro ao último dia, pelo mesmo calendário.</param>
+public sealed record ProgressoDaMeta(decimal Meta, decimal Realizado, int Percentual, decimal Falta, int DiasUteisQueFaltam, decimal? RitmoPorDiaUtil,
+    int DiasUteisDoPeriodo)
 {
     public bool Alcancada => Falta == 0m;
+
+    /// <summary>Dias úteis do período que já passaram, ANTES de hoje (o dia de hoje ainda está acontecendo).</summary>
+    public int DiasUteisPassados => DiasUteisDoPeriodo - DiasUteisQueFaltam;
+
+    /// <summary>
+    /// Onde a receita deveria estar hoje para seguir em linha reta até a meta: dias úteis já passados ÷ dias úteis do período,
+    /// em % inteiro ARREDONDADO PARA BAIXO (a mesma regra do <see cref="Percentual"/>). É o traço de "hoje" na barra da meta
+    /// (D4). Zero no primeiro dia útil e em período futuro; 100 em período encerrado. Nulo quando o período não tem dia útil
+    /// (não há ritmo a seguir: a tela não desenha o traço).
+    /// </summary>
+    public int? EsperadoAteHoje => DiasUteisDoPeriodo <= 0 ? null : DiasUteisPassados * 100 / DiasUteisDoPeriodo;
 }
 
 /// <summary>A regra do progresso da meta, num lugar só (a ligação da tela, a prévia e os testes usam esta).</summary>
@@ -34,7 +47,7 @@ public static class CalculoDaMeta
         var falta = Math.Max(0m, meta - realizado);
         var dias = DiasUteis(hoje > inicio ? hoje : inicio, fim, calendario);
         decimal? ritmo = falta > 0m && dias > 0 ? Math.Ceiling(falta / dias * 100m) / 100m : null;
-        return new ProgressoDaMeta(meta, realizado, Percentual(realizado, meta), falta, dias, ritmo);
+        return new ProgressoDaMeta(meta, realizado, Percentual(realizado, meta), falta, dias, ritmo, DiasUteis(inicio, fim, calendario));
     }
 
     /// <summary>Receita sobre a meta em % inteiro, para baixo. Receita negativa (estorno maior que a entrada) dá zero.</summary>
@@ -119,7 +132,11 @@ public static class RegraDoAvisoDeMeta
 /// <param name="Percentual">Receita sobre a meta (a mesma regra do cartão); nulo sem meta ou em pedaço que ainda não começou.</param>
 /// <param name="Futura">O pedaço começa depois de hoje: a receita dele ainda não existe (a tela não mostra zero como resultado).</param>
 /// <param name="Corrente">O pedaço contém hoje.</param>
-public sealed record FatiaDaMeta(TipoDeMeta Tipo, DateOnly Inicio, DateOnly Fim, decimal Realizado, decimal? Meta, int? Percentual, bool Futura, bool Corrente);
+/// <param name="EsperadoAteHoje">Só no pedaço corrente com meta (e quando o calendário foi dado): onde a receita deveria estar
+/// hoje, a mesma regra do cartão (<see cref="ProgressoDaMeta.EsperadoAteHoje"/>). Nulo nos outros: pedaço passado ou futuro
+/// não tem traço de "hoje".</param>
+public sealed record FatiaDaMeta(TipoDeMeta Tipo, DateOnly Inicio, DateOnly Fim, decimal Realizado, decimal? Meta, int? Percentual, bool Futura, bool Corrente,
+    int? EsperadoAteHoje = null);
 
 /// <summary>Os pedaços da aba "Receita e meta" de um período dos Indicadores.</summary>
 public static class FatiasDaMeta
@@ -153,9 +170,10 @@ public static class FatiasDaMeta
         return lista;
     }
 
-    /// <summary>Monta as fatias a partir da receita por dia e das metas informadas (chave: tipo e início do período).</summary>
+    /// <summary>Monta as fatias a partir da receita por dia e das metas informadas (chave: tipo e início do período). Com o
+    /// calendário, o pedaço corrente com meta traz o traço de "hoje" (<see cref="FatiaDaMeta.EsperadoAteHoje"/>).</summary>
     public static IReadOnlyList<FatiaDaMeta> Montar(PeriodoDaAnalise periodo, DateOnly hoje, IReadOnlyDictionary<DateOnly, decimal> receitaPorDia,
-        IReadOnlyDictionary<(TipoDeMeta, DateOnly), decimal> metas)
+        IReadOnlyDictionary<(TipoDeMeta, DateOnly), decimal> metas, ICalendarioDeDiasUteis? calendario = null)
     {
         ArgumentNullException.ThrowIfNull(receitaPorDia);
         ArgumentNullException.ThrowIfNull(metas);
@@ -165,7 +183,11 @@ public static class FatiasDaMeta
             var realizado = receitaPorDia.Where(d => d.Key >= p.Inicio && d.Key <= p.Fim).Sum(d => d.Value);
             decimal? meta = metas.TryGetValue((p.Tipo, p.Inicio), out var m) ? m : null;
             int? percentual = meta is { } v && !futura ? CalculoDaMeta.Percentual(realizado, v) : null;
-            return new FatiaDaMeta(p.Tipo, p.Inicio, p.Fim, realizado, meta, percentual, futura, p.Inicio <= hoje && hoje <= p.Fim);
+            var corrente = p.Inicio <= hoje && hoje <= p.Fim;
+            var esperado = corrente && meta is { } mc && mc > 0m && calendario is not null
+                ? CalculoDaMeta.Calcular(mc, realizado, p.Inicio, p.Fim, hoje, calendario).EsperadoAteHoje
+                : null;
+            return new FatiaDaMeta(p.Tipo, p.Inicio, p.Fim, realizado, meta, percentual, futura, corrente, esperado);
         }).ToList();
     }
 }

@@ -50,6 +50,26 @@ public class MetaDeReceitaTests
         p.Alcancada.Should().BeFalse();
     }
 
+    [Fact]
+    public void Traco_de_hoje_e_dias_uteis_passados_sobre_os_do_periodo_para_baixo()
+    {
+        // Novembro de 2026 no calendário de teste: 21 dias de semana menos 02 e 20/11 = 19 dias úteis. Em 13/11 (sexta), já
+        // passaram 03–06 e 09–12/11 = 8 (hoje não conta: ainda está acontecendo); 8 / 19 = 42,1 % → 42.
+        var p = CalculoDaMeta.Calcular(132000m, 61800m, D("2026-11-01"), D("2026-11-30"), D("2026-11-13"), Calendario);
+        (p.DiasUteisDoPeriodo, p.DiasUteisPassados, p.EsperadoAteHoje).Should().Be((19, 8, (int?)42));
+
+        // Primeiro dia útil do mês (03/11, 02 é feriado): nada passou ainda; e o dia antes do período começa do zero.
+        CalculoDaMeta.Calcular(1000m, 0m, D("2026-11-01"), D("2026-11-30"), D("2026-11-03"), Calendario).EsperadoAteHoje.Should().Be(0);
+        CalculoDaMeta.Calcular(1000m, 0m, D("2026-11-16"), D("2026-11-22"), D("2026-11-12"), Calendario).EsperadoAteHoje.Should().Be(0, "semana futura");
+
+        // Domingo 15/11: a semana de 09 a 15/11 já passou inteira (09–13 = 5 dias úteis).
+        var domingo = CalculoDaMeta.Calcular(1000m, 400m, D("2026-11-09"), D("2026-11-15"), D("2026-11-15"), Calendario);
+        (domingo.DiasUteisDoPeriodo, domingo.EsperadoAteHoje).Should().Be((5, (int?)100));
+
+        // Período sem nenhum dia útil (sábado a domingo com feriado): não há ritmo a seguir, nem traço.
+        CalculoDaMeta.Calcular(1000m, 0m, D("2026-11-14"), D("2026-11-15"), D("2026-11-14"), Calendario).EsperadoAteHoje.Should().BeNull();
+    }
+
     [Theory]
     [InlineData(9960, 10000, 99)]      // 99,6 % não vira 100 %
     [InlineData(10000, 10000, 100)]
@@ -170,6 +190,10 @@ public class MetaDeReceitaTests
         f[0].Should().Be(new FatiaDaMeta(TipoDeMeta.Semanal, D("2026-10-26"), D("2026-11-01"), 70m, null, null, false, false));
         f[2].Should().Be(new FatiaDaMeta(TipoDeMeta.Semanal, D("2026-11-09"), D("2026-11-15"), 1000m, 1000m, 100, false, true));
         f[3].Should().Be(new FatiaDaMeta(TipoDeMeta.Semanal, D("2026-11-16"), D("2026-11-22"), 0m, 1000m, null, true, false));
+
+        // Com o calendário, só a semana corrente com meta tem o traço de hoje: 09 a 11/11 já passaram, de 09 a 13/11 (5 dias úteis) = 60 %.
+        var comTraco = FatiasDaMeta.Montar(PeriodoDaAnalise.Mes, hoje, receita, metas, Calendario);
+        comTraco.Select(x => x.EsperadoAteHoje).Should().Equal(null, null, 60, null, null, null);
     }
 
     [Fact]

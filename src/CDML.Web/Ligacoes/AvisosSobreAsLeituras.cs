@@ -1,20 +1,27 @@
+using CDML.Aplicacao.Analise;
+using CDML.Aplicacao.Faturamento;
 using CDML.Aplicacao.Financeiro;
 using CDML.Aplicacao.Portas;
+using CDML.Dominio.Analise;
 using CDML.Web.Contratos;
+using CDML.Web.Design;
 using CDML.Web.Moldura;
+using CDML.Web.Telas;
 
 namespace CDML.Web.Ligacoes;
 
 /// <summary>
 /// A central de avisos (O1) sobre as leituras que as telas já fazem: a fila "Precisa de você" do Início
 /// (<see cref="IPainelFinanceiro"/>, que já vem do motor na ordem do mais urgente) e as contagens do menu do faturamento
-/// (<see cref="IContagensDoMenu"/>: autorizações e glosas que pedem ação; a régua de cobrança, onde houver). Só traduz:
+/// (<see cref="IContagensDoMenu"/>: autorizações e glosas que pedem ação; a régua de cobrança, onde houver), a meta de receita que
+/// falta (<see cref="IIndicadoresNaTela.MetasQueFaltamAsync"/>, pela RegraDoAvisoDeMeta, só para quem pode defini-la) e os lotes
+/// gerados aguardando entrega (a mesma leitura da aba Lotes, <see cref="ILotesNaTela"/>). Só traduz:
 /// nenhum número é calculado aqui. Como fala com os contratos das telas, vale igual no modo real e na prévia.
 /// Cada aviso só chega a quem pode abrir a tela dele (<see cref="PermissaoDasTelas"/>). Uma fonte que falha não apaga a
 /// outra: a resposta sai marcada como incompleta.
 /// </summary>
 public sealed partial class AvisosSobreAsLeituras(IPainelFinanceiro painel, IContagensDoMenu contagens, IUsuarioAtual usuario, IRelogio relogio,
-    ILogger<AvisosSobreAsLeituras> log) : IAvisosDaCentral
+    ILogger<AvisosSobreAsLeituras> log, IIndicadoresNaTela? indicadores = null, ILotesNaTela? lotes = null) : IAvisosDaCentral
 {
     /// <summary>As contagens do menu que viram aviso (as do financeiro já vêm, com frase, da fila do Início).</summary>
     private static readonly IReadOnlyList<(string Chave, string Tom, string Singular, string Plural, string Apoio, string Href)> DoMenu =
@@ -35,7 +42,8 @@ public sealed partial class AvisosSobreAsLeituras(IPainelFinanceiro painel, ICon
             {
                 var hoje = relogio.Hoje;
                 var p = await painel.LerAsync(hoje.Year, hoje.Month, ct);
-                itens.AddRange(p.Pendencias.Where(x => x.Href.Length > 0).Select(x => new AvisoDaCentral(
+                // A meta que falta também vem na fila do Início; aqui ela tem fonte própria (abaixo), que vale também para quem não vê o financeiro.
+                itens.AddRange(p.Pendencias.Where(x => x.Href.Length > 0 && !EnderecosDaMeta.Contains(x.Href)).Select(x => new AvisoDaCentral(
                     $"fila:{x.Href}:{x.Titulo ?? x.Texto}", x.Estado, x.Titulo ?? x.Texto, x.Titulo is null ? x.Rotulo : x.Apoio, x.Href, x.Quantidade)));
             }
 #pragma warning disable CA1031 // a fila que falha fica de fora, dita como "incompleto"; a do faturamento continua
@@ -54,11 +62,43 @@ public sealed partial class AvisosSobreAsLeituras(IPainelFinanceiro painel, ICon
         catch (Exception ex) { FonteFalhou(log, ex, "as contagens do menu"); incompleto = true; }
 #pragma warning restore CA1031
 
+        if (indicadores is not null && usuario.Pode(PermissoesDaAnalise.DefinirMeta))
+        {
+            try
+            {
+                itens.AddRange((await indicadores.MetasQueFaltamAsync(ct)).Select(m => new AvisoDaCentral(
+                    $"meta:{m.Tipo}:{m.Inicio:yyyy-MM-dd}", "atencao", RegraDoAvisoDeMeta.Titulo(m), RegraDoAvisoDeMeta.Apoio(m), Enderecos.DefinirMeta(m.Tipo), 1)));
+            }
+#pragma warning disable CA1031 // idem
+            catch (Exception ex) { FonteFalhou(log, ex, "a meta de receita"); incompleto = true; }
+#pragma warning restore CA1031
+        }
+
+        if (lotes is not null && usuario.Pode(PermissoesDoFaturamento.Ver))
+        {
+            try
+            {
+                var r = (await lotes.LerAsync(ct)).Resumo;
+                if (r.AguardandoEntrega > 0)
+                    itens.Add(new AvisoDaCentral("lotes:aguardando", "atencao",
+                        $"{r.AguardandoEntrega} {(r.AguardandoEntrega == 1 ? "lote gerado aguardando entrega" : "lotes gerados aguardando entrega")}",
+                        $"{Formato.Dinheiro(r.ValorAguardando)} · entregue no portal e registre a entrega", PortaDosLotes, r.AguardandoEntrega));
+            }
+#pragma warning disable CA1031 // idem
+            catch (Exception ex) { FonteFalhou(log, ex, "os lotes"); incompleto = true; }
+#pragma warning restore CA1031
+        }
+
         // Do mais urgente ao menos; dentro do mesmo tom, a ordem de quem leu (o motor já ordena a fila).
         var ordenados = itens.Where(a => PermissaoDasTelas.PodeAbrir(usuario, a.Href))
             .Select((a, i) => (a, i)).OrderBy(x => Urgencia(x.a.Tom)).ThenBy(x => x.i).Select(x => x.a).ToList();
         return new(ordenados, incompleto);
     }
+
+    /// <summary>A aba Lotes de Auditoria e lotes, onde o lote gerado é baixado e a entrega registrada.</summary>
+    public const string PortaDosLotes = "faturamento/lotes?aba=lotes";
+
+    private static readonly HashSet<string> EnderecosDaMeta = [Enderecos.DefinirMeta(TipoDeMeta.Mensal), Enderecos.DefinirMeta(TipoDeMeta.Semanal)];
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Central de avisos: {Fonte} não foi lida")]
     private static partial void FonteFalhou(ILogger logger, Exception ex, string fonte);

@@ -43,6 +43,9 @@ public sealed class IndicadoresSobreOMotor(ILeiturasDoPainel leituras, Consultas
         return Traducao.Acao(r, tipo == TipoDeMeta.Mensal ? "Meta do mês salva." : "Meta da semana salva.");
     }
 
+    public async Task<IReadOnlyList<MetaQueFalta>> MetasQueFaltamAsync(CancellationToken ct = default) =>
+        metas is null ? [] : await metas.MetasQueFaltamAsync(ct);
+
     private IServicoDeMetas Metas => metas ?? throw new InvalidOperationException("A meta de receita pede AddAnalise() no registro.");
 
     public async Task<IndicadoresNaTela> LerAsync(PeriodoDaAnalise periodo, CancellationToken ct = default)
