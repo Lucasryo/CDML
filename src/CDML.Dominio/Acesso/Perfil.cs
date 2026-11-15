@@ -6,6 +6,9 @@ public sealed class Perfil
     public const string NomeGestor = "Gestor";
     public const string NomeFinanceiro = "Financeiro";
     public const string NomeFaturamento = "Faturamento";
+    public const string NomeRecepcao = "Recepção";
+    public const string NomeProfissional = "Profissional";
+    public const string NomeGerente = "Gerente";
 
     private Perfil() { }
 
