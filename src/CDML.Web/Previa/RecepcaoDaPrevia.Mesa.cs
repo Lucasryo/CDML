@@ -12,7 +12,7 @@ namespace CDML.Web.Previa;
 /// <summary>
 /// A mesa da secretária na prévia: a presença de cada profissional (chegou, em pausa), uma fisioterapeuta atrasada sem aviso
 /// (pede ação), um cardiologista que avisou que não vem (com os pacientes afetados em todos os estados: avisado, sem resposta,
-/// cancelado e pendente) e a passagem de turno do dia anterior. Tudo fictício e relativo à hora em que a prévia sobe.
+/// cancelado e pendente). Tudo fictício e relativo à hora em que a prévia sobe.
 /// </summary>
 public sealed partial class RecepcaoDaPrevia
 {
@@ -93,11 +93,5 @@ public sealed partial class RecepcaoDaPrevia
         d.Por(ContatoDoAgendamento.Registrar(doHelio[1], MeioDoContato.Telefone, ResultadoDoContato.Avisado, "Dr. Hélio Prates: não vem hoje", autor, registrado.AddMinutes(12)));
         imprevisto.Afetado(doHelio[2].Id).RegistrarAviso(MeioDoContato.Telefone, false, autor, registrado.AddMinutes(15));
         d.Por(ContatoDoAgendamento.Registrar(doHelio[2], MeioDoContato.Telefone, ResultadoDoContato.NaoAtendeu, "Dr. Hélio Prates: não vem hoje", autor, registrado.AddMinutes(15)));
-
-        // A passagem de turno do dia anterior: o turno de hoje lê ao abrir.
-        d.Por(PassagemDeTurno.Registrar(hoje.AddDays(-1), new NumerosDaPassagem(18, 14, 2, 2, 0, 0, 2, 6, "Dinheiro: 2 · PIX: 3 · Cartão de crédito: 1", false),
-            ["2 horário(s) de seg 16/11 sem confirmação", "Imprevisto de Dra. Teresa Aguiar (precisa sair às 16:00, 18/11): 1 paciente(s) sem decisão"],
-            "A impressora do balcão está sem toner: pedi ao financeiro. A Sra. Dalva volta amanhã para pegar a declaração.", null, new Autor(null, "Joana Matos"),
-            new DateTimeOffset(hoje.AddDays(-1).ToDateTime(new TimeOnly(18, 4)), agoraReal.Offset)));
     }
 }

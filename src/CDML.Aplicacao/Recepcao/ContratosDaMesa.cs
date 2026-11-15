@@ -4,8 +4,8 @@ using CDML.Dominio.Recepcao;
 namespace CDML.Aplicacao.Recepcao;
 
 // A mesa da secretária: o posto de comando do dia na recepção (docs/decisoes/recepcao-mesa-da-secretaria.md). Os
-// profissionais do dia, os imprevistos com os pacientes afetados, a linha do tempo e a passagem de turno. Como o resto da
-// recepção, nenhum contrato traz valor em dinheiro.
+// profissionais do dia, os imprevistos com os pacientes afetados e a linha do tempo. Como o resto da recepção, nenhum
+// contrato traz valor em dinheiro.
 
 // ═════════════ Os profissionais do dia ═════════════
 
@@ -115,22 +115,12 @@ public sealed record ProximaHora(int Chegam, int Livres, int LivresComEspera);
 /// <summary>A linha do tempo do dia: o eixo (horas cheias), a hora de agora (só hoje) e uma linha por profissional.</summary>
 public sealed record LinhaDoTempo(TimeOnly De, TimeOnly Ate, TimeOnly? Agora, IReadOnlyList<LinhaDoProfissional> Linhas, ProximaHora ProximaHora);
 
-// ═════════════ Passagem de turno ═════════════
-
-public sealed record PassagemNaTela(Guid PassagemId, DateOnly Data, DateTimeOffset Em, string Por, NumerosDaPassagem Numeros, IReadOnlyList<string> Pendencias,
-    string? Observacao, bool Corrige);
-
-/// <summary>O resumo que a recepção confere antes de passar o turno (calculado agora; nada gravado).</summary>
-/// <param name="AindaNaClinica">Quem chegou e ainda não foi atendido ("Marta C. · Dra. Lívia · espera 25 min").</param>
-public sealed record ResumoDaPassagem(DateOnly Data, NumerosDaPassagem Numeros, IReadOnlyList<string> Pendencias, IReadOnlyList<string> AindaNaClinica,
-    PassagemNaTela? Ultima);
-
 // ═════════════ A mesa ═════════════
 
 /// <summary>A mesa do dia, de uma leitura só.</summary>
 /// <param name="AvisoPorMensagem">Há envio de mensagem ligado para avisar os afetados (falso: a recepção liga).</param>
 public sealed record MesaDoDia(DateOnly Data, bool Hoje, string? Feriado, IReadOnlyList<ProfissionalNoDia> Profissionais, int NaoAtendem,
-    IReadOnlyList<ImprevistoNaTela> Imprevistos, LinhaDoTempo Linha, PassagemNaTela? UltimaPassagem, bool AvisoPorMensagem, int Tolerancia)
+    IReadOnlyList<ImprevistoNaTela> Imprevistos, LinhaDoTempo Linha, bool AvisoPorMensagem, int Tolerancia)
 {
     /// <summary>Profissionais atrasados sem aviso (pedem ação).</summary>
     public int ProfissionaisAtrasados => Profissionais.Count(p => p.Situacao.PedeAcao);
@@ -142,8 +132,8 @@ public sealed record MesaDoDia(DateOnly Data, bool Hoje, string? Feriado, IReadO
 }
 
 /// <summary>
-/// A mesa da secretária: a leitura do dia, a presença do profissional, os imprevistos com as ações em lote e a passagem de
-/// turno. Cada ação grava inteira (com a trilha) ou não grava nada (UX 7).
+/// A mesa da secretária: a leitura do dia, a presença do profissional e os imprevistos com as ações em lote. Cada ação
+/// grava inteira (com a trilha) ou não grava nada (UX 7).
 /// </summary>
 public interface IServicoDaMesa
 {
@@ -176,10 +166,4 @@ public interface IServicoDaMesa
 
     /// <summary>Recepcao.ResolverEmLote e Recepcao.Agendar. Cancela todos ou nenhum, com o mesmo motivo.</summary>
     Task<Resultado<DesfechoDoLote>> CancelarEmLoteAsync(Guid imprevistoId, IReadOnlyList<Guid> agendamentos, string? motivo, CancellationToken ct = default);
-
-    /// <summary>Recepcao.Ver. O resumo do dia para passar o turno (calculado agora).</summary>
-    Task<ResumoDaPassagem> ResumoDaPassagemAsync(CancellationToken ct = default);
-
-    /// <summary>Recepcao.PassarTurno. Grava o resumo de agora com a observação; corrigir é registrar outra que substitui a anterior.</summary>
-    Task<Resultado<Guid>> PassarTurnoAsync(string? observacao, Guid? substitui, CancellationToken ct = default);
 }

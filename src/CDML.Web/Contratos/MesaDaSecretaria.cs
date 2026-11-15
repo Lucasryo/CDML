@@ -5,7 +5,7 @@ namespace CDML.Web.Contratos;
 
 /// <summary>
 /// A mesa da secretária na tela inicial da recepção (docs/decisoes/recepcao-mesa-da-secretaria.md): os profissionais do dia,
-/// os imprevistos com as ações em lote, a linha do tempo e a passagem de turno. As leituras são as do motor; as ações devolvem
+/// os imprevistos com as ações em lote e a linha do tempo. As leituras são as do motor; as ações devolvem
 /// <see cref="ResultadoDaAcao"/> (recusado = nada gravado, com a frase junto do campo).
 /// </summary>
 public interface IMesaNaTela
@@ -34,11 +34,6 @@ public interface IMesaNaTela
 
     /// <summary>Campo: Motivo.</summary>
     Task<ResultadoDaAcao> CancelarEmLoteAsync(Guid imprevistoId, IReadOnlyList<Guid> agendamentos, string? motivo, CancellationToken ct = default);
-
-    Task<ResumoDaPassagem> ResumoDaPassagemAsync(CancellationToken ct = default);
-
-    /// <summary>Campo: Observacao.</summary>
-    Task<ResultadoDaAcao> PassarTurnoAsync(string? observacao, Guid? substitui, CancellationToken ct = default);
 }
 
 public sealed record PrevisaoNaTelaDoImprevisto(ResultadoDaAcao Resultado, PrevisaoDoImprevisto? Previsao);

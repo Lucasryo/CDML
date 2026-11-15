@@ -89,8 +89,7 @@ public sealed class ServicoDaMesa(IDadosDoFinanceiro dados, IUsuarioAtual usuari
         var naTela = await ImprevistosNaTelaAsync(imprevistos.OrderByDescending(i => i.Situacao == SituacaoDoImprevisto.Aberto).ThenByDescending(i => i.RegistradoEm).ToList(), ct)
             .ConfigureAwait(false);
         var linha = Linha(grade, profissionais.Select(p => p.ProfissionalId).ToHashSet(), itens, horaDeAgora);
-        var ultima = await UltimaPassagemAsync(data, ct).ConfigureAwait(false);
-        return new MesaDoDia(data, ehHoje, grade.Feriado, profissionais, naoAtendem, naTela, linha, ultima, await _mensagem.LigadoAsync(ct).ConfigureAwait(false),
+        return new MesaDoDia(data, ehHoje, grade.Feriado, profissionais, naoAtendem, naTela, linha, await _mensagem.LigadoAsync(ct).ConfigureAwait(false),
             preferencias.ToleranciaDeAtrasoEmMinutos);
     }
 
@@ -587,104 +586,6 @@ public sealed class ServicoDaMesa(IDadosDoFinanceiro dados, IUsuarioAtual usuari
             select new { c.Id, c.Nome, NomeSocial = f == null ? null : f.NomeSocial, c.Telefone }, ct).ConfigureAwait(false);
         return lidos.ToDictionary(p => p.Id, p => ((string?)Paciente.NomeParaChamar(p.Nome, p.NomeSocial), (string?)p.Telefone));
     }
-
-    // ═════════════ Passagem de turno ═════════════
-
-    public async Task<ResumoDaPassagem> ResumoDaPassagemAsync(CancellationToken ct = default)
-    {
-        ExigirLeitura(PermissoesDaRecepcao.Ver);
-        var (numeros, pendencias, naClinica) = await CalcularPassagemAsync(ct).ConfigureAwait(false);
-        return new ResumoDaPassagem(Hoje, numeros, pendencias, naClinica, await UltimaPassagemAsync(Hoje, ct).ConfigureAwait(false));
-    }
-
-    public Task<Resultado<Guid>> PassarTurnoAsync(string? observacao, Guid? substitui, CancellationToken ct = default) =>
-        ExecutarAsync(PermissoesDaRecepcao.PassarTurno, async () =>
-        {
-            if (substitui is { } id && !await Dados.ExisteAsync(Dados.Ler<PassagemDeTurno>().Where(p => p.Id == id && p.Data == Hoje), ct).ConfigureAwait(false))
-            {
-                throw new RegraVioladaException("Só se corrige a passagem de hoje: recarregue a tela.", "substitui");
-            }
-
-            var (numeros, pendencias, _) = await CalcularPassagemAsync(ct).ConfigureAwait(false);
-            var passagem = PassagemDeTurno.Registrar(Hoje, numeros, pendencias, observacao, substitui, Autor, Agora);
-            Dados.Adicionar(passagem);
-            Auditar("recepcao.passagem-de-turno", nameof(PassagemDeTurno), passagem.Id,
-                $"Passagem de turno: {numeros.Atendidos} atendidos, {numeros.Faltas} faltas, {numeros.NaClinica} na clínica, {numeros.PendenciasAbertas} pendência(s)"
-                + (substitui is null ? string.Empty : " (corrige a anterior)"));
-            await Dados.SalvarAsync(ct).ConfigureAwait(false);
-            return passagem.Id;
-        }, ct);
-
-    private async Task<(NumerosDaPassagem Numeros, List<string> Pendencias, List<string> NaClinica)> CalcularPassagemAsync(CancellationToken ct)
-    {
-        var hoje = Hoje;
-        var agora = Agora;
-        var itens = await NaTelaAsync(Dados.Ler<Agendamento>().Where(a => a.Data == hoje), ct).ConfigureAwait(false);
-        var pendencias = new List<string>();
-        var naClinica = itens.Where(a => a.Situacao is SituacaoDoAgendamento.Chegou or SituacaoDoAgendamento.EmAtendimento).OrderBy(a => a.ChegouEm)
-            .Select(a => $"{a.Paciente} · {a.Profissional} · " + (a.Situacao == SituacaoDoAgendamento.EmAtendimento ? "em atendimento"
-                : $"espera há {(int)RegrasDaFila.Espera(a.ChegouEm ?? agora, agora).TotalMinutes} min"))
-            .ToList();
-        if (naClinica.Count > 0) pendencias.Add($"{naClinica.Count} paciente(s) ainda na clínica");
-        var aChegar = itens.Count(a => a.Aberto);
-        var atrasados = itens.Count(a => a.Aberto && RegrasDaFila.MinutosDeAtraso(a.Data, a.Inicio, a.Aberto, a.SemHorario, AgoraNaClinica, 0) is > 0);
-        if (atrasados > 0) pendencias.Add($"{atrasados} horário(s) já passaram sem chegada nem falta registrada");
-
-        var imprevistos = await Dados.ListarAsync(Dados.Ler<ImprevistoDoProfissional>().Where(i => i.Data >= hoje && i.Situacao == SituacaoDoImprevisto.Aberto), ct)
-            .ConfigureAwait(false);
-        var semDecisao = imprevistos.Sum(i => i.Pendentes);
-        if (semDecisao > 0)
-        {
-            var nomes = await Dados.ListarAsync(Dados.Ler<ProfissionalDaClinica>().Select(p => new { p.Id, p.Nome }), ct).ConfigureAwait(false);
-            foreach (var i in imprevistos.Where(i => i.Pendentes > 0))
-            {
-                pendencias.Add($"Imprevisto de {nomes.FirstOrDefault(n => n.Id == i.ProfissionalId)?.Nome ?? "profissional"} ({i.Descricao().ToLowerInvariant()}"
-                    + (i.Data == hoje ? string.Empty : $", {i.Data:dd/MM}") + $"): {i.Pendentes} paciente(s) sem decisão");
-            }
-        }
-
-        var amanha = Calendario.ProximoDiaUtil(hoje.AddDays(1));
-        var semConfirmar = await Dados.ContarAsync(Dados.Ler<Agendamento>().Where(a => a.Data == amanha && a.Situacao == SituacaoDoAgendamento.Agendado), ct).ConfigureAwait(false);
-        if (semConfirmar > 0) pendencias.Add($"{semConfirmar} horário(s) de {amanha.ToString("ddd dd/MM", PtBr)} sem confirmação");
-
-        // O balcão: só o que a recepção já vê (os PRÓPRIOS recebimentos de hoje, contados por forma, nunca somados: o caixa fecha às cegas).
-        var eu = Usuario.Id;
-        var recebimentos = eu is null ? [] : await Dados.ListarAsync(Dados.Ler<RecebimentoNoBalcao>().Where(r => r.RecebidoPorId == eu && r.Data == hoje), ct).ConfigureAwait(false);
-        var validos = recebimentos.Where(r => !r.Estornado).ToList();
-        var porForma = validos.SelectMany(r => r.Partes.Select(p => p.Forma).Distinct()).GroupBy(f => f).OrderBy(g => g.Key)
-            .Select(g => $"{Maiuscula(RegrasDoBalcao.Nome(g.Key))}: {g.Count()}").ToList();
-        var caixaAberto = eu is not null && await Dados.ExisteAsync(Dados.Ler<CaixaDoBalcao>().Where(c => c.OperadorId == eu && c.FechadoEm == null), ct).ConfigureAwait(false);
-        if (caixaAberto) pendencias.Add("Seu caixa do balcão está aberto: feche antes de sair");
-
-        var numeros = new NumerosDaPassagem(itens.Count(a => a.Situacao != SituacaoDoAgendamento.Cancelado), itens.Count(a => a.Situacao == SituacaoDoAgendamento.Atendido),
-            itens.Count(a => a.Situacao == SituacaoDoAgendamento.Faltou), itens.Count(a => a.Situacao == SituacaoDoAgendamento.Cancelado), naClinica.Count, aChegar,
-            pendencias.Count, validos.Count, porForma.Count == 0 ? null : string.Join(" · ", porForma), caixaAberto);
-        return (numeros, pendencias, naClinica);
-    }
-
-    private async Task<PassagemNaTela?> UltimaPassagemAsync(DateOnly data, CancellationToken ct)
-    {
-        // A que vale é a mais nova que ninguém corrigiu (a correção aponta a anterior; nada se apaga).
-        static PassagemDeTurno? Vigente(List<PassagemDeTurno> lista) =>
-            lista.Where(x => !lista.Any(y => y.SubstituiId == x.Id)).OrderByDescending(x => x.RegistradaEm).FirstOrDefault();
-        var p = Vigente(await Dados.ListarAsync(Dados.Ler<PassagemDeTurno>().Where(x => x.Data == data), ct).ConfigureAwait(false));
-        if (p is null && data == Hoje)
-        {
-            // Ao abrir o dia, o turno de hoje lê a última passagem (a do último dia que teve, quando hoje ainda não houve).
-            var anterior = await Dados.PrimeiroAsync(Dados.Ler<PassagemDeTurno>().Where(x => x.Data < data).OrderByDescending(x => x.Data).Select(x => (DateOnly?)x.Data), ct)
-                .ConfigureAwait(false);
-            if (anterior is { } dia)
-            {
-                p = Vigente(await Dados.ListarAsync(Dados.Ler<PassagemDeTurno>().Where(x => x.Data == dia), ct).ConfigureAwait(false));
-            }
-        }
-
-        return p is null ? null : new PassagemNaTela(p.Id, p.Data, p.RegistradaEm, p.RegistradaPorNome,
-            new NumerosDaPassagem(p.Agendados, p.Atendidos, p.Faltas, p.Cancelados, p.NaClinica, p.AChegar, p.PendenciasAbertas, p.Recebimentos, p.RecebimentosPorForma,
-                p.CaixaAberto), p.ListaDePendencias(), p.Observacao, p.SubstituiId is not null);
-    }
-
-    private static string Maiuscula(string s) => s.Length == 0 ? s : char.ToUpper(s[0], CultureInfo.GetCultureInfo("pt-BR")) + s[1..];
 
     private static string Limitar(string s, int maximo) => s.Length <= maximo ? s : s[..(maximo - 1)] + "…";
 }

@@ -70,15 +70,6 @@ public sealed class MesaSobreOMotor(IServicoDaMesa servico) : IMesaNaTela
             Campos, imprevistoId);
     }
 
-    public Task<ResumoDaPassagem> ResumoDaPassagemAsync(CancellationToken ct = default) => servico.ResumoDaPassagemAsync(ct);
-
-    public async Task<ResultadoDaAcao> PassarTurnoAsync(string? observacao, Guid? substitui, CancellationToken ct = default)
-    {
-        var r = await servico.PassarTurnoAsync(observacao, substitui, ct);
-        return DaRecepcao.Traduzir(r, substitui is null ? "Passagem de turno registrada. Quem chega vê ao abrir o dia." : "Passagem corrigida. A anterior fica no registro.",
-            Campos, r.Valor);
-    }
-
     /// <summary>"3 pacientes avisados." e o que não deu, na mesma frase (a mensagem recusada ou sem confirmação).</summary>
     private static string Frase(DesfechoDoLote d, string singular, string plural)
     {

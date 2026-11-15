@@ -21,10 +21,10 @@
    Nenhum valor aparece aqui (decisão do dono). A tela só desenha: situação, prioridade, ordem, espera e atraso vêm do motor.
    A MESA DA SECRETÁRIA (docs/decisoes/recepcao-mesa-da-secretaria.md) entra entre os números e a fila: os profissionais do dia
    (chegada, pausa, atraso, ocupação, quem espera por cada um), o imprevisto do profissional com as ações em lote, a linha do
-   tempo (aba) e a passagem de turno. O que pede ação vira faixa aqui e aviso no sino. *@
+   tempo (aba). O que pede ação vira faixa aqui e aviso no sino. *@
 
 <PageTitle>Recepção · CDML</PageTitle>
-<CabecalhoDaPagina Titulo="Recepção" Serve="A mesa do dia: como está cada profissional (chegou, atrasou, avisou, em pausa) e quem espera por ele; o imprevisto do profissional com os pacientes afetados; a fila (quem está marcado, quem chegou e espera na ordem sugerida pela prioridade legal, quem está em atendimento e quem já foi); a linha do tempo com os horários livres para encaixe; e a passagem de turno ao sair.">
+<CabecalhoDaPagina Titulo="Recepção" Serve="A mesa do dia: como está cada profissional (chegou, atrasou, avisou, em pausa) e quem espera por ele; o imprevisto do profissional com os pacientes afetados; a fila (quem está marcado, quem chegou e espera na ordem sugerida pela prioridade legal, quem está em atendimento e quem já foi); e a linha do tempo com os horários livres para encaixe.">
     <Acoes>
         <Botao Tipo="texto" Icone="pessoa" Href="recepcao/pacientes" data-acao="pacientes">Buscar paciente</Botao>
         @if (Usuario.Pode(P.RegistrarChegada)) {<Botao Icone="mais" OnClick="AbrirSemHorarioAsync" data-acao="sem-horario">Chegou sem horário</Botao>}
@@ -38,7 +38,6 @@
         @if (_dia != Relogio.Hoje) {<Botao Tipo="texto" Compacto="true" OnClick="() => IrParaDiaAsync(Relogio.Hoje)" data-acao="dia-hoje">Hoje</Botao>}
         <Botao Tipo="texto" Compacto="true" OnClick="() => IrParaDiaAsync(_dia.AddDays(1))" RotuloAcessivel="Próximo dia" data-acao="dia-seguinte">Próximo ›</Botao>
     </span>
-    @if (Usuario.Pode(P.PassarTurno) && _dia == Relogio.Hoje) {<span class="mesa-dia__fim"><Botao Tipo="texto" Compacto="true" Icone="relogio" OnClick="() => _passando = true" data-acao="passar-turno">Passar o turno</Botao></span>}
 </div>
 
 @switch (_leitura.Estado)
@@ -254,7 +253,6 @@
     <PainelDoImprevisto Aberto="_imprevistoAberto" Dia="mesaDoPainel" ProfissionalId="_imprevistoProfissional" ImprevistoId="_imprevistoId" OnFechar="FecharImprevisto"
                         OnMudou="CarregarAsync" OnRegistrado="ImprevistoRegistradoAsync" />
 }
-<PassagemDoTurno Aberto="_passando" OnFechar="() => _passando = false" OnRegistrada="PassagemRegistradaAsync" />
 
 <ReceberNoBalcao AgendamentoId="@_recebendo?.AgendamentoId" Paciente="@_recebendo?.Paciente" OnFechar="() => _recebendo = null" OnRecebido="CarregarAsync" />
 
@@ -285,7 +283,7 @@
     private IReadOnlyList<ConvenioDaRecepcao> _convenios = [];
     private FormularioSemHorario? _semHorario;
     private readonly Leitura<MesaDoDia> _mesa = new();
-    private bool _imprevistoAberto, _passando;
+    private bool _imprevistoAberto;
     private Guid? _imprevistoProfissional, _imprevistoId;
 
     private sealed record AcaoDoPainel(string Chave, string Rotulo, string Tipo, EventCallback Fazer, string? Href = null, string? Gravando = null);
@@ -636,14 +634,12 @@
 
     // ───────────── A mesa da secretária ─────────────
 
-    private bool _verPassagem;
-
     private Task CarregarMesaAsync() =>
         _mesa.CarregarAsync(ct => Mesa.MesaAsync(_dia, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Recepção do dia: mesa não lida"));
 
     /// <summary>
-    /// A mesa entre os números e a fila: a última passagem de turno (quem chega lê ao abrir o dia), as faixas do que pede ação
-    /// (profissional atrasado sem aviso, imprevisto com paciente sem decisão) e os profissionais do dia.
+    /// A mesa entre os números e a fila: as faixas do que pede ação (profissional atrasado sem aviso, imprevisto com paciente
+    /// sem decisão) e os profissionais do dia.
     /// </summary>
     private RenderFragment MesaDoDia() => __builder =>
     {
@@ -657,27 +653,6 @@
                 break;
             default:
                 var m = _mesa.Dado!;
-                if (m.UltimaPassagem is { } up && _dia == Relogio.Hoje)
-                {
-                    <div class="mesa-passagem" data-ultima-passagem>
-                        <Aviso Tipo="info">
-                            <ChildContent>
-                                <span class="forte">Passagem de turno de @up.Por, @(up.Data == Relogio.Hoje ? "hoje" : Formato.DataRelativa(up.Data, Relogio.Hoje).ToLowerInvariant()) às @Formato.Hora(up.Em)@(up.Corrige ? " (corrigida)" : null).</span>
-                                @if (up.Observacao is { } obs) {<p class="mesa-passagem__obs" data-recado>@obs</p>}
-                                else {<span> Sem recado.</span>}
-                                @if (_verPassagem)
-                                {
-                                    <ul class="passagem-lista" data-pendencias-da-passagem>
-                                        <li>@up.Numeros.Atendidos atendidos · @up.Numeros.Faltas faltas · @up.Numeros.Cancelados cancelados · @up.Numeros.NaClinica na clínica ao sair</li>
-                                        @foreach (var x in up.Pendencias) {<li>@x</li>}
-                                    </ul>
-                                }
-                            </ChildContent>
-                            <Acao>@if (up.Pendencias.Count > 0 || !_verPassagem) {<Botao Tipo="texto" Compacto="true" OnClick="() => _verPassagem = !_verPassagem" data-acao="ver-passagem">@(_verPassagem ? "Recolher" : $"Ver {Formato.Quantos(up.Pendencias.Count, "pendência", "pendências")}")</Botao>}</Acao>
-                        </Aviso>
-                    </div>
-                }
-
                 @foreach (var p in m.Profissionais.Where(p => p.Situacao.PedeAcao))
                 {
                     var prof = p;
@@ -717,7 +692,7 @@
     private async Task IrParaDiaAsync(DateOnly dia)
     {
         _dia = dia;
-        (_escolhido, _chegada, _r, _verPassagem) = (null, null, null, false);
+        (_escolhido, _chegada, _r) = (null, null, null);
         if (_aba == "na-clinica" && dia != Relogio.Hoje) _aba = "todos";
         await CarregarAsync();
     }
@@ -738,13 +713,6 @@
     {
         await CarregarAsync();
         AbrirImprevisto(imprevistoId);
-    }
-
-    private async Task PassagemRegistradaAsync()
-    {
-        _passando = false;
-        _verPassagem = false;
-        await CarregarMesaAsync();
     }
 
     /// <summary>O clique num atendimento da linha do tempo abre o paciente na fila (aba Todos).</summary>
