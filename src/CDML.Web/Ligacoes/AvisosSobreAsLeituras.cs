@@ -27,7 +27,8 @@ public sealed partial class AvisosSobreAsLeituras(IPainelFinanceiro painel, ICon
     ILogger<AvisosSobreAsLeituras> log, IIndicadoresNaTela? indicadores = null, ILotesNaTela? lotes = null, IAgendaNaTela? agenda = null,
     IWhatsAppNaTela? whatsApp = null,
     IBalcaoNaTela? balcao = null,
-    IMarcacaoNaTela? marcacao = null) : IAvisosDaCentral
+    IMarcacaoNaTela? marcacao = null,
+    IPendenciasNaTela? pendencias = null) : IAvisosDaCentral
 {
     /// <summary>As contagens do menu que viram aviso (as do financeiro já vêm, com frase, da fila do Início).</summary>
     private static readonly IReadOnlyList<(string Chave, string Tom, string Singular, string Plural, string Apoio, string Href)> DoMenu =
@@ -173,6 +174,43 @@ public sealed partial class AvisosSobreAsLeituras(IPainelFinanceiro painel, ICon
 #pragma warning restore CA1031
         }
 
+        // Recados, retornos devidos e documentos (IPendenciasNaTela.AvisosAsync): o motor só conta para quem cuida de cada um, e
+        // o aviso leva SÓ o número (LGPD: nunca o assunto do recado, nunca o nome do paciente nem o documento).
+        if (pendencias is not null)
+        {
+            try
+            {
+                var p = await pendencias.AvisosAsync(ct);
+                if (p.RecadosParaMim > 0)
+                    itens.Add(new AvisoDaCentral("pendencias:recados-para-mim", "atencao",
+                        $"{p.RecadosParaMim} {(p.RecadosParaMim == 1 ? "recado para você" : "recados para você")}", "Anotado pela recepção · responda para ela dar o retorno",
+                        PortaDosMeusRecados, p.RecadosParaMim));
+                if (p.RecadosAtrasados > 0)
+                    itens.Add(new AvisoDaCentral("pendencias:recados-atrasados", "erro",
+                        $"{p.RecadosAtrasados} {(p.RecadosAtrasados == 1 ? "recado com o prazo vencido" : "recados com o prazo vencido")}", "Quem ligou está esperando a resposta",
+                        PortaDosRecados, p.RecadosAtrasados));
+                if (p.RecadosParaDarRetorno > 0)
+                    itens.Add(new AvisoDaCentral("pendencias:recados-retorno", "atencao",
+                        $"{p.RecadosParaDarRetorno} {(p.RecadosParaDarRetorno == 1 ? "recado pede o retorno da recepção" : "recados pedem o retorno da recepção")}",
+                        "Respondido ou para a recepção · ligue de volta", PortaDosRecados, p.RecadosParaDarRetorno));
+                if (p.RetornosVencendo > 0)
+                    itens.Add(new AvisoDaCentral("pendencias:retornos", "atencao",
+                        $"{p.RetornosVencendo} {(p.RetornosVencendo == 1 ? "retorno vence" : "retornos vencem")} em {CDML.Dominio.Recepcao.RegrasDoRetorno.DiasParaVencer} dias sem horário",
+                        "Ligue e marque, ou dispense com o motivo", PortaDosRetornos, p.RetornosVencendo));
+                if (p.DocumentosParados > 0)
+                    itens.Add(new AvisoDaCentral("pendencias:documentos", "atencao",
+                        $"{p.DocumentosParados} {(p.DocumentosParados == 1 ? "documento parado" : "documentos parados")}", "Atrasado, sem aviso ou sem retirada",
+                        PortaDosDocumentos, p.DocumentosParados));
+                if (p.DocumentosPedidosAMim > 0)
+                    itens.Add(new AvisoDaCentral("pendencias:documentos-pedidos", "info",
+                        $"{p.DocumentosPedidosAMim} {(p.DocumentosPedidosAMim == 1 ? "documento pedido a você" : "documentos pedidos a você")}", "Relatório, atestado ou laudo para o paciente",
+                        PortaDosDocumentosPedidos, p.DocumentosPedidosAMim));
+            }
+#pragma warning disable CA1031 // idem
+            catch (Exception ex) { FonteFalhou(log, ex, "os recados e pendências"); incompleto = true; }
+#pragma warning restore CA1031
+        }
+
         // Do mais urgente ao menos; dentro do mesmo tom, a ordem de quem leu (o motor já ordena a fila).
         var ordenados = itens.Where(a => PermissaoDasTelas.PodeAbrir(usuario, a.Href))
             .Select((a, i) => (a, i)).OrderBy(x => Urgencia(x.a.Tom)).ThenBy(x => x.i).Select(x => x.a).ToList();
@@ -193,6 +231,21 @@ public sealed partial class AvisosSobreAsLeituras(IPainelFinanceiro painel, ICon
 
     /// <summary>A lista de espera na agenda, com as vagas que combinam.</summary>
     public const string PortaDaEspera = "recepcao/agenda?visao=espera";
+
+    /// <summary>Os recados de quem recebe (profissional, faturamento, financeiro, gerência).</summary>
+    public const string PortaDosMeusRecados = "recados";
+
+    /// <summary>O livro de recados da recepção.</summary>
+    public const string PortaDosRecados = "recepcao/pendencias?aba=recados";
+
+    /// <summary>Os retornos devidos.</summary>
+    public const string PortaDosRetornos = "recepcao/pendencias?aba=retornos";
+
+    /// <summary>Os documentos para entregar.</summary>
+    public const string PortaDosDocumentos = "recepcao/pendencias?aba=documentos";
+
+    /// <summary>Os documentos pedidos ao profissional.</summary>
+    public const string PortaDosDocumentosPedidos = "recados?aba=documentos";
 
     /// <summary>Os atendimentos de convênio cujo rascunho de guia não nasceu.</summary>
     public const string PortaDosSemGuia = "faturamento/atendimentos-sem-guia";

@@ -23,11 +23,12 @@ public static class MenuDoSistema
 {
     public static readonly IReadOnlyList<GrupoDoMenu> Grupos =
     [
-        new("Início", "inicio", "Visão geral", [new("", "Início", "inicio")]),
+        new("Início", "inicio", "Visão geral", [new("", "Início", "inicio"), new("recados", "Recados", "sino")]),
         new("Recepção", "recepcao", "Atendimento ao paciente",
         [
             new("recepcao", "Recepção do dia", "recepcao"),
             new("recepcao/agenda", "Agenda", "calendario"),
+            new("recepcao/pendencias", "Recados e pendências", "arquivo"),
             new("recepcao/pacientes", "Pacientes", "pessoa"),
             new("recepcao/caixa", "Caixa do balcão", "dinheiro"),
             new("recepcao/salas", "Salas e painel", "predio"),

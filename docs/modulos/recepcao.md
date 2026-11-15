@@ -14,6 +14,8 @@ Decisões, opções comparadas e a finalidade de cada dado: [`docs/decisoes/rece
 |---|---|---|---|
 | Recepção do dia | `/recepcao` | A fila do dia em lista com a barra de passos (agendado → chegou → em atendimento → atendido; ou faltou, ou cancelado). Números: agendados hoje, chegaram, aguardando, faltas. O painel do paciente confere telefone e carteirinha do dia (já preenchidos) e registra a chegada; depois, iniciar, marcar atendido, falta, cancelar com motivo e a declaração | `Recepcao.Ver` (ações: `RegistrarChegada`, `Agendar`) |
 | Agenda | `/recepcao/agenda` | O dia em **grade** (eixo de horas, uma coluna por profissional, filtro por profissional e especialidade, linha do agora), a semana em grade de um profissional, a **lista de espera** e "Pedem ação". Agendar, encaixar, **achar horário**, **série**, **registrar contato**, oferecer a vaga a quem espera; no menu "Configurar a agenda": grade dos profissionais, **tipos de atendimento** e bloqueios. Detalhes em "Agenda de verdade e lista de espera", abaixo | `Recepcao.Ver` (`Agendar`, `ConfigurarAgenda`, `ListaDeEspera`) |
+| Recados e pendências | `/recepcao/pendencias` | O livro de **recados** (de quem, telefone, assunto, para quem, urgência, prazo; ligar de volta e resolver), os **retornos devidos** (direito a retorno pelo prazo do cadastro, pedido do profissional, encaminhamento; agendar já preenchido, registrar contato, dispensar com motivo) e os **documentos para entregar** por protocolo (pedido → na clínica → avisado → retirado ou enviado). Configurar › Prazos de retorno | `Recepcao.Recados`, `Recepcao.RetornosDevidos` ou `Recepcao.Documentos` (prazos: `ConfigurarAgenda`) |
+| Recados (no Início) | `/recados` | Quem recebe (profissional, faturamento, financeiro, gerência): os recados para si (responder, "já resolvi"); o profissional também os documentos pedidos a ele ("Pronto") e os retornos que pediu | `Recados.ResponderOsMeus`, `Recados.DaGerencia` ou `Recepcao.VerPropriaAgenda` |
 | Pacientes | `/recepcao/pacientes` | Busca por nome ou nome social, CPF, nascimento (dd/mm/aaaa), telefone ou carteirinha; a ficha com as carteirinhas e os horários; cadastrar e editar (CPF repetido recusa, mesmo nome e nascimento avisa) | `Recepcao.Ver` (`CadastrarPaciente`) |
 | WhatsApp | `/recepcao/whatsapp` | O que os pacientes responderam pelo WhatsApp ("Pedem leitura": pediu para remarcar, texto livre, horário que mudou; "Recentes") e as **confirmações** de um dia: quem recebeu, quem respondeu, quem não recebe e por quê (sem consentimento, sem celular, não enviada), com "Confirmei por telefone". É a porta do aviso do sino | `Recepcao.Ver` (resolver: `Agendar`) |
 | Caixa do balcão | `/recepcao/caixa` | Abrir o próprio caixa com o troco, fechar às cegas (dinheiro, PIX, débito e crédito, sem ver o esperado) e a lista dos recebimentos que a pessoa fez hoje, para conferir, reimprimir o comprovante e pedir estorno. Sem saldo, sem total do dia | `Recepcao.ReceberNoBalcao` ou `Recepcao.AbrirFecharCaixaDoBalcao` |
@@ -177,3 +179,34 @@ Decisões e as opções comparadas nas quatro lentes: [`docs/decisoes/recepcao.m
 | Telas | `Telas/Recepcao/Agenda.razor` e `GradeDaAgendaNaTela.razor`; contrato `Contratos/Marcacao.cs`; ligação `Ligacoes/MarcacaoSobreOMotor.cs`; aviso do sino em `Ligacoes/AvisosSobreAsLeituras.cs`; estilo `wwwroot/css/agenda.css` |
 | Prévia | `Previa/RecepcaoDaPrevia.Agenda.cs`: tipos com preparo, uma fisioterapeuta com série, dez dias úteis com a agenda cheia e livres, encaixe por cima, contatos, faltas e a lista de espera com quem combina |
 | Testes | `Recepcao/RegrasDaAgendaDeVerdadeTests.cs` (sem banco), `Recepcao/AgendaDeVerdadeNoBancoTests.cs` (PostgreSQL), `Telas/RecepcaoTelaTests.cs` |
+
+## Recados, retornos devidos e documentos para entregar (15/11/2026)
+
+Decisões, opções comparadas nas quatro lentes, a finalidade de cada dado (LGPD) e as perguntas ao dono:
+[`docs/decisoes/recepcao-recados-retornos-documentos.md`](../decisoes/recepcao-recados-retornos-documentos.md).
+
+- **Recados e pendências** (`/recepcao/pendencias`): números do que pede ação (recados abertos, atrasados, retornos a marcar,
+  documentos parados), abas **Recados · Retornos · Documentos** com contagem, lista com o painel ao lado. A ação principal da aba
+  fica no topo (Anotar recado, Protocolar documento).
+- **Recado de saúde**: só quem anotou e o profissional leem o assunto e o texto; os outros veem "Assunto reservado (saúde)". O
+  sino e a trilha nunca levam o assunto.
+- **Retorno devido**: nasce no "Marcar atendido" (mesmo salvamento) pelo prazo do cadastro (tipo de atendimento × convênio; zero =
+  não dá retorno). "Marcado" é lido da agenda: o retorno marcado sai da lista e volta se o horário for cancelado.
+- **Documento**: protocolo para o papel do paciente; da retirada guarda-se só o tipo e os 4 últimos números do documento de quem
+  retirou. O arquivo do laudo não entra no sistema nesta etapa.
+- **Minha agenda**: faixa com os recados e os documentos pedidos ao profissional e **Pedir retorno** (comigo, outro profissional ou
+  uma especialidade: o encaminhamento).
+- **Ficha do paciente**: bloco "Pendências" (documento para retirar, retorno a marcar, recado aberto), só quando há alguma. O mesmo
+  componente (`PendenciasDoPacienteNaFicha`) serve ao painel da chegada na Recepção do dia.
+- **Sino**: recados para você, recados atrasados, recados para dar o retorno, retornos vencendo, documentos parados, documentos
+  pedidos a você — só números.
+
+| Camada | Arquivo |
+|---|---|
+| Domínio | `Recado.cs` (`Recado`, `AndamentoDoRecado`, `RegrasDosRecados`), `RetornoDevido.cs` (`RetornoDevido`, `PrazoDeRetorno`, `RegrasDoRetorno`), `DocumentoParaEntregar.cs` (`DocumentoParaEntregar`, `RegrasDosDocumentos`) |
+| Aplicação | `PermissoesDasPendencias`, `ContratosDasPendencias`, `ServicoDasPendencias` (+ `.Retornos`, `.Documentos`), `RetornoDoAtendimento` (chamado pelo `ServicoDoAtendimento`); a mescla passa recados, retornos e documentos |
+| Banco | `Persistencia/Recepcao/MapeamentoDasPendencias.cs` |
+| Telas | `RecadosEPendencias.razor`, `MeusRecados.razor`, `ListaDeRecados.razor`, `ListaDeRetornos.razor`, `ListaDeDocumentos.razor`, `ListaLida.razor`, `PrazosDeRetorno.razor`, `PendenciasNaMinhaAgenda.razor`, `PendenciasDoPacienteNaFicha.razor`, `RotulosDasPendencias.cs`; contrato `Contratos/Pendencias.cs`; ligação `Ligacoes/PendenciasSobreOMotor.cs`; sino em `Ligacoes/AvisosSobreAsLeituras.cs`; estilo `wwwroot/css/pendencias.css` |
+| Prévia | `Previa/RecepcaoDaPrevia.Pendencias.cs`: recados em todos os estados (urgente, atrasado, de saúde, para cada área, respondido, resolvido), retornos no prazo, vencendo, vencido, marcado, pedido e encaminhamento, documentos em todos os passos |
+| Testes | `Recepcao/RegrasDasPendenciasTests.cs` (sem banco), `Recepcao/PendenciasNoBancoTests.cs` (PostgreSQL), `Telas/PendenciasTelaTests.cs` (bUnit) |
+

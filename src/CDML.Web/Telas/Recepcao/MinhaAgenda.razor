@@ -40,6 +40,7 @@
         var hoje = minha.Dias.FirstOrDefault(d => d.Data == minha.Hoje)?.Agendamentos ?? [];
         var semana = minha.Dias.SelectMany(d => d.Agendamentos).ToList();
         <p class="suave t-12 recepcao-data">@minha.Profissional · @Formato.DiaPorExtenso(minha.Hoje).TrimEnd('.')</p>
+        <PendenciasNaMinhaAgenda />
         <FaixaDeIndicadores Rotulo="Números da sua agenda">
             <Indicador Rotulo="Hoje" Indice="0" Apoio="@Formato.Quantos(hoje.Count(a => a.Aberto), "a chegar", "a chegar")" data-numero="hoje"><span data-conta>@hoje.Count</span></Indicador>
             <Indicador Rotulo="Na recepção" Indice="1" Apoio="chegaram e aguardam" data-numero="na-recepcao"><span class="@(hoje.Any(a => a.Situacao == SituacaoDoAgendamento.Chegou) ? "cor-atencao" : null)" data-conta>@hoje.Count(a => a.Situacao == SituacaoDoAgendamento.Chegou)</span></Indicador>

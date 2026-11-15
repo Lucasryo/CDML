@@ -1,0 +1,126 @@
+@page "/recepcao/pendencias"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(P.Recados + "|" + P.RetornosDevidos + "|" + P.Documentos)]
+@using P = CDML.Aplicacao.Recepcao.PermissoesDasPendencias
+@using CDML.Aplicacao.Recepcao
+@using CDML.Dominio.Recepcao
+@inject IPendenciasNaTela Servico
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject ILogger<RecadosEPendencias> Log
+@* "Recados e pendências" (v6): o que circula entre a recepção, os profissionais e o paciente, numa porta só — o livro de
+   recados, quem deve voltar e não marcou, e os documentos que o paciente vai buscar. Título com "?", os números do que pede
+   ação, as abas com contagem, a lista com o painel ao lado e a ação principal da aba no topo. Cada aba é um componente (o mesmo
+   que a tela "Recados" de quem recebe usa). A tela só desenha; as regras e o que cada um vê vêm do motor. Nenhum valor. *@
+
+<PageTitle>Recados e pendências · CDML</PageTitle>
+<CabecalhoDaPagina Titulo="Recados e pendências" Serve="O livro de recados (de quem ligou, para quem, até quando), os pacientes que devem voltar e ainda não marcaram, e os documentos para entregar (laudo, receita, atestado, relatório), por protocolo. O que atrasa ou para vai para o sino.">
+    <Acoes>
+        @if (Usuario.Pode(CDML.Aplicacao.Recepcao.PermissoesDaRecepcao.ConfigurarAgenda))
+        {
+            <MenuDaLinha Rotulo="Configurar" Chave="configurar-pendencias" Acoes="@([new AcaoDoMenu("Prazos de retorno", AbrirPrazosAsync, Chave: "prazos")])" />
+        }
+        @switch (_aba)
+        {
+            case "recados" when Usuario.Pode(P.Recados):
+                <Botao Tipo="principal" Icone="mais" OnClick="() => _listaDeRecados?.AbrirAnotarAsync() ?? Task.CompletedTask" data-acao="anotar">Anotar recado</Botao>
+                break;
+            case "documentos" when Usuario.Pode(P.Documentos):
+                <Botao Tipo="principal" Icone="mais" OnClick="() => _listaDeDocumentos?.AbrirProtocolarAsync() ?? Task.CompletedTask" data-acao="protocolar">Protocolar documento</Botao>
+                break;
+            case "retornos" when Usuario.Pode(CDML.Aplicacao.Recepcao.PermissoesDaRecepcao.Agendar):
+                <Botao Tipo="texto" Icone="calendario" Href="recepcao/agenda" data-acao="agenda">Abrir a agenda</Botao>
+                break;
+        }
+    </Acoes>
+</CabecalhoDaPagina>
+
+@{
+    var recados = _recados.Dado ?? [];
+    var retornos = _retornos.Dado ?? [];
+    var documentos = _documentos.Dado ?? [];
+    var abertos = recados.Count(r => r.Situacao != SituacaoDoRecado.Resolvido);
+    var atrasados = recados.Count(r => r.Atrasado);
+    var devem = retornos.Count(r => r.Estado != EstadoDoRetorno.Marcado);
+    var vencendo = retornos.Count(r => r.Estado is EstadoDoRetorno.Vencendo or EstadoDoRetorno.Vencido);
+    var parados = documentos.Count(d => d.Parado is not null);
+    var abertosDoc = documentos.Count(d => d.Situacao is not (SituacaoDoDocumento.Entregue or SituacaoDoDocumento.Cancelado));
+}
+<FaixaDeIndicadores Rotulo="O que pede ação">
+    <Indicador Rotulo="Recados abertos" Indice="0" Apoio="@Formato.Quantos(recados.Count(r => r.Situacao == SituacaoDoRecado.Respondido || (r.Destino == DestinoDoRecado.Recepcao && r.Situacao == SituacaoDoRecado.Aberto)), "para dar retorno", "para dar retorno")" data-numero="recados">
+        @if (_recados.Estado == EstadoDaLeitura.Carregando && _recados.Dado is null) {<Esqueleto Tamanho="valor" />} else {<span data-conta>@abertos</span>}
+    </Indicador>
+    <Indicador Rotulo="Atrasados" Indice="1" Apoio="recados com o prazo vencido" data-numero="atrasados">
+        @if (_recados.Estado == EstadoDaLeitura.Carregando && _recados.Dado is null) {<Esqueleto Tamanho="valor" />} else {<span class="@(atrasados > 0 ? "cor-erro" : null)" data-conta>@atrasados</span>}
+    </Indicador>
+    <Indicador Rotulo="Retornos a marcar" Indice="2" Apoio="@Formato.Quantos(vencendo, "vencendo ou vencido", "vencendo ou vencidos")" data-numero="retornos">
+        @if (_retornos.Estado == EstadoDaLeitura.Carregando && _retornos.Dado is null) {<Esqueleto Tamanho="valor" />} else {<span class="@(vencendo > 0 ? "cor-atencao" : null)" data-conta>@devem</span>}
+    </Indicador>
+    <Indicador Rotulo="Documentos parados" Indice="3" Apoio="@Formato.Quantos(abertosDoc, "documento em andamento", "documentos em andamento")" data-numero="parados">
+        @if (_documentos.Estado == EstadoDaLeitura.Carregando && _documentos.Dado is null) {<Esqueleto Tamanho="valor" />} else {<span class="@(parados > 0 ? "cor-erro" : null)" data-conta>@parados</span>}
+    </Indicador>
+</FaixaDeIndicadores>
+
+<Abas Itens="AbasDaTela(abertos, devem, abertosDoc)" Ativa="@_aba" AtivaChanged="TrocarAba" Rotulo="O que ver" />
+
+@switch (_aba)
+{
+    case "retornos":
+        <ListaLida Estado="_retornos.Estado" TemDado="_retornos.Dado is not null" FalhouEm="_retornos.FalhouEm" OQue="os retornos devidos" OnTentarDeNovo="CarregarRetornosAsync"><ListaDeRetornos Retornos="_retornos.Dado!" OnMudou="CarregarRetornosAsync" /></ListaLida>
+        break;
+    case "documentos":
+        <ListaLida Estado="_documentos.Estado" TemDado="_documentos.Dado is not null" FalhouEm="_documentos.FalhouEm" OQue="os documentos" OnTentarDeNovo="CarregarDocumentosAsync"><ListaDeDocumentos @ref="_listaDeDocumentos" Documentos="_documentos.Dado!" OnMudou="CarregarDocumentosAsync" /></ListaLida>
+        break;
+    default:
+        <ListaLida Estado="_recados.Estado" TemDado="_recados.Dado is not null" FalhouEm="_recados.FalhouEm" OQue="os recados" OnTentarDeNovo="CarregarRecadosAsync"><ListaDeRecados @ref="_listaDeRecados" Recados="_recados.Dado!" OnMudou="CarregarRecadosAsync" /></ListaLida>
+        break;
+}
+
+<PrazosDeRetorno @ref="_prazos" />
+
+@code {
+    [SupplyParameterFromQuery(Name = "aba")] public string? AbaNaUrl { get; set; }
+
+    private readonly Leitura<IReadOnlyList<RecadoNaTela>> _recados = new();
+    private readonly Leitura<IReadOnlyList<RetornoNaTela>> _retornos = new();
+    private readonly Leitura<IReadOnlyList<DocumentoNaTela>> _documentos = new();
+    private ListaDeRecados? _listaDeRecados;
+    private ListaDeDocumentos? _listaDeDocumentos;
+    private PrazosDeRetorno? _prazos;
+    private string _aba = "recados";
+
+    protected override async Task OnInitializedAsync()
+    {
+        _aba = AbaNaUrl is "retornos" or "documentos" ? AbaNaUrl : "recados";
+        if (_aba == "recados" && !Usuario.Pode(P.Recados)) _aba = Usuario.Pode(P.RetornosDevidos) ? "retornos" : "documentos";
+        await Task.WhenAll(CarregarRecadosAsync(), CarregarRetornosAsync(), CarregarDocumentosAsync());
+    }
+
+    private List<Aba> AbasDaTela(int recados, int retornos, int documentos)
+    {
+        var abas = new List<Aba>();
+        if (Usuario.Pode(P.Recados)) abas.Add(new("recados", "Recados", _recados.Dado is null ? null : recados));
+        if (Usuario.Pode(P.RetornosDevidos)) abas.Add(new("retornos", "Retornos", _retornos.Dado is null ? null : retornos));
+        if (Usuario.Pode(P.Documentos)) abas.Add(new("documentos", "Documentos", _documentos.Dado is null ? null : documentos));
+        return abas;
+    }
+
+    private void TrocarAba(string aba) => _aba = aba;
+
+    private async Task AbrirPrazosAsync()
+    {
+        if (_prazos is not null) await _prazos.AbrirAsync();
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private Task CarregarRecadosAsync() => Usuario.Pode(P.Recados)
+        ? _recados.CarregarAsync(ct => Servico.RecadosAsync(false, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Recados: não lidos"))
+        : Task.CompletedTask;
+
+    private Task CarregarRetornosAsync() => Usuario.Pode(P.RetornosDevidos)
+        ? _retornos.CarregarAsync(ct => Servico.RetornosAsync(false, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Retornos devidos: não lidos"))
+        : Task.CompletedTask;
+
+    private Task CarregarDocumentosAsync() => Usuario.Pode(P.Documentos)
+        ? _documentos.CarregarAsync(ct => Servico.DocumentosAsync(false, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Documentos: não lidos"))
+        : Task.CompletedTask;
+}

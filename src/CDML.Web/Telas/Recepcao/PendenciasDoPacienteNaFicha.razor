@@ -1,0 +1,63 @@
+@using CDML.Aplicacao.Recepcao
+@using CDML.Dominio.Recepcao
+@inject IPendenciasNaTela Servico
+@inject ILogger<PendenciasDoPacienteNaFicha> Log
+@* O que está pendente com ESTE paciente, onde a recepção está com ele (a ficha e, na chegada, o painel da Recepção do dia):
+   recado aberto, retorno a marcar, documento para retirar. "Dona Helena chegou: o laudo dela está pronto." Cada item leva à
+   aba que resolve. O recado de saúde aparece reservado. Vazio, não desenha nada (não ocupa espaço na ficha). *@
+
+@if (_dado is { Vazia: false } p)
+{
+    <section class="pendencias-do-paciente" aria-label="Pendências deste paciente" data-pendencias-do-paciente>
+        <h3 class="t-14 forte">Pendências</h3>
+        <ul class="lista-fio">
+            @foreach (var d in p.Documentos)
+            {
+                var s = RotulosDasPendencias.Selo(d);
+                <li data-pendencia="documento">
+                    <a href="@($"recepcao/pendencias?aba=documentos")"><span class="forte">@RegrasDosDocumentos.Rotulo(d.Tipo)</span> · @d.Descricao <span class="t-12 suave num">@d.Protocolo</span></a>
+                    <Selo Texto="@s.Texto" Tipo="@s.Tom" />
+                </li>
+            }
+            @foreach (var r in p.Retornos)
+            {
+                var s = RotulosDasPendencias.Selo(r);
+                <li data-pendencia="retorno">
+                    <a href="recepcao/pendencias?aba=retornos"><span class="forte">Retorno</span> com @r.ComQuem até @Formato.Data(r.Prazo)</a>
+                    <Selo Texto="@s.Texto" Tipo="@s.Tom" />
+                </li>
+            }
+            @foreach (var r in p.Recados)
+            {
+                var s = RotulosDasPendencias.Selo(r);
+                <li data-pendencia="recado">
+                    <a href="recepcao/pendencias"><span class="forte">Recado</span> · @r.Assunto · para @r.ParaQuem</a>
+                    <Selo Texto="@s.Texto" Tipo="@s.Tom" />
+                </li>
+            }
+        </ul>
+    </section>
+}
+else if (_falhou)
+{
+    <p class="t-12 suave" data-falha-pendencias>As pendências deste paciente não foram lidas agora. <a href="recepcao/pendencias">Abrir Recados e pendências</a></p>
+}
+
+@code {
+    [Parameter, EditorRequired] public Guid PacienteId { get; set; }
+
+    private PendenciasDoPaciente? _dado;
+    private bool _falhou;
+    private Guid _lido;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_lido == PacienteId) return;
+        _lido = PacienteId;
+        _falhou = false;
+        try { _dado = await Servico.DoPacienteAsync(PacienteId); }
+#pragma warning disable CA1031 // a ficha continua; a frase diz que as pendências não foram lidas
+        catch (Exception ex) { _dado = null; _falhou = true; Log.LogWarning(ex, "Pendências do paciente: não lidas"); }
+#pragma warning restore CA1031
+    }
+}

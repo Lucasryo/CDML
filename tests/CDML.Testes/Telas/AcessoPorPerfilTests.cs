@@ -39,23 +39,26 @@ public class AcessoPorPerfilTests : ContextoDasTelas
     private static readonly string[] Faturamento = ["Painel do faturamento", "Guias", "Autorizações", "Auditoria e lotes", "Demonstrativos", "Glosas e recursos"];
     private static readonly string[] Financeiro = ["Contas a receber", "Contas a pagar", "Contas recorrentes", "Conciliação", "Previsão de caixa", "Fluxo e resultado", "Repasses", "Fechamento do mês"];
 
-    private const string Recepcao = " | Recepção: Recepção do dia, Agenda, Pacientes, Caixa do balcão, Salas e painel, WhatsApp";
+    private const string Recepcao = " | Recepção: Recepção do dia, Agenda, Recados e pendências, Pacientes, Caixa do balcão, Salas e painel, WhatsApp";
     private const string Consultorio = " | Consultório: Minha agenda";
+
+    /// <summary>Quem RECEBE recado (profissional, faturamento, financeiro, gerência) tem a porta "Recados" no Início; a recepção, não (ela tem Recados e pendências).</summary>
+    private const string InicioComRecados = "Início: Início, Recados";
 
     /// <summary>O menu de cada perfil, módulo a módulo. O profissional vê a própria agenda no módulo Consultório, nunca dentro da Recepção.</summary>
     public static TheoryData<string, string> Perfis() => new()
     {
-        { "Master", "Início: Início" + Recepcao + Consultorio + " | Faturamento: " + string.Join(", ", Faturamento) + " | Financeiro: " + string.Join(", ", Financeiro)
+        { "Master", InicioComRecados + Recepcao + Consultorio + " | Faturamento: " + string.Join(", ", Faturamento) + " | Financeiro: " + string.Join(", ", Financeiro)
             + " | Particular: Caixa do dia, Régua de cobrança | Análise: Indicadores"
             + " | Cadastros: Primeira configuração, Convênios e preços, Tabela do particular, Profissionais da clínica, Cadastros, Usuários e acessos, Integrações" },
-        { "Gerente", "Início: Início" + Recepcao + Consultorio + " | Faturamento: " + string.Join(", ", Faturamento) + " | Financeiro: " + string.Join(", ", Financeiro)
+        { "Gerente", InicioComRecados + Recepcao + Consultorio + " | Faturamento: " + string.Join(", ", Faturamento) + " | Financeiro: " + string.Join(", ", Financeiro)
             + " | Particular: Caixa do dia, Régua de cobrança | Análise: Indicadores | Cadastros: Convênios e preços, Tabela do particular, Profissionais da clínica, Cadastros" },
-        { "Financeiro", "Início: Início | Faturamento: " + string.Join(", ", Faturamento) + " | Financeiro: " + string.Join(", ", Financeiro)
+        { "Financeiro", InicioComRecados + " | Faturamento: " + string.Join(", ", Faturamento) + " | Financeiro: " + string.Join(", ", Financeiro)
             + " | Particular: Caixa do dia, Régua de cobrança | Análise: Indicadores | Cadastros: Convênios e preços, Tabela do particular, Profissionais da clínica, Cadastros" },
-        { "Faturamento", "Início: Início | Faturamento: " + string.Join(", ", Faturamento) + " | Financeiro: " + string.Join(", ", Financeiro.Where(f => f != "Conciliação"))
+        { "Faturamento", InicioComRecados + " | Faturamento: " + string.Join(", ", Faturamento) + " | Financeiro: " + string.Join(", ", Financeiro.Where(f => f != "Conciliação"))
             + " | Particular: Caixa do dia | Análise: Indicadores | Cadastros: Convênios e preços, Profissionais da clínica, Cadastros" },
         { "Recepção", "Início: Início" + Recepcao },
-        { "Profissional", "Início: Início" + Consultorio },
+        { "Profissional", InicioComRecados + Consultorio },
         { "Painel de chamada", "Início: Início" },
     };
 
@@ -110,7 +113,7 @@ public class AcessoPorPerfilTests : ContextoDasTelas
         // Ctrl K: só o Início; nenhuma ação de dinheiro.
         var m = RenderComponent<MainLayout>(p => p.Add(x => x.Body, (RenderFragment)(b => b.AddMarkupContent(0, "<h1>Conteúdo</h1>"))));
         NaFila(m, () => m.Find(".comando-gatilho").Click());
-        m.FindAll(".comando__item").Select(i => i.TextContent).Should().Equal("Início", "Recepção do dia", "Agenda", "Pacientes", "Caixa do balcão", "Salas e painel", "WhatsApp");
+        m.FindAll(".comando__item").Select(i => i.TextContent).Should().Equal("Início", "Recepção do dia", "Agenda", "Recados e pendências", "Pacientes", "Caixa do balcão", "Salas e painel", "WhatsApp");
         m.Find(".comando").TextContent.Should().NotContain("R$");
     }
 
@@ -169,7 +172,13 @@ public class AcessoPorPerfilTests : ContextoDasTelas
         MenuDoSistema.VisiveisPara(pessoa).Select(g => g.Titulo).Should().Equal("Início", "Consultório");
         InicioDaPessoa.Destino(pessoa.Pode, _ => true).Should().Be(InicioDaPessoa.MinhaAgenda, "o perfil Profissional recebe a permissão da própria agenda");
         InicioDaPessoa.Destino(p => p == InicioDaPessoa.PermissaoDaPropriaAgenda, _ => true).Should().Be(InicioDaPessoa.MinhaAgenda);
-        (await Services.GetRequiredService<IAvisosDaCentral>().LerAsync()).Itens.Should().BeEmpty();
+
+        // O sino do profissional: só o que a recepção pede a ELE (recados e documentos), com o número e nunca o assunto (LGPD).
+        var avisos = (await Services.GetRequiredService<IAvisosDaCentral>().LerAsync()).Itens;
+        avisos.Should().NotBeEmpty("a prévia tem recados e documentos pedidos à Dra. Lívia");
+        avisos.Should().OnlyContain(a => a.Href.StartsWith("recados", StringComparison.Ordinal));
+        avisos.Should().OnlyContain(a => !(a.Titulo + a.Apoio).Contains("remédio", StringComparison.OrdinalIgnoreCase) && !(a.Titulo + a.Apoio).Contains("perícia", StringComparison.OrdinalIgnoreCase),
+            "o aviso leva só a contagem, nunca o assunto do recado");
     }
 
     [Fact]

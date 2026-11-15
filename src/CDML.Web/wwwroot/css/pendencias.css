@@ -1,0 +1,19 @@
+/* ================= Recados e pendências (Telas/Recepcao/RecadosEPendencias, MeusRecados, ListaDe*, PendenciasNa*): a faixa da
+   Minha agenda, as pendências do paciente na ficha e o filtro dos retornos. Tudo de token (regra de 8); a cor só diz o estado. === */
+
+/* O filtro dos retornos (devem marcar / já marcados), acima da lista. */
+.pendencias-filtro { margin-block: var(--esp-8) var(--esp-16); }
+
+/* A faixa da Minha agenda: o que a recepção pede ao profissional, com a porta para os recados, e "Pedir retorno". */
+.pendencias-faixa { display: flex; align-items: center; flex-wrap: wrap; gap: var(--esp-8) var(--esp-24); margin-block: var(--esp-8) var(--esp-16);
+  padding: var(--esp-8) var(--esp-16); border: var(--traco-1) solid var(--cor-borda); border-radius: var(--raio-16); background: var(--cor-superficie); }
+.pendencias-faixa__item { display: inline-flex; align-items: baseline; gap: var(--esp-8); font: var(--tipo-corpo); color: var(--cor-texto); text-decoration: none; }
+.pendencias-faixa__item:hover { text-decoration: underline; }
+.pendencias-faixa__item:focus-visible { outline: var(--traco-2) solid var(--cor-foco); outline-offset: var(--esp-4); border-radius: var(--raio-4); }
+.pendencias-faixa .botao { margin-inline-start: auto; }
+
+/* As pendências do paciente na ficha: só aparece quando há alguma (documento, retorno, recado). */
+.pendencias-do-paciente { display: flex; flex-direction: column; gap: var(--esp-8); margin-block: var(--esp-16); }
+.pendencias-do-paciente li { display: flex; flex-direction: column; align-items: flex-start; gap: var(--esp-4); padding: var(--esp-8) var(--esp-16); font: var(--tipo-corpo); }
+.pendencias-do-paciente a { color: var(--cor-texto); text-decoration: none; min-width: 0; overflow-wrap: anywhere; }
+.pendencias-do-paciente a:hover { text-decoration: underline; }

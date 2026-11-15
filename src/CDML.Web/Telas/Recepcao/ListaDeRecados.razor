@@ -1,0 +1,330 @@
+@using P = CDML.Aplicacao.Recepcao.PermissoesDasPendencias
+@using CDML.Aplicacao.Recepcao
+@using CDML.Dominio.Recepcao
+@inject IPendenciasNaTela Servico
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject Notificacoes Notificacoes
+@inject ILogger<ListaDeRecados> Log
+@* O livro de recados (v6): a lista com fio, um recado por linha (prazo, de quem, assunto e para quem, situação) e o painel ao
+   lado com o recado inteiro, os passos e a ação do momento. Duas portas, a mesma lista: a recepção (anota, acompanha, dá o
+   retorno a quem ligou e resolve) e quem recebe (responde ou resolve). O recado de saúde chega à recepção como "assunto
+   reservado": quem lê é quem anotou e o profissional. A tela só desenha: quem recebe, o que cada um lê e o atraso vêm do motor. *@
+
+@if (Recados.Count == 0)
+{
+    <EstadoVazio Titulo="@(SoOsMeus ? "Nenhum recado para você" : "Nenhum recado aberto")"
+                 Texto="@(SoOsMeus ? "Quando a recepção anotar um recado para você ou para a sua área, ele aparece aqui e no sino." : "Anote aqui o recado de quem ligou ou veio ao balcão: ele chega a quem resolve, com prazo.")">
+        <Acoes>@if (!SoOsMeus && Usuario.Pode(P.Recados)) {<Botao Tipo="principal" Icone="mais" OnClick="AbrirAnotarAsync" data-acao="anotar-vazio">Anotar recado</Botao>}</Acoes>
+    </EstadoVazio>
+}
+else
+{
+    <TabelaExtrato TItem="RecadoNaTela" Itens="Recados" Chave="r => r.RecadoId" Legenda="@(SoOsMeus ? "Recados para você" : "Livro de recados")" RotuloDoDetalhe="Recado escolhido"
+                   TituloDoDetalhe="r => r.Assunto" TituloDoVazio="Nenhum recado escolhido" IconeDoVazio="celular" TextoDoVazio="Clique num recado para ler, responder ou dar o retorno."
+                   Resolvido="_resolvido" AtributosDaLinha="AtributosDa"
+                   Selecionado="@(_escolhido is { } e ? Recados.FirstOrDefault(r => r.RecadoId == e) : null)" SelecionadoChanged="r => { _escolhido = r?.RecadoId; _r = null; }">
+        <Cabecalho><th scope="col" class="num">Prazo</th><th scope="col" class="col-folga">Recado</th><th scope="col">Situação</th></Cabecalho>
+        <Linha Context="r">
+            <td class="num"><span class="@(r.Atrasado ? "cor-erro" : null)">@RotulosDasPendencias.Prazo(r.Prazo, Relogio.Hoje)</span></td>
+            <td class="col-folga"><Celula Sub="@($"{r.DeQuem} · para {r.ParaQuem}")"><span class="forte@(r.Reservado ? " suave" : null)">@r.Assunto</span></Celula></td>
+            <td>@{ var s = RotulosDasPendencias.Selo(r); }<Selo Texto="@s.Texto" Tipo="@s.Tom" /></td>
+        </Linha>
+        <Detalhe Context="r">
+            <dl class="dados">
+                <dt>De quem</dt><dd>@r.DeQuem</dd>
+                @if (r.Telefone is { } tel) {<dt>Telefone</dt><dd class="num" data-telefone>@tel</dd>}
+                <dt>Para</dt><dd>@r.ParaQuem@(r.Urgencia == UrgenciaDoRecado.Urgente ? " · urgente" : null)</dd>
+                <dt>Prazo</dt><dd class="@(r.Atrasado ? "cor-erro" : null)">@Formato.DataHora(r.Prazo)@(r.Atrasado ? " · atrasado" : null)</dd>
+                <dt>Anotado</dt><dd>@Formato.DataHora(r.AnotadoEm) por @r.AnotadoPor</dd>
+            </dl>
+            @if (r.Reservado)
+            {
+                <Aviso Tipo="info" data-aviso-reservado>Assunto de saúde: o recado inteiro fica com quem anotou e com o profissional. A resposta dele aparece aqui para você passar a quem ligou.</Aviso>
+            }
+            else if (r.Texto is { } texto)
+            {
+                <blockquote class="mensagem-do-paciente" data-texto-do-recado>@texto</blockquote>
+            }
+            @if (r.SobreSaude && !r.Reservado) {<p class="t-12 suave" data-saude>Assunto de saúde: só você e @(r.ParaMim ? "quem anotou" : "o profissional") leem este texto.</p>}
+            @if (r.Andamentos.Count > 0)
+            {
+                <ol class="historico" data-andamentos>
+                    @foreach (var a in r.Andamentos)
+                    {
+                        <li class="feito"><span class="pilha"><span><span class="forte">@RotulosDasPendencias.Andamento(a.Tipo):</span> @a.Texto</span>
+                            <span class="t-12 suave">@Formato.DataHora(a.Em) · @a.Por@(a.Meio is { } m ? $" · {ContatoComPaciente.Rotulo(m)}" : null)</span></span></li>
+                    }
+                </ol>
+            }
+            @if (_r is { Ok: false, Erros.Count: 0 } recusa) {<Aviso Tipo="erro" data-recusa>@recusa.Mensagem</Aviso>}
+            <div class="detalhe__pe">
+                @if (r.Situacao != SituacaoDoRecado.Resolvido)
+                {
+                    @if (SoOsMeus && r.ParaMim && r.Situacao == SituacaoDoRecado.Aberto)
+                    {
+                        <Botao Tipo="principal" Largo="true" OnClick="() => AbrirPasso(r, Passo.Responder)" data-acao="responder">Responder</Botao>
+                        <Botao Tipo="texto" Compacto="true" OnClick="() => AbrirPasso(r, Passo.Resolver)" data-acao="resolver">Já resolvi</Botao>
+                    }
+                    else if (!SoOsMeus && Usuario.Pode(P.Recados))
+                    {
+                        var darRetorno = r.Situacao == SituacaoDoRecado.Respondido || r.Destino == DestinoDoRecado.Recepcao;
+                        <Botao Tipo="@(darRetorno ? "principal" : "secundario")" Largo="@darRetorno" OnClick="() => AbrirPasso(r, Passo.Retorno)" data-acao="ligar-de-volta">Ligar de volta</Botao>
+                        <Botao Tipo="texto" Compacto="true" OnClick="() => AbrirPasso(r, Passo.Resolver)" data-acao="resolver">Resolver</Botao>
+                    }
+                }
+                @if (!SoOsMeus && r.PacienteId is { } p) {<Botao Tipo="texto" Compacto="true" Href="@($"recepcao/pacientes?paciente={p}")" data-acao="ficha">Abrir a ficha</Botao>}
+            </div>
+        </Detalhe>
+    </TabelaExtrato>
+}
+
+@* ───────────── Anotar ───────────── *@
+<Flutuante Aberto="_novo is not null" OnFechar="() => _novo = null" Id="anotar-recado" Tipo="lateral" Titulo="Anotar recado"
+           Subtitulo="Quem ligou, o assunto e para quem. O prazo já vem pela urgência.">
+    <ChildContent>
+        @if (_novo is { } n)
+        {
+            @if (_rNovo is { Ok: false, Erros.Count: 0 } rn) {<Aviso Tipo="erro" data-recusa>@rn.Mensagem</Aviso>}
+            @if (n.SemCadastro)
+            {
+                <CampoTexto Rotulo="Quem ligou" Id="rc-dequem" Valor="@n.DeQuem" ValorChanged="v => n.DeQuem = v" Maximo="Recado.DeQuemMaximo" Erro="@_rNovo?.Erro("deQuem")"
+                            Exemplo="Nome de quem ligou ou veio ao balcão" />
+                <CampoTexto Rotulo="Telefone para ligar de volta" Id="rc-telefone" Tipo="tel" Numerico="true" Valor="@n.Telefone" ValorChanged="v => n.Telefone = v" Maximo="Recado.TelefoneMaximo"
+                            Erro="@_rNovo?.Erro("telefone")" Exemplo="(00) 90000-0000" />
+                <Botao Tipo="texto" Compacto="true" OnClick="() => n.SemCadastro = false" data-acao="e-paciente">É um paciente cadastrado</Botao>
+            }
+            else
+            {
+                <EscolhaDePaciente @bind-PacienteId="n.PacienteId" @bind-Nome="n.Paciente" Erro="@(_rNovo?.Erro("paciente") ?? _rNovo?.Erro("deQuem"))" />
+                @if (n.PacienteId is null) {<Botao Tipo="texto" Compacto="true" OnClick="() => n.SemCadastro = true" data-acao="sem-cadastro">Não é paciente cadastrado</Botao>}
+                else
+                {
+                    <CampoTexto Rotulo="Quem ligou, se não foi o paciente" Id="rc-dequem" Opcional="true" Valor="@n.DeQuem" ValorChanged="v => n.DeQuem = v" Maximo="Recado.DeQuemMaximo"
+                                Exemplo="Por exemplo: a filha, Ana" Erro="@_rNovo?.Erro("deQuem")" />
+                    <CampoTexto Rotulo="Outro telefone para ligar de volta" Id="rc-telefone" Tipo="tel" Numerico="true" Opcional="true" Valor="@n.Telefone" ValorChanged="v => n.Telefone = v"
+                                Maximo="Recado.TelefoneMaximo" Dica="Em branco: o telefone do cadastro." Erro="@_rNovo?.Erro("telefone")" />
+                }
+            }
+            <CampoTexto Rotulo="Assunto" Id="rc-assunto" Valor="@n.Assunto" ValorChanged="v => n.Assunto = v" Maximo="Recado.AssuntoMaximo" Erro="@_rNovo?.Erro("assunto")"
+                        Exemplo="Quer remarcar, pede o relatório, dúvida sobre a guia" />
+            <div class="campo@(_rNovo?.Erro("texto") is not null ? " campo--erro" : "")">
+                <label class="rotulo" for="rc-texto">Recado <span class="suave">(opcional)</span></label>
+                <textarea class="entrada" id="rc-texto" rows="4" maxlength="@Recado.TextoMaximo" value="@n.Texto" @oninput="e => n.Texto = e.Value?.ToString()"
+                          aria-describedby="rc-texto-dica"></textarea>
+                @if (_rNovo?.Erro("texto") is { } et) {<p class="erro-msg"><Icone Nome="erro" /><span>@et</span></p>}
+                <p class="dica" id="rc-texto-dica">O que a pessoa pediu, com as palavras dela.</p>
+            </div>
+            <fieldset class="escolha-em-linha" data-destino>
+                <legend class="rotulo">Para quem</legend>
+                <div class="linha linha--quebra g-8">
+                    @foreach (var d in Destinos)
+                    {
+                        <label class="marca marca--chip"><input type="radio" name="rc-destino" checked="@(n.Destino == d)" @onchange="() => TrocarDestino(n, d)" />@RegrasDosRecados.Rotulo(d)</label>
+                    }
+                </div>
+                @if (_rNovo?.Erro("destino") is { } ed) {<p class="erro-msg"><Icone Nome="erro" /><span>@ed</span></p>}
+            </fieldset>
+            @if (n.Destino == DestinoDoRecado.Profissional)
+            {
+                <CampoSelecao Rotulo="Profissional" Id="rc-profissional" Opcoes="OpcoesDeProfissional()" Valor="@n.ProfissionalId?.ToString()"
+                              ValorChanged="v => n.ProfissionalId = Guid.TryParse(v, out var g) ? g : null" Erro="@_rNovo?.Erro("profissional")"
+                              Dica="@(DicaDoProfissional(n.ProfissionalId))" />
+                <label class="marca" data-sobre-saude><input type="checkbox" checked="@n.SobreSaude" @onchange="e => n.SobreSaude = e.Value is true" />Assunto de saúde (sintoma, remédio, resultado)</label>
+                <p class="t-12 suave">Só você e o profissional leem o recado de saúde; o sino e a lista dos outros mostram só "assunto reservado".</p>
+            }
+            <fieldset class="escolha-em-linha" data-urgencia>
+                <legend class="rotulo">Urgência</legend>
+                <div class="linha linha--quebra g-8">
+                    <label class="marca marca--chip"><input type="radio" name="rc-urgencia" checked="@(n.Urgencia == UrgenciaDoRecado.Normal)" @onchange="() => TrocarUrgencia(n, UrgenciaDoRecado.Normal)" />Normal</label>
+                    <label class="marca marca--chip"><input type="radio" name="rc-urgencia" checked="@(n.Urgencia == UrgenciaDoRecado.Urgente)" @onchange="() => TrocarUrgencia(n, UrgenciaDoRecado.Urgente)" />Urgente</label>
+                </div>
+            </fieldset>
+            <div class="grade grade--2">
+                <CampoData Rotulo="Responder até" Id="rc-prazo-dia" Valor="@n.PrazoDia" ValorChanged="v => n.PrazoDia = v" Erro="@_rNovo?.Erro("prazo")" />
+                <CampoTexto Rotulo="Hora" Id="rc-prazo-hora" Numerico="true" Valor="@n.PrazoHora" ValorChanged="v => n.PrazoHora = v" Maximo="5" Exemplo="18:00" />
+            </div>
+        }
+    </ChildContent>
+    <Rodape><Botao OnClick="() => _novo = null">Cancelar</Botao><Botao Tipo="principal" OnClick="AnotarAsync" RotuloAoGravar="Anotando…" data-acao="salvar-recado">Anotar</Botao></Rodape>
+</Flutuante>
+
+@* ───────────── Responder, ligar de volta e resolver ───────────── *@
+<Flutuante Aberto="_passo is not null" OnFechar="() => _passo = null" Id="passo-do-recado" Tipo="modal modal--dialogo" Titulo="@TituloDoPasso()"
+           Subtitulo="@(_daVez is { } dv ? $"{dv.DeQuem} · {dv.Assunto}" : null)">
+    <ChildContent>
+        @if (_daVez is { } r && _passo is { } passo)
+        {
+            @if (_rPasso is { Ok: false, Erros.Count: 0 } rp) {<Aviso Tipo="erro" data-recusa>@rp.Mensagem</Aviso>}
+            @if (passo == Passo.Retorno)
+            {
+                @if (r.Telefone is { } tel) {<p class="t-14">Telefone <strong class="num">@tel</strong></p>}
+                @if (r.Andamentos.LastOrDefault(a => a.Tipo == TipoDeAndamentoDoRecado.Resposta) is { } resp) {<blockquote class="mensagem-do-paciente" data-resposta>@resp.Texto</blockquote>}
+                <fieldset class="escolha-em-linha" data-falou>
+                    <legend class="rotulo">Conseguiu falar?</legend>
+                    <div class="linha linha--quebra g-8">
+                        <label class="marca marca--chip"><input type="radio" name="rr-falou" checked="@_falou" @onchange="() => _falou = true" />Falei: resolver</label>
+                        <label class="marca marca--chip"><input type="radio" name="rr-falou" checked="@(!_falou)" @onchange="() => _falou = false" />Não atendeu</label>
+                    </div>
+                </fieldset>
+                <CampoSelecao Rotulo="Por onde" Id="rr-meio" Opcoes="RotulosDasPendencias.Meios" Valor="@_meio.ToString()" ValorChanged="v => _meio = Enum.Parse<MeioDeContato>(v ?? nameof(MeioDeContato.Telefone))" />
+            }
+            <div class="campo@(ErroDoTexto() is not null ? " campo--erro" : "")">
+                <label class="rotulo" for="rr-texto">@RotuloDoTexto(passo)@(passo == Passo.Retorno ? " (opcional)" : null)</label>
+                <textarea class="entrada" id="rr-texto" rows="3" maxlength="@(passo == Passo.Responder ? Recado.TextoMaximo : Recado.DesfechoMaximo)" value="@_texto"
+                          @oninput="e => _texto = e.Value?.ToString()" data-foco></textarea>
+                @if (ErroDoTexto() is { } e) {<p class="erro-msg" data-erro-campo><Icone Nome="erro" /><span>@e</span></p>}
+                @if (passo == Passo.Responder) {<p class="dica">A recepção lê esta resposta e passa a quem ligou. Escreva como quer que seja dito.</p>}
+            </div>
+        }
+    </ChildContent>
+    <Rodape><Botao OnClick="() => _passo = null">Voltar</Botao><Botao Tipo="principal" OnClick="ConfirmarPassoAsync" RotuloAoGravar="Gravando…" data-acao="confirmar-passo">@(_passo == Passo.Responder ? "Enviar resposta" : "Registrar")</Botao></Rodape>
+</Flutuante>
+
+@code {
+    private enum Passo { Responder, Retorno, Resolver }
+
+    private static readonly DestinoDoRecado[] Destinos =
+        [DestinoDoRecado.Profissional, DestinoDoRecado.Recepcao, DestinoDoRecado.Gerencia, DestinoDoRecado.Faturamento, DestinoDoRecado.Financeiro];
+
+    [Parameter] public IReadOnlyList<RecadoNaTela> Recados { get; set; } = [];
+    [Parameter] public bool SoOsMeus { get; set; }
+    [Parameter] public EventCallback OnMudou { get; set; }
+
+    private IReadOnlyList<ProfissionalDestinatario> _profissionais = [];
+    private FormularioDoRecado? _novo;
+    private RecadoNaTela? _daVez;
+    private Passo? _passo;
+    private string? _texto;
+    private bool _falou = true;
+    private MeioDeContato _meio = MeioDeContato.Telefone;
+    private ResultadoDaAcao? _r, _rNovo, _rPasso;
+    private Guid? _escolhido, _resolvido;
+
+    /// <summary>A ação principal da página ("Anotar recado") abre o formulário daqui.</summary>
+    public async Task AbrirAnotarAsync()
+    {
+        _rNovo = null;
+        var agora = Relogio.Agora;
+        var prazo = Formato.NaClinica(RegrasDosRecados.PrazoSugerido(UrgenciaDoRecado.Normal, agora));
+        _novo = new FormularioDoRecado { PrazoDia = DateOnly.FromDateTime(prazo.DateTime), PrazoHora = prazo.ToString("HH:mm", Formato.PtBr) };
+        if (_profissionais.Count == 0)
+        {
+            try { _profissionais = await Servico.ProfissionaisAsync(); }
+#pragma warning disable CA1031 // sem a lista, o campo de profissional fica vazio e a frase pede para tentar de novo
+            catch (Exception ex) { Log.LogWarning(ex, "Recados: profissionais não lidos"); }
+#pragma warning restore CA1031
+        }
+
+        StateHasChanged();
+    }
+
+    private void TrocarDestino(FormularioDoRecado n, DestinoDoRecado d)
+    {
+        n.Destino = d;
+        if (d != DestinoDoRecado.Profissional) n.SobreSaude = false;
+    }
+
+    private void TrocarUrgencia(FormularioDoRecado n, UrgenciaDoRecado u)
+    {
+        n.Urgencia = u;
+        var prazo = Formato.NaClinica(RegrasDosRecados.PrazoSugerido(u, Relogio.Agora));
+        n.PrazoDia = DateOnly.FromDateTime(prazo.DateTime);
+        n.PrazoHora = prazo.ToString("HH:mm", Formato.PtBr);
+    }
+
+    private List<Opcao> OpcoesDeProfissional() => [.. _profissionais.Select(p => new Opcao(p.ProfissionalId.ToString(), p.Especialidade is { } e ? $"{p.Nome} · {e}" : p.Nome))];
+
+    private string? DicaDoProfissional(Guid? id) => id is { } g && _profissionais.FirstOrDefault(p => p.ProfissionalId == g) is { TemUsuario: false }
+        ? "Este profissional não usa o sistema: entregue o recado em mãos e marque resolvido."
+        : null;
+
+    private async Task AnotarAsync()
+    {
+        if (_novo is not { } n) return;
+        DateTimeOffset? prazo = null;
+        if (n.PrazoDia is { } dia)
+        {
+            if (!TimeOnly.TryParseExact(n.PrazoHora?.Trim(), "HH:mm", Formato.PtBr, System.Globalization.DateTimeStyles.None, out var hora))
+            {
+                _rNovo = ResultadoDaAcao.Recusado("Nada foi gravado. Corrija o campo marcado.", new Dictionary<string, string> { ["prazo"] = "Escreva a hora como 18:00." });
+                return;
+            }
+
+            prazo = new DateTimeOffset(dia.ToDateTime(hora), CDML.Dominio.Financeiro.DiaEmBrasilia.Deslocamento);
+        }
+
+        _rNovo = await Servico.AnotarRecadoAsync(new DadosDoRecado(n.SemCadastro ? null : n.PacienteId, n.DeQuem, n.Telefone, n.Assunto, n.Texto, n.SobreSaude, n.Destino,
+            n.Destino == DestinoDoRecado.Profissional ? n.ProfissionalId : null, n.Urgencia, prazo));
+        if (!_rNovo.Ok) return;
+        Notificacoes.Sucesso("Recado anotado: já está com quem resolve.");
+        _novo = null;
+        _resolvido = _rNovo.Id;
+        _escolhido = _rNovo.Id;
+        await OnMudou.InvokeAsync();
+    }
+
+    private void AbrirPasso(RecadoNaTela r, Passo passo)
+    {
+        _daVez = r;
+        _passo = passo;
+        _texto = null;
+        _falou = true;
+        _meio = MeioDeContato.Telefone;
+        _rPasso = null;
+    }
+
+    private string TituloDoPasso() => _passo switch
+    {
+        Passo.Responder => "Responder o recado",
+        Passo.Retorno => "Ligar de volta",
+        _ => "Resolver o recado",
+    };
+
+    private static string RotuloDoTexto(Passo p) => p switch
+    {
+        Passo.Responder => "Resposta",
+        Passo.Retorno => "O que foi dito",
+        _ => "Como ficou",
+    };
+
+    private string? ErroDoTexto() => _rPasso?.Erro("resposta") ?? _rPasso?.Erro("desfecho") ?? _rPasso?.Erro("resumo");
+
+    private async Task ConfirmarPassoAsync()
+    {
+        if (_daVez is not { } r || _passo is not { } passo) return;
+        _rPasso = passo switch
+        {
+            Passo.Responder => await Servico.ResponderRecadoAsync(r.RecadoId, _texto),
+            Passo.Retorno => await Servico.RegistrarRetornoDoRecadoAsync(r.RecadoId, _meio, _falou, _texto),
+            _ => await Servico.ResolverRecadoAsync(r.RecadoId, _texto),
+        };
+        if (!_rPasso.Ok) return;
+        Notificacoes.Sucesso(_rPasso.Mensagem);
+        _passo = null;
+        _resolvido = r.RecadoId;
+        await OnMudou.InvokeAsync();
+    }
+
+    private static IReadOnlyDictionary<string, object> AtributosDa(RecadoNaTela r) => new Dictionary<string, object>
+    {
+        ["data-recado"] = r.RecadoId, ["data-situacao"] = r.Situacao.ToString(), ["data-reservado"] = r.Reservado ? "sim" : "nao",
+    };
+
+    private sealed class FormularioDoRecado
+    {
+        public bool SemCadastro { get; set; }
+        public Guid? PacienteId { get; set; }
+        public string? Paciente { get; set; }
+        public string? DeQuem { get; set; }
+        public string? Telefone { get; set; }
+        public string? Assunto { get; set; }
+        public string? Texto { get; set; }
+        public DestinoDoRecado Destino { get; set; } = DestinoDoRecado.Profissional;
+        public Guid? ProfissionalId { get; set; }
+        public bool SobreSaude { get; set; }
+        public UrgenciaDoRecado Urgencia { get; set; } = UrgenciaDoRecado.Normal;
+        public DateOnly? PrazoDia { get; set; }
+        public string? PrazoHora { get; set; }
+    }
+}
