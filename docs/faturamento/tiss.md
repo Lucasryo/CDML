@@ -269,6 +269,13 @@ assinatura; o espaço de indentação entre tags não entra; bytes em ISO-8859-1
 hexadecimal minúsculo. É o que o `tools/tiss/validar.py` confere e o que os exemplos usam. **Não foi
 testado em operadora** (ver seção 8).
 
+**Como o CDML monta o lote** (decisão: [`docs/decisoes/lote-de-guias.md`](../decisoes/lote-de-guias.md)): só guias
+**já baixadas**, um convênio, uma competência e um tipo por lote, até 100 guias (acima disso, mais de um lote).
+`numeroLote` é sequencial por convênio e nunca se repete (nem de lote cancelado); `sequencialTransacao` é sequencial em
+toda a clínica. O prestador vai como `codigoPrestadorNaOperadora` (cadastro do convênio) ou, sem ele, pelo `CNPJ` da
+clínica; o `CNES` vem de Integrações › Dados da clínica e, sem ele, nenhum lote é gerado. O arquivo guardado é o
+validado nos XSD, byte a byte. O CDML **não envia**: a pessoa entrega no portal e registra o dia e o protocolo.
+
 **Resposta ao envio** (`recebimentoLote`): ou o **protocolo de recebimento** (número do protocolo,
 valor total, glosa do protocolo quando houver e, por guia, o número do prestador e — opcional — o
 número da operadora), ou uma **mensagem de erro** com código da tabela 38 no lugar do protocolo [XSD].

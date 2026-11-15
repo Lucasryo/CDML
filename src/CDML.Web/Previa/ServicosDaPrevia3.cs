@@ -275,7 +275,8 @@ public sealed class IntegracoesDaPrevia(BancoDaPrevia b, IUsuarioAtual usuario, 
         await Espera.Curta(ct);
         var e = new Dictionary<string, string>();
         if (string.IsNullOrWhiteSpace(clinica.NomeDeExibicao)) e[nameof(clinica.NomeDeExibicao)] = "Informe o nome que aparece no menu, nos recibos e nas mensagens.";
-        if (clinica.Cnpj is { Length: > 0 } cnpj && cnpj.Count(char.IsDigit) != 14) e[nameof(clinica.Cnpj)] = "O CNPJ tem 14 números.";
+        if (clinica.Cnpj is { Length: > 0 } cnpj && cnpj.Count(char.IsLetterOrDigit) != 14) e[nameof(clinica.Cnpj)] = "O CNPJ tem 14 números.";
+        if (clinica.Cnes is { Length: > 0 } cnes && (cnes.Trim().Length != 7 || !cnes.Trim().All(char.IsAsciiDigit))) e[nameof(clinica.Cnes)] = "O CNES tem 7 números (está no cadastro do estabelecimento no CNES/DataSUS).";
         if (e.Count > 0) return ResultadoDaAcao.Recusado("Nada foi salvo.", e);
         lock (b.Trava) b.Clinica = clinica;
         return ResultadoDaAcao.Feito("Dados da clínica salvos. Menu, recibos e mensagens já usam os novos.");

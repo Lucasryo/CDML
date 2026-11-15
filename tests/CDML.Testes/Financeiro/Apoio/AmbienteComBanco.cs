@@ -54,6 +54,8 @@ public sealed class AmbienteComBanco : IAsyncDisposable
         servicos.AddSingleton<IImportadorDeExtrato>(Importador);
         servicos.AddSingleton<IArmazenamentoDeArquivos>(Arquivos);
         servicos.AddSingleton<IGeradorDePix>(Pix);
+        // O gerador TISS de verdade (sem rede: os XSD vêm embutidos), para o lote ser validado como em produção.
+        servicos.AddSingleton<IGeradorDeLoteTiss, CDML.Integracoes.Tiss.GeradorDeLoteTiss>();
         servicos.AddFinanceiro();
         servicos.AddFaturamento();
         servicos.AddAnalise();

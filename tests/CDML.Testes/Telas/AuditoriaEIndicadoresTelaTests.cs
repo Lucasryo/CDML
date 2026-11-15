@@ -34,17 +34,17 @@ public class AuditoriaTelaTests : ContextoDasTelas
     }
 
     [Fact]
-    public void Abre_com_os_numeros_uma_aba_e_as_regras_que_seguram_guias_sem_prometer_lote()
+    public void Abre_com_os_numeros_as_duas_abas_e_as_regras_que_seguram_guias()
     {
         var t = Abrir();
-        t.Find("h1").TextContent.Should().Be("Auditoria");
+        t.Find("h1").TextContent.Should().Be("Auditoria e lotes");
         t.FindAll("[data-ajuda-da-tela]").Should().ContainSingle();
         t.FindAll("[data-numero] .indicador__rotulo").Select(r => r.TextContent).Should().Equal("Guias conferidas", "Sem pendência", "Com pendência", "Com aviso");
         t.FindAll("[data-numero] [data-conta]").Select(n => n.TextContent).Should().Equal("11", "8", "3", "0");
         t.Find("[data-numero=conferidas]").TextContent.Should().Contain("de 4 convênios");
         t.Find("[data-ja-prontas]").TextContent.Should().Be("5 já marcadas como prontas");
         t.Find("[data-numero=com-pendencia]").TextContent.Should().Contain(Formato.Dinheiro(234.57m));
-        t.FindAll(".segmentado--abas [role=tab]").Select(a => a.TextContent.Replace("\u00A0", "", StringComparison.Ordinal).Replace(" ", "", StringComparison.Ordinal)).Should().Equal("Oqueaauditoriaencontrou4");
+        t.FindAll(".segmentado--abas [role=tab]").Select(a => a.TextContent.Replace("\u00A0", "", StringComparison.Ordinal).Replace(" ", "", StringComparison.Ordinal)).Should().Equal("Oqueaauditoriaencontrou4", "Lotes2");
 
         var linhas = t.FindAll("tr[data-linha]");
         linhas.Select(l => l.QuerySelector("[data-regra]")!.TextContent).Should().Equal(
@@ -54,7 +54,7 @@ public class AuditoriaTelaTests : ContextoDasTelas
         linhas.Select(l => l.QuerySelector("[data-guias]")!.TextContent).Should().OnlyContain(n => n == "1");
         linhas[3].TextContent.Should().Contain("Operadora Exemplo");
         t.FindAll(".botao--principal").Should().BeEmpty("sem regra escolhida não há ação principal");
-        t.Markup.Should().NotContain("Gerar lote").And.NotContain("Lotes gerados").And.NotContain("versão").And.NotContain("glosa evitada");
+        t.Markup.Should().NotContain("Gerar lote", "a geração é da aba Lotes").And.NotContain("versão").And.NotContain("glosa evitada");
     }
 
     [Fact]

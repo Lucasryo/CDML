@@ -277,9 +277,9 @@ public class GuiasTelaTests : ContextoDasTelas
         guias.EmConstrucao.Should().BeFalse();
         guias.Href.Should().Be("faturamento/guias");
         var faturamento = MenuDoSistema.Grupos.Single(g => g.Titulo == "Faturamento").Itens;
-        faturamento.Select(i => i.Rotulo).Should().Equal("Painel do faturamento", "Guias", "Autorizações", "Auditoria", "Demonstrativos", "Glosas e recursos");
+        faturamento.Select(i => i.Rotulo).Should().Equal("Painel do faturamento", "Guias", "Autorizações", "Auditoria e lotes", "Demonstrativos", "Glosas e recursos");
         faturamento.Where(i => i.Fase2).Select(i => i.Href).Should().Equal("faturamento/demonstrativos");
-        faturamento.Single(i => i.Rotulo == "Auditoria").Href.Should().Be("faturamento/lotes", "a tela audita; não gera lote, e por isso o item não promete lotes");
+        faturamento.Single(i => i.Rotulo == "Auditoria e lotes").Href.Should().Be("faturamento/lotes", "a tela audita e gera o lote das guias baixadas");
         faturamento.Single(i => i.Rotulo == "Autorizações").Should().Match<ItemDoMenu>(i => i.Href == "faturamento/autorizacoes" && i.ChaveDaContagem == "autorizacoes" && !i.EmConstrucao);
         faturamento.Single(i => i.Rotulo == "Glosas e recursos").Should().Match<ItemDoMenu>(i => i.Href == "faturamento/glosas" && i.ChaveDaContagem == "glosas" && !i.EmConstrucao);
         MenuDoSistema.Todos.Should().NotContain(i => i.Rotulo == "Lotes e glosas", "função que saiu, sai inteira");
