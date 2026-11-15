@@ -581,6 +581,10 @@
             case "remarcar" when AgendamentoPedido is { } id && Usuario.Pode(P.Agendar):
                 if (_gradeDoDia.Dado?.Colunas.SelectMany(c => c.Blocos).FirstOrDefault(b => b.Agendamento.AgendamentoId == id) is { } b) await AbrirRemarcarAsync(b.Agendamento);
                 break;
+            case "cancelar" when AgendamentoPedido is { } id && Usuario.Pode(P.Agendar):
+                // A ligação recebida (Pré-atendimento) chega aqui com o horário: abre a confirmação do cancelamento, com o motivo.
+                if (_gradeDoDia.Dado?.Colunas.SelectMany(c => c.Blocos).FirstOrDefault(b => b.Agendamento.AgendamentoId == id) is { } bc) AbrirCancelar(bc.Agendamento, bc.SerieId);
+                break;
         }
     }
 
@@ -1086,9 +1090,12 @@
                 var itens = _leituraDoQuePedeAcao.Dado!;
                 if (itens.Count == 0)
                 {
-                    <EstadoVazio Titulo="Nada pede ação agora" Texto="Aqui entram os horários do próximo dia útil ainda sem confirmação e os de convênio com a carteirinha vencida ou sem carteirinha." />
+                    <EstadoVazio Titulo="Nenhuma carteirinha a pedir" Texto="Aqui entram os horários de convênio dos próximos dias com a carteirinha vencida ou sem carteirinha. Os horários a confirmar estão no Pré-atendimento.">
+                        <Acoes><Botao Tipo="texto" Compacto="true" Href="recepcao/pre-atendimento" data-acao="ir-confirmar">Abrir a central de confirmação</Botao></Acoes>
+                    </EstadoVazio>
                     break;
                 }
+                <Aviso Tipo="info" data-confirmar-mudou>Os horários a confirmar estão em <a href="recepcao/pre-atendimento">Pré-atendimento › Confirmar</a>, na ordem de ligar.</Aviso>
                 <TabelaExtrato TItem="AgendamentoNaTela" Itens="itens" Chave="a => a.AgendamentoId" Legenda="Horários que pedem ação da recepção" RotuloDoDetalhe="Horário escolhido"
                                TituloDoDetalhe="a => a.Paciente" TituloDoVazio="Nenhum horário escolhido" IconeDoVazio="calendario" TextoDoVazio="Clique num horário para confirmar a presença, registrar o contato ou abrir a ficha."
                                Selecionado="@(_escolhidoNaLista is { } e ? itens.FirstOrDefault(a => a.AgendamentoId == e) : null)" SelecionadoChanged="a => _escolhidoNaLista = a?.AgendamentoId" Resolvido="_resolvido">

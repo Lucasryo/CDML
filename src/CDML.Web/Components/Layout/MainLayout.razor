@@ -4,6 +4,7 @@
 @inject IJSRuntime JS
 @inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
 @inject IServiceProvider Servicos
+@inject CDML.Web.Contratos.PortaDaLigacao Ligacao
 @* A moldura (design system v6): trilho de módulos, painel do módulo aberto (clínica, busca Ctrl K, itens e o usuário no pé), sem barra global: o topo (Ctrl K, tema, usuário, sair por POST com antiforgery), conteúdo, diálogos e notificações.
    O painel do módulo recolhe (decisão do dono, 15/11/2026): o botão no pé do trilho ou Ctrl \ alternam; o estado mora no
    data-menu do <html> (cookie, como o tema) e o CSS dá a largura ao conteúdo. Recolhido, nada some: o sino, a conta e o
@@ -52,6 +53,11 @@
     <nav class="nav" id="menu-do-modulo" aria-label="@_grupo.Titulo" data-menu-do-modulo>
         <div class="nav__clinica"><span class="nav__clinica-inicial" aria-hidden="true">L</span><span class="nav__clinica-nome">Lagomar</span>@if (!_recolhido) {<CentralDeAvisos />}</div>
         <button type="button" class="comando-gatilho" aria-keyshortcuts="Control+K" @onclick="AbrirComando"><Icone Nome="busca" /><span>Buscar</span><kbd>Ctrl K</kbd></button>
+        @if (Usuario.Pode(CDML.Aplicacao.Recepcao.PermissoesDaRecepcao.RegistrarLigacao))
+        {
+            @* O telefone tocou: o paciente, os horários e as pendências num painel, de qualquer tela (Telas/Recepcao/AtenderLigacao). *@
+            <button type="button" class="comando-gatilho ligacao-gatilho" @onclick="() => Ligacao.Abrir()" data-acao="ligacao"><Icone Nome="telefone" /><span>Atender ligação</span></button>
+        }
         <div class="nav__grupo">
             <p class="nav__titulo">@_grupo.Subtitulo</p>
             <ul class="pilha g-4">
@@ -94,6 +100,7 @@
     </div>
 </div>
 <Comando Aberto="_comandoAberto" OnFechar="() => _comandoAberto = false" />
+<CDML.Web.Telas.Recepcao.AtenderLigacao />
 <CamadaDeDialogos />
 
 <div id="blazor-error-ui" role="alert">

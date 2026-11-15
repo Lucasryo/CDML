@@ -148,7 +148,8 @@ public class RecepcaoTelaTests : ContextoDasTelas
         Services.GetRequiredService<IRelogio>();
         var central = Services.GetRequiredService<IAvisosDaCentral>();
         var avisos = await central.LerAsync();
-        avisos.Itens.Should().Contain(a => a.Chave == "recepcao:confirmar:2026-11-13" && a.Href == "recepcao/agenda?visao=acao");
+        avisos.Itens.Should().Contain(a => a.Chave == "recepcao:confirmar:2026-11-13" && a.Href == "recepcao/pre-atendimento", "a central de confirmação é a porta dos horários a confirmar");
+        avisos.Itens.Should().Contain(a => a.Chave.StartsWith("recepcao:autorizacoes:", StringComparison.Ordinal) && a.Href == "recepcao/pre-atendimento?aba=autorizacoes", "atendimento de convênio perto do dia sem autorização");
         avisos.Itens.Should().Contain(a => a.Chave == "recepcao:carteirinhas");
         avisos.Itens.Should().Contain(a => a.Chave == "faturamento:sem-guia" && a.Href == "faturamento/atendimentos-sem-guia");
         avisos.Itens.Should().Contain(a => a.Chave.StartsWith("recepcao:espera:", StringComparison.Ordinal) && a.Href == "recepcao/agenda?visao=espera", "vaga que combina com a lista de espera");

@@ -231,6 +231,10 @@ public sealed class ServicoDoAtendimento(IDadosDoFinanceiro dados, IUsuarioAtual
         var carteirinhas = (await CarteirinhasAsync([a.PacienteId], ct).ConfigureAwait(false)).Select(c => c.ParaAviso());
         var carteirinha = RegrasDaAgenda.CarteirinhaDoDia(convenioId, carteirinhas, a.Data);
         var consulta = a.Tipo != TipoDeAgendamento.Exame;
+
+        // A autorização prévia que a recepção registrou vai na guia (um dado, um lugar): só a autorizada, do mesmo convênio, válida no dia.
+        var registro = await Dados.PrimeiroAsync(Dados.Ler<AutorizacaoDoAgendamento>().Where(r => r.AgendamentoId == a.Id), ct).ConfigureAwait(false);
+        var autorizacao = RegrasDaAutorizacaoPrevia.ParaAGuia(registro, a.ConvenioId, a.Data);
         return new DadosDaGuia(
             consulta ? TipoDeGuia.Consulta : TipoDeGuia.SpSadt,
             convenioId,
@@ -240,12 +244,13 @@ public sealed class ServicoDoAtendimento(IDadosDoFinanceiro dados, IUsuarioAtual
             carteirinha?.Validade,
             a.Data,
             profissional.ParaGuia(),
-            null,
-            null,
+            autorizacao?.Senha,
+            autorizacao?.ValidadeDaSenha,
             [(codigo, null, 1)],
             null,
             consulta ? (a.Tipo == TipoDeAgendamento.Retorno ? TipoDeConsulta.Retorno : TipoDeConsulta.Primeira) : null,
-            consulta ? null : TipoDeAtendimento.Exame);
+            consulta ? null : TipoDeAtendimento.Exame,
+            autorizacao?.DataDaAutorizacao);
     }
 
     /// <summary>A carteirinha conferida na chegada: a mesma (nova validade) ou uma nova (a anterior do convênio se desativa, sem apagar).</summary>

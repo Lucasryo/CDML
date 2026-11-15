@@ -177,3 +177,28 @@ Decisões e as opções comparadas nas quatro lentes: [`docs/decisoes/recepcao.m
 | Telas | `Telas/Recepcao/Agenda.razor` e `GradeDaAgendaNaTela.razor`; contrato `Contratos/Marcacao.cs`; ligação `Ligacoes/MarcacaoSobreOMotor.cs`; aviso do sino em `Ligacoes/AvisosSobreAsLeituras.cs`; estilo `wwwroot/css/agenda.css` |
 | Prévia | `Previa/RecepcaoDaPrevia.Agenda.cs`: tipos com preparo, uma fisioterapeuta com série, dez dias úteis com a agenda cheia e livres, encaixe por cima, contatos, faltas e a lista de espera com quem combina |
 | Testes | `Recepcao/RegrasDaAgendaDeVerdadeTests.cs` (sem banco), `Recepcao/AgendaDeVerdadeNoBancoTests.cs` (PostgreSQL), `Telas/RecepcaoTelaTests.cs` |
+
+## Pré-atendimento: central de confirmação, ligação recebida e autorização do convênio (terceira volta, 15/11/2026)
+
+Decisões, opções comparadas nas quatro lentes, LGPD e perguntas ao dono:
+[`docs/decisoes/recepcao-confirmacao-ligacoes-autorizacoes.md`](../decisoes/recepcao-confirmacao-ligacoes-autorizacoes.md).
+
+| Menu | Endereço | O que faz | Permissão |
+|---|---|---|---|
+| Pré-atendimento | `/recepcao/pre-atendimento` | **Confirmar**: a central de confirmação do próximo dia útil, uma fila na ordem de ligar (pediu remarcar, primeira vez, faltas, WhatsApp sem resposta), com o roteiro da ligação (preparo, o que trazer, autorização, o que falta na ficha), o resultado em um clique (confirmou, não atendeu, recado, pediu remarcar, número errado, desmarcou → vaga oferecida à lista de espera), a próxima tentativa e o progresso ("17 de 33"). **Autorizações**: os horários de convênio dos próximos 30 dias que o cadastro do convênio manda autorizar — a pedir, aguardando, negada, vence antes do dia, autorizada —, com o prazo até o dia e o registro do pedido e da resposta. **Ligações**: as de hoje, por motivo (o indicador) | `Recepcao.Ver` ou `Recepcao.AutorizacaoPrevia` (resultado: `Agendar`; autorização: `AutorizacaoPrevia`) |
+| — (moldura, Ctrl K) | botão "Atender ligação" | O telefone tocou: busca pelo nome ou número; o paciente com os próximos horários, pendências (carteirinha, autorização), faltas e o que falta na ficha; agendar, remarcar, cancelar, confirmar ou anotar recado registram a ligação com o motivo. Sem débito (a recepção não vê dinheiro) | `Recepcao.RegistrarLigacao` |
+
+- A Agenda › **Pedem ação** fica só com a carteirinha (aponta para a central); o sino "N horários sem confirmação" leva à central;
+  aviso novo "N atendimentos sem autorização do convênio" (a 3 dias ou menos) leva a Pré-atendimento › Autorizações.
+- A senha registrada pela recepção **vai no rascunho da guia** no mesmo salvamento do "atendido". A fila Faturamento ›
+  Autorizações continua sendo a das guias já criadas.
+- Marcar ou remarcar um atendimento que o convênio manda autorizar avisa na hora.
+
+| Camada | Arquivo |
+|---|---|
+| Domínio | `AutorizacaoDoAgendamento.cs` (+ `RegrasDaAutorizacaoPrevia`), `RegrasDaConfirmacao.cs`, `LigacaoRecebida.cs` |
+| Aplicação | `ContratosDoPreAtendimento.cs`, `ServicoDoPreAtendimento.cs` (lê o WhatsApp por `IServicoDoWhatsApp`); a senha na guia em `ServicoDoAtendimento.DadosDaGuiaAsync`; o aviso ao marcar em `ServicoDaAgenda`; permissões `Recepcao.AutorizacaoPrevia` e `Recepcao.RegistrarLigacao` |
+| Banco | `Persistencia/Recepcao/MapeamentoDoPreAtendimento.cs` (tabelas `AutorizacoesDosAgendamentos`, `LigacoesRecebidas`) |
+| Telas | `Telas/Recepcao/PreAtendimento.razor`, `AtenderLigacao.razor` (na moldura), `QuemCombinaComAVaga.razor`; contrato `Contratos/PreAtendimento.cs` (+ `PortaDaLigacao`); ligação `Ligacoes/PreAtendimentoSobreOMotor.cs`; aviso em `Ligacoes/AvisosSobreAsLeituras.cs`; estilo `wwwroot/css/pre-atendimento.css`; ícone `telefone` |
+| Prévia | `Previa/RecepcaoDaPrevia.PreAtendimento.cs`: dois convênios que pedem autorização, exames e consultas em todos os estados, tentativas de confirmação e as ligações de hoje |
+| Testes | `Recepcao/RegrasDoPreAtendimentoTests.cs` (sem banco), `Recepcao/PreAtendimentoNoBancoTests.cs` (PostgreSQL), `Telas/PreAtendimentoTelaTests.cs` |

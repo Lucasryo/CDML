@@ -102,7 +102,7 @@ public sealed partial class ServicoDaAgenda(IDadosDoFinanceiro dados, IUsuarioAt
         {
             var a = await MarcarSemSalvarAsync(dados, null, ct).ConfigureAwait(false);
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
-            return new AgendamentoMarcado(a.Id, await AvisosAsync(a.PacienteId, a.ConvenioId, a.Data, ct).ConfigureAwait(false));
+            return new AgendamentoMarcado(a.Id, await AvisosAsync(a, ct).ConfigureAwait(false));
         }, ct);
 
     /// <summary>
@@ -161,7 +161,7 @@ public sealed partial class ServicoDaAgenda(IDadosDoFinanceiro dados, IUsuarioAt
             a.Remarcar(data, inicio, a.DuracaoEmMinutos, encaixe);
             Auditar("agenda.remarcado", nameof(Agendamento), a.Id, $"Remarcado de {antes} para {data:dd/MM/yyyy} às {inicio:HH\\:mm}{(encaixe ? " (encaixe)" : string.Empty)}");
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
-            return new AgendamentoMarcado(a.Id, await AvisosAsync(a.PacienteId, a.ConvenioId, a.Data, ct).ConfigureAwait(false));
+            return new AgendamentoMarcado(a.Id, await AvisosAsync(a, ct).ConfigureAwait(false));
         }, ct);
 
     public Task<Resultado> ConfirmarAsync(Guid agendamentoId, CancellationToken ct = default) =>
@@ -212,5 +212,36 @@ public sealed partial class ServicoDaAgenda(IDadosDoFinanceiro dados, IUsuarioAt
 
         var carteirinhas = (await CarteirinhasAsync([pacienteId], ct).ConfigureAwait(false)).Select(c => c.ParaAviso());
         return RegrasDaAgenda.AvisoDeCarteirinha(convenioId, carteirinhas, data) is { } aviso ? [aviso] : [];
+    }
+
+    /// <summary>
+    /// Os avisos do horário marcado (ou remarcado): a carteirinha e, quando o cadastro do convênio pede autorização para o que foi
+    /// marcado, a pendência que nasce em Pré-atendimento › Autorizações (ou a autorizada que não cobre mais o dia).
+    /// </summary>
+    private async Task<IReadOnlyList<string>> AvisosAsync(Agendamento a, CancellationToken ct)
+    {
+        var avisos = (await AvisosAsync(a.PacienteId, a.ConvenioId, a.Data, ct).ConfigureAwait(false)).ToList();
+        if (a.ConvenioId is not { } convenioId)
+        {
+            return avisos;
+        }
+
+        var convenio = await Dados.PrimeiroAsync(Dados.Ler<ConvenioDeFaturamento>().Where(c => c.Id == convenioId), ct).ConfigureAwait(false);
+        var consulta = await Dados.PrimeiroAsync(Dados.Ler<AgendaDoProfissional>().Where(x => x.Id == a.ProfissionalId).Select(x => x.ProcedimentoDaConsulta), ct).ConfigureAwait(false);
+        if (!RegrasDaAutorizacaoPrevia.Exige(convenio, RegrasDaAutorizacaoPrevia.CodigoDoHorario(a.Tipo, a.CodigoDoProcedimento, consulta)))
+        {
+            return avisos;
+        }
+
+        var registro = await Dados.PrimeiroAsync(Dados.Ler<AutorizacaoDoAgendamento>().Where(r => r.AgendamentoId == a.Id), ct).ConfigureAwait(false);
+        var estado = RegrasDaAutorizacaoPrevia.Estado(registro, a.ConvenioId, a.Data);
+        if (RegrasDaAutorizacaoPrevia.PedeAcao(estado))
+        {
+            avisos.Add(estado == EstadoDaAutorizacaoPrevia.VenceAntesDoDia
+                ? $"A autorização do convênio vence antes de {a.Data:dd/MM}: peça de novo em Pré-atendimento › Autorizações."
+                : "O convênio pede autorização para este atendimento: a pendência está em Pré-atendimento › Autorizações.");
+        }
+
+        return avisos;
     }
 }

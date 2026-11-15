@@ -350,8 +350,8 @@ public interface IConsultasDaRecepcao
     Task<AvisosDaRecepcao> AvisosAsync(CancellationToken ct = default);
 
     /// <summary>
-    /// Recepcao.Ver. Os horários que pedem ação da recepção (a porta dos avisos): os do próximo dia útil ainda sem confirmação e,
-    /// nos próximos dias, os de convênio com a carteirinha vencida ou ausente na data.
+    /// Recepcao.Ver. Os horários dos próximos dias que pedem a carteirinha (de convênio, com a carteirinha vencida ou ausente na
+    /// data). Os horários a confirmar estão na central de confirmação (<see cref="IConsultasDoPreAtendimento.FilaDeConfirmacaoAsync"/>).
     /// </summary>
     Task<IReadOnlyList<AgendamentoNaTela>> PedemAcaoAsync(CancellationToken ct = default);
 }

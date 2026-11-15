@@ -29,6 +29,9 @@ public static class RegistroDaRecepcao
         servicos.AddScoped<IConsultasDaAgenda, ConsultasDaRecepcao>();
         // O aviso de vaga da lista de espera sai pelo WhatsApp oficial; sem o envio configurado no servidor, fica desligado (Ligado falso).
         servicos.AddScoped<IAvisoDeVagaAoPaciente, WhatsApp.AvisoDeVagaPeloWhatsApp>();
+        // O pré-atendimento: central de confirmação, autorização prévia do convênio e ligação recebida (lê o WhatsApp pelo serviço dele).
+        servicos.AddScoped<IServicoDoPreAtendimento, ServicoDoPreAtendimento>();
+        servicos.AddScoped<IConsultasDoPreAtendimento, ServicoDoPreAtendimento>();
         return servicos;
     }
 }
