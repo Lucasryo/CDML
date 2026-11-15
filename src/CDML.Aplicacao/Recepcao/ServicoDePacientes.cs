@@ -1,4 +1,5 @@
 using System.Globalization;
+using CDML.Aplicacao.Faturamento;
 using CDML.Aplicacao.Financeiro;
 using CDML.Aplicacao.Financeiro.Dados;
 using CDML.Aplicacao.Portas;
@@ -26,7 +27,7 @@ public sealed class ServicoDePacientes(IDadosDoFinanceiro dados, IUsuarioAtual u
                 select new LinhaDaBusca
                 {
                     Id = c.Id, Nome = c.Nome, NomeSocial = f == null ? null : f.NomeSocial, Nascimento = f == null ? null : f.DataDeNascimento,
-                    Documento = c.Documento, Telefone = c.Telefone, TemFicha = f != null, CriadaEm = c.CriadaEm,
+                    Documento = c.Documento, Telefone = c.Telefone, TemFicha = f != null, PreCadastro = f != null && f.PreCadastro, CriadaEm = c.CriadaEm,
                 };
         var carteirinhas = Dados.Ler<CarteirinhaDoPaciente>();
         var t = (texto ?? string.Empty).Trim();
@@ -73,7 +74,7 @@ public sealed class ServicoDePacientes(IDadosDoFinanceiro dados, IUsuarioAtual u
         return linhas.Select(l => new PacienteNaLista(l.Id, Paciente.NomeParaChamar(l.Nome, l.NomeSocial), l.Nome, l.Nascimento,
                 l.Documento is { Length: 11 } cpf ? DocumentoFiscal.Ler(cpf).Formatado : null, l.Telefone,
                 convenios[l.Id].Where(n => n is not null).Distinct().ToList() is { Count: > 0 } cs ? string.Join(", ", cs) : null,
-                proximos.TryGetValue(l.Id, out var p) ? p : null, !l.TemFicha || l.Nascimento is null))
+                proximos.TryGetValue(l.Id, out var p) ? p : null, !l.TemFicha || l.Nascimento is null || l.PreCadastro))
             .ToList();
     }
 
@@ -93,18 +94,43 @@ public sealed class ServicoDePacientes(IDadosDoFinanceiro dados, IUsuarioAtual u
             .OrderByDescending(k => k.Ativa).ThenByDescending(k => k.CriadaEm)
             .Select(k => new CarteirinhaNaFicha(k.Id, k.ConvenioId, nomes.GetValueOrDefault(k.ConvenioId) ?? "Convênio", k.Numero, k.Validade, k.Validade < hoje, k.Ativa))
             .ToList();
+        // O histórico inteiro (os mais recentes primeiro), com faltas e cancelamentos — quem cancelou e por quê.
         var agendamentos = (await Dados.ListarAsync(
                 from a in Dados.Ler<Agendamento>().Where(a => a.PacienteId == pacienteId)
                 join p in Dados.Ler<ProfissionalDaClinica>() on a.ProfissionalId equals p.Id
                 orderby a.Data descending, a.Inicio descending
-                select new AgendamentoNaFicha(a.Id, a.Data, a.Inicio, p.Nome, a.Tipo, a.Situacao), ct).ConfigureAwait(false))
-            .Take(10).OrderBy(a => a.Data).ThenBy(a => a.Inicio).ToList();
+                select new AgendamentoNaFicha(a.Id, a.Data, a.Inicio, p.Nome, a.Tipo, a.Situacao, a.Encaixe, a.SemHorario, a.MotivoDoCancelamento, a.CanceladoPorNome, a.CanceladoEm), ct)
+            .ConfigureAwait(false)).Take(200).ToList();
+        var declaracoes = (await Dados.ListarAsync(
+                from d in Dados.Ler<DeclaracaoEmitida>().Where(d => d.PacienteId == pacienteId)
+                join a in Dados.Ler<Agendamento>() on d.AgendamentoId equals a.Id
+                select new DeclaracaoNaFicha(d.AgendamentoId, d.Codigo, a.Data, d.EmitidaEm, d.EmitidaPorNome), ct).ConfigureAwait(false))
+            .OrderByDescending(d => d.EmitidaEm).ToList();
+        var contatos = (await Dados.ListarAsync(Dados.Ler<ContatoComPaciente>().Where(x => x.PacienteId == pacienteId)
+                .Select(x => new ContatoNaFicha(x.Id, x.Meio, x.Resumo, x.RegistradoEm, x.RegistradoPorNome)), ct).ConfigureAwait(false))
+            .OrderByDescending(x => x.Em).ToList();
+        var mesclados = await Dados.ListarAsync(
+            from m in Dados.Ler<Paciente>().Where(m => m.MescladoNoId == pacienteId)
+            join cm in Dados.Ler<Contraparte>() on m.Id equals cm.Id
+            select new MescladoNaFicha(m.Id, cm.Nome, m.MescladoEm!.Value, m.MescladoPorNome ?? string.Empty), ct).ConfigureAwait(false);
+
+        // A autorização das guias: a recepção vê só "com senha"/"sem senha"; o faturamento vê número, senha e situação. Nunca valor.
+        var detalhe = Usuario.Pode(PermissoesDoFaturamento.Ver);
+        var guias = (await Dados.ListarAsync(Dados.Ler<Guia>().Where(g => g.PacienteId == pacienteId)
+                .Select(g => new { g.Id, g.DataDoAtendimento, g.ConvenioId, g.SenhaDaAutorizacao, g.ValidadeDaSenha, g.Numero, g.Situacao }), ct).ConfigureAwait(false))
+            .OrderByDescending(g => g.DataDoAtendimento)
+            .Select(g => new GuiaNaFicha(g.Id, g.DataDoAtendimento, nomes.GetValueOrDefault(g.ConvenioId) ?? "Convênio", !string.IsNullOrWhiteSpace(g.SenhaDaAutorizacao),
+                detalhe ? g.Numero.ToString(CultureInfo.InvariantCulture) : null, detalhe ? g.SenhaDaAutorizacao : null, detalhe ? g.ValidadeDaSenha : null,
+                detalhe ? CDML.Aplicacao.Faturamento.Servicos.Conferencia.Rotulo(g.Situacao) : null))
+            .ToList();
         var dados = new DadosDoPaciente(c.Nome, f?.NomeSocial, f?.DataDeNascimento, c.DocumentoFormatado, f?.Sexo ?? SexoDoPaciente.NaoInformado, c.Telefone,
             f?.TelefoneSecundario, c.Email, c.Endereco, c.Consentimento.WhatsApp, c.Consentimento.Sms, c.Consentimento.Email, c.Consentimento.Origem,
             f?.ResponsavelNome, f?.ResponsavelParentesco, f?.ResponsavelTelefone, f?.ResponsavelCpf is { } rc ? DocumentoFiscal.Ler(rc).Formatado : null, f?.ObservacaoAdministrativa);
         var nascimento = f?.DataDeNascimento;
         return new FichaDoPaciente(c.Id, dados, c.DocumentoFormatado, nascimento is { } n ? Paciente.Idade(n, hoje) : null, Paciente.MenorDeIdade(nascimento, hoje),
-            c.Consentimento.RegistradoEm, c.Consentimento.RegistradoPor, carteirinhas, agendamentos, f?.CriadoPorNome ?? "Cadastro do financeiro", f?.CriadoEm ?? c.CriadaEm);
+            c.Consentimento.RegistradoEm, c.Consentimento.RegistradoPor, carteirinhas, agendamentos, f?.CriadoPorNome ?? "Cadastro do financeiro", f?.CriadoEm ?? c.CriadaEm,
+            agendamentos.Count(a => a.Situacao == SituacaoDoAgendamento.Faltou), agendamentos.Count(a => a.Situacao == SituacaoDoAgendamento.Cancelado),
+            declaracoes, contatos, guias, detalhe, f?.PreCadastro ?? false, mesclados);
     }
 
     public async Task<IReadOnlyList<PossivelRepeticao>> PossiveisRepeticoesAsync(string? nome, DateOnly? nascimento, Guid? ignorar = null, CancellationToken ct = default)
@@ -127,6 +153,50 @@ public sealed class ServicoDePacientes(IDadosDoFinanceiro dados, IUsuarioAtual u
             Auditar("paciente.cadastrado", nameof(Paciente), ficha.Id, $"Paciente {contraparte.Nome} cadastrado na recepção");
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
             return ficha.Id;
+        }, ct);
+
+    public Task<Resultado<Guid>> PreCadastrarAsync(DadosDoPreCadastro dados, CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDaRecepcao.CadastrarPaciente, async () =>
+        {
+            ArgumentNullException.ThrowIfNull(dados);
+            if (string.IsNullOrWhiteSpace(dados.Nome))
+            {
+                throw new RegraVioladaException("Informe o nome completo, como no documento.", "nome");
+            }
+
+            if (dados.DataDeNascimento is null)
+            {
+                throw new RegraVioladaException("Informe a data de nascimento: ela separa homônimos e dá a prioridade pela idade.", "dataDeNascimento");
+            }
+
+            if (string.IsNullOrWhiteSpace(dados.Telefone))
+            {
+                throw new RegraVioladaException("Informe um telefone para contato (do responsável, se for criança).", "telefone");
+            }
+
+            var completo = new DadosDoPaciente(dados.Nome.Trim(), null, dados.DataDeNascimento, null, SexoDoPaciente.NaoInformado, dados.Telefone, null, null, null,
+                false, false, false, null, dados.ResponsavelNome, null, null, null, null, dados.ConfirmarHomonimo);
+            await ConferirHomonimoAsync(completo, null, ct).ConfigureAwait(false);
+            var contraparte = Contraparte.Criar(TipoDeContraparte.Paciente, completo.Nome, null, Agora);
+            contraparte.DefinirContato(null, Paciente.Telefone(dados.Telefone, "telefone"), null);
+            var ficha = Paciente.PreCadastrar(contraparte, Ficha(completo), Hoje, Autor, Agora);
+            Dados.Adicionar(contraparte);
+            Dados.Adicionar(ficha);
+            Auditar("paciente.pre-cadastro", nameof(Paciente), ficha.Id, $"Pré-cadastro de {contraparte.Nome} no balcão (ficha incompleta)");
+            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+            return ficha.Id;
+        }, ct);
+
+    public Task<Resultado<Guid>> RegistrarContatoAsync(Guid pacienteId, MeioDeContato meio, string? resumo, CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDaRecepcao.CadastrarPaciente, async () =>
+        {
+            var paciente = await ObterAsync(Dados.Ler<Contraparte>().Where(c => c.Id == pacienteId && c.Tipo == TipoDeContraparte.Paciente),
+                "Paciente não encontrado: recarregue a tela.", "paciente", ct).ConfigureAwait(false);
+            var contato = ContatoComPaciente.Registrar(pacienteId, meio, resumo, Autor, Agora);
+            Dados.Adicionar(contato);
+            Auditar("paciente.contato", nameof(ContatoComPaciente), contato.Id, $"Contato com {paciente.Nome} ({ContatoComPaciente.Rotulo(meio)}) registrado");
+            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+            return contato.Id;
         }, ct);
 
     public Task<Resultado> AlterarAsync(Guid pacienteId, DadosDoPaciente dados, CancellationToken ct = default) =>
@@ -301,6 +371,8 @@ public sealed class ServicoDePacientes(IDadosDoFinanceiro dados, IUsuarioAtual u
         public string? Telefone { get; init; }
 
         public bool TemFicha { get; init; }
+
+        public bool PreCadastro { get; init; }
 
         public DateTimeOffset CriadaEm { get; init; }
     }

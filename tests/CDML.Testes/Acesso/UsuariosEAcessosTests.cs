@@ -22,7 +22,7 @@ public class UsuariosEAcessosTests
 
         var perfis = await ambiente.UsuariosAsync(s => s.PerfisAsync());
 
-        perfis.Select(p => p.Nome).Should().Equal("Master", "Gerente", "Financeiro", "Faturamento", "Recepção", "Profissional");
+        perfis.Select(p => p.Nome).Should().Equal("Master", "Gerente", "Financeiro", "Faturamento", "Recepção", "Profissional", "Painel de chamada");
         perfis.Single(p => p.Nome == "Master").Permissoes.Should().BeEquivalentTo(ambiente.Catalogo.Codigos);
         perfis.Single(p => p.Nome == "Gerente").Permissoes.Should().BeEquivalentTo(PerfisDoSistema.PermissoesDePartida(PerfilDePartida.Gerente, ambiente.Catalogo));
         perfis.Single(p => p.Nome == "Gerente").Permissoes.Should().NotContain(PermissoesDoAcesso.Gerenciar);
@@ -45,7 +45,7 @@ public class UsuariosEAcessosTests
         await Preparar();
 
         var perfis = await ambiente.LerAsync(b => b.Set<Perfil>().AsNoTracking().ToListAsync());
-        perfis.Select(p => p.Nome).Should().BeEquivalentTo("Master", "Gerente", "Financeiro", "Faturamento", "Recepção", "Profissional");
+        perfis.Select(p => p.Nome).Should().BeEquivalentTo("Master", "Gerente", "Financeiro", "Faturamento", "Recepção", "Profissional", "Painel de chamada");
         var master = perfis.Single(p => p.TodasAsPermissoes);
         master.Nome.Should().Be("Master");
         (await ambiente.UsuarioAsync("gestor@clinica.exemplo")).PerfilId.Should().Be(master.Id, "quem era Gestor continua no mesmo perfil, agora Master");

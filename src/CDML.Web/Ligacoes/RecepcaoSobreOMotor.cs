@@ -6,7 +6,7 @@ using CDML.Web.Contratos;
 namespace CDML.Web.Ligacoes;
 
 /// <summary>Pacientes sobre IServicoDePacientes: só tradução (o nome do campo do motor vira o da tela).</summary>
-public sealed class PacientesSobreOMotor(IServicoDePacientes servico) : IPacientesNaTela
+public sealed class PacientesSobreOMotor(IServicoDePacientes servico, IServicoDeMescla mescla) : IPacientesNaTela
 {
     public static readonly IReadOnlyDictionary<string, string> Campos = new Dictionary<string, string>
     {
@@ -15,7 +15,7 @@ public sealed class PacientesSobreOMotor(IServicoDePacientes servico) : IPacient
         ["consentimentoOrigem"] = "Consentimento", ["consentimentoEmail"] = "Consentimento", ["consentimentoTelefone"] = "Consentimento",
         ["responsavelNome"] = "Responsavel", ["responsavelParentesco"] = "Responsavel", ["responsavelCpf"] = "ResponsavelCpf",
         ["responsavelTelefone"] = "ResponsavelTelefone", ["observacaoAdministrativa"] = "Observacao", ["homonimo"] = "Homonimo",
-        ["numero"] = "Numero", ["convenio"] = "Convenio", ["validade"] = "Validade",
+        ["numero"] = "Numero", ["convenio"] = "Convenio", ["validade"] = "Validade", ["meio"] = "Meio", ["resumo"] = "Resumo", ["motivo"] = "Motivo",
     };
 
     public Task<IReadOnlyList<PacienteNaLista>> BuscarAsync(string? texto, CancellationToken ct = default) => servico.BuscarAsync(texto, 50, ct);
@@ -49,6 +49,89 @@ public sealed class PacientesSobreOMotor(IServicoDePacientes servico) : IPacient
 
     public async Task<ResultadoDaAcao> DesativarCarteirinhaAsync(Guid carteirinhaId, CancellationToken ct = default) =>
         DaRecepcao.Traduzir(await servico.DesativarCarteirinhaAsync(carteirinhaId, ct), "Carteirinha desativada (fica no histórico).", Campos);
+
+    public async Task<ResultadoDaAcao> PreCadastrarAsync(DadosDoPreCadastro dados, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(dados);
+        var r = await servico.PreCadastrarAsync(dados, ct);
+        return DaRecepcao.Traduzir(r, $"{dados.Nome?.Trim()} pré-cadastrado. Complete a ficha depois.", Campos, r.Valor);
+    }
+
+    public async Task<ResultadoDaAcao> RegistrarContatoAsync(Guid pacienteId, MeioDeContato? meio, string? resumo, CancellationToken ct = default)
+    {
+        if (Traducao.Faltando((meio is null, "Meio", "Escolha como foi o contato.")) is { } falta) return falta;
+        var r = await servico.RegistrarContatoAsync(pacienteId, meio!.Value, resumo, ct);
+        return DaRecepcao.Traduzir(r, "Contato registrado.", Campos, r.Valor);
+    }
+
+    public async Task<PrevisaoNaTela> PreverMesclaAsync(Guid ficaId, Guid saiId, CancellationToken ct = default)
+    {
+        var r = await mescla.PreverAsync(ficaId, saiId, ct);
+        return new(DaRecepcao.Traduzir(r, "Confira o que vai passar.", Campos), r.Sucesso ? r.Valor : null);
+    }
+
+    public async Task<ResultadoDaAcao> MesclarAsync(Guid ficaId, Guid saiId, string? motivo, CancellationToken ct = default) =>
+        DaRecepcao.Traduzir(await mescla.MesclarAsync(ficaId, saiId, motivo, ct), "Cadastros mesclados. O duplicado ficou desativado, com a trilha.", Campos, ficaId);
+}
+
+/// <summary>A chamada, o painel, a prioridade, a chegada sem horário e as salas sobre IServicoDaFila: só tradução.</summary>
+public sealed class FilaSobreOMotor(IServicoDaFila servico) : IFilaNaTela
+{
+    public static readonly IReadOnlyDictionary<string, string> Campos = new Dictionary<string, string>
+    {
+        ["sala"] = "Sala", ["paciente"] = "Paciente", ["profissional"] = "Profissional", ["convenio"] = "Convenio", ["nome"] = "Nome",
+        ["limite"] = "Limite", ["tolerancia"] = "Tolerancia", ["prioridade"] = "Prioridade",
+    };
+
+    public Task<IReadOnlyList<SalaNaRecepcao>> SalasAsync(CancellationToken ct = default) => servico.SalasAsync(ct);
+
+    public Task<ConfiguracaoDaChamada> ConfiguracaoAsync(CancellationToken ct = default) => servico.ConfiguracaoAsync(ct);
+
+    public Task<PainelDeChamada> PainelAsync(CancellationToken ct = default) => servico.PainelAsync(7, ct);
+
+    public async Task<ResultadoDaAcao> ChamarAsync(Guid agendamentoId, Guid? salaId, CancellationToken ct = default)
+    {
+        var r = await servico.ChamarAsync(agendamentoId, salaId, ct);
+        var feito = r.Valor is { } c ? $"{c.NomeNoPainel} chamado(a) para {c.Sala}{(c.Chamadas > 1 ? $" ({c.Chamadas}ª chamada)" : string.Empty)}." : "Chamado.";
+        return DaRecepcao.Traduzir(r, feito, Campos, agendamentoId);
+    }
+
+    public async Task<ResultadoDaAcao> MarcarPrioridadeAsync(Guid agendamentoId, CondicaoDePrioridade condicoes, CancellationToken ct = default) =>
+        DaRecepcao.Traduzir(await servico.MarcarPrioridadeAsync(agendamentoId, condicoes, ct), "Prioridade registrada.", Campos, agendamentoId);
+
+    public async Task<ResultadoDaAcao> ChegadaSemHorarioAsync(DadosDaChegadaSemHorario dados, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(dados);
+        if (Traducao.Faltando((dados.PacienteId == Guid.Empty, "Paciente", "Escolha o paciente (busque, ou faça o pré-cadastro)."),
+                (dados.ProfissionalId == Guid.Empty, "Profissional", "Escolha o profissional.")) is { } falta) return falta;
+        var r = await servico.ChegadaSemHorarioAsync(dados, ct);
+        return DaRecepcao.Traduzir(r, "Chegada registrada, por ordem de chegada.", Campos, r.Valor);
+    }
+
+    public async Task<ResultadoDaAcao> RegistrarSaidaAsync(Guid agendamentoId, CancellationToken ct = default) =>
+        DaRecepcao.Traduzir(await servico.RegistrarSaidaAsync(agendamentoId, ct), "Saída registrada.", Campos, agendamentoId);
+
+    public async Task<ResultadoDaAcao> CriarSalaAsync(string? nome, CancellationToken ct = default)
+    {
+        var r = await servico.CriarSalaAsync(nome, ct);
+        return DaRecepcao.Traduzir(r, "Sala cadastrada.", Campos, r.Valor);
+    }
+
+    public async Task<ResultadoDaAcao> RenomearSalaAsync(Guid salaId, string? nome, CancellationToken ct = default) =>
+        DaRecepcao.Traduzir(await servico.RenomearSalaAsync(salaId, nome, ct), "Sala renomeada. As chamadas antigas mostram o nome de antes.", Campos, salaId);
+
+    public async Task<ResultadoDaAcao> AtivarSalaAsync(Guid salaId, bool ativa, CancellationToken ct = default) =>
+        DaRecepcao.Traduzir(await servico.AtivarSalaAsync(salaId, ativa, ct), ativa ? "Sala reativada." : "Sala desativada (fica no histórico das chamadas).", Campos, salaId);
+
+    public async Task<ResultadoDaAcao> DefinirAtendimentoAsync(Guid profissionalId, bool porOrdemDeChegada, Guid? salaPadraoId, CancellationToken ct = default) =>
+        DaRecepcao.Traduzir(await servico.DefinirAtendimentoAsync(profissionalId, porOrdemDeChegada, salaPadraoId, ct), "Atendimento do profissional salvo.", Campos, profissionalId);
+
+    public async Task<ResultadoDaAcao> DefinirLimitesAsync(int? limiteDeEspera, int? toleranciaDeAtraso, CancellationToken ct = default)
+    {
+        if (Traducao.Faltando((limiteDeEspera is null, "Limite", "Informe o limite de espera, em minutos."),
+                (toleranciaDeAtraso is null, "Tolerancia", "Informe a tolerância de atraso, em minutos.")) is { } falta) return falta;
+        return DaRecepcao.Traduzir(await servico.DefinirLimitesAsync(limiteDeEspera!.Value, toleranciaDeAtraso!.Value, ct), "Limites da fila salvos.", Campos);
+    }
 }
 
 /// <summary>A agenda, a recepção do dia e a "Minha agenda" sobre os serviços da recepção: só tradução.</summary>
@@ -59,7 +142,7 @@ public sealed class AgendaSobreOMotor(IServicoDaAgenda agenda, IServicoDoAtendim
         ["duracao"] = "Duracao", ["turnos"] = "Turnos", ["procedimento"] = "Procedimento", ["usuario"] = "Usuario", ["profissional"] = "Profissional",
         ["de"] = "De", ["ate"] = "Ate", ["horaAte"] = "HoraAte", ["motivo"] = "Motivo", ["paciente"] = "Paciente", ["data"] = "Data",
         ["inicio"] = "Inicio", ["tipo"] = "Tipo", ["convenio"] = "Convenio", ["observacao"] = "Observacao", ["telefone"] = "Telefone",
-        ["numero"] = "Carteirinha",
+        ["numero"] = "Carteirinha", ["prioridade"] = "Prioridade", ["endereco"] = "Endereco",
     };
 
     public Task<IReadOnlyList<ProfissionalNaAgenda>> ProfissionaisAsync(CancellationToken ct = default) => consultas.ProfissionaisAsync(ct);

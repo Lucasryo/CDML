@@ -172,6 +172,20 @@ public sealed class Titulo
     public NaturezaDoTitulo Natureza { get; private set; }
 
     public Guid ContraparteId { get; private set; }
+    /// <summary>
+    /// Só pela mescla de cadastros duplicados de paciente (a MESMA pessoa cadastrada duas vezes, decisão em
+    /// docs/decisoes/recepcao.md): o registro passa para o cadastro que fica. Nada mais muda — valor, situação e trilha ficam.
+    /// </summary>
+    public void TransferirContraparte(Guid contraparteId)
+    {
+        if (contraparteId == Guid.Empty)
+        {
+            throw new RegraVioladaException("Escolha a contraparte.", "contraparte");
+        }
+
+        ContraparteId = contraparteId;
+    }
+
 
     public string Descricao { get; private set; }
 

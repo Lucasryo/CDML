@@ -50,7 +50,12 @@ public enum PerfilDePartida
     /// declarado: o Gerente recebe sozinho toda permissão que a classificação das permissões (na aplicação) não marca
     /// como administração.
     /// </summary>
-    Gerente = 16
+    Gerente = 16,
+    /// <summary>
+    /// Painel de chamada: a conta da TV da sala de espera. Só abre o painel (primeiro nome, inicial e sala); nem recepção,
+    /// nem agenda, nem dinheiro (docs/decisoes/recepcao.md).
+    /// </summary>
+    PainelDeChamada = 32
 }
 
 /// <summary>Uma permissão que esta instalação já viu: a que aparecer pela primeira vez é dada aos perfis de partida que a declaram.</summary>

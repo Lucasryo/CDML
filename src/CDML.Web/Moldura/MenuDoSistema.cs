@@ -29,6 +29,7 @@ public static class MenuDoSistema
             new("recepcao", "Recepção do dia", "recepcao"),
             new("recepcao/agenda", "Agenda", "calendario"),
             new("recepcao/pacientes", "Pacientes", "pessoa"),
+            new("recepcao/salas", "Salas e painel", "predio"),
         ]),
         // O profissional de saúde vê a própria agenda num módulo dele, não dentro da Recepção (que ele não vê). O consultório cresce aqui.
         new("Consultório", "estetoscopio", "Atendimento clínico",

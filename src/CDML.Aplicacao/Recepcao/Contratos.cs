@@ -39,7 +39,9 @@ public sealed record PacienteNaLista(Guid PacienteId, string Nome, string NomeCi
 
 public sealed record CarteirinhaNaFicha(Guid CarteirinhaId, Guid ConvenioId, string Convenio, string Numero, DateOnly? Validade, bool Vencida, bool Ativa);
 
-public sealed record AgendamentoNaFicha(Guid AgendamentoId, DateOnly Data, TimeOnly Inicio, string Profissional, TipoDeAgendamento Tipo, SituacaoDoAgendamento Situacao);
+/// <summary>Um horário no histórico da ficha: com a falta, o cancelamento (quem cancelou e por quê), o encaixe e o sem horário.</summary>
+public sealed record AgendamentoNaFicha(Guid AgendamentoId, DateOnly Data, TimeOnly Inicio, string Profissional, TipoDeAgendamento Tipo, SituacaoDoAgendamento Situacao,
+    bool Encaixe = false, bool SemHorario = false, string? MotivoDoCancelamento = null, string? CanceladoPor = null, DateTimeOffset? CanceladoEm = null);
 
 /// <summary>A ficha inteira, para a tela preencher o formulário (regra de UX 3) e mostrar as carteirinhas e os próximos horários.</summary>
 public sealed record FichaDoPaciente(
@@ -53,7 +55,31 @@ public sealed record FichaDoPaciente(
     IReadOnlyList<CarteirinhaNaFicha> Carteirinhas,
     IReadOnlyList<AgendamentoNaFicha> Agendamentos,
     string CadastradoPor,
-    DateTimeOffset CadastradoEm);
+    DateTimeOffset CadastradoEm,
+    int Faltas = 0,
+    int Cancelamentos = 0,
+    IReadOnlyList<DeclaracaoNaFicha>? Declaracoes = null,
+    IReadOnlyList<ContatoNaFicha>? Contatos = null,
+    IReadOnlyList<GuiaNaFicha>? Guias = null,
+    bool VeDetalheDaGuia = false,
+    bool PreCadastro = false,
+    IReadOnlyList<MescladoNaFicha>? Mesclados = null);
+
+/// <summary>Uma declaração de comparecimento emitida para o paciente.</summary>
+public sealed record DeclaracaoNaFicha(Guid AgendamentoId, string Codigo, DateOnly DataDoAtendimento, DateTimeOffset EmitidaEm, string EmitidaPor);
+
+/// <summary>Um contato registrado com o paciente (administrativo).</summary>
+public sealed record ContatoNaFicha(Guid ContatoId, MeioDeContato Meio, string Resumo, DateTimeOffset Em, string Por);
+
+/// <summary>
+/// Uma guia do paciente como a ficha mostra a autorização. A recepção vê só se tem senha ("com senha"/"sem senha"); quem tem
+/// Faturamento.Ver vê também o número, a senha e a situação. Nunca valor.
+/// </summary>
+public sealed record GuiaNaFicha(Guid GuiaId, DateOnly DataDoAtendimento, string Convenio, bool ComSenha, string? Numero = null, string? Senha = null,
+    DateOnly? ValidadeDaSenha = null, string? Situacao = null);
+
+/// <summary>Um cadastro duplicado que foi mesclado neste (fica como trilha).</summary>
+public sealed record MescladoNaFicha(Guid PacienteId, string Nome, DateTimeOffset Em, string Por);
 
 /// <summary>Um paciente que pode ser o mesmo (mesmo nome e nascimento, ou mesmo CPF).</summary>
 public sealed record PossivelRepeticao(Guid PacienteId, string Nome, DateOnly? DataDeNascimento);
@@ -92,6 +118,15 @@ public interface IServicoDePacientes
 
     /// <summary>Os convênios ativos (nome), para o cadastro e a agenda.</summary>
     Task<IReadOnlyList<ConvenioDaRecepcao>> ConveniosAsync(CancellationToken ct = default);
+
+    /// <summary>
+    /// Recepcao.CadastrarPaciente. Pré-cadastro rápido no balcão (nome, nascimento e telefone; o responsável, se for menor). A
+    /// ficha fica "incompleta" até ser completada. As mesmas conferências do cadastro (homônimo avisa).
+    /// </summary>
+    Task<Resultado<Guid>> PreCadastrarAsync(DadosDoPreCadastro dados, CancellationToken ct = default);
+
+    /// <summary>Recepcao.CadastrarPaciente. Registra um contato com o paciente (administrativo, nunca clínico).</summary>
+    Task<Resultado<Guid>> RegistrarContatoAsync(Guid pacienteId, MeioDeContato meio, string? resumo, CancellationToken ct = default);
 }
 
 // ═════════════ Agenda ═════════════
@@ -150,7 +185,15 @@ public sealed record AgendamentoNaTela(
     string? CanceladoPor,
     string? AvisoDeCarteirinha,
     string? Observacao,
-    int Remarcacoes)
+    int Remarcacoes,
+    bool SemHorario = false,
+    CondicaoDePrioridade Condicoes = CondicaoDePrioridade.Nenhuma,
+    NivelDePrioridade Prioridade = NivelDePrioridade.Comum,
+    IReadOnlyList<string>? MotivosDaPrioridade = null,
+    DateTimeOffset? ChamadoEm = null,
+    string? Sala = null,
+    int Chamadas = 0,
+    DateTimeOffset? SaiuEm = null)
 {
     public int Passos => Agendamento.Passos(Situacao);
 
@@ -177,14 +220,22 @@ public sealed record SemanaDaAgenda(DateOnly Inicio, Guid ProfissionalId, string
 /// <param name="Aguardando">Chegaram e ainda não entraram.</param>
 public sealed record ResumoDoDia(int Agendados, int Chegaram, int Aguardando, int EmAtendimento, int Atendidos, int Faltas, int Cancelados, int AChegar);
 
-public sealed record FilaDoDia(DateOnly Data, ResumoDoDia Resumo, IReadOnlyList<AgendamentoNaTela> Itens);
+/// <param name="LimiteDeEspera">Minutos de espera que acendem o alerta suave (configurável pela clínica).</param>
+/// <param name="ToleranciaDeAtraso">Minutos depois do horário antes de quem não chegou aparecer como atrasado.</param>
+public sealed record FilaDoDia(DateOnly Data, ResumoDoDia Resumo, IReadOnlyList<AgendamentoNaTela> Itens,
+    int LimiteDeEspera = RegrasDaFila.LimiteDeEsperaPadrao, int ToleranciaDeAtraso = RegrasDaFila.ToleranciaDeAtrasoPadrao);
 
 /// <summary>O que o sistema sabe na chegada, para a recepção conferir (regra de UX 3): telefone e a carteirinha do convênio no dia.</summary>
+/// <param name="Prioridade">As condições já marcadas neste horário ou, se nenhuma, as permanentes da última chegada (o sistema preenche).</param>
 public sealed record DadosDaChegada(Guid AgendamentoId, string Paciente, string? Telefone, Guid? ConvenioId, string? Convenio, Guid? CarteirinhaId,
-    string? NumeroDaCarteirinha, DateOnly? ValidadeDaCarteirinha, string? Aviso);
+    string? NumeroDaCarteirinha, DateOnly? ValidadeDaCarteirinha, string? Aviso, string? Endereco = null,
+    CondicaoDePrioridade Prioridade = CondicaoDePrioridade.Nenhuma, DateOnly? DataDeNascimento = null, bool FichaIncompleta = false);
 
 /// <summary>O que a recepção conferiu. Telefone e carteirinha mudados entram no mesmo salvamento da chegada.</summary>
-public sealed record ConferenciaDaChegada(string? Telefone, string? NumeroDaCarteirinha, DateOnly? ValidadeDaCarteirinha);
+/// <param name="Endereco">Nulo: não mexe no endereço.</param>
+/// <param name="TrocarConvenio">Verdadeiro: o paciente vai por <paramref name="ConvenioId"/> (nulo = particular) em vez do marcado.</param>
+public sealed record ConferenciaDaChegada(string? Telefone, string? NumeroDaCarteirinha, DateOnly? ValidadeDaCarteirinha, string? Endereco = null,
+    CondicaoDePrioridade Prioridade = CondicaoDePrioridade.Nenhuma, bool TrocarConvenio = false, Guid? ConvenioId = null);
 
 /// <summary>O que a marcação de atendido devolve: se a guia foi ao faturamento ou ficou pendente (com o motivo). Nunca valor.</summary>
 public sealed record AtendimentoConcluido(GuiaDoAtendimento Guia, string? MotivoDaGuiaPendente);
@@ -300,4 +351,93 @@ public interface IConsultasDaRecepcao
     /// nos próximos dias, os de convênio com a carteirinha vencida ou ausente na data.
     /// </summary>
     Task<IReadOnlyList<AgendamentoNaTela>> PedemAcaoAsync(CancellationToken ct = default);
+}
+
+// ═════════════ Fila do dia, chamada e painel ═════════════
+
+/// <summary>Uma sala para onde se chama o paciente.</summary>
+public sealed record SalaNaRecepcao(Guid SalaId, string Nome, bool Ativa);
+
+/// <summary>Como cada profissional recebe: por ordem de chegada (sem horário) e a sala padrão.</summary>
+public sealed record AtendimentoDoProfissional(Guid ProfissionalId, string Nome, string? Especialidade, bool TemGrade, bool PorOrdemDeChegada, Guid? SalaPadraoId, string? SalaPadrao);
+
+/// <summary>A configuração da chamada: as salas, o atendimento de cada profissional e os limites da fila.</summary>
+public sealed record ConfiguracaoDaChamada(IReadOnlyList<SalaNaRecepcao> Salas, IReadOnlyList<AtendimentoDoProfissional> Profissionais, int LimiteDeEspera, int ToleranciaDeAtraso);
+
+/// <summary>O que a chamada devolve: o nome como o painel mostra, a sala e quantas vezes já foi chamado.</summary>
+public sealed record ChamadaFeita(string NomeNoPainel, string Sala, int Chamadas);
+
+/// <summary>Uma chamada como o painel da sala de espera mostra: primeiro nome e inicial, e a sala. Nunca profissional ou especialidade.</summary>
+public sealed record ChamadaNoPainel(Guid ChamadaId, string Nome, string Sala, DateTimeOffset Em);
+
+/// <summary>O painel da sala de espera: as chamadas de hoje, da mais recente para a mais antiga (a primeira em destaque).</summary>
+public sealed record PainelDeChamada(DateOnly Dia, IReadOnlyList<ChamadaNoPainel> Chamadas);
+
+/// <summary>Quem chegou sem horário para um profissional que atende por ordem de chegada.</summary>
+public sealed record DadosDaChegadaSemHorario(Guid PacienteId, Guid ProfissionalId, TipoDeAgendamento Tipo, Guid? ConvenioId,
+    CondicaoDePrioridade Prioridade = CondicaoDePrioridade.Nenhuma, string? Observacao = null);
+
+/// <summary>O pré-cadastro rápido de quem chega sem cadastro: a ficha fica incompleta até a recepção completar.</summary>
+public sealed record DadosDoPreCadastro(string? Nome, DateOnly? DataDeNascimento, string? Telefone, string? ResponsavelNome = null, bool ConfirmarHomonimo = false);
+
+public interface IServicoDaFila
+{
+    /// <summary>
+    /// Recepcao.Chamar. Chama o paciente para a sala (nula: a sala padrão do profissional) e o painel da sala de espera mostra.
+    /// Quem não tem Recepcao.Ver (o profissional) só chama os próprios pacientes.
+    /// </summary>
+    Task<Resultado<ChamadaFeita>> ChamarAsync(Guid agendamentoId, Guid? salaId, CancellationToken ct = default);
+
+    /// <summary>Recepcao.RegistrarChegada. Marca (ou corrige) as condições de prioridade legal.</summary>
+    Task<Resultado> MarcarPrioridadeAsync(Guid agendamentoId, CondicaoDePrioridade condicoes, CancellationToken ct = default);
+
+    /// <summary>Recepcao.RegistrarChegada. Chegada sem horário (só para profissional que atende por ordem de chegada).</summary>
+    Task<Resultado<Guid>> ChegadaSemHorarioAsync(DadosDaChegadaSemHorario dados, CancellationToken ct = default);
+
+    /// <summary>Recepcao.RegistrarChegada. A saída do paciente, depois de atendido.</summary>
+    Task<Resultado> RegistrarSaidaAsync(Guid agendamentoId, CancellationToken ct = default);
+
+    /// <summary>Recepcao.Chamar ou Recepcao.Ver. As salas ativas, para o "Chamar".</summary>
+    Task<IReadOnlyList<SalaNaRecepcao>> SalasAsync(CancellationToken ct = default);
+
+    /// <summary>Recepcao.Ver. Salas, atendimento de cada profissional e os limites da fila.</summary>
+    Task<ConfiguracaoDaChamada> ConfiguracaoAsync(CancellationToken ct = default);
+
+    /// <summary>Recepcao.ConfigurarAgenda. Nome repetido recusa.</summary>
+    Task<Resultado<Guid>> CriarSalaAsync(string? nome, CancellationToken ct = default);
+
+    Task<Resultado> RenomearSalaAsync(Guid salaId, string? nome, CancellationToken ct = default);
+
+    /// <summary>Sala desativada sai das escolhas e da sala padrão; fica no histórico das chamadas.</summary>
+    Task<Resultado> AtivarSalaAsync(Guid salaId, bool ativa, CancellationToken ct = default);
+
+    /// <summary>Recepcao.ConfigurarAgenda. Por ordem de chegada e a sala padrão (não mexe na grade). Pede a grade configurada.</summary>
+    Task<Resultado> DefinirAtendimentoAsync(Guid profissionalId, bool porOrdemDeChegada, Guid? salaPadraoId, CancellationToken ct = default);
+
+    /// <summary>Recepcao.ConfigurarAgenda. O limite de espera (alerta) e a tolerância de atraso.</summary>
+    Task<Resultado> DefinirLimitesAsync(int limiteDeEspera, int toleranciaDeAtraso, CancellationToken ct = default);
+
+    /// <summary>Recepcao.VerPainel. As chamadas de hoje para o painel da sala de espera (LGPD: só primeiro nome, inicial e sala).</summary>
+    Task<PainelDeChamada> PainelAsync(int quantas = 7, CancellationToken ct = default);
+}
+
+// ═════════════ Ficha: mescla de cadastros duplicados ═════════════
+
+/// <summary>O que a mescla vai levar do cadastro que sai para o que fica, para a pessoa conferir antes de confirmar.</summary>
+/// <param name="Impedimento">A frase do que impede a mescla (nulo: pode mesclar).</param>
+public sealed record PrevisaoDaMescla(Guid FicaId, string Fica, Guid SaiId, string Sai, int Agendamentos, int Carteirinhas, int Titulos, int Guias,
+    int Contatos, string? Impedimento);
+
+public interface IServicoDeMescla
+{
+    /// <summary>Recepcao.MesclarPacientes. O que passaria de um cadastro para o outro (nada é gravado).</summary>
+    Task<Resultado<PrevisaoDaMescla>> PreverAsync(Guid ficaId, Guid saiId, CancellationToken ct = default);
+
+    /// <summary>
+    /// Recepcao.MesclarPacientes. Dois cadastros da mesma pessoa viram um: agendamentos, carteirinhas, títulos (e os movimentos
+    /// deles), recorrências, regras de conciliação, guias, contatos e declarações passam para o que fica; o que fica completa o
+    /// que lhe falta com os dados do outro; o que sai fica desativado, marcado "mesclado em", com quem, quando e o motivo.
+    /// Tudo num salvamento só, com a trilha. CPFs diferentes recusa (não são a mesma pessoa).
+    /// </summary>
+    Task<Resultado> MesclarAsync(Guid ficaId, Guid saiId, string? motivo, CancellationToken ct = default);
 }

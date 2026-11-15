@@ -1,0 +1,258 @@
+using CDML.Dominio.Financeiro;
+
+namespace CDML.Dominio.Recepcao;
+
+/// <summary>
+/// Uma sala de atendimento (consultório, sala de exame) para onde o paciente é chamado. Cadastro simples: o nome é o que o
+/// painel da sala de espera mostra. Sala desativada sai das escolhas e fica no histórico das chamadas.
+/// </summary>
+public sealed class SalaDeAtendimento
+{
+    public const int NomeMaximo = 40;
+
+    private SalaDeAtendimento()
+    {
+        Nome = string.Empty;
+        CriadaPorNome = string.Empty;
+    }
+
+    public Guid Id { get; private set; }
+
+    public string Nome { get; private set; }
+
+    public bool Ativa { get; private set; }
+
+    public DateTimeOffset CriadaEm { get; private set; }
+
+    public string CriadaPorNome { get; private set; }
+
+    public static SalaDeAtendimento Criar(string? nome, Autor autor, DateTimeOffset agora)
+    {
+        ArgumentNullException.ThrowIfNull(autor);
+        return new SalaDeAtendimento { Id = Guid.NewGuid(), Nome = Limpo(nome), Ativa = true, CriadaEm = agora, CriadaPorNome = autor.Nome };
+    }
+
+    public void Renomear(string? nome) => Nome = Limpo(nome);
+
+    public void Desativar() => Ativa = false;
+
+    public void Ativar() => Ativa = true;
+
+    /// <summary>O nome como o painel mostra: curto ("Consultório 2", "Sala de exames").</summary>
+    public static string Limpo(string? nome)
+    {
+        var n = (nome ?? string.Empty).Trim();
+        if (n.Length == 0)
+        {
+            throw new RegraVioladaException("Dê um nome à sala, como o painel vai mostrar (por exemplo: Consultório 2).", "nome");
+        }
+
+        return n.Length > NomeMaximo
+            ? throw new RegraVioladaException($"O nome da sala passa de {NomeMaximo} caracteres: abrevie (o painel mostra em letra grande).", "nome")
+            : n;
+    }
+}
+
+/// <summary>
+/// Uma chamada do paciente para uma sala, como o painel da sala de espera mostra. LGPD: guarda SÓ o nome do painel (primeiro
+/// nome e a inicial do sobrenome, <see cref="RegrasDaFila.NomeNoPainel"/>) e o nome da sala, nunca o nome completo, o
+/// profissional ou a especialidade. Nada se apaga: é também a trilha de quem chamou e quando.
+/// </summary>
+public sealed class ChamadaDoPaciente
+{
+    private ChamadaDoPaciente()
+    {
+        NomeNoPainel = string.Empty;
+        Sala = string.Empty;
+        ChamadaPorNome = string.Empty;
+    }
+
+    public Guid Id { get; private set; }
+
+    public Guid AgendamentoId { get; private set; }
+
+    public Guid SalaId { get; private set; }
+
+    public string NomeNoPainel { get; private set; }
+
+    /// <summary>O nome da sala no momento da chamada (o painel mostra o que foi chamado, mesmo se a sala for renomeada depois).</summary>
+    public string Sala { get; private set; }
+
+    public DateTimeOffset ChamadaEm { get; private set; }
+
+    public string ChamadaPorNome { get; private set; }
+
+    /// <summary>Chama (o agendamento confere se a pessoa já chegou) e registra o que o painel vai mostrar.</summary>
+    public static ChamadaDoPaciente Registrar(Agendamento agendamento, string nomeParaChamar, SalaDeAtendimento sala, Autor autor, DateTimeOffset agora)
+    {
+        ArgumentNullException.ThrowIfNull(agendamento);
+        ArgumentNullException.ThrowIfNull(sala);
+        ArgumentNullException.ThrowIfNull(autor);
+        if (!sala.Ativa)
+        {
+            throw new RegraVioladaException($"A sala {sala.Nome} está desativada: escolha outra.", "sala");
+        }
+
+        agendamento.Chamar(sala.Id, agora);
+        return new ChamadaDoPaciente
+        {
+            Id = Guid.NewGuid(), AgendamentoId = agendamento.Id, SalaId = sala.Id, NomeNoPainel = RegrasDaFila.NomeNoPainel(nomeParaChamar),
+            Sala = sala.Nome, ChamadaEm = agora, ChamadaPorNome = autor.Nome,
+        };
+    }
+}
+
+/// <summary>Como foi o contato registrado com o paciente.</summary>
+public enum MeioDeContato
+{
+    Telefone = 1,
+    WhatsApp = 2,
+    Presencial = 3,
+    Email = 4,
+    Outro = 9,
+}
+
+/// <summary>
+/// Um contato com o paciente registrado pela recepção (ligou para confirmar, deixou recado, o paciente veio perguntar). É
+/// trilha administrativa: o resumo nunca leva dado clínico. Não se apaga.
+/// </summary>
+public sealed class ContatoComPaciente
+{
+    public const int ResumoMaximo = 300;
+
+    private ContatoComPaciente()
+    {
+        Resumo = string.Empty;
+        RegistradoPorNome = string.Empty;
+    }
+
+    public Guid Id { get; private set; }
+
+    public Guid PacienteId { get; private set; }
+
+    public MeioDeContato Meio { get; private set; }
+
+    public string Resumo { get; private set; }
+
+    public DateTimeOffset RegistradoEm { get; private set; }
+
+    public string RegistradoPorNome { get; private set; }
+
+    public static ContatoComPaciente Registrar(Guid pacienteId, MeioDeContato meio, string? resumo, Autor autor, DateTimeOffset agora)
+    {
+        ArgumentNullException.ThrowIfNull(autor);
+        if (!Enum.IsDefined(meio))
+        {
+            throw new RegraVioladaException("Escolha como foi o contato.", "meio");
+        }
+
+        var r = (resumo ?? string.Empty).Trim();
+        if (r.Length == 0)
+        {
+            throw new RegraVioladaException("Diga em poucas palavras o que foi tratado (por exemplo: confirmou o horário de amanhã).", "resumo");
+        }
+
+        if (r.Length > ResumoMaximo)
+        {
+            throw new RegraVioladaException($"O resumo passa de {ResumoMaximo} caracteres: resuma (e nunca escreva dado clínico aqui).", "resumo");
+        }
+
+        return new ContatoComPaciente { Id = Guid.NewGuid(), PacienteId = pacienteId, Meio = meio, Resumo = r, RegistradoEm = agora, RegistradoPorNome = autor.Nome };
+    }
+
+    /// <summary>Só pela mescla de cadastros duplicados.</summary>
+    public void TransferirPaciente(Guid pacienteId) => PacienteId = pacienteId;
+
+    public static string Rotulo(MeioDeContato m) => m switch
+    {
+        MeioDeContato.Telefone => "Telefone",
+        MeioDeContato.WhatsApp => "WhatsApp",
+        MeioDeContato.Presencial => "Presencial",
+        MeioDeContato.Email => "E-mail",
+        _ => "Outro",
+    };
+}
+
+/// <summary>Uma declaração de comparecimento emitida (a ficha mostra quais; o papel não se guarda: refaz-se pelo agendamento).</summary>
+public sealed class DeclaracaoEmitida
+{
+    private DeclaracaoEmitida()
+    {
+        Codigo = string.Empty;
+        EmitidaPorNome = string.Empty;
+    }
+
+    public Guid Id { get; private set; }
+
+    public Guid AgendamentoId { get; private set; }
+
+    public Guid PacienteId { get; private set; }
+
+    public string Codigo { get; private set; }
+
+    public DateTimeOffset EmitidaEm { get; private set; }
+
+    public string EmitidaPorNome { get; private set; }
+
+    public static DeclaracaoEmitida Registrar(Agendamento agendamento, string codigo, Autor autor, DateTimeOffset agora)
+    {
+        ArgumentNullException.ThrowIfNull(agendamento);
+        ArgumentNullException.ThrowIfNull(autor);
+        return new DeclaracaoEmitida
+        {
+            Id = Guid.NewGuid(), AgendamentoId = agendamento.Id, PacienteId = agendamento.PacienteId, Codigo = codigo, EmitidaEm = agora, EmitidaPorNome = autor.Nome,
+        };
+    }
+
+    /// <summary>Só pela mescla de cadastros duplicados.</summary>
+    public void TransferirPaciente(Guid pacienteId) => PacienteId = pacienteId;
+}
+
+/// <summary>
+/// O que a clínica configura da fila (uma linha só): a espera que acende o alerta suave e a tolerância antes de o paciente
+/// aparecer como atrasado.
+/// </summary>
+public sealed class PreferenciasDaRecepcao
+{
+    /// <summary>A chave da única linha.</summary>
+    public static readonly Guid Unica = new("00000000-0000-0000-0000-00000000f11a");
+
+    private PreferenciasDaRecepcao()
+    {
+        AlteradaPorNome = string.Empty;
+    }
+
+    public Guid Id { get; private set; }
+
+    public int LimiteDeEsperaEmMinutos { get; private set; }
+
+    public int ToleranciaDeAtrasoEmMinutos { get; private set; }
+
+    public DateTimeOffset AlteradaEm { get; private set; }
+
+    public string AlteradaPorNome { get; private set; }
+
+    public static PreferenciasDaRecepcao Padrao() => new()
+    {
+        Id = Unica, LimiteDeEsperaEmMinutos = RegrasDaFila.LimiteDeEsperaPadrao, ToleranciaDeAtrasoEmMinutos = RegrasDaFila.ToleranciaDeAtrasoPadrao,
+    };
+
+    public void Definir(int limiteDeEspera, int toleranciaDeAtraso, Autor autor, DateTimeOffset agora)
+    {
+        ArgumentNullException.ThrowIfNull(autor);
+        if (limiteDeEspera is < 5 or > 240)
+        {
+            throw new RegraVioladaException("O limite de espera vai de 5 a 240 minutos.", "limite");
+        }
+
+        if (toleranciaDeAtraso is < 0 or > 120)
+        {
+            throw new RegraVioladaException("A tolerância de atraso vai de 0 a 120 minutos.", "tolerancia");
+        }
+
+        LimiteDeEsperaEmMinutos = limiteDeEspera;
+        ToleranciaDeAtrasoEmMinutos = toleranciaDeAtraso;
+        AlteradaEm = agora;
+        AlteradaPorNome = autor.Nome;
+    }
+}

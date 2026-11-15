@@ -29,7 +29,14 @@ else
             }
         </div>
     }
-    <Botao Tipo="texto" Compacto="true" Icone="mais" Href="recepcao/pacientes?acao=novo" data-acao="novo-paciente">Cadastrar paciente novo</Botao>
+    @if (AoPreCadastrar.HasDelegate)
+    {
+        <Botao Tipo="texto" Compacto="true" Icone="mais" OnClick="() => AoPreCadastrar.InvokeAsync(_busca)" data-acao="pre-cadastro">Não tem cadastro: pré-cadastro rápido</Botao>
+    }
+    else
+    {
+        <Botao Tipo="texto" Compacto="true" Icone="mais" Href="recepcao/pacientes?acao=novo" data-acao="novo-paciente">Cadastrar paciente novo</Botao>
+    }
 }
 
 @code {
@@ -39,6 +46,9 @@ else
     [Parameter] public EventCallback<string?> NomeChanged { get; set; }
     [Parameter] public string? Erro { get; set; }
     [Parameter] public EventCallback<Guid> AoEscolher { get; set; }
+
+    /// <summary>Opcional: no balcão, quem não tem cadastro faz o pré-cadastro rápido ali mesmo (recebe o que foi digitado na busca).</summary>
+    [Parameter] public EventCallback<string?> AoPreCadastrar { get; set; }
 
     private string? _busca;
     private string? _dica = "Digite ao menos 2 letras ou 4 números.";

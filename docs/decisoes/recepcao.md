@@ -146,4 +146,143 @@ Tabelas novas, todas no esquema `cdml`, só acrescentando: `Pacientes` (PK = FK 
    cadastro. Hoje "confirmar" é um estado marcado pela recepção depois de ligar ou mandar mensagem por fora.
 3. **Agendamento on-line pelo próprio paciente:** pede uma página pública, identidade do paciente e decisão de LGPD sobre
    os dados que ele mesmo informa.
-4. **Lista de espera e sala/guichê** aparecem na proposta comercial e ficam para a próxima etapa da recepção.
+4. **Lista de espera e sala/guichê** aparecem na proposta comercial: a sala e o painel de chamada chegaram na segunda volta (abaixo).
+
+---
+
+# Segunda volta: fila do dia, chamada, painel da sala de espera e ficha completa
+
+Data: 15/11/2026 · Situação: entregue para a revisão do dono (não publicado) · Frente: recepção do dia, chamada e ficha
+
+O dono achou a recepção "muito crua". Esta frente acrescenta o que o balcão usa a cada minuto: a fila real com espera e
+prioridade legal, chamar o paciente (com o painel da TV), a chegada mais rápida, a chegada sem horário, o pré-cadastro e a
+ficha completa com a mescla de cadastros duplicados. Nada desta frente mostra dinheiro.
+
+## 8. Prioridade legal na fila
+
+A Lei 10.048/2000 (com a redação da Lei 13.146/2015) dá atendimento prioritário a pessoa idosa (60+), gestante, lactante,
+pessoa com criança de colo, pessoa com deficiência (inclusive TEA, Lei 12.764/2012), mobilidade reduzida e obesidade; o
+Estatuto da Pessoa Idosa (Lei 10.741/2003, com a Lei 13.466/2017) põe os 80+ à frente dos demais idosos.
+
+| Lente | A. Ordem sugerida pela regra; a recepção decide quem chama — **escolhida** | B. Fila rígida (o sistema impõe a ordem) | C. Só um selo de prioridade, sem ordem |
+|---|---|---|---|
+| 🧑‍💻 UX | A aba "Na clínica" já vem na ordem, com o "1º" de cada profissional; a pessoa ainda chama quem precisar (urgência) | Trava o balcão no caso real que a regra não prevê | A recepção calcula de cabeça, com pressa |
+| 🛠️ DX | Uma regra (`RegrasDaFila.OrdemSugerida`), com teste; a tela só desenha | A mesma regra, mais bloqueios e exceções | Nada a testar; o erro fica com a pessoa |
+| 🤝 CX | Cumpre a lei sem tirar o julgamento de quem atende | Reclamação quando a regra erra | Risco de descumprir a lei |
+| 🎨 UI | Selo curto ("80+ · PcD") e o "1º" embaixo do horário | Igual, com mais avisos | Só o selo |
+
+**Regra** (por profissional; cada um chama os seus): primeiro quem já está na vez (o horário marcado começou, ou é sem
+horário); entre eles, 80+, depois as outras prioridades legais, depois os demais; no mesmo nível, quem chegou antes. Quem
+chegou adiantado espera o próprio horário, mesmo com prioridade (não passa à frente de quem está marcado antes e já está na
+vez). A idade vem do nascimento; as condições a recepção marca na chegada (`Agendamentos.Prioridade`). A deficiência é
+**permanente**: o sistema já a marca na próxima chegada; gestante, lactante e criança de colo passam e se marcam de novo.
+**Finalidade (LGPD):** a condição marcada serve só à ordem de atendimento que a lei exige; não é dado clínico e não sai da
+recepção.
+
+**Espera e atraso:** a tela anda sozinha (recalcula a cada 30 s e relê a cada minuto). Espera acima do limite (padrão 30 min)
+acende o alerta suave ("Espera longa", número em âmbar); quem não chegou e passou da tolerância (padrão 15 min) aparece
+"Atrasado N min". Os dois limites são da clínica (`PreferenciasDaRecepcao`, uma linha), em Recepção › Salas e painel.
+
+## 9. Chamar o paciente e o painel da sala de espera (LGPD)
+
+"Chamar" grava uma `ChamadaDoPaciente` (quem chamou, quando, para que sala) e o painel da TV mostra. O profissional também
+chama, pela "Minha agenda", só os próprios pacientes (o serviço confere o vínculo usuário ↔ profissional).
+
+| Lente | A. Perfil "Painel de chamada" com uma conta da TV — **escolhida** | B. Link público com token na URL | C. TV logada com a conta da recepção |
+|---|---|---|---|
+| 🧑‍💻 UX | A TV entra uma vez (o 2º fator aceita "confiar neste aparelho" por 30 dias; a sessão dura até 10 h: entra de manhã) e cai direto no painel | Sem login nenhum | Sem login extra |
+| 🛠️ DX | O mesmo acesso por perfil: `Recepcao.VerPainel`; o `InicioDaPessoa` leva ao painel | Token, rotação e vazamento: uma segunda porta de autenticação | Nada novo |
+| 🤝 CX | A TV não abre nada além do painel (quem mexer nela não vê agenda nem fichas) | Link que vaza expõe as chamadas a qualquer um | Qualquer um na sala de espera vê a agenda e as fichas |
+| 🎨 UI | Tela cheia, sem menu | Igual | Menu à vista na TV |
+
+**LGPD:** o painel mostra **só o primeiro nome e a inicial do último sobrenome** (do nome social, quando há: "Helena N.") e a
+**sala**; nunca o nome completo, o profissional ou a especialidade. A chamada já grava o nome curto e o nome da sala, e o
+painel lê **só** essa tabela (nada do paciente, do profissional ou do agendamento). Finalidade: a pessoa se reconhecer e ir à
+sala. Só as chamadas de hoje (a última em destaque e as seis anteriores).
+
+**Som:** os navegadores bloqueiam som que toca sem a pessoa ter tocado na página. O painel toca dois tons curtos (gerados no
+próprio navegador, sem arquivo e sem serviço de fora) **só depois que alguém tocar na tela uma vez**; até lá, o pé do painel
+diz "Toque na tela uma vez para ligar o som das chamadas". Recarregou a página, toca-se de novo.
+
+**Salas:** cadastro simples (`SalasDeAtendimento`: nome único de até 40 caracteres, ativa ou não) e a **sala padrão** de cada
+profissional (`AgendasDosProfissionais.SalaPadraoId`): o "Chamar" já vem com ela; sem sala padrão, pede a sala. Sala
+desativada deixa de ser padrão e fica no histórico das chamadas.
+
+## 10. Chegada mais rápida, sem horário e pré-cadastro
+
+- **Chegada num lugar só:** telefone, endereço, "vai por" (convênio ou particular, trocável só antes da chegada), carteirinha,
+  validade e a prioridade, tudo preenchido com o que o sistema sabe, num salvamento só com a trilha.
+- **Sem horário** (ordem de chegada): ligado na agenda do profissional (`AgendasDosProfissionais.PorOrdemDeChegada`, mudança
+  pontual editada em Salas e painel, sem mexer na grade). "Chegou sem horário" cria o atendimento já chegado
+  (`Agendamentos.SemHorario`); ele **não ocupa a grade** (a regra de conflito o ignora) e não se remarca.
+- **Pré-cadastro** de quem chega sem cadastro: nome, nascimento (obrigatório: separa homônimos e dá a prioridade pela idade),
+  telefone e, se for menor, o responsável. A ficha fica "incompleta" (`Pacientes.PreCadastro`) até ser alterada.
+- **Saída:** "Registrar saída" depois de atendido (`Agendamentos.SaiuEm`); a declaração de comparecimento usa essa hora.
+
+## 11. Ficha completa
+
+Histórico inteiro de horários (encaixe, sem horário, falta, cancelamento com quem cancelou e por quê), contador de faltas e
+cancelamentos, declarações emitidas (`DeclaracoesEmitidas`), contatos registrados (`ContatosComPacientes`: meio e resumo
+administrativo de até 300 caracteres, **nunca dado clínico**; finalidade: saber o que já foi combinado com o paciente), a
+autorização das guias (a recepção vê só "com senha"/"sem senha"; quem tem `Faturamento.Ver` vê número, senha, validade e
+situação; nunca valor) e os cadastros que foram mesclados nela.
+
+## 12. Mescla de cadastros duplicados
+
+| Lente | A. Mover tudo para o que fica, num salvamento, com trilha — **escolhida** | B. Apelido: o duplicado aponta para o que fica e as leituras seguem o apelido | C. Não mesclar: só desativar o duplicado |
+|---|---|---|---|
+| 🧑‍💻 UX | Uma pessoa, uma ficha com todo o histórico | A ficha junta, mas cada relatório precisa lembrar do apelido | O histórico fica partido em dois |
+| 🛠️ DX | Um caso de uso (`ServicoDeMescla`) e um método de transferência em cada agregado, com teste | Toda consulta de todo módulo segue o apelido para sempre | Nada |
+| 🤝 CX | Títulos, guias e carteirinhas no lugar certo; a trilha diz quem, quando e por quê | Risco de leitura que esquece o apelido | Cobrança de um, ficha de outro |
+| 🎨 UI | Lateral com a previsão do que passa, o motivo e "Mesclar" em vermelho | — | — |
+
+**Como funciona:** permissão própria `Recepcao.MesclarPacientes` (de partida, só o Gerente; o Master tem todas). Antes de
+gravar, a tela mostra quantos horários, carteirinhas, guias, títulos e contatos vão passar. **Recusa** quando os CPFs são
+diferentes, as datas de nascimento são diferentes, o duplicado já foi mesclado ou está na clínica agora. Passam para o que
+fica: agendamentos, contatos e declarações (recepção); carteirinhas (a repetida — mesmo convênio e número — fica desativada no
+duplicado); guias (o nome que foi na guia não muda: é o que a operadora recebeu); títulos e os movimentos deles,
+recorrências e regras de conciliação (financeiro). O financeiro e o faturamento não tinham caso de uso de "trocar a pessoa";
+os métodos novos `TransferirContraparte`/`TransferirPaciente` nos domínios deles só trocam a pessoa (valor, situação e
+trilha ficam) e só a mescla os chama, com teste em `FilaEFichaNoBancoTests`. O que fica completa o que lhe falta com os dados
+do outro (nunca sobrescreve) e recebe o CPF do outro, se não tinha; o duplicado fica **desativado** (sai da busca), marcado
+`MescladoNoId`, com quem e quando, e a trilha `paciente.mesclado` diz o que passou e o motivo.
+
+## 13. Permissões e perfil novos
+
+| Código | Área · verbo | Perfis de partida |
+|---|---|---|
+| `Recepcao.Chamar` | Recepção do dia · chamar | Recepção, Gerente, **Profissional** (só os próprios pacientes) |
+| `Recepcao.VerPainel` | Painel de chamada · ver o painel | Recepção, Gerente, **Painel de chamada** |
+| `Recepcao.MesclarPacientes` | Pacientes · mesclar cadastros duplicados | Gerente |
+
+Perfil de partida novo **Painel de chamada** (`PerfilDePartida.PainelDeChamada = 32`), só com `Recepcao.VerPainel`; o Início
+dele é `/recepcao/painel`. A preparação do acesso cria o perfil na próxima partida, vazio de gente. O menu da Recepção ganha
+"Salas e painel".
+
+## As quatro lentes desta volta
+
+- 🧑‍💻 **UX:** a recepção abre no que importa agora (próximos a chegar, quem espera há mais tempo, o que pede ação); a fila
+  anda sozinha; "Chamar" é o passo principal de quem chegou e não foi chamado; a chegada confere tudo num lugar; walk-in e
+  pré-cadastro sem sair da tela; a TV mostra só o necessário.
+- 🛠️ **DX:** regras em `RegrasDaFila` (prioridade, ordem, espera, atraso, nome do painel) e `Agendamento` (chamar, sem
+  horário, saída, convênio na chegada); `ChamadaDoPaciente`, `ServicoDaFila`, `ServicoDeMescla`; testes `RegrasDaFilaTests`
+  (sem banco), `FilaEFichaNoBancoTests` (PostgreSQL) e `FilaEPainelTelaTests` (telas sobre a prévia).
+- 🤝 **CX:** cumpre a lei de prioridade; LGPD no painel por desenho (o painel nem recebe o nome completo); custo zero (o som é
+  gerado no navegador, nenhum serviço de fora); a mescla não apaga nada e deixa trilha.
+- 🎨 **UI:** esqueleto v6; o "agora" em três blocos com fio; selos curtos; o painel da TV em tela cheia, branco, a chamada em
+  destaque entrando uma vez (800 ms; nada com "reduzir movimento") e, em tela larga, tudo ampliado pela escala da tela.
+
+## Para a migração (quem integra gera uma só)
+
+Tabelas novas: `SalasDeAtendimento` (Nome único), `ChamadasDosPacientes` (FK Agendamentos e Salas; índice em ChamadaEm),
+`ContatosComPacientes` (FK Contrapartes), `DeclaracoesEmitidas` (FK Agendamentos e Contrapartes), `PreferenciasDaRecepcao`
+(uma linha). Colunas novas, todas acrescentando: `Agendamentos.SemHorario`, `Prioridade` (int), `ChamadoEm`, `SalaId` (FK
+Salas), `Chamadas`, `SaiuEm`, `SaidaPorNome`; `AgendasDosProfissionais.PorOrdemDeChegada`, `SalaPadraoId` (FK Salas);
+`Pacientes.PreCadastro`, `MescladoNoId` (índice filtrado), `MescladoEm`, `MescladoPorNome`. Nenhuma coluna existente muda.
+
+## Perguntas para o dono (desta volta)
+
+1. **Mescla com título de mês fechado:** hoje passa (só a pessoa muda, o valor não). Prefere recusar nesse caso?
+2. **Quem mescla:** de partida só o Gerente. A Recepção deve mesclar também?
+3. **Outras prioridades** (por exemplo, doador de sangue, de lei mais recente): entram como condição nova?
+4. **Voz no painel** (falar o nome) pede serviço de síntese de voz, com custo e envio do nome a terceiro: não feito.

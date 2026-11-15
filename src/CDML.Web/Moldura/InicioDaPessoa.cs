@@ -24,6 +24,12 @@ public static class InicioDaPessoa
     /// <summary>A agenda do dia do profissional, só leitura (criada pela frente da recepção).</summary>
     public const string MinhaAgenda = "minha-agenda";
 
+    /// <summary>A conta da TV da sala de espera (perfil Painel de chamada): abre direto no painel, em tela cheia.</summary>
+    public const string PainelDeChamada = "recepcao/painel";
+
+    /// <summary>Declarada pela recepção (PermissoesDaRecepcao.VerPainel).</summary>
+    public const string PermissaoDoPainel = "Recepcao.VerPainel";
+
     /// <summary>Quem não tem nenhum dos inícios acima: a própria conta, que toda sessão abre.</summary>
     public const string MinhaConta = "minha-conta";
 
@@ -40,6 +46,7 @@ public static class InicioDaPessoa
         (PainelDoFaturamento, Fat.Ver),
         (Recepcao, PermissaoDaRecepcao),
         (MinhaAgenda, PermissaoDaPropriaAgenda),
+        (PainelDeChamada, PermissaoDoPainel),
     ];
 
     /// <summary>O início desta pessoa no sistema montado (a tela tem de existir e abrir para ela).</summary>

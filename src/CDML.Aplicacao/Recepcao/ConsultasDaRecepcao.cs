@@ -95,7 +95,8 @@ public sealed class ConsultasDaRecepcao(IDadosDoFinanceiro dados, IUsuarioAtual 
     {
         ExigirLeitura(PermissoesDaRecepcao.Ver);
         var itens = await NaTelaAsync(Dados.Ler<Agendamento>().Where(a => a.Data == data), ct).ConfigureAwait(false);
-        return new FilaDoDia(data, Resumo(itens), itens);
+        var preferencias = await PreferenciasAsync(ct).ConfigureAwait(false);
+        return new FilaDoDia(data, Resumo(itens), itens, preferencias.LimiteDeEsperaEmMinutos, preferencias.ToleranciaDeAtrasoEmMinutos);
     }
 
     public async Task<AgendamentoNaTela?> AgendamentoAsync(Guid agendamentoId, CancellationToken ct = default)
@@ -113,15 +114,33 @@ public sealed class ConsultasDaRecepcao(IDadosDoFinanceiro dados, IUsuarioAtual 
             return null;
         }
 
+        // O sistema preenche o que sabe (regra de UX 3): o endereço, o nascimento (a prioridade pela idade) e as condições de
+        // prioridade — as deste horário ou, se nenhuma, as permanentes da última chegada.
+        var pessoa = await Dados.PrimeiroAsync(
+            from c in Dados.Ler<Contraparte>().Where(c => c.Id == a.PacienteId)
+            join f in Dados.Ler<Paciente>() on c.Id equals f.Id into fichas
+            from f in fichas.DefaultIfEmpty()
+            select new { c.Endereco, Nascimento = f == null ? null : f.DataDeNascimento, TemFicha = f != null, PreCadastro = f != null && f.PreCadastro }, ct).ConfigureAwait(false);
+        var prioridade = a.Condicoes;
+        if (prioridade == CondicaoDePrioridade.Nenhuma)
+        {
+            var anteriores = await Dados.ListarAsync(Dados.Ler<Agendamento>()
+                .Where(x => x.PacienteId == a.PacienteId && x.Id != a.AgendamentoId && x.ChegouEm != null)
+                .OrderByDescending(x => x.ChegouEm).Select(x => x.Prioridade).Take(1), ct).ConfigureAwait(false);
+            prioridade = anteriores.Count == 0 ? CondicaoDePrioridade.Nenhuma : anteriores[0] & RegrasDaFila.Permanentes;
+        }
+
+        var incompleta = pessoa is null || !pessoa.TemFicha || pessoa.Nascimento is null || pessoa.PreCadastro;
         if (a.ConvenioId is not { } convenio)
         {
-            return new DadosDaChegada(a.AgendamentoId, a.Paciente, a.Telefone, null, null, null, null, null, null);
+            return new DadosDaChegada(a.AgendamentoId, a.Paciente, a.Telefone, null, null, null, null, null, null, pessoa?.Endereco, prioridade, pessoa?.Nascimento, incompleta);
         }
 
         var carteirinhas = await Dados.ListarAsync(Dados.Ler<CarteirinhaDoPaciente>().Where(c => c.PacienteId == a.PacienteId && c.ConvenioId == convenio && c.Ativa), ct).ConfigureAwait(false);
         var doDia = RegrasDaAgenda.CarteirinhaDoDia(convenio, carteirinhas.Select(c => new CarteirinhaParaAviso(c.ConvenioId, c.Numero, c.Validade, c.Ativa)), a.Data);
         var id = doDia is null ? (Guid?)null : carteirinhas.First(c => c.Numero == doDia.Numero).Id;
-        return new DadosDaChegada(a.AgendamentoId, a.Paciente, a.Telefone, convenio, a.Convenio, id, doDia?.Numero, doDia?.Validade, a.AvisoDeCarteirinha);
+        return new DadosDaChegada(a.AgendamentoId, a.Paciente, a.Telefone, convenio, a.Convenio, id, doDia?.Numero, doDia?.Validade, a.AvisoDeCarteirinha,
+            pessoa?.Endereco, prioridade, pessoa?.Nascimento, incompleta);
     }
 
     public async Task<MinhaAgenda> MinhaAgendaAsync(DateOnly inicio, CancellationToken ct = default)

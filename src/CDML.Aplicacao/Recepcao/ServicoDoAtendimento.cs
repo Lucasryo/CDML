@@ -30,6 +30,18 @@ public sealed class ServicoDoAtendimento(IDadosDoFinanceiro dados, IUsuarioAtual
 
             // Tudo o que pode recusar vem antes de qualquer mudança: a chegada, o telefone e a carteirinha entram juntos ou nada entra.
             a.ConferirChegada(Hoje);
+            if (conferencia.TrocarConvenio && conferencia.ConvenioId != a.ConvenioId)
+            {
+                if (conferencia.ConvenioId is { } novo)
+                {
+                    await ObterAsync(Dados.Ler<ConvenioDeFaturamento>().Where(c => c.Id == novo && c.Situacao == SituacaoDoConvenio.Ativo),
+                        "Este convênio não está ativo: escolha outro, ou particular.", "convenio", ct).ConfigureAwait(false);
+                }
+
+                a.TrocarConvenio(conferencia.ConvenioId);
+            }
+
+            a.MarcarPrioridade(conferencia.Prioridade);
             _ = Paciente.Telefone(conferencia.Telefone, "telefone");
             if (a.ConvenioId is not null && !string.IsNullOrWhiteSpace(conferencia.NumeroDaCarteirinha) && conferencia.NumeroDaCarteirinha.Trim().Length > 20)
             {
@@ -43,6 +55,23 @@ public sealed class ServicoDoAtendimento(IDadosDoFinanceiro dados, IUsuarioAtual
             {
                 paciente.DefinirContato(paciente.Email, telefone, paciente.Endereco);
                 conferido.Add("telefone atualizado");
+            }
+
+            var endereco = string.IsNullOrWhiteSpace(conferencia.Endereco) ? null : conferencia.Endereco.Trim();
+            if (endereco is not null && endereco != paciente.Endereco)
+            {
+                paciente.DefinirContato(paciente.Email, paciente.Telefone, endereco);
+                conferido.Add("endereço atualizado");
+            }
+
+            if (conferencia.TrocarConvenio)
+            {
+                conferido.Add(a.ConvenioId is null ? "passou a particular" : "convênio trocado");
+            }
+
+            if (conferencia.Prioridade != CondicaoDePrioridade.Nenhuma)
+            {
+                conferido.Add("prioridade: " + string.Join(", ", RegrasDaFila.Todas.Where(c => conferencia.Prioridade.HasFlag(c)).Select(RegrasDaFila.Rotulo)));
             }
 
             if (a.ConvenioId is { } convenioId && !string.IsNullOrWhiteSpace(conferencia.NumeroDaCarteirinha))
@@ -93,13 +122,14 @@ public sealed class ServicoDoAtendimento(IDadosDoFinanceiro dados, IUsuarioAtual
             var config = await ConfiguracaoAsync(ct).ConfigureAwait(false);
             var agora = Agora;
 
-            // A saída é a hora em que o atendimento foi marcado atendido; antes disso, a hora em que a declaração é emitida.
-            var saida = a.AtendidoEm ?? agora;
+            // A saída é a registrada pela recepção; sem ela, a hora em que foi marcado atendido; antes disso, a da emissão.
+            var saida = a.SaiuEm ?? a.AtendidoEm ?? agora;
             var codigo = $"{agora:yyyy}-{a.Id.ToString("N")[..8].ToUpperInvariant()}";
             var declaracao = new DeclaracaoDeComparecimento(codigo, Paciente.NomeParaChamar(c.Nome, f?.NomeSocial), f?.DataDeNascimento, a.Data,
                 TimeOnly.FromDateTime(chegou.ToOffset(agora.Offset).DateTime), TimeOnly.FromDateTime(saida.ToOffset(agora.Offset).DateTime),
                 config.NomeDaClinica ?? config.RazaoSocial ?? "Clínica", config.EnderecoNoRecibo, config.TelefoneDaClinica,
                 config.DocumentoDoRecebedor is { } doc ? DocumentoFiscal.Ler(doc).Formatado : null, Autor.Nome, agora);
+            Dados.Adicionar(DeclaracaoEmitida.Registrar(a, codigo, Autor, agora));
             Auditar("recepcao.declaracao", nameof(Agendamento), a.Id, $"Declaração de comparecimento {codigo} emitida para {c.Nome}");
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
             return declaracao;

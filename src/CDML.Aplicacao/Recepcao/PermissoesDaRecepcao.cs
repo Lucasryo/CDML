@@ -36,4 +36,19 @@ public static class PermissoesDaRecepcao
     [Permissao("Minha agenda", "ver a própria agenda", PerfisDePartida = PerfilDePartida.Profissional | PerfilDePartida.Gerente,
         Descricao = "O profissional ligado a este usuário vê a própria agenda do dia e da semana, e quem já chegou. Só leitura.")]
     public const string VerPropriaAgenda = "Recepcao.VerPropriaAgenda";
+
+    /// <summary>Chamar o paciente para a sala (o painel da sala de espera mostra). O profissional chama os próprios pacientes.</summary>
+    [Permissao("Recepção do dia", "chamar", PerfisDePartida = Balcao | PerfilDePartida.Profissional,
+        Descricao = "Chamar o paciente que chegou para a sala ou consultório; o painel da sala de espera mostra o primeiro nome e a sala. O profissional chama só os próprios pacientes.")]
+    public const string Chamar = "Recepcao.Chamar";
+
+    /// <summary>Abrir o painel de chamada da TV da sala de espera (só leitura).</summary>
+    [Permissao("Painel de chamada", "ver o painel", PerfisDePartida = Balcao | PerfilDePartida.PainelDeChamada,
+        Descricao = "Abrir o painel da TV da sala de espera: só o primeiro nome com a inicial do sobrenome e a sala de cada chamada. Nada mais.")]
+    public const string VerPainel = "Recepcao.VerPainel";
+
+    /// <summary>Mesclar dois cadastros da mesma pessoa (passa agendamentos, carteirinhas, títulos e guias para o que fica).</summary>
+    [Permissao("Pacientes", "mesclar cadastros duplicados", PerfisDePartida = PerfilDePartida.Gerente,
+        Descricao = "Juntar dois cadastros da mesma pessoa: agendamentos, carteirinhas, títulos e guias passam para o que fica, com trilha. O outro fica desativado.")]
+    public const string MesclarPacientes = "Recepcao.MesclarPacientes";
 }

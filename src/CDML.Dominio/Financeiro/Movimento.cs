@@ -53,6 +53,12 @@ public sealed class Movimento
     public Guid? ParcelaId { get; private set; }
 
     public Guid? ContraparteId { get; private set; }
+    /// <summary>
+    /// Só pela mescla de cadastros duplicados de paciente (a MESMA pessoa cadastrada duas vezes, decisão em
+    /// docs/decisoes/recepcao.md): o registro passa para o cadastro que fica. Nada mais muda — valor, situação e trilha ficam.
+    /// </summary>
+    public void TransferirContraparte(Guid contraparteId) => ContraparteId = contraparteId;
+
 
     /// <summary>Quanto abateu do saldo da parcela (negativo no estorno).</summary>
     public decimal ValorPrincipal { get; private set; }

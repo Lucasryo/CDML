@@ -1,0 +1,75 @@
+/* ================= Recepção: a fila do dia (o "agora", a vez de cada um, a prioridade legal) e o painel de chamada da TV
+   da sala de espera. Tudo de token (regra de 8); a cor só diz o estado. Nenhum valor em dinheiro. ======================== */
+
+/* ── O que importa agora: três blocos curtos com fio, lado a lado (quebram em tela estreita) ── */
+.agora-na-recepcao { display: grid; grid-template-columns: repeat(auto-fit, minmax(var(--larg-240), 1fr)); gap: var(--esp-16); margin-bottom: var(--esp-24); }
+.agora-bloco { display: flex; flex-direction: column; gap: var(--esp-8); min-width: 0; padding: var(--esp-16); background: var(--cor-superficie);
+  border: var(--traco-1) solid var(--cor-borda); border-radius: var(--raio-16); }
+.agora-bloco__titulo { margin: 0; font: var(--tipo-rotulo); color: var(--cor-texto-suave); }
+.agora-bloco__lista { display: flex; flex-direction: column; gap: var(--esp-4); }
+.agora-item { display: grid; grid-template-columns: var(--larg-96) minmax(0, 1fr); gap: 0 var(--esp-8); align-items: baseline; width: 100%; min-height: var(--controle-32);
+  padding: var(--esp-4) var(--esp-8); border: 0; border-radius: var(--raio-8); background: none; color: var(--cor-texto); text-align: left; font: var(--tipo-corpo);
+  cursor: pointer; transition: background-color var(--mov-rapido) var(--curva-padrao); }
+.agora-item:hover { background: var(--cor-hover); }
+.agora-item:focus-visible { outline: var(--traco-2) solid var(--cor-foco); outline-offset: var(--traco-2); }
+.agora-item__hora { font: var(--tipo-numero-linha); font-variant-numeric: var(--numeros); }
+.agora-item__nome { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--peso-medio); }
+.agora-item__apoio { grid-column: 2; font: var(--tipo-meta); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agora-aviso { display: flex; align-items: center; gap: var(--esp-8); min-height: var(--controle-32); font: var(--tipo-corpo); }
+.ponto-aviso { flex: none; width: var(--esp-8); height: var(--esp-8); border-radius: var(--raio-pilula); background: var(--cor-atencao); }
+
+/* A vez na fila do profissional (ordem sugerida), embaixo do horário. */
+.vez-na-fila { display: block; width: fit-content; margin: var(--esp-4) 0 0 auto; padding: 0 var(--esp-8); border-radius: var(--raio-pilula);
+  background: var(--cor-acao-suave); color: var(--cor-acao-texto); font: var(--tipo-meta); font-weight: var(--peso-forte); }
+.situacao-na-fila > * { display: flex; width: fit-content; }
+.situacao-na-fila > * + * { margin-top: var(--esp-4); }
+
+/* A prioridade legal: as caixas em duas colunas. */
+.prioridade-legal { margin: 0; padding: 0; border: 0; }
+.prioridade-legal__marcas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--esp-8) var(--esp-16); }
+
+/* ── O painel de chamada da TV: tela cheia, branco, a última chamada em destaque, as anteriores embaixo ── */
+.painel-tv { min-height: 100dvh; background: var(--cor-fundo); color: var(--cor-texto); }
+.painel { display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto; min-height: 100dvh; gap: var(--esp-32); padding: var(--esp-48) var(--esp-64); }
+.painel__topo { display: flex; align-items: center; gap: var(--esp-24); padding-bottom: var(--esp-24); border-bottom: var(--traco-1) solid var(--cor-borda); }
+.painel__logo { margin-right: auto; }
+.painel__relogio { font: var(--peso-numero) var(--texto-32)/var(--linha-40) var(--fonte-titulo); font-variant-numeric: var(--numeros); }
+.painel__destaque, .painel__vazio { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--esp-16); text-align: center;
+  padding: var(--esp-48); border: var(--traco-1) solid var(--cor-borda); border-radius: var(--raio-24); background: var(--cor-superficie); }
+.painel__destaque { border-color: var(--cor-acao); }
+.painel__rotulo { margin: 0; font: var(--tipo-rotulo); color: var(--cor-texto-suave); text-transform: uppercase; letter-spacing: var(--espacamento-rotulo); }
+.painel__nome { margin: 0; font: var(--peso-forte) var(--texto-48)/var(--linha-48) var(--fonte-titulo); letter-spacing: var(--espacamento-titulo); }
+.painel__sala { display: flex; align-items: center; gap: var(--esp-16); margin: 0; font: var(--peso-forte) var(--texto-40)/var(--linha-48) var(--fonte-titulo); color: var(--cor-acao-texto); }
+.painel__seta { color: var(--cor-acao); }
+.painel__aviso { margin: 0; font: var(--peso-forte) var(--texto-40)/var(--linha-48) var(--fonte-titulo); }
+.painel__apoio { margin: 0; font: var(--peso-normal) var(--texto-24)/var(--linha-32) var(--fonte); color: var(--cor-texto-suave); }
+.painel__anteriores { display: flex; flex-direction: column; gap: var(--esp-16); }
+.painel__lista { display: grid; grid-template-columns: repeat(auto-fit, minmax(var(--larg-320), 1fr)); gap: var(--esp-16); }
+.painel__lista > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto; gap: var(--esp-4) var(--esp-16); padding: var(--esp-16) var(--esp-24);
+  border: var(--traco-1) solid var(--cor-borda); border-radius: var(--raio-16); background: var(--cor-superficie); }
+.painel__lista-nome { font: var(--peso-forte) var(--texto-24)/var(--linha-32) var(--fonte-titulo); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.painel__lista-hora { grid-column: 2; grid-row: 1 / span 2; align-self: center; font: var(--peso-numero) var(--texto-20)/var(--linha-24) var(--fonte-titulo); color: var(--cor-texto-suave); }
+.painel__lista-sala { grid-column: 1; font: var(--peso-normal) var(--texto-20)/var(--linha-24) var(--fonte); color: var(--cor-acao-texto); }
+.painel__pe { font: var(--tipo-meta); color: var(--cor-texto-suave); text-align: center; }
+
+/* A chamada nova entra uma vez (dado novo: 800 ms), e o fio pulsa de cor; nada em laço. */
+.painel__destaque--nova { animation: painel-entra var(--mov-800) var(--curva-padrao) both; }
+@keyframes painel-entra {
+  from { opacity: 0; transform: translateY(var(--desloca-entrada)); border-color: var(--cor-acao-viva); background: var(--cor-acao-suave); }
+  to { opacity: 1; transform: none; }
+}
+
+/* Na TV (tela larga), tudo cresce junto para ler de longe; a escala é a da tela, os tamanhos continuam os do token. */
+@media (min-width: 1439px) {
+  .painel { zoom: 1.5; min-height: calc(100dvh / 1.5); }
+}
+
+@media (max-width: 1279px) {
+  .painel { padding: var(--esp-32); }
+  .prioridade-legal__marcas { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .agora-item { transition: none; }
+  .painel__destaque--nova { animation: none; }
+}

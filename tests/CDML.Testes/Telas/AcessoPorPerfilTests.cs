@@ -39,7 +39,7 @@ public class AcessoPorPerfilTests : ContextoDasTelas
     private static readonly string[] Faturamento = ["Painel do faturamento", "Guias", "Autorizações", "Auditoria e lotes", "Demonstrativos", "Glosas e recursos"];
     private static readonly string[] Financeiro = ["Contas a receber", "Contas a pagar", "Contas recorrentes", "Conciliação", "Previsão de caixa", "Fluxo e resultado", "Repasses", "Fechamento do mês"];
 
-    private const string Recepcao = " | Recepção: Recepção do dia, Agenda, Pacientes";
+    private const string Recepcao = " | Recepção: Recepção do dia, Agenda, Pacientes, Salas e painel";
     private const string Consultorio = " | Consultório: Minha agenda";
 
     /// <summary>O menu de cada perfil, módulo a módulo. O profissional vê a própria agenda no módulo Consultório, nunca dentro da Recepção.</summary>
@@ -56,6 +56,7 @@ public class AcessoPorPerfilTests : ContextoDasTelas
             + " | Particular: Caixa do dia | Análise: Indicadores | Cadastros: Convênios e preços, Profissionais da clínica, Cadastros" },
         { "Recepção", "Início: Início" + Recepcao },
         { "Profissional", "Início: Início" + Consultorio },
+        { "Painel de chamada", "Início: Início" },
     };
 
     private PessoaDoPerfil Entrar(string perfil)
@@ -109,7 +110,7 @@ public class AcessoPorPerfilTests : ContextoDasTelas
         // Ctrl K: só o Início; nenhuma ação de dinheiro.
         var m = RenderComponent<MainLayout>(p => p.Add(x => x.Body, (RenderFragment)(b => b.AddMarkupContent(0, "<h1>Conteúdo</h1>"))));
         NaFila(m, () => m.Find(".comando-gatilho").Click());
-        m.FindAll(".comando__item").Select(i => i.TextContent).Should().Equal("Início", "Recepção do dia", "Agenda", "Pacientes");
+        m.FindAll(".comando__item").Select(i => i.TextContent).Should().Equal("Início", "Recepção do dia", "Agenda", "Pacientes", "Salas e painel");
         m.Find(".comando").TextContent.Should().NotContain("R$");
     }
 
@@ -137,6 +138,7 @@ public class AcessoPorPerfilTests : ContextoDasTelas
         InicioDaPessoa.Destino(_ => true, _ => true).Should().Be(InicioDaPessoa.Painel, "Master e Gerente veem o painel do Início");
         InicioDaPessoa.Destino(p => p == CDML.Aplicacao.Faturamento.PermissoesDoFaturamento.Ver, _ => true).Should().Be(InicioDaPessoa.PainelDoFaturamento);
         InicioDaPessoa.Destino(p => p == InicioDaPessoa.PermissaoDaRecepcao, _ => true).Should().Be(InicioDaPessoa.Recepcao);
+        InicioDaPessoa.Destino(p => p == InicioDaPessoa.PermissaoDoPainel, _ => true).Should().Be(InicioDaPessoa.PainelDeChamada, "a conta da TV abre direto no painel");
         InicioDaPessoa.Destino(p => p == InicioDaPessoa.PermissaoDaRecepcao, h => h != InicioDaPessoa.Recepcao).Should().Be(InicioDaPessoa.MinhaConta, "tela que ainda não existe não é destino");
         InicioDaPessoa.Destino(_ => false, _ => true).Should().Be(InicioDaPessoa.MinhaConta);
         InicioDaPessoa.Destino(new PessoaDoPerfil("Gerente")).Should().Be(InicioDaPessoa.Painel);
@@ -197,7 +199,7 @@ public class AcessoPorPerfilTests : ContextoDasTelas
         verComo.Atual(UsuarioDaPrevia.IdFixo).Nome.Should().Be("Recepção", "código desconhecido não muda nada");
         verComo.Escolher(UsuarioDaPrevia.IdFixo, "master").Should().BeTrue();
         usuario.Pode(CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro.Ver).Should().BeTrue();
-        VerComoNaPrevia.Perfis.Select(p => p.Nome).Should().Equal("Master", "Gerente", "Financeiro", "Faturamento", "Recepção", "Profissional");
+        VerComoNaPrevia.Perfis.Select(p => p.Nome).Should().Equal("Master", "Gerente", "Financeiro", "Faturamento", "Recepção", "Profissional", "Painel de chamada");
     }
 
     [Fact]

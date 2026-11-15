@@ -42,15 +42,17 @@ public static class RotulosDaRecepcao
     public static string Tipo(TipoDeAgendamento t) => Agendamento.Rotulo(t);
 
     /// <summary>A linha de apoio do paciente: convênio ou particular, e o encaixe.</summary>
-    public static string Pagador(AgendamentoNaTela a) => (a.Convenio ?? "Particular") + (a.Encaixe ? " · encaixe" : string.Empty);
+    public static string Pagador(AgendamentoNaTela a) => (a.Convenio ?? "Particular") + (a.Encaixe ? " · encaixe" : string.Empty) + (a.SemHorario ? " · sem horário" : string.Empty);
 
     /// <summary>A etapa em palavras, ao lado da barra de passos (com o horário de cada marco e a espera de quem aguarda).</summary>
     public static string Etapa(AgendamentoNaTela a, DateTimeOffset agora) => a.Situacao switch
     {
         SituacaoDoAgendamento.Agendado => "Agendado, sem confirmação",
         SituacaoDoAgendamento.Confirmado => "Confirmado",
+        SituacaoDoAgendamento.Chegou when a.ChegouEm is { } c && a.ChamadoEm is { } ch => $"Chamado às {Formato.Hora(ch)} · espera {Minutos(agora - c)}",
         SituacaoDoAgendamento.Chegou when a.ChegouEm is { } c => $"Chegou às {Formato.Hora(c)} · espera {Minutos(agora - c)}",
         SituacaoDoAgendamento.EmAtendimento when a.AtendimentoIniciadoEm is { } i => $"Em atendimento desde {Formato.Hora(i)}",
+        SituacaoDoAgendamento.Atendido when a.SaiuEm is { } saiu => $"Saiu às {Formato.Hora(saiu)}",
         SituacaoDoAgendamento.Atendido when a.AtendidoEm is { } f => $"Atendido às {Formato.Hora(f)}",
         SituacaoDoAgendamento.Faltou => "Não veio",
         SituacaoDoAgendamento.Cancelado => "Cancelado",
@@ -64,6 +66,29 @@ public static class RotulosDaRecepcao
         GuiaDoAtendimento.Pendente => "Guia pendente para o faturamento",
         _ => null,
     };
+
+    /// <summary>O selo da prioridade legal: os motivos, curtos ("80+ · Gestante"); nulo sem prioridade.</summary>
+    public static string? Prioridade(AgendamentoNaTela a) =>
+        a.Prioridade == NivelDePrioridade.Comum || a.MotivosDaPrioridade is not { Count: > 0 } m ? null : string.Join(" · ", m.Select(Curto));
+
+    private static string Curto(string motivo) => motivo switch
+    {
+        "Pessoa com deficiência" => "PcD",
+        "Mobilidade reduzida" => "Mobilidade",
+        "Criança de colo" => "Colo",
+        _ => motivo,
+    };
+
+    /// <summary>A etapa de quem espera, com o alerta suave: a espera e, passado o limite, "espera longa".</summary>
+    public static bool EsperaLonga(AgendamentoNaTela a, DateTimeOffset agora, int limite) =>
+        a.Situacao == SituacaoDoAgendamento.Chegou && a.ChegouEm is { } c && RegrasDaFila.PassouDoLimite(c, agora, limite);
+
+    /// <summary>"Atrasado 25 min" para quem não chegou e passou da tolerância; nulo senão.</summary>
+    public static string? Atraso(AgendamentoNaTela a, DateTimeOffset agora, int tolerancia) =>
+        RegrasDaFila.MinutosDeAtraso(a.Data, a.Inicio, a.Aberto, a.SemHorario, agora.DateTime, tolerancia) is { } m ? $"Atrasado {Minutos(TimeSpan.FromMinutes(m))}" : null;
+
+    /// <summary>O horário na fila: o marcado, ou "sem horário" (por ordem de chegada).</summary>
+    public static string HorarioNaFila(AgendamentoNaTela a) => a.SemHorario ? "—" : Hora(a.Inicio);
 
     public static string Minutos(TimeSpan t)
     {
@@ -89,3 +114,4 @@ public static class RotulosDaRecepcao
         new(nameof(SexoDoPaciente.Masculino), "Masculino"),
     ];
 }
+

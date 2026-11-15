@@ -1,0 +1,37 @@
+@using CDML.Dominio.Recepcao
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@* A prioridade legal que a recepção marca na chegada (Lei 10.048/2000): uma caixa por condição. A idade (60+ e 80+) não se
+   marca: vem do nascimento, e o grupo diz isso. Um componente só, usado na chegada, na chegada sem horário e na correção. *@
+
+<fieldset class="pilha g-8 prioridade-legal" data-prioridade>
+    <legend class="rotulo">Prioridade legal</legend>
+    @if (PelaIdade is { } idade)
+    {
+        <p class="t-12 suave" data-prioridade-idade>@idade pela data de nascimento: já entra como prioridade.</p>
+    }
+    <div class="prioridade-legal__marcas">
+        @foreach (var c in RegrasDaFila.Todas)
+        {
+            var id = $"{Id}-{c}";
+            <label class="marca" for="@id"><input type="checkbox" id="@id" checked="@Valor.HasFlag(c)" @onchange="e => Trocar(c, e.Value is true)" data-condicao="@c" />@RegrasDaFila.Rotulo(c)</label>
+        }
+    </div>
+    @if (Erro is not null) {<p class="erro-msg" role="alert" data-erro-campo>@Erro</p>}
+</fieldset>
+
+@code {
+    [Parameter, EditorRequired] public string Id { get; set; } = string.Empty;
+    [Parameter] public CondicaoDePrioridade Valor { get; set; }
+    [Parameter] public EventCallback<CondicaoDePrioridade> ValorChanged { get; set; }
+    [Parameter] public DateOnly? Nascimento { get; set; }
+    [Parameter] public string? Erro { get; set; }
+
+    private string? PelaIdade => RegrasDaFila.Nivel(Nascimento, CondicaoDePrioridade.Nenhuma, Relogio.Hoje) switch
+    {
+        NivelDePrioridade.Idosa80 => "80 anos ou mais",
+        NivelDePrioridade.Legal => "60 anos ou mais",
+        _ => null,
+    };
+
+    private Task Trocar(CondicaoDePrioridade c, bool marcada) => ValorChanged.InvokeAsync(marcada ? Valor | c : Valor & ~c);
+}

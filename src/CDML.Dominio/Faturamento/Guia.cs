@@ -155,6 +155,13 @@ public sealed class Guia
     public Guid ConvenioId { get; private set; }
 
     public Guid PacienteId { get; private set; }
+    /// <summary>
+    /// Só pela mescla de cadastros duplicados de paciente (a MESMA pessoa cadastrada duas vezes, decisão em
+    /// docs/decisoes/recepcao.md): o registro passa para o cadastro que fica. Nada mais muda — valor, situação e trilha ficam.
+    /// </summary>
+    /// <remarks>O nome do beneficiário que foi na guia não muda: é o que a operadora recebeu.</remarks>
+    public void TransferirPaciente(Guid pacienteId) => PacienteId = pacienteId;
+
 
     public string PacienteNome { get; private set; }
 

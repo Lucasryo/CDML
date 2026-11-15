@@ -60,6 +60,49 @@ public sealed class Paciente
 
     public string? AlteradoPorNome { get; private set; }
 
+    /// <summary>
+    /// Pré-cadastro rápido no balcão (nome, nascimento e telefone de quem chegou sem cadastro): a ficha fica "incompleta" até a
+    /// recepção completá-la (qualquer alteração da ficha encerra o pré-cadastro).
+    /// </summary>
+    public bool PreCadastro { get; private set; }
+
+    /// <summary>Cadastro duplicado que foi mesclado em outro (o que ficou): tudo dele passou para lá; este fica só como trilha.</summary>
+    public Guid? MescladoNoId { get; private set; }
+
+    public DateTimeOffset? MescladoEm { get; private set; }
+
+    public string? MescladoPorNome { get; private set; }
+
+    /// <summary>O pré-cadastro rápido: a ficha nasce marcada como incompleta.</summary>
+    public static Paciente PreCadastrar(Contraparte contraparte, FichaInformada ficha, DateOnly hoje, Autor autor, DateTimeOffset agora)
+    {
+        var p = Criar(contraparte, ficha, hoje, autor, agora);
+        p.PreCadastro = true;
+        return p;
+    }
+
+    /// <summary>
+    /// Marca esta ficha como mesclada no cadastro que fica. As regras da mescla (não mesclar em si mesmo, CPFs diferentes,
+    /// já mesclado) moram em quem chama: aqui só se registra quem, quando e para onde.
+    /// </summary>
+    public void MarcarMesclado(Guid ficaId, Autor autor, DateTimeOffset agora)
+    {
+        ArgumentNullException.ThrowIfNull(autor);
+        if (MescladoNoId is not null)
+        {
+            throw new RegraVioladaException("Este cadastro já foi mesclado em outro.", "paciente");
+        }
+
+        if (ficaId == Id)
+        {
+            throw new RegraVioladaException("Escolha dois cadastros diferentes.", "paciente");
+        }
+
+        MescladoNoId = ficaId;
+        MescladoEm = agora;
+        MescladoPorNome = autor.Nome;
+    }
+
     /// <summary>A ficha nova da contraparte (que já precisa ser do tipo Paciente).</summary>
     public static Paciente Criar(Contraparte contraparte, FichaInformada ficha, DateOnly hoje, Autor autor, DateTimeOffset agora)
     {
@@ -79,6 +122,7 @@ public sealed class Paciente
     {
         ArgumentNullException.ThrowIfNull(autor);
         Aplicar(ficha, hoje);
+        PreCadastro = false;
         AlteradoEm = agora;
         AlteradoPorNome = autor.Nome;
     }

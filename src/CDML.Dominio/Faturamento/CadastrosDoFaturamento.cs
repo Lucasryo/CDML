@@ -18,6 +18,12 @@ public sealed class CarteirinhaDoPaciente
 
     /// <summary>A contraparte do tipo Paciente.</summary>
     public Guid PacienteId { get; private set; }
+    /// <summary>
+    /// Só pela mescla de cadastros duplicados de paciente (a MESMA pessoa cadastrada duas vezes, decisão em
+    /// docs/decisoes/recepcao.md): o registro passa para o cadastro que fica. Nada mais muda — valor, situação e trilha ficam.
+    /// </summary>
+    public void TransferirPaciente(Guid pacienteId) => PacienteId = pacienteId;
+
 
     public Guid ConvenioId { get; private set; }
 

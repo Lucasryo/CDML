@@ -56,7 +56,7 @@
         <FaixaDeIndicadores Colunas="3" Rotulo="Números dos pacientes">
             <Indicador Rotulo="Pacientes" Indice="0" Apoio="@(string.IsNullOrWhiteSpace(_busca) ? "os últimos cadastrados" : "achados na busca")" data-numero="pacientes"><span data-conta>@lista.Count</span></Indicador>
             <Indicador Rotulo="Com horário marcado" Indice="1" Apoio="de hoje em diante" data-numero="com-horario"><span data-conta>@lista.Count(p => p.ProximoAgendamento is not null)</span></Indicador>
-            <Indicador Rotulo="Ficha incompleta" Indice="2" Apoio="sem data de nascimento" data-numero="incompletas"><span class="@(lista.Any(p => p.FichaIncompleta) ? "cor-atencao" : null)" data-conta>@lista.Count(p => p.FichaIncompleta)</span></Indicador>
+            <Indicador Rotulo="Ficha incompleta" Indice="2" Apoio="sem nascimento ou pré-cadastro" data-numero="incompletas"><span class="@(lista.Any(p => p.FichaIncompleta) ? "cor-atencao" : null)" data-conta>@lista.Count(p => p.FichaIncompleta)</span></Indicador>
         </FaixaDeIndicadores>
         <Abas Itens="@([new("todos", "Todos", lista.Count), new("incompletas", "Ficha incompleta", lista.Count(p => p.FichaIncompleta))])" Ativa="@_aba" AtivaChanged="a => _aba = a" Rotulo="Pacientes" />
         var itens = _aba == "incompletas" ? lista.Where(p => p.FichaIncompleta).ToList() : lista.ToList();
@@ -172,7 +172,65 @@
     <Rodape><Botao OnClick="() => _carteirinha = null">Cancelar</Botao><Botao Tipo="principal" OnClick="SalvarCarteirinhaAsync" RotuloAoGravar="Salvando…" data-acao="salvar-carteirinha">Salvar</Botao></Rodape>
 </Flutuante>
 
+@* ───────────── Contato registrado ───────────── *@
+<Flutuante Aberto="_contato is not null" OnFechar="() => _contato = null" Id="contato" Tipo="modal modal--dialogo" Titulo="Registrar contato"
+           Subtitulo="O que foi tratado com o paciente, em poucas palavras. Nunca dado clínico.">
+    <ChildContent>
+        @if (_contato is { } ct)
+        {
+            @if (_rContato is { Ok: false, Erros.Count: 0 } rct) {<Aviso Tipo="erro">@rct.Mensagem</Aviso>}
+            <CampoSelecao Rotulo="Como foi" Id="co-meio" Opcoes="Meios" Valor="@ct.Meio" ValorChanged="v => ct.Meio = v" Erro="@_rContato?.Erro("Meio")" />
+            <CampoTexto Rotulo="Resumo" Id="co-resumo" Valor="@ct.Resumo" ValorChanged="v => ct.Resumo = v" Maximo="300" Erro="@_rContato?.Erro("Resumo")" Exemplo="Confirmou o horário de amanhã" data-foco />
+        }
+    </ChildContent>
+    <Rodape><Botao OnClick="() => _contato = null">Cancelar</Botao><Botao Tipo="principal" OnClick="SalvarContatoAsync" RotuloAoGravar="Salvando…" data-acao="salvar-contato">Registrar</Botao></Rodape>
+</Flutuante>
+
+@* ───────────── Mesclar cadastros duplicados ───────────── *@
+<Flutuante Aberto="_mescla is not null" OnFechar="() => _mescla = null" Id="mescla" Tipo="lateral" Titulo="Mesclar cadastros duplicados"
+           Subtitulo="@($"Fica o cadastro de {_mescla?.Fica}. Escolha o duplicado: tudo dele passa para este, e ele fica desativado, com a trilha.")">
+    <ChildContent>
+        @if (_mescla is { } me)
+        {
+            @if (_rMescla is { Ok: false, Erros.Count: 0 } rm) {<Aviso Tipo="erro" data-recusa-mescla>@rm.Mensagem</Aviso>}
+            <EscolhaDePaciente @bind-PacienteId="me.SaiId" @bind-Nome="me.Sai" AoEscolher="PreverMesclaAsync" Erro="@_rMescla?.Erro("Paciente")" />
+            @if (me.Previsao is { } pv && pv.SaiId == me.SaiId)
+            {
+                @if (pv.Impedimento is { } impedimento) {<Aviso Tipo="erro" data-impedimento>@impedimento</Aviso>}
+                else
+                {
+                    <dl class="dados" data-previsao-da-mescla>
+                        <dt>Passam para @pv.Fica</dt>
+                        <dd>@Formato.Quantos(pv.Agendamentos, "horário", "horários") · @Formato.Quantos(pv.Carteirinhas, "carteirinha", "carteirinhas") · @Formato.Quantos(pv.Guias, "guia", "guias") · @Formato.Quantos(pv.Titulos, "título do financeiro", "títulos do financeiro") · @Formato.Quantos(pv.Contatos, "contato", "contatos")</dd>
+                        <dt>O que falta em @pv.Fica</dt><dd>vem do outro cadastro (telefone, endereço, nascimento…); o que já tem não muda</dd>
+                        <dt>@pv.Sai</dt><dd>fica desativado, marcado "mesclado em", com quem e quando</dd>
+                    </dl>
+                    <CampoTexto Rotulo="Por que é a mesma pessoa" Id="me-motivo" Valor="@me.Motivo" ValorChanged="v => me.Motivo = v" Maximo="300" Erro="@_rMescla?.Erro("Motivo")" Exemplo="Cadastrada duas vezes, com e sem o CPF" />
+                }
+            }
+        }
+    </ChildContent>
+    <Rodape>
+        <Botao OnClick="() => _mescla = null">Cancelar</Botao>
+        <Botao Tipo="perigo" OnClick="MesclarAsync" Desabilitado="@(_mescla?.Previsao is not { Impedimento: null })" RotuloAoGravar="Mesclando…" data-acao="confirmar-mescla">Mesclar os cadastros</Botao>
+    </Rodape>
+</Flutuante>
+
 @code {
+    private static readonly IReadOnlyList<Opcao> Meios =
+    [
+        new(nameof(CDML.Dominio.Recepcao.MeioDeContato.Telefone), "Telefone"),
+        new(nameof(CDML.Dominio.Recepcao.MeioDeContato.WhatsApp), "WhatsApp"),
+        new(nameof(CDML.Dominio.Recepcao.MeioDeContato.Presencial), "Presencial"),
+        new(nameof(CDML.Dominio.Recepcao.MeioDeContato.Email), "E-mail"),
+        new(nameof(CDML.Dominio.Recepcao.MeioDeContato.Outro), "Outro"),
+    ];
+
+    private bool _historicoInteiro;
+    private FormularioDoContato? _contato;
+    private FormularioDaMescla? _mescla;
+    private ResultadoDaAcao? _rContato, _rMescla;
+
     [SupplyParameterFromQuery(Name = "paciente")] public Guid? PacientePedido { get; set; }
     [SupplyParameterFromQuery(Name = "acao")] public string? Acao { get; set; }
 
@@ -257,6 +315,8 @@
             @if (d.ObservacaoAdministrativa is not null) {<dt>Observação</dt><dd>@d.ObservacaoAdministrativa</dd>}
         </dl>
         @if (f.MenorDeIdade && d.ResponsavelNome is null) {<Aviso Tipo="atencao">Menor de idade sem responsável: complete a ficha.</Aviso>}
+        @if (f.PreCadastro) {<Aviso Tipo="atencao" data-pre-cadastro>Pré-cadastro feito no balcão: complete a ficha (CPF, sexo, endereço, consentimento).</Aviso>}
+        <p class="t-12 suave" data-contadores>@Formato.Quantos(f.Agendamentos.Count, "horário", "horários") no histórico · <span class="@(f.Faltas > 0 ? "cor-erro" : null)" data-faltas>@Formato.Quantos(f.Faltas, "falta", "faltas")</span> · @Formato.Quantos(f.Cancelamentos, "cancelamento", "cancelamentos")</p>
         <section class="pilha g-8" aria-labelledby="fi-carteirinhas" data-carteirinhas>
             <div class="linha g-8"><h3 id="fi-carteirinhas" class="t-12 suave cresce">Carteirinhas</h3>
                 @if (Usuario.Pode(P.CadastrarPaciente)) {<Botao Tipo="texto" Compacto="true" Icone="mais" OnClick="() => AbrirCarteirinhaAsync(null)" data-acao="incluir-carteirinha">Incluir</Botao>}</div>
@@ -283,20 +343,66 @@
         @if (f.Agendamentos.Count > 0)
         {
             <section class="pilha g-8" aria-labelledby="fi-horarios" data-horarios-do-paciente>
-                <h3 id="fi-horarios" class="t-12 suave">Horários</h3>
+                <h3 id="fi-horarios" class="t-12 suave">Histórico de horários</h3>
                 <ul class="lista-simples">
-                    @foreach (var a in f.Agendamentos)
+                    @foreach (var a in f.Agendamentos.Take(_historicoInteiro ? int.MaxValue : 6))
                     {
-                        <li><Celula Sub="@($"{RotulosDaRecepcao.Tipo(a.Tipo)} com {a.Profissional}")"><span class="num">@Formato.Data(a.Data) · @RotulosDaRecepcao.Hora(a.Inicio)</span></Celula>
+                        <li data-historico="@a.Situacao"><Celula Sub="@ApoioDoHorario(a)"><span class="num">@Formato.Data(a.Data) · @(a.SemHorario ? "sem horário" : RotulosDaRecepcao.Hora(a.Inicio))</span></Celula>
                             <Selo Texto="@RotulosDaRecepcao.De(a.Situacao)" Tipo="@RotulosDaRecepcao.Tom(a.Situacao)" /></li>
                     }
                 </ul>
+                @if (f.Agendamentos.Count > 6 && !_historicoInteiro) {<Botao Tipo="texto" Compacto="true" OnClick="() => _historicoInteiro = true" data-acao="historico-inteiro">Ver os @f.Agendamentos.Count horários</Botao>}
             </section>
+        }
+        @if (f.Guias is { Count: > 0 } guias)
+        {
+            <section class="pilha g-8" aria-labelledby="fi-guias" data-autorizacoes>
+                <h3 id="fi-guias" class="t-12 suave">Autorizações do convênio</h3>
+                <ul class="lista-simples">
+                    @foreach (var g in guias.Take(6))
+                    {
+                        <li data-guia-da-ficha><Celula Sub="@(f.VeDetalheDaGuia ? $"Guia {g.Numero} · {g.Situacao}{(g.Senha is { } senha ? $" · senha {senha}" : string.Empty)}{(g.ValidadeDaSenha is { } vs ? $" até {Formato.Data(vs)}" : string.Empty)}" : g.Convenio)"><span class="num">@Formato.Data(g.DataDoAtendimento)</span>@(f.VeDetalheDaGuia ? $" · {g.Convenio}" : null)</Celula>
+                            <Selo Texto="@(g.ComSenha ? "Com senha" : "Sem senha")" Tipo="@(g.ComSenha ? "sucesso" : "atencao")" /></li>
+                    }
+                </ul>
+            </section>
+        }
+        <section class="pilha g-8" aria-labelledby="fi-contatos" data-contatos>
+            <div class="linha g-8"><h3 id="fi-contatos" class="t-12 suave cresce">Contatos registrados</h3>
+                @if (Usuario.Pode(P.CadastrarPaciente)) {<Botao Tipo="texto" Compacto="true" Icone="mais" OnClick="AbrirContato" data-acao="registrar-contato">Registrar contato</Botao>}</div>
+            @if (f.Contatos is not { Count: > 0 } contatos) {<p class="t-12 suave">Nenhum contato registrado.</p>}
+            else
+            {
+                <ul class="lista-simples">
+                    @foreach (var c in contatos.Take(5))
+                    {
+                        <li data-contato><Celula Sub="@($"{CDML.Dominio.Recepcao.ContatoComPaciente.Rotulo(c.Meio)} · {Formato.DataHora(c.Em)} · {c.Por}")">@c.Resumo</Celula></li>
+                    }
+                </ul>
+            }
+        </section>
+        @if (f.Declaracoes is { Count: > 0 } declaracoes)
+        {
+            <section class="pilha g-8" aria-labelledby="fi-declaracoes" data-declaracoes>
+                <h3 id="fi-declaracoes" class="t-12 suave">Declarações emitidas</h3>
+                <ul class="lista-simples">
+                    @foreach (var dc in declaracoes.Take(5))
+                    {
+                        <li data-declaracao><Celula Sub="@($"Emitida em {Formato.DataHora(dc.EmitidaEm)} por {dc.EmitidaPor}")">Comparecimento de <span class="num">@Formato.Data(dc.DataDoAtendimento)</span> · @dc.Codigo</Celula>
+                            @if (Usuario.Pode(P.RegistrarChegada)) {<Botao Tipo="texto" Compacto="true" Href="@($"recepcao/declaracao/{dc.AgendamentoId}")">Abrir</Botao>}</li>
+                    }
+                </ul>
+            </section>
+        }
+        @if (f.Mesclados is { Count: > 0 } mesclados)
+        {
+            <p class="t-12 suave" data-mesclados>Juntou @(string.Join(", ", mesclados.Select(m => $"o cadastro duplicado de {m.Nome} ({Formato.Data(DateOnly.FromDateTime(Formato.NaClinica(m.Em).DateTime))}, por {m.Por})"))).</p>
         }
         <p class="t-12 suave">Cadastrado por @f.CadastradoPor em @Formato.Data(DateOnly.FromDateTime(Formato.NaClinica(f.CadastradoEm).DateTime)).</p>
         <div class="detalhe__pe">
             @if (Usuario.Pode(P.CadastrarPaciente)) {<Botao Tipo="principal" Largo="true" OnClick="() => Editar(f)" data-acao="editar">@(p.FichaIncompleta ? "Completar a ficha" : "Editar a ficha")</Botao>}
             @if (Usuario.Pode(P.Agendar)) {<Botao Tipo="texto" Compacto="true" Icone="calendario" Href="@($"recepcao/agenda?acao=agendar&paciente={p.PacienteId}")" data-acao="agendar">Agendar</Botao>}
+            @if (Usuario.Pode(P.MesclarPacientes)) {<Botao Tipo="texto" Compacto="true" OnClick="() => AbrirMescla(f)" data-acao="mesclar">Mesclar com outro cadastro…</Botao>}
         </div>
     };
 
@@ -403,6 +509,64 @@
         public string? ResponsavelTelefone { get; set; }
         public string? ResponsavelCpf { get; set; }
         public string? Observacao { get; set; }
+    }
+
+    private static string ApoioDoHorario(AgendamentoNaFicha a)
+    {
+        var partes = new List<string> { $"{RotulosDaRecepcao.Tipo(a.Tipo)} com {a.Profissional}" };
+        if (a.Encaixe) partes.Add("encaixe");
+        if (a.MotivoDoCancelamento is { } m) partes.Add($"cancelado por {a.CanceladoPor ?? "—"}: {m}");
+        return string.Join(" · ", partes);
+    }
+
+    private void AbrirContato() { _contato = new FormularioDoContato(); _rContato = null; }
+
+    private async Task SalvarContatoAsync()
+    {
+        if (_contato is not { } c || _escolhido is not { } id) return;
+        _rContato = await Servico.RegistrarContatoAsync(id, Enum.TryParse<CDML.Dominio.Recepcao.MeioDeContato>(c.Meio, out var m) ? m : null, c.Resumo);
+        if (!_rContato.Ok) return;
+        Notificacoes.Sucesso(_rContato.Mensagem);
+        _contato = null;
+        await LerFichaAsync(id);
+    }
+
+    private void AbrirMescla(FichaDoPaciente f) { _mescla = new FormularioDaMescla { FicaId = f.PacienteId, Fica = f.Dados.NomeSocial ?? f.Dados.Nome }; _rMescla = null; }
+
+    private async Task PreverMesclaAsync(Guid saiId)
+    {
+        if (_mescla is not { } me) return;
+        var r = await Servico.PreverMesclaAsync(me.FicaId, saiId);
+        _rMescla = r.Resultado.Ok ? null : r.Resultado;
+        me.Previsao = r.Previsao;
+    }
+
+    private async Task MesclarAsync()
+    {
+        if (_mescla is not { SaiId: { } sai } me) return;
+        _rMescla = await Servico.MesclarAsync(me.FicaId, sai, me.Motivo);
+        if (!_rMescla.Ok) return;
+        Notificacoes.Sucesso(_rMescla.Mensagem);
+        _mescla = null;
+        await CarregarAsync();
+        _escolhido = me.FicaId;
+        await LerFichaAsync(me.FicaId);
+    }
+
+    private sealed class FormularioDoContato
+    {
+        public string? Meio { get; set; } = nameof(CDML.Dominio.Recepcao.MeioDeContato.Telefone);
+        public string? Resumo { get; set; }
+    }
+
+    private sealed class FormularioDaMescla
+    {
+        public Guid FicaId { get; set; }
+        public string? Fica { get; set; }
+        public Guid? SaiId { get; set; }
+        public string? Sai { get; set; }
+        public PrevisaoDaMescla? Previsao { get; set; }
+        public string? Motivo { get; set; }
     }
 
     private sealed class FormularioDaCarteirinha

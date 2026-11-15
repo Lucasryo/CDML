@@ -1,0 +1,150 @@
+@page "/recepcao/painel"
+@layout LayoutDoPainel
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(P.VerPainel)]
+@implements IAsyncDisposable
+@using P = CDML.Aplicacao.Recepcao.PermissoesDaRecepcao
+@using CDML.Aplicacao.Recepcao
+@inject IFilaNaTela Fila
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject ILogger<PainelDeChamadaTv> Log
+@inject IJSRuntime JS
+@* O painel de chamada da TV da sala de espera: tela cheia, só leitura, relê sozinho a cada 5 s. LGPD: mostra SÓ o primeiro
+   nome com a inicial do sobrenome e a sala — nunca o nome completo, o profissional ou a especialidade (o motor nem entrega
+   isso ao painel). A última chamada em destaque; as anteriores embaixo. O som toca só depois que alguém tocar na tela uma
+   vez (os navegadores bloqueiam som automático); sem toque, o painel funciona calado e diz isso no pé. *@
+
+<PageTitle>Painel de chamada · CDML</PageTitle>
+<div class="painel" @onclick="LigarSomAsync" data-painel>
+    <header class="painel__topo">
+        <Logotipo Tipo="assinatura" Tamanho="nav" Classe="painel__logo" />
+        <span class="painel__relogio num" data-relogio>@Formato.Hora(Relogio.Agora)</span>
+        <AjudaDaTela Tela="Painel de chamada" Serve="O painel da TV da sala de espera: quem foi chamado e para qual sala. Mostra só o primeiro nome e a inicial do sobrenome. Toque na tela uma vez para ligar o som." Lado="baixo-fim" />
+    </header>
+
+    @if (_painel is null && _falhou)
+    {
+        <section class="painel__vazio" role="alert" data-estado="falha">
+            <p class="painel__aviso">Não consegui ler as chamadas.</p>
+            <p class="painel__apoio">O painel tenta de novo sozinho a cada 5 segundos. Se continuar, confira a internet desta TV.</p>
+        </section>
+    }
+    else if (_painel is null)
+    {
+        <section class="painel__vazio" role="status" data-estado="carregando"><p class="painel__apoio">Carregando as chamadas…</p></section>
+    }
+    else if (_painel.Chamadas.Count == 0)
+    {
+        <section class="painel__vazio" data-estado="vazio">
+            <p class="painel__aviso">Aguarde ser chamado.</p>
+            <p class="painel__apoio">Seu nome e a sala aparecem aqui.</p>
+        </section>
+    }
+    else
+    {
+        var ultima = _painel.Chamadas[0];
+        <section class="painel__destaque @(ultima.ChamadaId == _nova ? "painel__destaque--nova" : null)" aria-live="assertive" aria-atomic="true" data-ultima="@ultima.ChamadaId" @key="ultima.ChamadaId">
+            <p class="painel__rotulo">Chamando</p>
+            <p class="painel__nome" data-nome>@ultima.Nome</p>
+            <p class="painel__sala" data-sala><span class="painel__seta" aria-hidden="true">→</span>@ultima.Sala</p>
+        </section>
+        @if (_painel.Chamadas.Count > 1)
+        {
+            <section class="painel__anteriores" aria-label="Chamadas anteriores">
+                <h2 class="painel__rotulo">Anteriores</h2>
+                <ol class="painel__lista">
+                    @foreach (var c in _painel.Chamadas.Skip(1))
+                    {
+                        <li data-anterior><span class="painel__lista-nome">@c.Nome</span><span class="painel__lista-sala">@c.Sala</span><span class="painel__lista-hora num">@Formato.Hora(c.Em)</span></li>
+                    }
+                </ol>
+            </section>
+        }
+    }
+
+    <footer class="painel__pe">
+        @if (_falhou && _painel is not null) {<span data-sem-conexao>Sem conexão agora: mostrando as últimas chamadas lidas. Tentando de novo…</span>}
+        else if (!_som) {<span data-som-desligado>Toque na tela uma vez para ligar o som das chamadas.</span>}
+        else {<span data-som-ligado>Som ligado.</span>}
+    </footer>
+</div>
+
+@code {
+    private readonly CancellationTokenSource _fim = new();
+    private PainelDeChamada? _painel;
+    private bool _falhou, _som;
+    private Guid? _nova;
+
+    protected override Task OnInitializedAsync() => LerAsync(primeira: true);
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (firstRender) _ = AndarAsync(_fim.Token);
+    }
+
+    private async Task AndarAsync(CancellationToken ct)
+    {
+        using var relogio = new PeriodicTimer(TimeSpan.FromSeconds(5));
+        try
+        {
+            while (await relogio.WaitForNextTickAsync(ct))
+            {
+                await InvokeAsync(async () =>
+                {
+                    await LerAsync(primeira: false);
+                    StateHasChanged();
+                });
+            }
+        }
+        catch (OperationCanceledException) { }
+        catch (ObjectDisposedException) { }
+    }
+
+    /// <summary>Lê as chamadas. Chamada nova (outra no topo) ganha o destaque que entra e, com o som ligado, o toque.</summary>
+    private async Task LerAsync(bool primeira)
+    {
+        try
+        {
+            var lido = await Fila.PainelAsync(_fim.Token);
+            var antes = _painel?.Chamadas.FirstOrDefault()?.ChamadaId;
+            var agora = lido.Chamadas.FirstOrDefault()?.ChamadaId;
+            _painel = lido;
+            _falhou = false;
+            if (!primeira && agora is not null && agora != antes)
+            {
+                _nova = agora;
+                if (_som) await TocarAsync();
+            }
+        }
+        catch (OperationCanceledException) when (_fim.IsCancellationRequested) { }
+#pragma warning disable CA1031 // o painel nunca cai: continua mostrando o que leu e diz que está sem conexão
+        catch (Exception ex)
+        {
+            Log.LogWarning(ex, "Painel de chamada: leitura falhou");
+            _falhou = true;
+        }
+#pragma warning restore CA1031
+    }
+
+    private async Task LigarSomAsync()
+    {
+        if (_som) return;
+        try { _som = await JS.InvokeAsync<bool>("cdmlPainel.ativar"); }
+        catch (JSException) { }
+        catch (JSDisconnectedException) { }
+        catch (InvalidOperationException) { }
+    }
+
+    private async Task TocarAsync()
+    {
+        try { await JS.InvokeAsync<bool>("cdmlPainel.tocar"); }
+        catch (JSException) { }
+        catch (JSDisconnectedException) { }
+        catch (InvalidOperationException) { }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await _fim.CancelAsync();
+        _fim.Dispose();
+    }
+}

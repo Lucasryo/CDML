@@ -72,14 +72,15 @@ public class PerfisDoSistemaTests
         foreach (var partida in new[] { PerfilDePartida.Recepcao, PerfilDePartida.Profissional })
             PerfisDoSistema.PermissoesDePartida(partida, Catalogo).Where(c => dinheiro.Any(d => c.StartsWith(d, StringComparison.Ordinal)))
                 .Should().BeEmpty($"{partida} não vê valor nenhum (decisão do dono, 15/11/2026)");
-        PerfisDoSistema.PermissoesDePartida(PerfilDePartida.Profissional, Catalogo).Where(c => c != "Recepcao.VerPropriaAgenda")
-            .Should().NotContain(c => c.StartsWith("Recepcao.", StringComparison.Ordinal), "o profissional vê só a própria agenda, não a recepção");
+        PerfisDoSistema.PermissoesDePartida(PerfilDePartida.Profissional, Catalogo).Where(c => c is not ("Recepcao.VerPropriaAgenda" or "Recepcao.Chamar"))
+            .Should().NotContain(c => c.StartsWith("Recepcao.", StringComparison.Ordinal), "o profissional vê só a própria agenda (e chama os próprios pacientes), não a recepção");
+        PerfisDoSistema.PermissoesDePartida(PerfilDePartida.PainelDeChamada, Catalogo).Should().Equal(["Recepcao.VerPainel"], "a TV da sala de espera só abre o painel");
     }
 
     [Fact]
     public void Cada_perfil_tem_a_frase_do_que_ve()
     {
-        PerfisDoSistema.DePartida.Select(p => p.Nome).Should().Equal("Gerente", "Financeiro", "Faturamento", "Recepção", "Profissional");
+        PerfisDoSistema.DePartida.Select(p => p.Nome).Should().Equal("Gerente", "Financeiro", "Faturamento", "Recepção", "Profissional", "Painel de chamada");
         PerfisDoSistema.OQueVe(PerfilDePartida.Nenhum, todasAsPermissoes: true).Should().Contain("único que administra");
         PerfisDoSistema.OQueVe(PerfilDePartida.Recepcao, false).Should().Contain("Nenhum valor");
         PerfisDoSistema.OQueVe(PerfilDePartida.Gerente, false).Should().Contain("Não administra acessos");

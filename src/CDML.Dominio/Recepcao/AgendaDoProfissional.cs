@@ -93,6 +93,22 @@ public sealed class AgendaDoProfissional
 
     public string AlteradaPorNome { get; private set; }
 
+    /// <summary>Atende sem horário marcado, por ordem de chegada (a recepção registra a chegada sem horário para ele).</summary>
+    public bool PorOrdemDeChegada { get; private set; }
+
+    /// <summary>A sala (consultório) em que este profissional costuma atender: o "Chamar" já vem com ela.</summary>
+    public Guid? SalaPadraoId { get; private set; }
+
+    /// <summary>Como o profissional recebe os pacientes: por ordem de chegada (ou não) e a sala padrão. Não mexe na grade.</summary>
+    public void DefinirAtendimento(bool porOrdemDeChegada, Guid? salaPadraoId, Autor autor, DateTimeOffset agora)
+    {
+        ArgumentNullException.ThrowIfNull(autor);
+        PorOrdemDeChegada = porOrdemDeChegada;
+        SalaPadraoId = salaPadraoId;
+        AlteradaEm = agora;
+        AlteradaPorNome = autor.Nome;
+    }
+
     public static AgendaDoProfissional Criar(Guid profissionalId, int duracaoEmMinutos, IEnumerable<TurnoDaAgenda> turnos, string? procedimento, Guid? usuarioId, Autor autor, DateTimeOffset agora)
     {
         var a = new AgendaDoProfissional { Id = profissionalId };

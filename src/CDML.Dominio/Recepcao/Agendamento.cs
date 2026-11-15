@@ -119,8 +119,30 @@ public sealed class Agendamento
 
     public string? MotivoDaGuiaPendente { get; private set; }
 
-    /// <summary>O horário ainda ocupa a agenda (cancelado e falta liberam).</summary>
-    public bool Ocupa => Situacao is not (SituacaoDoAgendamento.Cancelado or SituacaoDoAgendamento.Faltou);
+    /// <summary>
+    /// Atendimento sem horário marcado, por ordem de chegada (o profissional atende assim; ver
+    /// <see cref="AgendaDoProfissional.PorOrdemDeChegada"/>). Nasce na chegada; <see cref="Inicio"/> é a hora em que chegou.
+    /// </summary>
+    public bool SemHorario { get; private set; }
+
+    /// <summary>As condições de prioridade legal que a recepção marcou na chegada (a idade vem do nascimento).</summary>
+    public CondicaoDePrioridade Prioridade { get; private set; }
+
+    /// <summary>A última vez que o paciente foi chamado (pela recepção ou pelo profissional), e para que sala.</summary>
+    public DateTimeOffset? ChamadoEm { get; private set; }
+
+    public Guid? SalaId { get; private set; }
+
+    /// <summary>Quantas vezes foi chamado (chamar de novo conta).</summary>
+    public int Chamadas { get; private set; }
+
+    /// <summary>A saída registrada pela recepção (a declaração de comparecimento usa esta hora, quando há).</summary>
+    public DateTimeOffset? SaiuEm { get; private set; }
+
+    public string? SaidaPorNome { get; private set; }
+
+    /// <summary>O horário ainda ocupa a agenda (cancelado e falta liberam; o atendimento sem horário não ocupa a grade).</summary>
+    public bool Ocupa => !SemHorario && Situacao is not (SituacaoDoAgendamento.Cancelado or SituacaoDoAgendamento.Faltou);
 
     public bool Aberto => Situacao is SituacaoDoAgendamento.Agendado or SituacaoDoAgendamento.Confirmado;
 
@@ -154,9 +176,108 @@ public sealed class Agendamento
         return a;
     }
 
+    /// <summary>
+    /// Quem chegou sem horário para um profissional que atende por ordem de chegada: o atendimento nasce já com a chegada
+    /// registrada, na hora em que a pessoa chegou. Quem chama confere antes que o profissional atende assim.
+    /// </summary>
+    public static Agendamento ChegadaSemHorario(Guid pacienteId, Guid profissionalId, DateOnly hoje, int duracaoEmMinutos, TipoDeAgendamento tipo,
+        Guid? convenioId, CondicaoDePrioridade prioridade, string? observacao, Autor autor, DateTimeOffset agora)
+    {
+        var hora = new TimeOnly(agora.Hour, agora.Minute);
+        if (hora.AddMinutes(duracaoEmMinutos) <= hora)
+        {
+            duracaoEmMinutos = AgendaDoProfissional.DuracaoMinima;
+        }
+
+        var a = Marcar(pacienteId, profissionalId, hoje, hora, duracaoEmMinutos, tipo, convenioId, false, null, observacao, autor, agora);
+        a.SemHorario = true;
+        a.Prioridade = prioridade;
+        a.RegistrarChegada(hoje, autor, agora);
+        return a;
+    }
+
+    /// <summary>Marca (ou corrige) as condições de prioridade legal. Só enquanto a pessoa não foi atendida.</summary>
+    public void MarcarPrioridade(CondicaoDePrioridade condicoes)
+    {
+        if (Situacao is SituacaoDoAgendamento.Atendido or SituacaoDoAgendamento.Faltou or SituacaoDoAgendamento.Cancelado)
+        {
+            throw new RegraVioladaException($"Agendamento {Minusculo(Situacao)}: a prioridade não muda mais.", "prioridade");
+        }
+
+        Prioridade = condicoes & (CondicaoDePrioridade)63;
+    }
+
+    /// <summary>
+    /// Troca o convênio (ou passa a particular) antes da chegada ser registrada: o paciente avisa no balcão que vai por outro
+    /// convênio. Depois da chegada, não: a guia já pode estar a caminho.
+    /// </summary>
+    public void TrocarConvenio(Guid? convenioId)
+    {
+        if (!Aberto)
+        {
+            throw new RegraVioladaException("O convênio só se troca antes de registrar a chegada.", "convenio");
+        }
+
+        ConvenioId = convenioId;
+    }
+
+    /// <summary>Chama o paciente para a sala (pelo painel da sala de espera). Chamar de novo vale: conta e atualiza a hora.</summary>
+    public void Chamar(Guid salaId, DateTimeOffset agora)
+    {
+        if (Situacao is not (SituacaoDoAgendamento.Chegou or SituacaoDoAgendamento.EmAtendimento))
+        {
+            throw new RegraVioladaException(Aberto
+                ? "Só se chama quem já chegou: registre a chegada primeiro."
+                : $"Agendamento {Minusculo(Situacao)}: não dá para chamar.", "situacao");
+        }
+
+        if (salaId == Guid.Empty)
+        {
+            throw new RegraVioladaException("Escolha a sala para onde o paciente vai.", "sala");
+        }
+
+        SalaId = salaId;
+        ChamadoEm = agora;
+        Chamadas++;
+    }
+
+    /// <summary>A saída do paciente da clínica, depois de atendido (vai na declaração de comparecimento).</summary>
+    public void RegistrarSaida(Autor autor, DateTimeOffset agora)
+    {
+        ArgumentNullException.ThrowIfNull(autor);
+        if (Situacao != SituacaoDoAgendamento.Atendido)
+        {
+            throw new RegraVioladaException("A saída se registra depois de marcar atendido.", "situacao");
+        }
+
+        if (SaiuEm is not null)
+        {
+            throw new RegraVioladaException("A saída deste paciente já foi registrada.", "situacao");
+        }
+
+        SaiuEm = agora;
+        SaidaPorNome = autor.Nome;
+    }
+
+    /// <summary>Só pela mescla de cadastros duplicados (a mesma pessoa): o agendamento passa para o cadastro que fica.</summary>
+    public void TransferirPaciente(Guid pacienteId)
+    {
+        if (pacienteId == Guid.Empty)
+        {
+            throw new RegraVioladaException("Escolha o paciente.", "paciente");
+        }
+
+        PacienteId = pacienteId;
+    }
+
     /// <summary>Muda dia e hora (e se é encaixe). Confirmação anterior não vale para o horário novo.</summary>
     public void Remarcar(DateOnly data, TimeOnly inicio, int duracaoEmMinutos, bool encaixe)
     {
+        if (SemHorario)
+        {
+            throw new RegraVioladaException("Atendimento sem horário não se remarca: marque um horário na agenda.", "situacao");
+        }
+
         if (!Aberto)
         {
             throw new RegraVioladaException($"Agendamento {Minusculo(Situacao)} não se remarca: marque um horário novo.", "situacao");

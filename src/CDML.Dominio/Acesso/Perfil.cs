@@ -14,6 +14,9 @@ public sealed class Perfil
     public const string NomeProfissional = "Profissional";
     public const string NomeGerente = "Gerente";
 
+    /// <summary>A conta da TV da sala de espera: só o painel de chamada.</summary>
+    public const string NomePainelDeChamada = "Painel de chamada";
+
     private Perfil() { }
 
     public Perfil(string nome, bool todasAsPermissoes, PerfilDePartida partida, IEnumerable<string> permissoes)

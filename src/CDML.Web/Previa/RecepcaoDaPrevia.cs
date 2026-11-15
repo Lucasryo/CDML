@@ -115,7 +115,13 @@ public sealed class RecepcaoDaPrevia
     public IPacientesNaTela Pacientes(IServiceProvider sp)
     {
         var (dados, usuario, relogio) = Partes(sp);
-        return new PacientesSobreOMotor(new ServicoDePacientes(dados, usuario, relogio, _calendario));
+        return new PacientesSobreOMotor(new ServicoDePacientes(dados, usuario, relogio, _calendario), new ServicoDeMescla(dados, usuario, relogio, _calendario));
+    }
+
+    public IFilaNaTela Fila(IServiceProvider sp)
+    {
+        var (dados, usuario, relogio) = Partes(sp);
+        return new FilaSobreOMotor(new ServicoDaFila(dados, usuario, relogio, _calendario));
     }
 
     public IAgendaNaTela Agenda(IServiceProvider sp)
@@ -130,7 +136,7 @@ public sealed class RecepcaoDaPrevia
         var relogio = sp.GetRequiredService<IRelogio>();
         lock (_trava)
         {
-            _dados ??= Semear(relogio.Hoje, _calendario);
+            _dados ??= Semear(relogio.Hoje, relogio.Agora, _calendario);
         }
 
         return (_dados, new QuemEntrouNaPrevia(sp.GetRequiredService<IUsuarioAtual>()), relogio);
@@ -148,7 +154,7 @@ public sealed class RecepcaoDaPrevia
         public bool Pode(string permissao) => usuario.Pode(permissao);
     }
 
-    private static DadosEmMemoria Semear(DateOnly hoje, ICalendarioDeDiasUteis calendario)
+    private static DadosEmMemoria Semear(DateOnly hoje, DateTimeOffset agoraReal, ICalendarioDeDiasUteis calendario)
     {
         var d = new DadosEmMemoria();
         var autor = new Autor(null, "Joana Matos");
@@ -228,12 +234,27 @@ public sealed class RecepcaoDaPrevia
             d.Por(Agendamento.Marcar(paciente, p.Id, dia, new TimeOnly(h, m), duracao, tipo, convenio, encaixe, null, null, autor, agora));
         var fimDoDia = hoje.ToDateTime(new TimeOnly(23, 59));
 
+        // Salas e a sala padrão de cada profissional; o Dr. Caio também atende por ordem de chegada (sem horário).
+        var c1 = d.Por(SalaDeAtendimento.Criar("Consultório 1", autor, agora));
+        var c2 = d.Por(SalaDeAtendimento.Criar("Consultório 2", autor, agora));
+        var exames = d.Por(SalaDeAtendimento.Criar("Sala de exames", autor, agora));
+        d.Por(SalaDeAtendimento.Criar("Consultório 3", autor, agora));
+        d.Ler<AgendaDoProfissional>().First(x => x.Id == livia.Id).DefinirAtendimento(false, c1.Id, autor, agora);
+        d.Ler<AgendaDoProfissional>().First(x => x.Id == teresa.Id).DefinirAtendimento(false, c2.Id, autor, agora);
+        d.Ler<AgendaDoProfissional>().First(x => x.Id == caio.Id).DefinirAtendimento(true, exames.Id, autor, agora);
+        void Chamar(Agendamento a, Guid paciente, SalaDeAtendimento sala, DateTimeOffset quando)
+        {
+            var c = d.Ler<Contraparte>().First(x => x.Id == paciente);
+            var social = d.Ler<CDML.Dominio.Recepcao.Paciente>().FirstOrDefault(x => x.Id == paciente)?.NomeSocial;
+            d.Por(ChamadaDoPaciente.Registrar(a, CDML.Dominio.Recepcao.Paciente.NomeParaChamar(c.Nome, social), sala, autor, quando));
+        }
+
         var a1 = Marcar(otavio, livia, hoje, 8, 0, TipoDeAgendamento.Retorno, null);
         a1.Confirmar(autor, agora); a1.RegistrarChegada(hoje, autor, Em(hoje, 7, 52)); a1.MarcarAtendido(autor, Em(hoje, 8, 31));
         var a2 = Marcar(helena, livia, hoje, 8, 30, TipoDeAgendamento.Retorno, aurora);
-        a2.RegistrarChegada(hoje, autor, Em(hoje, 8, 22)); a2.IniciarAtendimento(Em(hoje, 8, 34)); a2.MarcarAtendido(autor, Em(hoje, 9, 2)); a2.RegistrarGuia(Guid.NewGuid());
+        a2.RegistrarChegada(hoje, autor, Em(hoje, 8, 22)); Chamar(a2, helena, c1, Em(hoje, 8, 33)); a2.IniciarAtendimento(Em(hoje, 8, 34)); a2.MarcarAtendido(autor, Em(hoje, 9, 2)); a2.RegistrarGuia(Guid.NewGuid());
         var a3 = Marcar(jose, livia, hoje, 9, 0, TipoDeAgendamento.Consulta, aurora);
-        a3.Confirmar(autor, agora); a3.RegistrarChegada(hoje, autor, Em(hoje, 8, 51)); a3.IniciarAtendimento(Em(hoje, 9, 5));
+        a3.Confirmar(autor, agora); a3.RegistrarChegada(hoje, autor, Em(hoje, 8, 51)); Chamar(a3, jose, c1, Em(hoje, 9, 4)); a3.IniciarAtendimento(Em(hoje, 9, 5));
         var a4 = Marcar(marta, livia, hoje, 9, 30, TipoDeAgendamento.Consulta, null);
         a4.RegistrarChegada(hoje, autor, Em(hoje, 9, 21));
         Marcar(bianca, livia, hoje, 10, 0, TipoDeAgendamento.Consulta, null).Confirmar(autor, agora);
@@ -243,7 +264,7 @@ public sealed class RecepcaoDaPrevia
 
         Marcar(irene, caio, hoje, 8, 0, TipoDeAgendamento.Exame, vitalis, 20).RegistrarFalta(autor, Em(hoje, 8, 40), fimDoDia);
         var b2 = Marcar(tiago, caio, hoje, 8, 20, TipoDeAgendamento.Exame, vitalis, 20);
-        b2.RegistrarChegada(hoje, autor, Em(hoje, 8, 12)); b2.MarcarAtendido(autor, Em(hoje, 8, 44));
+        b2.RegistrarChegada(hoje, autor, Em(hoje, 8, 12)); Chamar(b2, tiago, exames, Em(hoje, 8, 24)); b2.MarcarAtendido(autor, Em(hoje, 8, 44));
         b2.MarcarGuiaPendente("O exame foi marcado sem o código do procedimento: o faturamento escolhe o procedimento ao criar a guia.");
         Marcar(rui, caio, hoje, 8, 40, TipoDeAgendamento.Exame, costa, 20).RegistrarChegada(hoje, autor, Em(hoje, 9, 31));
         Marcar(davi, caio, hoje, 9, 10, TipoDeAgendamento.Exame, null, 20, encaixe: true);
@@ -272,6 +293,47 @@ public sealed class RecepcaoDaPrevia
         {
             Marcar(bianca, teresa, hoje, 13, 30, TipoDeAgendamento.Retorno, null);
         }
+
+        // A fila de agora (relativa à hora em que a prévia sobe): quem espera há muito, prioridades legais e os sem horário.
+        DateTimeOffset Ha(int minutos) => agoraReal.AddMinutes(-minutos);
+        TimeOnly HoraDe(DateTimeOffset t) => new(t.Hour, t.Minute / 10 * 10);
+        var bento = Paciente("Bento Arruda Lins", new DateOnly(1941, 6, 4));
+        var cecilia = Paciente("Cecília Duarte Moura", new DateOnly(1994, 10, 2));
+        var nair = Paciente("Nair Fontes Abreu", new DateOnly(1944, 3, 28));
+        var gustavo = Paciente("Gustavo Ramos Teles", new DateOnly(1986, 1, 15));
+        var x1 = Marcar(bento, livia, hoje, HoraDe(Ha(50)).Hour, HoraDe(Ha(50)).Minute, TipoDeAgendamento.Consulta, aurora, encaixe: true);
+        x1.RegistrarChegada(hoje, autor, Ha(41));
+        var x2 = Marcar(cecilia, livia, hoje, HoraDe(Ha(20)).Hour, HoraDe(Ha(20)).Minute, TipoDeAgendamento.Consulta, null, encaixe: true);
+        x2.MarcarPrioridade(CondicaoDePrioridade.Gestante);
+        x2.RegistrarChegada(hoje, autor, Ha(14));
+        var x3 = d.Por(Agendamento.ChegadaSemHorario(nair, caio.Id, hoje, 20, TipoDeAgendamento.Exame, null, CondicaoDePrioridade.MobilidadeReduzida, null, autor, Ha(33)));
+        Chamar(x3, nair, exames, Ha(2));
+        d.Por(Agendamento.ChegadaSemHorario(gustavo, caio.Id, hoje, 20, TipoDeAgendamento.Exame, vitalis, CondicaoDePrioridade.Nenhuma, null, autor, Ha(8)));
+        var rui1 = d.Ler<Agendamento>().First(x => x.PacienteId == rui && x.Data == hoje);
+        Chamar(rui1, rui, exames, Ha(26));
+
+        // Pré-cadastro de quem chegou sem cadastro (ficha incompleta) e um cadastro duplicado da Helena, para a mescla.
+        var semCadastro = Contraparte.Criar(TipoDeContraparte.Paciente, "Vera Lúcia Campos", null, agora);
+        semCadastro.DefinirContato(null, "(00) 98888-7001", null);
+        d.Por(semCadastro);
+        d.Por(CDML.Dominio.Recepcao.Paciente.PreCadastrar(semCadastro, new FichaInformada(null, new DateOnly(1970, 5, 5), SexoDoPaciente.NaoInformado, null, null, null, null, null, null), hoje, autor, agora));
+        var helena2 = Contraparte.Criar(TipoDeContraparte.Paciente, "Helena Prado Nunes", null, agora);
+        helena2.DefinirContato("helena.exemplo@previa.exemplo", "(00) 98888-7002", "Rua Fictícia, 100");
+        d.Por(helena2);
+        d.Por(CDML.Dominio.Recepcao.Paciente.PreCadastrar(helena2, new FichaInformada(null, new DateOnly(1985, 3, 14), SexoDoPaciente.NaoInformado, null, null, null, null, null, null), hoje, autor, agora));
+
+        // A ficha completa: contatos, declaração emitida, uma falta antiga e guias com e sem senha (sem valor).
+        d.Por(ContatoComPaciente.Registrar(helena, MeioDeContato.Telefone, "Confirmou o retorno de hoje; pediu horário de manhã.", autor, agora.AddDays(-1)));
+        d.Por(ContatoComPaciente.Registrar(helena, MeioDeContato.WhatsApp, "Avisou que vai trazer a carteirinha nova.", autor, agora.AddDays(-6)));
+        d.Por(DeclaracaoEmitida.Registrar(a2, $"{hoje:yyyy}-{a2.Id.ToString("N")[..8].ToUpperInvariant()}", autor, Em(hoje, 9, 3)));
+        var antiga = Marcar(helena, livia, hoje.AddDays(-30), 9, 0, TipoDeAgendamento.Consulta, aurora);
+        antiga.RegistrarFalta(autor, Em(hoje.AddDays(-30), 9, 40), fimDoDia);
+        var profissionalDaGuia = livia.ParaGuia();
+        var comSenha = Guia.Criar(900101, new DadosDaGuia(TipoDeGuia.Consulta, aurora, helena, "Helena Prado Nunes", "AUR-0042-7781", hoje.AddYears(1), hoje, profissionalDaGuia,
+            "SEN-55120", hoje.AddDays(20), [("10101012", null, 1)], null, TipoDeConsulta.Retorno), autor, agora);
+        d.Por(comSenha);
+        d.Por(Guia.Criar(900102, new DadosDaGuia(TipoDeGuia.Consulta, aurora, helena, "Helena Prado Nunes", "AUR-0042-7781", hoje.AddYears(1), hoje.AddDays(-30), profissionalDaGuia,
+            null, null, [("10101012", null, 1)], null, TipoDeConsulta.Primeira), autor, agora));
 
         d.Por(BloqueioDaAgenda.Criar(caio.Id, hoje.AddDays(7), hoje.AddDays(11), null, null, "Férias", autor, agora));
         d.Por(BloqueioDaAgenda.Criar(null, hoje.AddDays(2), hoje.AddDays(2), new TimeOnly(16, 0), new TimeOnly(17, 0), "Manutenção do ar-condicionado", autor, agora));

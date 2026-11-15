@@ -1,4 +1,5 @@
 using CDML.Aplicacao.Recepcao;
+using CDML.Dominio.Recepcao;
 
 namespace CDML.Web.Contratos;
 
@@ -28,6 +29,58 @@ public interface IPacientesNaTela
     Task<ResultadoDaAcao> AlterarCarteirinhaAsync(Guid carteirinhaId, string? numero, DateOnly? validade, CancellationToken ct = default);
 
     Task<ResultadoDaAcao> DesativarCarteirinhaAsync(Guid carteirinhaId, CancellationToken ct = default);
+
+    /// <summary>Pré-cadastro rápido. Campos: Nome, Nascimento, Telefone, Responsavel; "Homonimo" é o aviso de cadastro repetido. O Id volta em Id.</summary>
+    Task<ResultadoDaAcao> PreCadastrarAsync(DadosDoPreCadastro dados, CancellationToken ct = default);
+
+    /// <summary>Campos: Meio, Resumo.</summary>
+    Task<ResultadoDaAcao> RegistrarContatoAsync(Guid pacienteId, MeioDeContato? meio, string? resumo, CancellationToken ct = default);
+
+    /// <summary>O que a mescla levaria (nada é gravado), ou a recusa.</summary>
+    Task<PrevisaoNaTela> PreverMesclaAsync(Guid ficaId, Guid saiId, CancellationToken ct = default);
+
+    /// <summary>Campo: Motivo. Recusa com a frase do impedimento (CPFs diferentes, nascimento diferente, está na clínica).</summary>
+    Task<ResultadoDaAcao> MesclarAsync(Guid ficaId, Guid saiId, string? motivo, CancellationToken ct = default);
+}
+
+/// <summary>A previsão da mescla (ou a recusa, com nada gravado).</summary>
+public sealed record PrevisaoNaTela(ResultadoDaAcao Resultado, PrevisaoDaMescla? Previsao);
+
+/// <summary>
+/// A fila do dia além da agenda: chamar o paciente (e o painel da sala de espera), a prioridade legal, a chegada sem horário,
+/// a saída e a configuração da chamada (salas, sala padrão, por ordem de chegada, limites da fila).
+/// </summary>
+public interface IFilaNaTela
+{
+    Task<IReadOnlyList<SalaNaRecepcao>> SalasAsync(CancellationToken ct = default);
+
+    Task<ConfiguracaoDaChamada> ConfiguracaoAsync(CancellationToken ct = default);
+
+    /// <summary>Só as chamadas de hoje: primeiro nome com a inicial e a sala (LGPD).</summary>
+    Task<PainelDeChamada> PainelAsync(CancellationToken ct = default);
+
+    /// <summary>Campo: Sala. A mensagem do feito diz o nome que o painel mostra e a sala.</summary>
+    Task<ResultadoDaAcao> ChamarAsync(Guid agendamentoId, Guid? salaId, CancellationToken ct = default);
+
+    Task<ResultadoDaAcao> MarcarPrioridadeAsync(Guid agendamentoId, CondicaoDePrioridade condicoes, CancellationToken ct = default);
+
+    /// <summary>Campos: Paciente, Profissional, Convenio. O Id do atendimento volta em Id.</summary>
+    Task<ResultadoDaAcao> ChegadaSemHorarioAsync(DadosDaChegadaSemHorario dados, CancellationToken ct = default);
+
+    Task<ResultadoDaAcao> RegistrarSaidaAsync(Guid agendamentoId, CancellationToken ct = default);
+
+    /// <summary>Campo: Nome.</summary>
+    Task<ResultadoDaAcao> CriarSalaAsync(string? nome, CancellationToken ct = default);
+
+    Task<ResultadoDaAcao> RenomearSalaAsync(Guid salaId, string? nome, CancellationToken ct = default);
+
+    Task<ResultadoDaAcao> AtivarSalaAsync(Guid salaId, bool ativa, CancellationToken ct = default);
+
+    /// <summary>Campos: Profissional, Sala.</summary>
+    Task<ResultadoDaAcao> DefinirAtendimentoAsync(Guid profissionalId, bool porOrdemDeChegada, Guid? salaPadraoId, CancellationToken ct = default);
+
+    /// <summary>Campos: Limite, Tolerancia.</summary>
+    Task<ResultadoDaAcao> DefinirLimitesAsync(int? limiteDeEspera, int? toleranciaDeAtraso, CancellationToken ct = default);
 }
 
 /// <summary>A declaração emitida (ou a recusa, com nada gravado).</summary>

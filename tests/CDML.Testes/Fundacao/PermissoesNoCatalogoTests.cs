@@ -53,8 +53,12 @@ public class PermissoesNoCatalogoTests
         var porCodigo = typeof(PermissoesDaRecepcao).GetFields(BindingFlags.Public | BindingFlags.Static)
             .ToDictionary(f => (string)f.GetRawConstantValue()!, f => f.GetCustomAttribute<PermissaoAttribute>()!.PerfisDePartida);
         porCodigo.Where(p => p.Value.HasFlag(PerfilDePartida.Recepcao)).Select(p => p.Key).Should().BeEquivalentTo(
-            [PermissoesDaRecepcao.Ver, PermissoesDaRecepcao.CadastrarPaciente, PermissoesDaRecepcao.Agendar, PermissoesDaRecepcao.RegistrarChegada, PermissoesDaRecepcao.ConfigurarAgenda]);
-        porCodigo.Where(p => p.Value.HasFlag(PerfilDePartida.Profissional)).Select(p => p.Key).Should().Equal(PermissoesDaRecepcao.VerPropriaAgenda);
+            [PermissoesDaRecepcao.Ver, PermissoesDaRecepcao.CadastrarPaciente, PermissoesDaRecepcao.Agendar, PermissoesDaRecepcao.RegistrarChegada, PermissoesDaRecepcao.ConfigurarAgenda,
+                PermissoesDaRecepcao.Chamar, PermissoesDaRecepcao.VerPainel]);
+        porCodigo.Where(p => p.Value.HasFlag(PerfilDePartida.Profissional)).Select(p => p.Key).Should().BeEquivalentTo(
+            [PermissoesDaRecepcao.VerPropriaAgenda, PermissoesDaRecepcao.Chamar], "o profissional vê a própria agenda e chama os próprios pacientes");
+        porCodigo.Where(p => p.Value.HasFlag(PerfilDePartida.PainelDeChamada)).Select(p => p.Key).Should().Equal(PermissoesDaRecepcao.VerPainel);
+        porCodigo[PermissoesDaRecepcao.MesclarPacientes].Should().Be(PerfilDePartida.Gerente, "mesclar cadastros mexe em títulos e guias: só o Gerente de partida");
         porCodigo.Values.Should().OnlyContain(p => p.HasFlag(PerfilDePartida.Gerente));
         porCodigo.Values.Should().NotContain(p => p.HasFlag(PerfilDePartida.Financeiro) || p.HasFlag(PerfilDePartida.Faturamento));
     }

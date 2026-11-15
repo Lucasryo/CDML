@@ -72,6 +72,7 @@ public static class PerfisDoSistema
         (Perfil.NomeFaturamento, PerfilDePartida.Faturamento),
         (Perfil.NomeRecepcao, PerfilDePartida.Recepcao),
         (Perfil.NomeProfissional, PerfilDePartida.Profissional),
+        (Perfil.NomePainelDeChamada, PerfilDePartida.PainelDeChamada),
     ];
 
     /// <summary>
@@ -108,6 +109,7 @@ public static class PerfisDoSistema
             PerfilDePartida.Faturamento => "O faturamento de convênios (guias, autorizações, lotes e glosas) e a leitura do financeiro, com recebimento e caixa.",
             PerfilDePartida.Recepcao => "Pacientes, agenda e a chegada do dia. Nenhum valor em dinheiro.",
             PerfilDePartida.Profissional => "A própria agenda do dia, só para ler. Nem recepção nem dinheiro.",
+            PerfilDePartida.PainelDeChamada => "Só o painel de chamada da TV da sala de espera: primeiro nome, inicial e sala. Nada mais.",
             _ => "Perfil criado pela clínica: vê o que as permissões marcadas abaixo liberam.",
         };
 }

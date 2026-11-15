@@ -30,6 +30,8 @@ internal sealed class MapeamentoDoPaciente : IEntityTypeConfiguration<Paciente>
         b.Property(p => p.ObservacaoAdministrativa).HasMaxLength(Paciente.ObservacaoMaxima);
         b.Property(p => p.CriadoPorNome).HasMaxLength(200).IsRequired();
         b.Property(p => p.AlteradoPorNome).HasMaxLength(200);
+        b.Property(p => p.MescladoPorNome).HasMaxLength(200);
+        b.HasIndex(p => p.MescladoNoId).HasFilter("\"MescladoNoId\" IS NOT NULL");
 
         // A busca e o aviso de cadastro repetido (mesmo nome e nascimento) procuram por aqui.
         b.HasIndex(p => p.DataDeNascimento);
@@ -53,6 +55,7 @@ internal sealed class MapeamentoDaAgendaDoProfissional : IEntityTypeConfiguratio
 
         // Um usuário é um profissional só (a "Minha agenda" acha o profissional pelo usuário).
         b.HasIndex(a => a.UsuarioId).IsUnique().HasFilter("\"UsuarioId\" IS NOT NULL");
+        b.HasOne<SalaDeAtendimento>().WithMany().HasForeignKey(a => a.SalaPadraoId).OnDelete(DeleteBehavior.Restrict);
         b.OwnsMany(a => a.Turnos, t =>
         {
             t.ToTable("TurnosDaAgenda");
@@ -104,8 +107,11 @@ internal sealed class MapeamentoDoAgendamento : IEntityTypeConfiguration<Agendam
         b.Property(a => a.Observacao).HasMaxLength(Agendamento.ObservacaoMaxima);
         b.Property(a => a.MotivoDoCancelamento).HasMaxLength(300);
         b.Property(a => a.MotivoDaGuiaPendente).HasMaxLength(300);
+        b.Property(a => a.Prioridade).HasConversion<int>();
+        b.HasOne<SalaDeAtendimento>().WithMany().HasForeignKey(a => a.SalaId).OnDelete(DeleteBehavior.Restrict);
         foreach (var nome in new[] { nameof(Agendamento.CriadoPorNome), nameof(Agendamento.ConfirmadoPorNome), nameof(Agendamento.ChegadaPorNome),
-                     nameof(Agendamento.AtendidoPorNome), nameof(Agendamento.FaltaPorNome), nameof(Agendamento.CanceladoPorNome) })
+                     nameof(Agendamento.AtendidoPorNome), nameof(Agendamento.FaltaPorNome), nameof(Agendamento.CanceladoPorNome),
+                     nameof(Agendamento.SaidaPorNome) })
         {
             b.Property<string>(nome).HasMaxLength(200);
         }
@@ -120,6 +126,85 @@ internal sealed class MapeamentoDoAgendamento : IEntityTypeConfiguration<Agendam
         b.HasIndex(a => a.Data);
         b.HasIndex(a => a.PacienteId);
         b.HasIndex(a => a.Guia).HasFilter("\"Guia\" = 1");
+        Convencoes.Versionar(b);
+        Convencoes.AplicarPadroes(b);
+    }
+}
+
+/// <summary>As salas para onde se chama o paciente (nome único: o painel precisa distinguir).</summary>
+internal sealed class MapeamentoDaSalaDeAtendimento : IEntityTypeConfiguration<SalaDeAtendimento>
+{
+    public void Configure(EntityTypeBuilder<SalaDeAtendimento> b)
+    {
+        b.ToTable("SalasDeAtendimento");
+        b.HasKey(x => x.Id);
+        b.Property(x => x.Nome).HasMaxLength(SalaDeAtendimento.NomeMaximo).IsRequired();
+        b.Property(x => x.CriadaPorNome).HasMaxLength(200).IsRequired();
+        b.HasIndex(x => x.Nome).IsUnique();
+        Convencoes.Versionar(b);
+        Convencoes.AplicarPadroes(b);
+    }
+}
+
+/// <summary>
+/// As chamadas do painel da sala de espera. LGPD: só o nome do painel (primeiro nome e inicial) e o nome da sala; o painel lê
+/// só esta tabela. Nada se apaga (é a trilha de quem chamou).
+/// </summary>
+internal sealed class MapeamentoDaChamadaDoPaciente : IEntityTypeConfiguration<ChamadaDoPaciente>
+{
+    public void Configure(EntityTypeBuilder<ChamadaDoPaciente> b)
+    {
+        b.ToTable("ChamadasDosPacientes");
+        b.HasKey(x => x.Id);
+        b.HasOne<Agendamento>().WithMany().HasForeignKey(x => x.AgendamentoId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<SalaDeAtendimento>().WithMany().HasForeignKey(x => x.SalaId).OnDelete(DeleteBehavior.Restrict);
+        b.Property(x => x.NomeNoPainel).HasMaxLength(60).IsRequired();
+        b.Property(x => x.Sala).HasMaxLength(SalaDeAtendimento.NomeMaximo).IsRequired();
+        b.Property(x => x.ChamadaPorNome).HasMaxLength(200).IsRequired();
+        b.HasIndex(x => x.ChamadaEm);
+        Convencoes.AplicarPadroes(b);
+    }
+}
+
+internal sealed class MapeamentoDoContatoComPaciente : IEntityTypeConfiguration<ContatoComPaciente>
+{
+    public void Configure(EntityTypeBuilder<ContatoComPaciente> b)
+    {
+        b.ToTable("ContatosComPacientes");
+        b.HasKey(x => x.Id);
+        b.HasOne<Contraparte>().WithMany().HasForeignKey(x => x.PacienteId).OnDelete(DeleteBehavior.Restrict);
+        b.Property(x => x.Meio).HasConversion<int>();
+        b.Property(x => x.Resumo).HasMaxLength(ContatoComPaciente.ResumoMaximo).IsRequired();
+        b.Property(x => x.RegistradoPorNome).HasMaxLength(200).IsRequired();
+        b.HasIndex(x => x.PacienteId);
+        Convencoes.AplicarPadroes(b);
+    }
+}
+
+internal sealed class MapeamentoDaDeclaracaoEmitida : IEntityTypeConfiguration<DeclaracaoEmitida>
+{
+    public void Configure(EntityTypeBuilder<DeclaracaoEmitida> b)
+    {
+        b.ToTable("DeclaracoesEmitidas");
+        b.HasKey(x => x.Id);
+        b.HasOne<Agendamento>().WithMany().HasForeignKey(x => x.AgendamentoId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<Contraparte>().WithMany().HasForeignKey(x => x.PacienteId).OnDelete(DeleteBehavior.Restrict);
+        b.Property(x => x.Codigo).HasMaxLength(20).IsRequired();
+        b.Property(x => x.EmitidaPorNome).HasMaxLength(200).IsRequired();
+        b.HasIndex(x => x.PacienteId);
+        Convencoes.AplicarPadroes(b);
+    }
+}
+
+/// <summary>Os limites da fila (uma linha só).</summary>
+internal sealed class MapeamentoDasPreferenciasDaRecepcao : IEntityTypeConfiguration<PreferenciasDaRecepcao>
+{
+    public void Configure(EntityTypeBuilder<PreferenciasDaRecepcao> b)
+    {
+        b.ToTable("PreferenciasDaRecepcao");
+        b.HasKey(x => x.Id);
+        b.Property(x => x.Id).ValueGeneratedNever();
+        b.Property(x => x.AlteradaPorNome).HasMaxLength(200).IsRequired();
         Convencoes.Versionar(b);
         Convencoes.AplicarPadroes(b);
     }
