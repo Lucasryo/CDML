@@ -39,14 +39,14 @@ public class GuiasTelaTests : ContextoDasTelas
         // Os quatro números do ciclo no topo (contagem em destaque, valor no apoio) e as abas de situação com a contagem
         var numeros = t.FindAll("[data-total]");
         numeros.Select(c => c.QuerySelector(".indicador__rotulo")!.TextContent).Should().Equal("Rascunho", "Pronta para baixar", "Baixada · aguardando pagamento", "Paga");
-        numeros.Select(c => c.QuerySelector("[data-total-conta]")!.TextContent).Should().Equal("6", "5", "5", "2");
+        numeros.Select(c => c.QuerySelector("[data-total-conta]")!.TextContent).Should().Equal("6", "5", "5", "3");
         t.Find("[data-total=pronta] [data-total-valor]").TextContent.Should().Contain("443,94", "a soma das 5 prontas de dados-f1.md");
-        t.FindAll(".segmentado--abas [role=tab]").Select(a => a.TextContent.Replace("\u00a0", "", StringComparison.Ordinal)).Should().Equal("Rascunhos6", "Prontas para baixar5", "Baixadas5", "Pagas2", "Em recurso4", "Perdas1", "Todas23");
+        t.FindAll(".segmentado--abas [role=tab]").Select(a => a.TextContent.Replace("\u00a0", "", StringComparison.Ordinal)).Should().Equal("Rascunhos6", "Prontas para baixar5", "Baixadas5", "Pagas3", "Em recurso5", "Perdas1", "Todas25");
         t.Find("#aba-todas").GetAttribute("aria-selected").Should().Be("true");
         t.FindAll(".chip-resumo, .linha-guia__detalhe").Should().BeEmpty("a lista é tabela com fio e o detalhe fica no painel ao lado");
         t.Find("[data-com-pendencia]").TextContent.Should().Be("3 com pendência");
 
-        t.FindAll("li[data-guia]").Should().HaveCount(23, "as 18 do ciclo e as 5 glosadas da prévia (4 em recurso e 1 perda)");
+        t.FindAll("li[data-guia]").Should().HaveCount(25, "as 18 do ciclo e as 7 glosadas da prévia (5 em recurso, 1 paga pelo recurso e 1 perda)");
         LinhaDa(t, 153).GetAttribute("data-acao").Should().Be("Baixar");
         LinhaDa(t, 158).GetAttribute("data-acao").Should().Be("Resolver");
         LinhaDa(t, 158).QuerySelector("[data-pendencia]")!.TextContent.Should().StartWith("A carteirinha venceu em");
@@ -185,7 +185,12 @@ public class GuiasTelaTests : ContextoDasTelas
         t.Find("[data-acao=baixar-lote]").Click();
         Esperar(t, () => Services.GetRequiredService<Notificacoes>().Itens.Count == 1);
         UltimaNotificacao().Should().StartWith($"3 guias baixadas · + {Formato.Dinheiro(295.77m)} nos recebíveis de 2 convênios");
-        JSInterop.VerifyInvoke("cdmlFaturamento.confirmarLote");
+        // L4: depois da resposta, o ✓ entra linha a linha no lote. Em "Todas", as baixadas continuam na lista: nada sai (L1).
+        JSInterop.VerifyInvoke("cdmlAnima.listas.cascata").Arguments[1].Should().Be("[data-lote-linha]");
+        JSInterop.Invocations.Should().NotContain(i => i.Identifier == "cdmlAnima.listas.sair");
+        // D2 e D3: os números do topo giram com a baixa, e o que ela somou (do serviço) aparece ao lado das baixadas
+        Esperar(t, () => JSInterop.Invocations.Any(i => i.Identifier == "cdmlAnima.numeros.mudar" && Equals(i.Arguments[2], $"+ {Formato.Dinheiro(295.77m)}")));
+        t.Find("[data-total=baixada] [data-total-conta]").TextContent.Should().Be("8", "as 5 que já estavam e as 3 do lote");
     }
 
     [Fact]
@@ -206,7 +211,7 @@ public class GuiasTelaTests : ContextoDasTelas
     }
 
     [Fact]
-    public void Nova_guia_em_frase_preenche_pelo_cadastro_e_mostra_a_pendencia_da_conferencia_sem_marcar_pronta()
+    public void Nova_guia_no_formulario_preenche_pelo_cadastro_e_mostra_a_pendencia_da_conferencia_sem_marcar_pronta()
     {
         var t = Abrir();
         t.Find("[data-acao=nova]").Click();
@@ -217,7 +222,7 @@ public class GuiasTelaTests : ContextoDasTelas
         Esperar(t, () => t.Find("[data-carteirinha]").TextContent.Contains("do cadastro", StringComparison.Ordinal));
         t.Find("[data-carteirinha]").TextContent.Should().Contain("Carteirinha 0981000012339954");
         t.Find("#ng-convenio").TextContent.Should().Contain("Convênio Fictício A");
-        t.Find("#ng-profissional").TextContent.Trim().Should().Be("quem atendeu?", "o profissional não vem do paciente: escolhe-se no cadastro");
+        t.Find("#ng-profissional").TextContent.Trim().Should().Be("Escolha quem atendeu", "o profissional não vem do paciente: escolhe-se no cadastro");
         EscolherNoChip(t, "ng-profissional", "Dra. Juliana Martins");
 
         EscolherNoChip(t, "ng-item-0", "31601014");
@@ -227,7 +232,7 @@ public class GuiasTelaTests : ContextoDasTelas
         EscolherNoChip(t, "rs-tipo-atendimento", "Terapia");
         t.Find("[data-acao=salvar-resolucao]").Click();
 
-        Esperar(t, () => t.Find("[data-selo]").TextContent == "Conferência · 2 pendências");
+        Esperar(t, () => t.Find("[data-selo]").TextContent == "2 pendências");
         var faltas = t.FindAll(".conf-item[data-estado=falta]");
         faltas.Select(f => f.QuerySelector("span:nth-child(2)")!.TextContent).Should().Equal(
             "O convênio exige autorização para 31601014: informe a senha da autorização (está no portal)", "Informe a data da autorização (está no portal)");
@@ -241,7 +246,7 @@ public class GuiasTelaTests : ContextoDasTelas
         t.Find("#rs-senha").Input("A7750001");
         t.Find("#rs-data-aut").Change("11/11/2026");
         t.Find("[data-acao=salvar-resolucao]").Click();
-        Esperar(t, () => t.Find("[data-selo]").TextContent == "Conferência · sem pendência");
+        Esperar(t, () => t.Find("[data-selo]").TextContent == "sem pendência");
         t.Find("[data-acao=salvar-pronta]").Click();
         Esperar(t, () => Services.GetRequiredService<Notificacoes>().Itens.Count == 1);
         UltimaNotificacao().Should().Be("Guia Nº 164 pronta para baixar");
@@ -277,9 +282,9 @@ public class GuiasTelaTests : ContextoDasTelas
         guias.EmConstrucao.Should().BeFalse();
         guias.Href.Should().Be("faturamento/guias");
         var faturamento = MenuDoSistema.Grupos.Single(g => g.Titulo == "Faturamento").Itens;
-        faturamento.Select(i => i.Rotulo).Should().Equal("Painel do faturamento", "Guias", "Autorizações", "Auditoria", "Demonstrativos", "Glosas e recursos");
+        faturamento.Select(i => i.Rotulo).Should().Equal("Painel do faturamento", "Guias", "Autorizações", "Auditoria e lotes", "Demonstrativos", "Glosas e recursos");
         faturamento.Where(i => i.Fase2).Select(i => i.Href).Should().Equal("faturamento/demonstrativos");
-        faturamento.Single(i => i.Rotulo == "Auditoria").Href.Should().Be("faturamento/lotes", "a tela audita; não gera lote, e por isso o item não promete lotes");
+        faturamento.Single(i => i.Rotulo == "Auditoria e lotes").Href.Should().Be("faturamento/lotes", "a tela audita e gera o lote das guias baixadas");
         faturamento.Single(i => i.Rotulo == "Autorizações").Should().Match<ItemDoMenu>(i => i.Href == "faturamento/autorizacoes" && i.ChaveDaContagem == "autorizacoes" && !i.EmConstrucao);
         faturamento.Single(i => i.Rotulo == "Glosas e recursos").Should().Match<ItemDoMenu>(i => i.Href == "faturamento/glosas" && i.ChaveDaContagem == "glosas" && !i.EmConstrucao);
         MenuDoSistema.Todos.Should().NotContain(i => i.Rotulo == "Lotes e glosas", "função que saiu, sai inteira");

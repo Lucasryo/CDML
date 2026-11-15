@@ -1,11 +1,12 @@
 @* Pop-out da v5: sai do item que o chamou (o pai é a âncora, position relative). Leitura (hover/foco, sem botão) ou
-   ação (clique, prende o foco). Entra em 160 ms e sai em 120 ms pela camada de movimento; Esc fecha e devolve o foco.
-   Um aberto por vez é responsabilidade da tela (um campo "qual está aberto"). *@
+   ação (clique, prende o foco). Esc fecha e devolve o foco. Um aberto por vez é responsabilidade da tela (um campo
+   "qual está aberto"). Movimento (P1, cdml-anima-popouts.js, pelo data-mov): nasce do gatilho com escala 0,96 → 1 em
+   200 ms e fecha em 160 ms; "pessoa" (O10) espera 300 ms no hover, aparece em 200 ms e some em 120 ms. *@
 @inject IJSRuntime JS
 @if (Aberto)
 {
     <div class="@($"popout popout--{Lado} {Classe}".Trim())" @ref="_el" role="@(Leitura ? "tooltip" : "dialog")" aria-label="@Rotulo"
-         tabindex="-1" @onkeydown="TeclaAsync" @attributes="Atributos">
+         tabindex="-1" data-mov="@Movimento" @onkeydown="TeclaAsync" @attributes="Atributos">
         @if (!Leitura && OnFechar.HasDelegate)
         {
             <button type="button" class="popout__fechar" aria-label="Fechar" @onclick="OnFechar"><Icone Nome="fechar" /></button>
@@ -23,6 +24,8 @@
     [Parameter] public string Rotulo { get; set; } = string.Empty;
     [Parameter] public string? Classe { get; set; }
     [Parameter] public EventCallback OnFechar { get; set; }
+    /// <summary>O movimento: "popout" (P1, padrão) ou "pessoa" (O10, o cartão das iniciais, com espera no hover).</summary>
+    [Parameter] public string Movimento { get; set; } = "popout";
     [Parameter] public RenderFragment? ChildContent { get; set; }
     [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? Atributos { get; set; }
 
@@ -36,8 +39,8 @@
             _animado = true;
             try
             {
-                await JS.InvokeVoidAsync("cdml.posicionarPopout", _el);   // abre em cima quando falta espaço embaixo
-                await JS.InvokeVoidAsync("cdmlMovimento.abrirPopout", _el, Lado.StartsWith("cima", StringComparison.Ordinal) ? "bottom left" : "top left");
+                // Abre em cima quando falta espaço embaixo. A entrada (P1) já começou no navegador, sem ida e volta ao servidor.
+                await JS.InvokeVoidAsync("cdml.posicionarPopout", _el);
             }
             catch (JSDisconnectedException) { }
             catch (JSException) { }

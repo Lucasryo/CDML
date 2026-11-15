@@ -151,6 +151,86 @@ public sealed class ServicoDeGuias(IDadosDoFinanceiro dados, IUsuarioAtual usuar
                 ? $"Guia {guia.Numero} paga pela operadora: {Moeda(valorPago)}"
                 : $"Guia {guia.Numero} glosada em {Moeda(guia.ValorGlosado!.Value)} (paga {Moeda(valorPago)}); vai para recurso";
             Auditar(guia.Situacao == SituacaoDaGuia.Paga ? "guia.paga" : "guia.glosada", nameof(Guia), guia.Id, resumo, motivoDaGlosa);
+            if (guia.ValorGlosado > 0)
+            {
+                await AbaterGlosaAsync(guia, ct).ConfigureAwait(false);
+            }
+
+            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+        }, ct);
+
+    public Task<Resultado> PrepararRecursoAsync(Guid guiaId, string justificativa, CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDoFaturamento.Baixar, async () =>
+        {
+            var guia = await GuiaAsync(guiaId, ct).ConfigureAwait(false);
+            var recurso = await RecursoAsync(guiaId, ct).ConfigureAwait(false);
+            if (recurso is null)
+            {
+                recurso = RecursoDeGlosa.Preparar(guia, justificativa, Autor, Agora);
+                Dados.Adicionar(recurso);
+                Auditar(AcaoDeRecursoPreparado, nameof(Guia), guia.Id, $"Recurso da glosa da guia {guia.Numero} preparado: {Moeda(recurso.ValorRecorrido)} em disputa", recurso.Justificativa);
+            }
+            else
+            {
+                recurso.ReescreverJustificativa(justificativa, Autor, Agora);
+                Auditar(AcaoDeRecursoPreparado, nameof(Guia), guia.Id, $"Justificativa do recurso da guia {guia.Numero} reescrita", recurso.Justificativa);
+            }
+
+            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+        }, ct);
+
+    public Task<Resultado> RegistrarEnvioDoRecursoAsync(Guid guiaId, DateOnly data, string protocolo, CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDoFaturamento.Baixar, async () =>
+        {
+            var guia = await GuiaAsync(guiaId, ct).ConfigureAwait(false);
+            var recurso = await RecursoAsync(guiaId, ct).ConfigureAwait(false)
+                ?? throw new RegraVioladaException("Prepare o recurso (a justificativa) antes de registrar o envio.", "etapa");
+            if (guia.Situacao is not (SituacaoDaGuia.Glosada or SituacaoDaGuia.EmRecurso))
+            {
+                throw new RegraVioladaException($"A guia {guia.Numero} não está mais em recurso.", "situacao");
+            }
+
+            recurso.RegistrarEnvio(data, protocolo, guia.RetornoEm, Hoje, Autor, Agora);
+            Auditar("guia.recurso.enviado", nameof(Guia), guia.Id, $"Recurso da guia {guia.Numero} registrado como enviado ao convênio em {data:dd/MM/yyyy}, protocolo {recurso.Protocolo}");
+            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+        }, ct);
+
+    public Task<Resultado> RegistrarRespostaDoRecursoAsync(Guid guiaId, RespostaDoRecurso resposta, CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDoFaturamento.Baixar, async () =>
+        {
+            ArgumentNullException.ThrowIfNull(resposta);
+            var guia = await GuiaAsync(guiaId, ct).ConfigureAwait(false);
+            var recurso = await RecursoAsync(guiaId, ct).ConfigureAwait(false)
+                ?? throw new RegraVioladaException("Esta guia não tem recurso preparado.", "etapa");
+            recurso.RegistrarResposta(guia, resposta.Data, resposta.Resultado, resposta.ValorRecuperado, Hoje, Autor, Agora);
+            var recuperado = recurso.ValorRecuperado ?? 0m;
+            var frase = resposta.Resultado switch
+            {
+                ResultadoDoRecurso.Acatado => $"Recurso da guia {guia.Numero} acatado: {Moeda(recuperado)} recuperados; guia paga",
+                ResultadoDoRecurso.AcatadoEmParte => $"Recurso da guia {guia.Numero} acatado em parte: {Moeda(recuperado)} recuperados; {Moeda(guia.GlosaEmAberto)} continuam em recurso até a decisão da gestora",
+                _ => $"Recurso da guia {guia.Numero} negado; {Moeda(guia.GlosaEmAberto)} continuam em recurso até a decisão da gestora",
+            };
+            Auditar(AcaoDeRecursoRespondido, nameof(Guia), guia.Id, frase, $"Resposta do convênio em {resposta.Data:dd/MM/yyyy}, protocolo {recurso.Protocolo}");
+
+            if (recuperado > 0)
+            {
+                var titulo = await TituloDaGuiaAsync(guia, ct).ConfigureAwait(false);
+                var devolver = GlosaNoTitulo.ADevolver(guia, titulo, recuperado);
+                if (devolver > 0)
+                {
+                    var competencia = await CompetenciaDoAjusteAsync(titulo!, resposta.Data, ct).ConfigureAwait(false);
+                    var ajuste = GlosaNoTitulo.Devolver(guia, titulo, recuperado, resposta.Data, competencia, recurso.Protocolo ?? string.Empty, Autor, Agora)!;
+                    Dados.Adicionar(ajuste);
+                    Auditar("titulo.acrescido", nameof(Titulo), titulo!.Id,
+                        $"Recurso acatado da guia {guia.Numero} devolvido ao recebível: + {Moeda(devolver)} (conta em {competencia:MM/yyyy})", ajuste.Motivo);
+                }
+                else
+                {
+                    Auditar("guia.recurso.sem-devolucao", nameof(Guia), guia.Id,
+                        $"O recuperado da guia {guia.Numero} ({Moeda(recuperado)}) não voltou ao recebível: {(titulo is null || titulo.Cancelado ? "o recebível do convênio está cancelado ou não existe" : "nada da glosa tinha sido abatido")}. Lance no financeiro, se for o caso.");
+                }
+            }
+
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
         }, ct);
 
@@ -175,12 +255,64 @@ public sealed class ServicoDeGuias(IDadosDoFinanceiro dados, IUsuarioAtual usuar
         ExecutarAsync(PermissoesDoFaturamento.AprovarPerda, async () =>
         {
             var guia = await GuiaAsync(guiaId, ct).ConfigureAwait(false);
+            RecursoDeGlosa.ConferirPerda(await RecursoAsync(guiaId, ct).ConfigureAwait(false));
             guia.DarComoPerda(motivo, Autor);
-            Auditar(ConsultasDoFaturamento.AcaoDePerda, nameof(Guia), guia.Id, $"Glosa da guia {guia.Numero} dada como perda: {Moeda(guia.ValorGlosado ?? 0)}", motivo);
+
+            // O recebível não muda aqui: a glosa já foi abatida do título no retorno (docs/decisoes/glosa-e-recurso.md).
+            Auditar(ConsultasDoFaturamento.AcaoDePerda, nameof(Guia), guia.Id, $"Glosa da guia {guia.Numero} dada como perda: {Moeda(guia.GlosaEmAberto)}", motivo);
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
         }, ct);
 
+    public const string AcaoDeRecursoPreparado = "guia.recurso.preparado";
+    public const string AcaoDeRecursoRespondido = "guia.recurso.respondido";
+
     // ───────────── Peças ─────────────
+
+    /// <summary>
+    /// A glosa abate o recebível do convênio no mesmo salvamento do retorno (decisão do dono, 15/11/2026): até o saldo em aberto,
+    /// com o ajuste gravado no título e a trilha. Título cancelado ou já recebido não é abatido; a trilha da guia diz isso.
+    /// </summary>
+    private async Task AbaterGlosaAsync(Guia guia, CancellationToken ct)
+    {
+        var titulo = await TituloDaGuiaAsync(guia, ct).ConfigureAwait(false);
+        var aAbater = GlosaNoTitulo.AAbater(guia, titulo);
+        if (aAbater <= 0)
+        {
+            GlosaNoTitulo.Abater(guia, titulo, Hoje, Autor, Agora);
+            Auditar("guia.glosa.sem-abatimento", nameof(Guia), guia.Id,
+                $"A glosa da guia {guia.Numero} não abateu o recebível: {(titulo is null ? "a guia não está em recebível" : titulo.Cancelado ? "o recebível do convênio foi cancelado no financeiro" : "o recebível já foi todo recebido")}. Confira no financeiro.");
+            return;
+        }
+
+        var competencia = await CompetenciaDoAjusteAsync(titulo!, guia.RetornoEm ?? Hoje, ct).ConfigureAwait(false);
+        var ajuste = GlosaNoTitulo.Abater(guia, titulo, competencia, Autor, Agora)!;
+        Dados.Adicionar(ajuste);
+        var parcial = aAbater < guia.ValorGlosado
+            ? $" ({Moeda(guia.ValorGlosado!.Value - aAbater)} da glosa não foram abatidos: o recebível já tinha recebido esse valor; confira a baixa no financeiro)"
+            : string.Empty;
+        Auditar("titulo.abatido", nameof(Titulo), titulo!.Id, $"Glosa da guia {guia.Numero} abatida do recebível: − {Moeda(aAbater)} (conta em {competencia:MM/yyyy}){parcial}", ajuste.Motivo);
+    }
+
+    /// <summary>O mês em que o ajuste do título conta: a competência dele, se aberta; senão o mês do fato (que precisa estar aberto).</summary>
+    private async Task<DateOnly> CompetenciaDoAjusteAsync(Titulo titulo, DateOnly data, CancellationToken ct)
+    {
+        try
+        {
+            await ConferirPeriodoAsync(titulo.Competencia, "competencia", ct).ConfigureAwait(false);
+            return titulo.Competencia;
+        }
+        catch (PeriodoFechadoException)
+        {
+            await ConferirPeriodoAsync(data, "data", ct).ConfigureAwait(false);
+            return Titulo.PrimeiroDia(data);
+        }
+    }
+
+    private async Task<Titulo?> TituloDaGuiaAsync(Guia guia, CancellationToken ct) =>
+        guia.TituloId is { } id ? await Dados.PrimeiroAsync(Dados.Consultar<Titulo>().Where(t => t.Id == id), ct).ConfigureAwait(false) : null;
+
+    private Task<RecursoDeGlosa?> RecursoAsync(Guid guiaId, CancellationToken ct) =>
+        Dados.PrimeiroAsync(Dados.Consultar<RecursoDeGlosa>().Where(r => r.GuiaId == guiaId), ct);
 
     private async Task<ResumoDaBaixa> BaixarUmaVezAsync(LoteDeBaixa lote, CancellationToken ct)
     {

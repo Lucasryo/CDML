@@ -40,8 +40,11 @@ public static class RegistroDasTelas
         Ligar<IAutorizacoesNaTela, Ligacoes.AutorizacoesSobreOMotor>(servicos);
         Ligar<IGlosasNaTela, Ligacoes.GlosasSobreOMotor>(servicos);
         Ligar<IAuditoriaNaTela, Ligacoes.AuditoriaSobreOMotor>(servicos);
+        Ligar<ILotesNaTela, Ligacoes.LotesSobreOMotor>(servicos);
         Ligar<IIndicadoresNaTela, Ligacoes.IndicadoresSobreOMotor>(servicos);
         Ligar<IRepasses, Ligacoes.RepassesSobreOMotor>(servicos);
+        // A central de avisos fala com os contratos acima (já um escopo por chamada): vale igual no real e na prévia.
+        servicos.TryAddScoped<IAvisosDaCentral, Ligacoes.AvisosSobreAsLeituras>();
         return servicos;
     }
 
@@ -81,6 +84,10 @@ public static class RegistroDasTelas
         servicos.AddScoped<IAutorizacoesNaTela, AutorizacoesDaPrevia>();
         servicos.AddScoped<IGlosasNaTela, GlosasDaPrevia>();
         servicos.AddScoped<IAuditoriaNaTela, AuditoriaDaPrevia>();
+        servicos.AddSingleton<MetasDaPrevia>();
+        servicos.AddSingleton<BancoDosLotesDaPrevia>();
+        servicos.AddScoped<ILotesNaTela, LotesDaPrevia>();
+        servicos.TryAddSingleton<IGeradorDeLoteTiss, CDML.Integracoes.Tiss.GeradorDeLoteTiss>();
         servicos.AddScoped<IIndicadoresNaTela, IndicadoresDaPrevia>();
         servicos.AddSingleton<IRepasses, RepassesDaPrevia>();
         servicos.TryAddSingleton<IGeradorDePix, PixDaPrevia>();

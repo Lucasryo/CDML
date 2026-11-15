@@ -45,7 +45,7 @@
                 <Linha Context="c">
                     <td class="col-folga col-folga--quebra">
                         <span class="pessoa">
-                            <span class="iniciais-v5 iniciais-v5--convenio" aria-hidden="true">@Iniciais(c.Nome)</span>
+                            <span class="iniciais" aria-hidden="true">@Iniciais(c.Nome)</span>
                             <Celula Sub="@($"ANS {c.RegistroAns}")"><a class="linha-convenio__nome" href="@Endereco(c)" @onclick:stopPropagation="true" data-abrir-convenio>@c.Nome</a></Celula>
                         </span>
                     </td>
@@ -60,32 +60,33 @@
 }
 else
 {
-    <a class="voltar-convenios" href="configuracao/convenios" data-voltar><Icone Nome="esquerda" />Convênios e preços</a>
     @switch (_detalhe.Estado)
     {
         case EstadoDaLeitura.Carregando when _detalhe.Dado is null:
+            <CabecalhoDaPagina Titulo="Convênio" Serve="@ServeODetalhe" Voltar="configuracao/convenios" RotuloDoVoltar="Voltar a Convênios e preços" />
             <p class="so-leitor" role="status">Carregando o convênio…</p>
             <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
             break;
         case EstadoDaLeitura.Falha:
+            <CabecalhoDaPagina Titulo="Convênio" Serve="@ServeODetalhe" Voltar="configuracao/convenios" RotuloDoVoltar="Voltar a Convênios e preços" />
             <FalhaAoCarregar Titulo="Falha ao carregar o convênio" Texto="O convênio não foi lido. Nada foi alterado." OnTentarDeNovo="CarregarDetalheAsync" Quando="_detalhe.FalhouEm" />
             break;
         default:
             if (_detalhe.Dado is not { } d)
             {
+                <CabecalhoDaPagina Titulo="Convênio" Serve="@ServeODetalhe" Voltar="configuracao/convenios" RotuloDoVoltar="Voltar a Convênios e preços" />
                 <EstadoVazio Titulo="Convênio não encontrado" Texto="Ele pode ter sido excluído. Volte à lista de convênios." />
                 break;
             }
             var c = d.Convenio;
             var encerrado = c.Situacao == SituacaoDoConvenio.Encerrado;
-            <header class="convenio-cab">
-                <span class="cartao-convenio__iniciais" aria-hidden="true">@Iniciais(c.Nome)</span>
-                <h1 class="convenio-cab__nome">@c.Nome</h1>
-                <span class="chip" data-convenio="@Chave(c.Situacao)" data-situacao-convenio>@RotuloDaSituacao(c)</span>
-                <span class="convenio-cab__acoes">
-                    <Abas Itens="AbasDoConvenio" Ativa="@_aba" AtivaChanged="a => _aba = a" Rotulo="Convênio" />
+            <CabecalhoDaPagina Titulo="@c.Nome" Serve="@ServeODetalhe" Voltar="configuracao/convenios" RotuloDoVoltar="Voltar a Convênios e preços">
+                <Selos><span class="chip" data-convenio="@Chave(c.Situacao)" data-situacao-convenio>@RotuloDaSituacao(c)</span></Selos>
+                <Acoes>
                     @if (PodeConfigurar && !encerrado)
                     {
+                        @if (c.GuiasNaoBaixadas == 0) {<Botao Tipo="texto" OnClick="ExcluirAsync" data-acao="excluir">Excluir</Botao>}
+                        <Botao Tipo="perigo-contorno" OnClick="AbrirEncerrar" data-acao="encerrar">Encerrar</Botao>
                         @if (c.Situacao == SituacaoDoConvenio.Pausado)
                         {
                             <Botao OnClick="ReativarAsync" data-acao="reativar">Reativar</Botao>
@@ -94,21 +95,21 @@ else
                         {
                             <Botao OnClick="PausarAsync" data-acao="pausar">Pausar</Botao>
                         }
-                        <Botao Tipo="perigo-texto" OnClick="AbrirEncerrar" data-acao="encerrar">Encerrar</Botao>
-                        @if (c.GuiasNaoBaixadas == 0) {<Botao Tipo="texto" OnClick="ExcluirAsync" data-acao="excluir">Excluir</Botao>}
                     }
-                </span>
-            </header>
+                </Acoes>
+            </CabecalhoDaPagina>
             @if (encerrado)
             {
                 <Aviso Tipo="info">Convênio encerrado em @(c.EncerradoEm is { } em ? Formato.Data(em) : "—"): não aceita guia nem preço novo. As guias e as contas dele continuam nos relatórios.</Aviso>
             }
+            <div class="abas-e-acao">
+                <Abas Itens="AbasDoConvenio" Ativa="@_aba" AtivaChanged="a => _aba = a" Rotulo="Convênio" />
+                @if (_aba == "tabela" && PodeConfigurar && !encerrado) {<Botao Icone="mais" Compacto="true" OnClick="() => AbrirNovoPreco(null)" data-acao="incluir-procedimento">Incluir procedimento</Botao>}
+            </div>
 
             @if (_aba == "tabela")
             {
-                <section class="cartao pilha g-16" aria-labelledby="tabela-titulo" data-tabela-precos>
-                    <div class="cartao__cab"><h2 id="tabela-titulo" class="cartao__titulo">Tabela de preços</h2>
-                        @if (PodeConfigurar && !encerrado) {<Botao Icone="mais" Compacto="true" OnClick="() => AbrirNovoPreco(null)" data-acao="incluir-procedimento">Incluir procedimento</Botao>}</div>
+                <section class="pilha g-16" aria-label="Tabela de preços" data-tabela-precos>
                     @{ var linhas = PorProcedimento(d.Tabela); }
                     @if (_procedimento is { } pedido && linhas.All(l => l.Atual.CodigoTuss != pedido) && _preco is null)
                     {
@@ -171,8 +172,7 @@ else
             }
             else
             {
-                <section class="cartao pilha g-16 larg-form" aria-labelledby="regras-titulo" data-regras>
-                    <h2 id="regras-titulo" class="cartao__titulo">Regras</h2>
+                <section class="cartao pilha g-16 larg-form" aria-label="Regras do convênio" data-regras>
                     <FormularioDoConvenio Formulario="_regras" Erros="_rRegras" SoLeitura="@(!PodeConfigurar || encerrado)" Categorias="_categorias" />
                     @if (_rRegras is { Ok: false } rr && rr.Erros.Count == 0) {<Aviso Tipo="erro">@rr.Mensagem</Aviso>}
                     @if (PodeConfigurar && !encerrado) {<div class="linha g-8"><Botao Tipo="principal" OnClick="SalvarRegrasAsync" data-acao="salvar-regras">Salvar regras</Botao></div>}
@@ -255,6 +255,7 @@ else
     /// <summary>Código TUSS: abre a tabela no procedimento (vem do "Incluir preço" da conferência da guia).</summary>
     [SupplyParameterFromQuery(Name = "procedimento")] public string? ProcedimentoNaUrl { get; set; }
 
+    private const string ServeODetalhe = "A tabela de preços com a vigência à vista e as regras do faturamento deste convênio. Pausar é por um tempo; encerrar é definitivo.";
     private static readonly IReadOnlyList<Aba> AbasDoConvenio = [new("tabela", "Tabela de preços"), new("regras", "Regras")];
 
     private readonly Leitura<IReadOnlyList<ItemDeConvenio>> _lista = new();

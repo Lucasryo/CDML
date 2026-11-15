@@ -1,5 +1,5 @@
 @using System.Reflection
-@* O logo da clínica, inline em currentColor (cor de --cor-logo: grafite no claro, claro no escuro). RECRIAÇÃO PROVISÓRIA
+@* O logo da clínica, inline em currentColor (cor de --cor-logo: o marinho Lagomar no claro, o único marinho permitido no projeto; claro no escuro). RECRIAÇÃO PROVISÓRIA
    da Lagomar a partir da foto da fachada (Design/Marca/LEIA-ME-da-marca.md): quando o original chegar, troca-se o SVG
    com o mesmo nome. Área de proteção e tamanho mínimo: assinatura com 32 px ou mais; abaixo disso, só o símbolo. *@
 <span class="@($"logotipo logotipo--{Tamanho} {Classe}".Trim())" role="img" aria-label="Centro Médico Lagomar">@((MarkupString)Svg)</span>

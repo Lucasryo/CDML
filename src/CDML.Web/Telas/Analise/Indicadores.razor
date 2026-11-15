@@ -4,22 +4,33 @@
 @using Fat = CDML.Aplicacao.Faturamento.PermissoesDoFaturamento
 @using CDML.Aplicacao.Analise
 @using CDML.Aplicacao.Faturamento
+@using CDML.Dominio.Analise
 @inject IIndicadoresNaTela Servico
+@inject Notificacoes Notificacoes
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject ILogger<Indicadores> Log
+@inject IJSRuntime JS
 @* Indicadores (Análise), no esqueleto da v6, só de leitura: o que entrou no período contra o período anterior até o mesmo
    ponto, a glosa e o prazo real de pagamento dos convênios (guias com retorno registrado no período) e o particular em atraso
    hoje (a mesma leitura da Régua de cobrança). Cada bloco aparece só para quem tem a permissão dele; sem guia com retorno, o
-   bloco diz isso em vez de mostrar zero. Meta de receita, "Atualizar os prazos", Exportar, a aba Profissionais e as frases de
-   diagnóstico do protótipo não têm lastro no motor: não estão aqui. A tela só desenha: intervalo, percentuais e médias vêm
-   prontos (IntervaloDaAnalise, IndicadoresDeConvenios). Sem ação principal: a tela é de leitura, com portas para onde se age. *@
+   bloco diz isso em vez de mostrar zero. Meta de receita (decisão do dono, 15/11/2026): na Semana e no Mês, o cartão "Receita
+   sobre a meta" toma o lugar de "Entrou" (o que entrou e a comparação com o período anterior seguem no pop-out dele); sem meta,
+   diz "Sem meta" e nunca inventa percentual. A aba "Receita e meta" mostra o realizado contra a meta por semana do mês (ou
+   por mês, no trimestre e no ano). A gerência informa a meta num formulário (modal), aberto pelo cartão, pela aba ou pelo
+   aviso do Início (indicadores?definir=mensal|semanal). "Atualizar os prazos", Exportar, a aba Profissionais e as frases de
+   diagnóstico do protótipo não têm lastro no motor: não estão aqui. A tela só desenha: intervalo, percentuais, ritmo e
+   médias vêm prontos (IntervaloDaAnalise, IndicadoresDeConvenios, CalculoDaMeta, FatiasDaMeta). Sem ação principal: a tela
+   é de leitura, com portas para onde se age; no formulário da meta, a principal é "Salvar meta".
+   Movimento (catálogo): D4, a barra da meta enche ao aparecer e o traço de "hoje" mostra onde a receita deveria estar
+   (ProgressoDaMeta.EsperadoAteHoje, dias úteis passados sobre os do período; na aba, só a semana ou o mês corrente); F1 no
+   "Salvar meta"; D2, o percentual do cartão gira junto com o salvamento (AcaoNoTotal). *@
 
 <PageTitle>Indicadores · CDML</PageTitle>
 <header class="painel-cab">
     <div class="painel-cab__titulo">
         <div class="linha g-8">
             <h1>Indicadores</h1>
-            <AjudaDaTela Tela="Indicadores" Serve="Mostra quanto entrou no período, quanto os convênios glosam, em quantos dias pagam e quanto o particular deve em atraso." Termos="Termos" />
+            <AjudaDaTela Tela="Indicadores" Serve="Mostra quanto entrou no período e quanto isso é da meta, quanto os convênios glosam, em quantos dias pagam e quanto o particular deve em atraso." Termos="Termos" />
         </div>
         @if (_leitura.Dado is { } lido) {<p data-periodo>@RotuloDoPeriodo(lido.Intervalo)</p>}
     </div>
@@ -32,7 +43,7 @@
 {
     case EstadoDaLeitura.Carregando when _leitura.Dado is null:
         <p class="so-leitor" role="status">Carregando os indicadores…</p>
-        <FaixaDeIndicadores Rotulo="Números dos indicadores">@foreach (var r in new[] { "Entrou no período", "Prazo real de pagamento", "Glosa", "Particular em atraso" }) {<Indicador Rotulo="@r"><Esqueleto Tamanho="valor" /></Indicador>}</FaixaDeIndicadores>
+        <FaixaDeIndicadores Rotulo="Números dos indicadores">@foreach (var r in new[] { _periodo is PeriodoDaAnalise.Semana or PeriodoDaAnalise.Mes ? "Receita sobre a meta" : "Entrou no período", "Prazo real de pagamento", "Glosa", "Particular em atraso" }) {<Indicador Rotulo="@r"><Esqueleto Tamanho="valor" /></Indicador>}</FaixaDeIndicadores>
         <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
         break;
     case EstadoDaLeitura.Falha:
@@ -43,7 +54,36 @@
         var cv = d.Convenios;
         var i = 0;
         <FaixaDeIndicadores Rotulo="Números dos indicadores" Colunas="@((d.Entradas is null ? 0 : 2) + (cv is null ? 0 : 2))">
-            @if (d.Entradas is { } e)
+            @if (d.Meta is { } rm)
+            {
+                <Indicador Rotulo="Receita sobre a meta" Indice="@(i++)" Chave="meta" RotuloDoDetalhe="@($"Receita e meta {NoPeriodo(d.Intervalo)}")" Aberto="@(_aberto == "meta")" AoAlternar='() => Alternar("meta")'>
+                    <ChildContent>@if (rm.Progresso is { } pr) {<span data-meta-percentual><span data-conta><Contagem Quantidade="pr.Percentual" Acao="_acaoMeta" /></span><span class="t-16 suave"> %</span></span>} else {<span class="suave" data-sem-meta>Sem meta</span>}</ChildContent>
+                    <ApoioRico>
+                        @if (rm.Progresso is { } pb)
+                        {
+                            <span class="indicador__barra" data-meta-barra><Medidor Percentual="@Math.Min(100, pb.Percentual)" Marca="pb.EsperadoAteHoje" Tipo="@(pb.Alcancada ? "entrada" : "")" Rotulo="@RotuloDaBarra(pb.Percentual, pb.EsperadoAteHoje)" /></span>
+                        }
+                        <span>@ApoioDaMeta(rm)</span>
+                    </ApoioRico>
+                    <Detalhe>
+                        <p class="popout__titulo">@($"Entrou {NoPeriodo(d.Intervalo)}") <span class="popout__total" data-meta-realizado>@Formato.Dinheiro(rm.Realizado)</span></p>
+                        @if (d.Entradas?.Variacao is { } v) {<span data-entrou-variacao><Variacao Texto="@($"{Percentual(v, true)} contra {Formato.Dinheiro(d.Entradas.EntrouNoAnterior)} {NoAnterior(d.Intervalo)}")" Tipo="@(v == 0 ? "neutra" : v > 0 ? "bom" : "ruim")" /></span>}
+                        <dl class="popout__dados" data-meta-dados>
+                            <dt>@NomeDaMeta(rm.Meta.Tipo)</dt><dd>@(rm.Meta.Valor is { } mv ? Formato.Dinheiro(mv) : "Sem meta")</dd>
+                            @if (rm.Progresso is { } p2)
+                            {
+                                <dt>Falta</dt><dd data-meta-falta>@(p2.Alcancada ? "Meta alcançada" : Formato.Dinheiro(p2.Falta))</dd>
+                                <dt>Dias úteis que faltam</dt><dd data-meta-dias>@p2.DiasUteisQueFaltam</dd>
+                                @if (!p2.Alcancada) {<dt>Ritmo por dia útil</dt><dd data-meta-ritmo>@(p2.RitmoPorDiaUtil is { } ritmo ? Formato.Dinheiro(ritmo) : "Sem dia útil")</dd>}
+                            }
+                        </dl>
+                        @if (rm.Meta.Historico.Count > 0) {var ult = rm.Meta.Historico[0];<p class="t-12 suave" data-meta-quem>@(ult.De is null ? "Informada" : "Alterada") por @ult.Por em @Formato.DataHora(ult.Em).</p>}
+                        else {<p class="t-12 suave">@(d.PodeDefinirMeta ? "A meta ainda não foi informada." : "A meta ainda não foi informada pela gerência.")</p>}
+                        @if (d.PodeDefinirMeta) {<Botao Compacto="true" OnClick="() => AbrirMetaAsync(rm.Meta.Tipo)" data-acao="definir-meta">@(rm.Meta.Valor is null ? "Definir meta" : "Alterar meta")</Botao>}
+                    </Detalhe>
+                </Indicador>
+            }
+            else if (d.Entradas is { } e)
             {
                 <Indicador Rotulo="@($"Entrou {NoPeriodo(d.Intervalo)}")" Indice="@(i++)" Apoio="@($"{Formato.Dinheiro(e.EntrouNoAnterior)} {NoAnterior(d.Intervalo)}")" data-numero="entrou">
                     <ChildContent><Valor Quantia="e.Entrou" Contar="true" /></ChildContent>
@@ -73,7 +113,47 @@
             }
         </FaixaDeIndicadores>
         <Abas Itens="AbasDe(d)" Ativa="@AbaAtiva(d)" AtivaChanged="x => _aba = x" Rotulo="Visões dos indicadores" />
-        if (AbaAtiva(d) == "convenios" && cv is not null)
+        if (AbaAtiva(d) == "meta" && d.ContraAMeta is { Count: > 0 } fatias)
+        {
+            var semanal = fatias[0].Tipo == TipoDeMeta.Semanal;
+            var mesDaAba = semanal ? NomeDoMes(Relogio.Hoje) : NoPeriodo(d.Intervalo);
+            <section class="secao" aria-labelledby="ind-meta" data-receita-e-meta>
+                <div><h2 id="ind-meta">@(semanal ? "Receita e meta por semana" : "Receita e meta por mês")</h2>
+                    <p class="suave t-12">@(semanal
+                        ? $"O que entrou nas contas em cada semana de {mesDaAba} (de segunda a domingo, inteira), contra a meta semanal informada pela gerência."
+                        : $"O que entrou nas contas em cada mês {mesDaAba}, contra a meta mensal informada pela gerência.")</p></div>
+                <div class="cartao">
+                    <GraficoDeBarras Grupos="fatias.Select(f => (IReadOnlyList<decimal?>)[f.Meta, f.Futura ? null : f.Realizado]).ToList()" Classes="ClassesDaMeta"
+                                     Rotulos="fatias.Select(RotuloCurto).ToList()" Descricao="@($"Meta e receita {(semanal ? "por semana" : "por mês")}; os números estão na tabela abaixo.")" />
+                    <div class="legenda">
+                        <span class="legenda__item"><span class="legenda__bloco" style="--c: var(--graf-previsto)"></span>Meta</span>
+                        <span class="legenda__item"><span class="legenda__bloco" style="--c: var(--graf-1)"></span>Entrou</span>
+                    </div>
+                </div>
+                <div class="tabela-caixa"><div class="tabela-rolagem">
+                    <table class="tabela">
+                        <thead><tr><th scope="col">@(semanal ? "Semana" : "Mês")</th><th scope="col" class="num">Entrou</th><th scope="col" class="num">Meta</th><th scope="col" class="num">Sobre a meta</th><th scope="col" class="col-folga"><span class="so-leitor">Proporção</span></th></tr></thead>
+                        <tbody>
+                            @foreach (var f in fatias)
+                            {
+                                <tr data-fatia-da-meta data-corrente="@(f.Corrente ? "sim" : null)">
+                                    <td>@RotuloLongo(f)@if (f.Corrente) {<span class="t-12 suave"> · @(semanal ? "esta semana" : "este mês")</span>}</td>
+                                    <td class="num">@if (f.Futura) {<span class="suave">–</span>} else {<Valor Quantia="f.Realizado" />}</td>
+                                    <td class="num">@if (f.Meta is { } fm) {<Valor Quantia="fm" />} else {<span class="suave" data-fatia-sem-meta>Sem meta</span>}</td>
+                                    <td class="num forte" data-fatia-percentual>@(f.Percentual is { } fp ? $"{fp} %" : "–")</td>
+                                    <td class="col-folga">@if (f.Percentual is { } mp) {<Medidor Percentual="@Math.Min(100, mp)" Marca="f.EsperadoAteHoje" Tipo="@(mp >= 100 ? "entrada" : "")" Rotulo="@($"{RotuloLongo(f)}: {RotuloDaBarra(mp, f.EsperadoAteHoje)}")" />}</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div></div>
+                @if (d.PodeDefinirMeta)
+                {
+                    <div class="linha g-8"><Botao OnClick="() => AbrirMetaAsync(semanal ? TipoDeMeta.Semanal : TipoDeMeta.Mensal)" data-acao="definir-meta-aba">@(semanal ? "Meta desta semana" : "Meta deste mês")</Botao></div>
+                }
+            </section>
+        }
+        else if (AbaAtiva(d) == "convenios" && cv is not null)
         {
             if (cv.Convenios.Count == 0)
             {
@@ -97,7 +177,7 @@
                                     <td class="num">@c.GuiasComRetorno</td>
                                     <td class="num">@Formato.Quantos(c.PrazoCombinadoEmDias, "dia", "dias")</td>
                                     <td class="num forte" data-prazo-real>@Formato.Quantos(c.PrazoRealEmDias, "dia", "dias")</td>
-                                    <td class="col-folga"><Celula Sub="@Atraso(c)"><Medidor Percentual="@(c.PrazoRealEmDias * 100 / maiorPrazo)" Tipo="@(c.Atraso > 0 ? "atencao" : "entrada")" Rotulo="@($"{c.Nome}: {c.PrazoRealEmDias} dias reais, {c.PrazoCombinadoEmDias} combinados")" /></Celula></td>
+                                    <td class="col-folga"><Celula Sub="@Atraso(c)"><Medidor Percentual="@(c.PrazoRealEmDias * 100 / maiorPrazo)" Marca="@(c.PrazoCombinadoEmDias * 100 / maiorPrazo)" Tipo="@(c.Atraso > 0 ? "atencao" : "entrada")" Rotulo="@($"{c.Nome}: {c.PrazoRealEmDias} dias reais, {c.PrazoCombinadoEmDias} combinados")" /></Celula></td>
                                 </tr>
                             }
                         </tbody>
@@ -157,22 +237,175 @@
         break;
 }
 
+<Flutuante Aberto="_formMeta is not null" OnFechar="FecharMeta" Id="meta" Tipo="modal modal--dialogo" Titulo="Meta de receita"
+           Subtitulo="@(_metaNoForm is { } mf ? PeriodoDaMetaPorExtenso(mf) : null)">
+    <ChildContent>
+        <Abas Itens="TiposDeMeta" Ativa="@_formMeta?.ToString()" AtivaChanged="TrocarTipoDaMetaAsync" Rotulo="De que período é a meta" Seletor="true" />
+        @if (_metaFalhou)
+        {
+            <Aviso Tipo="erro" data-meta-falha><ChildContent>Não consegui ler a meta atual. Nada foi alterado.</ChildContent>
+                <Acao><Botao Tipo="texto" OnClick="() => AbrirMetaAsync(_formMeta ?? TipoDeMeta.Mensal)">Tentar de novo</Botao></Acao></Aviso>
+        }
+        else if (_metaNoForm is not { } m)
+        {
+            <p class="so-leitor" role="status">Carregando a meta…</p>
+            <Esqueleto Tamanho="longo" />
+        }
+        else
+        {
+            @if (ErroGeralDaMeta is { } eg) {<Aviso Tipo="erro" data-meta-erro-geral>@eg</Aviso>}
+            <CampoDinheiro Rotulo="@NomeDaMeta(m.Tipo)" Id="meta-valor" @bind-Valor="_valorDaMeta" Dica="@DicaDaMeta(m)" Erro="@_rMeta?.Erro("Valor")" data-foco />
+            @if (m.Valor is not null)
+            {
+                <CampoTexto Rotulo="Por que mudou" Id="meta-motivo" @bind-Valor="_motivoDaMeta" Erro="@_rMeta?.Erro("Motivo")" Exemplo="Agenda reduzida pelo feriado" Maximo="300"
+                            Dica="Fica no histórico da meta, com o seu nome." />
+            }
+            @if (m.Historico.Count > 0)
+            {
+                <div data-meta-historico>
+                    <p class="t-12 suave">Histórico</p>
+                    <ul class="t-12">
+                        @foreach (var h in m.Historico.Take(3))
+                        {
+                            <li>@(h.De is { } de ? $"{Formato.Dinheiro(de)} → {Formato.Dinheiro(h.Para)}" : $"Definida em {Formato.Dinheiro(h.Para)}")<span class="suave"> · @h.Por, @Formato.DataHora(h.Em)@(h.Motivo is { } mo ? $" · {mo}" : "")</span></li>
+                        }
+                    </ul>
+                </div>
+            }
+        }
+    </ChildContent>
+    <Rodape><Botao OnClick="FecharMeta">Cancelar</Botao><Botao Tipo="principal" OnClick="SalvarMetaAsync" Desabilitado="@(_metaNoForm is null)" RotuloAoGravar="Salvando…" Feito="@_metaFeita" data-acao="salvar-meta">Salvar meta</Botao></Rodape>
+</Flutuante>
+
 @code {
     private static readonly IReadOnlyList<TermoDaAjuda> Termos =
     [
         new("Entrou no período", "O dinheiro que entrou nas contas do primeiro dia do período até hoje, comparado ao período anterior até o mesmo ponto."),
+        new("Receita sobre a meta", "O que entrou na semana (de segunda a domingo) ou no mês, dividido pela meta que a gerência informou, em % inteiro arredondado para baixo: 100 % só quando a meta foi alcançada."),
+        new("Ritmo por dia útil", "Quanto precisa entrar em cada dia útil que falta, contando hoje, para chegar à meta. Fim de semana e feriado não contam."),
         new("Prazo real", "Média dos dias entre a baixa da guia no portal e o retorno do convênio registrado em Guias. Não é a data do crédito conferido no banco."),
         new("Glosa", "O valor que os convênios deixaram de pagar, dividido pelo valor apresentado, nas guias com retorno registrado no período."),
     ];
 
     private static readonly IReadOnlyList<Aba> Periodos =
-        [new(nameof(PeriodoDaAnalise.Mes), "Mês"), new(nameof(PeriodoDaAnalise.Trimestre), "Trimestre"), new(nameof(PeriodoDaAnalise.Ano), "Ano")];
+        [new(nameof(PeriodoDaAnalise.Semana), "Semana"), new(nameof(PeriodoDaAnalise.Mes), "Mês"), new(nameof(PeriodoDaAnalise.Trimestre), "Trimestre"), new(nameof(PeriodoDaAnalise.Ano), "Ano")];
 
     private readonly Leitura<IndicadoresNaTela> _leitura = new();
     private PeriodoDaAnalise _periodo = PeriodoDaAnalise.Mes;
-    private string _aba = "convenios";
+    private static readonly IReadOnlyList<string> ClassesDaMeta = ["grafico__barra--prev", "grafico__barra"];
+    private static readonly IReadOnlyList<Aba> TiposDeMeta = [new(nameof(TipoDeMeta.Semanal), "Semana"), new(nameof(TipoDeMeta.Mensal), "Mês")];
 
-    protected override Task OnInitializedAsync() => CarregarAsync();
+    [SupplyParameterFromQuery(Name = "definir")] public string? DefinirNaUrl { get; set; }
+
+    private string _aba = "convenios";
+    private string? _aberto;
+
+    // O formulário da meta.
+    private TipoDeMeta? _formMeta;
+    private MetaDoPeriodo? _metaNoForm;
+    private bool _metaFalhou;
+    private decimal? _valorDaMeta;
+    private string? _motivoDaMeta;
+    private ResultadoDaAcao? _rMeta;
+    private string? _metaFeita;          // F1: "Meta salva", um instante, antes de o formulário fechar
+    private AcaoNoTotal _acaoMeta;       // D2: o percentual do cartão gira quando muda junto com o salvamento
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Vindo do aviso do Início: abre no período da meta que falta, já com o formulário aberto.
+        if (Enderecos.MetaADefinirEm(DefinirNaUrl) is { } tipo)
+        {
+            _periodo = tipo == TipoDeMeta.Semanal ? PeriodoDaAnalise.Semana : PeriodoDaAnalise.Mes;
+            await CarregarAsync();
+            await AbrirMetaAsync(tipo);
+            return;
+        }
+
+        await CarregarAsync();
+    }
+
+    private void Alternar(string chave) => _aberto = _aberto == chave ? null : chave;
+
+    private async Task AbrirMetaAsync(TipoDeMeta tipo)
+    {
+        _aberto = null;
+        _formMeta = tipo;
+        _metaNoForm = null;
+        _metaFalhou = false;
+        _rMeta = null;
+        _motivoDaMeta = null;
+        _valorDaMeta = null;
+        try
+        {
+            _metaNoForm = await Servico.MetaParaDefinirAsync(tipo);
+            // O sistema preenche o que sabe: a meta atual; sem ela, a anterior do mesmo tipo, como sugestão (a dica diz de quando é).
+            _valorDaMeta = _metaNoForm.Valor ?? _metaNoForm.Sugestao;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogError(ex, "Indicadores: leitura da meta falhou");
+            _metaFalhou = true;
+        }
+    }
+
+    private Task TrocarTipoDaMetaAsync(string id) => AbrirMetaAsync(Enum.Parse<TipoDeMeta>(id));
+
+    private void FecharMeta() { _formMeta = null; _rMeta = null; }
+
+    private async Task SalvarMetaAsync()
+    {
+        if (_formMeta is not { } tipo) return;
+        _rMeta = await Servico.DefinirMetaAsync(tipo, _valorDaMeta, _metaNoForm?.Valor is null ? null : _motivoDaMeta);
+        if (!_rMeta.Ok) return;
+        Notificacoes.Sucesso(_rMeta.Mensagem);
+        _metaFeita = "Meta salva";
+        StateHasChanged();
+        try { await JS.InvokeVoidAsync("cdmlAnima.listas.esperar", "--mov-320"); }
+        catch (JSException ex) { Log.LogDebug(ex, "Indicadores: movimento indisponível"); }
+        catch (JSDisconnectedException) { }
+        catch (InvalidOperationException) { }
+        _metaFeita = null;
+        FecharMeta();
+        _acaoMeta = _acaoMeta.Depois();   // antes de reler: o percentual novo chega junto com a ação e gira
+        await CarregarAsync();
+    }
+
+    /// <summary>O rótulo acessível da barra da meta: o número dela e, quando há, onde deveria estar hoje (o traço).</summary>
+    private static string RotuloDaBarra(int percentual, int? esperado) =>
+        esperado is { } e ? $"{percentual} % da meta; pelo ritmo dos dias úteis, hoje deveria estar em {e} %" : $"{percentual} % da meta";
+
+    /// <summary>Erro que não é de Valor nem de Motivo (período encerrado, permissão, conflito): aviso no topo do formulário.</summary>
+    private string? ErroGeralDaMeta => _rMeta is { Ok: false } r
+        ? (r.Erros.Count == 0 ? r.Mensagem : r.Erros.Where(e => e.Key is not ("Valor" or "Motivo")).Select(e => e.Value).FirstOrDefault())
+        : null;
+
+    private static string NomeDaMeta(TipoDeMeta t) => t == TipoDeMeta.Semanal ? "Meta da semana" : "Meta do mês";
+
+    private static string PeriodoDaMetaPorExtenso(MetaDoPeriodo m) => m.Tipo == TipoDeMeta.Semanal
+        ? $"Semana de {Formato.Data(m.Inicio)} a {Formato.Data(m.Fim)}"
+        : $"{Maiuscula(NomeDoMes(m.Inicio))} de {m.Inicio.Year}, de {m.Inicio.Day:00}/{m.Inicio.Month:00} a {m.Fim.Day:00}/{m.Fim.Month:00}";
+
+    private static string DicaDaMeta(MetaDoPeriodo m) => m.Valor is { } atual
+        ? $"Hoje a meta é {Formato.Dinheiro(atual)}. Escreva o novo valor."
+        : m.Sugestao is { } s && m.SugestaoDe is { } de
+            ? $"Sugestão: a meta {(m.Tipo == TipoDeMeta.Semanal ? $"da semana de {Formato.Data(de)}" : $"de {NomeDoMes(de)}")}, {Formato.Dinheiro(s)}. Confira antes de salvar."
+            : "Nenhuma meta anterior: escreva o valor.";
+
+    private static string Maiuscula(string t) => t.Length == 0 ? t : char.ToUpper(t[0], Formato.PtBr) + t[1..];
+
+    private static string ApoioDaMeta(ReceitaSobreAMeta m)
+    {
+        var periodo = m.Meta.Tipo == TipoDeMeta.Semanal ? "esta semana" : "este mês";
+        if (m.Progresso is not { } p) return $"para {periodo} · entrou {Formato.Dinheiro(m.Realizado)}";
+        var dias = p.Alcancada ? "meta alcançada" : p.DiasUteisQueFaltam == 0 ? "sem dia útil restante" : p.DiasUteisQueFaltam == 1 ? "falta 1 dia útil" : $"faltam {p.DiasUteisQueFaltam} dias úteis";
+        return $"{Formato.Dinheiro(m.Realizado)} de {Formato.Dinheiro(p.Meta)}, {dias}";
+    }
+
+    private static string RotuloCurto(FatiaDaMeta f) => f.Tipo == TipoDeMeta.Semanal ? $"{f.Inicio.Day:00}/{f.Inicio.Month:00}" : Maiuscula(f.Inicio.ToString("MMM", Formato.PtBr).TrimEnd('.'));
+
+    private static string RotuloLongo(FatiaDaMeta f) => f.Tipo == TipoDeMeta.Semanal
+        ? $"{f.Inicio.Day:00}/{f.Inicio.Month:00} a {f.Fim.Day:00}/{f.Fim.Month:00}"
+        : Maiuscula(NomeDoMes(f.Inicio));
 
     private Task CarregarAsync()
     {
@@ -186,16 +419,22 @@
         return CarregarAsync();
     }
 
-    /// <summary>As abas que quem vê pode ler: Convênios pede o faturamento; Particular, o financeiro.</summary>
+    /// <summary>As abas que quem vê pode ler: Convênios pede o faturamento; Receita e meta e Particular, o financeiro.</summary>
     private static List<Aba> AbasDe(IndicadoresNaTela d)
     {
         var abas = new List<Aba>();
         if (d.Convenios is { } c) abas.Add(new("convenios", "Convênios", c.Convenios.Count));
+        if (d.ContraAMeta is { Count: > 0 }) abas.Add(new("meta", "Receita e meta"));
         if (d.Particular is { } p) abas.Add(new("particular", "Particular", p.Devedores));
         return abas;
     }
 
-    private string AbaAtiva(IndicadoresNaTela d) => _aba == "convenios" && d.Convenios is null ? "particular" : _aba == "particular" && d.Particular is null ? "convenios" : _aba;
+    /// <summary>A aba pedida, se quem vê pode lê-la; senão, a primeira que pode.</summary>
+    private string AbaAtiva(IndicadoresNaTela d)
+    {
+        var abas = AbasDe(d);
+        return abas.Any(a => a.Id == _aba) ? _aba : abas.FirstOrDefault()?.Id ?? _aba;
+    }
 
     private static string NomeDoMes(DateOnly dia) => dia.ToString("MMMM", Formato.PtBr);
 
@@ -203,6 +442,7 @@
 
     private static string NoPeriodo(IntervaloDaAnalise i) => i.Periodo switch
     {
+        PeriodoDaAnalise.Semana => "nesta semana",
         PeriodoDaAnalise.Trimestre => $"no {Trimestre(i.Inicio)}º trimestre",
         PeriodoDaAnalise.Ano => $"em {i.Inicio.Year}",
         _ => $"em {NomeDoMes(i.Inicio)}"
@@ -211,6 +451,7 @@
     /// <summary>O período anterior até o mesmo ponto, como o apoio de "Entrou" o escreve.</summary>
     private static string NoAnterior(IntervaloDaAnalise i) => i.Periodo switch
     {
+        PeriodoDaAnalise.Semana => $"na semana anterior até {Formato.Data(i.AnteriorAteOMesmoPonto)}",
         PeriodoDaAnalise.Trimestre => $"no {Trimestre(i.AnteriorInicio)}º trimestre até {Formato.Data(i.AnteriorAteOMesmoPonto)}",
         PeriodoDaAnalise.Ano => $"em {i.AnteriorInicio.Year} até {Formato.Data(i.AnteriorAteOMesmoPonto)}",
         _ => $"em {NomeDoMes(i.AnteriorInicio)} até o dia {i.AnteriorAteOMesmoPonto.Day}"
@@ -218,6 +459,7 @@
 
     private static string AnteriorInteiro(IntervaloDaAnalise i) => i.Periodo switch
     {
+        PeriodoDaAnalise.Semana => "na semana anterior",
         PeriodoDaAnalise.Trimestre => $"no {Trimestre(i.AnteriorInicio)}º trimestre",
         PeriodoDaAnalise.Ano => $"em {i.AnteriorInicio.Year}",
         _ => $"em {NomeDoMes(i.AnteriorInicio)}"

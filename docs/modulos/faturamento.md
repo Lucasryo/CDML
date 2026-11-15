@@ -32,7 +32,7 @@ você" na etapa que espera a pessoa.
 | Painel do faturamento | `/faturamento` | O que falta baixar, o ciclo das guias, guias por convênio, prazos vencidos e o a receber de convênio, por período (Hoje, Mês, 30 dias) |
 | Guias | `/faturamento/guias` | Lista por situação, prazo e convênio; baixa na linha e em lote; nova guia; a trilha de cada guia |
 | Autorizações | `/faturamento/autorizacoes` | A fila das senhas de autorização das guias ainda não baixadas: sem senha, vencidas, vencendo e em dia; informa a senha copiada do portal |
-| Glosas e recursos | `/faturamento/glosas` | As guias que o convênio pagou a menos, com o prazo do recurso, e a glosa dada como perda (com aprovação) |
+| Glosas e recursos | `/faturamento/glosas` | As guias que o convênio pagou a menos, com o prazo, o recurso em passos (preparo, envio registrado, resposta) e a glosa dada como perda (com aprovação) |
 | Convênios e preços | `/configuracao/convenios` | Regras de cada convênio e a tabela de preços com vigência e histórico |
 | Profissionais da clínica | `/configuracao/profissionais` | Conselho, número, UF, CBO e especialidade de quem atende |
 | Carteirinhas | Ficha do paciente, em `/configuracao/cadastros` | Carteirinha por convênio, com validade e uma ativa por convênio |
@@ -69,29 +69,36 @@ A baixa cria ou soma, **no mesmo salvamento**, um título a receber por convêni
 atendimento), com vencimento na data da primeira baixa mais o prazo de pagamento do convênio, ajustado para
 dia útil. Se o mês já estiver fechado no financeiro, o valor entra como ajuste no mês aberto.
 
+**A glosa abate o recebível na hora** (decisão do dono, 15/11/2026, em
+[`glosa-e-recurso.md`](../decisoes/glosa-e-recurso.md)): o retorno com glosa desce o valor do título da guia no mesmo
+salvamento, com um `AjusteDeValorDoTitulo` (valor, mês em que conta, guia, motivo, quem e quando) e a trilha
+`titulo.abatido`. Abate só o saldo em aberto (o já recebido não se abate); título cancelado não é abatido; com a
+competência fechada, o ajuste conta no mês do retorno. O recurso acatado devolve o recuperado (até o que foi abatido),
+com `titulo.acrescido`. A perda não abate de novo.
+
 ## Permissões
 
 | Permissão | O que libera | Perfis que já nascem com ela |
 |---|---|---|
 | `Faturamento.Ver` | Ler o painel, as guias e os convênios | Faturamento, Financeiro |
 | `Faturamento.Lancar` | Criar e editar guias, cadastrar carteirinhas | Faturamento |
-| `Faturamento.Baixar` | Baixar guias (na linha e em lote) | Faturamento |
+| `Faturamento.Baixar` | Baixar guias (na linha e em lote), registrar o retorno e os passos do recurso de glosa | Faturamento |
 | `Faturamento.Configurar` | Convênios, preços e profissionais | só a gestora |
-| `Faturamento.AprovarPerda` | Dar uma glosa como perda (fase 2) | só a gestora |
+| `Faturamento.AprovarPerda` | Dar uma glosa como perda | só a gestora |
 
 ## Padrão TISS
 
 Versão **4.03.00**, a vigente. A referência dos campos, do lote, do demonstrativo e das glosas está em
 [`docs/faturamento/tiss.md`](../faturamento/tiss.md); os esquemas oficiais da ANS e um validador ficam em
-`tools/tiss/`. O sistema já gera e valida o XML do lote e lê o demonstrativo de pagamento
-(`src/CDML.Integracoes/Tiss`); as telas disso são a fase 2.
+`tools/tiss/`. O sistema gera e valida o XML do lote das guias baixadas (aba **Lotes** de Auditoria e lotes, ver
+abaixo) e já lê o demonstrativo de pagamento (`src/CDML.Integracoes/Tiss`; a tela do demonstrativo é a fase 2).
 
 - O número do CDML é o `numeroGuiaPrestador`; o número colado do portal é o `numeroGuiaOperadora`.
 - Um lote leva um tipo de guia só (consulta **ou** SP/SADT): regra do padrão.
 
 ## Autorizações e Glosas e recursos
 
-No menu do Faturamento, depois de Guias: **Autorizações**, **Auditoria** (ver a seção própria), Demonstrativos (fase 2) e
+No menu do Faturamento, depois de Guias: **Autorizações**, **Auditoria e lotes** (ver a seção própria), Demonstrativos (fase 2) e
 **Glosas e recursos**. As duas telas novas ficam no esqueleto da v6 e mostram só o que o motor garante.
 
 **Autorizações** (`/faturamento/autorizacoes`): entram as guias em rascunho ou prontas cujo convênio exige
@@ -100,27 +107,32 @@ antes do atendimento), *vencendo* (a validade cai de hoje até 7 dias) e *em dia
 no dia do atendimento está em dia, como na conferência, e a linha diz "valia no atendimento".
 
 **Glosas e recursos** (`/faturamento/glosas`): a glosa nasce em Guias, na frase "A operadora pagou …": valor
-menor que o da guia pede o motivo e leva a guia para recurso. O prazo do recurso é a data do retorno mais o prazo
-de recurso do cadastro do convênio; convênio sem prazo mostra "prazo não informado". Abas: *Para agir* (prazo
-vencido ou vencendo em até 5 dias), *Todas em recurso* e *Dadas como perda*.
+menor que o da guia pede o motivo, leva a guia para recurso e abate a glosa do recebível. O prazo do recurso é a data
+do retorno mais o prazo de recurso do cadastro do convênio; convênio sem prazo mostra "prazo não informado". O recurso
+anda em três passos, cada um em modal e com a trilha: **Preparar recurso** (justificativa, até 500 caracteres) →
+**Registrar envio** (a data e o protocolo copiado do portal; o sistema não envia nada) → **Registrar resposta**
+(acatado, em parte ou negado, com o valor recuperado). Abas do protótipo: *Para agir* (sem recurso ou em preparo),
+*Aguardando o convênio*, *Respondidas* e *Todas*. Números do topo: glosado no mês, em recurso (a glosa em aberto),
+**recuperado no ano** (com o % do que foi recorrido) e prazo vencendo. Regras em
+[`glosa-e-recurso.md`](../decisoes/glosa-e-recurso.md).
 
 | Lente | Autorizações | Glosas e recursos |
 |---|---|---|
-| UX | Uma fila, da que mais pede ação à que está em dia. Clique na linha, senha, data e validade no painel, um botão. O formulário vem com o que a guia já tem; o que falta fica em branco. Erro junto do campo. O contador do menu soma sem senha, vencidas e vencendo. | Abre no que pede ação. Painel com motivo, valores, prazo e os últimos passos da guia. "Dar como perda" não tem volta: abre em modal de confirmação e pede o motivo. Aviso quando há guia em recurso de convênio sem prazo cadastrado. O contador do menu soma prazo vencendo e vencido. |
-| DX | Regra em `FilaDeAutorizacoes` (constante `DiasDeSenhaVencendo`), sobre as pendências da `Conferencia`. Caso de uso `IServicoDeGuias.InformarAutorizacaoAsync` (`Faturamento.Lancar`), com `Guia.InformarAutorizacao` e trilha `guia.autorizacao`. Consulta `ListarAutorizacoesAsync`. | Regra em `FilaDeGlosas` (constante `DiasDePrazoVencendo`). Consulta `ListarGlosasAsync`; a data da perda vem da trilha (`guia.perda`). A perda usa o `DarComoPerdaAsync` que já existia (`Faturamento.AprovarPerda`). Sem migração. |
-| CX | Guia deixa de parar no portal por senha esquecida ou vencida. Nada sai da clínica: a senha é copiada do portal à mão. | A clínica vê quanto está em recurso e o que vence, sem planilha. A perda fica com motivo, quem aprovou e quando. Prazo de recurso é dado do convênio: sem cadastro, a tela não inventa. |
-| UI | Título com "?", quatro números com fio, abas com contagem, tabela com fio e painel ao lado; ação principal "Informar senha" no pé. Sem CSS novo. | O mesmo esqueleto. Não há botão cheio: nenhuma ação desta tela é o caminho principal; "Dar como perda" é contorno e a confirmação, no modal, é a de perigo. Sem CSS novo. |
+| UX | Uma fila, da que mais pede ação à que está em dia. Clique na linha, senha, data e validade no painel, um botão. O formulário vem com o que a guia já tem; o que falta fica em branco. Erro junto do campo. O contador do menu soma sem senha, vencidas e vencendo. | Abre no que é da clínica. Painel com a Trilha do recurso, motivo, valores, prazo, justificativa, protocolo e os últimos passos da guia; a ação do passo atual no pé. Os passos e "Dar como perda" não têm volta: abrem em modal. Aviso quando há glosa a recorrer de convênio sem prazo cadastrado. O contador do menu soma prazo vencendo e vencido do que ainda não foi enviado. |
+| DX | Regra em `FilaDeAutorizacoes` (constante `DiasDeSenhaVencendo`), sobre as pendências da `Conferencia`. Caso de uso `IServicoDeGuias.InformarAutorizacaoAsync` (`Faturamento.Lancar`), com `Guia.InformarAutorizacao` e trilha `guia.autorizacao`. Consulta `ListarAutorizacoesAsync`. | Regra em `FilaDeGlosas` (constante `DiasDePrazoVencendo`), `RecursoDeGlosa` e `GlosaNoTitulo`. Casos de uso `PrepararRecursoAsync`, `RegistrarEnvioDoRecursoAsync`, `RegistrarRespostaDoRecursoAsync` (`Faturamento.Baixar`) e `DarComoPerdaAsync` (`Faturamento.AprovarPerda`). Consulta `ListarGlosasAsync`; a data da perda vem da trilha (`guia.perda`). |
+| CX | Guia deixa de parar no portal por senha esquecida ou vencida. Nada sai da clínica: a senha é copiada do portal à mão. | A clínica vê quanto está em recurso, o que vence e quanto o recurso recuperou, sem planilha. O a receber já vem sem a glosa. A perda fica com motivo, quem aprovou e quando. Prazo de recurso é dado do convênio: sem cadastro, a tela não inventa. |
+| UI | Título com "?", quatro números com fio, abas com contagem, tabela com fio e painel ao lado; ação principal "Informar senha" no pé. Sem CSS novo. | O mesmo esqueleto, com a barra de passos na linha (`Passos`) e a `Trilha` no painel. Um botão cheio: o do passo atual. "Dar como perda" é contorno e a confirmação, no modal, é a de perigo. |
 
 Testes: `tests/CDML.Testes/Faturamento/FilasDoFaturamentoTests.cs` (regras), `FilasDoFaturamentoNoBancoTests.cs`
 (consultas e casos de uso no PostgreSQL) e `tests/CDML.Testes/Telas/FilasDoFaturamentoTelaTests.cs` (telas).
 
-## Auditoria
+## Auditoria e lotes
 
-**Auditoria** (`/faturamento/lotes`), só de leitura: passa cada guia em rascunho ou pronta pela conferência inteira
+**Auditoria e lotes** (`/faturamento/lotes`, `?aba=lotes` abre direto nos lotes) tem duas abas.
+
+**O que a auditoria encontrou**, só de leitura: passa cada guia em rascunho ou pronta pela conferência inteira
 (a mesma do detalhe da guia: preço da tabela vigente, pendências e avisos) e mostra o resultado por **regra e
-convênio**, com as guias que cada regra segura. O protótipo chama a tela de "Auditoria e lotes"; aqui o item do menu é
-só **Auditoria**, porque a tela não gera lote e o nome não pode prometer o que ela não faz. O endereço ficou
-`/faturamento/lotes` para a geração de lotes da fase 2 entrar na mesma porta.
+convênio**, com as guias que cada regra segura.
 
 - **Números do topo:** guias conferidas (e de quantos convênios), sem pendência (valor e quantas já estão marcadas
   como prontas), com pendência (valor) e com aviso. Tudo contado das guias; nada estimado.
@@ -137,21 +149,43 @@ só **Auditoria**, porque a tela não gera lote e o nome não pode prometer o qu
 | CX | A faturista vê de uma vez o que impede a baixa, em vez de abrir guia por guia. Nada é gravado nem sai da clínica. Custo: a conferência faz duas consultas por guia em aberto a cada abertura da tela; com centenas de guias em rascunho a tela demora mais (não foi medido com volume). |
 | UI | O esqueleto da v6: título com "?", quatro números com fio, uma aba com contagem, tabela com fio e painel ao lado, ação principal no pé do painel. Sem CSS novo. |
 
-**O que a Auditoria não faz:** não gera lote XML, não lista lotes gerados, não tem regra com versão nem regra
-editável por convênio, não estima "glosa evitada" e não corrige a guia no lugar. Nada disso tem entidade no motor.
+**O que a auditoria não faz:** não tem regra com versão nem regra editável por convênio, não estima "glosa evitada" e
+não corrige a guia no lugar. Nada disso tem entidade no motor.
+
+**Lotes** (decisão: [`lote-de-guias.md`](../decisoes/lote-de-guias.md)): depois da baixa, as guias **baixadas** de um
+convênio, competência e tipo viram o arquivo XML TISS que a clínica entrega no portal. O lote não mexe no recebível.
+
+- **Números do topo:** baixadas sem lote (quantidade e valor), lotes gerados no mês, entregues no mês e aguardando
+  entrega (quantidade e valor).
+- **Baixadas sem lote:** um grupo por convênio, competência e tipo, com "Gerar este". A ação principal é **"Gerar lotes
+  das N baixadas"**. Até 100 guias por lote; acima disso o grupo vira mais de um. Tudo ou nada: com uma falha no padrão
+  TISS, nenhum lote é gravado e a tela lista qual guia e o quê.
+- **Sem CNES** (Integrações › Dados da clínica), a geração fica bloqueada com a frase e a porta para o cadastro. O
+  prestador vai no arquivo pelo código da clínica na operadora (cadastro do convênio) ou, sem ele, pelo CNPJ da clínica.
+- **Lista dos lotes:** número (sequencial por convênio), convênio, competência e tipo, guias, valor e situação:
+  "Gerado · aguardando entrega", "Entregue em dd/mm · protocolo" ou "Cancelado". No painel: as guias, "Baixar o arquivo
+  XML", "Registrar entrega" (dia e protocolo do portal) e "Cancelar lote" (antes da entrega, com motivo; as guias voltam).
+- **A tela nunca diz "enviado":** o sistema gera o arquivo; quem entrega é a pessoa.
+
+| Lente | Lotes |
+|---|---|
+| UX | Um passo depois da baixa, sem mudar a baixa. Um botão gera todos os lotes; a confirmação lista os grupos. Falha diz qual guia. Entrega e cancelamento em modal, erro junto do campo. |
+| DX | Domínio `LoteDeGuias`; tradução e impedimentos em `MontagemDoLote`; caso de uso `ServicoDeLotes` (`IServicoDeLotes`). Índice único da guia em lote vigente. Arquivo guardado no banco, junto do lote. Gerar, entregar e cancelar pedem `Faturamento.Baixar`. **Pede migração** (ver a decisão). |
+| CX | Nada muda para quem baixa. O arquivo sai validado contra os XSD oficiais; entrega e protocolo ficam na trilha. Ainda não testado em operadora real. |
+| UI | Mesmo esqueleto e componentes; selos de atenção, sucesso e neutro. Sem CSS novo. |
 
 Testes: `tests/CDML.Testes/Faturamento/AuditoriaEIndicadoresTests.cs` (regras),
-`AuditoriaEIndicadoresNoBancoTests.cs` (consulta no PostgreSQL) e
-`tests/CDML.Testes/Telas/AuditoriaEIndicadoresTelaTests.cs` (tela).
+`AuditoriaEIndicadoresNoBancoTests.cs` (consulta no PostgreSQL), `LotesDeGuiasTests.cs` (lotes: regras e banco),
+`tests/CDML.Testes/Telas/AuditoriaEIndicadoresTelaTests.cs` e `LotesTelaTests.cs` (tela).
 
 ## O que ele não faz (ainda)
 
 - **Não fala com a operadora.** Não consulta elegibilidade nem envia guia por webservice: a cliente ainda
   não tem cadastro nos portais. A baixa é feita no portal e o número é colado aqui.
-- **Não envia lote nem lê demonstrativo.** É a fase 2. A glosa é lançada à mão, em Guias. A Auditoria confere as
-  guias, mas não gera o lote.
-- **Não monta nem envia recurso de glosa.** Glosas e recursos mostra a glosa, o prazo e a perda. Etapas do recurso
-  (em preparo, enviado, respondido), justificativa, anexos e valor recuperado não existem no motor e não aparecem.
+- **Não envia lote nem lê demonstrativo.** O CDML **gera** o arquivo do lote; a entrega é no portal, pela pessoa, que
+  registra o protocolo. Envio por web service e leitura do demonstrativo são a fase 2. A glosa é lançada à mão, em Guias.
+- **Não envia recurso de glosa.** O recurso é feito no portal do convênio; o sistema guarda a justificativa, a data e o
+  protocolo do envio e a resposta. Anexos e motivo pelo código TISS ainda não existem.
 - Internação, honorários e odontologia ficaram fora do padrão implementado.
 
 ## Onde a regra mora
@@ -163,18 +197,18 @@ Testes: `tests/CDML.Testes/Faturamento/AuditoriaEIndicadoresTests.cs` (regras),
 | Banco | `src/CDML.Infraestrutura/Persistencia/Faturamento`, migração `Etapa2Faturamento` |
 | Telas | `src/CDML.Web/Telas/Faturamento`, `Telas/Configuracao/Convenios.razor` e `Profissionais.razor`; tradução em `src/CDML.Web/Ligacoes` |
 | Visual e movimento | `docs/design-system/faturamento/`, `wwwroot/css/faturamento.css`, `window.cdmlFaturamento` |
-| Decisões | [`faturamento-nucleo.md`](../decisoes/faturamento-nucleo.md), [`faturamento-preco-retroativo.md`](../decisoes/faturamento-preco-retroativo.md) |
+| Decisões | [`faturamento-nucleo.md`](../decisoes/faturamento-nucleo.md), [`faturamento-preco-retroativo.md`](../decisoes/faturamento-preco-retroativo.md), [`glosa-e-recurso.md`](../decisoes/glosa-e-recurso.md), [`lote-de-guias.md`](../decisoes/lote-de-guias.md), [`faturamento-fase-2.md`](../decisoes/faturamento-fase-2.md) |
 | Testes | `tests/CDML.Testes/Faturamento`, `tests/CDML.Testes/Telas` (banco real com `CDML_TESTES_POSTGRES`) |
 
 ## Próximas fases
 
 **Fase 2 — envio, prazos, pagamento e glosa**
-- Lotes XML na tela: juntar guias por convênio, competência e tipo; conferir e gerar o arquivo para o portal.
+- Envio do lote por web service e leitura do protocolo de recebimento (o arquivo já é gerado na aba Lotes).
 - Prazos como aviso: guia sem baixa e lote perto do prazo de envio (autorização vencendo já tem fila e contador).
 - Demonstrativo de pagamento: importar o arquivo da operadora e conciliar guia por guia (pago, pago a menor,
   glosado).
-- Recurso de glosa montado e acompanhado: motivo pelo código TISS, etapas, envio e resposta da operadora, valor
-  recuperado. (Hoje: motivo em texto, prazo pelo cadastro do convênio e perda com `Faturamento.AprovarPerda`.)
+- Recurso de glosa: motivo pelo código TISS e anexos. (Feito: etapas, envio registrado, resposta e valor recuperado,
+  com o recebível acompanhando.)
 
 **Fase 3**
 - "Por convênio" completo no financeiro (faturado, recebido, glosado, em recurso, dias de atraso).

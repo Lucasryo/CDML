@@ -1,3 +1,4 @@
+using CDML.Aplicacao.Analise;
 using CDML.Aplicacao.Cadastros;
 using CDML.Aplicacao.Faturamento;
 using CDML.Aplicacao.Financeiro;
@@ -53,8 +54,11 @@ public sealed class AmbienteComBanco : IAsyncDisposable
         servicos.AddSingleton<IImportadorDeExtrato>(Importador);
         servicos.AddSingleton<IArmazenamentoDeArquivos>(Arquivos);
         servicos.AddSingleton<IGeradorDePix>(Pix);
+        // O gerador TISS de verdade (sem rede: os XSD vêm embutidos), para o lote ser validado como em produção.
+        servicos.AddSingleton<IGeradorDeLoteTiss, CDML.Integracoes.Tiss.GeradorDeLoteTiss>();
         servicos.AddFinanceiro();
         servicos.AddFaturamento();
+        servicos.AddAnalise();
         _provedor = servicos.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
     }
 

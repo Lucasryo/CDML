@@ -20,7 +20,7 @@
                         <span class="trilho__icone"><Icone Nome="@grupo.Icone" Classe="icone--20" />
                             @if (pendentes > 0)
                             {
-                                <span class="trilho__ponto"><span class="so-leitor">@pendentes pedem ação</span></span>
+                                <span class="trilho__ponto" data-pendentes="@grupo.Titulo"><span class="so-leitor">@pendentes pedem ação</span></span>
                             }
                         </span>
                         <span>@grupo.Titulo</span>
@@ -30,7 +30,7 @@
         </ul>
     </nav>
     <nav class="nav" aria-label="@_grupo.Titulo">
-        <div class="nav__clinica"><span class="nav__clinica-inicial" aria-hidden="true">L</span><span>Lagomar</span></div>
+        <div class="nav__clinica"><span class="nav__clinica-inicial" aria-hidden="true">L</span><span>Lagomar</span><CentralDeAvisos /></div>
         <button type="button" class="comando-gatilho" @onclick="AbrirComando"><Icone Nome="busca" /><span>Buscar</span><kbd>Ctrl K</kbd></button>
         <div class="nav__grupo">
             <p class="nav__titulo">@_grupo.Subtitulo</p>
@@ -48,7 +48,7 @@
                             <Icone Nome="@item.Icone" /><span>@item.Rotulo</span>
                             @if (item.ChaveDaContagem is { } chave && _contagens.TryGetValue(chave, out var n) && n > 0)
                             {
-                                <span class="nav__conta">@n<span class="so-leitor"> pedem ação</span></span>
+                                <span class="nav__conta" data-conta="@chave"><span data-conta-n>@n</span><span class="so-leitor"> pedem ação</span></span>
                             }
                         </a>
                         }
@@ -84,6 +84,8 @@
     private ItemDoMenu? _atual;
     private GrupoDoMenu _grupo = MenuDoSistema.Grupos[0];
     private IReadOnlyDictionary<string, int> _contagens = new Dictionary<string, int>();
+    private bool _contagensLidas;   // a primeira leitura (ou a que vem depois de uma falha) não tem "antes": nada se move
+    private IReadOnlyList<MudancaDeContagem> _mudancasDoMenu = [];
     private bool _comandoAberto;
     private bool _escuro;
     private DotNetObjectReference<MainLayout>? _ref;
@@ -101,9 +103,15 @@
     private async Task LerContagensAsync()
     {
         if (Servicos.GetService(typeof(IContagensDoMenu)) is not IContagensDoMenu contagens) return;
-        try { _contagens = await contagens.LerAsync(); }
+        try
+        {
+            var antes = _contagensLidas ? _contagens : null;
+            _contagens = await contagens.LerAsync();
+            _mudancasDoMenu = MudancaDeContagem.Entre(antes, _contagens);   // E3: o que subiu ou desceu desde a última leitura
+            _contagensLidas = true;
+        }
 #pragma warning disable CA1031 // contagem que falha só some do menu
-        catch (Exception) { _contagens = new Dictionary<string, int>(); }
+        catch (Exception) { _contagens = new Dictionary<string, int>(); _contagensLidas = false; }
 #pragma warning restore CA1031
     }
 
@@ -116,6 +124,15 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        if (_mudancasDoMenu.Count > 0)
+        {
+            var mudancas = _mudancasDoMenu;
+            _mudancasDoMenu = [];
+            try { await JS.InvokeVoidAsync("cdmlAnima.numeros.contadores", mudancas); }
+            catch (JSDisconnectedException) { }
+            catch (JSException) { }
+            catch (InvalidOperationException) { }
+        }
         if (!firstRender) return;
         _ref = DotNetObjectReference.Create(this);
         try

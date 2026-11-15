@@ -3,6 +3,7 @@
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
 @inject Notificacoes Notificacoes
+@inject IJSRuntime JS
 @using P = CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro
 @* O recebimento em frase (v5), um só para a linha de Contas a receber e para o "Registrar recebimento" do Painel:
    "Recebi [valor] de [devedor] por [forma] na [conta] em [data]". Valor vem com o saldo; forma e conta como na última vez
@@ -55,7 +56,7 @@
             </div>
         }
     }
-    <Botao Tipo="principal" Largo="true" OnClick="RegistrarAsync" Desabilitado="@(t is null || _forma is null || _conta is null || valor is not > 0)" data-acao="confirmar-baixa">
+    <Botao Tipo="principal" Largo="true" OnClick="RegistrarAsync" Desabilitado="@(t is null || _forma is null || _conta is null || valor is not > 0)" RotuloAoGravar="Registrando…" Feito="@_feito" data-acao="confirmar-baixa">
         @(valor is > 0 && t is not null ? $"Registrar {Formato.Dinheiro(valor.Value)}" : t is null ? "Escolha quem pagou" : "Informe o valor")</Botao>
 </PopOut>
 
@@ -69,6 +70,8 @@
     [Parameter] public EventCallback AntesDeGravar { get; set; }
     /// <summary>Gravou ou desfez: a tela recarrega (o id é o do título).</summary>
     [Parameter] public EventCallback<Guid> OnMudou { get; set; }
+    /// <summary>Gravou: quanto entrou, como o serviço devolveu. Vem antes de <see cref="OnMudou"/>; a tela mostra o "+ R$" ao lado do total.</summary>
+    [Parameter] public EventCallback<decimal> OnRecebido { get; set; }
 
     private TituloAReceber? _titulo;
     private string? _valorTexto, _forma, _conta;
@@ -81,6 +84,8 @@
     private MenuDeChip? _menuData, _menuResto;
     private bool _escolhendoData, _escolhendoResto;
     private Guid _chave = Guid.NewGuid();
+    /// <summary>F1: depois que o servidor confirmou, o botão vira "Recebimento registrado" com o ✓ por um instante.</summary>
+    private string? _feito;
 
     protected override async Task OnInitializedAsync()
     {
@@ -92,6 +97,7 @@
     private async Task PrepararAsync(TituloAReceber t)
     {
         _titulo = t;
+        _feito = null;
         _chave = Guid.NewGuid();
         _valorTexto = Formato.Numero(t.Saldo);   // vem com o saldo; digitar substitui
         _resultado = null;
@@ -179,6 +185,13 @@
             }
             : null;
         Notificacoes.Sucesso($"{Formato.Dinheiro(valor!.Value)} de {PrimeiroNome(t.Devedor)}. {_resultado.Mensagem}", desfazer);
+        if (_resultado.Valor is { } entrou) await OnRecebido.InvokeAsync(entrou);
+        _feito = "Recebimento registrado";
+        StateHasChanged();
+        try { await JS.InvokeVoidAsync("cdmlAnima.listas.esperar", "--mov-320"); }
+        catch (JSException) { }
+        catch (JSDisconnectedException) { }
+        catch (InvalidOperationException) { }
         await OnMudou.InvokeAsync(t.Id);
         await OnFechar.InvokeAsync();
     }

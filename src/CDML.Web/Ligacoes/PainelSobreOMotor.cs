@@ -6,8 +6,11 @@ using T = CDML.Web.Contratos;
 
 namespace CDML.Web.Ligacoes;
 
-/// <summary>O painel da tela lido de IConsultasDoFinanceiro.ObterPainelAsync.</summary>
-public sealed class PainelSobreOMotor(IConsultasDoFinanceiro consultas) : IPainelFinanceiro
+/// <summary>
+/// O painel da tela lido de IConsultasDoFinanceiro.ObterPainelAsync. A fila "Precisa de você" ganha, no fim, a meta de receita
+/// que falta (IServicoDeMetas.MetasQueFaltamAsync, pela RegraDoAvisoDeMeta), só para quem pode defini-la.
+/// </summary>
+public sealed class PainelSobreOMotor(IConsultasDoFinanceiro consultas, CDML.Aplicacao.Analise.IServicoDeMetas? metas = null) : IPainelFinanceiro
 {
     public async Task<PainelDoFinanceiro> LerAsync(int ano, int mes, CancellationToken ct = default)
     {
@@ -32,7 +35,7 @@ public sealed class PainelSobreOMotor(IConsultasDoFinanceiro consultas) : IPaine
                 p.SaldoNasContas, p.ExtratoConferidoAte, p.AReceberHoje.Valor, p.AReceberHoje.Quantidade),
             p.Passo is { } passo ? new ProximoPasso(passo.Frase, null, passo.RotuloDoBotao, Destino(passo.Tipo).Endereco is { Length: > 0 } e ? e : null)
                 : p.ProximoPasso is null ? null : new ProximoPasso(p.ProximoPasso, null, null, null),
-            p.Pendencias.Select(Pendencia).ToList(),
+            [.. p.Pendencias.Select(Pendencia), .. (metas is null ? [] : (await metas.MetasQueFaltamAsync(ct)).Select(PendenciaDeMeta))],
             new(p.EntradasNoMes, p.EntradasPrevistasNoMes, previstoAteHoje, realizado, previsto, p.EntradasNoMes, p.SaidasNoMes, p.ResultadoDeCaixaNoMes),
             p.AReceberDeConvenios.Select(c => new AReceberPorOrigem(c.Nome, c.Valor, c.TemVencido)).ToList(),
             Notou(p.Destaque));
@@ -43,6 +46,14 @@ public sealed class PainelSobreOMotor(IConsultasDoFinanceiro consultas) : IPaine
     {
         var (tom, endereco) = Destino(p.Tipo);
         return new(tom, p.Etiqueta, p.Frase, p.Valor, p.Acao, endereco, p.Quantidade, p.Titulo, p.Apoio);
+    }
+
+    /// <summary>A meta que falta, como linha da fila: leva direto ao formulário da meta em Indicadores.</summary>
+    internal static T.Pendencia PendenciaDeMeta(CDML.Aplicacao.Analise.MetaQueFalta m)
+    {
+        var titulo = CDML.Aplicacao.Analise.RegraDoAvisoDeMeta.Titulo(m);
+        var apoio = CDML.Aplicacao.Analise.RegraDoAvisoDeMeta.Apoio(m);
+        return new("atencao", "Meta", $"{titulo}. {apoio}.", null, "Definir meta", Enderecos.DefinirMeta(m.Tipo), 1, titulo, apoio);
     }
 
     /// <summary>A frase do dia do motor, na forma da tela. Sem frase, nulo: o bloco não aparece.</summary>

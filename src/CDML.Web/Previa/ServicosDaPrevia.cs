@@ -47,7 +47,7 @@ public sealed class ContagensDaPrevia(BancoDaPrevia b, BancoDasGuiasDaPrevia gui
     }
 }
 
-public sealed class PainelDaPrevia(BancoDaPrevia b) : IPainelFinanceiro
+public sealed class PainelDaPrevia(BancoDaPrevia b, MetasDaPrevia? metas = null) : IPainelFinanceiro
 {
     public async Task<PainelDoFinanceiro> LerAsync(int ano, int mes, CancellationToken ct = default)
     {
@@ -80,6 +80,8 @@ public sealed class PainelDaPrevia(BancoDaPrevia b) : IPainelFinanceiro
             if (tarefas > 0) pend.Add(new("atencao", "Cobrança", $"{tarefas} tarefas da régua para a equipe", null, "Enviar", "cobranca?aba=tarefas",
                 tarefas, tarefas == 1 ? "Tarefa da régua de cobrança" : "Tarefas da régua de cobrança", "Mensagens para a equipe enviar"));
             // A mesma definição da lista da prévia (situação "vence hoje"): o indicador e o pop-out dele fecham.
+            // A meta que falta: a mesma regra do motor (RegraDoAvisoDeMeta), sobre as metas da prévia.
+            if (metas is not null) pend.AddRange(metas.QueFaltam().Select(Ligacoes.PainelSobreOMotor.PendenciaDeMeta));
             var vencemHoje = b.Titulos.Where(t => t.Situacao == SituacaoDoTitulo.VenceHoje).ToList();
             DateOnly? maisAntigo = vencidos.Count == 0 ? null : vencidos.Min(v => v.Vencimento);
             // A frase de "O sistema notou" é a MESMA regra do motor, sobre os números fictícios desta prévia.
@@ -216,7 +218,7 @@ public sealed class ContasAReceberDaPrevia(BancoDaPrevia b, IGeradorDePix? pix =
             _desfazer[movimento] = t;   // como o título estava antes, para o Desfazer da prévia
             return ResultadoDaAcao.Feito(resto > 0
                 ? $"Recebimento de {Formato.Dinheiro(comando.Valor.Value)} registrado. Ficam {Formato.Dinheiro(resto)} em aberto."
-                : $"Recebimento de {Formato.Dinheiro(comando.Valor.Value)} registrado. Título quitado.", movimento);
+                : $"Recebimento de {Formato.Dinheiro(comando.Valor.Value)} registrado. Título quitado.", movimento, comando.Valor.Value);
         }
     }
 

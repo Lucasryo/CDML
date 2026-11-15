@@ -1,0 +1,40 @@
+@* Uma contagem em destaque (quantas guias, quantos títulos), com algarismos de largura igual. Como o Valor (D2): quando
+   ela muda JUNTO com uma ação nova da tela, só os dígitos que mudaram giram (cdmlAnima.numeros.mudar); mudança sem ação
+   troca o número parado. O texto do servidor já é o final: sem JavaScript, a tela está certa. *@
+@inject IJSRuntime JS
+<span class="contagem" @ref="_elemento" data-contagem><span class="contagem__n">@Quantidade.ToString("N0", Formato.PtBr)</span></span>
+
+@code {
+    [Parameter] public int Quantidade { get; set; }
+
+    /// <summary>A última ação da tela que pode mudar esta contagem. Sem ela, o número muda sem movimento.</summary>
+    [Parameter] public AcaoNoTotal Acao { get; set; }
+
+    private ElementReference _elemento;
+    private int? _mostrada;
+    private int _vezVista;
+    private int? _antes;
+
+    protected override void OnParametersSet()
+    {
+        if (_mostrada is not { } antes) { _vezVista = Acao.Vez; return; }
+        if (antes == Quantidade) return;
+        if (Acao.Vez != _vezVista) _antes = antes;
+        _vezVista = Acao.Vez;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        var antes = _antes;
+        _antes = null;
+        _mostrada = Quantidade;
+        if (firstRender || antes is not { } a) return;
+        try
+        {
+            await JS.InvokeVoidAsync("cdmlAnima.numeros.mudar", _elemento, new[] { new[] { "contagem__n", a.ToString("N0", Formato.PtBr) } }, null);
+        }
+        catch (JSDisconnectedException) { }
+        catch (JSException) { }
+        catch (InvalidOperationException) { }
+    }
+}

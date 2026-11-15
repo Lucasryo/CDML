@@ -29,7 +29,7 @@ public class ComponentesDaV6Tests : ContextoDasTelas
         c.Find("[data-destaque-variacao] .variacao--ruim").TextContent.Should().Contain("abaixo do previsto");
         c.Find("[data-destaque-tendencia]").GetAttribute("aria-label").Should().Be("Recebido R$ 250,00 até hoje.");
         c.FindAll("polyline.destaque__linha").Should().HaveCount(2, "a prevista tracejada e a realizada");
-        c.Find("polyline.desenha").GetAttribute("points")!.Split(' ').Should().HaveCount(3, "um ponto por valor realizado");
+        c.Find("polyline.destaque__linha--realizada").GetAttribute("points")!.Split(' ').Should().HaveCount(3, "um ponto por valor realizado");
         c.Find("polyline.destaque__linha--prevista").GetAttribute("points").Should().EndWith("160,4", "o maior valor previsto toca o topo, no fim do período");
         c.Find(".destaque__lado a").TextContent.Should().Be("Ver fluxo");
     }
@@ -196,6 +196,39 @@ public class ComponentesDaV6Tests : ContextoDasTelas
     {
         RenderComponent<OSistemaNotou>().Markup.Trim().Should().BeEmpty();
         RenderComponent<OSistemaNotou>(p => p.Add(x => x.Trechos, [])).Markup.Trim().Should().BeEmpty("sem dado suficiente o bloco não aparece");
+    }
+
+    [Fact]
+    public void O_sistema_notou_numera_as_marcas_para_o_marca_texto_passar_uma_por_vez()
+    {
+        var c = RenderComponent<OSistemaNotou>(p => p.Add(x => x.Trechos,
+            [new TrechoNotado("Há ", false), new TrechoNotado("R$ 300,00", true), new TrechoNotado(" em ", false), new TrechoNotado("3 títulos", true), new TrechoNotado(".", false)]));
+        c.FindAll(".notou__frase mark").Select(m => m.GetAttribute("style")).Should().Equal("--k: 0", "--k: 1");
+    }
+
+    // ---------- A linha se desenha (D5) ----------
+    [Fact]
+    public void Linha_de_tendencia_tem_o_ponto_de_hoje_e_pede_o_desenho_uma_vez_por_serie()
+    {
+        var c = RenderComponent<LinhaDeTendencia>(p => p.Add(x => x.Realizada, [0m, 100m, 250m]).Add(x => x.Prevista, [50m, 200m, 400m, 500m]).Add(x => x.Descricao, "Recebido R$ 250,00."));
+        var ponto = c.Find("circle[data-anima-linha=ponto]");
+        ponto.GetAttribute("cx").Should().Be(c.Find("polyline[data-anima-linha=realizado]").GetAttribute("points")!.Split(' ').Last().Split(',')[0], "o ponto fica no fim do realizado: hoje");
+        c.FindAll("polyline.destaque__linha--prevista[data-anima-linha]").Should().BeEmpty("o previsto não se move");
+        JSInterop.Invocations.Where(i => i.Identifier == "cdmlAnima.numeros.desenharLinha").Select(i => i.Arguments[1]).Should().Equal(["Recebido R$ 250,00."]);
+
+        c.SetParametersAndRender(p => p.Add(x => x.Descricao, "Recebido R$ 250,00."));
+        JSInterop.Invocations.Count(i => i.Identifier == "cdmlAnima.numeros.desenharLinha").Should().Be(1, "redesenhar a mesma série não pede o desenho de novo");
+        c.SetParametersAndRender(p => p.Add(x => x.Realizada, [0m, 100m, 300m]).Add(x => x.Descricao, "Recebido R$ 300,00."));
+        JSInterop.Invocations.Count(i => i.Identifier == "cdmlAnima.numeros.desenharLinha").Should().Be(2, "série nova: o JS decide se já desenhou nesta visita");
+    }
+
+    [Fact]
+    public void Grafico_de_linha_marca_o_que_se_desenha_e_deixa_o_previsto_parado()
+    {
+        var g = RenderComponent<GraficoLinha>(p => p.Add(x => x.Realizado, [10m, 20m, 30m]).Add(x => x.Previsto, [10m, 25m, 40m, 55m]).Add(x => x.Marcador, 2).Add(x => x.Etiqueta, "hoje").Add(x => x.Descricao, "Saldo"));
+        g.FindAll("[data-anima-linha]").Select(e => e.GetAttribute("data-anima-linha")).Should().BeEquivalentTo(["area", "realizado", "ponto", "etiqueta"]);
+        g.Find(".grafico__linha--meta").HasAttribute("data-anima-linha").Should().BeFalse();
+        JSInterop.Invocations.Should().ContainSingle(i => i.Identifier == "cdmlAnima.numeros.desenharLinha");
     }
 
     // ---------- O "?" da tela ----------

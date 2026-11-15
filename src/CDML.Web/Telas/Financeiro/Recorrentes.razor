@@ -57,7 +57,7 @@
             <EstadoVazio Titulo="@(_filtro == "pausadas" ? "Nenhuma conta pausada" : "Nenhuma conta ativa")" Texto="Troque o filtro para ver as demais."><Acoes><Botao OnClick='() => _filtro = "todas"'>Ver todas</Botao></Acoes></EstadoVazio>
             break;
         }
-        <TabelaExtrato TItem="ContaRecorrente" Itens="visiveis" Chave="r => r.Id" Legenda="Contas recorrentes">
+        <TabelaExtrato TItem="ContaRecorrente" Itens="visiveis" Chave="r => r.Id" Legenda="Contas recorrentes" Novas="_novas">
             <Cabecalho><th scope="col">Credor</th><th scope="col" class="col-larga">Categoria</th><th scope="col">Vencimento</th><th scope="col">Próximo lançamento</th><th scope="col">Situação</th><th scope="col" class="num">Valor</th><th scope="col" class="col-acao"><span class="so-leitor">Ações</span></th></Cabecalho>
             <Linha Context="r">
                 <td class="quebra"><Celula Sub="@r.Descricao"><span class="forte">@r.Credor</span></Celula></td>
@@ -136,8 +136,13 @@
         if (!_rRecorrente.Ok) return;
         Notificacoes.Sucesso(_rRecorrente.Mensagem);
         _recorrente = false;
+        var antes = _recorrentes.Dado?.Select(r => r.Id).ToHashSet() ?? [];
         await CarregarRecorrentesAsync();
+        var novas = (_recorrentes.Dado ?? []).Where(r => !antes.Contains(r.Id)).Select(r => (object)r.Id).ToList();
+        if (antes.Count > 0 && novas.Count > 0) _novas = novas;   // L2: a recorrente gerada se acende na tabela
     }
+
+    private IReadOnlyCollection<object>? _novas;
 
     private async Task PausarAsync(ContaRecorrente r)
     {

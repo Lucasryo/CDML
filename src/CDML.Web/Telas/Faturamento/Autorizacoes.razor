@@ -8,6 +8,7 @@
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject Notificacoes Notificacoes
 @inject ILogger<Autorizacoes> Log
+@inject IJSRuntime JS
 @* Autorizações (Faturamento): a fila das senhas de autorização das guias ainda não baixadas, no esqueleto da v6 (título
    com o "?", números com fio, abas com contagem, lista com fio e o painel ao lado com a ação principal no pé).
    A tela só desenha: quais guias entram, a situação de cada uma e a recusa ao informar vêm do motor
@@ -60,7 +61,7 @@
         }
         <TabelaExtrato TItem="LinhaDeAutorizacao" Itens="itens" Chave="l => l.GuiaId" Legenda="Autorizações, da que mais pede ação à que está em dia" AtributosDaLinha="AtributosDa"
                        RotuloDoDetalhe="Detalhe da autorização" TituloDoDetalhe="l => l.Paciente" TituloDoVazio="Nenhuma guia escolhida" IconeDoVazio="escudo"
-                       TextoDoVazio="Clique numa guia para ver a autorização e informar a senha." Selecionado="Escolhida(itens)" SelecionadoChanged="Selecionar">
+                       TextoDoVazio="Clique numa guia para ver a autorização e informar a senha." Selecionado="Escolhida(itens)" SelecionadoChanged="Selecionar" Resolvido="_resolvido">
             <Cabecalho><th scope="col" class="col-folga">Paciente e guia</th><th scope="col">Convênio e procedimento</th><th scope="col">Senha e validade</th><th scope="col">Situação</th></Cabecalho>
             <Linha Context="l">
                 <td class="col-folga"><Celula Sub="@($"Nº {l.Numero} · {l.DataDoAtendimento:dd/MM}")"><span class="forte" data-paciente>@l.Paciente</span></Celula></td>
@@ -85,7 +86,7 @@
                         <CampoData Rotulo="Data da autorização" Id="au-data" Valor="_data" ValorChanged="v => _data = v" Erro="@_resultado?.Erro("Data")" />
                         <CampoData Rotulo="Validade da senha" Id="au-validade" Valor="_validade" ValorChanged="v => _validade = v" Erro="@_resultado?.Erro("Validade")" Opcional="true" />
                         @if (_resultado is { Ok: false, Erros.Count: 0 } recusa) {<Aviso Tipo="erro" data-recusa>@recusa.Mensagem</Aviso>}
-                        <Botao Tipo="principal" Largo="true" OnClick="() => InformarAsync(l)" data-acao="informar">@(l.Senha is null ? "Informar senha" : "Atualizar senha")</Botao>
+                        <Botao Tipo="principal" Largo="true" OnClick="() => InformarAsync(l)" RotuloAoGravar="Gravando…" Feito="@_feito" data-acao="informar">@(l.Senha is null ? "Informar senha" : "Atualizar senha")</Botao>
                     }
                     <Botao Tipo="texto" Compacto="true" Href="@($"faturamento/guias?guia={l.GuiaId}")" data-acao="abrir-guia">Abrir a guia</Botao>
                 </div>
@@ -109,6 +110,10 @@
     private DateOnly? _data, _validade;
     private ResultadoDaAcao? _resultado;
     private bool _gravando;
+    /// <summary>F1: "Senha informada" com o ✓ depois que o servidor confirmou; limpo quando o painel troca de guia.</summary>
+    private string? _feito;
+    /// <summary>L1: a guia que acabou de receber a senha; se ela sai da aba, a tabela a tira com movimento.</summary>
+    private Guid? _resolvido;
 
     protected override Task OnInitializedAsync() => CarregarAsync();
 
@@ -139,6 +144,7 @@
     {
         _escolhida = l?.GuiaId;
         _resultado = null;
+        _feito = null;
         (_senha, _data, _validade) = (l?.Senha, l?.DataDaAutorizacao, l?.ValidadeDaSenha);
     }
 
@@ -151,6 +157,13 @@
             _resultado = await Servico.InformarAsync(l.GuiaId, new DadosDaAutorizacao(_senha, _data, _validade));
             if (!_resultado.Ok) return;
             Notificacoes.Sucesso($"{_resultado.Mensagem} Guia {l.Numero}, {l.Paciente}.");
+            _feito = "Senha informada";
+            StateHasChanged();
+            try { await JS.InvokeVoidAsync("cdmlAnima.listas.esperar", "--mov-320"); }
+            catch (JSException) { }
+            catch (JSDisconnectedException) { }
+            catch (InvalidOperationException) { }
+            _resolvido = l.GuiaId;
             await CarregarAsync();
             Selecionar(_leitura.Dado?.Itens.FirstOrDefault(x => x.GuiaId == l.GuiaId));
         }

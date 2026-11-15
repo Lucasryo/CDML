@@ -1,7 +1,6 @@
 /* CDML · Design system v6 · "Branco, fio fino e um azul só" (docs/decisoes/design-system-v6.md) · TOKENS
-   Sobre a v5 "Painel vivo" (paleta do Sistema Visual, 13/11/2026):
-   Os NOMES da v2 continuam (as telas usam), com os VALORES da v5; os tokens novos da v5 entram ao lado.
-   Fonte: design/squad/v5/tokens/cdml-v5-tokens.css e tokens.md. Sem marinho, sem azul de biblioteca, sem roxo/índigo, sem neon.
+   Os nomes vêm das versões anteriores (as telas usam); os valores são os da v6. Apelido sem uso sai (15/11/2026).
+   Sem marinho, sem azul de biblioteca, sem roxo/índigo, sem neon.
    O ÚNICO arquivo com cor, medida, tempo e curva. Componentes e telas usam só var(--…).
    Camadas: 1) primitivos (escala da regra de 8, tempo, curva) · 2) semânticos por tema (claro, escuro).
    Conferência: tools/conferir-grade.py; o contraste dos dois temas foi medido com o axe-core (WCAG 2.1 AA) em todas as telas. */
@@ -36,8 +35,8 @@
   --raio-16: 16px;  /* cartão, painel lateral */
   --raio-24: 24px;  /* cartão grande, modal */
   --raio-pilula: 999px; /* pílula: selo, filtro, aba segmentada (meia altura, qualquer altura) */
-  /* v5: papéis de raio (herói e pop-out 24, cartão e campo 16, quadrado de ícone 8, chip/aba/botão em pílula) */
-  --raio-cartao: var(--raio-16); --raio-heroi: var(--raio-24); --raio-popout: var(--raio-16); --raio-campo: var(--raio-16);
+  /* Papéis de raio: cartão, campo e pop-out 16; quadrado de ícone 8; chip, aba e botão em pílula */
+  --raio-cartao: var(--raio-16); --raio-popout: var(--raio-16); --raio-campo: var(--raio-16);
   --raio-icone: var(--raio-8); --raio-botao: var(--raio-pilula); --raio-chip: var(--raio-pilula);
 
   /* Tipografia · altura de linha sempre múltiplo de 4 */
@@ -55,8 +54,6 @@
   --espacamento-rotulo: 0.01em;
   --numeros: tabular-nums;
   /* v5: papéis de tipografia */
-  --tipo-numero-heroi: var(--peso-numero) var(--texto-48)/var(--linha-48) var(--fonte-titulo);
-  --tipo-numero-cartao: var(--peso-numero) var(--texto-32)/var(--linha-32) var(--fonte-titulo);
   --tipo-numero-linha: var(--peso-forte) var(--texto-16)/var(--linha-16) var(--fonte);
   --tipo-titulo-tela: var(--peso-forte) var(--texto-20)/var(--linha-20) var(--fonte-titulo); /* v6: título da tela em 20, como no protótipo */
   --tipo-titulo-cartao: var(--peso-medio) var(--texto-14)/var(--linha-14) var(--fonte);
@@ -66,8 +63,7 @@
   --tipo-rotulo: var(--peso-medio) var(--texto-12)/var(--linha-12) var(--fonte);
   --tipo-meta: var(--peso-normal) var(--texto-12)/var(--linha-12) var(--fonte);
   --tipo-botao: var(--peso-forte) var(--texto-14)/var(--linha-14) var(--fonte);
-  /* v5: "R$" e centavos um passo abaixo */
-  --dinheiro-menor-48: var(--texto-24); --dinheiro-menor-32: var(--texto-16); --dinheiro-menor-16: var(--texto-12);
+  /* Famílias: Inter no texto, Plus Jakarta Sans em títulos e números (as duas embutidas) */
   --fonte: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --fonte-titulo: "Plus Jakarta Sans", "Inter", system-ui, sans-serif; /* v6: títulos e números */
 
@@ -76,11 +72,9 @@
   --icone-traco: 1.5px;   /* ícone de linha em 16 px */
   --graf-linha: 2px;      /* linha de série no gráfico (v5) */
   --tracejado: 4px;       /* v5: linha prevista */
-  --rosca-espessura: 24px; --rosca-separacao: 2px; /* v5: anel da rosca e fio entre fatias */
   --barra-8: 8px;         /* v5: barra do título no pop-out */
   --icone-16: 16px; --icone-20: 20px; --icone-24: 24px;
   --graf-linha-fina: 1.5px; /* meta, comparação */
-  --graf-rosca: 16px;     /* espessura do anel da rosca (em unidades do desenho) */
 
   /* Estrutura (múltiplos de 8) */
   --larg-nav: 224px; --larg-nav-estreita: 200px; --larg-trilho: 80px; /* v6: trilho de módulos + painel do módulo */
@@ -91,9 +85,8 @@
   --larg-200: 200px; --larg-240: 240px; --larg-280: 280px; --larg-320: 320px; --larg-400: 400px;
   --larg-480: 480px; --larg-560: 560px; --larg-640: 640px; --larg-720: 720px; --larg-960: 960px;
   --alt-64: 64px; --alt-120: 120px; --alt-160: 160px; --alt-200: 200px; --alt-240: 240px;
-  --larg-celular: 392px;
-  /* v5: conteúdo centralizado, menu e pop-out */
-  --larg-conteudo: 1200px; --larg-menu: 240px; --larg-popout: 400px; --larg-popout-max: 480px;
+  /* Pop-out */
+  --larg-popout: 400px; --larg-popout-max: 480px;
   --alt-tela: 100vh;      /* altura da janela */
   --topo-flutuante: calc(var(--alt-64) + var(--esp-40)); /* painel de detalhe flutuante (tela estreita): nasce abaixo do cabeçalho da tela, sem cobrir a ação principal */
 
@@ -111,9 +104,8 @@
   --curva-entrada: cubic-bezier(0, 0, 0, 1);    /* desacelera: chega e assenta */
   --curva-saida: cubic-bezier(0.3, 0, 1, 1);    /* acelera: sai do caminho */
   --curva-dado: cubic-bezier(0.16, 1, 0.3, 1);  /* número e gráfico: rápido no começo, assenta devagar */
-  --curva-popout: cubic-bezier(0.16, 1, 0.3, 1); /* v5: pop-out sai do ponto de origem e assenta, sem quicar */
+  --curva-mola: cubic-bezier(0.34, 1.56, 0.64, 1); /* ✓ que entra (Trilha viva, lote, par conciliado): passa um pouco e assenta */
   --desloca-2: 2px; --desloca-8: 8px;            /* v5: hover sobe 2 px; cartão entra 8 px */
-  --escala-popout: 0.96;
   --desloca-entrada: 8px;                        /* quanto um elemento sobe ao aparecer */
   --desloca-lateral: 24px;                       /* de onde o painel lateral entra */
   --mov-escalonar: 40ms;                         /* atraso entre cartões que entram juntos (no máximo 4) */
@@ -132,8 +124,8 @@
   --cor-superficie: #FFFFFF;
   --cor-superficie-2: #F7F8F9;   /* v6 névoa: trilho, cabeçalho de tabela, faixa */
   --cor-superficie-3: #EEF0F3;   /* campo desabilitado, trilho (v5 pedra) */
-  --cor-marca: #1D2022;          /* grafite até a cor da marca ser definida */
-  --cor-logo: #1D2022;
+  --cor-marca: #162D4A;          /* azul-marinho do logo da clínica: o ÚNICO marinho permitido, só no logo (CLAUDE.md) */
+  --cor-logo: var(--cor-marca);
   --cor-texto: #1D2022;
   --cor-texto-suave: #65696F;
   --cor-borda: #E4E6E9;          /* v5 --cor-fio */
@@ -160,7 +152,7 @@
   --cor-info: #017CA7;       --cor-info-fundo: #DDF5FF;    --cor-info-texto: #00729B;
   --cor-neutro-fundo: #EEF0F3; --cor-neutro-texto: #44484C;
 
-  /* Cartão de destaque (próximo passo) = cartão-herói da v5: lagoa cheia, texto branco */
+  /* Cartão em destaque (v6): lagoa clara, texto grafite, sem sombra */
   --cor-destaque-fundo: #EAF6FB; /* v6: o cartão em destaque é lagoa clara, com texto grafite */
   --cor-destaque-texto: #1D2022;
   --cor-destaque-apoio: #44484C;
@@ -190,7 +182,6 @@
   --cor-esqueleto-brilho: #F7F8F9;
 
   /* ---- Tokens novos da v5 (mesmos nomes do cdml-v5-tokens.css) ---- */
-  --cor-chao: #FFFFFF;
   --cor-sobreposicao: #FFFFFF;
   --cor-fio: #E4E6E9;
   --cor-fio-forte: #D1D5D8;
@@ -200,47 +191,18 @@
   --cor-vencido-vivo: #DF2414; --cor-vencido-texto: #C21B0D; --cor-vencido-fundo: #FEE9E5;
   --cor-sobre-vivo: #FFFFFF;     /* texto e ícone sobre o coral cheio (4,8:1), nos dois temas */
   --cor-avencer-texto: #44484C; --cor-avencer-fundo: #EEF0F3;
-  --cor-origem-particular-fundo: #FEECE1; --cor-origem-particular-texto: #9B4805;
   --cor-origem-convenio-fundo: #DDF5FF;   --cor-origem-convenio-texto: #00729B;
-  --cor-origem-outras-fundo: #EEF0F3;     --cor-origem-outras-texto: #44484C;
-  --cor-graf-particular: #F467CF; --cor-graf-convenio-a: #85C4FF; --cor-graf-convenio-b: #9ADEF0;
-  --cor-graf-convenio-c: #09A19E; --cor-graf-operadora: #68A1E7;  --cor-graf-outras: #6E7377;
   --sombra-cartao-hover: 0 0 0 1px #D1D5D8, 0 4px 16px rgb(20 24 28 / 0.06);
   --sombra-popout: 0 4px 8px rgb(20 24 28 / 0.06), 0 24px 48px rgb(20 24 28 / 0.14);
-  --sombra-heroi: 0 0 0 0 transparent; /* v6: o cartão em destaque não tem sombra */
   --sombra-acao: 0 4px 16px rgb(1 124 167 / 0.28); /* v6: só o botão principal */
   --cor-heroi-textura: rgb(1 124 167 / 0.22); --mascara-textura: linear-gradient(to left, #000, transparent); /* v6: pontilhado do cartão em destaque, sumindo para a esquerda */
-  --veu: rgb(20 24 28 / 0.24);
 }
 
 /* v5: funções compostas (só nomes NOVOS: apontam para as cores do tema; os nomes da v2 ficam em cada tema) */
 :root, [data-tema] {
-  --cor-valor: var(--cor-texto); --cor-valor-menor: var(--cor-texto-suave); --cor-linha-hover: var(--cor-hover); --cor-marcador: var(--cor-acao);
+  --cor-valor: var(--cor-texto); --cor-valor-menor: var(--cor-texto-suave);
   --cor-heroi-fundo: var(--cor-destaque-fundo); --cor-heroi-texto: var(--cor-destaque-texto); --cor-heroi-grafico: var(--cor-acao);
-  --cor-heroi-selo-fundo: var(--cor-hoje-vivo); --cor-heroi-selo-texto: var(--cor-sobre-hoje);
-  --chip-vencido-fundo: var(--cor-vencido-fundo);  --chip-vencido-texto: var(--cor-vencido-texto);
-  --chip-hoje-fundo: var(--cor-hoje-vivo);         --chip-hoje-texto: var(--cor-sobre-hoje);
-  --chip-avencer-fundo: var(--cor-avencer-fundo);  --chip-avencer-texto: var(--cor-avencer-texto);
-  --chip-recebido-fundo: var(--cor-entrou-fundo);  --chip-recebido-texto: var(--cor-entrou-texto);
-  --chip-parte-fundo: var(--cor-acao-suave);       --chip-parte-texto: var(--cor-acao-texto);
-  --estado-vencido-icone: var(--cor-sobre-vivo);   --estado-vencido-fundo-icone: var(--cor-vencido-vivo);
-  --estado-hoje-icone: var(--cor-sobre-hoje);      --estado-hoje-fundo-icone: var(--cor-hoje-vivo);
-  --estado-saldo-icone: var(--cor-entrou-texto);   --estado-saldo-fundo-icone: var(--cor-entrou-fundo);
-  --cor-barra-trilho: var(--cor-fio-forte); --cor-barra-recebido: var(--cor-entrou-vivo); --cor-barra-agora: var(--cor-entrou-agora); --cor-barra-resta: var(--cor-fio-forte);
-  --cor-graf-grade: var(--cor-fio); --cor-graf-eixo: var(--cor-texto-suave);
-  /* nomes do protótipo (camada de movimento e componentes da v5) */
-  --sombra-superficie: var(--sombra-cartao); --sombra-sobreposicao: var(--sombra-popout); --sombra-hover: var(--sombra-cartao-hover);
-  --cor-heroi: var(--cor-destaque-fundo); --cor-sobre-heroi: var(--cor-destaque-texto); --cor-sobre-heroi-suave: var(--cor-destaque-apoio); --cor-sobre-heroi-linha: var(--cor-heroi-linha-prevista);
-  --cor-vencido-solido: var(--cor-vencido-vivo);  --cor-vencido-borda: var(--cor-vencido-vivo);
-  --cor-hoje-solido: var(--cor-hoje-vivo);        --cor-hoje-borda: var(--cor-hoje-vivo);
-  --cor-resolvido-solido: var(--cor-entrou-vivo); --cor-resolvido-borda: var(--cor-entrou-vivo);
-  --cor-resolvido-fundo: var(--cor-entrou-fundo); --cor-resolvido-texto: var(--cor-entrou-texto);
-  --cor-origem-1: var(--cor-graf-particular);  --cor-origem-1-suave: var(--cor-origem-particular-fundo); --cor-origem-1-texto: var(--cor-origem-particular-texto);
-  --cor-origem-2: var(--cor-graf-convenio-a);  --cor-origem-2-suave: var(--cor-origem-convenio-fundo);   --cor-origem-2-texto: var(--cor-origem-convenio-texto);
-  --cor-origem-3: var(--cor-graf-convenio-b);  --cor-origem-3-suave: var(--cor-origem-convenio-fundo);   --cor-origem-3-texto: var(--cor-origem-convenio-texto);
-  --cor-origem-4: var(--cor-graf-operadora);   --cor-origem-4-suave: var(--cor-origem-convenio-fundo);   --cor-origem-4-texto: var(--cor-origem-convenio-texto);
-  --cor-origem-5: var(--cor-graf-convenio-c);  --cor-origem-5-suave: var(--cor-origem-convenio-fundo);   --cor-origem-5-texto: var(--cor-origem-convenio-texto);
-  --cor-origem-6: var(--cor-graf-outras);      --cor-origem-6-suave: var(--cor-origem-outras-fundo);     --cor-origem-6-texto: var(--cor-origem-outras-texto);
+  --cor-barra-trilho: var(--cor-fio-forte); --cor-barra-recebido: var(--cor-entrou-vivo); --cor-barra-agora: var(--cor-entrou-agora);
 }
 
 /* ================= 2) SEMÂNTICOS · ESCURO DA v6 ================= */
@@ -319,7 +281,6 @@
   --cor-esqueleto-brilho: #2A2D31;
 
   /* ---- Tokens da v5/v6 (os mesmos nomes do claro) ---- */
-  --cor-chao: #121416;
   --cor-sobreposicao: #1F2225;   /* o que flutua fica um passo acima do cartão */
   --cor-fio: #33373C;
   --cor-fio-forte: #4A4F55;
@@ -329,16 +290,10 @@
   --cor-vencido-vivo: #DF2414; --cor-vencido-texto: #FF9E94; --cor-vencido-fundo: #3A1E1E;
   --cor-sobre-vivo: #FFFFFF;     /* branco sobre o coral cheio (4,8:1); o grafite de --cor-sobre-acao ficaria em 3,9:1 */
   --cor-avencer-texto: #C5C9CE; --cor-avencer-fundo: #26292D;
-  --cor-origem-particular-fundo: #3A2414; --cor-origem-particular-texto: #F5B98A;
   --cor-origem-convenio-fundo: #26292D;   --cor-origem-convenio-texto: #6CCBEC;
-  --cor-origem-outras-fundo: #26292D;     --cor-origem-outras-texto: #C5C9CE;
-  --cor-graf-particular: #F467CF; --cor-graf-convenio-a: #85C4FF; --cor-graf-convenio-b: #9ADEF0;
-  --cor-graf-convenio-c: #09A19E; --cor-graf-operadora: #68A1E7;  --cor-graf-outras: #8A9096;
   --sombra-cartao-hover: 0 0 0 1px #4A4F55, 0 4px 16px rgb(0 0 0 / 0.32);
   --sombra-popout: 0 0 0 1px #3A3E43, 0 16px 48px rgb(0 0 0 / 0.56);
-  --sombra-heroi: 0 0 0 0 transparent;
   --cor-heroi-textura: rgb(10 160 210 / 0.28); --mascara-textura: linear-gradient(to left, #000, transparent);
-  --veu: rgb(10 11 12 / 0.64);
 }
 
 /* Reduzir movimento: o sistema inteiro fica parado; mudanças de estado acontecem na hora */
@@ -346,52 +301,33 @@
   :root {
     --mov-rapido: 0ms; --mov-normal: 0ms; --mov-entrada: 0ms; --mov-saida: 0ms; --mov-dado: 0ms;
     --desloca-entrada: 0px; --desloca-lateral: 0px; --mov-escalonar: 0ms; --escala-pressiona: 1;
-    --mov-120: 0ms; --mov-160: 0ms; --mov-200: 0ms; --mov-320: 0ms; --mov-800: 0ms; --desloca-2: 0px; --desloca-8: 0px; --escala-popout: 1;
+    --mov-120: 0ms; --mov-160: 0ms; --mov-200: 0ms; --mov-320: 0ms; --mov-800: 0ms; --desloca-2: 0px; --desloca-8: 0px;
   }
 }
 [data-movimento="reduzido"] {
   --mov-rapido: 0ms; --mov-normal: 0ms; --mov-entrada: 0ms; --mov-saida: 0ms; --mov-dado: 0ms;
   --desloca-entrada: 0px; --desloca-lateral: 0px; --mov-escalonar: 0ms; --escala-pressiona: 1;
-  --mov-120: 0ms; --mov-160: 0ms; --mov-200: 0ms; --mov-320: 0ms; --mov-800: 0ms; --desloca-2: 0px; --desloca-8: 0px; --escala-popout: 1;
+  --mov-120: 0ms; --mov-160: 0ms; --mov-200: 0ms; --mov-320: 0ms; --mov-800: 0ms; --desloca-2: 0px; --desloca-8: 0px;
 }
 
 /* Faturamento F1: só apelidos das cores da v5 (nenhuma cor nova) */
 :root, [data-tema] {
-  /* Chip de situação da guia: os 4 rótulos reais (Conferencia.cs). Fase 2 (glosa) não aparece. */
+  /* Chip de situação da guia: os 4 rótulos do ciclo (Conferencia.cs) e os da fase 2 (glosa, recurso, perda) e a cancelada. */
   --chip-guia-rascunho-fundo: var(--cor-avencer-fundo);   --chip-guia-rascunho-texto: var(--cor-avencer-texto);   /* "Rascunho": pedra */
-  --chip-guia-pendencias-fundo: var(--cor-vencido-vivo);  --chip-guia-pendencias-texto: var(--cor-sobre-vivo);    /* contagem "2" dentro do Rascunho: coral cheio + branco */
   --chip-guia-pronta-fundo: var(--cor-acao-suave);        --chip-guia-pronta-texto: var(--cor-acao-texto);        /* "Pronta para baixar": lagoa clara (v6), é a próxima ação */
   --chip-guia-baixada-fundo: var(--cor-atencao-fundo);    --chip-guia-baixada-texto: var(--cor-atencao-texto);    /* "Baixada · aguardando pagamento": âmbar suave; o dinheiro ainda não entrou */
   --chip-guia-paga-fundo: var(--cor-sucesso-fundo);       --chip-guia-paga-texto: var(--cor-sucesso-texto);       /* "Paga": verde suave (v6: selo em tinta leve) */
+  --chip-guia-glosada-fundo: var(--cor-erro-fundo);       --chip-guia-glosada-texto: var(--cor-erro-texto);       /* "Glosada": coral suave; o convênio não pagou tudo */
+  --chip-guia-recurso-fundo: var(--cor-erro-fundo);       --chip-guia-recurso-texto: var(--cor-erro-texto);       /* "Glosada · em recurso": ainda glosada até a resposta */
+  --chip-guia-perda-fundo: var(--cor-avencer-fundo);      --chip-guia-perda-texto: var(--cor-avencer-texto);      /* "Perda": pedra, como em Glosas (decidido, sem ação) */
+  --chip-guia-cancelada-fundo: var(--cor-avencer-fundo);  --chip-guia-cancelada-texto: var(--cor-avencer-texto);  /* "Cancelada": pedra; não segue mais */
 
   /* Chip de prazo de envio (LinhaDaGuia.PrazoDeEnvio / PrazoDeEnvioVencido), não dias desde o atendimento */
   --chip-prazo-longe-fundo: var(--cor-avencer-fundo);     --chip-prazo-longe-texto: var(--cor-avencer-texto);     /* falta muito: pedra */
   --chip-prazo-perto-fundo: var(--cor-atencao-fundo);     --chip-prazo-perto-texto: var(--cor-atencao-texto);     /* até 3 dias antes do prazo (padrão): âmbar suave */
   --chip-prazo-vencido-fundo: var(--cor-vencido-fundo);   --chip-prazo-vencido-texto: var(--cor-vencido-texto);   /* PrazoDeEnvioVencido = true: coral */
-  /* nomes anteriores (mesmo valor) */
-  --chip-prazo-hoje-fundo: var(--chip-prazo-longe-fundo);       --chip-prazo-hoje-texto: var(--chip-prazo-longe-texto);
-  --chip-prazo-atencao-fundo: var(--chip-prazo-perto-fundo);    --chip-prazo-atencao-texto: var(--chip-prazo-perto-texto);
-  --chip-prazo-atrasado-fundo: var(--chip-prazo-vencido-fundo); --chip-prazo-atrasado-texto: var(--chip-prazo-vencido-texto);
-
-  /* Nomes antigos do protótipo (mesmo valor dos novos) */
-  --chip-guia-atendida-fundo: var(--chip-guia-rascunho-fundo);   --chip-guia-atendida-texto: var(--chip-guia-rascunho-texto);
-  --chip-guia-pendencia-fundo: var(--cor-vencido-fundo);         --chip-guia-pendencia-texto: var(--cor-vencido-texto);
-  --chip-guia-financeiro-fundo: var(--chip-guia-baixada-fundo);  --chip-guia-financeiro-texto: var(--chip-guia-baixada-texto);
-  --chip-sem-baixa-fundo: var(--chip-prazo-atencao-fundo); --chip-sem-baixa-texto: var(--chip-prazo-atencao-texto); /* nome antigo */
 
   /* Linha da guia (linha-cartão) */
-  --linha-guia-fundo: var(--cor-superficie);
-  --linha-guia-sombra: var(--sombra-cartao);
-  --linha-guia-sombra-hover: var(--sombra-cartao-hover);
-  --linha-guia-borda-selecionada: var(--cor-acao);        /* marcada para o lote: contorno de 2 px, nunca fundo */
-  --linha-guia-aviso: var(--cor-vencido-texto);           /* "Sem preço vigente para 40304361" */
-
-  /* Item da conferência viva: ícone + texto, sem fundo na linha */
-  --conf-ok-icone: var(--cor-entrou-texto);       --conf-ok-fundo-icone: var(--cor-entrou-fundo);     --conf-ok-texto: var(--cor-texto-suave);
-  --conf-falta-icone: var(--cor-sobre-vivo);      --conf-falta-fundo-icone: var(--cor-vencido-vivo);  --conf-falta-texto: var(--cor-texto);     /* o botão "Atualizar" é ação */
-  --conf-resolvendo-icone: var(--cor-acao-texto); --conf-resolvendo-fundo-icone: var(--cor-acao-suave); --conf-resolvendo-texto: var(--cor-texto); /* ícone parado, nunca girando em laço */
-  --conf-selo-pronta-fundo: var(--cor-entrou-texto); --conf-selo-pronta-texto: var(--cor-sobre-acao); /* "Guia pronta" quando tudo está ok (o selo passa de sol a esmeralda) */
-  --conf-selo-falta-fundo: var(--cor-hoje-vivo);     --conf-selo-falta-texto: var(--cor-sobre-hoje);  /* "Faltam 2" enquanto não está pronta */
 
   /* Campo de baixa na linha ("Número no portal") */
   --campo-baixa-borda: var(--cor-borda-controle);
@@ -409,8 +345,6 @@
   --lote-sombra: var(--sombra-popout);
   --lote-raio: var(--raio-pilula);
   --lote-texto: var(--cor-texto);
-  --lote-apoio: var(--cor-texto-suave);       /* "Limpar seleção" */
-  --lote-contagem-fundo: var(--cor-acao-suave); --lote-contagem-texto: var(--cor-acao-texto); /* "5 guias" */
   --lote-botao: var(--cor-acao);              /* "Baixar": a ação principal */
   --lote-marcador: var(--cor-acao);           /* caixa de marcar */
 
@@ -424,7 +358,7 @@
   --tempo-linha: var(--cor-fio-forte);
   --tempo-ponto-vigente: var(--cor-acao);          /* ponto cheio 12 px */
   --tempo-texto-vigente: var(--cor-texto);         /* valor vigente em --tipo-numero-linha */
-  --tempo-chip-vigente-fundo: var(--cor-acao-suave); --tempo-chip-vigente-texto: var(--cor-acao-texto); /* "vigente desde 01/09" */
+  --tempo-chip-vigente-texto: var(--cor-acao-texto); /* "vigente desde 01/09" */
   --tempo-ponto-anterior: var(--cor-borda-controle); /* ponto vazado (contorno de 2 px) */
   --tempo-texto-anterior: var(--cor-texto-suave);  /* valor e período anteriores */
 }

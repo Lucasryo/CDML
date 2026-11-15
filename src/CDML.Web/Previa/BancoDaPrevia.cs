@@ -42,7 +42,7 @@ public sealed class BancoDaPrevia
     public List<FeriadoNaTela> Feriados { get; } = [];
 
     /// <summary>Dados fictícios da clínica; razão social e CNPJ em branco para mostrar a pendência (CDC art. 42-A).</summary>
-    public DadosDaClinica Clinica { get; set; } = new(null, "Clínica CDML", null, "Rua das Amostras, 100 · Centro · Cidade Exemplo", "(00) 0000-0000");
+    public DadosDaClinica Clinica { get; set; } = new(null, "Clínica CDML", "12.ABC.345/01DE-35", "Rua das Amostras, 100 · Centro · Cidade Exemplo", "(00) 0000-0000", "9999999");
 
     /// <summary>A régua de cobrança da prévia: as classes REAIS da régua sobre portas em memória (PreviaDaRegua.cs).</summary>
     public MundoDaReguaNaPrevia Regua { get; private set; } = null!;

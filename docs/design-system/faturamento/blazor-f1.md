@@ -1,6 +1,10 @@
 # Faturamento F1 · comportamento em TypeScript para o Blazor
 
-Este documento cobre só o comportamento. O catálogo de classes e tokens CSS do F1 fica com o Sistema Visual (`componentes-f1.css`, `componentes-f1.md`).
+> **O desenho deste documento é o da v5 e foi substituído pela v6** ([decisão](../../decisoes/design-system-v6.md),
+> [protótipo](../briefing-v6.html)). Daqui valem o comportamento, as regras e os textos; cor, chip, linha-cartão e a
+> "frase" da nova guia não valem mais. A tela no código é a referência do desenho.
+
+Este documento cobre só o comportamento. As classes e os tokens ficam em `src/CDML.Web/wwwroot/css` (faturamento.css, guias.css, tokens.css).
 
 Arquivo: `v5/prototipo/ferramentas/blazor/cdml-movimento.ts`, compilado em `cdml-movimento.js` (IIFE: 78 kB minificado, 27 kB com gzip). É o mesmo script da v5, carregado uma vez em `App.razor`, antes de `_framework/blazor.web.js`. O F1 acrescenta `window.cdmlFaturamento` ao lado de `window.cdmlMovimento` e `window.cdmlTrilha`. Nenhuma tela é reescrita: as telas Razor emitem os mesmos atributos `data-*` e chamam as funções por JS interop.
 
@@ -71,7 +75,7 @@ Na guia Baixada, o botão da linha abre a frase "A operadora pagou [R$ valor] em
 
 ## 5. Nova guia e conferência ao vivo
 
-- Ao abrir, o foco vai ao campo Paciente. A conferência é recalculada pelo C# a cada mudança de campo, com as frases reais de `Conferencia.Pendencias`; o selo diz "Conferência · N pendências" e só vira "Pronta para baixar" com tudo ✓. A autorização vale para **qualquer** procedimento que a exija no convênio.
+- É um formulário da v6 (rótulo em cima, caixa de raio 16; o que o sistema não sabe fica tracejado), com a conferência em lista com fio ao lado. Ao abrir, o foco vai ao campo Paciente. A conferência é recalculada pelo C# a cada mudança de campo, com as frases reais de `Conferencia.Pendencias`; o selo ao lado de "Conferência" diz "N pendências" ou "sem pendência", e só sem pendência aparece "Marcar pronta" (a ação principal; antes dela, é "Salvar rascunho"). A autorização vale para **qualquer** procedimento que a exija no convênio.
 - Os itens que mudam de estado, de falta para ✓, usam `cdmlMovimento.medir`/`deslizar` (160 ms). Resolver no lugar (validade da carteirinha; senha e data da autorização) abre com `cdmlMovimento.expandir(form)` e fecha com `recolher(form)`.
 - Paciente, carteirinha e convênio vêm do cadastro do paciente; o convênio não é escolhido à parte.
 
@@ -79,7 +83,7 @@ Na guia Baixada, o botão da linha abre a frase "A operadora pagou [R$ valor] em
 - O convênio abre na **Tabela de preços**. Cada linha mostra o preço **vigente hoje** e o próximo como "R$ … a partir de dd/mm". Salvar um novo preço encerra o anterior no dia antes (o "Até" mostra a véspera); o valor não vem sugerido.
 - Prazo de envio só em dias ("Envio em 30 dias"). Ações: Pausar (confirmação), **Reativar** (sem confirmação), Encerrar ("Convênio encerrado não volta"), Excluir desativado com o texto do sistema.
 
-## 7. Pop-outs (histórico de preço, novo preço, pausar, encerrar, rosca)
+## 7. Pop-outs (histórico de preço, novo preço, pausar, encerrar)
 
 São os mesmos de v5/blazor.md: `cdmlMovimento.abrirPopout(el, origem)` e `fecharPopout(el)`. Esc fecha e o foco volta ao botão que abriu. No celular viram folha que sobe, pela variável CSS `--modo-folha`, sem JS a mais.
 

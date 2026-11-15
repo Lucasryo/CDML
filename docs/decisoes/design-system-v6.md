@@ -26,8 +26,7 @@ expansão da linha de "Hoje" (o botão leva à lista).
 (`/repasses`, nasceu no esqueleto novo) e, agora, o resto do financeiro: Conciliação (`/conciliacao`), Caixa do dia
 (`/caixa`), Fechamento do mês (`/fechamento`), Régua de cobrança (`/cobranca`), Contas recorrentes (`/recorrentes`),
 Previsão de caixa (`/previsao`), Fluxo e resultado (`/fluxo`), Guias (`/faturamento/guias`) e Painel do faturamento
-(`/faturamento`). Continuam na forma da v5: o resto do faturamento (Lotes e glosas, Nova guia), os Cadastros, a Configuração e o Pacote do
-contador (`/fechamento/pacote`). O tema escuro foi refeito para a v6 (seção "Tema escuro da v6").
+(`/faturamento`). O tema escuro foi refeito para a v6 (seção "Tema escuro da v6").
 
 ### O protótipo é o gabarito (14/11/2026)
 
@@ -102,6 +101,35 @@ Nenhuma consulta nova foi criada para os pop-outs: todos mostram o que a tela j�
 | 🤝 CX | Nenhuma capacidade retirada; duas ações mudaram de lugar (acima); nada publicado |
 | 🎨 UI | Tabela com fio, sem sombra em cartão, indicadores sem ícone, uma ação principal, tudo por token |
 
+### Nada do design antigo (15/11/2026)
+
+Regra do dono: **não pode existir nada do design system antigo (v5 e anteriores) no projeto.** O que saiu ou mudou:
+
+- **Nova guia** deixou de ser a "frase" da v5 (campos em pílula amarela tracejada): é um formulário da v6 (rótulo em
+  cima, caixa de raio 16, o que o sistema não sabe em branco com contorno tracejado, erro junto do campo), com a
+  conferência ao lado em lista com fio (a bola do estado em tinta leve) e uma ação principal no pé: "Salvar rascunho"
+  enquanto há pendência, "Marcar pronta" quando não há. Nenhuma função saiu: escolha do paciente (com busca por
+  digitação na lista), preenchimento pelo cadastro, itens, conferência viva, resolver no lugar, aviso de possível
+  repetição e edição do rascunho.
+- **Convênio aberto** entrou no esqueleto: título com o voltar, o "?" e o selo da situação; ações à direita
+  ("Encerrar" em contorno de erro, que abre a confirmação); abas sublinhadas com "Incluir procedimento" no mesmo fio; a
+  tabela de preços sem caixa dentro de caixa. As iniciais da lista (e as de Contas a receber) são o avatar neutro da v6.
+- **Selos em tinta leve** em toda lista (o "hoje" de Contas a receber era sol cheio). O cheio fica só no "Precisa de
+  você" da Trilha viva e no ponto de aviso do trilho.
+- **Estados**: o vazio deixou o contorno tracejado (branco, fio de 1 px) e a falha deixou o contorno e o texto em
+  vermelho (tinta leve de erro com fio neutro, à esquerda, ícone discreto). As três caras continuam diferentes.
+- **Saiu do código**: a `Rosca` (componente, cálculo e teste), as classes da v5 sem uso (herói, rosca, estados e "Hoje"
+  da v5, chips-resumo, chip de prazo, iniciais coloridas, celular, roteiro antigo e outras), os tokens que eram só
+  apelido, `entrarCartoes`, `desenharGrafico` e `abrirRosca` da camada de movimento, a especificação da v2
+  (`briefing.html` e `documentacao.css`) e o catálogo visual da v5 do faturamento (`componentes-f1.md`).
+
+| Lente | O que muda |
+|---|---|
+| 🧑‍💻 UX | A Nova guia lê como formulário: rótulo, campo, erro no lugar; a próxima ação é uma só. Convênio aberto com o voltar e as ações onde as outras telas têm |
+| 🛠️ DX | `MenuDeChip` ganhou o modo `Campo`; `CabecalhoDaPagina`, `Voltar` e `Selos`; `Flutuante`, `Selos` e `EscFecha`; `ChipDePrazo` usa o `Selo`. CSS e tokens só com o que alguma tela usa |
+| 🤝 CX | Nenhuma capacidade retirada; nada publicado |
+| 🎨 UI | Uma linguagem só: branco, fio de 1 px, raio 16, selo em tinta leve, uma ação principal |
+
 ## O que foi decidido
 
 | Assunto | Decisão |
@@ -119,6 +147,9 @@ Nenhuma consulta nova foi criada para os pop-outs: todos mostram o que a tela j�
 
 Continuam valendo da v5: as cores de estado (entrou, hoje, vencido), a regra de 8, os tempos e curvas, e todas as
 cores proibidas.
+
+**Cor do logo (decisão do dono, 15/11/2026):** o logo volta ao marinho Lagomar `#162D4A` (`--cor-marca`). É o único
+azul-marinho permitido no projeto, e só no próprio logo; no tema escuro ele fica claro, por contraste.
 
 ## Tema escuro da v6
 

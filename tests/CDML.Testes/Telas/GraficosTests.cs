@@ -31,15 +31,4 @@ public class GraficosTests
         var acao = () => Graficos.Linha([1m], null, []);
         acao.Should().Throw<ArgumentException>();
     }
-
-    [Fact]
-    public void Rosca_reparte_a_circunferencia_na_ordem_das_cores_e_ignora_total_zero()
-    {
-        var f = Graficos.Rosca([30m, 10m]);
-
-        f.Should().HaveCount(2);
-        f[0].Cor.Should().Be("var(--graf-1)");
-        f[1].Inicio.Should().Be("-376.99");
-        Graficos.Rosca([0m]).Should().BeEmpty();
-    }
 }

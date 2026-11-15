@@ -50,8 +50,9 @@ public sealed class CaixaSobreOMotor(IServicoDeCaixa caixa, IServicoDeCadastrosF
     public async Task<ResultadoDaAcao> SuprimentoAsync(decimal? valor, string? motivo, Guid? contaDeOrigemId, Guid chaveDeIdempotencia, CancellationToken ct = default)
     {
         if (Traducao.Faltando((valor is not > 0, "Valor", "Informe o valor."), (contaDeOrigemId is null, "Conta", "Escolha de onde veio o dinheiro.")) is { } falta) return falta;
-        return Traducao.Acao(await caixa.RegistrarSuprimentoAsync(contaDeOrigemId!.Value, valor!.Value, motivo, chaveDeIdempotencia, ct), $"Suprimento de {Formato.Dinheiro(valor.Value)} registrado.",
+        var r = Traducao.Acao(await caixa.RegistrarSuprimentoAsync(contaDeOrigemId!.Value, valor!.Value, motivo, chaveDeIdempotencia, ct), $"Suprimento de {Formato.Dinheiro(valor.Value)} registrado.",
             new Dictionary<string, string> { ["valor"] = "Valor", ["descricao"] = "Motivo" });
+        return r.Ok ? r with { Valor = valor.Value } : r;
     }
 
     public async Task<ResultadoDaAcao> SangriaAsync(decimal? valor, string? motivo, Guid? contaDeDestinoId, Guid chaveDeIdempotencia, CancellationToken ct = default)

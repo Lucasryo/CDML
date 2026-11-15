@@ -2,108 +2,492 @@
 @attribute [CDML.Web.Entrada.Sessao.ExigePermissao(P.Ver)]
 @using P = CDML.Aplicacao.Faturamento.PermissoesDoFaturamento
 @using CDML.Aplicacao.Faturamento
+@using CDML.Dominio.Faturamento
 @inject IAuditoriaNaTela Servico
+@inject ILotesNaTela Lotes
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject Notificacoes Notificacoes
+@inject Dialogos Dialogos
+@inject IJSRuntime JS
 @inject ILogger<Auditoria> Log
-@* Auditoria (Faturamento), no esqueleto da v6, só de leitura: o que a conferência acha nas guias em rascunho e prontas,
-   por regra e convênio, com as guias que cada regra segura. Os efeitos são os dois que o motor distingue: a pendência
-   bloqueia e o aviso pede atenção. Lote XML, lotes gerados, versão de regra, glosa evitada estimada e regra editável por
-   convênio não existem no motor: não há botão, aba nem número deles aqui. A tela só desenha; quem agrupa e conta é
-   AuditoriaDasGuias. A correção é feita em Guias: a ação principal é a porta para lá. *@
+@* Auditoria e lotes (Faturamento), no esqueleto da v6. Duas visões numa porta:
+   - "O que a auditoria encontrou": só leitura do que a conferência acha nas guias em rascunho e prontas (AuditoriaDasGuias).
+   - "Lotes": as guias JÁ BAIXADAS viram o arquivo XML TISS para o convênio (docs/decisoes/lote-de-guias.md). O sistema GERA o
+     arquivo; a pessoa entrega no portal e registra a entrega. A tela nunca diz "enviado". Quem decide é IServicoDeLotes.
+   Movimento (catálogo): F1 nos botões que gravam (gerar, registrar a entrega, cancelar); ao gerar, o ✓ entra em cascata nas
+   linhas de "Baixadas sem lote" que entraram no lote (L4), elas saem da lista (L1) e o lote novo acende na lista (L2); os
+   números do topo giram junto com a ação (D2) e o "Aguardando entrega" mostra o valor que a geração somou (D3, do serviço);
+   o bloqueio "sem CNES" é a faixa que pede ação (O3); cada lote tem o menu da linha (O6). *@
 
-<PageTitle>Auditoria · CDML</PageTitle>
+<PageTitle>Auditoria e lotes · CDML</PageTitle>
 <header class="painel-cab">
     <div class="linha g-8">
-        <h1>Auditoria</h1>
-        <AjudaDaTela Tela="Auditoria" Serve="Mostra o que a conferência achou nas guias que ainda não foram baixadas no portal e quais guias cada regra segura." Termos="Termos" />
+        <h1>Auditoria e lotes</h1>
+        <AjudaDaTela Tela="Auditoria e lotes" Serve="Mostra o que a conferência achou nas guias ainda não baixadas e junta as guias já baixadas no arquivo de lote (XML TISS) que a clínica entrega no portal do convênio." Termos="Termos" />
     </div>
+    @if (_aba == AbaLotes && _lotes.Dado is { SemLote.Count: > 0 } pl && PodeGerar)
+    {
+        <Botao Tipo="principal" Icone="arquivo" OnClick="GerarTodosAsync" Desabilitado="@(pl.ImpedimentoDaClinica is not null)" Gravando="@(_gerando == TodosOsGrupos)"
+               RotuloAoGravar="Gerando os lotes…" Feito="@(_gerado == TodosOsGrupos ? "Lotes gerados" : null)" data-acao="gerar-lotes">
+            Gerar lotes das @pl.Resumo.BaixadasSemLote baixadas</Botao>
+    }
 </header>
 
-@switch (_leitura.Estado)
+@if (_aba == AbaAchados)
 {
-    case EstadoDaLeitura.Carregando when _leitura.Dado is null:
-        <p class="so-leitor" role="status">Carregando a auditoria…</p>
-        <FaixaDeIndicadores Rotulo="Números da auditoria">@foreach (var r in new[] { "Guias conferidas", "Sem pendência", "Com pendência", "Com aviso" }) {<Indicador Rotulo="@r"><Esqueleto Tamanho="valor" /></Indicador>}</FaixaDeIndicadores>
-        <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
-        break;
-    case EstadoDaLeitura.Falha:
-        <FalhaAoCarregar Titulo="Falha ao carregar a auditoria" Texto="As guias não foram conferidas agora. Nenhuma guia foi alterada." OnTentarDeNovo="CarregarAsync" Quando="_leitura.FalhouEm" />
-        break;
-    default:
-        var a = _leitura.Dado!;
-        var n = a.Resumo;
-        if (n.Conferidas == 0)
-        {
-            <EstadoVazio Titulo="Nenhuma guia para conferir" Texto="A auditoria confere as guias em rascunho e prontas. Todas as guias já foram baixadas no portal ou ainda não há guia lançada.">
-                <Acoes><Botao Href="faturamento/guias">Abrir as guias</Botao></Acoes>
-            </EstadoVazio>
+    @switch (_leitura.Estado)
+    {
+        case EstadoDaLeitura.Carregando when _leitura.Dado is null:
+            <p class="so-leitor" role="status">Carregando a auditoria…</p>
+            <FaixaDeIndicadores Rotulo="Números da auditoria">@foreach (var r in new[] { "Guias conferidas", "Sem pendência", "Com pendência", "Com aviso" }) {<Indicador Rotulo="@r"><Esqueleto Tamanho="valor" /></Indicador>}</FaixaDeIndicadores>
+            @AbasDaTela(null, LotesNaAba)
+            <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
             break;
-        }
-        <FaixaDeIndicadores Rotulo="Números da auditoria">
-            <Indicador Rotulo="Guias conferidas" Indice="0" Apoio="@($"de {Formato.Quantos(n.Convenios, "convênio", "convênios")}, em rascunho e prontas")" data-numero="conferidas"><span data-conta>@n.Conferidas</span></Indicador>
-            <Indicador Rotulo="Sem pendência" Indice="1" data-numero="sem-pendencia">
-                <ChildContent><span data-conta>@n.SemPendencia</span></ChildContent>
-                <ApoioRico><span>@Formato.Dinheiro(n.ValorSemPendencia)</span><text> · </text><span data-ja-prontas>@Formato.Quantos(n.JaProntas, "já marcada como pronta", "já marcadas como prontas")</span></ApoioRico>
-            </Indicador>
-            <Indicador Rotulo="Com pendência" Indice="2" Apoio="@($"{Formato.Dinheiro(n.ValorComPendencia)} · não ficam prontas")" data-numero="com-pendencia"><span class="@(n.ComPendencia > 0 ? "cor-erro" : null)" data-conta>@n.ComPendencia</span></Indicador>
-            <Indicador Rotulo="Com aviso" Indice="3" Apoio="não bloqueia, pede atenção" data-numero="com-aviso"><span class="@(n.ComAviso > 0 ? "cor-atencao" : null)" data-conta>@n.ComAviso</span></Indicador>
-        </FaixaDeIndicadores>
-        <Abas Itens="@([new Aba("achados", "O que a auditoria encontrou", a.Achados.Count)])" Ativa="achados" Rotulo="Visões da auditoria" />
-        if (a.Achados.Count == 0)
-        {
-            <EstadoVazio Titulo="Nenhuma pendência nem aviso" Texto="@($"A conferência não achou nada nas {Formato.Quantos(n.Conferidas, "guia conferida", "guias conferidas")}.")">
-                <Acoes><Botao Href="faturamento/guias?lote=1">Baixar em lote nas guias</Botao></Acoes>
-            </EstadoVazio>
+        case EstadoDaLeitura.Falha:
+            @AbasDaTela(null, LotesNaAba)
+            <FalhaAoCarregar Titulo="Falha ao carregar a auditoria" Texto="As guias não foram conferidas agora. Nenhuma guia foi alterada." OnTentarDeNovo="CarregarAsync" Quando="_leitura.FalhouEm" />
             break;
-        }
-        <TabelaExtrato TItem="AchadoDaAuditoria" Itens="a.Achados" Chave="x => Chave(x)" Legenda="O que a conferência achou, por regra e convênio: primeiro o que bloqueia" AtributosDaLinha="AtributosDo"
-                       RotuloDoDetalhe="Guias que a regra segura" TituloDoDetalhe="x => x.Regra" TituloDoVazio="Nenhuma regra escolhida" IconeDoVazio="escudo"
-                       TextoDoVazio="Clique numa regra para ver as guias que ela segura." Selecionado="Escolhido(a.Achados)" SelecionadoChanged="x => _escolhido = x is null ? null : Chave(x)">
-            <Cabecalho><th scope="col" class="col-folga">Regra e convênio</th><th scope="col" class="num">Guias</th><th scope="col">Efeito</th></Cabecalho>
-            <Linha Context="x">
-                <td class="col-folga"><Celula Sub="@x.Convenio"><span class="forte" data-regra>@x.Regra</span></Celula></td>
-                <td class="num" data-guias>@x.Guias.Count</td>
-                <td><Selo Texto="@Efeito(x.Efeito)" Tipo="@Tom(x.Efeito)" /></td>
-            </Linha>
-            <ApoioDoDetalhe Context="x"><Selo Texto="@Efeito(x.Efeito)" Tipo="@Tom(x.Efeito)" /><span class="suave t-12">@x.Convenio · @Formato.Quantos(x.Guias.Count, "guia", "guias") · @Formato.Dinheiro(x.Valor)</span></ApoioDoDetalhe>
-            <Detalhe Context="x">
-                <p class="t-12 suave" data-efeito-em-frase>@(x.Efeito == EfeitoDaRegra.Bloqueia ? "Enquanto a pendência existir, a guia não fica pronta para baixar no portal." : "O aviso não impede a guia de ficar pronta: confira antes de baixar.")</p>
-                <ul class="lista-toque" data-guias-da-regra>
-                    @foreach (var g in x.Guias)
+        default:
+            var a = _leitura.Dado!;
+            var n = a.Resumo;
+            if (n.Conferidas > 0)
+            {
+                <FaixaDeIndicadores Rotulo="Números da auditoria">
+                    <Indicador Rotulo="Guias conferidas" Indice="0" Apoio="@($"de {Formato.Quantos(n.Convenios, "convênio", "convênios")}, em rascunho e prontas")" data-numero="conferidas"><span data-conta>@n.Conferidas</span></Indicador>
+                    <Indicador Rotulo="Sem pendência" Indice="1" data-numero="sem-pendencia">
+                        <ChildContent><span data-conta>@n.SemPendencia</span></ChildContent>
+                        <ApoioRico><span>@Formato.Dinheiro(n.ValorSemPendencia)</span><text> · </text><span data-ja-prontas>@Formato.Quantos(n.JaProntas, "já marcada como pronta", "já marcadas como prontas")</span></ApoioRico>
+                    </Indicador>
+                    <Indicador Rotulo="Com pendência" Indice="2" Apoio="@($"{Formato.Dinheiro(n.ValorComPendencia)} · não ficam prontas")" data-numero="com-pendencia"><span class="@(n.ComPendencia > 0 ? "cor-erro" : null)" data-conta>@n.ComPendencia</span></Indicador>
+                    <Indicador Rotulo="Com aviso" Indice="3" Apoio="não bloqueia, pede atenção" data-numero="com-aviso"><span class="@(n.ComAviso > 0 ? "cor-atencao" : null)" data-conta>@n.ComAviso</span></Indicador>
+                </FaixaDeIndicadores>
+            }
+            @AbasDaTela(a.Achados.Count, LotesNaAba)
+            if (n.Conferidas == 0)
+            {
+                <EstadoVazio Titulo="Nenhuma guia para conferir" Texto="A auditoria confere as guias em rascunho e prontas. Todas as guias já foram baixadas no portal ou ainda não há guia lançada.">
+                    <Acoes><Botao Href="faturamento/guias">Abrir as guias</Botao></Acoes>
+                </EstadoVazio>
+                break;
+            }
+            if (a.Achados.Count == 0)
+            {
+                <EstadoVazio Titulo="Nenhuma pendência nem aviso" Texto="@($"A conferência não achou nada nas {Formato.Quantos(n.Conferidas, "guia conferida", "guias conferidas")}.")">
+                    <Acoes><Botao Href="faturamento/guias?lote=1">Baixar em lote nas guias</Botao></Acoes>
+                </EstadoVazio>
+                break;
+            }
+            <TabelaExtrato TItem="AchadoDaAuditoria" Itens="a.Achados" Chave="x => Chave(x)" Legenda="O que a conferência achou, por regra e convênio: primeiro o que bloqueia" AtributosDaLinha="AtributosDo"
+                           RotuloDoDetalhe="Guias que a regra segura" TituloDoDetalhe="x => x.Regra" TituloDoVazio="Nenhuma regra escolhida" IconeDoVazio="escudo"
+                           TextoDoVazio="Clique numa regra para ver as guias que ela segura." Selecionado="Escolhido(a.Achados)" SelecionadoChanged="x => _escolhido = x is null ? null : Chave(x)">
+                <Cabecalho><th scope="col" class="col-folga">Regra e convênio</th><th scope="col" class="num">Guias</th><th scope="col">Efeito</th></Cabecalho>
+                <Linha Context="x">
+                    <td class="col-folga"><Celula Sub="@x.Convenio"><span class="forte" data-regra>@x.Regra</span></Celula></td>
+                    <td class="num" data-guias>@x.Guias.Count</td>
+                    <td><Selo Texto="@Efeito(x.Efeito)" Tipo="@Tom(x.Efeito)" /></td>
+                </Linha>
+                <ApoioDoDetalhe Context="x"><Selo Texto="@Efeito(x.Efeito)" Tipo="@Tom(x.Efeito)" /><span class="suave t-12">@x.Convenio · @Formato.Quantos(x.Guias.Count, "guia", "guias") · @Formato.Dinheiro(x.Valor)</span></ApoioDoDetalhe>
+                <Detalhe Context="x">
+                    <p class="t-12 suave" data-efeito-em-frase>@(x.Efeito == EfeitoDaRegra.Bloqueia ? "Enquanto a pendência existir, a guia não fica pronta para baixar no portal." : "O aviso não impede a guia de ficar pronta: confira antes de baixar.")</p>
+                    <ul class="lista-toque" data-guias-da-regra>
+                        @foreach (var g in x.Guias)
+                        {
+                            <li><a class="lista-toque__item" href="@($"faturamento/guias?guia={g.GuiaId}")" data-guia-numero="@g.Numero">
+                                <span class="lista-toque__texto"><span class="forte">@g.Paciente</span><span class="t-12 suave">Nº @g.Numero · @Formato.Data(g.DataDoAtendimento) · @PortasDaConferencia.Frase(g.Frase)</span></span>
+                                <Valor Quantia="g.Valor" />
+                            </a></li>
+                        }
+                    </ul>
+                    @if (x.Efeito == EfeitoDaRegra.Bloqueia)
                     {
-                        <li><a class="lista-toque__item" href="@($"faturamento/guias?guia={g.GuiaId}")" data-guia-numero="@g.Numero">
-                            <span class="lista-toque__texto"><span class="forte">@g.Paciente</span><span class="t-12 suave">Nº @g.Numero · @Formato.Data(g.DataDoAtendimento) · @PortasDaConferencia.Frase(g.Frase)</span></span>
-                            <Valor Quantia="g.Valor" />
-                        </a></li>
+                        <div class="detalhe__pe">
+                            <Botao Tipo="principal" Largo="true" Href="@($"faturamento/guias?pendencia=1&convenio={x.ConvenioId}")" data-acao="abrir-nas-guias">Abrir nas guias</Botao>
+                            <p class="t-12 suave">Abre as guias com pendência de @x.Convenio. A correção é feita lá.</p>
+                        </div>
                     }
-                </ul>
-                @if (x.Efeito == EfeitoDaRegra.Bloqueia)
-                {
-                    <div class="detalhe__pe">
-                        <Botao Tipo="principal" Largo="true" Href="@($"faturamento/guias?pendencia=1&convenio={x.ConvenioId}")" data-acao="abrir-nas-guias">Abrir nas guias</Botao>
-                        <p class="t-12 suave">Abre as guias com pendência de @x.Convenio. A correção é feita lá.</p>
+                </Detalhe>
+            </TabelaExtrato>
+            break;
+    }
+}
+else
+{
+    @switch (_lotes.Estado)
+    {
+        case EstadoDaLeitura.Carregando when _lotes.Dado is null:
+            <p class="so-leitor" role="status">Carregando os lotes…</p>
+            <FaixaDeIndicadores Rotulo="Números dos lotes">@foreach (var r in new[] { "Baixadas sem lote", "Lotes gerados no mês", "Entregues no mês", "Aguardando entrega" }) {<Indicador Rotulo="@r"><Esqueleto Tamanho="valor" /></Indicador>}</FaixaDeIndicadores>
+            @AbasDaTela(AchadosNaAba, null)
+            <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+            break;
+        case EstadoDaLeitura.Falha:
+            @AbasDaTela(AchadosNaAba, null)
+            <FalhaAoCarregar Titulo="Falha ao carregar os lotes" Texto="Os lotes não foram lidos. Nenhum lote foi gerado nem alterado." OnTentarDeNovo="CarregarLotesAsync" Quando="_lotes.FalhouEm" />
+            break;
+        default:
+            var p = _lotes.Dado!;
+            var s = p.Resumo;
+            <FaixaDeIndicadores Rotulo="Números dos lotes">
+                <Indicador Rotulo="Baixadas sem lote" Indice="0" data-numero="sem-lote">
+                    <ChildContent><span data-conta><Contagem Quantidade="s.BaixadasSemLote" Acao="_acao" /></span></ChildContent>
+                    <ApoioRico><Valor Quantia="s.ValorSemLote" Acao="_acao" /></ApoioRico>
+                </Indicador>
+                <Indicador Rotulo="Lotes gerados no mês" Indice="1" Apoio="arquivos XML, sem os cancelados" data-numero="gerados"><span data-conta><Contagem Quantidade="s.GeradosNoMes" Acao="_acao" /></span></Indicador>
+                <Indicador Rotulo="Entregues no mês" Indice="2" Apoio="entrega registrada, com protocolo" data-numero="entregues"><span data-conta><Contagem Quantidade="s.EntreguesNoMes" Acao="_acao" /></span></Indicador>
+                <Indicador Rotulo="Aguardando entrega" Indice="3" data-numero="aguardando">
+                    <ChildContent><span class="@(s.AguardandoEntrega > 0 ? "cor-atencao" : null)" data-conta><Contagem Quantidade="s.AguardandoEntrega" Acao="_acao" /></span></ChildContent>
+                    <ApoioRico><Valor Quantia="s.ValorAguardando" Acao="_acao" ComDelta="true" /><text> · gerados, ainda não entregues</text></ApoioRico>
+                </Indicador>
+            </FaixaDeIndicadores>
+            @AbasDaTela(AchadosNaAba, p.Lotes.Count)
+            @if (p.ImpedimentoDaClinica is { } falta && p.SemLote.Count > 0)
+            {
+                <FaixaDeAcao data-impedimento>
+                    <ChildContent><strong>Gerar lote está bloqueado.</strong> @falta</ChildContent>
+                    <Acao><Botao Tipo="texto" Compacto="true" Href="configuracao/integracoes?aba=clinica" data-acao="abrir-dados-da-clinica">Dados da clínica</Botao></Acao>
+                </FaixaDeAcao>
+            }
+            @if (_rGerar is { Ok: false } recusa)
+            {
+                <Aviso Tipo="erro" data-recusa-geracao>
+                    <span>@recusa.Mensagem</span>
+                    @if (recusa.Falhas.Count > 0)
+                    {
+                        <ul class="pilha g-4" data-falhas>@foreach (var f in recusa.Falhas) {<li>@f</li>}</ul>
+                    }
+                </Aviso>
+            }
+            @if (p.SemLote.Count > 0)
+            {
+                <section class="cartao cartao--sem-respiro" aria-labelledby="sem-lote" data-sem-lote @ref="_semLoteRef">
+                    <div class="tabela-rolagem">
+                        <table class="tabela">
+                            <caption class="so-leitor" id="sem-lote">Guias baixadas que ainda não estão em lote, por convênio, competência e tipo</caption>
+                            <thead><tr><th scope="col" class="col-folga">Baixadas sem lote</th><th scope="col">Competência</th><th scope="col">Tipo</th><th scope="col" class="num">Guias</th><th scope="col" class="num">Valor</th><th scope="col" class="col-acao"><span class="so-leitor">Ação</span></th></tr></thead>
+                            <tbody>
+                                @foreach (var g in p.SemLote)
+                                {
+                                    <tr data-grupo="@g.Convenio" data-chave="@ChaveDoGrupo(g)" @key="ChaveDoGrupo(g)">
+                                        <td class="col-folga"><Celula Sub="@((p.ImpedimentoDaClinica is null ? g.Impedimento : null) ?? (g.Lotes > 1 ? $"vira {g.Lotes} lotes (até 100 guias cada)" : null))"><span class="forte">@g.Convenio</span></Celula></td>
+                                        <td>@Competencia(g.Competencia)</td>
+                                        <td>@TipoDeGuia(g.Tipo)</td>
+                                        <td class="num">@g.Guias</td>
+                                        <td class="num">@Formato.Dinheiro(g.Valor)</td>
+                                        <td class="col-acao" data-cascata-marca>@if (PodeGerar && g.Impedimento is null) {<Botao Tipo="texto" Compacto="true" OnClick="() => GerarAsync(g)" Gravando="@(_gerando == ChaveDoGrupo(g))"
+                                            RotuloAoGravar="Gerando…" Feito="@(_gerado == ChaveDoGrupo(g) ? "Gerado" : null)" data-acao="gerar-um">Gerar este</Botao>}</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
                     </div>
-                }
-            </Detalhe>
-        </TabelaExtrato>
-        break;
+                </section>
+            }
+            @if (p.Lotes.Count == 0)
+            {
+                <EstadoVazio Titulo="Nenhum lote gerado ainda" Texto="@(p.SemLote.Count > 0 ? "Gere o lote das guias baixadas: o arquivo XML fica aqui para baixar e entregar no portal do convênio." : "O lote junta as guias já baixadas no portal. Quando houver guia baixada, ela aparece aqui.")" />
+                break;
+            }
+            <TabelaExtrato TItem="LoteNaLista" Itens="p.Lotes" Chave="x => x.LoteId" Legenda="Lotes gerados, do mais novo ao mais antigo" AtributosDaLinha="AtributosDoLote"
+                           RotuloDoDetalhe="Guias do lote" TituloDoDetalhe="@(x => $"Lote {x.Numero} · {x.Convenio}")" TituloDoVazio="Nenhum lote escolhido" IconeDoVazio="arquivo"
+                           TextoDoVazio="Clique num lote para ver as guias, baixar o arquivo e registrar a entrega." Selecionado="LoteEscolhido(p.Lotes)" SelecionadoChanged="EscolherLoteAsync"
+                           Novas="_lotesNovos">
+                <Cabecalho><th scope="col" class="num">Lote</th><th scope="col" class="col-folga">Convênio</th><th scope="col" class="num">Guias</th><th scope="col" class="num">Valor</th><th scope="col">Situação</th><th scope="col" class="col-acao"><span class="so-leitor">Ações</span></th></Cabecalho>
+                <Linha Context="x">
+                    <td class="num forte" data-numero-do-lote>@x.Numero</td>
+                    <td class="col-folga"><Celula Sub="@($"{Competencia(x.Competencia)} · {TipoDeGuia(x.Tipo)}")"><span class="forte">@x.Convenio</span></Celula></td>
+                    <td class="num">@x.Guias</td>
+                    <td class="num">@Formato.Dinheiro(x.Valor)</td>
+                    <td data-situacao><Selo Texto="@Situacao(x)" Tipo="@TomDaSituacao(x.Situacao)" /></td>
+                    <td class="col-acao" @onkeydown:stopPropagation="true"><MenuDaLinha Rotulo="@($"Mais ações do lote {x.Numero} de {x.Convenio}")" Acoes="AcoesDo(x)" Chave="@x.LoteId.ToString()" /></td>
+                </Linha>
+                <ApoioDoDetalhe Context="x"><Selo Texto="@Situacao(x)" Tipo="@TomDaSituacao(x.Situacao)" /><span class="suave t-12">@Competencia(x.Competencia) · @TipoDeGuia(x.Tipo) · @Formato.Quantos(x.Guias, "guia", "guias") · @Formato.Dinheiro(x.Valor)</span></ApoioDoDetalhe>
+                <Detalhe Context="x">
+                    <p class="t-12 suave" data-gerado>Gerado por @x.GeradoPor em @Formato.DataHora(x.GeradoEm) · arquivo @x.NomeDoArquivo</p>
+                    @if (x.Situacao == SituacaoDoLote.Gerado)
+                    {
+                        <p class="t-12" data-frase-da-situacao>O arquivo está pronto, mas ainda não foi entregue: baixe, entregue no portal do convênio e registre a entrega com o protocolo.</p>
+                    }
+                    else if (x.Situacao == SituacaoDoLote.Entregue)
+                    {
+                        <p class="t-12" data-frase-da-situacao>Entregue no portal em @Formato.Data(x.EntregueEm!.Value), protocolo @x.Protocolo@(x.EntregaRegistradaPor is { } quem ? $" (registrado por {quem})" : "").</p>
+                    }
+                    else
+                    {
+                        <p class="t-12" data-frase-da-situacao>Cancelado por @x.CanceladoPor em @Formato.DataHora(x.CanceladoEm!.Value). Motivo: @x.MotivoDoCancelamento</p>
+                    }
+                    @switch (_detalhe.Estado)
+                    {
+                        case EstadoDaLeitura.Carregando when _detalhe.Dado?.Lote.LoteId != x.LoteId:
+                            <div data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+                            break;
+                        case EstadoDaLeitura.Falha:
+                            <FalhaAoCarregar Titulo="Falha ao carregar as guias do lote" Texto="As guias não foram lidas. O lote não foi alterado." OnTentarDeNovo="CarregarDetalheAsync" Quando="_detalhe.FalhouEm" />
+                            break;
+                        case EstadoDaLeitura.Vazio:
+                            <EstadoVazio Titulo="Lote não encontrado" Texto="Este lote não existe mais. Recarregue a tela." />
+                            break;
+                        default:
+                            <ul class="lista-toque" data-guias-do-lote>
+                                @foreach (var g in _detalhe.Dado?.Guias ?? [])
+                                {
+                                    <li><a class="lista-toque__item" href="@($"faturamento/guias?guia={g.GuiaId}")" data-guia-numero="@g.Numero">
+                                        <span class="lista-toque__texto"><span class="forte">@g.Paciente</span><span class="t-12 suave">Nº @g.Numero · @Formato.Data(g.DataDoAtendimento)@(g.NumeroNoPortal is { } portal ? $" · portal {portal}" : "")</span></span>
+                                        <Valor Quantia="g.Valor" />
+                                    </a></li>
+                                }
+                            </ul>
+                            break;
+                    }
+                    <div class="detalhe__pe pilha g-8">
+                        @if (x.Situacao != SituacaoDoLote.Cancelado)
+                        {
+                            <Botao Largo="true" Icone="baixar" OnClick="() => BaixarArquivoAsync(x)" data-acao="baixar-xml">Baixar o arquivo XML</Botao>
+                        }
+                        @if (x.Situacao == SituacaoDoLote.Gerado && PodeGerar)
+                        {
+                            <Botao Largo="true" Icone="check" OnClick="() => AbrirEntrega(x)" data-acao="registrar-entrega">Registrar entrega</Botao>
+                            <Botao Tipo="perigo-texto" Compacto="true" OnClick="() => AbrirCancelamento(x)" data-acao="cancelar-lote">Cancelar lote</Botao>
+                        }
+                        <p class="t-12 suave">O sistema só gera o arquivo. A entrega é feita por você, no portal do convênio.</p>
+                    </div>
+                </Detalhe>
+            </TabelaExtrato>
+            break;
+    }
 }
 
+<Flutuante Aberto="_entregando is not null" OnFechar="() => _entregando = null" Id="entrega" Tipo="modal modal--dialogo" Titulo="@($"Registrar a entrega do lote {_entregando?.Numero}")"
+           Subtitulo="Depois de entregar o arquivo no portal do convênio. Registrada a entrega, o lote não se cancela mais.">
+    <ChildContent>
+        @if (_rEntrega is { Ok: false } recusa && recusa.Erros.Count == 0) {<Aviso Tipo="erro" data-recusa-entrega>@recusa.Mensagem</Aviso>}
+        <CampoData Rotulo="Dia da entrega no portal" Id="lote-entrega-data" @bind-Valor="_dataDaEntrega" Erro="@_rEntrega?.Erro("Data")" data-foco />
+        <CampoTexto Rotulo="Protocolo" Id="lote-entrega-protocolo" @bind-Valor="_protocolo" Maximo="40" Erro="@_rEntrega?.Erro("Protocolo")" Dica="O número que o portal mostrou ao receber o arquivo." />
+    </ChildContent>
+    <Rodape><Botao OnClick="() => _entregando = null">Voltar</Botao><Botao Tipo="principal" OnClick="RegistrarEntregaAsync" RotuloAoGravar="Registrando…" Feito="@_feitoNoModal" data-acao="confirmar-entrega">Registrar entrega</Botao></Rodape>
+</Flutuante>
+
+<Flutuante Aberto="_cancelando is not null" OnFechar="() => _cancelando = null" Id="cancelar-lote" Tipo="modal modal--dialogo" Titulo="@($"Cancelar o lote {_cancelando?.Numero}")">
+    <ChildContent>
+        @if (_cancelando is { } c)
+        {
+            <p>@c.Convenio · @Competencia(c.Competencia) · @Formato.Quantos(c.Guias, "guia", "guias"). Só se cancela lote que não foi entregue. As guias voltam para as baixadas sem lote; o lote cancelado continua na lista, com o motivo, e o número dele não volta.</p>
+            @if (_rCancelar is { Ok: false } recusa && recusa.Erro("Motivo") is null) {<Aviso Tipo="erro" data-recusa-cancelamento>@(recusa.Erros.Values.FirstOrDefault() ?? recusa.Mensagem)</Aviso>}
+            <CampoTexto Rotulo="Motivo" Id="lote-motivo" @bind-Valor="_motivo" Maximo="500" Erro="@_rCancelar?.Erro("Motivo")" Exemplo="Carteirinha errada numa das guias" data-foco />
+        }
+    </ChildContent>
+    <Rodape><Botao OnClick="() => _cancelando = null">Voltar</Botao><Botao Tipo="perigo" OnClick="CancelarAsync" RotuloAoGravar="Cancelando…" Feito="@_feitoNoModal" data-acao="confirmar-cancelamento">Cancelar o lote</Botao></Rodape>
+</Flutuante>
+
 @code {
+    private const string AbaAchados = "achados";
+    private const string AbaLotes = "lotes";
+
     private static readonly IReadOnlyList<TermoDaAjuda> Termos =
     [
         new("Guias conferidas", "As guias em rascunho e prontas, que ainda não foram baixadas no portal. Cada uma passa pela mesma conferência da tela Guias."),
         new("Bloqueia", "A pendência impede a guia de ficar pronta. Some quando o dado é corrigido na guia ou no cadastro."),
         new("Atenção", "O aviso não impede nada: pede uma conferência antes da baixa (guia possivelmente repetida, preço que mudou)."),
+        new("Lote", "O arquivo XML no padrão TISS com as guias já baixadas de um convênio, de um mês e de um tipo (consulta ou SP/SADT), até 100 guias por arquivo."),
+        new("Gerado", "O arquivo está pronto para baixar. O sistema não entrega nada ao convênio: quem entrega no portal é você, e depois registra a entrega com o protocolo."),
     ];
 
-    private readonly Leitura<ResultadoDaAuditoria> _leitura = new();
-    private string? _escolhido;
+    [SupplyParameterFromQuery(Name = "aba")] public string? AbaNaUrl { get; set; }
 
-    protected override Task OnInitializedAsync() => CarregarAsync();
+    private readonly Leitura<ResultadoDaAuditoria> _leitura = new();
+    private readonly Leitura<PainelDosLotes> _lotes = new();
+    private readonly Leitura<DetalheDoLote?> _detalhe = new();
+    private string _aba = AbaAchados;
+    private string? _escolhido;
+    private Guid? _loteEscolhido;
+    private ResultadoDaGeracaoDeLotes? _rGerar;
+
+    // Movimento (F1, L1, L2, L4, D2, D3): quem está gerando ("*" = todos os grupos), o que acabou de gerar, a última ação
+    // que muda os números do topo e os lotes que acabaram de nascer.
+    private const string TodosOsGrupos = "*";
+    private string? _gerando;
+    private string? _gerado;
+    private string? _feitoNoModal;
+    private AcaoNoTotal _acao;
+    private IReadOnlyCollection<object>? _lotesNovos;
+    private ElementReference _semLoteRef;
+
+    private LoteNaLista? _entregando;
+    private DateOnly? _dataDaEntrega;
+    private string? _protocolo;
+    private ResultadoDaAcao? _rEntrega;
+
+    private LoteNaLista? _cancelando;
+    private string? _motivo;
+    private ResultadoDaAcao? _rCancelar;
+
+    private bool PodeGerar => Usuario.Pode(P.Baixar);
+    private int? AchadosNaAba => _leitura.Dado?.Achados.Count;
+    private int? LotesNaAba => _lotes.Dado?.Lotes.Count;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (AbaNaUrl == AbaLotes) _aba = AbaLotes;
+        await Task.WhenAll(CarregarAsync(), CarregarLotesAsync());
+    }
+
+    private Task TrocarDeAbaAsync(string aba)
+    {
+        _aba = aba == AbaLotes ? AbaLotes : AbaAchados;
+        return Task.CompletedTask;
+    }
 
     private Task CarregarAsync() =>
         _leitura.CarregarAsync(ct => Servico.LerAsync(ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Auditoria: leitura falhou"));
+
+    private async Task CarregarLotesAsync()
+    {
+        await _lotes.CarregarAsync(ct => Lotes.LerAsync(ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Lotes: leitura falhou"));
+        if (_lotes.Dado is { } p && p.Lotes.All(l => l.LoteId != _loteEscolhido)) _loteEscolhido = null;
+        if (_loteEscolhido is not null) await CarregarDetalheAsync();
+    }
+
+    private Task CarregarDetalheAsync() => _loteEscolhido is not { } id
+        ? Task.CompletedTask
+        : _detalhe.CarregarAsync(ct => Lotes.DetalharAsync(id, ct), d => d is null, () => Relogio.Agora, ex => Log.LogError(ex, "Lotes: guias do lote não lidas"));
+
+    private LoteNaLista? LoteEscolhido(IReadOnlyList<LoteNaLista> lotes) => _loteEscolhido is { } id ? lotes.FirstOrDefault(l => l.LoteId == id) : null;
+
+    private Task EscolherLoteAsync(LoteNaLista? lote)
+    {
+        _loteEscolhido = lote?.LoteId;
+        return CarregarDetalheAsync();
+    }
+
+    private async Task GerarTodosAsync()
+    {
+        if (_lotes.Dado is not { } p || p.SemLote.Count == 0) return;
+        var lotes = p.SemLote.Sum(g => g.Lotes);
+        var texto = string.Join("; ", p.SemLote.Select(g => $"{g.Convenio}, {Competencia(g.Competencia)}, {TipoDeGuia(g.Tipo)}: {Formato.Quantos(g.Guias, "guia", "guias")}"));
+        if (!await Dialogos.ConfirmarAsync($"Gerar {Formato.Quantos(lotes, "lote", "lotes")} das {p.Resumo.BaixadasSemLote} baixadas",
+                $"{texto}. O sistema gera os arquivos XML e confere no padrão TISS; nada é enviado ao convênio. Se uma guia tiver problema, nenhum lote é gerado.",
+                $"Gerar {Formato.Quantos(lotes, "lote", "lotes")}")) return;
+        await GerarAsync([], TodosOsGrupos, p.SemLote.Select(ChaveDoGrupo).ToList());
+    }
+
+    private Task GerarAsync(GrupoSemLote g) => GerarAsync([new PedidoDeLote(g.ConvenioId, g.Competencia, g.Tipo)], ChaveDoGrupo(g), [ChaveDoGrupo(g)]);
+
+    /// <param name="quem">Quem disparou: o botão do topo (todos) ou o "Gerar este" de um grupo; é o botão que gira e vira "feito".</param>
+    /// <param name="linhas">As linhas de "Baixadas sem lote" que entram no lote: nelas o ✓ entra em cascata depois da resposta.</param>
+    private async Task GerarAsync(IReadOnlyList<PedidoDeLote> pedidos, string quem, IReadOnlyList<string> linhas)
+    {
+        if (_gerando is not null) return;   // duplo clique (ou o outro botão) enquanto a geração roda: não gera duas vezes
+        _gerando = quem;
+        _rGerar = null;
+        StateHasChanged();
+        try
+        {
+            var r = await Lotes.GerarAsync(pedidos);
+            if (!r.Ok) { _rGerar = r; return; }
+            // F1 + L4: o botão vira "feito" e o ✓ entra em cada linha que entrou no lote, uma depois da outra.
+            _gerando = null;
+            _gerado = quem;
+            StateHasChanged();
+            await AnimarAsync("cdmlAnima.listas.cascata", _semLoteRef, string.Join(", ", linhas.Select(l => $"tr[data-chave=\"{l}\"]")));
+            Notificacoes.Sucesso(r.Mensagem);
+            _loteEscolhido = r.Lotes?.Lotes.FirstOrDefault()?.LoteId;
+            // D2/D3: os números do topo giram com a ação; o valor que a geração somou ao "Aguardando entrega" vem do serviço.
+            _acao = _acao.Depois(r.Lotes?.Valor);
+            var antes = _lotes.Dado?.SemLote.Select(ChaveDoGrupo).ToHashSet() ?? [];
+            await CarregarLotesAsync();
+            // L1: as linhas que entraram no lote saem antes de a lista se redesenhar; L2: o lote novo acende na lista.
+            var saem = antes.Except(_lotes.Dado?.SemLote.Select(ChaveDoGrupo) ?? []).ToArray();
+            if (saem.Length > 0) await AnimarAsync("cdmlAnima.listas.sair", _semLoteRef, saem);
+            _lotesNovos = r.Lotes?.Lotes.Select(l => (object)l.LoteId).ToList();
+        }
+        finally { _gerando = null; _gerado = null; }
+    }
+
+    /// <summary>A chave de um grupo de "Baixadas sem lote": convênio, competência e tipo (o que vira um lote).</summary>
+    private static string ChaveDoGrupo(GrupoSemLote g) => $"{g.ConvenioId:N}-{g.Competencia:yyyyMM}-{g.Tipo}";
+
+    /// <summary>F1: o "feito" fica um instante no botão do formulário antes de ele fechar (zero com "reduzir movimento").</summary>
+    private async Task MostrarFeitoAsync(string feito)
+    {
+        _feitoNoModal = feito;
+        StateHasChanged();
+        await AnimarAsync("cdmlAnima.listas.esperar", "--mov-320");
+        _feitoNoModal = null;
+    }
+
+    /// <summary>Movimento é enfeite: sem JS (teste, pré-renderização, conexão caída) a tela segue no estado final.</summary>
+    private async Task AnimarAsync(string funcao, params object?[] argumentos)
+    {
+        try { await JS.InvokeVoidAsync(funcao, argumentos); }
+        catch (JSException ex) { Log.LogDebug(ex, "Lotes: movimento indisponível"); }
+        catch (JSDisconnectedException) { }
+        catch (InvalidOperationException) { }
+    }
+
+    // ───── O6 · o menu da linha do lote: só ações que a tela já tem; cancelar (sem volta) abre a confirmação com o motivo ─────
+    private IReadOnlyList<AcaoDoMenu> AcoesDo(LoteNaLista x)
+    {
+        var acoes = new List<AcaoDoMenu>();
+        if (x.Situacao != SituacaoDoLote.Cancelado) acoes.Add(new("Baixar o XML", () => BaixarArquivoAsync(x), Chave: "baixar-xml"));
+        if (x.Situacao == SituacaoDoLote.Gerado && PodeGerar) acoes.Add(new("Registrar entrega", NaTela(() => { AbrirEntrega(x); return Task.CompletedTask; }), Chave: "registrar-entrega"));
+        acoes.Add(new("Ver as guias", NaTela(() => EscolherLoteAsync(x)), Chave: "ver-guias"));
+        if (x.Situacao == SituacaoDoLote.Gerado && PodeGerar) acoes.Add(new("Cancelar lote…", NaTela(() => { AbrirCancelamento(x); return Task.CompletedTask; }), SemVolta: true, Chave: "cancelar-lote"));
+        return acoes;
+    }
+
+    /// <summary>A ação roda no clique do menu (outro componente): a tela se redesenha ao fim dela.</summary>
+    private Func<Task> NaTela(Func<Task> acao) => async () => { await acao(); StateHasChanged(); };
+
+    private async Task BaixarArquivoAsync(LoteNaLista lote)
+    {
+        try
+        {
+            var a = await Lotes.ArquivoAsync(lote.LoteId);
+            if (a is null) { Notificacoes.Erro("O arquivo deste lote não foi encontrado. Recarregue a tela."); return; }
+            await JS.InvokeVoidAsync("cdml.baixar", a.Nome, a.TipoDeConteudo, Convert.ToBase64String(a.Conteudo));
+            Notificacoes.Sucesso($"Arquivo {a.Nome} baixado. Entregue no portal do convênio e registre a entrega aqui.");
+        }
+        catch (JSException) { Notificacoes.Erro("O navegador não deixou baixar o arquivo. Tente de novo."); }
+#pragma warning disable CA1031 // o download que falha vira aviso; a tela continua
+        catch (Exception ex) when (ex is not JSDisconnectedException)
+        {
+            Log.LogError(ex, "Lotes: arquivo não lido");
+            Notificacoes.Erro("O arquivo não pôde ser lido. Nada foi alterado.");
+        }
+#pragma warning restore CA1031
+    }
+
+    private void AbrirEntrega(LoteNaLista lote) { _entregando = lote; _dataDaEntrega = Relogio.Hoje; _protocolo = null; _rEntrega = null; }
+
+    private async Task RegistrarEntregaAsync()
+    {
+        if (_entregando is not { } lote) return;
+        _rEntrega = await Lotes.RegistrarEntregaAsync(lote.LoteId, _dataDaEntrega, _protocolo);
+        if (!_rEntrega.Ok) return;
+        Notificacoes.Sucesso(_rEntrega.Mensagem);
+        await MostrarFeitoAsync("Entrega registrada");
+        _entregando = null;
+        _acao = _acao.Depois();   // antes de reler: entregues e aguardando giram; o selo do lote troca (L3)
+        await CarregarLotesAsync();
+    }
+
+    private void AbrirCancelamento(LoteNaLista lote) { _cancelando = lote; _motivo = null; _rCancelar = null; }
+
+    private async Task CancelarAsync()
+    {
+        if (_cancelando is not { } lote) return;
+        _rCancelar = await Lotes.CancelarAsync(lote.LoteId, _motivo);
+        if (!_rCancelar.Ok) return;
+        Notificacoes.Sucesso(_rCancelar.Mensagem);
+        await MostrarFeitoAsync("Lote cancelado");
+        _cancelando = null;
+        _acao = _acao.Depois();   // as guias voltam para as baixadas sem lote: os números giram; o selo do lote troca (L3)
+        await CarregarLotesAsync();
+    }
+
+    /// <summary>As duas visões, com a contagem de cada uma quando já foi lida.</summary>
+    private RenderFragment AbasDaTela(int? achados, int? lotes) =>
+        @<Abas Itens="@([new Aba(AbaAchados, "O que a auditoria encontrou", achados), new Aba(AbaLotes, "Lotes", lotes)])" Ativa="@_aba" AtivaChanged="TrocarDeAbaAsync" Rotulo="Visões da auditoria e dos lotes" />;
 
     private static string Chave(AchadoDaAuditoria x) => $"{x.Codigo}|{x.ConvenioId}";
 
@@ -112,7 +496,24 @@
     private static IReadOnlyDictionary<string, object> AtributosDo(AchadoDaAuditoria x) =>
         new Dictionary<string, object> { ["data-regra-codigo"] = x.Codigo, ["data-efeito"] = x.Efeito == EfeitoDaRegra.Bloqueia ? "bloqueia" : "atencao" };
 
+    private static IReadOnlyDictionary<string, object> AtributosDoLote(LoteNaLista x) =>
+        new Dictionary<string, object> { ["data-lote"] = x.Numero, ["data-lote-situacao"] = x.Situacao.ToString().ToLowerInvariant() };
+
     private static string Efeito(EfeitoDaRegra e) => e == EfeitoDaRegra.Bloqueia ? "Bloqueia" : "Atenção";
 
     private static string Tom(EfeitoDaRegra e) => e == EfeitoDaRegra.Bloqueia ? "erro" : "atencao";
+
+    private static string Competencia(DateOnly d) => Formato.Mes(d.Year, d.Month);
+
+    private static string TipoDeGuia(TipoDeGuia t) => t == CDML.Dominio.Faturamento.TipoDeGuia.Consulta ? "Consulta" : "SP/SADT";
+
+    /// <summary>A situação como a tela diz: gerado não é enviado; entregue tem o dia e o protocolo que a pessoa registrou.</summary>
+    public static string Situacao(LoteNaLista x) => x.Situacao switch
+    {
+        SituacaoDoLote.Entregue => $"Entregue em {x.EntregueEm:dd/MM} · {x.Protocolo}",
+        SituacaoDoLote.Cancelado => "Cancelado",
+        _ => "Gerado · aguardando entrega",
+    };
+
+    private static string TomDaSituacao(SituacaoDoLote s) => s switch { SituacaoDoLote.Entregue => "sucesso", SituacaoDoLote.Cancelado => "", _ => "atencao" };
 }

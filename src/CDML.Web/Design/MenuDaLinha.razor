@@ -1,0 +1,77 @@
+@* O6 · O menu da linha: as ações secundárias de uma linha num menu curto, preso ao botão de reticências.
+   Teclado (padrão de menu acessível): Enter ou espaço abrem; o foco vai ao primeiro item; setas, Home e End andam entre
+   os itens (cdml-anima-popouts.js); Enter escolhe; Esc fecha e devolve o foco ao botão; Tab fecha e segue. Clique fora
+   fecha. A ação sem volta fica separada, em vermelho, e só abre a confirmação (AcaoDoMenu.SemVolta). Movimento: 160 ms
+   abrindo, 120 ms fechando, a partir do botão (data-mov="menu"). *@
+<span class="ancora menu-linha" @onkeydown="TeclaAsync" @onclick:stopPropagation="true">
+    <button type="button" class="botao botao--icone botao--compacto menu-linha__botao" @ref="_botao" aria-label="@Rotulo" aria-haspopup="menu"
+            aria-expanded="@(_aberto ? "true" : "false")" aria-controls="@(_aberto ? _id : null)" @onclick="AlternarAsync" data-menu-da-linha="@Chave"><Icone Nome="mais-acoes" /></button>
+    @if (_aberto)
+    {
+        <button type="button" class="popout-fora" tabindex="-1" aria-hidden="true" @onclick="() => FecharAsync(false)" data-menu-fora></button>
+        <div class="menu-linha__menu" role="menu" id="@_id" aria-label="@Rotulo" data-mov="menu">
+            @foreach (var a in Acoes.Where(a => !a.SemVolta))
+            {
+                <button type="button" role="menuitem" tabindex="-1" class="menu-linha__item" @onclick="() => EscolherAsync(a)" data-item-do-menu="@a.Chave">@a.Rotulo</button>
+            }
+            @if (Acoes.Any(a => a.SemVolta))
+            {
+                <hr class="menu-linha__fio" />
+                @foreach (var a in Acoes.Where(a => a.SemVolta))
+                {
+                    <button type="button" role="menuitem" tabindex="-1" class="menu-linha__item menu-linha__item--perigo" @onclick="() => EscolherAsync(a)" data-item-do-menu="@a.Chave" data-sem-volta>@a.Rotulo</button>
+                }
+            }
+        </div>
+    }
+</span>
+
+@code {
+    /// <summary>"Mais ações da conta de Fornecedor Exemplo": o nome do botão e do menu para o leitor de tela.</summary>
+    [Parameter, EditorRequired] public string Rotulo { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public IReadOnlyList<AcaoDoMenu> Acoes { get; set; } = [];
+    /// <summary>Identifica o menu em teste (data-menu-da-linha).</summary>
+    [Parameter] public string Chave { get; set; } = string.Empty;
+
+    private readonly string _id = "menu-" + Guid.NewGuid().ToString("N")[..8];
+    private ElementReference _botao;
+    private bool _aberto;
+
+    public bool Aberto => _aberto;
+
+    private async Task AlternarAsync()
+    {
+        if (_aberto) await FecharAsync(true);
+        else _aberto = true;
+    }
+
+    private async Task FecharAsync(bool devolverFoco)
+    {
+        if (!_aberto) return;
+        _aberto = false;
+        if (devolverFoco) await FocarAsync();
+    }
+
+    /// <summary>Fecha, devolve o foco ao botão e só então age: o formulário ou a confirmação que a ação abre guarda o
+    /// botão como "de onde veio" e devolve o foco a ele quando fecha.</summary>
+    private async Task EscolherAsync(AcaoDoMenu a)
+    {
+        await FecharAsync(true);
+        await a.Fazer();
+    }
+
+    private Task TeclaAsync(KeyboardEventArgs e) => e.Key switch
+    {
+        "Escape" => FecharAsync(true),
+        "Tab" => FecharAsync(false),
+        _ => Task.CompletedTask
+    };
+
+    private async Task FocarAsync()
+    {
+        try { await _botao.FocusAsync(); }
+        catch (JSDisconnectedException) { }
+        catch (JSException) { }
+        catch (InvalidOperationException) { }
+    }
+}

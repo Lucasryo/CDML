@@ -88,6 +88,12 @@ public sealed class ConfiguracaoDoFinanceiro
 
     public string? TelefoneDaClinica { get; private set; }
 
+    /// <summary>
+    /// Código CNES da clínica (Cadastro Nacional de Estabelecimentos de Saúde, 7 algarismos). Vai no cabeçalho de cada guia do
+    /// lote TISS; sem ele, nenhum lote é gerado. Dado da instalação, nunca do repositório.
+    /// </summary>
+    public string? Cnes { get; private set; }
+
     /// <summary>Folga, em dias, entre a data do extrato e a do lançamento ao sugerir pares.</summary>
     public int ToleranciaDeDiasNaConciliacao { get; private set; } = 3;
 
@@ -153,6 +159,23 @@ public sealed class ConfiguracaoDoFinanceiro
         NomeDaClinica = nome is null ? NomeDaClinica : Limpo(nome);
         RazaoSocial = razaoSocial is null ? RazaoSocial : Limpo(razaoSocial);
         TelefoneDaClinica = telefone is null ? TelefoneDaClinica : Limpo(telefone);
+    }
+
+    /// <summary>O CNES da clínica: 7 algarismos. Nulo mantém o atual; texto vazio apaga.</summary>
+    public void DefinirCnes(string? cnes)
+    {
+        if (cnes is null)
+        {
+            return;
+        }
+
+        var limpo = cnes.Trim();
+        if (limpo.Length > 0 && (limpo.Length != 7 || !limpo.All(char.IsAsciiDigit)))
+        {
+            throw new RegraVioladaException("O CNES tem 7 números (está no cadastro do estabelecimento no CNES/DataSUS).", "cnes");
+        }
+
+        Cnes = limpo.Length == 0 ? null : limpo;
     }
 
     public void DefinirConciliacaoERecorrencia(int toleranciaDias, int horizonteMeses)

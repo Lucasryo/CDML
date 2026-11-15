@@ -1,9 +1,11 @@
-@* Chip clicável da frase-formulário (v5) com menu próprio: Enter, Espaço ou ↓ abre; ↑ ↓ andam; Enter escolhe; Esc fecha e
-   devolve o foco. Vazio = o sistema não sabe: rótulo de pergunta ("forma?") marcado. O rótulo do leitor de tela é o do campo. *@
-<span class="menu-chip">
+@* Escolha com menu próprio, em duas formas: o chip da frase (recebimento em frase) e, com Campo, a caixa de um formulário
+   da v6 (raio 16, contorno de 1 px; vazia, contorno tracejado e o texto em cinza: o sistema não sabe, nunca um palpite).
+   Teclado: Enter, Espaço ou ↓ abre; ↑ ↓ andam; digitar leva à primeira opção que começa com o que foi digitado; Enter
+   escolhe; Esc fecha e devolve o foco. O rótulo do leitor de tela é o do campo. *@
+<span class="@(Campo ? "menu-chip menu-chip--campo" : "menu-chip")">
     <button type="button" id="@Id" @ref="_botao" class="@Classes" aria-haspopup="listbox" aria-expanded="@(_aberto ? "true" : "false")"
             aria-label="@($"{Rotulo}: {(Selecionada?.Rotulo ?? "não escolhido")}")" @onclick="Alternar" @onkeydown="TeclaNoBotaoAsync"
-            aria-invalid="@(Erro ? "true" : null)" data-menu-chip="@Id">
+            aria-invalid="@(Erro ? "true" : null)" data-menu-chip="@Id" @attributes="Atributos">
         <span>@(Selecionada?.Rotulo ?? Vazio)</span><Icone Nome="abre" />
     </button>
     @if (_aberto)
@@ -43,7 +45,16 @@
     private bool _focarLista, _focarBotao;
 
     private Opcao? Selecionada => Opcoes.FirstOrDefault(o => o.Valor == Valor);
-    private string Classes => "campo-frase campo-frase--chip" + (Erro ? " campo-frase--erro" : Selecionada is null ? " campo-frase--marcado" : "");
+    /// <summary>A caixa de formulário da v6 (a pessoa põe o rótulo em cima, com o componente Campo), no lugar do chip da frase.</summary>
+    [Parameter] public bool Campo { get; set; }
+    /// <summary>Atributos a mais no botão (data-foco: o primeiro campo do formulário).</summary>
+    [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? Atributos { get; set; }
+
+    private string Classes => Campo
+        ? "escolha" + (Erro ? " escolha--erro" : Selecionada is null ? " escolha--vazia" : "")
+        : "campo-frase campo-frase--chip" + (Erro ? " campo-frase--erro" : Selecionada is null ? " campo-frase--marcado" : "");
+    private string _digitado = string.Empty;
+    private DateTime _ultimaTecla;
 
     public void Fechar() { _aberto = false; _focarBotao = true; StateHasChanged(); }
 
@@ -72,7 +83,18 @@
             case "End": _ativo = Opcoes.Count - 1; break;
             case "Enter" or " ": await EscolherAsync(_ativo); break;
             case "Escape" or "Tab": _aberto = false; _focarBotao = true; break;
+            case { Length: 1 } letra when !string.IsNullOrWhiteSpace(letra): Procurar(letra); break;
         }
+    }
+
+    /// <summary>Digitar com a lista aberta leva à primeira opção que começa com o que foi digitado (em menos de 1 s entre as teclas).</summary>
+    private void Procurar(string letra)
+    {
+        var agora = DateTime.UtcNow;
+        _digitado = (agora - _ultimaTecla).TotalMilliseconds < 1000 ? _digitado + letra : letra;
+        _ultimaTecla = agora;
+        var achou = Opcoes.ToList().FindIndex(o => o.Rotulo.StartsWith(_digitado, StringComparison.CurrentCultureIgnoreCase));
+        if (achou >= 0) _ativo = achou;
     }
 
     private async Task EscolherAsync(int i)

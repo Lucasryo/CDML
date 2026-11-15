@@ -1,3 +1,4 @@
+using CDML.Aplicacao.Analise;
 using CDML.Aplicacao.Cobranca;
 using CDML.Aplicacao.Faturamento;
 using CDML.Aplicacao.Financeiro;
@@ -74,6 +75,7 @@ public sealed partial class HospedeiroDeTeste : IAsyncDisposable
         construtor.Services.AddAcesso(construtor.Configuration, construtor.Environment);
         construtor.Services.AddFinanceiro();
         construtor.Services.AddFaturamento();
+        construtor.Services.AddAnalise();
         construtor.Services.AddCobranca();
         construtor.Services.AddCobrancaNaInfraestrutura(construtor.Configuration);
         construtor.Services.AddTelas();

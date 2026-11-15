@@ -28,7 +28,7 @@ public class MolduraTests : ContextoDasTelas
         var marca = m.Find(".trilho__marca .logotipo");
         marca.GetAttribute("aria-label").Should().Be("Centro Médico Lagomar");
         var desenho = marca.QuerySelector("svg")!.InnerHtml;
-        desenho.Should().Contain("currentColor", "a cor vem de --cor-logo: grafite no claro, claro no escuro");
+        desenho.Should().Contain("currentColor", "a cor vem de --cor-logo: marinho Lagomar no claro, claro no escuro");
         desenho.Should().NotContain("fill=\"#000000\"", "nenhuma parte do desenho fica com cor fixa (só a máscara usa preto e branco)");
         m.Markup.Should().NotContain("Clínica CDML");
     }
@@ -66,6 +66,22 @@ public class MolduraTests : ContextoDasTelas
 
         var pagar = m.FindAll(".nav__item").First(i => i.TextContent.Contains("Contas a pagar", StringComparison.Ordinal));
         pagar.QuerySelector(".nav__conta")!.TextContent.Should().MatchRegex(@"^\d+ pedem ação$");
+    }
+
+    [Fact]
+    public void Contagens_do_menu_dizem_o_que_subiu_e_o_que_desceu_e_a_primeira_leitura_nada()
+    {
+        var chaves = MenuDoSistema.Todos.Select(i => i.ChaveDaContagem).OfType<string>().Distinct().Take(2).ToList();
+        chaves.Should().HaveCount(2);
+        MudancaDeContagem.Entre(null, new Dictionary<string, int> { [chaves[0]] = 3 }).Should().BeEmpty("na primeira carga nada se move");
+
+        var antes = new Dictionary<string, int> { [chaves[0]] = 2, [chaves[1]] = 5 };
+        var depois = new Dictionary<string, int> { [chaves[0]] = 3, [chaves[1]] = 4 };
+        var m = MudancaDeContagem.Entre(antes, depois);
+        m.Where(x => !x.Modulo).Should().BeEquivalentTo([new MudancaDeContagem(chaves[0], 2, 3, false), new MudancaDeContagem(chaves[1], 5, 4, false)]);
+        m.Single(x => x.Chave == chaves[0]).Subiu.Should().BeTrue();
+        m.Single(x => x.Chave == chaves[1]).Subiu.Should().BeFalse("desceu: só troca, sem pulso");
+        MudancaDeContagem.Entre(antes, antes).Should().BeEmpty("nada mudou, nada se move");
     }
 
     [Fact]

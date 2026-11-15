@@ -22,7 +22,7 @@ public sealed class GuiasSobreOMotor(
     IServicoDeCadastrosDoFaturamento cadastros,
     IRelogio relogio) : IGuiasNaTela
 {
-    /// <summary>Dias antes do prazo de envio em que o chip fica "perto" (componentes-f1.md: 3, pode virar configuração).</summary>
+    /// <summary>Dias antes do prazo de envio em que o chip fica "perto" (3 dias; pode virar configuração).</summary>
     public const int DiasDePrazoPerto = 3;
 
     /// <summary>O limite do TISS para o numeroGuiaOperadora (o mesmo do domínio, em Guia.Baixar).</summary>
@@ -140,7 +140,7 @@ public sealed class GuiasSobreOMotor(
             return ResultadoDaAcao.Recusado($"Falha ao baixar. Nenhuma guia foi baixada. {r.Mensagem}".TrimEnd());
         }
 
-        return ResultadoDaAcao.Feito(MensagemDaBaixa(r.Valor, detalhes));
+        return ResultadoDaAcao.Feito(MensagemDaBaixa(r.Valor, detalhes), valor: r.Valor.Valor);
     }
 
     /// <summary>"Guia 1231 baixada · + R$ … no recebível de {convênio} · competência 11/2026" (ux-texto-f1.md; sem Desfazer).</summary>

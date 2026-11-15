@@ -52,10 +52,12 @@ com motivo.
 
 ## Brand Commitments
 
-- Marca: **Centro Médico Lagomar**, logo provisório recriado da foto da fachada (`wwwroot/marca`), em grafite
-  neutro até o arquivo original da cliente definir a cor da marca. O arquivo original da cliente substitui o provisório.
-- **PROIBIDO: azul-marinho** (e toda a família: navy, #162D4A, azul-petróleo escuro, azul quase preto) em qualquer
-  lugar — menu, fundo, marca, botão, gráfico. Decisão do dono (13/11/2026): "o pior de todos é o azul-marinho".
+- Marca: **Centro Médico Lagomar**, logo provisório recriado da foto da fachada (`wwwroot/marca`), no **marinho
+  Lagomar `#162D4A`** (claro no tema escuro). O arquivo original da cliente substitui o provisório.
+- **PROIBIDO: azul-marinho** (e toda a família: navy, azul-petróleo escuro, azul quase preto) em qualquer
+  lugar — menu, fundo, botão, gráfico, texto. Decisão do dono (13/11/2026): "o pior de todos é o azul-marinho".
+- **Única exceção: a cor do logo.** O marinho do logo (`#162D4A`, `--cor-marca`) é o único azul-marinho permitido no
+  projeto, e só no próprio logo. Decisão do dono (15/11/2026).
 - Também proibidas as **cores genéricas de IA**: azul-padrão de template, gradiente roxo-azul, índigo/violeta de
   SaaS genérico, neon. O dono quer **branco, clean, com cores vivas e próprias** (hex escolhidos, não os de
   biblioteca), casando com o design system atual.

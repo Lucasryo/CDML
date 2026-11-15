@@ -13,7 +13,7 @@ else
         @foreach (var t in Titulos.Take(5))
         {
             <li class="lista-curta__linha">
-                <span class="@($"iniciais-v5 iniciais-v5--{(t.Origem == OrigemDoTitulo.Convenio ? "convenio" : t.Origem == OrigemDoTitulo.Particular ? "particular" : "outras")}")" aria-hidden="true">@Iniciais(t.Devedor)</span>
+                <span class="iniciais" aria-hidden="true">@Iniciais(t.Devedor)</span>
                 <span class="lista-curta__texto"><span class="forte">@t.Devedor</span><span class="t-12 suave">@t.Descricao</span><ChipDePrazo Vencimento="t.Vencimento" Hoje="Hoje" Situacao="t.Situacao" /></span>
                 <span class="lista-curta__valor">@Formato.Dinheiro(t.Saldo)
                     @if (ComAcao)

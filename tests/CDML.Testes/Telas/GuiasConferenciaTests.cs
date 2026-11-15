@@ -77,7 +77,7 @@ public class GuiasConferenciaTests : ContextoDasTelas
         var aviso = t.Find("[data-nova-guia] [data-aviso=possivel-repeticao]");
         aviso.TextContent.Should().Contain("Possível guia repetida: a guia 161 tem o mesmo paciente, convênio, procedimento e data");
         aviso.ClassList.Should().Contain("aviso--atencao");
-        t.Find("[data-conferencia] .botao-suave").TextContent.Should().Be("Primeira consulta", "a pendência continua sendo só o tipo da consulta");
+        t.Find("[data-conferencia] [data-acao=primeira-consulta]").TextContent.Should().Be("Primeira consulta", "a pendência continua sendo só o tipo da consulta");
 
         t.Find("[data-ver-guia]").Click();
         Esperar(t, () => t.FindAll("[data-nova-guia]").Count == 0 && t.FindAll("[data-trilha-guia]").Count == 1);
@@ -117,8 +117,8 @@ public class GuiasConferenciaTests : ContextoDasTelas
         Esperar(t, () => t.FindAll("#ng-paciente").Count == 1);
         EscolherNoChip(t, "ng-paciente", "Paciente Fictício Sem Cadastro");
         Esperar(t, () => t.Find("[data-carteirinha]").TextContent.Contains("Escolha o convênio", StringComparison.Ordinal));
-        t.Find("#ng-convenio").ClassList.Should().Contain("campo-frase--marcado");
-        t.Find("#ng-profissional").ClassList.Should().Contain("campo-frase--marcado");
+        t.Find("#ng-convenio").ClassList.Should().Contain("escolha--vazia", "o que o sistema não sabe fica em branco e marcado");
+        t.Find("#ng-profissional").ClassList.Should().Contain("escolha--vazia");
         t.FindAll("[data-do-cadastro]").Should().BeEmpty();
         t.FindAll("[data-numero]").Should().BeEmpty("sem convênio não há rascunho: nada é gravado por palpite");
     }

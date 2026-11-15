@@ -6,9 +6,11 @@ namespace CDML.Web.Contratos;
 /// </summary>
 /// <param name="Erros">Campo (nome da propriedade do comando) → frase em português de clínica.</param>
 /// <param name="Id">O que a ação criou, quando a tela precisa dele depois (ex.: o movimento do recebimento, para desfazer).</param>
-public sealed record ResultadoDaAcao(bool Ok, string Mensagem, IReadOnlyDictionary<string, string> Erros, Guid? Id = null)
+/// <param name="Valor">Quanto a ação somou, como o serviço gravou (a baixa, o recebimento, o suprimento): é o "+ R$" que a tela
+/// mostra ao lado do total (D3). Nulo quando a ação não soma dinheiro.</param>
+public sealed record ResultadoDaAcao(bool Ok, string Mensagem, IReadOnlyDictionary<string, string> Erros, Guid? Id = null, decimal? Valor = null)
 {
-    public static ResultadoDaAcao Feito(string mensagem, Guid? id = null) => new(true, mensagem, new Dictionary<string, string>(), id);
+    public static ResultadoDaAcao Feito(string mensagem, Guid? id = null, decimal? valor = null) => new(true, mensagem, new Dictionary<string, string>(), id, valor);
 
     public static ResultadoDaAcao Recusado(string mensagem, IReadOnlyDictionary<string, string>? erros = null)
         => new(false, mensagem, erros ?? new Dictionary<string, string>());

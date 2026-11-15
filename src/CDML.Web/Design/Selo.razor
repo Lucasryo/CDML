@@ -1,5 +1,7 @@
-@* Selo de estado: o texto É o estado ("Vencido", "Recebido em parte"). Cor só reforça. Tipos: "", info, atencao, erro, sucesso, contorno. *@
-<span class="@Classes" id="@Id">@Texto</span>
+@* Selo de estado: o texto É o estado ("Vencido", "Recebido em parte"). Cor só reforça. Tipos: "", info, atencao, erro, sucesso, contorno.
+   L3 "o selo troca de estado": quando o texto ou o tipo muda no MESMO selo (data-selo), a camada de movimento
+   (cdml-anima-listas.js) faz o fade cruzado do texto (120 ms) e a largura acompanha (160 ms). Nunca na primeira carga. *@
+<span class="@Classes" id="@Id" data-selo @attributes="Atributos">@Texto</span>
 
 @code {
     [Parameter, EditorRequired] public string Texto { get; set; } = string.Empty;
@@ -7,6 +9,7 @@
     /// <summary>Acabou de mudar (uma vez): o selo pisca curto para mostrar que o estado mudou.</summary>
     [Parameter] public bool Mudou { get; set; }
     [Parameter] public string? Id { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? Atributos { get; set; }
 
     private string Classes => "selo" + (Tipo.Length > 0 ? " selo--" + Tipo : string.Empty) + (Mudou ? " selo--mudou" : string.Empty);
 }
