@@ -97,7 +97,7 @@
                 <td class="col-folga">
                     <Celula Sub="@RotulosDaRecepcao.Pagador(a)"><span class="forte" data-paciente>@a.Paciente</span></Celula>
                 </td>
-                <td><Celula Sub="@RotulosDaRecepcao.Tipo(a.Tipo)">@a.Profissional</Celula>@if (DoProfissional(a) is { } doProf) {<span class="t-12 cor-atencao" data-selo-do-profissional>@doProf</span>}</td>
+                <td class="col-profissional"><Celula Sub="@RotulosDaRecepcao.Tipo(a.Tipo)">@a.Profissional</Celula>@if (DoProfissional(a) is { } doProf) {<span class="t-12 cor-atencao" data-selo-do-profissional>@doProf</span>}</td>
                 <td data-etapa="@a.Passos"><span class="etapa-na-linha"><Passos Feitos="a.Passos" />
                     <span class="t-12 @(RotulosDaRecepcao.EsperaLonga(a, agora, fila.LimiteDeEspera) ? "cor-atencao" : "suave")" data-etapa-texto>@RotulosDaRecepcao.Etapa(a, agora)</span></span></td>
                 <td class="situacao-na-fila">
@@ -682,7 +682,7 @@
                 {
                     var prof = p;
                     <FaixaDeAcao data-faixa-profissional="@p.ProfissionalId">
-                        <ChildContent>@p.Nome está @p.Situacao.Minutos min atrasado(a) e não avisou@(p.Esperando > 0 ? $": {Formato.Quantos(p.Esperando, "paciente espera", "pacientes esperam")}" : null).</ChildContent>
+                        <ChildContent>@p.Nome: @p.Situacao.Minutos min de atraso, sem aviso@(p.Esperando > 0 ? $": {Formato.Quantos(p.Esperando, "paciente espera", "pacientes esperam")}" : null).</ChildContent>
                         <Acao>@if (Usuario.Pode(P.RegistrarImprevisto)) {<Botao Tipo="texto" Compacto="true" OnClick="() => NovoImprevisto(prof.ProfissionalId)" data-acao="faixa-imprevisto">Registrar imprevisto</Botao>}</Acao>
                     </FaixaDeAcao>
                 }

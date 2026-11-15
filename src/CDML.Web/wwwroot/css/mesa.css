@@ -126,4 +126,6 @@
 .mesa-resolvidos { display: flex; flex-wrap: wrap; align-items: center; gap: var(--esp-4) var(--esp-8); }
 
 /* Na fila do dia, o nome do paciente não se espreme quando o profissional tem nome longo. */
-tr[data-situacao] td.col-folga { min-width: var(--larg-160); }
+tr[data-situacao] td.col-folga { min-width: var(--larg-128); }
+/* Profissional de nome longo e a etapa quebram a linha (no máximo 160), para a Situação caber ao lado do painel em 1366. */
+tr[data-situacao] td.col-profissional, tr[data-situacao] td[data-etapa] { white-space: normal; max-width: var(--larg-160); }

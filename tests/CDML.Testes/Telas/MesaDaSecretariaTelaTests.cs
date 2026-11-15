@@ -42,7 +42,7 @@ public class MesaDaSecretariaTelaTests : ContextoDasTelas
         (marina.GetAttribute("data-estado"), marina.HasAttribute("data-pede-acao")).Should().Be(("Atrasado", true), "a sessão das 09:30 começou e ninguém registrou a chegada");
         marina.QuerySelector("[data-esperando]")!.TextContent.Should().Be("1");
 
-        t.Find("[data-faixa-profissional]").TextContent.Should().Contain("Ft. Marina Albuquerque Sampaio está 30 min atrasado(a) e não avisou: 1 paciente espera");
+        t.Find("[data-faixa-profissional]").TextContent.Should().Contain("Ft. Marina Albuquerque Sampaio: 30 min de atraso, sem aviso: 1 paciente espera");
         t.Find("[data-faixa-imprevisto]").TextContent.Should().Contain("Dr. Hélio Prates: não vem hoje").And.Contain("4 de 5 pacientes sem decisão");
         t.Find("[data-agora-bloco=avisos]").TextContent.Should().Contain("1 profissional atrasado sem aviso").And.Contain("4 pacientes afetados por imprevisto sem decisão");
         t.Find("[data-ultima-passagem]").TextContent.Should().Contain("Passagem de turno de Joana Matos").And.Contain("sem toner");

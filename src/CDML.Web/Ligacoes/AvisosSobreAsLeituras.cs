@@ -237,7 +237,7 @@ public sealed partial class AvisosSobreAsLeituras(IPainelFinanceiro painel, ICon
             {
                 var m = await mesa.MesaAsync(relogio.Hoje, ct);
                 foreach (var p in m.Profissionais.Where(p => p.Situacao.PedeAcao))
-                    itens.Add(new AvisoDaCentral($"mesa:atrasado:{p.ProfissionalId:N}", "atencao", $"{p.Nome} está {p.Situacao.Minutos} min atrasado(a), sem aviso",
+                    itens.Add(new AvisoDaCentral($"mesa:atrasado:{p.ProfissionalId:N}", "atencao", $"{p.Nome}: {p.Situacao.Minutos} min de atraso, sem aviso",
                         p.Esperando > 0 ? $"{p.Esperando} {(p.Esperando == 1 ? "paciente espera" : "pacientes esperam")} · ligue e registre o imprevisto" : "Ligue e registre o imprevisto",
                         PortaDaMesa, 1));
                 if (m.AfetadosPendentes > 0)
