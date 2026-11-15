@@ -1,3 +1,4 @@
+using CDML.Aplicacao.Analise;
 using System.Reflection;
 using CDML.Aplicacao.Cobranca;
 using CDML.Aplicacao.Faturamento;
@@ -38,6 +39,7 @@ public sealed class MontagemDasTelasTests
         construtor.Services.AddAcesso(construtor.Configuration, construtor.Environment);
         construtor.Services.AddFinanceiro();
         construtor.Services.AddFaturamento();
+        construtor.Services.AddAnalise();
         construtor.Services.AddCobranca();
         construtor.Services.AddCobrancaNaInfraestrutura(construtor.Configuration);
         construtor.Services.AddTelas();

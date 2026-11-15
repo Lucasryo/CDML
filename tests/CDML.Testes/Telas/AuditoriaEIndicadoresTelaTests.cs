@@ -90,20 +90,21 @@ public class IndicadoresTelaTests : ContextoDasTelas
     private static string[] Abas(IRenderedFragment t) => t.FindAll(".segmentado--abas [role=tab]").Select(a => a.TextContent.Replace("\u00A0", "", StringComparison.Ordinal).Replace(" ", "", StringComparison.Ordinal)).ToArray();
 
     [Fact]
-    public void Abre_no_mes_com_os_quatro_numeros_e_as_tabelas_de_prazo_e_glosa_por_convenio()
+    public void Abre_no_mes_com_a_meta_no_lugar_de_entrou_e_as_tabelas_de_prazo_e_glosa_por_convenio()
     {
         var t = Abrir();
         t.Find("h1").TextContent.Should().Be("Indicadores");
         t.FindAll("[data-ajuda-da-tela]").Should().ContainSingle();
         t.Find("[data-periodo]").TextContent.Should().Be("De 01/11/2026 até hoje, 12/11/2026.");
-        t.FindAll(".segmentado:not(.segmentado--abas) [role=tab]").Select(a => a.TextContent).Should().Equal("Mês", "Trimestre", "Ano");
-        t.FindAll("[data-numero] .indicador__rotulo").Select(r => r.TextContent).Should().Equal("Entrou em novembro", "Prazo real de pagamento", "Glosa", "Particular em atraso");
+        t.FindAll(".segmentado:not(.segmentado--abas) [role=tab]").Select(a => a.TextContent).Should().Equal("Semana", "Mês", "Trimestre", "Ano");
+        t.FindAll(".indicador__rotulo").Select(r => r.TextContent).Should().Equal("Receita sobre a meta", "Prazo real de pagamento", "Glosa", "Particular em atraso");
         t.Find("[data-numero=prazo]").TextContent.Should().Contain("31").And.Contain("da baixa ao retorno registrado, em 2 guias");
         t.Find("[data-numero=glosa] [data-conta]").TextContent.Should().Be("34,5%");
         t.Find("[data-numero=glosa]").TextContent.Should().Contain($"{Formato.Dinheiro(120.75m)} de {Formato.Dinheiro(350.20m)}");
         t.Find("[data-glosa-anterior]").TextContent.Should().Be("era 54,4% em outubro");
         t.Find("[data-numero=particular]").TextContent.Should().MatchRegex(@"\d+ pacientes? na régua de cobrança, hoje");
         Abas(t)[0].Should().Be("Convênios2");
+        Abas(t)[1].Should().Be("Receitaemeta");
 
         var prazos = t.FindAll("[data-prazo-do-convenio]");
         prazos.Select(l => l.QuerySelector("a")!.TextContent).Should().Equal("Convênio Fictício A", "Convênio Fictício C");
@@ -114,7 +115,7 @@ public class IndicadoresTelaTests : ContextoDasTelas
         t.FindAll("[data-glosa-do-convenio]").Select(l => l.QuerySelector("[data-glosa-percentual]")!.TextContent).Should().Equal("50,0%", "25,0%");
         t.Find("[data-glosa-total]").TextContent.Should().Contain("34,5%");
         t.FindAll(".botao--principal").Should().BeEmpty("a tela é de leitura");
-        t.Markup.Should().NotContain("meta").And.NotContain("Exportar").And.NotContain("Atualizar os prazos").And.NotContain("Profissionais");
+        t.Markup.Should().NotContain("Exportar").And.NotContain("Atualizar os prazos").And.NotContain("Profissionais");
     }
 
     [Fact]
@@ -150,8 +151,11 @@ public class IndicadoresTelaTests : ContextoDasTelas
     {
         Services.AddScoped<IUsuarioAtual, SoVeOFinanceiro>();
         var t = Abrir();
-        t.FindAll("[data-numero]").Select(n => n.GetAttribute("data-numero")).Should().Equal("entrou", "particular");
-        Abas(t).Should().ContainSingle().Which.Should().StartWith("Particular");
+        t.FindAll(".indicador__rotulo").Select(r => r.TextContent).Should().Equal("Receita sobre a meta", "Particular em atraso");
+        Abas(t).Should().HaveCount(2).And.Contain("Receitaemeta");
+        t.FindAll("[data-receita-e-meta]").Should().ContainSingle("sem Convênios, a primeira aba que a pessoa pode ler abre");
+        t.FindAll("[data-acao^=definir-meta]").Should().BeEmpty("só quem tem a permissão da gerência define a meta");
+        NaFila(t, () => t.Find("#aba-particular").Click());
         t.FindAll("[data-particular-por-faixa]").Should().ContainSingle();
         t.FindAll("[data-prazo-do-convenio], [data-glosa-do-convenio]").Should().BeEmpty();
 

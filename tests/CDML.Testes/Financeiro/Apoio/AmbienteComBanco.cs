@@ -1,3 +1,4 @@
+using CDML.Aplicacao.Analise;
 using CDML.Aplicacao.Cadastros;
 using CDML.Aplicacao.Faturamento;
 using CDML.Aplicacao.Financeiro;
@@ -55,6 +56,7 @@ public sealed class AmbienteComBanco : IAsyncDisposable
         servicos.AddSingleton<IGeradorDePix>(Pix);
         servicos.AddFinanceiro();
         servicos.AddFaturamento();
+        servicos.AddAnalise();
         _provedor = servicos.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
     }
 

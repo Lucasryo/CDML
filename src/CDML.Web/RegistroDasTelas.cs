@@ -81,6 +81,7 @@ public static class RegistroDasTelas
         servicos.AddScoped<IAutorizacoesNaTela, AutorizacoesDaPrevia>();
         servicos.AddScoped<IGlosasNaTela, GlosasDaPrevia>();
         servicos.AddScoped<IAuditoriaNaTela, AuditoriaDaPrevia>();
+        servicos.AddSingleton<MetasDaPrevia>();
         servicos.AddScoped<IIndicadoresNaTela, IndicadoresDaPrevia>();
         servicos.AddSingleton<IRepasses, RepassesDaPrevia>();
         servicos.TryAddSingleton<IGeradorDePix, PixDaPrevia>();
