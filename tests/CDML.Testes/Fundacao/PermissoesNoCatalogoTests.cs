@@ -44,8 +44,8 @@ public class PermissoesNoCatalogoTests
     {
         PermissoesDoFinanceiro.SugestaoPorPerfil["Financeiro"].Should().Contain([PermissoesDoFinanceiro.Pagar, PermissoesDoFinanceiro.Conciliar])
             .And.NotContain([PermissoesDoFinanceiro.Estornar, PermissoesDoFinanceiro.ReabrirMes]);
-        PermissoesDoFinanceiro.SugestaoPorPerfil["Faturamento"].Should().Contain(PermissoesDoFinanceiro.Receber)
-            .And.NotContain(PermissoesDoFinanceiro.Pagar);
+        PermissoesDoFinanceiro.SugestaoPorPerfil.Keys.Should().BeEquivalentTo(["Gestor", "Financeiro"], "Financeiro e Faturamento são um perfil só (15/11/2026)");
+        PermissoesDoFinanceiro.SugestaoPorPerfil["Financeiro"].Should().NotContain(PermissoesDoFinanceiro.Configurar, "configurar o financeiro é da gerência");
     }
 
     [Fact]
@@ -66,6 +66,6 @@ public class PermissoesNoCatalogoTests
         porCodigo.Where(p => p.Value == PerfilDePartida.Gerente).Select(p => p.Key).Should().BeEquivalentTo(
             [PermissoesDaRecepcao.MesclarPacientes, PermissoesDaRecepcao.DarDesconto, PermissoesDaRecepcao.CobrarForaDaTabela],
             "mesclar cadastros, desconto e valor fora da tabela nascem só com o Gerente");
-        porCodigo.Values.Should().NotContain(p => p.HasFlag(PerfilDePartida.Financeiro) || p.HasFlag(PerfilDePartida.Faturamento));
+        porCodigo.Values.Should().NotContain(p => p.HasFlag(PerfilDePartida.Financeiro));
     }
 }

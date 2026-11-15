@@ -33,7 +33,7 @@ public class GuiasNaTelaNoBancoTests
             PrazoDeEnvioEmDias: 10, ExigeAutorizacao: ExigenciaDeAutorizacao.SoNosProcedimentos, ProcedimentosQueExigemAutorizacao: [Exame]))).Valor;
         (await a.Servico<IServicoDeConvenios>().IncluirPrecoAsync(new NovoPreco(convenio, Consulta, "Consulta em consultório", 120m, new DateOnly(2026, 1, 1)))).Sucesso.Should().BeTrue();
         (await a.Servico<IServicoDeConvenios>().IncluirPrecoAsync(new NovoPreco(convenio, Exame, "Hemograma", 11.37m, new DateOnly(2026, 1, 1)))).Sucesso.Should().BeTrue();
-        a.Usuario.EntrarComoFaturamento();
+        a.Usuario.EntrarComoQuemSoFatura();
 
         DadosDaGuia Dados(TipoDeGuia tipo, DateOnly dia, string codigo) => new(tipo, convenio, paciente, "Paciente Fictícia Tela", "0001234500", new DateOnly(2027, 6, 30), dia, Medica,
             null, null, [(codigo, null, 1)], null, tipo == TipoDeGuia.Consulta ? TipoDeConsulta.Primeira : null, tipo == TipoDeGuia.SpSadt ? TipoDeAtendimento.Exame : null);

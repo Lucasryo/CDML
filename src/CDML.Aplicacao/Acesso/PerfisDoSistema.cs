@@ -1,5 +1,6 @@
 using CDML.Aplicacao.Cobranca;
 using CDML.Aplicacao.Financeiro;
+using CDML.Aplicacao.Integracoes;
 using CDML.Dominio.Acesso;
 
 namespace CDML.Aplicacao.Acesso;
@@ -18,8 +19,8 @@ public enum NaturezaDaPermissao
 }
 
 /// <summary>
-/// A classificação das permissões, num lugar só (decisão do dono, 15/11/2026: o Gerente faz toda a operação; o Master,
-/// além disso, administra acessos, integrações e a configuração da clínica). A regra é por EXCEÇÃO: toda permissão é de
+/// A classificação das permissões, num lugar só (decisões do dono, 15/11/2026: o Gerente faz toda a operação, inclusive
+/// configurar o financeiro; o Master, além disso, administra acessos e as integrações que mandam mensagem a paciente). A regra é por EXCEÇÃO: toda permissão é de
 /// operação, salvo as listadas aqui. Assim a de um módulo novo chega ao Gerente sem ninguém lembrar; a de administração
 /// nova precisa entrar nesta lista, e o teste <c>ClassificacaoDasPermissoesTests</c> mostra a lista inteira para quem
 /// revisa o PR.
@@ -30,13 +31,14 @@ public static class ClassificacaoDasPermissoes
     public static readonly IReadOnlySet<string> ModulosDeAdministracaoDeAcessos = new HashSet<string>(StringComparer.Ordinal) { "Acessos" };
 
     /// <summary>
-    /// Configuração da clínica e integrações. Financeiro.Configurar: alçada de aprovação, PIX e dados do recibo, plano de
-    /// contas, feriados e o e-mail da clínica (a tela Integrações). Cobranca.ConfigurarRegua: ligar a régua que manda
-    /// e-mail a paciente (envio a terceiro, decisão da direção pela LGPD).
+    /// O que manda mensagem a paciente (envio a terceiro, decisão da direção pela LGPD). Integracoes.Configurar: o e-mail
+    /// de envio e o WhatsApp oficial. Cobranca.ConfigurarRegua: ligar a régua que manda e-mail a paciente. A configuração
+    /// do financeiro (Financeiro.Configurar: alçada, PIX, recibo, feriados, plano de contas) saiu daqui em 15/11/2026: é
+    /// operação da gerência, e o Gerente a recebe (docs/decisoes/moldura-e-perfis.md).
     /// </summary>
     public static readonly IReadOnlySet<string> ConfiguracaoSensivel = new HashSet<string>(StringComparer.Ordinal)
     {
-        PermissoesDoFinanceiro.Configurar,
+        PermissoesDasIntegracoes.Configurar,
         PermissoesDaCobranca.ConfigurarRegua,
     };
 
@@ -59,6 +61,13 @@ public static class ClassificacaoDasPermissoes
 }
 
 /// <summary>
+/// Uma permissão que passou a ser de partida de um perfil DEPOIS de a instalação já conhecê-la (uma mudança de
+/// classificação). A preparação do acesso a entrega ao perfil uma vez só, pela <see cref="Chave"/>, que fica guardada
+/// entre as permissões conhecidas; se o Master a tirar depois, ela continua tirada.
+/// </summary>
+public sealed record AjusteDePartida(string Chave, PerfilDePartida Partida, string Permissao, string Motivo);
+
+/// <summary>
 /// Os perfis com que toda clínica começa e o que cada um recebe de partida. Quem decide é a permissão (nunca o nome do
 /// perfil): a preparação do acesso, a tela de acessos e a prévia "ver como" leem daqui.
 /// </summary>
@@ -69,10 +78,19 @@ public static class PerfisDoSistema
     [
         (Perfil.NomeGerente, PerfilDePartida.Gerente),
         (Perfil.NomeFinanceiro, PerfilDePartida.Financeiro),
-        (Perfil.NomeFaturamento, PerfilDePartida.Faturamento),
         (Perfil.NomeRecepcao, PerfilDePartida.Recepcao),
         (Perfil.NomeProfissional, PerfilDePartida.Profissional),
         (Perfil.NomePainelDeChamada, PerfilDePartida.PainelDeChamada),
+    ];
+
+    /// <summary>
+    /// As mudanças de classificação que uma instalação já existente precisa receber uma vez. Instalação nova não precisa:
+    /// o perfil nasce do catálogo, já com tudo.
+    /// </summary>
+    public static readonly IReadOnlyList<AjusteDePartida> Ajustes =
+    [
+        new("Ajuste.2026-11-15.GerenteConfiguraOFinanceiro", PerfilDePartida.Gerente, PermissoesDoFinanceiro.Configurar,
+            "O Gerente passa a configurar o financeiro (decisão do dono, 15/11/2026)."),
     ];
 
     /// <summary>
@@ -101,12 +119,11 @@ public static class PerfisDoSistema
 
     /// <summary>A frase da tela de acessos: o que quem usa o perfil vê.</summary>
     public static string OQueVe(PerfilDePartida partida, bool todasAsPermissoes) => todasAsPermissoes
-        ? "Tudo, e é o único que administra usuários, perfis e permissões, integrações e a configuração da clínica."
+        ? "Tudo, e é o único que administra usuários, perfis e permissões e as integrações de e-mail e WhatsApp."
         : partida switch
         {
-            PerfilDePartida.Gerente => "Toda a operação: financeiro, faturamento, recepção e análise. Não administra acessos nem integrações.",
-            PerfilDePartida.Financeiro => "O financeiro e o faturamento: contas, caixa, conciliação, fechamento e guias.",
-            PerfilDePartida.Faturamento => "O faturamento de convênios (guias, autorizações, lotes e glosas) e a leitura do financeiro, com recebimento e caixa.",
+            PerfilDePartida.Gerente => "Toda a operação, inclusive a configuração do financeiro (alçada, PIX, recibo, feriados). Não administra acessos nem as integrações de e-mail e WhatsApp.",
+            PerfilDePartida.Financeiro => "O financeiro e o faturamento de convênios: contas, caixa, conciliação, fechamento, guias, autorizações, lotes e glosas.",
             PerfilDePartida.Recepcao => "Pacientes, agenda, a chegada do dia e o recebimento do particular no balcão. Só o valor da cobrança dela e os recebimentos que ela fez hoje: nenhum saldo nem relatório.",
             PerfilDePartida.Profissional => "A própria agenda do dia, só para ler. Nem recepção nem dinheiro.",
             PerfilDePartida.PainelDeChamada => "Só o painel de chamada da TV da sala de espera: primeiro nome, inicial e sala. Nada mais.",

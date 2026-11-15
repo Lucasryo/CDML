@@ -31,7 +31,7 @@ public class GlosaERecursoNoBancoTests
         var convenio = (await a.Servico<IServicoDeConvenios>().CriarAsync(new DadosDoConvenioDeFaturamento(contraparte, "999971", await a.CategoriaAsync("1.03"),
             PrazoDeEnvioEmDias: 60, PrazoDePagamentoEmDias: 30, PrazoDeRecursoEmDias: 30))).Valor;
         (await a.Servico<IServicoDeConvenios>().IncluirPrecoAsync(new NovoPreco(convenio, Consulta, "Consulta em consultório", 150m, new DateOnly(2026, 1, 1)))).Sucesso.Should().BeTrue();
-        a.Usuario.EntrarComoFaturamento();
+        a.Usuario.EntrarComoQuemSoFatura();
         return new Cenario(a, convenio, paciente);
     }
 
@@ -107,7 +107,7 @@ public class GlosaERecursoNoBancoTests
         a.Usuario.EntrarComoGestor();
         var conta = await a.ContaAsync("Banco Fictício");
         (await a.Servico<IServicoDeMovimentos>().RegistrarBaixaAsync(new BaixaInformada(titulo.Parcelas[0].Id, conta, dia, 120m))).Sucesso.Should().BeTrue();
-        a.Usuario.EntrarComoFaturamento();
+        a.Usuario.EntrarComoQuemSoFatura();
 
         (await a.Servico<IServicoDeGuias>().RegistrarRetornoAsync(guia, 100m, "Cobrança em duplicidade", dia)).Sucesso.Should().BeTrue();
         titulo = await TituloAsync(a, guia);
@@ -155,7 +155,7 @@ public class GlosaERecursoNoBancoTests
         var novembro = await BaixadaAsync(c, "R-2", new DateOnly(2026, 11, 3), new DateOnly(2026, 11, 12));
         var doMes = await TituloAsync(a, novembro);
         (await a.Servico<IServicoDeTitulos>().CancelarAsync(doMes.Id, "Lançado em duplicidade (teste)")).Sucesso.Should().BeTrue();
-        a.Usuario.EntrarComoFaturamento();
+        a.Usuario.EntrarComoQuemSoFatura();
         (await a.Servico<IServicoDeGuias>().RegistrarRetornoAsync(novembro, 120m, "Cobrança em duplicidade", new DateOnly(2026, 11, 12))).Sucesso.Should().BeTrue();
         (await TituloAsync(a, novembro)).ValorTotal.Should().Be(150m);
         (await a.Banco().Set<AjusteDeValorDoTitulo>().CountAsync()).Should().Be(1);

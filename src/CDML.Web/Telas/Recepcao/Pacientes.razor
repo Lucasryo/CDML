@@ -21,7 +21,8 @@
 
 <div class="barra-ferramentas">
     <div class="filtros">
-        <Busca Rotulo="Nome, CPF, nascimento, telefone ou carteirinha" Id="pa-busca" Valor="@_busca" ValorChanged="BuscarAsync" />
+        @* A carteirinha também acha (o "?" da tela diz); o rótulo fica no que cabe inteiro na caixa. *@
+        <Busca Rotulo="Nome, CPF, telefone ou nascimento" Id="pa-busca" Valor="@_busca" ValorChanged="BuscarAsync" Larga="true" />
     </div>
 </div>
 
@@ -29,7 +30,7 @@
 {
     case EstadoDaLeitura.Carregando when _lista.Dado is null:
         <p class="so-leitor" role="status">Carregando os pacientes…</p>
-        <FaixaDeIndicadores Colunas="3" Rotulo="Números dos pacientes">@foreach (var r in new[] { "Pacientes", "Com horário marcado", "Ficha incompleta" }) {<Indicador Rotulo="@r"><Esqueleto Tamanho="valor" /></Indicador>}</FaixaDeIndicadores>
+        <FaixaDeIndicadores Colunas="3" Rotulo="Números dos pacientes">@foreach (var r in new[] { "Na lista", "Com horário marcado", "Ficha incompleta" }) {<Indicador Rotulo="@r"><Esqueleto Tamanho="valor" /></Indicador>}</FaixaDeIndicadores>
         <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
         break;
     case EstadoDaLeitura.Falha:
@@ -42,19 +43,19 @@
             if (string.IsNullOrWhiteSpace(_busca))
             {
                 <EstadoVazio Titulo="Nenhum paciente cadastrado" Texto="Cadastre o paciente no primeiro contato. Ele é a mesma pessoa no faturamento e no financeiro.">
-                    <Acoes>@if (Usuario.Pode(P.CadastrarPaciente)) {<Botao Tipo="principal" Icone="mais" OnClick="Novo">Novo paciente</Botao>}</Acoes>
+                    <Acoes>@if (Usuario.Pode(P.CadastrarPaciente)) {<Botao Icone="mais" OnClick="Novo">Novo paciente</Botao>}</Acoes>
                 </EstadoVazio>
             }
             else
             {
                 <EstadoVazio Titulo="Ninguém encontrado" Texto="Confira o nome, o CPF (só os números), a data (dd/mm/aaaa) ou o telefone. Se é a primeira vez, cadastre.">
-                    <Acoes><Botao OnClick="() => BuscarAsync(string.Empty)">Limpar a busca</Botao>@if (Usuario.Pode(P.CadastrarPaciente)) {<Botao Tipo="principal" Icone="mais" OnClick="Novo">Cadastrar</Botao>}</Acoes>
+                    <Acoes><Botao Tipo="texto" OnClick="() => BuscarAsync(string.Empty)">Limpar a busca</Botao>@if (Usuario.Pode(P.CadastrarPaciente)) {<Botao Icone="mais" OnClick="Novo" data-acao="cadastrar-da-busca">@RotuloDeCadastrar</Botao>}</Acoes>
                 </EstadoVazio>
             }
             break;
         }
         <FaixaDeIndicadores Colunas="3" Rotulo="Números dos pacientes">
-            <Indicador Rotulo="Pacientes" Indice="0" Apoio="@(string.IsNullOrWhiteSpace(_busca) ? "os últimos cadastrados" : "achados na busca")" data-numero="pacientes"><span data-conta>@lista.Count</span></Indicador>
+            <Indicador Rotulo="Na lista" Indice="0" Apoio="@(string.IsNullOrWhiteSpace(_busca) ? "os últimos cadastrados" : "achados na busca")" data-numero="pacientes"><span data-conta>@lista.Count</span></Indicador>
             <Indicador Rotulo="Com horário marcado" Indice="1" Apoio="de hoje em diante" data-numero="com-horario"><span data-conta>@lista.Count(p => p.ProximoAgendamento is not null)</span></Indicador>
             <Indicador Rotulo="Ficha incompleta" Indice="2" Apoio="sem nascimento ou pré-cadastro" data-numero="incompletas"><span class="@(lista.Any(p => p.FichaIncompleta) ? "cor-atencao" : null)" data-conta>@lista.Count(p => p.FichaIncompleta)</span></Indicador>
         </FaixaDeIndicadores>
@@ -71,7 +72,8 @@
                 <td>@(p.Convenios ?? "Particular")</td>
                 <td>@if (p.ProximoAgendamento is { } d) {<span class="num">@Formato.Data(d)</span>} else {<span class="suave">—</span>}</td>
             </Linha>
-            <ApoioDoDetalhe Context="p">@if (p.FichaIncompleta) {<Selo Texto="Ficha incompleta" Tipo="atencao" />}<span class="suave t-12">@ApoioDoNome(p)</span></ApoioDoDetalhe>
+            @* O nascimento e o responsável já estão na ficha logo abaixo: no alto do detalhe, só o selo do que falta. *@
+            <ApoioDoDetalhe Context="p">@if (p.FichaIncompleta) {<Selo Texto="Ficha incompleta" Tipo="atencao" />}</ApoioDoDetalhe>
             <Detalhe Context="p">@Ficha(p)</Detalhe>
         </TabelaExtrato>
         break;
@@ -93,7 +95,7 @@
             else if (_r is { Ok: false } recusa) {<Aviso Tipo="erro" data-recusa>@recusa.Mensagem</Aviso>}
             <section class="secao-do-form" aria-labelledby="pa-ident">
                 <h3 id="pa-ident">Identificação</h3>
-                <CampoTexto Rotulo="Nome completo" Id="pa-nome" @bind-Valor="f.Nome" Maximo="200" Erro="@_r?.Erro("Nome")" Dica="Como no documento." data-foco />
+                <CampoTexto Rotulo="Nome completo" Id="pa-nome" @bind-Valor="f.Nome" Maximo="200" Erro="@_r?.Erro("Nome")" Dica="@(_r?.Erro("Nome") is null ? "Como no documento." : null)" data-foco />
                 <CampoTexto Rotulo="Nome social" Id="pa-nome-social" @bind-Valor="f.NomeSocial" Maximo="200" Opcional="true" Erro="@_r?.Erro("NomeSocial")" Dica="Como a pessoa quer ser chamada. A tela mostra este nome." />
                 <div class="grade grade--3">
                     <CampoData Rotulo="Nascimento" Id="pa-nascimento" Valor="f.Nascimento" ValorChanged="v => f.Nascimento = v" Erro="@_r?.Erro("Nascimento")" Opcional="true" />
@@ -422,7 +424,14 @@
 
     private bool MenorDeIdade(FormularioDoPaciente f) => Paciente.MenorDeIdade(f.Nascimento, Relogio.Hoje);
 
-    private void Novo() { _editando = null; _r = null; _form = new FormularioDoPaciente { Nome = string.IsNullOrWhiteSpace(_busca) || _busca.Any(char.IsAsciiDigit) ? null : _busca.Trim() }; }
+    /// <summary>O sistema preenche o que sabe: o nome buscado vira o nome; os 11 algarismos buscados viram o CPF.</summary>
+    private void Novo() { _editando = null; _r = null; _form = new FormularioDoPaciente { Nome = NomeDaBusca, Cpf = CpfDaBusca }; }
+
+    private string? NomeDaBusca => string.IsNullOrWhiteSpace(_busca) || _busca.Any(char.IsAsciiDigit) ? null : _busca.Trim();
+
+    private string? CpfDaBusca => _busca is { } b && b.Count(char.IsAsciiDigit) == 11 && !b.Any(char.IsLetter) ? string.Concat(b.Where(char.IsAsciiDigit)) : null;
+
+    private string RotuloDeCadastrar => NomeDaBusca is { } n ? $"Cadastrar {n}" : CpfDaBusca is not null ? "Cadastrar com este CPF" : "Cadastrar";
 
     private void Editar(FichaDoPaciente f)
     {

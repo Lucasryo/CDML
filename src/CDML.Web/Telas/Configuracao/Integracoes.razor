@@ -1,17 +1,20 @@
 @page "/configuracao/integracoes"
-@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(P.Configurar)]
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(P.Configurar + "|" + I.Configurar)]
 @using P = CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro
+@using I = CDML.Aplicacao.Integracoes.PermissoesDasIntegracoes
 @inject IIntegracoesDaClinica Servico
 @inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject Notificacoes Notificacoes
 @inject ILogger<Integracoes> Log
-@* O que o sistema usa do mundo de fora e da própria clínica: e-mail de envio, WhatsApp oficial, chave PIX, feriados e dados da clínica. *@
+@* O que o sistema usa do mundo de fora e da própria clínica: e-mail de envio, WhatsApp oficial, chave PIX, feriados e dados da clínica.
+   Cada aba aparece para quem a configura: e-mail e WhatsApp com Integracoes.Configurar (o Master); PIX, feriados e dados da
+   clínica com Financeiro.Configurar (o Gerente também). Decisão do dono, 15/11/2026 (docs/decisoes/moldura-e-perfis.md). *@
 
 <PageTitle>Integrações · CDML</PageTitle>
 <CabecalhoDaPagina Titulo="Integrações" Serve="Serviços externos e dados da clínica usados pelo financeiro. Cada um mostra se está ligado e o que falta." />
 
-<Abas Itens="Visoes" Ativa="@_aba" AtivaChanged="a => _aba = a" Rotulo="Integrações" />
+<Abas Itens="_visoes" Ativa="@_aba" AtivaChanged="a => _aba = a" Rotulo="Integrações" />
 
 @switch (_leitura.Estado)
 {
@@ -56,7 +59,7 @@
                 }
                 <div class="pilha g-8" data-teste-email><h3 class="t-14 forte">Testar o envio</h3>
                     <p class="suave">Manda uma mensagem de teste, sem cobrança e sem dado de paciente, para o endereço que você digitar. É o jeito de saber se o envio funciona de verdade.</p>
-                    @if (Usuario.Pode(P.Configurar))
+                    @if (Usuario.Pode(I.Configurar))
                     {
                         <CampoTexto Rotulo="Enviar para" Id="email-teste-para" Tipo="email" @bind-Valor="_paraTeste" Erro="@_rTeste?.Erro("Para")" Exemplo="voce@clinica.com.br" />
                         <div class="linha g-8"><Botao Tipo="principal" Icone="enviar" OnClick="EnviarTesteAsync" data-acao="enviar-email-teste">Enviar e-mail de teste</Botao></div>
@@ -157,7 +160,10 @@
 @code {
     [SupplyParameterFromQuery(Name = "aba")] public string? AbaNaUrl { get; set; }
 
-    private static readonly IReadOnlyList<Aba> Visoes = [new("email", "E-mail"), new("whatsapp", "WhatsApp"), new("pix", "PIX"), new("feriados", "Feriados"), new("clinica", "Dados da clínica")];
+    private static readonly IReadOnlyList<(Aba Aba, string Permissao)> Visoes =
+        [(new("email", "E-mail"), I.Configurar), (new("whatsapp", "WhatsApp"), I.Configurar), (new("pix", "PIX"), P.Configurar),
+         (new("feriados", "Feriados"), P.Configurar), (new("clinica", "Dados da clínica"), P.Configurar)];
+    private IReadOnlyList<Aba> _visoes = [];
     private static readonly (ModoDoEmail Modo, string Texto)[] ModosDoEmail =
         [(ModoDoEmail.Desligado, "Desligado: nada é enviado"), (ModoDoEmail.Arquivo, "Arquivo de teste: as mensagens são gravadas em arquivo para conferência, sem envio"), (ModoDoEmail.Resend, "Resend: envio real")];
     private static readonly IReadOnlyList<Opcao> TiposLocais = [new(nameof(TipoDeFeriado.Municipal), "Municipal"), new(nameof(TipoDeFeriado.Estadual), "Estadual")];
@@ -190,7 +196,8 @@
 
     protected override Task OnInitializedAsync()
     {
-        if (AbaNaUrl is "pix" or "feriados" or "clinica" or "whatsapp") _aba = AbaNaUrl;
+        _visoes = Visoes.Where(v => Usuario.Pode(v.Permissao)).Select(v => v.Aba).ToList();
+        _aba = _visoes.FirstOrDefault(v => v.Id == AbaNaUrl)?.Id ?? _visoes.FirstOrDefault()?.Id ?? "pix";
         return CarregarAsync();
     }
 

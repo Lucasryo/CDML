@@ -1,13 +1,16 @@
 # Acesso por perfil: cada pessoa vê só o que o perfil dela libera
 
 **Situação:** decidido pelo dono em 15/11/2026 (acesso por perfil, com permissões granulares por baixo); implementado
-pela frente de acesso. Completa a [Acesso 02](acesso-02-sessao-e-permissoes.md), que continua valendo para sessão,
+pela frente de acesso. **Atualizado no mesmo dia** por [`moldura-e-perfis.md`](moldura-e-perfis.md): Financeiro e
+Faturamento são um perfil só, o Gerente configura o financeiro e as integrações de e-mail e WhatsApp viraram permissão
+própria, do Master. Completa a [Acesso 02](acesso-02-sessao-e-permissoes.md), que continua valendo para sessão,
 permissão declarada pelo módulo e as duas barreiras.
 
 ## O que ficou decidido
 
-1. **Seis perfis de partida**, criados pela preparação do acesso em toda partida, de forma idempotente:
-   **Master**, **Gerente**, **Financeiro**, **Faturamento**, **Recepção** e **Profissional**. A clínica pode criar
+1. **Perfis de partida**, criados pela preparação do acesso em toda partida, de forma idempotente:
+   **Master**, **Gerente**, **Financeiro** (o financeiro e o faturamento), **Recepção**, **Profissional** e **Painel de
+   chamada**. A clínica pode criar
    outros e mudar estes (menos o Master).
 2. **O Gestor de hoje vira o Master.** Mesma linha no banco, mesmas pessoas, mesmas permissões (todas, inclusive as de
    módulo futuro); só o nome muda, uma vez, com evento "perfil alterado" na trilha de acesso. Nenhuma coluna muda e não
@@ -20,7 +23,7 @@ permissão declarada pelo módulo e as duas barreiras.
    | Natureza | Permissões hoje | Quem recebe de partida | Pode ser dada a outro? |
    |---|---|---|---|
    | Administração de acessos | `Acessos.Gerenciar`, `Acessos.VerHistorico` (todo o módulo `Acessos`) | só o Master | **Não.** Nem a perfil nem a pessoa: o serviço recusa ("troque o perfil dela para Master"). |
-   | Configuração sensível e integrações | `Financeiro.Configurar` (alçada, PIX e recibo, plano de contas, feriados, e-mail da clínica, tela Integrações e Primeira configuração), `Cobranca.ConfigurarRegua` (ligar o envio de e-mail a paciente) | só o Master | Sim, uma a uma, pelo Master |
+   | Configuração sensível e integrações | `Integracoes.Configurar` (e-mail e WhatsApp: configurar, testar, ligar a confirmação), `Cobranca.ConfigurarRegua` (ligar o envio de e-mail a paciente). `Financeiro.Configurar` saiu daqui em 15/11/2026: é operação, do Gerente | só o Master | Sim, uma a uma, pelo Master |
    | Operação | todas as outras (financeiro, faturamento, cobrança, análise, cadastros, e a recepção quando chegar) | Gerente, e os outros perfis conforme o `PerfisDePartida` de cada uma | Sim |
 
    Permissão nova de **administração** precisa entrar na lista; o teste `PerfisDoSistemaTests` mostra a lista inteira e
@@ -50,9 +53,8 @@ permissão declarada pelo módulo e as duas barreiras.
 | Perfil | Início (`/`) | Módulos no trilho | Fica de fora |
 |---|---|---|---|
 | **Master** | painel do Início | Início, Faturamento, Financeiro, Particular, Análise, Cadastros (tudo) | nada |
-| **Gerente** | painel do Início | os mesmos; em Cadastros: Convênios e preços, Profissionais, Cadastros | Usuários e acessos, Integrações, Primeira configuração, configurar a régua e o financeiro |
-| **Financeiro** | painel do Início | Início, Faturamento (leitura), Financeiro, Particular, Análise, Cadastros (sem acessos e integrações) | estornar, aprovar acima da alçada, fechar e reabrir o mês, reabrir caixa, configurar, regras e fechamento de repasse, meta, lançar e baixar guias |
-| **Faturamento** | painel do Início (o perfil de partida lê o financeiro) | Início, Faturamento, Financeiro (leitura, sem Conciliação), Particular (só Caixa), Análise, Cadastros (sem acessos e integrações) | pagar, conciliar, régua, configurar |
+| **Gerente** | painel do Início | os mesmos; em Cadastros: Primeira configuração, Convênios e preços, Tabela do particular, Profissionais, Cadastros, Integrações (só PIX, Feriados e Dados da clínica) | Usuários e acessos, configurar o e-mail e o WhatsApp, configurar a régua |
+| **Financeiro** (o financeiro e o faturamento) | painel do Início | Início, Faturamento, Financeiro, Particular, Análise, Cadastros (sem acessos e integrações) | estornar, aprovar acima da alçada, fechar e reabrir o mês, reabrir caixa, configurar, regras e fechamento de repasse, meta |
 | **Recepção** | `/recepcao` | Início e Recepção (Recepção do dia, Agenda, Pacientes, Caixa do balcão) | **nenhum valor em dinheiro** (nem painel, nem sino, nem Ctrl K, nem pop-out), **salvo a exceção do balcão** (decisão do dono, 15/11/2026): o valor da cobrança que ela faz e os recebimentos que ela fez hoje — nunca saldo, esperado, total, outro dia ou o de outra pessoa ([`pagamento-no-balcao.md`](pagamento-no-balcao.md)) |
 | **Profissional** | `/minha-agenda` (até a integração: Minha conta) | Início | recepção e finanças |
 
@@ -112,7 +114,7 @@ Quando chegar, o RLS soma: o perfil continua decidindo as telas, e o RLS as linh
 
 - **Quem era Gestor passa a ver "Master"** como nome do perfil, na tela de acessos e em Minha conta. Nada mais muda para
   essa pessoa: mesmas permissões, mesmas telas, mesmo Início.
-- **Financeiro e Faturamento** continuam com as mesmas permissões; o menu deixa de mostrar o que já levava a "acesso
+- **Financeiro e Faturamento** (hoje um perfil só, ver [`moldura-e-perfis.md`](moldura-e-perfis.md)) continuavam com as mesmas permissões; o menu deixa de mostrar o que já levava a "acesso
   negado" (Usuários e acessos, Integrações, Primeira configuração, e Conciliação e Régua para o Faturamento). Nenhuma
   capacidade sai: só some a porta que não abria.
 - **Novos perfis** (Gerente, Recepção, Profissional) aparecem vazios de gente: ninguém é movido. O Master decide quem vai
@@ -139,9 +141,11 @@ Quando chegar, o RLS soma: o perfil continua decidindo as telas, e o RLS as linh
 
 ## Para o dono decidir
 
-- Se `Financeiro.Configurar` deve ser dividido em dois (configuração da clínica — PIX, recibo, e-mail, integrações — e
+- ~~Se `Financeiro.Configurar` deve ser dividido em dois~~ (decidido em 15/11/2026: o Gerente configura o financeiro; e-mail e
+  WhatsApp viraram `Integracoes.Configurar`, do Master — [`moldura-e-perfis.md`](moldura-e-perfis.md)). Era: se dividir em dois (configuração da clínica — PIX, recibo, e-mail, integrações — e
   configuração da operação — plano de contas, feriados, recorrências). Hoje fica inteiro com o Master; o Gerente não
   mexe no plano de contas.
 - Se `Faturamento.Configurar` (convênios e tabela de preço) é operação (como está: Gerente recebe) ou configuração da clínica.
-- Se o perfil Faturamento de partida deve continuar lendo o financeiro (`Financeiro.Ver`): com ele, o Início de quem
+- ~~Se o perfil Faturamento de partida deve continuar lendo o financeiro~~ (decidido em 15/11/2026: Financeiro e
+  Faturamento são um perfil só). Era: se o perfil Faturamento de partida deve continuar lendo o financeiro (`Financeiro.Ver`): com ele, o Início de quem
   fatura é o painel financeiro; sem ele, é o Painel do faturamento.

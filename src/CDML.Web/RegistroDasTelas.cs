@@ -17,6 +17,7 @@ public static class RegistroDasTelas
     {
         servicos.TryAddScoped<Dialogos>();
         servicos.TryAddScoped<Notificacoes>();
+        servicos.TryAddScoped<Moldura.LidosDaCentral>();
         // As telas sobre os serviços reais (Ligacoes/: só tradução). Cada chamada abre o próprio escopo (PorOperacao):
         // nenhum DbContext vive o circuito inteiro. Na prévia, os falsos valem por cima.
         servicos.TryAddSingleton<Ligacoes.MemoriaDaConciliacao>();

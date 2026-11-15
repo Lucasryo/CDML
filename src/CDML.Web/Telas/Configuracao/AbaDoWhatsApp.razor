@@ -114,7 +114,7 @@
     private ResultadoDaAcao? _r;
     private ResultadoDoTesteDoWhatsApp? _rTeste;
 
-    private bool Pode => Usuario.Pode(CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro.Configurar);
+    private bool Pode => Usuario.Pode(CDML.Aplicacao.Integracoes.PermissoesDasIntegracoes.Configurar);
 
     protected override Task OnInitializedAsync() => CarregarAsync();
 

@@ -60,7 +60,10 @@ public static class Icones
         ["celular"] = "<rect x=\"4\" y=\"1.5\" width=\"8\" height=\"13\" rx=\"2\"/><path d=\"M7 12h2\"/>",
         ["pausa"] = "<circle cx=\"8\" cy=\"8\" r=\"6.5\"/><path d=\"M6.5 5.5v5M9.5 5.5v5\"/>",
         ["encerrado"] = "<circle cx=\"8\" cy=\"8\" r=\"6.5\"/><path d=\"M4 12 12 4\"/>",
-        ["teclado"] = "<rect x=\"1.5\" y=\"4\" width=\"13\" height=\"8\" rx=\"2\"/><path d=\"M4 7h.1M6.5 7h.1M9 7h.1M11.5 7h.1M5 9.5h6\"/>",
+        // A moldura: recolher e abrir o menu do módulo (o painel ao lado do trilho); a seta diz para onde ele vai.
+        ["menu-recolher"] = "<rect x=\"1.5\" y=\"2.5\" width=\"13\" height=\"11\" rx=\"2\"/><path d=\"M6 2.5v11M11 6 9 8l2 2\"/>",
+        ["menu-abrir"] = "<rect x=\"1.5\" y=\"2.5\" width=\"13\" height=\"11\" rx=\"2\"/><path d=\"M6 2.5v11M9.5 6l2 2-2 2\"/>",
+        ["teclado"] ="<rect x=\"1.5\" y=\"4\" width=\"13\" height=\"8\" rx=\"2\"/><path d=\"M4 7h.1M6.5 7h.1M9 7h.1M11.5 7h.1M5 9.5h6\"/>",
         ["lampada"] = "<path d=\"M5.5 10.5a4.5 4.5 0 1 1 5 0V12h-5z\"/><path d=\"M6 14h4\"/>",
         ["lixeira"] = "<path d=\"M2.5 4.5h11M6 4.5V2.5h4v2M4 4.5l.8 9.5h6.4l.8-9.5\"/>",
         ["barras"] = "<path d=\"M2 14h12\"/><path d=\"M4 14V9M8 14V3M12 14V6.5\"/>",

@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using CDML.Aplicacao.Financeiro;
 using CDML.Aplicacao.Financeiro.Dados;
+using CDML.Aplicacao.Integracoes;
 using CDML.Aplicacao.Portas;
 using CDML.Dominio.Cadastros;
 using CDML.Dominio.Faturamento;
@@ -26,7 +27,7 @@ public sealed class ServicoDoWhatsApp(IDadosDoFinanceiro dados, IUsuarioAtual us
 
     public async Task<EstadoDoWhatsApp> EstadoAsync(CancellationToken ct = default)
     {
-        ExigirLeitura(PermissoesDoFinanceiro.Configurar);
+        ExigirLeitura(PermissoesDasIntegracoes.Configurar);
         var config = await ConfiguracaoAsync(paraAlterar: false, ct).ConfigureAwait(false);
         var teste = await Dados.PrimeiroAsync(Dados.Ler<MensagemDeWhatsApp>().Where(m => m.Finalidade == FinalidadeDaMensagem.Teste)
             .OrderByDescending(m => m.CriadaEm), ct).ConfigureAwait(false);
@@ -39,7 +40,7 @@ public sealed class ServicoDoWhatsApp(IDadosDoFinanceiro dados, IUsuarioAtual us
     }
 
     public Task<Resultado> SalvarAsync(DadosDoWhatsApp dados, CancellationToken ct = default) =>
-        ExecutarAsync(PermissoesDoFinanceiro.Configurar, async () =>
+        ExecutarAsync(PermissoesDasIntegracoes.Configurar, async () =>
         {
             ArgumentNullException.ThrowIfNull(dados);
             if (dados.HoraDaConfirmacao is not { } hora)
@@ -56,7 +57,7 @@ public sealed class ServicoDoWhatsApp(IDadosDoFinanceiro dados, IUsuarioAtual us
         }, ct);
 
     public Task<Resultado<TesteDoWhatsApp>> EnviarTesteAsync(string? numero, CancellationToken ct = default) =>
-        ExecutarAsync(PermissoesDoFinanceiro.Configurar, async () =>
+        ExecutarAsync(PermissoesDasIntegracoes.Configurar, async () =>
         {
             var para = TelefoneCelular.Normalizar(numero)
                 ?? throw new RegraVioladaException("Digite um celular com DDD, como (11) 98765-4321. O teste vai para ele.", "numero");

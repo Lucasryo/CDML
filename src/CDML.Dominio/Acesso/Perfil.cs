@@ -9,7 +9,6 @@ public sealed class Perfil
     /// <summary>O nome antigo do Master. A preparação do acesso renomeia o perfil uma vez, com evento na trilha.</summary>
     public const string NomeGestor = "Gestor";
     public const string NomeFinanceiro = "Financeiro";
-    public const string NomeFaturamento = "Faturamento";
     public const string NomeRecepcao = "Recepção";
     public const string NomeProfissional = "Profissional";
     public const string NomeGerente = "Gerente";
@@ -49,6 +48,12 @@ public sealed class Perfil
         ArgumentException.ThrowIfNullOrWhiteSpace(nome);
         Nome = nome.Trim();
     }
+
+    /// <summary>
+    /// Deixa de ser perfil de partida e passa a ser um perfil da clínica, com as mesmas pessoas e permissões: não recebe
+    /// mais sozinho a permissão de módulo novo. Usado quando um perfil de partida sai do sistema.
+    /// </summary>
+    public void DeixarDeSerDePartida() => Partida = PerfilDePartida.Nenhum;
 
     public void DefinirPermissoes(IEnumerable<string> permissoes) =>
         Permissoes = permissoes.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();

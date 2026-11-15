@@ -11,7 +11,7 @@ namespace CDML.Aplicacao.Financeiro;
 public static class PermissoesDoFinanceiro
 {
     /// <summary>Ver painel, listas, relatórios e detalhes.</summary>
-    [Permissao("Financeiro", "ver", PerfisDePartida = PerfilDePartida.Financeiro | PerfilDePartida.Faturamento)]
+    [Permissao("Financeiro", "ver", PerfisDePartida = PerfilDePartida.Financeiro)]
     public const string Ver = "Financeiro.Ver";
 
     /// <summary>Lançar e alterar contas a receber e a pagar (títulos), anexar comprovantes.</summary>
@@ -19,7 +19,7 @@ public static class PermissoesDoFinanceiro
     public const string Lancar = "Financeiro.Lancar";
 
     /// <summary>Registrar recebimento (baixa de conta a receber) e emitir recibo.</summary>
-    [Permissao("Contas a receber", "receber", PerfisDePartida = PerfilDePartida.Financeiro | PerfilDePartida.Faturamento)]
+    [Permissao("Contas a receber", "receber", PerfisDePartida = PerfilDePartida.Financeiro)]
     public const string Receber = "Financeiro.Receber";
 
     /// <summary>Registrar pagamento (baixa de conta a pagar), transferência e tarifa.</summary>
@@ -35,7 +35,7 @@ public static class PermissoesDoFinanceiro
     public const string Aprovar = "Financeiro.Aprovar";
 
     /// <summary>Operar o próprio caixa: abrir, sangria, suprimento, fechar.</summary>
-    [Permissao("Caixa do dia", "operar o próprio caixa", PerfisDePartida = PerfilDePartida.Financeiro | PerfilDePartida.Faturamento)]
+    [Permissao("Caixa do dia", "operar o próprio caixa", PerfisDePartida = PerfilDePartida.Financeiro)]
     public const string OperarCaixa = "Financeiro.OperarCaixa";
 
     /// <summary>Reabrir caixa fechado (de qualquer operador).</summary>
@@ -54,8 +54,12 @@ public static class PermissoesDoFinanceiro
     [Permissao("Conciliação", "importar extrato e conciliar", PerfisDePartida = PerfilDePartida.Financeiro)]
     public const string Conciliar = "Financeiro.Conciliar";
 
-    /// <summary>Configurar o financeiro: alçada, PIX e recibo, recorrências, plano de contas.</summary>
-    [Permissao("Configuração do financeiro", "configurar")]
+    /// <summary>
+    /// Configurar o financeiro: alçada, PIX e dados do recibo, feriados, recorrências, plano de contas e os cadastros de
+    /// apoio. Operação da gerência (decisão do dono, 15/11/2026): o Gerente recebe de partida. O que fala com o mundo de
+    /// fora (e-mail, WhatsApp) saiu daqui para <see cref="CDML.Aplicacao.Integracoes.PermissoesDasIntegracoes.Configurar"/>, que segue só do Master.
+    /// </summary>
+    [Permissao("Configuração do financeiro", "configurar", Descricao = "Alçada, PIX e dados do recibo, feriados, recorrências, plano de contas e cadastros de apoio.")]
     public const string Configurar = "Financeiro.Configurar";
 
     /// <summary>Gerar o pacote do contador e exportar planilhas.</summary>
@@ -71,7 +75,7 @@ public static class PermissoesDoFinanceiro
     public const string FecharRepasses = "Financeiro.FecharRepasses";
 
     /// <summary>Criar e alterar cadastros de contrapartes (paciente, convênio, fornecedor…).</summary>
-    [Permissao("Cadastros", "criar e alterar", PerfisDePartida = PerfilDePartida.Financeiro | PerfilDePartida.Faturamento)]
+    [Permissao("Cadastros", "criar e alterar", PerfisDePartida = PerfilDePartida.Financeiro)]
     public const string EditarCadastros = "Cadastros.Editar";
 
     public static IReadOnlyList<string> Todas { get; } =
@@ -85,7 +89,6 @@ public static class PermissoesDoFinanceiro
     {
         ["Gestor"] = Todas,
         ["Financeiro"] = DoPerfil(PerfilDePartida.Financeiro),
-        ["Faturamento"] = DoPerfil(PerfilDePartida.Faturamento),
     };
 
     private static string[] DoPerfil(PerfilDePartida perfil) =>

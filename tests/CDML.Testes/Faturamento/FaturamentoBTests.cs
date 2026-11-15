@@ -139,8 +139,8 @@ public class FaturamentoBTests
 
         var preenchida = await a.Servico<IServicoDeCadastrosDoFaturamento>().PreencherNovaGuiaAsync(c.Paciente, c.Convenio, prof.Valor);
         preenchida!.Profissional.Should().Be(new ProfissionalDaGuia("Dra. Exemplo Cadastro", "CRM", "123456", "SP", "225125"));
-        a.Usuario.EntrarComoFaturamento();
+        a.Usuario.EntrarComoQuemSoFatura();
         (await a.Servico<IServicoDeCadastrosDoFaturamento>().CriarProfissionalAsync(new DadosDoProfissional("X", "CRM", "999", "SP", "225125"))).Motivo.Should().Be(CDML.Aplicacao.Financeiro.MotivoDaFalha.SemPermissao);
-        (await a.Servico<IServicoDeCadastrosDoFaturamento>().IncluirCarteirinhaAsync(new DadosDaCarteirinha(c.Paciente, beta, "BETA-10", null))).Sucesso.Should().BeTrue("o perfil Faturamento cadastra carteirinha");
+        (await a.Servico<IServicoDeCadastrosDoFaturamento>().IncluirCarteirinhaAsync(new DadosDaCarteirinha(c.Paciente, beta, "BETA-10", null))).Sucesso.Should().BeTrue("quem só fatura (perfil da clínica) cadastra carteirinha");
     }
 }

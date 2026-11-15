@@ -72,7 +72,7 @@ public sealed record ConfiguracoesDeIntegracao(EstadoDoEmail Email, ChavePixDaCl
 public interface IIntegracoesDaClinica
 {
     Task<ConfiguracoesDeIntegracao> LerAsync(CancellationToken ct = default);
-    /// <summary>Manda um e-mail de teste (sem cobrança) para o endereço digitado, pelo modo configurado. Só com Financeiro.Configurar.</summary>
+    /// <summary>Manda um e-mail de teste (sem cobrança) para o endereço digitado, pelo modo configurado. Só com Integracoes.Configurar.</summary>
     Task<ResultadoDoTesteDeEmail> EnviarEmailDeTesteAsync(string? para, CancellationToken ct = default);
     Task<ResultadoDaAcao> SalvarPixAsync(ChavePixDaClinica pix, CancellationToken ct = default);
     Task<ResultadoDaAcao> SalvarClinicaAsync(DadosDaClinica clinica, CancellationToken ct = default);

@@ -83,14 +83,20 @@ kbd { display: inline-grid; place-items: center; min-width: var(--esp-24); heigh
 .entra { animation: entra var(--mov-entrada) var(--curva-entrada) both; animation-delay: calc(var(--i, 0) * var(--mov-escalonar)); }
 
 /* ================= Estrutura ================= */
-.app { display: grid; grid-template-columns: var(--larg-trilho) var(--larg-nav) minmax(0, 1fr); grid-template-rows: auto; min-height: var(--alt-tela); }
+/* O painel do módulo recolhe (decisão do dono, 15/11/2026; docs/design-system/moldura.md). O estado mora no data-menu do
+   <html> (cookie da pessoa); sem escolha, abaixo de 1152 px ele nasce recolhido. Tudo o que muda sai destas variáveis:
+   a coluna encolhe em 200 ms, o painel some em 120 ms e só fica invisível (fora do Tab e do leitor de tela) no fim. */
+:root { --larg-nav-atual: var(--larg-nav); --menu-visibilidade: visible; --menu-opacidade: 1; --menu-borda: var(--traco-1); }
+:root[data-menu="recolhido"] { --larg-nav-atual: var(--larg-nav-recolhida); --menu-visibilidade: hidden; --menu-opacidade: 0; --menu-borda: 0; }
+.app { display: grid; grid-template-columns: var(--larg-trilho) var(--larg-nav-atual) minmax(0, 1fr); grid-template-rows: auto; min-height: var(--alt-tela);
+  transition: grid-template-columns var(--mov-200) var(--curva-padrao); }
 /* v6: trilho de módulos e painel do módulo. O fundo e a borda ficam na COLUNA (altura da página inteira); o conteúdo de cada um fica preso no alto da janela. */
 .app::before { content: ""; grid-column: 1; grid-row: 1; background: var(--cor-trilho-fundo); border-right: var(--traco-1) solid var(--cor-nav-borda); }
-.app::after { content: ""; grid-column: 2; grid-row: 1; background: var(--cor-nav-fundo); border-right: var(--traco-1) solid var(--cor-nav-borda); }
+.app::after { content: ""; grid-column: 2; grid-row: 1; background: var(--cor-nav-fundo); border-right: var(--menu-borda) solid var(--cor-nav-borda); }
 .app > .trilho { grid-column: 1; grid-row: 1; align-self: start; }
 .app > .nav { grid-column: 2; grid-row: 1; align-self: start; }
 .app > :not(.nav):not(.trilho) { grid-column: 3; grid-row: 1; min-width: 0; }
-.trilho { position: sticky; top: 0; max-height: var(--alt-tela); overflow-y: auto; display: flex; flex-direction: column; align-items: center; gap: var(--esp-16); padding: var(--esp-16) 0; }
+.trilho { position: sticky; top: 0; height: var(--alt-tela); max-height: var(--alt-tela); overflow-y: auto; display: flex; flex-direction: column; align-items: center; gap: var(--esp-16); padding: var(--esp-16) 0; }
 .trilho__marca { display: flex; color: var(--cor-logo); }
 .trilho__lista { display: flex; flex-direction: column; gap: var(--esp-8); width: 100%; }
 .trilho__item { position: relative; display: flex; flex-direction: column; align-items: center; gap: var(--esp-4); padding: var(--esp-4) 0; color: var(--cor-texto-suave); font: var(--tipo-rotulo); transition: color var(--mov-rapido) var(--curva-padrao); }
@@ -100,12 +106,30 @@ kbd { display: inline-grid; place-items: center; min-width: var(--esp-24); heigh
 .trilho__item[aria-current="true"] { color: var(--cor-texto); }
 .trilho__item[aria-current="true"] .trilho__icone { background: var(--cor-superficie); border-color: var(--cor-borda); }
 .trilho__item[aria-current="true"]::before { content: ""; position: absolute; left: 0; top: var(--esp-8); width: var(--traco-2); height: var(--esp-32); border-radius: var(--raio-pilula); background: var(--cor-acao); }
+/* O pé do trilho: o botão que recolhe e abre o menu (sempre no mesmo lugar) e, com o menu recolhido, o sino e a conta. */
+/* Em janela baixa, os módulos rolam por baixo do pé; o pé fica sempre à vista. */
+.trilho__pe { margin-top: auto; position: sticky; bottom: 0; display: flex; flex-direction: column; align-items: center; gap: var(--esp-8); align-self: stretch; margin-right: var(--traco-1);
+  padding-top: var(--esp-8); background: var(--cor-trilho-fundo); }
+.trilho__recolhe { width: var(--controle-40); height: var(--controle-40); flex: none; display: grid; place-items: center; border: var(--traco-1) solid transparent; border-radius: var(--raio-8);
+  background: transparent; color: var(--cor-texto-suave); cursor: pointer; transition: background-color var(--mov-rapido) var(--curva-padrao), color var(--mov-rapido) var(--curva-padrao); }
+.trilho__recolhe:hover { background: var(--cor-superficie); border-color: var(--cor-borda); color: var(--cor-texto); }
+.trilho__conta > summary { list-style: none; cursor: pointer; display: grid; place-items: center; width: var(--controle-40); height: var(--controle-40); border-radius: var(--raio-pilula); }
+.trilho__conta > summary::-webkit-details-marker { display: none; }
+.trilho__conta > summary:hover, .trilho__conta[open] > summary { background: var(--cor-hover); }
+/* O trilho rola (e cortaria o que passa da largura dele): o menu da conta e o painel do sino ficam presos à janela, ao lado do pé do trilho. */
+.trilho__conta .trilho__menu { position: fixed; left: calc(var(--larg-trilho) + var(--esp-8)); right: auto; bottom: var(--esp-16); top: auto; margin: 0; width: var(--larg-240); z-index: var(--z-popout); }
+.trilho__menu-nome { padding: var(--esp-4) var(--esp-8); }
+.central--trilho { margin-left: 0; }
+.central--trilho .popout.central__painel { top: auto; bottom: var(--esp-16); left: calc(var(--larg-trilho) + var(--esp-8)); }
+.trilho:has(.central__painel), .trilho:has(.trilho__conta[open]) { z-index: var(--z-paleta); }
 .trilho__ponto { position: absolute; top: var(--esp-4); right: var(--esp-4); width: var(--esp-8); height: var(--esp-8); border-radius: var(--raio-pilula); background: var(--cor-hoje-vivo); }
 .icone--20 { width: var(--icone-20); height: var(--icone-20); }
 .nav {
-  position: sticky; top: 0; height: var(--alt-tela); overflow-y: auto;
+  position: sticky; top: 0; height: var(--alt-tela); overflow-y: auto; overflow-x: hidden;
   display: flex; flex-direction: column; gap: var(--esp-16);
   padding: var(--esp-16) var(--esp-8) var(--esp-16);
+  visibility: var(--menu-visibilidade); opacity: var(--menu-opacidade);
+  transition: opacity var(--mov-120) var(--curva-padrao), visibility var(--mov-200);
 }
 /* A marca no menu: assinatura de 40 px com 8 px de área de proteção em volta (regra da marca). */
 .logotipo { display: block; flex: none; color: var(--cor-logo); line-height: 0; }
@@ -129,6 +153,7 @@ kbd { display: inline-grid; place-items: center; min-width: var(--esp-24); heigh
 .nav__conta { min-width: var(--esp-24); height: var(--controle-24); padding: 0 var(--esp-8); border-radius: var(--raio-pilula); display: inline-grid; place-items: center; background: var(--cor-atencao-fundo); color: var(--cor-atencao-texto); font-size: var(--texto-12); line-height: var(--linha-12); font-weight: var(--peso-forte); font-variant-numeric: tabular-nums; }
 /* v6: a clínica no alto do painel e o usuário no pé, com o menu da conta abrindo para cima. */
 .nav__clinica { display: flex; align-items: center; gap: var(--esp-8); height: var(--controle-40); flex: none; padding: 0 var(--esp-8); border-radius: var(--raio-pilula); background: var(--cor-superficie-2); font-weight: var(--peso-forte); }
+.nav__clinica-nome { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nav__clinica-inicial { width: var(--controle-24); height: var(--controle-24); display: grid; place-items: center; border-radius: var(--raio-pilula); background: var(--cor-superficie); border: var(--traco-1) solid var(--cor-borda); font-size: var(--texto-12); line-height: var(--linha-12); color: var(--cor-nav-titulo); }
 .nav__pe { margin-top: auto; position: relative; padding-top: var(--esp-16); border-top: var(--traco-1) solid var(--cor-borda); }
 .nav__pe > summary { list-style: none; cursor: pointer; padding: var(--esp-4) var(--esp-8); border-radius: var(--raio-8); }
@@ -155,7 +180,8 @@ kbd { display: inline-grid; place-items: center; min-width: var(--esp-24); heigh
   transition: border-color var(--mov-rapido) var(--curva-padrao);
 }
 .comando-gatilho:hover { border-color: var(--cor-borda-controle); }
-.comando-gatilho span { flex: 1; }
+.comando-gatilho span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.comando-gatilho kbd { flex: none; }
 .usuario { display: flex; align-items: center; gap: var(--esp-8); }
 .iniciais { width: var(--controle-32); height: var(--controle-32); border-radius: var(--raio-pilula); display: grid; place-items: center; background: var(--cor-superficie-2); border: var(--traco-1) solid var(--cor-borda); color: var(--cor-nav-titulo); font-size: var(--texto-12); line-height: var(--linha-12); font-weight: var(--peso-forte); flex: none; }
 
@@ -252,6 +278,7 @@ textarea.entrada { height: auto; min-height: var(--alt-120); padding: var(--esp-
 .filtro[aria-pressed="true"] .num { color: var(--cor-acao-texto); }
 .filtro .icone { color: var(--cor-texto-suave); }
 .busca { position: relative; display: block; min-width: var(--larg-240); }
+.busca--larga { width: var(--larg-400); max-width: 100%; }
 .busca > .icone { position: absolute; left: var(--esp-16); top: 50%; transform: translateY(-50%); color: var(--cor-texto-suave); }
 .busca .entrada { padding-left: var(--esp-40); padding-right: var(--esp-48); border-color: var(--cor-fio-forte); border-radius: var(--raio-campo); }
 .busca kbd { position: absolute; right: var(--esp-8); top: 50%; transform: translateY(-50%); }
@@ -529,13 +556,14 @@ textarea.entrada { height: auto; min-height: var(--alt-120); padding: var(--esp-
   :root { --larg-nav: var(--larg-nav-estreita); }
   .topo { padding: 0 var(--esp-24); }
   .pagina { padding: var(--esp-24); }
-  .comando-gatilho { width: var(--larg-240); }
   .tabela th, .tabela td { padding: 0 var(--esp-8); }
 }
 @media (max-width: 1439px) {
   .col-larga { display: none; }
 }
 @media (max-width: 1151px) {
+  /* Sem escolha gravada, a janela estreita (1024) nasce com o menu recolhido: o conteúdo ganha 200 px. */
+  :root:not([data-menu]) { --larg-nav-atual: var(--larg-nav-recolhida); --menu-visibilidade: hidden; --menu-opacidade: 0; --menu-borda: 0; }
   .grade--4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .grade--4:has(> .indicador) > .indicador:nth-child(3) { border-left: 0; }
   .grade--4:has(> .indicador) > .indicador:nth-child(n+3) { border-top: var(--traco-1) solid var(--cor-borda); }

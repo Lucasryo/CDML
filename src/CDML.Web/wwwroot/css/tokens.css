@@ -78,6 +78,7 @@
 
   /* Estrutura (múltiplos de 8) */
   --larg-nav: 224px; --larg-nav-estreita: 200px; --larg-trilho: 80px; /* v6: trilho de módulos + painel do módulo */
+  --larg-nav-recolhida: 0px; /* o painel do módulo recolhido (Ctrl e barra invertida): o conteúdo ganha a largura dele */
   --alt-topo: 64px;
   --larg-pagina-max: 1600px;
   --larg-detalhe: 320px;

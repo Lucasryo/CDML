@@ -29,7 +29,7 @@ public class PerfisDoSistemaTests
         // Revisor: permissão nova que for de administração (acessos, integração, configuração da clínica) entra em
         // ClassificacaoDasPermissoes, e esta lista muda junto, no mesmo PR.
         Catalogo.Todas.Where(p => ClassificacaoDasPermissoes.EhAdministracao(p.Codigo)).Select(p => p.Codigo)
-            .Should().BeEquivalentTo("Acessos.Gerenciar", "Acessos.VerHistorico", "Financeiro.Configurar", "Cobranca.ConfigurarRegua");
+            .Should().BeEquivalentTo("Acessos.Gerenciar", "Acessos.VerHistorico", "Integracoes.Configurar", "Cobranca.ConfigurarRegua");
         Catalogo.Todas.Where(p => ClassificacaoDasPermissoes.SoDoMaster(p.Codigo)).Select(p => p.Codigo)
             .Should().BeEquivalentTo("Acessos.Gerenciar", "Acessos.VerHistorico");
         ClassificacaoDasPermissoes.ConfiguracaoSensivel.Should().OnlyContain(c => Catalogo.Existe(c), "a lista não pode citar permissão que não existe");
@@ -42,7 +42,8 @@ public class PerfisDoSistemaTests
 
         gerente.Should().BeEquivalentTo(Catalogo.Codigos.Where(c => !ClassificacaoDasPermissoes.EhAdministracao(c)));
         gerente.Should().Contain(["Financeiro.Pagar", "Financeiro.Estornar", "Financeiro.ReabrirMes", "Faturamento.Configurar", "Faturamento.AprovarPerda", "Analise.DefinirMeta"]);
-        gerente.Should().NotContain(["Acessos.Gerenciar", "Acessos.VerHistorico", "Financeiro.Configurar", "Cobranca.ConfigurarRegua"]);
+        gerente.Should().Contain("Financeiro.Configurar", "o Gerente configura o financeiro (decisão do dono, 15/11/2026)");
+        gerente.Should().NotContain(["Acessos.Gerenciar", "Acessos.VerHistorico", "Integracoes.Configurar", "Cobranca.ConfigurarRegua"]);
     }
 
     [Fact]
@@ -80,10 +81,54 @@ public class PerfisDoSistemaTests
     [Fact]
     public void Cada_perfil_tem_a_frase_do_que_ve()
     {
-        PerfisDoSistema.DePartida.Select(p => p.Nome).Should().Equal("Gerente", "Financeiro", "Faturamento", "Recepção", "Profissional", "Painel de chamada");
+        PerfisDoSistema.DePartida.Select(p => p.Nome).Should().Equal("Gerente", "Financeiro", "Recepção", "Profissional", "Painel de chamada");
+        PerfisDoSistema.OQueVe(PerfilDePartida.Financeiro, false).Should().Contain("faturamento", "Financeiro e Faturamento são um perfil só");
         PerfisDoSistema.OQueVe(PerfilDePartida.Nenhum, todasAsPermissoes: true).Should().Contain("único que administra");
         PerfisDoSistema.OQueVe(PerfilDePartida.Recepcao, false).Should().Contain("Só o valor da cobrança dela");
         PerfisDoSistema.OQueVe(PerfilDePartida.Gerente, false).Should().Contain("Não administra acessos");
         PerfisDoSistema.DePartida.Select(p => PerfisDoSistema.OQueVe(p.Partida, false)).Should().OnlyHaveUniqueItems();
+    }
+
+    [Fact]
+    public void Financeiro_faz_o_financeiro_e_o_faturamento_inteiros_mas_nao_configura()
+    {
+        var financeiro = PerfisDoSistema.PermissoesDePartida(PerfilDePartida.Financeiro, Catalogo);
+
+        financeiro.Should().Contain(["Faturamento.Ver", "Faturamento.Lancar", "Faturamento.Baixar", "Financeiro.Ver", "Financeiro.Receber", "Financeiro.Pagar", "Financeiro.Conciliar"]);
+        financeiro.Should().NotContain(["Financeiro.Configurar", "Integracoes.Configurar", "Faturamento.Configurar", "Faturamento.AprovarPerda"]);
+        Enum.GetValues<PerfilDePartida>().Select(p => (int)p).Should().NotContain(2, "o número do antigo Faturamento não se reaproveita");
+        Enum.GetNames<PerfilDePartida>().Should().NotContain("Faturamento");
+    }
+
+    /// <summary>Uma permissão que nasce da separação de outra.</summary>
+    public static class PermissoesQueHerdam
+    {
+        [Permissao("Origem", "configurar")]
+        public const string Origem = "Teste.Origem";
+
+        [Permissao("Separada", "configurar a parte", HerdaDe = "Teste.Origem")]
+        public const string Separada = "Teste.Separada";
+
+        [Permissao("Órfã", "sem origem", HerdaDe = "Teste.NaoExiste")]
+        public const string Orfa = "Teste.Orfa";
+    }
+
+    [Fact]
+    public void Integracoes_herdam_de_configurar_o_financeiro_e_a_heranca_cita_permissao_que_existe()
+    {
+        Catalogo.Achar("Integracoes.Configurar")!.HerdaDe.Should().Be("Financeiro.Configurar");
+        Catalogo.Todas.Where(p => p.HerdaDe is not null).Should().OnlyContain(p => Catalogo.Existe(p.HerdaDe!));
+        var acao = () => new CatalogoDePermissoes([typeof(PermissoesQueHerdam)]);
+        acao.Should().Throw<InvalidOperationException>().WithMessage("*Teste.Orfa (herda de Teste.NaoExiste)*");
+    }
+
+    [Fact]
+    public void Ajuste_de_partida_cita_permissao_que_existe_e_que_o_perfil_recebe_pelo_catalogo()
+    {
+        PerfisDoSistema.Ajustes.Should().NotBeEmpty();
+        PerfisDoSistema.Ajustes.Select(a => a.Chave).Should().OnlyHaveUniqueItems().And.OnlyContain(c => c.Length <= 120);
+        foreach (var ajuste in PerfisDoSistema.Ajustes)
+            PerfisDoSistema.Recebe(ajuste.Partida, Catalogo.Achar(ajuste.Permissao)!).Should().BeTrue(
+                $"{ajuste.Chave}: o ajuste só entrega a uma instalação antiga o que uma nova já recebe");
     }
 }

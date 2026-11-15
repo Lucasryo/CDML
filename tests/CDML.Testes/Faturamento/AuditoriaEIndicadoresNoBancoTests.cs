@@ -41,7 +41,7 @@ public class AuditoriaEIndicadoresNoBancoTests
             (await convenios.IncluirPrecoAsync(new NovoPreco(convenio, Exame, "Hemograma", 80m, new DateOnly(2026, 1, 1)))).Sucesso.Should().BeTrue();
         }
 
-        a.Usuario.EntrarComoFaturamento();
+        a.Usuario.EntrarComoQuemSoFatura();
         return new Cenario(exige, livre, paciente);
     }
 

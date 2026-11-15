@@ -278,7 +278,7 @@ public class LotesNoBancoTests
 
         a.Usuario.Entrar("Pessoa Só Vê", [PermissoesDoFaturamento.Ver]);
         (await a.Servico<IServicoDeLotes>().CancelarAsync(lote.Id, "x")).Motivo.Should().Be(MotivoDaFalha.SemPermissao);
-        a.Usuario.EntrarComoFaturamento();
+        a.Usuario.EntrarComoQuemSoFatura();
 
         (await a.Servico<IServicoDeLotes>().CancelarAsync(lote.Id, " ")).Campo.Should().Be("motivo");
         (await a.Servico<IServicoDeLotes>().CancelarAsync(lote.Id, "Carteirinha errada")).Sucesso.Should().BeTrue();

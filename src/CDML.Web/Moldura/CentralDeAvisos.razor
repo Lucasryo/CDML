@@ -3,13 +3,14 @@
    tela): nenhuma regra aqui. Do mais urgente ao menos. O aviso aberto leva à tela que resolve e sai da lista.
    "Lido" = aberto NESTA sessão do navegador (guardado só aqui, em memória; não vai ao banco): recarregar a página ou
    entrar de novo traz o aviso de volta se a pendência continuar. Se a quantidade do aviso mudar, ele volta a ser novo.
-   Relê a cada troca de tela. Movimento (data-mov="central"): o painel cai do sino em 200 ms, os avisos entram com
+   Relê a cada troca de tela. Com o menu recolhido, o sino desce para o pé do trilho (NoTrilho) e o painel abre ao
+   lado dele; os lidos ficam em LidosDaCentral (por circuito), para o sino trocar de lugar sem "desler" nada. Movimento (data-mov="central"): o painel cai do sino em 200 ms, os avisos entram com
    40 ms entre eles, o aberto desliza e fecha a linha; fecha em 160 ms com Esc, clique fora ou o próprio sino. *@
 @implements IDisposable
 @inject NavigationManager Nav
 @inject IServiceProvider Servicos
 
-<div class="central ancora" @onkeydown="TeclaAsync">
+<div class="@(NoTrilho ? "central central--trilho ancora" : "central ancora")" @onkeydown="TeclaAsync">
     <Dica Texto="Avisos que pedem ação" Id="central-dica">
         <button type="button" class="botao botao--icone botao--compacto central__sino" @ref="_sino" aria-label="@RotuloDoSino" aria-describedby="central-dica"
                 aria-haspopup="dialog" aria-expanded="@(_aberto ? "true" : "false")" aria-controls="@(_aberto ? "central-avisos" : null)" @onclick="AlternarAsync" data-sino>
@@ -59,13 +60,16 @@
 </div>
 
 @code {
-    private readonly HashSet<string> _lidos = [];
+    /// <summary>O sino no pé do trilho (menu recolhido): o painel abre ao lado, preso ao pé da janela.</summary>
+    [Parameter] public bool NoTrilho { get; set; }
+
+    private LidosDaCentral _lidos = new();
     private AvisosDaCentral? _leitura;
     private bool _aberto, _falhou;
     private ElementReference _sino, _painel;
 
     /// <summary>Os avisos ainda não abertos nesta sessão, na ordem da leitura (do mais urgente ao menos).</summary>
-    public IReadOnlyList<AvisoDaCentral> Novos => _leitura?.Itens.Where(a => !_lidos.Contains(Lido(a))).ToList() ?? [];
+    public IReadOnlyList<AvisoDaCentral> Novos => _leitura?.Itens.Where(a => !_lidos.Contem(Lido(a))).ToList() ?? [];
 
     private string RotuloDoSino => Novos.Count == 0 ? "Avisos, nenhum novo" : $"Avisos, {Formato.Quantos(Novos.Count, "novo", "novos")}";
 
@@ -73,6 +77,7 @@
 
     protected override async Task OnInitializedAsync()
     {
+        if (Servicos.GetService(typeof(LidosDaCentral)) is LidosDaCentral lidos) _lidos = lidos;
         Nav.LocationChanged += Mudou;
         await LerAsync();
     }
@@ -100,7 +105,7 @@
     /// link que saiu, fica no painel: Esc continua fechando e devolvendo o foco ao sino.</summary>
     private async Task Abrir(AvisoDaCentral a)
     {
-        _lidos.Add(Lido(a));
+        _lidos.Marcar(Lido(a));
         try { await _painel.FocusAsync(); }
         catch (JSDisconnectedException) { }
         catch (JSException) { }
