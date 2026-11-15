@@ -27,7 +27,8 @@ public sealed partial class AvisosSobreAsLeituras(IPainelFinanceiro painel, ICon
     ILogger<AvisosSobreAsLeituras> log, IIndicadoresNaTela? indicadores = null, ILotesNaTela? lotes = null, IAgendaNaTela? agenda = null,
     IWhatsAppNaTela? whatsApp = null,
     IBalcaoNaTela? balcao = null,
-    IMarcacaoNaTela? marcacao = null) : IAvisosDaCentral
+    IMarcacaoNaTela? marcacao = null,
+    IPreAtendimentoNaTela? preAtendimento = null) : IAvisosDaCentral
 {
     /// <summary>As contagens do menu que viram aviso (as do financeiro já vêm, com frase, da fila do Início).</summary>
     private static readonly IReadOnlyList<(string Chave, string Tom, string Singular, string Plural, string Apoio, string Href)> DoMenu =
@@ -103,7 +104,7 @@ public sealed partial class AvisosSobreAsLeituras(IPainelFinanceiro painel, ICon
                 if (r.AmanhaSemConfirmar > 0)
                     itens.Add(new AvisoDaCentral($"recepcao:confirmar:{r.Amanha:yyyy-MM-dd}", "atencao",
                         $"{r.AmanhaSemConfirmar} {(r.AmanhaSemConfirmar == 1 ? "horário" : "horários")} de {Formato.DataCurta(r.Amanha)} sem confirmação",
-                        "Ligue ou mande mensagem e confirme na agenda", PortaDaRecepcao, r.AmanhaSemConfirmar));
+                        "Ligue na ordem da central de confirmação", PortaDaConfirmacao, r.AmanhaSemConfirmar));
                 if (r.CarteirinhasComProblema > 0)
                     itens.Add(new AvisoDaCentral("recepcao:carteirinhas", "atencao",
                         $"{r.CarteirinhasComProblema} {(r.CarteirinhasComProblema == 1 ? "paciente agendado" : "pacientes agendados")} com carteirinha vencida ou ausente",
@@ -173,6 +174,23 @@ public sealed partial class AvisosSobreAsLeituras(IPainelFinanceiro painel, ICon
 #pragma warning restore CA1031
         }
 
+        // A autorização prévia do convênio que pede ação a poucos dias do atendimento (RegrasDaAutorizacaoPrevia.Urgente): para
+        // quem trabalha a fila (o motor devolve zero para os outros).
+        if (preAtendimento is not null && usuario.Pode(PermissoesDaRecepcao.AutorizacaoPrevia))
+        {
+            try
+            {
+                var a = await preAtendimento.AvisosAsync(ct);
+                if (a.AutorizacoesUrgentes > 0)
+                    itens.Add(new AvisoDaCentral($"recepcao:autorizacoes:{a.PrimeiraUrgente:yyyy-MM-dd}", "erro",
+                        $"{a.AutorizacoesUrgentes} {(a.AutorizacoesUrgentes == 1 ? "atendimento sem autorização do convênio" : "atendimentos sem autorização do convênio")}",
+                        $"A partir de {Formato.DataCurta(a.PrimeiraUrgente!.Value)} · peça ou registre a resposta", PortaDasAutorizacoes, a.AutorizacoesUrgentes));
+            }
+#pragma warning disable CA1031 // idem
+            catch (Exception ex) { FonteFalhou(log, ex, "as autorizações do convênio"); incompleto = true; }
+#pragma warning restore CA1031
+        }
+
         // Do mais urgente ao menos; dentro do mesmo tom, a ordem de quem leu (o motor já ordena a fila).
         var ordenados = itens.Where(a => PermissaoDasTelas.PodeAbrir(usuario, a.Href))
             .Select((a, i) => (a, i)).OrderBy(x => Urgencia(x.a.Tom)).ThenBy(x => x.i).Select(x => x.a).ToList();
@@ -182,8 +200,14 @@ public sealed partial class AvisosSobreAsLeituras(IPainelFinanceiro painel, ICon
     /// <summary>A aba Lotes de Auditoria e lotes, onde o lote gerado é baixado e a entrega registrada.</summary>
     public const string PortaDosLotes = "faturamento/lotes?aba=lotes";
 
-    /// <summary>A visão "Pedem ação" da agenda: os horários a confirmar e as carteirinhas a pedir.</summary>
+    /// <summary>A visão "Pedem ação" da agenda: as carteirinhas a pedir.</summary>
     public const string PortaDaRecepcao = "recepcao/agenda?visao=acao";
+
+    /// <summary>A central de confirmação (Pré-atendimento › Confirmar): os horários do próximo dia útil na ordem de ligar.</summary>
+    public const string PortaDaConfirmacao = "recepcao/pre-atendimento";
+
+    /// <summary>As autorizações do convênio que pedem ação (Pré-atendimento › Autorizações).</summary>
+    public const string PortaDasAutorizacoes = "recepcao/pre-atendimento?aba=autorizacoes";
 
     /// <summary>As respostas dos pacientes pelo WhatsApp que pedem a recepção.</summary>
     public const string PortaDoWhatsApp = "recepcao/whatsapp";

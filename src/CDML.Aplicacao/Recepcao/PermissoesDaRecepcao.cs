@@ -39,6 +39,20 @@ public static class PermissoesDaRecepcao
         Descricao = "Incluir paciente na lista de espera, oferecer a vaga que combina (aceitou ou recusou) e tirar da lista com o motivo.")]
     public const string ListaDeEspera = "Recepcao.ListaDeEspera";
 
+    /// <summary>
+    /// Pedir ao convênio a autorização prévia de um horário marcado e registrar a resposta (senha e validade, ou a negativa). A
+    /// mesma senha vai depois para a guia. De partida, Recepção e Gerente; o gestor pode dar ao Financeiro (que fatura): a tela
+    /// abre para ele só na aba Autorizações.
+    /// </summary>
+    [Permissao("Autorizações do convênio", "pedir e registrar a resposta", PerfisDePartida = Balcao,
+        Descricao = "Ver os horários de convênio que precisam de autorização, registrar o pedido ao convênio e a resposta (senha e validade, ou o motivo da negativa). A senha segue para a guia.")]
+    public const string AutorizacaoPrevia = "Recepcao.AutorizacaoPrevia";
+
+    /// <summary>Registrar a ligação recebida (quem ligou e por quê), para o indicador de ligações.</summary>
+    [Permissao("Ligações", "registrar ligação recebida", PerfisDePartida = Balcao,
+        Descricao = "Atender a ligação com o paciente na tela (próximos horários e pendências) e registrar o motivo da ligação, que alimenta o indicador de ligações.")]
+    public const string RegistrarLigacao = "Recepcao.RegistrarLigacao";
+
     /// <summary>O profissional vê a própria agenda (só leitura).</summary>
     [Permissao("Minha agenda", "ver a própria agenda", PerfisDePartida = PerfilDePartida.Profissional | PerfilDePartida.Gerente,
         Descricao = "O profissional ligado a este usuário vê a própria agenda do dia e da semana, e quem já chegou. Só leitura.")]

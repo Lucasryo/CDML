@@ -1,0 +1,208 @@
+@using P = CDML.Aplicacao.Recepcao.PermissoesDaRecepcao
+@using CDML.Aplicacao.Recepcao
+@using CDML.Dominio.Recepcao
+@implements IDisposable
+@inject PortaDaLigacao Porta
+@inject IPreAtendimentoNaTela Servico
+@inject IAgendaNaTela Agenda
+@inject NavigationManager Nav
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
+@inject Notificacoes Notificacoes
+@inject ILogger<AtenderLigacao> Log
+@* "Ligação": o atalho de quando o telefone toca, de qualquer tela (botão na moldura, Ctrl K, central de confirmação). Busca o
+   paciente pelo nome ou pelo número; mostra os próximos horários, as pendências (carteirinha, autorização) e o que falta na
+   ficha; e daí, num clique, agenda, remarca, cancela, confirma ou anota o recado — cada caminho registra a ligação com o motivo
+   (o indicador). A recepção não vê dinheiro: nada de débito aqui. O recado é da frente de recados: este painel só abre a porta
+   dela quando a tela existir. Mora uma vez só, na moldura. *@
+
+@if (Usuario.Pode(P.RegistrarLigacao))
+{
+    <Flutuante Aberto="_aberto" OnFechar="Fechar" Id="ligacao" Tipo="lateral lateral--larga" Titulo="Ligação"
+               Subtitulo="@(_paciente is { } p ? p.Nome : "Quem está ligando? Busque pelo nome ou pelo número.")">
+        <ChildContent>
+            @if (_paciente is null)
+            {
+                <EscolhaDePaciente PacienteId="_pacienteId" PacienteIdChanged="v => _pacienteId = v" Nome="@_nome" NomeChanged="v => _nome = v" AoEscolher="EscolherAsync" />
+                @if (_carregando) {<p class="t-12 suave" role="status">Lendo o paciente…</p>}
+                @if (_falhou) {<Aviso Tipo="erro" data-falha-paciente>O paciente não foi lido agora. Busque de novo; nada foi gravado.</Aviso>}
+                <p class="t-12 suave">Não é paciente, ou não quis dizer? Escolha o motivo abaixo e registre a ligação assim mesmo.</p>
+            }
+            else
+            {
+                @Panorama(_paciente)
+            }
+            <fieldset class="secao-do-form" data-motivos-da-ligacao>
+                <legend class="t-14 forte">Por que ligou</legend>
+                <div class="linha linha--quebra g-8" role="radiogroup" aria-label="Motivo da ligação">
+                    @foreach (var m in LigacaoRecebida.Motivos)
+                    {
+                        <label class="marca marca--chip"><input type="radio" name="lg-motivo" checked="@(_motivo == m)" @onchange="() => { _motivo = m; _r = null; }" />@LigacaoRecebida.Rotulo(m)</label>
+                    }
+                </div>
+                @if (_r?.Erro("Motivo") is { } em) {<p class="erro-msg"><Icone Nome="erro" /><span>@em</span></p>}
+            </fieldset>
+            <CampoTexto Rotulo="Anotação" Id="lg-observacao" Valor="@_observacao" ValorChanged="v => _observacao = v" Maximo="200" Opcional="@(_motivo != MotivoDaLigacao.Outro)"
+                        Erro="@_r?.Erro("Observacao")" Dica="O que a pessoa queria, em poucas palavras. Nunca dado clínico." />
+            @if (_r is { Ok: false, Erros.Count: 0 } r) {<Aviso Tipo="erro" data-recusa>@r.Mensagem</Aviso>}
+        </ChildContent>
+        <Rodape>
+            <Botao OnClick="Fechar" data-acao="fechar-ligacao">Fechar sem registrar</Botao>
+            <Botao Tipo="principal" OnClick="() => RegistrarAsync(null)" RotuloAoGravar="Registrando…" data-acao="registrar-ligacao">Registrar a ligação</Botao>
+        </Rodape>
+    </Flutuante>
+}
+
+@code {
+    private bool _aberto, _carregando, _falhou;
+    private Guid? _pacienteId;
+    private string? _nome, _observacao;
+    private PacienteAoTelefone? _paciente;
+    private MotivoDaLigacao? _motivo;
+    private ResultadoDaAcao? _r;
+
+    protected override void OnInitialized() => Porta.AoAbrir += Abrir;
+
+    private void Abrir(Guid? pacienteId) => _ = InvokeAsync(async () =>
+    {
+        Limpar();
+        _aberto = true;
+        StateHasChanged();
+        if (pacienteId is { } id)
+        {
+            await EscolherAsync(id);
+            StateHasChanged();
+        }
+    });
+
+    private void Limpar()
+    {
+        _pacienteId = null;
+        _nome = null;
+        _paciente = null;
+        _motivo = null;
+        _observacao = null;
+        _r = null;
+        _falhou = false;
+    }
+
+    private void Fechar()
+    {
+        _aberto = false;
+        Limpar();
+    }
+
+    private async Task EscolherAsync(Guid pacienteId)
+    {
+        _carregando = true;
+        _falhou = false;
+        try
+        {
+            _paciente = await Servico.PacienteAoTelefoneAsync(pacienteId);
+            _pacienteId = _paciente?.PacienteId;
+            _falhou = _paciente is null;
+        }
+#pragma warning disable CA1031 // a leitura que falha diz isso no painel; nada foi gravado
+        catch (Exception ex)
+        {
+            Log.LogWarning(ex, "Ligação: paciente não lido");
+            _falhou = true;
+        }
+#pragma warning restore CA1031
+        finally { _carregando = false; }
+    }
+
+    private RenderFragment Panorama(PacienteAoTelefone p) => __builder =>
+    {
+        <div class="ao-telefone" data-paciente-ao-telefone="@p.PacienteId">
+            <dl class="dados">
+                <dt>Telefone</dt><dd class="num">@(p.Telefone ?? "Não cadastrado")@if (p.OutroTelefone is { } o) {<span class="suave"> · outro: @o</span>}</dd>
+                @if (p.Responsavel is { } resp) {<dt>Responsável</dt><dd>@resp</dd>}
+                <dt>Faltas</dt><dd>@(p.Faltas == 0 ? "Nenhuma" : p.Faltas.ToString(Formato.PtBr))</dd>
+                @if (p.UltimaLigacao is { } u) {<dt>Última ligação</dt><dd>@Formato.DataHora(u.Em) · @LigacaoRecebida.Rotulo(u.Motivo)</dd>}
+            </dl>
+            @foreach (var pendencia in p.Pendencias) {<Aviso Tipo="atencao" data-pendencia>@pendencia</Aviso>}
+            @if (p.ACompletar.Count > 0) {<p class="t-12" data-a-completar><strong>Falta na ficha:</strong> @string.Join(", ", p.ACompletar).</p>}
+
+            <div class="linha linha--quebra g-8" data-acoes-da-ligacao>
+                @if (Usuario.Pode(P.Agendar)) {<Botao Tipo="secundario" Compacto="true" Icone="calendario" OnClick="@(() => RegistrarAsync(MotivoDaLigacao.Agendar, $"recepcao/agenda?acao=agendar&paciente={p.PacienteId}"))" data-acao="agendar">Agendar</Botao>}
+                @if (PortaDosRecados(p.PacienteId) is { } recados) {<Botao Tipo="secundario" Compacto="true" OnClick="@(() => RegistrarAsync(MotivoDaLigacao.Recado, recados))" data-acao="recado">Anotar recado</Botao>}
+                <Botao Tipo="texto" Compacto="true" Href="@($"recepcao/pacientes?paciente={p.PacienteId}")" data-acao="ficha">Abrir a ficha</Botao>
+                <Botao Tipo="texto" Compacto="true" OnClick="() => { _paciente = null; _pacienteId = null; _nome = null; }" data-acao="trocar">Outro paciente</Botao>
+            </div>
+            <h3 class="t-14">Próximos horários</h3>
+            @if (p.Proximos.Count == 0)
+            {
+                <p class="t-12 suave" data-sem-horarios>Nenhum horário marcado daqui para a frente.</p>
+            }
+            else
+            {
+                <ul class="ao-telefone__horarios" data-proximos>
+                    @foreach (var a in p.Proximos.Take(5))
+                    {
+                        <li class="ao-telefone__horario" data-horario="@a.AgendamentoId">
+                            <span class="pilha">
+                                <span class="forte">@RotulosDaRecepcao.DiaDaSemana(a.Data) às @RotulosDaRecepcao.Hora(a.Inicio)</span>
+                                <span class="t-12 suave">@a.Profissional · @(a.Convenio ?? "Particular")</span>
+                            </span>
+                            <Selo Texto="@RotulosDaRecepcao.De(a.Situacao)" Tipo="@RotulosDaRecepcao.Tom(a.Situacao)" />
+                            @if (Usuario.Pode(P.Agendar))
+                            {
+                                <span class="ao-telefone__acoes">
+                                    @if (a.Situacao == SituacaoDoAgendamento.Agendado) {<Botao Tipo="texto" Compacto="true" OnClick="() => ConfirmarAsync(a)" data-acao="confirmar">Confirmar</Botao>}
+                                    <Botao Tipo="texto" Compacto="true" OnClick="@(() => RegistrarAsync(MotivoDaLigacao.Remarcar, $"recepcao/agenda?acao=remarcar&ag={a.AgendamentoId}&dia={a.Data:yyyy-MM-dd}", a.AgendamentoId))" data-acao="remarcar">Remarcar</Botao>
+                                    <Botao Tipo="texto" Compacto="true" OnClick="@(() => RegistrarAsync(MotivoDaLigacao.Cancelar, $"recepcao/agenda?acao=cancelar&ag={a.AgendamentoId}&dia={a.Data:yyyy-MM-dd}", a.AgendamentoId))" data-acao="cancelar">Cancelar…</Botao>
+                                </span>
+                            }
+                        </li>
+                    }
+                </ul>
+                @if (p.Proximos.Count > 5) {<p class="t-12 suave" data-mais-horarios>E mais @(p.Proximos.Count - 5) na ficha do paciente.</p>}
+            }
+        </div>
+    };
+
+    /// <summary>
+    /// A porta dos recados (frente de recados): só aparece quando a tela existe e a pessoa pode abrir; o endereço recebe o paciente.
+    /// Sem ela, o recado fica como anotação da ligação (motivo "Recado").
+    /// </summary>
+    private string? PortaDosRecados(Guid pacienteId)
+    {
+        var href = $"recepcao/recados?acao=novo&paciente={pacienteId}";
+        return CDML.Web.Moldura.PermissaoDasTelas.PodeAbrir(Usuario, href) ? href : null;
+    }
+
+    private async Task ConfirmarAsync(AgendamentoNaTela a)
+    {
+        var r = await Agenda.ConfirmarAsync(a.AgendamentoId);
+        if (!r.Ok)
+        {
+            Notificacoes.Erro(r.Mensagem);
+            return;
+        }
+
+        await RegistrarAsync(MotivoDaLigacao.Confirmar, null, a.AgendamentoId, $"Presença de {a.Paciente} confirmada.");
+    }
+
+    /// <summary>
+    /// Registra a ligação. Com <paramref name="motivoDoCaminho"/>, o caminho escolhido dá o motivo e, com <paramref name="href"/>,
+    /// a tela segue para onde o ato se faz (a agenda já com o formulário aberto).
+    /// </summary>
+    private async Task RegistrarAsync(MotivoDaLigacao? motivoDoCaminho, string? href = null, Guid? agendamentoId = null, string? feito = null)
+    {
+        var motivo = motivoDoCaminho ?? _motivo;
+        if (motivo is null)
+        {
+            _r = ResultadoDaAcao.Recusado("Nada foi gravado. Escolha o motivo da ligação.", new Dictionary<string, string> { ["Motivo"] = "Escolha por que a pessoa ligou." });
+            return;
+        }
+
+        _r = await Servico.RegistrarLigacaoAsync(new DadosDaLigacao(_paciente?.PacienteId, motivo.Value, agendamentoId, _observacao));
+        if (!_r.Ok) return;
+        Notificacoes.Sucesso(feito is null ? _r.Mensagem : $"{feito} {_r.Mensagem}");
+        Porta.Gravou();
+        Fechar();
+        if (href is not null) Nav.NavigateTo(href);
+    }
+
+    public void Dispose() => Porta.AoAbrir -= Abrir;
+}

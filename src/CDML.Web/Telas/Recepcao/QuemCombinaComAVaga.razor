@@ -1,0 +1,77 @@
+@using CDML.Aplicacao.Recepcao
+@using CDML.Dominio.Recepcao
+@using P = CDML.Aplicacao.Recepcao.PermissoesDaRecepcao
+@inject IMarcacaoNaTela Marcacao
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
+@inject Notificacoes Notificacoes
+@* A vaga que abriu e quem da lista de espera combina com ela, na ordem de oferecer: "Aceitou: agendar" marca e tira da lista;
+   "Recusou" fica, com o registro; "Avisar por mensagem" só quando o envio está ligado. As regras (quem combina, a ordem, a
+   marcação) são do motor (RegrasDaListaDeEspera); aqui só se desenha e se chama. A agenda usa a mesma lista no pop-out. *@
+
+@if (Quem.Pessoas.Count == 0)
+{
+    <p class="t-12 suave" data-ninguem-combina>Ninguém da lista de espera combina com esta vaga agora. Ela fica livre na agenda.</p>
+}
+else
+{
+    <ol class="quem-combina" data-quem-combina>
+        @foreach (var p in Quem.Pessoas)
+        {
+            <li class="quem-combina__item" data-espera-id="@p.EsperaId">
+                <span class="quem-combina__quem">
+                    <strong>@p.Paciente</strong>
+                    <span class="t-12 suave">@(p.Tipo ?? "Qualquer tipo") · @(p.Convenio ?? "Particular") · espera há @Formato.Quantos(p.DiasNaEspera, "dia", "dias")@(p.Recusas > 0 ? $" · recusou {p.Recusas}" : string.Empty)</span>
+                    @if (p.Telefone is { } tel) {<span class="t-12 num">@tel</span>}
+                </span>
+                @if (p.Prioridade != PrioridadeDaEspera.Normal) {<Selo Texto="@RegrasDaListaDeEspera.Rotulo(p.Prioridade)" Tipo="@(p.Prioridade == PrioridadeDaEspera.Urgente ? "erro" : "atencao")" />}
+                @if (Usuario.Pode(P.ListaDeEspera))
+                {
+                    <span class="quem-combina__acoes">
+                        @if (Usuario.Pode(P.Agendar)) {<Botao Tipo="secundario" Compacto="true" OnClick="() => AgendarAsync(p)" RotuloAoGravar="Marcando…" data-acao="aceitou">Aceitou: agendar</Botao>}
+                        <Botao Tipo="texto" Compacto="true" OnClick="() => RecusouAsync(p)" data-acao="recusou">Recusou</Botao>
+                        @if (Quem.AvisoLigado) {<Botao Tipo="texto" Compacto="true" OnClick="() => AvisarAsync(p)" data-acao="avisar">Avisar por mensagem</Botao>}
+                    </span>
+                }
+            </li>
+        }
+    </ol>
+}
+
+@code {
+    [Parameter, EditorRequired] public QuemCombina Quem { get; set; } = default!;
+
+    /// <summary>Depois de marcar (aceitou) ou registrar a recusa: quem usa relê a vaga e a lista.</summary>
+    [Parameter] public EventCallback<bool> AoMudar { get; set; }
+
+    private async Task AgendarAsync(EsperaNaTela p)
+    {
+        var r = await Marcacao.AgendarDaEsperaAsync(p.EsperaId, Quem.Vaga);
+        if (!r.Ok)
+        {
+            Notificacoes.Erro(r.Erros.Values.FirstOrDefault() ?? r.Mensagem);
+            return;
+        }
+
+        Notificacoes.Sucesso($"{p.Paciente}: {r.Mensagem}");
+        await AoMudar.InvokeAsync(true);
+    }
+
+    private async Task RecusouAsync(EsperaNaTela p)
+    {
+        var r = await Marcacao.RegistrarRecusaAsync(p.EsperaId, Quem.Vaga, null);
+        if (!r.Ok)
+        {
+            Notificacoes.Erro(r.Mensagem);
+            return;
+        }
+
+        Notificacoes.Sucesso($"{p.Paciente}: {r.Mensagem}");
+        await AoMudar.InvokeAsync(false);
+    }
+
+    private async Task AvisarAsync(EsperaNaTela p)
+    {
+        var r = await Marcacao.AvisarVagaAsync(p.EsperaId, Quem.Vaga);
+        if (r.Ok) Notificacoes.Sucesso($"{p.Paciente}: {r.Mensagem}"); else Notificacoes.Erro(r.Mensagem);
+    }
+}
