@@ -139,9 +139,9 @@ Tabelas novas, todas no esquema `cdml`, só acrescentando: `Pacientes` (PK = FK 
 
 ## Perguntas para o dono (não implementado nesta entrega)
 
-1. **Quem recebe o pagamento do particular no balcão?** A recepção não vê dinheiro. Opções: o caixa (perfil Financeiro) no
-   balcão; um perfil "Caixa da recepção" que só registra o recebimento (sem ver saldos nem relatórios); ou o paciente paga
-   depois, por PIX enviado pela régua. Até a decisão, o recebimento continua no Caixa do dia, com quem tem a permissão.
+1. ~~**Quem recebe o pagamento do particular no balcão?**~~ **Decidido pelo dono (15/11/2026):** a própria recepção recebe,
+   vendo só o valor da cobrança dela e os recebimentos que ela fez hoje. Como foi feito (tabela do particular, fechamento cego,
+   estorno pedido pela recepção e feito pelo financeiro): [`pagamento-no-balcao.md`](pagamento-no-balcao.md).
 2. **Confirmação por WhatsApp/SMS:** tem custo por mensagem (provedor pago) e pede o consentimento que já existe no
    cadastro. Hoje "confirmar" é um estado marcado pela recepção depois de ligar ou mandar mensagem por fora.
 3. **Agendamento on-line pelo próprio paciente:** pede uma página pública, identidade do paciente e decisão de LGPD sobre

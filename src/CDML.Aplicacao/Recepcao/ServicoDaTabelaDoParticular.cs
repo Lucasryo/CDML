@@ -1,0 +1,112 @@
+using CDML.Aplicacao.Financeiro;
+using CDML.Aplicacao.Financeiro.Dados;
+using CDML.Aplicacao.Financeiro.Servicos;
+using CDML.Aplicacao.Portas;
+using CDML.Dominio.Cadastros;
+using CDML.Dominio.Faturamento;
+using CDML.Dominio.Financeiro;
+using CDML.Dominio.Recepcao;
+
+namespace CDML.Aplicacao.Recepcao;
+
+/// <summary>
+/// A tabela de preços do particular, com vigência (como a do convênio), e as contas do balcão: cadastro de quem tem a permissão
+/// financeira (<see cref="PermissoesDoParticular.ConfigurarTabelaDoParticular"/>). Preço novo fecha o vigente da mesma chave no
+/// dia anterior; nada se apaga. O preço que vale para um atendimento sai de <see cref="TabelaDoParticular.PrecoPara"/>.
+/// </summary>
+public sealed class ServicoDaTabelaDoParticular(IDadosDoFinanceiro dados, IUsuarioAtual usuario, IRelogio relogio)
+    : ServicoDoFinanceiro(dados, usuario, relogio), IServicoDaTabelaDoParticular
+{
+    private const string Permissao = PermissoesDoParticular.ConfigurarTabelaDoParticular;
+
+    public async Task<TabelaDoParticularNaTela> LerAsync(CancellationToken ct = default)
+    {
+        ExigirLeitura(Permissao);
+        var profissionais = await Dados.ListarAsync(Dados.Ler<ProfissionalDaClinica>().OrderBy(p => p.Nome).Select(p => new { p.Id, p.Nome, p.Ativo }), ct).ConfigureAwait(false);
+        var nomes = profissionais.ToDictionary(p => p.Id, p => p.Nome);
+        var precos = await Dados.ListarAsync(Dados.Ler<PrecoDoParticular>(), ct).ConfigureAwait(false);
+        var contas = await Dados.ListarAsync(Dados.Ler<ContaFinanceira>().Where(c => c.Ativa).OrderBy(c => c.Nome).Select(c => new { c.Id, c.Nome, c.Tipo }), ct).ConfigureAwait(false);
+        var categorias = await Dados.ListarAsync(Dados.Ler<Categoria>().Where(c => c.Ativa && c.AceitaLancamento && c.Natureza == NaturezaDaCategoria.Receita)
+            .OrderBy(c => c.Codigo).Select(c => new OpcaoDeLista(c.Id, c.Codigo + " " + c.Nome, null)), ct).ConfigureAwait(false);
+        var config = await Dados.PrimeiroAsync(Dados.Ler<ConfiguracaoDoBalcao>().Where(c => c.Id == ConfiguracaoDoBalcao.IdUnico), ct).ConfigureAwait(false);
+        var pix = (await ConfiguracaoAsync(ct).ConfigureAwait(false)).PixConfigurado;
+
+        var linhas = precos
+            .OrderBy(p => p.Tipo).ThenBy(p => p.ProfissionalId is null ? string.Empty : nomes.GetValueOrDefault(p.ProfissionalId.Value)).ThenBy(p => p.CodigoDoProcedimento)
+            .ThenByDescending(p => p.VigenteDe)
+            .Select(p => new PrecoNaTabela(p.Id, p.Tipo, p.CodigoDoProcedimento, p.ProfissionalId, p.ProfissionalId is { } id ? nomes.GetValueOrDefault(id) : null,
+                p.Descricao, p.Valor, p.VigenteDe, p.VigenteAte, p.VigenteEm(Hoje), p.CriadoPorNome))
+            .ToList();
+        return new TabelaDoParticularNaTela(linhas,
+            profissionais.Where(p => p.Ativo).Select(p => new OpcaoDeLista(p.Id, p.Nome)).ToList(),
+            new ContasDoBalcao(config?.ContaDoPixId, config?.ContaDosCartoesId, config?.CategoriaDaReceitaId,
+                contas.Where(c => c.Tipo == TipoDeContaFinanceira.Banco).Select(c => new OpcaoDeLista(c.Id, c.Nome)).ToList(),
+                categorias,
+                contas.Where(c => c.Tipo == TipoDeContaFinanceira.CaixaFisico).Select(c => new OpcaoDeLista(c.Id, c.Nome)).ToList(),
+                pix, config?.AlteradaPorNome, config?.AlteradaEm));
+    }
+
+    public Task<Resultado<Guid>> IncluirPrecoAsync(NovoPrecoDoParticular preco, CancellationToken ct = default) =>
+        ExecutarAsync(Permissao, async () =>
+        {
+            ArgumentNullException.ThrowIfNull(preco);
+            if (preco.ProfissionalId is { } prof && prof != Guid.Empty
+                && !await Dados.ExisteAsync(Dados.Ler<ProfissionalDaClinica>().Where(p => p.Id == prof), ct).ConfigureAwait(false))
+            {
+                throw new RegraVioladaException("Profissional não encontrado: escolha de novo.", "profissional");
+            }
+
+            var novo = PrecoDoParticular.Criar(preco.Tipo, preco.CodigoDoProcedimento, preco.ProfissionalId, preco.Descricao, preco.Valor, preco.VigenteDe, Autor, Agora);
+            var (tipo, codigo, profissional) = (novo.Tipo, novo.CodigoDoProcedimento, novo.ProfissionalId);
+            var abertos = await Dados.ListarAsync(Dados.Consultar<PrecoDoParticular>().Where(p => p.Tipo == tipo && p.CodigoDoProcedimento == codigo
+                && p.ProfissionalId == profissional && (p.VigenteAte == null || p.VigenteAte >= novo.VigenteDe)), ct).ConfigureAwait(false);
+            foreach (var aberto in abertos)
+            {
+                aberto.EncerrarAntesDe(novo.VigenteDe, Autor, Agora);
+            }
+
+            Dados.Adicionar(novo);
+            Auditar("particular.preco-incluido", nameof(PrecoDoParticular), novo.Id,
+                $"Preço do particular: {novo.Descricao}, {Moeda(novo.Valor)} a partir de {novo.VigenteDe:dd/MM/yyyy}"
+                + (abertos.Count > 0 ? $" (o anterior, de {Moeda(abertos[0].Valor)}, vale até {novo.VigenteDe.AddDays(-1):dd/MM/yyyy})" : string.Empty));
+            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+            return novo.Id;
+        }, ct);
+
+    public Task<Resultado> EncerrarPrecoAsync(Guid precoId, DateOnly ultimoDia, CancellationToken ct = default) =>
+        ExecutarAsync(Permissao, async () =>
+        {
+            var p = await ObterAsync(Dados.Consultar<PrecoDoParticular>().Where(x => x.Id == precoId), "Preço não encontrado: recarregue a tabela.", null, ct).ConfigureAwait(false);
+            p.Encerrar(ultimoDia, Autor, Agora);
+            Auditar("particular.preco-encerrado", nameof(PrecoDoParticular), p.Id, $"Preço do particular {p.Descricao} ({Moeda(p.Valor)}) vale até {ultimoDia:dd/MM/yyyy}");
+            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+        }, ct);
+
+    public Task<Resultado> DefinirContasAsync(Guid? contaDoPix, Guid? contaDosCartoes, Guid? categoriaDaReceita, CancellationToken ct = default) =>
+        ExecutarAsync(Permissao, async () =>
+        {
+            foreach (var (id, campo, nome) in new[] { (contaDoPix, "contaDoPix", "do PIX"), (contaDosCartoes, "contaDosCartoes", "dos cartões") })
+            {
+                if (id is { } c && !await Dados.ExisteAsync(Dados.Ler<ContaFinanceira>().Where(x => x.Id == c && x.Ativa && x.Tipo == TipoDeContaFinanceira.Banco), ct).ConfigureAwait(false))
+                {
+                    throw new RegraVioladaException($"A conta {nome} precisa ser uma conta de banco ativa.", campo);
+                }
+            }
+
+            if (categoriaDaReceita is { } cat && !await Dados.ExisteAsync(Dados.Ler<Categoria>().Where(x => x.Id == cat && x.Ativa && x.AceitaLancamento && x.Natureza == NaturezaDaCategoria.Receita), ct).ConfigureAwait(false))
+            {
+                throw new RegraVioladaException("Escolha uma categoria de receita que aceite lançamento.", "categoria");
+            }
+
+            var config = await Dados.PrimeiroAsync(Dados.Consultar<ConfiguracaoDoBalcao>().Where(c => c.Id == ConfiguracaoDoBalcao.IdUnico), ct).ConfigureAwait(false);
+            if (config is null)
+            {
+                config = ConfiguracaoDoBalcao.Padrao();
+                Dados.Adicionar(config);
+            }
+
+            config.Definir(contaDoPix, contaDosCartoes, categoriaDaReceita, Autor, Agora);
+            Auditar("particular.contas-do-balcao", nameof(ConfiguracaoDoBalcao), config.Id, "Contas do balcão (PIX, cartões) e categoria da receita do particular definidas");
+            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+        }, ct);
+}

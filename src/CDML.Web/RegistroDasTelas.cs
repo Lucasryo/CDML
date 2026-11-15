@@ -45,6 +45,8 @@ public static class RegistroDasTelas
         Ligar<IRepasses, Ligacoes.RepassesSobreOMotor>(servicos);
         Ligar<IPacientesNaTela, Ligacoes.PacientesSobreOMotor>(servicos);
         Ligar<IAgendaNaTela, Ligacoes.AgendaSobreOMotor>(servicos);
+        Ligar<IBalcaoNaTela, Ligacoes.BalcaoSobreOMotor>(servicos);
+        Ligar<ITabelaDoParticularNaTela, Ligacoes.TabelaDoParticularSobreOMotor>(servicos);
         // A central de avisos fala com os contratos acima (já um escopo por chamada): vale igual no real e na prévia.
         servicos.TryAddScoped<IAvisosDaCentral, Ligacoes.AvisosSobreAsLeituras>();
         return servicos;
@@ -105,6 +107,8 @@ public static class RegistroDasTelas
         servicos.AddSingleton<RecepcaoDaPrevia>();
         servicos.AddScoped<IPacientesNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Pacientes(sp));
         servicos.AddScoped<IAgendaNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Agenda(sp));
+        servicos.AddScoped<IBalcaoNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Balcao(sp));
+        servicos.AddScoped<ITabelaDoParticularNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().TabelaDoParticular(sp));
         return servicos;
     }
 }

@@ -1,0 +1,127 @@
+@page "/recepcao/comprovante/{Id:guid}"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(P.ReceberNoBalcao + "|" + F.Ver)]
+@using P = CDML.Aplicacao.Recepcao.PermissoesDaRecepcao
+@using F = CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro
+@using CDML.Aplicacao.Recepcao
+@using CDML.Dominio.Recepcao
+@inject IBalcaoNaTela Servico
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject ILogger<TelaDoComprovante> Log
+@inject IJSRuntime JS
+@* O comprovante de pagamento do balcão, como o da proposta aprovada: quem pagou (CPF mascarado), o que foi atendido, o
+   desconto com o motivo, o total por extenso e as formas (com o troco, as parcelas e a autorização). Imprime pela janela do
+   navegador (e "salvar como PDF" serve para mandar depois). A recepção abre só o que ela recebeu hoje; o financeiro, qualquer
+   um. Dados da clínica da configuração, nunca do código. Nenhum dado clínico. *@
+
+<PageTitle>Comprovante de pagamento · CDML</PageTitle>
+<CabecalhoDaPagina Titulo="Comprovante de pagamento" Serve="O recibo do que o paciente pagou no balcão, com as formas e o desconto. Imprima ou salve em PDF."
+                   Voltar="@VoltarPara" RotuloDoVoltar="Voltar" />
+
+@if (_carregando)
+{
+    <p class="so-leitor" role="status">Carregando o comprovante…</p>
+    <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+}
+else if (_falhou)
+{
+    <FalhaAoCarregar Titulo="Falha ao carregar o comprovante" Texto="O comprovante não foi lido. O recebimento continua gravado." OnTentarDeNovo="CarregarAsync" Quando="_falhouEm" />
+}
+else if (_c is not { } c)
+{
+    <EstadoVazio Titulo="Comprovante não encontrado" Texto="A recepção reabre só os comprovantes que ela mesma emitiu hoje. Para outro dia, peça ao financeiro.">
+        <Acoes><Botao Href="recepcao/caixa">Voltar ao caixa do balcão</Botao></Acoes>
+    </EstadoVazio>
+}
+else
+{
+    <div class="declaracao-acoes">
+        <Botao Tipo="principal" Icone="arquivo" OnClick="ImprimirAsync" data-acao="imprimir">Imprimir</Botao>
+        <Botao Href="@VoltarPara">Voltar</Botao>
+    </div>
+    @if (c.Estornado) {<Aviso Tipo="erro" data-estornado>Este recebimento foi estornado: o comprovante não vale mais.</Aviso>}
+    <article class="declaracao comprovante" aria-label="Comprovante de pagamento" data-comprovante="@c.NumeroFormatado">
+        <header class="declaracao__cab">
+            <div class="pilha g-4"><span class="forte">@c.Clinica</span>
+                <span class="t-12 suave">@(string.Join(" · ", new[] { c.Endereco, c.Telefone, c.Cnpj is null ? null : $"CNPJ {c.Cnpj}" }.Where(x => x is not null)) is { Length: > 0 } dados ? dados : "Endereço, telefone e CNPJ vêm da configuração da clínica.")</span></div>
+            <span class="t-12 suave num">Recibo @c.NumeroFormatado</span>
+        </header>
+        <h2 class="comprovante__titulo">Comprovante de pagamento</h2>
+        <dl class="dados">
+            <dt>Recebemos de</dt><dd data-pagador>@c.Paciente</dd>
+            @if (c.CpfMascarado is { } cpf) {<dt>CPF</dt><dd class="num">@cpf</dd>}
+            <dt>Data</dt><dd class="num">@Formato.Data(c.Data)</dd>
+        </dl>
+        <div class="comprovante__valor">
+            <span class="t-12 suave">Valor recebido</span>
+            <Valor Quantia="c.Total" Tamanho="grande" />
+            <span class="t-12 suave" data-extenso>@c.TotalPorExtenso</span>
+        </div>
+        <table class="tabela comprovante__itens">
+            <caption class="so-leitor">O que foi pago</caption>
+            <tbody>
+                <tr><th scope="row">@c.Referente</th><td class="num"><Valor Quantia="c.Valor" /></td></tr>
+                @if (c.Desconto > 0)
+                {
+                    <tr data-desconto><th scope="row">Desconto@(c.MotivoDoDesconto is { } m ? $" ({m})" : null)</th><td class="num"><Valor Quantia="-c.Desconto" /></td></tr>
+                }
+                <tr class="comprovante__total"><th scope="row">Total</th><td class="num"><Valor Quantia="c.Total" Tamanho="medio" /></td></tr>
+                @foreach (var f in c.Formas)
+                {
+                    <tr data-forma="@f.Forma"><th scope="row">@Forma(f)</th><td class="num"><Valor Quantia="f.Valor" /></td></tr>
+                }
+            </tbody>
+        </table>
+        <div class="declaracao__assina">
+            <span class="forte">@c.RecebidoPor</span>
+            <span class="t-12 suave">Caixa · @c.Clinica</span>
+        </div>
+        <footer class="declaracao__rodape">
+            Recebido em @Formato.DataHora(c.RecebidoEm). Código de conferência <strong class="num">@c.Codigo</strong>. Este documento não informa o motivo do atendimento.
+        </footer>
+    </article>
+}
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+
+    private ComprovanteDoBalcao? _c;
+    private bool _carregando = true, _falhou;
+    private DateTimeOffset? _falhouEm;
+
+    private string VoltarPara => Usuario.Pode(P.ReceberNoBalcao) ? "recepcao/caixa" : "caixa";
+
+    protected override Task OnInitializedAsync() => CarregarAsync();
+
+    private async Task CarregarAsync()
+    {
+        _carregando = true;
+        _falhou = false;
+        try { _c = await Servico.ComprovanteAsync(Id); }
+#pragma warning disable CA1031 // "não consegui ler" é diferente de "não existe": a tela mostra a falha com "tentar de novo"
+        catch (Exception ex)
+        {
+            Log.LogError(ex, "Comprovante do balcão: leitura falhou");
+            _falhou = true;
+            _falhouEm = Relogio.Agora;
+        }
+#pragma warning restore CA1031
+        finally { _carregando = false; }
+    }
+
+    private static string Forma(ParteNoComprovante f) => f.Forma switch
+    {
+        FormaNoBalcao.Dinheiro => "Dinheiro" + (f.Troco is > 0 ? $" (entregue {Formato.Dinheiro(f.Entregue!.Value)}, troco {Formato.Dinheiro(f.Troco.Value)})" : string.Empty),
+        FormaNoBalcao.Pix => "PIX",
+        FormaNoBalcao.CartaoDeDebito => "Cartão de débito" + (f.Autorizacao is { } a ? $" (autorização {a})" : string.Empty),
+        _ => $"Cartão de crédito em {(f.Parcelas is > 1 ? $"{f.Parcelas}x" : "1x")}" + (f.Autorizacao is { } a2 ? $" (autorização {a2})" : string.Empty),
+    };
+
+    private async Task ImprimirAsync()
+    {
+        try { await JS.InvokeVoidAsync("print"); }
+        catch (JSException) { }
+        catch (JSDisconnectedException) { }
+        catch (InvalidOperationException) { }
+    }
+}

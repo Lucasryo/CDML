@@ -23,6 +23,7 @@ public class PermissoesNoCatalogoTests
         [typeof(PermissoesDaCobranca)],
         [typeof(PermissoesDoAcesso)],
         [typeof(PermissoesDaRecepcao)],
+        [typeof(PermissoesDoParticular)],
     ];
 
     [Theory]
@@ -53,9 +54,13 @@ public class PermissoesNoCatalogoTests
         var porCodigo = typeof(PermissoesDaRecepcao).GetFields(BindingFlags.Public | BindingFlags.Static)
             .ToDictionary(f => (string)f.GetRawConstantValue()!, f => f.GetCustomAttribute<PermissaoAttribute>()!.PerfisDePartida);
         porCodigo.Where(p => p.Value.HasFlag(PerfilDePartida.Recepcao)).Select(p => p.Key).Should().BeEquivalentTo(
-            [PermissoesDaRecepcao.Ver, PermissoesDaRecepcao.CadastrarPaciente, PermissoesDaRecepcao.Agendar, PermissoesDaRecepcao.RegistrarChegada, PermissoesDaRecepcao.ConfigurarAgenda]);
+            [PermissoesDaRecepcao.Ver, PermissoesDaRecepcao.CadastrarPaciente, PermissoesDaRecepcao.Agendar, PermissoesDaRecepcao.RegistrarChegada, PermissoesDaRecepcao.ConfigurarAgenda,
+             PermissoesDaRecepcao.ReceberNoBalcao, PermissoesDaRecepcao.AbrirFecharCaixaDoBalcao],
+            "a exceção do balcão (decisão do dono, 15/11/2026): receber e abrir/fechar o próprio caixa; desconto e valor fora da tabela, não");
         porCodigo.Where(p => p.Value.HasFlag(PerfilDePartida.Profissional)).Select(p => p.Key).Should().Equal(PermissoesDaRecepcao.VerPropriaAgenda);
         porCodigo.Values.Should().OnlyContain(p => p.HasFlag(PerfilDePartida.Gerente));
+        porCodigo.Where(p => p.Value == PerfilDePartida.Gerente).Select(p => p.Key).Should().BeEquivalentTo([PermissoesDaRecepcao.DarDesconto, PermissoesDaRecepcao.CobrarForaDaTabela],
+            "desconto e valor fora da tabela nascem só com o Gerente");
         porCodigo.Values.Should().NotContain(p => p.HasFlag(PerfilDePartida.Financeiro) || p.HasFlag(PerfilDePartida.Faturamento));
     }
 }

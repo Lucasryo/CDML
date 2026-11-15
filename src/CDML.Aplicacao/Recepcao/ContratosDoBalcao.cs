@@ -1,0 +1,198 @@
+using CDML.Aplicacao.Financeiro;
+using CDML.Dominio.Recepcao;
+
+namespace CDML.Aplicacao.Recepcao;
+
+// O pagamento no balcão (docs/decisoes/pagamento-no-balcao.md). O que a RECEPÇÃO lê aqui traz só o valor DESTA cobrança e os
+// recebimentos que ELA fez hoje: nenhum contrato da recepção tem saldo, esperado, diferença, total do dia ou outro dia. O que
+// tem esperado e diferença (a conferência do fechamento cego) só o financeiro lê.
+
+// ═════════════ A recepção no balcão ═════════════
+
+/// <summary>Uma forma de pagamento no balcão e se dá para usá-la agora (o motivo, quando não dá: "o financeiro não definiu a conta do PIX").</summary>
+public sealed record FormaDisponivel(FormaNoBalcao Forma, bool Disponivel, string? Motivo);
+
+/// <summary>
+/// O que a tela de receber precisa para abrir já preenchida (regra de UX 3). <paramref name="ValorDaTabela"/> é o preço que
+/// vale para este atendimento; nulo quando a tabela não tem (<paramref name="SemPreco"/> diz o que fazer). <paramref name="EmAberto"/>:
+/// o atendimento já tem conta a receber com saldo (o valor dela vale). <paramref name="Comprovante"/>: já foi recebido.
+/// <paramref name="Impedimento"/>: por que não dá para receber agora (caixa fechado, não é particular…).
+/// </summary>
+public sealed record CobrancaNoBalcao(
+    Guid AgendamentoId,
+    string Paciente,
+    string Referente,
+    string Profissional,
+    DateOnly Data,
+    decimal? ValorDaTabela,
+    string? SemPreco,
+    decimal? EmAberto,
+    Guid? Comprovante,
+    string? Impedimento,
+    bool PodeCobrarForaDaTabela,
+    bool PodeDarDesconto,
+    IReadOnlyList<FormaDisponivel> Formas,
+    bool PixComQrCode)
+{
+    /// <summary>O valor que a tela já traz preenchido: o saldo do que já existe ou o preço da tabela; nulo, em branco e marcado.</summary>
+    public decimal? ValorSugerido => EmAberto ?? ValorDaTabela;
+}
+
+/// <summary>
+/// O pagamento como a recepção informou. <paramref name="Valor"/> só muda (fora da tabela) com a permissão; <paramref name="Desconto"/>
+/// só com a permissão de desconto, e ambos pedem <paramref name="Motivo"/>. <paramref name="PixConferido"/>: a recepção viu o PIX pago.
+/// </summary>
+public sealed record PagamentoNoBalcao(
+    Guid AgendamentoId,
+    decimal? Valor,
+    decimal Desconto,
+    string? Motivo,
+    IReadOnlyList<ParteInformada> Formas,
+    bool PixConferido,
+    Guid ChaveDeIdempotencia);
+
+/// <summary>Uma forma no comprovante.</summary>
+public sealed record ParteNoComprovante(FormaNoBalcao Forma, decimal Valor, decimal? Entregue, decimal? Troco, int? Parcelas, string? Autorizacao);
+
+/// <summary>O comprovante de pagamento (o recibo do balcão), com as formas e o desconto. CPF mascarado; dados da clínica da configuração.</summary>
+public sealed record ComprovanteDoBalcao(
+    Guid RecebimentoId,
+    long Numero,
+    string NumeroFormatado,
+    string Codigo,
+    string Paciente,
+    string? CpfMascarado,
+    DateOnly Data,
+    DateTimeOffset RecebidoEm,
+    string Referente,
+    decimal Valor,
+    decimal Desconto,
+    string? MotivoDoDesconto,
+    decimal Total,
+    string TotalPorExtenso,
+    IReadOnlyList<ParteNoComprovante> Formas,
+    string RecebidoPor,
+    string Clinica,
+    string? Endereco,
+    string? Telefone,
+    string? Cnpj,
+    bool Estornado);
+
+/// <summary>O PIX do balcão (estático, copia e cola e QR): não fala com banco nenhum; a recepção confere o pagamento.</summary>
+public sealed record PixDoBalcao(decimal Valor, string CopiaECola, string QrCodeSvg);
+
+public enum EstadoDoCaixaDoBalcao
+{
+    /// <summary>A pessoa não abriu o caixa hoje.</summary>
+    NaoAberto = 0,
+    Aberto = 1,
+
+    /// <summary>Abriu e já fechou hoje (pode abrir outro turno).</summary>
+    FechadoHoje = 2
+}
+
+/// <summary>Uma gaveta (caixa em espécie) que a recepção pode abrir. <paramref name="AbertaPor"/>: quem está com ela aberta agora.</summary>
+public sealed record GavetaDoBalcao(Guid ContaId, string Nome, string? AbertaPor);
+
+public enum SituacaoDoRecebimento
+{
+    Recebido = 0,
+    EstornoPedido = 1,
+    Estornado = 2
+}
+
+/// <summary>Um recebimento que a pessoa logada fez hoje (para conferir e reimprimir). Só o dela; nunca soma.</summary>
+public sealed record RecebimentoDoTurno(Guid RecebimentoId, long Numero, string NumeroFormatado, DateTimeOffset RecebidoEm, string Paciente, string Referente,
+    decimal Total, string Formas, SituacaoDoRecebimento Situacao);
+
+/// <summary>
+/// O caixa do balcão como a recepção o vê: se o caixa DELA está aberto, desde quando, as gavetas que ela pode abrir e os
+/// recebimentos que ELA fez hoje. Sem saldo, sem esperado, sem total do dia, sem outros dias, sem o caixa dos outros.
+/// </summary>
+public sealed record TurnoNoBalcao(EstadoDoCaixaDoBalcao Estado, string? Gaveta, DateTimeOffset? AbertoEm, DateTimeOffset? FechadoEm,
+    IReadOnlyList<GavetaDoBalcao> Gavetas, IReadOnlyList<RecebimentoDoTurno> Recebimentos);
+
+// ═════════════ O financeiro confere ═════════════
+
+/// <summary>Uma forma no fechamento cego: o esperado (do sistema) e o contado (pela recepção, às cegas).</summary>
+public sealed record LinhaDoFechamentoCego(FormaNoBalcao Forma, decimal Esperado, decimal Contado)
+{
+    public decimal Diferenca => Contado - Esperado;
+}
+
+/// <summary>Um caixa do balcão fechado às cegas, para o financeiro conferir. A diferença em dinheiro já entrou como diferença de caixa.</summary>
+public sealed record FechamentoParaConferir(Guid SessaoId, string Operador, string Gaveta, DateOnly Data, DateTimeOffset AbertoEm, DateTimeOffset FechadoEm,
+    decimal ContadoNaAbertura, decimal DiferencaNaAbertura, IReadOnlyList<LinhaDoFechamentoCego> Linhas, int Recebimentos)
+{
+    public decimal Diferenca => Linhas.Sum(l => l.Diferenca);
+
+    public bool Bateu => Diferenca == 0 && Linhas.All(l => l.Diferenca == 0) && DiferencaNaAbertura == 0;
+}
+
+/// <summary>Um pedido de estorno da recepção, para o financeiro decidir.</summary>
+public sealed record PedidoDeEstornoNoBalcao(Guid RecebimentoId, string NumeroFormatado, string Paciente, string Referente, decimal Total, string Formas,
+    DateTimeOffset RecebidoEm, string RecebidoPor, DateTimeOffset PedidoEm, string Motivo, bool TemDinheiro);
+
+/// <summary>O que o financeiro tem a conferir do balcão: os fechamentos cegos ainda não conferidos e os pedidos de estorno.</summary>
+public sealed record ConferenciaDoBalcao(IReadOnlyList<FechamentoParaConferir> Fechamentos, IReadOnlyList<PedidoDeEstornoNoBalcao> Pedidos);
+
+/// <summary>
+/// O balcão: a recepção recebe o particular, abre e fecha às cegas o próprio caixa e vê só os próprios recebimentos de hoje;
+/// o financeiro confere os fechamentos e estorna (a pedido). Toda escrita grava inteira ou não grava, com a trilha.
+/// </summary>
+public interface IServicoDoBalcao
+{
+    Task<CobrancaNoBalcao?> CobrancaAsync(Guid agendamentoId, CancellationToken ct = default);
+
+    /// <summary>O PIX estático do valor (o QR para mostrar ao paciente). Falha, com a frase, se a chave PIX não está configurada.</summary>
+    Task<Resultado<PixDoBalcao>> PixAsync(Guid agendamentoId, decimal valor, CancellationToken ct = default);
+
+    /// <summary>Recebe: cria (ou usa) a conta a receber do atendimento e dá a baixa, forma a forma, no mesmo salvamento, com a trilha.</summary>
+    Task<Resultado<ComprovanteDoBalcao>> ReceberAsync(PagamentoNoBalcao pagamento, CancellationToken ct = default);
+
+    /// <summary>O comprovante: a recepção abre só os que ela recebeu hoje; quem vê o financeiro, qualquer um.</summary>
+    Task<ComprovanteDoBalcao?> ComprovanteAsync(Guid recebimentoId, CancellationToken ct = default);
+
+    Task<TurnoNoBalcao> TurnoAsync(CancellationToken ct = default);
+
+    /// <summary>Abre o caixa com o troco contado (a recepção não vê o esperado; a diferença vai à conferência).</summary>
+    Task<Resultado<Guid>> AbrirCaixaAsync(Guid? gavetaId, decimal contado, CancellationToken ct = default);
+
+    /// <summary>Fecha às cegas: a recepção informa o que contou em cada forma. Devolve só "fechado" (nunca o esperado).</summary>
+    Task<Resultado> FecharCaixaAsync(ContagemDoCaixa contado, CancellationToken ct = default);
+
+    Task<Resultado> PedirEstornoAsync(Guid recebimentoId, string? motivo, CancellationToken ct = default);
+
+    // O financeiro.
+    Task<ConferenciaDoBalcao> ConferenciaAsync(CancellationToken ct = default);
+
+    Task<Resultado> ConferirFechamentoAsync(Guid sessaoId, string? observacao, CancellationToken ct = default);
+
+    /// <summary>Estorna o recebimento inteiro (todas as formas), no mesmo salvamento, com o motivo. A conta a receber volta a ficar em aberto.</summary>
+    Task<Resultado> EstornarAsync(Guid recebimentoId, string? motivo, CancellationToken ct = default);
+}
+
+// ═════════════ A tabela do particular (financeiro) ═════════════
+
+public sealed record PrecoNaTabela(Guid PrecoId, TipoDeAgendamento Tipo, string? CodigoDoProcedimento, Guid? ProfissionalId, string? Profissional,
+    string Descricao, decimal Valor, DateOnly VigenteDe, DateOnly? VigenteAte, bool Vigente, string CriadoPor);
+
+public sealed record NovoPrecoDoParticular(TipoDeAgendamento Tipo, string? CodigoDoProcedimento, Guid? ProfissionalId, string Descricao, decimal Valor, DateOnly VigenteDe);
+
+/// <summary>As contas do balcão (onde entram o PIX e o cartão) e a categoria da receita; as opções vêm do cadastro do financeiro.</summary>
+public sealed record ContasDoBalcao(Guid? ContaDoPixId, Guid? ContaDosCartoesId, Guid? CategoriaDaReceitaId, IReadOnlyList<OpcaoDeLista> Contas,
+    IReadOnlyList<OpcaoDeLista> Categorias, IReadOnlyList<OpcaoDeLista> Gavetas, bool PixConfigurado, string? AlteradaPor, DateTimeOffset? AlteradaEm);
+
+public sealed record TabelaDoParticularNaTela(IReadOnlyList<PrecoNaTabela> Precos, IReadOnlyList<OpcaoDeLista> Profissionais, ContasDoBalcao Contas);
+
+public interface IServicoDaTabelaDoParticular
+{
+    Task<TabelaDoParticularNaTela> LerAsync(CancellationToken ct = default);
+
+    /// <summary>Preço novo; o vigente da mesma chave fecha no dia anterior. Começar antes do vigente é recusado.</summary>
+    Task<Resultado<Guid>> IncluirPrecoAsync(NovoPrecoDoParticular preco, CancellationToken ct = default);
+
+    Task<Resultado> EncerrarPrecoAsync(Guid precoId, DateOnly ultimoDia, CancellationToken ct = default);
+
+    Task<Resultado> DefinirContasAsync(Guid? contaDoPix, Guid? contaDosCartoes, Guid? categoriaDaReceita, CancellationToken ct = default);
+}

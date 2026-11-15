@@ -101,6 +101,9 @@
         break;
 }
 
+@* O balcão da recepção: os caixas fechados às cegas e os pedidos de estorno, para o financeiro conferir (só aparece se há). *@
+<BalcaoParaConferir />
+
 <Flutuante Aberto="_abrir" OnFechar="() => _abrir = false" Id="abrir" Tipo="modal modal--dialogo" Titulo="Abrir o caixa">
     <ChildContent>
         <p>Conte o dinheiro que está na gaveta agora.</p>

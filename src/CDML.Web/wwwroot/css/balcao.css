@@ -1,0 +1,63 @@
+/* ================= Balcão (Telas/Recepcao: receber, o caixa do balcão e o comprovante; Telas/Configuracao: a tabela do
+   particular; Telas/Financeiro: o balcão para conferir). Tudo de token (regra de 8); a cor só diz o estado. A recepção vê só o
+   valor DESTA cobrança: nenhum estilo aqui desenha saldo nem esperado para ela. ======================================= */
+
+/* O valor da tabela, preenchido: o número em destaque, alinhado à direita como dado. */
+.balcao-valor { margin: 0; }
+.balcao-valor dd { text-align: right; }
+
+/* Sem preço na tabela: o campo em branco e marcado (nunca um palpite). */
+.balcao-sem-valor { display: flex; align-items: center; min-height: var(--controle-40); padding: 0 var(--esp-16); border: var(--traco-1) dashed var(--cor-erro);
+  border-radius: var(--raio-campo); color: var(--cor-texto-suave); font: var(--tipo-meta); }
+
+/* Dividir: uma linha por forma (marcar e o valor). */
+.balcao-parte { display: grid; grid-template-columns: var(--larg-160) minmax(0, 1fr); align-items: center; gap: var(--esp-16); min-height: var(--controle-48); }
+.balcao-parte .campo { margin: 0; }
+
+/* O que cada forma pede a mais (troco, QR, parcelas, autorização), num fio fino. */
+.balcao-extra { display: flex; flex-direction: column; gap: var(--esp-16); padding: var(--esp-16); border: var(--traco-1) solid var(--cor-borda); border-radius: var(--raio-16); }
+.balcao-pix { display: flex; align-items: center; gap: var(--esp-24); }
+.balcao-troco { display: flex; flex-direction: column; justify-content: flex-end; gap: var(--esp-4); }
+
+/* O total no pé do pagamento: do lado da ação principal, empurrando os botões para a direita. */
+.balcao-total { display: flex; align-items: baseline; gap: var(--esp-8); margin-right: auto; flex-wrap: wrap; }
+.balcao-total__rotulo { font: var(--tipo-rotulo); color: var(--cor-texto-suave); }
+
+/* Recebido: o ✓ que entra (Trilha viva), o total e o troco. */
+.balcao-feito { display: flex; flex-direction: column; align-items: center; gap: var(--esp-8); padding: var(--esp-24) 0; text-align: center; }
+.balcao-feito__marca { display: inline-flex; align-items: center; justify-content: center; width: var(--controle-48); height: var(--controle-48); border-radius: var(--raio-pilula);
+  background: var(--cor-sucesso-fundo); color: var(--cor-sucesso-texto); animation: balcao-entra var(--mov-entrada) var(--curva-mola); }
+.balcao-feito__titulo { display: flex; align-items: baseline; gap: var(--esp-8); margin: 0; font: var(--tipo-frase); }
+@keyframes balcao-entra { from { transform: scale(var(--escala-pressiona)); opacity: 0; } to { transform: none; opacity: 1; } }
+[data-movimento="reduzido"] .balcao-feito__marca { animation: none; }
+@media (prefers-reduced-motion: reduce) { .balcao-feito__marca { animation: none; } }
+
+/* O comprovante (a mesma folha da declaração, com o valor em destaque e as formas em tabela). */
+.comprovante__titulo { margin: 0; font: var(--peso-forte) var(--texto-20)/var(--linha-20) var(--fonte-titulo); }
+.comprovante__valor { display: flex; flex-direction: column; gap: var(--esp-4); }
+.comprovante__valor .valor { font: var(--peso-numero) var(--texto-32)/var(--linha-32) var(--fonte-titulo); letter-spacing: var(--espacamento-numero); }
+.comprovante__itens tbody th, .balcao-conferencia tbody th { background: none; color: var(--cor-texto); font: var(--tipo-corpo); white-space: normal; }
+.comprovante__itens th { text-align: left; }
+.comprovante__itens td { text-align: right; }
+.comprovante__itens .comprovante__total th, .comprovante__itens .comprovante__total td { font-weight: var(--peso-forte); border-top: var(--traco-1) solid var(--cor-texto); }
+
+/* Cabeçalho de cartão: o texto à esquerda, o selo ou o valor à direita. */
+.balcao-cab { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--esp-16); }
+
+/* O valor em destaque no "recebido" (o número da cobrança, uma vez). */
+.balcao-feito__titulo .valor { font: var(--peso-numero) var(--texto-24)/var(--linha-24) var(--fonte-titulo); }
+
+/* O balcão para conferir, dentro do Caixa do dia. */
+.balcao-conferencia { margin-top: var(--esp-32); }
+.balcao-conferencia__titulo { margin: 0; font: var(--tipo-titulo-tela); }
+
+.tabela-particular__contas { padding: var(--esp-24); max-width: var(--larg-720); }
+
+@media (max-width: 1279px) {
+  .balcao-parte { grid-template-columns: var(--larg-128) minmax(0, 1fr); }
+  .balcao-pix { align-items: flex-start; }
+}
+
+@media print {
+  .comprovante { break-inside: avoid-page; }
+}

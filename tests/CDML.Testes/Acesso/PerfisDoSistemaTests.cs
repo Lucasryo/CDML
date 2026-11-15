@@ -68,10 +68,10 @@ public class PerfisDoSistemaTests
     [Fact]
     public void Recepcao_e_profissional_nao_recebem_nada_de_dinheiro()
     {
-        string[] dinheiro = ["Financeiro.", "Faturamento.", "Cobranca.", "Analise.", "Cadastros."];
+        string[] dinheiro = ["Financeiro.", "Faturamento.", "Cobranca.", "Analise.", "Cadastros.", "Particular."];
         foreach (var partida in new[] { PerfilDePartida.Recepcao, PerfilDePartida.Profissional })
             PerfisDoSistema.PermissoesDePartida(partida, Catalogo).Where(c => dinheiro.Any(d => c.StartsWith(d, StringComparison.Ordinal)))
-                .Should().BeEmpty($"{partida} não vê valor nenhum (decisão do dono, 15/11/2026)");
+                .Should().BeEmpty($"{partida} não recebe permissão de finanças (decisão do dono, 15/11/2026; o balcão é permissão da própria recepção)");
         PerfisDoSistema.PermissoesDePartida(PerfilDePartida.Profissional, Catalogo).Where(c => c != "Recepcao.VerPropriaAgenda")
             .Should().NotContain(c => c.StartsWith("Recepcao.", StringComparison.Ordinal), "o profissional vê só a própria agenda, não a recepção");
     }
@@ -81,7 +81,7 @@ public class PerfisDoSistemaTests
     {
         PerfisDoSistema.DePartida.Select(p => p.Nome).Should().Equal("Gerente", "Financeiro", "Faturamento", "Recepção", "Profissional");
         PerfisDoSistema.OQueVe(PerfilDePartida.Nenhum, todasAsPermissoes: true).Should().Contain("único que administra");
-        PerfisDoSistema.OQueVe(PerfilDePartida.Recepcao, false).Should().Contain("Nenhum valor");
+        PerfisDoSistema.OQueVe(PerfilDePartida.Recepcao, false).Should().Contain("Só o valor da cobrança dela");
         PerfisDoSistema.OQueVe(PerfilDePartida.Gerente, false).Should().Contain("Não administra acessos");
         PerfisDoSistema.DePartida.Select(p => PerfisDoSistema.OQueVe(p.Partida, false)).Should().OnlyHaveUniqueItems();
     }

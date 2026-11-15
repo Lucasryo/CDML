@@ -106,7 +106,7 @@ public static class PerfisDoSistema
             PerfilDePartida.Gerente => "Toda a operação: financeiro, faturamento, recepção e análise. Não administra acessos nem integrações.",
             PerfilDePartida.Financeiro => "O financeiro e o faturamento: contas, caixa, conciliação, fechamento e guias.",
             PerfilDePartida.Faturamento => "O faturamento de convênios (guias, autorizações, lotes e glosas) e a leitura do financeiro, com recebimento e caixa.",
-            PerfilDePartida.Recepcao => "Pacientes, agenda e a chegada do dia. Nenhum valor em dinheiro.",
+            PerfilDePartida.Recepcao => "Pacientes, agenda, a chegada do dia e o recebimento do particular no balcão. Só o valor da cobrança dela e os recebimentos que ela fez hoje: nenhum saldo nem relatório.",
             PerfilDePartida.Profissional => "A própria agenda do dia, só para ler. Nem recepção nem dinheiro.",
             _ => "Perfil criado pela clínica: vê o que as permissões marcadas abaixo liberam.",
         };
