@@ -26,7 +26,8 @@ namespace CDML.Web.Ligacoes;
 public sealed partial class AvisosSobreAsLeituras(IPainelFinanceiro painel, IContagensDoMenu contagens, IUsuarioAtual usuario, IRelogio relogio,
     ILogger<AvisosSobreAsLeituras> log, IIndicadoresNaTela? indicadores = null, ILotesNaTela? lotes = null, IAgendaNaTela? agenda = null,
     IWhatsAppNaTela? whatsApp = null,
-    IBalcaoNaTela? balcao = null) : IAvisosDaCentral
+    IBalcaoNaTela? balcao = null,
+    IMarcacaoNaTela? marcacao = null) : IAvisosDaCentral
 {
     /// <summary>As contagens do menu que viram aviso (as do financeiro já vêm, com frase, da fila do Início).</summary>
     private static readonly IReadOnlyList<(string Chave, string Tom, string Singular, string Plural, string Apoio, string Href)> DoMenu =
@@ -154,6 +155,24 @@ public sealed partial class AvisosSobreAsLeituras(IPainelFinanceiro painel, ICon
 #pragma warning restore CA1031
         }
 
+        // As vagas dos próximos dias que combinam com alguém da lista de espera (IMarcacaoNaTela.VagasComEsperaAsync, pela
+        // RegrasDaListaDeEspera): só para quem cuida da lista (o motor devolve zero para os outros).
+        if (marcacao is not null && usuario.Pode(PermissoesDaRecepcao.ListaDeEspera))
+        {
+            try
+            {
+                var v = await marcacao.VagasComEsperaAsync(ct);
+                if (v.Vagas > 0)
+                    itens.Add(new AvisoDaCentral($"recepcao:espera:{v.Primeira?.Data:yyyy-MM-dd}", "info",
+                        $"{v.Vagas} {(v.Vagas == 1 ? "vaga combina" : "vagas combinam")} com a lista de espera",
+                        $"{v.Pessoas} {(v.Pessoas == 1 ? "paciente esperando" : "pacientes esperando")} · próximos {v.Dias} dias · ofereça na agenda",
+                        PortaDaEspera, v.Vagas));
+            }
+#pragma warning disable CA1031 // idem
+            catch (Exception ex) { FonteFalhou(log, ex, "a lista de espera"); incompleto = true; }
+#pragma warning restore CA1031
+        }
+
         // Do mais urgente ao menos; dentro do mesmo tom, a ordem de quem leu (o motor já ordena a fila).
         var ordenados = itens.Where(a => PermissaoDasTelas.PodeAbrir(usuario, a.Href))
             .Select((a, i) => (a, i)).OrderBy(x => Urgencia(x.a.Tom)).ThenBy(x => x.i).Select(x => x.a).ToList();
@@ -171,6 +190,9 @@ public sealed partial class AvisosSobreAsLeituras(IPainelFinanceiro painel, ICon
 
     /// <summary>O Caixa do dia, onde o financeiro confere o balcão da recepção.</summary>
     public const string PortaDoBalcao = "caixa";
+
+    /// <summary>A lista de espera na agenda, com as vagas que combinam.</summary>
+    public const string PortaDaEspera = "recepcao/agenda?visao=espera";
 
     /// <summary>Os atendimentos de convênio cujo rascunho de guia não nasceu.</summary>
     public const string PortaDosSemGuia = "faturamento/atendimentos-sem-guia";

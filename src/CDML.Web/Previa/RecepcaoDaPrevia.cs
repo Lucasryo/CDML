@@ -105,7 +105,7 @@ public sealed class DadosEmMemoria : IDadosDoFinanceiro
 /// encaixe; carteirinha vencida e ausente; profissional sem grade; férias). Os serviços são os do motor; só os dados são
 /// de mentira. Na prévia, a pessoa logada (UsuarioDaPrevia) está ligada à Dra. Lívia Moraes, para a "Minha agenda" mostrar algo.
 /// </summary>
-public sealed class RecepcaoDaPrevia
+public sealed partial class RecepcaoDaPrevia
 {
     private static readonly TimeSpan Brasilia = TimeSpan.FromHours(-3);
     private readonly object _trava = new();
@@ -364,6 +364,7 @@ public sealed class RecepcaoDaPrevia
         d.Por(BloqueioDaAgenda.Criar(caio.Id, hoje.AddDays(7), hoje.AddDays(11), null, null, "Férias", autor, agora));
         d.Por(BloqueioDaAgenda.Criar(null, hoje.AddDays(2), hoje.AddDays(2), new TimeOnly(16, 0), new TimeOnly(17, 0), "Manutenção do ar-condicionado", autor, agora));
         WhatsAppDaPrevia.Semear(d, hoje, calendario, agora);
+        SemearAgendaDeVerdade(d, hoje, calendario, autor, agora);
         return d;
     }
 

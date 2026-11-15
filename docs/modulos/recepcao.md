@@ -13,7 +13,7 @@ Decisões, opções comparadas e a finalidade de cada dado: [`docs/decisoes/rece
 | Menu | Endereço | O que faz | Permissão |
 |---|---|---|---|
 | Recepção do dia | `/recepcao` | A fila do dia em lista com a barra de passos (agendado → chegou → em atendimento → atendido; ou faltou, ou cancelado). Números: agendados hoje, chegaram, aguardando, faltas. O painel do paciente confere telefone e carteirinha do dia (já preenchidos) e registra a chegada; depois, iniciar, marcar atendido, falta, cancelar com motivo e a declaração | `Recepcao.Ver` (ações: `RegistrarChegada`, `Agendar`) |
-| Agenda | `/recepcao/agenda` | O dia de todos os profissionais lado a lado (um clique no livre agenda; no paciente, o pop-out com confirmar, remarcar, abrir na recepção e cancelar), a semana de um profissional e "Pedem ação" (próximo dia útil sem confirmação; carteirinha vencida ou ausente). Agendar, encaixar, a grade dos profissionais e os bloqueios | `Recepcao.Ver` (`Agendar`, `ConfigurarAgenda`) |
+| Agenda | `/recepcao/agenda` | O dia em **grade** (eixo de horas, uma coluna por profissional, filtro por profissional e especialidade, linha do agora), a semana em grade de um profissional, a **lista de espera** e "Pedem ação". Agendar, encaixar, **achar horário**, **série**, **registrar contato**, oferecer a vaga a quem espera; no menu "Configurar a agenda": grade dos profissionais, **tipos de atendimento** e bloqueios. Detalhes em "Agenda de verdade e lista de espera", abaixo | `Recepcao.Ver` (`Agendar`, `ConfigurarAgenda`, `ListaDeEspera`) |
 | Pacientes | `/recepcao/pacientes` | Busca por nome ou nome social, CPF, nascimento (dd/mm/aaaa), telefone ou carteirinha; a ficha com as carteirinhas e os horários; cadastrar e editar (CPF repetido recusa, mesmo nome e nascimento avisa) | `Recepcao.Ver` (`CadastrarPaciente`) |
 | WhatsApp | `/recepcao/whatsapp` | O que os pacientes responderam pelo WhatsApp ("Pedem leitura": pediu para remarcar, texto livre, horário que mudou; "Recentes") e as **confirmações** de um dia: quem recebeu, quem respondeu, quem não recebe e por quê (sem consentimento, sem celular, não enviada), com "Confirmei por telefone". É a porta do aviso do sino | `Recepcao.Ver` (resolver: `Agendar`) |
 | Caixa do balcão | `/recepcao/caixa` | Abrir o próprio caixa com o troco, fechar às cegas (dinheiro, PIX, débito e crédito, sem ver o esperado) e a lista dos recebimentos que a pessoa fez hoje, para conferir, reimprimir o comprovante e pedir estorno. Sem saldo, sem total do dia | `Recepcao.ReceberNoBalcao` ou `Recepcao.AbrirFecharCaixaDoBalcao` |
@@ -130,3 +130,50 @@ Decisão, custo, LGPD e o passo a passo da clínica na Meta: [`docs/decisoes/wha
 | Infraestrutura | `Persistencia/Recepcao/MapeamentoDoWhatsApp.cs`; a tarefa `Recepcao/TarefaDaConfirmacaoPorWhatsApp.cs` |
 | Web | o endereço `Ligacoes/WebhookDoWhatsAppNaWeb.cs` (`/integracoes/whatsapp/webhook`, fora do login), `Telas/Recepcao/WhatsAppDaRecepcao.razor`, `Telas/Recepcao/SeloDoWhatsAppNoAgendamento.razor`, `Telas/Configuracao/AbaDoWhatsApp.razor`, `wwwroot/css/whatsapp.css`; prévia em `Previa/WhatsAppDaPrevia.cs` |
 | Testes | `tests/CDML.Testes/Recepcao/RegraDoWhatsAppTests.cs`, `Recepcao/WhatsAppNoBancoTests.cs`, `Integracoes/WhatsAppTests.cs` |
+
+## Agenda de verdade e lista de espera (segunda volta, 15/11/2026)
+
+Decisões e as opções comparadas nas quatro lentes: [`docs/decisoes/recepcao.md`, seção 14](../decisoes/recepcao.md).
+
+### Na tela (`/recepcao/agenda`)
+
+- **Dia em grade**: eixo de horas à esquerda, uma coluna por profissional (filtro por profissional e por especialidade),
+  blocos com altura da duração (8 px a cada 5 minutos), cor **e** texto por situação (sem confirmação, confirmado, na recepção,
+  em atendimento, atendido, faltou), encaixe tracejado lado a lado, fechado (fora do turno, pausa, bloqueio) em hachura, linha
+  do agora no dia de hoje. **Cancelado sai da grade e fica na lista "Cancelados"**, com o motivo. Nome cortado: o nome inteiro
+  na dica (O5) e no rótulo acessível. Clique no nome do profissional abre a semana dele.
+- **Livre**: um clique marca ali, com o profissional, o dia e a hora preenchidos. O livre que combina com alguém da lista de
+  espera aparece em âmbar ("1 na espera") e abre o pop-out com quem combina, na ordem de oferecer.
+- **Pop-out do paciente (P1)**: quando, situação, tipo, convênio, sessão da série, telefone, faltas (só o número), as últimas
+  tentativas de contato, o aviso da carteirinha e o preparo; ações: confirmar presença, registrar contato, remarcar, abrir na
+  recepção (hoje), ficha e cancelar (confirmação com motivo; na série, "só este horário" ou "todas as sessões ainda por
+  acontecer").
+- **Semana em grade** de um profissional (dias × horas), com os livres.
+- **Achar horário** (ação no topo): profissional, especialidade, tipo, a partir de, período → as 5 primeiras opções; "Marcar"
+  abre o formulário já preenchido.
+- **Agendar**: paciente (com o número de faltas), profissional, **tipo de atendimento** (a duração vem dele; o preparo aparece
+  para ler ao paciente), dia, horário livre (para a duração do tipo), encaixe, **repetir (série)**: dias da semana, toda semana
+  ou a cada duas, quantas sessões → "Ver as sessões" mostra o que cabe e o que fica de fora → "Marcar N sessões" → o resultado
+  lista as que ficaram de fora.
+- **Registrar contato**: no que deu (confirmou, não atendeu, deixou recado, pediu para remarcar, vai cancelar, número errado,
+  outro), por onde e observação. "Confirmou" confirma o horário.
+- **Lista de espera** (aba com contagem): na ordem de oferecer (prioridade, depois quem espera há mais tempo); o painel mostra
+  o pedido e as vagas já oferecidas; "Procurar horário" acha as opções que combinam e "Agendar" marca e tira da lista; "Tirar
+  da lista…" pede o motivo; "Incluir na lista" abre o formulário (paciente, com quem, tipo, períodos, dias, convênio,
+  prioridade, observação).
+- **Vaga aberta**: ao cancelar ou remarcar, se alguém da lista combina com o horário que vagou, abre o painel com quem
+  combina ("Aceitou: agendar" ou "Recusou"). Ao salvar uma grade nova, o aviso diz quantas vagas combinam com a lista.
+- **Sino**: "N vagas combinam com a lista de espera" (próximos 7 dias), para quem tem `Recepcao.ListaDeEspera`.
+- **Configurar a agenda** (menu "…"): grade dos profissionais, **tipos de atendimento** (nome, duração, como vai para a guia,
+  especialidade, código TUSS, instruções de preparo; desativar e reativar) e bloqueios.
+
+### Onde mora
+
+| Camada | Arquivo |
+|---|---|
+| Domínio | `TipoDeAtendimentoDaAgenda`, `ContatoDoAgendamento`, `SerieDeAgendamentos` + `RegrasDaSerie`, `ListaDeEspera.cs` (`PedidoDeEspera`, `OfertaDeVaga`, `RegrasDaListaDeEspera`), `ProcuraDeHorario`; `Agendamento` ganhou `TipoDeAtendimentoId` e `SerieId` |
+| Aplicação | `ContratosDaAgenda.cs` (`IServicoDaMarcacao`, `IConsultasDaAgenda`), `ServicoDaAgenda.Marcacao.cs`, `ConsultasDaRecepcao.Agenda.cs` (+ `RaiasDaGrade`), porta `Portas/IAvisoDeVagaAoPaciente.cs` (padrão `AvisoDeVagaDesligado`), permissão `Recepcao.ListaDeEspera` |
+| Banco | `Persistencia/Recepcao/MapeamentoDaAgendaDeVerdade.cs` |
+| Telas | `Telas/Recepcao/Agenda.razor` e `GradeDaAgendaNaTela.razor`; contrato `Contratos/Marcacao.cs`; ligação `Ligacoes/MarcacaoSobreOMotor.cs`; aviso do sino em `Ligacoes/AvisosSobreAsLeituras.cs`; estilo `wwwroot/css/agenda.css` |
+| Prévia | `Previa/RecepcaoDaPrevia.Agenda.cs`: tipos com preparo, uma fisioterapeuta com série, dez dias úteis com a agenda cheia e livres, encaixe por cima, contatos, faltas e a lista de espera com quem combina |
+| Testes | `Recepcao/RegrasDaAgendaDeVerdadeTests.cs` (sem banco), `Recepcao/AgendaDeVerdadeNoBancoTests.cs` (PostgreSQL), `Telas/RecepcaoTelaTests.cs` |

@@ -23,7 +23,7 @@ public class WhatsAppNoBancoTests
     private static readonly string[] DaRecepcao =
     [
         PermissoesDaRecepcao.Ver, PermissoesDaRecepcao.CadastrarPaciente, PermissoesDaRecepcao.Agendar,
-        PermissoesDaRecepcao.RegistrarChegada, PermissoesDaRecepcao.ConfigurarAgenda,
+        PermissoesDaRecepcao.RegistrarChegada, PermissoesDaRecepcao.ConfigurarAgenda, PermissoesDaRecepcao.ListaDeEspera,
     ];
 
     private sealed record Cenario(AmbienteComBanco A, Guid Profissional, Guid ComWhatsApp, Guid SemConsentimento, Guid SoFixo);
@@ -280,4 +280,50 @@ public class WhatsAppNoBancoTests
         (r.Interpretacao, r.PedeAcao).Should().Be((RespostaDoPaciente.AceitouVaga, true));
         (await a.Banco().Set<Agendamento>().CountAsync(x => x.Inicio == new TimeOnly(16, 0))).Should().Be(0, "o sistema não marca sozinho");
     }
+
+    [Fact]
+    public async Task Lista_de_espera_avisa_a_vaga_pelo_whatsapp_so_com_a_oferta_ligada_e_nunca_duas_vezes()
+    {
+        var desligada = await CenarioAsync(ligar: false);
+        await using (var a = desligada.A)
+        {
+            (await a.Servico<IAvisoDeVagaAoPaciente>().LigadoAsync()).Should().BeFalse("a clínica não ligou a oferta de vaga");
+        }
+
+        var c = await CenarioAsync();
+        await using var b = c.A;
+        (await b.Servico<IAvisoDeVagaAoPaciente>().LigadoAsync()).Should().BeTrue();
+        var marcacao = b.Servico<IServicoDaMarcacao>();
+        var espera = await marcacao.IncluirNaEsperaAsync(new DadosDaEspera(c.ComWhatsApp, c.Profissional, null, null, 0, null, null, PrioridadeDaEspera.Normal, null));
+        espera.Sucesso.Should().BeTrue(espera.Mensagem);
+        var vaga = new VagaPedida(c.Profissional, Sexta, new TimeOnly(16, 0));
+        (await b.Servico<IConsultasDaAgenda>().QuemCombinaAsync(vaga)).AvisoLigado.Should().BeTrue("o botão Avisar por mensagem aparece");
+
+        var aviso = await marcacao.AvisarVagaAsync(espera.Valor, vaga);
+        aviso.Valor.Should().Be(RespostaDoAvisoDeVaga.Enviado, aviso.Mensagem);
+        b.WhatsApp.Pedidos.Should().ContainSingle().Which.Finalidade.Should().Be(FinalidadeDaMensagem.OfertaDeVaga);
+        (await b.Banco().Set<MensagemDeWhatsApp>().SingleAsync()).ReferenciaId.Should().Be(espera.Valor, "a mensagem aponta o pedido da lista");
+
+        var de_novo = await marcacao.AvisarVagaAsync(espera.Valor, vaga);
+        (de_novo.Sucesso, de_novo.Campo).Should().Be((false, "aviso"), "o mesmo horário já foi oferecido a este paciente");
+        b.WhatsApp.Pedidos.Should().ContainSingle("nunca se reenvia sozinho");
+        (await b.Banco().Set<OfertaDeVaga>().CountAsync()).Should().Be(1, "a recusa da regra não registra oferta");
+    }
+
+    [Theory]
+    [InlineData(DesfechoDaOferta.Enviada, RespostaDoAvisoDeVaga.Enviado)]
+    [InlineData(DesfechoDaOferta.NaoSeSabe, RespostaDoAvisoDeVaga.NaoSei)]
+    [InlineData(DesfechoDaOferta.Recusada, RespostaDoAvisoDeVaga.Recusado)]
+    [InlineData(DesfechoDaOferta.SemConsentimento, RespostaDoAvisoDeVaga.Recusado)]
+    [InlineData(DesfechoDaOferta.SemCelular, RespostaDoAvisoDeVaga.Recusado)]
+    [InlineData(DesfechoDaOferta.SoEmArquivo, RespostaDoAvisoDeVaga.Recusado)]
+    public void Desfecho_do_whatsapp_vira_uma_das_tres_respostas(DesfechoDaOferta desfecho, RespostaDoAvisoDeVaga esperada) =>
+        AvisoDeVagaPeloWhatsApp.Traduzir(new OfertaFeita(desfecho, null, "frase")).Should().Be(esperada);
+
+    [Theory]
+    [InlineData(DesfechoDaOferta.Desligada)]
+    [InlineData(DesfechoDaOferta.JaOferecida)]
+    public void Desligada_ou_ja_oferecida_volta_como_frase(DesfechoDaOferta desfecho) =>
+        FluentActions.Invoking(() => AvisoDeVagaPeloWhatsApp.Traduzir(new OfertaFeita(desfecho, null, "Ligue para o paciente.")))
+            .Should().Throw<RegraVioladaException>().WithMessage("Ligue para o paciente.");
 }

@@ -1,0 +1,125 @@
+@using CDML.Aplicacao.Recepcao
+@using CDML.Dominio.Recepcao
+@* A grade da agenda (a do dia: uma coluna por profissional; a da semana: uma coluna por dia de um profissional). Eixo de horas
+   à esquerda; cada bloco com altura proporcional à duração (8 px a cada 5 minutos); o que está fora do turno, a pausa e o
+   bloqueio aparecem fechados; os livres são botões (um clique marca ali, com a hora e o profissional já preenchidos); a linha
+   do "agora" corta o dia de hoje. Os cabeçalhos ficam presos no topo da rolagem e o eixo, à esquerda. A tela só desenha: o que
+   está livre, a raia do encaixe e quem combina com a vaga vêm do motor (ProcuraDeHorario, RaiasDaGrade, RegrasDaListaDeEspera).
+   O que se faz com o bloco e com o livre é da página (Bloco e Livre). *@
+
+<div class="grade-agenda" style="--colunas: @(Grade.Colunas.Count); --linhas: @(Linhas)" role="group" aria-label="@Rotulo" data-grade="@(PorDia ? "semana" : "dia")">
+    <div class="grade-agenda__canto" aria-hidden="true"></div>
+    @foreach (var col in Grade.Colunas)
+    {
+        var hoje = col.Data == Hoje;
+        <div class="grade-agenda__cab" data-hoje="@(PorDia && hoje ? "" : null)" data-coluna="@ChaveDa(col)">
+            @if (PorDia)
+            {
+                <span class="grade-agenda__nome">@RotulosDaRecepcao.DiaDaSemana(col.Data)</span>
+            }
+            else if (AoAbrirProfissional.HasDelegate)
+            {
+                <Dica Texto="@($"{col.Profissional}{(col.Especialidade is { } e ? $" · {e}" : string.Empty)} · ver a semana")">
+                    <button type="button" class="grade-agenda__nome grade-agenda__nome--botao" @onclick="() => AoAbrirProfissional.InvokeAsync(col.ProfissionalId)"
+                            aria-label="@($"{col.Profissional}: ver a semana")">@col.Profissional</button>
+                </Dica>
+            }
+            else
+            {
+                <Dica Texto="@col.Profissional"><span class="grade-agenda__nome">@col.Profissional</span></Dica>
+            }
+            <span class="grade-agenda__apoio">@Apoio(col)</span>
+        </div>
+    }
+
+    <div class="grade-agenda__eixo" aria-hidden="true">
+        @for (var h = Grade.De; h < Grade.Ate; h = h.AddHours(1))
+        {
+            <span class="grade-agenda__hora" style="--topo: @(Topo(h))">@RotulosDaRecepcao.Hora(h)</span>
+        }
+    </div>
+
+    @foreach (var col in Grade.Colunas)
+    {
+        var chave = ChaveDa(col);
+        <section class="grade-agenda__col" aria-label="@(PorDia ? RotulosDaRecepcao.DiaDaSemana(col.Data) : $"Agenda de {col.Profissional}")" data-coluna="@chave">
+            @for (var h = Grade.De; h < Grade.Ate; h = h.AddHours(1))
+            {
+                <i class="grade-agenda__linha" style="--topo: @(Topo(h))" aria-hidden="true"></i>
+            }
+            @if (col.BloqueioDoDia is { } motivoDoDia)
+            {
+                <div class="grade-agenda__fechado grade-agenda__fechado--dia" style="--topo: 0; --altura: @(Linhas)" data-fechado><span>@motivoDoDia</span></div>
+            }
+            else if (!col.TemGrade)
+            {
+                <div class="grade-agenda__fechado grade-agenda__fechado--dia" style="--topo: 0; --altura: @(Linhas)" data-sem-grade>
+                    <span>Sem grade de atendimento.</span>
+                    @if (SemGrade is not null) {@SemGrade(col)}
+                </div>
+            }
+            else if (col.TurnoInicio is not { } ti || col.TurnoFim is not { } tf)
+            {
+                <div class="grade-agenda__fechado grade-agenda__fechado--dia" style="--topo: 0; --altura: @(Linhas)" data-fechado><span>Não atende neste dia.</span></div>
+            }
+            else
+            {
+                @if (ti > Grade.De) {<div class="grade-agenda__fechado" style="--topo: 0; --altura: @(Topo(ti))" aria-hidden="true"></div>}
+                @if (tf < Grade.Ate) {<div class="grade-agenda__fechado" style="--topo: @(Topo(tf)); --altura: @(Linhas - Topo(tf))" aria-hidden="true"></div>}
+                @foreach (var f in col.Fechados)
+                {
+                    <div class="grade-agenda__fechado grade-agenda__fechado--trecho" style="--topo: @(Topo(f.Inicio)); --altura: @(Altura(f.Inicio, f.Fim))" data-fechado><span>@f.Motivo</span></div>
+                }
+            }
+            @foreach (var l in col.Livres)
+            {
+                <div class="grade-agenda__vaga" style="--topo: @(Topo(l.Inicio)); --altura: @(Altura(l.Inicio, l.Fim))">@Livre((col, l))</div>
+            }
+            @foreach (var b in col.Blocos)
+            {
+                <div class="grade-agenda__bloco" style="--topo: @(Topo(b.Agendamento.Inicio)); --altura: @(Altura(b.Agendamento.Inicio, b.Agendamento.Fim)); --raia: @(b.Raia); --raias: @(b.Raias)"
+                     data-situacao="@RotulosDaRecepcao.Chave(b.Agendamento.Situacao)" data-encaixe="@(b.Agendamento.Encaixe ? "" : null)">@Bloco(b)</div>
+            }
+            @if (col.Data == Hoje && Agora is { } agora && agora >= Grade.De && agora < Grade.Ate)
+            {
+                <i class="grade-agenda__agora" style="--topo: @(Topo(agora))" role="img" aria-label="@($"Agora, {RotulosDaRecepcao.Hora(agora)}")" data-agora></i>
+            }
+        </section>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public GradeDaAgenda Grade { get; set; } = null!;
+    /// <summary>A semana (colunas = dias de um profissional). Falso: o dia (colunas = profissionais).</summary>
+    [Parameter] public bool PorDia { get; set; }
+    [Parameter] public DateOnly Hoje { get; set; }
+    /// <summary>A hora de agora na clínica (a linha do "agora" no dia de hoje).</summary>
+    [Parameter] public TimeOnly? Agora { get; set; }
+    [Parameter, EditorRequired] public RenderFragment<BlocoNaGrade> Bloco { get; set; } = null!;
+    [Parameter, EditorRequired] public RenderFragment<(ColunaDaGrade Coluna, LivreNaGrade Livre)> Livre { get; set; } = null!;
+    /// <summary>O que aparece na coluna de quem ainda não tem grade (o "Definir a grade", para quem pode).</summary>
+    [Parameter] public RenderFragment<ColunaDaGrade>? SemGrade { get; set; }
+    /// <summary>Clique no nome do profissional (na grade do dia): abre a semana dele.</summary>
+    [Parameter] public EventCallback<Guid> AoAbrirProfissional { get; set; }
+    [Parameter] public string Rotulo { get; set; } = "Grade da agenda";
+
+    /// <summary>Quantas faixas de 5 minutos tem o eixo.</summary>
+    private int Linhas => Minutos(Grade.De, Grade.Ate) / 5;
+
+    private int Topo(TimeOnly h) => Math.Max(0, Minutos(Grade.De, h) / 5);
+
+    private static int Altura(TimeOnly de, TimeOnly ate) => Math.Max(1, Minutos(de, ate) / 5);
+
+    private static int Minutos(TimeOnly de, TimeOnly ate) => (int)(ate.ToTimeSpan() - de.ToTimeSpan()).TotalMinutes;
+
+    private string ChaveDa(ColunaDaGrade c) => PorDia ? c.Data.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) : c.ProfissionalId.ToString();
+
+    private string Apoio(ColunaDaGrade c)
+    {
+        if (c.BloqueioDoDia is { } b) return b;
+        if (!c.TemGrade) return PorDia ? "Sem grade" : c.Especialidade ?? "Sem grade";
+        if (c.TurnoInicio is null) return "Não atende";
+        var livres = Formato.Quantos(c.Livres.Count, "livre", "livres");
+        return PorDia || c.Especialidade is null ? livres : $"{c.Especialidade} · {livres}";
+    }
+}

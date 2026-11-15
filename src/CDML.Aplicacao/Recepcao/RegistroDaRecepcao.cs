@@ -1,4 +1,6 @@
+using CDML.Aplicacao.Portas;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace CDML.Aplicacao.Recepcao;
 
@@ -23,6 +25,10 @@ public static class RegistroDaRecepcao
         servicos.AddScoped<WhatsApp.ProcessadorDoWebhookDoWhatsApp>();
         servicos.AddScoped<IServicoDoBalcao, ServicoDoBalcao>();
         servicos.AddScoped<IServicoDaTabelaDoParticular, ServicoDaTabelaDoParticular>();
+        servicos.AddScoped<IServicoDaMarcacao, ServicoDaAgenda>();
+        servicos.AddScoped<IConsultasDaAgenda, ConsultasDaRecepcao>();
+        // O aviso de vaga da lista de espera sai pelo WhatsApp oficial; sem o envio configurado no servidor, fica desligado (Ligado falso).
+        servicos.AddScoped<IAvisoDeVagaAoPaciente, WhatsApp.AvisoDeVagaPeloWhatsApp>();
         return servicos;
     }
 }

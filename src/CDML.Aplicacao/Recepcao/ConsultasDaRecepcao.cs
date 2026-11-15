@@ -9,9 +9,14 @@ using CDML.Dominio.Recepcao;
 namespace CDML.Aplicacao.Recepcao;
 
 /// <summary>As leituras da recepção: a agenda (dia e semana), a fila do dia, a "Minha agenda" e o que pede ação. Nenhum valor.</summary>
-public sealed class ConsultasDaRecepcao(IDadosDoFinanceiro dados, IUsuarioAtual usuario, IRelogio relogio, ICalendarioDeDiasUteis calendario)
+public sealed partial class ConsultasDaRecepcao(IDadosDoFinanceiro dados, IUsuarioAtual usuario, IRelogio relogio, ICalendarioDeDiasUteis calendario,
+    IAvisoDeVagaAoPaciente? avisoDeVaga = null)
     : BaseDaRecepcao(dados, usuario, relogio, calendario), IConsultasDaRecepcao
 {
+    /// <summary>Há envio de mensagem por trás do aviso de vaga (a tela só mostra o botão quando há).</summary>
+    private async Task<bool> AvisoLigadoAsync(CancellationToken ct) =>
+        avisoDeVaga is not null && await avisoDeVaga.LigadoAsync(ct).ConfigureAwait(false);
+
     /// <summary>Quantos dias à frente a recepção olha as carteirinhas de quem está agendado.</summary>
     public const int DiasParaConferirCarteirinha = 7;
 

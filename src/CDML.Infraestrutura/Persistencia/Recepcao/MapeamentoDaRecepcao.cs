@@ -100,6 +100,8 @@ internal sealed class MapeamentoDoAgendamento : IEntityTypeConfiguration<Agendam
         b.HasOne<ProfissionalDaClinica>().WithMany().HasForeignKey(a => a.ProfissionalId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<ConvenioDeFaturamento>().WithMany().HasForeignKey(a => a.ConvenioId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<Guia>().WithMany().HasForeignKey(a => a.GuiaId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<TipoDeAtendimentoDaAgenda>().WithMany().HasForeignKey(a => a.TipoDeAtendimentoId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<SerieDeAgendamentos>().WithMany().HasForeignKey(a => a.SerieId).OnDelete(DeleteBehavior.Restrict);
         b.Property(a => a.Tipo).HasConversion<int>();
         b.Property(a => a.Situacao).HasConversion<int>();
         b.Property(a => a.Guia).HasConversion<int>();
@@ -126,6 +128,7 @@ internal sealed class MapeamentoDoAgendamento : IEntityTypeConfiguration<Agendam
         b.HasIndex(a => a.Data);
         b.HasIndex(a => a.PacienteId);
         b.HasIndex(a => a.Guia).HasFilter("\"Guia\" = 1");
+        b.HasIndex(a => a.SerieId).HasFilter("\"SerieId\" IS NOT NULL");
         Convencoes.Versionar(b);
         Convencoes.AplicarPadroes(b);
     }

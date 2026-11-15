@@ -62,18 +62,64 @@ public class RecepcaoTelaTests : ContextoDasTelas
     }
 
     [Fact]
-    public void Agenda_mostra_o_dia_de_cada_profissional_o_livre_que_agenda_e_o_sem_grade()
+    public void Agenda_mostra_o_dia_em_grade_com_o_livre_que_agenda_o_sem_grade_e_a_linha_do_agora()
     {
-        var t = Abrir<Agenda>(x => x.FindAll("[data-coluna]").Count > 0);
-        t.FindAll("[data-coluna] .agenda-col__nome").Select(c => c.TextContent).Should().Contain(["Dra. Lívia Moraes", "Psic. Rafael Queiroz"]);
-        t.Find("[data-coluna]:last-child").TextContent.Should().Contain("Sem grade de atendimento");
-        t.FindAll("button[data-livre]").Should().NotBeEmpty("um clique no horário livre agenda");
+        var t = Abrir<Agenda>(x => x.FindAll(".grade-agenda__col").Count > 0);
+        t.FindAll(".grade-agenda__cab .grade-agenda__nome").Select(c => c.TextContent).Should().Contain(["Dra. Lívia Moraes", "Psic. Rafael Queiroz", "Ft. Marina Albuquerque Sampaio"]);
+        t.FindAll("[data-sem-grade]").Should().ContainSingle("o psicólogo ainda não tem grade").Which.TextContent.Should().Contain("Definir a grade");
+        t.FindAll("[data-agora]").Should().NotBeEmpty("hoje, a linha do agora corta a grade");
+        t.FindAll(".grade-agenda__bloco").Should().NotBeEmpty();
+        t.FindAll(".grade-agenda__bloco [data-agendamento]").Should().OnlyContain(b => !string.IsNullOrEmpty(b.GetAttribute("aria-label")), "o nome inteiro fica acessível");
+        t.FindAll("button.livre:not(.livre--espera)").Should().NotBeEmpty("um clique no horário livre agenda");
+        t.FindAll(".livre--espera[data-espera]").Should().NotBeEmpty("a vaga que combina com a lista de espera aparece marcada");
         t.FindAll(".pagina__cab .botao--principal").Should().ContainSingle().Which.TextContent.Should().Contain("Agendar");
         t.Markup.Should().NotContain("R$");
 
-        NaFila(t, () => t.FindAll("button[data-livre]")[0].Click());
+        NaFila(t, () => t.FindAll("button.livre:not(.livre--espera)")[0].Click());
         Esperar(t, () => t.FindAll("#ep-busca").Count == 1);
         t.Find("#ag-profissional").QuerySelector("option[selected]")!.TextContent.Should().NotBe("Escolha…", "o horário clicado já traz o profissional");
+        t.Find("#ag-hora").QuerySelector("option[selected]")!.TextContent.Should().MatchRegex("^[0-9]{2}:[0-9]{2}$", "e a hora");
+        t.Find("#ag-tipo").QuerySelector("option[selected]")!.TextContent.Should().Contain("Sessão de fisioterapia", "o tipo que o sistema sabe: o da especialidade");
+        t.FindAll("[data-preparo]").Should().ContainSingle("o preparo do tipo para ler ao paciente");
+    }
+
+    [Fact]
+    public void Agenda_abre_o_pop_out_do_paciente_com_contato_e_a_vaga_com_quem_espera()
+    {
+        var t = Abrir<Agenda>(x => x.FindAll(".grade-agenda__bloco").Count > 0);
+        NaFila(t, () => t.FindAll(".grade-agenda__bloco[data-situacao=agendado] button[data-agendamento]")[0].Click());
+        Esperar(t, () => t.FindAll("[data-popout-agendamento]").Count == 1);
+        var popout = t.Find("[data-popout-agendamento]");
+        popout.QuerySelectorAll("[data-acao]").Select(b => b.GetAttribute("data-acao")).Should().Contain(["confirmar", "contato", "remarcar", "cancelar"]);
+        popout.QuerySelector("[data-faltas-do-paciente]").Should().NotBeNull("as faltas do paciente, só o número");
+
+        NaFila(t, () => t.Find("[data-popout-agendamento] [data-acao=contato]").Click());
+        Esperar(t, () => t.FindAll("[data-flutuante=contato]").Count == 1);
+        NaFila(t, () => t.Find("[data-acao=salvar-contato]").Click());
+        Esperar(t, () => t.Markup.Contains("Escolha no que deu o contato.", StringComparison.Ordinal));
+
+        var vaga = t.FindAll("button.livre--espera")[0];
+        NaFila(t, () => vaga.Click());
+        Esperar(t, () => t.FindAll("[data-quem-combina] [data-espera-id]").Count > 0);
+        t.Find("[data-quem-combina]").QuerySelectorAll("[data-acao]").Select(b => b.GetAttribute("data-acao")).Should().Contain(["aceitou", "recusou"])
+            .And.NotContain("avisar", "o aviso por mensagem nasce desligado: o botão nem aparece");
+    }
+
+    [Fact]
+    public void Lista_de_espera_tem_a_ordem_de_oferecer_e_a_procura_traz_cinco_opcoes()
+    {
+        var t = Abrir<Agenda>(x => x.FindAll(".grade-agenda__col").Count > 0);
+        NaFila(t, () => t.FindAll("[role=tab]").First(a => a.TextContent.Contains("Lista de espera", StringComparison.Ordinal)).Click());
+        Esperar(t, () => t.FindAll("tr[data-linha]").Count > 0);
+        t.FindAll("tr[data-linha]").Should().HaveCount(6);
+        t.FindAll("tr[data-linha]")[0].TextContent.Should().Contain("Urgente", "a prioridade maior vem primeiro");
+
+        NaFila(t, () => t.Find(".pagina__cab [data-acao=achar-horario]").Click());
+        Esperar(t, () => t.FindAll("[data-flutuante=achar-horario]").Count == 1);
+        NaFila(t, () => t.Find("[data-acao=procurar]").Click());
+        Esperar(t, () => t.FindAll("[data-opcao]").Count > 0);
+        t.FindAll("[data-opcao]").Should().HaveCount(5);
+        t.Markup.Should().NotContain("R$");
     }
 
     [Fact]
@@ -105,6 +151,7 @@ public class RecepcaoTelaTests : ContextoDasTelas
         avisos.Itens.Should().Contain(a => a.Chave == "recepcao:confirmar:2026-11-13" && a.Href == "recepcao/agenda?visao=acao");
         avisos.Itens.Should().Contain(a => a.Chave == "recepcao:carteirinhas");
         avisos.Itens.Should().Contain(a => a.Chave == "faturamento:sem-guia" && a.Href == "faturamento/atendimentos-sem-guia");
+        avisos.Itens.Should().Contain(a => a.Chave.StartsWith("recepcao:espera:", StringComparison.Ordinal) && a.Href == "recepcao/agenda?visao=espera", "vaga que combina com a lista de espera");
         avisos.Itens.Where(a => a.Chave.StartsWith("recepcao:", StringComparison.Ordinal)).Should().OnlyContain(a => !(a.Apoio ?? string.Empty).Contains("R$", StringComparison.Ordinal));
     }
 }

@@ -150,7 +150,8 @@ Tabelas novas, todas no esquema `cdml`, só acrescentando: `Pacientes` (PK = FK 
    ou pelo próprio paciente ("Paciente, por WhatsApp", na trilha).
 3. **Agendamento on-line pelo próprio paciente:** pede uma página pública, identidade do paciente e decisão de LGPD sobre
    os dados que ele mesmo informa.
-4. **Lista de espera e sala/guichê** aparecem na proposta comercial: a sala e o painel de chamada chegaram na segunda volta (abaixo).
+4. **Lista de espera e sala/guichê** aparecem na proposta comercial: a sala e o painel de chamada chegaram na segunda volta
+   (seções 8 a 13) e a lista de espera também (seção 14).
 
 ---
 
@@ -290,3 +291,134 @@ Salas), `Chamadas`, `SaiuEm`, `SaidaPorNome`; `AgendasDosProfissionais.PorOrdemD
 2. **Quem mescla:** de partida só o Gerente. A Recepção deve mesclar também?
 3. **Outras prioridades** (por exemplo, doador de sangue, de lei mais recente): entram como condição nova?
 4. **Voz no painel** (falar o nome) pede serviço de síntese de voz, com custo e envio do nome a terceiro: não feito.
+
+---
+
+## 14. Segunda volta: a agenda de verdade, a série e a lista de espera (15/11/2026)
+
+Pedido do dono: "está muito cru a questão da recepção" e **lista de espera** (decisão 3 da segunda volta). A agenda deixa de
+ser uma lista por profissional e vira a grade que a secretária usa o dia inteiro; entram os tipos de atendimento, a procura
+do próximo horário, a série de sessões, o registro de contato e a lista de espera. Nenhuma tela mostra dinheiro.
+
+### 14.1 A grade: lista de horários ou grade de tempo?
+
+| Lente | A. Lista por profissional (o que havia) | B. Grade de tempo (eixo de horas × colunas) — **escolhida** |
+|---|---|---|
+| 🧑‍💻 UX | Livre aparece como linha; não se vê de relance onde há buraco; nomes cortados | O buraco aparece como espaço; altura = duração; clique no livre marca ali (hora e profissional já preenchidos); linha do agora |
+| 🛠️ DX | Montagem simples | Uma regra de livre (`ProcuraDeHorario.Livres`) e uma de raias (`RaiasDaGrade`), com teste; um componente de grade (`GradeDaAgendaNaTela`) para o dia e a semana |
+| 🤝 CX | Parece planilha | Parece agenda de clínica (o que a cliente espera ao trocar de sistema) |
+| 🎨 UI | Colunas de linhas iguais | 8 px a cada 5 minutos (grade de 8), cor e texto por situação, encaixe tracejado lado a lado, fechado em hachura, tudo de token |
+
+Cancelado sai da grade e fica numa lista embaixo, com o motivo e quem cancelou (a tela diz a verdade). A semana usa a mesma
+grade, com um dia por coluna. A página rola na vertical (o pop-out nunca sai cortado); em tela estreita a grade rola na
+horizontal, com o eixo de horas preso à esquerda.
+
+### 14.2 Tipos de atendimento e a duração
+
+A duração do agendamento vem do **tipo** (cadastro da clínica: consulta, retorno, ultrassom, sessão de psicologia…), não mais
+só da grade do profissional. O tipo diz também como vai para a guia (consulta, retorno ou exame: a regra do faturamento não
+muda), a especialidade que o atende (para achar horário) e as **instruções de preparo** — texto da clínica, igual para todos,
+que a recepção lê ao paciente. Não há dado clínico do paciente no tipo. Tipo sai de uso por desativação (nada se apaga). O
+horário livre passa a respeitar a duração do tipo: uma sessão de 60 minutos só cabe onde há uma hora inteira livre, sem
+atravessar a pausa. Ao marcar, o sistema preenche o tipo que sabe (o único da especialidade do profissional; senão, a consulta
+geral) e nunca chuta entre vários.
+
+### 14.3 Achar horário
+
+`Recepcao.Ver`. Por profissional, especialidade ou tipo (sem profissional, vale a especialidade do tipo), a partir de um dia,
+num período (manhã, tarde, noite). Devolve as **5 primeiras** opções em até 90 dias, respeitando grade, bloqueios, feriados
+do calendário da clínica e a duração do tipo. A regra é `ProcuraDeHorario.Proximos`, com teste.
+
+### 14.4 Série de sessões: marcar tudo ou nada, ou marcar o que cabe?
+
+| Lente | A. Tudo ou nada | B. Mostrar antes e marcar só o que cabe — **escolhida** | C. Marcar por cima (encaixe automático) |
+|---|---|---|---|
+| 🧑‍💻 UX | Uma sessão em feriado derruba a série inteira; a recepção remarca tudo à mão | A prévia lista cada sessão com "cabe" ou "fica de fora" e o motivo; um clique marca as que cabem; as de fora ficam listadas para achar horário | Rápido, mas cria conflito que ninguém pediu |
+| 🛠️ DX | Simples | As mesmas regras do agendamento avulso (`RegrasDaAgenda.Conferir`) aplicadas a cada data de `RegrasDaSerie.Datas`; um salvamento só | Precisa de exceção na regra de conflito |
+| 🤝 CX | Atrito no balcão | Previsível; o pedido guarda quantas foram pedidas e quantas couberam | Risco de dois pacientes no mesmo horário |
+| 🎨 UI | — | A lista numerada com selo "Cabe" / "Fica de fora"; o botão diz quantas vai marcar | — |
+
+A série repete toda semana ou a cada duas, em um ou mais dias da semana, de 2 a 52 sessões. Cada sessão é um agendamento
+comum com o Id da série (aparece na grade como "Sessão 3 de 10"). Cancelar: **só este horário** ou **todas as sessões ainda
+por acontecer**, cada uma com o motivo (nada se apaga).
+
+### 14.5 Registro de contato e faltas
+
+Cada agendamento guarda as tentativas: por onde (telefone, WhatsApp, pessoalmente, e-mail) e no que deu (não atendeu, deixou
+recado, confirmou, pediu para remarcar, vai cancelar, número errado, outro), com quem registrou e quando. "Confirmou" confirma
+o horário no mesmo salvamento. A observação é administrativa (nunca clínica). Ao marcar, o formulário mostra **quantas faltas**
+o paciente tem — só o número, sem julgamento nem bloqueio; o pop-out do paciente na grade mostra o mesmo número.
+
+### 14.6 Lista de espera: onde mora e como a vaga chega a quem espera
+
+| Lente | A. Tela própria "Lista de espera" no menu | B. Aba da Agenda + a vaga marcada na grade + aviso no sino — **escolhida** |
+|---|---|---|
+| 🧑‍💻 UX | Mais uma porta; quem olha a agenda não vê que a vaga combina com alguém | Uma porta só (a agenda responde "quando tem vaga?"); o livre que combina aparece marcado ("1 na espera"); ao cancelar ou remarcar, abre "Vaga aberta" com quem combina; ao salvar uma grade nova, o aviso diz quantas vagas combinam |
+| 🛠️ DX | Duas telas lendo a mesma regra | Uma regra (`RegrasDaListaDeEspera.Combina` e `Ordem`), lida pela grade, pela vaga aberta e pelo sino |
+| 🤝 CX | Paciente esquecido na lista | A vaga é oferecida na ordem justa (prioridade, depois quem espera há mais tempo) e fica registrada |
+| 🎨 UI | Menu maior | Aba com contagem, lista com fio e painel ao lado; vaga em âmbar tracejado, com a legenda |
+
+O pedido guarda: paciente, profissional **ou** especialidade, tipo (opcional), períodos (manhã/tarde/noite) e dias da semana
+aceitos, convênio ou particular, prioridade (normal, alta, urgente), observação administrativa e desde quando espera.
+**Combina** com a vaga quando é o mesmo profissional (ou a mesma especialidade), no período e no dia aceitos, e a duração do
+tipo cabe ali. A recepção oferece com **um clique**: "Aceitou: agendar" marca o horário (as regras da agenda valem) e o
+pedido sai da lista no mesmo salvamento; "Recusou" registra a recusa e o pedido **continua na lista**, com o registro.
+"Tirar da lista" pede o motivo. Nada se apaga.
+
+**Envio ao paciente (LGPD e custo):** a aplicação declara a porta `IAvisoDeVagaAoPaciente`, com a implementação **desligada**
+por padrão (não envia nada, e a tela nem mostra o botão "Avisar por mensagem"). A frente do WhatsApp liga o envio depois, com a
+decisão da direção registrada. Quando ligado, a resposta tem três formas (enviado, recusado, não sei); falha de rede vira
+"não sei", fica registrada e **nunca é reenviada sozinha**.
+
+### 14.7 Finalidade dos dados novos (LGPD)
+
+| Dado | Finalidade |
+|---|---|
+| Tipo de atendimento (nome, duração, natureza, especialidade, código, preparo) | Dar a duração ao horário, achar horário e orientar o paciente; texto da clínica, sem dado de paciente |
+| Contato do agendamento (meio, resultado, observação, quem, quando) | Saber se o paciente foi avisado e confirmou; evitar ligar duas vezes |
+| Série (paciente, profissional, dias, frequência, pedidas/marcadas) | Marcar e cancelar sessões em conjunto |
+| Pedido de espera (paciente, com quem, quando pode, convênio, prioridade, observação, desde) | Oferecer a vaga a quem espera, na ordem justa |
+| Oferta de vaga (vaga, resultado, quem, quando) | Registro de que a vaga foi oferecida e no que deu (aceitou, recusou, aviso) |
+
+### 14.8 Permissão nova
+
+| Código | Área · verbo | Perfis de partida |
+|---|---|---|
+| `Recepcao.ListaDeEspera` | Lista de espera · incluir e oferecer vaga | Recepção, Gerente |
+
+Tipos de atendimento usam `Recepcao.ConfigurarAgenda`; série e contato, `Recepcao.Agendar`; achar horário, `Recepcao.Ver`.
+"Aceitou: agendar" pede `ListaDeEspera` **e** `Agendar`. O aviso do sino das vagas que combinam (próximos 7 dias) só chega a
+quem tem `ListaDeEspera`, com a porta `recepcao/agenda?visao=espera`.
+
+### 14.9 As quatro lentes desta volta
+
+- 🧑‍💻 **UX:** a grade mostra de relance o que está livre; clicar no livre marca ali; o nome cortado tem o nome inteiro na dica
+  (O5) e no rótulo acessível; o pop-out (P1) traz confirmar, registrar contato, remarcar, cancelar (com motivo; na série, só
+  este ou os próximos) e a ficha; achar horário dá 5 opções; a série mostra antes o que cabe; a vaga que combina com a lista
+  aparece marcada e, ao vagar, a lista vem sozinha. Carregando, vazio e falha diferentes em todas as vistas.
+- 🛠️ **DX:** regras no domínio (`ProcuraDeHorario`, `RegrasDaSerie`, `RegrasDaListaDeEspera`, `TipoDeAtendimentoDaAgenda`,
+  `ContatoDoAgendamento`, `PedidoDeEspera`) e na aplicação (`ServicoDaAgenda.Marcacao.cs`, `ConsultasDaRecepcao.Agenda.cs`,
+  `RaiasDaGrade`), com teste sem banco (`RegrasDaAgendaDeVerdadeTests`) e no PostgreSQL (`AgendaDeVerdadeNoBancoTests`). A
+  marcação avulsa, a da série e a da lista de espera passam pelo mesmo `MarcarSemSalvarAsync`. Migração só acrescenta.
+- 🤝 **CX:** nada é enviado ao paciente sem a clínica ligar o WhatsApp e a oferta de vaga; nenhum horário se perde (cancelado fica na lista); a
+  ordem da lista de espera é justa e registrada; custo zero nesta entrega (sem serviço pago).
+- 🎨 **UI:** esqueleto v6 (título com "?", números, abas com contagem, grade, pop-out, ação principal "Agendar"); grade de 8
+  (8 px a cada 5 minutos); a cor só reforça o texto do estado; encaixe tracejado, fechado em hachura, vaga com espera em âmbar;
+  CSS só de token em `wwwroot/css/agenda.css`.
+
+### 14.10 Para a migração (quem integra gera uma só)
+
+Tabelas novas: `TiposDeAtendimentoDaAgenda`, `ContatosDosAgendamentos` (FK `AgendamentoId`), `SeriesDeAgendamentos` (FK
+paciente, profissional, tipo), `ListaDeEspera` (FK paciente, profissional opcional, tipo opcional, convênio opcional,
+agendamento opcional; índice filtrado `Situacao = 1`) e `OfertasDeVaga` (FK `EsperaId`, profissional). Colunas novas em
+`Agendamentos`, ambas **anuláveis** (nada existente muda): `TipoDeAtendimentoId` (FK `TiposDeAtendimentoDaAgenda`) e `SerieId`
+(FK `SeriesDeAgendamentos`, índice filtrado `SerieId IS NOT NULL`).
+
+### 14.11 Para o dono decidir
+
+1. ~~**Avisar a vaga por WhatsApp**~~ **Ligado na junção com o WhatsApp oficial** (`AvisoDeVagaPeloWhatsApp`): o botão
+   "Avisar por mensagem" aparece quando o servidor tem o envio configurado; a chave "oferta de vaga" da clínica, o consentimento
+   e o celular são conferidos pelo serviço do WhatsApp. Gravada em arquivo (homologação) conta como não enviada.
+2. **Faltas:** hoje só o número aparece. Política (por exemplo, pedir confirmação a quem tem 3 faltas) é decisão da clínica.
+3. **Grade com dois turnos no mesmo dia** (manhã e noite com intervalo longo): hoje se usa a pausa; dois turnos de verdade
+   pedem mudança na grade.

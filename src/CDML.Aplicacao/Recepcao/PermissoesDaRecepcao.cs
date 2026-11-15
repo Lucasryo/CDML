@@ -34,6 +34,11 @@ public static class PermissoesDaRecepcao
         Descricao = "Definir a grade de cada profissional (dias, horários, duração), bloquear horários e ligar o profissional ao usuário dele.")]
     public const string ConfigurarAgenda = "Recepcao.ConfigurarAgenda";
 
+    /// <summary>Incluir na lista de espera, oferecer a vaga que combina e tirar da lista (com motivo).</summary>
+    [Permissao("Lista de espera", "incluir e oferecer vaga", PerfisDePartida = Balcao,
+        Descricao = "Incluir paciente na lista de espera, oferecer a vaga que combina (aceitou ou recusou) e tirar da lista com o motivo.")]
+    public const string ListaDeEspera = "Recepcao.ListaDeEspera";
+
     /// <summary>O profissional vê a própria agenda (só leitura).</summary>
     [Permissao("Minha agenda", "ver a própria agenda", PerfisDePartida = PerfilDePartida.Profissional | PerfilDePartida.Gerente,
         Descricao = "O profissional ligado a este usuário vê a própria agenda do dia e da semana, e quem já chegou. Só leitura.")]
