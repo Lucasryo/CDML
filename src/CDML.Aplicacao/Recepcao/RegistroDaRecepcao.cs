@@ -1,4 +1,6 @@
+using CDML.Aplicacao.Portas;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace CDML.Aplicacao.Recepcao;
 
@@ -14,6 +16,10 @@ public static class RegistroDaRecepcao
         servicos.AddScoped<IServicoDaAgenda, ServicoDaAgenda>();
         servicos.AddScoped<IServicoDoAtendimento, ServicoDoAtendimento>();
         servicos.AddScoped<IConsultasDaRecepcao, ConsultasDaRecepcao>();
+        servicos.AddScoped<IServicoDaMarcacao, ServicoDaAgenda>();
+        servicos.AddScoped<IConsultasDaAgenda, ConsultasDaRecepcao>();
+        // O aviso de vaga ao paciente nasce desligado: a frente do WhatsApp registra o envio de verdade antes (e vale por cima).
+        servicos.TryAddSingleton<IAvisoDeVagaAoPaciente, AvisoDeVagaDesligado>();
         return servicos;
     }
 }

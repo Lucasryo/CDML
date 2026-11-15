@@ -114,9 +114,12 @@ public sealed record DadosDoBloqueio(Guid? ProfissionalId, DateOnly? De, DateOnl
 public sealed record BloqueioNaAgenda(Guid? BloqueioId, Guid? ProfissionalId, string Alcance, DateOnly De, DateOnly Ate, TimeOnly? HoraDe, TimeOnly? HoraAte,
     string Motivo, bool Feriado, string? CriadoPor);
 
-/// <summary>Marcar um horário. <paramref name="DuracaoEmMinutos"/> nula: a da agenda do profissional.</summary>
+/// <summary>
+/// Marcar um horário. <paramref name="DuracaoEmMinutos"/> nula: a do tipo de atendimento ou, sem tipo, a da agenda do
+/// profissional. <paramref name="TipoDeAtendimentoId"/>: o tipo do cadastro (a natureza, a duração e o código vêm dele).
+/// </summary>
 public sealed record DadosDoAgendamento(Guid PacienteId, Guid ProfissionalId, DateOnly Data, TimeOnly Inicio, TipoDeAgendamento Tipo, Guid? ConvenioId,
-    bool Encaixe = false, int? DuracaoEmMinutos = null, string? CodigoDoProcedimento = null, string? Observacao = null);
+    bool Encaixe = false, int? DuracaoEmMinutos = null, string? CodigoDoProcedimento = null, string? Observacao = null, Guid? TipoDeAtendimentoId = null);
 
 /// <summary>O que a marcação devolve: o Id e os avisos que não impedem (carteirinha vencida ou ausente).</summary>
 public sealed record AgendamentoMarcado(Guid AgendamentoId, IReadOnlyList<string> Avisos);

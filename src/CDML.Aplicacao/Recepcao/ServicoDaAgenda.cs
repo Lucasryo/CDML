@@ -13,9 +13,13 @@ namespace CDML.Aplicacao.Recepcao;
 /// A agenda: a grade de cada profissional, os bloqueios e o ciclo de marcar (marcar, encaixar, remarcar, confirmar, cancelar).
 /// As regras do horário moram em <see cref="RegrasDaAgenda"/>; aqui se lê o que elas precisam e se grava com a trilha.
 /// </summary>
-public sealed class ServicoDaAgenda(IDadosDoFinanceiro dados, IUsuarioAtual usuario, IRelogio relogio, ICalendarioDeDiasUteis calendario)
+public sealed partial class ServicoDaAgenda(IDadosDoFinanceiro dados, IUsuarioAtual usuario, IRelogio relogio, ICalendarioDeDiasUteis calendario,
+    IAvisoDeVagaAoPaciente? avisoDeVaga = null)
     : BaseDaRecepcao(dados, usuario, relogio, calendario), IServicoDaAgenda
 {
+    /// <summary>A porta do aviso de vaga (desligada por padrão: não envia nada).</summary>
+    private readonly IAvisoDeVagaAoPaciente _avisoDeVaga = avisoDeVaga ?? new AvisoDeVagaDesligado();
+
     public Task<Resultado> DefinirGradeAsync(DadosDaGrade dados, CancellationToken ct = default) =>
         ExecutarAsync(PermissoesDaRecepcao.ConfigurarAgenda, async () =>
         {
@@ -96,31 +100,55 @@ public sealed class ServicoDaAgenda(IDadosDoFinanceiro dados, IUsuarioAtual usua
     public Task<Resultado<AgendamentoMarcado>> MarcarAsync(DadosDoAgendamento dados, CancellationToken ct = default) =>
         ExecutarAsync(PermissoesDaRecepcao.Agendar, async () =>
         {
-            ArgumentNullException.ThrowIfNull(dados);
-            var paciente = await ObterAsync(Dados.Ler<Contraparte>().Where(c => c.Id == dados.PacienteId && c.Tipo == TipoDeContraparte.Paciente && c.Ativa),
-                "Escolha o paciente (busque pelo nome, CPF ou telefone).", "paciente", ct).ConfigureAwait(false);
-            var profissional = await ProfissionalAtivoAsync(dados.ProfissionalId, ct).ConfigureAwait(false);
-            if (dados.ConvenioId is { } convenioId)
-            {
-                var ativo = await Dados.ExisteAsync(Dados.Ler<ConvenioDeFaturamento>().Where(c => c.Id == convenioId && c.Situacao == SituacaoDoConvenio.Ativo), ct).ConfigureAwait(false);
-                if (!ativo)
-                {
-                    throw new RegraVioladaException("Este convênio não está atendendo (pausado ou encerrado): marque como particular ou fale com o faturamento.", "convenio");
-                }
-            }
-
-            var agenda = await AgendaAsync(dados.ProfissionalId, ct).ConfigureAwait(false);
-            var duracao = dados.DuracaoEmMinutos ?? agenda?.DuracaoEmMinutos ?? 30;
-            var pedido = new HorarioPedido(dados.ProfissionalId, dados.Data, dados.Inicio, duracao, dados.Encaixe);
-            await ConferirAsync(pedido, agenda, ct).ConfigureAwait(false);
-            var a = Agendamento.Marcar(dados.PacienteId, dados.ProfissionalId, dados.Data, dados.Inicio, duracao, dados.Tipo, dados.ConvenioId, dados.Encaixe,
-                dados.CodigoDoProcedimento, dados.Observacao, Autor, Agora);
-            Dados.Adicionar(a);
-            Auditar(dados.Encaixe ? "agenda.encaixe" : "agenda.marcado", nameof(Agendamento), a.Id,
-                $"{Agendamento.Rotulo(a.Tipo)} de {paciente.Nome} com {profissional} em {a.Data:dd/MM/yyyy} às {a.Inicio:HH\\:mm}{(a.Encaixe ? " (encaixe)" : string.Empty)}");
+            var a = await MarcarSemSalvarAsync(dados, null, ct).ConfigureAwait(false);
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
             return new AgendamentoMarcado(a.Id, await AvisosAsync(a.PacienteId, a.ConvenioId, a.Data, ct).ConfigureAwait(false));
         }, ct);
+
+    /// <summary>
+    /// Confere e acrescenta o agendamento (com a trilha), sem salvar: quem chama salva junto o resto do ato (a série, a saída da
+    /// lista de espera). O tipo de atendimento do cadastro, quando vem, dá a natureza, a duração e o código.
+    /// </summary>
+    private async Task<Agendamento> MarcarSemSalvarAsync(DadosDoAgendamento dados, Guid? serieId, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(dados);
+        var paciente = await ObterAsync(Dados.Ler<Contraparte>().Where(c => c.Id == dados.PacienteId && c.Tipo == TipoDeContraparte.Paciente && c.Ativa),
+            "Escolha o paciente (busque pelo nome, CPF ou telefone).", "paciente", ct).ConfigureAwait(false);
+        var profissional = await ProfissionalAtivoAsync(dados.ProfissionalId, ct).ConfigureAwait(false);
+        if (dados.ConvenioId is { } convenioId)
+        {
+            var ativo = await Dados.ExisteAsync(Dados.Ler<ConvenioDeFaturamento>().Where(c => c.Id == convenioId && c.Situacao == SituacaoDoConvenio.Ativo), ct).ConfigureAwait(false);
+            if (!ativo)
+            {
+                throw new RegraVioladaException("Este convênio não está atendendo (pausado ou encerrado): marque como particular ou fale com o faturamento.", "convenio");
+            }
+        }
+
+        TipoDeAtendimentoDaAgenda? tipo = null;
+        if (dados.TipoDeAtendimentoId is { } tipoId)
+        {
+            tipo = await ObterAsync(Dados.Ler<TipoDeAtendimentoDaAgenda>().Where(t => t.Id == tipoId),
+                "Tipo de atendimento não encontrado: recarregue a tela.", "tipo", ct).ConfigureAwait(false);
+            if (!tipo.Ativo)
+            {
+                throw new RegraVioladaException($"O tipo \"{tipo.Nome}\" está desativado: escolha outro.", "tipo");
+            }
+        }
+
+        var agenda = await AgendaAsync(dados.ProfissionalId, ct).ConfigureAwait(false);
+        var duracao = dados.DuracaoEmMinutos ?? tipo?.DuracaoEmMinutos ?? agenda?.DuracaoEmMinutos ?? 30;
+        var natureza = tipo?.Natureza ?? dados.Tipo;
+        var codigo = string.IsNullOrWhiteSpace(dados.CodigoDoProcedimento) ? tipo?.CodigoDoProcedimento : dados.CodigoDoProcedimento;
+        var pedido = new HorarioPedido(dados.ProfissionalId, dados.Data, dados.Inicio, duracao, dados.Encaixe);
+        await ConferirAsync(pedido, agenda, ct).ConfigureAwait(false);
+        var a = Agendamento.Marcar(dados.PacienteId, dados.ProfissionalId, dados.Data, dados.Inicio, duracao, natureza, dados.ConvenioId, dados.Encaixe,
+            codigo, dados.Observacao, Autor, Agora, tipo?.Id, serieId);
+        Dados.Adicionar(a);
+        Auditar(dados.Encaixe ? "agenda.encaixe" : "agenda.marcado", nameof(Agendamento), a.Id,
+            $"{tipo?.Nome ?? Agendamento.Rotulo(a.Tipo)} de {paciente.Nome} com {profissional} em {a.Data:dd/MM/yyyy} às {a.Inicio:HH\\:mm}{(a.Encaixe ? " (encaixe)" : string.Empty)}"
+            + (serieId is null ? string.Empty : " (série)"));
+        return a;
+    }
 
     public Task<Resultado<AgendamentoMarcado>> RemarcarAsync(Guid agendamentoId, DateOnly data, TimeOnly inicio, bool encaixe, CancellationToken ct = default) =>
         ExecutarAsync(PermissoesDaRecepcao.Agendar, async () =>

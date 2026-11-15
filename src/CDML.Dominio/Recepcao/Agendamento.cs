@@ -119,13 +119,20 @@ public sealed class Agendamento
 
     public string? MotivoDaGuiaPendente { get; private set; }
 
+    /// <summary>O tipo de atendimento do cadastro (de onde veio a duração e o preparo). Nulo: marcado só com o <see cref="Tipo"/>.</summary>
+    public Guid? TipoDeAtendimentoId { get; private set; }
+
+    /// <summary>A série de que esta sessão faz parte (nula: horário avulso).</summary>
+    public Guid? SerieId { get; private set; }
+
     /// <summary>O horário ainda ocupa a agenda (cancelado e falta liberam).</summary>
     public bool Ocupa => Situacao is not (SituacaoDoAgendamento.Cancelado or SituacaoDoAgendamento.Faltou);
 
     public bool Aberto => Situacao is SituacaoDoAgendamento.Agendado or SituacaoDoAgendamento.Confirmado;
 
     public static Agendamento Marcar(Guid pacienteId, Guid profissionalId, DateOnly data, TimeOnly inicio, int duracaoEmMinutos, TipoDeAgendamento tipo,
-        Guid? convenioId, bool encaixe, string? codigoDoProcedimento, string? observacao, Autor autor, DateTimeOffset agora)
+        Guid? convenioId, bool encaixe, string? codigoDoProcedimento, string? observacao, Autor autor, DateTimeOffset agora, Guid? tipoDeAtendimentoId = null,
+        Guid? serieId = null)
     {
         ArgumentNullException.ThrowIfNull(autor);
         if (pacienteId == Guid.Empty)
@@ -146,7 +153,8 @@ public sealed class Agendamento
         var a = new Agendamento
         {
             Id = Guid.NewGuid(), PacienteId = pacienteId, ProfissionalId = profissionalId, Tipo = tipo, ConvenioId = convenioId,
-            Situacao = SituacaoDoAgendamento.Agendado, CriadoEm = agora, CriadoPorNome = autor.Nome,
+            Situacao = SituacaoDoAgendamento.Agendado, CriadoEm = agora, CriadoPorNome = autor.Nome, TipoDeAtendimentoId = tipoDeAtendimentoId,
+            SerieId = serieId,
         };
         a.DefinirHorario(data, inicio, duracaoEmMinutos, encaixe);
         a.CodigoDoProcedimento = LimparCodigo(codigoDoProcedimento);
