@@ -1,0 +1,185 @@
+@using P = CDML.Aplicacao.Recepcao.PermissoesDaRecepcao
+@using CDML.Aplicacao.Recepcao
+@using CDML.Dominio.Recepcao
+@inject IMesaNaTela Mesa
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
+@inject Notificacoes Notificacoes
+@* Os profissionais do dia (a mesa da secretária): uma linha por profissional com como ele está agora (chegou, atrasado,
+   avisou, em pausa), o horário, a ocupação da agenda e quem espera por ele. O clique abre o detalhe no lugar (pop-out),
+   com o histórico do dia e as ações: registrar chegada, pausa, volta e saída, e o imprevisto. A regra é do motor. *@
+
+<section class="mesa-secao" aria-labelledby="mesa-prof-titulo" data-profissionais>
+    <header class="mesa-secao__cab">
+        <h2 class="mesa-secao__titulo" id="mesa-prof-titulo">Profissionais do dia</h2>
+        <p class="t-12 suave" data-profissionais-resumo>@Resumo()</p>
+        @if (PodeRegistrarImprevisto) {<span class="mesa-secao__acao"><Botao Tipo="texto" Compacto="true" OnClick="() => NovoImprevistoAsync(null)" data-acao="imprevisto">Registrar imprevisto</Botao></span>}
+    </header>
+    @if (Dia.Profissionais.Count == 0)
+    {
+        <EstadoVazio Titulo="Ninguém atende neste dia" Texto="@(Dia.Feriado is { } f ? $"Feriado: {f}." : "Nenhum profissional tem grade nem horário marcado.")" />
+    }
+    else
+    {
+        <ul class="mesa-profissionais">
+            @foreach (var p in Dia.Profissionais)
+            {
+                var aberto = _aberto == p.ProfissionalId;
+                <li class="mesa-prof" @key="p.ProfissionalId" data-profissional="@p.ProfissionalId" data-estado="@p.Situacao.Estado" data-pede-acao="@(p.Situacao.PedeAcao ? "" : null)">
+                    <button type="button" class="mesa-prof__linha" aria-expanded="@(aberto ? "true" : "false")" @onclick="() => Alternar(p.ProfissionalId)">
+                        <span class="mesa-prof__nome"><span class="forte">@p.Nome</span><span class="t-12 suave">@(p.Especialidade is { } e ? $"{e} · " : null)@RotulosDaMesa.Horario(p)</span></span>
+                        <span class="mesa-prof__estado">
+                            <Selo Texto="@RotulosDaMesa.Estado(p.Situacao)" Tipo="@RotulosDaMesa.Tom(p.Situacao)" data-selo-profissional />
+                            @if (p.Situacao.SaiAs is { } sai) {<span class="t-12 cor-atencao">Sai às @sai.ToString("HH\\:mm")</span>}
+                            else if (p.BloqueioDoDia is { } b) {<span class="t-12 suave">@b</span>}
+                        </span>
+                        <span class="mesa-prof__ocupacao">
+                            <span class="mesa-barra@(p.Ocupacao.Percentual > 100 ? " mesa-barra--cheia" : null)" role="img" aria-label="@($"Ocupação {p.Ocupacao.Percentual}%")"><span class="mesa-barra__cheio" style="--v: @(RotulosDaMesa.Pct(p.Ocupacao.Percentual))"></span></span>
+                            <span class="t-12 suave" data-ocupacao>@RotulosDaMesa.Ocupacao(p.Ocupacao)@(p.Ocupacao.LivresComEspera > 0 ? $" · {p.Ocupacao.LivresComEspera} combina{(p.Ocupacao.LivresComEspera == 1 ? "" : "m")} com a espera" : null)</span>
+                        </span>
+                        <span class="mesa-prof__fila">
+                            <span><span class="mesa-prof__espera @(p.AtrasoDaFila > Dia.Tolerancia ? "cor-atencao" : null)" data-esperando>@p.Esperando</span> <span class="t-12 suave">esperando</span></span>
+                            <span class="t-12 suave">@Apoio(p)</span>
+                        </span>
+                    </button>
+                    @if (aberto) {<button type="button" class="popout-fora" tabindex="-1" aria-hidden="true" @onclick="Fechar" data-clique-fora></button>}
+                    <PopOut Aberto="aberto" Rotulo="@p.Nome" OnFechar="Fechar" Classe="mesa-pop" data-pop-profissional>
+                        <p class="popout__titulo">@p.Nome</p>
+                        <dl class="popout__dados">
+                            <dt>Agora</dt><dd>@RotulosDaMesa.Estado(p.Situacao)</dd>
+                            <dt>Hoje</dt><dd>@RotulosDaMesa.Horario(p)</dd>
+                            <dt>Agenda</dt><dd>@RotulosDaMesa.Ocupacao(p.Ocupacao)</dd>
+                            <dt>Fila</dt><dd>@Formato.Quantos(p.Esperando, "esperando", "esperando") · @p.EmAtendimento em atendimento · @Formato.Quantos(p.Atendidos, "atendido", "atendidos") · @p.AChegar a chegar</dd>
+                            @if (p.Proximo is { } prox) {<dt>Próximo</dt><dd>@prox@(p.ProximoHorario is { } h ? $" ({h:HH\\:mm})" : null)</dd>}
+                        </dl>
+                        @if (p.Movimentos.Count > 0)
+                        {
+                            <ol class="mesa-movimentos" aria-label="Registros de hoje" data-movimentos>
+                                @foreach (var m in p.Movimentos)
+                                {
+                                    <li><span class="mesa-movimentos__hora">@Formato.Hora(m.Em)</span>@PresencaDoProfissional.Rotulo(m.Movimento) · @m.Por@(m.Observacao is { } o ? $" · {o}" : null)</li>
+                                }
+                            </ol>
+                        }
+                        @if (Dia.Hoje && Usuario.Pode(P.RegistrarPresencaDoProfissional))
+                        {
+                            <CampoTexto Rotulo="Aconteceu às" Id="@($"pr-hora-{p.ProfissionalId:N}")" Tipo="time" Valor="@_hora" ValorChanged="v => _hora = v" Opcional="true"
+                                        Dica="Em branco: agora." Erro="@(_r?.Erro("Hora") ?? _r?.Erro("Movimento"))" />
+                            @if (_r is { Ok: false, Erros.Count: 0 } recusa) {<Aviso Tipo="erro" data-recusa>@recusa.Mensagem</Aviso>}
+                        }
+                        <div class="mesa-pop__acoes">
+                            @if (Dia.Hoje && Usuario.Pode(P.RegistrarPresencaDoProfissional))
+                            {
+                                var principal = RotulosDaMesa.Proximo(p.Situacao);
+                                @foreach (var m in RotulosDaMesa.Possiveis(p.Situacao))
+                                {
+                                    var mov = m;
+                                    <Botao Tipo="@(mov == principal ? "principal" : "secundario")" Compacto="true" OnClick="() => RegistrarAsync(p, mov)" RotuloAoGravar="Gravando…"
+                                           data-acao="@($"presenca-{RotulosDaMesa.Chave(mov)}")">@RotulosDaMesa.Botao(mov)</Botao>
+                                }
+                            }
+                            @if (Usuario.Pode(P.RegistrarImprevisto) && p.Situacao.Estado != EstadoDoProfissional.FoiEmbora)
+                            {
+                                @if (p.ImprevistoAbertoId is { } imprevisto)
+                                {
+                                    <Botao Tipo="texto" Compacto="true" OnClick="() => AbrirImprevistoAsync(imprevisto)" data-acao="ver-imprevisto">Ver o imprevisto</Botao>
+                                }
+                                else
+                                {
+                                    <Botao Tipo="texto" Compacto="true" OnClick="() => NovoImprevistoAsync(p.ProfissionalId)" data-acao="novo-imprevisto">Imprevisto…</Botao>
+                                }
+                            }
+                        </div>
+                    </PopOut>
+                </li>
+            }
+        </ul>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public MesaDoDia Dia { get; set; } = null!;
+
+    /// <summary>Algo mudou (presença registrada): a tela relê a mesa.</summary>
+    [Parameter] public EventCallback OnMudou { get; set; }
+
+    /// <summary>Abrir o formulário do imprevisto para este profissional.</summary>
+    [Parameter] public EventCallback<Guid?> OnNovoImprevisto { get; set; }
+
+    /// <summary>Mostra a porta do imprevisto no cabeçalho da seção (sem profissional escolhido).</summary>
+    [Parameter] public bool PodeRegistrarImprevisto { get; set; }
+
+    /// <summary>Abrir o imprevisto já registrado.</summary>
+    [Parameter] public EventCallback<Guid> OnAbrirImprevisto { get; set; }
+
+    private Guid? _aberto;
+    private string? _hora;
+    private ResultadoDaAcao? _r;
+    private bool _gravando;
+
+    private void Alternar(Guid id)
+    {
+        _aberto = _aberto == id ? null : id;
+        (_hora, _r) = (null, null);
+    }
+
+    private void Fechar() => _aberto = null;
+
+    private string Resumo()
+    {
+        var partes = new List<string>();
+        if (Dia.Hoje) partes.Add($"{Dia.Presentes} de {Formato.Quantos(Dia.Profissionais.Count, "profissional", "profissionais")} na clínica");
+        else partes.Add(Formato.Quantos(Dia.Profissionais.Count, "profissional atende", "profissionais atendem"));
+        if (Dia.ProfissionaisAtrasados > 0) partes.Add(Formato.Quantos(Dia.ProfissionaisAtrasados, "atrasado sem aviso", "atrasados sem aviso"));
+        if (Dia.NaoAtendem > 0) partes.Add($"{Dia.NaoAtendem} sem atendimento {(Dia.Hoje ? "hoje" : "neste dia")}");
+        return string.Join(" · ", partes);
+    }
+
+    private string Apoio(ProfissionalNoDia p) => p switch
+    {
+        { AtrasoDaFila: > 0 and var m } => $"fila {RotulosDaRecepcao.Minutos(TimeSpan.FromMinutes(m))} atrasada",
+        { Proximo: { } prox, ProximoHorario: { } h } => $"próximo {h:HH\\:mm} {PrimeiroNome(prox)}",
+        { AChegar: 0, Atendidos: > 0 } => "agenda do dia cumprida",
+        _ => $"{p.AChegar} a chegar",
+    };
+
+    private static string PrimeiroNome(string nome) => nome.Split(' ', StringSplitOptions.RemoveEmptyEntries) is { Length: > 1 } partes ? $"{partes[0]} {partes[1][0]}." : nome;
+
+    private async Task RegistrarAsync(ProfissionalNoDia p, MovimentoDoProfissional movimento)
+    {
+        if (_gravando) return;
+        _gravando = true;
+        try
+        {
+            TimeOnly? hora = null;
+            if (!string.IsNullOrWhiteSpace(_hora))
+            {
+                if (!TimeOnly.TryParse(_hora, Formato.PtBr, out var h))
+                {
+                    _r = ResultadoDaAcao.Recusado("Nada foi gravado.", new Dictionary<string, string> { ["Hora"] = "Informe a hora como 08:15, ou deixe em branco para agora." });
+                    return;
+                }
+
+                hora = h;
+            }
+
+            _r = await Mesa.RegistrarPresencaAsync(p.ProfissionalId, movimento, hora, null);
+            if (!_r.Ok) return;
+            Notificacoes.Sucesso($"{p.Nome}: {PresencaDoProfissional.Rotulo(movimento).ToLowerInvariant()}.");
+            (_aberto, _hora, _r) = (null, null, null);
+            await OnMudou.InvokeAsync();
+        }
+        finally { _gravando = false; }
+    }
+
+    private async Task NovoImprevistoAsync(Guid? profissionalId)
+    {
+        _aberto = null;
+        await OnNovoImprevisto.InvokeAsync(profissionalId);
+    }
+
+    private async Task AbrirImprevistoAsync(Guid imprevistoId)
+    {
+        _aberto = null;
+        await OnAbrirImprevisto.InvokeAsync(imprevistoId);
+    }
+}

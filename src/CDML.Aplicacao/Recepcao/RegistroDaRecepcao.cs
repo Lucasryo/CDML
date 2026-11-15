@@ -33,6 +33,9 @@ public static class RegistroDaRecepcao
         // O pré-atendimento: central de confirmação, autorização prévia do convênio e ligação recebida (lê o WhatsApp pelo serviço dele).
         servicos.AddScoped<IServicoDoPreAtendimento, ServicoDoPreAtendimento>();
         servicos.AddScoped<IConsultasDoPreAtendimento, ServicoDoPreAtendimento>();
+        // A mesa da secretária. O aviso do imprevisto por mensagem fica desligado até a clínica ter o modelo aprovado na Meta.
+        servicos.TryAddScoped<IAvisoDeImprevistoAoPaciente, AvisoDeImprevistoDesligado>();
+        servicos.AddScoped<IServicoDaMesa, ServicoDaMesa>();
         return servicos;
     }
 }

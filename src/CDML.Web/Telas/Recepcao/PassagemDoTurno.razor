@@ -1,0 +1,113 @@
+@using P = CDML.Aplicacao.Recepcao.PermissoesDaRecepcao
+@using CDML.Aplicacao.Recepcao
+@inject IMesaNaTela Mesa
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
+@inject Notificacoes Notificacoes
+@inject ILogger<PassagemDoTurno> Log
+@* A passagem de turno da recepção (a mesa da secretária): o resumo do dia que a pessoa confere ao sair — atendidos, faltas,
+   cancelados, quem ainda está na clínica, as pendências abertas e o que ELA recebeu no balcão, contado por forma e nunca
+   somado (o caixa fecha às cegas) — e o recado para quem chega. Registrada, não se altera: corrigir é passar de novo. *@
+
+<Flutuante Aberto="Aberto" OnFechar="() => OnFechar.InvokeAsync()" Id="passagem" Tipo="lateral" Titulo="Passar o turno"
+           Subtitulo="Confira o dia e deixe o recado. Quem chega vê ao abrir a recepção.">
+    <ChildContent>
+        @switch (_leitura.Estado)
+        {
+            case EstadoDaLeitura.Carregando:
+                <p class="so-leitor" role="status">Calculando o resumo do dia…</p>
+                <div data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+                break;
+            case EstadoDaLeitura.Falha:
+                <FalhaAoCarregar Titulo="Falha ao calcular o resumo" Texto="Nada foi registrado. Tente de novo." OnTentarDeNovo="LerAsync" Quando="_leitura.FalhouEm" />
+                break;
+            default:
+                var r = _leitura.Dado!;
+                var n = r.Numeros;
+                <div class="pilha g-24" data-passagem-resumo>
+                    @if (_r is { Ok: false, Erros.Count: 0 } recusa) {<Aviso Tipo="erro" data-recusa>@recusa.Mensagem</Aviso>}
+                    @if (r.Ultima is { Data: var dia } ultima && dia == r.Data)
+                    {
+                        <Aviso Tipo="info" data-ja-passada>Já houve passagem hoje, de @ultima.Por às @Formato.Hora(ultima.Em). Registrar de novo corrige: a anterior fica no registro.</Aviso>
+                    }
+                    <dl class="passagem-numeros" aria-label="Números do dia">
+                        <div><dt>Atendidos</dt><dd data-passagem="atendidos">@n.Atendidos</dd></div>
+                        <div><dt>Faltas</dt><dd data-passagem="faltas">@n.Faltas</dd></div>
+                        <div><dt>Cancelados</dt><dd data-passagem="cancelados">@n.Cancelados</dd></div>
+                        <div><dt>Na clínica</dt><dd class="@(n.NaClinica > 0 ? "cor-atencao" : null)" data-passagem="na-clinica">@n.NaClinica</dd></div>
+                        <div><dt>A chegar</dt><dd data-passagem="a-chegar">@n.AChegar</dd></div>
+                        <div><dt>Seus recebimentos</dt><dd data-passagem="recebimentos">@n.Recebimentos</dd></div>
+                    </dl>
+                    <section class="pilha g-8" aria-label="Ainda na clínica">
+                        <h3 class="imprevisto-sub__titulo">Ainda na clínica</h3>
+                        @if (r.AindaNaClinica.Count == 0) {<p class="t-12 suave">Ninguém esperando nem em atendimento.</p>}
+                        else {<ul class="passagem-lista" data-ainda-na-clinica>@foreach (var x in r.AindaNaClinica) {<li>@x</li>}</ul>}
+                    </section>
+                    <section class="pilha g-8" aria-label="Pendências">
+                        <h3 class="imprevisto-sub__titulo">Pendências abertas</h3>
+                        @if (r.Pendencias.Count == 0) {<p class="t-12 suave">Nada pendente.</p>}
+                        else {<ul class="passagem-lista" data-pendencias>@foreach (var x in r.Pendencias) {<li>@x</li>}</ul>}
+                    </section>
+                    <section class="pilha g-8" aria-label="Balcão">
+                        <h3 class="imprevisto-sub__titulo">Seu balcão hoje</h3>
+                        <p class="t-14" data-balcao>@(n.RecebimentosPorForma ?? "Nenhum recebimento seu hoje.")@(n.CaixaAberto ? " · caixa aberto" : null)</p>
+                        <p class="t-12 suave">Só quantos, por forma: o caixa fecha às cegas, sem valor na passagem.</p>
+                    </section>
+                    <Campo Rotulo="Recado para o próximo turno" Id="pt-observacao" Opcional="true" Erro="@_r?.Erro("Observacao")"
+                           Dica="Administrativo: o que ficou combinado, o que falta. Nunca dado de saúde.">
+                        <textarea class="entrada passagem-texto" id="pt-observacao" maxlength="1000" value="@_observacao" aria-describedby="pt-observacao-dica"
+                                  @oninput="e => _observacao = e.Value?.ToString()" data-foco></textarea>
+                    </Campo>
+                </div>
+                break;
+        }
+    </ChildContent>
+    <Rodape>
+        <Botao OnClick="() => OnFechar.InvokeAsync()">Voltar</Botao>
+        @if (Usuario.Pode(P.PassarTurno) && _leitura.Estado == EstadoDaLeitura.Pronto)
+        {
+            <Botao Tipo="principal" OnClick="RegistrarAsync" RotuloAoGravar="Registrando…" data-acao="registrar-passagem">Registrar a passagem</Botao>
+        }
+    </Rodape>
+</Flutuante>
+
+@code {
+    [Parameter] public bool Aberto { get; set; }
+
+    [Parameter] public EventCallback OnFechar { get; set; }
+
+    [Parameter] public EventCallback OnRegistrada { get; set; }
+
+    private readonly Leitura<ResumoDaPassagem> _leitura = new();
+    private string? _observacao;
+    private ResultadoDaAcao? _r;
+    private bool _gravando, _abertoAntes;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (Aberto && !_abertoAntes)
+        {
+            (_observacao, _r) = (null, null);
+            _abertoAntes = true;
+            await LerAsync();
+        }
+
+        if (!Aberto) _abertoAntes = false;
+    }
+
+    private Task LerAsync() => _leitura.CarregarAsync(ct => Mesa.ResumoDaPassagemAsync(ct), null, () => DateTimeOffset.Now, ex => Log.LogError(ex, "Passagem de turno: resumo não lido"));
+
+    private async Task RegistrarAsync()
+    {
+        if (_gravando || _leitura.Dado is not { } r) return;
+        _gravando = true;
+        try
+        {
+            var substitui = r.Ultima is { } u && u.Data == r.Data ? u.PassagemId : (Guid?)null;
+            _r = await Mesa.PassarTurnoAsync(_observacao, substitui);
+            if (!_r.Ok) return;
+            Notificacoes.Sucesso(_r.Mensagem);
+            await OnRegistrada.InvokeAsync();
+        }
+        finally { _gravando = false; }
+    }
+}

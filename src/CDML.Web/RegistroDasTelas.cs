@@ -55,6 +55,7 @@ public static class RegistroDasTelas
         // O atalho "Ligação" (moldura, Ctrl K, central de confirmação): uma porta por circuito para o mesmo painel.
         servicos.TryAddScoped<PortaDaLigacao>();
         Ligar<IPendenciasNaTela, Ligacoes.PendenciasSobreOMotor>(servicos);
+        Ligar<IMesaNaTela, Ligacoes.MesaSobreOMotor>(servicos);
         // A central de avisos fala com os contratos acima (já um escopo por chamada): vale igual no real e na prévia.
         servicos.TryAddScoped<IAvisosDaCentral, Ligacoes.AvisosSobreAsLeituras>();
         return servicos;
@@ -122,6 +123,7 @@ public static class RegistroDasTelas
         servicos.AddScoped<IMarcacaoNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Marcacao(sp));
         servicos.AddScoped<IPreAtendimentoNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().PreAtendimento(sp));
         servicos.AddScoped<IPendenciasNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Pendencias(sp));
+        servicos.AddScoped<IMesaNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Mesa(sp));
         return servicos;
     }
 }

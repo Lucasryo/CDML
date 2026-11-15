@@ -1,0 +1,530 @@
+@using P = CDML.Aplicacao.Recepcao.PermissoesDaRecepcao
+@using CDML.Aplicacao.Recepcao
+@using CDML.Dominio.Recepcao
+@inject IMesaNaTela Mesa
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
+@inject Notificacoes Notificacoes
+@inject Dialogos Dialogos
+@* O imprevisto do profissional (a mesa da secretária), num painel lateral. Primeiro o que aconteceu (vai atrasar X min, não
+   vem, precisa sair às HH:MM), com a prévia de quem é afetado ANTES de gravar. Registrado, o painel vira a resolução: a
+   Trilha viva diz em que pé está (avisar, decidir, encerrar) e a lista dos afetados recebe as ações em lote: avisar (registro
+   do contato), remarcar (a proposta aparece antes; só o que a pessoa confirmar é marcado), manter ou cancelar com motivo.
+   Cada ação grava todos os escolhidos ou nenhum (UX 7). Nada sai sozinho para o paciente. *@
+
+<Flutuante Aberto="Aberto" OnFechar="FecharAsync" Id="imprevisto" Tipo="lateral lateral--larga" Titulo="@Titulo()" Subtitulo="@Subtitulo()" EscFecha="_modo == Modo.Lista || _modo == Modo.Registro">
+    <ChildContent>
+        @if (_modo == Modo.Registro)
+        {
+            @Registro()
+        }
+        else if (Imprevisto is { } i)
+        {
+            @Resolucao(i)
+        }
+        else
+        {
+            <EstadoVazio Titulo="Imprevisto não encontrado" Texto="Recarregue a tela: ele pode ter sido encerrado por outra pessoa." />
+        }
+    </ChildContent>
+    <Rodape>
+        @switch (_modo)
+        {
+            case Modo.Registro:
+                <Botao OnClick="FecharAsync">Cancelar</Botao>
+                <Botao Tipo="principal" OnClick="RegistrarAsync" RotuloAoGravar="Registrando…" data-acao="registrar-imprevisto">Registrar imprevisto</Botao>
+                break;
+            case Modo.Avisar:
+                <Botao OnClick="Voltar">Voltar</Botao>
+                <Botao Tipo="principal" OnClick="AvisarAsync" RotuloAoGravar="Registrando…" data-acao="confirmar-aviso">@($"Registrar aviso de {_marcados.Count}")</Botao>
+                break;
+            case Modo.Remarcar:
+                <Botao OnClick="Voltar">Voltar</Botao>
+                @if (_propostas.Count > 0)
+                {
+                    <Botao Tipo="principal" OnClick="RemarcarAsync" RotuloAoGravar="Remarcando…" Desabilitado="_incluidas.Count == 0" data-acao="confirmar-remarcacao">@($"Remarcar {_incluidas.Count}")</Botao>
+                }
+                break;
+            case Modo.Cancelar:
+                <Botao OnClick="Voltar">Voltar</Botao>
+                <Botao Tipo="perigo" OnClick="CancelarAsync" RotuloAoGravar="Cancelando…" data-acao="confirmar-cancelamento-lote">@($"Cancelar {_marcados.Count} {(_marcados.Count == 1 ? "horário" : "horários")}")</Botao>
+                break;
+            case Modo.Encerrar:
+                <Botao OnClick="Voltar">Voltar</Botao>
+                <Botao Tipo="principal" OnClick="EncerrarAsync" RotuloAoGravar="Encerrando…" data-acao="confirmar-encerramento">Encerrar o imprevisto</Botao>
+                break;
+            default:
+                <Botao OnClick="FecharAsync">Fechar</Botao>
+                @if (Imprevisto is { Aberto: true } && Usuario.Pode(P.RegistrarImprevisto))
+                {
+                    <Botao Tipo="texto" OnClick="() => Entrar(Modo.Encerrar)" data-acao="encerrar-imprevisto">Encerrar o imprevisto…</Botao>
+                }
+                break;
+        }
+    </Rodape>
+</Flutuante>
+
+@code {
+    private enum Modo { Registro, Lista, Avisar, Remarcar, Cancelar, Encerrar }
+
+    [Parameter] public bool Aberto { get; set; }
+
+    [Parameter, EditorRequired] public MesaDoDia Dia { get; set; } = null!;
+
+    /// <summary>Para registrar: o profissional (o formulário abre em branco).</summary>
+    [Parameter] public Guid? ProfissionalId { get; set; }
+
+    /// <summary>Para resolver: o imprevisto já registrado (vem da mesa relida).</summary>
+    [Parameter] public Guid? ImprevistoId { get; set; }
+
+    [Parameter] public EventCallback OnFechar { get; set; }
+
+    /// <summary>Algo foi gravado: a tela relê a mesa (e a fila).</summary>
+    [Parameter] public EventCallback OnMudou { get; set; }
+
+    /// <summary>O imprevisto foi registrado: a tela passa a mostrar a resolução dele.</summary>
+    [Parameter] public EventCallback<Guid> OnRegistrado { get; set; }
+
+    private Modo _modo = Modo.Lista;
+    private Guid? _profissional;
+    private TipoDeImprevisto? _tipo;
+    private string? _minutos, _saiAs, _motivo, _motivoDoLote, _motivoDoEncerramento;
+    private bool _fecharAgenda = true;
+    private PrevisaoDoImprevisto? _previsao;
+    private ResultadoDaAcao? _r, _rPrevisao;
+    private readonly HashSet<Guid> _marcados = [];
+    private MeioDoContato _meio = MeioDoContato.Telefone;
+    private bool _falou = true, _manter, _porMensagem;
+    private DestinoDaRemarcacao _destino = DestinoDaRemarcacao.MesmaEspecialidade;
+    private IReadOnlyList<RemarcacaoNaTela> _propostas = [];
+    private readonly HashSet<Guid> _incluidas = [];
+    private bool _gravando, _abertoAntes;
+    private Guid? _imprevistoAntes;
+
+    private ImprevistoNaTela? Imprevisto => ImprevistoId is { } id ? Dia.Imprevistos.FirstOrDefault(i => i.ImprevistoId == id) : null;
+
+    private ProfissionalNoDia? Profissional => Dia.Profissionais.FirstOrDefault(p => p.ProfissionalId == (_profissional ?? Imprevisto?.ProfissionalId));
+
+    protected override void OnParametersSet()
+    {
+        // Ao abrir (ou trocar de imprevisto), o painel começa do começo: o formulário em branco ou a lista sem escolha.
+        if (Aberto && (!_abertoAntes || _imprevistoAntes != ImprevistoId))
+        {
+            _modo = ImprevistoId is null ? Modo.Registro : Modo.Lista;
+            _profissional = ProfissionalId;
+            (_tipo, _minutos, _saiAs, _motivo, _previsao, _r, _rPrevisao, _fecharAgenda) = (null, null, null, null, null, null, null, true);
+            _marcados.Clear();
+            if (Imprevisto is { } i) _marcados.UnionWith(i.Afetados.Where(a => a.Decidivel).Select(a => a.AgendamentoId));
+        }
+
+        _abertoAntes = Aberto;
+        _imprevistoAntes = ImprevistoId;
+    }
+
+    private string Titulo() => _modo == Modo.Registro ? "Imprevisto do profissional" : Imprevisto is { } i ? $"{i.Profissional}: {i.Descricao.ToLowerInvariant()}" : "Imprevisto";
+
+    private string? Subtitulo() => _modo == Modo.Registro
+        ? $"O que o profissional avisou para {(Dia.Hoje ? "hoje" : Formato.DiaPorExtenso(Dia.Data).TrimEnd('.'))}. Antes de gravar, você vê quem é afetado."
+        : Imprevisto is { } i ? $"Registrado por {i.RegistradoPor} às {Formato.Hora(i.RegistradoEm)}{(i.Motivo is { } m ? $" · {m}" : null)}" : null;
+
+    // ───────────── Registro ─────────────
+
+    private RenderFragment Registro() => __builder =>
+    {
+        var opcoes = Dia.Profissionais.Select(p => new Opcao(p.ProfissionalId.ToString(), p.Nome)).ToList();
+        <div class="pilha g-24" data-imprevisto-registro>
+            @if (_r is { Ok: false, Erros.Count: 0 } recusa) {<Aviso Tipo="erro" data-recusa>@recusa.Mensagem</Aviso>}
+            <CampoSelecao Rotulo="Profissional" Id="im-profissional" Opcoes="opcoes" Valor="@_profissional?.ToString()" ValorChanged="TrocarProfissionalAsync" Erro="@_r?.Erro("Profissional")" />
+            <fieldset class="imprevisto-tipos" aria-label="O que aconteceu">
+                @foreach (var (tipo, rotulo) in new[] { (TipoDeImprevisto.Atraso, "Vai atrasar"), (TipoDeImprevisto.NaoVem, "Não vem"), (TipoDeImprevisto.SaiAntes, "Precisa sair mais cedo") })
+                {
+                    var t = tipo;
+                    var desabilitado = t == TipoDeImprevisto.Atraso && !Dia.Hoje;
+                    <label class="imprevisto-tipo" data-tipo="@t">
+                        <input type="radio" name="im-tipo" checked="@(_tipo == t)" disabled="@desabilitado" @onchange="() => TrocarTipoAsync(t)" />@rotulo
+                    </label>
+                }
+            </fieldset>
+            @if (_r?.Erro("Tipo") is { } erroTipo) {<p class="erro-msg" data-erro-campo><Icone Nome="erro" /><span>@erroTipo</span></p>}
+            @if (_tipo == TipoDeImprevisto.Atraso)
+            {
+                <CampoTexto Rotulo="Atraso, em minutos" Id="im-minutos" Numerico="true" Valor="@_minutos" ValorChanged="v => TrocarMinutosAsync(v)" Maximo="3"
+                            Erro="@_r?.Erro("Minutos")" Dica="A chegada prevista conta do início do dia (ou de agora, se já passou)." data-foco />
+            }
+            else if (_tipo == TipoDeImprevisto.SaiAntes)
+            {
+                <CampoTexto Rotulo="Sai às" Id="im-sai" Tipo="time" Valor="@_saiAs" ValorChanged="v => TrocarSaidaAsync(v)" Erro="@_r?.Erro("SaiAs")" />
+            }
+            @if (_tipo is TipoDeImprevisto.NaoVem or TipoDeImprevisto.SaiAntes && Usuario.Pode(P.ConfigurarAgenda))
+            {
+                <label class="marca" data-fechar-agenda><input type="checkbox" checked="@_fecharAgenda" @onchange="e => _fecharAgenda = e.Value is true" />Fechar a agenda no período (ninguém marca ali)</label>
+            }
+            <CampoTexto Rotulo="O que o profissional disse" Id="im-motivo" Valor="@_motivo" ValorChanged="v => _motivo = v" Maximo="200" Opcional="true"
+                        Dica="Administrativo (trânsito, problema de família). Nunca dado de saúde." Erro="@_r?.Erro("Motivo")" />
+            @if (_rPrevisao is { Ok: false } rp && _tipo is not null)
+            {
+                <Aviso Tipo="atencao" data-previsao-recusa>@(rp.Erros.Values.FirstOrDefault() ?? rp.Mensagem)</Aviso>
+            }
+            else if (_previsao is { } prev)
+            {
+                <div class="pilha g-8" data-previsao>
+                    <h3 class="imprevisto-sub__titulo">@(prev.Afetados.Count == 0 ? "Nenhum paciente afetado" : Formato.Quantos(prev.Afetados.Count, "paciente afetado", "pacientes afetados"))</h3>
+                    @if (prev.ChegadaPrevista is { } chega) {<p class="t-12 suave">Chegada prevista às @chega.ToString("HH\\:mm"). Os horários andam em cascata; um buraco na agenda absorve o atraso.</p>}
+                    @if (prev.Afetados.Count > 0)
+                    {
+                        <table class="afetados">
+                            <thead><tr><th scope="col" class="num">Horário</th><th scope="col">Paciente</th><th scope="col">@(prev.ChegadaPrevista is null ? "Situação" : "Previsão")</th></tr></thead>
+                            <tbody>
+                                @foreach (var a in prev.Afetados)
+                                {
+                                    <tr data-afetado-previsto="@a.AgendamentoId">
+                                        <td class="num">@a.InicioOriginal.ToString("HH\\:mm")</td>
+                                        <td><span class="forte">@a.Paciente</span>@if (a.Telefone is { } tel) {<br /><span class="t-12 suave">@tel</span>}</td>
+                                        <td>@if (a.AtrasoPrevisto is { } atraso) {<span>~@atraso min depois (@a.InicioOriginal.AddMinutes(atraso).ToString("HH\\:mm"))</span>}
+                                            else {<span>@RotulosDaRecepcao.De(a.SituacaoAgora)</span>}
+                                            @if (a.JaNaClinica) {<Selo Texto="Já na sala de espera" Tipo="atencao" />}</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    }
+                </div>
+            }
+        </div>
+    };
+
+    private async Task TrocarProfissionalAsync(string? v)
+    {
+        _profissional = Guid.TryParse(v, out var g) ? g : null;
+        await PreverAsync();
+    }
+
+    private async Task TrocarTipoAsync(TipoDeImprevisto t)
+    {
+        _tipo = t;
+        _r = null;
+        await PreverAsync();
+    }
+
+    private async Task TrocarMinutosAsync(string? v)
+    {
+        _minutos = v;
+        await PreverAsync();
+    }
+
+    private async Task TrocarSaidaAsync(string? v)
+    {
+        _saiAs = v;
+        await PreverAsync();
+    }
+
+    private DadosDoImprevisto Dados() => new(_profissional ?? Guid.Empty, _tipo, int.TryParse(_minutos, out var m) ? m : null,
+        TimeOnly.TryParse(_saiAs, Formato.PtBr, out var s) ? s : null, _motivo, _fecharAgenda && Usuario.Pode(P.ConfigurarAgenda), Dia.Data);
+
+    /// <summary>A prévia de quem é afetado, a cada mudança do formulário (nada gravado).</summary>
+    private async Task PreverAsync()
+    {
+        _previsao = null;
+        _rPrevisao = null;
+        if (_profissional is null || _tipo is null) return;
+        if (_tipo == TipoDeImprevisto.Atraso && string.IsNullOrWhiteSpace(_minutos)) return;
+        if (_tipo == TipoDeImprevisto.SaiAntes && string.IsNullOrWhiteSpace(_saiAs)) return;
+        var r = await Mesa.PreverImprevistoAsync(Dados());
+        (_previsao, _rPrevisao) = (r.Previsao, r.Resultado.Ok ? null : r.Resultado);
+    }
+
+    private async Task RegistrarAsync()
+    {
+        if (_gravando) return;
+        var falta = Traducao();
+        if (falta is not null) { _r = falta; return; }
+        _gravando = true;
+        try
+        {
+            _r = await Mesa.RegistrarImprevistoAsync(Dados());
+            if (!_r.Ok) return;
+            Notificacoes.Sucesso(_r.Mensagem);
+            var id = _r.Id!.Value;
+            _r = null;
+            await OnRegistrado.InvokeAsync(id);
+        }
+        finally { _gravando = false; }
+    }
+
+    /// <summary>O que falta no formulário, dito junto do campo (nada gravado).</summary>
+    private ResultadoDaAcao? Traducao()
+    {
+        var erros = new Dictionary<string, string>();
+        if (_profissional is null) erros["Profissional"] = "Escolha o profissional.";
+        if (_tipo is null) erros["Tipo"] = "Escolha o que aconteceu: vai atrasar, não vem ou precisa sair mais cedo.";
+        if (_tipo == TipoDeImprevisto.Atraso && !int.TryParse(_minutos, out _)) erros["Minutos"] = "Diga de quantos minutos é o atraso (de 1 a 480).";
+        if (_tipo == TipoDeImprevisto.SaiAntes && !TimeOnly.TryParse(_saiAs, Formato.PtBr, out _)) erros["SaiAs"] = "Diga a que horas o profissional precisa sair (como 15:00).";
+        return erros.Count == 0 ? null : ResultadoDaAcao.Recusado($"Nada foi gravado. Corrija {(erros.Count == 1 ? "o campo marcado" : $"os {erros.Count} campos marcados")}.", erros);
+    }
+
+    // ───────────── Resolução ─────────────
+
+    private RenderFragment Resolucao(ImprevistoNaTela i) => __builder =>
+    {
+        var decidiveis = i.Afetados.Where(a => a.Decidivel).ToList();
+        var marcados = decidiveis.Where(a => _marcados.Contains(a.AgendamentoId)).ToList();
+        <div class="pilha g-24" data-imprevisto="@i.ImprevistoId" data-situacao-imprevisto="@i.Situacao">
+            <Trilha Estado="EstadoDaTrilha(i)" />
+            @if (_r is { Ok: false } recusa) {<Aviso Tipo="erro" data-recusa>@(recusa.Erros.Count == 0 ? recusa.Mensagem : string.Join(" ", recusa.Erros.Values))</Aviso>}
+            @if (!i.Aberto)
+            {
+                <Aviso Tipo="info">Encerrado por @i.EncerradoPor@(i.EncerradoEm is { } em ? $" às {Formato.Hora(em)}" : null): @i.MotivoDoEncerramento</Aviso>
+            }
+            else if (_modo == Modo.Lista && decidiveis.Count > 0)
+            {
+                <div class="linha linha--quebra g-8" role="toolbar" aria-label="Ações para os escolhidos" data-acoes-lote>
+                    <span class="t-12 suave">@Formato.Quantos(marcados.Count, "escolhido", "escolhidos")</span>
+                    <Botao Tipo="principal" Compacto="true" Desabilitado="marcados.Count == 0" OnClick="() => Entrar(Modo.Avisar)" data-acao="avisar">Avisar</Botao>
+                    @if (Usuario.Pode(P.ResolverEmLote) && Usuario.Pode(P.Agendar))
+                    {
+                        <Botao Compacto="true" Desabilitado="marcados.Count == 0" OnClick="EntrarEmRemarcarAsync" data-acao="remarcar">Remarcar</Botao>
+                    }
+                    <Botao Compacto="true" Desabilitado="marcados.Count == 0" OnClick="ManterAsync" RotuloAoGravar="Gravando…" data-acao="manter">Manter</Botao>
+                    @if (Usuario.Pode(P.ResolverEmLote) && Usuario.Pode(P.Agendar))
+                    {
+                        <Botao Tipo="perigo-contorno" Compacto="true" Desabilitado="marcados.Count == 0" OnClick="() => Entrar(Modo.Cancelar)" data-acao="cancelar-lote">Cancelar…</Botao>
+                    }
+                </div>
+            }
+            @switch (_modo)
+            {
+                case Modo.Avisar:
+                    <div class="imprevisto-sub" data-sub="avisar">
+                        <h3 class="imprevisto-sub__titulo">Avisar @Formato.Quantos(marcados.Count, "paciente", "pacientes")</h3>
+                        @if (!Dia.AvisoPorMensagem)
+                        {
+                            <p class="t-12 suave" data-mensagem-desligada>O envio de mensagem da clínica está desligado: ligue (o telefone está na lista) e registre aqui.</p>
+                        }
+                        else
+                        {
+                            <label class="marca"><input type="checkbox" checked="@_porMensagem" @onchange="e => _porMensagem = e.Value is true" />Enviar pela mensagem da clínica (uma por paciente)</label>
+                        }
+                        <CampoSelecao Rotulo="Por onde" Id="im-meio" Opcoes="Meios" Valor="@_meio.ToString()" ValorChanged="v => _meio = Enum.TryParse<MeioDoContato>(v, out var m) ? m : MeioDoContato.Telefone" Erro="@_r?.Erro("Meio")" />
+                        @if (!_porMensagem)
+                        {
+                            <div class="imprevisto-escolha" role="radiogroup" aria-label="Conseguiu falar?">
+                                <label class="marca"><input type="radio" name="im-falou" checked="@_falou" @onchange="() => _falou = true" />Falei com o paciente</label>
+                                <label class="marca"><input type="radio" name="im-falou" checked="@(!_falou)" @onchange="() => { _falou = false; _manter = false; }" />Não atendeu</label>
+                            </div>
+                        }
+                        @if (_falou || _porMensagem)
+                        {
+                            <label class="marca" data-manter><input type="checkbox" checked="@_manter" @onchange="e => _manter = e.Value is true" />Fica no horário (decisão: manter)</label>
+                        }
+                    </div>
+                    break;
+                case Modo.Remarcar:
+                    <div class="imprevisto-sub" data-sub="remarcar">
+                        <h3 class="imprevisto-sub__titulo">Remarcar @Formato.Quantos(marcados.Count, "paciente", "pacientes")</h3>
+                        <CampoSelecao Rotulo="Para onde" Id="im-destino" Opcoes="Destinos(i)" Valor="@_destino.ToString()" ValorChanged="TrocarDestinoAsync" Erro="@_r?.Erro("Destino")" />
+                        @if (_propostas.Count > 0)
+                        {
+                            <p class="t-12 suave">Confira: só os marcados são remarcados. A regra da agenda confere cada um de novo ao gravar.</p>
+                            <table class="afetados" data-propostas>
+                                <thead><tr><th scope="col" class="afetados__marca"><span class="so-leitor">Remarcar</span></th><th scope="col">Paciente</th><th scope="col">Horário novo</th></tr></thead>
+                                <tbody>
+                                    @foreach (var p in _propostas)
+                                    {
+                                        var prop = p;
+                                        <tr data-proposta="@p.AgendamentoId">
+                                            <td>@if (p.Data is not null) {<label class="marca"><input type="checkbox" checked="@_incluidas.Contains(p.AgendamentoId)" aria-label="@($"Remarcar {p.Paciente}")" @onchange="e => Incluir(prop.AgendamentoId, e.Value is true)" /></label>}</td>
+                                            <td><span class="forte">@p.Paciente</span><br /><span class="t-12 suave">era às @p.InicioOriginal.ToString("HH\\:mm")</span></td>
+                                            <td>@if (p.Data is { } d && p.Inicio is { } h) {<span class="num">@d.ToString("ddd dd/MM", Formato.PtBr) às @h.ToString("HH\\:mm")</span><br /><span class="t-12 suave">@p.Profissional</span>}
+                                                else {<span class="cor-atencao">@p.SemHorario</span>}</td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        }
+                    </div>
+                    break;
+                case Modo.Cancelar:
+                    <div class="imprevisto-sub" data-sub="cancelar">
+                        <h3 class="imprevisto-sub__titulo">Cancelar @Formato.Quantos(marcados.Count, "horário", "horários")</h3>
+                        <p class="t-12 suave">O registro fica, com o motivo, quem cancelou e quando. Os horários voltam a ficar livres.</p>
+                        <CampoTexto Rotulo="Motivo" Id="im-motivo-lote" Valor="@_motivoDoLote" ValorChanged="v => _motivoDoLote = v" Maximo="300" Erro="@_r?.Erro("Motivo")" data-foco />
+                    </div>
+                    break;
+                case Modo.Encerrar:
+                    <div class="imprevisto-sub" data-sub="encerrar">
+                        <h3 class="imprevisto-sub__titulo">Encerrar o imprevisto</h3>
+                        <p class="t-12 suave">@(i.Pendentes > 0 ? $"{Formato.Quantos(i.Pendentes, "paciente continua", "pacientes continuam")} como está na agenda, sem decisão registrada aqui." : "Todos os pacientes já têm decisão.")</p>
+                        <CampoTexto Rotulo="Por quê" Id="im-encerrar" Valor="@_motivoDoEncerramento" ValorChanged="v => _motivoDoEncerramento = v" Maximo="200" Erro="@_r?.Erro("Motivo")"
+                                    Dica="Por exemplo: o profissional chegou, o aviso foi desfeito." data-foco />
+                    </div>
+                    break;
+            }
+            <table class="afetados" data-afetados>
+                <thead>
+                    <tr>
+                        <th scope="col" class="afetados__marca">
+                            @if (i.Aberto && _modo == Modo.Lista && decidiveis.Count > 0)
+                            {
+                                <label class="marca"><input type="checkbox" checked="@(marcados.Count == decidiveis.Count)" aria-label="Escolher todos sem decisão" @onchange="e => Todos(decidiveis, e.Value is true)" data-marcar-todos /></label>
+                            }
+                        </th>
+                        <th scope="col" class="num">Horário</th>
+                        <th scope="col">Paciente</th>
+                        <th scope="col">Aviso e decisão</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var a in i.Afetados)
+                    {
+                        var afetado = a;
+                        <tr data-afetado="@a.AgendamentoId" data-decidido="@(a.Decidivel ? null : "")">
+                            <td>@if (a.Decidivel && i.Aberto && _modo == Modo.Lista) {<label class="marca"><input type="checkbox" checked="@_marcados.Contains(a.AgendamentoId)" aria-label="@($"Escolher {a.Paciente}")" @onchange="e => Marcar(afetado.AgendamentoId, e.Value is true)" data-marcar /></label>}</td>
+                            <td class="num">@a.InicioOriginal.ToString("HH\\:mm")@if (a.AtrasoPrevisto is { } atraso) {<br /><span class="t-12 cor-atencao">+@atraso min</span>}</td>
+                            <td><span class="forte">@a.Paciente</span>@if (a.Telefone is { } tel) {<br /><span class="t-12 suave">@tel</span>}@if (a.JaNaClinica) {<br /><span class="t-12 cor-atencao">Na sala de espera: avise no balcão</span>}</td>
+                            <td class="afetados__decisao">
+                                <Selo Texto="@RotulosDaMesa.Decisao(a)" Tipo="@RotulosDaMesa.Tom(a.Decisao)" data-decisao="@(a.Decisao?.ToString() ?? "Pendente")" />
+                                @if (a.DetalheDaDecisao is { } det && a.Decisao is not null) {<div class="t-12 suave">@det</div>}
+                                @if (a.AgoraEm is { } agoraEm && a.Decisao is null) {<div class="t-12 suave">Agora: @agoraEm</div>}
+                                @if (RotulosDaMesa.Aviso(a) is { } aviso) {<div class="t-12 @(a.Falou == true ? "suave" : "cor-atencao")" data-aviso>@aviso</div>}
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    };
+
+    private static readonly IReadOnlyList<Opcao> Meios =
+    [
+        new(nameof(MeioDoContato.Telefone), "Telefone"), new(nameof(MeioDoContato.WhatsApp), "WhatsApp (do celular da clínica)"),
+        new(nameof(MeioDoContato.Presencial), "Pessoalmente, no balcão"), new(nameof(MeioDoContato.Email), "E-mail"),
+    ];
+
+    private List<Opcao> Destinos(ImprevistoNaTela i) =>
+    [
+        new(nameof(DestinoDaRemarcacao.MesmaEspecialidade), $"Outro profissional de {i.Especialidade ?? "a mesma especialidade"}, o mais cedo possível"),
+        new(nameof(DestinoDaRemarcacao.MesmoProfissional), $"{i.Profissional}, no próximo horário livre"),
+    ];
+
+    /// <summary>A Trilha viva do imprevisto: registrado, avisar, decidir, encerrado. "Espera" é o que pede a pessoa.</summary>
+    private static EstadoTrilha EstadoDaTrilha(ImprevistoNaTela i)
+    {
+        var total = i.Afetados.Count;
+        var avisados = i.Afetados.Count(a => a.Falou == true || a.Decisao is not null);
+        var decididos = i.Afetados.Count(a => !a.Decidivel);
+        var aberto = i.Aberto;
+        return new EstadoTrilha("Resolver o imprevisto",
+        [
+            new("registrado", "Registrado", EstadoDaEtapa.Feita, $"{i.RegistradoPor}, {Formato.Hora(i.RegistradoEm)}", Formato.Quantos(total, "afetado", "afetados")),
+            new("avisar", "Avisar os pacientes", avisados == total ? EstadoDaEtapa.Feita : aberto ? EstadoDaEtapa.Espera : EstadoDaEtapa.Pendente,
+                total == 0 ? "Ninguém a avisar" : $"{avisados} de {total}", avisados == total ? null : $"{total - avisados} sem aviso"),
+            new("decidir", "Decidir cada horário", decididos == total ? EstadoDaEtapa.Feita : aberto ? EstadoDaEtapa.Espera : EstadoDaEtapa.Pendente,
+                total == 0 ? "Nada a decidir" : $"{decididos} de {total}", decididos == total ? null : $"{total - decididos} sem decisão"),
+            new("encerrar", "Encerrar", aberto ? EstadoDaEtapa.Pendente : EstadoDaEtapa.Feita, aberto ? "Quando o profissional chegar ou o aviso acabar" : i.MotivoDoEncerramento),
+        ], i.Profissional, Anuncio: $"{decididos} de {total} pacientes com decisão");
+    }
+
+    private void Marcar(Guid id, bool sim)
+    {
+        if (sim) _marcados.Add(id);
+        else _marcados.Remove(id);
+    }
+
+    private void Todos(IEnumerable<AfetadoNaTela> decidiveis, bool sim)
+    {
+        _marcados.Clear();
+        if (sim) _marcados.UnionWith(decidiveis.Select(a => a.AgendamentoId));
+    }
+
+    private void Incluir(Guid id, bool sim)
+    {
+        if (sim) _incluidas.Add(id);
+        else _incluidas.Remove(id);
+    }
+
+    private void Entrar(Modo modo)
+    {
+        _modo = modo;
+        _r = null;
+        if (modo == Modo.Avisar)
+        {
+            (_meio, _falou, _porMensagem) = (MeioDoContato.Telefone, true, false);
+            _manter = Imprevisto?.Tipo == TipoDeImprevisto.Atraso;
+        }
+
+        if (modo == Modo.Cancelar) _motivoDoLote = Imprevisto is { } i ? $"{i.Profissional}: {i.Descricao.ToLowerInvariant()} (imprevisto)" : null;
+        if (modo == Modo.Encerrar) _motivoDoEncerramento = null;
+    }
+
+    private void Voltar()
+    {
+        _modo = Modo.Lista;
+        (_r, _propostas) = (null, []);
+        _incluidas.Clear();
+    }
+
+    /// <summary>Os escolhidos que ainda dá para decidir (o que outra pessoa decidiu enquanto isso fica de fora).</summary>
+    private List<Guid> Escolhidos() => Imprevisto is { } i ? i.Afetados.Where(a => a.Decidivel && _marcados.Contains(a.AgendamentoId)).Select(a => a.AgendamentoId).ToList() : [];
+
+    private async Task AvisarAsync() =>
+        await GravarAsync(() => Mesa.AvisarAsync(new AvisoEmLote(ImprevistoId!.Value, Escolhidos(), _meio, _falou || _porMensagem, _manter, _porMensagem)));
+
+    private async Task ManterAsync() => await GravarAsync(() => Mesa.ManterAsync(ImprevistoId!.Value, Escolhidos()));
+
+    private async Task EntrarEmRemarcarAsync()
+    {
+        Entrar(Modo.Remarcar);
+        await ProporAsync();
+    }
+
+    private async Task TrocarDestinoAsync(string? v)
+    {
+        _destino = Enum.TryParse<DestinoDaRemarcacao>(v, out var d) ? d : DestinoDaRemarcacao.MesmaEspecialidade;
+        await ProporAsync();
+    }
+
+    private async Task ProporAsync()
+    {
+        _incluidas.Clear();
+        var r = await Mesa.ProporRemarcacaoAsync(new PedidoDeRemarcacao(ImprevistoId!.Value, Escolhidos(), _destino));
+        _propostas = r.Propostas;
+        _r = r.Resultado.Ok ? null : r.Resultado;
+        _incluidas.UnionWith(_propostas.Where(p => p.Data is not null).Select(p => p.AgendamentoId));
+    }
+
+    private async Task RemarcarAsync() =>
+        await GravarAsync(() => Mesa.RemarcarEmLoteAsync(ImprevistoId!.Value, _propostas
+            .Where(p => _incluidas.Contains(p.AgendamentoId) && p is { ProfissionalId: not null, Data: not null, Inicio: not null })
+            .Select(p => new RemarcacaoConfirmada(p.AgendamentoId, p.ProfissionalId!.Value, p.Data!.Value, p.Inicio!.Value)).ToList()));
+
+    private async Task CancelarAsync()
+    {
+        var n = Escolhidos().Count;
+        if (!await Dialogos.ConfirmarAsync($"Cancelar {Formato.Quantos(n, "horário", "horários")}?",
+                "Não se desfaz aqui: para voltar, marque de novo na agenda. O registro fica, com o motivo.", "Cancelar os horários", perigo: true)) return;
+        await GravarAsync(() => Mesa.CancelarEmLoteAsync(ImprevistoId!.Value, Escolhidos(), _motivoDoLote));
+    }
+
+    private async Task EncerrarAsync() => await GravarAsync(() => Mesa.EncerrarImprevistoAsync(ImprevistoId!.Value, _motivoDoEncerramento));
+
+    /// <summary>Grava (tudo ou nada, no motor), avisa, volta à lista e relê a mesa. Duplo clique não grava duas vezes.</summary>
+    private async Task GravarAsync(Func<Task<ResultadoDaAcao>> acao)
+    {
+        if (_gravando || ImprevistoId is null) return;
+        _gravando = true;
+        try
+        {
+            _r = await acao();
+            if (!_r.Ok) return;
+            Notificacoes.Sucesso(_r.Mensagem);
+            _r = null;
+            _modo = Modo.Lista;
+            _propostas = [];
+            _incluidas.Clear();
+            await OnMudou.InvokeAsync();
+            _marcados.IntersectWith(Imprevisto?.Afetados.Where(a => a.Decidivel).Select(a => a.AgendamentoId) ?? []);
+        }
+        finally { _gravando = false; }
+    }
+
+    private async Task FecharAsync() => await OnFechar.InvokeAsync();
+}

@@ -235,3 +235,29 @@ Decisões, opções comparadas nas quatro lentes, a finalidade de cada dado (LGP
 | Prévia | `Previa/RecepcaoDaPrevia.Pendencias.cs`: recados em todos os estados (urgente, atrasado, de saúde, para cada área, respondido, resolvido), retornos no prazo, vencendo, vencido, marcado, pedido e encaminhamento, documentos em todos os passos |
 | Testes | `Recepcao/RegrasDasPendenciasTests.cs` (sem banco), `Recepcao/PendenciasNoBancoTests.cs` (PostgreSQL), `Telas/PendenciasTelaTests.cs` (bUnit) |
 
+
+## A mesa da secretária (15/11/2026)
+
+A recepção do dia (`/recepcao`) virou o posto de comando da secretária. Decisão: [`docs/decisoes/recepcao-mesa-da-secretaria.md`](../decisoes/recepcao-mesa-da-secretaria.md).
+
+### Na tela
+
+- **Dia anterior · Hoje · Próximo** ao lado da data; **Passar o turno** no fim da linha (só hoje).
+- **Faixa da última passagem de turno** (quem, quando, recado; as pendências a um clique).
+- **Faixas do que pede ação**: profissional atrasado sem aviso ("Registrar imprevisto") e imprevisto com paciente sem decisão ("Resolver"). Vão também para o sino.
+- **Profissionais do dia**: estado (chegou, atrasado, avisou, não vem, em pausa, foi embora), horário, ocupação (marcados, encaixes, livres, livres que combinam com a lista de espera), quantos esperam e quanto a fila dele está atrasada. O clique abre o pop-out com o histórico do dia e as ações: registrar chegada, pausa, volta, saída (com "aconteceu às", opcional) e o imprevisto.
+- **Imprevisto** (painel lateral): vai atrasar / não vem / sai mais cedo, com a prévia dos afetados antes de gravar e a opção de fechar a agenda. Registrado, a Trilha viva mostra registrado → avisar → decidir → encerrar, e a lista dos afetados recebe as ações em lote: avisar, remarcar (proposta antes), manter, cancelar.
+- **Aba Linha do tempo**: uma raia por profissional, o agora, a próxima hora e os buracos para encaixe.
+- Na fila, a linha do paciente diz quando o profissional dele está atrasado, não vem ou sai antes.
+
+### Onde mora
+
+| O quê | Onde |
+|---|---|
+| Presença e estado do profissional | `CDML.Dominio/Recepcao/PresencaDoProfissional.cs` (`RegrasDaPresenca`) |
+| Imprevisto, afetados, cascata, proposta de remarcação | `CDML.Dominio/Recepcao/ImprevistoDoProfissional.cs` (`RegrasDoImprevisto`) |
+| Passagem de turno | `CDML.Dominio/Recepcao/PassagemDeTurno.cs` |
+| Casos de uso | `CDML.Aplicacao/Recepcao/ServicoDaMesa.cs`, `ContratosDaMesa.cs`; porta `Portas/IAvisoDeImprevistoAoPaciente.cs` (desligada) |
+| Banco | `CDML.Infraestrutura/Persistencia/Recepcao/MapeamentoDaMesa.cs` |
+| Telas | `RecepcaoDoDia.razor`, `ProfissionaisDoDia.razor`, `PainelDoImprevisto.razor`, `LinhaDoTempoDoDia.razor`, `PassagemDoTurno.razor`, `RotulosDaMesa.cs`; CSS `wwwroot/css/mesa.css` |
+| Testes | `Recepcao/RegrasDaMesaTests.cs`, `Recepcao/MesaNoBancoTests.cs`, `Telas/MesaDaSecretariaTelaTests.cs` |
