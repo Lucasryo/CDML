@@ -69,6 +69,8 @@
     [Parameter] public EventCallback AntesDeGravar { get; set; }
     /// <summary>Gravou ou desfez: a tela recarrega (o id é o do título).</summary>
     [Parameter] public EventCallback<Guid> OnMudou { get; set; }
+    /// <summary>Gravou: quanto entrou, como o serviço devolveu. Vem antes de <see cref="OnMudou"/>; a tela mostra o "+ R$" ao lado do total.</summary>
+    [Parameter] public EventCallback<decimal> OnRecebido { get; set; }
 
     private TituloAReceber? _titulo;
     private string? _valorTexto, _forma, _conta;
@@ -179,6 +181,7 @@
             }
             : null;
         Notificacoes.Sucesso($"{Formato.Dinheiro(valor!.Value)} de {PrimeiroNome(t.Devedor)}. {_resultado.Mensagem}", desfazer);
+        if (_resultado.Valor is { } entrou) await OnRecebido.InvokeAsync(entrou);
         await OnMudou.InvokeAsync(t.Id);
         await OnFechar.InvokeAsync();
     }

@@ -106,7 +106,7 @@ public sealed class ContasAReceberSobreOMotor(IConsultasDoFinanceiro consultas, 
         var r = await movimentos.RegistrarBaixaAsync(new BaixaInformada(comando.TituloId, comando.ContaFinanceiraId!.Value, comando.Data!.Value, comando.Valor!.Value,
             FormaDePagamentoId: forma, NovoVencimentoDoSaldo: comando.NovoVencimentoDoSaldo, Observacao: comando.Observacao, ChaveDeIdempotencia: comando.ChaveDeIdempotencia), ct);
         var acao = Traducao.Acao(r, $"Recebimento de {Formato.Dinheiro(comando.Valor.Value)} registrado.", Traducao.CamposDaBaixa);
-        return r.Sucesso ? acao with { Id = r.Valor } : acao;
+        return r.Sucesso ? acao with { Id = r.Valor, Valor = comando.Valor.Value } : acao;
     }
 
     public const string MotivoDoDesfazer = "desfeito logo após o registro";

@@ -97,7 +97,7 @@
                                     <td class="num">@c.GuiasComRetorno</td>
                                     <td class="num">@Formato.Quantos(c.PrazoCombinadoEmDias, "dia", "dias")</td>
                                     <td class="num forte" data-prazo-real>@Formato.Quantos(c.PrazoRealEmDias, "dia", "dias")</td>
-                                    <td class="col-folga"><Celula Sub="@Atraso(c)"><Medidor Percentual="@(c.PrazoRealEmDias * 100 / maiorPrazo)" Tipo="@(c.Atraso > 0 ? "atencao" : "entrada")" Rotulo="@($"{c.Nome}: {c.PrazoRealEmDias} dias reais, {c.PrazoCombinadoEmDias} combinados")" /></Celula></td>
+                                    <td class="col-folga"><Celula Sub="@Atraso(c)"><Medidor Percentual="@(c.PrazoRealEmDias * 100 / maiorPrazo)" Marca="@(c.PrazoCombinadoEmDias * 100 / maiorPrazo)" Tipo="@(c.Atraso > 0 ? "atencao" : "entrada")" Rotulo="@($"{c.Nome}: {c.PrazoRealEmDias} dias reais, {c.PrazoCombinadoEmDias} combinados")" /></Celula></td>
                                 </tr>
                             }
                         </tbody>

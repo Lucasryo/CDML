@@ -11,7 +11,7 @@
     </div>
     <div class="destaque__corpo">
         <div class="destaque__numero">
-            <Valor Quantia="Quantia" Tamanho="destaque" Contar="true" Chave="@Chave" />
+            <Valor Quantia="Quantia" Tamanho="destaque" Contar="true" Chave="@Chave" Acao="Acao" ComDelta="ComDelta" />
             @if (!string.IsNullOrEmpty(Apoio)) {<span class="destaque__apoio">@Apoio</span>}
         </div>
         <div class="destaque__lado">
@@ -43,8 +43,12 @@
     [Parameter] public IReadOnlyList<string>? LeituraDosDias { get; set; }
     /// <summary>Ação secundária do cartão ("Ver fluxo"). A principal da tela não mora aqui.</summary>
     [Parameter] public RenderFragment? Acoes { get; set; }
-    /// <summary>Nome do número na sessão (a contagem longa acontece uma vez por chave).</summary>
+    /// <summary>Nome do número na visita à tela (a contagem longa acontece uma vez por chave).</summary>
     [Parameter] public string? Chave { get; set; }
+    /// <summary>A última ação da tela que pode mudar o número: os dígitos giram quando ele muda com ela (D2).</summary>
+    [Parameter] public AcaoNoTotal Acao { get; set; }
+    /// <summary>Mostra ao lado o que a ação somou (D3).</summary>
+    [Parameter] public bool ComDelta { get; set; }
     [Parameter] public string Id { get; set; } = "destaque-rotulo";
     [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? Atributos { get; set; }
 }

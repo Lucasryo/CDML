@@ -216,7 +216,7 @@ public sealed class ContasAReceberDaPrevia(BancoDaPrevia b, IGeradorDePix? pix =
             _desfazer[movimento] = t;   // como o título estava antes, para o Desfazer da prévia
             return ResultadoDaAcao.Feito(resto > 0
                 ? $"Recebimento de {Formato.Dinheiro(comando.Valor.Value)} registrado. Ficam {Formato.Dinheiro(resto)} em aberto."
-                : $"Recebimento de {Formato.Dinheiro(comando.Valor.Value)} registrado. Título quitado.", movimento);
+                : $"Recebimento de {Formato.Dinheiro(comando.Valor.Value)} registrado. Título quitado.", movimento, comando.Valor.Value);
         }
     }
 

@@ -37,8 +37,8 @@
             var t = ciclo[k];
             var pendentes = t.Situacao == SituacaoDaGuia.Rascunho ? _comPendencia : 0;
             <Indicador Rotulo="@t.Rotulo" Indice="k" data-total="@Situacao(t.Situacao)">
-                <ChildContent><span class="@CorDoNumero(t)" data-total-conta>@t.Quantidade</span></ChildContent>
-                <ApoioRico><span data-total-valor>@Formato.Dinheiro(t.Valor)</span>@if (pendentes > 0) {<text> · </text><span class="cor-erro" data-com-pendencia>@pendentes com pendência</span>}</ApoioRico>
+                <ChildContent><span class="@CorDoNumero(t)" data-total-conta><Contagem Quantidade="t.Quantidade" Acao="_acao" /></span></ChildContent>
+                <ApoioRico><span data-total-valor><Valor Quantia="t.Valor" Acao="_acao" ComDelta="@(t.Situacao == SituacaoDaGuia.Baixada)" /></span>@if (pendentes > 0) {<text> · </text><span class="cor-erro" data-com-pendencia>@pendentes com pendência</span>}</ApoioRico>
             </Indicador>
         }
     </FaixaDeIndicadores>
@@ -227,6 +227,7 @@
     private decimal? _valorPago;
     private string? _motivoDaGlosa;
     private ResultadoDaAcao? _resultadoDaLinha;
+    private AcaoNoTotal _acao;   // a última baixa, pagamento ou marcação: os números do topo giram; a baixa mostra o "+ R$"
     private bool _corrigindo;
     private string? _numeroNovo, _motivo;
 
@@ -730,6 +731,7 @@
             _baixando = null;
             _deslizar = true;
             _focarProxima = [id];
+            _acao = _acao.Depois(r.Valor);
             await RecarregarAbertaAsync(id);
         }
         finally { _gravandoLinha = false; }
@@ -740,6 +742,7 @@
         var r = await Servico.MarcarProntaAsync(id);
         if (!r.Ok) { Notificacoes.Erro(r.Mensagem); return; }
         Notificacoes.Sucesso(r.Mensagem);
+        _acao = _acao.Depois();
         await RecarregarAbertaAsync(id);
     }
 
@@ -748,6 +751,7 @@
         _resultadoDaLinha = await Servico.RegistrarPagamentoAsync(item.Id, _valorPago ?? 0m, Relogio.Hoje, _valorPago < item.Linha.Valor ? _motivoDaGlosa : null);
         if (!_resultadoDaLinha.Ok) return;
         Notificacoes.Sucesso(_resultadoDaLinha.Mensagem);
+        _acao = _acao.Depois();
         await RecarregarAbertaAsync(item.Id);
     }
 
@@ -897,6 +901,7 @@
             LimparMarcadas();
             _deslizar = true;
             _focarProxima = ids;
+            _acao = _acao.Depois(r.Valor);
             await CarregarAsync();
         }
         finally { _gravandoLote = false; }

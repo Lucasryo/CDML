@@ -29,7 +29,7 @@
             <Botao Tipo="principal" Icone="receber" OnClick="AbrirRegistrarAsync" data-acao="registrar-topo">Registrar recebimento</Botao>
             @if (_aberto == "registrar" && _emAberto is not null)
             {
-                <RecebimentoEmFrase Escolhas="_emAberto" Lado="baixo-esq" OnFechar="Fechar" OnMudou="_ => RecarregarAsync()" />
+                <RecebimentoEmFrase Escolhas="_emAberto" Lado="baixo-esq" OnFechar="Fechar" OnRecebido="v => _entrou = v" OnMudou="_ => RecarregarAsync()" />
             }
         </div>
     </div>
@@ -37,7 +37,7 @@
 
 @switch (_leitura.Estado)
 {
-    case EstadoDaLeitura.Carregando:
+    case EstadoDaLeitura.Carregando when _leitura.Dado is null:
         <p class="so-leitor" role="status">Carregando o painel…</p>
         <div class="inicio" data-estado="carregando">
             <div class="inicio__pilha">
@@ -70,7 +70,7 @@
                 @* ---------- Cartão em destaque: a receber de convênios ---------- *@
                 @if (_convenios is { } cv)
                 {
-                    <CartaoEmDestaque Id="destaque-titulo" Icone="receber" Rotulo="A receber de convênios" Quantia="cv.Total" Chave="painel-convenios" Apoio="@ApoioDoDestaque(cv)" data-destaque>
+                    <CartaoEmDestaque Id="destaque-titulo" Icone="receber" Rotulo="A receber de convênios" Quantia="cv.Total" Chave="painel-convenios" Acao="_acao" Apoio="@ApoioDoDestaque(cv)" data-destaque>
                         <Acoes><Botao Compacto="true" Href="receber?visao=convenio" data-porta-convenios>Ver por convênio</Botao></Acoes>
                     </CartaoEmDestaque>
                 }
@@ -88,12 +88,12 @@
                 <FaixaDeIndicadores Colunas="2" Rotulo="Números de hoje">
                     <Indicador Rotulo="Vencido" Indice="1" Chave="vencido" RotuloDoDetalhe="Títulos vencidos" Aberto="@(_aberto == "vencido")" AoAlternar='() => AlternarTitulosAsync("vencido", SituacaoDoTitulo.Vencido)'
                                Apoio="@($"{Formato.Quantos(i.TitulosVencidos, "título", "títulos")}{(i.VencidoMaisAntigo is { } va ? $", o mais antigo {Ha(va)}" : "")}")">
-                        <ChildContent><span class="@(i.AReceberVencido > 0 ? "indicador--vencido" : null)" data-indicador="vencido"><Valor Quantia="i.AReceberVencido" /></span></ChildContent>
+                        <ChildContent><span class="@(i.AReceberVencido > 0 ? "indicador--vencido" : null)" data-indicador="vencido"><Valor Quantia="i.AReceberVencido" Acao="_acao" /></span></ChildContent>
                         <Detalhe>@TitulosNoPopout("A receber vencido", i.AReceberVencido, Enderecos.Receber(SituacaoDoTitulo.Vencido), true, "vencido", "vencidos")</Detalhe>
                     </Indicador>
                     <Indicador Rotulo="@RotuloDoEntrou" Indice="2" Chave="entrou" RotuloDoDetalhe="Recebido e previsto do período" Lado="baixo-esq" Aberto="@(_aberto == "entrou")" AoAlternar='() => AlternarTitulosAsync("entrou", SituacaoDoTitulo.VenceHoje)'
                                Apoio="@ApoioDoEntrou(p)">
-                        <ChildContent><span data-indicador="entrou">@if (Entrou(p) is { } entrou) {<Valor Quantia="entrou" />} else {<span class="suave">—</span>}</span></ChildContent>
+                        <ChildContent><span data-indicador="entrou">@if (Entrou(p) is { } entrou) {<Valor Quantia="entrou" Acao="_acao" ComDelta="true" />} else {<span class="suave">—</span>}</span></ChildContent>
                         <Detalhe>
                             @if (_periodo is { } per)
                             {
@@ -123,7 +123,7 @@
                     </Indicador>
                     <Indicador Rotulo="Saldo em contas" Indice="3" Chave="saldo" RotuloDoDetalhe="Saldo por conta" Aberto="@(_aberto == "saldo")" AoAlternar='() => Alternar("saldo")'
                                Apoio="@ApoioDoSaldo(i)">
-                        <ChildContent><span data-indicador="saldo"><Valor Quantia="_saldos?.Total ?? i.SaldoNasContas" /></span></ChildContent>
+                        <ChildContent><span data-indicador="saldo"><Valor Quantia="_saldos?.Total ?? i.SaldoNasContas" Acao="_acao" /></span></ChildContent>
                         <Variacao>@if (_saldos?.Variacao is { } var) {<span data-saldo-variacao><Variacao Texto="@($"{(var >= 0 ? "+ " : "")}{Formato.Dinheiro(var)} no mês")" Tipo="@(var < 0 ? "ruim" : "bom")" /></span>}</Variacao>
                         <Detalhe>
                             <p class="popout__titulo">Saldo em contas <span class="popout__total">@Formato.Dinheiro(_saldos?.Total ?? i.SaldoNasContas)</span></p>
@@ -153,7 +153,7 @@
                     </Indicador>
                     <Indicador Rotulo="A pagar hoje" Indice="4" Chave="pagar" RotuloDoDetalhe="Contas que vencem hoje" Lado="baixo-esq" Aberto="@(_aberto == "pagar")" AoAlternar="AlternarContasAsync"
                                Apoio="@Formato.Quantos(i.ContasHoje, "conta", "contas")">
-                        <ChildContent><span data-indicador="pagar"><Valor Quantia="i.APagarHoje" /></span></ChildContent>
+                        <ChildContent><span data-indicador="pagar"><Valor Quantia="i.APagarHoje" Acao="_acao" /></span></ChildContent>
                         <Detalhe>
                             <p class="popout__titulo">A pagar hoje <span class="popout__total">@Formato.Dinheiro(i.APagarHoje)</span></p>
                             @if (_falhaNoPopout)
@@ -315,6 +315,8 @@
     private bool _falhaNoPopout;
     private IReadOnlyList<TituloAReceber>? _emAberto;
     private AjudaDaTela? _ajuda;
+    private AcaoNoTotal _acao;      // o recebimento registrado aqui: os números do topo giram e "Entrou" mostra o "+ R$"
+    private decimal? _entrou;       // o que o último recebimento somou, como o serviço devolveu
 
     private List<Aba> AbasDoPeriodo => [new(nameof(AbaDoPainel.Hoje), "Hoje"), new(nameof(AbaDoPainel.Mes), Formato.Mes(Relogio.Hoje.Year, Relogio.Hoje.Month).Split(' ')[0]), new(nameof(AbaDoPainel.Trinta), "30 dias")];
 
@@ -476,7 +478,12 @@
         _emAberto = (await Receber.ListarAsync(new(string.Empty, SituacaoDoTitulo.EmAberto, null, null, null))).Itens;
     }
 
-    private Task RecarregarAsync() => CarregarAsync();
+    private async Task RecarregarAsync()
+    {
+        _acao = _acao.Depois(_entrou);   // gravou ou desfez: os números mudam com a ação (o "+ R$" só quando entrou dinheiro)
+        _entrou = null;
+        await CarregarAsync();
+    }
 
     /// <summary>A porta do convênio: Contas a receber, em aberto, só daquele convênio (pelo nome).</summary>
     private static string HrefDoConvenio(ConvenioAReceber c) => Enderecos.Receber(SituacaoDoTitulo.EmAberto, OrigemDoTitulo.Convenio, c.Nome);

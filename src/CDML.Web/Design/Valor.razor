@@ -1,10 +1,13 @@
 @* Dinheiro: "R$" e centavos menores e mais claros, algarismos de largura igual. A cor só aparece com o sinal
-   escrito (+ ou −). Contar = o número conta pela camada de movimento v5 (cdmlMovimento.contar): 800 ms na primeira vez
-   da sessão para este número, 160 ms quando o valor muda depois de uma ação, nada com "reduzir movimento".
+   escrito (+ ou −). Movimento (cdmlAnima.numeros, cdml-anima-numeros.js):
+   - D1, Contar (ou dentro da faixa de indicadores): o número conta de zero até o valor (800 ms) só na primeira carga da
+     tela; trocar de aba, período ou filtro não repete.
+   - D2, Acao: quando o valor muda JUNTO com uma ação nova da tela, só os dígitos que mudaram giram. Mudança sem ação
+     (filtro) troca o número sem movimento.
+   - D3, ComDelta: o que a ação somou (AcaoNoTotal.Delta, do serviço) aparece ao lado, sobe e some.
    O texto do servidor já é o valor final: sem JavaScript, ou se a camada falhar, o número aparece certo e parado. *@
 @inject IJSRuntime JS
-@inject NavigationManager Nav
-<span class="@Classes" @ref="_elemento">@if (_p.Sinal.Length > 0) {<span class="valor__sinal">@_p.Sinal</span>}<span class="valor__moeda">R$</span><span class="valor__int">@_p.Inteiro</span><span class="valor__cent">@_p.Centavos</span></span>
+<span class="@Classes" @ref="_elemento" data-valor>@if (_p.Sinal.Length > 0) {<span class="valor__sinal">@_p.Sinal</span>}<span class="valor__moeda">R$</span><span class="valor__int">@_p.Inteiro</span><span class="valor__cent">@_p.Centavos</span></span>
 
 @code {
     [Parameter] public decimal Quantia { get; set; }
@@ -12,23 +15,38 @@
     [Parameter] public bool ComSinal { get; set; }
     /// <summary>"" (corpo), "medio" ou "grande".</summary>
     [Parameter] public string Tamanho { get; set; } = string.Empty;
+    /// <summary>D1: conta ao chegar, na primeira carga da tela. Dentro da faixa de indicadores, conta sem pedir.</summary>
     [Parameter] public bool Contar { get; set; }
 
-    /// <summary>
-    /// O nome deste número na sessão (ex.: "painel-recebido"): a contagem longa acontece uma vez por chave. Sem chave, vale
-    /// a tela e o rótulo do tamanho; dê uma chave quando houver mais de um número que conta na mesma tela.
-    /// </summary>
+    /// <summary>O nome deste número na visita à tela: com chave, a contagem acontece uma vez mesmo que ele se redesenhe.</summary>
     [Parameter] public string? Chave { get; set; }
+
+    /// <summary>D2: a última ação da tela que pode mudar este total. Sem ela, o número muda sem movimento.</summary>
+    [Parameter] public AcaoNoTotal Acao { get; set; }
+
+    /// <summary>D3: mostra ao lado o que a ação somou ("+ R$ 54,92"), quando a ação trouxe o valor.</summary>
+    [Parameter] public bool ComDelta { get; set; }
+
+    /// <summary>Verdadeiro dentro do número de um <see cref="Indicador"/>: todo número de destaque conta ao chegar.</summary>
+    [CascadingParameter(Name = Indicador.NaFaixa)] public bool NaFaixa { get; set; }
 
     private ElementReference _elemento;
     private PartesDoDinheiro _p = Formato.Partes(0);
     private decimal? _mostrado;
-    private decimal? _anterior;
+    private int _vezVista;
+    private Mudanca? _mudanca;
+
+    private sealed record Mudanca(PartesDoDinheiro Antes, decimal? Delta);
 
     protected override void OnParametersSet()
     {
+        var antes = _p;
         _p = Formato.Partes(Quantia, ComSinal);
-        if (_mostrado is { } m && m != Quantia) _anterior = m;
+        if (_mostrado is null) { _vezVista = Acao.Vez; return; }
+        if (_mostrado == Quantia) return;
+        // O número mudou. Só gira se veio com uma ação nova; a vez fica vista mesmo se não girar (filtro depois de ação).
+        if (Acao.Vez != _vezVista) _mudanca = new(antes, ComDelta && Acao.Delta is > 0 ? Acao.Delta : null);
+        _vezVista = Acao.Vez;
     }
 
     private string Classes => "valor" + _p.Sentido switch
@@ -39,22 +57,25 @@
         _ => string.Empty
     } + (Tamanho.Length > 0 ? " valor--" + Tamanho : string.Empty);
 
-    private string ChaveDaSessao => "valor:" + (Chave ?? $"{Nav.ToBaseRelativePath(Nav.Uri).Split('?')[0]}:{Tamanho}");
+    /// <summary>As partes como estavam, para o odômetro saber de que dígito cada coluna sai.</summary>
+    private static string[][] PartesParaOJs(PartesDoDinheiro p) =>
+        [["valor__sinal", p.Sinal], ["valor__moeda", "R$"], ["valor__int", p.Inteiro], ["valor__cent", p.Centavos]];
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        var alvo = (double)Math.Abs(Quantia);
+        var mudanca = _mudanca;
+        _mudanca = null;
+        _mostrado = Quantia;
         try
         {
-            if (firstRender && Contar)
-                await JS.InvokeVoidAsync("cdmlMovimento.contar", _elemento, 0, alvo, ChaveDaSessao);   // 800 ms, uma vez por sessão
-            else if (Contar && _anterior is { } antes)
-                await JS.InvokeVoidAsync("cdmlMovimento.contar", _elemento, (double)Math.Abs(antes), alvo); // 160 ms: mudou por ação
+            if (firstRender && (Contar || NaFaixa))
+                await JS.InvokeVoidAsync("cdmlAnima.numeros.contar", _elemento, (double)Math.Abs(Quantia), Chave);
+            else if (!firstRender && mudanca is not null)
+                await JS.InvokeVoidAsync("cdmlAnima.numeros.mudar", _elemento, PartesParaOJs(mudanca.Antes),
+                    mudanca.Delta is { } d ? "+ " + Formato.Dinheiro(d) : null);
         }
         catch (JSDisconnectedException) { }
         catch (JSException) { }                 // camada ausente ou com erro: fica o valor final, parado
         catch (InvalidOperationException) { }   // pré-renderização
-        _mostrado = Quantia;
-        _anterior = null;
     }
 }

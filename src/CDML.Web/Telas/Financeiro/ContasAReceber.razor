@@ -116,7 +116,7 @@ else
                 <ChildContent><span data-indicador="hoje">@Numero(n.TotalHoje, n.Hoje)</span></ChildContent>
                 <Detalhe>@TitulosNoPopout("Vence hoje", n.TotalHoje, n.Hoje, SituacaoDoTitulo.VenceHoje, "que vencem hoje")</Detalhe>
             </Indicador>
-            <Indicador Rotulo="Recebido" Indice="3" Apoio="@Formato.Quantos(n.Contagens.Recebidos, "título quitado", "títulos quitados")"><span data-indicador="recebido">@Numero(n.TotalRecebido, n.Contagens.Recebidos)</span></Indicador>
+            <Indicador Rotulo="Recebido" Indice="3" Apoio="@Formato.Quantos(n.Contagens.Recebidos, "título quitado", "títulos quitados")"><span data-indicador="recebido">@Numero(n.TotalRecebido, n.Contagens.Recebidos, delta: true)</span></Indicador>
         </FaixaDeIndicadores>
         <div class="filtros" role="group" aria-label="Situação">
             @foreach (var (sit, rotulo, qtd) in Filtros(n))
@@ -165,7 +165,7 @@ else
                             @if (t.Saldo > 0 && Usuario.Pode(P.Receber)) {<Botao Tipo="texto" Compacto="true" OnClick="() => AbrirReceber(t, NaLinha)" data-acao="receber">Receber</Botao>}
                             @if (_receber?.Id == t.Id && _receberEm == NaLinha)
                             {
-                                <RecebimentoEmFrase Titulo="t" OnFechar="FecharReceber" AntesDeGravar="MedirAsync" OnMudou="MudouAsync" />
+                                <RecebimentoEmFrase Titulo="t" OnFechar="FecharReceber" AntesDeGravar="MedirAsync" OnRecebido="v => _entrou = v" OnMudou="MudouAsync" />
                             }
                         </span>
                     </td>
@@ -194,7 +194,7 @@ else
                                 <Botao Tipo="principal" Icone="receber" Largo="true" OnClick="() => AbrirReceber(t, NoDetalhe)" data-acao="registrar">Registrar recebimento</Botao>
                                 @if (_receber?.Id == t.Id && _receberEm == NoDetalhe)
                                 {
-                                    <RecebimentoEmFrase Titulo="t" OnFechar="FecharReceber" AntesDeGravar="MedirAsync" OnMudou="MudouAsync" />
+                                    <RecebimentoEmFrase Titulo="t" OnFechar="FecharReceber" AntesDeGravar="MedirAsync" OnRecebido="v => _entrou = v" OnMudou="MudouAsync" />
                                 }
                             </span>
                         }
@@ -282,6 +282,8 @@ else
     private TituloAReceber? _receber;
     private string _receberEm = NaLinha;
     private bool _deslizar;
+    private AcaoNoTotal _acao;   // o último recebimento (ou o desfazer): os números do topo giram; "Recebido" mostra o "+ R$"
+    private decimal? _entrou;    // o que o último recebimento somou, como o serviço devolveu
 
     // pop-outs dos indicadores: um por vez
     private AjudaDaTela? _ajuda;
@@ -401,7 +403,7 @@ else
     ];
 
     /// <summary>O número do indicador: o total em R$ quando o serviço o dá; sem ele, a contagem (nunca um palpite).</summary>
-    private static RenderFragment Numero(decimal? total, int quantos, bool contar = false) => @<text>@if (total is { } v) {<Valor Quantia="v" Contar="contar" />} else {<span>@Formato.Quantos(quantos, "título", "títulos")</span>}</text>;
+    private RenderFragment Numero(decimal? total, int quantos, bool contar = false, bool delta = false) => @<text>@if (total is { } v) {<Valor Quantia="v" Contar="contar" Acao="_acao" ComDelta="delta" />} else {<span>@Formato.Quantos(quantos, "título", "títulos")</span>}</text>;
 
     private static string ApoioDoEmAberto(Numeros n)
     {
@@ -550,6 +552,8 @@ else
 
     private async Task MudouAsync(Guid titulo)
     {
+        _acao = _acao.Depois(_entrou);   // antes de reler: os números do topo chegam já com a ação
+        _entrou = null;
         await RecarregarAsync();
         _deslizar = true;   // a linha que mudou de situação desliza ao novo lugar no próximo desenho
     }

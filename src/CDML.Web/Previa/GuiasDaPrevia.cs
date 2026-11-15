@@ -353,7 +353,7 @@ public sealed class GuiasDaPrevia(BancoDasGuiasDaPrevia b, IRelogio relogio) : I
             }
 
             var resumo = new ResumoDaBaixa(lote.Count, lote.Sum(g => g.ValorBaixado ?? g.Valor), []);
-            return ResultadoDaAcao.Feito(GuiasSobreOMotor.MensagemDaBaixa(resumo, lote.Select(Detalhe).ToList()));
+            return ResultadoDaAcao.Feito(GuiasSobreOMotor.MensagemDaBaixa(resumo, lote.Select(Detalhe).ToList()), valor: resumo.Valor);
         }
     }
 

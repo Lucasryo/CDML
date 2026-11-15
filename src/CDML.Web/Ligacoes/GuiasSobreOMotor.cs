@@ -140,7 +140,7 @@ public sealed class GuiasSobreOMotor(
             return ResultadoDaAcao.Recusado($"Falha ao baixar. Nenhuma guia foi baixada. {r.Mensagem}".TrimEnd());
         }
 
-        return ResultadoDaAcao.Feito(MensagemDaBaixa(r.Valor, detalhes));
+        return ResultadoDaAcao.Feito(MensagemDaBaixa(r.Valor, detalhes), valor: r.Valor.Valor);
     }
 
     /// <summary>"Guia 1231 baixada · + R$ … no recebível de {convênio} · competência 11/2026" (ux-texto-f1.md; sem Desfazer).</summary>

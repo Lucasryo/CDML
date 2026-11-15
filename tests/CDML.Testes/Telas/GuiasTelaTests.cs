@@ -186,6 +186,9 @@ public class GuiasTelaTests : ContextoDasTelas
         Esperar(t, () => Services.GetRequiredService<Notificacoes>().Itens.Count == 1);
         UltimaNotificacao().Should().StartWith($"3 guias baixadas · + {Formato.Dinheiro(295.77m)} nos recebíveis de 2 convênios");
         JSInterop.VerifyInvoke("cdmlFaturamento.confirmarLote");
+        // D2 e D3: os números do topo giram com a baixa, e o que ela somou (do serviço) aparece ao lado das baixadas
+        Esperar(t, () => JSInterop.Invocations.Any(i => i.Identifier == "cdmlAnima.numeros.mudar" && Equals(i.Arguments[2], $"+ {Formato.Dinheiro(295.77m)}")));
+        t.Find("[data-total=baixada] [data-total-conta]").TextContent.Should().Be("8", "as 5 que já estavam e as 3 do lote");
     }
 
     [Fact]

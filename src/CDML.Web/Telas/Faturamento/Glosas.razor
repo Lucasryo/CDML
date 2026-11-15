@@ -45,8 +45,8 @@
         }
         var hoje = Relogio.Hoje;
         <FaixaDeIndicadores Rotulo="Números das glosas">
-            <Indicador Rotulo="@($"Glosado em {hoje.ToString("MMMM", Formato.PtBr)}")" Indice="0" Apoio="@Formato.Quantos(n.GuiasGlosadasNoMes, "guia", "guias")" data-numero="mes"><Valor Quantia="n.GlosadoNoMes" Contar="true" /></Indicador>
-            <Indicador Rotulo="Em recurso" Indice="1" Apoio="@($"{Formato.Quantos(n.GuiasEmRecurso, "guia", "guias")} em {Formato.Quantos(n.ConveniosEmRecurso, "convênio", "convênios")}")" data-numero="recurso"><Valor Quantia="n.EmRecurso" Contar="true" /></Indicador>
+            <Indicador Rotulo="@($"Glosado em {hoje.ToString("MMMM", Formato.PtBr)}")" Indice="0" Apoio="@Formato.Quantos(n.GuiasGlosadasNoMes, "guia", "guias")" data-numero="mes"><Valor Quantia="n.GlosadoNoMes" Contar="true" Acao="_acao" /></Indicador>
+            <Indicador Rotulo="Em recurso" Indice="1" Apoio="@($"{Formato.Quantos(n.GuiasEmRecurso, "guia", "guias")} em {Formato.Quantos(n.ConveniosEmRecurso, "convênio", "convênios")}")" data-numero="recurso"><Valor Quantia="n.EmRecurso" Contar="true" Acao="_acao" /></Indicador>
             <Indicador Rotulo="Prazo vencendo" Indice="2" data-numero="vencendo">
                 <ChildContent><span class="@(n.PrazoVencendo > 0 ? "cor-atencao" : null)" data-conta>@n.PrazoVencendo</span></ChildContent>
                 <ApoioRico>
@@ -54,7 +54,7 @@
                     @if (n.PrazoVencido > 0) {<text> · </text><span class="cor-erro" data-vencidos>@Formato.Quantos(n.PrazoVencido, "já vencido", "já vencidos")</span>}
                 </ApoioRico>
             </Indicador>
-            <Indicador Rotulo="@($"Perdas em {hoje.Year}")" Indice="3" Apoio="@Formato.Quantos(n.GuiasPerdidasNoAno, "guia", "guias")" data-numero="perdas"><Valor Quantia="n.PerdasNoAno" Contar="true" /></Indicador>
+            <Indicador Rotulo="@($"Perdas em {hoje.Year}")" Indice="3" Apoio="@Formato.Quantos(n.GuiasPerdidasNoAno, "guia", "guias")" data-numero="perdas"><Valor Quantia="n.PerdasNoAno" Contar="true" Acao="_acao" /></Indicador>
         </FaixaDeIndicadores>
         @if (n.SemPrazo > 0)
         {
@@ -145,6 +145,7 @@
     private LinhaDeGlosa? _perda;
     private string? _motivo;
     private ResultadoDaAcao? _resultado;
+    private AcaoNoTotal _acao;
     private bool _gravando;
 
     protected override async Task OnInitializedAsync()
@@ -196,6 +197,7 @@
             if (!_resultado.Ok) return;
             Notificacoes.Sucesso($"{_resultado.Mensagem} Guia {l.Numero}, {Formato.Dinheiro(l.ValorGlosado)}.");
             FecharPerda();
+            _acao = _acao.Depois();   // antes de reler: a perda muda os números do topo, que giram
             await CarregarAsync();
             if (_leitura.Dado?.Itens.FirstOrDefault(x => x.GuiaId == l.GuiaId) is { } agora && DaAba(_leitura.Dado.Itens).Contains(agora)) await SelecionarAsync(agora);
             else await SelecionarAsync(null);   // a guia saiu da aba: o painel não fica preso a uma linha que não está na lista
