@@ -48,6 +48,7 @@ public sealed class UsuarioFalso : IUsuarioAtual
         CDML.Aplicacao.Faturamento.PermissoesDoFaturamento.Baixar,
         CDML.Aplicacao.Faturamento.PermissoesDoFaturamento.Configurar,
         CDML.Aplicacao.Faturamento.PermissoesDoFaturamento.AprovarPerda,
+        CDML.Aplicacao.Analise.PermissoesDaAnalise.DefinirMeta,
     ];
 
     public void EntrarComoGestor() => Entrar("Renata Gestora", TodasAsPermissoes);

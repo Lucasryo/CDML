@@ -95,5 +95,17 @@ public static class Enderecos
         return partes.Count == 0 ? tela : tela + "?" + string.Join('&', partes);
     }
 
+    /// <summary>Indicadores com o formulário da meta já aberto, no período certo ("indicadores?definir=mensal").</summary>
+    public static string DefinirMeta(CDML.Dominio.Analise.TipoDeMeta tipo) =>
+        $"indicadores?definir={(tipo == CDML.Dominio.Analise.TipoDeMeta.Semanal ? "semanal" : "mensal")}";
+
+    /// <summary>Lê o pedido de abrir o formulário da meta; nulo quando não há pedido ou a palavra não é reconhecida.</summary>
+    public static CDML.Dominio.Analise.TipoDeMeta? MetaADefinirEm(string? valor) => Limpo(valor) switch
+    {
+        "semanal" => CDML.Dominio.Analise.TipoDeMeta.Semanal,
+        "mensal" => CDML.Dominio.Analise.TipoDeMeta.Mensal,
+        _ => null
+    };
+
     private static string Limpo(string? valor) => (valor ?? string.Empty).Trim().ToLowerInvariant();
 }

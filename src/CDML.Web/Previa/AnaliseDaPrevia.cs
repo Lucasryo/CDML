@@ -3,6 +3,7 @@ using CDML.Aplicacao.Faturamento;
 using CDML.Aplicacao.Faturamento.Servicos;
 using CDML.Aplicacao.Financeiro;
 using CDML.Aplicacao.Portas;
+using CDML.Dominio.Analise;
 using CDML.Dominio.Faturamento;
 using CDML.Web.Contratos;
 
@@ -28,10 +29,42 @@ public sealed class AuditoriaDaPrevia(BancoDasGuiasDaPrevia b) : IAuditoriaNaTel
 
 /// <summary>
 /// Os Indicadores da prévia. Glosa e prazo real saem das guias fictícias pela regra de verdade (IndicadoresDeConvenios); o
-/// particular em atraso é o da régua da prévia; o que entrou é fictício como no Início (80 % do previsto de cada dia).
+/// particular em atraso é o da régua da prévia; o que entrou é fictício como no Início (80 % do previsto de cada dia). A meta
+/// é a de <see cref="MetasDaPrevia"/>, pelo cálculo de verdade (CalculoDaMeta, FatiasDaMeta).
 /// </summary>
-public sealed class IndicadoresDaPrevia(BancoDaPrevia b, BancoDasGuiasDaPrevia guias, IReguaDeCobranca regua, IUsuarioAtual usuario, IRelogio relogio) : IIndicadoresNaTela
+public sealed class IndicadoresDaPrevia(BancoDaPrevia b, BancoDasGuiasDaPrevia guias, IReguaDeCobranca regua, IUsuarioAtual usuario, IRelogio relogio,
+    MetasDaPrevia metas, ICalendarioDeDiasUteis? calendario = null) : IIndicadoresNaTela
 {
+    public async Task<MetaDoPeriodo> MetaParaDefinirAsync(TipoDeMeta tipo, CancellationToken ct = default)
+    {
+        await Task.Delay(20, ct);
+        return metas.DoPeriodo(tipo, relogio.Hoje);
+    }
+
+    public async Task<ResultadoDaAcao> DefinirMetaAsync(TipoDeMeta tipo, decimal? valor, string? motivo, CancellationToken ct = default)
+    {
+        await Task.Delay(120, ct);
+        if (valor is null) return ResultadoDaAcao.Recusado("Nada foi gravado. Corrija o campo marcado.", new Dictionary<string, string> { ["Valor"] = "Informe a meta em reais, maior que zero." });
+        try
+        {
+            metas.Definir(tipo, valor.Value, motivo, new CDML.Dominio.Financeiro.Autor(usuario.Id, usuario.Nome), relogio.Agora);
+            return ResultadoDaAcao.Feito(tipo == TipoDeMeta.Mensal ? "Meta do mês salva." : "Meta da semana salva.");
+        }
+        catch (CDML.Dominio.Financeiro.RegraVioladaException e)
+        {
+            var campo = e.Campo is { Length: > 0 } c ? char.ToUpperInvariant(c[0]) + c[1..] : "Valor";
+            return ResultadoDaAcao.Recusado("Nada foi gravado. Corrija o campo marcado.", new Dictionary<string, string> { [campo] = e.Message });
+        }
+    }
+
+    private Dictionary<DateOnly, decimal> ReceitaPorDia()
+    {
+        lock (b.Trava)
+        {
+            return b.Titulos.Where(t => t.Vencimento <= b.Hoje).GroupBy(t => t.Vencimento).ToDictionary(d => d.Key, d => Math.Round(d.Sum(t => t.Valor) * 0.8m, 2));
+        }
+    }
+
     public async Task<IndicadoresNaTela> LerAsync(PeriodoDaAnalise periodo, CancellationToken ct = default)
     {
         var i = IntervaloDaAnalise.De(periodo, relogio.Hoje);
@@ -64,6 +97,21 @@ public sealed class IndicadoresDaPrevia(BancoDaPrevia b, BancoDasGuiasDaPrevia g
             }
         }
 
-        return new IndicadoresNaTela(i, entradas, particular, convenios, glosaAntes);
+        ReceitaSobreAMeta? meta = null;
+        IReadOnlyList<FatiaDaMeta>? contraAMeta = null;
+        if (usuario.Pode(PermissoesDoFinanceiro.Ver))
+        {
+            var porDia = ReceitaPorDia();
+            if (Ligacoes.IndicadoresSobreOMotor.TipoDoCartao(periodo) is { } tipo)
+            {
+                var m = metas.DoPeriodo(tipo, relogio.Hoje);
+                var realizado = porDia.Where(d => d.Key >= m.Inicio && d.Key <= m.Fim).Sum(d => d.Value);
+                meta = new ReceitaSobreAMeta(m, realizado, m.Valor is { } v ? CalculoDaMeta.Calcular(v, realizado, m.Inicio, m.Fim, relogio.Hoje, calendario ?? SoDiasDeSemana.Instancia) : null);
+            }
+
+            contraAMeta = FatiasDaMeta.Montar(periodo, relogio.Hoje, porDia, metas.Valores());
+        }
+
+        return new IndicadoresNaTela(i, entradas, particular, convenios, glosaAntes, meta, contraAMeta, usuario.Pode(PermissoesDaAnalise.DefinirMeta));
     }
 }
