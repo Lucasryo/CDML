@@ -14,9 +14,6 @@ public sealed record DesenhoDeLinha(
 /// <summary>Uma barra pronta para desenhar.</summary>
 public sealed record BarraDoDesenho(double X, double Y, double Largura, double Altura, string Classe);
 
-/// <summary>Uma fatia da rosca: o comprimento do traço e onde começa, e a cor do token.</summary>
-public sealed record FatiaDoDesenho(string Traco, string Inicio, string Cor);
-
 /// <summary>
 /// A geometria dos gráficos em SVG: só converte valores em desenho. A série, a meta e o total vêm da
 /// camada de aplicação; a tabela ou a legenda ao lado sempre trazem os números para quem não vê o gráfico.
@@ -97,27 +94,5 @@ public static class Graficos
             }
         }
         return barras;
-    }
-
-    /// <summary>As fatias da rosca (raio 80, centro 100,100), na ordem fixa das cores de categoria.</summary>
-    public static IReadOnlyList<FatiaDoDesenho> Rosca(IReadOnlyList<decimal> valores)
-    {
-        ArgumentNullException.ThrowIfNull(valores);
-        var total = valores.Sum();
-        if (total <= 0) return [];
-        const double r = 80;
-        var circ = 2 * Math.PI * r;
-        double acumulado = 0;
-        var fatias = new List<FatiaDoDesenho>();
-        for (var i = 0; i < valores.Count; i++)
-        {
-            var frac = (double)(valores[i] / total);
-            fatias.Add(new(
-                FormattableString.Invariant($"{Math.Max((frac * circ) - 3, 0):0.00} {circ:0.00}"),
-                (-acumulado * circ).ToString("0.00", Inv),
-                $"var(--graf-{Math.Min(i + 1, 6)})"));
-            acumulado += frac;
-        }
-        return fatias;
     }
 }

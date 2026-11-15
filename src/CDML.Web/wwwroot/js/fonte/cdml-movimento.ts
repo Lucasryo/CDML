@@ -18,12 +18,6 @@ function primeiraVez(chave: string) {
   return true;
 }
 
-/** Cartões do Painel entram subindo 8 px, um após o outro (200 ms cada, 40 ms entre eles), uma vez por sessão. */
-export function entrarCartoes(sel = "[data-entra]") {
-  if (!primeiraVez("entrada-painel")) return;
-  animate(sel, { opacity: [0, 1], y: [8, 0] }, { duration: seg("--mov-200"), ease: CURVA.entrada, delay: stagger(seg("--mov-escalonar") || 0.04) });
-}
-
 /** Número grande conta até o valor. 1ª vez da sessão com `chave`: 800 ms; depois, mudança por ação: 160 ms. */
 export function contar(el: HTMLElement, de: number, ate: number, chave?: string) {
   const int = el.querySelector(".valor__int"), cent = el.querySelector(".valor__cent");
@@ -31,25 +25,6 @@ export function contar(el: HTMLElement, de: number, ate: number, chave?: string)
   const dado = chave ? primeiraVez(chave) : false;
   if (reduz()) { escreve(ate); return; }
   animate(dado ? 0 : de, ate, { duration: dado ? seg("--mov-800") : seg("--mov-160"), ease: CURVA.dado, onUpdate: escreve });
-}
-
-/** Gráfico do herói desenha até hoje (800 ms) abrindo um recorte; o selo "abaixo" aparece no fim (160 ms). */
-export function desenharGrafico(recorte: SVGRectElement, larguraFinal: number, selo?: HTMLElement) {
-  if (!primeiraVez("grafico")) { recorte.setAttribute("width", String(larguraFinal)); return; }
-  animate(recorte, { width: [0, larguraFinal] } as any, { duration: seg("--mov-800"), ease: CURVA.dado });
-  if (selo) animate(selo, { opacity: [0, 1], scale: [0.9, 1] }, { duration: seg("--mov-160"), delay: seg("--mov-800"), ease: CURVA.entrada });
-}
-
-/** Rosca abre as fatias em sequência, 800 ms no total. Cada <circle> traz data-len e data-ini (em unidades do traço). */
-export function abrirRosca(sel = ".rosca__fatia", circunferencia: number) {
-  const fatias = Array.from(document.querySelectorAll<SVGCircleElement>(sel));
-  const vez = primeiraVez("rosca");
-  for (const f of fatias) {
-    const len = parseFloat(f.dataset.len || "0"), ini = parseFloat(f.dataset.ini || "0");
-    if (!vez) { f.style.strokeDasharray = `${len} ${circunferencia}`; continue; }
-    const d = seg("--mov-800");
-    animate(f, { strokeDasharray: [`0 ${circunferencia}`, `${len} ${circunferencia}`] } as any, { duration: d * (len / circunferencia), delay: d * (ini / circunferencia), ease: "linear" });
-  }
 }
 
 /** Pop-out sai do item que o chamou: 160 ms entrando, 120 ms saindo. O Blazor só liga/desliga o elemento. */
@@ -141,7 +116,7 @@ let proxima = 1;
   destruir(id: number) { trilhas.get(id)?.destruir(); trilhas.delete(id); },
 };
 
-(window as any).cdmlMovimento = { entrarCartoes, contar, desenharGrafico, abrirRosca, abrirPopout, fecharPopout, expandir, recolher, medir, deslizar, barraDoTitulo, confirmar, moverFundo };
+(window as any).cdmlMovimento = { contar, abrirPopout, fecharPopout, expandir, recolher, medir, deslizar, barraDoTitulo, confirmar, moverFundo };
 
 // ---------- Faturamento F1 (window.cdmlFaturamento) ----------
 // O servidor decide (conferência, número já usado, baixa, Desfazer); o navegador só move, cola, foca e lê teclas.

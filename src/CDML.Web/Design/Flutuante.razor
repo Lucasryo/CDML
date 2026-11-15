@@ -1,14 +1,15 @@
 @* O que flutua sobre a tela: painel lateral (lateral, lateral lateral--larga) e modal (modal, modal modal--largo, modal modal--dialogo).
-   Esc e o véu fecham (menos o diálogo de confirmação, que exige escolha); o foco vai ao primeiro campo e volta ao sair. *@
+   Esc e o véu fecham (menos o diálogo de confirmação, que exige escolha; e, com EscFecha falso, o Esc fica com quem está
+   no meio de uma escolha dentro dele); o foco vai ao primeiro campo e volta ao sair. Selos: o número e o tipo ao lado do título. *@
 @inject IJSRuntime JS
 @if (Aberto)
 {
     <div class="sobreposto" @onkeydown="TeclaAsync">
         @if (!EhDialogo) {<button type="button" class="veu" tabindex="-1" aria-label="Fechar" @onclick="FecharAsync"></button>}
         else {<div class="veu"></div>}
-        <section class="@Tipo" role="@(EhDialogo ? "alertdialog" : "dialog")" aria-modal="true" aria-labelledby="@(Id)-t" @ref="_caixa" data-flutuante="@Id">
+        <section class="@Tipo" role="@(EhDialogo ? "alertdialog" : "dialog")" aria-modal="true" aria-labelledby="@(Id)-t" @ref="_caixa" data-flutuante="@Id" @attributes="Atributos">
             <header class="flutua__cab">
-                <div><h2 class="t-20" id="@(Id)-t">@Titulo</h2>@if (Subtitulo is not null) {<p>@Subtitulo</p>}</div>
+                <div>@if (Selos is null) {<h2 class="t-20" id="@(Id)-t">@Titulo</h2>} else {<div class="linha linha--quebra g-8"><h2 class="t-20" id="@(Id)-t">@Titulo</h2>@Selos</div>}@if (Subtitulo is not null) {<p>@Subtitulo</p>}</div>
                 @if (!EhDialogo) {<Botao Tipo="icone" Icone="fechar" RotuloAcessivel="Fechar" Dica="Fechar (Esc)" OnClick="FecharAsync" />}
             </header>
             <div class="flutua__corpo">@ChildContent</div>
@@ -26,6 +27,11 @@
     [Parameter] public string Id { get; set; } = "flutuante";
     [Parameter] public RenderFragment? ChildContent { get; set; }
     [Parameter] public RenderFragment? Rodape { get; set; }
+    /// <summary>O que acompanha o título (o número da guia, o tipo), em selo.</summary>
+    [Parameter] public RenderFragment? Selos { get; set; }
+    /// <summary>Falso enquanto há uma escolha aberta lá dentro (um calendário, um "resolver no lugar"): o Esc fecha só ela.</summary>
+    [Parameter] public bool EscFecha { get; set; } = true;
+    [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? Atributos { get; set; }
 
     private ElementReference _caixa;
     private bool _estavaAberto;
@@ -50,5 +56,5 @@
 
     private Task FecharAsync() => OnFechar.InvokeAsync();
 
-    private Task TeclaAsync(KeyboardEventArgs e) => e.Key == "Escape" && !EhDialogo ? FecharAsync() : Task.CompletedTask;
+    private Task TeclaAsync(KeyboardEventArgs e) => e.Key == "Escape" && !EhDialogo && EscFecha ? FecharAsync() : Task.CompletedTask;
 }

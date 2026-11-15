@@ -38,9 +38,6 @@
 .guias__pe .campo-baixa { min-width: 0; row-gap: var(--esp-4); }
 .campo-baixa__rotulo { grid-column: 1 / -1; font: var(--tipo-meta); font-weight: var(--peso-medio); color: var(--cor-texto-suave); }
 .guias__pe .frase-pagamento .campo-frase { width: var(--larg-128); }
-.botao-suave { display: inline-flex; align-items: center; height: var(--controle-32); padding: 0 var(--esp-16); border: 0; border-radius: var(--raio-pilula); background: var(--cor-acao-suave); color: var(--cor-acao-texto); font: var(--tipo-botao); cursor: pointer; white-space: nowrap; }
-.botao-suave:hover { background: var(--cor-hover); }
-.botao-suave:focus-visible { outline: var(--traco-2) solid var(--cor-foco); outline-offset: var(--traco-2); }
 .guias__filtros-ativos { display: flex; flex-wrap: wrap; gap: var(--esp-8); }
 .chip-filtro { display: inline-flex; align-items: center; gap: var(--esp-4); height: var(--controle-32); padding: 0 var(--esp-8) 0 var(--esp-16); border: 0; border-radius: var(--raio-pilula); background: var(--cor-acao-suave); color: var(--cor-acao-texto); font: var(--tipo-botao); cursor: pointer; }
 .chip-filtro:hover { background: var(--cor-hover); }
@@ -71,7 +68,6 @@
 .campo-baixa__sinal svg { width: var(--icone-16); height: var(--icone-16); fill: none; stroke: currentColor; stroke-width: var(--icone-traco); }
 /* a frase do motor (vazio, mais de 20, já em outra guia) fica sob o campo; o ✓ fica ao lado */
 .campo-baixa[data-estado="erro"] .campo-baixa__sinal { grid-column: 1 / -1; margin-top: var(--esp-4); }
-.campo-baixa__dica { grid-column: 1 / -1; font: var(--tipo-meta); color: var(--cor-texto-suave); }
 
 /* Por convênio: cabeçalho do grupo e as mesmas linhas */
 .guias__grupo { display: flex; flex-direction: column; }
@@ -107,30 +103,25 @@
 .lote-pop__pe .barra-lote__baixar { flex: none; white-space: nowrap; }
 .barra-lote__baixar[aria-disabled="true"] { background: var(--cor-superficie-3); color: var(--cor-texto); cursor: pointer; }
 
-/* Nova guia: painel sobre a lista, frase à esquerda e conferência viva à direita */
-.nova-guia { position: fixed; top: var(--alt-120); left: 50%; transform: translateX(-50%); z-index: var(--z-paleta); width: var(--larg-960); max-width: calc(100% - var(--esp-64)); max-height: calc(100% - var(--alt-160)); overflow-y: auto;
-  display: grid; grid-template-columns: minmax(0, 1fr) var(--larg-320); gap: var(--esp-24); padding: var(--esp-24); border-radius: var(--raio-popout); background: var(--cor-sobreposicao); box-shadow: var(--sombra-popout); }
-.nova-guia__veu { position: fixed; inset: 0; z-index: var(--z-veu); background: var(--cor-veu); }
-.nova-guia__cab { grid-column: 1 / -1; display: flex; align-items: center; gap: var(--esp-8); font: var(--tipo-corpo); }
-.nova-guia__cab b { font: var(--tipo-nome); font-variant-numeric: var(--numeros); }
-.nova-guia__cab .botao { margin-left: auto; }
-.nova-guia__corpo { display: flex; flex-direction: column; gap: var(--esp-16); min-width: 0; }
-.frase-guia { display: flex; flex-wrap: wrap; align-items: center; gap: var(--esp-8); border: 0; margin: 0; padding: 0; font: var(--tipo-frase); }
-.frase-guia__fixo { font-weight: var(--peso-forte); }
-.nova-guia__apoio { font: var(--tipo-meta); color: var(--cor-texto-suave); }
-.itens-guia { width: 100%; border-collapse: collapse; font: var(--tipo-corpo); }
-.itens-guia th { text-align: left; font: var(--tipo-meta); color: var(--cor-texto-suave); padding: var(--esp-4) var(--esp-8); border-bottom: var(--traco-1) solid var(--cor-borda); }
-.itens-guia td { padding: var(--esp-8); vertical-align: middle; }
-.itens-guia .num { text-align: right; font-variant-numeric: var(--numeros); }
-.itens-guia .entrada { width: var(--larg-64); }
-.itens-guia .campo-frase { height: var(--controle-32); font: var(--tipo-nome); white-space: nowrap; max-width: var(--larg-200); }
-.itens-guia .campo-frase > span { overflow: hidden; text-overflow: ellipsis; }
-.nova-guia__pe { grid-column: 1 / -1; display: flex; align-items: center; gap: var(--esp-16); }
-.nova-guia__total { font: var(--tipo-corpo); color: var(--cor-texto-suave); }
-.nova-guia__total b { font: var(--peso-numero) var(--texto-24)/var(--linha-24) var(--fonte); color: var(--cor-valor); font-variant-numeric: var(--numeros); margin-left: var(--esp-8); }
-.nova-guia__pe .botoes { margin-left: auto; display: flex; align-items: center; gap: var(--esp-8); }
-.resolver-no-lugar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--esp-8); grid-column: 2; padding-top: var(--esp-8); }
-.resolver-no-lugar .campo { min-width: var(--larg-160); }
+/* Nova guia (Flutuante modal--largo): o formulário à esquerda e a conferência viva ao lado, separada por fio */
+.modal--nova-guia { width: var(--larg-960); }
+.nova-guia { display: grid; grid-template-columns: minmax(0, 1fr) var(--larg-280); gap: var(--esp-24); align-items: start; }
+.nova-guia__form { display: flex; flex-direction: column; gap: var(--esp-16); min-width: 0; }
+.nova-guia > .conferencia { padding-left: var(--esp-24); border-left: var(--traco-1) solid var(--cor-fio); }
+.nova-guia__itens { table-layout: fixed; }
+.nova-guia__itens th, .nova-guia__itens td { padding: 0 var(--esp-8); }
+.nova-guia__itens th:first-child, .nova-guia__itens td:first-child { padding-left: var(--esp-16); }
+.nova-guia__itens th:nth-child(2), .nova-guia__itens th:nth-child(3), .nova-guia__itens th:nth-child(4) { width: var(--larg-96); }
+.nova-guia__itens th:nth-child(5) { width: var(--larg-48); }
+/* o aviso na coluna estreita da conferência: a porta ("Ver a outra guia") desce para a linha de baixo */
+.nova-guia .conferencia .aviso { flex-wrap: wrap; }
+.nova-guia .conferencia .aviso__texto { flex: 1 1 calc(100% - var(--esp-32)); }
+.nova-guia__itens .campo--celula { margin: var(--esp-4) 0; }
+.nova-guia__qtd { width: var(--larg-64); text-align: right; }
+.nova-guia__total { margin-right: auto; display: flex; align-items: baseline; gap: var(--esp-8); color: var(--cor-texto-suave); }
+.nova-guia__total b { font: var(--peso-numero) var(--texto-24)/var(--linha-24) var(--fonte-titulo); color: var(--cor-valor); font-variant-numeric: var(--numeros); }
+.modal--nova-guia .flutua__pe .campo { flex: 1; max-width: var(--larg-320); }
+.resolver-no-lugar { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(var(--larg-160), 1fr)); gap: var(--esp-8); padding: var(--esp-8); border-radius: var(--raio-16); background: var(--cor-superficie-2); }
 
 @media (max-width: 1279px) {
   .guias__corpo { grid-template-columns: minmax(0, 1fr) var(--larg-280); }
@@ -143,6 +134,6 @@
   /* as abas de situação ganham a linha inteira (a última, "Todas", não fica fora da tela); o modo de ver sobe para a linha de cima */
   .guias__abas { flex-wrap: wrap-reverse; justify-content: flex-end; row-gap: var(--esp-8); }
   .guias__abas .segmentado--abas { flex: 1 1 100%; flex-wrap: wrap; column-gap: var(--esp-16); overflow-x: visible; }
-  .nova-guia { grid-template-columns: minmax(0, 1fr); top: var(--esp-32); }
-  .resolver-no-lugar { grid-column: 1 / -1; }
+  .nova-guia { grid-template-columns: minmax(0, 1fr); }
+  .nova-guia > .conferencia { padding: var(--esp-16) 0 0; border-left: 0; border-top: var(--traco-1) solid var(--cor-fio); }
 }

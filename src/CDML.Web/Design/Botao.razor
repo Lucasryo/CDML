@@ -1,8 +1,9 @@
-@* O botão do sistema. Tipos: principal (UM por vista), secundario, texto, perigo, perigo-texto, sobre-destaque.
+@* O botão do sistema. Tipos: principal (UM por vista), secundario, texto, perigo (cheio: só na confirmação), perigo-contorno (abre a
+   confirmação de uma ação sem volta), perigo-texto, icone.
    Enquanto a ação roda, fica ocupado e desabilitado: duplo clique não lança duas vezes (regra UX 7). *@
 @if (Href is not null && !Desabilitado)
 {
-    <a class="@Classes" href="@Href" @attributes="Atributos">@if (Icone is not null) {<Icone Nome="@Icone" />}@ChildContent</a>
+    <a class="@Classes" href="@Href" aria-label="@RotuloAcessivel" title="@Dica" @attributes="Atributos">@if (Icone is not null) {<Icone Nome="@Icone" />}@ChildContent</a>
 }
 else
 {

@@ -4,7 +4,7 @@ using CDML.Dominio.Faturamento;
 
 namespace CDML.Web.Contratos;
 
-/// <summary>Cor do chip de prazo de envio (componentes-f1.md, "Regra do prazo"). Só Rascunho e Pronta têm prazo.</summary>
+/// <summary>Tom do prazo de envio: vencido, perto (até 3 dias antes do prazo do convênio) ou longe. A cor segue o prazo de envio do convênio, não os dias desde o atendimento. Só Rascunho e Pronta têm prazo.</summary>
 public enum TomDoPrazo
 {
     Nenhum,

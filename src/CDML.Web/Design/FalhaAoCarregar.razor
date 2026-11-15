@@ -1,10 +1,11 @@
-@* "Não consegui ler": fundo de erro, diz que nada foi alterado e dá o horário para o suporte. *@
+@* "Não consegui ler" (v6): caixa com fio de 1 px em tinta leve de erro, alinhada à esquerda, com o ícone de erro discreto
+   ao lado do título; diz que nada foi alterado, dá a saída e o horário para o suporte. Nunca se parece com o vazio. *@
 <div class="falha" role="alert" data-estado="falha">
-    <h2>@Titulo</h2>
+    <h2><Icone Nome="erro" />@Titulo</h2>
     <p>@Texto</p>
     @if (OnTentarDeNovo.HasDelegate)
     {
-        <div class="linha g-8 centro"><Botao OnClick="OnTentarDeNovo">Tentar de novo</Botao></div>
+        <div class="linha g-8"><Botao OnClick="OnTentarDeNovo">Tentar de novo</Botao></div>
     }
     @if (Quando is { } q)
     {

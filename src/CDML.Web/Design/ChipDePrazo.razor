@@ -1,5 +1,6 @@
-@* O prazo em cor (v5): vencido "há N dias" (rosa), "hoje" (sol cheio), "amanhã"/"em N dias" (pedra), recebido (menta). *@
-<span class="@($"chip-prazo chip-prazo--{Tipo}")">@Texto</span>
+@* O prazo do título em selo (v6, tinta leve): vencido "há N dias" (erro), "hoje" (atenção), "amanhã"/"em N dias" (neutro),
+   recebido (sucesso). O texto diz o prazo; a cor só reforça. *@
+<Selo Texto="@Texto" Tipo="@Tipo" data-prazo-do-titulo />
 
 @code {
     [Parameter] public DateOnly Vencimento { get; set; }
@@ -9,10 +10,10 @@
     private int Dias => Vencimento.DayNumber - Hoje.DayNumber;
     private string Tipo => Situacao switch
     {
-        SituacaoDoTitulo.Recebido => "recebido",
-        _ when Dias < 0 => "vencido",
-        _ when Dias == 0 => "hoje",
-        _ => "avencer"
+        SituacaoDoTitulo.Recebido => "sucesso",
+        _ when Dias < 0 => "erro",
+        _ when Dias == 0 => "atencao",
+        _ => string.Empty
     };
     private string Texto => Situacao switch
     {
