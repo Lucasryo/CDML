@@ -514,7 +514,8 @@ public sealed record ConfiguracaoDoFinanceiroVista(
     IReadOnlyList<int> LimitesDasFaixasDeAtraso,
     string? NomeDaClinica,
     string? RazaoSocial,
-    string? TelefoneDaClinica);
+    string? TelefoneDaClinica,
+    string? Cnes = null);
 
 public sealed record DadosDaConfiguracaoDoFinanceiro(
     decimal? LimiteDeAprovacao,
@@ -528,7 +529,8 @@ public sealed record DadosDaConfiguracaoDoFinanceiro(
     IReadOnlyList<int>? LimitesDasFaixasDeAtraso = null,
     string? NomeDaClinica = null,
     string? RazaoSocial = null,
-    string? TelefoneDaClinica = null);
+    string? TelefoneDaClinica = null,
+    string? Cnes = null);
 
 public interface IServicoDeConfiguracaoDoFinanceiro
 {

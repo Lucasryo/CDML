@@ -110,6 +110,8 @@
                 <CampoTexto Rotulo="Endereço" Id="cl-endereco" @bind-Valor="_endereco" Erro="@_rClinica?.Erro("Endereco")" />
                 <div class="grade grade--2">
                     <CampoTexto Rotulo="Telefone" Id="cl-telefone" @bind-Valor="_telefone" Tipo="tel" Erro="@_rClinica?.Erro("Telefone")" />
+                    <CampoTexto Rotulo="CNES" Id="cl-cnes" @bind-Valor="_cnes" Numerico="true" Maximo="7" Erro="@_rClinica?.Erro("Cnes")"
+                                Dica="@(string.IsNullOrWhiteSpace(_cnes) ? "Vai no lote de guias (TISS). Sem ele, nenhum lote é gerado." : "Vai no lote de guias (TISS).")" />
                 </div>
                 <div class="pilha g-8"><span class="rotulo">Logotipo</span>
                     <div class="linha g-16"><Logotipo Tamanho="config" />
@@ -155,7 +157,7 @@
     private static readonly (ModoDoEmail Modo, string Texto)[] ModosDoEmail =
         [(ModoDoEmail.Desligado, "Desligado: nada é enviado"), (ModoDoEmail.Arquivo, "Arquivo de teste: as mensagens são gravadas em arquivo para conferência, sem envio"), (ModoDoEmail.Resend, "Resend: envio real")];
     private static readonly IReadOnlyList<Opcao> TiposLocais = [new(nameof(TipoDeFeriado.Municipal), "Municipal"), new(nameof(TipoDeFeriado.Estadual), "Estadual")];
-    private string? _razao, _exibicao, _cnpj, _endereco, _telefone, _fTipo;
+    private string? _razao, _exibicao, _cnpj, _endereco, _telefone, _cnes, _fTipo;
     private bool _feriado;
     private ResultadoDaAcao? _rClinica;
 
@@ -194,7 +196,7 @@
         if (_leitura.Dado is { } c)
         {
             _chave = c.Pix.Chave; _nome = c.Pix.NomeDoRecebedor; _cidade = c.Pix.Cidade;
-            (_razao, _exibicao, _cnpj, _endereco, _telefone) = (c.Clinica.RazaoSocial, c.Clinica.NomeDeExibicao, c.Clinica.Cnpj, c.Clinica.Endereco, c.Clinica.Telefone);
+            (_razao, _exibicao, _cnpj, _endereco, _telefone, _cnes) = (c.Clinica.RazaoSocial, c.Clinica.NomeDeExibicao, c.Clinica.Cnpj, c.Clinica.Endereco, c.Clinica.Telefone, c.Clinica.Cnes);
         }
     }
 
@@ -216,7 +218,7 @@
 
     private async Task SalvarClinicaAsync()
     {
-        _rClinica = await Servico.SalvarClinicaAsync(new(_razao, _exibicao, _cnpj, _endereco, _telefone));
+        _rClinica = await Servico.SalvarClinicaAsync(new(_razao, _exibicao, _cnpj, _endereco, _telefone, _cnes));
         if (!_rClinica.Ok) return;
         Notificacoes.Sucesso(_rClinica.Mensagem);
         _rClinica = null;

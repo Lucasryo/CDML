@@ -83,15 +83,15 @@ dia útil. Se o mês já estiver fechado no financeiro, o valor entra como ajust
 
 Versão **4.03.00**, a vigente. A referência dos campos, do lote, do demonstrativo e das glosas está em
 [`docs/faturamento/tiss.md`](../faturamento/tiss.md); os esquemas oficiais da ANS e um validador ficam em
-`tools/tiss/`. O sistema já gera e valida o XML do lote e lê o demonstrativo de pagamento
-(`src/CDML.Integracoes/Tiss`); as telas disso são a fase 2.
+`tools/tiss/`. O sistema gera e valida o XML do lote das guias baixadas (aba **Lotes** de Auditoria e lotes, ver
+abaixo) e já lê o demonstrativo de pagamento (`src/CDML.Integracoes/Tiss`; a tela do demonstrativo é a fase 2).
 
 - O número do CDML é o `numeroGuiaPrestador`; o número colado do portal é o `numeroGuiaOperadora`.
 - Um lote leva um tipo de guia só (consulta **ou** SP/SADT): regra do padrão.
 
 ## Autorizações e Glosas e recursos
 
-No menu do Faturamento, depois de Guias: **Autorizações**, **Auditoria** (ver a seção própria), Demonstrativos (fase 2) e
+No menu do Faturamento, depois de Guias: **Autorizações**, **Auditoria e lotes** (ver a seção própria), Demonstrativos (fase 2) e
 **Glosas e recursos**. As duas telas novas ficam no esqueleto da v6 e mostram só o que o motor garante.
 
 **Autorizações** (`/faturamento/autorizacoes`): entram as guias em rascunho ou prontas cujo convênio exige
@@ -114,13 +114,13 @@ vencido ou vencendo em até 5 dias), *Todas em recurso* e *Dadas como perda*.
 Testes: `tests/CDML.Testes/Faturamento/FilasDoFaturamentoTests.cs` (regras), `FilasDoFaturamentoNoBancoTests.cs`
 (consultas e casos de uso no PostgreSQL) e `tests/CDML.Testes/Telas/FilasDoFaturamentoTelaTests.cs` (telas).
 
-## Auditoria
+## Auditoria e lotes
 
-**Auditoria** (`/faturamento/lotes`), só de leitura: passa cada guia em rascunho ou pronta pela conferência inteira
+**Auditoria e lotes** (`/faturamento/lotes`, `?aba=lotes` abre direto nos lotes) tem duas abas.
+
+**O que a auditoria encontrou**, só de leitura: passa cada guia em rascunho ou pronta pela conferência inteira
 (a mesma do detalhe da guia: preço da tabela vigente, pendências e avisos) e mostra o resultado por **regra e
-convênio**, com as guias que cada regra segura. O protótipo chama a tela de "Auditoria e lotes"; aqui o item do menu é
-só **Auditoria**, porque a tela não gera lote e o nome não pode prometer o que ela não faz. O endereço ficou
-`/faturamento/lotes` para a geração de lotes da fase 2 entrar na mesma porta.
+convênio**, com as guias que cada regra segura.
 
 - **Números do topo:** guias conferidas (e de quantos convênios), sem pendência (valor e quantas já estão marcadas
   como prontas), com pendência (valor) e com aviso. Tudo contado das guias; nada estimado.
@@ -137,19 +137,41 @@ só **Auditoria**, porque a tela não gera lote e o nome não pode prometer o qu
 | CX | A faturista vê de uma vez o que impede a baixa, em vez de abrir guia por guia. Nada é gravado nem sai da clínica. Custo: a conferência faz duas consultas por guia em aberto a cada abertura da tela; com centenas de guias em rascunho a tela demora mais (não foi medido com volume). |
 | UI | O esqueleto da v6: título com "?", quatro números com fio, uma aba com contagem, tabela com fio e painel ao lado, ação principal no pé do painel. Sem CSS novo. |
 
-**O que a Auditoria não faz:** não gera lote XML, não lista lotes gerados, não tem regra com versão nem regra
-editável por convênio, não estima "glosa evitada" e não corrige a guia no lugar. Nada disso tem entidade no motor.
+**O que a auditoria não faz:** não tem regra com versão nem regra editável por convênio, não estima "glosa evitada" e
+não corrige a guia no lugar. Nada disso tem entidade no motor.
+
+**Lotes** (decisão: [`lote-de-guias.md`](../decisoes/lote-de-guias.md)): depois da baixa, as guias **baixadas** de um
+convênio, competência e tipo viram o arquivo XML TISS que a clínica entrega no portal. O lote não mexe no recebível.
+
+- **Números do topo:** baixadas sem lote (quantidade e valor), lotes gerados no mês, entregues no mês e aguardando
+  entrega (quantidade e valor).
+- **Baixadas sem lote:** um grupo por convênio, competência e tipo, com "Gerar este". A ação principal é **"Gerar lotes
+  das N baixadas"**. Até 100 guias por lote; acima disso o grupo vira mais de um. Tudo ou nada: com uma falha no padrão
+  TISS, nenhum lote é gravado e a tela lista qual guia e o quê.
+- **Sem CNES** (Integrações › Dados da clínica), a geração fica bloqueada com a frase e a porta para o cadastro. O
+  prestador vai no arquivo pelo código da clínica na operadora (cadastro do convênio) ou, sem ele, pelo CNPJ da clínica.
+- **Lista dos lotes:** número (sequencial por convênio), convênio, competência e tipo, guias, valor e situação:
+  "Gerado · aguardando entrega", "Entregue em dd/mm · protocolo" ou "Cancelado". No painel: as guias, "Baixar o arquivo
+  XML", "Registrar entrega" (dia e protocolo do portal) e "Cancelar lote" (antes da entrega, com motivo; as guias voltam).
+- **A tela nunca diz "enviado":** o sistema gera o arquivo; quem entrega é a pessoa.
+
+| Lente | Lotes |
+|---|---|
+| UX | Um passo depois da baixa, sem mudar a baixa. Um botão gera todos os lotes; a confirmação lista os grupos. Falha diz qual guia. Entrega e cancelamento em modal, erro junto do campo. |
+| DX | Domínio `LoteDeGuias`; tradução e impedimentos em `MontagemDoLote`; caso de uso `ServicoDeLotes` (`IServicoDeLotes`). Índice único da guia em lote vigente. Arquivo guardado no banco, junto do lote. Gerar, entregar e cancelar pedem `Faturamento.Baixar`. **Pede migração** (ver a decisão). |
+| CX | Nada muda para quem baixa. O arquivo sai validado contra os XSD oficiais; entrega e protocolo ficam na trilha. Ainda não testado em operadora real. |
+| UI | Mesmo esqueleto e componentes; selos de atenção, sucesso e neutro. Sem CSS novo. |
 
 Testes: `tests/CDML.Testes/Faturamento/AuditoriaEIndicadoresTests.cs` (regras),
-`AuditoriaEIndicadoresNoBancoTests.cs` (consulta no PostgreSQL) e
-`tests/CDML.Testes/Telas/AuditoriaEIndicadoresTelaTests.cs` (tela).
+`AuditoriaEIndicadoresNoBancoTests.cs` (consulta no PostgreSQL), `LotesDeGuiasTests.cs` (lotes: regras e banco),
+`tests/CDML.Testes/Telas/AuditoriaEIndicadoresTelaTests.cs` e `LotesTelaTests.cs` (tela).
 
 ## O que ele não faz (ainda)
 
 - **Não fala com a operadora.** Não consulta elegibilidade nem envia guia por webservice: a cliente ainda
   não tem cadastro nos portais. A baixa é feita no portal e o número é colado aqui.
-- **Não envia lote nem lê demonstrativo.** É a fase 2. A glosa é lançada à mão, em Guias. A Auditoria confere as
-  guias, mas não gera o lote.
+- **Não envia lote nem lê demonstrativo.** O CDML **gera** o arquivo do lote; a entrega é no portal, pela pessoa, que
+  registra o protocolo. Envio por web service e leitura do demonstrativo são a fase 2. A glosa é lançada à mão, em Guias.
 - **Não monta nem envia recurso de glosa.** Glosas e recursos mostra a glosa, o prazo e a perda. Etapas do recurso
   (em preparo, enviado, respondido), justificativa, anexos e valor recuperado não existem no motor e não aparecem.
 - Internação, honorários e odontologia ficaram fora do padrão implementado.
@@ -163,13 +185,13 @@ Testes: `tests/CDML.Testes/Faturamento/AuditoriaEIndicadoresTests.cs` (regras),
 | Banco | `src/CDML.Infraestrutura/Persistencia/Faturamento`, migração `Etapa2Faturamento` |
 | Telas | `src/CDML.Web/Telas/Faturamento`, `Telas/Configuracao/Convenios.razor` e `Profissionais.razor`; tradução em `src/CDML.Web/Ligacoes` |
 | Visual e movimento | `docs/design-system/faturamento/`, `wwwroot/css/faturamento.css`, `window.cdmlFaturamento` |
-| Decisões | [`faturamento-nucleo.md`](../decisoes/faturamento-nucleo.md), [`faturamento-preco-retroativo.md`](../decisoes/faturamento-preco-retroativo.md) |
+| Decisões | [`faturamento-nucleo.md`](../decisoes/faturamento-nucleo.md), [`faturamento-preco-retroativo.md`](../decisoes/faturamento-preco-retroativo.md), [`lote-de-guias.md`](../decisoes/lote-de-guias.md) |
 | Testes | `tests/CDML.Testes/Faturamento`, `tests/CDML.Testes/Telas` (banco real com `CDML_TESTES_POSTGRES`) |
 
 ## Próximas fases
 
 **Fase 2 — envio, prazos, pagamento e glosa**
-- Lotes XML na tela: juntar guias por convênio, competência e tipo; conferir e gerar o arquivo para o portal.
+- Envio do lote por web service e leitura do protocolo de recebimento (o arquivo já é gerado na aba Lotes).
 - Prazos como aviso: guia sem baixa e lote perto do prazo de envio (autorização vencendo já tem fila e contador).
 - Demonstrativo de pagamento: importar o arquivo da operadora e conciliar guia por guia (pago, pago a menor,
   glosado).

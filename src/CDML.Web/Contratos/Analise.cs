@@ -5,7 +5,7 @@ namespace CDML.Web.Contratos;
 
 /// <summary>
 /// A auditoria das guias na tela (Faturamento): só leitura do que a conferência acha nas guias em rascunho e prontas.
-/// Lote XML, lotes gerados, versão de regra e regra editável por convênio não existem no motor e não aparecem aqui.
+/// Os lotes de guias têm o contrato deles (ILotesNaTela); versão de regra e regra editável por convênio não existem no motor.
 /// </summary>
 public interface IAuditoriaNaTela
 {
