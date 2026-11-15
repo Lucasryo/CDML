@@ -28,7 +28,7 @@ public sealed class PermissaoAttribute(string area, string rotulo) : Attribute
 
     /// <summary>
     /// Os perfis de partida que já nascem com esta permissão. O Gestor tem todas, sempre; aqui se
-    /// diz se Financeiro e Faturamento também a recebem. Permissão de módulo novo chega a esses
+    /// diz quais perfis de partida (Financeiro, Faturamento, Recepção, Profissional, Gerente) também a recebem. Permissão de módulo novo chega a esses
     /// perfis na primeira partida em que aparece; depois disso, quem decide é o gestor.
     /// </summary>
     public PerfilDePartida PerfisDePartida { get; init; }
@@ -40,7 +40,13 @@ public enum PerfilDePartida
 {
     Nenhum = 0,
     Financeiro = 1,
-    Faturamento = 2
+    Faturamento = 2,
+    /// <summary>Recepção: pacientes, agenda e a chegada do dia. Não vê dinheiro (decisão do dono, 15/11/2026).</summary>
+    Recepcao = 4,
+    /// <summary>Profissional de saúde: a própria agenda. Não vê recepção nem dinheiro.</summary>
+    Profissional = 8,
+    /// <summary>Gerente: toda a operação (financeiro, faturamento, recepção, análise), sem administrar acessos.</summary>
+    Gerente = 16
 }
 
 /// <summary>Uma permissão que esta instalação já viu: a que aparecer pela primeira vez é dada aos perfis de partida que a declaram.</summary>
