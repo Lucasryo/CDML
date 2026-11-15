@@ -6,6 +6,7 @@ using CDML.Aplicacao.Faturamento;
 using CDML.Aplicacao.Financeiro;
 using CDML.Aplicacao.Financeiro.Dados;
 using CDML.Aplicacao.Portas;
+using CDML.Aplicacao.Recepcao;
 using CDML.Infraestrutura;
 using CDML.Infraestrutura.Cobranca;
 using CDML.Infraestrutura.Persistencia.Financeiro;
@@ -50,6 +51,7 @@ public class MontagemDoFinanceiroTests
         construtor.Services.AddFinanceiro();
         construtor.Services.AddFaturamento();
         construtor.Services.AddAnalise();
+        construtor.Services.AddRecepcao();
         construtor.Services.AddCobranca();
         construtor.Services.AddCobrancaNaInfraestrutura(construtor.Configuration);
         construtor.Services.AddTelas();

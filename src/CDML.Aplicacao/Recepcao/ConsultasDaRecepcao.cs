@@ -1,0 +1,265 @@
+using CDML.Aplicacao.Faturamento;
+using CDML.Aplicacao.Financeiro.Dados;
+using CDML.Aplicacao.Portas;
+using CDML.Dominio.Acesso;
+using CDML.Dominio.Cadastros;
+using CDML.Dominio.Faturamento;
+using CDML.Dominio.Recepcao;
+
+namespace CDML.Aplicacao.Recepcao;
+
+/// <summary>As leituras da recepção: a agenda (dia e semana), a fila do dia, a "Minha agenda" e o que pede ação. Nenhum valor.</summary>
+public sealed class ConsultasDaRecepcao(IDadosDoFinanceiro dados, IUsuarioAtual usuario, IRelogio relogio, ICalendarioDeDiasUteis calendario)
+    : BaseDaRecepcao(dados, usuario, relogio, calendario), IConsultasDaRecepcao
+{
+    /// <summary>Quantos dias à frente a recepção olha as carteirinhas de quem está agendado.</summary>
+    public const int DiasParaConferirCarteirinha = 7;
+
+    public async Task<IReadOnlyList<ProfissionalNaAgenda>> ProfissionaisAsync(CancellationToken ct = default)
+    {
+        ExigirLeitura(PermissoesDaRecepcao.Ver);
+        return await ProfissionaisAtivosAsync(ct).ConfigureAwait(false);
+    }
+
+    public async Task<IReadOnlyList<UsuarioParaLigar>> UsuariosAsync(CancellationToken ct = default)
+    {
+        ExigirLeitura(PermissoesDaRecepcao.ConfigurarAgenda);
+        var usuarios = await Dados.ListarAsync(Dados.Ler<Usuario>().Where(u => u.Ativo).Select(u => new { u.Id, u.Nome }), ct).ConfigureAwait(false);
+        var ligados = (await Dados.ListarAsync(
+                from a in Dados.Ler<AgendaDoProfissional>().Where(a => a.UsuarioId != null)
+                join p in Dados.Ler<ProfissionalDaClinica>() on a.Id equals p.Id
+                select new { a.UsuarioId, p.Nome }, ct).ConfigureAwait(false))
+            .ToDictionary(x => x.UsuarioId!.Value, x => x.Nome);
+        var lista = usuarios.Select(u => new UsuarioParaLigar(u.Id, u.Nome, ligados.GetValueOrDefault(u.Id))).ToList();
+        return lista.OrderBy(u => u.Nome, StringComparer.Create(PtBr, true)).ToList();
+    }
+
+    public async Task<DiaDaAgenda> DiaAsync(DateOnly data, Guid? profissionalId = null, CancellationToken ct = default)
+    {
+        ExigirLeitura(PermissoesDaRecepcao.Ver);
+        var profissionais = (await ProfissionaisAtivosAsync(ct).ConfigureAwait(false)).Where(p => profissionalId is null || p.ProfissionalId == profissionalId).ToList();
+        var ids = profissionais.Select(p => p.ProfissionalId).ToList();
+        var agendamentos = await Dados.ListarAsync(Dados.Ler<Agendamento>().Where(a => a.Data == data && ids.Contains(a.ProfissionalId)), ct).ConfigureAwait(false);
+        var naTela = (await NaTelaAsync(Dados.Ler<Agendamento>().Where(a => a.Data == data && ids.Contains(a.ProfissionalId)), ct).ConfigureAwait(false)).ToLookup(a => a.ProfissionalId);
+        var agendas = await AgendasAsync(ids, ct).ConfigureAwait(false);
+        var bloqueios = await BloqueiosAtivosAsync(data, data, ct).ConfigureAwait(false);
+        var feriado = Feriado(data);
+        var colunas = profissionais.Select(p =>
+        {
+            agendas.TryGetValue(p.ProfissionalId, out var agenda);
+            var doProfissional = agendamentos.Where(a => a.ProfissionalId == p.ProfissionalId).ToList();
+            var mostrados = naTela[p.ProfissionalId].ToList();
+            var bloqueioDoDia = feriado is not null ? $"Feriado: {feriado}"
+                : bloqueios.FirstOrDefault(b => b.DiaInteiro && b.Cobre(p.ProfissionalId, data, TimeOnly.MinValue, TimeOnly.MaxValue))?.Motivo;
+            var livres = RegrasDaAgenda.HorariosLivres(agenda, data, doProfissional, bloqueios, feriado, AgoraNaClinica);
+            var horarios = Horarios(agenda, data, mostrados, bloqueios, p.ProfissionalId, livres);
+            return new ColunaDoProfissional(p.ProfissionalId, p.Nome, p.Especialidade, agenda is not null, agenda?.TurnoDo(data) is not null, bloqueioDoDia, livres.Count, horarios);
+        }).ToList();
+        return new DiaDaAgenda(data, feriado, colunas);
+    }
+
+    public async Task<SemanaDaAgenda?> SemanaAsync(Guid profissionalId, DateOnly inicio, CancellationToken ct = default)
+    {
+        ExigirLeitura(PermissoesDaRecepcao.Ver);
+        var p = (await ProfissionaisAtivosAsync(ct).ConfigureAwait(false)).FirstOrDefault(x => x.ProfissionalId == profissionalId);
+        return p is null ? null : new SemanaDaAgenda(inicio, p.ProfissionalId, p.Nome, await DiasAsync(profissionalId, inicio, ct).ConfigureAwait(false));
+    }
+
+    public async Task<IReadOnlyList<BloqueioNaAgenda>> BloqueiosAsync(DateOnly de, DateOnly ate, CancellationToken ct = default)
+    {
+        ExigirLeitura(PermissoesDaRecepcao.Ver);
+        var nomes = (await ProfissionaisAtivosAsync(ct).ConfigureAwait(false)).ToDictionary(p => p.ProfissionalId, p => p.Nome);
+        var lista = (await BloqueiosAtivosAsync(de, ate, ct).ConfigureAwait(false))
+            .Select(b => new BloqueioNaAgenda(b.Id, b.ProfissionalId, b.ProfissionalId is { } id ? nomes.GetValueOrDefault(id) ?? "Profissional desativado" : "Clínica toda",
+                b.De, b.Ate, b.HoraDe, b.HoraAte, b.Motivo, false, b.CriadoPorNome))
+            .ToList();
+        for (var ano = de.Year; ano <= ate.Year; ano++)
+        {
+            lista.AddRange(Calendario.FeriadosDoAno(ano).Where(f => f.Data >= de && f.Data <= ate)
+                .Select(f => new BloqueioNaAgenda(null, null, "Clínica toda", f.Data, f.Data, null, null, f.Nome, true, null)));
+        }
+
+        return lista.OrderBy(b => b.De).ThenBy(b => b.HoraDe).ToList();
+    }
+
+    public async Task<IReadOnlyList<TimeOnly>> HorariosLivresAsync(Guid profissionalId, DateOnly data, CancellationToken ct = default)
+    {
+        ExigirLeitura(PermissoesDaRecepcao.Ver);
+        var agenda = await Dados.PrimeiroAsync(Dados.Ler<AgendaDoProfissional>().Where(a => a.Id == profissionalId), ct).ConfigureAwait(false);
+        var doDia = await Dados.ListarAsync(Dados.Ler<Agendamento>().Where(a => a.ProfissionalId == profissionalId && a.Data == data), ct).ConfigureAwait(false);
+        var bloqueios = await BloqueiosAtivosAsync(data, data, ct).ConfigureAwait(false);
+        return RegrasDaAgenda.HorariosLivres(agenda, data, doDia, bloqueios, Feriado(data), AgoraNaClinica).Select(h => h.Inicio).ToList();
+    }
+
+    public async Task<FilaDoDia> FilaAsync(DateOnly data, CancellationToken ct = default)
+    {
+        ExigirLeitura(PermissoesDaRecepcao.Ver);
+        var itens = await NaTelaAsync(Dados.Ler<Agendamento>().Where(a => a.Data == data), ct).ConfigureAwait(false);
+        return new FilaDoDia(data, Resumo(itens), itens);
+    }
+
+    public async Task<AgendamentoNaTela?> AgendamentoAsync(Guid agendamentoId, CancellationToken ct = default)
+    {
+        ExigirLeitura(PermissoesDaRecepcao.Ver);
+        return (await NaTelaAsync(Dados.Ler<Agendamento>().Where(a => a.Id == agendamentoId), ct).ConfigureAwait(false)).FirstOrDefault();
+    }
+
+    public async Task<DadosDaChegada?> PrepararChegadaAsync(Guid agendamentoId, CancellationToken ct = default)
+    {
+        ExigirLeitura(PermissoesDaRecepcao.Ver);
+        var a = (await NaTelaAsync(Dados.Ler<Agendamento>().Where(x => x.Id == agendamentoId), ct).ConfigureAwait(false)).FirstOrDefault();
+        if (a is null)
+        {
+            return null;
+        }
+
+        if (a.ConvenioId is not { } convenio)
+        {
+            return new DadosDaChegada(a.AgendamentoId, a.Paciente, a.Telefone, null, null, null, null, null, null);
+        }
+
+        var carteirinhas = await Dados.ListarAsync(Dados.Ler<CarteirinhaDoPaciente>().Where(c => c.PacienteId == a.PacienteId && c.ConvenioId == convenio && c.Ativa), ct).ConfigureAwait(false);
+        var doDia = RegrasDaAgenda.CarteirinhaDoDia(convenio, carteirinhas.Select(c => new CarteirinhaParaAviso(c.ConvenioId, c.Numero, c.Validade, c.Ativa)), a.Data);
+        var id = doDia is null ? (Guid?)null : carteirinhas.First(c => c.Numero == doDia.Numero).Id;
+        return new DadosDaChegada(a.AgendamentoId, a.Paciente, a.Telefone, convenio, a.Convenio, id, doDia?.Numero, doDia?.Validade, a.AvisoDeCarteirinha);
+    }
+
+    public async Task<MinhaAgenda> MinhaAgendaAsync(DateOnly inicio, CancellationToken ct = default)
+    {
+        ExigirLeitura(PermissoesDaRecepcao.VerPropriaAgenda);
+        var hoje = Hoje;
+        if (Usuario.Id is not { } usuarioId)
+        {
+            return new MinhaAgenda(false, null, hoje, inicio, []);
+        }
+
+        var meu = await Dados.PrimeiroAsync(
+            from a in Dados.Ler<AgendaDoProfissional>().Where(a => a.UsuarioId == usuarioId)
+            join p in Dados.Ler<ProfissionalDaClinica>() on a.Id equals p.Id
+            select new { p.Id, p.Nome }, ct).ConfigureAwait(false);
+        return meu is null
+            ? new MinhaAgenda(false, null, hoje, inicio, [])
+            : new MinhaAgenda(true, meu.Nome, hoje, inicio, await DiasAsync(meu.Id, inicio, ct).ConfigureAwait(false));
+    }
+
+    public async Task<IReadOnlyList<AtendimentoSemGuia>> AtendimentosSemGuiaAsync(CancellationToken ct = default)
+    {
+        ExigirLeitura(PermissoesDoFaturamento.Ver);
+        var itens = await NaTelaAsync(Dados.Ler<Agendamento>().Where(a => a.Guia == GuiaDoAtendimento.Pendente), ct).ConfigureAwait(false);
+        return itens.Select(a => new AtendimentoSemGuia(a.AgendamentoId, a.Paciente, a.Profissional, a.Convenio ?? "Convênio", a.Data, a.Inicio, a.Tipo,
+            a.MotivoDaGuiaPendente ?? "A guia não foi criada.", a.AtendidoEm)).ToList();
+    }
+
+    public async Task<AvisosDaRecepcao> AvisosAsync(CancellationToken ct = default)
+    {
+        var hoje = Hoje;
+        var amanha = Calendario.ProximoDiaUtil(hoje.AddDays(1));
+        int semConfirmar = 0, carteirinhas = 0, semGuia = 0;
+        if (Usuario.Pode(PermissoesDaRecepcao.Ver))
+        {
+            semConfirmar = await Dados.ContarAsync(Dados.Ler<Agendamento>().Where(a => a.Data == amanha && a.Situacao == SituacaoDoAgendamento.Agendado), ct).ConfigureAwait(false);
+            var ate = hoje.AddDays(DiasParaConferirCarteirinha);
+            var deConvenio = await Dados.ListarAsync(Dados.Ler<Agendamento>()
+                .Where(a => a.Data >= hoje && a.Data <= ate && a.ConvenioId != null
+                    && (a.Situacao == SituacaoDoAgendamento.Agendado || a.Situacao == SituacaoDoAgendamento.Confirmado))
+                .Select(a => new { a.PacienteId, a.ConvenioId, a.Data }), ct).ConfigureAwait(false);
+            if (deConvenio.Count > 0)
+            {
+                var porPaciente = (await CarteirinhasAsync(deConvenio.Select(a => a.PacienteId).Distinct().ToList(), ct).ConfigureAwait(false)).ToLookup(c => c.PacienteId, c => c.ParaAviso());
+                carteirinhas = deConvenio.Count(a => RegrasDaAgenda.AvisoDeCarteirinha(a.ConvenioId, porPaciente[a.PacienteId], a.Data) is not null);
+            }
+        }
+
+        if (Usuario.Pode(PermissoesDoFaturamento.Ver))
+        {
+            semGuia = await Dados.ContarAsync(Dados.Ler<Agendamento>().Where(a => a.Guia == GuiaDoAtendimento.Pendente), ct).ConfigureAwait(false);
+        }
+
+        return new AvisosDaRecepcao(amanha, semConfirmar, carteirinhas, semGuia);
+    }
+
+    public async Task<IReadOnlyList<AgendamentoNaTela>> PedemAcaoAsync(CancellationToken ct = default)
+    {
+        ExigirLeitura(PermissoesDaRecepcao.Ver);
+        var hoje = Hoje;
+        var amanha = Calendario.ProximoDiaUtil(hoje.AddDays(1));
+        var ate = hoje.AddDays(DiasParaConferirCarteirinha);
+        var itens = await NaTelaAsync(Dados.Ler<Agendamento>().Where(a => a.Data >= hoje && a.Data <= (ate > amanha ? ate : amanha)
+            && (a.Situacao == SituacaoDoAgendamento.Agendado || a.Situacao == SituacaoDoAgendamento.Confirmado)), ct).ConfigureAwait(false);
+        return itens.Where(a => (a.Data == amanha && a.Situacao == SituacaoDoAgendamento.Agendado) || (a.Data <= ate && a.AvisoDeCarteirinha is not null)).ToList();
+    }
+
+    private static ResumoDoDia Resumo(IReadOnlyList<AgendamentoNaTela> itens) => new(
+        itens.Count(a => a.Situacao != SituacaoDoAgendamento.Cancelado),
+        itens.Count(a => a.Situacao is SituacaoDoAgendamento.Chegou or SituacaoDoAgendamento.EmAtendimento or SituacaoDoAgendamento.Atendido),
+        itens.Count(a => a.Situacao == SituacaoDoAgendamento.Chegou),
+        itens.Count(a => a.Situacao == SituacaoDoAgendamento.EmAtendimento),
+        itens.Count(a => a.Situacao == SituacaoDoAgendamento.Atendido),
+        itens.Count(a => a.Situacao == SituacaoDoAgendamento.Faltou),
+        itens.Count(a => a.Situacao == SituacaoDoAgendamento.Cancelado),
+        itens.Count(a => a.Situacao is SituacaoDoAgendamento.Agendado or SituacaoDoAgendamento.Confirmado));
+
+    /// <summary>A coluna do dia: os horários da grade (livres, bloqueados ou ocupados) e, entre eles, os encaixes e o que ficou fora da grade.</summary>
+    private static List<HorarioDoDia> Horarios(AgendaDoProfissional? agenda, DateOnly data, List<AgendamentoNaTela> agendamentos, List<BloqueioDaAgenda> bloqueios,
+        Guid profissionalId, IReadOnlyList<(TimeOnly Inicio, TimeOnly Fim)> livres)
+    {
+        var lista = new List<HorarioDoDia>();
+        var usados = new HashSet<Guid>();
+        foreach (var (inicio, fim) in agenda?.Horarios(data) ?? [])
+        {
+            var aqui = agendamentos.Where(a => a.Situacao != SituacaoDoAgendamento.Cancelado && a.Inicio >= inicio && a.Inicio < fim).ToList();
+            usados.UnionWith(aqui.Select(a => a.AgendamentoId));
+            var bloqueio = bloqueios.FirstOrDefault(b => b.Cobre(profissionalId, data, inicio, fim))?.Motivo;
+            lista.Add(new HorarioDoDia(inicio, fim, aqui.Count == 0 && livres.Any(l => l.Inicio == inicio), bloqueio, aqui));
+        }
+
+        foreach (var fora in agendamentos.Where(a => a.Situacao != SituacaoDoAgendamento.Cancelado && !usados.Contains(a.AgendamentoId)).GroupBy(a => a.Inicio))
+        {
+            lista.Add(new HorarioDoDia(fora.Key, fora.Max(a => a.Fim), false, null, fora.ToList()));
+        }
+
+        return lista.OrderBy(h => h.Inicio).ToList();
+    }
+
+    private async Task<IReadOnlyList<DiaNaSemana>> DiasAsync(Guid profissionalId, DateOnly inicio, CancellationToken ct)
+    {
+        var fim = inicio.AddDays(6);
+        var agenda = await Dados.PrimeiroAsync(Dados.Ler<AgendaDoProfissional>().Where(a => a.Id == profissionalId), ct).ConfigureAwait(false);
+        var agendamentos = await Dados.ListarAsync(Dados.Ler<Agendamento>().Where(a => a.ProfissionalId == profissionalId && a.Data >= inicio && a.Data <= fim), ct).ConfigureAwait(false);
+        var naTela = (await NaTelaAsync(Dados.Ler<Agendamento>().Where(a => a.ProfissionalId == profissionalId && a.Data >= inicio && a.Data <= fim
+            && a.Situacao != SituacaoDoAgendamento.Cancelado), ct).ConfigureAwait(false)).ToLookup(a => a.Data);
+        var bloqueios = await BloqueiosAtivosAsync(inicio, fim, ct).ConfigureAwait(false);
+        var dias = new List<DiaNaSemana>();
+        for (var d = inicio; d <= fim; d = d.AddDays(1))
+        {
+            var feriado = Feriado(d);
+            var dia = d;
+            var bloqueio = feriado is not null ? $"Feriado: {feriado}"
+                : bloqueios.FirstOrDefault(b => b.DiaInteiro && b.Cobre(profissionalId, dia, TimeOnly.MinValue, TimeOnly.MaxValue))?.Motivo;
+            var livres = RegrasDaAgenda.HorariosLivres(agenda, d, agendamentos.Where(a => a.Data == dia), bloqueios, feriado, AgoraNaClinica).Count;
+            dias.Add(new DiaNaSemana(d, agenda?.TurnoDo(d) is not null, bloqueio, livres, naTela[d].ToList()));
+        }
+
+        return dias;
+    }
+
+    private async Task<Dictionary<Guid, AgendaDoProfissional>> AgendasAsync(List<Guid> ids, CancellationToken ct) =>
+        (await Dados.ListarAsync(Dados.Ler<AgendaDoProfissional>().Where(a => ids.Contains(a.Id)), ct).ConfigureAwait(false)).ToDictionary(a => a.Id);
+
+    private async Task<List<ProfissionalNaAgenda>> ProfissionaisAtivosAsync(CancellationToken ct)
+    {
+        var profissionais = await Dados.ListarAsync(Dados.Ler<ProfissionalDaClinica>().Where(p => p.Ativo), ct).ConfigureAwait(false);
+        var ids = profissionais.Select(p => p.Id).ToList();
+        var agendas = await AgendasAsync(ids, ct).ConfigureAwait(false);
+        var usuarios = agendas.Values.Where(a => a.UsuarioId is not null).Select(a => a.UsuarioId!.Value).ToList();
+        var nomes = usuarios.Count == 0 ? [] : (await Dados.ListarAsync(Dados.Ler<Usuario>().Where(u => usuarios.Contains(u.Id)).Select(u => new { u.Id, u.Nome }), ct).ConfigureAwait(false))
+            .ToDictionary(u => u.Id, u => u.Nome);
+        return profissionais.OrderBy(p => p.Nome, StringComparer.Create(PtBr, true)).Select(p =>
+        {
+            agendas.TryGetValue(p.Id, out var a);
+            return new ProfissionalNaAgenda(p.Id, p.Nome, p.Especialidade, a is not null, a?.DuracaoEmMinutos ?? 30,
+                a?.Turnos.Select(t => new TurnoInformado(t.Dia, t.Inicio, t.Fim, t.PausaDe, t.PausaAte)).ToList() ?? [],
+                a?.ProcedimentoDaConsulta, a?.UsuarioId, a?.UsuarioId is { } u ? nomes.GetValueOrDefault(u) : null);
+        }).ToList();
+    }
+}

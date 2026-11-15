@@ -43,6 +43,8 @@ public static class RegistroDasTelas
         Ligar<ILotesNaTela, Ligacoes.LotesSobreOMotor>(servicos);
         Ligar<IIndicadoresNaTela, Ligacoes.IndicadoresSobreOMotor>(servicos);
         Ligar<IRepasses, Ligacoes.RepassesSobreOMotor>(servicos);
+        Ligar<IPacientesNaTela, Ligacoes.PacientesSobreOMotor>(servicos);
+        Ligar<IAgendaNaTela, Ligacoes.AgendaSobreOMotor>(servicos);
         // A central de avisos fala com os contratos acima (já um escopo por chamada): vale igual no real e na prévia.
         servicos.TryAddScoped<IAvisosDaCentral, Ligacoes.AvisosSobreAsLeituras>();
         return servicos;
@@ -91,6 +93,10 @@ public static class RegistroDasTelas
         servicos.AddScoped<IIndicadoresNaTela, IndicadoresDaPrevia>();
         servicos.AddSingleton<IRepasses, RepassesDaPrevia>();
         servicos.TryAddSingleton<IGeradorDePix, PixDaPrevia>();
+        // A recepção na prévia roda o MOTOR de verdade (serviços da recepção e o rascunho da guia) sobre dados fictícios em memória.
+        servicos.AddSingleton<RecepcaoDaPrevia>();
+        servicos.AddScoped<IPacientesNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Pacientes(sp));
+        servicos.AddScoped<IAgendaNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Agenda(sp));
         return servicos;
     }
 }

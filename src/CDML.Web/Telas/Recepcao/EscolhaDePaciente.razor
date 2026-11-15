@@ -1,0 +1,98 @@
+@using CDML.Aplicacao.Recepcao
+@inject IPacientesNaTela Pacientes
+@inject ILogger<EscolhaDePaciente> Log
+@* A escolha do paciente no formulário: busca por nome, CPF, nascimento, telefone ou carteirinha; os achados em lista com fio;
+   escolhido, vira uma linha com "Trocar". Quem não está no cadastro se cadastra em Pacientes (a mesma pessoa do financeiro). *@
+
+@if (PacienteId is not null)
+{
+    <Campo Rotulo="Paciente" Id="ep-escolhido" Erro="@Erro">
+        <div class="paciente-escolhido" id="ep-escolhido" data-paciente-escolhido="@PacienteId">
+            <span class="forte">@(Nome ?? "Paciente escolhido")</span>
+            <Botao Tipo="texto" Compacto="true" OnClick="TrocarAsync" data-acao="trocar-paciente">Trocar</Botao>
+        </div>
+    </Campo>
+}
+else
+{
+    <CampoTexto Rotulo="Paciente" Id="ep-busca" Valor="@_busca" ValorChanged="BuscarAsync" Erro="@(string.IsNullOrWhiteSpace(_busca) ? Erro : null)" Exemplo="Nome, CPF, nascimento, telefone ou carteirinha"
+                Dica="@_dica" data-foco data-busca-paciente />
+    @if (_achados.Count > 0)
+    {
+        <div class="achados" role="list" aria-label="Pacientes encontrados" data-achados>
+            @foreach (var p in _achados)
+            {
+                <button type="button" class="achados__item" role="listitem" @onclick="() => EscolherAsync(p)" data-achado="@p.PacienteId">
+                    <span class="forte">@p.Nome</span>
+                    <span class="t-12 suave">@Apoio(p)</span>
+                </button>
+            }
+        </div>
+    }
+    <Botao Tipo="texto" Compacto="true" Icone="mais" Href="recepcao/pacientes?acao=novo" data-acao="novo-paciente">Cadastrar paciente novo</Botao>
+}
+
+@code {
+    [Parameter] public Guid? PacienteId { get; set; }
+    [Parameter] public EventCallback<Guid?> PacienteIdChanged { get; set; }
+    [Parameter] public string? Nome { get; set; }
+    [Parameter] public EventCallback<string?> NomeChanged { get; set; }
+    [Parameter] public string? Erro { get; set; }
+    [Parameter] public EventCallback<Guid> AoEscolher { get; set; }
+
+    private string? _busca;
+    private string? _dica = "Digite ao menos 2 letras ou 4 números.";
+    private IReadOnlyList<PacienteNaLista> _achados = [];
+    private int _geracao;
+
+    private async Task BuscarAsync(string? texto)
+    {
+        _busca = texto;
+        var minha = ++_geracao;
+        var t = (texto ?? string.Empty).Trim();
+        if (t.Length < 2)
+        {
+            _achados = [];
+            _dica = "Digite ao menos 2 letras ou 4 números.";
+            return;
+        }
+
+        try
+        {
+            var achados = await Pacientes.BuscarAsync(t);
+            if (minha != _geracao) return;
+            _achados = achados.Take(6).ToList();
+            _dica = achados.Count == 0 ? "Ninguém com esse nome, CPF ou telefone. Confira, ou cadastre o paciente." : null;
+        }
+#pragma warning disable CA1031 // a busca que falha diz isso junto do campo; o formulário continua
+        catch (Exception ex)
+        {
+            Log.LogWarning(ex, "Agenda: busca de paciente falhou");
+            _dica = "Não consegui buscar agora. Tente de novo.";
+        }
+#pragma warning restore CA1031
+    }
+
+    private async Task EscolherAsync(PacienteNaLista p)
+    {
+        await PacienteIdChanged.InvokeAsync(p.PacienteId);
+        await NomeChanged.InvokeAsync(p.Nome);
+        _achados = [];
+        _busca = null;
+        await AoEscolher.InvokeAsync(p.PacienteId);
+    }
+
+    private async Task TrocarAsync()
+    {
+        await PacienteIdChanged.InvokeAsync(null);
+        await NomeChanged.InvokeAsync(null);
+    }
+
+    private static string Apoio(PacienteNaLista p) => string.Join(" · ", new[]
+    {
+        p.DataDeNascimento is { } n ? $"nasc. {Formato.Data(n)}" : null,
+        p.Cpf,
+        p.Telefone,
+        p.Convenios,
+    }.Where(x => x is not null));
+}

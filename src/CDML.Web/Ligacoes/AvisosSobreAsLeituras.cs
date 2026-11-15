@@ -2,6 +2,7 @@ using CDML.Aplicacao.Analise;
 using CDML.Aplicacao.Faturamento;
 using CDML.Aplicacao.Financeiro;
 using CDML.Aplicacao.Portas;
+using CDML.Aplicacao.Recepcao;
 using CDML.Dominio.Analise;
 using CDML.Web.Contratos;
 using CDML.Web.Design;
@@ -15,13 +16,15 @@ namespace CDML.Web.Ligacoes;
 /// (<see cref="IPainelFinanceiro"/>, que já vem do motor na ordem do mais urgente) e as contagens do menu do faturamento
 /// (<see cref="IContagensDoMenu"/>: autorizações e glosas que pedem ação; a régua de cobrança, onde houver), a meta de receita que
 /// falta (<see cref="IIndicadoresNaTela.MetasQueFaltamAsync"/>, pela RegraDoAvisoDeMeta, só para quem pode defini-la) e os lotes
-/// gerados aguardando entrega (a mesma leitura da aba Lotes, <see cref="ILotesNaTela"/>). Só traduz:
+/// gerados aguardando entrega (a mesma leitura da aba Lotes, <see cref="ILotesNaTela"/>) e o que a recepção e o faturamento precisam
+/// resolver do atendimento (<see cref="IAgendaNaTela.AvisosAsync"/>: consultas do próximo dia útil sem confirmação, carteirinha vencida
+/// ou ausente de quem está agendado, e atendimento de convênio sem guia; cada número só vem para quem tem a permissão). Só traduz:
 /// nenhum número é calculado aqui. Como fala com os contratos das telas, vale igual no modo real e na prévia.
 /// Cada aviso só chega a quem pode abrir a tela dele (<see cref="PermissaoDasTelas"/>). Uma fonte que falha não apaga a
 /// outra: a resposta sai marcada como incompleta.
 /// </summary>
 public sealed partial class AvisosSobreAsLeituras(IPainelFinanceiro painel, IContagensDoMenu contagens, IUsuarioAtual usuario, IRelogio relogio,
-    ILogger<AvisosSobreAsLeituras> log, IIndicadoresNaTela? indicadores = null, ILotesNaTela? lotes = null) : IAvisosDaCentral
+    ILogger<AvisosSobreAsLeituras> log, IIndicadoresNaTela? indicadores = null, ILotesNaTela? lotes = null, IAgendaNaTela? agenda = null) : IAvisosDaCentral
 {
     /// <summary>As contagens do menu que viram aviso (as do financeiro já vêm, com frase, da fila do Início).</summary>
     private static readonly IReadOnlyList<(string Chave, string Tom, string Singular, string Plural, string Apoio, string Href)> DoMenu =
@@ -89,6 +92,29 @@ public sealed partial class AvisosSobreAsLeituras(IPainelFinanceiro painel, ICon
 #pragma warning restore CA1031
         }
 
+        if (agenda is not null && (usuario.Pode(PermissoesDaRecepcao.Ver) || usuario.Pode(PermissoesDoFaturamento.Ver)))
+        {
+            try
+            {
+                var r = await agenda.AvisosAsync(ct);
+                if (r.AmanhaSemConfirmar > 0)
+                    itens.Add(new AvisoDaCentral($"recepcao:confirmar:{r.Amanha:yyyy-MM-dd}", "atencao",
+                        $"{r.AmanhaSemConfirmar} {(r.AmanhaSemConfirmar == 1 ? "horário" : "horários")} de {Formato.DataCurta(r.Amanha)} sem confirmação",
+                        "Ligue ou mande mensagem e confirme na agenda", PortaDaRecepcao, r.AmanhaSemConfirmar));
+                if (r.CarteirinhasComProblema > 0)
+                    itens.Add(new AvisoDaCentral("recepcao:carteirinhas", "atencao",
+                        $"{r.CarteirinhasComProblema} {(r.CarteirinhasComProblema == 1 ? "paciente agendado" : "pacientes agendados")} com carteirinha vencida ou ausente",
+                        $"Nos próximos {ConsultasDaRecepcao.DiasParaConferirCarteirinha} dias · peça a carteirinha nova", PortaDaRecepcao, r.CarteirinhasComProblema));
+                if (r.AtendimentosSemGuia > 0)
+                    itens.Add(new AvisoDaCentral("faturamento:sem-guia", "erro",
+                        $"{r.AtendimentosSemGuia} {(r.AtendimentosSemGuia == 1 ? "atendimento de convênio sem guia" : "atendimentos de convênio sem guia")}",
+                        "O rascunho não nasceu sozinho: veja o motivo", PortaDosSemGuia, r.AtendimentosSemGuia));
+            }
+#pragma warning disable CA1031 // idem
+            catch (Exception ex) { FonteFalhou(log, ex, "a recepção"); incompleto = true; }
+#pragma warning restore CA1031
+        }
+
         // Do mais urgente ao menos; dentro do mesmo tom, a ordem de quem leu (o motor já ordena a fila).
         var ordenados = itens.Where(a => PermissaoDasTelas.PodeAbrir(usuario, a.Href))
             .Select((a, i) => (a, i)).OrderBy(x => Urgencia(x.a.Tom)).ThenBy(x => x.i).Select(x => x.a).ToList();
@@ -97,6 +123,12 @@ public sealed partial class AvisosSobreAsLeituras(IPainelFinanceiro painel, ICon
 
     /// <summary>A aba Lotes de Auditoria e lotes, onde o lote gerado é baixado e a entrega registrada.</summary>
     public const string PortaDosLotes = "faturamento/lotes?aba=lotes";
+
+    /// <summary>A visão "Pedem ação" da agenda: os horários a confirmar e as carteirinhas a pedir.</summary>
+    public const string PortaDaRecepcao = "recepcao/agenda?visao=acao";
+
+    /// <summary>Os atendimentos de convênio cujo rascunho de guia não nasceu.</summary>
+    public const string PortaDosSemGuia = "faturamento/atendimentos-sem-guia";
 
     private static readonly HashSet<string> EnderecosDaMeta = [Enderecos.DefinirMeta(TipoDeMeta.Mensal), Enderecos.DefinirMeta(TipoDeMeta.Semanal)];
 

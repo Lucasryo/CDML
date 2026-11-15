@@ -1,0 +1,75 @@
+@page "/minha-agenda"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(P.VerPropriaAgenda)]
+@using P = CDML.Aplicacao.Recepcao.PermissoesDaRecepcao
+@using CDML.Aplicacao.Recepcao
+@using CDML.Dominio.Recepcao
+@using AgendaLida = CDML.Aplicacao.Recepcao.MinhaAgenda
+@inject IAgendaNaTela Servico
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject ILogger<MinhaAgenda> Log
+@* A "Minha agenda" do profissional (v6, só leitura): os números do dia, as abas Hoje e Semana, e a lista dos pacientes com a
+   barra de passos — quem já chegou aparece "na recepção", com a espera. O profissional é o ligado ao usuário logado (na grade
+   da agenda); nada de outro profissional, nada da recepção, nenhum valor. Ações ficam com a recepção. *@
+
+<PageTitle>Minha agenda · CDML</PageTitle>
+<CabecalhoDaPagina Titulo="Minha agenda" Serve="Os seus pacientes do dia e da semana, e quem já chegou à recepção. Só leitura." />
+
+@switch (_leitura.Estado)
+{
+    case EstadoDaLeitura.Carregando when _leitura.Dado is null:
+        <p class="so-leitor" role="status">Carregando a sua agenda…</p>
+        <FaixaDeIndicadores Rotulo="Números do dia">@foreach (var r in new[] { "Hoje", "Na recepção", "Atendidos", "Na semana" }) {<Indicador Rotulo="@r"><Esqueleto Tamanho="valor" /></Indicador>}</FaixaDeIndicadores>
+        <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+        break;
+    case EstadoDaLeitura.Falha:
+        <FalhaAoCarregar Titulo="Falha ao carregar a sua agenda" Texto="A agenda não foi lida. Nada foi alterado." OnTentarDeNovo="CarregarAsync" Quando="_leitura.FalhouEm" />
+        break;
+    default:
+        var minha = _leitura.Dado!;
+        if (!minha.Ligado)
+        {
+            <EstadoVazio Titulo="Seu usuário não está ligado a um profissional" Texto="Peça à recepção ou à gestão para ligar o seu usuário ao seu cadastro de profissional, em Agenda › Grade dos profissionais.">
+                <Acoes><Botao Href="">Ir para o início</Botao></Acoes>
+            </EstadoVazio>
+            break;
+        }
+        var hoje = minha.Dias.FirstOrDefault(d => d.Data == minha.Hoje)?.Agendamentos ?? [];
+        var semana = minha.Dias.SelectMany(d => d.Agendamentos).ToList();
+        <p class="suave t-12 recepcao-data">@minha.Profissional · @Formato.DiaPorExtenso(minha.Hoje).TrimEnd('.')</p>
+        <FaixaDeIndicadores Rotulo="Números da sua agenda">
+            <Indicador Rotulo="Hoje" Indice="0" Apoio="@Formato.Quantos(hoje.Count(a => a.Aberto), "a chegar", "a chegar")" data-numero="hoje"><span data-conta>@hoje.Count</span></Indicador>
+            <Indicador Rotulo="Na recepção" Indice="1" Apoio="chegaram e aguardam" data-numero="na-recepcao"><span class="@(hoje.Any(a => a.Situacao == SituacaoDoAgendamento.Chegou) ? "cor-atencao" : null)" data-conta>@hoje.Count(a => a.Situacao == SituacaoDoAgendamento.Chegou)</span></Indicador>
+            <Indicador Rotulo="Atendidos" Indice="2" Apoio="hoje" data-numero="atendidos"><span data-conta>@hoje.Count(a => a.Situacao == SituacaoDoAgendamento.Atendido)</span></Indicador>
+            <Indicador Rotulo="Na semana" Indice="3" Apoio="próximos 7 dias" data-numero="semana"><span data-conta>@semana.Count</span></Indicador>
+        </FaixaDeIndicadores>
+        <Abas Itens="@([new("hoje", "Hoje", hoje.Count), new("semana", "Semana", semana.Count)])" Ativa="@_aba" AtivaChanged="a => _aba = a" Rotulo="Período" />
+        var itens = _aba == "hoje" ? hoje : semana;
+        if (itens.Count == 0)
+        {
+            <EstadoVazio Titulo="@(_aba == "hoje" ? "Nenhum paciente hoje" : "Nenhum paciente nos próximos 7 dias")" Texto="Os pacientes aparecem aqui assim que a recepção marca o horário com você." />
+            break;
+        }
+        <TabelaExtrato TItem="AgendamentoNaTela" Itens="itens" Chave="a => a.AgendamentoId" Legenda="Seus pacientes, pelo horário" AtributosDaLinha="AtributosDa">
+            <Cabecalho><th scope="col" class="num">Horário</th><th scope="col" class="col-folga">Paciente</th><th scope="col">Etapa</th><th scope="col">Situação</th></Cabecalho>
+            <Linha Context="a">
+                <td class="num">@(_aba == "semana" ? $"{RotulosDaRecepcao.DiaDaSemana(a.Data)} · " : null)@RotulosDaRecepcao.Hora(a.Inicio)</td>
+                <td class="col-folga"><Celula Sub="@($"{RotulosDaRecepcao.Tipo(a.Tipo)} · {RotulosDaRecepcao.Pagador(a)}")"><span class="forte">@a.Paciente</span></Celula></td>
+                <td><span class="etapa-na-linha"><Passos Feitos="a.Passos" /><span class="t-12 suave">@RotulosDaRecepcao.Etapa(a, Relogio.Agora)</span></span></td>
+                <td><Selo Texto="@RotulosDaRecepcao.De(a.Situacao)" Tipo="@RotulosDaRecepcao.Tom(a.Situacao)" /></td>
+            </Linha>
+        </TabelaExtrato>
+        break;
+}
+
+@code {
+    private readonly Leitura<AgendaLida> _leitura = new();
+    private string _aba = "hoje";
+
+    protected override Task OnInitializedAsync() => CarregarAsync();
+
+    private Task CarregarAsync() =>
+        _leitura.CarregarAsync(ct => Servico.MinhaAgendaAsync(Relogio.Hoje, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Minha agenda: não lida"));
+
+    private static IReadOnlyDictionary<string, object> AtributosDa(AgendamentoNaTela a) =>
+        new Dictionary<string, object> { ["data-situacao"] = RotulosDaRecepcao.Chave(a.Situacao) };
+}

@@ -1,0 +1,101 @@
+@page "/recepcao/declaracao/{Id:guid}"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(P.RegistrarChegada)]
+@using P = CDML.Aplicacao.Recepcao.PermissoesDaRecepcao
+@using CDML.Aplicacao.Recepcao
+@inject IAgendaNaTela Servico
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject ILogger<Declaracao> Log
+@inject IJSRuntime JS
+@* A declaração de comparecimento: emitida pela recepção, SEM nenhum dado clínico (nem profissional, nem tipo, nem convênio):
+   paciente, data, chegada e saída. Imprime pela janela do navegador (a moldura e os botões somem na impressão). Cada
+   emissão fica na trilha. Endereço, telefone e CNPJ vêm da configuração da clínica, nunca do código. *@
+
+<PageTitle>Declaração de comparecimento · CDML</PageTitle>
+<CabecalhoDaPagina Titulo="Declaração de comparecimento" Serve="O documento que o paciente leva para o trabalho ou a escola: só a presença, sem nenhum dado clínico."
+                   Voltar="@($"recepcao?ag={Id}")" RotuloDoVoltar="Voltar à recepção" />
+
+@if (_carregando)
+{
+    <p class="so-leitor" role="status">Emitindo a declaração…</p>
+    <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+}
+else if (_falhou)
+{
+    <FalhaAoCarregar Titulo="Falha ao emitir a declaração" Texto="A declaração não foi emitida. Tente de novo." OnTentarDeNovo="EmitirAsync" Quando="_falhouEm" />
+}
+else if (_declaracao is not { } d)
+{
+    <EstadoVazio Titulo="Declaração não emitida" Texto="@(_recusa ?? "Não foi possível emitir a declaração.")">
+        <Acoes><Botao Href="recepcao">Voltar à recepção</Botao></Acoes>
+    </EstadoVazio>
+}
+else
+{
+    <div class="declaracao-acoes">
+        <Botao Tipo="principal" Icone="arquivo" OnClick="ImprimirAsync" data-acao="imprimir">Imprimir</Botao>
+        <Botao Href="@($"recepcao?ag={Id}")">Voltar à recepção</Botao>
+    </div>
+    <article class="declaracao" aria-label="Declaração de comparecimento" data-declaracao="@d.Codigo">
+        <header class="declaracao__cab">
+            <h2>Declaração de comparecimento</h2>
+            <span class="t-12 suave num">Nº @d.Codigo</span>
+        </header>
+        <dl class="dados">
+            <dt>Paciente</dt><dd>@d.Paciente</dd>
+            @if (d.DataDeNascimento is { } n) {<dt>Nascimento</dt><dd>@Formato.Data(n)</dd>}
+            <dt>Data</dt><dd>@Formato.Data(d.Data)</dd>
+        </dl>
+        <p class="declaracao__texto" data-texto-da-declaracao>
+            Declaramos que <strong>@d.Paciente</strong> compareceu a esta clínica em <strong>@Formato.Data(d.Data)</strong>,
+            das <strong class="num">@RotulosDaRecepcao.Hora(d.Chegada)</strong> às <strong class="num">@RotulosDaRecepcao.Hora(d.Saida)</strong>, para atendimento.
+        </p>
+        <div class="declaracao__assina">
+            <span class="forte">@d.EmitidaPor</span>
+            <span class="t-12 suave">Recepção · @d.Clinica</span>
+        </div>
+        <footer class="declaracao__rodape pilha g-4">
+            <span>Emitida em @Formato.DataHora(d.EmitidaEm). Este documento não informa o motivo do atendimento.</span>
+            <span>@(string.Join(" · ", new[] { d.Endereco, d.Telefone, d.Cnpj is null ? null : $"CNPJ {d.Cnpj}" }.Where(x => x is not null)) is { Length: > 0 } dados ? dados : "Endereço, telefone e CNPJ vêm da configuração da clínica.")</span>
+        </footer>
+    </article>
+}
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+
+    private DeclaracaoDeComparecimento? _declaracao;
+    private string? _recusa;
+    private bool _carregando = true, _falhou;
+    private DateTimeOffset? _falhouEm;
+
+    protected override Task OnInitializedAsync() => EmitirAsync();
+
+    private async Task EmitirAsync()
+    {
+        _carregando = true;
+        _falhou = false;
+        try
+        {
+            var r = await Servico.EmitirDeclaracaoAsync(Id);
+            _declaracao = r.Declaracao;
+            _recusa = r.Resultado.Ok ? null : r.Resultado.Mensagem;
+        }
+#pragma warning disable CA1031 // "não consegui emitir" é diferente de "não pode emitir": a tela mostra a falha com "tentar de novo"
+        catch (Exception ex)
+        {
+            Log.LogError(ex, "Declaração: emissão falhou");
+            _falhou = true;
+            _falhouEm = Relogio.Agora;
+        }
+#pragma warning restore CA1031
+        finally { _carregando = false; }
+    }
+
+    private async Task ImprimirAsync()
+    {
+        try { await JS.InvokeVoidAsync("print"); }
+        catch (JSException) { }
+        catch (JSDisconnectedException) { }
+        catch (InvalidOperationException) { }
+    }
+}
