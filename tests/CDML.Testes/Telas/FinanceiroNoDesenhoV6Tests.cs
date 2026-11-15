@@ -150,7 +150,8 @@ public class FinanceiroNoDesenhoV6Tests : ContextoDasTelas
         t.FindAll(".indicador .icone").Where(i => !i.ParentElement!.ClassList.Contains("indicador__rotulo")).Should().BeEmpty();
         t.FindAll(".botao--principal").Should().ContainSingle().Which.GetAttribute("data-acao").Should().Be("fechar");
         t.FindAll("[data-acao=suprimento], [data-acao=sangria]").Should().HaveCount(2).And.OnlyContain(b => b.ClassList.Contains("botao--secundario"));
-        (t.FindAll("table.tabela").Count + t.FindAll("[data-estado=vazio]").Count).Should().Be(1, "os movimentos em tabela com fio; sem movimento, o estado vazio");
+        (t.FindAll("table.tabela").Count(x => x.Closest("[data-balcao-conferencia]") is null) + t.FindAll("[data-estado=vazio]").Count)
+            .Should().Be(1, "os movimentos em tabela com fio; sem movimento, o estado vazio (o balcão da recepção para conferir vem à parte)");
     }
 
     [Fact]

@@ -227,8 +227,11 @@
     </Rodape>
 </Flutuante>
 
+<ReceberNoBalcao AgendamentoId="@_recebendo?.AgendamentoId" Paciente="@_recebendo?.Paciente" OnFechar="() => _recebendo = null" OnRecebido="CarregarAsync" />
+
 @code {
     private const string Particular = "particular";
+    private AgendamentoNaTela? _recebendo;
 
     /// <summary>O agendamento a abrir no painel (vindo da agenda ou da "Minha agenda").</summary>
     [SupplyParameterFromQuery(Name = "ag")] public Guid? Ag { get; set; }
@@ -481,6 +484,9 @@
                 break;
         }
 
+        // O pagamento do particular no balcão (componente ReceberNoBalcao; docs/decisoes/pagamento-no-balcao.md).
+        if (a.ConvenioId is null && a.Situacao is SituacaoDoAgendamento.Chegou or SituacaoDoAgendamento.EmAtendimento or SituacaoDoAgendamento.Atendido && a.Data == Relogio.Hoje && Usuario.Pode(P.ReceberNoBalcao))
+            yield return new("receber", "Receber", "secundario", Cb(() => { _recebendo = a; return Task.CompletedTask; }));
         yield return new("ficha", "Abrir a ficha", "texto", default, $"recepcao/pacientes?paciente={a.PacienteId}");
     }
 

@@ -1,0 +1,370 @@
+@using P = CDML.Aplicacao.Recepcao.PermissoesDaRecepcao
+@using CDML.Aplicacao.Recepcao
+@using CDML.Dominio.Recepcao
+@inject IBalcaoNaTela Servico
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject Notificacoes Notificacoes
+@inject ILogger<ReceberNoBalcao> Log
+@inject IJSRuntime JS
+@* O pagamento do particular no balcão (docs/decisoes/pagamento-no-balcao.md), aberto do painel do paciente na recepção do dia.
+   O valor da tabela já vem preenchido (regra de UX 3); sem preço, o campo fica em branco e marcado, e só quem pode cobrar fora
+   da tabela digita. O desconto só aparece para quem tem a permissão. Formas: PIX (QR, se a chave PIX da clínica existe), cartão
+   de débito e de crédito (parcelas e o código de autorização, opcional), dinheiro (com o troco) e dividir. Uma ação principal:
+   "Receber R$ X". O duplo clique manda a mesma chave: o motor não lança duas vezes. A tela mostra o valor DESTA cobrança e
+   nada mais (nem saldo, nem caixa). A regra mora no motor (RegrasDoBalcao, ServicoDoBalcao); aqui só se desenha. *@
+
+<Flutuante Aberto="AgendamentoId is not null" OnFechar="FecharAsync" Id="receber" Tipo="modal" Titulo="@Titulo" Subtitulo="@_cobranca?.Referente"
+           Atributos="@(new Dictionary<string, object> { ["data-receber"] = AgendamentoId?.ToString() ?? string.Empty })">
+    <ChildContent>
+        @if (_carregando)
+        {
+            <p class="so-leitor" role="status">Carregando a cobrança…</p>
+            <div data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+        }
+        else if (_falhou)
+        {
+            <FalhaAoCarregar Titulo="Falha ao carregar a cobrança" Texto="A cobrança não foi lida. Nada foi recebido." OnTentarDeNovo="CarregarAsync" Quando="_falhouEm" />
+        }
+        else if (_feito is { } c)
+        {
+            <div class="balcao-feito" data-recebido="@c.NumeroFormatado">
+                <span class="balcao-feito__marca" aria-hidden="true"><Icone Nome="check" /></span>
+                <p class="balcao-feito__titulo">Recebido <Valor Quantia="c.Total" Tamanho="grande" /></p>
+                <p class="suave">Comprovante @c.NumeroFormatado · @ServicoDoBalcao.Formas(c.Formas.Select(f => f.Forma))</p>
+                @if (c.Formas.FirstOrDefault(f => f.Troco is > 0) is { Troco: { } troco })
+                {
+                    <p class="balcao-troco" data-troco-feito>Troco <Valor Quantia="troco" Tamanho="medio" /></p>
+                }
+            </div>
+        }
+        else if (_cobranca is null)
+        {
+            <EstadoVazio Titulo="Atendimento não encontrado" Texto="Ele pode ter sido cancelado agora há pouco. Recarregue a fila." />
+        }
+        else
+        {
+            var cb = _cobranca;
+            if (cb.Comprovante is { } ja)
+            {
+                <Aviso Tipo="sucesso" data-ja-recebido><ChildContent>Este atendimento já foi recebido.</ChildContent>
+                    <Acao><Botao Compacto="true" Href="@($"recepcao/comprovante/{ja}")">Ver o comprovante</Botao></Acao></Aviso>
+            }
+            else if (cb.Impedimento is { } impedimento)
+            {
+                <Aviso Tipo="atencao" data-impedimento>
+                    <ChildContent>@impedimento</ChildContent>
+                    <Acao>@if (impedimento.StartsWith("Abra", StringComparison.Ordinal) && Usuario.Pode(P.AbrirFecharCaixaDoBalcao)) {<Botao Compacto="true" Href="recepcao/caixa?acao=abrir">Abrir o caixa</Botao>}</Acao>
+                </Aviso>
+            }
+            else
+            {
+                if (_r is { Ok: false, Erros.Count: 0 } recusa) {<Aviso Tipo="erro" data-recusa>@recusa.Mensagem</Aviso>}
+                <div class="pilha g-16">
+                    @if (cb.PodeCobrarForaDaTabela)
+                    {
+                        <CampoDinheiro Rotulo="Valor" Id="rb-valor" Valor="_valor" ValorChanged="v => _valor = v" Erro="@(_r?.Erro("Valor") ?? (_valor is null ? cb.SemPreco : null))"
+                                       Dica="@(cb.ValorDaTabela is { } t ? $"Tabela: {Formato.Dinheiro(t)}. Mudou? Diga o motivo." : null)" />
+                    }
+                    else if (cb.ValorSugerido is { } sugerido)
+                    {
+                        <dl class="dados balcao-valor" data-valor-da-tabela><dt>@(cb.EmAberto is null ? "Valor da tabela" : "Valor em aberto")</dt><dd><Valor Quantia="sugerido" Tamanho="medio" /></dd></dl>
+                    }
+                    else
+                    {
+                        <div class="campo campo--invalido" data-sem-preco>
+                            <span class="campo__rotulo">Valor</span>
+                            <span class="balcao-sem-valor" aria-hidden="true">em branco</span>
+                            <p class="erro-msg"><Icone Nome="erro" /><span>@cb.SemPreco</span></p>
+                        </div>
+                    }
+
+                    @if (cb.PodeDarDesconto)
+                    {
+                        <CampoDinheiro Rotulo="Desconto" Id="rb-desconto" Valor="_desconto" ValorChanged="v => _desconto = v" Erro="@_r?.Erro("Desconto")" Opcional="true" />
+                    }
+                    @if ((_desconto ?? 0) > 0 || (cb.PodeCobrarForaDaTabela && _valor != cb.ValorDaTabela))
+                    {
+                        <CampoTexto Rotulo="@((_desconto ?? 0) > 0 ? "Motivo do desconto" : "Motivo do valor fora da tabela")" Id="rb-motivo" Valor="@_motivo" ValorChanged="v => _motivo = v"
+                                    Maximo="300" Erro="@_r?.Erro("Motivo")" Dica="Fica no comprovante e na trilha." />
+                    }
+
+                    @if (cb.ValorSugerido is not null || cb.PodeCobrarForaDaTabela)
+                    {
+                        <Abas Itens="Modos(cb)" Ativa="@_modo" AtivaChanged="TrocarModoAsync" Rotulo="Forma de pagamento" Seletor="true" />
+                        if (_r?.Erro("Formas") is { } erroFormas) {<p class="erro-msg" data-erro-formas><Icone Nome="erro" /><span>@erroFormas</span></p>}
+                        if (cb.Formas.Where(f => !f.Disponivel).Select(f => f.Motivo).Distinct().ToList() is { Count: > 0 } fora)
+                        {
+                            <p class="t-12 suave" data-formas-fora>@string.Join(" ", fora)</p>
+                        }
+
+                        if (_modo == "dividir")
+                        {
+                            <div class="pilha g-8" data-dividir>
+                                @foreach (var f in cb.Formas.Where(f => f.Disponivel))
+                                {
+                                    var forma = f.Forma;
+                                    <div class="balcao-parte">
+                                        <label class="marca"><input type="checkbox" checked="@_usadas.Contains(forma)" @onchange="e => Usar(forma, e.Value is true)" data-usar="@Chave(forma)" />@Rotulo(forma)</label>
+                                        @if (_usadas.Contains(forma))
+                                        {
+                                            <CampoDinheiro Rotulo="@($"Valor em {Rotulo(forma).ToLowerInvariant()}")" Id="@($"rb-{Chave(forma)}")" Valor="ValorDe(forma)" ValorChanged="v => _valores[forma] = v"
+                                                           Erro="@_r?.Erro(CampoDe(forma))" Classe="campo--celula" />
+                                        }
+                                    </div>
+                                }
+                                <p class="t-12 @(Falta == 0 ? "cor-sucesso" : "suave")" data-falta>@TextoDaFalta</p>
+                            </div>
+                        }
+                        foreach (var forma in FormasEmUso)
+                        {
+                            @Extras(forma)
+                        }
+                    }
+                </div>
+            }
+        }
+    </ChildContent>
+    <Rodape>
+        @if (_feito is { } feito)
+        {
+            <Botao OnClick="FecharAsync">Fechar</Botao>
+            <Botao Tipo="principal" Icone="arquivo" Href="@($"recepcao/comprovante/{feito.RecebimentoId}")" data-acao="comprovante">Imprimir o comprovante</Botao>
+        }
+        else if (_carregando || _falhou || _cobranca is not { Impedimento: null, Comprovante: null })
+        {
+            <Botao OnClick="FecharAsync">Fechar</Botao>
+        }
+        else
+        {
+            <div class="balcao-total" data-total>
+                @if ((_desconto ?? 0) > 0) {<span class="t-12 suave">@Formato.Dinheiro(_valor ?? 0) − desconto @Formato.Dinheiro(_desconto ?? 0)</span>}
+                <span class="balcao-total__rotulo">Total</span><Valor Quantia="Total" Tamanho="medio" />
+            </div>
+            <Botao OnClick="FecharAsync">Cancelar</Botao>
+            <Botao Tipo="principal" OnClick="ReceberAsync" Desabilitado="@(!PodeReceber)" RotuloAoGravar="Recebendo…" data-acao="receber">Receber @Formato.Dinheiro(Total)</Botao>
+        }
+    </Rodape>
+</Flutuante>
+
+@code {
+    /// <summary>O atendimento a receber; nulo fecha.</summary>
+    [Parameter] public Guid? AgendamentoId { get; set; }
+    [Parameter] public string? Paciente { get; set; }
+    [Parameter] public EventCallback OnFechar { get; set; }
+    [Parameter] public EventCallback OnRecebido { get; set; }
+
+    private static readonly FormaNoBalcao[] Ordem = [FormaNoBalcao.Pix, FormaNoBalcao.CartaoDeDebito, FormaNoBalcao.CartaoDeCredito, FormaNoBalcao.Dinheiro];
+
+    private Guid? _carregado;
+    private CobrancaNoBalcao? _cobranca;
+    private bool _carregando, _falhou, _gravando, _recebeu, _pixConferido;
+    private DateTimeOffset? _falhouEm;
+    private decimal? _valor, _desconto, _entregue;
+    private string? _motivo, _autorizacao, _parcelas = "1";
+    private string _modo = "dinheiro";
+    private readonly HashSet<FormaNoBalcao> _usadas = [];
+    private readonly Dictionary<FormaNoBalcao, decimal?> _valores = [];
+    private PixNaTela? _pix;
+    private decimal? _pixDoValor;
+    private Guid _chave = Guid.NewGuid();
+    private ResultadoDaAcao? _r;
+    private ComprovanteDoBalcao? _feito;
+
+    private string Titulo => _feito is not null ? "Recebido" : (Paciente ?? _cobranca?.Paciente) is { } p ? $"Receber · {p}" : "Receber";
+
+    private decimal Total => Math.Max(0, (_valor ?? 0) - (_desconto ?? 0));
+
+    private decimal Falta => Total - _usadas.Sum(f => ValorDe(f) ?? 0);
+
+    private string TextoDaFalta => Falta switch
+    {
+        > 0 => $"Faltam {Formato.Dinheiro(Falta)} para o total.",
+        < 0 => $"Passam {Formato.Dinheiro(-Falta)} do total.",
+        _ => "As formas fecham o total.",
+    };
+
+    private bool PodeReceber => _cobranca is { Impedimento: null, Comprovante: null } && _valor is > 0 && !_gravando;
+
+    private IEnumerable<FormaNoBalcao> FormasEmUso => _modo == "dividir" ? Ordem.Where(_usadas.Contains) : Ordem.Where(f => Chave(f) == _modo);
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (AgendamentoId == _carregado) return;
+        _carregado = AgendamentoId;
+        if (AgendamentoId is null) return;
+        _chave = Guid.NewGuid();
+        (_r, _feito, _pix, _pixDoValor, _desconto, _motivo, _entregue, _autorizacao, _parcelas, _pixConferido, _recebeu) = (null, null, null, null, null, null, null, null, "1", false, false);
+        _usadas.Clear();
+        _valores.Clear();
+        await CarregarAsync();
+    }
+
+    private async Task CarregarAsync()
+    {
+        if (AgendamentoId is not { } id) return;
+        _carregando = true;
+        _falhou = false;
+        try
+        {
+            _cobranca = await Servico.CobrancaAsync(id);
+            _valor = _cobranca?.ValorSugerido;
+            _modo = Ordem.Where(f => _cobranca?.Formas.Any(x => x.Forma == f && x.Disponivel) == true).Select(Chave).FirstOrDefault() ?? "dinheiro";
+        }
+#pragma warning disable CA1031 // "não consegui ler" é diferente de "não há o que cobrar": a tela mostra a falha com "tentar de novo"
+        catch (Exception ex)
+        {
+            Log.LogError(ex, "Balcão: cobrança não lida");
+            _falhou = true;
+            _falhouEm = Relogio.Agora;
+        }
+#pragma warning restore CA1031
+        finally { _carregando = false; }
+        await PixSeForPreciso();
+    }
+
+    private static List<Aba> Modos(CobrancaNoBalcao c)
+    {
+        var lista = Ordem.Where(f => c.Formas.Any(x => x.Forma == f && x.Disponivel)).Select(f => new Aba(Chave(f), Rotulo(f))).ToList();
+        if (lista.Count > 1) lista.Add(new Aba("dividir", "Dividir"));
+        return lista;
+    }
+
+    private async Task TrocarModoAsync(string modo)
+    {
+        _modo = modo;
+        _r = null;
+        if (modo == "dividir" && _usadas.Count == 0 && _cobranca is not null)
+        {
+            // Começa com as duas formas mais comuns do balcão; a pessoa marca e desmarca.
+            foreach (var f in new[] { FormaNoBalcao.Pix, FormaNoBalcao.Dinheiro }.Where(f => _cobranca.Formas.Any(x => x.Forma == f && x.Disponivel))) _usadas.Add(f);
+        }
+
+        await PixSeForPreciso();
+    }
+
+    private async Task Usar(FormaNoBalcao forma, bool usar)
+    {
+        if (usar) _usadas.Add(forma); else { _usadas.Remove(forma); _valores.Remove(forma); }
+        await PixSeForPreciso();
+    }
+
+    private decimal? ValorDe(FormaNoBalcao forma) => _modo == "dividir" ? _valores.GetValueOrDefault(forma) : Total;
+
+    /// <summary>O QR do PIX acompanha o valor em PIX (só se a chave da clínica existe; senão, a frase diz o que fazer).</summary>
+    private async Task PixSeForPreciso()
+    {
+        if (_cobranca is not { PixComQrCode: true, Impedimento: null } c || !FormasEmUso.Contains(FormaNoBalcao.Pix)) return;
+        var valor = ValorDe(FormaNoBalcao.Pix);
+        if (valor is not > 0 || valor == _pixDoValor) return;
+        _pixDoValor = valor;
+        try { _pix = await Servico.PixAsync(c.AgendamentoId, valor.Value); }
+#pragma warning disable CA1031 // sem o QR, o PIX ainda se faz pela chave: a frase diz isso
+        catch (Exception ex) { Log.LogWarning(ex, "Balcão: QR do PIX não gerado"); _pix = null; }
+#pragma warning restore CA1031
+    }
+
+    private RenderFragment Extras(FormaNoBalcao forma) => forma switch
+    {
+        FormaNoBalcao.Dinheiro => @<div class="balcao-extra" data-extra="dinheiro">
+            <div class="grade grade--2">
+                <CampoDinheiro Rotulo="Valor entregue" Id="rb-entregue" Valor="_entregue" ValorChanged="v => _entregue = v" Erro="@_r?.Erro("Entregue")" Opcional="true" Dica="Para calcular o troco." />
+                <div class="balcao-troco" data-troco><span class="t-12 suave">Troco</span><Valor Quantia="RegrasDoBalcao.Troco(_entregue ?? 0, ValorDe(FormaNoBalcao.Dinheiro) ?? 0)" Tamanho="medio" /></div>
+            </div>
+        </div>,
+        FormaNoBalcao.Pix => @<div class="balcao-extra" data-extra="pix">
+            @if (_pix?.Pix is { } qr)
+            {
+                <div class="balcao-pix">
+                    <span class="recibo__qr" aria-hidden="true">@((MarkupString)qr.QrCodeSvg)</span>
+                    <div class="pilha g-8 cresce">
+                        <p class="t-12 suave">Mostre o código ao paciente: PIX de <strong>@Formato.Dinheiro(qr.Valor)</strong>.</p>
+                        <Botao Compacto="true" OnClick="() => CopiarAsync(qr.CopiaECola)" data-acao="copiar-pix">Copiar o código</Botao>
+                    </div>
+                </div>
+            }
+            else if (_cobranca is { PixComQrCode: false })
+            {
+                <Aviso Tipo="info">A chave PIX da clínica ainda não está configurada: o paciente faz o PIX pela chave que a clínica informa.</Aviso>
+            }
+            <label class="marca" data-pix-conferido><input type="checkbox" checked="@_pixConferido" @onchange="e => _pixConferido = e.Value is true" />O PIX apareceu como pago (no celular do paciente ou no aplicativo do banco)</label>
+            @if (_r?.Erro("PixConferido") is { } e) {<p class="erro-msg"><Icone Nome="erro" /><span>@e</span></p>}
+        </div>,
+        FormaNoBalcao.CartaoDeCredito => @<div class="balcao-extra grade grade--2" data-extra="credito">
+            <CampoSelecao Rotulo="Parcelas" Id="rb-parcelas" Opcoes="Parcelas" Valor="@_parcelas" ValorChanged="v => _parcelas = v" Erro="@_r?.Erro("Parcelas")" />
+            <CampoTexto Rotulo="Autorização" Id="rb-aut-credito" Valor="@_autorizacao" ValorChanged="v => _autorizacao = v" Maximo="20" Opcional="true" Erro="@_r?.Erro("Autorizacao")" Dica="Do comprovante da maquininha." />
+        </div>,
+        _ => @<div class="balcao-extra" data-extra="debito">
+            <CampoTexto Rotulo="Autorização" Id="rb-aut-debito" Valor="@_autorizacao" ValorChanged="v => _autorizacao = v" Maximo="20" Opcional="true" Erro="@_r?.Erro("Autorizacao")" Dica="Do comprovante da maquininha." />
+        </div>,
+    };
+
+    private static readonly IReadOnlyList<Opcao> Parcelas = Enumerable.Range(1, RegrasDoBalcao.MaximoDeParcelas).Select(n => new Opcao(n.ToString(Formato.PtBr), n == 1 ? "À vista (1x)" : $"{n}x")).ToList();
+
+    private async Task ReceberAsync()
+    {
+        if (_gravando || _cobranca is null || AgendamentoId is not { } id) return;
+        _gravando = true;
+        try
+        {
+            var partes = FormasEmUso.Select(f => new ParteInformada(f, ValorDe(f) ?? 0,
+                f == FormaNoBalcao.Dinheiro ? _entregue : null,
+                f == FormaNoBalcao.CartaoDeCredito && int.TryParse(_parcelas, out var n) ? n : null,
+                f is FormaNoBalcao.CartaoDeDebito or FormaNoBalcao.CartaoDeCredito ? _autorizacao : null)).ToList();
+            var valor = _cobranca.PodeCobrarForaDaTabela ? _valor : null;
+            var r = await Servico.ReceberAsync(new PagamentoNoBalcao(id, valor, _desconto ?? 0, _motivo, partes, _pixConferido, _chave));
+            _r = r.Resultado;
+            if (!r.Resultado.Ok) return;
+            _feito = r.Comprovante;
+            _recebeu = true;
+            Notificacoes.Sucesso($"{r.Resultado.Mensagem}{(Paciente is null ? string.Empty : $" {Paciente}.")}");
+        }
+        finally { _gravando = false; }
+    }
+
+    private async Task FecharAsync()
+    {
+        var recebeu = _recebeu;
+        _carregado = null;
+        _cobranca = null;
+        _feito = null;
+        _recebeu = false;
+        await OnFechar.InvokeAsync();
+        if (recebeu) await OnRecebido.InvokeAsync();
+    }
+
+    private async Task CopiarAsync(string texto)
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("navigator.clipboard.writeText", texto);
+            Notificacoes.Sucesso("Código do PIX copiado.");
+        }
+        catch (JSException) { Notificacoes.Erro("Não foi possível copiar. Mostre o QR ao paciente."); }
+        catch (InvalidOperationException) { }
+    }
+
+    private static string Chave(FormaNoBalcao f) => f switch
+    {
+        FormaNoBalcao.Dinheiro => "dinheiro",
+        FormaNoBalcao.Pix => "pix",
+        FormaNoBalcao.CartaoDeDebito => "debito",
+        _ => "credito",
+    };
+
+    private static string CampoDe(FormaNoBalcao f) => f switch
+    {
+        FormaNoBalcao.Dinheiro => "Dinheiro",
+        FormaNoBalcao.Pix => "Pix",
+        FormaNoBalcao.CartaoDeDebito => "Debito",
+        _ => "Credito",
+    };
+
+    public static string Rotulo(FormaNoBalcao f) => f switch
+    {
+        FormaNoBalcao.Dinheiro => "Dinheiro",
+        FormaNoBalcao.Pix => "PIX",
+        FormaNoBalcao.CartaoDeDebito => "Débito",
+        _ => "Crédito",
+    };
+}

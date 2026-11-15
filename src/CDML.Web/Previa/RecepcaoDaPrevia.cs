@@ -138,12 +138,31 @@ public sealed class RecepcaoDaPrevia
         return new WhatsAppSobreOMotor(new CDML.Aplicacao.Recepcao.WhatsApp.ServicoDoWhatsApp(dados, usuario, relogio, _calendario, new WhatsAppDaPrevia.EnvioDaPrevia()));
     }
 
+    /// <summary>O balcão na prévia: o motor de verdade (ServicoDoBalcao) sobre os mesmos dados fictícios.</summary>
+    public IBalcaoNaTela Balcao(IServiceProvider sp)
+    {
+        var (dados, usuario, relogio) = Partes(sp);
+        return new BalcaoSobreOMotor(new ServicoDoBalcao(dados, usuario, relogio, _calendario, Pix(sp)));
+    }
+
+    public ITabelaDoParticularNaTela TabelaDoParticular(IServiceProvider sp)
+    {
+        var (dados, usuario, relogio) = Partes(sp);
+        return new TabelaDoParticularSobreOMotor(new ServicoDaTabelaDoParticular(dados, usuario, relogio));
+    }
+
+    private static IGeradorDePix Pix(IServiceProvider sp) => sp.GetService<IGeradorDePix>() ?? new CDML.Integracoes.Pix.GeradorDePixEstatico();
+
     private (DadosEmMemoria, IUsuarioAtual, IRelogio) Partes(IServiceProvider sp)
     {
         var relogio = sp.GetRequiredService<IRelogio>();
         lock (_trava)
         {
-            _dados ??= Semear(relogio.Hoje, relogio.Agora, _calendario);
+            if (_dados is null)
+            {
+                _dados = Semear(relogio.Hoje, relogio.Agora, _calendario);
+                BalcaoDaPrevia.Semear(_dados, relogio.Hoje, _calendario, Pix(sp));
+            }
         }
 
         return (_dados, new QuemEntrouNaPrevia(sp.GetRequiredService<IUsuarioAtual>()), relogio);

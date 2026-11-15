@@ -4,7 +4,9 @@ namespace CDML.Aplicacao.Recepcao;
 
 /// <summary>
 /// As permissões da recepção. O catálogo de acessos as acha pelo atributo. Recepção e Gerente nascem com as do balcão; o
-/// Profissional, só com a da própria agenda (decisão do dono, 15/11/2026). Nenhuma delas mostra dinheiro.
+/// Profissional, só com a da própria agenda (decisão do dono, 15/11/2026). A exceção do balcão (decisão do dono, 15/11/2026,
+/// docs/decisoes/pagamento-no-balcao.md): receber o particular e abrir e fechar o próprio caixa às cegas mostram à recepção
+/// o valor DA cobrança dela e os recebimentos que ELA fez hoje; nada mais (nem saldo, nem esperado, nem outros dias).
 /// </summary>
 public static class PermissoesDaRecepcao
 {
@@ -51,4 +53,34 @@ public static class PermissoesDaRecepcao
     [Permissao("Pacientes", "mesclar cadastros duplicados", PerfisDePartida = PerfilDePartida.Gerente,
         Descricao = "Juntar dois cadastros da mesma pessoa: agendamentos, carteirinhas, títulos e guias passam para o que fica, com trilha. O outro fica desativado.")]
     public const string MesclarPacientes = "Recepcao.MesclarPacientes";
+    /// <summary>Receber o particular no balcão (o valor da tabela já vem preenchido) e ver os próprios recebimentos de hoje.</summary>
+    [Permissao("Caixa do balcão", "receber o particular", PerfisDePartida = Balcao,
+        Descricao = "Receber o atendimento particular no balcão (dinheiro, PIX, cartão, dividido), emitir o comprovante e ver só os próprios recebimentos de hoje.")]
+    public const string ReceberNoBalcao = "Recepcao.ReceberNoBalcao";
+
+    /// <summary>Abrir o próprio caixa do balcão (troco inicial) e fechá-lo com a contagem cega.</summary>
+    [Permissao("Caixa do balcão", "abrir e fechar o caixa", PerfisDePartida = Balcao,
+        Descricao = "Abrir o próprio caixa do balcão com o troco e fechá-lo contando às cegas, forma a forma (a diferença vai para o financeiro).")]
+    public const string AbrirFecharCaixaDoBalcao = "Recepcao.AbrirFecharCaixaDoBalcao";
+
+    /// <summary>Dar desconto no balcão, com motivo. Sem ela, o campo de desconto nem aparece.</summary>
+    [Permissao("Caixa do balcão", "dar desconto", PerfisDePartida = PerfilDePartida.Gerente,
+        Descricao = "Dar desconto no recebimento do balcão, com o motivo (fica no comprovante e na trilha).")]
+    public const string DarDesconto = "Recepcao.DarDesconto";
+
+    /// <summary>Cobrar um valor diferente da tabela do particular (ou cobrar o que a tabela não tem), com motivo.</summary>
+    [Permissao("Caixa do balcão", "cobrar fora da tabela", PerfisDePartida = PerfilDePartida.Gerente,
+        Descricao = "Cobrar no balcão um valor diferente da tabela do particular, ou um atendimento que a tabela não tem, com o motivo.")]
+    public const string CobrarForaDaTabela = "Recepcao.CobrarForaDaTabela";
+}
+
+/// <summary>
+/// A permissão financeira da tabela do particular (não é da recepção: nasce com o Financeiro e o Gerente; o Master tem todas).
+/// </summary>
+public static class PermissoesDoParticular
+{
+    /// <summary>Cadastrar a tabela de preços do particular e as contas do balcão (permissão financeira).</summary>
+    [Permissao("Tabela do particular", "cadastrar preços e contas do balcão", PerfisDePartida = PerfilDePartida.Financeiro | PerfilDePartida.Gerente,
+        Descricao = "Cadastrar os preços do particular (com vigência) e definir em que conta entram o PIX e o cartão recebidos no balcão.")]
+    public const string ConfigurarTabelaDoParticular = "Particular.ConfigurarTabela";
 }

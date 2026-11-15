@@ -1,0 +1,94 @@
+using CDML.Aplicacao.Recepcao;
+using CDML.Dominio.Recepcao;
+using CDML.Web.Contratos;
+using CDML.Web.Design;
+
+namespace CDML.Web.Ligacoes;
+
+/// <summary>O balcão sobre IServicoDoBalcao: só tradução (o nome do campo do motor vira o da tela). Nenhuma frase daqui diz esperado ou diferença.</summary>
+public sealed class BalcaoSobreOMotor(IServicoDoBalcao servico) : IBalcaoNaTela
+{
+    public static readonly IReadOnlyDictionary<string, string> Campos = new Dictionary<string, string>
+    {
+        ["valor"] = "Valor", ["desconto"] = "Desconto", ["motivo"] = "Motivo", ["formas"] = "Formas", ["dinheiro"] = "Dinheiro", ["pix"] = "Pix",
+        ["debito"] = "Debito", ["credito"] = "Credito", ["entregue"] = "Entregue", ["parcelas"] = "Parcelas", ["autorizacao"] = "Autorizacao",
+        ["pixConferido"] = "PixConferido", ["gaveta"] = "Gaveta", ["contado"] = "Contado", ["observacao"] = "Observacao",
+    };
+
+    public Task<CobrancaNoBalcao?> CobrancaAsync(Guid agendamentoId, CancellationToken ct = default) => servico.CobrancaAsync(agendamentoId, ct);
+
+    public async Task<PixNaTela> PixAsync(Guid agendamentoId, decimal valor, CancellationToken ct = default)
+    {
+        var r = await servico.PixAsync(agendamentoId, valor, ct);
+        return new(DaRecepcao.Traduzir(r, "PIX gerado.", Campos), r.Sucesso ? r.Valor : null);
+    }
+
+    public async Task<RecebimentoNaTela> ReceberAsync(PagamentoNoBalcao pagamento, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(pagamento);
+        if (Traducao.Faltando((pagamento.Formas.Count == 0, "Formas", "Escolha como o paciente pagou.")) is { } falta) return new(falta, null);
+        var r = await servico.ReceberAsync(pagamento, ct);
+        var feito = r.Valor is { } c ? $"Recebido: {Formato.Dinheiro(c.Total)}. Comprovante {c.NumeroFormatado}." : "Recebido.";
+        return new(DaRecepcao.Traduzir(r, feito, Campos, r.Valor?.RecebimentoId), r.Sucesso ? r.Valor : null);
+    }
+
+    public Task<ComprovanteDoBalcao?> ComprovanteAsync(Guid recebimentoId, CancellationToken ct = default) => servico.ComprovanteAsync(recebimentoId, ct);
+
+    public Task<TurnoNoBalcao> TurnoAsync(CancellationToken ct = default) => servico.TurnoAsync(ct);
+
+    public async Task<ResultadoDaAcao> AbrirCaixaAsync(Guid? gavetaId, decimal? contado, CancellationToken ct = default)
+    {
+        if (Traducao.Faltando((contado is not >= 0, "Contado", "Conte o troco da gaveta e informe o valor (pode ser 0,00).")) is { } falta) return falta;
+        return DaRecepcao.Traduzir(await servico.AbrirCaixaAsync(gavetaId, contado!.Value, ct), "Caixa aberto. Bom trabalho!", Campos);
+    }
+
+    public async Task<ResultadoDaAcao> FecharCaixaAsync(decimal? dinheiro, decimal? pix, decimal? debito, decimal? credito, CancellationToken ct = default)
+    {
+        if (Traducao.Faltando((dinheiro is null, "Dinheiro", "Conte o dinheiro da gaveta (pode ser 0,00)."), (pix is null, "Pix", "Some os PIX recebidos (pode ser 0,00)."),
+                (debito is null, "Debito", "Some os comprovantes de débito da maquininha (pode ser 0,00)."),
+                (credito is null, "Credito", "Some os comprovantes de crédito da maquininha (pode ser 0,00).")) is { } falta) return falta;
+        return DaRecepcao.Traduzir(await servico.FecharCaixaAsync(new ContagemDoCaixa(dinheiro!.Value, pix!.Value, debito!.Value, credito!.Value), ct),
+            "Caixa fechado. A sua contagem foi para o financeiro conferir.", Campos);
+    }
+
+    public async Task<ResultadoDaAcao> PedirEstornoAsync(Guid recebimentoId, string? motivo, CancellationToken ct = default) =>
+        DaRecepcao.Traduzir(await servico.PedirEstornoAsync(recebimentoId, motivo, ct), "Estorno pedido. O financeiro foi avisado e faz o estorno.", Campos, recebimentoId);
+
+    public Task<ConferenciaDoBalcao> ConferenciaAsync(CancellationToken ct = default) => servico.ConferenciaAsync(ct);
+
+    public async Task<ResultadoDaAcao> ConferirFechamentoAsync(Guid sessaoId, string? observacao, CancellationToken ct = default) =>
+        DaRecepcao.Traduzir(await servico.ConferirFechamentoAsync(sessaoId, observacao, ct), "Fechamento conferido.", Campos, sessaoId);
+
+    public async Task<ResultadoDaAcao> EstornarAsync(Guid recebimentoId, string? motivo, CancellationToken ct = default) =>
+        DaRecepcao.Traduzir(await servico.EstornarAsync(recebimentoId, motivo, ct), "Recebimento estornado. A conta do atendimento voltou a ficar em aberto.", Campos, recebimentoId);
+}
+
+/// <summary>A tabela do particular sobre IServicoDaTabelaDoParticular: só tradução.</summary>
+public sealed class TabelaDoParticularSobreOMotor(IServicoDaTabelaDoParticular servico) : ITabelaDoParticularNaTela
+{
+    public static readonly IReadOnlyDictionary<string, string> Campos = new Dictionary<string, string>
+    {
+        ["tipo"] = "Tipo", ["codigo"] = "Codigo", ["profissional"] = "Profissional", ["descricao"] = "Descricao", ["valor"] = "Valor", ["vigenteDe"] = "VigenteDe",
+        ["vigenteAte"] = "VigenteAte", ["contaDoPix"] = "ContaDoPix", ["contaDosCartoes"] = "ContaDosCartoes", ["categoria"] = "Categoria",
+    };
+
+    public Task<TabelaDoParticularNaTela> LerAsync(CancellationToken ct = default) => servico.LerAsync(ct);
+
+    public async Task<ResultadoDaAcao> IncluirPrecoAsync(TipoDeAgendamento? tipo, string? codigo, Guid? profissionalId, string? descricao, decimal? valor, DateOnly? vigenteDe,
+        CancellationToken ct = default)
+    {
+        if (Traducao.Faltando((tipo is null, "Tipo", "Escolha o tipo de atendimento."), (string.IsNullOrWhiteSpace(descricao), "Descricao", "Descreva como sai no recibo."),
+                (valor is not > 0, "Valor", "Informe o preço."), (vigenteDe is null, "VigenteDe", "Informe desde quando o preço vale.")) is { } falta) return falta;
+        var r = await servico.IncluirPrecoAsync(new NovoPrecoDoParticular(tipo!.Value, codigo, profissionalId, descricao!, valor!.Value, vigenteDe!.Value), ct);
+        return DaRecepcao.Traduzir(r, $"Preço incluído: {Formato.Dinheiro(valor.Value)} a partir de {Formato.Data(vigenteDe.Value)}.", Campos, r.Valor);
+    }
+
+    public async Task<ResultadoDaAcao> EncerrarPrecoAsync(Guid precoId, DateOnly? ultimoDia, CancellationToken ct = default)
+    {
+        if (Traducao.Faltando((ultimoDia is null, "VigenteAte", "Informe o último dia em que o preço vale.")) is { } falta) return falta;
+        return DaRecepcao.Traduzir(await servico.EncerrarPrecoAsync(precoId, ultimoDia!.Value, ct), $"O preço vale até {Formato.Data(ultimoDia.Value)}.", Campos, precoId);
+    }
+
+    public async Task<ResultadoDaAcao> DefinirContasAsync(Guid? contaDoPix, Guid? contaDosCartoes, Guid? categoriaDaReceita, CancellationToken ct = default) =>
+        DaRecepcao.Traduzir(await servico.DefinirContasAsync(contaDoPix, contaDosCartoes, categoriaDaReceita, ct), "Contas do balcão salvas.", Campos);
+}

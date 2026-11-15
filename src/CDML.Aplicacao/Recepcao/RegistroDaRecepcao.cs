@@ -21,6 +21,8 @@ public static class RegistroDaRecepcao
         servicos.AddScoped<WhatsApp.IServicoDoWhatsApp, WhatsApp.ServicoDoWhatsApp>();
         servicos.AddScoped<WhatsApp.ExecutorDaConfirmacaoPorWhatsApp>();
         servicos.AddScoped<WhatsApp.ProcessadorDoWebhookDoWhatsApp>();
+        servicos.AddScoped<IServicoDoBalcao, ServicoDoBalcao>();
+        servicos.AddScoped<IServicoDaTabelaDoParticular, ServicoDaTabelaDoParticular>();
         return servicos;
     }
 }

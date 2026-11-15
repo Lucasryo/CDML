@@ -1,0 +1,244 @@
+using CDML.Aplicacao.Faturamento;
+using CDML.Aplicacao.Financeiro;
+using CDML.Aplicacao.Recepcao;
+using CDML.Dominio.Cadastros;
+using CDML.Dominio.Faturamento;
+using CDML.Dominio.Financeiro;
+using CDML.Dominio.Recepcao;
+using CDML.Testes.Financeiro.Apoio;
+using FluentAssertions;
+using Microsoft.EntityFrameworkCore;
+
+namespace CDML.Testes.Recepcao;
+
+/// <summary>
+/// O pagamento no balcão sobre o motor e um PostgreSQL de verdade (dados fictícios). Hoje é quinta, 12/11/2026, 10h. A
+/// recepcionista entra só com as permissões de partida da recepção (agora com receber e abrir/fechar o próprio caixa); o
+/// desconto e o valor fora da tabela são do gerente; a conferência e o estorno, do financeiro.
+/// </summary>
+public class BalcaoNoBancoTests
+{
+    private static readonly DateOnly Hoje = new(2026, 11, 12);
+
+    private static readonly string[] DaRecepcao =
+    [
+        PermissoesDaRecepcao.Ver, PermissoesDaRecepcao.CadastrarPaciente, PermissoesDaRecepcao.Agendar, PermissoesDaRecepcao.RegistrarChegada,
+        PermissoesDaRecepcao.ConfigurarAgenda, PermissoesDaRecepcao.ReceberNoBalcao, PermissoesDaRecepcao.AbrirFecharCaixaDoBalcao,
+    ];
+
+    private static readonly Guid JoanaId = Guid.NewGuid();
+    private static readonly Guid MariaId = Guid.NewGuid();
+
+    private sealed record Cenario(AmbienteComBanco A, Guid Profissional, Guid Paciente, Guid Gaveta, Guid Banco, Guid Agendamento);
+
+    private static void Joana(AmbienteComBanco a, params string[] mais) => a.Usuario.Entrar("Joana Recepção", [.. DaRecepcao, .. mais], JoanaId);
+
+    private static async Task<Guid> AtendimentoAsync(AmbienteComBanco a, Guid profissional, Guid paciente, int hora, Guid? convenio = null, TipoDeAgendamento tipo = TipoDeAgendamento.Consulta)
+    {
+        var marcado = await a.Servico<IServicoDaAgenda>().MarcarAsync(new DadosDoAgendamento(paciente, profissional, Hoje, new TimeOnly(hora, 0), tipo, convenio));
+        marcado.Sucesso.Should().BeTrue(marcado.Mensagem);
+        (await a.Servico<IServicoDoAtendimento>().RegistrarChegadaAsync(marcado.Valor!.AgendamentoId, new ConferenciaDaChegada("(11) 90000-0001", null, null))).Sucesso.Should().BeTrue();
+        return marcado.Valor.AgendamentoId;
+    }
+
+    private static async Task<Cenario> CenarioAsync()
+    {
+        var a = await AmbienteComBanco.CriarAsync(Hoje);
+        await a.PlanoInicialAsync();
+        var gaveta = await a.ContaAsync("Gaveta da recepção", TipoDeContaFinanceira.CaixaFisico, 100m);
+        var banco = await a.ContaAsync("Banco · conta movimento");
+        var prof = (await a.Servico<IServicoDeCadastrosDoFaturamento>().CriarProfissionalAsync(new DadosDoProfissional("Dra. Exemplo Balcão", "CRM", "654322", "SP", "225125", "Cardiologia"))).Valor;
+
+        // O financeiro (gestor) cadastra a tabela do particular e as contas do balcão.
+        a.Usuario.Entrar("Renata Gestora", [.. UsuarioFalso.TodasAsPermissoes, PermissoesDoParticular.ConfigurarTabelaDoParticular]);
+        var tabela = a.Servico<IServicoDaTabelaDoParticular>();
+        (await tabela.IncluirPrecoAsync(new NovoPrecoDoParticular(TipoDeAgendamento.Consulta, null, null, "Consulta em consultório", 280m, new DateOnly(2026, 1, 1)))).Sucesso.Should().BeTrue();
+        (await tabela.IncluirPrecoAsync(new NovoPrecoDoParticular(TipoDeAgendamento.Consulta, null, prof, "Consulta em consultório", 350m, new DateOnly(2026, 1, 1)))).Sucesso.Should().BeTrue();
+        (await tabela.DefinirContasAsync(banco, banco, await a.CategoriaAsync("1.01"))).Sucesso.Should().BeTrue();
+
+        Joana(a);
+        var turnos = Enumerable.Range(1, 5).Select(d => new TurnoInformado((DayOfWeek)d, new TimeOnly(8, 0), new TimeOnly(17, 0), null, null)).ToList();
+        (await a.Servico<IServicoDaAgenda>().DefinirGradeAsync(new DadosDaGrade(prof, 30, turnos, "10101012", null))).Sucesso.Should().BeTrue();
+        var paciente = (await a.Servico<IServicoDePacientes>().CadastrarAsync(new DadosDoPaciente("Paciente Exemplo Balcão", null, new DateOnly(1980, 3, 14),
+            RecepcaoNoBancoTests.Cpf("518237460"), SexoDoPaciente.Feminino, "(11) 90000-0001", null, null, null, false, false, false, null, null, null, null, null, null))).Valor;
+        var agendamento = await AtendimentoAsync(a, prof, paciente, 11);
+        return new Cenario(a, prof, paciente, gaveta, banco, agendamento);
+    }
+
+    private static PagamentoNoBalcao Pagamento(Guid agendamento, params ParteInformada[] formas) =>
+        new(agendamento, null, 0m, null, formas, PixConferido: true, Guid.NewGuid());
+
+    [FatoComBanco]
+    public async Task Recebe_dividido_com_a_tabela_preenchida_num_salvamento_so_e_o_duplo_clique_nao_lanca_duas_vezes()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        var balcao = a.Servico<IServicoDoBalcao>();
+
+        var semCaixa = (await balcao.CobrancaAsync(c.Agendamento))!;
+        semCaixa.Impedimento.Should().Be("Abra o seu caixa do balcão para receber.");
+        (await balcao.ReceberAsync(Pagamento(c.Agendamento, new ParteInformada(FormaNoBalcao.Dinheiro, 350m)))).Mensagem.Should().Be("Abra o seu caixa do balcão para receber.");
+
+        (await balcao.AbrirCaixaAsync(null, 100m)).Sucesso.Should().BeTrue("uma gaveta só: não precisa escolher");
+        var cobranca = (await a.Servico<IServicoDoBalcao>().CobrancaAsync(c.Agendamento))!;
+        (cobranca.Impedimento, cobranca.ValorSugerido, cobranca.PodeDarDesconto, cobranca.PodeCobrarForaDaTabela).Should().Be((null, 350m, false, false),
+            "o preço da profissional vence o geral; a recepção não dá desconto nem cobra fora da tabela");
+        cobranca.Formas.Should().OnlyContain(f => f.Disponivel);
+
+        (await balcao.ReceberAsync(new PagamentoNoBalcao(c.Agendamento, null, 35m, "Retorno", [new ParteInformada(FormaNoBalcao.Dinheiro, 315m)], false, Guid.NewGuid())))
+            .Motivo.Should().Be(MotivoDaFalha.SemPermissao, "sem a permissão, desconto é recusado no serviço (a tela nem mostra o campo)");
+        (await balcao.ReceberAsync(new PagamentoNoBalcao(c.Agendamento, 300m, 0m, "Combinado", [new ParteInformada(FormaNoBalcao.Dinheiro, 300m)], false, Guid.NewGuid())))
+            .Motivo.Should().Be(MotivoDaFalha.SemPermissao);
+        var pixSemConferir = await balcao.ReceberAsync(Pagamento(c.Agendamento, new ParteInformada(FormaNoBalcao.Pix, 350m)) with { PixConferido = false });
+        (pixSemConferir.Sucesso, pixSemConferir.Campo).Should().Be((false, "pixConferido"));
+
+        var pedido = Pagamento(c.Agendamento, new ParteInformada(FormaNoBalcao.Pix, 150m), new ParteInformada(FormaNoBalcao.Dinheiro, 200m, Entregue: 250m));
+        var r = await a.Servico<IServicoDoBalcao>().ReceberAsync(pedido);
+        r.Sucesso.Should().BeTrue(r.Mensagem);
+        var comprovante = r.Valor!;
+        (comprovante.Total, comprovante.NumeroFormatado, comprovante.CpfMascarado, comprovante.RecebidoPor).Should().Be((350m, "2026-000001", "***.237.460-**", "Joana Recepção"));
+        comprovante.Formas.Single(f => f.Forma == FormaNoBalcao.Dinheiro).Troco.Should().Be(50m);
+        comprovante.TotalPorExtenso.Should().Be("trezentos e cinquenta reais");
+
+        // Duplo clique: a mesma chave devolve o mesmo comprovante; nada se lança duas vezes.
+        (await a.Servico<IServicoDoBalcao>().ReceberAsync(pedido)).Valor!.RecebimentoId.Should().Be(comprovante.RecebimentoId);
+        (await a.Servico<IServicoDoBalcao>().ReceberAsync(pedido with { ChaveDeIdempotencia = Guid.NewGuid() })).Mensagem.Should().Be("Este atendimento já foi recebido.");
+
+        var banco = a.Banco();
+        (await banco.Set<RecebimentoNoBalcao>().CountAsync()).Should().Be(1);
+        var titulo = await banco.Set<Titulo>().SingleAsync(t => t.ChaveDeOrigem == ServicoDoBalcao.ChaveDoAtendimento(c.Agendamento));
+        (titulo.Origem, titulo.ContraparteId, titulo.Parcelas.Single().Saldo).Should().Be((OrigemDoTitulo.Atendimento, c.Paciente, 0m));
+        var movimentos = await banco.Set<Movimento>().Where(m => m.TituloId == titulo.Id).ToListAsync();
+        movimentos.Should().HaveCount(2);
+        movimentos.Single(m => m.ContaFinanceiraId == c.Gaveta).Should().Match<Movimento>(m => m.Valor == 200m && m.SessaoDeCaixaId != null, "o dinheiro entra no caixa aberto dela");
+        movimentos.Single(m => m.ContaFinanceiraId == c.Banco).Valor.Should().Be(150m, "o PIX entra na conta que o financeiro definiu");
+        (await banco.Set<RegistroDeAuditoria>().Where(x => x.Acao == "balcao.recebido").Select(x => x.UsuarioNome).SingleAsync()).Should().Be("Joana Recepção");
+
+        // A recepção vê só os recebimentos dela de hoje; a outra recepcionista não vê nem abre o comprovante.
+        (await a.Servico<IServicoDoBalcao>().TurnoAsync()).Recebimentos.Should().ContainSingle().Which.Formas.Should().Be("PIX + Dinheiro");
+        a.Usuario.Entrar("Maria Recepção", DaRecepcao, MariaId);
+        (await a.Servico<IServicoDoBalcao>().TurnoAsync()).Recebimentos.Should().BeEmpty();
+        (await a.Servico<IServicoDoBalcao>().ComprovanteAsync(comprovante.RecebimentoId)).Should().BeNull("nunca o recebimento de outra pessoa");
+        var semCaixaDela = (await a.Servico<IServicoDoBalcao>().TurnoAsync()).Gavetas.Single();
+        semCaixaDela.AbertaPor.Should().Be("Joana Recepção");
+        (await a.Servico<IServicoDoBalcao>().AbrirCaixaAsync(null, 0m)).Mensagem.Should().Contain("aberta por Joana Recepção");
+        a.Usuario.EntrarComoGestor();
+        (await a.Servico<IServicoDoBalcao>().ComprovanteAsync(comprovante.RecebimentoId))!.Total.Should().Be(350m, "o financeiro abre qualquer comprovante");
+    }
+
+    [FatoComBanco]
+    public async Task Fechamento_cego_nao_mostra_o_esperado_a_diferenca_vai_para_o_financeiro_e_o_estorno_e_pedido_e_feito_pelo_financeiro()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        (await a.Servico<IServicoDoBalcao>().AbrirCaixaAsync(null, 100m)).Sucesso.Should().BeTrue();
+        var recebido = (await a.Servico<IServicoDoBalcao>().ReceberAsync(Pagamento(c.Agendamento, new ParteInformada(FormaNoBalcao.Dinheiro, 350m, Entregue: 400m)))).Valor!;
+
+        // A recepção pede o estorno; ela não estorna.
+        (await a.Servico<IServicoDoBalcao>().PedirEstornoAsync(recebido.RecebimentoId, " ")).Campo.Should().Be("motivo");
+        (await a.Servico<IServicoDoBalcao>().PedirEstornoAsync(recebido.RecebimentoId, "Paciente pagou duas vezes")).Sucesso.Should().BeTrue();
+        (await a.Servico<IServicoDoBalcao>().EstornarAsync(recebido.RecebimentoId, "x")).Motivo.Should().Be(MotivoDaFalha.SemPermissao);
+        (await a.Servico<IServicoDoBalcao>().TurnoAsync()).Recebimentos.Single().Situacao.Should().Be(SituacaoDoRecebimento.EstornoPedido);
+
+        // O financeiro vê o pedido e estorna: o dinheiro sai da gaveta do turno (ainda aberta) e a conta volta a ficar em aberto.
+        a.Usuario.EntrarComoGestor();
+        var conferencia = await a.Servico<IServicoDoBalcao>().ConferenciaAsync();
+        conferencia.Pedidos.Should().ContainSingle().Which.Should().Match<PedidoDeEstornoNoBalcao>(p => p.Motivo == "Paciente pagou duas vezes" && p.TemDinheiro);
+        var estorno = await a.Servico<IServicoDoBalcao>().EstornarAsync(recebido.RecebimentoId, "Pagou duas vezes: devolvido em dinheiro");
+        estorno.Sucesso.Should().BeTrue(estorno.Mensagem);
+        (await a.Servico<IServicoDoBalcao>().ConferenciaAsync()).Pedidos.Should().BeEmpty();
+
+        // Recebe de novo (a conta está em aberto) e fecha às cegas, contando 10 a menos.
+        Joana(a);
+        var cobranca = (await a.Servico<IServicoDoBalcao>().CobrancaAsync(c.Agendamento))!;
+        (cobranca.Impedimento, cobranca.EmAberto).Should().Be((null, 350m), "o estorno devolveu o saldo à conta do atendimento");
+        (await a.Servico<IServicoDoBalcao>().ReceberAsync(Pagamento(c.Agendamento, new ParteInformada(FormaNoBalcao.Dinheiro, 250m), new ParteInformada(FormaNoBalcao.CartaoDeCredito, 100m, Parcelas: 2, Autorizacao: "AB1234"))))
+            .Sucesso.Should().BeTrue();
+        var fechar = await a.Servico<IServicoDoBalcao>().FecharCaixaAsync(new ContagemDoCaixa(340m, 0m, 0m, 100m));
+        fechar.Sucesso.Should().BeTrue(fechar.Mensagem);
+        var turno = await a.Servico<IServicoDoBalcao>().TurnoAsync();
+        turno.Estado.Should().Be(EstadoDoCaixaDoBalcao.FechadoHoje);
+        typeof(TurnoNoBalcao).GetProperties().Select(p => p.Name).Should().NotContain(n => n.Contains("Esperado") || n.Contains("Saldo") || n.Contains("Diferenca"),
+            "o que a recepção lê do caixa não tem esperado, saldo nem diferença");
+
+        a.Usuario.EntrarComoGestor();
+        var fechamento = (await a.Servico<IServicoDoBalcao>().ConferenciaAsync()).Fechamentos.Single();
+        fechamento.Linhas.Single(l => l.Forma == FormaNoBalcao.Dinheiro).Should().Be(new LinhaDoFechamentoCego(FormaNoBalcao.Dinheiro, 350m, 340m),
+            "esperado na gaveta: 100 de troco + 350 − 350 estornado + 250");
+        fechamento.Linhas.Single(l => l.Forma == FormaNoBalcao.CartaoDeCredito).Diferenca.Should().Be(0m);
+        (fechamento.Diferenca, fechamento.Recebimentos, fechamento.Operador).Should().Be((-10m, 2, "Joana Recepção"));
+        {
+            var banco = a.Banco();
+            (await banco.Set<Movimento>().Where(m => m.Tipo == TipoDeMovimento.DiferencaDeCaixa).Select(m => m.Valor).SingleAsync()).Should().Be(-10m, "a falta já entra como diferença de caixa: o saldo fica verdadeiro");
+            (await banco.Set<SessaoDeCaixa>().SingleAsync()).Aberta.Should().BeFalse();
+        }
+
+        (await a.Servico<IServicoDoBalcao>().ConferirFechamentoAsync(fechamento.SessaoId, null)).Campo.Should().Be("observacao");
+        (await a.Servico<IServicoDoBalcao>().ConferirFechamentoAsync(fechamento.SessaoId, "Troco dado a mais; conversado com a Joana.")).Sucesso.Should().BeTrue();
+        (await a.Servico<IServicoDoBalcao>().ConferenciaAsync()).Fechamentos.Should().BeEmpty();
+
+        // No dia seguinte, a abertura cega com diferença também vai para a conferência.
+        a.Relogio.Hoje = Hoje.AddDays(1);
+        Joana(a);
+        (await a.Servico<IServicoDoBalcao>().AbrirCaixaAsync(null, 330m)).Sucesso.Should().BeTrue("a recepção não vê que deveriam ser 340");
+        var depois = a.Banco();
+        (await depois.Set<Movimento>().Where(m => m.Tipo == TipoDeMovimento.DiferencaDeCaixa).SumAsync(m => m.Valor)).Should().Be(-20m);
+    }
+
+    [FatoComBanco]
+    public async Task Gerente_da_desconto_e_cobra_fora_da_tabela_com_motivo_e_sem_preco_a_recepcao_nao_cobra()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        var exame = await AtendimentoAsync(a, c.Profissional, c.Paciente, 14, tipo: TipoDeAgendamento.Exame);
+        (await a.Servico<IServicoDoBalcao>().AbrirCaixaAsync(null, 100m)).Sucesso.Should().BeTrue();
+
+        var semPreco = (await a.Servico<IServicoDoBalcao>().CobrancaAsync(exame))!;
+        (semPreco.ValorSugerido, semPreco.PodeCobrarForaDaTabela).Should().Be((null, false));
+        semPreco.SemPreco.Should().Contain("Peça ao financeiro para cadastrar o preço");
+        (await a.Servico<IServicoDoBalcao>().ReceberAsync(Pagamento(exame, new ParteInformada(FormaNoBalcao.Dinheiro, 90m)))).Campo.Should().Be("valor");
+
+        Joana(a, PermissoesDaRecepcao.DarDesconto, PermissoesDaRecepcao.CobrarForaDaTabela);
+        (await a.Servico<IServicoDoBalcao>().CobrancaAsync(exame))!.SemPreco.Should().EndWith("Informe o valor e o motivo.");
+        var semMotivo = await a.Servico<IServicoDoBalcao>().ReceberAsync(new PagamentoNoBalcao(exame, 90m, 0m, null, [new ParteInformada(FormaNoBalcao.Dinheiro, 90m)], false, Guid.NewGuid()));
+        semMotivo.Campo.Should().Be("motivo");
+        var fora = await a.Servico<IServicoDoBalcao>().ReceberAsync(new PagamentoNoBalcao(exame, 90m, 10m, "Exame simples, combinado com a direção", [new ParteInformada(FormaNoBalcao.Dinheiro, 80m)], false, Guid.NewGuid()));
+        fora.Sucesso.Should().BeTrue(fora.Mensagem);
+        (fora.Valor!.Total, fora.Valor.Desconto, fora.Valor.MotivoDoDesconto).Should().Be((80m, 10m, "Exame simples, combinado com a direção"));
+        var banco = a.Banco();
+        var mov = await banco.Set<Movimento>().SingleAsync(m => m.ContaFinanceiraId == c.Gaveta && m.Tipo == TipoDeMovimento.Recebimento);
+        (mov.Valor, mov.ValorPrincipal, mov.Desconto).Should().Be((80m, 90m, 10m), "o desconto fica no movimento: o resultado vê o desconto concedido");
+        (await banco.Set<RegistroDeAuditoria>().Where(x => x.Acao == "balcao.recebido").Select(x => x.Resumo).SingleAsync()).Should().Contain("sem preço na tabela");
+
+        // Convênio não se cobra no balcão.
+        a.Usuario.EntrarComoGestor();
+        var contraparte = await a.ContraparteAsync("Convênio Beta Balcão", TipoDeContraparte.Convenio);
+        var convenio = (await a.Servico<IServicoDeConvenios>().CriarAsync(new DadosDoConvenioDeFaturamento(contraparte, "123457", await a.CategoriaAsync("1.03")))).Valor;
+        Joana(a);
+        var deConvenio = await AtendimentoAsync(a, c.Profissional, c.Paciente, 15, convenio);
+        (await a.Servico<IServicoDoBalcao>().CobrancaAsync(deConvenio))!.Impedimento.Should().StartWith("Atendimento de convênio");
+    }
+
+    [FatoComBanco]
+    public async Task Tabela_do_particular_e_so_de_quem_tem_a_permissao_financeira_e_preco_novo_fecha_o_anterior()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        Joana(a);
+        (await a.Servico<IServicoDaTabelaDoParticular>().IncluirPrecoAsync(new NovoPrecoDoParticular(TipoDeAgendamento.Retorno, null, null, "Retorno", 1m, Hoje)))
+            .Motivo.Should().Be(MotivoDaFalha.SemPermissao);
+        var ler = () => a.Servico<IServicoDaTabelaDoParticular>().LerAsync();
+        await ler.Should().ThrowAsync<UnauthorizedAccessException>();
+
+        a.Usuario.Entrar("Camila Financeiro", [.. PermissoesDoFinanceiro.SugestaoPorPerfil["Financeiro"], PermissoesDoParticular.ConfigurarTabelaDoParticular]);
+        var tabela = a.Servico<IServicoDaTabelaDoParticular>();
+        (await tabela.IncluirPrecoAsync(new NovoPrecoDoParticular(TipoDeAgendamento.Consulta, null, null, "Consulta em consultório", 300m, Hoje))).Sucesso.Should().BeTrue();
+        (await tabela.IncluirPrecoAsync(new NovoPrecoDoParticular(TipoDeAgendamento.Consulta, null, null, "Consulta em consultório", 310m, new DateOnly(2025, 1, 1))))
+            .Campo.Should().Be("vigenteDe", "não começa antes do vigente");
+        var lida = await tabela.LerAsync();
+        lida.Precos.Where(p => p.Tipo == TipoDeAgendamento.Consulta && p.ProfissionalId is null).Select(p => (p.Valor, p.VigenteAte))
+            .Should().BeEquivalentTo([(300m, (DateOnly?)null), (280m, (DateOnly?)Hoje.AddDays(-1))]);
+        (lida.Contas.ContaDoPixId, lida.Contas.Gavetas.Single().Rotulo).Should().Be((c.Banco, "Gaveta da recepção"));
+        (await tabela.DefinirContasAsync(c.Gaveta, null, null)).Campo.Should().Be("contaDoPix", "o PIX entra numa conta de banco, não na gaveta");
+    }
+}

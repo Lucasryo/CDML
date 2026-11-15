@@ -53,7 +53,7 @@ permissão declarada pelo módulo e as duas barreiras.
 | **Gerente** | painel do Início | os mesmos; em Cadastros: Convênios e preços, Profissionais, Cadastros | Usuários e acessos, Integrações, Primeira configuração, configurar a régua e o financeiro |
 | **Financeiro** | painel do Início | Início, Faturamento (leitura), Financeiro, Particular, Análise, Cadastros (sem acessos e integrações) | estornar, aprovar acima da alçada, fechar e reabrir o mês, reabrir caixa, configurar, regras e fechamento de repasse, meta, lançar e baixar guias |
 | **Faturamento** | painel do Início (o perfil de partida lê o financeiro) | Início, Faturamento, Financeiro (leitura, sem Conciliação), Particular (só Caixa), Análise, Cadastros (sem acessos e integrações) | pagar, conciliar, régua, configurar |
-| **Recepção** | `/recepcao` (até a integração: Minha conta) | Início, e o módulo Recepção que a outra frente acrescenta | **nenhum valor em dinheiro**: nem painel, nem sino, nem Ctrl K, nem pop-out |
+| **Recepção** | `/recepcao` | Início e Recepção (Recepção do dia, Agenda, Pacientes, Caixa do balcão) | **nenhum valor em dinheiro** (nem painel, nem sino, nem Ctrl K, nem pop-out), **salvo a exceção do balcão** (decisão do dono, 15/11/2026): o valor da cobrança que ela faz e os recebimentos que ela fez hoje — nunca saldo, esperado, total, outro dia ou o de outra pessoa ([`pagamento-no-balcao.md`](pagamento-no-balcao.md)) |
 | **Profissional** | `/minha-agenda` (até a integração: Minha conta) | Início | recepção e finanças |
 
 Quem só fatura (um perfil criado pela clínica só com `Faturamento.*`) cai no Painel do faturamento.

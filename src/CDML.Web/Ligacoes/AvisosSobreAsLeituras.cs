@@ -25,7 +25,8 @@ namespace CDML.Web.Ligacoes;
 /// </summary>
 public sealed partial class AvisosSobreAsLeituras(IPainelFinanceiro painel, IContagensDoMenu contagens, IUsuarioAtual usuario, IRelogio relogio,
     ILogger<AvisosSobreAsLeituras> log, IIndicadoresNaTela? indicadores = null, ILotesNaTela? lotes = null, IAgendaNaTela? agenda = null,
-    IWhatsAppNaTela? whatsApp = null) : IAvisosDaCentral
+    IWhatsAppNaTela? whatsApp = null,
+    IBalcaoNaTela? balcao = null) : IAvisosDaCentral
 {
     /// <summary>As contagens do menu que viram aviso (as do financeiro já vêm, com frase, da fila do Início).</summary>
     private static readonly IReadOnlyList<(string Chave, string Tom, string Singular, string Plural, string Apoio, string Href)> DoMenu =
@@ -132,6 +133,27 @@ public sealed partial class AvisosSobreAsLeituras(IPainelFinanceiro painel, ICon
 #pragma warning restore CA1031
         }
 
+        // O balcão da recepção, para o financeiro: caixa fechado às cegas com diferença a conferir e pedido de estorno (regra de UX 6).
+        if (balcao is not null && usuario.Pode(PermissoesDoFinanceiro.Ver))
+        {
+            try
+            {
+                var c = await balcao.ConferenciaAsync(ct);
+                var comDiferenca = c.Fechamentos.Count(f => !f.Bateu);
+                if (comDiferenca > 0)
+                    itens.Add(new AvisoDaCentral("balcao:fechamentos", "atencao",
+                        $"{comDiferenca} {(comDiferenca == 1 ? "caixa do balcão fechou" : "caixas do balcão fecharam")} com diferença",
+                        "Contagem cega da recepção: confira e marque conferido", PortaDoBalcao, comDiferenca));
+                if (c.Pedidos.Count > 0)
+                    itens.Add(new AvisoDaCentral("balcao:estornos", "atencao",
+                        $"{c.Pedidos.Count} {(c.Pedidos.Count == 1 ? "pedido de estorno do balcão" : "pedidos de estorno do balcão")}",
+                        "A recepção pediu; o estorno é do financeiro", PortaDoBalcao, c.Pedidos.Count));
+            }
+#pragma warning disable CA1031 // idem
+            catch (Exception ex) { FonteFalhou(log, ex, "o balcão"); incompleto = true; }
+#pragma warning restore CA1031
+        }
+
         // Do mais urgente ao menos; dentro do mesmo tom, a ordem de quem leu (o motor já ordena a fila).
         var ordenados = itens.Where(a => PermissaoDasTelas.PodeAbrir(usuario, a.Href))
             .Select((a, i) => (a, i)).OrderBy(x => Urgencia(x.a.Tom)).ThenBy(x => x.i).Select(x => x.a).ToList();
@@ -146,6 +168,9 @@ public sealed partial class AvisosSobreAsLeituras(IPainelFinanceiro painel, ICon
 
     /// <summary>As respostas dos pacientes pelo WhatsApp que pedem a recepção.</summary>
     public const string PortaDoWhatsApp = "recepcao/whatsapp";
+
+    /// <summary>O Caixa do dia, onde o financeiro confere o balcão da recepção.</summary>
+    public const string PortaDoBalcao = "caixa";
 
     /// <summary>Os atendimentos de convênio cujo rascunho de guia não nasceu.</summary>
     public const string PortaDosSemGuia = "faturamento/atendimentos-sem-guia";

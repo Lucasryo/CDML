@@ -1,0 +1,106 @@
+using CDML.Aplicacao.Financeiro;
+using CDML.Aplicacao.Portas;
+using CDML.Aplicacao.Recepcao;
+using CDML.Dominio.Cadastros;
+using CDML.Dominio.Faturamento;
+using CDML.Dominio.Financeiro;
+using CDML.Dominio.Recepcao;
+
+namespace CDML.Web.Previa;
+
+/// <summary>
+/// O balcão na prévia, sobre os dados fictícios da recepção: a tabela do particular, as contas do balcão, a gaveta, ontem um
+/// caixa fechado às cegas com falta de R$ 10 e um pedido de estorno (para a conferência do financeiro) e, hoje, o caixa da pessoa
+/// da prévia aberto às 07:50 com um recebimento. Tudo passa pelo MOTOR (ServicoDoBalcao), num relógio parado na hora de cada ato.
+/// </summary>
+internal static class BalcaoDaPrevia
+{
+    private static readonly TimeSpan Brasilia = TimeSpan.FromHours(-3);
+
+    public static void Semear(DadosEmMemoria d, DateOnly hoje, ICalendarioDeDiasUteis calendario, IGeradorDePix pix)
+    {
+        DateTimeOffset Em(DateOnly dia, int h, int m) => new(dia.ToDateTime(new TimeOnly(h, m)), Brasilia);
+        var ontem = hoje.AddDays(-1);
+        var autor = new Autor(null, "Camila Rocha");
+        var inicio = Em(hoje.AddDays(-30), 8, 0);
+
+        // O que o financeiro já cadastrou: plano de contas (o mínimo), formas, contas, PIX da clínica e as contas do balcão.
+        var receitas = d.Por(Categoria.Criar("1", "Receitas de atendimento", NaturezaDaCategoria.Receita, null, false));
+        var consultas = d.Por(Categoria.Criar("1.01", "Consultas particulares", NaturezaDaCategoria.Receita, receitas, true));
+        var despesas = d.Por(Categoria.Criar("9", "Despesas financeiras", NaturezaDaCategoria.Despesa, null, false));
+        d.Por(Categoria.Criar("9.04", "Diferenças de caixa", NaturezaDaCategoria.Despesa, despesas, true, PapelDaCategoria.DiferencaDeCaixa));
+        foreach (var (nome, tipo) in new[] { ("Dinheiro", TipoDeFormaDePagamento.Dinheiro), ("Pix", TipoDeFormaDePagamento.Pix),
+                     ("Cartão de débito", TipoDeFormaDePagamento.CartaoDeDebito), ("Cartão de crédito", TipoDeFormaDePagamento.CartaoDeCredito) })
+        {
+            d.Por(FormaDePagamento.Criar(nome, tipo));
+        }
+
+        var gaveta = d.Por(ContaFinanceira.Criar("Gaveta da recepção", TipoDeContaFinanceira.CaixaFisico, 150m, hoje.AddDays(-30), inicio));
+        var banco = d.Por(ContaFinanceira.Criar("Banco Pioneiro · conta movimento", TipoDeContaFinanceira.Banco, 12000m, hoje.AddDays(-30), inicio));
+        var cartoes = d.Por(ContaFinanceira.Criar("Recebíveis de cartão", TipoDeContaFinanceira.Banco, 0m, hoje.AddDays(-30), inicio));
+        var config = ConfiguracaoDoFinanceiro.Padrao();
+        config.DefinirRecebedor("financeiro@clinica.exemplo", "CLINICA EXEMPLO", "CIDADE EXEMPLO", null, "Rua das Palmeiras, 100 · Centro");
+        config.DefinirClinica("Clínica Exemplo", "Clínica Exemplo Serviços Médicos Ltda.", null);
+        d.Por(config);
+        var balcao = ConfiguracaoDoBalcao.Padrao();
+        balcao.Definir(banco.Id, cartoes.Id, consultas.Id, autor, inicio);
+        d.Por(balcao);
+
+        var livia = d.Ler<ProfissionalDaClinica>().Single(p => p.Nome == "Dra. Lívia Moraes");
+        d.Por(PrecoDoParticular.Criar(TipoDeAgendamento.Consulta, null, null, "Consulta em consultório", 280m, hoje.AddDays(-30), autor, inicio));
+        d.Por(PrecoDoParticular.Criar(TipoDeAgendamento.Consulta, null, livia.Id, "Consulta em consultório (cardiologia)", 350m, hoje.AddDays(-30), autor, inicio));
+        d.Por(PrecoDoParticular.Criar(TipoDeAgendamento.Retorno, null, null, "Retorno em até 30 dias", 150m, hoje.AddDays(-30), autor, inicio));
+        var antigo = d.Por(PrecoDoParticular.Criar(TipoDeAgendamento.Retorno, null, null, "Retorno em até 30 dias", 120m, hoje.AddDays(-400), autor, inicio));
+        antigo.EncerrarAntesDe(hoje.AddDays(-30), autor, inicio);
+
+        // Ontem: a Joana (outra recepcionista) abriu, recebeu, pediu um estorno e fechou às cegas contando R$ 10 a menos.
+        var joana = new SemeadorDaPrevia(Guid.NewGuid(), "Joana Matos");
+        var irene = d.Ler<Contraparte>().Single(c => c.Nome == "Irene Castro Lobo").Id;
+        var deOntem = d.Por(Agendamento.Marcar(irene, livia.Id, ontem, new TimeOnly(9, 0), 30, TipoDeAgendamento.Consulta, null, false, null, null, autor, Em(ontem.AddDays(-7), 10, 0)));
+        deOntem.RegistrarChegada(ontem, autor, Em(ontem, 8, 52));
+        deOntem.MarcarAtendido(autor, Em(ontem, 9, 34));
+        Exigir(Servico(d, joana, Em(ontem, 7, 45), calendario, pix).AbrirCaixaAsync(gaveta.Id, 150m));
+        var deIrene = Exigir(Servico(d, joana, Em(ontem, 9, 40), calendario, pix).ReceberAsync(new PagamentoNoBalcao(deOntem.Id, null, 0m, null,
+            [new ParteInformada(FormaNoBalcao.Dinheiro, 350m, Entregue: 400m)], false, Guid.NewGuid())));
+        Exigir(Servico(d, joana, Em(ontem, 16, 10), calendario, pix).PedirEstornoAsync(deIrene.RecebimentoId,
+            "A paciente já tinha pago por PIX no agendamento: cobrado em dobro."));
+        Exigir(Servico(d, joana, Em(ontem, 18, 2), calendario, pix).FecharCaixaAsync(new ContagemDoCaixa(490m, 0m, 0m, 0m)));
+
+        // Hoje: o caixa da pessoa da prévia (o mesmo id de quem entra, em qualquer "ver como") aberto às 07:50, com um recebimento.
+        var eu = new SemeadorDaPrevia(UsuarioDaPrevia.IdFixo, "Camila Rocha");
+        Exigir(Servico(d, eu, Em(hoje, 7, 50), calendario, pix).AbrirCaixaAsync(gaveta.Id, 490m));
+        var otavio = d.Ler<Contraparte>().Single(c => c.Nome == "Otávio Rezende Lima").Id;
+        var retorno = d.Ler<Agendamento>().Single(a => a.PacienteId == otavio && a.Data == hoje);
+        Exigir(Servico(d, eu, Em(hoje, 8, 35), calendario, pix).ReceberAsync(new PagamentoNoBalcao(retorno.Id, null, 0m, null,
+            [new ParteInformada(FormaNoBalcao.Dinheiro, 150m, Entregue: 200m)], false, Guid.NewGuid())));
+    }
+
+    private static ServicoDoBalcao Servico(DadosEmMemoria d, IUsuarioAtual quem, DateTimeOffset agora, ICalendarioDeDiasUteis calendario, IGeradorDePix pix) =>
+        new(d, quem, new RelogioParado(agora), calendario, pix);
+
+    private static void Exigir(Task<Resultado> tarefa)
+    {
+        var r = tarefa.GetAwaiter().GetResult();
+        if (!r.Sucesso) throw new InvalidOperationException("Semente do balcão da prévia: " + r.Mensagem);
+    }
+
+    private static T Exigir<T>(Task<Resultado<T>> tarefa)
+    {
+        var r = tarefa.GetAwaiter().GetResult();
+        return r.Sucesso ? r.Valor! : throw new InvalidOperationException("Semente do balcão da prévia: " + r.Mensagem);
+    }
+
+    /// <summary>Quem semeia: uma pessoa fictícia com todas as permissões (só na semente).</summary>
+    private sealed class SemeadorDaPrevia(Guid id, string nome) : IUsuarioAtual
+    {
+        public Guid? Id => id;
+        public string Nome => nome;
+        public bool Pode(string permissao) => true;
+    }
+
+    private sealed class RelogioParado(DateTimeOffset agora) : IRelogio
+    {
+        public DateTimeOffset Agora => agora;
+        public DateOnly Hoje => DateOnly.FromDateTime(agora.DateTime);
+    }
+}

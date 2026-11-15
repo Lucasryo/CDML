@@ -1,0 +1,576 @@
+using CDML.Aplicacao.Financeiro;
+using CDML.Aplicacao.Financeiro.Dados;
+using CDML.Aplicacao.Financeiro.Servicos;
+using CDML.Aplicacao.Portas;
+using CDML.Dominio.Cadastros;
+using CDML.Dominio.Faturamento;
+using CDML.Dominio.Financeiro;
+using CDML.Dominio.Recepcao;
+
+namespace CDML.Aplicacao.Recepcao;
+
+/// <summary>
+/// O pagamento do particular no balcão (docs/decisoes/pagamento-no-balcao.md). A recepção recebe com o valor da tabela já
+/// preenchido; o recebimento cria (ou usa) a conta a receber do atendimento e dá a baixa forma a forma — o dinheiro no caixa
+/// aberto dela, o PIX e o cartão nas contas que o financeiro definiu — tudo no MESMO salvamento, com a trilha. O caixa abre com o
+/// troco e fecha às cegas: a recepção conta sem ver o esperado; a diferença vai para o financeiro conferir. Estorno: a recepção
+/// pede, o financeiro estorna.
+/// </summary>
+public sealed class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAtual usuario, IRelogio relogio, ICalendarioDeDiasUteis calendario, IGeradorDePix geradorDePix)
+    : BaseDaRecepcao(dados, usuario, relogio, calendario), IServicoDoBalcao
+{
+    private const string JustificativaCega = "Contagem cega do balcão: a diferença vai para a conferência do financeiro.";
+
+    /// <summary>A chave da conta a receber de um atendimento: um atendimento, uma conta (o banco recusa a segunda).</summary>
+    public static string ChaveDoAtendimento(Guid agendamentoId) => $"atendimento:{agendamentoId:N}";
+
+    // ───────────── A cobrança ─────────────
+
+    public async Task<CobrancaNoBalcao?> CobrancaAsync(Guid agendamentoId, CancellationToken ct = default)
+    {
+        ExigirLeitura(PermissoesDaRecepcao.ReceberNoBalcao);
+        var a = await Dados.PrimeiroAsync(Dados.Ler<Agendamento>().Where(x => x.Id == agendamentoId), ct).ConfigureAwait(false);
+        if (a is null)
+        {
+            return null;
+        }
+
+        var (paciente, _, _) = await PacienteAsync(a.PacienteId, ct).ConfigureAwait(false);
+        var profissional = await NomeDoProfissionalAsync(a.ProfissionalId, ct).ConfigureAwait(false);
+        var preco = await PrecoAsync(a, ct).ConfigureAwait(false);
+        var titulo = await TituloDoAtendimentoAsync(a.Id, rastrear: false, ct).ConfigureAwait(false);
+        decimal? emAberto = titulo is null ? null : titulo.Parcelas.Sum(p => p.Saldo);
+        var recebido = await Dados.PrimeiroAsync(Dados.Ler<RecebimentoNoBalcao>().Where(r => r.AgendamentoId == a.Id && r.EstornadoEm == null)
+            .OrderByDescending(r => r.RecebidoEm).Select(r => (Guid?)r.Id), ct).ConfigureAwait(false);
+        var sessao = await MinhaSessaoDoBalcaoAsync(rastrear: false, ct).ConfigureAwait(false);
+
+        string? impedimento = ImpedimentoDoAtendimento(a)
+            ?? (emAberto == 0 ? (recebido is null ? "Este atendimento já foi pago (registrado pelo financeiro)." : "Este atendimento já foi recebido.") : null)
+            ?? (titulo is { Parcelas.Count: > 1 } ? "Este atendimento tem conta parcelada no financeiro: o recebimento é por lá." : null)
+            ?? (sessao is null ? "Abra o seu caixa do balcão para receber." : null);
+
+        var foraDaTabela = Usuario.Pode(PermissoesDaRecepcao.CobrarForaDaTabela);
+        var semPreco = preco is null && emAberto is null
+            ? $"A tabela do particular não tem preço para {Agendamento.Rotulo(a.Tipo).ToLowerInvariant()} com {profissional}. "
+              + (foraDaTabela ? "Informe o valor e o motivo." : "Peça ao financeiro para cadastrar o preço; só quem tem a permissão cobra fora da tabela.")
+            : null;
+
+        var config = await Dados.PrimeiroAsync(Dados.Ler<ConfiguracaoDoBalcao>().Where(c => c.Id == ConfiguracaoDoBalcao.IdUnico), ct).ConfigureAwait(false);
+        var formasCadastradas = await FormasCadastradasAsync(ct).ConfigureAwait(false);
+        var formas = Enum.GetValues<FormaNoBalcao>().Select(f => Disponibilidade(f, config, formasCadastradas)).ToList();
+        var pix = (await ConfiguracaoAsync(ct).ConfigureAwait(false)).PixConfigurado;
+        return new CobrancaNoBalcao(a.Id, paciente, Referente(a, preco, profissional), profissional, a.Data, preco?.Valor, semPreco, emAberto,
+            emAberto == 0 ? recebido : null, impedimento, foraDaTabela && titulo is null, Usuario.Pode(PermissoesDaRecepcao.DarDesconto), formas, pix);
+    }
+
+    public Task<Resultado<PixDoBalcao>> PixAsync(Guid agendamentoId, decimal valor, CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDaRecepcao.ReceberNoBalcao, async () =>
+        {
+            if (valor <= 0 || !Dinheiro.TemDuasCasas(valor))
+            {
+                throw new RegraVioladaException("Informe o valor em PIX (maior que zero, duas casas).", "pix");
+            }
+
+            var config = await ConfiguracaoAsync(ct).ConfigureAwait(false);
+            if (!config.PixConfigurado)
+            {
+                throw new RegraVioladaException("A chave PIX da clínica não está configurada: mostre a chave ao paciente e confira o pagamento no aplicativo do banco.", "pix");
+            }
+
+            var gerado = geradorDePix.Gerar(new CobrancaPix(config.ChavePix!, Sem(config.NomeDoRecebedor!, 25), Sem(config.CidadeDoRecebedor!, 15), valor,
+                "BALCAO" + agendamentoId.ToString("N")[..19].ToUpperInvariant(), "Atendimento particular"));
+            return new PixDoBalcao(valor, gerado.CopiaECola, gerado.QrCodeSvg);
+        }, ct);
+
+    public Task<Resultado<ComprovanteDoBalcao>> ReceberAsync(PagamentoNoBalcao pagamento, CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDaRecepcao.ReceberNoBalcao, async () =>
+        {
+            ArgumentNullException.ThrowIfNull(pagamento);
+            for (var tentativa = 1; ; tentativa++)
+            {
+                // Duplo clique (ou a resposta perdida e o "receber" de novo): a mesma chave devolve o mesmo comprovante.
+                if (await RecebimentoPelaChaveAsync(pagamento.ChaveDeIdempotencia, ct).ConfigureAwait(false) is { } ja)
+                {
+                    return await MontarAsync(ja, ct).ConfigureAwait(false);
+                }
+
+                var recebimento = await PrepararRecebimentoAsync(pagamento, ct).ConfigureAwait(false);
+                try
+                {
+                    await Dados.SalvarAsync(ct).ConfigureAwait(false);
+                    return await MontarAsync(recebimento, ct).ConfigureAwait(false);
+                }
+                catch (RegistroRepetidoException) when (tentativa < 5)
+                {
+                    // Outro recebimento pegou o mesmo número, ou o mesmo clique chegou duas vezes: refaz desde a leitura.
+                    Dados.Descartar();
+                }
+            }
+        }, ct);
+
+    /// <summary>Monta tudo sem salvar: a conta a receber (nova ou a que existe), uma baixa por forma, o recebimento e a trilha.</summary>
+    private async Task<RecebimentoNoBalcao> PrepararRecebimentoAsync(PagamentoNoBalcao p, CancellationToken ct)
+    {
+        var a = await ObterAsync(Dados.Ler<Agendamento>().Where(x => x.Id == p.AgendamentoId), "Atendimento não encontrado: recarregue a fila.", null, ct).ConfigureAwait(false);
+        if (ImpedimentoDoAtendimento(a) is { } impedimento)
+        {
+            throw new RegraVioladaException(impedimento, "atendimento");
+        }
+
+        var sessao = await MinhaSessaoDoBalcaoAsync(rastrear: false, ct).ConfigureAwait(false)
+            ?? throw new RegraVioladaException("Abra o seu caixa do balcão para receber.", "caixa");
+        var titulo = await TituloDoAtendimentoAsync(a.Id, rastrear: true, ct).ConfigureAwait(false);
+        var preco = await PrecoAsync(a, ct).ConfigureAwait(false);
+        var profissional = await NomeDoProfissionalAsync(a.ProfissionalId, ct).ConfigureAwait(false);
+        var referente = Referente(a, preco, profissional);
+
+        decimal? sugerido;
+        var jaExistia = titulo is not null;
+        if (titulo is not null)
+        {
+            if (titulo.Parcelas.Count > 1)
+            {
+                throw new RegraVioladaException("Este atendimento tem conta parcelada no financeiro: o recebimento é por lá.", "atendimento");
+            }
+
+            sugerido = titulo.Parcelas[0].Saldo;
+            if (sugerido == 0)
+            {
+                throw new RegraVioladaException("Este atendimento já foi recebido.", "atendimento");
+            }
+        }
+        else
+        {
+            sugerido = preco?.Valor;
+        }
+
+        var valor = p.Valor ?? sugerido ?? throw new RegraVioladaException("A tabela do particular não tem preço para este atendimento: peça ao financeiro para cadastrar.", "valor");
+        if (valor != sugerido)
+        {
+            if (titulo is not null)
+            {
+                throw new RegraVioladaException($"Este atendimento já tem conta a receber de {Moeda(sugerido!.Value)}: o valor dela vale. Para mudar, fale com o financeiro.", "valor");
+            }
+
+            Exigir(PermissoesDaRecepcao.CobrarForaDaTabela);
+        }
+
+        if (p.Desconto != 0)
+        {
+            Exigir(PermissoesDaRecepcao.DarDesconto);
+        }
+
+        var partes = RegrasDoBalcao.ConferirPagamento(valor, p.Desconto, p.Formas);
+        if (partes.Any(x => x.Forma == FormaNoBalcao.Pix) && !p.PixConferido)
+        {
+            throw new RegraVioladaException("Confira que o PIX foi pago (no celular do paciente ou no aplicativo do banco) e marque a confirmação.", "pixConferido");
+        }
+
+        var config = await Dados.PrimeiroAsync(Dados.Ler<ConfiguracaoDoBalcao>().Where(c => c.Id == ConfiguracaoDoBalcao.IdUnico), ct).ConfigureAwait(false);
+        var formasCadastradas = await FormasCadastradasAsync(ct).ConfigureAwait(false);
+        await ConferirPeriodoAsync(Hoje, "data", ct).ConfigureAwait(false);
+
+        var chave = ChaveDoAtendimento(a.Id);
+        if (titulo is null)
+        {
+            var categoria = config?.CategoriaDaReceitaId
+                ?? throw new RegraVioladaException("O financeiro ainda não definiu a categoria da receita do particular (Cadastros > Tabela do particular).", "atendimento");
+            await ValidacaoDeCadastros.ConferirAsync(Dados, NaturezaDoTitulo.Receber, a.PacienteId, categoria, null, ct).ConfigureAwait(false);
+            await ConferirPeriodoAsync(a.Data, "data", ct).ConfigureAwait(false);
+            titulo = Titulo.Criar(NaturezaDoTitulo.Receber, a.PacienteId, referente, null, categoria, a.Data, [new ParcelaPlanejada(valor, Hoje, Hoje)], null, null,
+                OrigemDoTitulo.Atendimento, Autor, Agora, chave);
+            Dados.Adicionar(titulo);
+            Auditar("titulo.lancado", nameof(Titulo), titulo.Id, $"Conta a receber do atendimento lançada no balcão: {referente}, {Moeda(valor)}");
+        }
+
+        var parcela = titulo.Parcelas[0];
+        var baixas = new List<(ParteConferida, Guid)>(partes.Count);
+        foreach (var parte in partes)
+        {
+            var disponivel = Disponibilidade(parte.Forma, config, formasCadastradas);
+            if (!disponivel.Disponivel)
+            {
+                throw new RegraVioladaException(disponivel.Motivo!, RegrasDoBalcao.Campo(parte.Forma));
+            }
+
+            var contaId = parte.Forma switch
+            {
+                FormaNoBalcao.Dinheiro => sessao.ContaFinanceiraId,
+                FormaNoBalcao.Pix => config!.ContaDoPixId!.Value,
+                _ => config!.ContaDosCartoesId!.Value,
+            };
+
+            // A mesma porta de entrada de dinheiro do financeiro: conta ativa, mês aberto e, no dinheiro, o caixa DELA aberto.
+            var (_, sessaoDoMovimento) = await PrepararMovimentoAsync(contaId, Hoje, ct, RegrasDoBalcao.Campo(parte.Forma)).ConfigureAwait(false);
+            var movimento = titulo.Baixar(
+                new DadosDaBaixa(parcela.Id, contaId, Hoje, parte.Principal, 0m, 0m, parte.Desconto, formasCadastradas[TipoDaForma(parte.Forma)], null,
+                    sessaoDoMovimento, null, ObservacaoDaBaixa(parte)),
+                null, Autor, Agora);
+            Dados.Adicionar(movimento);
+            baixas.Add((parte, movimento.Id));
+        }
+
+        var numero = (await Dados.PrimeiroAsync(Dados.Ler<RecebimentoNoBalcao>().OrderByDescending(r => r.Numero).Select(r => (long?)r.Numero), ct).ConfigureAwait(false) ?? 0) + 1;
+        var recebimento = RecebimentoNoBalcao.Registrar(numero, a.Id, a.PacienteId, titulo.Id, sessao.Id, referente, jaExistia ? sugerido : preco?.Valor,
+            valor, p.Desconto, p.Motivo, baixas, p.ChaveDeIdempotencia, Hoje, Autor, Agora);
+        Dados.Adicionar(recebimento);
+        var (paciente, _, _) = await PacienteAsync(a.PacienteId, ct).ConfigureAwait(false);
+        Auditar("balcao.recebido", nameof(RecebimentoNoBalcao), recebimento.Id,
+            $"Recebido no balcão (comprovante {recebimento.NumeroFormatado}): {paciente}, {referente}, {Moeda(recebimento.Total)} em {Formas(recebimento.Partes.Select(x => x.Forma))}"
+            + (p.Desconto > 0 ? $", com desconto de {Moeda(p.Desconto)}" : string.Empty)
+            + (recebimento.ValorDaTabela is { } tabela && tabela != valor ? $", fora da tabela ({Moeda(tabela)})" : recebimento.ValorDaTabela is null ? ", sem preço na tabela" : string.Empty),
+            recebimento.Motivo);
+        return recebimento;
+    }
+
+    public async Task<ComprovanteDoBalcao?> ComprovanteAsync(Guid recebimentoId, CancellationToken ct = default)
+    {
+        var financeiro = Usuario.Pode(PermissoesDoFinanceiro.Ver);
+        if (!financeiro)
+        {
+            ExigirLeitura(PermissoesDaRecepcao.ReceberNoBalcao);
+        }
+
+        var r = await Dados.PrimeiroAsync(Dados.Ler<RecebimentoNoBalcao>().Where(x => x.Id == recebimentoId), ct).ConfigureAwait(false);
+
+        // A recepção reabre só o que ELA recebeu HOJE (decisão do dono): outro dia ou outra pessoa é "não encontrado".
+        if (r is null || (!financeiro && (r.RecebidoPorId != Usuario.Id || r.Data != Hoje)))
+        {
+            return null;
+        }
+
+        return await MontarAsync(r, ct).ConfigureAwait(false);
+    }
+
+    // ───────────── O caixa do balcão ─────────────
+
+    public async Task<TurnoNoBalcao> TurnoAsync(CancellationToken ct = default)
+    {
+        if (!Usuario.Pode(PermissoesDaRecepcao.ReceberNoBalcao))
+        {
+            ExigirLeitura(PermissoesDaRecepcao.AbrirFecharCaixaDoBalcao);
+        }
+
+        var eu = Usuario.Id;
+        var minhas = await Dados.ListarAsync(
+            from c in Dados.Ler<CaixaDoBalcao>().Where(c => c.OperadorId == eu && (c.FechadoEm == null || c.Data == Hoje))
+            join s in Dados.Ler<SessaoDeCaixa>() on c.Id equals s.Id
+            join g in Dados.Ler<ContaFinanceira>() on s.ContaFinanceiraId equals g.Id
+            select new { c.Id, c.AbertoEm, c.FechadoEm, Gaveta = g.Nome }, ct).ConfigureAwait(false);
+        var aberta = minhas.Where(m => m.FechadoEm is null).OrderByDescending(m => m.AbertoEm).FirstOrDefault();
+        var fechada = minhas.Where(m => m.FechadoEm is not null).OrderByDescending(m => m.FechadoEm).FirstOrDefault();
+
+        var gavetas = await Dados.ListarAsync(Dados.Ler<ContaFinanceira>().Where(c => c.Tipo == TipoDeContaFinanceira.CaixaFisico && c.Ativa).OrderBy(c => c.Nome)
+            .Select(c => new { c.Id, c.Nome }), ct).ConfigureAwait(false);
+        var ids = gavetas.Select(g => g.Id).ToList();
+        var abertas = (await Dados.ListarAsync(Dados.Ler<SessaoDeCaixa>().Where(s => s.FechadaEm == null && ids.Contains(s.ContaFinanceiraId))
+            .Select(s => new { s.ContaFinanceiraId, s.OperadorNome }), ct).ConfigureAwait(false)).ToDictionary(s => s.ContaFinanceiraId, s => s.OperadorNome);
+
+        var meus = await Dados.ListarAsync(
+            from r in Dados.Ler<RecebimentoNoBalcao>().Where(r => r.RecebidoPorId == eu && r.Data == Hoje)
+            join c in Dados.Ler<Contraparte>() on r.PacienteId equals c.Id
+            join f in Dados.Ler<Paciente>() on r.PacienteId equals f.Id into fichas
+            from f in fichas.DefaultIfEmpty()
+            select new { R = r, c.Nome, NomeSocial = f == null ? null : f.NomeSocial }, ct).ConfigureAwait(false);
+
+        var estado = aberta is not null ? EstadoDoCaixaDoBalcao.Aberto : fechada is not null ? EstadoDoCaixaDoBalcao.FechadoHoje : EstadoDoCaixaDoBalcao.NaoAberto;
+        var atual = aberta ?? fechada;
+        return new TurnoNoBalcao(estado, atual?.Gaveta, atual?.AbertoEm, aberta is null ? fechada?.FechadoEm : null,
+            gavetas.Select(g => new GavetaDoBalcao(g.Id, g.Nome, abertas.GetValueOrDefault(g.Id))).ToList(),
+            meus.OrderByDescending(m => m.R.RecebidoEm).Select(m => new RecebimentoDoTurno(m.R.Id, m.R.Numero, m.R.NumeroFormatado, m.R.RecebidoEm,
+                Paciente.NomeParaChamar(m.Nome, m.NomeSocial), m.R.Referente, m.R.Total, Formas(m.R.Partes.Select(x => x.Forma)),
+                m.R.Estornado ? SituacaoDoRecebimento.Estornado : m.R.EstornoPedido ? SituacaoDoRecebimento.EstornoPedido : SituacaoDoRecebimento.Recebido)).ToList());
+    }
+
+    public Task<Resultado<Guid>> AbrirCaixaAsync(Guid? gavetaId, decimal contado, CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDaRecepcao.AbrirFecharCaixaDoBalcao, async () =>
+        {
+            var gavetas = await Dados.ListarAsync(Dados.Ler<ContaFinanceira>().Where(c => c.Tipo == TipoDeContaFinanceira.CaixaFisico && c.Ativa), ct).ConfigureAwait(false);
+            var conta = gavetaId is { } id
+                ? gavetas.FirstOrDefault(g => g.Id == id) ?? throw new RegraVioladaException("Gaveta não encontrada: escolha de novo.", "gaveta")
+                : gavetas.Count switch
+                {
+                    0 => throw new RegraVioladaException("Não há gaveta (caixa em espécie) cadastrada: peça ao financeiro para cadastrar o caixa da recepção.", "gaveta"),
+                    1 => gavetas[0],
+                    _ => throw new RegraVioladaException("Escolha a gaveta que você vai usar.", "gaveta"),
+                };
+
+            conta.ConferirMovimento(Hoje);
+            await ConferirPeriodoAsync(Hoje, "data", ct).ConfigureAwait(false);
+            var aberta = await Dados.PrimeiroAsync(Dados.Ler<SessaoDeCaixa>().Where(s => s.FechadaEm == null && (s.ContaFinanceiraId == conta.Id || s.OperadorId == Usuario.Id)), ct).ConfigureAwait(false);
+            if (aberta is not null)
+            {
+                throw new RegraVioladaException(
+                    aberta.OperadorId == Usuario.Id
+                        ? "Você já tem um caixa aberto: feche-o antes de abrir outro."
+                        : $"Esta gaveta está aberta por {aberta.OperadorNome}: ela precisa fechar antes.",
+                    "gaveta");
+            }
+
+            if (contado < 0 || !Dinheiro.TemDuasCasas(contado))
+            {
+                throw new RegraVioladaException("Conte o troco da gaveta e informe o valor (zero ou mais, duas casas).", "contado");
+            }
+
+            // Abertura cega: a recepção não vê o que deveria haver na gaveta. A diferença, se houver, vira diferença de caixa
+            // (o saldo fica verdadeiro) e vai para a conferência do financeiro.
+            var esperado = await SaldoAsync(conta, ct).ConfigureAwait(false);
+            var sessao = SessaoDeCaixa.Abrir(conta.Id, Autor, esperado, contado, contado == esperado ? null : JustificativaCega, Hoje, Agora);
+            Dados.Adicionar(sessao);
+            Dados.Adicionar(CaixaDoBalcao.Abrir(sessao.Id, Autor, Hoje, Agora));
+            if (sessao.DiferencaNaAbertura != 0)
+            {
+                var categoria = await CategoriaDoPapelAsync(PapelDaCategoria.DiferencaDeCaixa, ct).ConfigureAwait(false);
+                Dados.Adicionar(Movimento.DeDiferencaDeCaixa(conta.Id, Hoje, sessao.DiferencaNaAbertura, categoria, sessao.Id, JustificativaCega + " (na abertura)", Autor, Agora));
+            }
+
+            Auditar("balcao.caixa-aberto", nameof(SessaoDeCaixa), sessao.Id,
+                $"Caixa do balcão {conta.Nome} aberto por {Autor.Nome} com {Moeda(contado)} contados às cegas"
+                + (sessao.DiferencaNaAbertura != 0 ? $" (esperado {Moeda(esperado)}, diferença {Moeda(sessao.DiferencaNaAbertura)} a conferir)" : string.Empty));
+            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+            return sessao.Id;
+        }, ct);
+
+    public Task<Resultado> FecharCaixaAsync(ContagemDoCaixa contado, CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDaRecepcao.AbrirFecharCaixaDoBalcao, async () =>
+        {
+            ArgumentNullException.ThrowIfNull(contado);
+            var sessao = await MinhaSessaoDoBalcaoAsync(rastrear: true, ct).ConfigureAwait(false)
+                ?? throw new RegraVioladaException("Você não tem caixa do balcão aberto.", "caixa");
+            var caixa = await ObterAsync(Dados.Consultar<CaixaDoBalcao>().Where(c => c.Id == sessao.Id), "Caixa do balcão não encontrado.", "caixa", ct).ConfigureAwait(false);
+            RegrasDoBalcao.ConferirContagem(contado);
+            var conta = await ObterAsync(Dados.Ler<ContaFinanceira>().Where(c => c.Id == sessao.ContaFinanceiraId), "Gaveta não encontrada.", "caixa", ct).ConfigureAwait(false);
+            await ConferirPeriodoAsync(Hoje, "data", ct).ConfigureAwait(false);
+
+            var esperado = await EsperadoAsync(sessao, conta, ct).ConfigureAwait(false);
+            var diferenca = sessao.Fechar(esperado.Dinheiro, contado.Dinheiro, contado.Dinheiro == esperado.Dinheiro ? null : JustificativaCega, Autor, Agora);
+            if (diferenca != 0)
+            {
+                var categoria = await CategoriaDoPapelAsync(PapelDaCategoria.DiferencaDeCaixa, ct).ConfigureAwait(false);
+                Dados.Adicionar(Movimento.DeDiferencaDeCaixa(conta.Id, Hoje, diferenca, categoria, sessao.Id, JustificativaCega, Autor, Agora));
+            }
+
+            caixa.FecharCego(contado, esperado, Autor, Agora);
+            var dif = caixa.Diferenca!;
+            Auditar("balcao.caixa-fechado", nameof(SessaoDeCaixa), sessao.Id,
+                $"Caixa do balcão {conta.Nome} fechado às cegas por {Autor.Nome}: contado {Moeda(contado.Total)}, esperado {Moeda(esperado.Total)}"
+                + (dif.Zerada ? ", sem diferença" : $", diferença de {Moeda(dif.Total)} a conferir pelo financeiro"));
+            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+        }, ct);
+
+    public Task<Resultado> PedirEstornoAsync(Guid recebimentoId, string? motivo, CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDaRecepcao.ReceberNoBalcao, async () =>
+        {
+            var r = await ObterAsync(Dados.Consultar<RecebimentoNoBalcao>().Where(x => x.Id == recebimentoId), "Recebimento não encontrado: recarregue a lista.", null, ct).ConfigureAwait(false);
+            r.PedirEstorno(motivo, Autor, Agora);
+            Auditar("balcao.estorno-pedido", nameof(RecebimentoNoBalcao), r.Id, $"Estorno do comprovante {r.NumeroFormatado} pedido por {Autor.Nome}", r.MotivoDoPedidoDeEstorno);
+            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+        }, ct);
+
+    // ───────────── O financeiro confere e estorna ─────────────
+
+    public async Task<ConferenciaDoBalcao> ConferenciaAsync(CancellationToken ct = default)
+    {
+        ExigirVer();
+        var caixas = await Dados.ListarAsync(
+            from c in Dados.Ler<CaixaDoBalcao>().Where(c => c.FechadoEm != null && c.ConferidoEm == null)
+            join s in Dados.Ler<SessaoDeCaixa>() on c.Id equals s.Id
+            join g in Dados.Ler<ContaFinanceira>() on s.ContaFinanceiraId equals g.Id
+            select new { C = c, s.ContadoNaAbertura, s.SaldoEsperadoNaAbertura, Gaveta = g.Nome }, ct).ConfigureAwait(false);
+        var sessoes = caixas.Select(c => c.C.Id).ToList();
+        var porSessao = (await Dados.ListarAsync(Dados.Ler<RecebimentoNoBalcao>().Where(r => sessoes.Contains(r.SessaoDeCaixaId)).Select(r => r.SessaoDeCaixaId), ct).ConfigureAwait(false))
+            .GroupBy(x => x).ToDictionary(g => g.Key, g => g.Count());
+        var fechamentos = caixas.OrderByDescending(c => c.C.FechadoEm).Select(c => new FechamentoParaConferir(c.C.Id, c.C.OperadorNome, c.Gaveta, c.C.Data, c.C.AbertoEm,
+            c.C.FechadoEm!.Value, c.ContadoNaAbertura, c.ContadoNaAbertura - c.SaldoEsperadoNaAbertura,
+            Enum.GetValues<FormaNoBalcao>().Select(f => new LinhaDoFechamentoCego(f, c.C.Esperado!.De(f), c.C.Contado!.De(f))).ToList(),
+            porSessao.GetValueOrDefault(c.C.Id))).ToList();
+
+        var pedidos = await Dados.ListarAsync(
+            from r in Dados.Ler<RecebimentoNoBalcao>().Where(r => r.EstornoPedidoEm != null && r.EstornadoEm == null)
+            join c in Dados.Ler<Contraparte>() on r.PacienteId equals c.Id
+            select new { R = r, c.Nome }, ct).ConfigureAwait(false);
+        return new ConferenciaDoBalcao(fechamentos, pedidos.OrderBy(p => p.R.EstornoPedidoEm).Select(p => new PedidoDeEstornoNoBalcao(p.R.Id, p.R.NumeroFormatado, p.Nome,
+            p.R.Referente, p.R.Total, Formas(p.R.Partes.Select(x => x.Forma)), p.R.RecebidoEm, p.R.RecebidoPorNome, p.R.EstornoPedidoEm!.Value, p.R.MotivoDoPedidoDeEstorno ?? string.Empty,
+            p.R.Partes.Any(x => x.Forma == FormaNoBalcao.Dinheiro))).ToList());
+    }
+
+    public Task<Resultado> ConferirFechamentoAsync(Guid sessaoId, string? observacao, CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDoFinanceiro.OperarCaixa, async () =>
+        {
+            var caixa = await ObterAsync(Dados.Consultar<CaixaDoBalcao>().Where(c => c.Id == sessaoId), "Fechamento não encontrado: recarregue a lista.", null, ct).ConfigureAwait(false);
+            caixa.Conferir(observacao, Autor, Agora);
+            Auditar("balcao.fechamento-conferido", nameof(SessaoDeCaixa), caixa.Id,
+                $"Fechamento cego do caixa de {caixa.OperadorNome} ({caixa.Data:dd/MM/yyyy}) conferido" + (caixa.Diferenca!.Zerada ? ", sem diferença" : $", diferença de {Moeda(caixa.Diferenca.Total)}"),
+                caixa.ObservacaoDaConferencia);
+            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+        }, ct);
+
+    public Task<Resultado> EstornarAsync(Guid recebimentoId, string? motivo, CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDoFinanceiro.Estornar, async () =>
+        {
+            var r = await ObterAsync(Dados.Consultar<RecebimentoNoBalcao>().Where(x => x.Id == recebimentoId), "Recebimento não encontrado: recarregue a lista.", null, ct).ConfigureAwait(false);
+            r.RegistrarEstorno(motivo, Autor, Agora);
+            var titulo = await ObterAsync(Dados.Consultar<Titulo>().Where(t => t.Id == r.TituloId), "Conta do recebimento não encontrada.", null, ct).ConfigureAwait(false);
+            var ids = r.Partes.Select(x => x.MovimentoId).ToList();
+            var movimentos = await Dados.ListarAsync(Dados.Consultar<Movimento>().Where(m => ids.Contains(m.Id)), ct).ConfigureAwait(false);
+            foreach (var m in movimentos.Where(m => m.Vivo))
+            {
+                var conta = await ObterAsync(Dados.Ler<ContaFinanceira>().Where(c => c.Id == m.ContaFinanceiraId), "Conta do movimento não encontrada.", null, ct).ConfigureAwait(false);
+                Guid? sessaoDoEstorno;
+                var doTurno = conta.Tipo == TipoDeContaFinanceira.CaixaFisico
+                    ? await Dados.PrimeiroAsync(Dados.Ler<SessaoDeCaixa>().Where(s => s.Id == r.SessaoDeCaixaId && s.FechadaEm == null && s.ContaFinanceiraId == conta.Id), ct).ConfigureAwait(false)
+                    : null;
+                if (doTurno is not null)
+                {
+                    // O caixa do turno ainda está aberto: o dinheiro volta ao paciente pela mesma gaveta (o financeiro autoriza; a
+                    // recepção entrega). É a única entrada numa gaveta que não é do próprio operador, e só para estorno.
+                    conta.ConferirMovimento(Hoje);
+                    await ConferirPeriodoAsync(Hoje, "data", ct).ConfigureAwait(false);
+                    sessaoDoEstorno = doTurno.Id;
+                }
+                else
+                {
+                    (_, sessaoDoEstorno) = await PrepararMovimentoAsync(conta.Id, Hoje, ct, "recebimento").ConfigureAwait(false);
+                }
+
+                Dados.Adicionar(titulo.EstornarBaixa(m, r.MotivoDoEstorno!, Hoje, sessaoDoEstorno, Autor, Agora));
+            }
+
+            Auditar("balcao.estornado", nameof(RecebimentoNoBalcao), r.Id,
+                $"Comprovante {r.NumeroFormatado} estornado ({Moeda(r.Total)} em {Formas(r.Partes.Select(x => x.Forma))}); a conta a receber do atendimento volta a ficar em aberto",
+                r.MotivoDoEstorno);
+            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+        }, ct);
+
+    // ───────────── Apoio ─────────────
+
+    /// <summary>Por que este atendimento não se recebe no balcão agora; nulo quando pode.</summary>
+    private string? ImpedimentoDoAtendimento(Agendamento a) =>
+        a.ConvenioId is not null ? "Atendimento de convênio: não se cobra no balcão (vai para o faturamento)."
+        : a.Situacao is not (SituacaoDoAgendamento.Chegou or SituacaoDoAgendamento.EmAtendimento or SituacaoDoAgendamento.Atendido) ? "Registre a chegada antes de receber."
+        : a.Data != Hoje ? "O balcão recebe só os atendimentos de hoje. Outro dia, fale com o financeiro."
+        : null;
+
+    /// <summary>O caixa do balcão aberto da pessoa logada (a sessão de caixa que tem o <see cref="CaixaDoBalcao"/>); nulo se não há.</summary>
+    private async Task<SessaoDeCaixa?> MinhaSessaoDoBalcaoAsync(bool rastrear, CancellationToken ct)
+    {
+        var eu = Usuario.Id;
+        var id = await Dados.PrimeiroAsync(
+            from s in Dados.Ler<SessaoDeCaixa>().Where(s => s.OperadorId == eu && s.FechadaEm == null)
+            join c in Dados.Ler<CaixaDoBalcao>() on s.Id equals c.Id
+            select (Guid?)s.Id, ct).ConfigureAwait(false);
+        return id is null ? null : await Dados.PrimeiroAsync((rastrear ? Dados.Consultar<SessaoDeCaixa>() : Dados.Ler<SessaoDeCaixa>()).Where(s => s.Id == id), ct).ConfigureAwait(false);
+    }
+
+    private Task<Titulo?> TituloDoAtendimentoAsync(Guid agendamentoId, bool rastrear, CancellationToken ct)
+    {
+        var chave = ChaveDoAtendimento(agendamentoId);
+        return Dados.PrimeiroAsync((rastrear ? Dados.Consultar<Titulo>() : Dados.Ler<Titulo>()).Where(t => t.ChaveDeOrigem == chave && t.CanceladoEm == null), ct);
+    }
+
+    private async Task<PrecoDoParticular?> PrecoAsync(Agendamento a, CancellationToken ct)
+    {
+        var precos = await Dados.ListarAsync(Dados.Ler<PrecoDoParticular>().Where(p => p.Tipo == a.Tipo), ct).ConfigureAwait(false);
+        return TabelaDoParticular.PrecoPara(precos, a.Tipo, a.CodigoDoProcedimento, a.ProfissionalId, a.Data);
+    }
+
+    private static string Referente(Agendamento a, PrecoDoParticular? preco, string profissional) =>
+        $"{preco?.Descricao ?? Agendamento.Rotulo(a.Tipo)} com {profissional} em {a.Data:dd/MM/yyyy}";
+
+    private async Task<string> NomeDoProfissionalAsync(Guid id, CancellationToken ct) =>
+        await Dados.PrimeiroAsync(Dados.Ler<ProfissionalDaClinica>().Where(p => p.Id == id).Select(p => p.Nome), ct).ConfigureAwait(false) ?? "o profissional";
+
+    /// <summary>O nome para chamar, o nome civil (o do comprovante) e o CPF, se houver.</summary>
+    private async Task<(string ParaChamar, string Civil, string? Documento)> PacienteAsync(Guid id, CancellationToken ct)
+    {
+        var c = await ObterAsync(Dados.Ler<Contraparte>().Where(x => x.Id == id), "Paciente não encontrado.", null, ct).ConfigureAwait(false);
+        var social = await Dados.PrimeiroAsync(Dados.Ler<Paciente>().Where(x => x.Id == id).Select(x => x.NomeSocial), ct).ConfigureAwait(false);
+        return (Paciente.NomeParaChamar(c.Nome, social), c.Nome, c.TipoDeDocumento == TipoDeDocumento.Cpf ? c.Documento : null);
+    }
+
+    /// <summary>As formas de pagamento cadastradas no financeiro (ativas), pelo tipo: o balcão usa a primeira de cada tipo.</summary>
+    private async Task<Dictionary<TipoDeFormaDePagamento, Guid>> FormasCadastradasAsync(CancellationToken ct) =>
+        (await Dados.ListarAsync(Dados.Ler<FormaDePagamento>().Where(f => f.Ativa).OrderBy(f => f.Nome).Select(f => new { f.Tipo, f.Id }), ct).ConfigureAwait(false))
+            .GroupBy(f => f.Tipo).ToDictionary(g => g.Key, g => g.First().Id);
+
+    private static FormaDisponivel Disponibilidade(FormaNoBalcao forma, ConfiguracaoDoBalcao? config, Dictionary<TipoDeFormaDePagamento, Guid> cadastradas)
+    {
+        if (!cadastradas.ContainsKey(TipoDaForma(forma)))
+        {
+            return new(forma, false, $"A forma \"{RegrasDoBalcao.Nome(forma)}\" não está cadastrada (ou está desativada) no financeiro.");
+        }
+
+        return forma switch
+        {
+            FormaNoBalcao.Pix when config?.ContaDoPixId is null => new(forma, false, "O financeiro ainda não definiu a conta do PIX do balcão."),
+            FormaNoBalcao.CartaoDeDebito or FormaNoBalcao.CartaoDeCredito when config?.ContaDosCartoesId is null => new(forma, false, "O financeiro ainda não definiu a conta dos cartões do balcão."),
+            _ => new(forma, true, null),
+        };
+    }
+
+    private static TipoDeFormaDePagamento TipoDaForma(FormaNoBalcao forma) => forma switch
+    {
+        FormaNoBalcao.Dinheiro => TipoDeFormaDePagamento.Dinheiro,
+        FormaNoBalcao.Pix => TipoDeFormaDePagamento.Pix,
+        FormaNoBalcao.CartaoDeDebito => TipoDeFormaDePagamento.CartaoDeDebito,
+        _ => TipoDeFormaDePagamento.CartaoDeCredito,
+    };
+
+    private static string? ObservacaoDaBaixa(ParteConferida p) => p.Forma switch
+    {
+        FormaNoBalcao.Dinheiro when p.Troco is > 0 => $"Balcão · entregue {Moeda(p.Entregue!.Value)}, troco {Moeda(p.Troco.Value)}",
+        FormaNoBalcao.CartaoDeCredito => $"Balcão · crédito em {p.Parcelas}x" + (p.Autorizacao is { } a ? $" · autorização {a}" : string.Empty),
+        FormaNoBalcao.CartaoDeDebito => "Balcão · débito" + (p.Autorizacao is { } a ? $" · autorização {a}" : string.Empty),
+        _ => "Balcão",
+    };
+
+    public static string Formas(IEnumerable<FormaNoBalcao> formas) => string.Join(" + ", formas.Select(f => f switch
+    {
+        FormaNoBalcao.Dinheiro => "Dinheiro",
+        FormaNoBalcao.Pix => "PIX",
+        FormaNoBalcao.CartaoDeDebito => "Débito",
+        _ => "Crédito",
+    }));
+
+    private Task<RecebimentoNoBalcao?> RecebimentoPelaChaveAsync(Guid chave, CancellationToken ct) =>
+        Dados.PrimeiroAsync(Dados.Ler<RecebimentoNoBalcao>().Where(r => r.ChaveDeIdempotencia == chave), ct);
+
+    private async Task<decimal> SaldoAsync(ContaFinanceira conta, CancellationToken ct) =>
+        conta.SaldoInicial + await Dados.SomarAsync(Dados.Ler<Movimento>().Where(m => m.ContaFinanceiraId == conta.Id).Select(m => m.Valor), ct).ConfigureAwait(false);
+
+    /// <summary>
+    /// O esperado do turno, forma a forma: em dinheiro, o saldo da gaveta (troco + entradas − saídas, como no caixa do dia); no
+    /// PIX e nos cartões, a soma das formas dos recebimentos do turno que não foram estornados.
+    /// </summary>
+    private async Task<ContagemDoCaixa> EsperadoAsync(SessaoDeCaixa sessao, ContaFinanceira conta, CancellationToken ct)
+    {
+        var dinheiro = await SaldoAsync(conta, ct).ConfigureAwait(false);
+        var recebimentos = await Dados.ListarAsync(Dados.Ler<RecebimentoNoBalcao>().Where(r => r.SessaoDeCaixaId == sessao.Id && r.EstornadoEm == null), ct).ConfigureAwait(false);
+        decimal Soma(FormaNoBalcao f) => recebimentos.SelectMany(r => r.Partes).Where(x => x.Forma == f).Sum(x => x.Valor);
+        return new ContagemDoCaixa(dinheiro, Soma(FormaNoBalcao.Pix), Soma(FormaNoBalcao.CartaoDeDebito), Soma(FormaNoBalcao.CartaoDeCredito));
+    }
+
+    private async Task<ComprovanteDoBalcao> MontarAsync(RecebimentoNoBalcao r, CancellationToken ct)
+    {
+        var (_, civil, documento) = await PacienteAsync(r.PacienteId, ct).ConfigureAwait(false);
+        var config = await ConfiguracaoAsync(ct).ConfigureAwait(false);
+        return new ComprovanteDoBalcao(r.Id, r.Numero, r.NumeroFormatado, r.Codigo, civil, CpfMascarado(documento), r.Data, r.RecebidoEm, r.Referente, r.Valor, r.Desconto,
+            r.Desconto > 0 ? r.Motivo : null, r.Total, Extenso.Reais(r.Total),
+            r.Partes.Select(x => new ParteNoComprovante(x.Forma, x.Valor, x.Entregue, x.Troco, x.Parcelas, x.Autorizacao)).ToList(),
+            r.RecebidoPorNome, config.NomeDaClinica ?? config.RazaoSocial ?? "Clínica", config.EnderecoNoRecibo, config.TelefoneDaClinica,
+            config.DocumentoDoRecebedor is { } doc ? DocumentoFiscal.Ler(doc).Formatado : null, r.Estornado);
+    }
+
+    /// <summary>O CPF no comprovante, só com os seis do meio (***.123.456-**): o comprovante circula, o CPF inteiro não precisa.</summary>
+    public static string? CpfMascarado(string? cpf)
+    {
+        var d = new string((cpf ?? string.Empty).Where(char.IsAsciiDigit).ToArray());
+        return d.Length == 11 ? $"***.{d[3..6]}.{d[6..9]}-**" : null;
+    }
+
+    private static string Sem(string texto, int maximo)
+    {
+        var limpo = TextoDeExtrato.Normalizar(texto);
+        return limpo.Length > maximo ? limpo[..maximo] : limpo;
+    }
+}
