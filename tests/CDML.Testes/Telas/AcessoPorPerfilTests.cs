@@ -39,7 +39,7 @@ public class AcessoPorPerfilTests : ContextoDasTelas
     private static readonly string[] Faturamento = ["Painel do faturamento", "Guias", "Autorizações", "Auditoria e lotes", "Demonstrativos", "Glosas e recursos"];
     private static readonly string[] Financeiro = ["Contas a receber", "Contas a pagar", "Contas recorrentes", "Conciliação", "Previsão de caixa", "Fluxo e resultado", "Repasses", "Fechamento do mês"];
 
-    private const string Recepcao = " | Recepção: Recepção do dia, Agenda, Pacientes";
+    private const string Recepcao = " | Recepção: Recepção do dia, Agenda, Pacientes, WhatsApp";
     private const string Consultorio = " | Consultório: Minha agenda";
 
     /// <summary>O menu de cada perfil, módulo a módulo. O profissional vê a própria agenda no módulo Consultório, nunca dentro da Recepção.</summary>
@@ -109,7 +109,7 @@ public class AcessoPorPerfilTests : ContextoDasTelas
         // Ctrl K: só o Início; nenhuma ação de dinheiro.
         var m = RenderComponent<MainLayout>(p => p.Add(x => x.Body, (RenderFragment)(b => b.AddMarkupContent(0, "<h1>Conteúdo</h1>"))));
         NaFila(m, () => m.Find(".comando-gatilho").Click());
-        m.FindAll(".comando__item").Select(i => i.TextContent).Should().Equal("Início", "Recepção do dia", "Agenda", "Pacientes");
+        m.FindAll(".comando__item").Select(i => i.TextContent).Should().Equal("Início", "Recepção do dia", "Agenda", "Pacientes", "WhatsApp");
         m.Find(".comando").TextContent.Should().NotContain("R$");
     }
 

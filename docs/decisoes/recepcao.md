@@ -58,7 +58,8 @@ decisão da régua. Nenhum dado novo é enviado a terceiro nesta entrega.
   convênio sem carteirinha válida na data **avisa e não bloqueia** (a recepção decide).
 - **Cancelar não apaga**: guarda quem, quando e o motivo; o horário volta a ficar livre. **Remarcar** muda dia e hora no mesmo
   registro (a trilha guarda o de antes) e a confirmação anterior deixa de valer.
-- **Confirmar presença** é um estado ("confirmado"), não um envio: o sistema não manda mensagem (ver perguntas ao dono).
+- **Confirmar presença** é um estado ("confirmado"). A confirmação pelo WhatsApp oficial (segunda volta) marca o mesmo estado,
+  em nome do paciente; regras e custo em [`whatsapp-oficial.md`](whatsapp-oficial.md).
 
 ## 4. Do atendimento ao faturamento: no mesmo salvamento ou com compensação?
 
@@ -142,8 +143,11 @@ Tabelas novas, todas no esquema `cdml`, só acrescentando: `Pacientes` (PK = FK 
 1. **Quem recebe o pagamento do particular no balcão?** A recepção não vê dinheiro. Opções: o caixa (perfil Financeiro) no
    balcão; um perfil "Caixa da recepção" que só registra o recebimento (sem ver saldos nem relatórios); ou o paciente paga
    depois, por PIX enviado pela régua. Até a decisão, o recebimento continua no Caixa do dia, com quem tem a permissão.
-2. **Confirmação por WhatsApp/SMS:** tem custo por mensagem (provedor pago) e pede o consentimento que já existe no
-   cadastro. Hoje "confirmar" é um estado marcado pela recepção depois de ligar ou mandar mensagem por fora.
+2. **Confirmação por WhatsApp/SMS:** ~~tem custo por mensagem (provedor pago) e pede o consentimento que já existe no
+   cadastro.~~ **Decidido pelo dono em 15/11/2026: WhatsApp pela API oficial da Meta.** Feito na segunda volta: confirmação
+   automática no dia útil anterior, respostas pelo webhook e oferta de vaga — ver
+   [`whatsapp-oficial.md`](whatsapp-oficial.md). "Confirmar" continua sendo um estado; agora pode ser marcado pela recepção
+   ou pelo próprio paciente ("Paciente, por WhatsApp", na trilha).
 3. **Agendamento on-line pelo próprio paciente:** pede uma página pública, identidade do paciente e decisão de LGPD sobre
    os dados que ele mesmo informa.
 4. **Lista de espera e sala/guichê** aparecem na proposta comercial e ficam para a próxima etapa da recepção.

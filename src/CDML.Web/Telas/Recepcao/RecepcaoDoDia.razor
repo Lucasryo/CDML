@@ -79,6 +79,7 @@
                     @if (a.Observacao is { } obs) {<dt>Observação</dt><dd>@obs</dd>}
                     @if (a.MotivoDoCancelamento is { } motivo) {<dt>Motivo</dt><dd>@motivo (@a.CanceladoPor)</dd>}
                 </dl>
+                <SeloDoWhatsAppNoAgendamento AgendamentoId="a.AgendamentoId" />
                 @if (RotulosDaRecepcao.Guia(a) is { } guia)
                 {
                     <Aviso Tipo="@(a.Guia == GuiaDoAtendimento.Enviada ? "sucesso" : "atencao")" data-guia>@guia@(a.MotivoDaGuiaPendente is { } m ? $": {m}" : ".")</Aviso>

@@ -6,7 +6,7 @@
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject Notificacoes Notificacoes
 @inject ILogger<Integracoes> Log
-@* O que o financeiro usa do mundo de fora e da própria clínica: e-mail de envio, chave PIX, feriados e dados da clínica. *@
+@* O que o sistema usa do mundo de fora e da própria clínica: e-mail de envio, WhatsApp oficial, chave PIX, feriados e dados da clínica. *@
 
 <PageTitle>Integrações · CDML</PageTitle>
 <CabecalhoDaPagina Titulo="Integrações" Serve="Serviços externos e dados da clínica usados pelo financeiro. Cada um mostra se está ligado e o que falta." />
@@ -84,6 +84,10 @@
                 </div>
             </section>
         }
+        else if (_aba == "whatsapp")
+        {
+            <AbaDoWhatsApp />
+        }
         else if (_aba == "pix")
         {
             <section class="cartao larg-form" aria-labelledby="pix">
@@ -153,7 +157,7 @@
 @code {
     [SupplyParameterFromQuery(Name = "aba")] public string? AbaNaUrl { get; set; }
 
-    private static readonly IReadOnlyList<Aba> Visoes = [new("email", "E-mail"), new("pix", "PIX"), new("feriados", "Feriados"), new("clinica", "Dados da clínica")];
+    private static readonly IReadOnlyList<Aba> Visoes = [new("email", "E-mail"), new("whatsapp", "WhatsApp"), new("pix", "PIX"), new("feriados", "Feriados"), new("clinica", "Dados da clínica")];
     private static readonly (ModoDoEmail Modo, string Texto)[] ModosDoEmail =
         [(ModoDoEmail.Desligado, "Desligado: nada é enviado"), (ModoDoEmail.Arquivo, "Arquivo de teste: as mensagens são gravadas em arquivo para conferência, sem envio"), (ModoDoEmail.Resend, "Resend: envio real")];
     private static readonly IReadOnlyList<Opcao> TiposLocais = [new(nameof(TipoDeFeriado.Municipal), "Municipal"), new(nameof(TipoDeFeriado.Estadual), "Estadual")];
@@ -186,7 +190,7 @@
 
     protected override Task OnInitializedAsync()
     {
-        if (AbaNaUrl is "pix" or "feriados" or "clinica") _aba = AbaNaUrl;
+        if (AbaNaUrl is "pix" or "feriados" or "clinica" or "whatsapp") _aba = AbaNaUrl;
         return CarregarAsync();
     }
 

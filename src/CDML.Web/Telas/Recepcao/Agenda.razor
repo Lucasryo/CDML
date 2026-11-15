@@ -415,6 +415,7 @@
                     <span class="pilha g-4"><strong>@a.Paciente</strong><span class="t-12 suave">@RotulosDaRecepcao.DiaDaSemana(a.Data), @RotulosDaRecepcao.Hora(a.Inicio)–@RotulosDaRecepcao.Hora(a.Fim) com @a.Profissional</span></span>
                     <span class="linha g-8"><Selo Texto="@RotulosDaRecepcao.De(a.Situacao)" Tipo="@RotulosDaRecepcao.Tom(a.Situacao)" /><span class="t-12 suave">@RotulosDaRecepcao.Tipo(a.Tipo) · @RotulosDaRecepcao.Pagador(a)</span></span>
                     @if (a.Telefone is { } tel) {<span class="t-12">Telefone @tel</span>}
+                    <SeloDoWhatsAppNoAgendamento AgendamentoId="a.AgendamentoId" />
                     @if (a.AvisoDeCarteirinha is { } aviso && a.Aberto) {<Aviso Tipo="atencao">@aviso</Aviso>}
                     @if (RotulosDaRecepcao.Guia(a) is { } guia) {<span class="t-12 suave" data-guia>@guia</span>}
                     @if (a.MotivoDoCancelamento is { } m) {<span class="t-12 suave">Cancelado por @a.CanceladoPor: @m</span>}
@@ -524,6 +525,7 @@
                             <dt>Telefone</dt><dd>@(a.Telefone ?? "Não cadastrado")</dd>
                             <dt>Convênio</dt><dd>@(a.Convenio ?? "Particular")</dd>
                         </dl>
+                        <SeloDoWhatsAppNoAgendamento AgendamentoId="a.AgendamentoId" />
                         @if (a.AvisoDeCarteirinha is { } aviso) {<Aviso Tipo="atencao">@aviso</Aviso>}
                         <div class="detalhe__pe">
                             @if (a.Situacao == SituacaoDoAgendamento.Agendado && Usuario.Pode(P.Agendar))

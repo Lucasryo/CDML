@@ -14,6 +14,11 @@ public static class RegistroDaRecepcao
         servicos.AddScoped<IServicoDaAgenda, ServicoDaAgenda>();
         servicos.AddScoped<IServicoDoAtendimento, ServicoDoAtendimento>();
         servicos.AddScoped<IConsultasDaRecepcao, ConsultasDaRecepcao>();
+
+        // WhatsApp oficial (Cloud API): a porta IEnvioDeWhatsApp vem das Integrações (AddIntegracoes).
+        servicos.AddScoped<WhatsApp.IServicoDoWhatsApp, WhatsApp.ServicoDoWhatsApp>();
+        servicos.AddScoped<WhatsApp.ExecutorDaConfirmacaoPorWhatsApp>();
+        servicos.AddScoped<WhatsApp.ProcessadorDoWebhookDoWhatsApp>();
         return servicos;
     }
 }

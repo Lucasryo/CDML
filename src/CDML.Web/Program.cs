@@ -5,10 +5,12 @@ using CDML.Aplicacao.Financeiro;
 using CDML.Aplicacao.Recepcao;
 using CDML.Infraestrutura;
 using CDML.Infraestrutura.Cobranca;
+using CDML.Infraestrutura.Recepcao;
 using CDML.Integracoes;
 using CDML.Web;
 using CDML.Web.Components;
 using CDML.Web.Entrada;
+using CDML.Web.Ligacoes;
 using CDML.Web.Previa;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -24,6 +26,7 @@ builder.Services.AddRecepcao();
 builder.Services.AddAnalise();
 builder.Services.AddCobranca();
 builder.Services.AddCobrancaNaInfraestrutura(builder.Configuration);
+builder.Services.AddWhatsAppNaInfraestrutura(builder.Configuration);
 builder.Services.AddTelas();
 
 // A prévia (dados fictícios, sem banco de verdade por trás das telas) só com Telas__Previa=true. Nunca em produção.
@@ -60,6 +63,7 @@ app.UseAntiforgery();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 app.MapAcesso();
+app.MapWebhookDoWhatsApp();   // fora do login: só a Meta, com o token (GET) ou a assinatura do corpo (POST)
 app.MapPreviaDasTelas();   // só com Telas__Previa=true: o "ver como" outro perfil; fora da prévia não mapeia nada
 
 app.Run();
