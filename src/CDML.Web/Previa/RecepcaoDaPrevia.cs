@@ -133,7 +133,19 @@ public sealed class RecepcaoDaPrevia
             _dados ??= Semear(relogio.Hoje, _calendario);
         }
 
-        return (_dados, sp.GetRequiredService<IUsuarioAtual>(), relogio);
+        return (_dados, new QuemEntrouNaPrevia(sp.GetRequiredService<IUsuarioAtual>()), relogio);
+    }
+
+    /// <summary>
+    /// Na prévia, quem entra (qualquer login) é a pessoa fictícia da prévia: os dados semeados ligam a Dra. Lívia ao id
+    /// fixo da prévia, e a "Minha agenda" acha a agenda dela por esse id. As permissões continuam as de quem entrou
+    /// (inclusive o "ver como" da prévia).
+    /// </summary>
+    private sealed class QuemEntrouNaPrevia(IUsuarioAtual usuario) : IUsuarioAtual
+    {
+        public Guid? Id => UsuarioDaPrevia.IdFixo;
+        public string Nome => usuario.Nome;
+        public bool Pode(string permissao) => usuario.Pode(permissao);
     }
 
     private static DadosEmMemoria Semear(DateOnly hoje, ICalendarioDeDiasUteis calendario)
@@ -164,7 +176,7 @@ public sealed class RecepcaoDaPrevia
         var teresa = d.Por(ProfissionalDaClinica.Criar("Dra. Teresa Aguiar", "CRM", "100203", "SP", "225125", "Clínica médica", null, agora));
         d.Por(ProfissionalDaClinica.Criar("Psic. Rafael Queiroz", "CRP", "100204", "SP", "251510", "Psicologia", null, agora));
 
-        var gestora = new UsuarioDaPrevia().Id!.Value;
+        var gestora = UsuarioDaPrevia.IdFixo;
         d.Por(UsuarioDeMentira("Dra. Lívia Moraes", gestora, agora));
         d.Por(UsuarioDeMentira("Joana Matos", Guid.NewGuid(), agora));
         d.Por(UsuarioDeMentira("Dr. Caio Bittencourt", Guid.NewGuid(), agora));

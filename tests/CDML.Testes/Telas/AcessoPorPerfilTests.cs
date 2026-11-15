@@ -39,20 +39,23 @@ public class AcessoPorPerfilTests : ContextoDasTelas
     private static readonly string[] Faturamento = ["Painel do faturamento", "Guias", "Autorizações", "Auditoria e lotes", "Demonstrativos", "Glosas e recursos"];
     private static readonly string[] Financeiro = ["Contas a receber", "Contas a pagar", "Contas recorrentes", "Conciliação", "Previsão de caixa", "Fluxo e resultado", "Repasses", "Fechamento do mês"];
 
-    /// <summary>O menu de cada perfil, módulo a módulo, nesta montagem (a recepção ganha o módulo dela quando a frente dela chegar).</summary>
+    private const string Recepcao = " | Recepção: Recepção do dia, Agenda, Pacientes";
+    private const string Consultorio = " | Consultório: Minha agenda";
+
+    /// <summary>O menu de cada perfil, módulo a módulo. O profissional vê a própria agenda no módulo Consultório, nunca dentro da Recepção.</summary>
     public static TheoryData<string, string> Perfis() => new()
     {
-        { "Master", "Início: Início | Faturamento: " + string.Join(", ", Faturamento) + " | Financeiro: " + string.Join(", ", Financeiro)
+        { "Master", "Início: Início" + Recepcao + Consultorio + " | Faturamento: " + string.Join(", ", Faturamento) + " | Financeiro: " + string.Join(", ", Financeiro)
             + " | Particular: Caixa do dia, Régua de cobrança | Análise: Indicadores"
             + " | Cadastros: Primeira configuração, Convênios e preços, Profissionais da clínica, Cadastros, Usuários e acessos, Integrações" },
-        { "Gerente", "Início: Início | Faturamento: " + string.Join(", ", Faturamento) + " | Financeiro: " + string.Join(", ", Financeiro)
+        { "Gerente", "Início: Início" + Recepcao + Consultorio + " | Faturamento: " + string.Join(", ", Faturamento) + " | Financeiro: " + string.Join(", ", Financeiro)
             + " | Particular: Caixa do dia, Régua de cobrança | Análise: Indicadores | Cadastros: Convênios e preços, Profissionais da clínica, Cadastros" },
         { "Financeiro", "Início: Início | Faturamento: " + string.Join(", ", Faturamento) + " | Financeiro: " + string.Join(", ", Financeiro)
             + " | Particular: Caixa do dia, Régua de cobrança | Análise: Indicadores | Cadastros: Convênios e preços, Profissionais da clínica, Cadastros" },
         { "Faturamento", "Início: Início | Faturamento: " + string.Join(", ", Faturamento) + " | Financeiro: " + string.Join(", ", Financeiro.Where(f => f != "Conciliação"))
             + " | Particular: Caixa do dia | Análise: Indicadores | Cadastros: Convênios e preços, Profissionais da clínica, Cadastros" },
-        { "Recepção", "Início: Início" },
-        { "Profissional", "Início: Início" },
+        { "Recepção", "Início: Início" + Recepcao },
+        { "Profissional", "Início: Início" + Consultorio },
     };
 
     private PessoaDoPerfil Entrar(string perfil)
@@ -98,14 +101,15 @@ public class AcessoPorPerfilTests : ContextoDasTelas
         InicioDaPessoa.Destino(p => pessoa.Pode(p) || p == InicioDaPessoa.PermissaoDaRecepcao, _ => true)
             .Should().Be(InicioDaPessoa.Recepcao, "com a tela e a permissão da recepção (que a frente dela declara), é para lá que ela vai");
 
-        // Sino: as fontes da prévia têm avisos de dinheiro e de guia; nenhum chega a ela.
+        // Sino: as fontes da prévia têm avisos de dinheiro e de guia; nenhum chega a ela. Só os da recepção, sem valor.
         var avisos = (await Services.GetRequiredService<IAvisosDaCentral>().LerAsync());
-        avisos.Itens.Should().BeEmpty();
+        avisos.Itens.Should().OnlyContain(a => a.Href.StartsWith("recepcao", StringComparison.Ordinal), "só pendências da recepção (confirmar, carteirinha)");
+        avisos.Itens.Should().OnlyContain(a => !(a.Titulo + a.Apoio).Contains("R$", StringComparison.Ordinal));
 
         // Ctrl K: só o Início; nenhuma ação de dinheiro.
         var m = RenderComponent<MainLayout>(p => p.Add(x => x.Body, (RenderFragment)(b => b.AddMarkupContent(0, "<h1>Conteúdo</h1>"))));
         NaFila(m, () => m.Find(".comando-gatilho").Click());
-        m.FindAll(".comando__item").Select(i => i.TextContent).Should().Equal("Início");
+        m.FindAll(".comando__item").Select(i => i.TextContent).Should().Equal("Início", "Recepção do dia", "Agenda", "Pacientes");
         m.Find(".comando").TextContent.Should().NotContain("R$");
     }
 
@@ -121,8 +125,8 @@ public class AcessoPorPerfilTests : ContextoDasTelas
     {
         var pessoa = Entrar("Profissional");
 
-        MenuDoSistema.VisiveisPara(pessoa).Select(g => g.Titulo).Should().Equal("Início");
-        InicioDaPessoa.Destino(pessoa.Pode, _ => true).Should().Be(InicioDaPessoa.MinhaConta, "ainda sem a permissão da própria agenda nesta montagem");
+        MenuDoSistema.VisiveisPara(pessoa).Select(g => g.Titulo).Should().Equal("Início", "Consultório");
+        InicioDaPessoa.Destino(pessoa.Pode, _ => true).Should().Be(InicioDaPessoa.MinhaAgenda, "o perfil Profissional recebe a permissão da própria agenda");
         InicioDaPessoa.Destino(p => p == InicioDaPessoa.PermissaoDaPropriaAgenda, _ => true).Should().Be(InicioDaPessoa.MinhaAgenda);
         (await Services.GetRequiredService<IAvisosDaCentral>().LerAsync()).Itens.Should().BeEmpty();
     }
@@ -185,7 +189,7 @@ public class AcessoPorPerfilTests : ContextoDasTelas
 
         verComo.Escolher(UsuarioDaPrevia.IdFixo, "recepcao").Should().BeTrue();
         usuario.Pode(CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro.Ver).Should().BeFalse();
-        MenuDoSistema.VisiveisPara(usuario).Select(g => g.Titulo).Should().Equal("Início");
+        MenuDoSistema.VisiveisPara(usuario).Select(g => g.Titulo).Should().Equal("Início", "Recepção");
         Services.GetRequiredService<ILimiteDePermissoes>().Permite(UsuarioDaPrevia.IdFixo, CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro.Ver)
             .Should().BeFalse("a barreira por endereço consulta o mesmo teto");
 
