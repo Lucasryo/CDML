@@ -77,6 +77,28 @@ public static class PermissoesDaRecepcao
     [Permissao("Caixa do balcão", "cobrar fora da tabela", PerfisDePartida = PerfilDePartida.Gerente,
         Descricao = "Cobrar no balcão um valor diferente da tabela do particular, ou um atendimento que a tabela não tem, com o motivo.")]
     public const string CobrarForaDaTabela = "Recepcao.CobrarForaDaTabela";
+
+    // ───────────── A mesa da secretária (docs/decisoes/recepcao-mesa-da-secretaria.md) ─────────────
+
+    /// <summary>Registrar a chegada, a pausa e a saída do profissional no dia.</summary>
+    [Permissao("Mesa da secretária", "registrar a presença do profissional", PerfisDePartida = Balcao,
+        Descricao = "Registrar quando o profissional chegou, saiu para a pausa, voltou e foi embora. O registro errado se corrige com outro; a trilha guarda os dois.")]
+    public const string RegistrarPresencaDoProfissional = "Recepcao.RegistrarPresencaDoProfissional";
+
+    /// <summary>Registrar o imprevisto do profissional (atraso, não vem, sai antes), avisar os pacientes e manter o horário.</summary>
+    [Permissao("Mesa da secretária", "registrar imprevisto do profissional", PerfisDePartida = Balcao,
+        Descricao = "Registrar que o profissional vai atrasar, não vem ou precisa sair mais cedo; ver os pacientes afetados, registrar o aviso a cada um e manter o horário.")]
+    public const string RegistrarImprevisto = "Recepcao.RegistrarImprevisto";
+
+    /// <summary>Remarcar e cancelar em lote os pacientes afetados por um imprevisto (mexe em muitos pacientes de uma vez).</summary>
+    [Permissao("Mesa da secretária", "remarcar e cancelar em lote", PerfisDePartida = Balcao,
+        Descricao = "Remarcar ou cancelar de uma vez os pacientes afetados por um imprevisto do profissional, depois de conferir a proposta. Grava todos ou nenhum, com a trilha.")]
+    public const string ResolverEmLote = "Recepcao.ResolverEmLote";
+
+    /// <summary>Registrar a passagem de turno (o resumo conferido e o recado para o próximo turno).</summary>
+    [Permissao("Mesa da secretária", "passar o turno", PerfisDePartida = Balcao,
+        Descricao = "Conferir o resumo do dia (atendidos, faltas, quem ainda está na clínica, pendências) e registrar a passagem de turno com o recado para quem chega.")]
+    public const string PassarTurno = "Recepcao.PassarTurno";
 }
 
 /// <summary>

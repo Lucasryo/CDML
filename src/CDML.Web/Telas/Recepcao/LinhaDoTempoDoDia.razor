@@ -1,0 +1,101 @@
+@using CDML.Aplicacao.Recepcao
+@using CDML.Dominio.Recepcao
+@* A linha do tempo do dia (a mesa da secretária): um eixo de horas e uma raia por profissional, com o que está acontecendo
+   agora, o que vem na próxima hora e os buracos da agenda que podem receber encaixe (os que combinam com a lista de espera
+   vêm marcados). Não é kanban: o tempo é o eixo. O clique no atendimento abre o paciente na fila; no livre, a agenda. *@
+
+<section class="linha-tempo" aria-label="Linha do tempo do dia" data-linha-do-tempo>
+    @if (Linha.Agora is not null)
+    {
+        <p class="linha-tempo__resumo" data-proxima-hora>
+            <span>Na próxima hora: <strong>@Linha.ProximaHora.Chegam</strong> @(Linha.ProximaHora.Chegam == 1 ? "chega" : "chegam")</span>
+            <span><strong>@Linha.ProximaHora.Livres</strong> @(Linha.ProximaHora.Livres == 1 ? "horário livre" : "horários livres") para encaixe</span>
+            @if (Linha.ProximaHora.LivresComEspera > 0) {<span class="cor-atencao"><strong>@Linha.ProximaHora.LivresComEspera</strong> @(Linha.ProximaHora.LivresComEspera == 1 ? "combina" : "combinam") com a lista de espera</span>}
+        </p>
+    }
+    @if (Linha.Linhas.Count == 0)
+    {
+        <EstadoVazio Titulo="Ninguém na linha do tempo" Texto="Nenhum profissional atende neste dia." />
+    }
+    else
+    {
+        var total = Math.Max(1, (Linha.Ate - Linha.De).TotalMinutes);
+        double X(TimeOnly t) => Math.Clamp((t - Linha.De).TotalMinutes / total * 100, 0, 100);
+        <div class="linha-tempo__quadro">
+            <div class="linha-tempo__grade">
+                <span aria-hidden="true"></span>
+                <div class="linha-tempo__eixo" aria-hidden="true">
+                    @for (var h = Linha.De.Hour; h <= Linha.Ate.Hour; h++)
+                    {
+                        var hora = new TimeOnly(h, 0);
+                        if (hora < Linha.De || hora > Linha.Ate) continue;
+                        <span class="linha-tempo__hora" style="--x: @(RotulosDaMesa.Pct(X(hora)))">@hora.ToString("HH\\:mm")</span>
+                    }
+                </div>
+                @foreach (var l in Linha.Linhas)
+                {
+                    <div class="linha-tempo__nome" @key="l.ProfissionalId"><span class="forte">@l.Nome</span><span class="t-12 suave">@(l.TurnoInicio is { } i && l.TurnoFim is { } f ? $"{i:HH\\:mm}–{f:HH\\:mm}" : "fora da grade")</span></div>
+                    <div class="linha-tempo__raia" role="list" aria-label="@($"Agenda de {l.Nome}")" data-raia="@l.ProfissionalId">
+                        @if (l.BloqueioDoDia is { } motivo && l.Trechos.Count == 0)
+                        {
+                            <span class="linha-tempo__fora">@motivo</span>
+                        }
+                        @foreach (var t in l.Trechos)
+                        {
+                            var ini = RotulosDaMesa.Pct(X(t.Inicio));
+                            var larg = RotulosDaMesa.Pct(X(t.Fim) - X(t.Inicio));
+                            var horario = $"{t.Inicio:HH\\:mm}–{t.Fim:HH\\:mm}";
+                            switch (t.Tipo)
+                            {
+                                case TipoDeTrecho.Agendamento:
+                                    var trecho = t;
+                                    var classe = string.Join(' ', new[] { "trecho", RotulosDaMesa.Classe(t.Situacao), t.Encaixe ? "trecho--encaixe" : "", t.Passou ? "trecho--passou" : "" }.Where(c => c.Length > 0));
+                                    var situacao = RotulosDaRecepcao.De(t.Situacao ?? SituacaoDoAgendamento.Agendado);
+                                    var dica = $"{horario} · {t.Paciente} · {situacao}" + (t.Encaixe ? " (encaixe)" : "");
+                                    <button type="button" role="listitem" class="@classe" style="--ini: @(ini); --larg: @(larg)"
+                                            title="@dica" aria-label="@($"{horario}, {t.Paciente}, {situacao}")"
+                                            @onclick="() => OnEscolher.InvokeAsync(trecho.AgendamentoId!.Value)" data-trecho="agendamento" data-situacao="@t.Situacao">@Primeiro(t.Paciente)</button>
+                                    break;
+                                case TipoDeTrecho.Livre:
+                                    var classeLivre = t.NaEspera > 0 ? "trecho trecho--livre trecho--espera" : "trecho trecho--livre";
+                                    var destino = t.NaEspera > 0 ? "recepcao/agenda?visao=espera" : $"recepcao/agenda?dia={Data:yyyy-MM-dd}";
+                                    var espera = t.NaEspera == 0 ? "" : t.NaEspera == 1 ? " · 1 da lista de espera combina" : $" · {t.NaEspera} da lista de espera combinam";
+                                    var dicaLivre = $"{horario} livre" + (espera.Length > 0 ? espera : " · encaixe pela agenda");
+                                    <a role="listitem" class="@classeLivre" style="--ini: @(ini); --larg: @(larg)" href="@destino" title="@dicaLivre" aria-label="@dicaLivre"
+                                       data-trecho="livre" data-espera="@(t.NaEspera > 0 ? t.NaEspera : null)">@(t.NaEspera > 0 ? $"+{t.NaEspera}" : "+")</a>
+                                    break;
+                                default:
+                                    <span role="listitem" class="trecho trecho--fechado" style="--ini: @(ini); --larg: @(larg)" title="@($"{horario} · {t.Motivo}")" data-trecho="fechado"><span class="so-leitor">@horario, @t.Motivo</span></span>
+                                    break;
+                            }
+                        }
+                        @if (Linha.Agora is { } agora && agora >= Linha.De && agora <= Linha.Ate)
+                        {
+                            <span class="linha-tempo__agora" style="--x: @(RotulosDaMesa.Pct(X(agora)))" aria-hidden="true" data-agora-na-linha></span>
+                        }
+                    </div>
+                }
+            </div>
+        </div>
+        <ul class="linha-tempo__legenda" aria-label="Legenda">
+            <li><span class="trecho linha-tempo__amostra"></span>A chegar</li>
+            <li><span class="trecho trecho--chegou linha-tempo__amostra"></span>Na sala de espera</li>
+            <li><span class="trecho trecho--ematendimento linha-tempo__amostra"></span>Em atendimento</li>
+            <li><span class="trecho trecho--atendido linha-tempo__amostra"></span>Atendido</li>
+            <li><span class="trecho trecho--faltou linha-tempo__amostra"></span>Faltou</li>
+            <li><span class="trecho trecho--livre linha-tempo__amostra"></span>Livre (encaixe)</li>
+            <li><span class="trecho trecho--fechado linha-tempo__amostra"></span>Pausa ou bloqueio</li>
+        </ul>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public LinhaDoTempo Linha { get; set; } = null!;
+
+    [Parameter] public DateOnly Data { get; set; }
+
+    /// <summary>A pessoa clicou num atendimento: a tela abre o paciente na fila.</summary>
+    [Parameter] public EventCallback<Guid> OnEscolher { get; set; }
+
+    private static string? Primeiro(string? nome) => nome?.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
+}

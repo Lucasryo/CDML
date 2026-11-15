@@ -298,6 +298,21 @@ public sealed class Agendamento
         Remarcacoes++;
     }
 
+    /// <summary>
+    /// Remarca para outro profissional (o imprevisto do dia: outro da mesma especialidade atende). Quem chama confere a agenda
+    /// do novo profissional antes; a confirmação anterior não vale para o horário novo.
+    /// </summary>
+    public void RemarcarCom(Guid profissionalId, DateOnly data, TimeOnly inicio, int duracaoEmMinutos, bool encaixe)
+    {
+        if (profissionalId == Guid.Empty)
+        {
+            throw new RegraVioladaException("Escolha o profissional.", "profissional");
+        }
+
+        Remarcar(data, inicio, duracaoEmMinutos, encaixe);
+        ProfissionalId = profissionalId;
+    }
+
     public void Confirmar(Autor autor, DateTimeOffset agora)
     {
         ArgumentNullException.ThrowIfNull(autor);

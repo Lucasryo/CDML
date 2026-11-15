@@ -24,6 +24,10 @@ public enum ResultadoDoContato
     PediuParaRemarcar = 4,
     VaiCancelar = 5,
     NumeroErrado = 6,
+
+    /// <summary>A recepção avisou o paciente de uma mudança do dia (o profissional vai atrasar, não vem, sai mais cedo).</summary>
+    Avisado = 7,
+
     Outro = 9
 }
 
@@ -98,6 +102,7 @@ public sealed class ContatoDoAgendamento
         ResultadoDoContato.PediuParaRemarcar => "Pediu para remarcar",
         ResultadoDoContato.VaiCancelar => "Vai cancelar",
         ResultadoDoContato.NumeroErrado => "Número errado",
+        ResultadoDoContato.Avisado => "Avisado da mudança",
         _ => "Outro",
     };
 

@@ -27,7 +27,8 @@ public sealed partial class AvisosSobreAsLeituras(IPainelFinanceiro painel, ICon
     ILogger<AvisosSobreAsLeituras> log, IIndicadoresNaTela? indicadores = null, ILotesNaTela? lotes = null, IAgendaNaTela? agenda = null,
     IWhatsAppNaTela? whatsApp = null,
     IBalcaoNaTela? balcao = null,
-    IMarcacaoNaTela? marcacao = null) : IAvisosDaCentral
+    IMarcacaoNaTela? marcacao = null,
+    IMesaNaTela? mesa = null) : IAvisosDaCentral
 {
     /// <summary>As contagens do menu que viram aviso (as do financeiro já vêm, com frase, da fila do Início).</summary>
     private static readonly IReadOnlyList<(string Chave, string Tom, string Singular, string Plural, string Apoio, string Href)> DoMenu =
@@ -173,6 +174,26 @@ public sealed partial class AvisosSobreAsLeituras(IPainelFinanceiro painel, ICon
 #pragma warning restore CA1031
         }
 
+        // A mesa da secretária: profissional atrasado sem aviso e paciente afetado por imprevisto sem decisão (regra de UX 6).
+        if (mesa is not null && usuario.Pode(PermissoesDaRecepcao.Ver))
+        {
+            try
+            {
+                var m = await mesa.MesaAsync(relogio.Hoje, ct);
+                foreach (var p in m.Profissionais.Where(p => p.Situacao.PedeAcao))
+                    itens.Add(new AvisoDaCentral($"mesa:atrasado:{p.ProfissionalId:N}", "atencao", $"{p.Nome} está {p.Situacao.Minutos} min atrasado(a), sem aviso",
+                        p.Esperando > 0 ? $"{p.Esperando} {(p.Esperando == 1 ? "paciente espera" : "pacientes esperam")} · ligue e registre o imprevisto" : "Ligue e registre o imprevisto",
+                        PortaDaMesa, 1));
+                if (m.AfetadosPendentes > 0)
+                    itens.Add(new AvisoDaCentral("mesa:afetados", "atencao",
+                        $"{m.AfetadosPendentes} {(m.AfetadosPendentes == 1 ? "paciente afetado por imprevisto sem decisão" : "pacientes afetados por imprevisto sem decisão")}",
+                        "Avise, remarque, mantenha ou cancele na recepção", PortaDaMesa, m.AfetadosPendentes));
+            }
+#pragma warning disable CA1031 // idem
+            catch (Exception ex) { FonteFalhou(log, ex, "a mesa da secretária"); incompleto = true; }
+#pragma warning restore CA1031
+        }
+
         // Do mais urgente ao menos; dentro do mesmo tom, a ordem de quem leu (o motor já ordena a fila).
         var ordenados = itens.Where(a => PermissaoDasTelas.PodeAbrir(usuario, a.Href))
             .Select((a, i) => (a, i)).OrderBy(x => Urgencia(x.a.Tom)).ThenBy(x => x.i).Select(x => x.a).ToList();
@@ -184,6 +205,9 @@ public sealed partial class AvisosSobreAsLeituras(IPainelFinanceiro painel, ICon
 
     /// <summary>A visão "Pedem ação" da agenda: os horários a confirmar e as carteirinhas a pedir.</summary>
     public const string PortaDaRecepcao = "recepcao/agenda?visao=acao";
+
+    /// <summary>A recepção do dia, com a mesa da secretária (profissionais e imprevistos).</summary>
+    public const string PortaDaMesa = "recepcao";
 
     /// <summary>As respostas dos pacientes pelo WhatsApp que pedem a recepção.</summary>
     public const string PortaDoWhatsApp = "recepcao/whatsapp";
