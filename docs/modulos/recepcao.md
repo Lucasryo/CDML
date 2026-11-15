@@ -17,7 +17,6 @@ Decisões, opções comparadas e a finalidade de cada dado: [`docs/decisoes/rece
 | Recados e pendências | `/recepcao/pendencias` | O livro de **recados** (de quem, telefone, assunto, para quem, urgência, prazo; ligar de volta e resolver), os **retornos devidos** (direito a retorno pelo prazo do cadastro, pedido do profissional, encaminhamento; agendar já preenchido, registrar contato, dispensar com motivo) e os **documentos para entregar** por protocolo (pedido → na clínica → avisado → retirado ou enviado). Configurar › Prazos de retorno | `Recepcao.Recados`, `Recepcao.RetornosDevidos` ou `Recepcao.Documentos` (prazos: `ConfigurarAgenda`) |
 | Recados (no Início) | `/recados` | Quem recebe (profissional, faturamento, financeiro, gerência): os recados para si (responder, "já resolvi"); o profissional também os documentos pedidos a ele ("Pronto") e os retornos que pediu | `Recados.ResponderOsMeus`, `Recados.DaGerencia` ou `Recepcao.VerPropriaAgenda` |
 | Pacientes | `/recepcao/pacientes` | Busca por nome ou nome social, CPF, nascimento (dd/mm/aaaa), telefone ou carteirinha; a ficha com as carteirinhas e os horários; cadastrar e editar (CPF repetido recusa, mesmo nome e nascimento avisa) | `Recepcao.Ver` (`CadastrarPaciente`) |
-| WhatsApp | `/recepcao/whatsapp` | O que os pacientes responderam pelo WhatsApp ("Pedem leitura": pediu para remarcar, texto livre, horário que mudou; "Recentes") e as **confirmações** de um dia: quem recebeu, quem respondeu, quem não recebe e por quê (sem consentimento, sem celular, não enviada), com "Confirmei por telefone". É a porta do aviso do sino | `Recepcao.Ver` (resolver: `Agendar`) |
 | Caixa do balcão | `/recepcao/caixa` | Abrir o próprio caixa com o troco, fechar às cegas (dinheiro, PIX, débito e crédito, sem ver o esperado) e a lista dos recebimentos que a pessoa fez hoje, para conferir, reimprimir o comprovante e pedir estorno. Sem saldo, sem total do dia | `Recepcao.ReceberNoBalcao` ou `Recepcao.AbrirFecharCaixaDoBalcao` |
 | — (painel do paciente) | componente `ReceberNoBalcao` | Receber o particular: valor da tabela já preenchido, PIX com QR, débito, crédito com parcelas e autorização, dinheiro com troco, dividir; desconto e valor fora da tabela só com a permissão | `Recepcao.ReceberNoBalcao` (`DarDesconto`, `CobrarForaDaTabela`) |
 | — | `/recepcao/comprovante/{id}` | O comprovante de pagamento, para imprimir ou salvar em PDF (a recepção abre só os dela de hoje) | `Recepcao.ReceberNoBalcao` ou `Financeiro.Ver` |
@@ -34,11 +33,13 @@ Decisões, opções comparadas e a finalidade de cada dado: [`docs/decisoes/rece
    carteirinha é a mesma que vai na guia.
 2. **Agendar** (Agenda). Horário livre da grade; fora dela, ou por cima de outro paciente, só como **encaixe**. Não se marca
    no passado, em feriado (calendário da clínica) nem em bloqueio. Convênio sem carteirinha válida na data avisa e não impede.
-3. **Confirmar** a presença. Com o WhatsApp ligado (Integrações › WhatsApp), no dia útil anterior o paciente que consentiu e
-   tem celular recebe o modelo aprovado com "Confirmo" e "Preciso remarcar"; "Confirmo" confirma o horário em nome dele;
-   "Preciso remarcar" e texto livre chegam à recepção (sino e tela WhatsApp). O selo do agendamento (agenda, "Pedem ação",
-   painel da recepção do dia) diz o estado: enviado, entregue, lido, confirmado pelo WhatsApp, pediu para remarcar, não
-   enviado ou sem confirmação. Quem não recebe, a recepção confirma por telefone.
+3. **Confirmar** a presença — **só pelo WhatsApp** (decisão do dono, 15/11/2026: a clínica não liga para confirmar). Com o
+   WhatsApp ligado (Integrações › WhatsApp), no dia útil anterior o paciente que consentiu e tem celular recebe o modelo aprovado
+   com "Confirmo", "Preciso remarcar" e "Preciso cancelar". "Confirmo" confirma o horário em nome dele; remarcar e cancelar viram
+   **pedido para a secretária** (Pré-atendimento › Pedidos dos pacientes, sino e selo na agenda) — ela cancela o horário (a vaga
+   volta), remarca na agenda (o pedido fecha junto) ou mantém; texto livre vira leitura. Pré-atendimento › Confirmações mostra,
+   horário a horário, quem confirmou, pediu, não respondeu, não pôde receber (e por quê) ou não recebeu. Quem não responde
+   continua marcado. Com o envio desligado (hoje), a tela diz isso e nada se confirma sozinho.
 4. **Chegada** (Recepção do dia): o painel traz o telefone e a carteirinha do dia; a recepção confere e digita só a exceção.
    Telefone e carteirinha mudados entram no mesmo salvamento da chegada.
 5. **Atendimento** e **atendido**. No convênio, o atendido cria o **rascunho da guia** no faturamento, no mesmo salvamento
@@ -130,7 +131,7 @@ Decisão, custo, LGPD e o passo a passo da clínica na Meta: [`docs/decisoes/wha
 | Aplicação | `src/CDML.Aplicacao/Recepcao/WhatsApp/` — `ModelosDoWhatsApp` (o texto dos modelos), `EntregaDoWhatsApp`, `ExecutorDaConfirmacaoPorWhatsApp`, `ProcessadorDoWebhookDoWhatsApp`, `ServicoDoWhatsApp`; a porta em `Portas/IEnvioDeWhatsApp.cs` |
 | Integração | `src/CDML.Integracoes/WhatsApp/` — `WhatsAppPelaCloudApi`, `WhatsAppEmArquivo`, `WhatsAppDesligado`, `WebhookDoWhatsApp`, `OpcoesDoWhatsApp` |
 | Infraestrutura | `Persistencia/Recepcao/MapeamentoDoWhatsApp.cs`; a tarefa `Recepcao/TarefaDaConfirmacaoPorWhatsApp.cs` |
-| Web | o endereço `Ligacoes/WebhookDoWhatsAppNaWeb.cs` (`/integracoes/whatsapp/webhook`, fora do login), `Telas/Recepcao/WhatsAppDaRecepcao.razor`, `Telas/Recepcao/SeloDoWhatsAppNoAgendamento.razor`, `Telas/Configuracao/AbaDoWhatsApp.razor`, `wwwroot/css/whatsapp.css`; prévia em `Previa/WhatsAppDaPrevia.cs` |
+| Web | o endereço `Ligacoes/WebhookDoWhatsAppNaWeb.cs` (`/integracoes/whatsapp/webhook`, fora do login), as abas Confirmações e Pedidos dos pacientes de `Telas/Recepcao/PreAtendimento.razor` (a tela `WhatsAppDaRecepcao.razor` saiu em 15/11/2026), `Telas/Recepcao/SeloDoWhatsAppNoAgendamento.razor`, a marca do pedido no bloco da `Agenda.razor`, `Telas/Configuracao/AbaDoWhatsApp.razor`, `wwwroot/css/whatsapp.css`; prévia em `Previa/WhatsAppDaPrevia.cs` |
 | Testes | `tests/CDML.Testes/Recepcao/RegraDoWhatsAppTests.cs`, `Recepcao/WhatsAppNoBancoTests.cs`, `Integracoes/WhatsAppTests.cs` |
 
 ## Agenda de verdade e lista de espera (segunda volta, 15/11/2026)
@@ -180,17 +181,24 @@ Decisões e as opções comparadas nas quatro lentes: [`docs/decisoes/recepcao.m
 | Prévia | `Previa/RecepcaoDaPrevia.Agenda.cs`: tipos com preparo, uma fisioterapeuta com série, dez dias úteis com a agenda cheia e livres, encaixe por cima, contatos, faltas e a lista de espera com quem combina |
 | Testes | `Recepcao/RegrasDaAgendaDeVerdadeTests.cs` (sem banco), `Recepcao/AgendaDeVerdadeNoBancoTests.cs` (PostgreSQL), `Telas/RecepcaoTelaTests.cs` |
 
-## Pré-atendimento: central de confirmação, ligação recebida e autorização do convênio (terceira volta, 15/11/2026)
+## Pré-atendimento: confirmações, pedidos dos pacientes, ligação recebida e autorização do convênio (15/11/2026)
+
+**A central de confirmação por telefone saiu** (decisão do dono, 15/11/2026: a confirmação é só pelo WhatsApp). O que saiu e
+por quê: [`recepcao-confirmacao-ligacoes-autorizacoes.md`](../decisoes/recepcao-confirmacao-ligacoes-autorizacoes.md) (aviso no
+topo); o que entrou, as opções nas quatro lentes e as perguntas: [`whatsapp-oficial.md`](../decisoes/whatsapp-oficial.md), seção
+"Confirmação só pelo WhatsApp".
 
 Decisões, opções comparadas nas quatro lentes, LGPD e perguntas ao dono:
 [`docs/decisoes/recepcao-confirmacao-ligacoes-autorizacoes.md`](../decisoes/recepcao-confirmacao-ligacoes-autorizacoes.md).
 
 | Menu | Endereço | O que faz | Permissão |
 |---|---|---|---|
-| Pré-atendimento | `/recepcao/pre-atendimento` | **Confirmar**: a central de confirmação do próximo dia útil, uma fila na ordem de ligar (pediu remarcar, primeira vez, faltas, WhatsApp sem resposta), com o roteiro da ligação (preparo, o que trazer, autorização, o que falta na ficha), o resultado em um clique (confirmou, não atendeu, recado, pediu remarcar, número errado, desmarcou → vaga oferecida à lista de espera), a próxima tentativa e o progresso ("17 de 33"). **Autorizações**: os horários de convênio dos próximos 30 dias que o cadastro do convênio manda autorizar — a pedir, aguardando, negada, vence antes do dia, autorizada —, com o prazo até o dia e o registro do pedido e da resposta. **Ligações**: as de hoje, por motivo (o indicador) | `Recepcao.Ver` ou `Recepcao.AutorizacaoPrevia` (resultado: `Agendar`; autorização: `AutorizacaoPrevia`) |
+| Pré-atendimento | `/recepcao/pre-atendimento` | **Confirmações** (padrão): o próximo dia útil (setas para outros dias), horário a horário, o estado da confirmação pelo WhatsApp — pediu para cancelar, pediu para remarcar, envio sem confirmação ("não sei"), não enviada, sem consentimento, sem celular, não saiu a tempo, envio desligado, sem resposta, mantido pela recepção, vai sair, confirmado — com a barra "16 de 33 confirmados", filtros (Pediram, Aguardando, Não receberam, Confirmados, Cancelados) e, no painel, o que o estado quer dizer, "Resolver o pedido" e "Completar a ficha". **Pedidos dos pacientes** (`?aba=pedidos`, `?pedido={id}`): o que os pacientes pediram e espera a recepção — cancelar o horário (confirma antes; motivo "O paciente pediu pelo WhatsApp."; a vaga abre com quem da lista de espera combina), remarcar na agenda (abre o formulário no horário; o pedido fecha ao gravar), "Falei com o paciente: manter"; texto livre e respostas fora do esperado: "Marcar como lida"; os resolvidos dos últimos 7 dias. **Autorizações**: os horários de convênio dos próximos 30 dias que o cadastro do convênio manda autorizar — a pedir, aguardando, negada, vence antes do dia, autorizada —, com o prazo até o dia e o registro do pedido e da resposta. **Ligações**: as de hoje, por motivo (o indicador) | `Recepcao.Ver` ou `Recepcao.AutorizacaoPrevia` (resultado: `Agendar`; autorização: `AutorizacaoPrevia`) |
 | — (moldura, Ctrl K) | botão "Atender ligação" | O telefone tocou: busca pelo nome ou número; o paciente com os próximos horários, pendências (carteirinha, autorização), faltas e o que falta na ficha; agendar, remarcar, cancelar, confirmar ou anotar recado registram a ligação com o motivo. Sem débito (a recepção não vê dinheiro) | `Recepcao.RegistrarLigacao` |
 
-- A Agenda › **Pedem ação** fica só com a carteirinha (aponta para a central); o sino "N horários sem confirmação" leva à central;
+- A Agenda › **Pedem ação** fica só com a carteirinha (aponta para Pré-atendimento › Confirmações); o sino "N horários sem
+  confirmação" leva a Confirmações e "N pedidos de pacientes pelo WhatsApp" leva a Pedidos dos pacientes; o bloco da grade com
+  pedido aberto fica em atenção, com "Pediu para remarcar/cancelar" no apoio e na dica, e o pop-out leva ao pedido;
   aviso novo "N atendimentos sem autorização do convênio" (a 3 dias ou menos) leva a Pré-atendimento › Autorizações.
 - A senha registrada pela recepção **vai no rascunho da guia** no mesmo salvamento do "atendido". A fila Faturamento ›
   Autorizações continua sendo a das guias já criadas.
@@ -198,12 +206,12 @@ Decisões, opções comparadas nas quatro lentes, LGPD e perguntas ao dono:
 
 | Camada | Arquivo |
 |---|---|
-| Domínio | `AutorizacaoDoAgendamento.cs` (+ `RegrasDaAutorizacaoPrevia`), `RegrasDaConfirmacao.cs`, `LigacaoRecebida.cs` |
-| Aplicação | `ContratosDoPreAtendimento.cs`, `ServicoDoPreAtendimento.cs` (lê o WhatsApp por `IServicoDoWhatsApp`); a senha na guia em `ServicoDoAtendimento.DadosDaGuiaAsync`; o aviso ao marcar em `ServicoDaAgenda`; permissões `Recepcao.AutorizacaoPrevia` e `Recepcao.RegistrarLigacao` |
+| Domínio | `AutorizacaoDoAgendamento.cs` (+ `RegrasDaAutorizacaoPrevia`), `RegrasDaConfirmacao.cs` (o estado da confirmação pelo WhatsApp de cada horário e o que falta na ficha), `WhatsApp/MensagemRecebidaDoWhatsApp.cs` (o pedido: `EhPedidoDoHorario`, `Fechar`, `DesfechoDoPedido`), `LigacaoRecebida.cs` |
+| Aplicação | `ContratosDoPreAtendimento.cs`, `ServicoDoPreAtendimento.cs` (autorizações e ligações); as confirmações e os pedidos em `WhatsApp/ServicoDoWhatsApp.cs` (`ConfirmacoesAsync`, `MensagensDosPacientesAsync`, `ResolverPedidoAsync`, `PedidosAbertosAsync`); o pedido fecha com a agenda em `BaseDaRecepcao.FecharPedidosDoHorarioAsync` (remarcar e cancelar da `ServicoDaAgenda`); a senha na guia em `ServicoDoAtendimento.DadosDaGuiaAsync`; o aviso ao marcar em `ServicoDaAgenda`; permissões `Recepcao.AutorizacaoPrevia` e `Recepcao.RegistrarLigacao` |
 | Banco | `Persistencia/Recepcao/MapeamentoDoPreAtendimento.cs` (tabelas `AutorizacoesDosAgendamentos`, `LigacoesRecebidas`) |
 | Telas | `Telas/Recepcao/PreAtendimento.razor`, `AtenderLigacao.razor` (na moldura), `QuemCombinaComAVaga.razor`; contrato `Contratos/PreAtendimento.cs` (+ `PortaDaLigacao`); ligação `Ligacoes/PreAtendimentoSobreOMotor.cs`; aviso em `Ligacoes/AvisosSobreAsLeituras.cs`; estilo `wwwroot/css/pre-atendimento.css`; ícone `telefone` |
-| Prévia | `Previa/RecepcaoDaPrevia.PreAtendimento.cs`: dois convênios que pedem autorização, exames e consultas em todos os estados, tentativas de confirmação e as ligações de hoje |
-| Testes | `Recepcao/RegrasDoPreAtendimentoTests.cs` (sem banco), `Recepcao/PreAtendimentoNoBancoTests.cs` (PostgreSQL), `Telas/PreAtendimentoTelaTests.cs` |
+| Prévia | `Previa/RecepcaoDaPrevia.PreAtendimento.cs`: dois convênios que pedem autorização, exames e consultas em todos os estados e as ligações de hoje; `Previa/WhatsAppDaPrevia.cs` (`Semear` e `SemearPedidos`): a confirmação do próximo dia útil em todos os estados, pedidos de cancelar e remarcar abertos, um mantido, texto livre (a prévia simula o envio ligado; desligue em Integrações › WhatsApp para ver a tela desligada) |
+| Testes | `Recepcao/RegrasDoPreAtendimentoTests.cs` e `Recepcao/RegraDoWhatsAppTests.cs` (sem banco), `Recepcao/PreAtendimentoNoBancoTests.cs` e `Recepcao/WhatsAppNoBancoTests.cs` (PostgreSQL: remarcar, cancelar, manter, duplo clique, envio desligado), `Telas/PreAtendimentoTelaTests.cs` |
 
 ## Recados, retornos devidos e documentos para entregar (15/11/2026)
 

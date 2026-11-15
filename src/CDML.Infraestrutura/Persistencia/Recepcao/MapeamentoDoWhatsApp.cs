@@ -51,6 +51,7 @@ internal sealed class MapeamentoDaMensagemRecebidaDoWhatsApp : IEntityTypeConfig
         b.Property(m => m.Id).ValueGeneratedNever();
         b.Property(m => m.Tipo).HasConversion<int>();
         b.Property(m => m.Interpretacao).HasConversion<int>();
+        b.Property(m => m.Desfecho).HasConversion<int>();
         b.Property(m => m.IdNaMeta).HasMaxLength(200).IsRequired();
         b.Property(m => m.Telefone).HasMaxLength(20).IsRequired();
         b.Property(m => m.Texto).HasMaxLength(MensagemRecebidaDoWhatsApp.TextoMaximo);

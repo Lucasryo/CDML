@@ -9,11 +9,9 @@ public sealed class PreAtendimentoSobreOMotor(IServicoDoPreAtendimento servico, 
 {
     public static readonly IReadOnlyDictionary<string, string> Campos = new Dictionary<string, string>
     {
-        ["resultado"] = "Resultado", ["observacao"] = "Observacao", ["protocolo"] = "Protocolo", ["senha"] = "Senha", ["data"] = "Data",
+        ["observacao"] = "Observacao", ["protocolo"] = "Protocolo", ["senha"] = "Senha", ["data"] = "Data",
         ["validade"] = "Validade", ["motivo"] = "Motivo", ["paciente"] = "Paciente", ["agendamento"] = "Paciente",
     };
-
-    public Task<FilaDeConfirmacao> FilaDeConfirmacaoAsync(DateOnly dia, CancellationToken ct = default) => consultas.FilaDeConfirmacaoAsync(dia, ct);
 
     public Task<FilaDeAutorizacoesPrevias> AutorizacoesAsync(CancellationToken ct = default) => consultas.AutorizacoesAsync(ct);
 
@@ -22,21 +20,6 @@ public sealed class PreAtendimentoSobreOMotor(IServicoDoPreAtendimento servico, 
     public Task<PacienteAoTelefone?> PacienteAoTelefoneAsync(Guid pacienteId, CancellationToken ct = default) => consultas.PacienteAoTelefoneAsync(pacienteId, ct);
 
     public Task<AvisosDoPreAtendimento> AvisosAsync(CancellationToken ct = default) => consultas.AvisosAsync(ct);
-
-    public async Task<TentativaNaTela> RegistrarTentativaAsync(Guid agendamentoId, ResultadoDaConfirmacao resultado, string? observacao, CancellationToken ct = default)
-    {
-        var r = await servico.RegistrarTentativaAsync(agendamentoId, resultado, observacao, ct);
-        var feito = resultado switch
-        {
-            ResultadoDaConfirmacao.Confirmou => "Presença confirmada.",
-            ResultadoDaConfirmacao.Desmarcou => "Horário desmarcado: a vaga está livre na agenda.",
-            ResultadoDaConfirmacao.PediuParaRemarcar => "Registrado: pediu para remarcar. Remarque na agenda.",
-            ResultadoDaConfirmacao.NaoAtendeu => "Registrado: não atendeu. Tente de novo mais tarde.",
-            ResultadoDaConfirmacao.DeixouRecado => "Registrado: recado deixado.",
-            _ => "Registrado: número errado. Confira o telefone na ficha.",
-        };
-        return new TentativaNaTela(DaRecepcao.Traduzir(r, feito, Campos, agendamentoId), r.Sucesso ? r.Valor!.VagaAberta : null);
-    }
 
     public async Task<ResultadoDaAcao> PedirAutorizacaoAsync(Guid agendamentoId, string? protocolo, CancellationToken ct = default) =>
         DaRecepcao.Traduzir(await servico.PedirAutorizacaoAsync(agendamentoId, protocolo, ct), "Pedido registrado: aguardando o convênio.", Campos, agendamentoId);

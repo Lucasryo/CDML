@@ -3,9 +3,11 @@
 @using P = CDML.Aplicacao.Recepcao.PermissoesDaRecepcao
 @using System.Globalization
 @using CDML.Aplicacao.Recepcao
+@using CDML.Aplicacao.Recepcao.WhatsApp
 @using CDML.Dominio.Recepcao
 @implements IDisposable
 @inject IPreAtendimentoNaTela Servico
+@inject IWhatsAppNaTela WhatsApp
 @inject IAgendaNaTela Agenda
 @inject IMarcacaoNaTela Marcacao
 @inject PortaDaLigacao Ligacao
@@ -14,15 +16,16 @@
 @inject Notificacoes Notificacoes
 @inject Dialogos Dialogos
 @inject ILogger<PreAtendimento> Log
-@* O pré-atendimento (v6): o que a secretária resolve antes de o paciente chegar, numa porta só. "Confirmar" é a central de
-   confirmação do próximo dia útil — uma fila de trabalho na ordem de ligar, com o roteiro da ligação e o resultado em um clique
-   (confirmou, desmarcou, pediu para remarcar, não atendeu, recado, número errado); "Autorizações" é a autorização prévia do
-   convênio (a regra vem do cadastro do convênio; a senha segue para a guia); "Ligações" é o registro das ligações recebidas, o
-   indicador do telefone. A tela só desenha: estado, ordem, roteiro, quem precisa de autorização e urgência vêm do motor
-   (RegrasDaConfirmacao, RegrasDaAutorizacaoPrevia). Sem valores. *@
+@* O pré-atendimento (v6): o que a secretária resolve antes de o paciente chegar, numa porta só. A confirmação é só pelo WhatsApp
+   (decisão do dono, 15/11/2026: a clínica não liga para confirmar). "Confirmações" responde "como estão as confirmações do
+   próximo dia útil" (vai sair, enviada, entregue, lida, confirmou, pediu para remarcar ou cancelar, sem resposta, não pôde
+   receber e por quê, não enviada, "não sei"); "Pedidos dos pacientes" responde "o que os pacientes pediram e eu preciso fazer"
+   (cancelar o horário, remarcar na agenda ou manter; ler o texto livre). "Autorizações" é a autorização prévia do convênio;
+   "Ligações", as ligações RECEBIDAS (o paciente que liga). A tela só desenha: o estado vem de RegrasDaConfirmacao e o pedido
+   fecha no motor (ServicoDoWhatsApp), com a trilha, num salvamento só. Sem valores. *@
 
 <PageTitle>Pré-atendimento · CDML</PageTitle>
-<CabecalhoDaPagina Titulo="Pré-atendimento" Serve="O que se resolve antes de o paciente chegar: confirmar os horários do próximo dia útil por telefone (o WhatsApp entra sozinho quando ligado), pedir e registrar as autorizações do convênio e ver as ligações recebidas.">
+<CabecalhoDaPagina Titulo="Pré-atendimento" Serve="O que se resolve antes de o paciente chegar: como estão as confirmações pelo WhatsApp do próximo dia útil, o que os pacientes pediram (remarcar, cancelar, mensagens), as autorizações do convênio e as ligações recebidas.">
     <Acoes>
         @if (Usuario.Pode(P.Ver)) {<Botao Tipo="texto" Icone="calendario" Href="recepcao/agenda" data-acao="agenda">Abrir a agenda</Botao>}
         @if (Usuario.Pode(P.RegistrarLigacao)) {<Botao Tipo="principal" Icone="telefone" OnClick="() => Ligacao.Abrir()" data-acao="atender-ligacao">Atender ligação</Botao>}
@@ -33,34 +36,34 @@
     @if (VeConfirmacao)
     {
         <Indicador Rotulo="Confirmados" Indice="0" Apoio="@ApoioDoProgresso()" data-numero="confirmados">
-            @if (_fila.Dado is { } f)
+            @if (_dia.Dado is { } d)
             {
-                <span data-conta>@f.Confirmados</span><span class="t-16 suave"> de @f.Total</span>
+                <span data-conta>@d.Progresso.Confirmados</span><span class="t-16 suave"> de @d.Progresso.Total</span>
             }
             else
             {
                 <Esqueleto Tamanho="valor" />
             }
         </Indicador>
-        <Indicador Rotulo="A ligar agora" Indice="1" Apoio="pediram remarcar, a ligar e ligar de novo" data-numero="a-ligar">
-            <span class="@(ALigar > 0 ? "cor-atencao" : null)" data-conta>@ALigar</span>
+        <Indicador Rotulo="Pedidos dos pacientes" Indice="1" Apoio="remarcar, cancelar ou mensagem" data-numero="pedidos">
+            <span class="@(PedidosAbertos > 0 ? "cor-atencao" : null)" data-conta>@PedidosAbertos</span>
+        </Indicador>
+        <Indicador Rotulo="Não receberam" Indice="2" Apoio="@ApoioDosQueNaoReceberam()" data-numero="nao-receberam">
+            <span class="@(_dia.Dado is { EnvioLigado: true } l && l.Quantos(GrupoDaConfirmacao.NaoRecebeu) > 0 ? "cor-erro" : null)" data-conta>@(_dia.Dado?.Quantos(GrupoDaConfirmacao.NaoRecebeu) ?? 0)</span>
         </Indicador>
     }
-    <Indicador Rotulo="Autorizações" Indice="2" Apoio="@(_autorizacoes.Dado is { Urgentes: > 0 } a ? $"{a.Urgentes} com o atendimento em até {RegrasDaAutorizacaoPrevia.DiasDeAlerta} dias" : "pedem ação nos próximos 30 dias")" data-numero="autorizacoes">
+    <Indicador Rotulo="Autorizações" Indice="3" Apoio="@(_autorizacoes.Dado is { Urgentes: > 0 } a ? $"{a.Urgentes} com o atendimento em até {RegrasDaAutorizacaoPrevia.DiasDeAlerta} dias" : "pedem ação nos próximos 30 dias")" data-numero="autorizacoes">
         <span class="@(_autorizacoes.Dado is { Urgentes: > 0 } ? "cor-erro" : null)" data-conta>@(_autorizacoes.Dado?.PedemAcao ?? 0)</span>
     </Indicador>
-    @if (VeConfirmacao)
-    {
-        <Indicador Rotulo="Ligações hoje" Indice="3" Apoio="@(_ligacoes.Dado?.PorMotivo.FirstOrDefault() is { } m ? $"mais: {LigacaoRecebida.Rotulo(m.Motivo).ToLower(Formato.PtBr)}" : "registradas pela recepção")" data-numero="ligacoes">
-            <span data-conta>@(_ligacoes.Dado?.Itens.Count ?? 0)</span>
-        </Indicador>
-    }
 </FaixaDeIndicadores>
 
 <Abas Itens="AbasDaTela()" Ativa="@_aba" AtivaChanged="TrocarAba" Rotulo="O que resolver antes do dia" />
 
 @switch (_aba)
 {
+    case "pedidos":
+        @Pedidos()
+        break;
     case "autorizacoes":
         @Autorizacoes()
         break;
@@ -68,11 +71,11 @@
         @Ligacoes()
         break;
     default:
-        @Confirmar()
+        @Confirmacoes()
         break;
 }
 
-@* ───────────── A vaga que abriu (desmarcou) ───────────── *@
+@* ───────────── A vaga que abriu (o pedido de cancelar) ───────────── *@
 <Flutuante Aberto="_vagaAberta is not null" OnFechar="() => _vagaAberta = null" Id="vaga-aberta" Titulo="Vaga aberta"
            Subtitulo="@(_vagaAberta is { } v ? $"{v.Profissional} · {RotulosDaRecepcao.DiaDaSemana(v.Vaga.Data)} às {RotulosDaRecepcao.Hora(v.Vaga.Inicio)}" : null)">
     <ChildContent>
@@ -88,24 +91,28 @@
 @code {
     [SupplyParameterFromQuery(Name = "aba")] public string? AbaNaUrl { get; set; }
     [SupplyParameterFromQuery(Name = "dia")] public string? DiaNaUrl { get; set; }
+    [SupplyParameterFromQuery(Name = "pedido")] public Guid? PedidoNaUrl { get; set; }
     [SupplyParameterFromQuery(Name = "atender")] public bool Atender { get; set; }
 
-    private static readonly (ResultadoDaConfirmacao Resultado, string Rotulo, string Acao)[] OutrosResultados =
+    private static readonly (string Chave, string Rotulo, GrupoDaConfirmacao? Grupo)[] FiltrosDoDia =
     [
-        (ResultadoDaConfirmacao.NaoAtendeu, "Não atendeu", "nao-atendeu"),
-        (ResultadoDaConfirmacao.DeixouRecado, "Deixei recado", "recado"),
-        (ResultadoDaConfirmacao.PediuParaRemarcar, "Pediu para remarcar", "remarcar"),
-        (ResultadoDaConfirmacao.NumeroErrado, "Número errado", "numero-errado"),
+        ("todos", "Todos", null),
+        ("pedidos", "Pediram", GrupoDaConfirmacao.Pedido),
+        ("aguardando", "Aguardando", GrupoDaConfirmacao.Aguardando),
+        ("nao-receberam", "Não receberam", GrupoDaConfirmacao.NaoRecebeu),
+        ("confirmados", "Confirmados", GrupoDaConfirmacao.Confirmado),
+        ("encerrados", "Cancelados", GrupoDaConfirmacao.Encerrado),
     ];
 
-    private readonly Leitura<FilaDeConfirmacao> _fila = new();
+    private readonly Leitura<ConfirmacoesDoDia> _dia = new();
+    private readonly Leitura<IReadOnlyList<MensagemDoPacienteNaTela>> _pedidos = new();
     private readonly Leitura<FilaDeAutorizacoesPrevias> _autorizacoes = new();
     private readonly Leitura<LigacoesDoDia> _ligacoes = new();
-    private string _aba = "confirmar";
-    private string _filtro = "pendentes";
-    private DateOnly _dia;
-    private Guid? _escolhido, _escolhidaAutorizacao, _escolhidaLigacao, _resolvido;
-    private string? _observacao;
+    private string _aba = "confirmacoes";
+    private string _filtro = "todos";
+    private bool _verEncerrados;
+    private DateOnly _data;
+    private Guid? _escolhido, _escolhidoPedido, _escolhidaAutorizacao, _escolhidaLigacao, _resolvido;
     private ResultadoDaAcao? _r;
     private QuemCombina? _vagaAberta;
 
@@ -116,25 +123,31 @@
 
     private bool VeConfirmacao => Usuario.Pode(P.Ver);
 
-    private int ALigar => _fila.Dado?.Quantos(EstadoDaConfirmacao.PediuRemarcar, EstadoDaConfirmacao.ALigar, EstadoDaConfirmacao.LigarDeNovo) ?? 0;
+    private int PedidosAbertos => _pedidos.Dado?.Count(m => m.Aberta) ?? 0;
 
     protected override async Task OnInitializedAsync()
     {
         Ligacao.AoGravar += Recarregar;
         if (!VeConfirmacao) _aba = "autorizacoes";
-        else if (AbaNaUrl is "autorizacoes" or "ligacoes") _aba = AbaNaUrl;
-        _dia = DateOnly.TryParseExact(DiaNaUrl, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : await ProximoDiaUtilAsync();
+        else if (AbaNaUrl is "pedidos" or "autorizacoes" or "ligacoes") _aba = AbaNaUrl;
+        if (PedidoNaUrl is { } pedido && VeConfirmacao)
+        {
+            _aba = "pedidos";
+            _escolhidoPedido = pedido;
+        }
+
+        _data = DateOnly.TryParseExact(DiaNaUrl, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : await ProximoDiaUtilAsync();
         await CarregarAsync();
         if (Atender && Usuario.Pode(P.RegistrarLigacao)) Ligacao.Abrir();
     }
 
-    /// <summary>O dia que a central confirma: o próximo dia útil (pelo calendário da clínica, com os feriados), como o aviso do sino.</summary>
+    /// <summary>O dia que a confirmação pergunta: o próximo dia útil (pelo calendário da clínica, com os feriados), como o aviso do sino.</summary>
     private async Task<DateOnly> ProximoDiaUtilAsync()
     {
         if (VeConfirmacao)
         {
             try { return (await Agenda.AvisosAsync()).Amanha; }
-#pragma warning disable CA1031 // sem o calendário, vale o próximo dia de semana; a fila diz o dia no título
+#pragma warning disable CA1031 // sem o calendário, vale o próximo dia de semana; a lista diz o dia no título
             catch (Exception ex) { Log.LogWarning(ex, "Pré-atendimento: o próximo dia útil não foi lido"); }
 #pragma warning restore CA1031
         }
@@ -148,15 +161,19 @@
     {
         if (VeConfirmacao)
         {
-            await CarregarFilaAsync();
+            await CarregarDiaAsync();
+            await CarregarPedidosAsync();
             await _ligacoes.CarregarAsync(ct => Servico.LigacoesDoDiaAsync(Relogio.Hoje, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Pré-atendimento: ligações não lidas"));
         }
 
         await CarregarAutorizacoesAsync();
     }
 
-    private Task CarregarFilaAsync() =>
-        _fila.CarregarAsync(ct => Servico.FilaDeConfirmacaoAsync(_dia, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Pré-atendimento: fila de confirmação não lida"));
+    private Task CarregarDiaAsync() =>
+        _dia.CarregarAsync(ct => WhatsApp.ConfirmacoesAsync(_data, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Pré-atendimento: confirmações não lidas"));
+
+    private Task CarregarPedidosAsync() =>
+        _pedidos.CarregarAsync(ct => WhatsApp.MensagensDosPacientesAsync(ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Pré-atendimento: pedidos dos pacientes não lidos"));
 
     private Task CarregarAutorizacoesAsync() =>
         _autorizacoes.CarregarAsync(ct => Servico.AutorizacoesAsync(ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Pré-atendimento: autorizações não lidas"));
@@ -164,7 +181,13 @@
     private void Recarregar() => _ = InvokeAsync(async () => { await CarregarAsync(); StateHasChanged(); });
 
     private List<Aba> AbasDaTela() => VeConfirmacao
-        ? [new("confirmar", "Confirmar", ALigar), new("autorizacoes", "Autorizações", _autorizacoes.Dado?.PedemAcao), new("ligacoes", "Ligações", _ligacoes.Dado?.Itens.Count)]
+        ?
+        [
+            new("confirmacoes", "Confirmações", _dia.Dado?.Itens.Count(i => RegrasDaConfirmacao.Grupo(i.Estado) != GrupoDaConfirmacao.Encerrado)),
+            new("pedidos", "Pedidos dos pacientes", PedidosAbertos),
+            new("autorizacoes", "Autorizações", _autorizacoes.Dado?.PedemAcao),
+            new("ligacoes", "Ligações", _ligacoes.Dado?.Itens.Count),
+        ]
         : [new("autorizacoes", "Autorizações", _autorizacoes.Dado?.PedemAcao)];
 
     private void TrocarAba(string aba)
@@ -174,85 +197,92 @@
         _modo = null;
     }
 
-    private string ApoioDoProgresso() => _fila.Dado is { Total: > 0 } f
-        ? $"{Formato.DiaPorExtenso(f.Dia).TrimEnd('.')} · {f.Confirmados * 100 / f.Total}%"
-        : Formato.DiaPorExtenso(_dia).TrimEnd('.');
+    private string ApoioDoProgresso() => _dia.Dado is { } d && d.Progresso.Total > 0
+        ? $"{Formato.DiaPorExtenso(d.Data).TrimEnd('.')} · {d.Progresso.Confirmados * 100 / d.Progresso.Total}%"
+        : Formato.DiaPorExtenso(_data).TrimEnd('.');
+
+    private string ApoioDosQueNaoReceberam() => _dia.Dado switch
+    {
+        { EnvioLigado: false } => "o envio pelo WhatsApp está desligado",
+        { } d when d.Quantos(GrupoDaConfirmacao.NaoRecebeu) > 0 => "sem consentimento, sem celular ou falha",
+        _ => "todos puderam receber",
+    };
 
     public void Dispose() => Ligacao.AoGravar -= Recarregar;
 
-    // ═════════════ Confirmar ═════════════
+    // ═════════════ Confirmações ═════════════
 
-    private RenderFragment Confirmar() => __builder =>
+    private RenderFragment Confirmacoes() => __builder =>
     {
         <div class="agenda-barra">
             <div class="agenda-barra__dia">
                 <Botao Tipo="icone" Compacto="true" Icone="esquerda" OnClick="() => MudarDiaAsync(-1)" RotuloAcessivel="Dia anterior" data-acao="dia-anterior" />
-                <h2 data-dia-confirmacao="@_dia.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)">@Formato.DiaPorExtenso(_dia).TrimEnd('.')</h2>
+                <h2 data-dia-confirmacao="@_data.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)">@Formato.DiaPorExtenso(_data).TrimEnd('.')</h2>
                 <Botao Tipo="icone" Compacto="true" Icone="direita" OnClick="() => MudarDiaAsync(1)" RotuloAcessivel="Próximo dia" data-acao="proximo-dia" />
             </div>
-            @if (_fila.Dado is { Total: > 0 } f)
+            @if (_dia.Dado is { } p && p.Progresso.Total > 0)
             {
                 <div class="confirmacao-progresso" data-progresso>
-                    <Medidor Percentual="@(f.Confirmados * 100 / f.Total)" Tipo="entrada" Rotulo="@($"{f.Confirmados} de {f.Total} horários confirmados")" />
-                    <span class="t-12 suave">@f.Confirmados de @f.Total confirmados</span>
+                    <Medidor Percentual="@(p.Progresso.Confirmados * 100 / p.Progresso.Total)" Tipo="entrada" Rotulo="@($"{p.Progresso.Confirmados} de {p.Progresso.Total} horários confirmados")" />
+                    <span class="t-12 suave">@p.Progresso.Confirmados de @p.Progresso.Total confirmados</span>
                 </div>
             }
         </div>
-        switch (_fila.Estado)
+        switch (_dia.Estado)
         {
-            case EstadoDaLeitura.Carregando when _fila.Dado is null:
-                <p class="so-leitor" role="status">Carregando a fila de confirmação…</p>
+            case EstadoDaLeitura.Carregando when _dia.Dado is null:
+                <p class="so-leitor" role="status">Carregando as confirmações…</p>
                 <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
                 return;
             case EstadoDaLeitura.Falha:
-                <FalhaAoCarregar Titulo="Falha ao carregar a fila de confirmação" Texto="Os horários do dia não foram lidos. Nada foi alterado." OnTentarDeNovo="CarregarFilaAsync" Quando="_fila.FalhouEm" />
+                <FalhaAoCarregar Titulo="Falha ao carregar as confirmações" Texto="Os horários do dia não foram lidos. Nada foi alterado." OnTentarDeNovo="CarregarDiaAsync" Quando="_dia.FalhouEm" />
                 return;
         }
 
-        var fila = _fila.Dado!;
-        if (fila.Total == 0 && fila.Itens.Count == 0)
+        var dia = _dia.Dado!;
+        if (!dia.EnvioLigado)
         {
-            <EstadoVazio Titulo="Ninguém marcado neste dia" Texto="Quando houver horários, eles aparecem aqui na ordem de ligar.">
+            <Aviso Tipo="atencao" data-envio-desligado><strong>O envio pelo WhatsApp está desligado.</strong> Nenhum paciente recebe o pedido de confirmação e nenhum horário se confirma sozinho. Quem administra liga em Integrações › WhatsApp, depois de a clínica cadastrar o número na Meta.</Aviso>
+        }
+        else if (dia.Modo == CDML.Aplicacao.Portas.ModoDoEnvioDeWhatsApp.Arquivo)
+        {
+            <Aviso Tipo="info" data-homologacao>Homologação: as mensagens são gravadas em arquivo e nada chega aos pacientes.</Aviso>
+        }
+
+        if (dia.Itens.Count == 0)
+        {
+            <EstadoVazio Titulo="Ninguém marcado neste dia" Texto="Quando houver horários, a confirmação de cada um aparece aqui.">
                 <Acoes><Botao Tipo="texto" Compacto="true" OnClick="() => MudarDiaAsync(1)" data-acao="proximo-dia-vazio">Ver o dia seguinte</Botao></Acoes>
             </EstadoVazio>
             return;
         }
 
-        if (!fila.WhatsAppLigado)
-        {
-            <Aviso Tipo="info" data-whatsapp-desligado>A confirmação pelo WhatsApp ainda não está ligada: confirme por telefone. Quando a clínica ligar o WhatsApp, quem responder "Confirmo" sai sozinho desta fila.</Aviso>
-        }
-
-        var pendentes = fila.Itens.Where(i => i.Estado is EstadoDaConfirmacao.PediuRemarcar or EstadoDaConfirmacao.ALigar or EstadoDaConfirmacao.LigarDeNovo or EstadoDaConfirmacao.Aguardando or EstadoDaConfirmacao.SemContato).ToList();
-        var itens = _filtro switch
-        {
-            "confirmados" => fila.Itens.Where(i => i.Estado == EstadoDaConfirmacao.Confirmado).ToList(),
-            "desmarcaram" => fila.Itens.Where(i => i.Estado == EstadoDaConfirmacao.Desmarcou).ToList(),
-            "todos" => fila.Itens.ToList(),
-            _ => pendentes,
-        };
+        var grupo = FiltrosDoDia.First(f => f.Chave == _filtro).Grupo;
+        var itens = dia.Itens.Where(i => grupo is null ? RegrasDaConfirmacao.Grupo(i.Estado) != GrupoDaConfirmacao.Encerrado : RegrasDaConfirmacao.Grupo(i.Estado) == grupo).ToList();
         <div class="linha linha--quebra g-8" role="group" aria-label="Mostrar" data-filtros-da-confirmacao>
-            <Filtro Texto="Pendentes" Contagem="pendentes.Count" Ativo="@(_filtro == "pendentes")" OnClick="@(() => Filtrar("pendentes"))" data-filtro="pendentes" />
-            <Filtro Texto="Confirmados" Contagem="@fila.Quantos(EstadoDaConfirmacao.Confirmado)" Ativo="@(_filtro == "confirmados")" OnClick="@(() => Filtrar("confirmados"))" data-filtro="confirmados" />
-            <Filtro Texto="Desmarcaram" Contagem="@fila.Quantos(EstadoDaConfirmacao.Desmarcou)" Ativo="@(_filtro == "desmarcaram")" OnClick="@(() => Filtrar("desmarcaram"))" data-filtro="desmarcaram" />
-            <Filtro Texto="Todos" Contagem="fila.Itens.Count" Ativo="@(_filtro == "todos")" OnClick="@(() => Filtrar("todos"))" data-filtro="todos" />
+            @foreach (var (chave, rotulo, g) in FiltrosDoDia)
+            {
+                var conta = g is null ? dia.Itens.Count(i => RegrasDaConfirmacao.Grupo(i.Estado) != GrupoDaConfirmacao.Encerrado) : dia.Quantos(g.Value);
+                if (g is GrupoDaConfirmacao.Encerrado && conta == 0) continue;
+                <Filtro Texto="@rotulo" Contagem="conta" Ativo="@(_filtro == chave)" OnClick="@(() => Filtrar(chave))" data-filtro="@chave" />
+            }
         </div>
         if (itens.Count == 0)
         {
-            <EstadoVazio Titulo="@(_filtro == "pendentes" ? "Todos os horários deste dia estão resolvidos" : "Nenhum horário aqui")"
-                         Texto="@(_filtro == "pendentes" ? "Ninguém falta confirmar. Os confirmados e os que desmarcaram estão nos filtros ao lado." : "Escolha outro filtro.")" />
+            <EstadoVazio Titulo="Nenhum horário aqui" Texto="Escolha outro filtro." />
             return;
         }
 
-        <TabelaExtrato TItem="LinhaDeConfirmacao" Itens="itens" Chave="i => i.Agendamento.AgendamentoId" Legenda="Os horários do dia na ordem de ligar"
-                       RotuloDoDetalhe="Horário escolhido" TituloDoDetalhe="i => i.Agendamento.Paciente" TituloDoVazio="Nenhum horário escolhido" IconeDoVazio="telefone"
-                       TextoDoVazio="Clique no primeiro da fila: o roteiro da ligação e o resultado em um clique aparecem aqui." Resolvido="_resolvido"
-                       Selecionado="@(_escolhido is { } e ? itens.FirstOrDefault(i => i.Agendamento.AgendamentoId == e) : null)" SelecionadoChanged="Escolher">
-            <Cabecalho><th scope="col" class="num">Horário</th><th scope="col" class="col-folga">Paciente · por que primeiro</th><th scope="col">Situação</th></Cabecalho>
+        <TabelaExtrato TItem="ConfirmacaoDoHorario" Itens="itens" Chave="i => i.AgendamentoId" Legenda="A confirmação pelo WhatsApp de cada horário do dia"
+                       RotuloDoDetalhe="Horário escolhido" TituloDoDetalhe="i => i.Paciente" TituloDoVazio="Nenhum horário escolhido" IconeDoVazio="celular"
+                       TextoDoVazio="Clique num horário para ver o que a mensagem fez e, se o paciente pediu algo, resolver." Resolvido="_resolvido"
+                       Selecionado="@(_escolhido is { } e ? itens.FirstOrDefault(i => i.AgendamentoId == e) : null)" SelecionadoChanged="i => { _escolhido = i?.AgendamentoId; _r = null; }">
+            <Cabecalho><th scope="col" class="num">Horário</th><th scope="col" class="col-folga">Paciente</th><th scope="col">Mensagem</th><th scope="col">Situação</th></Cabecalho>
             <Linha Context="i">
-                <td class="num">@RotulosDaRecepcao.Hora(i.Agendamento.Inicio)</td>
-                <td class="col-folga"><Celula Sub="@(i.PorQue.Count == 0 ? i.Agendamento.Profissional : string.Join(" · ", i.PorQue))"><span class="forte">@i.Agendamento.Paciente</span></Celula></td>
-                <td><Celula Sub="@Tentativas(i)"><Selo Texto="@RegrasDaConfirmacao.Rotulo(i.Estado)" Tipo="@RegrasDaConfirmacao.Tom(i.Estado)" /></Celula></td>
+                <td class="num">@RotulosDaRecepcao.Hora(i.Inicio)</td>
+                <td class="col-folga"><Celula Sub="@i.Profissional"><span class="forte">@i.Paciente</span></Celula></td>
+                <td><span class="etapa-na-linha"><Passos Feitos="Passos(i)" /><span class="t-12 suave" data-mensagem>@Etapa(i)</span></span></td>
+                <td data-estado-da-confirmacao="@i.Estado"><Selo Texto="@RegrasDaConfirmacao.Rotulo(i.Estado)" Tipo="@RegrasDaConfirmacao.Tom(i.Estado)" /></td>
             </Linha>
             <Detalhe Context="i">
                 @DetalheDaConfirmacao(i)
@@ -260,78 +290,39 @@
         </TabelaExtrato>
     };
 
-    private RenderFragment DetalheDaConfirmacao(LinhaDeConfirmacao i) => __builder =>
+    private RenderFragment DetalheDaConfirmacao(ConfirmacaoDoHorario i) => __builder =>
     {
-        var a = i.Agendamento;
         <dl class="dados">
-            <dt>Quando</dt><dd>@RotulosDaRecepcao.DiaDaSemana(a.Data) às @RotulosDaRecepcao.Hora(a.Inicio)</dd>
-            <dt>Com</dt><dd>@a.Profissional · @i.Tipo</dd>
-            <dt>Telefone</dt><dd class="num">@(a.Telefone ?? "Não cadastrado")@if (i.OutroTelefone is { } outro) {<span class="suave"> · outro: @outro</span>}</dd>
-            <dt>Vai por</dt><dd>@(a.Convenio ?? "Particular")</dd>
-            @if (i.WhatsApp is { } w) {<dt>WhatsApp</dt><dd><Selo Texto="@w" Tipo="@i.WhatsAppTom" /></dd>}
+            <dt>Horário</dt><dd>@RotulosDaRecepcao.DiaDaSemana(i.Data) às @RotulosDaRecepcao.Hora(i.Inicio)</dd>
+            <dt>Com</dt><dd>@i.Profissional</dd>
+            <dt>Mensagem</dt><dd>@Etapa(i)</dd>
+            @if (i.EnviadaEm is { } em) {<dt>Enviada</dt><dd>@Formato.DataHora(em)</dd>}
+            @if (i.ConfirmadoPor is { } por) {<dt>Confirmado por</dt><dd>@por</dd>}
         </dl>
-        @if (i.Autorizacao is { } au && RegrasDaAutorizacaoPrevia.PedeAcao(au))
-        {
-            <Aviso Tipo="atencao" data-autorizacao-na-confirmacao>Autorização do convênio: @RegrasDaAutorizacaoPrevia.Rotulo(au).ToLower(Formato.PtBr).
-                @if (Usuario.Pode(P.AutorizacaoPrevia)) {<Botao Tipo="texto" Compacto="true" OnClick="@(() => IrParaAutorizacao(a.AgendamentoId))" data-acao="abrir-autorizacao">Abrir a autorização</Botao>}</Aviso>
-        }
-        @if (i.Estado is not (EstadoDaConfirmacao.Confirmado or EstadoDaConfirmacao.Desmarcou or EstadoDaConfirmacao.ForaDaFila))
-        {
-            <section class="roteiro" aria-label="Roteiro da ligação" data-roteiro>
-                <h3 class="t-14">O que falar</h3>
-                <ol class="roteiro__lista">
-                    @foreach (var linha in i.Roteiro) {<li>@linha</li>}
-                </ol>
-            </section>
-        }
-        @if (i.Tentativas.Count > 0)
-        {
-            <section aria-label="Tentativas" data-historico-de-tentativas>
-                <h3 class="t-14">Tentativas</h3>
-                <ul class="pilha g-4">
-                    @foreach (var t in i.Tentativas)
-                    {
-                        <li class="t-12"><span>@ContatoDoAgendamento.Rotulo(t.Resultado)</span> <span class="suave">· @ContatoDoAgendamento.Rotulo(t.Meio) · @Formato.DataHora(t.Em) · @t.Por</span>@if (t.Observacao is { } o) {<span class="suave"> · @o</span>}</li>
-                    }
-                </ul>
-                @if (i.Estado == EstadoDaConfirmacao.Aguardando && i.ProximaTentativa is { } prox) {<p class="t-12" data-proxima>Próxima tentativa a partir das @Formato.Hora(prox).</p>}
-                @if (i.Estado == EstadoDaConfirmacao.SemContato) {<p class="t-12" data-sem-contato>Sem contato: o horário fica sem confirmação. Não desmarque sem falar com o paciente; confira o telefone na ficha.</p>}
-            </section>
-        }
-        @if (_r is { Ok: false } r) {<Aviso Tipo="erro" data-recusa>@(r.Erro("Observacao") ?? r.Erro("Resultado") ?? r.Mensagem)</Aviso>}
-        @if (a.Situacao == SituacaoDoAgendamento.Agendado && Usuario.Pode(P.Agendar))
-        {
-            <CampoTexto Rotulo="Observação" Id="cf-observacao" Valor="@_observacao" ValorChanged="v => _observacao = v" Maximo="200" Opcional="true"
-                        Erro="@_r?.Erro("Observacao")" Dica="Com quem falou, o que ficou combinado. Nunca dado clínico." />
-            <div class="detalhe__pe">
-                <Botao Tipo="principal" Largo="true" OnClick="() => RegistrarAsync(i, ResultadoDaConfirmacao.Confirmou)" RotuloAoGravar="Confirmando…" data-acao="confirmou">Confirmou</Botao>
-                <div class="resultados-da-ligacao" role="group" aria-label="Outro resultado da ligação">
-                    @foreach (var (resultado, rotulo, acao) in OutrosResultados)
-                    {
-                        <Botao Tipo="secundario" Compacto="true" OnClick="() => RegistrarAsync(i, resultado)" data-acao="@acao">@rotulo</Botao>
-                    }
-                    <Botao Tipo="secundario" Compacto="true" OnClick="() => DesmarcarAsync(i)" data-acao="desmarcou">Desmarcou…</Botao>
-                </div>
-                @if (i.Estado == EstadoDaConfirmacao.PediuRemarcar) {<Botao Tipo="texto" Compacto="true" Href="@($"recepcao/agenda?acao=remarcar&ag={a.AgendamentoId}&dia={a.Data:yyyy-MM-dd}")" data-acao="remarcar-na-agenda">Remarcar na agenda</Botao>}
-                <Botao Tipo="texto" Compacto="true" Href="@($"recepcao/pacientes?paciente={a.PacienteId}")" data-acao="ficha">Abrir a ficha@(i.ACompletar.Count > 0 ? " (completar)" : string.Empty)</Botao>
-            </div>
-        }
-        else
-        {
-            <p class="t-12 suave" data-resolvido>@(a.Situacao == SituacaoDoAgendamento.Confirmado ? $"Confirmado{(a.ConfirmadoEm is { } em ? " em " + Formato.DataHora(em) : string.Empty)}." : a.Situacao == SituacaoDoAgendamento.Cancelado ? $"Desmarcado: {a.MotivoDoCancelamento}" : RotulosDaRecepcao.De(a.Situacao) + ".")</p>
-            <div class="detalhe__pe">
-                <Botao Tipo="texto" Compacto="true" Href="@($"recepcao/agenda?ag={a.AgendamentoId}&dia={a.Data:yyyy-MM-dd}")" data-acao="na-agenda">Abrir na agenda</Botao>
-                <Botao Tipo="texto" Compacto="true" Href="@($"recepcao/pacientes?paciente={a.PacienteId}")" data-acao="ficha">Abrir a ficha</Botao>
-            </div>
-        }
+        <Aviso Tipo="@TomDoAviso(i.Estado)" data-explicacao>@RegrasDaConfirmacao.Explicacao(i.Estado)</Aviso>
+        @if (i.Motivo is { } motivo && i.Estado is EstadoDaConfirmacao.NaoEnviada or EstadoDaConfirmacao.NaoSei) {<p class="t-12" data-motivo>@motivo</p>}
+        <div class="detalhe__pe">
+            @if (i.PedidoId is { } pedido)
+            {
+                <Botao Tipo="principal" Largo="true" OnClick="() => AbrirPedido(pedido)" data-acao="abrir-pedido">Resolver o pedido</Botao>
+            }
+            @if (i.Estado is EstadoDaConfirmacao.SemConsentimento or EstadoDaConfirmacao.SemCelular or EstadoDaConfirmacao.NaoEnviada)
+            {
+                <Botao Tipo="secundario" Compacto="true" Href="@($"recepcao/pacientes?paciente={i.PacienteId}")" data-acao="completar-ficha">Completar a ficha</Botao>
+            }
+            <Botao Tipo="texto" Compacto="true" Href="@($"recepcao/agenda?ag={i.AgendamentoId}&dia={i.Data:yyyy-MM-dd}")" data-acao="na-agenda">Abrir na agenda</Botao>
+            @if (i.Estado is not (EstadoDaConfirmacao.SemConsentimento or EstadoDaConfirmacao.SemCelular or EstadoDaConfirmacao.NaoEnviada))
+            {
+                <Botao Tipo="texto" Compacto="true" Href="@($"recepcao/pacientes?paciente={i.PacienteId}")" data-acao="ficha">Abrir a ficha</Botao>
+            }
+        </div>
     };
 
-    private void Escolher(LinhaDeConfirmacao? i)
+    private static string TomDoAviso(EstadoDaConfirmacao e) => RegrasDaConfirmacao.Tom(e) switch
     {
-        _escolhido = i?.Agendamento.AgendamentoId;
-        _r = null;
-        _observacao = null;
-    }
+        "" => "info",
+        var t => t,
+    };
 
     private void Filtrar(string filtro)
     {
@@ -341,43 +332,211 @@
 
     private async Task MudarDiaAsync(int passo)
     {
-        _dia = _dia.AddDays(passo);
+        _data = _data.AddDays(passo);
         _escolhido = null;
         _r = null;
-        await CarregarFilaAsync();
+        await CarregarDiaAsync();
     }
 
-    private static string Tentativas(LinhaDeConfirmacao i)
+    private void AbrirPedido(Guid pedido)
     {
-        if (i.Tentativas.Count == 0) return i.WhatsApp ?? "Nenhuma";
-        var texto = Formato.Quantos(i.Tentativas.Count, "tentativa", "tentativas");
-        return i.Estado == EstadoDaConfirmacao.Aguardando && i.ProximaTentativa is { } p ? $"{texto} · de novo às {Formato.Hora(p)}" : texto;
-    }
-
-    private async Task RegistrarAsync(LinhaDeConfirmacao i, ResultadoDaConfirmacao resultado)
-    {
-        var t = await Servico.RegistrarTentativaAsync(i.Agendamento.AgendamentoId, resultado, _observacao);
-        _r = t.Resultado;
-        if (!_r.Ok) return;
-        Notificacoes.Sucesso($"{i.Agendamento.Paciente}: {_r.Mensagem}");
+        _aba = "pedidos";
+        _escolhidoPedido = pedido;
+        _verEncerrados = false;
         _r = null;
-        _observacao = null;
-        _resolvido = i.Agendamento.AgendamentoId;
-        await CarregarFilaAsync();
-        // Vai para o próximo da fila que pede ligação (o que acabou de ser resolvido sai da vez).
-        _escolhido = _fila.Dado?.Itens.FirstOrDefault(x => x.Agendamento.AgendamentoId != i.Agendamento.AgendamentoId
-            && x.Estado is EstadoDaConfirmacao.PediuRemarcar or EstadoDaConfirmacao.ALigar or EstadoDaConfirmacao.LigarDeNovo)?.Agendamento.AgendamentoId;
-        if (t.VagaAberta is { } vaga) await MostrarVagaAsync(vaga);
     }
 
-    /// <summary>Desmarcar cancela o horário: pede a confirmação antes (a observação, se houver, vira o motivo).</summary>
-    private async Task DesmarcarAsync(LinhaDeConfirmacao i)
+    /// <summary>Os quatro passos da mensagem: enviada, entregue, lida, respondida. Sem mensagem, nenhum.</summary>
+    private static int Passos(ConfirmacaoDoHorario i) => i.Resposta != RespostaDoPaciente.Nenhuma || i.PedidoId is not null ? 4 : i.Situacao switch
     {
-        var a = i.Agendamento;
-        var ok = await Dialogos.ConfirmarAsync("Desmarcar este horário?",
-            $"{a.Paciente}, {RotulosDaRecepcao.DiaDaSemana(a.Data)} às {RotulosDaRecepcao.Hora(a.Inicio)} com {a.Profissional}. O horário é cancelado (o registro fica, com o motivo) e a vaga volta para a agenda.",
-            "Desmarcar", perigo: true);
-        if (ok) await RegistrarAsync(i, ResultadoDaConfirmacao.Desmarcou);
+        SituacaoDaMensagem.Enviada => 1,
+        SituacaoDaMensagem.Entregue => 2,
+        SituacaoDaMensagem.Lida => 3,
+        _ => 0,
+    };
+
+    /// <summary>O que a mensagem fez, em palavras da recepção (o passo da linha).</summary>
+    private static string Etapa(ConfirmacaoDoHorario i) => i.Resposta switch
+    {
+        RespostaDoPaciente.Confirmou => "Respondeu \"Confirmo\"",
+        RespostaDoPaciente.PediuRemarcar => "Respondeu \"Preciso remarcar\"",
+        RespostaDoPaciente.PediuCancelar => "Respondeu \"Preciso cancelar\"",
+        _ => i.Situacao is { } s ? MensagemDeWhatsApp.Rotulo(s)
+            : i.Previsto is { } p ? $"Sai {p}"
+            : i.Estado switch
+            {
+                EstadoDaConfirmacao.Confirmado => "Sem mensagem: já estava confirmado",
+                EstadoDaConfirmacao.SemConsentimento => "Não recebe: sem consentimento",
+                EstadoDaConfirmacao.SemCelular => "Não recebe: sem celular",
+                EstadoDaConfirmacao.EnvioDesligado => "Não sai: envio desligado",
+                EstadoDaConfirmacao.NaoSaiu => "Não saiu a tempo",
+                _ => "Sem mensagem",
+            },
+    };
+
+    // ═════════════ Pedidos dos pacientes ═════════════
+
+    private RenderFragment Pedidos() => __builder =>
+    {
+        switch (_pedidos.Estado)
+        {
+            case EstadoDaLeitura.Carregando when _pedidos.Dado is null:
+                <p class="so-leitor" role="status">Carregando os pedidos dos pacientes…</p>
+                <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+                return;
+            case EstadoDaLeitura.Falha:
+                <FalhaAoCarregar Titulo="Falha ao carregar os pedidos dos pacientes" Texto="As mensagens não foram lidas. Nada foi alterado." OnTentarDeNovo="CarregarPedidosAsync" Quando="_pedidos.FalhouEm" />
+                return;
+        }
+
+        var todas = _pedidos.Dado!;
+        var abertas = todas.Where(m => m.Aberta).ToList();
+        var encerradas = todas.Where(m => !m.Aberta).ToList();
+        var itens = _verEncerrados ? encerradas : abertas;
+        <div class="linha linha--quebra g-8" role="group" aria-label="Mostrar" data-filtros-dos-pedidos>
+            <Filtro Texto="Esperam a recepção" Contagem="abertas.Count" Ativo="@(!_verEncerrados)" OnClick="@(() => VerEncerrados(false))" data-filtro="abertos" />
+            <Filtro Texto="Resolvidos e respostas (7 dias)" Contagem="encerradas.Count" Ativo="@_verEncerrados" OnClick="@(() => VerEncerrados(true))" data-filtro="encerrados" />
+        </div>
+        if (itens.Count == 0)
+        {
+            <EstadoVazio Titulo="@(_verEncerrados ? "Nada nos últimos 7 dias" : "Nenhum pedido espera a recepção")"
+                         Texto="@(_verEncerrados ? "As respostas dos pacientes e os pedidos resolvidos ficam aqui por 7 dias." : "Quando um paciente tocar em \"Preciso remarcar\" ou \"Preciso cancelar\", ou escrever uma mensagem, o pedido aparece aqui e no sino.")" />
+            return;
+        }
+
+        <TabelaExtrato TItem="MensagemDoPacienteNaTela" Itens="itens" Chave="m => m.Id" Legenda="@(_verEncerrados ? "Respostas e pedidos resolvidos" : "Pedidos dos pacientes que esperam a recepção")"
+                       RotuloDoDetalhe="Pedido escolhido" TituloDoDetalhe="m => m.Quem" TituloDoVazio="Nenhum pedido escolhido" IconeDoVazio="celular"
+                       TextoDoVazio="Clique num pedido para cancelar o horário, remarcar ou manter, ou para ler a mensagem." Resolvido="_resolvido"
+                       Selecionado="@(_escolhidoPedido is { } e ? itens.FirstOrDefault(m => m.Id == e) : null)" SelecionadoChanged="m => { _escolhidoPedido = m?.Id; _r = null; }">
+            <Cabecalho><th scope="col" class="num">Recebido</th><th scope="col" class="col-folga">Paciente</th><th scope="col">Pediu</th><th scope="col">Horário</th></Cabecalho>
+            <Linha Context="m">
+                <td class="num">@Quando(m.RecebidaEm)</td>
+                <td class="col-folga"><Celula Sub="@m.TelefoneMascarado"><span class="forte">@m.Quem</span></Celula></td>
+                <td data-pedido="@m.Interpretacao"><Celula Sub="@(m.ResolvidaEm is null ? null : MensagemRecebidaDoWhatsApp.Rotulo(m.Desfecho))">@if (OQuePediu(m) is { } s) {<Selo Texto="@s.Texto" Tipo="@(m.Aberta ? s.Tom : "")" />} else {<span class="t-12">@Resumo(m.Texto)</span>}</Celula></td>
+                <td>@if (m.Horario is { } h) {<Celula Sub="@m.Profissional">@h</Celula>} else {<span class="suave">—</span>}</td>
+            </Linha>
+            <Detalhe Context="m">
+                @DetalheDoPedido(m)
+            </Detalhe>
+        </TabelaExtrato>
+    };
+
+    private RenderFragment DetalheDoPedido(MensagemDoPacienteNaTela m) => __builder =>
+    {
+        <dl class="dados">
+            <dt>Recebido</dt><dd>@Formato.DataHora(m.RecebidaEm)</dd>
+            <dt>Celular</dt><dd class="num">@m.TelefoneMascarado</dd>
+            @if (m.Horario is { } h) {<dt>Horário</dt><dd>@h com @m.Profissional@if (m.SituacaoDoAgendamento is { } sa) {<span class="suave"> · @RotulosDaRecepcao.De(sa)</span>}</dd>}
+        </dl>
+        @if (m.EhPedido && OQuePediu(m) is { } pediu)
+        {
+            <div class="pedido-do-paciente" data-pedido-do-paciente>
+                <strong>@pediu.Texto</strong>
+                <span class="t-12 suave">Tocou em "@(m.Interpretacao == RespostaDoPaciente.PediuCancelar ? ModelosDoWhatsApp.BotaoCancelar : ModelosDoWhatsApp.BotaoRemarcar)" no WhatsApp. O horário continua marcado até você agir.</span>
+            </div>
+        }
+        else if (m.Texto is { } texto && m.Tipo != TipoDaMensagemRecebida.Botao)
+        {
+            <blockquote class="mensagem-do-paciente" data-texto-do-paciente>@texto</blockquote>
+        }
+        @if (m.HorarioMudou && m.Aberta) {<Aviso Tipo="atencao" data-horario-mudou>O horário já mudou depois da mensagem: o paciente respondeu sobre o horário antigo. Fale com ele antes de mexer.</Aviso>}
+        @if (!m.EhPedido || !m.Aberta) {<Aviso Tipo="@(m.Aberta ? "atencao" : "info")" data-efeito>@m.Efeito</Aviso>}
+        @if (m.ResolvidaEm is { } em) {<p class="t-12 suave" data-desfecho>@MensagemRecebidaDoWhatsApp.Rotulo(m.Desfecho) por @m.ResolvidaPor em @Formato.DataHora(em).</p>}
+        @if (_r is { Ok: false } r) {<Aviso Tipo="erro" data-recusa>@r.Mensagem</Aviso>}
+        <div class="detalhe__pe">
+            @if (m.Aberta && Usuario.Pode(P.Agendar))
+            {
+                @AcoesDoPedido(m)
+            }
+            @if (m.PacienteId is { } p) {<Botao Tipo="texto" Compacto="true" Href="@($"recepcao/pacientes?paciente={p}")" data-acao="ficha">Abrir a ficha</Botao>}
+            @if (m.AgendamentoId is { } ag && !(m.Aberta && m.EhPedido)) {<Botao Tipo="texto" Compacto="true" Href="@($"recepcao/agenda?ag={ag}{(m.Data is { } d ? $"&dia={d:yyyy-MM-dd}" : string.Empty)}")" data-acao="na-agenda">Abrir na agenda</Botao>}
+        </div>
+    };
+
+    /// <summary>
+    /// As ações do pedido aberto: uma principal (a que o paciente pediu), as outras secundárias. Cancelar pede confirmação (não
+    /// tem volta); remarcar abre a agenda já no horário (o pedido fecha quando o novo horário é gravado); manter fecha sem mudar.
+    /// </summary>
+    private RenderFragment AcoesDoPedido(MensagemDoPacienteNaTela m) => __builder =>
+    {
+        if (!m.EhPedido)
+        {
+            <Botao Tipo="principal" Largo="true" OnClick="() => MarcarComoLidaAsync(m)" RotuloAoGravar="Gravando…" data-acao="lida">Marcar como lida</Botao>
+            return;
+        }
+
+        var remarcar = $"recepcao/agenda?acao=remarcar&ag={m.AgendamentoId}{(m.Data is { } d ? $"&dia={d:yyyy-MM-dd}" : string.Empty)}";
+        switch (m.SituacaoDoAgendamento)
+        {
+            case SituacaoDoAgendamento.Cancelado:
+                <Botao Tipo="principal" Largo="true" OnClick="() => FecharAsync(m, DesfechoDoPedido.HorarioCancelado)" RotuloAoGravar="Gravando…" data-acao="fechar-cancelado">Fechar: o horário já está cancelado</Botao>
+                return;
+            case not (SituacaoDoAgendamento.Agendado or SituacaoDoAgendamento.Confirmado):
+                <Botao Tipo="principal" Largo="true" OnClick="() => FecharAsync(m, DesfechoDoPedido.Mantido)" RotuloAoGravar="Gravando…" data-acao="manter">Fechar o pedido</Botao>
+                return;
+        }
+
+        if (m.HorarioMudou)
+        {
+            <Botao Tipo="principal" Largo="true" OnClick="() => FecharAsync(m, DesfechoDoPedido.HorarioRemarcado)" RotuloAoGravar="Gravando…" data-acao="fechar-remarcado">Fechar: o horário já foi remarcado</Botao>
+            <Botao Tipo="secundario" Compacto="true" OnClick="() => CancelarAsync(m)" data-acao="cancelar-horario">Cancelar o horário…</Botao>
+        }
+        else if (m.Interpretacao == RespostaDoPaciente.PediuCancelar)
+        {
+            <Botao Tipo="principal" Largo="true" OnClick="() => CancelarAsync(m)" RotuloAoGravar="Cancelando…" data-acao="cancelar-horario">Cancelar o horário…</Botao>
+            <Botao Tipo="secundario" Compacto="true" Href="@remarcar" data-acao="remarcar">Remarcar na agenda</Botao>
+        }
+        else
+        {
+            <Botao Tipo="principal" Largo="true" Href="@remarcar" data-acao="remarcar">Remarcar na agenda</Botao>
+            <Botao Tipo="secundario" Compacto="true" OnClick="() => CancelarAsync(m)" data-acao="cancelar-horario">Cancelar o horário…</Botao>
+        }
+
+        <Botao Tipo="texto" Compacto="true" OnClick="() => FecharAsync(m, DesfechoDoPedido.Mantido)" data-acao="manter">Falei com o paciente: manter</Botao>
+    };
+
+    private void VerEncerrados(bool ver)
+    {
+        _verEncerrados = ver;
+        _escolhidoPedido = null;
+        _r = null;
+    }
+
+    private async Task MarcarComoLidaAsync(MensagemDoPacienteNaTela m)
+    {
+        _r = await WhatsApp.ResolverAsync(m.Id);
+        if (!_r.Ok) return;
+        Notificacoes.Sucesso($"{m.Quem}: {_r.Mensagem}");
+        await DepoisDoPedidoAsync(m);
+    }
+
+    /// <summary>Cancelar o horário não tem volta: confirma antes, com o motivo já escrito.</summary>
+    private async Task CancelarAsync(MensagemDoPacienteNaTela m)
+    {
+        var ok = await Dialogos.ConfirmarAsync("Cancelar este horário?",
+            $"{m.Quem}, {m.Horario} com {m.Profissional}. Motivo: \"{ServicoDoWhatsApp.MotivoDoCancelamentoPeloPaciente}\" O registro fica com o motivo, a vaga volta para a agenda e quem da lista de espera combina aparece em seguida.",
+            "Cancelar o horário", perigo: true);
+        if (ok) await FecharAsync(m, DesfechoDoPedido.HorarioCancelado);
+    }
+
+    private async Task FecharAsync(MensagemDoPacienteNaTela m, DesfechoDoPedido desfecho)
+    {
+        var feito = await WhatsApp.ResolverPedidoAsync(m.Id, desfecho);
+        _r = feito.Resultado;
+        if (!_r.Ok) return;
+        Notificacoes.Sucesso($"{m.Quem}: {_r.Mensagem}");
+        await DepoisDoPedidoAsync(m);
+        await CarregarDiaAsync();
+        if (feito.VagaAberta is { } vaga) await MostrarVagaAsync(vaga);
+    }
+
+    private async Task DepoisDoPedidoAsync(MensagemDoPacienteNaTela m)
+    {
+        _r = null;
+        _resolvido = m.Id;
+        await CarregarPedidosAsync();
+        // Vai para o próximo pedido aberto (o resolvido sai da vez).
+        _escolhidoPedido = _pedidos.Dado?.FirstOrDefault(x => x.Aberta && x.Id != m.Id)?.Id;
     }
 
     private async Task MostrarVagaAsync(VagaPedida vaga)
@@ -396,15 +555,23 @@
     {
         if (agendou || _vagaAberta is null) _vagaAberta = null;
         else _vagaAberta = await Marcacao.QuemCombinaAsync(_vagaAberta.Vaga);
-        await CarregarFilaAsync();
+        await CarregarDiaAsync();
     }
 
-    private void IrParaAutorizacao(Guid agendamentoId)
+    /// <summary>O que o paciente pediu, em palavras da recepção.</summary>
+    private static (string Texto, string Tom)? OQuePediu(MensagemDoPacienteNaTela m) => m.Interpretacao switch
     {
-        _aba = "autorizacoes";
-        _escolhidaAutorizacao = agendamentoId;
-        _modo = null;
-    }
+        RespostaDoPaciente.PediuCancelar => ("Pediu para cancelar", "atencao"),
+        RespostaDoPaciente.PediuRemarcar => ("Pediu para remarcar", "atencao"),
+        RespostaDoPaciente.Confirmou => ("Confirmo", "sucesso"),
+        RespostaDoPaciente.AceitouVaga => ("Quer o horário", "info"),
+        RespostaDoPaciente.RecusouVaga => ("Não pode", ""),
+        _ => null,
+    };
+
+    private string Quando(DateTimeOffset em) => CDML.Dominio.Financeiro.DiaEmBrasilia.De(em) == Relogio.Hoje ? Formato.Hora(em) : Formato.DataHora(em);
+
+    private static string Resumo(string? texto) => texto is null ? "—" : texto.Length <= 32 ? texto : texto[..31] + "…";
 
     // ═════════════ Autorizações ═════════════
 

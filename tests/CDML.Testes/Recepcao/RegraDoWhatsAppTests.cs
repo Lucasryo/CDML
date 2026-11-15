@@ -91,7 +91,7 @@ public class RegraDoWhatsAppTests
         RegraDaConfirmacaoPorWhatsApp.PrimeiroNome("Maria Exemplo da Silva").Should().Be("Maria");
         var texto = ModelosDoWhatsApp.TextoPreenchido(ModelosDoWhatsApp.Confirmacao,
             new CDML.Aplicacao.Portas.HorarioNaMensagem("Maria", "Clínica Exemplo", "Dra. Exemplo", new DateOnly(2026, 11, 13), new TimeOnly(9, 0)));
-        texto.Should().Be("Olá, Maria! Seu horário na Clínica Exemplo com Dra. Exemplo está marcado para sexta-feira, 13/11, às 09:00. Você confirma a presença?");
+        texto.Should().Be("Olá, Maria! Seu horário na Clínica Exemplo com Dra. Exemplo está marcado para sexta-feira, 13/11, às 09:00. Você confirma a presença? Se precisar remarcar ou cancelar, toque no botão e a recepção cuida do seu pedido.");
     }
 
     [Theory]
@@ -151,11 +151,42 @@ public class RegraDoWhatsAppTests
     [InlineData(FinalidadeDaMensagem.ConfirmacaoDeHorario, "Confirmo", RespostaDoPaciente.Confirmou)]
     [InlineData(FinalidadeDaMensagem.ConfirmacaoDeHorario, " confirmo ", RespostaDoPaciente.Confirmou)]
     [InlineData(FinalidadeDaMensagem.ConfirmacaoDeHorario, "Preciso remarcar", RespostaDoPaciente.PediuRemarcar)]
+    [InlineData(FinalidadeDaMensagem.ConfirmacaoDeHorario, "Preciso cancelar", RespostaDoPaciente.PediuCancelar)]
     [InlineData(FinalidadeDaMensagem.ConfirmacaoDeHorario, "Quero o horário", RespostaDoPaciente.Nenhuma)]
     [InlineData(FinalidadeDaMensagem.OfertaDeVaga, "Quero o horário", RespostaDoPaciente.AceitouVaga)]
     [InlineData(FinalidadeDaMensagem.OfertaDeVaga, "Não posso", RespostaDoPaciente.RecusouVaga)]
     public void O_botao_quer_dizer_o_que_a_finalidade_diz(FinalidadeDaMensagem f, string botao, RespostaDoPaciente esperado) =>
         ModelosDoWhatsApp.Interpretar(f, botao).Should().Be(esperado);
+
+    [Fact]
+    public void O_modelo_de_confirmacao_oferece_confirmar_remarcar_e_cancelar() =>
+        ModelosDoWhatsApp.Confirmacao.Botoes.Should().Equal("Confirmo", "Preciso remarcar", "Preciso cancelar");
+
+    [Fact]
+    public void Pedido_de_remarcar_ou_cancelar_so_fecha_mudando_a_agenda_ou_mantendo_e_uma_vez_so()
+    {
+        var m = Nova();
+        var pedido = MensagemRecebidaDoWhatsApp.Registrar("wamid.P1", "5511987654321", TipoDaMensagemRecebida.Botao, "Preciso cancelar", Agora, m, null,
+            RespostaDoPaciente.PediuCancelar, "Pediu para cancelar.", true);
+        pedido.EhPedidoDoHorario.Should().BeTrue();
+        var lerComoLido = () => pedido.Resolver(Autor.Sistema, Agora);
+        lerComoLido.Should().Throw<RegraVioladaException>().WithMessage("*pedido do paciente*");
+        var desfechoInvalido = () => pedido.Fechar(DesfechoDoPedido.Lida, Autor.Sistema, Agora);
+        desfechoInvalido.Should().Throw<ArgumentOutOfRangeException>();
+
+        pedido.Fechar(DesfechoDoPedido.HorarioCancelado, new Autor(null, "Joana Recepção"), Agora);
+        (pedido.Pendente, pedido.Desfecho, pedido.ResolvidaPorNome).Should().Be((false, DesfechoDoPedido.HorarioCancelado, "Joana Recepção"));
+        var deNovo = () => pedido.Fechar(DesfechoDoPedido.Mantido, Autor.Sistema, Agora);
+        deNovo.Should().Throw<RegraVioladaException>().WithMessage("Já resolvida por Joana Recepção.");
+
+        var texto = MensagemRecebidaDoWhatsApp.Registrar("wamid.P2", "5511987654321", TipoDaMensagemRecebida.Texto, "Posso levar acompanhante?", Agora, null, null,
+            RespostaDoPaciente.Nenhuma, "Mensagem do paciente.", true);
+        texto.EhPedidoDoHorario.Should().BeFalse();
+        var fecharTexto = () => texto.Fechar(DesfechoDoPedido.Mantido, Autor.Sistema, Agora);
+        fecharTexto.Should().Throw<RegraVioladaException>();
+        texto.Resolver(Autor.Sistema, Agora);
+        texto.Desfecho.Should().Be(DesfechoDoPedido.Lida);
+    }
 
     private static MensagemDeWhatsApp Nova() => MensagemDeWhatsApp.Preparar(FinalidadeDaMensagem.ConfirmacaoDeHorario, "conf-teste", "cdml_confirmacao_de_horario",
         "5511987654321", Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), null, new DateOnly(2026, 11, 13), new TimeOnly(9, 0), Autor.Sistema, Agora);

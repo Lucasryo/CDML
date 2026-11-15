@@ -52,7 +52,7 @@ public interface IEnvioDeWhatsApp
     /// <summary>O nome do modelo de cada finalidade, como cadastrado na Meta (padrão do sistema ou o do servidor).</summary>
     string NomeDoModelo(FinalidadeDaMensagem finalidade);
 
-    /// <summary>A confirmação do horário, com os botões "Confirmo" e "Preciso remarcar".</summary>
+    /// <summary>A confirmação do horário, com os botões "Confirmo", "Preciso remarcar" e "Preciso cancelar".</summary>
     Task<RespostaDoWhatsApp> EnviarConfirmacaoAsync(PedidoDeWhatsApp pedido, CancellationToken ct = default);
 
     /// <summary>A oferta de um horário que abriu (lista de espera), com os botões "Quero o horário" e "Não posso".</summary>

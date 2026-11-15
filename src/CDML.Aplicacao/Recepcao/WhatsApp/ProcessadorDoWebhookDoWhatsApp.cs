@@ -17,8 +17,9 @@ public sealed record ResumoDoWebhook(int StatusAplicados, int StatusIgnorados, i
 /// <item>cada mensagem recebida tem o id da Meta único no banco: a segunda vez é ignorada.</item>
 /// </list>
 /// "Confirmo" confirma o agendamento em nome do paciente ("Paciente, por WhatsApp", na trilha), só se o horário ainda é o que
-/// a mensagem levou e ainda está agendado. "Preciso remarcar", texto livre e qualquer resposta a horário que mudou viram
-/// pendência da recepção: o sistema NÃO remarca nem cancela sozinho.
+/// a mensagem levou e ainda está agendado. "Preciso remarcar" e "Preciso cancelar" viram PEDIDO para a secretária (decisão do
+/// dono, 15/11/2026): o horário continua marcado, com o selo, até ela cancelar, remarcar ou manter. Texto livre e qualquer
+/// resposta a horário que mudou viram pendência de leitura. O sistema NÃO remarca nem cancela sozinho.
 /// </summary>
 public sealed class ProcessadorDoWebhookDoWhatsApp(IDadosDoFinanceiro dados, IRelogio relogio)
 {
@@ -151,7 +152,10 @@ public sealed class ProcessadorDoWebhookDoWhatsApp(IDadosDoFinanceiro dados, IRe
         }
         else if (respondida!.Resposta != RespostaDoPaciente.Nenhuma && respondida.Resposta != interpretacao)
         {
-            efeito = $"Mudou a resposta (antes: {Rotulo(respondida.Resposta)}; agora: {Rotulo(interpretacao)}). Fale com o paciente.";
+            // Confirmou e depois pediu para cancelar (ou o contrário): vale o pedido mais novo, para a secretária decidir.
+            efeito = $"Mudou a resposta (antes: {Rotulo(respondida.Resposta)}; agora: {Rotulo(interpretacao)})."
+                + (interpretacao is RespostaDoPaciente.PediuRemarcar or RespostaDoPaciente.PediuCancelar
+                    ? " O horário continua marcado até a recepção agir." : " Fale com o paciente.");
         }
         else if (respondida.Resposta == interpretacao)
         {
@@ -164,7 +168,8 @@ public sealed class ProcessadorDoWebhookDoWhatsApp(IDadosDoFinanceiro dados, IRe
             (efeito, pedeAcao) = interpretacao switch
             {
                 RespostaDoPaciente.Confirmou => await ConfirmarAsync(respondida, agora, ct).ConfigureAwait(false),
-                RespostaDoPaciente.PediuRemarcar => ("Pediu para remarcar: ligue e remarque na agenda. O horário continua marcado até a recepção mudar.", true),
+                RespostaDoPaciente.PediuRemarcar => ("Pediu para remarcar. O horário continua marcado até a recepção remarcar ou manter.", true),
+                RespostaDoPaciente.PediuCancelar => ("Pediu para cancelar. O horário continua marcado até a recepção cancelar ou manter.", true),
                 RespostaDoPaciente.AceitouVaga => ("Quer o horário oferecido: marque na agenda, se ainda estiver livre, e avise o paciente.", true),
                 _ => ("Não pode no horário oferecido: ofereça ao próximo da lista de espera.", true),
             };
@@ -245,6 +250,7 @@ public sealed class ProcessadorDoWebhookDoWhatsApp(IDadosDoFinanceiro dados, IRe
     {
         RespostaDoPaciente.Confirmou => "confirmou",
         RespostaDoPaciente.PediuRemarcar => "pediu para remarcar",
+        RespostaDoPaciente.PediuCancelar => "pediu para cancelar",
         RespostaDoPaciente.AceitouVaga => "quer o horário",
         RespostaDoPaciente.RecusouVaga => "não pode",
         _ => "nenhuma",

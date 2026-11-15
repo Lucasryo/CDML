@@ -78,6 +78,9 @@
 [data-situacao="faltou"] > .bloco-lugar .bloco { border-left-color: var(--cor-erro); background: var(--cor-erro-fundo); }
 [data-situacao="faltou"] > .bloco-lugar .bloco__nome { text-decoration: line-through; color: var(--cor-texto-suave); }
 [data-encaixe] > .bloco-lugar .bloco { border-style: dashed; border-left-style: solid; }
+/* O paciente pediu (WhatsApp) para remarcar ou cancelar: o bloco fica em atenção até a secretária agir; o texto vai no apoio e na dica. */
+.grade-agenda__bloco .bloco-lugar .bloco[data-pedido] { border-color: var(--cor-atencao); border-left-color: var(--cor-atencao); background: var(--cor-atencao-fundo); }
+.bloco__pedido { color: var(--cor-atencao-texto); font-weight: var(--peso-medio); }
 
 /* ---------- O livre: discreto até o mouse ou o foco; com gente da lista de espera, marcado ---------- */
 .livre { display: flex; align-items: center; gap: var(--esp-8); width: 100%; height: 100%; padding: 0 var(--esp-8); overflow: hidden;
@@ -93,9 +96,10 @@ button.livre:hover, .livre:focus-visible, .livre[aria-expanded="true"] { border-
 .livre__espera { flex: none; margin-left: auto; padding: 0 var(--esp-8); border-radius: var(--raio-pilula); background: var(--cor-superficie); font: var(--tipo-meta);
   white-space: nowrap; }
 
-.legenda-da-agenda__encaixe, .legenda-da-agenda__espera { display: inline-block; width: var(--esp-16); height: var(--esp-8); border-radius: var(--raio-4); }
+.legenda-da-agenda__encaixe, .legenda-da-agenda__espera, .legenda-da-agenda__pedido { display: inline-block; width: var(--esp-16); height: var(--esp-8); border-radius: var(--raio-4); }
 .legenda-da-agenda__encaixe { border: var(--traco-1) dashed var(--cor-fio-forte); }
 .legenda-da-agenda__espera { border: var(--traco-1) dashed var(--cor-atencao); background: var(--cor-atencao-fundo); }
+.legenda-da-agenda__pedido { border: var(--traco-1) solid var(--cor-atencao); background: var(--cor-atencao-fundo); }
 
 /* O pop-out que nasce para cima e à esquerda (bloco embaixo, na última coluna). Dentro da grade, quem escolhe o lado é a tela
    (pela posição do bloco no dia): a virada automática para cima cortaria o pop-out no topo da grade. */

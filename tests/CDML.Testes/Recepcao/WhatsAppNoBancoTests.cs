@@ -90,7 +90,7 @@ public class WhatsAppNoBancoTests
         (await a.Banco().Set<RegistroDeAuditoria>().CountAsync(x => x.Acao == "whatsapp.confirmacao.enviada" && x.UsuarioNome == Autor.Sistema.Nome)).Should().Be(1);
 
         var dia = await a.Servico<IServicoDoWhatsApp>().ConfirmacoesAsync(Sexta);
-        dia.Itens.Select(i => i.SemEnvio).Should().BeEquivalentTo(new string?[] { null, "Sem consentimento para WhatsApp", "Sem celular válido no cadastro" });
+        dia.Itens.Select(i => i.Estado).Should().BeEquivalentTo([EstadoDaConfirmacao.SemResposta, EstadoDaConfirmacao.SemConsentimento, EstadoDaConfirmacao.SemCelular]);
     }
 
     [FatoComBanco]
@@ -185,28 +185,127 @@ public class WhatsAppNoBancoTests
         (await a.Servico<IServicoDoWhatsApp>().SelosAsync([ag]))[ag].Texto.Should().Be("Confirmado pelo WhatsApp");
     }
 
+    /// <summary>Manda a confirmação e devolve a resposta do paciente pelo botão, como a Meta entrega no webhook.</summary>
+    private static async Task<MensagemDeWhatsApp> ResponderAsync(Cenario c, Guid agendamento, string botao, string idDaResposta)
+    {
+        await RodarAsync(c);
+        var m = await c.A.Banco().Set<MensagemDeWhatsApp>().SingleAsync(x => x.AgendamentoId == agendamento);
+        await c.A.Servico<ProcessadorDoWebhookDoWhatsApp>().ProcessarAsync(new LoteDoWebhookDoWhatsApp([],
+            [new RecebidaDoWhatsApp(idDaResposta, "5511987654321", DateTimeOffset.Now, TipoDaMensagemRecebida.Botao, botao, m.IdNaMeta)]));
+        return m;
+    }
+
     [FatoComBanco]
-    public async Task Preciso_remarcar_vira_pendencia_e_o_sistema_nao_mexe_no_horario()
+    public async Task Preciso_remarcar_vira_pedido_o_horario_fica_com_o_selo_e_remarcar_na_agenda_fecha_o_pedido_no_mesmo_salvamento()
     {
         var c = await CenarioAsync();
         await using var a = c.A;
         var ag = await MarcarAsync(c, c.ComWhatsApp, Sexta, 9);
-        await RodarAsync(c);
-        var m = await a.Banco().Set<MensagemDeWhatsApp>().SingleAsync();
-
-        await a.Servico<ProcessadorDoWebhookDoWhatsApp>().ProcessarAsync(new LoteDoWebhookDoWhatsApp([],
-            [new RecebidaDoWhatsApp("wamid.RESP2", "5511987654321", DateTimeOffset.Now, TipoDaMensagemRecebida.Botao, "Preciso remarcar", m.IdNaMeta)]));
+        await ResponderAsync(c, ag, "Preciso remarcar", "wamid.RESP2");
 
         var agendamento = await a.Banco().Set<Agendamento>().SingleAsync(x => x.Id == ag);
-        (agendamento.Situacao, agendamento.Data, agendamento.Inicio).Should().Be((SituacaoDoAgendamento.Agendado, Sexta, new TimeOnly(9, 0)));
+        (agendamento.Situacao, agendamento.Data, agendamento.Inicio).Should().Be((SituacaoDoAgendamento.Agendado, Sexta, new TimeOnly(9, 0)), "o sistema não mexe no horário sozinho");
         var servico = a.Servico<IServicoDoWhatsApp>();
         (await servico.PendentesAsync()).Should().Be(1);
-        var lida = (await servico.MensagensDosPacientesAsync()).Should().ContainSingle().Subject;
-        (lida.Quem, lida.Interpretacao, lida.PedeAcao).Should().Be(("Maria Exemplo Zap", RespostaDoPaciente.PediuRemarcar, true));
+        var pedido = (await servico.MensagensDosPacientesAsync()).Should().ContainSingle().Subject;
+        (pedido.Quem, pedido.Interpretacao, pedido.EhPedido, pedido.Aberta).Should().Be(("Maria Exemplo Zap", RespostaDoPaciente.PediuRemarcar, true, true));
+        var selo = (await servico.SelosAsync([ag]))[ag];
+        (selo.Texto, selo.PedidoId).Should().Be(("Pediu para remarcar", pedido.Id));
+        (await servico.PedidosAbertosAsync([ag]))[ag].Pedido.Should().Be(RespostaDoPaciente.PediuRemarcar);
+        (await servico.ConfirmacoesAsync(Sexta)).Itens.Single().Estado.Should().Be(EstadoDaConfirmacao.PediuRemarcar);
+        (await servico.ResolverAsync(pedido.Id)).Mensagem.Should().Contain("É um pedido", "pedido não se fecha como \"lido\": a agenda tem de refletir");
+        (await servico.ResolverPedidoAsync(pedido.Id, DesfechoDoPedido.HorarioRemarcado)).Mensagem.Should().Contain("Remarque na agenda");
 
-        (await servico.ResolverAsync(lida.Id)).Sucesso.Should().BeTrue();
+        (await a.Servico<IServicoDaAgenda>().RemarcarAsync(ag, Sexta, new TimeOnly(14, 0), false)).Sucesso.Should().BeTrue();
+
+        var fechado = await a.Banco().Set<MensagemRecebidaDoWhatsApp>().SingleAsync();
+        (fechado.Desfecho, fechado.ResolvidaPorNome).Should().Be((DesfechoDoPedido.HorarioRemarcado, "Joana Recepção"));
+        (await servico.PendentesAsync()).Should().Be(0);
+        (await servico.SelosAsync([ag])).Should().BeEmpty("o horário novo ainda não recebeu mensagem; o pedido fechou");
+        (await a.Banco().Set<RegistroDeAuditoria>().CountAsync(r => r.Acao == "whatsapp.pedido-fechado" && r.EntidadeId == ag)).Should().Be(1);
+    }
+
+    [FatoComBanco]
+    public async Task Preciso_cancelar_vira_pedido_e_a_secretaria_cancela_com_o_motivo_a_vaga_e_a_trilha_e_o_segundo_clique_nao_grava()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        var ag = await MarcarAsync(c, c.ComWhatsApp, Sexta, 9);
+        await ResponderAsync(c, ag, "Preciso cancelar", "wamid.CANC1");
+
+        (await a.Banco().Set<Agendamento>().SingleAsync(x => x.Id == ag)).Situacao.Should().Be(SituacaoDoAgendamento.Agendado, "cancelar é pedido para a secretária");
+        var servico = a.Servico<IServicoDoWhatsApp>();
+        var pedido = (await servico.MensagensDosPacientesAsync()).Single();
+        (pedido.Interpretacao, pedido.EhPedido).Should().Be((RespostaDoPaciente.PediuCancelar, true));
+        (await servico.SelosAsync([ag]))[ag].Texto.Should().Be("Pediu para cancelar");
+
+        var r1 = await servico.ResolverPedidoAsync(pedido.Id, DesfechoDoPedido.HorarioCancelado);
+        var r2 = await a.Servico<IServicoDoWhatsApp>().ResolverPedidoAsync(pedido.Id, DesfechoDoPedido.HorarioCancelado);
+
+        r1.Sucesso.Should().BeTrue(r1.Mensagem);
+        r1.Valor!.VagaAberta.Should().Be(new VagaPedida(c.Profissional, Sexta, new TimeOnly(9, 0)), "a vaga volta para oferecer a quem espera");
+        r2.Sucesso.Should().BeFalse("duplo clique não cancela duas vezes");
+        r2.Mensagem.Should().Contain("Já resolvido por Joana Recepção");
+        var banco = a.Banco();
+        var cancelado = await banco.Set<Agendamento>().SingleAsync(x => x.Id == ag);
+        (cancelado.Situacao, cancelado.MotivoDoCancelamento, cancelado.CanceladoPorNome).Should()
+            .Be((SituacaoDoAgendamento.Cancelado, ServicoDoWhatsApp.MotivoDoCancelamentoPeloPaciente, "Joana Recepção"));
+        (await banco.Set<MensagemRecebidaDoWhatsApp>().SingleAsync()).Desfecho.Should().Be(DesfechoDoPedido.HorarioCancelado);
+        (await banco.Set<RegistroDeAuditoria>().CountAsync(r => r.Acao == "agenda.cancelado" && r.EntidadeId == ag)).Should().Be(1);
+        (await banco.Set<RegistroDeAuditoria>().CountAsync(r => r.Acao == "whatsapp.pedido-fechado" && r.EntidadeId == ag)).Should().Be(1);
+        (await servico.PendentesAsync()).Should().Be(0);
+    }
+
+    [FatoComBanco]
+    public async Task Falei_com_o_paciente_mantem_o_horario_e_cancelar_pela_agenda_tambem_fecha_o_pedido()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        var ag = await MarcarAsync(c, c.ComWhatsApp, Sexta, 9);
+        await ResponderAsync(c, ag, "Preciso cancelar", "wamid.CANC2");
+        var servico = a.Servico<IServicoDoWhatsApp>();
+        var pedido = (await servico.MensagensDosPacientesAsync()).Single();
+
+        (await servico.ResolverPedidoAsync(pedido.Id, DesfechoDoPedido.Mantido)).Sucesso.Should().BeTrue();
+
+        (await a.Banco().Set<Agendamento>().SingleAsync(x => x.Id == ag)).Situacao.Should().Be(SituacaoDoAgendamento.Agendado);
+        var selo = (await servico.SelosAsync([ag]))[ag];
+        (selo.Texto, selo.PedidoId, selo.Apoio).Should().Be(("WhatsApp lido", (Guid?)null, "Pediu para cancelar; a recepção já resolveu"));
+
+        // Outro horário: o paciente pede para cancelar e a recepção cancela direto na agenda; o pedido fecha junto.
+        var outro = await MarcarAsync(c, c.ComWhatsApp, Sexta, 15);
+        await ResponderAsync(c, outro, "Preciso cancelar", "wamid.CANC3");
+        (await servico.PendentesAsync()).Should().Be(1);
+        (await a.Servico<IServicoDaAgenda>().CancelarAsync(outro, "O paciente avisou no balcão")).Sucesso.Should().BeTrue();
         (await a.Servico<IServicoDoWhatsApp>().PendentesAsync()).Should().Be(0);
-        (await a.Servico<IServicoDoWhatsApp>().ResolverAsync(lida.Id)).Mensagem.Should().Contain("Já resolvida");
+        (await a.Banco().Set<MensagemRecebidaDoWhatsApp>().SingleAsync(r => r.AgendamentoId == outro)).Desfecho.Should().Be(DesfechoDoPedido.HorarioCancelado);
+    }
+
+    [FatoComBanco]
+    public async Task As_confirmacoes_do_dia_dizem_a_verdade_e_com_o_envio_desligado_nada_finge_confirmacao()
+    {
+        var c = await CenarioAsync(ligar: false);
+        await using var a = c.A;
+        await MarcarAsync(c, c.ComWhatsApp, Sexta, 9);
+        await MarcarAsync(c, c.SemConsentimento, Sexta, 10);
+        await MarcarAsync(c, c.SoFixo, Sexta, 11);
+        var servico = a.Servico<IServicoDoWhatsApp>();
+
+        var desligado = await servico.ConfirmacoesAsync(Sexta);
+        desligado.EnvioLigado.Should().BeFalse();
+        desligado.Itens.Select(i => i.Estado).Should().BeEquivalentTo([EstadoDaConfirmacao.EnvioDesligado, EstadoDaConfirmacao.SemConsentimento, EstadoDaConfirmacao.SemCelular]);
+        (desligado.Progresso, desligado.Quantos(GrupoDaConfirmacao.Confirmado)).Should().Be(((0, 3), 0));
+
+        a.Usuario.EntrarComoGestor();
+        (await a.Servico<IServicoDoWhatsApp>().SalvarAsync(new DadosDoWhatsApp(true, new TimeOnly(10, 0), false))).Sucesso.Should().BeTrue();
+        a.Usuario.Entrar("Joana Recepção", DaRecepcao);
+        var antes = await a.Servico<IServicoDoWhatsApp>().ConfirmacoesAsync(Sexta);
+        antes.Itens.Single(i => i.PacienteId == c.ComWhatsApp).Should().Match<ConfirmacaoDoHorario>(i => i.Estado == EstadoDaConfirmacao.VaiSair && i.Previsto != null);
+
+        await RodarAsync(c);
+        var depois = await a.Servico<IServicoDoWhatsApp>().ConfirmacoesAsync(Sexta);
+        depois.Itens.Single(i => i.PacienteId == c.ComWhatsApp).Estado.Should().Be(EstadoDaConfirmacao.SemResposta, "enviada não é confirmada");
+        (depois.Quantos(GrupoDaConfirmacao.Aguardando), depois.Quantos(GrupoDaConfirmacao.NaoRecebeu)).Should().Be((1, 2));
     }
 
     [FatoComBanco]

@@ -1,4 +1,5 @@
 using CDML.Aplicacao.Recepcao.WhatsApp;
+using CDML.Dominio.Recepcao;
 using CDML.Web.Contratos;
 
 namespace CDML.Web.Ligacoes;
@@ -38,7 +39,22 @@ public sealed class WhatsAppSobreOMotor(IServicoDoWhatsApp servico) : IWhatsAppN
     public Task<IReadOnlyList<MensagemDoPacienteNaTela>> MensagensDosPacientesAsync(CancellationToken ct = default) => servico.MensagensDosPacientesAsync(ct);
 
     public async Task<ResultadoDaAcao> ResolverAsync(Guid mensagemRecebidaId, CancellationToken ct = default) =>
-        DaRecepcao.Traduzir(await servico.ResolverAsync(mensagemRecebidaId, ct), "Marcada como resolvida.", Campos, mensagemRecebidaId);
+        DaRecepcao.Traduzir(await servico.ResolverAsync(mensagemRecebidaId, ct), "Marcada como lida.", Campos, mensagemRecebidaId);
+
+    public async Task<PedidoNaTela> ResolverPedidoAsync(Guid mensagemRecebidaId, DesfechoDoPedido desfecho, CancellationToken ct = default)
+    {
+        var r = await servico.ResolverPedidoAsync(mensagemRecebidaId, desfecho, ct);
+        var feito = desfecho switch
+        {
+            DesfechoDoPedido.HorarioCancelado => "Horário cancelado: a vaga voltou para a agenda.",
+            DesfechoDoPedido.HorarioRemarcado => "Pedido fechado: o horário já foi remarcado.",
+            _ => "Pedido fechado: o horário continua marcado.",
+        };
+        return new PedidoNaTela(DaRecepcao.Traduzir(r, feito, Campos, mensagemRecebidaId), r.Sucesso ? r.Valor!.VagaAberta : null);
+    }
+
+    public Task<IReadOnlyDictionary<Guid, PedidoAbertoDoHorario>> PedidosAbertosAsync(IReadOnlyCollection<Guid> agendamentos, CancellationToken ct = default) =>
+        servico.PedidosAbertosAsync(agendamentos, ct);
 
     public Task<ConfirmacoesDoDia> ConfirmacoesAsync(DateOnly data, CancellationToken ct = default) => servico.ConfirmacoesAsync(data, ct);
 

@@ -154,6 +154,15 @@ public class MesaNoBancoTests
         (await mesa.ProporRemarcacaoAsync(new PedidoDeRemarcacao(id, [doBruno[2]], DestinoDaRemarcacao.MesmoProfissional))).Motivo.Should().Be(MotivoDaFalha.SemPermissao);
         a.Usuario.Entrar("Joana Recepção", DaRecepcao);
 
+        // O paciente já tinha pedido pelo WhatsApp para cancelar este horário: o lote responde ao pedido no mesmo salvamento.
+        var horario = await banco.Set<Agendamento>().AsNoTracking().SingleAsync(x => x.Id == doBruno[2]);
+        var enviada = MensagemDeWhatsApp.Preparar(FinalidadeDaMensagem.ConfirmacaoDeHorario, "conf-mesa", "confirmacao", "+5511900000000", horario.Id,
+            horario.PacienteId, horario.ProfissionalId, null, horario.Data, horario.Inicio, Autor.Sistema, DateTimeOffset.UtcNow);
+        banco.Add(enviada);
+        banco.Add(MensagemRecebidaDoWhatsApp.Registrar("wamid.MESA1", "5511900000000", TipoDaMensagemRecebida.Botao, "Preciso cancelar", DateTimeOffset.UtcNow,
+            enviada, null, RespostaDoPaciente.PediuCancelar, "Pedido para a secretária", true));
+        await banco.SaveChangesAsync();
+
         (await mesa.CancelarEmLoteAsync(id, [doBruno[2]], " ")).Campo.Should().Be("motivo");
         var cancelado = await mesa.CancelarEmLoteAsync(id, [doBruno[2]], "O profissional não atende hoje");
         cancelado.Sucesso.Should().BeTrue(cancelado.Mensagem);
@@ -162,6 +171,8 @@ public class MesaNoBancoTests
         final.Afetados[0].Falou.Should().BeTrue();
         final.Afetados[0].AgoraEm.Should().Contain("10:00 com Dra. Exemplo Mesa");
         final.Pendentes.Should().Be(0);
+        (await a.Banco().Set<MensagemRecebidaDoWhatsApp>().AsNoTracking().SingleAsync()).Desfecho.Should().Be(DesfechoDoPedido.HorarioCancelado,
+            "cancelar pelo imprevisto responde ao pedido do paciente e tira o selo do horário");
         (await banco.Set<RegistroDeAuditoria>().CountAsync(x => x.Acao == "agenda.remarcado")).Should().Be(2);
         (await banco.Set<RegistroDeAuditoria>().CountAsync(x => x.Acao.StartsWith("recepcao.imprevisto"))).Should().Be(4, "registro, aviso, remarcados e cancelados");
     }

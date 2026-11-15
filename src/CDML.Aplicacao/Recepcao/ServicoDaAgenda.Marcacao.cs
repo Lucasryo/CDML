@@ -144,6 +144,7 @@ public sealed partial class ServicoDaAgenda : IServicoDaMarcacao
             foreach (var a in abertas)
             {
                 a.Cancelar(motivo ?? string.Empty, Autor, Agora);
+                await FecharPedidosDoHorarioAsync(a, DesfechoDoPedido.HorarioCancelado, ct).ConfigureAwait(false);
             }
 
             serie.Cancelar(abertas[0].MotivoDoCancelamento!, Autor, Agora);

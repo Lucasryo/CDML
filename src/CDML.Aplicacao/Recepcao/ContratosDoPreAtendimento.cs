@@ -3,58 +3,9 @@ using CDML.Dominio.Recepcao;
 
 namespace CDML.Aplicacao.Recepcao;
 
-// O pré-atendimento: o que se resolve antes de o paciente chegar — a central de confirmação (o telefone do dia anterior), a
-// autorização prévia do convênio e a ligação recebida. Como o resto da recepção, nenhum contrato traz valor, preço ou saldo.
-
-// ═════════════ Central de confirmação ═════════════
-
-/// <summary>O resultado de uma tentativa de confirmação, em um clique. Cada um vira um contato do horário (a trilha de sempre).</summary>
-public enum ResultadoDaConfirmacao
-{
-    /// <summary>Confirmou: o horário fica confirmado no mesmo salvamento.</summary>
-    Confirmou = 1,
-
-    /// <summary>Desmarcou: o horário é cancelado no mesmo salvamento e a vaga volta (a lista de espera que combina aparece).</summary>
-    Desmarcou = 2,
-
-    /// <summary>Pediu para remarcar: fica na fila "pediu para remarcar" até a recepção remarcar.</summary>
-    PediuParaRemarcar = 3,
-
-    NaoAtendeu = 4,
-    DeixouRecado = 5,
-    NumeroErrado = 6
-}
-
-/// <summary>
-/// Um horário na fila de confirmação: o agendamento, o estado, por que ligar primeiro, as tentativas, quando tentar de novo, o
-/// que o WhatsApp contou (quando ligado), o roteiro da ligação (com o preparo e a autorização) e o que falta na ficha.
-/// </summary>
-public sealed record LinhaDeConfirmacao(
-    AgendamentoNaTela Agendamento,
-    string Tipo,
-    EstadoDaConfirmacao Estado,
-    IReadOnlyList<string> PorQue,
-    bool PrimeiraVez,
-    int Faltas,
-    IReadOnlyList<ContatoNaTela> Tentativas,
-    DateTimeOffset? ProximaTentativa,
-    string? WhatsApp,
-    string WhatsAppTom,
-    string? OutroTelefone,
-    string? Responsavel,
-    string? Preparo,
-    EstadoDaAutorizacaoPrevia? Autorizacao,
-    IReadOnlyList<string> ACompletar,
-    IReadOnlyList<string> Roteiro);
-
-/// <summary>A fila de um dia: o progresso ("32 de 40 confirmados") e os horários na ordem de ligar.</summary>
-public sealed record FilaDeConfirmacao(DateOnly Dia, int Confirmados, int Total, IReadOnlyList<LinhaDeConfirmacao> Itens, bool WhatsAppLigado)
-{
-    public int Quantos(params EstadoDaConfirmacao[] estados) => Itens.Count(i => estados.Contains(i.Estado));
-}
-
-/// <summary>O que a tentativa gravou. <paramref name="VagaAberta"/>: o horário que vagou (desmarcou), para oferecer a quem espera.</summary>
-public sealed record TentativaRegistrada(Guid ContatoId, VagaPedida? VagaAberta);
+// O pré-atendimento: o que se resolve antes de o paciente chegar — a autorização prévia do convênio e a ligação recebida. A
+// confirmação de presença é só pelo WhatsApp (decisão do dono, 15/11/2026): os contratos dela estão em WhatsApp/Contratos.cs
+// (ConfirmacoesDoDia, MensagemDoPacienteNaTela, PedidoResolvido). Como o resto da recepção, nenhum contrato traz valor.
 
 // ═════════════ Autorização prévia do convênio ═════════════
 
@@ -130,12 +81,6 @@ public sealed record AvisosDoPreAtendimento(int AutorizacoesUrgentes, DateOnly? 
 /// <summary>O que o pré-atendimento grava. Cada ato com a trilha, num salvamento só.</summary>
 public interface IServicoDoPreAtendimento
 {
-    /// <summary>
-    /// Recepcao.Agendar. A tentativa de confirmação vira contato do horário; "confirmou" confirma e "desmarcou" cancela, no mesmo
-    /// salvamento. O meio é o telefone (o WhatsApp automático registra o dele).
-    /// </summary>
-    Task<Resultado<TentativaRegistrada>> RegistrarTentativaAsync(Guid agendamentoId, ResultadoDaConfirmacao resultado, string? observacao, CancellationToken ct = default);
-
     /// <summary>Recepcao.AutorizacaoPrevia. Registra o pedido ao convênio (ou o pedido de novo). Só de horário que precisa de autorização.</summary>
     Task<Resultado> PedirAutorizacaoAsync(Guid agendamentoId, string? protocolo, CancellationToken ct = default);
 
@@ -152,9 +97,6 @@ public interface IServicoDoPreAtendimento
 /// <summary>As leituras do pré-atendimento.</summary>
 public interface IConsultasDoPreAtendimento
 {
-    /// <summary>Recepcao.Ver. A fila de confirmação de um dia, na ordem de ligar.</summary>
-    Task<FilaDeConfirmacao> FilaDeConfirmacaoAsync(DateOnly dia, CancellationToken ct = default);
-
     /// <summary>
     /// Recepcao.Ver ou Recepcao.AutorizacaoPrevia. Os horários dos próximos <see cref="RegrasDaAutorizacaoPrevia.DiasAFrente"/> dias que
     /// precisam de autorização, na ordem da urgência.
