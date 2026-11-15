@@ -9,17 +9,18 @@
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject Notificacoes Notificacoes
 @inject ILogger<Glosas> Log
-@* Glosas e recursos (Faturamento), no esqueleto da v6, com o que o motor garante: a glosa registrada no retorno da
-   operadora, o prazo do recurso pelo cadastro do convênio e a perda aprovada. Envio de recurso, etapas do recurso,
-   justificativa, anexos e valor recuperado não existem no motor: não há botão nem número deles aqui.
-   A tela só desenha: prazo, o que pede ação e os números vêm de FilaDeGlosas. Dar como perda não tem volta e por isso
-   abre em modal de confirmação, nunca em pop-out. *@
+@* Glosas e recursos (Faturamento), no esqueleto da v6 (protótipo data-tela="glosas"): a glosa registrada no retorno da
+   operadora (já abatida do a receber do convênio), o prazo do recurso pelo cadastro do convênio, o recurso em passos
+   (preparo → envio registrado → resposta) e a perda aprovada. O sistema NÃO envia nada ao convênio: a pessoa recorre no
+   portal e registra aqui a data e o protocolo; por isso nenhum botão diz "Enviar recurso".
+   A tela só desenha: prazo, abas, o que pede ação e os números vêm de FilaDeGlosas; a regra de cada passo mora no motor
+   (RecursoDeGlosa, GlosaNoTitulo). Os três passos e a perda gravam coisas sem volta e por isso abrem em modal, nunca em pop-out. *@
 
 <PageTitle>Glosas e recursos · CDML</PageTitle>
 <header class="painel-cab">
     <div class="linha g-8">
         <h1>Glosas e recursos</h1>
-        <AjudaDaTela Tela="Glosas e recursos" Serve="Mostra as guias que o convênio pagou a menos, com o prazo para recorrer, e registra a glosa dada como perda." Termos="Termos" />
+        <AjudaDaTela Tela="Glosas e recursos" Serve="Mostra as guias que o convênio pagou a menos e acompanha o recurso de cada uma, do preparo à resposta do convênio." Termos="Termos" />
     </div>
 </header>
 
@@ -27,7 +28,7 @@
 {
     case EstadoDaLeitura.Carregando when _leitura.Dado is null:
         <p class="so-leitor" role="status">Carregando as glosas…</p>
-        <FaixaDeIndicadores Rotulo="Números das glosas">@foreach (var r in new[] { "Glosado no mês", "Em recurso", "Prazo vencendo", "Perdas no ano" }) {<Indicador Rotulo="@r"><Esqueleto Tamanho="valor" /></Indicador>}</FaixaDeIndicadores>
+        <FaixaDeIndicadores Rotulo="Números das glosas">@foreach (var r in new[] { "Glosado no mês", "Em recurso", "Recuperado no ano", "Prazo vencendo" }) {<Indicador Rotulo="@r"><Esqueleto Tamanho="valor" /></Indicador>}</FaixaDeIndicadores>
         <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
         break;
     case EstadoDaLeitura.Falha:
@@ -47,50 +48,68 @@
         <FaixaDeIndicadores Rotulo="Números das glosas">
             <Indicador Rotulo="@($"Glosado em {hoje.ToString("MMMM", Formato.PtBr)}")" Indice="0" Apoio="@Formato.Quantos(n.GuiasGlosadasNoMes, "guia", "guias")" data-numero="mes"><Valor Quantia="n.GlosadoNoMes" Contar="true" /></Indicador>
             <Indicador Rotulo="Em recurso" Indice="1" Apoio="@($"{Formato.Quantos(n.GuiasEmRecurso, "guia", "guias")} em {Formato.Quantos(n.ConveniosEmRecurso, "convênio", "convênios")}")" data-numero="recurso"><Valor Quantia="n.EmRecurso" Contar="true" /></Indicador>
-            <Indicador Rotulo="Prazo vencendo" Indice="2" data-numero="vencendo">
+            <Indicador Rotulo="@($"Recuperado em {hoje.Year}")" Indice="2" data-numero="recuperado"
+                       Apoio="@(n.PercentualRecuperado is { } pct ? $"{pct}% do que foi recorrido" : "nenhum recurso respondido no ano")">
+                <span class="@(n.RecuperadoNoAno > 0 ? "cor-sucesso" : null)"><Valor Quantia="n.RecuperadoNoAno" Contar="true" /></span>
+            </Indicador>
+            <Indicador Rotulo="Prazo vencendo" Indice="3" data-numero="vencendo">
                 <ChildContent><span class="@(n.PrazoVencendo > 0 ? "cor-atencao" : null)" data-conta>@n.PrazoVencendo</span></ChildContent>
                 <ApoioRico>
                     <span>@($"em até {FilaDeGlosas.DiasDePrazoVencendo} dias")</span>
                     @if (n.PrazoVencido > 0) {<text> · </text><span class="cor-erro" data-vencidos>@Formato.Quantos(n.PrazoVencido, "já vencido", "já vencidos")</span>}
                 </ApoioRico>
             </Indicador>
-            <Indicador Rotulo="@($"Perdas em {hoje.Year}")" Indice="3" Apoio="@Formato.Quantos(n.GuiasPerdidasNoAno, "guia", "guias")" data-numero="perdas"><Valor Quantia="n.PerdasNoAno" Contar="true" /></Indicador>
         </FaixaDeIndicadores>
         @if (n.SemPrazo > 0)
         {
-            <Aviso Tipo="atencao" data-sem-prazo>@Formato.Quantos(n.SemPrazo, "guia em recurso é de convênio", "guias em recurso são de convênio") sem prazo de recurso cadastrado: o sistema não sabe quando vence.
+            <Aviso Tipo="atencao" data-sem-prazo>@Formato.Quantos(n.SemPrazo, "glosa a recorrer é de convênio", "glosas a recorrer são de convênio") sem prazo de recurso cadastrado: o sistema não sabe quando vence.
                 <a class="link" href="configuracao/convenios">Informar o prazo em Convênios e preços</a></Aviso>
         }
-        <Abas Itens="AbasDaFila(n)" Ativa="@_aba" AtivaChanged="TrocarAba" Rotulo="Situação das glosas" />
+        <Abas Itens="AbasDaFila(fila)" Ativa="@_aba" AtivaChanged="TrocarAba" Rotulo="Etapa do recurso" />
         var itens = DaAba(fila.Itens);
         if (itens.Count == 0)
         {
-            <EstadoVazio Titulo="@(_aba == "agir" ? "Nenhum prazo vencendo" : _aba == "perdas" ? "Nenhuma glosa dada como perda" : "Nenhuma guia em recurso")"
-                         Texto="@(_aba == "agir" ? $"Nenhuma guia em recurso vence em até {FilaDeGlosas.DiasDePrazoVencendo} dias nem está com o prazo vencido." : "Veja as outras abas.")">
-                <Acoes>@if (_aba != "recurso" && n.GuiasEmRecurso > 0) {<Botao OnClick="@(() => TrocarAba("recurso"))">Ver todas em recurso</Botao>}</Acoes>
-            </EstadoVazio>
+            <EstadoVazio Titulo="@VazioDaAba" Texto="Veja as outras abas." />
             break;
         }
-        <TabelaExtrato TItem="LinhaDeGlosa" Itens="itens" Chave="l => l.GuiaId" Legenda="@(_aba == "perdas" ? "Glosas dadas como perda" : "Guias em recurso, da que vence primeiro à que vence por último")" AtributosDaLinha="AtributosDa"
+        <TabelaExtrato TItem="LinhaDeGlosa" Itens="itens" Chave="l => l.GuiaId" Legenda="@LegendaDaAba" AtributosDaLinha="AtributosDa"
                        RotuloDoDetalhe="Detalhe da glosa" TituloDoDetalhe="l => l.Paciente" TituloDoVazio="Nenhuma glosa escolhida" IconeDoVazio="atencao"
-                       TextoDoVazio="Clique numa glosa para ver o motivo, os valores e o prazo." Selecionado="Escolhida(itens)" SelecionadoChanged="SelecionarAsync">
-            <Cabecalho><th scope="col" class="col-folga">Paciente, convênio e motivo</th><th scope="col" class="num">Valor glosado</th><th scope="col">@(_aba == "perdas" ? "Perda" : "Prazo")</th></Cabecalho>
+                       TextoDoVazio="Clique numa glosa para ver o recurso, os valores e o prazo." Selecionado="Escolhida(itens)" SelecionadoChanged="SelecionarAsync">
+            <Cabecalho><th scope="col" class="col-folga">Paciente, convênio e motivo</th><th scope="col" class="num">Valor glosado</th><th scope="col">Etapa do recurso</th><th scope="col">Prazo</th></Cabecalho>
             <Linha Context="l">
                 <td class="col-folga"><Celula Sub="@($"{l.Convenio} · {l.Motivo ?? "motivo não informado"}")"><span class="forte" data-paciente>@l.Paciente</span></Celula></td>
                 <td class="num"><Valor Quantia="l.ValorGlosado" /></td>
+                <td data-etapa="@TrilhaDoRecurso.Feitos(l)"><Passos Feitos="TrilhaDoRecurso.Feitos(l)" /><span class="t-12 suave" data-etapa-texto>@TrilhaDoRecurso.EmPalavras(l)</span></td>
                 <td><Celula Sub="@ApoioDoPrazo(l)"><Selo Texto="@Prazo(l)" Tipo="@TomDoPrazo(l)" /></Celula></td>
             </Linha>
-            <Total><td class="quebra">@(_aba == "perdas" ? "Perdas" : "Glosado") desta lista (@Formato.Quantos(itens.Count, "guia", "guias"))</td><td class="num" data-total-da-lista><Valor Quantia="itens.Sum(l => l.ValorGlosado)" Tamanho="medio" /></td><td></td></Total>
+            <Total><td class="quebra">Glosado desta lista (@Formato.Quantos(itens.Count, "guia", "guias"))</td><td class="num" data-total-da-lista><Valor Quantia="itens.Sum(l => l.ValorGlosado)" Tamanho="medio" /></td><td></td><td></td></Total>
             <ApoioDoDetalhe Context="l"><Selo Texto="@Prazo(l)" Tipo="@TomDoPrazo(l)" /><span class="suave t-12">Nº @l.Numero · @l.Convenio</span></ApoioDoDetalhe>
             <Detalhe Context="l">
+                <div class="trilha-estreita" data-trilha-recurso><Trilha Estado="TrilhaDoRecurso.Montar(l, Usuario.Pode(P.Baixar))" /></div>
                 <dl class="dados" data-dados-da-glosa>
                     <dt>Motivo</dt><dd>@(l.Motivo ?? "Não informado")</dd>
                     <dt>Retorno</dt><dd>@(l.RetornoEm is { } re ? Formato.Data(re) : "Não informado")</dd>
-                    <dt>Prazo</dt><dd data-prazo-do-recurso>@(l.PrazoDoRecurso is { } pr ? Formato.Data(pr) : "Não informado no cadastro do convênio")</dd>
+                    @if (l.ParaAgir)
+                    {
+                        <dt>Prazo</dt><dd data-prazo-do-recurso>@(l.PrazoDoRecurso is { } pr ? Formato.Data(pr) : "Não informado no cadastro do convênio")</dd>
+                    }
                     <dt>Cobrado</dt><dd>@Formato.Dinheiro(l.ValorBaixado)</dd>
                     <dt>Pago</dt><dd>@Formato.Dinheiro(l.ValorPago)</dd>
                     <dt class="total">Glosado</dt><dd class="total">@Formato.Dinheiro(l.ValorGlosado)</dd>
-                    @if (!l.EmRecurso)
+                    @if (l.ValorRecuperado > 0)
+                    {
+                        <dt>Recuperado</dt><dd class="cor-sucesso" data-recuperado>@Formato.Dinheiro(l.ValorRecuperado)</dd>
+                    }
+                    @if (l.ValorAbatidoDoTitulo > 0)
+                    {
+                        <dt>A receber</dt><dd data-abatido>@($"− {Formato.Dinheiro(l.ValorAbatidoDoTitulo)} no recebível do convênio")</dd>
+                    }
+                    @if (l.Recurso is { } rec)
+                    {
+                        <dt>Justificativa</dt><dd data-justificativa>@rec.Justificativa</dd>
+                        @if (rec.Protocolo is { } prot) {<dt>Protocolo</dt><dd data-protocolo>@prot@(rec.EnviadoEm is { } ee ? $", em {Formato.Data(ee)}" : "")</dd>}
+                    }
+                    @if (l.Situacao == SituacaoDaGuia.Perda)
                     {
                         <dt>Perda</dt><dd data-motivo-da-perda>@l.MotivoDaPerda</dd>
                         <dt>Aprovou</dt><dd>@l.PerdaAprovadaPor@(l.PerdaEm is { } pe ? $", em {Formato.Data(pe)}" : "")</dd>
@@ -101,11 +120,20 @@
                     <ol class="historico" data-historico>@foreach (var h in _detalhe.Historico.TakeLast(4)) {<li class="feito"><span class="pilha"><span>@h.Frase</span>@if (!string.IsNullOrWhiteSpace(h.Motivo)) {<span class="t-12">@h.Motivo</span>}<span class="t-12 suave">@Formato.DataHora(h.Momento) · @h.Quem</span></span></li>}</ol>
                 }
                 <div class="detalhe__pe">
-                    @if (l.EmRecurso && Usuario.Pode(P.AprovarPerda))
+                    @if (Passo(l) is { } passo && Usuario.Pode(P.Baixar))
+                    {
+                        <Botao Tipo="principal" Largo="true" OnClick="() => Abrir(l, passo)" data-acao="@passo">@RotuloDo(passo)</Botao>
+                        @if (passo == "envio") {<Botao Tipo="texto" Compacto="true" OnClick="() => Abrir(l, PassoPreparar)" data-acao="reescrever">Reescrever a justificativa</Botao>}
+                    }
+                    else if (l.AguardandoConvenio && !Usuario.Pode(P.Baixar))
+                    {
+                        <p class="t-12 suave">Aguardando a resposta do convênio.</p>
+                    }
+                    @if (l.EmRecurso && !l.AguardandoConvenio && Usuario.Pode(P.AprovarPerda))
                     {
                         <Botao Largo="true" OnClick="() => AbrirPerda(l)" data-acao="perda">Dar como perda</Botao>
                     }
-                    else if (l.EmRecurso)
+                    else if (l.EmRecurso && !l.AguardandoConvenio && !Usuario.Pode(P.AprovarPerda))
                     {
                         <p class="t-12 suave" data-so-gestora>Dar uma glosa como perda pede a aprovação da gestora.</p>
                     }
@@ -118,7 +146,7 @@
 
 <div class="acima-do-detalhe">
 <Flutuante Aberto="@(_perda is not null)" OnFechar="FecharPerda" Id="perda" Tipo="modal modal--dialogo" Titulo="Dar a glosa como perda?"
-           Subtitulo="@(_perda is { } p ? $"{p.Paciente}, guia {p.Numero}: {Formato.Dinheiro(p.ValorGlosado)} deixam de ser cobrados de {p.Convenio}. Não tem volta." : null)">
+           Subtitulo="@(_perda is { } p ? $"{p.Paciente}, guia {p.Numero}: {Formato.Dinheiro(p.GlosaEmAberto)} deixam de ser cobrados de {p.Convenio}. O a receber não muda (a glosa já foi abatida). Não tem volta." : null)">
     <ChildContent>
         <CampoTexto Rotulo="Motivo da perda" Id="perda-motivo" Valor="@_motivo" ValorChanged="v => _motivo = v" Erro="@_resultado?.Erro("Motivo")" Dica="Fica na trilha da guia, com quem aprovou." data-foco />
         @if (_resultado is { Ok: false, Erros.Count: 0 } recusa) {<Aviso Tipo="erro" data-recusa>@recusa.Mensagem</Aviso>}
@@ -128,14 +156,65 @@
         <Botao Tipo="perigo" OnClick="DarComoPerdaAsync" data-acao="confirmar-perda">Dar como perda</Botao>
     </Rodape>
 </Flutuante>
+
+<Flutuante Aberto="@(_passo is not null)" OnFechar="FecharPasso" Id="recurso" Tipo="modal modal--dialogo" Titulo="@(_passo is { } ps ? TituloDo(ps) : "Recurso")"
+           Subtitulo="@(_daVez is { } d ? $"{d.Paciente}, guia {d.Numero} · {d.Convenio} · {Formato.Dinheiro(d.GlosaEmAberto)} em recurso" : null)">
+    <ChildContent>
+        @if (_passo == PassoPreparar)
+        {
+            <div class="campo@(_resultado?.Erro("Justificativa") is not null ? " campo--erro" : "")">
+                <label class="rotulo" for="rec-justificativa">Justificativa</label>
+                <textarea class="entrada" id="rec-justificativa" rows="6" maxlength="@RecursoDeGlosa.MaximoDaJustificativa" value="@_justificativa" data-foco
+                          aria-describedby="rec-justificativa-dica@(_resultado?.Erro("Justificativa") is not null ? " rec-justificativa-erro" : "")"
+                          @oninput="e => _justificativa = e.Value?.ToString()"></textarea>
+                @if (_resultado?.Erro("Justificativa") is { } ej) {<p class="erro-msg" id="rec-justificativa-erro"><Icone Nome="erro" /><span>@ej</span></p>}
+                <p class="dica" id="rec-justificativa-dica" data-contador>@($"{(_justificativa ?? string.Empty).Length} de {RecursoDeGlosa.MaximoDaJustificativa} caracteres. O sistema não envia ao convênio: copie este texto no portal dele.")</p>
+            </div>
+        }
+        else if (_passo == PassoEnvio)
+        {
+            <CampoData Rotulo="Dia em que recorreu no portal" Id="rec-data" Valor="@_data" ValorChanged="v => _data = v" Erro="@_resultado?.Erro("Data")" />
+            <CampoTexto Rotulo="Protocolo do portal" Id="rec-protocolo" Valor="@_protocolo" ValorChanged="v => _protocolo = v" Maximo="RecursoDeGlosa.MaximoDoProtocolo"
+                        Erro="@_resultado?.Erro("Protocolo")" Dica="O número que o portal do convênio deu ao recurso." data-foco />
+        }
+        else if (_passo == PassoResposta && _daVez is { } dv)
+        {
+            <CampoData Rotulo="Dia da resposta" Id="rec-data" Valor="@_data" ValorChanged="v => _data = v" Erro="@_resultado?.Erro("Data")" />
+            <CampoSelecao Rotulo="Resposta do convênio" Id="rec-resultado" Opcoes="Resultados" Valor="@_resultadoEscolhido" ValorChanged="v => _resultadoEscolhido = v" Erro="@_resultado?.Erro("Resultado")" data-foco />
+            @if (_resultadoEscolhido == nameof(ResultadoDoRecurso.AcatadoEmParte))
+            {
+                <CampoDinheiro Rotulo="Valor recuperado" Id="rec-valor" Valor="@_valor" ValorChanged="v => _valor = v" Erro="@_resultado?.Erro("Valor")" Dica="@($"Mais que zero e menos que {Formato.Dinheiro(dv.GlosaEmAberto)}.")" />
+            }
+            <p class="t-14" data-frase-da-resposta>@FraseDaResposta(dv)</p>
+        }
+        @if (_resultado is { Ok: false, Erros.Count: 0 } recusaDoPasso) {<Aviso Tipo="erro" data-recusa>@recusaDoPasso.Mensagem</Aviso>}
+    </ChildContent>
+    <Rodape>
+        <Botao Tipo="texto" OnClick="FecharPasso">Cancelar</Botao>
+        <Botao Tipo="principal" OnClick="GravarPassoAsync" data-acao="confirmar-passo">@(_passo is { } pp ? RotuloDo(pp) : "")</Botao>
+    </Rodape>
+</Flutuante>
 </div>
 
 @code {
+    private const string PassoPreparar = "preparar";
+    private const string PassoEnvio = "envio";
+    private const string PassoResposta = "resposta";
+
     private static readonly IReadOnlyList<TermoDaAjuda> Termos =
     [
-        new("Glosa", "A parte da guia que o convênio não pagou, com o motivo que ele deu."),
+        new("Glosa", "A parte da guia que o convênio não pagou, com o motivo que ele deu. Sai do a receber do convênio no mesmo momento em que é registrada."),
         new("Prazo do recurso", "Último dia para contestar a glosa: a data do retorno do convênio mais o prazo do cadastro dele."),
-        new("Perda", "A glosa que a clínica decidiu não contestar. Pede a aprovação da gestora e não tem volta."),
+        new("Recurso", "A contestação feita no portal do convênio. O sistema não envia nada: aqui fica a justificativa, o protocolo e a resposta."),
+        new("Recuperado", "O que o convênio aceitou pagar no recurso. Volta para o a receber do convênio."),
+        new("Perda", "A glosa que a clínica decidiu não contestar mais. Pede a aprovação da gestora e não tem volta."),
+    ];
+
+    private static readonly IReadOnlyList<Opcao> Resultados =
+    [
+        new(nameof(ResultadoDoRecurso.Acatado), "Acatado: pagou a glosa inteira"),
+        new(nameof(ResultadoDoRecurso.AcatadoEmParte), "Acatado em parte"),
+        new(nameof(ResultadoDoRecurso.Negado), "Negado"),
     ];
 
     private readonly Leitura<FilaDeGlosasERecursos> _leitura = new();
@@ -147,24 +226,49 @@
     private ResultadoDaAcao? _resultado;
     private bool _gravando;
 
+    private string? _passo;
+    private LinhaDeGlosa? _daVez;
+    private string? _justificativa;
+    private DateOnly? _data;
+    private string? _protocolo;
+    private string? _resultadoEscolhido;
+    private decimal? _valor;
+
     protected override async Task OnInitializedAsync()
     {
         await CarregarAsync();
-        // Sem nada pedindo ação, a tela abre em "Todas em recurso" em vez de abrir vazia.
-        if (_leitura.Dado is { } fila && fila.Resumo.PedemAcao == 0) _aba = fila.Resumo.GuiasEmRecurso > 0 ? "recurso" : "perdas";
+        // Sem nada na vez da clínica, a tela abre na primeira aba que tem glosa, em vez de abrir vazia.
+        if (_leitura.Dado is { } fila && fila.ParaAgir == 0) _aba = fila.AguardandoConvenio > 0 ? "aguardando" : fila.Respondidas > 0 ? "respondidas" : "todas";
     }
 
     private Task CarregarAsync() =>
         _leitura.CarregarAsync(ct => Servico.ListarAsync(ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Glosas: leitura falhou"));
 
-    private static List<Aba> AbasDaFila(ResumoDasGlosas n) =>
-        [new("agir", "Para agir", n.PedemAcao), new("recurso", "Todas em recurso", n.GuiasEmRecurso), new("perdas", "Dadas como perda", n.Perdas)];
+    private static List<Aba> AbasDaFila(FilaDeGlosasERecursos f) =>
+        [new("agir", "Para agir", f.ParaAgir), new("aguardando", "Aguardando o convênio", f.AguardandoConvenio), new("respondidas", "Respondidas", f.Respondidas), new("todas", "Todas", f.Itens.Count)];
 
     private List<LinhaDeGlosa> DaAba(IReadOnlyList<LinhaDeGlosa> itens) => _aba switch
     {
-        "agir" => itens.Where(l => l.PedeAcao).ToList(),
-        "perdas" => itens.Where(l => !l.EmRecurso).ToList(),
-        _ => itens.Where(l => l.EmRecurso).ToList()
+        "agir" => itens.Where(l => l.ParaAgir).ToList(),
+        "aguardando" => itens.Where(l => l.AguardandoConvenio).ToList(),
+        "respondidas" => itens.Where(l => l.Respondida).ToList(),
+        _ => itens.ToList()
+    };
+
+    private string VazioDaAba => _aba switch
+    {
+        "agir" => "Nenhuma glosa esperando a clínica",
+        "aguardando" => "Nenhum recurso aguardando o convênio",
+        "respondidas" => "Nenhum recurso respondido",
+        _ => "Nenhuma glosa"
+    };
+
+    private string LegendaDaAba => _aba switch
+    {
+        "agir" => "Glosas na vez da clínica, da que vence primeiro à que vence por último",
+        "aguardando" => "Recursos registrados como enviados, aguardando a resposta do convênio",
+        "respondidas" => "Recursos com a resposta do convênio",
+        _ => "Todas as glosas: em recurso, respondidas e dadas como perda"
     };
 
     private void TrocarAba(string aba) => _aba = aba;
@@ -182,6 +286,74 @@
 #pragma warning restore CA1031
     }
 
+    /// <summary>O próximo passo do recurso, quando é da clínica; nulo quando a vez é do convênio ou o recurso terminou.</summary>
+    private static string? Passo(LinhaDeGlosa l) => !l.EmRecurso ? null : l.Recurso?.Etapa switch
+    {
+        null => PassoPreparar,
+        EtapaDoRecurso.EmPreparo => PassoEnvio,
+        EtapaDoRecurso.Enviado => PassoResposta,
+        _ => null
+    };
+
+    private static string RotuloDo(string passo) => passo switch
+    {
+        PassoPreparar => "Preparar recurso",
+        PassoEnvio => "Registrar envio",
+        _ => "Registrar resposta"
+    };
+
+    private static string TituloDo(string passo) => passo switch
+    {
+        PassoPreparar => "Preparar o recurso",
+        PassoEnvio => "Registrar o envio do recurso",
+        _ => "Registrar a resposta do convênio"
+    };
+
+    private void Abrir(LinhaDeGlosa l, string passo)
+    {
+        (_passo, _daVez, _resultado) = (passo, l, null);
+        _justificativa = l.Recurso?.Justificativa;
+        _data = Relogio.Hoje;
+        _protocolo = null;
+        _resultadoEscolhido = null;
+        _valor = null;
+    }
+
+    private void FecharPasso() => (_passo, _daVez, _resultado) = (null, null, null);
+
+    /// <summary>O que o clique vai fazer com o dinheiro, em frase (a regra é do motor; a frase só a antecipa).</summary>
+    private string FraseDaResposta(LinhaDeGlosa l) => _resultadoEscolhido switch
+    {
+        nameof(ResultadoDoRecurso.Acatado) => $"{Formato.Dinheiro(l.GlosaEmAberto)} voltam ao a receber do convênio e a guia fica paga.",
+        nameof(ResultadoDoRecurso.AcatadoEmParte) => _valor is { } v && v > 0 && v < l.GlosaEmAberto
+            ? $"{Formato.Dinheiro(v)} voltam ao a receber do convênio; {Formato.Dinheiro(l.GlosaEmAberto - v)} continuam em recurso até a gestora decidir."
+            : "O valor recuperado volta ao a receber do convênio; o resto continua em recurso até a gestora decidir.",
+        nameof(ResultadoDoRecurso.Negado) => "Nada volta ao a receber. A glosa continua em recurso até a gestora dar como perda.",
+        _ => "Escolha a resposta que o convênio deu."
+    };
+
+    private async Task GravarPassoAsync()
+    {
+        if (_daVez is not { } l || _passo is not { } passo || _gravando) return;
+        _gravando = true;
+        try
+        {
+            _resultado = passo switch
+            {
+                PassoPreparar => await Servico.PrepararRecursoAsync(l.GuiaId, _justificativa),
+                PassoEnvio => await Servico.RegistrarEnvioAsync(l.GuiaId, _data, _protocolo),
+                _ => await Servico.RegistrarRespostaAsync(l.GuiaId, _data,
+                    Enum.TryParse<ResultadoDoRecurso>(_resultadoEscolhido, out var r) ? r : null,
+                    _resultadoEscolhido == nameof(ResultadoDoRecurso.AcatadoEmParte) ? _valor : null)
+            };
+            if (!_resultado.Ok) return;
+            Notificacoes.Sucesso($"{_resultado.Mensagem} Guia {l.Numero}, {l.Paciente}.");
+            FecharPasso();
+            await RecarregarMantendoAsync(l.GuiaId);
+        }
+        finally { _gravando = false; }
+    }
+
     private void AbrirPerda(LinhaDeGlosa l) => (_perda, _motivo, _resultado) = (l, null, null);
 
     private void FecharPerda() => (_perda, _resultado) = (null, null);
@@ -194,22 +366,32 @@
         {
             _resultado = await Servico.DarComoPerdaAsync(l.GuiaId, _motivo ?? string.Empty);
             if (!_resultado.Ok) return;
-            Notificacoes.Sucesso($"{_resultado.Mensagem} Guia {l.Numero}, {Formato.Dinheiro(l.ValorGlosado)}.");
+            Notificacoes.Sucesso($"{_resultado.Mensagem} Guia {l.Numero}, {Formato.Dinheiro(l.GlosaEmAberto)}.");
             FecharPerda();
-            await CarregarAsync();
-            if (_leitura.Dado?.Itens.FirstOrDefault(x => x.GuiaId == l.GuiaId) is { } agora && DaAba(_leitura.Dado.Itens).Contains(agora)) await SelecionarAsync(agora);
-            else await SelecionarAsync(null);   // a guia saiu da aba: o painel não fica preso a uma linha que não está na lista
+            await RecarregarMantendoAsync(l.GuiaId);
         }
         finally { _gravando = false; }
     }
 
-    private static IReadOnlyDictionary<string, object> AtributosDa(LinhaDeGlosa l) =>
-        new Dictionary<string, object> { ["data-glosa"] = l.EmRecurso ? "recurso" : "perda", ["data-guia-numero"] = l.Numero };
+    /// <summary>Recarrega e mantém o painel na guia se ela continua na aba; se saiu, o painel não fica preso a uma linha que não está na lista.</summary>
+    private async Task RecarregarMantendoAsync(Guid guiaId)
+    {
+        await CarregarAsync();
+        if (_leitura.Dado?.Itens.FirstOrDefault(x => x.GuiaId == guiaId) is { } agora && DaAba(_leitura.Dado.Itens).Contains(agora)) await SelecionarAsync(agora);
+        else await SelecionarAsync(null);
+    }
 
-    /// <summary>O prazo em palavras. Sem prazo cadastrado no convênio, diz isso: nunca um palpite.</summary>
+    private static IReadOnlyDictionary<string, object> AtributosDa(LinhaDeGlosa l) =>
+        new Dictionary<string, object> { ["data-glosa"] = l.EmRecurso ? "recurso" : l.Situacao == SituacaoDaGuia.Perda ? "perda" : "paga", ["data-guia-numero"] = l.Numero };
+
+    /// <summary>O prazo em palavras. Sem prazo cadastrado no convênio, diz isso: nunca um palpite. Depois do envio, o prazo foi cumprido.</summary>
     private static string Prazo(LinhaDeGlosa l) => l switch
     {
-        { EmRecurso: false } => "Perda aprovada",
+        { Situacao: SituacaoDaGuia.Perda } => "Perda aprovada",
+        { Recurso: { Etapa: EtapaDoRecurso.Respondido, Resultado: ResultadoDoRecurso.Acatado } } => "Recuperada",
+        { Recurso: { Etapa: EtapaDoRecurso.Respondido, Resultado: ResultadoDoRecurso.AcatadoEmParte } } => "Recuperada em parte",
+        { Recurso.Etapa: EtapaDoRecurso.Respondido } => "Recurso negado",
+        { Recurso.Etapa: EtapaDoRecurso.Enviado } => "Aguardando o convênio",
         { DiasParaOPrazo: null } => "Prazo não informado",
         { DiasParaOPrazo: < 0 and var d } => $"Venceu há {Formato.Quantos(-d, "dia", "dias")}",
         { DiasParaOPrazo: 0 } => "Vence hoje",
@@ -219,15 +401,24 @@
 
     private static string TomDoPrazo(LinhaDeGlosa l) => l switch
     {
-        { EmRecurso: false } => string.Empty,
+        { Situacao: SituacaoDaGuia.Perda } => string.Empty,
+        { Recurso: { Etapa: EtapaDoRecurso.Respondido, Resultado: ResultadoDoRecurso.Acatado } } => "sucesso",
+        { Recurso: { Etapa: EtapaDoRecurso.Respondido, Resultado: ResultadoDoRecurso.AcatadoEmParte } } => "atencao",
+        { Recurso.Etapa: EtapaDoRecurso.Respondido } => "erro",
+        { Recurso.Etapa: EtapaDoRecurso.Enviado } => "info",
         { DiasParaOPrazo: null } => "contorno",
         { DiasParaOPrazo: < 0 } => "erro",
         { PedeAcao: true } => "atencao",
         _ => string.Empty
     };
 
-    private static string? ApoioDoPrazo(LinhaDeGlosa l) =>
-        !l.EmRecurso ? (l.PerdaEm is { } pe ? $"em {Formato.Data(pe)}" : null)
-        : l.PrazoDoRecurso is { } p ? $"até {Formato.Data(p)}"
-        : l.RetornoEm is { } r ? $"retorno em {Formato.Data(r)}" : null;
+    private static string? ApoioDoPrazo(LinhaDeGlosa l) => l switch
+    {
+        { Situacao: SituacaoDaGuia.Perda } => l.PerdaEm is { } pe ? $"em {Formato.Data(pe)}" : null,
+        { Recurso: { Etapa: EtapaDoRecurso.Respondido, RespondidoEm: { } r } } => $"resposta em {Formato.Data(r)}",
+        { Recurso: { Etapa: EtapaDoRecurso.Enviado, EnviadoEm: { } e } } => $"enviado em {Formato.Data(e)}",
+        { PrazoDoRecurso: { } p } => $"até {Formato.Data(p)}",
+        { RetornoEm: { } r } => $"retorno em {Formato.Data(r)}",
+        _ => null
+    };
 }

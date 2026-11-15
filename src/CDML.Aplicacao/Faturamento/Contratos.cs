@@ -162,9 +162,31 @@ public interface IServicoDeGuias
     /// </summary>
     Task<Resultado> InformarAutorizacaoAsync(Guid guiaId, DadosDaAutorizacao dados, CancellationToken ct = default);
 
-    /// <summary>Dá a glosa como perda. Pede Faturamento.AprovarPerda e motivo.</summary>
+    /// <summary>
+    /// Dá a glosa (a parte ainda em aberto) como perda. Pede Faturamento.AprovarPerda e motivo. O recebível não muda: a glosa já
+    /// foi abatida no retorno. Recusa enquanto o recurso está enviado e sem resposta.
+    /// </summary>
     Task<Resultado> DarComoPerdaAsync(Guid guiaId, string motivo, CancellationToken ct = default);
+
+    /// <summary>
+    /// Prepara o recurso da glosa (ou reescreve a justificativa enquanto ele está em preparo). Pede Faturamento.Baixar.
+    /// Campo: justificativa (até 500 caracteres). O sistema não envia nada ao convênio.
+    /// </summary>
+    Task<Resultado> PrepararRecursoAsync(Guid guiaId, string justificativa, CancellationToken ct = default);
+
+    /// <summary>Registra que a pessoa recorreu no portal do convênio: data (não futura) e protocolo copiado do portal. Pede Faturamento.Baixar.</summary>
+    Task<Resultado> RegistrarEnvioDoRecursoAsync(Guid guiaId, DateOnly data, string protocolo, CancellationToken ct = default);
+
+    /// <summary>
+    /// Registra a resposta do convênio ao recurso. O recuperado volta ao recebível do convênio no mesmo salvamento (acréscimo com
+    /// trilha), até o que a glosa abateu. Acatado inteiro: guia paga; em parte ou negado: o resto continua em recurso até a gestora
+    /// dar como perda. Pede Faturamento.Baixar. Campos: data, resultado, valorRecuperado.
+    /// </summary>
+    Task<Resultado> RegistrarRespostaDoRecursoAsync(Guid guiaId, RespostaDoRecurso resposta, CancellationToken ct = default);
 }
+
+/// <summary>A resposta do convênio ao recurso. Valor nulo: acatado = a glosa em aberto inteira; negado = zero; em parte = obrigatório.</summary>
+public sealed record RespostaDoRecurso(DateOnly Data, ResultadoDoRecurso Resultado, decimal? ValorRecuperado);
 
 /// <summary>A autorização como o portal da operadora mostra. Validade nula = a operadora não deu validade.</summary>
 public sealed record DadosDaAutorizacao(string? Senha, DateOnly? Data, DateOnly? Validade);
@@ -219,7 +241,8 @@ public sealed record FilaDasAutorizacoes(IReadOnlyList<LinhaDeAutorizacao> Itens
 /// <summary>Uma guia glosada: em recurso ou dada como perda.</summary>
 /// <param name="PrazoDoRecurso">Retorno da operadora + prazo de recurso do convênio; nulo quando o convênio não tem prazo cadastrado (nunca um palpite).</param>
 /// <param name="DiasParaOPrazo">Dias de hoje até o prazo (negativo: venceu); nulo sem prazo ou depois da perda.</param>
-/// <param name="PedeAcao">Em recurso com o prazo vencido ou vencendo em até <see cref="Servicos.FilaDeGlosas.DiasDePrazoVencendo"/> dias.</param>
+/// <param name="PrazoDoRecurso">Retorno + prazo do convênio. Só vale enquanto o recurso não foi enviado: depois do envio, o prazo foi cumprido.</param>
+/// <param name="PedeAcao">Na vez da clínica (sem recurso ou em preparo) com o prazo vencido ou vencendo em até <see cref="Servicos.FilaDeGlosas.DiasDePrazoVencendo"/> dias.</param>
 /// <param name="PerdaEm">Quando a glosa foi dada como perda (da trilha); nulo enquanto em recurso.</param>
 public sealed record LinhaDeGlosa(
     Guid GuiaId,
@@ -239,18 +262,60 @@ public sealed record LinhaDeGlosa(
     bool PedeAcao,
     string? MotivoDaPerda,
     string? PerdaAprovadaPor,
-    DateOnly? PerdaEm)
+    DateOnly? PerdaEm,
+    RecursoNaLinha? Recurso = null,
+    decimal ValorRecuperado = 0m,
+    decimal ValorAbatidoDoTitulo = 0m)
 {
+    /// <summary>A glosa ainda não resolvida: continua em recurso (com ou sem recurso preparado, enviado ou respondido em parte).</summary>
     public bool EmRecurso => Situacao is SituacaoDaGuia.EmRecurso or SituacaoDaGuia.Glosada;
 
     public bool PrazoVencido => EmRecurso && DiasParaOPrazo < 0;
+
+    /// <summary>A parte da glosa que ainda não voltou (o que o recurso disputa, ou o que a perda deu por perdido).</summary>
+    public decimal GlosaEmAberto => ValorGlosado - ValorRecuperado;
+
+    /// <summary>A vez é da clínica: glosa em recurso sem recurso ou com ele em preparo (aba "Para agir").</summary>
+    public bool ParaAgir => EmRecurso && (Recurso is null || Recurso.Etapa == EtapaDoRecurso.EmPreparo);
+
+    /// <summary>Recurso enviado, sem resposta (aba "Aguardando o convênio").</summary>
+    public bool AguardandoConvenio => Recurso?.Etapa == EtapaDoRecurso.Enviado;
+
+    /// <summary>O convênio respondeu ao recurso (aba "Respondidas").</summary>
+    public bool Respondida => Recurso?.Etapa == EtapaDoRecurso.Respondido;
+}
+
+/// <summary>O recurso da glosa como a fila mostra: os três passos, com quem fez cada um.</summary>
+public sealed record RecursoNaLinha(
+    EtapaDoRecurso Etapa,
+    string Justificativa,
+    decimal ValorRecorrido,
+    string PreparadoPor,
+    DateTimeOffset PreparadoEm,
+    DateOnly? EnviadoEm,
+    string? Protocolo,
+    string? EnvioRegistradoPor,
+    DateOnly? RespondidoEm,
+    ResultadoDoRecurso? Resultado,
+    decimal? ValorRecuperado,
+    string? RespostaRegistradaPor)
+{
+    public static RecursoNaLinha De(RecursoDeGlosa r)
+    {
+        ArgumentNullException.ThrowIfNull(r);
+        return new(r.Etapa, r.Justificativa, r.ValorRecorrido, r.PreparadoPorNome, r.PreparadoEm, r.EnviadoEm, r.Protocolo, r.EnvioRegistradoPorNome,
+            r.RespondidoEm, r.Resultado, r.ValorRecuperado, r.RespostaRegistradaPorNome);
+    }
 }
 
 /// <summary>Os números do topo de Glosas e recursos. Tudo somado das guias; nada estimado.</summary>
 /// <param name="GlosadoNoMes">Valor glosado nos retornos registrados no mês de hoje (em recurso ou já dado como perda).</param>
+/// <param name="EmRecurso">Glosa em aberto das guias em recurso (o recuperado em parte já saiu).</param>
+/// <param name="RecuperadoNoAno">O que os recursos respondidos no ano de hoje recuperaram.</param>
+/// <param name="RespondidoNoAno">O que foi recorrido nesses mesmos recursos (base do percentual recuperado).</param>
 /// <param name="PrazoVencendo">Em recurso com o prazo de hoje até o limite de dias (não conta o que já venceu).</param>
 /// <param name="SemPrazo">Em recurso em convênio sem prazo de recurso cadastrado.</param>
-/// <param name="PerdasNoAno">Valor das glosas dadas como perda no ano de hoje.</param>
+/// <param name="PerdasNoAno">Glosa em aberto das guias dadas como perda no ano de hoje (o recuperado em parte não é perda).</param>
 public sealed record ResumoDasGlosas(
     decimal GlosadoNoMes,
     int GuiasGlosadasNoMes,
@@ -262,13 +327,25 @@ public sealed record ResumoDasGlosas(
     int SemPrazo,
     decimal PerdasNoAno,
     int GuiasPerdidasNoAno,
-    int Perdas)
+    int Perdas,
+    decimal RecuperadoNoAno = 0m,
+    decimal RespondidoNoAno = 0m)
 {
+    /// <summary>Recuperado sobre o que foi recorrido, nos recursos respondidos no ano, em % inteiro (meio para longe do zero); nulo sem resposta no ano.</summary>
+    public int? PercentualRecuperado => RespondidoNoAno > 0 ? (int)Math.Round(RecuperadoNoAno * 100m / RespondidoNoAno, MidpointRounding.AwayFromZero) : null;
+
     /// <summary>O que pede ação (o contador do menu): em recurso com prazo vencendo ou vencido.</summary>
     public int PedemAcao => PrazoVencendo + PrazoVencido;
 }
 
-public sealed record FilaDeGlosasERecursos(IReadOnlyList<LinhaDeGlosa> Itens, ResumoDasGlosas Resumo);
+public sealed record FilaDeGlosasERecursos(IReadOnlyList<LinhaDeGlosa> Itens, ResumoDasGlosas Resumo)
+{
+    public int ParaAgir => Itens.Count(l => l.ParaAgir);
+
+    public int AguardandoConvenio => Itens.Count(l => l.AguardandoConvenio);
+
+    public int Respondidas => Itens.Count(l => l.Respondida);
+}
 
 // ═════════════ Leituras ═════════════
 

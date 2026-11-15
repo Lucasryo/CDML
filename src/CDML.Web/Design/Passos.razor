@@ -1,0 +1,14 @@
+@* Barra de passos na linha (fila com etapas, CLAUDE.md UI 9): um traço por passo, aceso até onde o processo está. Só desenha;
+   quem diz quantos passos já foram é a tela, a partir do que o motor devolveu. O texto da etapa vem ao lado (a barra não fala
+   sozinha): para o leitor de tela, o rótulo diz "2 de 4 passos". *@
+<span class="passos" role="img" aria-label="@($"{Feitos} de {Total} passos")" data-passos="@Feitos">
+    @for (var i = 0; i < Total; i++)
+    {
+        <span class="passos__passo@(i < Feitos ? " passos__passo--feito" : "")"></span>
+    }
+</span>
+
+@code {
+    [Parameter] public int Feitos { get; set; }
+    [Parameter] public int Total { get; set; } = 4;
+}

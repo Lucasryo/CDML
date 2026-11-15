@@ -136,9 +136,9 @@ recebido, com vigência. O fechamento do repasse mostra de onde veio cada valor 
 - **Atendimento particular** como origem do repasse (depende de o particular ter profissional).
 - **Extrato do profissional** (PDF, guia a guia). As linhas guia a guia estão gravadas; a tela mostra agrupado
   por procedimento, convênio e regra.
-- **Recurso de glosa.** Com regra sobre o recebido, a guia glosada espera o recurso terminar; hoje o recurso só
-  termina como perda (o fluxo de recurso é da fase 2 do faturamento). Até lá, o que o convênio pagou dessa
-  guia não é repassado.
+- **Recurso de glosa** (15/11/2026, [`glosa-e-recurso.md`](glosa-e-recurso.md)): com regra sobre o recebido, a guia
+  glosada espera o recurso terminar (acatado: guia paga; em parte ou negado: até a gestora dar como perda). A base é o
+  pago no retorno mais o recuperado no recurso; o que virou perda não gera repasse.
 - **Aviso** de repasse a fechar no painel e na contagem do menu (regra de UX 6): não entrou.
 - **Ligar o profissional ao cadastro para pagamento** continua sem campo na tela de Profissionais; a ligação
   acontece no primeiro fechamento.

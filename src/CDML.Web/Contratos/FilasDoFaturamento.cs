@@ -15,8 +15,9 @@ public interface IAutorizacoesNaTela
 }
 
 /// <summary>
-/// Glosas e recursos na tela: só o que o motor garante (a glosa registrada no retorno, o prazo pelo cadastro do convênio
-/// e a perda aprovada). Envio de recurso, etapas e valor recuperado não existem no motor e não aparecem aqui.
+/// Glosas e recursos na tela: a glosa registrada no retorno (já abatida do recebível), o prazo pelo cadastro do convênio, o
+/// recurso em três passos (preparo, envio registrado, resposta) e a perda aprovada. O sistema NÃO envia nada ao convênio: a
+/// pessoa recorre no portal e registra aqui a data e o protocolo. A regra mora no motor (IServicoDeGuias, FilaDeGlosas).
 /// </summary>
 public interface IGlosasNaTela
 {
@@ -27,4 +28,13 @@ public interface IGlosasNaTela
 
     /// <summary>Dá a glosa como perda (sem volta): pede Faturamento.AprovarPerda e o motivo (campo Motivo).</summary>
     Task<ResultadoDaAcao> DarComoPerdaAsync(Guid guiaId, string motivo, CancellationToken ct = default);
+
+    /// <summary>Prepara o recurso (ou reescreve a justificativa em preparo). Campo: Justificativa.</summary>
+    Task<ResultadoDaAcao> PrepararRecursoAsync(Guid guiaId, string? justificativa, CancellationToken ct = default);
+
+    /// <summary>Registra que o recurso foi feito no portal do convênio. Campos: Data, Protocolo.</summary>
+    Task<ResultadoDaAcao> RegistrarEnvioAsync(Guid guiaId, DateOnly? data, string? protocolo, CancellationToken ct = default);
+
+    /// <summary>Registra a resposta do convênio (o recuperado volta ao recebível). Campos: Data, Resultado, Valor.</summary>
+    Task<ResultadoDaAcao> RegistrarRespostaAsync(Guid guiaId, DateOnly? data, CDML.Dominio.Faturamento.ResultadoDoRecurso? resultado, decimal? valor, CancellationToken ct = default);
 }

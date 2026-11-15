@@ -50,6 +50,9 @@ public sealed class BancoDasGuiasDaPrevia
     /// <summary>Quando cada glosa foi dada como perda (no motor, a data vem da trilha).</summary>
     public Dictionary<Guid, DateOnly> PerdasEm { get; } = [];
 
+    /// <summary>O recurso de cada glosa que tem um (por guia), com as entidades do domínio de verdade.</summary>
+    public Dictionary<Guid, RecursoDeGlosa> Recursos { get; } = [];
+
     public BancoDasGuiasDaPrevia(IRelogio relogio)
     {
         ArgumentNullException.ThrowIfNull(relogio);
@@ -176,6 +179,31 @@ public sealed class BancoDasGuiasDaPrevia
         Glosa(148, TipoDeGuia.SpSadt, c, vera, "7700012345902", Renato, 38, [("20104219", 2)], "73011406-9", 66.40m, "Valor diferente da tabela", retornoHa: 10, senha: "C-54077");
         Glosa(151, TipoDeGuia.Consulta, o, sergio, "00019840000120075", Patricia, 70, [("10101012", 1)], "202600017261", 131.90m, "Guia fora do prazo de envio", retornoHa: 41,
             motivoDaPerda: "O prazo de envio da operadora já tinha passado: sem recurso possível", perdaHa: 12);
+
+        // Recursos em cada passo: 148 em preparo (convênio sem prazo), 145 enviado (aguarda o convênio), 139 respondido em parte (o resto segue em
+        // recurso até a gestora decidir), 140 acatado (a guia ficou paga).
+        void Recurso(long numero, string justificativa, int preparadoHa, string? protocolo = null, int enviadoHa = 0, ResultadoDoRecurso? resultado = null, decimal? recuperado = null, int respondidoHa = 0)
+        {
+            var g = Guias.Single(x => x.Numero == numero);
+            var r = RecursoDeGlosa.Preparar(g, justificativa, Secretaria, agora.AddDays(-preparadoHa));
+            Recursos[g.Id] = r;
+            Evento(g, agora.AddDays(-preparadoHa), $"Recurso da glosa da guia {numero} preparado: {Formato(r.ValorRecorrido)} em disputa", justificativa);
+            if (protocolo is null) return;
+            r.RegistrarEnvio(hoje.AddDays(-enviadoHa), protocolo, g.RetornoEm, hoje, Secretaria, agora.AddDays(-enviadoHa));
+            Evento(g, agora.AddDays(-enviadoHa), $"Recurso da guia {numero} registrado como enviado ao convênio em {hoje.AddDays(-enviadoHa):dd/MM/yyyy}, protocolo {protocolo}");
+            if (resultado is not { } res) return;
+            r.RegistrarResposta(g, hoje.AddDays(-respondidoHa), res, recuperado, hoje, Secretaria, agora.AddDays(-respondidoHa));
+            Evento(g, agora.AddDays(-respondidoHa), $"Recurso da guia {numero} {RecursoDeGlosa.EmTexto(res)}: {Formato(r.ValorRecuperado ?? 0m)} recuperados");
+        }
+
+        var rogerio = Paciente("Rogério Tavares Lins");
+        var claudia = Paciente("Cláudia Menezes Prado");
+        Glosa(139, TipoDeGuia.SpSadt, b, rogerio, "B20260005108", Juliana, 230, [("40101010", 1), ("40304361", 1)], "FB2609050217", 42.15m, "Procedimento sem cobertura contratual", retornoHa: 200);
+        Glosa(140, TipoDeGuia.Consulta, a, claudia, "0981000012343316", Patricia, 225, [("10101012", 1)], "4820119906", 36.00m, "Valor diferente da tabela", retornoHa: 196);
+        Recurso(145, "As quatro sessões estão na senha A7718830, autorizada para quatro sessões no mês do atendimento. Segue a autorização em anexo no portal.", 4, "4820-R-02077", 3);
+        Recurso(148, "O valor cobrado é o da tabela vigente no dia do atendimento (R$ 66,40 por sessão), conforme o contrato com o convênio.", 2);
+        Recurso(139, "O ECG foi pedido pela médica assistente e consta do rol de cobertura obrigatória.", 198, "FB-REC-77120", 190, ResultadoDoRecurso.AcatadoEmParte, 21.08m, 6);
+        Recurso(140, "A consulta foi cobrada pelo valor da tabela vigente no contrato, sem acréscimo.", 194, "4820-R-01944", 185, ResultadoDoRecurso.Acatado, null, 3);
     }
 
     /// <summary>A fila de autorizações, pela mesma regra do motor (FilaDeAutorizacoes). Chamar com a trava.</summary>
@@ -184,7 +212,8 @@ public sealed class BancoDasGuiasDaPrevia
 
     /// <summary>Glosas e recursos, pela mesma regra do motor (FilaDeGlosas). Chamar com a trava.</summary>
     public FilaDeGlosasERecursos Glosas() =>
-        FilaDeGlosas.Montar(Guias.Select(g => FilaDeGlosas.Linha(g, ConvenioDe(g.ConvenioId).Convenio, ConvenioDe(g.ConvenioId).Nome, Hoje, PerdasEm.TryGetValue(g.Id, out var em) ? em : null))
+        FilaDeGlosas.Montar(Guias.Select(g => FilaDeGlosas.Linha(g, ConvenioDe(g.ConvenioId).Convenio, ConvenioDe(g.ConvenioId).Nome, Hoje, PerdasEm.TryGetValue(g.Id, out var em) ? em : null,
+                Recursos.GetValueOrDefault(g.Id)))
             .OfType<LinhaDeGlosa>(), Hoje);
 
     public DateOnly Hoje { get; }
@@ -597,18 +626,79 @@ public sealed class GlosasDaPrevia(BancoDasGuiasDaPrevia b, IRelogio relogio) : 
             if (g is null) return Task.FromResult(ResultadoDaAcao.Recusado("Guia não encontrada."));
             try
             {
-                g.DarComoPerda(motivo, new Autor(null, BancoDaPrevia.Usuaria));
+                RecursoDeGlosa.ConferirPerda(b.Recursos.GetValueOrDefault(g.Id));
+                g.DarComoPerda(motivo, Usuaria);
             }
             catch (RegraVioladaException e)
             {
-                return Task.FromResult(e.Campo == "motivo"
-                    ? ResultadoDaAcao.Recusado("Nada foi gravado. Corrija o campo marcado.", new Dictionary<string, string> { ["Motivo"] = e.Message })
-                    : ResultadoDaAcao.Recusado(e.Message));
+                return Task.FromResult(Recusa(e));
             }
 
             b.PerdasEm[g.Id] = relogio.Hoje;
-            b.Evento(g, relogio.Agora, $"Glosa da guia {g.Numero} dada como perda: {BancoDasGuiasDaPrevia.Formato(g.ValorGlosado ?? 0m)}", motivo.Trim());
+            b.Evento(g, relogio.Agora, $"Glosa da guia {g.Numero} dada como perda: {BancoDasGuiasDaPrevia.Formato(g.GlosaEmAberto)}", motivo.Trim());
             return Task.FromResult(ResultadoDaAcao.Feito("Glosa dada como perda."));
         }
     }
+
+    public Task<ResultadoDaAcao> PrepararRecursoAsync(Guid guiaId, string? justificativa, CancellationToken ct = default) => Fazer(guiaId, g =>
+    {
+        if (b.Recursos.TryGetValue(g.Id, out var r))
+        {
+            r.ReescreverJustificativa(justificativa ?? string.Empty, Usuaria, relogio.Agora);
+            b.Evento(g, relogio.Agora, $"Justificativa do recurso da guia {g.Numero} reescrita", r.Justificativa);
+        }
+        else
+        {
+            r = RecursoDeGlosa.Preparar(g, justificativa ?? string.Empty, Usuaria, relogio.Agora);
+            b.Recursos[g.Id] = r;
+            b.Evento(g, relogio.Agora, $"Recurso da glosa da guia {g.Numero} preparado: {BancoDasGuiasDaPrevia.Formato(r.ValorRecorrido)} em disputa", r.Justificativa);
+        }
+
+        return "Recurso preparado.";
+    });
+
+    public Task<ResultadoDaAcao> RegistrarEnvioAsync(Guid guiaId, DateOnly? data, string? protocolo, CancellationToken ct = default) =>
+        data is null
+            ? Task.FromResult(Traducao.Faltando((true, "Data", "Informe o dia em que o recurso foi feito no portal do convênio."))!)
+            : Fazer(guiaId, g =>
+            {
+                var r = b.Recursos.GetValueOrDefault(g.Id) ?? throw new RegraVioladaException("Prepare o recurso (a justificativa) antes de registrar o envio.", "etapa");
+                r.RegistrarEnvio(data.Value, protocolo ?? string.Empty, g.RetornoEm, relogio.Hoje, Usuaria, relogio.Agora);
+                b.Evento(g, relogio.Agora, $"Recurso da guia {g.Numero} registrado como enviado ao convênio em {data:dd/MM/yyyy}, protocolo {r.Protocolo}");
+                return "Envio do recurso registrado.";
+            });
+
+    public Task<ResultadoDaAcao> RegistrarRespostaAsync(Guid guiaId, DateOnly? data, ResultadoDoRecurso? resultado, decimal? valor, CancellationToken ct = default) =>
+        Traducao.Faltando((data is null, "Data", "Informe o dia da resposta do convênio."), (resultado is null, "Resultado", "Escolha a resposta do convênio.")) is { } falta
+            ? Task.FromResult(falta)
+            : Fazer(guiaId, g =>
+            {
+                var r = b.Recursos.GetValueOrDefault(g.Id) ?? throw new RegraVioladaException("Esta guia não tem recurso preparado.", "etapa");
+                r.RegistrarResposta(g, data!.Value, resultado!.Value, valor, relogio.Hoje, Usuaria, relogio.Agora);
+                b.Evento(g, relogio.Agora, $"Recurso da guia {g.Numero} {RecursoDeGlosa.EmTexto(resultado.Value)}: {BancoDasGuiasDaPrevia.Formato(r.ValorRecuperado ?? 0m)} recuperados");
+                return "Resposta do recurso registrada.";
+            });
+
+    private static readonly Autor Usuaria = new(null, BancoDaPrevia.Usuaria);
+
+    private Task<ResultadoDaAcao> Fazer(Guid guiaId, Func<Guia, string> acao)
+    {
+        lock (b.Trava)
+        {
+            var g = b.Guias.FirstOrDefault(x => x.Id == guiaId);
+            if (g is null) return Task.FromResult(ResultadoDaAcao.Recusado("Guia não encontrada."));
+            try
+            {
+                return Task.FromResult(ResultadoDaAcao.Feito(acao(g)));
+            }
+            catch (RegraVioladaException e)
+            {
+                return Task.FromResult(Recusa(e));
+            }
+        }
+    }
+
+    /// <summary>A recusa do domínio como a ligação do motor a traduz (o mesmo mapa de campos).</summary>
+    private static ResultadoDaAcao Recusa(RegraVioladaException e) =>
+        GlosasSobreOMotor.DoRecurso(CDML.Aplicacao.Financeiro.Resultado.Falha(e.Message, e.Campo), string.Empty);
 }

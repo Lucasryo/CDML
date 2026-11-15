@@ -457,6 +457,60 @@ public sealed class Titulo
         p.Replanejar(p.Valor + valor, p.VencimentoOriginal, p.Vencimento);
     }
 
+    /// <summary>
+    /// Quanto o valor deste título ainda pode ser abatido: o saldo em aberto da parcela única. O que já foi recebido não se
+    /// abate (o valor nunca fica abaixo do já baixado). Zero para título cancelado ou de mais de uma parcela.
+    /// </summary>
+    public decimal AbativelDoValor => Cancelado || _parcelas.Count != 1 ? 0m : Math.Max(0m, _parcelas[0].Saldo);
+
+    /// <summary>
+    /// Abate <paramref name="valor"/> do título de uma parcela (a glosa do convênio). O valor da parcela desce; o ajuste fica
+    /// gravado com origem, motivo, autor e o mês em que conta. Recusa título cancelado e valor acima do saldo em aberto: o
+    /// que já foi recebido não se abate.
+    /// </summary>
+    public AjusteDeValorDoTitulo AbaterDoValor(decimal valor, DateOnly data, DateOnly competencia, string origem, Guid? referenciaId, string motivo, Autor autor, DateTimeOffset agora)
+    {
+        ArgumentNullException.ThrowIfNull(autor);
+        var p = ParcelaUnicaParaAjuste(valor);
+        if (valor > p.Saldo)
+        {
+            throw new RegraVioladaException(
+                $"O abatimento ({Dinheiro.Formatar(valor)}) passa do saldo em aberto do título ({Dinheiro.Formatar(Math.Max(0m, p.Saldo))}): o que já foi recebido não se abate.", "valor");
+        }
+
+        p.AjustarValor(p.Valor - valor);
+        return AjusteDeValorDoTitulo.Novo(this, p, -valor, data, competencia, origem, referenciaId, motivo, autor, agora);
+    }
+
+    /// <summary>Devolve <paramref name="valor"/> ao título de uma parcela (o recurso acatado), com o ajuste gravado. Título cancelado não recebe.</summary>
+    public AjusteDeValorDoTitulo DevolverAoValor(decimal valor, DateOnly data, DateOnly competencia, string origem, Guid? referenciaId, string motivo, Autor autor, DateTimeOffset agora)
+    {
+        ArgumentNullException.ThrowIfNull(autor);
+        var p = ParcelaUnicaParaAjuste(valor);
+        p.AjustarValor(p.Valor + valor);
+        return AjusteDeValorDoTitulo.Novo(this, p, valor, data, competencia, origem, referenciaId, motivo, autor, agora);
+    }
+
+    private Parcela ParcelaUnicaParaAjuste(decimal valor)
+    {
+        if (Cancelado)
+        {
+            throw new RegraVioladaException("Este título está cancelado: o valor dele não muda mais.", "titulo");
+        }
+
+        if (_parcelas.Count != 1)
+        {
+            throw new RegraVioladaException("Só título de uma parcela tem o valor ajustado.", "titulo");
+        }
+
+        if (valor <= 0 || !Dinheiro.TemDuasCasas(valor))
+        {
+            throw new RegraVioladaException("O valor do ajuste é maior que zero, com duas casas.", "valor");
+        }
+
+        return _parcelas[0];
+    }
+
     /// <summary>Recorrência alterada: o título gerado e ainda intocado (sem baixa) acompanha o novo valor.</summary>
     public bool AplicarAlteracaoDaRecorrencia(string descricao, Guid categoriaId, decimal valor, DateOnly vencimentoOriginal, DateOnly vencimento, IReadOnlyList<ParteDoRateio>? rateio)
     {
@@ -659,4 +713,23 @@ public sealed class Parcela
     }
 
     internal void DesfazerBaixa(decimal principal) => ValorBaixado -= principal;
+
+    /// <summary>
+    /// Novo valor por ajuste (glosa, recurso): pode chegar a zero (a glosa total de tudo o que o título somava), nunca abaixo
+    /// do que já foi baixado. Vencimento não muda.
+    /// </summary>
+    internal void AjustarValor(decimal novo)
+    {
+        if (novo < 0 || !Dinheiro.TemDuasCasas(novo))
+        {
+            throw new RegraVioladaException("O valor da parcela fica em zero ou mais, com duas casas.", "valor");
+        }
+
+        if (novo < ValorBaixado)
+        {
+            throw new RegraVioladaException($"O valor da parcela não fica abaixo do que já foi recebido ({Dinheiro.Formatar(ValorBaixado)}).", "valor");
+        }
+
+        Valor = novo;
+    }
 }
