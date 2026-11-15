@@ -7,6 +7,7 @@
 @inject Notificacoes Notificacoes
 @inject Dialogos Dialogos
 @inject ILogger<TelaDoFechamento> Log
+@inject IJSRuntime JS
 @* Fechamento do mês no desenho da v6: título com o "?", o mês escolhido ao lado das ações, o processo como Trilha viva
    (conferir, fechar, pacote do contador), a conferência em lista com fio e os meses fechados em tabela com fio.
    UMA ação principal: fechar o mês (aberto). Fechado: pacote do contador em contorno e reabrir em texto de perigo.
@@ -20,9 +21,9 @@
     </div>
     <div class="linha g-8">
         <CampoSelecao Rotulo="Mês" Id="fechamento-mes" Opcoes="_opcoesDeMes" Valor="@ChaveDoMes" ValorChanged="TrocarAsync" Classe="campo--sem-rotulo campo--mes" />
-        @if (_leitura.Dado is { Estado: EstadoDoMes.Aberto })
+        @if (_leitura.Dado is { Estado: EstadoDoMes.Aberto } || _feito is not null)
         {
-            @if (Usuario.Pode(P.FecharMes)) {<Botao Tipo="principal" Icone="cadeado" OnClick="FecharAsync" data-acao="fechar-mes">Fechar @NomeDoMes</Botao>}
+            @if (Usuario.Pode(P.FecharMes)) {<Botao Tipo="principal" Icone="cadeado" OnClick="FecharAsync" Gravando="_fechando" RotuloAoGravar="Fechando…" Feito="@_feito" data-acao="fechar-mes">Fechar @NomeDoMes</Botao>}
         }
         else if (_leitura.Dado is { Estado: EstadoDoMes.Fechado })
         {
@@ -54,11 +55,11 @@
         <section class="secao" aria-labelledby="conferencia" data-conferencia>
             <div class="secao__cab"><h2 id="conferencia">@(f.Estado == EstadoDoMes.Fechado ? $"Conferência de {NomeDoMes}" : $"Antes de fechar {NomeDoMes}")</h2>
                 <span class="suave num">@(f.Itens.Count - faltam) de @Formato.Quantos(f.Itens.Count, "item conferido", "itens conferidos")</span></div>
-            <ul class="lista-fio lista-fio--linhas">
+            <ul class="lista-fio lista-fio--linhas" data-itens-do-mes>
                 @foreach (var i in f.Itens)
                 {
                     <li class="acao-item" data-item="@(i.Pronto ? "pronto" : "pendente")">
-                        <span class="acao-item__estado"><Selo Texto="@(i.Pronto ? "Pronto" : "Pendente")" Tipo="@(i.Pronto ? "sucesso" : "atencao")" /></span>
+                        <span class="acao-item__estado" data-cascata-marca><Selo Texto="@(i.Pronto ? "Pronto" : "Pendente")" Tipo="@(i.Pronto ? "sucesso" : "atencao")" /></span>
                         <span class="acao-item__texto"><span class="forte">@i.Texto</span>@if (i.Pendencia is not null) {<span class="t-12 suave">@i.Pendencia</span>}</span>
                         @if (!i.Pronto && i.Href is not null) {<Botao Tipo="texto" Compacto="true" Href="@i.Href">Resolver</Botao>}
                     </li>
@@ -113,6 +114,10 @@
 
     // A trilha só muda (e só anima) quando o que ela mostra muda: o mesmo objeto enquanto nada mudou.
     private string? _aberta;
+    // F1: "Fechando…" só depois que a pessoa confirmou (não enquanto a confirmação pergunta); "Mês fechado" com o ✓
+    // enquanto o L4 confirma item a item; depois a tela relê e o botão dá lugar ao pacote do contador.
+    private bool _fechando;
+    private string? _feito;
     private (object? Dado, string? Aberta) _chaveDaTrilha;
     private EstadoTrilha? _trilha;
 
@@ -164,8 +169,24 @@
     private async Task FecharAsync()
     {
         if (!await Dialogos.ConfirmarAsync($"Fechar {NomeDoMes}", "Depois de fechado, nenhum lançamento do mês muda sem reabrir com motivo.", "Fechar o mês")) return;
-        var r = await Servico.FecharAsync(_periodo.Inicio.Year, _periodo.Inicio.Month);
-        if (r.Ok) Notificacoes.Sucesso(r.Mensagem); else Notificacoes.Erro(r.Mensagem);
+        _fechando = true;
+        StateHasChanged();
+        ResultadoDaAcao r;
+        try { r = await Servico.FecharAsync(_periodo.Inicio.Year, _periodo.Inicio.Month); }
+        finally { _fechando = false; }
+        if (r.Ok)
+        {
+            Notificacoes.Sucesso(r.Mensagem);
+            _feito = "Mês fechado";
+            StateHasChanged();
+            // L4: depois da resposta, o ✓ entra em cada item da conferência, um depois do outro.
+            try { await JS.InvokeVoidAsync("cdmlAnima.listas.cascata", "[data-itens-do-mes]", "li.acao-item"); }
+            catch (JSException ex) { Log.LogDebug(ex, "Fechamento: movimento indisponível"); }
+            catch (JSDisconnectedException) { }
+            catch (InvalidOperationException) { }
+            _feito = null;
+        }
+        else Notificacoes.Erro(r.Mensagem);
         await CarregarAsync();
     }
 

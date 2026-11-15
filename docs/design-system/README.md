@@ -115,6 +115,24 @@ estava; alcançável pelo teclado. Ação sem volta nunca fica em pop-out: essa 
 | `GraficoLinha`, `Rosca`, `Medidor` | SVG desenhado no servidor; o número sempre está no rótulo acessível ou na legenda |
 | `Leitura<T>` | estado da leitura de uma tela, com contador de geração (troca rápida de filtro nunca mostra resultado velho) |
 
+### Movimento · listas e confirmação
+
+Camada `wwwroot/js/cdml-anima-listas.js` (`window.cdmlAnima.listas`), JS puro com a Web Animations API; CSS no bloco
+"Movimento: listas, painel e confirmação" do fim de `componentes.css`. Tempos e curvas só de token (`--mov-*`, `--curva-*`,
+`--curva-mola`): "reduzir movimento" zera tudo e a tela fica no estado final na hora. Sem JS, a tela também fica correta.
+O JS só anima e devolve o elemento ao que o Blazor desenhou; o que sai da tela é sempre o servidor que tira.
+
+| Código | O que faz (tempo) | Onde mora | Telas |
+|---|---|---|---|
+| L1 o resolvido sai da fila | a linha desliza 16 px e some (160 ms), a lista fecha o espaço (200 ms; em tabela, as de baixo sobem por FLIP). Só depois de o servidor confirmar e só se a linha saiu da leitura nova | `sair(raiz, chaves)`; `TabelaExtrato` com `Resolvido` | Guias (baixa e lote saem das prontas; pagamento), Conciliação (par confirmado), Autorizações (senha informada), Contas a pagar e a receber, fila "Precisa de você" do Início |
+| L2 o que é novo se acende | a linha nova abre espaço (200 ms) e fica em lagoa clara, apagando em 800 ms | `entrar(raiz, chaves)`; `TabelaExtrato` com `Novas` | Guias (guia criada), Conciliação (extrato importado), Contas a pagar (lançamento), Recorrentes (recorrente gerada) |
+| L3 o selo troca de estado | texto em fade cruzado (120 ms), largura acompanha (160 ms); nunca na primeira carga; mais de 4 selos de uma vez é releitura, não anima | `Selo` (`data-selo`), observador do DOM | toda tela com `Selo` |
+| L4 o lote confirma linha a linha | depois da resposta, o ✓ entra em cada linha, 40 ms entre elas (mola de 160 ms) | `cascata(raiz, seletor)` (usa o `[data-check]` da linha ou põe a marca no `[data-cascata-marca]`) | Guias (baixa em lote, no lugar do `confirmarLote`), Conciliação ("Confirmar as N"), Fechamento do mês |
+| P2 o painel troca sem piscar | o conteúdo sai (120 ms) e o novo entra (160 ms), 8 px na direção da troca (clique ou `j`/`k`) | `[data-painel-troca]` + `[data-detalhe]`, observador do DOM | `TabelaExtrato` com painel ao lado; painel de Guias |
+| F1 o botão vira a resposta | "gravando": arco girando só enquanto a tarefa roda, `RotuloAoGravar`, sem clique; "feito": ✓ desenhado em 160 ms, rótulo do resultado, tinta leve de sucesso, sem clique. A tela limpa `Feito` quando o painel troca de registro; `Gravando` deixa a tela dizer quando grava (não durante a confirmação) | `Botao` (`data-estado`), CSS puro | Baixar guia, Registrar pagamento (Guias e Contas a pagar), Registrar recebimento, Informar senha, Fechar o mês |
+| F2 o erro abre junto do campo | a frase abre por altura (160 ms) e fecha do mesmo jeito; o ✓ do número do portal se desenha (160 ms). Nada treme | `Campo` (`data-erro-campo`), `campo-baixa`, observador do DOM | todos os formulários |
+| F3 o par se encaixa | o fio se desenha entre o extrato e o lançamento (320 ms), o ✓ entra no meio (mola de 160 ms), o par vira "Conciliado" (200 ms) e depois sai da aba (L1) | `encaixar(seletorDoPar)` | Conciliação |
+
 ## As quatro lentes
 
 - 🧑‍💻 **UX** — o que a pessoa vê é o mockup aprovado; teclado completo (Ctrl K, `/`, `j`/`k`, Enter, Esc); foco visível; três estados distintos; dinheiro legível.

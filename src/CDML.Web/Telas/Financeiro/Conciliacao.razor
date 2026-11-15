@@ -8,6 +8,7 @@
 @inject Notificacoes Notificacoes
 @inject ILogger<Conciliacao> Log
 @inject NavigationManager Nav
+@inject IJSRuntime JS
 @* Conciliação bancária no desenho da v6: título com o "?", a Trilha viva da importação (a confirmação em lote mora
    na etapa dela), faixa de indicadores com fio (Linhas do extrato e Diferença a explicar abrem o detalhe no lugar),
    filtros de situação com contagem e o extrato lado a lado com os lançamentos, numa caixa só, com fio entre as linhas.
@@ -104,12 +105,12 @@
             {
             <div class="pares-caixa">
             <div class="par-cab" aria-hidden="true"><span>Extrato do banco (como veio)</span><span></span><span>Lançamentos do sistema</span></div>
-            <ul class="pares">
+            <ul class="pares" data-pares>
                 @foreach (var par in visiveis)
                 {
-                    <li class="par par--@(par.Estado switch { EstadoDoPar.Conciliado => "conciliado", EstadoDoPar.Sugerido => "sugerido", _ => "sem" })" @key="par.Id" data-par="@par.Id">
+                    <li class="par par--@(par.Estado switch { EstadoDoPar.Conciliado => "conciliado", EstadoDoPar.Sugerido => "sugerido", _ => "sem" })" @key="par.Id" data-confirmado="@(_segurar.Contains(par.Id) ? "" : null)" data-par="@par.Id" data-chave="@par.Id">
                         <div class="par__lado"><div class="par__linha"><span>@par.Extrato.Descricao</span><Valor Quantia="par.Extrato.Valor" ComSinal="true" /></div><span class="t-12 suave num">@Formato.Data(par.Extrato.Data)</span></div>
-                        <div class="par__meio">
+                        <div class="par__meio" data-cascata-marca>
                             @switch (par.Estado)
                             {
                                 case EstadoDoPar.Sugerido:
@@ -277,6 +278,12 @@
     private PreviaDaImportacao? _previa;
 
     private bool _lendo, _confirmando;
+    /// <summary>F3 e L4: os pares que a pessoa acabou de confirmar ficam na lista, já conciliados, durante o encaixe; depois saem (L1).</summary>
+    private readonly HashSet<Guid> _segurar = [];
+    /// <summary>Durante o encaixe, a lista fica na ordem de antes: o par confirmado não pula de lugar antes de sair.</summary>
+    private List<Guid>? _ordem;
+    /// <summary>L2: as linhas que o extrato importado acabou de trazer, acesas uma vez depois do desenho.</summary>
+    private string[]? _novas;
     private string? _falhaAoConfirmar, _anuncio, _abertaNaPagina, _abertaNoModal;
     private (object? Painel, bool Confirmando, string? Falha, string? Aberta, string? Anuncio) _chaveDaPagina;
     private EstadoTrilha? _trilhaDaPagina;
@@ -386,14 +393,16 @@
         return Task.CompletedTask;
     }
 
-    private IEnumerable<ParDaConciliacao> Visiveis(PainelDaConciliacao p) => p.Pares
-        .Where(x => _filtro switch
-        {
-            Enderecos.Sugeridas => x.Estado == EstadoDoPar.Sugerido,
-            Enderecos.SemPar => x.Estado == EstadoDoPar.SemPar,
-            Enderecos.Conciliadas => x.Estado == EstadoDoPar.Conciliado,
-            _ => x.Estado != EstadoDoPar.Conciliado
-        })
+    private bool PeloFiltro(ParDaConciliacao x) => _filtro switch
+    {
+        Enderecos.Sugeridas => x.Estado == EstadoDoPar.Sugerido,
+        Enderecos.SemPar => x.Estado == EstadoDoPar.SemPar,
+        Enderecos.Conciliadas => x.Estado == EstadoDoPar.Conciliado,
+        _ => x.Estado != EstadoDoPar.Conciliado
+    };
+
+    private IEnumerable<ParDaConciliacao> Visiveis(PainelDaConciliacao p) => (_ordem is { } ordem ? p.Pares.OrderBy(x => ordem.IndexOf(x.Id) is var i and >= 0 ? i : int.MaxValue) : p.Pares.AsEnumerable())
+        .Where(x => _segurar.Contains(x.Id) || PeloFiltro(x))
         .Where(x => _busca.Length == 0 || x.Extrato.Descricao.Contains(_busca, StringComparison.OrdinalIgnoreCase) || Formato.Numero(Math.Abs(x.Extrato.Valor)).Contains(_busca, StringComparison.Ordinal));
 
     private async Task Agir(Func<Task<ResultadoDaAcao>> acao, Guid? par)
@@ -403,7 +412,48 @@
         await CarregarAsync();
     }
 
-    private Task ConfirmarAsync(ParDaConciliacao p, bool aprender) => Agir(() => Servico.ConfirmarAsync(p.Id, aprender), p.Id);
+    /// <summary>F3: confirmado pelo servidor, o par fica na lista já conciliado, o fio se desenha entre o extrato e o
+    /// lançamento e o par vira "Conciliado"; depois (L1) sai da aba que não mostra conciliados.</summary>
+    private async Task ConfirmarAsync(ParDaConciliacao p, bool aprender)
+    {
+        var r = await Servico.ConfirmarAsync(p.Id, aprender);
+        if (!r.Ok) { Notificacoes.Erro(r.Mensagem); await CarregarAsync(); return; }
+        Notificacoes.Sucesso(r.Mensagem);
+        _mudou = p.Id;
+        await MostrarConfirmadosAsync([p.Id], () => AnimarAsync("cdmlAnima.listas.encaixar", $"[data-par=\"{p.Id}\"]"));
+    }
+
+    /// <summary>Recarrega com os pares confirmados ainda à vista, anima a confirmação e tira da lista os que não são do filtro.</summary>
+    private async Task MostrarConfirmadosAsync(IReadOnlyCollection<Guid> pares, Func<Task> confirmar)
+    {
+        foreach (var id in pares) _segurar.Add(id);
+        _ordem = _leitura.Dado?.Pares.Select(x => x.Id).ToList();
+        try
+        {
+            await CarregarAsync();
+            StateHasChanged();
+            await confirmar();
+            var saem = _leitura.Dado is { } d ? pares.Where(id => d.Pares.FirstOrDefault(x => x.Id == id) is not { } x || !PeloFiltro(x)).Select(id => id.ToString()).ToArray() : [];
+            if (saem.Length > 0) await AnimarAsync("cdmlAnima.listas.sair", "[data-pares]", saem);
+        }
+        finally { _segurar.Clear(); _ordem = null; }
+    }
+
+    /// <summary>Movimento é enfeite: sem JS (teste, conexão caída) a tela segue no estado final.</summary>
+    private async Task AnimarAsync(string funcao, params object?[] argumentos)
+    {
+        try { await JS.InvokeVoidAsync(funcao, argumentos); }
+        catch (JSException ex) { Log.LogDebug(ex, "Conciliação: movimento indisponível"); }
+        catch (JSDisconnectedException) { }
+        catch (InvalidOperationException) { }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_novas is not { } novas) return;
+        _novas = null;
+        await AnimarAsync("cdmlAnima.listas.entrar", "[data-pares]", novas);
+    }
     private Task DesfazerAsync(ParDaConciliacao p) => Agir(() => Servico.DesfazerAsync(p.Id), null);
     /// <summary>"Confirmando" só enquanto a gravação corre; falha fica na etapa, com "Tentar de novo" (nada foi confirmado).</summary>
     private async Task ConfirmarSugeridasAsync()
@@ -411,6 +461,7 @@
         if (_conta is not { } c || _confirmando) return;
         _confirmando = true; _falhaAoConfirmar = null;
         StateHasChanged();
+        var sugeridas = _leitura.Dado?.Pares.Where(x => x.Estado == EstadoDoPar.Sugerido).Select(x => x.Id).ToList() ?? [];
         ResultadoDaAcao r;
         try { r = await Servico.ConfirmarSugeridasAsync(c); }
         finally { _confirmando = false; }
@@ -418,6 +469,9 @@
         {
             Notificacoes.Sucesso(r.Mensagem);
             _anuncio = $"Confirmação concluída: {r.Mensagem}";
+            // L4: o ✓ entra em cada par confirmado, um depois do outro; depois (L1) eles saem da aba "A resolver".
+            await MostrarConfirmadosAsync(sugeridas, () => AnimarAsync("cdmlAnima.listas.cascata", "[data-pares]", "[data-par][data-confirmado]"));
+            return;
         }
         else
         {
@@ -491,8 +545,11 @@
         _anuncio = $"Extrato importado: {r.Mensagem}";
         _falhaAoConfirmar = null;
         FecharImportar();
+        var antes = _leitura.Dado?.Pares.Select(x => x.Id).ToHashSet() ?? [];
+        var mesmaConta = (_contaDaImportacao ?? _conta) == _conta;
         _conta = _contaDaImportacao ?? _conta;
         await CarregarAsync();
+        if (mesmaConta && antes.Count > 0 && _leitura.Dado is { } d) { var novas = d.Pares.Where(x => !antes.Contains(x.Id)).Select(x => x.Id.ToString()).ToArray(); if (novas.Length > 0) _novas = novas; }
     }
 
     private async Task AbrirLancar(ParDaConciliacao p)

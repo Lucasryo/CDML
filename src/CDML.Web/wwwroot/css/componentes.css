@@ -1057,3 +1057,45 @@ select.filtro--lista { display: inline-block; width: var(--larg-320); max-width:
   /* a confirmação que nasce do pé do painel flutuante (ação sem volta) abre por cima dele, nunca por baixo */
   .acima-do-detalhe > .sobreposto { z-index: var(--z-comando); }
 }
+
+/* ===== Movimento: listas, painel e confirmação (L1–L4, P2, F1–F3) ===== */
+/* O movimento mora em js/cdml-anima-listas.js (window.cdmlAnima.listas). Aqui ficam os estados que ele marca durante
+   o movimento (data-anima-*) e o F1, que é CSS puro no Botao. Tempos e curvas só de token: "reduzir movimento" zera tudo. */
+
+/* L1 e L2: a linha que sai ou entra não deixa o conteúdo vazar enquanto a altura anda */
+[data-anima-saindo] { overflow: hidden; pointer-events: none; }
+tr[data-anima-oculta] { display: none; }
+[data-anima-abrindo] { overflow: hidden; }
+[data-anima-fantasma] { pointer-events: none; }
+
+/* L3: o selo velho fica por cima do novo, no mesmo lugar, enquanto apaga */
+.selo[data-anima-selo] { position: relative; overflow: hidden; }
+.selo[data-anima-fantasma] { position: absolute; inset: 0; margin: 0; }
+
+/* L4: a marca com ✓ (a da Trilha viva) para a linha que não tem sinal de certo próprio */
+.anima-marca { width: var(--icone-20); height: var(--icone-20); flex: none; transform-box: fill-box; transform-origin: center; }
+.anima-marca circle { fill: var(--cor-acao); }
+.anima-marca path { fill: none; stroke: var(--cor-sobre-acao); stroke-width: var(--traco-2); stroke-linecap: round; stroke-linejoin: round; }
+.lote-pop .campo-baixa__sinal svg { transform-box: fill-box; transform-origin: center; }
+
+/* P2: com a camada ligada, a troca do painel é dela (saída e entrada), não o "aparece" de cada filho */
+[data-anima-listas] [data-painel-troca] .detalhe[data-carregou] > * { animation: none; }
+
+/* F1: o botão vira a resposta. Gravando: arco girando SÓ enquanto a tarefa roda, sem aceitar clique (o disabled do
+   Botao), na cor da ação. Feito: ✓ desenhado em 160 ms, cor de sucesso em tinta leve, sem aceitar clique. */
+.botao--principal[data-estado="gravando"]:disabled { background: var(--cor-acao); color: var(--cor-sobre-acao); cursor: progress; }
+.botao.botao[data-estado="feito"], .botao.botao[data-estado="feito"]:disabled { background: var(--cor-sucesso-fundo); color: var(--cor-sucesso-texto); border-color: transparent; box-shadow: none; cursor: default; }
+.botao__check { width: var(--icone-16); height: var(--icone-16); flex: none; fill: none; stroke: currentColor; stroke-width: var(--traco-2); stroke-linecap: round; stroke-linejoin: round; }
+.botao__check path { stroke-dasharray: 1; animation: desenha var(--mov-160) var(--curva-entrada) both; }
+@media (prefers-reduced-motion: reduce) { .girando { animation: none; } }
+[data-movimento="reduzido"] .girando { animation: none; }
+
+/* F2: a frase de erro que abre e fecha por altura não pisca de novo com o "aparece" */
+[data-anima-listas] .erro-msg[data-erro-campo] { animation: none; }
+
+/* F3: o fio entre a linha do extrato e o lançamento, com o ✓ no meio */
+.par[data-anima-encaixe] { position: relative; }
+.anima-encaixe { position: absolute; overflow: visible; }
+.anima-encaixe line { stroke: var(--cor-acao); stroke-width: var(--traco-2); stroke-linecap: round; }
+.anima-encaixe circle { fill: var(--cor-acao); transform-box: fill-box; transform-origin: center; }
+.anima-encaixe path { fill: none; stroke: var(--cor-sobre-acao); stroke-width: var(--traco-2); stroke-linecap: round; stroke-linejoin: round; }

@@ -6,19 +6,22 @@
    e o foco volta para a linha que estava escolhida; clicar de novo na linha escolhida não fecha.
    Com DetalheNaLinha, o detalhe abre no lugar, logo abaixo da linha escolhida (clicar de novo na linha fecha).
    Com Flutua, a caixa não corta o que flutua (pop-out que nasce da linha); a tabela então precisa caber sem rolagem.
-   A tela só entrega itens, cabeçalho, células e o total: a soma e a regra vêm da camada de aplicação. *@
+   A tela só entrega itens, cabeçalho, células e o total: a soma e a regra vêm da camada de aplicação.
+   Movimento (cdml-anima-listas.js): L1, a linha que a tela diz ter resolvido (Resolvido) e que saiu da lista na
+   atualização seguinte desliza e some antes de a tabela se redesenhar; L2, as linhas de Novas entram abrindo espaço e
+   ficam em lagoa clara por um instante; P2, o painel ao lado troca de registro sem piscar (data-painel-troca). *@
 @typeparam TItem
 @implements IAsyncDisposable
 @inject IJSRuntime JS
 
 @Ferramentas
-<div class="@(AoLado ? "grade grade--lado" : null)">
+<div class="@(AoLado ? "grade grade--lado" : null)" data-painel-troca="@(AoLado ? "" : null)">
     <div class="@(Flutua ? "tabela-caixa tabela-caixa--popout" : "tabela-caixa")">
         <div class="@(Flutua ? null : "tabela-rolagem")">
             <table class="tabela@(Compacta ? " tabela--compacta" : "")">
                 <caption class="so-leitor">@Legenda</caption>
                 <thead><tr>@Cabecalho</tr></thead>
-                <tbody>
+                <tbody @ref="_corpo">
                     @foreach (var item in PaginaAtual)
                     {
                         var selecionado = Selecionado is not null && Equals(Chave(item), Chave(Selecionado));
@@ -107,27 +110,64 @@
     [Parameter] public int Colunas { get; set; } = 1;
     /// <summary>Há pop-out que nasce da linha: a caixa não corta o que flutua (e não rola de lado).</summary>
     [Parameter] public bool Flutua { get; set; }
+    /// <summary>L1: a chave da linha que a pessoa acabou de resolver (pagou, informou a senha). Se ela não está mais na
+    /// próxima lista que a tela entregar, sai com movimento (desliza e some) antes de a tabela se redesenhar. Uma vez por valor.</summary>
+    [Parameter] public object? Resolvido { get; set; }
+    /// <summary>L2: as chaves das linhas que acabaram de chegar (lançamento recém-feito, recorrente gerada). Entram
+    /// abrindo espaço e ficam em lagoa clara por um instante. Uma vez por coleção entregue.</summary>
+    [Parameter] public IReadOnlyCollection<object>? Novas { get; set; }
 
     private int _pagina;
     private bool _carregou;
     /// <summary>As linhas já desenhadas, pela chave: é para onde o foco volta quando o painel fecha.</summary>
     private readonly Dictionary<object, ElementReference> _linhas = [];
     private DotNetObjectReference<TabelaExtrato<TItem>>? _ref;
+    private ElementReference _corpo;
+    private IReadOnlyList<TItem>? _itensAnteriores;
+    private object? _resolvidoVisto;
+    private IReadOnlyCollection<object>? _novasVistas;
+    private bool _saindo;
 
     private bool AoLado => Detalhe is not null && !DetalheNaLinha;
     private int Paginas => (Itens.Count + TamanhoDaPagina - 1) / TamanhoDaPagina;
     private IEnumerable<TItem> PaginaAtual => Itens.Skip(_pagina * TamanhoDaPagina).Take(TamanhoDaPagina);
 
-    protected override void OnParametersSet()
+    protected override async Task OnParametersSetAsync()
     {
         if (_pagina > 0 && _pagina >= Paginas) _pagina = Math.Max(0, Paginas - 1);
+        var anteriores = _itensAnteriores;
+        var trocou = !ReferenceEquals(Itens, anteriores);
+        _itensAnteriores = Itens;
+        // L1: o resolvido que estava desenhado e não veio na lista nova sai antes do redesenho (que fica parado enquanto isso).
+        if (Resolvido is null || Equals(Resolvido, _resolvidoVisto) || !trocou) return;
+        _resolvidoVisto = Resolvido;
+        if (anteriores is null || !anteriores.Any(i => Equals(Chave(i), Resolvido)) || Itens.Any(i => Equals(Chave(i), Resolvido))) return;
+        _saindo = true;
+        try { await JS.InvokeVoidAsync("cdmlAnima.listas.sair", _corpo, new[] { Resolvido.ToString() }); }
+        catch (JSException) { }
+        catch (JSDisconnectedException) { }
+        catch (InvalidOperationException) { }
+        finally { _saindo = false; }
     }
+
+    /// <summary>Enquanto a linha resolvida sai, a tabela não se redesenha: quem tira a linha é o redesenho seguinte.</summary>
+    protected override bool ShouldRender() => !_saindo;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (!firstRender) return;
-        _ref = DotNetObjectReference.Create(this);
-        try { await JS.InvokeVoidAsync("cdml.registrarLista", _ref); }
+        try
+        {
+            if (Novas is { Count: > 0 } novas && !ReferenceEquals(novas, _novasVistas))
+            {
+                _novasVistas = novas;
+                await JS.InvokeVoidAsync("cdmlAnima.listas.entrar", _corpo, novas.Select(n => n.ToString()).ToArray());
+            }
+
+            if (!firstRender) return;
+            _ref = DotNetObjectReference.Create(this);
+            await JS.InvokeVoidAsync("cdml.registrarLista", _ref);
+        }
+        catch (JSException) { }
         catch (JSDisconnectedException) { }
         catch (InvalidOperationException) { }
     }

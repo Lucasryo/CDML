@@ -55,7 +55,7 @@
     </div>
 }
 
-<div class="guias__corpo">
+<div class="guias__corpo" data-painel-troca>
 <div class="tabela-caixa guias__caixa">
 <div class="guias__ferramentas">
     <Busca Rotulo="Paciente, nº da guia ou nº no portal" Id="g-busca" Valor="@_busca" ValorChanged="BuscarAsync" />
@@ -227,6 +227,8 @@
     private decimal? _valorPago;
     private string? _motivoDaGlosa;
     private ResultadoDaAcao? _resultadoDaLinha;
+    /// <summary>F1: o resultado que o botão do pé mostra depois que o servidor confirmou; limpo quando o painel troca de guia.</summary>
+    private string? _feitoNaLinha;
     private bool _corrigindo;
     private string? _numeroNovo, _motivo;
 
@@ -247,6 +249,8 @@
 
     // Movimento e teclado
     private bool _deslizar;
+    /// <summary>L2: as guias que acabaram de chegar (a nova guia salva), acesas uma vez depois do desenho.</summary>
+    private string[]? _novas;
     private IReadOnlyList<Guid>? _focarProxima;
     private string? _teclasEm;
     private DotNetObjectReference<Guias>? _ponte;
@@ -439,7 +443,7 @@
         var l = item.Linha;
         var aberta = _aberta == item.Id;
         var marcada = _marcadas.ContainsKey(item.Id);
-        <li class="linha-guia" data-guia="@item.Id" data-chave="@item.Id" data-guia-numero="@l.Numero" data-acao="@(item.Acao == AcaoDaGuia.Baixar ? "Baixar" : item.Acao == AcaoDaGuia.Resolver ? "Resolver" : "")"
+        <li class="linha-guia" @key="item.Id" data-guia="@item.Id" data-chave="@item.Id" data-guia-numero="@l.Numero" data-acao="@(item.Acao == AcaoDaGuia.Baixar ? "Baixar" : item.Acao == AcaoDaGuia.Resolver ? "Resolver" : "")"
             data-marcada="@(marcada ? "true" : "false")" data-aberta="@(aberta ? "true" : null)" data-situacao-guia="@Situacao(l.Situacao)" @onclick="() => EscolherAsync(item)">
             @if (item.Acao == AcaoDaGuia.Baixar && Usuario.Pode(P.Baixar))
             {
@@ -484,7 +488,7 @@
     {
         var l = item.Linha;
         var baixando = _baixando == item.Id;
-        <div class="guias__detalhe-corpo" data-detalhe="@item.Id">
+        <div class="guias__detalhe-corpo" data-detalhe="@item.Id" @key="item.Id">
             <div class="guias__detalhe-cab">
                 <h2>@l.Paciente</h2>
                 <Botao Tipo="icone" Compacto="true" Icone="fechar" OnClick="FecharEDevolverOFocoAsync" aria-label="Fechar o detalhe"></Botao>
@@ -518,7 +522,7 @@
                         </label>
                         <p class="suave t-12">Ao baixar, @Formato.Dinheiro(l.Valor) entram no a receber de @l.Convenio.</p>
                         @if (_falhaDaLinha is { } falha) {<Aviso Tipo="erro" data-falha-baixa>@falha <button type="button" class="link" @onclick="BaixarLinhaAsync">Tentar de novo</button></Aviso>}
-                        <Botao Tipo="principal" Largo="true" OnClick="BaixarLinhaAsync" Desabilitado="@_gravandoLinha" data-acao="confirmar-baixa">@(_gravandoLinha ? "Baixando…" : "Baixar guia")</Botao>
+                        <Botao Tipo="principal" Largo="true" OnClick="BaixarLinhaAsync" Desabilitado="@_gravandoLinha" Gravando="_gravandoLinha" RotuloAoGravar="Baixando…" Feito="@_feitoNaLinha" data-acao="confirmar-baixa">Baixar guia</Botao>
                     </div>
                 }
                 else if (_detalhe.Situacao == SituacaoDaGuia.Baixada && Usuario.Pode(P.Baixar))
@@ -540,7 +544,7 @@
                         }
                         @foreach (var erro in (_resultadoDaLinha?.Erros ?? new Dictionary<string, string>()).Where(e => e.Key != "MotivoDaGlosa").Select(e => e.Value)) {<p class="erro-msg" role="alert"><Icone Nome="erro" /><span>@erro</span></p>}
                         @if (_resultadoDaLinha is { Ok: false, Erros.Count: 0 } r) {<Aviso Tipo="erro">@r.Mensagem</Aviso>}
-                        <Botao Tipo="principal" Largo="true" OnClick="() => RegistrarPagamentoAsync(item)" Desabilitado="@(_valorPago is null)" data-acao="confirmar-pagamento">@(comGlosa ? "Registrar pagamento com glosa" : "Registrar pagamento")</Botao>
+                        <Botao Tipo="principal" Largo="true" OnClick="() => RegistrarPagamentoAsync(item)" Desabilitado="@(_valorPago is null)" RotuloAoGravar="Registrando…" Feito="@_feitoNaLinha" data-acao="confirmar-pagamento">@(comGlosa ? "Registrar pagamento com glosa" : "Registrar pagamento")</Botao>
                         @if (!_corrigindo)
                         {
                             <button type="button" class="link t-12" @onclick="() => { _corrigindo = true; _numeroNovo = _detalhe.NumeroNoPortal; _motivo = null; }" data-acao="corrigir-numero">Corrigir número do portal</button>
@@ -637,6 +641,7 @@
         _aberta = item.Id;
         _detalhe = null;
         _baixando = null;
+        _feitoNaLinha = null;
         if (item.Acao == AcaoDaGuia.Baixar && Usuario.Pode(P.Baixar))
         {
             _baixando = item.Id;
@@ -722,15 +727,19 @@
         {
             var r = await Servico.BaixarAsync(Relogio.Hoje, [new NumeroAConferir(id, _numeroDaLinha)]);
             if (!r.Ok) { _falhaDaLinha = r.Mensagem; return; }
-            try { await JS.InvokeVoidAsync("cdmlFaturamento.marcarCampo", _campoDaLinha); await JS.InvokeVoidAsync("cdmlMovimento.medir", "[data-guia]"); }
-            catch (JSException) { }
-            catch (JSDisconnectedException) { }
+            // F1: o botão vira "Baixada" com o ✓ enquanto o ✓ do campo se desenha; depois a guia sai do filtro (L1).
+            _feitoNaLinha = "Baixada";
+            StateHasChanged();
+            await AnimarAsync("cdmlFaturamento.marcarCampo", _campoDaLinha);
             Notificacoes.Sucesso(r.Mensagem);
             _numeros.Remove(id);
+            var antes = IdsNaLista();
+            await RecarregarAbertaAsync(id);
+            await SairDaListaAsync(antes);
             _baixando = null;
+            _feitoNaLinha = null;
             _deslizar = true;
             _focarProxima = [id];
-            await RecarregarAbertaAsync(id);
         }
         finally { _gravandoLinha = false; }
     }
@@ -748,7 +757,14 @@
         _resultadoDaLinha = await Servico.RegistrarPagamentoAsync(item.Id, _valorPago ?? 0m, Relogio.Hoje, _valorPago < item.Linha.Valor ? _motivoDaGlosa : null);
         if (!_resultadoDaLinha.Ok) return;
         Notificacoes.Sucesso(_resultadoDaLinha.Mensagem);
+        // F1: "Pagamento registrado" com o ✓ por um instante; depois a guia sai do filtro (L1) ou o painel mostra a guia como o motor a deixou.
+        _feitoNaLinha = "Pagamento registrado";
+        StateHasChanged();
+        await AnimarAsync("cdmlAnima.listas.esperar", "--mov-320");
+        var antes = IdsNaLista();
         await RecarregarAbertaAsync(item.Id);
+        await SairDaListaAsync(antes);
+        _feitoNaLinha = null;
     }
 
     private async Task CorrigirAsync(GuiaNaLista item)
@@ -888,16 +904,17 @@
             var r = await Servico.BaixarAsync(Relogio.Hoje, lote.Select(g => new NumeroAConferir(g.Id, _numeros[g.Id])).ToList());
             try { await JS.InvokeVoidAsync("cdmlFaturamento.pararArco", _arcoRef); } catch (JSException) { } catch (JSDisconnectedException) { }
             if (!r.Ok) { _falhaDoLote = r.Mensagem; return; }
-            try { await JS.InvokeVoidAsync("cdmlFaturamento.confirmarLote", _loteRef); await JS.InvokeVoidAsync("cdmlMovimento.medir", "[data-guia]"); }
-            catch (JSException) { }
-            catch (JSDisconnectedException) { }
+            // L4: depois da resposta, o ✓ entra em cada linha do lote, uma depois da outra; depois as baixadas saem do filtro (L1).
+            await AnimarAsync("cdmlAnima.listas.cascata", _loteRef, "[data-lote-linha]");
             Notificacoes.Sucesso(r.Mensagem);
             var ids = lote.Select(g => g.Id).ToList();
             foreach (var id in ids) _numeros.Remove(id);
+            var antes = IdsNaLista();
+            await CarregarAsync();
+            await SairDaListaAsync(antes);
             LimparMarcadas();
             _deslizar = true;
             _focarProxima = ids;
-            await CarregarAsync();
         }
         finally { _gravandoLote = false; }
     }
@@ -920,7 +937,32 @@
     private async Task NovaSalvaAsync(string mensagem)
     {
         Notificacoes.Sucesso(mensagem);
+        var antes = IdsNaLista();
         await FecharNovaAsync();
+        var novas = IdsNaLista().Except(antes).Select(i => i.ToString()).ToArray();
+        if (antes.Count > 0 && novas.Length > 0) _novas = novas;   // a primeira guia da clínica não "acende": a lista toda é nova
+    }
+
+    // ───── Movimento das listas (cdml-anima-listas.js) ─────
+
+    private HashSet<Guid> IdsNaLista() => (_leitura.Dado?.Itens ?? []).Select(i => i.Id).ToHashSet();
+
+    /// <summary>L1: as guias que estavam na lista e não vieram na leitura nova (a ação as tirou do filtro) saem com movimento.
+    /// Chamar depois de ler e antes de desenhar: a lista desenhada ainda é a velha.</summary>
+    private async Task SairDaListaAsync(HashSet<Guid> antes)
+    {
+        var saem = antes.Except(IdsNaLista()).Select(i => i.ToString()).ToArray();
+        if (saem.Length > 0) await AnimarAsync("cdmlAnima.listas.sair", _listaRef, saem);
+        await AnimarAsync("cdmlMovimento.medir", "[data-guia]");
+    }
+
+    /// <summary>Movimento é enfeite: sem JS (teste, pré-renderização, conexão caída) a tela segue no estado final.</summary>
+    private async Task AnimarAsync(string funcao, params object?[] argumentos)
+    {
+        try { await JS.InvokeVoidAsync(funcao, argumentos); }
+        catch (JSException ex) { Log.LogDebug(ex, "Guias: movimento indisponível"); }
+        catch (JSDisconnectedException) { }
+        catch (InvalidOperationException) { }
     }
 
     // ───── Teclado e movimento ─────
@@ -972,6 +1014,12 @@
                 await _entradaDaLinha.FocusAsync();
             }
 
+            if (_novas is { } novas)
+            {
+                _novas = null;
+                await JS.InvokeVoidAsync("cdmlAnima.listas.entrar", _listaRef, novas);
+            }
+
             if (_deslizar)
             {
                 _deslizar = false;
@@ -981,6 +1029,8 @@
             if (_focarProxima is { } ids)
             {
                 _focarProxima = null;
+                // a lista que esvaziou (a última pronta saiu do filtro) não tem para onde levar o foco
+                if (_leitura.Dado is not { Itens.Count: > 0 }) return;
                 await JS.InvokeVoidAsync("cdmlFaturamento.focarProxima", _listaRef, ids.Select(i => i.ToString()).ToArray());
             }
         }
