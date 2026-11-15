@@ -124,27 +124,47 @@ else
     else if (_aba == Aba.Perfis && _perfis is not null)
     {
         <div class="secao" role="tabpanel">
-            <div class="barra-ferramentas">
-                <div class="filtros">
-                    <span class="select">
-                        <label class="so-leitor" for="p-perfil">Perfil</label>
-                        <select class="entrada entrada--compacta filtro" id="p-perfil" value="@_perfilEmEdicao?.Id" @onchange="EscolherPerfil">
+            <div class="tabela-caixa">
+                <div class="tabela-rolagem">
+                    <table class="tabela" data-perfis>
+                        <caption class="so-leitor">Perfis e o que cada um vê</caption>
+                        <thead>
+                            <tr>
+                                <th scope="col">Perfil</th>
+                                <th scope="col">O que vê</th>
+                                <th scope="col" class="num">Pessoas</th>
+                                <th scope="col"><span class="so-leitor">Ações</span></th>
+                            </tr>
+                        </thead>
+                        <tbody>
                             @foreach (var p in _perfis)
                             {
-                                <option value="@p.Id">Perfil @p.Nome</option>
+                                <tr class="@(p.Id == _perfilEmEdicao?.Id ? "selecionada" : null)" data-perfil="@p.Nome">
+                                    <td class="medio">@p.Nome</td>
+                                    <td class="quebra">@p.OQueVe</td>
+                                    <td class="num">@(_usuarios?.Count(u => u.PerfilId == p.Id && u.Ativo) ?? 0)</td>
+                                    <td class="col-acao">
+                                        <button type="button" class="botao botao--texto botao--compacto" @onclick="() => EscolherPerfil(p)">
+                                            Permissões<span class="so-leitor"> do perfil @p.Nome</span>
+                                        </button>
+                                    </td>
+                                </tr>
                             }
-                        </select>
-                    </span>
+                        </tbody>
+                    </table>
                 </div>
-                <button type="button" class="botao botao--principal" @onclick="SalvarPerfilAsync"
-                        disabled="@(!_podeGerenciar || _ocupado || _perfilEmEdicao is null || _perfilEmEdicao.TodasAsPermissoes)">Salvar perfil</button>
             </div>
             @if (_perfilEmEdicao is not null)
             {
+                <div class="barra-ferramentas">
+                    <h2 class="t-16">Permissões do perfil @_perfilEmEdicao.Nome</h2>
+                    <button type="button" class="botao botao--principal" @onclick="SalvarPerfilAsync"
+                            disabled="@(!_podeGerenciar || _ocupado || _perfilEmEdicao.TodasAsPermissoes)">Salvar perfil</button>
+                </div>
                 <AvisoDaEntrada Texto="@(_perfilEmEdicao.TodasAsPermissoes
-                    ? "O perfil Gestor tem todas as permissões, inclusive as de módulos que ainda vão chegar. Ele não se altera: é a garantia de sempre haver quem destrave um acesso."
-                    : "Mudar o perfil vale para todos que o usam. Para uma pessoa só, use Acessos na aba Pessoas.")" />
-                <TabelaDePermissoes Catalogo="Catalogo" Marcadas="_marcadasDoPerfil" Base="null" SoLeitura="@(_perfilEmEdicao.TodasAsPermissoes || !_podeGerenciar)"
+                    ? $"O perfil {_perfilEmEdicao.Nome} tem todas as permissões, inclusive as de módulos que ainda vão chegar, e é o único que administra acessos. Ele não se altera: é a garantia de sempre haver quem destrave um acesso."
+                    : "Mudar o perfil vale para todos que o usam. Para uma pessoa só, use Acessos na aba Pessoas. Administrar acessos fica só com o Master.")" />
+                <TabelaDePermissoes Catalogo="Catalogo" Marcadas="_marcadasDoPerfil" Base="null" SoLeitura="@(_perfilEmEdicao.TodasAsPermissoes || !_podeGerenciar)" PerfilMaster="_perfilEmEdicao.TodasAsPermissoes"
                                     Legenda="@($"Permissões do perfil {_perfilEmEdicao.Nome}")" />
             }
         </div>
@@ -205,9 +225,9 @@ else
                             }
                         </select>
                     </span>
-                    <p class="dica" id="pe-perfil-dica">Trocar o perfil traz as permissões dele. Depois, ajuste uma a uma: o que difere do perfil fica marcado como ajustado.</p>
+                    <p class="dica" id="pe-perfil-dica">@(_perfis?.FirstOrDefault(p => p.Id == _perfilDaPessoa)?.OQueVe) Trocar o perfil traz as permissões dele; depois, ajuste uma a uma.</p>
                 </div>
-                <TabelaDePermissoes Catalogo="Catalogo" Marcadas="_marcadasDaPessoa" Base="BaseDaPessoa" SoLeitura="@(!_podeGerenciar || PerfilDaPessoaTemTodas)"
+                <TabelaDePermissoes Catalogo="Catalogo" Marcadas="_marcadasDaPessoa" Base="BaseDaPessoa" SoLeitura="@(!_podeGerenciar || PerfilDaPessoaTemTodas)" PerfilMaster="PerfilDaPessoaTemTodas"
                                     Legenda="@($"Permissões de {_pessoa.Nome}")" />
                 <div class="secao">
                     <div class="secao__cab"><h3 class="t-16">Outras ações</h3></div>
@@ -271,7 +291,7 @@ else
                     <input class="entrada" type="email" id="cv-e" @bind="_convite.Email" autocomplete="off" />
                 </div>
                 <div class="campo">
-                    <label class="rotulo" for="cv-p">Perfil de partida</label>
+                    <label class="rotulo" for="cv-p">Perfil</label>
                     <span class="select">
                         <select class="entrada" id="cv-p" @bind="_convite.PerfilId" aria-describedby="cv-p-dica">
                             @foreach (var p in _perfis ?? [])
@@ -280,7 +300,7 @@ else
                             }
                         </select>
                     </span>
-                    <p class="dica" id="cv-p-dica">Os acessos podem ser ajustados depois, um a um.</p>
+                    <p class="dica" id="cv-p-dica" data-convite-oqueve>@(_perfis?.FirstOrDefault(p => p.Id == _convite.PerfilId)?.OQueVe) Os acessos podem ser ajustados depois, um a um.</p>
                 </div>
                 <AvisoDaEntrada Texto="Segundo fator obrigatório: código de 6 números de um aplicativo autenticador, cadastrado no primeiro acesso." />
             </div>
@@ -466,18 +486,14 @@ else
         _aba = Aba.Perfis;
         if (_perfilEmEdicao is null && _perfis?.FirstOrDefault(p => !p.TodasAsPermissoes) is { } primeiro)
         {
-            _perfilEmEdicao = primeiro;
-            _marcadasDoPerfil = new HashSet<string>(primeiro.Permissoes, StringComparer.Ordinal);
+            EscolherPerfil(primeiro);
         }
     }
 
-    private void EscolherPerfil(ChangeEventArgs e)
+    private void EscolherPerfil(LinhaDePerfil perfil)
     {
-        if (Guid.TryParse(e.Value?.ToString(), out var id) && _perfis?.FirstOrDefault(p => p.Id == id) is { } perfil)
-        {
-            _perfilEmEdicao = perfil;
-            _marcadasDoPerfil = new HashSet<string>(perfil.Permissoes, StringComparer.Ordinal);
-        }
+        _perfilEmEdicao = perfil;
+        _marcadasDoPerfil = new HashSet<string>(perfil.Permissoes, StringComparer.Ordinal);
     }
 
     private async Task SalvarPerfilAsync()

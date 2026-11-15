@@ -1,5 +1,5 @@
-@page "/"
-@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(P.Ver)]
+@* Sem rota própria: o endereço "/" é o Início (Moldura/Inicio.razor), que mostra este painel só a quem tem Financeiro.Ver
+   e leva os outros ao início do perfil deles. *@
 @using P = CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro
 @inject IPainelFinanceiro Servico
 @inject IPainelVivo Vivo

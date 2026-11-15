@@ -46,12 +46,22 @@ public sealed class PoliticasDePermissao(IOptions<AuthorizationOptions> opcoes) 
     }
 }
 
-public sealed class ConferenciaDePermissao(CacheDeAcessos cache) : AuthorizationHandler<RequisitoDePermissao>
+/// <summary>
+/// Um teto POR CIMA das permissões da pessoa: a permissão só vale se o teto também deixar. Só a prévia registra um
+/// (<c>VerComoNaPrevia</c>: ver o sistema como outro perfil); em produção não há implementação registrada e nada muda.
+/// </summary>
+public interface ILimiteDePermissoes
+{
+    bool Permite(Guid usuarioId, string permissao);
+}
+
+public sealed class ConferenciaDePermissao(CacheDeAcessos cache, ILimiteDePermissoes? limite = null) : AuthorizationHandler<RequisitoDePermissao>
 {
     protected override async Task HandleRequirementAsync(AuthorizationHandlerContext context, RequisitoDePermissao requirement)
     {
         if (Guid.TryParse(context.User.FindFirstValue(NomesDaSessao.AfirmacaoId), out var id) &&
-            await cache.ObterAsync(id) is { Ativo: true } foto && requirement.Permissao.Split(ExigePermissaoAttribute.Ou).Any(foto.Permissoes.Contains))
+            await cache.ObterAsync(id) is { Ativo: true } foto &&
+            requirement.Permissao.Split(ExigePermissaoAttribute.Ou).Any(p => foto.Permissoes.Contains(p) && (limite is null || limite.Permite(id, p))))
         {
             context.Succeed(requirement);
         }

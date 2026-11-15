@@ -13,11 +13,24 @@ internal static class Espera
 }
 
 /// <summary>Quem está logado na prévia (fictícia).</summary>
-public sealed class UsuarioDaPrevia : IUsuarioAtual
+/// <summary>
+/// Pode tudo, como a gestora fictícia, salvo quando ela escolhe "ver como" outro perfil (<see cref="VerComoNaPrevia"/>):
+/// aí pode só o que o perfil escolhido recebe de partida. A escolha é de quem entrou de verdade (o id da sessão); sem
+/// sessão (os testes das telas), vale o id fixo da prévia.
+/// </summary>
+public sealed class UsuarioDaPrevia(VerComoNaPrevia verComo, IServiceProvider servicos) : IUsuarioAtual
 {
-    public Guid? Id { get; } = Guid.Parse("00000000-0000-0000-0000-000000000001");
+    public static readonly Guid IdFixo = Guid.Parse("00000000-0000-0000-0000-000000000001");
+
+    /// <summary>Quem entrou de verdade (o login da prévia): "Minha conta" e "sair" leem a conta real. Sem sessão, o id fixo.</summary>
+    public Guid? Id => QuemEntrou;
     public string Nome => BancoDaPrevia.Usuaria;
-    public bool Pode(string permissao) => true;
+    public bool Pode(string permissao) => verComo.Permite(QuemEntrou, permissao);
+
+    /// <summary>Quem entrou de verdade (o login da prévia), para a escolha do "ver como".</summary>
+    public Guid QuemEntrou =>
+        servicos.GetService(typeof(CDML.Web.Entrada.Sessao.SessaoDaConexao)) is CDML.Web.Entrada.Sessao.SessaoDaConexao sessao
+        && Guid.TryParse(sessao.Usuario.FindFirst(CDML.Web.Entrada.Sessao.NomesDaSessao.AfirmacaoId)?.Value, out var id) ? id : IdFixo;
 }
 
 public sealed class ContagensDaPrevia(BancoDaPrevia b, BancoDasGuiasDaPrevia guias) : IContagensDoMenu

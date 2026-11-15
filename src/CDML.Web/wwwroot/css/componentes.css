@@ -135,6 +135,10 @@ kbd { display: inline-grid; place-items: center; min-width: var(--esp-24); heigh
 .nav__pe > summary::-webkit-details-marker { display: none; }
 .nav__pe > summary:hover, .nav__pe[open] > summary { background: var(--cor-hover); }
 .nav__perfil { font-size: var(--texto-12); line-height: var(--linha-12); }
+/* Só na prévia (Telas__Previa=true): "ver como" outro perfil. Âmbar de atenção, para nunca parecer parte do sistema. */
+.nav__previa { margin-top: auto; display: flex; flex-direction: column; gap: var(--esp-4); padding: var(--esp-8); border-radius: var(--raio-8); background: var(--cor-atencao-fundo); }
+.nav__previa + .nav__pe { margin-top: 0; }
+.nav__previa-rotulo { color: var(--cor-atencao-texto); font-size: var(--texto-12); line-height: var(--linha-12); font-weight: var(--peso-medio); }
 .nav__menu { position: absolute; left: 0; right: 0; bottom: 100%; margin: 0 0 var(--esp-8); display: flex; flex-direction: column; align-items: stretch; gap: var(--esp-4); padding: var(--esp-8); border-radius: var(--raio-popout); background: var(--cor-superficie); border: var(--traco-1) solid var(--cor-borda); box-shadow: var(--sombra-popout); }
 .nav__menu .botao { justify-content: flex-start; width: 100%; }
 .trilho__novo { width: var(--controle-40); height: var(--controle-40); flex: none; display: grid; place-items: center; border: 0; border-radius: var(--raio-pilula); cursor: pointer; color: var(--cor-sobre-acao); background: linear-gradient(180deg, var(--cor-acao-viva), var(--cor-acao)); box-shadow: var(--sombra-acao); }
