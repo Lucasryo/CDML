@@ -7,7 +7,8 @@ public sealed record LinhaDeUsuario(
     Guid Id, string Nome, string Email, Guid PerfilId, string Perfil, bool SegundoFatorCadastrado,
     bool SenhaProvisoria, DateTimeOffset? UltimaEntradaEm, bool Ativo, DateTimeOffset? BloqueadoAte);
 
-public sealed record LinhaDePerfil(Guid Id, string Nome, bool TodasAsPermissoes, PerfilDePartida Partida, IReadOnlyList<string> Permissoes);
+/// <param name="OQueVe">A frase da tela: o que quem usa este perfil vê (<see cref="PerfisDoSistema.OQueVe"/>).</param>
+public sealed record LinhaDePerfil(Guid Id, string Nome, bool TodasAsPermissoes, PerfilDePartida Partida, IReadOnlyList<string> Permissoes, string OQueVe);
 
 public sealed record AcessosDoUsuario(Guid UsuarioId, string Nome, Guid PerfilId, IReadOnlySet<string> DoPerfil, IReadOnlySet<string> Efetivas, bool PerfilTemTodas);
 
@@ -30,6 +31,9 @@ public sealed class ServicoDeUsuarios(
     private DateTimeOffset Agora => relogio.Agora.ToUniversalTime();
 
     public const string FraseSemPermissao = "Você não tem permissão para gerenciar acessos. Peça ao gestor da clínica.";
+    /// <summary>Administrar acessos não se dá a outro perfil nem a uma pessoa (decisão do dono, 15/11/2026).</summary>
+    public const string FraseSoDoMaster = "Administrar usuários, perfis e permissões é só do perfil Master. Para esta pessoa administrar acessos, troque o perfil dela para Master.";
+
     public static readonly TimeSpan ValidadeDaSenhaProvisoria = TimeSpan.FromHours(72);
     public static readonly TimeSpan ValidadeDoCodigoAvulso = TimeSpan.FromHours(24);
 
@@ -49,9 +53,13 @@ public sealed class ServicoDeUsuarios(
     public async Task<IReadOnlyList<LinhaDePerfil>> PerfisAsync(CancellationToken ct = default)
     {
         Exigir(PermissoesDoAcesso.Gerenciar);
+        // O Master primeiro; depois os de partida, na ordem do sistema (Gerente, Financeiro…); por fim os da clínica, por nome.
         return (await repositorio.PerfisAsync(ct))
-            .OrderByDescending(p => p.TodasAsPermissoes).ThenBy(p => p.Nome, StringComparer.CurrentCulture)
-            .Select(p => new LinhaDePerfil(p.Id, p.Nome, p.TodasAsPermissoes, p.Partida, p.TodasAsPermissoes ? catalogo.Codigos.ToList() : p.Permissoes))
+            .OrderByDescending(p => p.TodasAsPermissoes)
+            .ThenBy(p => OrdemDaPartida(p.Partida))
+            .ThenBy(p => p.Nome, StringComparer.CurrentCulture)
+            .Select(p => new LinhaDePerfil(p.Id, p.Nome, p.TodasAsPermissoes, p.Partida, p.TodasAsPermissoes ? catalogo.Codigos.ToList() : p.Permissoes,
+                PerfisDoSistema.OQueVe(p.Partida, p.TodasAsPermissoes)))
             .ToList();
     }
 
@@ -137,6 +145,11 @@ public sealed class ServicoDeUsuarios(
         var extras = desejadas.Except(doPerfil).ToList();
         var retiradas = perfil.TodasAsPermissoes ? [] : doPerfil.Except(desejadas).ToList();
 
+        if (!perfil.TodasAsPermissoes && extras.Where(ClassificacaoDasPermissoes.SoDoMaster).Except(usuario.PermissoesExtras, StringComparer.Ordinal).Any())
+        {
+            return ResultadoDeAcesso.Recusa(FraseSoDoMaster);
+        }
+
         var teraGerenciar = perfil.TodasAsPermissoes || desejadas.Contains(PermissoesDoAcesso.Gerenciar);
         if (!teraGerenciar && await FicariaSemGestorAsync(usuario.Id, ct))
         {
@@ -154,7 +167,7 @@ public sealed class ServicoDeUsuarios(
         return ResultadoDeAcesso.Feito();
     }
 
-    /// <summary>Muda as permissões de um perfil (vale para todos que o usam). O do Gestor não se muda: ele tem todas.</summary>
+    /// <summary>Muda as permissões de um perfil (vale para todos que o usam). O Master não se muda: ele tem todas.</summary>
     public async Task<ResultadoDeAcesso> DefinirPermissoesDoPerfilAsync(Guid perfilId, IEnumerable<string> permissoes, CancellationToken ct = default)
     {
         if (!PodeGerenciar)
@@ -170,7 +183,7 @@ public sealed class ServicoDeUsuarios(
 
         if (perfil.TodasAsPermissoes)
         {
-            return ResultadoDeAcesso.Recusa("O perfil Gestor tem todas as permissões e não se altera.");
+            return ResultadoDeAcesso.Recusa($"O perfil {perfil.Nome} tem todas as permissões e não se altera.");
         }
 
         var lista = permissoes.Distinct(StringComparer.Ordinal).ToList();
@@ -178,6 +191,11 @@ public sealed class ServicoDeUsuarios(
         if (desconhecidas.Count > 0)
         {
             return ResultadoDeAcesso.Recusa("Permissão desconhecida: " + string.Join(", ", desconhecidas) + ". Recarregue a tela.");
+        }
+
+        if (lista.Where(ClassificacaoDasPermissoes.SoDoMaster).Except(perfil.Permissoes, StringComparer.Ordinal).Any())
+        {
+            return ResultadoDeAcesso.Recusa(FraseSoDoMaster);
         }
 
         if (!lista.Contains(PermissoesDoAcesso.Gerenciar) && perfil.Permissoes.Contains(PermissoesDoAcesso.Gerenciar))
@@ -297,6 +315,19 @@ public sealed class ServicoDeUsuarios(
         var perfis = (await repositorio.PerfisAsync(ct)).ToDictionary(p => p.Id);
         return usuarios.Count(u => u.Ativo && perfis.TryGetValue(u.PerfilId, out var p) &&
                                     u.PermissoesEfetivas(p, catalogo.Codigos).Contains(PermissoesDoAcesso.Gerenciar));
+    }
+
+    private static int OrdemDaPartida(PerfilDePartida partida)
+    {
+        for (var i = 0; i < PerfisDoSistema.DePartida.Count; i++)
+        {
+            if (PerfisDoSistema.DePartida[i].Partida == partida)
+            {
+                return i;
+            }
+        }
+
+        return int.MaxValue;
     }
 
     private void Exigir(string permissao)

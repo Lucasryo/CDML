@@ -12,11 +12,11 @@
         <a class="trilho__marca" href="" aria-label="Centro Médico Lagomar · início"><Logotipo Tipo="simbolo" Tamanho="nav" /></a>
         <button type="button" class="trilho__novo" aria-label="Ir para ou fazer" title="Ir para ou fazer (Ctrl K)" @onclick="AbrirComando"><Icone Nome="mais" Classe="icone--20" /></button>
         <ul class="trilho__lista">
-            @foreach (var grupo in MenuDoSistema.Grupos)
+            @foreach (var grupo in _grupos)
             {
                 var pendentes = MenuDoSistema.Pendencias(grupo, _contagens);
                 <li>
-                    <a class="trilho__item" href="@grupo.Itens[0].Href" aria-current="@(grupo == _grupo ? "true" : null)">
+                    <a class="trilho__item" href="@MenuDoSistema.Entrada(grupo).Href" aria-current="@(grupo == _grupo ? "true" : null)">
                         <span class="trilho__icone"><Icone Nome="@grupo.Icone" Classe="icone--20" />
                             @if (pendentes > 0)
                             {
@@ -56,6 +56,10 @@
                 }
             </ul>
         </div>
+        @if (Servicos.GetService(typeof(CDML.Web.Previa.VerComoNaPrevia)) is CDML.Web.Previa.VerComoNaPrevia verComo)
+        {
+            <CDML.Web.Previa.SeletorDaPrevia VerComo="verComo" />
+        }
         <details class="nav__pe">
             <summary class="usuario"><span class="iniciais" aria-hidden="true">@Iniciais</span><span class="pilha usuario__nome"><span class="medio">@Usuario.Nome</span><span class="suave nav__perfil">Minha conta e sair</span></span></summary>
             <div class="nav__menu topo__fim">
@@ -82,6 +86,7 @@
     [CascadingParameter] public string? Tema { get; set; }
 
     private ItemDoMenu? _atual;
+    private IReadOnlyList<GrupoDoMenu> _grupos = [];   // só os módulos e itens que a pessoa pode abrir (MenuDoSistema.VisiveisPara)
     private GrupoDoMenu _grupo = MenuDoSistema.Grupos[0];
     private IReadOnlyDictionary<string, int> _contagens = new Dictionary<string, int>();
     private bool _contagensLidas;   // a primeira leitura (ou a que vem depois de uma falha) não tem "antes": nada se move
@@ -94,10 +99,18 @@
 
     protected override async Task OnInitializedAsync()
     {
-        _atual = MenuDoSistema.Do(Nav.ToBaseRelativePath(Nav.Uri));
-        _grupo = MenuDoSistema.GrupoDe(_atual);
+        LerMenu(Nav.Uri);
         Nav.LocationChanged += Mudou;
         await LerContagensAsync();
+    }
+
+    /// <summary>Relido a cada troca de tela: a permissão mudada pelo Master vale na próxima tela, também no menu.</summary>
+    private void LerMenu(string endereco)
+    {
+        _grupos = MenuDoSistema.VisiveisPara(Usuario);
+        var atual = MenuDoSistema.Do(Nav.ToBaseRelativePath(endereco));
+        _atual = atual is not null && _grupos.Any(g => g.Itens.Contains(atual)) ? atual : null;
+        _grupo = MenuDoSistema.GrupoDe(_atual, _grupos);
     }
 
     private async Task LerContagensAsync()
@@ -117,8 +130,7 @@
 
     private void Mudou(object? sender, LocationChangedEventArgs e)
     {
-        _atual = MenuDoSistema.Do(Nav.ToBaseRelativePath(e.Location));
-        _grupo = MenuDoSistema.GrupoDe(_atual);
+        LerMenu(e.Location);
         _ = InvokeAsync(async () => { await LerContagensAsync(); StateHasChanged(); });
     }
 

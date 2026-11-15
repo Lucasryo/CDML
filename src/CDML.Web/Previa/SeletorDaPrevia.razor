@@ -1,0 +1,26 @@
+@* "Ver como" outro perfil, só na prévia: a moldura só desenha este seletor quando VerComoNaPrevia está registrado
+   (Telas__Previa=true). Escolher recarrega o sistema pelo endereço da prévia, que volta ao Início do perfil escolhido. *@
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
+@inject NavigationManager Nav
+
+<div class="nav__previa" data-previa-ver-como>
+    <label class="nav__previa-rotulo" for="previa-ver-como">Prévia · ver como</label>
+    <span class="select">
+        <select class="entrada entrada--compacta" id="previa-ver-como" value="@Atual.Chave" @onchange="Escolher">
+            @foreach (var p in VerComoNaPrevia.Perfis)
+            {
+                <option value="@p.Chave">@p.Nome</option>
+            }
+        </select>
+    </span>
+</div>
+
+@code {
+    /// <summary>Vem da moldura, que só desenha o seletor quando a prévia o registrou (não é injetado: fora da prévia não existe).</summary>
+    [Parameter, EditorRequired] public VerComoNaPrevia VerComo { get; set; } = default!;
+
+    private PerfilDaPrevia Atual => VerComo.Atual(Usuario is UsuarioDaPrevia u ? u.QuemEntrou : Usuario.Id);
+
+    private void Escolher(ChangeEventArgs e) =>
+        Nav.NavigateTo($"{VerComoNaPrevia.Endereco}?perfil={Uri.EscapeDataString(e.Value?.ToString() ?? string.Empty)}", forceLoad: true);
+}

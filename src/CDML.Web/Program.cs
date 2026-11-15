@@ -8,6 +8,7 @@ using CDML.Integracoes;
 using CDML.Web;
 using CDML.Web.Components;
 using CDML.Web.Entrada;
+using CDML.Web.Previa;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -57,6 +58,7 @@ app.UseAntiforgery();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 app.MapAcesso();
+app.MapPreviaDasTelas();   // só com Telas__Previa=true: o "ver como" outro perfil; fora da prévia não mapeia nada
 
 app.Run();
 

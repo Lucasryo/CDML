@@ -56,10 +56,18 @@ public static class RegistroDasTelas
         servicos.TryAddScoped(sp => Ligacoes.PorOperacao.Criar<TContrato, TLigacao>(sp));
     }
 
+    /// <summary>O catálogo lido uma vez por processo (a reflexão nos assemblies é cara e o resultado não muda).</summary>
+    private static readonly Lazy<CDML.Aplicacao.Acesso.CatalogoDePermissoes> CatalogoDaPrevia =
+        new(() => new CDML.Aplicacao.Acesso.CatalogoDePermissoes(CDML.Aplicacao.Acesso.CatalogoDePermissoes.AssembliesDoSistema()));
+
     /// <summary>Os serviços falsos da prévia. Registrados SEM "Try": na prévia, eles valem sobre qualquer outro.</summary>
     public static IServiceCollection AddPreviaDasTelas(this IServiceCollection servicos)
     {
         servicos.AddSingleton<BancoDaPrevia>();
+        // "Ver como" outro perfil: só existe aqui. O mesmo objeto é o teto da barreira de cada tela (ILimiteDePermissoes).
+        servicos.TryAddSingleton(_ => CatalogoDaPrevia.Value);
+        servicos.AddSingleton<VerComoNaPrevia>();
+        servicos.AddSingleton<CDML.Web.Entrada.Sessao.ILimiteDePermissoes>(sp => sp.GetRequiredService<VerComoNaPrevia>());
         servicos.AddScoped<IUsuarioAtual, UsuarioDaPrevia>();
         servicos.AddScoped<IContagensDoMenu, ContagensDaPrevia>();
         servicos.AddScoped<IPainelFinanceiro, PainelDaPrevia>();

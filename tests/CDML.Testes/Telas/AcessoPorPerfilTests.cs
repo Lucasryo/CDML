@@ -1,0 +1,206 @@
+using System.Reflection;
+using Bunit;
+using CDML.Aplicacao.Acesso;
+using CDML.Aplicacao.Portas;
+using CDML.Dominio.Acesso;
+using CDML.Web.Components.Layout;
+using CDML.Web.Contratos;
+using CDML.Web.Entrada.Sessao;
+using CDML.Web.Moldura;
+using CDML.Web.Previa;
+using FluentAssertions;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace CDML.Testes.Telas;
+
+/// <summary>
+/// O que cada perfil vê, com as permissões de partida de verdade (as mesmas da preparação do acesso): o menu exato, o
+/// Ctrl K, o sino e o Início. Tudo sai da permissão; nenhum teste aqui, nem o código, olha o NOME do perfil para decidir.
+/// </summary>
+public class AcessoPorPerfilTests : ContextoDasTelas
+{
+    private static readonly CatalogoDePermissoes Catalogo = new(CatalogoDePermissoes.AssembliesDoSistema()
+        .Concat([typeof(PerfisDoSistema).Assembly, typeof(Perfil).Assembly, typeof(CDML.Web.RegistroDasTelas).Assembly]).Distinct());
+
+    /// <summary>Quem entrou com o perfil: só as permissões de partida dele (o Master, todas).</summary>
+    private sealed class PessoaDoPerfil(string perfil) : IUsuarioAtual
+    {
+        private readonly HashSet<string> _permissoes = perfil == Perfil.NomeMaster
+            ? Catalogo.Codigos.ToHashSet(StringComparer.Ordinal)
+            : PerfisDoSistema.PermissoesDePartida(PerfisDoSistema.DePartida.Single(p => p.Nome == perfil).Partida, Catalogo).ToHashSet(StringComparer.Ordinal);
+
+        public Guid? Id { get; } = Guid.NewGuid();
+        public string Nome => "Pessoa Fictícia";
+        public bool Pode(string permissao) => _permissoes.Contains(permissao);
+    }
+
+    private static readonly string[] Faturamento = ["Painel do faturamento", "Guias", "Autorizações", "Auditoria e lotes", "Demonstrativos", "Glosas e recursos"];
+    private static readonly string[] Financeiro = ["Contas a receber", "Contas a pagar", "Contas recorrentes", "Conciliação", "Previsão de caixa", "Fluxo e resultado", "Repasses", "Fechamento do mês"];
+
+    /// <summary>O menu de cada perfil, módulo a módulo, nesta montagem (a recepção ganha o módulo dela quando a frente dela chegar).</summary>
+    public static TheoryData<string, string> Perfis() => new()
+    {
+        { "Master", "Início: Início | Faturamento: " + string.Join(", ", Faturamento) + " | Financeiro: " + string.Join(", ", Financeiro)
+            + " | Particular: Caixa do dia, Régua de cobrança | Análise: Indicadores"
+            + " | Cadastros: Primeira configuração, Convênios e preços, Profissionais da clínica, Cadastros, Usuários e acessos, Integrações" },
+        { "Gerente", "Início: Início | Faturamento: " + string.Join(", ", Faturamento) + " | Financeiro: " + string.Join(", ", Financeiro)
+            + " | Particular: Caixa do dia, Régua de cobrança | Análise: Indicadores | Cadastros: Convênios e preços, Profissionais da clínica, Cadastros" },
+        { "Financeiro", "Início: Início | Faturamento: " + string.Join(", ", Faturamento) + " | Financeiro: " + string.Join(", ", Financeiro)
+            + " | Particular: Caixa do dia, Régua de cobrança | Análise: Indicadores | Cadastros: Convênios e preços, Profissionais da clínica, Cadastros" },
+        { "Faturamento", "Início: Início | Faturamento: " + string.Join(", ", Faturamento) + " | Financeiro: " + string.Join(", ", Financeiro.Where(f => f != "Conciliação"))
+            + " | Particular: Caixa do dia | Análise: Indicadores | Cadastros: Convênios e preços, Profissionais da clínica, Cadastros" },
+        { "Recepção", "Início: Início" },
+        { "Profissional", "Início: Início" },
+    };
+
+    private PessoaDoPerfil Entrar(string perfil)
+    {
+        var pessoa = new PessoaDoPerfil(perfil);
+        Services.AddScoped<IUsuarioAtual>(_ => pessoa);
+        return pessoa;
+    }
+
+    private static string Menu(IReadOnlyList<GrupoDoMenu> grupos) =>
+        string.Join(" | ", grupos.Select(g => $"{g.Titulo}: {string.Join(", ", g.Itens.Select(i => i.Rotulo))}"));
+
+    [Theory]
+    [MemberData(nameof(Perfis))]
+    public void Cada_perfil_ve_exatamente_o_menu_dele_no_trilho_e_no_Ctrl_K(string perfil, string menuEsperado)
+    {
+        var pessoa = Entrar(perfil);
+
+        Menu(MenuDoSistema.VisiveisPara(pessoa)).Should().Be(menuEsperado);
+
+        var m = RenderComponent<MainLayout>(p => p.Add(x => x.Body, (RenderFragment)(b => b.AddMarkupContent(0, "<h1>Conteúdo</h1>"))));
+        m.FindAll(".trilho__item > span:last-child").Select(t => t.TextContent)
+            .Should().Equal(MenuDoSistema.VisiveisPara(pessoa).Select(g => g.Titulo), "o trilho mostra só os módulos que sobram");
+        NaFila(m, () => m.Find(".comando-gatilho").Click());
+        var noComando = m.FindAll(".comando__item").Select(i => i.TextContent).ToList();
+        noComando.Should().BeSubsetOf(MenuDoSistema.Todos.Select(i => i.Rotulo).Concat(MenuDoSistema.Acoes.Select(a => a.Rotulo)));
+        noComando.Where(r => MenuDoSistema.Todos.Any(i => i.Rotulo == r))
+            .Should().BeEquivalentTo(MenuDoSistema.VisiveisPara(pessoa).SelectMany(g => g.Itens).Where(i => !i.Fase2).Select(i => i.Rotulo), "Ctrl K é o mesmo menu");
+        foreach (var acao in MenuDoSistema.Acoes.Where(a => noComando.Contains(a.Rotulo)))
+            pessoa.Pode(acao.Permissao!).Should().BeTrue($"«{acao.Rotulo}» só aparece para quem pode fazê-la");
+    }
+
+    [Fact]
+    public async Task Recepcao_nao_ve_nenhum_valor_no_Inicio_no_sino_nem_no_Ctrl_K()
+    {
+        var pessoa = Entrar("Recepção");
+
+        // Início: não desenha o painel financeiro; segue para o início dela (a tela da recepção, quando existir).
+        var inicio = RenderComponent<Inicio>();
+        inicio.FindAll("[data-destaque], [data-fila], .valor").Should().BeEmpty();
+        inicio.Markup.Should().NotContain("R$");
+        Services.GetRequiredService<NavigationManager>().Uri.Should().EndWith("/" + InicioDaPessoa.Destino(pessoa));
+        InicioDaPessoa.Destino(p => pessoa.Pode(p) || p == InicioDaPessoa.PermissaoDaRecepcao, _ => true)
+            .Should().Be(InicioDaPessoa.Recepcao, "com a tela e a permissão da recepção (que a frente dela declara), é para lá que ela vai");
+
+        // Sino: as fontes da prévia têm avisos de dinheiro e de guia; nenhum chega a ela.
+        var avisos = (await Services.GetRequiredService<IAvisosDaCentral>().LerAsync());
+        avisos.Itens.Should().BeEmpty();
+
+        // Ctrl K: só o Início; nenhuma ação de dinheiro.
+        var m = RenderComponent<MainLayout>(p => p.Add(x => x.Body, (RenderFragment)(b => b.AddMarkupContent(0, "<h1>Conteúdo</h1>"))));
+        NaFila(m, () => m.Find(".comando-gatilho").Click());
+        m.FindAll(".comando__item").Select(i => i.TextContent).Should().Equal("Início");
+        m.Find(".comando").TextContent.Should().NotContain("R$");
+    }
+
+    [Fact]
+    public async Task O_sino_do_Master_tem_avisos_de_dinheiro_e_o_da_recepcao_nao_a_mesma_fonte()
+    {
+        Entrar("Master");
+        (await Services.GetRequiredService<IAvisosDaCentral>().LerAsync()).Itens.Should().NotBeEmpty("a prévia tem pendências: o filtro é que esvazia o sino da recepção");
+    }
+
+    [Fact]
+    public async Task Profissional_nao_ve_recepcao_nem_financas_e_o_inicio_dele_e_a_propria_agenda()
+    {
+        var pessoa = Entrar("Profissional");
+
+        MenuDoSistema.VisiveisPara(pessoa).Select(g => g.Titulo).Should().Equal("Início");
+        InicioDaPessoa.Destino(pessoa.Pode, _ => true).Should().Be(InicioDaPessoa.MinhaConta, "ainda sem a permissão da própria agenda nesta montagem");
+        InicioDaPessoa.Destino(p => p == InicioDaPessoa.PermissaoDaPropriaAgenda, _ => true).Should().Be(InicioDaPessoa.MinhaAgenda);
+        (await Services.GetRequiredService<IAvisosDaCentral>().LerAsync()).Itens.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Inicio_de_cada_perfil_segue_as_permissoes_na_ordem()
+    {
+        InicioDaPessoa.Destino(_ => true, _ => true).Should().Be(InicioDaPessoa.Painel, "Master e Gerente veem o painel do Início");
+        InicioDaPessoa.Destino(p => p == CDML.Aplicacao.Faturamento.PermissoesDoFaturamento.Ver, _ => true).Should().Be(InicioDaPessoa.PainelDoFaturamento);
+        InicioDaPessoa.Destino(p => p == InicioDaPessoa.PermissaoDaRecepcao, _ => true).Should().Be(InicioDaPessoa.Recepcao);
+        InicioDaPessoa.Destino(p => p == InicioDaPessoa.PermissaoDaRecepcao, h => h != InicioDaPessoa.Recepcao).Should().Be(InicioDaPessoa.MinhaConta, "tela que ainda não existe não é destino");
+        InicioDaPessoa.Destino(_ => false, _ => true).Should().Be(InicioDaPessoa.MinhaConta);
+        InicioDaPessoa.Destino(new PessoaDoPerfil("Gerente")).Should().Be(InicioDaPessoa.Painel);
+        InicioDaPessoa.Destino(new PessoaDoPerfil("Financeiro")).Should().Be(InicioDaPessoa.Painel);
+    }
+
+    [Fact]
+    public void Quem_ve_o_financeiro_tem_o_painel_no_proprio_Inicio()
+    {
+        Entrar("Gerente");
+        var inicio = RenderComponent<Inicio>();
+        Esperar(inicio, () => inicio.FindAll("[data-destaque]").Count == 1);
+        Services.GetRequiredService<NavigationManager>().Uri.Should().Be("http://localhost/", "o painel é desenhado no lugar, sem trocar o endereço");
+    }
+
+    /// <summary>
+    /// A barreira por endereço vale para TODA rota (achadas por reflexão: tela nova entra sozinha): ou a tela exige
+    /// permissão, ou está na lista curta das que toda sessão abre (a entrada, a própria conta, os recados e o Início, que
+    /// por sua vez só mostra o painel a quem tem Financeiro.Ver).
+    /// </summary>
+    [Fact]
+    public void Toda_rota_exige_permissao_salvo_as_portas_que_toda_sessao_abre()
+    {
+        string[] livres = ["/", "/minha-conta", "/acesso-negado", "/nao-encontrada", "/Error"];
+        var rotas = typeof(CDML.Web.RegistroDasTelas).Assembly.GetTypes()
+            .Where(t => typeof(IComponent).IsAssignableFrom(t))
+            .SelectMany(t => t.GetCustomAttributes<RouteAttribute>().Select(r => (Tipo: t, r.Template)))
+            .ToList();
+        rotas.Should().HaveCountGreaterThan(20);
+
+        foreach (var (tipo, rota) in rotas)
+        {
+            var exige = tipo.GetCustomAttributes<ExigePermissaoAttribute>().Any();
+            var anonima = tipo.GetCustomAttribute<AllowAnonymousAttribute>() is not null;
+            var daEntrada = rota.StartsWith("/entrar", StringComparison.Ordinal);
+            (exige || livres.Contains(rota) || (daEntrada && anonima)).Should().BeTrue($"{tipo.Name} ({rota}) precisa de [ExigePermissao] ou de entrar na lista das livres");
+            foreach (var p in tipo.GetCustomAttributes<ExigePermissaoAttribute>().SelectMany(a => a.Permissao.Split(ExigePermissaoAttribute.Ou)))
+                Catalogo.Existe(p).Should().BeTrue($"{tipo.Name} exige {p}, que precisa estar declarada");
+        }
+
+        typeof(CDML.Web.Telas.Financeiro.Painel).GetCustomAttributes<RouteAttribute>().Should().BeEmpty("o painel financeiro não tem endereço próprio: só o Início o desenha, a quem pode");
+    }
+
+    [Fact]
+    public void Na_previa_ver_como_recepcao_fecha_a_barreira_das_telas_e_o_Master_abre_tudo()
+    {
+        var verComo = Services.GetRequiredService<VerComoNaPrevia>();
+        var usuario = Services.GetRequiredService<IUsuarioAtual>();   // o da prévia
+        usuario.Pode(CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro.Ver).Should().BeTrue("sem escolha, a prévia continua como a gestora fictícia");
+
+        verComo.Escolher(UsuarioDaPrevia.IdFixo, "recepcao").Should().BeTrue();
+        usuario.Pode(CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro.Ver).Should().BeFalse();
+        MenuDoSistema.VisiveisPara(usuario).Select(g => g.Titulo).Should().Equal("Início");
+        Services.GetRequiredService<ILimiteDePermissoes>().Permite(UsuarioDaPrevia.IdFixo, CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro.Ver)
+            .Should().BeFalse("a barreira por endereço consulta o mesmo teto");
+
+        verComo.Escolher(UsuarioDaPrevia.IdFixo, "inexistente").Should().BeFalse();
+        verComo.Atual(UsuarioDaPrevia.IdFixo).Nome.Should().Be("Recepção", "código desconhecido não muda nada");
+        verComo.Escolher(UsuarioDaPrevia.IdFixo, "master").Should().BeTrue();
+        usuario.Pode(CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro.Ver).Should().BeTrue();
+        VerComoNaPrevia.Perfis.Select(p => p.Nome).Should().Equal("Master", "Gerente", "Financeiro", "Faturamento", "Recepção", "Profissional");
+    }
+
+    [Fact]
+    public void Fora_da_previa_o_ver_como_nao_existe()
+    {
+        using var semPrevia = new ContextoDasTelas(previa: false);
+        semPrevia.Services.GetService<VerComoNaPrevia>().Should().BeNull();
+        semPrevia.Services.GetService<ILimiteDePermissoes>().Should().BeNull("em produção nada limita as permissões por cima");
+    }
+}

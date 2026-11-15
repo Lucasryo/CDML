@@ -3,6 +3,10 @@ namespace CDML.Dominio.Acesso;
 /// <summary>Um conjunto nomeado de permissões. O usuário tem um perfil e, por cima, ajustes próprios.</summary>
 public sealed class Perfil
 {
+    /// <summary>O perfil que tem todas as permissões e é o único que administra acessos (decisão do dono, 15/11/2026).</summary>
+    public const string NomeMaster = "Master";
+
+    /// <summary>O nome antigo do Master. A preparação do acesso renomeia o perfil uma vez, com evento na trilha.</summary>
     public const string NomeGestor = "Gestor";
     public const string NomeFinanceiro = "Financeiro";
     public const string NomeFaturamento = "Faturamento";
@@ -26,7 +30,7 @@ public sealed class Perfil
     public string Nome { get; private set; } = string.Empty;
 
     /// <summary>
-    /// O Gestor: tem toda permissão que existe, inclusive a de módulo que ainda vai chegar. É o
+    /// O Master (antes "Gestor"): tem toda permissão que existe, inclusive a de módulo que ainda vai chegar. É o
     /// único jeito de a clínica nunca ficar sem quem destrave um acesso.
     /// </summary>
     public bool TodasAsPermissoes { get; private set; }
@@ -35,6 +39,13 @@ public sealed class Perfil
     public PerfilDePartida Partida { get; private set; }
 
     public List<string> Permissoes { get; private set; } = [];
+
+    /// <summary>Troca o nome. As pessoas e as permissões do perfil não mudam.</summary>
+    public void Renomear(string nome)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(nome);
+        Nome = nome.Trim();
+    }
 
     public void DefinirPermissoes(IEnumerable<string> permissoes) =>
         Permissoes = permissoes.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();

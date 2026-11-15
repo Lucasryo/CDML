@@ -45,7 +45,11 @@ public enum PerfilDePartida
     Recepcao = 4,
     /// <summary>Profissional de saúde: a própria agenda. Não vê recepção nem dinheiro.</summary>
     Profissional = 8,
-    /// <summary>Gerente: toda a operação (financeiro, faturamento, recepção, análise), sem administrar acessos.</summary>
+    /// <summary>
+    /// Gerente: toda a operação (financeiro, faturamento, recepção, análise), sem administrar acessos. Não precisa ser
+    /// declarado: o Gerente recebe sozinho toda permissão que a classificação das permissões (na aplicação) não marca
+    /// como administração.
+    /// </summary>
     Gerente = 16
 }
 

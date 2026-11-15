@@ -1,4 +1,6 @@
 @page "/configuracao/inicial"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro.Configurar)]
+@* A primeira configuração é da clínica (dados, contas, plano de contas): de quem configura, o Master. *@
 @inject NavigationManager Nav
 @* A tela honesta de quem ainda não chegou: diz o que vai ter e em que etapa, e não finge funcionar. *@
 

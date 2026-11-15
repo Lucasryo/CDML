@@ -13,6 +13,8 @@ using CDML.Infraestrutura;
 using CDML.Infraestrutura.Identidade;
 using CDML.Web.Components;
 using CDML.Web.Entrada;
+using CDML.Web.Previa;
+using Microsoft.Extensions.Configuration;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing.Handlers;
@@ -79,6 +81,11 @@ public sealed partial class HospedeiroDeTeste : IAsyncDisposable
         construtor.Services.AddCobranca();
         construtor.Services.AddCobrancaNaInfraestrutura(construtor.Configuration);
         construtor.Services.AddTelas();
+        if (construtor.Configuration.GetValue<bool>(RegistroDasTelas.ChaveDaPrevia))
+        {
+            construtor.Services.AddPreviaDasTelas();
+        }
+
         construtor.Services.AddRazorComponents().AddInteractiveServerComponents();
         construtor.Services.AddSingleton<IRelogio>(_ => relogio!);
         construtor.Services.AddSingleton<IHashDeSenha>(new HashDeSenhaPbkdf2(1_000));
@@ -88,6 +95,7 @@ public sealed partial class HospedeiroDeTeste : IAsyncDisposable
         app.UseAntiforgery();
         app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
         app.MapAcesso();
+        app.MapPreviaDasTelas();
 
         var hospedeiro = new HospedeiroDeTeste(app, banco, pasta);
         relogio = hospedeiro.Relogio;

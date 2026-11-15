@@ -218,5 +218,6 @@ ASPNETCORE_URLS=http://127.0.0.1:5299 Telas__Previa=true ConnectionStrings__Clin
 ```
 
 `Telas__Previa=true` registra os serviços falsos de `src/CDML.Web/Previa/` (dados inventados, em memória, datas relativas a
-hoje). Nunca ligar em produção. As telas falam com as interfaces de `src/CDML.Web/Contratos/`, espelho provisório até os
+hoje). Nunca ligar em produção. Na prévia, a faixa "Prévia · ver como" no pé do menu mostra o sistema como cada perfil
+(Master, Gerente, Financeiro, Faturamento, Recepção, Profissional): ver [acesso-por-perfil.md](../decisoes/acesso-por-perfil.md). As telas falam com as interfaces de `src/CDML.Web/Contratos/`, espelho provisório até os
 contratos do motor financeiro e da régua serem ligados.
