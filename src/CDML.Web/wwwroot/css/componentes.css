@@ -1057,3 +1057,86 @@ select.filtro--lista { display: inline-block; width: var(--larg-320); max-width:
   /* a confirmação que nasce do pé do painel flutuante (ação sem volta) abre por cima dele, nunca por baixo */
   .acima-do-detalhe > .sobreposto { z-index: var(--z-comando); }
 }
+
+/* ===== Movimento: pop-outs, avisos e espera (P1, P3, O1–O10, E1, E2) ===== */
+/* O movimento destas peças mora em js/cdml-anima-popouts.js (Web Animations API, tempos e curvas dos tokens). Com ele
+   ligado (html[data-anima]), as entradas antigas em keyframes saem do caminho, para nada animar duas vezes. Sem JS,
+   cada peça aparece e some na hora, no estado final. */
+[data-anima] .veu, [data-anima] .lateral, [data-anima] .modal, [data-anima] .comando__caixa, [data-anima] .notificacao { animation: none; }
+[data-fantasma] { pointer-events: none; }
+
+/* P3 · um traço só (abas) ou uma pílula só (seletor), que desliza até a escolhida */
+.segmentado[data-abas] { position: relative; }
+.segmentado__traco { position: absolute; left: 0; bottom: 0; height: var(--traco-2); background: var(--cor-acao); pointer-events: none; }
+.segmentado__pilula { position: absolute; left: 0; top: 0; border-radius: var(--raio-chip); background: var(--cor-texto); pointer-events: none; }
+[data-anima] .segmentado--abas[data-abas] .segmento[aria-selected="true"], [data-anima] .segmentado--abas[data-abas] .segmento[aria-current="page"] { box-shadow: none; }
+[data-anima] .segmentado[data-abas]:not(.segmentado--abas) .segmento { position: relative; z-index: 1; }
+[data-anima] .segmentado[data-abas]:not(.segmentado--abas) .segmento[aria-selected="true"],
+[data-anima] .segmentado[data-abas]:not(.segmentado--abas) .segmento[aria-current="page"] { background: transparent; border-color: transparent; }
+.segmento .num { display: inline-block; }
+
+/* O4 · o "?" abre com a ponta apontando para ele */
+.popout--com-seta::before { content: ""; position: absolute; top: calc(-1 * var(--esp-4)); left: calc(var(--controle-32) / 2 - var(--esp-4)); width: var(--esp-8); height: var(--esp-8); background: var(--cor-sobreposicao); transform: rotate(45deg);
+  box-shadow: calc(-1 * var(--traco-1)) calc(-1 * var(--traco-1)) 0 0 var(--cor-fio-forte); }
+.popout--com-seta.popout--cima-auto::before, .popout--com-seta.popout--cima::before { box-shadow: var(--traco-1) var(--traco-1) 0 0 var(--cor-fio-forte); }
+.popout--com-seta.popout--baixo-esq::before { left: auto; right: calc(var(--controle-32) / 2 - var(--esp-4)); }
+.popout--com-seta.popout--cima-auto::before, .popout--com-seta.popout--cima::before { top: auto; bottom: calc(-1 * var(--esp-4)); }
+
+/* O5 · a dica: balão escuro, curto, acima do alvo; aparece pelo JS (data-dica-aberta) ou, sem JS, no hover e no foco */
+.dica-alvo { position: relative; display: inline-flex; align-items: center; border-radius: var(--raio-4); }
+.dica-balao { position: absolute; bottom: calc(100% + var(--esp-8)); left: 50%; transform: translateX(-50%); z-index: var(--z-popout);
+  width: max-content; max-width: var(--larg-280); padding: var(--esp-4) var(--esp-8); border-radius: var(--raio-8); background: var(--cor-texto); color: var(--cor-fundo);
+  font: var(--tipo-rotulo); white-space: normal; text-align: left; pointer-events: none; visibility: hidden; opacity: 0; }
+[data-dica-aberta] > .dica-balao,
+:root:not([data-anima]) .dica-alvo:hover > .dica-balao, :root:not([data-anima]) .dica-alvo:focus-within > .dica-balao { visibility: visible; opacity: 1; }
+
+/* O6 · o menu da linha: preso ao botão de reticências, a ação sem volta separada e em vermelho */
+.menu-linha { display: inline-flex; }
+.menu-linha__menu { position: absolute; top: calc(100% + var(--esp-4)); right: 0; z-index: var(--z-paleta); min-width: var(--larg-240); padding: var(--esp-8);
+  border-radius: var(--raio-16); background: var(--cor-sobreposicao); box-shadow: var(--sombra-popout); display: flex; flex-direction: column; gap: var(--esp-4); text-align: left; }
+.menu-linha__item { height: var(--controle-40); padding: 0 var(--esp-16); border: 0; border-radius: var(--raio-8); background: transparent; color: var(--cor-texto);
+  font: inherit; text-align: left; white-space: nowrap; cursor: pointer; }
+.menu-linha__item:hover, .menu-linha__item:focus-visible { background: var(--cor-hover); }
+.menu-linha__item--perigo { color: var(--cor-erro-texto); }
+.menu-linha__fio { width: 100%; margin: var(--esp-4) 0; border: 0; border-top: var(--traco-1) solid var(--cor-fio); }
+
+/* O1 · o sino e a central: o painel cai do sino, preso à janela (o menu rola e cortaria o que passa da largura dele) */
+.central { margin-left: auto; display: inline-flex; }
+.central__sino { position: relative; }
+.central__conta { position: absolute; top: calc(-1 * var(--esp-4)); right: calc(-1 * var(--esp-4)); min-width: var(--esp-16); height: var(--esp-16); padding: 0 var(--esp-4);
+  border-radius: var(--raio-pilula); background: var(--cor-atencao-fundo); color: var(--cor-atencao-texto); font: var(--tipo-rotulo); font-weight: var(--peso-forte);
+  font-variant-numeric: tabular-nums; display: grid; place-items: center; }
+.popout.central__painel { position: fixed; top: calc(var(--esp-16) + var(--controle-40) + var(--esp-8)); left: calc(var(--larg-trilho) + var(--esp-8)); right: auto; bottom: auto;
+  width: var(--larg-popout); max-height: calc(var(--alt-tela) - var(--esp-64) - var(--esp-32)); overflow-y: auto; z-index: var(--z-paleta); }
+/* o menu é sticky (um contexto de empilhamento): com a central aberta, ele sobe acima do conteúdo, para o painel não ficar por baixo */
+.nav:has(.central__painel) { z-index: var(--z-paleta); }
+.central__cab { display: flex; align-items: baseline; justify-content: space-between; gap: var(--esp-8); }
+.central__cab .popout__titulo { padding-right: 0; }
+.central__lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.central__item { border-bottom: var(--traco-1) solid var(--cor-fio); }
+.central__item:last-child { border-bottom: 0; }
+.central__link { display: flex; align-items: flex-start; gap: var(--esp-16); padding: var(--esp-8); border-radius: var(--raio-8); color: var(--cor-texto); }
+.central__link:hover { background: var(--cor-hover); text-decoration: none; }
+.central__texto { display: flex; flex-direction: column; min-width: 0; }
+.central__ponto { flex: none; width: var(--esp-8); height: var(--esp-8); margin-top: var(--esp-8); border-radius: var(--raio-pilula); background: var(--cor-texto-suave); }
+.central__ponto--erro { background: var(--cor-erro); }
+.central__ponto--atencao { background: var(--cor-atencao); }
+.central__ponto--info { background: var(--cor-acao); }
+
+/* O2 + E1 · os avisos empilhados no canto; a linha fina mostra o prazo real (Notificacoes.Prazo) */
+.pilha-de-avisos { position: fixed; right: var(--esp-32); bottom: var(--esp-32); z-index: var(--z-comando); display: flex; flex-direction: column; align-items: flex-end; gap: var(--esp-8); pointer-events: none; }
+.pilha-de-avisos > .notificacao { position: relative; right: auto; bottom: auto; pointer-events: auto; flex-direction: column; align-items: stretch; gap: 0; padding: 0; overflow: hidden; max-width: var(--larg-480); }
+.notificacao__linha { display: flex; align-items: center; gap: var(--esp-16); padding: var(--esp-16) var(--esp-24); }
+.notificacao--erro { background: var(--cor-erro-fundo); color: var(--cor-erro-texto); }
+.notificacao--erro .botao--texto { color: inherit; }
+.notificacao__tempo { display: block; height: var(--traco-2); }
+.notificacao__tempo i { display: block; height: 100%; background: var(--cor-acao); transform-origin: left; }
+
+/* O3 · a faixa que pede ação: a casca anima a altura; o Aviso dentro dela é o de sempre */
+.faixa-acao { display: block; }
+
+/* O8 · O9 · o que tem véu fica acima de qualquer painel flutuante (o detalhe que flutua de 1024 a 1279 px está em
+   --z-paleta): a janela aberta a partir dele nunca fica por baixo. Com uma janela aberta, a pilha de avisos desce para
+   baixo do véu e não cobre a ação dela; volta para cima quando a janela fecha. */
+.sobreposto { z-index: var(--z-comando); }
+body:has(.sobreposto:not([data-fantasma])) .pilha-de-avisos { z-index: var(--z-veu); }

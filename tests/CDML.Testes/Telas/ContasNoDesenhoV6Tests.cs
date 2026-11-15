@@ -433,7 +433,9 @@ public class ContasNoDesenhoV6Tests : ContextoDasTelas
     {
         var t = Pagar("?situacao=aprovacao");
         var linha = Linha(t, "Dra. Patrícia Gomes");
-        linha.QuerySelectorAll("button").Select(b => b.GetAttribute("data-acao")).Should().Equal("aprovar");
+        // a ação da linha continua uma só; as secundárias moram no menu da linha (O6), fechado até ser aberto
+        linha.QuerySelectorAll("button[data-acao]").Select(b => b.GetAttribute("data-acao")).Should().Equal("aprovar");
+        linha.QuerySelectorAll("[data-menu-da-linha]").Should().ContainSingle().Which.GetAttribute("aria-expanded").Should().Be("false");
 
         ClicarNaLinha(t, "Dra. Patrícia Gomes");
         Esperar(t, () => t.FindAll("aside.detalhe [data-detalhe]").Count == 1);

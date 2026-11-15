@@ -139,18 +139,15 @@ else
                 <Linha Context="t">
                     <td class="col-folga">
                         <span class="pessoa">
-                            <span class="ancora" @onclick:stopPropagation="true" @onmouseenter="() => AbrirIniciaisAsync(t)" @onmouseleave="() => _iniciaisDe = null">
-                                <span class="@($"iniciais-v5 iniciais-v5--{(t.Origem == OrigemDoTitulo.Convenio ? "convenio" : t.Origem == OrigemDoTitulo.Particular ? "particular" : "outras")}")" tabindex="0"
-                                      @onfocus="() => AbrirIniciaisAsync(t)" @onblur="() => _iniciaisDe = null" aria-label="@($"Sobre {t.Devedor}")" data-iniciais>@TitulosDoPopout.Iniciais(t.Devedor)</span>
-                                <PopOut Aberto="@(_iniciaisDe == t.Id)" Leitura="true" Lado="baixo" Rotulo="@t.Devedor" data-popout-iniciais>
-                                    @{ var doDevedor = lista.Itens.Where(x => x.Devedor == t.Devedor && x.Saldo > 0).ToList(); }
-                                    <p class="popout__titulo">@t.Devedor</p>
-                                    <dl class="popout__dados">
-                                        <dt>Telefone</dt><dd>@(_telefone is null ? "carregando…" : _telefone == "" ? "sem telefone" : Mascarar(_telefone))</dd>
-                                        <dt>Em aberto</dt><dd>@Formato.Quantos(doDevedor.Count, "título", "títulos") · @Formato.Dinheiro(doDevedor.Sum(x => x.Saldo))</dd>
-                                    </dl>
-                                </PopOut>
-                            </span>
+                            @* O10 · quem é, sem sair da lista (CartaoDaPessoa: espera de 300 ms no hover, nenhuma no foco) *@
+                            <CartaoDaPessoa Nome="@t.Devedor" Tom="@(t.Origem == OrigemDoTitulo.Convenio ? "convenio" : t.Origem == OrigemDoTitulo.Particular ? "particular" : "outras")"
+                                            Aberto="@(_iniciaisDe == t.Id)" AoAbrir="() => AbrirIniciaisAsync(t)" AoFechar="() => _iniciaisDe = null" data-popout-iniciais>
+                                @{ var doDevedor = lista.Itens.Where(x => x.Devedor == t.Devedor && x.Saldo > 0).ToList(); }
+                                <dl class="popout__dados">
+                                    <dt>Telefone</dt><dd>@(_telefone is null ? "carregando…" : _telefone == "" ? "sem telefone" : Mascarar(_telefone))</dd>
+                                    <dt>Em aberto</dt><dd>@Formato.Quantos(doDevedor.Count, "título", "títulos") · @Formato.Dinheiro(doDevedor.Sum(x => x.Saldo))</dd>
+                                </dl>
+                            </CartaoDaPessoa>
                             <Celula Sub="@($"{Rotulos.De(t.Origem)} · {t.Descricao}")"><span class="forte" data-devedor>@t.Devedor</span></Celula>
                         </span>
                     </td>
@@ -158,7 +155,7 @@ else
                         <span class="celula celula--num"><span><Valor Quantia="t.Saldo > 0 ? t.Saldo : t.Valor" /></span>
                             @if (t.Recebido > 0 && t.Saldo > 0) {<span class="celula__sub" data-ja-recebido>já recebido @Formato.Dinheiro(t.Recebido)</span>}</span>
                     </td>
-                    <td><Celula Sub="@Formato.Data(t.Vencimento)"><ChipDePrazo Vencimento="t.Vencimento" Hoje="Relogio.Hoje" Situacao="t.Situacao" /></Celula></td>
+                    <td><Celula Sub="@Formato.Data(t.Vencimento)"><Dica Texto="@DicaDoPrazo(t)" Focavel="true" data-dica-do-prazo><ChipDePrazo Vencimento="t.Vencimento" Hoje="Relogio.Hoje" Situacao="t.Situacao" /></Dica></Celula></td>
                     <td class="col-acao">
                         <span class="linha g-8 fim ancora" @onclick:stopPropagation="true" @onkeydown="TeclaNoRecebimento" @onkeydown:stopPropagation="true">
                             @if (t.Situacao == SituacaoDoTitulo.Vencido && t.Origem == OrigemDoTitulo.Particular) {<Botao Tipo="texto" Compacto="true" OnClick="() => CobrarAsync(t)" data-acao="cobrar">Cobrar</Botao>}
@@ -509,6 +506,15 @@ else
         else if (quantos > 0) {<button type="button" class="link popout__link" @onclick="() => FiltrarAsync(situacao)" data-popout-filtrar>@(quantos == 1 ? $"Mostrar na lista o título {Singular(quais)}" : $"Mostrar na lista os {quantos} títulos {quais}")</button>}</text>;
 
     private static string Singular(string quais) => quais == "vencidos" ? "vencido" : "que vence hoje";
+
+    /// <summary>O5 · a dica do chip de prazo: a data e o que ele quer dizer, com o saldo da própria linha.</summary>
+    private string DicaDoPrazo(TituloAReceber t) => t.Situacao switch
+    {
+        SituacaoDoTitulo.Recebido => $"Vencimento em {Formato.Data(t.Vencimento)}. Recebido.",
+        SituacaoDoTitulo.Estornado => $"Vencimento em {Formato.Data(t.Vencimento)}. Título estornado.",
+        _ when t.Vencimento < Relogio.Hoje => $"Venceu em {Formato.Data(t.Vencimento)} ({Formato.DataRelativa(t.Vencimento, Relogio.Hoje)}). Saldo de {Formato.Dinheiro(t.Saldo)} em aberto.",
+        _ => $"Vence em {Formato.Data(t.Vencimento)} ({Formato.DataRelativa(t.Vencimento, Relogio.Hoje)}). Saldo de {Formato.Dinheiro(t.Saldo)}."
+    };
 
     private Guid? _iniciaisDe;
     private string? _telefone;

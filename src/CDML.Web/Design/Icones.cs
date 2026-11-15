@@ -52,6 +52,7 @@ public static class Icones
         ["pessoa"] = "<circle cx=\"8\" cy=\"5.5\" r=\"3\"/><path d=\"M2.5 14c.7-3 2.8-4.5 5.5-4.5s4.8 1.5 5.5 4.5\"/>",
         ["salvar"] = "<path d=\"M4 2h8v12l-4-3-4 3z\"/>",
         ["mais"] = "<path d=\"M8 3v10M3 8h10\"/>",
+        ["sino"] = "<path d=\"M4 11V7a4 4 0 0 1 8 0v4l1 1.5H3z\"/><path d=\"M6.5 14a1.6 1.6 0 0 0 3 0\"/>",
         ["mais-acoes"] = "<circle cx=\"3.5\" cy=\"8\" r=\".6\"/><circle cx=\"8\" cy=\"8\" r=\".6\"/><circle cx=\"12.5\" cy=\"8\" r=\".6\"/>",
         ["sobe"] = "<path d=\"m3 11 4-4 2.5 2.5L13 6\"/><path d=\"M10 6h3v3\"/>",
         ["desce"] = "<path d=\"m3 5 4 4 2.5-2.5L13 10\"/><path d=\"M10 10h3V7\"/>",

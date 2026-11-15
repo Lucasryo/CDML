@@ -1,0 +1,124 @@
+@* O1 · A central de avisos: o sino no alto do painel do menu, com o número de avisos novos, e um painel que cai dele.
+   A fonte é IAvisosDaCentral (a fila "Precisa de você" do Início e as contagens do menu, já com a permissão de cada
+   tela): nenhuma regra aqui. Do mais urgente ao menos. O aviso aberto leva à tela que resolve e sai da lista.
+   "Lido" = aberto NESTA sessão do navegador (guardado só aqui, em memória; não vai ao banco): recarregar a página ou
+   entrar de novo traz o aviso de volta se a pendência continuar. Se a quantidade do aviso mudar, ele volta a ser novo.
+   Relê a cada troca de tela. Movimento (data-mov="central"): o painel cai do sino em 200 ms, os avisos entram com
+   40 ms entre eles, o aberto desliza e fecha a linha; fecha em 160 ms com Esc, clique fora ou o próprio sino. *@
+@implements IDisposable
+@inject NavigationManager Nav
+@inject IServiceProvider Servicos
+
+<div class="central ancora" @onkeydown="TeclaAsync">
+    <Dica Texto="Avisos que pedem ação" Id="central-dica">
+        <button type="button" class="botao botao--icone botao--compacto central__sino" @ref="_sino" aria-label="@RotuloDoSino" aria-describedby="central-dica"
+                aria-haspopup="dialog" aria-expanded="@(_aberto ? "true" : "false")" aria-controls="@(_aberto ? "central-avisos" : null)" @onclick="AlternarAsync" data-sino>
+            <Icone Nome="sino" />
+            @if (Novos.Count > 0) {<span class="central__conta" aria-hidden="true" data-sino-conta>@Novos.Count</span>}
+        </button>
+    </Dica>
+    @if (_aberto)
+    {
+        <button type="button" class="popout-fora" tabindex="-1" aria-hidden="true" @onclick="() => FecharAsync(false)" data-central-fora></button>
+        <div class="popout popout--baixo central__painel" role="dialog" aria-label="Avisos" id="central-avisos" tabindex="-1" @ref="_painel" data-mov="central">
+            <div class="central__cab">
+                <p class="popout__titulo">Avisos</p>
+                @if (_leitura is not null) {<span class="t-12 suave" data-central-novos>@(Novos.Count == 0 ? "nenhum novo" : Formato.Quantos(Novos.Count, "novo", "novos"))</span>}
+            </div>
+            @if (_falhou)
+            {
+                <Aviso Tipo="erro" data-central-falha><ChildContent>Não consegui ler os avisos. Nada foi alterado.</ChildContent>
+                    <Acao><Botao Tipo="texto" Compacto="true" OnClick="LerAsync">Tentar de novo</Botao></Acao></Aviso>
+            }
+            else if (_leitura is null)
+            {
+                <p class="so-leitor" role="status">Carregando os avisos…</p>
+                <Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" />
+            }
+            else if (Novos.Count == 0)
+            {
+                <p class="suave" data-central-vazia>Nada pede ação agora.</p>
+            }
+            else
+            {
+                <ul class="central__lista">
+                    @foreach (var a in Novos)
+                    {
+                        <li class="central__item" @key="a.Chave" data-mov="aviso-item" data-aviso="@a.Chave">
+                            <a class="central__link" href="@a.Href" @onclick="() => Abrir(a)">
+                                <span class="@($"central__ponto central__ponto--{a.Tom}")" aria-hidden="true"></span>
+                                <span class="central__texto"><span class="forte">@a.Titulo</span>@if (a.Apoio is not null) {<span class="t-12 suave">@a.Apoio</span>}</span>
+                            </a>
+                        </li>
+                    }
+                </ul>
+            }
+            @if (_leitura is { Incompleto: true }) {<p class="t-12 suave" data-central-incompleta>Parte dos avisos não pôde ser lida agora.</p>}
+        </div>
+    }
+</div>
+
+@code {
+    private readonly HashSet<string> _lidos = [];
+    private AvisosDaCentral? _leitura;
+    private bool _aberto, _falhou;
+    private ElementReference _sino, _painel;
+
+    /// <summary>Os avisos ainda não abertos nesta sessão, na ordem da leitura (do mais urgente ao menos).</summary>
+    public IReadOnlyList<AvisoDaCentral> Novos => _leitura?.Itens.Where(a => !_lidos.Contains(Lido(a))).ToList() ?? [];
+
+    private string RotuloDoSino => Novos.Count == 0 ? "Avisos, nenhum novo" : $"Avisos, {Formato.Quantos(Novos.Count, "novo", "novos")}";
+
+    private static string Lido(AvisoDaCentral a) => $"{a.Chave}#{a.Quantidade}";
+
+    protected override async Task OnInitializedAsync()
+    {
+        Nav.LocationChanged += Mudou;
+        await LerAsync();
+    }
+
+    private async Task LerAsync()
+    {
+        if (Servicos.GetService(typeof(IAvisosDaCentral)) is not IAvisosDaCentral avisos) return;
+        _falhou = false;
+        try { _leitura = await avisos.LerAsync(); }
+#pragma warning disable CA1031 // a central que falha diz que falhou, com o "Tentar de novo"; o resto da moldura continua
+        catch (Exception) { _falhou = true; }
+#pragma warning restore CA1031
+    }
+
+    private void Mudou(object? sender, LocationChangedEventArgs e) => _ = InvokeAsync(async () => { await LerAsync(); StateHasChanged(); });
+
+    private async Task AlternarAsync()
+    {
+        if (_aberto) { await FecharAsync(true); return; }
+        _aberto = true;
+        if (_leitura is null || _falhou) await LerAsync();
+    }
+
+    /// <summary>A pessoa abriu o aviso: o link leva à tela e o aviso sai da lista (lido nesta sessão). O foco, que estava no
+    /// link que saiu, fica no painel: Esc continua fechando e devolvendo o foco ao sino.</summary>
+    private async Task Abrir(AvisoDaCentral a)
+    {
+        _lidos.Add(Lido(a));
+        try { await _painel.FocusAsync(); }
+        catch (JSDisconnectedException) { }
+        catch (JSException) { }
+        catch (InvalidOperationException) { }
+    }
+
+    private async Task FecharAsync(bool devolverFoco)
+    {
+        if (!_aberto) return;
+        _aberto = false;
+        if (!devolverFoco) return;
+        try { await _sino.FocusAsync(); }
+        catch (JSDisconnectedException) { }
+        catch (JSException) { }
+        catch (InvalidOperationException) { }
+    }
+
+    private Task TeclaAsync(KeyboardEventArgs e) => e.Key == "Escape" ? FecharAsync(true) : Task.CompletedTask;
+
+    public void Dispose() => Nav.LocationChanged -= Mudou;
+}

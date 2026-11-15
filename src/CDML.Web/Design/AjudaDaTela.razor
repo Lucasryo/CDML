@@ -2,15 +2,19 @@
    serve, e o significado de 2 ou 3 termos dela. Só leitura: nenhuma ação mora aqui.
    Regras do pop-out: fecha com Esc, com clique fora (a camada invisível atrás dele) e quando o foco sai dele pelo
    teclado; ao fechar por Esc, pelo "×" ou pelo próprio "?", o foco volta ao "?". Um por vez: a tela chama Fechar() ao
-   abrir outro pop-out, e ouve AoAbrir para fechar os dela. *@
+   abrir outro pop-out, e ouve AoAbrir para fechar os dela.
+   Movimento (O4): nasce do "?" com a ponta apontando para ele, 200 ms abrindo e 160 ms fechando (PopOut, data-mov).
+   O "?" tem a dica (O5) "Para que serve esta tela" no lugar do title. *@
 <span class="ancora ajuda-tela" @onkeydown="TeclaAsync" @onfocusin="() => _focoDentro = true" @onfocusout="FocoSaiuAsync">
-    <button type="button" class="botao botao--icone botao--compacto ajuda-tela__botao" @ref="_botao" aria-label="@($"Para que serve a tela {Tela}")" title="Para que serve esta tela"
-            aria-haspopup="dialog" aria-expanded="@(_aberto ? "true" : "false")" @onclick="AlternarAsync" data-ajuda-da-tela><span aria-hidden="true">?</span></button>
+    <Dica Texto="Para que serve esta tela" Id="@_idDaDica">
+        <button type="button" class="botao botao--icone botao--compacto ajuda-tela__botao" @ref="_botao" aria-label="@($"Para que serve a tela {Tela}")" aria-describedby="@_idDaDica"
+                aria-haspopup="dialog" aria-expanded="@(_aberto ? "true" : "false")" @onclick="AlternarAsync" data-ajuda-da-tela><span aria-hidden="true">?</span></button>
+    </Dica>
     @if (_aberto)
     {
         <button type="button" class="popout-fora" tabindex="-1" aria-hidden="true" @onclick="() => FecharAsync(true)" data-ajuda-fora></button>
     }
-    <PopOut Aberto="_aberto" Lado="@Lado" Rotulo="@($"Ajuda da tela {Tela}")" Classe="popout--ajuda" OnFechar="() => FecharAsync(true)" data-popout-ajuda>
+    <PopOut Aberto="_aberto" Lado="@Lado" Rotulo="@($"Ajuda da tela {Tela}")" Classe="popout--ajuda popout--com-seta" OnFechar="() => FecharAsync(true)" data-popout-ajuda>
         <p class="popout__titulo">Para que serve</p>
         <p class="ajuda-tela__serve">@Serve</p>
         @if (Termos.Count > 0)
@@ -38,6 +42,7 @@
     [Parameter] public EventCallback AoAbrir { get; set; }
 
     private const int EsperaDoFocoMs = 160;
+    private readonly string _idDaDica = "ajuda-dica-" + Guid.NewGuid().ToString("N")[..8];
     private ElementReference _botao;
     private bool _aberto, _focoDentro;
 

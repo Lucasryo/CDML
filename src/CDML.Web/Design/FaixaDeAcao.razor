@@ -1,0 +1,17 @@
+@* O3 · A faixa que pede ação: o que precisa de ação hoje (prazo de recurso vencendo, conta aguardando aprovação,
+   convênio sem prazo cadastrado) entra no alto do conteúdo descendo e empurrando (200 ms), sem cobrir nada, e fica até
+   ser resolvido: não some com o tempo nem tem "fechar". É o Aviso do design system dentro de uma casca que anima a altura
+   (cdml-anima-popouts.js, data-mov="faixa"). Sai quando a tela deixa de desenhá-la, isto é, quando o dado diz que foi
+   resolvido. A frase vem do dado que a tela já leu. *@
+<div class="faixa-acao" data-mov="faixa" data-faixa-acao>
+    <Aviso Tipo="@Tipo" Acao="Acao" Atributos="Atributos">@ChildContent</Aviso>
+</div>
+
+@code {
+    /// <summary>atencao (padrão) ou erro (prazo já vencido).</summary>
+    [Parameter] public string Tipo { get; set; } = "atencao";
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    /// <summary>A porta para resolver (um botão de texto ou um link), opcional.</summary>
+    [Parameter] public RenderFragment? Acao { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? Atributos { get; set; }
+}

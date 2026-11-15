@@ -1,0 +1,22 @@
+@* O5 · A dica (tooltip acessível): diz o que um selo ou um ícone resume, nunca esconde uma ação. Aparece no hover e no
+   foco depois de 400 ms, em 120 ms, subindo 4 px; some em 120 ms; Esc fecha (cdml-anima-popouts.js, pelo data-dica).
+   O texto fica no DOM o tempo todo (role="tooltip"): o leitor de tela o lê pela descrição do alvo (aria-describedby).
+   Dois usos: em volta de algo que não recebe foco (selo, chip), Focavel deixa o invólucro focável e descrito; em volta de
+   um botão só de ícone, o botão leva aria-describedby com o Id daqui (o Id vem de quem usa). Sem JS, aparece no hover e
+   no foco, sem espera. *@
+<span class="@($"dica-alvo {Classe}".Trim())" data-dica tabindex="@(Focavel ? "0" : null)" aria-describedby="@(Focavel ? IdDoBalao : null)" @attributes="Atributos">@ChildContent<span class="dica-balao" role="tooltip" id="@IdDoBalao">@Texto</span></span>
+
+@code {
+    /// <summary>O que a dica diz, curto, a partir do dado (ex.: "Venceu em 08/11/2026 · saldo de R$ 478,35").</summary>
+    [Parameter, EditorRequired] public string Texto { get; set; } = string.Empty;
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    /// <summary>O invólucro recebe o foco e a descrição: para selo e chip, que sozinhos não são focáveis.</summary>
+    [Parameter] public bool Focavel { get; set; }
+    /// <summary>Id do balão; quem envolve um botão o usa no aria-describedby do botão. Sem Id, um único por instância.</summary>
+    [Parameter] public string? Id { get; set; }
+    [Parameter] public string? Classe { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? Atributos { get; set; }
+
+    private readonly string _id = "dica-" + Guid.NewGuid().ToString("N")[..8];
+    private string IdDoBalao => Id ?? _id;
+}
