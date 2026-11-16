@@ -30,7 +30,8 @@ public sealed class RoteiroDoReceberEDoCaixaTests(AmbienteDosRobos ambiente) : R
         await s.ConferirAsync("depois de receber em parte");
 
         s.Passo("o título passa a Recebido em parte, com R$ 100,00 já recebido (uma vez)");
-        (await Ajuda.NumeroDoBotaoAsync(p, "Recebidos em parte")).Should().Be(emParte + 1);
+        // A lista recarrega depois do ✓ de "Recebimento registrado": a conferência espera, em vez de ler na hora.
+        await Expect(p.GetByRole(AriaRole.Button, new() { NameRegex = new(@"^Recebidos em parte\s*\d") }).First).ToContainTextAsync((emParte + 1).ToString(Ajuda.PtBr));
         await Expect(p.Locator("tbody tr").Filter(new() { HasText = devedor }).First).ToContainTextAsync("já recebido R$ 100,00");
     });
 
