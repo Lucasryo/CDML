@@ -30,6 +30,17 @@ public class GuiasTelaTests : ContextoDasTelas
     private static AngleSharp.Dom.IElement LinhaDa(IRenderedFragment t, long numero) =>
         NaLista(t, "li[data-guia]", l => l.GetAttribute("data-guia-numero") == numero.ToString(System.Globalization.CultureInfo.InvariantCulture));
 
+    /// <summary>
+    /// Marca a guia: leva a linha à página da lista (pode trocar de página e esperar) e, já na página, acha de novo e clica
+    /// dentro da fila do renderizador, porque o redesenho da marcação troca os manipuladores (corrida vista na CI).
+    /// </summary>
+    private static void Marcar(IRenderedFragment t, long numero, bool comShift = false)
+    {
+        LinhaDa(t, numero);
+        var n = numero.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        NaFila(t, () => t.Find($"li[data-guia][data-guia-numero='{n}'] [data-marcar]").Click(new MouseEventArgs { ShiftKey = comShift }));
+    }
+
     private string UltimaNotificacao() => Services.GetRequiredService<Notificacoes>().Itens[^1].Texto;
 
     [Fact]
@@ -146,16 +157,16 @@ public class GuiasTelaTests : ContextoDasTelas
     {
         var t = Abrir();
         // Shift-clique marca o intervalo entre a última marcada e a clicada (na ordem da lista): 155 a 157
-        LinhaDa(t, 155).QuerySelector("[data-marcar]")!.Click();
+        Marcar(t, 155);
         Esperar(t, () => t.FindAll("li[data-guia][data-marcada=true]").Count == 1);
-        LinhaDa(t, 157).QuerySelector("[data-marcar]")!.Click(new MouseEventArgs { ShiftKey = true });
+        Marcar(t, 157, comShift: true);
         Esperar(t, () => t.FindAll("li[data-guia][data-marcada=true]").Count == 3);
         // item de lista não aceita aria-selected (WCAG 4.1.2): quem diz "marcada" ao leitor de tela é a caixa de marcar
         t.FindAll("li[data-guia][aria-selected]").Should().BeEmpty();
         t.FindAll("li[data-guia][data-marcada=true] [data-marcar]").Should().OnlyContain(c => c.HasAttribute("checked"));
         t.Find("[data-barra-lote]").TextContent.Should().Contain("3 guias").And.Contain(Formato.Dinheiro(47.27m + 176.70m + 71.80m));
 
-        t.Find("[data-acao=abrir-lote]").Click();
+        NaFila(t, () => t.Find("[data-acao=abrir-lote]").Click());
         Esperar(t, () => t.FindAll("[data-lote-campo]").Count == 3);
         var campos = t.FindAll("[data-lote-campo]");
         campos[0].Input("FB2611090045");
@@ -184,7 +195,7 @@ public class GuiasTelaTests : ContextoDasTelas
         t.FindAll("[data-lote-campo]")[1].Input("FB2611100046");
         t.FindAll("[data-lote-campo]")[2].Input("4820140022");
         Esperar(t, () => t.Find("[data-acao=baixar-lote]").TextContent.Trim() == "Baixar 3");
-        t.Find("[data-acao=baixar-lote]").Click();
+        NaFila(t, () => t.Find("[data-acao=baixar-lote]").Click());
         Esperar(t, () => Services.GetRequiredService<Notificacoes>().Itens.Count == 1);
         UltimaNotificacao().Should().StartWith($"3 guias baixadas · + {Formato.Dinheiro(295.77m)} nos recebíveis de 2 convênios");
         // L4: depois da resposta, o ✓ entra linha a linha no lote. Em "Todas", as baixadas continuam na lista: nada sai (L1).
@@ -199,11 +210,11 @@ public class GuiasTelaTests : ContextoDasTelas
     public async Task Colar_a_mais_nao_distribui_e_oferece_desfazer()
     {
         var t = Abrir();
-        LinhaDa(t, 153).QuerySelector("[data-marcar]")!.Click();
+        Marcar(t, 153);
         Esperar(t, () => t.FindAll("li[data-guia][data-marcada=true]").Count == 1);
-        LinhaDa(t, 154).QuerySelector("[data-marcar]")!.Click();
+        Marcar(t, 154);
         Esperar(t, () => t.FindAll("[data-acao=abrir-lote]").Count == 1 && t.FindAll("li[data-guia][data-marcada=true]").Count == 2);
-        t.Find("[data-acao=abrir-lote]").Click();
+        NaFila(t, () => t.Find("[data-acao=abrir-lote]").Click());
         Esperar(t, () => t.FindAll("[data-lote-campo]").Count == 2);
         await t.InvokeAsync(() => t.Instance.AoColarSobra(3));
         t.Find("[data-sobra]").TextContent.Should().Contain("3 números para 2 guias").And.Contain("Desfazer colagem");
