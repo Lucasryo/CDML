@@ -58,7 +58,7 @@
             break;
         }
         <FaixaDeIndicadores Colunas="3" Rotulo="Números dos pacientes">
-            <Indicador Rotulo="Na lista" Indice="0" Apoio="@(string.IsNullOrWhiteSpace(_busca) ? "os últimos cadastrados" : "achados na busca")" data-numero="pacientes"><span data-conta>@lista.Count</span></Indicador>
+            <Indicador Rotulo="Na lista" Indice="0" Apoio="@(_filtros.Vazio ? "os últimos cadastrados" : string.IsNullOrWhiteSpace(_busca) ? "achados no filtro" : "achados na busca")" data-numero="pacientes"><span data-conta>@lista.Count</span></Indicador>
             <Indicador Rotulo="Com horário marcado" Indice="1" Apoio="de hoje em diante" data-numero="com-horario"><span data-conta>@lista.Count(p => p.ProximoAgendamento is not null)</span></Indicador>
             <Indicador Rotulo="Ficha incompleta" Indice="2" Apoio="sem nascimento ou pré-cadastro" data-numero="incompletas"><span class="@(lista.Any(p => p.FichaIncompleta) ? "cor-atencao" : null)" data-conta>@lista.Count(p => p.FichaIncompleta)</span></Indicador>
         </FaixaDeIndicadores>

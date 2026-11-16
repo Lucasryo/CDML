@@ -40,7 +40,7 @@
                 {
                     <button type="button" class="popout-fora" tabindex="-1" aria-hidden="true" @onclick="FecharMaisAsync" data-menu-fora></button>
                 }
-                <PopOut Aberto="_maisAberto" Rotulo="Mais filtros" OnFechar="FecharMaisAsync" Classe="barra-filtros__popout" data-mais-filtros>
+                <PopOut Aberto="_maisAberto" Rotulo="Mais filtros" Lado="baixo-esq" OnFechar="FecharMaisAsync" Classe="barra-filtros__popout" data-mais-filtros>
                     <p class="popout__titulo">Mais filtros</p>
                     @foreach (var d in Secundarios)
                     {
