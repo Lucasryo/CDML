@@ -19,6 +19,8 @@ public static class RegistroDaRecepcao
         servicos.AddScoped<IServicoDaFila, ServicoDaFila>();
         servicos.AddScoped<IServicoDeMescla, ServicoDeMescla>();
         servicos.AddScoped<IServicoDasPendencias, ServicoDasPendencias>();
+        // A retenção de pacientes: regras da clínica, a lista de quem não volta e o convite pelo WhatsApp oficial (docs/decisoes/retencao.md).
+        servicos.AddScoped<Retencao.IServicoDaRetencao, Retencao.ServicoDaRetencao>();
 
         // WhatsApp oficial (Cloud API): a porta IEnvioDeWhatsApp vem das Integrações (AddIntegracoes).
         servicos.AddScoped<WhatsApp.IServicoDoWhatsApp, WhatsApp.ServicoDoWhatsApp>();

@@ -82,6 +82,25 @@ public sealed class ServicoDeMescla(IDadosDoFinanceiro dados, IUsuarioAtual usua
             declaracoes.ForEach(d => d.TransferirPaciente(ficaId));
             Contar("declarações", declaracoes.Count);
 
+            // Retenção: os convites e as dispensas passam; o "não receber mais" do que sai vale para o que fica (a pessoa é uma só:
+            // o pedido dela não se perde na mescla). O aceite do convite não passa: se o que fica não tem, a recepção pergunta.
+            var convites = await Dados.ListarAsync(Dados.Consultar<ConviteDeRetencao>().Where(c => c.PacienteId == saiId), ct).ConfigureAwait(false);
+            convites.ForEach(c => c.TransferirPaciente(ficaId));
+            Contar("convites de retenção", convites.Count);
+            var dispensas = await Dados.ListarAsync(Dados.Consultar<DispensaDaRetencao>().Where(d => d.PacienteId == saiId), ct).ConfigureAwait(false);
+            dispensas.ForEach(d => d.TransferirPaciente(ficaId));
+            if (await Dados.PrimeiroAsync(Dados.Ler<PreferenciaDeRetencao>().Where(p => p.Id == saiId && p.NaoRecebe), ct).ConfigureAwait(false) is { MotivoDeNaoReceber: { } motivoRet } naoRecebe)
+            {
+                var doQueFicaRet = await Dados.PrimeiroAsync(Dados.Consultar<PreferenciaDeRetencao>().Where(p => p.Id == ficaId), ct).ConfigureAwait(false);
+                if (doQueFicaRet is null)
+                {
+                    doQueFicaRet = PreferenciaDeRetencao.Nova(ficaId);
+                    Dados.Adicionar(doQueFicaRet);
+                }
+
+                doQueFicaRet.NaoReceberMais(motivoRet, naoRecebe.ObservacaoDeNaoReceber ?? (motivoRet == MotivoDeNaoReceber.Outro ? "Veio do cadastro mesclado." : null), Autor, Agora);
+            }
+
             // Carteirinhas: a mesma carteirinha (convênio e número) nos dois cadastros fica só a do que fica; a repetida se desativa
             // e permanece no que sai, como histórico (o índice não deixa duas iguais na mesma pessoa).
             var doQueFica = await Dados.ListarAsync(Dados.Ler<CarteirinhaDoPaciente>().Where(c => c.PacienteId == ficaId).Select(c => new { c.ConvenioId, c.Numero }), ct).ConfigureAwait(false);

@@ -21,9 +21,19 @@ internal sealed class EntregaDoWhatsApp(IDadosDoFinanceiro dados, IEnvioDeWhatsA
     public static readonly TimeSpan PrazoDoEnvio = TimeSpan.FromMinutes(15);
 
     /// <summary>Devolve a mensagem com a situação final; nulo quando outra gravação já tinha a mesma chave (nada foi enviado).</summary>
-    public async Task<MensagemDeWhatsApp?> EnviarAsync(MensagemDeWhatsApp mensagem, PedidoDeWhatsApp pedido, Autor autor, string acaoNaTrilha, string entidade,
-        Guid? entidadeId, string descricao, CancellationToken ct)
+    public Task<MensagemDeWhatsApp?> EnviarAsync(MensagemDeWhatsApp mensagem, PedidoDeWhatsApp pedido, Autor autor, string acaoNaTrilha, string entidade,
+        Guid? entidadeId, string descricao, CancellationToken ct) =>
+        EnviarAsync(mensagem, c => mensagem.Finalidade == FinalidadeDaMensagem.OfertaDeVaga ? envio.EnviarOfertaDeVagaAsync(pedido, c) : envio.EnviarConfirmacaoAsync(pedido, c),
+            autor, acaoNaTrilha, entidade, entidadeId, descricao, ct);
+
+    /// <summary>
+    /// O mesmo envio, com a chamada à Meta escolhida por quem pede (o convite de retenção tem pedido próprio). O que já estiver
+    /// acrescentado na porta de dados (o convite) vai na MESMA gravação da mensagem preparada: ou os dois, ou nenhum.
+    /// </summary>
+    public async Task<MensagemDeWhatsApp?> EnviarAsync(MensagemDeWhatsApp mensagem, Func<CancellationToken, Task<RespostaDoWhatsApp>> chamar, Autor autor,
+        string acaoNaTrilha, string entidade, Guid? entidadeId, string descricao, CancellationToken ct)
     {
+        ArgumentNullException.ThrowIfNull(chamar);
         dados.Adicionar(mensagem);
         try
         {
@@ -38,9 +48,7 @@ internal sealed class EntregaDoWhatsApp(IDadosDoFinanceiro dados, IEnvioDeWhatsA
         RespostaDoWhatsApp resposta;
         try
         {
-            resposta = mensagem.Finalidade == FinalidadeDaMensagem.OfertaDeVaga
-                ? await envio.EnviarOfertaDeVagaAsync(pedido, ct).ConfigureAwait(false)
-                : await envio.EnviarConfirmacaoAsync(pedido, ct).ConfigureAwait(false);
+            resposta = await chamar(ct).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {

@@ -30,6 +30,20 @@ public sealed class WhatsAppFalso : IEnvioDeWhatsApp
     public Task<RespostaDoWhatsApp> EnviarOfertaDeVagaAsync(PedidoDeWhatsApp pedido, CancellationToken ct = default) =>
         Task.FromResult(Registrar(FinalidadeDaMensagem.OfertaDeVaga, pedido));
 
+    /// <summary>Os convites de retenção pedidos (o modelo, o nome e a chave).</summary>
+    public List<PedidoDeConviteDeWhatsApp> Convites { get; } = [];
+
+    /// <summary>O que o próximo convite devolve. Padrão: aceito, com um id novo.</summary>
+    public Func<PedidoDeConviteDeWhatsApp, RespostaDoWhatsApp?> ResponderConvite { get; set; } = _ => null;
+
+    public string NomeDoModeloDeRetencao(ModeloDaRetencao modelo) => ModelosDoWhatsApp.De(modelo).NomePadrao;
+
+    public Task<RespostaDoWhatsApp> EnviarConviteDeRetencaoAsync(PedidoDeConviteDeWhatsApp pedido, CancellationToken ct = default)
+    {
+        Convites.Add(pedido);
+        return Task.FromResult(ResponderConvite(pedido) ?? new RespostaDoWhatsApp(DesfechoExterno.Sucesso, $"wamid.TESTE{Interlocked.Increment(ref _n)}", null));
+    }
+
     private RespostaDoWhatsApp Registrar(FinalidadeDaMensagem finalidade, PedidoDeWhatsApp pedido)
     {
         Pedidos.Add((finalidade, pedido));

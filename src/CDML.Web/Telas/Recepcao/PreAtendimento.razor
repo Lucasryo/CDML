@@ -45,7 +45,7 @@
                 <Esqueleto Tamanho="valor" />
             }
         </Indicador>
-        <Indicador Rotulo="Pedidos dos pacientes" Indice="1" Apoio="remarcar, cancelar ou mensagem" data-numero="pedidos">
+        <Indicador Rotulo="Pedidos dos pacientes" Indice="1" Apoio="remarcar, cancelar, agendar ou mensagem" data-numero="pedidos">
             <span class="@(PedidosAbertos > 0 ? "cor-atencao" : null)" data-conta>@PedidosAbertos</span>
         </Indicador>
         <Indicador Rotulo="Não receberam" Indice="2" Apoio="@ApoioDosQueNaoReceberam()" data-numero="nao-receberam">
@@ -400,7 +400,7 @@
         if (itens.Count == 0)
         {
             <EstadoVazio Titulo="@(_verEncerrados ? "Nada nos últimos 7 dias" : "Nenhum pedido espera a recepção")"
-                         Texto="@(_verEncerrados ? "As respostas dos pacientes e os pedidos resolvidos ficam aqui por 7 dias." : "Quando um paciente tocar em \"Preciso remarcar\" ou \"Preciso cancelar\", ou escrever uma mensagem, o pedido aparece aqui e no sino.")" />
+                         Texto="@(_verEncerrados ? "As respostas dos pacientes e os pedidos resolvidos ficam aqui por 7 dias." : "Quando um paciente tocar em \"Preciso remarcar\", \"Preciso cancelar\" ou \"Quero agendar\" (convite de retenção), ou escrever uma mensagem, o pedido aparece aqui e no sino.")" />
             return;
         }
 
@@ -413,7 +413,7 @@
                 <td class="num">@Quando(m.RecebidaEm)</td>
                 <td class="col-folga"><Celula Sub="@m.TelefoneMascarado"><span class="forte">@m.Quem</span></Celula></td>
                 <td data-pedido="@m.Interpretacao"><Celula Sub="@(m.ResolvidaEm is null ? null : MensagemRecebidaDoWhatsApp.Rotulo(m.Desfecho))">@if (OQuePediu(m) is { } s) {<Selo Texto="@s.Texto" Tipo="@(m.Aberta ? s.Tom : "")" />} else {<span class="t-12">@Resumo(m.Texto)</span>}</Celula></td>
-                <td>@if (m.Horario is { } h) {<Celula Sub="@m.Profissional">@h</Celula>} else {<span class="suave">—</span>}</td>
+                <td>@if (m.Horario is { } h) {<Celula Sub="@m.Profissional">@h</Celula>} else if (m.Convite is { } cv) {<Celula Sub="Convite de retenção">@cv</Celula>} else {<span class="suave">—</span>}</td>
             </Linha>
             <Detalhe Context="m">
                 @DetalheDoPedido(m)
@@ -427,6 +427,7 @@
             <dt>Recebido</dt><dd>@Formato.DataHora(m.RecebidaEm)</dd>
             <dt>Celular</dt><dd class="num">@m.TelefoneMascarado</dd>
             @if (m.Horario is { } h) {<dt>Horário</dt><dd>@h com @m.Profissional@if (m.SituacaoDoAgendamento is { } sa) {<span class="suave"> · @RotulosDaRecepcao.De(sa)</span>}</dd>}
+            @if (m.Convite is { } cv) {<dt>Convite</dt><dd data-convite>@cv <span class="suave">· Retenção</span></dd>}
         </dl>
         @if (m.EhPedido && OQuePediu(m) is { } pediu)
         {
@@ -459,6 +460,14 @@
     /// </summary>
     private RenderFragment AcoesDoPedido(MensagemDoPacienteNaTela m) => __builder =>
     {
+        if (m.QuerAgendar && m.PacienteId is { } quem)
+        {
+            // Resposta "Quero agendar" a um convite de retenção: ligar e marcar; depois, fechar o pedido.
+            <Botao Tipo="principal" Largo="true" Href="@($"recepcao/agenda?acao=agendar&paciente={quem}")" data-acao="agendar-convite">Agendar</Botao>
+            <Botao Tipo="secundario" Compacto="true" OnClick="() => MarcarComoLidaAsync(m)" RotuloAoGravar="Gravando…" data-acao="lida">Já resolvi: fechar o pedido</Botao>
+            return;
+        }
+
         if (!m.EhPedido)
         {
             <Botao Tipo="principal" Largo="true" OnClick="() => MarcarComoLidaAsync(m)" RotuloAoGravar="Gravando…" data-acao="lida">Marcar como lida</Botao>
@@ -566,6 +575,9 @@
         RespostaDoPaciente.Confirmou => ("Confirmo", "sucesso"),
         RespostaDoPaciente.AceitouVaga => ("Quer o horário", "info"),
         RespostaDoPaciente.RecusouVaga => ("Não pode", ""),
+        RespostaDoPaciente.QuerAgendar => ("Quer agendar", "atencao"),
+        RespostaDoPaciente.AgoraNao => ("Agora não", ""),
+        RespostaDoPaciente.PararDeReceber => ("Parar de receber", ""),
         _ => null,
     };
 

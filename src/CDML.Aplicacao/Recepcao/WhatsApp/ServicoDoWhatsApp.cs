@@ -32,7 +32,7 @@ public sealed class ServicoDoWhatsApp(IDadosDoFinanceiro dados, IUsuarioAtual us
         var teste = await Dados.PrimeiroAsync(Dados.Ler<MensagemDeWhatsApp>().Where(m => m.Finalidade == FinalidadeDaMensagem.Teste)
             .OrderByDescending(m => m.CriadaEm), ct).ConfigureAwait(false);
         var modelos = ModelosDoWhatsApp.Todos
-            .Select(m => new ModeloNaTela(m.Finalidade, envio.NomeDoModelo(m.Finalidade), m.Idioma, m.Categoria, m.Corpo, m.Botoes, m.Rodape)).ToList();
+            .Select(m => new ModeloNaTela(m.Finalidade, m.Retencao is { } r ? envio.NomeDoModeloDeRetencao(r) : envio.NomeDoModelo(m.Finalidade), m.Idioma, m.Categoria, m.Corpo, m.Botoes, m.Rodape)).ToList();
         return new EstadoDoWhatsApp(envio.Modo, envio.Configurado, envio.NumeroExibido, envio.Pendencias, config.ConfirmacaoLigada, config.HoraDaConfirmacao,
             config.OfertaDeVagaLigada, config.AlteradaEm, string.IsNullOrEmpty(config.AlteradaPorNome) ? null : config.AlteradaPorNome, modelos,
             teste is null ? null : new UltimoTesteDoWhatsApp(teste.CriadaEm, teste.CriadaPorNome, teste.TelefoneMascarado, teste.Situacao, teste.Motivo),
@@ -127,6 +127,10 @@ public sealed class ServicoDoWhatsApp(IDadosDoFinanceiro dados, IUsuarioAtual us
         var respondidas = linhas.Where(l => l.MensagemId != null).Select(l => l.MensagemId!.Value).Distinct().ToList();
         var levaram = respondidas.Count == 0 ? [] : (await Dados.ListarAsync(Dados.Ler<MensagemDeWhatsApp>().Where(m => respondidas.Contains(m.Id))
             .Select(m => new { m.Id, m.DataDoHorario, m.HoraDoHorario }), ct).ConfigureAwait(false)).ToDictionary(m => m.Id);
+        var convites = respondidas.Count == 0 ? [] : (await Dados.ListarAsync(
+            from c in Dados.Ler<ConviteDeRetencao>().Where(c => c.MensagemId != null && respondidas.Contains(c.MensagemId.Value))
+            join g in Dados.Ler<RegraDeRetencao>() on c.RegraId equals g.Id
+            select new { MensagemId = c.MensagemId!.Value, g.Nome }, ct).ConfigureAwait(false)).GroupBy(c => c.MensagemId).ToDictionary(g => g.Key, g => g.First().Nome);
 
         return linhas
             .OrderByDescending(l => l.Pendente).ThenByDescending(l => l.Pendente && l.EhPedidoDoHorario).ThenByDescending(l => l.RecebidaEm)
@@ -139,7 +143,8 @@ public sealed class ServicoDoWhatsApp(IDadosDoFinanceiro dados, IUsuarioAtual us
                     TelefoneCelular.Mascarar(l.Telefone), l.AgendamentoId,
                     h is null ? null : $"{h.Data.ToString("ddd dd/MM", PtBr)} às {h.Inicio:HH\\:mm}", h?.Profissional, l.Tipo, l.Interpretacao,
                     l.Texto, l.Efeito, l.PedeAcao, l.ResolvidaEm, l.ResolvidaPorNome, l.Desfecho, l.EhPedidoDoHorario, h?.Data, h?.Situacao,
-                    h is not null && levou is not null && (levou.DataDoHorario != h.Data || levou.HoraDoHorario != h.Inicio));
+                    h is not null && levou is not null && (levou.DataDoHorario != h.Data || levou.HoraDoHorario != h.Inicio),
+                    l.MensagemId is { } cm && convites.TryGetValue(cm, out var regra) ? regra : null);
             })
             .ToList();
     }

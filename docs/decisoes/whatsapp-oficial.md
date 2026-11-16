@@ -134,6 +134,11 @@ o que o sistema não faz.
 Exemplos para a aprovação (fictícios): primeiro_nome "Maria", clinica "Clínica Exemplo", profissional "Dra. Exemplo",
 data "sexta-feira, 13/11", hora "09:00".
 
+> **Acréscimo de 15/11/2026 — retenção.** Dois modelos de **marketing** para o convite de retorno (`cdml_convite_de_retorno` e
+> `cdml_lembrete_de_cuidado`, com "Quero agendar", "Agora não" e "Parar de receber"), só com o primeiro nome e a clínica, estão em
+> [`retencao.md`](retencao.md), com o custo (mais caro que a utilidade) e o aceite próprio do paciente (o consentimento desta página
+> não cobre o convite).
+
 ## O que a clínica precisa fazer na Meta (uma vez)
 
 1. Ter um **portfólio empresarial** (Meta Business) e, de preferência, fazer a **verificação da empresa** (sobe o limite de

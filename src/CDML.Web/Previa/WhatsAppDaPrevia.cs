@@ -201,5 +201,10 @@ public static class WhatsAppDaPrevia
             Task.FromResult(new RespostaDoWhatsApp(DesfechoExterno.Sucesso, "wamid.PREVIA-" + Guid.NewGuid().ToString("N")[..12], null));
 
         public Task<RespostaDoWhatsApp> EnviarOfertaDeVagaAsync(PedidoDeWhatsApp pedido, CancellationToken ct = default) => EnviarConfirmacaoAsync(pedido, ct);
+
+        public string NomeDoModeloDeRetencao(ModeloDaRetencao modelo) => ModelosDoWhatsApp.De(modelo).NomePadrao;
+
+        public Task<RespostaDoWhatsApp> EnviarConviteDeRetencaoAsync(PedidoDeConviteDeWhatsApp pedido, CancellationToken ct = default) =>
+            Task.FromResult(new RespostaDoWhatsApp(DesfechoExterno.Sucesso, "wamid.PREVIA-" + Guid.NewGuid().ToString("N")[..12], null));
     }
 }

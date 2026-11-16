@@ -1,0 +1,260 @@
+@using R = CDML.Aplicacao.Recepcao.Retencao.PermissoesDaRetencao
+@using CDML.Aplicacao.Recepcao.Retencao
+@using CDML.Aplicacao.Recepcao.WhatsApp
+@using CDML.Dominio.Recepcao
+@inject IRetencaoNaTela Servico
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject Notificacoes Notificacoes
+@inject Dialogos Dialogos
+@inject ILogger<RegrasDeRetencao> Log
+@* As regras de retenção (cadastro da clínica, nunca código): a lista com o resumo em português e a vigência, e o formulário de
+   uma regra. O sistema preenche o que sabe (365 dias, intervalo de 90, janela de 30, vigente desde hoje); a pessoa muda a
+   exceção. O erro fica junto do campo, com a frase do motor. Desativar não apaga: a regra sai das listas e os convites dela
+   continuam no resultado. Só para quem tem Recepcao.ConfigurarRetencao. *@
+
+<Flutuante Aberto="_aberto" OnFechar="Fechar" Id="regras-de-retencao" Tipo="lateral lateral--larga" Titulo="@(_form is null ? "Regras de retenção" : _form.Id is null ? "Nova regra" : "Alterar a regra")"
+           Subtitulo="@(_form is null ? "Quem a clínica quer chamar de volta, e com que mensagem." : null)">
+    <ChildContent>
+        @if (_form is null)
+        {
+            @switch (_lidas.Estado)
+            {
+                case EstadoDaLeitura.Carregando when _lidas.Dado is null:
+                    <p class="so-leitor" role="status">Carregando as regras…</p>
+                    <Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" />
+                    break;
+                case EstadoDaLeitura.Falha:
+                    <FalhaAoCarregar Titulo="Falha ao carregar as regras" Texto="As regras não foram lidas. Nada foi alterado." OnTentarDeNovo="CarregarAsync" Quando="_lidas.FalhouEm" />
+                    break;
+                default:
+                    @if (_lidas.Dado!.Regras.Count == 0)
+                    {
+                        <EstadoVazio Titulo="Nenhuma regra ainda" Texto="Comece por uma: por exemplo, quem não volta há 1 ano, ou quem não faz o eletrocardiograma há 11 meses." />
+                    }
+                    <ul class="lista-simples retencao-regras" data-regras>
+                        @foreach (var r in _lidas.Dado!.Regras)
+                        {
+                            <li data-regra="@r.Id">
+                                <div class="pilha g-4">
+                                    <span class="linha linha--quebra g-8"><strong>@r.Nome</strong><Selo Texto="@(!r.Ativa ? "Desativada" : r.Vigente ? "Vigente" : "Fora da vigência")" Tipo="@(r.Vigente ? "sucesso" : "")" /></span>
+                                    <span class="t-12 suave">@r.Resumo</span>
+                                    <span class="t-12 suave">@Mensagem(r.Modelo) · de novo depois de @r.IntervaloEmDias dias · resultado em @r.JanelaDoResultadoEmDias dias · desde @Formato.Data(r.VigenteDesde)@(r.VigenteAte is { } a ? $" até {Formato.Data(a)}" : null)</span>
+                                    <span class="t-12 suave">Cadastrada por @r.CriadaPor em @Formato.DataHora(r.CriadaEm)@(r.AlteradaPor is { } ap ? $" · alterada por {ap} em {Formato.DataHora(r.AlteradaEm!.Value)}" : null)</span>
+                                </div>
+                                <div class="linha g-8">
+                                    <Botao Compacto="true" OnClick="() => Editar(r)" data-acao="alterar-regra">Alterar</Botao>
+                                    @if (r.Ativa) {<Botao Tipo="texto" Compacto="true" OnClick="() => DesativarAsync(r)" data-acao="desativar-regra">Desativar…</Botao>}
+                                    else {<Botao Tipo="texto" Compacto="true" OnClick="() => ReativarAsync(r)" data-acao="reativar-regra">Reativar</Botao>}
+                                </div>
+                            </li>
+                        }
+                    </ul>
+                    break;
+            }
+        }
+        else
+        {
+            var f = _form;
+            var o = _opcoes;
+            @if (_r is { Ok: false } r) {<Aviso Tipo="erro" data-recusa>@r.Mensagem</Aviso>}
+            <div class="pilha g-16" data-formulario-da-regra>
+                <CampoTexto Rotulo="Nome" Id="rr-nome" Valor="@f.Nome" ValorChanged="v => f.Nome = v" Maximo="RegraDeRetencao.NomeMaximo" Erro="@_r?.Erro("Nome")" Exemplo="Sem voltar há 1 ano" data-foco />
+                <div class="grade grade--2">
+                    <CampoSelecao Rotulo="O que a regra pergunta" Id="rr-tipo" Opcoes="Tipos" Valor="@f.Tipo.ToString()" ValorChanged="v => f.Tipo = Enum.Parse<TipoDaRegraDeRetencao>(v ?? nameof(TipoDaRegraDeRetencao.SemVoltar))" Erro="@_r?.Erro("Tipo")" />
+                    <CampoTexto Rotulo="Há quantos dias, no mínimo" Id="rr-dias" Numerico="true" Valor="@f.Dias" ValorChanged="v => f.Dias = v" Erro="@_r?.Erro("Dias")" Exemplo="365" Dica="De 7 a 1825 (5 anos)." />
+                </div>
+                @if (f.Tipo == TipoDaRegraDeRetencao.SemTipoDeAtendimento)
+                {
+                    <CampoSelecao Rotulo="Tipo de atendimento" Id="rr-tipo-atendimento" Opcoes="@(o?.TiposDeAtendimento.Select(t => new Opcao(t.Id.ToString(), t.Nome)).ToList() ?? [])" Valor="@f.TipoDeAtendimento" ValorChanged="v => f.TipoDeAtendimento = v"
+                                  Erro="@_r?.Erro("TipoDeAtendimento")" Dica="Do cadastro da agenda (exame, sessão, consulta)." />
+                }
+                <div class="grade grade--2">
+                    <CampoSelecao Rotulo="Só com o profissional" Id="rr-profissional" Opcional="true" Escolha="Qualquer um" Opcoes="@(o?.Profissionais.Select(p => new Opcao(p.Id.ToString(), p.Nome)).ToList() ?? [])" Valor="@f.Profissional" ValorChanged="v => f.Profissional = v" Erro="@_r?.Erro("Profissional")" />
+                    <CampoSelecao Rotulo="Só a especialidade" Id="rr-especialidade" Opcional="true" Escolha="Qualquer uma" Opcoes="@(o?.Especialidades.Select(e => new Opcao(e, e)).ToList() ?? [])" Valor="@f.Especialidade" ValorChanged="v => f.Especialidade = v" Erro="@_r?.Erro("Especialidade")" />
+                </div>
+                <div class="grade grade--2">
+                    <CampoTexto Rotulo="Idade a partir de" Id="rr-idade-min" Numerico="true" Opcional="true" Valor="@f.IdadeMinima" ValorChanged="v => f.IdadeMinima = v" Erro="@_r?.Erro("Idade")" Exemplo="40" />
+                    <CampoTexto Rotulo="Idade até" Id="rr-idade-max" Numerico="true" Opcional="true" Valor="@f.IdadeMaxima" ValorChanged="v => f.IdadeMaxima = v" Exemplo="70" />
+                </div>
+                <div class="grade grade--2">
+                    <CampoSelecao Rotulo="Para quem" Id="rr-pagamento" Opcoes="Pagamentos" Valor="@f.Pagamento.ToString()" ValorChanged="v => f.Pagamento = Enum.Parse<PagamentoNaRetencao>(v ?? nameof(PagamentoNaRetencao.Qualquer))" Erro="@_r?.Erro("Pagamento")"
+                                  Dica="Pelo último atendimento que conta." />
+                    @if (f.Pagamento == PagamentoNaRetencao.Convenio)
+                    {
+                        <CampoSelecao Rotulo="Convênio" Id="rr-convenio" Opcional="true" Escolha="Qualquer convênio" Opcoes="@(o?.Convenios.Select(c => new Opcao(c.Id.ToString(), c.Nome)).ToList() ?? [])" Valor="@f.Convenio" ValorChanged="v => f.Convenio = v" Erro="@_r?.Erro("Convenio")" />
+                    }
+                </div>
+                <CampoSelecao Rotulo="Mensagem do convite" Id="rr-modelo" Opcoes="Modelos" Valor="@f.Modelo.ToString()" ValorChanged="v => f.Modelo = Enum.Parse<ModeloDaRetencao>(v ?? nameof(ModeloDaRetencao.ConviteDeRetorno))" Erro="@_r?.Erro("Modelo")" />
+                <p class="modelo-whatsapp__texto t-12" data-texto-do-modelo>@ModelosDoWhatsApp.TextoPreenchido(ModelosDoWhatsApp.De(f.Modelo), new CDML.Aplicacao.Portas.ConviteNaMensagem("Maria", "Clínica"))</p>
+                <div class="grade grade--2">
+                    <CampoTexto Rotulo="Convidar de novo depois de (dias)" Id="rr-intervalo" Numerico="true" Valor="@f.Intervalo" ValorChanged="v => f.Intervalo = v" Erro="@_r?.Erro("Intervalo")" Dica="De 15 a 365. Conta também o contato por telefone." />
+                    <CampoTexto Rotulo="Voltou se marcou em até (dias)" Id="rr-janela" Numerico="true" Valor="@f.Janela" ValorChanged="v => f.Janela = v" Erro="@_r?.Erro("Janela")" Dica="De 7 a 90, depois do convite." />
+                </div>
+                <div class="grade grade--2">
+                    <CampoData Rotulo="Vigente desde" Id="rr-desde" Valor="f.Desde" ValorChanged="v => f.Desde = v" Erro="@_r?.Erro("VigenteDesde")" />
+                    <CampoData Rotulo="Vigente até" Id="rr-ate" Opcional="true" Valor="f.Ate" ValorChanged="v => f.Ate = v" Erro="@_r?.Erro("VigenteAte")" Dica="Em branco: sem fim." />
+                </div>
+            </div>
+        }
+    </ChildContent>
+    <Rodape>
+        @if (_form is null)
+        {
+            <Botao OnClick="Fechar">Fechar</Botao>
+            <Botao Tipo="principal" Icone="mais" OnClick="Nova" data-acao="nova-regra">Nova regra</Botao>
+        }
+        else
+        {
+            <Botao OnClick="VoltarALista">Voltar</Botao>
+            <Botao Tipo="principal" OnClick="SalvarAsync" RotuloAoGravar="Salvando…" data-acao="salvar-regra">@(_form.Id is null ? "Criar a regra" : "Salvar a regra")</Botao>
+        }
+    </Rodape>
+</Flutuante>
+
+@code {
+    [Parameter] public EventCallback OnMudou { get; set; }
+
+    private bool _aberto;
+    private readonly Leitura<PainelDaRetencao> _lidas = new();
+    private OpcoesDaRegra? _opcoes;
+    private Formulario? _form;
+    private ResultadoDaAcao? _r;
+
+    private static readonly IReadOnlyList<Opcao> Tipos =
+    [
+        new(nameof(TipoDaRegraDeRetencao.SemVoltar), "Sem voltar (qualquer atendimento)"),
+        new(nameof(TipoDaRegraDeRetencao.SemTipoDeAtendimento), "Sem fazer um tipo de atendimento"),
+    ];
+
+    private static readonly IReadOnlyList<Opcao> Pagamentos =
+    [
+        new(nameof(PagamentoNaRetencao.Qualquer), "Todos"),
+        new(nameof(PagamentoNaRetencao.Particular), "Só particular"),
+        new(nameof(PagamentoNaRetencao.Convenio), "Só convênio"),
+    ];
+
+    private static readonly IReadOnlyList<Opcao> Modelos =
+    [
+        new(nameof(ModeloDaRetencao.ConviteDeRetorno), "Convite de retorno (faz um tempo que você não vem)"),
+        new(nameof(ModeloDaRetencao.LembreteDeCuidado), "Lembrete de cuidado (época do acompanhamento)"),
+    ];
+
+    /// <summary>O formulário em texto (o que a pessoa digita); vira os dados do motor só ao salvar.</summary>
+    private sealed class Formulario
+    {
+        public Guid? Id { get; init; }
+        public string? Nome { get; set; }
+        public TipoDaRegraDeRetencao Tipo { get; set; } = TipoDaRegraDeRetencao.SemVoltar;
+        public string? Dias { get; set; } = "365";
+        public string? TipoDeAtendimento { get; set; }
+        public string? Profissional { get; set; }
+        public string? Especialidade { get; set; }
+        public string? IdadeMinima { get; set; }
+        public string? IdadeMaxima { get; set; }
+        public PagamentoNaRetencao Pagamento { get; set; }
+        public string? Convenio { get; set; }
+        public ModeloDaRetencao Modelo { get; set; } = ModeloDaRetencao.ConviteDeRetorno;
+        public string? Intervalo { get; set; } = "90";
+        public string? Janela { get; set; } = "30";
+        public DateOnly? Desde { get; set; }
+        public DateOnly? Ate { get; set; }
+    }
+
+    public async Task AbrirAsync(bool nova = false)
+    {
+        _aberto = true;
+        _form = null;
+        _r = null;
+        await Task.WhenAll(CarregarAsync(), CarregarOpcoesAsync());
+        if (nova) Nova();
+    }
+
+    private Task CarregarAsync() =>
+        _lidas.CarregarAsync(ct => Servico.PainelAsync(null, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Regras de retenção: não lidas"));
+
+    private async Task CarregarOpcoesAsync()
+    {
+        try { _opcoes = await Servico.OpcoesDaRegraAsync(); }
+#pragma warning disable CA1031 // sem as opções, os campos de escolha ficam vazios e o resto do formulário funciona
+        catch (Exception ex) { Log.LogWarning(ex, "Regras de retenção: opções não lidas"); }
+#pragma warning restore CA1031
+    }
+
+    private void Nova()
+    {
+        _r = null;
+        _form = new Formulario { Desde = Relogio.Hoje };
+    }
+
+    private void Editar(RegraDeRetencaoNaTela r)
+    {
+        _r = null;
+        _form = new Formulario
+        {
+            Id = r.Id, Nome = r.Nome, Tipo = r.Tipo, Dias = r.Dias.ToString(System.Globalization.CultureInfo.InvariantCulture), TipoDeAtendimento = r.TipoDeAtendimentoId?.ToString(),
+            Profissional = r.ProfissionalId?.ToString(), Especialidade = r.Especialidade, IdadeMinima = r.IdadeMinima?.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            IdadeMaxima = r.IdadeMaxima?.ToString(System.Globalization.CultureInfo.InvariantCulture), Pagamento = r.Pagamento, Convenio = r.ConvenioId?.ToString(), Modelo = r.Modelo,
+            Intervalo = r.IntervaloEmDias.ToString(System.Globalization.CultureInfo.InvariantCulture), Janela = r.JanelaDoResultadoEmDias.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            Desde = r.VigenteDesde, Ate = r.VigenteAte,
+        };
+    }
+
+    private async Task SalvarAsync()
+    {
+        if (_form is not { } f) return;
+        if (f.Desde is null)
+        {
+            _r = ResultadoDaAcao.Recusado("Nada foi gravado. Corrija o campo marcado.", new Dictionary<string, string> { ["VigenteDesde"] = "Escolha desde quando a regra vale." });
+            return;
+        }
+
+        static int Numero(string? t) => int.TryParse(t, out var n) ? n : 0;
+        static int? Talvez(string? t) => int.TryParse(t, out var n) ? n : null;
+        static Guid? Id(string? t) => Guid.TryParse(t, out var g) ? g : null;
+        var dados = new DadosDaRegraDeRetencao(f.Nome, f.Tipo, Numero(f.Dias), Id(f.Profissional), string.IsNullOrWhiteSpace(f.Especialidade) ? null : f.Especialidade,
+            f.Tipo == TipoDaRegraDeRetencao.SemTipoDeAtendimento ? Id(f.TipoDeAtendimento) : null, Talvez(f.IdadeMinima), Talvez(f.IdadeMaxima), f.Pagamento,
+            f.Pagamento == PagamentoNaRetencao.Convenio ? Id(f.Convenio) : null, f.Modelo, Numero(f.Intervalo), Numero(f.Janela), f.Desde.Value, f.Ate);
+        _r = await Servico.SalvarRegraAsync(f.Id, dados);
+        if (!_r.Ok) return;
+        Notificacoes.Sucesso($"{f.Nome}: {_r.Mensagem}");
+        _form = null;
+        await CarregarAsync();
+        await OnMudou.InvokeAsync();
+    }
+
+    private async Task DesativarAsync(RegraDeRetencaoNaTela r)
+    {
+        var ok = await Dialogos.ConfirmarAsync("Desativar esta regra?", $"\"{r.Nome}\" sai das listas e ninguém mais é convidado por ela. Os convites já feitos continuam no resultado. Dá para reativar depois.",
+            "Desativar");
+        if (!ok) return;
+        var feito = await Servico.DesativarRegraAsync(r.Id);
+        if (!feito.Ok) { Notificacoes.Erro(feito.Mensagem); return; }
+        Notificacoes.Sucesso($"{r.Nome}: {feito.Mensagem}");
+        await CarregarAsync();
+        await OnMudou.InvokeAsync();
+    }
+
+    private async Task ReativarAsync(RegraDeRetencaoNaTela r)
+    {
+        var feito = await Servico.ReativarRegraAsync(r.Id);
+        if (!feito.Ok) { Notificacoes.Erro(feito.Mensagem); return; }
+        Notificacoes.Sucesso($"{r.Nome}: {feito.Mensagem}");
+        await CarregarAsync();
+        await OnMudou.InvokeAsync();
+    }
+
+    private void VoltarALista()
+    {
+        _form = null;
+        _r = null;
+    }
+
+    private void Fechar()
+    {
+        _aberto = false;
+        _form = null;
+    }
+
+    private static string Mensagem(ModeloDaRetencao m) => m == ModeloDaRetencao.LembreteDeCuidado ? "Lembrete de cuidado" : "Convite de retorno";
+}

@@ -64,7 +64,7 @@
                 {
                     <div class="modelo-whatsapp pilha g-8" data-modelo="@m.Nome">
                         <div class="linha linha--quebra g-8"><code class="forte">@m.Nome</code><Selo Texto="@Finalidade(m.Finalidade)" Tipo="contorno" />
-                            <span class="t-12 suave">Português (Brasil) · @m.Idioma · Utilidade (@m.Categoria)</span></div>
+                            <span class="t-12 suave">Português (Brasil) · @m.Idioma · @(m.Categoria == "MARKETING" ? "Marketing" : "Utilidade") (@m.Categoria)</span></div>
                         <p class="modelo-whatsapp__texto">@m.Corpo</p>
                         @if (m.Rodape is { } rodape) {<p class="t-12 suave">Rodapé: @rodape</p>}
                         <div class="linha linha--quebra g-8"><span class="t-12 suave">Botões de resposta rápida:</span>@foreach (var b in m.Botoes) {<Selo Texto="@b" Tipo="info" />}</div>
@@ -161,7 +161,7 @@
         _ => "Desligado: nada é enviado",
     };
 
-    private static string Finalidade(FinalidadeDaMensagem f) => f == FinalidadeDaMensagem.OfertaDeVaga ? "Oferta de vaga" : "Confirmação de horário";
+    private static string Finalidade(FinalidadeDaMensagem f) => f switch { FinalidadeDaMensagem.OfertaDeVaga => "Oferta de vaga", FinalidadeDaMensagem.ConviteDeRetencao => "Convite de retenção", _ => "Confirmação de horário" };
 
     private static string TipoDoAviso(TesteDoWhatsApp t) => t.Desfecho switch
     {

@@ -46,6 +46,11 @@ public sealed class OpcoesDoWhatsApp
         ? Limpo(Modelos.OfertaDeVaga) ?? ModelosDoWhatsApp.OfertaDeVaga.NomePadrao
         : Limpo(Modelos.Confirmacao) ?? ModelosDoWhatsApp.Confirmacao.NomePadrao;
 
+    /// <summary>O nome do modelo de convite de retenção (WhatsApp__Modelos__ConviteDeRetorno, WhatsApp__Modelos__LembreteDeCuidado).</summary>
+    public string NomeDoModeloDeRetencao(ModeloDaRetencao modelo) => modelo == ModeloDaRetencao.LembreteDeCuidado
+        ? Limpo(Modelos.LembreteDeCuidado) ?? ModelosDoWhatsApp.LembreteDeCuidado.NomePadrao
+        : Limpo(Modelos.ConviteDeRetorno) ?? ModelosDoWhatsApp.ConviteDeRetorno.NomePadrao;
+
     /// <summary>O que falta para o modo atual, uma frase por item, dizendo o que fazer. Nunca mostra valor de credencial.</summary>
     public IReadOnlyList<string> Pendencias()
     {
@@ -103,4 +108,8 @@ public sealed class NomesDosModelos
     public string? Confirmacao { get; set; }
 
     public string? OfertaDeVaga { get; set; }
+
+    public string? ConviteDeRetorno { get; set; }
+
+    public string? LembreteDeCuidado { get; set; }
 }

@@ -15,6 +15,7 @@ Decisões, opções comparadas e a finalidade de cada dado: [`docs/decisoes/rece
 | Recepção do dia | `/recepcao` | A fila do dia em lista com a barra de passos (agendado → chegou → em atendimento → atendido; ou faltou, ou cancelado). Números: agendados hoje, chegaram, aguardando, faltas. O painel do paciente confere telefone e carteirinha do dia (já preenchidos) e registra a chegada; depois, iniciar, marcar atendido, falta, cancelar com motivo e a declaração | `Recepcao.Ver` (ações: `RegistrarChegada`, `Agendar`) |
 | Agenda | `/recepcao/agenda` | O dia em **grade** (eixo de horas, uma coluna por profissional, filtro por profissional e especialidade, linha do agora), a semana em grade de um profissional, a **lista de espera** e "Pedem ação". Agendar, encaixar, **achar horário**, **série**, **registrar contato**, oferecer a vaga a quem espera; no menu "Configurar a agenda": grade dos profissionais, **tipos de atendimento** e bloqueios. Detalhes em "Agenda de verdade e lista de espera", abaixo | `Recepcao.Ver` (`Agendar`, `ConfigurarAgenda`, `ListaDeEspera`) |
 | Recados e pendências | `/recepcao/pendencias` | O livro de **recados** (de quem, telefone, assunto, para quem, urgência, prazo; ligar de volta e resolver), os **retornos devidos** (direito a retorno pelo prazo do cadastro, pedido do profissional, encaminhamento; agendar já preenchido, registrar contato, dispensar com motivo) e os **documentos para entregar** por protocolo (pedido → na clínica → avisado → retirado ou enviado). Configurar › Prazos de retorno | `Recepcao.Recados`, `Recepcao.RetornosDevidos` ou `Recepcao.Documentos` (prazos: `ConfigurarAgenda`) |
+| Retenção | `/recepcao/retencao` | Quem não volta há tempo, pelas **regras de retenção** da clínica (sem voltar há X dias; sem fazer um tipo de atendimento há X dias; por profissional ou especialidade, idade, particular ou convênio). A lista da regra (quer agendar, para convidar, convidado, agora não), o **convite pelo WhatsApp** (um, ou em lote com prévia de quantos e do custo), registrar contato, agendar já preenchido, dispensar, não receber mais e o aceite do convite; a aba **Resultado** (convidados, entregues, lidos, responderam, voltaram, taxa, custo). Configurar › Regras de retenção · Envio e preço. Quem tem retorno devido fica em Recados e pendências | `Recepcao.Retencao` (lote: `RetencaoEmLote`; configurar: `ConfigurarRetencao`; agendar: `Agendar`) |
 | Recados (no Início) | `/recados` | Quem recebe (profissional, faturamento, financeiro, gerência): os recados para si (responder, "já resolvi"); o profissional também os documentos pedidos a ele ("Pronto") e os retornos que pediu | `Recados.ResponderOsMeus`, `Recados.DaGerencia` ou `Recepcao.VerPropriaAgenda` |
 | Pacientes | `/recepcao/pacientes` | Busca por nome ou nome social, CPF, nascimento (dd/mm/aaaa), telefone ou carteirinha; a ficha com as carteirinhas e os horários; cadastrar e editar (CPF repetido recusa, mesmo nome e nascimento avisa) | `Recepcao.Ver` (`CadastrarPaciente`) |
 | Caixa do balcão | `/recepcao/caixa` | Abrir o próprio caixa com o troco, fechar às cegas (dinheiro, PIX, débito e crédito, sem ver o esperado) e a lista dos recebimentos que a pessoa fez hoje, para conferir, reimprimir o comprovante e pedir estorno. Sem saldo, sem total do dia | `Recepcao.ReceberNoBalcao` ou `Recepcao.AbrirFecharCaixaDoBalcao` |
@@ -267,3 +268,39 @@ A recepção do dia (`/recepcao`) virou o posto de comando da secretária. Decis
 | Banco | `CDML.Infraestrutura/Persistencia/Recepcao/MapeamentoDaMesa.cs` |
 | Telas | `RecepcaoDoDia.razor`, `ProfissionaisDoDia.razor`, `PainelDoImprevisto.razor`, `LinhaDoTempoDoDia.razor`, `RotulosDaMesa.cs`; CSS `wwwroot/css/mesa.css` |
 | Testes | `Recepcao/RegrasDaMesaTests.cs`, `Recepcao/MesaNoBancoTests.cs`, `Telas/MesaDaSecretariaTelaTests.cs` |
+
+## Retenção de pacientes (15/11/2026)
+
+Pedido do dono: "pacientes que não retornam há X dias, pacientes que não fazem tal procedimento há X dias". Decisão completa (as
+quatro lentes, LGPD, custo, os modelos para a Meta e as perguntas): [`docs/decisoes/retencao.md`](../decisoes/retencao.md).
+
+### Na tela (`/recepcao/retencao`)
+
+- **Números**: para convidar (na regra escolhida), querem agendar (todas as regras), convidados e "voltaram" (taxa) no período.
+- **Lista**: a regra (lista suspensa, com quantos em cada), os filtros (Todos · Para convidar · Querem agendar · Convidados), o
+  resumo da regra e **quem ficou fora e por quê** (não recebem, já têm horário, com retorno devido, dispensados, sem nascimento).
+  Cada linha: paciente (idade · convênio ou particular), último atendimento que conta e há quantos dias, o **canal** (pode
+  receber, sem aceite, sem celular, não consentiu) e a situação com a barra de passos do convite (enviado → entregue → lido →
+  respondeu). Quem quer agendar vem primeiro.
+- **Painel do paciente**: a ação principal muda com o caso — **Agendar** (quer agendar), **Convidar pelo WhatsApp** (pode
+  receber e o envio está ligado) ou **Registrar contato**; e Agendar, Registrar aceite…, Dispensar…, Não receber mais…, Abrir a
+  ficha.
+- **Convidar em lote…** (gerência): a prévia (quantos vão, quem não recebe e por quê, acima do limite de 100, custo estimado, o
+  texto como o paciente lê) e "Conferi" antes de "Enviar N convites". Depois, o que aconteceu (enviados, recusados, sem
+  confirmação, não saíram).
+- **Envio desligado** (a situação real até a clínica cadastrar o número na Meta e a direção ligar): aviso no topo, nenhum botão de
+  envio; a lista, a prévia e o registro de contato funcionam.
+- **Resultado**: por regra, nos últimos 30, 90 dias ou 12 meses.
+- A resposta **"Quero agendar"** chega em **Pré-atendimento › Pedidos dos pacientes** (e no sino) com a ação **Agendar**;
+  **"Parar de receber"** tira o paciente de todas as regras na hora.
+
+### Onde mora
+
+| O quê | Onde |
+|---|---|
+| Regras, convite, dispensa, aceite e opt-out, quem cai e quem fica fora | `CDML.Dominio/Recepcao/Retencao.cs` (`RegrasDaRetencao`) |
+| Casos de uso e permissões | `CDML.Aplicacao/Recepcao/Retencao/ServicoDaRetencao.cs`, `ContratosDaRetencao.cs` (`PermissoesDaRetencao`) |
+| Envio e resposta | `EntregaDoWhatsApp` (mesma entrega da confirmação), `ModelosDoWhatsApp` (os dois modelos de marketing), `ProcessadorDoWebhookDoWhatsApp` (os três botões); porta `IEnvioDeWhatsApp.EnviarConviteDeRetencaoAsync` |
+| Banco | `CDML.Infraestrutura/Persistencia/Recepcao/MapeamentoDaRetencao.cs` |
+| Telas | `Retencao.razor`, `RegrasDeRetencao.razor`, `EnvioDaRetencaoNaTela.razor`; CSS `wwwroot/css/retencao.css`; ligação `Ligacoes/RetencaoSobreOMotor.cs`; prévia `Previa/RecepcaoDaPrevia.Retencao.cs` |
+| Testes | `Recepcao/RegrasDaRetencaoTests.cs`, `Recepcao/RetencaoNoBancoTests.cs`, `Telas/RetencaoTelaTests.cs` |

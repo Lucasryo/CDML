@@ -26,8 +26,20 @@ public static class PedidoDaCloudApi
     public static JsonObject Corpo(string nomeDoModelo, PedidoDeWhatsApp pedido)
     {
         ArgumentNullException.ThrowIfNull(pedido);
+        return Corpo(nomeDoModelo, pedido.Para, pedido.ChaveDeIdempotencia, ModelosDoWhatsApp.Valores(pedido.Horario));
+    }
+
+    /// <summary>O convite de retenção: o mesmo pedido, só com os parâmetros do convite (primeiro nome e clínica).</summary>
+    public static JsonObject Corpo(string nomeDoModelo, PedidoDeConviteDeWhatsApp pedido)
+    {
+        ArgumentNullException.ThrowIfNull(pedido);
+        return Corpo(nomeDoModelo, pedido.Para, pedido.ChaveDeIdempotencia, ModelosDoWhatsApp.Valores(pedido.Convite));
+    }
+
+    private static JsonObject Corpo(string nomeDoModelo, string para, string chave, IReadOnlyList<(string Nome, string Valor)> valores)
+    {
         var parametros = new JsonArray();
-        foreach (var (nome, valor) in ModelosDoWhatsApp.Valores(pedido.Horario))
+        foreach (var (nome, valor) in valores)
         {
             parametros.Add(new JsonObject { ["type"] = "text", ["parameter_name"] = nome, ["text"] = valor });
         }
@@ -36,9 +48,9 @@ public static class PedidoDaCloudApi
         {
             ["messaging_product"] = "whatsapp",
             ["recipient_type"] = "individual",
-            ["to"] = "+" + pedido.Para,
+            ["to"] = "+" + para,
             ["type"] = "template",
-            ["biz_opaque_callback_data"] = pedido.ChaveDeIdempotencia,
+            ["biz_opaque_callback_data"] = chave,
             ["template"] = new JsonObject
             {
                 ["name"] = nomeDoModelo,
@@ -65,6 +77,24 @@ public static class PedidoDaCloudApi
             ? "Falta a chave de idempotência da mensagem."
             : null;
     }
+
+    /// <summary>A mesma conferência para o convite de retenção.</summary>
+    internal static string? Problema(PedidoDeConviteDeWhatsApp p)
+    {
+        if (TelefoneCelular.Normalizar(p.Para) != p.Para)
+        {
+            return "O número não é um celular brasileiro válido (DDD e 9 dígitos).";
+        }
+
+        if (string.IsNullOrWhiteSpace(p.Convite.PrimeiroNome) || string.IsNullOrWhiteSpace(p.Convite.Clinica))
+        {
+            return "Falta o nome do paciente ou da clínica para preencher o modelo.";
+        }
+
+        return string.IsNullOrWhiteSpace(p.ChaveDeIdempotencia) || p.ChaveDeIdempotencia.Length > MensagemDeWhatsApp.ChaveMaxima
+            ? "Falta a chave de idempotência da mensagem."
+            : null;
+    }
 }
 
 /// <summary>Modo Desligado: não tenta nada. A tela diz que o WhatsApp não está ligado.</summary>
@@ -85,6 +115,10 @@ public sealed class WhatsAppDesligado(IOptions<OpcoesDoWhatsApp> opcoes) : IEnvi
     public Task<RespostaDoWhatsApp> EnviarConfirmacaoAsync(PedidoDeWhatsApp pedido, CancellationToken ct = default) => Nada();
 
     public Task<RespostaDoWhatsApp> EnviarOfertaDeVagaAsync(PedidoDeWhatsApp pedido, CancellationToken ct = default) => Nada();
+
+    public string NomeDoModeloDeRetencao(ModeloDaRetencao modelo) => _opcoes.NomeDoModeloDeRetencao(modelo);
+
+    public Task<RespostaDoWhatsApp> EnviarConviteDeRetencaoAsync(PedidoDeConviteDeWhatsApp pedido, CancellationToken ct = default) => Nada();
 
     private static Task<RespostaDoWhatsApp> Nada() =>
         Task.FromResult(new RespostaDoWhatsApp(DesfechoExterno.NaoConfigurado, null, "O WhatsApp não está ligado nesta instalação."));
@@ -115,21 +149,38 @@ public sealed class WhatsAppEmArquivo(IOptions<OpcoesDoWhatsApp> opcoes, IRelogi
     public Task<RespostaDoWhatsApp> EnviarOfertaDeVagaAsync(PedidoDeWhatsApp pedido, CancellationToken ct = default) =>
         GravarAsync(ModelosDoWhatsApp.OfertaDeVaga, pedido, ct);
 
-    private async Task<RespostaDoWhatsApp> GravarAsync(ModeloEsperado modelo, PedidoDeWhatsApp pedido, CancellationToken ct)
+    public string NomeDoModeloDeRetencao(ModeloDaRetencao modelo) => _opcoes.NomeDoModeloDeRetencao(modelo);
+
+    public Task<RespostaDoWhatsApp> EnviarConviteDeRetencaoAsync(PedidoDeConviteDeWhatsApp pedido, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(pedido);
+        var modelo = ModelosDoWhatsApp.De(pedido.Modelo);
+        return GravarAsync(pedido.ChaveDeIdempotencia, pedido.Para, PedidoDaCloudApi.Problema(pedido),
+            () => PedidoDaCloudApi.Corpo(NomeDoModeloDeRetencao(pedido.Modelo), pedido), ModelosDoWhatsApp.TextoPreenchido(modelo, pedido.Convite), modelo, ct);
+    }
+
+    private Task<RespostaDoWhatsApp> GravarAsync(ModeloEsperado modelo, PedidoDeWhatsApp pedido, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(pedido);
+        return GravarAsync(pedido.ChaveDeIdempotencia, pedido.Para, PedidoDaCloudApi.Problema(pedido), () => PedidoDaCloudApi.Corpo(NomeDoModelo(modelo.Finalidade), pedido),
+            ModelosDoWhatsApp.TextoPreenchido(modelo, pedido.Horario), modelo, ct);
+    }
+
+    private async Task<RespostaDoWhatsApp> GravarAsync(string chave, string para, string? problema, Func<JsonObject> montar, string textoLido, ModeloEsperado modelo,
+        CancellationToken ct)
+    {
         if (!Configurado)
         {
             return new RespostaDoWhatsApp(DesfechoExterno.NaoConfigurado, null, "O modo Arquivo do WhatsApp está sem pasta (WhatsApp__Arquivo__Pasta).");
         }
 
-        if (PedidoDaCloudApi.Problema(pedido) is { } problema)
+        if (problema is not null)
         {
             return new RespostaDoWhatsApp(DesfechoExterno.Recusado, null, problema);
         }
 
         var pasta = _opcoes.Arquivo.Pasta!.Trim();
-        var nome = NomeDoArquivo(pedido.ChaveDeIdempotencia);
+        var nome = NomeDoArquivo(chave);
         var caminho = Path.Combine(pasta, nome);
         var identificador = "arquivo:" + nome;
         try
@@ -140,13 +191,13 @@ public sealed class WhatsAppEmArquivo(IOptions<OpcoesDoWhatsApp> opcoes, IRelogi
                 return new RespostaDoWhatsApp(DesfechoExterno.Sucesso, identificador, "Já gravada antes com esta chave; não foi gravada de novo.", SoEmArquivo: true);
             }
 
-            var corpo = PedidoDaCloudApi.Corpo(NomeDoModelo(modelo.Finalidade), pedido);
-            corpo["to"] = TelefoneCelular.Mascarar(pedido.Para);
+            var corpo = montar();
+            corpo["to"] = TelefoneCelular.Mascarar(para);
             var registro = new JsonObject
             {
                 ["modo"] = "arquivo (homologação): NADA foi enviado ao paciente",
                 ["gravadaEm"] = relogio.Agora.ToString("O", CultureInfo.InvariantCulture),
-                ["textoComoOPacienteLeria"] = ModelosDoWhatsApp.TextoPreenchido(modelo, pedido.Horario),
+                ["textoComoOPacienteLeria"] = textoLido,
                 ["botoes"] = new JsonArray(modelo.Botoes.Select(b => (JsonNode)JsonValue.Create(b)!).ToArray()),
                 ["pedidoQueIriaAMeta"] = corpo,
             };
@@ -213,16 +264,29 @@ public sealed class WhatsAppPelaCloudApi(IHttpClientFactory fabrica, IOptions<Op
     public Task<RespostaDoWhatsApp> EnviarOfertaDeVagaAsync(PedidoDeWhatsApp pedido, CancellationToken ct = default) =>
         EnviarAsync(FinalidadeDaMensagem.OfertaDeVaga, pedido, ct);
 
-    private async Task<RespostaDoWhatsApp> EnviarAsync(FinalidadeDaMensagem finalidade, PedidoDeWhatsApp pedido, CancellationToken ct)
+    public string NomeDoModeloDeRetencao(ModeloDaRetencao modelo) => _opcoes.NomeDoModeloDeRetencao(modelo);
+
+    public Task<RespostaDoWhatsApp> EnviarConviteDeRetencaoAsync(PedidoDeConviteDeWhatsApp pedido, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(pedido);
+        return EnviarAsync(PedidoDaCloudApi.Problema(pedido), () => PedidoDaCloudApi.Corpo(NomeDoModeloDeRetencao(pedido.Modelo), pedido), ct);
+    }
+
+    private Task<RespostaDoWhatsApp> EnviarAsync(FinalidadeDaMensagem finalidade, PedidoDeWhatsApp pedido, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(pedido);
+        return EnviarAsync(PedidoDaCloudApi.Problema(pedido), () => PedidoDaCloudApi.Corpo(NomeDoModelo(finalidade), pedido), ct);
+    }
+
+    private async Task<RespostaDoWhatsApp> EnviarAsync(string? problema, Func<JsonObject> montar, CancellationToken ct)
+    {
         if (OpcoesDoWhatsApp.Limpo(_opcoes.Token) is null || OpcoesDoWhatsApp.Limpo(_opcoes.NumeroId) is null)
         {
             return new RespostaDoWhatsApp(DesfechoExterno.NaoConfigurado, null,
                 "A Cloud API está escolhida, mas falta o token (WhatsApp__Token) ou o id do número (WhatsApp__NumeroId).");
         }
 
-        if (PedidoDaCloudApi.Problema(pedido) is { } problema)
+        if (problema is not null)
         {
             return new RespostaDoWhatsApp(DesfechoExterno.Recusado, null, problema);
         }
@@ -233,7 +297,7 @@ public sealed class WhatsAppPelaCloudApi(IHttpClientFactory fabrica, IOptions<Op
         var caminho = $"{_opcoes.VersaoDaApi.Trim().Trim('/')}/{Uri.EscapeDataString(_opcoes.NumeroId!.Trim())}/messages";
         using var envio = new HttpRequestMessage(HttpMethod.Post, new Uri(caminho, UriKind.Relative))
         {
-            Content = JsonContent.Create(PedidoDaCloudApi.Corpo(NomeDoModelo(finalidade), pedido)),
+            Content = JsonContent.Create(montar()),
         };
         envio.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _opcoes.Token!.Trim());
 
