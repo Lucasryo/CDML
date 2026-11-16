@@ -32,7 +32,7 @@ existir, o robô do roteiro passa a andar sobre o motor do faturamento e do fina
 
 ## 3. O que cada robô faz
 
-**Robô do roteiro** (`CDML_ROBOS=roteiro`, a cada PR, em torno de 8 minutos; 26 passos):
+**Robô do roteiro** (`CDML_ROBOS=roteiro`, a cada PR, em torno de 9 minutos; 31 passos):
 
 - **Entrada:** faz o primeiro acesso inteiro de uma gestora fictícia (senha provisória, senha nova, aplicativo autenticador,
   códigos de recuperação). Se o código do aplicativo vencer na virada dos 30 s, espera o seguinte e tenta de novo (até 3
@@ -65,10 +65,18 @@ existir, o robô do roteiro passa a andar sobre o motor do faturamento e do fina
   anotado aparece uma vez e é resolvido (sem dizer "como ficou", a janela fica). O contato da retenção registrado tira o
   paciente de "Para convidar". O pedido de cancelamento que o paciente mandou pelo WhatsApp é resolvido pela recepção
   (cancelar o horário; o pedido sai de "Esperam a recepção", uma vez).
+- **Cadastros:** o convênio configurado (ANS com 3 números é recusado junto do campo) aparece uma vez, com o ANS e o prazo de
+  envio; o profissional (CBO com 2 números é recusado) é cadastrado uma vez e desativado, some da lista e aparece com
+  "Mostrar desativados"; a especialidade nova entra uma vez (no fim da lista); o preço novo do particular vem com o dia de
+  hoje preenchido e vale hoje, uma vez.
+- **Acessos (no banco de verdade, não na prévia):** a gestora convida uma recepcionista (um acesso só, a senha provisória
+  aparece uma vez); noutro navegador, ela faz o primeiro acesso inteiro, abre a Recepção do dia e a barreira, que lê o perfil
+  REAL dela, a manda para "acesso negado" em Contas a pagar, Contas a receber, Caixa do dia, Guias e Usuários e acessos.
 - **Todas as telas:** abre cada tela em 1366, em 1024 e em 1024 com o menu aberto, e abre cada menu do título em 1024.
 
-**Ainda sem roteiro** (próxima leva): os cadastros (convênios e preços, profissionais, especialidades, tabela do
-particular) e os acessos e perfis. Até lá, essas telas contam com o "todas as telas" e com o explorador.
+**Cobertura:** todo fluxo da etapa 1 tem um passo no roteiro. O que fica de fora de propósito: o envio de verdade para fora
+(WhatsApp, e-mail, portal do convênio), que a prévia não liga, e o "ver como" dos botões dentro das telas (a prévia os decide
+pelo perfil escolhido; a barreira de entrada de cada tela usa o perfil real, e é ela que o roteiro dos acessos prova).
 
 **Robô explorador** (`CDML_ROBOS=explorador`, toda madrugada às 03:17, e quando alguém pedir pelo GitHub): por um tempo
 combinado (20 min na madrugada), faz "viagens" de até 15 ações. Cada viagem sorteia um perfil (gestor, gerente, financeiro,

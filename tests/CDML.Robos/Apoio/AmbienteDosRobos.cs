@@ -83,16 +83,24 @@ public sealed class AmbienteDosRobos : IAsyncLifetime
     private async Task EntrarPelaPrimeiraVezAsync(string senhaProvisoria)
     {
         await using var contexto = await Navegador.NewContextAsync(new() { BaseURL = Servidor.Endereco, Locale = "pt-BR" });
-        var pagina = await contexto.NewPageAsync();
+        await PrimeiroAcessoAsync(await contexto.NewPageAsync(), Email, senhaProvisoria, SenhaNova);
+        await contexto.StorageStateAsync(new() { Path = ArquivoDaSessao });
+    }
 
+    /// <summary>
+    /// O primeiro acesso de qualquer pessoa, como ela faz: senha provisória, senha nova, aplicativo autenticador e códigos de
+    /// recuperação. Termina no Início. Serve à gestora dos robôs e a quem um roteiro convida (Usuários e acessos).
+    /// </summary>
+    public static async Task PrimeiroAcessoAsync(IPage pagina, string email, string senhaProvisoria, string senhaNova)
+    {
         await pagina.GotoAsync("/entrar");
-        await pagina.GetByLabel("E-mail").FillAsync(Email);
+        await pagina.GetByLabel("E-mail").FillAsync(email);
         await pagina.GetByLabel("Senha", new() { Exact = true }).FillAsync(senhaProvisoria);
         await pagina.GetByRole(AriaRole.Button, new() { Name = "Continuar" }).ClickAsync();
 
         await pagina.WaitForURLAsync("**/entrar/nova-senha");
-        await pagina.GetByLabel("Senha nova", new() { Exact = true }).FillAsync(SenhaNova);
-        await pagina.GetByLabel("Repita a senha nova", new() { Exact = true }).FillAsync(SenhaNova);
+        await pagina.GetByLabel("Senha nova", new() { Exact = true }).FillAsync(senhaNova);
+        await pagina.GetByLabel("Repita a senha nova", new() { Exact = true }).FillAsync(senhaNova);
         await pagina.GetByRole(AriaRole.Button, new() { Name = "Salvar e continuar" }).ClickAsync();
 
         await pagina.WaitForURLAsync("**/entrar/aplicativo");
@@ -120,7 +128,6 @@ public sealed class AmbienteDosRobos : IAsyncLifetime
         // Os códigos de recuperação aparecem uma vez; o robô "guarda" e segue.
         await guardei.ClickAsync();
         await pagina.WaitForURLAsync(u => new Uri(u).AbsolutePath == "/");
-        await contexto.StorageStateAsync(new() { Path = ArquivoDaSessao });
     }
 }
 
