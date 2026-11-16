@@ -36,9 +36,10 @@ public class PreAtendimentoTelaTests : ContextoDasTelas
         t.FindAll(".segmentado--abas [role=tab]").Select(Rotulo).Should().Equal("Confirmações", "Pedidos dos pacientes", "Autorizações", "Ligações");
         t.Find("[data-dia-confirmacao]").GetAttribute("data-dia-confirmacao").Should().Be("2026-11-13", "o próximo dia útil");
         t.FindAll("[data-progresso]").Should().ContainSingle();
-        var estados = t.FindAll("[data-estado-da-confirmacao]").Select(e => e.GetAttribute("data-estado-da-confirmacao")).ToList();
+        var estados = DeTodasAsPaginas(t, x => x.FindAll("[data-estado-da-confirmacao]").Select(e => e.GetAttribute("data-estado-da-confirmacao"))).ToList();
         estados.Should().Contain(["PediuCancelar", "PediuRemarcar", "SemResposta", "NaoEnviada", "NaoSei", "SemConsentimento", "SemCelular", "Confirmado"]);
         estados.IndexOf("PediuCancelar").Should().BeLessThan(estados.IndexOf("SemResposta"), "o que pede a secretária vem primeiro");
+        IrParaAPagina(t, 1);
         t.FindAll("[data-envio-desligado]").Should().BeEmpty("a prévia simula o envio ligado");
         t.Markup.Should().NotContain("R$", "a recepção não vê dinheiro");
         t.Markup.Should().NotContainAny("Não atendeu", "Deixei recado", "Número errado", "Ligar de novo", "roteiro");
@@ -94,8 +95,9 @@ public class PreAtendimentoTelaTests : ContextoDasTelas
         var t = Abrir();
         t.Find("[data-envio-desligado]").TextContent.Should().Contain("está desligado");
         t.Find("[data-numero=nao-receberam]").TextContent.Should().Contain("desligado");
-        t.FindAll("[data-estado-da-confirmacao=VaiSair]").Should().BeEmpty("desligado, nada vai sair");
-        t.FindAll("[data-estado-da-confirmacao=EnvioDesligado]").Should().NotBeEmpty();
+        var estados = DeTodasAsPaginas(t, x => x.FindAll("[data-estado-da-confirmacao]").Select(e => e.GetAttribute("data-estado-da-confirmacao")));
+        estados.Should().NotContain("VaiSair", "desligado, nada vai sair");
+        estados.Should().Contain("EnvioDesligado");
     }
 
     [Fact]

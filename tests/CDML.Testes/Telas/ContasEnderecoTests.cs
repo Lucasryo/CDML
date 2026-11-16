@@ -94,7 +94,8 @@ public class ContasAReceberEnderecoTests : ContextoDasTelas
     }
 
     private static void Pronta(IRenderedFragment t) => Esperar(t, () => t.FindAll("[data-estado=carregando]").Count == 0 && (t.FindAll("tr[data-linha]").Count > 0 || t.FindAll(".vazio").Count > 0));
-    private static int Linhas(IRenderedFragment t) => t.FindAll("tr[data-linha]").Count;
+    /// <summary>As linhas da lista do filtro (todas as páginas: o "de N" do pé).</summary>
+    private static int Linhas(IRenderedFragment t) => TotalDaLista(t);
     private static string? ChipAtivo(IRenderedFragment t) => t.FindAll("[data-chip][aria-pressed=true]").Select(c => c.GetAttribute("data-chip")).SingleOrDefault();
 
     [Theory]
@@ -297,7 +298,8 @@ public class ContasAPagarEnderecoTests : ContextoDasTelas
         return t;
     }
 
-    private static int Linhas(IRenderedFragment t) => t.FindAll("tr[data-linha]").Count;
+    /// <summary>As linhas da lista do filtro (todas as páginas: o "de N" do pé).</summary>
+    private static int Linhas(IRenderedFragment t) => TotalDaLista(t);
     private static string? ChipAtivo(IRenderedFragment t) => t.FindAll("[data-chip][aria-pressed=true]").Select(c => c.GetAttribute("data-chip")).SingleOrDefault();
 
     [Theory]

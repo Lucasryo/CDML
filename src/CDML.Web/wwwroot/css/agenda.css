@@ -150,3 +150,13 @@ button.livre:hover, .livre:focus-visible, .livre[aria-expanded="true"] { border-
 
 /* Formulário longo (agendar com tipo, preparo e série): a lista de achados do paciente não encolhe dentro do painel. */
 .flutua__corpo .achados, .flutua__corpo .sessoes, .flutua__corpo .opcoes-de-horario, .flutua__corpo .quem-combina { flex-shrink: 0; }
+
+/* ---------- Layout fixo (docs/design-system/listas.md; decisão do dono, 15/11/2026) ---------- */
+/* A grade é a exceção à lista paginada: é uma grade de horários. A tela ocupa a altura da janela e a grade fica com o
+   resto; os horários rolam DENTRO dela, com o cabeçalho dos profissionais (ou dos dias) preso no alto e o eixo das horas
+   preso à esquerda. A janela não rola por causa do dia. Com muitos cancelados embaixo, a grade encolhe até 320 px e, só
+   então, a página rola (nada some). */
+.pagina:has(.grade-agenda) { height: var(--alt-tela); overflow-y: auto; }
+.pagina:has(.grade-agenda) :has(.grade-agenda) { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+.pagina .grade-agenda { flex: 1 1 auto; min-height: var(--alt-320); overflow: auto; margin-bottom: 0; }
+.grade-agenda__canto, .grade-agenda__cab { position: sticky; top: 0; }

@@ -67,7 +67,7 @@ public class GuiasEnderecoTests : ContextoDasTelas
         t.Find("[data-filtro=prazo]").TextContent.Should().Contain("Prazo de envio vencido");
 
         t.Find("[data-filtro=prazo]").Click();
-        Esperar(t, () => t.FindAll("li[data-guia]").Count == 25);   // a primeira página (25) das 26: 18 do ciclo, 7 glosadas (5 em recurso, 1 paga pelo recurso e 1 perda) e a criada acima
+        Esperar(t, () => t.FindAll("li[data-guia]").Count == 10 && t.Find("[data-pagina-contagem]").TextContent == "1–10 de 26");   // a primeira página (10) das 26: 18 do ciclo, 7 glosadas (5 em recurso, 1 paga pelo recurso e 1 perda) e a criada acima
         Nav.Uri.Should().NotContain("prazo=");
     }
 
@@ -114,7 +114,7 @@ public class GuiasEnderecoTests : ContextoDasTelas
     public void Filtro_trocado_na_tela_volta_ao_endereco_com_replace()
     {
         var t = Abrir("");
-        Esperar(t, () => t.FindAll("li[data-guia]").Count == 25);   // 18 do ciclo e 7 glosadas (5 em recurso, 1 paga pelo recurso e 1 perda)
+        Esperar(t, () => t.FindAll("li[data-guia]").Count == 10 && t.Find("[data-pagina-contagem]").TextContent == "1–10 de 25");   // 18 do ciclo e 7 glosadas (5 em recurso, 1 paga pelo recurso e 1 perda)
         t.Find("#aba-pronta").Click();
         Esperar(t, () => Nav.Uri.Contains("situacao=pronta", StringComparison.Ordinal));
         t.Find("#g-tipo").Change(nameof(TipoDeGuia.SpSadt));

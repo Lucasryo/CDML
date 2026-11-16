@@ -1,0 +1,108 @@
+@* O pé da lista (docs/design-system/listas.md): "1–10 de 33" à esquerda e a paginação numerada à direita (‹ 1 2 3 … 9 ›).
+   Fica SEMPRE no pé da lista, no mesmo lugar em toda página: com uma página só, mostra a contagem e nenhum número.
+   Teclado: Tab chega à página atual; setas, Home e End e PageUp/PageDown trocam de página sem tirar o foco daqui. Com o
+   clique, quem desenha a lista (TabelaExtrato) leva o foco para a lista: a pessoa olha para as linhas novas, não para o
+   botão. A conta das páginas e das reticências mora em PaginasVisiveis (testada); a tela só entrega total, página e tamanho. *@
+<div class="tabela-rodape" data-paginacao>
+    <span class="num" data-pagina-contagem>@Contagem</span>
+    @if (Paginas > 1)
+    {
+        <nav class="paginacao" aria-label="@Rotulo" @onkeydown="TeclaAsync">
+            <button type="button" class="paginacao__pag" aria-label="Página anterior" disabled="@(Pagina <= 1)" @onclick="() => CliqueAsync(Pagina - 1)" data-pagina-anterior><Icone Nome="esquerda" /></button>
+            @foreach (var n in PaginasVisiveis(Pagina, Paginas))
+            {
+                if (n == 0)
+                {
+                    <span class="paginacao__reticencias" aria-hidden="true">…</span>
+                }
+                else
+                {
+                    var numero = n;
+                    <button type="button" class="paginacao__pag" aria-label="@($"Página {numero}")" aria-current="@(numero == Pagina ? "page" : null)"
+                            tabindex="@(numero == Pagina ? null : "-1")" @onclick="() => CliqueAsync(numero)" data-pagina="@numero"
+                            @ref="_botoes[numero]">@numero</button>
+                }
+            }
+            <button type="button" class="paginacao__pag" aria-label="Próxima página" disabled="@(Pagina >= Paginas)" @onclick="() => CliqueAsync(Pagina + 1)" data-pagina-proxima><Icone Nome="direita" /></button>
+        </nav>
+    }
+</div>
+
+@code {
+    /// <summary>A página mostrada, a partir de 1.</summary>
+    [Parameter, EditorRequired] public int Pagina { get; set; } = 1;
+    /// <summary>Quantos itens a lista tem ao todo (no filtro, não só nesta página).</summary>
+    [Parameter, EditorRequired] public int Total { get; set; }
+    [Parameter, EditorRequired] public int TamanhoDaPagina { get; set; } = TamanhoPadrao;
+    [Parameter] public EventCallback<int> PaginaChanged { get; set; }
+    /// <summary>Depois de um clique (não do teclado): quem desenha a lista leva o foco para ela.</summary>
+    [Parameter] public EventCallback AoEscolherComClique { get; set; }
+    [Parameter] public string Rotulo { get; set; } = "Páginas da lista";
+
+    /// <summary>O tamanho de página do sistema (docs/decisoes/listas-e-paginacao.md): 10 linhas.</summary>
+    public const int TamanhoPadrao = 10;
+
+    private readonly Dictionary<int, ElementReference> _botoes = [];
+    private int? _focarDepois;
+
+    private int Paginas => Contar(Total, TamanhoDaPagina);
+
+    private string Contagem => Total == 0 ? "Nenhum item" : $"{Inicio(Pagina, TamanhoDaPagina)}–{Math.Min(Pagina * TamanhoDaPagina, Total)} de {Total}";
+
+    /// <summary>Quantas páginas cabem num total (no mínimo uma).</summary>
+    public static int Contar(int total, int tamanho) => Math.Max(1, (Math.Max(0, total) + Math.Max(1, tamanho) - 1) / Math.Max(1, tamanho));
+
+    private static int Inicio(int pagina, int tamanho) => ((pagina - 1) * tamanho) + 1;
+
+    /// <summary>
+    /// Os números à vista: até 7 páginas, todas; acima, a primeira, a última, a atual e uma de cada lado, com 0 no lugar das
+    /// reticências. O número de botões é sempre o mesmo (7), para a barra não mudar de largura ao trocar de página.
+    /// </summary>
+    public static IReadOnlyList<int> PaginasVisiveis(int atual, int paginas)
+    {
+        if (paginas <= 7) return Enumerable.Range(1, Math.Max(1, paginas)).ToList();
+        atual = Math.Clamp(atual, 1, paginas);
+        if (atual <= 4) return [1, 2, 3, 4, 5, 0, paginas];
+        if (atual >= paginas - 3) return [1, 0, paginas - 4, paginas - 3, paginas - 2, paginas - 1, paginas];
+        return [1, 0, atual - 1, atual, atual + 1, 0, paginas];
+    }
+
+    private async Task CliqueAsync(int pagina)
+    {
+        if (!await IrParaAsync(pagina)) return;
+        await AoEscolherComClique.InvokeAsync();
+    }
+
+    private async Task<bool> IrParaAsync(int pagina)
+    {
+        var nova = Math.Clamp(pagina, 1, Paginas);
+        if (nova == Pagina) return false;
+        Pagina = nova;
+        await PaginaChanged.InvokeAsync(nova);
+        return true;
+    }
+
+    private async Task TeclaAsync(KeyboardEventArgs e)
+    {
+        int? destino = e.Key switch
+        {
+            "ArrowLeft" or "PageUp" => Pagina - 1,
+            "ArrowRight" or "PageDown" => Pagina + 1,
+            "Home" => 1,
+            "End" => Paginas,
+            _ => null,
+        };
+        if (destino is not { } d || !await IrParaAsync(d)) return;
+        _focarDepois = Pagina;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focarDepois is not { } n || !_botoes.TryGetValue(n, out var botao)) return;
+        _focarDepois = null;
+        try { await botao.FocusAsync(); }
+        catch (JSException) { }
+        catch (JSDisconnectedException) { }
+        catch (InvalidOperationException) { }
+    }
+}

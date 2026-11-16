@@ -1124,3 +1124,39 @@ body:has(.sobreposto:not([data-fantasma])) .pilha-de-avisos { z-index: var(--z-v
 .contagem[data-contagem] { display: inline-block; }
 /* D4 no cartão "Receita sobre a meta": a barra entre o número e a linha de apoio, com respiro para o traço de hoje. */
 .indicador__barra { display: block; padding: var(--esp-4) 0 var(--esp-8); }
+
+/* ================= Lista: layout fixo e paginação (docs/design-system/listas.md; decisão do dono, 15/11/2026) ================= */
+/* A tela que tem uma lista paginada ocupa a altura da janela: título, números, abas e a linha de filtros em cima, a lista
+   com o resto. A JANELA não rola por causa da lista: as linhas rolam dentro da caixa (cabeçalho preso) e o pé com
+   "1–10 de 33" e a paginação fica sempre à vista. Se a janela for baixa demais até para a altura mínima da lista, a
+   própria página rola (nada some). Quem fica entre a página e a lista (um embrulho da tela) estica junto. */
+.pagina:has(.lista--fixa) { height: var(--alt-tela); overflow-y: auto; }
+.pagina:has(.lista--fixa) :has(.lista--fixa) { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+.lista { display: flex; flex-direction: column; gap: var(--esp-16); min-width: 0; }
+.lista__corpo { min-width: 0; }
+.lista--fixa { flex: 1 1 auto; min-height: var(--alt-240); }
+.lista--fixa > .lista__corpo { flex: 1 1 auto; min-height: 0; }
+.lista--fixa > .lista__corpo:not(.grade--lado) { display: flex; flex-direction: column; }
+.lista--fixa > .lista__corpo.grade--lado { grid-template-rows: minmax(0, 1fr); align-items: stretch; }
+.lista--fixa .tabela-caixa { display: flex; flex-direction: column; min-height: 0; max-height: 100%; }
+/* Uma página só: a caixa tem a altura das linhas. Mais de uma: a altura toda, e o pé não sobe e desce entre as páginas. */
+.lista--fixa > .lista__corpo > .tabela-caixa:not(.tabela-caixa--paginas) { align-self: start; flex: 0 1 auto; }
+.lista--fixa > .lista__corpo:not(.grade--lado) > .tabela-caixa:not(.tabela-caixa--paginas) { align-self: stretch; }
+.lista--fixa > .lista__corpo > .tabela-caixa--paginas { flex: 1 1 auto; }
+.lista--fixa .tabela-rolagem { flex: 1 1 auto; min-height: 0; overflow: auto; }
+.lista--fixa .tabela thead th { position: sticky; top: 0; z-index: var(--z-topo); }
+.lista--fixa .tabela tfoot td { position: sticky; bottom: 0; }
+.lista--fixa .tabela-rodape { flex: none; }
+.tabela-rolagem:focus { outline: none; }
+.tabela-rolagem:focus-visible { outline: var(--traco-2) solid var(--cor-foco); outline-offset: calc(var(--traco-2) * -1); }
+/* O painel de detalhe ao lado tem a altura da lista; o que não couber rola por dentro. Abaixo de 1280 ele flutua (como antes). */
+.lista--fixa > .grade--lado > .detalhe { position: static; align-self: stretch; min-height: 0; max-height: 100%; overflow-y: auto; }
+/* A ação principal do painel fica presa no pé enquanto o miolo rola (o pé cobre o respiro de baixo do painel). */
+.lista--fixa > .grade--lado > .detalhe .detalhe__pe { position: sticky; bottom: calc(-1 * var(--esp-16)); margin-bottom: calc(-1 * var(--esp-16)); padding-bottom: var(--esp-16); background: var(--cor-superficie); z-index: var(--z-topo); }
+@media (max-width: 1279px) {
+  .lista--fixa > .grade--lado > .detalhe { position: fixed; align-self: start; max-height: calc(var(--alt-tela) - var(--topo-flutuante) - var(--esp-16)); }
+}
+/* A paginação numerada: ‹ 1 2 3 … 9 ›, a página atual em lagoa clara, o mesmo número de botões em toda página. */
+.paginacao__pag { border: 0; background: none; cursor: pointer; }
+.paginacao__pag:disabled { color: var(--cor-texto-suave); cursor: default; background: none; }
+.paginacao__reticencias { min-width: var(--controle-32); text-align: center; color: var(--cor-texto-suave); }

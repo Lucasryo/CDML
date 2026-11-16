@@ -20,6 +20,8 @@ public sealed class PacientesSobreOMotor(IServicoDePacientes servico, IServicoDe
 
     public Task<IReadOnlyList<PacienteNaLista>> BuscarAsync(string? texto, CancellationToken ct = default) => servico.BuscarAsync(texto, 50, ct);
 
+    public Task<ListaDePacientes> ListarAsync(FiltroDePacientes filtro, CancellationToken ct = default) => servico.ListarAsync(filtro, ct);
+
     public Task<FichaDoPaciente?> ObterAsync(Guid pacienteId, CancellationToken ct = default) => servico.ObterAsync(pacienteId, ct);
 
     public Task<IReadOnlyList<ConvenioDaRecepcao>> ConveniosAsync(CancellationToken ct = default) => servico.ConveniosAsync(ct);

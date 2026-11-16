@@ -3,12 +3,13 @@
    Movimento (P3, cdml-anima-popouts.js pelo data-abas): um traço só (abas) ou uma pílula só (seletor) desliza até a
    escolhida em 200 ms e acompanha a largura dela; a contagem que muda troca subindo. Sem JS, cada aba desenha a própria
    marca (o CSS de antes). *@
+@inject IServiceProvider Servicos
 @if (Itens.Any(i => i.Href is not null))
 {
     <nav class="@Classe" aria-label="@Rotulo" data-abas>
         @foreach (var i in Itens)
         {
-            <a class="segmento" href="@i.Href" aria-current="@(i.Id == Ativa ? "page" : null)">@i.Rotulo@if (i.Contagem is { } c) {<span class="num suave">&nbsp;@c</span>}</a>
+            <a class="segmento" href="@i.Href" aria-current="@(i.Id == Ativa ? "page" : null)" @onclick="() => AvisarSeOutra(i.Id)">@i.Rotulo@if (i.Contagem is { } c) {<span class="num suave">&nbsp;@c</span>}</a>
         }
         <span class="@Marca" aria-hidden="true" hidden data-abas-marca></span>
     </nav>
@@ -19,7 +20,7 @@ else
         @foreach (var i in Itens)
         {
             <button type="button" class="segmento" role="tab" id="aba-@i.Id" aria-selected="@(i.Id == Ativa ? "true" : "false")" tabindex="@(i.Id == Ativa ? 0 : -1)"
-                    @onclick="() => AtivaChanged.InvokeAsync(i.Id)">@i.Rotulo@if (i.Contagem is { } c) {<span class="num suave">&nbsp;@c</span>}</button>
+                    @onclick="() => TrocarAsync(i.Id)">@i.Rotulo@if (i.Contagem is { } c) {<span class="num suave">&nbsp;@c</span>}</button>
         }
         <span class="@Marca" aria-hidden="true" hidden data-abas-marca></span>
     </div>
@@ -40,8 +41,20 @@ else
     private Task TeclaAsync(KeyboardEventArgs e)
     {
         var i = Itens.ToList().FindIndex(x => x.Id == Ativa);
-        if (e.Key == "ArrowRight" && i < Itens.Count - 1) return AtivaChanged.InvokeAsync(Itens[i + 1].Id);
-        if (e.Key == "ArrowLeft" && i > 0) return AtivaChanged.InvokeAsync(Itens[i - 1].Id);
+        if (e.Key == "ArrowRight" && i < Itens.Count - 1) return TrocarAsync(Itens[i + 1].Id);
+        if (e.Key == "ArrowLeft" && i > 0) return TrocarAsync(Itens[i - 1].Id);
         return Task.CompletedTask;
+    }
+
+    private void AvisarSeOutra(string id)
+    {
+        if (id != Ativa) TrocaDeVisao.Avisar(Servicos);
+    }
+
+    /// <summary>Outra aba é outra visão: a lista volta à página 1 (TrocaDeVisao) antes de a tela trocar o que mostra.</summary>
+    private Task TrocarAsync(string id)
+    {
+        if (id != Ativa) TrocaDeVisao.Avisar(Servicos);
+        return AtivaChanged.InvokeAsync(id);
     }
 }

@@ -40,86 +40,63 @@ else if (_usuarios is null)
 }
 else
 {
-    <div class="segmentado segmentado--abas" role="tablist" aria-label="Visões">
-        <button type="button" class="segmento" role="tab" aria-selected="@(_aba == Aba.Pessoas ? "true" : "false")" @onclick="() => _aba = Aba.Pessoas">
-            Pessoas <span class="num suave">@_usuarios.Count</span>
-        </button>
-        <button type="button" class="segmento" role="tab" aria-selected="@(_aba == Aba.Perfis ? "true" : "false")" @onclick="AbrirPerfis">
-            Perfis <span class="num suave">@(_perfis?.Count ?? 0)</span>
-        </button>
-        @if (_podeVerHistorico)
-        {
-            <button type="button" class="segmento" role="tab" aria-selected="@(_aba == Aba.Historico ? "true" : "false")" @onclick="AbrirHistoricoAsync">Histórico</button>
-        }
-    </div>
+    <Abas Itens="AbasDaTela()" Ativa="@_aba.ToString()" AtivaChanged="TrocarAbaAsync" Rotulo="Visões" />
 
     @if (_aba == Aba.Pessoas)
     {
-        <div class="tabela-caixa" role="tabpanel">
-            <div class="tabela-rolagem">
-                <table class="tabela">
-                    <caption class="so-leitor">Usuários</caption>
-                    <thead>
-                        <tr>
-                            <th scope="col">Pessoa</th>
-                            <th scope="col">Perfil</th>
-                            <th scope="col">Segundo fator</th>
-                            <th scope="col">Última entrada</th>
-                            <th scope="col">Situação</th>
-                            <th scope="col"><span class="so-leitor">Ações</span></th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach (var u in _usuarios)
-                        {
-                            <tr>
-                                <td>
-                                    <span class="quem">
-                                        <span class="iniciais" aria-hidden="true">@Iniciais(u.Nome)</span>
-                                        <span class="celula"><span>@u.Nome</span><span class="celula__sub">@u.Email</span></span>
-                                    </span>
-                                </td>
-                                <td>@u.Perfil</td>
-                                <td>
-                                    @if (u.SegundoFatorCadastrado)
-                                    {
-                                        <span class="selo selo--sucesso selo--sem-ponto">Cadastrado</span>
-                                    }
-                                    else
-                                    {
-                                        <span class="selo selo--atencao selo--sem-ponto">Falta cadastrar</span>
-                                    }
-                                </td>
-                                <td>@Quando(u.UltimaEntradaEm, "nunca entrou")</td>
-                                <td>
-                                    @if (!u.Ativo)
-                                    {
-                                        <span class="selo selo--contorno selo--sem-ponto">Desativado</span>
-                                    }
-                                    else if (u.BloqueadoAte is { } ate)
-                                    {
-                                        <span class="selo selo--erro selo--sem-ponto">Bloqueado até @Hora(ate)</span>
-                                    }
-                                    else if (u.SenhaProvisoria)
-                                    {
-                                        <span class="selo selo--info selo--sem-ponto">Senha provisória</span>
-                                    }
-                                    else
-                                    {
-                                        <span class="selo selo--sucesso selo--sem-ponto">Ativo</span>
-                                    }
-                                </td>
-                                <td class="col-acao">
-                                    <button type="button" class="botao botao--texto botao--compacto" @onclick="() => AbrirPessoaAsync(u)">
-                                        Acessos<span class="so-leitor"> de @u.Nome</span>
-                                    </button>
-                                </td>
-                            </tr>
-                        }
-                    </tbody>
-                </table>
-            </div>
-        </div>
+        <TabelaExtrato TItem="LinhaDeUsuario" Itens="_usuarios" Chave="u => u.Email" Legenda="Usuários">
+            <Cabecalho>
+                <th scope="col" class="col-folga">Pessoa</th>
+                <th scope="col">Perfil</th>
+                <th scope="col">Segundo fator</th>
+                <th scope="col">Última entrada</th>
+                <th scope="col">Situação</th>
+                <th scope="col" class="col-acao"><span class="so-leitor">Ações</span></th>
+            </Cabecalho>
+            <Linha Context="u">
+                <td class="col-folga">
+                    <span class="quem">
+                        <span class="iniciais" aria-hidden="true">@Iniciais(u.Nome)</span>
+                        <span class="celula"><span>@u.Nome</span><span class="celula__sub">@u.Email</span></span>
+                    </span>
+                </td>
+                <td>@u.Perfil</td>
+                <td>
+                    @if (u.SegundoFatorCadastrado)
+                    {
+                        <span class="selo selo--sucesso selo--sem-ponto">Cadastrado</span>
+                    }
+                    else
+                    {
+                        <span class="selo selo--atencao selo--sem-ponto">Falta cadastrar</span>
+                    }
+                </td>
+                <td>@Quando(u.UltimaEntradaEm, "nunca entrou")</td>
+                <td>
+                    @if (!u.Ativo)
+                    {
+                        <span class="selo selo--contorno selo--sem-ponto">Desativado</span>
+                    }
+                    else if (u.BloqueadoAte is { } ate)
+                    {
+                        <span class="selo selo--erro selo--sem-ponto">Bloqueado até @Hora(ate)</span>
+                    }
+                    else if (u.SenhaProvisoria)
+                    {
+                        <span class="selo selo--info selo--sem-ponto">Senha provisória</span>
+                    }
+                    else
+                    {
+                        <span class="selo selo--sucesso selo--sem-ponto">Ativo</span>
+                    }
+                </td>
+                <td class="col-acao">
+                    <button type="button" class="botao botao--texto botao--compacto" @onclick="() => AbrirPessoaAsync(u)">
+                        Acessos<span class="so-leitor"> de @u.Nome</span>
+                    </button>
+                </td>
+            </Linha>
+        </TabelaExtrato>
     }
     else if (_aba == Aba.Perfis && _perfis is not null)
     {
@@ -181,26 +158,16 @@ else
         }
         else
         {
-            <div class="tabela-caixa" role="tabpanel">
-                <div class="tabela-rolagem">
-                    <table class="tabela">
-                        <caption class="so-leitor">Histórico de acesso, do mais recente</caption>
-                        <thead><tr><th scope="col">Quando</th><th scope="col">O que</th><th scope="col">Conta</th><th scope="col">Quem fez</th><th scope="col">Detalhe</th></tr></thead>
-                        <tbody>
-                            @foreach (var h in _historico)
-                            {
-                                <tr>
-                                    <td class="sem-quebra">@Quando(h.Quando, "")</td>
-                                    <td class="quebra">@TextoDoEvento(h.Tipo)</td>
-                                    <td>@h.Email</td>
-                                    <td>@(h.Autor ?? "—")</td>
-                                    <td class="quebra quebra--livre">@h.Detalhe</td>
-                                </tr>
-                            }
-                        </tbody>
-                    </table>
-                </div>
-            </div>
+            <TabelaExtrato TItem="LinhaDoHistorico" Itens="_historico" Chave="h => h.Quando.UtcTicks.ToString(System.Globalization.CultureInfo.InvariantCulture) + h.Email + h.Tipo" Legenda="Histórico de acesso, do mais recente">
+                <Cabecalho><th scope="col">Quando</th><th scope="col">O que</th><th scope="col">Conta</th><th scope="col">Quem fez</th><th scope="col">Detalhe</th></Cabecalho>
+                <Linha Context="h">
+                    <td class="sem-quebra">@Quando(h.Quando, "")</td>
+                    <td class="quebra">@TextoDoEvento(h.Tipo)</td>
+                    <td>@h.Email</td>
+                    <td>@(h.Autor ?? "—")</td>
+                    <td class="quebra quebra--livre">@h.Detalhe</td>
+                </Linha>
+            </TabelaExtrato>
         }
     }
 }
@@ -507,6 +474,24 @@ else
         else
         {
             (_aviso, _tom, _segredo) = (_erroDoPainel, "erro", null);
+        }
+    }
+
+    /// <summary>As visões da tela, no componente de abas do sistema (a lista volta à página 1 ao trocar).</summary>
+    private IReadOnlyList<CDML.Web.Design.Aba> AbasDaTela() =>
+    [
+        new(nameof(Aba.Pessoas), "Pessoas", _usuarios?.Count),
+        new(nameof(Aba.Perfis), "Perfis", _perfis?.Count ?? 0),
+        .. _podeVerHistorico ? [new CDML.Web.Design.Aba(nameof(Aba.Historico), "Histórico")] : Array.Empty<CDML.Web.Design.Aba>(),
+    ];
+
+    private async Task TrocarAbaAsync(string aba)
+    {
+        switch (aba)
+        {
+            case nameof(Aba.Perfis): AbrirPerfis(); break;
+            case nameof(Aba.Historico): await AbrirHistoricoAsync(); break;
+            default: _aba = Aba.Pessoas; break;
         }
     }
 
