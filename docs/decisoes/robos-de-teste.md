@@ -32,18 +32,33 @@ existir, o robô do roteiro passa a andar sobre o motor do faturamento e do fina
 
 ## 3. O que cada robô faz
 
-**Robô do roteiro** (`CDML_ROBOS=roteiro`, a cada PR, em torno de 4 minutos):
+**Robô do roteiro** (`CDML_ROBOS=roteiro`, a cada PR, em torno de 5 minutos; 16 passos):
 
 - **Entrada:** faz o primeiro acesso inteiro de uma gestora fictícia (senha provisória, senha nova, aplicativo autenticador,
-  códigos de recuperação). Se a entrada quebrar, nenhum robô entra, e o relatório diz em que passo.
+  códigos de recuperação). Se o código do aplicativo vencer na virada dos 30 s, espera o seguinte e tenta de novo (até 3
+  vezes). Se a entrada (ou a subida do banco ou do servidor) quebrar, nenhum robô entra, e o relatório diz em que passo; a
+  falha vira issue com o rótulo `ambiente`.
 - **Recepção:** cadastra um paciente novo, agenda no primeiro horário livre e o acha na busca. Recebe a chegada de um
   particular, cobra no balcão com **clique duplo** (o Caixa do balcão precisa mostrar um recebimento só) e leva o paciente até
   o atendido. Vendo como Recepção, nenhuma tela dela mostra "R$", com a exceção do Caixa do balcão, e as telas do dinheiro não
-  abrem.
+  abrem. Uma busca de 300 letras não empurra nenhuma tela com barra de filtros para o lado.
 - **Faturamento:** tenta baixar a guia sem o número do portal (a frase de erro tem de aparecer junto do campo), depois baixa
-  com o número, confere as contagens das abas e acha a guia pela busca do número.
-- **Financeiro:** lança uma conta a pagar e a paga, as duas coisas com **clique duplo**. A conta aparece uma vez em Pagas.
-- **Todas as telas:** abre cada tela em 1366, em 1024 e em 1024 com o menu aberto.
+  com o número, confere as contagens das abas e acha a guia pela busca do número. **Glosa:** a primeira glosa recebida vira
+  recurso preparado; sem a justificativa, a frase de erro aparece e a janela fica. **Lote:** gera o lote de um grupo de
+  baixadas (clique duplo: um lote só), baixa o XML e confere que é uma mensagem TISS de envio de lote, e registra a entrega
+  com protocolo (clique duplo: uma entrega só).
+- **Financeiro:** lança uma conta a pagar e a paga, as duas com **clique duplo**; a conta aparece uma vez em Pagas. Enter com a
+  lista vazia não dá erro, e as setas voltam a andar quando a lista volta. **Conciliação:** confirma os pares sugeridos
+  (clique duplo: nenhum a mais em Conciliadas) e lança uma linha sem par como despesa (a descrição vem do extrato; uma linha
+  sai de Sem par e entra em Conciliadas). **Repasse:** fecha o repasse do primeiro profissional a fechar (clique duplo: só ele
+  muda para Fechado). Na prévia, o fechamento não cria a conta em Contas a pagar (a prévia dos repasses só imita); quando os
+  robôs andarem sobre a clínica fictícia no banco real, o roteiro volta a conferir a conta nova.
+- **Todas as telas:** abre cada tela em 1366, em 1024 e em 1024 com o menu aberto, e abre cada menu do título em 1024.
+
+**Ainda sem roteiro** (próximas levas, nesta ordem): o recebimento em Contas a receber e o Caixa do dia (conferido, diferença);
+a nova guia e as autorizações; o fechamento do mês; as contas recorrentes; a régua de cobrança; recados, retornos e documentos;
+a retenção; o pré-atendimento (confirmações e pedidos); os cadastros (convênios e preços, profissionais, especialidades,
+tabela do particular); os acessos e perfis. Até lá, essas telas contam com o "todas as telas" e com o explorador.
 
 **Robô explorador** (`CDML_ROBOS=explorador`, toda madrugada às 03:17, e quando alguém pedir pelo GitHub): por um tempo
 combinado (20 min na madrugada), faz "viagens" de até 15 ações. Cada viagem sorteia um perfil (gestor, gerente, financeiro,
@@ -148,7 +163,7 @@ rótulos `robô` e `financeiro`.
 |---|---|
 | 🧑‍💻 UX | Os defeitos que a pessoa veria primeiro (botão que some, clique que não responde, cobrança dupla, tela que quebra) são pegos antes de chegar à clínica; os seis das primeiras rodadas já foram corrigidos. Cada defeito chega como issue, com dono e estado, sem ninguém precisar lembrar de abrir um relatório. |
 | 🛠️ DX | Um projeto, `tests/CDML.Robos`, em C# e xUnit. As telas vêm das rotas, e cada falha traz o passo a passo, a captura e o registro do servidor. Pulados por padrão. O roteiro roda no PR; o explorador, de madrugada, num workflow separado. Uma issue por defeito (sem duplicata), e cada correção chega com o passo que a prova. |
-| 🤝 CX | **Custo:** só minutos do GitHub Actions. O roteiro gasta uns 8 minutos por PR (build e navegador incluídos) e o explorador uns 30 por noite, cerca de 900 por mês, dentro dos 2.000 gratuitos de repositório privado se os PRs forem poucos. Com muitos PRs, baixar o explorador para 10 minutos ou rodar em dias alternados. Sem serviço pago e sem dado real; nada sai do servidor de teste. Issue do GitHub é gratuita; o único custo extra possível é o Claude corrigindo sozinho (opção C da seção 6), só se o dono quiser. |
+| 🤝 CX | **Custo:** só minutos do GitHub Actions. O roteiro gasta uns 9 minutos por PR (build e navegador incluídos) e o explorador uns 30 por noite, cerca de 900 por mês, dentro dos 2.000 gratuitos de repositório privado se os PRs forem poucos. Com muitos PRs, baixar o explorador para 10 minutos ou rodar em dias alternados. Sem serviço pago e sem dado real; nada sai do servidor de teste. Issue do GitHub é gratuita; o único custo extra possível é o Claude corrigindo sozinho (opção C da seção 6), só se o dono quiser. |
 | 🎨 UI | Cada tela é aberta em 1366, em 1024 e em 1024 com o menu aberto, a cada PR; a rolagem de lado reprova. É a regra "toda tela é vista antes de ser entregue", feita por máquina, sem substituir o olhar de quem desenha. |
 
 ## Limites (o que os robôs ainda não fazem)

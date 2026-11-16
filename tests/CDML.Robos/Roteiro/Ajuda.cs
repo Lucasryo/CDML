@@ -22,7 +22,19 @@ internal static partial class Ajuda
 
     /// <summary>A janela aberta (modal ou pop-out) com o título dado.</summary>
     public static ILocator Janela(IPage pagina, string titulo) =>
-        pagina.GetByRole(AriaRole.Dialog).Filter(new() { Has = pagina.GetByRole(AriaRole.Heading, new() { Name = titulo }) });
+        pagina.Locator("[role=dialog], [role=alertdialog]").Filter(new() { Has = pagina.GetByRole(AriaRole.Heading, new() { Name = titulo }) });
+
+    /// <summary>A confirmação de ação sem volta (alertdialog), pelo começo do título.</summary>
+    public static ILocator Confirmacao(IPage pagina, string comecoDoTitulo) =>
+        pagina.GetByRole(AriaRole.Alertdialog).Filter(new() { Has = pagina.GetByRole(AriaRole.Heading, new() { NameRegex = new("^" + Regex.Escape(comecoDoTitulo)) }) });
+
+    /// <summary>O número de um botão-aba ou contador ("Conciliadas 3" → 3).</summary>
+    public static async Task<int> NumeroDoBotaoAsync(IPage pagina, string comecoDoNome)
+    {
+        var texto = await pagina.GetByRole(AriaRole.Button, new() { NameRegex = new("^" + Regex.Escape(comecoDoNome) + @"\s*\d") }).First.InnerTextAsync();
+        var achado = UltimoNumero().Match(texto);
+        return achado.Success ? int.Parse(achado.Value, PtBr) : throw new InvalidOperationException($"\"{comecoDoNome}\" não mostrou contagem: \"{texto}\".");
+    }
 
     [GeneratedRegex(@"\d+(?!.*\d)")]
     private static partial Regex UltimoNumero();

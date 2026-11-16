@@ -14,7 +14,7 @@ public sealed record Achado(string Robo, string Tela, int Largura, IReadOnlyList
 public sealed class Relatorio(string pasta)
 {
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
-    private static readonly JsonSerializerOptions Indentado = new() { WriteIndented = true };
+    private static readonly JsonSerializerOptions Indentado = new() { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
     private readonly List<Achado> _achados = [];
     private readonly List<string> _notas = [];
 

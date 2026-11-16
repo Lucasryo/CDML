@@ -33,12 +33,29 @@ public sealed class AmbienteDosRobos : IAsyncLifetime
             return;
         }
 
-        _banco = await BancoDosRobos.CriarAsync(conexaoBase);
-        var senhaProvisoria = await ServidorDosRobos.CriarGestorAsync(_banco.Conexao, "Gestora Fictícia", Email);
-        Servidor = await ServidorDosRobos.SubirAsync(_banco.Conexao, ConfiguracaoDosRobos.PastaDeSaida);
-        _playwright = await Playwright.CreateAsync();
-        Navegador = await _playwright.Chromium.LaunchAsync(new() { Headless = true });
-        await EntrarPelaPrimeiraVezAsync(senhaProvisoria);
+        var etapa = "criar o banco e aplicar as migrações";
+        try
+        {
+            _banco = await BancoDosRobos.CriarAsync(conexaoBase);
+            etapa = "criar a gestora (acesso criar-gestor)";
+            var senhaProvisoria = await ServidorDosRobos.CriarGestorAsync(_banco.Conexao, "Gestora Fictícia", Email);
+            etapa = "subir o CDML";
+            Servidor = await ServidorDosRobos.SubirAsync(_banco.Conexao, ConfiguracaoDosRobos.PastaDeSaida);
+            etapa = "abrir o navegador";
+            _playwright = await Playwright.CreateAsync();
+            Navegador = await _playwright.Chromium.LaunchAsync(new() { Headless = true });
+            etapa = "entrar pela primeira vez (senha, senha nova, aplicativo autenticador)";
+            await EntrarPelaPrimeiraVezAsync(senhaProvisoria);
+        }
+        catch (Exception ex)
+        {
+            // Sem ambiente, nenhum robô roda: a causa vai para o relatório (e vira issue), não só para o console.
+            var primeira = ex.Message.Split('\n', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault()?.Trim() ?? ex.GetType().Name;
+            Relatorio.Registrar(new Achado("Ambiente dos robôs", etapa.StartsWith("entrar", StringComparison.Ordinal) ? "/entrar" : "(subida)", 1366,
+                [$"falhou ao {etapa}: {primeira}"], [etapa], null));
+            Relatorio.Gravar(); // o xUnit pode não chamar o DisposeAsync de um ambiente que não subiu
+            throw;
+        }
     }
 
     public async Task DisposeAsync()
@@ -81,11 +98,27 @@ public sealed class AmbienteDosRobos : IAsyncLifetime
         await pagina.WaitForURLAsync("**/entrar/aplicativo");
         // O código sai da mesma regra do domínio que o servidor confere (src/CDML.Dominio/Acesso/Totp.cs), testada contra a RFC 6238.
         var chave = await pagina.Locator("form code").First.InnerTextAsync();
-        await pagina.GetByLabel("Código do aplicativo").FillAsync(Totp.Codigo(Base32.Decodificar(chave), Totp.Passo(DateTimeOffset.UtcNow)));
-        await pagina.GetByRole(AriaRole.Button, new() { Name = "Confirmar e entrar" }).ClickAsync();
+        // O código vale 30 s: se a janela virar entre gerar e conferir, o servidor recusa. Como uma pessoa, o robô espera o
+        // código seguinte e tenta de novo (até 3 vezes), em vez de derrubar a rodada inteira por azar de relógio.
+        var guardei = pagina.GetByRole(AriaRole.Link, new() { Name = "Já guardei, continuar" });
+        for (var tentativa = 1; ; tentativa++)
+        {
+            await pagina.GetByLabel("Código do aplicativo").FillAsync(Totp.Codigo(Base32.Decodificar(chave), Totp.Passo(DateTimeOffset.UtcNow)));
+            await pagina.GetByRole(AriaRole.Button, new() { Name = "Confirmar e entrar" }).ClickAsync();
+            try
+            {
+                await guardei.WaitForAsync(new() { Timeout = 10_000 });
+                break;
+            }
+            catch (TimeoutException) when (tentativa < 3)
+            {
+                var agora = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+                await Task.Delay(TimeSpan.FromSeconds(Totp.SegundosPorPasso - (agora % Totp.SegundosPorPasso) + 1));
+            }
+        }
 
         // Os códigos de recuperação aparecem uma vez; o robô "guarda" e segue.
-        await pagina.GetByRole(AriaRole.Link, new() { Name = "Já guardei, continuar" }).ClickAsync();
+        await guardei.ClickAsync();
         await pagina.WaitForURLAsync(u => new Uri(u).AbsolutePath == "/");
         await contexto.StorageStateAsync(new() { Path = ArquivoDaSessao });
     }

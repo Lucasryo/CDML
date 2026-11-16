@@ -11,3 +11,4 @@ TestResults/
 !*.env.example
 appsettings.*.local.json
 artefatos/
+__pycache__/

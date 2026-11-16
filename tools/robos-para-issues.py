@@ -26,10 +26,10 @@ LIMITE_DE_ISSUES_NOVAS = 10  # uma rodada ruim não inunda a lista: o resto fica
 MODULOS = [  # (começo do endereço, rótulo do módulo); o primeiro que casar vale
     ("/recepcao", "recepção"), ("/minha-agenda", "recepção"), ("/recados", "recepção"),
     ("/faturamento", "faturamento"), ("/configuracao", "cadastros"), ("/indicadores", "análise"),
-    ("/acessos", "acesso"), ("/minha-conta", "acesso"), ("/entrar", "acesso"),
+    ("(", "ambiente"), ("/acessos", "acesso"), ("/minha-conta", "acesso"), ("/entrar", "acesso"),
 ]
 CORES = {ROTULO: "b60205", "recepção": "0e8a16", "faturamento": "1d76db", "financeiro": "5319e7",
-         "cadastros": "c5def5", "análise": "fbca04", "acesso": "d93f0b", "início": "bfdadc"}
+         "cadastros": "c5def5", "análise": "fbca04", "acesso": "d93f0b", "início": "bfdadc", "ambiente": "000000"}
 
 
 def modulo(tela: str) -> str:

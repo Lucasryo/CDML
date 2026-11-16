@@ -1,0 +1,91 @@
+using CDML.Robos.Apoio;
+using FluentAssertions;
+using Microsoft.Playwright;
+using static Microsoft.Playwright.Assertions;
+
+namespace CDML.Robos.Roteiro;
+
+/// <summary>
+/// O fim do mês do financeiro: conciliar o extrato (os pares sugeridos e a linha sem par que vira despesa) e fechar o
+/// repasse de um profissional, uma vez só. Tudo com clique duplo: dinheiro não lança duas vezes.
+/// </summary>
+public sealed class RoteiroDaConciliacaoEDosRepassesTests(AmbienteDosRobos ambiente) : RoboBase(ambiente)
+{
+    [FatoDoRoteiro]
+    public Task Pares_sugeridos_sao_confirmados_uma_vez_so() => RodarAsync("Roteiro · conciliação dos pares", async s =>
+    {
+        var p = s.Pagina;
+        await s.IrParaAsync("/conciliacao");
+        var sugeridas = await Ajuda.NumeroDoBotaoAsync(p, "Sugeridas");
+        var conciliadas = await Ajuda.NumeroDoBotaoAsync(p, "Conciliadas");
+        sugeridas.Should().BePositive("a prévia traz pares sugeridos");
+
+        s.Passo($"clique DUPLO em Confirmar as {sugeridas}");
+        await p.GetByRole(AriaRole.Button, new() { Name = $"Confirmar as {sugeridas}" }).DblClickAsync();
+        await s.EsperarAsync();
+        await s.ConferirAsync("depois de confirmar os pares");
+
+        s.Passo("os sugeridos viram conciliados, nenhum a mais");
+        await Expect(p.GetByRole(AriaRole.Button, new() { NameRegex = new(@"^Conciliadas\s*\d") }).First).ToContainTextAsync((conciliadas + sugeridas).ToString(Ajuda.PtBr));
+        (await Ajuda.NumeroDoBotaoAsync(p, "Sugeridas")).Should().Be(0);
+    });
+
+    [FatoDoRoteiro]
+    public Task Linha_sem_par_vira_despesa_lancada_e_conciliada() => RodarAsync("Roteiro · linha sem par", async s =>
+    {
+        var p = s.Pagina;
+        await s.IrParaAsync("/conciliacao");
+        var semPar = await Ajuda.NumeroDoBotaoAsync(p, "Sem par");
+        var conciliadas = await Ajuda.NumeroDoBotaoAsync(p, "Conciliadas");
+
+        s.Passo("a primeira linha de saída sem par: Lançar como despesa");
+        await p.GetByRole(AriaRole.Button, new() { Name = "Lançar como despesa" }).First.ClickAsync();
+        var lancar = Ajuda.Janela(p, "Lançar como despesa");
+        await Expect(lancar.Locator("#ll-desc")).Not.ToBeEmptyAsync(); // o sistema preenche com a descrição do extrato
+        s.Passo("escolher a primeira categoria");
+        await lancar.Locator("#ll-cat").SelectOptionAsync(new SelectOptionValue { Index = 1 });
+        s.Passo("clique DUPLO em Lançar e conciliar");
+        await lancar.GetByRole(AriaRole.Button, new() { Name = "Lançar e conciliar" }).DblClickAsync();
+        await Expect(lancar).ToBeHiddenAsync();
+        await s.ConferirAsync("depois de lançar e conciliar");
+
+        s.Passo("uma linha sai de Sem par e entra em Conciliadas");
+        (await Ajuda.NumeroDoBotaoAsync(p, "Sem par")).Should().Be(semPar - 1);
+        (await Ajuda.NumeroDoBotaoAsync(p, "Conciliadas")).Should().Be(conciliadas + 1);
+    });
+
+    /// <summary>
+    /// Na prévia, o repasse não cria a conta em Contas a pagar (a prévia dos repasses só imita; no sistema de verdade o motor
+    /// cria). Por isso o robô confere o que a prévia garante: o profissional passa a "Fechado", com o vencimento, uma vez.
+    /// Quando os robôs andarem sobre a clínica fictícia no banco real (docs/decisoes/robos-de-teste.md, seção 2), este
+    /// roteiro volta a conferir a conta a pagar nova.
+    /// </summary>
+    [FatoDoRoteiro]
+    public Task Repasse_fechado_passa_a_fechado_uma_vez_so() => RodarAsync("Roteiro · fechar repasse", async s =>
+    {
+        var p = s.Pagina;
+        var vencimento = DateTime.Today.AddDays(20).ToString("dd/MM/yyyy", Ajuda.PtBr);
+        await s.IrParaAsync("/repasses");
+        var fechados = await p.GetByRole(AriaRole.Button).Filter(new() { HasText = "Fechado" }).CountAsync();
+        s.Passo("o primeiro profissional com repasse a fechar");
+        var aFechar = p.GetByRole(AriaRole.Button).Filter(new() { HasText = "A fechar" }).First;
+        await aFechar.ClickAsync();
+        await s.EsperarAsync();
+        var nome = (await p.Locator("h2").Last.InnerTextAsync()).Trim();
+
+        s.Passo($"{nome}: vencimento {vencimento} e Fechar e gerar conta a pagar");
+        await p.Locator("#rp-vencimento").FillAsync(vencimento);
+        await p.Locator("#rp-vencimento").PressAsync("Tab");
+        await p.GetByRole(AriaRole.Button, new() { Name = "Fechar e gerar conta a pagar" }).ClickAsync();
+        var confirmar = Ajuda.Confirmacao(p, "Fechar o repasse");
+        await Expect(confirmar).ToContainTextAsync(vencimento);
+        s.Passo("clique DUPLO na confirmação");
+        await confirmar.GetByRole(AriaRole.Button, new() { Name = "Fechar e gerar conta a pagar" }).DblClickAsync();
+        await Expect(confirmar).ToBeHiddenAsync();
+        await s.ConferirAsync("depois de fechar o repasse");
+
+        s.Passo("o profissional aparece Fechado, e só ele mudou");
+        await Expect(p.GetByRole(AriaRole.Button).Filter(new() { HasText = nome }).First).ToContainTextAsync("Fechado");
+        await Expect(p.GetByRole(AriaRole.Button).Filter(new() { HasText = "Fechado" })).ToHaveCountAsync(fechados + 1);
+    });
+}
