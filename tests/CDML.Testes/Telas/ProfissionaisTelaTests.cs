@@ -33,7 +33,7 @@ public class ProfissionaisTelaTests : ContextoDasTelas
 
         t.FindAll("[data-profissional]").Should().HaveCount(3);
         var helena = t.Find("[data-profissional='000101']").ParentElement!;
-        helena.TextContent.Should().Contain("Dra. Helena Prado").And.Contain("Clínica médica").And.Contain("CRM 000101/SP").And.Contain("225125");
+        helena.TextContent.Should().Contain("Dra. Helena Prado").And.Contain("Clínica geral").And.Contain("CRM 000101/SP").And.Contain("225125");
 
         t.Find("[data-filtro-inativos]").Change(true);
         Esperar(t, () => t.FindAll("[data-profissional]").Count == 4);
@@ -82,6 +82,24 @@ public class ProfissionaisTelaTests : ContextoDasTelas
 
         Esperar(t, () => t.FindAll("[data-profissional]").Count == 2);
         t.FindAll("[data-profissional='000303']").Should().BeEmpty();
+    }
+
+    [Fact]
+    public void A_especialidade_se_escolhe_do_cadastro_e_nao_se_digita()
+    {
+        var t = Abrir();
+        t.Find("[data-acao=novo-profissional]").Click();
+        Esperar(t, () => t.FindAll("#pr-especialidade option").Count > 1);
+
+        var opcoes = t.FindAll("#pr-especialidade option").Select(o => o.TextContent).ToList();
+        opcoes.Should().Contain(["Pediatria · Pediatra", "Fonoaudiologia · Fonoaudiólogo"]).And.NotContain(o => o.Contains("Cardiologia", StringComparison.Ordinal));
+        t.Find("#pr-especialidade").TagName.Should().Be("SELECT", "é escolha da lista, não texto livre");
+
+        Preencher(t, "Dra. Bruna Exemplo", "CRM", "000606", "SP", "225124");
+        t.Find("#pr-especialidade").Change("Pediatria");
+        t.Find("[data-acao=salvar-profissional]").Click();
+        Esperar(t, () => t.FindAll("[data-profissional='000606']").Count == 1);
+        t.Find("[data-profissional='000606']").TextContent.Should().Contain("Pediatria");
     }
 
     [Fact]

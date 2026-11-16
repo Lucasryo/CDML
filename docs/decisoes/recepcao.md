@@ -323,6 +323,9 @@ horário livre passa a respeitar a duração do tipo: uma sessão de 60 minutos 
 atravessar a pausa. Ao marcar, o sistema preenche o tipo que sabe (o único da especialidade do profissional; senão, a consulta
 geral) e nunca chuta entre vários.
 
+Desde 16/11/2026 a especialidade do tipo é escolhida do cadastro de especialidades, o tipo diz **onde é feito** (na clínica ou
+em parceria) e o cadastro dos tipos mora em Cadastros › Especialidades e exames ([decisão](especialidades-e-exames.md)).
+
 ### 14.3 Achar horário
 
 `Recepcao.Ver`. Por profissional, especialidade ou tipo (sem profissional, vale a especialidade do tipo), a partir de um dia,

@@ -53,7 +53,8 @@ public class RecepcaoNoBancoTests
         await a.PlanoInicialAsync();
         var contraparte = await a.ContraparteAsync("Convênio Alfa Saúde", TipoDeContraparte.Convenio);
         var convenio = (await a.Servico<IServicoDeConvenios>().CriarAsync(new DadosDoConvenioDeFaturamento(contraparte, "123456", await a.CategoriaAsync("1.03")))).Valor;
-        var prof = await a.Servico<IServicoDeCadastrosDoFaturamento>().CriarProfissionalAsync(new DadosDoProfissional("Dra. Exemplo Agenda", "CRM", "654321", "SP", "225125", "Cardiologia"));
+        await a.EspecialidadesDoCatalogoAsync();
+        var prof = await a.Servico<IServicoDeCadastrosDoFaturamento>().CriarProfissionalAsync(new DadosDoProfissional("Dra. Exemplo Agenda", "CRM", "654321", "SP", "225125", "Clínica geral"));
         prof.Sucesso.Should().BeTrue(prof.Mensagem);
         a.Usuario.Entrar("Joana Recepção", DaRecepcao);
         var turnos = Enumerable.Range(1, 5).Select(d => new TurnoInformado((DayOfWeek)d, new TimeOnly(8, 0), new TimeOnly(17, 0), new TimeOnly(12, 0), new TimeOnly(13, 0))).ToList();

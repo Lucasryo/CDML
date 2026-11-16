@@ -5,6 +5,7 @@ using CDML.Dominio.Cadastros;
 using CDML.Dominio.Faturamento;
 using CDML.Dominio.Financeiro;
 using CDML.Dominio.Recepcao;
+using CDML.Aplicacao.Cadastros.Especialidades;
 
 namespace CDML.Aplicacao.Recepcao;
 
@@ -90,7 +91,10 @@ public sealed partial class ServicoDasPendencias
                 await ObterAsync(Dados.Ler<ProfissionalDaClinica>().Where(p => p.Id == com && p.Ativo), "Escolha um profissional ativo.", "comProfissional", ct).ConfigureAwait(false);
             }
 
-            var r = RetornoDevido.Pedir(pedido.PacienteId, pedidoPor, pedido.ComProfissionalId, pedido.Especialidade, pedido.EmDias, pedido.Orientacao,
+            var especialidade = pedido.ComProfissionalId is null
+                ? await EscolhaDeEspecialidade.ConferirAsync(Dados, pedido.Especialidade, null, ct).ConfigureAwait(false)
+                : null;
+            var r = RetornoDevido.Pedir(pedido.PacienteId, pedidoPor, pedido.ComProfissionalId, especialidade, pedido.EmDias, pedido.Orientacao,
                 pedido.AgendamentoDeOrigemId, Hoje, Autor, Agora);
             Dados.Adicionar(r);
             Auditar("recepcao.retorno-pedido", nameof(RetornoDevido), r.Id,

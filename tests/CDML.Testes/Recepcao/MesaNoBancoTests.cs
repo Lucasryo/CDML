@@ -32,8 +32,9 @@ public class MesaNoBancoTests
         var a = await AmbienteComBanco.CriarAsync();
         await a.PlanoInicialAsync();
         var cadastros = a.Servico<IServicoDeCadastrosDoFaturamento>();
-        var livia = (await cadastros.CriarProfissionalAsync(new DadosDoProfissional("Dra. Exemplo Mesa", "CRM", "765401", "SP", "225120", "Cardiologia"))).Valor;
-        var bruno = (await cadastros.CriarProfissionalAsync(new DadosDoProfissional("Dr. Exemplo Imprevisto", "CRM", "765402", "SP", "225120", "Cardiologia"))).Valor;
+        await a.EspecialidadesDoCatalogoAsync();
+        var livia = (await cadastros.CriarProfissionalAsync(new DadosDoProfissional("Dra. Exemplo Mesa", "CRM", "765401", "SP", "225120", "Clínica geral"))).Valor;
+        var bruno = (await cadastros.CriarProfissionalAsync(new DadosDoProfissional("Dr. Exemplo Imprevisto", "CRM", "765402", "SP", "225120", "Clínica geral"))).Valor;
         a.Usuario.Entrar("Joana Recepção", DaRecepcao);
         var turnos = Enumerable.Range(1, 5).Select(d => new TurnoInformado((DayOfWeek)d, new TimeOnly(8, 0), new TimeOnly(17, 0))).ToList();
         foreach (var p in new[] { livia, bruno })

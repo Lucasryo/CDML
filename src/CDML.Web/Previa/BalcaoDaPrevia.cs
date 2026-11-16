@@ -48,7 +48,7 @@ internal static class BalcaoDaPrevia
 
         var livia = d.Ler<ProfissionalDaClinica>().Single(p => p.Nome == "Dra. Lívia Moraes");
         d.Por(PrecoDoParticular.Criar(TipoDeAgendamento.Consulta, null, null, "Consulta em consultório", 280m, hoje.AddDays(-30), autor, inicio));
-        d.Por(PrecoDoParticular.Criar(TipoDeAgendamento.Consulta, null, livia.Id, "Consulta em consultório (cardiologia)", 350m, hoje.AddDays(-30), autor, inicio));
+        d.Por(PrecoDoParticular.Criar(TipoDeAgendamento.Consulta, null, livia.Id, "Consulta em consultório (clínica geral)", 350m, hoje.AddDays(-30), autor, inicio));
         d.Por(PrecoDoParticular.Criar(TipoDeAgendamento.Retorno, null, null, "Retorno em até 30 dias", 150m, hoje.AddDays(-30), autor, inicio));
         var antigo = d.Por(PrecoDoParticular.Criar(TipoDeAgendamento.Retorno, null, null, "Retorno em até 30 dias", 120m, hoje.AddDays(-400), autor, inicio));
         antigo.EncerrarAntesDe(hoje.AddDays(-30), autor, inicio);

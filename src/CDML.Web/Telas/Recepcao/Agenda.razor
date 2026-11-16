@@ -6,6 +6,7 @@
 @using CDML.Dominio.Recepcao
 @inject IAgendaNaTela Servico
 @inject IMarcacaoNaTela Marcacao
+@inject IEspecialidadesNaTela Especialidades
 @inject IPacientesNaTela Pacientes
 @inject IWhatsAppNaTela WhatsApp
 @inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
@@ -93,7 +94,7 @@
             else
             {
                 <CampoSelecao Rotulo="Tipo" Id="ag-tipo" Opcoes="RotulosDaRecepcao.Tipos" Valor="@g.Natureza.ToString()" ValorChanged="v => g.Natureza = Enum.Parse<TipoDeAgendamento>(v ?? nameof(TipoDeAgendamento.Consulta))" Erro="@_rForm?.Erro("Tipo")"
-                              Dica="Cadastre os tipos de atendimento (Configurar a agenda) para a duração e o preparo virem prontos." />
+                              Dica="Cadastre os tipos de atendimento (Especialidades e exames) para a duração e o preparo virem prontos." />
             }
             <div class="grade grade--2">
                 <CampoData Rotulo="@(g.Serie ? "Primeira sessão" : "Dia")" Id="ag-data" Valor="g.Data" ValorChanged="v => TrocarDataAsync(v)" Erro="@_rForm?.Erro("Data")" />
@@ -366,61 +367,6 @@
     <Rodape><Botao OnClick="() => _retirando = null">Voltar</Botao><Botao Tipo="perigo" OnClick="RetirarDaEsperaAsync" RotuloAoGravar="Tirando…" data-acao="confirmar-retirada">Tirar da lista</Botao></Rodape>
 </Flutuante>
 
-@* ───────────── Tipos de atendimento ───────────── *@
-<Flutuante Aberto="_tiposAbertos" OnFechar="() => _tiposAbertos = false" Id="tipos" Tipo="lateral lateral--larga" Titulo="Tipos de atendimento"
-           Subtitulo="A duração de cada tipo vira a duração do agendamento; o preparo é o texto que a recepção lê ao paciente. Nunca dado clínico do paciente.">
-    <ChildContent>
-        @if (_rTipo is { Ok: false, Erros.Count: 0 } r) {<Aviso Tipo="erro" data-recusa>@r.Mensagem</Aviso>}
-        <section class="secao-do-form" aria-labelledby="tp-lista" data-tipos>
-            <h3 id="tp-lista">Cadastrados</h3>
-            @if (_todosOsTipos is null) {<Esqueleto Tamanho="longo" />}
-            else if (_todosOsTipos.Count == 0) {<p class="t-12 suave">Nenhum tipo ainda. Cadastre consulta, retorno, exame, sessão…</p>}
-            else
-            {
-                <ul class="lista-simples">
-                    @foreach (var t in _todosOsTipos)
-                    {
-                        <li data-tipo="@t.TipoId">
-                            <Celula Sub="@($"{t.DuracaoEmMinutos} min · {RotulosDaRecepcao.Tipo(t.Natureza)}{(t.Especialidade is { } esp ? $" · {esp}" : string.Empty)}{(t.InstrucoesDePreparo is null ? string.Empty : " · com preparo")}")">
-                                <span class="@(t.Ativo ? "forte" : "suave")">@t.Nome</span>
-                            </Celula>
-                            <span class="linha g-8">
-                                @if (!t.Ativo) {<Selo Texto="Desativado" Tipo="contorno" />}
-                                <Botao Tipo="texto" Compacto="true" OnClick="() => EditarTipo(t)" data-acao="editar-tipo">Editar</Botao>
-                                <Botao Tipo="texto" Compacto="true" OnClick="() => AtivarTipoAsync(t, !t.Ativo)" data-acao="ativar-tipo">@(t.Ativo ? "Desativar" : "Reativar")</Botao>
-                            </span>
-                        </li>
-                    }
-                </ul>
-            }
-        </section>
-        <section class="secao-do-form" aria-labelledby="tp-form" data-form-do-tipo>
-            <h3 id="tp-form">@(_tipo.TipoId is null ? "Novo tipo" : $"Editando {_tipo.NomeOriginal}")</h3>
-            <div class="grade grade--2">
-                <CampoTexto Rotulo="Nome" Id="tp-nome" Valor="@_tipo.Nome" ValorChanged="v => _tipo.Nome = v" Maximo="80" Erro="@_rTipo?.Erro("Nome")" />
-                <CampoTexto Rotulo="Duração (minutos)" Id="tp-duracao" Valor="@_tipo.Duracao" ValorChanged="v => _tipo.Duracao = v" Numerico="true" Maximo="3" Erro="@_rTipo?.Erro("Duracao")" />
-            </div>
-            <div class="grade grade--2">
-                <CampoSelecao Rotulo="Como vai para a guia" Id="tp-natureza" Opcoes="RotulosDaRecepcao.Tipos" Valor="@_tipo.Natureza.ToString()"
-                              ValorChanged="v => _tipo.Natureza = Enum.Parse<TipoDeAgendamento>(v ?? nameof(TipoDeAgendamento.Consulta))" Erro="@_rTipo?.Erro("Natureza")" />
-                <CampoSelecao Rotulo="Especialidade" Id="tp-especialidade" Opcoes="OpcoesDeEspecialidadeDoTipo()" Valor="@(_tipo.Especialidade ?? "qualquer")"
-                              ValorChanged="TrocarEspecialidadeDoTipo" Erro="@_rTipo?.Erro("Especialidade")" Dica="Achar horário procura nela." />
-            </div>
-            <CampoTexto Rotulo="Código TUSS" Id="tp-procedimento" Valor="@_tipo.Procedimento" ValorChanged="v => _tipo.Procedimento = v" Numerico="true" Maximo="10" Opcional="true"
-                        Erro="@_rTipo?.Erro("Procedimento")" Dica="Vai na guia. Vazio: na consulta, o da agenda do profissional; no exame, o faturamento escolhe." />
-            <Campo Rotulo="Instruções de preparo" Id="tp-preparo" Opcional="true" Erro="@_rTipo?.Erro("Preparo")" Dica="O que a recepção lê ao paciente ao marcar (jejum, roupa, o que trazer).">
-                <textarea class="entrada" id="tp-preparo" rows="4" maxlength="@TipoDeAtendimentoDaAgenda.PreparoMaximo" value="@_tipo.Preparo" @oninput="ev => _tipo.Preparo = ev.Value?.ToString()"
-                          aria-describedby="@Campo.Descricao("tp-preparo", "x", _rTipo?.Erro("Preparo"))"></textarea>
-            </Campo>
-        </section>
-    </ChildContent>
-    <Rodape>
-        <Botao OnClick="() => _tiposAbertos = false">Fechar</Botao>
-        @if (_tipo.TipoId is not null) {<Botao Tipo="texto" OnClick="NovoTipo">Novo tipo</Botao>}
-        <Botao Tipo="principal" OnClick="SalvarTipoAsync" RotuloAoGravar="Salvando…" data-acao="salvar-tipo">@(_tipo.TipoId is null ? "Incluir o tipo" : "Salvar o tipo")</Botao>
-    </Rodape>
-</Flutuante>
-
 @* ───────────── Grade do profissional ───────────── *@
 <Flutuante Aberto="_grade is not null" OnFechar="() => _grade = null" Id="grade" Tipo="lateral lateral--larga" Titulo="Grade do profissional"
            Subtitulo="Dias, horários e duração da consulta. Mudar a grade não mexe no que já foi marcado.">
@@ -534,7 +480,7 @@
     private IReadOnlyList<ConvenioDaRecepcao> _convenios = [];
     private IReadOnlyList<UsuarioParaLigar> _usuarios = [];
     private IReadOnlyList<TipoDeAtendimentoNaTela> _tipos = [];
-    private IReadOnlyList<TipoDeAtendimentoNaTela>? _todosOsTipos;
+    private IReadOnlyList<CDML.Aplicacao.Cadastros.Especialidades.EspecialidadeNaTela> _especialidades = [];
     private IReadOnlyList<TimeOnly> _livres = [];
     private IReadOnlyList<BloqueioNaAgenda>? _bloqueios;
     private IReadOnlyList<ContatoNaTela>? _contatosDoAberto;
@@ -559,15 +505,13 @@
     private FormularioDoContato? _contato;
     private FormularioDaProcura? _procura;
     private FormularioDaEspera? _espera;
-    private FormularioDoTipo _tipo = new();
-    private bool _tiposAbertos;
     private AgendamentoNaTela? _cancelando;
     private Guid? _serieDoCancelamento;
     private bool _cancelarSerie;
     private string? _motivo, _motivoDaRetirada;
     private EsperaNaTela? _retirando;
     private QuemCombina? _vagaAberta;
-    private ResultadoDaAcao? _rForm, _rCancelar, _rGrade, _rBloqueio, _rContato, _rEspera, _rRetirar, _rTipo;
+    private ResultadoDaAcao? _rForm, _rCancelar, _rGrade, _rBloqueio, _rContato, _rEspera, _rRetirar;
     private Guid? _resolvido, _resolvidoNaEspera;
     private IReadOnlyDictionary<Guid, CDML.Aplicacao.Recepcao.WhatsApp.PedidoAbertoDoHorario> _pedidosAbertos = new Dictionary<Guid, CDML.Aplicacao.Recepcao.WhatsApp.PedidoAbertoDoHorario>();
 
@@ -581,6 +525,10 @@
         catch (Exception ex) { Log.LogWarning(ex, "Agenda: convênios não lidos"); }
 #pragma warning restore CA1031
         await LerTiposAsync();
+        try { _especialidades = await Especialidades.ListarAsync(); }
+#pragma warning disable CA1031 // sem o cadastro, a escolha de especialidade fica vazia; o resto da agenda continua
+        catch (Exception ex) { Log.LogWarning(ex, "Agenda: especialidades não lidas"); }
+#pragma warning restore CA1031
         _filtros = EstadoDosFiltros.DoEndereco(Nav.Uri, TodasAsDefinicoes());
         if (_visao == "semana") _semanaDe = ProfissionalPedido ?? _profissionais.Dado?.FirstOrDefault(p => p.Configurada)?.ProfissionalId;
         await RecarregarAsync();
@@ -600,7 +548,8 @@
 
     private async Task LerTiposAsync()
     {
-        try { _tipos = await Marcacao.TiposAsync(); }
+        // O exame em parceria não se marca na grade (o motor recusa); aqui ele só sai da escolha.
+        try { _tipos = (await Marcacao.TiposAsync()).Where(t => !t.EmParceria).ToList(); }
 #pragma warning disable CA1031 // sem os tipos, o formulário volta ao tipo simples (consulta, retorno, exame)
         catch (Exception ex) { Log.LogWarning(ex, "Agenda: tipos de atendimento não lidos"); }
 #pragma warning restore CA1031
@@ -679,7 +628,7 @@
     {
         var ps = _profissionais.Dado ?? [];
         var profissional = new DefinicaoDeFiltro(FiltrosNaTela.Profissional, "Profissional", FiltrosNaTela.Profissionais(ps), Principal: true);
-        var especialidade = new DefinicaoDeFiltro(FiltrosNaTela.Especialidade, "Especialidade", FiltrosNaTela.Especialidades(ps), Varios: false);
+        var especialidade = new DefinicaoDeFiltro(FiltrosNaTela.Especialidade, "Especialidade", FiltrosNaTela.Especialidades(_especialidades), Varios: false);
         var tipo = new DefinicaoDeFiltro(FiltrosNaTela.Tipo, "Tipo de atendimento", FiltrosNaTela.Tipos(_tipos), Principal: true);
         var convenio = new DefinicaoDeFiltro(FiltrosNaTela.Convenio, "Convênio", FiltrosNaTela.Convenios(_convenios));
         var situacao = new DefinicaoDeFiltro(FiltrosNaTela.Situacao, "Situação", FiltrosNaTela.OpcoesDeSituacao, Principal: true);
@@ -701,7 +650,7 @@
         return
         [
             new(FiltrosNaTela.Profissional, "Profissional", FiltrosNaTela.Profissionais(ps)),
-            new(FiltrosNaTela.Especialidade, "Especialidade", FiltrosNaTela.Especialidades(ps), Varios: false),
+            new(FiltrosNaTela.Especialidade, "Especialidade", FiltrosNaTela.Especialidades(_especialidades), Varios: false),
             new(FiltrosNaTela.Tipo, "Tipo de atendimento", FiltrosNaTela.Tipos(_tipos)),
             new(FiltrosNaTela.Convenio, "Convênio", FiltrosNaTela.Convenios(_convenios)),
             new(FiltrosNaTela.Situacao, "Situação", FiltrosNaTela.OpcoesDeSituacao),
@@ -762,7 +711,8 @@
     private List<AcaoDoMenu> AcoesDeConfigurar() =>
     [
         new("Grade dos profissionais", () => { AbrirGrade(null); return InvokeAsync(StateHasChanged); }, Chave: "grade"),
-        new("Tipos de atendimento", async () => { await AbrirTiposAsync(); await InvokeAsync(StateHasChanged); }, Chave: "tipos"),
+        // Os tipos de atendimento e as especialidades moram num cadastro só (Especialidades e exames): uma porta por pergunta.
+        new("Tipos de atendimento e especialidades", () => { Nav.NavigateTo("configuracao/especialidades?aba=clinica"); return Task.CompletedTask; }, Chave: "tipos"),
         new("Bloquear horário", () => { AbrirBloqueio(); return InvokeAsync(StateHasChanged); }, Chave: "bloquear"),
     ];
 
@@ -1794,58 +1744,7 @@
         if (r.Ok) Notificacoes.Sucesso($"{p.Paciente}: {r.Mensagem}"); else Notificacoes.Erro(r.Mensagem);
     }
 
-    // ───────────── Tipos de atendimento ─────────────
-
-    private async Task AbrirTiposAsync()
-    {
-        _tiposAbertos = true;
-        _rTipo = null;
-        _tipo = new FormularioDoTipo();
-        StateHasChanged();
-        await LerTodosOsTiposAsync();
-    }
-
-    private async Task LerTodosOsTiposAsync()
-    {
-        _todosOsTipos = null;
-        try { _todosOsTipos = await Marcacao.TiposAsync(incluirInativos: true); }
-#pragma warning disable CA1031 // a lista é apoio do formulário: sem ela, o formulário continua
-        catch (Exception ex) { Log.LogWarning(ex, "Agenda: tipos não lidos"); _todosOsTipos = []; }
-#pragma warning restore CA1031
-    }
-
-    private void NovoTipo() { _tipo = new FormularioDoTipo(); _rTipo = null; }
-
-    private void EditarTipo(TipoDeAtendimentoNaTela t)
-    {
-        _rTipo = null;
-        _tipo = new FormularioDoTipo
-        {
-            TipoId = t.TipoId, NomeOriginal = t.Nome, Nome = t.Nome, Natureza = t.Natureza, Duracao = t.DuracaoEmMinutos.ToString(CultureInfo.InvariantCulture),
-            Especialidade = t.Especialidade, Procedimento = t.CodigoDoProcedimento, Preparo = t.InstrucoesDePreparo,
-        };
-    }
-
-    private async Task SalvarTipoAsync()
-    {
-        int? duracao = int.TryParse(_tipo.Duracao, NumberStyles.None, CultureInfo.InvariantCulture, out var d) ? d : null;
-        _rTipo = await Marcacao.SalvarTipoAsync(_tipo.TipoId, new DadosDoTipoDeAtendimento(_tipo.Nome, _tipo.Natureza, duracao, _tipo.Especialidade, _tipo.Procedimento, _tipo.Preparo));
-        if (!_rTipo.Ok) return;
-        Notificacoes.Sucesso(_rTipo.Mensagem);
-        _tipo = new FormularioDoTipo();
-        await LerTodosOsTiposAsync();
-        await LerTiposAsync();
-    }
-
-    private async Task AtivarTipoAsync(TipoDeAtendimentoNaTela t, bool ativo)
-    {
-        var r = await Marcacao.AtivarTipoAsync(t.TipoId, ativo);
-        if (r.Ok) Notificacoes.Sucesso($"{t.Nome}: {r.Mensagem}"); else Notificacoes.Erro(r.Mensagem);
-        await LerTodosOsTiposAsync();
-        await LerTiposAsync();
-    }
-
-    private TipoDeAtendimentoNaTela? TipoDe(Guid? id) => id is { } x ? (_tipos.FirstOrDefault(t => t.TipoId == x) ?? _todosOsTipos?.FirstOrDefault(t => t.TipoId == x)) : null;
+    private TipoDeAtendimentoNaTela? TipoDe(Guid? id) => id is { } x ? _tipos.FirstOrDefault(t => t.TipoId == x) : null;
 
     private TipoDeAgendamento NaturezaDe(FormularioDoAgendamento f) => TipoDe(f.TipoId)?.Natureza ?? f.Natureza;
 
@@ -1862,8 +1761,6 @@
     private string? DicaDoTipo(FormularioDoAgendamento f) => TipoDe(f.TipoId) is { } t
         ? $"{t.DuracaoEmMinutos} minutos · vai para a guia como {RotulosDaRecepcao.Tipo(t.Natureza).ToLower(Formato.PtBr)}."
         : null;
-
-    private void TrocarEspecialidadeDoTipo(string? v) => _tipo.Especialidade = v is null or "qualquer" ? null : v;
 
     // ───────────── Grade e bloqueio ─────────────
 
@@ -1993,8 +1890,7 @@
     private List<Opcao> OpcoesDeEspecialidade(bool comTodas) =>
     [
         .. comTodas ? [new Opcao("todas", "Todas as especialidades")] : Array.Empty<Opcao>(),
-        .. (_profissionais.Dado ?? []).Where(p => p.Especialidade is not null).Select(p => p.Especialidade!).Distinct(StringComparer.OrdinalIgnoreCase)
-            .Order(StringComparer.Create(Formato.PtBr, true)).Select(e => new Opcao(e, e)),
+        .. FiltrosNaTela.Especialidades(_especialidades),
     ];
 
     private List<Opcao> OpcoesDeTipo() => [.. _tipos.Select(t => new Opcao(t.TipoId.ToString(), $"{t.Nome} · {t.DuracaoEmMinutos} min"))];
@@ -2002,8 +1898,6 @@
     private List<Opcao> OpcoesDeTipoNaProcura() => [new("qualquer", "Qualquer (duração da grade)"), .. OpcoesDeTipo()];
 
     private List<Opcao> OpcoesDeComQuem() => [new("especialidade", "Qualquer profissional da especialidade"), .. OpcoesDeProfissional(_profissionais.Dado ?? [], false)];
-
-    private List<Opcao> OpcoesDeEspecialidadeDoTipo() => [new("qualquer", "Qualquer"), .. OpcoesDeEspecialidade(false)];
 
     private List<Opcao> OpcoesDeConvenio() => [new("particular", "Particular"), .. _convenios.Select(c => new Opcao(c.ConvenioId.ToString(), c.Nome))];
 
@@ -2079,18 +1973,6 @@
         public string? Convenio { get; set; }
         public PrioridadeDaEspera Prioridade { get; set; } = PrioridadeDaEspera.Normal;
         public string? Observacao { get; set; }
-    }
-
-    private sealed class FormularioDoTipo
-    {
-        public Guid? TipoId { get; set; }
-        public string? NomeOriginal { get; set; }
-        public string? Nome { get; set; }
-        public TipoDeAgendamento Natureza { get; set; } = TipoDeAgendamento.Consulta;
-        public string? Duracao { get; set; } = "30";
-        public string? Especialidade { get; set; }
-        public string? Procedimento { get; set; }
-        public string? Preparo { get; set; }
     }
 
     private sealed class FormularioDaGrade

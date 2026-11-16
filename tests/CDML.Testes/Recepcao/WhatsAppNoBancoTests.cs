@@ -38,8 +38,9 @@ public class WhatsAppNoBancoTests
         await a.PlanoInicialAsync();
         (await a.Servico<IServicoDeConfiguracaoDoFinanceiro>().SalvarAsync(new DadosDaConfiguracaoDoFinanceiro(null, null, null, null, null, null,
             NomeDaClinica: "Clínica Exemplo"))).Sucesso.Should().BeTrue();
+        await a.EspecialidadesDoCatalogoAsync();
         var prof = await a.Servico<CDML.Aplicacao.Faturamento.IServicoDeCadastrosDoFaturamento>()
-            .CriarProfissionalAsync(new CDML.Aplicacao.Faturamento.DadosDoProfissional("Dra. Exemplo Zap", "CRM", "654322", "SP", "225125", "Cardiologia"));
+            .CriarProfissionalAsync(new CDML.Aplicacao.Faturamento.DadosDoProfissional("Dra. Exemplo Zap", "CRM", "654322", "SP", "225125", "Clínica geral"));
         prof.Sucesso.Should().BeTrue(prof.Mensagem);
         if (ligar)
         {

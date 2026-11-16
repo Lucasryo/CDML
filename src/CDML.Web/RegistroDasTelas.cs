@@ -36,6 +36,7 @@ public static class RegistroDasTelas
         Ligar<IReguaDeCobranca, Ligacoes.ReguaSobreOServico>(servicos);
         Ligar<IConveniosDaClinica, Ligacoes.ConveniosSobreOMotor>(servicos);
         Ligar<IProfissionaisDaClinica, Ligacoes.ProfissionaisSobreOMotor>(servicos);
+        Ligar<IEspecialidadesNaTela, Ligacoes.EspecialidadesSobreOMotor>(servicos);
         Ligar<ICarteirinhasDoPaciente, Ligacoes.CarteirinhasSobreOMotor>(servicos);
         Ligar<IPainelDoFaturamento, Ligacoes.PainelDoFaturamentoSobreOMotor>(servicos);
         Ligar<IGuiasNaTela, Ligacoes.GuiasSobreOMotor>(servicos);
@@ -127,6 +128,7 @@ public static class RegistroDasTelas
         servicos.AddScoped<IPendenciasNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Pendencias(sp));
         servicos.AddScoped<IMesaNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Mesa(sp));
         servicos.AddScoped<IRetencaoNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Retencao(sp));
+        servicos.AddScoped<IEspecialidadesNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Especialidades(sp));
         return servicos;
     }
 }

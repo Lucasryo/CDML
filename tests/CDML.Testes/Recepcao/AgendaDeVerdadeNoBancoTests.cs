@@ -34,7 +34,8 @@ public class AgendaDeVerdadeNoBancoTests
     {
         var a = await AmbienteComBanco.CriarAsync();
         await a.PlanoInicialAsync();
-        var prof = await a.Servico<IServicoDeCadastrosDoFaturamento>().CriarProfissionalAsync(new DadosDoProfissional("Psic. Exemplo Série", "CRP", "123456", "SP", "251510", "Psicologia"));
+        await a.EspecialidadesDoCatalogoAsync();
+        var prof = await a.Servico<IServicoDeCadastrosDoFaturamento>().CriarProfissionalAsync(new DadosDoProfissional("Psic. Exemplo Série", "CRP", "123456", "SP", "251510", "Psicologia infantil"));
         prof.Sucesso.Should().BeTrue(prof.Mensagem);
         a.Usuario.Entrar("Joana Recepção", DaRecepcao);
         var turnos = Enumerable.Range(1, 5).Select(d => new TurnoInformado((DayOfWeek)d, new TimeOnly(8, 0), new TimeOnly(12, 0))).ToList();
@@ -56,7 +57,7 @@ public class AgendaDeVerdadeNoBancoTests
         var c = await CenarioAsync();
         await using var a = c.A;
         var marcacao = a.Servico<IServicoDaMarcacao>();
-        var tipo = await marcacao.CriarTipoAsync(new DadosDoTipoDeAtendimento("Sessão longa", TipoDeAgendamento.Consulta, 60, "Psicologia", null, "Chegue 10 minutos antes."));
+        var tipo = await marcacao.CriarTipoAsync(new DadosDoTipoDeAtendimento("Sessão longa", TipoDeAgendamento.Consulta, 60, "Psicologia infantil", null, "Chegue 10 minutos antes."));
         tipo.Sucesso.Should().BeTrue(tipo.Mensagem);
         (await marcacao.CriarTipoAsync(new DadosDoTipoDeAtendimento("sessão longa", TipoDeAgendamento.Consulta, 30, null, null, null))).Campo.Should().Be("nome");
 
@@ -75,7 +76,7 @@ public class AgendaDeVerdadeNoBancoTests
             .Should().Equal(["08:00", "10:00", "10:30", "11:00", "08:00"], "na sexta, 08:00 e as que cabem uma hora inteira depois das 10:00; depois, segunda");
         opcoes[4].Data.Should().Be(Segunda);
         opcoes.Should().OnlyContain(o => o.Fim == o.Inicio.AddMinutes(60) && o.Profissional == "Psic. Exemplo Série");
-        (await consultas.ProximosHorariosAsync(new BuscaDeHorario(null, "Cardiologia", null, Sexta))).Should().BeEmpty("ninguém atende cardiologia");
+        (await consultas.ProximosHorariosAsync(new BuscaDeHorario(null, "Dermatologia", null, Sexta))).Should().BeEmpty("ninguém atende dermatologia");
 
         (await marcacao.AtivarTipoAsync(tipo.Valor, false)).Sucesso.Should().BeTrue();
         (await consultas.TiposAsync()).Should().BeEmpty();
@@ -163,7 +164,7 @@ public class AgendaDeVerdadeNoBancoTests
         manha.Sucesso.Should().BeTrue(manha.Mensagem);
         (await marcacao.IncluirNaEsperaAsync(new DadosDaEspera(c.Outro, c.Psicologo, null, null, 0, null, null, PrioridadeDaEspera.Alta, null))).Campo
             .Should().Be("paciente", "já está na lista para o mesmo profissional");
-        var urgente = await marcacao.IncluirNaEsperaAsync(new DadosDaEspera(c.Paciente, null, "psicologia", null, 0, null, null, PrioridadeDaEspera.Urgente, "Prefere ligação"));
+        var urgente = await marcacao.IncluirNaEsperaAsync(new DadosDaEspera(c.Paciente, null, "psicologia infantil", null, 0, null, null, PrioridadeDaEspera.Urgente, "Prefere ligação"));
         urgente.Sucesso.Should().BeTrue(urgente.Mensagem);
 
         var consultas = a.Servico<IConsultasDaAgenda>();

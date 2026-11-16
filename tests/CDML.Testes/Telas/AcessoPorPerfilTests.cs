@@ -50,14 +50,15 @@ public class AcessoPorPerfilTests : ContextoDasTelas
     {
         { "Master", InicioComRecados + Recepcao + Consultorio + " | Faturamento: " + string.Join(", ", Faturamento) + " | Financeiro: " + string.Join(", ", Financeiro)
             + " | Particular: Caixa do dia, Régua de cobrança | Análise: Indicadores"
-            + " | Cadastros: Primeira configuração, Convênios e preços, Tabela do particular, Profissionais da clínica, Cadastros, Usuários e acessos, Integrações" },
+            + " | Cadastros: Primeira configuração, Convênios e preços, Tabela do particular, Profissionais da clínica, Especialidades e exames, Cadastros, Usuários e acessos, Integrações" },
         // O Gerente configura o financeiro (15/11/2026): vê a Primeira configuração e as Integrações (só PIX, feriados e dados da clínica).
         { "Gerente", InicioComRecados + Recepcao + Consultorio + " | Faturamento: " + string.Join(", ", Faturamento) + " | Financeiro: " + string.Join(", ", Financeiro)
             + " | Particular: Caixa do dia, Régua de cobrança | Análise: Indicadores"
-            + " | Cadastros: Primeira configuração, Convênios e preços, Tabela do particular, Profissionais da clínica, Cadastros, Integrações" },
+            + " | Cadastros: Primeira configuração, Convênios e preços, Tabela do particular, Profissionais da clínica, Especialidades e exames, Cadastros, Integrações" },
         { "Financeiro", InicioComRecados + " | Faturamento: " + string.Join(", ", Faturamento) + " | Financeiro: " + string.Join(", ", Financeiro)
             + " | Particular: Caixa do dia, Régua de cobrança | Análise: Indicadores | Cadastros: Convênios e preços, Tabela do particular, Profissionais da clínica, Cadastros" },
-        { "Recepção", "Início: Início" + Recepcao },
+        // A recepção configura os tipos de atendimento (Agenda › configurar): o cadastro deles e das especialidades é uma porta só.
+        { "Recepção", "Início: Início" + Recepcao + " | Cadastros: Especialidades e exames" },
         { "Profissional", InicioComRecados + Consultorio },
         { "Painel de chamada", "Início: Início" },
     };
@@ -113,7 +114,7 @@ public class AcessoPorPerfilTests : ContextoDasTelas
         // Ctrl K: só o Início; nenhuma ação de dinheiro.
         var m = RenderComponent<MainLayout>(p => p.Add(x => x.Body, (RenderFragment)(b => b.AddMarkupContent(0, "<h1>Conteúdo</h1>"))));
         NaFila(m, () => m.Find(".comando-gatilho").Click());
-        m.FindAll(".comando__item").Select(i => i.TextContent).Should().Equal("Início", "Recepção do dia", "Agenda", "Pré-atendimento", "Recados e pendências", "Retenção", "Pacientes", "Caixa do balcão", "Salas e painel", "Atender ligação");
+        m.FindAll(".comando__item").Select(i => i.TextContent).Should().Equal("Início", "Recepção do dia", "Agenda", "Pré-atendimento", "Recados e pendências", "Retenção", "Pacientes", "Caixa do balcão", "Salas e painel", "Especialidades e exames", "Atender ligação");
         m.Find(".comando").TextContent.Should().NotContain("R$");
     }
 
@@ -240,7 +241,7 @@ public class AcessoPorPerfilTests : ContextoDasTelas
 
         verComo.Escolher(UsuarioDaPrevia.IdFixo, "recepcao").Should().BeTrue();
         usuario.Pode(CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro.Ver).Should().BeFalse();
-        MenuDoSistema.VisiveisPara(usuario).Select(g => g.Titulo).Should().Equal("Início", "Recepção");
+        MenuDoSistema.VisiveisPara(usuario).Select(g => g.Titulo).Should().Equal("Início", "Recepção", "Cadastros");
         Services.GetRequiredService<ILimiteDePermissoes>().Permite(UsuarioDaPrevia.IdFixo, CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro.Ver)
             .Should().BeFalse("a barreira por endereço consulta o mesmo teto");
 

@@ -68,7 +68,7 @@ public class RecepcaoTelaTests : ContextoDasTelas
     public void Agenda_mostra_o_dia_em_grade_com_o_livre_que_agenda_o_sem_grade_e_a_linha_do_agora()
     {
         var t = Abrir<Agenda>(x => x.FindAll(".grade-agenda__col").Count > 0);
-        t.FindAll(".grade-agenda__cab .grade-agenda__nome").Select(c => c.TextContent).Should().Contain(["Dra. Lívia Moraes", "Psic. Rafael Queiroz", "Ft. Marina Albuquerque Sampaio"]);
+        t.FindAll(".grade-agenda__cab .grade-agenda__nome").Select(c => c.TextContent).Should().Contain(["Dra. Lívia Moraes", "Psic. Rafael Queiroz", "Fga. Marina Albuquerque Sampaio"]);
         t.FindAll("[data-sem-grade]").Should().ContainSingle("o psicólogo ainda não tem grade").Which.TextContent.Should().Contain("Definir a grade");
         t.FindAll("[data-agora]").Should().NotBeEmpty("hoje, a linha do agora corta a grade");
         t.FindAll(".grade-agenda__bloco").Should().NotBeEmpty();
@@ -98,7 +98,7 @@ public class RecepcaoTelaTests : ContextoDasTelas
         Esperar(t, () => t.FindAll("#ep-busca").Count == 1);
         t.Find("#ag-profissional").QuerySelector("option[selected]")!.TextContent.Should().NotBe("Escolha…", "o horário clicado já traz o profissional");
         t.Find("#ag-hora").QuerySelector("option[selected]")!.TextContent.Should().MatchRegex("^[0-9]{2}:[0-9]{2}$", "e a hora");
-        t.Find("#ag-tipo").QuerySelector("option[selected]")!.TextContent.Should().Contain("Sessão de fisioterapia", "o tipo que o sistema sabe: o da especialidade");
+        t.Find("#ag-tipo").QuerySelector("option[selected]")!.TextContent.Should().Contain("Sessão de fonoaudiologia", "o tipo que o sistema sabe: o da especialidade");
         t.FindAll("[data-preparo]").Should().ContainSingle("o preparo do tipo para ler ao paciente");
     }
 

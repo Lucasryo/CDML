@@ -28,9 +28,9 @@ public static class FiltrosNaTela
     public static IReadOnlyList<Opcao> Profissionais(IEnumerable<ProfissionalNaAgenda> ps) =>
         ps.OrderBy(p => p.Nome, StringComparer.Create(Formato.PtBr, true)).Select(p => new Opcao(p.ProfissionalId.ToString(), p.Nome)).ToList();
 
-    public static IReadOnlyList<Opcao> Especialidades(IEnumerable<ProfissionalNaAgenda> ps) =>
-        ps.Where(p => p.Especialidade is not null).Select(p => p.Especialidade!).Distinct(StringComparer.OrdinalIgnoreCase)
-            .OrderBy(e => e, StringComparer.Create(Formato.PtBr, true)).Select(e => new Opcao(e, e)).ToList();
+    /// <summary>A escolha da especialidade vem do cadastro da clínica (ativas, na ordem dela), não do texto dos profissionais.</summary>
+    public static IReadOnlyList<Opcao> Especialidades(IEnumerable<CDML.Aplicacao.Cadastros.Especialidades.EspecialidadeNaTela> cadastro) =>
+        cadastro.Where(e => e.Ativa).Select(e => new Opcao(e.Nome, e.Nome)).ToList();
 
     public static IReadOnlyList<Opcao> Tipos(IEnumerable<TipoDeAtendimentoNaTela> tipos) =>
         tipos.Where(t => t.Ativo).Select(t => new Opcao(t.TipoId.ToString(), t.Nome)).ToList();
@@ -98,10 +98,6 @@ public static class FiltrosNaTela
 
     public static IReadOnlyList<Opcao> ProfissionaisDaRetencao(IEnumerable<ProfissionalNaRetencao> ps) =>
         ps.OrderBy(p => p.Nome, StringComparer.Create(Formato.PtBr, true)).Select(p => new Opcao(p.Id.ToString(), p.Nome)).ToList();
-
-    public static IReadOnlyList<Opcao> EspecialidadesDaRetencao(IEnumerable<ProfissionalNaRetencao> ps) =>
-        ps.Where(p => !string.IsNullOrWhiteSpace(p.Especialidade)).Select(p => p.Especialidade!.Trim()).Distinct(StringComparer.OrdinalIgnoreCase)
-            .OrderBy(e => e, StringComparer.Create(Formato.PtBr, true)).Select(e => new Opcao(e, e)).ToList();
 
     // ───── Do estado da barra para o filtro da consulta ─────
 

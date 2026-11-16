@@ -38,6 +38,8 @@ public static class RegistroDaRecepcao
         // A mesa da secretária. O aviso do imprevisto por mensagem fica desligado até a clínica ter o modelo aprovado na Meta.
         servicos.TryAddScoped<IAvisoDeImprevistoAoPaciente, AvisoDeImprevistoDesligado>();
         servicos.AddScoped<IServicoDaMesa, ServicoDaMesa>();
+        // As especialidades da clínica e o catálogo inicial (docs/decisoes/especialidades-e-exames.md).
+        servicos.AddScoped<Cadastros.Especialidades.IServicoDeEspecialidades, Cadastros.Especialidades.ServicoDeEspecialidades>();
         return servicos;
     }
 }

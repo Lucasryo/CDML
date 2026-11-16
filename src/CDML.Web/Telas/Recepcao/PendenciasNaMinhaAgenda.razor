@@ -1,5 +1,6 @@
 @using CDML.Aplicacao.Recepcao
 @inject IPendenciasNaTela Servico
+@inject IEspecialidadesNaTela Especialidades
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject Notificacoes Notificacoes
 @inject ILogger<PendenciasNaMinhaAgenda> Log
@@ -103,7 +104,7 @@
             var profissionais = await Servico.ProfissionaisAsync();
             _opcoesDePaciente = [.. _pacientes.Select(p => new Opcao(p.PacienteId.ToString(), $"{p.Nome} · {Formato.DataRelativa(p.Data, Relogio.Hoje)}"))];
             _opcoesDeProfissional = [.. profissionais.Select(p => new Opcao(p.ProfissionalId.ToString(), p.Especialidade is { } e ? $"{p.Nome} · {e}" : p.Nome))];
-            _especialidades = [.. profissionais.Where(p => p.Especialidade is not null).Select(p => p.Especialidade!).Distinct().Order().Select(e => new Opcao(e, e))];
+            _especialidades = [.. FiltrosNaTela.Especialidades(await Especialidades.ListarAsync())];
         }
 #pragma warning disable CA1031 // sem as listas, o formulário mostra o vazio e o motor recusa com a frase
         catch (Exception ex) { Log.LogWarning(ex, "Pedir retorno: listas não lidas"); }
