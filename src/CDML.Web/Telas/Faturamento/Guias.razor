@@ -231,6 +231,8 @@
     private Guid? _baixando;
     private string _numeroDaLinha = string.Empty;
     private string? _dicaDaLinha;
+    private bool _baixouSemNumero;
+    private const string SemNumeroNoPortal = "Cole o número que o portal do convênio gerou para esta guia.";
     private bool _gravandoLinha;
     private string? _falhaDaLinha;
     private ElementReference _campoDaLinha, _entradaDaLinha, _listaRef, _loteRef, _arcoRef;
@@ -531,13 +533,14 @@
                 <AvisosDaGuia Avisos="_detalhe.Avisos" OnVerGuia="VerGuia" />
                 @if (baixando && Usuario.Pode(P.Baixar))
                 {
-                    var estado = _numeroDaLinha.Length == 0 ? "normal" : _dicaDaLinha is null ? "colado" : "erro";
+                    // Vazio fica neutro até a pessoa tentar baixar; aí a frase aparece junto do campo (antes o clique não mostrava nada).
+                    var estado = _numeroDaLinha.Trim().Length == 0 ? (_baixouSemNumero ? "erro" : "normal") : _dicaDaLinha is null ? "colado" : "erro";
                     <div class="guias__pe">
                         <label class="campo-baixa" data-estado="@estado" @ref="_campoDaLinha" data-campo-baixa>
                             <span class="campo-baixa__rotulo">Número da guia no portal</span>
                             <input class="campo-baixa__entrada" autocomplete="off" placeholder="Cole aqui o número" value="@_numeroDaLinha" readonly="@_gravandoLinha" @ref="_entradaDaLinha"
                                    aria-invalid="@(estado == "erro" ? "true" : null)" @oninput="e => DigitarNaLinhaAsync(e.Value?.ToString())" @onkeydown="TeclaNaBaixaAsync" @onkeydown:stopPropagation="true" />
-                            <span class="campo-baixa__sinal" aria-live="polite">@if (estado == "colado") {<svg viewBox="0 0 16 16" aria-label="certo"><path data-check d="M4 8l3 3 5-6" /></svg>} else if (estado == "erro") {@_dicaDaLinha}</span>
+                            <span class="campo-baixa__sinal" aria-live="polite">@if (estado == "colado") {<svg viewBox="0 0 16 16" aria-label="certo"><path data-check d="M4 8l3 3 5-6" /></svg>} else if (estado == "erro") {@(_dicaDaLinha ?? SemNumeroNoPortal)}</span>
                         </label>
                         <p class="suave t-12">Ao baixar, @Formato.Dinheiro(l.Valor) entram no a receber de @l.Convenio.</p>
                         @if (_falhaDaLinha is { } falha) {<Aviso Tipo="erro" data-falha-baixa>@falha <button type="button" class="link" @onclick="BaixarLinhaAsync">Tentar de novo</button></Aviso>}
@@ -666,6 +669,7 @@
             _baixando = item.Id;
             _numeroDaLinha = _numeros.GetValueOrDefault(item.Id) ?? string.Empty;
             _dicaDaLinha = null;
+            _baixouSemNumero = false;
             _falhaDaLinha = null;
         }
         _corrigindo = false;
@@ -709,6 +713,7 @@
         _baixando = item.Id;
         _numeroDaLinha = _numeros.GetValueOrDefault(item.Id) ?? string.Empty;
         _dicaDaLinha = null;
+        _baixouSemNumero = false;
         _falhaDaLinha = null;
         _focarCampo = true;
         if (_numeroDaLinha.Length > 0) await ConferirLinhaAsync();
@@ -718,6 +723,7 @@
     {
         _numeroDaLinha = valor ?? string.Empty;
         _falhaDaLinha = null;
+        _baixouSemNumero = false;
         await ConferirLinhaAsync();
     }
 
@@ -737,6 +743,7 @@
     private async Task BaixarLinhaAsync()
     {
         if (_baixando is not { } id || _gravandoLinha) return;
+        if (_numeroDaLinha.Trim().Length == 0) { _baixouSemNumero = true; return; }
         await ConferirLinhaAsync();
         if (_dicaDaLinha is not null) return;
         _gravandoLinha = true;

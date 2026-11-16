@@ -170,12 +170,14 @@ banco por clínica. O sistema é construído do zero; o `Clinica` é só referê
 | `src/CDML.Integracoes` | Adaptadores: extrato OFX/planilha, PIX, CNPJ, calendário, e-mail (Resend) |
 | `src/CDML.Web` | Telas (Blazor no servidor) e o design system em CSS |
 | `tests/CDML.Testes` | Testes, um diretório por frente |
+| `tests/CDML.Robos` | Os robôs: o do roteiro e o explorador, num navegador de verdade sobre a prévia ([decisão](docs/decisoes/robos-de-teste.md)) |
 
 ## Comandos
 
 ```bash
 dotnet build CDML.sln -warnaserror        # aviso é erro
 dotnet test CDML.sln                       # testes; os de banco real pedem CDML_TESTES_POSTGRES
+CDML_ROBOS=roteiro dotnet test tests/CDML.Robos   # robô do roteiro (pede CDML_TESTES_POSTGRES); explorador: CDML_ROBOS=explorador
 python3 tools/conferir-segredos.py         # segredo ou IP no repositório
 python3 tools/conferir-grade.py            # regra de 8 no CSS (chega com o design system)
 ConnectionStrings__Clinica="Host=...;Database=...;Username=...;Password=..." dotnet run --project src/CDML.Web

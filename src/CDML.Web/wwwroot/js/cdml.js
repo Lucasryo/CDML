@@ -5,7 +5,10 @@
   'use strict';
   var raiz = document.documentElement;
   var moldura = null;
+  /* As listas vivas, cada uma com o número que o registro devolveu. Soltar é pelo número: a referência que o .NET manda
+     chega como um objeto JS novo a cada chamada, e a comparação por identidade nunca soltava (achado do robô explorador). */
   var listas = [];
+  var ultimaLista = 0;
   var ultimoFoco = null;
 
   function digitando() {
@@ -55,7 +58,7 @@
       if (b) { e.preventDefault(); b.focus(); }
       return;
     }
-    var lista = listas[listas.length - 1];
+    var lista = listas.length ? listas[listas.length - 1].ref : null;
     if (!lista) return;
     if (e.key === 'j' || e.key === 'ArrowDown') { e.preventDefault(); lista.invokeMethodAsync('Mover', 1); }
     else if (e.key === 'k' || e.key === 'ArrowUp') { e.preventDefault(); lista.invokeMethodAsync('Mover', -1); }
@@ -185,8 +188,8 @@
         if (linha) linha.scrollIntoView({ block: 'nearest' });
       }
     },
-    registrarLista: function (ref) { listas.push(ref); },
-    soltarLista: function (ref) { listas = listas.filter(function (l) { return l !== ref; }); },
+    registrarLista: function (ref) { ultimaLista += 1; listas.push({ numero: ultimaLista, ref: ref }); return ultimaLista; },
+    soltarLista: function (numero) { listas = listas.filter(function (l) { return l.numero !== numero; }); },
     abrirFlutuante: function (caixa) {
       ultimoFoco = document.activeElement;
       if (!caixa) return;

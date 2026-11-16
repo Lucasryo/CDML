@@ -39,3 +39,7 @@ Aprovada esta etapa, o sistema cresce para recepção, gerência e consultório.
 
 Leia o [`CLAUDE.md`](CLAUDE.md) antes da primeira linha. Ele tem as regras de UX, DX, CX e UI,
 a regra de 8 e o que não pode entrar no repositório.
+
+Os testes rodam com `dotnet test CDML.sln`. Os **robôs** (o do roteiro, a cada PR, e o explorador, toda madrugada)
+usam o sistema num navegador de verdade com dados fictícios e deixam um relatório com o passo a passo e a captura de cada
+falha: ver [`docs/decisoes/robos-de-teste.md`](docs/decisoes/robos-de-teste.md).

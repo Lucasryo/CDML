@@ -128,7 +128,7 @@ else
                 <ul class="lista-fio" data-tarefas>
                     @foreach (var t in ts)
                     {
-                        <li data-tarefa="@t.Id">
+                        <li @key="t.Id" data-tarefa="@t.Id">
                             <div class="secao__cab"><div><h3 class="t-14 forte">@t.Devedor</h3>
                                 <p class="t-12 suave"><span class="num" data-telefone>@(t.Telefone ?? "sem telefone válido no cadastro")</span> · <Valor Quantia="t.Valor" /> · @t.DiasEmAtraso dias de atraso</p>
                                 @if (t.CanalTrocado is not null) {<p class="t-12 suave">@t.CanalTrocado</p>}</div>
@@ -139,7 +139,7 @@ else
                                 <div class="linha g-8 linha--quebra">
                                     @if (t.Link is not null) {<Botao Compacto="true" Icone="celular" Href="@t.Link" target="_blank" rel="noopener">Abrir no WhatsApp</Botao>}
                                     <Botao Tipo="texto" Compacto="true" OnClick="() => CopiarAsync(t.Mensagem)">Copiar a mensagem</Botao>
-                                    <Botao Tipo="texto" Compacto="true" OnClick="() => MarcarAsync(t)" data-acao="marcar-enviada">Enviei</Botao>
+                                    <Botao Tipo="texto" Compacto="true" OnClick="() => MarcarAsync(t)" Feito="@(_enviada == t.Id ? "Enviada" : null)" data-acao="marcar-enviada">Enviei</Botao>
                                     <Botao Tipo="texto" Compacto="true" OnClick="() => AbrirNaoConseguiu(t)" data-acao="nao-conseguiu">Não consegui</Botao>
                                     @if (PodePausar) {<Botao Tipo="texto" Compacto="true" OnClick="() => AbrirPausa(t.DevedorId, t.Devedor, Promessa)" data-acao="promessa">Prometeu pagar</Botao>}
                                 </div>
@@ -610,9 +610,29 @@ else
         catch (InvalidOperationException) { }
     }
 
+    /// <summary>
+    /// O tempo que o "✓ Enviada" fica parado no lugar antes de a tarefa sair da lista: o limite de um clique duplo nos
+    /// sistemas (500 ms). Sem ele, o segundo clique caía no "Enviei" da tarefa seguinte, que subia para o mesmo lugar, e
+    /// marcava como enviada a mensagem de outro devedor (achado do robô do roteiro). Não é animação: vale também com
+    /// "reduzir movimento".
+    /// </summary>
+    private const int TempoDoCliqueDuplo = 500;
+
+    private Guid? _enviada;
+
     private async Task MarcarAsync(TarefaDeWhatsApp t)
     {
-        Mostrar(await Servico.MarcarEnviadaAsync(t.Id));
+        if (_enviada is not null) return;
+        var r = await Servico.MarcarEnviadaAsync(t.Id);
+        Mostrar(r);
+        if (r.Ok)
+        {
+            _enviada = t.Id;
+            StateHasChanged();
+            await Task.Delay(TempoDoCliqueDuplo);
+            _enviada = null;
+        }
+
         await TrocarAsync("tarefas");
     }
 

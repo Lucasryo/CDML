@@ -189,7 +189,8 @@ kbd { display: inline-grid; place-items: center; min-width: var(--esp-24); heigh
 .pagina { padding: 0 var(--esp-24) var(--esp-24); max-width: var(--larg-pagina-max); display: flex; flex-direction: column; gap: var(--esp-16); }
 /* v6: o cabeçalho da tela é o topo do conteúdo: título, o que a tela faz, ações à direita e um fio de ponta a ponta. */
 .pagina__cab, .painel-cab { margin: 0 calc(-1 * var(--esp-24)); padding: var(--esp-16) var(--esp-24); min-height: var(--alt-64); border-bottom: var(--traco-1) solid var(--cor-borda); background: var(--cor-fundo); }
-.pagina__cab { display: flex; align-items: center; justify-content: space-between; gap: var(--esp-24); }
+/* Quando título e ações não cabem numa linha (1024 com o menu aberto), as ações descem: nenhuma some (achado do robô explorador). */
+.pagina__cab { display: flex; flex-wrap: wrap; flex-shrink: 0; align-items: center; justify-content: space-between; gap: var(--esp-8) var(--esp-24); }
 .pagina__cab h1 { font: var(--tipo-titulo-tela); letter-spacing: var(--espacamento-titulo); }
 .pagina__cab p { color: var(--cor-texto-suave); margin-top: var(--esp-4); max-width: var(--larg-720); }
 .secao { display: flex; flex-direction: column; gap: var(--esp-16); }
@@ -286,7 +287,7 @@ textarea.entrada { height: auto; min-height: var(--alt-120); padding: var(--esp-
 /* ================= Barra de filtros (BarraDeFiltros, docs/design-system/filtros.md) =================
    Uma linha entre as abas e a lista: busca, pílulas dos filtros principais, "Mais filtros" e a contagem à direita. Com filtro
    ligado, a fila de chips embaixo. Pílula com filtro escolhido: lagoa clara, como o filtro de situação ligado. */
-.barra-filtros { display: flex; flex-direction: column; gap: var(--esp-8); }
+.barra-filtros { display: flex; flex-direction: column; gap: var(--esp-8); min-width: 0; max-width: 100%; }
 .barra-filtros__linha { display: flex; align-items: center; gap: var(--esp-8); flex-wrap: wrap; min-width: 0; }
 .barra-filtros__linha .busca { min-width: var(--larg-200); flex: 0 1 var(--larg-280); }
 /* A busca larga (o caminho principal da tela, Pacientes) guarda a largura em que o rótulo cabe inteiro também na barra. */
@@ -315,6 +316,9 @@ textarea.entrada { height: auto; min-height: var(--alt-120); padding: var(--esp-
   font: var(--tipo-meta); color: var(--cor-texto); cursor: pointer;
   transition: border-color var(--mov-rapido) var(--curva-padrao), background-color var(--mov-rapido) var(--curva-padrao);
 }
+/* Busca longa não estica o chip além da barra (achado do robô explorador): o texto encurta com reticências; o inteiro fica no title e no aria-label. */
+.chip-filtro { max-width: 100%; min-width: 0; }
+.chip-filtro > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chip-filtro .icone { color: var(--cor-texto-suave); }
 .chip-filtro:hover { border-color: var(--cor-borda-controle); background: var(--cor-hover); }
 .chip-filtro:focus-visible { outline: var(--traco-2) solid var(--cor-foco); outline-offset: var(--traco-2); }
@@ -800,6 +804,8 @@ h1[tabindex="-1"]:focus { outline: none; }
    texto em cinza: o sistema não sabe, a pessoa escolhe. Com erro, contorno de 2 px na cor de erro (a frase fica embaixo). */
 .menu-chip--campo { display: flex; width: 100%; }
 .menu-chip--campo .menu-chip__menu { right: 0; }
+/* No título da tela o seletor (o período) fica na borda direita: o menu abre para a esquerda, senão passa da tela em 1024 (achado do robô explorador). */
+.pagina__cab .menu-chip__menu, .painel-cab .menu-chip__menu { left: auto; right: 0; }
 .escolha {
   display: flex; align-items: center; justify-content: space-between; gap: var(--esp-8); width: 100%; min-width: 0;
   height: var(--controle-40); padding: 0 var(--esp-16); border: var(--traco-1) solid var(--cor-borda-controle); border-radius: var(--raio-campo);

@@ -86,7 +86,7 @@
             @foreach (var c in Chips)
             {
                 var chip = c;
-                <button type="button" class="chip-filtro" aria-label="@($"Tirar o filtro {chip.Texto}")" @onclick="() => TirarAsync(chip)" data-chip-filtro="@chip.Chave">
+                <button type="button" class="chip-filtro" title="@chip.Texto" aria-label="@($"Tirar o filtro {chip.Texto}")" @onclick="() => TirarAsync(chip)" data-chip-filtro="@chip.Chave">
                     <span>@chip.Texto</span><Icone Nome="fechar" />
                 </button>
             }

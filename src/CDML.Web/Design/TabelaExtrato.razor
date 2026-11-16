@@ -145,6 +145,8 @@
     /// <summary>As linhas já desenhadas, pela chave: é para onde o foco volta quando o painel fecha.</summary>
     private readonly Dictionary<object, ElementReference> _linhas = [];
     private DotNetObjectReference<TabelaExtrato<TItem>>? _ref;
+    /// <summary>O número que o cdml.js deu a esta lista ao registrá-la; é por ele que ela sai quando a tabela some.</summary>
+    private int _numeroDaLista;
     private ElementReference _corpo, _rolagem;
     private IReadOnlyList<TItem>? _itensAnteriores;
     private object? _resolvidoVisto;
@@ -241,7 +243,7 @@
 
             if (!firstRender) return;
             _ref = DotNetObjectReference.Create(this);
-            await JS.InvokeVoidAsync("cdml.registrarLista", _ref);
+            _numeroDaLista = await JS.InvokeAsync<int>("cdml.registrarLista", _ref);
             // A página do endereço (?pagina=3): quem chegou por um link ou voltou para a tela cai onde estava.
             if (Paginada && PaginaNoEndereco && !NoBanco && Selecionado is null)
             {
@@ -402,7 +404,7 @@
     {
         if (_troca is not null) _troca.Trocou -= VisaoTrocou;
         if (_ref is null) return;
-        try { await JS.InvokeVoidAsync("cdml.soltarLista", _ref); }
+        try { await JS.InvokeVoidAsync("cdml.soltarLista", _numeroDaLista); }
         catch (JSDisconnectedException) { }
         catch (InvalidOperationException) { }
         _ref.Dispose();
