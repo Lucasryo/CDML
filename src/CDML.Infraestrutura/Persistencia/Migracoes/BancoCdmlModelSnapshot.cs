@@ -516,6 +516,56 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                         });
                 });
 
+            modelBuilder.Entity("CDML.Dominio.Cadastros.EspecialidadeDaClinica", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("AlteradoEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("AlteradoPorNome")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<bool>("Ativa")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTimeOffset>("CriadoEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CriadoPorNome")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("Nome")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<int>("Ordem")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("TituloDoProfissional")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<uint>("Versao")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Nome")
+                        .IsUnique();
+
+                    b.ToTable("EspecialidadesDaClinica", "cdml");
+                });
+
             modelBuilder.Entity("CDML.Dominio.Cadastros.FormaDePagamento", b =>
                 {
                     b.Property<Guid>("Id")
@@ -4909,11 +4959,18 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                         .HasMaxLength(1000)
                         .HasColumnType("character varying(1000)");
 
+                    b.Property<int>("Local")
+                        .HasColumnType("integer");
+
                     b.Property<int>("Natureza")
                         .HasColumnType("integer");
 
                     b.Property<string>("Nome")
                         .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.Property<string>("Parceiro")
                         .HasMaxLength(80)
                         .HasColumnType("character varying(80)");
 

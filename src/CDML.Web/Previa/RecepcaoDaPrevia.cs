@@ -323,8 +323,11 @@ public sealed partial class RecepcaoDaPrevia
         }
 
         // A fila de agora (relativa à hora em que a prévia sobe): quem espera há muito, prioridades legais e os sem horário.
-        DateTimeOffset Ha(int minutos) => agoraReal.AddMinutes(-minutos);
-        TimeOnly HoraDe(DateTimeOffset t) => new(t.Hour, t.Minute / 10 * 10);
+        // "Há N minutos" nunca volta para ontem, e o horário marcado a partir dele nunca passa da meia-noite (a prévia sobe a
+        // qualquer hora: de madrugada ou perto da meia-noite, o horário relativo fica preso ao dia de hoje).
+        var inicioDeHoje = new DateTimeOffset(hoje.ToDateTime(TimeOnly.MinValue), agoraReal.Offset);
+        DateTimeOffset Ha(int minutos) { var t = agoraReal.AddMinutes(-minutos); return t < inicioDeHoje ? inicioDeHoje : t; }
+        TimeOnly HoraDe(DateTimeOffset t) { var h = new TimeOnly(t.Hour, t.Minute / 10 * 10); return h > new TimeOnly(22, 0) ? new TimeOnly(22, 0) : h; }
         var bento = Paciente("Bento Arruda Lins", new DateOnly(1941, 6, 4));
         var cecilia = Paciente("Cecília Duarte Moura", new DateOnly(1994, 10, 2));
         var nair = Paciente("Nair Fontes Abreu", new DateOnly(1944, 3, 28));
