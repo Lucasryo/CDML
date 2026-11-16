@@ -30,7 +30,7 @@ public sealed class BancoDasGuiasDaPrevia
     [
         (Guid.NewGuid(), Patricia, "Clínica geral"),
         (Guid.NewGuid(), Juliana, "Dermatologia"),
-        (Guid.NewGuid(), Renato, "Psicologia infantil"),
+        (Guid.NewGuid(), Renato, "Psicologia"),
     ];
 
     public static readonly ProfissionalDaGuia Patricia = new("Dra. Patrícia Gomes", "CRM", "0000001", "RJ", "225125");

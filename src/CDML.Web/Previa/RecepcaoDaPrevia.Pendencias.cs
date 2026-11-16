@@ -41,7 +41,7 @@ public sealed partial class RecepcaoDaPrevia
         d.Por(PrazoDeRetorno.Definir(tipos["Consulta"].Id, null, 30, joana, agora.AddDays(-60)));
         d.Por(PrazoDeRetorno.Definir(tipos["Consulta"].Id, convenios["Aurora Saúde"], 20, joana, agora.AddDays(-60)));
         d.Por(PrazoDeRetorno.Definir(tipos["Consulta"].Id, convenios["Vitalis"], 0, joana, agora.AddDays(-60)));
-        d.Por(PrazoDeRetorno.Definir(tipos["Sessão de psicologia infantil"].Id, null, 15, joana, agora.AddDays(-60)));
+        d.Por(PrazoDeRetorno.Definir(tipos["Sessão de psicologia"].Id, null, 15, joana, agora.AddDays(-60)));
 
         // Recados.
         Recado Recado(DadosDoRecado dados, DateTimeOffset anotadoEm) => d.Por(CDML.Dominio.Recepcao.Recado.Anotar(dados, joana, anotadoEm));

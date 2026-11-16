@@ -13,7 +13,7 @@ namespace CDML.Testes.Recepcao;
 
 /// <summary>
 /// As especialidades da clínica e o catálogo inicial, sem banco: as regras do domínio, o arquivo versionado (válido e completo:
-/// 11 especialidades, 7 exames na clínica, 9 em parceria), a conta do que falta criar e o serviço sobre dados em memória (nome
+/// 12 especialidades com a coleta, 7 exames na clínica, 9 em parceria), a conta do que falta criar e o serviço sobre dados em memória (nome
 /// único, escolha obrigatória do cadastro, compatibilidade com o texto antigo, renomear levando o nome, catálogo idempotente,
 /// trilha). Nomes de pessoas inventados.
 /// </summary>
@@ -24,8 +24,8 @@ public class RegrasDasEspecialidadesTests
 
     private static readonly string[] Especialidades =
     [
-        "Alergologia", "Angiologia", "Clínica geral", "Dermatologia", "Endocrinologia", "Fonoaudiologia", "Ginecologia", "Pediatria", "Psicologia infantil",
-        "Psiquiatria", "Urologia",
+        "Alergologia", "Angiologia", "Clínica geral", "Dermatologia", "Endocrinologia", "Fonoaudiologia", "Ginecologia", "Pediatria", "Psicologia",
+        "Psiquiatria", "Urologia", "Coleta de exames",
     ];
 
     private static readonly string[] NaClinica = ["Análise de biópsia", "Eletrocardiograma", "Exame de sangue", "Colposcopia", "Preventivo", "Ultrassonografia", "Urina e fezes"];
@@ -41,8 +41,8 @@ public class RegrasDasEspecialidadesTests
     [Fact]
     public void Especialidade_limpa_o_nome_e_recusa_o_que_nao_cabe_junto_do_campo()
     {
-        var e = EspecialidadeDaClinica.Criar("  Psicologia   infantil ", " Psicólogo infantil ", 90, Joana, Agora);
-        (e.Nome, e.TituloDoProfissional, e.Ordem, e.Ativa, e.CriadoPorNome).Should().Be(("Psicologia infantil", "Psicólogo infantil", 90, true, "Joana Exemplo"));
+        var e = EspecialidadeDaClinica.Criar("  Coleta   de exames ", " Responsável pela coleta ", 90, Joana, Agora);
+        (e.Nome, e.TituloDoProfissional, e.Ordem, e.Ativa, e.CriadoPorNome).Should().Be(("Coleta de exames", "Responsável pela coleta", 90, true, "Joana Exemplo"));
 
         FluentActions.Invoking(() => EspecialidadeDaClinica.Criar(" ", null, 0, Joana, Agora)).Should().Throw<RegraVioladaException>().Which.Campo.Should().Be("nome");
         FluentActions.Invoking(() => EspecialidadeDaClinica.Criar(new string('a', 101), null, 0, Joana, Agora)).Should().Throw<RegraVioladaException>().Which.Campo.Should().Be("nome");
@@ -66,34 +66,43 @@ public class RegrasDasEspecialidadesTests
     }
 
     [Fact]
-    public void Exame_em_parceria_guarda_o_parceiro_e_na_clinica_nao()
+    public void Exame_em_parceria_guarda_os_convenios_parceiros_sem_repetir_e_na_clinica_nao()
     {
-        var parceria = TipoDeAtendimentoDaAgenda.Criar("Mamografia", TipoDeAgendamento.Exame, 30, null, null, null, Joana, Agora, LocalDoAtendimento.EmParceria, " Centro de Imagem Exemplo ");
-        (parceria.EmParceria, parceria.Parceiro).Should().Be((true, "Centro de Imagem Exemplo"));
+        var aurora = Guid.NewGuid();
+        var vitalis = Guid.NewGuid();
+        var parceria = TipoDeAtendimentoDaAgenda.Criar("Mamografia", TipoDeAgendamento.Exame, 30, null, null, null, Joana, Agora, LocalDoAtendimento.EmParceria,
+            [aurora, vitalis, aurora, Guid.Empty]);
+        (parceria.EmParceria, parceria.ConveniosParceiros).Should().BeEquivalentTo((true, new[] { aurora, vitalis }));
+        parceria.FeitoPor(aurora).Should().BeTrue();
+        parceria.FeitoPor(Guid.NewGuid()).Should().BeFalse();
 
-        var naClinica = TipoDeAtendimentoDaAgenda.Criar("Ultrassonografia", TipoDeAgendamento.Exame, 30, null, null, null, Joana, Agora, LocalDoAtendimento.NaClinica, "Ninguém");
-        (naClinica.EmParceria, naClinica.Parceiro).Should().Be((false, (string?)null), "parceiro só existe no exame em parceria");
+        var naClinica = TipoDeAtendimentoDaAgenda.Criar("Ultrassonografia", TipoDeAgendamento.Exame, 30, null, null, null, Joana, Agora, LocalDoAtendimento.NaClinica, [aurora]);
+        (naClinica.EmParceria, naClinica.ConveniosParceiros.Length, naClinica.FeitoPor(aurora)).Should().Be((false, 0, false), "convênio parceiro só existe no exame em parceria");
 
         FluentActions.Invoking(() => TipoDeAtendimentoDaAgenda.Criar("Mamografia", TipoDeAgendamento.Exame, 30, null, null, null, Joana, Agora, LocalDoAtendimento.EmParceria,
-            new string('p', 81))).Should().Throw<RegraVioladaException>().Which.Campo.Should().Be("parceiro");
+            Enumerable.Range(0, TipoDeAtendimentoDaAgenda.ConveniosMaximos + 1).Select(_ => Guid.NewGuid()))).Should().Throw<RegraVioladaException>().Which.Campo.Should().Be("convenios");
         FluentActions.Invoking(() => TipoDeAtendimentoDaAgenda.Criar("Mamografia", TipoDeAgendamento.Exame, 30, null, null, null, Joana, Agora, (LocalDoAtendimento)7))
             .Should().Throw<RegraVioladaException>().Which.Campo.Should().Be("local");
 
-        parceria.Alterar(parceria.Nome, parceria.Natureza, 30, null, null, "Traga o pedido médico.", Joana, Agora, LocalDoAtendimento.NaClinica, "Centro de Imagem Exemplo");
-        (parceria.EmParceria, parceria.Parceiro).Should().Be((false, (string?)null));
-        RegrasDaAgenda.FraseDaParceria("Mamografia", "Centro de Imagem Exemplo").Should()
-            .Be("Mamografia é feito em parceria (Centro de Imagem Exemplo): não ocupa a agenda da clínica. Oriente o paciente com o preparo e o contato do parceiro.");
+        parceria.Alterar(parceria.Nome, parceria.Natureza, 30, null, null, "Traga o pedido médico.", Joana, Agora, LocalDoAtendimento.NaClinica, [aurora]);
+        (parceria.EmParceria, parceria.ConveniosParceiros.Length).Should().Be((false, 0));
+        RegrasDaParceria.FraseDaGrade("Mamografia").Should()
+            .Be("Mamografia é feito em parceria, via convênio: não ocupa a agenda da clínica. Registre o pedido em Pré-atendimento › Exames em parceria (gera a guia para o convênio).");
     }
 
     // ───── O catálogo versionado ─────
 
     [Fact]
-    public void O_catalogo_embutido_e_valido_e_completo_11_especialidades_7_exames_na_clinica_e_9_em_parceria()
+    public void O_catalogo_embutido_e_valido_e_completo_12_especialidades_7_exames_na_clinica_e_9_em_parceria()
     {
         var c = CatalogoInicialDaClinica.Padrao;
 
         c.Especialidades.Select(e => e.Nome).Should().Equal(Especialidades);
+        c.Versao.Should().Be(2);
         c.Especialidades.Single(e => e.Nome == "Pediatria").Profissional.Should().Be("Pediatra");
+        c.Especialidades.Single(e => e.Nome == "Psicologia").Profissional.Should().Be("Psicólogo(a)", "psicologia atende adultos também (16/11/2026)");
+        c.Especialidades.Should().NotContain(e => e.Nome.Contains("infantil", StringComparison.OrdinalIgnoreCase) || (e.Profissional ?? "").Contains("infantil", StringComparison.OrdinalIgnoreCase),
+            "nenhuma especialidade restringe idade");
         c.Exames.Where(x => x.Onde == LocalDoAtendimento.NaClinica).Select(x => x.Nome).Should().Equal(NaClinica);
         c.Exames.Where(x => x.Onde == LocalDoAtendimento.EmParceria).Select(x => x.Nome).Should().Equal(EmParceria);
         c.Exames.Should().OnlyContain(x => x.Natureza == TipoDeAgendamento.Exame);
@@ -107,8 +116,16 @@ public class RegrasDasEspecialidadesTests
         Sugerida("Ultrassonografia").Should().BeNull("sem especialidade fixa");
         Sugerida("Eletrocardiograma").Should().BeNull("sem especialidade fixa");
 
+        // A coleta ocupa alguém: vai para a agenda de quem coleta, com duração curta (decisão do dono, 16/11/2026).
+        foreach (var (coleta, minutos) in new[] { ("Exame de sangue", 10), ("Urina e fezes", 10), ("Análise de biópsia", 15) })
+        {
+            var x = c.Exames.Single(e => e.Nome == coleta);
+            (x.Onde, x.Especialidade, x.Duracao).Should().Be((LocalDoAtendimento.NaClinica, "Coleta de exames", (int?)minutos), coleta);
+        }
+
         var tipos = c.Exames.Select(x => CatalogoInicialDaClinica.TipoDe(x, Joana, Agora)).ToList();
         tipos.Should().OnlyContain(t => t.CodigoDoProcedimento == null && t.InstrucoesDePreparo == null, "código TUSS e preparo a clínica preenche: nada inventado");
+        tipos.Should().OnlyContain(t => t.ConveniosParceiros.Length == 0, "os convênios parceiros a clínica liga ao cadastrar os convênios");
         tipos.Single(t => t.Nome == "Teste da orelhinha").Should().Match<TipoDeAtendimentoDaAgenda>(t => t.EmParceria && t.DuracaoEmMinutos == TipoDeAtendimentoDaAgenda.DuracaoDaParceria);
 
         static string? Sugerida(string exame) => CatalogoInicialDaClinica.Padrao.Exames.Single(x => x.Nome == exame).Especialidade;
@@ -147,13 +164,13 @@ public class RegrasDasEspecialidadesTests
         var c = CatalogoInicialDaClinica.Padrao;
 
         var vazio = c.Planejar([], []);
-        (vazio.EspecialidadesNovas.Count, vazio.ExamesNovos.Count, vazio.EspecialidadesQueJaExistiam.Count, vazio.ExamesQueJaExistiam.Count).Should().Be((11, 16, 0, 0));
+        (vazio.EspecialidadesNovas.Count, vazio.ExamesNovos.Count, vazio.EspecialidadesQueJaExistiam.Count, vazio.ExamesQueJaExistiam.Count).Should().Be((12, 16, 0, 0));
 
         var tudo = c.Planejar(Especialidades.Select(e => e.ToUpperInvariant()), [.. NaClinica, .. EmParceria]);
-        (tudo.EspecialidadesNovas.Count, tudo.ExamesNovos.Count, tudo.EspecialidadesQueJaExistiam.Count, tudo.ExamesQueJaExistiam.Count).Should().Be((0, 0, 11, 16));
+        (tudo.EspecialidadesNovas.Count, tudo.ExamesNovos.Count, tudo.EspecialidadesQueJaExistiam.Count, tudo.ExamesQueJaExistiam.Count).Should().Be((0, 0, 12, 16));
 
         var parte = c.Planejar(["ginecologia "], ["preventivo"]);
-        parte.EspecialidadesNovas.Select(e => e.Nome).Should().NotContain("Ginecologia").And.HaveCount(10);
+        parte.EspecialidadesNovas.Select(e => e.Nome).Should().NotContain("Ginecologia").And.HaveCount(11);
         parte.ExamesQueJaExistiam.Should().Equal("Preventivo");
         parte.ExamesNovos.Single(x => x.Nome == "Colposcopia").Especialidade.Should().Be("ginecologia ", "o tipo leva o nome como a clínica já o tem");
     }
@@ -163,7 +180,7 @@ public class RegrasDasEspecialidadesTests
     private static (ServicoDeEspecialidades Servico, DadosEmMemoria Dados, UsuarioFalso Usuario) Servico()
     {
         var dados = new DadosEmMemoria();
-        var usuario = new UsuarioFalso("Joana Exemplo", [PermissoesDaRecepcao.Ver, PermissoesDaRecepcao.ConfigurarAgenda]);
+        var usuario = new UsuarioFalso("Joana Exemplo", [PermissoesDaRecepcao.Ver, PermissoesDasEspecialidades.Configurar]);
         return (new ServicoDeEspecialidades(dados, usuario, new RelogioFalso(new DateOnly(2026, 11, 16))), dados, usuario);
     }
 
@@ -185,10 +202,10 @@ public class RegrasDasEspecialidadesTests
     }
 
     [Fact]
-    public async Task Sem_a_permissao_de_configurar_a_agenda_nada_se_grava()
+    public async Task So_quem_configura_especialidades_grava_a_recepcao_que_configura_a_agenda_nao()
     {
         var (s, _, usuario) = Servico();
-        usuario.Entrar("Ana Exemplo", [PermissoesDaRecepcao.Ver]);
+        usuario.Entrar("Ana Exemplo", [PermissoesDaRecepcao.Ver, PermissoesDaRecepcao.ConfigurarAgenda]);
         (await s.CriarAsync(new DadosDaEspecialidade("Pediatria", null, null))).Motivo.Should().Be(CDML.Aplicacao.Financeiro.MotivoDaFalha.SemPermissao);
         (await s.CarregarCatalogoInicialAsync()).Motivo.Should().Be(CDML.Aplicacao.Financeiro.MotivoDaFalha.SemPermissao);
         (await s.ListarAsync()).Should().BeEmpty("ler, ela pode");
@@ -244,18 +261,18 @@ public class RegrasDasEspecialidadesTests
 
         var primeira = await s.CarregarCatalogoInicialAsync();
         primeira.Sucesso.Should().BeTrue(primeira.Mensagem);
-        (primeira.Valor!.Criados, primeira.Valor.JaExistiam).Should().Be((25, 2));
+        (primeira.Valor!.Criados, primeira.Valor.JaExistiam).Should().Be((26, 2));
         primeira.Valor.EspecialidadesQueJaExistiam.Should().Equal("Pediatria");
         primeira.Valor.TiposQueJaExistiam.Should().Equal("Mamografia");
 
         var segunda = await s.CarregarCatalogoInicialAsync();
-        (segunda.Valor!.Criados, segunda.Valor.JaExistiam).Should().Be((0, 27));
+        (segunda.Valor!.Criados, segunda.Valor.JaExistiam).Should().Be((0, 28));
 
-        dados.Ler<EspecialidadeDaClinica>().Should().HaveCount(11).And.ContainSingle(e => e.Nome == "pediatria", "o que já existia fica como está");
+        dados.Ler<EspecialidadeDaClinica>().Should().HaveCount(12).And.ContainSingle(e => e.Nome == "pediatria", "o que já existia fica como está");
         var tipos = dados.Ler<TipoDeAtendimentoDaAgenda>();
         tipos.Should().HaveCount(16);
         tipos.Count(t => t.EmParceria).Should().Be(8, "a Mamografia que já existia continua como a clínica a cadastrou");
         dados.Ler<RegistroDeAuditoria>().Count(a => a.Acao == "catalogo.carregado").Should().Be(2);
-        dados.Ler<RegistroDeAuditoria>().Last().Resumo.Should().Be("Catálogo inicial (versão 1) carregado: criados 0, já existiam 27");
+        dados.Ler<RegistroDeAuditoria>().Last().Resumo.Should().Be("Catálogo inicial (versão 2) carregado: criados 0, já existiam 28");
     }
 }

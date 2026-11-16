@@ -2,7 +2,10 @@ using CDML.Dominio.Financeiro;
 
 namespace CDML.Dominio.Recepcao;
 
-/// <summary>Onde o atendimento acontece: na clínica (ocupa a grade de um profissional) ou num parceiro (não ocupa a agenda da clínica).</summary>
+/// <summary>
+/// Onde o atendimento acontece: na clínica (ocupa a grade de um profissional; a coleta ocupa a de quem coleta) ou em parceria (feito
+/// via convênio, fora da grade: a recepção registra o pedido e ele gera a guia para o convênio parceiro).
+/// </summary>
 public enum LocalDoAtendimento
 {
     NaClinica = 0,
@@ -20,7 +23,8 @@ public sealed class TipoDeAtendimentoDaAgenda
     public const int NomeMaximo = 80;
     public const int EspecialidadeMaxima = 120;
     public const int PreparoMaximo = 1000;
-    public const int ParceiroMaximo = 80;
+    /// <summary>Quantos convênios parceiros um exame em parceria aceita (a lista é escolha, não cadastro).</summary>
+    public const int ConveniosMaximos = 30;
 
     /// <summary>O exame em parceria não ocupa a grade: a duração não é usada, e guarda-se este padrão porque a coluna é obrigatória.</summary>
     public const int DuracaoDaParceria = 30;
@@ -29,6 +33,7 @@ public sealed class TipoDeAtendimentoDaAgenda
     {
         Nome = string.Empty;
         CriadoPorNome = string.Empty;
+        ConveniosParceiros = [];
     }
 
     public Guid Id { get; private set; }
@@ -49,14 +54,20 @@ public sealed class TipoDeAtendimentoDaAgenda
     /// <summary>O que a recepção lê ao paciente ao marcar (jejum, roupa, exames a trazer). Texto da clínica, igual para todos.</summary>
     public string? InstrucoesDePreparo { get; private set; }
 
-    /// <summary>Feito na clínica (marca-se na grade) ou em parceria (não ocupa a agenda; a recepção orienta e encaminha).</summary>
+    /// <summary>Feito na clínica (marca-se na grade) ou em parceria (não ocupa a agenda; o pedido gera a guia para o convênio parceiro).</summary>
     public LocalDoAtendimento Local { get; private set; }
 
-    /// <summary>Quem faz o exame em parceria (opcional; só com <see cref="LocalDoAtendimento.EmParceria"/>).</summary>
-    public string? Parceiro { get; private set; }
+    /// <summary>
+    /// Os convênios do cadastro do faturamento que fazem o exame em parceria ("os parceiros são os convênios", decisão do dono,
+    /// 16/11/2026). Vazia: ninguém ligado ainda (o pedido recusa até a gerência ligar). Só com <see cref="LocalDoAtendimento.EmParceria"/>.
+    /// </summary>
+    public Guid[] ConveniosParceiros { get; private set; }
 
     /// <summary>Feito em parceria: não se marca na grade de nenhum profissional da clínica.</summary>
     public bool EmParceria => Local == LocalDoAtendimento.EmParceria;
+
+    /// <summary>O convênio faz este exame em parceria (está entre os ligados).</summary>
+    public bool FeitoPor(Guid convenioId) => EmParceria && ConveniosParceiros.Contains(convenioId);
 
     public bool Ativo { get; private set; }
 
@@ -69,20 +80,20 @@ public sealed class TipoDeAtendimentoDaAgenda
     public string? AlteradoPorNome { get; private set; }
 
     public static TipoDeAtendimentoDaAgenda Criar(string? nome, TipoDeAgendamento natureza, int duracaoEmMinutos, string? especialidade, string? codigo,
-        string? preparo, Autor autor, DateTimeOffset agora, LocalDoAtendimento local = LocalDoAtendimento.NaClinica, string? parceiro = null)
+        string? preparo, Autor autor, DateTimeOffset agora, LocalDoAtendimento local = LocalDoAtendimento.NaClinica, IEnumerable<Guid>? convenios = null)
     {
         ArgumentNullException.ThrowIfNull(autor);
         var t = new TipoDeAtendimentoDaAgenda { Id = Guid.NewGuid(), Ativo = true, CriadoEm = agora, CriadoPorNome = autor.Nome };
-        t.Definir(nome, natureza, duracaoEmMinutos, especialidade, codigo, preparo, local, parceiro);
+        t.Definir(nome, natureza, duracaoEmMinutos, especialidade, codigo, preparo, local, convenios);
         return t;
     }
 
     /// <summary>Muda o cadastro. O que já foi marcado guarda a duração com que foi marcado. Onde é feito vai sempre explícito (nunca volta à clínica por esquecimento).</summary>
     public void Alterar(string? nome, TipoDeAgendamento natureza, int duracaoEmMinutos, string? especialidade, string? codigo, string? preparo, Autor autor, DateTimeOffset agora,
-        LocalDoAtendimento local, string? parceiro)
+        LocalDoAtendimento local, IEnumerable<Guid>? convenios)
     {
         ArgumentNullException.ThrowIfNull(autor);
-        Definir(nome, natureza, duracaoEmMinutos, especialidade, codigo, preparo, local, parceiro);
+        Definir(nome, natureza, duracaoEmMinutos, especialidade, codigo, preparo, local, convenios);
         AlteradoEm = agora;
         AlteradoPorNome = autor.Nome;
     }
@@ -112,7 +123,7 @@ public sealed class TipoDeAtendimentoDaAgenda
     public void RenomearEspecialidade(string novoNome) => Especialidade = novoNome;
 
     private void Definir(string? nome, TipoDeAgendamento natureza, int duracaoEmMinutos, string? especialidade, string? codigo, string? preparo,
-        LocalDoAtendimento local, string? parceiro)
+        LocalDoAtendimento local, IEnumerable<Guid>? convenios)
     {
         var n = (nome ?? string.Empty).Trim();
         if (n.Length == 0)
@@ -162,10 +173,11 @@ public sealed class TipoDeAtendimentoDaAgenda
             throw new RegraVioladaException("Escolha onde é feito: na clínica ou em parceria.", "local");
         }
 
-        var pa = local == LocalDoAtendimento.EmParceria && !string.IsNullOrWhiteSpace(parceiro) ? parceiro.Trim() : null;
-        if (pa?.Length > ParceiroMaximo)
+        // O convênio parceiro só existe no exame em parceria; a ordem é a da escolha, sem repetir.
+        var cv = local == LocalDoAtendimento.EmParceria ? (convenios ?? []).Where(c => c != Guid.Empty).Distinct().ToArray() : [];
+        if (cv.Length > ConveniosMaximos)
         {
-            throw new RegraVioladaException($"O nome do parceiro passa de {ParceiroMaximo} caracteres: resuma.", "parceiro");
+            throw new RegraVioladaException($"Escolha até {ConveniosMaximos} convênios parceiros.", "convenios");
         }
 
         Nome = n;
@@ -175,6 +187,6 @@ public sealed class TipoDeAtendimentoDaAgenda
         CodigoDoProcedimento = c;
         InstrucoesDePreparo = p;
         Local = local;
-        Parceiro = pa;
+        ConveniosParceiros = cv;
     }
 }

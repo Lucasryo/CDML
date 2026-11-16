@@ -4209,6 +4209,61 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                     b.ToTable("ListaDeEspera", "cdml");
                 });
 
+            modelBuilder.Entity("CDML.Dominio.Recepcao.PedidoDeExameEmParceria", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ConvenioId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CriadoEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CriadoPorNome")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateOnly>("DataDoExame")
+                        .HasColumnType("date");
+
+                    b.Property<Guid?>("DocumentoId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Exame")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.Property<Guid>("GuiaId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("PacienteId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("TipoDeAtendimentoId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ConvenioId");
+
+                    b.HasIndex("CriadoEm");
+
+                    b.HasIndex("DocumentoId");
+
+                    b.HasIndex("GuiaId")
+                        .IsUnique();
+
+                    b.HasIndex("PacienteId");
+
+                    b.HasIndex("TipoDeAtendimentoId");
+
+                    b.ToTable("PedidosDeExameEmParceria", "cdml");
+                });
+
             modelBuilder.Entity("CDML.Dominio.Recepcao.PrazoDeRetorno", b =>
                 {
                     b.Property<Guid>("Id")
@@ -4940,6 +4995,12 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                         .HasMaxLength(10)
                         .HasColumnType("character varying(10)");
 
+                    b.Property<Guid[]>("ConveniosParceiros")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid[]")
+                        .HasDefaultValueSql("'{}'::uuid[]");
+
                     b.Property<DateTimeOffset>("CriadoEm")
                         .HasColumnType("timestamp with time zone");
 
@@ -4967,10 +5028,6 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
 
                     b.Property<string>("Nome")
                         .IsRequired()
-                        .HasMaxLength(80)
-                        .HasColumnType("character varying(80)");
-
-                    b.Property<string>("Parceiro")
                         .HasMaxLength(80)
                         .HasColumnType("character varying(80)");
 
@@ -5994,6 +6051,38 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                         .WithMany()
                         .HasForeignKey("TipoDeAtendimentoId")
                         .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("CDML.Dominio.Recepcao.PedidoDeExameEmParceria", b =>
+                {
+                    b.HasOne("CDML.Dominio.Faturamento.ConvenioDeFaturamento", null)
+                        .WithMany()
+                        .HasForeignKey("ConvenioId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("CDML.Dominio.Recepcao.DocumentoParaEntregar", null)
+                        .WithMany()
+                        .HasForeignKey("DocumentoId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("CDML.Dominio.Faturamento.Guia", null)
+                        .WithMany()
+                        .HasForeignKey("GuiaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("CDML.Dominio.Cadastros.Contraparte", null)
+                        .WithMany()
+                        .HasForeignKey("PacienteId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("CDML.Dominio.Recepcao.TipoDeAtendimentoDaAgenda", null)
+                        .WithMany()
+                        .HasForeignKey("TipoDeAtendimentoId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("CDML.Dominio.Recepcao.PrazoDeRetorno", b =>

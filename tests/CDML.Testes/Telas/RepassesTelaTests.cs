@@ -41,7 +41,7 @@ public class RepassesTelaTests : ContextoDasTelas
         t.FindAll("[data-profissional]").Select(Texto).Should().Equal(
             "RM Dr. Rafael MouraUrologia R$ 6.101,68A fechar",
             "HP Dra. Helena PradoClínica geral R$ 4.515,00A fechar",
-            "BT Bruna TeixeiraPsicologia infantil R$ 2.240,00Fechado");
+            "BT Bruna TeixeiraPsicologia R$ 2.240,00Fechado");
         t.FindAll("[data-profissional][aria-current=true]").Should().ContainSingle().Which.GetAttribute("data-profissional").Should().Be("Dr. Rafael Moura");
         t.FindAll(".botao--principal").Should().ContainSingle("uma ação principal por vista").Which.TextContent.Should().Contain("Fechar e gerar conta a pagar");
     }

@@ -9,7 +9,8 @@ namespace CDML.Testes.Telas;
 
 /// <summary>
 /// Especialidades e exames sobre a prévia (o motor de verdade sobre dados em memória, semeados pelo catálogo inicial): as abas
-/// com contagem, a lista, a recusa junto do campo, o exame em parceria, o catálogo que não duplica e quem só lê.
+/// com contagem, a lista, a recusa junto do campo, o exame em parceria com os convênios parceiros, o catálogo que não duplica e
+/// a porta, que é só da gerência ("gerência configura", 16/11/2026).
 /// </summary>
 public class EspecialidadesTelaTests : ContextoDasTelas
 {
@@ -28,11 +29,13 @@ public class EspecialidadesTelaTests : ContextoDasTelas
     {
         var t = Abrir();
 
-        Aba(t, "especialidades").Should().Be("Especialidades 11");
+        Aba(t, "especialidades").Should().Be("Especialidades 12");
         Aba(t, "parceria").Should().Be("Em parceria 9");
         var nomes = DeTodasAsPaginas(t, f => f.FindAll("[data-especialidade]").Select(c => c.GetAttribute("data-especialidade")!));
-        nomes.Should().Equal("Alergologia", "Angiologia", "Clínica geral", "Dermatologia", "Endocrinologia", "Fonoaudiologia", "Ginecologia", "Pediatria", "Psicologia infantil",
-            "Psiquiatria", "Urologia");
+        nomes.Should().Equal("Alergologia", "Angiologia", "Clínica geral", "Dermatologia", "Endocrinologia", "Fonoaudiologia", "Ginecologia", "Pediatria", "Psicologia",
+            "Psiquiatria", "Urologia", "Coleta de exames");
+        DeTodasAsPaginas(t, f => f.FindAll("[data-especialidade]").Select(c => c.TextContent)).Should().Contain(x => x.Contains("Psicólogo(a)", StringComparison.Ordinal))
+            .And.NotContain(x => x.Contains("infantil", StringComparison.OrdinalIgnoreCase));
     }
 
     [Fact]
@@ -55,33 +58,39 @@ public class EspecialidadesTelaTests : ContextoDasTelas
         t.Find("#es-titulo").Input("Nutrólogo");
         t.Find("[data-acao=salvar-especialidade]").Click();
         Esperar(t, () => t.FindAll("#es-nome").Count == 0);
-        Aba(t, "especialidades").Should().Be("Especialidades 12");
+        Aba(t, "especialidades").Should().Be("Especialidades 13");
         Services.GetRequiredService<Notificacoes>().Itens.Should().Contain(n => n.Texto == "Nutrologia incluída nas especialidades.");
     }
 
     [Fact]
-    public void Em_parceria_mostra_o_parceiro_e_o_tipo_novo_em_parceria_nao_pede_duracao()
+    public void Em_parceria_mostra_os_convenios_parceiros_e_o_tipo_novo_escolhe_entre_os_convenios_do_cadastro()
     {
         var t = Abrir("parceria");
 
         var linhas = DeTodasAsPaginas(t, f => f.FindAll("[data-tipo]").Select(c => c.ParentElement!.TextContent));
         linhas.Should().HaveCount(9);
-        linhas.Should().Contain(l => l.Contains("Teste da orelhinha", StringComparison.Ordinal) && l.Contains("Centro Auditivo Exemplo", StringComparison.Ordinal));
-        linhas.Should().Contain(l => l.Contains("Mamografia", StringComparison.Ordinal) && l.Contains("A definir", StringComparison.Ordinal), "sem parceiro, a tela não inventa um");
+        linhas.Should().Contain(l => l.Contains("Teste da orelhinha", StringComparison.Ordinal) && l.Contains("Costa Verde, Aurora Saúde", StringComparison.Ordinal));
+        linhas.Should().Contain(l => l.Contains("Psicomotricidade", StringComparison.Ordinal) && l.Contains("Nenhum ligado", StringComparison.Ordinal),
+            "sem convênio ligado, a tela não inventa um");
 
         t.Find("[data-acao=novo-tipo]").Click();
         Esperar(t, () => t.FindAll("#tp-nome").Count == 1);
         t.Find("[data-onde-parceria]").HasAttribute("checked").Should().BeTrue("na aba Em parceria, o tipo novo já nasce em parceria");
         t.FindAll("#tp-duracao").Should().BeEmpty("em parceria não ocupa a agenda: sem duração");
+        t.FindAll("[data-convenio]").Select(c => c.GetAttribute("data-convenio")).Should().Contain(["Aurora Saúde", "Vitalis", "Costa Verde"], "os convênios ativos do cadastro");
         t.Find("#tp-nome").Input("Densitometria");
-        t.Find("#tp-parceiro").Input("Imagem Exemplo");
+        t.Find("#tp-procedimento").Input("99990099");
+        t.Find("[data-convenio='Vitalis']").Change(true);
         t.Find("[data-acao=salvar-tipo]").Click();
         Esperar(t, () => t.FindAll("#tp-nome").Count == 0);
         Aba(t, "parceria").Should().Be("Em parceria 10");
+        DeTodasAsPaginas(t, f => f.FindAll("[data-tipo]").Select(c => c.ParentElement!.TextContent))
+            .Should().Contain(l => l.Contains("Densitometria", StringComparison.Ordinal) && l.Contains("TUSS 99990099", StringComparison.Ordinal) && l.Contains("Vitalis", StringComparison.Ordinal));
 
         t.Find("#aba-clinica").Click();
         Esperar(t, () => t.FindAll("[data-tipo]").Count > 0);
-        DeTodasAsPaginas(t, f => f.FindAll("[data-tipo]").Select(c => c.GetAttribute("data-tipo")!)).Should().Contain(["Ultrassonografia", "Eletrocardiograma"]).And.NotContain("Densitometria");
+        DeTodasAsPaginas(t, f => f.FindAll("[data-tipo]").Select(c => c.GetAttribute("data-tipo")!)).Should().Contain(["Ultrassonografia", "Eletrocardiograma", "Exame de sangue"])
+            .And.NotContain("Densitometria");
     }
 
     [Fact]
@@ -94,27 +103,39 @@ public class EspecialidadesTelaTests : ContextoDasTelas
 
         t.Find("[data-acao=carregar-catalogo]").Click();
         Esperar(t, () => t.FindAll("[data-resumo-do-catalogo]").Count == 1);
-        t.Find("[data-resumo-do-catalogo]").TextContent.Should().Contain("Catálogo carregado: 0 criados, 27 já existiam.");
+        t.Find("[data-resumo-do-catalogo]").TextContent.Should().Contain("Catálogo carregado: 0 criados, 28 já existiam.");
         t.Find("[data-criados]").TextContent.Should().Be("Nenhum.");
-        Aba(t, "especialidades").Should().Be("Especialidades 11", "nada duplicou");
+        Aba(t, "especialidades").Should().Be("Especialidades 12", "nada duplicou");
     }
 
     [Fact]
-    public void Sem_configurar_a_agenda_so_le()
+    public void A_porta_e_da_gerencia_a_recepcao_que_configura_a_agenda_nao_abre_nem_ve_os_botoes()
     {
-        Services.AddScoped<IUsuarioAtual>(_ => new SoVe());
-        var t = Abrir();
+        var recepcao = new SoVe();
+        CDML.Web.Moldura.PermissaoDasTelas.PodeAbrir(recepcao, "configuracao/especialidades").Should().BeFalse("\"gerência configura\" (16/11/2026)");
+        CDML.Web.Moldura.PermissaoDasTelas.PodeAbrir(new UsuarioDeTeste(CDML.Aplicacao.Cadastros.Especialidades.PermissoesDasEspecialidades.Configurar), "configuracao/especialidades")
+            .Should().BeTrue();
 
+        // Mesmo desenhada fora da rota, sem a permissão de configurar a tela só lê.
+        Services.AddScoped<IUsuarioAtual>(_ => recepcao);
+        var t = Abrir();
         t.FindAll("[data-acao=nova-especialidade]").Should().BeEmpty();
         t.FindAll("[data-acao=abrir-catalogo]").Should().BeEmpty();
         t.FindAll("[data-acao=editar-especialidade]").Should().BeEmpty();
         t.FindAll("[data-especialidade]").Should().NotBeEmpty();
     }
 
+    private sealed class UsuarioDeTeste(params string[] permissoes) : IUsuarioAtual
+    {
+        public Guid? Id { get; } = Guid.NewGuid();
+        public string Nome => "Gerente Exemplo";
+        public bool Pode(string permissao) => permissoes.Contains(permissao);
+    }
+
     private sealed class SoVe : IUsuarioAtual
     {
         public Guid? Id { get; } = Guid.NewGuid();
         public string Nome => "Ana Exemplo";
-        public bool Pode(string permissao) => permissao is CDML.Aplicacao.Recepcao.PermissoesDaRecepcao.Ver;
+        public bool Pode(string permissao) => permissao is CDML.Aplicacao.Recepcao.PermissoesDaRecepcao.Ver or CDML.Aplicacao.Recepcao.PermissoesDaRecepcao.ConfigurarAgenda;
     }
 }

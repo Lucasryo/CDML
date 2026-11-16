@@ -22,13 +22,6 @@ public static class RegrasDaAgenda
 {
     private static readonly CultureInfo PtBr = CultureInfo.GetCultureInfo("pt-BR");
 
-    /// <summary>
-    /// A recusa de marcar (ou pôr na espera) um exame feito em parceria: ele não ocupa a grade de nenhum profissional da
-    /// clínica. A frase diz o que fazer em vez disso (docs/decisoes/especialidades-e-exames.md).
-    /// </summary>
-    public static string FraseDaParceria(string exame, string? parceiro) =>
-        $"{exame} é feito em parceria{(parceiro is null ? string.Empty : $" ({parceiro})")}: não ocupa a agenda da clínica. Oriente o paciente com o preparo e o contato do parceiro.";
-
     /// <summary>Recusa com a frase (e o campo) quando o horário não pode ser marcado.</summary>
     /// <param name="agoraNaClinica">A hora de agora no fuso da clínica.</param>
     /// <param name="feriado">O nome do feriado na data, se for feriado no calendário da clínica.</param>

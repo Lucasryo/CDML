@@ -708,11 +708,16 @@
     ];
 
     /// <summary>O menu chama o delegado de dentro dele: a página se redesenha aqui (o delegado não é um EventCallback).</summary>
+    /// <remarks>
+    /// Os tipos de atendimento e as especialidades moram num cadastro só (Especialidades e exames), que é da gerência ("gerência
+    /// configura", 16/11/2026): o atalho só aparece para quem pode configurá-los.
+    /// </remarks>
     private List<AcaoDoMenu> AcoesDeConfigurar() =>
     [
         new("Grade dos profissionais", () => { AbrirGrade(null); return InvokeAsync(StateHasChanged); }, Chave: "grade"),
-        // Os tipos de atendimento e as especialidades moram num cadastro só (Especialidades e exames): uma porta por pergunta.
-        new("Tipos de atendimento e especialidades", () => { Nav.NavigateTo("configuracao/especialidades?aba=clinica"); return Task.CompletedTask; }, Chave: "tipos"),
+        .. Usuario.Pode(CDML.Aplicacao.Cadastros.Especialidades.PermissoesDasEspecialidades.Configurar)
+            ? [new AcaoDoMenu("Tipos de atendimento e especialidades", () => { Nav.NavigateTo("configuracao/especialidades?aba=clinica"); return Task.CompletedTask; }, Chave: "tipos")]
+            : Array.Empty<AcaoDoMenu>(),
         new("Bloquear horário", () => { AbrirBloqueio(); return InvokeAsync(StateHasChanged); }, Chave: "bloquear"),
     ];
 

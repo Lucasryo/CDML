@@ -44,8 +44,8 @@ public sealed partial class RecepcaoDaPrevia
         var ultrassom = tipos["Ultrassonografia"];
         var eletro = tipos["Eletrocardiograma"];
         var consulta = tipos["Consulta"];
-        ultrassom.Alterar(ultrassom.Nome, ultrassom.Natureza, ultrassom.DuracaoEmMinutos, ultrassom.Especialidade, CodigoDoUltrassom, ultrassom.InstrucoesDePreparo, autor, agora, ultrassom.Local, ultrassom.Parceiro);
-        eletro.Alterar(eletro.Nome, eletro.Natureza, eletro.DuracaoEmMinutos, eletro.Especialidade, CodigoDoEletro, eletro.InstrucoesDePreparo, autor, agora, eletro.Local, eletro.Parceiro);
+        ultrassom.Alterar(ultrassom.Nome, ultrassom.Natureza, ultrassom.DuracaoEmMinutos, ultrassom.Especialidade, CodigoDoUltrassom, ultrassom.InstrucoesDePreparo, autor, agora, ultrassom.Local, ultrassom.ConveniosParceiros);
+        eletro.Alterar(eletro.Nome, eletro.Natureza, eletro.DuracaoEmMinutos, eletro.Especialidade, CodigoDoEletro, eletro.InstrucoesDePreparo, autor, agora, eletro.Local, eletro.ConveniosParceiros);
 
         var profissionais = d.Ler<ProfissionalDaClinica>().ToDictionary(p => p.Nome);
         var caio = profissionais["Dr. Caio Bittencourt"];

@@ -15,6 +15,7 @@ public static class RegistroDaRecepcao
         servicos.AddScoped<IServicoDePacientes, ServicoDePacientes>();
         servicos.AddScoped<IServicoDaAgenda, ServicoDaAgenda>();
         servicos.AddScoped<IServicoDoAtendimento, ServicoDoAtendimento>();
+        servicos.AddScoped<IServicoDosExamesEmParceria, ServicoDosExamesEmParceria>();
         servicos.AddScoped<IConsultasDaRecepcao, ConsultasDaRecepcao>();
         servicos.AddScoped<IServicoDaFila, ServicoDaFila>();
         servicos.AddScoped<IServicoDeMescla, ServicoDeMescla>();

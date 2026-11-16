@@ -50,6 +50,7 @@ public abstract class ServicoDoFinanceiro(IDadosDoFinanceiro dados, IUsuarioAtua
         Faturamento.PermissoesDoFaturamento.Lancar => "Você não tem permissão para lançar guias. Peça ao gestor para liberar.",
         Faturamento.PermissoesDoFaturamento.Baixar => "Você não tem permissão para dar baixa em guias. Peça ao gestor para liberar.",
         Faturamento.PermissoesDoFaturamento.Configurar => "Só o gestor configura convênios e tabela de preço.",
+        Cadastros.Especialidades.PermissoesDasEspecialidades.Configurar => "Só a gerência configura as especialidades e os tipos de atendimento. Peça ao gerente.",
         Faturamento.PermissoesDoFaturamento.AprovarPerda => "Dar glosa como perda é da gestora: peça a aprovação dela, com o motivo.",
         _ => "Você não tem permissão para esta ação. Peça ao gestor para liberar.",
     };

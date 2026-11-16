@@ -54,6 +54,7 @@ public static class RegistroDasTelas
         Ligar<ITabelaDoParticularNaTela, Ligacoes.TabelaDoParticularSobreOMotor>(servicos);
         Ligar<IMarcacaoNaTela, Ligacoes.MarcacaoSobreOMotor>(servicos);
         Ligar<IPreAtendimentoNaTela, Ligacoes.PreAtendimentoSobreOMotor>(servicos);
+        Ligar<IExamesEmParceriaNaTela, Ligacoes.ExamesEmParceriaSobreOMotor>(servicos);
         // O atalho "Ligação" (moldura, Ctrl K, Pré-atendimento): uma porta por circuito para o mesmo painel.
         servicos.TryAddScoped<PortaDaLigacao>();
         Ligar<IPendenciasNaTela, Ligacoes.PendenciasSobreOMotor>(servicos);
@@ -125,6 +126,7 @@ public static class RegistroDasTelas
         servicos.AddScoped<ITabelaDoParticularNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().TabelaDoParticular(sp));
         servicos.AddScoped<IMarcacaoNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Marcacao(sp));
         servicos.AddScoped<IPreAtendimentoNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().PreAtendimento(sp));
+        servicos.AddScoped<IExamesEmParceriaNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().ExamesEmParceria(sp));
         servicos.AddScoped<IPendenciasNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Pendencias(sp));
         servicos.AddScoped<IMesaNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Mesa(sp));
         servicos.AddScoped<IRetencaoNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Retencao(sp));

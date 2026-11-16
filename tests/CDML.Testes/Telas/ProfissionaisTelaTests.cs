@@ -92,7 +92,7 @@ public class ProfissionaisTelaTests : ContextoDasTelas
         Esperar(t, () => t.FindAll("#pr-especialidade option").Count > 1);
 
         var opcoes = t.FindAll("#pr-especialidade option").Select(o => o.TextContent).ToList();
-        opcoes.Should().Contain(["Pediatria · Pediatra", "Fonoaudiologia · Fonoaudiólogo"]).And.NotContain(o => o.Contains("Cardiologia", StringComparison.Ordinal));
+        opcoes.Should().Contain(["Pediatria · Pediatra", "Fonoaudiologia · Fonoaudiólogo(a)", "Psicologia · Psicólogo(a)", "Coleta de exames · Responsável pela coleta"]).And.NotContain(o => o.Contains("Cardiologia", StringComparison.Ordinal));
         t.Find("#pr-especialidade").TagName.Should().Be("SELECT", "é escolha da lista, não texto livre");
 
         Preencher(t, "Dra. Bruna Exemplo", "CRM", "000606", "SP", "225124");

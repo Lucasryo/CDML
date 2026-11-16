@@ -33,7 +33,7 @@ public class PreAtendimentoTelaTests : ContextoDasTelas
         t.Find("h1").TextContent.Should().Be("Pré-atendimento");
         t.FindAll("[data-ajuda-da-tela]").Should().ContainSingle();
         t.FindAll("[data-numero] .indicador__rotulo").Select(r => r.TextContent).Should().Equal("Confirmados", "Pedidos dos pacientes", "Não receberam", "Autorizações");
-        t.FindAll(".segmentado--abas [role=tab]").Select(Rotulo).Should().Equal("Confirmações", "Pedidos dos pacientes", "Autorizações", "Ligações");
+        t.FindAll(".segmentado--abas [role=tab]").Select(Rotulo).Should().Equal("Confirmações", "Pedidos dos pacientes", "Autorizações", "Exames em parceria", "Ligações");
         t.Find("[data-dia-confirmacao]").GetAttribute("data-dia-confirmacao").Should().Be("2026-11-13", "o próximo dia útil");
         t.FindAll("[data-progresso]").Should().ContainSingle();
         var estados = DeTodasAsPaginas(t, x => x.FindAll("[data-estado-da-confirmacao]").Select(e => e.GetAttribute("data-estado-da-confirmacao"))).ToList();
@@ -133,5 +133,44 @@ public class PreAtendimentoTelaTests : ContextoDasTelas
         var notificacoes = Services.GetRequiredService<Notificacoes>();
         Esperar(painel, () => notificacoes.Itens.Any(n => n.Texto.StartsWith("Ligação registrada: convênio", StringComparison.Ordinal)));
         painel.FindAll("[data-flutuante=ligacao]").Should().BeEmpty("registrada, o painel fecha");
+    }
+
+    [Fact]
+    public void Exames_em_parceria_lista_a_guia_de_cada_pedido_e_o_pedido_novo_gera_o_rascunho_sem_mostrar_valor()
+    {
+        var nav = Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>();
+        nav.NavigateTo("recepcao/pre-atendimento?aba=parceria");
+        var t = RenderComponent<PreAtendimento>();
+        Esperar(t, () => t.FindAll("[data-pedido-parceria]").Count == 2);
+        t.Find("#aba-parceria").TextContent.Should().Contain("Exames em parceria").And.Contain("2");
+        t.FindAll("[data-guia]").Select(g => g.GetAttribute("data-guia")).Should().BeEquivalentTo(["900201", "900202"]);
+        t.Markup.Should().Contain("Aguarda autorização", "a Costa Verde exige autorização: a guia sem senha está na fila do faturamento");
+        t.FindAll(".botao--principal").Select(b => b.TextContent.Trim()).Should().ContainSingle().Which.Should().Be("Pedir exame em parceria", "uma ação principal por vista");
+
+        NaFila(t, () => t.Find("[data-acao=pedir-parceria-topo]").Click());
+        Esperar(t, () => t.FindAll("#ep-busca").Count == 1);
+        t.FindAll("#pp-exame option").Select(o => o.TextContent).Should().Contain("Mamografia").And.NotContain("Psicomotricidade", "sem convênio ligado não se pede");
+        t.Find("[data-flutuante=pedido-parceria]").TextContent.Should().Contain("1 exame(s) em parceria ainda sem convênio ligado");
+
+        NaFila(t, () => t.Find("[data-acao=pedir-parceria]").Click());
+        Esperar(t, () => t.FindAll("#pp-exame-erro").Count == 1);
+        t.Find("#pp-exame-erro").TextContent.Should().Be("Escolha o exame.");
+
+        t.Find("#ep-busca").Input("Lucas Henrique");
+        Esperar(t, () => t.FindAll("[data-achado]").Count > 0);
+        NaFila(t, () => t.FindAll("[data-achado]")[0].Click());
+        var mamografia = t.FindAll("#pp-exame option").Single(o => o.TextContent == "Mamografia").GetAttribute("value")!;
+        NaFila(t, () => t.Find("#pp-exame").Change(mamografia));
+        Esperar(t, () => t.FindAll("#pp-convenio").Count == 1);
+        var aurora = t.FindAll("#pp-convenio option").Single(o => o.TextContent == "Aurora Saúde").GetAttribute("value")!;
+        NaFila(t, () => t.Find("#pp-convenio").Change(aurora));
+        Esperar(t, () => t.Find("#pp-carteirinha").GetAttribute("value") == "AUR-0042-5523");
+        t.FindAll("[data-preparo]").Should().ContainSingle("o preparo do exame para ler ao paciente");
+        t.FindAll("[data-exige-autorizacao]").Should().BeEmpty("a Aurora não exige autorização");
+
+        NaFila(t, () => t.Find("[data-acao=pedir-parceria]").Click());
+        Esperar(t, () => t.FindAll("[data-pedido-parceria]").Count == 3);
+        Services.GetRequiredService<Notificacoes>().Itens.Should().Contain(n => n.Texto.StartsWith("Pedido registrado: rascunho da guia", StringComparison.Ordinal));
+        t.Markup.Should().NotContain("R$", "a recepção não vê o valor da guia");
     }
 }

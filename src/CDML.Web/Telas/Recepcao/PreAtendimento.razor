@@ -7,6 +7,7 @@
 @using CDML.Dominio.Recepcao
 @implements IDisposable
 @inject IPreAtendimentoNaTela Servico
+@inject IExamesEmParceriaNaTela Parceria
 @inject IWhatsAppNaTela WhatsApp
 @inject IAgendaNaTela Agenda
 @inject IMarcacaoNaTela Marcacao
@@ -27,10 +28,15 @@
    fecha no motor (ServicoDoWhatsApp), com a trilha, num salvamento só. Sem valores. *@
 
 <PageTitle>Pré-atendimento · CDML</PageTitle>
-<CabecalhoDaPagina Titulo="Pré-atendimento" Serve="O que se resolve antes de o paciente chegar: como estão as confirmações pelo WhatsApp do próximo dia útil, o que os pacientes pediram (remarcar, cancelar, mensagens), as autorizações do convênio e as ligações recebidas.">
+<CabecalhoDaPagina Titulo="Pré-atendimento" Serve="O que se resolve antes de o paciente chegar: como estão as confirmações pelo WhatsApp do próximo dia útil, o que os pacientes pediram (remarcar, cancelar, mensagens), as autorizações do convênio, os exames em parceria (feitos via convênio, geram guia) e as ligações recebidas.">
     <Acoes>
         @if (Usuario.Pode(P.Ver)) {<Botao Tipo="texto" Icone="calendario" Href="recepcao/agenda" data-acao="agenda">Abrir a agenda</Botao>}
-        @if (Usuario.Pode(P.RegistrarLigacao)) {<Botao Tipo="principal" Icone="telefone" OnClick="() => Ligacao.Abrir()" data-acao="atender-ligacao">Atender ligação</Botao>}
+        @if (_aba == "parceria" && Usuario.Pode(P.PedirExameEmParceria))
+        {
+            if (Usuario.Pode(P.RegistrarLigacao)) {<Botao Tipo="secundario" Icone="telefone" OnClick="() => Ligacao.Abrir()" data-acao="atender-ligacao">Atender ligação</Botao>}
+            <Botao Tipo="principal" Icone="mais" OnClick="AbrirPedidoEmParceriaAsync" data-acao="pedir-parceria-topo">Pedir exame em parceria</Botao>
+        }
+        else if (Usuario.Pode(P.RegistrarLigacao)) {<Botao Tipo="principal" Icone="telefone" OnClick="() => Ligacao.Abrir()" data-acao="atender-ligacao">Atender ligação</Botao>}
     </Acoes>
 </CabecalhoDaPagina>
 
@@ -71,6 +77,9 @@
         break;
     case "ligacoes":
         @Ligacoes()
+        break;
+    case "parceria":
+        <ExamesEmParceria @ref="_parceria" AoCarregar="n => _pedidosEmParceria = n" />
         break;
     default:
         @Confirmacoes()
@@ -125,6 +134,8 @@
     private Guid? _escolhido, _escolhidoPedido, _escolhidaAutorizacao, _escolhidaLigacao, _resolvido;
     private ResultadoDaAcao? _r;
     private QuemCombina? _vagaAberta;
+    private ExamesEmParceria? _parceria;
+    private int? _pedidosEmParceria;
 
     // A resposta do convênio sendo registrada: "pedido", "autorizada" ou "negada", com os campos.
     private string? _modo;
@@ -139,7 +150,7 @@
     {
         Ligacao.AoGravar += Recarregar;
         if (!VeConfirmacao) _aba = "autorizacoes";
-        else if (AbaNaUrl is "pedidos" or "autorizacoes" or "ligacoes") _aba = AbaNaUrl;
+        else if (AbaNaUrl is "pedidos" or "autorizacoes" or "ligacoes" or "parceria") _aba = AbaNaUrl;
         if (PedidoNaUrl is { } pedido && VeConfirmacao)
         {
             _aba = "pedidos";
@@ -176,6 +187,7 @@
             await CarregarDiaAsync();
             await CarregarPedidosAsync();
             await CarregarLigacoesAsync();
+            await ContarPedidosEmParceriaAsync();
         }
 
         await CarregarAutorizacoesAsync();
@@ -242,6 +254,7 @@
                 convenio, new(FiltrosNaTela.Situacao, "Situação", FiltrosNaTela.EstadosDaAutorizacao, Principal: true),
                 new(FiltrosNaTela.Prazo, "Prazo", FiltrosNaTela.PrazosDaAutorizacao, Varios: false, Principal: true), profissional with { Principal = false },
             ],
+            "parceria" => [],
             "ligacoes" =>
             [
                 new(FiltrosNaTela.Motivo, "Motivo", FiltrosNaTela.MotivosDaLigacao, Principal: true),
@@ -290,9 +303,25 @@
             new("confirmacoes", "Confirmações", _dia.Dado?.Itens.Count(i => RegrasDaConfirmacao.Grupo(i.Estado) != GrupoDaConfirmacao.Encerrado)),
             new("pedidos", "Pedidos dos pacientes", PedidosAbertos),
             new("autorizacoes", "Autorizações", _autorizacoes.Dado?.PedemAcao),
+            new("parceria", "Exames em parceria", _pedidosEmParceria),
             new("ligacoes", "Ligações", _ligacoes.Dado?.Itens.Count),
         ]
         : [new("autorizacoes", "Autorizações", _autorizacoes.Dado?.PedemAcao)];
+
+    /// <summary>A contagem da aba "Exames em parceria" (a lista mora no componente da aba); sem ela, a aba fica sem número.</summary>
+    private async Task ContarPedidosEmParceriaAsync()
+    {
+        try { _pedidosEmParceria = (await Parceria.ListarAsync()).Count; }
+        catch (OperationCanceledException) { throw; }
+#pragma warning disable CA1031 // a contagem é apoio: a aba abre e mostra a falha de leitura dela
+        catch (Exception ex) { Log.LogWarning(ex, "Pré-atendimento: exames em parceria não contados"); _pedidosEmParceria = null; }
+#pragma warning restore CA1031
+    }
+
+    private async Task AbrirPedidoEmParceriaAsync()
+    {
+        if (_parceria is not null) await _parceria.Abrir();
+    }
 
     private async Task TrocarAbaAsync(string aba)
     {

@@ -1,5 +1,6 @@
 using CDML.Aplicacao.Filtros;
 using CDML.Dominio.Cadastros;
+using CDML.Dominio.Faturamento;
 using CDML.Dominio.Recepcao;
 
 namespace CDML.Aplicacao.Recepcao;
@@ -134,11 +135,17 @@ public sealed partial class ConsultasDaRecepcao : IConsultasDaAgenda
 
     public async Task<IReadOnlyList<TipoDeAtendimentoNaTela>> TiposAsync(bool incluirInativos = false, CancellationToken ct = default)
     {
-        ExigirLeitura(PermissoesDaRecepcao.Ver);
+        // Lê quem vê a recepção ou quem configura os tipos (a gerência, na tela de Especialidades e exames).
+        if (!Usuario.Pode(Cadastros.Especialidades.PermissoesDasEspecialidades.Configurar)) ExigirLeitura(PermissoesDaRecepcao.Ver);
         var tipos = await Dados.ListarAsync(Dados.Ler<TipoDeAtendimentoDaAgenda>().Where(t => incluirInativos || t.Ativo), ct).ConfigureAwait(false);
+        var ligados = tipos.SelectMany(t => t.ConveniosParceiros).Distinct().ToList();
+        Dictionary<Guid, ConvenioDaRecepcao> nomes = ligados.Count == 0 ? [] : (await Dados.ListarAsync(
+            from cv in Dados.Ler<ConvenioDeFaturamento>().Where(c => ligados.Contains(c.Id))
+            join p in Dados.Ler<Contraparte>() on cv.ContraparteId equals p.Id
+            select new ConvenioDaRecepcao(cv.Id, p.Nome), ct).ConfigureAwait(false)).ToDictionary(c => c.ConvenioId);
         return tipos.OrderByDescending(t => t.Ativo).ThenBy(t => t.Nome, StringComparer.Create(PtBr, true))
             .Select(t => new TipoDeAtendimentoNaTela(t.Id, t.Nome, t.Natureza, t.DuracaoEmMinutos, t.Especialidade, t.CodigoDoProcedimento, t.InstrucoesDePreparo, t.Ativo,
-                t.Local, t.Parceiro))
+                t.Local, t.ConveniosParceiros.Where(nomes.ContainsKey).Select(c => nomes[c]).ToList()))
             .ToList();
     }
 

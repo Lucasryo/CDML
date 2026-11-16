@@ -39,10 +39,7 @@ public sealed partial class RecepcaoDaPrevia
         var eletro = DoCatalogo(d, "Eletrocardiograma");
         eletro.Alterar(eletro.Nome, eletro.Natureza, eletro.DuracaoEmMinutos, null, null, "Evite creme no peito no dia do exame.", autor, agora, LocalDoAtendimento.NaClinica, null);
         var fono = Tipo("Sessão de fonoaudiologia", TipoDeAgendamento.Consulta, 60, "Fonoaudiologia", "Venha com roupa confortável. Traga a lista de palavras da semana.");
-        var psico = Tipo("Sessão de psicologia infantil", TipoDeAgendamento.Consulta, 50, "Psicologia infantil", "Chegue 10 minutos antes, com a criança e o responsável.");
-        var parceiro = DoCatalogo(d, "Teste da orelhinha");
-        parceiro.Alterar(parceiro.Nome, parceiro.Natureza, parceiro.DuracaoEmMinutos, parceiro.Especialidade, null,
-            "Traga a caderneta da criança. O parceiro liga para confirmar o dia.", autor, agora, LocalDoAtendimento.EmParceria, "Centro Auditivo Exemplo");
+        var psico = Tipo("Sessão de psicologia", TipoDeAgendamento.Consulta, 50, "Psicologia", "Chegue 10 minutos antes.");
 
         // Uma fonoaudióloga com grade à tarde (nome longo: a grade mostra o nome inteiro na dica).
         var marina = d.Por(ProfissionalDaClinica.Criar("Fga. Marina Albuquerque Sampaio", "CREFONO", "100205", "SP", "223810", "Fonoaudiologia", null, agora));
@@ -143,6 +140,28 @@ public sealed partial class RecepcaoDaPrevia
             }
         }
 
+        // A coleta (sangue, urina e fezes, biópsia) ocupa alguém: a agenda de coleta da técnica, de manhã, de 10 em 10 minutos, com
+        // a duração de cada tipo do catálogo. A recepção marca como qualquer horário (decisão do dono, 16/11/2026).
+        var sangue = DoCatalogo(d, "Exame de sangue");
+        var urina = DoCatalogo(d, "Urina e fezes");
+        var biopsia = DoCatalogo(d, "Análise de biópsia");
+        var silvia = d.Por(ProfissionalDaClinica.Criar("Téc. Sílvia Arantes Prado", "COREN", "100206", "SP", "322205", "Coleta de exames", null, agora));
+        d.Por(AgendaDoProfissional.Criar(silvia.Id, 10, util.Select(dia => new TurnoDaAgenda(dia, new TimeOnly(7, 0), new TimeOnly(10, 0), null, null)), null, null, autor, agora));
+        // A partir do segundo dia útil: o próximo é o das confirmações pelo WhatsApp, que a prévia semeia com os horários de lá.
+        foreach (var dia in dias.Skip(1).Take(5))
+        {
+            var k = 0;
+            for (var inicio = new TimeOnly(7, 0); inicio < new TimeOnly(10, 0); inicio = inicio.AddMinutes(10))
+            {
+                k++;
+                if ((dia.DayNumber + k) % 3 == 0) continue;
+                var tipo = k % 6 == 0 ? biopsia : k % 2 == 0 ? urina : sangue;
+                if (inicio.AddMinutes(tipo.DuracaoEmMinutos) > new TimeOnly(10, 0) || !Livre(silvia.Id, dia, inicio, tipo.DuracaoEmMinutos)) continue;
+                var a = Marcar(pacientes[(k * 7 + dia.DayNumber) % pacientes.Count], silvia, dia, inicio, tipo);
+                if (dia == dias[1] && k % 2 == 1) a.Confirmar(autor, agora);
+            }
+        }
+
         // Tentativas de contato no primeiro dia útil à frente.
         var deAmanha = d.Ler<Agendamento>().Where(a => a.Data == dias[0] && a.Situacao == SituacaoDoAgendamento.Agendado).OrderBy(a => a.Inicio).Take(3).ToList();
         if (deAmanha.Count > 0)
@@ -175,8 +194,8 @@ public sealed partial class RecepcaoDaPrevia
         Esperar(novos[5], livia.Id, null, retorno, PeriodoDoDia.Qualquer, null, null, PrioridadeDaEspera.Normal, null, 12);
         var ultra = Esperar(novos[7], null, "Ginecologia", ultrassom, PeriodoDoDia.Qualquer, null, convenio, PrioridadeDaEspera.Alta, null, 6);
         Esperar(novos[8], teresa.Id, null, consulta, PeriodoDoDia.Tarde, [DayOfWeek.Wednesday, DayOfWeek.Friday], null, PrioridadeDaEspera.Normal, null, 20);
-        Esperar(novos[9], null, "Psicologia infantil", psico, PeriodoDoDia.Qualquer, null, null, PrioridadeDaEspera.Normal, "Aguarda a agenda de psicologia abrir", 30);
-        Esperar(pacientes[2], null, "Psicologia infantil", psico, PeriodoDoDia.Noite, [DayOfWeek.Tuesday, DayOfWeek.Thursday], null, PrioridadeDaEspera.Alta, null, 9);
+        Esperar(novos[9], null, "Psicologia", psico, PeriodoDoDia.Qualquer, null, null, PrioridadeDaEspera.Normal, "Aguarda a agenda de psicologia abrir", 30);
+        Esperar(pacientes[2], null, "Psicologia", psico, PeriodoDoDia.Noite, [DayOfWeek.Tuesday, DayOfWeek.Thursday], null, PrioridadeDaEspera.Alta, null, 9);
 
         // Quem já recusou uma vaga continua na lista, com o registro.
         urgente.RegistrarRecusa();

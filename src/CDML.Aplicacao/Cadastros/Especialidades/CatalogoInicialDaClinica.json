@@ -1,27 +1,28 @@
 {
-  "sobre": "Catálogo inicial do que a clínica atende: só os NOMES das especialidades e dos exames, para a primeira configuração e para a prévia. É dado, não regra: a clínica confere, completa (código TUSS, preparo, parceiro) e muda no cadastro. Duração é sugestão (o exame em parceria não tem: não ocupa a agenda da clínica); código TUSS e preparo ficam em branco de propósito.",
-  "versao": 1,
+  "sobre": "Catálogo inicial do que a clínica atende: só os NOMES das especialidades e dos exames, para a primeira configuração e para a prévia. É dado, não regra: a clínica confere, completa (código TUSS, preparo, os convênios de cada exame em parceria) e muda no cadastro. Duração é sugestão (o exame em parceria não tem: não ocupa a agenda da clínica); a coleta (sangue, urina e fezes, biópsia) ocupa a agenda de quem coleta, pela especialidade Coleta de exames. Código TUSS, preparo e convênios ficam em branco de propósito.",
+  "versao": 2,
   "especialidades": [
     { "nome": "Alergologia", "profissional": "Alergista" },
     { "nome": "Angiologia", "profissional": "Angiologista" },
     { "nome": "Clínica geral", "profissional": "Clínico geral" },
     { "nome": "Dermatologia", "profissional": "Dermatologista" },
     { "nome": "Endocrinologia", "profissional": "Endocrinologista" },
-    { "nome": "Fonoaudiologia", "profissional": "Fonoaudiólogo" },
+    { "nome": "Fonoaudiologia", "profissional": "Fonoaudiólogo(a)" },
     { "nome": "Ginecologia", "profissional": "Ginecologista" },
     { "nome": "Pediatria", "profissional": "Pediatra" },
-    { "nome": "Psicologia infantil", "profissional": "Psicólogo infantil" },
+    { "nome": "Psicologia", "profissional": "Psicólogo(a)" },
     { "nome": "Psiquiatria", "profissional": "Psiquiatra" },
-    { "nome": "Urologia", "profissional": "Urologista" }
+    { "nome": "Urologia", "profissional": "Urologista" },
+    { "nome": "Coleta de exames", "profissional": "Responsável pela coleta" }
   ],
   "exames": [
-    { "nome": "Análise de biópsia", "onde": "clinica", "natureza": "Exame", "duracao": 15, "especialidade": null },
+    { "nome": "Análise de biópsia", "onde": "clinica", "natureza": "Exame", "duracao": 15, "especialidade": "Coleta de exames" },
     { "nome": "Eletrocardiograma", "onde": "clinica", "natureza": "Exame", "duracao": 20, "especialidade": null },
-    { "nome": "Exame de sangue", "onde": "clinica", "natureza": "Exame", "duracao": 15, "especialidade": null },
+    { "nome": "Exame de sangue", "onde": "clinica", "natureza": "Exame", "duracao": 10, "especialidade": "Coleta de exames" },
     { "nome": "Colposcopia", "onde": "clinica", "natureza": "Exame", "duracao": 30, "especialidade": "Ginecologia" },
     { "nome": "Preventivo", "onde": "clinica", "natureza": "Exame", "duracao": 20, "especialidade": "Ginecologia" },
     { "nome": "Ultrassonografia", "onde": "clinica", "natureza": "Exame", "duracao": 30, "especialidade": null },
-    { "nome": "Urina e fezes", "onde": "clinica", "natureza": "Exame", "duracao": 10, "especialidade": null },
+    { "nome": "Urina e fezes", "onde": "clinica", "natureza": "Exame", "duracao": 10, "especialidade": "Coleta de exames" },
 
     { "nome": "Avaliação de linguagem", "onde": "parceria", "natureza": "Exame", "especialidade": "Fonoaudiologia" },
     { "nome": "Audiometria tonal e vocal", "onde": "parceria", "natureza": "Exame", "especialidade": "Fonoaudiologia" },

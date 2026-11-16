@@ -154,7 +154,7 @@ public sealed class AmbienteComBanco : IAsyncDisposable
     public async Task EspecialidadesDoCatalogoAsync()
     {
         var servico = Servico<CDML.Aplicacao.Cadastros.Especialidades.IServicoDeEspecialidades>();
-        await Usuario.ComAsync(PermissoesDaRecepcao.ConfigurarAgenda, async () =>
+        await Usuario.ComAsync(CDML.Aplicacao.Cadastros.Especialidades.PermissoesDasEspecialidades.Configurar, async () =>
         {
             foreach (var e in CDML.Aplicacao.Cadastros.Especialidades.CatalogoInicialDaClinica.Padrao.Especialidades)
             {

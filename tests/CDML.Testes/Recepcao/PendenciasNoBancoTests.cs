@@ -55,7 +55,10 @@ public class PendenciasNoBancoTests
         var agenda = a.Servico<IServicoDaAgenda>();
         (await agenda.DefinirGradeAsync(new DadosDaGrade(dra.Valor, 30, turnos, null, usuario.Id))).Sucesso.Should().BeTrue();
         (await agenda.DefinirGradeAsync(new DadosDaGrade(outro.Valor, 30, turnos, null, null))).Sucesso.Should().BeTrue();
-        var tipo = await a.Servico<IServicoDaMarcacao>().CriarTipoAsync(new DadosDoTipoDeAtendimento("Consulta", TipoDeAgendamento.Consulta, 30, null, null, null));
+        // O tipo é cadastro da gerência ("gerência configura", 16/11/2026): a semente o cria com a permissão dela.
+        CDML.Aplicacao.Financeiro.Resultado<Guid> tipo = null!;
+        await a.Usuario.ComAsync(CDML.Aplicacao.Cadastros.Especialidades.PermissoesDasEspecialidades.Configurar, async () =>
+            tipo = await a.Servico<IServicoDaMarcacao>().CriarTipoAsync(new DadosDoTipoDeAtendimento("Consulta", TipoDeAgendamento.Consulta, 30, null, null, null)));
         tipo.Sucesso.Should().BeTrue(tipo.Mensagem);
         var pacientes = a.Servico<IServicoDePacientes>();
         var p1 = await pacientes.CadastrarAsync(Paciente("Paciente Exemplo Retorno", "(11) 90000-0201"));

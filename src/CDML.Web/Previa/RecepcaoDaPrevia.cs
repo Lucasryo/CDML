@@ -208,7 +208,7 @@ public sealed partial class RecepcaoDaPrevia
         var livia = d.Por(ProfissionalDaClinica.Criar("Dra. Lívia Moraes", "CRM", "100201", "SP", "225125", "Clínica geral", null, agora));
         var caio = d.Por(ProfissionalDaClinica.Criar("Dr. Caio Bittencourt", "CRM", "100202", "SP", "225250", "Ginecologia", null, agora));
         var teresa = d.Por(ProfissionalDaClinica.Criar("Dra. Teresa Aguiar", "CRM", "100203", "SP", "225155", "Endocrinologia", null, agora));
-        d.Por(ProfissionalDaClinica.Criar("Psic. Rafael Queiroz", "CRP", "100204", "SP", "251510", "Psicologia infantil", null, agora));
+        d.Por(ProfissionalDaClinica.Criar("Psic. Rafael Queiroz", "CRP", "100204", "SP", "251510", "Psicologia", null, agora));
 
         var gestora = UsuarioDaPrevia.IdFixo;
         d.Por(UsuarioDeMentira("Dra. Lívia Moraes", gestora, agora));
@@ -371,6 +371,7 @@ public sealed partial class RecepcaoDaPrevia
         WhatsAppDaPrevia.Semear(d, hoje, calendario, agora);
         SemearAgendaDeVerdade(d, hoje, calendario, autor, agora);
         SemearPreAtendimento(d, hoje, calendario, autor, agora, agoraReal);
+        SemearParceria(d, hoje, autor, agora);
         WhatsAppDaPrevia.SemearPedidos(d, hoje, calendario, agora);
         SemearPendencias(d, hoje, autor, agora);
         SemearMesa(d, hoje, agoraReal, autor, agora);

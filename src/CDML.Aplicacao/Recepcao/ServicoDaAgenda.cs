@@ -136,7 +136,7 @@ public sealed partial class ServicoDaAgenda(IDadosDoFinanceiro dados, IUsuarioAt
 
             if (tipo.EmParceria)
             {
-                throw new RegraVioladaException(RegrasDaAgenda.FraseDaParceria(tipo.Nome, tipo.Parceiro), "tipo");
+                throw new RegraVioladaException(RegrasDaParceria.FraseDaGrade(tipo.Nome), "tipo");
             }
         }
 

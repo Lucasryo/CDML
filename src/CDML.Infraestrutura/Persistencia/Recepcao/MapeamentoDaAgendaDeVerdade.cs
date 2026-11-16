@@ -19,9 +19,11 @@ internal sealed class MapeamentoDoTipoDeAtendimentoDaAgenda : IEntityTypeConfigu
         b.Property(t => t.Especialidade).HasMaxLength(TipoDeAtendimentoDaAgenda.EspecialidadeMaxima);
         b.Property(t => t.CodigoDoProcedimento).HasMaxLength(10);
         b.Property(t => t.InstrucoesDePreparo).HasMaxLength(TipoDeAtendimentoDaAgenda.PreparoMaximo);
-        // Onde é feito (0 = na clínica, que é o que já estava gravado; 1 = em parceria) e o parceiro: colunas novas.
+        // Onde é feito (0 = na clínica, que é o que já estava gravado; 1 = em parceria) e os convênios parceiros (vazio no que já
+        // estava gravado): colunas novas. Os convênios são uma lista de Ids do cadastro do faturamento, como os procedimentos
+        // que exigem autorização no convênio.
         b.Property(t => t.Local).HasConversion<int>();
-        b.Property(t => t.Parceiro).HasMaxLength(TipoDeAtendimentoDaAgenda.ParceiroMaximo);
+        b.Property(t => t.ConveniosParceiros).HasColumnType("uuid[]").IsRequired().HasDefaultValueSql("'{}'::uuid[]");
         b.Ignore(t => t.EmParceria);
         b.Property(t => t.CriadoPorNome).HasMaxLength(200).IsRequired();
         b.Property(t => t.AlteradoPorNome).HasMaxLength(200);

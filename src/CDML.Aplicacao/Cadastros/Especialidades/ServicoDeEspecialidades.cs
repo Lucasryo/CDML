@@ -12,8 +12,8 @@ using CDML.Dominio.Recepcao;
 namespace CDML.Aplicacao.Cadastros.Especialidades;
 
 /// <summary>
-/// O cadastro de especialidades da clínica e o catálogo inicial. Configurar pede a mesma permissão de configurar a agenda (é
-/// a agenda que usa a especialidade para achar horário); ler, quem vê a recepção ou o faturamento. Cada ato grava inteiro, com
+/// O cadastro de especialidades da clínica e o catálogo inicial. Configurar é da gerência (<see cref="PermissoesDasEspecialidades.Configurar"/>,
+/// decisão do dono, 16/11/2026); ler, quem vê a recepção, o faturamento ou configura. Cada ato grava inteiro, com
 /// a trilha, num salvamento só.
 /// </summary>
 public sealed class ServicoDeEspecialidades(IDadosDoFinanceiro dados, IUsuarioAtual usuario, IRelogio relogio)
@@ -23,7 +23,8 @@ public sealed class ServicoDeEspecialidades(IDadosDoFinanceiro dados, IUsuarioAt
 
     public async Task<IReadOnlyList<EspecialidadeNaTela>> ListarAsync(bool incluirInativas = false, CancellationToken ct = default)
     {
-        if (!Usuario.Pode(PermissoesDaRecepcao.Ver) && !Usuario.Pode(Faturamento.PermissoesDoFaturamento.Ver) && !Usuario.Pode(PermissoesDaRecepcao.VerPropriaAgenda))
+        if (!Usuario.Pode(PermissoesDaRecepcao.Ver) && !Usuario.Pode(Faturamento.PermissoesDoFaturamento.Ver) && !Usuario.Pode(PermissoesDaRecepcao.VerPropriaAgenda)
+            && !Usuario.Pode(PermissoesDasEspecialidades.Configurar))
         {
             throw new UnauthorizedAccessException(FraseSemPermissao(PermissoesDaRecepcao.Ver));
         }
@@ -40,7 +41,7 @@ public sealed class ServicoDeEspecialidades(IDadosDoFinanceiro dados, IUsuarioAt
     }
 
     public Task<Resultado<Guid>> CriarAsync(DadosDaEspecialidade dados, CancellationToken ct = default) =>
-        ExecutarAsync(PermissoesDaRecepcao.ConfigurarAgenda, async () =>
+        ExecutarAsync(PermissoesDasEspecialidades.Configurar, async () =>
         {
             ArgumentNullException.ThrowIfNull(dados);
             await ConferirNomeUnicoAsync(dados.Nome, null, ct).ConfigureAwait(false);
@@ -53,7 +54,7 @@ public sealed class ServicoDeEspecialidades(IDadosDoFinanceiro dados, IUsuarioAt
         }, ct);
 
     public Task<Resultado> AlterarAsync(Guid especialidadeId, DadosDaEspecialidade dados, CancellationToken ct = default) =>
-        ExecutarAsync(PermissoesDaRecepcao.ConfigurarAgenda, async () =>
+        ExecutarAsync(PermissoesDasEspecialidades.Configurar, async () =>
         {
             ArgumentNullException.ThrowIfNull(dados);
             var e = await ObterAsync(Dados.Consultar<EspecialidadeDaClinica>().Where(x => x.Id == especialidadeId), "Especialidade não encontrada: recarregue a tela.", null, ct)
@@ -68,7 +69,7 @@ public sealed class ServicoDeEspecialidades(IDadosDoFinanceiro dados, IUsuarioAt
         }, ct);
 
     public Task<Resultado> DefinirAtivaAsync(Guid especialidadeId, bool ativa, CancellationToken ct = default) =>
-        ExecutarAsync(PermissoesDaRecepcao.ConfigurarAgenda, async () =>
+        ExecutarAsync(PermissoesDasEspecialidades.Configurar, async () =>
         {
             var e = await ObterAsync(Dados.Consultar<EspecialidadeDaClinica>().Where(x => x.Id == especialidadeId), "Especialidade não encontrada: recarregue a tela.", null, ct)
                 .ConfigureAwait(false);
@@ -86,7 +87,7 @@ public sealed class ServicoDeEspecialidades(IDadosDoFinanceiro dados, IUsuarioAt
         }, ct);
 
     public Task<Resultado<ResumoDoCatalogo>> CarregarCatalogoInicialAsync(CancellationToken ct = default) =>
-        ExecutarAsync(PermissoesDaRecepcao.ConfigurarAgenda, async () =>
+        ExecutarAsync(PermissoesDasEspecialidades.Configurar, async () =>
         {
             var catalogo = CatalogoInicialDaClinica.Padrao;
             var especialidades = await Dados.ListarAsync(Dados.Ler<EspecialidadeDaClinica>().Select(e => e.Nome), ct).ConfigureAwait(false);

@@ -14,7 +14,7 @@ public sealed class MarcacaoSobreOMotor(IServicoDaMarcacao servico, IConsultasDa
         ["nome"] = "Nome", ["natureza"] = "Natureza", ["duracao"] = "Duracao", ["especialidade"] = "Especialidade", ["procedimento"] = "Procedimento",
         ["preparo"] = "Preparo", ["meio"] = "Meio", ["resultado"] = "Resultado", ["observacao"] = "Observacao", ["paciente"] = "Paciente",
         ["profissional"] = "Profissional", ["dias"] = "Dias", ["frequencia"] = "Frequencia", ["quantidade"] = "Quantidade", ["tipo"] = "Tipo",
-        ["local"] = "Local", ["parceiro"] = "Parceiro", ["periodos"] = "Periodos", ["convenio"] = "Convenio", ["prioridade"] = "Prioridade", ["motivo"] = "Motivo", ["inicio"] = "Inicio", ["data"] = "Data",
+        ["local"] = "Local", ["convenios"] = "Convenios", ["periodos"] = "Periodos", ["convenio"] = "Convenio", ["prioridade"] = "Prioridade", ["motivo"] = "Motivo", ["inicio"] = "Inicio", ["data"] = "Data",
     };
 
     public Task<GradeDaAgenda> GradeDoDiaAsync(DateOnly data, Guid? profissionalId = null, string? especialidade = null, CancellationToken ct = default) =>

@@ -290,7 +290,7 @@ public sealed class CadastrosDoFaturamentoDaPrevia
     [
         new(Guid.NewGuid(), "Dra. Helena Prado", "CRM", "000101", "SP", "225125", "Clínica geral", null, true),
         new(Guid.NewGuid(), "Dr. Rafael Moura", "CRM", "000202", "SP", "225285", "Urologia", null, true),
-        new(Guid.NewGuid(), "Bruna Teixeira", "CRP", "000303", "SP", "251510", "Psicologia infantil", null, true),
+        new(Guid.NewGuid(), "Bruna Teixeira", "CRP", "000303", "SP", "251510", "Psicologia", null, true),
         new(Guid.NewGuid(), "Dr. Otávio Lins", "CRM", "000404", "RJ", "225125", null, null, false),
     ];
 
