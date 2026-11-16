@@ -341,6 +341,23 @@ public class FluxosDasTelasTests : ContextoDasTelas
     }
 
     [Fact]
+    public void Clique_duplo_em_Enviei_marca_so_a_tarefa_clicada()
+    {
+        // Achado do robô do roteiro: a lista recarregava na hora, a tarefa seguinte subia para o lugar e o segundo clique
+        // do duplo marcava como enviada a mensagem de OUTRO devedor. Agora o "✓ Enviada" fica parado no lugar antes de sair.
+        NavegarPara("cobranca?aba=tarefas");
+        var t = RenderComponent<TelaDaRegua>();
+        Esperar(t, () => t.FindAll("[data-acao=marcar-enviada]").Count == 2);
+
+        t.FindAll("[data-acao=marcar-enviada]")[0].Click();
+        Esperar(t, () => t.FindAll("[data-acao=marcar-enviada][data-estado=feito]").Count == 1);
+        t.FindAll("[data-acao=marcar-enviada]")[0].Click();   // o segundo clique do duplo, no mesmo lugar
+
+        Esperar(t, () => t.FindAll("[data-acao=marcar-enviada]").Count == 1);
+        t.FindAll("[data-acao=marcar-enviada]")[0].GetAttribute("data-estado").Should().BeNull("a tarefa que sobrou continua por enviar");
+    }
+
+    [Fact]
     public void Promessa_de_pagamento_pausa_o_devedor_e_o_historico_mostra_quem_marcou()
     {
         var t = RenderComponent<TelaDaRegua>();

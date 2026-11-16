@@ -32,7 +32,7 @@ existir, o robô do roteiro passa a andar sobre o motor do faturamento e do fina
 
 ## 3. O que cada robô faz
 
-**Robô do roteiro** (`CDML_ROBOS=roteiro`, a cada PR, em torno de 7 minutos; 22 passos):
+**Robô do roteiro** (`CDML_ROBOS=roteiro`, a cada PR, em torno de 8 minutos; 26 passos):
 
 - **Entrada:** faz o primeiro acesso inteiro de uma gestora fictícia (senha provisória, senha nova, aplicativo autenticador,
   códigos de recuperação). Se o código do aplicativo vencer na virada dos 30 s, espera o seguinte e tenta de novo (até 3
@@ -61,11 +61,14 @@ existir, o robô do roteiro passa a andar sobre o motor do faturamento e do fina
   duplo). A senha de autorização: vazia, a frase de erro aparece; informada, a guia sai de "Sem senha".
 - **Todo mês:** o fechamento com pendência é recusado, a tela diz por quê e o mês continua aberto. A conta recorrente: dia
   40 é recusado junto do campo; criada (uma só), pausada e reativada.
+- **Cobrança e balcão:** na régua, "Enviei" numa tarefa de WhatsApp tira só ela da lista (clique duplo incluído). O recado
+  anotado aparece uma vez e é resolvido (sem dizer "como ficou", a janela fica). O contato da retenção registrado tira o
+  paciente de "Para convidar". O pedido de cancelamento que o paciente mandou pelo WhatsApp é resolvido pela recepção
+  (cancelar o horário; o pedido sai de "Esperam a recepção", uma vez).
 - **Todas as telas:** abre cada tela em 1366, em 1024 e em 1024 com o menu aberto, e abre cada menu do título em 1024.
 
-**Ainda sem roteiro** (próximas levas, nesta ordem): a régua de cobrança; recados, retornos e documentos; a retenção; o
-pré-atendimento (confirmações e pedidos); os cadastros (convênios e preços, profissionais, especialidades, tabela do
-particular); os acessos e perfis. Até lá, essas telas contam com o "todas as telas" e com o explorador.
+**Ainda sem roteiro** (próxima leva): os cadastros (convênios e preços, profissionais, especialidades, tabela do
+particular) e os acessos e perfis. Até lá, essas telas contam com o "todas as telas" e com o explorador.
 
 **Robô explorador** (`CDML_ROBOS=explorador`, toda madrugada às 03:17, e quando alguém pedir pelo GitHub): por um tempo
 combinado (20 min na madrugada), faz "viagens" de até 15 ações. Cada viagem sorteia um perfil (gestor, gerente, financeiro,
@@ -112,6 +115,13 @@ pasta fica como artefato por 14 dias.
    crescer com o menu, se reposiciona e dispara uma rolagem, e o menu fechava 15 ms depois de abrir. A pessoa clicava e "não
    acontecia nada". Agora só o menu da linha (o único preso à janela) fecha com a rolagem; conferido que ele continua
    fechando. O passo "recebimento em parte" do roteiro reprova sem a correção.
+
+8. **Clique duplo em "Enviei" (régua de cobrança) marcava a tarefa de OUTRO devedor como enviada.** A lista recarregava na
+   hora, a tarefa seguinte subia para o mesmo lugar e o segundo clique caía no "Enviei" dela: a mensagem do segundo devedor
+   ficava como enviada sem ter saído. Agora o botão vira "✓ Enviada", parado e sem aceitar clique, por 500 ms (o limite de
+   um clique duplo; não é animação, vale também com "reduzir movimento") e só então a tarefa sai. Teste de tela novo:
+   `FluxosDasTelasTests.Clique_duplo_em_Enviei_marca_so_a_tarefa_clicada` (reprova sem a correção). Conferido que o mesmo
+   risco não existe no "Confirmar" de cada linha da conciliação nem no "Resolvido" dos avisos.
 
 ## 5. Como rodar
 
