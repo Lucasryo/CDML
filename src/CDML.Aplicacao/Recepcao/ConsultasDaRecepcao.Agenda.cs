@@ -83,6 +83,10 @@ public sealed partial class ConsultasDaRecepcao : IConsultasDaAgenda
         if (busca.TipoDeAtendimentoId is { } tipoId)
         {
             tipo = await Dados.PrimeiroAsync(Dados.Ler<TipoDeAtendimentoDaAgenda>().Where(t => t.Id == tipoId && t.Ativo), ct).ConfigureAwait(false);
+            if (tipo?.EmParceria == true)
+            {
+                return [];
+            }
         }
 
         var especialidade = !string.IsNullOrWhiteSpace(busca.Especialidade) ? busca.Especialidade.Trim() : busca.ProfissionalId is null ? tipo?.Especialidade : null;
@@ -133,7 +137,8 @@ public sealed partial class ConsultasDaRecepcao : IConsultasDaAgenda
         ExigirLeitura(PermissoesDaRecepcao.Ver);
         var tipos = await Dados.ListarAsync(Dados.Ler<TipoDeAtendimentoDaAgenda>().Where(t => incluirInativos || t.Ativo), ct).ConfigureAwait(false);
         return tipos.OrderByDescending(t => t.Ativo).ThenBy(t => t.Nome, StringComparer.Create(PtBr, true))
-            .Select(t => new TipoDeAtendimentoNaTela(t.Id, t.Nome, t.Natureza, t.DuracaoEmMinutos, t.Especialidade, t.CodigoDoProcedimento, t.InstrucoesDePreparo, t.Ativo))
+            .Select(t => new TipoDeAtendimentoNaTela(t.Id, t.Nome, t.Natureza, t.DuracaoEmMinutos, t.Especialidade, t.CodigoDoProcedimento, t.InstrucoesDePreparo, t.Ativo,
+                t.Local, t.Parceiro))
             .ToList();
     }
 

@@ -28,9 +28,9 @@ public sealed class BancoDasGuiasDaPrevia
     /// <summary>Os profissionais do cadastro do faturamento (com conselho e CBO).</summary>
     public IReadOnlyList<(Guid Id, ProfissionalDaGuia Dados, string Especialidade)> Profissionais { get; } =
     [
-        (Guid.NewGuid(), Patricia, "Clínica médica"),
-        (Guid.NewGuid(), Juliana, "Acupuntura"),
-        (Guid.NewGuid(), Renato, "Psicologia"),
+        (Guid.NewGuid(), Patricia, "Clínica geral"),
+        (Guid.NewGuid(), Juliana, "Dermatologia"),
+        (Guid.NewGuid(), Renato, "Psicologia infantil"),
     ];
 
     public static readonly ProfissionalDaGuia Patricia = new("Dra. Patrícia Gomes", "CRM", "0000001", "RJ", "225125");

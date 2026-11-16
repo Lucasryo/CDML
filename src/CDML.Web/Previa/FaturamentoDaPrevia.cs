@@ -288,9 +288,9 @@ public sealed class CadastrosDoFaturamentoDaPrevia
 
     public List<ItemDeProfissional> Profissionais { get; } =
     [
-        new(Guid.NewGuid(), "Dra. Helena Prado", "CRM", "000101", "SP", "225125", "Clínica médica", null, true),
-        new(Guid.NewGuid(), "Dr. Rafael Moura", "CRM", "000202", "SP", "225120", "Cardiologia", null, true),
-        new(Guid.NewGuid(), "Bruna Teixeira", "CRP", "000303", "SP", "251510", "Psicologia clínica", null, true),
+        new(Guid.NewGuid(), "Dra. Helena Prado", "CRM", "000101", "SP", "225125", "Clínica geral", null, true),
+        new(Guid.NewGuid(), "Dr. Rafael Moura", "CRM", "000202", "SP", "225285", "Urologia", null, true),
+        new(Guid.NewGuid(), "Bruna Teixeira", "CRP", "000303", "SP", "251510", "Psicologia infantil", null, true),
         new(Guid.NewGuid(), "Dr. Otávio Lins", "CRM", "000404", "RJ", "225125", null, null, false),
     ];
 
@@ -301,7 +301,12 @@ public sealed class CadastrosDoFaturamentoDaPrevia
         ResultadoDaAcao.Recusado("Nada foi gravado. Corrija o campo marcado.", new Dictionary<string, string> { [campo] = frase });
 }
 
-public sealed class ProfissionaisDaPrevia(CadastrosDoFaturamentoDaPrevia c) : IProfissionaisDaClinica
+/// <summary>
+/// Os profissionais da prévia (falso do cadastro do faturamento). A especialidade é conferida no MESMO cadastro de especialidades
+/// da prévia (o motor de verdade sobre os dados em memória), com a regra de compatibilidade do motor: o valor que o
+/// profissional já tinha continua; o novo tem de estar ativo no cadastro.
+/// </summary>
+public sealed class ProfissionaisDaPrevia(CadastrosDoFaturamentoDaPrevia c, IEspecialidadesNaTela especialidades) : IProfissionaisDaClinica
 {
     public async Task<IReadOnlyList<ItemDeProfissional>> ListarAsync(bool incluirInativos, CancellationToken ct = default)
     {
@@ -323,11 +328,21 @@ public sealed class ProfissionaisDaPrevia(CadastrosDoFaturamentoDaPrevia c) : IP
         if (numero.Length is 0 or > 15) return CadastrosDoFaturamentoDaPrevia.Erro("NumeroNoConselho", "Informe o número no conselho (até 15 caracteres).");
         if (!TabelasTiss.Ufs.ContainsKey(uf)) return CadastrosDoFaturamentoDaPrevia.Erro("UfDoConselho", "UF do conselho inválida: use a sigla do estado (SP, RJ…).");
         if (cbo.Length != 6 || !cbo.All(char.IsAsciiDigit)) return CadastrosDoFaturamentoDaPrevia.Erro("Cbo", "O CBO tem 6 números.");
+        var escolhida = CDML.Dominio.Cadastros.EspecialidadeDaClinica.Limpar(dados.Especialidade);
+        string? atual;
+        lock (c.Trava) atual = c.Profissionais.FirstOrDefault(p => p.ProfissionalId == profissionalId)?.Especialidade;
+        if (escolhida is not null && !CDML.Dominio.Cadastros.EspecialidadeDaClinica.MesmoNome(escolhida, atual))
+        {
+            var ativa = (await especialidades.ListarAsync(false, ct)).FirstOrDefault(e => CDML.Dominio.Cadastros.EspecialidadeDaClinica.MesmoNome(e.Nome, escolhida));
+            if (ativa is null) return CadastrosDoFaturamentoDaPrevia.Erro("Especialidade", $"\"{escolhida}\" não está no cadastro de especialidades: escolha uma da lista.");
+            escolhida = ativa.Nome;
+        }
+
         lock (c.Trava)
         {
             if (c.Profissionais.Any(p => p.ProfissionalId != profissionalId && p.Conselho == conselho && p.NumeroNoConselho == numero && p.UfDoConselho == uf))
                 return CadastrosDoFaturamentoDaPrevia.Erro("NumeroNoConselho", $"Já existe profissional com {conselho} {numero}/{uf}.");
-            var especialidade = string.IsNullOrWhiteSpace(dados.Especialidade) ? null : dados.Especialidade.Trim();
+            var especialidade = escolhida is not null && CDML.Dominio.Cadastros.EspecialidadeDaClinica.MesmoNome(escolhida, atual) ? atual : escolhida;
             if (profissionalId is { } id)
             {
                 var i = c.Profissionais.FindIndex(p => p.ProfissionalId == id);

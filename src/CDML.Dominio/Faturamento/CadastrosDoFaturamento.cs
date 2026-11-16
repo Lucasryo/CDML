@@ -100,6 +100,9 @@ public sealed class ProfissionalDaClinica
 
     public string? Especialidade { get; private set; }
 
+    /// <summary>A especialidade foi renomeada no cadastro da clínica: passa a guardar o nome novo (no mesmo salvamento da renomeação).</summary>
+    public void RenomearEspecialidade(string novoNome) => Especialidade = novoNome;
+
     public Guid? ContraparteId { get; private set; }
 
     public bool Ativo { get; private set; }

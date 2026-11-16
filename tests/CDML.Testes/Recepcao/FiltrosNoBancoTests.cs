@@ -44,8 +44,9 @@ public class FiltrosNoBancoTests
         var contraparte = await a.ContraparteAsync("Convênio Fictício Filtro", TipoDeContraparte.Convenio);
         var convenio = (await a.Servico<IServicoDeConvenios>().CriarAsync(new DadosDoConvenioDeFaturamento(contraparte, "654321", await a.CategoriaAsync("1.03")))).Valor;
         var cadastros = a.Servico<IServicoDeCadastrosDoFaturamento>();
-        var cardio = await cadastros.CriarProfissionalAsync(new DadosDoProfissional("Dra. Exemplo Filtro", "CRM", "111222", "SP", "225125", "Cardiologia"));
-        var psico = await cadastros.CriarProfissionalAsync(new DadosDoProfissional("Psic. Exemplo Filtro", "CRP", "333444", "SP", "251510", "Psicologia"));
+        await a.EspecialidadesDoCatalogoAsync();
+        var cardio = await cadastros.CriarProfissionalAsync(new DadosDoProfissional("Dra. Exemplo Filtro", "CRM", "111222", "SP", "225125", "Clínica geral"));
+        var psico = await cadastros.CriarProfissionalAsync(new DadosDoProfissional("Psic. Exemplo Filtro", "CRP", "333444", "SP", "251510", "Psicologia infantil"));
         a.Usuario.Entrar("Joana Recepção", DaRecepcao);
         var turnos = Enumerable.Range(1, 5).Select(d => new TurnoInformado((DayOfWeek)d, new TimeOnly(8, 0), new TimeOnly(17, 0))).ToList();
         var agenda = a.Servico<IServicoDaAgenda>();
@@ -90,7 +91,7 @@ public class FiltrosNoBancoTests
         daCardio.Colunas.Should().ContainSingle().Which.ProfissionalId.Should().Be(c.Cardio);
         (daCardio.ColunasEscondidas, daCardio.HorariosEscondidos, daCardio.HorariosNoTotal).Should().Be((1, 1, 3), "a psicóloga e o horário do Bruno ficaram de fora");
 
-        var pelaEspecialidade = await consultas.GradeDoDiaAsync(Hoje, new FiltroDaAgenda { Especialidade = "psicologia" });
+        var pelaEspecialidade = await consultas.GradeDoDiaAsync(Hoje, new FiltroDaAgenda { Especialidade = "psicologia infantil" });
         pelaEspecialidade.Colunas.Single().ProfissionalId.Should().Be(c.Psico);
 
         var particulares = await consultas.GradeDoDiaAsync(Hoje, new FiltroDaAgenda { Convenio = new EscolhaDeConvenio([], true) });

@@ -134,9 +134,10 @@ public sealed class FaturamentoSobreOMotorTests
     public async Task Profissionais_pela_tela_recusas_do_servico_voltam_no_campo_do_formulario()
     {
         await using var a = await AmbienteComBanco.CriarAsync();
+        await a.EspecialidadesDoCatalogoAsync();
         var tela = new ProfissionaisSobreOMotor(a.Servico<IServicoDeCadastrosDoFaturamento>());
         DadosDoProfissional Dados(string conselho = "CRM", string numero = "000777", string uf = "SP", string cbo = "225125") =>
-            new("Dra. Exemplo do Cadastro", conselho, numero, uf, cbo, "Clínica médica");
+            new("Dra. Exemplo do Cadastro", conselho, numero, uf, cbo, "Clínica geral");
 
         (await tela.SalvarAsync(null, Dados(conselho: "XYZ"))).Erro("Conselho").Should().Contain("Conselho fora da tabela do TISS");
         (await tela.SalvarAsync(null, Dados(cbo: "2251"))).Erro("Cbo").Should().Be("O CBO tem 6 números.");
@@ -146,10 +147,12 @@ public sealed class FaturamentoSobreOMotorTests
         (await tela.SalvarAsync(null, Dados() with { Nome = "Outro Nome Exemplo" })).Erro("NumeroNoConselho").Should().Contain("Já existe profissional com CRM 000777/SP");
 
         var item = (await tela.ListarAsync(false)).Should().ContainSingle().Subject;
-        (await tela.SalvarAsync(item.ProfissionalId, Dados() with { Especialidade = "Geriatria" })).Ok.Should().BeTrue();
+        (await tela.SalvarAsync(item.ProfissionalId, Dados() with { Especialidade = "Geriatria" })).Erro("Especialidade").Should()
+            .Contain("não está no cadastro de especialidades", "a especialidade se escolhe do cadastro; a recusa vai para o campo");
+        (await tela.SalvarAsync(item.ProfissionalId, Dados() with { Especialidade = "Pediatria" })).Ok.Should().BeTrue();
         (await tela.DefinirAtivoAsync(item.ProfissionalId, false)).Ok.Should().BeTrue();
         (await tela.ListarAsync(false)).Should().BeEmpty();
-        (await tela.ListarAsync(true)).Should().ContainSingle(p => !p.Ativo && p.Especialidade == "Geriatria");
+        (await tela.ListarAsync(true)).Should().ContainSingle(p => !p.Ativo && p.Especialidade == "Pediatria");
     }
 
     [FatoComBanco]

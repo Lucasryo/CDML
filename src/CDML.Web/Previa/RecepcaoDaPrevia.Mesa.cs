@@ -10,8 +10,8 @@ using Contraparte = CDML.Dominio.Cadastros.Contraparte;
 namespace CDML.Web.Previa;
 
 /// <summary>
-/// A mesa da secretária na prévia: a presença de cada profissional (chegou, em pausa), uma fisioterapeuta atrasada sem aviso
-/// (pede ação), um cardiologista que avisou que não vem (com os pacientes afetados em todos os estados: avisado, sem resposta,
+/// A mesa da secretária na prévia: a presença de cada profissional (chegou, em pausa), uma fonoaudióloga atrasada sem aviso
+/// (pede ação), um clínico geral que avisou que não vem (com os pacientes afetados em todos os estados: avisado, sem resposta,
 /// cancelado e pendente). Tudo fictício e relativo à hora em que a prévia sobe.
 /// </summary>
 public sealed partial class RecepcaoDaPrevia
@@ -27,17 +27,18 @@ public sealed partial class RecepcaoDaPrevia
         var profissionais = d.Ler<ProfissionalDaClinica>().ToDictionary(p => p.Nome);
         var livia = profissionais["Dra. Lívia Moraes"];
         var caio = profissionais["Dr. Caio Bittencourt"];
-        var marina = profissionais["Ft. Marina Albuquerque Sampaio"];
+        var marina = profissionais["Fga. Marina Albuquerque Sampaio"];
         var porNome = d.Ler<Contraparte>().Where(c => c.Tipo == TipoDeContraparte.Paciente).GroupBy(c => c.Nome).ToDictionary(g => g.Key, g => g.First().Id);
-        Guid[] daFisio = [porNome["Giovana Teles Arruda"], porNome["Hugo Brandão Siqueira"], porNome["Kátia Ventura Malta"]];
-        Guid[] doCardiologista = [porNome["Leandro Cunha Esteves"], porNome["Mirela Godói Tavares"], porNome["Eduarda Fontes Salgado"], porNome["Fábio Quintela Moura"],
+        Guid[] daFono = [porNome["Giovana Teles Arruda"], porNome["Hugo Brandão Siqueira"], porNome["Kátia Ventura Malta"]];
+        Guid[] doClinico = [porNome["Leandro Cunha Esteves"], porNome["Mirela Godói Tavares"], porNome["Eduarda Fontes Salgado"], porNome["Fábio Quintela Moura"],
             porNome["Joana d'Arc Prudente Lacerda"]];
         var minutoDoDia = agoraReal.Hour * 60 + agoraReal.Minute;
         DateTimeOffset Em(int minutos) => new(hoje.ToDateTime(TimeOnly.MinValue).AddMinutes(Math.Clamp(minutos, 0, 23 * 60 + 59)), agoraReal.Offset);
         TimeOnly Hora(int minutos) => TimeOnly.FromTimeSpan(TimeSpan.FromMinutes(Math.Clamp(minutos, 0, 23 * 60 + 29) / 10 * 10));
 
-        // Um segundo cardiologista, com grade todos os dias (a prévia cai em qualquer dia): é quem avisou que não vem hoje.
-        var helio = d.Por(ProfissionalDaClinica.Criar("Dr. Hélio Prates", "CRM", "100206", "SP", "225120", "Cardiologia", null, agora));
+        // Um segundo clínico geral (como a Dra. Lívia: a remarcação "mesma especialidade" tem destino), com grade todos os dias
+        // (a prévia cai em qualquer dia): é quem avisou que não vem hoje.
+        var helio = d.Por(ProfissionalDaClinica.Criar("Dr. Hélio Prates", "CRM", "100206", "SP", "225125", "Clínica geral", null, agora));
         var todos = Enum.GetValues<DayOfWeek>();
         d.Por(AgendaDoProfissional.Criar(helio.Id, 30, todos.Select(dia => new TurnoDaAgenda(dia, new TimeOnly(7, 0), new TimeOnly(19, 0), null, null)), "10101012", null,
             autor, agora));
@@ -58,25 +59,25 @@ public sealed partial class RecepcaoDaPrevia
             }
         }
 
-        // A fisioterapeuta: sessões hoje a partir de 25 min atrás, e nenhuma chegada registrada (atrasada sem aviso: pede ação).
-        var fisio = d.Ler<TipoDeAtendimentoDaAgenda>().FirstOrDefault(t => t.Nome == "Sessão de fisioterapia");
+        // A fonoaudióloga: sessões hoje a partir de 25 min atrás, e nenhuma chegada registrada (atrasada sem aviso: pede ação).
+        var fono = d.Ler<TipoDeAtendimentoDaAgenda>().FirstOrDefault(t => t.Nome == "Sessão de fonoaudiologia");
         for (var k = 0; k < 3; k++)
         {
             // A prévia também sobe de noite: sessão que passaria da meia-noite não entra (a agenda recusa, e com razão).
             if (minutoDoDia - 25 + (k * 60) + 60 > 24 * 60) break;
             var inicio = Hora(minutoDoDia - 25 + k * 60);
             if (d.Ler<Agendamento>().Any(a => a.ProfissionalId == marina.Id && a.Data == hoje && a.Inicio == inicio)) continue;
-            var a = d.Por(Agendamento.Marcar(daFisio[k], marina.Id, hoje, inicio, 60, TipoDeAgendamento.Consulta, null, true, null, null, autor,
-                agora, fisio?.Id));
+            var a = d.Por(Agendamento.Marcar(daFono[k], marina.Id, hoje, inicio, 60, TipoDeAgendamento.Consulta, null, true, null, null, autor,
+                agora, fono?.Id));
             if (k == 0) a.RegistrarChegada(hoje, autor, Em(minutoDoDia - 10));
         }
 
-        // O cardiologista que não vem: quatro pacientes de hoje, cada um num estado (cancelado, avisado, sem resposta, pendente).
+        // O clínico que não vem: quatro pacientes de hoje, cada um num estado (cancelado, avisado, sem resposta, pendente).
         var doHelio = new List<Agendamento>();
         for (var k = 0; k < 5; k++)
         {
             var inicio = Hora(minutoDoDia + 20 + k * 40);
-            doHelio.Add(d.Por(Agendamento.Marcar(doCardiologista[k], helio.Id, hoje, inicio, 30, k == 2 ? TipoDeAgendamento.Retorno : TipoDeAgendamento.Consulta,
+            doHelio.Add(d.Por(Agendamento.Marcar(doClinico[k], helio.Id, hoje, inicio, 30, k == 2 ? TipoDeAgendamento.Retorno : TipoDeAgendamento.Consulta,
                 null, false, null, null, autor, agora)));
         }
 

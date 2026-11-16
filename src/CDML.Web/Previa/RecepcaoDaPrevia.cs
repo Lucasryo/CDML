@@ -203,10 +203,12 @@ public sealed partial class RecepcaoDaPrevia
             new TurnoDaAgenda(dia, new TimeOnly(h1, 0), new TimeOnly(h2, 0), almoco ? new TimeOnly(12, 0) : null, almoco ? new TimeOnly(13, 0) : null));
         DayOfWeek[] util = [DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Thursday, DayOfWeek.Friday];
 
-        var livia = d.Por(ProfissionalDaClinica.Criar("Dra. Lívia Moraes", "CRM", "100201", "SP", "225120", "Cardiologia", null, agora));
-        var caio = d.Por(ProfissionalDaClinica.Criar("Dr. Caio Bittencourt", "CRM", "100202", "SP", "225320", "Ultrassonografia", null, agora));
-        var teresa = d.Por(ProfissionalDaClinica.Criar("Dra. Teresa Aguiar", "CRM", "100203", "SP", "225125", "Clínica médica", null, agora));
-        d.Por(ProfissionalDaClinica.Criar("Psic. Rafael Queiroz", "CRP", "100204", "SP", "251510", "Psicologia", null, agora));
+        // O que a clínica atende vem do catálogo inicial (o mesmo da primeira configuração); cada profissional escolhe dele.
+        SemearCatalogo(d, autor, agora);
+        var livia = d.Por(ProfissionalDaClinica.Criar("Dra. Lívia Moraes", "CRM", "100201", "SP", "225125", "Clínica geral", null, agora));
+        var caio = d.Por(ProfissionalDaClinica.Criar("Dr. Caio Bittencourt", "CRM", "100202", "SP", "225250", "Ginecologia", null, agora));
+        var teresa = d.Por(ProfissionalDaClinica.Criar("Dra. Teresa Aguiar", "CRM", "100203", "SP", "225155", "Endocrinologia", null, agora));
+        d.Por(ProfissionalDaClinica.Criar("Psic. Rafael Queiroz", "CRP", "100204", "SP", "251510", "Psicologia infantil", null, agora));
 
         var gestora = UsuarioDaPrevia.IdFixo;
         d.Por(UsuarioDeMentira("Dra. Lívia Moraes", gestora, agora));

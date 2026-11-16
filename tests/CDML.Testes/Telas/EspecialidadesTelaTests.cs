@@ -1,0 +1,120 @@
+using Bunit;
+using CDML.Aplicacao.Portas;
+using CDML.Web.Design;
+using FluentAssertions;
+using Microsoft.Extensions.DependencyInjection;
+using Tela = CDML.Web.Telas.Configuracao.Especialidades;
+
+namespace CDML.Testes.Telas;
+
+/// <summary>
+/// Especialidades e exames sobre a prévia (o motor de verdade sobre dados em memória, semeados pelo catálogo inicial): as abas
+/// com contagem, a lista, a recusa junto do campo, o exame em parceria, o catálogo que não duplica e quem só lê.
+/// </summary>
+public class EspecialidadesTelaTests : ContextoDasTelas
+{
+    private IRenderedComponent<Tela> Abrir(string? aba = null)
+    {
+        if (aba is not null) Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>().NavigateTo($"configuracao/especialidades?aba={aba}");
+        var t = RenderComponent<Tela>();
+        Esperar(t, () => t.FindAll("[data-estado=carregando]").Count == 0 && (t.FindAll("[data-especialidade]").Count > 0 || t.FindAll("[data-tipo]").Count > 0));
+        return t;
+    }
+
+    private static string Aba(IRenderedFragment t, string id) => t.Find($"#aba-{id}").TextContent.Replace(' ', ' ');
+
+    [Fact]
+    public void Abre_nas_especialidades_do_catalogo_com_as_abas_contadas_e_quem_as_usa()
+    {
+        var t = Abrir();
+
+        Aba(t, "especialidades").Should().Be("Especialidades 11");
+        Aba(t, "parceria").Should().Be("Em parceria 9");
+        var nomes = DeTodasAsPaginas(t, f => f.FindAll("[data-especialidade]").Select(c => c.GetAttribute("data-especialidade")!));
+        nomes.Should().Equal("Alergologia", "Angiologia", "Clínica geral", "Dermatologia", "Endocrinologia", "Fonoaudiologia", "Ginecologia", "Pediatria", "Psicologia infantil",
+            "Psiquiatria", "Urologia");
+    }
+
+    [Fact]
+    public void Formulario_recusa_junto_do_campo_e_a_nova_entra_na_lista()
+    {
+        var t = Abrir();
+        t.Find("[data-acao=nova-especialidade]").Click();
+        Esperar(t, () => t.FindAll("#es-nome").Count == 1);
+
+        t.Find("[data-acao=salvar-especialidade]").Click();
+        Esperar(t, () => t.FindAll("#es-nome-erro").Count == 1);
+        t.Find("#es-nome-erro").TextContent.Should().Be("Dê o nome da especialidade (por exemplo: Pediatria).");
+
+        t.Find("#es-nome").Input(" pediatria ");
+        t.Find("[data-acao=salvar-especialidade]").Click();
+        Esperar(t, () => t.Find("#es-nome-erro").TextContent.Contains("já está", StringComparison.Ordinal));
+        t.Find("#es-nome-erro").TextContent.Should().Be("Pediatria já está no cadastro.");
+
+        t.Find("#es-nome").Input("Nutrologia");
+        t.Find("#es-titulo").Input("Nutrólogo");
+        t.Find("[data-acao=salvar-especialidade]").Click();
+        Esperar(t, () => t.FindAll("#es-nome").Count == 0);
+        Aba(t, "especialidades").Should().Be("Especialidades 12");
+        Services.GetRequiredService<Notificacoes>().Itens.Should().Contain(n => n.Texto == "Nutrologia incluída nas especialidades.");
+    }
+
+    [Fact]
+    public void Em_parceria_mostra_o_parceiro_e_o_tipo_novo_em_parceria_nao_pede_duracao()
+    {
+        var t = Abrir("parceria");
+
+        var linhas = DeTodasAsPaginas(t, f => f.FindAll("[data-tipo]").Select(c => c.ParentElement!.TextContent));
+        linhas.Should().HaveCount(9);
+        linhas.Should().Contain(l => l.Contains("Teste da orelhinha", StringComparison.Ordinal) && l.Contains("Centro Auditivo Exemplo", StringComparison.Ordinal));
+        linhas.Should().Contain(l => l.Contains("Mamografia", StringComparison.Ordinal) && l.Contains("A definir", StringComparison.Ordinal), "sem parceiro, a tela não inventa um");
+
+        t.Find("[data-acao=novo-tipo]").Click();
+        Esperar(t, () => t.FindAll("#tp-nome").Count == 1);
+        t.Find("[data-onde-parceria]").HasAttribute("checked").Should().BeTrue("na aba Em parceria, o tipo novo já nasce em parceria");
+        t.FindAll("#tp-duracao").Should().BeEmpty("em parceria não ocupa a agenda: sem duração");
+        t.Find("#tp-nome").Input("Densitometria");
+        t.Find("#tp-parceiro").Input("Imagem Exemplo");
+        t.Find("[data-acao=salvar-tipo]").Click();
+        Esperar(t, () => t.FindAll("#tp-nome").Count == 0);
+        Aba(t, "parceria").Should().Be("Em parceria 10");
+
+        t.Find("#aba-clinica").Click();
+        Esperar(t, () => t.FindAll("[data-tipo]").Count > 0);
+        DeTodasAsPaginas(t, f => f.FindAll("[data-tipo]").Select(c => c.GetAttribute("data-tipo")!)).Should().Contain(["Ultrassonografia", "Eletrocardiograma"]).And.NotContain("Densitometria");
+    }
+
+    [Fact]
+    public void Carregar_o_catalogo_pergunta_antes_e_resume_sem_duplicar()
+    {
+        var t = Abrir();
+        t.Find("[data-acao=abrir-catalogo]").Click();
+        Esperar(t, () => t.FindAll("[data-acao=carregar-catalogo]").Count == 1);
+        t.Find("[data-flutuante=catalogo]").TextContent.Should().Contain("O que já existe, pelo nome, fica como está");
+
+        t.Find("[data-acao=carregar-catalogo]").Click();
+        Esperar(t, () => t.FindAll("[data-resumo-do-catalogo]").Count == 1);
+        t.Find("[data-resumo-do-catalogo]").TextContent.Should().Contain("Catálogo carregado: 0 criados, 27 já existiam.");
+        t.Find("[data-criados]").TextContent.Should().Be("Nenhum.");
+        Aba(t, "especialidades").Should().Be("Especialidades 11", "nada duplicou");
+    }
+
+    [Fact]
+    public void Sem_configurar_a_agenda_so_le()
+    {
+        Services.AddScoped<IUsuarioAtual>(_ => new SoVe());
+        var t = Abrir();
+
+        t.FindAll("[data-acao=nova-especialidade]").Should().BeEmpty();
+        t.FindAll("[data-acao=abrir-catalogo]").Should().BeEmpty();
+        t.FindAll("[data-acao=editar-especialidade]").Should().BeEmpty();
+        t.FindAll("[data-especialidade]").Should().NotBeEmpty();
+    }
+
+    private sealed class SoVe : IUsuarioAtual
+    {
+        public Guid? Id { get; } = Guid.NewGuid();
+        public string Nome => "Ana Exemplo";
+        public bool Pode(string permissao) => permissao is CDML.Aplicacao.Recepcao.PermissoesDaRecepcao.Ver;
+    }
+}

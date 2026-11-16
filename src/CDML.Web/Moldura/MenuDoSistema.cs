@@ -75,6 +75,7 @@ public static class MenuDoSistema
             new("configuracao/convenios", "Convênios e preços", "convenio"),
             new("configuracao/particular", "Tabela do particular", "dinheiro"),
             new("configuracao/profissionais", "Profissionais da clínica", "pessoa"),
+            new("configuracao/especialidades", "Especialidades e exames", "estetoscopio"),
             new("configuracao/cadastros", "Cadastros", "predio"),
             new("acessos", "Usuários e acessos", "usuarios"),
             new("configuracao/integracoes", "Integrações", "conciliar"),

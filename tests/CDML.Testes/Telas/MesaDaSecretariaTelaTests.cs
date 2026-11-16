@@ -42,7 +42,7 @@ public class MesaDaSecretariaTelaTests : ContextoDasTelas
     public void Mesa_mostra_cada_profissional_como_esta_e_o_que_pede_acao_vira_faixa()
     {
         var t = Abrir();
-        t.Find("[data-faixa-profissional]").TextContent.Should().Contain("Ft. Marina Albuquerque Sampaio: 30 min de atraso, sem aviso: 1 paciente espera");
+        t.Find("[data-faixa-profissional]").TextContent.Should().Contain("Fga. Marina Albuquerque Sampaio: 30 min de atraso, sem aviso: 1 paciente espera");
         t.Find("[data-faixa-imprevisto]").TextContent.Should().Contain("Dr. Hélio Prates: não vem hoje").And.Contain("4 de 5 pacientes sem decisão");
         t.FindAll("[data-alertas-da-mesa] .aviso--compacto").Should().HaveCount(2, "o que pede ação fica à vista, em faixas de uma linha (layout fixo)");
         t.FindAll("tr[data-linha] [data-selo-do-profissional]").Select(s => s.TextContent).Should().Contain("Profissional atrasado", "o paciente da fisioterapeuta vê o atraso dela");
@@ -57,7 +57,7 @@ public class MesaDaSecretariaTelaTests : ContextoDasTelas
         Linha(t, "Dra. Lívia Moraes").QuerySelector("[data-selo-profissional]")!.TextContent.Should().Be("Chegou às 07:48");
         Linha(t, "Dr. Caio Bittencourt").QuerySelector("[data-selo-profissional]")!.TextContent.Should().StartWith("Em pausa desde");
         Linha(t, "Dr. Hélio Prates").GetAttribute("data-estado").Should().Be("NaoVem");
-        var marina = Linha(t, "Ft. Marina Albuquerque Sampaio");
+        var marina = Linha(t, "Fga. Marina Albuquerque Sampaio");
         (marina.GetAttribute("data-estado"), marina.HasAttribute("data-pede-acao")).Should().Be(("Atrasado", true), "a sessão das 09:30 começou e ninguém registrou a chegada");
         marina.QuerySelector("[data-esperando]")!.TextContent.Should().Be("1");
         t.Markup.Should().NotContain("R$", "a recepção não vê dinheiro");
@@ -68,7 +68,7 @@ public class MesaDaSecretariaTelaTests : ContextoDasTelas
     {
         var t = Abrir();
         AbrirProfissionais(t);
-        NaFila(t, () => Linha(t, "Ft. Marina Albuquerque Sampaio").QuerySelector(".mesa-prof__linha")!.Click());
+        NaFila(t, () => Linha(t, "Fga. Marina Albuquerque Sampaio").QuerySelector(".mesa-prof__linha")!.Click());
         Esperar(t, () => t.FindAll("[data-pop-profissional]").Count == 1);
         t.Find("[data-pop-profissional] .botao--principal").TextContent.Should().Contain("Registrar chegada");
 
@@ -79,8 +79,8 @@ public class MesaDaSecretariaTelaTests : ContextoDasTelas
 
         NaFila(t, () => t.Find("[data-pop-profissional] input[type=time]").Input(""));
         NaFila(t, () => t.Find("[data-acao=presenca-chegou]").Click());
-        EsperarAviso(t, "Ft. Marina Albuquerque Sampaio: chegou.");
-        Esperar(t, () => Linha(t, "Ft. Marina").GetAttribute("data-estado") == "Presente");
+        EsperarAviso(t, "Fga. Marina Albuquerque Sampaio: chegou.");
+        Esperar(t, () => Linha(t, "Fga. Marina").GetAttribute("data-estado") == "Presente");
         t.FindAll("[data-faixa-profissional]").Should().BeEmpty();
     }
 
@@ -96,7 +96,7 @@ public class MesaDaSecretariaTelaTests : ContextoDasTelas
         Esperar(t, () => t.FindAll("[data-flutuante=imprevisto] [data-erro-campo]").Count >= 2);
         t.Find("[data-flutuante=imprevisto]").TextContent.Should().Contain("Escolha o profissional.").And.Contain("Escolha o que aconteceu");
 
-        var marina = t.FindAll("#im-profissional option").Single(o => o.TextContent == "Ft. Marina Albuquerque Sampaio").GetAttribute("value")!;
+        var marina = t.FindAll("#im-profissional option").Single(o => o.TextContent == "Fga. Marina Albuquerque Sampaio").GetAttribute("value")!;
         NaFila(t, () => t.Find("#im-profissional").Change(marina));
         NaFila(t, () => t.Find("[data-tipo=Atraso] input").Change("on"));
         Esperar(t, () => t.FindAll("#im-minutos").Count == 1);
@@ -107,7 +107,7 @@ public class MesaDaSecretariaTelaTests : ContextoDasTelas
         NaFila(t, () => t.Find("[data-acao=registrar-imprevisto]").Click());
         EsperarAviso(t, "Imprevisto registrado");
         Esperar(t, () => t.FindAll("[data-afetados] tr[data-afetado]").Count == 3);
-        t.Find("[data-flutuante=imprevisto] h2").TextContent.Should().Be("Ft. Marina Albuquerque Sampaio: vai atrasar 40 min (chega às 10:40)");
+        t.Find("[data-flutuante=imprevisto] h2").TextContent.Should().Be("Fga. Marina Albuquerque Sampaio: vai atrasar 40 min (chega às 10:40)");
         t.FindAll("[data-flutuante=imprevisto] [data-trilha] .etapa").Should().HaveCount(4, "a Trilha viva diz em que pé o imprevisto está");
 
         NaFila(t, () => t.Find("[data-acao=avisar]").Click());
@@ -118,7 +118,7 @@ public class MesaDaSecretariaTelaTests : ContextoDasTelas
         EsperarAviso(t, "3 pacientes avisados, ficam no horário.");
         Esperar(t, () => t.FindAll("[data-afetados] [data-decisao=Mantido]").Count == 3);
         t.FindAll("[data-faixa-imprevisto]").Should().ContainSingle("o atraso resolvido sai das faixas; fica só o do Dr. Hélio");
-        Linha(t, "Ft. Marina").GetAttribute("data-estado").Should().Be("AvisouAtraso");
+        Linha(t, "Fga. Marina").GetAttribute("data-estado").Should().Be("AvisouAtraso");
     }
 
     [Fact]

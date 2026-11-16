@@ -131,11 +131,12 @@ public class FaturamentoBTests
 
         var invalido = await a.Servico<IServicoDeCadastrosDoFaturamento>().CriarProfissionalAsync(new DadosDoProfissional("Dra. Exemplo", "CRX", "123", "SP", "225125"));
         invalido.Campo.Should().Be("conselho");
-        var prof = await a.Servico<IServicoDeCadastrosDoFaturamento>().CriarProfissionalAsync(new DadosDoProfissional("Dra. Exemplo Cadastro", "crm", "123456", "sp", "225125", "Cardiologia"));
+        await a.EspecialidadesDoCatalogoAsync();
+        var prof = await a.Servico<IServicoDeCadastrosDoFaturamento>().CriarProfissionalAsync(new DadosDoProfissional("Dra. Exemplo Cadastro", "crm", "123456", "sp", "225125", "Clínica geral"));
         prof.Sucesso.Should().BeTrue(prof.Mensagem);
         (await a.Servico<IServicoDeCadastrosDoFaturamento>().CriarProfissionalAsync(new DadosDoProfissional("Outro Nome", "CRM", "123456", "SP", "225125"))).Campo.Should().Be("numeroNoConselho");
         var lista = await a.Servico<IServicoDeCadastrosDoFaturamento>().ListarProfissionaisAsync();
-        lista.Single().Should().Be(new ItemDeProfissional(prof.Valor, "Dra. Exemplo Cadastro", "CRM", "123456", "SP", "225125", "Cardiologia", null, true));
+        lista.Single().Should().Be(new ItemDeProfissional(prof.Valor, "Dra. Exemplo Cadastro", "CRM", "123456", "SP", "225125", "Clínica geral", null, true));
 
         var preenchida = await a.Servico<IServicoDeCadastrosDoFaturamento>().PreencherNovaGuiaAsync(c.Paciente, c.Convenio, prof.Valor);
         preenchida!.Profissional.Should().Be(new ProfissionalDaGuia("Dra. Exemplo Cadastro", "CRM", "123456", "SP", "225125"));

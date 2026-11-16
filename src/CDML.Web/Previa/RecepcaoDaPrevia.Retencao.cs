@@ -11,7 +11,7 @@ using Contraparte = CDML.Dominio.Cadastros.Contraparte;
 namespace CDML.Web.Previa;
 
 /// <summary>
-/// A retenção na prévia: três regras vigentes ("sem voltar há 1 ano", "eletrocardiograma anual" a partir dos 40 anos e "cardiologia
+/// A retenção na prévia: três regras vigentes ("sem voltar há 1 ano", "eletrocardiograma anual" a partir dos 40 anos e "clínica geral
 /// particular sem voltar há 6 meses") e uma encerrada, com pacientes fictícios em todos os estados — para convidar (com aceite, sem
 /// aceite, sem celular), convidado (entregue, lido), quer agendar (com o pedido aberto no Pré-atendimento), agora não, recusado pela
 /// Meta, contato por telefone — e os que ficam fora (pediu para não receber, falecimento, horário marcado, dispensado, sem data de
@@ -50,7 +50,7 @@ public sealed partial class RecepcaoDaPrevia
             null, ModeloDaRetencao.ConviteDeRetorno, 90, 30, hoje.AddDays(-60), null));
         var ecg = Regra(new DadosDaRegraDeRetencao("Eletrocardiograma anual (40+)", TipoDaRegraDeRetencao.SemTipoDeAtendimento, 330, null, null, eletro.Id, 40, null,
             PagamentoNaRetencao.Qualquer, null, ModeloDaRetencao.LembreteDeCuidado, 60, 30, hoje.AddDays(-60), null));
-        var cardio = Regra(new DadosDaRegraDeRetencao("Cardiologia particular: 6 meses", TipoDaRegraDeRetencao.SemVoltar, 180, null, "Cardiologia", null, null, null,
+        var cardio = Regra(new DadosDaRegraDeRetencao("Clínica geral particular: 6 meses", TipoDaRegraDeRetencao.SemVoltar, 180, null, "Clínica geral", null, null, null,
             PagamentoNaRetencao.Particular, null, ModeloDaRetencao.ConviteDeRetorno, 45, 21, hoje.AddDays(-60), null));
         var inverno = Regra(new DadosDaRegraDeRetencao("Campanha de inverno", TipoDaRegraDeRetencao.SemVoltar, 120, null, null, null, 60, null, PagamentoNaRetencao.Qualquer,
             null, ModeloDaRetencao.LembreteDeCuidado, 60, 30, hoje.AddDays(-150), hoje.AddDays(-90)));

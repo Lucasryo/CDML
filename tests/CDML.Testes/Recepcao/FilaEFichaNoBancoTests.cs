@@ -39,7 +39,8 @@ public class FilaEFichaNoBancoTests
         await a.PlanoInicialAsync();
         var contraparte = await a.ContraparteAsync("Convênio Beta Exemplo", TipoDeContraparte.Convenio);
         var convenio = (await a.Servico<IServicoDeConvenios>().CriarAsync(new DadosDoConvenioDeFaturamento(contraparte, "654321", await a.CategoriaAsync("1.03")))).Valor;
-        var prof = (await a.Servico<IServicoDeCadastrosDoFaturamento>().CriarProfissionalAsync(new DadosDoProfissional("Dra. Exemplo Fila", "CRM", "765432", "SP", "225125", "Cardiologia"))).Valor;
+        await a.EspecialidadesDoCatalogoAsync();
+        var prof = (await a.Servico<IServicoDeCadastrosDoFaturamento>().CriarProfissionalAsync(new DadosDoProfissional("Dra. Exemplo Fila", "CRM", "765432", "SP", "225125", "Clínica geral"))).Valor;
         a.Usuario.Entrar("Joana Recepção", DaRecepcao);
         var turnos = Enumerable.Range(1, 5).Select(d => new TurnoInformado((DayOfWeek)d, new TimeOnly(8, 0), new TimeOnly(17, 0))).ToList();
         (await a.Servico<IServicoDaAgenda>().DefinirGradeAsync(new DadosDaGrade(prof, 30, turnos, Consulta, null))).Sucesso.Should().BeTrue();

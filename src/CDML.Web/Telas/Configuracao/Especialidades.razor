@@ -1,0 +1,407 @@
+@page "/configuracao/especialidades"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(P.Ver)]
+@using P = CDML.Aplicacao.Recepcao.PermissoesDaRecepcao
+@using System.Globalization
+@using CDML.Aplicacao.Cadastros.Especialidades
+@using CDML.Aplicacao.Recepcao
+@using CDML.Dominio.Recepcao
+@using CDML.Web.Telas.Recepcao
+@inject IEspecialidadesNaTela Servico
+@inject IMarcacaoNaTela Marcacao
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject Notificacoes Notificacoes
+@inject Dialogos Dialogos
+@inject ILogger<Especialidades> Log
+@* O que a clínica atende, numa porta só (docs/decisoes/especialidades-e-exames.md): as especialidades (que o profissional,
+   o tipo, a lista de espera, a retenção e o retorno escolhem) e os tipos de atendimento, separados em "na clínica" (ocupam a
+   grade) e "em parceria" (não ocupam: a recepção orienta). A ação "Carregar o catálogo inicial" cria o que falta do catálogo
+   versionado, sem duplicar. Ler pede Recepção.Ver; mudar, Agenda › configurar. As regras (nome único, escolha do cadastro,
+   renomear levando o nome novo, parceria fora da grade) são do motor; a tela só desenha e mostra a recusa junto do campo. *@
+
+<PageTitle>Especialidades e exames · CDML</PageTitle>
+<CabecalhoDaPagina Titulo="Especialidades e exames" Serve="O que a clínica atende: as especialidades e os tipos de atendimento (consultas, exames, sessões), feitos na clínica ou em parceria.">
+    <Acoes>@if (PodeConfigurar)
+    {
+        <Botao Tipo="secundario" OnClick="AbrirCatalogo" data-acao="abrir-catalogo">Carregar o catálogo inicial</Botao>
+        @if (_aba == "especialidades") {<Botao Tipo="principal" Icone="mais" OnClick="NovaEspecialidade" data-acao="nova-especialidade">Nova especialidade</Botao>}
+        else {<Botao Tipo="principal" Icone="mais" OnClick="NovoTipo" data-acao="novo-tipo">Novo tipo</Botao>}
+    }</Acoes>
+</CabecalhoDaPagina>
+
+<Abas Itens="AbasDaTela()" Ativa="@_aba" AtivaChanged="TrocarAba" Rotulo="Especialidades e exames" />
+
+@if (_aba == "especialidades")
+{
+    @switch (_lista.Estado)
+    {
+        case EstadoDaLeitura.Carregando when _lista.Dado is null:
+            <p class="so-leitor" role="status">Carregando as especialidades…</p>
+            <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+            break;
+        case EstadoDaLeitura.Falha:
+            <FalhaAoCarregar Titulo="Falha ao carregar as especialidades" Texto="A lista não foi lida. Nenhum cadastro foi alterado." OnTentarDeNovo="CarregarAsync" Quando="_lista.FalhouEm" />
+            break;
+        default:
+            var itens = _lista.Dado!;
+            if (itens.Count == 0)
+            {
+                <EstadoVazio Titulo="Nenhuma especialidade cadastrada" Texto="Sem especialidade, o profissional, o tipo de atendimento e a lista de espera não têm o que escolher. Comece pelo catálogo inicial e ajuste depois.">
+                    <Acoes>@if (PodeConfigurar)
+                    {
+                        <Botao Tipo="principal" OnClick="AbrirCatalogo" data-acao="catalogo-no-vazio">Carregar o catálogo inicial</Botao>
+                        <Botao Tipo="secundario" Icone="mais" OnClick="NovaEspecialidade">Nova especialidade</Botao>
+                    }</Acoes>
+                </EstadoVazio>
+                break;
+            }
+            <TabelaExtrato TItem="EspecialidadeNaTela" Itens="DaLista(itens)" Chave="e => e.EspecialidadeId" Legenda="Especialidades da clínica">
+                <Ferramentas><div class="barra-ferramentas"><div class="filtros">
+                    <label class="marca"><input type="checkbox" checked="@_inativas" @onchange="e => _inativas = e.Value is true" data-filtro-inativas />Mostrar desativadas</label>
+                </div></div></Ferramentas>
+                <Cabecalho><th scope="col" class="col-folga">Especialidade</th><th scope="col" class="num">Profissionais</th><th scope="col" class="num">Tipos</th><th scope="col">Situação</th><th scope="col" class="col-acao"><span class="so-leitor">Ações</span></th></Cabecalho>
+                <Linha Context="e">
+                    <td class="col-folga" data-especialidade="@e.Nome"><Celula Sub="@e.TituloDoProfissional">@e.Nome</Celula></td>
+                    <td class="num">@e.Profissionais</td>
+                    <td class="num">@e.Tipos</td>
+                    <td><Selo Texto="@(e.Ativa ? "Ativa" : "Desativada")" Tipo="@(e.Ativa ? "sucesso" : "")" /></td>
+                    <td class="col-acao">@if (PodeConfigurar)
+                    {
+                        <span class="linha g-8">
+                            <Botao Tipo="texto" Compacto="true" OnClick="() => EditarEspecialidade(e)" data-acao="editar-especialidade">Editar</Botao>
+                            @if (e.Ativa) {<Botao Tipo="texto" Compacto="true" OnClick="() => DesativarAsync(e)" data-acao="desativar-especialidade">Desativar</Botao>}
+                            else {<Botao Tipo="texto" Compacto="true" OnClick="() => AtivarAsync(e, true)" data-acao="reativar-especialidade">Reativar</Botao>}
+                        </span>
+                    }</td>
+                </Linha>
+            </TabelaExtrato>
+            break;
+    }
+}
+else
+{
+    @switch (_tipos.Estado)
+    {
+        case EstadoDaLeitura.Carregando when _tipos.Dado is null:
+            <p class="so-leitor" role="status">Carregando os tipos de atendimento…</p>
+            <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+            break;
+        case EstadoDaLeitura.Falha:
+            <FalhaAoCarregar Titulo="Falha ao carregar os tipos de atendimento" Texto="A lista não foi lida. Nenhum cadastro foi alterado." OnTentarDeNovo="CarregarTiposAsync" Quando="_tipos.FalhouEm" />
+            break;
+        default:
+            var daAba = DaAba(_tipos.Dado!);
+            if (daAba.Count == 0)
+            {
+                <EstadoVazio Titulo="@(_aba == "parceria" ? "Nenhum exame em parceria" : "Nenhum tipo de atendimento na clínica")"
+                             Texto="@(_aba == "parceria" ? "Exame em parceria não ocupa a agenda: a recepção orienta o paciente com o preparo e o contato do parceiro." : "Cadastre consulta, retorno, exame e sessão: a duração vira a do agendamento e o preparo é o que a recepção lê ao paciente.")">
+                    <Acoes>@if (PodeConfigurar) {<Botao Tipo="principal" Icone="mais" OnClick="NovoTipo">Novo tipo</Botao>}</Acoes>
+                </EstadoVazio>
+                break;
+            }
+            <TabelaExtrato TItem="TipoDeAtendimentoNaTela" Itens="daAba" Chave="t => t.TipoId" Legenda="@(_aba == "parceria" ? "Exames em parceria" : "Tipos de atendimento na clínica")">
+                <Ferramentas><div class="barra-ferramentas"><div class="filtros">
+                    <label class="marca"><input type="checkbox" checked="@_inativas" @onchange="e => _inativas = e.Value is true" data-filtro-inativas />Mostrar desativados</label>
+                </div></div></Ferramentas>
+                <Cabecalho><th scope="col" class="col-folga">Tipo</th><th scope="col">Especialidade</th><th scope="col">@(_aba == "parceria" ? "Parceiro" : "Duração")</th><th scope="col">Situação</th><th scope="col" class="col-acao"><span class="so-leitor">Ações</span></th></Cabecalho>
+                <Linha Context="t">
+                    <td class="col-folga" data-tipo="@t.Nome"><Celula Sub="@SubDoTipo(t)">@t.Nome</Celula></td>
+                    <td>@(t.Especialidade ?? "Qualquer")</td>
+                    <td class="@(t.EmParceria ? string.Empty : "num")">@(t.EmParceria ? t.Parceiro ?? "A definir" : $"{t.DuracaoEmMinutos} min")</td>
+                    <td><Selo Texto="@(t.Ativo ? "Ativo" : "Desativado")" Tipo="@(t.Ativo ? "sucesso" : "")" /></td>
+                    <td class="col-acao">@if (PodeConfigurar)
+                    {
+                        <span class="linha g-8">
+                            <Botao Tipo="texto" Compacto="true" OnClick="() => EditarTipo(t)" data-acao="editar-tipo">Editar</Botao>
+                            <Botao Tipo="texto" Compacto="true" OnClick="() => AtivarTipoAsync(t, !t.Ativo)" data-acao="ativar-tipo">@(t.Ativo ? "Desativar" : "Reativar")</Botao>
+                        </span>
+                    }</td>
+                </Linha>
+            </TabelaExtrato>
+            break;
+    }
+}
+
+@* ───────────── Especialidade ───────────── *@
+<Flutuante Aberto="_especialidade is not null" OnFechar="() => _especialidade = null" Id="especialidade" Tipo="modal"
+           Titulo="@(_especialidade?.Id is null ? "Nova especialidade" : $"Editar {_especialidade.NomeOriginal}")"
+           Subtitulo="@(_especialidade?.Id is null ? "Entra na escolha do profissional, do tipo, da lista de espera e da retenção." : "Renomear leva o nome novo a tudo que já a usava.")">
+    <ChildContent>
+        @if (_especialidade is { } f)
+        {
+            @if (_rEsp is { Ok: false, Erros.Count: 0 } r) {<Aviso Tipo="erro">@r.Mensagem</Aviso>}
+            <CampoTexto Rotulo="Nome" Id="es-nome" Valor="@f.Nome" ValorChanged="v => f.Nome = v" Maximo="100" Erro="@_rEsp?.Erro("Nome")" Exemplo="Pediatria" data-foco />
+            <div class="grade grade--2">
+                <CampoTexto Rotulo="Quem atende" Id="es-titulo" Valor="@f.Titulo" ValorChanged="v => f.Titulo = v" Maximo="60" Opcional="true" Erro="@_rEsp?.Erro("Titulo")"
+                            Exemplo="Pediatra" Dica="Só para exibição." />
+                <CampoTexto Rotulo="Ordem na lista" Id="es-ordem" Valor="@f.Ordem" ValorChanged="v => f.Ordem = v" Numerico="true" Maximo="4" Opcional="true" Erro="@_rEsp?.Erro("Ordem")"
+                            Dica="Vazio: vai para o fim." />
+            </div>
+        }
+    </ChildContent>
+    <Rodape><Botao OnClick="() => _especialidade = null">Cancelar</Botao><Botao Tipo="principal" OnClick="SalvarEspecialidadeAsync" RotuloAoGravar="Salvando…" data-acao="salvar-especialidade">@(_especialidade?.Id is null ? "Incluir" : "Salvar")</Botao></Rodape>
+</Flutuante>
+
+@* ───────────── Tipo de atendimento ───────────── *@
+<Flutuante Aberto="_tipo is not null" OnFechar="() => _tipo = null" Id="tipo" Tipo="lateral lateral--larga"
+           Titulo="@(_tipo?.TipoId is null ? "Novo tipo de atendimento" : $"Editar {_tipo.NomeOriginal}")"
+           Subtitulo="Na clínica, a duração vira a do agendamento. Em parceria, não ocupa a agenda: a recepção orienta o paciente. O preparo é texto da clínica, nunca dado do paciente.">
+    <ChildContent>
+        @if (_tipo is { } t)
+        {
+            @if (_rTipo is { Ok: false, Erros.Count: 0 } r) {<Aviso Tipo="erro" data-recusa>@r.Mensagem</Aviso>}
+            <CampoTexto Rotulo="Nome" Id="tp-nome" Valor="@t.Nome" ValorChanged="v => t.Nome = v" Maximo="80" Erro="@_rTipo?.Erro("Nome")" Exemplo="Ultrassonografia" data-foco />
+            <fieldset class="escolha-em-linha" data-onde>
+                <legend class="rotulo">Onde é feito</legend>
+                <div class="linha linha--quebra g-8">
+                    <label class="marca marca--chip"><input type="radio" name="tp-onde" checked="@(t.Local == LocalDoAtendimento.NaClinica)" @onchange="() => t.Local = LocalDoAtendimento.NaClinica" data-onde-clinica />Na clínica</label>
+                    <label class="marca marca--chip"><input type="radio" name="tp-onde" checked="@(t.Local == LocalDoAtendimento.EmParceria)" @onchange="() => t.Local = LocalDoAtendimento.EmParceria" data-onde-parceria />Em parceria</label>
+                </div>
+            </fieldset>
+            <div class="grade grade--2">
+                @if (t.Local == LocalDoAtendimento.EmParceria)
+                {
+                    <CampoTexto Rotulo="Parceiro" Id="tp-parceiro" Valor="@t.Parceiro" ValorChanged="v => t.Parceiro = v" Maximo="80" Opcional="true" Erro="@_rTipo?.Erro("Parceiro")"
+                                Dica="Quem faz o exame." />
+                }
+                else
+                {
+                    <CampoTexto Rotulo="Duração (minutos)" Id="tp-duracao" Valor="@t.Duracao" ValorChanged="v => t.Duracao = v" Numerico="true" Maximo="3" Erro="@_rTipo?.Erro("Duracao")" />
+                }
+                <CampoSelecao Rotulo="Como vai para a guia" Id="tp-natureza" Opcoes="RotulosDaRecepcao.Tipos" Valor="@t.Natureza.ToString()"
+                              ValorChanged="v => t.Natureza = Enum.Parse<TipoDeAgendamento>(v ?? nameof(TipoDeAgendamento.Consulta))" Erro="@_rTipo?.Erro("Natureza")" />
+            </div>
+            <CampoSelecao Rotulo="Especialidade" Id="tp-especialidade" Opcoes="OpcoesDeEspecialidadeDoTipo(t)" Valor="@(t.Especialidade ?? "qualquer")"
+                          ValorChanged="v => TrocarEspecialidadeDoTipo(t, v)" Erro="@_rTipo?.Erro("Especialidade")"
+                          Dica="@(t.Local == LocalDoAtendimento.EmParceria ? "Só para organizar: o exame em parceria não entra na agenda." : "Achar horário procura entre os profissionais dela.")" />
+            <CampoTexto Rotulo="Código TUSS" Id="tp-procedimento" Valor="@t.Procedimento" ValorChanged="v => t.Procedimento = v" Numerico="true" Maximo="10" Opcional="true"
+                        Erro="@_rTipo?.Erro("Procedimento")" Dica="Vai na guia. Vazio: na consulta, o da agenda do profissional; no exame, o faturamento escolhe." />
+            <Campo Rotulo="Instruções de preparo" Id="tp-preparo" Opcional="true" Erro="@_rTipo?.Erro("Preparo")" Dica="O que a recepção lê ao paciente (jejum, roupa, o que trazer).">
+                <textarea class="entrada" id="tp-preparo" rows="4" maxlength="@TipoDeAtendimentoDaAgenda.PreparoMaximo" value="@t.Preparo" @oninput="ev => t.Preparo = ev.Value?.ToString()"
+                          aria-describedby="@Campo.Descricao("tp-preparo", "x", _rTipo?.Erro("Preparo"))"></textarea>
+            </Campo>
+        }
+    </ChildContent>
+    <Rodape><Botao OnClick="() => _tipo = null">Cancelar</Botao><Botao Tipo="principal" OnClick="SalvarTipoAsync" RotuloAoGravar="Salvando…" data-acao="salvar-tipo">@(_tipo?.TipoId is null ? "Incluir o tipo" : "Salvar o tipo")</Botao></Rodape>
+</Flutuante>
+
+@* ───────────── Catálogo inicial ───────────── *@
+<Flutuante Aberto="_catalogoAberto" OnFechar="FecharCatalogo" Id="catalogo" Tipo="modal modal--dialogo" Titulo="@(_catalogo?.Resumo is null ? "Carregar o catálogo inicial?" : "Resumo do catálogo inicial")"
+           Subtitulo="@(_catalogo?.Resumo is null ? "Cria as especialidades e os exames que a clínica atende e que ainda não estão no cadastro. O que já existe, pelo nome, fica como está. Código TUSS e preparo ficam em branco para a clínica preencher." : null)">
+    <ChildContent>
+        @if (_catalogo is { Resultado.Ok: false } falhou) {<Aviso Tipo="erro">@falhou.Resultado.Mensagem</Aviso>}
+        @if (_catalogo?.Resumo is { } rs)
+        {
+            <div class="pilha g-16" data-resumo-do-catalogo>
+                <Aviso Tipo="sucesso">@_catalogo.Resultado.Mensagem</Aviso>
+                <dl class="pilha g-8 t-14">
+                    <div><dt class="forte">Criados (@rs.Criados)</dt><dd class="suave" data-criados>@Lista(rs.EspecialidadesCriadas, rs.TiposCriados)</dd></div>
+                    <div><dt class="forte">Já existiam (@rs.JaExistiam)</dt><dd class="suave" data-ja-existiam>@Lista(rs.EspecialidadesQueJaExistiam, rs.TiposQueJaExistiam)</dd></div>
+                </dl>
+            </div>
+        }
+    </ChildContent>
+    <Rodape>
+        @if (_catalogo?.Resumo is null)
+        {
+            <Botao OnClick="FecharCatalogo">Cancelar</Botao>
+            <Botao Tipo="principal" OnClick="CarregarCatalogoAsync" RotuloAoGravar="Carregando…" data-acao="carregar-catalogo">Carregar</Botao>
+        }
+        else {<Botao Tipo="principal" OnClick="FecharCatalogo" data-acao="fechar-catalogo">Fechar</Botao>}
+    </Rodape>
+</Flutuante>
+
+@code {
+    private readonly Leitura<IReadOnlyList<EspecialidadeNaTela>> _lista = new();
+    private readonly Leitura<IReadOnlyList<TipoDeAtendimentoNaTela>> _tipos = new();
+    private string _aba = "especialidades";
+    private bool _inativas, _catalogoAberto;
+    private FormularioDaEspecialidade? _especialidade;
+    private FormularioDoTipo? _tipo;
+    private CatalogoNaTela? _catalogo;
+    private ResultadoDaAcao? _rEsp, _rTipo;
+
+    [SupplyParameterFromQuery(Name = "aba")] public string? AbaNaUrl { get; set; }
+
+    private bool PodeConfigurar => Usuario.Pode(P.ConfigurarAgenda);
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (AbaNaUrl is "clinica" or "parceria") _aba = AbaNaUrl;
+        await Task.WhenAll(CarregarAsync(), CarregarTiposAsync());
+    }
+
+    private Task CarregarAsync() =>
+        _lista.CarregarAsync(ct => Servico.ListarAsync(true, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Especialidades: lista não lida"));
+
+    private Task CarregarTiposAsync() =>
+        _tipos.CarregarAsync(ct => Marcacao.TiposAsync(true, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Especialidades: tipos não lidos"));
+
+    private void TrocarAba(string aba) { _aba = aba; _inativas = false; }
+
+    private List<Aba> AbasDaTela()
+    {
+        var tipos = _tipos.Dado?.Where(t => t.Ativo).ToList();
+        return
+        [
+            new("especialidades", "Especialidades", _lista.Dado?.Count(e => e.Ativa)),
+            new("clinica", "Na clínica", tipos?.Count(t => !t.EmParceria)),
+            new("parceria", "Em parceria", tipos?.Count(t => t.EmParceria)),
+        ];
+    }
+
+    private List<EspecialidadeNaTela> DaLista(IReadOnlyList<EspecialidadeNaTela> itens) => itens.Where(e => _inativas || e.Ativa).ToList();
+
+    private List<TipoDeAtendimentoNaTela> DaAba(IReadOnlyList<TipoDeAtendimentoNaTela> tipos) =>
+        tipos.Where(t => t.EmParceria == (_aba == "parceria") && (_inativas || t.Ativo)).ToList();
+
+    /// <summary>A natureza, o código TUSS (só na clínica: o exame em parceria não vai na guia da clínica) e se há preparo.</summary>
+    private static string SubDoTipo(TipoDeAtendimentoNaTela t) =>
+        RotulosDaRecepcao.Tipo(t.Natureza)
+        + (t.EmParceria ? string.Empty : t.CodigoDoProcedimento is { } c ? $" · TUSS {c}" : " · sem código TUSS")
+        + (t.InstrucoesDePreparo is null ? string.Empty : " · com preparo");
+
+    private static string Lista(IReadOnlyList<string> especialidades, IReadOnlyList<string> tipos)
+    {
+        var partes = new List<string>();
+        if (especialidades.Count > 0) partes.Add($"Especialidades: {string.Join(", ", especialidades)}.");
+        if (tipos.Count > 0) partes.Add($"Exames: {string.Join(", ", tipos)}.");
+        return partes.Count == 0 ? "Nenhum." : string.Join(" ", partes);
+    }
+
+    // ───── Especialidade ─────
+
+    private void NovaEspecialidade() { _rEsp = null; _especialidade = new FormularioDaEspecialidade(); }
+
+    private void EditarEspecialidade(EspecialidadeNaTela e)
+    {
+        _rEsp = null;
+        _especialidade = new FormularioDaEspecialidade
+        {
+            Id = e.EspecialidadeId, NomeOriginal = e.Nome, Nome = e.Nome, Titulo = e.TituloDoProfissional, Ordem = e.Ordem.ToString(CultureInfo.InvariantCulture),
+        };
+    }
+
+    private async Task SalvarEspecialidadeAsync()
+    {
+        if (_especialidade is not { } f) return;
+        int? ordem = null;
+        if (!string.IsNullOrWhiteSpace(f.Ordem))
+        {
+            if (!int.TryParse(f.Ordem, NumberStyles.None, CultureInfo.InvariantCulture, out var o))
+            {
+                _rEsp = ResultadoDaAcao.Recusado("Nada foi gravado. Corrija o campo marcado.", new Dictionary<string, string> { ["Ordem"] = "A ordem é um número inteiro (por exemplo, 10)." });
+                return;
+            }
+
+            ordem = o;
+        }
+
+        _rEsp = await Servico.SalvarAsync(f.Id, new DadosDaEspecialidade(f.Nome, f.Titulo, ordem));
+        if (!_rEsp.Ok) return;
+        Notificacoes.Sucesso(_rEsp.Mensagem);
+        _especialidade = null;
+        await Task.WhenAll(CarregarAsync(), CarregarTiposAsync());
+    }
+
+    private async Task DesativarAsync(EspecialidadeNaTela e)
+    {
+        var uso = e.Profissionais + e.Tipos == 0 ? "Ninguém a usa hoje." : $"Hoje a usam {e.Profissionais} profissional(is) e {e.Tipos} tipo(s) de atendimento: eles continuam com ela.";
+        if (!await Dialogos.ConfirmarAsync($"Desativar {e.Nome}?", $"Sai da escolha nas telas. {uso} Dá para reativar depois.", "Desativar")) return;
+        await AtivarAsync(e, false);
+    }
+
+    private async Task AtivarAsync(EspecialidadeNaTela e, bool ativa)
+    {
+        var r = await Servico.AtivarAsync(e.EspecialidadeId, ativa);
+        if (r.Ok) Notificacoes.Sucesso($"{e.Nome}: {r.Mensagem}"); else Notificacoes.Erro(r.Mensagem);
+        await CarregarAsync();
+    }
+
+    // ───── Tipo de atendimento ─────
+
+    private void NovoTipo()
+    {
+        _rTipo = null;
+        _tipo = _aba == "parceria"
+            ? new FormularioDoTipo { Local = LocalDoAtendimento.EmParceria, Natureza = TipoDeAgendamento.Exame }
+            : new FormularioDoTipo();
+    }
+
+    private void EditarTipo(TipoDeAtendimentoNaTela t)
+    {
+        _rTipo = null;
+        _tipo = new FormularioDoTipo
+        {
+            TipoId = t.TipoId, NomeOriginal = t.Nome, Nome = t.Nome, Natureza = t.Natureza, Duracao = t.DuracaoEmMinutos.ToString(CultureInfo.InvariantCulture),
+            Especialidade = t.Especialidade, Procedimento = t.CodigoDoProcedimento, Preparo = t.InstrucoesDePreparo, Local = t.Local, Parceiro = t.Parceiro,
+        };
+    }
+
+    private async Task SalvarTipoAsync()
+    {
+        if (_tipo is not { } t) return;
+        int? duracao = int.TryParse(t.Duracao, NumberStyles.None, CultureInfo.InvariantCulture, out var d) ? d : null;
+        var parceria = t.Local == LocalDoAtendimento.EmParceria;
+        _rTipo = await Marcacao.SalvarTipoAsync(t.TipoId, new DadosDoTipoDeAtendimento(t.Nome, t.Natureza, parceria ? null : duracao, t.Especialidade, t.Procedimento, t.Preparo,
+            t.Local, parceria ? t.Parceiro : null));
+        if (!_rTipo.Ok) return;
+        Notificacoes.Sucesso(_rTipo.Mensagem);
+        _tipo = null;
+        await Task.WhenAll(CarregarAsync(), CarregarTiposAsync());
+    }
+
+    private async Task AtivarTipoAsync(TipoDeAtendimentoNaTela t, bool ativo)
+    {
+        var r = await Marcacao.AtivarTipoAsync(t.TipoId, ativo);
+        if (r.Ok) Notificacoes.Sucesso($"{t.Nome}: {r.Mensagem}"); else Notificacoes.Erro(r.Mensagem);
+        await Task.WhenAll(CarregarAsync(), CarregarTiposAsync());
+    }
+
+    /// <summary>As ativas do cadastro; o valor antigo do tipo (de antes do cadastro, ou desativado) aparece marcado e continua valendo.</summary>
+    private List<Opcao> OpcoesDeEspecialidadeDoTipo(FormularioDoTipo t)
+    {
+        var opcoes = new List<Opcao> { new("qualquer", "Qualquer") };
+        opcoes.AddRange((_lista.Dado ?? []).Where(e => e.Ativa).Select(e => new Opcao(e.Nome, e.Nome)));
+        if (t.Especialidade is { } atual && !opcoes.Any(o => string.Equals(o.Valor, atual, StringComparison.OrdinalIgnoreCase)))
+            opcoes.Insert(1, new Opcao(atual, $"{atual} (fora do cadastro)"));
+        return opcoes;
+    }
+
+    private static void TrocarEspecialidadeDoTipo(FormularioDoTipo t, string? v) => t.Especialidade = v is null or "qualquer" ? null : v;
+
+    // ───── Catálogo inicial ─────
+
+    private void AbrirCatalogo() { _catalogo = null; _catalogoAberto = true; }
+
+    private void FecharCatalogo() { _catalogoAberto = false; _catalogo = null; }
+
+    private async Task CarregarCatalogoAsync()
+    {
+        _catalogo = await Servico.CarregarCatalogoInicialAsync();
+        if (_catalogo.Resumo is not null) await Task.WhenAll(CarregarAsync(), CarregarTiposAsync());
+    }
+
+    private sealed class FormularioDaEspecialidade
+    {
+        public Guid? Id { get; set; }
+        public string? NomeOriginal { get; set; }
+        public string? Nome { get; set; }
+        public string? Titulo { get; set; }
+        public string? Ordem { get; set; }
+    }
+
+    private sealed class FormularioDoTipo
+    {
+        public Guid? TipoId { get; set; }
+        public string? NomeOriginal { get; set; }
+        public string? Nome { get; set; }
+        public TipoDeAgendamento Natureza { get; set; } = TipoDeAgendamento.Consulta;
+        public string? Duracao { get; set; } = "30";
+        public string? Especialidade { get; set; }
+        public string? Procedimento { get; set; }
+        public string? Preparo { get; set; }
+        public LocalDoAtendimento Local { get; set; } = LocalDoAtendimento.NaClinica;
+        public string? Parceiro { get; set; }
+    }
+}

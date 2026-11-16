@@ -34,7 +34,8 @@ você" na etapa que espera a pessoa.
 | Autorizações | `/faturamento/autorizacoes` | A fila das senhas de autorização das guias ainda não baixadas: sem senha, vencidas, vencendo e em dia; informa a senha copiada do portal |
 | Glosas e recursos | `/faturamento/glosas` | As guias que o convênio pagou a menos, com o prazo, o recurso em passos (preparo, envio registrado, resposta) e a glosa dada como perda (com aprovação) |
 | Convênios e preços | `/configuracao/convenios` | Regras de cada convênio e a tabela de preços com vigência e histórico |
-| Profissionais da clínica | `/configuracao/profissionais` | Conselho, número, UF, CBO e especialidade de quem atende |
+| Profissionais da clínica | `/configuracao/profissionais` | Conselho, número, UF, CBO e especialidade de quem atende (escolhida do cadastro de especialidades) |
+| Especialidades e exames | `/configuracao/especialidades` | O que a clínica atende: especialidades e tipos de atendimento, na clínica ou em parceria, e o catálogo inicial ([decisão](../decisoes/especialidades-e-exames.md)) |
 | Carteirinhas | Ficha do paciente, em `/configuracao/cadastros` | Carteirinha por convênio, com validade e uma ativa por convênio |
 
 Os links do Painel abrem Guias já filtradas pelo endereço: `?situacao=`, `?convenio=`, `?prazo=vencido`,

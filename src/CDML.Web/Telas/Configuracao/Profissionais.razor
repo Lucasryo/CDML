@@ -3,6 +3,7 @@
 @using F = CDML.Aplicacao.Faturamento.PermissoesDoFaturamento
 @using CDML.Aplicacao.Faturamento
 @inject IProfissionaisDaClinica Servico
+@inject IEspecialidadesNaTela Especialidades
 @inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject Notificacoes Notificacoes
@@ -72,7 +73,8 @@
             </div>
             <div class="grade grade--2">
                 <CampoTexto Rotulo="CBO" Id="pr-cbo" @bind-Valor="f.Cbo" Numerico="true" Maximo="6" Erro="@_r?.Erro("Cbo")" Dica="6 números (ocupação na tabela TISS)." />
-                <CampoTexto Rotulo="Especialidade" Id="pr-especialidade" @bind-Valor="f.Especialidade" Opcional="true" Maximo="60" Erro="@_r?.Erro("Especialidade")" />
+                <CampoSelecao Rotulo="Especialidade" Id="pr-especialidade" Opcoes="OpcoesDeEspecialidade(f)" Valor="@f.Especialidade" ValorChanged="v => f.Especialidade = v"
+                              Escolha="Nenhuma" Opcional="true" Erro="@_r?.Erro("Especialidade")" Dica="Do cadastro de especialidades (Especialidades e exames)." />
             </div>
         }
     </ChildContent>
@@ -88,7 +90,25 @@
 
     private bool PodeConfigurar => Usuario.Pode(F.Configurar);
 
-    protected override Task OnInitializedAsync() => CarregarAsync();
+    private IReadOnlyList<CDML.Aplicacao.Cadastros.Especialidades.EspecialidadeNaTela> _especialidades = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        await CarregarAsync();
+        try { _especialidades = await Especialidades.ListarAsync(); }
+#pragma warning disable CA1031 // sem o cadastro, a escolha fica só com o valor que o profissional já tem; o motor confere ao salvar
+        catch (Exception ex) { Log.LogWarning(ex, "Profissionais: especialidades não lidas"); }
+#pragma warning restore CA1031
+    }
+
+    /// <summary>As ativas do cadastro; o valor antigo do profissional (de antes do cadastro, ou desativado) aparece marcado e continua valendo.</summary>
+    private List<Opcao> OpcoesDeEspecialidade(FormularioDoProfissional f)
+    {
+        var opcoes = _especialidades.Where(e => e.Ativa).Select(e => new Opcao(e.Nome, e.TituloDoProfissional is { } t ? $"{e.Nome} · {t}" : e.Nome)).ToList();
+        if (f.Especialidade is { } atual && !opcoes.Any(o => string.Equals(o.Valor, atual, StringComparison.OrdinalIgnoreCase)))
+            opcoes.Insert(0, new Opcao(atual, $"{atual} (fora do cadastro)"));
+        return opcoes;
+    }
 
     private Task CarregarAsync() =>
         _lista.CarregarAsync(ct => Servico.ListarAsync(_inativos, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Profissionais: lista não lida"));

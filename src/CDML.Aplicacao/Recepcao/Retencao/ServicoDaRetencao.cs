@@ -7,6 +7,7 @@ using CDML.Dominio.Cadastros;
 using CDML.Dominio.Faturamento;
 using CDML.Dominio.Financeiro;
 using CDML.Dominio.Recepcao;
+using CDML.Aplicacao.Cadastros.Especialidades;
 
 namespace CDML.Aplicacao.Recepcao.Retencao;
 
@@ -256,10 +257,13 @@ public sealed class ServicoDaRetencao(IDadosDoFinanceiro dados, IUsuarioAtual us
         var profissionais = await Dados.ListarAsync(Dados.Ler<ProfissionalDaClinica>().Where(p => p.Ativo).Select(p => new { p.Id, p.Nome, p.Especialidade }), ct)
             .ConfigureAwait(false);
         var tipos = await Dados.ListarAsync(Dados.Ler<TipoDeAtendimentoDaAgenda>().Where(t => t.Ativo).Select(t => new { t.Id, t.Nome }), ct).ConfigureAwait(false);
+        var especialidades = (await Dados.ListarAsync(Dados.Ler<EspecialidadeDaClinica>().Where(e => e.Ativa).Select(e => new { e.Nome, e.Ordem }), ct).ConfigureAwait(false))
+            .OrderBy(e => e.Ordem).ThenBy(e => e.Nome, StringComparer.Create(PtBr, true)).Select(e => e.Nome).ToList();
         var convenios = await NomesDosConveniosAsync(ct).ConfigureAwait(false);
         var ordem = StringComparer.Create(PtBr, true);
         return new OpcoesDaRegra(profissionais.Select(p => new EscolhaDaRegra(p.Id, p.Nome)).OrderBy(p => p.Nome, ordem).ToList(),
-            profissionais.Where(p => !string.IsNullOrWhiteSpace(p.Especialidade)).Select(p => p.Especialidade!.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Order(ordem).ToList(),
+            // A escolha vem do cadastro de especialidades (ativas, na ordem da clínica), não do texto dos profissionais.
+            especialidades,
             tipos.Select(t => new EscolhaDaRegra(t.Id, t.Nome)).OrderBy(t => t.Nome, ordem).ToList(),
             convenios.Select(c => new EscolhaDaRegra(c.Key, c.Value)).OrderBy(c => c.Nome, ordem).ToList());
     }
@@ -288,12 +292,14 @@ public sealed class ServicoDaRetencao(IDadosDoFinanceiro dados, IUsuarioAtual us
             if (regraId is { } id)
             {
                 regra = await RegraAsync(id, paraAlterar: true, ct).ConfigureAwait(false);
+                dados = dados with { Especialidade = await EscolhaDeEspecialidade.ConferirAsync(Dados, dados.Especialidade, regra.Especialidade, ct).ConfigureAwait(false) };
                 var antes = Descrever(regra);
                 regra.Alterar(dados, Autor, Agora);
                 Auditar("retencao.regra-alterada", nameof(RegraDeRetencao), regra.Id, $"Regra de retenção \"{regra.Nome}\" alterada: {Descrever(regra)}", $"Antes: {antes}");
             }
             else
             {
+                dados = dados with { Especialidade = await EscolhaDeEspecialidade.ConferirAsync(Dados, dados.Especialidade, null, ct).ConfigureAwait(false) };
                 regra = RegraDeRetencao.Criar(dados, Autor, Agora);
                 Dados.Adicionar(regra);
                 Auditar("retencao.regra-criada", nameof(RegraDeRetencao), regra.Id, $"Regra de retenção \"{regra.Nome}\" criada: {Descrever(regra)}");

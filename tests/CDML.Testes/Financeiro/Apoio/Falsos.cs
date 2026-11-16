@@ -31,6 +31,21 @@ public sealed class UsuarioFalso : IUsuarioAtual
 
     public bool Pode(string permissao) => _permissoes.Contains(permissao);
 
+    /// <summary>A mesma pessoa, com uma permissão a mais só durante o ato (a semente de um teste, por exemplo).</summary>
+    public async Task ComAsync(string permissao, Func<Task> acao)
+    {
+        ArgumentNullException.ThrowIfNull(acao);
+        var tinha = !_permissoes.Add(permissao);
+        try
+        {
+            await acao();
+        }
+        finally
+        {
+            if (!tinha) _permissoes.Remove(permissao);
+        }
+    }
+
     /// <summary>Troca quem está logado (mesmo ambiente, outra pessoa).</summary>
     public void Entrar(string nome, IEnumerable<string> permissoes, Guid? id = null)
     {

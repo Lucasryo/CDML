@@ -41,8 +41,9 @@ public class RetencaoNoBancoTests
         await a.PlanoInicialAsync();
         (await a.Servico<IServicoDeConfiguracaoDoFinanceiro>().SalvarAsync(new DadosDaConfiguracaoDoFinanceiro(null, null, null, null, null, null,
             NomeDaClinica: "Clínica Exemplo"))).Sucesso.Should().BeTrue();
+        await a.EspecialidadesDoCatalogoAsync();
         var prof = await a.Servico<CDML.Aplicacao.Faturamento.IServicoDeCadastrosDoFaturamento>()
-            .CriarProfissionalAsync(new CDML.Aplicacao.Faturamento.DadosDoProfissional("Dra. Exemplo Volta", "CRM", "654399", "SP", "225125", "Cardiologia"));
+            .CriarProfissionalAsync(new CDML.Aplicacao.Faturamento.DadosDoProfissional("Dra. Exemplo Volta", "CRM", "654399", "SP", "225125", "Clínica geral"));
         prof.Sucesso.Should().BeTrue(prof.Mensagem);
         a.Usuario.Entrar("Gerente Exemplo", DaGerente);
         var turnos = Enumerable.Range(1, 6).Select(d => new TurnoInformado((DayOfWeek)d, new TimeOnly(8, 0), new TimeOnly(17, 0), null, null)).ToList();

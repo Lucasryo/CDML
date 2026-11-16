@@ -10,12 +10,19 @@ namespace CDML.Aplicacao.Recepcao;
 
 // ═════════════ Tipos de atendimento ═════════════
 
-/// <summary>O formulário do tipo de atendimento. Duração nula: recusa (a duração do agendamento vem daqui).</summary>
+/// <summary>
+/// O formulário do tipo de atendimento. Duração nula: recusa na clínica (a duração do agendamento vem daqui); em parceria, não
+/// se usa. A especialidade é escolhida do cadastro (nome como está lá).
+/// </summary>
 public sealed record DadosDoTipoDeAtendimento(string? Nome, TipoDeAgendamento Natureza, int? DuracaoEmMinutos, string? Especialidade, string? CodigoDoProcedimento,
-    string? InstrucoesDePreparo);
+    string? InstrucoesDePreparo, LocalDoAtendimento Local = LocalDoAtendimento.NaClinica, string? Parceiro = null);
 
 public sealed record TipoDeAtendimentoNaTela(Guid TipoId, string Nome, TipoDeAgendamento Natureza, int DuracaoEmMinutos, string? Especialidade,
-    string? CodigoDoProcedimento, string? InstrucoesDePreparo, bool Ativo);
+    string? CodigoDoProcedimento, string? InstrucoesDePreparo, bool Ativo, LocalDoAtendimento Local = LocalDoAtendimento.NaClinica, string? Parceiro = null)
+{
+    /// <summary>Feito num parceiro: não se marca na grade (sai da escolha ao agendar, da espera e do achar horário).</summary>
+    public bool EmParceria => Local == LocalDoAtendimento.EmParceria;
+}
 
 // ═════════════ Contato ═════════════
 
