@@ -257,8 +257,11 @@ Variáveis de ambiente novas (opcionais, não secretas): `WhatsApp__Modelos__Con
   outras frentes; a proposta é um segundo marcador "Aceita convites da clínica pelo WhatsApp" ao lado do consentimento de WhatsApp.
 - **Fechar o pedido "Quero agendar" sozinho ao marcar**: hoje a recepção fecha ("Já resolvi"); a Retenção já tira o paciente da
   lista quando o horário é marcado. Proposta: fechar no mesmo salvamento do agendamento, como o pedido de remarcar.
-- **Paginação e filtros**: a lista usa a `TabelaExtrato` (paginação de 25 que ela já tem) e o `Filtro`/`FiltroDeLista` de hoje; as
-  frentes da lista e da barra de filtros, que rodam em paralelo, trocam por cima.
+- **Paginação e filtros** (feito na junção, 16/11/2026): a lista segue o padrão de lista (10 por página, layout fixo, `?pagina=`)
+  e a barra de filtros. A regra é a pílula da visão (sempre uma; trocar volta à página 1 e vai para `?regra=`); a barra filtra por
+  situação, WhatsApp (o canal do convite), profissional e especialidade do último atendimento e o nome (`FiltroDaRetencao`, na
+  consulta; a contagem "x de y" é da regra). Os números do topo continuam sendo da regra inteira. O lote continua convidando a
+  regra inteira, não só o que o filtro mostra (a prévia diz quantos): pergunta aberta ao dono se o lote deve seguir o filtro.
 
 ## 13. Perguntas ao dono
 

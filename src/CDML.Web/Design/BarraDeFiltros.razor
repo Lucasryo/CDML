@@ -1,0 +1,198 @@
+@* A barra de filtros (padrão em docs/design-system/filtros.md): entre as abas e a lista, numa linha só — a busca, os filtros
+   principais em pílula (MenuDeChip com Filtro, de uma ou várias opções), "Mais filtros" (os outros, num pop-out) e a contagem
+   que o filtro deixou ("12 de 33 horários"). Com filtro ligado, aparece embaixo a fila de chips, um por valor, cada um com o
+   seu ×, e "Limpar filtros". O estado mora no endereço (?profissional=a,b&busca=ana, com replace: o Voltar sai da tela e o
+   link copiado abre igual); a tela lê com EstadoDosFiltros.DoEndereco e traduz para o filtro tipado da consulta. A barra não
+   filtra nada: quem filtra é a consulta.
+   Teclado e leitor de tela: a barra é uma região de busca com nome; cada pílula diz o rótulo e o que está escolhido; cada
+   chip diz "Tirar o filtro …"; a contagem é anunciada (role status) quando muda; "Mais filtros" abre um diálogo pequeno com
+   campos de marcar, fecha com Esc, clique fora ou "Pronto", e devolve o foco.
+   Paginação (docs/design-system/listas.md): todo filtro novo é outra visão. A barra avisa a TrocaDeVisao (a lista volta à
+   página 1) e tira a página do endereço; a lista paginada no banco (Pacientes) volta à página 1 na tela, que lê de novo. *@
+@inject NavigationManager Nav
+@inject IServiceProvider Servicos
+<div class="barra-filtros" role="search" aria-label="@Rotulo" data-barra-filtros="@Id">
+    <div class="barra-filtros__linha">
+        @if (RotuloDaBusca is not null)
+        {
+            <Busca Rotulo="@RotuloDaBusca" Id="@($"{Id}-busca")" Valor="@Estado.Busca" ValorChanged="BuscarAsync" Larga="BuscaLarga" />
+        }
+        @foreach (var d in Principais)
+        {
+            var def = d;
+            if (def.Tipo == TipoDeFiltro.Marca)
+            {
+                <Filtro Texto="@def.Rotulo" Ativo="@Estado.Ligada(def.Chave)" OnClick="() => AlternarMarcaAsync(def)" data-filtro-marca="@def.Chave" />
+            }
+            else
+            {
+                <MenuDeChip Filtro="true" Varios="def.Varios" Id="@($"filtro-{Id}-{def.Chave}")" Rotulo="@def.Rotulo" Opcoes="def.Opcoes"
+                            Valores="Estado.De(def.Chave)" ValoresChanged="v => TrocarAsync(def, v)"
+                            Valor="@Estado.Um(def.Chave)" ValorChanged="v => TrocarAsync(def, v is null ? [] : [v])" data-filtro="@def.Chave" />
+            }
+        }
+        @if (Secundarios.Count > 0)
+        {
+            var quantosNoMais = Secundarios.Sum(d => Estado.De(d.Chave).Count);
+            <span class="ancora barra-filtros__mais">
+                <button type="button" class="filtro filtro--menu" @ref="_botaoMais" aria-haspopup="dialog" aria-expanded="@(_maisAberto ? "true" : "false")"
+                        data-ativo="@(quantosNoMais > 0 ? "true" : null)" @onclick="AlternarMais" data-acao="mais-filtros">
+                    <Icone Nome="barras" /><span>Mais filtros</span>@if (quantosNoMais > 0) {<span class="num">@quantosNoMais</span>}
+                </button>
+                @if (_maisAberto)
+                {
+                    <button type="button" class="popout-fora" tabindex="-1" aria-hidden="true" @onclick="FecharMaisAsync" data-menu-fora></button>
+                }
+                <PopOut Aberto="_maisAberto" Rotulo="Mais filtros" Lado="baixo-esq" OnFechar="FecharMaisAsync" Classe="barra-filtros__popout" data-mais-filtros>
+                    <p class="popout__titulo">Mais filtros</p>
+                    @foreach (var d in Secundarios)
+                    {
+                        var def = d;
+                        if (def.Tipo == TipoDeFiltro.Marca)
+                        {
+                            <label class="marca"><input type="checkbox" checked="@Estado.Ligada(def.Chave)" @onchange="() => AlternarMarcaAsync(def)" data-filtro-marca="@def.Chave" />@def.Rotulo</label>
+                        }
+                        else
+                        {
+                            <fieldset class="barra-filtros__grupo" data-filtro="@def.Chave">
+                                <legend>@def.Rotulo</legend>
+                                <div class="barra-filtros__opcoes">
+                                    @foreach (var o in def.Opcoes)
+                                    {
+                                        var op = o;
+                                        <label class="marca"><input type="@(def.Varios ? "checkbox" : "radio")" name="@($"{Id}-{def.Chave}")" checked="@Estado.De(def.Chave).Contains(op.Valor)"
+                                                                    @onchange="() => MarcarAsync(def, op.Valor)" />@op.Rotulo</label>
+                                    }
+                                </div>
+                            </fieldset>
+                        }
+                    }
+                    <div class="linha g-8 barra-filtros__pe">
+                        @if (quantosNoMais > 0) {<Botao Tipo="texto" Compacto="true" OnClick="LimparMaisAsync" data-acao="limpar-mais">Limpar estes</Botao>}
+                        <Botao Compacto="true" OnClick="FecharMaisAsync" data-acao="pronto">Pronto</Botao>
+                    </div>
+                </PopOut>
+            </span>
+        }
+        @if (Encontrados is { } encontrados)
+        {
+            <span class="barra-filtros__conta num" role="status" data-contagem>@Contagem(encontrados)</span>
+        }
+    </div>
+    @if (Chips.Count > 0)
+    {
+        <div class="barra-filtros__chips" data-chips>
+            <span class="so-leitor">Filtros aplicados:</span>
+            @foreach (var c in Chips)
+            {
+                var chip = c;
+                <button type="button" class="chip-filtro" aria-label="@($"Tirar o filtro {chip.Texto}")" @onclick="() => TirarAsync(chip)" data-chip-filtro="@chip.Chave">
+                    <span>@chip.Texto</span><Icone Nome="fechar" />
+                </button>
+            }
+            <Botao Tipo="texto" Compacto="true" OnClick="LimparAsync" data-acao="limpar-filtros">Limpar filtros</Botao>
+        </div>
+    }
+</div>
+
+@code {
+    /// <summary>O prefixo dos ids e a marca de teste (data-barra-filtros).</summary>
+    [Parameter, EditorRequired] public string Id { get; set; } = string.Empty;
+    /// <summary>O nome da região para o leitor de tela ("Filtros da agenda").</summary>
+    [Parameter] public string Rotulo { get; set; } = "Filtros";
+    [Parameter, EditorRequired] public IReadOnlyList<DefinicaoDeFiltro> Definicoes { get; set; } = [];
+    [Parameter, EditorRequired] public EstadoDosFiltros Estado { get; set; } = EstadoDosFiltros.Nenhum;
+    [Parameter] public EventCallback<EstadoDosFiltros> EstadoChanged { get; set; }
+    /// <summary>O rótulo da busca de texto ("Paciente"); nulo: a barra não tem busca.</summary>
+    [Parameter] public string? RotuloDaBusca { get; set; }
+    /// <summary>A busca é o caminho principal da tela (Pacientes): mais larga.</summary>
+    [Parameter] public bool BuscaLarga { get; set; }
+    /// <summary>Quantos o filtro deixou (da consulta). Nulo: a contagem não aparece (ainda carregando).</summary>
+    [Parameter] public int? Encontrados { get; set; }
+    /// <summary>Quantos há sem filtro (da consulta).</summary>
+    [Parameter] public int? Total { get; set; }
+    /// <summary>A palavra da contagem, no plural ("horários") e no singular ("horário").</summary>
+    [Parameter] public string Unidade { get; set; } = "itens";
+    [Parameter] public string UnidadeNoSingular { get; set; } = "item";
+    /// <summary>Escreve o filtro no endereço (com replace). Desligado só onde a tela não tem endereço próprio (um pop-out).</summary>
+    [Parameter] public bool NoEndereco { get; set; } = true;
+
+    private bool _maisAberto;
+    private ElementReference _botaoMais;
+
+    private IReadOnlyList<DefinicaoDeFiltro> Principais => Definicoes.Where(d => d.Principal).ToList();
+    private IReadOnlyList<DefinicaoDeFiltro> Secundarios => Definicoes.Where(d => !d.Principal).ToList();
+
+    private sealed record Chip(string Chave, string? Valor, string Texto);
+
+    private List<Chip> Chips
+    {
+        get
+        {
+            var chips = new List<Chip>();
+            foreach (var d in Definicoes)
+            {
+                foreach (var v in Estado.De(d.Chave))
+                {
+                    chips.Add(new Chip(d.Chave, v, d.Tipo == TipoDeFiltro.Marca ? d.Rotulo : $"{d.Rotulo}: {d.RotuloDe(v)}"));
+                }
+            }
+
+            if (RotuloDaBusca is not null && Estado.Busca.Length > 0) chips.Insert(0, new Chip(EstadoDosFiltros.ChaveDaBusca, null, $"“{Estado.Busca}”"));
+            return chips;
+        }
+    }
+
+    private string Contagem(int encontrados)
+    {
+        var total = Total ?? encontrados;
+        var unidade = total == 1 ? UnidadeNoSingular : Unidade;
+        return encontrados == total ? $"{total.ToString("N0", Formato.PtBr)} {unidade}" : $"{encontrados.ToString("N0", Formato.PtBr)} de {total.ToString("N0", Formato.PtBr)} {unidade}";
+    }
+
+    private async Task MudarAsync(EstadoDosFiltros novo)
+    {
+        TrocaDeVisao.Avisar(Servicos);
+        if (NoEndereco)
+        {
+            var uri = novo.NoEndereco(Nav, Definicoes, RotuloDaBusca is not null);
+            if (uri != Nav.Uri) Nav.NavigateTo(uri, replace: true);
+        }
+
+        await EstadoChanged.InvokeAsync(novo);
+    }
+
+    /// <summary>Troca a busca (o "Limpar a busca" do vazio da tela chama isto, para o endereço acompanhar).</summary>
+    public Task BuscarAsync(string texto) => MudarAsync(Estado.ComBusca(texto));
+
+    private Task TrocarAsync(DefinicaoDeFiltro d, IReadOnlyList<string> valores) => MudarAsync(Estado.Com(d.Chave, valores));
+
+    private Task AlternarMarcaAsync(DefinicaoDeFiltro d) => MudarAsync(Estado.Ligada(d.Chave) ? Estado.Sem(d.Chave) : Estado.Com(d.Chave, EstadoDosFiltros.Sim));
+
+    private Task MarcarAsync(DefinicaoDeFiltro d, string valor) => MudarAsync(d.Varios ? Estado.Alternar(d.Chave, valor)
+        : Estado.Um(d.Chave) == valor ? Estado.Sem(d.Chave) : Estado.Com(d.Chave, valor));
+
+    private Task TirarAsync(Chip c) => MudarAsync(c.Chave == EstadoDosFiltros.ChaveDaBusca ? Estado.ComBusca(null)
+        : c.Valor is null ? Estado.Sem(c.Chave) : Estado.SemValor(c.Chave, c.Valor));
+
+    /// <summary>Tira todos os filtros e a busca (o estado vazio do filtro chama isto pela referência da barra).</summary>
+    public Task LimparAsync() => MudarAsync(EstadoDosFiltros.Nenhum);
+
+    private Task LimparMaisAsync()
+    {
+        var novo = Estado;
+        foreach (var d in Secundarios) novo = novo.Sem(d.Chave);
+        return MudarAsync(novo);
+    }
+
+    private void AlternarMais() => _maisAberto = !_maisAberto;
+
+    private async Task FecharMaisAsync()
+    {
+        _maisAberto = false;
+        try { await _botaoMais.FocusAsync(); }
+        catch (JSException) { }
+        catch (InvalidOperationException) { }
+        catch (JSDisconnectedException) { }
+    }
+}

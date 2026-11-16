@@ -9,6 +9,7 @@
 @inject Notificacoes Notificacoes
 @inject Dialogos Dialogos
 @inject ILogger<Pacientes> Log
+@inject NavigationManager Nav
 @* Pacientes (v6): título com o "?", busca rápida (nome, CPF, nascimento, telefone, carteirinha), os números do que foi achado,
    abas com contagem, a lista com fio e, ao lado, a ficha com a ação principal no pé. O paciente é a MESMA pessoa do
    faturamento e do financeiro (contraparte do tipo Paciente); a ficha da recepção completa o que falta. CPF repetido recusa;
@@ -19,12 +20,9 @@
     <Acoes>@if (Usuario.Pode(P.CadastrarPaciente)) {<Botao Tipo="principal" Icone="mais" OnClick="Novo" data-acao="novo-paciente">Novo paciente</Botao>}</Acoes>
 </CabecalhoDaPagina>
 
-<div class="barra-ferramentas">
-    <div class="filtros">
-        @* A carteirinha também acha (o "?" da tela diz); o rótulo fica no que cabe inteiro na caixa. *@
-        <Busca Rotulo="Nome, CPF, telefone ou nascimento" Id="pa-busca" Valor="@_busca" ValorChanged="BuscarAsync" Larga="true" />
-    </div>
-</div>
+@* A carteirinha também acha (o "?" da tela diz); o rótulo fica no que cabe inteiro na caixa. O filtro vai ao banco (FiltroDePacientes). *@
+<BarraDeFiltros @ref="_barra" Id="pa" Rotulo="Filtros dos pacientes" RotuloDaBusca="Nome, CPF, telefone ou nascimento" BuscaLarga="true" Definicoes="DefinicoesDosPacientes()"
+                Estado="_filtros" EstadoChanged="FiltrarAsync" Encontrados="_lista.Dado?.Achados" Total="_lista.Dado?.Cadastro" Unidade="pacientes" UnidadeNoSingular="paciente" />
 
 @switch (_lista.Estado)
 {
@@ -38,6 +36,11 @@
         break;
     default:
         var lista = _lista.Dado!;
+        if (lista.Achados == 0 && !_filtros.ApenasDe(DefinicoesDosPacientes()).ComBusca(null).Vazio)
+        {
+            <VazioDoFiltro Texto="@($"Há {Formato.Quantos(lista.Cadastro, "paciente ativo", "pacientes ativos")}, mas nenhum com estes filtros.")" OnLimpar="LimparFiltrosAsync" />
+            break;
+        }
         if (lista.Achados == 0)
         {
             if (string.IsNullOrWhiteSpace(_busca))
@@ -55,7 +58,7 @@
             break;
         }
         <FaixaDeIndicadores Colunas="3" Rotulo="Números dos pacientes">
-            <Indicador Rotulo="Na lista" Indice="0" Apoio="@(string.IsNullOrWhiteSpace(_busca) ? "no cadastro" : "achados na busca")" data-numero="pacientes"><span data-conta>@lista.Achados</span></Indicador>
+            <Indicador Rotulo="Na lista" Indice="0" Apoio="@(_filtros.Vazio ? "no cadastro" : string.IsNullOrWhiteSpace(_busca) ? "achados no filtro" : "achados na busca")" data-numero="pacientes"><span data-conta>@lista.Achados</span></Indicador>
             <Indicador Rotulo="Com horário marcado" Indice="1" Apoio="de hoje em diante" data-numero="com-horario"><span data-conta>@lista.ComHorarioMarcado</span></Indicador>
             <Indicador Rotulo="Ficha incompleta" Indice="2" Apoio="sem nascimento ou pré-cadastro" data-numero="incompletas"><span class="@(lista.FichasIncompletas > 0 ? "cor-atencao" : null)" data-conta>@lista.FichasIncompletas</span></Indicador>
         </FaixaDeIndicadores>
@@ -242,6 +245,8 @@
     private readonly Leitura<ListaDePacientes> _lista = new();
     private int _pagina = 1;
     private string _busca = string.Empty;
+    private EstadoDosFiltros _filtros = EstadoDosFiltros.Nenhum;
+    private BarraDeFiltros? _barra;
     private string _aba = "todos";
     private Guid? _escolhido;
     private FichaDoPaciente? _ficha;
@@ -255,6 +260,12 @@
     protected override async Task OnInitializedAsync()
     {
         _pagina = PaginaNaUrl is > 1 and var p ? p : 1;
+        try { _convenios = await Servico.ConveniosAsync(); }
+#pragma warning disable CA1031 // sem a lista, o filtro de convênio fica sem opções; a busca continua
+        catch (Exception ex) { Log.LogWarning(ex, "Pacientes: convênios do filtro não lidos"); }
+#pragma warning restore CA1031
+        _filtros = EstadoDosFiltros.DoEndereco(Nav.Uri, DefinicoesDosPacientes());
+        _busca = _filtros.Busca;
         await CarregarAsync();
         if (PacientePedido is { } id)
         {
@@ -263,6 +274,7 @@
             if (_ficha is not null && _lista.Dado?.Pagina.Itens.Any(p => p.PacienteId == id) != true)
             {
                 _busca = _ficha.Dados.Nome;
+                _filtros = _filtros.ComBusca(_busca);
                 _pagina = 1;
                 await CarregarAsync();
             }
@@ -273,13 +285,41 @@
 
     private Task CarregarAsync()
     {
-        var filtro = new FiltroDePacientes(_busca, _aba == "incompletas", _pagina, Paginacao.TamanhoPadrao);
-        return _lista.CarregarAsync(ct => Servico.ListarAsync(filtro, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Pacientes: lista não lida"));
+        var pedido = new PedidoDaListaDePacientes(_busca, FiltrosNaTela.Pacientes(_filtros, Relogio.Hoje), _aba == "incompletas", _pagina, Paginacao.TamanhoPadrao);
+        return _lista.CarregarAsync(ct => Servico.ListarAsync(pedido, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Pacientes: lista não lida"));
+    }
+
+    // ───── Os filtros (no banco): convênio, último atendimento, faltas, consentimento, celular e cadastro incompleto ─────
+
+    private IReadOnlyList<DefinicaoDeFiltro> DefinicoesDosPacientes() =>
+    [
+        new(FiltrosNaTela.Convenio, "Convênio", FiltrosNaTela.Convenios(_convenios, comParticular: false), Principal: true),
+        new(FiltrosNaTela.UltimoAtendimento, "Último atendimento", FiltrosNaTela.UltimosAtendimentos, Varios: false, Principal: true),
+        DefinicaoDeFiltro.Marca(FiltrosNaTela.Faltas, "Com faltas"),
+        DefinicaoDeFiltro.Marca(FiltrosNaTela.SemWhatsApp, "Sem consentimento de WhatsApp"),
+        DefinicaoDeFiltro.Marca(FiltrosNaTela.SemCelular, "Sem celular"),
+        DefinicaoDeFiltro.Marca(FiltrosNaTela.Incompleto, "Cadastro incompleto"),
+    ];
+
+    /// <summary>Outro filtro (ou busca, pela barra): a página 1 do que ele acha, lida do banco.</summary>
+    private async Task FiltrarAsync(EstadoDosFiltros estado)
+    {
+        _filtros = estado;
+        _busca = estado.Busca;
+        _pagina = 1;
+        await CarregarAsync();
+    }
+
+    private async Task LimparFiltrosAsync()
+    {
+        if (_barra is not null) await _barra.LimparAsync();
     }
 
     /// <summary>Outra busca: a página 1 do que ela acha.</summary>
     private async Task BuscarAsync(string texto)
     {
+        if (_barra is not null) { await _barra.BuscarAsync(texto); return; }
+        _filtros = _filtros.ComBusca(texto);
         _busca = texto;
         _pagina = 1;
         await CarregarAsync();

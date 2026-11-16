@@ -1,0 +1,13 @@
+@* O vazio do filtro: a lista tem itens, mas nenhum passa nos filtros escolhidos. Tem cara e frase próprias (não é "não há
+   nada" nem falha) e uma saída só: limpar os filtros. A tela chama a barra (Barra.LimparAsync), para o endereço limpar junto. *@
+<div class="vazio-do-filtro" data-vazio-do-filtro>
+    <EstadoVazio Titulo="Nenhum resultado com estes filtros" Texto="@Texto">
+        <Acoes><Botao OnClick="OnLimpar" data-acao="limpar-filtros-vazio">Limpar filtros</Botao></Acoes>
+    </EstadoVazio>
+</div>
+
+@code {
+    /// <summary>O que a lista tem sem filtro ("Há 33 horários neste dia, mas nenhum com estes filtros.").</summary>
+    [Parameter] public string Texto { get; set; } = "Há itens nesta lista, mas nenhum passa nos filtros escolhidos. Tire um filtro ou limpe todos.";
+    [Parameter] public EventCallback OnLimpar { get; set; }
+}

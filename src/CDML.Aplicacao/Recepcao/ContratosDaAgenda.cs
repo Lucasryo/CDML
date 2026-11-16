@@ -1,3 +1,4 @@
+using CDML.Aplicacao.Filtros;
 using CDML.Aplicacao.Financeiro;
 using CDML.Aplicacao.Portas;
 using CDML.Dominio.Recepcao;
@@ -33,8 +34,10 @@ public sealed record LivreNaGrade(TimeOnly Inicio, TimeOnly Fim, int NaEspera);
 /// de outro horário fica lado a lado: raia 0 de 2, raia 1 de 2), a sessão da série ("Sessão 3 de 10"), o último contato e
 /// quantas vezes o paciente faltou (só o número).
 /// </summary>
+/// <remarks><paramref name="PedidoDoPaciente"/>: o pedido aberto pelo WhatsApp (remarcar, cancelar); <paramref name="PrimeiraVez"/>: o paciente não
+/// tem atendimento antes deste dia.</remarks>
 public sealed record BlocoNaGrade(AgendamentoNaTela Agendamento, string Tipo, Guid? TipoDeAtendimentoId, int Raia, int Raias, Guid? SerieId, string? Sessao,
-    ContatoNaTela? UltimoContato, int Contatos, int FaltasDoPaciente);
+    ContatoNaTela? UltimoContato, int Contatos, int FaltasDoPaciente, RespostaDoPaciente? PedidoDoPaciente = null, bool PrimeiraVez = false);
 
 /// <summary>
 /// Uma coluna da grade: um profissional num dia (a grade do dia) ou um dia de um profissional (a semana). O turno do dia, o
@@ -47,10 +50,12 @@ public sealed record ColunaDaGrade(Guid ProfissionalId, string Profissional, str
 /// <summary>
 /// A grade de um dia (uma coluna por profissional) ou de uma semana (uma coluna por dia de um profissional), com o eixo de
 /// horas comum (<paramref name="De"/> a <paramref name="Ate"/>, em horas cheias) e os cancelados, que saem da grade mas
-/// ficam numa lista.
+/// ficam numa lista. Com filtro: <paramref name="ColunasEscondidas"/> (profissionais fora do filtro), <paramref name="HorariosEscondidos"/>
+/// e <paramref name="HorariosNoTotal"/> (os horários do período, com e sem filtro), para a tela dizer o que o filtro esconde.
 /// </summary>
 public sealed record GradeDaAgenda(DateOnly Inicio, DateOnly Fim, string? Feriado, TimeOnly De, TimeOnly Ate, IReadOnlyList<ColunaDaGrade> Colunas,
-    IReadOnlyList<AgendamentoNaTela> Cancelados, IReadOnlyList<string> Especialidades, int NaListaDeEspera);
+    IReadOnlyList<AgendamentoNaTela> Cancelados, IReadOnlyList<string> Especialidades, int NaListaDeEspera, int ColunasEscondidas = 0, int HorariosEscondidos = 0,
+    int HorariosNoTotal = 0);
 
 // ═════════════ Achar horário ═════════════
 
@@ -175,8 +180,17 @@ public interface IConsultasDaAgenda
     /// <summary>A grade do dia: uma coluna por profissional ativo (filtro por profissional ou especialidade).</summary>
     Task<GradeDaAgenda> GradeDoDiaAsync(DateOnly data, Guid? profissionalId = null, string? especialidade = null, CancellationToken ct = default);
 
+    /// <summary>
+    /// A grade do dia com o filtro: profissional e especialidade escolhem as colunas; tipo, convênio, situação, encaixe e primeira
+    /// vez escolhem os blocos. A grade diz quantas colunas e quantos horários o filtro escondeu.
+    /// </summary>
+    Task<GradeDaAgenda> GradeDoDiaAsync(DateOnly data, FiltroDaAgenda filtro, CancellationToken ct = default);
+
     /// <summary>A grade da semana de um profissional: uma coluna por dia, de <paramref name="inicio"/> a seis dias depois. Nula: profissional não achado.</summary>
     Task<GradeDaAgenda?> GradeDaSemanaAsync(Guid profissionalId, DateOnly inicio, CancellationToken ct = default);
+
+    /// <summary>A semana com o filtro dos blocos (o profissional da semana é o escolhido; o filtro de profissional não vale aqui).</summary>
+    Task<GradeDaAgenda?> GradeDaSemanaAsync(Guid profissionalId, DateOnly inicio, FiltroDaAgenda filtro, CancellationToken ct = default);
 
     /// <summary>Os horários livres de um profissional num dia, com a duração do tipo (sem tipo: a da grade).</summary>
     Task<IReadOnlyList<TimeOnly>> LivresDoDiaAsync(Guid profissionalId, DateOnly data, Guid? tipoDeAtendimentoId = null, CancellationToken ct = default);
@@ -195,6 +209,9 @@ public interface IConsultasDaAgenda
 
     /// <summary>Quem espera, na ordem de oferecer (prioridade, depois desde quando).</summary>
     Task<IReadOnlyList<EsperaNaTela>> ListaDeEsperaAsync(CancellationToken ct = default);
+
+    /// <summary>Quem espera, com o filtro (profissional, especialidade, tipo, convênio, prioridade), e a contagem com e sem ele.</summary>
+    Task<ListaFiltrada<EsperaNaTela>> ListaDeEsperaAsync(FiltroDaEspera filtro, CancellationToken ct = default);
 
     /// <summary>Quem da lista combina com o horário livre (vazio se o horário não está livre).</summary>
     Task<QuemCombina> QuemCombinaAsync(VagaPedida vaga, CancellationToken ct = default);

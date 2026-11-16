@@ -1,3 +1,4 @@
+using CDML.Aplicacao.Filtros;
 using CDML.Aplicacao.Financeiro;
 using CDML.Dominio.Recepcao;
 
@@ -62,6 +63,9 @@ public sealed record PacienteDoProfissional(Guid PacienteId, string Nome, Guid? 
 public interface IServicoDasPendencias
 {
     Task<IReadOnlyList<RecadoNaTela>> RecadosAsync(bool soOsMeus, CancellationToken ct = default);
+
+    /// <summary>O livro de recados com o filtro (destino, urgência, situação, prazo, profissional, texto).</summary>
+    Task<ListaFiltrada<RecadoNaTela>> RecadosAsync(bool soOsMeus, FiltroDosRecados filtro, CancellationToken ct = default);
 
     Task<Resultado<Guid>> AnotarRecadoAsync(DadosDoRecado dados, CancellationToken ct = default);
 

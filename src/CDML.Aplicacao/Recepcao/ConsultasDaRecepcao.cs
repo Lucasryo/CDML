@@ -1,3 +1,4 @@
+using CDML.Aplicacao.Filtros;
 using CDML.Aplicacao.Faturamento;
 using CDML.Aplicacao.Financeiro.Dados;
 using CDML.Aplicacao.Portas;
@@ -96,12 +97,17 @@ public sealed partial class ConsultasDaRecepcao(IDadosDoFinanceiro dados, IUsuar
         return RegrasDaAgenda.HorariosLivres(agenda, data, doDia, bloqueios, Feriado(data), AgoraNaClinica).Select(h => h.Inicio).ToList();
     }
 
-    public async Task<FilaDoDia> FilaAsync(DateOnly data, CancellationToken ct = default)
+    public Task<FilaDoDia> FilaAsync(DateOnly data, CancellationToken ct = default) => FilaAsync(data, FiltroDaAgenda.Nenhum, ct);
+
+    public async Task<FilaDoDia> FilaAsync(DateOnly data, FiltroDaAgenda filtro, CancellationToken ct = default)
     {
         ExigirLeitura(PermissoesDaRecepcao.Ver);
-        var itens = await NaTelaAsync(Dados.Ler<Agendamento>().Where(a => a.Data == data), ct).ConfigureAwait(false);
+        ArgumentNullException.ThrowIfNull(filtro);
+        var todos = await NaTelaAsync(Dados.Ler<Agendamento>().Where(a => a.Data == data), ct).ConfigureAwait(false);
+        var itens = filtro.Ativo ? todos.Where(a => filtro.AceitaHorario(a)).ToList() : todos;
         var preferencias = await PreferenciasAsync(ct).ConfigureAwait(false);
-        return new FilaDoDia(data, Resumo(itens), itens, preferencias.LimiteDeEsperaEmMinutos, preferencias.ToleranciaDeAtrasoEmMinutos);
+        return new FilaDoDia(data, Resumo(itens), itens, preferencias.LimiteDeEsperaEmMinutos, preferencias.ToleranciaDeAtrasoEmMinutos, todos.Count,
+            FilaDoDia.QuemEspera(todos));
     }
 
     public async Task<AgendamentoNaTela?> AgendamentoAsync(Guid agendamentoId, CancellationToken ct = default)
@@ -212,6 +218,13 @@ public sealed partial class ConsultasDaRecepcao(IDadosDoFinanceiro dados, IUsuar
             && (a.Situacao == SituacaoDoAgendamento.Agendado || a.Situacao == SituacaoDoAgendamento.Confirmado)), ct).ConfigureAwait(false);
         // As confirmações (pelo WhatsApp) moram em Pré-atendimento › Confirmações: aqui fica só a carteirinha a pedir.
         return itens.Where(a => a.Data <= ate && a.AvisoDeCarteirinha is not null).ToList();
+    }
+
+    public async Task<ListaFiltrada<AgendamentoNaTela>> PedemAcaoAsync(FiltroDaAgenda filtro, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(filtro);
+        var todos = await PedemAcaoAsync(ct).ConfigureAwait(false);
+        return ListaFiltrada.De(todos.ToList(), a => filtro.AceitaHorario(a));
     }
 
     private static ResumoDoDia Resumo(IReadOnlyList<AgendamentoNaTela> itens) => new(

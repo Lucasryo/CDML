@@ -1,3 +1,4 @@
+using CDML.Aplicacao.Filtros;
 using CDML.Aplicacao.Portas;
 using CDML.Aplicacao.Recepcao;
 using CDML.Dominio.Recepcao;
@@ -20,6 +21,13 @@ public sealed class MarcacaoSobreOMotor(IServicoDaMarcacao servico, IConsultasDa
         consultas.GradeDoDiaAsync(data, profissionalId, especialidade, ct);
 
     public Task<GradeDaAgenda?> GradeDaSemanaAsync(Guid profissionalId, DateOnly inicio, CancellationToken ct = default) => consultas.GradeDaSemanaAsync(profissionalId, inicio, ct);
+
+    public Task<GradeDaAgenda> GradeDoDiaAsync(DateOnly data, FiltroDaAgenda filtro, CancellationToken ct = default) => consultas.GradeDoDiaAsync(data, filtro, ct);
+
+    public Task<GradeDaAgenda?> GradeDaSemanaAsync(Guid profissionalId, DateOnly inicio, FiltroDaAgenda filtro, CancellationToken ct = default) =>
+        consultas.GradeDaSemanaAsync(profissionalId, inicio, filtro, ct);
+
+    public Task<ListaFiltrada<EsperaNaTela>> ListaDeEsperaAsync(FiltroDaEspera filtro, CancellationToken ct = default) => consultas.ListaDeEsperaAsync(filtro, ct);
 
     public Task<IReadOnlyList<TimeOnly>> LivresDoDiaAsync(Guid profissionalId, DateOnly data, Guid? tipoDeAtendimentoId = null, CancellationToken ct = default) =>
         consultas.LivresDoDiaAsync(profissionalId, data, tipoDeAtendimentoId, ct);

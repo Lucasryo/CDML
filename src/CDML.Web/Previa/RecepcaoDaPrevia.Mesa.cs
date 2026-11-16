@@ -62,6 +62,8 @@ public sealed partial class RecepcaoDaPrevia
         var fisio = d.Ler<TipoDeAtendimentoDaAgenda>().FirstOrDefault(t => t.Nome == "Sessão de fisioterapia");
         for (var k = 0; k < 3; k++)
         {
+            // A prévia também sobe de noite: sessão que passaria da meia-noite não entra (a agenda recusa, e com razão).
+            if (minutoDoDia - 25 + (k * 60) + 60 > 24 * 60) break;
             var inicio = Hora(minutoDoDia - 25 + k * 60);
             if (d.Ler<Agendamento>().Any(a => a.ProfissionalId == marina.Id && a.Data == hoje && a.Inicio == inicio)) continue;
             var a = d.Por(Agendamento.Marcar(daFisio[k], marina.Id, hoje, inicio, 60, TipoDeAgendamento.Consulta, null, true, null, null, autor,

@@ -49,9 +49,46 @@ public sealed record ConviteNaTela(Guid ConviteId, DateTimeOffset Em, MeioDoConv
 /// <param name="Telefone">O telefone do cadastro (a recepção liga).</param>
 /// <param name="UltimoCom">O profissional do último atendimento que conta para a regra.</param>
 /// <param name="ProfissionalParaAgendar">O profissional que a agenda abre preenchido (o da regra, ou o do último atendimento).</param>
+/// <param name="UltimoProfissionalId">O profissional do último atendimento (o de <paramref name="UltimoCom"/>), para o filtro.</param>
+/// <param name="UltimaEspecialidade">A especialidade desse profissional, para o filtro.</param>
 public sealed record PacienteDaRetencaoNaTela(Guid PacienteId, string Paciente, int? Idade, string? Telefone, DateOnly UltimoAtendimento, int DiasSem, string UltimoCom,
     string? UltimoTipo, string? Convenio, EstadoNaRetencao Estado, DateOnly? PodeConvidarEm, CanalDoConvite Canal, ConviteNaTela? UltimoConvite,
-    Guid ProfissionalParaAgendar, bool AceitaConvites);
+    Guid ProfissionalParaAgendar, bool AceitaConvites, Guid UltimoProfissionalId = default, string? UltimaEspecialidade = null);
+
+/// <summary>Um profissional que aparece na lista da regra (o do último atendimento de alguém): as opções do filtro.</summary>
+public sealed record ProfissionalNaRetencao(Guid Id, string Nome, string? Especialidade);
+
+/// <summary>
+/// O filtro da lista da retenção (docs/decisoes/filtros.md): o profissional e a especialidade do último atendimento, o estado na
+/// regra, o canal do convite (pode receber pelo WhatsApp, sem aceite, sem consentimento, sem celular) e o nome do paciente. Vazio é
+/// sem filtro. A lista de uma regra tem dezenas a poucas centenas: filtra em memória DENTRO da consulta, com esta regra.
+/// </summary>
+public sealed record FiltroDaRetencao
+{
+    public static FiltroDaRetencao Nenhum { get; } = new();
+
+    public IReadOnlyCollection<Guid> Profissionais { get; init; } = [];
+
+    public string? Especialidade { get; init; }
+
+    public IReadOnlyCollection<EstadoNaRetencao> Estados { get; init; } = [];
+
+    public IReadOnlyCollection<CanalDoConvite> Canais { get; init; } = [];
+
+    public string? Paciente { get; init; }
+
+    public bool Ativo => Profissionais.Count > 0 || !string.IsNullOrWhiteSpace(Especialidade) || Estados.Count > 0 || Canais.Count > 0 || !string.IsNullOrWhiteSpace(Paciente);
+
+    public bool Aceita(PacienteDaRetencaoNaTela p)
+    {
+        ArgumentNullException.ThrowIfNull(p);
+        return Filtros.Escolha.Aceita(Profissionais, p.UltimoProfissionalId)
+            && (string.IsNullOrWhiteSpace(Especialidade) || string.Equals(Especialidade.Trim(), p.UltimaEspecialidade?.Trim(), StringComparison.OrdinalIgnoreCase))
+            && Filtros.Escolha.Aceita(Estados, p.Estado)
+            && Filtros.Escolha.Aceita(Canais, p.Canal)
+            && Filtros.TextoDaBusca.Contem(Paciente, p.Paciente);
+    }
+}
 
 /// <summary>Em que pé está o envio dos convites e por quê.</summary>
 /// <param name="Ligado">O convite pelo WhatsApp sai de verdade (ou em arquivo, na homologação) se alguém pedir.</param>
@@ -60,8 +97,13 @@ public sealed record EnvioDaRetencao(bool Ligado, bool ConvitesLigados, ModoDoEn
     DateTimeOffset? AlteradaEm, string? AlteradaPor);
 
 /// <summary>A tela da retenção de uma vez: as regras (com quantos em cada), a lista da regra escolhida e quem ficou fora (e por quê).</summary>
+/// <param name="Pacientes">A lista da regra que passa no filtro (<see cref="FiltroDaRetencao"/>), na ordem do que pede ação.</param>
+/// <param name="NaRegra">Quantos estão na regra sem filtro (o "de 33" da barra de filtros).</param>
+/// <param name="ParaConvidarNaRegra">Destes, quantos podem ser convidados agora (o número do topo, sem filtro).</param>
+/// <param name="Profissionais">Os profissionais do último atendimento de quem está na regra: as opções do filtro.</param>
 public sealed record PainelDaRetencao(IReadOnlyList<RegraDeRetencaoNaTela> Regras, Guid? RegraId, IReadOnlyList<PacienteDaRetencaoNaTela> Pacientes,
-    IReadOnlyList<ForaDaLista> Fora, EnvioDaRetencao Envio, int QueremAgendar)
+    IReadOnlyList<ForaDaLista> Fora, EnvioDaRetencao Envio, int QueremAgendar, int NaRegra = 0, int ParaConvidarNaRegra = 0,
+    IReadOnlyList<ProfissionalNaRetencao>? Profissionais = null)
 {
     public RegraDeRetencaoNaTela? Regra => Regras.FirstOrDefault(r => r.Id == RegraId);
 }
@@ -116,8 +158,11 @@ public sealed record EscolhaDaRegra(Guid Id, string Nome);
 /// </summary>
 public interface IServicoDaRetencao
 {
-    /// <summary>Recepcao.Retencao: as regras, a lista da regra escolhida (ou da primeira vigente) e o estado do envio.</summary>
-    Task<PainelDaRetencao> PainelAsync(Guid? regraId, CancellationToken ct = default);
+    /// <summary>
+    /// Recepcao.Retencao: as regras, a lista da regra escolhida (ou da que mais pede ação), filtrada (<paramref name="filtro"/>;
+    /// nulo é nenhum), com a contagem sem filtro, e o estado do envio.
+    /// </summary>
+    Task<PainelDaRetencao> PainelAsync(Guid? regraId, FiltroDaRetencao? filtro = null, CancellationToken ct = default);
 
     /// <summary>Recepcao.Retencao: o resultado de cada regra, dos convites feitos desde a data.</summary>
     Task<ResultadoDaRetencao> ResultadoAsync(DateOnly desde, CancellationToken ct = default);

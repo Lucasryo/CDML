@@ -1,3 +1,4 @@
+using CDML.Aplicacao.Filtros;
 using CDML.Aplicacao.Recepcao;
 using CDML.Dominio.Recepcao;
 
@@ -11,6 +12,8 @@ namespace CDML.Web.Contratos;
 public interface IPendenciasNaTela
 {
     Task<IReadOnlyList<RecadoNaTela>> RecadosAsync(bool soOsMeus, CancellationToken ct = default);
+
+    Task<ListaFiltrada<RecadoNaTela>> RecadosAsync(bool soOsMeus, FiltroDosRecados filtro, CancellationToken ct = default);
 
     Task<ResultadoDaAcao> AnotarRecadoAsync(DadosDoRecado dados, CancellationToken ct = default);
 

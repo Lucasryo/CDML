@@ -19,8 +19,9 @@ namespace CDML.Aplicacao.Recepcao.Retencao;
 public sealed class ServicoDaRetencao(IDadosDoFinanceiro dados, IUsuarioAtual usuario, IRelogio relogio, ICalendarioDeDiasUteis calendario, IEnvioDeWhatsApp envio)
     : BaseDaRecepcao(dados, usuario, relogio, calendario), IServicoDaRetencao
 {
-    public async Task<PainelDaRetencao> PainelAsync(Guid? regraId, CancellationToken ct = default)
+    public async Task<PainelDaRetencao> PainelAsync(Guid? regraId, FiltroDaRetencao? filtro = null, CancellationToken ct = default)
     {
+        filtro ??= FiltroDaRetencao.Nenhum;
         ExigirLeitura(PermissoesDaRetencao.Trabalhar);
         var regras = await Dados.ListarAsync(Dados.Ler<RegraDeRetencao>(), ct).ConfigureAwait(false);
         var b = await LerBaseAsync(null, Hoje.AddDays(-RegraDeRetencao.JanelaMaxima - RegraDeRetencao.IntervaloMaximo), ct).ConfigureAwait(false);
@@ -42,18 +43,26 @@ public sealed class ServicoDaRetencao(IDadosDoFinanceiro dados, IUsuarioAtual us
             .ThenBy(r => r.Nome, StringComparer.Create(PtBr, true)).FirstOrDefault();
         var pacientes = new List<PacienteDaRetencaoNaTela>();
         var fora = new List<ForaDaLista>();
+        var naRegra = 0;
+        var paraConvidar = 0;
+        List<ProfissionalNaRetencao> profissionais = [];
         if (escolhida is not null)
         {
             var lista = avaliadas[escolhida.Id];
-            pacientes = lista.Where(a => a.Avaliacao.Cai).Select(a => NaTela(escolhida, a, b, nomes)).OrderBy(p => Ordem(p.Estado)).ThenByDescending(p => p.DiasSem)
-                .ThenBy(p => p.Paciente, StringComparer.Create(PtBr, true)).ToList();
+            var todos = lista.Where(a => a.Avaliacao.Cai).Select(a => NaTela(escolhida, a, b, nomes)).OrderBy(p => Ordem(p.Estado)).ThenByDescending(p => p.DiasSem)
+                .ThenBy(p => p.Paciente, StringComparer.Create(PtBr, true)).ThenBy(p => p.PacienteId).ToList();
+            naRegra = todos.Count;
+            paraConvidar = todos.Count(p => p.Estado == EstadoNaRetencao.ParaConvidar);
+            profissionais = todos.GroupBy(p => p.UltimoProfissionalId).Select(g => new ProfissionalNaRetencao(g.Key, g.First().UltimoCom, g.First().UltimaEspecialidade))
+                .OrderBy(p => p.Nome, StringComparer.Create(PtBr, true)).ToList();
+            pacientes = todos.Where(filtro.Aceita).ToList();
             fora = lista.Where(a => a.Avaliacao.Fora is not null).GroupBy(a => a.Avaliacao.Fora!.Value).OrderBy(g => g.Key)
                 .Select(g => new ForaDaLista(g.Key, g.Count())).ToList();
         }
 
         var querem = avaliadas.Values.SelectMany(l => l).Where(a => a.Avaliacao.Cai && a.Avaliacao.Estado == EstadoNaRetencao.QuerAgendar).Select(a => a.Paciente.PacienteId)
             .Distinct().Count();
-        return new PainelDaRetencao(naTela, escolhida?.Id, pacientes, fora, await EnvioAsync(ct).ConfigureAwait(false), querem);
+        return new PainelDaRetencao(naTela, escolhida?.Id, pacientes, fora, await EnvioAsync(ct).ConfigureAwait(false), querem, naRegra, paraConvidar, profissionais);
     }
 
     public async Task<ResultadoDaRetencao> ResultadoAsync(DateOnly desde, CancellationToken ct = default)
@@ -451,7 +460,8 @@ public sealed class ServicoDaRetencao(IDadosDoFinanceiro dados, IUsuarioAtual us
         return new PacienteDaRetencaoNaTela(p.PacienteId, p.Nome, p.Nascimento is { } n ? Paciente.Idade(n, Hoje) : null, p.Telefone, u.Data, a.Avaliacao.DiasSem,
             nomes.Profissionais.GetValueOrDefault(u.ProfissionalId) ?? "Profissional", u.TipoDeAtendimentoId is { } t ? nomes.Tipos.GetValueOrDefault(t) : null,
             u.ConvenioId is { } cv ? nomes.Convenios.GetValueOrDefault(cv) : null, a.Avaliacao.Estado, a.Avaliacao.PodeConvidarEm,
-            RegrasDaRetencao.Canal(p.Telefone, p.ConsenteWhatsApp, p.AceitaConvites), convite, regra.ProfissionalId ?? u.ProfissionalId, p.AceitaConvites);
+            RegrasDaRetencao.Canal(p.Telefone, p.ConsenteWhatsApp, p.AceitaConvites), convite, regra.ProfissionalId ?? u.ProfissionalId, p.AceitaConvites,
+            u.ProfissionalId, u.Especialidade);
     }
 
     private sealed record Nomes(IReadOnlyDictionary<Guid, string> Profissionais, IReadOnlyDictionary<Guid, string> Tipos, IReadOnlyDictionary<Guid, string> Convenios);

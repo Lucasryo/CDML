@@ -1,3 +1,4 @@
+using CDML.Aplicacao.Filtros;
 using CDML.Aplicacao.Recepcao;
 using CDML.Aplicacao.Recepcao.WhatsApp;
 using CDML.Dominio.Recepcao;
@@ -28,6 +29,8 @@ public interface IWhatsAppNaTela
 
     Task<IReadOnlyList<MensagemDoPacienteNaTela>> MensagensDosPacientesAsync(CancellationToken ct = default);
 
+    Task<ListaFiltrada<MensagemDoPacienteNaTela>> MensagensDosPacientesAsync(FiltroDosPedidos filtro, CancellationToken ct = default);
+
     Task<ResultadoDaAcao> ResolverAsync(Guid mensagemRecebidaId, CancellationToken ct = default);
 
     /// <summary>Fecha o pedido de remarcar ou cancelar (cancelar o horário, manter). A vaga que abriu volta para oferecer a quem espera.</summary>
@@ -36,6 +39,8 @@ public interface IWhatsAppNaTela
     Task<IReadOnlyDictionary<Guid, PedidoAbertoDoHorario>> PedidosAbertosAsync(IReadOnlyCollection<Guid> agendamentos, CancellationToken ct = default);
 
     Task<ConfirmacoesDoDia> ConfirmacoesAsync(DateOnly data, CancellationToken ct = default);
+
+    Task<ConfirmacoesDoDia> ConfirmacoesAsync(DateOnly data, FiltroDasConfirmacoes filtro, CancellationToken ct = default);
 
     Task<IReadOnlyDictionary<Guid, SeloDoWhatsApp>> SelosAsync(IReadOnlyCollection<Guid> agendamentos, CancellationToken ct = default);
 

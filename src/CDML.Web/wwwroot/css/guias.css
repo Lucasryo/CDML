@@ -16,8 +16,6 @@
 .guias__ferramentas > * { flex: none; }
 .guias__ferramentas .busca { flex: 1 1 var(--larg-200); min-width: var(--larg-160); }
 .guias__ferramentas .busca .entrada { width: 100%; }
-.guias__ferramentas .select { width: var(--larg-160); }
-.guias__ferramentas .select select { width: 100%; }
 .guias__colunas, .guias__lista .linha-guia { display: grid; grid-template-columns: var(--esp-16) minmax(0, 1.2fr) minmax(0, 1fr) var(--larg-96) minmax(0, 1.1fr); column-gap: var(--esp-16); align-items: center; padding: 0 var(--esp-16); }
 .guias__colunas { height: var(--controle-40); background: var(--cor-superficie-2); border-top: var(--traco-1) solid var(--cor-borda); border-bottom: var(--traco-1) solid var(--cor-borda); font: var(--tipo-meta); font-weight: var(--peso-medio); color: var(--cor-texto-suave); }
 .guias__colunas .num { text-align: right; }
@@ -149,3 +147,4 @@
   .nova-guia { grid-template-columns: minmax(0, 1fr); }
   .nova-guia > .conferencia { padding: var(--esp-16) 0 0; border-left: 0; border-top: var(--traco-1) solid var(--cor-fio); }
 }
+.guias__ferramentas > .barra-filtros { flex: 1 1 auto; }

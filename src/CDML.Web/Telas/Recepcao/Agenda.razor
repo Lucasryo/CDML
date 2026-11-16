@@ -12,6 +12,7 @@
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject Notificacoes Notificacoes
 @inject ILogger<Agenda> Log
+@inject NavigationManager Nav
 @* A agenda (v6) que a recepção usa o dia inteiro: título com o "?", os números do dia, as abas (o dia em grade, a semana em
    grade de um profissional, a lista de espera e o que pede ação) e a ação principal "Agendar". Na grade, o eixo de horas, um
    bloco por paciente com altura da duração, os livres clicáveis (marcar ali, com hora e profissional preenchidos) e a linha do
@@ -41,20 +42,24 @@
         @if (_dia != Relogio.Hoje) {<Botao Tipo="texto" Compacto="true" OnClick="IrParaHojeAsync" data-acao="hoje">Hoje</Botao>}
     </div>
     }
-    @if (_profissionais.Dado is { Count: > 0 } ps && _visao is "dia" or "semana")
+    @if (_profissionais.Dado is { Count: > 0 } ps && _visao == "semana")
     {
+        @* A semana é de UM profissional: escolher de quem é a semana não é filtro (não há "todos"). *@
         <div class="agenda-barra__filtros">
-            <CampoSelecao Rotulo="Profissional" Id="ag-filtro" Opcoes="@(OpcoesDeProfissional(ps, _visao != "semana"))" Valor="@(_filtro?.ToString() ?? (_visao == "semana" ? null : "todos"))"
-                          ValorChanged="FiltrarAsync" Escolha="Escolha o profissional" />
-            @if (_visao == "dia")
-            {
-                <CampoSelecao Rotulo="Especialidade" Id="ag-especialidade" Opcoes="OpcoesDeEspecialidade(true)" Valor="@(_especialidade ?? "todas")" ValorChanged="FiltrarEspecialidadeAsync" />
-            }
+            <CampoSelecao Rotulo="Semana de" Id="ag-semana-de" Opcoes="@(OpcoesDeProfissional(ps, false))" Valor="@(_semanaDe?.ToString())"
+                          ValorChanged="EscolherSemanaAsync" Escolha="Escolha o profissional" />
         </div>
     }
 </div>
 
 <Abas Itens="AbasDaAgenda()" Ativa="@_visao" AtivaChanged="TrocarVisaoAsync" Rotulo="Visões da agenda" />
+
+@if (_profissionais.Dado is not null && (_visao != "semana" || _semanaDe is not null))
+{
+    <BarraDeFiltros @ref="_barra" Id="ag" Rotulo="Filtros da agenda" RotuloDaBusca="Paciente" Definicoes="DefinicoesDaVisao()" Estado="_filtros" EstadoChanged="FiltrarAsync"
+                    Encontrados="ContagemDaVisao().Encontrados" Total="ContagemDaVisao().Total" Unidade="@(_visao == "espera" ? "pedidos" : "horários")"
+                    UnidadeNoSingular="@(_visao == "espera" ? "pedido" : "horário")" />
+}
 
 @switch (_visao)
 {
@@ -517,7 +522,9 @@
     [SupplyParameterFromQuery(Name = "paciente")] public Guid? PacientePedido { get; set; }
     [SupplyParameterFromQuery(Name = "visao")] public string? VisaoPedida { get; set; }
     // Recados e pendências › Retornos: "Agendar o retorno" chega com o profissional e o tipo retorno já escolhidos.
-    [SupplyParameterFromQuery(Name = "profissional")] public Guid? ProfissionalPedido { get; set; }
+    // Também é a palavra do filtro de profissional (?profissional=a,b): lido como texto, o primeiro Guid vale para o "Agendar o retorno".
+    [SupplyParameterFromQuery(Name = "profissional")] public string? ProfissionalNaUrl { get; set; }
+    private Guid? ProfissionalPedido => ProfissionalNaUrl?.Split(',').Select(v => Guid.TryParse(v, out var g) ? g : (Guid?)null).FirstOrDefault(g => g is not null);
     [SupplyParameterFromQuery(Name = "retorno")] public int? RetornoPedido { get; set; }
 
     private static readonly DayOfWeek[] DiasUteis = [DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Thursday, DayOfWeek.Friday, DayOfWeek.Saturday];
@@ -544,8 +551,16 @@
     private IReadOnlyList<ContatoNaTela>? _contatosDoAberto;
     private string _visao = "dia";
     private DateOnly _dia;
-    private Guid? _filtro;
-    private string? _especialidade;
+    // O que a pessoa escolheu na barra de filtros (vem do endereço e volta para ele) e de quem é a semana.
+    private EstadoDosFiltros _filtros = EstadoDosFiltros.Nenhum;
+    private BarraDeFiltros? _barra;
+    private Guid? _semanaDe;
+    private (int Encontrados, int Total) _contagemDaEspera, _contagemDoQuePedeAcao;
+    private FiltroDaAgenda FiltroDosHorarios => FiltrosNaTela.Agenda(_filtros);
+
+    /// <summary>O profissional que a tela já sabe (a semana dele, ou o único escolhido no filtro): preenche o agendar, a procura, o bloqueio.</summary>
+    private Guid? _filtro => _visao == "semana" ? _semanaDe : _filtros.Guids(FiltrosNaTela.Profissional) is [var unico] ? unico : null;
+    private string? _especialidade => FiltroDosHorarios.Especialidade;
     private string? _aberto;
     private Guid? _escolhidoNaLista, _escolhidoNaEspera;
     private FormularioDoAgendamento? _form;
@@ -577,7 +592,8 @@
         catch (Exception ex) { Log.LogWarning(ex, "Agenda: convênios não lidos"); }
 #pragma warning restore CA1031
         await LerTiposAsync();
-        if (_visao == "semana") _filtro = _profissionais.Dado?.FirstOrDefault(p => p.Configurada)?.ProfissionalId;
+        _filtros = EstadoDosFiltros.DoEndereco(Nav.Uri, TodasAsDefinicoes());
+        if (_visao == "semana") _semanaDe = ProfissionalPedido ?? _profissionais.Dado?.FirstOrDefault(p => p.Configurada)?.ProfissionalId;
         await RecarregarAsync();
         switch (Acao)
         {
@@ -603,21 +619,23 @@
 
     private Task CarregarAsync() => _visao switch
     {
-        "semana" => _filtro is { } p ? CarregarSemanaAsync(p) : Task.CompletedTask,
-        "acao" => _leituraDoQuePedeAcao.CarregarAsync(ct => Servico.PedemAcaoAsync(ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Agenda: o que pede ação não foi lido")),
-        "espera" => _leituraDaEspera.CarregarAsync(ct => Marcacao.ListaDeEsperaAsync(ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Agenda: lista de espera não lida")),
+        "semana" => _semanaDe is { } p ? CarregarSemanaAsync(p) : Task.CompletedTask,
+        "acao" => LerOQuePedeAcaoAsync(ex => Log.LogError(ex, "Agenda: o que pede ação não foi lido")),
+        "espera" => LerAEsperaAsync(ex => Log.LogError(ex, "Agenda: lista de espera não lida")),
         _ => CarregarDiaAsync(),
     };
 
     private async Task CarregarDiaAsync()
     {
-        await _gradeDoDia.CarregarAsync(ct => Marcacao.GradeDoDiaAsync(_dia, _filtro, _especialidade, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Agenda: dia não lido"));
+        var filtro = FiltroDosHorarios;
+        await _gradeDoDia.CarregarAsync(ct => Marcacao.GradeDoDiaAsync(_dia, filtro, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Agenda: dia não lido"));
         await LerPedidosAsync(_gradeDoDia.Dado);
     }
 
     private async Task CarregarSemanaAsync(Guid profissional)
     {
-        await _gradeDaSemana.CarregarAsync(ct => Marcacao.GradeDaSemanaAsync(profissional, InicioDaSemana(_dia), ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Agenda: semana não lida"));
+        var filtro = FiltroDosHorarios;
+        await _gradeDaSemana.CarregarAsync(ct => Marcacao.GradeDaSemanaAsync(profissional, InicioDaSemana(_dia), filtro, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Agenda: semana não lida"));
         await LerPedidosAsync(_gradeDaSemana.Dado);
     }
 
@@ -642,6 +660,99 @@
         _ => "Pediu para remarcar",
     };
 
+    // A lista de espera e o que pede ação guardam a contagem do filtro ("3 de 8") junto com a leitura.
+    private Task LerAEsperaAsync(Action<Exception>? aoFalhar = null)
+    {
+        var filtro = FiltrosNaTela.Espera(_filtros);
+        return _leituraDaEspera.CarregarAsync(async ct =>
+        {
+            var r = await Marcacao.ListaDeEsperaAsync(filtro, ct);
+            _contagemDaEspera = (r.Encontrados, r.Total);
+            return r.Itens;
+        }, null, () => Relogio.Agora, aoFalhar);
+    }
+
+    private Task LerOQuePedeAcaoAsync(Action<Exception>? aoFalhar = null)
+    {
+        var filtro = FiltroDosHorarios;
+        return _leituraDoQuePedeAcao.CarregarAsync(async ct =>
+        {
+            var r = await Servico.PedemAcaoAsync(filtro, ct);
+            _contagemDoQuePedeAcao = (r.Encontrados, r.Total);
+            return r.Itens;
+        }, null, () => Relogio.Agora, aoFalhar);
+    }
+
+    // ───────────── Os filtros ─────────────
+
+    /// <summary>Os filtros de cada visão: o dia filtra colunas e blocos; a semana, só os blocos (o profissional é o da semana).</summary>
+    private IReadOnlyList<DefinicaoDeFiltro> DefinicoesDaVisao()
+    {
+        var ps = _profissionais.Dado ?? [];
+        var profissional = new DefinicaoDeFiltro(FiltrosNaTela.Profissional, "Profissional", FiltrosNaTela.Profissionais(ps), Principal: true);
+        var especialidade = new DefinicaoDeFiltro(FiltrosNaTela.Especialidade, "Especialidade", FiltrosNaTela.Especialidades(ps), Varios: false);
+        var tipo = new DefinicaoDeFiltro(FiltrosNaTela.Tipo, "Tipo de atendimento", FiltrosNaTela.Tipos(_tipos), Principal: true);
+        var convenio = new DefinicaoDeFiltro(FiltrosNaTela.Convenio, "Convênio", FiltrosNaTela.Convenios(_convenios));
+        var situacao = new DefinicaoDeFiltro(FiltrosNaTela.Situacao, "Situação", FiltrosNaTela.OpcoesDeSituacao, Principal: true);
+        var encaixe = DefinicaoDeFiltro.Marca(FiltrosNaTela.Encaixe, "Só encaixes");
+        var primeira = DefinicaoDeFiltro.Marca(FiltrosNaTela.PrimeiraVez, "Só primeira vez");
+        return _visao switch
+        {
+            "semana" => [tipo, situacao, convenio, encaixe, primeira],
+            "espera" => [profissional, tipo, new(FiltrosNaTela.Prioridade, "Prioridade", FiltrosNaTela.PrioridadesDaEspera, Principal: true), especialidade, convenio],
+            "acao" => [profissional, convenio with { Principal = true }],
+            _ => [profissional, tipo, situacao, especialidade, convenio, encaixe, primeira],
+        };
+    }
+
+    /// <summary>Todas as chaves que a agenda lê do endereço (de todas as visões): trocar de visão guarda o filtro que ainda vale.</summary>
+    private IReadOnlyList<DefinicaoDeFiltro> TodasAsDefinicoes()
+    {
+        var ps = _profissionais.Dado ?? [];
+        return
+        [
+            new(FiltrosNaTela.Profissional, "Profissional", FiltrosNaTela.Profissionais(ps)),
+            new(FiltrosNaTela.Especialidade, "Especialidade", FiltrosNaTela.Especialidades(ps), Varios: false),
+            new(FiltrosNaTela.Tipo, "Tipo de atendimento", FiltrosNaTela.Tipos(_tipos)),
+            new(FiltrosNaTela.Convenio, "Convênio", FiltrosNaTela.Convenios(_convenios)),
+            new(FiltrosNaTela.Situacao, "Situação", FiltrosNaTela.OpcoesDeSituacao),
+            new(FiltrosNaTela.Prioridade, "Prioridade", FiltrosNaTela.PrioridadesDaEspera),
+            DefinicaoDeFiltro.Marca(FiltrosNaTela.Encaixe, "Só encaixes"),
+            DefinicaoDeFiltro.Marca(FiltrosNaTela.PrimeiraVez, "Só primeira vez"),
+        ];
+    }
+
+    /// <summary>A contagem da barra: o que a consulta deixou e o que havia sem filtro. Nulo enquanto carrega.</summary>
+    private (int? Encontrados, int? Total) ContagemDaVisao() => _visao switch
+    {
+        "semana" => _gradeDaSemana.Dado is { } s ? (s.Colunas.Sum(c => c.Blocos.Count), s.HorariosNoTotal) : (null, null),
+        "espera" => _leituraDaEspera.Dado is not null ? _contagemDaEspera : (null, null),
+        "acao" => _leituraDoQuePedeAcao.Dado is not null ? _contagemDoQuePedeAcao : (null, null),
+        _ => _gradeDoDia.Dado is { } d ? (d.Colunas.Sum(c => c.Blocos.Count), d.HorariosNoTotal) : (null, null),
+    };
+
+    private async Task FiltrarAsync(EstadoDosFiltros estado)
+    {
+        _filtros = estado;
+        _aberto = null;
+        await CarregarAsync();
+    }
+
+    private async Task LimparFiltrosAsync()
+    {
+        if (_barra is not null) await _barra.LimparAsync();
+        else { _filtros = EstadoDosFiltros.Nenhum; await CarregarAsync(); }
+    }
+
+    /// <summary>O que o filtro esconde na grade ("O filtro esconde 2 profissionais e 7 horários."); nulo quando não esconde nada.</summary>
+    private static string? Escondidos(GradeDaAgenda g)
+    {
+        var partes = new List<string>();
+        if (g.ColunasEscondidas > 0) partes.Add(Formato.Quantos(g.ColunasEscondidas, "profissional", "profissionais"));
+        if (g.HorariosEscondidos > 0) partes.Add(Formato.Quantos(g.HorariosEscondidos, "horário", "horários"));
+        return partes.Count == 0 ? null : $"O filtro esconde {string.Join(" e ", partes)}.";
+    }
+
     private static DateOnly InicioDaSemana(DateOnly d) => d.AddDays(-(((int)d.DayOfWeek + 6) % 7));
 
     private TimeOnly AgoraNaClinica => TimeOnly.FromDateTime(Formato.NaClinica(Relogio.Agora).DateTime);
@@ -654,7 +765,7 @@
     [
         new("dia", "Dia"),
         new("semana", "Semana"),
-        new("espera", "Lista de espera", _leituraDaEspera.Dado?.Count ?? _gradeDoDia.Dado?.NaListaDeEspera),
+        new("espera", "Lista de espera", _leituraDaEspera.Dado?.Count ?? (_filtros.Vazio ? _gradeDoDia.Dado?.NaListaDeEspera : null)),
         new("acao", "Pedem ação", _leituraDoQuePedeAcao.Dado?.Count),
     ];
 
@@ -670,7 +781,20 @@
     {
         _visao = visao;
         _aberto = null;
-        if (visao == "semana" && _filtro is null) _filtro = _profissionais.Dado?.FirstOrDefault(p => p.Configurada)?.ProfissionalId;
+        if (visao == "semana" && _semanaDe is null)
+        {
+            _semanaDe = _filtros.Guids(FiltrosNaTela.Profissional) is [var unico] ? unico : _profissionais.Dado?.FirstOrDefault(p => p.Configurada)?.ProfissionalId;
+        }
+
+        // O filtro que a nova visão não mostra sai (nenhum filtro vale escondido, sem chip), no estado e no endereço.
+        var novo = _filtros.ApenasDe(DefinicoesDaVisao());
+        if (novo.Quantos != _filtros.Quantos)
+        {
+            _filtros = novo;
+            var uri = _filtros.NoEndereco(Nav, TodasAsDefinicoes());
+            if (uri != Nav.Uri) Nav.NavigateTo(uri, replace: true);
+        }
+
         await CarregarAsync();
     }
 
@@ -684,29 +808,20 @@
 
     private async Task IrParaHojeAsync() { _dia = Relogio.Hoje; _aberto = null; await CarregarAsync(); }
 
-    private async Task FiltrarAsync(string? valor)
+    private async Task EscolherSemanaAsync(string? valor)
     {
-        _filtro = valor is null or "todos" ? null : Guid.Parse(valor);
-        _aberto = null;
-        await CarregarAsync();
-    }
-
-    private async Task FiltrarEspecialidadeAsync(string? valor)
-    {
-        _especialidade = valor is null or "todas" ? null : valor;
+        _semanaDe = Guid.TryParse(valor, out var g) ? g : null;
         _aberto = null;
         await CarregarAsync();
     }
 
     private async Task AbrirSemanaAsync(Guid profissional)
     {
-        _filtro = profissional;
+        _semanaDe = profissional;
         _visao = "semana";
         _aberto = null;
         await CarregarAsync();
     }
-
-    private async Task LimparFiltrosAsync() { _filtro = null; _especialidade = null; await CarregarAsync(); }
 
     // ───────────── O dia ─────────────
 
@@ -726,11 +841,9 @@
                 var grade = _gradeDoDia.Dado!;
                 if (grade.Colunas.Count == 0)
                 {
-                    if (_filtro is not null || _especialidade is not null)
+                    if (FiltroDosHorarios.FiltraColunas)
                     {
-                        <EstadoVazio Titulo="Ninguém com este filtro" Texto="Nenhum profissional ativo com este profissional ou especialidade. Volte a mostrar todos.">
-                            <Acoes><Botao OnClick="LimparFiltrosAsync">Mostrar todos</Botao></Acoes>
-                        </EstadoVazio>
+                        <VazioDoFiltro Texto="Nenhum profissional ativo passa por este filtro de profissional ou especialidade." OnLimpar="LimparFiltrosAsync" />
                         break;
                     }
 
@@ -750,6 +863,7 @@
                         <span data-conta>@grade.NaListaDeEspera</span></Indicador>
                 </FaixaDeIndicadores>
                 @if (grade.Feriado is { } feriado) {<Aviso Tipo="info" data-feriado>Feriado: @feriado. A clínica não atende; os horários que já estavam marcados aparecem abaixo.</Aviso>}
+                @if (Escondidos(grade) is { } escondidos) {<Aviso Tipo="info" data-filtro-esconde>@escondidos <Botao Tipo="texto" Compacto="true" OnClick="LimparFiltrosAsync" data-acao="mostrar-tudo">Mostrar tudo</Botao></Aviso>}
                 <GradeDaAgendaNaTela Grade="grade" Hoje="Relogio.Hoje" Agora="AgoraNaClinica" Bloco="Bloco" Livre="Livre" SemGrade="SemGrade" AoAbrirProfissional="AbrirSemanaAsync"
                                      Rotulo="@($"Agenda de {Formato.DiaPorExtenso(_dia).TrimEnd('.')}")" />
                 @Legenda()
@@ -994,7 +1108,7 @@
 
     private RenderFragment Semana() => __builder =>
     {
-        if (_filtro is null)
+        if (_semanaDe is null)
         {
             <EstadoVazio Titulo="Escolha o profissional" Texto="A semana mostra a grade de um profissional por vez." />
             return;
@@ -1023,6 +1137,7 @@
                     <Indicador Rotulo="Sem confirmação" Indice="2" Apoio="ainda não confirmaram" data-numero="sem-confirmacao-semana"><span data-conta>@todos.Count(a => a.Situacao == SituacaoDoAgendamento.Agendado)</span></Indicador>
                     <Indicador Rotulo="Dias fechados" Indice="3" Apoio="férias, feriado, congresso" data-numero="bloqueados"><span data-conta>@semana.Colunas.Count(d => d.BloqueioDoDia is not null)</span></Indicador>
                 </FaixaDeIndicadores>
+                @if (Escondidos(semana) is { } escondidosNaSemana) {<Aviso Tipo="info" data-filtro-esconde>@escondidosNaSemana <Botao Tipo="texto" Compacto="true" OnClick="LimparFiltrosAsync" data-acao="mostrar-tudo">Mostrar tudo</Botao></Aviso>}
                 <GradeDaAgendaNaTela Grade="semana" PorDia="true" Hoje="Relogio.Hoje" Agora="AgoraNaClinica" Bloco="Bloco" Livre="Livre" SemGrade="SemGrade" Rotulo="@($"Semana de {nome}")" />
                 @Legenda()
                 @Cancelados(semana.Cancelados)
@@ -1045,6 +1160,11 @@
                 break;
             default:
                 var itens = _leituraDaEspera.Dado!;
+                if (itens.Count == 0 && _contagemDaEspera.Total > 0)
+                {
+                    <VazioDoFiltro Texto="@($"Há {Formato.Quantos(_contagemDaEspera.Total, "pedido", "pedidos")} na lista de espera, mas nenhum com estes filtros.")" OnLimpar="LimparFiltrosAsync" />
+                    break;
+                }
                 if (itens.Count == 0)
                 {
                     <EstadoVazio Titulo="Ninguém na lista de espera" Texto="Quem quer um horário que ainda não existe entra aqui. Quando abrir uma vaga que combine, a agenda mostra quem espera.">
@@ -1126,6 +1246,11 @@
                 break;
             default:
                 var itens = _leituraDoQuePedeAcao.Dado!;
+                if (itens.Count == 0 && _contagemDoQuePedeAcao.Total > 0)
+                {
+                    <VazioDoFiltro Texto="@($"Há {Formato.Quantos(_contagemDoQuePedeAcao.Total, "horário", "horários")} que pedem ação, mas nenhum com estes filtros.")" OnLimpar="LimparFiltrosAsync" />
+                    break;
+                }
                 if (itens.Count == 0)
                 {
                     <EstadoVazio Titulo="Nenhuma carteirinha a pedir" Texto="Aqui entram os horários de convênio dos próximos dias com a carteirinha vencida ou sem carteirinha. As confirmações pelo WhatsApp estão no Pré-atendimento.">
@@ -1175,8 +1300,8 @@
     private async Task RecarregarAsync()
     {
         await CarregarAsync();
-        if (_visao != "acao") await _leituraDoQuePedeAcao.CarregarAsync(ct => Servico.PedemAcaoAsync(ct), null, () => Relogio.Agora);
-        if (_visao != "espera") await _leituraDaEspera.CarregarAsync(ct => Marcacao.ListaDeEsperaAsync(ct), null, () => Relogio.Agora);
+        if (_visao != "acao") await LerOQuePedeAcaoAsync();
+        if (_visao != "espera") await LerAEsperaAsync();
     }
 
     private async Task ConfirmarAsync(AgendamentoNaTela a)

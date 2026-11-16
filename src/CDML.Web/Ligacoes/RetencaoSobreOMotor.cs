@@ -7,7 +7,7 @@ namespace CDML.Web.Ligacoes;
 /// <summary>A retenção das telas sobre <see cref="IServicoDaRetencao"/>: só tradução (o campo do motor vira o da tela).</summary>
 public sealed class RetencaoSobreOMotor(IServicoDaRetencao servico) : IRetencaoNaTela
 {
-    public Task<PainelDaRetencao> PainelAsync(Guid? regraId, CancellationToken ct = default) => servico.PainelAsync(regraId, ct);
+    public Task<PainelDaRetencao> PainelAsync(Guid? regraId, FiltroDaRetencao? filtro = null, CancellationToken ct = default) => servico.PainelAsync(regraId, filtro, ct);
 
     public Task<ResultadoDaRetencao> ResultadoAsync(DateOnly desde, CancellationToken ct = default) => servico.ResultadoAsync(desde, ct);
 

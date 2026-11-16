@@ -21,7 +21,7 @@
         <AjudaDaTela @ref="_ajuda" Tela="Conciliação bancária" Serve="Compara o extrato do banco com os lançamentos do sistema: o sistema sugere os pares e a pessoa confirma." Termos="Termos" AoAbrir="FecharPopouts" />
     </div>
     <div class="linha g-8">
-        <FiltroDeLista Rotulo="Conta" Id="cc-conta" Opcoes="_contas" Valor="@(_conta?.ToString() ?? "")" ValorChanged="TrocarContaAsync" />
+        <MenuDeChip Filtro="true" Rotulo="Conta" Id="cc-conta" Opcoes="_contas" Valor="@(_conta?.ToString())" ValorChanged="v => v is null ? Task.CompletedTask : TrocarContaAsync(v)" />
         <Botao Tipo="@(_leitura.Dado is { Linhas: > 0, Sugeridas: 0 } ? "principal" : "secundario")" Icone="enviar" OnClick="AbrirImportar" data-acao="importar">Importar extrato</Botao>
     </div>
 </header>

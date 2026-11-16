@@ -11,7 +11,11 @@ public interface IPreAtendimentoNaTela
 {
     Task<FilaDeAutorizacoesPrevias> AutorizacoesAsync(CancellationToken ct = default);
 
+    Task<FilaDeAutorizacoesPrevias> AutorizacoesAsync(FiltroDasAutorizacoes filtro, CancellationToken ct = default);
+
     Task<LigacoesDoDia> LigacoesDoDiaAsync(DateOnly dia, CancellationToken ct = default);
+
+    Task<LigacoesDoPeriodo> LigacoesAsync(FiltroDasLigacoes filtro, CancellationToken ct = default);
 
     Task<PacienteAoTelefone?> PacienteAoTelefoneAsync(Guid pacienteId, CancellationToken ct = default);
 

@@ -52,31 +52,31 @@ public class PacientesPaginadosNoBancoTests
         var marcado = await a.Servico<IServicoDaAgenda>().MarcarAsync(new DadosDoAgendamento(ids[4], prof.Valor, new DateOnly(2026, 11, 13), new TimeOnly(9, 0), TipoDeAgendamento.Consulta, null));
         marcado.Sucesso.Should().BeTrue(marcado.Mensagem);
 
-        var p1 = await pacientes.ListarAsync(new FiltroDePacientes("Exemplo Pagina", Pagina: 1, TamanhoDaPagina: 10));
+        var p1 = await pacientes.ListarAsync(new PedidoDaListaDePacientes("Exemplo Pagina", Pagina: 1, TamanhoDaPagina: 10));
         p1.Pagina.Itens.Should().HaveCount(10);
         (p1.Pagina.Total, p1.Achados, p1.FichasIncompletas, p1.ComHorarioMarcado).Should().Be((25, 25, 2, 1), "os números são de tudo o que a busca acha, não da página");
         p1.Pagina.Itens.Select(p => p.Nome).Should().BeInAscendingOrder(StringComparer.Ordinal, "com busca, pelo nome");
         p1.Pagina.Itens[0].Nome.Should().Be("Exemplo Pagina 01");
 
-        var p3 = await pacientes.ListarAsync(new FiltroDePacientes("Exemplo Pagina", Pagina: 3, TamanhoDaPagina: 10));
+        var p3 = await pacientes.ListarAsync(new PedidoDaListaDePacientes("Exemplo Pagina", Pagina: 3, TamanhoDaPagina: 10));
         p3.Pagina.Itens.Select(p => p.Nome).Should().Equal("Exemplo Pagina 21", "Exemplo Pagina 22", "Exemplo Pagina 23", "Exemplo Pagina 24", "Exemplo Pagina 25");
         p3.Pagina.NumeroDaPagina.Should().Be(3);
 
         var todas = new List<Guid>();
-        for (var n = 1; n <= 3; n++) todas.AddRange((await pacientes.ListarAsync(new FiltroDePacientes("Exemplo Pagina", Pagina: n))).Pagina.Itens.Select(p => p.PacienteId));
+        for (var n = 1; n <= 3; n++) todas.AddRange((await pacientes.ListarAsync(new PedidoDaListaDePacientes("Exemplo Pagina", Pagina: n))).Pagina.Itens.Select(p => p.PacienteId));
         todas.Should().OnlyHaveUniqueItems("ninguém aparece em duas páginas").And.HaveCount(25, "nem some entre elas");
 
-        var alem = await pacientes.ListarAsync(new FiltroDePacientes("Exemplo Pagina", Pagina: 9));
+        var alem = await pacientes.ListarAsync(new PedidoDaListaDePacientes("Exemplo Pagina", Pagina: 9));
         alem.Pagina.NumeroDaPagina.Should().Be(3, "página além da última vira a última");
 
-        var incompletas = await pacientes.ListarAsync(new FiltroDePacientes("Exemplo Pagina", SoFichaIncompleta: true));
+        var incompletas = await pacientes.ListarAsync(new PedidoDaListaDePacientes("Exemplo Pagina", SoFichaIncompleta: true));
         incompletas.Pagina.Itens.Select(p => p.Nome).Should().Equal("Exemplo Pagina 24", "Exemplo Pagina 25");
         incompletas.Pagina.Total.Should().Be(2);
         incompletas.Achados.Should().Be(25, "a aba Todos continua contando todos");
 
-        var semBusca = await pacientes.ListarAsync(new FiltroDePacientes(null));
+        var semBusca = await pacientes.ListarAsync(new PedidoDaListaDePacientes(null));
         semBusca.Pagina.Total.Should().Be(26, "sem busca, o cadastro inteiro (não só os últimos)");
         semBusca.Pagina.Itens.Should().HaveCount(10);
-        (await pacientes.ListarAsync(new FiltroDePacientes("pagina 05"))).Pagina.Itens.Single().ProximoAgendamento.Should().Be(new DateOnly(2026, 11, 13));
+        (await pacientes.ListarAsync(new PedidoDaListaDePacientes("pagina 05"))).Pagina.Itens.Single().ProximoAgendamento.Should().Be(new DateOnly(2026, 11, 13));
     }
 }

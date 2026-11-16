@@ -10,12 +10,14 @@
 @inject IWhatsAppNaTela WhatsApp
 @inject IAgendaNaTela Agenda
 @inject IMarcacaoNaTela Marcacao
+@inject IPacientesNaTela Pacientes
 @inject PortaDaLigacao Ligacao
 @inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject Notificacoes Notificacoes
 @inject Dialogos Dialogos
 @inject ILogger<PreAtendimento> Log
+@inject NavigationManager Nav
 @* O pré-atendimento (v6): o que a secretária resolve antes de o paciente chegar, numa porta só. A confirmação é só pelo WhatsApp
    (decisão do dono, 15/11/2026: a clínica não liga para confirmar). "Confirmações" responde "como estão as confirmações do
    próximo dia útil" (vai sair, enviada, entregue, lida, confirmou, pediu para remarcar ou cancelar, sem resposta, não pôde
@@ -57,7 +59,7 @@
     </Indicador>
 </FaixaDeIndicadores>
 
-<Abas Itens="AbasDaTela()" Ativa="@_aba" AtivaChanged="TrocarAba" Rotulo="O que resolver antes do dia" />
+<Abas Itens="AbasDaTela()" Ativa="@_aba" AtivaChanged="TrocarAbaAsync" Rotulo="O que resolver antes do dia" />
 
 @switch (_aba)
 {
@@ -107,7 +109,15 @@
     private readonly Leitura<ConfirmacoesDoDia> _dia = new();
     private readonly Leitura<IReadOnlyList<MensagemDoPacienteNaTela>> _pedidos = new();
     private readonly Leitura<FilaDeAutorizacoesPrevias> _autorizacoes = new();
-    private readonly Leitura<LigacoesDoDia> _ligacoes = new();
+    private readonly Leitura<LigacoesDoPeriodo> _ligacoes = new();
+
+    // Os filtros (vêm do endereço e voltam para ele). Cada aba mostra os seus; ao trocar de aba, o que a nova não tem sai.
+    private EstadoDosFiltros _filtros = EstadoDosFiltros.Nenhum;
+    private BarraDeFiltros? _barra;
+    private (int Encontrados, int Total) _contagemDosPedidos;
+    private IReadOnlyList<ProfissionalNaAgenda> _profissionais = [];
+    private IReadOnlyList<ConvenioDaRecepcao> _convenios = [];
+    private IReadOnlyList<TipoDeAtendimentoNaTela> _tipos = [];
     private string _aba = "confirmacoes";
     private string _filtro = "todos";
     private bool _verEncerrados;
@@ -137,6 +147,8 @@
         }
 
         _data = DateOnly.TryParseExact(DiaNaUrl, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : await ProximoDiaUtilAsync();
+        await LerOpcoesAsync();
+        _filtros = EstadoDosFiltros.DoEndereco(Nav.Uri, DefinicoesDaAba());
         await CarregarAsync();
         if (Atender && Usuario.Pode(P.RegistrarLigacao)) Ligacao.Abrir();
     }
@@ -163,20 +175,112 @@
         {
             await CarregarDiaAsync();
             await CarregarPedidosAsync();
-            await _ligacoes.CarregarAsync(ct => Servico.LigacoesDoDiaAsync(Relogio.Hoje, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Pré-atendimento: ligações não lidas"));
+            await CarregarLigacoesAsync();
         }
 
         await CarregarAutorizacoesAsync();
     }
 
-    private Task CarregarDiaAsync() =>
-        _dia.CarregarAsync(ct => WhatsApp.ConfirmacoesAsync(_data, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Pré-atendimento: confirmações não lidas"));
+    private Task CarregarDiaAsync()
+    {
+        var filtro = FiltrosNaTela.Confirmacoes(_filtros);
+        return _dia.CarregarAsync(ct => WhatsApp.ConfirmacoesAsync(_data, filtro, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Pré-atendimento: confirmações não lidas"));
+    }
 
-    private Task CarregarPedidosAsync() =>
-        _pedidos.CarregarAsync(ct => WhatsApp.MensagensDosPacientesAsync(ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Pré-atendimento: pedidos dos pacientes não lidos"));
+    private Task CarregarPedidosAsync()
+    {
+        var filtro = FiltrosNaTela.Pedidos(_filtros, Relogio.Hoje);
+        return _pedidos.CarregarAsync(async ct =>
+        {
+            var r = await WhatsApp.MensagensDosPacientesAsync(filtro, ct);
+            _contagemDosPedidos = (r.Encontrados, r.Total);
+            return r.Itens;
+        }, null, () => Relogio.Agora, ex => Log.LogError(ex, "Pré-atendimento: pedidos dos pacientes não lidos"));
+    }
 
-    private Task CarregarAutorizacoesAsync() =>
-        _autorizacoes.CarregarAsync(ct => Servico.AutorizacoesAsync(ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Pré-atendimento: autorizações não lidas"));
+    private Task CarregarAutorizacoesAsync()
+    {
+        var filtro = FiltrosNaTela.Autorizacoes(_filtros);
+        return _autorizacoes.CarregarAsync(ct => Servico.AutorizacoesAsync(filtro, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Pré-atendimento: autorizações não lidas"));
+    }
+
+    private Task CarregarLigacoesAsync()
+    {
+        var filtro = FiltrosNaTela.Ligacoes(_filtros, Relogio.Hoje);
+        return _ligacoes.CarregarAsync(ct => Servico.LigacoesAsync(filtro, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Pré-atendimento: ligações não lidas"));
+    }
+
+    // ───── Os filtros de cada aba ─────
+
+    /// <summary>As opções dos filtros (profissionais, convênios, tipos). Sem elas, a barra fica com o que não depende de cadastro.</summary>
+    private async Task LerOpcoesAsync()
+    {
+        try
+        {
+            _profissionais = await Agenda.ProfissionaisAsync();
+            _convenios = await Pacientes.ConveniosAsync();
+            _tipos = await Marcacao.TiposAsync();
+        }
+#pragma warning disable CA1031 // sem as opções, a lista continua; o filtro daquele cadastro fica sem opções
+        catch (Exception ex) { Log.LogWarning(ex, "Pré-atendimento: opções dos filtros não lidas"); }
+#pragma warning restore CA1031
+    }
+
+    private IReadOnlyList<DefinicaoDeFiltro> DefinicoesDaAba()
+    {
+        var profissional = new DefinicaoDeFiltro(FiltrosNaTela.Profissional, "Profissional", FiltrosNaTela.Profissionais(_profissionais), Principal: true);
+        var convenio = new DefinicaoDeFiltro(FiltrosNaTela.Convenio, "Convênio", FiltrosNaTela.Convenios(_convenios), Principal: true);
+        return _aba switch
+        {
+            "pedidos" =>
+            [
+                new(FiltrosNaTela.Pedido, "Pedido", FiltrosNaTela.TiposDePedido, Principal: true), profissional,
+                new(FiltrosNaTela.Recebido, "Recebido", FiltrosNaTela.PeriodosParaTras, Varios: false, Principal: true),
+            ],
+            "autorizacoes" =>
+            [
+                convenio, new(FiltrosNaTela.Situacao, "Situação", FiltrosNaTela.EstadosDaAutorizacao, Principal: true),
+                new(FiltrosNaTela.Prazo, "Prazo", FiltrosNaTela.PrazosDaAutorizacao, Varios: false, Principal: true), profissional with { Principal = false },
+            ],
+            "ligacoes" =>
+            [
+                new(FiltrosNaTela.Motivo, "Motivo", FiltrosNaTela.MotivosDaLigacao, Principal: true),
+                new(FiltrosNaTela.Periodo, "Período", FiltrosNaTela.PeriodosParaTras, Varios: false, Principal: true),
+                new(FiltrosNaTela.AtendidaPor, "Quem atendeu", (_ligacoes.Dado?.Atendentes ?? []).Select(n => new Opcao(n, n)).ToList(), Principal: true),
+            ],
+            _ => [profissional, convenio, new(FiltrosNaTela.Tipo, "Tipo de atendimento", FiltrosNaTela.Tipos(_tipos), Principal: true)],
+        };
+    }
+
+    /// <summary>A contagem da barra na aba: o que a consulta deixou e o que havia sem filtro.</summary>
+    private (int? Encontrados, int? Total) ContagemDaAba() => _aba switch
+    {
+        "pedidos" => _pedidos.Dado is not null ? _contagemDosPedidos : (null, null),
+        "autorizacoes" => _autorizacoes.Dado is { } a ? (a.Itens.Count, a.Total) : (null, null),
+        "ligacoes" => _ligacoes.Dado is { } l ? (l.Itens.Count, l.Total) : (null, null),
+        _ => _dia.Dado is { } d ? (d.Itens.Count, d.Total) : (null, null),
+    };
+
+    private RenderFragment BarraDaAba() => __builder =>
+    {
+        var (encontrados, total) = ContagemDaAba();
+        <BarraDeFiltros @ref="_barra" Id="pa" Rotulo="Filtros do pré-atendimento" RotuloDaBusca="@(_aba == "ligacoes" ? null : "Paciente")" Definicoes="DefinicoesDaAba()"
+                        Estado="_filtros" EstadoChanged="FiltrarAsync" Encontrados="encontrados" Total="total"
+                        Unidade="@(_aba switch { "pedidos" => "mensagens", "ligacoes" => "ligações", _ => "horários" })"
+                        UnidadeNoSingular="@(_aba switch { "pedidos" => "mensagem", "ligacoes" => "ligação", _ => "horário" })" />
+    };
+
+    private async Task FiltrarAsync(EstadoDosFiltros estado)
+    {
+        _filtros = estado;
+        _escolhido = _escolhidoPedido = _escolhidaAutorizacao = _escolhidaLigacao = null;
+        await CarregarAsync();
+    }
+
+    private async Task LimparFiltrosAsync()
+    {
+        if (_barra is not null) await _barra.LimparAsync();
+    }
 
     private void Recarregar() => _ = InvokeAsync(async () => { await CarregarAsync(); StateHasChanged(); });
 
@@ -190,11 +294,20 @@
         ]
         : [new("autorizacoes", "Autorizações", _autorizacoes.Dado?.PedemAcao)];
 
-    private void TrocarAba(string aba)
+    private async Task TrocarAbaAsync(string aba)
     {
+        var antes = DefinicoesDaAba();
         _aba = aba;
         _r = null;
         _modo = null;
+        var novo = _filtros.ApenasDe(DefinicoesDaAba());
+        if (novo.Quantos != _filtros.Quantos || (aba == "ligacoes" && _filtros.Busca.Length > 0))
+        {
+            _filtros = aba == "ligacoes" ? novo.ComBusca(null) : novo;
+            var uri = _filtros.NoEndereco(Nav, antes.Concat(DefinicoesDaAba()));
+            if (uri != Nav.Uri) Nav.NavigateTo(uri, replace: true);
+            await CarregarAsync();
+        }
     }
 
     private string ApoioDoProgresso() => _dia.Dado is { } d && d.Progresso.Total > 0
@@ -228,6 +341,7 @@
                 </div>
             }
         </div>
+        @BarraDaAba()
         switch (_dia.Estado)
         {
             case EstadoDaLeitura.Carregando when _dia.Dado is null:
@@ -249,6 +363,11 @@
             <Aviso Tipo="info" data-homologacao>Homologação: as mensagens são gravadas em arquivo e nada chega aos pacientes.</Aviso>
         }
 
+        if (dia.Itens.Count == 0 && dia.Total > 0)
+        {
+            <VazioDoFiltro Texto="@($"Há {Formato.Quantos(dia.Total, "horário", "horários")} neste dia, mas nenhum com estes filtros.")" OnLimpar="LimparFiltrosAsync" />
+            return;
+        }
         if (dia.Itens.Count == 0)
         {
             <EstadoVazio Titulo="Ninguém marcado neste dia" Texto="Quando houver horários, a confirmação de cada um aparece aqui.">
@@ -390,6 +509,12 @@
         }
 
         var todas = _pedidos.Dado!;
+        @BarraDaAba()
+        if (todas.Count == 0 && _contagemDosPedidos.Total > 0)
+        {
+            <VazioDoFiltro Texto="@($"Há {Formato.Quantos(_contagemDosPedidos.Total, "mensagem", "mensagens")} dos pacientes, mas nenhuma com estes filtros.")" OnLimpar="LimparFiltrosAsync" />
+            return;
+        }
         var abertas = todas.Where(m => m.Aberta).ToList();
         var encerradas = todas.Where(m => !m.Aberta).ToList();
         var itens = _verEncerrados ? encerradas : abertas;
@@ -601,6 +726,12 @@
         }
 
         var fila = _autorizacoes.Dado!;
+        @BarraDaAba()
+        if (fila.Itens.Count == 0 && fila.Total > 0)
+        {
+            <VazioDoFiltro Texto="@($"Há {Formato.Quantos(fila.Total, "horário", "horários")} que pedem autorização, mas nenhum com estes filtros.")" OnLimpar="LimparFiltrosAsync" />
+            return;
+        }
         if (fila.Itens.Count == 0)
         {
             <EstadoVazio Titulo="Nenhum horário pede autorização" Texto="Quando alguém marcar um atendimento que o cadastro do convênio manda autorizar, a pendência aparece aqui, com o prazo até o dia do atendimento." />
@@ -772,9 +903,15 @@
         }
 
         var dia = _ligacoes.Dado!;
+        @BarraDaAba()
+        if (dia.Itens.Count == 0 && dia.Total > 0)
+        {
+            <VazioDoFiltro Texto="@($"Há {Formato.Quantos(dia.Total, "ligação", "ligações")} no período, mas nenhuma com estes filtros.")" OnLimpar="LimparFiltrosAsync" />
+            return;
+        }
         if (dia.Itens.Count == 0)
         {
-            <EstadoVazio Titulo="Nenhuma ligação registrada hoje" Texto="Quando o telefone tocar, use &quot;Atender ligação&quot;: o paciente aparece com os horários e as pendências, e o motivo da ligação entra aqui.">
+            <EstadoVazio Titulo="@(dia.De == dia.Ate && dia.De == Relogio.Hoje ? "Nenhuma ligação registrada hoje" : "Nenhuma ligação registrada no período")" Texto="Quando o telefone tocar, use &quot;Atender ligação&quot;: o paciente aparece com os horários e as pendências, e o motivo da ligação entra aqui.">
                 <Acoes>@if (Usuario.Pode(P.RegistrarLigacao)) {<Botao Tipo="secundario" Compacto="true" Icone="telefone" OnClick="() => Ligacao.Abrir()" data-acao="atender-vazio">Atender ligação</Botao>}</Acoes>
             </EstadoVazio>
             return;
@@ -786,7 +923,7 @@
                 <span class="ligacoes-por-motivo__item" role="listitem"><span class="num forte">@m.Quantas</span> <span class="t-12">@LigacaoRecebida.Rotulo(m.Motivo)</span></span>
             }
         </div>
-        <TabelaExtrato TItem="LigacaoNaTela" Itens="dia.Itens.ToList()" Chave="l => l.LigacaoId" Legenda="As ligações recebidas hoje" RotuloDoDetalhe="Ligação escolhida"
+        <TabelaExtrato TItem="LigacaoNaTela" Itens="dia.Itens.ToList()" Chave="l => l.LigacaoId" Legenda="@(dia.De == dia.Ate ? "As ligações recebidas no dia" : "As ligações recebidas no período")" RotuloDoDetalhe="Ligação escolhida"
                        TituloDoDetalhe="@(l => l.Paciente ?? "Quem ligou não foi identificado")" TituloDoVazio="Nenhuma ligação escolhida" IconeDoVazio="telefone"
                        TextoDoVazio="Clique numa ligação para ver o que foi anotado."
                        Selecionado="@(_escolhidaLigacao is { } e ? dia.Itens.FirstOrDefault(l => l.LigacaoId == e) : null)" SelecionadoChanged="l => _escolhidaLigacao = l?.LigacaoId">

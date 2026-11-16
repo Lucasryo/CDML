@@ -1,3 +1,5 @@
+using CDML.Aplicacao.Recepcao;
+using CDML.Aplicacao.Filtros;
 using CDML.Aplicacao.Recepcao.WhatsApp;
 using CDML.Dominio.Recepcao;
 using CDML.Web.Contratos;
@@ -38,6 +40,9 @@ public sealed class WhatsAppSobreOMotor(IServicoDoWhatsApp servico) : IWhatsAppN
 
     public Task<IReadOnlyList<MensagemDoPacienteNaTela>> MensagensDosPacientesAsync(CancellationToken ct = default) => servico.MensagensDosPacientesAsync(ct);
 
+    public Task<ListaFiltrada<MensagemDoPacienteNaTela>> MensagensDosPacientesAsync(FiltroDosPedidos filtro, CancellationToken ct = default) =>
+        servico.MensagensDosPacientesAsync(filtro, ct);
+
     public async Task<ResultadoDaAcao> ResolverAsync(Guid mensagemRecebidaId, CancellationToken ct = default) =>
         DaRecepcao.Traduzir(await servico.ResolverAsync(mensagemRecebidaId, ct), "Marcada como lida.", Campos, mensagemRecebidaId);
 
@@ -57,6 +62,8 @@ public sealed class WhatsAppSobreOMotor(IServicoDoWhatsApp servico) : IWhatsAppN
         servico.PedidosAbertosAsync(agendamentos, ct);
 
     public Task<ConfirmacoesDoDia> ConfirmacoesAsync(DateOnly data, CancellationToken ct = default) => servico.ConfirmacoesAsync(data, ct);
+
+    public Task<ConfirmacoesDoDia> ConfirmacoesAsync(DateOnly data, FiltroDasConfirmacoes filtro, CancellationToken ct = default) => servico.ConfirmacoesAsync(data, filtro, ct);
 
     public Task<IReadOnlyDictionary<Guid, SeloDoWhatsApp>> SelosAsync(IReadOnlyCollection<Guid> agendamentos, CancellationToken ct = default) =>
         servico.SelosAsync(agendamentos, ct);

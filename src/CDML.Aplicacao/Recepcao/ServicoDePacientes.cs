@@ -1,5 +1,6 @@
 using System.Globalization;
 using CDML.Aplicacao.Faturamento;
+using CDML.Aplicacao.Filtros;
 using CDML.Aplicacao.Financeiro;
 using CDML.Aplicacao.Financeiro.Dados;
 using CDML.Aplicacao.Portas;
@@ -21,52 +22,77 @@ public sealed class ServicoDePacientes(IDadosDoFinanceiro dados, IUsuarioAtual u
     public async Task<IReadOnlyList<PacienteNaLista>> BuscarAsync(string? texto, int limite = 50, CancellationToken ct = default)
     {
         ExigirLeitura(PermissoesDaRecepcao.Ver);
-        var (q, temTexto) = ConsultaDaBusca(texto);
-        var ordenada = temTexto ? q.OrderBy(l => l.Nome) : q.OrderByDescending(l => l.CriadaEm);
+        var (q, temTexto) = ConsultaDaBusca(texto, FiltroDePacientes.Nenhum);
+        var ordenada = temTexto ? q.OrderBy(l => l.Nome).ThenBy(l => l.Id) : q.OrderByDescending(l => l.CriadaEm).ThenBy(l => l.Id);
         var linhas = await Dados.ListarAsync(ordenada.Take(Math.Clamp(limite, 1, 200)), ct).ConfigureAwait(false);
         return await NaListaAsync(linhas, ct).ConfigureAwait(false);
     }
 
     /// <summary>
-    /// A lista de Pacientes, paginada no banco (docs/decisoes/listas-e-paginacao.md): a mesma busca de <see cref="BuscarAsync"/>,
-    /// mas com a contagem de tudo o que a busca acha (e não só da página), quantos têm a ficha incompleta e quantos têm
-    /// horário marcado. O cadastro cresce sem limite: a tela nunca traz o cadastro inteiro.
+    /// A lista de Pacientes, filtrada e paginada no banco (docs/decisoes/listas-e-paginacao.md e filtros.md): a busca e o filtro
+    /// cortam a consulta; os números contam TUDO o que passa (e não só a página): quantos achou, quantos têm a ficha incompleta e
+    /// quantos têm horário marcado; o total é o cadastro ativo sem busca nem filtro ("12 de 33"). O cadastro cresce sem limite:
+    /// a tela nunca traz o cadastro inteiro. "Sem celular" segue a regra do WhatsApp (TelefoneCelular), que não vira SQL: o resto
+    /// do filtro corta no banco e só os que sobram são lidos para a regra e a página.
     /// </summary>
-    public async Task<ListaDePacientes> ListarAsync(FiltroDePacientes filtro, CancellationToken ct = default)
+    public async Task<ListaDePacientes> ListarAsync(PedidoDaListaDePacientes pedido, CancellationToken ct = default)
     {
-        ArgumentNullException.ThrowIfNull(filtro);
+        ArgumentNullException.ThrowIfNull(pedido);
         ExigirLeitura(PermissoesDaRecepcao.Ver);
-        var (q, temTexto) = ConsultaDaBusca(filtro.Texto);
+        var filtro = pedido.Filtro ?? FiltroDePacientes.Nenhum;
+        var (q, temTexto) = ConsultaDaBusca(pedido.Texto, filtro);
         var hoje = Hoje;
         var marcados = Dados.Ler<Agendamento>()
             .Where(a => a.Data >= hoje && (a.Situacao == SituacaoDoAgendamento.Agendado || a.Situacao == SituacaoDoAgendamento.Confirmado));
+        var cadastro = await Dados.ContarAsync(Dados.Ler<Contraparte>().Where(c => c.Tipo == TipoDeContraparte.Paciente && c.Ativa), ct).ConfigureAwait(false);
+        var tamanho = Math.Clamp(pedido.TamanhoDaPagina, 1, 100);
+        // A ordem tem desempate pelo Id: a mesma pessoa não aparece em duas páginas nem some entre elas.
+        static IOrderedQueryable<LinhaDaBusca> Ordenar(IQueryable<LinhaDaBusca> x, bool porNome) =>
+            porNome ? x.OrderBy(l => l.Nome).ThenBy(l => l.Id) : x.OrderByDescending(l => l.CriadaEm).ThenBy(l => l.Id);
+
+        if (filtro.SemCelular)
+        {
+            var candidatos = (await Dados.ListarAsync(Ordenar(q, temTexto), ct).ConfigureAwait(false))
+                .Where(l => !TelefoneCelular.EhCelular(l.Telefone) && !TelefoneCelular.EhCelular(l.OutroTelefone)).ToList();
+            var ids = candidatos.Select(l => l.Id).ToList();
+            var comHorarioEmMemoria = ids.Count == 0 ? 0 : (await Dados.ListarAsync(marcados.Where(a => ids.Contains(a.PacienteId)).Select(a => a.PacienteId), ct).ConfigureAwait(false)).Distinct().Count();
+            var incompletasEmMemoria = candidatos.Count(Incompleta);
+            var daAbaEmMemoria = pedido.SoFichaIncompleta ? candidatos.Where(Incompleta).ToList() : candidatos;
+            var numeroEmMemoria = NumeroDaPagina(pedido.Pagina, daAbaEmMemoria.Count, tamanho);
+            var itensEmMemoria = await NaListaAsync(daAbaEmMemoria.Skip((numeroEmMemoria - 1) * tamanho).Take(tamanho).ToList(), ct).ConfigureAwait(false);
+            return new ListaDePacientes(new Pagina<PacienteNaLista>(itensEmMemoria, daAbaEmMemoria.Count, numeroEmMemoria, tamanho), candidatos.Count, incompletasEmMemoria,
+                comHorarioEmMemoria, cadastro);
+        }
+
         var achados = await Dados.ContarAsync(q, ct).ConfigureAwait(false);
         var incompletas = await Dados.ContarAsync(q.Where(l => !l.TemFicha || l.Nascimento == null || l.PreCadastro), ct).ConfigureAwait(false);
         var comHorario = await Dados.ContarAsync(q.Where(l => marcados.Any(a => a.PacienteId == l.Id)), ct).ConfigureAwait(false);
-
-        var daAba = filtro.SoFichaIncompleta ? q.Where(l => !l.TemFicha || l.Nascimento == null || l.PreCadastro) : q;
-        var total = filtro.SoFichaIncompleta ? incompletas : achados;
-        var tamanho = Math.Clamp(filtro.TamanhoDaPagina, 1, 100);
-        var paginas = Math.Max(1, (total + tamanho - 1) / tamanho);
-        var numero = Math.Clamp(filtro.Pagina, 1, paginas);
-        // A ordem tem desempate pelo Id: a mesma pessoa não aparece em duas páginas nem some entre elas.
-        var ordenada = temTexto ? daAba.OrderBy(l => l.Nome).ThenBy(l => l.Id) : daAba.OrderByDescending(l => l.CriadaEm).ThenBy(l => l.Id);
-        var linhas = await Dados.ListarAsync(ordenada.Skip((numero - 1) * tamanho).Take(tamanho), ct).ConfigureAwait(false);
+        var daAba = pedido.SoFichaIncompleta ? q.Where(l => !l.TemFicha || l.Nascimento == null || l.PreCadastro) : q;
+        var total = pedido.SoFichaIncompleta ? incompletas : achados;
+        var numero = NumeroDaPagina(pedido.Pagina, total, tamanho);
+        var linhas = await Dados.ListarAsync(Ordenar(daAba, temTexto).Skip((numero - 1) * tamanho).Take(tamanho), ct).ConfigureAwait(false);
         var itens = await NaListaAsync(linhas, ct).ConfigureAwait(false);
-        return new ListaDePacientes(new Pagina<PacienteNaLista>(itens, total, numero, tamanho), achados, incompletas, comHorario);
+        return new ListaDePacientes(new Pagina<PacienteNaLista>(itens, total, numero, tamanho), achados, incompletas, comHorario, cadastro);
     }
 
-    /// <summary>A busca de pacientes (nome, nome social, CPF, telefone, nascimento ou carteirinha), sem ordem nem limite.</summary>
-    private (IQueryable<LinhaDaBusca> Consulta, bool TemTexto) ConsultaDaBusca(string? texto)
+    private static bool Incompleta(LinhaDaBusca l) => !l.TemFicha || l.Nascimento is null || l.PreCadastro;
+
+    /// <summary>A página pedida, entre 1 e a última (pedido além do fim cai na última).</summary>
+    private static int NumeroDaPagina(int pedida, int total, int tamanho) => Math.Clamp(pedida, 1, Math.Max(1, (total + tamanho - 1) / tamanho));
+
+    /// <summary>A busca de pacientes (nome, nome social, CPF, telefone, nascimento ou carteirinha) com o filtro no banco, sem ordem nem limite.</summary>
+    private (IQueryable<LinhaDaBusca> Consulta, bool TemTexto) ConsultaDaBusca(string? texto, FiltroDePacientes filtro)
     {
-        var q = from c in Dados.Ler<Contraparte>().Where(c => c.Tipo == TipoDeContraparte.Paciente && c.Ativa)
-                join f in Dados.Ler<Paciente>() on c.Id equals f.Id into fichas
-                from f in fichas.DefaultIfEmpty()
-                select new LinhaDaBusca
-                {
-                    Id = c.Id, Nome = c.Nome, NomeSocial = f == null ? null : f.NomeSocial, Nascimento = f == null ? null : f.DataDeNascimento,
-                    Documento = c.Documento, Telefone = c.Telefone, TemFicha = f != null, PreCadastro = f != null && f.PreCadastro, CriadaEm = c.CriadaEm,
-                };
+        var todos = from c in Dados.Ler<Contraparte>().Where(c => c.Tipo == TipoDeContraparte.Paciente && c.Ativa)
+                    join f in Dados.Ler<Paciente>() on c.Id equals f.Id into fichas
+                    from f in fichas.DefaultIfEmpty()
+                    select new LinhaDaBusca
+                    {
+                        Id = c.Id, Nome = c.Nome, NomeSocial = f == null ? null : f.NomeSocial, Nascimento = f == null ? null : f.DataDeNascimento,
+                        Documento = c.Documento, Telefone = c.Telefone, TemFicha = f != null, PreCadastro = f != null && f.PreCadastro, CriadaEm = c.CriadaEm,
+                        OutroTelefone = f == null ? null : f.TelefoneSecundario, ConsenteWhatsApp = c.Consentimento.WhatsApp,
+                    };
+        var q = Filtrar(todos, filtro);
         var carteirinhas = Dados.Ler<CarteirinhaDoPaciente>();
         var t = (texto ?? string.Empty).Trim();
         var digitos = new string(t.Where(char.IsAsciiDigit).ToArray());
@@ -118,6 +144,47 @@ public sealed class ServicoDePacientes(IDadosDoFinanceiro dados, IUsuarioAtual u
                 convenios[l.Id].Where(n => n is not null).Distinct().ToList() is { Count: > 0 } cs ? string.Join(", ", cs) : null,
                 proximos.TryGetValue(l.Id, out var p) ? p : null, !l.TemFicha || l.Nascimento is null || l.PreCadastro))
             .ToList();
+    }
+
+    /// <summary>
+    /// O filtro da lista de pacientes no banco (ver <see cref="FiltroDePacientes"/>): cada critério vira uma condição da consulta,
+    /// para a lista e a contagem baterem com qualquer paginação. "Sem celular" fica para depois (regra do WhatsApp, em memória).
+    /// </summary>
+    private IQueryable<LinhaDaBusca> Filtrar(IQueryable<LinhaDaBusca> q, FiltroDePacientes filtro)
+    {
+        if (filtro.Convenios.Count > 0)
+        {
+            var convenios = filtro.Convenios.ToList();
+            var carteirinhas = Dados.Ler<CarteirinhaDoPaciente>();
+            q = q.Where(l => carteirinhas.Any(k => k.PacienteId == l.Id && k.Ativa && convenios.Contains(k.ConvenioId)));
+        }
+
+        var agendamentos = Dados.Ler<Agendamento>();
+        if (filtro.ComFaltas)
+        {
+            q = q.Where(l => agendamentos.Any(a => a.PacienteId == l.Id && a.Situacao == SituacaoDoAgendamento.Faltou));
+        }
+
+        if (filtro.SemConsentimentoDeWhatsApp)
+        {
+            q = q.Where(l => !l.ConsenteWhatsApp);
+        }
+
+        if (filtro.CadastroIncompleto)
+        {
+            q = q.Where(l => !l.TemFicha || l.Nascimento == null || l.PreCadastro);
+        }
+
+        // O ÚLTIMO atendimento cai no período: há atendimento dentro dele e nenhum depois do fim.
+        if (filtro.UltimoAtendimento is { Ativo: true } periodo)
+        {
+            var de = periodo.De ?? DateOnly.MinValue;
+            var ate = periodo.Ate ?? DateOnly.MaxValue;
+            q = q.Where(l => agendamentos.Any(a => a.PacienteId == l.Id && a.Situacao == SituacaoDoAgendamento.Atendido && a.Data >= de && a.Data <= ate)
+                && !agendamentos.Any(a => a.PacienteId == l.Id && a.Situacao == SituacaoDoAgendamento.Atendido && a.Data > ate));
+        }
+
+        return q;
     }
 
     public async Task<FichaDoPaciente?> ObterAsync(Guid pacienteId, CancellationToken ct = default)
@@ -417,5 +484,9 @@ public sealed class ServicoDePacientes(IDadosDoFinanceiro dados, IUsuarioAtual u
         public bool PreCadastro { get; init; }
 
         public DateTimeOffset CriadaEm { get; init; }
+
+        public string? OutroTelefone { get; init; }
+
+        public bool ConsenteWhatsApp { get; init; }
     }
 }

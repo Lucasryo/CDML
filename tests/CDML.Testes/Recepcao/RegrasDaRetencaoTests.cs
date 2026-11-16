@@ -1,3 +1,4 @@
+using CDML.Aplicacao.Recepcao.Retencao;
 using CDML.Aplicacao.Recepcao.WhatsApp;
 using CDML.Dominio.Financeiro;
 using CDML.Dominio.Recepcao;
@@ -274,5 +275,25 @@ public class RegrasDaRetencaoTests
         ModelosDoWhatsApp.Interpretar(FinalidadeDaMensagem.ConfirmacaoDeHorario, "Quero agendar").Should().Be(RespostaDoPaciente.Nenhuma, "o botão é do convite");
         ModelosDoWhatsApp.TextoPreenchido(ModelosDoWhatsApp.ConviteDeRetorno, new CDML.Aplicacao.Portas.ConviteNaMensagem("Maria", "Clínica Exemplo"))
             .Should().StartWith("Olá, Maria! Faz um tempo que você não vem à Clínica Exemplo.");
+    }
+
+    [Fact]
+    public void O_filtro_da_lista_soma_estado_canal_profissional_especialidade_e_nome()
+    {
+        static PacienteDaRetencaoNaTela Na(string nome, EstadoNaRetencao estado, CanalDoConvite canal, Guid profissional, string? especialidade) =>
+            new(Guid.NewGuid(), nome, 60, null, Hoje.AddDays(-400), 400, "Dra. Exemplo", null, null, estado, null, canal, null, profissional, false, profissional, especialidade);
+        var ana = Na("Ana Exemplo Lima", EstadoNaRetencao.ParaConvidar, CanalDoConvite.PodeReceber, Livia, "Cardiologia");
+        var bia = Na("Bia Exemplo Souza", EstadoNaRetencao.QuerAgendar, CanalDoConvite.SemCelular, Caio, "Clínica médica");
+        var lista = new[] { ana, bia };
+
+        FiltroDaRetencao.Nenhum.Ativo.Should().BeFalse();
+        lista.Where(FiltroDaRetencao.Nenhum.Aceita).Should().HaveCount(2, "sem filtro, todos");
+        lista.Where(new FiltroDaRetencao { Estados = [EstadoNaRetencao.QuerAgendar] }.Aceita).Should().Equal(bia);
+        lista.Where(new FiltroDaRetencao { Canais = [CanalDoConvite.PodeReceber] }.Aceita).Should().Equal(ana);
+        lista.Where(new FiltroDaRetencao { Profissionais = [Caio] }.Aceita).Should().Equal(bia);
+        lista.Where(new FiltroDaRetencao { Especialidade = " cardiologia " }.Aceita).Should().Equal([ana], "especialidade sem caixa nem espaço");
+        lista.Where(new FiltroDaRetencao { Paciente = "souza" }.Aceita).Should().Equal(bia);
+        lista.Where(new FiltroDaRetencao { Estados = [EstadoNaRetencao.ParaConvidar], Canais = [CanalDoConvite.SemCelular] }.Aceita).Should().BeEmpty("os critérios somam");
+        new FiltroDaRetencao { Canais = [CanalDoConvite.SemCelular] }.Ativo.Should().BeTrue();
     }
 }

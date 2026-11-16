@@ -16,7 +16,7 @@ public sealed record PreviaNaTela(ResultadoDaAcao Resultado, PreviaDoLote? Previ
 /// </summary>
 public interface IRetencaoNaTela
 {
-    Task<PainelDaRetencao> PainelAsync(Guid? regraId, CancellationToken ct = default);
+    Task<PainelDaRetencao> PainelAsync(Guid? regraId, FiltroDaRetencao? filtro = null, CancellationToken ct = default);
 
     Task<ResultadoDaRetencao> ResultadoAsync(DateOnly desde, CancellationToken ct = default);
 

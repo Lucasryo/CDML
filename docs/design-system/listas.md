@@ -13,7 +13,7 @@ não pode ter rolagem infinita; limite, páginas 1, 2, 3, 4 e layout fixo").
 | Layout fixo | A tela com lista ocupa a altura da janela. A **janela não rola** por causa da lista: as linhas rolam dentro da caixa, com o cabeçalho preso; o pé e o painel de detalhe ficam no lugar |
 | Painel de detalhe | Ao lado, com a altura da lista; o miolo rola por dentro e a ação principal fica presa no pé do painel. De 1024 a 1279 px ele flutua à direita (como antes) |
 | Endereço | A página atual vai para `?pagina=2` (sem recarregar a tela): voltar e compartilhar caem na mesma página |
-| Trocar de visão | Aba, filtro em pílula, filtro em lista e busca (`Abas`, `Filtro`, `FiltroDeLista`, `Busca`) avisam `TrocaDeVisao` e a lista volta à página 1. O que não é componente (o dia, um botão próprio) passa `Contexto` |
+| Trocar de visão | Aba, filtro em pílula, busca e a barra de filtros (`Abas`, `Filtro`, `Busca`, `BarraDeFiltros`) avisam `TrocaDeVisao` e a lista volta à página 1; a barra também tira `?pagina=` do endereço. O que não é componente (o dia, a regra da Retenção, um botão próprio) passa `Contexto`. Lista paginada no banco (Pacientes): a tela volta à página 1 ao filtrar, e a contagem "x de y" e a paginação usam o total filtrado |
 | Teclado | Tab chega à página atual da paginação; ←/→, Home/End e PageUp/PageDown trocam de página com o foco ali. Fora de campo, PageUp/PageDown trocam de página da lista; j/k e ↑/↓ andam nas linhas e passam de página na borda |
 | Foco | Clique na paginação leva o foco para a lista (a caixa que rola), que volta para a primeira linha. A tela não pula |
 | Leitor de tela | A paginação é um `nav` com rótulo ("Páginas: <legenda>"); cada número tem "Página N"; a atual tem `aria-current="page"`; anterior e próxima têm nome |
@@ -32,7 +32,10 @@ Linha de filtros (uma linha, reservada)    (Ferramentas da TabelaExtrato, ou os 
 └───────────────────────────────┘ └─────────┘
 ```
 
-A linha de filtros fica entre as abas e a lista e é uma linha só (a frente de filtros usa este lugar). A lista é a
+A linha de filtros fica entre as abas e a lista e é uma linha só (a frente de filtros usa este lugar: `BarraDeFiltros`).
+Janela baixa (até 800 px de altura, o notebook de 768): os números do topo encolhem o respiro de 16 para 8, para a lista
+ficar com o pé e a paginação à vista. No painel de detalhe, o pé preso leva só a ação principal e a segunda; as ações de
+texto ficam numa linha no fim do miolo (Retenção), para o miolo ter altura. A lista é a
 última peça da tela e estica até o pé da janela (`.lista--fixa`, `flex: 1`). Altura mínima da lista: 240 px; se a
 janela for baixa demais até para isso, a página rola (nada some).
 

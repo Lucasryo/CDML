@@ -1,3 +1,4 @@
+using CDML.Aplicacao.Filtros;
 using CDML.Aplicacao.Financeiro;
 using CDML.Aplicacao.Recepcao;
 using CDML.Dominio.Recepcao;
@@ -20,6 +21,8 @@ public sealed class PendenciasSobreOMotor(IServicoDasPendencias servico) : IPend
     }
 
     public Task<IReadOnlyList<RecadoNaTela>> RecadosAsync(bool soOsMeus, CancellationToken ct = default) => servico.RecadosAsync(soOsMeus, ct);
+
+    public Task<ListaFiltrada<RecadoNaTela>> RecadosAsync(bool soOsMeus, FiltroDosRecados filtro, CancellationToken ct = default) => servico.RecadosAsync(soOsMeus, filtro, ct);
 
     public async Task<ResultadoDaAcao> AnotarRecadoAsync(DadosDoRecado dados, CancellationToken ct = default)
     {

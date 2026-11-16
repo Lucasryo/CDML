@@ -35,10 +35,8 @@
     <Abas Itens="Visoes" Ativa="@_visao" AtivaChanged="TrocarVisaoAsync" Rotulo="Visões de contas a receber" />
     @if (_visao == "titulos")
     {
-        <div class="filtros">
-            <Busca Rotulo="Devedor, recibo ou lote" Id="cr-busca" Valor="@_busca" ValorChanged="BuscarAsync" />
-            <FiltroDeLista Rotulo="Origem" Id="cr-origem" Opcoes="Origens" Valor="@_origem" ValorChanged="TrocarOrigemAsync" />
-        </div>
+        <BarraDeFiltros Id="cr" Rotulo="Filtros dos títulos" RotuloDaBusca="Devedor, recibo ou lote" Definicoes="FiltrosDosTitulos" NoEndereco="false"
+                        Estado="EstadoDaBarra" EstadoChanged="FiltrarPelaBarraAsync" />
     }
 </div>
 
@@ -246,6 +244,9 @@ else
     private static readonly IReadOnlyList<Opcao> Origens =
         [new("", "Origem: todas"), new(nameof(OrigemDoTitulo.Particular), "Particular"), new(nameof(OrigemDoTitulo.Convenio), "Convênio"), new(nameof(OrigemDoTitulo.OutrasReceitas), "Outras receitas")];
     private static readonly IReadOnlyList<Opcao> OrigensParaLancar = Origens.Skip(1).ToList();
+    // A barra de filtros (o endereço continua com AtualizarEndereco: ?busca=, ?origem=, ?situacao=).
+    private static readonly IReadOnlyList<DefinicaoDeFiltro> FiltrosDosTitulos = [new("origem", "Origem", OrigensParaLancar, Varios: false, Principal: true)];
+    private EstadoDosFiltros EstadoDaBarra => new(_busca, _origem.Length == 0 ? null : new Dictionary<string, IReadOnlyList<string>> { ["origem"] = [_origem] });
     private static readonly IReadOnlyList<Aba> Visoes = [new("titulos", "Títulos"), new("convenio", "Por convênio")];
 
     /// <summary>Os números do topo e dos filtros, todos do serviço: contagens e totais da busca (sem data), e o que vence hoje.</summary>
@@ -449,8 +450,13 @@ else
         if (_selecionado is { } s) _detalhe = await Servico.DetalheAsync(s.Id);
     }
 
-    private async Task BuscarAsync(string termo) { _busca = termo; AtualizarEndereco(); await CarregarAsync(); }
-    private async Task TrocarOrigemAsync(string origem) { _origem = Enderecos.OrigemEm(origem)?.ToString() ?? string.Empty; AtualizarEndereco(); await CarregarAsync(); }
+    private async Task FiltrarPelaBarraAsync(EstadoDosFiltros e)
+    {
+        _busca = e.Busca;
+        _origem = Enderecos.OrigemEm(e.Um("origem"))?.ToString() ?? string.Empty;
+        AtualizarEndereco();
+        await CarregarAsync();
+    }
     private async Task FiltrarAsync(SituacaoDoTitulo? s) { _situacao = s; FecharPopouts(); AtualizarEndereco(); await CarregarAsync(); }
     private async Task LimparAsync() { _busca = string.Empty; _origem = string.Empty; _situacao = null; AtualizarEndereco(); await CarregarAsync(); }
 

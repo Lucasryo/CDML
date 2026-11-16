@@ -1,3 +1,4 @@
+using CDML.Aplicacao.Filtros;
 using CDML.Aplicacao.Recepcao;
 using CDML.Dominio.Recepcao;
 
@@ -12,8 +13,8 @@ public interface IPacientesNaTela
 {
     Task<IReadOnlyList<PacienteNaLista>> BuscarAsync(string? texto, CancellationToken ct = default);
 
-    /// <summary>A lista da tela Pacientes, paginada no banco: uma página e os números de tudo o que a busca acha.</summary>
-    Task<ListaDePacientes> ListarAsync(FiltroDePacientes filtro, CancellationToken ct = default);
+    /// <summary>A lista da tela Pacientes, filtrada e paginada no banco: uma página e os números de tudo o que passa.</summary>
+    Task<ListaDePacientes> ListarAsync(PedidoDaListaDePacientes pedido, CancellationToken ct = default);
 
     Task<FichaDoPaciente?> ObterAsync(Guid pacienteId, CancellationToken ct = default);
 
@@ -106,7 +107,11 @@ public interface IAgendaNaTela
 
     Task<IReadOnlyList<AgendamentoNaTela>> PedemAcaoAsync(CancellationToken ct = default);
 
+    Task<ListaFiltrada<AgendamentoNaTela>> PedemAcaoAsync(FiltroDaAgenda filtro, CancellationToken ct = default);
+
     Task<FilaDoDia> FilaAsync(DateOnly data, CancellationToken ct = default);
+
+    Task<FilaDoDia> FilaAsync(DateOnly data, FiltroDaAgenda filtro, CancellationToken ct = default);
 
     Task<DadosDaChegada?> PrepararChegadaAsync(Guid agendamentoId, CancellationToken ct = default);
 

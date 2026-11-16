@@ -208,6 +208,28 @@ public class ListasEPaginacaoTests : ContextoDasTelas
     }
 
     [Fact]
+    public void A_barra_de_filtros_volta_a_pagina_1_e_tira_a_pagina_do_endereco()
+    {
+        var nav = Services.GetRequiredService<Bunit.TestDoubles.FakeNavigationManager>();
+        nav.NavigateTo("recepcao/exemplo?pagina=3&dia=2026-11-12");
+        var t = Lista(Linhas(33));
+        IReadOnlyList<DefinicaoDeFiltro> definicoes = [new("situacao", "Situação", [new("a", "Situação A"), new("b", "Situação B")], Principal: true)];
+        var barra = RenderComponent<BarraDeFiltros>(p => p.Add(x => x.Id, "lp").Add(x => x.Definicoes, definicoes).Add(x => x.Estado, EstadoDosFiltros.Nenhum)
+            .Add(x => x.RotuloDaBusca, "Paciente"));
+        t.Find("[data-pagina='3']").Click();
+
+        NaFila(barra, () => barra.Find("#filtro-lp-situacao").Click());
+        NaFila(barra, () => barra.Find("#filtro-lp-situacao-op-0").Click());
+
+        t.WaitForAssertion(() => t.Find("[aria-current=page]").TextContent.Should().Be("1"));
+        nav.Uri.Should().Contain("situacao=a").And.Contain("dia=2026-11-12", "o que não é filtro fica").And.NotContain("pagina=", "filtrar tira a página do endereço");
+
+        t.Find("[data-pagina='2']").Click();
+        NaFila(barra, () => barra.Find("#lp-busca").Input("Exemplo"));
+        t.WaitForAssertion(() => t.Find("[aria-current=page]").TextContent.Should().Be("1"));
+    }
+
+    [Fact]
     public void Contexto_novo_volta_a_pagina_1_e_o_mesmo_contexto_nao()
     {
         var t = Lista(Linhas(33), p => p.Add(x => x.Contexto, new DateOnly(2026, 11, 16)));

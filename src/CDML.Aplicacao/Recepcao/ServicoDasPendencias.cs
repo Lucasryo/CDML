@@ -1,3 +1,4 @@
+using CDML.Aplicacao.Filtros;
 using CDML.Aplicacao.Faturamento;
 using CDML.Aplicacao.Financeiro;
 using CDML.Aplicacao.Financeiro.Servicos;
@@ -98,6 +99,15 @@ public sealed partial class ServicoDasPendencias(IDadosDoFinanceiro dados, IUsua
         var desde = Agora.AddDays(-DiasDosResolvidos);
         var recados = await Dados.ListarAsync(Dados.Ler<Recado>().Where(r => r.Situacao != SituacaoDoRecado.Resolvido || r.ResolvidoEm >= desde), ct).ConfigureAwait(false);
         return await NaTelaAsync(recados, soOsMeus, ct).ConfigureAwait(false);
+    }
+
+    public async Task<ListaFiltrada<RecadoNaTela>> RecadosAsync(bool soOsMeus, FiltroDosRecados filtro, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(filtro);
+        var todos = await RecadosAsync(soOsMeus, ct).ConfigureAwait(false);
+        var hoje = Hoje;
+        var offset = Agora.Offset;
+        return ListaFiltrada.De(todos.ToList(), r => filtro.Aceita(r, hoje, em => DateOnly.FromDateTime(em.ToOffset(offset).DateTime)));
     }
 
     private async Task<List<RecadoNaTela>> NaTelaAsync(List<Recado> recados, bool soOsMeus, CancellationToken ct)

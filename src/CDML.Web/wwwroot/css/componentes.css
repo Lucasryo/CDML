@@ -282,6 +282,43 @@ textarea.entrada { height: auto; min-height: var(--alt-120); padding: var(--esp-
 .busca > .icone { position: absolute; left: var(--esp-16); top: 50%; transform: translateY(-50%); color: var(--cor-texto-suave); }
 .busca .entrada { padding-left: var(--esp-40); padding-right: var(--esp-48); border-color: var(--cor-fio-forte); border-radius: var(--raio-campo); }
 .busca kbd { position: absolute; right: var(--esp-8); top: 50%; transform: translateY(-50%); }
+/* ================= Barra de filtros (BarraDeFiltros, docs/design-system/filtros.md) =================
+   Uma linha entre as abas e a lista: busca, pílulas dos filtros principais, "Mais filtros" e a contagem à direita. Com filtro
+   ligado, a fila de chips embaixo. Pílula com filtro escolhido: lagoa clara, como o filtro de situação ligado. */
+.barra-filtros { display: flex; flex-direction: column; gap: var(--esp-8); }
+.barra-filtros__linha { display: flex; align-items: center; gap: var(--esp-8); flex-wrap: wrap; min-width: 0; }
+.barra-filtros__linha .busca { min-width: var(--larg-200); flex: 0 1 var(--larg-280); }
+/* A busca larga (o caminho principal da tela, Pacientes) guarda a largura em que o rótulo cabe inteiro também na barra. */
+.barra-filtros__linha .busca--larga { flex: 0 1 var(--larg-400); min-width: var(--larg-320); }
+.barra-filtros__conta { margin-left: auto; font: var(--tipo-meta); color: var(--cor-texto-suave); font-variant-numeric: var(--numeros); white-space: nowrap; }
+.barra-filtros__chips { display: flex; align-items: center; gap: var(--esp-8); flex-wrap: wrap; }
+.barra-filtros__mais { position: relative; display: inline-flex; }
+.barra-filtros__popout { width: var(--larg-popout); max-height: calc(var(--alt-240) * 2); overflow-y: auto; }
+.barra-filtros__grupo { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--esp-8); }
+.barra-filtros__grupo + .barra-filtros__grupo, .barra-filtros__popout > .marca { padding-top: var(--esp-8); border-top: var(--traco-1) solid var(--cor-fio); }
+.barra-filtros__grupo legend { font: var(--tipo-rotulo); color: var(--cor-texto-suave); padding: 0; margin-bottom: var(--esp-8); }
+.barra-filtros__opcoes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--esp-4) var(--esp-16); }
+.barra-filtros__pe { justify-content: flex-end; padding-top: var(--esp-8); }
+.filtro--menu { gap: var(--esp-4); max-width: var(--larg-240); }
+.filtro--menu > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.filtro--menu[data-ativo="true"] { background: var(--cor-acao-suave); border-color: var(--cor-acao-suave); color: var(--cor-acao-texto); }
+.filtro--menu[data-ativo="true"] .icone, .filtro--menu[data-ativo="true"] .num { color: var(--cor-acao-texto); }
+.filtro:focus-visible { outline: var(--traco-2) solid var(--cor-foco); outline-offset: var(--traco-2); }
+.menu-chip--filtro .menu-chip__menu { min-width: var(--larg-240); }
+.menu-chip__opcao { display: flex; align-items: center; gap: var(--esp-8); }
+.menu-chip__marca { display: inline-grid; place-items: center; flex: none; width: var(--esp-16); height: var(--esp-16); border: var(--traco-1) solid var(--cor-borda-controle); border-radius: var(--raio-4); color: var(--cor-acao-texto); }
+.menu-chip__opcao[aria-selected="true"] .menu-chip__marca { border-color: var(--cor-acao); }
+.chip-filtro {
+  display: inline-flex; align-items: center; gap: var(--esp-4); height: var(--controle-24); padding: 0 var(--esp-8) 0 var(--esp-16);
+  border: var(--traco-1) solid var(--cor-fio-forte); border-radius: var(--raio-chip); background: var(--cor-superficie);
+  font: var(--tipo-meta); color: var(--cor-texto); cursor: pointer;
+  transition: border-color var(--mov-rapido) var(--curva-padrao), background-color var(--mov-rapido) var(--curva-padrao);
+}
+.chip-filtro .icone { color: var(--cor-texto-suave); }
+.chip-filtro:hover { border-color: var(--cor-borda-controle); background: var(--cor-hover); }
+.chip-filtro:focus-visible { outline: var(--traco-2) solid var(--cor-foco); outline-offset: var(--traco-2); }
+.vazio-do-filtro .vazio { border-style: dashed; }
+
 /* v6: o seletor (período, modo) é uma fileira de pílulas; a escolhida fica em grafite. */
 .segmentado { align-self: flex-start; display: inline-flex; gap: var(--esp-4); }
 .segmento {
@@ -781,8 +818,6 @@ h1[tabindex="-1"]:focus { outline: none; }
 /* A borda de foco é do teclado: clique de mouse não desenha anel (o :focus-visible continua valendo). */
 :focus:not(:focus-visible) { outline: none; }
 
-/* Filtro em lista (ex.: a conta da Conciliação): cabe o nome da conta; se não couber, reticências e o nome inteiro no title. */
-select.filtro--lista { display: inline-block; width: var(--larg-320); max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 1151px) {
   .painel-cab { flex-wrap: wrap; }
 }
@@ -1147,6 +1182,11 @@ body:has(.sobreposto:not([data-fantasma])) .pilha-de-avisos { z-index: var(--z-v
 .lista--fixa .tabela thead th { position: sticky; top: 0; z-index: var(--z-topo); }
 .lista--fixa .tabela tfoot td { position: sticky; bottom: 0; }
 .lista--fixa .tabela-rodape { flex: none; }
+/* Janela baixa (768 de altura, comum em notebook): os números do topo ficam mais justos (respiro de 8 em vez de 16) para a
+   lista ficar com o pé e a paginação à vista sem a página rolar. Nada some: só o respiro encolhe. */
+@media (max-height: 800px) {
+  .pagina:has(.lista--fixa) .grade:has(> .indicador) > .indicador, .pagina:has(.lista--fixa) .resumo > .indicador { padding-block: var(--esp-8); }
+}
 .tabela-rolagem:focus { outline: none; }
 .tabela-rolagem:focus-visible { outline: var(--traco-2) solid var(--cor-foco); outline-offset: calc(var(--traco-2) * -1); }
 /* O painel de detalhe ao lado tem a altura da lista; o que não couber rola por dentro. Abaixo de 1280 ele flutua (como antes). */

@@ -64,6 +64,48 @@ public class RetencaoTelaTests : ContextoDasTelas
     }
 
     [Fact]
+    public void A_barra_filtra_pelo_whatsapp_conta_do_filtro_volta_a_pagina_1_e_tem_o_vazio_proprio()
+    {
+        var nav = Services.GetRequiredService<Bunit.TestDoubles.FakeNavigationManager>();
+        var t = Abrir();
+        t.FindAll("[data-barra-filtros=rt]").Should().ContainSingle();
+        var naRegra = TotalDaLista(t, "tr[data-paciente]");
+        naRegra.Should().BeGreaterThan(10, "a prévia passa de uma página");
+        t.Find("[data-contagem]").TextContent.Should().Be($"{naRegra} pacientes");
+        IrParaAPagina(t, 2);
+
+        // A pílula aceita vários: marca e fica aberta; o clique fora fecha.
+        NaFila(t, () => t.Find("#filtro-rt-whatsapp").Click());
+        NaFila(t, () => t.FindAll("[id^=filtro-rt-whatsapp-op-]").First(o => o.TextContent.Contains("Sem celular", StringComparison.Ordinal)).Click());
+        NaFila(t, () => t.Find("[data-menu-fora]").Click());
+        Esperar(t, () => t.Find("[data-contagem]").TextContent.Contains(" de ", StringComparison.Ordinal));
+        var linhas = t.FindAll("tr[data-paciente]");
+        linhas.Should().NotBeEmpty().And.OnlyContain(l => l.GetAttribute("data-canal") == "SemCelular");
+        t.Find("[data-contagem]").TextContent.Should().Be($"{TotalDaLista(t, "tr[data-paciente]")} de {naRegra} pacientes");
+        if (t.FindAll(".paginacao [aria-current=page]").Count == 1) t.Find(".paginacao [aria-current=page]").TextContent.Should().Be("1", "filtrar volta à página 1");
+        nav.Uri.Should().Contain("whatsapp=SemCelular").And.NotContain("pagina=");
+        t.Find("[data-numero=para-convidar] [data-conta]").TextContent.Should().NotBe("0", "o número do topo é da regra inteira, não do filtro");
+
+        NaFila(t, () => t.Find("#rt-busca").Input("Nome Que Nao Existe"));
+        Esperar(t, () => t.FindAll("[data-vazio-do-filtro]").Count == 1);
+        t.Find("[data-vazio-do-filtro]").TextContent.Should().Contain($"Há {naRegra} pacientes nesta regra");
+        NaFila(t, () => t.Find("[data-acao=limpar-filtros-vazio]").Click());
+        Esperar(t, () => t.FindAll("[data-vazio-do-filtro]").Count == 0 && t.Find("[data-contagem]").TextContent == $"{naRegra} pacientes");
+    }
+
+    [Fact]
+    public void Trocar_de_regra_volta_a_pagina_1_e_vai_para_o_endereco()
+    {
+        var nav = Services.GetRequiredService<Bunit.TestDoubles.FakeNavigationManager>();
+        var t = Abrir();
+        IrParaAPagina(t, 2);
+        EscolherNoChip(t, "rt-regra", "Eletrocardiograma anual");
+        Esperar(t, () => t.Find("[data-resumo-da-regra]").TextContent.Contains("Sem eletrocardiograma", StringComparison.Ordinal));
+        if (t.FindAll(".paginacao [aria-current=page]").Count == 1) t.Find(".paginacao [aria-current=page]").TextContent.Should().Be("1");
+        nav.Uri.Should().Contain("regra=").And.NotContain("pagina=");
+    }
+
+    [Fact]
     public void Convidar_um_paciente_e_a_acao_principal_e_ele_passa_a_convidado()
     {
         var t = Abrir();

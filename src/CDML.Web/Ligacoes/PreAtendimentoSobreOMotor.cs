@@ -15,6 +15,10 @@ public sealed class PreAtendimentoSobreOMotor(IServicoDoPreAtendimento servico, 
 
     public Task<FilaDeAutorizacoesPrevias> AutorizacoesAsync(CancellationToken ct = default) => consultas.AutorizacoesAsync(ct);
 
+    public Task<FilaDeAutorizacoesPrevias> AutorizacoesAsync(FiltroDasAutorizacoes filtro, CancellationToken ct = default) => consultas.AutorizacoesAsync(filtro, ct);
+
+    public Task<LigacoesDoPeriodo> LigacoesAsync(FiltroDasLigacoes filtro, CancellationToken ct = default) => consultas.LigacoesAsync(filtro, ct);
+
     public Task<LigacoesDoDia> LigacoesDoDiaAsync(DateOnly dia, CancellationToken ct = default) => consultas.LigacoesDoDiaAsync(dia, ct);
 
     public Task<PacienteAoTelefone?> PacienteAoTelefoneAsync(Guid pacienteId, CancellationToken ct = default) => consultas.PacienteAoTelefoneAsync(pacienteId, ct);
