@@ -134,6 +134,25 @@ public class GuiasTelaTests : ContextoDasTelas
     }
 
     [Fact]
+    public void Baixar_sem_o_numero_diz_o_que_fazer_junto_do_campo_e_nao_baixa()
+    {
+        // Achado do robô do roteiro: o clique com o campo vazio não mostrava nada (o estado "vazio" escondia a frase).
+        var t = Abrir();
+        NaLinha(t, 153, ".titulo__nome");
+        Esperar(t, () => t.FindAll("[data-campo-baixa] input").Count == 1);
+        t.Find("[data-campo-baixa]").GetAttribute("data-estado").Should().Be("normal", "vazio, antes de tentar, não acusa nada");
+
+        NaFila(t, () => t.Find("[data-acao=confirmar-baixa]").Click());
+
+        Esperar(t, () => t.Find("[data-campo-baixa]").GetAttribute("data-estado") == "erro");
+        t.Find("[data-campo-baixa] .campo-baixa__sinal").TextContent.Should().Be("Cole o número que o portal do convênio gerou para esta guia.");
+        LinhaDa(t, 153).GetAttribute("data-situacao-guia").Should().NotBe("baixada");
+
+        NaFila(t, () => t.Find("[data-campo-baixa] input").Input("4"));
+        Esperar(t, () => t.Find("[data-campo-baixa]").GetAttribute("data-estado") != "erro" || !t.Find("[data-campo-baixa] .campo-baixa__sinal").TextContent.StartsWith("Cole o número", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void Baixar_uma_cola_o_numero_Enter_marca_e_avisa_o_recebivel_sem_desfazer()
     {
         var t = Abrir();

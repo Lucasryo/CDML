@@ -1,0 +1,58 @@
+name: Robô explorador
+
+# O robô explorador passeia ao acaso pelas telas (perfis, larguras, cliques, valores estranhos) e acusa erro no
+# navegador ou no servidor, "Algo falhou", conta quebrada e rolagem de lado. Roda de madrugada e quando alguém pedir.
+# Ver docs/decisoes/robos-de-teste.md.
+on:
+  schedule:
+    - cron: "17 6 * * *"   # 03:17 em Brasília (06:17 UTC), fora do horário da clínica
+  workflow_dispatch:
+    inputs:
+      minutos:
+        description: "Quanto tempo o explorador passeia"
+        default: "20"
+      semente:
+        description: "Repetir um passeio (a semente aparece no relatório); vazio sorteia"
+        default: ""
+
+jobs:
+  robo-explorador:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: cdml
+          POSTGRES_PASSWORD: cdml-ci
+          POSTGRES_DB: cdml_testes
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U cdml"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+      DOTNET_NOLOGO: "1"
+      CDML_TESTES_POSTGRES: "Host=localhost;Port=5432;Username=cdml;Password=cdml-ci;Database=cdml_testes"
+      CDML_ROBOS: explorador
+      CDML_ROBOS_MINUTOS: ${{ inputs.minutos || '20' }}
+      CDML_ROBOS_SEMENTE: ${{ inputs.semente }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Build
+        run: dotnet build CDML.sln -c Release -warnaserror
+      - name: Navegador dos robôs (Chromium do Playwright)
+        run: pwsh tests/CDML.Robos/bin/Release/net8.0/playwright.ps1 install --with-deps chromium
+      - name: Robô explorador
+        run: dotnet test tests/CDML.Robos -c Release --no-build --filter "FullyQualifiedName~Explorador" --logger "console;verbosity=normal"
+      - name: Relatório, capturas e registro do servidor
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: robo-explorador
+          path: TestResults/robos
+          if-no-files-found: ignore
+          retention-days: 14

@@ -1,0 +1,81 @@
+using System.Globalization;
+using System.Text;
+
+namespace CDML.Robos.Apoio;
+
+/// <summary>Um defeito achado por um robô, com o caminho para reproduzir.</summary>
+public sealed record Achado(string Robo, string Tela, int Largura, IReadOnlyList<string> Problemas, IReadOnlyList<string> Passos, string? Captura);
+
+/// <summary>
+/// O relatório da rodada (relatorio.md na pasta de saída e, no GitHub, o resumo da execução). Cada achado
+/// traz a tela, a largura, o que deu errado, o passo a passo e a captura.
+/// </summary>
+public sealed class Relatorio(string pasta)
+{
+    private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
+    private readonly List<Achado> _achados = [];
+    private readonly List<string> _notas = [];
+
+    public string PastaDasCapturas { get; } = Directory.CreateDirectory(Path.Combine(pasta, "capturas")).FullName;
+
+    public void Registrar(Achado achado)
+    {
+        lock (_achados)
+        {
+            _achados.Add(achado);
+        }
+    }
+
+    /// <summary>Uma linha de contexto (semente, tempo, quantas telas passou), para repetir a rodada.</summary>
+    public void Anotar(string nota)
+    {
+        lock (_notas)
+        {
+            _notas.Add(nota);
+        }
+    }
+
+    public void Gravar()
+    {
+        var texto = new StringBuilder();
+        texto.AppendLine("# Relatório dos robôs").AppendLine();
+        foreach (var nota in _notas)
+        {
+            texto.AppendLine("- " + nota);
+        }
+
+        texto.AppendLine();
+        if (_achados.Count == 0)
+        {
+            texto.AppendLine("Nenhum defeito achado nesta rodada.");
+        }
+
+        foreach (var (a, i) in _achados.Select((a, i) => (a, i + 1)))
+        {
+            texto.AppendLine(Inv, $"## {i}. {a.Robo} · `{a.Tela}` · {a.Largura} px").AppendLine();
+            foreach (var p in a.Problemas)
+            {
+                texto.AppendLine("- " + p);
+            }
+
+            texto.AppendLine().AppendLine("Passo a passo:").AppendLine();
+            foreach (var (passo, n) in a.Passos.Select((p, n) => (p, n + 1)))
+            {
+                texto.AppendLine(Inv, $"{n}. {passo}");
+            }
+
+            if (a.Captura is not null)
+            {
+                texto.AppendLine().AppendLine(Inv, $"Captura: `capturas/{Path.GetFileName(a.Captura)}`");
+            }
+
+            texto.AppendLine();
+        }
+
+        File.WriteAllText(Path.Combine(pasta, "relatorio.md"), texto.ToString());
+        if (Environment.GetEnvironmentVariable("GITHUB_STEP_SUMMARY") is { Length: > 0 } resumo)
+        {
+            File.AppendAllText(resumo, texto.ToString());
+        }
+    }
+}

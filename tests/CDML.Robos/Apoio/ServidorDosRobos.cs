@@ -1,0 +1,202 @@
+using System.Diagnostics;
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace CDML.Robos.Apoio;
+
+/// <summary>
+/// Sobe o CDML de verdade (o mesmo executável da clínica) num banco novo e numa porta livre, com a prévia ligada:
+/// os dados fictícios das telas. Guarda o registro do servidor, porque erro que a tela engole aparece ali.
+/// </summary>
+public sealed partial class ServidorDosRobos : IAsyncDisposable
+{
+    private readonly Process _processo;
+    private readonly StringBuilder _registro = new();
+    private readonly object _trava = new();
+    private int _lidoAte;
+
+    private ServidorDosRobos(Process processo, string endereco, string arquivoDoRegistro)
+    {
+        _processo = processo;
+        Endereco = endereco;
+        ArquivoDoRegistro = arquivoDoRegistro;
+    }
+
+    public string Endereco { get; }
+
+    public string ArquivoDoRegistro { get; }
+
+    public static async Task<ServidorDosRobos> SubirAsync(string conexao, string pastaDeSaida)
+    {
+        var porta = PortaLivre();
+        var endereco = $"http://localhost:{porta}";
+        var arquivo = Path.Combine(pastaDeSaida, "servidor.log");
+        var processo = Iniciar(conexao, [], endereco);
+        var servidor = new ServidorDosRobos(processo, endereco, arquivo);
+        processo.OutputDataReceived += (_, e) => servidor.Anotar(e.Data);
+        processo.ErrorDataReceived += (_, e) => servidor.Anotar(e.Data);
+        processo.BeginOutputReadLine();
+        processo.BeginErrorReadLine();
+
+        using var http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false });
+        var limite = DateTime.UtcNow.AddSeconds(120);
+        while (DateTime.UtcNow < limite)
+        {
+            if (processo.HasExited)
+            {
+                throw new InvalidOperationException("O CDML não subiu. Registro do servidor:\n" + servidor.TodoORegistro());
+            }
+
+            try
+            {
+                var resposta = await http.GetAsync(endereco + "/entrar");
+                if (resposta.StatusCode == HttpStatusCode.OK)
+                {
+                    return servidor;
+                }
+            }
+            catch (HttpRequestException)
+            {
+                // ainda subindo
+            }
+
+            await Task.Delay(500);
+        }
+
+        await servidor.DisposeAsync();
+        throw new TimeoutException("O CDML não respondeu em 2 minutos. Registro do servidor:\n" + servidor.TodoORegistro());
+    }
+
+    /// <summary>"acesso criar-gestor": o primeiro gestor do banco novo. Devolve a senha provisória que o comando mostra uma vez.</summary>
+    public static async Task<string> CriarGestorAsync(string conexao, string nome, string email)
+    {
+        using var processo = Iniciar(conexao, ["acesso", "criar-gestor", "--nome", nome, "--email", email], endereco: null);
+        var saida = await processo.StandardOutput.ReadToEndAsync();
+        var erro = await processo.StandardError.ReadToEndAsync();
+        await processo.WaitForExitAsync();
+        var achado = SenhaProvisoria().Match(saida);
+        return achado.Success
+            ? achado.Groups[1].Value
+            : throw new InvalidOperationException($"O criar-gestor não mostrou a senha provisória.\n{saida}\n{erro}");
+    }
+
+    /// <summary>Linhas novas do registro com falha do servidor ("fail:" ou "crit:" do ASP.NET Core) desde a última leitura.</summary>
+    public IReadOnlyList<string> FalhasNovas()
+    {
+        string novo;
+        lock (_trava)
+        {
+            novo = _registro.ToString(_lidoAte, _registro.Length - _lidoAte);
+            _lidoAte = _registro.Length;
+        }
+
+        var linhas = novo.Split('\n');
+        var falhas = new List<string>();
+        for (var i = 0; i < linhas.Length; i++)
+        {
+            if ((linhas[i].StartsWith("fail:", StringComparison.Ordinal) || linhas[i].StartsWith("crit:", StringComparison.Ordinal))
+                && !EhRuidoDeDesconexao(linhas, i))
+            {
+                // A linha seguinte traz a mensagem; o resto (a pilha) fica no servidor.log.
+                var mensagem = i + 1 < linhas.Length ? linhas[i + 1].Trim() : "";
+                falhas.Add($"servidor: {linhas[i].Trim()} {mensagem}".Trim());
+            }
+        }
+
+        return falhas;
+    }
+
+    /// <summary>
+    /// A única falha do registro que não é defeito: o navegador já saiu da tela (o robô foi para outra, ou fechou a aba)
+    /// e o servidor, ao descartar a conexão minutos depois, cancela a troca de endereço que estava pendente. Ninguém vê.
+    /// Fica restrito a esse caso: cancelamento dentro do RemoteNavigationManager ou o JS já desconectado.
+    /// </summary>
+    private static bool EhRuidoDeDesconexao(string[] linhas, int inicio)
+    {
+        var trecho = string.Join('\n', linhas.Skip(inicio).Take(8));
+        return trecho.Contains("Microsoft.JSInterop.JSDisconnectedException", StringComparison.Ordinal)
+               || (trecho.Contains("System.Threading.Tasks.TaskCanceledException", StringComparison.Ordinal)
+                   && trecho.Contains("RemoteNavigationManager", StringComparison.Ordinal));
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            if (!_processo.HasExited)
+            {
+                _processo.Kill(entireProcessTree: true);
+                await _processo.WaitForExitAsync();
+            }
+        }
+        catch (InvalidOperationException)
+        {
+            // já tinha saído
+        }
+
+        await File.WriteAllTextAsync(ArquivoDoRegistro, TodoORegistro());
+        _processo.Dispose();
+    }
+
+    private string TodoORegistro()
+    {
+        lock (_trava)
+        {
+            return _registro.ToString();
+        }
+    }
+
+    private void Anotar(string? linha)
+    {
+        if (linha is null)
+        {
+            return;
+        }
+
+        lock (_trava)
+        {
+            _registro.AppendLine(linha);
+        }
+    }
+
+    private static Process Iniciar(string conexao, string[] argumentos, string? endereco)
+    {
+        var raiz = ConfiguracaoDosRobos.RaizDoRepositorio;
+        var inicio = new ProcessStartInfo("dotnet")
+        {
+            WorkingDirectory = raiz,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+        };
+        foreach (var a in new[] { "run", "--no-build", "-c", ConfiguracaoDosRobos.ConfiguracaoDoBuild, "--no-launch-profile", "--project", Path.Combine(raiz, "src", "CDML.Web"), "--" }.Concat(argumentos))
+        {
+            inicio.ArgumentList.Add(a);
+        }
+
+        inicio.Environment["ConnectionStrings__Clinica"] = conexao;
+        inicio.Environment["ASPNETCORE_ENVIRONMENT"] = "Development";
+        inicio.Environment["Telas__Previa"] = "true";
+        // Erro de tela com a exceção inteira no navegador e no relatório (só aqui, nunca na clínica).
+        inicio.Environment["DetailedErrors"] = "true";
+        inicio.Environment["Logging__Console__FormatterName"] = "simple";
+        if (endereco is not null)
+        {
+            inicio.Environment["ASPNETCORE_URLS"] = endereco;
+        }
+
+        return Process.Start(inicio) ?? throw new InvalidOperationException("Não consegui iniciar o dotnet.");
+    }
+
+    private static int PortaLivre()
+    {
+        using var ouvinte = new TcpListener(IPAddress.Loopback, 0);
+        ouvinte.Start();
+        return ((IPEndPoint)ouvinte.LocalEndpoint).Port;
+    }
+
+    [GeneratedRegex(@"vence em 72 h\):\s*(\S+)")]
+    private static partial Regex SenhaProvisoria();
+}

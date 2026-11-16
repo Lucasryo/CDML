@@ -32,6 +32,8 @@
 .painel { display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto; min-height: 100dvh; gap: var(--esp-32); padding: var(--esp-48) var(--esp-64); }
 .painel__topo { display: flex; align-items: center; gap: var(--esp-24); padding-bottom: var(--esp-24); border-bottom: var(--traco-1) solid var(--cor-borda); }
 .painel__logo { margin-right: auto; }
+/* O "?" fica na borda direita do topo: o balão da dica abre para a esquerda, senão (mesmo escondido) empurra a tela para o lado em 1024 px. */
+.painel__topo .ajuda-tela .dica-balao { left: auto; right: 0; transform: none; }
 .painel__relogio { font: var(--peso-numero) var(--texto-32)/var(--linha-40) var(--fonte-titulo); font-variant-numeric: var(--numeros); }
 .painel__destaque, .painel__vazio { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--esp-16); text-align: center;
   padding: var(--esp-48); border: var(--traco-1) solid var(--cor-borda); border-radius: var(--raio-24); background: var(--cor-superficie); }

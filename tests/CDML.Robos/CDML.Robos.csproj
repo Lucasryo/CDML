@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Os robôs: um navegador de verdade (Playwright) usando o sistema com dados fictícios.
+       Sem CDML_ROBOS, todos aparecem como pulados: o "dotnet test" de sempre não muda. -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="FluentAssertions" Version="6.12.1" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.8.0" />
+    <PackageReference Include="Microsoft.Playwright" Version="1.63.0" />
+    <PackageReference Include="xunit" Version="2.5.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.5.3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Só para ler as rotas das telas (o explorador cobre tela nova sem ninguém lembrar) e migrar o banco. -->
+    <ProjectReference Include="..\..\src\CDML.Web\CDML.Web.csproj" />
+  </ItemGroup>
+
+</Project>

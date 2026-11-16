@@ -498,7 +498,8 @@
 
     private string? CpfDaBusca => _busca is { } b && b.Count(char.IsAsciiDigit) == 11 && !b.Any(char.IsLetter) ? string.Concat(b.Where(char.IsAsciiDigit)) : null;
 
-    private string RotuloDeCadastrar => NomeDaBusca is { } n ? $"Cadastrar {n}" : CpfDaBusca is not null ? "Cadastrar com este CPF" : "Cadastrar";
+    // O nome digitado entra no botão até 60 letras (cabe um nome completo); busca maior encurta, senão o botão sai da tela (achado do robô).
+    private string RotuloDeCadastrar => NomeDaBusca is { } n ? $"Cadastrar {(n.Length > 60 ? n[..60].TrimEnd() + "…" : n)}" : CpfDaBusca is not null ? "Cadastrar com este CPF" : "Cadastrar";
 
     private void Editar(FichaDoPaciente f)
     {
