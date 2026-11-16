@@ -111,8 +111,11 @@
     if (y + h > window.innerHeight && r.top - folga - h > 0) { y = r.top - folga - h; menu.style.transformOrigin = 'bottom right'; }
     menu.style.left = Math.max(folga, r.right - w) + 'px'; menu.style.top = y + 'px';
   }
+  /* Só o menu da LINHA fica preso à janela (prenderMenu); só ele fecha com a rolagem. O menu de chip e o "Mais filtros"
+     andam com o que os contém: fechar os dois a cada rolagem fazia o menu de chip, aberto dentro de um pop-out que se
+     reposiciona (o recebimento em frase), abrir e fechar no mesmo clique (achado do robô do roteiro). */
   window.addEventListener('scroll', function () {
-    var fora = document.querySelector('[data-menu-fora]');
+    var fora = document.querySelector('.menu-linha > [data-menu-fora]');
     if (fora) fora.click();
   }, true);
 

@@ -32,7 +32,7 @@ existir, o robô do roteiro passa a andar sobre o motor do faturamento e do fina
 
 ## 3. O que cada robô faz
 
-**Robô do roteiro** (`CDML_ROBOS=roteiro`, a cada PR, em torno de 5 minutos; 16 passos):
+**Robô do roteiro** (`CDML_ROBOS=roteiro`, a cada PR, em torno de 7 minutos; 22 passos):
 
 - **Entrada:** faz o primeiro acesso inteiro de uma gestora fictícia (senha provisória, senha nova, aplicativo autenticador,
   códigos de recuperação). Se o código do aplicativo vencer na virada dos 30 s, espera o seguinte e tenta de novo (até 3
@@ -53,12 +53,19 @@ existir, o robô do roteiro passa a andar sobre o motor do faturamento e do fina
   sai de Sem par e entra em Conciliadas). **Repasse:** fecha o repasse do primeiro profissional a fechar (clique duplo: só ele
   muda para Fechado). Na prévia, o fechamento não cria a conta em Contas a pagar (a prévia dos repasses só imita); quando os
   robôs andarem sobre a clínica fictícia no banco real, o roteiro volta a conferir a conta nova.
+- **Dinheiro que entra:** recebe R$ 100,00 de um título particular (forma e conta pelos chips do recebimento em frase;
+  clique duplo: o título fica "recebido em parte" com R$ 100,00, uma vez). **Caixa do dia:** abre com R$ 300,00 (uma abertura
+  só), registra uma sangria de R$ 100,00 (o esperado cai R$ 100,00) e fecha contando R$ 10,00 a menos; sem o motivo da
+  diferença não fecha; com ele, a tela diz "Caixa fechado. Contado …; diferença de −R$ 10,00."
+- **Antes da baixa:** a guia nova vem com o convênio e a carteirinha do cadastro do paciente e salva um rascunho só (clique
+  duplo). A senha de autorização: vazia, a frase de erro aparece; informada, a guia sai de "Sem senha".
+- **Todo mês:** o fechamento com pendência é recusado, a tela diz por quê e o mês continua aberto. A conta recorrente: dia
+  40 é recusado junto do campo; criada (uma só), pausada e reativada.
 - **Todas as telas:** abre cada tela em 1366, em 1024 e em 1024 com o menu aberto, e abre cada menu do título em 1024.
 
-**Ainda sem roteiro** (próximas levas, nesta ordem): o recebimento em Contas a receber e o Caixa do dia (conferido, diferença);
-a nova guia e as autorizações; o fechamento do mês; as contas recorrentes; a régua de cobrança; recados, retornos e documentos;
-a retenção; o pré-atendimento (confirmações e pedidos); os cadastros (convênios e preços, profissionais, especialidades,
-tabela do particular); os acessos e perfis. Até lá, essas telas contam com o "todas as telas" e com o explorador.
+**Ainda sem roteiro** (próximas levas, nesta ordem): a régua de cobrança; recados, retornos e documentos; a retenção; o
+pré-atendimento (confirmações e pedidos); os cadastros (convênios e preços, profissionais, especialidades, tabela do
+particular); os acessos e perfis. Até lá, essas telas contam com o "todas as telas" e com o explorador.
 
 **Robô explorador** (`CDML_ROBOS=explorador`, toda madrugada às 03:17, e quando alguém pedir pelo GitHub): por um tempo
 combinado (20 min na madrugada), faz "viagens" de até 15 ações. Cada viagem sorteia um perfil (gestor, gerente, financeiro,
@@ -99,6 +106,12 @@ pasta fica como artefato por 14 dias.
 6. **Menu do período no título passava da tela em 1024 px** (Fluxo e resultado). O seletor fica na borda direita do título e o
    menu abria para a direita. Agora, no título, abre para a esquerda. Passo novo no roteiro: abrir cada menu do título de cada
    tela em 1024.
+
+7. **O menu de chip abria e fechava no mesmo clique dentro de um pop-out** (o recebimento em frase de Contas a receber: forma
+   e conta). O `cdml-anima-popouts.js` fechava QUALQUER menu aberto a cada rolagem de qualquer elemento; o pop-out, ao
+   crescer com o menu, se reposiciona e dispara uma rolagem, e o menu fechava 15 ms depois de abrir. A pessoa clicava e "não
+   acontecia nada". Agora só o menu da linha (o único preso à janela) fecha com a rolagem; conferido que ele continua
+   fechando. O passo "recebimento em parte" do roteiro reprova sem a correção.
 
 ## 5. Como rodar
 

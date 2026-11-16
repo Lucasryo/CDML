@@ -17,6 +17,26 @@ internal static partial class Ajuda
         return achado.Success ? int.Parse(achado.Value, PtBr) : throw new InvalidOperationException($"A aba {idDaAba} não mostrou contagem: \"{texto}\".");
     }
 
+    /// <summary>Dinheiro como a tela mostra ("R$ 1.234,56", "−R$ 10,00") em decimal.</summary>
+    public static decimal Dinheiro(string texto)
+    {
+        var achado = Regex.Match(texto, @"(−|-)?\s*R\$\s*([\d.]+,\d{2})");
+        if (!achado.Success) throw new InvalidOperationException($"Não achei valor em dinheiro em \"{texto}\".");
+        var valor = decimal.Parse(achado.Groups[2].Value, NumberStyles.Number, PtBr);
+        return achado.Groups[1].Success ? -valor : valor;
+    }
+
+    /// <summary>Dinheiro como a tela escreve, para digitar e para conferir ("1.234,56").</summary>
+    public static string ParaDigitar(decimal valor) => valor.ToString("N2", PtBr);
+
+    /// <summary>Escolhe a opção de um menu de chip (MenuDeChip) pelo texto: abre o chip e clica a opção.</summary>
+    public static async Task EscolherNoChipAsync(IPage pagina, string idDoChip, string? texto = null)
+    {
+        await pagina.Locator("#" + idDoChip).ClickAsync();
+        var opcoes = pagina.Locator($"[id^='{idDoChip}-op-']");
+        await (texto is null ? opcoes.First : opcoes.Filter(new() { HasText = texto }).First).ClickAsync();
+    }
+
     /// <summary>Um sufixo para o dado inventado de cada rodada não colidir com o da rodada anterior.</summary>
     public static string Sufixo() => Random.Shared.Next(1000, 9999).ToString(PtBr);
 
