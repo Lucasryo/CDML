@@ -21,6 +21,44 @@ public sealed class ServicoDePacientes(IDadosDoFinanceiro dados, IUsuarioAtual u
     public async Task<IReadOnlyList<PacienteNaLista>> BuscarAsync(string? texto, int limite = 50, CancellationToken ct = default)
     {
         ExigirLeitura(PermissoesDaRecepcao.Ver);
+        var (q, temTexto) = ConsultaDaBusca(texto);
+        var ordenada = temTexto ? q.OrderBy(l => l.Nome) : q.OrderByDescending(l => l.CriadaEm);
+        var linhas = await Dados.ListarAsync(ordenada.Take(Math.Clamp(limite, 1, 200)), ct).ConfigureAwait(false);
+        return await NaListaAsync(linhas, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// A lista de Pacientes, paginada no banco (docs/decisoes/listas-e-paginacao.md): a mesma busca de <see cref="BuscarAsync"/>,
+    /// mas com a contagem de tudo o que a busca acha (e não só da página), quantos têm a ficha incompleta e quantos têm
+    /// horário marcado. O cadastro cresce sem limite: a tela nunca traz o cadastro inteiro.
+    /// </summary>
+    public async Task<ListaDePacientes> ListarAsync(FiltroDePacientes filtro, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(filtro);
+        ExigirLeitura(PermissoesDaRecepcao.Ver);
+        var (q, temTexto) = ConsultaDaBusca(filtro.Texto);
+        var hoje = Hoje;
+        var marcados = Dados.Ler<Agendamento>()
+            .Where(a => a.Data >= hoje && (a.Situacao == SituacaoDoAgendamento.Agendado || a.Situacao == SituacaoDoAgendamento.Confirmado));
+        var achados = await Dados.ContarAsync(q, ct).ConfigureAwait(false);
+        var incompletas = await Dados.ContarAsync(q.Where(l => !l.TemFicha || l.Nascimento == null || l.PreCadastro), ct).ConfigureAwait(false);
+        var comHorario = await Dados.ContarAsync(q.Where(l => marcados.Any(a => a.PacienteId == l.Id)), ct).ConfigureAwait(false);
+
+        var daAba = filtro.SoFichaIncompleta ? q.Where(l => !l.TemFicha || l.Nascimento == null || l.PreCadastro) : q;
+        var total = filtro.SoFichaIncompleta ? incompletas : achados;
+        var tamanho = Math.Clamp(filtro.TamanhoDaPagina, 1, 100);
+        var paginas = Math.Max(1, (total + tamanho - 1) / tamanho);
+        var numero = Math.Clamp(filtro.Pagina, 1, paginas);
+        // A ordem tem desempate pelo Id: a mesma pessoa não aparece em duas páginas nem some entre elas.
+        var ordenada = temTexto ? daAba.OrderBy(l => l.Nome).ThenBy(l => l.Id) : daAba.OrderByDescending(l => l.CriadaEm).ThenBy(l => l.Id);
+        var linhas = await Dados.ListarAsync(ordenada.Skip((numero - 1) * tamanho).Take(tamanho), ct).ConfigureAwait(false);
+        var itens = await NaListaAsync(linhas, ct).ConfigureAwait(false);
+        return new ListaDePacientes(new Pagina<PacienteNaLista>(itens, total, numero, tamanho), achados, incompletas, comHorario);
+    }
+
+    /// <summary>A busca de pacientes (nome, nome social, CPF, telefone, nascimento ou carteirinha), sem ordem nem limite.</summary>
+    private (IQueryable<LinhaDaBusca> Consulta, bool TemTexto) ConsultaDaBusca(string? texto)
+    {
         var q = from c in Dados.Ler<Contraparte>().Where(c => c.Tipo == TipoDeContraparte.Paciente && c.Ativa)
                 join f in Dados.Ler<Paciente>() on c.Id equals f.Id into fichas
                 from f in fichas.DefaultIfEmpty()
@@ -55,8 +93,12 @@ public sealed class ServicoDePacientes(IDadosDoFinanceiro dados, IUsuarioAtual u
             }
         }
 
-        var ordenada = t.Length == 0 ? q.OrderByDescending(l => l.CriadaEm) : q.OrderBy(l => l.Nome);
-        var linhas = await Dados.ListarAsync(ordenada.Take(Math.Clamp(limite, 1, 200)), ct).ConfigureAwait(false);
+        return (q, t.Length > 0);
+    }
+
+    /// <summary>As linhas lidas viram a linha da tela: convênios das carteirinhas ativas e o próximo horário marcado.</summary>
+    private async Task<IReadOnlyList<PacienteNaLista>> NaListaAsync(List<LinhaDaBusca> linhas, CancellationToken ct)
+    {
         if (linhas.Count == 0)
         {
             return [];

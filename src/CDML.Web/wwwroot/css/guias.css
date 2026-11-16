@@ -78,7 +78,6 @@
 
 .guias__rodape { display: flex; align-items: center; justify-content: space-between; gap: var(--esp-16); min-height: var(--controle-48); padding: 0 var(--esp-16); font: var(--tipo-corpo); color: var(--cor-texto-suave); }
 .guias__rodape b { color: var(--cor-texto); font-variant-numeric: var(--numeros); }
-.guias__paginas { display: inline-flex; align-items: center; gap: var(--esp-8); }
 
 /* Frase do pagamento da operadora, dentro da linha aberta */
 .frase-pagamento { display: flex; flex-wrap: wrap; align-items: center; gap: var(--esp-8); border: 0; margin: 0; padding: 0; font: var(--tipo-frase); }
@@ -122,6 +121,19 @@
 .modal--nova-guia .flutua__pe .campo { flex: 1; max-width: var(--larg-320); }
 .resolver-no-lugar { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(var(--larg-160), 1fr)); gap: var(--esp-8); padding: var(--esp-8); border-radius: var(--raio-16); background: var(--cor-superficie-2); }
 
+/* Layout fixo (docs/design-system/listas.md): a tela ocupa a altura da janela, as guias rolam dentro da caixa (busca e
+   cabeçalho das colunas em cima, o pé com a contagem e a paginação sempre à vista) e o detalhe tem a altura da lista. */
+.pagina:has(.guias__corpo) { height: var(--alt-tela); overflow-y: auto; }
+.pagina:has(.guias__corpo) :has(> .guias__corpo) { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+.pagina .guias__corpo { flex: 1 1 auto; min-height: var(--alt-320); grid-template-rows: minmax(0, 1fr); align-items: stretch; }
+.guias__corpo > .guias__caixa { display: flex; flex-direction: column; min-height: 0; max-height: 100%; }
+.guias__caixa > .guias__rolagem { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+.guias__caixa > .guias__rolagem:focus { outline: none; }
+.guias__caixa > .guias__rolagem:focus-visible { outline: var(--traco-2) solid var(--cor-foco); outline-offset: calc(var(--traco-2) * -1); }
+.guias__caixa > .guias__rodape { flex: none; border-top: var(--traco-1) solid var(--cor-borda); }
+.guias__rodape .tabela-rodape { border-top: 0; padding: 0; min-height: 0; gap: var(--esp-16); }
+.pagina .guias__corpo > .guias__detalhe { position: static; max-height: 100%; min-height: 0; }
+
 @media (max-width: 1279px) {
   .guias__corpo { grid-template-columns: minmax(0, 1fr) var(--larg-280); }
 }
@@ -130,6 +142,7 @@
   .guias__corpo { grid-template-columns: minmax(0, 1fr); }
   .guias__detalhe { position: fixed; top: var(--topo-flutuante); right: var(--esp-16); bottom: var(--esp-16); z-index: var(--z-paleta); width: var(--larg-320); overflow-y: auto; box-shadow: var(--sombra-popout); }
   .guias__detalhe[data-vazio="true"] { display: none; }
+  .pagina .guias__corpo > .guias__detalhe { position: fixed; max-height: none; }
   /* as abas de situação ganham a linha inteira (a última, "Todas", não fica fora da tela); o modo de ver sobe para a linha de cima */
   .guias__abas { flex-wrap: wrap-reverse; justify-content: flex-end; row-gap: var(--esp-8); }
   .guias__abas .segmentado--abas { flex: 1 1 100%; flex-wrap: wrap; column-gap: var(--esp-16); overflow-x: visible; }

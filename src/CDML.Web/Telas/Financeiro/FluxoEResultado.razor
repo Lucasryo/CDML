@@ -51,7 +51,7 @@
                     <span class="legenda__item">Em cada semana: as duas primeiras barras são entradas, as duas últimas, saídas</span>
                 </div>
             </div>
-            <TabelaExtrato TItem="SemanaDoFluxo" Itens="f.Semanas" Chave="s => s.Rotulo" Legenda="Fluxo de caixa do mês por semana">
+            <TabelaExtrato TItem="SemanaDoFluxo" Itens="f.Semanas" Chave="s => s.Rotulo" Legenda="Fluxo de caixa do mês por semana" Paginada="false">
                 <Cabecalho><th scope="col">Semana</th><th scope="col" class="num">Entradas previstas</th><th scope="col" class="num">Entraram</th><th scope="col" class="num col-media">Saídas previstas</th><th scope="col" class="num">Saíram</th><th scope="col" class="num col-larga">Saldo previsto</th><th scope="col" class="num">Saldo real</th></Cabecalho>
                 <Linha Context="s">
                     <td>@s.Rotulo</td>
@@ -93,7 +93,7 @@ else
                     <Variacao>@if (r.VariacaoPercentual is { } v) {<Variacao Texto="@Percentual(v)" Tipo="@(v >= 0 ? "bom" : "ruim")" />}</Variacao>
                 </Indicador>
             </FaixaDeIndicadores>
-            <TabelaExtrato TItem="LinhaDoResultado" Itens="r.Linhas" Chave="l => l.Grupo + l.Conta" Legenda="@($"Resultado de {Formato.Mes(r.Ano, r.Mes)} comparado a {r.RotuloDoAnterior}")" TamanhoDaPagina="100">
+            <TabelaExtrato TItem="LinhaDoResultado" Itens="r.Linhas" Chave="l => l.Grupo + l.Conta" Legenda="@($"Resultado de {Formato.Mes(r.Ano, r.Mes)} comparado a {r.RotuloDoAnterior}")" Paginada="false">
                 <Cabecalho><th scope="col">Conta</th><th scope="col" class="num">@Formato.Mes(r.Ano, r.Mes).Split(' ')[0]</th><th scope="col" class="num">@r.RotuloDoAnterior</th><th scope="col" class="num">Variação</th></Cabecalho>
                 <Linha Context="l">
                     <td>@if (l.Total) {<strong>@l.Conta</strong>} else {@l.Conta}</td>

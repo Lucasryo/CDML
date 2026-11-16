@@ -12,6 +12,9 @@ public interface IPacientesNaTela
 {
     Task<IReadOnlyList<PacienteNaLista>> BuscarAsync(string? texto, CancellationToken ct = default);
 
+    /// <summary>A lista da tela Pacientes, paginada no banco: uma página e os números de tudo o que a busca acha.</summary>
+    Task<ListaDePacientes> ListarAsync(FiltroDePacientes filtro, CancellationToken ct = default);
+
     Task<FichaDoPaciente?> ObterAsync(Guid pacienteId, CancellationToken ct = default);
 
     Task<IReadOnlyList<ConvenioDaRecepcao>> ConveniosAsync(CancellationToken ct = default);

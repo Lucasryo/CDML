@@ -1,5 +1,6 @@
 @* Filtro em pílula, com a contagem visível ANTES do clique. *@
-<button type="button" class="filtro" aria-pressed="@(Ativo ? "true" : "false")" @onclick="OnClick" @attributes="Atributos">@Texto@if (Contagem is { } c) {<span class="num">@c</span>}</button>
+@inject IServiceProvider Servicos
+<button type="button" class="filtro" aria-pressed="@(Ativo ? "true" : "false")" @onclick="ClicarAsync" @attributes="Atributos">@Texto@if (Contagem is { } c) {<span class="num">@c</span>}</button>
 
 @code {
     [Parameter, EditorRequired] public string Texto { get; set; } = string.Empty;
@@ -7,5 +8,12 @@
     [Parameter] public bool Ativo { get; set; }
     [Parameter] public EventCallback OnClick { get; set; }
     /// <summary>Atributos extras do botão (data-*).</summary>
+    /// <summary>Outro filtro é outra visão: a lista volta à página 1 (TrocaDeVisao).</summary>
+    private Task ClicarAsync()
+    {
+        TrocaDeVisao.Avisar(Servicos);
+        return OnClick.InvokeAsync();
+    }
+
     [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? Atributos { get; set; }
 }

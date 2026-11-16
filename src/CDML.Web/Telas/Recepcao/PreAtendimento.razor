@@ -273,7 +273,7 @@
             return;
         }
 
-        <TabelaExtrato TItem="ConfirmacaoDoHorario" Itens="itens" Chave="i => i.AgendamentoId" Legenda="A confirmação pelo WhatsApp de cada horário do dia"
+        <TabelaExtrato TItem="ConfirmacaoDoHorario" Itens="itens" Chave="i => i.AgendamentoId" Legenda="A confirmação pelo WhatsApp de cada horário do dia" Contexto="_data"
                        RotuloDoDetalhe="Horário escolhido" TituloDoDetalhe="i => i.Paciente" TituloDoVazio="Nenhum horário escolhido" IconeDoVazio="celular"
                        TextoDoVazio="Clique num horário para ver o que a mensagem fez e, se o paciente pediu algo, resolver." Resolvido="_resolvido"
                        Selecionado="@(_escolhido is { } e ? itens.FirstOrDefault(i => i.AgendamentoId == e) : null)" SelecionadoChanged="i => { _escolhido = i?.AgendamentoId; _r = null; }">

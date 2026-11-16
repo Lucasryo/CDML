@@ -58,6 +58,75 @@ public class ContextoDasTelas : TestContext
     }
 
     /// <summary>
+    /// A lista mostra 10 por página (docs/design-system/listas.md): passa pelas páginas, na ordem, e devolve o que
+    /// <paramref name="ler"/> acha em cada uma. Serve à lista recortada na tela e à paginada no banco (espera a página
+    /// nova chegar). Deixa a lista na última página lida.
+    /// </summary>
+    public static List<T> DeTodasAsPaginas<T>(IRenderedFragment tela, Func<IRenderedFragment, IEnumerable<T>> ler, Func<List<T>, bool>? basta = null)
+    {
+        ArgumentNullException.ThrowIfNull(tela);
+        ArgumentNullException.ThrowIfNull(ler);
+        var achados = new List<T>();
+        var paginas = tela.FindAll("[data-pagina]").Select(b => int.Parse(b.TextContent, System.Globalization.CultureInfo.InvariantCulture)).DefaultIfEmpty(1).Max();
+        for (var p = 1; p <= paginas; p++)
+        {
+            var numero = p.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            if (Texto(tela, ".paginacao [aria-current=page]") is { } atual && atual != numero)
+            {
+                IrParaAPagina(tela, p);
+            }
+
+            achados.AddRange(ler(tela));
+            if (basta?.Invoke(achados) == true) break;
+        }
+
+        return achados;
+    }
+
+    private static string? Texto(IRenderedFragment tela, string seletor)
+    {
+        var achados = tela.FindAll(seletor);
+        return achados.Count > 0 ? achados[0].TextContent : null;
+    }
+
+    /// <summary>Quantos itens a lista tem ao todo (o "de N" do pé da lista); sem pé, as linhas desenhadas.</summary>
+    public static int TotalDaLista(IRenderedFragment tela, string linhas = "tr[data-linha]")
+    {
+        ArgumentNullException.ThrowIfNull(tela);
+        var pe = Texto(tela, "[data-pagina-contagem]");
+        var de = pe?.LastIndexOf(" de ", StringComparison.Ordinal) ?? -1;
+        return de >= 0 ? int.Parse(pe![(de + 4)..], System.Globalization.CultureInfo.InvariantCulture) : tela.FindAll(linhas).Count;
+    }
+
+    /// <summary>Clica no número da página (vai à primeira, à última ou a uma vizinha, se o número não está à vista) e espera.</summary>
+    public static void IrParaAPagina(IRenderedFragment tela, int pagina)
+    {
+        ArgumentNullException.ThrowIfNull(tela);
+        var numero = pagina.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        for (var passos = 0; passos < 50 && Texto(tela, ".paginacao [aria-current=page]") != numero; passos++)
+        {
+            NaFila(tela, () =>
+            {
+                var botoes = tela.FindAll($"[data-pagina='{numero}']");
+                if (botoes.Count > 0) botoes[0].Click();
+                else tela.Find("[data-pagina-proxima]").Click();
+            });
+            Esperar(tela, () => tela.FindAll(".paginacao [aria-current=page]").Count == 1);
+        }
+
+        Esperar(tela, () => tela.Find(".paginacao [aria-current=page]").TextContent == numero);
+    }
+
+    /// <summary>O primeiro elemento da lista (em qualquer página) que atende à condição; a lista fica na página dele.</summary>
+    public static AngleSharp.Dom.IElement NaLista(IRenderedFragment tela, string seletor, Func<AngleSharp.Dom.IElement, bool> condicao)
+    {
+        ArgumentNullException.ThrowIfNull(tela);
+        if (tela.FindAll(seletor).FirstOrDefault(condicao) is { } aqui) return aqui;
+        DeTodasAsPaginas(tela, t => t.FindAll(seletor).Where(condicao).Select(_ => true), achou => achou.Count > 0);
+        return tela.FindAll(seletor).First(condicao);
+    }
+
+    /// <summary>
     /// Escolhe uma opção num chip da frase (MenuDeChip): abre, espera a opção existir, clica e espera o menu fechar.
     /// O menu só fecha depois de a tela terminar o que a escolha dispara (preencher pelo cadastro, gravar, conferir):
     /// quem chama já encontra o resultado. O manipulador de cada opção é recriado a cada redesenho, por isso o clique

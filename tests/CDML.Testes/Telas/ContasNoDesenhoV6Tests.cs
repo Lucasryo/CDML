@@ -23,7 +23,8 @@ public class ContasNoDesenhoV6Tests : ContextoDasTelas
     private FakeNavigationManager Nav => Services.GetRequiredService<FakeNavigationManager>();
 
     private static void Pronta(IRenderedFragment t) => Esperar(t, () => t.FindAll("[data-estado=carregando]").Count == 0 && (t.FindAll("tr[data-linha]").Count > 0 || t.FindAll(".vazio, .falha").Count > 0));
-    private static int Linhas(IRenderedFragment t) => t.FindAll("tr[data-linha]").Count;
+    /// <summary>As linhas da lista do filtro (todas as páginas: o "de N" do pé).</summary>
+    private static int Linhas(IRenderedFragment t) => TotalDaLista(t);
     private static AngleSharp.Dom.IElement Linha(IRenderedFragment t, string texto) => t.FindAll("tr[data-linha]").First(l => l.TextContent.Contains(texto, StringComparison.Ordinal));
     private static void ClicarNaLinha(IRenderedFragment t, string texto) => NaFila(t, () => Linha(t, texto).Click());
 

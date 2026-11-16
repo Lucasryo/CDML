@@ -91,7 +91,8 @@ public class FilaEPainelTelaTests : ContextoDasTelas
     public void A_ficha_traz_historico_faltas_contatos_declaracoes_e_a_autorizacao_so_com_senha_ou_sem()
     {
         var t = Abrir<Pacientes>(x => x.FindAll("tr[data-linha]").Count > 0);
-        NaFila(t, () => t.FindAll("tr[data-linha]").First(l => l.TextContent.Contains("Helena Prado Nunes", StringComparison.Ordinal) && !l.TextContent.Contains("sem data", StringComparison.Ordinal)).Click());
+        var helena = NaLista(t, "tr[data-linha]", l => l.TextContent.Contains("Helena Prado Nunes", StringComparison.Ordinal) && !l.TextContent.Contains("sem data", StringComparison.Ordinal));
+        NaFila(t, () => helena.Click());
         Esperar(t, () => t.FindAll("[data-contatos] [data-contato]").Count > 0);
         t.Find("[data-faltas]").TextContent.Should().Be("1 falta");
         t.FindAll("[data-declaracao]").Should().ContainSingle();

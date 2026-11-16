@@ -126,8 +126,9 @@ public class RecepcaoTelaTests : ContextoDasTelas
     public void Pacientes_busca_e_mostra_a_ficha_com_as_carteirinhas_sem_dado_de_dinheiro()
     {
         var t = Abrir<Pacientes>(x => x.FindAll("tr[data-linha]").Count > 0);
-        t.FindAll("tr[data-linha]").Should().HaveCountGreaterThan(10);
-        NaFila(t, () => t.FindAll("tr[data-linha]").First(l => l.TextContent.Contains("Rui Valadares Neto", StringComparison.Ordinal)).Click());
+        t.FindAll("tr[data-linha]").Should().HaveCount(10, "10 por página, lidos do banco");
+        TotalDaLista(t).Should().BeGreaterThan(10);
+        NaFila(t, () => NaLista(t, "tr[data-linha]", l => l.TextContent.Contains("Rui Valadares Neto", StringComparison.Ordinal)).Click());
         Esperar(t, () => t.FindAll("[data-carteirinha]").Count == 1);
         t.Find("[data-carteirinha]").TextContent.Should().Contain("Costa Verde").And.Contain("Vencida");
         t.Markup.Should().NotContain("R$");

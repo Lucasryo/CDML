@@ -26,8 +26,9 @@ public class GuiasTelaTests : ContextoDasTelas
         return t;
     }
 
+    /// <summary>A linha da guia, em qualquer página da lista (10 por página): a lista fica na página dela.</summary>
     private static AngleSharp.Dom.IElement LinhaDa(IRenderedFragment t, long numero) =>
-        t.FindAll("li[data-guia]").Single(l => l.GetAttribute("data-guia-numero") == numero.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        NaLista(t, "li[data-guia]", l => l.GetAttribute("data-guia-numero") == numero.ToString(System.Globalization.CultureInfo.InvariantCulture));
 
     private string UltimaNotificacao() => Services.GetRequiredService<Notificacoes>().Itens[^1].Texto;
 
@@ -46,7 +47,8 @@ public class GuiasTelaTests : ContextoDasTelas
         t.FindAll(".chip-resumo, .linha-guia__detalhe").Should().BeEmpty("a lista é tabela com fio e o detalhe fica no painel ao lado");
         t.Find("[data-com-pendencia]").TextContent.Should().Be("3 com pendência");
 
-        t.FindAll("li[data-guia]").Should().HaveCount(25, "as 18 do ciclo e as 7 glosadas da prévia (5 em recurso, 1 paga pelo recurso e 1 perda)");
+        t.FindAll("li[data-guia]").Should().HaveCount(10, "10 por página (docs/design-system/listas.md)");
+        t.Find("[data-pagina-contagem]").TextContent.Should().Be("1–10 de 25", "as 18 do ciclo e as 7 glosadas da prévia (5 em recurso, 1 paga pelo recurso e 1 perda)");
         LinhaDa(t, 153).GetAttribute("data-acao").Should().Be("Baixar");
         LinhaDa(t, 158).GetAttribute("data-acao").Should().Be("Resolver");
         LinhaDa(t, 158).QuerySelector("[data-pendencia]")!.TextContent.Should().StartWith("A carteirinha venceu em");

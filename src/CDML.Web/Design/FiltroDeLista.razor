@@ -1,6 +1,7 @@
 @* Filtro compacto em lista suspensa, para a barra de ferramentas da tabela. *@
+@inject IServiceProvider Servicos
 <span class="select"><label class="so-leitor" for="@Id">@Rotulo</label><select class="entrada entrada--compacta filtro filtro--lista" id="@Id" title="@(Opcoes.FirstOrDefault(o => o.Valor == Valor)?.Rotulo)"
-    @onchange="e => ValorChanged.InvokeAsync(e.Value?.ToString() ?? string.Empty)">
+    @onchange="e => MudarAsync(e.Value?.ToString())">
     @foreach (var o in Opcoes) {<option value="@o.Valor" selected="@(o.Valor == Valor)">@o.Rotulo</option>}
 </select><Icone Nome="seta" /></span>
 
@@ -10,4 +11,11 @@
     [Parameter, EditorRequired] public IReadOnlyList<Opcao> Opcoes { get; set; } = [];
     [Parameter] public string Valor { get; set; } = string.Empty;
     [Parameter] public EventCallback<string> ValorChanged { get; set; }
+
+    /// <summary>Outro filtro é outra visão: a lista volta à página 1 (TrocaDeVisao).</summary>
+    private Task MudarAsync(string? valor)
+    {
+        TrocaDeVisao.Avisar(Servicos);
+        return ValorChanged.InvokeAsync(valor ?? string.Empty);
+    }
 }

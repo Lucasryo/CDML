@@ -37,6 +37,15 @@ public sealed record DadosDoPaciente(
 public sealed record PacienteNaLista(Guid PacienteId, string Nome, string NomeCivil, DateOnly? DataDeNascimento, string? Cpf, string? Telefone,
     string? Convenios, DateOnly? ProximoAgendamento, bool FichaIncompleta);
 
+/// <summary>O pedido da lista de Pacientes: a busca, a aba (só fichas incompletas) e a página (a partir de 1).</summary>
+public sealed record FiltroDePacientes(string? Texto, bool SoFichaIncompleta = false, int Pagina = 1, int TamanhoDaPagina = 10);
+
+/// <summary>
+/// Uma página da lista de Pacientes e os números de TUDO o que a busca acha (não só da página): quantos achou, quantos
+/// têm a ficha incompleta e quantos têm horário marcado de hoje em diante. <see cref="Pagina{T}.Total"/> é o total da aba.
+/// </summary>
+public sealed record ListaDePacientes(Pagina<PacienteNaLista> Pagina, int Achados, int FichasIncompletas, int ComHorarioMarcado);
+
 public sealed record CarteirinhaNaFicha(Guid CarteirinhaId, Guid ConvenioId, string Convenio, string Numero, DateOnly? Validade, bool Vencida, bool Ativa);
 
 /// <summary>Um horário no histórico da ficha: com a falta, o cancelamento (quem cancelou e por quê), o encaixe e o sem horário.</summary>
@@ -94,6 +103,9 @@ public interface IServicoDePacientes
     /// ou carteirinha. Sem texto: os últimos cadastrados.
     /// </summary>
     Task<IReadOnlyList<PacienteNaLista>> BuscarAsync(string? texto, int limite = 50, CancellationToken ct = default);
+
+    /// <summary>A lista de Pacientes paginada no banco (Recepcao.Ver), com os números de tudo o que a busca acha.</summary>
+    Task<ListaDePacientes> ListarAsync(FiltroDePacientes filtro, CancellationToken ct = default);
 
     Task<FichaDoPaciente?> ObterAsync(Guid pacienteId, CancellationToken ct = default);
 

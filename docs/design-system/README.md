@@ -45,6 +45,10 @@ têm lista por trás abrem o detalhe no lugar); filtros de situação em pílula
 o painel de detalhe **logo abaixo da linha escolhida** (de 1024 a 1366 px não cabe uma tabela de dinheiro e um painel
 ao lado sem tirar coluna), com a única ação principal da tela no pé dele. Na linha, a ação rápida é botão de texto.
 
+**Listas, paginação e layout fixo** (decisão do dono, 15/11/2026): toda lista é a `TabelaExtrato`, com 10 linhas por
+página, a paginação numerada sempre no pé, a tela na altura da janela e a página no endereço (`?pagina=2`). O padrão
+está em [`listas.md`](listas.md); a decisão, em [`../decisoes/listas-e-paginacao.md`](../decisoes/listas-e-paginacao.md).
+
 **Filtro pelo endereço.** A lista que tem porta em outra tela lê o filtro do endereço e o devolve para ele quando a
 pessoa troca o filtro (com `replace`: o Voltar sai da tela). Contas a receber: `?situacao=aberto|vencido|hoje|parcial|recebido|todas`,
 `?origem=Particular|Convenio|OutrasReceitas`, `?busca=`, `?visao=convenio`. Contas a pagar:

@@ -1,11 +1,20 @@
-@* A tabela no padrão extrato: barra de ferramentas (busca com /, filtros em pílula), linhas clicáveis, j/k mudam a
-   linha, Enter abre a ação da linha, painel de detalhe e um rodapé com o total que fecha com as linhas.
-   O painel de detalhe fica AO LADO, à direita (o esqueleto da v6): cabeçalho com o nome, o apoio e o × de fechar, o
-   miolo que a tela entrega e a ação principal no pé (detalhe__pe). Sem linha escolhida, o painel diz isso. De 1024 a
-   1279 px a lista ocupa a largura e o painel flutua à direita, só quando há linha escolhida. Fecha no × ou com Esc,
-   e o foco volta para a linha que estava escolhida; clicar de novo na linha escolhida não fecha.
-   Com DetalheNaLinha, o detalhe abre no lugar, logo abaixo da linha escolhida (clicar de novo na linha fecha).
-   Com Flutua, a caixa não corta o que flutua (pop-out que nasce da linha); a tabela então precisa caber sem rolagem.
+@* A lista do sistema (docs/design-system/listas.md): a tabela no padrão extrato, com a barra de ferramentas, as linhas
+   clicáveis, o painel de detalhe ao lado e, no pé, a paginação numerada. Uma lista, um componente: tela com lista usa esta.
+   LAYOUT FIXO (decisão do dono, 15/11/2026; docs/decisoes/listas-e-paginacao.md): a lista é a última peça da tela e
+   ocupa a altura que sobra da janela; a janela não rola por causa dela. Ela mostra 10 linhas por página (Paginacao.TamanhoPadrao);
+   se a janela é baixa (768), as linhas rolam por DENTRO da caixa, com o cabeçalho preso, e o pé com "1–10 de 33" e
+   ‹ 1 2 3 › fica sempre à vista. O painel de detalhe tem a altura da lista e rola por dentro.
+   Página no endereço (?pagina=2), para voltar e compartilhar; trocar de aba, filtro ou busca (TrocaDeVisao) ou de Contexto
+   volta à página 1. Clique na paginação leva o foco para a lista (sem pular a tela); PageUp/PageDown trocam de página.
+   Duas formas de dar as linhas: todas (Itens; a página é recortada aqui) ou só a página (TotalDeItens + Pagina +
+   PaginaChanged: a consulta já veio paginada do banco). Paginada="false" é para demonstrativo (resultado do mês, fluxo
+   por semana): o total fecha com as linhas, então todas aparecem e não há pé de páginas.
+   Painel ao lado (o esqueleto da v6): cabeçalho com o nome, o apoio e o × de fechar, o miolo que a tela entrega e a ação
+   principal no pé (detalhe__pe). Sem linha escolhida, o painel diz isso. De 1024 a 1279 px a lista ocupa a largura e o
+   painel flutua à direita, só quando há linha escolhida. Fecha no × ou com Esc, e o foco volta para a linha que estava
+   escolhida; clicar de novo na linha escolhida não fecha. Com DetalheNaLinha, o detalhe abre no lugar, logo abaixo da
+   linha escolhida (clicar de novo na linha fecha). Com Flutua, a caixa não corta o que flutua (pop-out que nasce da
+   linha): as linhas não rolam por dentro, e a tela inteira rola se a janela for baixa.
    A tela só entrega itens, cabeçalho, células e o total: a soma e a regra vêm da camada de aplicação.
    Movimento (cdml-anima-listas.js): L1, a linha que a tela diz ter resolvido (Resolvido) e que saiu da lista na
    atualização seguinte desliza e some antes de a tabela se redesenhar; L2, as linhas de Novas entram abrindo espaço e
@@ -13,11 +22,13 @@
 @typeparam TItem
 @implements IAsyncDisposable
 @inject IJSRuntime JS
+@inject IServiceProvider Servicos
 
+<div class="@ClasseDaLista" data-lista data-paginas="@Paginas">
 @Ferramentas
-<div class="@(AoLado ? "grade grade--lado" : null)" data-painel-troca="@(AoLado ? "" : null)">
-    <div class="@(Flutua ? "tabela-caixa tabela-caixa--popout" : "tabela-caixa")">
-        <div class="@(Flutua ? null : "tabela-rolagem")">
+<div class="@(AoLado ? "lista__corpo grade grade--lado" : "lista__corpo")" data-painel-troca="@(AoLado ? "" : null)">
+    <div class="@ClasseDaCaixa">
+        <div class="@(Flutua ? null : "tabela-rolagem")" tabindex="-1" @ref="_rolagem" data-lista-rolagem>
             <table class="tabela@(Compacta ? " tabela--compacta" : "")">
                 <caption class="so-leitor">@Legenda</caption>
                 <thead><tr>@Cabecalho</tr></thead>
@@ -37,20 +48,10 @@
                 @if (Total is not null) {<tfoot><tr>@Total</tr></tfoot>}
             </table>
         </div>
-        @if (Itens.Count > TamanhoDaPagina)
+        @if (Paginada)
         {
-            <div class="tabela-rodape">
-                <span class="num">@(_pagina * TamanhoDaPagina + 1)–@Math.Min((_pagina + 1) * TamanhoDaPagina, Itens.Count) de @Itens.Count</span>
-                <nav class="paginacao" aria-label="Páginas">
-                    <button type="button" class="paginacao__pag" aria-label="Anterior" disabled="@(_pagina == 0)" @onclick="() => IrPara(_pagina - 1)"><Icone Nome="esquerda" /></button>
-                    @for (var p = 0; p < Paginas; p++)
-                    {
-                        var n = p;
-                        <button type="button" class="paginacao__pag" aria-current="@(n == _pagina ? "page" : null)" @onclick="() => IrPara(n)">@(n + 1)</button>
-                    }
-                    <button type="button" class="paginacao__pag" aria-label="Próxima" disabled="@(_pagina >= Paginas - 1)" @onclick="() => IrPara(_pagina + 1)"><Icone Nome="direita" /></button>
-                </nav>
-            </div>
+            <Paginacao Pagina="PaginaMostrada" Total="TotalGeral" TamanhoDaPagina="TamanhoDaPagina" PaginaChanged="IrParaAsync"
+                       AoEscolherComClique="FocarNaListaAsync" Rotulo="@($"Páginas: {Legenda}")" />
         }
     </div>
     @if (AoLado)
@@ -76,8 +77,10 @@
         </aside>
     }
 </div>
+</div>
 
 @code {
+    /// <summary>As linhas: todas as do filtro (a página é recortada aqui) ou, com <see cref="TotalDeItens"/>, só as da página.</summary>
     [Parameter, EditorRequired] public IReadOnlyList<TItem> Itens { get; set; } = [];
     [Parameter, EditorRequired] public Func<TItem, object> Chave { get; set; } = null!;
     [Parameter, EditorRequired] public RenderFragment Cabecalho { get; set; } = null!;
@@ -86,6 +89,7 @@
     /// (classe, data-linha, aria-selected) vêm depois e valem sobre estes.</summary>
     [Parameter] public Func<TItem, IReadOnlyDictionary<string, object>>? AtributosDaLinha { get; set; }
     [Parameter] public RenderFragment? Total { get; set; }
+    /// <summary>A linha de cima da lista (busca, filtros): fica entre as abas e a lista, fora da rolagem.</summary>
     [Parameter] public RenderFragment? Ferramentas { get; set; }
     [Parameter] public RenderFragment<TItem>? Detalhe { get; set; }
     [Parameter] public string RotuloDoDetalhe { get; set; } = "Detalhe";
@@ -102,13 +106,29 @@
     [Parameter] public EventCallback<TItem?> SelecionadoChanged { get; set; }
     /// <summary>Enter na linha selecionada (ou clique, quando não há detalhe): a ação principal da linha.</summary>
     [Parameter] public EventCallback<TItem> OnAbrir { get; set; }
-    [Parameter] public int TamanhoDaPagina { get; set; } = 25;
+    /// <summary>Linhas por página. O sistema usa 10 (Paginacao.TamanhoPadrao); só muda com motivo escrito na tela.</summary>
+    [Parameter] public int TamanhoDaPagina { get; set; } = Paginacao.TamanhoPadrao;
+    /// <summary>Falso só em demonstrativo (o total fecha com as linhas): todas aparecem, sem pé de páginas e sem layout fixo.</summary>
+    [Parameter] public bool Paginada { get; set; } = true;
+    /// <summary>Paginada no banco: quantos itens o filtro tem ao todo. Com ele, <see cref="Itens"/> é só a página
+    /// <see cref="Pagina"/>, e a troca de página vem por <see cref="PaginaChanged"/> (a tela lê a página nova).</summary>
+    [Parameter] public int? TotalDeItens { get; set; }
+    /// <summary>Paginada no banco: a página mostrada (a partir de 1).</summary>
+    [Parameter] public int Pagina { get; set; } = 1;
+    [Parameter] public EventCallback<int> PaginaChanged { get; set; }
+    /// <summary>A página vai para o endereço (?pagina=2). Falso na lista que não é a principal da tela (dentro de uma janela).</summary>
+    [Parameter] public bool PaginaNoEndereco { get; set; } = true;
+    /// <summary>O que a lista mostra (a aba, o dia, o filtro que não é componente do sistema): quando muda, volta à página 1.</summary>
+    [Parameter] public object? Contexto { get; set; }
+    /// <summary>Falso só na tela em que a lista vem depois de um painel alto (Recepção do dia: a mesa e o "agora" em cima):
+    /// lá a lista fica com a altura das 10 linhas e a página rola, em vez de espremer a lista no pé. Pergunta aberta ao dono.</summary>
+    [Parameter] public bool Fixa { get; set; } = true;
     [Parameter] public bool Compacta { get; set; }
     /// <summary>O detalhe abre no lugar, numa linha logo abaixo da escolhida, em vez do painel à direita. Pede <see cref="Colunas"/>.</summary>
     [Parameter] public bool DetalheNaLinha { get; set; }
     /// <summary>Quantas colunas a tabela tem (a linha do detalhe atravessa todas).</summary>
     [Parameter] public int Colunas { get; set; } = 1;
-    /// <summary>Há pop-out que nasce da linha: a caixa não corta o que flutua (e não rola de lado).</summary>
+    /// <summary>Há pop-out que nasce da linha: a caixa não corta o que flutua (e não rola de lado nem por dentro).</summary>
     [Parameter] public bool Flutua { get; set; }
     /// <summary>L1: a chave da linha que a pessoa acabou de resolver (pagou, informou a senha). Se ela não está mais na
     /// próxima lista que a tela entregar, sai com movimento (desliza e some) antes de a tabela se redesenhar. Uma vez por valor.</summary>
@@ -117,24 +137,54 @@
     /// abrindo espaço e ficam em lagoa clara por um instante. Uma vez por coleção entregue.</summary>
     [Parameter] public IReadOnlyCollection<object>? Novas { get; set; }
 
+    /// <summary>O nome da página no endereço (?pagina=2).</summary>
+    public const string ChaveNoEndereco = "pagina";
+
     private int _pagina;
     private bool _carregou;
     /// <summary>As linhas já desenhadas, pela chave: é para onde o foco volta quando o painel fecha.</summary>
     private readonly Dictionary<object, ElementReference> _linhas = [];
     private DotNetObjectReference<TabelaExtrato<TItem>>? _ref;
-    private ElementReference _corpo;
+    private ElementReference _corpo, _rolagem;
     private IReadOnlyList<TItem>? _itensAnteriores;
     private object? _resolvidoVisto;
     private IReadOnlyCollection<object>? _novasVistas;
     private bool _saindo;
+    private bool _contextoVisto;
+    private object? _contextoAnterior;
+    private object? _selecionadoVisto;
+    private bool _irAoTopo, _focarNaLista;
+    private string? _mostrarLinha;
+    private TrocaDeVisao? _troca;
 
     private bool AoLado => Detalhe is not null && !DetalheNaLinha;
-    private int Paginas => (Itens.Count + TamanhoDaPagina - 1) / TamanhoDaPagina;
-    private IEnumerable<TItem> PaginaAtual => Itens.Skip(_pagina * TamanhoDaPagina).Take(TamanhoDaPagina);
+    private bool NoBanco => TotalDeItens is not null;
+    private int TotalGeral => TotalDeItens ?? Itens.Count;
+    private int Paginas => Paginada ? Paginacao.Contar(TotalGeral, TamanhoDaPagina) : 1;
+    private int PaginaMostrada => NoBanco ? Math.Clamp(Pagina, 1, Paginas) : _pagina + 1;
+    private IEnumerable<TItem> PaginaAtual => !Paginada || NoBanco ? Itens : Itens.Skip(_pagina * TamanhoDaPagina).Take(TamanhoDaPagina);
+
+    /// <summary>A lista fixa (preenche a altura) é a paginada que não flutua; com mais de uma página, a caixa fica
+    /// com a altura toda e o pé não sobe e desce entre as páginas.</summary>
+    private string ClasseDaLista => !Paginada ? "lista lista--solta" : Flutua || !Fixa ? "lista lista--flutua" : "lista lista--fixa";
+    private string ClasseDaCaixa => "tabela-caixa" + (Flutua ? " tabela-caixa--popout" : null) + (Paginada && Paginas > 1 ? " tabela-caixa--paginas" : null);
+
+    protected override void OnInitialized()
+    {
+        _troca = Servicos.GetService(typeof(TrocaDeVisao)) as TrocaDeVisao;
+        if (_troca is not null) _troca.Trocou += VisaoTrocou;
+    }
 
     protected override async Task OnParametersSetAsync()
     {
-        if (_pagina > 0 && _pagina >= Paginas) _pagina = Math.Max(0, Paginas - 1);
+        // Contexto novo (outra aba, outro dia): página 1. O primeiro valor só se anota.
+        if (_contextoVisto && !Equals(Contexto, _contextoAnterior)) VoltarAoComeco();
+        _contextoVisto = true;
+        _contextoAnterior = Contexto;
+
+        if (!NoBanco && _pagina > 0 && _pagina >= Paginas) _pagina = Math.Max(0, Paginas - 1);
+        IrAteOEscolhido();
+
         var anteriores = _itensAnteriores;
         var trocou = !ReferenceEquals(Itens, anteriores);
         _itensAnteriores = Itens;
@@ -150,6 +200,18 @@
         finally { _saindo = false; }
     }
 
+    /// <summary>A linha escolhida de fora (endereço com ?pedido=, a busca que achou um só) fica à vista: a lista vai para a
+    /// página dela. Só quando a escolha MUDA; folhear com uma linha escolhida não puxa a lista de volta.</summary>
+    private void IrAteOEscolhido()
+    {
+        var chave = Selecionado is null ? null : Chave(Selecionado);
+        if (Equals(chave, _selecionadoVisto)) return;
+        _selecionadoVisto = chave;
+        if (chave is null || NoBanco || !Paginada) return;
+        var indice = Itens.Select(Chave).ToList().FindIndex(k => Equals(k, chave));
+        if (indice >= 0) _pagina = indice / TamanhoDaPagina;
+    }
+
     /// <summary>Enquanto a linha resolvida sai, a tabela não se redesenha: quem tira a linha é o redesenho seguinte.</summary>
     protected override bool ShouldRender() => !_saindo;
 
@@ -163,16 +225,91 @@
                 await JS.InvokeVoidAsync("cdmlAnima.listas.entrar", _corpo, novas.Select(n => n.ToString()).ToArray());
             }
 
+            if (_irAoTopo)
+            {
+                _irAoTopo = false;
+                var focar = _focarNaLista;
+                _focarNaLista = false;
+                await JS.InvokeVoidAsync("cdml.lista.topo", _rolagem, focar);
+            }
+
+            if (_mostrarLinha is { } linha)
+            {
+                _mostrarLinha = null;
+                await JS.InvokeVoidAsync("cdml.lista.mostrar", _corpo, linha);
+            }
+
             if (!firstRender) return;
             _ref = DotNetObjectReference.Create(this);
             await JS.InvokeVoidAsync("cdml.registrarLista", _ref);
+            // A página do endereço (?pagina=3): quem chegou por um link ou voltou para a tela cai onde estava.
+            if (Paginada && PaginaNoEndereco && !NoBanco && Selecionado is null)
+            {
+                var doEndereco = await JS.InvokeAsync<int>("cdml.lista.pagina", ChaveNoEndereco);
+                if (doEndereco > 1 && doEndereco - 1 != _pagina && doEndereco <= Paginas)
+                {
+                    _pagina = doEndereco - 1;
+                    StateHasChanged();
+                }
+            }
         }
+        catch (JSException) { }
+        catch (JSDisconnectedException) { }
+        catch (InvalidOperationException) { }
+        catch (TaskCanceledException) { }
+    }
+
+    /// <summary>Troca de página (paginação, PageUp/PageDown). Sobe a rolagem da caixa para a primeira linha e anota a
+    /// página no endereço; no banco, pede a página à tela.</summary>
+    private async Task IrParaAsync(int pagina)
+    {
+        var nova = Math.Clamp(pagina, 1, Paginas);
+        if (nova == PaginaMostrada) return;
+        _irAoTopo = true;
+        if (NoBanco)
+        {
+            await PaginaChanged.InvokeAsync(nova);
+        }
+        else
+        {
+            _pagina = nova - 1;
+        }
+
+        await AnotarNoEnderecoAsync(nova);
+    }
+
+    private Task FocarNaListaAsync()
+    {
+        _irAoTopo = true;
+        _focarNaLista = true;
+        StateHasChanged();
+        return Task.CompletedTask;
+    }
+
+    private async Task AnotarNoEnderecoAsync(int pagina)
+    {
+        if (!PaginaNoEndereco) return;
+        try { await JS.InvokeVoidAsync("cdml.lista.anotar", ChaveNoEndereco, pagina); }
         catch (JSException) { }
         catch (JSDisconnectedException) { }
         catch (InvalidOperationException) { }
     }
 
-    private void IrPara(int pagina) => _pagina = Math.Clamp(pagina, 0, Math.Max(0, Paginas - 1));
+    /// <summary>A visão mudou (aba, filtro, busca): página 1, no endereço também. Na lista paginada no banco quem volta à
+    /// página 1 é a tela, que lê de novo; aqui só o endereço se acerta.</summary>
+    private void VisaoTrocou() => _ = InvokeAsync(async () =>
+    {
+        var estava = PaginaMostrada;
+        VoltarAoComeco();
+        if (estava > 1) await AnotarNoEnderecoAsync(1);
+        StateHasChanged();
+    });
+
+    private void VoltarAoComeco()
+    {
+        if (_pagina != 0) _irAoTopo = true;
+        _pagina = 0;
+    }
 
     private async Task SelecionarAsync(TItem item)
     {
@@ -185,6 +322,7 @@
         if (DetalheNaLinha && Selecionado is not null && Equals(Chave(item), Chave(Selecionado)))
         {
             Selecionado = default;
+            _selecionadoVisto = null;
             await SelecionadoChanged.InvokeAsync(default);
             return;
         }
@@ -197,6 +335,7 @@
     {
         var chave = Selecionado is null ? null : Chave(Selecionado);
         Selecionado = default;
+        _selecionadoVisto = null;
         await SelecionadoChanged.InvokeAsync(default);
         if (chave is null || !_linhas.TryGetValue(chave, out var linha)) return;
         try { await linha.FocusAsync(); }
@@ -211,21 +350,38 @@
     {
         _carregou = true;
         Selecionado = item;
+        _selecionadoVisto = Chave(item);
         await SelecionadoChanged.InvokeAsync(item);
     }
 
-    /// <summary>j/k e setas (cdml.js): move a seleção uma linha.</summary>
+    /// <summary>j/k e setas (cdml.js): move a seleção uma linha. Na lista inteira, passa de página na borda; paginada no
+    /// banco, fica na página (a seguinte ainda não foi lida).</summary>
     [JSInvokable]
     public async Task Mover(int passo)
     {
-        if (Detalhe is null || Itens.Count == 0) return;
-        var lista = Itens.ToList();
+        if (Detalhe is null) return;
+        var lista = !NoBanco && Paginada ? Itens.ToList() : PaginaAtual.ToList();
+        if (lista.Count == 0) return;
         var atual = Selecionado is null ? -1 : lista.FindIndex(i => Equals(Chave(i), Chave(Selecionado)));
+        if (atual < 0 && !NoBanco && Paginada) atual = (_pagina * TamanhoDaPagina) - 1;
         var novo = Math.Clamp(atual + passo, 0, lista.Count - 1);
-        _pagina = novo / TamanhoDaPagina;
+        if (!NoBanco && Paginada && novo / TamanhoDaPagina != _pagina)
+        {
+            _pagina = novo / TamanhoDaPagina;
+            await AnotarNoEnderecoAsync(_pagina + 1);
+        }
+        _mostrarLinha = Chave(lista[novo])?.ToString();
         if (novo != atual) await InvokeAsync(() => EscolherAsync(lista[novo]));
         StateHasChanged();
     }
+
+    /// <summary>PageUp/PageDown fora de campo (cdml.js): a página anterior ou a próxima. O foco fica onde estava.</summary>
+    [JSInvokable]
+    public Task MudarDePagina(int passo) => Paginada ? InvokeAsync(async () =>
+    {
+        await IrParaAsync(PaginaMostrada + passo);
+        StateHasChanged();
+    }) : Task.CompletedTask;
 
     /// <summary>Enter (cdml.js): abre a ação principal da linha selecionada.</summary>
     [JSInvokable]
@@ -244,6 +400,7 @@
 
     public async ValueTask DisposeAsync()
     {
+        if (_troca is not null) _troca.Trocou -= VisaoTrocou;
         if (_ref is null) return;
         try { await JS.InvokeVoidAsync("cdml.soltarLista", _ref); }
         catch (JSDisconnectedException) { }
