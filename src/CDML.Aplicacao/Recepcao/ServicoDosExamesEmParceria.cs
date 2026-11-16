@@ -109,6 +109,17 @@ public sealed class ServicoDosExamesEmParceria(IDadosDoFinanceiro dados, IUsuari
         var data = d.DataDoExame!.Value;
         RegrasDaParceria.ConferirSenha(d.Senha, d.ValidadeDaSenha, data);
 
+        // O mesmo pedido duas vezes (duplo clique, ou outra pessoa no balcão) não gera duas guias: a guia que vale é a que já existe.
+        var exameId2 = exame!.Id;
+        var repetido = await Dados.PrimeiroAsync(
+            from p in Dados.Ler<PedidoDeExameEmParceria>().Where(p => p.PacienteId == pacienteId && p.TipoDeAtendimentoId == exameId2 && p.ConvenioId == convenioId && p.DataDoExame == data)
+            join g in Dados.Ler<Guia>().Where(g => g.Situacao != SituacaoDaGuia.Cancelada) on p.GuiaId equals g.Id
+            select (long?)g.Numero, ct).ConfigureAwait(false);
+        if (repetido is { } numeroJaPedido)
+        {
+            throw new RegraVioladaException($"{exame.Nome} já foi pedido para este paciente, neste convênio e neste dia (guia {numeroJaPedido}). Para pedir de novo, o faturamento cancela aquela guia.", "exame");
+        }
+
         var paciente = await ObterAsync(Dados.Ler<Contraparte>().Where(c => c.Id == pacienteId && c.Tipo == TipoDeContraparte.Paciente && c.Ativa),
             "Paciente não encontrado ou desativado: escolha outro.", "paciente", ct).ConfigureAwait(false);
         var convenio = await ObterAsync(Dados.Ler<ConvenioDeFaturamento>().Where(c => c.Id == convenioId), "Convênio não encontrado: recarregue a tela.", "convenio", ct)

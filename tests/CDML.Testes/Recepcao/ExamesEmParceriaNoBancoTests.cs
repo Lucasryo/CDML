@@ -94,6 +94,12 @@ public class ExamesEmParceriaNoBancoTests
         trilha.Single(x => x.Acao == "recepcao.exame-em-parceria").Resumo.Should()
             .Be($"Pedido de Mamografia em parceria (Aurora Exemplo) para Paciente Exemplo Parceria, em 13/11/2026: rascunho da guia {guia.Numero} enviado ao faturamento (carteirinha conferida)");
 
+        // O mesmo pedido de novo (duplo clique, outra pessoa no balcão) não gera outra guia.
+        var repetido = await servico.PedirAsync(new DadosDoPedidoEmParceria(c.Paciente, c.Exame, c.Aurora, Sexta, "AUR-EX-0001", new DateOnly(2027, 6, 30)));
+        (repetido.Sucesso, repetido.Campo).Should().Be((false, "exame"));
+        repetido.Mensagem.Should().Contain($"guia {guia.Numero}");
+        (await a.Banco().Set<Guia>().CountAsync()).Should().Be(1);
+
         // O faturamento vê a guia na fila dele; a recepção vê o pedido, sem valor.
         a.Usuario.Entrar("Diego Faturamento", [PermissoesDoFaturamento.Ver]);
         var fila = await a.Servico<IConsultasDoFaturamento>().ListarGuiasAsync(new FiltroDeGuias(SituacaoDaGuia.Rascunho));
@@ -176,9 +182,10 @@ public class ExamesEmParceriaNoBancoTests
 
         // Com a senha que o paciente trouxe, a guia nasce autorizada (e não entra como "sem senha").
         a.Usuario.Entrar("Joana Recepção", DaRecepcao);
-        (await servico.PedirAsync(new DadosDoPedidoEmParceria(c.Paciente, c.Exame, c.Costa, Sexta, "COS-EX-0009", new DateOnly(2027, 1, 31), "SENHA-77", Sexta.AddDays(-1))))
+        var outroDia = Sexta.AddDays(7);
+        (await servico.PedirAsync(new DadosDoPedidoEmParceria(c.Paciente, c.Exame, c.Costa, outroDia, "COS-EX-0009", new DateOnly(2027, 1, 31), "SENHA-77", outroDia.AddDays(-1))))
             .Campo.Should().Be("validadeDaSenha");
-        var comSenha = await servico.PedirAsync(new DadosDoPedidoEmParceria(c.Paciente, c.Exame, c.Costa, Sexta, "COS-EX-0009", new DateOnly(2027, 1, 31), "SENHA-77", Sexta.AddDays(20)));
+        var comSenha = await servico.PedirAsync(new DadosDoPedidoEmParceria(c.Paciente, c.Exame, c.Costa, outroDia, "COS-EX-0009", new DateOnly(2027, 1, 31), "SENHA-77", Sexta.AddDays(20)));
         comSenha.Sucesso.Should().BeTrue(comSenha.Mensagem);
         comSenha.Valor!.AguardaAutorizacao.Should().BeFalse();
         var guia = await a.Banco().Set<Guia>().AsNoTracking().SingleAsync(g => g.Numero == comSenha.Valor.NumeroDaGuia);

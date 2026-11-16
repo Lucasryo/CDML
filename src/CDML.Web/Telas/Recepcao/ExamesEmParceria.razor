@@ -146,6 +146,7 @@
     {
         if (_form is not { } f) return;
         f.PacienteId = id;
+        _r = null;
         await PreverAsync();
     }
 
@@ -153,6 +154,7 @@
     {
         if (_form is not { } f) return;
         f.ExameId = Guid.TryParse(v, out var id) ? id : null;
+        _r = null;
         // O sistema preenche o que sabe: exame com um convênio só já vem com ele escolhido.
         var parceiros = Exame(f)?.ConveniosParceiros ?? [];
         f.ConvenioId = parceiros.Count == 1 ? parceiros[0].ConvenioId : parceiros.Any(c => c.ConvenioId == f.ConvenioId) ? f.ConvenioId : null;
@@ -163,10 +165,14 @@
     {
         if (_form is not { } f) return;
         f.ConvenioId = Guid.TryParse(v, out var id) ? id : null;
+        _r = null;
         await PreverAsync();
     }
 
-    /// <summary>A carteirinha do cadastro e se o convênio exige autorização: vêm quando paciente, exame e convênio estão escolhidos.</summary>
+    /// <summary>
+    /// A carteirinha do cadastro e se o convênio exige autorização: vêm quando paciente, exame e convênio estão escolhidos. Trocar
+    /// a escolha tira a recusa anterior (ela falava do que estava escolhido antes).
+    /// </summary>
     private async Task PreverAsync()
     {
         if (_form is not { PacienteId: { } p, ExameId: { } e, ConvenioId: { } c } f)
