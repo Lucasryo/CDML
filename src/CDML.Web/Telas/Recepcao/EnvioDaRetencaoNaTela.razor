@@ -1,0 +1,62 @@
+@using CDML.Aplicacao.Recepcao.Retencao
+@inject IRetencaoNaTela Servico
+@inject Notificacoes Notificacoes
+@* Envio e preço da retenção: ligar os convites pelo WhatsApp (decisão da direção: mensagem de marketing a terceiro, LGPD) e o
+   preço que a Meta cobra pela mensagem de marketing, para a estimativa do lote. O modo do servidor (desligado, arquivo, Cloud
+   API) não muda aqui: é do servidor. Só para quem tem Recepcao.ConfigurarRetencao. *@
+
+<Flutuante Aberto="_aberto" OnFechar="() => _aberto = false" Id="envio-da-retencao" Tipo="modal modal--dialogo" Titulo="Envio e preço dos convites">
+    <ChildContent>
+        @if (_r is { Ok: false, Erros.Count: 0 } r) {<Aviso Tipo="erro" data-recusa>@r.Mensagem</Aviso>}
+        @if (_estado?.Modo == CDML.Aplicacao.Portas.ModoDoEnvioDeWhatsApp.Desligado)
+        {
+            <Aviso Tipo="info">O WhatsApp oficial está desligado neste servidor: mesmo ligados aqui, nenhum convite sai até a clínica cadastrar o número na Meta e quem administra o servidor ligar.</Aviso>
+        }
+        <label class="marca"><input type="checkbox" checked="@_ligados" @onchange="e => _ligados = e.Value is true" data-convites-ligados />Convidar pelo WhatsApp (mensagem de marketing)</label>
+        <p class="t-12 suave">Ligar é decisão da direção: o convite é marketing (LGPD: finalidade própria e aceite do paciente) e cada mensagem entregue é cobrada pela Meta. Mesmo ligado, nada sai sozinho: cada convite é um clique de quem tem permissão.</p>
+        <CampoTexto Rotulo="Preço da mensagem de marketing (R$)" Id="rt-preco" Numerico="true" Opcional="true" Valor="@_preco" ValorChanged="v => _preco = v" Erro="@_r?.Erro("Preco")"
+                    Exemplo="0,35" Dica="Da tabela da Meta para o Brasil, em reais (confira a vigente). Serve só para estimar o custo do lote." />
+        @if (_estado?.AlteradaEm is { } em) {<p class="t-12 suave">Alterado por @_estado.AlteradaPor em @Formato.DataHora(em).</p>}
+    </ChildContent>
+    <Rodape><Botao OnClick="() => _aberto = false">Voltar</Botao><Botao Tipo="principal" OnClick="SalvarAsync" RotuloAoGravar="Salvando…" data-acao="salvar-envio">Salvar</Botao></Rodape>
+</Flutuante>
+
+@code {
+    [Parameter] public EventCallback OnMudou { get; set; }
+
+    private bool _aberto, _ligados;
+    private string? _preco;
+    private EnvioDaRetencao? _estado;
+    private ResultadoDaAcao? _r;
+
+    public void Abrir(EnvioDaRetencao estado)
+    {
+        ArgumentNullException.ThrowIfNull(estado);
+        _estado = estado;
+        _ligados = estado.ConvitesLigados;
+        _preco = estado.PrecoPorMensagem?.ToString("0.00##", System.Globalization.CultureInfo.GetCultureInfo("pt-BR"));
+        _r = null;
+        _aberto = true;
+    }
+
+    private async Task SalvarAsync()
+    {
+        decimal? preco = null;
+        if (!string.IsNullOrWhiteSpace(_preco))
+        {
+            if (!decimal.TryParse(_preco.Replace("R$", string.Empty, StringComparison.Ordinal).Trim(), System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.GetCultureInfo("pt-BR"), out var p))
+            {
+                _r = ResultadoDaAcao.Recusado("Nada foi gravado. Corrija o campo marcado.", new Dictionary<string, string> { ["Preco"] = "Digite o preço em reais, como 0,35." });
+                return;
+            }
+
+            preco = p;
+        }
+
+        _r = await Servico.SalvarEnvioAsync(_ligados, preco);
+        if (!_r.Ok) return;
+        Notificacoes.Sucesso(_r.Mensagem);
+        _aberto = false;
+        await OnMudou.InvokeAsync();
+    }
+}

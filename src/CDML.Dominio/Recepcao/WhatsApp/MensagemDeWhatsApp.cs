@@ -12,7 +12,10 @@ public enum FinalidadeDaMensagem
     OfertaDeVaga = 2,
 
     /// <summary>Mensagem de teste pedida na tela Integrações (sem paciente).</summary>
-    Teste = 3
+    Teste = 3,
+
+    /// <summary>Convite de retenção (categoria marketing na Meta): "faz tempo que você não vem; quer agendar?". Só com o aceite do paciente.</summary>
+    ConviteDeRetencao = 4
 }
 
 /// <summary>
@@ -54,7 +57,16 @@ public enum RespostaDoPaciente
     PediuRemarcar = 2,
     AceitouVaga = 3,
     RecusouVaga = 4,
-    PediuCancelar = 5
+    PediuCancelar = 5,
+
+    /// <summary>Convite de retenção: "Quero agendar" vira pedido para a secretária (ligar e marcar).</summary>
+    QuerAgendar = 6,
+
+    /// <summary>Convite de retenção: "Agora não". Nada a fazer; a regra espera o intervalo mínimo.</summary>
+    AgoraNao = 7,
+
+    /// <summary>Convite de retenção: "Parar de receber". O paciente sai de todas as regras (opt-out), sem depender de ninguém.</summary>
+    PararDeReceber = 8
 }
 
 /// <summary>

@@ -38,11 +38,15 @@ public sealed record TesteDoWhatsApp(DesfechoExterno Desfecho, bool SoEmArquivo,
 /// <param name="Horario">O horário a que a resposta se refere ("ter 18/11 às 09:00"), quando se sabe; com <paramref name="Profissional"/>.</param>
 /// <param name="EhPedido">Pedido de remarcar ou cancelar: fecha cancelando, remarcando ou mantendo (não "marcar como lida").</param>
 /// <param name="HorarioMudou">O horário do agendamento já não é o que a mensagem levou (remarcado depois do envio).</param>
+/// <param name="Convite">Resposta a um convite de retenção: o nome da regra.</param>
 public sealed record MensagemDoPacienteNaTela(Guid Id, DateTimeOffset RecebidaEm, Guid? PacienteId, string Quem, string TelefoneMascarado, Guid? AgendamentoId,
     string? Horario, string? Profissional, TipoDaMensagemRecebida Tipo, RespostaDoPaciente Interpretacao, string? Texto, string Efeito, bool PedeAcao, DateTimeOffset? ResolvidaEm,
     string? ResolvidaPor, DesfechoDoPedido Desfecho = DesfechoDoPedido.Aberto, bool EhPedido = false, DateOnly? Data = null, SituacaoDoAgendamento? SituacaoDoAgendamento = null,
-    bool HorarioMudou = false)
+    bool HorarioMudou = false, string? Convite = null)
 {
+    /// <summary>Resposta "Quero agendar" a um convite de retenção: a ação é ligar e marcar (não há horário a mexer).</summary>
+    public bool QuerAgendar => Interpretacao == RespostaDoPaciente.QuerAgendar;
+
     public bool Aberta => PedeAcao && ResolvidaEm is null;
 }
 

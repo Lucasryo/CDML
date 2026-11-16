@@ -369,6 +369,7 @@ public sealed partial class RecepcaoDaPrevia
         WhatsAppDaPrevia.SemearPedidos(d, hoje, calendario, agora);
         SemearPendencias(d, hoje, autor, agora);
         SemearMesa(d, hoje, agoraReal, autor, agora);
+        SemearRetencao(d, hoje, agora);
         return d;
     }
 

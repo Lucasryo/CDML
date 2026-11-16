@@ -150,7 +150,13 @@ public sealed class ProcessadorDoWebhookDoWhatsApp(IDadosDoFinanceiro dados, IRe
                 ? "Mensagem de um número que não está no cadastro: leia e, se precisar, ligue de volta."
                 : "Mensagem do paciente: leia e ligue de volta se precisar (o sistema não responde pelo WhatsApp).";
         }
-        else if (respondida!.Resposta != RespostaDoPaciente.Nenhuma && respondida.Resposta != interpretacao)
+        else if (respondida!.Finalidade == FinalidadeDaMensagem.ConviteDeRetencao)
+        {
+            // O convite de retenção: a resposta vai para o convite; "Parar de receber" tira o paciente de todas as regras na hora.
+            respondida.RegistrarResposta(interpretacao, r.Quando);
+            (efeito, pedeAcao) = await ResponderAoConviteAsync(respondida, interpretacao, r.Quando, agora, ct).ConfigureAwait(false);
+        }
+        else if (respondida.Resposta != RespostaDoPaciente.Nenhuma && respondida.Resposta != interpretacao)
         {
             // Confirmou e depois pediu para cancelar (ou o contrário): vale o pedido mais novo, para a secretária decidir.
             efeito = $"Mudou a resposta (antes: {Rotulo(respondida.Resposta)}; agora: {Rotulo(interpretacao)})."
@@ -196,6 +202,58 @@ public sealed class ProcessadorDoWebhookDoWhatsApp(IDadosDoFinanceiro dados, IRe
             dados.Descartar();
             throw;
         }
+    }
+
+    /// <summary>
+    /// A resposta ao convite de retenção. "Quero agendar" vira pedido para a recepção (Pré-atendimento › Pedidos dos pacientes e
+    /// o sino): ligar e marcar. "Agora não" não pede nada (a regra espera o intervalo). "Parar de receber" tira o paciente de
+    /// todas as regras no mesmo salvamento, sem depender de ninguém (é direito do titular). Tocar de novo não muda nada.
+    /// </summary>
+    private async Task<(string Efeito, bool PedeAcao)> ResponderAoConviteAsync(MensagemDeWhatsApp m, RespostaDoPaciente resposta, DateTimeOffset quando,
+        DateTimeOffset agora, CancellationToken ct)
+    {
+        var convite = await dados.PrimeiroAsync(dados.Consultar<ConviteDeRetencao>().Where(c => c.MensagemId == m.Id), ct).ConfigureAwait(false);
+        var regra = convite is null ? null
+            : await dados.PrimeiroAsync(dados.Ler<RegraDeRetencao>().Where(x => x.Id == convite.RegraId).Select(x => x.Nome), ct).ConfigureAwait(false);
+        var daRegra = regra is null ? string.Empty : $" (convite \"{regra}\")";
+        var noConvite = resposta switch
+        {
+            RespostaDoPaciente.QuerAgendar => RespostaAoConvite.QuerAgendar,
+            RespostaDoPaciente.AgoraNao => RespostaAoConvite.AgoraNao,
+            _ => RespostaAoConvite.PararDeReceber,
+        };
+        var mudou = convite?.RegistrarResposta(noConvite, quando) ?? true;
+        if (resposta == RespostaDoPaciente.PararDeReceber)
+        {
+            if (m.PacienteId is not { } paciente)
+            {
+                return ("Pediu para parar de receber, mas o paciente não foi encontrado: tire-o da retenção pela tela.", true);
+            }
+
+            var preferencia = await dados.PrimeiroAsync(dados.Consultar<PreferenciaDeRetencao>().Where(p => p.Id == paciente), ct).ConfigureAwait(false);
+            if (preferencia is null)
+            {
+                preferencia = PreferenciaDeRetencao.Nova(paciente);
+                dados.Adicionar(preferencia);
+            }
+
+            if (preferencia.NaoReceberMais(MotivoDeNaoReceber.PediuPeloWhatsApp, null, PeloPaciente, agora))
+            {
+                dados.Adicionar(RegistroDeAuditoria.Novo("retencao.nao-receber", nameof(PreferenciaDeRetencao), paciente,
+                    $"O paciente pediu pelo WhatsApp para não receber mais convites{daRegra}: saiu de todas as regras de retenção", null, PeloPaciente, agora));
+            }
+
+            return ("Pediu para não receber mais convites: saiu de todas as regras de retenção. Nada a fazer.", false);
+        }
+
+        if (!mudou)
+        {
+            return ($"Tocou de novo em \"{(resposta == RespostaDoPaciente.QuerAgendar ? ModelosDoWhatsApp.BotaoQueroAgendar : ModelosDoWhatsApp.BotaoAgoraNao)}\": nada muda.", false);
+        }
+
+        return resposta == RespostaDoPaciente.QuerAgendar
+            ? ($"Quer agendar{daRegra}: ligue para o paciente e marque o horário.", true)
+            : ($"Agora não{daRegra}: a regra espera o intervalo para convidar de novo. Nada a fazer.", false);
     }
 
     private async Task<(string Efeito, bool PedeAcao)> ConfirmarAsync(MensagemDeWhatsApp m, DateTimeOffset agora, CancellationToken ct)
@@ -253,6 +311,9 @@ public sealed class ProcessadorDoWebhookDoWhatsApp(IDadosDoFinanceiro dados, IRe
         RespostaDoPaciente.PediuCancelar => "pediu para cancelar",
         RespostaDoPaciente.AceitouVaga => "quer o horário",
         RespostaDoPaciente.RecusouVaga => "não pode",
+        RespostaDoPaciente.QuerAgendar => "quer agendar",
+        RespostaDoPaciente.AgoraNao => "agora não",
+        RespostaDoPaciente.PararDeReceber => "parar de receber",
         _ => "nenhuma",
     };
 }

@@ -353,7 +353,7 @@ public class WhatsAppNoBancoTests
         teste.Valor!.Desfecho.Should().Be(DesfechoExterno.Sucesso);
         var estado = await gestor.EstadoAsync();
         (estado.UltimoTeste!.Situacao, estado.ConfirmacaoLigada, estado.EnderecoDoWebhook).Should().Be((SituacaoDaMensagem.Enviada, true, "/integracoes/whatsapp/webhook"));
-        estado.Modelos.Select(m => m.Nome).Should().Equal("cdml_confirmacao_de_horario", "cdml_oferta_de_horario");
+        estado.Modelos.Select(m => m.Nome).Should().Equal("cdml_confirmacao_de_horario", "cdml_oferta_de_horario", "cdml_convite_de_retorno", "cdml_lembrete_de_cuidado");
         (await a.Banco().Set<RegistroDeAuditoria>().CountAsync(x => x.Acao == "whatsapp.configuracao")).Should().Be(1);
     }
 

@@ -91,10 +91,12 @@ public class FilaEPainelTelaTests : ContextoDasTelas
     public void A_ficha_traz_historico_faltas_contatos_declaracoes_e_a_autorizacao_so_com_senha_ou_sem()
     {
         var t = Abrir<Pacientes>(x => x.FindAll("tr[data-linha]").Count > 0);
-        bool EhHelena(AngleSharp.Dom.IElement l) => l.TextContent.Contains("Helena Prado Nunes", StringComparison.Ordinal) && !l.TextContent.Contains("sem data", StringComparison.Ordinal);
-        NaLista(t, "tr[data-linha]", EhHelena);
-        // Acha a linha de novo dentro da fila: a troca de página redesenha a lista, e a linha achada antes pode ser a de antes.
-        NaFila(t, () => t.FindAll("tr[data-linha]").First(EhHelena).Click());
+        // A prévia tem duas Helenas iguais na lista (nome e nascimento): a do histórico e o pré-cadastro duplicado, que espera a
+        // mescla. As duas nascem no mesmo instante e a lista paginada desempata pelo Id, então a ordem entre elas muda a cada
+        // execução. A recepção acha a certa como no balcão: pela carteirinha, que só a do histórico tem.
+        NaFila(t, () => t.Find("#pa-busca").Input("AUR-0042-7781"));
+        Esperar(t, () => t.FindAll("tr[data-linha]").Count == 1);
+        NaFila(t, () => t.Find("tr[data-linha]").Click());
         Esperar(t, () => t.FindAll("[data-contatos] [data-contato]").Count > 0);
         t.Find("[data-faltas]").TextContent.Should().Be("1 falta");
         t.FindAll("[data-declaracao]").Should().ContainSingle();

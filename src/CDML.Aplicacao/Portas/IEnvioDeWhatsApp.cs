@@ -24,6 +24,12 @@ public sealed record HorarioNaMensagem(string PrimeiroNome, string Clinica, stri
 /// NUNCA repete sozinho um envio sem resposta.</param>
 public sealed record PedidoDeWhatsApp(string Para, HorarioNaMensagem Horario, string ChaveDeIdempotencia);
 
+/// <summary>O que vai no convite de retenção: só o primeiro nome e o nome da clínica (LGPD: nada de profissional, procedimento ou data).</summary>
+public sealed record ConviteNaMensagem(string PrimeiroNome, string Clinica);
+
+/// <summary>O convite de retenção (modelo de marketing). Mesmas regras do pedido de horário: chave única, nunca repetido sozinho.</summary>
+public sealed record PedidoDeConviteDeWhatsApp(string Para, ModeloDaRetencao Modelo, ConviteNaMensagem Convite, string ChaveDeIdempotencia);
+
 /// <summary>A resposta da Meta em três (mais "não configurado"). <paramref name="SoEmArquivo"/>: modo arquivo, nada saiu.</summary>
 public sealed record RespostaDoWhatsApp(DesfechoExterno Desfecho, string? IdNaMeta, string? Motivo, bool SoEmArquivo = false);
 
@@ -57,6 +63,12 @@ public interface IEnvioDeWhatsApp
 
     /// <summary>A oferta de um horário que abriu (lista de espera), com os botões "Quero o horário" e "Não posso".</summary>
     Task<RespostaDoWhatsApp> EnviarOfertaDeVagaAsync(PedidoDeWhatsApp pedido, CancellationToken ct = default);
+
+    /// <summary>O nome, na Meta, do modelo de convite de retenção (padrão do sistema ou o do servidor).</summary>
+    string NomeDoModeloDeRetencao(ModeloDaRetencao modelo);
+
+    /// <summary>O convite de retenção (categoria marketing), com os botões "Quero agendar", "Agora não" e "Parar de receber".</summary>
+    Task<RespostaDoWhatsApp> EnviarConviteDeRetencaoAsync(PedidoDeConviteDeWhatsApp pedido, CancellationToken ct = default);
 }
 
 /// <summary>Um status de mensagem que a Meta mandou ao webhook ("sent", "delivered", "read", "failed").</summary>
