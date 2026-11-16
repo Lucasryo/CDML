@@ -1,0 +1,117 @@
+/* ================= A mesa da secretária: os profissionais do dia, a linha do tempo e o imprevisto.
+   Tudo de token (regra de 8); a cor só diz o estado; fio no lugar de sombra (a sombra fica no pop-out). Nenhum valor em
+   dinheiro. docs/decisoes/recepcao-mesa-da-secretaria.md ========================================================== */
+
+/* ── O que pede ação na mesa: uma faixa de uma linha por profissional atrasado ou imprevisto sem decisão (layout fixo) ── */
+.alertas-da-mesa { display: flex; flex-direction: column; gap: var(--esp-8); }
+.mesa-secao__acao { margin-left: auto; }
+
+/* ── Seções da mesa (profissionais, imprevistos): título, apoio e a lista com fio ── */
+.mesa-secao { display: flex; flex-direction: column; gap: var(--esp-8); margin-bottom: var(--esp-24); }
+.mesa-secao__cab { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--esp-4) var(--esp-16); }
+.mesa-secao__titulo { margin: 0; font: var(--tipo-titulo-cartao); }
+
+/* ── Os profissionais do dia: uma linha por profissional, sem caixa dentro de caixa ── */
+.mesa-profissionais { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; border: var(--traco-1) solid var(--cor-borda);
+  border-radius: var(--raio-16); background: var(--cor-superficie); }
+.mesa-prof { position: relative; }
+.mesa-prof + .mesa-prof { border-top: var(--traco-1) solid var(--cor-fio); }
+.mesa-prof__linha { display: grid; grid-template-columns: minmax(var(--larg-200), 1.4fr) minmax(var(--larg-160), 1fr) minmax(var(--larg-200), 1.2fr) minmax(var(--larg-128), 0.8fr);
+  gap: var(--esp-4) var(--esp-16); align-items: center; width: 100%; min-height: var(--controle-48); padding: var(--esp-8) var(--esp-16); border: 0; border-radius: var(--raio-16);
+  background: none; color: var(--cor-texto); text-align: left; font: var(--tipo-corpo); cursor: pointer; transition: background-color var(--mov-rapido) var(--curva-padrao); }
+.mesa-prof__linha:hover { background: var(--cor-hover); }
+.mesa-prof__linha:focus-visible { outline: var(--traco-2) solid var(--cor-foco); outline-offset: calc(-1 * var(--traco-2)); }
+.mesa-prof__nome, .mesa-prof__estado, .mesa-prof__ocupacao, .mesa-prof__fila { display: flex; flex-direction: column; gap: var(--esp-4); min-width: 0; }
+.mesa-prof__nome > *, .mesa-prof__ocupacao > *, .mesa-prof__fila > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mesa-prof__estado { align-items: flex-start; }
+.mesa-prof__fila { align-items: flex-end; text-align: right; }
+.mesa-prof__espera { font: var(--tipo-numero-linha); font-variant-numeric: var(--numeros); }
+.mesa-prof[data-pede-acao] .mesa-prof__linha { box-shadow: inset var(--traco-2) 0 0 var(--cor-atencao); }
+
+/* A barra de ocupação: o trilho cinza, o marcado na cor de ação; o encaixe passa do fim e fica em atenção. */
+.mesa-barra { display: block; position: relative; width: 100%; height: var(--esp-4); border-radius: var(--raio-pilula); background: var(--cor-barra-trilho); overflow: hidden; }
+.mesa-barra__cheio { position: absolute; inset: 0 auto 0 0; width: var(--v); max-width: 100%; border-radius: var(--raio-pilula); background: var(--cor-acao);
+  transition: width var(--mov-800) var(--curva-dado); }
+.mesa-barra--cheia .mesa-barra__cheio { background: var(--cor-atencao); }
+
+/* O pop-out do profissional: os dados, o histórico do dia e as ações. */
+.mesa-pop { width: var(--larg-400); }
+.mesa-pop__acoes { display: flex; flex-wrap: wrap; gap: var(--esp-8); padding-top: var(--esp-8); border-top: var(--traco-1) solid var(--cor-fio); }
+.mesa-movimentos { display: flex; flex-direction: column; gap: var(--esp-4); margin: 0; padding: 0; list-style: none; font: var(--tipo-meta); color: var(--cor-texto-suave); }
+.mesa-movimentos__hora { display: inline-block; min-width: var(--larg-48); font-variant-numeric: var(--numeros); color: var(--cor-texto); }
+
+/* ── Os imprevistos abertos: uma faixa por imprevisto, com a porta para resolver ── */
+.mesa-imprevistos { display: flex; flex-direction: column; gap: var(--esp-8); margin: 0; padding: 0; list-style: none; }
+
+/* ── A linha do tempo: um eixo de horas, uma raia por profissional (sem kanban) ── */
+.linha-tempo { display: flex; flex-direction: column; gap: var(--esp-16); }
+.linha-tempo__resumo { display: flex; flex-wrap: wrap; gap: var(--esp-8) var(--esp-24); margin: 0; font: var(--tipo-corpo); }
+.linha-tempo__resumo strong { font: var(--tipo-numero-linha); font-variant-numeric: var(--numeros); }
+.linha-tempo__quadro { position: relative; padding: var(--esp-16); border: var(--traco-1) solid var(--cor-borda); border-radius: var(--raio-16); background: var(--cor-superficie);
+  overflow-x: auto; }
+.linha-tempo__grade { display: grid; grid-template-columns: var(--larg-160) minmax(var(--larg-480), 1fr); gap: var(--esp-8) var(--esp-16); align-items: center; }
+.linha-tempo__eixo { position: relative; height: var(--controle-24); font: var(--tipo-meta); color: var(--cor-texto-suave); font-variant-numeric: var(--numeros); }
+.linha-tempo__hora { position: absolute; left: var(--x); transform: translateX(-50%); white-space: nowrap; }
+.linha-tempo__nome { display: flex; flex-direction: column; min-width: 0; }
+.linha-tempo__nome > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.linha-tempo__raia { position: relative; height: var(--controle-40); border-radius: var(--raio-8); background: var(--cor-superficie-2); }
+.linha-tempo__fora { display: flex; align-items: center; height: 100%; padding: 0 var(--esp-8); font: var(--tipo-meta); color: var(--cor-texto-suave); }
+.trecho { position: absolute; top: var(--esp-4); bottom: var(--esp-4); left: var(--ini); width: var(--larg); min-width: var(--esp-4); padding: 0 var(--esp-4); overflow: hidden;
+  border: 0; border-radius: var(--raio-4); font: var(--tipo-meta); line-height: var(--linha-32); white-space: nowrap; text-overflow: ellipsis; text-align: left; cursor: pointer;
+  background: var(--cor-acao-suave); color: var(--cor-acao-texto); }
+.trecho:focus-visible { outline: var(--traco-2) solid var(--cor-foco); outline-offset: var(--traco-1); z-index: var(--z-topo); }
+.trecho--chegou { background: var(--cor-atencao-fundo); color: var(--cor-atencao-texto); }
+.trecho--ematendimento { background: var(--cor-acao); color: var(--cor-sobre-acao); }
+.trecho--atendido { background: var(--cor-sucesso-fundo); color: var(--cor-sucesso-texto); }
+.trecho--faltou { background: var(--cor-erro-fundo); color: var(--cor-erro-texto); text-decoration: line-through; }
+.trecho--passou:not(.trecho--atendido):not(.trecho--faltou) { opacity: 0.6; }
+.trecho--encaixe { box-shadow: inset 0 calc(-1 * var(--traco-2)) 0 var(--cor-atencao); }
+.trecho--livre { border: var(--traco-1) dashed var(--cor-borda-controle); background: var(--cor-superficie); color: var(--cor-texto-suave); text-decoration: none; }
+.trecho--livre:hover { border-color: var(--cor-acao); color: var(--cor-acao-texto); }
+.trecho--espera { border-color: var(--cor-acao); color: var(--cor-acao-texto); font-weight: var(--peso-forte); }
+.trecho--fechado { cursor: default; background: repeating-linear-gradient(135deg, var(--cor-superficie-2) 0 var(--esp-4), var(--cor-superficie-3) var(--esp-4) var(--esp-8));
+  color: var(--cor-texto-suave); }
+.linha-tempo__agora { position: absolute; top: 0; bottom: 0; left: var(--x); width: var(--traco-2); background: var(--cor-barra-agora); pointer-events: none; z-index: var(--z-topo); }
+.linha-tempo__legenda { display: flex; flex-wrap: wrap; gap: var(--esp-8) var(--esp-16); margin: 0; padding: 0; list-style: none; font: var(--tipo-meta); color: var(--cor-texto-suave); }
+.linha-tempo__legenda li { display: inline-flex; align-items: center; gap: var(--esp-8); }
+.linha-tempo__amostra { position: static; display: inline-block; width: var(--esp-16); height: var(--esp-8); min-width: 0; padding: 0; cursor: default; }
+
+/* ── O imprevisto: o formulário, a lista dos afetados com a escolha, as decisões ── */
+.imprevisto-tipos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--esp-8); margin: 0; padding: 0; border: 0; }
+.imprevisto-tipo { display: flex; align-items: center; gap: var(--esp-8); min-height: var(--controle-48); padding: var(--esp-8) var(--esp-16); border: var(--traco-1) solid var(--cor-borda-controle);
+  border-radius: var(--raio-16); font: var(--tipo-corpo); cursor: pointer; }
+.imprevisto-tipo:has(input:checked) { border-color: var(--cor-acao); background: var(--cor-acao-suave); color: var(--cor-acao-texto); font-weight: var(--peso-medio); }
+.imprevisto-tipo:has(input:focus-visible) { outline: var(--traco-2) solid var(--cor-foco); outline-offset: var(--traco-2); }
+.imprevisto-tipo input { accent-color: var(--cor-acao); }
+.afetados { width: 100%; border-collapse: collapse; font: var(--tipo-corpo); }
+.afetados th { padding: var(--esp-8); border-bottom: var(--traco-1) solid var(--cor-borda); font: var(--tipo-rotulo); color: var(--cor-texto-suave); text-align: left; }
+.afetados td { padding: var(--esp-8); border-bottom: var(--traco-1) solid var(--cor-fio); vertical-align: top; }
+.afetados tr:last-child td { border-bottom: 0; }
+.afetados .num { text-align: right; font-variant-numeric: var(--numeros); white-space: nowrap; }
+.afetados__marca { width: var(--larg-48); }
+.afetados__decisao > * + * { margin-top: var(--esp-4); }
+.afetados tr[data-decidido] td { color: var(--cor-texto-suave); }
+.imprevisto-sub { display: flex; flex-direction: column; gap: var(--esp-16); padding: var(--esp-16); border: var(--traco-1) solid var(--cor-borda); border-radius: var(--raio-16); }
+.imprevisto-sub__titulo { margin: 0; font: var(--tipo-titulo-cartao); }
+.imprevisto-escolha { display: flex; flex-wrap: wrap; gap: var(--esp-8) var(--esp-24); }
+
+@media (max-width: 1279px) {
+  .mesa-prof__linha { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr); }
+  .mesa-prof__fila { grid-column: 3; grid-row: 2; }
+  .mesa-prof__ocupacao { grid-column: 1 / 3; grid-row: 2; }
+  .linha-tempo__grade { grid-template-columns: var(--larg-128) minmax(var(--larg-480), 1fr); }
+  .imprevisto-tipos { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mesa-prof__linha { transition: none; }
+  .mesa-barra__cheio { transition: none; }
+}
+
+/* Os imprevistos já resolvidos do dia, numa linha só. */
+.mesa-resolvidos { display: flex; flex-wrap: wrap; align-items: center; gap: var(--esp-4) var(--esp-8); }
+
+/* Na fila do dia, o nome do paciente não se espreme quando o profissional tem nome longo. */
+tr[data-situacao] td.col-folga { min-width: var(--larg-128); }
+/* Profissional de nome longo e a etapa quebram a linha (no máximo 160), para a Situação caber ao lado do painel em 1366. */
+tr[data-situacao] td.col-profissional, tr[data-situacao] td[data-etapa] { white-space: normal; max-width: var(--larg-160); }

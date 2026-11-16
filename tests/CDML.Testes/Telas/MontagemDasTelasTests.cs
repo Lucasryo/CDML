@@ -3,6 +3,7 @@ using System.Reflection;
 using CDML.Aplicacao.Cobranca;
 using CDML.Aplicacao.Faturamento;
 using CDML.Aplicacao.Financeiro;
+using CDML.Aplicacao.Recepcao;
 using CDML.Infraestrutura;
 using CDML.Infraestrutura.Cobranca;
 using CDML.Integracoes;
@@ -40,6 +41,7 @@ public sealed class MontagemDasTelasTests
         construtor.Services.AddFinanceiro();
         construtor.Services.AddFaturamento();
         construtor.Services.AddAnalise();
+        construtor.Services.AddRecepcao();
         construtor.Services.AddCobranca();
         construtor.Services.AddCobrancaNaInfraestrutura(construtor.Configuration);
         construtor.Services.AddTelas();
@@ -75,7 +77,7 @@ public sealed class MontagemDasTelasTests
                 .ToList();
             ligacoes.Select(l => l.Name).Should().BeEquivalentTo(
                 "ContagensSobreOMotor", "PainelSobreOMotor", "PainelVivoSobreOMotor", "ContasAReceberSobreOMotor", "ContasAPagarSobreOMotor", "CaixaSobreOMotor", "ConciliacaoSobreOMotor",
-                "FluxoSobreOMotor", "FechamentoSobreOMotor", "CadastrosSobreOMotor", "IntegracoesSobreOMotor", "ReguaSobreOServico", "ConveniosSobreOMotor", "PainelDoFaturamentoSobreOMotor", "GuiasSobreOMotor", "AutorizacoesSobreOMotor", "GlosasSobreOMotor", "AuditoriaSobreOMotor", "LotesSobreOMotor", "IndicadoresSobreOMotor", "ProfissionaisSobreOMotor", "CarteirinhasSobreOMotor", "RepassesSobreOMotor");
+                "FluxoSobreOMotor", "FechamentoSobreOMotor", "CadastrosSobreOMotor", "IntegracoesSobreOMotor", "ReguaSobreOServico", "ConveniosSobreOMotor", "PainelDoFaturamentoSobreOMotor", "GuiasSobreOMotor", "AutorizacoesSobreOMotor", "GlosasSobreOMotor", "AuditoriaSobreOMotor", "LotesSobreOMotor", "IndicadoresSobreOMotor", "ProfissionaisSobreOMotor", "CarteirinhasSobreOMotor", "RepassesSobreOMotor", "PacientesSobreOMotor", "AgendaSobreOMotor", "FilaSobreOMotor", "WhatsAppSobreOMotor", "BalcaoSobreOMotor", "TabelaDoParticularSobreOMotor", "MarcacaoSobreOMotor", "PreAtendimentoSobreOMotor", "PendenciasSobreOMotor", "MesaSobreOMotor", "RetencaoSobreOMotor");
             foreach (var l in ligacoes)
                 s.GetService(l).Should().NotBeNull($"a ligação {l.Name} precisa dos serviços reais registrados");
 

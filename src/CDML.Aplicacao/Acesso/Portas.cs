@@ -37,6 +37,9 @@ public interface IRepositorioDeAcesso
 
     void Acrescentar(PermissaoConhecida permissao);
 
+    /// <summary>Tira um perfil que ninguém usa. Só a preparação do acesso chama, quando um perfil de partida sai do sistema.</summary>
+    void Remover(Perfil perfil);
+
     /// <summary>Põe o evento no MESMO salvamento do ato. Não grava sozinho.</summary>
     void Registrar(EventoDeAcesso evento);
 

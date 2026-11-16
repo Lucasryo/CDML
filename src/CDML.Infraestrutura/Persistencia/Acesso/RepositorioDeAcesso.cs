@@ -57,6 +57,8 @@ public sealed class RepositorioDeAcesso(BancoCdml banco) : IRepositorioDeAcesso
 
     public void Acrescentar(PermissaoConhecida permissao) => banco.Add(permissao);
 
+    public void Remover(Perfil perfil) => banco.Remove(perfil);
+
     public void Registrar(EventoDeAcesso evento) => banco.Add(evento);
 
     public Task SalvarAsync(CancellationToken ct = default) => banco.SaveChangesAsync(ct);

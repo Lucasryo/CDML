@@ -1,0 +1,119 @@
+/* ================= Recepção (Telas/Recepcao): a fila do dia, a agenda em colunas por profissional, a semana, a escolha do
+   paciente e a declaração de comparecimento. Tudo de token (regra de 8); a cor só diz o estado. Nenhum valor em dinheiro. === */
+
+.recepcao-data { margin: calc(var(--esp-8) * -1) 0 var(--esp-16); }
+
+/* A etapa na linha da fila: a barra de passos e, embaixo, a etapa em palavras. */
+.etapa-na-linha { display: flex; flex-direction: column; gap: var(--esp-4); }
+
+/* O ponto do estado (agenda e semana): o texto ao lado é que diz o estado; a cor só reforça. */
+.ponto-situacao { flex: none; width: var(--esp-8); height: var(--esp-8); border-radius: var(--raio-pilula); background: var(--cor-borda-controle); }
+[data-situacao="confirmado"] > .ponto-situacao, .ponto-situacao[data-situacao="confirmado"] { background: var(--cor-acao); }
+[data-situacao="chegou"] > .ponto-situacao, .ponto-situacao[data-situacao="chegou"] { background: var(--cor-hoje-vivo); }
+[data-situacao="em-atendimento"] > .ponto-situacao, .ponto-situacao[data-situacao="em-atendimento"] { background: var(--cor-acao-viva); }
+[data-situacao="atendido"] > .ponto-situacao, .ponto-situacao[data-situacao="atendido"] { background: var(--cor-sucesso); }
+[data-situacao="faltou"] > .ponto-situacao, .ponto-situacao[data-situacao="faltou"] { background: var(--cor-erro); }
+
+.legenda-da-agenda { display: flex; flex-wrap: wrap; gap: var(--esp-8) var(--esp-16); font: var(--tipo-meta); color: var(--cor-texto-suave); }
+.legenda-da-agenda > span { display: inline-flex; align-items: center; gap: var(--esp-8); }
+
+/* A barra da agenda: dia anterior, o dia, o próximo e a escolha do profissional. */
+.agenda-barra { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--esp-16); margin-bottom: var(--esp-16); }
+.agenda-barra__dia { display: flex; align-items: center; gap: var(--esp-8); }
+.agenda-barra__dia h2 { font: var(--tipo-titulo-cartao); margin: 0 var(--esp-8); min-width: var(--larg-200); text-align: center; }
+.agenda-barra .campo { margin: 0; min-width: var(--larg-240); }
+
+/* O dia: uma coluna por profissional, lado a lado. Em tela estreita a faixa rola dentro dela (a página não). */
+.agenda-rolagem { overflow-x: auto; padding-bottom: var(--esp-8); }
+.agenda-dia { display: grid; grid-template-columns: repeat(var(--colunas, 1), minmax(var(--larg-200), 1fr)); gap: var(--esp-16); align-items: start; }
+.agenda-col { min-width: 0; display: flex; flex-direction: column; background: var(--cor-superficie); border: var(--traco-1) solid var(--cor-borda); border-radius: var(--raio-16); }
+.agenda-col__cab { display: flex; flex-direction: column; gap: var(--esp-4); padding: var(--esp-16); border-bottom: var(--traco-1) solid var(--cor-borda); }
+.agenda-col__nome { font: var(--tipo-nome); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agenda-col__apoio { font: var(--tipo-meta); color: var(--cor-texto-suave); }
+.agenda-col__vazio { padding: var(--esp-16); font: var(--tipo-meta); color: var(--cor-texto-suave); }
+
+.horario { display: grid; grid-template-columns: var(--larg-48) minmax(0, 1fr); gap: var(--esp-8); align-items: start; min-height: var(--controle-48);
+  padding: var(--esp-8) var(--esp-8) var(--esp-8) var(--esp-16); border-bottom: var(--traco-1) solid var(--cor-borda); }
+.horario:last-child { border-bottom: 0; border-radius: 0 0 var(--raio-16) var(--raio-16); }
+.horario__hora { padding-top: var(--esp-4); font: var(--tipo-meta); color: var(--cor-texto-suave); font-variant-numeric: var(--numeros); }
+.horario__itens { display: flex; flex-direction: column; gap: var(--esp-4); min-width: 0; }
+.horario--bloqueado { background: var(--cor-superficie-2); }
+.horario__bloqueio { padding-top: var(--esp-4); font: var(--tipo-meta); color: var(--cor-texto-suave); }
+
+/* Um horário livre é um botão discreto: um clique agenda nele. */
+.horario__livre { display: flex; align-items: center; width: 100%; min-height: var(--controle-32); padding: 0 var(--esp-8); border: var(--traco-1) dashed var(--cor-borda);
+  border-radius: var(--raio-8); background: none; color: var(--cor-texto-suave); font: var(--tipo-meta); cursor: pointer;
+  transition: border-color var(--mov-rapido) var(--curva-padrao), color var(--mov-rapido) var(--curva-padrao); }
+.horario__livre:hover { border-color: var(--cor-acao); color: var(--cor-acao-texto); }
+.horario__livre:focus-visible { outline: var(--traco-2) solid var(--cor-foco); outline-offset: var(--traco-2); }
+
+/* Um paciente no horário: o ponto do estado, o nome e o apoio. Abre o pop-out com as ações. */
+.marcacao { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--esp-4) var(--esp-8); width: 100%; padding: var(--esp-4) var(--esp-8);
+  border: 0; border-radius: var(--raio-8); background: none; color: var(--cor-texto); text-align: left; font: var(--tipo-corpo); cursor: pointer;
+  transition: background-color var(--mov-rapido) var(--curva-padrao); }
+.marcacao:hover, .marcacao[aria-expanded="true"] { background: var(--cor-hover); }
+.marcacao__nome { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--peso-medio); }
+.marcacao__apoio { grid-column: 2; font: var(--tipo-meta); color: var(--cor-texto-suave); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.marcacao[data-situacao="cancelado"] .marcacao__nome, .marcacao[data-situacao="faltou"] .marcacao__nome { color: var(--cor-texto-suave); text-decoration: line-through; }
+.detalhe-lugar.marcacao-lugar { display: block; width: 100%; }
+.marcacao-lugar .detalhe-lugar__gatilho { width: 100%; }
+
+/* A semana de um profissional: um dia por coluna. */
+.agenda-semana { display: grid; grid-template-columns: repeat(7, minmax(var(--larg-128), 1fr)); gap: var(--esp-8); align-items: start; }
+.dia-da-semana { display: flex; flex-direction: column; min-width: 0; border: var(--traco-1) solid var(--cor-borda); border-radius: var(--raio-16); background: var(--cor-superficie); }
+.dia-da-semana[data-hoje] { border-color: var(--cor-acao); }
+.dia-da-semana__cab { display: flex; flex-direction: column; gap: var(--esp-4); padding: var(--esp-8) var(--esp-16); border-bottom: var(--traco-1) solid var(--cor-borda); }
+.dia-da-semana__lista { display: flex; flex-direction: column; gap: var(--esp-4); padding: var(--esp-8); }
+
+/* A escolha do paciente no formulário de agendar: a busca e os achados em lista com fio. */
+.achados { display: flex; flex-direction: column; border: var(--traco-1) solid var(--cor-borda); border-radius: var(--raio-16); overflow: hidden; }
+.achados__item { display: flex; flex-direction: column; gap: var(--esp-4); padding: var(--esp-8) var(--esp-16); border: 0; border-bottom: var(--traco-1) solid var(--cor-borda);
+  background: var(--cor-superficie); color: var(--cor-texto); text-align: left; font: var(--tipo-corpo); cursor: pointer; }
+.achados__item:last-child { border-bottom: 0; }
+.achados__item:hover, .achados__item:focus-visible { background: var(--cor-hover); outline: none; }
+.paciente-escolhido { display: flex; align-items: center; justify-content: space-between; gap: var(--esp-16); padding: var(--esp-8) var(--esp-16);
+  border: var(--traco-1) solid var(--cor-borda); border-radius: var(--raio-16); }
+
+/* A grade do profissional: uma linha por dia da semana. */
+.grade-semanal { display: flex; flex-direction: column; gap: var(--esp-8); }
+.grade-semanal__dia { display: grid; grid-template-columns: var(--larg-128) repeat(4, minmax(0, 1fr)); gap: var(--esp-8); align-items: center; }
+.grade-semanal__dia .campo { margin: 0; }
+.grade-semanal__cab { font: var(--tipo-rotulo); color: var(--cor-texto-suave); }
+
+/* Seções do formulário do paciente. */
+.secao-do-form { display: flex; flex-direction: column; gap: var(--esp-16); padding-top: var(--esp-16); border-top: var(--traco-1) solid var(--cor-borda); }
+.secao-do-form:first-child { padding-top: 0; border-top: 0; }
+.secao-do-form > h3 { margin: 0; font: var(--tipo-titulo-cartao); }
+
+.lista-simples { display: flex; flex-direction: column; }
+.lista-simples > li { display: flex; align-items: center; justify-content: space-between; gap: var(--esp-8); min-height: var(--controle-40);
+  border-bottom: var(--traco-1) solid var(--cor-borda); }
+.lista-simples > li:last-child { border-bottom: 0; }
+
+/* A declaração de comparecimento: a folha que se imprime. */
+.declaracao { display: flex; flex-direction: column; gap: var(--esp-24); max-width: var(--larg-720); padding: var(--esp-48); background: var(--cor-superficie);
+  border: var(--traco-1) solid var(--cor-borda); border-radius: var(--raio-16); }
+.declaracao__cab { display: flex; justify-content: space-between; align-items: baseline; gap: var(--esp-16); padding-bottom: var(--esp-16); border-bottom: var(--traco-1) solid var(--cor-borda); }
+.declaracao__cab h2 { margin: 0; font: var(--peso-forte) var(--texto-20)/var(--linha-20) var(--fonte-titulo); }
+.declaracao__texto { font: var(--peso-normal) var(--texto-16)/var(--linha-16) var(--fonte); }
+.declaracao__assina { display: flex; flex-direction: column; gap: var(--esp-4); padding-top: var(--esp-48); }
+.declaracao__assina::before { content: ""; width: var(--larg-280); border-top: var(--traco-1) solid var(--cor-texto); margin-bottom: var(--esp-8); }
+.declaracao__rodape { font: var(--tipo-meta); color: var(--cor-texto-suave); }
+.declaracao-acoes { display: flex; gap: var(--esp-8); margin-bottom: var(--esp-24); }
+
+@media (max-width: 1279px) {
+  .grade-semanal__dia { grid-template-columns: var(--larg-96) repeat(4, minmax(0, 1fr)); }
+}
+
+@media print {
+  .declaracao-acoes, .pagina__cab { display: none; }
+  .declaracao { max-width: none; padding: 0; border: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .horario__livre, .marcacao { transition: none; }
+}
+
+/* O pop-out do paciente na agenda: quem, quando, o estado e as ações (cancelar só abre a confirmação). */
+.marcacao-popout { min-width: var(--larg-280); }
+.marcacao-popout__acoes { display: flex; flex-wrap: wrap; gap: var(--esp-8); padding-top: var(--esp-8); border-top: var(--traco-1) solid var(--cor-borda); }

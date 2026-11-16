@@ -6,13 +6,17 @@ using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
+using Fat = CDML.Aplicacao.Faturamento.PermissoesDoFaturamento;
+using Fin = CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro;
+using Integ = CDML.Aplicacao.Integracoes.PermissoesDasIntegracoes;
+
 namespace CDML.Testes.Acesso;
 
 /// <summary>O que o gestor faz na tela de acessos, sobre PostgreSQL de verdade. Inclui a segunda barreira: o serviço recusa sem a permissão.</summary>
 public class UsuariosEAcessosTests
 {
     [FatoComPostgres]
-    public async Task Os_perfis_de_partida_existem_e_o_gestor_tem_todas_as_permissoes()
+    public async Task Os_perfis_de_partida_existem_e_o_master_tem_todas_as_permissoes()
     {
         await using var ambiente = await AmbienteDeAcesso.CriarAsync();
         var (id, _, _) = await ambiente.GestorProntoAsync();
@@ -20,9 +24,65 @@ public class UsuariosEAcessosTests
 
         var perfis = await ambiente.UsuariosAsync(s => s.PerfisAsync());
 
-        perfis.Select(p => p.Nome).Should().BeEquivalentTo("Gestor", "Financeiro", "Faturamento");
-        perfis.Single(p => p.Nome == "Gestor").Permissoes.Should().BeEquivalentTo(ambiente.Catalogo.Codigos);
+        perfis.Select(p => p.Nome).Should().Equal("Master", "Gerente", "Financeiro", "Recepção", "Profissional", "Painel de chamada");
+        perfis.Single(p => p.Nome == "Master").Permissoes.Should().BeEquivalentTo(ambiente.Catalogo.Codigos);
+        perfis.Single(p => p.Nome == "Gerente").Permissoes.Should().BeEquivalentTo(PerfisDoSistema.PermissoesDePartida(PerfilDePartida.Gerente, ambiente.Catalogo));
+        perfis.Single(p => p.Nome == "Gerente").Permissoes.Should().NotContain(PermissoesDoAcesso.Gerenciar);
+        perfis.Should().OnlyContain(p => p.OQueVe.Length > 0);
         ambiente.UsuarioAtual.Permissoes.Should().Contain(PermissoesDoAcesso.Gerenciar);
+        (await ambiente.UsuariosAsync(s => s.ListarAsync())).Single().Perfil.Should().Be("Master", "o primeiro gestor entra no Master");
+    }
+
+    [FatoComPostgres]
+    public async Task O_Gestor_de_quem_ja_usa_vira_Master_uma_vez_com_evento_e_sem_perder_nada()
+    {
+        await using var ambiente = await AmbienteDeAcesso.CriarAsync();
+        var (id, _, _) = await ambiente.GestorProntoAsync();
+        // Como estava antes desta entrega: o perfil se chamava Gestor e só existiam Gestor, Financeiro e Faturamento.
+        await ambiente.LerAsync(b => b.Database.ExecuteSqlRawAsync(
+            "DELETE FROM cdml.acesso_perfis WHERE \"Partida\" IN (4, 8, 16); UPDATE cdml.acesso_perfis SET \"Nome\" = 'Gestor' WHERE \"TodasAsPermissoes\""));
+        Task<int> Preparar() => ambiente.ComAsync(s => s.GetRequiredService<PreparacaoDoAcesso>().PrepararAsync());
+
+        await Preparar();
+        await Preparar();
+
+        var perfis = await ambiente.LerAsync(b => b.Set<Perfil>().AsNoTracking().ToListAsync());
+        perfis.Select(p => p.Nome).Should().BeEquivalentTo("Master", "Gerente", "Financeiro", "Recepção", "Profissional", "Painel de chamada");
+        var master = perfis.Single(p => p.TodasAsPermissoes);
+        master.Nome.Should().Be("Master");
+        (await ambiente.UsuarioAsync("gestor@clinica.exemplo")).PerfilId.Should().Be(master.Id, "quem era Gestor continua no mesmo perfil, agora Master");
+        perfis.Single(p => p.Partida == PerfilDePartida.Gerente).Permissoes.Should().BeEquivalentTo(PerfisDoSistema.PermissoesDePartida(PerfilDePartida.Gerente, ambiente.Catalogo),
+            "o Gerente que nasce depois já nasce com toda a operação");
+        perfis.Single(p => p.Partida == PerfilDePartida.Recepcao).Permissoes.Should().BeEquivalentTo(PerfisDoSistema.PermissoesDePartida(PerfilDePartida.Recepcao, ambiente.Catalogo),
+            "a Recepção que nasce numa instalação que já existe vem com as permissões da recepção");
+        perfis.Single(p => p.Partida == PerfilDePartida.Recepcao).Permissoes.Should().OnlyContain(c => c.StartsWith("Recepcao.", StringComparison.Ordinal), "nenhuma noção de finanças");
+        var trilha = await ambiente.TrilhaAsync();
+        trilha.Should().ContainSingle(t => t.Tipo == TipoDeEventoDeAcesso.PerfilAlterado && t.Detalhe.Contains("passa a se chamar Master"), "a renomeação acontece uma vez");
+        trilha.Should().ContainSingle(t => t.Tipo == TipoDeEventoDeAcesso.PerfilAlterado && t.Detalhe.Contains("Perfis de partida criados: Gerente, Recepção, Profissional"));
+        _ = id;
+    }
+
+    [FatoComPostgres]
+    public async Task Administrar_acessos_e_so_do_Master_nem_perfil_nem_pessoa_recebem()
+    {
+        await using var ambiente = await AmbienteDeAcesso.CriarAsync();
+        var (gestor, _, _) = await ambiente.GestorProntoAsync();
+        await ambiente.SerAsync(gestor);
+        var perfis = await ambiente.UsuariosAsync(s => s.PerfisAsync());
+        var gerente = perfis.Single(p => p.Nome == "Gerente");
+        var master = perfis.Single(p => p.Nome == "Master");
+
+        var noPerfil = await ambiente.UsuariosAsync(s => s.DefinirPermissoesDoPerfilAsync(gerente.Id, [.. gerente.Permissoes, PermissoesDoAcesso.Gerenciar]));
+        noPerfil.Ok.Should().BeFalse();
+        noPerfil.Frase.Should().Be(ServicoDeUsuarios.FraseSoDoMaster);
+
+        await ambiente.UsuariosAsync(s => s.CriarAsync("Pessoa Gerente", "g@clinica.exemplo", gerente.Id));
+        var pessoa = await ambiente.UsuarioAsync("g@clinica.exemplo");
+        (await ambiente.UsuariosAsync(s => s.DefinirAcessosAsync(pessoa.Id, gerente.Id, [.. gerente.Permissoes, PermissoesDoAcesso.VerHistorico]))).Frase
+            .Should().Be(ServicoDeUsuarios.FraseSoDoMaster);
+        (await ambiente.UsuariosAsync(s => s.DefinirAcessosAsync(pessoa.Id, gerente.Id, [.. gerente.Permissoes, CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro.Configurar]))).Ok
+            .Should().BeTrue("configuração sensível o Master pode delegar, uma a uma");
+        (await ambiente.UsuariosAsync(s => s.DefinirAcessosAsync(pessoa.Id, master.Id, []))).Ok.Should().BeTrue("para administrar acessos, a pessoa passa ao Master");
     }
 
     [FatoComPostgres]
@@ -31,7 +91,7 @@ public class UsuariosEAcessosTests
         await using var ambiente = await AmbienteDeAcesso.CriarAsync();
         var (gestor, _, _) = await ambiente.GestorProntoAsync();
         await ambiente.SerAsync(gestor);
-        var faturamento = (await ambiente.UsuariosAsync(s => s.PerfisAsync())).Single(p => p.Nome == "Faturamento").Id;
+        var faturamento = (await ambiente.UsuariosAsync(s => s.PerfisAsync())).Single(p => p.Nome == "Financeiro").Id;
         (await ambiente.UsuariosAsync(s => s.CriarAsync("Pessoa do Faturamento", "fat@clinica.exemplo", faturamento))).Ok.Should().BeTrue();
 
         ambiente.UsuarioAtual.Permissoes.Clear(); // agora quem chama não pode gerenciar
@@ -72,18 +132,18 @@ public class UsuariosEAcessosTests
         await ambiente.SerAsync(gestor);
         var perfis = await ambiente.UsuariosAsync(s => s.PerfisAsync());
         var financeiro = perfis.Single(p => p.Nome == "Financeiro");
-        await ambiente.UsuariosAsync(s => s.DefinirPermissoesDoPerfilAsync(financeiro.Id, [PermissoesDoAcesso.VerHistorico]));
+        await ambiente.UsuariosAsync(s => s.DefinirPermissoesDoPerfilAsync(financeiro.Id, [Fin.Pagar]));
         await ambiente.UsuariosAsync(s => s.CriarAsync("Pessoa", "p@clinica.exemplo", financeiro.Id));
         var pessoa = await ambiente.UsuarioAsync("p@clinica.exemplo");
 
         // Tira a do perfil e dá uma extra.
-        (await ambiente.UsuariosAsync(s => s.DefinirAcessosAsync(pessoa.Id, financeiro.Id, [PermissoesDoAcesso.Gerenciar]))).Ok.Should().BeTrue();
+        (await ambiente.UsuariosAsync(s => s.DefinirAcessosAsync(pessoa.Id, financeiro.Id, [Fin.Estornar]))).Ok.Should().BeTrue();
 
         var gravado = await ambiente.UsuarioAsync("p@clinica.exemplo");
-        gravado.PermissoesExtras.Should().BeEquivalentTo(PermissoesDoAcesso.Gerenciar);
-        gravado.PermissoesRetiradas.Should().BeEquivalentTo(PermissoesDoAcesso.VerHistorico);
+        gravado.PermissoesExtras.Should().BeEquivalentTo(Fin.Estornar);
+        gravado.PermissoesRetiradas.Should().BeEquivalentTo(Fin.Pagar);
         var acessos = (await ambiente.UsuariosAsync(s => s.AcessosAsync(pessoa.Id)))!;
-        acessos.Efetivas.Should().BeEquivalentTo(PermissoesDoAcesso.Gerenciar);
+        acessos.Efetivas.Should().BeEquivalentTo(Fin.Estornar);
         ambiente.Aviso.Mudaram.Should().Contain(pessoa.Id, "o cache relê e a mudança vale na próxima tela");
         (await ambiente.TrilhaAsync()).Should().Contain(t => t.Tipo == TipoDeEventoDeAcesso.AcessosAlterados && t.UsuarioId == pessoa.Id);
     }
@@ -94,7 +154,7 @@ public class UsuariosEAcessosTests
         await using var ambiente = await AmbienteDeAcesso.CriarAsync();
         var (gestor, _, _) = await ambiente.GestorProntoAsync();
         await ambiente.SerAsync(gestor);
-        var faturamento = (await ambiente.UsuariosAsync(s => s.PerfisAsync())).Single(p => p.Nome == "Faturamento").Id;
+        var faturamento = (await ambiente.UsuariosAsync(s => s.PerfisAsync())).Single(p => p.Nome == "Financeiro").Id;
 
         var rebaixar = await ambiente.UsuariosAsync(s => s.DefinirAcessosAsync(gestor, faturamento, []));
         rebaixar.Ok.Should().BeFalse();
@@ -111,7 +171,7 @@ public class UsuariosEAcessosTests
         await using var ambiente = await AmbienteDeAcesso.CriarAsync();
         var (gestor, _, _) = await ambiente.GestorProntoAsync();
         await ambiente.SerAsync(gestor);
-        var faturamento = (await ambiente.UsuariosAsync(s => s.PerfisAsync())).Single(p => p.Nome == "Faturamento").Id;
+        var faturamento = (await ambiente.UsuariosAsync(s => s.PerfisAsync())).Single(p => p.Nome == "Financeiro").Id;
         var criado = await ambiente.UsuariosAsync(s => s.CriarAsync("Pessoa", "p@clinica.exemplo", faturamento));
         var (id, _, senha) = await ambiente.LevarAteASessaoAsync("p@clinica.exemplo", criado.SegredoParaMostrarUmaVez!, "frase longa da pessoa");
         var carimbo = (await ambiente.UsuarioAsync("p@clinica.exemplo")).CarimboDeSeguranca;
@@ -130,7 +190,7 @@ public class UsuariosEAcessosTests
         await using var ambiente = await AmbienteDeAcesso.CriarAsync();
         var (gestor, _, _) = await ambiente.GestorProntoAsync();
         await ambiente.SerAsync(gestor);
-        var faturamento = (await ambiente.UsuariosAsync(s => s.PerfisAsync())).Single(p => p.Nome == "Faturamento").Id;
+        var faturamento = (await ambiente.UsuariosAsync(s => s.PerfisAsync())).Single(p => p.Nome == "Financeiro").Id;
         var criado = await ambiente.UsuariosAsync(s => s.CriarAsync("Pessoa", "p@clinica.exemplo", faturamento));
         var (id, _, senha) = await ambiente.LevarAteASessaoAsync("p@clinica.exemplo", criado.SegredoParaMostrarUmaVez!, "frase longa da pessoa");
 
@@ -151,7 +211,7 @@ public class UsuariosEAcessosTests
         await using var ambiente = await AmbienteDeAcesso.CriarAsync();
         var (gestor, _, _) = await ambiente.GestorProntoAsync();
         await ambiente.SerAsync(gestor);
-        var faturamento = (await ambiente.UsuariosAsync(s => s.PerfisAsync())).Single(p => p.Nome == "Faturamento").Id;
+        var faturamento = (await ambiente.UsuariosAsync(s => s.PerfisAsync())).Single(p => p.Nome == "Financeiro").Id;
         var criado = await ambiente.UsuariosAsync(s => s.CriarAsync("Pessoa", "p@clinica.exemplo", faturamento));
         var (id, _, _) = await ambiente.LevarAteASessaoAsync("p@clinica.exemplo", criado.SegredoParaMostrarUmaVez!, "frase longa da pessoa");
         for (var i = 0; i < 5; i++)
@@ -191,12 +251,130 @@ public class UsuariosEAcessosTests
         (await Preparar()).Should().Be(5);
         var perfis = await ambiente.LerAsync(b => b.Set<Perfil>().AsNoTracking().ToListAsync());
         perfis.Single(p => p.Partida == PerfilDePartida.Financeiro).Permissoes.Should().BeEquivalentTo("Teste.Pagar", "Teste.DarBaixa");
-        perfis.Single(p => p.Partida == PerfilDePartida.Faturamento).Permissoes.Should().BeEquivalentTo("Teste.DarBaixa");
+        perfis.Single(p => p.Partida == PerfilDePartida.Gerente).Permissoes.Should().BeEquivalentTo(["Teste.Pagar", "Teste.DarBaixa", "Teste.FecharMes"],
+            "o Gerente recebe toda a operação, mesmo a que não o declara; administração de acessos, não");
 
         // O gestor tira uma permissão do perfil; a próxima partida não a devolve.
         await ambiente.LerAsync(b => b.Database.ExecuteSqlRawAsync("UPDATE cdml.acesso_perfis SET \"Permissoes\" = ARRAY['Teste.DarBaixa'] WHERE \"Partida\" = 1"));
         (await Preparar()).Should().Be(0);
         (await ambiente.LerAsync(b => b.Set<Perfil>().AsNoTracking().SingleAsync(p => p.Partida == PerfilDePartida.Financeiro))).Permissoes.Should().BeEquivalentTo("Teste.DarBaixa");
         (await ambiente.TrilhaAsync()).Should().ContainSingle(t => t.Tipo == TipoDeEventoDeAcesso.PermissoesNovasIncorporadas);
+    }
+
+    /// <summary>Uma instalação de antes de 15/11/2026: com o perfil de partida Faturamento (número 2) e o Financeiro sem as guias.</summary>
+    private static async Task<Perfil> FaturamentoAntigoAsync(AmbienteDeAcesso ambiente)
+    {
+        var antigo = new Perfil("Faturamento", false, PreparacaoDoAcesso.PartidaDoFaturamentoAntigo,
+            [Fin.Ver, Fin.Receber, Fin.OperarCaixa, Fin.EditarCadastros, Fat.Ver, Fat.Lancar, Fat.Baixar]);
+        await ambiente.LerAsync(async b =>
+        {
+            b.Add(antigo);
+            var financeiro = await b.Set<Perfil>().SingleAsync(p => p.Partida == PerfilDePartida.Financeiro);
+            financeiro.DefinirPermissoes(financeiro.Permissoes.Where(c => c != Fat.Lancar && c != Fat.Baixar));
+            return await b.SaveChangesAsync();
+        });
+        return antigo;
+    }
+
+    private static Task<int> PrepararAsync(AmbienteDeAcesso ambiente) => ambiente.ComAsync(s => s.GetRequiredService<PreparacaoDoAcesso>().PrepararAsync());
+
+    [FatoComPostgres]
+    public async Task Faturamento_sem_ninguem_se_une_ao_Financeiro_e_sai_uma_vez_com_evento()
+    {
+        await using var ambiente = await AmbienteDeAcesso.CriarAsync();
+        await ambiente.GestorProntoAsync();
+        await FaturamentoAntigoAsync(ambiente);
+
+        await PrepararAsync(ambiente);
+        await PrepararAsync(ambiente);
+
+        var perfis = await ambiente.LerAsync(b => b.Set<Perfil>().AsNoTracking().ToListAsync());
+        perfis.Select(p => p.Nome).Should().BeEquivalentTo(["Master", "Gerente", "Financeiro", "Recepção", "Profissional", "Painel de chamada"], "o perfil que ninguém usa sai inteiro");
+        perfis.Should().NotContain(p => p.Partida == PreparacaoDoAcesso.PartidaDoFaturamentoAntigo);
+        perfis.Single(p => p.Partida == PerfilDePartida.Financeiro).Permissoes.Should().Contain([Fat.Lancar, Fat.Baixar], "o Financeiro passa a lançar e baixar guias");
+        (await ambiente.TrilhaAsync()).Should().ContainSingle(t => t.Detalhe.Contains("Financeiro e Faturamento passam a ser um perfil só") && t.Detalhe.Contains("não tinha ninguém e saiu"));
+    }
+
+    [FatoComPostgres]
+    public async Task Faturamento_com_gente_vira_perfil_da_clinica_e_ninguem_perde_nem_ganha_acesso()
+    {
+        await using var ambiente = await AmbienteDeAcesso.CriarAsync();
+        var (gestor, _, _) = await ambiente.GestorProntoAsync();
+        var antigo = await FaturamentoAntigoAsync(ambiente);
+        await ambiente.SerAsync(gestor);
+        await ambiente.UsuariosAsync(s => s.CriarAsync("Pessoa Que Fatura", "fat@clinica.exemplo", antigo.Id));
+
+        await PrepararAsync(ambiente);
+        await PrepararAsync(ambiente);
+
+        var perfil = await ambiente.LerAsync(b => b.Set<Perfil>().AsNoTracking().SingleAsync(p => p.Id == antigo.Id));
+        perfil.Partida.Should().Be(PerfilDePartida.Nenhum, "deixa de receber sozinho as permissões de módulo novo");
+        perfil.Permissoes.Should().BeEquivalentTo([Fin.Ver, Fin.Receber, Fin.OperarCaixa, Fin.EditarCadastros, Fat.Ver, Fat.Lancar, Fat.Baixar], "as mesmas permissões");
+        (await ambiente.UsuarioAsync("fat@clinica.exemplo")).PerfilId.Should().Be(antigo.Id, "ninguém é movido sem o Master ver");
+        (await ambiente.UsuariosAsync(s => s.PerfisAsync())).Single(p => p.Id == antigo.Id).OQueVe.Should().StartWith("Perfil criado pela clínica");
+        (await ambiente.TrilhaAsync()).Should().ContainSingle(t => t.Detalhe.Contains("Financeiro e Faturamento passam a ser um perfil só") && t.Detalhe.Contains("o Master decide"));
+    }
+
+    [FatoComPostgres]
+    public async Task O_Gerente_de_quem_ja_usa_passa_a_configurar_o_financeiro_uma_vez_e_o_Master_pode_tirar()
+    {
+        await using var ambiente = await AmbienteDeAcesso.CriarAsync();
+        await ambiente.GestorProntoAsync();
+        var chave = PerfisDoSistema.Ajustes.Single(a => a.Permissao == Fin.Configurar).Chave;
+        // Como estava antes: o Gerente sem Financeiro.Configurar e o ajuste ainda não visto.
+        async Task GerenteSemConfigurarAsync() => await ambiente.LerAsync(async b =>
+        {
+            var gerente = await b.Set<Perfil>().SingleAsync(p => p.Partida == PerfilDePartida.Gerente);
+            gerente.DefinirPermissoes(gerente.Permissoes.Where(c => c != Fin.Configurar));
+            return await b.SaveChangesAsync();
+        });
+        await GerenteSemConfigurarAsync();
+        await ambiente.LerAsync(b => b.Database.ExecuteSqlRawAsync("DELETE FROM cdml.acesso_permissoes_conhecidas WHERE \"Codigo\" = {0}", chave));
+
+        await PrepararAsync(ambiente);
+        Task<Perfil> Gerente() => ambiente.LerAsync(b => b.Set<Perfil>().AsNoTracking().SingleAsync(p => p.Partida == PerfilDePartida.Gerente));
+        (await Gerente()).Permissoes.Should().Contain(Fin.Configurar).And.NotContain(Integ.Configurar, "integrações seguem só do Master");
+        (await ambiente.TrilhaAsync()).Should().ContainSingle(t => t.Detalhe.Contains("O Gerente passa a configurar o financeiro"));
+
+        await GerenteSemConfigurarAsync();
+        await PrepararAsync(ambiente);
+        (await Gerente()).Permissoes.Should().NotContain(Fin.Configurar, "o ajuste vale uma vez: se o Master tira, continua tirado");
+    }
+
+    [FatoComPostgres]
+    public async Task Permissao_que_nasce_de_outra_chega_a_quem_tinha_a_de_origem_e_a_mais_ninguem()
+    {
+        await using var ambiente = await AmbienteDeAcesso.CriarAsync();
+        var (gestor, _, _) = await ambiente.GestorProntoAsync();
+        await ambiente.SerAsync(gestor);
+        var perfis = await ambiente.UsuariosAsync(s => s.PerfisAsync());
+        var financeiro = perfis.Single(p => p.Partida == PerfilDePartida.Financeiro);
+        var recepcao = perfis.Single(p => p.Partida == PerfilDePartida.Recepcao);
+        // Como estava antes da separação: o Master deu Financeiro.Configurar a uma pessoa da recepção e ao perfil Financeiro.
+        await ambiente.UsuariosAsync(s => s.DefinirPermissoesDoPerfilAsync(financeiro.Id, [.. financeiro.Permissoes, Fin.Configurar]));
+        await ambiente.UsuariosAsync(s => s.CriarAsync("Pessoa Da Recepção", "rec@clinica.exemplo", recepcao.Id));
+        await ambiente.UsuariosAsync(s => s.CriarAsync("Pessoa Do Financeiro", "fin@clinica.exemplo", financeiro.Id));
+        var rec = await ambiente.UsuarioAsync("rec@clinica.exemplo");
+        var fin = await ambiente.UsuarioAsync("fin@clinica.exemplo");
+        await ambiente.LerAsync(async b =>
+        {
+            (await b.Set<Usuario>().SingleAsync(u => u.Id == rec.Id)).DefinirAcessos(recepcao.Id, [Fin.Configurar], []);
+            (await b.Set<Usuario>().SingleAsync(u => u.Id == fin.Id)).DefinirAcessos(financeiro.Id, [], [Fin.Configurar]);
+            var gerente = await b.Set<Perfil>().SingleAsync(p => p.Partida == PerfilDePartida.Gerente);
+            gerente.DefinirPermissoes(gerente.Permissoes.Where(c => c != Fin.Configurar));   // antes do ajuste de 15/11/2026
+            return await b.SaveChangesAsync();
+        });
+        var ajuste = PerfisDoSistema.Ajustes.Single(a => a.Permissao == Fin.Configurar).Chave;
+        await ambiente.LerAsync(b => b.Database.ExecuteSqlRawAsync("DELETE FROM cdml.acesso_permissoes_conhecidas WHERE \"Codigo\" IN ({0}, {1})", Integ.Configurar, ajuste));
+
+        await PrepararAsync(ambiente);
+
+        var depois = await ambiente.LerAsync(b => b.Set<Perfil>().AsNoTracking().ToListAsync());
+        depois.Single(p => p.Partida == PerfilDePartida.Financeiro).Permissoes.Should().Contain(Integ.Configurar, "o perfil tinha a de origem");
+        depois.Single(p => p.Partida == PerfilDePartida.Gerente).Permissoes.Should().Contain(Fin.Configurar, "o ajuste dá ao Gerente a configuração do financeiro")
+            .And.NotContain(Integ.Configurar, "mas não as integrações: o Gerente não tinha a de origem antes do ajuste");
+        depois.Single(p => p.Partida == PerfilDePartida.Recepcao).Permissoes.Should().NotContain(Integ.Configurar);
+        (await ambiente.UsuarioAsync("rec@clinica.exemplo")).PermissoesExtras.Should().Contain(Integ.Configurar, "a pessoa tinha a de origem como extra");
+        (await ambiente.UsuarioAsync("fin@clinica.exemplo")).PermissoesRetiradas.Should().Contain(Integ.Configurar, "a pessoa tinha a de origem retirada");
     }
 }

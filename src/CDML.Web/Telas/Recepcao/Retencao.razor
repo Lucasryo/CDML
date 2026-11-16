@@ -1,0 +1,664 @@
+@page "/recepcao/retencao"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(R.Trabalhar + "|" + R.Configurar)]
+@using R = CDML.Aplicacao.Recepcao.Retencao.PermissoesDaRetencao
+@using CDML.Aplicacao.Recepcao.Retencao
+@using CDML.Aplicacao.Recepcao.WhatsApp
+@using CDML.Dominio.Recepcao
+@inject IRetencaoNaTela Servico
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject Notificacoes Notificacoes
+@inject ILogger<Retencao> Log
+@inject NavigationManager Nav
+@* Retenção (v6): quem não volta há tempo, pelas regras que a clínica cadastrou, e o convite para voltar. Título com "?", os
+   números do topo, as abas (Lista · Resultado), a lista da regra escolhida com o painel ao lado e a ação principal no pé. A
+   recepção trabalha a lista (convida um por vez, liga e registra, dispensa, tira quem pediu); a gerência convida em lote,
+   cadastra as regras e liga o envio. A fronteira com "Retornos devidos" (Recados e pendências): quem tem retorno devido em aberto
+   fica lá, não aqui (uma porta por paciente). A tela só desenha: quem cai, quem fica fora, o intervalo, o canal e o resultado vêm
+   do motor (RegrasDaRetencao). Nada sai sozinho; com o envio desligado, a tela diz isso e não finge envio.
+   Lista (docs/design-system/listas.md e filtros.md): a regra é a pílula da visão (sempre uma; trocar volta à página 1); a barra
+   de filtros (estado, WhatsApp, profissional, especialidade e o nome) vai para a consulta (FiltroDaRetencao) e para o endereço;
+   10 por página, layout fixo. *@
+
+<PageTitle>Retenção · CDML</PageTitle>
+<CabecalhoDaPagina Titulo="Retenção" Serve="Os pacientes que não voltam há tempo, pelas regras da clínica (sem voltar há X dias, sem fazer um tipo de atendimento há X dias), para convidar pelo WhatsApp ou ligar. Quem tem retorno devido em aberto fica em Recados e pendências › Retornos. A resposta &quot;Quero agendar&quot; chega em Pré-atendimento › Pedidos dos pacientes.">
+    <Acoes>
+        @if (Usuario.Pode(R.Configurar))
+        {
+            <MenuDaLinha Rotulo="Configurar" Chave="configurar-retencao" Acoes="@([new AcaoDoMenu("Regras de retenção", AbrirRegrasAsync, Chave: "regras"), new AcaoDoMenu("Envio e preço", AbrirEnvioAsync, Chave: "envio")])" />
+        }
+        @if (_aba == "lista" && Usuario.Pode(R.EnviarEmLote) && _painel.Dado?.Regra is { Vigente: true })
+        {
+            <Botao Tipo="principal" Icone="enviar" OnClick="AbrirLoteAsync" data-acao="lote">Convidar em lote…</Botao>
+        }
+    </Acoes>
+</CabecalhoDaPagina>
+
+@if (_painel.Dado?.Envio is { Ligado: false } desligado)
+{
+    <Aviso Tipo="atencao" data-envio-desligado><strong>Nenhum convite sai pelo WhatsApp agora.</strong> @desligado.PorQueDesligado A lista funciona igual: ligue, registre o contato e agende.</Aviso>
+}
+
+@{
+    var p = _painel.Dado;
+    var carregando = _painel.Estado == EstadoDaLeitura.Carregando && p is null;
+    var res = _resultado.Dado;
+}
+<FaixaDeIndicadores Rotulo="Retenção em números">
+    <Indicador Rotulo="Para convidar" Indice="0" Apoio="@(p?.Regra is { } rg ? $"em \"{rg.Nome}\"" : "na regra escolhida")" data-numero="para-convidar">
+        @if (carregando) {<Esqueleto Tamanho="valor" />} else {<span data-conta>@(p?.ParaConvidarNaRegra ?? 0)</span>}
+    </Indicador>
+    <Indicador Rotulo="Querem agendar" Indice="1" Apoio="responderam ao convite; ligue e marque" data-numero="querem">
+        @if (carregando) {<Esqueleto Tamanho="valor" />} else {<span class="@(p!.QueremAgendar > 0 ? "cor-atencao" : null)" data-conta>@p.QueremAgendar</span>}
+    </Indicador>
+    <Indicador Rotulo="Convidados" Indice="2" Apoio="@($"nos últimos {_dias} dias")" data-numero="convidados">
+        @if (res is null) {<Esqueleto Tamanho="valor" />} else {<span data-conta>@res.Convidados</span>}
+    </Indicador>
+    <Indicador Rotulo="Voltaram" Indice="3" Apoio="@(res is null ? "agendaram depois do convite" : $"{Formato.Quantos(res.Agendaram, "agendou", "agendaram")} depois do convite")" data-numero="voltaram">
+        @if (res is null) {<Esqueleto Tamanho="valor" />} else {<span data-conta>@(res.Taxa is { } t ? $"{t.ToString("0.#", PtBr)}%" : "—")</span>}
+    </Indicador>
+</FaixaDeIndicadores>
+
+<Abas Itens="@([new Aba("lista", "Lista", p?.NaRegra), new Aba("resultado", "Resultado", res?.Regras.Count)])" Ativa="@_aba" AtivaChanged="TrocarAba" Rotulo="O que ver" />
+
+@if (_aba == "resultado")
+{
+    @Resultado()
+}
+else
+{
+    @switch (_painel.Estado)
+    {
+        case EstadoDaLeitura.Carregando when p is null:
+            <p class="so-leitor" role="status">Carregando a lista da retenção…</p>
+            <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+            break;
+        case EstadoDaLeitura.Falha:
+            <FalhaAoCarregar Titulo="Falha ao carregar a retenção" Texto="A lista não foi lida. Nada foi alterado." OnTentarDeNovo="CarregarAsync" Quando="_painel.FalhouEm" />
+            break;
+        default:
+            @Lista(p!)
+            break;
+    }
+}
+
+@* ───────────── Registrar contato · dispensar · não receber mais · aceite ───────────── *@
+<Flutuante Aberto="_passo is not null" OnFechar="() => _passo = null" Id="passo-da-retencao" Tipo="modal modal--dialogo" Titulo="@TituloDoPasso()"
+           Subtitulo="@(_daVez is { } dv ? $"{dv.Paciente} · {p?.Regra?.Nome}" : null)">
+    <ChildContent>
+        @if (_rPasso is { Ok: false, Erros.Count: 0 } rp) {<Aviso Tipo="erro" data-recusa>@rp.Mensagem</Aviso>}
+        @switch (_passo)
+        {
+            case "contato":
+                @if (_daVez?.Telefone is { } tel) {<p class="t-14">Telefone <strong class="num">@tel</strong></p>}
+                <CampoSelecao Rotulo="Por onde" Id="rt-meio" Opcoes="Meios" Valor="@_meio.ToString()" ValorChanged="v => _meio = Enum.Parse<MeioDoConvite>(v ?? nameof(MeioDoConvite.Telefone))" Erro="@_rPasso?.Erro("Meio")" />
+                <CampoSelecao Rotulo="O que respondeu" Id="rt-resposta" Opcoes="Respostas" Valor="@_resposta.ToString()" ValorChanged="v => _resposta = Enum.Parse<RespostaAoConvite>(v ?? nameof(RespostaAoConvite.Nenhuma))" />
+                <CampoTexto Rotulo="No que deu" Id="rt-resumo" Valor="@_texto" ValorChanged="v => _texto = v" Maximo="ConviteDeRetencao.ResumoMaximo" Erro="@_rPasso?.Erro("Resumo")"
+                            Exemplo="Não atendeu; deixei recado" Dica="Administrativo: nunca escreva dado de saúde. Vai também para a ficha." data-foco />
+                @if (_resposta == RespostaAoConvite.PararDeReceber) {<p class="t-12 suave">O paciente sai de todas as regras de retenção.</p>}
+                break;
+            case "dispensar":
+                <CampoTexto Rotulo="Motivo" Id="rt-motivo" Valor="@_texto" ValorChanged="v => _texto = v" Maximo="DispensaDaRetencao.MotivoMaximo" Erro="@_rPasso?.Erro("Motivo")"
+                            Exemplo="Fez o exame em outra clínica" data-foco />
+                <CampoData Rotulo="Até" Id="rt-ate" Valor="_ate" ValorChanged="v => _ate = v" Opcional="true" Erro="@_rPasso?.Erro("Ate")" Dica="Em branco: enquanto a regra existir. Vale só para esta regra." />
+                break;
+            case "nao-receber":
+                <p class="t-14">Tira o paciente de <strong>todas</strong> as regras de retenção. Nenhum convite sai para ele, por WhatsApp ou na lista de ligar.</p>
+                <CampoSelecao Rotulo="Motivo" Id="rt-motivo-nr" Opcoes="MotivosDeNaoReceber" Valor="@_motivo.ToString()" ValorChanged="v => _motivo = Enum.Parse<MotivoDeNaoReceber>(v ?? nameof(MotivoDeNaoReceber.PacientePediu))" Erro="@_rPasso?.Erro("Motivo")" />
+                <CampoTexto Rotulo="Observação" Id="rt-obs" Valor="@_texto" ValorChanged="v => _texto = v" Maximo="PreferenciaDeRetencao.TextoMaximo" Opcional="@(_motivo != MotivoDeNaoReceber.Outro)"
+                            Erro="@_rPasso?.Erro("Observacao")" Exemplo="Pediu ao telefone" data-foco />
+                break;
+            case "aceite":
+                <p class="t-14">O consentimento de WhatsApp da ficha é para <strong>confirmar o horário</strong>. O convite para voltar é outra finalidade (marketing) e pede o aceite do próprio paciente.</p>
+                <CampoTexto Rotulo="Como o paciente aceitou" Id="rt-origem" Valor="@_texto" ValorChanged="v => _texto = v" Maximo="PreferenciaDeRetencao.TextoMaximo" Erro="@_rPasso?.Erro("Origem")"
+                            Exemplo="Ficha assinada na recepção" data-foco />
+                @if (_daVez?.AceitaConvites == true) {<Botao Tipo="texto" Compacto="true" OnClick="RetirarAceiteAsync" data-acao="retirar-aceite">Retirar o aceite</Botao>}
+                break;
+        }
+    </ChildContent>
+    <Rodape><Botao OnClick="() => _passo = null">Voltar</Botao><Botao Tipo="principal" OnClick="ConfirmarPassoAsync" RotuloAoGravar="Gravando…" data-acao="confirmar-passo">@BotaoDoPasso()</Botao></Rodape>
+</Flutuante>
+
+@* ───────────── Convidar em lote (prévia antes de enviar) ───────────── *@
+<Flutuante Aberto="_loteAberto" OnFechar="FecharLote" Id="lote-da-retencao" Tipo="lateral" Titulo="Convidar em lote" Subtitulo="@_previa?.Regra">
+    <ChildContent>
+        @if (_previaLida is { Ok: false } pr) {<Aviso Tipo="erro" data-recusa>@pr.Mensagem</Aviso>}
+        @if (_lote is { } enviado)
+        {
+            <Aviso Tipo="@(enviado.Lote is { } l && l.Recusados + l.NaoSeSabe > 0 ? "atencao" : enviado.Resultado.Ok ? "sucesso" : "erro")" data-resultado-do-lote>@enviado.Resultado.Mensagem</Aviso>
+            @if (enviado.Lote is { } lt)
+            {
+                <dl class="dados" data-numeros-do-lote>
+                    <dt>Enviados (a Meta aceitou)</dt><dd class="num">@lt.Enviados</dd>
+                    @if (lt.SoEmArquivo > 0) {<dt>Só em arquivo (homologação)</dt><dd class="num">@lt.SoEmArquivo</dd>}
+                    <dt>Recusados pela Meta</dt><dd class="num">@lt.Recusados</dd>
+                    <dt>Sem confirmação (não reenviar)</dt><dd class="num">@lt.NaoSeSabe</dd>
+                    <dt>Não saíram</dt><dd class="num">@(lt.JaConvidados + lt.Pulados)</dd>
+                    @if (lt.CustoEstimado is { } ce) {<dt class="total">Custo estimado</dt><dd class="total num">@Formato.Dinheiro(ce)</dd>}
+                </dl>
+            }
+        }
+        else if (_previa is { } pv)
+        {
+            <div class="retencao-lote" data-previa-do-lote>
+                <p class="retencao-lote__numero"><span class="num" data-vao>@pv.VaoReceber</span> @(pv.VaoReceber == 1 ? "convite vai sair" : "convites vão sair")</p>
+                <dl class="dados">
+                    <dt>Para convidar na regra</dt><dd class="num">@pv.ParaConvidar</dd>
+                    @foreach (var f in pv.NaoRecebem) {<dt>@RegrasDaRetencao.Rotulo(f.Canal)</dt><dd class="num">@f.Quantos</dd>}
+                    @if (pv.AcimaDoLimite > 0) {<dt>Ficam para o próximo lote</dt><dd class="num">@pv.AcimaDoLimite</dd>}
+                    <dt class="total">Custo estimado</dt>
+                    <dd class="total num" data-custo>@(pv.CustoEstimado is { } c ? Formato.Dinheiro(c) : "preço não informado")</dd>
+                </dl>
+                <p class="t-12 suave">
+                    @if (pv.PrecoPorMensagem is { } preco)
+                    {
+                        @($"{pv.VaoReceber} × R$ {preco.ToString("0.00##", PtBr)} por mensagem de marketing entregue (preço informado pela clínica, da tabela da Meta). A Meta cobra só a entregue; o valor final vem na fatura dela.")
+                    }
+                    else
+                    {
+                        @("A gerência informa o preço da mensagem de marketing em Configurar › Envio e preço (tabela da Meta, em reais).")
+                    }
+                </p>
+                @if (pv.NaoRecebem.Count > 0) {<p class="t-12 suave">Quem não recebe pelo WhatsApp continua na lista para a recepção ligar.</p>}
+                <h3 class="t-14 forte">Como o paciente lê</h3>
+                <p class="modelo-whatsapp__texto" data-texto-do-convite>@pv.TextoDeExemplo</p>
+                <p class="t-12 suave">Modelo <code>@pv.Modelo</code> · botões: Quero agendar · Agora não · Parar de receber</p>
+                @if (!pv.Envio.Ligado)
+                {
+                    <Aviso Tipo="atencao" data-lote-desligado><strong>Nada vai sair agora.</strong> @pv.Envio.PorQueDesligado</Aviso>
+                }
+                else if (pv.VaoReceber > 0)
+                {
+                    <label class="marca"><input type="checkbox" checked="@_conferi" @onchange="e => _conferi = e.Value is true" data-conferi />Conferi: enviar @Formato.Quantos(pv.VaoReceber, "convite", "convites") agora</label>
+                }
+            </div>
+        }
+        else
+        {
+            <p class="so-leitor" role="status">Preparando a prévia do lote…</p>
+            <Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" />
+        }
+    </ChildContent>
+    <Rodape>
+        @if (_lote is not null)
+        {
+            <Botao Tipo="principal" OnClick="FecharLote" data-acao="fechar-lote">Fechar</Botao>
+        }
+        else
+        {
+            <Botao OnClick="FecharLote">Voltar</Botao>
+            @if (_previa is { Envio.Ligado: true, VaoReceber: > 0 } pe)
+            {
+                <Botao Tipo="principal" Icone="enviar" Desabilitado="!_conferi" OnClick="EnviarLoteAsync" RotuloAoGravar="Enviando…" data-acao="enviar-lote">Enviar @Formato.Quantos(pe.VaoReceber, "convite", "convites")</Botao>
+            }
+        }
+    </Rodape>
+</Flutuante>
+
+<RegrasDeRetencao @ref="_regras" OnMudou="CarregarAsync" />
+<EnvioDaRetencaoNaTela @ref="_envio" OnMudou="CarregarAsync" />
+
+@code {
+    private static readonly System.Globalization.CultureInfo PtBr = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
+
+    [SupplyParameterFromQuery(Name = "regra")] public Guid? RegraNaUrl { get; set; }
+
+    [SupplyParameterFromQuery(Name = "aba")] public string? AbaNaUrl { get; set; }
+
+    private readonly Leitura<PainelDaRetencao> _painel = new();
+    private readonly Leitura<ResultadoDaRetencao> _resultado = new();
+    private string _aba = "lista";
+    private Guid? _regra;
+    private EstadoDosFiltros _filtros = EstadoDosFiltros.Nenhum;
+    private BarraDeFiltros? _barra;
+    private int _dias = 90;
+    private Guid? _escolhido, _resolvido;
+    private RegrasDeRetencao? _regras;
+    private EnvioDaRetencaoNaTela? _envio;
+
+    // O passo aberto no diálogo: "contato", "dispensar", "nao-receber" ou "aceite".
+    private string? _passo;
+    private PacienteDaRetencaoNaTela? _daVez;
+    private string? _texto;
+    private DateOnly? _ate;
+    private MeioDoConvite _meio = MeioDoConvite.Telefone;
+    private RespostaAoConvite _resposta = RespostaAoConvite.Nenhuma;
+    private MotivoDeNaoReceber _motivo = MotivoDeNaoReceber.PacientePediu;
+    private ResultadoDaAcao? _rPasso, _rConvite;
+
+    // O lote: a prévia, o "conferi" e o que saiu.
+    private bool _loteAberto, _conferi;
+    private PreviaDoLote? _previa;
+    private ResultadoDaAcao? _previaLida;
+    private LoteNaTela? _lote;
+
+    private static readonly IReadOnlyList<Opcao> Periodos =
+        [new("30", "Convites dos últimos 30 dias"), new("90", "Convites dos últimos 90 dias"), new("365", "Convites dos últimos 12 meses")];
+
+    private static readonly IReadOnlyList<Opcao> Meios =
+    [
+        new(nameof(MeioDoConvite.Telefone), RegrasDaRetencao.Rotulo(MeioDoConvite.Telefone)),
+        new(nameof(MeioDoConvite.WhatsAppManual), RegrasDaRetencao.Rotulo(MeioDoConvite.WhatsAppManual)),
+        new(nameof(MeioDoConvite.Presencial), RegrasDaRetencao.Rotulo(MeioDoConvite.Presencial)),
+    ];
+
+    private static readonly IReadOnlyList<Opcao> Respostas =
+    [
+        new(nameof(RespostaAoConvite.Nenhuma), "Não atendeu / sem resposta"),
+        new(nameof(RespostaAoConvite.QuerAgendar), "Quer agendar"),
+        new(nameof(RespostaAoConvite.AgoraNao), "Agora não"),
+        new(nameof(RespostaAoConvite.PararDeReceber), "Não quer mais receber"),
+    ];
+
+    private static readonly IReadOnlyList<Opcao> MotivosDeNaoReceber =
+    [
+        new(nameof(MotivoDeNaoReceber.PacientePediu), RegrasDaRetencao.Rotulo(MotivoDeNaoReceber.PacientePediu)),
+        new(nameof(MotivoDeNaoReceber.Faleceu), RegrasDaRetencao.Rotulo(MotivoDeNaoReceber.Faleceu)),
+        new(nameof(MotivoDeNaoReceber.Outro), RegrasDaRetencao.Rotulo(MotivoDeNaoReceber.Outro)),
+    ];
+
+    protected override async Task OnInitializedAsync()
+    {
+        _regra = RegraNaUrl;
+        _aba = AbaNaUrl == "resultado" ? "resultado" : "lista";
+        _filtros = EstadoDosFiltros.DoEndereco(Nav.Uri, Definicoes());
+        await Task.WhenAll(CarregarAsync(), CarregarResultadoAsync());
+    }
+
+    private async Task CarregarAsync()
+    {
+        var filtro = FiltrosNaTela.Retencao(_filtros);
+        await _painel.CarregarAsync(ct => Servico.PainelAsync(_regra, filtro, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Retenção: lista não lida"));
+        _regra = _painel.Dado?.RegraId ?? _regra;
+        if (_escolhido is { } e && _painel.Dado?.Pacientes.Any(x => x.PacienteId == e) != true) _escolhido = null;
+    }
+
+    private Task CarregarResultadoAsync() =>
+        _resultado.CarregarAsync(ct => Servico.ResultadoAsync(Relogio.Hoje.AddDays(-_dias), ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Retenção: resultado não lido"));
+
+    private void TrocarAba(string aba) => _aba = aba;
+
+    /// <summary>Outra regra é outra lista: a página 1 dela (Contexto da lista), com os mesmos filtros; a regra vai para o endereço.</summary>
+    private async Task TrocarRegraAsync(string id)
+    {
+        _regra = Guid.TryParse(id, out var g) ? g : null;
+        _escolhido = null;
+        _rConvite = null;
+        Nav.NavigateTo(Nav.GetUriWithQueryParameters(new Dictionary<string, object?> { ["regra"] = _regra?.ToString(), [EstadoDosFiltros.ChaveDaPagina] = null }), replace: true);
+        await CarregarAsync();
+    }
+
+    // ───── Os filtros (FiltroDaRetencao, na consulta): estado, WhatsApp, profissional, especialidade e o nome ─────
+
+    private IReadOnlyList<DefinicaoDeFiltro> Definicoes()
+    {
+        var profissionais = _painel.Dado?.Profissionais ?? [];
+        return
+        [
+            new(FiltrosNaTela.Situacao, "Situação", FiltrosNaTela.EstadosNaRetencao, Principal: true),
+            new(FiltrosNaTela.WhatsApp, "WhatsApp", FiltrosNaTela.CanaisDoConvite, Principal: true),
+            new(FiltrosNaTela.Profissional, "Profissional", FiltrosNaTela.ProfissionaisDaRetencao(profissionais)),
+            new(FiltrosNaTela.Especialidade, "Especialidade", FiltrosNaTela.EspecialidadesDaRetencao(profissionais), Varios: false),
+        ];
+    }
+
+    private async Task FiltrarAsync(EstadoDosFiltros estado)
+    {
+        _filtros = estado;
+        await CarregarAsync();
+    }
+
+    private async Task LimparFiltrosAsync()
+    {
+        if (_barra is not null) await _barra.LimparAsync();
+    }
+
+    private async Task TrocarPeriodoAsync(string dias)
+    {
+        _dias = int.TryParse(dias, out var d) ? d : 90;
+        await CarregarResultadoAsync();
+    }
+
+    // ═════════════ A lista ═════════════
+
+    private RenderFragment Lista(PainelDaRetencao p) => __builder =>
+    {
+        var vigentes = p.Regras.Where(r => r.Vigente).ToList();
+        if (vigentes.Count == 0 && p.Regra is null)
+        {
+            <EstadoVazio Titulo="Nenhuma regra de retenção ativa" Texto="A clínica cadastra as regras (por exemplo: sem voltar há 1 ano; eletrocardiograma anual a partir dos 40) em Configurar › Regras de retenção. Quem pode configurar é a gerência.">
+                <Acoes>@if (Usuario.Pode(R.Configurar)) {<Botao Tipo="principal" Icone="mais" OnClick="NovaRegraAsync" data-acao="nova-regra">Nova regra</Botao>}</Acoes>
+            </EstadoVazio>
+            return;
+        }
+
+        var itens = p.Pacientes;
+        var opcoes = p.Regras.Where(r => r.Vigente || r.Id == p.RegraId).Select(r => new Opcao(r.Id.ToString(), $"{r.Nome} ({r.NaLista})")).ToList();
+        <div class="retencao-ferramentas" data-ferramentas-da-retencao>
+            <MenuDeChip Filtro="true" Rotulo="Regra" Id="rt-regra" Opcoes="opcoes" Valor="@p.RegraId?.ToString()" ValorChanged="v => v is null ? Task.CompletedTask : TrocarRegraAsync(v)" />
+            <BarraDeFiltros @ref="_barra" Id="rt" Rotulo="Filtros da retenção" RotuloDaBusca="Paciente" Definicoes="Definicoes()" Estado="_filtros" EstadoChanged="FiltrarAsync"
+                            Encontrados="p.Pacientes.Count" Total="p.NaRegra" Unidade="pacientes" UnidadeNoSingular="paciente" />
+        </div>
+        @* A regra e quem ficou fora dela numa linha só (a lista precisa da altura: layout fixo). *@
+        @if (p.Regra is not null || p.Fora.Count > 0)
+        {
+            <p class="t-12 suave retencao-regra">
+                @if (p.Regra is { } regra) {<span data-resumo-da-regra>@regra.Resumo · convite de novo só depois de @regra.IntervaloEmDias dias@(regra.Vigente ? null : " · fora da vigência: nada a convidar")</span>}
+                @if (p.Regra is not null && p.Fora.Count > 0) {<span aria-hidden="true"> · </span>}
+                @if (p.Fora.Count > 0) {<span data-fora-da-lista>Fora da lista: @string.Join(" · ", p.Fora.Select(f => $"{RegrasDaRetencao.Rotulo(f.Motivo)}: {f.Quantos}"))</span>}
+            </p>
+        }
+        @if (itens.Count == 0 && p.NaRegra > 0)
+        {
+            <VazioDoFiltro Texto="@($"Há {Formato.Quantos(p.NaRegra, "paciente", "pacientes")} nesta regra, mas nenhum com estes filtros.")" OnLimpar="LimparFiltrosAsync" />
+            return;
+        }
+        if (itens.Count == 0)
+        {
+            <EstadoVazio Titulo="Ninguém nesta regra agora" Texto="Quem está há mais tempo sem voltar do que a regra pede aparece aqui. Quem já tem horário marcado, retorno devido ou pediu para não receber fica fora." />
+            return;
+        }
+        <TabelaExtrato TItem="PacienteDaRetencaoNaTela" Itens="itens" Chave="x => x.PacienteId" Legenda="@($"Pacientes na regra {p.Regra?.Nome}")" RotuloDoDetalhe="Paciente escolhido"
+                       TituloDoDetalhe="x => x.Paciente" TituloDoVazio="Nenhum paciente escolhido" IconeDoVazio="pessoa" Resolvido="_resolvido" AtributosDaLinha="AtributosDa"
+                       TextoDoVazio="Clique num paciente para convidar, ligar e registrar, agendar ou dispensar." Contexto="p.RegraId"
+                       Selecionado="@(_escolhido is { } e ? itens.FirstOrDefault(x => x.PacienteId == e) : null)" SelecionadoChanged="x => { _escolhido = x?.PacienteId; _rConvite = null; }">
+            <Cabecalho><th scope="col" class="col-folga">Paciente</th><th scope="col" class="num">Último</th><th scope="col">WhatsApp</th><th scope="col">Situação</th></Cabecalho>
+            <Linha Context="x">
+                <td class="col-folga"><Celula Sub="@SubDoPaciente(x)"><span class="forte">@x.Paciente</span></Celula></td>
+                <td class="num"><Celula Sub="@($"há {x.DiasSem} dias")">@Formato.Data(x.UltimoAtendimento)</Celula></td>
+                <td>@{ var cn = SeloDoCanal(x.Canal); }<Selo Texto="@cn.Texto" Tipo="@cn.Tom" /></td>
+                <td>@{ var s = SeloDoEstado(x); }<span class="linha g-8"><Selo Texto="@s.Texto" Tipo="@s.Tom" />@if (PassosDo(x) is { } ps) {<Passos Feitos="ps" Total="4" />}</span></td>
+            </Linha>
+            <Detalhe Context="x">
+                @DetalheDoPaciente(p, x)
+            </Detalhe>
+        </TabelaExtrato>
+    };
+
+    private RenderFragment DetalheDoPaciente(PainelDaRetencao p, PacienteDaRetencaoNaTela x) => __builder =>
+    {
+        var envioLigado = p.Envio.Ligado;
+        var podeZap = x.Estado == EstadoNaRetencao.ParaConvidar && x.Canal == CanalDoConvite.PodeReceber;
+        var agendar = $"recepcao/agenda?acao=agendar&paciente={x.PacienteId}&profissional={x.ProfissionalParaAgendar}&dia={Relogio.Hoje:yyyy-MM-dd}";
+        <dl class="dados">
+            <dt>Último atendimento</dt><dd>@Formato.Data(x.UltimoAtendimento) · há @x.DiasSem dias</dd>
+            <dt>Com quem</dt><dd>@x.UltimoCom@(x.UltimoTipo is { } t ? $" · {t}" : null)</dd>
+            @if (x.Convenio is { } cv) {<dt>Convênio</dt><dd>@cv</dd>}
+            @if (x.Idade is { } i) {<dt>Idade</dt><dd class="num">@i anos</dd>}
+            @if (x.Telefone is { } tel) {<dt>Telefone</dt><dd class="num">@tel</dd>}
+            <dt>WhatsApp</dt><dd>@RegrasDaRetencao.Rotulo(x.Canal)</dd>
+            @if (x.PodeConvidarEm is { } pc) {<dt>Convidar de novo</dt><dd>a partir de @Formato.Data(pc)</dd>}
+        </dl>
+        @if (x.UltimoConvite is { } c)
+        {
+            <div class="retencao-convite" data-ultimo-convite>
+                <strong class="t-14">Último convite: @Formato.DataHora(c.Em)</strong>
+                <span class="t-12 suave">@RegrasDaRetencao.Rotulo(c.Meio) · por @c.Por@(c.Situacao is { } st ? $" · {MensagemDeWhatsApp.Rotulo(st)}" : null)@(c.Resposta != RespostaAoConvite.Nenhuma ? $" · respondeu: {RegrasDaRetencao.Rotulo(c.Resposta)}" : null)</span>
+                @if (c.Resumo is { } rs) {<span class="t-12">@rs</span>}
+                @if (c.Situacao == SituacaoDaMensagem.Falhou && c.Motivo is { } mo) {<span class="t-12 cor-erro">@mo</span>}
+            </div>
+        }
+        @switch (x.Canal)
+        {
+            case CanalDoConvite.SemAceiteDoConvite:
+                <Aviso Tipo="info" data-sem-aceite>Consentiu o WhatsApp para a confirmação do horário, não o convite. Ligue; se ele aceitar receber os convites, registre o aceite.</Aviso>
+                break;
+            case CanalDoConvite.SemWhatsApp:
+                <Aviso Tipo="info">Não consentiu contato por WhatsApp: convide por telefone.</Aviso>
+                break;
+            case CanalDoConvite.SemCelular:
+                <Aviso Tipo="info">Sem celular válido no cadastro: ligue e, se puder, corrija a ficha.</Aviso>
+                break;
+        }
+        @if (x.Estado == EstadoNaRetencao.QuerAgendar) {<Aviso Tipo="atencao" data-quer-agendar>Respondeu "Quero agendar". Ligue, marque e feche o pedido em Pré-atendimento › Pedidos dos pacientes.</Aviso>}
+        @if (_rConvite is { Ok: false } rc) {<Aviso Tipo="erro" data-recusa>@rc.Mensagem</Aviso>}
+        @* As ações de texto (aceite, dispensar, não receber, a ficha) ficam no miolo, numa linha: no pé preso, só a principal e a
+           segunda, para o miolo ter altura com a lista em layout fixo (1366 × 768). *@
+        <div class="linha linha--quebra g-8 retencao-mais-acoes" role="group" aria-label="Outras ações">
+            @if (Usuario.Pode(R.Trabalhar))
+            {
+                @if (!x.AceitaConvites) {<Botao Tipo="texto" Compacto="true" OnClick="@(() => Abrir(x, "aceite"))" data-acao="aceite">Registrar aceite…</Botao>}
+                <Botao Tipo="texto" Compacto="true" OnClick="@(() => Abrir(x, "dispensar"))" data-acao="dispensar">Dispensar…</Botao>
+                <Botao Tipo="texto" Compacto="true" OnClick="@(() => Abrir(x, "nao-receber"))" data-acao="nao-receber">Não receber mais…</Botao>
+            }
+            <Botao Tipo="texto" Compacto="true" Href="@($"recepcao/pacientes?paciente={x.PacienteId}")" data-acao="ficha">Abrir a ficha</Botao>
+        </div>
+        <div class="detalhe__pe">
+            @if (x.Estado == EstadoNaRetencao.QuerAgendar && Usuario.Pode(CDML.Aplicacao.Recepcao.PermissoesDaRecepcao.Agendar))
+            {
+                <Botao Tipo="principal" Largo="true" Href="@agendar" data-acao="agendar">Agendar</Botao>
+            }
+            else if (podeZap && envioLigado && Usuario.Pode(R.Trabalhar))
+            {
+                <Botao Tipo="principal" Largo="true" Icone="enviar" OnClick="() => ConvidarAsync(x)" RotuloAoGravar="Enviando…" data-acao="convidar">Convidar pelo WhatsApp</Botao>
+            }
+            else if (Usuario.Pode(R.Trabalhar))
+            {
+                <Botao Tipo="principal" Largo="true" OnClick="@(() => Abrir(x, "contato"))" data-acao="registrar-contato">Registrar contato</Botao>
+            }
+            @if (x.Estado != EstadoNaRetencao.QuerAgendar && Usuario.Pode(CDML.Aplicacao.Recepcao.PermissoesDaRecepcao.Agendar))
+            {
+                <Botao Compacto="true" Href="@agendar" data-acao="agendar">Agendar</Botao>
+            }
+            @if (Usuario.Pode(R.Trabalhar) && ((podeZap && envioLigado) || x.Estado == EstadoNaRetencao.QuerAgendar))
+            {
+                <Botao Compacto="true" OnClick="@(() => Abrir(x, "contato"))" data-acao="registrar-contato">Registrar contato</Botao>
+            }
+        </div>
+    };
+
+    private async Task ConvidarAsync(PacienteDaRetencaoNaTela x)
+    {
+        if (_regra is not { } regra) return;
+        var r = await Servico.ConvidarAsync(regra, [x.PacienteId]);
+        _rConvite = r.Resultado;
+        if (!r.Resultado.Ok) return;
+        if (r.Lote is { Enviados: 1 } or { SoEmArquivo: 1 }) Notificacoes.Sucesso($"{x.Paciente}: {r.Resultado.Mensagem}");
+        else Notificacoes.Erro($"{x.Paciente}: {r.Resultado.Mensagem}");
+        await CarregarAsync();
+        await CarregarResultadoAsync();
+    }
+
+    private void Abrir(PacienteDaRetencaoNaTela x, string passo)
+    {
+        _daVez = x;
+        _passo = passo;
+        _texto = null;
+        _ate = null;
+        _rPasso = null;
+        _meio = MeioDoConvite.Telefone;
+        _resposta = RespostaAoConvite.Nenhuma;
+        _motivo = MotivoDeNaoReceber.PacientePediu;
+    }
+
+    private string TituloDoPasso() => _passo switch
+    {
+        "dispensar" => "Dispensar desta regra",
+        "nao-receber" => "Não receber mais convites",
+        "aceite" => "Aceite do convite pelo WhatsApp",
+        _ => "Registrar contato",
+    };
+
+    private string BotaoDoPasso() => _passo switch
+    {
+        "dispensar" => "Dispensar",
+        "nao-receber" => "Tirar da retenção",
+        "aceite" => "Registrar o aceite",
+        _ => "Registrar",
+    };
+
+    private async Task ConfirmarPassoAsync()
+    {
+        if (_daVez is not { } x || _regra is not { } regra) return;
+        _rPasso = _passo switch
+        {
+            "dispensar" => await Servico.DispensarAsync(regra, x.PacienteId, _texto, _ate),
+            "nao-receber" => await Servico.NaoReceberMaisAsync(x.PacienteId, _motivo, _texto),
+            "aceite" => await Servico.RegistrarAceiteAsync(x.PacienteId, true, _texto),
+            _ => await Servico.RegistrarContatoAsync(regra, x.PacienteId, _meio, _resposta, _texto),
+        };
+        if (!_rPasso.Ok) return;
+        Notificacoes.Sucesso($"{x.Paciente}: {_rPasso.Mensagem}");
+        _passo = null;
+        _resolvido = x.PacienteId;
+        await CarregarAsync();
+        await CarregarResultadoAsync();
+    }
+
+    private async Task RetirarAceiteAsync()
+    {
+        if (_daVez is not { } x) return;
+        _rPasso = await Servico.RegistrarAceiteAsync(x.PacienteId, false, null);
+        if (!_rPasso.Ok) return;
+        Notificacoes.Sucesso($"{x.Paciente}: {_rPasso.Mensagem}");
+        _passo = null;
+        await CarregarAsync();
+    }
+
+    // ═════════════ O lote ═════════════
+
+    private async Task AbrirLoteAsync()
+    {
+        if (_regra is not { } regra) return;
+        _loteAberto = true;
+        _previa = null;
+        _previaLida = null;
+        _lote = null;
+        _conferi = false;
+        var r = await Servico.PreviaDoLoteAsync(regra, null);
+        _previaLida = r.Resultado;
+        _previa = r.Previa;
+    }
+
+    private async Task EnviarLoteAsync()
+    {
+        if (_previa is not { } pv || !_conferi) return;
+        _lote = await Servico.ConvidarAsync(pv.RegraId, pv.Pacientes);
+        if (!_lote.Resultado.Ok) return;
+        await CarregarAsync();
+        await CarregarResultadoAsync();
+    }
+
+    private void FecharLote()
+    {
+        _loteAberto = false;
+        _previa = null;
+        _lote = null;
+        _conferi = false;
+    }
+
+    // ═════════════ Configurar ═════════════
+
+    private async Task AbrirRegrasAsync()
+    {
+        if (_regras is not null) await _regras.AbrirAsync();
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task NovaRegraAsync()
+    {
+        if (_regras is not null) await _regras.AbrirAsync(nova: true);
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task AbrirEnvioAsync()
+    {
+        if (_envio is not null && _painel.Dado is { } p) _envio.Abrir(p.Envio);
+        await InvokeAsync(StateHasChanged);
+    }
+
+    // ═════════════ Resultado ═════════════
+
+    private RenderFragment Resultado() => __builder =>
+    {
+        switch (_resultado.Estado)
+        {
+            case EstadoDaLeitura.Carregando when _resultado.Dado is null:
+                <p class="so-leitor" role="status">Carregando o resultado…</p>
+                <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+                return;
+            case EstadoDaLeitura.Falha:
+                <FalhaAoCarregar Titulo="Falha ao carregar o resultado" Texto="Os números não foram lidos. Nada foi alterado." OnTentarDeNovo="CarregarResultadoAsync" Quando="_resultado.FalhouEm" />
+                return;
+        }
+
+        var r = _resultado.Dado!;
+        <TabelaExtrato TItem="ResultadoDaRegra" Itens="r.Regras" Chave="x => x.RegraId" Legenda="Resultado de cada regra de retenção" AtributosDaLinha="AtributosDoResultado">
+            <Ferramentas>
+                <div class="linha linha--quebra g-8 retencao-ferramentas" role="group" aria-label="Período">
+                    <MenuDeChip Filtro="true" Rotulo="Período" Id="rt-periodo" Opcoes="Periodos" Valor="@_dias.ToString(PtBr)" ValorChanged="v => v is null ? Task.CompletedTask : TrocarPeriodoAsync(v)" />
+                </div>
+                <p class="t-12 suave retencao-regra">"Voltaram" é quem marcou um horário que combina com a regra até a janela dela depois do convite (lido da agenda). Contato por telefone conta como convite.</p>
+            </Ferramentas>
+            <Cabecalho>
+                <th scope="col" class="col-folga">Regra</th><th scope="col" class="num">Convidados</th><th scope="col" class="num">Entregues</th><th scope="col" class="num">Lidos</th>
+                <th scope="col" class="num">Responderam</th><th scope="col" class="num">Saíram</th><th scope="col" class="num">Voltaram</th><th scope="col" class="num">Taxa</th><th scope="col" class="num">Custo</th>
+            </Cabecalho>
+            <Linha Context="x">
+                <td class="col-folga"><Celula Sub="@($"janela de {x.JanelaEmDias} dias{(x.Ativa ? string.Empty : " · desativada")}")"><span class="forte">@x.Regra</span></Celula></td>
+                <td class="num"><Celula Sub="@($"{x.PeloWhatsApp} por WhatsApp")">@x.Convidados</Celula></td>
+                <td class="num">@x.Entregues</td>
+                <td class="num">@x.Lidos</td>
+                <td class="num"><Celula Sub="@($"{x.QueremAgendar} querem agendar")">@x.Responderam</Celula></td>
+                <td class="num">@x.SairamDaRetencao</td>
+                <td class="num forte">@x.Agendaram</td>
+                <td class="num">@(x.Taxa is { } t ? $"{t.ToString("0.#", PtBr)}%" : "—")</td>
+                <td class="num">@(x.CustoEstimado is { } c ? Formato.Dinheiro(c) : "—")</td>
+            </Linha>
+            <Total>
+                <td class="col-folga forte">Todas as regras</td><td class="num forte">@r.Convidados</td><td class="num">@r.Regras.Sum(x => x.Entregues)</td><td class="num">@r.Regras.Sum(x => x.Lidos)</td>
+                <td class="num">@r.Regras.Sum(x => x.Responderam)</td><td class="num">@r.Regras.Sum(x => x.SairamDaRetencao)</td><td class="num forte">@r.Agendaram</td>
+                <td class="num forte">@(r.Taxa is { } tt ? $"{tt.ToString("0.#", PtBr)}%" : "—")</td><td class="num">@Formato.Dinheiro(r.Regras.Sum(x => x.CustoEstimado ?? 0))</td>
+            </Total>
+        </TabelaExtrato>
+        @if (r.Regras.Count == 0)
+        {
+            <EstadoVazio Titulo="Nenhum convite no período" Texto="Quando a recepção convidar ou registrar contato, o resultado de cada regra aparece aqui: quem recebeu, leu, respondeu e voltou." />
+        }
+    };
+
+    // ═════════════ Selos ═════════════
+
+    private static string? SubDoPaciente(PacienteDaRetencaoNaTela x) =>
+        string.Join(" · ", new[] { x.Idade is { } i ? $"{i} anos" : null, x.Convenio ?? "particular" }.Where(s => s is not null));
+
+    private static (string Texto, string Tom) SeloDoCanal(CanalDoConvite c) => c switch
+    {
+        CanalDoConvite.PodeReceber => ("Pode receber", "sucesso"),
+        CanalDoConvite.SemAceiteDoConvite => ("Sem aceite", ""),
+        CanalDoConvite.SemWhatsApp => ("Não consentiu", ""),
+        _ => ("Sem celular", ""),
+    };
+
+    private static (string Texto, string Tom) SeloDoEstado(PacienteDaRetencaoNaTela x) => x.Estado switch
+    {
+        EstadoNaRetencao.QuerAgendar => ("Quer agendar", "atencao"),
+        EstadoNaRetencao.AgoraNao => ("Agora não", ""),
+        EstadoNaRetencao.Convidado when x.UltimoConvite?.Situacao == SituacaoDaMensagem.Falhou => ("Não enviado", "erro"),
+        EstadoNaRetencao.Convidado when x.UltimoConvite?.Situacao == SituacaoDaMensagem.SemConfirmacao => ("Sem confirmação", "atencao"),
+        EstadoNaRetencao.Convidado when x.UltimoConvite?.Situacao == SituacaoDaMensagem.GravadaEmArquivo => ("Só em arquivo", ""),
+        EstadoNaRetencao.Convidado when x.UltimoConvite is { Meio: not MeioDoConvite.WhatsAppPeloSistema } => ("Contato registrado", "info"),
+        EstadoNaRetencao.Convidado => ("Convidado", "info"),
+        _ => ("Para convidar", "contorno"),
+    };
+
+    /// <summary>A barra de passos do convite pelo WhatsApp: enviado → entregue → lido → respondeu.</summary>
+    private static int? PassosDo(PacienteDaRetencaoNaTela x)
+    {
+        if (x.Estado == EstadoNaRetencao.ParaConvidar || x.UltimoConvite is not { Meio: MeioDoConvite.WhatsAppPeloSistema } c) return null;
+        if (c.Resposta != RespostaAoConvite.Nenhuma) return 4;
+        return c.Situacao switch
+        {
+            SituacaoDaMensagem.Lida => 3,
+            SituacaoDaMensagem.Entregue => 2,
+            SituacaoDaMensagem.Enviada => 1,
+            _ => null,
+        };
+    }
+
+    private static IReadOnlyDictionary<string, object> AtributosDa(PacienteDaRetencaoNaTela x) =>
+        new Dictionary<string, object> { ["data-paciente"] = x.PacienteId, ["data-estado"] = x.Estado.ToString(), ["data-canal"] = x.Canal.ToString() };
+
+    private static IReadOnlyDictionary<string, object> AtributosDoResultado(ResultadoDaRegra x) =>
+        new Dictionary<string, object> { ["data-regra"] = x.RegraId };
+}

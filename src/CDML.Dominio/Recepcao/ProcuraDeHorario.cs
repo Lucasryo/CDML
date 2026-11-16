@@ -1,0 +1,84 @@
+namespace CDML.Dominio.Recepcao;
+
+/// <summary>Um horário livre achado na procura: de quem, quando.</summary>
+public sealed record HorarioAchado(Guid ProfissionalId, DateOnly Data, TimeOnly Inicio, TimeOnly Fim);
+
+/// <summary>
+/// A procura de horário livre, num lugar só (a grade da agenda, a procura do "próximo horário" e a lista de espera usam esta
+/// regra): o horário começa num passo da grade do profissional, cabe inteiro no turno sem tocar a pausa (com a duração PEDIDA,
+/// que pode ser a do tipo de atendimento e não a da grade), não está bloqueado, não é feriado, não passou e não toca nenhum
+/// agendamento que ocupa a agenda.
+/// </summary>
+public static class ProcuraDeHorario
+{
+    /// <summary>Quantas opções a recepção vê.</summary>
+    public const int Opcoes = 5;
+
+    /// <summary>Até quantos dias à frente a procura olha.</summary>
+    public const int DiasDeProcura = 90;
+
+    /// <summary>Os horários livres de um profissional num dia, para a duração pedida (nula: a da grade).</summary>
+    public static IReadOnlyList<(TimeOnly Inicio, TimeOnly Fim)> Livres(AgendaDoProfissional? agenda, DateOnly data, int? duracaoEmMinutos,
+        IEnumerable<Agendamento> doProfissional, IEnumerable<BloqueioDaAgenda> bloqueios, string? feriado, DateTime agoraNaClinica)
+    {
+        ArgumentNullException.ThrowIfNull(doProfissional);
+        ArgumentNullException.ThrowIfNull(bloqueios);
+        if (agenda is null || feriado is not null || agenda.TurnoDo(data) is not { } turno)
+        {
+            return [];
+        }
+
+        var duracao = duracaoEmMinutos ?? agenda.DuracaoEmMinutos;
+        var limite = agoraNaClinica.AddSeconds(-agoraNaClinica.Second);
+        var ocupados = doProfissional.Where(a => a.Ocupa && a.Data == data).ToList();
+        var bs = bloqueios.ToList();
+        var lista = new List<(TimeOnly, TimeOnly)>();
+        foreach (var (inicio, _) in agenda.Horarios(data))
+        {
+            var fim = inicio.AddMinutes(duracao);
+            if (fim <= inicio || !turno.Cabe(inicio, fim) || data.ToDateTime(inicio) < limite
+                || bs.Any(b => b.Cobre(agenda.Id, data, inicio, fim)) || ocupados.Any(a => a.Inicio < fim && a.Fim > inicio))
+            {
+                continue;
+            }
+
+            lista.Add((inicio, fim));
+        }
+
+        return lista;
+    }
+
+    /// <summary>
+    /// Os primeiros horários livres entre as agendas, do mais cedo ao mais tarde (no mesmo horário, na ordem das agendas), a
+    /// partir de <paramref name="aPartirDe"/> e por <paramref name="dias"/> dias.
+    /// </summary>
+    /// <param name="duracao">A duração pedida para cada agenda (a do tipo de atendimento, ou a da grade).</param>
+    /// <param name="periodo">Só os que começam nestes períodos (Qualquer: todos).</param>
+    public static IReadOnlyList<HorarioAchado> Proximos(IReadOnlyList<AgendaDoProfissional> agendas, Func<AgendaDoProfissional, int> duracao, DateOnly aPartirDe, int dias,
+        Func<DateOnly, string?> feriado, IEnumerable<Agendamento> agendamentos, IEnumerable<BloqueioDaAgenda> bloqueios, DateTime agoraNaClinica,
+        PeriodoDoDia periodo = PeriodoDoDia.Qualquer, int quantos = Opcoes)
+    {
+        ArgumentNullException.ThrowIfNull(agendas);
+        ArgumentNullException.ThrowIfNull(duracao);
+        ArgumentNullException.ThrowIfNull(feriado);
+        var porProfissional = (agendamentos ?? []).ToLookup(a => a.ProfissionalId);
+        var bs = (bloqueios ?? []).ToList();
+        var achados = new List<HorarioAchado>();
+        for (var d = aPartirDe; d < aPartirDe.AddDays(dias) && achados.Count < quantos; d = d.AddDays(1))
+        {
+            var nome = feriado(d);
+            var doDia = new List<HorarioAchado>();
+            foreach (var agenda in agendas)
+            {
+                var dia = d;
+                doDia.AddRange(Livres(agenda, d, duracao(agenda), porProfissional[agenda.Id].Where(a => a.Data == dia), bs, nome, agoraNaClinica)
+                    .Where(h => periodo == PeriodoDoDia.Qualquer || (periodo & RegrasDaListaDeEspera.PeriodoDe(h.Inicio)) != 0)
+                    .Select(h => new HorarioAchado(agenda.Id, dia, h.Inicio, h.Fim)));
+            }
+
+            achados.AddRange(doDia.OrderBy(h => h.Inicio).Take(quantos - achados.Count));
+        }
+
+        return achados;
+    }
+}

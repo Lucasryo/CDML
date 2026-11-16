@@ -76,7 +76,9 @@ public class MetaDeReceitaNoBancoTests
             a.Servico<IServicoDeMetas>().DefinirAsync(new NovaMetaDeReceita(TipoDeMeta.Semanal, Hoje, 31000m, null)));
         r.Count(x => x.Sucesso).Should().BeGreaterThanOrEqualTo(1);
         (await a.Banco().Set<MetaDeReceita>().CountAsync()).Should().Be(1);
-        r.Where(x => !x.Sucesso).Should().AllSatisfy(x => x.Motivo.Should().Be(MotivoDaFalha.Conflito));
+        // Quem perde a corrida ou bate no índice único (conflito), ou chega depois e vê a meta da outra: aí é uma
+        // alteração sem motivo, que a regra recusa. As duas respostas dizem a verdade; o que não pode é gravar duas.
+        r.Where(x => !x.Sucesso).Should().AllSatisfy(x => x.Motivo.Should().BeOneOf(MotivoDaFalha.Conflito, MotivoDaFalha.Regra));
     }
 
     [FatoComBanco]
@@ -138,7 +140,7 @@ public class MetaDeReceitaNoBancoTests
         (await Tela().DefinirMetaAsync(TipoDeMeta.Mensal, null, null)).Erro("Valor").Should().NotBeNull();
         (await Tela().DefinirMetaAsync(TipoDeMeta.Mensal, 6000m, "Campanha de exames")).Ok.Should().BeTrue();
 
-        a.Usuario.EntrarComoFaturamento();
+        a.Usuario.EntrarComoQuemSoFatura();
         var perfilFaturamento = await Tela().LerAsync(PeriodoDaAnalise.Mes);
         (perfilFaturamento.Meta is not null, perfilFaturamento.PodeDefinirMeta).Should().Be((true, false), "o perfil Faturamento vê o financeiro, mas não define a meta");
 

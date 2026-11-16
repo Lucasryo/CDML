@@ -1,5 +1,5 @@
 @* Seletor de período: o mês corrente e os anteriores, e os atalhos de 30 dias. Devolve o intervalo. *@
-<FiltroDeLista Rotulo="Período" Id="@Id" Opcoes="_opcoes" Valor="@Valor.Chave" ValorChanged="EscolherAsync" />
+<MenuDeChip Filtro="true" Rotulo="Período" Id="@Id" Opcoes="_opcoes" Valor="@Valor.Chave" ValorChanged="EscolherAsync" />
 
 @code {
     [Parameter, EditorRequired] public Periodo Valor { get; set; } = null!;
@@ -17,6 +17,7 @@
         _opcoes = _periodos.Select(p => new Opcao(p.Chave, p.Rotulo)).ToList();
     }
 
-    private Task EscolherAsync(string chave)
+    // O período sempre tem um valor: escolher de novo o mesmo (que no filtro tira a escolha) mantém o de agora.
+    private Task EscolherAsync(string? chave)
         => ValorChanged.InvokeAsync(_periodos.FirstOrDefault(p => p.Chave == chave) ?? Valor);
 }

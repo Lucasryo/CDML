@@ -28,10 +28,17 @@ public sealed class PermissaoAttribute(string area, string rotulo) : Attribute
 
     /// <summary>
     /// Os perfis de partida que já nascem com esta permissão. O Gestor tem todas, sempre; aqui se
-    /// diz se Financeiro e Faturamento também a recebem. Permissão de módulo novo chega a esses
+    /// diz quais perfis de partida (Financeiro, Recepção, Profissional, Gerente, Painel de chamada) também a recebem. Permissão de módulo novo chega a esses
     /// perfis na primeira partida em que aparece; depois disso, quem decide é o gestor.
     /// </summary>
     public PerfilDePartida PerfisDePartida { get; init; }
+
+    /// <summary>
+    /// Para a permissão que nasce da separação de outra: o código da permissão de origem. Na partida em que esta aparece,
+    /// todo perfil e toda pessoa que tinha a de origem recebe esta também (e quem a tinha retirada fica com esta retirada),
+    /// para que ninguém perca o que já fazia. Depois disso, quem decide é o Master.
+    /// </summary>
+    public string? HerdaDe { get; init; }
 }
 
 /// <summary>Os perfis com que toda clínica começa. O gestor pode criar outros e mudar estes.</summary>
@@ -39,8 +46,27 @@ public sealed class PermissaoAttribute(string area, string rotulo) : Attribute
 public enum PerfilDePartida
 {
     Nenhum = 0,
+    /// <summary>
+    /// Financeiro: o financeiro E o faturamento de convênios (decisão do dono, 15/11/2026: são um perfil só). O número 2
+    /// foi do antigo perfil de partida Faturamento e não se reaproveita: ele pode estar gravado em instalação antiga, e a
+    /// preparação do acesso o reconhece para unir os dois (PreparacaoDoAcesso.PartidaDoFaturamentoAntigo).
+    /// </summary>
     Financeiro = 1,
-    Faturamento = 2
+    /// <summary>Recepção: pacientes, agenda e a chegada do dia. Não vê dinheiro (decisão do dono, 15/11/2026).</summary>
+    Recepcao = 4,
+    /// <summary>Profissional de saúde: a própria agenda. Não vê recepção nem dinheiro.</summary>
+    Profissional = 8,
+    /// <summary>
+    /// Gerente: toda a operação (financeiro, faturamento, recepção, análise), sem administrar acessos. Não precisa ser
+    /// declarado: o Gerente recebe sozinho toda permissão que a classificação das permissões (na aplicação) não marca
+    /// como administração.
+    /// </summary>
+    Gerente = 16,
+    /// <summary>
+    /// Painel de chamada: a conta da TV da sala de espera. Só abre o painel (primeiro nome, inicial e sala); nem recepção,
+    /// nem agenda, nem dinheiro (docs/decisoes/recepcao.md).
+    /// </summary>
+    PainelDeChamada = 32
 }
 
 /// <summary>Uma permissão que esta instalação já viu: a que aparecer pela primeira vez é dada aos perfis de partida que a declaram.</summary>

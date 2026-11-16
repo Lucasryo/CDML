@@ -2,6 +2,7 @@ using System.Reflection;
 using CDML.Aplicacao.Acesso;
 using CDML.Aplicacao.Cobranca;
 using CDML.Aplicacao.Financeiro;
+using CDML.Aplicacao.Recepcao;
 using CDML.Dominio.Acesso;
 using FluentAssertions;
 
@@ -21,6 +22,9 @@ public class PermissoesNoCatalogoTests
         [typeof(PermissoesDoFinanceiro)],
         [typeof(PermissoesDaCobranca)],
         [typeof(PermissoesDoAcesso)],
+        [typeof(PermissoesDaRecepcao)],
+        [typeof(PermissoesDoParticular)],
+        [typeof(PermissoesDasPendencias)],
     ];
 
     [Theory]
@@ -41,7 +45,30 @@ public class PermissoesNoCatalogoTests
     {
         PermissoesDoFinanceiro.SugestaoPorPerfil["Financeiro"].Should().Contain([PermissoesDoFinanceiro.Pagar, PermissoesDoFinanceiro.Conciliar])
             .And.NotContain([PermissoesDoFinanceiro.Estornar, PermissoesDoFinanceiro.ReabrirMes]);
-        PermissoesDoFinanceiro.SugestaoPorPerfil["Faturamento"].Should().Contain(PermissoesDoFinanceiro.Receber)
-            .And.NotContain(PermissoesDoFinanceiro.Pagar);
+        PermissoesDoFinanceiro.SugestaoPorPerfil.Keys.Should().BeEquivalentTo(["Gestor", "Financeiro"], "Financeiro e Faturamento são um perfil só (15/11/2026)");
+        PermissoesDoFinanceiro.SugestaoPorPerfil["Financeiro"].Should().NotContain(PermissoesDoFinanceiro.Configurar, "configurar o financeiro é da gerência");
+    }
+
+    [Fact]
+    public void Recepcao_nasce_com_o_balcao_o_profissional_so_com_a_propria_agenda_e_o_gerente_com_tudo()
+    {
+        var porCodigo = typeof(PermissoesDaRecepcao).GetFields(BindingFlags.Public | BindingFlags.Static)
+            .ToDictionary(f => (string)f.GetRawConstantValue()!, f => f.GetCustomAttribute<PermissaoAttribute>()!.PerfisDePartida);
+        porCodigo.Where(p => p.Value.HasFlag(PerfilDePartida.Recepcao)).Select(p => p.Key).Should().BeEquivalentTo(
+            [PermissoesDaRecepcao.Ver, PermissoesDaRecepcao.CadastrarPaciente, PermissoesDaRecepcao.Agendar, PermissoesDaRecepcao.RegistrarChegada, PermissoesDaRecepcao.ConfigurarAgenda,
+                PermissoesDaRecepcao.Chamar, PermissoesDaRecepcao.VerPainel,
+                PermissoesDaRecepcao.ReceberNoBalcao, PermissoesDaRecepcao.AbrirFecharCaixaDoBalcao,
+                PermissoesDaRecepcao.ListaDeEspera, PermissoesDaRecepcao.AutorizacaoPrevia, PermissoesDaRecepcao.RegistrarLigacao,
+                PermissoesDaRecepcao.RegistrarPresencaDoProfissional, PermissoesDaRecepcao.RegistrarImprevisto, PermissoesDaRecepcao.ResolverEmLote],
+            "a exceção do balcão (decisão do dono, 15/11/2026): receber e abrir/fechar o próprio caixa; desconto e valor fora da tabela, não. "
+            + "A mesa da secretária (presença, imprevisto, lote) é o dia da recepção");
+        porCodigo.Where(p => p.Value.HasFlag(PerfilDePartida.Profissional)).Select(p => p.Key).Should().BeEquivalentTo(
+            [PermissoesDaRecepcao.VerPropriaAgenda, PermissoesDaRecepcao.Chamar], "o profissional vê a própria agenda e chama os próprios pacientes");
+        porCodigo.Where(p => p.Value.HasFlag(PerfilDePartida.PainelDeChamada)).Select(p => p.Key).Should().Equal(PermissoesDaRecepcao.VerPainel);
+        porCodigo.Values.Should().OnlyContain(p => p.HasFlag(PerfilDePartida.Gerente));
+        porCodigo.Where(p => p.Value == PerfilDePartida.Gerente).Select(p => p.Key).Should().BeEquivalentTo(
+            [PermissoesDaRecepcao.MesclarPacientes, PermissoesDaRecepcao.DarDesconto, PermissoesDaRecepcao.CobrarForaDaTabela],
+            "mesclar cadastros, desconto e valor fora da tabela nascem só com o Gerente");
+        porCodigo.Values.Should().NotContain(p => p.HasFlag(PerfilDePartida.Financeiro));
     }
 }

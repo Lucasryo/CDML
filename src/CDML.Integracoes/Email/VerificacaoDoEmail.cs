@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Mail;
 using CDML.Aplicacao.Financeiro;
 using CDML.Aplicacao.Financeiro.Dados;
+using CDML.Aplicacao.Integracoes;
 using CDML.Aplicacao.Financeiro.Servicos;
 using CDML.Aplicacao.Portas;
 using CDML.Dominio.Financeiro;
@@ -35,7 +36,7 @@ public sealed class VerificacaoDoEmail(
     private readonly OpcoesDeEmail _opcoes = opcoes.Value;
 
     public Task<Resultado<TesteDeEmail>> EnviarTesteAsync(string para, CancellationToken ct = default) =>
-        ExecutarAsync(PermissoesDoFinanceiro.Configurar, async () =>
+        ExecutarAsync(PermissoesDasIntegracoes.Configurar, async () =>
         {
             var endereco = (para ?? string.Empty).Trim();
             if (!ConferenciaDeMensagem.EnderecoValido(endereco) || endereco.Contains(',', StringComparison.Ordinal) || endereco.Contains(';', StringComparison.Ordinal))

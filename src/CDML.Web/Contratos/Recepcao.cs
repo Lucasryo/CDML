@@ -1,0 +1,156 @@
+using CDML.Aplicacao.Filtros;
+using CDML.Aplicacao.Recepcao;
+using CDML.Dominio.Recepcao;
+
+namespace CDML.Web.Contratos;
+
+// A recepção na tela. As formas de leitura são as do motor (CDML.Aplicacao.Recepcao): nenhuma traz valor, preço, saldo ou
+// guia com valor (decisão do dono, 15/11/2026). As ações devolvem ResultadoDaAcao: recusado = nada gravado, com a frase junto
+// do campo. A regra mora no motor (RegrasDaAgenda, Agendamento, ServicoDoAtendimento); a ligação só traduz.
+
+/// <summary>Pacientes: busca, ficha, cadastro e carteirinhas.</summary>
+public interface IPacientesNaTela
+{
+    Task<IReadOnlyList<PacienteNaLista>> BuscarAsync(string? texto, CancellationToken ct = default);
+
+    /// <summary>A lista da tela Pacientes, filtrada e paginada no banco: uma página e os números de tudo o que passa.</summary>
+    Task<ListaDePacientes> ListarAsync(PedidoDaListaDePacientes pedido, CancellationToken ct = default);
+
+    Task<FichaDoPaciente?> ObterAsync(Guid pacienteId, CancellationToken ct = default);
+
+    Task<IReadOnlyList<ConvenioDaRecepcao>> ConveniosAsync(CancellationToken ct = default);
+
+    /// <summary>
+    /// Cadastra (sem Id) ou altera. Campos da tela: Nome, NomeSocial, Nascimento, Cpf, Telefone, TelefoneSecundario, Email,
+    /// Endereco, Consentimento, Responsavel, ResponsavelCpf, ResponsavelTelefone, Observacao; "Homonimo" é o aviso de cadastro
+    /// repetido (a tela oferece "é outra pessoa"). No cadastro, o Id do paciente volta em <see cref="ResultadoDaAcao.Id"/>.
+    /// </summary>
+    Task<ResultadoDaAcao> SalvarAsync(Guid? pacienteId, DadosDoPaciente dados, CancellationToken ct = default);
+
+    /// <summary>Campos: Convenio, Numero, Validade.</summary>
+    Task<ResultadoDaAcao> IncluirCarteirinhaAsync(Guid pacienteId, Guid? convenioId, string? numero, DateOnly? validade, CancellationToken ct = default);
+
+    Task<ResultadoDaAcao> AlterarCarteirinhaAsync(Guid carteirinhaId, string? numero, DateOnly? validade, CancellationToken ct = default);
+
+    Task<ResultadoDaAcao> DesativarCarteirinhaAsync(Guid carteirinhaId, CancellationToken ct = default);
+
+    /// <summary>Pré-cadastro rápido. Campos: Nome, Nascimento, Telefone, Responsavel; "Homonimo" é o aviso de cadastro repetido. O Id volta em Id.</summary>
+    Task<ResultadoDaAcao> PreCadastrarAsync(DadosDoPreCadastro dados, CancellationToken ct = default);
+
+    /// <summary>Campos: Meio, Resumo.</summary>
+    Task<ResultadoDaAcao> RegistrarContatoAsync(Guid pacienteId, MeioDeContato? meio, string? resumo, CancellationToken ct = default);
+
+    /// <summary>O que a mescla levaria (nada é gravado), ou a recusa.</summary>
+    Task<PrevisaoNaTela> PreverMesclaAsync(Guid ficaId, Guid saiId, CancellationToken ct = default);
+
+    /// <summary>Campo: Motivo. Recusa com a frase do impedimento (CPFs diferentes, nascimento diferente, está na clínica).</summary>
+    Task<ResultadoDaAcao> MesclarAsync(Guid ficaId, Guid saiId, string? motivo, CancellationToken ct = default);
+}
+
+/// <summary>A previsão da mescla (ou a recusa, com nada gravado).</summary>
+public sealed record PrevisaoNaTela(ResultadoDaAcao Resultado, PrevisaoDaMescla? Previsao);
+
+/// <summary>
+/// A fila do dia além da agenda: chamar o paciente (e o painel da sala de espera), a prioridade legal, a chegada sem horário,
+/// a saída e a configuração da chamada (salas, sala padrão, por ordem de chegada, limites da fila).
+/// </summary>
+public interface IFilaNaTela
+{
+    Task<IReadOnlyList<SalaNaRecepcao>> SalasAsync(CancellationToken ct = default);
+
+    Task<ConfiguracaoDaChamada> ConfiguracaoAsync(CancellationToken ct = default);
+
+    /// <summary>Só as chamadas de hoje: primeiro nome com a inicial e a sala (LGPD).</summary>
+    Task<PainelDeChamada> PainelAsync(CancellationToken ct = default);
+
+    /// <summary>Campo: Sala. A mensagem do feito diz o nome que o painel mostra e a sala.</summary>
+    Task<ResultadoDaAcao> ChamarAsync(Guid agendamentoId, Guid? salaId, CancellationToken ct = default);
+
+    Task<ResultadoDaAcao> MarcarPrioridadeAsync(Guid agendamentoId, CondicaoDePrioridade condicoes, CancellationToken ct = default);
+
+    /// <summary>Campos: Paciente, Profissional, Convenio. O Id do atendimento volta em Id.</summary>
+    Task<ResultadoDaAcao> ChegadaSemHorarioAsync(DadosDaChegadaSemHorario dados, CancellationToken ct = default);
+
+    Task<ResultadoDaAcao> RegistrarSaidaAsync(Guid agendamentoId, CancellationToken ct = default);
+
+    /// <summary>Campo: Nome.</summary>
+    Task<ResultadoDaAcao> CriarSalaAsync(string? nome, CancellationToken ct = default);
+
+    Task<ResultadoDaAcao> RenomearSalaAsync(Guid salaId, string? nome, CancellationToken ct = default);
+
+    Task<ResultadoDaAcao> AtivarSalaAsync(Guid salaId, bool ativa, CancellationToken ct = default);
+
+    /// <summary>Campos: Profissional, Sala.</summary>
+    Task<ResultadoDaAcao> DefinirAtendimentoAsync(Guid profissionalId, bool porOrdemDeChegada, Guid? salaPadraoId, CancellationToken ct = default);
+
+    /// <summary>Campos: Limite, Tolerancia.</summary>
+    Task<ResultadoDaAcao> DefinirLimitesAsync(int? limiteDeEspera, int? toleranciaDeAtraso, CancellationToken ct = default);
+}
+
+/// <summary>A declaração emitida (ou a recusa, com nada gravado).</summary>
+public sealed record DeclaracaoNaTela(ResultadoDaAcao Resultado, DeclaracaoDeComparecimento? Declaracao);
+
+/// <summary>A agenda, a recepção do dia, a "Minha agenda" e os atendimentos sem guia (para o faturamento).</summary>
+public interface IAgendaNaTela
+{
+    Task<IReadOnlyList<ProfissionalNaAgenda>> ProfissionaisAsync(CancellationToken ct = default);
+
+    Task<IReadOnlyList<UsuarioParaLigar>> UsuariosAsync(CancellationToken ct = default);
+
+    Task<DiaDaAgenda> DiaAsync(DateOnly data, Guid? profissionalId = null, CancellationToken ct = default);
+
+    Task<SemanaDaAgenda?> SemanaAsync(Guid profissionalId, DateOnly inicio, CancellationToken ct = default);
+
+    Task<IReadOnlyList<BloqueioNaAgenda>> BloqueiosAsync(DateOnly de, DateOnly ate, CancellationToken ct = default);
+
+    Task<IReadOnlyList<TimeOnly>> HorariosLivresAsync(Guid profissionalId, DateOnly data, CancellationToken ct = default);
+
+    Task<IReadOnlyList<AgendamentoNaTela>> PedemAcaoAsync(CancellationToken ct = default);
+
+    Task<ListaFiltrada<AgendamentoNaTela>> PedemAcaoAsync(FiltroDaAgenda filtro, CancellationToken ct = default);
+
+    Task<FilaDoDia> FilaAsync(DateOnly data, CancellationToken ct = default);
+
+    Task<FilaDoDia> FilaAsync(DateOnly data, FiltroDaAgenda filtro, CancellationToken ct = default);
+
+    Task<DadosDaChegada?> PrepararChegadaAsync(Guid agendamentoId, CancellationToken ct = default);
+
+    Task<MinhaAgenda> MinhaAgendaAsync(DateOnly inicio, CancellationToken ct = default);
+
+    Task<IReadOnlyList<AtendimentoSemGuia>> AtendimentosSemGuiaAsync(CancellationToken ct = default);
+
+    Task<AvisosDaRecepcao> AvisosAsync(CancellationToken ct = default);
+
+    /// <summary>Campos: Duracao, Turnos, Procedimento, Usuario.</summary>
+    Task<ResultadoDaAcao> DefinirGradeAsync(DadosDaGrade dados, CancellationToken ct = default);
+
+    /// <summary>Campos: Profissional, De, Ate, HoraAte, Motivo.</summary>
+    Task<ResultadoDaAcao> BloquearAsync(DadosDoBloqueio dados, CancellationToken ct = default);
+
+    Task<ResultadoDaAcao> RemoverBloqueioAsync(Guid bloqueioId, CancellationToken ct = default);
+
+    /// <summary>Campos: Paciente, Profissional, Data, Inicio, Tipo, Convenio, Procedimento, Observacao. A mensagem do feito traz o aviso da carteirinha.</summary>
+    Task<ResultadoDaAcao> MarcarAsync(DadosDoAgendamento dados, CancellationToken ct = default);
+
+    Task<ResultadoDaAcao> RemarcarAsync(Guid agendamentoId, DateOnly? data, TimeOnly? inicio, bool encaixe, CancellationToken ct = default);
+
+    Task<ResultadoDaAcao> ConfirmarAsync(Guid agendamentoId, CancellationToken ct = default);
+
+    /// <summary>Campo: Motivo.</summary>
+    Task<ResultadoDaAcao> CancelarAsync(Guid agendamentoId, string? motivo, CancellationToken ct = default);
+
+    /// <summary>Campos: Telefone, Carteirinha, Validade.</summary>
+    Task<ResultadoDaAcao> RegistrarChegadaAsync(Guid agendamentoId, ConferenciaDaChegada conferencia, CancellationToken ct = default);
+
+    Task<ResultadoDaAcao> IniciarAtendimentoAsync(Guid agendamentoId, CancellationToken ct = default);
+
+    /// <summary>A mensagem diz se a guia foi ao faturamento ou ficou pendente. Nunca valor.</summary>
+    Task<ResultadoDaAcao> MarcarAtendidoAsync(Guid agendamentoId, CancellationToken ct = default);
+
+    Task<ResultadoDaAcao> RegistrarFaltaAsync(Guid agendamentoId, CancellationToken ct = default);
+
+    Task<DeclaracaoNaTela> EmitirDeclaracaoAsync(Guid agendamentoId, CancellationToken ct = default);
+
+    /// <summary>Faturamento: cria de novo o rascunho da guia pendente.</summary>
+    Task<ResultadoDaAcao> CriarGuiaPendenteAsync(Guid agendamentoId, CancellationToken ct = default);
+}

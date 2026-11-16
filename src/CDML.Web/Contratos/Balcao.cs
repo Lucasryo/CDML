@@ -1,0 +1,66 @@
+using CDML.Aplicacao.Recepcao;
+using CDML.Dominio.Recepcao;
+
+namespace CDML.Web.Contratos;
+
+// O pagamento no balcão na tela (docs/decisoes/pagamento-no-balcao.md). As formas de leitura são as do motor
+// (CDML.Aplicacao.Recepcao): o que a recepção lê tem só o valor DESTA cobrança e os recebimentos que ELA fez hoje; o que tem
+// esperado e diferença (a conferência) só o financeiro lê. As ações devolvem ResultadoDaAcao: recusado = nada gravado, com a
+// frase junto do campo. A regra mora no motor (RegrasDoBalcao, ServicoDoBalcao); a ligação só traduz.
+
+/// <summary>O recebimento feito (o comprovante) ou a recusa, com nada gravado.</summary>
+public sealed record RecebimentoNaTela(ResultadoDaAcao Resultado, ComprovanteDoBalcao? Comprovante);
+
+/// <summary>O PIX do valor (QR e copia e cola) ou a frase de por que não há QR.</summary>
+public sealed record PixNaTela(ResultadoDaAcao Resultado, PixDoBalcao? Pix);
+
+/// <summary>O balcão: receber, o caixa da recepção (abrir e fechar às cegas), os recebimentos dela hoje; e a conferência do financeiro.</summary>
+public interface IBalcaoNaTela
+{
+    Task<CobrancaNoBalcao?> CobrancaAsync(Guid agendamentoId, CancellationToken ct = default);
+
+    Task<PixNaTela> PixAsync(Guid agendamentoId, decimal valor, CancellationToken ct = default);
+
+    /// <summary>
+    /// Campos: Valor, Desconto, Motivo, Formas, Dinheiro, Pix, Debito, Credito, Entregue, Parcelas, Autorizacao, PixConferido.
+    /// A mesma chave (gerada ao abrir o formulário) nunca lança duas vezes.
+    /// </summary>
+    Task<RecebimentoNaTela> ReceberAsync(PagamentoNoBalcao pagamento, CancellationToken ct = default);
+
+    Task<ComprovanteDoBalcao?> ComprovanteAsync(Guid recebimentoId, CancellationToken ct = default);
+
+    Task<TurnoNoBalcao> TurnoAsync(CancellationToken ct = default);
+
+    /// <summary>Campos: Gaveta, Contado. Nunca diz o esperado.</summary>
+    Task<ResultadoDaAcao> AbrirCaixaAsync(Guid? gavetaId, decimal? contado, CancellationToken ct = default);
+
+    /// <summary>Campos: Dinheiro, Pix, Debito, Credito. A resposta nunca diz o esperado nem a diferença.</summary>
+    Task<ResultadoDaAcao> FecharCaixaAsync(decimal? dinheiro, decimal? pix, decimal? debito, decimal? credito, CancellationToken ct = default);
+
+    /// <summary>Campo: Motivo.</summary>
+    Task<ResultadoDaAcao> PedirEstornoAsync(Guid recebimentoId, string? motivo, CancellationToken ct = default);
+
+    Task<ConferenciaDoBalcao> ConferenciaAsync(CancellationToken ct = default);
+
+    /// <summary>Campo: Observacao.</summary>
+    Task<ResultadoDaAcao> ConferirFechamentoAsync(Guid sessaoId, string? observacao, CancellationToken ct = default);
+
+    /// <summary>Campo: Motivo.</summary>
+    Task<ResultadoDaAcao> EstornarAsync(Guid recebimentoId, string? motivo, CancellationToken ct = default);
+}
+
+/// <summary>A tabela do particular e as contas do balcão (financeiro).</summary>
+public interface ITabelaDoParticularNaTela
+{
+    Task<TabelaDoParticularNaTela> LerAsync(CancellationToken ct = default);
+
+    /// <summary>Campos: Tipo, Codigo, Profissional, Descricao, Valor, VigenteDe.</summary>
+    Task<ResultadoDaAcao> IncluirPrecoAsync(TipoDeAgendamento? tipo, string? codigo, Guid? profissionalId, string? descricao, decimal? valor, DateOnly? vigenteDe,
+        CancellationToken ct = default);
+
+    /// <summary>Campo: VigenteAte.</summary>
+    Task<ResultadoDaAcao> EncerrarPrecoAsync(Guid precoId, DateOnly? ultimoDia, CancellationToken ct = default);
+
+    /// <summary>Campos: ContaDoPix, ContaDosCartoes, Categoria.</summary>
+    Task<ResultadoDaAcao> DefinirContasAsync(Guid? contaDoPix, Guid? contaDosCartoes, Guid? categoriaDaReceita, CancellationToken ct = default);
+}

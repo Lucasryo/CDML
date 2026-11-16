@@ -17,6 +17,8 @@ public static class RegistroDasTelas
     {
         servicos.TryAddScoped<Dialogos>();
         servicos.TryAddScoped<Notificacoes>();
+        servicos.TryAddScoped<TrocaDeVisao>();
+        servicos.TryAddScoped<Moldura.LidosDaCentral>();
         // As telas sobre os serviços reais (Ligacoes/: só tradução). Cada chamada abre o próprio escopo (PorOperacao):
         // nenhum DbContext vive o circuito inteiro. Na prévia, os falsos valem por cima.
         servicos.TryAddSingleton<Ligacoes.MemoriaDaConciliacao>();
@@ -43,6 +45,19 @@ public static class RegistroDasTelas
         Ligar<ILotesNaTela, Ligacoes.LotesSobreOMotor>(servicos);
         Ligar<IIndicadoresNaTela, Ligacoes.IndicadoresSobreOMotor>(servicos);
         Ligar<IRepasses, Ligacoes.RepassesSobreOMotor>(servicos);
+        Ligar<IPacientesNaTela, Ligacoes.PacientesSobreOMotor>(servicos);
+        Ligar<IAgendaNaTela, Ligacoes.AgendaSobreOMotor>(servicos);
+        Ligar<IFilaNaTela, Ligacoes.FilaSobreOMotor>(servicos);
+        Ligar<IWhatsAppNaTela, Ligacoes.WhatsAppSobreOMotor>(servicos);
+        Ligar<IBalcaoNaTela, Ligacoes.BalcaoSobreOMotor>(servicos);
+        Ligar<ITabelaDoParticularNaTela, Ligacoes.TabelaDoParticularSobreOMotor>(servicos);
+        Ligar<IMarcacaoNaTela, Ligacoes.MarcacaoSobreOMotor>(servicos);
+        Ligar<IPreAtendimentoNaTela, Ligacoes.PreAtendimentoSobreOMotor>(servicos);
+        // O atalho "Ligação" (moldura, Ctrl K, Pré-atendimento): uma porta por circuito para o mesmo painel.
+        servicos.TryAddScoped<PortaDaLigacao>();
+        Ligar<IPendenciasNaTela, Ligacoes.PendenciasSobreOMotor>(servicos);
+        Ligar<IMesaNaTela, Ligacoes.MesaSobreOMotor>(servicos);
+        Ligar<IRetencaoNaTela, Ligacoes.RetencaoSobreOMotor>(servicos);
         // A central de avisos fala com os contratos acima (já um escopo por chamada): vale igual no real e na prévia.
         servicos.TryAddScoped<IAvisosDaCentral, Ligacoes.AvisosSobreAsLeituras>();
         return servicos;
@@ -56,10 +71,18 @@ public static class RegistroDasTelas
         servicos.TryAddScoped(sp => Ligacoes.PorOperacao.Criar<TContrato, TLigacao>(sp));
     }
 
+    /// <summary>O catálogo lido uma vez por processo (a reflexão nos assemblies é cara e o resultado não muda).</summary>
+    private static readonly Lazy<CDML.Aplicacao.Acesso.CatalogoDePermissoes> CatalogoDaPrevia =
+        new(() => new CDML.Aplicacao.Acesso.CatalogoDePermissoes(CDML.Aplicacao.Acesso.CatalogoDePermissoes.AssembliesDoSistema()));
+
     /// <summary>Os serviços falsos da prévia. Registrados SEM "Try": na prévia, eles valem sobre qualquer outro.</summary>
     public static IServiceCollection AddPreviaDasTelas(this IServiceCollection servicos)
     {
         servicos.AddSingleton<BancoDaPrevia>();
+        // "Ver como" outro perfil: só existe aqui. O mesmo objeto é o teto da barreira de cada tela (ILimiteDePermissoes).
+        servicos.TryAddSingleton(_ => CatalogoDaPrevia.Value);
+        servicos.AddSingleton<VerComoNaPrevia>();
+        servicos.AddSingleton<CDML.Web.Entrada.Sessao.ILimiteDePermissoes>(sp => sp.GetRequiredService<VerComoNaPrevia>());
         servicos.AddScoped<IUsuarioAtual, UsuarioDaPrevia>();
         servicos.AddScoped<IContagensDoMenu, ContagensDaPrevia>();
         servicos.AddScoped<IPainelFinanceiro, PainelDaPrevia>();
@@ -91,6 +114,19 @@ public static class RegistroDasTelas
         servicos.AddScoped<IIndicadoresNaTela, IndicadoresDaPrevia>();
         servicos.AddSingleton<IRepasses, RepassesDaPrevia>();
         servicos.TryAddSingleton<IGeradorDePix, PixDaPrevia>();
+        // A recepção na prévia roda o MOTOR de verdade (serviços da recepção e o rascunho da guia) sobre dados fictícios em memória.
+        servicos.AddSingleton<RecepcaoDaPrevia>();
+        servicos.AddScoped<IPacientesNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Pacientes(sp));
+        servicos.AddScoped<IAgendaNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Agenda(sp));
+        servicos.AddScoped<IFilaNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Fila(sp));
+        servicos.AddScoped<IWhatsAppNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().WhatsApp(sp));
+        servicos.AddScoped<IBalcaoNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Balcao(sp));
+        servicos.AddScoped<ITabelaDoParticularNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().TabelaDoParticular(sp));
+        servicos.AddScoped<IMarcacaoNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Marcacao(sp));
+        servicos.AddScoped<IPreAtendimentoNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().PreAtendimento(sp));
+        servicos.AddScoped<IPendenciasNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Pendencias(sp));
+        servicos.AddScoped<IMesaNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Mesa(sp));
+        servicos.AddScoped<IRetencaoNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Retencao(sp));
         return servicos;
     }
 }

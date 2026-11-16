@@ -1,6 +1,6 @@
 <!DOCTYPE html>
-@* O tema vem do cookie da pessoa (escolhido no botão do topo) já no primeiro desenho: nada pisca de claro para escuro. *@
-<html lang="pt-BR" data-tema="@Tema">
+@* O tema e o menu recolhido vêm dos cookies da pessoa já no primeiro desenho: nada pisca de claro para escuro nem de aberto para recolhido. *@
+<html lang="pt-BR" data-tema="@Tema" data-menu="@Menu">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -13,7 +13,16 @@
     <link rel="stylesheet" href="css/componentes.css" />
     <link rel="stylesheet" href="css/faturamento.css" />
     <link rel="stylesheet" href="css/guias.css" />
+    <link rel="stylesheet" href="css/recepcao.css" />
+    <link rel="stylesheet" href="css/recepcao-fila.css" />
+    <link rel="stylesheet" href="css/mesa.css" />
+    <link rel="stylesheet" href="css/balcao.css" />
+    <link rel="stylesheet" href="css/agenda.css" />
     <link rel="stylesheet" href="css/repasses.css" />
+    <link rel="stylesheet" href="css/whatsapp.css" />
+    <link rel="stylesheet" href="css/pre-atendimento.css" />
+    <link rel="stylesheet" href="css/pendencias.css" />
+    <link rel="stylesheet" href="css/retencao.css" />
     <HeadOutlet @rendermode="CDML.Web.Entrada.ModoDasTelasDeEntrada.Para(HttpContext)" />
 </head>
 <body>
@@ -23,6 +32,7 @@
     <script src="js/cdml-anima-numeros.js"></script>@* movimento de números, dinheiro e menu (window.cdmlAnima.numeros) *@
     <script src="js/cdml-anima-listas.js"></script>@* listas, painel ao lado e confirmação (window.cdmlAnima.listas: L1–L4, P2, F1–F3) *@
     <script src="js/cdml-anima-popouts.js"></script>@* movimento dos pop-outs, avisos e espera (window.cdmlAnima.popouts) *@
+    <script src="js/cdml-painel-de-chamada.js"></script>@* o som do painel da sala de espera, só depois de alguém tocar na tela (window.cdmlPainel) *@
     <script src="_framework/blazor.web.js"></script>
 </body>
 </html>
@@ -31,4 +41,7 @@
     [CascadingParameter] public HttpContext? HttpContext { get; set; }
 
     private string Tema => HttpContext?.Request.Cookies[PreferenciaDeTema.Cookie] == "escuro" ? "escuro" : "claro";
+
+    /// <summary>O menu do módulo como a pessoa deixou (nulo: sem escolha, a largura da janela decide no CSS).</summary>
+    private string? Menu => PreferenciaDoMenu.Ler(HttpContext?.Request.Cookies[PreferenciaDoMenu.Cookie]);
 }

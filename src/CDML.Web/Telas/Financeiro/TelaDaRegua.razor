@@ -69,7 +69,7 @@ else
             </section>
             <section class="secao" aria-labelledby="etapas">
                 <div class="secao__cab"><h2 id="etapas">Etapas</h2><span class="suave num">@c.Etapas.Count</span></div>
-                <TabelaExtrato TItem="EtapaDaRegua" Itens="c.Etapas" Chave="e => e.Id" Legenda="Etapas da régua de cobrança">
+                <TabelaExtrato TItem="EtapaDaRegua" Itens="c.Etapas" Chave="e => e.Id" Legenda="Etapas da régua de cobrança" Paginada="false">
                     <Cabecalho><th scope="col">Quando</th><th scope="col">Etapa</th><th scope="col">Canal</th><th scope="col">Situação</th><th scope="col" class="col-acao"><span class="so-leitor">Ações</span></th></Cabecalho>
                     <Linha Context="e">
                         <td>@e.Quando</td>
@@ -215,7 +215,7 @@ else
                     k++;
                 }
             </FaixaDeIndicadores>
-            <TabelaExtrato TItem="FaixaDeAtraso" Itens="p.Faixas" Chave="f => f.Faixa" Legenda="Inadimplência por faixa de atraso">
+            <TabelaExtrato TItem="FaixaDeAtraso" Itens="p.Faixas" Chave="f => f.Faixa" Legenda="Inadimplência por faixa de atraso" Paginada="false">
                 <Cabecalho><th scope="col">Atraso</th><th scope="col" class="num">Devedores</th><th scope="col" class="num">Parcelas</th><th scope="col" class="num">Valor</th></Cabecalho>
                 <Linha Context="f"><td>@f.Faixa</td><td class="num">@f.Devedores</td><td class="num">@f.Parcelas</td><td class="num"><Valor Quantia="f.Valor" /></td></Linha>
                 <Total><td>Total vencido</td><td class="num">@p.Faixas.Sum(f => f.Devedores)</td><td class="num">@p.Faixas.Sum(f => f.Parcelas)</td><td class="num"><Valor Quantia="p.Total" Tamanho="medio" /></td></Total>

@@ -21,8 +21,9 @@ public class GuiasConferenciaTests : ContextoDasTelas
         return t;
     }
 
+    /// <summary>A linha da guia, em qualquer página da lista (10 por página): a lista fica na página dela.</summary>
     private static AngleSharp.Dom.IElement LinhaDa(IRenderedFragment t, long numero) =>
-        t.FindAll("li[data-guia]").Single(l => l.GetAttribute("data-guia-numero") == numero.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        NaLista(t, "li[data-guia]", l => l.GetAttribute("data-guia-numero") == numero.ToString(System.Globalization.CultureInfo.InvariantCulture));
 
     [Theory]
     [InlineData(AcoesDePendencia.CompletarCarteirinha, CodigosDePendencia.CarteirinhaVencida, PortaDaPendencia.Carteirinha, "Atualizar")]

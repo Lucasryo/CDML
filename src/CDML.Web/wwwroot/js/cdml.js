@@ -1,5 +1,5 @@
-/* CDML · o mínimo de navegador que o Blazor não faz sozinho: tema guardado, atalhos de teclado
-   (Ctrl K, /, j/k, Enter), foco ao abrir e fechar o que flutua, e a contagem do valor na primeira carga.
+/* CDML · o mínimo de navegador que o Blazor não faz sozinho: tema e menu recolhido guardados, atalhos de teclado
+   (Ctrl K, Ctrl \, /, j/k, Enter), foco ao abrir e fechar o que flutua, e a contagem do valor na primeira carga.
    Todo tempo vem do CSS (tokens): com "reduzir movimento" ligado, a contagem não acontece. */
 (function () {
   'use strict';
@@ -15,13 +15,41 @@
 
   function algoFlutuando() { return !!document.querySelector('.sobreposto, .comando'); }
 
+  /* O menu do módulo (o painel ao lado do trilho). Com escolha gravada, vale o data-menu do <html> (posto pelo servidor a
+     partir do cookie); sem escolha, a largura: recolhido abaixo de 1152 px (o mesmo ponto de quebra do CSS). */
+  var estreita = window.matchMedia ? window.matchMedia('(max-width: 1151px)') : null;
+  function menuRecolhido() {
+    var m = raiz.getAttribute('data-menu');
+    if (m === 'recolhido' || m === 'aberto') return m === 'recolhido';
+    return !!(estreita && estreita.matches);
+  }
+  function estadoDoMenu() { return menuRecolhido() ? 'recolhido' : 'aberto'; }
+  if (estreita && estreita.addEventListener) {
+    estreita.addEventListener('change', function () {
+      if (!raiz.getAttribute('data-menu') && moldura) moldura.invokeMethodAsync('MenuMudou', estadoDoMenu());
+    });
+  }
+
   document.addEventListener('keydown', function (e) {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
       e.preventDefault();
       if (moldura) moldura.invokeMethodAsync('AbrirComando');
       return;
     }
+    /* Ctrl \ (⌘ \ no Mac): abre e recolhe o menu. No teclado ABNT2 a barra invertida é a tecla ao lado do Shift esquerdo
+       (IntlBackslash); no americano, acima do Enter (Backslash). Vale até digitando: é combinação, não letra solta. */
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === '\\' || e.code === 'Backslash' || e.code === 'IntlBackslash')) {
+      e.preventDefault();
+      if (moldura && !algoFlutuando()) moldura.invokeMethodAsync('AlternarMenu');
+      return;
+    }
     if (digitando() || algoFlutuando() || e.ctrlKey || e.metaKey || e.altKey) return;
+    /* Na paginação (docs/design-system/listas.md), setas, Home, End e PageUp/PageDown são dela: troca de página sem rolar nada. */
+    var t = e.target;
+    if (t && t.closest && t.closest('.paginacao')) {
+      if (/^(ArrowLeft|ArrowRight|Home|End|PageUp|PageDown)$/.test(e.key)) e.preventDefault();
+      return;
+    }
     if (e.key === '/') {
       var b = document.querySelector('[data-busca]');
       if (b) { e.preventDefault(); b.focus(); }
@@ -31,6 +59,8 @@
     if (!lista) return;
     if (e.key === 'j' || e.key === 'ArrowDown') { e.preventDefault(); lista.invokeMethodAsync('Mover', 1); }
     else if (e.key === 'k' || e.key === 'ArrowUp') { e.preventDefault(); lista.invokeMethodAsync('Mover', -1); }
+    else if (e.key === 'PageDown') { e.preventDefault(); lista.invokeMethodAsync('MudarDePagina', 1); }
+    else if (e.key === 'PageUp') { e.preventDefault(); lista.invokeMethodAsync('MudarDePagina', -1); }
     else if (e.key === 'Enter') {
       /* Com o foco na própria linha, a ação é a daquela linha; fora de qualquer controle (a página, o título), a da
          linha escolhida. Enter num botão, link ou aba é do botão, do link ou da aba. */
@@ -40,21 +70,82 @@
     }
   });
 
-  /* Pop-out que não cabe embaixo abre em cima (se couber); nunca sai cortado. No celular o CSS faz dele uma folha. */
+  /* Pop-out que não cabe embaixo abre em cima (se couber); nunca sai cortado. No celular o CSS faz dele uma folha.
+     A caixa que conta é a parte À VISTA da janela e de quem rola por dentro (a grade da Agenda, a lista de layout fixo):
+     se o pop-out não couber nela nem embaixo nem em cima, ele sai da caixa e fica preso à janela (position: fixed), ao lado
+     do gatilho, e acompanha quando a caixa rola. */
+  var MARGEM = 8;
+  function caixaVisivel(el) {
+    var c = { top: 0, left: 0, bottom: window.innerHeight, right: window.innerWidth };
+    for (var p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+      var s = getComputedStyle(p);
+      if (/(auto|scroll|hidden|clip)/.test(s.overflowY + ' ' + s.overflowX)) {
+        var r = p.getBoundingClientRect();
+        c = { top: Math.max(c.top, r.top), left: Math.max(c.left, r.left), bottom: Math.min(c.bottom, r.bottom), right: Math.min(c.right, r.right) };
+      }
+    }
+    return c;
+  }
+  function cabe(r, c) { return r.top >= c.top && r.bottom <= c.bottom && r.left >= c.left && r.right <= c.right; }
+  function soltar(el) {
+    if (!el.hasAttribute('data-popout-fixo')) return;
+    el.removeAttribute('data-popout-fixo');
+    ['position', 'top', 'left', 'right', 'bottom', 'maxHeight', 'overflowY'].forEach(function (k) { el.style[k] = ''; });
+  }
+  function prender(el) {
+    var a = el.parentElement.getBoundingClientRect();
+    var r = el.getBoundingClientRect();
+    var alto = Math.min(r.height, window.innerHeight - 2 * MARGEM);
+    var topo = a.bottom + MARGEM;
+    if (topo + alto > window.innerHeight - MARGEM) topo = a.top - MARGEM - alto >= MARGEM ? a.top - MARGEM - alto : Math.max(MARGEM, window.innerHeight - MARGEM - alto);
+    var esq = a.left;
+    if (esq + r.width > window.innerWidth - MARGEM) esq = Math.max(MARGEM, Math.min(a.right, window.innerWidth - MARGEM) - r.width);
+    el.setAttribute('data-popout-fixo', '');
+    el.style.position = 'fixed'; el.style.top = topo + 'px'; el.style.left = esq + 'px'; el.style.right = 'auto'; el.style.bottom = 'auto';
+    if (alto < r.height) { el.style.maxHeight = alto + 'px'; el.style.overflowY = 'auto'; }
+  }
   function posicionarPopout(el) {
-    if (!el) return;
+    if (!el || !el.parentElement) return;
+    soltar(el);
     el.classList.remove('popout--cima-auto');
     if (getComputedStyle(el).position === 'fixed') return;
+    var c = caixaVisivel(el);
+    if (cabe(el.getBoundingClientRect(), c)) return;
+    var ancora = el.parentElement.getBoundingClientRect();
     var r = el.getBoundingClientRect();
-    var ancora = el.parentElement ? el.parentElement.getBoundingClientRect() : r;
-    if (r.bottom > window.innerHeight && ancora.top > r.height) el.classList.add('popout--cima-auto');
+    if (r.bottom > c.bottom && ancora.top - c.top > r.height + MARGEM) {
+      el.classList.add('popout--cima-auto');
+      if (cabe(el.getBoundingClientRect(), c)) return;
+      el.classList.remove('popout--cima-auto');
+    }
+    prender(el);
   }
+  /* O pop-out preso à janela acompanha o gatilho quando a grade ou a lista rola por dentro. */
+  document.addEventListener('scroll', function () {
+    document.querySelectorAll('.popout[data-popout-fixo]').forEach(function (el) { soltar(el); prender(el); });
+  }, true);
 
   window.cdml = {
     posicionarPopout: posicionarPopout,
     iniciar: function (ref) {
       moldura = ref;
       return raiz.getAttribute('data-tema') || 'claro';
+    },
+    menu: {
+      estado: estadoDoMenu,
+      /* Troca, grava a escolha (cookie de um ano, como o tema) e cuida do foco: quem estava dentro do menu que recolheu
+         vai para o botão do pé do trilho, que não sai do lugar. */
+      alternar: function () {
+        var novo = menuRecolhido() ? 'aberto' : 'recolhido';
+        raiz.setAttribute('data-menu', novo);
+        document.cookie = 'cdml-menu=' + novo + '; path=/; max-age=31536000; samesite=lax';
+        var painel = document.querySelector('[data-menu-do-modulo]');
+        if (novo === 'recolhido' && painel && painel.contains(document.activeElement)) {
+          var botao = document.querySelector('[data-alternar-menu]');
+          if (botao) botao.focus();
+        }
+        return novo;
+      }
     },
     trocarTema: function () {
       var tema = raiz.getAttribute('data-tema') === 'escuro' ? 'claro' : 'escuro';
@@ -68,6 +159,31 @@
       var a = document.createElement('a');
       a.href = url; a.download = nome; document.body.appendChild(a); a.click(); a.remove();
       setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+    },
+    /* A lista paginada (TabelaExtrato): a página mora no endereço (?pagina=2) sem recarregar a tela (replaceState: o
+       Blazor não relê a tela, só o endereço muda, e voltar ou compartilhar cai na mesma página). */
+    lista: {
+      pagina: function (chave) {
+        var n = parseInt(new URLSearchParams(location.search).get(chave) || '1', 10);
+        return isNaN(n) || n < 1 ? 1 : n;
+      },
+      anotar: function (chave, n) {
+        var url = new URL(location.href);
+        if (n > 1) url.searchParams.set(chave, String(n)); else url.searchParams.delete(chave);
+        if (url.href !== location.href) history.replaceState(history.state, '', url.href);
+      },
+      /* Página nova: a caixa volta para a primeira linha (sem pular a tela) e, depois de um clique, o foco vai para a lista. */
+      topo: function (rolagem, focar) {
+        if (!rolagem) return;
+        rolagem.scrollTop = 0;
+        if (focar) rolagem.focus({ preventScroll: true });
+      },
+      /* j/k: a linha escolhida fica à vista dentro da caixa que rola. */
+      mostrar: function (corpo, chave) {
+        if (!corpo) return;
+        var linha = corpo.querySelector('tr[data-linha="' + (window.CSS && CSS.escape ? CSS.escape(chave) : chave) + '"]');
+        if (linha) linha.scrollIntoView({ block: 'nearest' });
+      }
     },
     registrarLista: function (ref) { listas.push(ref); },
     soltarLista: function (ref) { listas = listas.filter(function (l) { return l !== ref; }); },

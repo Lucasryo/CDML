@@ -5,7 +5,8 @@ using CDML.Dominio.Acesso;
 namespace CDML.Aplicacao.Acesso;
 
 /// <summary>Uma permissão como a tela do gestor a mostra.</summary>
-public sealed record PermissaoDeclarada(string Codigo, string Modulo, string Area, string Rotulo, string? Descricao, PerfilDePartida PerfisDePartida);
+/// <param name="HerdaDe">A permissão de origem, quando esta nasceu da separação de outra (<see cref="PermissaoAttribute.HerdaDe"/>).</param>
+public sealed record PermissaoDeclarada(string Codigo, string Modulo, string Area, string Rotulo, string? Descricao, PerfilDePartida PerfisDePartida, string? HerdaDe = null);
 
 /// <summary>
 /// Todas as permissões que os módulos declararam com <see cref="PermissaoAttribute"/>. Ninguém
@@ -48,7 +49,7 @@ public sealed partial class CatalogoDePermissoes
                         throw new InvalidOperationException($"{tipo.FullName}.{campo.Name}: o código \"{codigo}\" precisa ser \"Modulo.Acao\" (letras e algarismos, sem espaço).");
                     }
 
-                    lista.Add(new PermissaoDeclarada(codigo, codigo.Split('.')[0], atributo.Area, atributo.Rotulo, atributo.Descricao, atributo.PerfisDePartida));
+                    lista.Add(new PermissaoDeclarada(codigo, codigo.Split('.')[0], atributo.Area, atributo.Rotulo, atributo.Descricao, atributo.PerfisDePartida, atributo.HerdaDe));
                 }
             }
         }
@@ -57,6 +58,13 @@ public sealed partial class CatalogoDePermissoes
         if (repetidos.Count > 0)
         {
             throw new InvalidOperationException("Permissão declarada mais de uma vez: " + string.Join(", ", repetidos) + ". Cada código mora numa constante só.");
+        }
+
+        var orfas = lista.Where(p => p.HerdaDe is { } origem && !lista.Any(o => o.Codigo == origem && o.HerdaDe is null))
+            .Select(p => $"{p.Codigo} (herda de {p.HerdaDe})").ToList();
+        if (orfas.Count > 0)
+        {
+            throw new InvalidOperationException("Permissão que herda de outra que não existe (ou que também herda): " + string.Join(", ", orfas) + ".");
         }
 
         Todas = lista.OrderBy(p => p.Modulo, StringComparer.Ordinal).ThenBy(p => p.Area, StringComparer.Ordinal).ThenBy(p => p.Codigo, StringComparer.Ordinal).ToList();

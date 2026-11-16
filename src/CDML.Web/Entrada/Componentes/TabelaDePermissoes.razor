@@ -14,8 +14,9 @@
                                 @foreach (var p in area)
                                 {
                                     var marcada = Marcadas.Contains(p.Codigo);
-                                    <label class="marca" title="@p.Descricao">
-                                        <input type="checkbox" checked="@marcada" disabled="@SoLeitura" @onchange="e => Alternar(p.Codigo, e)" />
+                                    var soDoMaster = !PerfilMaster && !marcada && CDML.Aplicacao.Acesso.ClassificacaoDasPermissoes.SoDoMaster(p.Codigo);
+                                    <label class="marca" title="@(soDoMaster ? "Só o perfil Master administra acessos." : p.Descricao)">
+                                        <input type="checkbox" checked="@marcada" disabled="@(SoLeitura || soDoMaster)" @onchange="e => Alternar(p.Codigo, e)" />
                                         @p.Rotulo<span class="so-leitor"> em @area.Key</span>
                                         @if (Base is not null && Base.Contains(p.Codigo) != marcada)
                                         {
@@ -42,6 +43,12 @@
     [Parameter] public IReadOnlySet<string>? Base { get; set; }
 
     [Parameter] public bool SoLeitura { get; set; }
+
+    /// <summary>
+    /// Falso (o normal): administrar acessos não se marca, porque é só do Master (o serviço recusa de qualquer jeito). A que
+    /// já estava marcada (concedida antes desta regra) pode ser desmarcada.
+    /// </summary>
+    [Parameter] public bool PerfilMaster { get; set; }
 
     [Parameter, EditorRequired] public string Legenda { get; set; } = string.Empty;
 

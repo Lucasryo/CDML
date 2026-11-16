@@ -1,0 +1,169 @@
+/* ================= A agenda em grade (Telas/Recepcao/Agenda + GradeDaAgendaNaTela): eixo de horas, uma coluna por
+   profissional (ou por dia), blocos com altura da duração (8 px a cada 5 minutos: --esp-8 por faixa), livres clicáveis, a
+   linha do "agora", a lista de espera e a procura do horário. Tudo de token (regra de 8); a cor só reforça o estado: o texto
+   do bloco diz o estado. Nenhum valor em dinheiro. ================= */
+
+.agenda-barra__filtros { display: flex; flex-wrap: wrap; gap: var(--esp-16); align-items: flex-end; }
+
+/* ---------- A grade: a página rola na vertical (o pop-out nunca sai cortado); em tela estreita a grade rola na horizontal,
+   com o eixo de horas preso à esquerda ---------- */
+.grade-agenda {
+  --faixa: var(--esp-8);
+  display: grid; grid-template-columns: var(--larg-64) repeat(var(--colunas, 1), minmax(var(--larg-160), 1fr));
+  grid-template-rows: auto calc(var(--linhas, 120) * var(--faixa));
+  overflow-x: auto; margin-bottom: var(--esp-16);
+  border: var(--traco-1) solid var(--cor-borda); border-radius: var(--raio-16); background: var(--cor-superficie);
+}
+.grade-agenda__canto, .grade-agenda__cab { position: relative; z-index: 3; background: var(--cor-superficie); border-bottom: var(--traco-1) solid var(--cor-borda); }
+.grade-agenda__canto { position: sticky; left: 0; z-index: 4; }
+.grade-agenda__cab { display: flex; flex-direction: column; gap: var(--esp-4); min-width: 0; padding: var(--esp-8) var(--esp-16);
+  border-left: var(--traco-1) solid var(--cor-borda); }
+.grade-agenda__cab[data-hoje] { box-shadow: inset 0 calc(var(--traco-2) * -1) 0 var(--cor-acao); }
+.grade-agenda__cab .dica-alvo { display: flex; min-width: 0; }
+.grade-agenda__cab .dica-balao { bottom: auto; top: calc(100% + var(--esp-4)); }
+.grade-agenda__nome { font: var(--tipo-nome); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.grade-agenda__nome--botao { padding: 0; border: 0; background: none; color: var(--cor-texto); text-align: left; cursor: pointer; border-radius: var(--raio-4); }
+.grade-agenda__nome--botao:hover { color: var(--cor-acao-texto); text-decoration: underline; }
+.grade-agenda__nome--botao:focus-visible { outline: var(--traco-2) solid var(--cor-foco); outline-offset: var(--traco-2); }
+.grade-agenda__apoio { font: var(--tipo-meta); color: var(--cor-texto-suave); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.grade-agenda__eixo { position: sticky; left: 0; z-index: 2; background: var(--cor-superficie); }
+.grade-agenda__hora { position: absolute; top: calc(var(--topo) * var(--faixa)); right: var(--esp-8); transform: translateY(calc(var(--esp-8) * -1));
+  font: var(--tipo-meta); color: var(--cor-texto-suave); font-variant-numeric: var(--numeros); }
+.grade-agenda__hora:first-child { transform: none; padding-top: var(--esp-4); }
+
+.grade-agenda__col { position: relative; min-width: 0; border-left: var(--traco-1) solid var(--cor-borda); }
+.grade-agenda__linha { position: absolute; left: 0; right: 0; top: calc(var(--topo) * var(--faixa)); border-top: var(--traco-1) solid var(--cor-fio); }
+
+/* Fora do turno, a pausa e o bloqueio: fechados, em névoa. O dia inteiro fechado diz o motivo no alto. */
+.grade-agenda__fechado { position: absolute; left: 0; right: 0; top: calc(var(--topo) * var(--faixa)); height: calc(var(--altura) * var(--faixa));
+  background: repeating-linear-gradient(135deg, var(--cor-superficie-2) 0 var(--esp-8), var(--cor-superficie-3) var(--esp-8) calc(var(--esp-8) + var(--traco-1))); }
+.grade-agenda__fechado > span { display: block; padding: var(--esp-4) var(--esp-8); font: var(--tipo-meta); color: var(--cor-texto-suave);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.grade-agenda__fechado--dia { display: flex; flex-direction: column; align-items: flex-start; gap: var(--esp-4); padding: var(--esp-8); }
+.grade-agenda__fechado--dia > span { padding: 0; white-space: normal; }
+.grade-agenda__fechado--trecho { border-top: var(--traco-1) dashed var(--cor-fio-forte); border-bottom: var(--traco-1) dashed var(--cor-fio-forte); }
+
+/* A vaga e o bloco ocupam o seu horário; o encaixe por cima divide a largura (raias). */
+.grade-agenda__vaga, .grade-agenda__bloco { position: absolute; top: calc(var(--topo) * var(--faixa)); height: calc(var(--altura) * var(--faixa));
+  padding: var(--traco-1) var(--esp-4); }
+.grade-agenda__vaga { left: 0; right: 0; z-index: 1; }
+.grade-agenda__bloco { z-index: 1; left: calc(var(--raia, 0) * 100% / var(--raias, 1)); width: calc(100% / var(--raias, 1)); }
+.grade-agenda__bloco:has([aria-expanded="true"]), .grade-agenda__vaga:has([aria-expanded="true"]) { z-index: 5; }
+
+.grade-agenda__agora { position: absolute; left: 0; right: 0; top: calc(var(--topo) * var(--faixa)); z-index: 2; height: var(--traco-2);
+  background: var(--cor-erro); pointer-events: none; }
+.grade-agenda__agora::before { content: ""; position: absolute; left: calc(var(--esp-4) * -1); top: calc(var(--esp-4) * -1 + var(--traco-1));
+  width: var(--esp-8); height: var(--esp-8); border-radius: var(--raio-pilula); background: var(--cor-erro); }
+
+/* ---------- O bloco do paciente: barra de cor à esquerda, a hora, o nome e (de 30 minutos para cima) o estado e o tipo ---------- */
+.bloco-lugar.detalhe-lugar { display: block; width: 100%; height: 100%; }
+.bloco-lugar > .detalhe-lugar__gatilho { width: 100%; height: 100%; }
+.bloco { display: flex; align-items: stretch; width: 100%; height: 100%; padding: 0 var(--esp-8); overflow: hidden;
+  border: var(--traco-1) solid var(--cor-borda); border-left: var(--esp-4) solid var(--cor-borda-controle); border-radius: var(--raio-8);
+  background: var(--cor-superficie); color: var(--cor-texto); text-align: left; font: var(--tipo-meta); cursor: pointer;
+  transition: border-color var(--mov-rapido) var(--curva-padrao), background-color var(--mov-rapido) var(--curva-padrao); }
+.bloco:hover, .bloco[aria-expanded="true"] { border-color: var(--cor-fio-forte); background: var(--cor-hover); }
+.bloco:focus-visible { outline: var(--traco-2) solid var(--cor-foco); outline-offset: var(--traco-1); }
+.bloco__dica.dica-alvo { display: flex; flex-direction: column; justify-content: center; align-items: stretch; gap: 0; width: 100%; min-width: 0; }
+.bloco__linha { display: flex; align-items: baseline; gap: var(--esp-4); min-width: 0; }
+.bloco__hora { flex: none; color: var(--cor-texto-suave); }
+.bloco__nome { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--peso-medio); font-size: var(--texto-12); }
+.bloco__apoio { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--cor-texto-suave); }
+
+[data-situacao="confirmado"] > .bloco-lugar .bloco { border-left-color: var(--cor-acao); background: var(--cor-acao-suave); }
+[data-situacao="chegou"] > .bloco-lugar .bloco { border-left-color: var(--cor-hoje-vivo); background: var(--cor-hoje-fundo); }
+[data-situacao="em-atendimento"] > .bloco-lugar .bloco { border-left-color: var(--cor-acao-viva); background: var(--cor-info-fundo); }
+[data-situacao="atendido"] > .bloco-lugar .bloco { border-left-color: var(--cor-sucesso); background: var(--cor-sucesso-fundo); }
+[data-situacao="faltou"] > .bloco-lugar .bloco { border-left-color: var(--cor-erro); background: var(--cor-erro-fundo); }
+[data-situacao="faltou"] > .bloco-lugar .bloco__nome { text-decoration: line-through; color: var(--cor-texto-suave); }
+[data-encaixe] > .bloco-lugar .bloco { border-style: dashed; border-left-style: solid; }
+/* O paciente pediu (WhatsApp) para remarcar ou cancelar: o bloco fica em atenção até a secretária agir; o texto vai no apoio e na dica. */
+.grade-agenda__bloco .bloco-lugar .bloco[data-pedido] { border-color: var(--cor-atencao); border-left-color: var(--cor-atencao); background: var(--cor-atencao-fundo); }
+.bloco__pedido { color: var(--cor-atencao-texto); font-weight: var(--peso-medio); }
+
+/* ---------- O livre: discreto até o mouse ou o foco; com gente da lista de espera, marcado ---------- */
+.livre { display: flex; align-items: center; gap: var(--esp-8); width: 100%; height: 100%; padding: 0 var(--esp-8); overflow: hidden;
+  border: var(--traco-1) dashed transparent; border-radius: var(--raio-8); background: none; color: var(--cor-texto-suave); font: var(--tipo-meta);
+  text-align: left; cursor: pointer; transition: border-color var(--mov-rapido) var(--curva-padrao), color var(--mov-rapido) var(--curva-padrao), background-color var(--mov-rapido) var(--curva-padrao); }
+.livre__hora { flex: none; }
+.livre__texto { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+button.livre:hover, .livre:focus-visible, .livre[aria-expanded="true"] { border-color: var(--cor-acao); color: var(--cor-acao-texto); background: var(--cor-acao-suave); }
+.livre:focus-visible { outline: var(--traco-2) solid var(--cor-foco); outline-offset: var(--traco-1); }
+.livre--leitura { cursor: default; }
+.livre--espera { border-color: var(--cor-atencao); color: var(--cor-atencao-texto); background: var(--cor-atencao-fundo); }
+.livre--espera .livre__texto { display: none; }
+.livre__espera { flex: none; margin-left: auto; padding: 0 var(--esp-8); border-radius: var(--raio-pilula); background: var(--cor-superficie); font: var(--tipo-meta);
+  white-space: nowrap; }
+
+.legenda-da-agenda__encaixe, .legenda-da-agenda__espera, .legenda-da-agenda__pedido { display: inline-block; width: var(--esp-16); height: var(--esp-8); border-radius: var(--raio-4); }
+.legenda-da-agenda__encaixe { border: var(--traco-1) dashed var(--cor-fio-forte); }
+.legenda-da-agenda__espera { border: var(--traco-1) dashed var(--cor-atencao); background: var(--cor-atencao-fundo); }
+.legenda-da-agenda__pedido { border: var(--traco-1) solid var(--cor-atencao); background: var(--cor-atencao-fundo); }
+
+/* O pop-out que nasce para cima e à esquerda (bloco embaixo, na última coluna). Dentro da grade, a tela escolhe o lado pela
+   posição do bloco no dia; o cdml.posicionarPopout confere com a parte da grade À VISTA (ela rola por dentro): se não couber
+   ali, vira para o outro lado e, se nem assim couber, sai da grade e fica preso à janela, ao lado do bloco. Nunca cortado. */
+.popout--cima-esq { bottom: calc(100% + var(--esp-8)); right: 0; }
+
+/* ---------- Ao lado dos números: a escolha da semana, a legenda e os cancelados (fora da grade, num pop-out) ---------- */
+.escolha-da-semana { display: inline-flex; align-items: center; gap: var(--esp-8); }
+.popout .legenda-da-agenda { flex-direction: column; gap: var(--esp-8); font: var(--tipo-corpo); color: var(--cor-texto); }
+.cancelados-da-agenda { display: flex; flex-direction: column; gap: var(--esp-8); }
+.cancelados-da-agenda > h3 { margin: 0; }
+.cancelados-da-agenda > .lista-simples { max-height: var(--alt-320); overflow-y: auto; }
+
+/* ---------- Pop-out do paciente: dados compactos e contatos ---------- */
+.dados--compactos { gap: var(--esp-4) 0; font: var(--tipo-meta); }
+.contatos { display: flex; flex-direction: column; gap: var(--esp-4); text-align: right; }
+.contatos > li { display: flex; flex-direction: column; }
+
+/* ---------- Quem combina com a vaga ---------- */
+.quem-combina { display: flex; flex-direction: column; border: var(--traco-1) solid var(--cor-borda); border-radius: var(--raio-16); }
+.quem-combina__item { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--esp-8); align-items: start; padding: var(--esp-8) var(--esp-16);
+  border-bottom: var(--traco-1) solid var(--cor-borda); }
+.quem-combina__item:last-child { border-bottom: 0; }
+.quem-combina__quem { display: flex; flex-direction: column; gap: var(--esp-4); min-width: 0; }
+.quem-combina__acoes { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: var(--esp-8); }
+
+/* ---------- A série: as sessões e quem fica de fora ---------- */
+.marca--chip { padding: 0 var(--esp-8); min-height: var(--controle-32); border: var(--traco-1) solid var(--cor-borda-controle); border-radius: var(--raio-pilula); }
+.marca--chip:has(input:checked) { border-color: var(--cor-acao); background: var(--cor-acao-suave); }
+.escolha-em-linha { display: flex; flex-direction: column; gap: var(--esp-8); margin: 0; padding: 0; border: 0; }
+.sessoes { display: flex; flex-direction: column; gap: var(--esp-8); }
+.sessoes__lista { display: flex; flex-direction: column; border: var(--traco-1) solid var(--cor-borda); border-radius: var(--raio-16); }
+.sessoes__item { display: grid; grid-template-columns: var(--esp-24) minmax(0, max-content) minmax(0, 1fr); gap: var(--esp-8); align-items: center;
+  min-height: var(--controle-40); padding: var(--esp-4) var(--esp-16); border-bottom: var(--traco-1) solid var(--cor-borda); }
+.sessoes__item:last-child { border-bottom: 0; }
+.sessoes__item[data-cabe="nao"] { background: var(--cor-superficie-2); }
+.sessoes__motivo { display: flex; flex-wrap: wrap; align-items: center; gap: var(--esp-8); min-width: 0; }
+.sessoes__item > .selo { justify-self: start; }
+.lista-simples > li.sessoes__fora { flex-direction: column; align-items: flex-start; justify-content: center; gap: var(--esp-4); padding: var(--esp-8) 0; }
+
+/* ---------- Achar horário: as cinco opções ---------- */
+.opcoes-de-horario { display: flex; flex-direction: column; border: var(--traco-1) solid var(--cor-borda); border-radius: var(--raio-16); }
+.opcoes-de-horario__item { display: grid; grid-template-columns: var(--larg-128) minmax(0, 1fr) auto; gap: var(--esp-16); align-items: center;
+  padding: var(--esp-8) var(--esp-16); border-bottom: var(--traco-1) solid var(--cor-borda); }
+.opcoes-de-horario__item:last-child { border-bottom: 0; }
+.opcoes-de-horario__quando { display: flex; flex-direction: column; gap: var(--esp-4); }
+
+@media (prefers-reduced-motion: reduce) {
+  .bloco, .livre { transition: none; }
+}
+
+/* Formulário longo (agendar com tipo, preparo e série): a lista de achados do paciente não encolhe dentro do painel. */
+.flutua__corpo .achados, .flutua__corpo .sessoes, .flutua__corpo .opcoes-de-horario, .flutua__corpo .quem-combina { flex-shrink: 0; }
+
+/* ---------- Layout fixo (docs/design-system/listas.md; decisão do dono, 15/11/2026) ---------- */
+/* A grade é a exceção à lista paginada: é uma grade de horários. A tela ocupa a altura da janela e a grade fica com o
+   resto; os horários rolam DENTRO dela, com o cabeçalho dos profissionais (ou dos dias) preso no alto e o eixo das horas
+   preso à esquerda. A janela não rola por causa do dia. Acima da grade, só o título (com o dia), as abas, os filtros e a
+   linha dos números (a legenda e os cancelados em pop-out): a grade é a última peça e vai até o pé da janela. Se a janela
+   for baixa demais até para os 320 px da grade, a página rola (nada some). */
+.pagina:has(.grade-agenda) { height: var(--alt-tela); overflow-y: auto; }
+.pagina:has(.grade-agenda) :has(.grade-agenda) { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+.pagina .grade-agenda { flex: 1 1 auto; min-height: var(--alt-320); overflow: auto; margin-bottom: 0; }
+/* A linha dos números é a legenda da grade: fica a 8 dela (meia distância), e o pé da página a 16, para a grade ganhar altura. */
+.pagina:has(.grade-agenda) { padding-bottom: var(--esp-16); }
+.pagina .linha-de-numeros + .grade-agenda, .pagina .linha-de-numeros + .aviso + .grade-agenda { margin-top: calc(-1 * var(--esp-8)); }
+.grade-agenda__canto, .grade-agenda__cab { position: sticky; top: 0; }

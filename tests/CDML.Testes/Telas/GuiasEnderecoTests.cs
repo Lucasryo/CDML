@@ -49,7 +49,8 @@ public class GuiasEnderecoTests : ContextoDasTelas
         var t = Abrir($"?convenio={convenioB}");
         Esperar(t, () => t.FindAll("li[data-guia]").Count == 6);   // as 4 do ciclo, a 144 (glosada em recurso) e a 139 (recurso respondido em parte)
         t.FindAll(".linha-guia__convenio").Should().OnlyContain(c => c.TextContent.EndsWith("Convênio Fictício B", StringComparison.Ordinal));
-        t.Find("#g-convenio").GetAttribute("title").Should().Be("Convênio Fictício B");
+        t.Find("#filtro-g-convenio").TextContent.Should().Be("Convênio Fictício B", "a pílula do filtro diz o convênio escolhido");
+        t.Find("[data-chip-filtro=convenio]").TextContent.Should().Contain("Convênio: Convênio Fictício B");
     }
 
     [Fact]
@@ -67,7 +68,7 @@ public class GuiasEnderecoTests : ContextoDasTelas
         t.Find("[data-filtro=prazo]").TextContent.Should().Contain("Prazo de envio vencido");
 
         t.Find("[data-filtro=prazo]").Click();
-        Esperar(t, () => t.FindAll("li[data-guia]").Count == 25);   // a primeira página (25) das 26: 18 do ciclo, 7 glosadas (5 em recurso, 1 paga pelo recurso e 1 perda) e a criada acima
+        Esperar(t, () => t.FindAll("li[data-guia]").Count == 10 && t.Find("[data-pagina-contagem]").TextContent == "1–10 de 26");   // a primeira página (10) das 26: 18 do ciclo, 7 glosadas (5 em recurso, 1 paga pelo recurso e 1 perda) e a criada acima
         Nav.Uri.Should().NotContain("prazo=");
     }
 
@@ -114,10 +115,10 @@ public class GuiasEnderecoTests : ContextoDasTelas
     public void Filtro_trocado_na_tela_volta_ao_endereco_com_replace()
     {
         var t = Abrir("");
-        Esperar(t, () => t.FindAll("li[data-guia]").Count == 25);   // 18 do ciclo e 7 glosadas (5 em recurso, 1 paga pelo recurso e 1 perda)
+        Esperar(t, () => t.FindAll("li[data-guia]").Count == 10 && t.Find("[data-pagina-contagem]").TextContent == "1–10 de 25");   // 18 do ciclo e 7 glosadas (5 em recurso, 1 paga pelo recurso e 1 perda)
         t.Find("#aba-pronta").Click();
         Esperar(t, () => Nav.Uri.Contains("situacao=pronta", StringComparison.Ordinal));
-        t.Find("#g-tipo").Change(nameof(TipoDeGuia.SpSadt));
+        EscolherNoChip(t, "filtro-g-tipo", "SP/SADT");
         Esperar(t, () => Nav.Uri.Contains("tipo=SpSadt", StringComparison.Ordinal) && t.FindAll("li[data-guia]").Count == 4);
         Nav.History.Take(2).Should().OnlyContain(h => h.Options.ReplaceHistoryEntry, "a troca de filtro não empilha o histórico: o voltar sai da tela");
 

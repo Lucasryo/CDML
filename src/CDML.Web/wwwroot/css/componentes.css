@@ -83,14 +83,20 @@ kbd { display: inline-grid; place-items: center; min-width: var(--esp-24); heigh
 .entra { animation: entra var(--mov-entrada) var(--curva-entrada) both; animation-delay: calc(var(--i, 0) * var(--mov-escalonar)); }
 
 /* ================= Estrutura ================= */
-.app { display: grid; grid-template-columns: var(--larg-trilho) var(--larg-nav) minmax(0, 1fr); grid-template-rows: auto; min-height: var(--alt-tela); }
+/* O painel do módulo recolhe (decisão do dono, 15/11/2026; docs/design-system/moldura.md). O estado mora no data-menu do
+   <html> (cookie da pessoa); sem escolha, abaixo de 1152 px ele nasce recolhido. Tudo o que muda sai destas variáveis:
+   a coluna encolhe em 200 ms, o painel some em 120 ms e só fica invisível (fora do Tab e do leitor de tela) no fim. */
+:root { --larg-nav-atual: var(--larg-nav); --menu-visibilidade: visible; --menu-opacidade: 1; --menu-borda: var(--traco-1); }
+:root[data-menu="recolhido"] { --larg-nav-atual: var(--larg-nav-recolhida); --menu-visibilidade: hidden; --menu-opacidade: 0; --menu-borda: 0; }
+.app { display: grid; grid-template-columns: var(--larg-trilho) var(--larg-nav-atual) minmax(0, 1fr); grid-template-rows: auto; min-height: var(--alt-tela);
+  transition: grid-template-columns var(--mov-200) var(--curva-padrao); }
 /* v6: trilho de módulos e painel do módulo. O fundo e a borda ficam na COLUNA (altura da página inteira); o conteúdo de cada um fica preso no alto da janela. */
 .app::before { content: ""; grid-column: 1; grid-row: 1; background: var(--cor-trilho-fundo); border-right: var(--traco-1) solid var(--cor-nav-borda); }
-.app::after { content: ""; grid-column: 2; grid-row: 1; background: var(--cor-nav-fundo); border-right: var(--traco-1) solid var(--cor-nav-borda); }
+.app::after { content: ""; grid-column: 2; grid-row: 1; background: var(--cor-nav-fundo); border-right: var(--menu-borda) solid var(--cor-nav-borda); }
 .app > .trilho { grid-column: 1; grid-row: 1; align-self: start; }
 .app > .nav { grid-column: 2; grid-row: 1; align-self: start; }
 .app > :not(.nav):not(.trilho) { grid-column: 3; grid-row: 1; min-width: 0; }
-.trilho { position: sticky; top: 0; max-height: var(--alt-tela); overflow-y: auto; display: flex; flex-direction: column; align-items: center; gap: var(--esp-16); padding: var(--esp-16) 0; }
+.trilho { position: sticky; top: 0; height: var(--alt-tela); max-height: var(--alt-tela); overflow-y: auto; display: flex; flex-direction: column; align-items: center; gap: var(--esp-16); padding: var(--esp-16) 0; }
 .trilho__marca { display: flex; color: var(--cor-logo); }
 .trilho__lista { display: flex; flex-direction: column; gap: var(--esp-8); width: 100%; }
 .trilho__item { position: relative; display: flex; flex-direction: column; align-items: center; gap: var(--esp-4); padding: var(--esp-4) 0; color: var(--cor-texto-suave); font: var(--tipo-rotulo); transition: color var(--mov-rapido) var(--curva-padrao); }
@@ -100,12 +106,30 @@ kbd { display: inline-grid; place-items: center; min-width: var(--esp-24); heigh
 .trilho__item[aria-current="true"] { color: var(--cor-texto); }
 .trilho__item[aria-current="true"] .trilho__icone { background: var(--cor-superficie); border-color: var(--cor-borda); }
 .trilho__item[aria-current="true"]::before { content: ""; position: absolute; left: 0; top: var(--esp-8); width: var(--traco-2); height: var(--esp-32); border-radius: var(--raio-pilula); background: var(--cor-acao); }
+/* O pé do trilho: o botão que recolhe e abre o menu (sempre no mesmo lugar) e, com o menu recolhido, o sino e a conta. */
+/* Em janela baixa, os módulos rolam por baixo do pé; o pé fica sempre à vista. */
+.trilho__pe { margin-top: auto; position: sticky; bottom: 0; display: flex; flex-direction: column; align-items: center; gap: var(--esp-8); align-self: stretch; margin-right: var(--traco-1);
+  padding-top: var(--esp-8); background: var(--cor-trilho-fundo); }
+.trilho__recolhe { width: var(--controle-40); height: var(--controle-40); flex: none; display: grid; place-items: center; border: var(--traco-1) solid transparent; border-radius: var(--raio-8);
+  background: transparent; color: var(--cor-texto-suave); cursor: pointer; transition: background-color var(--mov-rapido) var(--curva-padrao), color var(--mov-rapido) var(--curva-padrao); }
+.trilho__recolhe:hover { background: var(--cor-superficie); border-color: var(--cor-borda); color: var(--cor-texto); }
+.trilho__conta > summary { list-style: none; cursor: pointer; display: grid; place-items: center; width: var(--controle-40); height: var(--controle-40); border-radius: var(--raio-pilula); }
+.trilho__conta > summary::-webkit-details-marker { display: none; }
+.trilho__conta > summary:hover, .trilho__conta[open] > summary { background: var(--cor-hover); }
+/* O trilho rola (e cortaria o que passa da largura dele): o menu da conta e o painel do sino ficam presos à janela, ao lado do pé do trilho. */
+.trilho__conta .trilho__menu { position: fixed; left: calc(var(--larg-trilho) + var(--esp-8)); right: auto; bottom: var(--esp-16); top: auto; margin: 0; width: var(--larg-240); z-index: var(--z-popout); }
+.trilho__menu-nome { padding: var(--esp-4) var(--esp-8); }
+.central--trilho { margin-left: 0; }
+.central--trilho .popout.central__painel { top: auto; bottom: var(--esp-16); left: calc(var(--larg-trilho) + var(--esp-8)); }
+.trilho:has(.central__painel), .trilho:has(.trilho__conta[open]) { z-index: var(--z-paleta); }
 .trilho__ponto { position: absolute; top: var(--esp-4); right: var(--esp-4); width: var(--esp-8); height: var(--esp-8); border-radius: var(--raio-pilula); background: var(--cor-hoje-vivo); }
 .icone--20 { width: var(--icone-20); height: var(--icone-20); }
 .nav {
-  position: sticky; top: 0; height: var(--alt-tela); overflow-y: auto;
+  position: sticky; top: 0; height: var(--alt-tela); overflow-y: auto; overflow-x: hidden;
   display: flex; flex-direction: column; gap: var(--esp-16);
   padding: var(--esp-16) var(--esp-8) var(--esp-16);
+  visibility: var(--menu-visibilidade); opacity: var(--menu-opacidade);
+  transition: opacity var(--mov-120) var(--curva-padrao), visibility var(--mov-200);
 }
 /* A marca no menu: assinatura de 40 px com 8 px de área de proteção em volta (regra da marca). */
 .logotipo { display: block; flex: none; color: var(--cor-logo); line-height: 0; }
@@ -129,12 +153,17 @@ kbd { display: inline-grid; place-items: center; min-width: var(--esp-24); heigh
 .nav__conta { min-width: var(--esp-24); height: var(--controle-24); padding: 0 var(--esp-8); border-radius: var(--raio-pilula); display: inline-grid; place-items: center; background: var(--cor-atencao-fundo); color: var(--cor-atencao-texto); font-size: var(--texto-12); line-height: var(--linha-12); font-weight: var(--peso-forte); font-variant-numeric: tabular-nums; }
 /* v6: a clínica no alto do painel e o usuário no pé, com o menu da conta abrindo para cima. */
 .nav__clinica { display: flex; align-items: center; gap: var(--esp-8); height: var(--controle-40); flex: none; padding: 0 var(--esp-8); border-radius: var(--raio-pilula); background: var(--cor-superficie-2); font-weight: var(--peso-forte); }
+.nav__clinica-nome { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nav__clinica-inicial { width: var(--controle-24); height: var(--controle-24); display: grid; place-items: center; border-radius: var(--raio-pilula); background: var(--cor-superficie); border: var(--traco-1) solid var(--cor-borda); font-size: var(--texto-12); line-height: var(--linha-12); color: var(--cor-nav-titulo); }
 .nav__pe { margin-top: auto; position: relative; padding-top: var(--esp-16); border-top: var(--traco-1) solid var(--cor-borda); }
 .nav__pe > summary { list-style: none; cursor: pointer; padding: var(--esp-4) var(--esp-8); border-radius: var(--raio-8); }
 .nav__pe > summary::-webkit-details-marker { display: none; }
 .nav__pe > summary:hover, .nav__pe[open] > summary { background: var(--cor-hover); }
 .nav__perfil { font-size: var(--texto-12); line-height: var(--linha-12); }
+/* Só na prévia (Telas__Previa=true): "ver como" outro perfil. Âmbar de atenção, para nunca parecer parte do sistema. */
+.nav__previa { margin-top: auto; display: flex; flex-direction: column; gap: var(--esp-4); padding: var(--esp-8); border-radius: var(--raio-8); background: var(--cor-atencao-fundo); }
+.nav__previa + .nav__pe { margin-top: 0; }
+.nav__previa-rotulo { color: var(--cor-atencao-texto); font-size: var(--texto-12); line-height: var(--linha-12); font-weight: var(--peso-medio); }
 .nav__menu { position: absolute; left: 0; right: 0; bottom: 100%; margin: 0 0 var(--esp-8); display: flex; flex-direction: column; align-items: stretch; gap: var(--esp-4); padding: var(--esp-8); border-radius: var(--raio-popout); background: var(--cor-superficie); border: var(--traco-1) solid var(--cor-borda); box-shadow: var(--sombra-popout); }
 .nav__menu .botao { justify-content: flex-start; width: 100%; }
 .trilho__novo { width: var(--controle-40); height: var(--controle-40); flex: none; display: grid; place-items: center; border: 0; border-radius: var(--raio-pilula); cursor: pointer; color: var(--cor-sobre-acao); background: linear-gradient(180deg, var(--cor-acao-viva), var(--cor-acao)); box-shadow: var(--sombra-acao); }
@@ -151,7 +180,8 @@ kbd { display: inline-grid; place-items: center; min-width: var(--esp-24); heigh
   transition: border-color var(--mov-rapido) var(--curva-padrao);
 }
 .comando-gatilho:hover { border-color: var(--cor-borda-controle); }
-.comando-gatilho span { flex: 1; }
+.comando-gatilho span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.comando-gatilho kbd { flex: none; }
 .usuario { display: flex; align-items: center; gap: var(--esp-8); }
 .iniciais { width: var(--controle-32); height: var(--controle-32); border-radius: var(--raio-pilula); display: grid; place-items: center; background: var(--cor-superficie-2); border: var(--traco-1) solid var(--cor-borda); color: var(--cor-nav-titulo); font-size: var(--texto-12); line-height: var(--linha-12); font-weight: var(--peso-forte); flex: none; }
 
@@ -248,9 +278,47 @@ textarea.entrada { height: auto; min-height: var(--alt-120); padding: var(--esp-
 .filtro[aria-pressed="true"] .num { color: var(--cor-acao-texto); }
 .filtro .icone { color: var(--cor-texto-suave); }
 .busca { position: relative; display: block; min-width: var(--larg-240); }
+.busca--larga { width: var(--larg-400); max-width: 100%; }
 .busca > .icone { position: absolute; left: var(--esp-16); top: 50%; transform: translateY(-50%); color: var(--cor-texto-suave); }
 .busca .entrada { padding-left: var(--esp-40); padding-right: var(--esp-48); border-color: var(--cor-fio-forte); border-radius: var(--raio-campo); }
 .busca kbd { position: absolute; right: var(--esp-8); top: 50%; transform: translateY(-50%); }
+/* ================= Barra de filtros (BarraDeFiltros, docs/design-system/filtros.md) =================
+   Uma linha entre as abas e a lista: busca, pílulas dos filtros principais, "Mais filtros" e a contagem à direita. Com filtro
+   ligado, a fila de chips embaixo. Pílula com filtro escolhido: lagoa clara, como o filtro de situação ligado. */
+.barra-filtros { display: flex; flex-direction: column; gap: var(--esp-8); }
+.barra-filtros__linha { display: flex; align-items: center; gap: var(--esp-8); flex-wrap: wrap; min-width: 0; }
+.barra-filtros__linha .busca { min-width: var(--larg-200); flex: 0 1 var(--larg-280); }
+/* A busca larga (o caminho principal da tela, Pacientes) guarda a largura em que o rótulo cabe inteiro também na barra. */
+.barra-filtros__linha .busca--larga { flex: 0 1 var(--larg-400); min-width: var(--larg-320); }
+.barra-filtros__conta { margin-left: auto; font: var(--tipo-meta); color: var(--cor-texto-suave); font-variant-numeric: var(--numeros); white-space: nowrap; }
+.barra-filtros__chips { display: flex; align-items: center; gap: var(--esp-8); flex-wrap: wrap; }
+.barra-filtros__mais { position: relative; display: inline-flex; }
+.barra-filtros__popout { width: var(--larg-popout); max-height: calc(var(--alt-240) * 2); overflow-y: auto; }
+.barra-filtros__grupo { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--esp-8); }
+.barra-filtros__grupo + .barra-filtros__grupo, .barra-filtros__popout > .marca { padding-top: var(--esp-8); border-top: var(--traco-1) solid var(--cor-fio); }
+.barra-filtros__grupo legend { font: var(--tipo-rotulo); color: var(--cor-texto-suave); padding: 0; margin-bottom: var(--esp-8); }
+.barra-filtros__opcoes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--esp-4) var(--esp-16); }
+.barra-filtros__pe { justify-content: flex-end; padding-top: var(--esp-8); }
+.filtro--menu { gap: var(--esp-4); max-width: var(--larg-240); }
+.filtro--menu > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.filtro--menu[data-ativo="true"] { background: var(--cor-acao-suave); border-color: var(--cor-acao-suave); color: var(--cor-acao-texto); }
+.filtro--menu[data-ativo="true"] .icone, .filtro--menu[data-ativo="true"] .num { color: var(--cor-acao-texto); }
+.filtro:focus-visible { outline: var(--traco-2) solid var(--cor-foco); outline-offset: var(--traco-2); }
+.menu-chip--filtro .menu-chip__menu { min-width: var(--larg-240); }
+.menu-chip__opcao { display: flex; align-items: center; gap: var(--esp-8); }
+.menu-chip__marca { display: inline-grid; place-items: center; flex: none; width: var(--esp-16); height: var(--esp-16); border: var(--traco-1) solid var(--cor-borda-controle); border-radius: var(--raio-4); color: var(--cor-acao-texto); }
+.menu-chip__opcao[aria-selected="true"] .menu-chip__marca { border-color: var(--cor-acao); }
+.chip-filtro {
+  display: inline-flex; align-items: center; gap: var(--esp-4); height: var(--controle-24); padding: 0 var(--esp-8) 0 var(--esp-16);
+  border: var(--traco-1) solid var(--cor-fio-forte); border-radius: var(--raio-chip); background: var(--cor-superficie);
+  font: var(--tipo-meta); color: var(--cor-texto); cursor: pointer;
+  transition: border-color var(--mov-rapido) var(--curva-padrao), background-color var(--mov-rapido) var(--curva-padrao);
+}
+.chip-filtro .icone { color: var(--cor-texto-suave); }
+.chip-filtro:hover { border-color: var(--cor-borda-controle); background: var(--cor-hover); }
+.chip-filtro:focus-visible { outline: var(--traco-2) solid var(--cor-foco); outline-offset: var(--traco-2); }
+.vazio-do-filtro .vazio { border-style: dashed; }
+
 /* v6: o seletor (período, modo) é uma fileira de pílulas; a escolhida fica em grafite. */
 .segmentado { align-self: flex-start; display: inline-flex; gap: var(--esp-4); }
 .segmento {
@@ -523,15 +591,20 @@ textarea.entrada { height: auto; min-height: var(--alt-120); padding: var(--esp-
 /* ================= Responsivo ================= */
 @media (max-width: 1279px) {
   :root { --larg-nav: var(--larg-nav-estreita); }
+  /* No título, os botões com texto perdem o ícone (o texto fica): o título, o dia e as ações cabem numa linha em 1024. */
+  .pagina__cab .botao:not(.botao--icone) > .icone { display: none; }
+  /* A busca da barra de filtros começa em 200 (e não 280): a barra cabe numa linha com a contagem em 1024. */
+  .barra-filtros__linha .busca { flex-basis: var(--larg-200); }
   .topo { padding: 0 var(--esp-24); }
   .pagina { padding: var(--esp-24); }
-  .comando-gatilho { width: var(--larg-240); }
   .tabela th, .tabela td { padding: 0 var(--esp-8); }
 }
 @media (max-width: 1439px) {
   .col-larga { display: none; }
 }
 @media (max-width: 1151px) {
+  /* Sem escolha gravada, a janela estreita (1024) nasce com o menu recolhido: o conteúdo ganha 200 px. */
+  :root:not([data-menu]) { --larg-nav-atual: var(--larg-nav-recolhida); --menu-visibilidade: hidden; --menu-opacidade: 0; --menu-borda: 0; }
   .grade--4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .grade--4:has(> .indicador) > .indicador:nth-child(3) { border-left: 0; }
   .grade--4:has(> .indicador) > .indicador:nth-child(n+3) { border-top: var(--traco-1) solid var(--cor-borda); }
@@ -749,8 +822,6 @@ h1[tabindex="-1"]:focus { outline: none; }
 /* A borda de foco é do teclado: clique de mouse não desenha anel (o :focus-visible continua valendo). */
 :focus:not(:focus-visible) { outline: none; }
 
-/* Filtro em lista (ex.: a conta da Conciliação): cabe o nome da conta; se não couber, reticências e o nome inteiro no title. */
-select.filtro--lista { display: inline-block; width: var(--larg-320); max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 1151px) {
   .painel-cab { flex-wrap: wrap; }
 }
@@ -1092,3 +1163,71 @@ body:has(.sobreposto:not([data-fantasma])) .pilha-de-avisos { z-index: var(--z-v
 .contagem[data-contagem] { display: inline-block; }
 /* D4 no cartão "Receita sobre a meta": a barra entre o número e a linha de apoio, com respiro para o traço de hoje. */
 .indicador__barra { display: block; padding: var(--esp-4) 0 var(--esp-8); }
+
+/* ================= Lista: layout fixo e paginação (docs/design-system/listas.md; decisão do dono, 15/11/2026) ================= */
+/* A tela que tem uma lista paginada ocupa a altura da janela: título, números, abas e a linha de filtros em cima, a lista
+   com o resto. A JANELA não rola por causa da lista: as linhas rolam dentro da caixa (cabeçalho preso) e o pé com
+   "1–10 de 33" e a paginação fica sempre à vista. Se a janela for baixa demais até para a altura mínima da lista, a
+   própria página rola (nada some). Quem fica entre a página e a lista (um embrulho da tela) estica junto. */
+.pagina:has(.lista--fixa) { height: var(--alt-tela); overflow-y: auto; }
+.pagina:has(.lista--fixa) :has(.lista--fixa) { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+.lista { display: flex; flex-direction: column; gap: var(--esp-16); min-width: 0; }
+.lista__corpo { min-width: 0; }
+.lista--fixa { flex: 1 1 auto; min-height: var(--alt-240); }
+.lista--fixa > .lista__corpo { flex: 1 1 auto; min-height: 0; }
+.lista--fixa > .lista__corpo:not(.grade--lado) { display: flex; flex-direction: column; }
+.lista--fixa > .lista__corpo.grade--lado { grid-template-rows: minmax(0, 1fr); align-items: stretch; }
+.lista--fixa .tabela-caixa { display: flex; flex-direction: column; min-height: 0; max-height: 100%; }
+/* Uma página só: a caixa tem a altura das linhas. Mais de uma: a altura toda, e o pé não sobe e desce entre as páginas. */
+.lista--fixa > .lista__corpo > .tabela-caixa:not(.tabela-caixa--paginas) { align-self: start; flex: 0 1 auto; }
+.lista--fixa > .lista__corpo:not(.grade--lado) > .tabela-caixa:not(.tabela-caixa--paginas) { align-self: stretch; }
+.lista--fixa > .lista__corpo > .tabela-caixa--paginas { flex: 1 1 auto; }
+.lista--fixa .tabela-rolagem { flex: 1 1 auto; min-height: 0; overflow: auto; }
+.lista--fixa .tabela thead th { position: sticky; top: 0; z-index: var(--z-topo); }
+.lista--fixa .tabela tfoot td { position: sticky; bottom: 0; }
+.lista--fixa .tabela-rodape { flex: none; }
+/* Janela baixa (768 de altura, comum em notebook): os números do topo ficam mais justos (respiro de 8 em vez de 16) para a
+   lista ficar com o pé e a paginação à vista sem a página rolar. Nada some: só o respiro encolhe. */
+@media (max-height: 800px) {
+  .pagina:has(.lista--fixa) .grade:has(> .indicador) > .indicador, .pagina:has(.lista--fixa) .resumo > .indicador { padding-block: var(--esp-8); }
+}
+/* ================= Tela fixa que não é lista (Agenda › Dia e Semana, Recepção do dia; listas.md, "Tela fixa que não é lista") =========
+   A tela de trabalho ocupa a altura da janela e o conteúdo principal (a grade, a fila) fica com o resto. Para sobrar altura:
+   a navegação do dia vai ao lado do título (.pagina__nav); os números de topo ficam numa linha só (.grade--compacta); avisos e
+   faixas de ação em linha de 40 (.aviso--compacto); o que não é lista e rola (a linha do tempo, os profissionais do dia) fica
+   numa .area-fixa, que rola por dentro. Se a janela for baixa demais até para a altura mínima, a página rola (nada some). */
+.pagina__nav { display: flex; align-items: center; gap: var(--esp-4); margin-left: var(--esp-16); min-width: 0; }
+.pagina__nav-dia { margin: 0 var(--esp-4); font: var(--tipo-nome); font-variant-numeric: var(--numeros); white-space: nowrap; }
+.pagina__nav-hora { color: var(--cor-texto-suave); font-weight: var(--peso-normal); }
+.grade.grade--compacta:has(> .indicador) { display: flex; flex-wrap: wrap; align-items: stretch; align-self: flex-start; max-width: 100%; }
+.grade.grade--compacta:has(> .indicador) > .indicador { flex-direction: row; align-items: center; gap: var(--esp-8); min-height: var(--controle-40); padding: var(--esp-8) var(--esp-16); }
+.grade--compacta .indicador__gatilho { flex-direction: row; align-items: baseline; gap: var(--esp-8); }
+.grade--compacta .indicador > .indicador__valor, .grade--compacta .indicador__gatilho > .indicador__valor { order: -1; flex-wrap: nowrap; font-size: var(--texto-16); line-height: var(--linha-16); }
+.grade--compacta .indicador__rotulo { white-space: nowrap; }
+.grade--compacta .indicador__apoio { max-width: var(--larg-240); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A linha de números com o que fica à direita dela (legenda, cancelados, "pede ação"). */
+.linha-de-numeros { display: flex; flex-wrap: wrap; align-items: center; gap: var(--esp-8) var(--esp-16); min-width: 0; }
+.linha-de-numeros__mais { display: flex; flex-wrap: wrap; align-items: center; gap: var(--esp-8); margin-left: auto; }
+.aviso--compacto { align-items: center; gap: var(--esp-8) var(--esp-16); min-height: var(--controle-40); padding: var(--esp-4) var(--esp-16); }
+.aviso--compacto > .icone { margin-top: 0; }
+.pagina:has(.area-fixa) { height: var(--alt-tela); overflow-y: auto; }
+.pagina:has(.area-fixa) :has(.area-fixa) { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+.area-fixa { flex: 1 1 auto; min-height: var(--alt-240); overflow: auto; }
+@media (max-width: 1439px) {
+  /* A linha de apoio dos números compactos sai da vista (o leitor de tela continua lendo): numa linha só, ela não cabe. */
+  .grade--compacta .indicador__apoio { position: absolute; width: var(--traco-1); height: var(--traco-1); overflow: hidden; clip-path: inset(50%); }
+}
+
+.tabela-rolagem:focus { outline: none; }
+.tabela-rolagem:focus-visible { outline: var(--traco-2) solid var(--cor-foco); outline-offset: calc(var(--traco-2) * -1); }
+/* O painel de detalhe ao lado tem a altura da lista; o que não couber rola por dentro. Abaixo de 1280 ele flutua (como antes). */
+.lista--fixa > .grade--lado > .detalhe { position: static; align-self: stretch; min-height: 0; max-height: 100%; overflow-y: auto; }
+/* A ação principal do painel fica presa no pé enquanto o miolo rola (o pé cobre o respiro de baixo do painel). */
+.lista--fixa > .grade--lado > .detalhe .detalhe__pe { position: sticky; bottom: calc(-1 * var(--esp-16)); margin-bottom: calc(-1 * var(--esp-16)); padding-bottom: var(--esp-16); background: var(--cor-superficie); z-index: var(--z-topo); }
+@media (max-width: 1279px) {
+  .lista--fixa > .grade--lado > .detalhe { position: fixed; align-self: start; max-height: calc(var(--alt-tela) - var(--topo-flutuante) - var(--esp-16)); }
+}
+/* A paginação numerada: ‹ 1 2 3 … 9 ›, a página atual em lagoa clara, o mesmo número de botões em toda página. */
+.paginacao__pag { border: 0; background: none; cursor: pointer; }
+.paginacao__pag:disabled { color: var(--cor-texto-suave); cursor: default; background: none; }
+.paginacao__reticencias { min-width: var(--controle-32); text-align: center; color: var(--cor-texto-suave); }

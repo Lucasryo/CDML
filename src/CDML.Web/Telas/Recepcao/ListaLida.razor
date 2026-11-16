@@ -1,0 +1,24 @@
+@* Os três estados de uma lista das pendências, num lugar só: carregando (esqueleto), falha (com "tentar de novo", nada foi
+   alterado) e a lista (que tem o próprio vazio). Recados e pendências e Recados usam este. *@
+@switch (Estado)
+{
+    case EstadoDaLeitura.Carregando when !TemDado:
+        <p class="so-leitor" role="status">Carregando @OQue…</p>
+        <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+        break;
+    case EstadoDaLeitura.Falha:
+        <FalhaAoCarregar Titulo="@($"Falha ao carregar {OQue}")" Texto="A lista não foi lida. Nada foi alterado." OnTentarDeNovo="OnTentarDeNovo" Quando="FalhouEm" />
+        break;
+    default:
+        @ChildContent
+        break;
+}
+
+@code {
+    [Parameter] public EstadoDaLeitura Estado { get; set; }
+    [Parameter] public bool TemDado { get; set; }
+    [Parameter] public DateTimeOffset? FalhouEm { get; set; }
+    [Parameter] public string OQue { get; set; } = "a lista";
+    [Parameter] public EventCallback OnTentarDeNovo { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

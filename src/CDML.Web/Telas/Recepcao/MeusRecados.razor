@@ -1,0 +1,86 @@
+@page "/recados"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(P.ResponderOsMeus + "|" + P.DaGerencia + "|" + R.VerPropriaAgenda)]
+@using P = CDML.Aplicacao.Recepcao.PermissoesDasPendencias
+@using R = CDML.Aplicacao.Recepcao.PermissoesDaRecepcao
+@using CDML.Aplicacao.Recepcao
+@using CDML.Dominio.Recepcao
+@inject IPendenciasNaTela Servico
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject ILogger<MeusRecados> Log
+@* "Recados" de quem RECEBE (v6): o profissional, o faturamento, o financeiro e a gerência veem só o que é para eles — os recados
+   (responder ou "já resolvi") e, para o profissional, os documentos pedidos a ele (marcar pronto) e os retornos que ele pediu
+   (para saber se o paciente já marcou). A pergunta é outra que a da recepção ("o que pedem a mim?"), por isso a porta é outra; as
+   listas são as mesmas componentes. Nada dos outros; o recado de saúde, só o do próprio profissional. *@
+
+<PageTitle>Recados · CDML</PageTitle>
+<CabecalhoDaPagina Titulo="Recados" Serve="Os recados que a recepção anotou para você ou para a sua área; e, se você atende, os documentos pedidos a você e os retornos que você pediu. Responda aqui: a recepção dá o retorno a quem ligou." />
+
+@{
+    var recados = _recados.Dado ?? [];
+    var documentos = _documentos.Dado ?? [];
+    var retornos = _retornos.Dado ?? [];
+    var paraResponder = recados.Count(r => r.ParaMim && r.Situacao == SituacaoDoRecado.Aberto);
+    var pedidos = documentos.Count(d => d.Situacao == SituacaoDoDocumento.PedidoAoProfissional);
+}
+<FaixaDeIndicadores Rotulo="O que pedem a você">
+    <Indicador Rotulo="Para responder" Indice="0" Apoio="recados abertos para você" data-numero="para-responder">
+        @if (_recados.Dado is null && _recados.Estado == EstadoDaLeitura.Carregando) {<Esqueleto Tamanho="valor" />} else {<span class="@(paraResponder > 0 ? "cor-atencao" : null)" data-conta>@paraResponder</span>}
+    </Indicador>
+    <Indicador Rotulo="Atrasados" Indice="1" Apoio="o prazo de quem ligou passou" data-numero="atrasados">
+        @if (_recados.Dado is null && _recados.Estado == EstadoDaLeitura.Carregando) {<Esqueleto Tamanho="valor" />} else {<span class="@(recados.Any(r => r.Atrasado) ? "cor-erro" : null)" data-conta>@recados.Count(r => r.Atrasado)</span>}
+    </Indicador>
+    @if (Atende)
+    {
+        <Indicador Rotulo="Documentos pedidos" Indice="2" Apoio="para você fazer" data-numero="documentos"><span data-conta>@pedidos</span></Indicador>
+        <Indicador Rotulo="Retornos pedidos" Indice="3" Apoio="@Formato.Quantos(retornos.Count(r => r.Estado == EstadoDoRetorno.Marcado), "já marcado", "já marcados")" data-numero="retornos"><span data-conta>@retornos.Count</span></Indicador>
+    }
+</FaixaDeIndicadores>
+
+@if (Atende)
+{
+    <Abas Itens="@([new("recados", "Recados", _recados.Dado is null ? null : paraResponder), new("documentos", "Documentos pedidos", _documentos.Dado is null ? null : pedidos), new("retornos", "Retornos que pedi", _retornos.Dado is null ? null : retornos.Count)])"
+          Ativa="@_aba" AtivaChanged="a => _aba = a" Rotulo="O que ver" />
+}
+
+@switch (_aba)
+{
+    case "documentos" when Atende:
+        <ListaLida Estado="_documentos.Estado" TemDado="_documentos.Dado is not null" FalhouEm="_documentos.FalhouEm" OQue="os documentos" OnTentarDeNovo="CarregarDocumentosAsync"><ListaDeDocumentos SoOsMeus="true" Documentos="_documentos.Dado!" OnMudou="CarregarDocumentosAsync" /></ListaLida>
+        break;
+    case "retornos" when Atende:
+        <ListaLida Estado="_retornos.Estado" TemDado="_retornos.Dado is not null" FalhouEm="_retornos.FalhouEm" OQue="os retornos" OnTentarDeNovo="CarregarRetornosAsync"><ListaDeRetornos SoOsMeus="true" Retornos="_retornos.Dado!" OnMudou="CarregarRetornosAsync" /></ListaLida>
+        break;
+    default:
+        <ListaLida Estado="_recados.Estado" TemDado="_recados.Dado is not null" FalhouEm="_recados.FalhouEm" OQue="os recados" OnTentarDeNovo="CarregarRecadosAsync"><ListaDeRecados SoOsMeus="true" Recados="_recados.Dado!" OnMudou="CarregarRecadosAsync" /></ListaLida>
+        break;
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "aba")] public string? AbaNaUrl { get; set; }
+
+    private readonly Leitura<IReadOnlyList<RecadoNaTela>> _recados = new();
+    private readonly Leitura<IReadOnlyList<DocumentoNaTela>> _documentos = new();
+    private readonly Leitura<IReadOnlyList<RetornoNaTela>> _retornos = new();
+    private string _aba = "recados";
+
+    /// <summary>Quem atende (o profissional ligado a uma agenda) vê também os documentos pedidos e os retornos que pediu.</summary>
+    private bool Atende => Usuario.Pode(R.VerPropriaAgenda);
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (AbaNaUrl is "documentos" or "retornos" && Atende) _aba = AbaNaUrl;
+        await Task.WhenAll(CarregarRecadosAsync(), CarregarDocumentosAsync(), CarregarRetornosAsync());
+    }
+
+    private Task CarregarRecadosAsync() =>
+        _recados.CarregarAsync(ct => Servico.RecadosAsync(true, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Recados: os meus não lidos"));
+
+    private Task CarregarDocumentosAsync() => Atende
+        ? _documentos.CarregarAsync(ct => Servico.DocumentosAsync(true, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Documentos: os pedidos a mim não lidos"))
+        : Task.CompletedTask;
+
+    private Task CarregarRetornosAsync() => Atende
+        ? _retornos.CarregarAsync(ct => Servico.RetornosAsync(true, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Retornos: os que pedi não lidos"))
+        : Task.CompletedTask;
+}

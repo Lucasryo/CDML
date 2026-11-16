@@ -203,7 +203,7 @@ public class AlgoritmosDoAcessoTests
         [Permissao("Contas a pagar", "pagar", PerfisDePartida = PerfilDePartida.Financeiro)]
         public const string Pagar = "Teste.Pagar";
 
-        [Permissao("Guias", "dar baixa", PerfisDePartida = PerfilDePartida.Faturamento | PerfilDePartida.Financeiro)]
+        [Permissao("Guias", "dar baixa", PerfisDePartida = PerfilDePartida.Financeiro | PerfilDePartida.Recepcao)]
         public const string DarBaixa = "Teste.DarBaixa";
 
         [Permissao("Fechamento", "fechar o mês")]

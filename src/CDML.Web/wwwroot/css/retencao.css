@@ -1,0 +1,30 @@
+/* ================= Retenção (Telas/Recepcao/Retencao, RegrasDeRetencao, EnvioDaRetencaoNaTela): a barra da regra e dos
+   filtros, o resumo da regra, o último convite no painel, a prévia do lote e a lista de regras. Tudo de token (regra de 8); a
+   cor só diz o estado. ============================================================================================== */
+
+/* A linha acima da lista: a regra (a pílula da visão) e, ao lado, a barra de filtros; o resumo da regra e quem ficou fora
+   numa linha logo abaixo. A barra ocupa o resto da linha e quebra por dentro (nada some em 1024). */
+.retencao-ferramentas { display: flex; align-items: flex-start; gap: var(--esp-8); min-width: 0; }
+.retencao-ferramentas > .barra-filtros { flex: 1 1 auto; min-width: 0; }
+/* Ao lado da regra, a busca fica na largura mínima da barra, para a contagem caber na mesma linha em 1366. */
+.retencao-ferramentas .barra-filtros__linha .busca { flex-basis: var(--larg-200); }
+.retencao-regra { margin: 0; overflow-wrap: anywhere; }
+
+/* O último convite no painel do paciente: fio à esquerda, sem caixa dentro de caixa. */
+.retencao-convite { display: flex; flex-direction: column; gap: var(--esp-4); margin-block: var(--esp-16); padding: var(--esp-8) var(--esp-16);
+  border-left: var(--traco-2) solid var(--cor-borda-controle); }
+
+/* As ações de texto do painel, numa linha no fim do miolo (o pé preso fica com a principal e a segunda). */
+.retencao-mais-acoes { margin-top: var(--esp-16); }
+
+/* A prévia do lote: o número em destaque (quantos vão sair), os números do lote e o texto como o paciente lê. */
+.retencao-lote { display: flex; flex-direction: column; gap: var(--esp-16); }
+.retencao-lote__numero { margin: 0; display: flex; align-items: baseline; gap: var(--esp-8); font: var(--tipo-titulo-cartao); }
+.retencao-lote__numero .num { font: var(--peso-forte) var(--texto-32)/var(--linha-32) var(--fonte-titulo); letter-spacing: var(--espacamento-numero); }
+
+/* A lista de regras: o nome e o selo, o resumo e quem cadastrou; as ações à direita. */
+.retencao-regras > li { align-items: flex-start; padding-block: var(--esp-16); border-bottom: var(--traco-1) solid var(--cor-borda); }
+.retencao-regras > li > .pilha { min-width: 0; }
+
+/* O nome do paciente não se espreme: a coluna dele guarda uma largura mínima mesmo com o painel ao lado (1024 a 1366). */
+tr[data-paciente] td.col-folga { min-width: var(--larg-160); }

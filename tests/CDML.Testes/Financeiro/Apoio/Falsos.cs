@@ -49,20 +49,33 @@ public sealed class UsuarioFalso : IUsuarioAtual
         CDML.Aplicacao.Faturamento.PermissoesDoFaturamento.Configurar,
         CDML.Aplicacao.Faturamento.PermissoesDoFaturamento.AprovarPerda,
         CDML.Aplicacao.Analise.PermissoesDaAnalise.DefinirMeta,
+        CDML.Aplicacao.Integracoes.PermissoesDasIntegracoes.Configurar,
     ];
 
     public void EntrarComoGestor() => Entrar("Renata Gestora", TodasAsPermissoes);
 
-    /// <summary>O perfil de partida Faturamento: as permissões declaradas para ele no financeiro e no faturamento.</summary>
-    public void EntrarComoFaturamento() => Entrar("Diego Faturamento",
+    /// <summary>
+    /// Um perfil criado pela clínica para quem só fatura (o que era o perfil de partida Faturamento até 15/11/2026, quando
+    /// ele se uniu ao Financeiro): lê e recebe no financeiro, opera o próprio caixa, lança e baixa guias. Não paga nem concilia.
+    /// </summary>
+    public static readonly IReadOnlyList<string> SoFatura =
     [
-        .. PermissoesDoFinanceiro.SugestaoPorPerfil["Faturamento"],
+        PermissoesDoFinanceiro.Ver, PermissoesDoFinanceiro.Receber, PermissoesDoFinanceiro.OperarCaixa, PermissoesDoFinanceiro.EditarCadastros,
+        CDML.Aplicacao.Faturamento.PermissoesDoFaturamento.Ver,
+        CDML.Aplicacao.Faturamento.PermissoesDoFaturamento.Lancar,
+        CDML.Aplicacao.Faturamento.PermissoesDoFaturamento.Baixar,
+    ];
+
+    public void EntrarComoQuemSoFatura() => Entrar("Diego Faturamento", SoFatura);
+
+    /// <summary>O perfil de partida Financeiro: o financeiro e o faturamento (um perfil só, decisão do dono, 15/11/2026).</summary>
+    public void EntrarComoFinanceiro() => Entrar("Camila Financeiro",
+    [
+        .. PermissoesDoFinanceiro.SugestaoPorPerfil["Financeiro"],
         CDML.Aplicacao.Faturamento.PermissoesDoFaturamento.Ver,
         CDML.Aplicacao.Faturamento.PermissoesDoFaturamento.Lancar,
         CDML.Aplicacao.Faturamento.PermissoesDoFaturamento.Baixar,
     ]);
-
-    public void EntrarComoFinanceiro() => Entrar("Camila Financeiro", PermissoesDoFinanceiro.SugestaoPorPerfil["Financeiro"]);
 }
 
 /// <summary>Dias úteis: segunda a sexta, menos os feriados da lista.</summary>

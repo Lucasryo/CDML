@@ -218,7 +218,7 @@ public class LeiturasReciboEPacoteTests
         var aberto = await a.Servico<IServicoDeAnexos>().AbrirAsync(anexo.Valor);
         aberto!.NomeOriginal.Should().Be("comprovante pix.pdf");
 
-        a.Usuario.Entrar("Faturamento", PermissoesDoFinanceiro.SugestaoPorPerfil["Faturamento"]);
+        a.Usuario.Entrar("Faturamento", UsuarioFalso.SoFatura);
         (await a.Servico<IServicoDoPacoteDoContador>().GerarAsync(2026, 11)).Motivo.Should().Be(MotivoDaFalha.SemPermissao);
         a.Usuario.EntrarComoGestor();
         var pacote = await a.Servico<IServicoDoPacoteDoContador>().GerarAsync(2026, 11);

@@ -4,19 +4,23 @@
 @inject IJSRuntime JS
 @inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
 @inject IServiceProvider Servicos
-@* A moldura (design system v6): trilho de módulos, painel do módulo aberto (clínica, busca Ctrl K, itens e o usuário no pé), sem barra global: o topo (Ctrl K, tema, usuário, sair por POST com antiforgery), conteúdo, diálogos e notificações. *@
+@inject CDML.Web.Contratos.PortaDaLigacao Ligacao
+@* A moldura (design system v6): trilho de módulos, painel do módulo aberto (clínica, busca Ctrl K, itens e o usuário no pé), sem barra global: o topo (Ctrl K, tema, usuário, sair por POST com antiforgery), conteúdo, diálogos e notificações.
+   O painel do módulo recolhe (decisão do dono, 15/11/2026): o botão no pé do trilho ou Ctrl \ alternam; o estado mora no
+   data-menu do <html> (cookie, como o tema) e o CSS dá a largura ao conteúdo. Recolhido, nada some: o sino, a conta e o
+   "ver como" da prévia descem para o pé do trilho; a busca é o "+" do trilho e o Ctrl K. *@
 
 <a class="so-leitor" href="#conteudo">Pular para o conteúdo</a>
 <div class="app">
-    <nav class="trilho" aria-label="Módulos">
+    <nav class="trilho" aria-label="Módulos" data-trilho>
         <a class="trilho__marca" href="" aria-label="Centro Médico Lagomar · início"><Logotipo Tipo="simbolo" Tamanho="nav" /></a>
         <button type="button" class="trilho__novo" aria-label="Ir para ou fazer" title="Ir para ou fazer (Ctrl K)" @onclick="AbrirComando"><Icone Nome="mais" Classe="icone--20" /></button>
         <ul class="trilho__lista">
-            @foreach (var grupo in MenuDoSistema.Grupos)
+            @foreach (var grupo in _grupos)
             {
                 var pendentes = MenuDoSistema.Pendencias(grupo, _contagens);
                 <li>
-                    <a class="trilho__item" href="@grupo.Itens[0].Href" aria-current="@(grupo == _grupo ? "true" : null)">
+                    <a class="trilho__item" href="@MenuDoSistema.Entrada(grupo).Href" aria-current="@(grupo == _grupo ? "true" : null)">
                         <span class="trilho__icone"><Icone Nome="@grupo.Icone" Classe="icone--20" />
                             @if (pendentes > 0)
                             {
@@ -28,10 +32,32 @@
                 </li>
             }
         </ul>
+        <div class="trilho__pe">
+            @if (_recolhido)
+            {
+                <CentralDeAvisos NoTrilho="true" />
+                <details class="trilho__conta" data-conta-no-trilho>
+                    <summary class="trilho__conta-gatilho" aria-label="@($"{Usuario.Nome}: minha conta e sair")" title="Minha conta e sair"><span class="iniciais" aria-hidden="true">@Iniciais</span></summary>
+                    <div class="nav__menu trilho__menu">
+                        <p class="trilho__menu-nome medio">@Usuario.Nome</p>
+                        @VerComo
+                        @MenuDaConta
+                    </div>
+                </details>
+            }
+            <button type="button" class="trilho__recolhe" id="botao-do-menu" data-alternar-menu aria-controls="menu-do-modulo" aria-expanded="@(_recolhido ? "false" : "true")"
+                    aria-label="@PreferenciaDoMenu.Rotulo(_recolhido)" aria-keyshortcuts="@PreferenciaDoMenu.AtalhoAria" title="@($"{PreferenciaDoMenu.Rotulo(_recolhido)} ({PreferenciaDoMenu.AtalhoNaTela})")"
+                    @onclick="AlternarMenu"><Icone Nome="@(_recolhido ? "menu-abrir" : "menu-recolher")" Classe="icone--20" /></button>
+        </div>
     </nav>
-    <nav class="nav" aria-label="@_grupo.Titulo">
-        <div class="nav__clinica"><span class="nav__clinica-inicial" aria-hidden="true">L</span><span>Lagomar</span><CentralDeAvisos /></div>
-        <button type="button" class="comando-gatilho" @onclick="AbrirComando"><Icone Nome="busca" /><span>Buscar</span><kbd>Ctrl K</kbd></button>
+    <nav class="nav" id="menu-do-modulo" aria-label="@_grupo.Titulo" data-menu-do-modulo>
+        <div class="nav__clinica"><span class="nav__clinica-inicial" aria-hidden="true">L</span><span class="nav__clinica-nome">Lagomar</span>@if (!_recolhido) {<CentralDeAvisos />}</div>
+        <button type="button" class="comando-gatilho" aria-keyshortcuts="Control+K" @onclick="AbrirComando"><Icone Nome="busca" /><span>Buscar</span><kbd>Ctrl K</kbd></button>
+        @if (Usuario.Pode(CDML.Aplicacao.Recepcao.PermissoesDaRecepcao.RegistrarLigacao))
+        {
+            @* O telefone tocou: o paciente, os horários e as pendências num painel, de qualquer tela (Telas/Recepcao/AtenderLigacao). *@
+            <button type="button" class="comando-gatilho ligacao-gatilho" @onclick="() => Ligacao.Abrir()" data-acao="ligacao"><Icone Nome="telefone" /><span>Atender ligação</span></button>
+        }
         <div class="nav__grupo">
             <p class="nav__titulo">@_grupo.Subtitulo</p>
             <ul class="pilha g-4">
@@ -56,13 +82,16 @@
                 }
             </ul>
         </div>
-        <details class="nav__pe">
-            <summary class="usuario"><span class="iniciais" aria-hidden="true">@Iniciais</span><span class="pilha usuario__nome"><span class="medio">@Usuario.Nome</span><span class="suave nav__perfil">Minha conta e sair</span></span></summary>
-            <div class="nav__menu topo__fim">
-                <button type="button" class="botao botao--texto botao--compacto" aria-pressed="@(_escuro ? "true" : "false")" title="Modo escuro de conforto" @onclick="TrocarTemaAsync"><Icone Nome="@(_escuro ? "sol" : "lua")" /><span>Modo escuro</span></button>
-                <CDML.Web.Entrada.Componentes.BotoesDeSaida MostrarTodas="false" />
-            </div>
-        </details>
+        @if (!_recolhido)
+        {
+            @VerComo
+            <details class="nav__pe">
+                <summary class="usuario"><span class="iniciais" aria-hidden="true">@Iniciais</span><span class="pilha usuario__nome"><span class="medio">@Usuario.Nome</span><span class="suave nav__perfil">Minha conta e sair</span></span></summary>
+                <div class="nav__menu">
+                    @MenuDaConta
+                </div>
+            </details>
+        }
     </nav>
     <div>
         <main class="pagina" id="conteudo">
@@ -71,6 +100,7 @@
     </div>
 </div>
 <Comando Aberto="_comandoAberto" OnFechar="() => _comandoAberto = false" />
+<CDML.Web.Telas.Recepcao.AtenderLigacao />
 <CamadaDeDialogos />
 
 <div id="blazor-error-ui" role="alert">
@@ -81,7 +111,23 @@
 @code {
     [CascadingParameter] public string? Tema { get; set; }
 
+    /// <summary>Modo escuro e sair: o mesmo menu, no pé do painel (aberto) ou no pé do trilho (recolhido).</summary>
+    private RenderFragment MenuDaConta => @<div class="topo__fim pilha g-4">
+        <button type="button" class="botao botao--texto botao--compacto" aria-pressed="@(_escuro ? "true" : "false")" title="Modo escuro de conforto" @onclick="TrocarTemaAsync"><Icone Nome="@(_escuro ? "sol" : "lua")" /><span>Modo escuro</span></button>
+        <CDML.Web.Entrada.Componentes.BotoesDeSaida MostrarTodas="false" />
+    </div>;
+
+    /// <summary>"Ver como" da prévia (só com Telas__Previa=true), no mesmo lugar da conta.</summary>
+    private RenderFragment VerComo => @<text>@if (Servicos.GetService(typeof(CDML.Web.Previa.VerComoNaPrevia)) is CDML.Web.Previa.VerComoNaPrevia verComo)
+        {
+            <CDML.Web.Previa.SeletorDaPrevia VerComo="verComo" />
+        }</text>;
+
+    /// <summary>O menu do módulo recolhido. Começa pelo cookie (no primeiro desenho) e o navegador confirma o que vale na tela.</summary>
+    private bool _recolhido;
+
     private ItemDoMenu? _atual;
+    private IReadOnlyList<GrupoDoMenu> _grupos = [];   // só os módulos e itens que a pessoa pode abrir (MenuDoSistema.VisiveisPara)
     private GrupoDoMenu _grupo = MenuDoSistema.Grupos[0];
     private IReadOnlyDictionary<string, int> _contagens = new Dictionary<string, int>();
     private bool _contagensLidas;   // a primeira leitura (ou a que vem depois de uma falha) não tem "antes": nada se move
@@ -94,10 +140,20 @@
 
     protected override async Task OnInitializedAsync()
     {
-        _atual = MenuDoSistema.Do(Nav.ToBaseRelativePath(Nav.Uri));
-        _grupo = MenuDoSistema.GrupoDe(_atual);
+        _recolhido = Servicos.GetService(typeof(IHttpContextAccessor)) is IHttpContextAccessor http
+            && PreferenciaDoMenu.Ler(http.HttpContext?.Request.Cookies[PreferenciaDoMenu.Cookie]) == PreferenciaDoMenu.Recolhido;
+        LerMenu(Nav.Uri);
         Nav.LocationChanged += Mudou;
         await LerContagensAsync();
+    }
+
+    /// <summary>Relido a cada troca de tela: a permissão mudada pelo Master vale na próxima tela, também no menu.</summary>
+    private void LerMenu(string endereco)
+    {
+        _grupos = MenuDoSistema.VisiveisPara(Usuario);
+        var atual = MenuDoSistema.Do(Nav.ToBaseRelativePath(endereco));
+        _atual = atual is not null && _grupos.Any(g => g.Itens.Contains(atual)) ? atual : null;
+        _grupo = MenuDoSistema.GrupoDe(_atual, _grupos);
     }
 
     private async Task LerContagensAsync()
@@ -117,8 +173,7 @@
 
     private void Mudou(object? sender, LocationChangedEventArgs e)
     {
-        _atual = MenuDoSistema.Do(Nav.ToBaseRelativePath(e.Location));
-        _grupo = MenuDoSistema.GrupoDe(_atual);
+        LerMenu(e.Location);
         _ = InvokeAsync(async () => { await LerContagensAsync(); StateHasChanged(); });
     }
 
@@ -138,6 +193,7 @@
         try
         {
             _escuro = await JS.InvokeAsync<string>("cdml.iniciar", _ref) == "escuro";
+            _recolhido = await JS.InvokeAsync<string>("cdml.menu.estado") == PreferenciaDoMenu.Recolhido;
             StateHasChanged();
         }
         catch (JSDisconnectedException) { }
@@ -148,6 +204,25 @@
     public Task AbrirComando()
     {
         _comandoAberto = true;
+        return InvokeAsync(StateHasChanged);
+    }
+
+    /// <summary>O botão do pé do trilho e o Ctrl \ (cdml.js): o navegador troca o data-menu e grava o cookie; a moldura acompanha.</summary>
+    [JSInvokable]
+    public async Task AlternarMenu()
+    {
+        try { _recolhido = await JS.InvokeAsync<string>("cdml.menu.alternar") == PreferenciaDoMenu.Recolhido; }
+        catch (JSDisconnectedException) { }
+        catch (JSException) { _recolhido = !_recolhido; }
+        catch (InvalidOperationException) { _recolhido = !_recolhido; }
+        await InvokeAsync(StateHasChanged);
+    }
+
+    /// <summary>A janela mudou de largura sem escolha gravada: o CSS já recolheu ou abriu; a moldura acompanha.</summary>
+    [JSInvokable]
+    public Task MenuMudou(string estado)
+    {
+        _recolhido = estado == PreferenciaDoMenu.Recolhido;
         return InvokeAsync(StateHasChanged);
     }
 

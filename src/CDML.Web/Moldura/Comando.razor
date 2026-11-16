@@ -2,6 +2,9 @@
    Movimento (O7, data-mov="camada"): o véu escurece em 200 ms, a busca desce do alto em 200 ms e os grupos de resultado
    entram com 40 ms entre eles; Esc ou clique no véu fecham em 160 ms e o foco volta para quem abriu. *@
 @inject NavigationManager Nav
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
+@* Só aparece o que a pessoa pode abrir e fazer: as telas do menu dela (MenuDoSistema.VisiveisPara) e as ações cuja
+   permissão ela tem (MenuDoSistema.AcoesPara). Montado a cada abertura: a mudança de permissão vale na próxima. *@
 
 @if (Aberto)
 {
@@ -33,26 +36,29 @@
 
     private sealed record Entrada(string Grupo, string Href, string Rotulo, string Icone);
 
-    private static readonly IReadOnlyList<Entrada> Tudo =
-        MenuDoSistema.Todos.Where(i => !i.Fase2).Select(i => new Entrada("Ir para", i.Href, i.Rotulo, i.Icone))
-            .Concat(MenuDoSistema.Acoes.Select(a => new Entrada("Fazer", a.Href, a.Rotulo, a.Icone))).ToList();
-
+    private IReadOnlyList<Entrada> _tudo = [];
     private string _termo = string.Empty;
-    private List<Entrada> _visiveis = Tudo.ToList();
+    private List<Entrada> _visiveis = [];
     private int _indice;
 
     private Entrada? Atual => _visiveis.Count == 0 ? null : _visiveis[Math.Clamp(_indice, 0, _visiveis.Count - 1)];
 
     protected override void OnParametersSet()
     {
-        if (!Aberto) { _termo = string.Empty; Filtrar(string.Empty); }
+        if (!Aberto) { _termo = string.Empty; _tudo = []; _visiveis = []; return; }
+        if (_tudo.Count == 0)
+        {
+            _tudo = MenuDoSistema.VisiveisPara(Usuario).SelectMany(g => g.Itens).Where(i => !i.Fase2).Select(i => new Entrada("Ir para", i.Href, i.Rotulo, i.Icone))
+                .Concat(MenuDoSistema.AcoesPara(Usuario).Select(a => new Entrada("Fazer", a.Href, a.Rotulo, a.Icone))).ToList();
+            Filtrar(_termo);
+        }
     }
 
     private void Filtrar(string? termo)
     {
         _termo = termo ?? string.Empty;
         var t = Normalizar(_termo);
-        _visiveis = Tudo.Where(e => t.Length == 0 || Normalizar(e.Rotulo).Contains(t, StringComparison.Ordinal)).ToList();
+        _visiveis = _tudo.Where(e => t.Length == 0 || Normalizar(e.Rotulo).Contains(t, StringComparison.Ordinal)).ToList();
         _indice = 0;
     }
 

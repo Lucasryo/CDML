@@ -40,111 +40,108 @@ else if (_usuarios is null)
 }
 else
 {
-    <div class="segmentado segmentado--abas" role="tablist" aria-label="Visões">
-        <button type="button" class="segmento" role="tab" aria-selected="@(_aba == Aba.Pessoas ? "true" : "false")" @onclick="() => _aba = Aba.Pessoas">
-            Pessoas <span class="num suave">@_usuarios.Count</span>
-        </button>
-        <button type="button" class="segmento" role="tab" aria-selected="@(_aba == Aba.Perfis ? "true" : "false")" @onclick="AbrirPerfis">
-            Perfis <span class="num suave">@(_perfis?.Count ?? 0)</span>
-        </button>
-        @if (_podeVerHistorico)
-        {
-            <button type="button" class="segmento" role="tab" aria-selected="@(_aba == Aba.Historico ? "true" : "false")" @onclick="AbrirHistoricoAsync">Histórico</button>
-        }
-    </div>
+    <Abas Itens="AbasDaTela()" Ativa="@_aba.ToString()" AtivaChanged="TrocarAbaAsync" Rotulo="Visões" />
 
     @if (_aba == Aba.Pessoas)
     {
-        <div class="tabela-caixa" role="tabpanel">
-            <div class="tabela-rolagem">
-                <table class="tabela">
-                    <caption class="so-leitor">Usuários</caption>
-                    <thead>
-                        <tr>
-                            <th scope="col">Pessoa</th>
-                            <th scope="col">Perfil</th>
-                            <th scope="col">Segundo fator</th>
-                            <th scope="col">Última entrada</th>
-                            <th scope="col">Situação</th>
-                            <th scope="col"><span class="so-leitor">Ações</span></th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach (var u in _usuarios)
-                        {
-                            <tr>
-                                <td>
-                                    <span class="quem">
-                                        <span class="iniciais" aria-hidden="true">@Iniciais(u.Nome)</span>
-                                        <span class="celula"><span>@u.Nome</span><span class="celula__sub">@u.Email</span></span>
-                                    </span>
-                                </td>
-                                <td>@u.Perfil</td>
-                                <td>
-                                    @if (u.SegundoFatorCadastrado)
-                                    {
-                                        <span class="selo selo--sucesso selo--sem-ponto">Cadastrado</span>
-                                    }
-                                    else
-                                    {
-                                        <span class="selo selo--atencao selo--sem-ponto">Falta cadastrar</span>
-                                    }
-                                </td>
-                                <td>@Quando(u.UltimaEntradaEm, "nunca entrou")</td>
-                                <td>
-                                    @if (!u.Ativo)
-                                    {
-                                        <span class="selo selo--contorno selo--sem-ponto">Desativado</span>
-                                    }
-                                    else if (u.BloqueadoAte is { } ate)
-                                    {
-                                        <span class="selo selo--erro selo--sem-ponto">Bloqueado até @Hora(ate)</span>
-                                    }
-                                    else if (u.SenhaProvisoria)
-                                    {
-                                        <span class="selo selo--info selo--sem-ponto">Senha provisória</span>
-                                    }
-                                    else
-                                    {
-                                        <span class="selo selo--sucesso selo--sem-ponto">Ativo</span>
-                                    }
-                                </td>
-                                <td class="col-acao">
-                                    <button type="button" class="botao botao--texto botao--compacto" @onclick="() => AbrirPessoaAsync(u)">
-                                        Acessos<span class="so-leitor"> de @u.Nome</span>
-                                    </button>
-                                </td>
-                            </tr>
-                        }
-                    </tbody>
-                </table>
-            </div>
-        </div>
+        <TabelaExtrato TItem="LinhaDeUsuario" Itens="_usuarios" Chave="u => u.Email" Legenda="Usuários">
+            <Cabecalho>
+                <th scope="col" class="col-folga">Pessoa</th>
+                <th scope="col">Perfil</th>
+                <th scope="col">Segundo fator</th>
+                <th scope="col">Última entrada</th>
+                <th scope="col">Situação</th>
+                <th scope="col" class="col-acao"><span class="so-leitor">Ações</span></th>
+            </Cabecalho>
+            <Linha Context="u">
+                <td class="col-folga">
+                    <span class="quem">
+                        <span class="iniciais" aria-hidden="true">@Iniciais(u.Nome)</span>
+                        <span class="celula"><span>@u.Nome</span><span class="celula__sub">@u.Email</span></span>
+                    </span>
+                </td>
+                <td>@u.Perfil</td>
+                <td>
+                    @if (u.SegundoFatorCadastrado)
+                    {
+                        <span class="selo selo--sucesso selo--sem-ponto">Cadastrado</span>
+                    }
+                    else
+                    {
+                        <span class="selo selo--atencao selo--sem-ponto">Falta cadastrar</span>
+                    }
+                </td>
+                <td>@Quando(u.UltimaEntradaEm, "nunca entrou")</td>
+                <td>
+                    @if (!u.Ativo)
+                    {
+                        <span class="selo selo--contorno selo--sem-ponto">Desativado</span>
+                    }
+                    else if (u.BloqueadoAte is { } ate)
+                    {
+                        <span class="selo selo--erro selo--sem-ponto">Bloqueado até @Hora(ate)</span>
+                    }
+                    else if (u.SenhaProvisoria)
+                    {
+                        <span class="selo selo--info selo--sem-ponto">Senha provisória</span>
+                    }
+                    else
+                    {
+                        <span class="selo selo--sucesso selo--sem-ponto">Ativo</span>
+                    }
+                </td>
+                <td class="col-acao">
+                    <button type="button" class="botao botao--texto botao--compacto" @onclick="() => AbrirPessoaAsync(u)">
+                        Acessos<span class="so-leitor"> de @u.Nome</span>
+                    </button>
+                </td>
+            </Linha>
+        </TabelaExtrato>
     }
     else if (_aba == Aba.Perfis && _perfis is not null)
     {
         <div class="secao" role="tabpanel">
-            <div class="barra-ferramentas">
-                <div class="filtros">
-                    <span class="select">
-                        <label class="so-leitor" for="p-perfil">Perfil</label>
-                        <select class="entrada entrada--compacta filtro" id="p-perfil" value="@_perfilEmEdicao?.Id" @onchange="EscolherPerfil">
+            <div class="tabela-caixa">
+                <div class="tabela-rolagem">
+                    <table class="tabela" data-perfis>
+                        <caption class="so-leitor">Perfis e o que cada um vê</caption>
+                        <thead>
+                            <tr>
+                                <th scope="col">Perfil</th>
+                                <th scope="col">O que vê</th>
+                                <th scope="col" class="num">Pessoas</th>
+                                <th scope="col"><span class="so-leitor">Ações</span></th>
+                            </tr>
+                        </thead>
+                        <tbody>
                             @foreach (var p in _perfis)
                             {
-                                <option value="@p.Id">Perfil @p.Nome</option>
+                                <tr class="@(p.Id == _perfilEmEdicao?.Id ? "selecionada" : null)" data-perfil="@p.Nome">
+                                    <td class="medio">@p.Nome</td>
+                                    <td class="quebra">@p.OQueVe</td>
+                                    <td class="num">@(_usuarios?.Count(u => u.PerfilId == p.Id && u.Ativo) ?? 0)</td>
+                                    <td class="col-acao">
+                                        <button type="button" class="botao botao--texto botao--compacto" @onclick="() => EscolherPerfil(p)">
+                                            Permissões<span class="so-leitor"> do perfil @p.Nome</span>
+                                        </button>
+                                    </td>
+                                </tr>
                             }
-                        </select>
-                    </span>
+                        </tbody>
+                    </table>
                 </div>
-                <button type="button" class="botao botao--principal" @onclick="SalvarPerfilAsync"
-                        disabled="@(!_podeGerenciar || _ocupado || _perfilEmEdicao is null || _perfilEmEdicao.TodasAsPermissoes)">Salvar perfil</button>
             </div>
             @if (_perfilEmEdicao is not null)
             {
+                <div class="barra-ferramentas">
+                    <h2 class="t-16">Permissões do perfil @_perfilEmEdicao.Nome</h2>
+                    <button type="button" class="botao botao--principal" @onclick="SalvarPerfilAsync"
+                            disabled="@(!_podeGerenciar || _ocupado || _perfilEmEdicao.TodasAsPermissoes)">Salvar perfil</button>
+                </div>
                 <AvisoDaEntrada Texto="@(_perfilEmEdicao.TodasAsPermissoes
-                    ? "O perfil Gestor tem todas as permissões, inclusive as de módulos que ainda vão chegar. Ele não se altera: é a garantia de sempre haver quem destrave um acesso."
-                    : "Mudar o perfil vale para todos que o usam. Para uma pessoa só, use Acessos na aba Pessoas.")" />
-                <TabelaDePermissoes Catalogo="Catalogo" Marcadas="_marcadasDoPerfil" Base="null" SoLeitura="@(_perfilEmEdicao.TodasAsPermissoes || !_podeGerenciar)"
+                    ? $"O perfil {_perfilEmEdicao.Nome} tem todas as permissões, inclusive as de módulos que ainda vão chegar, e é o único que administra acessos. Ele não se altera: é a garantia de sempre haver quem destrave um acesso."
+                    : "Mudar o perfil vale para todos que o usam. Para uma pessoa só, use Acessos na aba Pessoas. Administrar acessos fica só com o Master.")" />
+                <TabelaDePermissoes Catalogo="Catalogo" Marcadas="_marcadasDoPerfil" Base="null" SoLeitura="@(_perfilEmEdicao.TodasAsPermissoes || !_podeGerenciar)" PerfilMaster="_perfilEmEdicao.TodasAsPermissoes"
                                     Legenda="@($"Permissões do perfil {_perfilEmEdicao.Nome}")" />
             }
         </div>
@@ -161,26 +158,16 @@ else
         }
         else
         {
-            <div class="tabela-caixa" role="tabpanel">
-                <div class="tabela-rolagem">
-                    <table class="tabela">
-                        <caption class="so-leitor">Histórico de acesso, do mais recente</caption>
-                        <thead><tr><th scope="col">Quando</th><th scope="col">O que</th><th scope="col">Conta</th><th scope="col">Quem fez</th><th scope="col">Detalhe</th></tr></thead>
-                        <tbody>
-                            @foreach (var h in _historico)
-                            {
-                                <tr>
-                                    <td class="sem-quebra">@Quando(h.Quando, "")</td>
-                                    <td class="quebra">@TextoDoEvento(h.Tipo)</td>
-                                    <td>@h.Email</td>
-                                    <td>@(h.Autor ?? "—")</td>
-                                    <td class="quebra quebra--livre">@h.Detalhe</td>
-                                </tr>
-                            }
-                        </tbody>
-                    </table>
-                </div>
-            </div>
+            <TabelaExtrato TItem="LinhaDoHistorico" Itens="_historico" Chave="h => h.Quando.UtcTicks.ToString(System.Globalization.CultureInfo.InvariantCulture) + h.Email + h.Tipo" Legenda="Histórico de acesso, do mais recente">
+                <Cabecalho><th scope="col">Quando</th><th scope="col">O que</th><th scope="col">Conta</th><th scope="col">Quem fez</th><th scope="col">Detalhe</th></Cabecalho>
+                <Linha Context="h">
+                    <td class="sem-quebra">@Quando(h.Quando, "")</td>
+                    <td class="quebra">@TextoDoEvento(h.Tipo)</td>
+                    <td>@h.Email</td>
+                    <td>@(h.Autor ?? "—")</td>
+                    <td class="quebra quebra--livre">@h.Detalhe</td>
+                </Linha>
+            </TabelaExtrato>
         }
     }
 }
@@ -205,9 +192,9 @@ else
                             }
                         </select>
                     </span>
-                    <p class="dica" id="pe-perfil-dica">Trocar o perfil traz as permissões dele. Depois, ajuste uma a uma: o que difere do perfil fica marcado como ajustado.</p>
+                    <p class="dica" id="pe-perfil-dica">@(_perfis?.FirstOrDefault(p => p.Id == _perfilDaPessoa)?.OQueVe) Trocar o perfil traz as permissões dele; depois, ajuste uma a uma.</p>
                 </div>
-                <TabelaDePermissoes Catalogo="Catalogo" Marcadas="_marcadasDaPessoa" Base="BaseDaPessoa" SoLeitura="@(!_podeGerenciar || PerfilDaPessoaTemTodas)"
+                <TabelaDePermissoes Catalogo="Catalogo" Marcadas="_marcadasDaPessoa" Base="BaseDaPessoa" SoLeitura="@(!_podeGerenciar || PerfilDaPessoaTemTodas)" PerfilMaster="PerfilDaPessoaTemTodas"
                                     Legenda="@($"Permissões de {_pessoa.Nome}")" />
                 <div class="secao">
                     <div class="secao__cab"><h3 class="t-16">Outras ações</h3></div>
@@ -271,7 +258,7 @@ else
                     <input class="entrada" type="email" id="cv-e" @bind="_convite.Email" autocomplete="off" />
                 </div>
                 <div class="campo">
-                    <label class="rotulo" for="cv-p">Perfil de partida</label>
+                    <label class="rotulo" for="cv-p">Perfil</label>
                     <span class="select">
                         <select class="entrada" id="cv-p" @bind="_convite.PerfilId" aria-describedby="cv-p-dica">
                             @foreach (var p in _perfis ?? [])
@@ -280,7 +267,7 @@ else
                             }
                         </select>
                     </span>
-                    <p class="dica" id="cv-p-dica">Os acessos podem ser ajustados depois, um a um.</p>
+                    <p class="dica" id="cv-p-dica" data-convite-oqueve>@(_perfis?.FirstOrDefault(p => p.Id == _convite.PerfilId)?.OQueVe) Os acessos podem ser ajustados depois, um a um.</p>
                 </div>
                 <AvisoDaEntrada Texto="Segundo fator obrigatório: código de 6 números de um aplicativo autenticador, cadastrado no primeiro acesso." />
             </div>
@@ -448,7 +435,7 @@ else
     private void AbrirConvite()
     {
         _erroDoPainel = null;
-        _convite = new Convite { PerfilId = _perfis?.FirstOrDefault(p => p.Partida == PerfilDePartida.Faturamento)?.Id ?? _perfis?.FirstOrDefault()?.Id ?? Guid.Empty };
+        _convite = new Convite { PerfilId = _perfis?.FirstOrDefault(p => p.Partida == PerfilDePartida.Financeiro)?.Id ?? _perfis?.FirstOrDefault()?.Id ?? Guid.Empty };
     }
 
     private async Task CriarAsync()
@@ -466,18 +453,14 @@ else
         _aba = Aba.Perfis;
         if (_perfilEmEdicao is null && _perfis?.FirstOrDefault(p => !p.TodasAsPermissoes) is { } primeiro)
         {
-            _perfilEmEdicao = primeiro;
-            _marcadasDoPerfil = new HashSet<string>(primeiro.Permissoes, StringComparer.Ordinal);
+            EscolherPerfil(primeiro);
         }
     }
 
-    private void EscolherPerfil(ChangeEventArgs e)
+    private void EscolherPerfil(LinhaDePerfil perfil)
     {
-        if (Guid.TryParse(e.Value?.ToString(), out var id) && _perfis?.FirstOrDefault(p => p.Id == id) is { } perfil)
-        {
-            _perfilEmEdicao = perfil;
-            _marcadasDoPerfil = new HashSet<string>(perfil.Permissoes, StringComparer.Ordinal);
-        }
+        _perfilEmEdicao = perfil;
+        _marcadasDoPerfil = new HashSet<string>(perfil.Permissoes, StringComparer.Ordinal);
     }
 
     private async Task SalvarPerfilAsync()
@@ -491,6 +474,24 @@ else
         else
         {
             (_aviso, _tom, _segredo) = (_erroDoPainel, "erro", null);
+        }
+    }
+
+    /// <summary>As visões da tela, no componente de abas do sistema (a lista volta à página 1 ao trocar).</summary>
+    private IReadOnlyList<CDML.Web.Design.Aba> AbasDaTela() =>
+    [
+        new(nameof(Aba.Pessoas), "Pessoas", _usuarios?.Count),
+        new(nameof(Aba.Perfis), "Perfis", _perfis?.Count ?? 0),
+        .. _podeVerHistorico ? [new CDML.Web.Design.Aba(nameof(Aba.Historico), "Histórico")] : Array.Empty<CDML.Web.Design.Aba>(),
+    ];
+
+    private async Task TrocarAbaAsync(string aba)
+    {
+        switch (aba)
+        {
+            case nameof(Aba.Perfis): AbrirPerfis(); break;
+            case nameof(Aba.Historico): await AbrirHistoricoAsync(); break;
+            default: _aba = Aba.Pessoas; break;
         }
     }
 

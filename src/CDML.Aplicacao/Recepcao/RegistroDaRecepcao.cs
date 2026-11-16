@@ -1,0 +1,43 @@
+using CDML.Aplicacao.Portas;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+
+namespace CDML.Aplicacao.Recepcao;
+
+/// <summary>
+/// Registro da recepção. O Program.cs chama depois de <c>AddFaturamento()</c>: usa a mesma porta de dados, o relógio, o usuário
+/// atual e o calendário da clínica, e cria o rascunho da guia pelo caso de uso do faturamento.
+/// </summary>
+public static class RegistroDaRecepcao
+{
+    public static IServiceCollection AddRecepcao(this IServiceCollection servicos)
+    {
+        servicos.AddScoped<IServicoDePacientes, ServicoDePacientes>();
+        servicos.AddScoped<IServicoDaAgenda, ServicoDaAgenda>();
+        servicos.AddScoped<IServicoDoAtendimento, ServicoDoAtendimento>();
+        servicos.AddScoped<IConsultasDaRecepcao, ConsultasDaRecepcao>();
+        servicos.AddScoped<IServicoDaFila, ServicoDaFila>();
+        servicos.AddScoped<IServicoDeMescla, ServicoDeMescla>();
+        servicos.AddScoped<IServicoDasPendencias, ServicoDasPendencias>();
+        // A retenção de pacientes: regras da clínica, a lista de quem não volta e o convite pelo WhatsApp oficial (docs/decisoes/retencao.md).
+        servicos.AddScoped<Retencao.IServicoDaRetencao, Retencao.ServicoDaRetencao>();
+
+        // WhatsApp oficial (Cloud API): a porta IEnvioDeWhatsApp vem das Integrações (AddIntegracoes).
+        servicos.AddScoped<WhatsApp.IServicoDoWhatsApp, WhatsApp.ServicoDoWhatsApp>();
+        servicos.AddScoped<WhatsApp.ExecutorDaConfirmacaoPorWhatsApp>();
+        servicos.AddScoped<WhatsApp.ProcessadorDoWebhookDoWhatsApp>();
+        servicos.AddScoped<IServicoDoBalcao, ServicoDoBalcao>();
+        servicos.AddScoped<IServicoDaTabelaDoParticular, ServicoDaTabelaDoParticular>();
+        servicos.AddScoped<IServicoDaMarcacao, ServicoDaAgenda>();
+        servicos.AddScoped<IConsultasDaAgenda, ConsultasDaRecepcao>();
+        // O aviso de vaga da lista de espera sai pelo WhatsApp oficial; sem o envio configurado no servidor, fica desligado (Ligado falso).
+        servicos.AddScoped<IAvisoDeVagaAoPaciente, WhatsApp.AvisoDeVagaPeloWhatsApp>();
+        // O pré-atendimento: autorização prévia do convênio e ligação recebida (as confirmações e os pedidos são do ServicoDoWhatsApp).
+        servicos.AddScoped<IServicoDoPreAtendimento, ServicoDoPreAtendimento>();
+        servicos.AddScoped<IConsultasDoPreAtendimento, ServicoDoPreAtendimento>();
+        // A mesa da secretária. O aviso do imprevisto por mensagem fica desligado até a clínica ter o modelo aprovado na Meta.
+        servicos.TryAddScoped<IAvisoDeImprevistoAoPaciente, AvisoDeImprevistoDesligado>();
+        servicos.AddScoped<IServicoDaMesa, ServicoDaMesa>();
+        return servicos;
+    }
+}

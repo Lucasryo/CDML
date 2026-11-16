@@ -9,7 +9,9 @@
    segurança**; trocar senha, recadastrar o aplicativo, ser desativado ou "sair de todas as
    sessões" muda o carimbo e derruba toda sessão no pedido seguinte. As telas Blazor, que não
    reenviam o cookie, são conferidas a cada minuto.
-2. **Perfis de partida:** Gestor (todas as permissões, inclusive as de módulo futuro; não se
+2. **Perfis de partida:** (atualizado em 15/11/2026 por [acesso-por-perfil.md](acesso-por-perfil.md): o Gestor passou a
+   se chamar **Master**, e chegaram Gerente, Recepção e Profissional; e por [moldura-e-perfis.md](moldura-e-perfis.md):
+   Financeiro e Faturamento viraram um perfil só, o Financeiro) Gestor (todas as permissões, inclusive as de módulo futuro; não se
    altera), Financeiro e Faturamento. Cada pessoa tem um perfil **e ajustes próprios** (extras e
    retiradas), definidos pelo gestor na tela **Usuários e acessos**. A clínica nunca fica sem
    alguém que gerencie acessos (o serviço recusa).

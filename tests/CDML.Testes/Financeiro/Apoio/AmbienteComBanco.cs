@@ -4,6 +4,7 @@ using CDML.Aplicacao.Faturamento;
 using CDML.Aplicacao.Financeiro;
 using CDML.Aplicacao.Financeiro.Dados;
 using CDML.Aplicacao.Portas;
+using CDML.Aplicacao.Recepcao;
 using CDML.Dominio.Cadastros;
 using CDML.Infraestrutura.Persistencia;
 using CDML.Infraestrutura.Persistencia.Financeiro;
@@ -54,10 +55,12 @@ public sealed class AmbienteComBanco : IAsyncDisposable
         servicos.AddSingleton<IImportadorDeExtrato>(Importador);
         servicos.AddSingleton<IArmazenamentoDeArquivos>(Arquivos);
         servicos.AddSingleton<IGeradorDePix>(Pix);
+        servicos.AddSingleton<IEnvioDeWhatsApp>(WhatsApp);
         // O gerador TISS de verdade (sem rede: os XSD vêm embutidos), para o lote ser validado como em produção.
         servicos.AddSingleton<IGeradorDeLoteTiss, CDML.Integracoes.Tiss.GeradorDeLoteTiss>();
         servicos.AddFinanceiro();
         servicos.AddFaturamento();
+        servicos.AddRecepcao();
         servicos.AddAnalise();
         _provedor = servicos.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
     }
@@ -75,6 +78,9 @@ public sealed class AmbienteComBanco : IAsyncDisposable
     public ArmazenamentoEmMemoria Arquivos { get; } = new();
 
     public GeradorDePixFalso Pix { get; } = new();
+
+    /// <summary>O WhatsApp de mentira: grava os pedidos e responde o que o teste mandar (nenhuma chamada à Meta).</summary>
+    public CDML.Testes.Recepcao.WhatsAppFalso WhatsApp { get; } = new();
 
     public static async Task<AmbienteComBanco> CriarAsync(DateOnly? hoje = null)
     {

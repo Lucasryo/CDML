@@ -94,7 +94,8 @@ public class ContasAReceberEnderecoTests : ContextoDasTelas
     }
 
     private static void Pronta(IRenderedFragment t) => Esperar(t, () => t.FindAll("[data-estado=carregando]").Count == 0 && (t.FindAll("tr[data-linha]").Count > 0 || t.FindAll(".vazio").Count > 0));
-    private static int Linhas(IRenderedFragment t) => t.FindAll("tr[data-linha]").Count;
+    /// <summary>As linhas da lista do filtro (todas as páginas: o "de N" do pé).</summary>
+    private static int Linhas(IRenderedFragment t) => TotalDaLista(t);
     private static string? ChipAtivo(IRenderedFragment t) => t.FindAll("[data-chip][aria-pressed=true]").Select(c => c.GetAttribute("data-chip")).SingleOrDefault();
 
     [Theory]
@@ -138,7 +139,7 @@ public class ContasAReceberEnderecoTests : ContextoDasTelas
     {
         var t = Abrir(consulta);
         Esperar(t, () => Linhas(t) == linhas);
-        t.Find("#cr-origem").GetAttribute("title").Should().Be(rotulo);
+        t.Find("#filtro-cr-origem").TextContent.Should().Be(rotulo);
         t.FindAll("tr[data-linha] .celula__sub").Where(s => s.TextContent.Contains(" · ", StringComparison.Ordinal)).Should().OnlyContain(s => s.TextContent.StartsWith(rotulo, StringComparison.Ordinal));
     }
 
@@ -158,7 +159,7 @@ public class ContasAReceberEnderecoTests : ContextoDasTelas
         Esperar(t, () => Linhas(t) == 1);
         t.Find("tr[data-linha] [data-devedor]").TextContent.Should().Be("Carlos Eduardo Silva");
         ChipAtivo(t).Should().Be("vencido");
-        t.Find("#cr-origem").GetAttribute("title").Should().Be("Particular");
+        t.Find("#filtro-cr-origem").TextContent.Should().Be("Particular");
 
         var nenhum = Abrir("?situacao=vencido&origem=OutrasReceitas");
         Esperar(nenhum, () => nenhum.FindAll(".vazio").Count == 1);
@@ -175,7 +176,7 @@ public class ContasAReceberEnderecoTests : ContextoDasTelas
         var t = Abrir(consulta);
         Esperar(t, () => Linhas(t) == 10);
         ChipAtivo(t).Should().Be("aberto");
-        t.Find("#cr-origem").GetAttribute("title").Should().Be("Origem: todas");
+        t.Find("#filtro-cr-origem").TextContent.Should().Be("Origem", "sem origem escolhida, a pílula mostra só o rótulo");
         t.FindAll("[data-estado=falha]").Should().BeEmpty();
     }
 
@@ -187,7 +188,7 @@ public class ContasAReceberEnderecoTests : ContextoDasTelas
         Esperar(t, () => Linhas(t) == 2 && ChipAtivo(t) == "vencido");
         Nav.Uri.Should().EndWith("/receber?situacao=vencido");
 
-        NaFila(t, () => t.Find("#cr-origem").Change(nameof(OrigemDoTitulo.Particular)));
+        EscolherNoChip(t, "filtro-cr-origem", "Particular");
         Esperar(t, () => Linhas(t) == 1);
         Nav.Uri.Should().Contain("situacao=vencido").And.Contain("origem=Particular");
 
@@ -198,7 +199,7 @@ public class ContasAReceberEnderecoTests : ContextoDasTelas
         // De volta à lista de partida, o endereço fica limpo: só entra nele o que foge do padrão.
         NaFila(t, () => t.Find("#cr-busca").Input(string.Empty));
         Esperar(t, () => !Nav.Uri.Contains("busca=", StringComparison.Ordinal));
-        NaFila(t, () => t.Find("#cr-origem").Change(string.Empty));
+        NaFila(t, () => t.Find("[data-chip-filtro=origem]").Click());
         Esperar(t, () => !Nav.Uri.Contains("origem=", StringComparison.Ordinal));
         NaFila(t, () => t.Find("[data-chip=aberto]").Click());
         Esperar(t, () => Linhas(t) == 10);
@@ -297,7 +298,8 @@ public class ContasAPagarEnderecoTests : ContextoDasTelas
         return t;
     }
 
-    private static int Linhas(IRenderedFragment t) => t.FindAll("tr[data-linha]").Count;
+    /// <summary>As linhas da lista do filtro (todas as páginas: o "de N" do pé).</summary>
+    private static int Linhas(IRenderedFragment t) => TotalDaLista(t);
     private static string? ChipAtivo(IRenderedFragment t) => t.FindAll("[data-chip][aria-pressed=true]").Select(c => c.GetAttribute("data-chip")).SingleOrDefault();
 
     [Theory]

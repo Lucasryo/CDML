@@ -1,10 +1,20 @@
 @* Busca da lista. A tecla / põe o foco aqui (cdml.js). *@
-<span class="busca"><label class="so-leitor" for="@Id">@Rotulo</label><Icone Nome="busca" /><input class="entrada entrada--compacta" type="search" id="@Id" data-busca
-    placeholder="@Rotulo" value="@Valor" @oninput="e => ValorChanged.InvokeAsync(e.Value?.ToString() ?? string.Empty)" /><kbd>/</kbd></span>
+@inject IServiceProvider Servicos
+<span class="@(Larga ? "busca busca--larga" : "busca")"><label class="so-leitor" for="@Id">@Rotulo</label><Icone Nome="busca" /><input class="entrada entrada--compacta" type="search" id="@Id" data-busca
+    placeholder="@Rotulo" value="@Valor" @oninput="e => MudarAsync(e.Value?.ToString())" /><kbd>/</kbd></span>
 
 @code {
     [Parameter, EditorRequired] public string Rotulo { get; set; } = string.Empty;
     [Parameter, EditorRequired] public string Id { get; set; } = string.Empty;
     [Parameter] public string Valor { get; set; } = string.Empty;
     [Parameter] public EventCallback<string> ValorChanged { get; set; }
+
+    /// <summary>Outra busca é outra visão: a lista volta à página 1 (TrocaDeVisao).</summary>
+    private Task MudarAsync(string? valor)
+    {
+        TrocaDeVisao.Avisar(Servicos);
+        return ValorChanged.InvokeAsync(valor ?? string.Empty);
+    }
+    /// <summary>A busca é o caminho principal da tela (Pacientes): mais larga, para o rótulo caber inteiro.</summary>
+    [Parameter] public bool Larga { get; set; }
 }

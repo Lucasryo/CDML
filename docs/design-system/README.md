@@ -45,6 +45,10 @@ têm lista por trás abrem o detalhe no lugar); filtros de situação em pílula
 o painel de detalhe **logo abaixo da linha escolhida** (de 1024 a 1366 px não cabe uma tabela de dinheiro e um painel
 ao lado sem tirar coluna), com a única ação principal da tela no pé dele. Na linha, a ação rápida é botão de texto.
 
+**Listas, paginação e layout fixo** (decisão do dono, 15/11/2026): toda lista é a `TabelaExtrato`, com 10 linhas por
+página, a paginação numerada sempre no pé, a tela na altura da janela e a página no endereço (`?pagina=2`). O padrão
+está em [`listas.md`](listas.md); a decisão, em [`../decisoes/listas-e-paginacao.md`](../decisoes/listas-e-paginacao.md).
+
 **Filtro pelo endereço.** A lista que tem porta em outra tela lê o filtro do endereço e o devolve para ele quando a
 pessoa troca o filtro (com `replace`: o Voltar sai da tela). Contas a receber: `?situacao=aberto|vencido|hoje|parcial|recebido|todas`,
 `?origem=Particular|Convenio|OutrasReceitas`, `?busca=`, `?visao=convenio`. Contas a pagar:
@@ -83,7 +87,7 @@ estava; alcançável pelo teclado. Ação sem volta nunca fica em pop-out: essa 
 | `src/CDML.Web/wwwroot/fontes/plus-jakarta-sans-var.woff2` | Fonte Plus Jakarta Sans variável (títulos e números da v6), embutida. Licença SIL Open Font License 1.1 |
 | `src/CDML.Web/wwwroot/fontes/inter-var.woff2` | Fonte Inter variável, embutida (nada vem da internet). Licença SIL Open Font License 1.1 |
 | `src/CDML.Web/Design/` | Os componentes Blazor (abaixo) e as regras de desenho puras (`Formato`, `Graficos`), com teste |
-| `src/CDML.Web/Moldura/` | Menu lateral, comando Ctrl K, página "em construção", preferência de tema |
+| `src/CDML.Web/Moldura/` | Menu lateral (que recolhe: [`moldura.md`](moldura.md), com os atalhos de teclado), comando Ctrl K, página "em construção", preferências de tema e de menu |
 | `docs/design-system/briefing-v6.html` | **A v6, oficial desde 13/11/2026:** protótipo navegável das dez telas de financeiro e faturamento, com os componentes, os pop-outs e as quatro lentes. Dados fictícios. É o gabarito de toda tela |
 
 ## Componentes (uma vez cada)
@@ -94,10 +98,10 @@ estava; alcançável pelo teclado. Ação sem volta nunca fica em pop-out: essa 
 | `Campo`, `CampoTexto`, `CampoDinheiro`, `CampoData`, `CampoSelecao` | rótulo sempre visível, dica, erro junto do campo e ligado por `aria-describedby`. Dinheiro e data leem o que foi digitado em pt-BR e dizem quando não entendem (nunca gravam zero por engano) |
 | `Valor` | dinheiro com "R$" e centavos menores, algarismos de largura igual; cor só com o sinal escrito; `Contar` (ou estar no número de um `Indicador`) sobe o número na primeira carga da tela; `Acao` gira os dígitos quando o total muda com uma ação; `ComDelta` mostra o "+ R$" que a ação somou (veja Movimento) |
 | `Contagem` | uma contagem em destaque (quantas guias), algarismos de largura igual; com `Acao`, gira como o `Valor` |
-| `Icone` (`Design/Icones.cs`) | linha de 16 px, só com função (menu, botão, estado). `barras` é o ícone do módulo Análise no trilho e do item Indicadores |
+| `Icone` (`Design/Icones.cs`) | linha de 16 px, só com função (menu, botão, estado). `barras` é o ícone do módulo Análise no trilho e do item Indicadores; `recepcao` (a campainha do balcão) é o do módulo Recepção e do item Recepção do dia |
 | `Selo` | o estado escrito ("Vencido", "Recebido em parte"), em tinta leve; cor só reforça. `ChipDePrazo` é o selo do prazo do título ("há 3 dias", "hoje", "amanhã") |
 | `CabecalhoDaPagina` | título, "?" e ações à direita. Num registro aberto (um convênio), `Voltar` põe o botão de voltar antes do título e `Selos` a situação depois do "?" |
-| `MenuDeChip` | escolha com menu próprio e teclado (setas, Enter, Esc, digitar leva à opção). Com `Campo`, é a caixa de um formulário da v6 (vazia: tracejada); sem, o chip do recebimento em frase |
+| `MenuDeChip` | escolha com menu próprio e teclado (setas, Enter, Esc, digitar leva à opção); clique fora fecha. Com `Campo`, é a caixa de um formulário da v6 (vazia: tracejada); com `Filtro`, a pílula da barra de filtros (com `Varios`, marca mais de uma e fica aberto); sem nenhum, o chip do recebimento em frase. O `FiltroDeLista` (select) saiu |
 | classes `conferencia`, `confere`, `conf-item` | a conferência automática da v6: lista com fio, a bola do estado em tinta leve (ok, falta, resolvendo), a frase do que falta e o botão que resolve no lugar (Nova guia) |
 | `Passos` | a barra de passos na linha de uma fila com etapas (CLAUDE.md UI 9): um traço por passo, aceso até onde o processo está, com "2 de 4 passos" para o leitor de tela; o texto da etapa vai ao lado. Primeiro uso: Glosas e recursos. Para a `Trilha` no painel de detalhe (320 de largura), o invólucro `trilha-estreita` desce o detalhe da etapa para baixo do rótulo |
 | `FaixaDeIndicadores` + `Indicador` + `Variacao` | uma faixa só, com separador fino (nada de quatro cartões iguais), sem pastilha de ícone. Com 2 colunas e 4 números o fio separa em cruz |
@@ -108,7 +112,8 @@ estava; alcançável pelo teclado. Ação sem volta nunca fica em pop-out: essa 
 | `DetalheNoLugar` | v6: o gatilho (botão) de um pop-out de número, sobre o `PopOut`. A tela diz qual está aberto (um por vez); o componente cuida de `aria-expanded`, rótulo, Esc, "×", clique fora e de devolver o foco ao gatilho. `Indicador` com `Detalhe` usa-o com o indicador inteiro como botão; em tabela, vai no valor da linha (o nome continua link), com a caixa `tabela-caixa--popout`, que não corta o que flutua |
 | classe `fila` | v6: a fila "Precisa de você": número grande, título, uma linha de apoio e o botão (secundário) que leva à tela que resolve. A ordem vem do serviço. No lugar do quadro de colunas, que não é usado |
 | `TabelaExtrato` | o padrão extrato: busca com `/`, filtros em pílula, `j`/`k` mudam a linha, `Enter` abre a ação (com o foco numa linha, a daquela linha; `Enter` num botão da linha é do botão), total que fecha, paginação. O painel de detalhe fica à direita (fecha no × ou com Esc e devolve o foco à linha que estava escolhida; ao lado dele o nome da coluna `col-folga` quebra em duas linhas em vez de ser cortado; fora dele, `col-folga--quebra` pede o mesmo) ou, com `DetalheNaLinha`, abre no lugar, logo abaixo da linha escolhida (clicar de novo fecha); nesse modo nenhuma coluna some por largura, e a coluna `col-folga` encurta o texto com reticências para a tabela caber em 1024. Com `Flutua`, a caixa não corta o pop-out que nasce da linha. `AtributosDaLinha` põe `data-*` na linha (situação que o CSS lê) |
-| `Filtro`, `Busca`, `FiltroDeLista`, `Abas`, `SeletorDePeriodo` | filtros com contagem antes do clique; abas segmentadas (no lugar ou por endereço) |
+| `Filtro`, `Busca`, `Abas`, `SeletorDePeriodo` | filtros de situação com contagem antes do clique; abas segmentadas (no lugar ou por endereço) |
+| `BarraDeFiltros` + `DefinicaoDeFiltro` + `EstadoDosFiltros` + `VazioDoFiltro` | a barra de filtros entre as abas e a lista: busca, pílulas (`MenuDeChip` com `Filtro`, de uma ou várias opções), "Mais filtros", chips com ×, "Limpar filtros", a contagem "12 de 33" e o filtro no endereço. Padrão em [`filtros.md`](filtros.md) |
 | `Flutuante` | painel lateral e modal (e o diálogo de confirmação); Esc fecha (com `EscFecha` falso, fica com a escolha aberta lá dentro), foco vai ao primeiro campo (ou ao `data-foco`) e volta ao sair; `Selos` ao lado do título |
 | `Dialogos` + `CamadaDeDialogos` | confirmação em HTML (`await dialogos.ConfirmarAsync(...)`) e notificações passageiras com "Desfazer" |
 | `Aviso`, `EstadoVazio`, `FalhaAoCarregar`, `Esqueleto` | os três estados com caras diferentes; a falha diz que nada foi alterado e dá o horário ao suporte |
@@ -169,7 +174,7 @@ some em seguida. Tempos e curvas vêm dos tokens: com "reduzir movimento" nada s
 |---|---|---|
 | P1 | `PopOut` (todos: `DetalheNoLugar`, `Indicador`, iniciais) | nasce do gatilho, escala 0,96 → 1 em 200 ms; fecha em 160 ms |
 | P3 | `Abas` | um traço só (abas) ou uma pílula só (`Seletor`) desliza até a escolhida em 200 ms e acompanha a largura; a contagem que muda troca subindo (160 ms) |
-| O1 | `Moldura/CentralDeAvisos` (no `MainLayout`, ao lado do nome da clínica) | sino com o número de avisos; o painel cai do sino (200 ms), os avisos entram com 40 ms entre eles, do mais urgente ao menos; o aberto leva à tela e sai da lista (desliza 160 ms, a linha fecha 200 ms). Fonte: `IAvisosDaCentral` → `AvisosSobreAsLeituras`, que junta a fila "Precisa de você" (`IPainelFinanceiro`) e as contagens do menu (`IContagensDoMenu`), a meta de receita que falta (`IIndicadoresNaTela.MetasQueFaltamAsync`, pela `RegraDoAvisoDeMeta`, só para quem tem `Analise.DefinirMeta`; a da fila do Início não se repete) e os lotes gerados aguardando entrega (`ILotesNaTela`, a leitura da aba Lotes, porta `faturamento/lotes?aba=lotes`) e filtra pela permissão da tela de destino (`PermissaoDasTelas`, lida do `[ExigePermissao]` da própria tela). "Lido" = aberto nesta sessão do navegador (memória, não banco) |
+| O1 | `Moldura/CentralDeAvisos` (no `MainLayout`, ao lado do nome da clínica; com o menu recolhido, no pé do trilho, e o painel abre ao lado) | sino com o número de avisos; o painel cai do sino (200 ms), os avisos entram com 40 ms entre eles, do mais urgente ao menos; o aberto leva à tela e sai da lista (desliza 160 ms, a linha fecha 200 ms). Fonte: `IAvisosDaCentral` → `AvisosSobreAsLeituras`, que junta a fila "Precisa de você" (`IPainelFinanceiro`) e as contagens do menu (`IContagensDoMenu`), a meta de receita que falta (`IIndicadoresNaTela.MetasQueFaltamAsync`, pela `RegraDoAvisoDeMeta`, só para quem tem `Analise.DefinirMeta`; a da fila do Início não se repete) e os lotes gerados aguardando entrega (`ILotesNaTela`, a leitura da aba Lotes, porta `faturamento/lotes?aba=lotes`), e o que pede ação do atendimento (`IAgendaNaTela.AvisosAsync`: horários do próximo dia útil sem confirmação e carteirinha vencida de quem está agendado, porta `recepcao/agenda?visao=acao`; atendimento de convênio sem guia, porta `faturamento/atendimentos-sem-guia`) e filtra pela permissão da tela de destino (`PermissaoDasTelas`, lida do `[ExigePermissao]` da própria tela). "Lido" = aberto nesta sessão do navegador (memória do circuito em `LidosDaCentral`, não banco: o sino muda de lugar sem "desler") |
 | O2 | `CamadaDeDialogos` + `Notificacoes` | pilha no canto, no máximo 3 (`Notificacoes.MaximoVisiveis`); o novo entra por baixo (320 ms), os outros sobem (FLIP, 200 ms), o que sai encolhe (160 ms); o erro não sai sozinho. Com uma janela aberta a pilha fica sob o véu e não cobre a ação dela |
 | O3 | `FaixaDeAcao` (o `Aviso` numa casca) | desce empurrando o conteúdo (200 ms), sem cobrir, e fica até o dado dizer que foi resolvido; sai fechando a altura (160 ms). Em Glosas (recurso que vence hoje ou já venceu; convênio sem prazo), em Contas a pagar (conta aguardando aprovação) e em Auditoria e lotes (geração bloqueada sem CNES, com a porta para Dados da clínica) |
 | O4 | `AjudaDaTela` | o pop-out do "?" com a ponta apontando para ele (`popout--com-seta`), 200/160 ms; o foco volta ao "?" |
@@ -184,7 +189,7 @@ some em seguida. Tempos e curvas vêm dos tokens: com "reduzir movimento" nada s
 
 ## As quatro lentes
 
-- 🧑‍💻 **UX** — o que a pessoa vê é o mockup aprovado; teclado completo (Ctrl K, `/`, `j`/`k`, Enter, Esc); foco visível; três estados distintos; dinheiro legível.
+- 🧑‍💻 **UX** — o que a pessoa vê é o mockup aprovado; teclado completo (Ctrl K, `Ctrl \` para recolher o menu, `/`, `j`/`k`, Enter, Esc: tabela em [`moldura.md`](moldura.md)); foco visível; três estados distintos; dinheiro legível.
 - 🛠️ **DX** — um componente por peça, um arquivo de tokens, conferência automática da grade; o que decide a tela vem da camada de aplicação.
 - 🤝 **CX** — a tela que a clínica aprovou é a que ela recebe; nada carrega de fora (fonte embutida); "em construção" honesto no que ainda não existe.
 - 🎨 **UI** — regra de 8, uma cor de ação, tema escuro em grafite com a mesma lagoa, nenhum dos sinais de IA retirados na revisão (faixa colorida em cartão, ícone em todo item, tudo em cartão).
@@ -209,6 +214,12 @@ some em seguida. Tempos e curvas vêm dos tokens: com "reduzir movimento" nada s
 | Faturamento · Guias | `/faturamento/guias` | `Faturamento/Guias.razor` (+ `NovaGuia.razor`, formulário da v6 com a conferência ao lado) |
 | Configuração · Convênios e preços | `/configuracao/convenios` | `Configuracao/Convenios.razor` (a lista e o convênio aberto no esqueleto da v6) |
 | Configuração · Primeira configuração | `/configuracao/inicial` | `Moldura/EmConstrucao.razor` (diz o que vem e em que etapa) |
+| Recepção · Recepção do dia | `/recepcao` | `Recepcao/RecepcaoDoDia.razor`: a fila do dia em lista com a barra de passos (`Passos`), o painel da chegada; movimento L1 (o paciente que muda de etapa sai da aba) e F1 (o botão vira "Chegada registrada") |
+| Recepção · Agenda | `/recepcao/agenda` | `Recepcao/Agenda.razor` (+ `EscolhaDePaciente.razor`): o dia em colunas por profissional (`.agenda-dia`, ponto de cor do estado com o texto ao lado), a semana e "Pedem ação"; o paciente abre num `DetalheNoLugar` (P1); arranjo em `wwwroot/css/recepcao.css` |
+| Recepção · Pacientes | `/recepcao/pacientes` | `Recepcao/Pacientes.razor`: busca, ficha ao lado e o formulário em seções |
+| Recepção · Minha agenda | `/minha-agenda` | `Recepcao/MinhaAgenda.razor`: a agenda do profissional, só leitura |
+| — | `/recepcao/declaracao/{id}` | `Recepcao/Declaracao.razor`: a folha que se imprime (a moldura some no `@media print`) |
+| — (sino) | `/faturamento/atendimentos-sem-guia` | `Recepcao/AtendimentosSemGuia.razor`: a porta do aviso "atendimentos de convênio sem guia" |
 
 ## Prévia com dados fictícios
 
@@ -218,5 +229,6 @@ ASPNETCORE_URLS=http://127.0.0.1:5299 Telas__Previa=true ConnectionStrings__Clin
 ```
 
 `Telas__Previa=true` registra os serviços falsos de `src/CDML.Web/Previa/` (dados inventados, em memória, datas relativas a
-hoje). Nunca ligar em produção. As telas falam com as interfaces de `src/CDML.Web/Contratos/`, espelho provisório até os
+hoje). Nunca ligar em produção. Na prévia, a faixa "Prévia · ver como" no pé do menu mostra o sistema como cada perfil
+(Master, Gerente, Financeiro, Recepção, Profissional, Painel de chamada; Financeiro e Faturamento são um perfil só desde 15/11/2026): ver [acesso-por-perfil.md](../decisoes/acesso-por-perfil.md). As telas falam com as interfaces de `src/CDML.Web/Contratos/`, espelho provisório até os
 contratos do motor financeiro e da régua serem ligados.

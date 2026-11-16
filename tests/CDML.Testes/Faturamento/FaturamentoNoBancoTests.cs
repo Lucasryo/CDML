@@ -45,7 +45,7 @@ public class FaturamentoNoBancoTests
     {
         var c = await CenarioAsync();
         await using var a = c.A;
-        a.Usuario.EntrarComoFaturamento();
+        a.Usuario.EntrarComoQuemSoFatura();
         var guias = a.Servico<IServicoDeGuias>();
 
         var consulta = (await guias.CriarAsync(Dados(c, TipoDeGuia.Consulta, new DateOnly(2026, 11, 5), null, (Consulta, 1)))).Valor;
@@ -180,16 +180,18 @@ public class FaturamentoNoBancoTests
     {
         var c = await CenarioAsync();
         await using var a = c.A;
-        a.Usuario.EntrarComoFaturamento();
+        a.Usuario.EntrarComoQuemSoFatura();
         (await a.Servico<IServicoDeConvenios>().PausarAsync(c.Convenio)).Motivo.Should().Be(MotivoDaFalha.SemPermissao);
         (await a.Servico<IServicoDeGuias>().CriarAsync(Dados(c, TipoDeGuia.Consulta, new DateOnly(2026, 11, 5), null, (Consulta, 1)))).Sucesso.Should().BeTrue();
         a.Usuario.EntrarComoFinanceiro();
+        (await a.Servico<IServicoDeGuias>().CriarAsync(Dados(c, TipoDeGuia.Consulta, new DateOnly(2026, 11, 5), null, (Consulta, 1)))).Sucesso.Should().BeTrue("o Financeiro também fatura (um perfil só)");
+        a.Usuario.Entrar("Pessoa Que Só Lê", [PermissoesDoFaturamento.Ver]);
         (await a.Servico<IServicoDeGuias>().CriarAsync(Dados(c, TipoDeGuia.Consulta, new DateOnly(2026, 11, 5), null, (Consulta, 1)))).Mensagem.Should().Be("Você não tem permissão para lançar guias. Peça ao gestor para liberar.");
 
         var campos = typeof(PermissoesDoFaturamento).GetFields().Select(f => (Codigo: (string)f.GetRawConstantValue()!, Atributo: (PermissaoAttribute)Attribute.GetCustomAttribute(f, typeof(PermissaoAttribute))!)).ToDictionary(x => x.Codigo, x => x.Atributo.PerfisDePartida);
-        campos[PermissoesDoFaturamento.Ver].Should().HaveFlag(PerfilDePartida.Faturamento).And.HaveFlag(PerfilDePartida.Financeiro);
-        campos[PermissoesDoFaturamento.Lancar].Should().Be(PerfilDePartida.Faturamento);
-        campos[PermissoesDoFaturamento.Baixar].Should().Be(PerfilDePartida.Faturamento);
+        campos[PermissoesDoFaturamento.Ver].Should().Be(PerfilDePartida.Financeiro);
+        campos[PermissoesDoFaturamento.Lancar].Should().Be(PerfilDePartida.Financeiro);
+        campos[PermissoesDoFaturamento.Baixar].Should().Be(PerfilDePartida.Financeiro);
         campos[PermissoesDoFaturamento.Configurar].Should().Be(PerfilDePartida.Nenhum);
         campos[PermissoesDoFaturamento.AprovarPerda].Should().Be(PerfilDePartida.Nenhum);
     }

@@ -1,0 +1,24 @@
+@page "/"
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
+@inject NavigationManager Nav
+@* O endereço "/" de cada pessoa (InicioDaPessoa): quem vê o financeiro fica aqui, no painel do Início; os outros seguem
+   para o início do perfil deles, sem passar pelo painel nem por "acesso negado". A tela não decide nada: só segue a regra. *@
+
+@if (_destino == InicioDaPessoa.Painel)
+{
+    <CDML.Web.Telas.Financeiro.Painel />
+}
+else
+{
+    <p class="so-leitor" role="status">Abrindo o seu início…</p>
+}
+
+@code {
+    private string? _destino;
+
+    protected override void OnInitialized()
+    {
+        _destino = InicioDaPessoa.Destino(Usuario);
+        if (_destino != InicioDaPessoa.Painel) Nav.NavigateTo(_destino, replace: true);
+    }
+}

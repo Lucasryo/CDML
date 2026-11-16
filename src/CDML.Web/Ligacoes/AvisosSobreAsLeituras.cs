@@ -2,6 +2,7 @@ using CDML.Aplicacao.Analise;
 using CDML.Aplicacao.Faturamento;
 using CDML.Aplicacao.Financeiro;
 using CDML.Aplicacao.Portas;
+using CDML.Aplicacao.Recepcao;
 using CDML.Dominio.Analise;
 using CDML.Web.Contratos;
 using CDML.Web.Design;
@@ -15,13 +16,21 @@ namespace CDML.Web.Ligacoes;
 /// (<see cref="IPainelFinanceiro"/>, que já vem do motor na ordem do mais urgente) e as contagens do menu do faturamento
 /// (<see cref="IContagensDoMenu"/>: autorizações e glosas que pedem ação; a régua de cobrança, onde houver), a meta de receita que
 /// falta (<see cref="IIndicadoresNaTela.MetasQueFaltamAsync"/>, pela RegraDoAvisoDeMeta, só para quem pode defini-la) e os lotes
-/// gerados aguardando entrega (a mesma leitura da aba Lotes, <see cref="ILotesNaTela"/>). Só traduz:
+/// gerados aguardando entrega (a mesma leitura da aba Lotes, <see cref="ILotesNaTela"/>) e o que a recepção e o faturamento precisam
+/// resolver do atendimento (<see cref="IAgendaNaTela.AvisosAsync"/>: horários do próximo dia útil sem confirmação, carteirinha vencida
+/// ou ausente de quem está agendado, e atendimento de convênio sem guia; cada número só vem para quem tem a permissão). Só traduz:
 /// nenhum número é calculado aqui. Como fala com os contratos das telas, vale igual no modo real e na prévia.
 /// Cada aviso só chega a quem pode abrir a tela dele (<see cref="PermissaoDasTelas"/>). Uma fonte que falha não apaga a
 /// outra: a resposta sai marcada como incompleta.
 /// </summary>
 public sealed partial class AvisosSobreAsLeituras(IPainelFinanceiro painel, IContagensDoMenu contagens, IUsuarioAtual usuario, IRelogio relogio,
-    ILogger<AvisosSobreAsLeituras> log, IIndicadoresNaTela? indicadores = null, ILotesNaTela? lotes = null) : IAvisosDaCentral
+    ILogger<AvisosSobreAsLeituras> log, IIndicadoresNaTela? indicadores = null, ILotesNaTela? lotes = null, IAgendaNaTela? agenda = null,
+    IWhatsAppNaTela? whatsApp = null,
+    IBalcaoNaTela? balcao = null,
+    IMarcacaoNaTela? marcacao = null,
+    IPreAtendimentoNaTela? preAtendimento = null,
+    IPendenciasNaTela? pendencias = null,
+    IMesaNaTela? mesa = null) : IAvisosDaCentral
 {
     /// <summary>As contagens do menu que viram aviso (as do financeiro já vêm, com frase, da fila do Início).</summary>
     private static readonly IReadOnlyList<(string Chave, string Tom, string Singular, string Plural, string Apoio, string Href)> DoMenu =
@@ -89,6 +98,158 @@ public sealed partial class AvisosSobreAsLeituras(IPainelFinanceiro painel, ICon
 #pragma warning restore CA1031
         }
 
+        if (agenda is not null && (usuario.Pode(PermissoesDaRecepcao.Ver) || usuario.Pode(PermissoesDoFaturamento.Ver)))
+        {
+            try
+            {
+                var r = await agenda.AvisosAsync(ct);
+                if (r.AmanhaSemConfirmar > 0)
+                    itens.Add(new AvisoDaCentral($"recepcao:confirmar:{r.Amanha:yyyy-MM-dd}", "info",
+                        $"{r.AmanhaSemConfirmar} {(r.AmanhaSemConfirmar == 1 ? "horário" : "horários")} de {Formato.DataCurta(r.Amanha)} sem confirmação",
+                        "Veja quem não respondeu ao WhatsApp e quem não pôde receber", PortaDaConfirmacao, r.AmanhaSemConfirmar));
+                if (r.CarteirinhasComProblema > 0)
+                    itens.Add(new AvisoDaCentral("recepcao:carteirinhas", "atencao",
+                        $"{r.CarteirinhasComProblema} {(r.CarteirinhasComProblema == 1 ? "paciente agendado" : "pacientes agendados")} com carteirinha vencida ou ausente",
+                        $"Nos próximos {ConsultasDaRecepcao.DiasParaConferirCarteirinha} dias · peça a carteirinha nova", PortaDaRecepcao, r.CarteirinhasComProblema));
+                if (r.AtendimentosSemGuia > 0)
+                    itens.Add(new AvisoDaCentral("faturamento:sem-guia", "erro",
+                        $"{r.AtendimentosSemGuia} {(r.AtendimentosSemGuia == 1 ? "atendimento de convênio sem guia" : "atendimentos de convênio sem guia")}",
+                        "O rascunho não nasceu sozinho: veja o motivo", PortaDosSemGuia, r.AtendimentosSemGuia));
+            }
+#pragma warning disable CA1031 // idem
+            catch (Exception ex) { FonteFalhou(log, ex, "a recepção"); incompleto = true; }
+#pragma warning restore CA1031
+        }
+
+        // WhatsApp: o que os pacientes pediram e espera a secretária ("Preciso remarcar", "Preciso cancelar", texto livre, horário que mudou).
+        if (whatsApp is not null && usuario.Pode(PermissoesDaRecepcao.Ver))
+        {
+            try
+            {
+                var q = await whatsApp.PendentesAsync(ct);
+                if (q > 0)
+                    itens.Add(new AvisoDaCentral("recepcao:whatsapp", "atencao",
+                        $"{q} {(q == 1 ? "pedido de paciente pelo WhatsApp espera a recepção" : "pedidos de pacientes pelo WhatsApp esperam a recepção")}",
+                        "Remarcar, cancelar ou mensagem escrita · o horário só muda quando a recepção agir", PortaDoWhatsApp, q));
+            }
+#pragma warning disable CA1031 // idem
+            catch (Exception ex) { FonteFalhou(log, ex, "o WhatsApp"); incompleto = true; }
+#pragma warning restore CA1031
+        }
+
+        // O balcão da recepção, para o financeiro: caixa fechado às cegas com diferença a conferir e pedido de estorno (regra de UX 6).
+        if (balcao is not null && usuario.Pode(PermissoesDoFinanceiro.Ver))
+        {
+            try
+            {
+                var c = await balcao.ConferenciaAsync(ct);
+                var comDiferenca = c.Fechamentos.Count(f => !f.Bateu);
+                if (comDiferenca > 0)
+                    itens.Add(new AvisoDaCentral("balcao:fechamentos", "atencao",
+                        $"{comDiferenca} {(comDiferenca == 1 ? "caixa do balcão fechou" : "caixas do balcão fecharam")} com diferença",
+                        "Contagem cega da recepção: confira e marque conferido", PortaDoBalcao, comDiferenca));
+                if (c.Pedidos.Count > 0)
+                    itens.Add(new AvisoDaCentral("balcao:estornos", "atencao",
+                        $"{c.Pedidos.Count} {(c.Pedidos.Count == 1 ? "pedido de estorno do balcão" : "pedidos de estorno do balcão")}",
+                        "A recepção pediu; o estorno é do financeiro", PortaDoBalcao, c.Pedidos.Count));
+            }
+#pragma warning disable CA1031 // idem
+            catch (Exception ex) { FonteFalhou(log, ex, "o balcão"); incompleto = true; }
+#pragma warning restore CA1031
+        }
+
+        // As vagas dos próximos dias que combinam com alguém da lista de espera (IMarcacaoNaTela.VagasComEsperaAsync, pela
+        // RegrasDaListaDeEspera): só para quem cuida da lista (o motor devolve zero para os outros).
+        if (marcacao is not null && usuario.Pode(PermissoesDaRecepcao.ListaDeEspera))
+        {
+            try
+            {
+                var v = await marcacao.VagasComEsperaAsync(ct);
+                if (v.Vagas > 0)
+                    itens.Add(new AvisoDaCentral($"recepcao:espera:{v.Primeira?.Data:yyyy-MM-dd}", "info",
+                        $"{v.Vagas} {(v.Vagas == 1 ? "vaga combina" : "vagas combinam")} com a lista de espera",
+                        $"{v.Pessoas} {(v.Pessoas == 1 ? "paciente esperando" : "pacientes esperando")} · próximos {v.Dias} dias · ofereça na agenda",
+                        PortaDaEspera, v.Vagas));
+            }
+#pragma warning disable CA1031 // idem
+            catch (Exception ex) { FonteFalhou(log, ex, "a lista de espera"); incompleto = true; }
+#pragma warning restore CA1031
+        }
+
+        // A autorização prévia do convênio que pede ação a poucos dias do atendimento (RegrasDaAutorizacaoPrevia.Urgente): para
+        // quem trabalha a fila (o motor devolve zero para os outros).
+        if (preAtendimento is not null && usuario.Pode(PermissoesDaRecepcao.AutorizacaoPrevia))
+        {
+            try
+            {
+                var a = await preAtendimento.AvisosAsync(ct);
+                if (a.AutorizacoesUrgentes > 0)
+                    itens.Add(new AvisoDaCentral($"recepcao:autorizacoes:{a.PrimeiraUrgente:yyyy-MM-dd}", "erro",
+                        $"{a.AutorizacoesUrgentes} {(a.AutorizacoesUrgentes == 1 ? "atendimento sem autorização do convênio" : "atendimentos sem autorização do convênio")}",
+                        $"A partir de {Formato.DataCurta(a.PrimeiraUrgente!.Value)} · peça ou registre a resposta", PortaDasAutorizacoes, a.AutorizacoesUrgentes));
+            }
+#pragma warning disable CA1031 // idem
+            catch (Exception ex) { FonteFalhou(log, ex, "as autorizações do convênio"); incompleto = true; }
+#pragma warning restore CA1031
+        }
+
+        // Recados, retornos devidos e documentos (IPendenciasNaTela.AvisosAsync): o motor só conta para quem cuida de cada um, e
+        // o aviso leva SÓ o número (LGPD: nunca o assunto do recado, nunca o nome do paciente nem o documento).
+        if (pendencias is not null)
+        {
+            try
+            {
+                var p = await pendencias.AvisosAsync(ct);
+                if (p.RecadosParaMim > 0)
+                    itens.Add(new AvisoDaCentral("pendencias:recados-para-mim", "atencao",
+                        $"{p.RecadosParaMim} {(p.RecadosParaMim == 1 ? "recado para você" : "recados para você")}", "Anotado pela recepção · responda para ela dar o retorno",
+                        PortaDosMeusRecados, p.RecadosParaMim));
+                if (p.RecadosAtrasados > 0)
+                    itens.Add(new AvisoDaCentral("pendencias:recados-atrasados", "erro",
+                        $"{p.RecadosAtrasados} {(p.RecadosAtrasados == 1 ? "recado com o prazo vencido" : "recados com o prazo vencido")}", "Quem ligou está esperando a resposta",
+                        PortaDosRecados, p.RecadosAtrasados));
+                if (p.RecadosParaDarRetorno > 0)
+                    itens.Add(new AvisoDaCentral("pendencias:recados-retorno", "atencao",
+                        $"{p.RecadosParaDarRetorno} {(p.RecadosParaDarRetorno == 1 ? "recado pede o retorno da recepção" : "recados pedem o retorno da recepção")}",
+                        "Respondido ou para a recepção · ligue de volta", PortaDosRecados, p.RecadosParaDarRetorno));
+                if (p.RetornosVencendo > 0)
+                    itens.Add(new AvisoDaCentral("pendencias:retornos", "atencao",
+                        $"{p.RetornosVencendo} {(p.RetornosVencendo == 1 ? "retorno vence" : "retornos vencem")} em {CDML.Dominio.Recepcao.RegrasDoRetorno.DiasParaVencer} dias sem horário",
+                        "Ligue e marque, ou dispense com o motivo", PortaDosRetornos, p.RetornosVencendo));
+                if (p.DocumentosParados > 0)
+                    itens.Add(new AvisoDaCentral("pendencias:documentos", "atencao",
+                        $"{p.DocumentosParados} {(p.DocumentosParados == 1 ? "documento parado" : "documentos parados")}", "Atrasado, sem aviso ou sem retirada",
+                        PortaDosDocumentos, p.DocumentosParados));
+                if (p.DocumentosPedidosAMim > 0)
+                    itens.Add(new AvisoDaCentral("pendencias:documentos-pedidos", "info",
+                        $"{p.DocumentosPedidosAMim} {(p.DocumentosPedidosAMim == 1 ? "documento pedido a você" : "documentos pedidos a você")}", "Relatório, atestado ou laudo para o paciente",
+                        PortaDosDocumentosPedidos, p.DocumentosPedidosAMim));
+            }
+#pragma warning disable CA1031 // idem
+            catch (Exception ex) { FonteFalhou(log, ex, "os recados e pendências"); incompleto = true; }
+#pragma warning restore CA1031
+        }
+
+        // A mesa da secretária: profissional atrasado sem aviso e paciente afetado por imprevisto sem decisão (regra de UX 6).
+        if (mesa is not null && usuario.Pode(PermissoesDaRecepcao.Ver))
+        {
+            try
+            {
+                var m = await mesa.MesaAsync(relogio.Hoje, ct);
+                foreach (var p in m.Profissionais.Where(p => p.Situacao.PedeAcao))
+                    itens.Add(new AvisoDaCentral($"mesa:atrasado:{p.ProfissionalId:N}", "atencao", $"{p.Nome}: {p.Situacao.Minutos} min de atraso, sem aviso",
+                        p.Esperando > 0 ? $"{p.Esperando} {(p.Esperando == 1 ? "paciente espera" : "pacientes esperam")} · ligue e registre o imprevisto" : "Ligue e registre o imprevisto",
+                        PortaDaMesa, 1));
+                if (m.AfetadosPendentes > 0)
+                    itens.Add(new AvisoDaCentral("mesa:afetados", "atencao",
+                        $"{m.AfetadosPendentes} {(m.AfetadosPendentes == 1 ? "paciente afetado por imprevisto sem decisão" : "pacientes afetados por imprevisto sem decisão")}",
+                        "Avise, remarque, mantenha ou cancele na recepção", PortaDaMesa, m.AfetadosPendentes));
+            }
+#pragma warning disable CA1031 // idem
+            catch (Exception ex) { FonteFalhou(log, ex, "a mesa da secretária"); incompleto = true; }
+#pragma warning restore CA1031
+        }
+
         // Do mais urgente ao menos; dentro do mesmo tom, a ordem de quem leu (o motor já ordena a fila).
         var ordenados = itens.Where(a => PermissaoDasTelas.PodeAbrir(usuario, a.Href))
             .Select((a, i) => (a, i)).OrderBy(x => Urgencia(x.a.Tom)).ThenBy(x => x.i).Select(x => x.a).ToList();
@@ -97,6 +258,45 @@ public sealed partial class AvisosSobreAsLeituras(IPainelFinanceiro painel, ICon
 
     /// <summary>A aba Lotes de Auditoria e lotes, onde o lote gerado é baixado e a entrega registrada.</summary>
     public const string PortaDosLotes = "faturamento/lotes?aba=lotes";
+
+    /// <summary>A visão "Pedem ação" da agenda: as carteirinhas a pedir.</summary>
+    public const string PortaDaRecepcao = "recepcao/agenda?visao=acao";
+
+    /// <summary>Pré-atendimento › Confirmações: como está a confirmação pelo WhatsApp de cada horário do próximo dia útil.</summary>
+    public const string PortaDaConfirmacao = "recepcao/pre-atendimento?aba=confirmacoes";
+
+    /// <summary>As autorizações do convênio que pedem ação (Pré-atendimento › Autorizações).</summary>
+    public const string PortaDasAutorizacoes = "recepcao/pre-atendimento?aba=autorizacoes";
+
+    /// <summary>A recepção do dia, com a mesa da secretária (profissionais e imprevistos).</summary>
+    public const string PortaDaMesa = "recepcao";
+
+    /// <summary>Pré-atendimento › Pedidos dos pacientes: o que os pacientes pediram pelo WhatsApp e espera a recepção.</summary>
+    public const string PortaDoWhatsApp = "recepcao/pre-atendimento?aba=pedidos";
+
+    /// <summary>O Caixa do dia, onde o financeiro confere o balcão da recepção.</summary>
+    public const string PortaDoBalcao = "caixa";
+
+    /// <summary>A lista de espera na agenda, com as vagas que combinam.</summary>
+    public const string PortaDaEspera = "recepcao/agenda?visao=espera";
+
+    /// <summary>Os recados de quem recebe (profissional, faturamento, financeiro, gerência).</summary>
+    public const string PortaDosMeusRecados = "recados";
+
+    /// <summary>O livro de recados da recepção.</summary>
+    public const string PortaDosRecados = "recepcao/pendencias?aba=recados";
+
+    /// <summary>Os retornos devidos.</summary>
+    public const string PortaDosRetornos = "recepcao/pendencias?aba=retornos";
+
+    /// <summary>Os documentos para entregar.</summary>
+    public const string PortaDosDocumentos = "recepcao/pendencias?aba=documentos";
+
+    /// <summary>Os documentos pedidos ao profissional.</summary>
+    public const string PortaDosDocumentosPedidos = "recados?aba=documentos";
+
+    /// <summary>Os atendimentos de convênio cujo rascunho de guia não nasceu.</summary>
+    public const string PortaDosSemGuia = "faturamento/atendimentos-sem-guia";
 
     private static readonly HashSet<string> EnderecosDaMeta = [Enderecos.DefinirMeta(TipoDeMeta.Mensal), Enderecos.DefinirMeta(TipoDeMeta.Semanal)];
 

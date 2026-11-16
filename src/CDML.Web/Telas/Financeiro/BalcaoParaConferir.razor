@@ -1,0 +1,147 @@
+@using F = CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro
+@using CDML.Aplicacao.Recepcao
+@using CDML.Dominio.Recepcao
+@inject IBalcaoNaTela Servico
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject Notificacoes Notificacoes
+@inject ILogger<BalcaoParaConferir> Log
+@* O que o financeiro confere do balcão da recepção (docs/decisoes/pagamento-no-balcao.md), dentro do Caixa do dia: os caixas
+   fechados às cegas (esperado × contado, forma a forma; a diferença em dinheiro já entrou como diferença de caixa) e os
+   pedidos de estorno. Só aparece quando há o que conferir. "Estornar" pede Financeiro.Estornar; "Conferido", OperarCaixa. *@
+
+@if (Usuario.Pode(F.Ver))
+{
+    switch (_leitura.Estado)
+    {
+        case EstadoDaLeitura.Carregando when _leitura.Dado is null:
+            break;
+        case EstadoDaLeitura.Falha:
+            <FalhaAoCarregar Titulo="Falha ao carregar o balcão da recepção" Texto="Os fechamentos e os pedidos de estorno do balcão não foram lidos." OnTentarDeNovo="CarregarAsync" Quando="_leitura.FalhouEm" />
+            break;
+        default:
+            var c = _leitura.Dado!;
+            if (c.Fechamentos.Count == 0 && c.Pedidos.Count == 0) break;
+            <section class="balcao-conferencia pilha g-16" aria-labelledby="balcao-conferencia-titulo" data-balcao-conferencia>
+                <h2 id="balcao-conferencia-titulo" class="balcao-conferencia__titulo">Balcão da recepção</h2>
+                @foreach (var f in c.Fechamentos)
+                {
+                    <article class="cartao pilha g-16" data-fechamento="@f.SessaoId">
+                        <header class="balcao-cab">
+                            <div class="pilha g-4"><span class="forte">Caixa de @f.Operador · @Formato.Data(f.Data)</span>
+                                <span class="t-12 suave">@f.Gaveta · aberto às @Formato.Hora(f.AbertoEm), fechado às cegas às @Formato.Hora(f.FechadoEm) · @Formato.Quantos(f.Recebimentos, "recebimento", "recebimentos")</span></div>
+                            <Selo Texto="@(f.Bateu ? "Bateu" : "Com diferença")" Tipo="@(f.Bateu ? "sucesso" : "atencao")" />
+                        </header>
+                        <table class="tabela tabela--conferencia">
+                            <caption class="so-leitor">Esperado e contado por forma</caption>
+                            <thead><tr><th scope="col">Forma</th><th scope="col" class="num">Esperado</th><th scope="col" class="num">Contado</th><th scope="col" class="num">Diferença</th></tr></thead>
+                            <tbody>
+                                @foreach (var l in f.Linhas)
+                                {
+                                    <tr><th scope="row">@Forma(l.Forma)</th><td class="num"><Valor Quantia="l.Esperado" /></td><td class="num"><Valor Quantia="l.Contado" /></td>
+                                        <td class="num">@if (l.Diferenca != 0) {<Valor Quantia="l.Diferenca" ComSinal="true" />} else {<span class="suave">—</span>}</td></tr>
+                                }
+                            </tbody>
+                        </table>
+                        @if (f.DiferencaNaAbertura != 0)
+                        {
+                            <p class="t-12 suave">Na abertura, contou @Formato.Dinheiro(f.ContadoNaAbertura): diferença de @Formato.Dinheiro(f.DiferencaNaAbertura) (já lançada como diferença de caixa).</p>
+                        }
+                        @if (f.Linhas.First(l => l.Forma == FormaNoBalcao.Dinheiro).Diferenca != 0)
+                        {
+                            <p class="t-12 suave">A diferença em dinheiro já entrou como diferença de caixa: o saldo da gaveta é o contado.</p>
+                        }
+                        @if (Usuario.Pode(F.OperarCaixa))
+                        {
+                            <div class="linha g-8"><Botao Compacto="true" OnClick="() => AbrirConferir(f)" data-acao="conferir">Conferido…</Botao></div>
+                        }
+                    </article>
+                }
+                @foreach (var p in c.Pedidos)
+                {
+                    <article class="cartao pilha g-8" data-pedido-de-estorno="@p.NumeroFormatado">
+                        <header class="balcao-cab">
+                            <div class="pilha g-4"><span class="forte">Pedido de estorno · @p.Paciente</span>
+                                <span class="t-12 suave">Comprovante @p.NumeroFormatado · @p.Formas · recebido por @p.RecebidoPor em @Formato.DataHora(p.RecebidoEm)</span></div>
+                            <Valor Quantia="p.Total" Tamanho="medio" />
+                        </header>
+                        <p>"@p.Motivo" <span class="t-12 suave">(pedido em @Formato.DataHora(p.PedidoEm))</span></p>
+                        @if (p.TemDinheiro) {<p class="t-12 suave">Tem dinheiro: se o caixa do turno ainda está aberto, o valor sai da gaveta dele; senão, do seu caixa aberto nessa gaveta.</p>}
+                        @if (Usuario.Pode(F.Estornar))
+                        {
+                            <div class="linha g-8"><Botao Tipo="perigo-contorno" Compacto="true" OnClick="() => AbrirEstornar(p)" data-acao="estornar">Estornar…</Botao>
+                                <Botao Tipo="texto" Compacto="true" Href="@($"recepcao/comprovante/{p.RecebimentoId}")">Ver o comprovante</Botao></div>
+                        }
+                        else
+                        {
+                            <p class="t-12 suave">Estornar é de quem tem a permissão de estorno (de partida, o Gerente).</p>
+                        }
+                    </article>
+                }
+            </section>
+            break;
+    }
+}
+
+<Flutuante Aberto="_conferindo is not null" OnFechar="() => _conferindo = null" Id="conferir-balcao" Tipo="modal modal--dialogo" Titulo="Fechamento conferido?"
+           Subtitulo="@(_conferindo is { } f0 ? $"Caixa de {f0.Operador} em {Formato.Data(f0.Data)}" + (f0.Bateu ? ": bateu." : $": diferença de {Formato.Dinheiro(f0.Diferenca)}.") : null)">
+    <ChildContent>
+        @if (_r is { Ok: false, Erros.Count: 0 } r0) {<Aviso Tipo="erro">@r0.Mensagem</Aviso>}
+        <CampoTexto Rotulo="O que foi apurado" Id="cb-obs" Valor="@_texto" ValorChanged="v => _texto = v" Maximo="300" Erro="@_r?.Erro("Observacao")"
+                    Opcional="@(_conferindo?.Bateu == true)" Dica="Com diferença, escreva o que aconteceu (troco a mais, PIX lançado em dobro…)." data-foco />
+    </ChildContent>
+    <Rodape><Botao OnClick="() => _conferindo = null">Voltar</Botao><Botao Tipo="principal" OnClick="ConferirAsync" RotuloAoGravar="Gravando…" data-acao="confirmar-conferido">Marcar conferido</Botao></Rodape>
+</Flutuante>
+
+<Flutuante Aberto="_estornando is not null" OnFechar="() => _estornando = null" Id="estornar-balcao" Tipo="modal modal--dialogo" Titulo="Estornar o recebimento?"
+           Subtitulo="@(_estornando is { } p0 ? $"{p0.Paciente}: {Formato.Dinheiro(p0.Total)} em {p0.Formas}. Todas as formas são estornadas juntas; a conta do atendimento volta a ficar em aberto." : null)">
+    <ChildContent>
+        @if (_r is { Ok: false, Erros.Count: 0 } r1) {<Aviso Tipo="erro">@r1.Mensagem</Aviso>}
+        <CampoTexto Rotulo="Motivo do estorno" Id="cb-motivo" Valor="@_texto" ValorChanged="v => _texto = v" Maximo="300" Erro="@_r?.Erro("Motivo")" data-foco />
+    </ChildContent>
+    <Rodape><Botao OnClick="() => _estornando = null">Voltar</Botao><Botao Tipo="perigo" OnClick="EstornarAsync" RotuloAoGravar="Estornando…" data-acao="confirmar-estorno">Estornar</Botao></Rodape>
+</Flutuante>
+
+@code {
+    private readonly Leitura<ConferenciaDoBalcao> _leitura = new();
+    private FechamentoParaConferir? _conferindo;
+    private PedidoDeEstornoNoBalcao? _estornando;
+    private string? _texto;
+    private ResultadoDaAcao? _r;
+
+    protected override Task OnInitializedAsync() => Usuario.Pode(F.Ver) ? CarregarAsync() : Task.CompletedTask;
+
+    private Task CarregarAsync() => _leitura.CarregarAsync(ct => Servico.ConferenciaAsync(ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Balcão: conferência não lida"));
+
+    private static string Forma(FormaNoBalcao f) => f switch
+    {
+        FormaNoBalcao.Dinheiro => "Dinheiro na gaveta",
+        FormaNoBalcao.Pix => "PIX",
+        FormaNoBalcao.CartaoDeDebito => "Cartão de débito",
+        _ => "Cartão de crédito",
+    };
+
+    private void AbrirConferir(FechamentoParaConferir f) => (_conferindo, _texto, _r) = (f, null, null);
+
+    private void AbrirEstornar(PedidoDeEstornoNoBalcao p) => (_estornando, _texto, _r) = (p, null, null);
+
+    private async Task ConferirAsync()
+    {
+        if (_conferindo is not { } f) return;
+        _r = await Servico.ConferirFechamentoAsync(f.SessaoId, _texto);
+        if (!_r.Ok) return;
+        Notificacoes.Sucesso(_r.Mensagem);
+        _conferindo = null;
+        await CarregarAsync();
+    }
+
+    private async Task EstornarAsync()
+    {
+        if (_estornando is not { } p) return;
+        _r = await Servico.EstornarAsync(p.RecebimentoId, _texto);
+        if (!_r.Ok) return;
+        Notificacoes.Sucesso(_r.Mensagem);
+        _estornando = null;
+        await CarregarAsync();
+    }
+}

@@ -64,7 +64,7 @@ public partial class EntradaPeloNavegadorTests
         await using var hospedeiro = await HospedeiroDeTeste.CriarAsync();
         using var gestor = hospedeiro.NovoNavegador();
         await PrimeiroAcessoAsync(hospedeiro, gestor, Gestor, await hospedeiro.CriarGestorPeloComandoAsync(Gestor), SenhaDoGestor);
-        var provisoria = await CriarPessoaAsync(hospedeiro, "fat@clinica.exemplo", Perfil.NomeFaturamento);
+        var provisoria = await CriarPessoaAsync(hospedeiro, "fat@clinica.exemplo", Perfil.NomeFinanceiro);
 
         using var faturista = hospedeiro.NovoNavegador();
         await PrimeiroAcessoAsync(hospedeiro, faturista, "fat@clinica.exemplo", provisoria, "frase longa do faturamento");
@@ -159,7 +159,7 @@ public partial class EntradaPeloNavegadorTests
         await using var hospedeiro = await HospedeiroDeTeste.CriarAsync();
         using var gestor = hospedeiro.NovoNavegador();
         await PrimeiroAcessoAsync(hospedeiro, gestor, Gestor, await hospedeiro.CriarGestorPeloComandoAsync(Gestor), SenhaDoGestor);
-        var provisoria = await CriarPessoaAsync(hospedeiro, "fat@clinica.exemplo", Perfil.NomeFaturamento);
+        var provisoria = await CriarPessoaAsync(hospedeiro, "fat@clinica.exemplo", Perfil.NomeFinanceiro);
         using var faturista = hospedeiro.NovoNavegador();
         await PrimeiroAcessoAsync(hospedeiro, faturista, "fat@clinica.exemplo", provisoria, "frase longa do faturamento");
 

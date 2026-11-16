@@ -59,9 +59,8 @@
 <div class="guias__corpo" data-painel-troca>
 <div class="tabela-caixa guias__caixa">
 <div class="guias__ferramentas">
-    <Busca Rotulo="Paciente, nº da guia ou nº no portal" Id="g-busca" Valor="@_busca" ValorChanged="BuscarAsync" />
-    <FiltroDeLista Rotulo="Convênio" Id="g-convenio" Opcoes="OpcoesDeConvenio()" Valor="@_convenio" ValorChanged="TrocarConvenioAsync" />
-    <FiltroDeLista Rotulo="Tipo" Id="g-tipo" Opcoes="Tipos" Valor="@_tipo" ValorChanged="TrocarTipoAsync" />
+    <BarraDeFiltros Id="g" Rotulo="Filtros das guias" RotuloDaBusca="Paciente, nº da guia ou nº no portal" Definicoes="FiltrosDasGuias()" NoEndereco="false"
+                    Estado="EstadoDaBarra" EstadoChanged="FiltrarPelaBarraAsync" Encontrados="_leitura.Dado?.Total" Total="_leitura.Dado?.TotalNaClinica" Unidade="guias" UnidadeNoSingular="guia" />
 </div>
 <div class="guias__colunas" aria-hidden="true"><span></span><span>Paciente e guia</span><span>Tipo e convênio</span><span class="num">Valor</span><span>Situação e prazo</span></div>
 @switch (_leitura.Estado)
@@ -89,7 +88,7 @@
             </EstadoVazio>
             break;
         }
-        <div @ref="_listaRef" data-lista-guias>
+        <div @ref="_listaRef" class="guias__rolagem" tabindex="-1" data-lista-guias>
         @if (_visao == "convenio")
         {
             @foreach (var grupo in lista.Itens.GroupBy(i => i.Linha.Convenio).OrderBy(g => g.Key, StringComparer.Ordinal))
@@ -108,14 +107,10 @@
         </div>
         <footer class="guias__rodape" data-rodape>
             <span><b>@Formato.Quantos(lista.Total, "guia", "guias")</b> · @Formato.Dinheiro(lista.ValorDoFiltro)</span>
-            @if (lista.Total > lista.TamanhoDaPagina)
+            @if (_visao == "lista")
             {
-                var de = (lista.NumeroDaPagina - 1) * lista.TamanhoDaPagina + 1;
-                var ate = Math.Min(lista.Total, lista.NumeroDaPagina * lista.TamanhoDaPagina);
-                <span class="guias__paginas">@de–@ate de @lista.Total
-                    <Botao Tipo="icone" Compacto="true" Icone="esquerda" Desabilitado="@(lista.NumeroDaPagina == 1)" OnClick="() => IrParaAsync(lista.NumeroDaPagina - 1)" aria-label="Página anterior"></Botao>
-                    <Botao Tipo="icone" Compacto="true" Icone="direita" Desabilitado="@(ate >= lista.Total)" OnClick="() => IrParaAsync(lista.NumeroDaPagina + 1)" aria-label="Próxima página"></Botao>
-                </span>
+                <Paginacao Pagina="lista.NumeroDaPagina" Total="lista.Total" TamanhoDaPagina="lista.TamanhoDaPagina" PaginaChanged="IrParaAsync"
+                           AoEscolherComClique="() => _focarNaLista = true" Rotulo="Páginas das guias" />
             }
         </footer>
         break;
@@ -204,8 +199,23 @@
 
 @code {
     private static readonly IReadOnlyList<Aba> Visoes = [new("lista", "Lista"), new("convenio", "Por convênio")];
-    private static readonly IReadOnlyList<Opcao> Tipos = [new("", "Tipo: todos"), new(nameof(TipoDeGuia.Consulta), "Consulta"), new(nameof(TipoDeGuia.SpSadt), "SP/SADT")];
-    private const int TamanhoDaPagina = 25;
+    private static readonly IReadOnlyList<Opcao> Tipos = [new(nameof(TipoDeGuia.Consulta), "Consulta"), new(nameof(TipoDeGuia.SpSadt), "SP/SADT")];
+
+    // A barra de filtros (o endereço continua com AtualizarEndereco, que também guarda a situação, o prazo e a vista).
+    private IReadOnlyList<DefinicaoDeFiltro> FiltrosDasGuias() =>
+    [
+        new("convenio", "Convênio", OpcoesDeConvenio(), Varios: false, Principal: true),
+        new("tipo", "Tipo", Tipos, Varios: false, Principal: true),
+    ];
+
+    private EstadoDosFiltros EstadoDaBarra => new(_busca, new Dictionary<string, IReadOnlyList<string>>
+    {
+        ["convenio"] = _convenio.Length == 0 ? [] : [_convenio],
+        ["tipo"] = _tipo.Length == 0 ? [] : [_tipo],
+    });
+
+    /// <summary>O tamanho de página do sistema (docs/decisoes/listas-e-paginacao.md); a consulta já vem paginada do banco.</summary>
+    private const int TamanhoDaPagina = Paginacao.TamanhoPadrao;
 
     private readonly Leitura<ListaDeGuiasNaTela> _leitura = new();
     private IReadOnlyList<TotalPorSituacaoDaGuia>? _totais;
@@ -268,6 +278,7 @@
     [SupplyParameterFromQuery(Name = "lote")] public string? LoteNaUrl { get; set; }
     [SupplyParameterFromQuery(Name = "guia")] public Guid? GuiaNaUrl { get; set; }
     [SupplyParameterFromQuery(Name = "acao")] public string? AcaoNaUrl { get; set; }
+    [SupplyParameterFromQuery(Name = "pagina")] public int? PaginaNaUrl { get; set; }
 
     private bool _soComPendencia, _soPrazoVencido;
     private string? _enderecoAplicado;
@@ -304,7 +315,7 @@
         _tipo = Enum.TryParse<TipoDeGuia>(TipoNaUrl, out var tipo) ? tipo.ToString() : string.Empty;
         _busca = BuscaNaUrl ?? string.Empty;
         _visao = VistaNaUrl == "convenio" ? "convenio" : "lista";
-        _pagina = 1;
+        _pagina = PaginaNaUrl is > 1 and var p && _visao == "lista" ? p : 1;
         var lote = LoteNaUrl is "1" or "true";
         if (lote) _situacao = SituacaoDaGuia.Pronta;
         DetalheDaGuia? pedida = null;
@@ -360,6 +371,7 @@
             ["tipo"] = string.IsNullOrEmpty(_tipo) ? null : _tipo,
             ["busca"] = string.IsNullOrWhiteSpace(_busca) ? null : _busca.Trim(),
             ["vista"] = _visao == "convenio" ? "convenio" : null,
+            ["pagina"] = _pagina > 1 && _visao == "lista" ? _pagina : null,
             ["lote"] = null,
             ["guia"] = null,
             ["acao"] = null,
@@ -401,7 +413,7 @@
     }
 
     private IReadOnlyList<Opcao> OpcoesDeConvenio() =>
-        [new("", "Convênio: todos"), .. _convenios.OrderBy(c => c.Nome, StringComparer.Ordinal).Select(c => new Opcao(c.ConvenioId.ToString(), c.Nome))];
+        [.. _convenios.OrderBy(c => c.Nome, StringComparer.Ordinal).Select(c => new Opcao(c.ConvenioId.ToString(), c.Nome))];
 
     /// <summary>Os quatro do ciclo sempre; os demais (cancelada, glosa) só quando têm guia.</summary>
     private static IEnumerable<TotalPorSituacaoDaGuia> Chips(IReadOnlyList<TotalPorSituacaoDaGuia> totais) =>
@@ -417,11 +429,24 @@
     };
 
     private async Task FiltrarAsync(SituacaoDaGuia? s) { _situacao = s; if (s != SituacaoDaGuia.Rascunho) _soComPendencia = false; _pagina = 1; AtualizarEndereco(); await CarregarAsync(); }
-    private async Task BuscarAsync(string v) { _busca = v; _pagina = 1; AtualizarEndereco(); await CarregarAsync(); }
-    private async Task TrocarConvenioAsync(string v) { _convenio = v; _pagina = 1; AtualizarEndereco(); await CarregarAsync(); }
-    private async Task TrocarTipoAsync(string v) { _tipo = v; _pagina = 1; AtualizarEndereco(); await CarregarAsync(); }
+    private async Task FiltrarPelaBarraAsync(EstadoDosFiltros e)
+    {
+        (_busca, _convenio, _tipo, _pagina) = (e.Busca, e.Um("convenio") ?? string.Empty, e.Um("tipo") ?? string.Empty, 1);
+        AtualizarEndereco();
+        await CarregarAsync();
+    }
     private async Task TrocarVisaoAsync(string v) { _visao = v; _pagina = 1; AtualizarEndereco(); await CarregarAsync(); }
-    private async Task IrParaAsync(int p) { _pagina = Math.Max(1, p); await CarregarAsync(); }
+    /// <summary>Outra página: a lista lê a página nova do banco, o endereço guarda o número (voltar e compartilhar) e a
+    /// rolagem da lista volta para a primeira guia. Depois de um clique, o foco vai para a lista.</summary>
+    private async Task IrParaAsync(int p)
+    {
+        _pagina = Math.Max(1, p);
+        AtualizarEndereco();
+        await CarregarAsync();
+        _listaNoTopo = true;
+    }
+
+    private bool _listaNoTopo, _focarNaLista;
 
     private async Task LimparAsync()
     {
@@ -994,6 +1019,13 @@
 
         try
         {
+            if (_listaNoTopo || _focarNaLista)
+            {
+                var focar = _focarNaLista;
+                (_listaNoTopo, _focarNaLista) = (false, false);
+                await JS.InvokeVoidAsync("cdml.lista.topo", _listaRef, focar);
+            }
+
             if (_listaRef.Id is { } lista && lista != _teclasEm && _ponte is not null)
             {
                 _teclasEm = lista;
