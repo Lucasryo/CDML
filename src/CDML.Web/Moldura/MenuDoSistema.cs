@@ -30,7 +30,7 @@ public static class MenuDoSistema
             new("recepcao/agenda", "Agenda", "calendario"),
             new("recepcao/pre-atendimento", "Pré-atendimento", "telefone"),
             new("recepcao/pendencias", "Recados e pendências", "arquivo"),
-            new("recepcao/retencao", "Retenção", "recurso"),
+            new("recepcao/retencao", "Retenção", "retencao"),
             new("recepcao/pacientes", "Pacientes", "pessoa"),
             new("recepcao/caixa", "Caixa do balcão", "dinheiro"),
             new("recepcao/salas", "Salas e painel", "predio"),

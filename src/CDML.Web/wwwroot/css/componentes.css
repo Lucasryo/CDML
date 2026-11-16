@@ -53,7 +53,8 @@ kbd { display: inline-grid; place-items: center; min-width: var(--esp-24); heigh
 .valor--medio { --valor-menor: var(--texto-14); font-family: var(--fonte-titulo); font-weight: var(--peso-numero); }
 
 /* Ícone: sempre com função (categoria, estado, ação). Nunca enfeite. */
-.icone { width: var(--esp-16); height: var(--esp-16); flex: none; fill: none; stroke: currentColor; stroke-width: var(--icone-traco); stroke-linecap: round; stroke-linejoin: round; }
+/* Ícones MingCute: desenho em preenchimento (fill="currentColor" no próprio desenho); a cor vem do texto. */
+.icone { width: var(--esp-16); height: var(--esp-16); flex: none; fill: currentColor; }
 .icone--24 { width: var(--esp-24); height: var(--esp-24); }
 .icone--32 { width: var(--esp-32); height: var(--esp-32); }
 
