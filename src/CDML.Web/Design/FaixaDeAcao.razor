@@ -4,7 +4,7 @@
    (cdml-anima-popouts.js, data-mov="faixa"). Sai quando a tela deixa de desenhá-la, isto é, quando o dado diz que foi
    resolvido. A frase vem do dado que a tela já leu. *@
 <div class="faixa-acao" data-mov="faixa" data-faixa-acao>
-    <Aviso Tipo="@Tipo" Acao="Acao" Atributos="Atributos">@ChildContent</Aviso>
+    <Aviso Tipo="@Tipo" Acao="Acao" Compacto="Compacta" Atributos="Atributos">@ChildContent</Aviso>
 </div>
 
 @code {
@@ -13,5 +13,7 @@
     [Parameter] public RenderFragment? ChildContent { get; set; }
     /// <summary>A porta para resolver (um botão de texto ou um link), opcional.</summary>
     [Parameter] public RenderFragment? Acao { get; set; }
+    /// <summary>Numa linha de 40 (Recepção do dia, tela de layout fixo).</summary>
+    [Parameter] public bool Compacta { get; set; }
     [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? Atributos { get; set; }
 }

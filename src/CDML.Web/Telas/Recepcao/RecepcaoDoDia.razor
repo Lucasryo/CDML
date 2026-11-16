@@ -20,26 +20,27 @@
    andam sozinhos (a tela relê a cada minuto e recalcula a cada 30 s, sem recarregar). Na aba "Na clínica" a ordem é a
    SUGERIDA pela regra da prioridade legal (RegrasDaFila); "Chamar" leva o primeiro nome e a sala ao painel da TV.
    Nenhum valor aparece aqui (decisão do dono). A tela só desenha: situação, prioridade, ordem, espera e atraso vêm do motor.
-   A MESA DA SECRETÁRIA (docs/decisoes/recepcao-mesa-da-secretaria.md) entra entre os números e a fila: os profissionais do dia
-   (chegada, pausa, atraso, ocupação, quem espera por cada um), o imprevisto do profissional com as ações em lote, a linha do
-   tempo (aba). O que pede ação vira faixa aqui e aviso no sino. *@
+   A MESA DA SECRETÁRIA (docs/decisoes/recepcao-mesa-da-secretaria.md): os profissionais do dia (chegada, pausa, atraso,
+   ocupação, quem espera por cada um) e a linha do tempo são abas ao lado das etapas da fila; o imprevisto do profissional
+   abre no painel com as ações em lote. O que pede ação vira faixa aqui (uma linha) e aviso no sino.
+   LAYOUT FIXO (docs/decisoes/listas-e-paginacao.md, "Recepção do dia"): a janela não rola. O dia fica ao lado do título; os
+   números numa linha só, e dois deles abrem o "agora" em pop-out (Agendados: os próximos a chegar; Aguardando: quem espera
+   há mais tempo); "Pede ação" é um pop-out à direita dos números; a fila pagina em 10 com o painel ao lado. *@
 
 <PageTitle>Recepção · CDML</PageTitle>
 <CabecalhoDaPagina Titulo="Recepção" Serve="A mesa do dia: como está cada profissional (chegou, atrasou, avisou, em pausa) e quem espera por ele; o imprevisto do profissional com os pacientes afetados; a fila (quem está marcado, quem chegou e espera na ordem sugerida pela prioridade legal, quem está em atendimento e quem já foi); e a linha do tempo com os horários livres para encaixe.">
+    <Navegacao>
+        <Botao Tipo="icone" Compacto="true" Icone="esquerda" OnClick="() => IrParaDiaAsync(_dia.AddDays(-1))" RotuloAcessivel="Dia anterior" data-acao="dia-anterior" />
+        <h2 class="pagina__nav-dia" data-dia>@RotulosDaRecepcao.DiaDaSemana(_dia)@if (_dia == Relogio.Hoje) {<span class="pagina__nav-hora"><span class="so-leitor">, agora são</span> · @Formato.Hora(Relogio.Agora)</span>}</h2>
+        <Botao Tipo="icone" Compacto="true" Icone="direita" OnClick="() => IrParaDiaAsync(_dia.AddDays(1))" RotuloAcessivel="Próximo dia" data-acao="dia-seguinte" />
+        @if (_dia != Relogio.Hoje) {<Botao Tipo="texto" Compacto="true" OnClick="() => IrParaDiaAsync(Relogio.Hoje)" data-acao="dia-hoje">Hoje</Botao>}
+    </Navegacao>
     <Acoes>
         <Botao Tipo="texto" Icone="pessoa" Href="recepcao/pacientes" data-acao="pacientes">Buscar paciente</Botao>
         @if (Usuario.Pode(P.RegistrarChegada)) {<Botao Icone="mais" OnClick="AbrirSemHorarioAsync" data-acao="sem-horario">Chegou sem horário</Botao>}
         @if (Usuario.Pode(P.Agendar)) {<Botao Icone="calendario" Href="@($"recepcao/agenda?acao=encaixe&dia={_dia:yyyy-MM-dd}")" data-acao="encaixe">Encaixar paciente</Botao>}
     </Acoes>
 </CabecalhoDaPagina>
-<div class="mesa-dia recepcao-data">
-    <p class="suave t-12" data-dia>@Formato.DiaPorExtenso(_dia).TrimEnd('.')@(_dia == Relogio.Hoje ? $" · agora são {Formato.Hora(Relogio.Agora)}" : string.Empty)</p>
-    <span class="mesa-dia__nav" role="group" aria-label="Escolher o dia">
-        <Botao Tipo="texto" Compacto="true" OnClick="() => IrParaDiaAsync(_dia.AddDays(-1))" RotuloAcessivel="Dia anterior" data-acao="dia-anterior">‹ Anterior</Botao>
-        @if (_dia != Relogio.Hoje) {<Botao Tipo="texto" Compacto="true" OnClick="() => IrParaDiaAsync(Relogio.Hoje)" data-acao="dia-hoje">Hoje</Botao>}
-        <Botao Tipo="texto" Compacto="true" OnClick="() => IrParaDiaAsync(_dia.AddDays(1))" RotuloAcessivel="Próximo dia" data-acao="dia-seguinte">Próximo ›</Botao>
-    </span>
-</div>
 
 @switch (_leitura.Estado)
 {
@@ -63,7 +64,8 @@
         }
         if (fila.Itens.Count == 0)
         {
-            @MesaDoDia()
+            @AlertasDaMesa()
+            @ProfissionaisDaMesa()
             <EstadoVazio Titulo="@(_dia == Relogio.Hoje ? "Ninguém marcado para hoje" : "Ninguém marcado neste dia")" Texto="Os pacientes aparecem aqui assim que são agendados para o dia. Use a agenda para marcar ou encaixar.">
                 <Acoes><Botao Href="recepcao/agenda">Abrir a agenda</Botao></Acoes>
             </EstadoVazio>
@@ -71,20 +73,46 @@
         }
         var ordem = Ordem(fila);
         var longas = fila.Itens.Count(a => RotulosDaRecepcao.EsperaLonga(a, agora, fila.LimiteDeEspera));
-        <FaixaDeIndicadores Rotulo="Números do dia">
-            <Indicador Rotulo="@(_dia == Relogio.Hoje ? "Agendados hoje" : "Agendados no dia")" Indice="0" Apoio="@Formato.Quantos(n.AChegar, "a chegar", "a chegar")" data-numero="agendados"><span data-conta>@n.Agendados</span></Indicador>
-            <Indicador Rotulo="Chegaram" Indice="1" Apoio="@($"{n.EmAtendimento} em atendimento · {n.Atendidos} atendidos")" data-numero="chegaram"><span data-conta>@n.Chegaram</span></Indicador>
-            <Indicador Rotulo="Aguardando" Indice="2" Apoio="@(longas > 0 ? $"{Formato.Quantos(longas, "espera", "esperam")} há mais de {fila.LimiteDeEspera} min" : "chegaram e ainda não entraram")" data-numero="aguardando"><span class="@(n.Aguardando > 0 ? "cor-atencao" : null)" data-conta>@n.Aguardando</span></Indicador>
-            <Indicador Rotulo="Faltas" Indice="3" Apoio="@Formato.Quantos(n.Cancelados, "cancelado", "cancelados")" data-numero="faltas"><span class="@(n.Faltas > 0 ? "cor-erro" : null)" data-conta>@n.Faltas</span></Indicador>
-        </FaixaDeIndicadores>
-        @MesaDoDia()
-        @if (_dia == Relogio.Hoje) {@Agora(fila, agora)}
-        <Abas Itens="AbasDaFila(fila)" Ativa="@_aba" AtivaChanged="TrocarAba" Rotulo="Etapas da fila" />
+        var hoje = _dia == Relogio.Hoje;
+        <div class="linha-de-numeros" data-numeros-da-recepcao>
+            <FaixaDeIndicadores Rotulo="Números do dia" Compacta="true">
+                @if (hoje)
+                {
+                    <Indicador Rotulo="Agendados hoje" Indice="0" Apoio="@Formato.Quantos(n.AChegar, "a chegar", "a chegar")" data-numero="agendados"
+                               Detalhe="Proximos(fila, agora)" Aberto="@(_numeroAberto == "proximos")" AoAlternar="@(() => AlternarNumero("proximos"))" RotuloDoDetalhe="Próximos a chegar" Chave="proximos"><span data-conta>@n.Agendados</span></Indicador>
+                }
+                else
+                {
+                    <Indicador Rotulo="Agendados no dia" Indice="0" Apoio="@Formato.Quantos(n.AChegar, "a chegar", "a chegar")" data-numero="agendados"><span data-conta>@n.Agendados</span></Indicador>
+                }
+                <Indicador Rotulo="Chegaram" Indice="1" Apoio="@($"{n.EmAtendimento} em atendimento · {n.Atendidos} atendidos")" data-numero="chegaram"><span data-conta>@n.Chegaram</span></Indicador>
+                @if (hoje)
+                {
+                    <Indicador Rotulo="Aguardando" Indice="2" Apoio="@(longas > 0 ? $"{Formato.Quantos(longas, "espera", "esperam")} há mais de {fila.LimiteDeEspera} min" : "chegaram e ainda não entraram")" data-numero="aguardando"
+                               Detalhe="Esperando(fila, agora)" Aberto="@(_numeroAberto == "esperando")" AoAlternar="@(() => AlternarNumero("esperando"))" RotuloDoDetalhe="Esperando há mais tempo" Chave="esperando"><span class="@(n.Aguardando > 0 ? "cor-atencao" : null)" data-conta>@n.Aguardando</span></Indicador>
+                }
+                else
+                {
+                    <Indicador Rotulo="Aguardando" Indice="2" Apoio="chegaram e ainda não entraram" data-numero="aguardando"><span class="@(n.Aguardando > 0 ? "cor-atencao" : null)" data-conta>@n.Aguardando</span></Indicador>
+                }
+                <Indicador Rotulo="Faltas" Indice="3" Apoio="@Formato.Quantos(n.Cancelados, "cancelado", "cancelados")" data-numero="faltas"><span class="@(n.Faltas > 0 ? "cor-erro" : null)" data-conta>@n.Faltas</span></Indicador>
+            </FaixaDeIndicadores>
+            @if (hoje) {<div class="linha-de-numeros__mais">@PedeAcao(fila, agora)</div>}
+        </div>
+        @AlertasDaMesa()
+        <Abas Itens="AbasDaFila(fila)" Ativa="@_aba" AtivaChanged="TrocarAba" Rotulo="Etapas da fila e a mesa do dia" />
+        if (_aba == "profissionais")
+        {
+            <div class="area-fixa" data-area="profissionais">@ProfissionaisDaMesa()</div>
+            break;
+        }
         @BarraDaFila(fila)
         if (_aba == "linha")
         {
-            @if (_mesa.Dado is { } mesaDaLinha) {<LinhaDoTempoDoDia Linha="mesaDaLinha.Linha" Data="_dia" OnEscolher="EscolherNaLinhaAsync" />}
-            else {<FalhaAoCarregar Titulo="Falha ao carregar a linha do tempo" Texto="A fila continua valendo. Tente de novo." OnTentarDeNovo="CarregarMesaAsync" Quando="_mesa.FalhouEm" />}
+            <div class="area-fixa" data-area="linha">
+                @if (_mesa.Dado is { } mesaDaLinha) {<LinhaDoTempoDoDia Linha="mesaDaLinha.Linha" Data="_dia" OnEscolher="EscolherNaLinhaAsync" />}
+                else {<FalhaAoCarregar Titulo="Falha ao carregar a linha do tempo" Texto="A fila continua valendo. Tente de novo." OnTentarDeNovo="CarregarMesaAsync" Quando="_mesa.FalhouEm" />}
+            </div>
             break;
         }
         var itens = DaAba(fila.Itens, ordem);
@@ -95,7 +123,7 @@
             </EstadoVazio>
             break;
         }
-        <TabelaExtrato TItem="AgendamentoNaTela" Itens="itens" Chave="a => a.AgendamentoId" Fixa="false" Contexto="_dia" Legenda="@(_aba == "na-clinica" ? "Quem está na clínica, na ordem sugerida de atendimento" : "A fila do dia, pelo horário")" AtributosDaLinha="AtributosDa"
+        <TabelaExtrato TItem="AgendamentoNaTela" Itens="itens" Chave="a => a.AgendamentoId" Contexto="_dia" Legenda="@(_aba == "na-clinica" ? "Quem está na clínica, na ordem sugerida de atendimento" : "A fila do dia, pelo horário")" AtributosDaLinha="AtributosDa"
                        RotuloDoDetalhe="Paciente escolhido" TituloDoDetalhe="a => a.Paciente" TituloDoVazio="Nenhum paciente escolhido" IconeDoVazio="recepcao"
                        TextoDoVazio="Clique num paciente para conferir os dados, registrar a chegada ou chamar." Selecionado="Escolhido(itens)" SelecionadoChanged="SelecionarAsync" Resolvido="_resolvido">
             <Cabecalho><th scope="col" class="num">Horário</th><th scope="col" class="col-folga">Paciente</th><th scope="col">Profissional</th><th scope="col">Etapa</th><th scope="col">Situação</th></Cabecalho>
@@ -401,6 +429,7 @@
         new("faltas", "Faltas e cancelados", f.Itens.Count(a => a.Situacao is SituacaoDoAgendamento.Faltou or SituacaoDoAgendamento.Cancelado)),
         new("todos", "Todos", f.Itens.Count),
         new("linha", "Linha do tempo", _mesa.Dado?.Linha.Linhas.Count ?? 0),
+        new("profissionais", "Profissionais", _mesa.Dado?.Profissionais.Count),
     ];
 
     /// <summary>Na clínica: quem espera, na ordem sugerida de cada profissional; depois quem já está em atendimento.</summary>
@@ -415,76 +444,104 @@
         _ => itens.ToList(),
     };
 
-    private void TrocarAba(string aba) => _aba = aba;
+    private void TrocarAba(string aba)
+    {
+        _aba = aba;
+        _numeroAberto = null;
+    }
+
+    /// <summary>O pop-out aberto nos números (um por vez): "proximos", "esperando" ou "pede-acao".</summary>
+    private string? _numeroAberto;
+
+    private void AlternarNumero(string chave) => _numeroAberto = _numeroAberto == chave ? null : chave;
 
     private AgendamentoNaTela? Escolhido(List<AgendamentoNaTela> itens) => _escolhido is { } id ? itens.FirstOrDefault(a => a.AgendamentoId == id) : null;
 
     /// <summary>
-    /// O início da recepção: o que importa AGORA, em três blocos curtos — os próximos a chegar (com quem está atrasado), quem
-    /// espera há mais tempo (com o alerta suave do limite) e o que pede ação (os avisos do sino da recepção). Um clique leva à linha.
+    /// O que importa AGORA, em três pop-outs que nascem dos números (layout fixo: nada disso empurra a fila para baixo): os
+    /// próximos a chegar (com quem está atrasado), quem espera há mais tempo (com o alerta suave do limite) e o que pede ação
+    /// (os avisos do sino da recepção). Um clique leva à linha na fila.
     /// </summary>
-    private RenderFragment Agora(FilaDoDia fila, DateTimeOffset agora) => __builder =>
+    private RenderFragment Proximos(FilaDoDia fila, DateTimeOffset agora) => __builder =>
     {
         var proximos = fila.Itens.Where(a => a.Aberto).OrderBy(a => a.Inicio).Take(4).ToList();
+        <div class="agora-bloco" data-agora-bloco="proximos">
+            <h3 class="popout__titulo">Próximos a chegar</h3>
+            @if (proximos.Count == 0) {<p class="t-12 suave">Ninguém mais a chegar hoje.</p>}
+            else
+            {
+                <ul class="agora-bloco__lista">
+                    @foreach (var a in proximos)
+                    {
+                        <li><button type="button" class="agora-item" @onclick='() => IrParaAsync(a, "a-chegar")' data-agora-item="@a.AgendamentoId">
+                            <span class="agora-item__hora num">@RotulosDaRecepcao.Hora(a.Inicio)</span>
+                            <span class="agora-item__nome">@a.Paciente</span>
+                            @if (RotulosDaRecepcao.Atraso(a, agora, fila.ToleranciaDeAtraso) is { } atraso) {<span class="agora-item__apoio cor-atencao">@atraso</span>}
+                            else {<span class="agora-item__apoio suave">@a.Profissional</span>}
+                        </button></li>
+                    }
+                </ul>
+            }
+        </div>
+    };
+
+    private RenderFragment Esperando(FilaDoDia fila, DateTimeOffset agora) => __builder =>
+    {
         var esperando = fila.Itens.Where(a => a.Situacao == SituacaoDoAgendamento.Chegou && a.ChegouEm is not null).OrderBy(a => a.ChegouEm).Take(4).ToList();
+        <div class="agora-bloco" data-agora-bloco="esperando">
+            <h3 class="popout__titulo">Esperando há mais tempo</h3>
+            @if (esperando.Count == 0) {<p class="t-12 suave">Ninguém esperando agora.</p>}
+            else
+            {
+                <ul class="agora-bloco__lista">
+                    @foreach (var a in esperando)
+                    {
+                        var longa = RotulosDaRecepcao.EsperaLonga(a, agora, fila.LimiteDeEspera);
+                        <li><button type="button" class="agora-item" @onclick='() => IrParaAsync(a, "na-clinica")' data-agora-item="@a.AgendamentoId">
+                            <span class="agora-item__hora num @(longa ? "cor-atencao" : null)" data-espera>@RotulosDaRecepcao.Minutos(RegrasDaFila.Espera(a.ChegouEm!.Value, agora))</span>
+                            <span class="agora-item__nome">@a.Paciente</span>
+                            <span class="agora-item__apoio suave">@a.Profissional</span>
+                        </button></li>
+                    }
+                </ul>
+            }
+        </div>
+    };
+
+    /// <summary>O que pede ação agora, em linhas curtas: as mesmas do sino da recepção, com a porta de cada uma.</summary>
+    private List<RenderFragment> PedidosDeAcao(FilaDoDia fila, DateTimeOffset agora)
+    {
         var longas = fila.Itens.Count(a => RotulosDaRecepcao.EsperaLonga(a, agora, fila.LimiteDeEspera));
         var atrasados = fila.Itens.Count(a => RotulosDaRecepcao.Atraso(a, agora, fila.ToleranciaDeAtraso) is not null);
-        <section class="agora-na-recepcao" aria-label="O que importa agora" data-agora>
-            <div class="agora-bloco" data-agora-bloco="proximos">
-                <h2 class="agora-bloco__titulo">Próximos a chegar</h2>
-                @if (proximos.Count == 0) {<p class="t-12 suave">Ninguém mais a chegar hoje.</p>}
-                else
-                {
-                    <ul class="agora-bloco__lista">
-                        @foreach (var a in proximos)
-                        {
-                            <li><button type="button" class="agora-item" @onclick='() => IrParaAsync(a, "a-chegar")' data-agora-item="@a.AgendamentoId">
-                                <span class="agora-item__hora num">@RotulosDaRecepcao.Hora(a.Inicio)</span>
-                                <span class="agora-item__nome">@a.Paciente</span>
-                                @if (RotulosDaRecepcao.Atraso(a, agora, fila.ToleranciaDeAtraso) is { } atraso) {<span class="agora-item__apoio cor-atencao">@atraso</span>}
-                                else {<span class="agora-item__apoio suave">@a.Profissional</span>}
-                            </button></li>
-                        }
-                    </ul>
-                }
-            </div>
-            <div class="agora-bloco" data-agora-bloco="esperando">
-                <h2 class="agora-bloco__titulo">Esperando há mais tempo</h2>
-                @if (esperando.Count == 0) {<p class="t-12 suave">Ninguém esperando agora.</p>}
-                else
-                {
-                    <ul class="agora-bloco__lista">
-                        @foreach (var a in esperando)
-                        {
-                            var longa = RotulosDaRecepcao.EsperaLonga(a, agora, fila.LimiteDeEspera);
-                            <li><button type="button" class="agora-item" @onclick='() => IrParaAsync(a, "na-clinica")' data-agora-item="@a.AgendamentoId">
-                                <span class="agora-item__hora num @(longa ? "cor-atencao" : null)" data-espera>@RotulosDaRecepcao.Minutos(RegrasDaFila.Espera(a.ChegouEm!.Value, agora))</span>
-                                <span class="agora-item__nome">@a.Paciente</span>
-                                <span class="agora-item__apoio suave">@a.Profissional</span>
-                            </button></li>
-                        }
-                    </ul>
-                }
-            </div>
+        var itens = new List<RenderFragment>();
+        if (longas > 0) itens.Add(@<li class="agora-aviso"><span class="ponto-aviso" aria-hidden="true"></span>@Formato.Quantos(longas, "pessoa espera", "pessoas esperam") há mais de @fila.LimiteDeEspera min</li>);
+        if (atrasados > 0) itens.Add(@<li class="agora-aviso"><span class="ponto-aviso" aria-hidden="true"></span>@Formato.Quantos(atrasados, "paciente atrasado", "pacientes atrasados") para o horário</li>);
+        if (_mesa.Dado is { ProfissionaisAtrasados: > 0 } ma) itens.Add(@<li class="agora-aviso" data-pede-acao="profissional"><span class="ponto-aviso" aria-hidden="true"></span>@Formato.Quantos(ma.ProfissionaisAtrasados, "profissional atrasado", "profissionais atrasados") sem aviso</li>);
+        if (_mesa.Dado is { AfetadosPendentes: > 0 } mi) itens.Add(@<li class="agora-aviso" data-pede-acao="afetados"><span class="ponto-aviso" aria-hidden="true"></span>@Formato.Quantos(mi.AfetadosPendentes, "paciente afetado por imprevisto", "pacientes afetados por imprevisto") sem decisão</li>);
+        if (_avisos is { AmanhaSemConfirmar: > 0 } av) itens.Add(@<li class="agora-aviso"><a href="recepcao/pre-atendimento?aba=confirmacoes">@Formato.Quantos(av.AmanhaSemConfirmar, "horário", "horários") de @RotulosDaRecepcao.DiaDaSemana(av.Amanha) sem confirmação</a></li>);
+        if (_avisos is { CarteirinhasComProblema: > 0 } ac) itens.Add(@<li class="agora-aviso"><a href="recepcao/agenda?visao=acao">@Formato.Quantos(ac.CarteirinhasComProblema, "carteirinha vencida ou ausente", "carteirinhas vencidas ou ausentes") nos próximos dias</a></li>);
+        return itens;
+    }
+
+    private RenderFragment PedeAcao(FilaDoDia fila, DateTimeOffset agora) => __builder =>
+    {
+        var itens = PedidosDeAcao(fila, agora);
+        <DetalheNoLugar Classe="detalhe-lugar--na-linha" ClasseDoGatilho="@($"botao botao--texto botao--compacto pede-acao{(itens.Count > 0 ? " pede-acao--algum" : null)}")"
+                        Aberto="@(_numeroAberto == "pede-acao")" AoAlternar="@(() => AlternarNumero("pede-acao"))" Rotulo="Pede ação" Lado="baixo-esq" Chave="pede-acao"
+                        RotuloDoGatilho="@(itens.Count > 0 ? $"Pede ação: {Formato.Quantos(itens.Count, "item", "itens")}" : "Pede ação: nada pendente")"
+                        Gatilho="@(__b => { if (itens.Count > 0) { __b.OpenElement(0, "span"); __b.AddAttribute(1, "class", "ponto-aviso"); __b.AddAttribute(2, "aria-hidden", "true"); __b.CloseElement(); } __b.AddContent(3, itens.Count > 0 ? $"Pede ação {itens.Count}" : "Pede ação"); })" data-acao="pede-acao">
             <div class="agora-bloco" data-agora-bloco="avisos">
-                <h2 class="agora-bloco__titulo">Pede ação</h2>
-                @{ var algum = false; }
-                <ul class="agora-bloco__lista">
-                    @if (longas > 0) { algum = true; <li class="agora-aviso"><span class="ponto-aviso" aria-hidden="true"></span>@Formato.Quantos(longas, "pessoa espera", "pessoas esperam") há mais de @fila.LimiteDeEspera min</li> }
-                    @if (atrasados > 0) { algum = true; <li class="agora-aviso"><span class="ponto-aviso" aria-hidden="true"></span>@Formato.Quantos(atrasados, "paciente atrasado", "pacientes atrasados") para o horário</li> }
-                    @if (_mesa.Dado is { ProfissionaisAtrasados: > 0 } ma) { algum = true; <li class="agora-aviso" data-pede-acao="profissional"><span class="ponto-aviso" aria-hidden="true"></span>@Formato.Quantos(ma.ProfissionaisAtrasados, "profissional atrasado", "profissionais atrasados") sem aviso</li> }
-                    @if (_mesa.Dado is { AfetadosPendentes: > 0 } mi) { algum = true; <li class="agora-aviso" data-pede-acao="afetados"><span class="ponto-aviso" aria-hidden="true"></span>@Formato.Quantos(mi.AfetadosPendentes, "paciente afetado por imprevisto", "pacientes afetados por imprevisto") sem decisão</li> }
-                    @if (_avisos is { AmanhaSemConfirmar: > 0 } av) { algum = true; <li class="agora-aviso"><a href="recepcao/pre-atendimento?aba=confirmacoes">@Formato.Quantos(av.AmanhaSemConfirmar, "horário", "horários") de @RotulosDaRecepcao.DiaDaSemana(av.Amanha) sem confirmação</a></li> }
-                    @if (_avisos is { CarteirinhasComProblema: > 0 } ac) { algum = true; <li class="agora-aviso"><a href="recepcao/agenda?visao=acao">@Formato.Quantos(ac.CarteirinhasComProblema, "carteirinha vencida ou ausente", "carteirinhas vencidas ou ausentes") nos próximos dias</a></li> }
-                </ul>
-                @if (!algum) {<p class="t-12 suave">Nada pendente agora.</p>}
+                <h3 class="popout__titulo">Pede ação</h3>
+                @if (itens.Count == 0) {<p class="t-12 suave">Nada pendente agora.</p>}
+                else {<ul class="agora-bloco__lista">@foreach (var i in itens) {@i}</ul>}
             </div>
-        </section>
+        </DetalheNoLugar>
     };
 
     private async Task IrParaAsync(AgendamentoNaTela a, string aba)
     {
         TrocarAba(aba);
+        _numeroAberto = null;
         await SelecionarAsync(a);
     }
 
@@ -677,10 +734,46 @@
         _mesa.CarregarAsync(ct => Mesa.MesaAsync(_dia, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Recepção do dia: mesa não lida"));
 
     /// <summary>
-    /// A mesa entre os números e a fila: as faixas do que pede ação (profissional atrasado sem aviso, imprevisto com paciente
-    /// sem decisão) e os profissionais do dia.
+    /// O que pede ação na mesa, em faixas de uma linha entre os números e as abas (sempre à vista, sem rolar): profissional
+    /// atrasado sem aviso e imprevisto com paciente sem decisão. Sem a mesa lida, uma linha diz isso e tenta de novo.
     /// </summary>
-    private RenderFragment MesaDoDia() => __builder =>
+    private RenderFragment AlertasDaMesa() => __builder =>
+    {
+        if (_mesa.Estado == EstadoDaLeitura.Falha && _mesa.Dado is null)
+        {
+            <Aviso Tipo="erro" Compacto="true" data-mesa-falhou>
+                <ChildContent>Os profissionais do dia não foram lidos: atrasos e imprevistos podem não aparecer aqui. A fila continua valendo.</ChildContent>
+                <Acao><Botao Tipo="texto" Compacto="true" OnClick="CarregarMesaAsync" data-acao="reler-mesa">Tentar de novo</Botao></Acao>
+            </Aviso>
+            return;
+        }
+        if (_mesa.Dado is not { } m) return;
+        var profissionais = m.Profissionais.Where(p => p.Situacao.PedeAcao).ToList();
+        var imprevistos = m.Imprevistos.Where(i => i.Aberto && i.Afetados.Any(a => a.Decidivel)).ToList();
+        if (profissionais.Count + imprevistos.Count == 0) return;
+        <div class="alertas-da-mesa" data-alertas-da-mesa>
+            @foreach (var p in profissionais)
+            {
+                var prof = p;
+                <FaixaDeAcao Compacta="true" data-faixa-profissional="@p.ProfissionalId">
+                    <ChildContent>@p.Nome: @p.Situacao.Minutos min de atraso, sem aviso@(p.Esperando > 0 ? $": {Formato.Quantos(p.Esperando, "paciente espera", "pacientes esperam")}" : null).</ChildContent>
+                    <Acao>@if (Usuario.Pode(P.RegistrarImprevisto)) {<Botao Tipo="texto" Compacto="true" OnClick="() => NovoImprevisto(prof.ProfissionalId)" data-acao="faixa-imprevisto">Registrar imprevisto</Botao>}</Acao>
+                </FaixaDeAcao>
+            }
+            @foreach (var i in imprevistos)
+            {
+                var id = i.ImprevistoId;
+                var semDecisao = i.Afetados.Count(a => a.Decidivel);
+                <FaixaDeAcao Compacta="true" data-faixa-imprevisto="@i.ImprevistoId">
+                    <ChildContent>@i.Profissional: @i.Descricao.ToLowerInvariant()@(i.Data == Relogio.Hoje ? null : $" ({Formato.DataCurta(i.Data)})"). @semDecisao de @Formato.Quantos(i.Afetados.Count, "paciente sem decisão", "pacientes sem decisão").</ChildContent>
+                    <Acao><Botao Tipo="texto" Compacto="true" OnClick="() => AbrirImprevisto(id)" data-acao="resolver-imprevisto">Resolver</Botao></Acao>
+                </FaixaDeAcao>
+            }
+        </div>
+    };
+
+    /// <summary>Os profissionais do dia (aba "Profissionais"), com os imprevistos já resolvidos do dia numa linha.</summary>
+    private RenderFragment ProfissionaisDaMesa() => __builder =>
     {
         switch (_mesa.Estado)
         {
@@ -692,25 +785,6 @@
                 break;
             default:
                 var m = _mesa.Dado!;
-                @foreach (var p in m.Profissionais.Where(p => p.Situacao.PedeAcao))
-                {
-                    var prof = p;
-                    <FaixaDeAcao data-faixa-profissional="@p.ProfissionalId">
-                        <ChildContent>@p.Nome: @p.Situacao.Minutos min de atraso, sem aviso@(p.Esperando > 0 ? $": {Formato.Quantos(p.Esperando, "paciente espera", "pacientes esperam")}" : null).</ChildContent>
-                        <Acao>@if (Usuario.Pode(P.RegistrarImprevisto)) {<Botao Tipo="texto" Compacto="true" OnClick="() => NovoImprevisto(prof.ProfissionalId)" data-acao="faixa-imprevisto">Registrar imprevisto</Botao>}</Acao>
-                    </FaixaDeAcao>
-                }
-
-                @foreach (var i in m.Imprevistos.Where(i => i.Aberto && i.Afetados.Any(a => a.Decidivel)))
-                {
-                    var id = i.ImprevistoId;
-                    var semDecisao = i.Afetados.Count(a => a.Decidivel);
-                    <FaixaDeAcao data-faixa-imprevisto="@i.ImprevistoId">
-                        <ChildContent>@i.Profissional: @i.Descricao.ToLowerInvariant()@(i.Data == Relogio.Hoje ? null : $" ({Formato.DataCurta(i.Data)})"). @semDecisao de @Formato.Quantos(i.Afetados.Count, "paciente sem decisão", "pacientes sem decisão").</ChildContent>
-                        <Acao><Botao Tipo="texto" Compacto="true" OnClick="() => AbrirImprevisto(id)" data-acao="resolver-imprevisto">Resolver</Botao></Acao>
-                    </FaixaDeAcao>
-                }
-
                 <ProfissionaisDoDia Dia="m" OnMudou="CarregarAsync" OnNovoImprevisto="(Guid? id) => NovoImprevisto(id)" OnAbrirImprevisto="AbrirImprevisto"
                                    PodeRegistrarImprevisto="@(Usuario.Pode(P.RegistrarImprevisto) && _dia >= Relogio.Hoje)" />
 
@@ -733,6 +807,7 @@
         _dia = dia;
         (_escolhido, _chegada, _r) = (null, null, null);
         if (_aba == "na-clinica" && dia != Relogio.Hoje) _aba = "todos";
+        _numeroAberto = null;
         await CarregarAsync();
     }
 

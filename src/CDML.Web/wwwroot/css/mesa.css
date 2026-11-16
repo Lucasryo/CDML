@@ -2,9 +2,8 @@
    Tudo de token (regra de 8); a cor só diz o estado; fio no lugar de sombra (a sombra fica no pop-out). Nenhum valor em
    dinheiro. docs/decisoes/recepcao-mesa-da-secretaria.md ========================================================== */
 
-/* ── A linha da data com a navegação de dia ── */
-.mesa-dia { display: flex; flex-wrap: wrap; align-items: center; gap: var(--esp-8); }
-.mesa-dia__nav { display: inline-flex; align-items: center; gap: var(--esp-4); }
+/* ── O que pede ação na mesa: uma faixa de uma linha por profissional atrasado ou imprevisto sem decisão (layout fixo) ── */
+.alertas-da-mesa { display: flex; flex-direction: column; gap: var(--esp-8); }
 .mesa-secao__acao { margin-left: auto; }
 
 /* ── Seções da mesa (profissionais, imprevistos): título, apoio e a lista com fio ── */

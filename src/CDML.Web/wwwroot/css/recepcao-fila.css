@@ -1,11 +1,10 @@
 /* ================= Recepção: a fila do dia (o "agora", a vez de cada um, a prioridade legal) e o painel de chamada da TV
    da sala de espera. Tudo de token (regra de 8); a cor só diz o estado. Nenhum valor em dinheiro. ======================== */
 
-/* ── O que importa agora: três blocos curtos com fio, lado a lado (quebram em tela estreita) ── */
-.agora-na-recepcao { display: grid; grid-template-columns: repeat(auto-fit, minmax(var(--larg-240), 1fr)); gap: var(--esp-16); margin-bottom: var(--esp-24); }
-.agora-bloco { display: flex; flex-direction: column; gap: var(--esp-8); min-width: 0; padding: var(--esp-16); background: var(--cor-superficie);
-  border: var(--traco-1) solid var(--cor-borda); border-radius: var(--raio-16); }
-.agora-bloco__titulo { margin: 0; font: var(--tipo-rotulo); color: var(--cor-texto-suave); }
+/* ── O que importa agora: três pop-outs que nascem dos números (próximos a chegar, esperando há mais tempo, pede ação) ── */
+.agora-bloco { display: flex; flex-direction: column; gap: var(--esp-8); min-width: 0; }
+.pede-acao { gap: var(--esp-8); }
+.pede-acao--algum { color: var(--cor-atencao-texto); }
 .agora-bloco__lista { display: flex; flex-direction: column; gap: var(--esp-4); }
 .agora-item { display: grid; grid-template-columns: var(--larg-96) minmax(0, 1fr); gap: 0 var(--esp-8); align-items: baseline; width: 100%; min-height: var(--controle-32);
   padding: var(--esp-4) var(--esp-8); border: 0; border-radius: var(--raio-8); background: none; color: var(--cor-texto); text-align: left; font: var(--tipo-corpo);

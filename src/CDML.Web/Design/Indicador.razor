@@ -9,7 +9,7 @@
 else
 {
     <DetalheNoLugar Classe="indicador indicador--abre" Indice="Indice" ClasseDoGatilho="indicador__gatilho entra" Aberto="Aberto" AoAlternar="AoAlternar"
-                    Rotulo="@(RotuloDoDetalhe ?? Rotulo)" Lado="@Lado" Chave="@Chave" Gatilho="Conteudo" data-indicador-abre="@Chave">@Detalhe</DetalheNoLugar>
+                    Rotulo="@(RotuloDoDetalhe ?? Rotulo)" Lado="@Lado" Chave="@Chave" Gatilho="Conteudo" data-indicador-abre="@Chave" @attributes="Atributos">@Detalhe</DetalheNoLugar>
 }
 
 @code {
@@ -21,7 +21,7 @@ else
     [Parameter] public string? Apoio { get; set; }
     /// <summary>Apoio com marcação (dois dados na mesma linha); sem ele, vale <see cref="Apoio"/>.</summary>
     [Parameter] public RenderFragment? ApoioRico { get; set; }
-    /// <summary>Atributos extras (data-*) do indicador sem pop-out.</summary>
+    /// <summary>Atributos extras (data-*): na raiz do indicador sem pop-out; no botão do indicador com pop-out.</summary>
     [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? Atributos { get; set; }
     [Parameter] public RenderFragment? Variacao { get; set; }
     /// <summary>"" ou "medio".</summary>

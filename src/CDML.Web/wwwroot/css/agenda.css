@@ -101,14 +101,17 @@ button.livre:hover, .livre:focus-visible, .livre[aria-expanded="true"] { border-
 .legenda-da-agenda__espera { border: var(--traco-1) dashed var(--cor-atencao); background: var(--cor-atencao-fundo); }
 .legenda-da-agenda__pedido { border: var(--traco-1) solid var(--cor-atencao); background: var(--cor-atencao-fundo); }
 
-/* O pop-out que nasce para cima e à esquerda (bloco embaixo, na última coluna). Dentro da grade, quem escolhe o lado é a tela
-   (pela posição do bloco no dia): a virada automática para cima cortaria o pop-out no topo da grade. */
+/* O pop-out que nasce para cima e à esquerda (bloco embaixo, na última coluna). Dentro da grade, a tela escolhe o lado pela
+   posição do bloco no dia; o cdml.posicionarPopout confere com a parte da grade À VISTA (ela rola por dentro): se não couber
+   ali, vira para o outro lado e, se nem assim couber, sai da grade e fica preso à janela, ao lado do bloco. Nunca cortado. */
 .popout--cima-esq { bottom: calc(100% + var(--esp-8)); right: 0; }
-.grade-agenda .popout--baixo.popout--cima-auto, .grade-agenda .popout--baixo-esq.popout--cima-auto { top: calc(100% + var(--esp-8)); bottom: auto; }
 
-/* ---------- Os cancelados: fora da grade, numa lista ---------- */
-.cancelados-da-agenda { display: flex; flex-direction: column; gap: var(--esp-8); margin-top: var(--esp-24); }
-.cancelados-da-agenda > h3 { margin: 0; font: var(--tipo-titulo-cartao); }
+/* ---------- Ao lado dos números: a escolha da semana, a legenda e os cancelados (fora da grade, num pop-out) ---------- */
+.escolha-da-semana { display: inline-flex; align-items: center; gap: var(--esp-8); }
+.popout .legenda-da-agenda { flex-direction: column; gap: var(--esp-8); font: var(--tipo-corpo); color: var(--cor-texto); }
+.cancelados-da-agenda { display: flex; flex-direction: column; gap: var(--esp-8); }
+.cancelados-da-agenda > h3 { margin: 0; }
+.cancelados-da-agenda > .lista-simples { max-height: var(--alt-320); overflow-y: auto; }
 
 /* ---------- Pop-out do paciente: dados compactos e contatos ---------- */
 .dados--compactos { gap: var(--esp-4) 0; font: var(--tipo-meta); }
@@ -154,9 +157,13 @@ button.livre:hover, .livre:focus-visible, .livre[aria-expanded="true"] { border-
 /* ---------- Layout fixo (docs/design-system/listas.md; decisão do dono, 15/11/2026) ---------- */
 /* A grade é a exceção à lista paginada: é uma grade de horários. A tela ocupa a altura da janela e a grade fica com o
    resto; os horários rolam DENTRO dela, com o cabeçalho dos profissionais (ou dos dias) preso no alto e o eixo das horas
-   preso à esquerda. A janela não rola por causa do dia. Com muitos cancelados embaixo, a grade encolhe até 320 px e, só
-   então, a página rola (nada some). */
+   preso à esquerda. A janela não rola por causa do dia. Acima da grade, só o título (com o dia), as abas, os filtros e a
+   linha dos números (a legenda e os cancelados em pop-out): a grade é a última peça e vai até o pé da janela. Se a janela
+   for baixa demais até para os 320 px da grade, a página rola (nada some). */
 .pagina:has(.grade-agenda) { height: var(--alt-tela); overflow-y: auto; }
 .pagina:has(.grade-agenda) :has(.grade-agenda) { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
 .pagina .grade-agenda { flex: 1 1 auto; min-height: var(--alt-320); overflow: auto; margin-bottom: 0; }
+/* A linha dos números é a legenda da grade: fica a 8 dela (meia distância), e o pé da página a 16, para a grade ganhar altura. */
+.pagina:has(.grade-agenda) { padding-bottom: var(--esp-16); }
+.pagina .linha-de-numeros + .grade-agenda, .pagina .linha-de-numeros + .aviso + .grade-agenda { margin-top: calc(-1 * var(--esp-8)); }
 .grade-agenda__canto, .grade-agenda__cab { position: sticky; top: 0; }

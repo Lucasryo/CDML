@@ -70,15 +70,60 @@
     }
   });
 
-  /* Pop-out que não cabe embaixo abre em cima (se couber); nunca sai cortado. No celular o CSS faz dele uma folha. */
+  /* Pop-out que não cabe embaixo abre em cima (se couber); nunca sai cortado. No celular o CSS faz dele uma folha.
+     A caixa que conta é a parte À VISTA da janela e de quem rola por dentro (a grade da Agenda, a lista de layout fixo):
+     se o pop-out não couber nela nem embaixo nem em cima, ele sai da caixa e fica preso à janela (position: fixed), ao lado
+     do gatilho, e acompanha quando a caixa rola. */
+  var MARGEM = 8;
+  function caixaVisivel(el) {
+    var c = { top: 0, left: 0, bottom: window.innerHeight, right: window.innerWidth };
+    for (var p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+      var s = getComputedStyle(p);
+      if (/(auto|scroll|hidden|clip)/.test(s.overflowY + ' ' + s.overflowX)) {
+        var r = p.getBoundingClientRect();
+        c = { top: Math.max(c.top, r.top), left: Math.max(c.left, r.left), bottom: Math.min(c.bottom, r.bottom), right: Math.min(c.right, r.right) };
+      }
+    }
+    return c;
+  }
+  function cabe(r, c) { return r.top >= c.top && r.bottom <= c.bottom && r.left >= c.left && r.right <= c.right; }
+  function soltar(el) {
+    if (!el.hasAttribute('data-popout-fixo')) return;
+    el.removeAttribute('data-popout-fixo');
+    ['position', 'top', 'left', 'right', 'bottom', 'maxHeight', 'overflowY'].forEach(function (k) { el.style[k] = ''; });
+  }
+  function prender(el) {
+    var a = el.parentElement.getBoundingClientRect();
+    var r = el.getBoundingClientRect();
+    var alto = Math.min(r.height, window.innerHeight - 2 * MARGEM);
+    var topo = a.bottom + MARGEM;
+    if (topo + alto > window.innerHeight - MARGEM) topo = a.top - MARGEM - alto >= MARGEM ? a.top - MARGEM - alto : Math.max(MARGEM, window.innerHeight - MARGEM - alto);
+    var esq = a.left;
+    if (esq + r.width > window.innerWidth - MARGEM) esq = Math.max(MARGEM, Math.min(a.right, window.innerWidth - MARGEM) - r.width);
+    el.setAttribute('data-popout-fixo', '');
+    el.style.position = 'fixed'; el.style.top = topo + 'px'; el.style.left = esq + 'px'; el.style.right = 'auto'; el.style.bottom = 'auto';
+    if (alto < r.height) { el.style.maxHeight = alto + 'px'; el.style.overflowY = 'auto'; }
+  }
   function posicionarPopout(el) {
-    if (!el) return;
+    if (!el || !el.parentElement) return;
+    soltar(el);
     el.classList.remove('popout--cima-auto');
     if (getComputedStyle(el).position === 'fixed') return;
+    var c = caixaVisivel(el);
+    if (cabe(el.getBoundingClientRect(), c)) return;
+    var ancora = el.parentElement.getBoundingClientRect();
     var r = el.getBoundingClientRect();
-    var ancora = el.parentElement ? el.parentElement.getBoundingClientRect() : r;
-    if (r.bottom > window.innerHeight && ancora.top > r.height) el.classList.add('popout--cima-auto');
+    if (r.bottom > c.bottom && ancora.top - c.top > r.height + MARGEM) {
+      el.classList.add('popout--cima-auto');
+      if (cabe(el.getBoundingClientRect(), c)) return;
+      el.classList.remove('popout--cima-auto');
+    }
+    prender(el);
   }
+  /* O pop-out preso à janela acompanha o gatilho quando a grade ou a lista rola por dentro. */
+  document.addEventListener('scroll', function () {
+    document.querySelectorAll('.popout[data-popout-fixo]').forEach(function (el) { soltar(el); prender(el); });
+  }, true);
 
   window.cdml = {
     posicionarPopout: posicionarPopout,

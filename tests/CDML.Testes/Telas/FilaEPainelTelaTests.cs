@@ -41,8 +41,19 @@ public class FilaEPainelTelaTests : ContextoDasTelas
     public void A_fila_mostra_o_agora_a_vez_de_cada_um_a_prioridade_e_o_chamar_como_acao_principal()
     {
         var t = Abrir<RecepcaoDoDia>(x => x.FindAll("tr[data-linha]").Count > 0);
-        t.FindAll("[data-agora-bloco]").Select(b => b.GetAttribute("data-agora-bloco")).Should().Equal("proximos", "esperando", "avisos");
+        t.FindAll("[data-agora-bloco]").Should().BeEmpty("o agora fica em pop-outs dos números: a fila não desce (layout fixo)");
+        foreach (var (gatilho, bloco) in new[] { ("[data-indicador-abre=proximos]", "proximos"), ("[data-indicador-abre=esperando]", "esperando"), ("[data-acao=pede-acao]", "avisos") })
+        {
+            NaFila(t, () => t.Find(gatilho).Click());
+            Esperar(t, () => t.FindAll("[data-agora-bloco]").Count == 1);
+            t.Find("[data-agora-bloco]").GetAttribute("data-agora-bloco").Should().Be(bloco, "um pop-out por vez");
+        }
+        NaFila(t, () => t.Find("[data-indicador-abre=esperando]").Click());
+        Esperar(t, () => t.FindAll("[data-agora-bloco=esperando]").Count == 1);
         t.Find("[data-agora-bloco=esperando]").TextContent.Should().Contain("Rui Valadares Neto", "quem chegou às 9h31 espera há mais tempo");
+        NaFila(t, () => t.FindAll("[data-agora-bloco=esperando] [data-agora-item]").First(i => i.TextContent.Contains("Rui Valadares Neto", StringComparison.Ordinal)).Click());
+        Esperar(t, () => t.FindAll("[data-agora-bloco]").Count == 0 && t.FindAll(".detalhe [data-acao=chamar]").Count == 1);
+        t.Find(".detalhe").TextContent.Should().Contain("Rui Valadares Neto", "o clique no pop-out abre o paciente na fila e fecha o pop-out");
 
         NaFila(t, () => t.FindAll(".segmentado--abas [role=tab]").First(a => a.TextContent.StartsWith("Na clínica", StringComparison.Ordinal)).Click());
         Esperar(t, () => t.FindAll("[data-vez]").Count > 0);

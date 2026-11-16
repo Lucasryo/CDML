@@ -2,7 +2,9 @@
    principal. Com Recado, a frase fica à vista sob o título: é o caso das telas que SÃO um recado (página não encontrada,
    falha, parte ainda não disponível), onde esconder a frase no "?" deixaria a tela muda.
    Tela de um registro aberto (um convênio): Voltar é o endereço da lista, num botão de ícone antes do título; Selos fica
-   depois do "?" (a situação do registro). *@
+   depois do "?" (a situação do registro). Navegacao fica logo depois do título, na mesma linha: o dia ou a semana que a tela
+   mostra (‹ dia ›, "Hoje"), nas telas de trabalho de layout fixo (Agenda, Recepção do dia), para não gastar uma linha só
+   com ela (docs/design-system/listas.md, "Tela fixa que não é lista"). *@
 <div class="pagina__cab">
     @if (Recado)
     {
@@ -13,6 +15,7 @@
         <div class="linha g-8">
             @if (Voltar is not null) {<Botao Tipo="icone" Compacto="true" Icone="esquerda" Href="@Voltar" RotuloAcessivel="@RotuloDoVoltar" Dica="@RotuloDoVoltar" data-voltar />}
             <h1 tabindex="-1">@Titulo</h1><AjudaDaTela Tela="@Titulo" Serve="@Serve" />@Selos
+            @if (Navegacao is not null) {<div class="pagina__nav">@Navegacao</div>}
         </div>
     }
     <div class="linha g-8">@Acoes</div>
@@ -30,4 +33,6 @@
     [Parameter] public string RotuloDoVoltar { get; set; } = "Voltar";
     /// <summary>A situação do registro, em selo, ao lado do título.</summary>
     [Parameter] public RenderFragment? Selos { get; set; }
+    /// <summary>A navegação do período (o dia, a semana) que a tela mostra, ao lado do título.</summary>
+    [Parameter] public RenderFragment? Navegacao { get; set; }
 }

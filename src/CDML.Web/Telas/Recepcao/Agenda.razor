@@ -22,6 +22,15 @@
 
 <PageTitle>Agenda · CDML</PageTitle>
 <CabecalhoDaPagina Titulo="Agenda" Serve="Os horários de cada profissional em grade: marcar, encaixar, achar o próximo horário livre, marcar série, registrar o contato, confirmar, remarcar, cancelar e oferecer a vaga a quem está na lista de espera.">
+    <Navegacao>
+        @if (_visao is "dia" or "semana")
+        {
+            <Botao Tipo="icone" Compacto="true" Icone="esquerda" OnClick="() => MudarDiaAsync(-1)" RotuloAcessivel="@(_visao == "semana" ? "Semana anterior" : "Dia anterior")" data-acao="anterior" />
+            <h2 class="pagina__nav-dia" data-dia="@_dia.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)">@TituloDoPeriodo()</h2>
+            <Botao Tipo="icone" Compacto="true" Icone="direita" OnClick="() => MudarDiaAsync(1)" RotuloAcessivel="@(_visao == "semana" ? "Próxima semana" : "Próximo dia")" data-acao="proximo" />
+            @if (_dia != Relogio.Hoje) {<Botao Tipo="texto" Compacto="true" OnClick="IrParaHojeAsync" data-acao="hoje">Hoje</Botao>}
+        }
+    </Navegacao>
     <Acoes>
         <Botao Tipo="texto" Icone="busca" OnClick="() => AbrirProcura(null)" data-acao="achar-horario">Achar horário</Botao>
         @if (Usuario.Pode(P.ConfigurarAgenda))
@@ -31,26 +40,6 @@
         @if (Usuario.Pode(P.Agendar)) {<Botao Tipo="principal" Icone="mais" OnClick="() => AbrirAgendar(null, null, null, false)" data-acao="agendar">Agendar</Botao>}
     </Acoes>
 </CabecalhoDaPagina>
-
-<div class="agenda-barra">
-    @if (_visao is "dia" or "semana")
-    {
-    <div class="agenda-barra__dia">
-        <Botao Tipo="icone" Compacto="true" Icone="esquerda" OnClick="() => MudarDiaAsync(-1)" RotuloAcessivel="@(_visao == "semana" ? "Semana anterior" : "Dia anterior")" data-acao="anterior" />
-        <h2 data-dia="@_dia.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)">@TituloDoPeriodo()</h2>
-        <Botao Tipo="icone" Compacto="true" Icone="direita" OnClick="() => MudarDiaAsync(1)" RotuloAcessivel="@(_visao == "semana" ? "Próxima semana" : "Próximo dia")" data-acao="proximo" />
-        @if (_dia != Relogio.Hoje) {<Botao Tipo="texto" Compacto="true" OnClick="IrParaHojeAsync" data-acao="hoje">Hoje</Botao>}
-    </div>
-    }
-    @if (_profissionais.Dado is { Count: > 0 } ps && _visao == "semana")
-    {
-        @* A semana é de UM profissional: escolher de quem é a semana não é filtro (não há "todos"). *@
-        <div class="agenda-barra__filtros">
-            <CampoSelecao Rotulo="Semana de" Id="ag-semana-de" Opcoes="@(OpcoesDeProfissional(ps, false))" Valor="@(_semanaDe?.ToString())"
-                          ValorChanged="EscolherSemanaAsync" Escolha="Escolha o profissional" />
-        </div>
-    }
-</div>
 
 <Abas Itens="AbasDaAgenda()" Ativa="@_visao" AtivaChanged="TrocarVisaoAsync" Rotulo="Visões da agenda" />
 
@@ -854,43 +843,68 @@
                 }
                 var todos = grade.Colunas.SelectMany(c => c.Blocos).Select(b => b.Agendamento).ToList();
                 var vagasComEspera = grade.Colunas.Sum(c => c.Livres.Count(l => l.NaEspera > 0));
-                <FaixaDeIndicadores Rotulo="Números do dia">
-                    <Indicador Rotulo="Agendados" Indice="0" Apoio="@Formato.Quantos(todos.Count(a => a.Situacao == SituacaoDoAgendamento.Atendido), "já atendido", "já atendidos")" data-numero="agendados"><span data-conta>@todos.Count</span></Indicador>
-                    <Indicador Rotulo="Horários livres" Indice="1" Apoio="@(grade.Feriado is { } fer ? $"feriado: {fer}" : "na grade, a partir de agora")" data-numero="livres"><span data-conta>@grade.Colunas.Sum(c => c.Livres.Count)</span></Indicador>
-                    <Indicador Rotulo="Sem confirmação" Indice="2" Apoio="ainda não confirmaram a presença" data-numero="sem-confirmacao">
-                        <span class="@(todos.Any(a => a.Situacao == SituacaoDoAgendamento.Agendado) ? "cor-atencao" : null)" data-conta>@todos.Count(a => a.Situacao == SituacaoDoAgendamento.Agendado)</span></Indicador>
-                    <Indicador Rotulo="Lista de espera" Indice="3" Apoio="@(vagasComEspera > 0 ? Formato.Quantos(vagasComEspera, "vaga combina hoje", "vagas combinam hoje") : "pacientes esperando vaga")" data-numero="espera">
-                        <span data-conta>@grade.NaListaDeEspera</span></Indicador>
-                </FaixaDeIndicadores>
-                @if (grade.Feriado is { } feriado) {<Aviso Tipo="info" data-feriado>Feriado: @feriado. A clínica não atende; os horários que já estavam marcados aparecem abaixo.</Aviso>}
-                @if (Escondidos(grade) is { } escondidos) {<Aviso Tipo="info" data-filtro-esconde>@escondidos <Botao Tipo="texto" Compacto="true" OnClick="LimparFiltrosAsync" data-acao="mostrar-tudo">Mostrar tudo</Botao></Aviso>}
+                <div class="linha-de-numeros" data-numeros-da-agenda>
+                    <FaixaDeIndicadores Rotulo="Números do dia" Compacta="true">
+                        <Indicador Rotulo="Agendados" Indice="0" Apoio="@Formato.Quantos(todos.Count(a => a.Situacao == SituacaoDoAgendamento.Atendido), "já atendido", "já atendidos")" data-numero="agendados"><span data-conta>@todos.Count</span></Indicador>
+                        <Indicador Rotulo="Horários livres" Indice="1" Apoio="@(grade.Feriado is { } fer ? $"feriado: {fer}" : "na grade, a partir de agora")" data-numero="livres"><span data-conta>@grade.Colunas.Sum(c => c.Livres.Count)</span></Indicador>
+                        <Indicador Rotulo="Sem confirmação" Indice="2" Apoio="ainda não confirmaram a presença" data-numero="sem-confirmacao">
+                            <span class="@(todos.Any(a => a.Situacao == SituacaoDoAgendamento.Agendado) ? "cor-atencao" : null)" data-conta>@todos.Count(a => a.Situacao == SituacaoDoAgendamento.Agendado)</span></Indicador>
+                        <Indicador Rotulo="Lista de espera" Indice="3" Apoio="@(vagasComEspera > 0 ? Formato.Quantos(vagasComEspera, "vaga combina hoje", "vagas combinam hoje") : "pacientes esperando vaga")" data-numero="espera">
+                            <span data-conta>@grade.NaListaDeEspera</span></Indicador>
+                    </FaixaDeIndicadores>
+                    @MaisDaGrade(grade.Feriado, grade.Cancelados)
+                </div>
+                @if (Escondidos(grade) is { } escondidos) {<Aviso Tipo="info" Compacto="true" data-filtro-esconde>@escondidos <Botao Tipo="texto" Compacto="true" OnClick="LimparFiltrosAsync" data-acao="mostrar-tudo">Mostrar tudo</Botao></Aviso>}
                 <GradeDaAgendaNaTela Grade="grade" Hoje="Relogio.Hoje" Agora="AgoraNaClinica" Bloco="Bloco" Livre="Livre" SemGrade="SemGrade" AoAbrirProfissional="AbrirSemanaAsync"
                                      Rotulo="@($"Agenda de {Formato.DiaPorExtenso(_dia).TrimEnd('.')}")" />
-                @Legenda()
-                @Cancelados(grade.Cancelados)
                 break;
         }
     };
 
+    /// <summary>
+    /// O que fica à direita dos números, fora da altura da grade (layout fixo): o feriado do dia, a legenda das cores e os
+    /// cancelados, cada um num pop-out que nasce do botão (um por vez, com os blocos da grade).
+    /// </summary>
+    private RenderFragment MaisDaGrade(string? feriado, IReadOnlyList<AgendamentoNaTela> cancelados) => __builder =>
+    {
+        <div class="linha-de-numeros__mais">
+            @* O nome do feriado está no cabeçalho de cada coluna e na linha de apoio de "Horários livres" (lida pelo leitor de tela). *@
+            @if (feriado is not null) {<Selo Texto="Feriado" Tipo="info" title="@($"Feriado: {feriado}. A clínica não atende; os horários já marcados continuam na grade.")" data-feriado />}
+            <DetalheNoLugar Classe="detalhe-lugar--na-linha" ClasseDoGatilho="botao botao--texto botao--compacto" Aberto="@(_aberto == "legenda")" AoAlternar="@(() => Alternar("legenda"))"
+                            Rotulo="Legenda das cores da agenda" Lado="baixo-esq" Chave="legenda" Gatilho="@(__b => { __b.AddContent(0, "Legenda"); })" data-acao="legenda">
+                <h3 class="popout__titulo">Legenda</h3>
+                @Legenda()
+            </DetalheNoLugar>
+            @if (cancelados.Count > 0)
+            {
+                <DetalheNoLugar Classe="detalhe-lugar--na-linha" ClasseDoGatilho="botao botao--texto botao--compacto" Aberto="@(_aberto == "cancelados")" AoAlternar="@(() => Alternar("cancelados"))"
+                                Rotulo="Cancelados" Lado="baixo-esq" Chave="cancelados" Gatilho="@(__b => { __b.AddContent(0, $"Cancelados {cancelados.Count}"); })" data-acao="cancelados">
+                    @Cancelados(cancelados)
+                </DetalheNoLugar>
+            }
+        </div>
+    };
+
+    private void Alternar(string chave) => _aberto = _aberto == chave ? null : chave;
+
     private RenderFragment Legenda() => __builder =>
     {
-        <p class="legenda-da-agenda" aria-hidden="true">
+        <p class="legenda-da-agenda">
             @foreach (var s in new[] { SituacaoDoAgendamento.Agendado, SituacaoDoAgendamento.Confirmado, SituacaoDoAgendamento.Chegou, SituacaoDoAgendamento.EmAtendimento, SituacaoDoAgendamento.Atendido, SituacaoDoAgendamento.Faltou })
             {
-                <span data-situacao="@RotulosDaRecepcao.Chave(s)"><i class="ponto-situacao"></i>@RotulosDaRecepcao.De(s)</span>
+                <span data-situacao="@RotulosDaRecepcao.Chave(s)"><i class="ponto-situacao" aria-hidden="true"></i>@RotulosDaRecepcao.De(s)</span>
             }
-            <span><i class="legenda-da-agenda__encaixe"></i>Encaixe</span>
-            <span><i class="legenda-da-agenda__espera"></i>Vaga que combina com a lista de espera</span>
-            <span><i class="legenda-da-agenda__pedido"></i>O paciente pediu para remarcar ou cancelar</span>
+            <span><i class="legenda-da-agenda__encaixe" aria-hidden="true"></i>Encaixe</span>
+            <span><i class="legenda-da-agenda__espera" aria-hidden="true"></i>Vaga que combina com a lista de espera</span>
+            <span><i class="legenda-da-agenda__pedido" aria-hidden="true"></i>O paciente pediu para remarcar ou cancelar</span>
         </p>
     };
 
     /// <summary>Os cancelados saem da grade e ficam aqui, com o motivo (a tela diz a verdade: o registro não some).</summary>
     private RenderFragment Cancelados(IReadOnlyList<AgendamentoNaTela> cancelados) => __builder =>
     {
-        if (cancelados.Count == 0) return;
         <section class="cancelados-da-agenda" aria-labelledby="ag-cancelados" data-cancelados>
-            <h3 id="ag-cancelados">Cancelados <span class="suave">(@cancelados.Count)</span></h3>
+            <h3 id="ag-cancelados" class="popout__titulo">Cancelados <span class="suave">(@cancelados.Count)</span></h3>
             <ul class="lista-simples">
                 @foreach (var a in cancelados)
                 {
@@ -1106,10 +1120,21 @@
 
     // ───────────── A semana ─────────────
 
+    /// <summary>A semana é de UM profissional: escolher de quem é a semana não é filtro (não há "todos"). Fica no começo da linha dos números.</summary>
+    private RenderFragment EscolhaDaSemana() => __builder =>
+    {
+        if (_profissionais.Dado is not { Count: > 0 } ps) return;
+        <span class="escolha-da-semana">
+            <label class="t-12 suave" for="ag-semana-de">Semana de</label>
+            <MenuDeChip Id="ag-semana-de" Rotulo="Semana de" Filtro="true" Opcoes="@(OpcoesDeProfissional(ps, false))" Valor="@(_semanaDe?.ToString())" ValorChanged="EscolherSemanaAsync" Vazio="Escolha o profissional" />
+        </span>
+    };
+
     private RenderFragment Semana() => __builder =>
     {
         if (_semanaDe is null)
         {
+            <div class="linha-de-numeros">@EscolhaDaSemana()</div>
             <EstadoVazio Titulo="Escolha o profissional" Texto="A semana mostra a grade de um profissional por vez." />
             return;
         }
@@ -1131,16 +1156,18 @@
                 }
                 var todos = semana.Colunas.SelectMany(c => c.Blocos).Select(b => b.Agendamento).ToList();
                 var nome = semana.Colunas.FirstOrDefault()?.Profissional ?? string.Empty;
-                <FaixaDeIndicadores Rotulo="Números da semana">
-                    <Indicador Rotulo="Agendados" Indice="0" Apoio="@nome" data-numero="agendados-semana"><span data-conta>@todos.Count</span></Indicador>
-                    <Indicador Rotulo="Horários livres" Indice="1" Apoio="na grade, a partir de agora" data-numero="livres-semana"><span data-conta>@semana.Colunas.Sum(c => c.Livres.Count)</span></Indicador>
-                    <Indicador Rotulo="Sem confirmação" Indice="2" Apoio="ainda não confirmaram" data-numero="sem-confirmacao-semana"><span data-conta>@todos.Count(a => a.Situacao == SituacaoDoAgendamento.Agendado)</span></Indicador>
-                    <Indicador Rotulo="Dias fechados" Indice="3" Apoio="férias, feriado, congresso" data-numero="bloqueados"><span data-conta>@semana.Colunas.Count(d => d.BloqueioDoDia is not null)</span></Indicador>
-                </FaixaDeIndicadores>
-                @if (Escondidos(semana) is { } escondidosNaSemana) {<Aviso Tipo="info" data-filtro-esconde>@escondidosNaSemana <Botao Tipo="texto" Compacto="true" OnClick="LimparFiltrosAsync" data-acao="mostrar-tudo">Mostrar tudo</Botao></Aviso>}
+                <div class="linha-de-numeros" data-numeros-da-agenda>
+                    @EscolhaDaSemana()
+                    <FaixaDeIndicadores Rotulo="Números da semana" Compacta="true">
+                        <Indicador Rotulo="Agendados" Indice="0" Apoio="@nome" data-numero="agendados-semana"><span data-conta>@todos.Count</span></Indicador>
+                        <Indicador Rotulo="Horários livres" Indice="1" Apoio="na grade, a partir de agora" data-numero="livres-semana"><span data-conta>@semana.Colunas.Sum(c => c.Livres.Count)</span></Indicador>
+                        <Indicador Rotulo="Sem confirmação" Indice="2" Apoio="ainda não confirmaram" data-numero="sem-confirmacao-semana"><span data-conta>@todos.Count(a => a.Situacao == SituacaoDoAgendamento.Agendado)</span></Indicador>
+                        <Indicador Rotulo="Dias fechados" Indice="3" Apoio="férias, feriado, congresso" data-numero="bloqueados"><span data-conta>@semana.Colunas.Count(d => d.BloqueioDoDia is not null)</span></Indicador>
+                    </FaixaDeIndicadores>
+                    @MaisDaGrade(null, semana.Cancelados)
+                </div>
+                @if (Escondidos(semana) is { } escondidosNaSemana) {<Aviso Tipo="info" Compacto="true" data-filtro-esconde>@escondidosNaSemana <Botao Tipo="texto" Compacto="true" OnClick="LimparFiltrosAsync" data-acao="mostrar-tudo">Mostrar tudo</Botao></Aviso>}
                 <GradeDaAgendaNaTela Grade="semana" PorDia="true" Hoje="Relogio.Hoje" Agora="AgoraNaClinica" Bloco="Bloco" Livre="Livre" SemGrade="SemGrade" Rotulo="@($"Semana de {nome}")" />
-                @Legenda()
-                @Cancelados(semana.Cancelados)
                 break;
         }
     };

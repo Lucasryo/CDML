@@ -591,6 +591,10 @@ textarea.entrada { height: auto; min-height: var(--alt-120); padding: var(--esp-
 /* ================= Responsivo ================= */
 @media (max-width: 1279px) {
   :root { --larg-nav: var(--larg-nav-estreita); }
+  /* No título, os botões com texto perdem o ícone (o texto fica): o título, o dia e as ações cabem numa linha em 1024. */
+  .pagina__cab .botao:not(.botao--icone) > .icone { display: none; }
+  /* A busca da barra de filtros começa em 200 (e não 280): a barra cabe numa linha com a contagem em 1024. */
+  .barra-filtros__linha .busca { flex-basis: var(--larg-200); }
   .topo { padding: 0 var(--esp-24); }
   .pagina { padding: var(--esp-24); }
   .tabela th, .tabela td { padding: 0 var(--esp-8); }
@@ -1187,6 +1191,33 @@ body:has(.sobreposto:not([data-fantasma])) .pilha-de-avisos { z-index: var(--z-v
 @media (max-height: 800px) {
   .pagina:has(.lista--fixa) .grade:has(> .indicador) > .indicador, .pagina:has(.lista--fixa) .resumo > .indicador { padding-block: var(--esp-8); }
 }
+/* ================= Tela fixa que não é lista (Agenda › Dia e Semana, Recepção do dia; listas.md, "Tela fixa que não é lista") =========
+   A tela de trabalho ocupa a altura da janela e o conteúdo principal (a grade, a fila) fica com o resto. Para sobrar altura:
+   a navegação do dia vai ao lado do título (.pagina__nav); os números de topo ficam numa linha só (.grade--compacta); avisos e
+   faixas de ação em linha de 40 (.aviso--compacto); o que não é lista e rola (a linha do tempo, os profissionais do dia) fica
+   numa .area-fixa, que rola por dentro. Se a janela for baixa demais até para a altura mínima, a página rola (nada some). */
+.pagina__nav { display: flex; align-items: center; gap: var(--esp-4); margin-left: var(--esp-16); min-width: 0; }
+.pagina__nav-dia { margin: 0 var(--esp-4); font: var(--tipo-nome); font-variant-numeric: var(--numeros); white-space: nowrap; }
+.pagina__nav-hora { color: var(--cor-texto-suave); font-weight: var(--peso-normal); }
+.grade.grade--compacta:has(> .indicador) { display: flex; flex-wrap: wrap; align-items: stretch; align-self: flex-start; max-width: 100%; }
+.grade.grade--compacta:has(> .indicador) > .indicador { flex-direction: row; align-items: center; gap: var(--esp-8); min-height: var(--controle-40); padding: var(--esp-8) var(--esp-16); }
+.grade--compacta .indicador__gatilho { flex-direction: row; align-items: baseline; gap: var(--esp-8); }
+.grade--compacta .indicador > .indicador__valor, .grade--compacta .indicador__gatilho > .indicador__valor { order: -1; flex-wrap: nowrap; font-size: var(--texto-16); line-height: var(--linha-16); }
+.grade--compacta .indicador__rotulo { white-space: nowrap; }
+.grade--compacta .indicador__apoio { max-width: var(--larg-240); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A linha de números com o que fica à direita dela (legenda, cancelados, "pede ação"). */
+.linha-de-numeros { display: flex; flex-wrap: wrap; align-items: center; gap: var(--esp-8) var(--esp-16); min-width: 0; }
+.linha-de-numeros__mais { display: flex; flex-wrap: wrap; align-items: center; gap: var(--esp-8); margin-left: auto; }
+.aviso--compacto { align-items: center; gap: var(--esp-8) var(--esp-16); min-height: var(--controle-40); padding: var(--esp-4) var(--esp-16); }
+.aviso--compacto > .icone { margin-top: 0; }
+.pagina:has(.area-fixa) { height: var(--alt-tela); overflow-y: auto; }
+.pagina:has(.area-fixa) :has(.area-fixa) { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+.area-fixa { flex: 1 1 auto; min-height: var(--alt-240); overflow: auto; }
+@media (max-width: 1439px) {
+  /* A linha de apoio dos números compactos sai da vista (o leitor de tela continua lendo): numa linha só, ela não cabe. */
+  .grade--compacta .indicador__apoio { position: absolute; width: var(--traco-1); height: var(--traco-1); overflow: hidden; clip-path: inset(50%); }
+}
+
 .tabela-rolagem:focus { outline: none; }
 .tabela-rolagem:focus-visible { outline: var(--traco-2) solid var(--cor-foco); outline-offset: calc(var(--traco-2) * -1); }
 /* O painel de detalhe ao lado tem a altura da lista; o que não couber rola por dentro. Abaixo de 1280 ele flutua (como antes). */

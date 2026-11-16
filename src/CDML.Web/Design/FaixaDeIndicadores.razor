@@ -1,8 +1,15 @@
-@* A faixa única de indicadores, com separador fino. Colunas: 2, 3 ou 4. *@
-<div class="grade grade--@Colunas" role="group" aria-label="@Rotulo">@ChildContent</div>
+@* A faixa única de indicadores, com separador fino. Colunas: 2, 3 ou 4.
+   Compacta: os números numa linha só (o número antes do rótulo; a linha de apoio só em tela larga, e sempre para o leitor
+   de tela). É a faixa das telas de trabalho de layout fixo (Agenda, Recepção do dia), onde a grade ou a fila precisa da
+   altura (docs/design-system/listas.md, "Tela fixa que não é lista"). *@
+<div class="@Classe" role="group" aria-label="@Rotulo">@ChildContent</div>
 
 @code {
     [Parameter] public RenderFragment? ChildContent { get; set; }
     [Parameter] public int Colunas { get; set; } = 4;
     [Parameter] public string Rotulo { get; set; } = "Indicadores";
+    /// <summary>Numa linha só, com 40 de altura (no lugar das colunas).</summary>
+    [Parameter] public bool Compacta { get; set; }
+
+    private string Classe => Compacta ? "grade grade--compacta" : $"grade grade--{Colunas}";
 }

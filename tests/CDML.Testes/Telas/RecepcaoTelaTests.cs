@@ -31,7 +31,10 @@ public class RecepcaoTelaTests : ContextoDasTelas
         t.Find("h1").TextContent.Should().Be("Recepção");
         t.FindAll("[data-ajuda-da-tela]").Should().ContainSingle("toda tela tem o ? que diz para que ela serve");
         t.FindAll("[data-numero] .indicador__rotulo").Select(r => r.TextContent).Should().Equal("Agendados hoje", "Chegaram", "Aguardando", "Faltas");
-        t.FindAll(".segmentado--abas [role=tab]").Select(a => a.TextContent.Split(' ')[0]).Should().StartWith("A");
+        t.FindAll(".segmentado--abas [role=tab]").Select(a => a.GetAttribute("id")).Should().Equal("aba-a-chegar", "aba-na-clinica", "aba-atendidos", "aba-faltas", "aba-todos", "aba-linha", "aba-profissionais");
+        t.Find("[data-numeros-da-recepcao] .grade").ClassList.Should().Contain("grade--compacta", "os números numa linha só: a fila fica com a altura");
+        t.FindAll(".pagina__cab [data-dia]").Should().ContainSingle("o dia fica ao lado do título");
+        t.FindAll(".lista--fixa").Should().ContainSingle("a fila é lista de layout fixo: pagina em 10 e a janela não rola");
         t.FindAll("tr[data-linha] [data-passos]").Should().NotBeEmpty("a fila com etapas é lista com a barra de passos (sem kanban)");
         t.Markup.Should().NotContain("R$", "a recepção não vê dinheiro");
         t.FindAll(".botao--principal").Should().BeEmpty("sem paciente escolhido não há ação principal");
@@ -74,6 +77,22 @@ public class RecepcaoTelaTests : ContextoDasTelas
         t.FindAll(".livre--espera[data-espera]").Should().NotBeEmpty("a vaga que combina com a lista de espera aparece marcada");
         t.FindAll(".pagina__cab .botao--principal").Should().ContainSingle().Which.TextContent.Should().Contain("Agendar");
         t.Markup.Should().NotContain("R$");
+
+        // Layout fixo: o dia ao lado do título, os números numa linha só, a legenda e os cancelados em pop-out (fora da altura da grade).
+        t.FindAll(".pagina__cab [data-dia]").Should().ContainSingle("o dia fica ao lado do título");
+        t.Find("[data-numeros-da-agenda] .grade").ClassList.Should().Contain("grade--compacta");
+        t.FindAll(".legenda-da-agenda, [data-cancelados]").Should().BeEmpty("a legenda e os cancelados não ocupam a altura da grade");
+        NaFila(t, () => t.Find("[data-acao=legenda]").Click());
+        Esperar(t, () => t.FindAll("[data-popout-detalhe=legenda] .legenda-da-agenda").Count == 1);
+        t.Find("[data-popout-detalhe=legenda]").TextContent.Should().Contain("Encaixe").And.Contain("O paciente pediu para remarcar ou cancelar");
+        if (t.FindAll("[data-acao=cancelados]").Count == 1)
+        {
+            var quantos = t.Find("[data-acao=cancelados]").TextContent.Split(' ')[^1];
+            NaFila(t, () => t.Find("[data-acao=cancelados]").Click());
+            Esperar(t, () => t.FindAll("[data-popout-detalhe=cancelados] [data-cancelado]").Count > 0);
+            t.FindAll("[data-cancelados] [data-cancelado]").Count.ToString(System.Globalization.CultureInfo.InvariantCulture).Should().Be(quantos, "o botão diz quantos foram cancelados");
+            t.FindAll("[data-popout-detalhe=legenda]").Should().BeEmpty("um pop-out por vez");
+        }
 
         NaFila(t, () => t.FindAll("button.livre:not(.livre--espera)")[0].Click());
         Esperar(t, () => t.FindAll("#ep-busca").Count == 1);
