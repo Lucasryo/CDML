@@ -19,6 +19,9 @@ jobs:
   robo-explorador:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    permissions:
+      contents: read
+      issues: write   # cada defeito vira issue, ou comentário na que já existe
     services:
       postgres:
         image: postgres:16
@@ -48,6 +51,11 @@ jobs:
         run: pwsh tests/CDML.Robos/bin/Release/net8.0/playwright.ps1 install --with-deps chromium
       - name: Robô explorador
         run: dotnet test tests/CDML.Robos -c Release --no-build --filter "FullyQualifiedName~Explorador" --logger "console;verbosity=normal"
+      - name: Defeitos viram issues (só na main)
+        if: failure() && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/robos-para-issues.py TestResults/robos
       - name: Relatório, capturas e registro do servidor
         if: always()
         uses: actions/upload-artifact@v4

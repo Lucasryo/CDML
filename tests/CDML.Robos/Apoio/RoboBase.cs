@@ -45,7 +45,19 @@ public abstract class RoboBase(AmbienteDosRobos ambiente)
         }
     }
 
-    private async Task RegistrarAsync(string robo, Sessao sessao, int largura, IReadOnlyList<string> problemas)
+    /// <summary>
+    /// Para robô que passa por várias telas e só reprova no fim: guarda o achado desta tela (captura e passos) no relatório,
+    /// e com isso ele vira issue. Sem isso, o laço reprovaria sem deixar rastro no achados.json.
+    /// </summary>
+    protected Task AnotarAchadoAsync(string robo, Sessao sessao, int largura, IReadOnlyList<string> problemas)
+    {
+        // Só os passos desde que esta tela foi aberta: o caminho pelas telas anteriores não ajuda a reproduzir.
+        var abrir = $"abrir {sessao.TelaAtual}";
+        var desde = sessao.Passos.ToList().FindLastIndex(p => p == abrir);
+        return RegistrarAsync(robo, sessao, largura, problemas, desde >= 0 ? sessao.Passos.Skip(desde).ToList() : null);
+    }
+
+    private async Task RegistrarAsync(string robo, Sessao sessao, int largura, IReadOnlyList<string> problemas, IReadOnlyList<string>? passos = null)
     {
         var captura = Path.Combine(Ambiente.Relatorio.PastaDasCapturas, $"{NomeDeArquivo(robo)}-{largura}-{DateTime.UtcNow:HHmmssfff}.png");
         string? salva = null;
@@ -55,7 +67,7 @@ public abstract class RoboBase(AmbienteDosRobos ambiente)
             salva = captura;
         }
 
-        Ambiente.Relatorio.Registrar(new Achado(robo, sessao.TelaAtual, largura, problemas, sessao.Passos.ToList(), salva));
+        Ambiente.Relatorio.Registrar(new Achado(robo, sessao.TelaAtual, largura, problemas, passos ?? sessao.Passos.ToList(), salva));
     }
 
     private static string PrimeiraLinha(string texto) => texto.Split('\n', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault()?.Trim() ?? texto;

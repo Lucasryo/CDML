@@ -38,6 +38,7 @@ public sealed class TodasAsTelasTests(AmbienteDosRobos ambiente) : RoboBase(ambi
                     if (problemas.Count > 0)
                     {
                         falhas.Add($"{tela}, menu {i + 1}: {string.Join(" · ", problemas)}");
+                        await AnotarAchadoAsync("Roteiro · menus do título em 1024", s, 1024, problemas);
                     }
 
                     await s.Pagina.Keyboard.PressAsync("Escape");
@@ -71,9 +72,7 @@ public sealed class TodasAsTelasTests(AmbienteDosRobos ambiente) : RoboBase(ambi
                 }
 
                 falhas.Add($"{tela}: {string.Join(" · ", problemas)}");
-                var captura = Path.Combine(Ambiente.Relatorio.PastaDasCapturas, $"tela{tela.Replace('/', '-')}-{largura}{(menuAberto ? "-menu" : "")}.png");
-                await s.Pagina.ScreenshotAsync(new() { Path = captura, FullPage = true });
-                Ambiente.Relatorio.Registrar(new Achado(robo, tela, largura, problemas, menuAberto ? ["Abrir o menu", $"abrir {tela}"] : [$"abrir {tela}"], captura));
+                await AnotarAchadoAsync(robo, s, largura, problemas);
             }
         }, largura);
 

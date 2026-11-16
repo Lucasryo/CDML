@@ -168,6 +168,7 @@ public sealed class RoteiroDaRecepcaoTests(AmbienteDosRobos ambiente) : RoboBase
             if (problemas.Count > 0)
             {
                 falhas.Add($"{tela}: {string.Join(" · ", problemas)}");
+                await AnotarAchadoAsync("Roteiro · busca longa", s, 1024, problemas);
             }
         }
 

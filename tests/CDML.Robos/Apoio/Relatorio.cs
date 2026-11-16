@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using System.Text.Json;
 
 namespace CDML.Robos.Apoio;
 
@@ -7,12 +8,13 @@ namespace CDML.Robos.Apoio;
 public sealed record Achado(string Robo, string Tela, int Largura, IReadOnlyList<string> Problemas, IReadOnlyList<string> Passos, string? Captura);
 
 /// <summary>
-/// O relatório da rodada (relatorio.md na pasta de saída e, no GitHub, o resumo da execução). Cada achado
+/// O relatório da rodada (relatorio.md e achados.json na pasta de saída e, no GitHub, o resumo da execução). Cada achado
 /// traz a tela, a largura, o que deu errado, o passo a passo e a captura.
 /// </summary>
 public sealed class Relatorio(string pasta)
 {
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
+    private static readonly JsonSerializerOptions Indentado = new() { WriteIndented = true };
     private readonly List<Achado> _achados = [];
     private readonly List<string> _notas = [];
 
@@ -73,6 +75,22 @@ public sealed class Relatorio(string pasta)
         }
 
         File.WriteAllText(Path.Combine(pasta, "relatorio.md"), texto.ToString());
+
+        // O mesmo, para máquina: tools/robos-para-issues.py transforma cada achado numa issue (ou num comentário na que já existe).
+        var json = new
+        {
+            notas = _notas,
+            achados = _achados.Select(a => new
+            {
+                robo = a.Robo,
+                tela = a.Tela,
+                largura = a.Largura,
+                problemas = a.Problemas,
+                passos = a.Passos,
+                captura = a.Captura is null ? null : "capturas/" + Path.GetFileName(a.Captura),
+            }),
+        };
+        File.WriteAllText(Path.Combine(pasta, "achados.json"), JsonSerializer.Serialize(json, Indentado));
         if (Environment.GetEnvironmentVariable("GITHUB_STEP_SUMMARY") is { Length: > 0 } resumo)
         {
             File.AppendAllText(resumo, texto.ToString());

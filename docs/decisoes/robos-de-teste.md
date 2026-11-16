@@ -103,13 +103,52 @@ Sem `CDML_ROBOS`, todos aparecem como **pulados** no `dotnet test` de sempre. Na
 ganha um passo no roteiro, com clique duplo. Os roteiros escolhem o paciente, a guia e a conta pela **situação** (o primeiro
 particular a chegar, a primeira guia pronta), nunca pelo nome: a prévia guarda o que cada robô faz.
 
+## 6. Do defeito à correção: captar, triar, corrigir
+
+Pedido do dono (16/11/2026): "como iremos captar os erros/falhas e corrigi-los?". O relatório sozinho depende de alguém lembrar
+de abrir o artefato (fere a regra de UX 6: "o que pede ação vira aviso").
+
+| Opção | UX | DX | CX | UI |
+|---|---|---|---|---|
+| A. Só o relatório no artefato e o e-mail de "falhou" do GitHub | Alguém precisa lembrar de abrir; o e-mail não diz o quê | Nada a manter | Defeito esquecido | — |
+| **B. Cada defeito vira uma issue, com dedupe; triagem por uma pessoa; correção por PR com o passo do roteiro** (escolhida) | O defeito chega sozinho, com dono e estado (aberta, em correção, fechada) | Um script (`tools/robos-para-issues.py`), sem dependência; a issue fecha com o PR | Gratuito | A issue aponta a captura |
+| C. B, e o Claude corrige sozinho (tarefa agendada que lê as issues novas e abre o PR) | Igual a B, mais rápido | O PR chega pronto para revisar | Custo de uso do Claude a cada manhã com defeito novo | — |
+
+**Decisão: B agora; C em teste por duas semanas, se o dono quiser.**
+
+**Captar.** O robô grava, ao lado do `relatorio.md`, o `achados.json`. Quando ele falha **na `main`** (roteiro, depois do merge)
+ou **na madrugada** (explorador), o passo "Defeitos viram issues" roda `tools/robos-para-issues.py`. Falha em PR não abre
+issue: é de quem abriu o PR, que vê o vermelho e o relatório na própria execução.
+
+- **Um defeito, uma issue.** A assinatura é o robô, a tela e o problema **sem números** (largura, porta, id de conexão), e fica
+  no corpo da issue. O mesmo defeito achado de novo vira **comentário** na issue aberta. Se a issue foi fechada e o defeito
+  **voltou**, ela é **reaberta**.
+- **Rótulos:** `robô` e o módulo pela tela (`recepção`, `faturamento`, `financeiro`, `cadastros`, `análise`, `acesso`,
+  `início`). Os rótulos são criados na primeira vez.
+- **O que a issue traz:** o problema, o que mais o vigia viu na hora, o passo a passo (só desde a tela onde quebrou), a semente
+  do explorador e o link da execução, onde estão a captura e o `servidor.log` (14 dias).
+- **No máximo 10 issues novas por rodada:** uma noite ruim não inunda a lista; o resto fica no relatório.
+
+**Triar (uma pessoa, 5 minutos por dia).** Abrir as issues com o rótulo `robô` e, para cada uma:
+**corrigir** (fica aberta, com responsável), **não é defeito** (o vigia aprende a ignorar em `Vigia.cs` e a issue fecha com o
+motivo) ou **depois** (fica aberta, sem responsável).
+
+**Corrigir.** O PR traz a correção **e** o passo do roteiro que reprova sem ela (conferido: desfazer a correção e ver o passo
+ficar vermelho). Na descrição do PR, `Closes #<número>`. A palavra tem de ser a do GitHub, em inglês, para a issue fechar
+sozinha quando o PR entrar.
+
+Conferido: o script, com um `gh` falso, abre a issue, comenta no repetido (mesmo com outra porta e outro id), junta repetições
+da mesma rodada e reabre a fechada. De ponta a ponta, com o defeito do menu do período desfeito de propósito, o robô reprovou,
+gravou o achado com a captura e os dois passos certos, e o script abriu `[robô] /fluxo: rolagem de lado em 1024 px` com os
+rótulos `robô` e `financeiro`.
+
 ## As quatro lentes
 
 | Lente | O que muda |
 |---|---|
-| 🧑‍💻 UX | Os defeitos que a pessoa veria primeiro (botão que some, clique que não responde, cobrança dupla, tela que quebra) são pegos antes de chegar à clínica. Os três da primeira rodada já foram corrigidos. |
-| 🛠️ DX | Um projeto, `tests/CDML.Robos`, em C# e xUnit. As telas vêm das rotas, e cada falha traz o passo a passo, a captura e o registro do servidor. Pulados por padrão. O roteiro roda no PR; o explorador, de madrugada, num workflow separado. |
-| 🤝 CX | **Custo:** só minutos do GitHub Actions. O roteiro gasta uns 8 minutos por PR (build e navegador incluídos) e o explorador uns 30 por noite, cerca de 900 por mês, dentro dos 2.000 gratuitos de repositório privado se os PRs forem poucos. Com muitos PRs, baixar o explorador para 10 minutos ou rodar em dias alternados. Sem serviço pago e sem dado real; nada sai do servidor de teste. Falha da madrugada chega por e-mail do GitHub a quem é dono do repositório. |
+| 🧑‍💻 UX | Os defeitos que a pessoa veria primeiro (botão que some, clique que não responde, cobrança dupla, tela que quebra) são pegos antes de chegar à clínica; os seis das primeiras rodadas já foram corrigidos. Cada defeito chega como issue, com dono e estado, sem ninguém precisar lembrar de abrir um relatório. |
+| 🛠️ DX | Um projeto, `tests/CDML.Robos`, em C# e xUnit. As telas vêm das rotas, e cada falha traz o passo a passo, a captura e o registro do servidor. Pulados por padrão. O roteiro roda no PR; o explorador, de madrugada, num workflow separado. Uma issue por defeito (sem duplicata), e cada correção chega com o passo que a prova. |
+| 🤝 CX | **Custo:** só minutos do GitHub Actions. O roteiro gasta uns 8 minutos por PR (build e navegador incluídos) e o explorador uns 30 por noite, cerca de 900 por mês, dentro dos 2.000 gratuitos de repositório privado se os PRs forem poucos. Com muitos PRs, baixar o explorador para 10 minutos ou rodar em dias alternados. Sem serviço pago e sem dado real; nada sai do servidor de teste. Issue do GitHub é gratuita; o único custo extra possível é o Claude corrigindo sozinho (opção C da seção 6), só se o dono quiser. |
 | 🎨 UI | Cada tela é aberta em 1366, em 1024 e em 1024 com o menu aberto, a cada PR; a rolagem de lado reprova. É a regra "toda tela é vista antes de ser entregue", feita por máquina, sem substituir o olhar de quem desenha. |
 
 ## Limites (o que os robôs ainda não fazem)
