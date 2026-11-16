@@ -804,6 +804,8 @@ h1[tabindex="-1"]:focus { outline: none; }
    texto em cinza: o sistema não sabe, a pessoa escolhe. Com erro, contorno de 2 px na cor de erro (a frase fica embaixo). */
 .menu-chip--campo { display: flex; width: 100%; }
 .menu-chip--campo .menu-chip__menu { right: 0; }
+/* No título da tela o seletor (o período) fica na borda direita: o menu abre para a esquerda, senão passa da tela em 1024 (achado do robô explorador). */
+.pagina__cab .menu-chip__menu, .painel-cab .menu-chip__menu { left: auto; right: 0; }
 .escolha {
   display: flex; align-items: center; justify-content: space-between; gap: var(--esp-8); width: 100%; min-width: 0;
   height: var(--controle-40); padding: 0 var(--esp-16); border: var(--traco-1) solid var(--cor-borda-controle); border-radius: var(--raio-campo);

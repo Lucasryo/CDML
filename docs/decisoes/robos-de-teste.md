@@ -81,6 +81,10 @@ pasta fica como artefato por 14 dias.
    Com a busca sem resultado, a tabela sumia e o atalho do teclado chamava uma lista morta. Agora o registro devolve um número
    e a lista sai por ele. Passo novo no roteiro: `Enter_com_a_lista_vazia_nao_da_erro_e_as_setas_voltam_com_a_lista`.
 
+6. **Menu do período no título passava da tela em 1024 px** (Fluxo e resultado). O seletor fica na borda direita do título e o
+   menu abria para a direita. Agora, no título, abre para a esquerda. Passo novo no roteiro: abrir cada menu do título de cada
+   tela em 1024.
+
 ## 5. Como rodar
 
 ```bash
