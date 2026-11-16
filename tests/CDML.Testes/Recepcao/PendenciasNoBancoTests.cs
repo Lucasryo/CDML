@@ -37,8 +37,9 @@ public class PendenciasNoBancoTests
         var a = await AmbienteComBanco.CriarAsync();
         await a.PlanoInicialAsync();
         var cadastros = a.Servico<IServicoDeCadastrosDoFaturamento>();
-        var dra = await cadastros.CriarProfissionalAsync(new DadosDoProfissional("Dra. Exemplo Pendências", "CRM", "900001", "SP", "225125", "Clínica médica"));
-        var outro = await cadastros.CriarProfissionalAsync(new DadosDoProfissional("Ft. Exemplo Outro", "CREFITO", "900002", "SP", "223605", "Fisioterapia"));
+        await a.EspecialidadesDoCatalogoAsync();
+        var dra = await cadastros.CriarProfissionalAsync(new DadosDoProfissional("Dra. Exemplo Pendências", "CRM", "900001", "SP", "225125", "Clínica geral"));
+        var outro = await cadastros.CriarProfissionalAsync(new DadosDoProfissional("Fga. Exemplo Outro", "CREFONO", "900002", "SP", "223810", "Fonoaudiologia"));
         dra.Sucesso.Should().BeTrue(dra.Mensagem);
         outro.Sucesso.Should().BeTrue(outro.Mensagem);
 
@@ -54,7 +55,10 @@ public class PendenciasNoBancoTests
         var agenda = a.Servico<IServicoDaAgenda>();
         (await agenda.DefinirGradeAsync(new DadosDaGrade(dra.Valor, 30, turnos, null, usuario.Id))).Sucesso.Should().BeTrue();
         (await agenda.DefinirGradeAsync(new DadosDaGrade(outro.Valor, 30, turnos, null, null))).Sucesso.Should().BeTrue();
-        var tipo = await a.Servico<IServicoDaMarcacao>().CriarTipoAsync(new DadosDoTipoDeAtendimento("Consulta", TipoDeAgendamento.Consulta, 30, null, null, null));
+        // O tipo é cadastro da gerência ("gerência configura", 16/11/2026): a semente o cria com a permissão dela.
+        CDML.Aplicacao.Financeiro.Resultado<Guid> tipo = null!;
+        await a.Usuario.ComAsync(CDML.Aplicacao.Cadastros.Especialidades.PermissoesDasEspecialidades.Configurar, async () =>
+            tipo = await a.Servico<IServicoDaMarcacao>().CriarTipoAsync(new DadosDoTipoDeAtendimento("Consulta", TipoDeAgendamento.Consulta, 30, null, null, null)));
         tipo.Sucesso.Should().BeTrue(tipo.Mensagem);
         var pacientes = a.Servico<IServicoDePacientes>();
         var p1 = await pacientes.CadastrarAsync(Paciente("Paciente Exemplo Retorno", "(11) 90000-0201"));
@@ -212,10 +216,10 @@ public class PendenciasNoBancoTests
         (await a.Servico<IServicoDasPendencias>().MeusPacientesAsync()).Select(p => p.Nome).Should().Equal("Paciente Exemplo Retorno");
         (await a.Servico<IServicoDasPendencias>().PedirRetornoAsync(new PedidoDeRetorno(c.OutroPaciente, null, null, 30, null))).Mensagem
             .Should().Be("Você só pede retorno de pacientes que você atende.");
-        var pedido = await a.Servico<IServicoDasPendencias>().PedirRetornoAsync(new PedidoDeRetorno(c.Paciente, null, "Fisioterapia", 10, "Dez sessões."));
+        var pedido = await a.Servico<IServicoDasPendencias>().PedirRetornoAsync(new PedidoDeRetorno(c.Paciente, null, "Fonoaudiologia", 10, "Dez sessões."));
         pedido.Sucesso.Should().BeTrue(pedido.Mensagem);
         var meus = (await a.Servico<IServicoDasPendencias>().RetornosAsync(true)).Single();
-        (meus.Origem, meus.ComQuem, meus.Estado).Should().Be((OrigemDoRetorno.Encaminhamento, "Fisioterapia", EstadoDoRetorno.NoPrazo));
+        (meus.Origem, meus.ComQuem, meus.Estado).Should().Be((OrigemDoRetorno.Encaminhamento, "Fonoaudiologia", EstadoDoRetorno.NoPrazo));
 
         a.Usuario.Entrar("Joana Recepção", DaRecepcao);
         (await a.Servico<IServicoDaAgenda>().MarcarAsync(new DadosDoAgendamento(c.Paciente, c.Outro, new DateOnly(2026, 11, 19), new TimeOnly(9, 0), TipoDeAgendamento.Consulta, null)))

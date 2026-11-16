@@ -39,9 +39,9 @@ public class RepassesTelaTests : ContextoDasTelas
             "Fechado, a pagar R$2.240,00vence em 20/11/2026",
             "Fica para o próximo R$2.940,5014 guias ainda não pagas pelo convênio");
         t.FindAll("[data-profissional]").Select(Texto).Should().Equal(
-            "RM Dr. Rafael MouraCardiologia R$ 6.101,68A fechar",
-            "HP Dra. Helena PradoClínica médica R$ 4.515,00A fechar",
-            "BT Bruna TeixeiraPsicologia clínica R$ 2.240,00Fechado");
+            "RM Dr. Rafael MouraUrologia R$ 6.101,68A fechar",
+            "HP Dra. Helena PradoClínica geral R$ 4.515,00A fechar",
+            "BT Bruna TeixeiraPsicologia R$ 2.240,00Fechado");
         t.FindAll("[data-profissional][aria-current=true]").Should().ContainSingle().Which.GetAttribute("data-profissional").Should().Be("Dr. Rafael Moura");
         t.FindAll(".botao--principal").Should().ContainSingle("uma ação principal por vista").Which.TextContent.Should().Contain("Fechar e gerar conta a pagar");
     }

@@ -5,6 +5,7 @@ using CDML.Aplicacao.Portas;
 using CDML.Dominio.Cadastros;
 using CDML.Dominio.Faturamento;
 using CDML.Dominio.Financeiro;
+using CDML.Aplicacao.Cadastros.Especialidades;
 
 namespace CDML.Aplicacao.Faturamento.Servicos;
 
@@ -87,7 +88,8 @@ public sealed class ServicoDeCadastrosDoFaturamento(IDadosDoFinanceiro dados, IU
         {
             ArgumentNullException.ThrowIfNull(dados);
             await ConferirContraparteAsync(dados.ContraparteId, ct).ConfigureAwait(false);
-            var p = ProfissionalDaClinica.Criar(dados.Nome, dados.Conselho, dados.NumeroNoConselho, dados.UfDoConselho, dados.Cbo, dados.Especialidade, dados.ContraparteId, Agora);
+            var especialidade = await EscolhaDeEspecialidade.ConferirAsync(Dados, dados.Especialidade, null, ct).ConfigureAwait(false);
+            var p = ProfissionalDaClinica.Criar(dados.Nome, dados.Conselho, dados.NumeroNoConselho, dados.UfDoConselho, dados.Cbo, especialidade, dados.ContraparteId, Agora);
             await ConferirRegistroUnicoAsync(p, ct).ConfigureAwait(false);
             Dados.Adicionar(p);
             Auditar("profissional.criado", nameof(ProfissionalDaClinica), p.Id, $"Profissional {p.Nome} ({p.Conselho} {p.NumeroNoConselho}/{p.UfDoConselho}) cadastrado");
@@ -101,7 +103,8 @@ public sealed class ServicoDeCadastrosDoFaturamento(IDadosDoFinanceiro dados, IU
             ArgumentNullException.ThrowIfNull(dados);
             await ConferirContraparteAsync(dados.ContraparteId, ct).ConfigureAwait(false);
             var p = await ObterAsync(Dados.Consultar<ProfissionalDaClinica>().Where(x => x.Id == profissionalId), "Profissional não encontrado.", null, ct).ConfigureAwait(false);
-            p.Alterar(dados.Nome, dados.Conselho, dados.NumeroNoConselho, dados.UfDoConselho, dados.Cbo, dados.Especialidade, dados.ContraparteId);
+            var especialidade = await EscolhaDeEspecialidade.ConferirAsync(Dados, dados.Especialidade, p.Especialidade, ct).ConfigureAwait(false);
+            p.Alterar(dados.Nome, dados.Conselho, dados.NumeroNoConselho, dados.UfDoConselho, dados.Cbo, especialidade, dados.ContraparteId);
             await ConferirRegistroUnicoAsync(p, ct).ConfigureAwait(false);
             Auditar("profissional.alterado", nameof(ProfissionalDaClinica), p.Id, $"Profissional {p.Nome} alterado");
             await Dados.SalvarAsync(ct).ConfigureAwait(false);

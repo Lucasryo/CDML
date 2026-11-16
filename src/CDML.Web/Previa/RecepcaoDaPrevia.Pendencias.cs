@@ -108,7 +108,7 @@ public sealed partial class RecepcaoDaPrevia
         // Pedidos do profissional e encaminhamentos.
         d.Por(RetornoDevido.Pedir(pietra, livia.Id, null, null, 30, "Trazer o holter e os exames de sangue.", null, hoje.AddDays(-2),
             new Autor(UsuarioDaPrevia.IdFixo, "Dra. Lívia Moraes"), Em(hoje.AddDays(-2), 9, 10)));
-        d.Por(RetornoDevido.Pedir(ulisses, livia.Id, null, "Fisioterapia", 10, "Dez sessões de fisioterapia.", null, hoje.AddDays(-1),
+        d.Por(RetornoDevido.Pedir(ulisses, livia.Id, null, "Fonoaudiologia", 10, "Dez sessões de fonoaudiologia.", null, hoje.AddDays(-1),
             new Autor(UsuarioDaPrevia.IdFixo, "Dra. Lívia Moraes"), Em(hoje.AddDays(-1), 9, 40)));
         d.Por(RetornoDevido.Pedir(Pessoa("Tiago Leal Pires"), caio.Id, teresa.Id, null, 7, null, null, hoje.AddDays(-3), caioUsuario, Em(hoje.AddDays(-3), 8, 50)));
 

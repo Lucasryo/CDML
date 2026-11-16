@@ -42,7 +42,8 @@ public class PreAtendimentoNoBancoTests
             ExigeAutorizacao: ExigenciaDeAutorizacao.SoNosProcedimentos, ProcedimentosQueExigemAutorizacao: [Ultrassom]));
         convenio.Sucesso.Should().BeTrue(convenio.Mensagem);
         (await a.Servico<IServicoDeConvenios>().IncluirPrecoAsync(new NovoPreco(convenio.Valor, Ultrassom, "Ultrassom de abdome", 120m, new DateOnly(2026, 1, 1)))).Sucesso.Should().BeTrue();
-        var prof = await a.Servico<IServicoDeCadastrosDoFaturamento>().CriarProfissionalAsync(new DadosDoProfissional("Dr. Exemplo Imagem", "CRM", "654322", "SP", "225320", "Ultrassonografia"));
+        await a.EspecialidadesDoCatalogoAsync();
+        var prof = await a.Servico<IServicoDeCadastrosDoFaturamento>().CriarProfissionalAsync(new DadosDoProfissional("Dr. Exemplo Imagem", "CRM", "654322", "SP", "225320", "Ginecologia"));
         prof.Sucesso.Should().BeTrue(prof.Mensagem);
         a.Usuario.Entrar("Joana Recepção", DaRecepcao);
         var turnos = Enumerable.Range(1, 5).Select(d => new TurnoInformado((DayOfWeek)d, new TimeOnly(8, 0), new TimeOnly(12, 0))).ToList();

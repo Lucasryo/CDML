@@ -5,6 +5,7 @@
 @using CDML.Aplicacao.Recepcao.WhatsApp
 @using CDML.Dominio.Recepcao
 @inject IRetencaoNaTela Servico
+@inject IEspecialidadesNaTela Especialidades
 @inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject Notificacoes Notificacoes
@@ -257,10 +258,16 @@ else
         new(nameof(MotivoDeNaoReceber.Outro), RegrasDaRetencao.Rotulo(MotivoDeNaoReceber.Outro)),
     ];
 
+    private IReadOnlyList<CDML.Aplicacao.Cadastros.Especialidades.EspecialidadeNaTela> _especialidades = [];
+
     protected override async Task OnInitializedAsync()
     {
         _regra = RegraNaUrl;
         _aba = AbaNaUrl == "resultado" ? "resultado" : "lista";
+        try { _especialidades = await Especialidades.ListarAsync(); }
+#pragma warning disable CA1031 // sem o cadastro, o filtro de especialidade fica sem opções; a lista continua
+        catch (Exception ex) { Log.LogWarning(ex, "Retenção: especialidades não lidas"); }
+#pragma warning restore CA1031
         _filtros = EstadoDosFiltros.DoEndereco(Nav.Uri, Definicoes());
         await Task.WhenAll(CarregarAsync(), CarregarResultadoAsync());
     }
@@ -298,7 +305,7 @@ else
             new(FiltrosNaTela.Situacao, "Situação", FiltrosNaTela.EstadosNaRetencao, Principal: true),
             new(FiltrosNaTela.WhatsApp, "WhatsApp", FiltrosNaTela.CanaisDoConvite, Principal: true),
             new(FiltrosNaTela.Profissional, "Profissional", FiltrosNaTela.ProfissionaisDaRetencao(profissionais)),
-            new(FiltrosNaTela.Especialidade, "Especialidade", FiltrosNaTela.EspecialidadesDaRetencao(profissionais), Varios: false),
+            new(FiltrosNaTela.Especialidade, "Especialidade", FiltrosNaTela.Especialidades(_especialidades), Varios: false),
         ];
     }
 

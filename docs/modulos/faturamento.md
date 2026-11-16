@@ -13,7 +13,10 @@ Rascunho → Pronta para baixar → Baixada · aguardando pagamento → Paga
 
 1. **Rascunho.** A guia nasce numerada pelo sistema e já preenchida pelo cadastro: convênio e carteirinha
    ativa do paciente, profissional (conselho, número, UF, CBO) e o preço da tabela vigente na data do
-   atendimento. A pessoa digita só a exceção.
+   atendimento. A pessoa digita só a exceção. O rascunho nasce de três portas, pelo mesmo caso de uso
+   (`ServicoDeGuias.AdicionarRascunhoAsync`): a guia nova do faturamento, o "atendido" de convênio na recepção e o
+   **pedido de exame em parceria** (Pré-atendimento › Exames em parceria, 16/11/2026): SP/SADT para o convênio parceiro,
+   com o código TUSS do exame; o executante fica em branco (o exame é do parceiro) e a conferência pede para completar.
 2. **Pronta para baixar.** A conferência diz o que falta, em frase, com o botão para resolver no lugar
    (carteirinha vencida, autorização sem senha, procedimento sem preço, profissional incompleto…). Sem
    pendência, a pessoa marca a guia como pronta.
@@ -34,7 +37,8 @@ você" na etapa que espera a pessoa.
 | Autorizações | `/faturamento/autorizacoes` | A fila das senhas de autorização das guias ainda não baixadas: sem senha, vencidas, vencendo e em dia; informa a senha copiada do portal |
 | Glosas e recursos | `/faturamento/glosas` | As guias que o convênio pagou a menos, com o prazo, o recurso em passos (preparo, envio registrado, resposta) e a glosa dada como perda (com aprovação) |
 | Convênios e preços | `/configuracao/convenios` | Regras de cada convênio e a tabela de preços com vigência e histórico |
-| Profissionais da clínica | `/configuracao/profissionais` | Conselho, número, UF, CBO e especialidade de quem atende |
+| Profissionais da clínica | `/configuracao/profissionais` | Conselho, número, UF, CBO e especialidade de quem atende (escolhida do cadastro de especialidades) |
+| Especialidades e exames | `/configuracao/especialidades` | O que a clínica atende: especialidades e tipos de atendimento, na clínica (a coleta, na agenda de quem coleta) ou em parceria via convênio (os convênios parceiros escolhidos do cadastro de convênios), e o catálogo inicial. Da gerência: `Cadastros.EspecialidadesEExames` ([decisão](../decisoes/especialidades-e-exames.md)) |
 | Carteirinhas | Ficha do paciente, em `/configuracao/cadastros` | Carteirinha por convênio, com validade e uma ativa por convênio |
 
 Os links do Painel abrem Guias já filtradas pelo endereço: `?situacao=`, `?convenio=`, `?prazo=vencido`,

@@ -1,0 +1,221 @@
+@using CDML.Aplicacao.Recepcao
+@using CDML.Dominio.Faturamento
+@using CDML.Dominio.Recepcao
+@using Conferencia = CDML.Aplicacao.Faturamento.Servicos.Conferencia
+@inject IExamesEmParceriaNaTela Servico
+@inject IMarcacaoNaTela Marcacao
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject Notificacoes Notificacoes
+@inject ILogger<ExamesEmParceria> Log
+@* Pré-atendimento › Exames em parceria (decisão do dono, 16/11/2026: "exames em parceria são exames realizados via convênio e
+   geram guia"). A lista dos pedidos com a guia de cada um (número e situação, nunca o valor) e o formulário do pedido: paciente,
+   exame, convênio parceiro (só os ligados ao exame), dia, carteirinha do cadastro (a recepção confere), a senha quando o
+   paciente já trouxe e, se a recepção quiser, o resultado acompanhado em Documentos para entregar. O pedido e o rascunho da
+   guia gravam juntos no motor (ServicoDosExamesEmParceria); a tela só desenha e mostra a recusa junto do campo. Não ocupa a
+   grade de ninguém da clínica. *@
+
+@switch (_lista.Estado)
+{
+    case EstadoDaLeitura.Carregando when _lista.Dado is null:
+        <p class="so-leitor" role="status">Carregando os exames em parceria…</p>
+        <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+        break;
+    case EstadoDaLeitura.Falha:
+        <FalhaAoCarregar Titulo="Falha ao carregar os exames em parceria" Texto="Os pedidos não foram lidos. Nada foi alterado." OnTentarDeNovo="CarregarAsync" Quando="_lista.FalhouEm" />
+        break;
+    default:
+        var itens = _lista.Dado!;
+        if (itens.Count == 0)
+        {
+            <EstadoVazio Titulo="Nenhum exame em parceria pedido" Texto="O exame em parceria é feito via convênio: não ocupa a agenda. O pedido gera o rascunho da guia para o convênio parceiro, que segue para o faturamento.">
+                <Acoes>@if (PodePedir) {<Botao Tipo="principal" Icone="mais" OnClick="Abrir" data-acao="pedir-no-vazio">Pedir exame em parceria</Botao>}</Acoes>
+            </EstadoVazio>
+            break;
+        }
+        <TabelaExtrato TItem="PedidoEmParceriaNaTela" Itens="itens" Chave="p => p.PedidoId" Legenda="Exames em parceria pedidos nos últimos 90 dias">
+            <Cabecalho><th scope="col" class="col-folga">Paciente</th><th scope="col">Exame</th><th scope="col">Convênio</th><th scope="col" class="num">Dia do exame</th><th scope="col">Guia</th></Cabecalho>
+            <Linha Context="p">
+                <td class="col-folga" data-pedido-parceria="@p.PedidoId"><Celula Sub="@($"Pedido em {p.CriadoEm.ToOffset(TimeSpan.FromHours(-3)):dd/MM} por {p.CriadoPor}" + (p.ProtocoloDoResultado is { } pr ? $" · resultado {pr}" : string.Empty))"><span class="forte">@p.Paciente</span></Celula></td>
+                <td>@p.Exame</td>
+                <td>@p.Convenio</td>
+                <td class="num">@p.DataDoExame.ToString("dd/MM/yyyy", Formato.PtBr)</td>
+                <td data-guia="@p.NumeroDaGuia">
+                    <span class="linha g-8"><span class="num">Nº @p.NumeroDaGuia</span>
+                        @if (p.AguardaAutorizacao) {<Selo Texto="Aguarda autorização" Tipo="atencao" />}
+                        else {<Selo Texto="@Conferencia.Rotulo(p.SituacaoDaGuia)" Tipo="@(p.SituacaoDaGuia == SituacaoDaGuia.Cancelada ? "" : "contorno")" />}
+                    </span>
+                </td>
+            </Linha>
+        </TabelaExtrato>
+        break;
+}
+
+<Flutuante Aberto="_form is not null" OnFechar="Fechar" Id="pedido-parceria" Tipo="lateral lateral--larga" Titulo="Pedir exame em parceria"
+           Subtitulo="Feito via convênio, fora da agenda: o pedido gera o rascunho da guia para o convênio parceiro, que segue para o faturamento.">
+    <ChildContent>
+        @if (_form is { } f)
+        {
+            @if (_r is { Ok: false, Erros.Count: 0 } r) {<Aviso Tipo="erro" data-recusa>@r.Mensagem</Aviso>}
+            <EscolhaDePaciente PacienteId="f.PacienteId" PacienteIdChanged="TrocarPacienteAsync" @bind-Nome="f.Paciente" Erro="@_r?.Erro("Paciente")" />
+            <CampoSelecao Rotulo="Exame" Id="pp-exame" Opcoes="OpcoesDeExame()" Valor="@f.ExameId?.ToString()" ValorChanged="TrocarExameAsync" Erro="@_r?.Erro("Exame")"
+                          Dica="@DicaDoExame()" data-exame />
+            @if (Exame(f) is { } exame)
+            {
+                <CampoSelecao Rotulo="Convênio parceiro" Id="pp-convenio" Opcoes="exame.ConveniosParceiros.Select(c => new Opcao(c.ConvenioId.ToString(), c.Nome)).ToList()"
+                              Valor="@f.ConvenioId?.ToString()" ValorChanged="TrocarConvenioAsync" Erro="@_r?.Erro("Convenio")" Dica="Só os convênios que fazem este exame. A guia vai para ele." data-convenio />
+                @if (exame.InstrucoesDePreparo is { } preparo) {<Aviso Tipo="info" data-preparo><span class="forte">Preparo:</span> @preparo</Aviso>}
+            }
+            <CampoData Rotulo="Dia do exame" Id="pp-data" Valor="f.Data" ValorChanged="v => f.Data = v" Erro="@_r?.Erro("Data")" Dica="Vai na guia. O faturamento ajusta se o parceiro marcar outro dia." />
+            <div class="grade grade--2">
+                <CampoTexto Rotulo="Carteirinha" Id="pp-carteirinha" Valor="@f.Carteirinha" ValorChanged="v => f.Carteirinha = v" Maximo="20" Erro="@_r?.Erro("Carteirinha")"
+                            Dica="@(_previsao?.NumeroDaCarteirinha is null ? "Sem carteirinha deste convênio no cadastro: informe a do paciente." : "Do cadastro: confira com a do paciente.")" />
+                <CampoData Rotulo="Validade da carteirinha" Id="pp-validade" Valor="f.Validade" ValorChanged="v => f.Validade = v" Opcional="true" Erro="@_r?.Erro("Validade")" />
+            </div>
+            @if (_previsao is { ExigeAutorizacao: true })
+            {
+                <Aviso Tipo="atencao" data-exige-autorizacao>Este convênio exige autorização para o exame. Sem a senha, a guia entra na fila de Autorizações do faturamento.</Aviso>
+                <div class="grade grade--2">
+                    <CampoTexto Rotulo="Senha da autorização" Id="pp-senha" Valor="@f.Senha" ValorChanged="v => f.Senha = v" Maximo="20" Opcional="true" Erro="@_r?.Erro("Senha")"
+                                Dica="Se o paciente já trouxe o pedido autorizado." />
+                    <CampoData Rotulo="Senha válida até" Id="pp-validade-senha" Valor="f.ValidadeDaSenha" ValorChanged="v => f.ValidadeDaSenha = v" Opcional="true" Erro="@_r?.Erro("ValidadeDaSenha")" />
+                </div>
+            }
+            @if (Usuario.Pode(CDML.Aplicacao.Recepcao.PermissoesDasPendencias.Documentos))
+            {
+                <label class="marca"><input type="checkbox" checked="@f.Acompanhar" @onchange="e => f.Acompanhar = e.Value is true" data-acompanhar />Acompanhar o resultado em Documentos para entregar</label>
+                @if (f.Acompanhar)
+                {
+                    <CampoData Rotulo="Resultado prometido para" Id="pp-prometido" Valor="f.Prometido" ValorChanged="v => f.Prometido = v" Erro="@_r?.Erro("Prometido")"
+                               Dica="O resultado fica aguardando chegar do parceiro; o sistema avisa o atraso por este dia." />
+                }
+            }
+        }
+    </ChildContent>
+    <Rodape><Botao OnClick="Fechar">Cancelar</Botao><Botao Tipo="principal" OnClick="PedirAsync" RotuloAoGravar="Gerando a guia…" data-acao="pedir-parceria">Pedir e gerar a guia</Botao></Rodape>
+</Flutuante>
+
+@code {
+    /// <summary>A página (Pré-atendimento) recebe a contagem para a aba.</summary>
+    [Parameter] public EventCallback<int> AoCarregar { get; set; }
+
+    private readonly Leitura<IReadOnlyList<PedidoEmParceriaNaTela>> _lista = new();
+    private IReadOnlyList<TipoDeAtendimentoNaTela> _exames = [];
+    private FormularioDoPedido? _form;
+    private PrevisaoDoPedidoEmParceria? _previsao;
+    private ResultadoDaAcao? _r;
+
+    private bool PodePedir => Usuario.Pode(CDML.Aplicacao.Recepcao.PermissoesDaRecepcao.PedirExameEmParceria);
+
+    protected override Task OnInitializedAsync() => CarregarAsync();
+
+    private async Task CarregarAsync()
+    {
+        await _lista.CarregarAsync(ct => Servico.ListarAsync(ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Exames em parceria: pedidos não lidos"));
+        if (_lista.Dado is { } l) await AoCarregar.InvokeAsync(l.Count);
+    }
+
+    /// <summary>Abre o formulário (o botão do cabeçalho da página chama).</summary>
+    public async Task Abrir()
+    {
+        _r = null;
+        _previsao = null;
+        _form = new FormularioDoPedido { Data = Relogio.Hoje };
+        try { _exames = (await Marcacao.TiposAsync()).Where(t => t.EmParceria).ToList(); }
+        catch (OperationCanceledException) { throw; }
+#pragma warning disable CA1031 // sem a lista, o formulário mostra a escolha vazia e a dica diz o que fazer
+        catch (Exception ex) { Log.LogWarning(ex, "Exames em parceria: exames não lidos"); _exames = []; }
+#pragma warning restore CA1031
+        StateHasChanged();
+    }
+
+    private void Fechar() { _form = null; _previsao = null; _r = null; }
+
+    /// <summary>Só o exame com convênio ligado pode ser pedido; os outros a gerência liga primeiro (a dica conta quantos).</summary>
+    private List<Opcao> OpcoesDeExame() => _exames.Where(t => t.ConveniosParceiros.Count > 0).Select(t => new Opcao(t.TipoId.ToString(), t.Nome)).ToList();
+
+    private string? DicaDoExame()
+    {
+        var sem = _exames.Count(t => t.ConveniosParceiros.Count == 0);
+        return sem == 0 ? null : $"{sem} exame(s) em parceria ainda sem convênio ligado: a gerência liga em Cadastros › Especialidades e exames.";
+    }
+
+    private TipoDeAtendimentoNaTela? Exame(FormularioDoPedido f) => _exames.FirstOrDefault(t => t.TipoId == f.ExameId);
+
+    private async Task TrocarPacienteAsync(Guid? id)
+    {
+        if (_form is not { } f) return;
+        f.PacienteId = id;
+        _r = null;
+        await PreverAsync();
+    }
+
+    private async Task TrocarExameAsync(string? v)
+    {
+        if (_form is not { } f) return;
+        f.ExameId = Guid.TryParse(v, out var id) ? id : null;
+        _r = null;
+        // O sistema preenche o que sabe: exame com um convênio só já vem com ele escolhido.
+        var parceiros = Exame(f)?.ConveniosParceiros ?? [];
+        f.ConvenioId = parceiros.Count == 1 ? parceiros[0].ConvenioId : parceiros.Any(c => c.ConvenioId == f.ConvenioId) ? f.ConvenioId : null;
+        await PreverAsync();
+    }
+
+    private async Task TrocarConvenioAsync(string? v)
+    {
+        if (_form is not { } f) return;
+        f.ConvenioId = Guid.TryParse(v, out var id) ? id : null;
+        _r = null;
+        await PreverAsync();
+    }
+
+    /// <summary>
+    /// A carteirinha do cadastro e se o convênio exige autorização: vêm quando paciente, exame e convênio estão escolhidos. Trocar
+    /// a escolha tira a recusa anterior (ela falava do que estava escolhido antes).
+    /// </summary>
+    private async Task PreverAsync()
+    {
+        if (_form is not { PacienteId: { } p, ExameId: { } e, ConvenioId: { } c } f)
+        {
+            _previsao = null;
+            return;
+        }
+
+        try
+        {
+            _previsao = await Servico.PreverAsync(p, e, c);
+            f.Carteirinha = _previsao.NumeroDaCarteirinha;
+            f.Validade = _previsao.ValidadeDaCarteirinha;
+        }
+        catch (OperationCanceledException) { throw; }
+#pragma warning disable CA1031 // sem a previsão, a pessoa digita a carteirinha; o motor confere ao pedir
+        catch (Exception ex) { Log.LogWarning(ex, "Exames em parceria: previsão não lida"); _previsao = null; }
+#pragma warning restore CA1031
+    }
+
+    private async Task PedirAsync()
+    {
+        if (_form is not { } f) return;
+        _r = await Servico.PedirAsync(new DadosDoPedidoEmParceria(f.PacienteId, f.ExameId, f.ConvenioId, f.Data, f.Carteirinha, f.Validade, f.Senha, f.ValidadeDaSenha,
+            f.Acompanhar, f.Acompanhar ? f.Prometido : null));
+        if (!_r.Ok) return;
+        Notificacoes.Sucesso(_r.Mensagem);
+        Fechar();
+        await CarregarAsync();
+    }
+
+    private sealed class FormularioDoPedido
+    {
+        public Guid? PacienteId { get; set; }
+        public string? Paciente { get; set; }
+        public Guid? ExameId { get; set; }
+        public Guid? ConvenioId { get; set; }
+        public DateOnly? Data { get; set; }
+        public string? Carteirinha { get; set; }
+        public DateOnly? Validade { get; set; }
+        public string? Senha { get; set; }
+        public DateOnly? ValidadeDaSenha { get; set; }
+        public bool Acompanhar { get; set; }
+        public DateOnly? Prometido { get; set; }
+    }
+}

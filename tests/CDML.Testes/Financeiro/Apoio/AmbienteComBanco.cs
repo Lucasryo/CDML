@@ -147,6 +147,23 @@ public sealed class AmbienteComBanco : IAsyncDisposable
     }
 
     /// <summary>Lança um título simples e devolve (título, primeira parcela).</summary>
+    /// <summary>
+    /// As especialidades do catálogo inicial no cadastro (só elas, sem os exames): o profissional, o tipo, a espera, a retenção e o
+    /// retorno escolhem do cadastro, e os testes usam os nomes que a clínica atende.
+    /// </summary>
+    public async Task EspecialidadesDoCatalogoAsync()
+    {
+        var servico = Servico<CDML.Aplicacao.Cadastros.Especialidades.IServicoDeEspecialidades>();
+        await Usuario.ComAsync(CDML.Aplicacao.Cadastros.Especialidades.PermissoesDasEspecialidades.Configurar, async () =>
+        {
+            foreach (var e in CDML.Aplicacao.Cadastros.Especialidades.CatalogoInicialDaClinica.Padrao.Especialidades)
+            {
+                var r = await servico.CriarAsync(new CDML.Aplicacao.Cadastros.Especialidades.DadosDaEspecialidade(e.Nome, e.Profissional, null));
+                r.Sucesso.Should().BeTrue(r.Mensagem);
+            }
+        });
+    }
+
     public async Task<(Guid Titulo, Guid Parcela)> TituloAsync(Aplicacao.Financeiro.NovoTitulo novo)
     {
         var r = await Servico<IServicoDeTitulos>().LancarAsync(novo);

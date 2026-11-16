@@ -12,7 +12,8 @@ PADROES = [
     (re.compile(r"\bre_[A-Za-z0-9]{20,}\b"), "chave do Resend"),
     (re.compile(r"-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----"), "chave privada"),
     (re.compile(r"Password=(?!cdml-ci\b|\.\.\.|<)[^;\"'\s]{4,}", re.I), "senha em cadeia de conexão"),
-    (re.compile(r"\b(?!10\.|127\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|0\.)(\d{1,3}\.){3}\d{1,3}\b"), "endereço IP"),
+    # Cada parte do IP vai de 0 a 255: "191.516.471.898" (número de um desenho SVG) não é endereço.
+    (re.compile(r"(?<![\d.])(?!10\.|127\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|0\.)((25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?![\d.]*\d)"), "endereço IP"),
 ]
 IGNORAR = {"tools/conferir-segredos.py"}
 EXTENSOES = {".cs", ".razor", ".json", ".yml", ".yaml", ".md", ".css", ".js", ".html", ".py", ".sh", ".service", ".example", ".props", ".csproj"}

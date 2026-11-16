@@ -50,13 +50,14 @@ public class AcessoPorPerfilTests : ContextoDasTelas
     {
         { "Master", InicioComRecados + Recepcao + Consultorio + " | Faturamento: " + string.Join(", ", Faturamento) + " | Financeiro: " + string.Join(", ", Financeiro)
             + " | Particular: Caixa do dia, Régua de cobrança | Análise: Indicadores"
-            + " | Cadastros: Primeira configuração, Convênios e preços, Tabela do particular, Profissionais da clínica, Cadastros, Usuários e acessos, Integrações" },
+            + " | Cadastros: Primeira configuração, Convênios e preços, Tabela do particular, Profissionais da clínica, Especialidades e exames, Cadastros, Usuários e acessos, Integrações" },
         // O Gerente configura o financeiro (15/11/2026): vê a Primeira configuração e as Integrações (só PIX, feriados e dados da clínica).
         { "Gerente", InicioComRecados + Recepcao + Consultorio + " | Faturamento: " + string.Join(", ", Faturamento) + " | Financeiro: " + string.Join(", ", Financeiro)
             + " | Particular: Caixa do dia, Régua de cobrança | Análise: Indicadores"
-            + " | Cadastros: Primeira configuração, Convênios e preços, Tabela do particular, Profissionais da clínica, Cadastros, Integrações" },
+            + " | Cadastros: Primeira configuração, Convênios e preços, Tabela do particular, Profissionais da clínica, Especialidades e exames, Cadastros, Integrações" },
         { "Financeiro", InicioComRecados + " | Faturamento: " + string.Join(", ", Faturamento) + " | Financeiro: " + string.Join(", ", Financeiro)
             + " | Particular: Caixa do dia, Régua de cobrança | Análise: Indicadores | Cadastros: Convênios e preços, Tabela do particular, Profissionais da clínica, Cadastros" },
+        // "Gerência configura" (16/11/2026): especialidades e tipos são da gerência; a recepção não vê o módulo Cadastros.
         { "Recepção", "Início: Início" + Recepcao },
         { "Profissional", InicioComRecados + Consultorio },
         { "Painel de chamada", "Início: Início" },

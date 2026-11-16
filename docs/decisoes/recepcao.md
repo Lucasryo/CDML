@@ -105,6 +105,8 @@ quem pode ligar.
 | `Recepcao.RegistrarChegada` | Recepção do dia · chegada, início, atendido, falta, declaração | Recepção, Gerente |
 | `Recepcao.ConfigurarAgenda` | Agenda · grade, bloqueios, usuário do profissional | Recepção, Gerente |
 | `Recepcao.VerPropriaAgenda` | Minha agenda · ver a própria agenda | Profissional, Gerente |
+| `Recepcao.PedirExameEmParceria` | Exames em parceria · pedir (gera o rascunho da guia), 16/11/2026 | Recepção, Gerente |
+| `Cadastros.EspecialidadesEExames` | Especialidades e exames · configurar (especialidades e tipos), 16/11/2026 | Gerente |
 
 O Gestor/Master tem todas. Cada tela tem `[ExigePermissao]`; cada serviço confere de novo. A tela Atendimentos sem guia exige
 `Faturamento.Ver` (e "Criar a guia de novo", `Faturamento.Lancar`). Os avisos chegam só a quem abre a tela de destino.
@@ -323,6 +325,11 @@ horário livre passa a respeitar a duração do tipo: uma sessão de 60 minutos 
 atravessar a pausa. Ao marcar, o sistema preenche o tipo que sabe (o único da especialidade do profissional; senão, a consulta
 geral) e nunca chuta entre vários.
 
+Desde 16/11/2026 a especialidade do tipo é escolhida do cadastro de especialidades, o tipo diz **onde é feito** (na clínica ou
+em parceria) e o cadastro dos tipos mora em Cadastros › Especialidades e exames ([decisão](especialidades-e-exames.md)),
+que é da gerência ("gerência configura", 16/11/2026); a coleta se marca na agenda de quem coleta, e o exame em parceria se
+pede no Pré-atendimento, gerando a guia para o convênio parceiro.
+
 ### 14.3 Achar horário
 
 `Recepcao.Ver`. Por profissional, especialidade ou tipo (sem profissional, vale a especialidade do tipo), a partir de um dia,
@@ -386,7 +393,8 @@ decisão da direção registrada. Quando ligado, a resposta tem três formas (en
 |---|---|---|
 | `Recepcao.ListaDeEspera` | Lista de espera · incluir e oferecer vaga | Recepção, Gerente |
 
-Tipos de atendimento usam `Recepcao.ConfigurarAgenda`; série e contato, `Recepcao.Agendar`; achar horário, `Recepcao.Ver`.
+Tipos de atendimento usavam `Recepcao.ConfigurarAgenda`; desde 16/11/2026 usam `Cadastros.EspecialidadesEExames`, da gerência
+("gerência configura", [decisão](especialidades-e-exames.md#101-gerência-configura)). Série e contato, `Recepcao.Agendar`; achar horário, `Recepcao.Ver`.
 "Aceitou: agendar" pede `ListaDeEspera` **e** `Agendar`. O aviso do sino das vagas que combinam (próximos 7 dias) só chega a
 quem tem `ListaDeEspera`, com a porta `recepcao/agenda?visao=espera`.
 

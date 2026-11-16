@@ -63,6 +63,9 @@ public sealed class RetornoDevido
     /// <summary>No encaminhamento sem profissional escolhido: a especialidade (qualquer profissional dela serve).</summary>
     public string? Especialidade { get; private set; }
 
+    /// <summary>A especialidade foi renomeada no cadastro da clínica: passa a guardar o nome novo (no mesmo salvamento da renomeação).</summary>
+    public void RenomearEspecialidade(string novoNome) => Especialidade = novoNome;
+
     /// <summary>Quem atendeu ou pediu (o profissional de origem).</summary>
     public Guid? PedidoPorProfissionalId { get; private set; }
 

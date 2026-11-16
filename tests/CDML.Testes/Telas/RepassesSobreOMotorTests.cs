@@ -31,8 +31,9 @@ public sealed class RepassesSobreOMotorTests
         var convenio = (await a.Servico<IServicoDeConvenios>().CriarAsync(
             new DadosDoConvenioDeFaturamento(await a.ContraparteAsync("Convênio Alfa Saúde", TipoDeContraparte.Convenio), "123456", await a.CategoriaAsync("1.03")))).Valor;
         (await a.Servico<IServicoDeConvenios>().IncluirPrecoAsync(new NovoPreco(convenio, "10101012", "Consulta em consultório", 150m, new DateOnly(2026, 1, 1)))).Sucesso.Should().BeTrue();
+        await a.EspecialidadesDoCatalogoAsync();
         var profissional = (await a.Servico<IServicoDeCadastrosDoFaturamento>().CriarProfissionalAsync(
-            new DadosDoProfissional(Medica.Nome, Medica.Conselho, Medica.NumeroNoConselho, Medica.UfDoConselho, Medica.Cbo, "Cardiologia", quemRecebe))).Valor;
+            new DadosDoProfissional(Medica.Nome, Medica.Conselho, Medica.NumeroNoConselho, Medica.UfDoConselho, Medica.Cbo, "Clínica geral", quemRecebe))).Valor;
         var guia = (await a.Servico<IServicoDeGuias>().CriarAsync(new DadosDaGuia(TipoDeGuia.Consulta, convenio, paciente, "Paciente Teste Repasse", "0001234500", new DateOnly(2027, 6, 30),
             new DateOnly(2026, 10, 5), Medica, null, null, [("10101012", null, 1)], null, TipoDeConsulta.Primeira))).Valor;
         (await a.Servico<IServicoDeGuias>().MarcarProntaAsync(guia)).Sucesso.Should().BeTrue();
@@ -40,7 +41,7 @@ public sealed class RepassesSobreOMotorTests
 
         // Regras: o que falta e o que o motor recusa voltam junto do campo da tela.
         var opcoes = await Tela(a).OpcoesDeRegraAsync();
-        opcoes.Profissionais.Should().ContainSingle().Which.Should().Be(new OpcaoDeLista(profissional, "Dra. Exemplo Repasse", "Cardiologia"));
+        opcoes.Profissionais.Should().ContainSingle().Which.Should().Be(new OpcaoDeLista(profissional, "Dra. Exemplo Repasse", "Clínica geral"));
         var emBranco = await Tela(a).IncluirRegraAsync(new RegraDeRepasseInformada(null, null, null, TipoDeRepasse.ValorFixo, null, null, null));
         emBranco.Ok.Should().BeFalse();
         emBranco.Mensagem.Should().Be("Nada foi gravado. Corrija os 4 campos marcados.");

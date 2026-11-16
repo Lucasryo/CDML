@@ -37,7 +37,7 @@ public sealed class RepassesDaPrevia : IRepasses
 
         _pessoas =
         [
-            new(rafael, "Dr. Rafael Moura", "Cardiologia", $"Regras vigentes: 60% do recebido; Eletrocardiograma: 40% do recebido.",
+            new(rafael, "Dr. Rafael Moura", "Urologia", $"Regras vigentes: 60% do recebido; Eletrocardiograma: 40% do recebido.",
             [
                 new("Consulta em consultório", "Convênio Fictício A · 38 guias", BaseDoRepasse.Recebido, 5412.80m, "60%", 3247.68m, 38),
                 new("Consulta em consultório", "Convênio Fictício B · 22 guias", BaseDoRepasse.Recebido, 3300.00m, "60%", 1980.00m, 22),
@@ -46,13 +46,13 @@ public sealed class RepassesDaPrevia : IRepasses
             [
                 new(MotivoDeFicarDeFora.AguardandoPagamento, 14, 2940.50m, "R$ 2.940,50 em 14 guias ainda não foram pagos pelo convênio. Entram no repasse do mês em que o convênio pagar."),
             ]),
-            new(helena, "Dra. Helena Prado", "Clínica médica", $"Regra vigente desde {desde:dd/MM/yyyy}: 50% do faturado.",
+            new(helena, "Dra. Helena Prado", "Clínica geral", $"Regra vigente desde {desde:dd/MM/yyyy}: 50% do faturado.",
             [
                 new("Consulta em consultório", "Convênio Fictício A · 41 guias", BaseDoRepasse.Faturado, 6150.00m, "50%", 3075.00m, 41),
                 new("Consulta em consultório", "Operadora Exemplo · 18 guias", BaseDoRepasse.Faturado, 2880.00m, "50%", 1440.00m, 18),
             ],
             []),
-            new(bruna, "Bruna Teixeira", "Psicologia clínica", $"Regra vigente desde {desde:dd/MM/yyyy}: R$ 70,00 por procedimento faturado.",
+            new(bruna, "Bruna Teixeira", "Psicologia", $"Regra vigente desde {desde:dd/MM/yyyy}: R$ 70,00 por procedimento faturado.",
             [
                 new("Sessão de psicoterapia", "Convênio Fictício B · 32 guias", BaseDoRepasse.Faturado, 3840.00m, "R$ 70,00 por procedimento", 2240.00m, 32),
             ],
@@ -68,7 +68,7 @@ public sealed class RepassesDaPrevia : IRepasses
             new(Guid.NewGuid(), bruna, "Bruna Teixeira", "Todos os atendimentos", "R$ 70,00 por procedimento faturado", TipoDeRepasse.ValorFixo, 70m, BaseDoRepasse.Faturado, desde, null, true, BancoDaPrevia.Usuaria),
         ];
         _opcoes = new OpcoesDeRegraDeRepasse(
-            [new(rafael, "Dr. Rafael Moura", "Cardiologia"), new(helena, "Dra. Helena Prado", "Clínica médica"), new(bruna, "Bruna Teixeira", "Psicologia clínica")],
+            [new(rafael, "Dr. Rafael Moura", "Urologia"), new(helena, "Dra. Helena Prado", "Clínica geral"), new(bruna, "Bruna Teixeira", "Psicologia")],
             [new(Guid.Parse("00000000-0000-0000-0000-0000000000a1"), "Convênio Fictício A"), new(Guid.Parse("00000000-0000-0000-0000-0000000000a2"), "Convênio Fictício B"),
                 new(Guid.Parse("00000000-0000-0000-0000-0000000000a3"), "Operadora Exemplo")],
             [new("10101012", "Consulta em consultório"), new("40101010", "Eletrocardiograma"), new("50000470", "Sessão de psicoterapia")]);

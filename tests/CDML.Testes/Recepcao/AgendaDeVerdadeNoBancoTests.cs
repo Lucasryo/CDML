@@ -34,6 +34,7 @@ public class AgendaDeVerdadeNoBancoTests
     {
         var a = await AmbienteComBanco.CriarAsync();
         await a.PlanoInicialAsync();
+        await a.EspecialidadesDoCatalogoAsync();
         var prof = await a.Servico<IServicoDeCadastrosDoFaturamento>().CriarProfissionalAsync(new DadosDoProfissional("Psic. Exemplo Série", "CRP", "123456", "SP", "251510", "Psicologia"));
         prof.Sucesso.Should().BeTrue(prof.Mensagem);
         a.Usuario.Entrar("Joana Recepção", DaRecepcao);
@@ -55,6 +56,8 @@ public class AgendaDeVerdadeNoBancoTests
     {
         var c = await CenarioAsync();
         await using var a = c.A;
+        // Configurar os tipos é da gerência ("gerência configura", 16/11/2026); quem marca é a recepção, com as mesmas regras.
+        a.Usuario.Entrar("Gerente Exemplo", [.. DaRecepcao, CDML.Aplicacao.Cadastros.Especialidades.PermissoesDasEspecialidades.Configurar]);
         var marcacao = a.Servico<IServicoDaMarcacao>();
         var tipo = await marcacao.CriarTipoAsync(new DadosDoTipoDeAtendimento("Sessão longa", TipoDeAgendamento.Consulta, 60, "Psicologia", null, "Chegue 10 minutos antes."));
         tipo.Sucesso.Should().BeTrue(tipo.Mensagem);
@@ -75,7 +78,7 @@ public class AgendaDeVerdadeNoBancoTests
             .Should().Equal(["08:00", "10:00", "10:30", "11:00", "08:00"], "na sexta, 08:00 e as que cabem uma hora inteira depois das 10:00; depois, segunda");
         opcoes[4].Data.Should().Be(Segunda);
         opcoes.Should().OnlyContain(o => o.Fim == o.Inicio.AddMinutes(60) && o.Profissional == "Psic. Exemplo Série");
-        (await consultas.ProximosHorariosAsync(new BuscaDeHorario(null, "Cardiologia", null, Sexta))).Should().BeEmpty("ninguém atende cardiologia");
+        (await consultas.ProximosHorariosAsync(new BuscaDeHorario(null, "Dermatologia", null, Sexta))).Should().BeEmpty("ninguém atende dermatologia");
 
         (await marcacao.AtivarTipoAsync(tipo.Valor, false)).Sucesso.Should().BeTrue();
         (await consultas.TiposAsync()).Should().BeEmpty();

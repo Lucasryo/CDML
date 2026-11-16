@@ -29,7 +29,10 @@ public static class PermissoesDaRecepcao
         Descricao = "Registrar chegada, início do atendimento, atendido e falta, e emitir a declaração de comparecimento.")]
     public const string RegistrarChegada = "Recepcao.RegistrarChegada";
 
-    /// <summary>A grade de cada profissional, os bloqueios e o usuário de cada profissional.</summary>
+    /// <summary>
+    /// A grade de cada profissional, os bloqueios, as salas, os limites da fila e o usuário de cada profissional. As especialidades
+    /// e os tipos de atendimento saíram daqui em 16/11/2026 ("gerência configura"): são de <see cref="Cadastros.Especialidades.PermissoesDasEspecialidades.Configurar"/>.
+    /// </summary>
     [Permissao("Agenda", "configurar", PerfisDePartida = Balcao,
         Descricao = "Definir a grade de cada profissional (dias, horários, duração), bloquear horários e ligar o profissional ao usuário dele.")]
     public const string ConfigurarAgenda = "Recepcao.ConfigurarAgenda";
@@ -47,6 +50,14 @@ public static class PermissoesDaRecepcao
     [Permissao("Autorizações do convênio", "pedir e registrar a resposta", PerfisDePartida = Balcao,
         Descricao = "Ver os horários de convênio que precisam de autorização, registrar o pedido ao convênio e a resposta (senha e validade, ou o motivo da negativa). A senha segue para a guia.")]
     public const string AutorizacaoPrevia = "Recepcao.AutorizacaoPrevia";
+
+    /// <summary>
+    /// Registrar o pedido de um exame em parceria (feito via convênio, fora da grade): gera, no mesmo salvamento, o rascunho da guia
+    /// para o convênio parceiro (decisão do dono, 16/11/2026). Sem valores: a recepção não vê o preço da guia.
+    /// </summary>
+    [Permissao("Exames em parceria", "pedir", PerfisDePartida = Balcao,
+        Descricao = "Registrar o pedido de um exame em parceria (paciente, exame, convênio parceiro, carteirinha): gera o rascunho da guia para o convênio, que segue para o faturamento.")]
+    public const string PedirExameEmParceria = "Recepcao.PedirExameEmParceria";
 
     /// <summary>Registrar a ligação recebida (quem ligou e por quê), para o indicador de ligações.</summary>
     [Permissao("Ligações", "registrar ligação recebida", PerfisDePartida = Balcao,

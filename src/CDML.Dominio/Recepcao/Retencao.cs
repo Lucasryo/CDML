@@ -182,6 +182,9 @@ public sealed class RegraDeRetencao
     /// <summary>Só o atendimento de profissional desta especialidade conta (nulo: qualquer uma).</summary>
     public string? Especialidade { get; private set; }
 
+    /// <summary>A especialidade foi renomeada no cadastro da clínica: passa a guardar o nome novo (no mesmo salvamento da renomeação).</summary>
+    public void RenomearEspecialidade(string novoNome) => Especialidade = novoNome;
+
     /// <summary>Na regra "não faz [tipo] há X dias": o tipo de atendimento do cadastro da agenda.</summary>
     public Guid? TipoDeAtendimentoId { get; private set; }
 

@@ -13,7 +13,7 @@ Decisões, opções comparadas e a finalidade de cada dado: [`docs/decisoes/rece
 | Menu | Endereço | O que faz | Permissão |
 |---|---|---|---|
 | Recepção do dia | `/recepcao` | A fila do dia em lista com a barra de passos (agendado → chegou → em atendimento → atendido; ou faltou, ou cancelado). Números: agendados hoje, chegaram, aguardando, faltas. O painel do paciente confere telefone e carteirinha do dia (já preenchidos) e registra a chegada; depois, iniciar, marcar atendido, falta, cancelar com motivo e a declaração | `Recepcao.Ver` (ações: `RegistrarChegada`, `Agendar`) |
-| Agenda | `/recepcao/agenda` | O dia em **grade** (eixo de horas, uma coluna por profissional, filtro por profissional e especialidade, linha do agora), a semana em grade de um profissional, a **lista de espera** e "Pedem ação". Agendar, encaixar, **achar horário**, **série**, **registrar contato**, oferecer a vaga a quem espera; no menu "Configurar a agenda": grade dos profissionais, **tipos de atendimento** e bloqueios. Detalhes em "Agenda de verdade e lista de espera", abaixo | `Recepcao.Ver` (`Agendar`, `ConfigurarAgenda`, `ListaDeEspera`) |
+| Agenda | `/recepcao/agenda` | O dia em **grade** (eixo de horas, uma coluna por profissional, filtro por profissional e especialidade, linha do agora), a semana em grade de um profissional, a **lista de espera** e "Pedem ação". Agendar, encaixar, **achar horário**, **série**, **registrar contato**, oferecer a vaga a quem espera; no menu "Configurar a agenda": grade dos profissionais, **tipos de atendimento e especialidades** (leva a Cadastros › Especialidades e exames) e bloqueios. Detalhes em "Agenda de verdade e lista de espera", abaixo | `Recepcao.Ver` (`Agendar`, `ConfigurarAgenda`, `ListaDeEspera`) |
 | Recados e pendências | `/recepcao/pendencias` | O livro de **recados** (de quem, telefone, assunto, para quem, urgência, prazo; ligar de volta e resolver), os **retornos devidos** (direito a retorno pelo prazo do cadastro, pedido do profissional, encaminhamento; agendar já preenchido, registrar contato, dispensar com motivo) e os **documentos para entregar** por protocolo (pedido → na clínica → avisado → retirado ou enviado). Configurar › Prazos de retorno | `Recepcao.Recados`, `Recepcao.RetornosDevidos` ou `Recepcao.Documentos` (prazos: `ConfigurarAgenda`) |
 | Retenção | `/recepcao/retencao` | Quem não volta há tempo, pelas **regras de retenção** da clínica (sem voltar há X dias; sem fazer um tipo de atendimento há X dias; por profissional ou especialidade, idade, particular ou convênio). A lista da regra (quer agendar, para convidar, convidado, agora não), o **convite pelo WhatsApp** (um, ou em lote com prévia de quantos e do custo), registrar contato, agendar já preenchido, dispensar, não receber mais e o aceite do convite; a aba **Resultado** (convidados, entregues, lidos, responderam, voltaram, taxa, custo). Configurar › Regras de retenção · Envio e preço. Quem tem retorno devido fica em Recados e pendências | `Recepcao.Retencao` (lote: `RetencaoEmLote`; configurar: `ConfigurarRetencao`; agendar: `Agendar`) |
 | Recados (no Início) | `/recados` | Quem recebe (profissional, faturamento, financeiro, gerência): os recados para si (responder, "já resolvi"); o profissional também os documentos pedidos a ele ("Pronto") e os retornos que pediu | `Recados.ResponderOsMeus`, `Recados.DaGerencia` ou `Recepcao.VerPropriaAgenda` |
@@ -168,8 +168,13 @@ Decisões e as opções comparadas nas quatro lentes: [`docs/decisoes/recepcao.m
 - **Vaga aberta**: ao cancelar ou remarcar, se alguém da lista combina com o horário que vagou, abre o painel com quem
   combina ("Aceitou: agendar" ou "Recusou"). Ao salvar uma grade nova, o aviso diz quantas vagas combinam com a lista.
 - **Sino**: "N vagas combinam com a lista de espera" (próximos 7 dias), para quem tem `Recepcao.ListaDeEspera`.
-- **Configurar a agenda** (menu "…"): grade dos profissionais, **tipos de atendimento** (nome, duração, como vai para a guia,
-  especialidade, código TUSS, instruções de preparo; desativar e reativar) e bloqueios.
+- **Configurar a agenda** (menu "…"): grade dos profissionais e bloqueios (`Recepcao.ConfigurarAgenda`). Os **tipos de
+  atendimento** (nome, duração, como vai para a guia, especialidade, código TUSS, instruções de preparo, onde é feito e os
+  convênios parceiros) moram em Cadastros › Especialidades e exames e são da **gerência** (`Cadastros.EspecialidadesEExames`,
+  decisão do dono de 16/11/2026); o atalho do menu "…" só aparece para quem os configura.
+- **Coleta** (sangue, urina e fezes, biópsia): é tipo de atendimento na clínica com a especialidade "Coleta de exames" e duração
+  curta (10–15 min); marca-se na agenda de quem coleta (um profissional da clínica, técnico de enfermagem, com grade própria),
+  como qualquer horário. "Achar horário" de uma coleta procura só entre os profissionais da coleta.
 
 ### Onde mora
 
@@ -203,6 +208,14 @@ Decisões, opções comparadas nas quatro lentes, LGPD e perguntas ao dono:
   aviso novo "N atendimentos sem autorização do convênio" (a 3 dias ou menos) leva a Pré-atendimento › Autorizações.
 - A senha registrada pela recepção **vai no rascunho da guia** no mesmo salvamento do "atendido". A fila Faturamento ›
   Autorizações continua sendo a das guias já criadas.
+- **Exames em parceria** (aba, 16/11/2026, [decisão](../decisoes/especialidades-e-exames.md#11-o-exame-em-parceria-feito-via-convênio-gera-guia)):
+  o exame feito via convênio, fora da grade. "Pedir exame em parceria" (ação principal da aba): paciente, exame (só os que têm
+  convênio ligado), convênio parceiro (só os ligados ao exame; com um só, já vem escolhido), dia do exame, a carteirinha do
+  cadastro (a recepção confere; número novo vira a carteirinha do paciente), a senha se o paciente já trouxe e, opcional, o
+  resultado acompanhado em Documentos para entregar. Grava no mesmo salvamento o pedido, o **rascunho da guia SP/SADT** para o
+  convênio (`ServicoDeGuias.AdicionarRascunhoAsync`) e a trilha; sem senha, quando o convênio exige, a guia entra na fila de
+  Faturamento › Autorizações. A lista mostra a guia pelo número e pela situação, nunca pelo valor. O mesmo pedido (paciente,
+  exame, convênio, dia) não gera duas guias. Permissão `Recepcao.PedirExameEmParceria` (Recepção e Gerente).
 - Marcar ou remarcar um atendimento que o convênio manda autorizar avisa na hora.
 
 | Camada | Arquivo |
@@ -211,6 +224,7 @@ Decisões, opções comparadas nas quatro lentes, LGPD e perguntas ao dono:
 | Aplicação | `ContratosDoPreAtendimento.cs`, `ServicoDoPreAtendimento.cs` (autorizações e ligações); as confirmações e os pedidos em `WhatsApp/ServicoDoWhatsApp.cs` (`ConfirmacoesAsync`, `MensagensDosPacientesAsync`, `ResolverPedidoAsync`, `PedidosAbertosAsync`); o pedido fecha com a agenda em `BaseDaRecepcao.FecharPedidosDoHorarioAsync` (remarcar e cancelar da `ServicoDaAgenda`); a senha na guia em `ServicoDoAtendimento.DadosDaGuiaAsync`; o aviso ao marcar em `ServicoDaAgenda`; permissões `Recepcao.AutorizacaoPrevia` e `Recepcao.RegistrarLigacao` |
 | Banco | `Persistencia/Recepcao/MapeamentoDoPreAtendimento.cs` (tabelas `AutorizacoesDosAgendamentos`, `LigacoesRecebidas`) |
 | Telas | `Telas/Recepcao/PreAtendimento.razor`, `AtenderLigacao.razor` (na moldura), `QuemCombinaComAVaga.razor`; contrato `Contratos/PreAtendimento.cs` (+ `PortaDaLigacao`); ligação `Ligacoes/PreAtendimentoSobreOMotor.cs`; aviso em `Ligacoes/AvisosSobreAsLeituras.cs`; estilo `wwwroot/css/pre-atendimento.css`; ícone `telefone` |
+| Exames em parceria | Domínio `PedidoDeExameEmParceria.cs` (+ `RegrasDaParceria`); aplicação `ContratosDosExamesEmParceria.cs`, `ServicoDosExamesEmParceria.cs`; banco `MapeamentoDoPreAtendimento.cs` (tabela `PedidosDeExameEmParceria`); tela `Telas/Recepcao/ExamesEmParceria.razor` (aba do Pré-atendimento), contrato `Contratos/ExamesEmParceria.cs`, ligação `Ligacoes/ExamesEmParceriaSobreOMotor.cs`; prévia `Previa/RecepcaoDaPrevia.Parceria.cs`; testes `Recepcao/RegrasDaParceriaTests.cs`, `Recepcao/ExamesEmParceriaNoBancoTests.cs`, `Telas/PreAtendimentoTelaTests.cs` |
 | Prévia | `Previa/RecepcaoDaPrevia.PreAtendimento.cs`: dois convênios que pedem autorização, exames e consultas em todos os estados e as ligações de hoje; `Previa/WhatsAppDaPrevia.cs` (`Semear` e `SemearPedidos`): a confirmação do próximo dia útil em todos os estados, pedidos de cancelar e remarcar abertos, um mantido, texto livre (a prévia simula o envio ligado; desligue em Integrações › WhatsApp para ver a tela desligada) |
 | Testes | `Recepcao/RegrasDoPreAtendimentoTests.cs` e `Recepcao/RegraDoWhatsAppTests.cs` (sem banco), `Recepcao/PreAtendimentoNoBancoTests.cs` e `Recepcao/WhatsAppNoBancoTests.cs` (PostgreSQL: remarcar, cancelar, manter, duplo clique, envio desligado), `Telas/PreAtendimentoTelaTests.cs` |
 

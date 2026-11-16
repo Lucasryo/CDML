@@ -133,6 +133,11 @@ public sealed partial class ServicoDaAgenda(IDadosDoFinanceiro dados, IUsuarioAt
             {
                 throw new RegraVioladaException($"O tipo \"{tipo.Nome}\" está desativado: escolha outro.", "tipo");
             }
+
+            if (tipo.EmParceria)
+            {
+                throw new RegraVioladaException(RegrasDaParceria.FraseDaGrade(tipo.Nome), "tipo");
+            }
         }
 
         var agenda = await AgendaAsync(dados.ProfissionalId, ct).ConfigureAwait(false);

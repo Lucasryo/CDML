@@ -76,7 +76,7 @@ public sealed class ServicoDoAtendimento(IDadosDoFinanceiro dados, IUsuarioAtual
 
             if (a.ConvenioId is { } convenioId && !string.IsNullOrWhiteSpace(conferencia.NumeroDaCarteirinha))
             {
-                conferido.Add(await ConferirCarteirinhaAsync(a.PacienteId, convenioId, conferencia.NumeroDaCarteirinha, conferencia.ValidadeDaCarteirinha, ct).ConfigureAwait(false));
+                conferido.Add(await ConferirCarteirinhaAsync(a.PacienteId, convenioId, conferencia.NumeroDaCarteirinha, conferencia.ValidadeDaCarteirinha, "na chegada", ct).ConfigureAwait(false));
             }
 
             a.RegistrarChegada(Hoje, Autor, Agora);
@@ -253,43 +253,6 @@ public sealed class ServicoDoAtendimento(IDadosDoFinanceiro dados, IUsuarioAtual
             consulta ? (a.Tipo == TipoDeAgendamento.Retorno ? TipoDeConsulta.Retorno : TipoDeConsulta.Primeira) : null,
             consulta ? null : TipoDeAtendimento.Exame,
             autorizacao?.DataDaAutorizacao);
-    }
-
-    /// <summary>A carteirinha conferida na chegada: a mesma (nova validade) ou uma nova (a anterior do convênio se desativa, sem apagar).</summary>
-    private async Task<string> ConferirCarteirinhaAsync(Guid pacienteId, Guid convenioId, string numero, DateOnly? validade, CancellationToken ct)
-    {
-        var ativas = await Dados.ListarAsync(Dados.Consultar<CarteirinhaDoPaciente>().Where(c => c.PacienteId == pacienteId && c.ConvenioId == convenioId && c.Ativa), ct).ConfigureAwait(false);
-        var limpo = numero.Trim();
-        if (ativas.FirstOrDefault(c => c.Numero == limpo) is { } mesma)
-        {
-            if (mesma.Validade == validade)
-            {
-                return "carteirinha conferida";
-            }
-
-            mesma.Alterar(limpo, validade);
-            Auditar("carteirinha.alterada", nameof(CarteirinhaDoPaciente), mesma.Id, "Validade da carteirinha conferida na chegada" + (validade is { } v ? $": {v:dd/MM/yyyy}" : string.Empty));
-            return "validade da carteirinha atualizada";
-        }
-
-        var inativa = await Dados.PrimeiroAsync(Dados.Consultar<CarteirinhaDoPaciente>().Where(c => c.PacienteId == pacienteId && c.ConvenioId == convenioId && c.Numero == limpo && !c.Ativa), ct).ConfigureAwait(false);
-        foreach (var antiga in ativas)
-        {
-            antiga.Desativar();
-        }
-
-        if (inativa is not null)
-        {
-            inativa.Alterar(limpo, validade);
-            inativa.Ativar();
-            Auditar("carteirinha.ativada", nameof(CarteirinhaDoPaciente), inativa.Id, "Carteirinha reativada na chegada");
-            return "carteirinha reativada";
-        }
-
-        var nova = CarteirinhaDoPaciente.Criar(pacienteId, convenioId, limpo, validade, Autor, Agora);
-        Dados.Adicionar(nova);
-        Auditar("carteirinha.incluida", nameof(CarteirinhaDoPaciente), nova.Id, "Carteirinha nova conferida na chegada" + (validade is { } v2 ? $", válida até {v2:dd/MM/yyyy}" : string.Empty));
-        return "carteirinha nova";
     }
 
     private Task<Agendamento> AgendamentoAsync(Guid id, CancellationToken ct) =>

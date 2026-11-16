@@ -21,7 +21,7 @@
                 var pendentes = MenuDoSistema.Pendencias(grupo, _contagens);
                 <li>
                     <a class="trilho__item" href="@MenuDoSistema.Entrada(grupo).Href" aria-current="@(grupo == _grupo ? "true" : null)">
-                        <span class="trilho__icone"><Icone Nome="@grupo.Icone" Classe="icone--20" />
+                        <span class="trilho__icone"><Icone Nome="@grupo.Icone" Classe="icone--20" Cheio="@(grupo == _grupo)" />
                             @if (pendentes > 0)
                             {
                                 <span class="trilho__ponto" data-pendentes="@grupo.Titulo"><span class="so-leitor">@pendentes pedem ação</span></span>
@@ -71,7 +71,7 @@
                         else
                         {
                         <a class="nav__item" href="@item.Href" aria-current="@(item == _atual ? "page" : null)">
-                            <Icone Nome="@item.Icone" /><span>@item.Rotulo</span>
+                            <Icone Nome="@item.Icone" Cheio="@(item == _atual)" /><span>@item.Rotulo</span>
                             @if (item.ChaveDaContagem is { } chave && _contagens.TryGetValue(chave, out var n) && n > 0)
                             {
                                 <span class="nav__conta" data-conta="@chave"><span data-conta-n>@n</span><span class="so-leitor"> pedem ação</span></span>

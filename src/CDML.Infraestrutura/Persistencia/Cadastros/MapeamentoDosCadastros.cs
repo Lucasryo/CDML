@@ -85,3 +85,20 @@ internal sealed class MapeamentoDaFormaDePagamento : IEntityTypeConfiguration<Fo
         b.HasIndex(c => c.Nome).IsUnique();
     }
 }
+
+/// <summary>As especialidades da clínica (cadastro). Desativar não apaga: o nome segue guardado em quem o escolheu.</summary>
+internal sealed class MapeamentoDaEspecialidadeDaClinica : IEntityTypeConfiguration<EspecialidadeDaClinica>
+{
+    public void Configure(EntityTypeBuilder<EspecialidadeDaClinica> b)
+    {
+        b.ToTable("EspecialidadesDaClinica");
+        b.HasKey(e => e.Id);
+        b.Property(e => e.Nome).HasMaxLength(EspecialidadeDaClinica.NomeMaximo).IsRequired();
+        b.Property(e => e.TituloDoProfissional).HasMaxLength(EspecialidadeDaClinica.TituloMaximo);
+        b.Property(e => e.CriadoPorNome).HasMaxLength(200).IsRequired();
+        b.Property(e => e.AlteradoPorNome).HasMaxLength(200);
+        b.HasIndex(e => e.Nome).IsUnique();
+        Convencoes.Versionar(b);
+        Convencoes.AplicarPadroes(b);
+    }
+}

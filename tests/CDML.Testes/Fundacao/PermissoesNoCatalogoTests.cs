@@ -50,6 +50,18 @@ public class PermissoesNoCatalogoTests
     }
 
     [Fact]
+    public void Especialidades_e_tipos_a_gerencia_configura_e_a_recepcao_nao_nasce_com_isso()
+    {
+        var catalogo = new CatalogoDePermissoes(CatalogoDePermissoes.AssembliesDoSistema());
+        var configurar = catalogo.Todas.Single(p => p.Codigo == CDML.Aplicacao.Cadastros.Especialidades.PermissoesDasEspecialidades.Configurar);
+        (configurar.PerfisDePartida, configurar.HerdaDe).Should().Be((PerfilDePartida.Gerente, (string?)null),
+            "\"gerência configura\" (16/11/2026): não herda de Agenda › configurar, para a recepção não recebê-la na partida");
+        PerfisDoSistema.PermissoesDePartida(PerfilDePartida.Gerente, catalogo).Should().Contain(configurar.Codigo);
+        PerfisDoSistema.PermissoesDePartida(PerfilDePartida.Recepcao, catalogo).Should().NotContain(configurar.Codigo)
+            .And.Contain(PermissoesDaRecepcao.ConfigurarAgenda, "a grade, os bloqueios e as salas continuam com a recepção");
+    }
+
+    [Fact]
     public void Recepcao_nasce_com_o_balcao_o_profissional_so_com_a_propria_agenda_e_o_gerente_com_tudo()
     {
         var porCodigo = typeof(PermissoesDaRecepcao).GetFields(BindingFlags.Public | BindingFlags.Static)
@@ -59,9 +71,10 @@ public class PermissoesNoCatalogoTests
                 PermissoesDaRecepcao.Chamar, PermissoesDaRecepcao.VerPainel,
                 PermissoesDaRecepcao.ReceberNoBalcao, PermissoesDaRecepcao.AbrirFecharCaixaDoBalcao,
                 PermissoesDaRecepcao.ListaDeEspera, PermissoesDaRecepcao.AutorizacaoPrevia, PermissoesDaRecepcao.RegistrarLigacao,
-                PermissoesDaRecepcao.RegistrarPresencaDoProfissional, PermissoesDaRecepcao.RegistrarImprevisto, PermissoesDaRecepcao.ResolverEmLote],
+                PermissoesDaRecepcao.RegistrarPresencaDoProfissional, PermissoesDaRecepcao.RegistrarImprevisto, PermissoesDaRecepcao.ResolverEmLote,
+                PermissoesDaRecepcao.PedirExameEmParceria],
             "a exceção do balcão (decisão do dono, 15/11/2026): receber e abrir/fechar o próprio caixa; desconto e valor fora da tabela, não. "
-            + "A mesa da secretária (presença, imprevisto, lote) é o dia da recepção");
+            + "A mesa da secretária (presença, imprevisto, lote) é o dia da recepção; o pedido de exame em parceria também (16/11/2026)");
         porCodigo.Where(p => p.Value.HasFlag(PerfilDePartida.Profissional)).Select(p => p.Key).Should().BeEquivalentTo(
             [PermissoesDaRecepcao.VerPropriaAgenda, PermissoesDaRecepcao.Chamar], "o profissional vê a própria agenda e chama os próprios pacientes");
         porCodigo.Where(p => p.Value.HasFlag(PerfilDePartida.PainelDeChamada)).Select(p => p.Key).Should().Equal(PermissoesDaRecepcao.VerPainel);

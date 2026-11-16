@@ -49,3 +49,26 @@ internal sealed class MapeamentoDaLigacaoRecebida : IEntityTypeConfiguration<Lig
         Convencoes.AplicarPadroes(b);
     }
 }
+
+/// <summary>
+/// O pedido de exame em parceria (feito via convênio): nasce com o rascunho da guia, no mesmo salvamento. Uma guia por pedido
+/// (índice único). Nada se apaga: o pedido errado se corrige cancelando a guia no faturamento.
+/// </summary>
+internal sealed class MapeamentoDoPedidoDeExameEmParceria : IEntityTypeConfiguration<PedidoDeExameEmParceria>
+{
+    public void Configure(EntityTypeBuilder<PedidoDeExameEmParceria> b)
+    {
+        b.ToTable("PedidosDeExameEmParceria");
+        b.HasKey(p => p.Id);
+        b.HasOne<Contraparte>().WithMany().HasForeignKey(p => p.PacienteId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<TipoDeAtendimentoDaAgenda>().WithMany().HasForeignKey(p => p.TipoDeAtendimentoId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<ConvenioDeFaturamento>().WithMany().HasForeignKey(p => p.ConvenioId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<Guia>().WithMany().HasForeignKey(p => p.GuiaId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<DocumentoParaEntregar>().WithMany().HasForeignKey(p => p.DocumentoId).OnDelete(DeleteBehavior.Restrict);
+        b.Property(p => p.Exame).HasMaxLength(TipoDeAtendimentoDaAgenda.NomeMaximo).IsRequired();
+        b.Property(p => p.CriadoPorNome).HasMaxLength(200).IsRequired();
+        b.HasIndex(p => p.GuiaId).IsUnique();
+        b.HasIndex(p => p.CriadoEm);
+        Convencoes.AplicarPadroes(b);
+    }
+}

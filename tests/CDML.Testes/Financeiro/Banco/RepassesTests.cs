@@ -36,8 +36,9 @@ public class RepassesTests
         convenio.Sucesso.Should().BeTrue(convenio.Mensagem);
         (await a.Servico<IServicoDeConvenios>().IncluirPrecoAsync(new NovoPreco(convenio.Valor, Consulta, "Consulta em consultório", 150m, new DateOnly(2026, 1, 1)))).Sucesso.Should().BeTrue();
         (await a.Servico<IServicoDeConvenios>().IncluirPrecoAsync(new NovoPreco(convenio.Valor, Exame, "Exame fictício", 80m, new DateOnly(2026, 1, 1)))).Sucesso.Should().BeTrue();
+        await a.EspecialidadesDoCatalogoAsync();
         var medica = await a.Servico<IServicoDeCadastrosDoFaturamento>().CriarProfissionalAsync(
-            new DadosDoProfissional(Medica.Nome, Medica.Conselho, Medica.NumeroNoConselho, Medica.UfDoConselho, Medica.Cbo, "Cardiologia", ligarQuemRecebe ? quemRecebe : null));
+            new DadosDoProfissional(Medica.Nome, Medica.Conselho, Medica.NumeroNoConselho, Medica.UfDoConselho, Medica.Cbo, "Clínica geral", ligarQuemRecebe ? quemRecebe : null));
         medica.Sucesso.Should().BeTrue(medica.Mensagem);
         var outro = await a.Servico<IServicoDeCadastrosDoFaturamento>().CriarProfissionalAsync(new DadosDoProfissional(Outro.Nome, Outro.Conselho, Outro.NumeroNoConselho, Outro.UfDoConselho, Outro.Cbo));
         outro.Sucesso.Should().BeTrue(outro.Mensagem);
@@ -149,7 +150,7 @@ public class RepassesTests
             GuiasSemProfissionalCadastrado = 1,
         });
         resumo.Profissionais.Should().Equal(
-            new ProfissionalNoRepasse(c.Profissional, "Dra. Exemplo Repasse", "Cardiologia", 154m, SituacaoDoRepasse.AFechar, 0),
+            new ProfissionalNoRepasse(c.Profissional, "Dra. Exemplo Repasse", "Clínica geral", 154m, SituacaoDoRepasse.AFechar, 0),
             new ProfissionalNoRepasse(c.OutroProfissional, "Dr. Exemplo Sem Regra", null, 0m, SituacaoDoRepasse.SemValor, 1));
 
         var previa = await a.Servico<IServicoDeRepasses>().CalcularPreviaAsync(c.Profissional, 2026, 10);

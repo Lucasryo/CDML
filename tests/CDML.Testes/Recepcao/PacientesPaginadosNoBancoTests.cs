@@ -25,7 +25,8 @@ public class PacientesPaginadosNoBancoTests
     {
         await using var a = await AmbienteComBanco.CriarAsync();
         await a.PlanoInicialAsync();
-        var prof = await a.Servico<IServicoDeCadastrosDoFaturamento>().CriarProfissionalAsync(new DadosDoProfissional("Dra. Exemplo Paginas", "CRM", "765432", "SP", "225125", "Cardiologia"));
+        await a.EspecialidadesDoCatalogoAsync();
+        var prof = await a.Servico<IServicoDeCadastrosDoFaturamento>().CriarProfissionalAsync(new DadosDoProfissional("Dra. Exemplo Paginas", "CRM", "765432", "SP", "225125", "Clínica geral"));
         prof.Sucesso.Should().BeTrue(prof.Mensagem);
         a.Usuario.Entrar("Joana Recepção", DaRecepcao);
         var pacientes = a.Servico<IServicoDePacientes>();

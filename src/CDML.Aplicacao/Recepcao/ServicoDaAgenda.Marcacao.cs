@@ -1,3 +1,4 @@
+using CDML.Aplicacao.Cadastros.Especialidades;
 using CDML.Aplicacao.Financeiro;
 using CDML.Aplicacao.Portas;
 using CDML.Dominio.Cadastros;
@@ -17,33 +18,38 @@ public sealed partial class ServicoDaAgenda : IServicoDaMarcacao
     // ───────────── Tipos de atendimento ─────────────
 
     public Task<Resultado<Guid>> CriarTipoAsync(DadosDoTipoDeAtendimento dados, CancellationToken ct = default) =>
-        ExecutarAsync(PermissoesDaRecepcao.ConfigurarAgenda, async () =>
+        ExecutarAsync(PermissoesDasEspecialidades.Configurar, async () =>
         {
             ArgumentNullException.ThrowIfNull(dados);
             await ConferirNomeDoTipoAsync(dados.Nome, null, ct).ConfigureAwait(false);
-            var t = TipoDeAtendimentoDaAgenda.Criar(dados.Nome, dados.Natureza, DuracaoInformada(dados), dados.Especialidade, dados.CodigoDoProcedimento,
-                dados.InstrucoesDePreparo, Autor, Agora);
+            var especialidade = await EscolhaDeEspecialidade.ConferirAsync(Dados, dados.Especialidade, null, ct).ConfigureAwait(false);
+            var convenios = await ConferirConveniosParceirosAsync(dados, [], ct).ConfigureAwait(false);
+            var t = TipoDeAtendimentoDaAgenda.Criar(dados.Nome, dados.Natureza, DuracaoInformada(dados), especialidade, dados.CodigoDoProcedimento,
+                dados.InstrucoesDePreparo, Autor, Agora, dados.Local, convenios);
             Dados.Adicionar(t);
-            Auditar("agenda.tipo-criado", nameof(TipoDeAtendimentoDaAgenda), t.Id, $"Tipo de atendimento {t.Nome}: {t.DuracaoEmMinutos} min");
+            Auditar("agenda.tipo-criado", nameof(TipoDeAtendimentoDaAgenda), t.Id, $"Tipo de atendimento {t.Nome}: {await DescreverOndeAsync(t, ct).ConfigureAwait(false)}");
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
             return t.Id;
         }, ct);
 
     public Task<Resultado> AlterarTipoAsync(Guid tipoId, DadosDoTipoDeAtendimento dados, CancellationToken ct = default) =>
-        ExecutarAsync(PermissoesDaRecepcao.ConfigurarAgenda, async () =>
+        ExecutarAsync(PermissoesDasEspecialidades.Configurar, async () =>
         {
             ArgumentNullException.ThrowIfNull(dados);
             var t = await ObterAsync(Dados.Consultar<TipoDeAtendimentoDaAgenda>().Where(x => x.Id == tipoId), "Tipo de atendimento não encontrado: recarregue a tela.", null, ct)
                 .ConfigureAwait(false);
             await ConferirNomeDoTipoAsync(dados.Nome, tipoId, ct).ConfigureAwait(false);
-            var antes = $"{t.Nome}, {t.DuracaoEmMinutos} min";
-            t.Alterar(dados.Nome, dados.Natureza, DuracaoInformada(dados), dados.Especialidade, dados.CodigoDoProcedimento, dados.InstrucoesDePreparo, Autor, Agora);
-            Auditar("agenda.tipo-alterado", nameof(TipoDeAtendimentoDaAgenda), t.Id, $"Tipo de atendimento: de {antes} para {t.Nome}, {t.DuracaoEmMinutos} min");
+            var antes = $"{t.Nome}, {await DescreverOndeAsync(t, ct).ConfigureAwait(false)}";
+            var especialidade = await EscolhaDeEspecialidade.ConferirAsync(Dados, dados.Especialidade, t.Especialidade, ct).ConfigureAwait(false);
+            var convenios = await ConferirConveniosParceirosAsync(dados, t.ConveniosParceiros, ct).ConfigureAwait(false);
+            t.Alterar(dados.Nome, dados.Natureza, DuracaoInformada(dados), especialidade, dados.CodigoDoProcedimento, dados.InstrucoesDePreparo, Autor, Agora,
+                dados.Local, convenios);
+            Auditar("agenda.tipo-alterado", nameof(TipoDeAtendimentoDaAgenda), t.Id, $"Tipo de atendimento: de {antes} para {t.Nome}, {await DescreverOndeAsync(t, ct).ConfigureAwait(false)}");
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
         }, ct);
 
     public Task<Resultado> AtivarTipoAsync(Guid tipoId, bool ativo, CancellationToken ct = default) =>
-        ExecutarAsync(PermissoesDaRecepcao.ConfigurarAgenda, async () =>
+        ExecutarAsync(PermissoesDasEspecialidades.Configurar, async () =>
         {
             var t = await ObterAsync(Dados.Consultar<TipoDeAtendimentoDaAgenda>().Where(x => x.Id == tipoId), "Tipo de atendimento não encontrado: recarregue a tela.", null, ct)
                 .ConfigureAwait(false);
@@ -61,8 +67,62 @@ public sealed partial class ServicoDaAgenda : IServicoDaMarcacao
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
         }, ct);
 
+    /// <summary>A duração do formulário. Em parceria não se usa (não ocupa a grade): sem ela, guarda-se o padrão.</summary>
     private static int DuracaoInformada(DadosDoTipoDeAtendimento dados) =>
-        dados.DuracaoEmMinutos ?? throw new RegraVioladaException("Informe a duração em minutos (por exemplo, 30).", "duracao");
+        dados.DuracaoEmMinutos ?? (dados.Local == LocalDoAtendimento.EmParceria
+            ? TipoDeAtendimentoDaAgenda.DuracaoDaParceria
+            : throw new RegraVioladaException("Informe a duração em minutos (por exemplo, 30).", "duracao"));
+
+    private async Task<string> DescreverOndeAsync(TipoDeAtendimentoDaAgenda t, CancellationToken ct)
+    {
+        if (!t.EmParceria)
+        {
+            return $"{t.DuracaoEmMinutos} min";
+        }
+
+        var nomes = await NomesDosConveniosAsync(t.ConveniosParceiros, ct).ConfigureAwait(false);
+        return nomes.Count == 0 ? "em parceria, sem convênio ligado" : $"em parceria ({string.Join(", ", nomes)})";
+    }
+
+    /// <summary>
+    /// Os convênios parceiros do formulário: só no exame em parceria; cada um tem de estar no cadastro do faturamento, e o que entra
+    /// agora tem de estar ativo (o que já estava ligado e foi pausado depois continua, para a gerência ver e tirar).
+    /// </summary>
+    private async Task<IReadOnlyList<Guid>> ConferirConveniosParceirosAsync(DadosDoTipoDeAtendimento dados, IReadOnlyCollection<Guid> jaLigados, CancellationToken ct)
+    {
+        if (dados.Local != LocalDoAtendimento.EmParceria || dados.Convenios is not { Count: > 0 } pedidos)
+        {
+            return [];
+        }
+
+        var ids = pedidos.Where(c => c != Guid.Empty).Distinct().ToList();
+        var cadastro = await Dados.ListarAsync(Dados.Ler<ConvenioDeFaturamento>().Where(c => ids.Contains(c.Id)).Select(c => new { c.Id, c.Situacao }), ct).ConfigureAwait(false);
+        if (cadastro.Count != ids.Count)
+        {
+            throw new RegraVioladaException("Um dos convênios escolhidos não está no cadastro do faturamento: recarregue a tela.", "convenios");
+        }
+
+        if (cadastro.Any(c => c.Situacao != SituacaoDoConvenio.Ativo && !jaLigados.Contains(c.Id)))
+        {
+            throw new RegraVioladaException("Só um convênio ativo entra como parceiro: o escolhido está pausado ou encerrado.", "convenios");
+        }
+
+        return ids;
+    }
+
+    private async Task<List<string>> NomesDosConveniosAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct)
+    {
+        if (ids.Count == 0)
+        {
+            return [];
+        }
+
+        var nomes = await Dados.ListarAsync(
+            from cv in Dados.Ler<ConvenioDeFaturamento>().Where(c => ids.Contains(c.Id))
+            join p in Dados.Ler<Contraparte>() on cv.ContraparteId equals p.Id
+            select new { cv.Id, p.Nome }, ct).ConfigureAwait(false);
+        return ids.Select(i => nomes.FirstOrDefault(n => n.Id == i)?.Nome).OfType<string>().ToList();
+    }
 
     private async Task ConferirNomeDoTipoAsync(string? nome, Guid? exceto, CancellationToken ct)
     {
@@ -171,8 +231,14 @@ public sealed partial class ServicoDaAgenda : IServicoDaMarcacao
         int? duracaoDoTipo = null;
         if (p.TipoDeAtendimentoId is { } tipoId)
         {
-            duracaoDoTipo = await Dados.PrimeiroAsync(Dados.Ler<TipoDeAtendimentoDaAgenda>().Where(t => t.Id == tipoId && t.Ativo).Select(t => (int?)t.DuracaoEmMinutos), ct)
+            var tipo = await Dados.PrimeiroAsync(Dados.Ler<TipoDeAtendimentoDaAgenda>().Where(t => t.Id == tipoId && t.Ativo), ct)
                 .ConfigureAwait(false) ?? throw new RegraVioladaException("Tipo de atendimento não encontrado ou desativado: escolha outro.", "tipo");
+            if (tipo.EmParceria)
+            {
+                throw new RegraVioladaException(RegrasDaParceria.FraseDaGrade(tipo.Nome), "tipo");
+            }
+
+            duracaoDoTipo = tipo.DuracaoEmMinutos;
         }
 
         var duracao = p.DuracaoEmMinutos ?? duracaoDoTipo ?? agenda?.DuracaoEmMinutos ?? 30;
@@ -215,17 +281,27 @@ public sealed partial class ServicoDaAgenda : IServicoDaMarcacao
                 profissional = await ProfissionalAtivoAsync(pid, ct).ConfigureAwait(false);
             }
 
-            if (dados.TipoDeAtendimentoId is { } tid && !await Dados.ExisteAsync(Dados.Ler<TipoDeAtendimentoDaAgenda>().Where(t => t.Id == tid && t.Ativo), ct).ConfigureAwait(false))
+            if (dados.TipoDeAtendimentoId is { } tid)
             {
-                throw new RegraVioladaException("Tipo de atendimento não encontrado ou desativado: escolha outro.", "tipo");
+                var tipo = await Dados.PrimeiroAsync(Dados.Ler<TipoDeAtendimentoDaAgenda>().Where(t => t.Id == tid && t.Ativo), ct).ConfigureAwait(false)
+                    ?? throw new RegraVioladaException("Tipo de atendimento não encontrado ou desativado: escolha outro.", "tipo");
+                if (tipo.EmParceria)
+                {
+                    throw new RegraVioladaException(RegrasDaParceria.FraseDaGrade(tipo.Nome), "tipo");
+                }
             }
+
+            // A especialidade da espera vem do cadastro (só quando não há profissional escolhido: aí vale a dele).
+            var especialidade = dados.ProfissionalId is null
+                ? await EscolhaDeEspecialidade.ConferirAsync(Dados, dados.Especialidade, null, ct).ConfigureAwait(false)
+                : null;
 
             if (dados.ConvenioId is { } cid && !await Dados.ExisteAsync(Dados.Ler<ConvenioDeFaturamento>().Where(c => c.Id == cid && c.Situacao == SituacaoDoConvenio.Ativo), ct).ConfigureAwait(false))
             {
                 throw new RegraVioladaException("Este convênio não está atendendo (pausado ou encerrado): escolha particular ou outro convênio.", "convenio");
             }
 
-            var pedido = PedidoDeEspera.Incluir(dados.PacienteId, dados.ProfissionalId, dados.Especialidade, dados.TipoDeAtendimentoId, dados.Periodos, dados.Dias,
+            var pedido = PedidoDeEspera.Incluir(dados.PacienteId, dados.ProfissionalId, especialidade, dados.TipoDeAtendimentoId, dados.Periodos, dados.Dias,
                 dados.ConvenioId, dados.Prioridade, dados.Observacao, Autor, Agora);
             var repetido = await Dados.ExisteAsync(Dados.Ler<PedidoDeEspera>().Where(e => e.PacienteId == pedido.PacienteId && e.Situacao == SituacaoDaEspera.Aguardando
                 && e.ProfissionalId == pedido.ProfissionalId && e.Especialidade == pedido.Especialidade), ct).ConfigureAwait(false);

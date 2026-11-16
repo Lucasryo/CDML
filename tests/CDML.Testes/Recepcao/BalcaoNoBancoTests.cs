@@ -47,7 +47,8 @@ public class BalcaoNoBancoTests
         await a.PlanoInicialAsync();
         var gaveta = await a.ContaAsync("Gaveta da recepção", TipoDeContaFinanceira.CaixaFisico, 100m);
         var banco = await a.ContaAsync("Banco · conta movimento");
-        var prof = (await a.Servico<IServicoDeCadastrosDoFaturamento>().CriarProfissionalAsync(new DadosDoProfissional("Dra. Exemplo Balcão", "CRM", "654322", "SP", "225125", "Cardiologia"))).Valor;
+        await a.EspecialidadesDoCatalogoAsync();
+        var prof = (await a.Servico<IServicoDeCadastrosDoFaturamento>().CriarProfissionalAsync(new DadosDoProfissional("Dra. Exemplo Balcão", "CRM", "654322", "SP", "225125", "Clínica geral"))).Valor;
 
         // O financeiro (gestor) cadastra a tabela do particular e as contas do balcão.
         a.Usuario.Entrar("Renata Gestora", [.. UsuarioFalso.TodasAsPermissoes, PermissoesDoParticular.ConfigurarTabelaDoParticular]);
