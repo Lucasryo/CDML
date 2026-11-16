@@ -39,6 +39,34 @@ texto ficam numa linha no fim do miolo (Retenção), para o miolo ter altura. A 
 última peça da tela e estica até o pé da janela (`.lista--fixa`, `flex: 1`). Altura mínima da lista: 240 px; se a
 janela for baixa demais até para isso, a página rola (nada some).
 
+## Tela fixa que não é lista simples (Agenda › Dia e Semana, Recepção do dia)
+
+Decisão em [`../decisoes/listas-e-paginacao.md`](../decisoes/listas-e-paginacao.md), "Telas fixas que não são lista
+simples" (pedido do dono, 16/11/2026). A tela de trabalho tem um conteúdo principal (a grade de horários, a fila) que fica
+com a maior parte da altura; o resto se encolhe para caber acima dele numa janela de 768.
+
+```
+Título · "?" · ‹ dia ›                      ações   (pagina__cab + Navegacao)
+[21 Agendados ▾ | 11 Chegaram | 7 Aguardando ▾]    Legenda · Cancelados 2 · Pede ação 6   (linha-de-numeros)
+⚠ faixa de uma linha (só o que pede ação agora)     (FaixaDeAcao Compacta)
+Abas com contagem                                  (Abas: as visões e, na Recepção, "Linha do tempo" e "Profissionais")
+Linha de filtros                                   (BarraDeFiltros)
+┌ conteúdo principal: grade que rola por dentro, ou lista paginada com o painel ao lado ┐
+```
+
+| Peça | Regra |
+|---|---|
+| O dia | Ao lado do título (`CabecalhoDaPagina` › `Navegacao`): ‹ dia ›, e "Hoje" quando não é hoje. Não gasta uma linha |
+| Números de topo | `FaixaDeIndicadores Compacta="true"`: uma linha de 40, o número antes do rótulo; a linha de apoio só a partir de 1440 de largura (abaixo, só para o leitor de tela). O "agora" que antes era um bloco de cartões vira **pop-out do número** (`Indicador Detalhe`) |
+| À direita dos números | `linha-de-numeros__mais`: o que é consulta e não cabe na altura (legenda, cancelados, "Pede ação") abre em pop-out (`DetalheNoLugar`), um por vez |
+| Avisos | `Aviso Compacto` e `FaixaDeAcao Compacta`: uma linha de 40. Só o que pede ação **agora** fica em faixa; o resto vai para o pop-out "Pede ação" e para o sino |
+| O que não é lista e é longo | Vira aba (Profissionais, Linha do tempo) e fica numa `.area-fixa`, que rola por dentro |
+| Pop-out dentro de quem rola | `cdml.posicionarPopout` mede a parte **à vista** da caixa que rola (a grade, a área fixa, a lista): se não couber, vira para cima; se nem assim, sai da caixa e fica preso à janela, ao lado do gatilho (`data-popout-fixo`), e acompanha a rolagem. Nunca sai cortado |
+| Medida | A 1366×768 a grade da Agenda mostra 4,8 h e a 1024×768, 4,5 h; a fila da Recepção mostra 5 a 6 linhas com o pé e a paginação à vista nas duas larguras; a janela não rola |
+
+Em 1024 os botões com texto do título perdem o ícone (o texto fica) e a busca da barra de filtros começa em 200: o título,
+o dia e as ações cabem numa linha; os filtros e a contagem também.
+
 ## Duas formas de dar as linhas
 
 1. **Todas** (`Itens`): a lista do filtro inteira; a página é recortada no componente. Para lista pequena por natureza
@@ -53,8 +81,7 @@ janela for baixa demais até para isso, a página rola (nada some).
 |---|---|
 | Demonstrativo (resultado do mês, fluxo por semana, previsão por horizonte, inadimplência por faixa, etapas da régua) | `Paginada="false"`: o total fecha com as linhas, então todas aparecem, sem pé de páginas e sem layout fixo |
 | Linha com pop-out que nasce dela (`Flutua`: Contas a receber) | Pagina em 10, mas as linhas não rolam por dentro (o pop-out seria cortado); com janela baixa, a página rola |
-| Recepção do dia (`Fixa="false"`) | A mesa (profissionais do dia) e o "agora" ficam acima da fila e passam da altura da janela; a fila pagina em 10 e a página rola. Pergunta aberta ao dono |
-| Agenda, grade do dia e da semana | Não é lista: a tela ocupa a altura da janela e os horários rolam **dentro** da grade, com o cabeçalho dos profissionais (ou dos dias) e o eixo das horas presos |
+| Agenda, grade do dia e da semana | Não é lista: a tela ocupa a altura da janela e os horários rolam **dentro** da grade, com o cabeçalho dos profissionais (ou dos dias) e o eixo das horas presos. Acima dela, só o esqueleto da "tela fixa que não é lista simples" |
 | Guias | Lista própria (linha em duas alturas, marcação para o lote, agrupamento por convênio); usa a `Paginacao` e o mesmo layout fixo. A visão "Por convênio" lê até 200 guias, sem páginas |
 | Tabela de conferência dentro de formulário ou detalhe (parcelas, conferência do caixa por forma, origens do repasse, prévia da importação) | Não é lista: fica como está |
 
@@ -62,11 +89,16 @@ janela for baixa demais até para isso, a página rola (nada some).
 
 `lista`, `lista--fixa`, `lista--solta`, `lista--flutua`, `lista__corpo`, `tabela-caixa--paginas` (a caixa com mais de
 uma página fica com a altura toda, para o pé não subir e descer entre as páginas), `tabela-rolagem` (a caixa que rola,
-focável), `paginacao`, `paginacao__pag`, `paginacao__reticencias`. Na Agenda: `.pagina:has(.grade-agenda)` em
-`agenda.css`. Em Guias: `guias__rolagem` em `guias.css`.
+focável), `paginacao`, `paginacao__pag`, `paginacao__reticencias`. Tela fixa que não é lista: `pagina__nav`,
+`grade--compacta`, `linha-de-numeros`, `linha-de-numeros__mais`, `aviso--compacto`, `area-fixa`. Na Agenda:
+`.pagina:has(.grade-agenda)` em `agenda.css`. Em Guias: `guias__rolagem` em `guias.css`.
 
 ## Testes
 
 `tests/CDML.Testes/Telas/ListasEPaginacaoTests.cs`: os números da paginação (reticências), a contagem, o foco depois do
 clique, o endereço, a volta à página 1 ao trocar de aba ou de contexto, a lista paginada no banco e as teclas.
 `tests/CDML.Testes/Recepcao/PacientesPaginadosNoBancoTests.cs`: a consulta paginada de Pacientes no PostgreSQL.
+Tela fixa: `RecepcaoTelaTests` (o dia no título, os números compactos, a legenda e os cancelados em pop-out, a fila de layout
+fixo), `FilaEPainelTelaTests` (o "agora" nos pop-outs dos números) e `MesaDaSecretariaTelaTests` (as faixas à vista em toda
+aba, os profissionais e a linha do tempo numa área que rola por dentro). A altura (a janela não rola, as horas de grade à
+vista) só se mede no navegador: é a conferência do PR, a 1366×768 e 1024×768.

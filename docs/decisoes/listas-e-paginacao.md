@@ -42,13 +42,13 @@ dentro da caixa, sem mexer na janela.
 
 | Tela | Lista | Antes | Depois |
 |---|---|---|---|
-| Recepção do dia | fila (`TabelaExtrato`) | 25, janela rola | 10, `Fixa="false"` (a mesa e o "agora" em cima passam da altura): a página rola; volta à página 1 ao trocar o dia. Pergunta ao dono |
+| Recepção do dia | fila (`TabelaExtrato`) | 25, janela rola | 10, layout fixo (16/11: a mesa vira aba, o "agora" vira pop-out dos números; ver abaixo); volta à página 1 ao trocar o dia |
 | Pré-atendimento › Confirmações | `TabelaExtrato` | 25, janela rola | 10, layout fixo, `?pagina=`, página 1 ao trocar o dia ou o filtro |
 | Pré-atendimento › Pedidos, Autorizações, Ligações | `TabelaExtrato` | 25 | 10, layout fixo |
 | Recados e pendências (recados, retornos, documentos, sem guia) | `TabelaExtrato` | 25 | 10, layout fixo |
 | Pacientes | `TabelaExtrato` | os 50 últimos, paginados na memória | **paginada no banco** (`IServicoDePacientes.ListarAsync`), números de topo de tudo o que a busca acha |
 | Caixa do balcão | `TabelaExtrato` | 25 | 10, layout fixo |
-| Agenda › Dia e Semana | grade | página inteira rolava | tela fixa, a grade rola por dentro com cabeçalho e eixo presos |
+| Agenda › Dia e Semana | grade | página inteira rolava | tela fixa, a grade rola por dentro com cabeçalho e eixo presos; 16/11: o que ficava acima dela encolheu (ver abaixo) |
 | Agenda › Lista de espera, Pedem ação | `TabelaExtrato` | 25 | 10, layout fixo |
 | Minha agenda | `TabelaExtrato` | 25 | 10, layout fixo |
 | Salas e painel | `TabelaExtrato` (2) | 25 | 10, layout fixo |
@@ -90,11 +90,51 @@ dentro da caixa, sem mexer na janela.
 - 🎨 **UI.** O pé da lista e o painel ficam no mesmo lugar; a caixa com mais de uma página tem a altura toda; cabeçalho
   da tabela preso; a ação principal do painel presa no pé dele. Espaços e alturas dos tokens (nova: `--alt-320`).
 
+## Telas fixas que não são lista simples (16/11/2026)
+
+**Pedido do dono:** "layout FIXO, sem dados infinitos; está muito amador", visto a 1366×768 e 1024×768. Na Agenda, acima da
+grade havia título, uma linha só para o dia, abas, filtros, os quatro números (2×2 em 1024), a faixa do feriado; sobravam
+2,7 h de grade em 1366 e 1,2 h em 1024, e a legenda e os cancelados ficavam embaixo (a página rolava 219 px em 1366 e 372
+em 1024). Na Recepção do dia a janela rolava 1022 px em 1366 e 1351 em 1024: números, duas faixas, "Profissionais do dia",
+os três cartões do "agora" e só então a fila. O padrão ficou em [`../design-system/listas.md`](../design-system/listas.md),
+"Tela fixa que não é lista simples".
+
+**Agenda: o que encolhe.** O dia vai ao lado do título; os números numa linha só (o apoio só a partir de 1440); o feriado
+vira selo na linha dos números (o nome já está em cada coluna); a legenda e os cancelados, pop-outs à direita dos números;
+a linha dos números fica a 8 da grade. Ficam 4,8 h de grade à vista em 1366 e 4,5 h em 1024, sem a janela rolar.
+
+| Lente | A. Tudo como estava, a grade com o resto (antes) | B. Encolher o que fica acima (escolhida) | C. Recolher números e avisos atrás de um botão |
+|---|---|---|---|
+| 🧑‍💻 UX | 1,2 h de grade em 1024: para ver a tarde, rola a grade o tempo todo | 4,5 h em 1024; os números e o feriado continuam à vista, a legenda e os cancelados a um clique | Mais grade, mas os números somem da vista e "sem confirmação" deixa de chamar atenção |
+| 🛠️ DX | Nada a fazer | Três variantes de componente (`Compacta`, `Compacto`, `Navegacao`), uma regra de pop-out na caixa que rola, com teste | Estado de aberto/fechado por tela, guardado por pessoa |
+| 🤝 CX | "Amador" (a queixa) | A grade é o que se vê; parece ferramenta de agenda | Parece escondido |
+| 🎨 UI | Quatro faixas empilhadas antes da grade | Uma linha de 40 para os números; nada de caixa dentro de caixa | Uma linha a menos que B, mas um botão a mais |
+
+**Recepção do dia: as opções** (a fila é a lista principal, 10 por página, o painel ao lado).
+
+| Lente | A. Abas no topo: "Fila", "Profissionais", "Agora", "Linha do tempo" | B. Duas colunas: a fila e uma coluna lateral (profissionais, pede ação) rolando por dentro | C. Faixas recolhíveis acima da fila | **D. Escolhida: o "agora" nos números, a mesa em aba, só o urgente em faixa** |
+|---|---|---|---|---|
+| 🧑‍💻 UX | A fila fica atrás de uma aba "Fila" com as etapas dentro (aba dentro de aba); o "agora" vira uma tela à parte | Com o painel do paciente, são três colunas: em 1024 a fila fica com 300 px | Aberta, a faixa empurra a fila e a janela volta a rolar; fechada, ninguém vê o atraso do profissional | As etapas continuam sendo as abas; "Profissionais" e "Linha do tempo" são abas ao lado. "Próximos a chegar" abre de "Agendados", "Esperando há mais tempo" de "Aguardando", "Pede ação" à direita dos números. Profissional atrasado sem aviso e imprevisto sem decisão ficam em faixa de uma linha, à vista em qualquer aba (e no sino) |
+| 🛠️ DX | Reescreve a navegação da tela | Uma segunda área que rola, com pop-outs cortados nela | Estado de recolhido por pessoa | Reaproveita `Indicador Detalhe`, `DetalheNoLugar`, `Abas`, `TabelaExtrato` fixa; os blocos do "agora" viram fragmentos que abrem no pop-out |
+| 🤝 CX | Muda o lugar de tudo de uma vez | Parece painel cheio | Risco de o atraso passar despercebido | A secretária abre a tela e vê a fila com o pé e a paginação; o que pede ação continua no alto |
+| 🎨 UI | Abas demais | Densa, sem respiro em 1024 | Faixas que mudam de altura | Números numa linha de 40, faixas de 40, a fila com a altura do resto |
+
+**Escolha: D.** A janela não rola em 1366 nem em 1024 (nem com o painel aberto, nem nas abas Profissionais e Linha do
+tempo, que rolam por dentro); a fila mostra 5 a 6 linhas com o pé à vista. Nada saiu: os três blocos do "agora" estão nos
+pop-outs, os profissionais e os imprevistos resolvidos na aba "Profissionais", "Registrar imprevisto" na faixa e na aba.
+
+**Pop-out dentro de quem rola.** Com a grade rolando por dentro, o pop-out do bloco perto do pé visível sairia cortado.
+`cdml.posicionarPopout` passou a medir a parte à vista de cada caixa que rola: vira para cima se couber; se não, fica preso
+à janela ao lado do gatilho e acompanha a rolagem. A Contas a receber continua sem rolagem por dentro (decisão acima): a
+regra nova permite rever isso, mas não muda nada lá agora.
+
 ## Perguntas ao dono
 
-1. **Recepção do dia:** a mesa (profissionais do dia) e os três cartões do "agora" ocupam mais que a janela de 768.
-   Para a fila também ficar fixa, eles precisam ir para uma aba ("Profissionais") ou recolher. Qual prefere?
+1. **Recepção do dia (respondida pela frente de 16/11):** a mesa foi para a aba "Profissionais" e o "agora" para os
+   pop-outs dos números (ver acima). Se a secretária sentir falta dos profissionais à vista, a alternativa é a coluna
+   lateral (opção B) só a partir de 1440 de largura.
 2. **Contas a receber e a pagar:** passar a paginação para o banco (hoje o teto é 500 títulos no filtro). Pede mudar o
    pop-out do devedor para uma leitura própria. Seguimos?
 3. **1024×768:** com os quatro números de topo em duas linhas, sobram 3 ou 4 linhas à vista na lista (o resto rola
-   dentro da caixa). Quer os números de topo numa linha só nessa largura?
+   dentro da caixa). Quer os números de topo numa linha só nessa largura? A Agenda e a Recepção já usam a linha compacta
+   (`FaixaDeIndicadores Compacta`); Pré-atendimento ainda rola 12 px em 1024×768 por causa dos números em 2×2.
