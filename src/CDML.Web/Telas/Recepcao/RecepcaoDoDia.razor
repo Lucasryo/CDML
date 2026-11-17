@@ -249,8 +249,9 @@
                 <CampoTexto Rotulo="Nome completo" Id="pc-nome" @bind-Valor="sh.Nome" Maximo="200" Erro="@_rSemHorario?.Erro("Nome")" Dica="Como no documento." data-foco />
                 <div class="grade grade--2">
                     <CampoData Rotulo="Nascimento" Id="pc-nascimento" Valor="sh.Nascimento" ValorChanged="v => sh.Nascimento = v" Erro="@_rSemHorario?.Erro("Nascimento")" />
-                    <CampoTexto Rotulo="Telefone" Id="pc-telefone" @bind-Valor="sh.Telefone" Tipo="tel" Maximo="30" Erro="@_rSemHorario?.Erro("Telefone")" Exemplo="(00) 90000-0000" />
+                    <CampoTexto Rotulo="Celular" Id="pc-telefone" @bind-Valor="sh.Telefone" Tipo="tel" Maximo="30" Erro="@_rSemHorario?.Erro("Telefone")" Exemplo="(00) 90000-0000" />
                 </div>
+                <CampoTexto Rotulo="CPF" Id="pc-cpf" @bind-Valor="sh.Cpf" Maximo="14" Erro="@_rSemHorario?.Erro("Cpf")" Opcional="true" Exemplo="000.000.000-00" />
                 @if (Paciente.MenorDeIdade(sh.Nascimento, Relogio.Hoje))
                 {
                     <CampoTexto Rotulo="Nome do responsável" Id="pc-responsavel" @bind-Valor="sh.Responsavel" Maximo="200" Erro="@_rSemHorario?.Erro("Responsavel")" Dica="Paciente menor de idade." />
@@ -270,8 +271,15 @@
                 }
                 <div class="grade grade--2">
                     <CampoSelecao Rotulo="Tipo" Id="sh-tipo" Opcoes="RotulosDaRecepcao.Tipos" Valor="@sh.Tipo.ToString()" ValorChanged="v => sh.Tipo = Enum.TryParse<TipoDeAgendamento>(v, out var t) ? t : TipoDeAgendamento.Consulta" />
-                    <CampoSelecao Rotulo="Vai por" Id="sh-convenio" Opcoes="OpcoesDeConvenio()" Valor="@(sh.ConvenioId?.ToString() ?? Particular)" ValorChanged="v => sh.ConvenioId = Guid.TryParse(v, out var g) ? g : null" Erro="@_rSemHorario?.Erro("Convenio")" />
+                    @if (_convenios.Count > 0 && (sh.VerConvenio || sh.ConvenioId is not null))
+                    {
+                        <CampoSelecao Rotulo="Vai por" Id="sh-convenio" Opcoes="OpcoesDeConvenio()" Valor="@(sh.ConvenioId?.ToString() ?? Particular)" ValorChanged="v => sh.ConvenioId = Guid.TryParse(v, out var g) ? g : null" Erro="@_rSemHorario?.Erro("Convenio")" />
+                    }
                 </div>
+                @if (_convenios.Count > 0 && !sh.VerConvenio && sh.ConvenioId is null)
+                {
+                    <Botao Tipo="texto" Compacto="true" OnClick="() => sh.VerConvenio = true" data-acao="sh-por-convenio">Particular · é por convênio?</Botao>
+                }
                 <MarcasDePrioridade Id="sh-prioridade" @bind-Valor="sh.Prioridade" Nascimento="sh.Nascimento" />
             }
         }
@@ -712,7 +720,7 @@
     private async Task PreCadastrarAsync(bool outraPessoa)
     {
         if (_semHorario is not { } sh) return;
-        _rSemHorario = await Pacientes.PreCadastrarAsync(new DadosDoPreCadastro(sh.Nome, sh.Nascimento, sh.Telefone, sh.Responsavel, outraPessoa));
+        _rSemHorario = await Pacientes.PreCadastrarAsync(new DadosDoPreCadastro(sh.Nome, sh.Nascimento, sh.Telefone, sh.Responsavel, outraPessoa, sh.Cpf));
         if (!_rSemHorario.Ok) return;
         Notificacoes.Sucesso(_rSemHorario.Mensagem);
         (sh.PacienteId, sh.Paciente, sh.PreCadastro) = (_rSemHorario.Id, sh.Nome?.Trim(), false);
@@ -877,6 +885,8 @@
         public Guid? ProfissionalId { get; set; }
         public TipoDeAgendamento Tipo { get; set; } = TipoDeAgendamento.Consulta;
         public Guid? ConvenioId { get; set; }
+        public bool VerConvenio { get; set; }
+        public string? Cpf { get; set; }
         public CondicaoDePrioridade Prioridade { get; set; }
         public string? Nome { get; set; }
         public DateOnly? Nascimento { get; set; }

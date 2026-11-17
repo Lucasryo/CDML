@@ -151,6 +151,12 @@ public class FilaEFichaNoBancoTests
         pre.Sucesso.Should().BeTrue(pre.Mensagem);
         (await a.Servico<IServicoDePacientes>().PreCadastrarAsync(new DadosDoPreCadastro("Sem Nascimento Exemplo", null, "(11) 95555-0002"))).Campo.Should().Be("dataDeNascimento");
         (await a.Servico<IServicoDePacientes>().BuscarAsync("gustavo exemplo")).Single().FichaIncompleta.Should().BeTrue("pré-cadastro é ficha incompleta");
+        // O CPF é opcional no balcão; dado, é conferido como no cadastro completo (formato e repetido).
+        (await a.Servico<IServicoDePacientes>().PreCadastrarAsync(new DadosDoPreCadastro("Cpf Errado Exemplo", new DateOnly(1990, 5, 5), "(11) 95555-0003", Cpf: "123"))).Campo.Should().Be("cpf");
+        (await a.Servico<IServicoDePacientes>().PreCadastrarAsync(new DadosDoPreCadastro("Com Cpf Exemplo", new DateOnly(1990, 5, 5), "(11) 95555-0004", Cpf: RecepcaoNoBancoTests.Cpf("731482650"))))
+            .Sucesso.Should().BeTrue();
+        (await a.Servico<IServicoDePacientes>().PreCadastrarAsync(new DadosDoPreCadastro("Outro Com O Mesmo Cpf", new DateOnly(1991, 6, 6), "(11) 95555-0005", Cpf: RecepcaoNoBancoTests.Cpf("731482650"))))
+            .Campo.Should().Be("cpf", "o mesmo CPF não vira dois pacientes");
 
         var pedido = new DadosDaChegadaSemHorario(pre.Valor, c.Profissional, TipoDeAgendamento.Consulta, null, CondicaoDePrioridade.Gestante);
         var recusa = await fila.ChegadaSemHorarioAsync(pedido);

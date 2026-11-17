@@ -429,7 +429,9 @@ public sealed record DadosDaChegadaSemHorario(Guid PacienteId, Guid Profissional
     CondicaoDePrioridade Prioridade = CondicaoDePrioridade.Nenhuma, string? Observacao = null);
 
 /// <summary>O pré-cadastro rápido de quem chega sem cadastro: a ficha fica incompleta até a recepção completar.</summary>
-public sealed record DadosDoPreCadastro(string? Nome, DateOnly? DataDeNascimento, string? Telefone, string? ResponsavelNome = null, bool ConfirmarHomonimo = false);
+/// <param name="Cpf">Opcional no balcão: com ele, a ficha nasce mais completa e o CPF já fica conferido (formato e repetido).</param>
+public sealed record DadosDoPreCadastro(string? Nome, DateOnly? DataDeNascimento, string? Telefone, string? ResponsavelNome = null, bool ConfirmarHomonimo = false,
+    string? Cpf = null);
 
 public interface IServicoDaFila
 {

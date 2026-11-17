@@ -283,10 +283,11 @@ public sealed class ServicoDePacientes(IDadosDoFinanceiro dados, IUsuarioAtual u
                 throw new RegraVioladaException("Informe um telefone para contato (do responsável, se for criança).", "telefone");
             }
 
-            var completo = new DadosDoPaciente(dados.Nome.Trim(), null, dados.DataDeNascimento, null, SexoDoPaciente.NaoInformado, dados.Telefone, null, null, null,
+            var cpf = string.IsNullOrWhiteSpace(dados.Cpf) ? null : await ConferirCpfAsync(dados.Cpf, null, ct).ConfigureAwait(false);
+            var completo = new DadosDoPaciente(dados.Nome.Trim(), null, dados.DataDeNascimento, cpf, SexoDoPaciente.NaoInformado, dados.Telefone, null, null, null,
                 false, false, false, null, dados.ResponsavelNome, null, null, null, null, dados.ConfirmarHomonimo);
             await ConferirHomonimoAsync(completo, null, ct).ConfigureAwait(false);
-            var contraparte = Contraparte.Criar(TipoDeContraparte.Paciente, completo.Nome, null, Agora);
+            var contraparte = Contraparte.Criar(TipoDeContraparte.Paciente, completo.Nome, cpf, Agora);
             contraparte.DefinirContato(null, Paciente.Telefone(dados.Telefone, "telefone"), null);
             var ficha = Paciente.PreCadastrar(contraparte, Ficha(completo), Hoje, Autor, Agora);
             Dados.Adicionar(contraparte);
