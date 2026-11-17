@@ -21,6 +21,17 @@ public static class RotulosDasPendencias
         _ => ("Aguardando resposta", ""),
     };
 
+    /// <summary>
+    /// Os retornos que o profissional pediu (ou o encaminhamento que fez) e que ainda não foram marcados, do prazo mais curto ao
+    /// mais longo: o bloco "Retornos a marcar" da Recepção do dia. O direito a retorno pelo cadastro fica de fora (não é pedido).
+    /// </summary>
+    public static IEnumerable<RetornoNaTela> PedidosAMarcar(IEnumerable<RetornoNaTela> retornos) =>
+        retornos.Where(r => r.Estado != EstadoDoRetorno.Marcado && r.Origem != OrigemDoRetorno.DireitoDeRetorno).OrderBy(r => r.Prazo).ThenBy(r => r.Paciente, StringComparer.Ordinal);
+
+    /// <summary>A agenda já com o paciente, o profissional e o dia para marcar o retorno (o mesmo endereço da lista e do bloco).</summary>
+    public static string EnderecoDeAgendar(RetornoNaTela r) =>
+        $"recepcao/agenda?acao=agendar&paciente={r.PacienteId}&dia={r.DiaParaAgendar:yyyy-MM-dd}{(r.ProfissionalId is { } p ? $"&profissional={p}" : string.Empty)}&retorno=1";
+
     public static (string Texto, string Tom) Selo(RetornoNaTela r) => r.Estado switch
     {
         EstadoDoRetorno.Marcado => ($"Marcado {(r.MarcadoPara is { } m ? m.ToString("dd/MM", Formato.PtBr) : string.Empty)}".Trim(), "sucesso"),

@@ -276,7 +276,9 @@ public sealed partial class RecepcaoDaPrevia
         {
             var c = d.Ler<Contraparte>().First(x => x.Id == paciente);
             var social = d.Ler<CDML.Dominio.Recepcao.Paciente>().FirstOrDefault(x => x.Id == paciente)?.NomeSocial;
-            d.Por(ChamadaDoPaciente.Registrar(a, CDML.Dominio.Recepcao.Paciente.NomeParaChamar(c.Nome, social), sala, autor, quando));
+            // A chamada semeada nunca fica depois de agora: aberta antes das 9h, a prévia não pode ter uma chamada "no futuro".
+            var ate = agoraReal.AddMinutes(-5);
+            d.Por(ChamadaDoPaciente.Registrar(a, CDML.Dominio.Recepcao.Paciente.NomeParaChamar(c.Nome, social), sala, autor, quando > ate ? ate : quando));
         }
 
         var a1 = Marcar(otavio, livia, hoje, 8, 0, TipoDeAgendamento.Retorno, null);
