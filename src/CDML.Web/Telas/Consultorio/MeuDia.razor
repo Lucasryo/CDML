@@ -113,7 +113,7 @@
                                 break;
                             case SituacaoDoAtendimentoClinico.Chamado:
                             case SituacaoDoAtendimentoClinico.EmAtendimento:
-                                <Botao Compacto="true" OnClick="() => AtenderAsync(l)" RotuloAoGravar="Abrindo…" data-acao="atender">Atender</Botao>
+                                <Botao Compacto="true" OnClick="() => AtenderAsync(l)" RotuloAoGravar="Abrindo…" data-acao="atender">@(l.Situacao == SituacaoDoAtendimentoClinico.EmAtendimento ? "Continuar" : "Atender")</Botao>
                                 break;
                             default:
                                 @if (l.AtendimentoId is { } id) {<Botao Compacto="true" Tipo="texto" Href="@($"consultorio/atendimento/{id}")" data-acao="ver">Ver</Botao>}
