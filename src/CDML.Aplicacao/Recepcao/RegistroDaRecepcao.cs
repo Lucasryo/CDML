@@ -13,6 +13,7 @@ public static class RegistroDaRecepcao
     public static IServiceCollection AddRecepcao(this IServiceCollection servicos)
     {
         servicos.AddScoped<IServicoDePacientes, ServicoDePacientes>();
+        servicos.AddScoped<IServicoDoTermoEDosDocumentos, ServicoDoTermoEDosDocumentos>();
         servicos.AddScoped<IServicoDaAgenda, ServicoDaAgenda>();
         servicos.AddScoped<IServicoDoAtendimento, ServicoDoAtendimento>();
         servicos.AddScoped<IServicoDosExamesEmParceria, ServicoDosExamesEmParceria>();
@@ -41,6 +42,12 @@ public static class RegistroDaRecepcao
         servicos.AddScoped<IServicoDaMesa, ServicoDaMesa>();
         // As especialidades da clínica e o catálogo inicial (docs/decisoes/especialidades-e-exames.md).
         servicos.AddScoped<Cadastros.Especialidades.IServicoDeEspecialidades, Cadastros.Especialidades.ServicoDeEspecialidades>();
+        // Recepção v8 · relacionamento: aniversariantes e comprovante de agendamento (só leitura).
+        servicos.AddScoped<Relacionamento.IConsultasDoRelacionamento, Relacionamento.ConsultasDoRelacionamento>();
+        // Recepção v8 (parte B): o paciente faltoso e o recibo anual do particular para o IR (só lê o balcão, pela porta).
+        servicos.AddScoped<Faltas.IServicoDasFaltas, Faltas.ServicoDasFaltas>();
+        servicos.TryAddScoped<Recibos.ILeituraDosPagamentosDoParticular, Recibos.LeituraDosPagamentosPeloBalcao>();
+        servicos.AddScoped<Recibos.IServicoDoReciboAnual, Recibos.ServicoDoReciboAnual>();
         return servicos;
     }
 }

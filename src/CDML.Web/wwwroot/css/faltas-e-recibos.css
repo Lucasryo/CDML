@@ -1,0 +1,25 @@
+/* Recepção v8 (parte B): a marca do paciente faltoso e o recibo anual do particular para o IR. Só tokens. */
+
+/* A marca do faltoso: selo em atenção, a sugestão e o "Ver faltas" numa linha; o pop-out nasce dela. */
+.faltoso { display: flex; flex-wrap: wrap; align-items: center; gap: var(--esp-8); }
+.faltoso__popout { min-width: var(--larg-320); }
+.faltoso__popout .lista-fio > li { padding: var(--esp-8) 0; }
+.faltoso__regra { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) auto; align-items: end; gap: var(--esp-8); padding-top: var(--esp-8);
+  border-top: var(--traco-1) solid var(--cor-borda); }
+
+/* O recibo anual: a folha que se imprime, no mesmo desenho da declaração de comparecimento. */
+.recibo-ir-acoes { display: flex; align-items: flex-end; gap: var(--esp-16); margin-bottom: var(--esp-24); }
+.recibo-ir { display: flex; flex-direction: column; gap: var(--esp-24); max-width: var(--larg-960); padding: var(--esp-48); background: var(--cor-superficie);
+  border: var(--traco-1) solid var(--cor-borda); border-radius: var(--raio-16); }
+.recibo-ir__cab { display: flex; justify-content: space-between; align-items: flex-end; gap: var(--esp-24); padding-bottom: var(--esp-16); border-bottom: var(--traco-1) solid var(--cor-borda); }
+.recibo-ir__cab h2 { margin: 0; font: var(--peso-forte) var(--texto-20)/var(--linha-20) var(--fonte-titulo); }
+.recibo-ir__total { text-align: right; }
+.recibo-ir__total strong { font: var(--peso-forte) var(--texto-32)/var(--linha-32) var(--fonte-titulo); font-variant-numeric: tabular-nums; }
+.recibo-ir__bloco { display: flex; flex-direction: column; gap: var(--esp-8); }
+/* O que o cadastro não tem: a linha fica em branco e marcada (nunca um palpite). */
+.recibo-ir__falta { color: var(--cor-atencao-texto); font: var(--tipo-meta); }
+
+@media print {
+  .recibo-ir-acoes { display: none; }
+  .recibo-ir { max-width: none; padding: 0; border: 0; }
+}

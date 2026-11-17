@@ -1,0 +1,7 @@
+/* Termo de dados (LGPD) e documentos do paciente na ficha (recepção v8, parte B). Só tokens. */
+.termo-docs { display: flex; flex-direction: column; gap: var(--esp-16); margin-block: var(--esp-16); }
+.termo-docs__bloco { display: flex; flex-direction: column; gap: var(--esp-8); padding: var(--esp-16); border: var(--traco-1) solid var(--cor-borda); border-radius: var(--raio-16); background: var(--cor-superficie); }
+.termo-docs__acoes { flex-wrap: wrap; }
+.termo-docs__doc { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--esp-4); overflow-wrap: anywhere; }
+.termo-docs__anexar { display: flex; flex-direction: column; gap: var(--esp-8); }
+.termo-docs__soltar { padding: var(--esp-16); cursor: pointer; }

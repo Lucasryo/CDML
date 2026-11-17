@@ -80,6 +80,7 @@
             @if (_rForm is { Ok: false, Erros.Count: 0 } r) {<Aviso Tipo="erro" data-recusa>@r.Mensagem</Aviso>}
             <EscolhaDePaciente @bind-PacienteId="g.PacienteId" @bind-Nome="g.Paciente" Erro="@_rForm?.Erro("Paciente")" AoEscolher="PacienteEscolhidoAsync" />
             @if (g.PacienteId is not null && g.Faltas is { } faltas) {<p class="t-12 suave" data-faltas>@(faltas == 0 ? "Nenhuma falta registrada." : $"Faltas registradas: {faltas}.")</p>}
+            @if (g.PacienteId is { } faltosoId) {<MarcaDeFaltoso PacienteId="faltosoId" Onde="agendamento-novo" />}
             <CampoSelecao Rotulo="Profissional" Id="ag-profissional" Opcoes="OpcoesDeProfissional(_profissionais.Dado ?? [], false)" Valor="@g.ProfissionalId?.ToString()"
                           ValorChanged="v => TrocarProfissionalAsync(v)" Erro="@_rForm?.Erro("Profissional")" />
             @if (_tipos.Count > 0)
@@ -937,6 +938,7 @@
                     else {<span class="suave">@Formato.Quantos(b.Contatos, "tentativa", "tentativas")</span>}
                 </dd>
             </dl>
+            <MarcaDeFaltoso PacienteId="a.PacienteId" Onde="agendamento" />
             <SeloDoWhatsAppNoAgendamento AgendamentoId="a.AgendamentoId" />
             @if (a.AvisoDeCarteirinha is { } aviso && a.Aberto) {<Aviso Tipo="atencao">@aviso</Aviso>}
             @if (tipo?.InstrucoesDePreparo is { } preparo && a.Aberto) {<p class="t-12"><strong>Preparo:</strong> @preparo</p>}
@@ -947,6 +949,7 @@
                 @if (a.Aberto && Usuario.Pode(P.Agendar)) {<Botao Tipo="texto" Compacto="true" OnClick="() => AbrirRemarcarAsync(a)" data-acao="remarcar">Remarcar</Botao>}
                 @if (a.Data == Relogio.Hoje) {<Botao Tipo="texto" Compacto="true" Href="@($"recepcao?ag={a.AgendamentoId}")" data-acao="na-recepcao">Abrir na recepção</Botao>}
                 <Botao Tipo="texto" Compacto="true" Href="@($"recepcao/pacientes?paciente={a.PacienteId}")" data-acao="ficha">Ficha</Botao>
+                @if (a.Aberto && Usuario.Pode(P.Agendar)) {<Botao Tipo="texto" Compacto="true" Href="@($"recepcao/agendamento/{a.AgendamentoId}/comprovante")" data-acao="comprovante">Comprovante</Botao>}
                 @if (a.Aberto && Usuario.Pode(P.Agendar)) {<Botao Tipo="perigo-texto" Compacto="true" OnClick="() => AbrirCancelar(a, b.SerieId)" data-acao="cancelar">Cancelar…</Botao>}
             </div>
         </div>

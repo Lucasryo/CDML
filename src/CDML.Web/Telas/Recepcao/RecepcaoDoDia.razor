@@ -97,7 +97,7 @@
                 }
                 <Indicador Rotulo="Faltas" Indice="3" Apoio="@Formato.Quantos(n.Cancelados, "cancelado", "cancelados")" data-numero="faltas"><span class="@(n.Faltas > 0 ? "cor-erro" : null)" data-conta>@n.Faltas</span></Indicador>
             </FaixaDeIndicadores>
-            @if (hoje) {<div class="linha-de-numeros__mais">@PedeAcao(fila, agora)</div>}
+            @if (hoje) {<div class="linha-de-numeros__mais">@PedeAcao(fila, agora)<AniversariantesDoDia /></div>}
         </div>
         @AlertasDaMesa()
         <Abas Itens="AbasDaFila(fila)" Ativa="@_aba" AtivaChanged="TrocarAba" Rotulo="Etapas da fila e a mesa do dia" />
@@ -156,6 +156,7 @@
                 </dl>
                 <SeloDoWhatsAppNoAgendamento AgendamentoId="a.AgendamentoId" />
                 @* Recados, retornos e documentos do paciente que chegou (só aparece quando há pendência e a pessoa pode ver). *@
+                <MarcaDeFaltoso PacienteId="a.PacienteId" Onde="chegada" />
                 <PendenciasDoPacienteNaFicha PacienteId="a.PacienteId" />
                 @if (RotulosDaRecepcao.Guia(a) is { } guia)
                 {
