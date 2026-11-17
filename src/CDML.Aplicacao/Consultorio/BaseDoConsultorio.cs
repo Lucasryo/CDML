@@ -1,0 +1,65 @@
+using CDML.Aplicacao.Financeiro.Dados;
+using CDML.Aplicacao.Financeiro.Servicos;
+using CDML.Aplicacao.Portas;
+using CDML.Dominio.Cadastros;
+using CDML.Dominio.Consultorio;
+using CDML.Dominio.Recepcao;
+
+namespace CDML.Aplicacao.Consultorio;
+
+/// <summary>
+/// O que os serviços do consultório fazem igual: a porta de dados, a permissão e a trilha do motor, e a regra do prontuário
+/// (LGPD) num lugar só: lê e escreve quem tem a permissão E está ligado a um profissional na agenda.
+/// </summary>
+public abstract class BaseDoConsultorio(IDadosDoFinanceiro dados, IUsuarioAtual usuario, IRelogio relogio) : ServicoDoFinanceiro(dados, usuario, relogio)
+{
+    internal const string FraseSemProfissional =
+        "O seu usuário não está ligado a um profissional da clínica. Peça à recepção para ligar (Agenda › Grade do profissional).";
+
+    /// <summary>O profissional ligado ao usuário logado (pela agenda); nulo quando não há. Lido a cada chamada: a ligação pode mudar.</summary>
+    protected async Task<(Guid Id, string Nome)?> ProfissionalDoUsuarioAsync(CancellationToken ct)
+    {
+        var eu = Usuario.Id;
+        if (eu is null)
+        {
+            return null;
+        }
+
+        var achado = await Dados.PrimeiroAsync(
+            from a in Dados.Ler<AgendaDoProfissional>().Where(a => a.UsuarioId == eu)
+            join p in Dados.Ler<Dominio.Faturamento.ProfissionalDaClinica>() on a.Id equals p.Id
+            select new { p.Id, p.Nome }, ct).ConfigureAwait(false);
+        return achado is null ? null : (achado.Id, achado.Nome);
+    }
+
+    /// <summary>Lê o prontuário: a permissão e um profissional ligado ao usuário.</summary>
+    protected async Task<bool> LeProntuarioInternoAsync(CancellationToken ct) =>
+        Usuario.Pode(PermissoesDoConsultorio.VerProntuario) && await ProfissionalDoUsuarioAsync(ct).ConfigureAwait(false) is not null;
+
+    /// <summary>O profissional logado, ou recusa com a frase que diz o que fazer.</summary>
+    protected async Task<(Guid Id, string Nome)> ExigirProfissionalAsync(CancellationToken ct) =>
+        await ProfissionalDoUsuarioAsync(ct).ConfigureAwait(false) ?? throw new SemPermissaoException(FraseSemProfissional);
+
+    /// <summary>O atendimento do próprio profissional (para escrever). Outro profissional não escreve no atendimento alheio.</summary>
+    protected async Task<AtendimentoClinico> MeuAtendimentoAsync(Guid atendimentoId, CancellationToken ct)
+    {
+        var eu = await ExigirProfissionalAsync(ct).ConfigureAwait(false);
+        var a = await ObterAsync(Dados.Consultar<AtendimentoClinico>().Where(x => x.Id == atendimentoId), "Atendimento não encontrado: recarregue a tela.", null, ct).ConfigureAwait(false);
+        return a.ProfissionalId == eu.Id ? a : throw new SemPermissaoException("Este atendimento é de outro profissional: só quem atendeu escreve nele.");
+    }
+
+    /// <summary>O nome que a pessoa usa (social, quando há) e a idade hoje.</summary>
+    protected async Task<(string Nome, int? Idade)> PacienteAsync(Guid pacienteId, CancellationToken ct)
+    {
+        var c = await Dados.PrimeiroAsync(Dados.Ler<Contraparte>().Where(x => x.Id == pacienteId).Select(x => x.Nome), ct).ConfigureAwait(false) ?? "Paciente";
+        var f = await Dados.PrimeiroAsync(Dados.Ler<Paciente>().Where(x => x.Id == pacienteId).Select(x => new { x.NomeSocial, x.DataDeNascimento }), ct).ConfigureAwait(false);
+        return (Paciente.NomeParaChamar(c, f?.NomeSocial), f?.DataDeNascimento is { } n ? Paciente.Idade(n, Hoje) : null);
+    }
+
+    protected static SinaisInformados ParaDominio(SinaisVitais? s) => s is null
+        ? SinaisInformados.Nenhum
+        : new SinaisInformados(s.PressaoSistolica, s.PressaoDiastolica, s.FrequenciaCardiaca, s.Temperatura, s.Saturacao, s.Peso, s.Altura);
+
+    protected static SinaisVitais ParaTela(AtendimentoClinico a) =>
+        new(a.PressaoSistolica, a.PressaoDiastolica, a.FrequenciaCardiaca, a.Temperatura, a.Saturacao, a.Peso, a.Altura);
+}
