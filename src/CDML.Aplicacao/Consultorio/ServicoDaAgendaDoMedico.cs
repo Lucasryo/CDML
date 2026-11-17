@@ -113,7 +113,7 @@ public sealed class ServicoDaAgendaDoMedico(IDadosDoFinanceiro dados, IUsuarioAt
         var hoje = Hoje;
         var lista = await Dados.ListarAsync(Dados.Ler<ImprevistoDoProfissional>().Where(i => i.ProfissionalId == eu.Id && i.Data >= hoje && i.Tipo != TipoDeImprevisto.Atraso)
             .OrderBy(i => i.Data), ct).ConfigureAwait(false);
-        return lista.Select(i => new AusenciaNaMinhaAgenda(i.Id, i.Data, i.Descricao(), i.Motivo, i.Afetados.Count, i.Pendentes, i.Situacao == SituacaoDoImprevisto.Aberto,
+        return lista.Select(i => new AusenciaNaMinhaAgenda(i.Id, i.Data, Descricao(i.Tipo, i.Data, i.SaiAs), i.Motivo, i.Afetados.Count, i.Pendentes, i.Situacao == SituacaoDoImprevisto.Aberto,
             i.RegistradoPorNome, i.RegistradoEm)).ToList();
     }
 
@@ -168,8 +168,7 @@ public sealed class ServicoDaAgendaDoMedico(IDadosDoFinanceiro dados, IUsuarioAt
         var doDia = await Dados.ListarAsync(Dados.Ler<Agendamento>().Where(a => a.ProfissionalId == eu.Id && a.Data == data), ct).ConfigureAwait(false);
         var horarios = doDia.Select(a => new HorarioDoProfissionalNoDia(a.Id, a.PacienteId, a.Inicio, a.DuracaoEmMinutos, a.Situacao, a.SemHorario)).ToList();
         var afetados = RegrasDoImprevisto.Afetados(tipo, null, ausencia.SaiAs, null, horarios);
-        var descricao = tipo == TipoDeImprevisto.NaoVem ? $"Não venho em {data:dd/MM/yyyy}" : $"Saio às {ausencia.SaiAs:HH\\:mm} em {data:dd/MM/yyyy}";
-        return new Calculo(eu, data, tipo, turno?.Fim, afetados, descricao);
+        return new Calculo(eu, data, tipo, turno?.Fim, afetados, Descricao(tipo, data, ausencia.SaiAs));
     }
 
     private async Task<Dictionary<Guid, string>> NomesAsync(List<Guid> ids, CancellationToken ct)
@@ -182,6 +181,10 @@ public sealed class ServicoDaAgendaDoMedico(IDadosDoFinanceiro dados, IUsuarioAt
 
         return nomes;
     }
+
+    /// <summary>"Não venho em 13/11/2026", "Saio às 14:00 em 13/11/2026" (com a data: o aviso pode ser de outro dia).</summary>
+    private static string Descricao(TipoDeImprevisto tipo, DateOnly data, TimeOnly? saiAs) =>
+        tipo == TipoDeImprevisto.NaoVem ? $"Não venho em {data:dd/MM/yyyy}" : $"Saio às {saiAs:HH\\:mm} em {data:dd/MM/yyyy}";
 
     private static string Periodo(BloqueioDaAgenda b) =>
         (b.De == b.Ate ? $"{b.De:dd/MM/yyyy}" : $"{b.De:dd/MM/yyyy} a {b.Ate:dd/MM/yyyy}")

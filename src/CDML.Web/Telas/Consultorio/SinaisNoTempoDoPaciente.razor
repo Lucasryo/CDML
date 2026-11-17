@@ -24,7 +24,12 @@ else
         }
         else
         {
-            <Abas Itens="@AbasDosSinais(_sinais)" Ativa="@_aba" AtivaChanged="a => _aba = a" Rotulo="Qual sinal" />
+            <span class="atendimento-modelos" role="group" aria-label="Qual sinal">
+                @foreach (var (chave, rotulo, n) in AbasDosSinais(_sinais))
+                {
+                    <button type="button" class="filtro" aria-pressed="@(_aba == chave ? "true" : "false")" @onclick="() => _aba = chave" data-sinal="@chave">@rotulo <span class="num">@n</span></button>
+                }
+            </span>
             var pontos = Pontos(_sinais);
             if (pontos.Count == 0)
             {
@@ -106,8 +111,8 @@ else
         await OnParametersSetAsync();
     }
 
-    private static List<Aba> AbasDosSinais(SinaisNoTempo s) =>
-        [new("peso", "Peso", s.Peso.Count), new("imc", "IMC", s.Imc.Count), new("pressao", "Pressão", s.Pressao.Count), new("glicemia", "Glicemia", s.Glicemia.Count)];
+    private static List<(string Chave, string Rotulo, int Medidas)> AbasDosSinais(SinaisNoTempo s) =>
+        [("peso", "Peso", s.Peso.Count), ("imc", "IMC", s.Imc.Count), ("pressao", "Pressão", s.Pressao.Count), ("glicemia", "Glicemia", s.Glicemia.Count)];
 
     private IReadOnlyList<PontoDeSinal> Pontos(SinaisNoTempo s) => _aba switch
     {
