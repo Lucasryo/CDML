@@ -85,6 +85,7 @@ else
                     <dt>Remédios em uso</dt><dd class="@(string.IsNullOrWhiteSpace(resumo?.MedicamentosEmUso) ? "suave" : null)">@(string.IsNullOrWhiteSpace(resumo?.MedicamentosEmUso) ? "Nenhum informado" : resumo.MedicamentosEmUso)</dd>
                 </dl>
             </section>
+            <SinaisNoTempoDoPaciente PacienteId="a.PacienteId" AtendimentoId="@(a.PodeEditar ? a.Id : null)" PodeRegistrar="a.PodeEditar" Id="atendimento" />
             <section class="cartao pilha g-8" aria-labelledby="at-ultimo" data-ultimo>
                 <h2 id="at-ultimo" class="cartao__titulo">Último atendimento</h2>
                 @if (UltimaEvolucao() is { } u)
@@ -245,6 +246,9 @@ else
                     </form>
                 }
             </section>
+
+            <ProcedimentosDoAtendimento Atendimento="a" />
+            <RetornoDoAtendimento Atendimento="a" />
 
             <section class="cartao pilha g-16" aria-labelledby="at-anexos" data-anexos>
                 <h2 id="at-anexos" class="cartao__titulo">Arquivos deste atendimento</h2>

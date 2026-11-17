@@ -1,0 +1,14 @@
+/* Consultório v8: procedimentos, retorno, sinais no tempo e a agenda do médico. Só tokens; o resto é componente do design system. */
+.procedimento-novo { display: grid; grid-template-columns: minmax(0, 1fr) var(--larg-128) auto; gap: var(--esp-16); align-items: end; }
+.retorno-campos { display: grid; grid-template-columns: var(--larg-160) minmax(0, 1fr); gap: var(--esp-16); }
+.sinais-tempo__ultimo { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--esp-8); }
+.sinais-tempo__numero { font-family: var(--fonte-titulo); font-weight: var(--peso-forte); font-size: var(--texto-32); line-height: var(--linha-32); font-variant-numeric: var(--numeros); }
+.glicemia-nova { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: var(--esp-16); align-items: end; }
+.agenda-medico__acoes { display: flex; flex-wrap: wrap; gap: var(--esp-8); }
+.agenda-medico__grupo { display: flex; flex-direction: column; gap: var(--esp-8); }
+.agenda-medico__horas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--esp-16); }
+.agenda-medico__tipos { display: flex; flex-wrap: wrap; gap: var(--esp-8); }
+@media (max-width: 1279px) {
+  .procedimento-novo, .glicemia-nova { grid-template-columns: minmax(0, 1fr) auto; }
+  .procedimento-novo > :first-child, .glicemia-nova > :first-child { grid-column: 1 / -1; }
+}
