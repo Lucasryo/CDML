@@ -1,5 +1,6 @@
 using CDML.Aplicacao.Analise;
 using CDML.Aplicacao.Cobranca;
+using CDML.Aplicacao.Consultorio;
 using CDML.Aplicacao.Faturamento;
 using CDML.Aplicacao.Financeiro;
 using CDML.Aplicacao.Recepcao;
@@ -23,6 +24,7 @@ builder.Services.AddAcesso(builder.Configuration, builder.Environment);
 builder.Services.AddFinanceiro();
 builder.Services.AddFaturamento();
 builder.Services.AddRecepcao();
+builder.Services.AddConsultorio();
 builder.Services.AddAnalise();
 builder.Services.AddCobranca();
 builder.Services.AddCobrancaNaInfraestrutura(builder.Configuration);
