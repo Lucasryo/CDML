@@ -75,6 +75,31 @@ public class SomDoPainelTests : ContextoDasTelas
         Esperar(t, () => t.FindAll("[data-som-desligado]").Count == 1);
     }
 
+    [Fact]
+    public void A_tv_que_ja_ligou_o_som_religa_sozinha_ao_abrir_e_o_botao_grande_some()
+    {
+        Services.AddSingleton<IFilaNaTela>(new FilaFalsa());
+        JSInterop.Setup<bool>("cdmlPainel.religar").SetResult(true);
+
+        var t = RenderComponent<PainelDeChamadaTv>();
+
+        Esperar(t, () => t.FindAll("[data-som-ligado]").Count == 1);
+        t.FindAll("[data-acao=ligar-som]").Should().BeEmpty();
+    }
+
+    [Fact]
+    public void O_botao_grande_liga_o_som_e_some()
+    {
+        Services.AddSingleton<IFilaNaTela>(new FilaFalsa());
+        JSInterop.Setup<bool>("cdmlPainel.ativar").SetResult(true);
+
+        var t = RenderComponent<PainelDeChamadaTv>();
+        Esperar(t, () => t.FindAll("[data-acao=ligar-som]").Count == 1);
+        t.Find("[data-acao=ligar-som]").Click();
+
+        Esperar(t, () => t.FindAll("[data-som-ligado]").Count == 1 && t.FindAll("[data-acao=ligar-som]").Count == 0);
+    }
+
     private List<object?[]> Tocadas() =>
         JSInterop.Invocations.Where(i => i.Identifier == "cdmlPainel.tocar").Select(i => i.Arguments.ToArray()).ToList();
 

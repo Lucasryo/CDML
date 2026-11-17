@@ -61,9 +61,16 @@
         }
     }
 
+    @if (!_som && !_falhou)
+    {
+        <button type="button" class="botao botao--principal botao--toque painel__ligar-som" data-acao="ligar-som" @onclick="LigarSomAsync" @onclick:stopPropagation="true">
+            <Icone Nome="sino" />Ligar som do painel
+        </button>
+    }
+
     <footer class="painel__pe">
         @if (_falhou && _painel is not null) {<span data-sem-conexao>Sem conexão agora: mostrando as últimas chamadas lidas. Tentando de novo…</span>}
-        else if (!_som) {<span data-som-desligado>Toque na tela uma vez para ligar o som das chamadas.</span>}
+        else if (!_som) {<span data-som-desligado>Som desligado: toque em "Ligar som do painel" (uma vez nesta TV).</span>}
         else {<span data-som-ligado>Som ligado.</span>}
     </footer>
 </div>
@@ -80,9 +87,16 @@
 
     protected override Task OnInitializedAsync() => LerAsync(primeira: true);
 
-    protected override void OnAfterRender(bool firstRender)
+    protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (firstRender) _ = AndarAsync(_fim.Token);
+        if (!firstRender) return;
+        _ = AndarAsync(_fim.Token);
+        // A TV que já ligou o som uma vez tenta religar sozinha; se o navegador não deixar, o botão grande continua lá.
+        try { _som = await JS.InvokeAsync<bool>("cdmlPainel.religar"); }
+        catch (JSException) { }
+        catch (JSDisconnectedException) { }
+        catch (InvalidOperationException) { }
+        if (_som) StateHasChanged();
     }
 
     private async Task AndarAsync(CancellationToken ct)

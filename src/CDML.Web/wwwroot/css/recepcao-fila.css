@@ -51,6 +51,7 @@
 .painel__lista-nome { font: var(--peso-forte) var(--texto-24)/var(--linha-32) var(--fonte-titulo); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .painel__lista-hora { grid-column: 2; grid-row: 1 / span 2; align-self: center; font: var(--peso-numero) var(--texto-20)/var(--linha-24) var(--fonte-titulo); color: var(--cor-texto-suave); }
 .painel__lista-sala { grid-column: 1; font: var(--peso-normal) var(--texto-20)/var(--linha-24) var(--fonte); color: var(--cor-acao-texto); }
+.painel__ligar-som { justify-self: center; gap: var(--esp-8); }
 .painel__pe { font: var(--tipo-meta); color: var(--cor-texto-suave); text-align: center; }
 
 /* A chamada nova entra uma vez (dado novo: 800 ms), e o fio pulsa de cor; nada em laço. */

@@ -102,5 +102,21 @@
     }
   }
 
-  window.cdmlPainel = { ativar: ativar, tocar: tocar, ligado: rodando };
+  // A TV lembra que quer som (guardado no aparelho). Ao abrir de novo, o painel tenta religar sozinho: funciona onde o
+  // navegador permite (TV em modo quiosque, site já usado com som); onde não permite, o botão grande volta a aparecer.
+  var CHAVE = 'cdml-painel-som';
+  function lembrar() { try { localStorage.setItem(CHAVE, '1'); } catch (e) { } }
+  function lembrado() { try { return localStorage.getItem(CHAVE) === '1'; } catch (e) { return false; } }
+  async function religar() {
+    if (!lembrado()) return false;
+    try { criar(); } catch (e) { return false; }
+    return ativar();
+  }
+  async function ativarELembrar() {
+    var ok = await ativar();
+    if (ok) lembrar();
+    return ok;
+  }
+
+  window.cdmlPainel = { ativar: ativarELembrar, religar: religar, tocar: tocar, ligado: rodando };
 })();
