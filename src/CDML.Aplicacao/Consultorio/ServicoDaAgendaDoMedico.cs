@@ -91,7 +91,7 @@ public sealed class ServicoDaAgendaDoMedico(IDadosDoFinanceiro dados, IUsuarioAt
             // Fecha a agenda no período, no mesmo salvamento: não vem, o dia; sai antes, da saída ao fim do turno.
             var de = c.Tipo == TipoDeImprevisto.SaiAntes ? ausencia.SaiAs : null;
             var ate = c.Tipo == TipoDeImprevisto.SaiAntes ? (c.FimDoTurno is { } f && f > de!.Value ? f : new TimeOnly(23, 59)) : (TimeOnly?)null;
-            var bloqueio = BloqueioDaAgenda.Criar(c.Eu.Id, c.Data, c.Data, de, ate, $"Ausência: {imprevisto.Descricao()}", Autor, Agora);
+            var bloqueio = BloqueioDaAgenda.Criar(c.Eu.Id, c.Data, c.Data, de, ate, $"Ausência: {Descricao(c.Tipo, c.Data, ausencia.SaiAs)}", Autor, Agora);
             Dados.Adicionar(bloqueio);
             imprevisto.LigarBloqueio(bloqueio.Id);
             Auditar("agenda.bloqueio", nameof(BloqueioDaAgenda), bloqueio.Id, $"Agenda de {c.Eu.Nome} fechada em {c.Data:dd/MM/yyyy} pela ausência avisada pelo próprio profissional");

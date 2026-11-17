@@ -45,8 +45,9 @@ else
                 </div>
                 @if (pontos.Count > 1)
                 {
-                    <GraficoLinha Realizado="@pontos.Select(p => p.Valor).ToList()" Previsto="@(_aba == "pressao" ? pontos.Select(p => p.Valor2 ?? 0).ToList() : null)"
-                                  Rotulos="@Rotulos(pontos)" Marcador="@(pontos.Count - 1)" Etiqueta="@Numero(ultimo)" Maximo="@Teto(pontos)" Descricao="@Descricao(pontos)" />
+                    var piso = Piso(pontos);
+                    <GraficoLinha Realizado="@pontos.Select(p => p.Valor - piso).ToList()" Previsto="@(_aba == "pressao" ? pontos.Select(p => (p.Valor2 ?? piso) - piso).ToList() : null)"
+                                  Rotulos="@Rotulos(pontos)" Marcador="@(pontos.Count - 1)" Etiqueta="@Numero(ultimo)" Maximo="@(Teto(pontos) - piso)" Descricao="@Descricao(pontos)" />
                 }
             }
             @if (AtendimentoId is { } at && PodeRegistrar && _aba == "glicemia")
@@ -139,7 +140,17 @@ else
         return d == 0 ? "igual à medida anterior" : $"{(d > 0 ? "+" : "−")}{Math.Abs(d).ToString(formato, Formato.PtBr)} desde a anterior";
     }
 
-    private static decimal Teto(IReadOnlyList<PontoDeSinal> p) => Math.Ceiling(p.Max(x => Math.Max(x.Valor, x.Valor2 ?? 0)) * 1.15m);
+    private static decimal Teto(IReadOnlyList<PontoDeSinal> p) => Math.Ceiling(p.Max(x => Math.Max(x.Valor, x.Valor2 ?? 0)) * 1.05m);
+
+    /// <summary>
+    /// O gráfico parte de um piso perto da menor medida, para a variação aparecer (peso de 78 a 80 kg vira uma linha visível, não
+    /// reta). O eixo só mostra datas e a etiqueta mostra o número real: nada na tela promete um zero que não existe.
+    /// </summary>
+    private static decimal Piso(IReadOnlyList<PontoDeSinal> p)
+    {
+        var menor = p.Min(x => Math.Min(x.Valor, x.Valor2 ?? x.Valor));
+        return Math.Max(0, Math.Floor(menor * 0.9m / 5) * 5);
+    }
 
     private static IReadOnlyList<(int Indice, string Texto)> Rotulos(IReadOnlyList<PontoDeSinal> p) =>
         [(0, Mes(p[0].Em)), (p.Count - 1, Mes(p[^1].Em))];
