@@ -71,8 +71,12 @@
 @code {
     private readonly CancellationTokenSource _fim = new();
     private PainelDeChamada? _painel;
+    private readonly HashSet<Guid> _anunciadas = [];
     private bool _falhou, _som;
     private Guid? _nova;
+
+    /// <summary>De quanto em quanto tempo o painel relê as chamadas. 5 s na TV; os testes usam menos.</summary>
+    [Parameter] public TimeSpan Intervalo { get; set; } = TimeSpan.FromSeconds(5);
 
     protected override Task OnInitializedAsync() => LerAsync(primeira: true);
 
@@ -83,7 +87,7 @@
 
     private async Task AndarAsync(CancellationToken ct)
     {
-        using var relogio = new PeriodicTimer(TimeSpan.FromSeconds(5));
+        using var relogio = new PeriodicTimer(Intervalo);
         try
         {
             while (await relogio.WaitForNextTickAsync(ct))
@@ -99,20 +103,25 @@
         catch (ObjectDisposedException) { }
     }
 
-    /// <summary>Lê as chamadas. Chamada nova (outra no topo) ganha o destaque que entra e, com o som ligado, o toque.</summary>
+    /// <summary>
+    /// Lê as chamadas. Cada chamada ainda não anunciada (inclusive a rechamada da mesma pessoa, que é uma chamada nova)
+    /// ganha o destaque e, com o som ligado, os tons e a voz com nome e sala. A primeira leitura só registra o que já estava.
+    /// </summary>
     private async Task LerAsync(bool primeira)
     {
         try
         {
             var lido = await Fila.PainelAsync(_fim.Token);
-            var antes = _painel?.Chamadas.FirstOrDefault()?.ChamadaId;
-            var agora = lido.Chamadas.FirstOrDefault()?.ChamadaId;
+            var novas = ChamadasNovasDoPainel.Novas(lido, _anunciadas);
             _painel = lido;
             _falhou = false;
-            if (!primeira && agora is not null && agora != antes)
+            foreach (var c in lido.Chamadas) _anunciadas.Add(c.ChamadaId);
+            if (primeira || novas.Count == 0) return;
+            _nova = novas[^1].ChamadaId;
+            foreach (var c in novas)
             {
-                _nova = agora;
-                if (_som) await TocarAsync();
+                if (!_som) break;
+                await TocarAsync(c);
             }
         }
         catch (OperationCanceledException) when (_fim.IsCancellationRequested) { }
@@ -128,16 +137,17 @@
     private async Task LigarSomAsync()
     {
         if (_som) return;
-        try { _som = await JS.InvokeAsync<bool>("cdmlPainel.ativar"); }
+        try { _som = await JS.InvokeAsync<bool>("cdmlPainel.ativar"); }  // true só com o áudio rodando de verdade
         catch (JSException) { }
         catch (JSDisconnectedException) { }
         catch (InvalidOperationException) { }
     }
 
-    private async Task TocarAsync()
+    /// <summary>Toca e anuncia. Se o navegador recusar o áudio, o pé volta a pedir o toque: a tela não diz "Som ligado" calada.</summary>
+    private async Task TocarAsync(ChamadaNoPainel c)
     {
-        try { await JS.InvokeAsync<bool>("cdmlPainel.tocar"); }
-        catch (JSException) { }
+        try { _som = await JS.InvokeAsync<bool>("cdmlPainel.tocar", c.Nome, c.Sala); }
+        catch (JSException) { _som = false; }
         catch (JSDisconnectedException) { }
         catch (InvalidOperationException) { }
     }
