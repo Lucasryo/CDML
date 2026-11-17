@@ -1,0 +1,127 @@
+@using CDML.Aplicacao.Financeiro.Particular
+@inject IInicioDoParticular Servico
+@inject ILogger<HojeNoParticular> Log
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@* O particular primeiro (pedido do dono, 16/11/2026): o Início abre com o dinheiro de hoje no balcão, por forma, e com a
+   faixa do dia (caixa, atendimentos, o que os pacientes devem). Tudo vem pronto de ILeiturasDoParticular; a tela só desenha.
+   Três estados próprios: carregando, falha (com "Tentar de novo") e o dia sem nada, que diz o primeiro passo. A falha aqui
+   não derruba o resto do Início. *@
+
+@switch (_leitura.Estado)
+{
+    case EstadoDaLeitura.Carregando when _leitura.Dado is null:
+        <div class="destaque" aria-hidden="true" data-particular-carregando><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="valor" /></div>
+        break;
+    case EstadoDaLeitura.Falha:
+        <Aviso Tipo="erro" data-particular-falha><ChildContent>Não consegui ler o dia do particular. Nenhum lançamento foi alterado.</ChildContent>
+            <Acao><Botao Tipo="texto" OnClick="CarregarAsync">Tentar de novo</Botao></Acao></Aviso>
+        break;
+    default:
+        var d = _leitura.Dado!;
+        var r = d.Recebido;
+        <CartaoEmDestaque Id="particular-titulo" Icone="dinheiro" Rotulo="Entrou no balcão hoje" Quantia="r.Total" Chave="particular-hoje"
+                          Apoio="@ApoioDoRecebido(r)" data-destaque-particular>
+            <Acoes>
+                <dl class="popout__dados" data-formas>
+                    <dt>Dinheiro</dt><dd data-forma="dinheiro">@Formato.Dinheiro(r.Dinheiro)</dd>
+                    <dt>PIX</dt><dd data-forma="pix">@Formato.Dinheiro(r.Pix)</dd>
+                    <dt>Cartão</dt><dd data-forma="cartao">@Formato.Dinheiro(r.Cartao)</dd>
+                </dl>
+            </Acoes>
+        </CartaoEmDestaque>
+
+        <FaixaDeIndicadores Colunas="3" Rotulo="O dia do particular">
+            <Indicador Rotulo="Caixa do dia" Indice="1" data-particular="caixa">
+                <ChildContent>
+                    @if (d.Caixas.Gavetas.Count == 0)
+                    {
+                        <span class="suave" data-caixa-estado="sem-gaveta">Sem gaveta</span>
+                    }
+                    else if (d.Caixas.AlgumAberto)
+                    {
+                        <Selo Tipo="sucesso" Texto="Aberto" data-caixa-estado="aberto" />
+                    }
+                    else
+                    {
+                        <Selo Texto="Fechado" data-caixa-estado="fechado" />
+                    }
+                </ChildContent>
+                <ApoioRico>
+                    <span>@ApoioDoCaixa(d.Caixas)</span>
+                    <a href="@HrefDoCaixa(d.Caixas)" data-porta-caixa>@AcaoDoCaixa(d.Caixas)</a>
+                </ApoioRico>
+            </Indicador>
+            <Indicador Rotulo="Atendimentos hoje" Indice="2" data-particular="atendimentos">
+                <ChildContent><span class="valor valor--medio num" data-atendimentos-total>@d.Atendimentos.Total.ToString("N0", Formato.PtBr)</span></ChildContent>
+                <ApoioRico>
+                    <span data-atendimentos-resumo>@ResumoDosAtendimentos(d.Atendimentos)</span>
+                    <a href="recepcao" data-porta-recepcao>Ver a fila</a>
+                </ApoioRico>
+            </Indicador>
+            <Indicador Rotulo="Pacientes devem" Indice="3" data-particular="a-receber">
+                <ChildContent><span data-a-receber-particular><Valor Quantia="d.AReceber.EmAberto.Valor" /></span></ChildContent>
+                <ApoioRico>
+                    <span>@ApoioDoAReceber(d.AReceber)</span>
+                    <a href="@Enderecos.Receber(SituacaoDoTitulo.Vencido)" data-porta-a-receber>Cobrar</a>
+                </ApoioRico>
+            </Indicador>
+        </FaixaDeIndicadores>
+        break;
+}
+
+@code {
+    private readonly Leitura<DiaDoParticular> _leitura = new();
+
+    /// <summary>O total de convênio a receber, para o bloco secundário do Início (lido junto, na mesma leitura).</summary>
+    [Parameter] public EventCallback<DiaDoParticular> AoLer { get; set; }
+
+    protected override Task OnInitializedAsync() => CarregarAsync();
+
+    public async Task CarregarAsync()
+    {
+        await _leitura.CarregarAsync(Servico.DiaAsync, null, () => Relogio.Agora, ex => Log.LogError(ex, "Início: falha ao ler o dia do particular."));
+        if (_leitura.Dado is { } dia && _leitura.Estado == EstadoDaLeitura.Pronto) await AoLer.InvokeAsync(dia);
+    }
+
+    internal static string ApoioDoRecebido(RecebidoNoDia r) => r.Recebimentos == 0
+        ? "Nenhum recebimento no balcão ainda hoje"
+        : Formato.Quantos(r.Recebimentos, "recebimento no balcão", "recebimentos no balcão");
+
+    internal static string ApoioDoCaixa(CaixasDoDia c)
+    {
+        var aberto = c.Gavetas.FirstOrDefault(g => g.Aberto);
+        if (c.Gavetas.Count == 0)
+        {
+            return "Cadastre a gaveta do balcão";
+        }
+
+        var texto = aberto is not null
+            ? $"{aberto.Gaveta}{(aberto.Operador is { } o ? $", {o}" : "")}{(aberto.AbertoEm is { } em ? $", desde {Formato.Hora(em)}" : "")}"
+            : c.Gavetas.FirstOrDefault(g => g.FechadoEm is not null) is { FechadoEm: { } f } ? $"Fechado às {Formato.Hora(f)}" : "Ninguém abriu hoje";
+        return c.ParaConferir > 0 ? $"{texto} · {Formato.Quantos(c.ParaConferir, "fechamento a conferir", "fechamentos a conferir")}" : texto;
+    }
+
+    internal static string HrefDoCaixa(CaixasDoDia c) => c.Gavetas.Count == 0 ? "configuracao/cadastros" : c.ParaConferir > 0 ? "caixa?aba=conferir" : "caixa";
+
+    internal static string AcaoDoCaixa(CaixasDoDia c) => c.Gavetas.Count == 0 ? "Cadastrar" : c.ParaConferir > 0 ? "Conferir" : c.AlgumAberto ? "Ver o caixa" : "Abrir o caixa";
+
+    internal static string ResumoDosAtendimentos(AtendimentosDoDia a)
+    {
+        if (a.Total == 0)
+        {
+            return "Nenhum particular marcado hoje";
+        }
+
+        var partes = new List<string> { $"{a.Pagos.ToString("N0", Formato.PtBr)} {(a.Pagos == 1 ? "pago" : "pagos")}" };
+        if (a.EmAberto > 0) partes.Add($"{a.EmAberto.ToString("N0", Formato.PtBr)} a receber");
+        if (a.APorVir > 0) partes.Add($"{a.APorVir.ToString("N0", Formato.PtBr)} a vir");
+        if (a.Faltas > 0) partes.Add(Formato.Quantos(a.Faltas, "falta", "faltas"));
+        return string.Join(" · ", partes);
+    }
+
+    internal static string ApoioDoAReceber(AReceberDoParticular a) => a.EmAberto.Quantidade == 0
+        ? "Nenhum paciente devendo"
+        : a.Vencido.Valor > 0
+            ? $"{Formato.Dinheiro(a.Vencido.Valor)} vencido · {Formato.Quantos(a.Pacientes, "paciente", "pacientes")}"
+            : $"Nada vencido · {Formato.Quantos(a.Pacientes, "paciente", "pacientes")}";
+}

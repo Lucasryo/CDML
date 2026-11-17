@@ -20,7 +20,7 @@
     <div class="painel-cab__titulo">
         <div class="linha g-8">
             <h1>Início</h1>
-            <AjudaDaTela @ref="_ajuda" Tela="Início" Serve="Mostra o que entrou no período, o que há a receber dos convênios e o que pede ação hoje." Termos="Termos" AoAbrir="Fechar" />
+            <AjudaDaTela @ref="_ajuda" Tela="Início" Serve="Mostra o dinheiro de hoje no balcão, o caixa, os atendimentos do dia, o que os pacientes devem e o que pede ação. Os convênios ficam embaixo." Termos="Termos" AoAbrir="Fechar" />
         </div>
         <p data-saudacao>@Saudacao</p>
     </div>
@@ -68,22 +68,8 @@
         var i = p.Indicadores;
         <div class="inicio">
             <div class="inicio__pilha">
-                @* ---------- Cartão em destaque: a receber de convênios ---------- *@
-                @if (_convenios is { } cv)
-                {
-                    <CartaoEmDestaque Id="destaque-titulo" Icone="receber" Rotulo="A receber de convênios" Quantia="cv.Total" Chave="painel-convenios" Acao="_acao" Apoio="@ApoioDoDestaque(cv)" data-destaque>
-                        <Acoes><Botao Compacto="true" Href="receber?visao=convenio" data-porta-convenios>Ver por convênio</Botao></Acoes>
-                    </CartaoEmDestaque>
-                }
-                else if (_vivoFalhou)
-                {
-                    <Aviso Tipo="erro" data-falha-do-destaque><ChildContent>Não consegui ler o que há a receber dos convênios. Nenhum lançamento foi alterado.</ChildContent>
-                        <Acao><Botao Tipo="texto" OnClick="CarregarAsync">Tentar de novo</Botao></Acao></Aviso>
-                }
-                else
-                {
-                    <div class="destaque" aria-hidden="true"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="valor" /></div>
-                }
+                @* ---------- O particular primeiro: o dinheiro de hoje no balcão e o dia (caixa, atendimentos, pacientes devem) ---------- *@
+                <HojeNoParticular />
 
                 @* ---------- Faixa de indicadores (fio fino, sem ícone) ---------- *@
                 <FaixaDeIndicadores Colunas="2" Rotulo="Números de hoje">
@@ -221,12 +207,19 @@
             </section>
         </div>
 
-        @* ---------- A receber por convênio, em tabela, com total que fecha ---------- *@
+        @* ---------- Convênios: bloco secundário, embaixo (a clínica é popular; o particular vem primeiro) ---------- *@
         <section class="secao" aria-labelledby="convenio-titulo" data-por-convenio>
-            <h2 id="convenio-titulo">A receber por convênio</h2>
+            <div class="linha g-8 secao__cab">
+                <h2 id="convenio-titulo">Convênios</h2>
+                @if (_convenios is { } cv)
+                {
+                    <span class="suave t-12" data-convenios-resumo>@Formato.Dinheiro(cv.Total) a receber · @ApoioDoDestaque(cv)</span>
+                    <Botao Compacto="true" Tipo="texto" Href="receber?visao=convenio" data-porta-convenios>Ver por convênio</Botao>
+                }
+            </div>
             @if (_convenios is null && _vivoFalhou)
             {
-                <Aviso Tipo="erro"><ChildContent>Não consegui ler o que há a receber por convênio. Nenhum lançamento foi alterado.</ChildContent>
+                <Aviso Tipo="erro" data-falha-do-destaque><ChildContent>Não consegui ler o que há a receber dos convênios. Nenhum lançamento foi alterado.</ChildContent>
                     <Acao><Botao Tipo="texto" OnClick="CarregarAsync">Tentar de novo</Botao></Acao></Aviso>
             }
             else if (_convenios is null)
