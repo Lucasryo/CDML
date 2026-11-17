@@ -1,4 +1,4 @@
-using Bunit;
+﻿using Bunit;
 using Bunit.TestDoubles;
 using CDML.Aplicacao.Faturamento;
 using CDML.Web.Previa;
@@ -53,9 +53,12 @@ public class GuiasConferenciaTests : ContextoDasTelas
         var b = Services.GetRequiredService<BancoDasGuiasDaPrevia>();
         var operadora = b.Convenios.Single(c => c.Nome == "Operadora Exemplo").Convenio.Id;
         var t = Abrir();
-        LinhaDa(t, 160).QuerySelector(".titulo__nome")!.Click();
+        // Achar e clicar num passo só, na fila do renderizador (como GuiasTelaTests.NaLinha): a tela redesenha entre o
+        // Find e o Click, e na suíte inteira o clique caía num manipulador já trocado.
+        LinhaDa(t, 160);
+        NaFila(t, () => t.Find("li[data-guia][data-guia-numero='160'] .titulo__nome").Click());
         Esperar(t, () => t.FindAll("[data-detalhe] [data-acao-trilha=resolver]").Count == 1);
-        t.Find("[data-detalhe] [data-acao-trilha=resolver]").Click();
+        NaFila(t, () => t.Find("[data-detalhe] [data-acao-trilha=resolver]").Click());
         Esperar(t, () => t.FindAll("[data-porta=IncluirPreco]").Count == 1);
 
         t.Find("#ng-item-0").TextContent.Should().Contain("40316491 · sem preço", "o código da guia aparece mesmo fora da tabela vigente");
