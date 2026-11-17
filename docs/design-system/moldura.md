@@ -1,10 +1,31 @@
-# A moldura: trilho, painel do módulo e o menu que recolhe
+# A moldura: uma sidebar só e o conteúdo em largura total
 
-A moldura da v6 é o que cerca toda tela: o **trilho** de módulos (80 px, ícone e nome), o **painel do módulo** (224 px;
-200 px abaixo de 1280) com a clínica, o sino, a busca, os itens do módulo, o "ver como" da prévia e a conta no pé, e o
-**conteúdo**. Mora em `src/CDML.Web/Components/Layout/MainLayout.razor`; o estilo, em `componentes.css` (seção da
-moldura); o comportamento do navegador, em `wwwroot/js/cdml.js` (`cdml.menu`). Decisão e opções comparadas:
-[`moldura-e-perfis.md`](../decisoes/moldura-e-perfis.md).
+Desde 16/11/2026 (pedido do dono: "não faz sentido ter 2 sidebar"; rumo v7 (a) e (b)) a moldura é **uma sidebar** e o
+**conteúdo**. A sidebar (240 px aberta, 80 px recolhida) tem, no alto, a marca, a clínica, o sino e a busca (`Ctrl K`);
+no meio, os módulos em **grupos acordeão**; no pé, o "ver como" da prévia, a conta e "Recolher". Mora em
+`src/CDML.Web/Components/Layout/MainLayout.razor`; o menu, em `Moldura/MenuDoSistema.cs`; o estilo, em `componentes.css`
+(seção da moldura); o comportamento do navegador, em `wwwroot/js/cdml.js` (`cdml.menu`). Substitui o trilho de módulos
+mais o painel do módulo da v6 ([`moldura-e-perfis.md`](../decisoes/moldura-e-perfis.md) guarda a história).
+
+## Os grupos
+
+- Ordem: Início · Recepção · Consultório · Particular · Financeiro · Faturamento · Análise · Cadastros. Clínica popular,
+  foco no particular: o convênio (Faturamento) vem depois do particular e do financeiro.
+- Ao entrar numa tela, só o grupo dela fica aberto; abrir outro não fecha o atual; o grupo da tela atual não fecha.
+  A seta gira em 160 ms; a gaveta abre em 200 ms (altura); fechada, fica `inert` (fora do Tab e do leitor de tela).
+- Grupo com um item só vira **item solto** (link direto), com o nome do módulo.
+- Item: normal · hover (`--cor-hover`, 120 ms) · ativo (`--cor-acao-suave`, texto `--cor-acao-texto`, barra de 4 px
+  `--cor-acao` à esquerda) · com contagem (número simples à direita) · fase 2 (texto suave, `aria-disabled`).
+- O cabeçalho do grupo mostra a **soma** das contagens dos itens dele.
+- Saíram desta versão (rumo v7): o item "Pré-atendimento", o botão "Atender ligação" e o comando "Atender ligação" do
+  `Ctrl K`. As telas e o domínio são da frente da Régua de Cobrança.
+
+## Largura total (rumo v7 (b))
+
+O conteúdo ocupa toda a largura que sobra da sidebar, de 1024 a 1920+; não há `--larg-pagina-max`. A margem do conteúdo
+é `--respiro-pagina` e o vão da grade, `--vao-grade`: 24/16 até 1439 px, 32/24 até 1679 px, 40/24 acima. A grade de 12
+colunas é `.grade-12` com `.span-N` (vira uma coluna abaixo de 1152 px). Formulário (`.larg-form`): o cartão ocupa a
+coluna inteira e o texto e os campos dentro dele ficam em até 720 px de linha.
 
 ## Atalhos de teclado da moldura
 
@@ -21,26 +42,25 @@ moldura); o comportamento do navegador, em `wwwroot/js/cdml.js` (`cdml.menu`). D
 do Enter (`Backslash`). As duas valem. Nenhum navegador usa `Ctrl \`, e ele não conflita com o `Ctrl K`. Todo atalho
 novo entra nesta tabela e no `aria-keyshortcuts` do controle que ele aciona.
 
-## O menu que recolhe
+## A sidebar que recolhe
 
-| | Aberto | Recolhido |
+| | Aberta (240) | Recolhida (80) |
 |---|---|---|
-| Colunas | trilho 80 · painel 224 (200 abaixo de 1280) · conteúdo | trilho 80 · conteúdo (`--larg-nav-recolhida`) |
-| Botão (pé do trilho, `[data-alternar-menu]`) | "Recolher o menu", `aria-expanded="true"` | "Abrir o menu", `aria-expanded="false"` |
-| Sino | no alto do painel, ao lado da clínica | no pé do trilho; o painel de avisos abre ao lado dele |
-| Conta (modo escuro, Minha conta, Sair) | no pé do painel | nas iniciais, no pé do trilho; o menu abre ao lado |
-| "Ver como" (só prévia) | faixa âmbar no pé do painel | dentro do menu da conta |
-| Busca | caixa "Buscar · Ctrl K" no painel | o "+" do trilho e o `Ctrl K` |
-| Itens do módulo | no painel | no `Ctrl K`; o trilho leva ao primeiro item de cada módulo |
+| Módulos | grupos acordeão com os itens | ícone com o nome por baixo (12 px); passar o mouse ou focar abre um **pop-out lateral** com os itens (160 ms; fecha em 120 ms; a borda esquerda transparente é a área segura do caminho); clicar leva ao primeiro item |
+| Pendências | soma no cabeçalho do grupo, número em cada item | ponto no ícone do módulo |
+| Busca | caixa "Buscar · Ctrl K" no alto | ícone no pé e o `Ctrl K` |
+| Sino | no alto, ao lado da clínica | no pé; o painel de avisos abre ao lado |
+| Conta (modo escuro, Minha conta, Sair) | no pé | nas iniciais, no pé; o menu abre ao lado |
+| "Ver como" (só prévia) | faixa âmbar no pé | dentro do menu da conta |
+| Botão (`#botao-do-menu`, `[data-alternar-menu]`) | "Recolher o menu", `aria-expanded="true"` | "Abrir o menu", `aria-expanded="false"` |
 
 - **Estado:** `data-menu="recolhido|aberto"` no `<html>`, posto pelo servidor a partir do cookie `cdml-menu`
-  (`PreferenciaDoMenu`) — nada pisca ao carregar. Sem cookie, o CSS decide: recolhido abaixo de 1152 px, aberto acima.
-- **CSS por variáveis:** `--larg-nav-atual`, `--menu-visibilidade`, `--menu-opacidade` e `--menu-borda`, definidas em
-  `:root` e trocadas por `:root[data-menu="recolhido"]` (e, sem escolha, pelo ponto de quebra de 1151 px). Nenhuma
-  medida solta.
-- **Movimento:** a coluna `grid-template-columns` em `--mov-200` com `--curva-padrao`; o painel some em `--mov-120` e
-  fica `visibility: hidden` no fim (fora do Tab e do leitor de tela). Com "reduzir movimento", zero.
-- **Foco:** o botão não sai do lugar; recolher pelo teclado com o foco dentro do painel leva o foco ao botão.
-- **Janela baixa:** o pé do trilho é `sticky`; os módulos rolam por baixo dele.
-- **Avisos lidos:** o sino troca de lugar, mas o "lido nesta sessão" mora em `LidosDaCentral` (por circuito).
-- **Testes:** `tests/CDML.Testes/Telas/MenuRecolhivelTests.cs`.
+  (`PreferenciaDoMenu`) — nada pisca ao carregar. Sem cookie, recolhida abaixo de 1152 px, aberta acima.
+- **CSS:** a largura da coluna vem de `--larg-nav-atual` (trocada por `:root[data-menu="recolhido"]` e, sem escolha, pelo
+  ponto de quebra de 1151 px); o desenho da recolhida vem da classe `.app--recolhida`, que a moldura põe nos dois casos.
+- Só o meio (os grupos) rola; o topo e o pé ficam sempre à vista.
+- **Movimento:** a coluna em `--mov-200` (`--curva-padrao`), a gaveta em 200, a seta em 160, o pop-out em 160/120. Com
+  "reduzir movimento", tudo zero.
+- **Foco:** o botão não sai do lugar; recolher pelo teclado com o foco dentro da sidebar leva o foco ao botão.
+- **Avisos lidos:** o sino troca de lugar ao recolher, mas o "lido nesta sessão" mora em `LidosDaCentral` (por circuito).
+- **Testes:** `tests/CDML.Testes/Telas/MolduraTests.cs`, `MenuRecolhivelTests.cs` e `AcessoPorPerfilTests.cs`.

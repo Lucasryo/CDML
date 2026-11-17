@@ -39,7 +39,7 @@ public class AcessoPorPerfilTests : ContextoDasTelas
     private static readonly string[] Faturamento = ["Painel do faturamento", "Guias", "Autorizações", "Auditoria e lotes", "Demonstrativos", "Glosas e recursos"];
     private static readonly string[] Financeiro = ["Contas a receber", "Contas a pagar", "Contas recorrentes", "Conciliação", "Previsão de caixa", "Fluxo e resultado", "Repasses", "Fechamento do mês"];
 
-    private const string Recepcao = " | Recepção: Recepção do dia, Agenda, Pré-atendimento, Recados e pendências, Retenção, Pacientes, Caixa do balcão, Salas e painel";
+    private const string Recepcao = " | Recepção: Recepção do dia, Agenda, Recados e pendências, Retenção, Pacientes, Caixa do balcão, Salas e painel";
     private const string Consultorio = " | Consultório: Minha agenda";
 
     /// <summary>Quem RECEBE recado (profissional, faturamento, financeiro, gerência) tem a porta "Recados" no Início; a recepção, não (ela tem Recados e pendências).</summary>
@@ -48,15 +48,15 @@ public class AcessoPorPerfilTests : ContextoDasTelas
     /// <summary>O menu de cada perfil, módulo a módulo. O profissional vê a própria agenda no módulo Consultório, nunca dentro da Recepção.</summary>
     public static TheoryData<string, string> Perfis() => new()
     {
-        { "Master", InicioComRecados + Recepcao + Consultorio + " | Faturamento: " + string.Join(", ", Faturamento) + " | Financeiro: " + string.Join(", ", Financeiro)
-            + " | Particular: Caixa do dia, Régua de cobrança | Análise: Indicadores"
+        { "Master", InicioComRecados + Recepcao + Consultorio + " | Particular: Caixa do dia, Régua de cobrança | Financeiro: " + string.Join(", ", Financeiro)
+            + " | Faturamento: " + string.Join(", ", Faturamento) + " | Análise: Indicadores"
             + " | Cadastros: Primeira configuração, Convênios e preços, Tabela do particular, Profissionais da clínica, Especialidades e exames, Cadastros, Usuários e acessos, Integrações" },
         // O Gerente configura o financeiro (15/11/2026): vê a Primeira configuração e as Integrações (só PIX, feriados e dados da clínica).
-        { "Gerente", InicioComRecados + Recepcao + Consultorio + " | Faturamento: " + string.Join(", ", Faturamento) + " | Financeiro: " + string.Join(", ", Financeiro)
-            + " | Particular: Caixa do dia, Régua de cobrança | Análise: Indicadores"
+        { "Gerente", InicioComRecados + Recepcao + Consultorio + " | Particular: Caixa do dia, Régua de cobrança | Financeiro: " + string.Join(", ", Financeiro)
+            + " | Faturamento: " + string.Join(", ", Faturamento) + " | Análise: Indicadores"
             + " | Cadastros: Primeira configuração, Convênios e preços, Tabela do particular, Profissionais da clínica, Especialidades e exames, Cadastros, Integrações" },
-        { "Financeiro", InicioComRecados + " | Faturamento: " + string.Join(", ", Faturamento) + " | Financeiro: " + string.Join(", ", Financeiro)
-            + " | Particular: Caixa do dia, Régua de cobrança | Análise: Indicadores | Cadastros: Convênios e preços, Tabela do particular, Profissionais da clínica, Cadastros" },
+        { "Financeiro", InicioComRecados + " | Particular: Caixa do dia, Régua de cobrança | Financeiro: " + string.Join(", ", Financeiro)
+            + " | Faturamento: " + string.Join(", ", Faturamento) + " | Análise: Indicadores | Cadastros: Convênios e preços, Tabela do particular, Profissionais da clínica, Cadastros" },
         // "Gerência configura" (16/11/2026): especialidades e tipos são da gerência; a recepção não vê o módulo Cadastros.
         { "Recepção", "Início: Início" + Recepcao },
         { "Profissional", InicioComRecados + Consultorio },
@@ -75,15 +75,15 @@ public class AcessoPorPerfilTests : ContextoDasTelas
 
     [Theory]
     [MemberData(nameof(Perfis))]
-    public void Cada_perfil_ve_exatamente_o_menu_dele_no_trilho_e_no_Ctrl_K(string perfil, string menuEsperado)
+    public void Cada_perfil_ve_exatamente_o_menu_dele_na_sidebar_e_no_Ctrl_K(string perfil, string menuEsperado)
     {
         var pessoa = Entrar(perfil);
 
         Menu(MenuDoSistema.VisiveisPara(pessoa)).Should().Be(menuEsperado);
 
         var m = RenderComponent<MainLayout>(p => p.Add(x => x.Body, (RenderFragment)(b => b.AddMarkupContent(0, "<h1>Conteúdo</h1>"))));
-        m.FindAll(".trilho__item > span:last-child").Select(t => t.TextContent)
-            .Should().Equal(MenuDoSistema.VisiveisPara(pessoa).Select(g => g.Titulo), "o trilho mostra só os módulos que sobram");
+        m.FindAll(".nav__secao-nome").Select(t => t.TextContent)
+            .Should().Equal(MenuDoSistema.VisiveisPara(pessoa).Select(g => g.Titulo), "a sidebar mostra só os módulos que sobram");
         NaFila(m, () => m.Find(".comando-gatilho").Click());
         var noComando = m.FindAll(".comando__item").Select(i => i.TextContent).ToList();
         noComando.Should().BeSubsetOf(MenuDoSistema.Todos.Select(i => i.Rotulo).Concat(MenuDoSistema.Acoes.Select(a => a.Rotulo)));
@@ -114,7 +114,7 @@ public class AcessoPorPerfilTests : ContextoDasTelas
         // Ctrl K: só o Início; nenhuma ação de dinheiro.
         var m = RenderComponent<MainLayout>(p => p.Add(x => x.Body, (RenderFragment)(b => b.AddMarkupContent(0, "<h1>Conteúdo</h1>"))));
         NaFila(m, () => m.Find(".comando-gatilho").Click());
-        m.FindAll(".comando__item").Select(i => i.TextContent).Should().Equal("Início", "Recepção do dia", "Agenda", "Pré-atendimento", "Recados e pendências", "Retenção", "Pacientes", "Caixa do balcão", "Salas e painel", "Atender ligação");
+        m.FindAll(".comando__item").Select(i => i.TextContent).Should().Equal("Início", "Recepção do dia", "Agenda", "Recados e pendências", "Retenção", "Pacientes", "Caixa do balcão", "Salas e painel");
         m.Find(".comando").TextContent.Should().NotContain("R$");
     }
 

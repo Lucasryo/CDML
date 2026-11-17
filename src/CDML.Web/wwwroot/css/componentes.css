@@ -76,7 +76,10 @@ kbd { display: inline-grid; place-items: center; min-width: var(--esp-24); heigh
 .grade--4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .grade--lado { grid-template-columns: minmax(0, 1fr) var(--larg-detalhe); gap: var(--esp-16); align-items: start; }
 .ocupa-tudo { grid-column: 1 / -1; }
-.larg-form { max-width: var(--larg-720); }
+/* Formulário (rumo v7 (b)): o cartão ocupa a coluna inteira (nenhuma faixa vazia à direita); o texto e os campos dentro dele
+   ficam em até 720 px de linha. O cabeçalho do cartão (título e selo) vai de ponta a ponta. */
+.larg-form { width: 100%; }
+.larg-form > :not(.cartao__cab) { max-width: var(--larg-720); }
 
 /* ================= Entrada em cena (uma vez, curta) ================= */
 @keyframes entra { from { opacity: 0; transform: translateY(var(--desloca-entrada)); } to { opacity: 1; transform: none; } }
@@ -84,90 +87,125 @@ kbd { display: inline-grid; place-items: center; min-width: var(--esp-24); heigh
 .entra { animation: entra var(--mov-entrada) var(--curva-entrada) both; animation-delay: calc(var(--i, 0) * var(--mov-escalonar)); }
 
 /* ================= Estrutura ================= */
-/* O painel do módulo recolhe (decisão do dono, 15/11/2026; docs/design-system/moldura.md). O estado mora no data-menu do
-   <html> (cookie da pessoa); sem escolha, abaixo de 1152 px ele nasce recolhido. Tudo o que muda sai destas variáveis:
-   a coluna encolhe em 200 ms, o painel some em 120 ms e só fica invisível (fora do Tab e do leitor de tela) no fim. */
-:root { --larg-nav-atual: var(--larg-nav); --menu-visibilidade: visible; --menu-opacidade: 1; --menu-borda: var(--traco-1); }
-:root[data-menu="recolhido"] { --larg-nav-atual: var(--larg-nav-recolhida); --menu-visibilidade: hidden; --menu-opacidade: 0; --menu-borda: 0; }
-.app { display: grid; grid-template-columns: var(--larg-trilho) var(--larg-nav-atual) minmax(0, 1fr); grid-template-rows: auto; min-height: var(--alt-tela);
+/* A sidebar única (pedido do dono, 16/11/2026; rumo v7 (a); docs/design-system/moldura.md). Aberta, 240 px; recolhida, 80 px,
+   só ícones com o nome por baixo. O estado mora no data-menu do <html> (cookie da pessoa); sem escolha, abaixo de 1152 px
+   ela nasce recolhida. Fundo branco, fio à direita, sem sombra; rola por dentro e o pé fica fixo. Tempos dos tokens
+   (zero com "reduzir movimento"). O conteúdo ocupa todo o resto da largura. */
+:root { --larg-nav-atual: var(--larg-nav); --nav-texto: inline; }
+:root[data-menu="recolhido"] { --larg-nav-atual: var(--larg-nav-recolhida); }
+/* O desenho da recolhida vem da classe que a moldura põe (com cookie ou pela largura, sem cookie): os dois casos ficam iguais. */
+.app--recolhida { --nav-texto: none; }
+.app { display: grid; grid-template-columns: var(--larg-nav-atual) minmax(0, 1fr); min-height: var(--alt-tela);
   transition: grid-template-columns var(--mov-200) var(--curva-padrao); }
-/* v6: trilho de módulos e painel do módulo. O fundo e a borda ficam na COLUNA (altura da página inteira); o conteúdo de cada um fica preso no alto da janela. */
-.app::before { content: ""; grid-column: 1; grid-row: 1; background: var(--cor-trilho-fundo); border-right: var(--traco-1) solid var(--cor-nav-borda); }
-.app::after { content: ""; grid-column: 2; grid-row: 1; background: var(--cor-nav-fundo); border-right: var(--menu-borda) solid var(--cor-nav-borda); }
-.app > .trilho { grid-column: 1; grid-row: 1; align-self: start; }
-.app > .nav { grid-column: 2; grid-row: 1; align-self: start; }
-.app > :not(.nav):not(.trilho) { grid-column: 3; grid-row: 1; min-width: 0; }
-.trilho { position: sticky; top: 0; height: var(--alt-tela); max-height: var(--alt-tela); overflow-y: auto; display: flex; flex-direction: column; align-items: center; gap: var(--esp-16); padding: var(--esp-16) 0; }
-.trilho__marca { display: flex; color: var(--cor-logo); }
-.trilho__lista { display: flex; flex-direction: column; gap: var(--esp-8); width: 100%; }
-.trilho__item { position: relative; display: flex; flex-direction: column; align-items: center; gap: var(--esp-4); padding: var(--esp-4) 0; color: var(--cor-texto-suave); font: var(--tipo-rotulo); transition: color var(--mov-rapido) var(--curva-padrao); }
-.trilho__item:hover { color: var(--cor-texto); text-decoration: none; }
-.trilho__icone { position: relative; width: var(--controle-40); height: var(--controle-40); display: grid; place-items: center; border-radius: var(--raio-8); border: var(--traco-1) solid transparent; transition: background-color var(--mov-rapido) var(--curva-padrao), border-color var(--mov-rapido) var(--curva-padrao); }
-.trilho__item:hover .trilho__icone { background: var(--cor-superficie); }
-.trilho__item[aria-current="true"] { color: var(--cor-texto); }
-.trilho__item[aria-current="true"] .trilho__icone { background: var(--cor-superficie); border-color: var(--cor-borda); }
-.trilho__item[aria-current="true"]::before { content: ""; position: absolute; left: 0; top: var(--esp-8); width: var(--traco-2); height: var(--esp-32); border-radius: var(--raio-pilula); background: var(--cor-acao); }
-/* O pé do trilho: o botão que recolhe e abre o menu (sempre no mesmo lugar) e, com o menu recolhido, o sino e a conta. */
-/* Em janela baixa, os módulos rolam por baixo do pé; o pé fica sempre à vista. */
-.trilho__pe { margin-top: auto; position: sticky; bottom: 0; display: flex; flex-direction: column; align-items: center; gap: var(--esp-8); align-self: stretch; margin-right: var(--traco-1);
-  padding-top: var(--esp-8); background: var(--cor-trilho-fundo); }
-.trilho__recolhe { width: var(--controle-40); height: var(--controle-40); flex: none; display: grid; place-items: center; border: var(--traco-1) solid transparent; border-radius: var(--raio-8);
-  background: transparent; color: var(--cor-texto-suave); cursor: pointer; transition: background-color var(--mov-rapido) var(--curva-padrao), color var(--mov-rapido) var(--curva-padrao); }
-.trilho__recolhe:hover { background: var(--cor-superficie); border-color: var(--cor-borda); color: var(--cor-texto); }
-.trilho__conta > summary { list-style: none; cursor: pointer; display: grid; place-items: center; width: var(--controle-40); height: var(--controle-40); border-radius: var(--raio-pilula); }
-.trilho__conta > summary::-webkit-details-marker { display: none; }
-.trilho__conta > summary:hover, .trilho__conta[open] > summary { background: var(--cor-hover); }
-/* O trilho rola (e cortaria o que passa da largura dele): o menu da conta e o painel do sino ficam presos à janela, ao lado do pé do trilho. */
-.trilho__conta .trilho__menu { position: fixed; left: calc(var(--larg-trilho) + var(--esp-8)); right: auto; bottom: var(--esp-16); top: auto; margin: 0; width: var(--larg-240); z-index: var(--z-popout); }
-.trilho__menu-nome { padding: var(--esp-4) var(--esp-8); }
-.central--trilho { margin-left: 0; }
-.central--trilho .popout.central__painel { top: auto; bottom: var(--esp-16); left: calc(var(--larg-trilho) + var(--esp-8)); }
-.trilho:has(.central__painel), .trilho:has(.trilho__conta[open]) { z-index: var(--z-paleta); }
-.trilho__ponto { position: absolute; top: var(--esp-4); right: var(--esp-4); width: var(--esp-8); height: var(--esp-8); border-radius: var(--raio-pilula); background: var(--cor-hoje-vivo); }
-.icone--20 { width: var(--icone-20); height: var(--icone-20); }
-.nav {
-  position: sticky; top: 0; height: var(--alt-tela); overflow-y: auto; overflow-x: hidden;
-  display: flex; flex-direction: column; gap: var(--esp-16);
-  padding: var(--esp-16) var(--esp-8) var(--esp-16);
-  visibility: var(--menu-visibilidade); opacity: var(--menu-opacidade);
-  transition: opacity var(--mov-120) var(--curva-padrao), visibility var(--mov-200);
-}
-/* A marca no menu: assinatura de 40 px com 8 px de área de proteção em volta (regra da marca). */
+.app::before { content: ""; grid-column: 1; grid-row: 1; background: var(--cor-superficie); border-right: var(--traco-1) solid var(--cor-fio); }
+.app > .nav { grid-column: 1; grid-row: 1; align-self: start; }
+.app > .app__conteudo { grid-column: 2; grid-row: 1; min-width: 0; }
+/* Só o meio (os grupos) rola: o topo e o pé ficam sempre à vista, e nada do topo (a dica do sino) alarga a rolagem. */
+.nav { position: sticky; top: 0; z-index: var(--z-topo); height: var(--alt-tela);
+  display: flex; flex-direction: column; gap: var(--esp-16); padding: var(--esp-16) var(--esp-16) 0; }
+.app--recolhida .nav { align-items: center; padding: var(--esp-16) var(--esp-4) 0; }
+.nav__texto { display: var(--nav-texto); }
+.nav__topo { display: flex; align-items: center; gap: var(--esp-8); min-height: var(--controle-40); }
+.nav__marca { display: flex; align-items: center; gap: var(--esp-8); min-width: 0; color: var(--cor-texto); font: var(--tipo-nome); }
+.nav__marca:hover { text-decoration: none; }
+.nav__marca-nome { display: var(--nav-texto); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.central.central--trilho { margin-left: 0; }
+/* A marca: o símbolo em 40 px, com a área de proteção da regra da marca. */
 .logotipo { display: block; flex: none; color: var(--cor-logo); line-height: 0; }
 .logotipo svg { display: block; height: 100%; width: auto; max-width: 100%; }
 .logotipo--nav { height: var(--controle-40); }
 .logotipo--config { height: var(--controle-48); }
-.nav__grupo { display: flex; flex-direction: column; gap: var(--esp-4); }
-.nav__titulo { padding: var(--esp-4) var(--esp-8); color: var(--cor-nav-titulo); font-size: var(--texto-12); line-height: var(--linha-12); font-weight: var(--peso-medio); }
-.nav__item {
-  position: relative; display: flex; align-items: center; gap: var(--esp-8); height: var(--controle-32); padding: 0 var(--esp-8);
-  border-radius: var(--raio-8); color: var(--cor-nav-texto); font-weight: var(--peso-medio);
-  transition: background-color var(--mov-rapido) var(--curva-padrao), color var(--mov-rapido) var(--curva-padrao);
+.app--recolhida .comando-gatilho { width: var(--controle-40); padding: 0; justify-content: center; border-radius: var(--raio-pilula); }
+
+/* Os grupos (acordeão): o módulo é o cabeçalho; os itens descem dele, recuados e sem ícone (menos tinta). */
+.nav__secoes { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; align-self: stretch; display: flex; flex-direction: column; gap: var(--esp-4); padding-bottom: var(--esp-16); }
+.app--recolhida .nav__secoes { gap: var(--esp-8); align-items: center; }
+.nav__secao { position: relative; }
+.nav__secao-cab {
+  position: relative; display: flex; align-items: center; gap: var(--esp-8); width: 100%; height: var(--controle-40); padding: 0 var(--esp-8);
+  border: 0; border-radius: var(--raio-8); background: transparent; color: var(--cor-nav-texto); font: var(--tipo-corpo); font-weight: var(--peso-medio); text-align: left; cursor: pointer;
+  transition: background-color var(--mov-120) var(--curva-padrao), color var(--mov-120) var(--curva-padrao);
 }
+.nav__secao-cab:hover { background: var(--cor-hover); color: var(--cor-texto); text-decoration: none; }
+.nav__secao-cab[data-atual="true"] { color: var(--cor-texto); font-weight: var(--peso-forte); }
+.nav__secao-icone { position: relative; display: grid; place-items: center; width: var(--esp-24); height: var(--esp-24); flex: none; }
+.nav__secao-nome { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nav__seta { flex: none; color: var(--cor-texto-suave); transform: rotate(-90deg); transition: transform var(--mov-160) var(--curva-padrao); }
+.nav__secao-cab[aria-expanded="true"] .nav__seta { transform: none; }
+/* A gaveta do grupo: a altura vai de 0 ao conteúdo em 200 ms; fechada, fica fora do Tab (inert) e invisível. */
+.nav__gaveta { display: grid; grid-template-rows: 0fr; visibility: hidden;
+  transition: grid-template-rows var(--mov-200) var(--curva-padrao), visibility var(--mov-200); }
+.nav__gaveta[data-aberta="true"] { grid-template-rows: 1fr; visibility: visible; transition: grid-template-rows var(--mov-200) var(--curva-padrao); }
+.nav__gaveta-dentro { min-height: 0; overflow: hidden; }
+.nav__itens { display: flex; flex-direction: column; gap: var(--esp-4); padding: var(--esp-4) 0 var(--esp-8) var(--esp-32); }
+/* Item: normal · hover (120 ms) · ativo (fundo lagoa clara, texto lagoa, barra de 4 px à esquerda) · com contagem · fase 2. */
+.nav__item, .nav__secao-cab--solto {
+  position: relative; display: flex; align-items: center; gap: var(--esp-8); height: var(--controle-32); padding: 0 var(--esp-8);
+  border-radius: var(--raio-8); color: var(--cor-nav-texto); font-weight: var(--peso-normal);
+  transition: background-color var(--mov-120) var(--curva-padrao), color var(--mov-120) var(--curva-padrao);
+}
+.nav__secao-cab--solto { height: var(--controle-40); font-weight: var(--peso-medio); }
 .nav__item > span:first-of-type { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nav__item:hover { background: var(--cor-hover); color: var(--cor-texto); text-decoration: none; }
-.nav__item[aria-current="page"] { background: var(--cor-nav-fundo-ativo); color: var(--cor-nav-texto-ativo); font-weight: var(--peso-forte); }
-.nav__item[aria-current="page"]::before { content: ""; position: absolute; left: calc(-1 * var(--esp-8)); top: var(--esp-8); width: var(--traco-2); height: var(--esp-16); border-radius: var(--raio-pilula); background: var(--cor-acao); }
+.nav__item[aria-current="page"], .nav__secao-cab--solto[aria-current="page"] { background: var(--cor-acao-suave); color: var(--cor-acao-texto); font-weight: var(--peso-forte); }
+.nav__item[aria-current="page"]::before, .nav__secao-cab--solto[aria-current="page"]::before { content: ""; position: absolute; left: 0; top: var(--esp-8); bottom: var(--esp-8); width: var(--esp-4); border-radius: var(--raio-pilula); background: var(--cor-acao); }
 .nav__item[aria-disabled="true"] { color: var(--cor-texto-suave); cursor: default; }
 .nav__item[aria-disabled="true"]:hover { background: none; color: var(--cor-texto-suave); }
 .nav__fase { font: var(--tipo-rotulo); padding: 0 var(--esp-8); border-radius: var(--raio-chip); background: var(--cor-superficie-3); color: var(--cor-texto-suave); }
-.nav__conta { min-width: var(--esp-24); height: var(--controle-24); padding: 0 var(--esp-8); border-radius: var(--raio-pilula); display: inline-grid; place-items: center; background: var(--cor-atencao-fundo); color: var(--cor-atencao-texto); font-size: var(--texto-12); line-height: var(--linha-12); font-weight: var(--peso-forte); font-variant-numeric: tabular-nums; }
-/* v6: a clínica no alto do painel e o usuário no pé, com o menu da conta abrindo para cima. */
-.nav__clinica { display: flex; align-items: center; gap: var(--esp-8); height: var(--controle-40); flex: none; padding: 0 var(--esp-8); border-radius: var(--raio-pilula); background: var(--cor-superficie-2); font-weight: var(--peso-forte); }
-.nav__clinica-nome { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.nav__clinica-inicial { width: var(--controle-24); height: var(--controle-24); display: grid; place-items: center; border-radius: var(--raio-pilula); background: var(--cor-superficie); border: var(--traco-1) solid var(--cor-borda); font-size: var(--texto-12); line-height: var(--linha-12); color: var(--cor-nav-titulo); }
-.nav__pe { margin-top: auto; position: relative; padding-top: var(--esp-16); border-top: var(--traco-1) solid var(--cor-borda); }
-.nav__pe > summary { list-style: none; cursor: pointer; padding: var(--esp-4) var(--esp-8); border-radius: var(--raio-8); }
-.nav__pe > summary::-webkit-details-marker { display: none; }
-.nav__pe > summary:hover, .nav__pe[open] > summary { background: var(--cor-hover); }
+/* A contagem: número simples à direita (no item e, somada, no grupo). */
+.nav__conta, .nav__soma { flex: none; color: var(--cor-texto-suave); font: var(--tipo-rotulo); font-weight: var(--peso-forte); font-variant-numeric: tabular-nums; }
+.nav__item[aria-current="page"] .nav__conta { color: var(--cor-acao-texto); }
+/* Recolhida: ícone com o nome por baixo, em 12 px; o grupo com pendência ganha um ponto no ícone. */
+.app--recolhida .nav__secao-cab { flex-direction: column; justify-content: center; gap: var(--esp-4); width: 100%; height: var(--alt-64); padding: 0; text-align: center; }
+.app--recolhida .nav__secao-cab .nav__secao-nome { flex: none; width: 100%; font: var(--tipo-rotulo); color: var(--cor-texto-suave); }
+.app--recolhida .nav__secao-cab[aria-current="true"] { background: var(--cor-acao-suave); }
+.app--recolhida .nav__secao-cab[aria-current="true"] .nav__secao-icone, .app--recolhida .nav__secao-cab[aria-current="true"] .nav__secao-nome { color: var(--cor-acao-texto); }
+.nav__ponto { position: absolute; top: calc(-1 * var(--esp-4)); right: calc(-1 * var(--esp-4)); width: var(--esp-8); height: var(--esp-8); border-radius: var(--raio-pilula); background: var(--cor-hoje-vivo); }
+/* O pop-out lateral da recolhida: preso à janela, na altura do ícone (posição estática), ao lado da sidebar. A borda
+   esquerda transparente é a área segura: o caminho do ícone até o pop-out não o fecha. Abre em 160 ms, fecha em 120 ms. */
+.nav__voo { position: fixed; left: calc(var(--larg-trilho) - var(--esp-16)); top: auto; margin-top: calc(-1 * var(--alt-64)); z-index: var(--z-popout);
+  min-width: var(--larg-240); padding-left: var(--esp-24); visibility: hidden; opacity: 0; transform: translateX(calc(-1 * var(--esp-4)));
+  transition: opacity var(--mov-120) var(--curva-padrao), transform var(--mov-120) var(--curva-padrao), visibility var(--mov-120); }
+.nav__voo > * { position: relative; }
+.nav__voo::before { content: ""; position: absolute; inset: 0 0 0 var(--esp-24); border-radius: var(--raio-popout); background: var(--cor-superficie); border: var(--traco-1) solid var(--cor-borda); box-shadow: var(--sombra-popout); }
+.nav__voo-titulo { padding: var(--esp-16) var(--esp-16) var(--esp-4); font: var(--tipo-rotulo); color: var(--cor-texto-suave); }
+.nav__voo .nav__itens { padding: 0 var(--esp-8) var(--esp-8); }
+.nav__secao:hover > .nav__voo, .nav__secao:focus-within > .nav__voo { visibility: visible; opacity: 1; transform: none;
+  transition: opacity var(--mov-160) var(--curva-entrada), transform var(--mov-160) var(--curva-entrada); }
+/* O pé: "ver como" da prévia, a conta (o menu abre para cima) e "Recolher"; fixo no fim, o meio rola. */
+.nav__pe { flex: none; display: flex; flex-direction: column; gap: var(--esp-8); align-self: stretch;
+  padding: var(--esp-16) 0; border-top: var(--traco-1) solid var(--cor-fio); background: var(--cor-superficie); }
+.app--recolhida .nav__pe { align-items: center; }
+.nav__conta-pessoa { position: relative; }
+.nav__conta-pessoa > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: var(--esp-8); padding: var(--esp-4) var(--esp-8); border-radius: var(--raio-8); }
+.app--recolhida .nav__conta-pessoa > summary { padding: var(--esp-4); border-radius: var(--raio-pilula); }
+.nav__conta-pessoa > summary::-webkit-details-marker { display: none; }
+.nav__conta-pessoa > summary:hover, .nav__conta-pessoa[open] > summary { background: var(--cor-hover); }
+.usuario__nome { flex: 1; min-width: 0; display: var(--nav-texto); }
+.usuario__nome > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nav__mais { display: var(--nav-texto); color: var(--cor-texto-suave); }
 .nav__perfil { font-size: var(--texto-12); line-height: var(--linha-12); }
+.nav__recolhe { display: flex; align-items: center; gap: var(--esp-8); height: var(--controle-32); padding: 0 var(--esp-8); border: 0; border-radius: var(--raio-8);
+  background: transparent; color: var(--cor-texto-suave); font-weight: var(--peso-medio); cursor: pointer; transition: background-color var(--mov-120) var(--curva-padrao), color var(--mov-120) var(--curva-padrao); }
+.nav__recolhe:hover { background: var(--cor-hover); color: var(--cor-texto); }
+.app--recolhida .nav__recolhe { width: var(--controle-40); height: var(--controle-40); justify-content: center; padding: 0; }
 /* Só na prévia (Telas__Previa=true): "ver como" outro perfil. Âmbar de atenção, para nunca parecer parte do sistema. */
-.nav__previa { margin-top: auto; display: flex; flex-direction: column; gap: var(--esp-4); padding: var(--esp-8); border-radius: var(--raio-8); background: var(--cor-atencao-fundo); }
-.nav__previa + .nav__pe { margin-top: 0; }
+.nav__previa { display: flex; flex-direction: column; gap: var(--esp-4); padding: var(--esp-8); border-radius: var(--raio-8); background: var(--cor-atencao-fundo); }
 .nav__previa-rotulo { color: var(--cor-atencao-texto); font-size: var(--texto-12); line-height: var(--linha-12); font-weight: var(--peso-medio); }
-.nav__menu { position: absolute; left: 0; right: 0; bottom: 100%; margin: 0 0 var(--esp-8); display: flex; flex-direction: column; align-items: stretch; gap: var(--esp-4); padding: var(--esp-8); border-radius: var(--raio-popout); background: var(--cor-superficie); border: var(--traco-1) solid var(--cor-borda); box-shadow: var(--sombra-popout); }
+.nav__menu { position: absolute; left: 0; right: 0; bottom: 100%; margin: 0 0 var(--esp-8); display: flex; flex-direction: column; align-items: stretch; gap: var(--esp-4); padding: var(--esp-8); border-radius: var(--raio-popout); background: var(--cor-superficie); border: var(--traco-1) solid var(--cor-borda); box-shadow: var(--sombra-popout); z-index: var(--z-popout); }
+/* Recolhida, a sidebar é estreita e rola: o menu da conta fica preso à janela, ao lado do pé. */
+.app--recolhida .nav__menu { position: fixed; left: calc(var(--larg-nav-recolhida) + var(--esp-8)); right: auto; bottom: var(--esp-16); width: var(--larg-240); margin: 0; }
+.nav__menu-nome { padding: var(--esp-4) var(--esp-8); }
 .nav__menu .botao { justify-content: flex-start; width: 100%; }
-.trilho__novo { width: var(--controle-40); height: var(--controle-40); flex: none; display: grid; place-items: center; border: 0; border-radius: var(--raio-pilula); cursor: pointer; color: var(--cor-sobre-acao); background: linear-gradient(180deg, var(--cor-acao-viva), var(--cor-acao)); box-shadow: var(--sombra-acao); }
+/* Com algo aberto nela (sino, conta, pop-out), a sidebar sobe acima do conteúdo e dos diálogos de tela. */
+.nav:has(.central__painel), .nav:has(.nav__conta-pessoa[open]) { z-index: var(--z-paleta); }
+
+/* ================= Grade de 12 colunas (rumo v7 (b)) ================= */
+/* O conteúdo monta em 12 colunas, com o vão do token; span-N ocupa N colunas. Abaixo de 1152, tudo vira uma coluna. */
+/* Abaixo de 1152 px, os spans viram coluna inteira (ver o @media de 1151). */
+.grade-12 { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--vao-grade); }
+.span-3 { grid-column: span 3; } .span-4 { grid-column: span 4; } .span-5 { grid-column: span 5; } .span-6 { grid-column: span 6; }
+.span-7 { grid-column: span 7; } .span-8 { grid-column: span 8; } .span-9 { grid-column: span 9; } .span-12 { grid-column: 1 / -1; }
 
 .topo {
   position: sticky; top: 0; z-index: var(--z-topo); height: var(--alt-topo);
@@ -186,9 +224,10 @@ kbd { display: inline-grid; place-items: center; min-width: var(--esp-24); heigh
 .usuario { display: flex; align-items: center; gap: var(--esp-8); }
 .iniciais { width: var(--controle-32); height: var(--controle-32); border-radius: var(--raio-pilula); display: grid; place-items: center; background: var(--cor-superficie-2); border: var(--traco-1) solid var(--cor-borda); color: var(--cor-nav-titulo); font-size: var(--texto-12); line-height: var(--linha-12); font-weight: var(--peso-forte); flex: none; }
 
-.pagina { padding: 0 var(--esp-24) var(--esp-24); max-width: var(--larg-pagina-max); display: flex; flex-direction: column; gap: var(--esp-16); }
+/* Largura total (pedido do dono, 16/11/2026): o conteúdo ocupa tudo o que sobra da sidebar, de 1024 a 1920+, sem coluna travada no meio. */
+.pagina { padding: 0 var(--respiro-pagina) var(--esp-24); width: 100%; display: flex; flex-direction: column; gap: var(--esp-16); }
 /* v6: o cabeçalho da tela é o topo do conteúdo: título, o que a tela faz, ações à direita e um fio de ponta a ponta. */
-.pagina__cab, .painel-cab { margin: 0 calc(-1 * var(--esp-24)); padding: var(--esp-16) var(--esp-24); min-height: var(--alt-64); border-bottom: var(--traco-1) solid var(--cor-borda); background: var(--cor-fundo); }
+.pagina__cab, .painel-cab { margin: 0 calc(-1 * var(--respiro-pagina)); padding: var(--esp-16) var(--respiro-pagina); min-height: var(--alt-64); border-bottom: var(--traco-1) solid var(--cor-borda); background: var(--cor-fundo); }
 /* Quando título e ações não cabem numa linha (1024 com o menu aberto), as ações descem: nenhuma some (achado do robô explorador). */
 .pagina__cab { display: flex; flex-wrap: wrap; flex-shrink: 0; align-items: center; justify-content: space-between; gap: var(--esp-8) var(--esp-24); }
 .pagina__cab h1 { font: var(--tipo-titulo-tela); letter-spacing: var(--espacamento-titulo); }
@@ -595,25 +634,28 @@ textarea.entrada { height: auto; min-height: var(--alt-120); padding: var(--esp-
 
 /* ================= Responsivo ================= */
 @media (max-width: 1279px) {
-  :root { --larg-nav: var(--larg-nav-estreita); }
   /* No título, os botões com texto perdem o ícone (o texto fica): o título, o dia e as ações cabem numa linha em 1024. */
   .pagina__cab .botao:not(.botao--icone) > .icone { display: none; }
   /* A busca da barra de filtros começa em 200 (e não 280): a barra cabe numa linha com a contagem em 1024. */
   .barra-filtros__linha .busca { flex-basis: var(--larg-200); }
   .topo { padding: 0 var(--esp-24); }
-  .pagina { padding: var(--esp-24); }
+  .pagina { padding-bottom: var(--esp-24); }
   .tabela th, .tabela td { padding: 0 var(--esp-8); }
 }
 @media (max-width: 1439px) {
   .col-larga { display: none; }
 }
+/* Largura total (rumo v7 (b)): a margem e o vão crescem com a tela; o conteúdo nunca tem teto. */
+@media (max-width: 1679px) { :root { --respiro-pagina: var(--esp-32); } }
+@media (max-width: 1439px) { :root { --respiro-pagina: var(--esp-24); --vao-grade: var(--esp-16); } }
 @media (max-width: 1151px) {
   /* Sem escolha gravada, a janela estreita (1024) nasce com o menu recolhido: o conteúdo ganha 200 px. */
-  :root:not([data-menu]) { --larg-nav-atual: var(--larg-nav-recolhida); --menu-visibilidade: hidden; --menu-opacidade: 0; --menu-borda: 0; }
+  :root:not([data-menu]) { --larg-nav-atual: var(--larg-nav-recolhida); }
   .grade--4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .grade--4:has(> .indicador) > .indicador:nth-child(3) { border-left: 0; }
   .grade--4:has(> .indicador) > .indicador:nth-child(n+3) { border-top: var(--traco-1) solid var(--cor-borda); }
   .grade--lado { grid-template-columns: minmax(0, 1fr); }
+  .grade-12 > [class*="span-"] { grid-column: 1 / -1; }
   .detalhe { position: static; }
   .col-media { display: none; }
   .par, .par-cab { grid-template-columns: minmax(0, 1fr) var(--larg-128) minmax(0, 1fr); }
@@ -621,7 +663,7 @@ textarea.entrada { height: auto; min-height: var(--alt-120); padding: var(--esp-
   .entrar { grid-template-columns: minmax(0, 1fr); }
 }
 @media print {
-  .nav, .trilho, .topo, .notificacao { display: none; }
+  .nav, .topo, .notificacao { display: none; }
   .app { display: block; }
   .doc { padding: 0; gap: var(--esp-32); }
   .doc__secao { break-inside: avoid-page; }
@@ -979,6 +1021,7 @@ h1[tabindex="-1"]:focus { outline: none; }
   /* tela estreita: a lista ocupa a largura (o nome de quem deve ou recebe não cabe ao lado do painel) e o detalhe
      flutua à direita quando há linha escolhida */
   .grade--lado { grid-template-columns: minmax(0, 1fr); }
+  .grade-12 > [class*="span-"] { grid-column: 1 / -1; }
   .grade--lado > .detalhe { position: fixed; top: var(--topo-flutuante); right: var(--esp-16); z-index: var(--z-paleta); width: var(--larg-320); max-height: calc(var(--alt-tela) - var(--topo-flutuante) - var(--esp-16)); overflow-y: auto; box-shadow: var(--sombra-popout); }
   .grade--lado > .detalhe[data-vazio="true"] { display: none; }
   /* o que nasce do pé do painel flutuante abre sobre ele, preso à janela: o painel rola, o pop-out não é cortado */
@@ -1130,10 +1173,9 @@ tr[data-anima-oculta] { display: none; }
 .central__conta { position: absolute; top: calc(-1 * var(--esp-4)); right: calc(-1 * var(--esp-4)); min-width: var(--esp-16); height: var(--esp-16); padding: 0 var(--esp-4);
   border-radius: var(--raio-pilula); background: var(--cor-atencao-fundo); color: var(--cor-atencao-texto); font: var(--tipo-rotulo); font-weight: var(--peso-forte);
   font-variant-numeric: tabular-nums; display: grid; place-items: center; }
-.popout.central__painel { position: fixed; top: calc(var(--esp-16) + var(--controle-40) + var(--esp-8)); left: calc(var(--larg-trilho) + var(--esp-8)); right: auto; bottom: auto;
+.popout.central__painel { position: fixed; top: calc(var(--esp-16) + var(--controle-40) + var(--esp-8)); left: calc(var(--larg-nav-atual) + var(--esp-8)); right: auto; bottom: auto;
   width: var(--larg-popout); max-height: calc(var(--alt-tela) - var(--esp-64) - var(--esp-32)); overflow-y: auto; z-index: var(--z-paleta); }
 /* o menu é sticky (um contexto de empilhamento): com a central aberta, ele sobe acima do conteúdo, para o painel não ficar por baixo */
-.nav:has(.central__painel) { z-index: var(--z-paleta); }
 .central__cab { display: flex; align-items: baseline; justify-content: space-between; gap: var(--esp-8); }
 .central__cab .popout__titulo { padding-right: 0; }
 .central__lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
