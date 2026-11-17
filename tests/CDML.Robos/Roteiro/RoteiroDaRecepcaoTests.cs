@@ -183,8 +183,9 @@ public sealed class RoteiroDaRecepcaoTests(AmbienteDosRobos ambiente) : RoboBase
         await p.GotoAsync("/previa/ver-como?perfil=recepcao");
         try
         {
-            // O Caixa do balcão é a exceção da decisão do dono: ali ela vê os recebimentos DELA de hoje.
-            foreach (var tela in Telas.DaRecepcao.Where(t => t is not "/recepcao/caixa"))
+            // O Caixa do balcão é a exceção da decisão do dono: ali ela vê os recebimentos DELA de hoje. O Orçamento do particular
+            // (recepção v8 A, pedido do dono em 16/11) é a outra: o preço da tabela é o que a recepção informa ao paciente.
+            foreach (var tela in Telas.DaRecepcao.Where(t => t is not "/recepcao/caixa" and not "/recepcao/orcamentos"))
             {
                 await s.IrParaAsync(tela);
                 var texto = await p.Locator("main").InnerTextAsync();
