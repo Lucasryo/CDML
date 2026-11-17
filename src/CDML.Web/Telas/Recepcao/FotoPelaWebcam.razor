@@ -1,0 +1,109 @@
+@using CDML.Aplicacao.Recepcao
+@implements IAsyncDisposable
+@inject IRecepcaoV8ANaTela Servico
+@inject IJSRuntime JS
+@inject Notificacoes Notificacoes
+@inject ILogger<FotoPelaWebcam> Log
+@* A foto do paciente pela webcam do balcão (v8 A): a câmera abre no próprio navegador (getUserMedia), sem serviço externo;
+   nada sai da clínica. "Tirar foto" congela o quadro; "Usar esta foto" grava (JPEG, até 512 KB). Sem câmera ou sem
+   permissão, a frase diz o que fazer; a ficha continua com as iniciais. *@
+
+<div class="foto-webcam" data-foto-webcam>
+    <FotoOuIniciais Nome="@Nome" Endereco="@_foto" Tamanho="grande" />
+    @if (PodeTirar) {<Botao Tipo="texto" Compacto="true" Icone="pessoa" OnClick="AbrirAsync" data-acao="tirar-foto">@(_foto is null ? "Tirar foto" : "Trocar a foto")</Botao>}
+</div>
+
+<Flutuante Aberto="_aberta" OnFechar="FecharAsync" Id="webcam" Titulo="Foto do paciente" Subtitulo="@Nome">
+    <ChildContent>
+        @if (_erro is not null)
+        {
+            <Aviso Tipo="erro" data-erro-camera>@_erro</Aviso>
+        }
+        <div class="foto-webcam__quadro">
+            <video id="@Id" class="foto-webcam__video@(_capturada is null ? null : " so-leitor")" autoplay playsinline muted aria-label="Imagem da câmera"></video>
+            @if (_capturada is not null) {<img class="foto-webcam__video" src="@_capturada" alt="Foto tirada agora" data-foto-capturada />}
+        </div>
+    </ChildContent>
+    <Rodape>
+        @if (_capturada is null)
+        {
+            <Botao Tipo="principal" Icone="pessoa" OnClick="CapturarAsync" Desabilitado="!_camera" data-acao="capturar">Tirar foto</Botao>
+        }
+        else
+        {
+            <Botao Tipo="principal" Icone="check" OnClick="SalvarAsync" RotuloAoGravar="Guardando…" data-acao="usar-foto">Usar esta foto</Botao>
+            <Botao Tipo="texto" OnClick="() => _capturada = null" data-acao="tirar-de-novo">Tirar de novo</Botao>
+        }
+    </Rodape>
+</Flutuante>
+
+@code {
+    [Parameter, EditorRequired] public Guid PacienteId { get; set; }
+    [Parameter, EditorRequired] public string Nome { get; set; } = string.Empty;
+    [Parameter] public bool PodeTirar { get; set; } = true;
+
+    private string Id => $"webcam-{PacienteId:N}";
+    private string? _foto, _capturada, _erro;
+    private bool _aberta, _camera;
+    private Guid _lido;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_lido == PacienteId) return;
+        _lido = PacienteId;
+        _foto = await Servico.FotoAsync(PacienteId) is { } f ? $"data:{f.TipoDeConteudo};base64,{Convert.ToBase64String(f.Conteudo)}" : null;
+    }
+
+    private async Task AbrirAsync()
+    {
+        _aberta = true;
+        _capturada = null;
+        _erro = null;
+        StateHasChanged();
+        await Task.Yield();
+        try
+        {
+            var r = await JS.InvokeAsync<string?>("cdmlWebcam.abrir", Id);
+            _camera = r is null;
+            _erro = r;
+        }
+        catch (JSException ex)
+        {
+            Log.LogWarning(ex, "Webcam não abriu");
+            _erro = "A câmera não abriu neste navegador. Confira se ela está ligada e se o navegador tem permissão para usá-la.";
+        }
+    }
+
+    private async Task CapturarAsync()
+    {
+        try { _capturada = await JS.InvokeAsync<string?>("cdmlWebcam.capturar", Id); }
+        catch (JSException) { _erro = "Não consegui tirar a foto. Tente de novo."; }
+    }
+
+    private async Task SalvarAsync()
+    {
+        if (_capturada is not { } dataUrl || !dataUrl.StartsWith("data:", StringComparison.Ordinal)) return;
+        var virgula = dataUrl.IndexOf(',', StringComparison.Ordinal);
+        var tipo = dataUrl[5..dataUrl.IndexOf(';', StringComparison.Ordinal)];
+        var r = await Servico.SalvarFotoAsync(PacienteId, Convert.FromBase64String(dataUrl[(virgula + 1)..]), tipo);
+        if (!r.Ok) { _erro = r.Erro("Foto") ?? r.Mensagem; return; }
+        Notificacoes.Sucesso(r.Mensagem);
+        _foto = dataUrl;
+        await FecharAsync();
+    }
+
+    private async Task FecharAsync()
+    {
+        _aberta = false;
+        try { await JS.InvokeVoidAsync("cdmlWebcam.fechar", Id); }
+        catch (JSException) { }
+        catch (JSDisconnectedException) { }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        try { await JS.InvokeVoidAsync("cdmlWebcam.fechar", Id); }
+        catch (JSException) { }
+        catch (JSDisconnectedException) { }
+    }
+}

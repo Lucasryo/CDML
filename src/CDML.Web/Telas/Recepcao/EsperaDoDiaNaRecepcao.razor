@@ -1,0 +1,36 @@
+@using CDML.Aplicacao.Recepcao
+@implements IDisposable
+@inject IRecepcaoV8ANaTela Servico
+@inject ILogger<EsperaDoDiaNaRecepcao> Log
+@* A espera do dia, ao vivo (v8 A): a média de quem já entrou e a maior espera de agora, em coral acima do limite da clínica
+   (Salas e painel › limite de espera). Relê a cada 30 s, como a fila. Falhar aqui não derruba a recepção: a linha some. *@
+
+@if (_espera is { } e)
+{
+    var acima = e.MaiorEsperaEmMinutos is { } maior && maior > e.LimiteEmMinutos;
+    <p class="espera-do-dia" role="status" data-espera-do-dia>
+        <span><span class="suave">Espera média hoje</span> <strong class="num" data-espera-media>@(e.MediaEmMinutos is { } m ? $"{m} min" : "—")</strong>
+            <span class="suave t-12">@(e.Atendidos == 1 ? "1 atendido" : $"{e.Atendidos} atendidos")</span></span>
+        <span><span class="suave">Maior espera agora</span> <strong class="num @(acima ? "cor-erro" : null)" data-maior-espera>@(e.MaiorEsperaEmMinutos is { } x ? $"{x} min" : "ninguém esperando")</strong>
+            @if (acima) {<Selo Texto="@($"acima de {e.LimiteEmMinutos} min")" Tipo="erro" />}</span>
+    </p>
+}
+
+@code {
+    private EsperaDoDia? _espera;
+    private Timer? _relogio;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LerAsync();
+        _relogio = new Timer(_ => InvokeAsync(async () => { await LerAsync(); StateHasChanged(); }), null, TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(30));
+    }
+
+    private async Task LerAsync()
+    {
+        try { _espera = await Servico.EsperaDoDiaAsync(); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Espera do dia não lida"); _espera = null; }
+    }
+
+    public void Dispose() => _relogio?.Dispose();
+}

@@ -1,0 +1,49 @@
+@using CDML.Aplicacao.Recepcao
+@inject IRecepcaoV8ANaTela Servico
+@inject ILogger<PacienteNaChegada> Log
+@* Na chegada (v8 A): a foto do paciente (a recepção confere quem é) e o responsável ou acompanhante do cadastro, com
+   parentesco, documento e celular. Sem foto, as iniciais. Sem responsável, nada. *@
+
+<div class="na-chegada" data-na-chegada>
+    <FotoOuIniciais Nome="@Nome" Endereco="@_foto" Tamanho="grande" />
+    @if (_responsavel is { } r)
+    {
+        <dl class="dados na-chegada__responsavel" data-responsavel>
+            <dt>@(r.MenorDeIdade ? "Responsável" : "Acompanhante")</dt>
+            <dd><span class="forte">@r.Nome</span>@(r.Parentesco is { } p ? $" ({p})" : null)</dd>
+            @if (r.Documento is not null) {<dt>CPF</dt><dd class="num">@r.Documento</dd>}
+            @if (r.Telefone is not null) {<dt>Celular</dt><dd class="num">@r.Telefone</dd>}
+        </dl>
+    }
+    else
+    {
+        <p class="t-12 suave">Sem responsável no cadastro.</p>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public Guid PacienteId { get; set; }
+    [Parameter, EditorRequired] public string Nome { get; set; } = string.Empty;
+
+    private string? _foto;
+    private ResponsavelDoPaciente? _responsavel;
+    private Guid _lido;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_lido == PacienteId) return;
+        _lido = PacienteId;
+        try
+        {
+            var foto = Servico.FotoAsync(PacienteId);
+            var resp = Servico.ResponsavelAsync(PacienteId);
+            await Task.WhenAll(foto, resp);
+            _foto = foto.Result is { } f ? $"data:{f.TipoDeConteudo};base64,{Convert.ToBase64String(f.Conteudo)}" : null;
+            _responsavel = resp.Result;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogWarning(ex, "Chegada: foto e responsável não lidos");
+        }
+    }
+}
