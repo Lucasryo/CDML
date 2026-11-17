@@ -190,6 +190,12 @@ public enum TipoNoHistorico
     Atestado = 5,
     PedidoDeExame = 6,
     Anexo = 7,
+
+    /// <summary>Laudo, encaminhamento, termo de consentimento ou receita de controle especial (v8).</summary>
+    Documento = 8,
+
+    /// <summary>A ficha estruturada de anamnese ou de evolução (v8).</summary>
+    Ficha = 9,
 }
 
 /// <summary>

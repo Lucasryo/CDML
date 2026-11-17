@@ -1,0 +1,203 @@
+using Bunit;
+using CDML.Aplicacao.Consultorio;
+using CDML.Dominio.Consultorio;
+using CDML.Testes.Telas;
+using CDML.Web.Contratos;
+using CDML.Web.Telas.Consultorio;
+using CDML.Web.Telas.Consultorio.Documentos;
+using CDML.Web.Telas.Consultorio.Modelos;
+using CDML.Web.Telas.Recepcao;
+using FluentAssertions;
+using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace CDML.Testes.Consultorio.v8;
+
+/// <summary>
+/// Consultório v8 na tela, sobre a prévia (dados fictícios; hoje é 12/11/2026, 10h; a pessoa da prévia é a Dra. Lívia Moraes):
+/// os documentos novos saem do atendimento e imprimem em página limpa, a receita de controle especial em 2 vias, a ficha
+/// estruturada já vem com o modelo, os atalhos (repetir receita, frase pronta, CID favorito) e o Reimprimir na ficha.
+/// </summary>
+public class DocumentosTelaTests : ContextoDasTelas
+{
+    private IRenderedComponent<T> Abrir<T>(Func<IRenderedComponent<T>, bool> pronto, Action<ComponentParameterCollectionBuilder<T>>? parametros = null)
+        where T : IComponent
+    {
+        var t = parametros is null ? RenderComponent<T>() : RenderComponent(parametros);
+        Esperar(t, () => pronto(t));
+        return t;
+    }
+
+    private IConsultorioNaTela Consultorio => Services.GetRequiredService<IConsultorioNaTela>();
+
+    private IDocumentosNaTela Documentos => Services.GetRequiredService<IDocumentosNaTela>();
+
+    private NavigationManager Nav => Services.GetRequiredService<NavigationManager>();
+
+    private async Task<(Guid AtendimentoId, LinhaDaFilaDoConsultorio Linha)> AtendimentoAbertoAsync()
+    {
+        var fila = await Consultorio.FilaAsync();
+        var linha = fila.Linhas.First(l => l.Situacao == SituacaoDoAtendimentoClinico.Aguardando);
+        var r = await Consultorio.IniciarAsync(linha.AgendamentoId);
+        r.Ok.Should().BeTrue(r.Mensagem);
+        await Consultorio.HistoricoAsync(linha.PacienteId);
+        return (r.Id!.Value, linha);
+    }
+
+    private IRenderedComponent<Atendimento> Atendimento(Guid id) =>
+        Abrir<Atendimento>(x => x.FindAll("[data-documentos-v8]").Count > 0 && x.FindAll("[data-ficha-estruturada]").Count > 0, p => p.Add(a => a.Id, id));
+
+    [Fact]
+    public async Task O_laudo_sai_do_modelo_fica_na_lista_e_imprime_em_pagina_limpa()
+    {
+        var (id, linha) = await AtendimentoAbertoAsync();
+        var t = Atendimento(id);
+        t.FindAll(".botao--principal").Should().ContainSingle("Finalizar continua a única ação cheia do atendimento");
+
+        NaFila(t, () => t.Find("[data-tipo-doc=Laudo]").Click());
+        NaFila(t, () => t.Find("[data-modelo-texto='Relatório para o trabalho']").Click());
+        t.Find("[data-campo-texto-doc]").GetAttribute("value").Should().StartWith("Paciente em acompanhamento");
+        NaFila(t, () => t.Find("[data-acao=emitir-documento]").Click());
+        Esperar(t, () => t.FindAll("[data-documento-emitido]").Count == 1);
+        t.Find("[data-documento-emitido]").TextContent.Should().Contain("Laudo: Relatório médico").And.Contain("LD-2026-");
+        var href = t.Find("[data-acao=imprimir-documento]").GetAttribute("href")!;
+        href.Should().StartWith("consultorio/documento/");
+
+        Nav.NavigateTo(href);
+        var docId = Guid.Parse(href.Split('/')[^1]);
+        var pagina = Abrir<ImpressaoDoDocumento>(x => x.FindAll("[data-documento]").Count > 0, p => p.Add(a => a.Id, docId));
+        pagina.Find("[data-documento]").GetAttribute("data-documento").Should().Be(nameof(TipoDeDocumentoClinico.Laudo));
+        pagina.Find("[data-paciente]").TextContent.Should().Be(linha.Paciente);
+        pagina.Find("[data-texto]").TextContent.Should().Contain("Apto às atividades");
+        pagina.FindAll(".botao--principal").Should().ContainSingle().Which.TextContent.Should().Be("Imprimir");
+    }
+
+    [Fact]
+    public async Task O_cid_do_laudo_so_vai_com_a_concordancia_do_paciente()
+    {
+        var (id, _) = await AtendimentoAbertoAsync();
+        var t = Atendimento(id);
+        NaFila(t, () => t.Find("[data-tipo-doc=Encaminhamento]").Click());
+        NaFila(t, () => t.Find("#doc-especialidade").Input("Ortopedia"));
+        NaFila(t, () => t.Find("[data-campo-texto-doc]").Input("Lombalgia há 8 semanas sem melhora."));
+        NaFila(t, () => t.Find("#doc-cid").Input("M54.5"));
+        NaFila(t, () => t.Find("[data-acao=emitir-documento]").Click());
+        Esperar(t, () => t.FindAll("[data-erro-campo]").Count > 0);
+        t.Find("[data-form-documento]").TextContent.Should().Contain("autorização do paciente");
+        t.FindAll("[data-documento-emitido]").Should().BeEmpty("recusado, nada foi gravado");
+    }
+
+    [Fact]
+    public async Task A_receita_de_controle_especial_imprime_duas_vias_com_comprador_e_fornecedor()
+    {
+        var (id, linha) = await AtendimentoAbertoAsync();
+        var r = await Documentos.EmitirAsync(id, new DocumentoInformado(TipoDeDocumentoClinico.ReceitaDeControleEspecial,
+            Itens: ["Sertralina 50 mg, 30 (trinta) comprimidos. Tomar 1 pela manhã."]));
+        r.Resultado.Ok.Should().BeTrue(r.Resultado.Mensagem);
+
+        var pagina = Abrir<ImpressaoDoDocumento>(x => x.FindAll("[data-via]").Count > 0, p => p.Add(a => a.Id, r.Documento!.Id));
+        pagina.FindAll("[data-via]").Select(v => v.GetAttribute("data-via")).Should().Equal("1ª via · farmácia", "2ª via · paciente");
+        pagina.FindAll("[data-via] h2").Should().OnlyContain(h => h.TextContent == "Receita de Controle Especial", "o título que a Anvisa exige");
+        pagina.FindAll("[data-comprador]").Should().HaveCount(2);
+        pagina.FindAll("[data-fornecedor]").Should().HaveCount(2);
+        pagina.FindAll("[data-via] [data-paciente]").Should().OnlyContain(p => p.TextContent == linha.Paciente);
+        pagina.FindAll("[data-via] [data-cpf]").Should().HaveCount(2, "o modelo novo pede o CPF do paciente");
+        pagina.FindAll("[data-via] [data-itens] li").Should().HaveCount(2).And.OnlyContain(li => li.TextContent.StartsWith("Sertralina", StringComparison.Ordinal));
+        pagina.Find(".botao--principal").TextContent.Should().Be("Imprimir as 2 vias");
+    }
+
+    [Fact]
+    public async Task O_termo_nasce_do_modelo_com_o_nome_do_paciente_e_linhas_de_assinatura()
+    {
+        var (id, linha) = await AtendimentoAbertoAsync();
+        var t = Atendimento(id);
+        NaFila(t, () => t.Find("[data-tipo-doc=TermoDeConsentimento]").Click());
+        NaFila(t, () => t.Find("[data-modelo-texto='Infiltração no joelho']").Click());
+        NaFila(t, () => t.Find("[data-acao=emitir-documento]").Click());
+        Esperar(t, () => t.FindAll("[data-documento-emitido]").Count == 1);
+
+        var extras = (await Documentos.ExtrasAsync(id))!;
+        var termo = extras.Documentos.Single();
+        termo.Texto.Should().StartWith($"Eu, {linha.Paciente}, autorizo").And.Contain("12/11/2026").And.NotContain("{");
+        var pagina = Abrir<ImpressaoDoDocumento>(x => x.FindAll("[data-documento]").Count > 0, p => p.Add(a => a.Id, termo.Id));
+        pagina.FindAll("[data-assina-paciente]").Should().ContainSingle("o termo sai com a linha do paciente");
+    }
+
+    [Fact]
+    public async Task A_ficha_estruturada_ja_vem_com_o_modelo_e_grava_as_respostas()
+    {
+        var (id, _) = await AtendimentoAbertoAsync();
+        var t = Atendimento(id);
+        t.Find("[data-modelo-ficha][aria-pressed=true]").GetAttribute("data-modelo-ficha").Should().Be("Primeira consulta", "o modelo da profissional vem escolhido");
+        t.FindAll("[data-modelo-ficha]").Select(m => m.GetAttribute("data-modelo-ficha")).Should().Contain("Check-up adulto", "o modelo da especialidade também serve");
+
+        NaFila(t, () => t.Find("[data-campo='Fuma?'] button").Click());
+        NaFila(t, () => t.Find("#ficha-5").Input("98"));
+        NaFila(t, () => t.Find("[data-acao=salvar-ficha]").Click());
+        Esperar(t, () => t.FindAll("[data-ficha-salva]").Count == 1);
+
+        var ficha = (await Documentos.ExtrasAsync(id))!.Fichas.Single();
+        (ficha.Uso, ficha.Modelo).Should().Be((UsoDoModeloDeFicha.Anamnese, "Primeira consulta"));
+        ficha.Resumo.Should().Contain("Fuma?: sim").And.Contain("Glicemia capilar: 98 mg/dL");
+    }
+
+    [Fact]
+    public async Task Os_atalhos_repetem_a_receita_poem_a_frase_e_o_cid_favorito()
+    {
+        var (id, _) = await AtendimentoAbertoAsync();
+        var t = Atendimento(id);
+
+        NaFila(t, () => t.Find("[data-acao=repetir-receita]").Click());
+        t.Find("[data-campo-itens]").GetAttribute("value").Should().Contain("Dipirona 500 mg", "a última receita do paciente volta para conferir");
+        t.FindAll("[data-prescricao]").Should().BeEmpty("repetir não emite nada sozinho");
+
+        NaFila(t, () => t.Find("[data-campo-evolucao]").Input("Dor lombar melhor."));
+        NaFila(t, () => t.Find("[data-frase='Exame físico sem alterações.']").Click());
+        t.Find("[data-campo-evolucao]").GetAttribute("value").Should().Be("Dor lombar melhor.\nExame físico sem alterações.");
+
+        NaFila(t, () => t.Find("[data-cid='M54.5']").Click());
+        t.Find("#at-cid").GetAttribute("value").Should().Be("M54.5");
+        t.Find("[data-cid='M54.5']").GetAttribute("aria-pressed").Should().Be("true");
+
+        NaFila(t, () => t.Find("#at-cid").Input("K29.7"));
+        Esperar(t, () => t.FindAll("[data-acao=favoritar-cid]").Count == 1);
+        NaFila(t, () => t.Find("[data-acao=favoritar-cid]").Click());
+        Esperar(t, () => t.FindAll("[data-cid='K29.7']").Count == 1);
+    }
+
+    [Fact]
+    public async Task A_ficha_do_paciente_reimprime_os_documentos_do_atendimento()
+    {
+        var (id, linha) = await AtendimentoAbertoAsync();
+        var laudo = await Documentos.EmitirAsync(id, new DocumentoInformado(TipoDeDocumentoClinico.Laudo, Texto: "Relatório fictício para a prévia."));
+        laudo.Resultado.Ok.Should().BeTrue();
+        (await Consultorio.PrescreverAsync(id, ["Paracetamol 750 mg, 1 comprimido de 6/6 h se dor"], null)).Ok.Should().BeTrue();
+
+        Nav.NavigateTo($"pacientes/{linha.PacienteId}?aba=atendimentos");
+        var t = Abrir<FichaCompleta>(x => x.FindAll($"[data-atendimento='{id}']").Count > 0, p => p.Add(a => a.Id, linha.PacienteId));
+        NaFila(t, () => t.Find($"[data-atendimento='{id}'] .ficha-lista__linha").Click());
+        Esperar(t, () => t.FindAll("[data-acao=reimprimir]").Count >= 2);
+        t.FindAll("[data-acao=reimprimir]").Select(b => b.GetAttribute("href")).Should()
+            .Contain($"consultorio/documento/{laudo.Documento!.Id}").And.Contain(h => h!.StartsWith($"consultorio/imprimir/{id}?doc=receita&id=", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Meus_modelos_tem_as_tres_abas_e_cria_um_modelo_de_ficha()
+    {
+        var t = Abrir<MeusModelos>(x => x.FindAll("[data-modelo-ficha]").Count > 0);
+        t.FindAll(".segmentado--abas [role=tab]").Select(a => a.GetAttribute("id")).Should().Equal("aba-fichas", "aba-textos", "aba-cids");
+        t.FindAll("[data-da-especialidade]").Should().ContainSingle("o Check-up adulto é da especialidade");
+
+        NaFila(t, () => t.Find("[data-acao=nova-ficha]").Click());
+        NaFila(t, () => t.Find("[data-acao=salvar-modelo-ficha]").Click());
+        Esperar(t, () => t.FindAll("[data-form-modelo-ficha] [data-erro-campo], [data-form-modelo-ficha] .erro-msg").Count > 0);
+
+        NaFila(t, () => t.Find("#mf-nome").Input("Retorno de hipertensão"));
+        NaFila(t, () => t.Find("#mf-c0").Input("Toma o remédio todo dia?"));
+        NaFila(t, () => t.Find("#mf-t0").Change(nameof(TipoDeCampo.SimNao)));
+        NaFila(t, () => t.Find("#mf-c1").Input("PA em casa"));
+        NaFila(t, () => t.Find("#mf-t1").Change(nameof(TipoDeCampo.Texto)));
+        NaFila(t, () => t.Find("[data-acao=salvar-modelo-ficha]").Click());
+        Esperar(t, () => t.FindAll("[data-modelo-ficha='Retorno de hipertensão']").Count == 1);
+    }
+}

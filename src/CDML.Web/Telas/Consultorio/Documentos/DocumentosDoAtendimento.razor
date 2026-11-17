@@ -1,0 +1,160 @@
+@using CDML.Aplicacao.Consultorio
+@using CDML.Dominio.Consultorio
+@inject IDocumentosNaTela Servico
+@inject Notificacoes Notificacoes
+@* Os documentos v8 do atendimento: laudo, encaminhamento, termo de consentimento e receita de controle especial. Um tipo por
+   vez (filtro), o texto nasce do modelo do profissional com um clique e a emissão devolve o documento pronto para imprimir.
+   O que já foi emitido fica listado com "Imprimir". A regra (o que cada tipo exige, o CID só com a concordância) é do domínio. *@
+
+<section class="cartao pilha g-16" aria-labelledby="at-docs-v8" data-documentos-v8>
+    <div class="linha g-8">
+        <h2 id="at-docs-v8" class="cartao__titulo cresce">Laudo, encaminhamento e termo</h2>
+        <Botao Tipo="texto" Compacto="true" Href="consultorio/modelos?aba=textos" data-acao="meus-modelos">Meus modelos</Botao>
+    </div>
+    @foreach (var d in Extras?.Documentos ?? [])
+    {
+        <div class="atendimento-doc" data-documento-emitido="@d.Tipo">
+            <Celula Sub="@($"Nº {d.Codigo}{(d.Especialidade is { } e ? $" · {e}" : null)}")">@RotulosDosDocumentos.TituloNoHistorico(d.Tipo, d.Titulo, d.Itens.Count)</Celula>
+            <Botao Compacto="true" Tipo="texto" Icone="arquivo" Href="@($"consultorio/documento/{d.Id}")" data-acao="imprimir-documento">Imprimir</Botao>
+        </div>
+    }
+    @if (PodeEditar)
+    {
+        <div class="linha g-8" role="group" aria-label="Qual documento">
+            @foreach (var (tipo, nome) in Tipos)
+            {
+                <button type="button" class="filtro" aria-pressed="@(_tipo == tipo ? "true" : "false")" @onclick="() => Escolher(tipo)" data-tipo-doc="@tipo">@nome</button>
+            }
+        </div>
+        @if (_tipo is { } t)
+        {
+            <form class="pilha g-16 entra" @onsubmit="EmitirAsync" @onsubmit:preventDefault data-form-documento="@t">
+                @if (Modelos(t) is { Count: > 0 } modelos)
+                {
+                    <span class="atendimento-modelos" role="group" aria-label="Modelos">
+                        @foreach (var m in modelos)
+                        {
+                            <button type="button" class="filtro" aria-pressed="@(_modeloId == m.Id ? "true" : "false")" @onclick="() => UsarModelo(m)" data-modelo-texto="@m.Nome">@m.Nome</button>
+                        }
+                    </span>
+                }
+                @switch (t)
+                {
+                    case TipoDeDocumentoClinico.ReceitaDeControleEspecial:
+                        <Campo Rotulo="Medicamentos (um por linha)" Id="doc-itens" Erro="@_r?.Erro("Itens")" Dica="Nome, dose e quantidade por extenso. Sai em 2 vias: farmácia e paciente.">
+                            <textarea class="entrada" id="doc-itens" rows="3" value="@_itens" @oninput="e => _itens = e.Value?.ToString()"
+                                      placeholder="Sertralina 50 mg, 30 (trinta) comprimidos. Tomar 1 pela manhã." data-campo-itens-controle></textarea>
+                        </Campo>
+                        break;
+                    default:
+                        @if (t == TipoDeDocumentoClinico.Encaminhamento)
+                        {
+                            <CampoTexto Rotulo="Especialidade" Id="doc-especialidade" @bind-Valor="_especialidade" Exemplo="Ortopedia" Classe="larg-campo-medio" Erro="@_r?.Erro("Especialidade")" />
+                        }
+                        else
+                        {
+                            <CampoTexto Rotulo="Título" Id="doc-titulo" @bind-Valor="_titulo" Opcional="true" Exemplo="@DocumentoClinico.TituloPadrao(t)" Erro="@_r?.Erro("Titulo")" />
+                        }
+                        <Campo Rotulo="@(t == TipoDeDocumentoClinico.Encaminhamento ? "Motivo" : "Texto")" Id="doc-texto" Erro="@_r?.Erro("Texto")"
+                               Dica="@(t == TipoDeDocumentoClinico.TermoDeConsentimento ? "{paciente}, {profissional} e {data} saem preenchidos." : null)">
+                            <textarea class="entrada atendimento-texto" id="doc-texto" rows="6" value="@_texto" @oninput="e => _texto = e.Value?.ToString()" data-campo-texto-doc></textarea>
+                        </Campo>
+                        @if (t != TipoDeDocumentoClinico.TermoDeConsentimento)
+                        {
+                            <div class="atendimento-atestado">
+                                <CampoTexto Rotulo="CID" Id="doc-cid" @bind-Valor="_cid" Opcional="true" Classe="larg-campo-curto" Erro="@_r?.Erro("Cid")" />
+                                <label class="marca"><input type="checkbox" checked="@_cidAutorizado" @onchange="e => _cidAutorizado = e.Value is true" /> O paciente autorizou o CID</label>
+                            </div>
+                        }
+                        break;
+                }
+                <div><Botao Enviar="true" RotuloAoGravar="Emitindo…" data-acao="emitir-documento">@Emitir(t)</Botao></div>
+            </form>
+        }
+    }
+    else if ((Extras?.Documentos.Count ?? 0) == 0)
+    {
+        <p class="t-12 suave">Nenhum laudo, encaminhamento ou termo neste atendimento.</p>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public Guid AtendimentoId { get; set; }
+
+    [Parameter] public bool PodeEditar { get; set; }
+
+    [Parameter] public ExtrasDoAtendimento? Extras { get; set; }
+
+    /// <summary>Depois de emitir: quem usa recarrega os extras (a lista mostra o documento novo).</summary>
+    [Parameter] public EventCallback AoEmitir { get; set; }
+
+    private static readonly (TipoDeDocumentoClinico Tipo, string Nome)[] Tipos =
+    [
+        (TipoDeDocumentoClinico.Laudo, "Laudo"), (TipoDeDocumentoClinico.Encaminhamento, "Encaminhamento"),
+        (TipoDeDocumentoClinico.TermoDeConsentimento, "Termo"), (TipoDeDocumentoClinico.ReceitaDeControleEspecial, "Controle especial"),
+    ];
+
+    private TipoDeDocumentoClinico? _tipo;
+    private Guid? _modeloId;
+    private string? _titulo, _texto, _especialidade, _cid, _itens;
+    private bool _cidAutorizado;
+    private ResultadoDaAcao? _r;
+
+    private static string Emitir(TipoDeDocumentoClinico t) => t switch
+    {
+        TipoDeDocumentoClinico.Laudo => "Emitir laudo",
+        TipoDeDocumentoClinico.Encaminhamento => "Emitir encaminhamento",
+        TipoDeDocumentoClinico.TermoDeConsentimento => "Emitir termo",
+        _ => "Emitir receita (2 vias)",
+    };
+
+    private List<ModeloDeTextoNaTela> Modelos(TipoDeDocumentoClinico t) => t switch
+    {
+        TipoDeDocumentoClinico.Laudo => Extras?.TextosDe(TipoDeModeloDeTexto.Laudo).ToList() ?? [],
+        TipoDeDocumentoClinico.Encaminhamento => Extras?.TextosDe(TipoDeModeloDeTexto.Encaminhamento).ToList() ?? [],
+        TipoDeDocumentoClinico.TermoDeConsentimento => Extras?.TextosDe(TipoDeModeloDeTexto.TermoDeConsentimento).ToList() ?? [],
+        _ => [],
+    };
+
+    private void Escolher(TipoDeDocumentoClinico t)
+    {
+        _tipo = _tipo == t ? null : t;
+        _modeloId = null;
+        _titulo = _texto = _especialidade = _cid = _itens = null;
+        _cidAutorizado = false;
+        _r = null;
+    }
+
+    private void UsarModelo(ModeloDeTextoNaTela m)
+    {
+        _modeloId = m.Id;
+        _texto = m.Texto;
+        if (_tipo == TipoDeDocumentoClinico.TermoDeConsentimento)
+        {
+            _titulo = ModeloDeTexto.TituloDoTermo(m.Nome);
+        }
+    }
+
+    private static IReadOnlyList<string> Linhas(string? texto) => (texto ?? string.Empty).Split('\n').Select(i => i.Trim()).Where(i => i.Length > 0).ToList();
+
+    private static string? Vazio(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+
+    private async Task EmitirAsync()
+    {
+        if (_tipo is not { } t) return;
+        var informado = new DocumentoInformado(t, Vazio(_titulo), Vazio(_texto), Vazio(_especialidade), Vazio(_cid), _cidAutorizado,
+            t == TipoDeDocumentoClinico.ReceitaDeControleEspecial ? Linhas(_itens) : null, t == TipoDeDocumentoClinico.TermoDeConsentimento ? _modeloId : null);
+        var r = await Servico.EmitirAsync(AtendimentoId, informado);
+        if (!r.Resultado.Ok)
+        {
+            _r = r.Resultado;
+            if (r.Resultado.Erros.Count == 0) Notificacoes.Erro(r.Resultado.Mensagem);
+            return;
+        }
+
+        Notificacoes.Sucesso(r.Resultado.Mensagem);
+        Escolher(t);
+        _tipo = null;
+        await AoEmitir.InvokeAsync();
+    }
+}

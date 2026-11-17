@@ -1,0 +1,235 @@
+using CDML.Aplicacao.Consultorio;
+using CDML.Aplicacao.Faturamento;
+using CDML.Aplicacao.Financeiro.Dados;
+using CDML.Aplicacao.Recepcao;
+using CDML.Dominio.Acesso;
+using CDML.Dominio.Consultorio;
+using CDML.Dominio.Financeiro;
+using CDML.Dominio.Recepcao;
+using CDML.Testes.Financeiro.Apoio;
+using FluentAssertions;
+using Microsoft.EntityFrameworkCore;
+
+namespace CDML.Testes.Consultorio.v8;
+
+/// <summary>
+/// Consultório v8 sobre o motor e um PostgreSQL de verdade (dados fictícios): os documentos novos, a ficha estruturada pelo modelo
+/// (do profissional ou da especialidade), os atalhos, o histórico, o rodapé da clínica e a LGPD. Hoje é quinta, 12/11/2026, 10h.
+/// </summary>
+public class DocumentosNoBancoTests
+{
+    private const string Consulta = "10101012";
+    private static readonly DateOnly Hoje = new(2026, 11, 12);
+
+    private static readonly string[] DaRecepcao =
+    [
+        PermissoesDaRecepcao.Ver, PermissoesDaRecepcao.CadastrarPaciente, PermissoesDaRecepcao.Agendar, PermissoesDaRecepcao.RegistrarChegada,
+        PermissoesDaRecepcao.ConfigurarAgenda, PermissoesDaRecepcao.Chamar, PermissoesDaRecepcao.VerPainel,
+    ];
+
+    private static readonly string[] DoProfissional =
+    [
+        PermissoesDaRecepcao.VerPropriaAgenda, PermissoesDaRecepcao.Chamar, PermissoesDoConsultorio.Atender, PermissoesDoConsultorio.VerProntuario,
+    ];
+
+    private sealed record Cenario(AmbienteComBanco A, Guid Profissional, Guid Usuario, Guid Outro, Guid OutroUsuario, Guid Cardio, Guid CardioUsuario, Guid Paciente);
+
+    private static ServicoDoConsultorio Nucleo(AmbienteComBanco a) =>
+        new(a.Servico<IDadosDoFinanceiro>(), a.Usuario, a.Relogio, a.Arquivos, new CobrancaPelaTabelaDoParticular());
+
+    private static ConsultasDoConsultorio LeituraDoNucleo(AmbienteComBanco a) => new(a.Servico<IDadosDoFinanceiro>(), a.Usuario, a.Relogio, a.Arquivos);
+
+    private static ServicoDosDocumentos Atos(AmbienteComBanco a) => new(a.Servico<IDadosDoFinanceiro>(), a.Usuario, a.Relogio);
+
+    private static ConsultasDosDocumentos Leituras(AmbienteComBanco a) => new(a.Servico<IDadosDoFinanceiro>(), a.Usuario, a.Relogio);
+
+    private static void Recepcao(Cenario c) => c.A.Usuario.Entrar("Joana Recepção", DaRecepcao, Guid.NewGuid());
+
+    private static void Dra(Cenario c) => c.A.Usuario.Entrar("Dra. Ana Exemplo", DoProfissional, c.Usuario);
+
+    private static void Colega(Cenario c) => c.A.Usuario.Entrar("Dr. Bruno Exemplo", DoProfissional, c.OutroUsuario);
+
+    private static void Cardiologista(Cenario c) => c.A.Usuario.Entrar("Dra. Clara Exemplo", DoProfissional, c.CardioUsuario);
+
+    private static async Task<Guid> UsuarioAsync(AmbienteComBanco a, string nome, string email)
+    {
+        var perfil = new Perfil("Profissional " + nome, false, PerfilDePartida.Profissional, DoProfissional);
+        var usuario = new Usuario(nome, email, perfil.Id, "hash", DateTimeOffset.UtcNow, DateTimeOffset.UtcNow.AddDays(1));
+        var banco = a.Banco();
+        banco.Add(perfil);
+        banco.Add(usuario);
+        await banco.SaveChangesAsync();
+        return usuario.Id;
+    }
+
+    private static async Task<Cenario> CenarioAsync()
+    {
+        var a = await AmbienteComBanco.CriarAsync(Hoje);
+        await a.PlanoInicialAsync();
+        await a.EspecialidadesDoCatalogoAsync();
+        var cadastros = a.Servico<IServicoDeCadastrosDoFaturamento>();
+        var prof = (await cadastros.CriarProfissionalAsync(new DadosDoProfissional("Dra. Ana Exemplo", "CRM", "112233", "SP", "225125", "Clínica geral"))).Valor;
+        var outro = (await cadastros.CriarProfissionalAsync(new DadosDoProfissional("Dr. Bruno Exemplo", "CRM", "445566", "SP", "225125", "Clínica geral"))).Valor;
+        var cardio = (await cadastros.CriarProfissionalAsync(new DadosDoProfissional("Dra. Clara Exemplo", "CRM", "778899", "SP", "225135", "Dermatologia"))).Valor;
+        var usuario = await UsuarioAsync(a, "Dra. Ana Exemplo", "dra.ana@clinica.exemplo");
+        var outroUsuario = await UsuarioAsync(a, "Dr. Bruno Exemplo", "dr.bruno@clinica.exemplo");
+        var cardioUsuario = await UsuarioAsync(a, "Dra. Clara Exemplo", "dra.clara@clinica.exemplo");
+
+        a.Usuario.Entrar("Joana Recepção", DaRecepcao, Guid.NewGuid());
+        var turnos = Enumerable.Range(1, 5).Select(d => new TurnoInformado((DayOfWeek)d, new TimeOnly(8, 0), new TimeOnly(17, 0))).ToList();
+        var agenda = a.Servico<IServicoDaAgenda>();
+        (await agenda.DefinirGradeAsync(new DadosDaGrade(prof, 30, turnos, Consulta, usuario))).Sucesso.Should().BeTrue();
+        (await agenda.DefinirGradeAsync(new DadosDaGrade(outro, 30, turnos, Consulta, outroUsuario))).Sucesso.Should().BeTrue();
+        (await agenda.DefinirGradeAsync(new DadosDaGrade(cardio, 30, turnos, Consulta, cardioUsuario))).Sucesso.Should().BeTrue();
+        var paciente = await a.Servico<IServicoDePacientes>().CadastrarAsync(new DadosDoPaciente("Lívia Exemplo Prado", null, new DateOnly(1990, 5, 20), null,
+            SexoDoPaciente.Feminino, "(11) 90000-0002", null, null, null, false, false, false, null, null, null, null, null, null));
+        paciente.Sucesso.Should().BeTrue(paciente.Mensagem);
+        return new Cenario(a, prof, usuario, outro, outroUsuario, cardio, cardioUsuario, paciente.Valor);
+    }
+
+    /// <summary>A paciente chega às <paramref name="hora"/>h e a Dra. Ana abre o atendimento.</summary>
+    private static async Task<Guid> AtendimentoAsync(Cenario c, int hora)
+    {
+        Recepcao(c);
+        var marcado = await c.A.Servico<IServicoDaAgenda>().MarcarAsync(new DadosDoAgendamento(c.Paciente, c.Profissional, Hoje, new TimeOnly(hora, 0), TipoDeAgendamento.Consulta, null));
+        marcado.Sucesso.Should().BeTrue(marcado.Mensagem);
+        (await c.A.Servico<IServicoDoAtendimento>().RegistrarChegadaAsync(marcado.Valor!.AgendamentoId, new ConferenciaDaChegada("(11) 90000-0002", null, null))).Sucesso.Should().BeTrue();
+        Dra(c);
+        var id = await Nucleo(c.A).IniciarAsync(marcado.Valor.AgendamentoId);
+        id.Sucesso.Should().BeTrue(id.Mensagem);
+        return id.Valor;
+    }
+
+    [FatoComBanco]
+    public async Task Os_quatro_documentos_saem_do_atendimento_entram_no_historico_e_so_o_prontuario_le()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        var id = await AtendimentoAsync(c, 14);
+
+        var laudo = await Atos(a).EmitirAsync(id, new DocumentoInformado(TipoDeDocumentoClinico.Laudo, Texto: "Paciente em acompanhamento por lombalgia.", Cid: "M54.5", CidAutorizadoPeloPaciente: true));
+        laudo.Sucesso.Should().BeTrue(laudo.Mensagem);
+        (laudo.Valor!.Titulo, laudo.Valor.Cid, laudo.Valor.Conselho, laudo.Valor.Paciente).Should().Be(("Relatório médico", "M54.5", "CRM 112233/SP", "Lívia Exemplo Prado"));
+        laudo.Valor.Codigo.Should().MatchRegex("^LD-2026-[0-9A-F]{8}$");
+
+        (await Atos(a).EmitirAsync(id, new DocumentoInformado(TipoDeDocumentoClinico.Encaminhamento, Texto: "Avaliar.", Cid: "M54.5"))).Mensagem
+            .Should().Contain("autorização do paciente", "sem a concordância o CID não vai");
+        (await Atos(a).EmitirAsync(id, new DocumentoInformado(TipoDeDocumentoClinico.Encaminhamento, Texto: "Lombalgia há 8 semanas.", Especialidade: "Ortopedia"))).Sucesso.Should().BeTrue();
+
+        var termoModelo = await Atos(a).SalvarTextoAsync(null, new ModeloDeTextoInformado(TipoDeModeloDeTexto.TermoDeConsentimento, "Infiltração",
+            "Eu, {paciente}, autorizo {profissional} a realizar infiltração em {data}."));
+        termoModelo.Sucesso.Should().BeTrue(termoModelo.Mensagem);
+        var termo = await Atos(a).EmitirAsync(id, new DocumentoInformado(TipoDeDocumentoClinico.TermoDeConsentimento, ModeloId: termoModelo.Valor));
+        termo.Valor!.Texto.Should().Be("Eu, Lívia Exemplo Prado, autorizo Dra. Ana Exemplo a realizar infiltração em 12/11/2026.");
+
+        var rce = await Atos(a).EmitirAsync(id, new DocumentoInformado(TipoDeDocumentoClinico.ReceitaDeControleEspecial,
+            Itens: ["Sertralina 50 mg, 30 (trinta) comprimidos. Tomar 1 pela manhã.", "Clonazepam 0,5 mg, 30 (trinta) comprimidos. 1 à noite."]));
+        rce.Sucesso.Should().BeTrue(rce.Mensagem);
+        rce.Valor!.Codigo.Should().StartWith("RC-2026-");
+
+        // Outro profissional não escreve no atendimento alheio, mas lê o prontuário (como no núcleo).
+        Colega(c);
+        (await Atos(a).EmitirAsync(id, new DocumentoInformado(TipoDeDocumentoClinico.Laudo, Texto: "x"))).Mensagem.Should().Contain("outro profissional");
+        (await Leituras(a).DocumentoAsync(laudo.Valor.Id)).Should().NotBeNull();
+
+        // A recepção não lê o documento nem os extras; no histórico, só "houve atendimento".
+        Recepcao(c);
+        (await Leituras(a).DocumentoAsync(laudo.Valor.Id)).Should().BeNull("conteúdo clínico é do prontuário");
+        (await Leituras(a).ExtrasAsync(id)).Should().BeNull();
+        (await LeituraDoNucleo(a).HistoricoAsync(c.Paciente))!.Itens.Should().OnlyContain(i => i.Tipo == TipoNoHistorico.Atendimento);
+
+        Dra(c);
+        var historico = (await LeituraDoNucleo(a).HistoricoAsync(c.Paciente))!;
+        historico.Itens.Where(i => i.Tipo == TipoNoHistorico.Documento).Select(i => i.Titulo).Should()
+            .BeEquivalentTo("Laudo: Relatório médico", "Encaminhamento a Ortopedia", "Termo de consentimento: Infiltração", "Receita de controle especial (2 itens)");
+        historico.Itens.Where(i => i.Tipo == TipoNoHistorico.Documento).Should().OnlyContain(i => i.AtendimentoId == id, "a ficha mostra cada documento no seu atendimento");
+        (await Leituras(a).ExtrasAsync(id))!.Documentos.Should().HaveCount(4);
+
+        (await a.Banco().Set<RegistroDeAuditoria>().Where(r => r.Acao == "consultorio.documento").Select(r => r.Resumo).ToListAsync())
+            .Should().HaveCount(4).And.NotContain(r => r.Contains("lombalgia", StringComparison.OrdinalIgnoreCase) || r.Contains("Sertralina", StringComparison.Ordinal),
+                "a trilha diz o código, nunca o conteúdo clínico");
+    }
+
+    [FatoComBanco]
+    public async Task A_ficha_vem_do_modelo_do_profissional_ou_da_especialidade_e_fica_imutavel_ao_finalizar()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+
+        // O Dr. Bruno cria um modelo para toda a Clínica geral; a Dra. Clara (dermatologia) cria um só dela.
+        Colega(c);
+        var daEspecialidade = await Atos(a).SalvarModeloDeFichaAsync(null, new ModeloDeFichaInformado(UsoDoModeloDeFicha.Anamnese, "Check-up adulto", "Clínica geral",
+            [new("Vacinas em dia?", TipoDeCampo.SimNao), new("Circunferência abdominal", TipoDeCampo.Numero, "cm")]));
+        daEspecialidade.Sucesso.Should().BeTrue(daEspecialidade.Mensagem);
+        Cardiologista(c);
+        (await Atos(a).SalvarModeloDeFichaAsync(null, new ModeloDeFichaInformado(UsoDoModeloDeFicha.Anamnese, "Lesão de pele", null, [new("Coça?", TipoDeCampo.SimNao)])))
+            .Sucesso.Should().BeTrue();
+
+        var id = await AtendimentoAsync(c, 15);
+        var extras = (await Leituras(a).ExtrasAsync(id))!;
+        extras.ModelosDeFicha.Select(m => m.Nome).Should().Equal(["Check-up adulto"], "o da especialidade serve; o da dermatologista, não");
+        extras.Sugerido[UsoDoModeloDeFicha.Anamnese].Should().Be(daEspecialidade.Valor);
+
+        // O modelo dela passa na frente do da especialidade.
+        var meu = await Atos(a).SalvarModeloDeFichaAsync(null, new ModeloDeFichaInformado(UsoDoModeloDeFicha.Anamnese, "Primeira consulta", null,
+            [new("Fuma?", TipoDeCampo.SimNao), new("Glicemia capilar", TipoDeCampo.Numero, "mg/dL")]));
+        (await Leituras(a).ExtrasAsync(id))!.Sugerido[UsoDoModeloDeFicha.Anamnese].Should().Be(meu.Valor);
+        (await Atos(a).ArquivarModeloDeFichaAsync(daEspecialidade.Valor)).Mensagem.Should().Contain("outro profissional", "só quem criou arquiva");
+
+        (await Atos(a).PreencherFichaAsync(id, meu.Valor, new Dictionary<string, string?> { ["Fuma?"] = "talvez" })).Mensagem.Should().Be("Fuma?: responda sim ou não.");
+        (await Atos(a).PreencherFichaAsync(id, meu.Valor, new Dictionary<string, string?> { ["fuma?"] = "não", ["Glicemia capilar"] = "98,0" })).Sucesso.Should().BeTrue();
+        (await Atos(a).PreencherFichaAsync(id, meu.Valor, new Dictionary<string, string?> { ["Fuma?"] = "sim", ["Glicemia capilar"] = "101" })).Sucesso.Should().BeTrue("grava de novo enquanto aberto");
+        (await a.Banco().Set<FichaPreenchida>().CountAsync()).Should().Be(1, "uma ficha de anamnese por atendimento");
+
+        var ficha = (await Leituras(a).ExtrasAsync(id))!.Fichas.Single();
+        ficha.Resumo.Should().Be("Fuma?: sim · Glicemia capilar: 101 mg/dL");
+        (await LeituraDoNucleo(a).HistoricoAsync(c.Paciente))!.Itens.Should().ContainSingle(i => i.Tipo == TipoNoHistorico.Ficha)
+            .Which.Titulo.Should().Be("Anamnese · Primeira consulta");
+
+        (await Nucleo(a).FinalizarAsync(id, new EvolucaoInformada(null, null, null, "Sem queixas. Orientado.", null))).Sucesso.Should().BeTrue();
+        (await Atos(a).PreencherFichaAsync(id, meu.Valor, new Dictionary<string, string?> { ["Fuma?"] = "não" })).Mensagem.Should().Contain("já foi finalizado");
+    }
+
+    [FatoComBanco]
+    public async Task Os_atalhos_repetem_a_ultima_receita_e_guardam_frases_e_cids_do_profissional()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        var primeiro = await AtendimentoAsync(c, 14);
+        (await Leituras(a).ExtrasAsync(primeiro))!.UltimaReceita.Should().BeNull("primeira consulta: não há receita anterior");
+        (await Nucleo(a).PrescreverAsync(primeiro, ["Losartana 50 mg, 1 comprimido ao dia"], "Controlar a pressão.")).Sucesso.Should().BeTrue();
+        (await Leituras(a).ExtrasAsync(primeiro))!.UltimaReceita.Should().BeNull("a receita deste atendimento não é a anterior");
+        (await Nucleo(a).FinalizarAsync(primeiro, new EvolucaoInformada(null, null, null, "Hipertensão controlada.", null))).Sucesso.Should().BeTrue();
+
+        var segundo = await AtendimentoAsync(c, 16);
+        var ultima = (await Leituras(a).ExtrasAsync(segundo))!.UltimaReceita!;
+        (ultima.Itens.Single(), ultima.Orientacoes, ultima.Profissional).Should().Be(("Losartana 50 mg, 1 comprimido ao dia", "Controlar a pressão.", "Dra. Ana Exemplo"));
+
+        (await Atos(a).SalvarTextoAsync(null, new ModeloDeTextoInformado(TipoDeModeloDeTexto.FraseDaEvolucao, null, "Exame físico sem alterações."))).Sucesso.Should().BeTrue();
+        var cid = await Atos(a).FavoritarCidAsync("i10", "Hipertensão essencial");
+        (await Atos(a).FavoritarCidAsync("I10", null)).Valor.Should().Be(cid.Valor, "favoritar de novo não duplica");
+        var extras = (await Leituras(a).ExtrasAsync(segundo))!;
+        extras.TextosDe(TipoDeModeloDeTexto.FraseDaEvolucao).Single().Nome.Should().Be("Exame físico sem alterações.");
+        extras.Cids.Single().Should().Be(new CidFavoritoNaTela(cid.Valor, "I10", "Hipertensão essencial"));
+
+        Colega(c);
+        (await Leituras(a).ModelosAsync()).Cids.Should().BeEmpty("os favoritos são de cada profissional");
+        (await Atos(a).DesfavoritarCidAsync(cid.Valor)).Mensagem.Should().Contain("outro profissional");
+        Dra(c);
+        (await Atos(a).DesfavoritarCidAsync(cid.Valor)).Sucesso.Should().BeTrue();
+        (await Leituras(a).ModelosAsync()).Cids.Should().BeEmpty();
+    }
+
+    [FatoComBanco]
+    public async Task O_rodape_de_todo_documento_e_a_clinica_da_configuracao()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        var id = await AtendimentoAsync(c, 16);
+        var rce = (await Atos(a).EmitirAsync(id, new DocumentoInformado(TipoDeDocumentoClinico.ReceitaDeControleEspecial, Itens: ["Fluoxetina 20 mg, 30 (trinta) cápsulas"]))).Valor!;
+        var clinica = await Leituras(a).ClinicaAsync();
+        rce.Clinica.Should().Be(clinica, "o documento e a leitura própria dizem a mesma clínica");
+        clinica.Rodape.Should().StartWith(clinica.Nome).And.NotContain("configuração", "nunca um texto no lugar do dado");
+        CodigosDeConferencia.Receita(new Guid("1a2b3c4d-0000-0000-0000-000000000000"), new DateTimeOffset(2026, 11, 12, 10, 0, 0, TimeSpan.FromHours(-3))).Should().Be("RE-2026-1A2B3C4D");
+    }
+}

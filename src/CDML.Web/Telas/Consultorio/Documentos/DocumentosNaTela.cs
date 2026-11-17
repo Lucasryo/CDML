@@ -1,0 +1,46 @@
+using CDML.Aplicacao.Consultorio;
+
+namespace CDML.Web.Contratos;
+
+// Consultório v8 na tela: documentos do médico, fichas estruturadas e atalhos. As formas são as do motor
+// (CDML.Aplicacao.Consultorio, ContratosDosDocumentos); a tela só traduz o resultado (recusado = nada gravado, com a frase
+// junto do campo). LGPD: quem não lê o prontuário recebe nulo e a tela esconde o bloco.
+
+/// <summary>O documento emitido (para imprimir) ou a recusa.</summary>
+public sealed record DocumentoEmitido(ResultadoDaAcao Resultado, DocumentoClinicoNaTela? Documento);
+
+/// <summary>Os documentos novos, os modelos e os atalhos do médico.</summary>
+public interface IDocumentosNaTela
+{
+    /// <summary>Os extras do atendimento; nulo se não existe ou se a pessoa não lê o prontuário.</summary>
+    Task<ExtrasDoAtendimento?> ExtrasAsync(Guid atendimentoId, CancellationToken ct = default);
+
+    /// <summary>Campos: Tipo, Titulo, Texto, Especialidade, Cid, Itens.</summary>
+    Task<DocumentoEmitido> EmitirAsync(Guid atendimentoId, DocumentoInformado documento, CancellationToken ct = default);
+
+    /// <summary>Nulo se não existe ou se a pessoa não lê o prontuário.</summary>
+    Task<DocumentoClinicoNaTela?> DocumentoAsync(Guid documentoId, CancellationToken ct = default);
+
+    /// <summary>Campos: Modelo, Respostas.</summary>
+    Task<ResultadoDaAcao> PreencherFichaAsync(Guid atendimentoId, Guid modeloId, IReadOnlyDictionary<string, string?> respostas, CancellationToken ct = default);
+
+    Task<ModelosDoProfissional> ModelosAsync(CancellationToken ct = default);
+
+    /// <summary>Campos: Nome, Especialidade, Campos.</summary>
+    Task<ResultadoDaAcao> SalvarModeloDeFichaAsync(Guid? modeloId, ModeloDeFichaInformado modelo, CancellationToken ct = default);
+
+    Task<ResultadoDaAcao> ArquivarModeloDeFichaAsync(Guid modeloId, CancellationToken ct = default);
+
+    /// <summary>Campos: Nome, Texto.</summary>
+    Task<ResultadoDaAcao> SalvarTextoAsync(Guid? modeloId, ModeloDeTextoInformado modelo, CancellationToken ct = default);
+
+    Task<ResultadoDaAcao> ArquivarTextoAsync(Guid modeloId, CancellationToken ct = default);
+
+    /// <summary>Campo: Cid.</summary>
+    Task<ResultadoDaAcao> FavoritarCidAsync(string? cid, string? descricao, CancellationToken ct = default);
+
+    Task<ResultadoDaAcao> DesfavoritarCidAsync(Guid favoritoId, CancellationToken ct = default);
+
+    /// <summary>A clínica no rodapé de todo documento impresso do consultório (da configuração).</summary>
+    Task<ClinicaNoDocumento> ClinicaAsync(CancellationToken ct = default);
+}

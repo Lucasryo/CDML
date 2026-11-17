@@ -229,6 +229,9 @@ public sealed class ConsultasDoConsultorio(IDadosDoFinanceiro dados, IUsuarioAtu
         itens.AddRange(anexos.Select(a => new ItemDoHistorico(TipoNoHistorico.Anexo, a.Id, a.AtendimentoId,
             a.DataDoDocumento is { } d ? new DateTimeOffset(d.ToDateTime(TimeOnly.MinValue), a.EnviadoEm.Offset) : a.EnviadoEm,
             $"{RotulosDoConsultorio.Rotulo(a.Tipo)}: {a.Descricao}", a.NomeOriginal, a.EnviadoPorNome)));
+
+        // v8: os documentos novos (laudo, encaminhamento, termo, controle especial) e as fichas estruturadas.
+        await ConsultasDosDocumentos.AcrescentarAoHistoricoAsync(Dados, pacienteId, itens, ct).ConfigureAwait(false);
     }
 
     private static AnexoNaTela ParaTela(AnexoDoPaciente a) =>
