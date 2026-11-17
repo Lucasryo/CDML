@@ -313,7 +313,18 @@ public sealed partial class ConsultorioDaPrevia
         public async Task<DeclaracaoNaTela> EmitirDeclaracaoAsync(Guid atendimentoId, CancellationToken ct = default)
         {
             if (!banco.Atendimentos.TryGetValue(atendimentoId, out var r)) return new DeclaracaoNaTela(ResultadoDaAcao.Recusado("Atendimento não encontrado."), null);
-            return await agenda.EmitirDeclaracaoAsync(r.AgendamentoId, ct);
+            if (!Atende) return new DeclaracaoNaTela(ResultadoDaAcao.Recusado("Só o profissional de saúde ligado a este usuário emite pelo consultório."), null);
+            // Como o núcleo (ServicoDoConsultorio.EmitirDeclaracaoAsync): a permissão é a de atender, não a da recepção; a regra é a
+            // mesma (quem veio, da chegada à saída, sem dado clínico). Ainda na sala: a saída é agora.
+            var minha = await agenda.MinhaAgendaAsync(relogio.Hoje, ct);
+            var a = minha.Dias.SelectMany(d => d.Agendamentos).FirstOrDefault(x => x.AgendamentoId == r.AgendamentoId);
+            var chegou = a?.ChegouEm ?? r.ChamadoEm ?? r.IniciadoEm ?? relogio.Agora;
+            var saiu = a?.SaiuEm ?? a?.AtendidoEm ?? r.FinalizadoEm ?? relogio.Agora;
+            var ficha = await pacientes.ObterAsync(r.PacienteId, ct);
+            var hora = (DateTimeOffset q) => TimeOnly.FromDateTime(q.ToOffset(TimeSpan.FromHours(-3)).DateTime);
+            var d = new DeclaracaoDeComparecimento($"DC-{Math.Abs(r.Id.GetHashCode()) % 100000:00000}", r.Paciente, ficha?.Dados.DataDeNascimento, r.Data,
+                hora(chegou), hora(saiu), Clinica, null, null, null, usuario.Nome, relogio.Agora);
+            return new DeclaracaoNaTela(ResultadoDaAcao.Feito("Declaração pronta para imprimir"), d);
         }
 
         public Task<ResultadoDaAcao> PedirExameAsync(Guid atendimentoId, PedidoDeExameInformado pedido, CancellationToken ct = default)
