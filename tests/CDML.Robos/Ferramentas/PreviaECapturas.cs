@@ -19,6 +19,7 @@ namespace CDML.Robos.Ferramentas;
 /// <item><c>CDML_CAPTURAS_MENU</c>: os caminhos do menu, um por linha ("Recepção &gt; Recepção do dia").</item>
 /// <item><c>CDML_CAPTURAS_LARGURAS</c>: larguras separadas por vírgula (padrão 1366,1024,1920).</item>
 /// <item><c>CDML_CAPTURAS_SAIDA</c>: a pasta dos PNG (um subdiretório por largura).</item>
+/// <item><c>CDML_CAPTURAS_PERFIL</c>: opcional, o "ver como" da prévia antes de capturar (ex.: <c>profissional</c>).</item>
 /// </list>
 /// Tudo é fictício: a gestora é a dos robôs, a senha nova é a dos robôs e a chave do aplicativo nasce no banco descartável.
 /// </summary>
@@ -118,8 +119,25 @@ public sealed class PreviaECapturas
                 try
                 {
                     await GarantirSessaoAsync(pagina, contexto);
-                    var url = await ClicarNoMenuAsync(pagina, caminho);
+                    if (Environment.GetEnvironmentVariable("CDML_CAPTURAS_PERFIL") is { Length: > 0 } perfil)
+                    {
+                        await pagina.GotoAsync($"/previa/ver-como?perfil={Uri.EscapeDataString(perfil.Trim())}");
+                        await pagina.WaitForLoadStateAsync(LoadState.NetworkIdle);
+                    }
+
+                    // "Módulo > Item @ seletor": depois de chegar pelo menu, clica no primeiro elemento do seletor (ex.: o
+                    // botão Atender da linha) e captura a tela a que ele leva.
+                    var partesDoCaminho = caminho.Split('@', 2, StringSplitOptions.TrimEntries);
+                    var url = await ClicarNoMenuAsync(pagina, partesDoCaminho[0]);
                     await EsperarTelaAsync(pagina);
+                    if (partesDoCaminho.Length == 2)
+                    {
+                        await pagina.Locator(partesDoCaminho[1]).First.ClickAsync(new() { Timeout = 15_000 });
+                        await pagina.WaitForLoadStateAsync(LoadState.NetworkIdle);
+                        await EsperarTelaAsync(pagina);
+                        url = new Uri(pagina.Url).PathAndQuery;
+                    }
+
                     var arquivo = Path.Combine(saida, largura.ToString(CultureInfo.InvariantCulture), Nome(caminho) + ".png");
                     await pagina.ScreenshotAsync(new() { Path = arquivo, FullPage = true });
                     resumo.AppendLine(CultureInfo.InvariantCulture, $"ok    {largura}  {caminho}  →  {url}  ({arquivo})");

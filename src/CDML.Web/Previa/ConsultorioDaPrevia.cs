@@ -1,4 +1,4 @@
-using System.Collections.Concurrent;
+﻿using System.Collections.Concurrent;
 using System.Text;
 using CDML.Aplicacao.Consultorio;
 using CDML.Aplicacao.Portas;
@@ -119,6 +119,26 @@ public sealed partial class ConsultorioDaPrevia
 
         private bool Atende => usuario.Pode(PermissoesDoConsultorio.Atender);
 
+        /// <summary>
+        /// A ficha do paciente para o consultório da prévia. O serviço de pacientes é da recepção e pede Recepcao.Ver, que o
+        /// profissional de saúde não tem (ele não vê a recepção): sem ela, a prévia segue sem a ficha (sem a idade e o CPF).
+        /// Assim o médico da prévia chega ao Meu dia e ao atendimento. O núcleo de verdade lê o paciente direto, sem esse limite.
+        /// </summary>
+        internal async Task<FichaDoPaciente?> FichaAsync(Guid pacienteId, CancellationToken ct)
+        {
+            try { return await pacientes.ObterAsync(pacienteId, ct); }
+            catch (UnauthorizedAccessException) { return null; }
+        }
+
+        /// <summary>O nome do paciente: da ficha, ou do agendamento dele na agenda do próprio profissional.</summary>
+        private async Task<string?> NomeAsync(Guid pacienteId, CancellationToken ct)
+        {
+            if (await FichaAsync(pacienteId, ct) is { } f) return f.Dados.Nome;
+            var minha = await agenda.MinhaAgendaAsync(relogio.Hoje, ct);
+            return minha.Dias.SelectMany(d => d.Agendamentos).FirstOrDefault(a => a.PacienteId == pacienteId)?.Paciente
+                ?? banco.Atendimentos.Values.FirstOrDefault(r => r.PacienteId == pacienteId)?.Paciente;
+        }
+
         public async Task<FilaDoConsultorio> FilaAsync(CancellationToken ct = default)
         {
             var minha = await agenda.MinhaAgendaAsync(relogio.Hoje, ct);
@@ -136,7 +156,7 @@ public sealed partial class ConsultorioDaPrevia
                 };
                 var chegou = a.ChegouEm ?? relogio.Agora;
                 var ate = registro?.ChamadoEm ?? a.ChamadoEm ?? relogio.Agora;
-                var ficha = await pacientes.ObterAsync(a.PacienteId, ct);
+                var ficha = await FichaAsync(a.PacienteId, ct);
                 linhas.Add(new LinhaDaFilaDoConsultorio(a.AgendamentoId, registro?.Id, a.PacienteId, a.Paciente, ficha?.Idade, a.Inicio, a.SemHorario,
                     a.Tipo == TipoDeAgendamento.Retorno ? "Retorno" : "Consulta", a.ConvenioId is null, a.Convenio, situacao, chegou, registro?.ChamadoEm ?? a.ChamadoEm,
                     a.Chamadas, a.Sala, Math.Max(0, (int)(ate - chegou).TotalMinutes), (int)a.Prioridade, a.MotivosDaPrioridade ?? []));
@@ -319,10 +339,10 @@ public sealed partial class ConsultorioDaPrevia
 
         public async Task<HistoricoDoPaciente?> HistoricoAsync(Guid pacienteId, CancellationToken ct = default)
         {
-            var ficha = await pacientes.ObterAsync(pacienteId, ct);
-            if (ficha is null) return null;
+            var nome = await NomeAsync(pacienteId, ct);
+            if (nome is null) return null;
             var minha = await agenda.MinhaAgendaAsync(relogio.Hoje, ct);
-            banco.SemearHistorico(pacienteId, ficha.Dados.Nome, minha.Profissional ?? "Dra. Lívia Moraes", relogio.Hoje);
+            banco.SemearHistorico(pacienteId, nome, minha.Profissional ?? "Dra. Lívia Moraes", relogio.Hoje);
             var prontuario = await LeProntuarioAsync(ct);
             var itens = new List<ItemDoHistorico>();
             foreach (var r in banco.Atendimentos.Values.Where(r => r.PacienteId == pacienteId))
@@ -358,15 +378,15 @@ public sealed partial class ConsultorioDaPrevia
                     banco.Resumos.TryGetValue(pacienteId, out var rm) ? rm.MedicamentosEmUso : "Losartana 50 mg, 1 vez ao dia",
                     relogio.Agora.AddDays(-30), minha.Profissional)
                 : null;
-            return new HistoricoDoPaciente(pacienteId, ficha.Dados.Nome, prontuario, resumo, itens.OrderByDescending(i => i.Em).ToList());
+            return new HistoricoDoPaciente(pacienteId, nome, prontuario, resumo, itens.OrderByDescending(i => i.Em).ToList());
         }
 
         public async Task<IReadOnlyList<AnexoNaTela>> AnexosAsync(Guid pacienteId, CancellationToken ct = default)
         {
-            if (await pacientes.ObterAsync(pacienteId, ct) is { } f)
+            if (await NomeAsync(pacienteId, ct) is { } nomeDoPaciente)
             {
                 var minha = await agenda.MinhaAgendaAsync(relogio.Hoje, ct);
-                banco.SemearHistorico(pacienteId, f.Dados.Nome, minha.Profissional ?? "Dra. Lívia Moraes", relogio.Hoje);
+                banco.SemearHistorico(pacienteId, nomeDoPaciente, minha.Profissional ?? "Dra. Lívia Moraes", relogio.Hoje);
             }
 
             return banco.Anexos.Values.Where(a => a.PacienteId == pacienteId).Select(a => a.Dados).OrderByDescending(a => a.EnviadoEm).ToList();

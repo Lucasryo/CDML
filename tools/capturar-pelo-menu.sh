@@ -11,6 +11,8 @@
 #   --saida     a pasta dos PNG: <saida>/<largura>/<modulo-item>.png e <saida>/resumo.txt
 #   --larguras  padrão 1366,1024,1920 (altura da janela 900; a captura pega a página inteira)
 #   --lista     arquivo com um caminho por linha (linhas vazias e com # são ignoradas)
+#   --perfil    "ver como" da prévia antes de capturar (ex.: profissional)
+#   Caminho "Módulo > Item @ seletor": depois do menu, clica no seletor (ex.: [data-acao=atender]) e captura
 # Saída 0: tudo capturado. Saída 1: alguma tela falhou ou não está no menu (o resumo diz qual e por quê).
 set -euo pipefail
 
@@ -19,12 +21,13 @@ cd "$RAIZ"
 # shellcheck source=tools/dotnet-local.sh
 . "$RAIZ/tools/dotnet-local.sh"
 
-PORTA=""; SAIDA=""; LARGURAS="1366,1024,1920"; CAMINHOS=()
+PORTA=""; SAIDA=""; LARGURAS="1366,1024,1920"; PERFIL=""; CAMINHOS=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --porta) PORTA="$2"; shift 2 ;;
     --saida) SAIDA="$2"; shift 2 ;;
     --larguras) LARGURAS="$2"; shift 2 ;;
+    --perfil) PERFIL="$2"; shift 2 ;;
     --lista) while IFS= read -r l || [ -n "$l" ]; do l="${l%%#*}"; [ -n "${l// /}" ] && CAMINHOS+=("$l"); done < "$2"; shift 2 ;;
     -h|--help) sed -n '2,16p' "$0"; exit 0 ;;
     -*) echo "Opção desconhecida: $1 (veja --help)" >&2; exit 2 ;;
@@ -44,7 +47,7 @@ SAIDA="$(cd "$SAIDA" && pwd)"
 MENU="$(printf '%s\n' "${CAMINHOS[@]}")"
 EXECUCAO="$(mktemp -d)"
 set +e
-CDML_FERRAMENTA=capturar CDML_PREVIA_ESTADO="$ESTADO" CDML_CAPTURAS_MENU="$MENU" CDML_CAPTURAS_LARGURAS="$LARGURAS" CDML_CAPTURAS_SAIDA="$SAIDA" \
+CDML_FERRAMENTA=capturar CDML_CAPTURAS_PERFIL="$PERFIL" CDML_PREVIA_ESTADO="$ESTADO" CDML_CAPTURAS_MENU="$MENU" CDML_CAPTURAS_LARGURAS="$LARGURAS" CDML_CAPTURAS_SAIDA="$SAIDA" \
   dotnet test tests/CDML.Robos --no-build --nologo --results-directory "$EXECUCAO" \
   --filter "FullyQualifiedName~CDML.Robos.Ferramentas.PreviaECapturas.Capturar" >"$SAIDA/execucao.log" 2>&1
 codigo=$?
