@@ -26,7 +26,7 @@
         else if (_leitura.Dado is { Estado: EstadoDoCaixa.NaoAberto })
         {
             @* A ação principal desta vista é a do estado vazio, logo abaixo: aqui fica o atalho, em contorno. *@
-            <Botao Icone="dinheiro" OnClick="() => _abrir = true" data-acao="abrir">Abrir o caixa</Botao>
+            <Botao Icone="dinheiro" OnClick="IrAbrir" data-acao="abrir">Abrir o caixa</Botao>
         }
     </div>
 </header>
@@ -46,7 +46,7 @@
         if (c.Estado == EstadoDoCaixa.NaoAberto)
         {
             <EstadoVazio Titulo="Caixa ainda não aberto hoje" Texto="Conte o dinheiro da gaveta e abra o caixa. Os recebimentos da recepção em dinheiro e cartão passam a contar a partir daí.">
-                <Acoes><Botao Tipo="principal" Icone="dinheiro" OnClick="() => _abrir = true">Abrir o caixa</Botao></Acoes>
+                <Acoes><Botao Tipo="principal" Icone="dinheiro" OnClick="IrAbrir">Abrir o caixa</Botao></Acoes>
             </EstadoVazio>
             break;
         }
@@ -106,7 +106,7 @@
 
 <Flutuante Aberto="_abrir" OnFechar="() => _abrir = false" Id="abrir" Tipo="modal modal--dialogo" Titulo="Abrir o caixa">
     <ChildContent>
-        <p>Conte o dinheiro que está na gaveta agora.</p>
+        <p>Conte a gaveta. O valor vem do último fechamento: mude só se for diferente.</p>
         @if (_leitura.Dado is { } esperado)
         {
             <dl class="dados"><dt>Esperado na gaveta</dt><dd><Valor Quantia="esperado.SaldoInicial" Tamanho="medio" /></dd></dl>
@@ -224,15 +224,19 @@
     protected override async Task OnInitializedAsync()
     {
         await CarregarAsync();
-        if (Acao == "abrir" && _leitura.Dado is { Estado: EstadoDoCaixa.NaoAberto }) _abrir = true;
+        if (Acao == "abrir" && _leitura.Dado is { Estado: EstadoDoCaixa.NaoAberto }) IrAbrir();
     }
 
     private Task CarregarAsync() => _leitura.CarregarAsync(ct => Servico.LerAsync(Relogio.Hoje, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Caixa: leitura falhou"));
 
+    /// <summary>O sistema preenche o que sabe: o troco que ficou na gaveta no último fechamento. Quem abre confere e muda só a exceção.</summary>
+    private void IrAbrir() { _abrir = true; _valor = _leitura.Dado?.SaldoInicial; _motivo = null; _r = null; }
+
     private async Task AbrirMovimento(string tipo)
     {
         if (_contas.Count == 0) _contas = (await Servico.ContasParaTransferirAsync()).Select(c => new Opcao(c.Id.ToString(), c.Nome)).ToList();
-        _movimento = tipo; _valor = null; _motivo = null; _conta = null; _r = null; _chave = Guid.NewGuid();
+        // Com uma conta só, ela já vem escolhida (o sistema preenche o que sabe).
+        _movimento = tipo; _valor = null; _motivo = null; _conta = _contas.Count == 1 ? _contas[0].Valor : null; _r = null; _chave = Guid.NewGuid();
     }
     private void AbrirFechar() { _fechar = true; _valor = null; _motivo = null; _r = null; _conferidas.Clear(); _faltaConferir = false; }
 

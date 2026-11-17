@@ -100,7 +100,7 @@ public class AcessoPorPerfilTests : ContextoDasTelas
 
         // Início: não desenha o painel financeiro; segue para o início dela (a tela da recepção, quando existir).
         var inicio = RenderComponent<Inicio>();
-        inicio.FindAll("[data-destaque], [data-fila], .valor").Should().BeEmpty();
+        inicio.FindAll("[data-destaque], [data-destaque-particular], [data-fila], .valor").Should().BeEmpty();
         inicio.Markup.Should().NotContain("R$");
         Services.GetRequiredService<NavigationManager>().Uri.Should().EndWith("/" + InicioDaPessoa.Destino(pessoa));
         InicioDaPessoa.Destino(p => pessoa.Pode(p) || p == InicioDaPessoa.PermissaoDaRecepcao, _ => true)
@@ -200,7 +200,7 @@ public class AcessoPorPerfilTests : ContextoDasTelas
     {
         Entrar("Gerente");
         var inicio = RenderComponent<Inicio>();
-        Esperar(inicio, () => inicio.FindAll("[data-destaque]").Count == 1);
+        Esperar(inicio, () => inicio.FindAll("[data-destaque-particular]").Count == 1);
         Services.GetRequiredService<NavigationManager>().Uri.Should().Be("http://localhost/", "o painel é desenhado no lugar, sem trocar o endereço");
     }
 

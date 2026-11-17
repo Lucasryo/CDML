@@ -1,0 +1,106 @@
+@using CDML.Aplicacao.Financeiro.Particular
+@using CDML.Web.Telas.Financeiro
+@inject IInicioDoParticular Servico
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject ILogger<AtendimentosDoParticular> Log
+@* A aba "Atendimentos" dos Indicadores (pedido do dono, 16/11/2026: o particular primeiro): ticket médio, atendimentos,
+   faltas, por profissional e por dia, no período escolhido no topo da tela. Tudo vem pronto de ILeiturasDoParticular
+   (IndicadoresAsync); a tela só desenha. Três estados próprios; o gráfico por dia só aparece até 31 dias (no trimestre e no
+   ano, as barras ficariam finas demais para ler: a tabela por profissional basta). *@
+
+@switch (_leitura.Estado)
+{
+    case EstadoDaLeitura.Carregando when _leitura.Dado is null:
+        <p class="so-leitor" role="status">Carregando os atendimentos…</p>
+        <div class="cartao" data-atendimentos-carregando><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+        break;
+    case EstadoDaLeitura.Falha:
+        <FalhaAoCarregar Titulo="Falha ao carregar os atendimentos" Texto="Os números do particular não foram lidos. Nada foi alterado." OnTentarDeNovo="CarregarAsync" Quando="_leitura.FalhouEm" />
+        break;
+    default:
+        var d = _leitura.Dado!;
+        if (d.Atendimentos == 0 && d.Faltas == 0)
+        {
+            <div data-atendimentos-vazio><EstadoVazio Titulo="Nenhum atendimento particular no período" Texto="Os atendimentos particulares contam aqui quando a recepção marca o atendido ou a falta.">
+                <Acoes><Botao Href="recepcao">Abrir a recepção</Botao></Acoes>
+            </EstadoVazio></div>
+            break;
+        }
+        <section class="secao" aria-labelledby="ind-atendimentos" data-atendimentos-do-particular>
+            <h2 id="ind-atendimentos" class="so-leitor">Atendimentos particulares</h2>
+            <FaixaDeIndicadores Colunas="3" Rotulo="Números do particular no período">
+                <Indicador Rotulo="Ticket médio" Indice="0" Apoio="@($"{Formato.Dinheiro(d.Recebido)} em {Formato.Quantos(d.Recebimentos, "recebimento", "recebimentos")}")" data-particular-numero="ticket">
+                    @if (d.TicketMedio is { } tm) {<Valor Quantia="tm" />} else {<span class="suave" data-sem-dado>Sem dado</span>}
+                </Indicador>
+                <Indicador Rotulo="Atendidos" Indice="1" Apoio="@ApoioDosAtendidos(d)" data-particular-numero="atendidos">
+                    <span data-conta>@d.Atendimentos.ToString("N0", Formato.PtBr)</span>
+                </Indicador>
+                <Indicador Rotulo="Faltas" Indice="2" Apoio="@Formato.Quantos(d.Faltas, "paciente não veio", "pacientes não vieram")" data-particular-numero="faltas">
+                    @if (d.TaxaDeFaltas is { } tf) {<span class="@(tf > 0 ? "indicador--vencido" : null)" data-conta>@tf.ToString("0.0", Formato.PtBr)%</span>} else {<span class="suave" data-sem-dado>Sem dado</span>}
+                </Indicador>
+            </FaixaDeIndicadores>
+
+            @if (d.PorDia.Count is > 1 and <= 31)
+            {
+                <div class="cartao" data-atendimentos-por-dia>
+                    <GraficoDeBarras Grupos="d.PorDia.Select(x => (IReadOnlyList<decimal?>)[x.Atendimentos, x.Faltas]).ToList()" Classes="ClassesDoDia"
+                                     Rotulos="d.PorDia.Select(x => x.Dia.Day.ToString(Formato.PtBr)).ToList()"
+                                     Descricao="Atendidos e faltas por dia; os números por profissional estão na tabela abaixo." />
+                    <div class="legenda">
+                        <span class="legenda__item"><span class="legenda__bloco" style="--c: var(--graf-1)"></span>Atendidos</span>
+                        <span class="legenda__item"><span class="legenda__bloco" style="--c: var(--graf-6)"></span>Faltas</span>
+                    </div>
+                </div>
+            }
+
+            @if (d.PorProfissional.Count > 0)
+            {
+                <div class="tabela-caixa"><div class="tabela-rolagem">
+                    <table class="tabela" data-por-profissional>
+                        <thead><tr><th scope="col">Profissional</th><th scope="col" class="num">Atendidos</th><th scope="col" class="num">Faltas</th><th scope="col" class="num">Recebido</th></tr></thead>
+                        <tbody>
+                            @foreach (var p in d.PorProfissional.OrderByDescending(p => p.Atendimentos).ThenBy(p => p.Nome, StringComparer.Ordinal))
+                            {
+                                <tr data-profissional>
+                                    <td>@p.Nome</td>
+                                    <td class="num forte">@p.Atendimentos.ToString("N0", Formato.PtBr)</td>
+                                    <td class="num"><Celula Sub="@(p.TaxaDeFaltas is { } t ? $"{t.ToString("0.0", Formato.PtBr)}%" : null)">@p.Faltas.ToString("N0", Formato.PtBr)</Celula></td>
+                                    <td class="num"><Valor Quantia="p.Recebido" /></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div></div>
+            }
+        </section>
+        break;
+}
+
+@code {
+    private static readonly IReadOnlyList<string> ClassesDoDia = ["grafico__barra", "grafico__barra--saida"];
+    private readonly Leitura<IndicadoresDoParticular> _leitura = new();
+    private (DateOnly, DateOnly)? _lido;
+
+    [Parameter, EditorRequired] public DateOnly Inicio { get; set; }
+
+    [Parameter, EditorRequired] public DateOnly Fim { get; set; }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_lido == (Inicio, Fim)) return;
+        _lido = (Inicio, Fim);
+        await CarregarAsync();
+    }
+
+    private Task CarregarAsync()
+    {
+        var (inicio, fim) = (Inicio, Fim);
+        return _leitura.CarregarAsync(ct => Servico.IndicadoresAsync(inicio, fim, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Indicadores: leitura dos atendimentos do particular falhou"));
+    }
+
+    private static string ApoioDosAtendidos(IndicadoresDoParticular d)
+    {
+        var dias = d.PorDia.Count(x => x.Atendimentos > 0);
+        return dias == 0 ? "nenhum dia com atendimento" : $"{(d.Atendimentos / (decimal)dias).ToString("0.0", Formato.PtBr)} por dia de atendimento";
+    }
+}
