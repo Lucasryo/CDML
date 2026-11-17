@@ -95,6 +95,7 @@
 
 /* Abaixo de 1440: três cartões por linha no resumo e o cadastro numa coluna de pares (direção v7 §b e §d). */
 @media (max-width: 1439px) {
+  .atendimento-sinais { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .ficha-resumo > .cartao { grid-column: span 4; }
   .dados--duas { grid-template-columns: max-content minmax(0, 1fr); }
 }
@@ -102,7 +103,6 @@
 @media (max-width: 1279px) {
   .consultorio-topo > :first-child { grid-column: span 7; }
   .consultorio-topo > :last-child { grid-column: span 5; }
-  .atendimento-sinais { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .ficha-resumo > .cartao { grid-column: span 6; }
 }
 
@@ -119,3 +119,7 @@
 @media (prefers-reduced-motion: reduce) {
   .consultorio-barra__cheia, .ficha-lista__linha, .ficha-arquivo { transition: none; }
 }
+
+/* No Meu dia a linha do tempo é só a raia do profissional: o resumo "na próxima hora" (chegam e livres) é da mesa da
+   secretária, que vê os livres de todos; aqui ele diria "0 livres" sem saber. */
+.consultorio-linha [data-proxima-hora] { display: none; }
