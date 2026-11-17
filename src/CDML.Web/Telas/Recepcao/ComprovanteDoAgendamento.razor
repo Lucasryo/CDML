@@ -1,0 +1,100 @@
+@page "/recepcao/agendamento/{Id:guid}/comprovante"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(P.Agendar)]
+@using P = CDML.Aplicacao.Recepcao.PermissoesDaRecepcao
+@using CDML.Aplicacao.Recepcao.Relacionamento
+@inject IRelacionamentoNaTela Servico
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject ILogger<ComprovanteDoAgendamento> Log
+@inject IJSRuntime JS
+@* Recepção v8 · o comprovante de agendamento: data, hora, profissional e o endereço da clínica (da configuração). Sem
+   convênio, valor nem motivo. "Imprimir" usa a janela do navegador (a moldura some na impressão); "Compartilhar" abre o
+   WhatsApp de quem está no balcão com o texto pronto (wa.me): nada é enviado pelo sistema. *@
+
+<PageTitle>Comprovante de agendamento · CDML</PageTitle>
+<CabecalhoDaPagina Titulo="Comprovante de agendamento" Serve="O papel ou a mensagem que o paciente leva: dia, hora, profissional e endereço. Imprima ou compartilhe pelo WhatsApp."
+                   Voltar="@Voltar" RotuloDoVoltar="Voltar à agenda" />
+
+@if (_carregando)
+{
+    <p class="so-leitor" role="status">Montando o comprovante…</p>
+    <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+}
+else if (_falhou)
+{
+    <FalhaAoCarregar Titulo="Falha ao montar o comprovante" Texto="Não consegui ler o horário. Tente de novo." OnTentarDeNovo="LerAsync" Quando="_falhouEm" />
+}
+else if (_comprovante is not { } c)
+{
+    <EstadoVazio Titulo="Sem comprovante" Texto="@(_recusa ?? "Não foi possível montar o comprovante.")">
+        <Acoes><Botao Href="@Voltar">Voltar à agenda</Botao></Acoes>
+    </EstadoVazio>
+}
+else
+{
+    <div class="declaracao-acoes">
+        <Botao Tipo="principal" Icone="arquivo" OnClick="ImprimirAsync" data-acao="imprimir">Imprimir</Botao>
+        <a class="botao botao--secundario" href="@c.LinkParaCompartilhar" target="_blank" rel="noopener noreferrer" data-acao="compartilhar"
+           aria-label="Compartilhar pelo WhatsApp (abre numa nova aba; nada é enviado sozinho)"><Icone Nome="enviar" /><span>Compartilhar</span></a>
+        <Botao Href="@Voltar">Voltar à agenda</Botao>
+    </div>
+    <article class="declaracao" aria-label="Comprovante de agendamento" data-comprovante="@c.Codigo">
+        <header class="declaracao__cab">
+            <h2>Comprovante de agendamento</h2>
+            <span class="t-12 suave num">Nº @c.Codigo</span>
+        </header>
+        <dl class="dados">
+            <dt>Paciente</dt><dd>@c.Paciente</dd>
+            <dt>Dia</dt><dd data-dia-do-comprovante>@RotulosDaRecepcao.DiaDaSemana(c.Data) · @Formato.Data(c.Data)</dd>
+            <dt>Hora</dt><dd class="num" data-hora-do-comprovante>@RotulosDaRecepcao.Hora(c.Inicio)</dd>
+            <dt>Profissional</dt><dd>@c.Profissional@if (c.Especialidade is { } e) {<span class="suave"> · @e</span>}</dd>
+            <dt>Endereço</dt><dd>@(c.Endereco ?? "Endereço não configurado: a gerência cadastra em Cadastros › Integrações › Dados da clínica.")</dd>
+        </dl>
+        <p class="declaracao__texto">Se não puder vir, avise a recepção para remarcar.</p>
+        <footer class="declaracao__rodape pilha g-4">
+            <span>@c.Clinica@(c.Telefone is { } t ? $" · {t}" : null)</span>
+            <span>Emitido em @Formato.DataHora(c.EmitidoEm) por @c.EmitidoPor.</span>
+        </footer>
+    </article>
+}
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+
+    private ComprovanteDeAgendamento? _comprovante;
+    private string? _recusa;
+    private bool _carregando = true, _falhou;
+    private DateTimeOffset? _falhouEm;
+
+    private string Voltar => _comprovante is { } c ? $"recepcao/agenda?dia={c.Data:yyyy-MM-dd}" : "recepcao/agenda";
+
+    protected override Task OnInitializedAsync() => LerAsync();
+
+    private async Task LerAsync()
+    {
+        _carregando = true;
+        _falhou = false;
+        try
+        {
+            var r = await Servico.ComprovanteAsync(Id);
+            _comprovante = r.Comprovante;
+            _recusa = r.Resultado.Ok ? null : r.Resultado.Mensagem;
+        }
+#pragma warning disable CA1031 // "não consegui ler" é diferente de "não há comprovante": a tela mostra a falha com "tentar de novo"
+        catch (Exception ex)
+        {
+            Log.LogError(ex, "Comprovante de agendamento: leitura falhou");
+            _falhou = true;
+            _falhouEm = Relogio.Agora;
+        }
+#pragma warning restore CA1031
+        finally { _carregando = false; }
+    }
+
+    private async Task ImprimirAsync()
+    {
+        try { await JS.InvokeVoidAsync("print"); }
+        catch (JSException) { }
+        catch (JSDisconnectedException) { }
+        catch (InvalidOperationException) { }
+    }
+}

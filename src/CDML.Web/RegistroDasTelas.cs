@@ -53,6 +53,7 @@ public static class RegistroDasTelas
         Ligar<IBalcaoNaTela, Ligacoes.BalcaoSobreOMotor>(servicos);
         Ligar<ITabelaDoParticularNaTela, Ligacoes.TabelaDoParticularSobreOMotor>(servicos);
         Ligar<IMarcacaoNaTela, Ligacoes.MarcacaoSobreOMotor>(servicos);
+        Ligar<IRelacionamentoNaTela, Ligacoes.RelacionamentoSobreOMotor>(servicos);
         Ligar<IExamesEmParceriaNaTela, Ligacoes.ExamesEmParceriaSobreOMotor>(servicos);
         Ligar<IPendenciasNaTela, Ligacoes.PendenciasSobreOMotor>(servicos);
         Ligar<IMesaNaTela, Ligacoes.MesaSobreOMotor>(servicos);
@@ -123,6 +124,7 @@ public static class RegistroDasTelas
         servicos.AddScoped<ITabelaDoParticularNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().TabelaDoParticular(sp));
         servicos.AddScoped<IMarcacaoNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Marcacao(sp));
         servicos.AddScoped<IExamesEmParceriaNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().ExamesEmParceria(sp));
+        servicos.AddScoped<IRelacionamentoNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Relacionamento(sp));
         servicos.AddScoped<IPendenciasNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Pendencias(sp));
         servicos.AddScoped<IMesaNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Mesa(sp));
         servicos.AddScoped<IRetencaoNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Retencao(sp));

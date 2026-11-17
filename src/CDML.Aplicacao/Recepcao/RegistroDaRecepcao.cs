@@ -41,6 +41,8 @@ public static class RegistroDaRecepcao
         servicos.AddScoped<IServicoDaMesa, ServicoDaMesa>();
         // As especialidades da clínica e o catálogo inicial (docs/decisoes/especialidades-e-exames.md).
         servicos.AddScoped<Cadastros.Especialidades.IServicoDeEspecialidades, Cadastros.Especialidades.ServicoDeEspecialidades>();
+        // Recepção v8 · relacionamento: aniversariantes e comprovante de agendamento (só leitura).
+        servicos.AddScoped<Relacionamento.IConsultasDoRelacionamento, Relacionamento.ConsultasDoRelacionamento>();
         return servicos;
     }
 }

@@ -947,6 +947,7 @@
                 @if (a.Aberto && Usuario.Pode(P.Agendar)) {<Botao Tipo="texto" Compacto="true" OnClick="() => AbrirRemarcarAsync(a)" data-acao="remarcar">Remarcar</Botao>}
                 @if (a.Data == Relogio.Hoje) {<Botao Tipo="texto" Compacto="true" Href="@($"recepcao?ag={a.AgendamentoId}")" data-acao="na-recepcao">Abrir na recepção</Botao>}
                 <Botao Tipo="texto" Compacto="true" Href="@($"recepcao/pacientes?paciente={a.PacienteId}")" data-acao="ficha">Ficha</Botao>
+                @if (a.Aberto && Usuario.Pode(P.Agendar)) {<Botao Tipo="texto" Compacto="true" Href="@($"recepcao/agendamento/{a.AgendamentoId}/comprovante")" data-acao="comprovante">Comprovante</Botao>}
                 @if (a.Aberto && Usuario.Pode(P.Agendar)) {<Botao Tipo="perigo-texto" Compacto="true" OnClick="() => AbrirCancelar(a, b.SerieId)" data-acao="cancelar">Cancelar…</Botao>}
             </div>
         </div>
