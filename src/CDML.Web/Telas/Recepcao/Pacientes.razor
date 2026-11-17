@@ -469,7 +469,8 @@
         }
         <p class="t-12 suave">Cadastrado por @f.CadastradoPor em @Formato.Data(DateOnly.FromDateTime(Formato.NaClinica(f.CadastradoEm).DateTime)).</p>
         <div class="detalhe__pe">
-            @if (Usuario.Pode(P.CadastrarPaciente)) {<Botao Tipo="principal" Largo="true" OnClick="() => Editar(f)" data-acao="editar">@(p.FichaIncompleta ? "Completar a ficha" : "Editar a ficha")</Botao>}
+            <Botao Tipo="principal" Largo="true" Icone="direita" Href="@($"pacientes/{p.PacienteId}")" data-acao="abrir-ficha">Abrir a ficha</Botao>
+            @if (Usuario.Pode(P.CadastrarPaciente)) {<Botao Tipo="texto" Compacto="true" OnClick="() => Editar(f)" data-acao="editar">@(p.FichaIncompleta ? "Completar a ficha" : "Editar a ficha")</Botao>}
             @if (Usuario.Pode(P.Agendar)) {<Botao Tipo="texto" Compacto="true" Icone="calendario" Href="@($"recepcao/agenda?acao=agendar&paciente={p.PacienteId}")" data-acao="agendar">Agendar</Botao>}
             @if (Usuario.Pode(P.MesclarPacientes)) {<Botao Tipo="texto" Compacto="true" OnClick="() => AbrirMescla(f)" data-acao="mesclar">Mesclar com outro cadastro…</Botao>}
         </div>
