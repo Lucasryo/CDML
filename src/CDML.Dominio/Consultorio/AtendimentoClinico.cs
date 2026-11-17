@@ -1,0 +1,301 @@
+using CDML.Dominio.Financeiro;
+using CDML.Dominio.Recepcao;
+
+namespace CDML.Dominio.Consultorio;
+
+/// <summary>
+/// O atendimento no consultório: nasce de um agendamento com o paciente presente (chegou) e guarda a evolução. Um por
+/// agendamento. A evolução se escreve quantas vezes for preciso enquanto o atendimento está aberto; finalizado, ela fica
+/// imutável e a correção entra como <see cref="AdendoDaEvolucao"/>. Dado de saúde (LGPD): só o profissional de saúde lê.
+/// </summary>
+public sealed class AtendimentoClinico
+{
+    public const int QueixaMaxima = 500;
+    public const int AnamneseMaxima = 4000;
+    public const int EvolucaoMaxima = 8000;
+
+    private AtendimentoClinico()
+    {
+        CriadoPorNome = string.Empty;
+    }
+
+    public Guid Id { get; private set; }
+
+    public Guid AgendamentoId { get; private set; }
+
+    /// <summary>A contraparte do tipo Paciente.</summary>
+    public Guid PacienteId { get; private set; }
+
+    /// <summary>O <see cref="Faturamento.ProfissionalDaClinica"/>.</summary>
+    public Guid ProfissionalId { get; private set; }
+
+    public SituacaoDoAtendimentoClinico Situacao { get; private set; }
+
+    public DateTimeOffset CriadoEm { get; private set; }
+
+    public string CriadoPorNome { get; private set; }
+
+    public DateTimeOffset? ChamadoEm { get; private set; }
+
+    public DateTimeOffset? IniciadoEm { get; private set; }
+
+    public DateTimeOffset? FinalizadoEm { get; private set; }
+
+    public string? FinalizadoPorNome { get; private set; }
+
+    public Guid? FinalizadoPorId { get; private set; }
+
+    public string? Queixa { get; private set; }
+
+    public string? Anamnese { get; private set; }
+
+    public int? PressaoSistolica { get; private set; }
+
+    public int? PressaoDiastolica { get; private set; }
+
+    public int? FrequenciaCardiaca { get; private set; }
+
+    /// <summary>°C, uma casa.</summary>
+    public decimal? Temperatura { get; private set; }
+
+    /// <summary>SpO2 em %.</summary>
+    public int? Saturacao { get; private set; }
+
+    /// <summary>kg, uma casa.</summary>
+    public decimal? Peso { get; private set; }
+
+    /// <summary>cm.</summary>
+    public int? Altura { get; private set; }
+
+    public string? Evolucao { get; private set; }
+
+    public string? Cid { get; private set; }
+
+    public DateTimeOffset? EvolucaoAlteradaEm { get; private set; }
+
+    public bool Finalizado => Situacao == SituacaoDoAtendimentoClinico.Finalizado;
+
+    /// <summary>
+    /// Abre o atendimento do agendamento. O paciente precisa estar presente (chegou ou já em atendimento na recepção) e o
+    /// agendamento ser de hoje.
+    /// </summary>
+    public static AtendimentoClinico Abrir(Agendamento agendamento, DateOnly hoje, Autor autor, DateTimeOffset agora)
+    {
+        ArgumentNullException.ThrowIfNull(agendamento);
+        ArgumentNullException.ThrowIfNull(autor);
+        if (agendamento.Situacao is not (SituacaoDoAgendamento.Chegou or SituacaoDoAgendamento.EmAtendimento))
+        {
+            throw new RegraVioladaException(agendamento.Aberto
+                ? "O paciente ainda não chegou: a recepção registra a chegada antes do atendimento."
+                : $"Agendamento {Agendamento.Rotulo(agendamento.Situacao).ToLowerInvariant()}: não dá para abrir o atendimento.", "situacao");
+        }
+
+        if (agendamento.Data != hoje)
+        {
+            throw new RegraVioladaException("Só se atende quem está na fila de hoje.", "situacao");
+        }
+
+        return new AtendimentoClinico
+        {
+            Id = Guid.NewGuid(), AgendamentoId = agendamento.Id, PacienteId = agendamento.PacienteId, ProfissionalId = agendamento.ProfissionalId,
+            Situacao = SituacaoDoAtendimentoClinico.Aguardando, CriadoEm = agora, CriadoPorNome = autor.Nome,
+        };
+    }
+
+    /// <summary>Chamado pelo painel. Chamar de novo vale enquanto não começou (atualiza a hora).</summary>
+    public void Chamar(DateTimeOffset agora)
+    {
+        ExigirAberto("chamar");
+        if (Situacao == SituacaoDoAtendimentoClinico.EmAtendimento)
+        {
+            throw new RegraVioladaException("O paciente já está em atendimento.", "situacao");
+        }
+
+        Situacao = SituacaoDoAtendimentoClinico.Chamado;
+        ChamadoEm = agora;
+    }
+
+    /// <summary>O paciente entrou no consultório.</summary>
+    public void Iniciar(DateTimeOffset agora)
+    {
+        ExigirAberto("iniciar");
+        if (Situacao == SituacaoDoAtendimentoClinico.EmAtendimento)
+        {
+            return;
+        }
+
+        Situacao = SituacaoDoAtendimentoClinico.EmAtendimento;
+        IniciadoEm = agora;
+    }
+
+    /// <summary>Grava a evolução (substitui a versão anterior, que ainda era rascunho). Só enquanto aberto.</summary>
+    public void RegistrarEvolucao(string? queixa, string? anamnese, SinaisInformados sinais, string? evolucao, string? cid, DateTimeOffset agora)
+    {
+        ArgumentNullException.ThrowIfNull(sinais);
+        if (Finalizado)
+        {
+            throw new RegraVioladaException("O atendimento já foi finalizado: a evolução não muda mais. Acrescente um adendo.", "evolucao");
+        }
+
+        var q = RegrasDoConsultorio.Texto(queixa, QueixaMaxima, "queixa", "A queixa");
+        var an = RegrasDoConsultorio.Texto(anamnese, AnamneseMaxima, "anamnese", "A anamnese");
+        var ev = RegrasDoConsultorio.Texto(evolucao, EvolucaoMaxima, "evolucao", "A evolução");
+        var c = RegrasDoConsultorio.Cid(cid);
+        RegrasDoConsultorio.ConferirSinais(sinais);
+
+        Queixa = q;
+        Anamnese = an;
+        Evolucao = ev;
+        Cid = c;
+        PressaoSistolica = sinais.PressaoSistolica;
+        PressaoDiastolica = sinais.PressaoDiastolica;
+        FrequenciaCardiaca = sinais.FrequenciaCardiaca;
+        Temperatura = sinais.Temperatura;
+        Saturacao = sinais.Saturacao;
+        Peso = sinais.Peso;
+        Altura = sinais.Altura;
+        EvolucaoAlteradaEm = agora;
+        if (Situacao != SituacaoDoAtendimentoClinico.EmAtendimento)
+        {
+            Situacao = SituacaoDoAtendimentoClinico.EmAtendimento;
+            IniciadoEm ??= agora;
+        }
+    }
+
+    /// <summary>Finaliza: pede a evolução escrita. Depois disso, nada da evolução muda.</summary>
+    public void Finalizar(Autor autor, DateTimeOffset agora)
+    {
+        ArgumentNullException.ThrowIfNull(autor);
+        if (Finalizado)
+        {
+            throw new RegraVioladaException("Este atendimento já foi finalizado.", "situacao");
+        }
+
+        if (string.IsNullOrWhiteSpace(Evolucao))
+        {
+            throw new RegraVioladaException("Escreva a evolução antes de finalizar.", "evolucao");
+        }
+
+        Situacao = SituacaoDoAtendimentoClinico.Finalizado;
+        IniciadoEm ??= agora;
+        FinalizadoEm = agora;
+        FinalizadoPorNome = autor.Nome;
+        FinalizadoPorId = autor.Id;
+    }
+
+    /// <summary>Só pela mescla de cadastros duplicados.</summary>
+    public void TransferirPaciente(Guid pacienteId) => PacienteId = pacienteId;
+
+    private void ExigirAberto(string acao)
+    {
+        if (Finalizado)
+        {
+            throw new RegraVioladaException($"O atendimento já foi finalizado: não dá para {acao}.", "situacao");
+        }
+    }
+}
+
+/// <summary>Os sinais vitais como chegam da tela (todos opcionais).</summary>
+public sealed record SinaisInformados(int? PressaoSistolica, int? PressaoDiastolica, int? FrequenciaCardiaca, decimal? Temperatura, int? Saturacao, decimal? Peso, int? Altura)
+{
+    public static SinaisInformados Nenhum { get; } = new(null, null, null, null, null, null, null);
+}
+
+/// <summary>A correção de uma evolução finalizada. Não apaga nada: acrescenta, com quem e quando.</summary>
+public sealed class AdendoDaEvolucao
+{
+    public const int TextoMaximo = 4000;
+
+    private AdendoDaEvolucao()
+    {
+        Texto = string.Empty;
+        AutorNome = string.Empty;
+    }
+
+    public Guid Id { get; private set; }
+
+    public Guid AtendimentoId { get; private set; }
+
+    public string Texto { get; private set; }
+
+    public Guid? AutorId { get; private set; }
+
+    public string AutorNome { get; private set; }
+
+    public DateTimeOffset Em { get; private set; }
+
+    public static AdendoDaEvolucao Registrar(AtendimentoClinico atendimento, string? texto, Autor autor, DateTimeOffset agora)
+    {
+        ArgumentNullException.ThrowIfNull(atendimento);
+        ArgumentNullException.ThrowIfNull(autor);
+        if (!atendimento.Finalizado)
+        {
+            throw new RegraVioladaException("O atendimento ainda está aberto: corrija a própria evolução.", "texto");
+        }
+
+        var t = RegrasDoConsultorio.Texto(texto, TextoMaximo, "texto", "O adendo")
+            ?? throw new RegraVioladaException("Escreva o adendo.", "texto");
+        return new AdendoDaEvolucao { Id = Guid.NewGuid(), AtendimentoId = atendimento.Id, Texto = t, AutorId = autor.Id, AutorNome = autor.Nome, Em = agora };
+    }
+}
+
+/// <summary>As regras de texto e de medida do consultório, num lugar só.</summary>
+public static class RegrasDoConsultorio
+{
+    /// <summary>O texto limpo; nulo quando vazio. Recusa o que passa do limite.</summary>
+    public static string? Texto(string? texto, int maximo, string campo, string nome)
+    {
+        var t = texto?.Trim();
+        if (string.IsNullOrEmpty(t))
+        {
+            return null;
+        }
+
+        return t.Length > maximo ? throw new RegraVioladaException($"{nome} passa de {maximo} caracteres: resuma.", campo) : t;
+    }
+
+    /// <summary>CID-10: uma letra, dois algarismos e, opcional, ponto e um algarismo (J06.9). Nulo quando vazio.</summary>
+    public static string? Cid(string? cid)
+    {
+        var c = cid?.Trim().ToUpperInvariant().Replace(" ", string.Empty, StringComparison.Ordinal);
+        if (string.IsNullOrEmpty(c))
+        {
+            return null;
+        }
+
+        if (c.Length == 4 && c[3] != '.' && char.IsAsciiDigit(c[3]))
+        {
+            c = $"{c[..3]}.{c[3]}";
+        }
+
+        var valido = c.Length is 3 or 5 && char.IsAsciiLetterUpper(c[0]) && char.IsAsciiDigit(c[1]) && char.IsAsciiDigit(c[2])
+            && (c.Length == 3 || (c[3] == '.' && char.IsAsciiDigit(c[4])));
+        return valido ? c : throw new RegraVioladaException("O CID tem uma letra e dois números, e pode ter ponto e mais um número (por exemplo: J06.9).", "cid");
+    }
+
+    public static void ConferirSinais(SinaisInformados s)
+    {
+        ArgumentNullException.ThrowIfNull(s);
+        Faixa(s.PressaoSistolica, 40, 300, "sistolica", "A pressão sistólica");
+        Faixa(s.PressaoDiastolica, 20, 200, "diastolica", "A pressão diastólica");
+        if (s.PressaoSistolica is { } ps && s.PressaoDiastolica is { } pd && pd >= ps)
+        {
+            throw new RegraVioladaException("A pressão diastólica precisa ser menor que a sistólica (por exemplo: 120 por 80).", "diastolica");
+        }
+
+        Faixa(s.FrequenciaCardiaca, 20, 250, "frequencia", "A frequência cardíaca");
+        Faixa(s.Temperatura, 30m, 45m, "temperatura", "A temperatura");
+        Faixa(s.Saturacao, 50, 100, "saturacao", "A saturação");
+        Faixa(s.Peso, 0.3m, 400m, "peso", "O peso");
+        Faixa(s.Altura, 20, 250, "altura", "A altura");
+    }
+
+    private static void Faixa<T>(T? valor, T minimo, T maximo, string campo, string nome)
+        where T : struct, IComparable<T>
+    {
+        if (valor is { } v && (v.CompareTo(minimo) < 0 || v.CompareTo(maximo) > 0))
+        {
+            throw new RegraVioladaException($"{nome} fica entre {minimo} e {maximo}: confira o número.", campo);
+        }
+    }
+}

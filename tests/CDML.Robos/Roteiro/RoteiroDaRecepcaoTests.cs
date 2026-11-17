@@ -50,7 +50,7 @@ public sealed class RoteiroDaRecepcaoTests(AmbienteDosRobos ambiente) : RoboBase
         await agendar.Locator("#ag-convenio").SelectOptionAsync(new SelectOptionValue { Label = "Particular" });
 
         // O primeiro dia, a partir de amanhã, com horário livre na grade (fim de semana e feriado não têm).
-        var dia = DateOnly.FromDateTime(DateTime.Today);
+        var dia = DateOnly.FromDateTime(Ajuda.Hoje);
         var hora = agendar.Locator("#ag-hora");
         for (var tentativa = 0; tentativa < 14; tentativa++)
         {

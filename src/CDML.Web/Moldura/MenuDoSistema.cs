@@ -1,4 +1,4 @@
-using CDML.Aplicacao.Portas;
+﻿using CDML.Aplicacao.Portas;
 using Fin = CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro;
 
 namespace CDML.Web.Moldura;
@@ -8,7 +8,7 @@ namespace CDML.Web.Moldura;
 /// <param name="Fase2">Aparece desabilitado, com a marca "fase 2": sem rota, sem tela, sem contador (blazor-f1.md §8).</param>
 public sealed record ItemDoMenu(string Href, string Rotulo, string Icone, string? ChaveDaContagem = null, bool EmConstrucao = false, bool Fase2 = false);
 
-/// <summary>Um módulo do trilho (design system v6): nome curto, ícone, o título do painel ao lado e os itens dele.</summary>
+/// <summary>Uma seção da sidebar: nome curto, ícone, o subtítulo (rótulo do grupo para o leitor de tela) e os itens dela.</summary>
 public sealed record GrupoDoMenu(string Titulo, string Icone, string Subtitulo, IReadOnlyList<ItemDoMenu> Itens);
 
 /// <summary>Uma ação do comando Ctrl K que não é só "ir para": abre a tela já no formulário.</summary>
@@ -16,7 +16,7 @@ public sealed record GrupoDoMenu(string Titulo, string Icone, string Subtitulo, 
 public sealed record AcaoDoComando(string Href, string Rotulo, string Icone, string? Permissao = null);
 
 /// <summary>
-/// O menu, nos módulos do design system v6 (trilho à esquerda, painel do módulo aberto ao lado); partes da
+/// O menu, numa sidebar só (pedido do dono, 16/11/2026): cada módulo é uma seção recolhível com os itens embaixo; partes da
 /// Configuração aparecem e levam a "em construção", para a clínica ver o caminho sem que a tela prometa o que não faz.
 /// </summary>
 public static class MenuDoSistema
@@ -32,21 +32,21 @@ public static class MenuDoSistema
             new("recepcao/retencao", "Retenção", "retencao"),
             new("recepcao/pacientes", "Pacientes", "pessoa"),
             new("recepcao/caixa", "Caixa do balcão", "dinheiro"),
+            new("recepcao/exames-em-parceria", "Exames em parceria", "estetoscopio"),
             new("recepcao/salas", "Salas e painel", "predio"),
         ]),
-        // O profissional de saúde vê a própria agenda num módulo dele, não dentro da Recepção (que ele não vê). O consultório cresce aqui.
+        // O consultório (v7 §c): o Meu dia (a fila de hoje, chamar e atender) e a agenda da semana. O atendimento abre do Meu dia;
+        // a ficha do paciente (pacientes/{id}) abre do atendimento. O profissional não vê a Recepção.
         new("Consultório", "estetoscopio", "Atendimento clínico",
         [
+            new("consultorio", "Meu dia", "estetoscopio"),
             new("minha-agenda", "Minha agenda", "calendario"),
         ]),
-        new("Faturamento", "guia", "Convênios",
+        // O particular fica perto da Recepção, antes do Financeiro (rumo v7, 16/11/2026).
+        new("Particular", "dinheiro", "Balcão",
         [
-            new("faturamento", "Painel do faturamento", "painel"),
-            new("faturamento/guias", "Guias", "guia"),
-            new("faturamento/autorizacoes", "Autorizações", "escudo", "autorizacoes"),
-            new("faturamento/lotes", "Auditoria e lotes", "lote"),
-            new("faturamento/demonstrativos", "Demonstrativos", "arquivo", Fase2: true),
-            new("faturamento/glosas", "Glosas e recursos", "atencao", "glosas"),
+            new("caixa", "Caixa do dia", "dinheiro"),
+            new("cobranca", "Régua de cobrança", "relogio", "cobranca"),
         ]),
         new("Financeiro", "carteira", "Dinheiro da clínica",
         [
@@ -59,10 +59,15 @@ public static class MenuDoSistema
             new("repasses", "Repasses", "repasse"),
             new("fechamento", "Fechamento do mês", "cadeado"),
         ]),
-        new("Particular", "dinheiro", "Balcão",
+        // Clínica popular, foco no particular (rumo v7, 16/11/2026): o convênio vem depois do particular e do financeiro.
+        new("Faturamento", "guia", "Convênios",
         [
-            new("caixa", "Caixa do dia", "dinheiro"),
-            new("cobranca", "Régua de cobrança", "relogio", "cobranca"),
+            new("faturamento", "Painel do faturamento", "painel"),
+            new("faturamento/guias", "Guias", "guia"),
+            new("faturamento/autorizacoes", "Autorizações", "escudo", "autorizacoes"),
+            new("faturamento/lotes", "Auditoria e lotes", "lote"),
+            new("faturamento/demonstrativos", "Demonstrativos", "arquivo", Fase2: true),
+            new("faturamento/glosas", "Glosas e recursos", "atencao", "glosas"),
         ]),
         new("Análise", "barras", "Números",
         [
@@ -96,7 +101,7 @@ public static class MenuDoSistema
     /// <summary>
     /// O menu de quem está na tela: só o item cuja tela a pessoa pode abrir (a permissão é a que a PRÓPRIA tela exige,
     /// <see cref="PermissaoDasTelas"/>; nunca o nome do perfil). O item "fase 2" (sem tela) fica só no módulo que sobrou
-    /// com algum item de verdade; módulo sem item que abra some do trilho. Vale para o trilho, o painel e o Ctrl K.
+    /// com algum item de verdade; módulo sem item que abra some da sidebar. Vale para a sidebar e o Ctrl K.
     /// </summary>
     public static IReadOnlyList<GrupoDoMenu> VisiveisPara(IUsuarioAtual usuario) => VisiveisPara(href => PermissaoDasTelas.PodeAbrir(usuario, href));
 
@@ -122,15 +127,14 @@ public static class MenuDoSistema
         return Acoes.Where(a => PermissaoDasTelas.PodeAbrir(usuario, a.Href) && (a.Permissao is null || usuario.Pode(a.Permissao))).ToList();
     }
 
-    /// <summary>O primeiro item que abre de verdade (o trilho leva a ele).</summary>
+    /// <summary>O primeiro item que abre de verdade (o ícone da seção, com a sidebar recolhida, leva a ele).</summary>
     public static ItemDoMenu Entrada(GrupoDoMenu grupo)
     {
         ArgumentNullException.ThrowIfNull(grupo);
         return grupo.Itens.FirstOrDefault(i => !i.Fase2) ?? grupo.Itens[0];
     }
 
-    /// <summary>O item do menu de um endereço (o mais longo que casa), para marcar a página atual.</summary>
-    /// <summary>O módulo de um item (o trilho marca este; o painel mostra os itens dele).</summary>
+    /// <summary>A seção de um item (a sidebar abre esta e marca o item).</summary>
     public static GrupoDoMenu GrupoDe(ItemDoMenu? item) => GrupoDe(item, Grupos);
 
     /// <summary>O módulo de um item entre os que a pessoa vê (o primeiro, se o item não está entre eles).</summary>
@@ -148,6 +152,7 @@ public static class MenuDoSistema
         return grupo.Itens.Sum(i => i.ChaveDaContagem is { } c && contagens.TryGetValue(c, out var n) ? n : 0);
     }
 
+    /// <summary>O item do menu de um endereço (o mais longo que casa), para marcar a página atual.</summary>
     public static ItemDoMenu? Do(string caminho)
     {
         var c = caminho.Split('?', '#')[0].Trim('/');

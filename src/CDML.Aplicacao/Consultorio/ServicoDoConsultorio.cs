@@ -1,0 +1,324 @@
+using CDML.Aplicacao.Consultorio.Portas;
+using CDML.Aplicacao.Financeiro;
+using CDML.Aplicacao.Financeiro.Dados;
+using CDML.Aplicacao.Financeiro.Servicos;
+using CDML.Aplicacao.Portas;
+using CDML.Aplicacao.Recepcao;
+using CDML.Dominio.Cadastros;
+using CDML.Dominio.Consultorio;
+using CDML.Dominio.Financeiro;
+using CDML.Dominio.Recepcao;
+
+namespace CDML.Aplicacao.Consultorio;
+
+/// <summary>
+/// Os atos do consultório. Cada um é um salvamento só, com a trilha no mesmo salvamento. A trilha nunca leva conteúdo clínico
+/// (ela é lida pela gerência): diz o que foi feito, não o que foi escrito.
+/// </summary>
+public sealed class ServicoDoConsultorio(
+    IDadosDoFinanceiro dados,
+    IUsuarioAtual usuario,
+    IRelogio relogio,
+    IArmazenamentoDeArquivos arquivos,
+    ICobrancaDoParticular cobranca)
+    : BaseDoConsultorio(dados, usuario, relogio), IServicoDoConsultorio
+{
+    public Task<Resultado<ChamadaDoConsultorio>> ChamarAsync(Guid agendamentoId, Guid? salaId, CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDoConsultorio.Atender, async () =>
+        {
+            var (a, agenda) = await MeuAgendamentoAsync(agendamentoId, ct).ConfigureAwait(false);
+            var escolhida = salaId ?? agenda?.SalaPadraoId
+                ?? throw new RegraVioladaException("Escolha a sala: você ainda não tem sala padrão (Recepção › Salas e painel).", "sala");
+            var sala = await ObterAsync(Dados.Ler<SalaDeAtendimento>().Where(s => s.Id == escolhida), "Sala não encontrada: recarregue a tela.", "sala", ct).ConfigureAwait(false);
+            var atendimento = await AbrirOuObterAsync(a, ct).ConfigureAwait(false);
+            var (nome, _) = await PacienteAsync(a.PacienteId, ct).ConfigureAwait(false);
+
+            // A mesma chamada da recepção: o painel da TV lê ChamadaDoPaciente (só o primeiro nome com a inicial, e a sala).
+            var chamada = ChamadaDoPaciente.Registrar(a, nome, sala, Autor, Agora);
+            atendimento.Chamar(Agora);
+            Dados.Adicionar(chamada);
+            Auditar("consultorio.chamada", nameof(Agendamento), a.Id,
+                $"Chamado pelo consultório para {sala.Nome} às {Agora:HH\\:mm}" + (a.Chamadas > 1 ? $" ({a.Chamadas}ª vez)" : string.Empty));
+            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+            return new ChamadaDoConsultorio(atendimento.Id, chamada.NomeNoPainel, sala.Nome, a.Chamadas);
+        }, ct);
+
+    public Task<Resultado<Guid>> IniciarAsync(Guid agendamentoId, CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDoConsultorio.Atender, async () =>
+        {
+            var (a, _) = await MeuAgendamentoAsync(agendamentoId, ct).ConfigureAwait(false);
+            var atendimento = await AbrirOuObterAsync(a, ct).ConfigureAwait(false);
+            atendimento.Iniciar(Agora);
+            if (a.Situacao == SituacaoDoAgendamento.Chegou)
+            {
+                a.IniciarAtendimento(Agora);
+            }
+
+            Auditar("consultorio.iniciado", nameof(AtendimentoClinico), atendimento.Id, $"Atendimento iniciado às {Agora:HH\\:mm}");
+            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+            return atendimento.Id;
+        }, ct);
+
+    public Task<Resultado> SalvarEvolucaoAsync(Guid atendimentoId, EvolucaoInformada evolucao, CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDoConsultorio.Atender, async () =>
+        {
+            ArgumentNullException.ThrowIfNull(evolucao);
+            var at = await MeuAtendimentoAsync(atendimentoId, ct).ConfigureAwait(false);
+            at.RegistrarEvolucao(evolucao.Queixa, evolucao.Anamnese, ParaDominio(evolucao.Sinais), evolucao.Texto, evolucao.Cid, Agora);
+            Auditar("consultorio.evolucao", nameof(AtendimentoClinico), at.Id, "Evolução gravada");
+            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+        }, ct);
+
+    public Task<Resultado<AtendimentoFinalizado>> FinalizarAsync(Guid atendimentoId, EvolucaoInformada? ultimaVersao, CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDoConsultorio.Atender, async () =>
+        {
+            var at = await MeuAtendimentoAsync(atendimentoId, ct).ConfigureAwait(false);
+            if (ultimaVersao is not null && !at.Finalizado)
+            {
+                at.RegistrarEvolucao(ultimaVersao.Queixa, ultimaVersao.Anamnese, ParaDominio(ultimaVersao.Sinais), ultimaVersao.Texto, ultimaVersao.Cid, Agora);
+            }
+
+            at.Finalizar(Autor, Agora);
+            var a = await ObterAsync(Dados.Consultar<Agendamento>().Where(x => x.Id == at.AgendamentoId), "Agendamento não encontrado: recarregue a tela.", null, ct).ConfigureAwait(false);
+
+            // O agendamento passa a atendido no MESMO salvamento (a recepção pode já ter marcado: aí fica como está).
+            if (a.Situacao is SituacaoDoAgendamento.Chegou or SituacaoDoAgendamento.EmAtendimento)
+            {
+                a.MarcarAtendido(Autor, Agora);
+                Auditar("recepcao.atendido", nameof(Agendamento), a.Id, $"Atendido às {Agora:HH\\:mm} (finalizado no consultório)");
+                await RetornoDoAtendimento.GerarSemSalvarAsync(Dados, a, Autor, Agora, ct).ConfigureAwait(false);
+            }
+
+            var aReceber = await cobranca.CobrancaAsync(Dados, a, ct).ConfigureAwait(false);
+            var guiaPendente = a.ConvenioId is not null && a.Guia == GuiaDoAtendimento.Pendente ? a.MotivoDaGuiaPendente : null;
+            Auditar("consultorio.finalizado", nameof(AtendimentoClinico), at.Id, $"Atendimento finalizado às {Agora:HH\\:mm}"
+                + (aReceber is not null ? " · particular, a receber no balcão" : guiaPendente is not null ? " · convênio, guia pendente para o faturamento" : string.Empty));
+            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+            return new AtendimentoFinalizado(at.Id, at.FinalizadoEm!.Value, aReceber, guiaPendente);
+        }, ct);
+
+    public Task<Resultado<Guid>> AdicionarAdendoAsync(Guid atendimentoId, string? texto, CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDoConsultorio.Atender, async () =>
+        {
+            var at = await MeuAtendimentoAsync(atendimentoId, ct).ConfigureAwait(false);
+            var adendo = AdendoDaEvolucao.Registrar(at, texto, Autor, Agora);
+            Dados.Adicionar(adendo);
+            Auditar("consultorio.adendo", nameof(AtendimentoClinico), at.Id, "Adendo acrescentado à evolução");
+            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+            return adendo.Id;
+        }, ct);
+
+    public Task<Resultado<Guid>> PrescreverAsync(Guid atendimentoId, IReadOnlyList<string>? itens, string? orientacoes, CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDoConsultorio.Atender, async () =>
+        {
+            var at = await MeuAtendimentoAsync(atendimentoId, ct).ConfigureAwait(false);
+            var p = Prescricao.Emitir(at, itens, orientacoes, Autor, Agora);
+            Dados.Adicionar(p);
+            Auditar("consultorio.prescricao", nameof(AtendimentoClinico), at.Id, $"Prescrição emitida ({p.Itens.Count} {(p.Itens.Count == 1 ? "item" : "itens")})");
+            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+            return p.Id;
+        }, ct);
+
+    public Task<Resultado<Guid>> SalvarModeloAsync(Guid? modeloId, ModeloInformado modelo, CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDoConsultorio.Atender, async () =>
+        {
+            ArgumentNullException.ThrowIfNull(modelo);
+            var eu = await ExigirProfissionalAsync(ct).ConfigureAwait(false);
+            if (modeloId is { } id)
+            {
+                var m = await MeuModeloAsync(id, eu.Id, ct).ConfigureAwait(false);
+                m.Alterar(modelo.Nome, modelo.Itens, modelo.Orientacoes, Agora);
+                await Dados.SalvarAsync(ct).ConfigureAwait(false);
+                return m.Id;
+            }
+
+            var novo = ModeloDePrescricao.Criar(eu.Id, modelo.Nome, modelo.Itens, modelo.Orientacoes, Agora);
+            Dados.Adicionar(novo);
+            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+            return novo.Id;
+        }, ct);
+
+    public Task<Resultado> ArquivarModeloAsync(Guid modeloId, CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDoConsultorio.Atender, async () =>
+        {
+            var eu = await ExigirProfissionalAsync(ct).ConfigureAwait(false);
+            var m = await MeuModeloAsync(modeloId, eu.Id, ct).ConfigureAwait(false);
+            m.Arquivar(Agora);
+            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+        }, ct);
+
+    public Task<Resultado<AtestadoNaTela>> EmitirAtestadoAsync(Guid atendimentoId, AtestadoInformado atestado, CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDoConsultorio.Atender, async () =>
+        {
+            ArgumentNullException.ThrowIfNull(atestado);
+            var at = await MeuAtendimentoAsync(atendimentoId, ct).ConfigureAwait(false);
+            var data = await Dados.PrimeiroAsync(Dados.Ler<Agendamento>().Where(x => x.Id == at.AgendamentoId).Select(x => (DateOnly?)x.Data), ct).ConfigureAwait(false) ?? Hoje;
+            var e = Atestado.Emitir(at, data, atestado.Dias, atestado.Cid, atestado.CidAutorizadoPeloPaciente, atestado.Observacao, Autor, Agora);
+            Dados.Adicionar(e);
+            Auditar("consultorio.atestado", nameof(AtendimentoClinico), at.Id, $"Atestado {e.Codigo} emitido");
+            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+            return await NaTelaAsync(e, at.ProfissionalId, ct).ConfigureAwait(false);
+        }, ct);
+
+    public Task<Resultado<DeclaracaoDeComparecimento>> EmitirDeclaracaoAsync(Guid atendimentoId, CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDoConsultorio.Atender, async () =>
+        {
+            var at = await MeuAtendimentoAsync(atendimentoId, ct).ConfigureAwait(false);
+            var a = await ObterAsync(Dados.Ler<Agendamento>().Where(x => x.Id == at.AgendamentoId), "Agendamento não encontrado.", null, ct).ConfigureAwait(false);
+            var config = await ConfiguracaoAsync(ct).ConfigureAwait(false);
+            var c = await ObterAsync(Dados.Ler<Contraparte>().Where(x => x.Id == a.PacienteId), "Paciente não encontrado.", null, ct).ConfigureAwait(false);
+            var f = await Dados.PrimeiroAsync(Dados.Ler<Paciente>().Where(x => x.Id == a.PacienteId), ct).ConfigureAwait(false);
+
+            // A regra da recepção (ServicoDoAtendimento.EmitirDeclaracaoAsync): quem veio, da chegada à saída, sem dado clínico.
+            var declaracao = RegrasDaDeclaracao.Montar(a, Paciente.NomeParaChamar(c.Nome, f?.NomeSocial), f?.DataDeNascimento, config, Autor.Nome, Agora);
+            Dados.Adicionar(DeclaracaoEmitida.Registrar(a, declaracao.Codigo, Autor, Agora));
+            Auditar("recepcao.declaracao", nameof(Agendamento), a.Id, $"Declaração de comparecimento {declaracao.Codigo} emitida pelo consultório");
+            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+            return declaracao;
+        }, ct);
+
+    public Task<Resultado<Guid>> PedirExameAsync(Guid atendimentoId, PedidoDeExameInformado pedido, CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDoConsultorio.Atender, async () =>
+        {
+            ArgumentNullException.ThrowIfNull(pedido);
+            var at = await MeuAtendimentoAsync(atendimentoId, ct).ConfigureAwait(false);
+            var exame = pedido.Exame;
+            var emParceria = false;
+            if (pedido.TipoDeAtendimentoId is { } tipoId)
+            {
+                var tipo = await ObterAsync(Dados.Ler<TipoDeAtendimentoDaAgenda>().Where(t => t.Id == tipoId && t.Ativo), "Este exame saiu do catálogo: escolha outro ou escreva o nome.", "exame", ct)
+                    .ConfigureAwait(false);
+                exame = string.IsNullOrWhiteSpace(exame) ? tipo.Nome : exame;
+                emParceria = tipo.EmParceria;
+            }
+
+            var p = PedidoDeExame.Registrar(at, pedido.TipoDeAtendimentoId, exame, emParceria, pedido.Indicacao, Autor, Agora);
+            Dados.Adicionar(p);
+            Auditar("consultorio.exame", nameof(AtendimentoClinico), at.Id, "Pedido de exame registrado" + (emParceria ? " (em parceria: a recepção encaminha)" : string.Empty));
+            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+            return p.Id;
+        }, ct);
+
+    public Task<Resultado> LigarExameEmParceriaAsync(Guid pedidoDeExameId, Guid pedidoEmParceriaId, CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDaRecepcao.PedirExameEmParceria, async () =>
+        {
+            var p = await ObterAsync(Dados.Consultar<PedidoDeExame>().Where(x => x.Id == pedidoDeExameId), "Pedido de exame não encontrado: recarregue a tela.", null, ct).ConfigureAwait(false);
+            var parceria = await ObterAsync(Dados.Ler<PedidoDeExameEmParceria>().Where(x => x.Id == pedidoEmParceriaId), "Pedido em parceria não encontrado.", "pedido", ct).ConfigureAwait(false);
+            p.LigarAoPedidoEmParceria(parceria, Agora);
+            Auditar("consultorio.exame-encaminhado", nameof(PedidoDeExame), p.Id, "Pedido de exame encaminhado em parceria");
+            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+        }, ct);
+
+    public Task<Resultado<Guid>> AnexarAsync(AnexoInformado anexo, Stream conteudo, CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDoConsultorio.Anexar, async () =>
+        {
+            ArgumentNullException.ThrowIfNull(anexo);
+            ArgumentNullException.ThrowIfNull(conteudo);
+            AnexoDoPaciente.ConferirAntes(anexo.Tipo, anexo.DataDoDocumento, Hoje, conteudo.CanSeek ? conteudo.Length : null);
+            await ObterAsync(Dados.Ler<Contraparte>().Where(c => c.Id == anexo.PacienteId), "Paciente não encontrado: recarregue a tela.", null, ct).ConfigureAwait(false);
+            if (anexo.AtendimentoId is { } atId && !await Dados.ExisteAsync(Dados.Ler<AtendimentoClinico>().Where(a => a.Id == atId && a.PacienteId == anexo.PacienteId), ct).ConfigureAwait(false))
+            {
+                throw new RegraVioladaException("O atendimento não é deste paciente: recarregue a tela.", "atendimento");
+            }
+
+            // O arquivo vai primeiro para a porta de arquivos (que nunca apaga); o registro na ficha é o salvamento do ato.
+            var guardado = await arquivos.GuardarAsync(conteudo, anexo.NomeOriginal, anexo.TipoDeConteudo, ct).ConfigureAwait(false);
+            var a = AnexoDoPaciente.Registrar(anexo.PacienteId, anexo.AtendimentoId, anexo.Tipo, anexo.Descricao, anexo.DataDoDocumento, guardado.Chave,
+                guardado.NomeOriginal, guardado.TipoDeConteudo, guardado.Tamanho, guardado.Sha256, Hoje, Autor, Agora);
+            Dados.Adicionar(a);
+            Auditar("consultorio.anexo", nameof(AnexoDoPaciente), a.Id, $"Arquivo anexado à ficha ({RotulosDoConsultorio.Rotulo(a.Tipo).ToLowerInvariant()})");
+            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+            return a.Id;
+        }, ct);
+
+    public Task<Resultado> SalvarResumoClinicoAsync(Guid pacienteId, ResumoClinicoInformado resumo, CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDoConsultorio.Atender, async () =>
+        {
+            ArgumentNullException.ThrowIfNull(resumo);
+            await ExigirProfissionalAsync(ct).ConfigureAwait(false);
+            await ObterAsync(Dados.Ler<Contraparte>().Where(c => c.Id == pacienteId), "Paciente não encontrado: recarregue a tela.", null, ct).ConfigureAwait(false);
+            var r = await Dados.PrimeiroAsync(Dados.Consultar<ResumoClinicoDoPaciente>().Where(x => x.Id == pacienteId), ct).ConfigureAwait(false);
+            if (r is null)
+            {
+                r = ResumoClinicoDoPaciente.Novo(pacienteId);
+                Dados.Adicionar(r);
+            }
+
+            r.Atualizar(resumo.Alergias, resumo.MedicamentosEmUso, Autor, Agora);
+            Auditar("consultorio.resumo", nameof(Contraparte), pacienteId, "Resumo clínico atualizado (alergias e medicamentos em uso)");
+            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+        }, ct);
+
+    /// <summary>O agendamento de hoje do profissional logado, para chamar ou iniciar.</summary>
+    private async Task<(Agendamento Agendamento, AgendaDoProfissional? Agenda)> MeuAgendamentoAsync(Guid agendamentoId, CancellationToken ct)
+    {
+        var eu = await ExigirProfissionalAsync(ct).ConfigureAwait(false);
+        var a = await ObterAsync(Dados.Consultar<Agendamento>().Where(x => x.Id == agendamentoId), "Agendamento não encontrado: recarregue a tela.", null, ct).ConfigureAwait(false);
+        if (a.ProfissionalId != eu.Id)
+        {
+            throw new SemPermissaoException("Este paciente é de outro profissional: você atende só os seus.");
+        }
+
+        var agenda = await Dados.PrimeiroAsync(Dados.Ler<AgendaDoProfissional>().Where(x => x.Id == a.ProfissionalId), ct).ConfigureAwait(false);
+        return (a, agenda);
+    }
+
+    /// <summary>O atendimento do agendamento; abre se ainda não existe (o índice único segura o clique em dobro).</summary>
+    private async Task<AtendimentoClinico> AbrirOuObterAsync(Agendamento a, CancellationToken ct)
+    {
+        var existente = await Dados.PrimeiroAsync(Dados.Consultar<AtendimentoClinico>().Where(x => x.AgendamentoId == a.Id), ct).ConfigureAwait(false);
+        if (existente is not null)
+        {
+            return existente;
+        }
+
+        var novo = AtendimentoClinico.Abrir(a, Hoje, Autor, Agora);
+        Dados.Adicionar(novo);
+        return novo;
+    }
+
+    private async Task<ModeloDePrescricao> MeuModeloAsync(Guid id, Guid profissionalId, CancellationToken ct)
+    {
+        var m = await ObterAsync(Dados.Consultar<ModeloDePrescricao>().Where(x => x.Id == id), "Modelo não encontrado: recarregue a tela.", null, ct).ConfigureAwait(false);
+        return m.ProfissionalId == profissionalId ? m : throw new SemPermissaoException("Este modelo é de outro profissional.");
+    }
+
+    private async Task<AtestadoNaTela> NaTelaAsync(Atestado e, Guid profissionalId, CancellationToken ct)
+    {
+        var (paciente, _) = await PacienteAsync(e.PacienteId, ct).ConfigureAwait(false);
+        var prof = await Dados.PrimeiroAsync(Dados.Ler<Dominio.Faturamento.ProfissionalDaClinica>().Where(p => p.Id == profissionalId), ct).ConfigureAwait(false);
+        var config = await ConfiguracaoAsync(ct).ConfigureAwait(false);
+        return ConsultasDoConsultorio.AtestadoNaTela(e, paciente, prof, config);
+    }
+
+    protected override string FraseDeRepetido(string? indice) => indice switch
+    {
+        _ when indice?.Contains("AgendamentoId", StringComparison.Ordinal) == true => "Este atendimento acabou de ser aberto (clique repetido). Recarregue a fila.",
+        _ when indice?.Contains("PedidoEmParceriaId", StringComparison.Ordinal) == true => "Este pedido em parceria já está ligado a outro pedido de exame.",
+        _ => base.FraseDeRepetido(indice),
+    };
+}
+
+/// <summary>
+/// A declaração de comparecimento montada do agendamento: a mesma regra da recepção (chegada; saída registrada, ou a hora do
+/// atendido, ou a da emissão; código pelo ano e o agendamento).
+/// </summary>
+public static class RegrasDaDeclaracao
+{
+    public static DeclaracaoDeComparecimento Montar(Agendamento a, string paciente, DateOnly? nascimento, ConfiguracaoDoFinanceiro config, string emitidaPor, DateTimeOffset agora)
+    {
+        ArgumentNullException.ThrowIfNull(a);
+        ArgumentNullException.ThrowIfNull(config);
+        if (a.ChegouEm is not { } chegou)
+        {
+            throw new RegraVioladaException("A declaração de comparecimento é de quem veio: a recepção registra a chegada primeiro.", "situacao");
+        }
+
+        var saida = a.SaiuEm ?? a.AtendidoEm ?? agora;
+        var codigo = $"{agora:yyyy}-{a.Id.ToString("N")[..8].ToUpperInvariant()}";
+        return new DeclaracaoDeComparecimento(codigo, paciente, nascimento, a.Data,
+            TimeOnly.FromDateTime(chegou.ToOffset(agora.Offset).DateTime), TimeOnly.FromDateTime(saida.ToOffset(agora.Offset).DateTime),
+            config.NomeDaClinica ?? config.RazaoSocial ?? "Clínica", config.EnderecoNoRecibo, config.TelefoneDaClinica,
+            config.DocumentoDoRecebedor is { } doc ? DocumentoFiscal.Ler(doc).Formatado : null, emitidaPor, agora);
+    }
+}
