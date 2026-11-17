@@ -1,0 +1,63 @@
+@using CDML.Aplicacao.Consultorio
+@using CDML.Dominio.Consultorio
+@* Pré-visualização grande de um arquivo da ficha (v7 §d): imagem ou PDF na própria janela, com "Baixar". Só abre o que a
+   pessoa pode ler (o núcleo devolve nulo para quem não lê o prontuário: a tela diz "Restrito ao profissional"). *@
+
+<Flutuante Aberto="Arquivo is not null" OnFechar="OnFechar" Id="visor-arquivo" Tipo="lateral lateral--larga" Titulo="@(Arquivo?.Titulo ?? "Arquivo")" Subtitulo="@Arquivo?.Apoio">
+    <ChildContent>
+        @if (Arquivo is { } a)
+        {
+            if (a.Restrito)
+            {
+                <EstadoVazio Titulo="Restrito ao profissional" Texto="Abrir os arquivos da ficha é do prontuário: só o profissional de saúde ligado a um usuário abre." />
+            }
+            else if (a.EImagem)
+            {
+                <img class="visor-arquivo__imagem" src="@a.Endereco" alt="@a.Titulo" data-visor="imagem" />
+            }
+            else if (a.EPdf)
+            {
+                <object class="visor-arquivo__pdf" data="@a.Endereco" type="application/pdf" aria-label="@a.Titulo" data-visor="pdf">
+                    <p>O navegador não mostra PDF aqui: use Baixar.</p>
+                </object>
+            }
+            else
+            {
+                <EstadoVazio Titulo="Sem pré-visualização" Texto="Este tipo de arquivo não abre na tela: use Baixar." />
+            }
+        }
+    </ChildContent>
+    <Rodape>
+        @if (Arquivo is { Restrito: false } a)
+        {
+            <Botao Tipo="principal" Icone="baixar" Href="@a.Endereco" download="@a.Nome" data-acao="baixar-arquivo">Baixar</Botao>
+        }
+        <Botao Tipo="texto" OnClick="OnFechar">Fechar</Botao>
+    </Rodape>
+</Flutuante>
+
+@code {
+    /// <summary>O arquivo aberto, já lido (data: URL). Nulo: o visor fica fechado.</summary>
+    [Parameter] public ArquivoAberto? Arquivo { get; set; }
+    [Parameter] public EventCallback OnFechar { get; set; }
+
+    public sealed record ArquivoAberto(string Titulo, string Apoio, string Nome, string Tipo, string? Endereco, bool Restrito)
+    {
+        public bool EImagem => Tipo.StartsWith("image/", StringComparison.OrdinalIgnoreCase);
+        public bool EPdf => Tipo.Equals("application/pdf", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Lê o arquivo pelo núcleo e o deixa pronto para o visor. Nulo do núcleo = restrito (nunca "vazio").</summary>
+    public static async Task<ArquivoAberto> AbrirAsync(IConsultorioNaTela servico, AnexoNaTela x)
+    {
+        ArgumentNullException.ThrowIfNull(servico);
+        ArgumentNullException.ThrowIfNull(x);
+        var apoio = $"{RotulosDoConsultorio.Rotulo(x.Tipo)} · enviado por {x.EnviadoPor} em {Formato.DataHora(x.EnviadoEm)}";
+        var arquivo = await servico.AbrirAnexoAsync(x.Id);
+        if (arquivo is null) return new ArquivoAberto(x.Descricao, apoio, x.NomeOriginal, x.TipoDeConteudo, null, true);
+        await using var conteudo = arquivo.Conteudo;
+        using var memoria = new MemoryStream();
+        await conteudo.CopyToAsync(memoria);
+        return new ArquivoAberto(x.Descricao, apoio, arquivo.NomeOriginal, arquivo.TipoDeConteudo, $"data:{arquivo.TipoDeConteudo};base64,{Convert.ToBase64String(memoria.ToArray())}", false);
+    }
+}

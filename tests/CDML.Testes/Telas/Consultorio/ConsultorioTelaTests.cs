@@ -1,0 +1,195 @@
+using Bunit;
+using CDML.Aplicacao.Consultorio;
+using CDML.Dominio.Consultorio;
+using CDML.Web.Contratos;
+using CDML.Web.Design;
+using CDML.Web.Telas.Consultorio;
+using CDML.Web.Telas.Recepcao;
+using FluentAssertions;
+using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace CDML.Testes.Telas.Consultorio;
+
+/// <summary>
+/// O consultório e a ficha do paciente sobre a prévia (a recepção da prévia é o motor de verdade; o prontuário fica em memória).
+/// Hoje é quinta, 12/11/2026, 10h; a pessoa da prévia está ligada à Dra. Lívia Moraes. O que a tela promete: a fila do dia com
+/// "Chamar" e "Atender", a Trilha viva no atendimento, a receita e o atestado prontos para imprimir, o Finalizar que manda a
+/// cobrança ao balcão, e a ficha com as abas na URL. A regra é do núcleo (consultorio/nucleo); aqui só a tela.
+/// </summary>
+public class ConsultorioTelaTests : ContextoDasTelas
+{
+    private IRenderedComponent<T> Abrir<T>(Func<IRenderedComponent<T>, bool> pronto, Action<ComponentParameterCollectionBuilder<T>>? parametros = null)
+        where T : IComponent
+    {
+        var t = parametros is null ? RenderComponent<T>() : RenderComponent(parametros);
+        Esperar(t, () => pronto(t));
+        return t;
+    }
+
+    private IConsultorioNaTela Servico => Services.GetRequiredService<IConsultorioNaTela>();
+
+    private NavigationManager Nav => Services.GetRequiredService<NavigationManager>();
+
+    /// <summary>Abre um atendimento de verdade na prévia: o primeiro paciente que chegou, já em atendimento.</summary>
+    private async Task<(Guid AtendimentoId, LinhaDaFilaDoConsultorio Linha)> AtendimentoAbertoAsync()
+    {
+        var fila = await Servico.FilaAsync();
+        var linha = fila.Linhas.First(l => l.Situacao == SituacaoDoAtendimentoClinico.Aguardando);
+        var r = await Servico.IniciarAsync(linha.AgendamentoId);
+        r.Ok.Should().BeTrue(r.Mensagem);
+        return (r.Id!.Value, linha);
+    }
+
+    [Fact]
+    public void Meu_dia_tem_o_heroi_com_o_proximo_o_hoje_a_linha_do_tempo_e_a_lista_sem_valor()
+    {
+        var t = Abrir<MeuDia>(x => x.FindAll("tr[data-situacao]").Count > 0);
+        t.Find("h1").TextContent.Should().Be("Meu dia");
+        t.FindAll("[data-ajuda-da-tela]").Should().ContainSingle("toda tela tem o ? que diz para que ela serve");
+        t.Find(".recepcao-data").TextContent.Should().StartWith("Dra. Lívia Moraes");
+        t.Find("[data-proximo-nome]").TextContent.Should().NotBeNullOrWhiteSpace("quem está na sala, ou chegou primeiro, é o próximo");
+        t.FindAll("[data-proximo] .botao--principal").Should().ContainSingle("uma ação cheia no herói");
+        t.FindAll("[data-hoje] [data-conta-de]").Select(l => l.GetAttribute("data-conta-de")).Should().Equal("atendido", "aguardando", "em-atendimento", "faltou");
+        t.FindAll("[data-linha-do-tempo] [data-trecho=agendamento]").Should().NotBeEmpty("a linha do tempo mostra um bloco por paciente");
+        t.FindAll("tr[data-situacao=chegou]").Should().NotBeEmpty();
+        t.Markup.Should().NotContain("R$", "o Meu dia não mostra dinheiro");
+    }
+
+    [Fact]
+    public void Chamar_o_proximo_poe_no_painel_e_a_linha_vira_chamado()
+    {
+        var t = Abrir<MeuDia>(x => x.FindAll("tr[data-situacao=chegou] [data-acao=chamar]").Count > 0);
+        var nome = t.Find("tr[data-situacao=chegou] [data-paciente]").TextContent;
+        NaFila(t, () => t.Find("tr[data-situacao=chegou] [data-acao=chamar]").Click());
+        Esperar(t, () => t.FindAll("tr[data-situacao=chamado]").Count > 0);
+        t.Find("tr[data-situacao=chamado]").TextContent.Should().Contain(nome).And.Contain("Chamado 10:00", "o selo diz a hora da chamada");
+        t.FindAll("tr[data-situacao=chamado] [data-acao=atender]").Should().ContainSingle("chamado, o próximo passo é Atender");
+    }
+
+    [Fact]
+    public void Atender_abre_a_tela_do_atendimento()
+    {
+        var t = Abrir<MeuDia>(x => x.FindAll("[data-acao=atender-proximo]").Count > 0);
+        NaFila(t, () => t.Find("[data-acao=atender-proximo]").Click());
+        t.WaitForAssertion(() => Nav.Uri.Should().Contain("/consultorio/atendimento/"), TimeSpan.FromSeconds(5));
+    }
+
+    [Fact]
+    public async Task O_atendimento_tem_a_faixa_do_paciente_a_trilha_viva_e_uma_acao_principal()
+    {
+        var (id, linha) = await AtendimentoAbertoAsync();
+        var t = Abrir<Atendimento>(x => x.FindAll("[data-faixa]").Count > 0, p => p.Add(a => a.Id, id));
+        t.Find(".atendimento-faixa__nome").TextContent.Should().Be(linha.Paciente);
+        t.FindAll("[data-alergia]").Should().ContainSingle("a alergia aparece em coral na faixa").Which.TextContent.Should().Contain("Dipirona");
+        t.FindAll(".botao--principal").Should().ContainSingle().Which.TextContent.Should().Contain("Finalizar atendimento");
+        t.FindAll("[data-trilha]").Should().ContainSingle("a Trilha viva mostra as etapas do atendimento");
+        t.Find("[data-trilha]").TextContent.Should().Contain("Em atendimento").And.Contain("Finalizado");
+        t.FindAll("[data-ultima-evolucao]").Should().ContainSingle("o lado mostra a evolução do último atendimento");
+        t.FindAll("[data-modelo]").Select(m => m.GetAttribute("data-modelo")).Should().Contain("Lombalgia");
+    }
+
+    [Fact]
+    public async Task A_receita_sai_do_modelo_e_fica_pronta_para_imprimir()
+    {
+        var (id, _) = await AtendimentoAbertoAsync();
+        var t = Abrir<Atendimento>(x => x.FindAll("[data-modelo]").Count > 0, p => p.Add(a => a.Id, id));
+        NaFila(t, () => t.Find("[data-modelo=Lombalgia]").Click());
+        t.Find("[data-campo-itens]").GetAttribute("value").Should().Contain("Ibuprofeno 400 mg");
+        NaFila(t, () => t.Find("[data-acao=gerar-receita]").Click());
+        Esperar(t, () => t.FindAll("[data-prescricao]").Count == 1);
+        var imprimir = t.Find("[data-acao=imprimir-receita]").GetAttribute("href");
+        imprimir.Should().StartWith($"consultorio/imprimir/{id}?doc=receita&id=");
+
+        Nav.NavigateTo(imprimir!);
+        var pagina = Abrir<Impressao>(x => x.FindAll("[data-documento]").Count > 0, p => p.Add(a => a.Id, id));
+        pagina.Find("[data-documento]").GetAttribute("data-documento").Should().Be("receita");
+        pagina.FindAll("[data-itens] li").Select(l => l.TextContent).Should().Contain(i => i.StartsWith("Ibuprofeno 400 mg", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Finalizar_sem_evolucao_recusa_e_com_evolucao_manda_a_cobranca_ao_balcao()
+    {
+        var (id, linha) = await AtendimentoAbertoAsync();
+        var camada = RenderComponent<CamadaDeDialogos>();
+        var dialogos = Services.GetRequiredService<Dialogos>();
+        var t = Abrir<Atendimento>(x => x.FindAll("[data-acao=finalizar]").Count > 0, p => p.Add(a => a.Id, id));
+
+        NaFila(t, () => t.Find("[data-acao=finalizar]").Click());
+        Esperar(t, () => dialogos.Atual is not null);
+        NaFila(t, () => dialogos.Responder(true));
+        Esperar(t, () => t.FindAll("[data-erro-campo]").Count > 0);
+        t.Find("[data-erro-campo]").TextContent.Should().Contain("Escreva a evolução");
+
+        NaFila(t, () => t.Find("[data-campo-evolucao]").Input("Dor lombar mecânica, sem sinais de alerta. Analgesia e retorno em 30 dias."));
+        NaFila(t, () => t.Find("[data-acao=finalizar]").Click());
+        Esperar(t, () => dialogos.Atual is not null);
+        NaFila(t, () => dialogos.Responder(true));
+        t.WaitForAssertion(() => Nav.Uri.Should().EndWith("/consultorio"), TimeSpan.FromSeconds(5));
+
+        var fila = await Servico.FilaAsync();
+        fila.Linhas.Single(l => l.AgendamentoId == linha.AgendamentoId).Situacao.Should().Be(SituacaoDoAtendimentoClinico.Finalizado);
+        var feito = await Servico.AtendimentoAsync(id);
+        feito!.Finalizado.Should().BeTrue();
+        feito.PodeEditar.Should().BeFalse("depois de finalizar, a correção entra como adendo");
+        camada.Dispose();
+    }
+
+    [Fact]
+    public async Task O_atestado_respeita_o_cid_autorizado_e_imprime_em_pagina_limpa()
+    {
+        var (id, _) = await AtendimentoAbertoAsync();
+        var t = Abrir<Atendimento>(x => x.FindAll("[data-acao=emitir-atestado]").Count > 0, p => p.Add(a => a.Id, id));
+        NaFila(t, () => t.Find("#at-dias").Input("2"));
+        NaFila(t, () => t.Find("#at-cid-atestado").Input("M54.5"));
+        NaFila(t, () => t.Find("[data-acao=emitir-atestado]").Click());
+        Esperar(t, () => t.FindAll("[data-atestado]").Count == 1);
+        t.Find("[data-atestado]").TextContent.Should().Contain("2 dias").And.NotContain("M54.5", "sem a autorização do paciente o CID não vai no atestado");
+    }
+
+    [Fact]
+    public void A_trilha_do_atendimento_gira_so_em_atendimento_e_acende_tudo_ao_finalizar()
+    {
+        var agora = new DateTimeOffset(2026, 11, 12, 10, 0, 0, TimeSpan.FromHours(-3));
+        var aberto = new AtendimentoNaTela(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), "Paciente Fictício", 40, "Dra. Exemplo", new DateOnly(2026, 11, 12), "Consulta", true, null,
+            SituacaoDoAtendimentoClinico.EmAtendimento, agora.AddMinutes(-5), agora.AddMinutes(-3), null, null, null, SinaisVitais.Nenhum, null, null, null, [], [], [], [], [], true);
+        var trilha = TrilhaDoAtendimento.De(aberto);
+        trilha.Etapas.Select(e => e.Id).Should().Equal("chegou", "chamado", "atendimento", "evolucao", "documentos", "finalizado");
+        trilha.Etapas.Count(e => e.Estado == EstadoDaEtapa.Atual).Should().Be(1);
+        trilha.Etapas.Single(e => e.Estado == EstadoDaEtapa.Atual).Id.Should().Be("atendimento");
+        trilha.Etapas.Single(e => e.Id == "finalizado").Detalhe.Should().Be("a cobrança vai ao balcão");
+
+        var fim = aberto with { Situacao = SituacaoDoAtendimentoClinico.Finalizado, FinalizadoEm = agora.AddMinutes(12), Evolucao = "Escrita." };
+        TrilhaDoAtendimento.De(fim).Etapas.Where(e => e.Id != "documentos").Should().OnlyContain(e => e.Estado == EstadoDaEtapa.Feita);
+    }
+
+    [Fact]
+    public async Task A_ficha_tem_as_abas_na_url_a_linha_do_tempo_das_evolucoes_e_os_arquivos()
+    {
+        var (_, linha) = await AtendimentoAbertoAsync();
+        var t = Abrir<FichaCompleta>(x => x.FindAll("[data-ficha-cab]").Count > 0, p => p.Add(a => a.Id, linha.PacienteId));
+        t.Find("[data-nome]").TextContent.Should().Be(linha.Paciente);
+        t.FindAll(".segmentado--abas [role=tab]").Select(a => a.GetAttribute("id")).Should().Equal("aba-resumo", "aba-atendimentos", "aba-evolucoes", "aba-arquivos", "aba-financeiro", "aba-dados");
+        t.FindAll("[data-resumo-ultimo] [data-ultima-evolucao]").Should().ContainSingle();
+        t.FindAll(".ficha-cab .botao--principal").Should().ContainSingle("uma ação cheia, pelo estado");
+
+        Nav.NavigateTo($"pacientes/{linha.PacienteId}?aba=evolucoes");
+        var evolucoes = Abrir<FichaCompleta>(x => x.FindAll("[data-linha-evolucoes]").Count > 0, p => p.Add(a => a.Id, linha.PacienteId));
+        evolucoes.FindAll("[data-tipo=Evolucao]").Should().HaveCountGreaterThanOrEqualTo(3, "as consultas antigas têm evolução");
+
+        Nav.NavigateTo($"pacientes/{linha.PacienteId}?aba=arquivos");
+        var arquivos = Abrir<FichaCompleta>(x => x.FindAll("[data-arquivo]").Count > 0, p => p.Add(a => a.Id, linha.PacienteId));
+        NaFila(arquivos, () => arquivos.Find("[data-arquivo]").Click());
+        Esperar(arquivos, () => arquivos.FindAll("[data-visor=imagem]").Count == 1);
+        arquivos.Find("[data-visor=imagem]").GetAttribute("src").Should().StartWith("data:image/svg+xml;base64,");
+    }
+
+    [Fact]
+    public void Pacientes_abre_a_ficha_completa()
+    {
+        var t = Abrir<Pacientes>(x => x.FindAll("tr[data-linha]").Count > 0);
+        NaFila(t, () => t.Find("tr[data-linha]").Click());
+        Esperar(t, () => t.FindAll("[data-acao=abrir-ficha]").Count > 0);
+        t.Find("[data-acao=abrir-ficha]").GetAttribute("href").Should().StartWith("pacientes/");
+    }
+}
