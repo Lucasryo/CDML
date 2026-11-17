@@ -1,0 +1,255 @@
+@using CDML.Aplicacao.Consultorio
+@using CDML.Dominio.Recepcao
+@inject IConsultorioV8NaTela Servico
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject Notificacoes Notificacoes
+@inject Dialogos Dialogos
+@inject ILogger<AgendaDoMedico> Log
+@* A agenda do próprio médico (v8), na Minha agenda: fechar horário (bloqueio), avisar ausência (a recepção vê na Mesa, com os
+   pacientes afetados) e o resumo do dia ao fechar. Só a agenda do profissional ligado ao usuário; a da clínica toda aparece
+   sem poder tirar. As regras são as da recepção (BloqueioDaAgenda, RegrasDoImprevisto). *@
+
+@if (Usuario.Pode(CDML.Aplicacao.Consultorio.PermissoesDoConsultorio.Atender))
+{
+    <section class="cartao pilha g-16" aria-labelledby="agenda-medico" data-agenda-do-medico>
+        <div class="linha g-8 linha--quebra">
+            <h2 id="agenda-medico" class="cartao__titulo cresce">Bloqueios e ausências</h2>
+            <span class="agenda-medico__acoes">
+                <Botao Icone="cadeado" OnClick="AbrirBloqueio" data-acao="fechar-horario">Fechar horário</Botao>
+                <Botao Icone="atencao" OnClick="AbrirAusencia" data-acao="avisar-ausencia">Avisar ausência</Botao>
+                <Botao Icone="check" OnClick="AbrirResumoAsync" data-acao="resumo-do-dia">Fechar o dia</Botao>
+            </span>
+        </div>
+        @if (_falhou)
+        {
+            <FalhaAoCarregar Titulo="Falha ao carregar os bloqueios" Texto="Os bloqueios e as ausências não foram lidos. Nada foi alterado." OnTentarDeNovo="CarregarAsync" />
+        }
+        else if (_bloqueios is null || _ausencias is null)
+        {
+            <Esqueleto Tamanho="longo" />
+        }
+        else if (_bloqueios.Count == 0 && _ausencias.Count == 0)
+        {
+            <p class="t-14 suave" data-sem-bloqueio>Agenda aberta: nenhum horário fechado e nenhuma ausência avisada.</p>
+        }
+        else
+        {
+            <ul class="lista-simples" aria-label="Ausências e bloqueios">
+                @foreach (var a in _ausencias)
+                {
+                    <li data-ausencia="@a.Data.ToString("yyyy-MM-dd", Formato.PtBr)">
+                        <Celula Sub="@($"{Formato.Quantos(a.Afetados, "paciente afetado", "pacientes afetados")}{(a.Motivo is { } m ? $" · {m}" : null)}")">@a.Descricao</Celula>
+                        <Selo Texto="@(a.Pendentes > 0 ? $"Recepção avisando {a.Pendentes}" : a.Aberta ? "Recepção avisou" : "Encerrada")" Tipo="@(a.Pendentes > 0 ? "atencao" : "sucesso")" />
+                    </li>
+                }
+                @foreach (var b in _bloqueios)
+                {
+                    <li data-bloqueio="@b.Id">
+                        <Celula Sub="@(b.DaClinica ? $"{b.Motivo} · da clínica toda" : b.Motivo)">@Periodo(b)</Celula>
+                        @if (!b.DaClinica) {<Botao Tipo="texto" Compacto="true" OnClick="() => TirarAsync(b)" data-acao="tirar-bloqueio">Tirar</Botao>}
+                    </li>
+                }
+            </ul>
+        }
+    </section>
+
+    <Flutuante Aberto="_bloqueio is not null" OnFechar="() => _bloqueio = null" Id="fechar-horario" Tipo="modal modal--dialogo" Titulo="Fechar horário"
+               Subtitulo="Ninguém marca paciente com você no período.">
+        <ChildContent>
+            @if (_bloqueio is { } f)
+            {
+                @if (_rBloqueio is { Ok: false } r && r.Erros.Count == 0) {<Aviso Tipo="erro">@r.Mensagem</Aviso>}
+                <div class="agenda-medico__horas">
+                    <CampoData Rotulo="De" Id="bl-de" @bind-Valor="f.De" Erro="@_rBloqueio?.Erro("De")" />
+                    <CampoData Rotulo="Até" Id="bl-ate" @bind-Valor="f.Ate" Opcional="true" Erro="@_rBloqueio?.Erro("Ate")" />
+                    <CampoTexto Rotulo="Das" Id="bl-hora-de" Tipo="time" @bind-Valor="f.HoraDe" Opcional="true" Erro="@_rBloqueio?.Erro("HoraDe")" />
+                    <CampoTexto Rotulo="Às" Id="bl-hora-ate" Tipo="time" @bind-Valor="f.HoraAte" Opcional="true" Erro="@_rBloqueio?.Erro("HoraAte")" Dica="Sem horas: o dia todo." />
+                </div>
+                <CampoTexto Rotulo="Motivo" Id="bl-motivo" Maximo="200" @bind-Valor="f.Motivo" Exemplo="Congresso" Erro="@_rBloqueio?.Erro("Motivo")" />
+            }
+        </ChildContent>
+        <Rodape><Botao OnClick="() => _bloqueio = null">Cancelar</Botao><Botao Tipo="principal" OnClick="BloquearAsync" RotuloAoGravar="Fechando…" data-acao="confirmar-bloqueio">Fechar horário</Botao></Rodape>
+    </Flutuante>
+
+    <Flutuante Aberto="_ausencia is not null" OnFechar="() => _ausencia = null" Id="avisar-ausencia" Tipo="modal modal--dialogo" Titulo="Avisar ausência"
+               Subtitulo="A recepção recebe o aviso na Mesa, com os pacientes afetados.">
+        <ChildContent>
+            @if (_ausencia is { } f)
+            {
+                @if (_rAusencia is { Ok: false } r && r.Erros.Count == 0) {<Aviso Tipo="erro">@r.Mensagem</Aviso>}
+                <span class="agenda-medico__tipos" role="group" aria-label="O que acontece">
+                    <button type="button" class="filtro" aria-pressed="@(f.Tipo == TipoDeImprevisto.NaoVem ? "true" : "false")" @onclick="() => TrocarTipoAsync(TipoDeImprevisto.NaoVem)" data-tipo="nao-vem">Não venho</button>
+                    <button type="button" class="filtro" aria-pressed="@(f.Tipo == TipoDeImprevisto.SaiAntes ? "true" : "false")" @onclick="() => TrocarTipoAsync(TipoDeImprevisto.SaiAntes)" data-tipo="sai-antes">Saio mais cedo</button>
+                </span>
+                @if (_rAusencia?.Erro("Tipo") is { } et) {<p class="cor-erro t-12">@et</p>}
+                <div class="agenda-medico__horas">
+                    <CampoData Rotulo="Dia" Id="au-data" Valor="f.Data" ValorChanged="d => TrocarDataAsync(d)" Erro="@_rAusencia?.Erro("Data")" />
+                    @if (f.Tipo == TipoDeImprevisto.SaiAntes)
+                    {
+                        <CampoTexto Rotulo="Saio às" Id="au-sai" Tipo="time" Valor="@f.SaiAs" ValorChanged="v => TrocarSaidaAsync(v)" Erro="@_rAusencia?.Erro("SaiAs")" />
+                    }
+                </div>
+                <CampoTexto Rotulo="Motivo para a recepção" Id="au-motivo" Opcional="true" Maximo="200" @bind-Valor="f.Motivo" Exemplo="Compromisso pessoal" Erro="@_rAusencia?.Erro("Motivo")" />
+                @if (_previsao is { } p)
+                {
+                    <div class="agenda-medico__grupo" data-previsao-ausencia>
+                        <p class="t-14 forte">@(p.Pacientes.Count == 0 ? "Nenhum paciente afetado." : Formato.Quantos(p.Pacientes.Count, "paciente afetado", "pacientes afetados"))</p>
+                        @if (p.Pacientes.Count > 0)
+                        {
+                            <ul class="lista-simples">@foreach (var x in p.Pacientes) {<li><span>@x.Paciente</span><span class="num suave">@x.Horario.ToString("HH\\:mm", Formato.PtBr)</span></li>}</ul>
+                        }
+                    </div>
+                }
+            }
+        </ChildContent>
+        <Rodape><Botao OnClick="() => _ausencia = null">Cancelar</Botao><Botao Tipo="principal" OnClick="AvisarAsync" RotuloAoGravar="Avisando…" data-acao="confirmar-ausencia">Avisar a recepção</Botao></Rodape>
+    </Flutuante>
+
+    <Flutuante Aberto="_resumoAberto" OnFechar="() => _resumoAberto = false" Id="resumo-do-dia" Titulo="Resumo do dia"
+               Subtitulo="@Formato.DiaPorExtenso(Relogio.Hoje).TrimEnd('.')">
+        <ChildContent>
+            @if (_resumo?.Resumo is { } s)
+            {
+                <FaixaDeIndicadores Rotulo="O seu dia" Colunas="2">
+                    <Indicador Rotulo="Atendidos" Indice="0" Apoio="@($"de {s.Agendados} marcados")" data-resumo="atendidos"><span data-conta>@s.Atendidos</span></Indicador>
+                    <Indicador Rotulo="Faltas" Indice="1" Apoio="@(s.Cancelados > 0 ? $"{s.Cancelados} cancelados" : "sem cancelamento")" data-resumo="faltas"><span class="@(s.Faltas > 0 ? "cor-atencao" : null)" data-conta>@s.Faltas</span></Indicador>
+                    <Indicador Rotulo="Documentos" Indice="2" Apoio="@($"{s.Receitas} receitas · {s.Atestados} atestados · {s.PedidosDeExame} exames")" data-resumo="documentos"><span data-conta>@s.Documentos</span></Indicador>
+                    <Indicador Rotulo="Procedimentos" Indice="3" Apoio="@Formato.Quantos(s.RetornosPedidos, "retorno pedido", "retornos pedidos")" data-resumo="procedimentos"><span data-conta>@s.Procedimentos</span></Indicador>
+                </FaixaDeIndicadores>
+                @if (s.PorAtender > 0) {<Aviso Tipo="atencao" data-por-atender>@Formato.Quantos(s.PorAtender, "paciente ainda não foi atendido", "pacientes ainda não foram atendidos") hoje.</Aviso>}
+            }
+            else if (_resumo is { } rr)
+            {
+                <Aviso Tipo="erro">@rr.Resultado.Mensagem</Aviso>
+            }
+            else
+            {
+                <Esqueleto Tamanho="longo" />
+            }
+        </ChildContent>
+        <Rodape><Botao Tipo="principal" OnClick="() => _resumoAberto = false">Fechar</Botao></Rodape>
+    </Flutuante>
+}
+
+@code {
+    private IReadOnlyList<BloqueioNaMinhaAgenda>? _bloqueios;
+    private IReadOnlyList<AusenciaNaMinhaAgenda>? _ausencias;
+    private bool _falhou;
+    private FormularioDoBloqueio? _bloqueio;
+    private ResultadoDaAcao? _rBloqueio;
+    private FormularioDaAusencia? _ausencia;
+    private ResultadoDaAcao? _rAusencia;
+    private PrevisaoDaAusencia? _previsao;
+    private bool _resumoAberto;
+    private ResumoNaTela? _resumo;
+
+    protected override Task OnInitializedAsync() => Usuario.Pode(CDML.Aplicacao.Consultorio.PermissoesDoConsultorio.Atender) ? CarregarAsync() : Task.CompletedTask;
+
+    private async Task CarregarAsync()
+    {
+        try
+        {
+            _falhou = false;
+            _bloqueios = await Servico.BloqueiosAsync();
+            _ausencias = await Servico.AusenciasAsync();
+        }
+#pragma warning disable CA1031 // a tela mostra a falha
+        catch (Exception ex)
+        {
+            Log.LogError(ex, "Agenda do médico: leitura falhou");
+            _falhou = true;
+        }
+#pragma warning restore CA1031
+    }
+
+    private void AbrirBloqueio() { _rBloqueio = null; _bloqueio = new FormularioDoBloqueio { De = Relogio.Hoje.AddDays(1) }; }
+
+    private async Task AbrirAusencia()
+    {
+        _rAusencia = null;
+        _ausencia = new FormularioDaAusencia { Data = Relogio.Hoje.AddDays(1), Tipo = TipoDeImprevisto.NaoVem };
+        await PreverAsync();
+    }
+
+    private async Task AbrirResumoAsync()
+    {
+        _resumo = null;
+        _resumoAberto = true;
+        _resumo = await Servico.ResumoDoDiaAsync();
+    }
+
+    private async Task BloquearAsync()
+    {
+        if (_bloqueio is not { } f) return;
+        var faltando = new Dictionary<string, string>();
+        TimeOnly? de = null, ate = null;
+        if (!string.IsNullOrWhiteSpace(f.HoraDe)) { if (TimeOnly.TryParse(f.HoraDe, Formato.PtBr, out var h)) de = h; else faltando["HoraDe"] = "Hora no formato 08:00."; }
+        if (!string.IsNullOrWhiteSpace(f.HoraAte)) { if (TimeOnly.TryParse(f.HoraAte, Formato.PtBr, out var h)) ate = h; else faltando["HoraAte"] = "Hora no formato 12:00."; }
+        if (faltando.Count > 0) { _rBloqueio = ResultadoDaAcao.Recusado("Nada foi gravado. Corrija os campos marcados.", faltando); return; }
+        _rBloqueio = await Servico.BloquearAsync(new BloqueioInformado(f.De, f.Ate, de, ate, f.Motivo));
+        if (!_rBloqueio.Ok) return;
+        Notificacoes.Sucesso(_rBloqueio.Mensagem);
+        _bloqueio = null;
+        await CarregarAsync();
+    }
+
+    private async Task TirarAsync(BloqueioNaMinhaAgenda b)
+    {
+        if (!await Dialogos.ConfirmarAsync("Tirar o bloqueio?", $"{Periodo(b)} volta a aceitar pacientes.", "Tirar")) return;
+        var r = await Servico.TirarBloqueioAsync(b.Id);
+        if (r.Ok) Notificacoes.Sucesso(r.Mensagem); else Notificacoes.Erro(r.Mensagem);
+        await CarregarAsync();
+    }
+
+    private Task TrocarTipoAsync(TipoDeImprevisto t) { _ausencia!.Tipo = t; return PreverAsync(); }
+
+    private Task TrocarDataAsync(DateOnly? d) { _ausencia!.Data = d; return PreverAsync(); }
+
+    private Task TrocarSaidaAsync(string? v) { _ausencia!.SaiAs = v; return PreverAsync(); }
+
+    private AusenciaInformada Informada(FormularioDaAusencia f) =>
+        new(f.Data, f.Tipo, TimeOnly.TryParse(f.SaiAs, Formato.PtBr, out var h) ? h : null, f.Motivo);
+
+    /// <summary>Quem a ausência alcança, a cada mudança (nada gravado).</summary>
+    private async Task PreverAsync()
+    {
+        if (_ausencia is not { } f) return;
+        if (f.Tipo == TipoDeImprevisto.SaiAntes && string.IsNullOrWhiteSpace(f.SaiAs)) { _previsao = null; return; }
+        var p = await Servico.PreverAusenciaAsync(Informada(f));
+        _previsao = p.Previsao;
+        _rAusencia = p.Resultado.Ok ? null : p.Resultado;
+    }
+
+    private async Task AvisarAsync()
+    {
+        if (_ausencia is not { } f) return;
+        _rAusencia = await Servico.AvisarAusenciaAsync(Informada(f));
+        if (!_rAusencia.Ok) return;
+        Notificacoes.Sucesso(_rAusencia.Mensagem);
+        _ausencia = null;
+        _previsao = null;
+        await CarregarAsync();
+    }
+
+    private static string Periodo(BloqueioNaMinhaAgenda b) =>
+        (b.De == b.Ate ? Formato.Data(b.De) : $"{Formato.Data(b.De)} a {Formato.Data(b.Ate)}")
+        + (b.HoraDe is { } hd && b.HoraAte is { } ha ? $", {hd.ToString("HH\\:mm", Formato.PtBr)} às {ha.ToString("HH\\:mm", Formato.PtBr)}" : ", o dia todo");
+
+    private sealed class FormularioDoBloqueio
+    {
+        public DateOnly? De { get; set; }
+        public DateOnly? Ate { get; set; }
+        public string? HoraDe { get; set; }
+        public string? HoraAte { get; set; }
+        public string? Motivo { get; set; }
+    }
+
+    private sealed class FormularioDaAusencia
+    {
+        public DateOnly? Data { get; set; }
+        public TipoDeImprevisto? Tipo { get; set; }
+        public string? SaiAs { get; set; }
+        public string? Motivo { get; set; }
+    }
+}

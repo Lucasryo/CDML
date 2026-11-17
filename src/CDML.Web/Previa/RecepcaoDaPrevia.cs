@@ -162,6 +162,8 @@ public sealed partial class RecepcaoDaPrevia
             {
                 _dados = Semear(relogio.Hoje, relogio.Agora, _calendario);
                 BalcaoDaPrevia.Semear(_dados, relogio.Hoje, _calendario, Pix(sp));
+                SemearAniversarios(_dados, relogio.Hoje, relogio.Agora);
+                RecibosDaPrevia.Semear(_dados, relogio.Hoje);
             }
         }
 
@@ -194,9 +196,9 @@ public sealed partial class RecepcaoDaPrevia
             return d.Por(ConvenioDeFaturamento.Criar(c.Id, ans, 30, 30, ExigenciaDeAutorizacao.Nunca, null, Guid.NewGuid(), agora)).Id;
         }
 
-        var aurora = Convenio("Aurora Saúde", "300001");
+        var aurora = Convenio("Convênio Fictício E", "300001");
         var vitalis = Convenio("Vitalis", "300002");
-        var costa = Convenio("Costa Verde", "300003");
+        var costa = Convenio("Convênio Fictício F", "300003");
 
         // Profissionais e grades.
         IEnumerable<TurnoDaAgenda> Dias(int h1, int h2, bool almoco, params DayOfWeek[] dias) => dias.Select(dia =>
@@ -370,12 +372,13 @@ public sealed partial class RecepcaoDaPrevia
         d.Por(BloqueioDaAgenda.Criar(null, hoje.AddDays(2), hoje.AddDays(2), new TimeOnly(16, 0), new TimeOnly(17, 0), "Manutenção do ar-condicionado", autor, agora));
         WhatsAppDaPrevia.Semear(d, hoje, calendario, agora);
         SemearAgendaDeVerdade(d, hoje, calendario, autor, agora);
-        SemearPreAtendimento(d, hoje, calendario, autor, agora, agoraReal);
+        SemearAutorizacoes(d, hoje, calendario, autor, agora, agoraReal);
         SemearParceria(d, hoje, autor, agora);
         WhatsAppDaPrevia.SemearPedidos(d, hoje, calendario, agora);
         SemearPendencias(d, hoje, autor, agora);
         SemearMesa(d, hoje, agoraReal, autor, agora);
         SemearRetencao(d, hoje, agora);
+        SemearTermoEDocumentos(d, autor, agora);
         return d;
     }
 

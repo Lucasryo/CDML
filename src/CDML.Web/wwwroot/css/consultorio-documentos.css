@@ -1,0 +1,39 @@
+/* Consultório v8: documentos do médico, ficha estruturada, atalhos e "Meus modelos". Só tokens de tokens.css; fio no lugar
+   de sombra; a receita de controle especial sai em 2 vias, uma por folha. */
+
+/* ───────── Ficha estruturada no atendimento ───────── */
+.doc-v8__campos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--esp-16) var(--esp-24); align-items: end; }
+.doc-v8__campo-largo { grid-column: 1 / -1; }
+.doc-v8__simnao { margin: 0; padding: 0; border: 0; display: flex; flex-direction: column; gap: var(--esp-8); }
+.doc-v8__feito { color: var(--cor-sucesso); }
+
+/* ───────── Ficha do paciente: a linha do documento com "Reimprimir" ───────── */
+.ficha-lista__doc { display: flex; align-items: flex-start; gap: var(--esp-16); }
+
+/* ───────── Meus modelos ───────── */
+.doc-v8__linha-modelo { cursor: default; }
+.doc-v8__linha-campo { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr) minmax(0, 2fr) auto; gap: var(--esp-8) var(--esp-16); align-items: end; }
+
+/* ───────── Impressão dos documentos ───────── */
+.doc-v8__texto { white-space: pre-line; }
+.doc-v8__assinaturas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--esp-48); }
+.doc-v8__via { margin-bottom: var(--esp-24); }
+.doc-v8__via-cab { display: flex; align-items: baseline; justify-content: space-between; gap: var(--esp-16); padding-bottom: var(--esp-16);
+  border-bottom: var(--traco-1) solid var(--cor-borda); }
+.doc-v8__via-nome { font: var(--tipo-meta); font-weight: var(--peso-forte); }
+.doc-v8__quadros { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--esp-16); }
+.doc-v8__quadro { display: flex; flex-direction: column; gap: var(--esp-8); padding: var(--esp-16); border: var(--traco-1) solid var(--cor-borda); border-radius: var(--raio-8); }
+.doc-v8__quadro-titulo { margin: 0; font: var(--tipo-meta); font-weight: var(--peso-forte); }
+.doc-v8__linha { margin: 0; padding-top: var(--esp-24); border-bottom: var(--traco-1) solid var(--cor-texto); font: var(--tipo-meta); color: var(--cor-texto-suave); }
+.doc-v8__data-assina { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--esp-24); }
+
+@media (max-width: 1151px) {
+  .doc-v8__campos { grid-template-columns: minmax(0, 1fr); }
+  .doc-v8__linha-campo { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+}
+
+@media print {
+  .doc-v8__via { margin: 0; break-after: page; page-break-after: always; }
+  .doc-v8__via:last-of-type { break-after: auto; page-break-after: auto; }
+  .doc-v8__quadro { border-color: var(--cor-texto); }
+}

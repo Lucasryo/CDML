@@ -3,6 +3,7 @@
 @using P = CDML.Aplicacao.Recepcao.PermissoesDaRecepcao
 @using CDML.Aplicacao.Recepcao
 @inject IAgendaNaTela Servico
+@inject IRecepcaoV8ANaTela V8A
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject ILogger<Declaracao> Log
 @inject IJSRuntime JS
@@ -47,7 +48,11 @@ else
         </dl>
         <p class="declaracao__texto" data-texto-da-declaracao>
             Declaramos que <strong>@d.Paciente</strong> compareceu a esta clínica em <strong>@Formato.Data(d.Data)</strong>,
-            das <strong class="num">@RotulosDaRecepcao.Hora(d.Chegada)</strong> às <strong class="num">@RotulosDaRecepcao.Hora(d.Saida)</strong>, para atendimento.
+            das <strong class="num">@RotulosDaRecepcao.Hora(d.Chegada)</strong> às <strong class="num">@RotulosDaRecepcao.Hora(d.Saida)</strong>, para atendimento@(_responsavel is null ? "." : null)
+            @if (_responsavel is { } r)
+            {
+                <span data-acompanhante>, acompanhado(a) de <strong>@r.Nome</strong>@(r.Parentesco is { } p ? $" ({p})" : null)@(r.Documento is { } doc ? $", CPF {doc}" : null).</span>
+            }
         </p>
         <div class="declaracao__assina">
             <span class="forte">@d.EmitidaPor</span>
@@ -64,6 +69,7 @@ else
     [Parameter] public Guid Id { get; set; }
 
     private DeclaracaoDeComparecimento? _declaracao;
+    private ResponsavelDoPaciente? _responsavel;
     private string? _recusa;
     private bool _carregando = true, _falhou;
     private DateTimeOffset? _falhouEm;
@@ -78,6 +84,9 @@ else
         {
             var r = await Servico.EmitirDeclaracaoAsync(Id);
             _declaracao = r.Declaracao;
+            // v8 A: o responsável ou acompanhante do cadastro vai na declaração (menor ou dependente). Sem ele, a frase não muda.
+            try { _responsavel = await V8A.ResponsavelDoHorarioAsync(Id); }
+            catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Declaração: responsável não lido"); }
             _recusa = r.Resultado.Ok ? null : r.Resultado.Mensagem;
         }
 #pragma warning disable CA1031 // "não consegui emitir" é diferente de "não pode emitir": a tela mostra a falha com "tentar de novo"

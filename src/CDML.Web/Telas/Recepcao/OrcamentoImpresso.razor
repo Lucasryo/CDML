@@ -1,0 +1,68 @@
+@page "/recepcao/orcamentos/{Id:guid}/imprimir"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(P.Agendar)]
+@using P = CDML.Aplicacao.Recepcao.PermissoesDaRecepcao
+@using CDML.Aplicacao.Recepcao
+@inject IRecepcaoV8ANaTela Servico
+@inject IJSRuntime JS
+@inject ILogger<OrcamentoImpresso> Log
+@* O orçamento impresso em folha A4 limpa: itens, desconto, total e validade. Dados da clínica (endereço, CNPJ) vêm da
+   configuração, nunca do código. Nada clínico além do nome do procedimento. *@
+
+<PageTitle>Orçamento · CDML</PageTitle>
+<CabecalhoDaPagina Titulo="Orçamento" Serve="O orçamento pronto para imprimir e entregar ao paciente." Voltar="recepcao/orcamentos" RotuloDoVoltar="Voltar aos orçamentos" />
+
+@if (_carregando)
+{
+    <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /></div>
+}
+else if (_o is not { } o)
+{
+    <EstadoVazio Titulo="Orçamento não encontrado" Texto="Ele não existe. Volte à lista e abra de novo."><Acoes><Botao Href="recepcao/orcamentos">Voltar aos orçamentos</Botao></Acoes></EstadoVazio>
+}
+else
+{
+    <div class="declaracao-acoes">
+        <Botao Tipo="principal" Icone="arquivo" OnClick="ImprimirAsync" data-acao="imprimir">Imprimir</Botao>
+        <Botao Href="recepcao/orcamentos">Voltar aos orçamentos</Botao>
+    </div>
+    <article class="declaracao orcamento-papel" aria-label="@($"Orçamento nº {o.Numero}")" data-orcamento-impresso="@o.Numero">
+        <header class="declaracao__cab"><Logotipo /><span class="t-12 suave num">Nº @o.Numero · @Formato.Data(DateOnly.FromDateTime(Formato.NaClinica(o.CriadoEm).DateTime))</span></header>
+        <h2>Orçamento</h2>
+        <dl class="dados"><dt>Para</dt><dd>@o.Nome</dd>@if (o.Telefone is not null) {<dt>Telefone</dt><dd class="num">@o.Telefone</dd>}</dl>
+        <table class="orcamento-papel__itens">
+            <thead><tr><th scope="col">Procedimento</th><th scope="col" class="num">Qtd</th><th scope="col" class="num">Valor</th><th scope="col" class="num">Total</th></tr></thead>
+            <tbody>@foreach (var i in o.Itens) {<tr><td>@i.Descricao</td><td class="num">@i.Quantidade</td><td class="num">@Formato.Dinheiro(i.ValorUnitario)</td><td class="num">@Formato.Dinheiro(i.Total)</td></tr>}</tbody>
+            <tfoot>
+                @if (o.Desconto > 0)
+                {
+                    <tr><td colspan="3">Subtotal</td><td class="num">@Formato.Dinheiro(o.Subtotal)</td></tr>
+                    <tr><td colspan="3">Desconto</td><td class="num">− @Formato.Dinheiro(o.Desconto)</td></tr>
+                }
+                <tr class="forte"><td colspan="3">Total</td><td class="num" data-total>@Formato.Dinheiro(o.Total)</td></tr>
+            </tfoot>
+        </table>
+        @if (o.Observacao is not null) {<p>@o.Observacao</p>}
+        <p class="declaracao__texto">Válido até <strong class="num">@Formato.Data(o.ValidoAte)</strong>. Depois disso, valem os preços do dia.</p>
+        <footer class="declaracao__rodape">Feito por @o.CriadoPor. Endereço, telefone e CNPJ vêm da configuração da clínica.</footer>
+    </article>
+}
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+
+    private OrcamentoNaTela? _o;
+    private bool _carregando = true;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        try { _o = await Servico.OrcamentoAsync(Id); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogError(ex, "Orçamento {Id}: não lido", Id); }
+        finally { _carregando = false; }
+    }
+
+    private async Task ImprimirAsync()
+    {
+        try { await JS.InvokeVoidAsync("print"); }
+        catch (JSException) { }
+    }
+}

@@ -59,7 +59,7 @@ public sealed class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAtual usua
         var formasCadastradas = await FormasCadastradasAsync(ct).ConfigureAwait(false);
         var formas = Enum.GetValues<FormaNoBalcao>().Select(f => Disponibilidade(f, config, formasCadastradas)).ToList();
         var pix = (await ConfiguracaoAsync(ct).ConfigureAwait(false)).PixConfigurado;
-        return new CobrancaNoBalcao(a.Id, paciente, Referente(a, preco, profissional), profissional, a.Data, preco?.Valor, semPreco, emAberto,
+        return new CobrancaNoBalcao(a.Id, paciente, Referente(a, preco, profissional), profissional, a.Data, await ValorDaTabelaAsync(a, preco, ct).ConfigureAwait(false), semPreco, emAberto,
             emAberto == 0 ? recebido : null, impedimento, foraDaTabela && titulo is null, Usuario.Pode(PermissoesDaRecepcao.DarDesconto), formas, pix);
     }
 
@@ -141,7 +141,7 @@ public sealed class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAtual usua
         }
         else
         {
-            sugerido = preco?.Valor;
+            sugerido = await ValorDaTabelaAsync(a, preco, ct).ConfigureAwait(false);
         }
 
         var valor = p.Valor ?? sugerido ?? throw new RegraVioladaException("A tabela do particular não tem preço para este atendimento: peça ao financeiro para cadastrar.", "valor");
@@ -211,7 +211,7 @@ public sealed class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAtual usua
         }
 
         var numero = (await Dados.PrimeiroAsync(Dados.Ler<RecebimentoNoBalcao>().OrderByDescending(r => r.Numero).Select(r => (long?)r.Numero), ct).ConfigureAwait(false) ?? 0) + 1;
-        var recebimento = RecebimentoNoBalcao.Registrar(numero, a.Id, a.PacienteId, titulo.Id, sessao.Id, referente, jaExistia ? sugerido : preco?.Valor,
+        var recebimento = RecebimentoNoBalcao.Registrar(numero, a.Id, a.PacienteId, titulo.Id, sessao.Id, referente, sugerido,
             valor, p.Desconto, p.Motivo, baixas, p.ChaveDeIdempotencia, Hoje, Autor, Agora);
         Dados.Adicionar(recebimento);
         var (paciente, _, _) = await PacienteAsync(a.PacienteId, ct).ConfigureAwait(false);
@@ -447,7 +447,9 @@ public sealed class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAtual usua
     /// <summary>Por que este atendimento não se recebe no balcão agora; nulo quando pode.</summary>
     private string? ImpedimentoDoAtendimento(Agendamento a) =>
         a.ConvenioId is not null ? "Atendimento de convênio: não se cobra no balcão (vai para o faturamento)."
-        : a.Situacao is not (SituacaoDoAgendamento.Chegou or SituacaoDoAgendamento.EmAtendimento or SituacaoDoAgendamento.Atendido) ? "Registre a chegada antes de receber."
+        // Particular paga antes ou depois da consulta, como a clínica preferir (pedido do dono, 16/11/2026): marcado para hoje
+        // já se recebe; faltou ou cancelado, não.
+        : a.Situacao is SituacaoDoAgendamento.Faltou or SituacaoDoAgendamento.Cancelado ? "Atendimento cancelado ou com falta: não há o que receber."
         : a.Data != Hoje ? "O balcão recebe só os atendimentos de hoje. Outro dia, fale com o financeiro."
         : null;
 
@@ -466,6 +468,13 @@ public sealed class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAtual usua
     {
         var chave = ChaveDoAtendimento(agendamentoId);
         return Dados.PrimeiroAsync((rastrear ? Dados.Consultar<Titulo>() : Dados.Ler<Titulo>()).Where(t => t.ChaveDeOrigem == chave && t.CanceladoEm == null), ct);
+    }
+
+    /// <summary>O valor da tabela para o balcão: a consulta mais os procedimentos marcados no consultório (mesma conta da finalização).</summary>
+    private async Task<decimal?> ValorDaTabelaAsync(Agendamento a, PrecoDoParticular? preco, CancellationToken ct)
+    {
+        var procedimentos = await Dados.ListarAsync(Dados.Ler<Dominio.Consultorio.ProcedimentoNoAtendimento>().Where(p => p.AgendamentoId == a.Id && p.Ativo), ct).ConfigureAwait(false);
+        return Dominio.Consultorio.RegrasDosProcedimentos.ValorNoBalcao(preco?.Valor, procedimentos);
     }
 
     private async Task<PrecoDoParticular?> PrecoAsync(Agendamento a, CancellationToken ct)

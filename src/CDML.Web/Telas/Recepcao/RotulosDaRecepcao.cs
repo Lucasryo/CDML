@@ -44,6 +44,16 @@ public static class RotulosDaRecepcao
     /// <summary>A linha de apoio do paciente: convênio ou particular, e o encaixe.</summary>
     public static string Pagador(AgendamentoNaTela a) => (a.Convenio ?? "Particular") + (a.Encaixe ? " · encaixe" : string.Empty) + (a.SemHorario ? " · sem horário" : string.Empty);
 
+    /// <summary>
+    /// Pagou ou não (só o particular; nunca o valor). Convênio não leva selo: vai para o faturamento, e o nome do convênio já
+    /// está na linha. Cancelado e falta também não. Quem só está marcado mostra "A receber" em cinza (paga ao chegar ou depois).
+    /// </summary>
+    public static (string Texto, string Tom)? Pagamento(AgendamentoNaTela a) =>
+        !a.Particular || a.Situacao is SituacaoDoAgendamento.Cancelado or SituacaoDoAgendamento.Faltou ? null
+        : a.Pago ? ("Pago", "sucesso")
+        : a.Aberto ? ("A receber", "")
+        : ("A receber", "atencao");
+
     /// <summary>A etapa em palavras, ao lado da barra de passos (com o horário de cada marco e a espera de quem aguarda).</summary>
     public static string Etapa(AgendamentoNaTela a, DateTimeOffset agora) => a.Situacao switch
     {

@@ -1,0 +1,8 @@
+/* Recepção v8 · relacionamento: a linha do aniversariante no pop-out da Recepção do dia (nome, quantos anos faz, o
+   "Parabenizar" à direita). O comprovante de agendamento usa a folha da declaração (recepcao.css). Só tokens. */
+.aniversario { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "nome acao" "apoio acao"; gap: 0 var(--esp-16); align-items: center;
+  min-width: var(--larg-320); min-height: var(--controle-48); padding: var(--esp-4) 0; border-bottom: var(--traco-1) solid var(--cor-borda); }
+.aniversario:last-child { border-bottom: 0; }
+.aniversario__nome { grid-area: nome; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--peso-medio); }
+.aniversario__apoio { grid-area: apoio; font: var(--tipo-meta); }
+.aniversario__acao { grid-area: acao; }

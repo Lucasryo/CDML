@@ -13,7 +13,7 @@ namespace CDML.Web.Previa;
 /// <summary>
 /// A retenção na prévia: três regras vigentes ("sem voltar há 1 ano", "eletrocardiograma anual" a partir dos 40 anos e "clínica geral
 /// particular sem voltar há 6 meses") e uma encerrada, com pacientes fictícios em todos os estados — para convidar (com aceite, sem
-/// aceite, sem celular), convidado (entregue, lido), quer agendar (com o pedido aberto no Pré-atendimento), agora não, recusado pela
+/// aceite, sem celular), convidado (entregue, lido), quer agendar (com o pedido aberto), agora não, recusado pela
 /// Meta, contato por telefone — e os que ficam fora (pediu para não receber, falecimento, horário marcado, dispensado, sem data de
 /// nascimento). Convites de semanas atrás alimentam o resultado (dois agendaram depois, um pediu para parar). O envio simula ligado
 /// (a clínica real nasce desligada); o preço é fictício. Telefones com DDD 99. O motor é o de verdade.
@@ -37,7 +37,7 @@ public sealed partial class RecepcaoDaPrevia
         var tipos = d.Ler<TipoDeAtendimentoDaAgenda>().ToDictionary(t => t.Nome);
         var consulta = tipos["Consulta"];
         var eletro = tipos["Eletrocardiograma"];
-        var aurora = d.Ler<ConvenioDeFaturamento>().First(c => d.Ler<Contraparte>().Any(p => p.Id == c.ContraparteId && p.Nome == "Aurora Saúde")).Id;
+        var aurora = d.Ler<ConvenioDeFaturamento>().First(c => d.Ler<Contraparte>().Any(p => p.Id == c.ContraparteId && p.Nome == "Convênio Fictício E")).Id;
         DateTimeOffset Em(DateOnly dia, int h, int m = 0) => new(dia.ToDateTime(new TimeOnly(h, m)), Fuso);
 
         // A configuração: convites ligados pela direção (simulado), com um preço fictício por mensagem de marketing.

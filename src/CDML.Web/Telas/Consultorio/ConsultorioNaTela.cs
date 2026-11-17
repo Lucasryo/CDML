@@ -1,0 +1,73 @@
+using CDML.Aplicacao.Consultorio;
+using CDML.Aplicacao.Recepcao;
+
+namespace CDML.Web.Contratos;
+
+// O consultório na tela. As formas de leitura são as do núcleo (CDML.Aplicacao.Consultorio, contratos do Raio-X); a regra mora lá.
+// A tela só traduz: o ato devolve ResultadoDaAcao (recusado = nada gravado, com a frase junto do campo). LGPD: quem não lê o
+// prontuário recebe nulo no atendimento e o histórico administrativo; a tela esconde o bloco, nunca mostra "sem dados".
+
+/// <summary>A chamada feita (para a tela dizer "Chamado para Consultório 2") ou a recusa.</summary>
+public sealed record ChamadaNaTela(ResultadoDaAcao Resultado, ChamadaDoConsultorio? Chamada);
+
+/// <summary>A finalização feita (com a cobrança que ficou no balcão) ou a recusa.</summary>
+public sealed record FinalizacaoNaTela(ResultadoDaAcao Resultado, AtendimentoFinalizado? Finalizado);
+
+/// <summary>O atestado emitido (para imprimir) ou a recusa.</summary>
+public sealed record AtestadoEmitido(ResultadoDaAcao Resultado, AtestadoNaTela? Atestado);
+
+/// <summary>A fila do profissional, o atendimento e a ficha clínica do paciente.</summary>
+public interface IConsultorioNaTela
+{
+    /// <summary>A fila de hoje do profissional logado (quem chegou, chamado, em atendimento, finalizado).</summary>
+    Task<FilaDoConsultorio> FilaAsync(CancellationToken ct = default);
+
+    /// <summary>Chama para a sala padrão (o painel da TV mostra o primeiro nome e a sala). Chamar de novo vale.</summary>
+    Task<ChamadaNaTela> ChamarAsync(Guid agendamentoId, CancellationToken ct = default);
+
+    /// <summary>O paciente entrou: abre o atendimento. O Id do atendimento volta em <see cref="ResultadoDaAcao.Id"/>.</summary>
+    Task<ResultadoDaAcao> IniciarAsync(Guid agendamentoId, CancellationToken ct = default);
+
+    /// <summary>Nulo se não existe ou se a pessoa não lê o prontuário.</summary>
+    Task<AtendimentoNaTela?> AtendimentoAsync(Guid atendimentoId, CancellationToken ct = default);
+
+    /// <summary>Campos: Queixa, Anamnese, Texto, Cid e os sinais (PressaoSistolica…).</summary>
+    Task<ResultadoDaAcao> SalvarEvolucaoAsync(Guid atendimentoId, EvolucaoInformada evolucao, CancellationToken ct = default);
+
+    Task<FinalizacaoNaTela> FinalizarAsync(Guid atendimentoId, EvolucaoInformada? ultimaVersao, CancellationToken ct = default);
+
+    /// <summary>Campo: Texto.</summary>
+    Task<ResultadoDaAcao> AdicionarAdendoAsync(Guid atendimentoId, string? texto, CancellationToken ct = default);
+
+    /// <summary>Campos: Itens, Orientacoes. O Id da prescrição volta em Id (para imprimir).</summary>
+    Task<ResultadoDaAcao> PrescreverAsync(Guid atendimentoId, IReadOnlyList<string>? itens, string? orientacoes, CancellationToken ct = default);
+
+    Task<IReadOnlyList<ModeloDePrescricaoNaTela>> ModelosAsync(CancellationToken ct = default);
+
+    /// <summary>Campos: Nome, Itens.</summary>
+    Task<ResultadoDaAcao> SalvarModeloAsync(Guid? modeloId, ModeloInformado modelo, CancellationToken ct = default);
+
+    /// <summary>Campos: Dias, Cid.</summary>
+    Task<AtestadoEmitido> EmitirAtestadoAsync(Guid atendimentoId, AtestadoInformado atestado, CancellationToken ct = default);
+
+    Task<DeclaracaoNaTela> EmitirDeclaracaoAsync(Guid atendimentoId, CancellationToken ct = default);
+
+    /// <summary>Campos: Exame, Indicacao.</summary>
+    Task<ResultadoDaAcao> PedirExameAsync(Guid atendimentoId, PedidoDeExameInformado pedido, CancellationToken ct = default);
+
+    /// <summary>Campos: Arquivo, Descricao.</summary>
+    Task<ResultadoDaAcao> AnexarAsync(AnexoInformado anexo, Stream conteudo, CancellationToken ct = default);
+
+    /// <summary>Completo para quem lê o prontuário; administrativo (só "houve atendimento") para os demais.</summary>
+    Task<HistoricoDoPaciente?> HistoricoAsync(Guid pacienteId, CancellationToken ct = default);
+
+    Task<IReadOnlyList<AnexoNaTela>> AnexosAsync(Guid pacienteId, CancellationToken ct = default);
+
+    /// <summary>Nulo se não existe ou se a pessoa não lê o prontuário. Quem recebe fecha o fluxo.</summary>
+    Task<ArquivoDoAnexo?> AbrirAnexoAsync(Guid anexoId, CancellationToken ct = default);
+
+    Task<bool> LeProntuarioAsync(CancellationToken ct = default);
+
+    /// <summary>Campos: Alergias, MedicamentosEmUso.</summary>
+    Task<ResultadoDaAcao> SalvarResumoClinicoAsync(Guid pacienteId, ResumoClinicoInformado resumo, CancellationToken ct = default);
+}

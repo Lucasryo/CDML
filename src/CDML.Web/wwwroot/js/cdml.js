@@ -18,7 +18,7 @@
 
   function algoFlutuando() { return !!document.querySelector('.sobreposto, .comando'); }
 
-  /* O menu do módulo (o painel ao lado do trilho). Com escolha gravada, vale o data-menu do <html> (posto pelo servidor a
+  /* A sidebar (aberta ou só com ícones). Com escolha gravada, vale o data-menu do <html> (posto pelo servidor a
      partir do cookie); sem escolha, a largura: recolhido abaixo de 1152 px (o mesmo ponto de quebra do CSS). */
   var estreita = window.matchMedia ? window.matchMedia('(max-width: 1151px)') : null;
   function menuRecolhido() {
@@ -137,12 +137,12 @@
     menu: {
       estado: estadoDoMenu,
       /* Troca, grava a escolha (cookie de um ano, como o tema) e cuida do foco: quem estava dentro do menu que recolheu
-         vai para o botão do pé do trilho, que não sai do lugar. */
+         vai para o botão do pé, que não sai do lugar. */
       alternar: function () {
         var novo = menuRecolhido() ? 'aberto' : 'recolhido';
         raiz.setAttribute('data-menu', novo);
         document.cookie = 'cdml-menu=' + novo + '; path=/; max-age=31536000; samesite=lax';
-        var painel = document.querySelector('[data-menu-do-modulo]');
+        var painel = document.querySelector('[data-menu-do-sistema]');
         if (novo === 'recolhido' && painel && painel.contains(document.activeElement)) {
           var botao = document.querySelector('[data-alternar-menu]');
           if (botao) botao.focus();

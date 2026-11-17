@@ -50,7 +50,7 @@ public sealed class RoteiroDaRecepcaoTests(AmbienteDosRobos ambiente) : RoboBase
         await agendar.Locator("#ag-convenio").SelectOptionAsync(new SelectOptionValue { Label = "Particular" });
 
         // O primeiro dia, a partir de amanhã, com horário livre na grade (fim de semana e feriado não têm).
-        var dia = DateOnly.FromDateTime(DateTime.Today);
+        var dia = DateOnly.FromDateTime(Ajuda.Hoje);
         var hora = agendar.Locator("#ag-hora");
         for (var tentativa = 0; tentativa < 14; tentativa++)
         {
@@ -183,8 +183,9 @@ public sealed class RoteiroDaRecepcaoTests(AmbienteDosRobos ambiente) : RoboBase
         await p.GotoAsync("/previa/ver-como?perfil=recepcao");
         try
         {
-            // O Caixa do balcão é a exceção da decisão do dono: ali ela vê os recebimentos DELA de hoje.
-            foreach (var tela in Telas.DaRecepcao.Where(t => t is not "/recepcao/caixa"))
+            // O Caixa do balcão é a exceção da decisão do dono: ali ela vê os recebimentos DELA de hoje. O Orçamento do particular
+            // (recepção v8 A, pedido do dono em 16/11) é a outra: o preço da tabela é o que a recepção informa ao paciente.
+            foreach (var tela in Telas.DaRecepcao.Where(t => t is not "/recepcao/caixa" and not "/recepcao/orcamentos"))
             {
                 await s.IrParaAsync(tela);
                 var texto = await p.Locator("main").InnerTextAsync();

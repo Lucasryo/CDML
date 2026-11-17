@@ -69,7 +69,7 @@ public class EspecialidadesTelaTests : ContextoDasTelas
 
         var linhas = DeTodasAsPaginas(t, f => f.FindAll("[data-tipo]").Select(c => c.ParentElement!.TextContent));
         linhas.Should().HaveCount(9);
-        linhas.Should().Contain(l => l.Contains("Teste da orelhinha", StringComparison.Ordinal) && l.Contains("Costa Verde, Aurora Saúde", StringComparison.Ordinal));
+        linhas.Should().Contain(l => l.Contains("Teste da orelhinha", StringComparison.Ordinal) && l.Contains("Convênio Fictício F, Convênio Fictício E", StringComparison.Ordinal));
         linhas.Should().Contain(l => l.Contains("Psicomotricidade", StringComparison.Ordinal) && l.Contains("Nenhum ligado", StringComparison.Ordinal),
             "sem convênio ligado, a tela não inventa um");
 
@@ -77,7 +77,7 @@ public class EspecialidadesTelaTests : ContextoDasTelas
         Esperar(t, () => t.FindAll("#tp-nome").Count == 1);
         t.Find("[data-onde-parceria]").HasAttribute("checked").Should().BeTrue("na aba Em parceria, o tipo novo já nasce em parceria");
         t.FindAll("#tp-duracao").Should().BeEmpty("em parceria não ocupa a agenda: sem duração");
-        t.FindAll("[data-convenio]").Select(c => c.GetAttribute("data-convenio")).Should().Contain(["Aurora Saúde", "Vitalis", "Costa Verde"], "os convênios ativos do cadastro");
+        t.FindAll("[data-convenio]").Select(c => c.GetAttribute("data-convenio")).Should().Contain(["Convênio Fictício E", "Vitalis", "Convênio Fictício F"], "os convênios ativos do cadastro");
         t.Find("#tp-nome").Input("Densitometria");
         t.Find("#tp-procedimento").Input("99990099");
         t.Find("[data-convenio='Vitalis']").Change(true);

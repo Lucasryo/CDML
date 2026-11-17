@@ -1,0 +1,225 @@
+using CDML.Aplicacao.Financeiro;
+using CDML.Aplicacao.Financeiro.Dados;
+using CDML.Aplicacao.Financeiro.Servicos;
+using CDML.Aplicacao.Portas;
+using CDML.Dominio.Consultorio;
+using CDML.Dominio.Faturamento;
+using CDML.Dominio.Financeiro;
+using CDML.Dominio.Recepcao;
+
+namespace CDML.Aplicacao.Consultorio;
+
+/// <summary>
+/// Os atos dos documentos novos, das fichas estruturadas e dos atalhos do médico. Cada ato é um salvamento só; a trilha diz o
+/// que foi feito (o código do documento), nunca o conteúdo clínico.
+/// </summary>
+public sealed class ServicoDosDocumentos(IDadosDoFinanceiro dados, IUsuarioAtual usuario, IRelogio relogio)
+    : BaseDoConsultorio(dados, usuario, relogio), IServicoDosDocumentos
+{
+    public Task<Resultado<DocumentoClinicoNaTela>> EmitirAsync(Guid atendimentoId, DocumentoInformado documento, CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDoConsultorio.Atender, async () =>
+        {
+            ArgumentNullException.ThrowIfNull(documento);
+            var at = await MeuAtendimentoAsync(atendimentoId, ct).ConfigureAwait(false);
+            var data = await Dados.PrimeiroAsync(Dados.Ler<Agendamento>().Where(x => x.Id == at.AgendamentoId).Select(x => (DateOnly?)x.Data), ct).ConfigureAwait(false) ?? Hoje;
+            var texto = documento.Texto;
+            var titulo = documento.Titulo;
+            if (documento.ModeloId is { } modeloId)
+            {
+                // O termo nasce do modelo: os marcadores {paciente}, {profissional} e {data} viram os dados deste atendimento.
+                var eu = await ExigirProfissionalAsync(ct).ConfigureAwait(false);
+                var modelo = await ObterAsync(Dados.Ler<ModeloDeTexto>().Where(m => m.Id == modeloId && m.ProfissionalId == eu.Id),
+                    "Modelo não encontrado: recarregue a tela.", "modelo", ct).ConfigureAwait(false);
+                var (paciente, _) = await PacienteAsync(at.PacienteId, ct).ConfigureAwait(false);
+                texto = ModeloDeTexto.Preencher(string.IsNullOrWhiteSpace(texto) ? modelo.Texto : texto, paciente, Autor.Nome, data);
+                if (string.IsNullOrWhiteSpace(titulo) && documento.Tipo == TipoDeDocumentoClinico.TermoDeConsentimento)
+                {
+                    titulo = ModeloDeTexto.TituloDoTermo(modelo.Nome);
+                }
+            }
+
+            var d = DocumentoClinico.Emitir(at, documento.Tipo, titulo, texto, documento.Especialidade, documento.Cid,
+                documento.CidAutorizadoPeloPaciente, documento.Itens, documento.ModeloId, data, Autor, Agora);
+            Dados.Adicionar(d);
+            Auditar("consultorio.documento", nameof(AtendimentoClinico), at.Id, $"{RotulosDosDocumentos.Rotulo(d.Tipo)} {d.Codigo} emitido");
+            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+            return await NaTelaAsync(d, ct).ConfigureAwait(false);
+        }, ct);
+
+    public Task<Resultado<Guid>> PreencherFichaAsync(Guid atendimentoId, Guid modeloId, IReadOnlyDictionary<string, string?> respostas, CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDoConsultorio.Atender, async () =>
+        {
+            ArgumentNullException.ThrowIfNull(respostas);
+            var at = await MeuAtendimentoAsync(atendimentoId, ct).ConfigureAwait(false);
+            var (eu, especialidade) = await EuAsync(ct).ConfigureAwait(false);
+            var modelo = await ObterAsync(Dados.Ler<ModeloDeFicha>().Where(m => m.Id == modeloId), "Modelo não encontrado: recarregue a tela.", "modelo", ct).ConfigureAwait(false);
+            if (!modelo.ServePara(eu, especialidade))
+            {
+                throw new SemPermissaoException("Este modelo é de outro profissional.");
+            }
+
+            var ficha = await Dados.PrimeiroAsync(Dados.Consultar<FichaPreenchida>().Where(f => f.AtendimentoId == at.Id && f.Uso == modelo.Uso), ct).ConfigureAwait(false);
+            if (ficha is null)
+            {
+                ficha = FichaPreenchida.Nova(at, modelo.Uso);
+                Dados.Adicionar(ficha);
+            }
+
+            ficha.Preencher(at, modelo, respostas, Agora);
+            Auditar("consultorio.ficha", nameof(AtendimentoClinico), at.Id, $"Ficha de {RotulosDosDocumentos.Rotulo(modelo.Uso).ToLowerInvariant()} gravada");
+            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+            return ficha.Id;
+        }, ct);
+
+    public Task<Resultado<Guid>> SalvarModeloDeFichaAsync(Guid? modeloId, ModeloDeFichaInformado modelo, CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDoConsultorio.Atender, async () =>
+        {
+            ArgumentNullException.ThrowIfNull(modelo);
+            var eu = await ExigirProfissionalAsync(ct).ConfigureAwait(false);
+            var campos = (modelo.Campos ?? []).Select(c => ((string?)c.Rotulo, c.Tipo, c.Unidade)).ToList();
+            if (modeloId is { } id)
+            {
+                var m = await MeuAsync(Dados.Consultar<ModeloDeFicha>().Where(x => x.Id == id), x => x.ProfissionalId, eu.Id, ct).ConfigureAwait(false);
+                m.Alterar(modelo.Nome, modelo.Especialidade, campos, Agora);
+                await Dados.SalvarAsync(ct).ConfigureAwait(false);
+                return m.Id;
+            }
+
+            var novo = ModeloDeFicha.Criar(eu.Id, modelo.Uso, modelo.Nome, modelo.Especialidade, campos, Agora);
+            Dados.Adicionar(novo);
+            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+            return novo.Id;
+        }, ct);
+
+    public Task<Resultado> ArquivarModeloDeFichaAsync(Guid modeloId, CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDoConsultorio.Atender, async () =>
+        {
+            var eu = await ExigirProfissionalAsync(ct).ConfigureAwait(false);
+            var m = await MeuAsync(Dados.Consultar<ModeloDeFicha>().Where(x => x.Id == modeloId), x => x.ProfissionalId, eu.Id, ct).ConfigureAwait(false);
+            m.Arquivar(Agora);
+            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+        }, ct);
+
+    public Task<Resultado<Guid>> SalvarTextoAsync(Guid? modeloId, ModeloDeTextoInformado modelo, CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDoConsultorio.Atender, async () =>
+        {
+            ArgumentNullException.ThrowIfNull(modelo);
+            var eu = await ExigirProfissionalAsync(ct).ConfigureAwait(false);
+            if (modeloId is { } id)
+            {
+                var m = await MeuAsync(Dados.Consultar<ModeloDeTexto>().Where(x => x.Id == id), x => x.ProfissionalId, eu.Id, ct).ConfigureAwait(false);
+                m.Alterar(modelo.Nome, modelo.Texto, Agora);
+                await Dados.SalvarAsync(ct).ConfigureAwait(false);
+                return m.Id;
+            }
+
+            var novo = ModeloDeTexto.Criar(eu.Id, modelo.Tipo, modelo.Nome, modelo.Texto, Agora);
+            Dados.Adicionar(novo);
+            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+            return novo.Id;
+        }, ct);
+
+    public Task<Resultado> ArquivarTextoAsync(Guid modeloId, CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDoConsultorio.Atender, async () =>
+        {
+            var eu = await ExigirProfissionalAsync(ct).ConfigureAwait(false);
+            var m = await MeuAsync(Dados.Consultar<ModeloDeTexto>().Where(x => x.Id == modeloId), x => x.ProfissionalId, eu.Id, ct).ConfigureAwait(false);
+            m.Arquivar(Agora);
+            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+        }, ct);
+
+    public Task<Resultado<Guid>> FavoritarCidAsync(string? cid, string? descricao, CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDoConsultorio.Atender, async () =>
+        {
+            var eu = await ExigirProfissionalAsync(ct).ConfigureAwait(false);
+            var f = CidFavorito.Criar(eu.Id, cid, descricao, Agora);
+            var existente = await Dados.PrimeiroAsync(Dados.Ler<CidFavorito>().Where(x => x.ProfissionalId == eu.Id && x.Cid == f.Cid), ct).ConfigureAwait(false);
+            if (existente is not null)
+            {
+                return existente.Id;
+            }
+
+            Dados.Adicionar(f);
+            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+            return f.Id;
+        }, ct);
+
+    public Task<Resultado> DesfavoritarCidAsync(Guid favoritoId, CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDoConsultorio.Atender, async () =>
+        {
+            var eu = await ExigirProfissionalAsync(ct).ConfigureAwait(false);
+            var f = await MeuAsync(Dados.Consultar<CidFavorito>().Where(x => x.Id == favoritoId), x => x.ProfissionalId, eu.Id, ct).ConfigureAwait(false);
+
+            // Favorito é preferência do profissional, não prontuário: sai de verdade.
+            Dados.Remover(f);
+            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+        }, ct);
+
+    protected override string FraseDeRepetido(string? indice) => indice switch
+    {
+        _ when indice?.Contains("AtendimentoId", StringComparison.Ordinal) == true => "A ficha acabou de ser gravada em outra aba: recarregue a tela.",
+        _ when indice?.Contains("Cid", StringComparison.Ordinal) == true => "Este CID já está nos seus favoritos.",
+        _ => base.FraseDeRepetido(indice),
+    };
+
+    private async Task<(Guid Id, string? Especialidade)> EuAsync(CancellationToken ct)
+    {
+        var eu = await ExigirProfissionalAsync(ct).ConfigureAwait(false);
+        var esp = await Dados.PrimeiroAsync(Dados.Ler<ProfissionalDaClinica>().Where(p => p.Id == eu.Id).Select(p => p.Especialidade), ct).ConfigureAwait(false);
+        return (eu.Id, esp);
+    }
+
+    private async Task<T> MeuAsync<T>(IQueryable<T> consulta, Func<T, Guid> dono, Guid eu, CancellationToken ct)
+        where T : class
+    {
+        var m = await ObterAsync(consulta, "Não encontrado: recarregue a tela.", null, ct).ConfigureAwait(false);
+        return dono(m) == eu ? m : throw new SemPermissaoException("Este modelo é de outro profissional: só quem criou altera.");
+    }
+
+    private async Task<DocumentoClinicoNaTela> NaTelaAsync(DocumentoClinico d, CancellationToken ct)
+    {
+        var config = await ConfiguracaoAsync(ct).ConfigureAwait(false);
+        var prof = await Dados.PrimeiroAsync(Dados.Ler<ProfissionalDaClinica>().Where(p => p.Id == d.ProfissionalId), ct).ConfigureAwait(false);
+        var (paciente, idade) = await PacienteAsync(d.PacienteId, ct).ConfigureAwait(false);
+        var cpf = await ConsultasDosDocumentos.CpfAsync(Dados, d.PacienteId, ct).ConfigureAwait(false);
+        return ConsultasDosDocumentos.NaTela(d, paciente, idade, cpf, prof, config);
+    }
+}
+
+/// <summary>Os rótulos de tela dos documentos e dos modelos, num lugar só.</summary>
+public static class RotulosDosDocumentos
+{
+    public static string Rotulo(TipoDeDocumentoClinico t) => t switch
+    {
+        TipoDeDocumentoClinico.Laudo => "Laudo",
+        TipoDeDocumentoClinico.Encaminhamento => "Encaminhamento",
+        TipoDeDocumentoClinico.TermoDeConsentimento => "Termo de consentimento",
+        _ => "Receita de controle especial",
+    };
+
+    public static string Rotulo(UsoDoModeloDeFicha u) => u == UsoDoModeloDeFicha.Anamnese ? "Anamnese" : "Evolução";
+
+    public static string Rotulo(TipoDeModeloDeTexto t) => t switch
+    {
+        TipoDeModeloDeTexto.Laudo => "Laudo",
+        TipoDeModeloDeTexto.Encaminhamento => "Encaminhamento",
+        TipoDeModeloDeTexto.TermoDeConsentimento => "Termo de consentimento",
+        _ => "Frase da evolução",
+    };
+
+    public static string Rotulo(TipoDeCampo t) => t switch
+    {
+        TipoDeCampo.SimNao => "Sim ou não",
+        TipoDeCampo.Numero => "Número",
+        _ => "Texto",
+    };
+
+    /// <summary>O título da linha no histórico e na ficha ("Encaminhamento a Cardiologia", "Receita de controle especial (2 itens)").</summary>
+    public static string TituloNoHistorico(TipoDeDocumentoClinico tipo, string titulo, int itens) => tipo switch
+    {
+        TipoDeDocumentoClinico.ReceitaDeControleEspecial => $"Receita de controle especial ({itens} {(itens == 1 ? "item" : "itens")})",
+        TipoDeDocumentoClinico.Laudo => $"Laudo: {titulo}",
+        TipoDeDocumentoClinico.TermoDeConsentimento => titulo.StartsWith("Termo", StringComparison.OrdinalIgnoreCase) ? titulo : $"Termo: {titulo}",
+        _ => titulo,
+    };
+}

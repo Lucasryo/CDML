@@ -1,7 +1,7 @@
 namespace CDML.Dominio.Recepcao;
 
 /// <summary>
-/// Em que pé está a confirmação de um horário, como Pré-atendimento › Confirmações mostra. A confirmação é só pelo WhatsApp
+/// Em que pé está a confirmação de um horário, como o selo do WhatsApp mostra. A confirmação é só pelo WhatsApp
 /// (decisão do dono, 15/11/2026: a clínica não liga para confirmar). A ordem é a da lista: primeiro o que pede a secretária
 /// (os pedidos), depois o que não chegou ao paciente, depois quem ainda pode responder, por fim o resolvido.
 /// </summary>

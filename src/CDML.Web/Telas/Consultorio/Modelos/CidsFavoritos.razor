@@ -1,0 +1,61 @@
+@using CDML.Aplicacao.Consultorio
+@using CDML.Dominio.Consultorio
+@inject IDocumentosNaTela Servico
+@inject Notificacoes Notificacoes
+@* Os CIDs favoritos do profissional, logo abaixo do campo CID: um clique e o CID vai para o campo. O CID escrito que ainda
+   não é favorito ganha "Guardar nos favoritos". *@
+
+@if ((Favoritos?.Count ?? 0) > 0 || PodeGuardar)
+{
+    <span class="atendimento-modelos" role="group" aria-label="CIDs favoritos" data-cids-favoritos>
+        @foreach (var c in Favoritos ?? [])
+        {
+            <button type="button" class="filtro" aria-pressed="@(Mesmo(c.Cid) ? "true" : "false")" @onclick="() => AoUsar.InvokeAsync(c.Cid)" title="@c.Descricao" data-cid="@c.Cid">
+                <span class="num">@c.Cid</span>@if (c.Descricao is { } d) {<span class="t-12 suave"> · @d</span>}
+            </button>
+        }
+        @if (PodeGuardar)
+        {
+            <Botao Tipo="texto" Compacto="true" Icone="mais" OnClick="GuardarAsync" RotuloAoGravar="Guardando…" data-acao="favoritar-cid">Guardar @Normalizado nos favoritos</Botao>
+        }
+    </span>
+}
+
+@code {
+    [Parameter] public IReadOnlyList<CidFavoritoNaTela>? Favoritos { get; set; }
+
+    /// <summary>O CID escrito agora no campo.</summary>
+    [Parameter] public string? Atual { get; set; }
+
+    [Parameter] public EventCallback<string> AoUsar { get; set; }
+
+    /// <summary>Depois de guardar: quem usa recarrega a lista.</summary>
+    [Parameter] public EventCallback AoMudar { get; set; }
+
+    /// <summary>O CID do campo no formato do domínio (J069 → J06.9); nulo quando vazio ou inválido.</summary>
+    private string? Normalizado
+    {
+        get
+        {
+            try { return RegrasDoConsultorio.Cid(Atual); }
+            catch (CDML.Dominio.Financeiro.RegraVioladaException) { return null; }
+        }
+    }
+
+    private bool PodeGuardar => Normalizado is { } c && !(Favoritos ?? []).Any(f => f.Cid == c);
+
+    private bool Mesmo(string cid) => string.Equals(Normalizado, cid, StringComparison.Ordinal);
+
+    private async Task GuardarAsync()
+    {
+        var r = await Servico.FavoritarCidAsync(Normalizado, null);
+        if (!r.Ok)
+        {
+            Notificacoes.Erro(r.Erros.Count > 0 ? r.Erros.Values.First() : r.Mensagem);
+            return;
+        }
+
+        Notificacoes.Sucesso(r.Mensagem);
+        await AoMudar.InvokeAsync();
+    }
+}

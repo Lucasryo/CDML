@@ -223,7 +223,7 @@ public sealed partial class ServicoDaAgenda(IDadosDoFinanceiro dados, IUsuarioAt
 
     /// <summary>
     /// Os avisos do horário marcado (ou remarcado): a carteirinha e, quando o cadastro do convênio pede autorização para o que foi
-    /// marcado, a pendência que nasce em Pré-atendimento › Autorizações (ou a autorizada que não cobre mais o dia).
+    /// marcado, a pendência de autorização do convênio (ou a autorizada que não cobre mais o dia).
     /// </summary>
     private async Task<IReadOnlyList<string>> AvisosAsync(Agendamento a, CancellationToken ct)
     {
@@ -245,8 +245,8 @@ public sealed partial class ServicoDaAgenda(IDadosDoFinanceiro dados, IUsuarioAt
         if (RegrasDaAutorizacaoPrevia.PedeAcao(estado))
         {
             avisos.Add(estado == EstadoDaAutorizacaoPrevia.VenceAntesDoDia
-                ? $"A autorização do convênio vence antes de {a.Data:dd/MM}: peça de novo em Pré-atendimento › Autorizações."
-                : "O convênio pede autorização para este atendimento: a pendência está em Pré-atendimento › Autorizações.");
+                ? $"A autorização do convênio vence antes de {a.Data:dd/MM}: peça de novo ao convênio."
+                : "O convênio pede autorização para este atendimento: peça ao convênio antes do dia.");
         }
 
         return avisos;

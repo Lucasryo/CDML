@@ -49,30 +49,6 @@ public static class FiltrosNaTela
     public static IReadOnlyList<Opcao> PrioridadesDaEspera { get; } =
         Enum.GetValues<PrioridadeDaEspera>().Reverse().Select(p => new Opcao(p.ToString(), RegrasDaListaDeEspera.Rotulo(p))).ToList();
 
-    public static IReadOnlyList<Opcao> GruposDaConfirmacao { get; } =
-    [
-        new(nameof(GrupoDaConfirmacao.Pedido), "Pediram remarcar ou cancelar"), new(nameof(GrupoDaConfirmacao.Aguardando), "Aguardando resposta"),
-        new(nameof(GrupoDaConfirmacao.NaoRecebeu), "Não receberam"), new(nameof(GrupoDaConfirmacao.Confirmado), "Confirmados"), new(nameof(GrupoDaConfirmacao.Encerrado), "Cancelados"),
-    ];
-
-    public static IReadOnlyList<Opcao> TiposDePedido { get; } =
-    [
-        new(nameof(TipoDePedidoDoPaciente.Remarcar), "Pediu para remarcar"), new(nameof(TipoDePedidoDoPaciente.Cancelar), "Pediu para cancelar"),
-        new(nameof(TipoDePedidoDoPaciente.Confirmou), "Confirmou"), new(nameof(TipoDePedidoDoPaciente.RespostaAVaga), "Resposta à vaga"),
-        new(nameof(TipoDePedidoDoPaciente.Mensagem), "Mensagem escrita"),
-    ];
-
-    public static IReadOnlyList<Opcao> PeriodosParaTras { get; } = [new("hoje", "Hoje"), new("7d", "Últimos 7 dias"), new("30d", "Últimos 30 dias"), new("mes", "Este mês")];
-
-    public static IReadOnlyList<Opcao> EstadosDaAutorizacao { get; } =
-        Enum.GetValues<EstadoDaAutorizacaoPrevia>().Select(e => new Opcao(e.ToString(), RegrasDaAutorizacaoPrevia.Rotulo(e))).ToList();
-
-    public static IReadOnlyList<Opcao> PrazosDaAutorizacao { get; } =
-        [new(nameof(PrazoDaAutorizacao.Urgente), "Urgente (atendimento em poucos dias)"), new(nameof(PrazoDaAutorizacao.ProximosSeteDias), "Próximos 7 dias")];
-
-    public static IReadOnlyList<Opcao> MotivosDaLigacao { get; } =
-        Enum.GetValues<MotivoDaLigacao>().Select(m => new Opcao(m.ToString(), LigacaoRecebida.Rotulo(m))).ToList();
-
     public static IReadOnlyList<Opcao> DestinosDoRecado { get; } =
         Enum.GetValues<DestinoDoRecado>().Select(d => new Opcao(d.ToString(), RegrasDosRecados.Rotulo(d))).ToList();
 
@@ -131,44 +107,6 @@ public static class FiltrosNaTela
         {
             Profissionais = e.Guids(Profissional), Especialidade = e.Um(Especialidade), Tipos = e.Guids(Tipo), Convenio = ConvenioDe(e),
             Prioridades = e.Enums<PrioridadeDaEspera>(Prioridade), Paciente = e.Busca,
-        };
-    }
-
-    public static FiltroDasConfirmacoes Confirmacoes(EstadoDosFiltros e)
-    {
-        ArgumentNullException.ThrowIfNull(e);
-        return new FiltroDasConfirmacoes
-        {
-            Grupos = e.Enums<GrupoDaConfirmacao>(Situacao), Profissionais = e.Guids(Profissional), Convenio = ConvenioDe(e), Tipos = e.Guids(Tipo), Paciente = e.Busca,
-        };
-    }
-
-    public static FiltroDosPedidos Pedidos(EstadoDosFiltros e, DateOnly hoje)
-    {
-        ArgumentNullException.ThrowIfNull(e);
-        return new FiltroDosPedidos
-        {
-            Tipos = e.Enums<TipoDePedidoDoPaciente>(Pedido), Profissionais = e.Guids(Profissional),
-            RecebidoEm = IntervaloDeDatas.DoAtalho(e.Um(Recebido), hoje) ?? IntervaloDeDatas.Sempre, Paciente = e.Busca,
-        };
-    }
-
-    public static FiltroDasAutorizacoes Autorizacoes(EstadoDosFiltros e)
-    {
-        ArgumentNullException.ThrowIfNull(e);
-        return new FiltroDasAutorizacoes
-        {
-            Convenio = ConvenioDe(e), Estados = e.Enums<EstadoDaAutorizacaoPrevia>(Situacao), Prazo = e.Enum1<PrazoDaAutorizacao>(Prazo),
-            Profissionais = e.Guids(Profissional), Paciente = e.Busca,
-        };
-    }
-
-    public static FiltroDasLigacoes Ligacoes(EstadoDosFiltros e, DateOnly hoje)
-    {
-        ArgumentNullException.ThrowIfNull(e);
-        return new FiltroDasLigacoes
-        {
-            Motivos = e.Enums<MotivoDaLigacao>(Motivo), Periodo = IntervaloDeDatas.DoAtalho(e.Um(Periodo), hoje) ?? IntervaloDeDatas.Sempre, AtendidaPor = e.De(AtendidaPor),
         };
     }
 

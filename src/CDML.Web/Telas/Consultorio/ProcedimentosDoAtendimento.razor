@@ -1,0 +1,117 @@
+@using CDML.Aplicacao.Consultorio
+@inject IConsultorioV8NaTela Servico
+@inject Notificacoes Notificacoes
+@inject ILogger<ProcedimentosDoAtendimento> Log
+@* Procedimentos com valor (v8): o que o profissional fez além da consulta, da tabela do particular, com a quantidade. A conta é
+   a mesma que o balcão vai propor (consulta + procedimentos). Convênio: o procedimento vai na guia, nada aqui. *@
+
+<section class="cartao pilha g-16" aria-labelledby="at-procedimentos" data-procedimentos>
+    <div class="linha g-8">
+        <h2 id="at-procedimentos" class="cartao__titulo cresce">Procedimentos</h2>
+        @if (_conta is { Particular: true, Total: { } total })
+        {
+            <span class="t-12 suave">Vai ao balcão</span><strong class="num t-20" data-total-do-atendimento>@Formato.Dinheiro(total)</strong>
+        }
+    </div>
+    @if (_falhou)
+    {
+        <FalhaAoCarregar Titulo="Falha ao carregar a conta" Texto="Os procedimentos não foram lidos. Nada foi alterado." OnTentarDeNovo="CarregarAsync" />
+    }
+    else if (_conta is null)
+    {
+        <Esqueleto Tamanho="longo" />
+    }
+    else if (!_conta.Particular)
+    {
+        <p class="t-12 suave" data-procedimentos-convenio>Convênio: o procedimento vai na guia, pelo faturamento.</p>
+    }
+    else
+    {
+        <ul class="lista-simples" aria-label="A conta do atendimento">
+            <li data-consulta><Celula Sub="da tabela do particular">@(_conta.DescricaoDaConsulta ?? "Consulta")</Celula>
+                <span class="num">@(_conta.Consulta is { } c ? Formato.Dinheiro(c) : "sem preço na tabela")</span></li>
+            @foreach (var p in _conta.Procedimentos)
+            {
+                <li data-procedimento="@p.Codigo"><Celula Sub="@($"{p.Codigo} · {p.Quantidade} × {Formato.Dinheiro(p.ValorUnitario)}")">@p.Descricao</Celula>
+                    <span class="linha g-8"><span class="num">@Formato.Dinheiro(p.Valor)</span>
+                        @if (Editavel) {<Botao Tipo="texto" Compacto="true" OnClick="() => TirarAsync(p)" RotuloAcessivel="@($"Tirar {p.Descricao}")" data-acao="tirar-procedimento">Tirar</Botao>}</span></li>
+            }
+        </ul>
+        @if (Editavel)
+        {
+            @if (_opcoes.Count == 0)
+            {
+                <p class="t-12 suave">A tabela do particular não tem procedimentos com código. O financeiro cadastra em Cadastros › Tabela do particular.</p>
+            }
+            else
+            {
+                <form class="procedimento-novo" @onsubmit="MarcarAsync" @onsubmit:preventDefault data-marcar-procedimento>
+                    <CampoSelecao Rotulo="Procedimento feito" Id="at-procedimento" Opcoes="_opcoes" @bind-Valor="_escolhido" Erro="@_r?.Erro("Procedimento")" />
+                    <CampoTexto Rotulo="Quantidade" Id="at-quantidade" Numerico="true" Maximo="2" @bind-Valor="_quantidade" Erro="@_r?.Erro("Quantidade")" />
+                    <Botao Enviar="true" Icone="mais" RotuloAoGravar="Marcando…" data-acao="marcar-procedimento">Marcar</Botao>
+                </form>
+            }
+        }
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public AtendimentoNaTela Atendimento { get; set; } = null!;
+
+    private ContaDoAtendimento? _conta;
+    private List<Opcao> _opcoes = [];
+    private string? _escolhido;
+    private string? _quantidade = "1";
+    private ResultadoDaAcao? _r;
+    private bool _falhou;
+    private Guid _carregado;
+
+    private bool Editavel => Atendimento.PodeEditar && _conta is { Particular: true, Finalizado: false };
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_carregado == Atendimento.Id) return;
+        _carregado = Atendimento.Id;
+        await CarregarAsync();
+    }
+
+    private async Task CarregarAsync()
+    {
+        try
+        {
+            _falhou = false;
+            _conta = await Servico.ContaAsync(Atendimento.Id);
+            if (Atendimento.PodeEditar && _conta is { Particular: true } && _opcoes.Count == 0)
+            {
+                _opcoes = (await Servico.ProcedimentosDaTabelaAsync()).Select(p => new Opcao(p.PrecoId.ToString(), $"{p.Descricao} · {Formato.Dinheiro(p.Valor)}")).ToList();
+            }
+        }
+#pragma warning disable CA1031 // a tela mostra a falha
+        catch (Exception ex)
+        {
+            Log.LogError(ex, "Procedimentos do atendimento: leitura falhou");
+            _falhou = true;
+        }
+#pragma warning restore CA1031
+    }
+
+    private async Task MarcarAsync()
+    {
+        var faltando = new Dictionary<string, string>();
+        if (!Guid.TryParse(_escolhido, out var preco)) faltando["Procedimento"] = "Escolha o procedimento feito.";
+        if (!int.TryParse(_quantidade, out var qtd)) faltando["Quantidade"] = "Diga a quantidade (de 1 a 20).";
+        if (faltando.Count > 0) { _r = ResultadoDaAcao.Recusado("Nada foi gravado. Corrija os campos marcados.", faltando); return; }
+        _r = await Servico.MarcarProcedimentoAsync(Atendimento.Id, preco, qtd);
+        if (!_r.Ok) return;
+        Notificacoes.Sucesso(_r.Mensagem);
+        (_r, _escolhido, _quantidade) = (null, null, "1");
+        await CarregarAsync();
+    }
+
+    private async Task TirarAsync(ProcedimentoMarcado p)
+    {
+        var r = await Servico.RemoverProcedimentoAsync(Atendimento.Id, p.Id);
+        if (r.Ok) Notificacoes.Sucesso(r.Mensagem); else Notificacoes.Erro(r.Mensagem);
+        await CarregarAsync();
+    }
+}

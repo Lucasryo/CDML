@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 @* O tema e o menu recolhido vêm dos cookies da pessoa já no primeiro desenho: nada pisca de claro para escuro nem de aberto para recolhido. *@
 <html lang="pt-BR" data-tema="@Tema" data-menu="@Menu">
 <head>
@@ -15,14 +15,20 @@
     <link rel="stylesheet" href="css/guias.css" />
     <link rel="stylesheet" href="css/recepcao.css" />
     <link rel="stylesheet" href="css/recepcao-fila.css" />
+    <link rel="stylesheet" href="css/relacionamento.css" />
     <link rel="stylesheet" href="css/mesa.css" />
     <link rel="stylesheet" href="css/balcao.css" />
     <link rel="stylesheet" href="css/agenda.css" />
     <link rel="stylesheet" href="css/repasses.css" />
     <link rel="stylesheet" href="css/whatsapp.css" />
-    <link rel="stylesheet" href="css/pre-atendimento.css" />
     <link rel="stylesheet" href="css/pendencias.css" />
+    <link rel="stylesheet" href="css/termo-e-documentos.css" />
     <link rel="stylesheet" href="css/retencao.css" />
+    <link rel="stylesheet" href="css/faltas-e-recibos.css" />
+    <link rel="stylesheet" href="css/consultorio.css" />
+    <link rel="stylesheet" href="css/consultorio-v8.css" />
+    <link rel="stylesheet" href="css/recepcao-v8a.css" />
+    <link rel="stylesheet" href="css/consultorio-documentos.css" />
     <HeadOutlet @rendermode="CDML.Web.Entrada.ModoDasTelasDeEntrada.Para(HttpContext)" />
 </head>
 <body>
@@ -33,6 +39,7 @@
     <script src="js/cdml-anima-listas.js"></script>@* listas, painel ao lado e confirmação (window.cdmlAnima.listas: L1–L4, P2, F1–F3) *@
     <script src="js/cdml-anima-popouts.js"></script>@* movimento dos pop-outs, avisos e espera (window.cdmlAnima.popouts) *@
     <script src="js/cdml-painel-de-chamada.js"></script>@* o som do painel da sala de espera, só depois de alguém tocar na tela (window.cdmlPainel) *@
+    <script src="js/webcam.js"></script>@* a foto do paciente pela webcam do balcão, sem serviço externo (window.cdmlWebcam) *@
     <script src="_framework/blazor.web.js"></script>
 </body>
 </html>

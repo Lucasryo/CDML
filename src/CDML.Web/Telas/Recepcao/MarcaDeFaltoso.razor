@@ -1,0 +1,114 @@
+@using CDML.Aplicacao.Recepcao.Faltas
+@inject IFaltasNaTela Servico
+@inject ILogger<MarcaDeFaltoso> Log
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
+@inject Notificacoes Notificacoes
+@* O paciente faltoso (recepção v8), onde a recepção está com ele: no agendamento (pop-out e formulário) e na chegada. Faltoso
+   pela regra da clínica (N faltas em M meses): selo "faltou N vezes" em atenção e a sugestão "Confirme antes". Com faltas, mas
+   abaixo da regra: só o número, discreto. Sem falta: não desenha nada. "Ver faltas" abre o pop-out com as últimas (dia, hora e
+   profissional). Nada é bloqueado: a marca só lembra de confirmar. *@
+
+@if (_dado is { Total: > 0 } f)
+{
+    <div class="faltoso ancora" data-faltoso="@(f.Faltoso ? "sim" : "nao")" data-onde="@Onde">
+        @if (f.Faltoso)
+        {
+            <Selo Texto="@($"faltou {Vezes(f.NaJanela)}")" Tipo="atencao" data-marca-faltoso />
+            <span class="t-12" data-confirme-antes>Confirme antes: @f.NaJanela em @f.Meses @(f.Meses == 1 ? "mês" : "meses").</span>
+        }
+        else
+        {
+            <span class="t-12 suave" data-faltas-total>Faltou @Vezes(f.Total)</span>
+        }
+        <button type="button" class="botao botao--texto botao--compacto" aria-expanded="@(_aberto ? "true" : "false")" @onclick="() => _aberto = !_aberto" data-acao="ver-faltas">Ver faltas</button>
+        <PopOut Aberto="_aberto" Rotulo="Faltas do paciente" OnFechar="() => _aberto = false" Classe="faltoso__popout" data-popout-faltas>
+            <p class="popout__titulo">Faltas</p>
+            <ul class="lista-fio" data-faltas-lista>
+                @foreach (var x in f.Ultimas)
+                {
+                    <li class="linha entre g-16" data-falta><span class="num">@Formato.Data(x.Data) · @x.Hora.ToString("HH\\:mm", Formato.PtBr)</span><span class="suave">@x.Profissional</span></li>
+                }
+            </ul>
+            @if (f.Total > f.Ultimas.Count) {<p class="t-12 suave">E mais @(f.Total - f.Ultimas.Count) antes destas.</p>}
+            <p class="t-12 suave" data-regra-do-faltoso>Regra da clínica: @f.Minimo @(f.Minimo == 1 ? "falta" : "faltas") em @f.Meses @(f.Meses == 1 ? "mês" : "meses").</p>
+            @if (Usuario.Pode(CDML.Aplicacao.Recepcao.PermissoesDaRecepcao.ConfigurarAgenda))
+            {
+                @if (_regra is null)
+                {
+                    <button type="button" class="botao botao--texto botao--compacto" @onclick="() => _regra = new() { Minimo = f.Minimo.ToString(Formato.PtBr), Meses = f.Meses.ToString(Formato.PtBr) }" data-acao="mudar-regra">Mudar a regra</button>
+                }
+                else
+                {
+                    <div class="faltoso__regra" data-form-regra>
+                        <CampoTexto Rotulo="Faltas" Id="faltoso-minimo" Numerico="true" @bind-Valor="_regra.Minimo" Erro="@(_erro?.Campo == "minimo" ? _erro.Mensagem : null)" />
+                        <CampoTexto Rotulo="Em meses" Id="faltoso-meses" Numerico="true" @bind-Valor="_regra.Meses" Erro="@(_erro?.Campo == "meses" ? _erro.Mensagem : null)" />
+                        <Botao Tipo="principal" Compacto="true" OnClick="SalvarRegraAsync" Desabilitado="_salvando" data-acao="salvar-regra">Salvar a regra</Botao>
+                    </div>
+                }
+            }
+        </PopOut>
+    </div>
+}
+else if (_falhou)
+{
+    <p class="t-12 suave" data-falha-faltas>As faltas deste paciente não foram lidas agora.</p>
+}
+
+@code {
+    [Parameter, EditorRequired] public Guid PacienteId { get; set; }
+
+    /// <summary>Onde a marca aparece ("agendamento", "chegada"): só para os testes e a captura saberem qual é qual.</summary>
+    [Parameter] public string Onde { get; set; } = "agendamento";
+
+    private sealed class Regra
+    {
+        public string? Minimo { get; set; }
+
+        public string? Meses { get; set; }
+    }
+
+    private Regra? _regra;
+    private CDML.Aplicacao.Financeiro.Resultado? _erro;
+    private bool _salvando;
+
+    private async Task SalvarRegraAsync()
+    {
+        if (_regra is null || _salvando) return;
+        _salvando = true;
+        try
+        {
+            var minimo = int.TryParse(_regra.Minimo, out var m) ? m : 0;
+            var meses = int.TryParse(_regra.Meses, out var j) ? j : 0;
+            var r = await Servico.DefinirRegraAsync(minimo, meses);
+            if (!r.Sucesso) { _erro = r; return; }
+            _erro = null;
+            _regra = null;
+            Notificacoes.Sucesso($"Regra do faltoso: {minimo} faltas em {meses} meses.");
+            _lido = Guid.Empty;
+            await OnParametersSetAsync();
+            _aberto = true;
+        }
+#pragma warning disable CA1031 // a regra não foi gravada: a frase diz e o formulário fica aberto
+        catch (Exception ex) { Log.LogWarning(ex, "Regra do faltoso: não gravada"); Notificacoes.Erro("A regra não foi gravada. Tente de novo."); }
+#pragma warning restore CA1031
+        finally { _salvando = false; }
+    }
+
+    private FaltasDoPaciente? _dado;
+    private bool _falhou, _aberto;
+    private Guid _lido;
+
+    private static string Vezes(int n) => n == 1 ? "1 vez" : $"{n} vezes";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_lido == PacienteId) return;
+        _lido = PacienteId;
+        _falhou = false;
+        _aberto = false;
+        try { _dado = await Servico.DoPacienteAsync(PacienteId); }
+#pragma warning disable CA1031 // a tela continua; a frase diz que as faltas não foram lidas
+        catch (Exception ex) { _dado = null; _falhou = true; Log.LogWarning(ex, "Faltas do paciente: não lidas"); }
+#pragma warning restore CA1031
+    }
+}

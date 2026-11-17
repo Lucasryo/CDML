@@ -1,0 +1,65 @@
+@page "/recepcao/senhas/{Id:guid}/imprimir"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(P.RegistrarChegada)]
+@using P = CDML.Aplicacao.Recepcao.PermissoesDaRecepcao
+@using CDML.Aplicacao.Recepcao
+@inject IRecepcaoV8ANaTela Servico
+@inject IJSRuntime JS
+@inject ILogger<SenhaImpressa> Log
+@* A senha em papel de impressora térmica (80 mm): o número grande, o primeiro nome, a hora e quantas senhas estão na frente.
+   Só o papel vai para a impressora (a moldura e os botões somem na impressão). *@
+
+<PageTitle>Senha · CDML</PageTitle>
+<CabecalhoDaPagina Titulo="Senha emitida" Serve="A senha pronta para a impressora do balcão. Entregue o papel: o painel da TV chama pela senha." Voltar="recepcao/senhas" RotuloDoVoltar="Voltar às senhas" />
+
+@if (_carregando)
+{
+    <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="valor" /></div>
+}
+else if (_senha is not { } s)
+{
+    <EstadoVazio Titulo="Senha não encontrada" Texto="Ela não é de hoje ou não existe. Emita uma nova na tela de senhas."><Acoes><Botao Href="recepcao/senhas">Voltar às senhas</Botao></Acoes></EstadoVazio>
+}
+else
+{
+    <div class="declaracao-acoes">
+        <Botao Tipo="principal" Icone="arquivo" OnClick="ImprimirAsync" data-acao="imprimir">Imprimir</Botao>
+        <Botao Href="recepcao/senhas">Voltar às senhas</Botao>
+    </div>
+    <article class="papel-termico" aria-label="@($"Senha {s.Codigo}")" data-senha-impressa="@s.Codigo">
+        <Logotipo Tipo="assinatura" Tamanho="nav" Classe="papel-termico__logo" />
+        <p class="papel-termico__rotulo">@(s.Preferencial ? "Senha preferencial" : "Sua senha")</p>
+        <p class="papel-termico__numero num">@s.Codigo</p>
+        <p class="papel-termico__nome">@PrimeiroNome(s.Nome)</p>
+        <p class="papel-termico__apoio num">@Formato.DataHora(s.EmitidaEm)</p>
+        <p class="papel-termico__apoio">@(_naFrente switch { 0 => "Você é o próximo.", 1 => "1 senha na sua frente.", var n => $"{n} senhas na sua frente." })</p>
+        <p class="papel-termico__apoio">Aguarde a chamada no painel.</p>
+    </article>
+}
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+
+    private SenhaNaTela? _senha;
+    private int _naFrente;
+    private bool _carregando = true;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        try
+        {
+            var fila = await Servico.SenhasAsync();
+            _senha = fila.Senhas.FirstOrDefault(s => s.Id == Id);
+            _naFrente = _senha is null ? 0 : fila.Senhas.TakeWhile(s => s.Id != Id).Count(s => s.Situacao == CDML.Dominio.Recepcao.SituacaoDaSenha.Aguardando);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogError(ex, "Senha {Id}: não lida", Id); }
+        finally { _carregando = false; }
+    }
+
+    private static string PrimeiroNome(string nome) => nome.Split(' ', StringSplitOptions.RemoveEmptyEntries)[0];
+
+    private async Task ImprimirAsync()
+    {
+        try { await JS.InvokeVoidAsync("print"); }
+        catch (JSException) { }
+    }
+}

@@ -1,0 +1,125 @@
+using CDML.Dominio.Cadastros;
+using CDML.Dominio.Consultorio;
+using CDML.Dominio.Faturamento;
+using CDML.Infraestrutura.Persistencia.Financeiro;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+
+namespace CDML.Infraestrutura.Persistencia.Consultorio;
+
+// Consultório v8: documentos do médico, modelos de ficha, textos prontos e CIDs favoritos. Tabelas novas (a migração é
+// gerada na integração): DocumentosClinicos, ModelosDeTexto, CidsFavoritos, ModelosDeFicha + CamposDosModelosDeFicha,
+// FichasPreenchidas + RespostasDasFichas.
+
+/// <summary>O documento emitido no atendimento. Não se apaga; o código é único.</summary>
+internal sealed class MapeamentoDoDocumentoClinico : IEntityTypeConfiguration<DocumentoClinico>
+{
+    public void Configure(EntityTypeBuilder<DocumentoClinico> b)
+    {
+        b.ToTable("DocumentosClinicos");
+        b.HasKey(d => d.Id);
+        b.HasOne<AtendimentoClinico>().WithMany().HasForeignKey(d => d.AtendimentoId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<Contraparte>().WithMany().HasForeignKey(d => d.PacienteId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<ProfissionalDaClinica>().WithMany().HasForeignKey(d => d.ProfissionalId).OnDelete(DeleteBehavior.Restrict);
+        b.Property(d => d.Tipo).HasConversion<int>();
+        b.Property(d => d.Codigo).HasMaxLength(20).IsRequired();
+        b.Property(d => d.Titulo).HasMaxLength(DocumentoClinico.TituloMaximo).IsRequired();
+        b.Property(d => d.Texto).HasMaxLength(DocumentoClinico.TextoMaximo);
+        b.Property(d => d.Especialidade).HasMaxLength(DocumentoClinico.EspecialidadeMaxima);
+        b.Property(d => d.Cid).HasMaxLength(5);
+        b.Property(d => d.Itens).IsRequired();
+        b.Property(d => d.ProfissionalNome).HasMaxLength(200).IsRequired();
+        b.HasIndex(d => d.Codigo).IsUnique();
+        b.HasIndex(d => d.AtendimentoId);
+        b.HasIndex(d => d.PacienteId);
+        Convencoes.AplicarPadroes(b);
+    }
+}
+
+internal sealed class MapeamentoDoModeloDeTexto : IEntityTypeConfiguration<ModeloDeTexto>
+{
+    public void Configure(EntityTypeBuilder<ModeloDeTexto> b)
+    {
+        b.ToTable("ModelosDeTexto");
+        b.HasKey(m => m.Id);
+        b.HasOne<ProfissionalDaClinica>().WithMany().HasForeignKey(m => m.ProfissionalId).OnDelete(DeleteBehavior.Restrict);
+        b.Property(m => m.Tipo).HasConversion<int>();
+        b.Property(m => m.Nome).HasMaxLength(ModeloDeTexto.NomeMaximo).IsRequired();
+        b.Property(m => m.Texto).HasMaxLength(ModeloDeTexto.TextoMaximo).IsRequired();
+        b.HasIndex(m => new { m.ProfissionalId, m.Tipo });
+        Convencoes.Versionar(b);
+        Convencoes.AplicarPadroes(b);
+    }
+}
+
+/// <summary>Um CID por profissional (índice único: o clique em dobro na estrela não grava dois).</summary>
+internal sealed class MapeamentoDoCidFavorito : IEntityTypeConfiguration<CidFavorito>
+{
+    public void Configure(EntityTypeBuilder<CidFavorito> b)
+    {
+        b.ToTable("CidsFavoritos");
+        b.HasKey(c => c.Id);
+        b.HasOne<ProfissionalDaClinica>().WithMany().HasForeignKey(c => c.ProfissionalId).OnDelete(DeleteBehavior.Restrict);
+        b.Property(c => c.Cid).HasMaxLength(5).IsRequired();
+        b.Property(c => c.Descricao).HasMaxLength(CidFavorito.DescricaoMaxima);
+        b.HasIndex(c => new { c.ProfissionalId, c.Cid }).IsUnique();
+        Convencoes.AplicarPadroes(b);
+    }
+}
+
+internal sealed class MapeamentoDoModeloDeFicha : IEntityTypeConfiguration<ModeloDeFicha>
+{
+    public void Configure(EntityTypeBuilder<ModeloDeFicha> b)
+    {
+        b.ToTable("ModelosDeFicha");
+        b.HasKey(m => m.Id);
+        b.HasOne<ProfissionalDaClinica>().WithMany().HasForeignKey(m => m.ProfissionalId).OnDelete(DeleteBehavior.Restrict);
+        b.Property(m => m.Uso).HasConversion<int>();
+        b.Property(m => m.Nome).HasMaxLength(ModeloDeFicha.NomeMaximo).IsRequired();
+        b.Property(m => m.Especialidade).HasMaxLength(DocumentoClinico.EspecialidadeMaxima);
+        b.HasIndex(m => m.ProfissionalId);
+        b.HasIndex(m => m.Especialidade);
+        b.OwnsMany(m => m.Campos, c =>
+        {
+            c.ToTable("CamposDosModelosDeFicha");
+            c.WithOwner().HasForeignKey("ModeloId");
+            c.Property<int>("Id");
+            c.HasKey("Id");
+            c.Property(x => x.Rotulo).HasMaxLength(CampoDoModelo.RotuloMaximo).IsRequired();
+            c.Property(x => x.Tipo).HasConversion<int>();
+            c.Property(x => x.Unidade).HasMaxLength(CampoDoModelo.UnidadeMaxima);
+        });
+        b.Navigation(m => m.Campos).HasField("_campos").UsePropertyAccessMode(PropertyAccessMode.Field);
+        Convencoes.Versionar(b);
+        Convencoes.AplicarPadroes(b);
+    }
+}
+
+/// <summary>Uma ficha por atendimento e uso (índice único: duas abas não gravam duas anamneses).</summary>
+internal sealed class MapeamentoDaFichaPreenchida : IEntityTypeConfiguration<FichaPreenchida>
+{
+    public void Configure(EntityTypeBuilder<FichaPreenchida> b)
+    {
+        b.ToTable("FichasPreenchidas");
+        b.HasKey(f => f.Id);
+        b.HasOne<AtendimentoClinico>().WithMany().HasForeignKey(f => f.AtendimentoId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<ModeloDeFicha>().WithMany().HasForeignKey(f => f.ModeloId).OnDelete(DeleteBehavior.Restrict);
+        b.Property(f => f.Uso).HasConversion<int>();
+        b.Property(f => f.ModeloNome).HasMaxLength(ModeloDeFicha.NomeMaximo).IsRequired();
+        b.HasIndex(f => new { f.AtendimentoId, f.Uso }).IsUnique();
+        b.OwnsMany(f => f.Respostas, r =>
+        {
+            r.ToTable("RespostasDasFichas");
+            r.WithOwner().HasForeignKey("FichaId");
+            r.Property<int>("Id");
+            r.HasKey("Id");
+            r.Property(x => x.Rotulo).HasMaxLength(CampoDoModelo.RotuloMaximo).IsRequired();
+            r.Property(x => x.Tipo).HasConversion<int>();
+            r.Property(x => x.Unidade).HasMaxLength(CampoDoModelo.UnidadeMaxima);
+            r.Property(x => x.Valor).HasMaxLength(FichaPreenchida.TextoMaximo);
+        });
+        b.Navigation(f => f.Respostas).HasField("_respostas").UsePropertyAccessMode(PropertyAccessMode.Field);
+        Convencoes.Versionar(b);
+        Convencoes.AplicarPadroes(b);
+    }
+}

@@ -1,0 +1,178 @@
+﻿@page "/consultorio/imprimir/{Id:guid}"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(PermissoesDoConsultorio.Atender)]
+@using CDML.Aplicacao.Consultorio
+@using CDML.Aplicacao.Recepcao
+@using CDML.Web.Telas.Recepcao
+@inject IConsultorioNaTela Servico
+@inject IRecepcaoV8ANaTela V8A
+@inject IDocumentosNaTela Documentos
+@inject IJSRuntime JS
+@inject ILogger<Impressao> Log
+@* A impressão do consultório em página limpa (receita, atestado, declaração de comparecimento e pedido de exame): só o
+   documento sai no papel (a moldura e os botões somem, recepcao.css @media print). O conteúdo é o que o núcleo gravou;
+   nada é escrito aqui. A declaração não tem dado clínico (a mesma regra da recepção). *@
+
+<PageTitle>@Titulo · CDML</PageTitle>
+<CabecalhoDaPagina Titulo="@Titulo" Serve="O documento pronto para imprimir em folha A4. Só o documento vai para o papel."
+                   Voltar="@($"consultorio/atendimento/{Id}")" RotuloDoVoltar="Voltar ao atendimento" />
+
+@if (_carregando)
+{
+    <p class="so-leitor" role="status">Preparando o documento…</p>
+    <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+}
+else if (_falhou)
+{
+    <FalhaAoCarregar Titulo="Falha ao preparar o documento" Texto="O documento não foi lido. Nada foi alterado." OnTentarDeNovo="CarregarAsync" />
+}
+else if (_a is not { } a || !Existe(a))
+{
+    <EstadoVazio Titulo="Documento não encontrado" Texto="@(_recusa ?? "Ele não existe neste atendimento, ou é do prontuário de outro profissional.")">
+        <Acoes><Botao Href="@($"consultorio/atendimento/{Id}")">Voltar ao atendimento</Botao></Acoes>
+    </EstadoVazio>
+}
+else
+{
+    <div class="declaracao-acoes">
+        <Botao Tipo="principal" Icone="arquivo" OnClick="ImprimirAsync" data-acao="imprimir">Imprimir</Botao>
+        <Botao Href="@($"consultorio/atendimento/{Id}")">Voltar ao atendimento</Botao>
+    </div>
+    <article class="declaracao documento-clinico" aria-label="@Titulo" data-documento="@Doc">
+        <header class="declaracao__cab documento-clinico__cab">
+            <Logotipo />
+            <span class="t-12 suave num">@Formato.Data(a.Data)</span>
+        </header>
+        <h2 class="documento-clinico__titulo">@Titulo</h2>
+        <dl class="dados">
+            <dt>Paciente</dt><dd data-paciente>@a.Paciente</dd>
+            @if (a.Idade is { } i && Doc != "declaracao") {<dt>Idade</dt><dd>@i anos</dd>}
+        </dl>
+        @switch (Doc)
+        {
+            case "receita":
+                var p = a.Prescricoes.First(x => x.Id == DocId);
+                <ol class="documento-clinico__itens" data-itens>@foreach (var it in p.Itens) {<li>@it</li>}</ol>
+                @if (p.Orientacoes is not null) {<p class="documento-clinico__orientacoes"><span class="forte">Orientações: </span>@p.Orientacoes</p>}
+                <p class="t-12 suave num" data-codigo>Nº @CodigosDeConferencia.Receita(p.Id, p.EmitidaEm)</p>
+                break;
+            case "atestado":
+                var t = a.Atestados.First(x => x.Id == DocId);
+                <p class="declaracao__texto" data-texto>
+                    Atesto, para os devidos fins, que <strong>@t.Paciente</strong> esteve sob meus cuidados em <strong>@Formato.Data(t.Data)</strong>
+                    e necessita de <strong>@(t.Dias == 1 ? "1 (um) dia" : $"{t.Dias} dias")</strong> de afastamento de suas atividades a partir desta data.
+                    @if (t.Cid is not null) {<span> CID: <strong>@t.Cid</strong> (informado com a autorização do paciente).</span>}
+                </p>
+                @if (_responsavel is { } resp) {<p data-acompanhante>Acompanhado(a) de <strong>@resp.Nome</strong>@(resp.Parentesco is { } par ? $" ({par})" : null)@(resp.Documento is { } doc ? $", CPF {doc}" : null).</p>}
+                @if (t.Observacao is not null) {<p>@t.Observacao</p>}
+                <p class="t-12 suave num">Nº @t.Codigo</p>
+                break;
+            case "exames":
+                <ol class="documento-clinico__itens" data-itens>@foreach (var e in a.Exames) {<li>@e.Exame@(e.Indicacao is { } ind ? $" — {ind}" : null)</li>}</ol>
+                <p class="t-12 suave num" data-codigo>Nº @CodigosDeConferencia.PedidoDeExame(a.Id, a.Exames.Min(e => e.PedidoEm))</p>
+                break;
+            default:
+                var d = _declaracao!;
+                <p class="declaracao__texto" data-texto>
+                    Declaramos que <strong>@d.Paciente</strong> compareceu a esta clínica em <strong>@Formato.Data(d.Data)</strong>,
+                    das <strong class="num">@RotulosDaRecepcao.Hora(d.Chegada)</strong> às <strong class="num">@RotulosDaRecepcao.Hora(d.Saida)</strong>, para atendimento.
+                </p>
+                <p class="t-12 suave num">Nº @d.Codigo · este documento não informa o motivo do atendimento.</p>
+                break;
+        }
+        <div class="declaracao__assina">
+            <span class="forte">@Assinatura(a)</span>
+            <span class="t-12 suave">@Conselho(a)</span>
+        </div>
+        @* v8: o rodapé de todo documento é a clínica da configuração (nome, endereço, telefone, CNPJ), só com o que existe. *@
+        @if (_clinica is { } clinica) {<footer class="declaracao__rodape" data-rodape>@clinica.Rodape</footer>}
+    </article>
+}
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+
+    /// <summary>receita, atestado, declaracao ou exames.</summary>
+    [SupplyParameterFromQuery(Name = "doc")] public string? Documento { get; set; }
+
+    [SupplyParameterFromQuery(Name = "id")] public Guid? DocId { get; set; }
+
+    private string Doc => Documento is "receita" or "atestado" or "exames" ? Documento : "declaracao";
+
+    private string Titulo => Doc switch
+    {
+        "receita" => "Receita",
+        "atestado" => "Atestado médico",
+        "exames" => "Pedido de exames",
+        _ => "Declaração de comparecimento",
+    };
+
+    private AtendimentoNaTela? _a;
+    private DeclaracaoDeComparecimento? _declaracao;
+    private ResponsavelDoPaciente? _responsavel;
+    private string? _recusa;
+    private ClinicaNoDocumento? _clinica;
+    private bool _carregando = true, _falhou;
+
+    protected override Task OnParametersSetAsync() => CarregarAsync();
+
+    private async Task CarregarAsync()
+    {
+        _carregando = true;
+        _falhou = false;
+        try
+        {
+            _a = await Servico.AtendimentoAsync(Id);
+            // v8 A: o responsável ou acompanhante do cadastro vai no atestado (menor ou dependente). Falhar aqui não impede a impressão.
+            if (_a is not null && Doc == "atestado")
+            {
+                try { _responsavel = await V8A.ResponsavelDoHorarioAsync(_a.AgendamentoId); }
+                catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Atestado: responsável não lido"); }
+            }
+            _clinica = _a is null ? null : await Documentos.ClinicaAsync();
+            if (_a is not null && Doc == "declaracao")
+            {
+                var r = await Servico.EmitirDeclaracaoAsync(Id);
+                _declaracao = r.Declaracao;
+                _recusa = r.Resultado.Ok ? null : r.Resultado.Mensagem;
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogError(ex, "Impressão do atendimento {Id}: não lida", Id);
+            _falhou = true;
+        }
+        finally
+        {
+            _carregando = false;
+        }
+    }
+
+    private bool Existe(AtendimentoNaTela a) => Doc switch
+    {
+        "receita" => a.Prescricoes.Any(x => x.Id == DocId),
+        "atestado" => a.Atestados.Any(x => x.Id == DocId),
+        "exames" => a.Exames.Count > 0,
+        _ => _declaracao is not null,
+    };
+
+    private string Assinatura(AtendimentoNaTela a) => Doc switch
+    {
+        "receita" => a.Prescricoes.First(x => x.Id == DocId).Profissional,
+        "atestado" => a.Atestados.First(x => x.Id == DocId).Profissional,
+        "declaracao" => _declaracao!.EmitidaPor,
+        _ => a.Profissional,
+    };
+
+    private string Conselho(AtendimentoNaTela a) => Doc switch
+    {
+        "atestado" => a.Atestados.First(x => x.Id == DocId) is { } t ? string.Join(" · ", new[] { t.Conselho, t.Clinica }.Where(x => x is not null)) : string.Empty,
+        "declaracao" => _declaracao!.Clinica,
+        _ => "Assinatura e carimbo",
+    };
+
+    private async Task ImprimirAsync()
+    {
+        try { await JS.InvokeVoidAsync("print"); }
+        catch (JSException) { }
+    }
+}

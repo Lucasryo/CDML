@@ -13,11 +13,14 @@ public static class RegistroDaRecepcao
     public static IServiceCollection AddRecepcao(this IServiceCollection servicos)
     {
         servicos.AddScoped<IServicoDePacientes, ServicoDePacientes>();
+        servicos.AddScoped<IServicoDoTermoEDosDocumentos, ServicoDoTermoEDosDocumentos>();
         servicos.AddScoped<IServicoDaAgenda, ServicoDaAgenda>();
         servicos.AddScoped<IServicoDoAtendimento, ServicoDoAtendimento>();
         servicos.AddScoped<IServicoDosExamesEmParceria, ServicoDosExamesEmParceria>();
         servicos.AddScoped<IConsultasDaRecepcao, ConsultasDaRecepcao>();
         servicos.AddScoped<IServicoDaFila, ServicoDaFila>();
+        // Recepção v8, parte A: senha por ordem de chegada, orçamento, foto, responsável e espera do dia.
+        servicos.AddScoped<IServicoDaRecepcaoV8A, ServicoDaRecepcaoV8A>();
         servicos.AddScoped<IServicoDeMescla, ServicoDeMescla>();
         servicos.AddScoped<IServicoDasPendencias, ServicoDasPendencias>();
         // A retenção de pacientes: regras da clínica, a lista de quem não volta e o convite pelo WhatsApp oficial (docs/decisoes/retencao.md).
@@ -33,7 +36,7 @@ public static class RegistroDaRecepcao
         servicos.AddScoped<IConsultasDaAgenda, ConsultasDaRecepcao>();
         // O aviso de vaga da lista de espera sai pelo WhatsApp oficial; sem o envio configurado no servidor, fica desligado (Ligado falso).
         servicos.AddScoped<IAvisoDeVagaAoPaciente, WhatsApp.AvisoDeVagaPeloWhatsApp>();
-        // O pré-atendimento: autorização prévia do convênio e ligação recebida (as confirmações e os pedidos são do ServicoDoWhatsApp).
+        // A autorização prévia do convênio (a agenda e o atendimento leem o estado; as confirmações e os pedidos são do ServicoDoWhatsApp).
         servicos.AddScoped<IServicoDoPreAtendimento, ServicoDoPreAtendimento>();
         servicos.AddScoped<IConsultasDoPreAtendimento, ServicoDoPreAtendimento>();
         // A mesa da secretária. O aviso do imprevisto por mensagem fica desligado até a clínica ter o modelo aprovado na Meta.
@@ -41,6 +44,12 @@ public static class RegistroDaRecepcao
         servicos.AddScoped<IServicoDaMesa, ServicoDaMesa>();
         // As especialidades da clínica e o catálogo inicial (docs/decisoes/especialidades-e-exames.md).
         servicos.AddScoped<Cadastros.Especialidades.IServicoDeEspecialidades, Cadastros.Especialidades.ServicoDeEspecialidades>();
+        // Recepção v8 · relacionamento: aniversariantes e comprovante de agendamento (só leitura).
+        servicos.AddScoped<Relacionamento.IConsultasDoRelacionamento, Relacionamento.ConsultasDoRelacionamento>();
+        // Recepção v8 (parte B): o paciente faltoso e o recibo anual do particular para o IR (só lê o balcão, pela porta).
+        servicos.AddScoped<Faltas.IServicoDasFaltas, Faltas.ServicoDasFaltas>();
+        servicos.TryAddScoped<Recibos.ILeituraDosPagamentosDoParticular, Recibos.LeituraDosPagamentosPeloBalcao>();
+        servicos.AddScoped<Recibos.IServicoDoReciboAnual, Recibos.ServicoDoReciboAnual>();
         return servicos;
     }
 }

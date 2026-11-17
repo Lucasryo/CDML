@@ -1,0 +1,393 @@
+using System.Collections.Concurrent;
+using System.Text;
+using CDML.Aplicacao.Consultorio;
+using CDML.Aplicacao.Portas;
+using CDML.Aplicacao.Recepcao;
+using CDML.Dominio.Consultorio;
+using CDML.Dominio.Recepcao;
+using CDML.Web.Contratos;
+
+namespace CDML.Web.Previa;
+
+/// <summary>
+/// O consultório da prévia: a fila sai da agenda da recepção da prévia (o motor de verdade, dados fictícios), e chamar,
+/// iniciar e finalizar passam pela recepção (o painel da TV toca, o balcão recebe o atendido). O prontuário (evolução,
+/// prescrição, atestado, exame, anexos) fica em memória, com um histórico inventado para cada paciente. Nada é real.
+/// </summary>
+public sealed partial class ConsultorioDaPrevia
+{
+    internal sealed class Registro
+    {
+        public required Guid Id { get; init; }
+        public required Guid AgendamentoId { get; init; }
+        public required Guid PacienteId { get; init; }
+        public required string Paciente { get; init; }
+        public int? Idade { get; set; }
+        public required string Profissional { get; init; }
+        public required DateOnly Data { get; init; }
+        public required string Tipo { get; init; }
+        public bool Particular { get; init; }
+        public string? Convenio { get; init; }
+        public SituacaoDoAtendimentoClinico Situacao { get; set; }
+        public DateTimeOffset? ChamadoEm { get; set; }
+        public DateTimeOffset? IniciadoEm { get; set; }
+        public DateTimeOffset? FinalizadoEm { get; set; }
+        public EvolucaoInformada Evolucao { get; set; } = new(null, null, null, null, null);
+        public DateTimeOffset? EvolucaoAlteradaEm { get; set; }
+        public List<AdendoNaTela> Adendos { get; } = [];
+        public List<PrescricaoNaTela> Prescricoes { get; } = [];
+        public List<AtestadoNaTela> Atestados { get; } = [];
+        public List<PedidoDeExameNaTela> Exames { get; } = [];
+    }
+
+    internal sealed record Anexo(AnexoNaTela Dados, Guid PacienteId, byte[] Bytes);
+
+    internal readonly ConcurrentDictionary<Guid, Registro> Atendimentos = new();
+    internal readonly ConcurrentDictionary<Guid, Anexo> Anexos = new();
+    internal readonly ConcurrentDictionary<Guid, ModeloDePrescricaoNaTela> Modelos = new();
+    internal readonly ConcurrentDictionary<Guid, ResumoClinicoInformado> Resumos = new();
+    internal readonly object Trava = new();
+
+    public ConsultorioDaPrevia()
+    {
+        foreach (var m in new[]
+        {
+            new ModeloDePrescricaoNaTela(Guid.NewGuid(), "Dor e febre", ["Dipirona 500 mg — 1 comprimido de 6/6 h se dor ou febre, por até 3 dias"], "Beber bastante água."),
+            new ModeloDePrescricaoNaTela(Guid.NewGuid(), "Lombalgia", ["Ibuprofeno 400 mg — 1 comprimido de 8/8 h após as refeições, por 5 dias", "Ciclobenzaprina 5 mg — 1 comprimido à noite, por 5 dias"], "Evitar carregar peso. Calor local 20 min, 2 vezes ao dia."),
+            new ModeloDePrescricaoNaTela(Guid.NewGuid(), "Rinite", ["Loratadina 10 mg — 1 comprimido ao dia, por 7 dias", "Soro fisiológico 0,9% — lavar as narinas 3 vezes ao dia"], null),
+        })
+        {
+            Modelos[m.Id] = m;
+        }
+    }
+
+    public IConsultorioNaTela Servico(IServiceProvider sp) => new Na(this,
+        sp.GetRequiredService<IAgendaNaTela>(), sp.GetRequiredService<IFilaNaTela>(), sp.GetRequiredService<IPacientesNaTela>(),
+        sp.GetRequiredService<IUsuarioAtual>(), sp.GetRequiredService<IRelogio>());
+
+    /// <summary>O histórico inventado (e fixo por paciente): três consultas antigas com a mesma profissional e um exame anexado.</summary>
+    internal void SemearHistorico(Guid pacienteId, string paciente, string profissional, DateOnly hoje)
+    {
+        lock (Trava)
+        {
+            if (Atendimentos.Values.Any(a => a.PacienteId == pacienteId && a.Data < hoje)) return;
+            var semente = Math.Abs(pacienteId.GetHashCode() % 3);
+            var queixas = new[] { "Dor lombar há 5 dias, sem irradiação.", "Coriza e espirros há uma semana.", "Retorno: dor lombar melhorou, quer orientação de exercício." };
+            for (var i = 0; i < 3; i++)
+            {
+                var data = hoje.AddDays(-(i + 1) * 41 - semente * 7);
+                var quando = new DateTimeOffset(data.ToDateTime(new TimeOnly(9 + i, 20)), TimeSpan.FromHours(-3));
+                var r = new Registro
+                {
+                    Id = Guid.NewGuid(), AgendamentoId = Guid.NewGuid(), PacienteId = pacienteId, Paciente = paciente, Profissional = profissional,
+                    Data = data, Tipo = i == 2 ? "Retorno" : "Consulta", Particular = true, Situacao = SituacaoDoAtendimentoClinico.Finalizado,
+                    ChamadoEm = quando, IniciadoEm = quando.AddMinutes(2), FinalizadoEm = quando.AddMinutes(18),
+                    Evolucao = new EvolucaoInformada(queixas[(i + semente) % 3], null, new SinaisVitais(120 + i * 4, 80, 72, 36.5m, 98),
+                        "Exame físico sem alterações relevantes. Conduta: orientação, analgesia se dor e retorno em 30 dias.", null),
+                    EvolucaoAlteradaEm = quando.AddMinutes(18),
+                };
+                if (i != 1)
+                {
+                    r.Prescricoes.Add(new PrescricaoNaTela(Guid.NewGuid(), ["Dipirona 500 mg — 1 comprimido de 6/6 h se dor, por 3 dias"], "Beber bastante água.", profissional, quando.AddMinutes(15)));
+                }
+
+                if (i == 0)
+                {
+                    r.Exames.Add(new PedidoDeExameNaTela(Guid.NewGuid(), "Hemograma completo", "Rotina", false, null, profissional, quando.AddMinutes(16)));
+                }
+
+                Atendimentos[r.Id] = r;
+            }
+
+            var exame = hoje.AddDays(-30);
+            var anexo = new AnexoNaTela(Guid.NewGuid(), TipoDeAnexo.ResultadoDeExame, "Hemograma completo", exame, "hemograma.svg", "image/svg+xml", ImagemDoExame.Length,
+                "Recepção", new DateTimeOffset(exame.ToDateTime(new TimeOnly(15, 10)), TimeSpan.FromHours(-3)), null);
+            Anexos[anexo.Id] = new Anexo(anexo, pacienteId, ImagemDoExame);
+        }
+    }
+
+    /// <summary>Um "resultado de exame" desenhado, para a ficha ter o que mostrar (fictício).</summary>
+    internal static readonly byte[] ImagemDoExame = Encoding.UTF8.GetBytes(
+        "<svg xmlns='http://www.w3.org/2000/svg' width='480' height='320' viewBox='0 0 480 320'><rect width='480' height='320' fill='#ffffff'/>" +
+        "<text x='24' y='48' font-family='sans-serif' font-size='20' fill='#1f2933'>Hemograma completo · laboratório fictício</text>" +
+        "<text x='24' y='96' font-family='sans-serif' font-size='16' fill='#52606d'>Hemoglobina 13,8 g/dL · Leucócitos 6.400/mm³</text>" +
+        "<text x='24' y='128' font-family='sans-serif' font-size='16' fill='#52606d'>Plaquetas 240.000/mm³ · dentro da referência</text></svg>");
+
+    private sealed class Na(ConsultorioDaPrevia banco, IAgendaNaTela agenda, IFilaNaTela fila, IPacientesNaTela pacientes, IUsuarioAtual usuario, IRelogio relogio) : IConsultorioNaTela
+    {
+        private const string Clinica = "Centro Médico Lagomar (prévia)";
+
+        private bool Atende => usuario.Pode(PermissoesDoConsultorio.Atender);
+
+        public async Task<FilaDoConsultorio> FilaAsync(CancellationToken ct = default)
+        {
+            var minha = await agenda.MinhaAgendaAsync(relogio.Hoje, ct);
+            if (!minha.Ligado) return new FilaDoConsultorio(false, null, null, relogio.Hoje, []);
+            var hoje = minha.Dias.FirstOrDefault(d => d.Data == minha.Hoje)?.Agendamentos ?? [];
+            var linhas = new List<LinhaDaFilaDoConsultorio>();
+            foreach (var a in hoje.Where(a => a.Situacao is SituacaoDoAgendamento.Chegou or SituacaoDoAgendamento.EmAtendimento or SituacaoDoAgendamento.Atendido))
+            {
+                var registro = banco.Atendimentos.Values.FirstOrDefault(r => r.AgendamentoId == a.AgendamentoId);
+                var situacao = registro?.Situacao ?? a.Situacao switch
+                {
+                    SituacaoDoAgendamento.Atendido => SituacaoDoAtendimentoClinico.Finalizado,
+                    SituacaoDoAgendamento.EmAtendimento => SituacaoDoAtendimentoClinico.EmAtendimento,
+                    _ => a.ChamadoEm is null ? SituacaoDoAtendimentoClinico.Aguardando : SituacaoDoAtendimentoClinico.Chamado,
+                };
+                var chegou = a.ChegouEm ?? relogio.Agora;
+                var ate = registro?.ChamadoEm ?? a.ChamadoEm ?? relogio.Agora;
+                var ficha = await pacientes.ObterAsync(a.PacienteId, ct);
+                linhas.Add(new LinhaDaFilaDoConsultorio(a.AgendamentoId, registro?.Id, a.PacienteId, a.Paciente, ficha?.Idade, a.Inicio, a.SemHorario,
+                    a.Tipo == TipoDeAgendamento.Retorno ? "Retorno" : "Consulta", a.ConvenioId is null, a.Convenio, situacao, chegou, registro?.ChamadoEm ?? a.ChamadoEm,
+                    a.Chamadas, a.Sala, Math.Max(0, (int)(ate - chegou).TotalMinutes), (int)a.Prioridade, a.MotivosDaPrioridade ?? []));
+            }
+
+            return new FilaDoConsultorio(true, null, minha.Profissional, minha.Hoje,
+                linhas.OrderBy(l => l.Situacao == SituacaoDoAtendimentoClinico.Finalizado).ThenByDescending(l => l.NivelDePrioridade).ThenBy(l => l.ChegouEm).ToList());
+        }
+
+        private async Task<(Registro? Registro, ResultadoDaAcao? Recusa)> AbrirAsync(Guid agendamentoId, CancellationToken ct)
+        {
+            if (!Atende) return (null, ResultadoDaAcao.Recusado("Só o profissional de saúde ligado a este usuário atende."));
+            var existente = banco.Atendimentos.Values.FirstOrDefault(r => r.AgendamentoId == agendamentoId);
+            if (existente is not null) return (existente, null);
+            var fila = await FilaAsync(ct);
+            if (fila.Linhas.FirstOrDefault(l => l.AgendamentoId == agendamentoId) is not { } l)
+            {
+                return (null, ResultadoDaAcao.Recusado("Este paciente não está na sua fila de hoje."));
+            }
+
+            var r = new Registro
+            {
+                Id = Guid.NewGuid(), AgendamentoId = agendamentoId, PacienteId = l.PacienteId, Paciente = l.Paciente, Idade = l.Idade,
+                Profissional = fila.Profissional ?? "Profissional", Data = fila.Hoje, Tipo = l.Tipo, Particular = l.Particular, Convenio = l.Convenio,
+                Situacao = SituacaoDoAtendimentoClinico.Aguardando,
+            };
+            banco.Atendimentos[r.Id] = r;
+            banco.SemearHistorico(l.PacienteId, l.Paciente, r.Profissional, fila.Hoje);
+            return (r, null);
+        }
+
+        public async Task<ChamadaNaTela> ChamarAsync(Guid agendamentoId, CancellationToken ct = default)
+        {
+            var (r, recusa) = await AbrirAsync(agendamentoId, ct);
+            if (r is null) return new ChamadaNaTela(recusa!, null);
+            var chamada = await fila.ChamarAsync(agendamentoId, null, ct);
+            if (!chamada.Ok) return new ChamadaNaTela(chamada, null);
+            r.ChamadoEm = relogio.Agora;
+            if (r.Situacao == SituacaoDoAtendimentoClinico.Aguardando) r.Situacao = SituacaoDoAtendimentoClinico.Chamado;
+            var nome = r.Paciente.Split(' ');
+            var painel = nome.Length > 1 ? $"{nome[0]} {nome[^1][0]}." : nome[0];
+            return new ChamadaNaTela(ResultadoDaAcao.Feito(chamada.Mensagem, r.Id), new ChamadaDoConsultorio(r.Id, painel, "Consultório 1", 1));
+        }
+
+        public async Task<ResultadoDaAcao> IniciarAsync(Guid agendamentoId, CancellationToken ct = default)
+        {
+            var (r, recusa) = await AbrirAsync(agendamentoId, ct);
+            if (r is null) return recusa!;
+            if (r.Situacao is SituacaoDoAtendimentoClinico.Aguardando or SituacaoDoAtendimentoClinico.Chamado)
+            {
+                await agenda.IniciarAtendimentoAsync(agendamentoId, ct);
+                r.Situacao = SituacaoDoAtendimentoClinico.EmAtendimento;
+                r.IniciadoEm = relogio.Agora;
+            }
+
+            return ResultadoDaAcao.Feito("Atendimento iniciado", r.Id);
+        }
+
+        public async Task<AtendimentoNaTela?> AtendimentoAsync(Guid atendimentoId, CancellationToken ct = default)
+        {
+            if (!await LeProntuarioAsync(ct) || !banco.Atendimentos.TryGetValue(atendimentoId, out var r)) return null;
+            var e = r.Evolucao;
+            return new AtendimentoNaTela(r.Id, r.AgendamentoId, r.PacienteId, r.Paciente, r.Idade, r.Profissional, r.Data, r.Tipo, r.Particular, r.Convenio,
+                r.Situacao, r.ChamadoEm, r.IniciadoEm, r.FinalizadoEm, e.Queixa, e.Anamnese, e.Sinais ?? SinaisVitais.Nenhum, e.Texto, e.Cid, r.EvolucaoAlteradaEm,
+                r.Adendos.ToList(), r.Prescricoes.ToList(), r.Atestados.ToList(), r.Exames.ToList(),
+                banco.Anexos.Values.Where(a => a.Dados.AtendimentoId == r.Id).Select(a => a.Dados).ToList(), Atende && r.Situacao != SituacaoDoAtendimentoClinico.Finalizado);
+        }
+
+        private ResultadoDaAcao? Editavel(Guid id, out Registro? r)
+        {
+            if (!banco.Atendimentos.TryGetValue(id, out r)) return ResultadoDaAcao.Recusado("Atendimento não encontrado.");
+            if (!Atende) return ResultadoDaAcao.Recusado("Só o profissional de saúde ligado a este usuário atende.");
+            return r.Situacao == SituacaoDoAtendimentoClinico.Finalizado ? ResultadoDaAcao.Recusado("O atendimento já foi finalizado: a correção entra como adendo.") : null;
+        }
+
+        public Task<ResultadoDaAcao> SalvarEvolucaoAsync(Guid atendimentoId, EvolucaoInformada evolucao, CancellationToken ct = default)
+        {
+            if (Editavel(atendimentoId, out var r) is { } recusa) return Task.FromResult(recusa);
+            r!.Evolucao = evolucao;
+            r.EvolucaoAlteradaEm = relogio.Agora;
+            return Task.FromResult(ResultadoDaAcao.Feito("Evolução salva"));
+        }
+
+        public async Task<FinalizacaoNaTela> FinalizarAsync(Guid atendimentoId, EvolucaoInformada? ultimaVersao, CancellationToken ct = default)
+        {
+            if (Editavel(atendimentoId, out var r) is { } recusa) return new FinalizacaoNaTela(recusa, null);
+            var texto = (ultimaVersao ?? r!.Evolucao).Texto;
+            if (string.IsNullOrWhiteSpace(texto))
+            {
+                return new FinalizacaoNaTela(ResultadoDaAcao.Recusado("Nada foi gravado. Corrija o campo marcado.",
+                    new Dictionary<string, string> { ["Texto"] = "Escreva a evolução antes de finalizar." }), null);
+            }
+
+            lock (banco.Trava)
+            {
+                if (r!.Situacao == SituacaoDoAtendimentoClinico.Finalizado) return new FinalizacaoNaTela(ResultadoDaAcao.Recusado("O atendimento já foi finalizado."), null);
+                if (ultimaVersao is not null) r.Evolucao = ultimaVersao;
+                r.Situacao = SituacaoDoAtendimentoClinico.Finalizado;
+                r.FinalizadoEm = relogio.Agora;
+                r.EvolucaoAlteradaEm = relogio.Agora;
+            }
+
+            if (r.IniciadoEm is null) await agenda.IniciarAtendimentoAsync(r.AgendamentoId, ct);
+            await agenda.MarcarAtendidoAsync(r.AgendamentoId, ct);
+            var cobranca = r.Particular
+                ? new CobrancaDoAtendimento(true, r.Tipo == "Retorno" ? 0m : 180m, r.Tipo == "Retorno" ? "Retorno em 30 dias (sem cobrança)" : "Consulta particular",
+                    r.Tipo == "Retorno" ? "Retorno sem cobrança: o balcão só registra a saída." : $"R$ 180,00 a receber no balcão ({r.Paciente.Split(' ')[0]}).")
+                : null;
+            var final = new AtendimentoFinalizado(r.Id, r.FinalizadoEm!.Value, cobranca, r.Particular ? null : $"Guia de {r.Convenio} pendente para o faturamento.");
+            return new FinalizacaoNaTela(ResultadoDaAcao.Feito(cobranca?.Frase ?? final.GuiaPendente!, r.Id, cobranca?.ValorDaTabela), final);
+        }
+
+        public Task<ResultadoDaAcao> AdicionarAdendoAsync(Guid atendimentoId, string? texto, CancellationToken ct = default)
+        {
+            if (!banco.Atendimentos.TryGetValue(atendimentoId, out var r) || !Atende) return Task.FromResult(ResultadoDaAcao.Recusado("Atendimento não encontrado."));
+            if (string.IsNullOrWhiteSpace(texto)) return Task.FromResult(Campo("Texto", "Escreva o adendo."));
+            var a = new AdendoNaTela(Guid.NewGuid(), texto.Trim(), r.Profissional, relogio.Agora);
+            r.Adendos.Add(a);
+            return Task.FromResult(ResultadoDaAcao.Feito("Adendo gravado", a.Id));
+        }
+
+        public Task<ResultadoDaAcao> PrescreverAsync(Guid atendimentoId, IReadOnlyList<string>? itens, string? orientacoes, CancellationToken ct = default)
+        {
+            if (Editavel(atendimentoId, out var r) is { } recusa) return Task.FromResult(recusa);
+            var limpos = (itens ?? []).Select(i => i.Trim()).Where(i => i.Length > 0).ToList();
+            if (limpos.Count == 0) return Task.FromResult(Campo("Itens", "Escreva ao menos um medicamento, com a dose."));
+            var p = new PrescricaoNaTela(Guid.NewGuid(), limpos, string.IsNullOrWhiteSpace(orientacoes) ? null : orientacoes.Trim(), r!.Profissional, relogio.Agora);
+            r.Prescricoes.Add(p);
+            return Task.FromResult(ResultadoDaAcao.Feito("Receita pronta para imprimir", p.Id));
+        }
+
+        public Task<IReadOnlyList<ModeloDePrescricaoNaTela>> ModelosAsync(CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<ModeloDePrescricaoNaTela>>(banco.Modelos.Values.OrderBy(m => m.Nome, StringComparer.Create(new("pt-BR"), true)).ToList());
+
+        public Task<ResultadoDaAcao> SalvarModeloAsync(Guid? modeloId, ModeloInformado modelo, CancellationToken ct = default)
+        {
+            if (string.IsNullOrWhiteSpace(modelo.Nome)) return Task.FromResult(Campo("Nome", "Dê um nome ao modelo."));
+            if (modelo.Itens is not { Count: > 0 }) return Task.FromResult(Campo("Itens", "O modelo precisa de ao menos um medicamento."));
+            var m = new ModeloDePrescricaoNaTela(modeloId ?? Guid.NewGuid(), modelo.Nome.Trim(), modelo.Itens, modelo.Orientacoes);
+            banco.Modelos[m.Id] = m;
+            return Task.FromResult(ResultadoDaAcao.Feito($"Modelo \"{m.Nome}\" salvo", m.Id));
+        }
+
+        public Task<AtestadoEmitido> EmitirAtestadoAsync(Guid atendimentoId, AtestadoInformado atestado, CancellationToken ct = default)
+        {
+            if (Editavel(atendimentoId, out var r) is { } recusa) return Task.FromResult(new AtestadoEmitido(recusa, null));
+            if (atestado.Dias is < 1 or > 90) return Task.FromResult(new AtestadoEmitido(Campo("Dias", "De 1 a 90 dias."), null));
+            var a = new AtestadoNaTela(Guid.NewGuid(), $"AT-{r!.Atestados.Count + 1:000}{Math.Abs(r.Id.GetHashCode() % 1000):000}", r.Paciente, r.Data, atestado.Dias,
+                atestado.CidAutorizadoPeloPaciente ? atestado.Cid : null, atestado.Observacao, r.Profissional, "CRM 000000 RJ (fictício)", Clinica, relogio.Agora);
+            r.Atestados.Add(a);
+            return Task.FromResult(new AtestadoEmitido(ResultadoDaAcao.Feito("Atestado pronto para imprimir", a.Id), a));
+        }
+
+        public async Task<DeclaracaoNaTela> EmitirDeclaracaoAsync(Guid atendimentoId, CancellationToken ct = default)
+        {
+            if (!banco.Atendimentos.TryGetValue(atendimentoId, out var r)) return new DeclaracaoNaTela(ResultadoDaAcao.Recusado("Atendimento não encontrado."), null);
+            return await agenda.EmitirDeclaracaoAsync(r.AgendamentoId, ct);
+        }
+
+        public Task<ResultadoDaAcao> PedirExameAsync(Guid atendimentoId, PedidoDeExameInformado pedido, CancellationToken ct = default)
+        {
+            if (Editavel(atendimentoId, out var r) is { } recusa) return Task.FromResult(recusa);
+            if (string.IsNullOrWhiteSpace(pedido.Exame)) return Task.FromResult(Campo("Exame", "Diga qual exame."));
+            var p = new PedidoDeExameNaTela(Guid.NewGuid(), pedido.Exame.Trim(), string.IsNullOrWhiteSpace(pedido.Indicacao) ? null : pedido.Indicacao.Trim(), false, null, r!.Profissional, relogio.Agora);
+            r.Exames.Add(p);
+            return Task.FromResult(ResultadoDaAcao.Feito("Exame pedido: a recepção encaminha", p.Id));
+        }
+
+        public async Task<ResultadoDaAcao> AnexarAsync(AnexoInformado anexo, Stream conteudo, CancellationToken ct = default)
+        {
+            if (!usuario.Pode(PermissoesDoConsultorio.Anexar)) return ResultadoDaAcao.Recusado("Você não pode anexar arquivos.");
+            using var memoria = new MemoryStream();
+            await conteudo.CopyToAsync(memoria, ct);
+            if (memoria.Length == 0) return Campo("Arquivo", "O arquivo está vazio.");
+            var dados = new AnexoNaTela(Guid.NewGuid(), anexo.Tipo, string.IsNullOrWhiteSpace(anexo.Descricao) ? anexo.NomeOriginal : anexo.Descricao.Trim(), anexo.DataDoDocumento,
+                anexo.NomeOriginal, anexo.TipoDeConteudo, memoria.Length, usuario.Nome, relogio.Agora, anexo.AtendimentoId);
+            banco.Anexos[dados.Id] = new Anexo(dados, anexo.PacienteId, memoria.ToArray());
+            return ResultadoDaAcao.Feito("Arquivo guardado na ficha", dados.Id);
+        }
+
+        public async Task<HistoricoDoPaciente?> HistoricoAsync(Guid pacienteId, CancellationToken ct = default)
+        {
+            var ficha = await pacientes.ObterAsync(pacienteId, ct);
+            if (ficha is null) return null;
+            var minha = await agenda.MinhaAgendaAsync(relogio.Hoje, ct);
+            banco.SemearHistorico(pacienteId, ficha.Dados.Nome, minha.Profissional ?? "Dra. Lívia Moraes", relogio.Hoje);
+            var prontuario = await LeProntuarioAsync(ct);
+            var itens = new List<ItemDoHistorico>();
+            foreach (var r in banco.Atendimentos.Values.Where(r => r.PacienteId == pacienteId))
+            {
+                var quando = r.IniciadoEm ?? r.ChamadoEm ?? new DateTimeOffset(r.Data.ToDateTime(TimeOnly.MinValue), TimeSpan.FromHours(-3));
+                itens.Add(new ItemDoHistorico(TipoNoHistorico.Atendimento, r.Id, r.Id, quando, $"{r.Tipo} com {r.Profissional}",
+                    prontuario ? r.Evolucao.Queixa : null, r.Profissional));
+                if (!prontuario) continue;
+                if (r.Evolucao.Texto is { } t && r.Situacao == SituacaoDoAtendimentoClinico.Finalizado)
+                {
+                    itens.Add(new ItemDoHistorico(TipoNoHistorico.Evolucao, r.Id, r.Id, r.EvolucaoAlteradaEm ?? quando, "Evolução", t, r.Profissional));
+                }
+
+                itens.AddRange(r.Adendos.Select(a => new ItemDoHistorico(TipoNoHistorico.Adendo, a.Id, r.Id, a.Em, "Adendo", a.Texto, a.Autor)));
+                itens.AddRange(r.Prescricoes.Select(p => new ItemDoHistorico(TipoNoHistorico.Prescricao, p.Id, r.Id, p.EmitidaEm,
+                    p.Itens.Count == 1 ? "Prescrição (1 item)" : $"Prescrição ({p.Itens.Count} itens)", string.Join(" · ", p.Itens), p.Profissional)));
+                itens.AddRange(r.Atestados.Select(a => new ItemDoHistorico(TipoNoHistorico.Atestado, a.Id, r.Id, a.EmitidoEm,
+                    a.Dias == 1 ? "Atestado de 1 dia" : $"Atestado de {a.Dias} dias", a.Observacao, a.Profissional)));
+                itens.AddRange(r.Exames.Select(e => new ItemDoHistorico(TipoNoHistorico.PedidoDeExame, e.Id, r.Id, e.PedidoEm, $"Exame: {e.Exame}", e.Indicacao, e.Profissional)));
+            }
+
+            if (prontuario)
+            {
+                itens.AddRange(banco.ItensDosDocumentos(pacienteId));
+                itens.AddRange(banco.Anexos.Values.Where(a => a.PacienteId == pacienteId)
+                    .Select(a => new ItemDoHistorico(TipoNoHistorico.Anexo, a.Dados.Id, a.Dados.AtendimentoId, a.Dados.EnviadoEm, a.Dados.Descricao, RotulosDoConsultorio.Rotulo(a.Dados.Tipo), a.Dados.EnviadoPor)));
+            }
+
+            var ultima = banco.Atendimentos.Values.Where(r => r.PacienteId == pacienteId && r.Situacao == SituacaoDoAtendimentoClinico.Finalizado).MaxBy(r => r.Data);
+            var resumo = prontuario
+                ? new ResumoClinico(ultima?.Data, ultima?.Profissional,
+                    banco.Resumos.TryGetValue(pacienteId, out var rs) ? rs.Alergias : "Dipirona (urticária)",
+                    banco.Resumos.TryGetValue(pacienteId, out var rm) ? rm.MedicamentosEmUso : "Losartana 50 mg, 1 vez ao dia",
+                    relogio.Agora.AddDays(-30), minha.Profissional)
+                : null;
+            return new HistoricoDoPaciente(pacienteId, ficha.Dados.Nome, prontuario, resumo, itens.OrderByDescending(i => i.Em).ToList());
+        }
+
+        public async Task<IReadOnlyList<AnexoNaTela>> AnexosAsync(Guid pacienteId, CancellationToken ct = default)
+        {
+            if (await pacientes.ObterAsync(pacienteId, ct) is { } f)
+            {
+                var minha = await agenda.MinhaAgendaAsync(relogio.Hoje, ct);
+                banco.SemearHistorico(pacienteId, f.Dados.Nome, minha.Profissional ?? "Dra. Lívia Moraes", relogio.Hoje);
+            }
+
+            return banco.Anexos.Values.Where(a => a.PacienteId == pacienteId).Select(a => a.Dados).OrderByDescending(a => a.EnviadoEm).ToList();
+        }
+
+        public async Task<ArquivoDoAnexo?> AbrirAnexoAsync(Guid anexoId, CancellationToken ct = default) =>
+            await LeProntuarioAsync(ct) && banco.Anexos.TryGetValue(anexoId, out var a)
+                ? new ArquivoDoAnexo(new MemoryStream(a.Bytes, false), a.Dados.NomeOriginal, a.Dados.TipoDeConteudo)
+                : null;
+
+        public async Task<bool> LeProntuarioAsync(CancellationToken ct = default) =>
+            usuario.Pode(PermissoesDoConsultorio.VerProntuario) && (await agenda.MinhaAgendaAsync(relogio.Hoje, ct)).Ligado;
+
+        public Task<ResultadoDaAcao> SalvarResumoClinicoAsync(Guid pacienteId, ResumoClinicoInformado resumo, CancellationToken ct = default)
+        {
+            if (!Atende) return Task.FromResult(ResultadoDaAcao.Recusado("Só o profissional de saúde altera o resumo clínico."));
+            banco.Resumos[pacienteId] = resumo;
+            return Task.FromResult(ResultadoDaAcao.Feito("Resumo clínico salvo"));
+        }
+
+        private static ResultadoDaAcao Campo(string campo, string frase) =>
+            ResultadoDaAcao.Recusado("Nada foi gravado. Corrija o campo marcado.", new Dictionary<string, string> { [campo] = frase });
+    }
+}

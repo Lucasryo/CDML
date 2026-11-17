@@ -1,0 +1,99 @@
+@page "/recepcao/pacientes/{Id:guid}/termo"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(P.TermoDeDados)]
+@using P = CDML.Aplicacao.Recepcao.PermissoesDoTermoEDosDocumentos
+@using CDML.Aplicacao.Recepcao
+@inject ITermoEDocumentosNaTela Servico
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject ILogger<TermoDeDadosParaImprimir> Log
+@inject IJSRuntime JS
+@* O termo de tratamento de dados (LGPD) para o paciente ler e assinar: nome civil, CPF, o texto (versão) e a linha de
+   assinatura. Imprime pela janela do navegador (a moldura e os botões somem na impressão, como a declaração). Nenhum dado
+   clínico. O texto é genérico; a clínica revisa com o jurídico dela antes de usar (dados dela vêm da configuração). *@
+
+<PageTitle>Termo de dados · CDML</PageTitle>
+<CabecalhoDaPagina Titulo="Termo de dados (LGPD)" Serve="O termo que o paciente lê e assina: como a clínica usa e guarda os dados dele."
+                   Voltar="@($"recepcao/pacientes?paciente={Id}")" RotuloDoVoltar="Voltar à ficha" />
+
+@if (_carregando)
+{
+    <p class="so-leitor" role="status">Montando o termo…</p>
+    <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+}
+else if (_falhou)
+{
+    <FalhaAoCarregar Titulo="Falha ao montar o termo" Texto="O termo não foi montado. Tente de novo." OnTentarDeNovo="LerAsync" Quando="_falhouEm" />
+}
+else if (_termo is not { } t)
+{
+    <EstadoVazio Titulo="Termo não montado" Texto="@(_recusa ?? "Não foi possível montar o termo.")">
+        <Acoes><Botao Href="recepcao/pacientes">Voltar aos pacientes</Botao></Acoes>
+    </EstadoVazio>
+}
+else
+{
+    <div class="declaracao-acoes">
+        <Botao Tipo="principal" Icone="arquivo" OnClick="ImprimirAsync" data-acao="imprimir">Imprimir</Botao>
+        <Botao Href="@($"recepcao/pacientes?paciente={Id}")">Voltar à ficha</Botao>
+    </div>
+    <article class="declaracao" aria-label="Termo de tratamento de dados" data-termo-para-imprimir>
+        <header class="declaracao__cab">
+            <h2>Termo de tratamento de dados pessoais</h2>
+            <span class="t-12 suave num">Texto @t.VersaoDoTexto</span>
+        </header>
+        <dl class="dados">
+            <dt>Paciente</dt><dd data-nome>@t.Nome</dd>
+            <dt>CPF</dt><dd class="num" data-cpf>@(t.Cpf ?? "não informado")</dd>
+        </dl>
+        <div class="declaracao__texto pilha g-8" data-texto-do-termo>
+            <p>Autorizo o Centro Médico Lagomar a tratar meus dados pessoais e de saúde para o meu atendimento: agendar, registrar a chegada, emitir guias e recibos, cobrar e cumprir obrigações legais.</p>
+            <p>Os dados ficam guardados com acesso só de quem trabalha no meu atendimento. Não são vendidos nem cedidos para propaganda. Envio a convênio, laboratório ou órgão público acontece só quando o atendimento ou a lei exige.</p>
+            <p>Posso pedir a qualquer momento uma cópia dos meus dados, a correção do que estiver errado e a revogação deste aceite, no balcão da recepção. A revogação não apaga o que a lei manda guardar, como o prontuário.</p>
+        </div>
+        @if (t.AceitoEm is { } aceito)
+        {
+            <p class="t-12 suave" data-aceite-registrado>Aceite registrado no sistema em @Formato.DataHora(aceito) por @t.AceitoPor.</p>
+        }
+        <div class="declaracao__assina">
+            <span class="forte">@t.Nome</span>
+            <span class="t-12 suave">Assinatura do paciente ou do responsável · data ____/____/________</span>
+        </div>
+        <footer class="declaracao__rodape">
+            <span>Impresso em @Formato.DataHora(Relogio.Agora). Texto de exemplo: a clínica revisa antes de usar.</span>
+        </footer>
+    </article>
+}
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+
+    private TermoParaImprimir? _termo;
+    private string? _recusa;
+    private bool _carregando = true, _falhou;
+    private DateTimeOffset? _falhouEm;
+
+    protected override Task OnInitializedAsync() => LerAsync();
+
+    private async Task LerAsync()
+    {
+        _carregando = true;
+        _falhou = false;
+        try { (_termo, _recusa) = await Servico.TermoParaImprimirAsync(Id); }
+#pragma warning disable CA1031 // "não consegui montar" é diferente de "não pode": a tela mostra a falha com "tentar de novo"
+        catch (Exception ex)
+        {
+            Log.LogError(ex, "Termo de dados: leitura falhou");
+            _falhou = true;
+            _falhouEm = Relogio.Agora;
+        }
+#pragma warning restore CA1031
+        finally { _carregando = false; }
+    }
+
+    private async Task ImprimirAsync()
+    {
+        try { await JS.InvokeVoidAsync("print"); }
+        catch (JSException) { }
+        catch (JSDisconnectedException) { }
+        catch (InvalidOperationException) { }
+    }
+}

@@ -1,0 +1,545 @@
+﻿@page "/consultorio/atendimento/{Id:guid}"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(PermissoesDoConsultorio.Atender)]
+@using CDML.Aplicacao.Consultorio
+@using CDML.Dominio.Consultorio
+@using CDML.Web.Telas.Consultorio
+@using CDML.Web.Telas.Consultorio.Documentos
+@using CDML.Web.Telas.Consultorio.Modelos
+@implements IDisposable
+@inject IConsultorioNaTela Servico
+@inject IDocumentosNaTela Documentos
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject Notificacoes Notificacoes
+@inject Dialogos Dialogos
+@inject NavigationManager Nav
+@inject ILogger<Atendimento> Log
+@* O atendimento (v7 §c): faixa fixa do paciente (alergia em coral, o tempo, Finalizar), à esquerda o que importa do histórico e,
+   à direita, este atendimento com a Trilha viva: evolução (salva sozinha a cada pausa), receita com modelos, atestado e
+   declaração, pedido de exame e arquivos. Finalizar é a única ação principal e não tem volta: a evolução fica imutável (a
+   correção entra como adendo) e, no particular, a cobrança vai ao balcão. LGPD: quem não lê o prontuário não abre esta tela. *@
+
+<PageTitle>Atendimento · CDML</PageTitle>
+
+@if (_carregando && _a is null)
+{
+    <p class="so-leitor" role="status">Abrindo o atendimento…</p>
+    <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="valor" /><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+}
+else if (_falhou)
+{
+    <FalhaAoCarregar Titulo="Falha ao abrir o atendimento" Texto="O atendimento não foi lido. Nada foi alterado." OnTentarDeNovo="CarregarAsync" Quando="_falhouEm" />
+}
+else if (_a is not { } a)
+{
+    <EstadoVazio Titulo="Atendimento não encontrado" Texto="Ele não existe ou é do prontuário de outro profissional. Volte ao Meu dia e abra pelo paciente.">
+        <Acoes><Botao Href="consultorio">Voltar ao Meu dia</Botao></Acoes>
+    </EstadoVazio>
+}
+else
+{
+    var resumo = _historico?.Resumo;
+    <header class="atendimento-faixa" data-faixa>
+        <a class="link atendimento-faixa__voltar" href="consultorio" aria-label="Voltar ao Meu dia"><Icone Nome="esquerda" /></a>
+        <CartaoDaPessoa Nome="@a.Paciente" Tom="@(a.Particular ? "particular" : "convenio")" Aberto="_pessoaAberta" AoAbrir="() => _pessoaAberta = true" AoFechar="() => _pessoaAberta = false">
+            <dl class="popout__dados"><dt>Atendimento</dt><dd>@a.Tipo · @Formato.Data(a.Data)</dd><dt>Profissional</dt><dd>@a.Profissional</dd></dl>
+        </CartaoDaPessoa>
+        <div class="atendimento-faixa__quem">
+            <h1 class="atendimento-faixa__nome">@a.Paciente</h1>
+            <span class="t-12 suave">@string.Join(" · ", new[] { a.Idade is { } i ? $"{i} anos" : null, a.Tipo, a.Particular ? "Particular" : a.Convenio }.Where(x => x is not null))</span>
+        </div>
+        @if (!string.IsNullOrWhiteSpace(resumo?.Alergias))
+        {
+            <Selo Texto="@($"Alergia: {resumo.Alergias}")" Tipo="erro" data-alergia />
+        }
+        <Selo Texto="@RotulosDoConsultorio.Rotulo(a.Situacao)" Tipo="@(a.Finalizado ? "sucesso" : "info")" data-situacao="@a.Situacao" />
+        <span class="cresce"></span>
+        @if (_salvoEm is { } s && !a.Finalizado) {<span class="t-12 suave" role="status" data-salvo>salvo @Formato.Hora(s)</span>}
+        @if (a.PodeEditar)
+        {
+            <Botao Tipo="principal" Icone="check" OnClick="FinalizarAsync" RotuloAoGravar="Finalizando…" data-acao="finalizar">Finalizar atendimento</Botao>
+        }
+        else if (a.Finalizado)
+        {
+            <Botao Href="consultorio" data-acao="voltar">Voltar ao Meu dia</Botao>
+        }
+    </header>
+
+    <div class="atendimento-grade">
+        <aside class="atendimento-lado pilha g-16" aria-label="O paciente">
+            <section class="cartao pilha g-8" aria-labelledby="at-alertas" data-alertas>
+                <div class="linha g-8"><h2 id="at-alertas" class="cartao__titulo cresce">Alergias e remédios</h2>
+                    @if (a.PodeEditar)
+                    {
+                        <span class="ancora"><Botao Tipo="texto" Compacto="true" OnClick="AbrirResumo" data-acao="atualizar-resumo">Atualizar</Botao>
+                            <PopOut Aberto="_resumo is not null" OnFechar="() => _resumo = null" Rotulo="Alergias e remédios em uso" Lado="baixo-esq">
+                                @if (_resumo is { } r)
+                                {
+                                    <form class="pilha g-16" @onsubmit="SalvarResumoAsync" @onsubmit:preventDefault>
+                                        <CampoTexto Rotulo="Alergias" Id="at-alergias" @bind-Valor="r.Alergias" Opcional="true" Exemplo="Dipirona (urticária)" Erro="@_rResumo?.Erro("Alergias")" />
+                                        <CampoTexto Rotulo="Remédios em uso" Id="at-remedios" @bind-Valor="r.Remedios" Opcional="true" Exemplo="Losartana 50 mg, 1 vez ao dia" Erro="@_rResumo?.Erro("MedicamentosEmUso")" />
+                                        <Botao Tipo="principal" Enviar="true" RotuloAoGravar="Salvando…">Salvar</Botao>
+                                    </form>
+                                }
+                            </PopOut></span>
+                    }
+                </div>
+                <dl class="dados">
+                    <dt>Alergias</dt><dd class="@(string.IsNullOrWhiteSpace(resumo?.Alergias) ? "suave" : "cor-erro forte")">@(string.IsNullOrWhiteSpace(resumo?.Alergias) ? "Nenhuma informada" : resumo.Alergias)</dd>
+                    <dt>Remédios em uso</dt><dd class="@(string.IsNullOrWhiteSpace(resumo?.MedicamentosEmUso) ? "suave" : null)">@(string.IsNullOrWhiteSpace(resumo?.MedicamentosEmUso) ? "Nenhum informado" : resumo.MedicamentosEmUso)</dd>
+                </dl>
+            </section>
+            <SinaisNoTempoDoPaciente PacienteId="a.PacienteId" AtendimentoId="@(a.PodeEditar ? a.Id : null)" PodeRegistrar="a.PodeEditar" Id="atendimento" />
+            <section class="cartao pilha g-8" aria-labelledby="at-ultimo" data-ultimo>
+                <h2 id="at-ultimo" class="cartao__titulo">Último atendimento</h2>
+                @if (UltimaEvolucao() is { } u)
+                {
+                    <p class="t-12 suave num">@Formato.DataHora(u.Em) · @u.Autor</p>
+                    <p class="atendimento-lado__evolucao@(_ultimaInteira ? null : " corta-3")" data-ultima-evolucao>@u.Detalhe</p>
+                    <Botao Tipo="texto" Compacto="true" OnClick="() => _ultimaInteira = !_ultimaInteira">@(_ultimaInteira ? "Mostrar menos" : "Ler inteira")</Botao>
+                }
+                else if (resumo?.UltimaConsulta is { } d)
+                {
+                    <p class="t-12 suave">@Formato.Data(d) · @resumo.UltimoProfissional</p>
+                }
+                else
+                {
+                    <p class="t-12 suave">Primeiro atendimento na clínica.</p>
+                }
+            </section>
+            <section class="cartao pilha g-8" aria-labelledby="at-arquivos-recentes" data-arquivos-recentes>
+                <h2 id="at-arquivos-recentes" class="cartao__titulo">Arquivos recentes</h2>
+                @if (_anexos.Count == 0) {<p class="t-12 suave">Nenhum arquivo na ficha.</p>}
+                else
+                {
+                    <ul class="lista-simples">
+                        @foreach (var x in _anexos.Take(3))
+                        {
+                            <li><Celula Sub="@($"{RotulosDoConsultorio.Rotulo(x.Tipo)} · {Formato.Data(DateOnly.FromDateTime(Formato.NaClinica(x.EnviadoEm).DateTime))}")">@x.Descricao</Celula>
+                                <Botao Tipo="texto" Compacto="true" OnClick="() => VerAsync(x)" data-acao="ver-arquivo">Ver</Botao></li>
+                        }
+                    </ul>
+                }
+            </section>
+            <Botao Tipo="texto" Icone="direita" Href="@($"pacientes/{a.PacienteId}")" data-acao="ficha-completa">Ver ficha completa</Botao>
+        </aside>
+
+        <div class="atendimento-principal pilha g-16">
+            <div class="cartao"><Trilha Estado="TrilhaDoAtendimento.De(a)" /></div>
+
+            @* v8: a ficha estruturada (anamnese e evolução pelo modelo do profissional ou da especialidade). *@
+            <FichasDoAtendimento AtendimentoId="a.Id" PodeEditar="a.PodeEditar" Extras="_extras" AoSalvar="CarregarExtrasAsync" />
+
+            <section class="cartao pilha g-16" aria-labelledby="at-evolucao" data-evolucao>
+                <h2 id="at-evolucao" class="cartao__titulo">Evolução</h2>
+                @if (a.PodeEditar)
+                {
+                    <CampoTexto Rotulo="Queixa principal" Id="at-queixa" Valor="@_ev.Queixa" ValorChanged="v => Mudou(() => _ev.Queixa = v)" Opcional="true" Erro="@_rEvolucao?.Erro("Queixa")" />
+                    <fieldset class="atendimento-sinais">
+                        <legend class="t-12 suave">Sinais vitais (só o que mediu)</legend>
+                        <CampoTexto Rotulo="PA máx." Id="at-pas" Numerico="true" Valor="@_ev.Pas" ValorChanged="v => Mudou(() => _ev.Pas = v)" Opcional="true" Exemplo="120" Erro="@_rEvolucao?.Erro("PressaoSistolica")" />
+                        <CampoTexto Rotulo="PA mín." Id="at-pad" Numerico="true" Valor="@_ev.Pad" ValorChanged="v => Mudou(() => _ev.Pad = v)" Opcional="true" Exemplo="80" Erro="@_rEvolucao?.Erro("PressaoDiastolica")" />
+                        <CampoTexto Rotulo="Pulso" Id="at-fc" Numerico="true" Valor="@_ev.Fc" ValorChanged="v => Mudou(() => _ev.Fc = v)" Opcional="true" Exemplo="72" Erro="@_rEvolucao?.Erro("FrequenciaCardiaca")" />
+                        <CampoTexto Rotulo="Temp. °C" Id="at-temp" Numerico="true" Valor="@_ev.Temp" ValorChanged="v => Mudou(() => _ev.Temp = v)" Opcional="true" Exemplo="36,5" Erro="@_rEvolucao?.Erro("Temperatura")" />
+                        <CampoTexto Rotulo="Sat. %" Id="at-sat" Numerico="true" Valor="@_ev.Sat" ValorChanged="v => Mudou(() => _ev.Sat = v)" Opcional="true" Exemplo="98" Erro="@_rEvolucao?.Erro("Saturacao")" />
+                        <CampoTexto Rotulo="Peso kg" Id="at-peso" Numerico="true" Valor="@_ev.Peso" ValorChanged="v => Mudou(() => _ev.Peso = v)" Opcional="true" Exemplo="70,5" Erro="@_rEvolucao?.Erro("Peso")" />
+                    </fieldset>
+                    <Campo Rotulo="Evolução" Id="at-texto" Erro="@_rEvolucao?.Erro("Texto")" Dica="Salva sozinha a cada pausa. Depois de finalizar, a correção entra como adendo.">
+                        <textarea class="entrada atendimento-texto" id="at-texto" rows="8" value="@_ev.Texto" @oninput="e => Mudou(() => _ev.Texto = e.Value?.ToString())"
+                                  aria-invalid="@(_rEvolucao?.Erro("Texto") is not null ? "true" : null)" data-campo-evolucao></textarea>
+                    </Campo>
+                    @if (_extras?.TextosDe(TipoDeModeloDeTexto.FraseDaEvolucao).ToList() is { Count: > 0 } frases)
+                    {
+                        <span class="atendimento-modelos" role="group" aria-label="Frases prontas" data-frases>
+                            @foreach (var f in frases)
+                            {
+                                <button type="button" class="filtro" @onclick="() => UsarFrase(f)" data-frase="@f.Nome" title="@f.Texto">+ @f.Nome</button>
+                            }
+                        </span>
+                    }
+                    <CampoTexto Rotulo="CID" Id="at-cid" Valor="@_ev.Cid" ValorChanged="v => Mudou(() => _ev.Cid = v)" Opcional="true" Exemplo="M54.5" Maximo="8" Classe="larg-campo-curto" Erro="@_rEvolucao?.Erro("Cid")" />
+                    <CidsFavoritos Favoritos="_extras?.Cids" Atual="@_ev.Cid" AoUsar="c => Mudou(() => _ev.Cid = c)" AoMudar="CarregarExtrasAsync" />
+                }
+                else
+                {
+                    @if (a.Queixa is not null) {<p><span class="t-12 suave">Queixa · </span>@a.Queixa</p>}
+                    @if (Sinais(a.Sinais) is { Length: > 0 } sv) {<p class="t-12 suave num" data-sinais>@sv</p>}
+                    <p class="atendimento-evolucao-lida" data-evolucao-lida>@(a.Evolucao ?? "Sem evolução escrita.")</p>
+                    @if (a.Cid is not null) {<p class="t-12 suave">CID @a.Cid</p>}
+                    @foreach (var ad in a.Adendos)
+                    {
+                        <div class="atendimento-adendo" data-adendo><span class="t-12 suave">Adendo · @Formato.DataHora(ad.Em) · @ad.Autor</span><p>@ad.Texto</p></div>
+                    }
+                    @if (a.Finalizado)
+                    {
+                        <form class="pilha g-8" @onsubmit="AdendoAsync" @onsubmit:preventDefault data-form-adendo>
+                            <Campo Rotulo="Adendo" Id="at-adendo" Opcional="true" Erro="@_rAdendo?.Erro("Texto")" Dica="Corrige ou completa sem apagar o que estava escrito; fica com o seu nome e a hora.">
+                                <textarea class="entrada" id="at-adendo" rows="3" value="@_adendo" @oninput="e => _adendo = e.Value?.ToString()"></textarea>
+                            </Campo>
+                            <div><Botao Enviar="true" RotuloAoGravar="Gravando…" data-acao="adendo">Gravar adendo</Botao></div>
+                        </form>
+                    }
+                }
+            </section>
+
+            <section class="cartao pilha g-16" aria-labelledby="at-receita" data-receita>
+                <div class="linha g-8"><h2 id="at-receita" class="cartao__titulo cresce">Receita</h2>
+                    @if (a.PodeEditar && _extras?.UltimaReceita is { } ultima)
+                    {
+                        <Botao Tipo="texto" Compacto="true" Icone="seta" OnClick="() => RepetirReceita(ultima)" Dica="@($"De {Formato.DataHora(ultima.EmitidaEm)} · {ultima.Profissional}")" data-acao="repetir-receita">Repetir a última receita</Botao>
+                    }
+                    @if (a.PodeEditar && _modelos.Count > 0)
+                    {
+                        <span class="atendimento-modelos" role="group" aria-label="Modelos de receita">
+                            @foreach (var m in _modelos)
+                            {
+                                <button type="button" class="filtro" @onclick="() => UsarModelo(m)" data-modelo="@m.Nome">@m.Nome</button>
+                            }
+                        </span>
+                    }
+                </div>
+                @foreach (var p in a.Prescricoes)
+                {
+                    <div class="atendimento-doc" data-prescricao>
+                        <ol class="atendimento-doc__itens">@foreach (var it in p.Itens) {<li>@it</li>}</ol>
+                        @if (p.Orientacoes is not null) {<p class="t-12 suave">@p.Orientacoes</p>}
+                        <Botao Compacto="true" Tipo="texto" Icone="arquivo" Href="@($"consultorio/imprimir/{a.Id}?doc=receita&id={p.Id}")" data-acao="imprimir-receita">Imprimir</Botao>
+                    </div>
+                }
+                @if (a.PodeEditar)
+                {
+                    <Campo Rotulo="Medicamentos (um por linha)" Id="at-itens" Erro="@_rReceita?.Erro("Itens")" Opcional="@(a.Prescricoes.Count > 0)">
+                        <textarea class="entrada" id="at-itens" rows="3" value="@_itens" @oninput="e => _itens = e.Value?.ToString()" placeholder="Dipirona 500 mg — 1 comprimido de 6/6 h se dor, por 3 dias" data-campo-itens></textarea>
+                    </Campo>
+                    <CampoTexto Rotulo="Orientações" Id="at-orientacoes" @bind-Valor="_orientacoes" Opcional="true" />
+                    <div class="linha g-8">
+                        <Botao OnClick="PrescreverAsync" RotuloAoGravar="Gerando…" Desabilitado="string.IsNullOrWhiteSpace(_itens)" data-acao="gerar-receita">Gerar receita</Botao>
+                        <span class="ancora"><Botao Tipo="texto" Compacto="true" OnClick="() => _novoModelo = string.Empty" Desabilitado="string.IsNullOrWhiteSpace(_itens)" data-acao="salvar-modelo">Salvar como modelo</Botao>
+                            <PopOut Aberto="_novoModelo is not null" OnFechar="() => _novoModelo = null" Rotulo="Salvar como modelo">
+                                <form class="pilha g-16" @onsubmit="SalvarModeloAsync" @onsubmit:preventDefault>
+                                    <CampoTexto Rotulo="Nome do modelo" Id="at-modelo" @bind-Valor="_novoModelo" Exemplo="Lombalgia" Erro="@_rModelo?.Erro("Nome")" />
+                                    <Botao Tipo="principal" Enviar="true" RotuloAoGravar="Salvando…">Salvar</Botao>
+                                </form>
+                            </PopOut></span>
+                    </div>
+                }
+                else if (a.Prescricoes.Count == 0)
+                {
+                    <p class="t-12 suave">Nenhuma receita neste atendimento.</p>
+                }
+            </section>
+
+            <section class="cartao pilha g-16" aria-labelledby="at-documentos" data-documentos>
+                <h2 id="at-documentos" class="cartao__titulo">Atestado e declaração</h2>
+                @foreach (var at in a.Atestados)
+                {
+                    <div class="atendimento-doc" data-atestado><Celula Sub="@($"Nº {at.Codigo}{(at.Cid is { } cid ? $" · CID {cid}" : string.Empty)}")">Atestado de @(at.Dias == 1 ? "1 dia" : $"{at.Dias} dias")</Celula>
+                        <Botao Compacto="true" Tipo="texto" Icone="arquivo" Href="@($"consultorio/imprimir/{a.Id}?doc=atestado&id={at.Id}")" data-acao="imprimir-atestado">Imprimir</Botao></div>
+                }
+                @if (a.PodeEditar)
+                {
+                    <form class="atendimento-atestado" @onsubmit="AtestarAsync" @onsubmit:preventDefault>
+                        <CampoTexto Rotulo="Dias de afastamento" Id="at-dias" Numerico="true" @bind-Valor="_dias" Exemplo="1" Classe="larg-campo-curto" Erro="@_rAtestado?.Erro("Dias")" />
+                        <CampoTexto Rotulo="CID no atestado" Id="at-cid-atestado" @bind-Valor="_cidAtestado" Opcional="true" Classe="larg-campo-curto" Erro="@_rAtestado?.Erro("Cid")" />
+                        <label class="marca"><input type="checkbox" checked="@_cidAutorizado" @onchange="e => _cidAutorizado = e.Value is true" /> O paciente autorizou o CID</label>
+                        <Botao Enviar="true" RotuloAoGravar="Emitindo…" data-acao="emitir-atestado">Emitir atestado</Botao>
+                    </form>
+                }
+                <div class="linha g-8">
+                    <Botao Tipo="texto" Compacto="true" Icone="arquivo" Href="@($"consultorio/imprimir/{a.Id}?doc=declaracao")" data-acao="declaracao">Declaração de comparecimento</Botao>
+                </div>
+            </section>
+
+            <section class="cartao pilha g-16" aria-labelledby="at-exames" data-exames>
+                <h2 id="at-exames" class="cartao__titulo">Pedido de exame</h2>
+                @foreach (var e in a.Exames)
+                {
+                    <div class="atendimento-doc" data-exame><Celula Sub="@(e.Indicacao ?? (e.EmParceria ? "em parceria" : null))">@e.Exame</Celula>
+                        <Selo Texto="@(e.EmParceria ? "Em parceria" : "A recepção encaminha")" Tipo="@(e.EmParceria ? "info" : "")" /></div>
+                }
+                @if (a.Exames.Count > 0) {<Botao Compacto="true" Tipo="texto" Icone="arquivo" Href="@($"consultorio/imprimir/{a.Id}?doc=exames")" data-acao="imprimir-exames">Imprimir pedido</Botao>}
+                @if (a.PodeEditar)
+                {
+                    <form class="atendimento-atestado" @onsubmit="PedirExameAsync" @onsubmit:preventDefault>
+                        <CampoTexto Rotulo="Exame" Id="at-exame" @bind-Valor="_exame" Exemplo="Hemograma completo" Erro="@_rExame?.Erro("Exame")" />
+                        <CampoTexto Rotulo="Indicação" Id="at-indicacao" @bind-Valor="_indicacao" Opcional="true" />
+                        <Botao Enviar="true" RotuloAoGravar="Pedindo…" data-acao="pedir-exame">Pedir exame</Botao>
+                    </form>
+                }
+            </section>
+
+            <ProcedimentosDoAtendimento Atendimento="a" />
+            <RetornoDoAtendimento Atendimento="a" />
+            @* v8: laudo, encaminhamento, termo de consentimento e receita de controle especial. *@
+            <DocumentosDoAtendimento AtendimentoId="a.Id" PodeEditar="a.PodeEditar" Extras="_extras" AoEmitir="CarregarExtrasAsync" />
+
+            <section class="cartao pilha g-16" aria-labelledby="at-anexos" data-anexos>
+                <h2 id="at-anexos" class="cartao__titulo">Arquivos deste atendimento</h2>
+                @if (a.Anexos.Count > 0)
+                {
+                    <ul class="lista-simples">
+                        @foreach (var x in a.Anexos)
+                        {
+                            <li><Celula Sub="@($"{RotulosDoConsultorio.Rotulo(x.Tipo)} · {x.NomeOriginal}")">@x.Descricao</Celula><Botao Tipo="texto" Compacto="true" OnClick="() => VerAsync(x)">Ver</Botao></li>
+                        }
+                    </ul>
+                }
+                @if (a.PodeEditar)
+                {
+                    <div class="atendimento-envio">
+                        <CampoSelecao Rotulo="Tipo" Id="at-tipo-anexo" Opcoes="TiposDeAnexo" @bind-Valor="_tipoAnexo" Classe="larg-campo-medio" />
+                        <label class="soltar" for="at-arquivo" data-soltar>
+                            <Icone Nome="enviar" /><span><strong>Escolher arquivo</strong> ou soltar aqui · foto, PDF ou exame, até 10 MB</span>
+                            <InputFile id="at-arquivo" class="so-leitor" accept="image/*,application/pdf" OnChange="AnexarAsync" />
+                        </label>
+                        @if (_rAnexo?.Erro("Arquivo") is { } erroArquivo) {<p class="erro-msg" role="alert" data-erro-campo><Icone Nome="erro" /><span>@erroArquivo</span></p>}
+                    </div>
+                }
+            </section>
+        </div>
+    </div>
+}
+
+<VisorDeArquivo Arquivo="_visto" OnFechar="() => _visto = null" />
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+
+    private sealed class Evolucao
+    {
+        public string? Queixa, Pas, Pad, Fc, Temp, Sat, Peso, Texto, Cid;
+    }
+
+    private sealed class FormularioDoResumo
+    {
+        public string? Alergias { get; set; }
+        public string? Remedios { get; set; }
+    }
+
+    private static readonly IReadOnlyList<Opcao> TiposDeAnexo =
+        Enum.GetValues<TipoDeAnexo>().Select(t => new Opcao(t.ToString(), RotulosDoConsultorio.Rotulo(t))).ToList();
+
+    private AtendimentoNaTela? _a;
+    private HistoricoDoPaciente? _historico;
+    private IReadOnlyList<AnexoNaTela> _anexos = [];
+    private IReadOnlyList<ModeloDePrescricaoNaTela> _modelos = [];
+    private ExtrasDoAtendimento? _extras;
+    private bool _carregando = true, _falhou, _pessoaAberta, _ultimaInteira, _cidAutorizado;
+    private DateTimeOffset? _falhouEm, _salvoEm;
+    private Evolucao _ev = new();
+    private CancellationTokenSource? _pausa;
+    private string? _itens, _orientacoes, _novoModelo, _dias = "1", _cidAtestado, _exame, _indicacao, _adendo, _tipoAnexo = nameof(TipoDeAnexo.ResultadoDeExame);
+    private FormularioDoResumo? _resumo;
+    private ResultadoDaAcao? _rEvolucao, _rReceita, _rModelo, _rAtestado, _rExame, _rAnexo, _rAdendo, _rResumo;
+    private VisorDeArquivo.ArquivoAberto? _visto;
+
+    protected override Task OnInitializedAsync() => CarregarAsync();
+
+    private async Task CarregarAsync()
+    {
+        _carregando = true;
+        _falhou = false;
+        try
+        {
+            _a = await Servico.AtendimentoAsync(Id);
+            if (_a is { } a)
+            {
+                _ev = new Evolucao
+                {
+                    Queixa = a.Queixa, Texto = a.Evolucao, Cid = a.Cid,
+                    Pas = a.Sinais.PressaoSistolica?.ToString(Formato.PtBr), Pad = a.Sinais.PressaoDiastolica?.ToString(Formato.PtBr),
+                    Fc = a.Sinais.FrequenciaCardiaca?.ToString(Formato.PtBr), Temp = a.Sinais.Temperatura?.ToString(Formato.PtBr),
+                    Sat = a.Sinais.Saturacao?.ToString(Formato.PtBr), Peso = a.Sinais.Peso?.ToString(Formato.PtBr),
+                };
+                _salvoEm = a.EvolucaoAlteradaEm;
+                var historico = Servico.HistoricoAsync(a.PacienteId);
+                var anexos = Servico.AnexosAsync(a.PacienteId);
+                var modelos = Servico.ModelosAsync();
+                var extras = Documentos.ExtrasAsync(a.Id);
+                await Task.WhenAll(historico, anexos, modelos, extras);
+                _historico = historico.Result;
+                _anexos = anexos.Result;
+                _modelos = modelos.Result;
+                _extras = extras.Result;
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogError(ex, "Atendimento {Id}: não lido", Id);
+            _falhou = true;
+            _falhouEm = Relogio.Agora;
+        }
+        finally
+        {
+            _carregando = false;
+        }
+    }
+
+    /// <summary>A evolução do último atendimento ANTES deste (o histórico vem do mais novo para o mais antigo).</summary>
+    private ItemDoHistorico? UltimaEvolucao() =>
+        _historico?.Itens.FirstOrDefault(i => i.Tipo == TipoNoHistorico.Evolucao && i.AtendimentoId != Id && !string.IsNullOrWhiteSpace(i.Detalhe));
+
+    // ───────── A evolução salva sozinha: 1,2 s depois da última tecla (nada se perde se a aba fechar no meio). ─────────
+    private void Mudou(Action mudar)
+    {
+        mudar();
+        _pausa?.Cancel();
+        _pausa?.Dispose();
+        _pausa = new CancellationTokenSource();
+        var token = _pausa.Token;
+        _ = Task.Delay(TimeSpan.FromMilliseconds(1200), token).ContinueWith(async t =>
+        {
+            if (t.IsCanceled) return;
+            await InvokeAsync(async () => { await SalvarEvolucaoAsync(); StateHasChanged(); });
+        }, TaskScheduler.Default);
+    }
+
+    private EvolucaoInformada Informada()
+    {
+        static int? Inteiro(string? s) => int.TryParse(s, System.Globalization.NumberStyles.Integer, Formato.PtBr, out var n) ? n : null;
+        static decimal? Decimal(string? s) => decimal.TryParse(s, System.Globalization.NumberStyles.Number, Formato.PtBr, out var n) ? n : null;
+        var sinais = new SinaisVitais(Inteiro(_ev.Pas), Inteiro(_ev.Pad), Inteiro(_ev.Fc), Decimal(_ev.Temp), Inteiro(_ev.Sat), Decimal(_ev.Peso));
+        return new EvolucaoInformada(Vazio(_ev.Queixa), null, sinais, Vazio(_ev.Texto), Vazio(_ev.Cid));
+    }
+
+    private static string? Vazio(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+
+    private async Task SalvarEvolucaoAsync()
+    {
+        if (_a is not { PodeEditar: true } a) return;
+        _rEvolucao = await Servico.SalvarEvolucaoAsync(a.Id, Informada());
+        if (_rEvolucao.Ok) { _salvoEm = Relogio.Agora; _rEvolucao = null; _a = a with { Evolucao = Vazio(_ev.Texto), EvolucaoAlteradaEm = _salvoEm }; }
+    }
+
+    private async Task FinalizarAsync()
+    {
+        if (_a is not { } a) return;
+        _pausa?.Cancel();
+        var cobranca = a.Particular ? "A cobrança do particular vai ao balcão." : "A guia fica pendente para o faturamento.";
+        if (!await Dialogos.ConfirmarAsync("Finalizar o atendimento?", $"A evolução não muda mais (a correção entra como adendo). {cobranca}", "Finalizar")) return;
+        var r = await Servico.FinalizarAsync(a.Id, Informada());
+        if (!r.Resultado.Ok) { _rEvolucao = r.Resultado; Notificacoes.Erro(r.Resultado.Erros.Count > 0 ? r.Resultado.Erros.Values.First() : r.Resultado.Mensagem); return; }
+        Notificacoes.Sucesso(r.Finalizado?.Cobranca?.Frase ?? r.Finalizado?.GuiaPendente ?? "Atendimento finalizado.");
+        Nav.NavigateTo("consultorio");
+    }
+
+    private async Task AdendoAsync()
+    {
+        if (_a is not { } a) return;
+        _rAdendo = await Servico.AdicionarAdendoAsync(a.Id, _adendo);
+        if (_rAdendo.Ok) { Notificacoes.Sucesso(_rAdendo.Mensagem); _adendo = null; _rAdendo = null; await CarregarAsync(); }
+    }
+
+    private void UsarModelo(ModeloDePrescricaoNaTela m)
+    {
+        _itens = string.Join('\n', new[] { _itens?.TrimEnd() }.Where(x => !string.IsNullOrEmpty(x)).Concat(m.Itens));
+        _orientacoes = string.IsNullOrWhiteSpace(_orientacoes) ? m.Orientacoes : _orientacoes;
+    }
+
+    // ───────── v8: atalhos do médico (repetir a última receita, frases prontas, CIDs favoritos). ─────────
+    private async Task CarregarExtrasAsync() => _extras = await Documentos.ExtrasAsync(Id);
+
+    /// <summary>Traz a última receita do paciente para o campo: o médico confere e gera (nada é emitido sozinho).</summary>
+    private void RepetirReceita(ReceitaAnterior r)
+    {
+        _itens = string.Join('\n', r.Itens);
+        _orientacoes = r.Orientacoes;
+    }
+
+    private void UsarFrase(ModeloDeTextoNaTela f) =>
+        Mudou(() => _ev.Texto = string.IsNullOrWhiteSpace(_ev.Texto) ? f.Texto : $"{_ev.Texto.TrimEnd()}\n{f.Texto}");
+
+    private IReadOnlyList<string> Itens() => (_itens ?? string.Empty).Split('\n').Select(i => i.Trim()).Where(i => i.Length > 0).ToList();
+
+    private async Task PrescreverAsync()
+    {
+        if (_a is not { } a) return;
+        _rReceita = await Servico.PrescreverAsync(a.Id, Itens(), _orientacoes);
+        if (!_rReceita.Ok) return;
+        Notificacoes.Sucesso(_rReceita.Mensagem);
+        _itens = _orientacoes = null;
+        _rReceita = null;
+        await CarregarAsync();
+    }
+
+    private async Task SalvarModeloAsync()
+    {
+        _rModelo = await Servico.SalvarModeloAsync(null, new ModeloInformado(_novoModelo, Itens(), _orientacoes));
+        if (!_rModelo.Ok) return;
+        Notificacoes.Sucesso(_rModelo.Mensagem);
+        _novoModelo = null;
+        _rModelo = null;
+        _modelos = await Servico.ModelosAsync();
+    }
+
+    private async Task AtestarAsync()
+    {
+        if (_a is not { } a) return;
+        if (!int.TryParse(_dias, out var dias)) { _rAtestado = ResultadoDaAcao.Recusado("Nada foi gravado.", new Dictionary<string, string> { ["Dias"] = "Quantos dias? Só o número." }); return; }
+        var r = await Servico.EmitirAtestadoAsync(a.Id, new AtestadoInformado(dias, Vazio(_cidAtestado), _cidAutorizado, null));
+        _rAtestado = r.Resultado.Ok ? null : r.Resultado;
+        if (!r.Resultado.Ok) return;
+        Notificacoes.Sucesso(r.Resultado.Mensagem);
+        _dias = "1";
+        _cidAtestado = null;
+        _cidAutorizado = false;
+        await CarregarAsync();
+    }
+
+    private async Task PedirExameAsync()
+    {
+        if (_a is not { } a) return;
+        _rExame = await Servico.PedirExameAsync(a.Id, new PedidoDeExameInformado(null, _exame, _indicacao));
+        if (!_rExame.Ok) return;
+        Notificacoes.Sucesso(_rExame.Mensagem);
+        _exame = _indicacao = null;
+        _rExame = null;
+        await CarregarAsync();
+    }
+
+    private const long TamanhoMaximo = 10 * 1024 * 1024;
+
+    private async Task AnexarAsync(InputFileChangeEventArgs e)
+    {
+        if (_a is not { } a) return;
+        var f = e.File;
+        if (f.Size > TamanhoMaximo) { _rAnexo = ResultadoDaAcao.Recusado("Nada foi gravado.", new Dictionary<string, string> { ["Arquivo"] = "O arquivo passa de 10 MB: reduza a foto ou envie o PDF." }); return; }
+        var tipo = Enum.TryParse<TipoDeAnexo>(_tipoAnexo, out var t) ? t : TipoDeAnexo.Outro;
+        await using var s = f.OpenReadStream(TamanhoMaximo);
+        _rAnexo = await Servico.AnexarAsync(new AnexoInformado(a.PacienteId, a.Id, tipo, Path.GetFileNameWithoutExtension(f.Name), null, f.Name, f.ContentType), s);
+        if (!_rAnexo.Ok) { if (_rAnexo.Erros.Count == 0) Notificacoes.Erro(_rAnexo.Mensagem); return; }
+        Notificacoes.Sucesso(_rAnexo.Mensagem);
+        _rAnexo = null;
+        await CarregarAsync();
+    }
+
+    private async Task VerAsync(AnexoNaTela x) => _visto = await VisorDeArquivo.AbrirAsync(Servico, x);
+
+    private void AbrirResumo() => _resumo = new FormularioDoResumo { Alergias = _historico?.Resumo?.Alergias, Remedios = _historico?.Resumo?.MedicamentosEmUso };
+
+    private async Task SalvarResumoAsync()
+    {
+        if (_a is not { } a || _resumo is not { } r) return;
+        _rResumo = await Servico.SalvarResumoClinicoAsync(a.PacienteId, new ResumoClinicoInformado(Vazio(r.Alergias), Vazio(r.Remedios)));
+        if (!_rResumo.Ok) return;
+        Notificacoes.Sucesso(_rResumo.Mensagem);
+        _resumo = null;
+        _rResumo = null;
+        _historico = await Servico.HistoricoAsync(a.PacienteId);
+    }
+
+    private static string Sinais(SinaisVitais s) =>
+        string.Join(" · ", new[]
+        {
+            s.PressaoSistolica is { } ps && s.PressaoDiastolica is { } pd ? $"PA {ps}×{pd}" : null,
+            s.FrequenciaCardiaca is { } fc ? $"pulso {fc}" : null,
+            s.Temperatura is { } t ? $"{t.ToString("0.0", Formato.PtBr)} °C" : null,
+            s.Saturacao is { } sat ? $"sat. {sat}%" : null,
+            s.Peso is { } p ? $"{p.ToString("0.0", Formato.PtBr)} kg" : null,
+        }.Where(x => x is not null));
+
+    public void Dispose()
+    {
+        _pausa?.Cancel();
+        _pausa?.Dispose();
+    }
+}

@@ -1,0 +1,272 @@
+using System.Collections.Concurrent;
+using CDML.Aplicacao.Consultorio;
+using CDML.Aplicacao.Portas;
+using CDML.Aplicacao.Recepcao;
+using CDML.Dominio.Consultorio;
+using CDML.Dominio.Financeiro;
+using CDML.Web.Contratos;
+
+namespace CDML.Web.Previa;
+
+/// <summary>
+/// Consultório v8 na prévia: documentos, fichas estruturadas, textos prontos e CIDs favoritos, em memória, com as regras do
+/// domínio (DocumentoClinico.Conferir, ModeloDeFicha, ModeloDeTexto, CidFavorito, FichaPreenchida.Normalizar). Dados fictícios.
+/// </summary>
+public sealed partial class ConsultorioDaPrevia
+{
+    /// <summary>A profissional ligada à pessoa da prévia (Dra. Lívia Moraes) e um colega da mesma especialidade.</summary>
+    internal static readonly Guid ProfissionalDaPrevia = new("5e0c1d2a-7b3f-4c11-9a62-0b7e1f3a8d41");
+    private static readonly Guid ColegaDaPrevia = new("a3f1c2d4-5e6f-4a7b-8c9d-0e1f2a3b4c5d");
+    private const string EspecialidadeDaPrevia = "Clínica geral";
+
+    internal sealed record DocumentoGuardado(DocumentoClinicoNaTela Dados, Guid PacienteId);
+
+    internal sealed record FichaGuardada(FichaPreenchidaNaTela Dados, Guid AtendimentoId);
+
+    internal readonly ConcurrentDictionary<Guid, DocumentoGuardado> Documentos = new();
+    internal readonly ConcurrentDictionary<Guid, ModeloDeFicha> ModelosDeFicha = new();
+    internal readonly ConcurrentDictionary<Guid, ModeloDeTexto> Textos = new();
+    internal readonly ConcurrentDictionary<Guid, CidFavorito> Cids = new();
+    internal readonly ConcurrentDictionary<(Guid, UsoDoModeloDeFicha), FichaGuardada> Fichas = new();
+    private int _semeado;
+
+    public IDocumentosNaTela Documentacao(IServiceProvider sp) => new Docs(this,
+        sp.GetRequiredService<IAgendaNaTela>(), sp.GetRequiredService<IPacientesNaTela>(), sp.GetRequiredService<IUsuarioAtual>(), sp.GetRequiredService<IRelogio>());
+
+    /// <summary>Os documentos e as fichas no histórico do paciente (a mesma forma do motor).</summary>
+    internal IEnumerable<ItemDoHistorico> ItensDosDocumentos(Guid pacienteId)
+    {
+        foreach (var d in Documentos.Values.Where(d => d.PacienteId == pacienteId).Select(d => d.Dados))
+        {
+            var detalhe = d.Tipo == TipoDeDocumentoClinico.ReceitaDeControleEspecial ? string.Join(" · ", d.Itens) : d.Texto;
+            yield return new ItemDoHistorico(TipoNoHistorico.Documento, d.Id, d.AtendimentoId, d.EmitidoEm, RotulosDosDocumentos.TituloNoHistorico(d.Tipo, d.Titulo, d.Itens.Count),
+                detalhe, d.Profissional);
+        }
+
+        foreach (var f in Fichas.Values.Where(f => Atendimentos.TryGetValue(f.AtendimentoId, out var r) && r.PacienteId == pacienteId))
+        {
+            var r = Atendimentos[f.AtendimentoId];
+            yield return new ItemDoHistorico(TipoNoHistorico.Ficha, f.Dados.Id, f.AtendimentoId, f.Dados.AlteradaEm, $"{RotulosDosDocumentos.Rotulo(f.Dados.Uso)} · {f.Dados.Modelo}",
+                f.Dados.Resumo, r.Profissional);
+        }
+    }
+
+    /// <summary>Os modelos, as frases e os CIDs de partida da Dra. Lívia (uma vez por prévia).</summary>
+    private void SemearModelos(DateTimeOffset agora)
+    {
+        if (Interlocked.Exchange(ref _semeado, 1) == 1) return;
+        foreach (var m in new[]
+        {
+            ModeloDeFicha.Criar(ProfissionalDaPrevia, UsoDoModeloDeFicha.Anamnese, "Primeira consulta", null,
+            [
+                ("Há quanto tempo?", TipoDeCampo.Texto, null), ("Fuma?", TipoDeCampo.SimNao, null), ("Bebe?", TipoDeCampo.SimNao, null),
+                ("Hipertenso?", TipoDeCampo.SimNao, null), ("Diabético?", TipoDeCampo.SimNao, null), ("Glicemia capilar", TipoDeCampo.Numero, "mg/dL"),
+            ], agora.AddDays(-20)),
+            ModeloDeFicha.Criar(ProfissionalDaPrevia, UsoDoModeloDeFicha.Evolucao, "Retorno de lombalgia", null,
+            [
+                ("Dor de 0 a 10", TipoDeCampo.Numero, null), ("Melhorou com o remédio?", TipoDeCampo.SimNao, null),
+                ("Faz os exercícios?", TipoDeCampo.SimNao, null), ("Conduta", TipoDeCampo.Texto, null),
+            ], agora.AddDays(-12)),
+            ModeloDeFicha.Criar(ColegaDaPrevia, UsoDoModeloDeFicha.Anamnese, "Check-up adulto", EspecialidadeDaPrevia,
+            [
+                ("Atividade física por semana", TipoDeCampo.Texto, null), ("Vacinas em dia?", TipoDeCampo.SimNao, null),
+                ("Circunferência abdominal", TipoDeCampo.Numero, "cm"),
+            ], agora.AddDays(-40)),
+        })
+        {
+            ModelosDeFicha[m.Id] = m;
+        }
+
+        foreach (var t in new[]
+        {
+            ModeloDeTexto.Criar(ProfissionalDaPrevia, TipoDeModeloDeTexto.Laudo, "Relatório para o trabalho",
+                "Paciente em acompanhamento nesta clínica por dor lombar mecânica, em tratamento clínico e fisioterapia. Apto às atividades, evitando carregar peso acima de 10 kg por 30 dias.", agora),
+            ModeloDeTexto.Criar(ProfissionalDaPrevia, TipoDeModeloDeTexto.Encaminhamento, "Ortopedia por lombalgia",
+                "Encaminho para avaliação de lombalgia há mais de 6 semanas, sem melhora com analgesia e fisioterapia. Sem sinais de alarme.", agora),
+            ModeloDeTexto.Criar(ProfissionalDaPrevia, TipoDeModeloDeTexto.TermoDeConsentimento, "Infiltração no joelho",
+                "Eu, {paciente}, autorizo {profissional} a realizar infiltração no joelho em {data}. Fui informado(a) do objetivo, dos riscos (dor no local, infecção, reação ao medicamento) e das alternativas, e tive minhas dúvidas respondidas.", agora),
+            ModeloDeTexto.Criar(ProfissionalDaPrevia, TipoDeModeloDeTexto.FraseDaEvolucao, null, "Exame físico sem alterações.", agora),
+            ModeloDeTexto.Criar(ProfissionalDaPrevia, TipoDeModeloDeTexto.FraseDaEvolucao, "Sinais de alarme", "Orientado sobre sinais de alarme; retorno antes se piorar.", agora),
+            ModeloDeTexto.Criar(ProfissionalDaPrevia, TipoDeModeloDeTexto.FraseDaEvolucao, "Retorno 30 dias", "Retorno em 30 dias com os exames.", agora),
+        })
+        {
+            Textos[t.Id] = t;
+        }
+
+        foreach (var c in new[] { ("M54.5", "Dor lombar baixa"), ("J06.9", "Infecção das vias aéreas superiores"), ("I10", "Hipertensão essencial"), ("J30.4", "Rinite alérgica") })
+        {
+            var f = CidFavorito.Criar(ProfissionalDaPrevia, c.Item1, c.Item2, agora);
+            Cids[f.Id] = f;
+        }
+    }
+
+    private sealed class Docs(ConsultorioDaPrevia banco, IAgendaNaTela agenda, IPacientesNaTela pacientes, IUsuarioAtual usuario, IRelogio relogio) : IDocumentosNaTela
+    {
+        /// <summary>A clínica da prévia (fictícia; o CNPJ entra pela configuração na instalação).</summary>
+        private static readonly ClinicaNoDocumento Clinica = new("Centro Médico Lagomar (prévia)", "Rua das Acácias, 120 · Centro (fictício)", "(21) 3000-0000", null);
+
+        public Task<ClinicaNoDocumento> ClinicaAsync(CancellationToken ct = default) => Task.FromResult(Clinica);
+
+        private bool Atende => usuario.Pode(PermissoesDoConsultorio.Atender);
+
+        private async Task<bool> LeAsync(CancellationToken ct) =>
+            usuario.Pode(PermissoesDoConsultorio.VerProntuario) && (await agenda.MinhaAgendaAsync(relogio.Hoje, ct)).Ligado;
+
+        private List<ModeloDeFichaNaTela> Modelos() =>
+            banco.ModelosDeFicha.Values.Where(m => m.ServePara(ProfissionalDaPrevia, EspecialidadeDaPrevia))
+                .OrderByDescending(m => m.ProfissionalId == ProfissionalDaPrevia).ThenByDescending(m => m.AlteradoEm)
+                .Select(m => new ModeloDeFichaNaTela(m.Id, m.Uso, m.Nome, m.Especialidade, m.ProfissionalId == ProfissionalDaPrevia,
+                    m.Campos.Select(c => new CampoNaTela(c.Rotulo, c.Tipo, c.Unidade)).ToList()))
+                .ToList();
+
+        private List<ModeloDeTextoNaTela> TextosAtivos() =>
+            banco.Textos.Values.Where(t => t.Ativo).OrderBy(t => t.Tipo).ThenBy(t => t.Nome).Select(t => new ModeloDeTextoNaTela(t.Id, t.Tipo, t.Nome, t.Texto)).ToList();
+
+        private List<CidFavoritoNaTela> CidsDela() =>
+            banco.Cids.Values.OrderBy(c => c.Cid, StringComparer.Ordinal).Select(c => new CidFavoritoNaTela(c.Id, c.Cid, c.Descricao)).ToList();
+
+        public async Task<ExtrasDoAtendimento?> ExtrasAsync(Guid atendimentoId, CancellationToken ct = default)
+        {
+            banco.SemearModelos(relogio.Agora);
+            if (!await LeAsync(ct) || !banco.Atendimentos.TryGetValue(atendimentoId, out var r)) return null;
+            var modelos = Modelos();
+            var ultima = banco.Atendimentos.Values.Where(x => x.PacienteId == r.PacienteId && x.Id != r.Id)
+                .SelectMany(x => x.Prescricoes).OrderByDescending(p => p.EmitidaEm).FirstOrDefault();
+            return new ExtrasDoAtendimento(r.Id,
+                banco.Documentos.Values.Where(d => d.Dados.AtendimentoId == r.Id).Select(d => d.Dados).OrderBy(d => d.EmitidoEm).ToList(),
+                TextosAtivos(), modelos, modelos.GroupBy(m => m.Uso).ToDictionary(g => g.Key, g => (g.FirstOrDefault(m => m.Meu) ?? g.First()).Id),
+                banco.Fichas.Values.Where(f => f.AtendimentoId == r.Id).Select(f => f.Dados).ToList(), CidsDela(),
+                ultima is null ? null : new ReceitaAnterior(ultima.Id, ultima.Itens, ultima.Orientacoes, ultima.Profissional, ultima.EmitidaEm));
+        }
+
+        public async Task<DocumentoEmitido> EmitirAsync(Guid atendimentoId, DocumentoInformado documento, CancellationToken ct = default)
+        {
+            if (!Atende || !banco.Atendimentos.TryGetValue(atendimentoId, out var r)) return new DocumentoEmitido(ResultadoDaAcao.Recusado("Atendimento não encontrado."), null);
+            try
+            {
+                var texto = documento.Texto;
+                var nome = documento.Titulo;
+                if (documento.ModeloId is { } mid && banco.Textos.TryGetValue(mid, out var modelo))
+                {
+                    texto = ModeloDeTexto.Preencher(string.IsNullOrWhiteSpace(texto) ? modelo.Texto : texto, r.Paciente, r.Profissional, r.Data);
+                    nome = string.IsNullOrWhiteSpace(nome) && documento.Tipo == TipoDeDocumentoClinico.TermoDeConsentimento ? ModeloDeTexto.TituloDoTermo(modelo.Nome) : nome;
+                }
+
+                var (titulo, t, esp, cid, itens) = DocumentoClinico.Conferir(documento.Tipo, nome, texto, documento.Especialidade, documento.Cid,
+                    documento.CidAutorizadoPeloPaciente, documento.Itens);
+                var id = Guid.NewGuid();
+                var ficha = await pacientes.ObterAsync(r.PacienteId, ct);
+                var d = new DocumentoClinicoNaTela(id, r.Id, documento.Tipo, DocumentoClinico.Gerar(documento.Tipo, id, relogio.Agora), titulo, t, esp, cid, itens,
+                    r.Paciente, r.Idade, ficha?.Dados.Cpf, r.Profissional, "CRM 000000/RJ (fictício)", Clinica, r.Data, relogio.Agora);
+                banco.Documentos[id] = new DocumentoGuardado(d, r.PacienteId);
+                return new DocumentoEmitido(ResultadoDaAcao.Feito($"{RotulosDosDocumentos.Rotulo(d.Tipo)} pronto para imprimir", id), d);
+            }
+            catch (RegraVioladaException e)
+            {
+                return new DocumentoEmitido(Recusa(e), null);
+            }
+        }
+
+        public async Task<DocumentoClinicoNaTela?> DocumentoAsync(Guid documentoId, CancellationToken ct = default) =>
+            await LeAsync(ct) && banco.Documentos.TryGetValue(documentoId, out var d) ? d.Dados : null;
+
+        public Task<ResultadoDaAcao> PreencherFichaAsync(Guid atendimentoId, Guid modeloId, IReadOnlyDictionary<string, string?> respostas, CancellationToken ct = default)
+        {
+            if (!Atende || !banco.Atendimentos.TryGetValue(atendimentoId, out var r)) return Task.FromResult(ResultadoDaAcao.Recusado("Atendimento não encontrado."));
+            if (r.Situacao == SituacaoDoAtendimentoClinico.Finalizado) return Task.FromResult(ResultadoDaAcao.Recusado("O atendimento já foi finalizado: a ficha não muda mais."));
+            if (!banco.ModelosDeFicha.TryGetValue(modeloId, out var m)) return Task.FromResult(ResultadoDaAcao.Recusado("Modelo não encontrado: recarregue a tela."));
+            try
+            {
+                var lidas = new Dictionary<string, string?>(respostas, StringComparer.OrdinalIgnoreCase);
+                var lista = m.Campos.Select(c => new RespostaNaTela(c.Rotulo, c.Tipo, c.Unidade, FichaPreenchida.Normalizar(c, lidas.GetValueOrDefault(c.Rotulo)))).ToList();
+                var chave = (r.Id, m.Uso);
+                var id = banco.Fichas.TryGetValue(chave, out var antes) ? antes.Dados.Id : Guid.NewGuid();
+                banco.Fichas[chave] = new FichaGuardada(new FichaPreenchidaNaTela(id, m.Uso, m.Id, m.Nome, lista, relogio.Agora), r.Id);
+                return Task.FromResult(ResultadoDaAcao.Feito("Ficha salva", id));
+            }
+            catch (RegraVioladaException e)
+            {
+                return Task.FromResult(Recusa(e));
+            }
+        }
+
+        public async Task<ModelosDoProfissional> ModelosAsync(CancellationToken ct = default)
+        {
+            banco.SemearModelos(relogio.Agora);
+            var minha = await agenda.MinhaAgendaAsync(relogio.Hoje, ct);
+            return !Atende || !minha.Ligado
+                ? new ModelosDoProfissional(false, null, null, [], [], [])
+                : new ModelosDoProfissional(true, minha.Profissional, EspecialidadeDaPrevia, Modelos(), TextosAtivos(), CidsDela());
+        }
+
+        public Task<ResultadoDaAcao> SalvarModeloDeFichaAsync(Guid? modeloId, ModeloDeFichaInformado modelo, CancellationToken ct = default) => Fazer(() =>
+        {
+            var campos = (modelo.Campos ?? []).Select(c => ((string?)c.Rotulo, c.Tipo, c.Unidade)).ToList();
+            if (modeloId is { } id && banco.ModelosDeFicha.TryGetValue(id, out var m))
+            {
+                if (m.ProfissionalId != ProfissionalDaPrevia) return ResultadoDaAcao.Recusado("Este modelo é de outro profissional: só quem criou altera.");
+                m.Alterar(modelo.Nome, modelo.Especialidade, campos, relogio.Agora);
+                return ResultadoDaAcao.Feito("Modelo salvo", m.Id);
+            }
+
+            var novo = ModeloDeFicha.Criar(ProfissionalDaPrevia, modelo.Uso, modelo.Nome, modelo.Especialidade, campos, relogio.Agora);
+            banco.ModelosDeFicha[novo.Id] = novo;
+            return ResultadoDaAcao.Feito("Modelo salvo", novo.Id);
+        });
+
+        public Task<ResultadoDaAcao> ArquivarModeloDeFichaAsync(Guid modeloId, CancellationToken ct = default) => Fazer(() =>
+        {
+            if (!banco.ModelosDeFicha.TryGetValue(modeloId, out var m) || m.ProfissionalId != ProfissionalDaPrevia) return ResultadoDaAcao.Recusado("Só quem criou arquiva o modelo.");
+            m.Arquivar(relogio.Agora);
+            return ResultadoDaAcao.Feito("Modelo arquivado");
+        });
+
+        public Task<ResultadoDaAcao> SalvarTextoAsync(Guid? modeloId, ModeloDeTextoInformado modelo, CancellationToken ct = default) => Fazer(() =>
+        {
+            if (modeloId is { } id && banco.Textos.TryGetValue(id, out var m))
+            {
+                m.Alterar(modelo.Nome, modelo.Texto, relogio.Agora);
+                return ResultadoDaAcao.Feito("Modelo salvo", m.Id);
+            }
+
+            var novo = ModeloDeTexto.Criar(ProfissionalDaPrevia, modelo.Tipo, modelo.Nome, modelo.Texto, relogio.Agora);
+            banco.Textos[novo.Id] = novo;
+            return ResultadoDaAcao.Feito(novo.Tipo == TipoDeModeloDeTexto.FraseDaEvolucao ? "Frase salva" : "Modelo salvo", novo.Id);
+        });
+
+        public Task<ResultadoDaAcao> ArquivarTextoAsync(Guid modeloId, CancellationToken ct = default) => Fazer(() =>
+        {
+            if (!banco.Textos.TryGetValue(modeloId, out var m)) return ResultadoDaAcao.Recusado("Não encontrado: recarregue a tela.");
+            m.Arquivar(relogio.Agora);
+            return ResultadoDaAcao.Feito("Arquivado");
+        });
+
+        public Task<ResultadoDaAcao> FavoritarCidAsync(string? cid, string? descricao, CancellationToken ct = default) => Fazer(() =>
+        {
+            var f = CidFavorito.Criar(ProfissionalDaPrevia, cid, descricao, relogio.Agora);
+            if (banco.Cids.Values.FirstOrDefault(c => c.Cid == f.Cid) is { } existente) return ResultadoDaAcao.Feito("CID nos favoritos", existente.Id);
+            banco.Cids[f.Id] = f;
+            return ResultadoDaAcao.Feito("CID nos favoritos", f.Id);
+        });
+
+        public Task<ResultadoDaAcao> DesfavoritarCidAsync(Guid favoritoId, CancellationToken ct = default) =>
+            Fazer(() => banco.Cids.TryRemove(favoritoId, out _) ? ResultadoDaAcao.Feito("CID fora dos favoritos") : ResultadoDaAcao.Recusado("Não encontrado: recarregue a tela."));
+
+        private Task<ResultadoDaAcao> Fazer(Func<ResultadoDaAcao> acao)
+        {
+            if (!Atende) return Task.FromResult(ResultadoDaAcao.Recusado("Só o profissional de saúde ligado a este usuário mexe nos modelos."));
+            try
+            {
+                return Task.FromResult(acao());
+            }
+            catch (RegraVioladaException e)
+            {
+                return Task.FromResult(Recusa(e));
+            }
+        }
+
+        private static ResultadoDaAcao Recusa(RegraVioladaException e) => e.Campo is { Length: > 0 } c
+            ? ResultadoDaAcao.Recusado("Nada foi gravado. Corrija o campo marcado.", new Dictionary<string, string> { [char.ToUpperInvariant(c[0]) + c[1..]] = e.Message })
+            : ResultadoDaAcao.Recusado(e.Message);
+    }
+}

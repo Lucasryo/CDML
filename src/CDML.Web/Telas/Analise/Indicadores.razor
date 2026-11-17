@@ -30,7 +30,7 @@
     <div class="painel-cab__titulo">
         <div class="linha g-8">
             <h1>Indicadores</h1>
-            <AjudaDaTela Tela="Indicadores" Serve="Mostra quanto entrou no período e quanto isso é da meta, quanto os convênios glosam, em quantos dias pagam e quanto o particular deve em atraso." Termos="Termos" />
+            <AjudaDaTela Tela="Indicadores" Serve="Mostra os atendimentos particulares (ticket médio, faltas, por profissional), quanto entrou no período e quanto isso é da meta, quanto os convênios glosam, em quantos dias pagam e quanto o particular deve em atraso." Termos="Termos" />
         </div>
         @if (_leitura.Dado is { } lido) {<p data-periodo>@RotuloDoPeriodo(lido.Intervalo)</p>}
     </div>
@@ -113,7 +113,11 @@
             }
         </FaixaDeIndicadores>
         <Abas Itens="AbasDe(d)" Ativa="@AbaAtiva(d)" AtivaChanged="x => _aba = x" Rotulo="Visões dos indicadores" />
-        if (AbaAtiva(d) == "meta" && d.ContraAMeta is { Count: > 0 } fatias)
+        if (AbaAtiva(d) == "atendimentos")
+        {
+            <AtendimentosDoParticular Inicio="d.Intervalo.Inicio" Fim="d.Intervalo.Fim" />
+        }
+        else if (AbaAtiva(d) == "meta" && d.ContraAMeta is { Count: > 0 } fatias)
         {
             var semanal = fatias[0].Tipo == TipoDeMeta.Semanal;
             var mesDaAba = semanal ? NomeDoMes(Relogio.Hoje) : NoPeriodo(d.Intervalo);
@@ -284,6 +288,8 @@
         new("Receita sobre a meta", "O que entrou na semana (de segunda a domingo) ou no mês, dividido pela meta que a gerência informou, em % inteiro arredondado para baixo: 100 % só quando a meta foi alcançada."),
         new("Ritmo por dia útil", "Quanto precisa entrar em cada dia útil que falta, contando hoje, para chegar à meta. Fim de semana e feriado não contam."),
         new("Prazo real", "Média dos dias entre a baixa da guia no portal e o retorno do convênio registrado em Guias. Não é a data do crédito conferido no banco."),
+        new("Ticket médio", "O que entrou no balcão no período dividido pelo número de recebimentos. Estorno não conta."),
+        new("Faltas", "Pacientes particulares que não vieram, sobre os atendidos mais os que faltaram, no período."),
         new("Glosa", "O valor que os convênios deixaram de pagar, dividido pelo valor apresentado, nas guias com retorno registrado no período."),
     ];
 
@@ -297,7 +303,7 @@
 
     [SupplyParameterFromQuery(Name = "definir")] public string? DefinirNaUrl { get; set; }
 
-    private string _aba = "convenios";
+    private string _aba = "atendimentos";   // o particular primeiro (pedido do dono, 16/11/2026)
     private string? _aberto;
 
     // O formulário da meta.
@@ -419,10 +425,11 @@
         return CarregarAsync();
     }
 
-    /// <summary>As abas que quem vê pode ler: Convênios pede o faturamento; Receita e meta e Particular, o financeiro.</summary>
+    /// <summary>As abas que quem vê pode ler: Atendimentos, Receita e meta e Particular pedem o financeiro; Convênios, o faturamento.</summary>
     private static List<Aba> AbasDe(IndicadoresNaTela d)
     {
         var abas = new List<Aba>();
+        if (d.Particular is not null) abas.Add(new("atendimentos", "Atendimentos"));
         if (d.Convenios is { } c) abas.Add(new("convenios", "Convênios", c.Convenios.Count));
         if (d.ContraAMeta is { Count: > 0 }) abas.Add(new("meta", "Receita e meta"));
         if (d.Particular is { } p) abas.Add(new("particular", "Particular", p.Devedores));

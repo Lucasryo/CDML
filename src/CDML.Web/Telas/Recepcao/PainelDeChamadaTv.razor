@@ -5,6 +5,7 @@
 @using P = CDML.Aplicacao.Recepcao.PermissoesDaRecepcao
 @using CDML.Aplicacao.Recepcao
 @inject IFilaNaTela Fila
+@inject IRecepcaoV8ANaTela Senhas
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject ILogger<PainelDeChamadaTv> Log
 @inject IJSRuntime JS
@@ -61,9 +62,16 @@
         }
     }
 
+    @if (!_som && !_falhou)
+    {
+        <button type="button" class="botao botao--principal botao--toque painel__ligar-som" data-acao="ligar-som" @onclick="LigarSomAsync" @onclick:stopPropagation="true">
+            <Icone Nome="sino" />Ligar som do painel
+        </button>
+    }
+
     <footer class="painel__pe">
         @if (_falhou && _painel is not null) {<span data-sem-conexao>Sem conexão agora: mostrando as últimas chamadas lidas. Tentando de novo…</span>}
-        else if (!_som) {<span data-som-desligado>Toque na tela uma vez para ligar o som das chamadas.</span>}
+        else if (!_som) {<span data-som-desligado>Som desligado: toque em "Ligar som do painel" (uma vez nesta TV).</span>}
         else {<span data-som-ligado>Som ligado.</span>}
     </footer>
 </div>
@@ -71,19 +79,30 @@
 @code {
     private readonly CancellationTokenSource _fim = new();
     private PainelDeChamada? _painel;
+    private readonly HashSet<Guid> _anunciadas = [];
     private bool _falhou, _som;
     private Guid? _nova;
 
+    /// <summary>De quanto em quanto tempo o painel relê as chamadas. 5 s na TV; os testes usam menos.</summary>
+    [Parameter] public TimeSpan Intervalo { get; set; } = TimeSpan.FromSeconds(5);
+
     protected override Task OnInitializedAsync() => LerAsync(primeira: true);
 
-    protected override void OnAfterRender(bool firstRender)
+    protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (firstRender) _ = AndarAsync(_fim.Token);
+        if (!firstRender) return;
+        _ = AndarAsync(_fim.Token);
+        // A TV que já ligou o som uma vez tenta religar sozinha; se o navegador não deixar, o botão grande continua lá.
+        try { _som = await JS.InvokeAsync<bool>("cdmlPainel.religar"); }
+        catch (JSException) { }
+        catch (JSDisconnectedException) { }
+        catch (InvalidOperationException) { }
+        if (_som) StateHasChanged();
     }
 
     private async Task AndarAsync(CancellationToken ct)
     {
-        using var relogio = new PeriodicTimer(TimeSpan.FromSeconds(5));
+        using var relogio = new PeriodicTimer(Intervalo);
         try
         {
             while (await relogio.WaitForNextTickAsync(ct))
@@ -99,20 +118,49 @@
         catch (ObjectDisposedException) { }
     }
 
-    /// <summary>Lê as chamadas. Chamada nova (outra no topo) ganha o destaque que entra e, com o som ligado, o toque.</summary>
+    /// <summary>
+    /// Lê as chamadas. Cada chamada ainda não anunciada (inclusive a rechamada da mesma pessoa, que é uma chamada nova)
+    /// ganha o destaque e, com o som ligado, os tons e a voz com nome e sala. A primeira leitura só registra o que já estava.
+    /// </summary>
+    /// <summary>As senhas chamadas (sem hora marcada) entram no mesmo painel: "Senha 012 · Ana P." e a sala. Falhar aqui não cala o painel.</summary>
+    private async Task<IReadOnlyList<SenhaNoPainel>> SenhasChamadasAsync()
+    {
+        try { return await Senhas.SenhasNoPainelAsync(_fim.Token); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Painel: senhas não lidas"); return []; }
+    }
+
+    /// <summary>
+    /// Junta as chamadas da agenda e as das senhas, da mais recente para a mais antiga. Cada chamada da senha ganha um id pela
+    /// senha e pela hora: chamar de novo é chamada nova (toca de novo), como na agenda.
+    /// </summary>
+    internal static PainelDeChamada ComSenhas(PainelDeChamada painel, IReadOnlyList<SenhaNoPainel> senhas)
+    {
+        if (senhas.Count == 0) return painel;
+        var deSenha = senhas.Select(s =>
+        {
+            var b = s.Id.ToByteArray();
+            var t = BitConverter.GetBytes(s.Em.UtcTicks);
+            for (var i = 0; i < t.Length; i++) b[i] ^= t[i];
+            return new ChamadaNoPainel(new Guid(b), $"Senha {s.Codigo} · {s.Nome}", s.Sala, s.Em);
+        });
+        return painel with { Chamadas = painel.Chamadas.Concat(deSenha).OrderByDescending(c => c.Em).ToList() };
+    }
+
     private async Task LerAsync(bool primeira)
     {
         try
         {
-            var lido = await Fila.PainelAsync(_fim.Token);
-            var antes = _painel?.Chamadas.FirstOrDefault()?.ChamadaId;
-            var agora = lido.Chamadas.FirstOrDefault()?.ChamadaId;
+            var lido = ComSenhas(await Fila.PainelAsync(_fim.Token), await SenhasChamadasAsync());
+            var novas = ChamadasNovasDoPainel.Novas(lido, _anunciadas);
             _painel = lido;
             _falhou = false;
-            if (!primeira && agora is not null && agora != antes)
+            foreach (var c in lido.Chamadas) _anunciadas.Add(c.ChamadaId);
+            if (primeira || novas.Count == 0) return;
+            _nova = novas[^1].ChamadaId;
+            foreach (var c in novas)
             {
-                _nova = agora;
-                if (_som) await TocarAsync();
+                if (!_som) break;
+                await TocarAsync(c);
             }
         }
         catch (OperationCanceledException) when (_fim.IsCancellationRequested) { }
@@ -128,16 +176,17 @@
     private async Task LigarSomAsync()
     {
         if (_som) return;
-        try { _som = await JS.InvokeAsync<bool>("cdmlPainel.ativar"); }
+        try { _som = await JS.InvokeAsync<bool>("cdmlPainel.ativar"); }  // true só com o áudio rodando de verdade
         catch (JSException) { }
         catch (JSDisconnectedException) { }
         catch (InvalidOperationException) { }
     }
 
-    private async Task TocarAsync()
+    /// <summary>Toca e anuncia. Se o navegador recusar o áudio, o pé volta a pedir o toque: a tela não diz "Som ligado" calada.</summary>
+    private async Task TocarAsync(ChamadaNoPainel c)
     {
-        try { await JS.InvokeAsync<bool>("cdmlPainel.tocar"); }
-        catch (JSException) { }
+        try { _som = await JS.InvokeAsync<bool>("cdmlPainel.tocar", c.Nome, c.Sala); }
+        catch (JSException) { _som = false; }
         catch (JSDisconnectedException) { }
         catch (InvalidOperationException) { }
     }

@@ -1,0 +1,95 @@
+@using CDML.Aplicacao.Recepcao.Relacionamento
+@inject IRelacionamentoNaTela Servico
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject ILogger<AniversariantesDoDia> Log
+@* Recepção v8 · aniversariantes do dia e da semana, ao lado do "Pede ação" da Recepção do dia. "Parabenizar" abre o
+   WhatsApp de quem está no balcão (link wa.me) com o texto pronto: nada é enviado pelo sistema. Quem faz aniversário
+   nos próximos dias aparece com o dia, sem botão (o parabéns é no dia). A regra mora em ConsultasDoRelacionamento. *@
+
+<DetalheNoLugar Classe="detalhe-lugar--na-linha" ClasseDoGatilho="botao botao--texto botao--compacto"
+                Aberto="_aberto" AoAlternar="() => _aberto = !_aberto" Rotulo="Aniversariantes" Lado="baixo-esq" Chave="aniversariantes"
+                RotuloDoGatilho="@RotuloDoGatilho" Gatilho="Gatilho" data-acao="aniversariantes">
+    <div class="agora-bloco" data-agora-bloco="aniversariantes" data-aniversariantes>
+        @if (_carregando)
+        {
+            <p class="so-leitor" role="status">Carregando os aniversariantes…</p>
+            <Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" />
+        }
+        else if (_falhou)
+        {
+            <Aviso Tipo="erro" data-aniversariantes-falha><ChildContent>Não consegui ler os aniversariantes.</ChildContent>
+                <Acao><Botao Tipo="texto" Compacto="true" OnClick="LerAsync">Tentar de novo</Botao></Acao></Aviso>
+        }
+        else if (_lista is { } l)
+        {
+            <h3 class="popout__titulo">Hoje</h3>
+            @if (l.DeHoje.Count == 0) {<p class="t-12 suave" data-ninguem-hoje>Ninguém faz aniversário hoje.</p>}
+            else
+            {
+                <ul class="agora-bloco__lista">
+                    @foreach (var a in l.DeHoje)
+                    {
+                        <li class="aniversario" data-aniversariante="@a.PacienteId">
+                            <span class="aniversario__nome">@a.Nome</span>
+                            <span class="aniversario__apoio suave num">faz @a.Anos</span>
+                            @if (a.LinkParaParabenizar is { } link)
+                            {
+                                <a class="botao botao--secundario botao--compacto aniversario__acao" href="@link" target="_blank" rel="noopener noreferrer" data-acao="parabenizar"
+                                   aria-label="@($"Parabenizar {a.Nome} pelo WhatsApp (abre numa nova aba; nada é enviado sozinho)")">Parabenizar</a>
+                            }
+                            else
+                            {
+                                <span class="aniversario__acao t-12 suave" data-sem-celular>sem celular</span>
+                            }
+                        </li>
+                    }
+                </ul>
+            }
+            <h3 class="popout__titulo">Nesta semana</h3>
+            @if (l.DaSemana.Count == 0) {<p class="t-12 suave">Ninguém nos próximos 6 dias.</p>}
+            else
+            {
+                <ul class="agora-bloco__lista">
+                    @foreach (var a in l.DaSemana)
+                    {
+                        <li class="aniversario" data-aniversariante-semana="@a.PacienteId">
+                            <span class="aniversario__nome">@a.Nome</span>
+                            <span class="aniversario__apoio suave num">@RotulosDaRecepcao.DiaDaSemana(a.Dia) · faz @a.Anos</span>
+                        </li>
+                    }
+                </ul>
+            }
+        }
+    </div>
+</DetalheNoLugar>
+
+@code {
+    private AniversariantesDaSemana? _lista;
+    private bool _carregando = true, _falhou, _aberto;
+
+    private int Hoje => _lista?.DeHoje.Count ?? 0;
+
+    private string RotuloDoGatilho => _lista is null ? "Aniversariantes" : $"Aniversariantes: {Hoje} hoje, {_lista.DaSemana.Count} nesta semana";
+
+    private RenderFragment Gatilho => __b =>
+    {
+        __b.AddContent(0, Hoje > 0 ? $"Aniversariantes {Hoje}" : "Aniversariantes");
+    };
+
+    protected override Task OnInitializedAsync() => LerAsync();
+
+    private async Task LerAsync()
+    {
+        _carregando = true;
+        _falhou = false;
+        try { _lista = await Servico.AniversariantesAsync(); }
+#pragma warning disable CA1031 // a leitura que falha vira a falha no pop-out, com "tentar de novo"; a Recepção do dia continua
+        catch (Exception ex)
+        {
+            Log.LogError(ex, "Aniversariantes: leitura falhou");
+            _falhou = true;
+        }
+#pragma warning restore CA1031
+        finally { _carregando = false; }
+    }
+}

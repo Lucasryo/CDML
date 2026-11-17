@@ -216,7 +216,7 @@ public sealed partial class ConsultasDaRecepcao(IDadosDoFinanceiro dados, IUsuar
         var ate = hoje.AddDays(DiasParaConferirCarteirinha);
         var itens = await NaTelaAsync(Dados.Ler<Agendamento>().Where(a => a.Data >= hoje && a.Data <= (ate > amanha ? ate : amanha)
             && (a.Situacao == SituacaoDoAgendamento.Agendado || a.Situacao == SituacaoDoAgendamento.Confirmado)), ct).ConfigureAwait(false);
-        // As confirmações (pelo WhatsApp) moram em Pré-atendimento › Confirmações: aqui fica só a carteirinha a pedir.
+        // As confirmações (pelo WhatsApp) aparecem no selo de cada horário da agenda: aqui fica só a carteirinha a pedir.
         return itens.Where(a => a.Data <= ate && a.AvisoDeCarteirinha is not null).ToList();
     }
 

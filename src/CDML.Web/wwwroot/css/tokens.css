@@ -77,10 +77,10 @@
   --graf-linha-fina: 1.5px; /* meta, comparação */
 
   /* Estrutura (múltiplos de 8) */
-  --larg-nav: 224px; --larg-nav-estreita: 200px; --larg-trilho: 80px; /* v6: trilho de módulos + painel do módulo */
-  --larg-nav-recolhida: 0px; /* o painel do módulo recolhido (Ctrl e barra invertida): o conteúdo ganha a largura dele */
+  --larg-trilho: 80px; /* a sidebar recolhida: só os ícones dos módulos, com o nome por baixo (rumo v7) */
+  --larg-nav: var(--larg-240); --larg-nav-recolhida: var(--larg-trilho); /* a sidebar única (16/11/2026): aberta 240, recolhida 80 */
   --alt-topo: 64px;
-  --larg-pagina-max: 1600px;
+  --respiro-pagina: var(--esp-40); --vao-grade: var(--esp-24); /* margem do conteúdo e vão da grade de 12: 40/24 a partir de 1680, 32/24 até 1679, 24/16 até 1439 (rumo v7); sem largura máxima */
   --larg-detalhe: 320px;
   --larg-48: 48px; --larg-64: 64px; --larg-96: 96px; --larg-128: 128px; --larg-160: 160px;
   --larg-200: 200px; --larg-240: 240px; --larg-280: 280px; --larg-320: 320px; --larg-400: 400px;
@@ -173,7 +173,6 @@
   --cor-nav-titulo: #65696F;
   --cor-nav-fundo-ativo: #EAF6FB;
   --cor-nav-texto-ativo: #1D2022;
-  --cor-trilho-fundo: #F7F8F9;
 
   /* Profundidade: sombra macia de 2 camadas, grafite (nunca azul) */
   --sombra-cartao: 0 0 0 1px #E4E6E9; /* v6: fio no lugar de sombra (um contorno de 1 px) */
@@ -272,7 +271,6 @@
   --cor-nav-titulo: #A6ABB1;
   --cor-nav-fundo-ativo: #26292D;
   --cor-nav-texto-ativo: #E6E8EA;
-  --cor-trilho-fundo: #16181A;
 
   /* Profundidade: o fio continua no lugar da sombra; sombra só no que flutua (preta, nunca azul) */
   --sombra-cartao: 0 0 0 1px #33373C;

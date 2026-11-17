@@ -1,0 +1,185 @@
+@using CDML.Aplicacao.Recepcao
+@using CDML.Dominio.Recepcao
+@inject ITermoEDocumentosNaTela Servico
+@inject Notificacoes Notificacoes
+@inject Dialogos Dialogos
+@inject IJSRuntime JS
+@inject ILogger<BlocoDoTermoEDocumentos> Log
+@* Na ficha do paciente (recepção v8, parte B): o termo de dados (LGPD) — aceito em, por quem; registrar, imprimir, revogar — e
+   os documentos que a recepção digitalizou (identidade, pedido de fora, carteirinha). Administrativo, nunca prontuário: só
+   recepção e gerência veem. A tela só desenha; regra, permissão e trilha estão no motor (ServicoDoTermoEDosDocumentos). *@
+
+@if (_falhou)
+{
+    <Aviso Tipo="erro" data-termo-falha><ChildContent>O termo e os documentos não foram lidos.</ChildContent>
+        <Acao><Botao Tipo="texto" Compacto="true" OnClick="LerAsync">Tentar de novo</Botao></Acao></Aviso>
+}
+else if (_dado is null)
+{
+    <p class="so-leitor" role="status">Carregando o termo e os documentos…</p>
+    <div class="termo-docs" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+}
+else
+{
+    var f = _dado;
+    <div class="termo-docs" data-termo-e-documentos>
+        @if (f.PodeTermo)
+        {
+            var t = f.Termo;
+            <section class="termo-docs__bloco" aria-labelledby="@($"td-termo-{PacienteId:N}")" data-termo="@(t.Aceito ? "aceito" : "sem")">
+                <div class="linha entre g-8">
+                    <h3 class="t-14 forte" id="@($"td-termo-{PacienteId:N}")">Termo de dados (LGPD)</h3>
+                    @if (t.Aceito) {<Selo Texto="Aceito" Tipo="sucesso" />} else {<Selo Texto="Sem termo" Tipo="atencao" />}
+                </div>
+                @if (t.Aceito)
+                {
+                    <p class="t-12 suave" data-termo-aceito>@Formato.DataHora(t.AceitoEm!.Value) · @t.AceitoPor</p>
+                }
+                else if (t.RevogadoEm is { } rev)
+                {
+                    <p class="t-12 suave" data-termo-revogado>Revogado em @Formato.DataHora(rev) · @t.RevogadoPor</p>
+                }
+                <div class="linha g-8 termo-docs__acoes">
+                    @if (!t.Aceito) {<Botao Tipo="principal" Compacto="true" Icone="check" OnClick="AceitarAsync" Gravando="_gravando" data-acao="aceitar-termo">Registrar aceite</Botao>}
+                    <Botao Compacto="true" Icone="arquivo" Href="@($"recepcao/pacientes/{PacienteId}/termo")" data-acao="imprimir-termo">Imprimir termo</Botao>
+                    @if (t.Aceito) {<Botao Tipo="texto" Compacto="true" OnClick="RevogarAsync" data-acao="revogar-termo">Revogar</Botao>}
+                </div>
+            </section>
+        }
+        @if (f.PodeDocumentos)
+        {
+            <section class="termo-docs__bloco" aria-labelledby="@($"td-docs-{PacienteId:N}")" data-documentos-do-paciente>
+                <div class="linha entre g-8">
+                    <h3 class="t-14 forte" id="@($"td-docs-{PacienteId:N}")">Documentos</h3>
+                    <span class="t-12 suave num">@f.Documentos.Count</span>
+                </div>
+                @if (f.Documentos.Count > 0)
+                {
+                    <ul class="lista-fio lista-fio--linhas">
+                        @foreach (var d in f.Documentos)
+                        {
+                            <li data-documento="@d.Id">
+                                <span class="termo-docs__doc">
+                                    <span class="forte">@d.Rotulo</span>
+                                    <span class="t-12 suave">@(d.Descricao is { } desc ? $"{desc} · " : null)@Formato.DataHora(d.EnviadoEm) · @d.EnviadoPor</span>
+                                </span>
+                                <Botao Tipo="texto" Compacto="true" OnClick="() => AbrirAsync(d)" RotuloAcessivel="@($"Baixar {d.Rotulo}")" data-acao="abrir-documento">Baixar</Botao>
+                                <Botao Tipo="texto" Compacto="true" OnClick="() => RetirarAsync(d)" RotuloAcessivel="@($"Retirar {d.Rotulo} da ficha")" data-acao="retirar-documento">Retirar</Botao>
+                            </li>
+                        }
+                    </ul>
+                }
+                else
+                {
+                    <p class="t-12 suave" data-sem-documentos>Nenhum documento digitalizado.</p>
+                }
+                <div class="termo-docs__anexar">
+                    <CampoSelecao Id="@($"td-tipo-{PacienteId:N}")" Rotulo="Tipo" Opcoes="Tipos" @bind-Valor="_tipo" Erro="@_erros.GetValueOrDefault("tipo")" />
+                    @if (_tipo == nameof(TipoDeDocumentoAdministrativo.Outro) || _tipo == nameof(TipoDeDocumentoAdministrativo.PedidoExterno))
+                    {
+                        <CampoTexto Id="@($"td-desc-{PacienteId:N}")" Rotulo="Que documento é" @bind-Valor="_descricao" Opcional="@(_tipo != nameof(TipoDeDocumentoAdministrativo.Outro))" Erro="@_erros.GetValueOrDefault("descricao")" />
+                    }
+                    <label class="soltar termo-docs__soltar" for="@($"td-arquivo-{PacienteId:N}")">
+                        <Icone Nome="enviar" />
+                        <strong>@(_gravando ? "Anexando…" : "Escolha o arquivo")</strong>
+                        <span class="t-12 suave">PDF, JPG ou PNG, até 10 MB</span>
+                        <InputFile id="@($"td-arquivo-{PacienteId:N}")" class="so-leitor" accept=".pdf,.jpg,.jpeg,.png" OnChange="AnexarAsync" disabled="@_gravando" data-arquivo-do-paciente />
+                    </label>
+                    @if (_erros.GetValueOrDefault("arquivo") is { } erro) {<p class="erro-msg" role="alert" data-erro-arquivo><Icone Nome="erro" /><span>@erro</span></p>}
+                </div>
+            </section>
+        }
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public Guid PacienteId { get; set; }
+
+    private static readonly IReadOnlyList<Opcao> Tipos = Enum.GetValues<TipoDeDocumentoAdministrativo>()
+        .Select(t => new Opcao(t.ToString(), DocumentoAdministrativoDoPaciente.Rotulo(t))).ToList();
+
+    private TermoEDocumentosNaFicha? _dado;
+    private Guid _lido;
+    private bool _falhou;
+    private bool _gravando;
+    private string? _tipo = nameof(TipoDeDocumentoAdministrativo.Identidade);
+    private string? _descricao;
+    private Dictionary<string, string> _erros = [];
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_lido == PacienteId && _dado is not null) return;
+        _lido = PacienteId;
+        _dado = null;
+        await LerAsync();
+    }
+
+    private async Task LerAsync()
+    {
+        _falhou = false;
+        try { _dado = await Servico.LerAsync(PacienteId); }
+#pragma warning disable CA1031 // a ficha continua; o bloco diz que não leu e oferece tentar de novo
+        catch (Exception ex) { Log.LogWarning(ex, "Ficha: termo e documentos não lidos"); _falhou = true; }
+#pragma warning restore CA1031
+    }
+
+    private async Task AceitarAsync()
+    {
+        _gravando = true;
+        var r = await Servico.RegistrarAceiteAsync(PacienteId);
+        _gravando = false;
+        if (r.Ok) Notificacoes.Sucesso(r.Mensagem); else Notificacoes.Erro(r.Erro("termo") ?? r.Mensagem);
+        await LerAsync();
+    }
+
+    private async Task RevogarAsync()
+    {
+        if (!await Dialogos.ConfirmarAsync("Revogar o aceite do termo?", "O paciente pediu para retirar o aceite. A ficha mostra quem revogou e quando.", "Revogar", perigo: true)) return;
+        var r = await Servico.RevogarAceiteAsync(PacienteId);
+        if (r.Ok) Notificacoes.Sucesso(r.Mensagem); else Notificacoes.Erro(r.Erro("termo") ?? r.Mensagem);
+        await LerAsync();
+    }
+
+    private async Task AnexarAsync(InputFileChangeEventArgs e)
+    {
+        _erros = [];
+        var arquivo = e.File;
+        if (DocumentoAdministrativoDoPaciente.Recusa(arquivo.Name, arquivo.Size) is { } recusa) { _erros["arquivo"] = recusa; return; }
+        if (!Enum.TryParse<TipoDeDocumentoAdministrativo>(_tipo, out var tipo)) { _erros["tipo"] = "Escolha o tipo do documento."; return; }
+        _gravando = true;
+        try
+        {
+            await using var s = arquivo.OpenReadStream(DocumentoAdministrativoDoPaciente.TamanhoMaximo);
+            var r = await Servico.AnexarAsync(PacienteId, tipo, _descricao, s, arquivo.Name, arquivo.Size);
+            if (r.Ok)
+            {
+                Notificacoes.Sucesso(r.Mensagem);
+                _descricao = null;
+                await LerAsync();
+            }
+            else
+            {
+                _erros = r.Erros.ToDictionary(x => x.Key, x => x.Value);
+                if (_erros.Count == 0) _erros["arquivo"] = r.Mensagem;
+            }
+        }
+        catch (IOException ex) { Log.LogWarning(ex, "Ficha: arquivo não lido"); _erros["arquivo"] = "O arquivo não chegou inteiro. Escolha de novo."; }
+        finally { _gravando = false; }
+    }
+
+    private async Task AbrirAsync(DocumentoAdministrativoNaFicha d)
+    {
+        var (arquivo, recusa) = await Servico.AbrirAsync(d.Id);
+        if (arquivo is null) { Notificacoes.Erro(recusa ?? "Não foi possível abrir o documento."); return; }
+        try { await JS.InvokeVoidAsync("cdml.baixar", arquivo.Nome, arquivo.TipoDeConteudo, Convert.ToBase64String(arquivo.Conteudo)); }
+        catch (JSDisconnectedException) { }
+    }
+
+    private async Task RetirarAsync(DocumentoAdministrativoNaFicha d)
+    {
+        if (!await Dialogos.ConfirmarAsync($"Retirar {d.Rotulo.ToLowerInvariant()} da ficha?", "O arquivo não é apagado: a trilha guarda quem retirou e quando.", "Retirar")) return;
+        var r = await Servico.RetirarDaFichaAsync(d.Id);
+        if (r.Ok) Notificacoes.Sucesso(r.Mensagem); else Notificacoes.Erro(r.Mensagem);
+        await LerAsync();
+    }
+}
