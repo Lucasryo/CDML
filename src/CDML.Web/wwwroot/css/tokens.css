@@ -115,6 +115,7 @@
   /* Ordem de empilhamento */
   --z-topo: 10; --z-veu: 20; --z-flutua: 30; --z-comando: 40;
   --z-popout: 30; --z-paleta: 40; /* v5 */
+  --z-menu: 15; /* a sidebar e o pop-out dela: acima do conteúdo fixo da página (cabeçalho de tabela, faixas, z-topo), abaixo do véu dos diálogos e de todo flutuante */
 }
 
 /* ================= 2) SEMÂNTICOS · CLARO (padrão) · v5 ================= */

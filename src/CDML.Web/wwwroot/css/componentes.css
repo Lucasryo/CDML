@@ -101,7 +101,7 @@ kbd { display: inline-grid; place-items: center; min-width: var(--esp-24); heigh
 .app > .nav { grid-column: 1; grid-row: 1; align-self: start; }
 .app > .app__conteudo { grid-column: 2; grid-row: 1; min-width: 0; }
 /* Só o meio (os grupos) rola: o topo e o pé ficam sempre à vista, e nada do topo (a dica do sino) alarga a rolagem. */
-.nav { position: sticky; top: 0; z-index: var(--z-topo); height: var(--alt-tela);
+.nav { position: sticky; top: 0; z-index: var(--z-menu); height: var(--alt-tela);
   display: flex; flex-direction: column; gap: var(--esp-16); padding: var(--esp-16) var(--esp-16) 0; }
 .app--recolhida .nav { align-items: center; padding: var(--esp-16) var(--esp-4) 0; }
 .nav__texto { display: var(--nav-texto); }
