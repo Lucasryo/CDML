@@ -95,6 +95,9 @@ kbd { display: inline-grid; place-items: center; min-width: var(--esp-24); heigh
 :root[data-menu="recolhido"] { --larg-nav-atual: var(--larg-nav-recolhida); }
 /* O desenho da recolhida vem da classe que a moldura põe (com cookie ou pela largura, sem cookie): os dois casos ficam iguais. */
 .app--recolhida { --nav-texto: none; }
+/* Primeira carga: o data-menu (ou a largura, sem cookie) já pede a recolhida, mas o .app--recolhida só chega quando a moldura
+   conecta. Até lá a sidebar fica invisível, em vez de mostrar o desenho de aberta espremido em 80 px (o lampejo, QA v10). */
+:root[data-menu="recolhido"] .app:not(.app--recolhida) .nav { visibility: hidden; }
 .app { display: grid; grid-template-columns: var(--larg-nav-atual) minmax(0, 1fr); min-height: var(--alt-tela);
   transition: grid-template-columns var(--mov-200) var(--curva-padrao); }
 .app::before { content: ""; grid-column: 1; grid-row: 1; background: var(--cor-superficie); border-right: var(--traco-1) solid var(--cor-fio); }
@@ -652,6 +655,7 @@ textarea.entrada { height: auto; min-height: var(--alt-120); padding: var(--esp-
 @media (max-width: 1151px) {
   /* Sem escolha gravada, a janela estreita (1024) nasce com o menu recolhido: o conteúdo ganha 200 px. */
   :root:not([data-menu]) { --larg-nav-atual: var(--larg-nav-recolhida); }
+  :root:not([data-menu]) .app:not(.app--recolhida) .nav { visibility: hidden; }
   .grade--4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .grade--4:has(> .indicador) > .indicador:nth-child(3) { border-left: 0; }
   .grade--4:has(> .indicador) > .indicador:nth-child(n+3) { border-top: var(--traco-1) solid var(--cor-borda); }
