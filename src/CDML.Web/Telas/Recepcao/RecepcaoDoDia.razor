@@ -101,6 +101,7 @@
             @if (hoje) {<EsperaDoDiaNaRecepcao />}
         </div>
         @AlertasDaMesa()
+        @if (hoje) {<RetornosAMarcar />}
         <Abas Itens="AbasDaFila(fila)" Ativa="@_aba" AtivaChanged="TrocarAba" Rotulo="Etapas da fila e a mesa do dia" />
         if (_aba == "profissionais")
         {
