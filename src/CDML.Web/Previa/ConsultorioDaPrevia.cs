@@ -320,9 +320,12 @@ public sealed partial class ConsultorioDaPrevia
             var a = minha.Dias.SelectMany(d => d.Agendamentos).FirstOrDefault(x => x.AgendamentoId == r.AgendamentoId);
             var chegou = a?.ChegouEm ?? r.ChamadoEm ?? r.IniciadoEm ?? relogio.Agora;
             var saiu = a?.SaiuEm ?? a?.AtendidoEm ?? r.FinalizadoEm ?? relogio.Agora;
-            var ficha = await pacientes.ObterAsync(r.PacienteId, ct);
+            // O nascimento é opcional na declaração; a ficha da recepção pede a permissão dela, que o profissional não tem.
+            DateOnly? nascimento = null;
+            try { nascimento = (await pacientes.ObterAsync(r.PacienteId, ct))?.Dados.DataDeNascimento; }
+            catch (UnauthorizedAccessException) { }
             var hora = (DateTimeOffset q) => TimeOnly.FromDateTime(q.ToOffset(TimeSpan.FromHours(-3)).DateTime);
-            var d = new DeclaracaoDeComparecimento($"DC-{Math.Abs(r.Id.GetHashCode()) % 100000:00000}", r.Paciente, ficha?.Dados.DataDeNascimento, r.Data,
+            var d = new DeclaracaoDeComparecimento($"DC-{Math.Abs(r.Id.GetHashCode()) % 100000:00000}", r.Paciente, nascimento, r.Data,
                 hora(chegou), hora(saiu), Clinica, null, null, null, usuario.Nome, relogio.Agora);
             return new DeclaracaoNaTela(ResultadoDaAcao.Feito("Declaração pronta para imprimir"), d);
         }
