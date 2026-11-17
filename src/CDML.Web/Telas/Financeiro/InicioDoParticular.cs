@@ -83,8 +83,9 @@ public sealed class InicioDoParticularDaPrevia(BancoDaPrevia b, IRelogio relogio
         var pesoTotal = Profissionais.Sum(p => p.Peso);
         var porProfissional = Profissionais.Select((p, i) =>
         {
-            var at = totalAtendidos * p.Peso / pesoTotal;
-            var fa = totalFaltas * p.Peso / pesoTotal;
+            // O primeiro fica com o resto da divisão: a soma por profissional bate com o total.
+            var at = (totalAtendidos * p.Peso / pesoTotal) + (i == 0 ? totalAtendidos - Profissionais.Sum(q => totalAtendidos * q.Peso / pesoTotal) : 0);
+            var fa = (totalFaltas * p.Peso / pesoTotal) + (i == 0 ? totalFaltas - Profissionais.Sum(q => totalFaltas * q.Peso / pesoTotal) : 0);
             return new ProfissionalNoPeriodo(Guid.Parse($"5b1e0c2a-0000-4000-8000-00000000000{i + 1}"), p.Nome, at, fa, at * 265m);
         }).ToList();
         return Task.FromResult(new IndicadoresDoParticular(inicio, fim, recebido, totalAtendidos, totalAtendidos == 0 ? null : 265m,

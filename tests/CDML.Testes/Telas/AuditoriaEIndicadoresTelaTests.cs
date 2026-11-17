@@ -197,6 +197,8 @@ public class IndicadoresTelaTests : ContextoDasTelas
         t.FindAll("[data-profissional]").Should().HaveCount(3);
         t.FindAll("[data-profissional] td:first-child").Select(c => c.TextContent).Should().Equal("Dra. Ana Exemplo", "Dr. Bruno Exemplo", "Dra. Carla Exemplo");
         t.FindAll("[data-atendimentos-por-dia]").Should().ContainSingle("no mês o gráfico por dia aparece");
+        t.FindAll("[data-profissional] td:nth-child(2)").Sum(c => int.Parse(c.TextContent, Formato.PtBr)).ToString("N0", Formato.PtBr)
+            .Should().Be(t.Find("[data-particular-numero=atendidos] [data-conta]").TextContent, "a soma por profissional bate com o total");
 
         NaFila(t, () => t.Find("#aba-Ano").Click());
         Esperar(t, () => t.Find("[data-periodo]").TextContent.StartsWith("De 01/01/2026", StringComparison.Ordinal) && t.FindAll("[data-atendimentos-do-particular]").Count == 1);

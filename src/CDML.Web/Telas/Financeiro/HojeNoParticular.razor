@@ -39,13 +39,13 @@
                         <ChildContent><span class="@(d.AReceber.Vencido.Valor > 0 ? "indicador--vencido" : null)" data-particular-vencido><Valor Quantia="d.AReceber.Vencido.Valor" /></span></ChildContent>
                         <ApoioRico>
                             <span>@ApoioDoVencido(d.AReceber)</span>
-                            @if (d.AReceber.Vencido.Quantidade > 0) {<a href="@Enderecos.Receber(SituacaoDoTitulo.Vencido, OrigemDoTitulo.Particular)" data-porta-a-receber>Cobrar</a>}
+                            @if (d.AReceber.Vencido.Quantidade > 0) {<span aria-hidden="true"> · </span><a href="@Enderecos.Receber(SituacaoDoTitulo.Vencido, OrigemDoTitulo.Particular)" data-porta-a-receber>Cobrar</a>}
                         </ApoioRico>
                     </Indicador>
                     <Indicador Rotulo="A receber hoje" Indice="2" data-particular="hoje">
                         <ChildContent><span data-particular-hoje><Valor Quantia="(d.AReceber.VenceHoje?.Valor ?? 0) + a.ValorEmAberto" /></span></ChildContent>
                         <ApoioRico>
-                            <span>@ApoioDoHoje(d)</span>
+                            <span>@ApoioDoHoje(d)</span><span aria-hidden="true"> · </span>
                             <a href="@Enderecos.Receber(SituacaoDoTitulo.VenceHoje, OrigemDoTitulo.Particular)" data-porta-hoje>Ver</a>
                         </ApoioRico>
                     </Indicador>
@@ -65,7 +65,7 @@
                             }
                         </ChildContent>
                         <ApoioRico>
-                            <span>@ApoioDoCaixa(d.Caixas)</span>
+                            <span>@ApoioDoCaixa(d.Caixas)</span><span aria-hidden="true"> · </span>
                             <a href="@HrefDoCaixa(d.Caixas, PodeOBalcao)" data-porta-caixa>@AcaoDoCaixa(d.Caixas)</a>
                         </ApoioRico>
                     </Indicador>
@@ -119,10 +119,13 @@
             return "Cadastre a gaveta do balcão";
         }
 
+        // Com uma gaveta só, o nome dela não diz nada: fica quem abriu e desde quando.
+        var nome = c.Gavetas.Count > 1 ? aberto?.Gaveta : null;
         var texto = aberto is not null
-            ? $"{aberto.Gaveta}{(aberto.Operador is { } o ? $", {o}" : "")}{(aberto.AbertoEm is { } em ? $", desde {Formato.Hora(em)}" : "")}"
+            ? string.Join(", ", new[] { nome, aberto.Operador, aberto.AbertoEm is { } em ? $"desde {Formato.Hora(em)}" : null }.Where(x => x is not null))
             : c.Gavetas.FirstOrDefault(g => g.FechadoEm is not null) is { FechadoEm: { } f } ? $"Fechado às {Formato.Hora(f)}" : "Ninguém abriu hoje";
-        return c.ParaConferir > 0 ? $"{texto} · {Formato.Quantos(c.ParaConferir, "fechamento a conferir", "fechamentos a conferir")}" : texto;
+        if (texto.Length == 0) texto = aberto?.Gaveta ?? "";
+        return c.ParaConferir > 0 ? $"{texto} · {Formato.Quantos(c.ParaConferir, "a conferir", "a conferir")}" : texto;
     }
 
     private bool PodeOBalcao => Usuario.Pode(CDML.Aplicacao.Recepcao.PermissoesDaRecepcao.ReceberNoBalcao) || Usuario.Pode(CDML.Aplicacao.Recepcao.PermissoesDaRecepcao.AbrirFecharCaixaDoBalcao);
