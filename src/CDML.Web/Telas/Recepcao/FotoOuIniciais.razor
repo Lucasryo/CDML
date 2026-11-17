@@ -1,0 +1,17 @@
+@* A foto do paciente, ou as iniciais quando não há (v8 A). Redonda, com fio; tamanhos do token (40, 64 ou 96). *@
+@if (Endereco is not null)
+{
+    <img class="foto-paciente foto-paciente--@Tamanho" src="@Endereco" alt="@($"Foto de {Nome}")" data-foto-paciente />
+}
+else
+{
+    <span class="foto-paciente foto-paciente--@Tamanho foto-paciente--iniciais" aria-hidden="true" data-sem-foto>@CDML.Web.Design.TitulosDoPopout.Iniciais(Nome)</span>
+}
+
+@code {
+    [Parameter, EditorRequired] public string Nome { get; set; } = string.Empty;
+    /// <summary>data: URL da foto, ou nulo.</summary>
+    [Parameter] public string? Endereco { get; set; }
+    /// <summary>pequena (40), media (64) ou grande (96).</summary>
+    [Parameter] public string Tamanho { get; set; } = "media";
+}

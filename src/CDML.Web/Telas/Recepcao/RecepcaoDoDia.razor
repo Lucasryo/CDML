@@ -1,4 +1,4 @@
-@page "/recepcao"
+﻿@page "/recepcao"
 @attribute [CDML.Web.Entrada.Sessao.ExigePermissao(P.Ver)]
 @implements IAsyncDisposable
 @using P = CDML.Aplicacao.Recepcao.PermissoesDaRecepcao
@@ -98,6 +98,7 @@
                 <Indicador Rotulo="Faltas" Indice="3" Apoio="@Formato.Quantos(n.Cancelados, "cancelado", "cancelados")" data-numero="faltas"><span class="@(n.Faltas > 0 ? "cor-erro" : null)" data-conta>@n.Faltas</span></Indicador>
             </FaixaDeIndicadores>
             @if (hoje) {<div class="linha-de-numeros__mais">@PedeAcao(fila, agora)<AniversariantesDoDia /></div>}
+            @if (hoje) {<EsperaDoDiaNaRecepcao />}
         </div>
         @AlertasDaMesa()
         <Abas Itens="AbasDaFila(fila)" Ativa="@_aba" AtivaChanged="TrocarAba" Rotulo="Etapas da fila e a mesa do dia" />
@@ -146,6 +147,7 @@
             </Linha>
             <ApoioDoDetalhe Context="a"><Selo Texto="@RotulosDaRecepcao.De(a.Situacao)" Tipo="@RotulosDaRecepcao.Tom(a.Situacao)" /><span class="suave t-12">@(a.SemHorario ? "Sem horário" : RotulosDaRecepcao.Hora(a.Inicio)) com @a.Profissional</span></ApoioDoDetalhe>
             <Detalhe Context="a">
+                <PacienteNaChegada PacienteId="a.PacienteId" Nome="@a.Paciente" />
                 <dl class="dados" data-dados-do-atendimento>
                     <dt>Tipo</dt><dd>@RotulosDaRecepcao.Tipo(a.Tipo)@(a.Encaixe ? " (encaixe)" : null)@(a.SemHorario ? " (sem horário, por ordem de chegada)" : null)</dd>
                     <dt>Convênio</dt><dd>@(a.Convenio ?? "Particular")</dd>

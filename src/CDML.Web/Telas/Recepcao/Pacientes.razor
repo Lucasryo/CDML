@@ -371,6 +371,7 @@
         }
 
         var d = f.Dados;
+        <FotoPelaWebcam PacienteId="f.PacienteId" Nome="@(d.NomeSocial ?? d.Nome)" PodeTirar="Usuario.Pode(P.CadastrarPaciente)" />
         <dl class="dados" data-ficha>
             @if (d.NomeSocial is not null) {<dt>Nome civil</dt><dd>@d.Nome</dd>}
             <dt>Nascimento</dt><dd>@(d.DataDeNascimento is { } n ? $"{Formato.Data(n)} ({f.Idade} anos)" : "Não informado")</dd>
@@ -379,7 +380,7 @@
             @if (d.TelefoneSecundario is not null) {<dt>Outro telefone</dt><dd>@d.TelefoneSecundario</dd>}
             @if (d.Email is not null) {<dt>E-mail</dt><dd>@d.Email</dd>}
             <dt>Aviso por</dt><dd>@Canais(d)</dd>
-            @if (d.ResponsavelNome is not null) {<dt>Responsável</dt><dd>@d.ResponsavelNome@(d.ResponsavelParentesco is { } pa ? $" ({pa})" : null)</dd>}
+            @if (d.ResponsavelNome is not null) {<dt>Responsável</dt><dd data-responsavel-da-ficha>@d.ResponsavelNome@(d.ResponsavelParentesco is { } pa ? $" ({pa})" : null)@(d.ResponsavelTelefone is { } rt ? $" · {rt}" : null)</dd>}
             @if (d.ObservacaoAdministrativa is not null) {<dt>Observação</dt><dd>@d.ObservacaoAdministrativa</dd>}
         </dl>
         @if (f.MenorDeIdade && d.ResponsavelNome is null) {<Aviso Tipo="atencao">Menor de idade sem responsável: complete a ficha.</Aviso>}

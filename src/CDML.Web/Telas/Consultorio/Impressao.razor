@@ -4,6 +4,7 @@
 @using CDML.Aplicacao.Recepcao
 @using CDML.Web.Telas.Recepcao
 @inject IConsultorioNaTela Servico
+@inject IRecepcaoV8ANaTela V8A
 @inject IJSRuntime JS
 @inject ILogger<Impressao> Log
 @* A impressão do consultório em página limpa (receita, atestado, declaração de comparecimento e pedido de exame): só o
@@ -59,6 +60,7 @@ else
                     e necessita de <strong>@(t.Dias == 1 ? "1 (um) dia" : $"{t.Dias} dias")</strong> de afastamento de suas atividades a partir desta data.
                     @if (t.Cid is not null) {<span> CID: <strong>@t.Cid</strong> (informado com a autorização do paciente).</span>}
                 </p>
+                @if (_responsavel is { } resp) {<p data-acompanhante>Acompanhado(a) de <strong>@resp.Nome</strong>@(resp.Parentesco is { } par ? $" ({par})" : null)@(resp.Documento is { } doc ? $", CPF {doc}" : null).</p>}
                 @if (t.Observacao is not null) {<p>@t.Observacao</p>}
                 <p class="t-12 suave num">Nº @t.Codigo</p>
                 break;
@@ -106,6 +108,7 @@ else
 
     private AtendimentoNaTela? _a;
     private DeclaracaoDeComparecimento? _declaracao;
+    private ResponsavelDoPaciente? _responsavel;
     private string? _recusa;
     private bool _carregando = true, _falhou;
 
@@ -118,6 +121,12 @@ else
         try
         {
             _a = await Servico.AtendimentoAsync(Id);
+            // v8 A: o responsável ou acompanhante do cadastro vai no atestado (menor ou dependente). Falhar aqui não impede a impressão.
+            if (_a is not null && Doc == "atestado")
+            {
+                try { _responsavel = await V8A.ResponsavelDoHorarioAsync(_a.AgendamentoId); }
+                catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Atestado: responsável não lido"); }
+            }
             if (_a is not null && Doc == "declaracao")
             {
                 var r = await Servico.EmitirDeclaracaoAsync(Id);

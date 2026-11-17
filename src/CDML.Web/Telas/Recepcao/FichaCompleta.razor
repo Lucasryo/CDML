@@ -413,6 +413,7 @@ else
     {
         var d = f.Dados;
         <section class="cartao pilha g-16" aria-label="Cadastro" data-dados>
+            <FotoPelaWebcam PacienteId="f.PacienteId" Nome="@(d.NomeSocial ?? d.Nome)" PodeTirar="Usuario.Pode(P.CadastrarPaciente)" />
             <dl class="dados dados--duas">
                 @if (d.NomeSocial is not null) {<dt>Nome civil</dt><dd>@d.Nome</dd>}
                 <dt>Nascimento</dt><dd>@(d.DataDeNascimento is { } n ? $"{Formato.Data(n)} ({f.Idade} anos)" : "Não informado")</dd>

@@ -50,6 +50,7 @@ public static class RegistroDasTelas
         Ligar<IPacientesNaTela, Ligacoes.PacientesSobreOMotor>(servicos);
         Ligar<IAgendaNaTela, Ligacoes.AgendaSobreOMotor>(servicos);
         Ligar<IFilaNaTela, Ligacoes.FilaSobreOMotor>(servicos);
+        Ligar<IRecepcaoV8ANaTela, Ligacoes.RecepcaoV8ASobreOMotor>(servicos);
         Ligar<IWhatsAppNaTela, Ligacoes.WhatsAppSobreOMotor>(servicos);
         Ligar<IBalcaoNaTela, Ligacoes.BalcaoSobreOMotor>(servicos);
         Ligar<ITabelaDoParticularNaTela, Ligacoes.TabelaDoParticularSobreOMotor>(servicos);
@@ -126,6 +127,7 @@ public static class RegistroDasTelas
         servicos.AddScoped<IPacientesNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Pacientes(sp));
         servicos.AddScoped<IAgendaNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Agenda(sp));
         servicos.AddScoped<IFilaNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Fila(sp));
+        servicos.AddScoped<IRecepcaoV8ANaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().V8A(sp));
         servicos.AddScoped<IWhatsAppNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().WhatsApp(sp));
         servicos.AddScoped<IBalcaoNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Balcao(sp));
         servicos.AddScoped<ITabelaDoParticularNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().TabelaDoParticular(sp));

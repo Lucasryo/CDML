@@ -1,0 +1,53 @@
+/* Recepção v8, parte A: senhas, orçamento, foto do paciente, responsável na chegada e espera do dia. Só tokens. */
+
+/* ───────── Senhas ───────── */
+.senha-form { min-width: var(--larg-320); }
+.senhas-barra { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--esp-16); flex-wrap: wrap; }
+.senhas-barra__sala { min-width: var(--larg-200); }
+.senha-codigo { font-family: var(--fonte-titulo); font-size: var(--texto-24); line-height: var(--linha-32); font-weight: var(--peso-numero); color: var(--cor-acao-texto); }
+.senhas-acoes { display: flex; justify-content: flex-end; align-items: center; gap: var(--esp-8); white-space: nowrap; }
+
+/* A senha em papel de impressora térmica de 80 mm: só o papel vai para a impressora. */
+.papel-termico { display: flex; flex-direction: column; align-items: center; gap: var(--esp-8); width: var(--larg-280); margin: 0 auto; padding: var(--esp-24) var(--esp-16);
+  background: var(--cor-superficie); border: var(--traco-1) dashed var(--cor-borda-controle); text-align: center; }
+.papel-termico__logo { max-width: var(--larg-160); }
+.papel-termico__rotulo { font: var(--tipo-rotulo); color: var(--cor-texto-suave); }
+.papel-termico__numero { font-family: var(--fonte-titulo); font-size: var(--texto-48); line-height: var(--linha-48); font-weight: var(--peso-numero); color: var(--cor-texto); }
+.papel-termico__nome { font-size: var(--texto-20); line-height: var(--linha-24); font-weight: var(--peso-forte); }
+.papel-termico__apoio { font: var(--tipo-meta); }
+
+/* ───────── Orçamento ───────── */
+.orcamento-quem { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--esp-16); }
+.orcamento-achados { margin-top: calc(-1 * var(--esp-8)); }
+.orcamento-item { display: flex; align-items: center; gap: var(--esp-16); min-height: var(--controle-48); border-bottom: var(--traco-1) solid var(--cor-borda); }
+.orcamento-item__qtd .entrada { width: var(--larg-64); }
+.orcamento-item__total { min-width: var(--larg-96); text-align: right; }
+.orcamento-total { display: flex; justify-content: space-between; align-items: baseline; padding-top: var(--esp-16); border-top: var(--traco-1) solid var(--cor-borda); font-size: var(--texto-16); }
+.orcamento-total strong { font-family: var(--fonte-titulo); font-size: var(--texto-24); line-height: var(--linha-32); }
+.orcamento-papel__itens { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.orcamento-papel__itens th, .orcamento-papel__itens td { padding: var(--esp-8) 0; border-bottom: var(--traco-1) solid var(--cor-borda); text-align: left; }
+.orcamento-papel__itens .num { text-align: right; }
+.orcamento-papel__itens tfoot td { border-bottom: 0; }
+
+/* ───────── Foto do paciente e chegada ───────── */
+.foto-paciente { display: inline-grid; place-items: center; flex: none; border-radius: var(--raio-pilula); border: var(--traco-1) solid var(--cor-borda); object-fit: cover; background: var(--cor-acao-suave); color: var(--cor-acao-texto); font-weight: var(--peso-forte); }
+.foto-paciente--pequena { width: var(--controle-40); height: var(--controle-40); font-size: var(--texto-14); }
+.foto-paciente--media { width: var(--larg-64); height: var(--larg-64); font-size: var(--texto-20); }
+.foto-paciente--grande { width: var(--larg-96); height: var(--larg-96); font-size: var(--texto-24); }
+.foto-webcam { display: flex; align-items: center; gap: var(--esp-16); margin-bottom: var(--esp-16); }
+.foto-webcam__quadro { display: grid; place-items: center; }
+.foto-webcam__video { width: 100%; max-width: var(--larg-400); aspect-ratio: 1; object-fit: cover; border-radius: var(--raio-16); background: var(--cor-superficie-2); border: var(--traco-1) solid var(--cor-borda); }
+.na-chegada { display: flex; align-items: flex-start; gap: var(--esp-16); padding-bottom: var(--esp-16); margin-bottom: var(--esp-16); border-bottom: var(--traco-1) solid var(--cor-borda); }
+.na-chegada__responsavel { flex: 1; }
+
+/* ───────── Espera do dia ───────── */
+.espera-do-dia { display: flex; flex-wrap: wrap; align-items: center; gap: var(--esp-8) var(--esp-32); margin: 0; padding: var(--esp-8) 0; font: var(--tipo-corpo); }
+.espera-do-dia > span { display: inline-flex; align-items: center; gap: var(--esp-8); }
+
+@media (max-width: 1151px) {
+  .orcamento-quem { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media print {
+  .papel-termico { border: 0; width: 100%; padding: 0; }
+}

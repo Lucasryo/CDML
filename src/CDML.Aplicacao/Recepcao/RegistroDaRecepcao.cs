@@ -19,6 +19,8 @@ public static class RegistroDaRecepcao
         servicos.AddScoped<IServicoDosExamesEmParceria, ServicoDosExamesEmParceria>();
         servicos.AddScoped<IConsultasDaRecepcao, ConsultasDaRecepcao>();
         servicos.AddScoped<IServicoDaFila, ServicoDaFila>();
+        // Recepção v8, parte A: senha por ordem de chegada, orçamento, foto, responsável e espera do dia.
+        servicos.AddScoped<IServicoDaRecepcaoV8A, ServicoDaRecepcaoV8A>();
         servicos.AddScoped<IServicoDeMescla, ServicoDeMescla>();
         servicos.AddScoped<IServicoDasPendencias, ServicoDasPendencias>();
         // A retenção de pacientes: regras da clínica, a lista de quem não volta e o convite pelo WhatsApp oficial (docs/decisoes/retencao.md).
