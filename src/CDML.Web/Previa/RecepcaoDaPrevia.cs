@@ -377,6 +377,7 @@ public sealed partial class RecepcaoDaPrevia
         SemearPendencias(d, hoje, autor, agora);
         SemearMesa(d, hoje, agoraReal, autor, agora);
         SemearRetencao(d, hoje, agora);
+        SemearTermoEDocumentos(d, autor, agora);
         return d;
     }
 

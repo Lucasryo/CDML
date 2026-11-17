@@ -13,6 +13,7 @@ public static class RegistroDaRecepcao
     public static IServiceCollection AddRecepcao(this IServiceCollection servicos)
     {
         servicos.AddScoped<IServicoDePacientes, ServicoDePacientes>();
+        servicos.AddScoped<IServicoDoTermoEDosDocumentos, ServicoDoTermoEDosDocumentos>();
         servicos.AddScoped<IServicoDaAgenda, ServicoDaAgenda>();
         servicos.AddScoped<IServicoDoAtendimento, ServicoDoAtendimento>();
         servicos.AddScoped<IServicoDosExamesEmParceria, ServicoDosExamesEmParceria>();
