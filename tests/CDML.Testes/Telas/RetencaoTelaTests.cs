@@ -182,17 +182,4 @@ public class RetencaoTelaTests : ContextoDasTelas
         Escolher(t, "Amélia Torres Vianna");
         t.FindAll("[data-acao=convidar]").Should().ContainSingle("um por vez, a recepção convida");
     }
-
-    [Fact]
-    public void O_quero_agendar_chega_aos_pedidos_dos_pacientes_com_a_acao_de_agendar()
-    {
-        var nav = Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>();
-        nav.NavigateTo("recepcao/pre-atendimento?aba=pedidos");
-        var t = RenderComponent<PreAtendimento>();
-        Esperar(t, () => t.FindAll("[data-pedido=QuerAgendar]").Count > 0);
-        NaFila(t, () => t.FindAll("[data-pedido=QuerAgendar]")[0].ParentElement!.Click());
-        Esperar(t, () => t.FindAll("[data-acao=agendar-convite]").Count == 1);
-        t.Find("[data-acao=agendar-convite]").GetAttribute("href").Should().StartWith("recepcao/agenda?acao=agendar&paciente=");
-        t.Find("[data-convite]").TextContent.Should().Contain("Sem voltar há 1 ano");
-    }
 }

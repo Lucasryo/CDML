@@ -70,7 +70,7 @@ public class PermissoesNoCatalogoTests
             [PermissoesDaRecepcao.Ver, PermissoesDaRecepcao.CadastrarPaciente, PermissoesDaRecepcao.Agendar, PermissoesDaRecepcao.RegistrarChegada, PermissoesDaRecepcao.ConfigurarAgenda,
                 PermissoesDaRecepcao.Chamar, PermissoesDaRecepcao.VerPainel,
                 PermissoesDaRecepcao.ReceberNoBalcao, PermissoesDaRecepcao.AbrirFecharCaixaDoBalcao,
-                PermissoesDaRecepcao.ListaDeEspera, PermissoesDaRecepcao.AutorizacaoPrevia, PermissoesDaRecepcao.RegistrarLigacao,
+                PermissoesDaRecepcao.ListaDeEspera, PermissoesDaRecepcao.AutorizacaoPrevia,
                 PermissoesDaRecepcao.RegistrarPresencaDoProfissional, PermissoesDaRecepcao.RegistrarImprevisto, PermissoesDaRecepcao.ResolverEmLote,
                 PermissoesDaRecepcao.PedirExameEmParceria],
             "a exceção do balcão (decisão do dono, 15/11/2026): receber e abrir/fechar o próprio caixa; desconto e valor fora da tabela, não. "

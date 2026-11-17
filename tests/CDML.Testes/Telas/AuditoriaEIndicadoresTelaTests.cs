@@ -87,6 +87,11 @@ public class IndicadoresTelaTests : ContextoDasTelas
         return t;
     }
 
+    /// <summary>Os rótulos da faixa do topo (fora da aba Atendimentos, que tem a faixa dela).</summary>
+    private static string[] RotulosDoTopo(IRenderedFragment t) => t.FindAll(".indicador__rotulo").Where(r => r.Closest("[data-atendimentos-do-particular]") is null).Select(r => r.TextContent).ToArray();
+
+    private static void AbaConvenios(IRenderedComponent<Indicadores> t) => NaFila(t, () => t.Find("#aba-convenios").Click());
+
     private static string[] Abas(IRenderedFragment t) => t.FindAll(".segmentado--abas [role=tab]").Select(a => a.TextContent.Replace("\u00A0", "", StringComparison.Ordinal).Replace(" ", "", StringComparison.Ordinal)).ToArray();
 
     [Fact]
@@ -97,14 +102,15 @@ public class IndicadoresTelaTests : ContextoDasTelas
         t.FindAll("[data-ajuda-da-tela]").Should().ContainSingle();
         t.Find("[data-periodo]").TextContent.Should().Be("De 01/11/2026 até hoje, 12/11/2026.");
         t.FindAll(".segmentado:not(.segmentado--abas) [role=tab]").Select(a => a.TextContent).Should().Equal("Semana", "Mês", "Trimestre", "Ano");
-        t.FindAll(".indicador__rotulo").Select(r => r.TextContent).Should().Equal("Receita sobre a meta", "Prazo real de pagamento", "Glosa", "Particular em atraso");
+        RotulosDoTopo(t).Should().Equal("Receita sobre a meta", "Prazo real de pagamento", "Glosa", "Particular em atraso");
         t.Find("[data-numero=prazo]").TextContent.Should().Contain("31").And.Contain("da baixa ao retorno registrado, em 2 guias");
         t.Find("[data-numero=glosa] [data-conta]").TextContent.Should().Be("34,5%");
         t.Find("[data-numero=glosa]").TextContent.Should().Contain($"{Formato.Dinheiro(120.75m)} de {Formato.Dinheiro(350.20m)}");
         t.Find("[data-glosa-anterior]").TextContent.Should().Be("era 54,4% em outubro");
         t.Find("[data-numero=particular]").TextContent.Should().MatchRegex(@"\d+ pacientes? na régua de cobrança, hoje");
-        Abas(t)[0].Should().Be("Convênios2");
-        Abas(t)[1].Should().Be("Receitaemeta");
+        Abas(t).Take(3).Should().Equal("Atendimentos", "Convênios2", "Receitaemeta");
+        Esperar(t, () => t.FindAll("[data-atendimentos-do-particular]").Count == 1);   // o particular primeiro
+        AbaConvenios(t);
 
         var prazos = t.FindAll("[data-prazo-do-convenio]");
         prazos.Select(l => l.QuerySelector("a")!.TextContent).Should().Equal("Convênio Fictício A", "Convênio Fictício C");
@@ -125,6 +131,7 @@ public class IndicadoresTelaTests : ContextoDasTelas
         NaFila(t, () => t.Find("#aba-Trimestre").Click());
         Esperar(t, () => t.Find("[data-periodo]").TextContent.StartsWith("De 01/10/2026", StringComparison.Ordinal));
         t.FindAll("[data-numero] .indicador__rotulo")[0].TextContent.Should().Be("Entrou no 4º trimestre");
+        AbaConvenios(t);
         t.FindAll("[data-prazo-do-convenio]").Should().HaveCount(4, "no trimestre entram os retornos de outubro");
         t.FindAll("[data-glosa-anterior]").Should().BeEmpty("sem retorno no trimestre anterior não há com o que comparar");
 
@@ -151,9 +158,11 @@ public class IndicadoresTelaTests : ContextoDasTelas
     {
         Services.AddScoped<IUsuarioAtual, SoVeOFinanceiro>();
         var t = Abrir();
-        t.FindAll(".indicador__rotulo").Select(r => r.TextContent).Should().Equal("Receita sobre a meta", "Particular em atraso");
-        Abas(t).Should().HaveCount(2).And.Contain("Receitaemeta");
-        t.FindAll("[data-receita-e-meta]").Should().ContainSingle("sem Convênios, a primeira aba que a pessoa pode ler abre");
+        RotulosDoTopo(t).Should().Equal("Receita sobre a meta", "Particular em atraso");
+        Abas(t).Should().HaveCount(3).And.Contain("Receitaemeta").And.NotContain("Convênios2");
+        Esperar(t, () => t.FindAll("[data-atendimentos-do-particular]").Count == 1);
+        NaFila(t, () => t.Find("#aba-meta").Click());
+        t.FindAll("[data-receita-e-meta]").Should().ContainSingle();
         t.FindAll("[data-acao^=definir-meta]").Should().BeEmpty("só quem tem a permissão da gerência define a meta");
         NaFila(t, () => t.Find("#aba-particular").Click());
         t.FindAll("[data-particular-por-faixa]").Should().ContainSingle();
@@ -169,8 +178,31 @@ public class IndicadoresTelaTests : ContextoDasTelas
         var banco = Services.GetRequiredService<CDML.Web.Previa.BancoDasGuiasDaPrevia>();
         lock (banco.Trava) banco.Guias.RemoveAll(g => g.RetornoEm is not null);
         var t = Abrir();
+        AbaConvenios(t);
         t.FindAll("[data-numero=prazo] [data-sem-dado], [data-numero=glosa] [data-sem-dado]").Select(s => s.TextContent).Should().Equal("Sem dado", "Sem dado");
         t.Find("[data-numero=glosa]").TextContent.Should().Contain("nenhuma guia com retorno no período").And.NotContain("0,0%");
         t.Find("[data-estado=vazio]").TextContent.Should().Contain("Nenhuma guia com retorno no período").And.Contain("escolha um período maior");
+    }
+
+    [Fact]
+    public void A_aba_atendimentos_abre_primeiro_com_ticket_medio_faltas_por_profissional_e_por_dia_e_segue_o_periodo()
+    {
+        var t = Abrir();
+        Esperar(t, () => t.FindAll("[data-atendimentos-do-particular]").Count == 1);
+        var bloco = t.Find("[data-atendimentos-do-particular]");
+        bloco.QuerySelectorAll(".indicador__rotulo").Select(r => r.TextContent).Should().Equal("Ticket médio", "Atendidos", "Faltas");
+        t.Find("[data-particular-numero=ticket]").TextContent.Should().Contain("265,00").And.MatchRegex(@"em \d+ recebimentos");
+        t.Find("[data-particular-numero=atendidos]").TextContent.Should().Contain("por dia de atendimento");
+        t.Find("[data-particular-numero=faltas] [data-conta]").TextContent.Should().MatchRegex(@"^\d+,\d%$");
+        t.FindAll("[data-profissional]").Should().HaveCount(3);
+        t.FindAll("[data-profissional] td:first-child").Select(c => c.TextContent).Should().Equal("Dra. Ana Exemplo", "Dr. Bruno Exemplo", "Dra. Carla Exemplo");
+        t.FindAll("[data-atendimentos-por-dia]").Should().ContainSingle("no mês o gráfico por dia aparece");
+        t.FindAll("[data-profissional] td:nth-child(2)").Sum(c => int.Parse(c.TextContent, Formato.PtBr)).ToString("N0", Formato.PtBr)
+            .Should().Be(t.Find("[data-particular-numero=atendidos] [data-conta]").TextContent, "a soma por profissional bate com o total");
+
+        NaFila(t, () => t.Find("#aba-Ano").Click());
+        Esperar(t, () => t.Find("[data-periodo]").TextContent.StartsWith("De 01/01/2026", StringComparison.Ordinal) && t.FindAll("[data-atendimentos-do-particular]").Count == 1);
+        Esperar(t, () => t.FindAll("[data-atendimentos-por-dia]").Count == 0);
+        t.FindAll("[data-profissional]").Should().HaveCount(3, "no ano fica a tabela por profissional, sem barras finas demais");
     }
 }

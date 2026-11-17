@@ -49,7 +49,7 @@ public sealed class RoteiroDaGuiaNovaEDasAutorizacoesTests(AmbienteDosRobos ambi
     public Task Senha_de_autorizacao_tira_a_guia_de_sem_senha() => RodarAsync("Roteiro · senha de autorização", async s =>
     {
         var p = s.Pagina;
-        var hoje = DateTime.Today;
+        var hoje = Ajuda.Hoje;
         await s.IrParaAsync("/faturamento/autorizacoes");
         var semSenha = await Ajuda.ContagemDaAbaAsync(p, "aba-sem-senha");
         semSenha.Should().BePositive("a prévia tem guia sem senha");

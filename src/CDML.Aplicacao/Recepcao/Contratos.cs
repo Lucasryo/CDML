@@ -216,8 +216,15 @@ public sealed record AgendamentoNaTela(
     DateTimeOffset? ChamadoEm = null,
     string? Sala = null,
     int Chamadas = 0,
-    DateTimeOffset? SaiuEm = null)
+    DateTimeOffset? SaiuEm = null,
+    bool Pago = false)
 {
+    /// <summary>Particular (sem convênio): é o que se cobra no balcão.</summary>
+    public bool Particular => ConvenioId is null;
+
+    /// <summary>Particular de hoje, não cancelado nem com falta, ainda sem recebimento no balcão.</summary>
+    public bool AReceber => Particular && !Pago && Situacao is not (SituacaoDoAgendamento.Cancelado or SituacaoDoAgendamento.Faltou);
+
     public int Passos => Agendamento.Passos(Situacao);
 
     /// <summary>Ainda não chegou (agendado ou confirmado): é o que se confirma, remarca ou cancela.</summary>
@@ -389,7 +396,7 @@ public interface IConsultasDaRecepcao
 
     /// <summary>
     /// Recepcao.Ver. Os horários dos próximos dias que pedem a carteirinha (de convênio, com a carteirinha vencida ou ausente na
-    /// data). As confirmações estão em Pré-atendimento › Confirmações (<see cref="WhatsApp.IServicoDoWhatsApp.ConfirmacoesAsync"/>).
+    /// data). As confirmações aparecem no selo do WhatsApp de cada horário (<see cref="WhatsApp.IServicoDoWhatsApp.ConfirmacoesAsync"/>).
     /// </summary>
     Task<IReadOnlyList<AgendamentoNaTela>> PedemAcaoAsync(CancellationToken ct = default);
 
@@ -422,7 +429,9 @@ public sealed record DadosDaChegadaSemHorario(Guid PacienteId, Guid Profissional
     CondicaoDePrioridade Prioridade = CondicaoDePrioridade.Nenhuma, string? Observacao = null);
 
 /// <summary>O pré-cadastro rápido de quem chega sem cadastro: a ficha fica incompleta até a recepção completar.</summary>
-public sealed record DadosDoPreCadastro(string? Nome, DateOnly? DataDeNascimento, string? Telefone, string? ResponsavelNome = null, bool ConfirmarHomonimo = false);
+/// <param name="Cpf">Opcional no balcão: com ele, a ficha nasce mais completa e o CPF já fica conferido (formato e repetido).</param>
+public sealed record DadosDoPreCadastro(string? Nome, DateOnly? DataDeNascimento, string? Telefone, string? ResponsavelNome = null, bool ConfirmarHomonimo = false,
+    string? Cpf = null);
 
 public interface IServicoDaFila
 {

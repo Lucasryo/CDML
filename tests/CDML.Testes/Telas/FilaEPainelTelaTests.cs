@@ -33,7 +33,8 @@ public class FilaEPainelTelaTests : ContextoDasTelas
         t.Markup.Should().NotContain("Nair Fontes Abreu", "LGPD: nunca o nome completo")
             .And.NotContain("Dr. Caio").And.NotContain("Dra. Lívia").And.NotContain("Ultrassonografia", "nem profissional nem especialidade")
             .And.NotContain("R$");
-        t.Find("[data-som-desligado]").TextContent.Should().Contain("Toque na tela", "o som só liga depois de um toque (os navegadores bloqueiam som automático)");
+        t.Find("[data-som-desligado]").TextContent.Should().Contain("Ligar som do painel", "o som só liga depois de um toque (os navegadores bloqueiam som automático)");
+        t.FindAll("[data-acao=ligar-som]").Should().ContainSingle("o botão grande aparece enquanto o som não está ligado");
         t.FindAll("nav, .trilho").Should().BeEmpty("tela cheia, sem menu");
     }
 

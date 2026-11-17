@@ -247,7 +247,8 @@ public class FluxosDasTelasTests : ContextoDasTelas
         var t = RenderComponent<TelaDoCaixa>();
         Pronto(t);
         t.Find("[data-acao=abrir]").Click();
-        t.WaitForElement("#a-saldo").Change("200,00");
+        t.WaitForElement("#a-saldo").GetAttribute("value").Should().NotBeNullOrEmpty("o troco do último fechamento já vem preenchido; quem abre muda só a exceção");
+        t.Find("#a-saldo").Change("200,00");
         t.Find("[data-acao=confirmar-abrir]").Click();
         Esperar(t, () => t.FindAll("[data-acao=sangria]").Count == 1);
 

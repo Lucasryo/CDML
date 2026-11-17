@@ -52,7 +52,7 @@
                 @if (_r is { Ok: false, Erros.Count: 0 } recusa) {<Aviso Tipo="erro">@recusa.Mensagem</Aviso>}
                 <label class="marca"><input type="checkbox" checked="@_ligada" @onchange="e => _ligada = e.Value is true" disabled="@(!Pode)" data-confirmacao-ligada />Mandar a confirmação no dia útil anterior</label>
                 <CampoSelecao Rotulo="Hora do envio" Id="wa-hora" Opcoes="Horas" Valor="@_hora" ValorChanged="v => _hora = v" Erro="@_r?.Erro("Hora")"
-                              Dica="O que não sair até as 20h não sai mais; o horário continua marcado e o Pré-atendimento mostra quem não recebeu." Classe="whatsapp-campo" disabled="@(!Pode)" />
+                              Dica="O que não sair até as 20h não sai mais; o horário continua marcado e o selo na agenda mostra quem não recebeu." Classe="whatsapp-campo" disabled="@(!Pode)" />
                 <label class="marca"><input type="checkbox" checked="@_oferta" @onchange="e => _oferta = e.Value is true" disabled="@(!Pode)" data-oferta-ligada />Oferecer por WhatsApp o horário que abrir a quem está na lista de espera</label>
                 @if (w.AlteradaEm is { } em) {<p class="t-12 suave">Alterado por @w.AlteradaPor em @Formato.DataHora(em).</p>}
                 @if (Pode) {<div class="linha g-8"><Botao Tipo="principal" OnClick="SalvarAsync" RotuloAoGravar="Salvando…" data-acao="salvar-whatsapp">Salvar</Botao></div>}

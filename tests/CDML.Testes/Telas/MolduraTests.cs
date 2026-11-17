@@ -10,22 +10,31 @@ namespace CDML.Testes.Telas;
 
 public class MolduraTests : ContextoDasTelas
 {
+    private static readonly string[] OrdemDosModulos = ["Início", "Recepção", "Consultório", "Particular", "Financeiro", "Faturamento", "Análise", "Cadastros"];
+
     private IRenderedComponent<MainLayout> Moldura() => RenderComponent<MainLayout>(p => p.Add(x => x.Body, (RenderFragment)(b => b.AddMarkupContent(0, "<h1>Conteúdo</h1>"))));
 
     [Fact]
-    public void Trilho_tem_os_modulos_da_v6_e_o_painel_mostra_so_o_modulo_aberto()
+    public void Uma_sidebar_so_com_os_modulos_em_secoes_e_a_secao_da_tela_atual_aberta()
     {
         Services.GetRequiredService<NavigationManager>().NavigateTo("receber");
         var m = Moldura();
 
-        m.FindAll(".trilho__item > span:last-child").Select(t => t.TextContent).Should().Equal("Início", "Recepção", "Consultório", "Faturamento", "Financeiro", "Particular", "Análise", "Cadastros");
+        m.FindAll(".trilho, .trilho__item").Should().BeEmpty("uma sidebar só (pedido do dono, 16/11/2026)");
+        m.FindAll("nav").Should().ContainSingle();
+        m.FindAll(".nav__secao-nome").Select(t => t.TextContent).Should().Equal(OrdemDosModulos, "o particular vem antes do convênio (rumo v7)");
         MenuDoSistema.Grupos.Single(g => g.Titulo == "Análise").Should().Match<GrupoDoMenu>(g => g.Icone == "barras" && g.Subtitulo == "Números" && g.Itens.Single().Href == "indicadores");
-        m.Find(".trilho__item[aria-current=true]").TextContent.Should().Contain("Financeiro");
-        m.FindAll(".nav__titulo").Select(t => t.TextContent).Should().Equal("Dinheiro da clínica");
-        m.FindAll(".nav__item > span:first-of-type").Select(i => i.TextContent.Trim())
+        var atual = m.Find(".nav__secao-cab[data-atual=true]");
+        atual.TextContent.Should().Contain("Financeiro");
+        atual.GetAttribute("aria-expanded").Should().Be("true");
+        m.FindAll(".nav__secao-cab[aria-expanded=true]").Should().ContainSingle("só a seção da tela atual começa aberta");
+        m.FindAll(".nav__gaveta[data-aberta=false]").Should().OnlyContain(g => g.HasAttribute("inert"), "item de gaveta fechada fica fora do Tab");
+        var analise = m.Find(".nav__secao[data-secao=Análise] a.nav__secao-cab--solto");
+        analise.GetAttribute("href").Should().Be("indicadores", "grupo de um item só vira item solto");
+        m.FindAll(".nav__gaveta[data-aberta=true] .nav__item > span:first-of-type").Select(i => i.TextContent.Trim())
             .Should().Equal("Contas a receber", "Contas a pagar", "Contas recorrentes", "Conciliação", "Previsão de caixa", "Fluxo e resultado", "Repasses", "Fechamento do mês");
-        MenuDoSistema.Todos.Select(i => i.Rotulo).Should().Contain(["Caixa do dia", "Régua de cobrança", "Guias", "Início"], "nenhuma tela some do menu: só muda de módulo");
-        var marca = m.Find(".trilho__marca .logotipo");
+        MenuDoSistema.Todos.Select(i => i.Rotulo).Should().Contain(["Caixa do dia", "Régua de cobrança", "Guias", "Início"], "nenhuma tela some do menu");
+        var marca = m.Find(".nav__marca .logotipo");
         marca.GetAttribute("aria-label").Should().Be("Centro Médico Lagomar");
         var desenho = marca.QuerySelector("svg")!.InnerHtml;
         desenho.Should().Contain("currentColor", "a cor vem de --cor-logo: marinho Lagomar no claro, claro no escuro");
@@ -34,16 +43,53 @@ public class MolduraTests : ContextoDasTelas
     }
 
     [Fact]
-    public void Trilho_avisa_o_modulo_que_tem_pendencia_e_leva_ao_primeiro_item_dele()
+    public void Abrir_outra_secao_mostra_os_itens_dela_e_a_atual_nao_fecha()
+    {
+        Services.GetRequiredService<NavigationManager>().NavigateTo("receber");
+        var m = Moldura();
+        var faturamento = () => m.FindAll(".nav__secao-cab").Single(c => c.TextContent.Contains("Faturamento", StringComparison.Ordinal));
+
+        NaFila(m, () => faturamento().Click());
+        faturamento().GetAttribute("aria-expanded").Should().Be("true");
+        m.Find("#" + faturamento().GetAttribute("aria-controls")).TextContent.Should().Contain("Guias");
+        m.Find(".nav__secao[data-secao=Faturamento] .nav__gaveta").GetAttribute("data-aberta").Should().Be("true");
+        NaFila(m, () => faturamento().Click());
+        faturamento().GetAttribute("aria-expanded").Should().Be("false");
+
+        NaFila(m, () => m.Find(".nav__secao-cab[data-atual=true]").Click());
+        m.Find(".nav__secao-cab[data-atual=true]").GetAttribute("aria-expanded").Should().Be("true", "a pessoa sempre vê onde está");
+    }
+
+    [Fact]
+    public void Secao_fechada_avisa_a_pendencia_e_recolhida_o_icone_leva_ao_primeiro_item()
     {
         var m = Moldura();
-        Esperar(m, () => m.FindAll(".trilho__ponto").Count > 0);
+        Esperar(m, () => m.FindAll(".nav__secao[data-secao=Financeiro] .nav__soma").Count > 0);
+        m.Find(".nav__secao[data-secao=Financeiro] .nav__soma").TextContent.Should().MatchRegex(@"^\d+ pedem ação$", "o grupo fechado soma as contagens dos itens");
 
-        var financeiro = m.FindAll(".trilho__item").Single(i => i.TextContent.Contains("Financeiro", StringComparison.Ordinal));
+        JSInterop.Setup<string>("cdml.menu.alternar").SetResult(PreferenciaDoMenu.Recolhido);
+        NaFila(m, () => m.Find("[data-alternar-menu]").Click());
+        var financeiro = m.Find(".nav__secao[data-secao=Financeiro] a.nav__secao-cab");
         financeiro.GetAttribute("href").Should().Be("receber");
-        financeiro.QuerySelector(".trilho__ponto")!.TextContent.Should().MatchRegex(@"^\d+ pedem ação$");
+        financeiro.GetAttribute("aria-label").Should().Be("Financeiro");
+        financeiro.QuerySelector(".nav__ponto")!.TextContent.Should().MatchRegex(@"^\d+ pedem ação$");
+        m.Find(".nav__voo[data-voo=Financeiro]").TextContent.Should().Contain("Conciliação", "o pop-out lateral mostra os itens do módulo");
         MenuDoSistema.GrupoDe(MenuDoSistema.Do("faturamento/guias")).Titulo.Should().Be("Faturamento");
-        MenuDoSistema.GrupoDe(null).Titulo.Should().Be("Início", "endereço fora do menu abre o painel do Início");
+        MenuDoSistema.GrupoDe(MenuDoSistema.Do("cobranca")).Titulo.Should().Be("Particular", "o particular fica perto da Recepção (rumo v7)");
+        MenuDoSistema.GrupoDe(null).Titulo.Should().Be("Início", "endereço fora do menu abre a seção do Início");
+    }
+
+    [Fact]
+    public void Pre_atendimento_e_atender_ligacao_sairam_da_moldura_do_menu_e_do_Ctrl_K()
+    {
+        MenuDoSistema.Todos.Should().NotContain(i => i.Href.StartsWith("recepcao/pre-atendimento", StringComparison.Ordinal) || i.Rotulo == "Pré-atendimento");
+        MenuDoSistema.Acoes.Should().NotContain(a => a.Rotulo == "Atender ligação" || a.Href.Contains("pre-atendimento", StringComparison.Ordinal));
+        var m = Moldura();
+        m.FindAll("[data-acao=ligacao], .ligacao-gatilho").Should().BeEmpty();
+        m.Markup.Should().NotContain("Atender ligação").And.NotContain("Pré-atendimento");
+        NaFila(m, () => m.Find(".comando-gatilho").Click());
+        NaFila(m, () => m.Find(".comando input").Input("liga"));
+        m.FindAll(".comando__item").Select(i => i.TextContent).Should().NotContain("Atender ligação");
     }
 
     [Fact]

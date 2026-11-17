@@ -24,7 +24,7 @@ WEB = RAIZ / "src" / "CDML.Web"
 TOKENS = WEB / "wwwroot" / "css" / "tokens.css"
 # 599: celular (folha que sobe de baixo, blazor.md). 800: ALTURA, a janela baixa do notebook de 768 (listas.md: os números
 # do topo encolhem o respiro para a lista caber com a paginação à vista).
-PONTOS_DE_QUEBRA = {"1439px", "1279px", "1151px", "599px", "800px"}
+PONTOS_DE_QUEBRA = {"1679px", "1439px", "1279px", "1151px", "599px", "800px"}  # 1679: margem de 40 a partir de 1680 (rumo v7, grade de largura total)
 MEDIDA = re.compile(r"(?<![\w#.-])-?\d*\.?\d+(px|rem|em|pt|ms|s|vw|vh|ch)\b")
 COR = re.compile(r"#[0-9a-fA-F]{3,8}\b|\b(rgb|rgba|hsl|hsla)\(|cubic-bezier\(")
 ESTILO_DADO = re.compile(r"^\s*(--[a-z0-9-]+:\s*(-?\d+(\.\d+)?%?|var\(--[a-z0-9-]+\)|\d+)\s*;?\s*)+$")

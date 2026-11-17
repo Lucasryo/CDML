@@ -22,7 +22,7 @@
    10 por página, layout fixo. *@
 
 <PageTitle>Retenção · CDML</PageTitle>
-<CabecalhoDaPagina Titulo="Retenção" Serve="Os pacientes que não voltam há tempo, pelas regras da clínica (sem voltar há X dias, sem fazer um tipo de atendimento há X dias), para convidar pelo WhatsApp ou ligar. Quem tem retorno devido em aberto fica em Recados e pendências › Retornos. A resposta &quot;Quero agendar&quot; chega em Pré-atendimento › Pedidos dos pacientes.">
+<CabecalhoDaPagina Titulo="Retenção" Serve="Os pacientes que não voltam há tempo, pelas regras da clínica (sem voltar há X dias, sem fazer um tipo de atendimento há X dias), para convidar pelo WhatsApp ou ligar. Quem tem retorno devido em aberto fica em Recados e pendências › Retornos. A resposta &quot;Quero agendar&quot; aparece aqui.">
     <Acoes>
         @if (Usuario.Pode(R.Configurar))
         {
@@ -417,7 +417,7 @@ else
                 <Aviso Tipo="info">Sem celular válido no cadastro: ligue e, se puder, corrija a ficha.</Aviso>
                 break;
         }
-        @if (x.Estado == EstadoNaRetencao.QuerAgendar) {<Aviso Tipo="atencao" data-quer-agendar>Respondeu "Quero agendar". Ligue, marque e feche o pedido em Pré-atendimento › Pedidos dos pacientes.</Aviso>}
+        @if (x.Estado == EstadoNaRetencao.QuerAgendar) {<Aviso Tipo="atencao" data-quer-agendar>Respondeu "Quero agendar". Ligue e marque na agenda.</Aviso>}
         @if (_rConvite is { Ok: false } rc) {<Aviso Tipo="erro" data-recusa>@rc.Mensagem</Aviso>}
         @* As ações de texto (aceite, dispensar, não receber, a ficha) ficam no miolo, numa linha: no pé preso, só a principal e a
            segunda, para o miolo ter altura com a lista em layout fixo (1366 × 768). *@

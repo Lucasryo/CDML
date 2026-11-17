@@ -255,9 +255,9 @@ public class ContasAReceberEnderecoTests : ContextoDasTelas
     public void Cada_porta_do_Painel_abre_em_Contas_a_receber_exatamente_os_titulos_que_promete()
     {
         var painel = RenderComponent<Painel>();
-        Esperar(painel, () => painel.FindAll("[data-indicador-abre]").Count == 4 && painel.FindAll("[data-convenio-abre]").Count > 0);
+        Esperar(painel, () => painel.FindAll("[data-indicador-abre]").Count == 4);
+        // v7: a tabela por convênio saiu do Início (o convênio é uma linha no pé); as portas são as dos números.
         var gatilhos = new List<string> { "[data-indicador-abre=vencido]", "[data-indicador-abre=entrou]" };   // "A receber hoje" mora no pop-out de "Entrou"
-        gatilhos.AddRange(Enumerable.Range(0, painel.FindAll("[data-convenio-abre]").Count).Select(k => $"[data-convenio-abre='{k}']"));
 
         var portas = new List<(string Href, int Prometidos, string Texto)>();
         foreach (var gatilho in gatilhos)
@@ -272,10 +272,9 @@ public class ContasAReceberEnderecoTests : ContextoDasTelas
             Esperar(painel, () => painel.FindAll("[data-popout-detalhe]").Count == 0);
         }
 
-        portas.Should().HaveCountGreaterThan(3);
+        portas.Should().HaveCount(2);
         portas[0].Should().Be(("receber?situacao=vencido", 2, "Abrir os 2 títulos vencidos"));
         portas[1].Should().Be(("receber?situacao=hoje", 2, "Abrir os 2 títulos que vencem hoje"));
-        portas.Skip(2).Should().OnlyContain(p => p.Texto.Contains(" em aberto de ", StringComparison.Ordinal));
         foreach (var (href, prometidos, texto) in portas)
         {
             var t = Abrir(href["receber".Length..]);

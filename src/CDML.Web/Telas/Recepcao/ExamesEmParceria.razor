@@ -8,7 +8,7 @@
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject Notificacoes Notificacoes
 @inject ILogger<ExamesEmParceria> Log
-@* Pré-atendimento › Exames em parceria (decisão do dono, 16/11/2026: "exames em parceria são exames realizados via convênio e
+@* Recepção › Exames em parceria (TelaDosExamesEmParceria) (decisão do dono, 16/11/2026: "exames em parceria são exames realizados via convênio e
    geram guia"). A lista dos pedidos com a guia de cada um (número e situação, nunca o valor) e o formulário do pedido: paciente,
    exame, convênio parceiro (só os ligados ao exame), dia, carteirinha do cadastro (a recepção confere), a senha quando o
    paciente já trouxe e, se a recepção quiser, o resultado acompanhado em Documentos para entregar. O pedido e o rascunho da
@@ -96,7 +96,7 @@
 </Flutuante>
 
 @code {
-    /// <summary>A página (Pré-atendimento) recebe a contagem para a aba.</summary>
+    /// <summary>Quem usa o componente pode receber a contagem.</summary>
     [Parameter] public EventCallback<int> AoCarregar { get; set; }
 
     private readonly Leitura<IReadOnlyList<PedidoEmParceriaNaTela>> _lista = new();
