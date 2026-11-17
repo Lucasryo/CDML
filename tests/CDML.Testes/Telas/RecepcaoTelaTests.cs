@@ -124,6 +124,15 @@ public class RecepcaoTelaTests : ContextoDasTelas
     }
 
     [Fact]
+    public void Agendar_nasce_particular_e_o_convenio_e_a_excecao()
+    {
+        var t = Abrir<Agenda>(x => x.FindAll(".pagina__cab .botao--principal").Count == 1);
+        NaFila(t, () => t.Find(".pagina__cab .botao--principal").Click());
+        Esperar(t, () => t.FindAll("#ag-convenio").Count == 1);
+        t.Find("#ag-convenio option[selected]").GetAttribute("value").Should().Be("particular", "clínica popular: o particular é o caminho principal, sem clique a mais");
+    }
+
+    [Fact]
     public void Agenda_abre_o_pop_out_do_paciente_com_contato_e_a_vaga_com_quem_espera()
     {
         var t = Abrir<Agenda>(x => x.FindAll(".grade-agenda__bloco").Count > 0);

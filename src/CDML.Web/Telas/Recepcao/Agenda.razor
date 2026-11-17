@@ -1363,6 +1363,8 @@
         _form = new FormularioDoAgendamento
         {
             ProfissionalId = p, Data = data ?? (_dia < Relogio.Hoje ? Relogio.Hoje : _dia), Hora = hora is { } h ? RotulosDaRecepcao.Hora(h) : null, Encaixe = encaixe,
+            // Clínica popular, foco no particular: o horário nasce particular; o convênio é a exceção, escolhida no campo.
+            Convenio = "particular",
             TipoId = (RetornoPedido == 1 && Acao == "agendar" ? _tipos.FirstOrDefault(t => t.Natureza == TipoDeAgendamento.Retorno) : null)?.TipoId ?? TipoPadrao(p)?.TipoId,
         };
         if (encaixe) _form.Hora = RotulosDaRecepcao.Hora(TimeOnly.FromDateTime(Formato.NaClinica(Relogio.Agora).DateTime.AddMinutes(5)));
@@ -1403,7 +1405,7 @@
                 var ativas = ficha.Carteirinhas.Where(c => c.Ativa).Select(c => c.ConvenioId).Distinct().ToList();
                 (f.Convenio, f.DicaDoConvenio) = ativas.Count == 1
                     ? (ativas[0].ToString(), "Do cadastro: a carteirinha ativa do paciente.")
-                    : ativas.Count == 0 ? (null, "Sem carteirinha no cadastro: escolha particular ou o convênio.") : (null, "O paciente tem carteirinha em mais de um convênio: escolha.");
+                    : ativas.Count == 0 ? ("particular", null) : (null, "O paciente tem carteirinha em mais de um convênio: escolha.");
             }
 
             f.Faltas = await Marcacao.FaltasDoPacienteAsync(pacienteId);
