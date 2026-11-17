@@ -9,6 +9,12 @@ internal static partial class Ajuda
 {
     public static readonly CultureInfo PtBr = CultureInfo.GetCultureInfo("pt-BR");
 
+    /// <summary>
+    /// O "hoje" da clínica (fuso de Brasília, o mesmo do RelogioDaClinica), não o da máquina: o CI e os servidores rodam em
+    /// UTC, e depois das 21h o DateTime.Today do robô já é amanhã enquanto a tela mostra hoje.
+    /// </summary>
+    public static DateTime Hoje => TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo")).Date;
+
     /// <summary>O número de uma aba ("A chegar 12" → 12).</summary>
     public static async Task<int> ContagemDaAbaAsync(IPage pagina, string idDaAba)
     {

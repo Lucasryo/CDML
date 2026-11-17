@@ -12,7 +12,7 @@ public sealed class RoteiroDoFinanceiroTests(AmbienteDosRobos ambiente) : RoboBa
     {
         var p = s.Pagina;
         var descricao = $"Revisão do ar-condicionado {Ajuda.Sufixo()}";
-        var hoje = DateTime.Today.ToString("dd/MM/yyyy", Ajuda.PtBr);
+        var hoje = Ajuda.Hoje.ToString("dd/MM/yyyy", Ajuda.PtBr);
 
         await s.IrParaAsync("/pagar");
         s.Passo("Lançar conta");
