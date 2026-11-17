@@ -43,3 +43,6 @@ a regra de 8 e o que não pode entrar no repositório.
 Os testes rodam com `dotnet test CDML.sln`. Os **robôs** (o do roteiro, a cada PR, e o explorador, toda madrugada)
 usam o sistema num navegador de verdade com dados fictícios e deixam um relatório com o passo a passo e a captura de cada
 falha: ver [`docs/decisoes/robos-de-teste.md`](docs/decisoes/robos-de-teste.md).
+
+Para **testar no próprio Windows**, sem instalar nada e com dados fictícios: [`docs/demonstracao-windows.md`](docs/demonstracao-windows.md)
+(`tools/empacotar-demonstracao-windows.sh` gera o pacote).
