@@ -1,4 +1,4 @@
-﻿/* CDML · Design system v6 · COMPONENTES (aplicação) · docs/decisoes/design-system-v6.md, protótipo docs/design-system/briefing-v6.html
+/* CDML · Design system v6 · COMPONENTES (aplicação) · docs/decisoes/design-system-v6.md, protótipo docs/design-system/briefing-v6.html
    Só var(--…) de tokens.css: conferido por tools/conferir-grade.py.
    Só o que alguma tela usa: classe sem uso sai (15/11/2026). */
 
@@ -1028,14 +1028,6 @@ h1[tabindex="-1"]:focus { outline: none; }
   .grade--lado > .detalhe .detalhe__pe .popout { position: fixed; top: var(--topo-flutuante); right: var(--esp-16); bottom: auto; left: auto; }
   /* a confirmação que nasce do pé do painel flutuante (ação sem volta) abre por cima dele, nunca por baixo */
   .acima-do-detalhe > .sobreposto { z-index: var(--z-comando); }
-}
-@media (max-width: 1439px) {
-  /* com a sidebar de 240 e a largura total (v7), em 1366 a lista e o painel ao lado apertam o nome: o painel flutua já
-     aqui. Só a lista com detalhe; o .grade-12 do Início continua lado a lado até 1279 (QA v7, M3). */
-  .grade--lado { grid-template-columns: minmax(0, 1fr); }
-  .grade--lado > .detalhe { position: fixed; top: var(--topo-flutuante); right: var(--esp-16); z-index: var(--z-paleta); width: var(--larg-320); max-height: calc(var(--alt-tela) - var(--topo-flutuante) - var(--esp-16)); overflow-y: auto; box-shadow: var(--sombra-popout); }
-  .grade--lado > .detalhe[data-vazio="true"] { display: none; }
-  .grade--lado > .detalhe .detalhe__pe .popout { position: fixed; top: var(--topo-flutuante); right: var(--esp-16); bottom: auto; left: auto; }
 }
 
 /* ---------- Barra de passos na linha (Design/Passos.razor) ----------
