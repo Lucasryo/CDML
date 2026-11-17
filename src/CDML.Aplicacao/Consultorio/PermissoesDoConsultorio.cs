@@ -19,8 +19,11 @@ public static class PermissoesDoConsultorio
         Descricao = "Ler a evolução, as prescrições, os atestados, os pedidos de exame, os anexos e o resumo clínico do paciente. Só vale para o usuário ligado a um profissional.")]
     public const string VerProntuario = "Consultorio.VerProntuario";
 
-    /// <summary>Anexar arquivo à ficha do paciente (o exame que o paciente trouxe, por exemplo). Anexar não dá leitura.</summary>
-    [Permissao("Ficha do paciente", "anexar arquivo", PerfisDePartida = PerfilDePartida.Profissional | PerfilDePartida.Recepcao,
+    /// <summary>
+    /// Anexar arquivo à ficha do paciente (o exame que o paciente trouxe, por exemplo). Anexar não dá leitura. Nasce só com o
+    /// Profissional (o perfil Recepção nasce só com permissões da recepção); o gestor pode dar à recepção, que então anexa sem abrir.
+    /// </summary>
+    [Permissao("Ficha do paciente", "anexar arquivo", PerfisDePartida = PerfilDePartida.Profissional,
         Descricao = "Enviar um arquivo para a ficha do paciente (resultado de exame, laudo, documento). Quem só anexa não abre os arquivos: abrir é do prontuário.")]
     public const string Anexar = "Consultorio.Anexar";
 }

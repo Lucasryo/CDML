@@ -13,7 +13,7 @@ namespace CDML.Aplicacao.Consultorio;
 /// </summary>
 public abstract class BaseDoConsultorio(IDadosDoFinanceiro dados, IUsuarioAtual usuario, IRelogio relogio) : ServicoDoFinanceiro(dados, usuario, relogio)
 {
-    internal const string FraseSemProfissional =
+    public const string FraseSemProfissional =
         "O seu usuário não está ligado a um profissional da clínica. Peça à recepção para ligar (Agenda › Grade do profissional).";
 
     /// <summary>O profissional ligado ao usuário logado (pela agenda); nulo quando não há. Lido a cada chamada: a ligação pode mudar.</summary>
