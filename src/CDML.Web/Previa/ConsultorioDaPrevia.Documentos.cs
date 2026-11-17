@@ -155,7 +155,9 @@ public sealed partial class ConsultorioDaPrevia
                 var (titulo, t, esp, cid, itens) = DocumentoClinico.Conferir(documento.Tipo, nome, texto, documento.Especialidade, documento.Cid,
                     documento.CidAutorizadoPeloPaciente, documento.Itens);
                 var id = Guid.NewGuid();
-                var ficha = await pacientes.ObterAsync(r.PacienteId, ct);
+                FichaDoPaciente? ficha;
+                try { ficha = await pacientes.ObterAsync(r.PacienteId, ct); }
+                catch (UnauthorizedAccessException) { ficha = null; } // o profissional não tem Recepcao.Ver: o documento sai sem o CPF
                 var d = new DocumentoClinicoNaTela(id, r.Id, documento.Tipo, DocumentoClinico.Gerar(documento.Tipo, id, relogio.Agora), titulo, t, esp, cid, itens,
                     r.Paciente, r.Idade, ficha?.Dados.Cpf, r.Profissional, "CRM 000000/RJ (fictício)", Clinica, r.Data, relogio.Agora);
                 banco.Documentos[id] = new DocumentoGuardado(d, r.PacienteId);

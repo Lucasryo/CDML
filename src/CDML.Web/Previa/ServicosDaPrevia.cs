@@ -22,8 +22,12 @@ public sealed class UsuarioDaPrevia(VerComoNaPrevia verComo, IServiceProvider se
 {
     public static readonly Guid IdFixo = Guid.Parse("00000000-0000-0000-0000-000000000001");
 
-    /// <summary>Quem entrou de verdade (o login da prévia): "Minha conta" e "sair" leem a conta real. Sem sessão, o id fixo.</summary>
-    public Guid? Id => QuemEntrou;
+    /// <summary>
+    /// Quem entrou de verdade (o login da prévia): "Minha conta" e "sair" leem a conta real. Sem sessão, o id fixo.
+    /// Vendo como Profissional, a pessoa vira a médica fictícia da prévia (a Dra. Lívia, ligada ao id fixo nos dados
+    /// semeados): Meu dia, Minha agenda, atendimento e evolução funcionam de ponta a ponta, como para um médico de verdade.
+    /// </summary>
+    public Guid? Id => verComo.Atual(QuemEntrou).Partida == CDML.Dominio.Acesso.PerfilDePartida.Profissional ? IdFixo : QuemEntrou;
     public string Nome => BancoDaPrevia.Usuaria;
     public bool Pode(string permissao) => verComo.Permite(QuemEntrou, permissao);
 
