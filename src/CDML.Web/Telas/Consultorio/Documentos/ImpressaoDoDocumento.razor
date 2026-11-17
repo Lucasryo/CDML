@@ -120,7 +120,7 @@ else
 
     private RenderFragment Rodape(DocumentoClinicoNaTela d) => __builder =>
     {
-        <footer class="declaracao__rodape">@string.Join(" · ", new[] { d.Clinica, d.EnderecoDaClinica, d.TelefoneDaClinica }.Where(x => !string.IsNullOrWhiteSpace(x)))</footer>
+        <footer class="declaracao__rodape" data-rodape>@d.Clinica.Rodape</footer>
     };
 
     /// <summary>Uma via da receita de controle especial, com todos os campos do formulário (o comprador e o fornecedor em branco).</summary>
@@ -136,9 +136,9 @@ else
                 <dl class="dados">
                     <dt>Nome</dt><dd data-emitente>@d.Profissional</dd>
                     <dt>CRM / UF</dt><dd class="num">@(d.Conselho ?? "—")</dd>
-                    <dt>Endereço</dt><dd>@(d.EnderecoDaClinica ?? "—")</dd>
-                    <dt>Telefone</dt><dd class="num">@(d.TelefoneDaClinica ?? "—")</dd>
-                    <dt>Local</dt><dd>@d.Clinica</dd>
+                    <dt>Endereço</dt><dd>@(d.Clinica.Endereco ?? "")</dd>
+                    <dt>Telefone</dt><dd class="num">@(d.Clinica.Telefone ?? "")</dd>
+                    <dt>Local</dt><dd>@d.Clinica.Nome@(d.Clinica.Cnpj is { } cnpj ? $" · CNPJ {cnpj}" : null)</dd>
                 </dl>
             </section>
             <dl class="dados">
@@ -168,6 +168,7 @@ else
                 </section>
             </div>
             <p class="t-12 suave num">Nº @d.Codigo · 1ª via retida pela farmácia ou drogaria; 2ª via do paciente.</p>
+            @Rodape(d)
         </article>
     };
 

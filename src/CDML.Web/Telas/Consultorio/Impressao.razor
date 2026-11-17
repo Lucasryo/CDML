@@ -4,6 +4,7 @@
 @using CDML.Aplicacao.Recepcao
 @using CDML.Web.Telas.Recepcao
 @inject IConsultorioNaTela Servico
+@inject IDocumentosNaTela Documentos
 @inject IJSRuntime JS
 @inject ILogger<Impressao> Log
 @* A impressão do consultório em página limpa (receita, atestado, declaração de comparecimento e pedido de exame): só o
@@ -51,6 +52,7 @@ else
                 var p = a.Prescricoes.First(x => x.Id == DocId);
                 <ol class="documento-clinico__itens" data-itens>@foreach (var it in p.Itens) {<li>@it</li>}</ol>
                 @if (p.Orientacoes is not null) {<p class="documento-clinico__orientacoes"><span class="forte">Orientações: </span>@p.Orientacoes</p>}
+                <p class="t-12 suave num" data-codigo>Nº @CodigosDeConferencia.Receita(p.Id, p.EmitidaEm)</p>
                 break;
             case "atestado":
                 var t = a.Atestados.First(x => x.Id == DocId);
@@ -64,6 +66,7 @@ else
                 break;
             case "exames":
                 <ol class="documento-clinico__itens" data-itens>@foreach (var e in a.Exames) {<li>@e.Exame@(e.Indicacao is { } ind ? $" — {ind}" : null)</li>}</ol>
+                <p class="t-12 suave num" data-codigo>Nº @CodigosDeConferencia.PedidoDeExame(a.Id, a.Exames.Min(e => e.PedidoEm))</p>
                 break;
             default:
                 var d = _declaracao!;
@@ -78,7 +81,8 @@ else
             <span class="forte">@Assinatura(a)</span>
             <span class="t-12 suave">@Conselho(a)</span>
         </div>
-        <footer class="declaracao__rodape">Endereço, telefone e CNPJ vêm da configuração da clínica.</footer>
+        @* v8: o rodapé de todo documento é a clínica da configuração (nome, endereço, telefone, CNPJ), só com o que existe. *@
+        @if (_clinica is { } clinica) {<footer class="declaracao__rodape" data-rodape>@clinica.Rodape</footer>}
     </article>
 }
 
@@ -103,6 +107,7 @@ else
     private AtendimentoNaTela? _a;
     private DeclaracaoDeComparecimento? _declaracao;
     private string? _recusa;
+    private ClinicaNoDocumento? _clinica;
     private bool _carregando = true, _falhou;
 
     protected override Task OnParametersSetAsync() => CarregarAsync();
@@ -114,6 +119,7 @@ else
         try
         {
             _a = await Servico.AtendimentoAsync(Id);
+            _clinica = _a is null ? null : await Documentos.ClinicaAsync();
             if (_a is not null && Doc == "declaracao")
             {
                 var r = await Servico.EmitirDeclaracaoAsync(Id);

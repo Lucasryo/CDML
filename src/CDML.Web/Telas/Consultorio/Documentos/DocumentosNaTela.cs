@@ -40,4 +40,7 @@ public interface IDocumentosNaTela
     Task<ResultadoDaAcao> FavoritarCidAsync(string? cid, string? descricao, CancellationToken ct = default);
 
     Task<ResultadoDaAcao> DesfavoritarCidAsync(Guid favoritoId, CancellationToken ct = default);
+
+    /// <summary>A clínica no rodapé de todo documento impresso do consultório (da configuração).</summary>
+    Task<ClinicaNoDocumento> ClinicaAsync(CancellationToken ct = default);
 }

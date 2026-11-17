@@ -131,7 +131,7 @@
         _texto = m.Texto;
         if (_tipo == TipoDeDocumentoClinico.TermoDeConsentimento)
         {
-            _titulo = m.Nome.StartsWith("Termo", StringComparison.OrdinalIgnoreCase) ? m.Nome : $"Termo de consentimento: {m.Nome}";
+            _titulo = ModeloDeTexto.TituloDoTermo(m.Nome);
         }
     }
 

@@ -23,6 +23,7 @@ public sealed class ServicoDosDocumentos(IDadosDoFinanceiro dados, IUsuarioAtual
             var at = await MeuAtendimentoAsync(atendimentoId, ct).ConfigureAwait(false);
             var data = await Dados.PrimeiroAsync(Dados.Ler<Agendamento>().Where(x => x.Id == at.AgendamentoId).Select(x => (DateOnly?)x.Data), ct).ConfigureAwait(false) ?? Hoje;
             var texto = documento.Texto;
+            var titulo = documento.Titulo;
             if (documento.ModeloId is { } modeloId)
             {
                 // O termo nasce do modelo: os marcadores {paciente}, {profissional} e {data} viram os dados deste atendimento.
@@ -31,9 +32,13 @@ public sealed class ServicoDosDocumentos(IDadosDoFinanceiro dados, IUsuarioAtual
                     "Modelo não encontrado: recarregue a tela.", "modelo", ct).ConfigureAwait(false);
                 var (paciente, _) = await PacienteAsync(at.PacienteId, ct).ConfigureAwait(false);
                 texto = ModeloDeTexto.Preencher(string.IsNullOrWhiteSpace(texto) ? modelo.Texto : texto, paciente, Autor.Nome, data);
+                if (string.IsNullOrWhiteSpace(titulo) && documento.Tipo == TipoDeDocumentoClinico.TermoDeConsentimento)
+                {
+                    titulo = ModeloDeTexto.TituloDoTermo(modelo.Nome);
+                }
             }
 
-            var d = DocumentoClinico.Emitir(at, documento.Tipo, documento.Titulo, texto, documento.Especialidade, documento.Cid,
+            var d = DocumentoClinico.Emitir(at, documento.Tipo, titulo, texto, documento.Especialidade, documento.Cid,
                 documento.CidAutorizadoPeloPaciente, documento.Itens, documento.ModeloId, data, Autor, Agora);
             Dados.Adicionar(d);
             Auditar("consultorio.documento", nameof(AtendimentoClinico), at.Id, $"{RotulosDosDocumentos.Rotulo(d.Tipo)} {d.Codigo} emitido");

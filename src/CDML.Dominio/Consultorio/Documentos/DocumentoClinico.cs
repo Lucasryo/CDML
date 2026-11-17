@@ -231,6 +231,13 @@ public sealed class ModeloDeTexto
         AlteradoEm = agora;
     }
 
+    /// <summary>O título do termo que nasce deste modelo ("Termo de consentimento: Infiltração no joelho").</summary>
+    public static string TituloDoTermo(string nome)
+    {
+        ArgumentNullException.ThrowIfNull(nome);
+        return nome.StartsWith("Termo", StringComparison.OrdinalIgnoreCase) ? nome : $"Termo de consentimento: {nome}";
+    }
+
     /// <summary>O texto do termo com {paciente}, {profissional} e {data} trocados. O que não é marcador fica como está.</summary>
     public static string Preencher(string texto, string paciente, string profissional, DateOnly data)
     {

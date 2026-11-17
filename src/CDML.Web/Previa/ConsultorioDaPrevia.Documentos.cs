@@ -102,7 +102,10 @@ public sealed partial class ConsultorioDaPrevia
 
     private sealed class Docs(ConsultorioDaPrevia banco, IAgendaNaTela agenda, IPacientesNaTela pacientes, IUsuarioAtual usuario, IRelogio relogio) : IDocumentosNaTela
     {
-        private const string Clinica = "Centro Médico Lagomar (prévia)";
+        /// <summary>A clínica da prévia (fictícia; o CNPJ entra pela configuração na instalação).</summary>
+        private static readonly ClinicaNoDocumento Clinica = new("Centro Médico Lagomar (prévia)", "Rua das Acácias, 120 · Centro (fictício)", "(21) 3000-0000", null);
+
+        public Task<ClinicaNoDocumento> ClinicaAsync(CancellationToken ct = default) => Task.FromResult(Clinica);
 
         private bool Atende => usuario.Pode(PermissoesDoConsultorio.Atender);
 
@@ -142,18 +145,19 @@ public sealed partial class ConsultorioDaPrevia
             try
             {
                 var texto = documento.Texto;
+                var nome = documento.Titulo;
                 if (documento.ModeloId is { } mid && banco.Textos.TryGetValue(mid, out var modelo))
                 {
                     texto = ModeloDeTexto.Preencher(string.IsNullOrWhiteSpace(texto) ? modelo.Texto : texto, r.Paciente, r.Profissional, r.Data);
+                    nome = string.IsNullOrWhiteSpace(nome) && documento.Tipo == TipoDeDocumentoClinico.TermoDeConsentimento ? ModeloDeTexto.TituloDoTermo(modelo.Nome) : nome;
                 }
 
-                var (titulo, t, esp, cid, itens) = DocumentoClinico.Conferir(documento.Tipo, documento.Titulo, texto, documento.Especialidade, documento.Cid,
+                var (titulo, t, esp, cid, itens) = DocumentoClinico.Conferir(documento.Tipo, nome, texto, documento.Especialidade, documento.Cid,
                     documento.CidAutorizadoPeloPaciente, documento.Itens);
                 var id = Guid.NewGuid();
                 var ficha = await pacientes.ObterAsync(r.PacienteId, ct);
                 var d = new DocumentoClinicoNaTela(id, r.Id, documento.Tipo, DocumentoClinico.Gerar(documento.Tipo, id, relogio.Agora), titulo, t, esp, cid, itens,
-                    r.Paciente, r.Idade, ficha?.Dados.Cpf, r.Profissional, "CRM 000000/RJ (fictício)", Clinica, "Rua das Acácias, 120 · Centro (fictício)",
-                    "(21) 3000-0000", r.Data, relogio.Agora);
+                    r.Paciente, r.Idade, ficha?.Dados.Cpf, r.Profissional, "CRM 000000/RJ (fictício)", Clinica, r.Data, relogio.Agora);
                 banco.Documentos[id] = new DocumentoGuardado(d, r.PacienteId);
                 return new DocumentoEmitido(ResultadoDaAcao.Feito($"{RotulosDosDocumentos.Rotulo(d.Tipo)} pronto para imprimir", id), d);
             }

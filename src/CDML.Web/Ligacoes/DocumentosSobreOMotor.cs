@@ -32,6 +32,8 @@ public sealed class DocumentosSobreOMotor(IServicoDosDocumentos servico, IConsul
 
     public Task<ModelosDoProfissional> ModelosAsync(CancellationToken ct = default) => consultas.ModelosAsync(ct);
 
+    public Task<ClinicaNoDocumento> ClinicaAsync(CancellationToken ct = default) => consultas.ClinicaAsync(ct);
+
     public async Task<ResultadoDaAcao> SalvarModeloDeFichaAsync(Guid? modeloId, ModeloDeFichaInformado modelo, CancellationToken ct = default)
     {
         var r = await servico.SalvarModeloDeFichaAsync(modeloId, modelo, ct);

@@ -94,7 +94,9 @@ public sealed class ConsultasDosDocumentos(IDadosDoFinanceiro dados, IUsuarioAtu
     internal static DocumentoClinicoNaTela NaTela(DocumentoClinico d, string paciente, int? idade, string? cpf, ProfissionalDaClinica? prof, ConfiguracaoDoFinanceiro config) =>
         new(d.Id, d.AtendimentoId, d.Tipo, d.Codigo, d.Titulo, d.Texto, d.Especialidade, d.Cid, d.Itens, paciente, idade, cpf, d.ProfissionalNome,
             prof is null ? null : $"{prof.Conselho} {prof.NumeroNoConselho}/{prof.UfDoConselho}",
-            config.NomeDaClinica ?? config.RazaoSocial ?? "Clínica", config.EnderecoNoRecibo, config.TelefoneDaClinica, d.Data, d.EmitidoEm);
+            ClinicaNoDocumento.De(config), d.Data, d.EmitidoEm);
+
+    public async Task<ClinicaNoDocumento> ClinicaAsync(CancellationToken ct = default) => ClinicaNoDocumento.De(await ConfiguracaoAsync(ct).ConfigureAwait(false));
 
     /// <summary>
     /// Os documentos e as fichas no histórico do paciente (só para quem lê o prontuário): uma linha por documento e por ficha,

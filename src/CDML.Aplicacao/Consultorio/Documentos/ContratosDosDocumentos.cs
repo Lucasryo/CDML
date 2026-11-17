@@ -40,11 +40,38 @@ public sealed record DocumentoClinicoNaTela(
     string? CpfDoPaciente,
     string Profissional,
     string? Conselho,
-    string Clinica,
-    string? EnderecoDaClinica,
-    string? TelefoneDaClinica,
+    ClinicaNoDocumento Clinica,
     DateOnly Data,
     DateTimeOffset EmitidoEm);
+
+/// <summary>
+/// A clínica no rodapé de todo documento impresso do consultório: nome, endereço, telefone e CNPJ, da configuração (Configuração ›
+/// Clínica). O que a configuração não tem não aparece (nunca um texto no lugar do dado).
+/// </summary>
+public sealed record ClinicaNoDocumento(string Nome, string? Endereco, string? Telefone, string? Cnpj)
+{
+    /// <summary>"Clínica Exemplo · Rua A, 10 · (21) 3000-0000 · CNPJ 00.000.000/0000-00", só com o que existe.</summary>
+    public string Rodape => string.Join(" · ", new[] { Nome, Endereco, Telefone, Cnpj is null ? null : $"CNPJ {Cnpj}" }.Where(x => !string.IsNullOrWhiteSpace(x)));
+
+    public static ClinicaNoDocumento De(Dominio.Financeiro.ConfiguracaoDoFinanceiro config)
+    {
+        ArgumentNullException.ThrowIfNull(config);
+        return new ClinicaNoDocumento(config.NomeDaClinica ?? config.RazaoSocial ?? "Clínica", config.EnderecoNoRecibo, config.TelefoneDaClinica,
+            config.DocumentoDoRecebedor is { } doc ? Dominio.Cadastros.DocumentoFiscal.Ler(doc).Formatado : null);
+    }
+}
+
+/// <summary>
+/// O código de conferência da receita e do pedido de exame, como o do atestado (AT-) e o da declaração: o prefixo, o ano e o
+/// começo do id gravado. Não precisa de coluna nova: o mesmo documento dá sempre o mesmo código, na emissão e na reimpressão.
+/// </summary>
+public static class CodigosDeConferencia
+{
+    public static string Receita(Guid prescricaoId, DateTimeOffset emitidaEm) => $"RE-{emitidaEm:yyyy}-{prescricaoId.ToString("N")[..8].ToUpperInvariant()}";
+
+    /// <summary>O pedido de exame impresso reúne os exames do atendimento: o código é o do atendimento.</summary>
+    public static string PedidoDeExame(Guid atendimentoId, DateTimeOffset pedidoEm) => $"EX-{pedidoEm:yyyy}-{atendimentoId.ToString("N")[..8].ToUpperInvariant()}";
+}
 
 /// <summary>Um texto pronto do profissional (modelo de laudo, de encaminhamento, de termo, ou frase da evolução).</summary>
 public sealed record ModeloDeTextoNaTela(Guid Id, TipoDeModeloDeTexto Tipo, string Nome, string Texto);
@@ -133,4 +160,7 @@ public interface IConsultasDosDocumentos
     Task<DocumentoClinicoNaTela?> DocumentoAsync(Guid documentoId, CancellationToken ct = default);
 
     Task<ModelosDoProfissional> ModelosAsync(CancellationToken ct = default);
+
+    /// <summary>A clínica para o rodapé dos documentos impressos (dado da configuração, não do prontuário).</summary>
+    Task<ClinicaNoDocumento> ClinicaAsync(CancellationToken ct = default);
 }
