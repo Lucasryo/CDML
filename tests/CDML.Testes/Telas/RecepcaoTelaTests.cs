@@ -1,4 +1,4 @@
-﻿using Bunit;
+using Bunit;
 using CDML.Aplicacao.Portas;
 using CDML.Web.Contratos;
 using CDML.Web.Design;

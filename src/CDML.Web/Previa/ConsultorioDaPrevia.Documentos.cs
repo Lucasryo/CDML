@@ -1,4 +1,4 @@
-﻿using System.Collections.Concurrent;
+using System.Collections.Concurrent;
 using CDML.Aplicacao.Consultorio;
 using CDML.Aplicacao.Portas;
 using CDML.Aplicacao.Recepcao;
