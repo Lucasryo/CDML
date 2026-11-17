@@ -171,7 +171,14 @@
     private void LerMenu(string endereco)
     {
         _grupos = MenuDoSistema.VisiveisPara(Usuario);
-        var atual = MenuDoSistema.Do(Nav.ToBaseRelativePath(endereco));
+        var caminho = Nav.ToBaseRelativePath(endereco);
+        var atual = MenuDoSistema.Do(caminho);
+        // O médico abre a ficha pelo atendimento e não vê Recepção › Pacientes: a página fica marcada no Meu dia.
+        if ((atual is null || !_grupos.Any(g => g.Itens.Contains(atual))) && caminho.StartsWith("pacientes/", StringComparison.Ordinal))
+        {
+            atual = MenuDoSistema.Do("consultorio");
+        }
+
         _atual = atual is not null && _grupos.Any(g => g.Itens.Contains(atual)) ? atual : null;
         _grupo = MenuDoSistema.GrupoDe(_atual, _grupos);
     }
