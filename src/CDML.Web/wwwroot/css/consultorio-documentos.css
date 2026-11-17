@@ -37,3 +37,18 @@
   .doc-v8__via:last-of-type { break-after: auto; page-break-after: auto; }
   .doc-v8__quadro { border-color: var(--cor-texto); }
 }
+
+/* Consultório › Documentos: os pacientes de hoje à esquerda; a emissão e os emitidos à direita (12 colunas, só tokens). */
+.documentos-grade { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--esp-16); align-items: start; }
+.documentos-pacientes { grid-column: span 4; }
+.documentos-principal { grid-column: span 8; min-width: 0; }
+.documentos-pacientes__nome { display: flex; flex-direction: column; align-items: flex-start; gap: var(--esp-4); width: 100%; padding: var(--esp-8);
+  border: 0; border-radius: var(--raio-8); background: none; color: var(--cor-texto); text-align: left; cursor: pointer; transition: background var(--mov-120) var(--curva-padrao); }
+.documentos-pacientes__nome:hover { background: var(--cor-hover); }
+.documentos-pacientes__escolhido .documentos-pacientes__nome { background: var(--cor-acao-suave); }
+.documentos-filtros { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--esp-16); }
+
+@media (max-width: 1151px) {
+  .documentos-pacientes { grid-column: span 5; }
+  .documentos-principal { grid-column: span 7; }
+}

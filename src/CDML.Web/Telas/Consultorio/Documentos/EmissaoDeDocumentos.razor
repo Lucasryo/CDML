@@ -1,0 +1,313 @@
+@page "/consultorio/documentos"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(PermissoesDoConsultorio.Atender)]
+@using CDML.Aplicacao.Consultorio
+@using CDML.Dominio.Consultorio
+@inject IConsultorioNaTela Servico
+@inject IDocumentosNaTela Documentos
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject Notificacoes Notificacoes
+@inject ILogger<EmissaoDeDocumentos> Log
+@* Consultório › Documentos (pedido do dono, 17/11): emitir receita, atestado, declaração, pedido de exame, laudo, encaminhamento,
+   termo e receita de controle especial sem abrir a tela do atendimento, e reimprimir o que já saiu. O núcleo só emite documento
+   DENTRO de um atendimento do profissional (regra do prontuário): para o paciente de hoje que ainda não entrou, "Abrir o
+   atendimento para emitir" abre o atendimento do dia (o mesmo do Meu dia). Os modelos são os de Meus modelos. *@
+
+<PageTitle>Documentos · CDML</PageTitle>
+<CabecalhoDaPagina Titulo="Documentos" Serve="Emitir e reimprimir os documentos dos seus pacientes: receita, atestado, declaração, pedido de exame, laudo, encaminhamento, termo e controle especial.">
+    <Acoes><Botao Tipo="texto" Compacto="true" Href="consultorio/modelos?aba=textos" data-acao="meus-modelos">Meus modelos</Botao></Acoes>
+</CabecalhoDaPagina>
+
+@switch (_leitura.Estado)
+{
+    case EstadoDaLeitura.Carregando when _leitura.Dado is null:
+        <p class="so-leitor" role="status">Carregando os seus pacientes…</p>
+        <div class="documentos-grade" data-estado="carregando"><div class="cartao"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div><div class="cartao"><Esqueleto Tamanho="longo" /></div></div>
+        break;
+    case EstadoDaLeitura.Falha:
+        <FalhaAoCarregar Titulo="Falha ao carregar os seus pacientes" Texto="A lista não foi lida. Nenhum documento foi emitido." OnTentarDeNovo="CarregarAsync" Quando="_leitura.FalhouEm" />
+        break;
+    default:
+        var fila = _leitura.Dado!;
+        if (!fila.Ligado)
+        {
+            <EstadoVazio Titulo="Seu usuário não está ligado a um profissional" Texto="Peça à recepção ou à gestão para ligar o seu usuário ao seu cadastro de profissional, em Agenda › Grade dos profissionais." />
+            break;
+        }
+        var busca = _busca.Trim();
+        var pacientes = fila.Linhas.Where(l => busca.Length == 0 || l.Paciente.Contains(busca, StringComparison.CurrentCultureIgnoreCase)).ToList();
+        <div class="documentos-grade">
+            <aside class="cartao pilha g-16 documentos-pacientes" aria-label="Pacientes de hoje">
+                <CampoTexto Rotulo="Paciente" Id="dc-busca" Valor="@_busca" ValorChanged="v => _busca = v ?? string.Empty" Exemplo="Nome do paciente" Dica="Os seus pacientes de hoje, pela ordem do dia." />
+                @if (pacientes.Count == 0)
+                {
+                    <p class="t-12 suave" data-sem-paciente>@(fila.Linhas.Count == 0 ? "Nenhum paciente seu chegou hoje." : "Ninguém com esse nome hoje.")</p>
+                }
+                else
+                {
+                    <ul class="lista-simples" data-pacientes-do-dia>
+                        @foreach (var l in pacientes)
+                        {
+                            <li class="@(_escolhido?.AgendamentoId == l.AgendamentoId ? "documentos-pacientes__escolhido" : null)">
+                                <button type="button" class="documentos-pacientes__nome" aria-pressed="@(_escolhido?.AgendamentoId == l.AgendamentoId ? "true" : "false")" @onclick="() => EscolherAsync(l)" data-paciente="@l.Paciente">
+                                    <span class="forte">@l.Paciente</span>
+                                    <span class="t-12 suave">@(l.SemHorario ? "sem horário" : l.Horario.ToString("HH:mm")) · @RotulosDoConsultorio.Rotulo(l.Situacao)</span>
+                                </button>
+                            </li>
+                        }
+                    </ul>
+                }
+            </aside>
+
+            <div class="pilha g-16 documentos-principal">
+                @if (_escolhido is not { } p)
+                {
+                    <EstadoVazio Titulo="Escolha o paciente" Texto="À esquerda estão os seus pacientes de hoje. Escolha um para emitir o documento ou reimprimir o que já saiu." />
+                }
+                else
+                {
+                    <section class="cartao pilha g-16" aria-labelledby="dc-emitir" data-emitir>
+                        <div class="linha g-8"><h2 id="dc-emitir" class="cartao__titulo cresce">Emitir para @p.Paciente</h2>
+                            @if (_atendimento is { } at) {<Botao Tipo="texto" Compacto="true" Href="@($"consultorio/atendimento/{at.Id}")" data-acao="ir-ao-atendimento">Ir ao atendimento</Botao>}</div>
+                        @if (_atendimento is null)
+                        {
+                            <Aviso Tipo="info" data-sem-atendimento>
+                                <ChildContent>O documento fica no prontuário, dentro do atendimento de hoje. @p.Paciente ainda não está em atendimento.</ChildContent>
+                                <Acao><Botao Tipo="principal" Compacto="true" OnClick="AbrirAtendimentoAsync" RotuloAoGravar="Abrindo…" data-acao="abrir-para-emitir">Abrir o atendimento para emitir</Botao></Acao>
+                            </Aviso>
+                        }
+                        else if (!_atendimento.PodeEditar)
+                        {
+                            <Aviso Tipo="atencao">O atendimento de hoje já foi finalizado: os documentos dele estão abaixo, para reimprimir.</Aviso>
+                        }
+                        else
+                        {
+                            <div class="linha g-8" role="group" aria-label="Qual documento" data-tipos>
+                                @foreach (var (chave, nome) in TiposSimples)
+                                {
+                                    <button type="button" class="filtro" aria-pressed="@(_tipo == chave ? "true" : "false")" @onclick="() => _tipo = chave" data-tipo="@chave">@nome</button>
+                                }
+                                <button type="button" class="filtro" aria-pressed="@(_tipo == "outros" ? "true" : "false")" @onclick="@(() => _tipo = "outros")" data-tipo="outros">Laudo, encaminhamento, termo, controle especial</button>
+                            </div>
+                            @switch (_tipo)
+                            {
+                                case "receita":
+                                    @if (_modelos.Count > 0)
+                                    {
+                                        <div class="linha g-8" role="group" aria-label="Modelos de receita">
+                                            @foreach (var m in _modelos) {<button type="button" class="filtro" @onclick="() => UsarModelo(m)" data-modelo="@m.Nome">@m.Nome</button>}
+                                        </div>
+                                    }
+                                    <Campo Rotulo="Medicamentos (um por linha)" Id="dc-itens" Erro="@_r?.Erro("Itens")">
+                                        <textarea class="entrada" id="dc-itens" rows="4" value="@_itens" @oninput="e => _itens = e.Value?.ToString()" data-campo-itens></textarea>
+                                    </Campo>
+                                    <CampoTexto Rotulo="Orientações" Id="dc-orientacoes" @bind-Valor="_orientacoes" Opcional="true" />
+                                    <div><Botao Tipo="principal" OnClick="ReceitaAsync" RotuloAoGravar="Emitindo…" data-acao="emitir-receita">Emitir receita</Botao></div>
+                                    break;
+                                case "atestado":
+                                    <div class="atendimento-atestado">
+                                        <CampoTexto Rotulo="Dias de afastamento" Id="dc-dias" Numerico="true" @bind-Valor="_dias" Classe="larg-campo-curto" Erro="@_r?.Erro("Dias")" />
+                                        <CampoTexto Rotulo="CID no atestado" Id="dc-cid" @bind-Valor="_cid" Opcional="true" Classe="larg-campo-curto" Erro="@_r?.Erro("Cid")" />
+                                        <label class="marca"><input type="checkbox" checked="@_cidAutorizado" @onchange="e => _cidAutorizado = e.Value is true" /> O paciente autorizou o CID</label>
+                                    </div>
+                                    <div><Botao Tipo="principal" OnClick="AtestadoAsync" RotuloAoGravar="Emitindo…" data-acao="emitir-atestado">Emitir atestado</Botao></div>
+                                    break;
+                                case "exame":
+                                    <div class="atendimento-atestado">
+                                        <CampoTexto Rotulo="Exame" Id="dc-exame" @bind-Valor="_exame" Exemplo="Hemograma completo" Erro="@_r?.Erro("Exame")" />
+                                        <CampoTexto Rotulo="Indicação" Id="dc-indicacao" @bind-Valor="_indicacao" Opcional="true" />
+                                    </div>
+                                    <div class="linha g-8">
+                                        <Botao Tipo="principal" OnClick="ExameAsync" RotuloAoGravar="Pedindo…" data-acao="pedir-exame">Pedir exame</Botao>
+                                        @if (_atendimento.Exames.Count > 0) {<Botao Tipo="texto" Compacto="true" Icone="arquivo" Href="@($"consultorio/imprimir/{_atendimento.Id}?doc=exames")" data-acao="imprimir-exames">Imprimir o pedido (@_atendimento.Exames.Count)</Botao>}
+                                    </div>
+                                    break;
+                                case "declaracao":
+                                    <p class="t-12 suave">A declaração diz só a presença (chegada e saída), sem dado clínico.</p>
+                                    <div><Botao Tipo="principal" Icone="arquivo" Href="@($"consultorio/imprimir/{_atendimento.Id}?doc=declaracao")" data-acao="emitir-declaracao">Emitir declaração</Botao></div>
+                                    break;
+                                case "outros":
+                                    <DocumentosDoAtendimento AtendimentoId="_atendimento.Id" PodeEditar="true" Extras="_extras" AoEmitir="DepoisDeEmitirAsync" />
+                                    break;
+                                default:
+                                    <p class="t-12 suave">Escolha qual documento emitir.</p>
+                                    break;
+                            }
+                        }
+                    </section>
+
+                    <section class="cartao pilha g-16" aria-labelledby="dc-emitidos" data-emitidos>
+                        <h2 id="dc-emitidos" class="cartao__titulo">Documentos emitidos de @p.Paciente</h2>
+                        <div class="documentos-filtros">
+                            <CampoSelecao Rotulo="Tipo" Id="dc-filtro-tipo" Opcoes="FiltroDeTipo" @bind-Valor="_filtroTipo" Escolha="Todos" Opcional="true" />
+                            <CampoSelecao Rotulo="Período" Id="dc-filtro-data" Opcoes="FiltroDeData" @bind-Valor="_filtroData" />
+                        </div>
+                        @{ var emitidos = Emitidos(); }
+                        @if (_historicoFalhou)
+                        {
+                            <Aviso Tipo="erro">Os documentos emitidos não foram lidos. <button type="button" class="link" @onclick="() => LerHistoricoAsync(p.PacienteId)">Tentar de novo</button></Aviso>
+                        }
+                        else if (emitidos.Count == 0)
+                        {
+                            <p class="t-12 suave" data-sem-emitidos>Nenhum documento com estes filtros.</p>
+                        }
+                        else
+                        {
+                            <ul class="lista-simples" data-lista-emitidos>
+                                @foreach (var (item, endereco) in emitidos)
+                                {
+                                    <li data-emitido="@item.Tipo">
+                                        <Celula Sub="@($"{Formato.DataHora(item.Em)} · {item.Autor}")">@item.Titulo</Celula>
+                                        <Botao Tipo="texto" Compacto="true" Icone="arquivo" Href="@endereco" data-acao="reimprimir">Reimprimir</Botao>
+                                    </li>
+                                }
+                            </ul>
+                        }
+                    </section>
+                }
+            </div>
+        </div>
+        break;
+}
+
+@code {
+    private static readonly (string Chave, string Nome)[] TiposSimples = [("receita", "Receita"), ("atestado", "Atestado"), ("declaracao", "Declaração"), ("exame", "Pedido de exame")];
+
+    private static readonly IReadOnlyList<Opcao> FiltroDeTipo =
+    [
+        new(nameof(TipoNoHistorico.Prescricao), "Receita"), new(nameof(TipoNoHistorico.Atestado), "Atestado"),
+        new(nameof(TipoNoHistorico.PedidoDeExame), "Pedido de exame"), new(nameof(TipoNoHistorico.Documento), "Laudo, encaminhamento, termo, controle especial"),
+    ];
+
+    private static readonly IReadOnlyList<Opcao> FiltroDeData = [new("hoje", "Hoje"), new("30", "Últimos 30 dias"), new("todos", "Todo o histórico")];
+
+    [SupplyParameterFromQuery(Name = "paciente")] public Guid? PacienteNaUrl { get; set; }
+
+    private readonly Leitura<FilaDoConsultorio> _leitura = new();
+    private LinhaDaFilaDoConsultorio? _escolhido;
+    private AtendimentoNaTela? _atendimento;
+    private ExtrasDoAtendimento? _extras;
+    private HistoricoDoPaciente? _historico;
+    private IReadOnlyList<ModeloDePrescricaoNaTela> _modelos = [];
+    private bool _historicoFalhou, _cidAutorizado;
+    private string _busca = string.Empty;
+    private string? _tipo, _itens, _orientacoes, _dias = "1", _cid, _exame, _indicacao, _filtroTipo, _filtroData = "todos";
+    private ResultadoDaAcao? _r;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await CarregarAsync();
+        if (PacienteNaUrl is { } id && _leitura.Dado?.Linhas.FirstOrDefault(l => l.PacienteId == id) is { } l) await EscolherAsync(l);
+    }
+
+    private Task CarregarAsync() =>
+        _leitura.CarregarAsync(ct => Servico.FilaAsync(ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Documentos: pacientes do dia não lidos"));
+
+    private async Task EscolherAsync(LinhaDaFilaDoConsultorio l)
+    {
+        _escolhido = l;
+        _tipo = null;
+        _r = null;
+        await LerAtendimentoAsync(l.AtendimentoId);
+        await LerHistoricoAsync(l.PacienteId);
+        if (_modelos.Count == 0)
+        {
+            try { _modelos = await Servico.ModelosAsync(); }
+            catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Documentos: modelos de receita não lidos"); }
+        }
+    }
+
+    private async Task LerAtendimentoAsync(Guid? atendimentoId)
+    {
+        _atendimento = null;
+        _extras = null;
+        if (atendimentoId is not { } id) return;
+        try
+        {
+            _atendimento = await Servico.AtendimentoAsync(id);
+            _extras = _atendimento is null ? null : await Documentos.ExtrasAsync(id);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Documentos: atendimento {Id} não lido", id); }
+    }
+
+    private async Task LerHistoricoAsync(Guid pacienteId)
+    {
+        try { _historico = await Servico.HistoricoAsync(pacienteId); _historicoFalhou = false; }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Documentos: histórico não lido"); _historicoFalhou = true; }
+    }
+
+    /// <summary>Abre o atendimento de hoje do paciente (o mesmo "Atender" do Meu dia): é lá que o documento fica no prontuário.</summary>
+    private async Task AbrirAtendimentoAsync()
+    {
+        if (_escolhido is not { } l) return;
+        var r = await Servico.IniciarAsync(l.AgendamentoId);
+        if (!r.Ok || r.Id is not { } id) { Notificacoes.Erro(r.Mensagem); return; }
+        Notificacoes.Sucesso("Atendimento aberto: emita o documento.");
+        await CarregarAsync();
+        _escolhido = _leitura.Dado?.Linhas.FirstOrDefault(x => x.AgendamentoId == l.AgendamentoId) ?? l;
+        await LerAtendimentoAsync(id);
+    }
+
+    private async Task DepoisDeEmitirAsync()
+    {
+        if (_escolhido is not { } l) return;
+        await LerAtendimentoAsync(_atendimento?.Id ?? l.AtendimentoId);
+        await LerHistoricoAsync(l.PacienteId);
+    }
+
+    private void UsarModelo(ModeloDePrescricaoNaTela m)
+    {
+        _itens = string.Join('\n', new[] { _itens?.TrimEnd() }.Where(x => !string.IsNullOrEmpty(x)).Concat(m.Itens));
+        _orientacoes = string.IsNullOrWhiteSpace(_orientacoes) ? m.Orientacoes : _orientacoes;
+    }
+
+    private async Task ReceitaAsync()
+    {
+        if (_atendimento is not { } a) return;
+        var itens = (_itens ?? string.Empty).Split('\n').Select(i => i.Trim()).Where(i => i.Length > 0).ToList();
+        _r = await Servico.PrescreverAsync(a.Id, itens, _orientacoes);
+        if (!_r.Ok) return;
+        Notificacoes.Sucesso(_r.Mensagem);
+        _itens = _orientacoes = null;
+        _r = null;
+        await DepoisDeEmitirAsync();
+    }
+
+    private async Task AtestadoAsync()
+    {
+        if (_atendimento is not { } a) return;
+        if (!int.TryParse(_dias, out var dias)) { _r = ResultadoDaAcao.Recusado("Nada foi gravado.", new Dictionary<string, string> { ["Dias"] = "Quantos dias? Só o número." }); return; }
+        var r = await Servico.EmitirAtestadoAsync(a.Id, new AtestadoInformado(dias, string.IsNullOrWhiteSpace(_cid) ? null : _cid.Trim(), _cidAutorizado, null));
+        _r = r.Resultado.Ok ? null : r.Resultado;
+        if (!r.Resultado.Ok) return;
+        Notificacoes.Sucesso(r.Resultado.Mensagem);
+        _dias = "1";
+        _cid = null;
+        _cidAutorizado = false;
+        await DepoisDeEmitirAsync();
+    }
+
+    private async Task ExameAsync()
+    {
+        if (_atendimento is not { } a) return;
+        _r = await Servico.PedirExameAsync(a.Id, new PedidoDeExameInformado(null, _exame, _indicacao));
+        if (!_r.Ok) return;
+        Notificacoes.Sucesso(_r.Mensagem);
+        _exame = _indicacao = null;
+        _r = null;
+        await DepoisDeEmitirAsync();
+    }
+
+    /// <summary>Os documentos do histórico que se reimprimem (pelo mesmo endereço da emissão), com os filtros de tipo e período.</summary>
+    private List<(ItemDoHistorico Item, string Endereco)> Emitidos()
+    {
+        var hoje = Relogio.Hoje;
+        var desde = _filtroData switch { "hoje" => hoje, "30" => hoje.AddDays(-30), _ => DateOnly.MinValue };
+        return (_historico?.Itens ?? [])
+            .Where(i => _filtroTipo is null || i.Tipo.ToString() == _filtroTipo)
+            .Where(i => DateOnly.FromDateTime(Formato.NaClinica(i.Em).DateTime) >= desde)
+            .Select(i => (Item: i, Endereco: Reimpressao.Endereco(i)))
+            .Where(x => x.Endereco is not null)
+            .Select(x => (x.Item, x.Endereco!))
+            .ToList();
+    }
+}

@@ -43,6 +43,7 @@ public static class MenuDoSistema
         [
             new("consultorio", "Meu dia", "estetoscopio"),
             new("minha-agenda", "Minha agenda", "calendario"),
+            new("consultorio/documentos", "Documentos", "arquivo"),
         ]),
         // O particular fica perto da Recepção, antes do Financeiro (rumo v7, 16/11/2026).
         new("Particular", "dinheiro", "Balcão",
