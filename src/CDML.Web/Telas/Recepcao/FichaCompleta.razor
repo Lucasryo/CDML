@@ -253,6 +253,7 @@ else
                 <PendenciasDoPacienteNaFicha PacienteId="f.PacienteId" />
                 <p class="t-12 suave" data-contadores>@Formato.Quantos(f.Agendamentos.Count, "horário", "horários") no histórico · <span class="@(f.Faltas > 0 ? "cor-erro" : null)">@Formato.Quantos(f.Faltas, "falta", "faltas")</span> · @Formato.Quantos(f.Cancelamentos, "cancelamento", "cancelamentos")</p>
             </section>
+            @if (Prontuario) {<div class="ficha-resumo__largo"><CDML.Web.Telas.Consultorio.SinaisNoTempoDoPaciente PacienteId="f.PacienteId" /></div>}
         </div>
     };
 

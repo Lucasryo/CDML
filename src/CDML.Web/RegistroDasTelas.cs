@@ -61,6 +61,7 @@ public static class RegistroDasTelas
         Ligar<IMesaNaTela, Ligacoes.MesaSobreOMotor>(servicos);
         Ligar<IRetencaoNaTela, Ligacoes.RetencaoSobreOMotor>(servicos);
         Ligar<IConsultorioNaTela, Ligacoes.ConsultorioSobreOMotor>(servicos);
+        Ligar<IConsultorioV8NaTela, Ligacoes.ConsultorioV8SobreOMotor>(servicos);
         // A central de avisos fala com os contratos acima (já um escopo por chamada): vale igual no real e na prévia.
         servicos.TryAddScoped<IAvisosDaCentral, Ligacoes.AvisosSobreAsLeituras>();
         return servicos;
@@ -135,6 +136,8 @@ public static class RegistroDasTelas
         // O consultório na prévia: a fila e os atos passam pela recepção da prévia; o prontuário fica em memória.
         servicos.AddSingleton<ConsultorioDaPrevia>();
         servicos.AddScoped<IConsultorioNaTela>(sp => sp.GetRequiredService<ConsultorioDaPrevia>().Servico(sp));
+        servicos.AddSingleton<ConsultorioV8DaPrevia>();
+        servicos.AddScoped<IConsultorioV8NaTela>(sp => sp.GetRequiredService<ConsultorioV8DaPrevia>().Servico(sp));
         return servicos;
     }
 }

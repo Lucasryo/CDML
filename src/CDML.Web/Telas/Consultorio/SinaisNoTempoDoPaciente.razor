@@ -1,0 +1,146 @@
+@using CDML.Aplicacao.Consultorio
+@inject IConsultorioV8NaTela Servico
+@inject Notificacoes Notificacoes
+@inject ILogger<SinaisNoTempoDoPaciente> Log
+@* Sinais vitais ao longo do tempo (v8): peso, IMC, pressão e glicemia, um por aba, no GraficoLinha do design system. A pressão
+   desenha a sistólica cheia e a diastólica tracejada. Prontuário (LGPD): quem não lê recebe nulo e o bloco não aparece. Com o
+   atendimento aberto, a glicemia capilar se registra aqui. *@
+
+@if (_lido && _sinais is null)
+{
+    @* sem leitura do prontuário: nada *@
+}
+else
+{
+    <section class="cartao pilha g-16" aria-labelledby="@($"sinais-{Id}")" data-sinais-no-tempo>
+        <h2 id="@($"sinais-{Id}")" class="cartao__titulo">Sinais no tempo</h2>
+        @if (_falhou)
+        {
+            <FalhaAoCarregar Titulo="Falha ao carregar os sinais" Texto="O gráfico não foi lido. Nada foi alterado." OnTentarDeNovo="CarregarAsync" />
+        }
+        else if (_sinais is null)
+        {
+            <Esqueleto Tamanho="grafico" />
+        }
+        else
+        {
+            <Abas Itens="@AbasDosSinais(_sinais)" Ativa="@_aba" AtivaChanged="a => _aba = a" Rotulo="Qual sinal" />
+            var pontos = Pontos(_sinais);
+            if (pontos.Count == 0)
+            {
+                <p class="t-14 suave" data-sem-medida>@SemMedida</p>
+            }
+            else
+            {
+                var ultimo = pontos[^1];
+                <div class="sinais-tempo__ultimo" data-ultimo-sinal="@_aba">
+                    <span class="sinais-tempo__numero num">@Numero(ultimo)</span><span class="t-14 suave">@Unidade</span>
+                    <span class="t-12 suave">@Formato.Data(DateOnly.FromDateTime(Formato.NaClinica(ultimo.Em).DateTime))@(ultimo.Nota is { } n ? $" · {n}" : null)</span>
+                    @if (pontos.Count > 1) {<span class="t-12 @(Subiu(pontos) ? "cor-atencao" : "suave")" data-variacao>@Variacao(pontos)</span>}
+                </div>
+                @if (pontos.Count > 1)
+                {
+                    <GraficoLinha Realizado="@pontos.Select(p => p.Valor).ToList()" Previsto="@(_aba == "pressao" ? pontos.Select(p => p.Valor2 ?? 0).ToList() : null)"
+                                  Rotulos="@Rotulos(pontos)" Marcador="@(pontos.Count - 1)" Etiqueta="@Numero(ultimo)" Maximo="@Teto(pontos)" Descricao="@Descricao(pontos)" />
+                }
+            }
+            @if (AtendimentoId is { } at && PodeRegistrar && _aba == "glicemia")
+            {
+                <form class="glicemia-nova" @onsubmit="() => RegistrarAsync(at)" @onsubmit:preventDefault data-registrar-glicemia>
+                    <CampoTexto Rotulo="Glicemia capilar (mg/dL)" Id="@($"glicemia-{Id}")" Numerico="true" Maximo="4" @bind-Valor="_glicemia" Erro="@_r?.Erro("Glicemia")" />
+                    <label class="marca"><input type="checkbox" checked="@_jejum" @onchange="e => _jejum = e.Value is true" />Em jejum</label>
+                    <Botao Enviar="true" RotuloAoGravar="Registrando…" data-acao="registrar-glicemia">Registrar</Botao>
+                </form>
+            }
+        }
+    </section>
+}
+
+@code {
+    [Parameter, EditorRequired] public Guid PacienteId { get; set; }
+    /// <summary>O atendimento aberto: com ele, a glicemia se registra aqui.</summary>
+    [Parameter] public Guid? AtendimentoId { get; set; }
+    [Parameter] public bool PodeRegistrar { get; set; }
+    /// <summary>Para os ids dos campos, quando o bloco aparece duas vezes na mesma página.</summary>
+    [Parameter] public string Id { get; set; } = "ficha";
+
+    private SinaisNoTempo? _sinais;
+    private bool _lido, _falhou, _jejum;
+    private string _aba = "peso";
+    private string? _glicemia;
+    private ResultadoDaAcao? _r;
+    private Guid _carregado;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_carregado == PacienteId) return;
+        _carregado = PacienteId;
+        await CarregarAsync();
+    }
+
+    private async Task CarregarAsync()
+    {
+        try
+        {
+            _falhou = false;
+            _sinais = await Servico.SinaisNoTempoAsync(PacienteId);
+        }
+#pragma warning disable CA1031 // a tela mostra a falha
+        catch (Exception ex)
+        {
+            Log.LogError(ex, "Sinais no tempo: leitura falhou");
+            _falhou = true;
+        }
+#pragma warning restore CA1031
+        _lido = true;
+    }
+
+    private async Task RegistrarAsync(Guid atendimento)
+    {
+        int? valor = int.TryParse(_glicemia, out var v) ? v : null;
+        _r = await Servico.RegistrarGlicemiaAsync(atendimento, valor, _jejum);
+        if (!_r.Ok) return;
+        Notificacoes.Sucesso(_r.Mensagem);
+        (_r, _glicemia, _jejum) = (null, null, false);
+        _carregado = Guid.Empty;
+        await OnParametersSetAsync();
+    }
+
+    private static List<Aba> AbasDosSinais(SinaisNoTempo s) =>
+        [new("peso", "Peso", s.Peso.Count), new("imc", "IMC", s.Imc.Count), new("pressao", "Pressão", s.Pressao.Count), new("glicemia", "Glicemia", s.Glicemia.Count)];
+
+    private IReadOnlyList<PontoDeSinal> Pontos(SinaisNoTempo s) => _aba switch
+    {
+        "imc" => s.Imc, "pressao" => s.Pressao, "glicemia" => s.Glicemia, _ => s.Peso,
+    };
+
+    private string Unidade => _aba switch { "imc" => "kg/m²", "pressao" => "mmHg", "glicemia" => "mg/dL", _ => "kg" };
+
+    private string SemMedida => _aba switch
+    {
+        "imc" => "Sem IMC: falta peso ou altura medidos.", "pressao" => "Nenhuma pressão medida.", "glicemia" => "Nenhuma glicemia registrada.", _ => "Nenhum peso medido.",
+    };
+
+    private string Numero(PontoDeSinal p) => _aba == "pressao" && p.Valor2 is { } d
+        ? $"{p.Valor:0}/{d:0}"
+        : p.Valor.ToString(_aba is "peso" or "imc" ? "0.0" : "0", Formato.PtBr);
+
+    private static bool Subiu(IReadOnlyList<PontoDeSinal> p) => p[^1].Valor > p[^2].Valor;
+
+    private string Variacao(IReadOnlyList<PontoDeSinal> p)
+    {
+        var d = p[^1].Valor - p[^2].Valor;
+        var formato = _aba is "peso" or "imc" ? "0.0" : "0";
+        return d == 0 ? "igual à medida anterior" : $"{(d > 0 ? "+" : "−")}{Math.Abs(d).ToString(formato, Formato.PtBr)} desde a anterior";
+    }
+
+    private static decimal Teto(IReadOnlyList<PontoDeSinal> p) => Math.Ceiling(p.Max(x => Math.Max(x.Valor, x.Valor2 ?? 0)) * 1.15m);
+
+    private static IReadOnlyList<(int Indice, string Texto)> Rotulos(IReadOnlyList<PontoDeSinal> p) =>
+        [(0, Mes(p[0].Em)), (p.Count - 1, Mes(p[^1].Em))];
+
+    private static string Mes(DateTimeOffset em) => Formato.NaClinica(em).ToString("MMM/yy", Formato.PtBr).Replace(".", string.Empty, StringComparison.Ordinal);
+
+    private string Descricao(IReadOnlyList<PontoDeSinal> p) =>
+        $"{Unidade}: " + string.Join("; ", p.Select(x => $"{Formato.Data(DateOnly.FromDateTime(Formato.NaClinica(x.Em).DateTime))} {Numero(x)}"));
+}

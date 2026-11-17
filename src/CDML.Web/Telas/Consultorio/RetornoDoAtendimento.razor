@@ -1,0 +1,63 @@
+@using CDML.Aplicacao.Consultorio
+@inject IConsultorioV8NaTela Servico
+@inject Notificacoes Notificacoes
+@* Retorno em N dias (v8): o profissional diz quando quer ver o paciente de novo; vira um retorno devido que a recepção agenda
+   (Recepção › Recados e pendências › Retornos). Um por atendimento. A orientação é administrativa (trazer exames), nunca diagnóstico. *@
+
+<section class="cartao pilha g-16" aria-labelledby="at-retorno" data-retorno>
+    <h2 id="at-retorno" class="cartao__titulo">Retorno</h2>
+    @if (_pedido is { } p)
+    {
+        <div class="linha g-8 linha--quebra" data-retorno-pedido>
+            <Selo Texto="@($"Em {p.EmDias} dias")" Tipo="sucesso" />
+            <span class="t-14">de @Formato.Data(p.APartirDe) a @Formato.Data(p.Prazo)</span>
+            <span class="t-12 suave">a recepção agenda</span>
+        </div>
+        @if (!string.IsNullOrWhiteSpace(p.Orientacao)) {<p class="t-12 suave">@p.Orientacao</p>}
+    }
+    else if (Atendimento.PodeEditar || Atendimento.Finalizado)
+    {
+        <form class="pilha g-16" @onsubmit="PedirAsync" @onsubmit:preventDefault data-pedir-retorno>
+            <span class="atendimento-modelos" role="group" aria-label="Em quantos dias">
+                @foreach (var d in Atalhos)
+                {
+                    <button type="button" class="filtro" aria-pressed="@(_dias == d.ToString(Formato.PtBr) ? "true" : "false")" @onclick="() => _dias = d.ToString(Formato.PtBr)" data-dias="@d">@d dias</button>
+                }
+            </span>
+            <div class="retorno-campos">
+                <CampoTexto Rotulo="Em quantos dias" Id="at-retorno-dias" Numerico="true" Maximo="3" @bind-Valor="_dias" Erro="@_r?.Erro("Dias")" />
+                <CampoTexto Rotulo="Orientação para a recepção" Id="at-retorno-orientacao" Opcional="true" Maximo="200" @bind-Valor="_orientacao" Exemplo="Trazer o hemograma" Erro="@_r?.Erro("Orientacao")" />
+            </div>
+            <div><Botao Enviar="true" Icone="calendario" RotuloAoGravar="Pedindo…" data-acao="pedir-retorno">Pedir retorno</Botao></div>
+        </form>
+    }
+</section>
+
+@code {
+    private static readonly int[] Atalhos = [7, 15, 30, 60, 90];
+
+    [Parameter, EditorRequired] public AtendimentoNaTela Atendimento { get; set; } = null!;
+
+    private RetornoPedido? _pedido;
+    private string? _dias;
+    private string? _orientacao;
+    private ResultadoDaAcao? _r;
+    private Guid _carregado;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_carregado == Atendimento.Id) return;
+        _carregado = Atendimento.Id;
+        _pedido = await Servico.RetornoAsync(Atendimento.Id);
+    }
+
+    private async Task PedirAsync()
+    {
+        int? dias = int.TryParse(_dias, out var d) ? d : null;
+        _r = await Servico.PedirRetornoAsync(Atendimento.Id, new RetornoInformado(dias, _orientacao));
+        if (!_r.Ok) return;
+        Notificacoes.Sucesso(_r.Mensagem);
+        _r = null;
+        _pedido = await Servico.RetornoAsync(Atendimento.Id);
+    }
+}
