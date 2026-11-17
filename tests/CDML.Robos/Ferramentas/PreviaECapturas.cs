@@ -127,12 +127,13 @@ public sealed class PreviaECapturas
 
                     // "Módulo > Item @ seletor": depois de chegar pelo menu, clica no primeiro elemento do seletor (ex.: o
                     // botão Atender da linha) e captura a tela a que ele leva.
-                    var partesDoCaminho = caminho.Split('@', 2, StringSplitOptions.TrimEntries);
+                    // Vários "@ seletor" seguidos: um clique por vez, na ordem (ex.: a linha da lista e depois "Abrir a ficha").
+                    var partesDoCaminho = caminho.Split('@', StringSplitOptions.TrimEntries);
                     var url = await ClicarNoMenuAsync(pagina, partesDoCaminho[0]);
                     await EsperarTelaAsync(pagina);
-                    if (partesDoCaminho.Length == 2)
+                    foreach (var seletor in partesDoCaminho.Skip(1))
                     {
-                        await pagina.Locator(partesDoCaminho[1]).First.ClickAsync(new() { Timeout = 15_000 });
+                        await pagina.Locator(seletor).First.ClickAsync(new() { Timeout = 15_000 });
                         await pagina.WaitForLoadStateAsync(LoadState.NetworkIdle);
                         await EsperarTelaAsync(pagina);
                         url = new Uri(pagina.Url).PathAndQuery;
