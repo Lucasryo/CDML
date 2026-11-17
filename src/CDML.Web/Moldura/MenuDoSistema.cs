@@ -43,6 +43,7 @@ public static class MenuDoSistema
         [
             new("consultorio", "Meu dia", "estetoscopio"),
             new("minha-agenda", "Minha agenda", "calendario"),
+            new("consultorio/documentos", "Documentos", "arquivo"),
         ]),
         // O particular fica perto da Recepção, antes do Financeiro (rumo v7, 16/11/2026).
         new("Particular", "dinheiro", "Balcão",
@@ -146,6 +147,21 @@ public static class MenuDoSistema
         return grupos.FirstOrDefault(g => item is not null && g.Itens.Contains(item)) ?? (grupos.Count > 0 ? grupos[0] : Grupos[0]);
     }
 
+    /// <summary>
+    /// Os itens que a sidebar desenha SOLTOS, sem cabeçalho de grupo (pedido do dono, 17/11/2026: "side bar de início sem
+    /// sentido"). Grupo com um item só (entre os que a pessoa vê) vira esse item; grupo cujo item tem o mesmo nome do grupo
+    /// (Início › Início, Recados) vira os itens dele, um embaixo do outro, para o nome não se repetir. Vazio: o grupo é
+    /// acordeão (aberto) ou pop-out (recolhido). Vale aberto e recolhido; recolhido, o item solto só leva e mostra a dica.
+    /// </summary>
+    public static IReadOnlyList<ItemDoMenu> ItensSoltos(GrupoDoMenu grupo)
+    {
+        ArgumentNullException.ThrowIfNull(grupo);
+        var abrem = grupo.Itens.Where(i => !i.Fase2).ToList();
+        if (abrem.Count == 0) return [];
+        if (grupo.Itens.Count == 1) return abrem;
+        return grupo.Itens.Any(i => i.Rotulo == grupo.Titulo) ? abrem : [];
+    }
+
     /// <summary>Quantas pendências o módulo soma, pelas contagens dos itens dele.</summary>
     public static int Pendencias(GrupoDoMenu grupo, IReadOnlyDictionary<string, int> contagens)
     {
@@ -158,6 +174,8 @@ public static class MenuDoSistema
     public static ItemDoMenu? Do(string caminho)
     {
         var c = caminho.Split('?', '#')[0].Trim('/');
+        // A ficha do paciente (pacientes/{id}) mora em Recepção › Pacientes; quem não vê a Recepção cai no Meu dia (MainLayout).
+        if (c.StartsWith("pacientes/", StringComparison.Ordinal)) c = "recepcao/pacientes";
         return Todos.Where(i => c == i.Href || (i.Href.Length > 0 && c.StartsWith(i.Href + "/", StringComparison.Ordinal)))
             .OrderByDescending(i => i.Href.Length).FirstOrDefault();
     }

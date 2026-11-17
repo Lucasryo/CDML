@@ -223,10 +223,13 @@ public sealed class ServicoDaFila(IDadosDoFinanceiro dados, IUsuarioAtual usuari
         var hoje = Hoje;
         var inicio = new DateTimeOffset(hoje.ToDateTime(TimeOnly.MinValue), Agora.Offset);
         var fim = inicio.AddDays(1);
+        var agora = Agora;
 
         // LGPD: o painel só lê da chamada o nome do painel e a sala (nada do paciente, do profissional ou do agendamento).
+        // Chamada com hora depois de agora (relógio adiantado, carga de dados, a prévia aberta de manhã cedo) não conta: se
+        // contasse, ficaria no topo e toda chamada de verdade, mais antiga que ela, entraria por baixo; o painel pararia nela.
         var chamadas = await Dados.ListarAsync(Dados.Ler<ChamadaDoPaciente>()
-            .Where(c => c.ChamadaEm >= inicio && c.ChamadaEm < fim)
+            .Where(c => c.ChamadaEm >= inicio && c.ChamadaEm < fim && c.ChamadaEm <= agora)
             .OrderByDescending(c => c.ChamadaEm)
             .Take(Math.Clamp(quantas, 1, 20))
             .Select(c => new ChamadaNoPainel(c.Id, c.NomeNoPainel, c.Sala, c.ChamadaEm)), ct).ConfigureAwait(false);

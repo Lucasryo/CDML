@@ -95,8 +95,7 @@ else
     private Guid? _escolhido, _resolvido;
 
     /// <summary>A agenda abre no formulário de agendar com o paciente, o profissional e o dia (a partir de quando) já preenchidos.</summary>
-    private string EnderecoDeAgendar(RetornoNaTela r) =>
-        $"recepcao/agenda?acao=agendar&paciente={r.PacienteId}&dia={r.DiaParaAgendar:yyyy-MM-dd}{(r.ProfissionalId is { } p ? $"&profissional={p}" : string.Empty)}&retorno=1";
+    private static string EnderecoDeAgendar(RetornoNaTela r) => RotulosDasPendencias.EnderecoDeAgendar(r);
 
     private void Abrir(RetornoNaTela r, bool dispensar)
     {

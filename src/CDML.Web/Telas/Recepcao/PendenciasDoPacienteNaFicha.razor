@@ -2,6 +2,7 @@
 @using CDML.Dominio.Recepcao
 @inject IPendenciasNaTela Servico
 @inject ILogger<PendenciasDoPacienteNaFicha> Log
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
 @* O que está pendente com ESTE paciente, onde a recepção está com ele (a ficha e, na chegada, o painel da Recepção do dia):
    recado aberto, retorno a marcar, documento para retirar. "Dona Helena chegou: o laudo dela está pronto." Cada item leva à
    aba que resolve. O recado de saúde aparece reservado. Vazio, não desenha nada (não ocupa espaço na ficha). *@
@@ -55,6 +56,9 @@ else if (_falhou)
         if (_lido == PacienteId) return;
         _lido = PacienteId;
         _falhou = false;
+        _dado = null;
+        // Quem não lê a recepção (o profissional, que abre a ficha pelo atendimento) não vê o bloco: não é falha, é permissão.
+        if (!Usuario.Pode(PermissoesDaRecepcao.Ver)) return;
         try { _dado = await Servico.DoPacienteAsync(PacienteId); }
 #pragma warning disable CA1031 // a ficha continua; a frase diz que as pendências não foram lidas
         catch (Exception ex) { _dado = null; _falhou = true; Log.LogWarning(ex, "Pendências do paciente: não lidas"); }

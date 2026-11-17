@@ -22,7 +22,7 @@ public class MolduraTests : ContextoDasTelas
 
         m.FindAll(".trilho, .trilho__item").Should().BeEmpty("uma sidebar só (pedido do dono, 16/11/2026)");
         m.FindAll("nav").Should().ContainSingle();
-        m.FindAll(".nav__secao-nome").Select(t => t.TextContent).Should().Equal(OrdemDosModulos, "o particular vem antes do convênio (rumo v7)");
+        m.FindAll(".nav__secao").Select(t => t.GetAttribute("data-secao")).Should().Equal(OrdemDosModulos, "o particular vem antes do convênio (rumo v7)");
         MenuDoSistema.Grupos.Single(g => g.Titulo == "Análise").Should().Match<GrupoDoMenu>(g => g.Icone == "barras" && g.Subtitulo == "Números" && g.Itens.Single().Href == "indicadores");
         var atual = m.Find(".nav__secao-cab[data-atual=true]");
         atual.TextContent.Should().Contain("Financeiro");
@@ -40,6 +40,24 @@ public class MolduraTests : ContextoDasTelas
         desenho.Should().Contain("currentColor", "a cor vem de --cor-logo: marinho Lagomar no claro, claro no escuro");
         desenho.Should().NotContain("fill=\"#000000\"", "nenhuma parte do desenho fica com cor fixa (só a máscara usa preto e branco)");
         m.Markup.Should().NotContain("Clínica CDML");
+    }
+
+    [Fact]
+    public void Grupo_de_um_item_e_o_Inicio_viram_itens_soltos()
+    {
+        GrupoDoMenu Grupo(string titulo, params string[] itens) => new(titulo, "inicio", titulo, itens.Select(i => new ItemDoMenu(i.ToLowerInvariant(), i, "inicio")).ToList());
+        MenuDoSistema.ItensSoltos(Grupo("Análise", "Indicadores")).Select(i => i.Rotulo).Should().Equal("Indicadores");
+        MenuDoSistema.ItensSoltos(Grupo("Início", "Início", "Recados")).Select(i => i.Rotulo).Should().Equal(["Início", "Recados"], "o nome do grupo não se repete no item");
+        MenuDoSistema.ItensSoltos(Grupo("Início", "Início")).Select(i => i.Rotulo).Should().Equal("Início");
+        MenuDoSistema.ItensSoltos(Grupo("Financeiro", "Contas a receber", "Contas a pagar")).Should().BeEmpty("grupo de verdade continua acordeão");
+
+        var m = Moldura();
+        m.FindAll(".nav__secao[data-secao=Início] a[data-solto]").Select(a => a.GetAttribute("data-solto")).Should().Equal(["Início", "Recados"]);
+        m.FindAll(".nav__secao[data-secao=Início] .nav__gaveta, .nav__secao[data-secao=Início] button").Should().BeEmpty();
+        JSInterop.Setup<string>("cdml.menu.alternar").SetResult(PreferenciaDoMenu.Recolhido);
+        NaFila(m, () => m.Find("[data-alternar-menu]").Click());
+        m.FindAll(".nav__voo[data-voo=Início], .nav__voo[data-voo=Análise]").Should().BeEmpty("recolhido, item solto não abre pop-out");
+        m.Find(".nav__secao[data-secao=Análise] a[data-solto]").GetAttribute("title").Should().Be("Indicadores");
     }
 
     [Fact]

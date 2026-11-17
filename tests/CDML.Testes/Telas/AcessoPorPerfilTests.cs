@@ -40,7 +40,7 @@ public class AcessoPorPerfilTests : ContextoDasTelas
     private static readonly string[] Financeiro = ["Contas a receber", "Contas a pagar", "Contas recorrentes", "Conciliação", "Previsão de caixa", "Fluxo e resultado", "Repasses", "Fechamento do mês"];
 
     private const string Recepcao = " | Recepção: Recepção do dia, Agenda, Senhas, Orçamentos, Recados e pendências, Retenção, Pacientes, Caixa do balcão, Exames em parceria, Salas e painel";
-    private const string Consultorio = " | Consultório: Meu dia, Minha agenda";
+    private const string Consultorio = " | Consultório: Meu dia, Minha agenda, Documentos";
 
     /// <summary>Quem RECEBE recado (profissional, faturamento, financeiro, gerência) tem a porta "Recados" no Início; a recepção, não (ela tem Recados e pendências).</summary>
     private const string InicioComRecados = "Início: Início, Recados";
@@ -82,8 +82,25 @@ public class AcessoPorPerfilTests : ContextoDasTelas
         Menu(MenuDoSistema.VisiveisPara(pessoa)).Should().Be(menuEsperado);
 
         var m = RenderComponent<MainLayout>(p => p.Add(x => x.Body, (RenderFragment)(b => b.AddMarkupContent(0, "<h1>Conteúdo</h1>"))));
-        m.FindAll(".nav__secao-nome").Select(t => t.TextContent)
+        m.FindAll(".nav__secao").Select(t => t.GetAttribute("data-secao"))
             .Should().Equal(MenuDoSistema.VisiveisPara(pessoa).Select(g => g.Titulo), "a sidebar mostra só os módulos que sobram");
+        m.FindAll(".nav__secao-cab:not(.nav__secao-cab--solto) .nav__secao-nome").Select(t => t.TextContent)
+            .Where(nome => MenuDoSistema.ItensSoltos(MenuDoSistema.VisiveisPara(pessoa).Single(g => g.Titulo == nome)).Count > 0).Should().BeEmpty(
+                "grupo de um item só, ou com item do mesmo nome, vira item solto: nenhum cabeçalho repete o item (pedido do dono, 17/11/2026)");
+
+        JSInterop.Setup<string>("cdml.menu.alternar").SetResult(PreferenciaDoMenu.Recolhido);
+        NaFila(m, () => m.Find("[data-alternar-menu]").Click());
+        foreach (var voo in m.FindAll(".nav__voo"))
+        {
+            var titulo = voo.QuerySelector(".nav__voo-titulo")!.TextContent;
+            var itens = voo.QuerySelectorAll(".nav__item > span:first-of-type").Select(i => i.TextContent).ToList();
+            itens.Count.Should().BeGreaterThan(1, $"recolhida, o pop-out de «{titulo}» só existe com mais de um item");
+            itens.Should().NotContain(titulo, "o pop-out não repete o nome do grupo num item");
+        }
+
+        m.FindAll("a.nav__secao-cab--solto").Should().OnlyContain(a => !string.IsNullOrEmpty(a.GetAttribute("title")), "recolhido, o item solto tem só a dica com o nome");
+        JSInterop.Setup<string>("cdml.menu.alternar").SetResult(PreferenciaDoMenu.Aberto);
+        NaFila(m, () => m.Find("[data-alternar-menu]").Click());
         NaFila(m, () => m.Find(".comando-gatilho").Click());
         var noComando = m.FindAll(".comando__item").Select(i => i.TextContent).ToList();
         noComando.Should().BeSubsetOf(MenuDoSistema.Todos.Select(i => i.Rotulo).Concat(MenuDoSistema.Acoes.Select(a => a.Rotulo)));
@@ -171,7 +188,7 @@ public class AcessoPorPerfilTests : ContextoDasTelas
         var pessoa = Entrar("Profissional");
 
         MenuDoSistema.VisiveisPara(pessoa).Select(g => g.Titulo).Should().Equal("Início", "Consultório");
-        InicioDaPessoa.Destino(pessoa.Pode, _ => true).Should().Be(InicioDaPessoa.MinhaAgenda, "o perfil Profissional recebe a permissão da própria agenda");
+        InicioDaPessoa.Destino(pessoa.Pode, _ => true).Should().Be(InicioDaPessoa.MeuDia, "quem atende começa pelo Meu dia (pedido do dono, 17/11/2026), nunca numa tela vazia");
         InicioDaPessoa.Destino(p => p == InicioDaPessoa.PermissaoDaPropriaAgenda, _ => true).Should().Be(InicioDaPessoa.MinhaAgenda);
 
         // O sino do profissional: só o que a recepção pede a ELE (recados e documentos), com o número e nunca o assunto (LGPD).

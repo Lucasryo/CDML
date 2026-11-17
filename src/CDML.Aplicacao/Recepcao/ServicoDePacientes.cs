@@ -189,7 +189,9 @@ public sealed class ServicoDePacientes(IDadosDoFinanceiro dados, IUsuarioAtual u
 
     public async Task<FichaDoPaciente?> ObterAsync(Guid pacienteId, CancellationToken ct = default)
     {
-        ExigirLeitura(PermissoesDaRecepcao.Ver);
+        // A ficha (o cadastro, sem dinheiro) é da recepção e também de quem atende: o médico abre a ficha completa do
+        // paciente a partir do atendimento (pedido do dono, 17/11/2026). A lista e a busca continuam só da recepção.
+        if (!Usuario.Pode(CDML.Aplicacao.Consultorio.PermissoesDoConsultorio.Atender)) ExigirLeitura(PermissoesDaRecepcao.Ver);
         var c = await Dados.PrimeiroAsync(Dados.Ler<Contraparte>().Where(x => x.Id == pacienteId && x.Tipo == TipoDeContraparte.Paciente), ct).ConfigureAwait(false);
         if (c is null)
         {
