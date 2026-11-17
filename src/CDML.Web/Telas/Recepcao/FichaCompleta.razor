@@ -1,4 +1,4 @@
-@page "/pacientes/{Id:guid}"
+﻿@page "/pacientes/{Id:guid}"
 @attribute [CDML.Web.Entrada.Sessao.ExigePermissao(P.Ver + "|" + PermissoesDoConsultorio.Atender)]
 @using P = CDML.Aplicacao.Recepcao.PermissoesDaRecepcao
 @using Fin = CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro
@@ -278,7 +278,7 @@ else
                 <li class="ficha-lista__item@(aberto ? " ficha-lista__item--aberto" : null)" data-atendimento="@at.Id">
                     <button type="button" class="ficha-lista__linha" aria-expanded="@(aberto ? "true" : "false")" @onclick="() => _aberto = aberto ? null : at.Id">
                         <span class="num forte">@Formato.Data(dia)</span><span class="cresce">@at.Titulo</span>
-                        @if (Prontuario) {<Icone Nome="@(aberto ? "sobe" : "desce")" />}
+                        @if (Prontuario) {<Icone Nome="abre" Classe="@(aberto ? "ficha-lista__seta ficha-lista__seta--aberta" : "ficha-lista__seta")" />}
                     </button>
                     @if (aberto && Prontuario)
                     {

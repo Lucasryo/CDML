@@ -10,7 +10,7 @@ using Contraparte = CDML.Dominio.Cadastros.Contraparte;
 namespace CDML.Web.Previa;
 
 /// <summary>
-/// Os exames em parceria na prévia: feitos via convênio, ligados a convênios fictícios (Aurora Saúde, Vitalis, Costa Verde — esta
+/// Os exames em parceria na prévia: feitos via convênio, ligados a convênios fictícios (Convênio Fictício E, Vitalis, Convênio Fictício F — esta
 /// exige autorização sempre), com código TUSS de exemplo (fictício) e dois pedidos já feitos (um aguardando a autorização). Um
 /// exame fica sem convênio ligado, para a tela mostrar o "nenhum ligado". Os serviços são os do motor.
 /// </summary>
@@ -26,9 +26,9 @@ public sealed partial class RecepcaoDaPrevia
     {
         var nomes = d.Ler<Contraparte>().Where(c => c.Tipo == TipoDeContraparte.Convenio).ToDictionary(c => c.Id, c => c.Nome);
         var convenios = d.Ler<ConvenioDeFaturamento>().ToDictionary(c => nomes[c.ContraparteId]);
-        var aurora = convenios["Aurora Saúde"].Id;
+        var aurora = convenios["Convênio Fictício E"].Id;
         var vitalis = convenios["Vitalis"].Id;
-        var costa = convenios["Costa Verde"].Id;
+        var costa = convenios["Convênio Fictício F"].Id;
 
         // Código TUSS fictício (8 algarismos, de exemplo) e os convênios parceiros de cada exame; a Psicomotricidade fica sem convênio.
         var n = 0;
@@ -49,7 +49,7 @@ public sealed partial class RecepcaoDaPrevia
         Ligar("Exame PAC (processamento auditivo central)", null, vitalis);
         Ligar("Fonoaudiologia (cabine acústica)", null, vitalis, aurora);
 
-        // Dois pedidos já feitos: a guia nasce junto (rascunho no faturamento); o da Costa Verde aguarda a autorização (sem senha).
+        // Dois pedidos já feitos: a guia nasce junto (rascunho no faturamento); o da Convênio Fictício F aguarda a autorização (sem senha).
         var carteirinhas = d.Ler<CarteirinhaDoPaciente>().Where(c => c.Ativa).ToList();
         var pacientes = d.Ler<Contraparte>().Where(c => c.Tipo == TipoDeContraparte.Paciente).ToDictionary(c => c.Id, c => c.Nome);
         void Pedido(long numero, TipoDeAtendimentoDaAgenda exame, Guid convenio, int diasAtras, int diaDoExame)

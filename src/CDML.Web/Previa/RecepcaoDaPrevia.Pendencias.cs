@@ -37,9 +37,9 @@ public sealed partial class RecepcaoDaPrevia
         var joana = autor;
         var caioUsuario = new Autor(null, "Dr. Caio Bittencourt");
 
-        // O cadastro do prazo de retorno: a consulta dá retorno em 30 dias; pela Aurora Saúde, 20; a Vitalis não dá retorno.
+        // O cadastro do prazo de retorno: a consulta dá retorno em 30 dias; pela Convênio Fictício E, 20; a Vitalis não dá retorno.
         d.Por(PrazoDeRetorno.Definir(tipos["Consulta"].Id, null, 30, joana, agora.AddDays(-60)));
-        d.Por(PrazoDeRetorno.Definir(tipos["Consulta"].Id, convenios["Aurora Saúde"], 20, joana, agora.AddDays(-60)));
+        d.Por(PrazoDeRetorno.Definir(tipos["Consulta"].Id, convenios["Convênio Fictício E"], 20, joana, agora.AddDays(-60)));
         d.Por(PrazoDeRetorno.Definir(tipos["Consulta"].Id, convenios["Vitalis"], 0, joana, agora.AddDays(-60)));
         d.Por(PrazoDeRetorno.Definir(tipos["Sessão de psicologia"].Id, null, 15, joana, agora.AddDays(-60)));
 
@@ -97,7 +97,7 @@ public sealed partial class RecepcaoDaPrevia
 
         void Direito(Agendamento a, int dias) => d.Por(RetornoDevido.DoDireito(a, dias, joana, Em(a.Data, 12, 0))!);
         var consulta = tipos["Consulta"];
-        Direito(Atendido(icaro, livia, hoje.AddDays(-16), new TimeOnly(9, 0), consulta, convenios["Aurora Saúde"]), 20);
+        Direito(Atendido(icaro, livia, hoje.AddDays(-16), new TimeOnly(9, 0), consulta, convenios["Convênio Fictício E"]), 20);
         Direito(Atendido(lorena, teresa, hoje.AddDays(-34), new TimeOnly(14, 0), consulta, null), 30);
         Direito(Atendido(matias, livia, hoje.AddDays(-5), new TimeOnly(10, 0), consulta, null), 30);
         Direito(Atendido(Pessoa("Bianca Furtado Reis"), livia, hoje.AddDays(-9), new TimeOnly(11, 0), consulta, null), 30);

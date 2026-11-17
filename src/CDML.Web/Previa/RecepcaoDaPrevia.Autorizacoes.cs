@@ -26,7 +26,7 @@ public sealed partial class RecepcaoDaPrevia
         var nomes = d.Ler<Contraparte>().Where(c => c.Tipo == TipoDeContraparte.Convenio).ToDictionary(c => c.Id, c => c.Nome);
         var convenios = d.Ler<ConvenioDeFaturamento>().ToDictionary(c => nomes[c.ContraparteId]);
         var vitalis = convenios["Vitalis"];
-        var costa = convenios["Costa Verde"];
+        var costa = convenios["Convênio Fictício F"];
         vitalis.Alterar(vitalis.RegistroAns, vitalis.PrazoDeEnvioEmDias, vitalis.PrazoDePagamentoEmDias, ExigenciaDeAutorizacao.SoNosProcedimentos,
             [CodigoDoUltrassom, CodigoDoEletro], vitalis.CategoriaDeReceitaId);
         costa.Alterar(costa.RegistroAns, costa.PrazoDeEnvioEmDias, costa.PrazoDePagamentoEmDias, ExigenciaDeAutorizacao.Sempre, null, costa.CategoriaDeReceitaId);

@@ -179,7 +179,7 @@ public class RecepcaoTelaTests : ContextoDasTelas
         TotalDaLista(t).Should().BeGreaterThan(10);
         NaFila(t, () => NaLista(t, "tr[data-linha]", l => l.TextContent.Contains("Rui Valadares Neto", StringComparison.Ordinal)).Click());
         Esperar(t, () => t.FindAll("[data-carteirinha]").Count == 1);
-        t.Find("[data-carteirinha]").TextContent.Should().Contain("Costa Verde").And.Contain("Vencida");
+        t.Find("[data-carteirinha]").TextContent.Should().Contain("Convênio Fictício F").And.Contain("Vencida");
         t.Markup.Should().NotContain("R$");
     }
 

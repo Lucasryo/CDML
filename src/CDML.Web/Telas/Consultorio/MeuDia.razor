@@ -1,4 +1,4 @@
-@page "/consultorio"
+﻿@page "/consultorio"
 @attribute [CDML.Web.Entrada.Sessao.ExigePermissao(PermissoesDoConsultorio.Atender)]
 @using CDML.Aplicacao.Consultorio
 @using CDML.Aplicacao.Recepcao
@@ -45,7 +45,7 @@
         <p class="suave t-12 recepcao-data">@fila.Profissional · @Formato.DiaPorExtenso(fila.Hoje).TrimEnd('.')</p>
         <div class="consultorio-topo">
             <section class="destaque entra consultorio-heroi" aria-labelledby="md-proximo" data-proximo>
-                <div class="destaque__cab"><h2 class="destaque__rotulo" id="md-proximo"><span class="destaque__icone" aria-hidden="true"><Icone Nome="sino" /></span>Próximo</h2></div>
+                <div class="destaque__cab"><h2 class="destaque__rotulo" id="md-proximo"><span class="destaque__icone" aria-hidden="true"><Icone Nome="sino" /></span>@(proximo?.Situacao == SituacaoDoAtendimentoClinico.EmAtendimento ? "Em atendimento" : "Próximo")</h2></div>
                 @if (proximo is { } p)
                 {
                     <div class="consultorio-heroi__quem">
@@ -58,6 +58,10 @@
                         {
                             <Botao Tipo="principal" Icone="sino" OnClick="() => ChamarAsync(p)" RotuloAoGravar="Chamando…" data-acao="chamar-proximo">Chamar</Botao>
                             <Botao OnClick="() => AtenderAsync(p)" RotuloAoGravar="Abrindo…" data-acao="atender-proximo">Atender</Botao>
+                        }
+                        else if (p.Situacao == SituacaoDoAtendimentoClinico.EmAtendimento)
+                        {
+                            <Botao Tipo="principal" OnClick="() => AtenderAsync(p)" RotuloAoGravar="Abrindo…" data-acao="atender-proximo">Continuar o atendimento</Botao>
                         }
                         else
                         {

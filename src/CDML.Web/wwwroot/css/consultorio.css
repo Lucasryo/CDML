@@ -77,6 +77,9 @@
   border: 0; background: none; color: var(--cor-texto); text-align: left; cursor: pointer; transition: background var(--mov-120) var(--curva-padrao); }
 .ficha-lista__linha:hover { background: var(--cor-hover); }
 .ficha-lista__item--aberto > .ficha-lista__linha { background: var(--cor-acao-suave); }
+.ficha-lista__seta { transition: transform var(--mov-normal); }
+.ficha-lista__seta--aberta { transform: rotate(180deg); }
+@media (prefers-reduced-motion: reduce) { .ficha-lista__seta { transition: none; } }
 .ficha-lista__detalhe { padding: var(--esp-8) var(--esp-24) var(--esp-16); }
 .ficha-tempo { display: flex; flex-direction: column; gap: var(--esp-24); margin: 0; padding: var(--esp-24); list-style: none; position: relative; }
 .ficha-tempo__item { display: grid; grid-template-columns: var(--esp-16) minmax(0, 1fr); gap: var(--esp-16); position: relative; }

@@ -1,8 +1,8 @@
-@* O10 · Quem é, sem sair da lista: as iniciais de devedor ou credor abrem um cartão curto com o resto da pessoa (o que a
+﻿@* O10 · Quem é, sem sair da lista: as iniciais de devedor ou credor abrem um cartão curto com o resto da pessoa (o que a
    tela já leu). Hover: espera 300 ms, aparece em 200 ms, some em 120 ms quando o mouse sai, sem precisar fechar.
    Foco (Tab): abre sem espera; Esc ou sair do foco fecha. Só leitura: nenhuma ação mora aqui (data-mov="pessoa"). *@
 <span class="ancora cartao-pessoa" @onclick:stopPropagation="true" @onmouseenter="AoAbrir" @onmouseleave="AoFechar">
-    <span class="@($"iniciais-v5 iniciais-v5--{Tom}")" tabindex="0" @onfocus="AoAbrir" @onblur="AoFechar" @onkeydown="TeclaAsync"
+    <span class="iniciais" tabindex="0" @onfocus="AoAbrir" @onblur="AoFechar" @onkeydown="TeclaAsync"
           aria-label="@($"Sobre {Nome}")" aria-expanded="@(Aberto ? "true" : "false")" data-iniciais>@TitulosDoPopout.Iniciais(Nome)</span>
     <PopOut Aberto="Aberto" Leitura="true" Lado="baixo" Rotulo="@Nome" Movimento="pessoa" Atributos="Atributos">
         <p class="popout__titulo">@Nome</p>

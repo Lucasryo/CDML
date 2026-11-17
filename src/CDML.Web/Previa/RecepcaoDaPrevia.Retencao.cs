@@ -37,7 +37,7 @@ public sealed partial class RecepcaoDaPrevia
         var tipos = d.Ler<TipoDeAtendimentoDaAgenda>().ToDictionary(t => t.Nome);
         var consulta = tipos["Consulta"];
         var eletro = tipos["Eletrocardiograma"];
-        var aurora = d.Ler<ConvenioDeFaturamento>().First(c => d.Ler<Contraparte>().Any(p => p.Id == c.ContraparteId && p.Nome == "Aurora Saúde")).Id;
+        var aurora = d.Ler<ConvenioDeFaturamento>().First(c => d.Ler<Contraparte>().Any(p => p.Id == c.ContraparteId && p.Nome == "Convênio Fictício E")).Id;
         DateTimeOffset Em(DateOnly dia, int h, int m = 0) => new(dia.ToDateTime(new TimeOnly(h, m)), Fuso);
 
         // A configuração: convites ligados pela direção (simulado), com um preço fictício por mensagem de marketing.
