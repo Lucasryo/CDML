@@ -29,10 +29,13 @@ public sealed record CaixasDoDia(IReadOnlyList<CaixaNoDia> Gavetas, int ParaConf
 /// Os atendimentos particulares do dia (sem convênio, sem os cancelados). <see cref="Pagos"/>: com recebimento no balcão;
 /// <see cref="EmAberto"/>: já chegaram ou foram atendidos e ainda não pagaram; <see cref="APorVir"/>: agendados ou confirmados.
 /// </summary>
-public sealed record AtendimentosDoDia(int Total, int Atendidos, int Pagos, int EmAberto, int Faltas, int APorVir, decimal ValorEmAberto);
+/// <param name="Aguardando">Chegaram e esperam ser chamados.</param>
+/// <param name="EmAtendimento">Estão sendo atendidos agora.</param>
+public sealed record AtendimentosDoDia(int Total, int Atendidos, int Pagos, int EmAberto, int Faltas, int APorVir, decimal ValorEmAberto, int Aguardando = 0, int EmAtendimento = 0);
 
 /// <summary>O que os pacientes devem (contas a receber do particular em aberto): pacotes, parcelas e atendimentos fiados.</summary>
-public sealed record AReceberDoParticular(TotalComQuantidade EmAberto, TotalComQuantidade Vencido, TotalComQuantidade VenceEm7Dias, int Pacientes);
+/// <param name="VenceHoje">Parcelas dos pacientes que vencem hoje.</param>
+public sealed record AReceberDoParticular(TotalComQuantidade EmAberto, TotalComQuantidade Vencido, TotalComQuantidade VenceEm7Dias, int Pacientes, TotalComQuantidade? VenceHoje = null);
 
 /// <summary>O dia do particular, numa leitura só. <see cref="AReceberDeConvenios"/> é o bloco secundário do Início.</summary>
 public sealed record DiaDoParticular(
@@ -199,7 +202,9 @@ public sealed class LeiturasDoParticular(IDadosDoFinanceiro dados, IUsuarioAtual
             emAberto.Count,
             agendamentos.Count(a => a.Situacao == SituacaoDoAgendamento.Faltou),
             agendamentos.Count(a => a.Situacao is SituacaoDoAgendamento.Agendado or SituacaoDoAgendamento.Confirmado),
-            valorEmAberto);
+            valorEmAberto,
+            agendamentos.Count(a => a.Situacao == SituacaoDoAgendamento.Chegou),
+            agendamentos.Count(a => a.Situacao == SituacaoDoAgendamento.EmAtendimento));
     }
 
     private async Task<AReceberDoParticular> AReceberAsync(DateOnly dia, CancellationToken ct)
@@ -211,7 +216,8 @@ public sealed class LeiturasDoParticular(IDadosDoFinanceiro dados, IUsuarioAtual
             await TotalAsync(abertas, ct).ConfigureAwait(false),
             await TotalAsync(abertas.Where(p => p.Vencimento < dia), ct).ConfigureAwait(false),
             await TotalAsync(abertas.Where(p => p.Vencimento >= dia && p.Vencimento <= em7), ct).ConfigureAwait(false),
-            pacientes);
+            pacientes,
+            await TotalAsync(abertas.Where(p => p.Vencimento == dia), ct).ConfigureAwait(false));
     }
 
     private async Task<TotalComQuantidade> TotalAsync(IQueryable<ParcelaComTitulo> q, CancellationToken ct)

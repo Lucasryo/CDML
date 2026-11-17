@@ -76,12 +76,13 @@ public class ParticularNoBancoTests
         dia.Recebido.Should().Be(new RecebidoNoDia(350m, 200m, 150m, 0m, 0m, 0m, 1));
         dia.Caixas.AlgumAberto.Should().BeTrue();
         dia.Caixas.Gavetas.Should().ContainSingle().Which.Should().Match<CaixaNoDia>(g => g.Gaveta == "Gaveta da recepção" && g.Aberto && g.Operador == "Renata Gestora");
-        dia.Atendimentos.Should().Be(new AtendimentosDoDia(Total: 3, Atendidos: 1, Pagos: 1, EmAberto: 1, Faltas: 0, APorVir: 1, ValorEmAberto: 0m),
+        dia.Atendimentos.Should().Be(new AtendimentosDoDia(Total: 3, Atendidos: 1, Pagos: 1, EmAberto: 1, Faltas: 0, APorVir: 1, ValorEmAberto: 0m, Aguardando: 1, EmAtendimento: 0),
             "o que chegou e não pagou ainda não tem conta a receber (o balcão cria ao receber)");
         dia.AReceber.EmAberto.Should().Be(new TotalComQuantidade(240m, 2, new DateOnly(2026, 11, 5)));
         dia.AReceber.Vencido.Valor.Should().Be(120m);
         dia.AReceber.VenceEm7Dias.Valor.Should().Be(120m);
         dia.AReceber.Pacientes.Should().Be(1);
+        dia.AReceber.VenceHoje!.Quantidade.Should().Be(0);
         dia.AReceberDeConvenios.Quantidade.Should().Be(0);
 
         var ind = await a.Servico<ILeiturasDoParticular>().IndicadoresAsync(Hoje.AddDays(-1), Hoje);

@@ -22,7 +22,7 @@
             <h1>Início</h1>
             <AjudaDaTela @ref="_ajuda" Tela="Início" Serve="Mostra o dinheiro de hoje no balcão, o caixa, os atendimentos do dia, o que os pacientes devem e o que pede ação. Os convênios ficam embaixo." Termos="Termos" AoAbrir="Fechar" />
         </div>
-        <p data-saudacao>@Saudacao</p>
+        <p><Selo Tipo="contorno" Texto="@DataDeHoje" data-data-de-hoje /></p>
     </div>
     <div class="linha g-8">
         <Abas Itens="AbasDoPeriodo" Ativa="@_aba.ToString()" AtivaChanged="TrocarAbaAsync" Rotulo="Período do painel" Seletor="true" />
@@ -66,11 +66,10 @@
     default:
         var p = _leitura.Dado!;
         var i = p.Indicadores;
+        @* ---------- O particular primeiro (v7, seção e): recebido hoje, o dia do particular e "Agora na clínica" ---------- *@
+        <HojeNoParticular />
         <div class="inicio">
             <div class="inicio__pilha">
-                @* ---------- O particular primeiro: o dinheiro de hoje no balcão e o dia (caixa, atendimentos, pacientes devem) ---------- *@
-                <HojeNoParticular />
-
                 @* ---------- Faixa de indicadores (fio fino, sem ícone) ---------- *@
                 <FaixaDeIndicadores Colunas="2" Rotulo="Números de hoje">
                     <Indicador Rotulo="Vencido" Indice="1" Chave="vencido" RotuloDoDetalhe="Títulos vencidos" Aberto="@(_aberto == "vencido")" AoAlternar='() => AlternarTitulosAsync("vencido", SituacaoDoTitulo.Vencido)'
@@ -207,16 +206,8 @@
             </section>
         </div>
 
-        @* ---------- Convênios: bloco secundário, embaixo (a clínica é popular; o particular vem primeiro) ---------- *@
+        @* ---------- Convênio: uma linha discreta no pé (clínica popular; o detalhe mora em Contas a receber, visão por convênio) ---------- *@
         <section class="secao" aria-labelledby="convenio-titulo" data-por-convenio>
-            <div class="linha g-8 secao__cab">
-                <h2 id="convenio-titulo">Convênios</h2>
-                @if (_convenios is { } cv)
-                {
-                    <span class="suave t-12" data-convenios-resumo>@Formato.Dinheiro(cv.Total) a receber · @ApoioDoDestaque(cv)</span>
-                    <Botao Compacto="true" Tipo="texto" Href="receber?visao=convenio" data-porta-convenios>Ver por convênio</Botao>
-                }
-            </div>
             @if (_convenios is null && _vivoFalhou)
             {
                 <Aviso Tipo="erro" data-falha-do-destaque><ChildContent>Não consegui ler o que há a receber dos convênios. Nenhum lançamento foi alterado.</ChildContent>
@@ -224,47 +215,22 @@
             }
             else if (_convenios is null)
             {
-                <div class="cartao" aria-hidden="true"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
-            }
-            else if (_convenios.Convenios.Count == 0)
-            {
-                <p class="suave" data-convenio-vazio>Nenhum convênio com valor em aberto.</p>
+                <Esqueleto Tamanho="longo" />
             }
             else
             {
-                var linhas = _convenios.Convenios;
-                var comGuias = _convenios.Guias is not null;
-                var comCombinado = linhas.Any(c => c.CombinadoEmDias is not null);
-                <div class="tabela-caixa tabela-caixa--popout">
-                    <table class="tabela">
-                        <thead><tr><th scope="col">Convênio</th>@if (comGuias) {<th scope="col" class="num">Guias</th>}<th scope="col" class="num">A receber</th><th scope="col" class="num">Vencido</th>@if (comCombinado) {<th scope="col">Combinado</th>}</tr></thead>
-                        <tbody>
-                            @for (var k = 0; k < linhas.Count; k++)
-                            {
-                                var c = linhas[k]; var chave = $"convenio-{k}"; var idx = k;
-                                <tr data-convenio>
-                                    <td><span class="pessoa pessoa--justa"><span class="iniciais" aria-hidden="true">@TitulosDoPopout.Iniciais(c.Nome)</span><a class="forte" href="@HrefDoConvenio(c)">@c.Nome</a></span></td>
-                                    @if (comGuias) {<td class="num" data-convenio-guias>@c.Guias!.Value.ToString("N0", Formato.PtBr)</td>}
-                                    <td class="num">
-                                        <DetalheNoLugar Classe="detalhe-lugar--na-linha" ClasseDoGatilho="detalhe-lugar__valor" Lado="baixo-esq" Chave="@chave" Rotulo="@($"Títulos de {c.Nome}")" RotuloDoGatilho="@($"{Formato.Dinheiro(c.AReceber)} a receber de {c.Nome}: ver os títulos")"
-                                                        Aberto="@(_aberto == chave)" AoAlternar="() => AlternarConvenioAsync(idx)" data-convenio-abre="@idx">
-                                            <Gatilho><Valor Quantia="c.AReceber" /><Icone Nome="abre" /></Gatilho>
-                                            <ChildContent>@TitulosNoPopout(c.Nome, c.AReceber, HrefDoConvenio(c), false, $"em aberto de {c.Nome}", $"em aberto de {c.Nome}")</ChildContent>
-                                        </DetalheNoLugar>
-                                    </td>
-                                    <td class="num" data-convenio-vencido>@if (c.Vencido > 0) {<span class="texto-vencido">@Formato.Dinheiro(c.Vencido)@(c.VencidoDesde is { } desde ? $", {Ha(desde)}" : "")</span>} else {<span class="suave">nada vencido</span>}</td>
-                                    @if (comCombinado) {<td class="suave" data-convenio-combinado>@(c.CombinadoEmDias is { } dias ? Formato.Quantos(dias, "dia", "dias") : "—")</td>}
-                                </tr>
-                            }
-                        </tbody>
-                        <tfoot><tr data-convenio-total><td>Total, @Formato.Quantos(linhas.Count, "convênio", "convênios")</td>@if (comGuias) {<td class="num">@_convenios.Guias!.Value.ToString("N0", Formato.PtBr)</td>}<td class="num"><Valor Quantia="_convenios.Total" /></td><td class="num">@(_convenios.Vencido > 0 ? Formato.Dinheiro(_convenios.Vencido) : "")</td>@if (comCombinado) {<td></td>}</tr></tfoot>
-                    </table>
-                </div>
-            }
-            @* O que há a receber fora dos convênios (particular e outras receitas) não tem linha aqui: ganha a porta para a tela que responde. *@
-            @if (_convenios is { ForaDeConvenio: > 0 } fora)
-            {
-                <p class="suave t-12" data-fora-de-convenio>Fora dos convênios, há @Formato.Dinheiro(fora.ForaDeConvenio) a receber em @Formato.Quantos(fora.TitulosForaDeConvenio, "título", "títulos"). <a href="@Enderecos.Receber()">Abrir contas a receber</a></p>
+                <p class="linha g-8 suave" data-convenios-linha>
+                    <span class="forte" id="convenio-titulo">Convênios</span>
+                    @if (_convenios.Convenios.Count == 0)
+                    {
+                        <span data-convenio-vazio>nenhum valor em aberto</span>
+                    }
+                    else
+                    {
+                        <span data-convenios-resumo>@Formato.Dinheiro(_convenios.Total) a receber · @ApoioDoDestaque(_convenios)@(_convenios.Vencido > 0 ? $" · {Formato.Dinheiro(_convenios.Vencido)} vencido" : "")</span>
+                        <Botao Compacto="true" Tipo="texto" Href="receber?visao=convenio" data-porta-convenios>Ver por convênio</Botao>
+                    }
+                </p>
             }
         </section>
         break;
@@ -273,17 +239,13 @@
 @code {
     private static readonly System.Globalization.CultureInfo PtBr = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
 
-    /// <summary>"Bom dia, Renata. Sábado, 14 de novembro." Só apresentação: a hora e o dia vêm do relógio do sistema.</summary>
-    private string Saudacao
+    /// <summary>O chip da data no cabeçalho ("Terça, 17 de novembro"), sem saudação (v7).</summary>
+    private string DataDeHoje
     {
         get
         {
-            var hora = Relogio.Agora.Hour;
-            var cumprimento = hora < 12 ? "Bom dia" : hora < 18 ? "Boa tarde" : "Boa noite";
-            var nome = Usuario.Nome.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
-            var dia = Relogio.Hoje.ToString("dddd, d 'de' MMMM", PtBr);
-            dia = char.ToUpper(dia[0], PtBr) + dia[1..];
-            return nome is null ? $"{cumprimento}. {dia}." : $"{cumprimento}, {nome}. {dia}.";
+            var dia = Relogio.Hoje.ToString("dddd, d 'de' MMMM", PtBr).Replace("-feira", string.Empty, StringComparison.Ordinal);
+            return char.ToUpper(dia[0], PtBr) + dia[1..];
         }
     }
 
@@ -312,7 +274,7 @@
     private AcaoNoTotal _acao;      // o recebimento registrado aqui: os números do topo giram e "Entrou" mostra o "+ R$"
     private decimal? _entrou;       // o que o último recebimento somou, como o serviço devolveu
 
-    private List<Aba> AbasDoPeriodo => [new(nameof(AbaDoPainel.Hoje), "Hoje"), new(nameof(AbaDoPainel.Mes), Formato.Mes(Relogio.Hoje.Year, Relogio.Hoje.Month).Split(' ')[0]), new(nameof(AbaDoPainel.Trinta), "30 dias")];
+    private List<Aba> AbasDoPeriodo => [new(nameof(AbaDoPainel.Hoje), "Hoje"), new(nameof(AbaDoPainel.Mes), Formato.Mes(Relogio.Hoje.Year, Relogio.Hoje.Month).Split(' ')[0])];
 
     private string RotuloDoEntrou => _aba switch
     {
@@ -419,18 +381,6 @@
         ? LerNoPopoutAsync("pagar", async () => _contasDoPopout = (await Pagar.ListarAsync(new(string.Empty, SituacaoDaConta.VenceHoje, Relogio.Hoje, Relogio.Hoje))).Itens)
         : Task.CompletedTask;
 
-    private Task AlternarConvenioAsync(int idx)
-    {
-        var chave = $"convenio-{idx}";
-        if (_convenios is null || !Alternar(chave)) return Task.CompletedTask;
-        var c = _convenios.Convenios[idx];
-        return LerNoPopoutAsync(chave, async () =>
-        {
-            // O mesmo filtro da porta (HrefDoConvenio): o que o pop-out lista é o que Contas a receber abre.
-            _titulosDoPopout = (await Receber.ListarAsync(new(c.Nome, SituacaoDoTitulo.EmAberto, OrigemDoTitulo.Convenio, null, null))).Itens;
-        });
-    }
-
     /// <summary>Lê o conteúdo do pop-out. Se falhar, ele diz que falhou; se outro abriu no meio, o resultado é descartado.</summary>
     private async Task LerNoPopoutAsync(string qual, Func<Task> ler)
     {
@@ -489,9 +439,6 @@
 
     /// <summary>A chave estável de um item da fila: para onde ele leva e o nome curto (sem a contagem).</summary>
     private static string ChaveDaFila(Pendencia pe) => $"{pe.Href}|{pe.Titulo ?? pe.Texto}";
-
-    /// <summary>A porta do convênio: Contas a receber, em aberto, só daquele convênio (pelo nome).</summary>
-    private static string HrefDoConvenio(ConvenioAReceber c) => Enderecos.Receber(SituacaoDoTitulo.EmAberto, OrigemDoTitulo.Convenio, c.Nome);
 
     private static string DataCurta(DateOnly d) => $"{d.ToString("ddd", Formato.PtBr).TrimEnd('.')}, {d:dd/MM}";
 }

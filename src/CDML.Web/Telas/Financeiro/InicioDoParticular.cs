@@ -53,7 +53,7 @@ public sealed class InicioDoParticularDaPrevia(BancoDaPrevia b, IRelogio relogio
                 hoje,
                 new RecebidoNoDia(2550m, 420m, 1150m, 980m, 380m, 600m, 9),
                 new CaixasDoDia([new CaixaNoDia(Guid.Parse("7d3c0b2e-1a40-4c0e-9c55-000000000001"), "Gaveta da recepção", true, "Joana Exemplo", abertoEm, null)], 1),
-                new AtendimentosDoDia(18, 9, 8, 2, 1, 7, 560m),
+                new AtendimentosDoDia(18, 8, 8, 2, 1, 7, 560m, Aguardando: 1, EmAtendimento: 1),
                 aReceber,
                 Total(abertos.Where(t => t.Origem == OrigemDoTitulo.Convenio)));
             return Task.FromResult(dia);
