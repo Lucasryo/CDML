@@ -173,6 +173,8 @@ public static class MenuDoSistema
     public static ItemDoMenu? Do(string caminho)
     {
         var c = caminho.Split('?', '#')[0].Trim('/');
+        // A ficha do paciente (pacientes/{id}) mora em Recepção › Pacientes; quem não vê a Recepção cai no Meu dia (MainLayout).
+        if (c.StartsWith("pacientes/", StringComparison.Ordinal)) c = "recepcao/pacientes";
         return Todos.Where(i => c == i.Href || (i.Href.Length > 0 && c.StartsWith(i.Href + "/", StringComparison.Ordinal)))
             .OrderByDescending(i => i.Href.Length).FirstOrDefault();
     }

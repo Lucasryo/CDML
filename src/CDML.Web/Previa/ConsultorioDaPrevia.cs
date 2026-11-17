@@ -130,12 +130,22 @@ public sealed partial class ConsultorioDaPrevia
             catch (UnauthorizedAccessException) { return null; }
         }
 
+        /// <summary>
+        /// A agenda do próprio profissional, quando quem lê tem uma (VerPropriaAgenda). A recepção abre a ficha e o histórico
+        /// sem ter agenda: aí volta nulo, em vez de derrubar a ficha.
+        /// </summary>
+        private async Task<MinhaAgenda?> MinhaAsync(CancellationToken ct)
+        {
+            try { return await agenda.MinhaAgendaAsync(relogio.Hoje, ct); }
+            catch (UnauthorizedAccessException) { return null; }
+        }
+
         /// <summary>O nome do paciente: da ficha, ou do agendamento dele na agenda do próprio profissional.</summary>
         private async Task<string?> NomeAsync(Guid pacienteId, CancellationToken ct)
         {
             if (await FichaAsync(pacienteId, ct) is { } f) return f.Dados.Nome;
-            var minha = await agenda.MinhaAgendaAsync(relogio.Hoje, ct);
-            return minha.Dias.SelectMany(d => d.Agendamentos).FirstOrDefault(a => a.PacienteId == pacienteId)?.Paciente
+            var minha = await MinhaAsync(ct);
+            return minha?.Dias.SelectMany(d => d.Agendamentos).FirstOrDefault(a => a.PacienteId == pacienteId)?.Paciente
                 ?? banco.Atendimentos.Values.FirstOrDefault(r => r.PacienteId == pacienteId)?.Paciente;
         }
 
@@ -341,8 +351,8 @@ public sealed partial class ConsultorioDaPrevia
         {
             var nome = await NomeAsync(pacienteId, ct);
             if (nome is null) return null;
-            var minha = await agenda.MinhaAgendaAsync(relogio.Hoje, ct);
-            banco.SemearHistorico(pacienteId, nome, minha.Profissional ?? "Dra. Lívia Moraes", relogio.Hoje);
+            var minha = await MinhaAsync(ct);
+            banco.SemearHistorico(pacienteId, nome, minha?.Profissional ?? "Dra. Lívia Moraes", relogio.Hoje);
             var prontuario = await LeProntuarioAsync(ct);
             var itens = new List<ItemDoHistorico>();
             foreach (var r in banco.Atendimentos.Values.Where(r => r.PacienteId == pacienteId))
@@ -376,7 +386,7 @@ public sealed partial class ConsultorioDaPrevia
                 ? new ResumoClinico(ultima?.Data, ultima?.Profissional,
                     banco.Resumos.TryGetValue(pacienteId, out var rs) ? rs.Alergias : "Dipirona (urticária)",
                     banco.Resumos.TryGetValue(pacienteId, out var rm) ? rm.MedicamentosEmUso : "Losartana 50 mg, 1 vez ao dia",
-                    relogio.Agora.AddDays(-30), minha.Profissional)
+                    relogio.Agora.AddDays(-30), minha?.Profissional)
                 : null;
             return new HistoricoDoPaciente(pacienteId, nome, prontuario, resumo, itens.OrderByDescending(i => i.Em).ToList());
         }
@@ -385,8 +395,8 @@ public sealed partial class ConsultorioDaPrevia
         {
             if (await NomeAsync(pacienteId, ct) is { } nomeDoPaciente)
             {
-                var minha = await agenda.MinhaAgendaAsync(relogio.Hoje, ct);
-                banco.SemearHistorico(pacienteId, nomeDoPaciente, minha.Profissional ?? "Dra. Lívia Moraes", relogio.Hoje);
+                var minha = await MinhaAsync(ct);
+                banco.SemearHistorico(pacienteId, nomeDoPaciente, minha?.Profissional ?? "Dra. Lívia Moraes", relogio.Hoje);
             }
 
             return banco.Anexos.Values.Where(a => a.PacienteId == pacienteId).Select(a => a.Dados).OrderByDescending(a => a.EnviadoEm).ToList();
