@@ -82,6 +82,8 @@
   padding: var(--esp-8) 0; border-top: var(--traco-1) solid var(--cor-borda); }
 .retornos-a-marcar__quem { display: flex; flex-direction: column; gap: var(--esp-4); min-width: 0; }
 .retornos-a-marcar__orientacao { color: var(--cor-texto); }
+/* O selo fica do tamanho do texto: em 1024 a linha quebra em duas colunas e o item de grade esticaria (QA v10). */
+.retornos-a-marcar__item > .selo { justify-self: start; align-self: center; width: auto; }
 @media (max-width: 1151px) {
   .retornos-a-marcar__item { grid-template-columns: minmax(0, 1fr) auto; }
 }
