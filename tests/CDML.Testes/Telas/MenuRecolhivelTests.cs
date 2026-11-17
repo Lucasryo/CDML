@@ -77,7 +77,7 @@ public class MenuRecolhivelTests : ContextoDasTelas
         NaFila(m, () => m.Find("[data-alternar-menu]").Click());
 
         m.Find("[data-alternar-menu]").GetAttribute("aria-expanded").Should().Be("true");
-        m.FindAll(".nav__gaveta[data-aberta=true]").Should().ContainSingle("o grupo da tela atual volta aberto");
+        m.FindAll(".nav__secao[data-secao=Início] a[data-solto]").Should().NotBeEmpty("no Início, os itens voltam soltos (sem gaveta)");
         m.FindAll(".nav__topo [data-sino]").Should().ContainSingle();
         m.FindAll(".nav__pe > [data-previa-ver-como]").Should().ContainSingle();
     }
@@ -137,6 +137,7 @@ public class MenuRecolhivelTests : ContextoDasTelas
         css.Should().Contain(":root:not([data-menu]) { --larg-nav-atual: var(--larg-nav-recolhida);", "sem escolha, a janela estreita nasce recolhida");
         css.Should().Contain(".comando-gatilho kbd { flex: none; }", "o Ctrl K não some em 1024");
         css.Should().NotContain(".comando-gatilho { width: var(--larg-240); }", "a busca não passa da largura do painel em 1024 (o defeito cortava a caixa)");
+        css.Should().Contain(".nav { position: sticky; top: 0; z-index: var(--z-menu);", "o pop-out da recolhida fica acima do cabeçalho fixo da tabela (z-topo), abaixo do véu dos diálogos");
         js.Should().Contain("IntlBackslash", "Ctrl \\ no teclado ABNT2");
         js.Should().Contain("cdml-menu=", "a escolha fica no cookie, como o tema");
         js.Should().NotContain("localStorage");

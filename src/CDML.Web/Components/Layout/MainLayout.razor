@@ -26,9 +26,26 @@
                 var atual = grupo == _grupo;
                 var soma = MenuDoSistema.Pendencias(grupo, _contagens);
                 var id = "secao-" + Ancora(grupo.Titulo);
-                var solto = grupo.Itens.Count == 1 ? grupo.Itens[0] : null;
+                var soltos = MenuDoSistema.ItensSoltos(grupo);
                 <li class="nav__secao" data-secao="@grupo.Titulo">
-                    @if (_recolhido)
+                    @if (soltos.Count > 0)
+                    {
+                        @* Item solto (grupo de um item, ou o Início): leva direto. Recolhida, ícone com o nome por baixo e a dica
+                           do navegador; sem pop-out, que repetiria o nome. *@
+                        @foreach (var item in soltos)
+                        {
+                            var n = item.ChaveDaContagem is { } chave && _contagens.TryGetValue(chave, out var c) ? c : 0;
+                            <a class="nav__secao-cab nav__secao-cab--solto" href="@item.Href" aria-current="@(item == _atual ? "page" : null)" data-solto="@item.Rotulo"
+                               title="@(_recolhido ? item.Rotulo : null)" aria-label="@(_recolhido ? item.Rotulo : null)">
+                                <span class="nav__secao-icone"><Icone Nome="@(item == soltos[0] ? grupo.Icone : item.Icone)" Classe="icone--20" Cheio="@(item == _atual)" />
+                                    @if (_recolhido && n > 0) {<span class="nav__ponto" data-pendentes="@item.Rotulo"><span class="so-leitor">@n pedem ação</span></span>}
+                                </span>
+                                <span class="nav__secao-nome" aria-hidden="@(_recolhido ? "true" : null)">@(grupo.Itens.Count == 1 ? grupo.Titulo : item.Rotulo)</span>
+                                @if (!_recolhido) {@ContagemDoItem(item)}
+                            </a>
+                        }
+                    }
+                    else if (_recolhido)
                     {
                         <a class="nav__secao-cab" href="@MenuDoSistema.Entrada(grupo).Href" aria-current="@(atual ? "true" : null)" aria-label="@grupo.Titulo">
                             <span class="nav__secao-icone"><Icone Nome="@grupo.Icone" Classe="icone--20" Cheio="@atual" />
@@ -41,14 +58,6 @@
                             <p class="nav__voo-titulo">@grupo.Titulo</p>
                             @Itens(grupo, id + "-voo")
                         </div>
-                    }
-                    else if (solto is not null && !solto.Fase2)
-                    {
-                        <a class="nav__secao-cab nav__secao-cab--solto" href="@solto.Href" aria-current="@(solto == _atual ? "page" : null)">
-                            <span class="nav__secao-icone"><Icone Nome="@grupo.Icone" Classe="icone--20" Cheio="@atual" /></span>
-                            <span class="nav__secao-nome">@grupo.Titulo</span>
-                            @ContagemDoItem(solto)
-                        </a>
                     }
                     else
                     {
