@@ -1,0 +1,279 @@
+using CDML.Aplicacao.Financeiro;
+using CDML.Aplicacao.Recepcao;
+using CDML.Dominio.Consultorio;
+
+namespace CDML.Aplicacao.Consultorio;
+
+// ───────────────────────────── O consultório: os contratos das telas ─────────────────────────────
+//
+// As telas do consultório e da ficha do paciente desenham em cima destes tipos; as regras moram no domínio
+// (CDML.Dominio.Consultorio) e nos serviços desta pasta. Datas e horas chegam como DateTimeOffset: a tela mostra no fuso
+// da clínica (Formato.DataHora/Formato.Hora), sem cortar a data. Dinheiro só aparece em CobrancaDoAtendimento.
+//
+// LGPD: evolução, prescrição, atestado, pedido de exame e anexos são do PRONTUÁRIO. Só o profissional de saúde lê
+// (a permissão Consultorio.VerProntuario E um usuário ligado a um profissional na agenda). Quem não pode recebe a
+// versão administrativa: houve atendimento, quando e com quem, nunca o conteúdo.
+
+/// <summary>Uma linha da fila do consultório (os pacientes de hoje do profissional logado que já chegaram).</summary>
+/// <param name="AtendimentoId">Nulo enquanto o profissional não chamou nem abriu o atendimento (situação Aguardando).</param>
+/// <param name="Particular">Sem convênio: a cobrança vai para o balcão ao finalizar.</param>
+/// <param name="EsperaEmMinutos">Desde a chegada até agora (ou até ser chamado).</param>
+public sealed record LinhaDaFilaDoConsultorio(
+    Guid AgendamentoId,
+    Guid? AtendimentoId,
+    Guid PacienteId,
+    string Paciente,
+    int? Idade,
+    TimeOnly Horario,
+    bool SemHorario,
+    string Tipo,
+    bool Particular,
+    string? Convenio,
+    SituacaoDoAtendimentoClinico Situacao,
+    DateTimeOffset ChegouEm,
+    DateTimeOffset? ChamadoEm,
+    int Chamadas,
+    string? Sala,
+    int EsperaEmMinutos,
+    int NivelDePrioridade,
+    IReadOnlyList<string> Prioridades);
+
+/// <summary>
+/// A fila do consultório. <paramref name="Ligado"/> falso: o usuário não está ligado a nenhum profissional (a tela diz
+/// "Peça à recepção para ligar o seu usuário ao seu cadastro de profissional" e não mostra lista).
+/// </summary>
+public sealed record FilaDoConsultorio(bool Ligado, Guid? ProfissionalId, string? Profissional, DateOnly Hoje, IReadOnlyList<LinhaDaFilaDoConsultorio> Linhas)
+{
+    public int Aguardando => Linhas.Count(l => l.Situacao == SituacaoDoAtendimentoClinico.Aguardando);
+
+    public int Chamados => Linhas.Count(l => l.Situacao == SituacaoDoAtendimentoClinico.Chamado);
+
+    public int EmAtendimento => Linhas.Count(l => l.Situacao == SituacaoDoAtendimentoClinico.EmAtendimento);
+
+    public int Finalizados => Linhas.Count(l => l.Situacao == SituacaoDoAtendimentoClinico.Finalizado);
+}
+
+/// <summary>O que a chamada devolve para a tela confirmar ("Chamado para Consultório 2") e o painel da TV tocar o som.</summary>
+public sealed record ChamadaDoConsultorio(Guid AtendimentoId, string NomeNoPainel, string Sala, int Vezes);
+
+/// <summary>Os sinais vitais, todos opcionais. A tela manda só o que foi medido.</summary>
+/// <param name="Temperatura">Em °C, com uma casa (36,5).</param>
+/// <param name="Peso">Em kg, com uma casa.</param>
+/// <param name="Altura">Em cm.</param>
+public sealed record SinaisVitais(
+    int? PressaoSistolica = null,
+    int? PressaoDiastolica = null,
+    int? FrequenciaCardiaca = null,
+    decimal? Temperatura = null,
+    int? Saturacao = null,
+    decimal? Peso = null,
+    int? Altura = null)
+{
+    public static SinaisVitais Nenhum { get; } = new();
+}
+
+/// <summary>A evolução como o profissional escreve (rascunho; grava quantas vezes quiser até finalizar).</summary>
+public sealed record EvolucaoInformada(string? Queixa, string? Anamnese, SinaisVitais? Sinais, string? Texto, string? Cid);
+
+/// <summary>Um adendo a uma evolução finalizada: a correção que não apaga o que estava escrito.</summary>
+public sealed record AdendoNaTela(Guid Id, string Texto, string Autor, DateTimeOffset Em);
+
+/// <summary>Um item da prescrição, livre: "Dipirona 500 mg — 1 comprimido de 6/6 h se dor, por 3 dias".</summary>
+public sealed record PrescricaoNaTela(Guid Id, IReadOnlyList<string> Itens, string? Orientacoes, string Profissional, DateTimeOffset EmitidaEm);
+
+/// <summary>Um modelo de prescrição salvo pelo profissional (só ele vê e usa os seus).</summary>
+public sealed record ModeloDePrescricaoNaTela(Guid Id, string Nome, IReadOnlyList<string> Itens, string? Orientacoes);
+
+public sealed record ModeloInformado(string? Nome, IReadOnlyList<string>? Itens, string? Orientacoes);
+
+/// <summary>O atestado. O CID só vai impresso com a autorização do paciente (CFM): <paramref name="CidAutorizadoPeloPaciente"/>.</summary>
+public sealed record AtestadoInformado(int Dias, string? Cid, bool CidAutorizadoPeloPaciente, string? Observacao);
+
+public sealed record AtestadoNaTela(
+    Guid Id,
+    string Codigo,
+    string Paciente,
+    DateOnly Data,
+    int Dias,
+    string? Cid,
+    string? Observacao,
+    string Profissional,
+    string? Conselho,
+    string Clinica,
+    DateTimeOffset EmitidoEm);
+
+/// <summary>
+/// Pedido de exame feito pelo profissional. <paramref name="TipoDeAtendimentoId"/> é o exame do catálogo da clínica (na
+/// clínica ou em parceria), quando há; o texto vale para o que o catálogo não tem.
+/// </summary>
+public sealed record PedidoDeExameInformado(Guid? TipoDeAtendimentoId, string? Exame, string? Indicacao);
+
+/// <summary>
+/// Um pedido de exame. <paramref name="EmParceria"/>: o exame do catálogo é feito via convênio parceiro; a recepção registra o
+/// pedido em parceria (Recepção › Exames em parceria) e o liga aqui (<see cref="IServicoDoConsultorio.LigarExameEmParceriaAsync"/>).
+/// </summary>
+public sealed record PedidoDeExameNaTela(Guid Id, string Exame, string? Indicacao, bool EmParceria, Guid? PedidoEmParceriaId, string Profissional, DateTimeOffset PedidoEm);
+
+/// <summary>Os pedidos de exame que a recepção ainda precisa encaminhar (sem a indicação clínica: só o nome do exame).</summary>
+public sealed record ExameParaEncaminhar(Guid PedidoId, Guid PacienteId, string Paciente, string Exame, bool EmParceria, string Profissional, DateTimeOffset PedidoEm);
+
+/// <summary>Que tipo de arquivo foi anexado à ficha.</summary>
+public sealed record AnexoInformado(Guid PacienteId, Guid? AtendimentoId, TipoDeAnexo Tipo, string? Descricao, DateOnly? DataDoDocumento, string NomeOriginal, string TipoDeConteudo);
+
+public sealed record AnexoNaTela(Guid Id, TipoDeAnexo Tipo, string Descricao, DateOnly? DataDoDocumento, string NomeOriginal, string TipoDeConteudo, long Tamanho,
+    string EnviadoPor, DateTimeOffset EnviadoEm, Guid? AtendimentoId);
+
+/// <summary>O arquivo aberto para baixar ou mostrar. Quem recebe fecha o fluxo.</summary>
+public sealed record ArquivoDoAnexo(Stream Conteudo, string NomeOriginal, string TipoDeConteudo);
+
+/// <summary>
+/// A cobrança que a finalização deixou no balcão. Só do particular. <paramref name="ValorDaTabela"/> nulo: a tabela do particular
+/// não tem preço para este atendimento (o balcão pede o valor a quem pode cobrar fora da tabela). Não é "pago": é "a receber no balcão".
+/// </summary>
+public sealed record CobrancaDoAtendimento(bool Particular, decimal? ValorDaTabela, string? DescricaoDoPreco, string Frase);
+
+/// <summary>O que a finalização devolve.</summary>
+/// <param name="GuiaPendente">Convênio: a guia fica pendente para o faturamento criar (com o motivo).</param>
+public sealed record AtendimentoFinalizado(Guid AtendimentoId, DateTimeOffset FinalizadoEm, CobrancaDoAtendimento? Cobranca, string? GuiaPendente);
+
+/// <summary>Um atendimento aberto na tela do consultório, com tudo o que foi registrado nele.</summary>
+public sealed record AtendimentoNaTela(
+    Guid Id,
+    Guid AgendamentoId,
+    Guid PacienteId,
+    string Paciente,
+    int? Idade,
+    string Profissional,
+    DateOnly Data,
+    string Tipo,
+    bool Particular,
+    string? Convenio,
+    SituacaoDoAtendimentoClinico Situacao,
+    DateTimeOffset? ChamadoEm,
+    DateTimeOffset? IniciadoEm,
+    DateTimeOffset? FinalizadoEm,
+    string? Queixa,
+    string? Anamnese,
+    SinaisVitais Sinais,
+    string? Evolucao,
+    string? Cid,
+    DateTimeOffset? EvolucaoAlteradaEm,
+    IReadOnlyList<AdendoNaTela> Adendos,
+    IReadOnlyList<PrescricaoNaTela> Prescricoes,
+    IReadOnlyList<AtestadoNaTela> Atestados,
+    IReadOnlyList<PedidoDeExameNaTela> Exames,
+    IReadOnlyList<AnexoNaTela> Anexos,
+    bool PodeEditar)
+{
+    /// <summary>Depois de finalizada, a evolução não muda: a correção entra como adendo.</summary>
+    public bool Finalizado => Situacao == SituacaoDoAtendimentoClinico.Finalizado;
+}
+
+/// <summary>O resumo clínico do paciente, sempre no topo da ficha (só para o profissional de saúde).</summary>
+public sealed record ResumoClinico(
+    DateOnly? UltimaConsulta,
+    string? UltimoProfissional,
+    string? Alergias,
+    string? MedicamentosEmUso,
+    DateTimeOffset? AtualizadoEm,
+    string? AtualizadoPor);
+
+public sealed record ResumoClinicoInformado(string? Alergias, string? MedicamentosEmUso);
+
+/// <summary>O tipo de cada item do histórico, para o ícone e o filtro da linha do tempo.</summary>
+public enum TipoNoHistorico
+{
+    Atendimento = 1,
+    Evolucao = 2,
+    Adendo = 3,
+    Prescricao = 4,
+    Atestado = 5,
+    PedidoDeExame = 6,
+    Anexo = 7,
+}
+
+/// <summary>
+/// Um item da linha do tempo do paciente. Para quem não lê o prontuário, só itens Atendimento chegam, e
+/// <paramref name="Detalhe"/> vem nulo ("houve atendimento").
+/// </summary>
+/// <param name="Titulo">"Consulta com Dra. Ana Exemplo", "Prescrição (3 itens)", "Exame: hemograma".</param>
+/// <param name="Detalhe">O trecho clínico (início da evolução, itens da prescrição); nulo na versão administrativa.</param>
+public sealed record ItemDoHistorico(TipoNoHistorico Tipo, Guid Id, Guid? AtendimentoId, DateTimeOffset Em, string Titulo, string? Detalhe, string Autor);
+
+/// <summary>
+/// O histórico do paciente, em ordem de data (o mais novo primeiro). <paramref name="Prontuario"/> falso: versão administrativa
+/// (sem resumo clínico, sem evolução, sem prescrição e sem anexos).
+/// </summary>
+public sealed record HistoricoDoPaciente(Guid PacienteId, string Paciente, bool Prontuario, ResumoClinico? Resumo, IReadOnlyList<ItemDoHistorico> Itens);
+
+/// <summary>Os atos do consultório. Toda falha volta em <see cref="Resultado"/>, com a frase e o campo.</summary>
+public interface IServicoDoConsultorio
+{
+    /// <summary>Chama o paciente (painel da TV, pela sala) e abre o atendimento, se ainda não existe. Chamar de novo vale.</summary>
+    /// <param name="salaId">Nula: a sala padrão do profissional.</param>
+    Task<Resultado<ChamadaDoConsultorio>> ChamarAsync(Guid agendamentoId, Guid? salaId, CancellationToken ct = default);
+
+    /// <summary>Começa o atendimento (o paciente entrou). Abre o atendimento se ainda não existe; devolve o id.</summary>
+    Task<Resultado<Guid>> IniciarAsync(Guid agendamentoId, CancellationToken ct = default);
+
+    /// <summary>Grava a evolução (rascunho). Só enquanto não finalizado.</summary>
+    Task<Resultado> SalvarEvolucaoAsync(Guid atendimentoId, EvolucaoInformada evolucao, CancellationToken ct = default);
+
+    /// <summary>
+    /// Finaliza: a evolução fica imutável, o agendamento passa a atendido e, no particular, a cobrança fica no balcão (no convênio,
+    /// a guia fica pendente para o faturamento). Tudo num salvamento só; o duplo clique não finaliza duas vezes.
+    /// </summary>
+    Task<Resultado<AtendimentoFinalizado>> FinalizarAsync(Guid atendimentoId, EvolucaoInformada? ultimaVersao, CancellationToken ct = default);
+
+    /// <summary>Acrescenta um adendo à evolução finalizada (quem e quando ficam gravados).</summary>
+    Task<Resultado<Guid>> AdicionarAdendoAsync(Guid atendimentoId, string? texto, CancellationToken ct = default);
+
+    Task<Resultado<Guid>> PrescreverAsync(Guid atendimentoId, IReadOnlyList<string>? itens, string? orientacoes, CancellationToken ct = default);
+
+    Task<Resultado<Guid>> SalvarModeloAsync(Guid? modeloId, ModeloInformado modelo, CancellationToken ct = default);
+
+    /// <summary>Tira o modelo da lista (não apaga as prescrições feitas com ele).</summary>
+    Task<Resultado> ArquivarModeloAsync(Guid modeloId, CancellationToken ct = default);
+
+    Task<Resultado<AtestadoNaTela>> EmitirAtestadoAsync(Guid atendimentoId, AtestadoInformado atestado, CancellationToken ct = default);
+
+    /// <summary>A declaração de comparecimento, pela mesma regra da recepção (chegada e saída do agendamento, sem dado clínico).</summary>
+    Task<Resultado<DeclaracaoDeComparecimento>> EmitirDeclaracaoAsync(Guid atendimentoId, CancellationToken ct = default);
+
+    Task<Resultado<Guid>> PedirExameAsync(Guid atendimentoId, PedidoDeExameInformado pedido, CancellationToken ct = default);
+
+    /// <summary>A recepção liga o pedido do profissional ao pedido em parceria que ela registrou (mesmo paciente).</summary>
+    Task<Resultado> LigarExameEmParceriaAsync(Guid pedidoDeExameId, Guid pedidoEmParceriaId, CancellationToken ct = default);
+
+    /// <summary>Guarda o arquivo (pela porta de arquivos) e o registra na ficha do paciente.</summary>
+    Task<Resultado<Guid>> AnexarAsync(AnexoInformado anexo, Stream conteudo, CancellationToken ct = default);
+
+    Task<Resultado> SalvarResumoClinicoAsync(Guid pacienteId, ResumoClinicoInformado resumo, CancellationToken ct = default);
+}
+
+/// <summary>As leituras do consultório e da ficha do paciente.</summary>
+public interface IConsultasDoConsultorio
+{
+    /// <summary>A fila de hoje do profissional logado.</summary>
+    Task<FilaDoConsultorio> FilaAsync(CancellationToken ct = default);
+
+    /// <summary>O atendimento com tudo o que foi registrado; nulo se não existe ou se a pessoa não lê o prontuário.</summary>
+    Task<AtendimentoNaTela?> AtendimentoAsync(Guid atendimentoId, CancellationToken ct = default);
+
+    /// <summary>O histórico do paciente: completo para o profissional de saúde, administrativo para os demais.</summary>
+    Task<HistoricoDoPaciente?> HistoricoAsync(Guid pacienteId, CancellationToken ct = default);
+
+    Task<IReadOnlyList<AnexoNaTela>> AnexosAsync(Guid pacienteId, CancellationToken ct = default);
+
+    /// <summary>Abre o arquivo; nulo se não existe ou se a pessoa não lê o prontuário.</summary>
+    Task<ArquivoDoAnexo?> AbrirAnexoAsync(Guid anexoId, CancellationToken ct = default);
+
+    /// <summary>Os modelos de prescrição do profissional logado.</summary>
+    Task<IReadOnlyList<ModeloDePrescricaoNaTela>> ModelosAsync(CancellationToken ct = default);
+
+    /// <summary>Para a recepção: pedidos de exame ainda sem encaminhamento (sem a indicação clínica).</summary>
+    Task<IReadOnlyList<ExameParaEncaminhar>> ExamesParaEncaminharAsync(CancellationToken ct = default);
+
+    /// <summary>Verdadeiro quando a pessoa logada lê o prontuário (a tela esconde o que não pode mostrar).</summary>
+    Task<bool> LeProntuarioAsync(CancellationToken ct = default);
+}

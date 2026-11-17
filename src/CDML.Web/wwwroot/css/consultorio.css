@@ -1,0 +1,125 @@
+/* Consultório e ficha do paciente (design/v7/direcao.md §c e §d). Só tokens de tokens.css: nenhum número escrito à mão.
+   12 colunas na largura toda; o herói é o .destaque do design system; o resto é cartão com fio, sem sombra. */
+
+/* ───────── Meu dia ───────── */
+.consultorio-topo { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--esp-16); }
+.consultorio-topo > :first-child { grid-column: span 8; }
+.consultorio-topo > :last-child { grid-column: span 4; }
+.consultorio-heroi { justify-content: space-between; }
+.consultorio-heroi__quem { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--esp-8) var(--esp-16); }
+.consultorio-heroi__hora { font: var(--tipo-titulo-tela); color: var(--cor-heroi-texto); }
+.consultorio-heroi__nome { font-family: var(--fonte-titulo); font-size: var(--texto-32); line-height: var(--linha-40); font-weight: var(--peso-forte); color: var(--cor-heroi-texto); }
+.consultorio-heroi__acoes { display: flex; flex-wrap: wrap; gap: var(--esp-8); }
+.consultorio-hoje { display: flex; flex-direction: column; gap: var(--esp-16); }
+.consultorio-hoje__total { display: flex; align-items: baseline; gap: var(--esp-8); }
+.valor-grande { font-family: var(--fonte-titulo); font-size: var(--texto-40); line-height: var(--linha-48); font-weight: var(--peso-numero); }
+.consultorio-hoje__barras { display: flex; flex-direction: column; gap: var(--esp-8); }
+.consultorio-hoje__barras > li { display: grid; grid-template-columns: var(--larg-48) var(--larg-128) minmax(0, 1fr); align-items: center; gap: var(--esp-8); font: var(--tipo-corpo); }
+.consultorio-barra { display: block; height: var(--esp-8); border-radius: var(--raio-pilula); background: var(--cor-barra-trilho); overflow: hidden; }
+.consultorio-barra__cheia { display: block; height: 100%; width: var(--larg); border-radius: var(--raio-pilula); background: var(--cor-neutro-texto);
+  transition: width var(--mov-800) var(--curva-entrada); }
+.consultorio-barra--atendido { background: var(--cor-sucesso); }
+.consultorio-barra--aguardando { background: var(--cor-hoje-vivo); }
+.consultorio-barra--em-atendimento { background: var(--cor-acao); }
+.consultorio-barra--faltou { background: var(--cor-vencido-vivo); }
+.consultorio-linha { padding: var(--esp-16) var(--esp-24); }
+.consultorio-acoes { display: flex; justify-content: flex-end; gap: var(--esp-8); white-space: nowrap; }
+
+/* ───────── Atendimento ───────── */
+.atendimento-faixa { position: sticky; top: 0; z-index: var(--z-topo); display: flex; align-items: center; flex-wrap: wrap; gap: var(--esp-8) var(--esp-16);
+  margin: 0 0 var(--esp-16); padding: var(--esp-16) var(--esp-24); background: var(--cor-superficie); border: var(--traco-1) solid var(--cor-borda); border-radius: var(--raio-cartao); }
+.atendimento-faixa__voltar { display: inline-grid; place-items: center; width: var(--controle-32); height: var(--controle-32); border-radius: var(--raio-pilula); }
+.atendimento-faixa__voltar:hover { background: var(--cor-hover); }
+.atendimento-faixa__quem { display: flex; flex-direction: column; min-width: 0; }
+.atendimento-faixa__nome { font: var(--tipo-titulo-cartao); font-size: var(--texto-20); line-height: var(--linha-24); }
+.atendimento-grade { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--esp-16); align-items: start; }
+.atendimento-lado { grid-column: span 4; position: sticky; top: var(--alt-120); }
+.atendimento-principal { grid-column: span 8; min-width: 0; }
+.atendimento-lado__evolucao, .atendimento-evolucao-lida, .ficha-tempo__texto { white-space: pre-line; }
+.corta-3 { display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.atendimento-sinais { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--esp-8) var(--esp-16); margin: 0; padding: 0; border: 0; }
+.atendimento-sinais > legend { grid-column: 1 / -1; margin-bottom: var(--esp-8); }
+.atendimento-texto { min-height: var(--alt-160); resize: vertical; }
+.larg-campo-curto { max-width: var(--larg-160); }
+.larg-campo-medio { max-width: var(--larg-240); }
+.atendimento-adendo { padding: var(--esp-8) var(--esp-16); border-left: var(--traco-2) solid var(--cor-acao); background: var(--cor-superficie-2); border-radius: 0 var(--raio-8) var(--raio-8) 0; }
+.atendimento-modelos { display: flex; flex-wrap: wrap; gap: var(--esp-8); }
+.atendimento-doc { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--esp-16); padding: var(--esp-8) 0; border-bottom: var(--traco-1) solid var(--cor-borda); }
+.atendimento-doc__itens { margin: 0; padding-left: var(--esp-24); display: flex; flex-direction: column; gap: var(--esp-4); }
+.atendimento-atestado { display: flex; align-items: flex-end; flex-wrap: wrap; gap: var(--esp-16); }
+.atendimento-atestado > .campo { flex: 1 1 var(--larg-160); }
+.atendimento-envio { display: flex; flex-direction: column; gap: var(--esp-8); }
+.atendimento-envio .soltar { cursor: pointer; }
+.atendimento-envio .soltar:hover, .atendimento-envio .soltar:focus-within { border-color: var(--cor-acao); background: var(--cor-acao-suave); }
+
+/* ───────── Visor de arquivo e impressão ───────── */
+.visor-arquivo__imagem { display: block; max-width: 100%; border: var(--traco-1) solid var(--cor-borda); border-radius: var(--raio-16); }
+.visor-arquivo__pdf { display: block; width: 100%; height: var(--alt-tela); max-height: calc(var(--alt-tela) - var(--alt-240)); border: var(--traco-1) solid var(--cor-borda); border-radius: var(--raio-16); }
+.documento-clinico { display: flex; flex-direction: column; gap: var(--esp-24); }
+.documento-clinico__cab { display: flex; align-items: center; justify-content: space-between; }
+.documento-clinico__titulo { font: var(--tipo-titulo-tela); }
+.documento-clinico__itens { margin: 0; padding-left: var(--esp-24); display: flex; flex-direction: column; gap: var(--esp-16); font-size: var(--texto-16); line-height: var(--linha-24); }
+
+/* ───────── Ficha do paciente ───────── */
+.ficha-cab { display: flex; align-items: center; flex-wrap: wrap; gap: var(--esp-16); padding: var(--esp-24); margin-bottom: var(--esp-16);
+  background: var(--cor-superficie); border: var(--traco-1) solid var(--cor-borda); border-radius: var(--raio-cartao); }
+.ficha-cab__quem { display: flex; flex-direction: column; gap: var(--esp-4); min-width: 0; }
+.ficha-cab__apoio { display: flex; align-items: center; flex-wrap: wrap; gap: var(--esp-4) var(--esp-16); font: var(--tipo-meta); color: var(--cor-texto-suave); }
+.ficha-corpo { display: flex; flex-direction: column; gap: var(--esp-16); padding-top: var(--esp-16); }
+.ficha-resumo { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--esp-16); }
+.ficha-resumo > .cartao { grid-column: span 3; }
+.ficha-resumo > .ficha-resumo__largo { grid-column: 1 / -1; }
+.ficha-resumo__numero { font-family: var(--fonte-titulo); font-size: var(--texto-24); line-height: var(--linha-32); font-weight: var(--peso-numero); }
+.ficha-lista { display: flex; flex-direction: column; padding: 0; }
+.ficha-lista__item { border-bottom: var(--traco-1) solid var(--cor-borda); }
+.ficha-lista__item:last-child { border-bottom: 0; }
+.ficha-lista__linha { display: flex; align-items: center; gap: var(--esp-16); width: 100%; min-height: var(--controle-48); padding: var(--esp-8) var(--esp-24);
+  border: 0; background: none; color: var(--cor-texto); text-align: left; cursor: pointer; transition: background var(--mov-120) var(--curva-padrao); }
+.ficha-lista__linha:hover { background: var(--cor-hover); }
+.ficha-lista__item--aberto > .ficha-lista__linha { background: var(--cor-acao-suave); }
+.ficha-lista__detalhe { padding: var(--esp-8) var(--esp-24) var(--esp-16); }
+.ficha-tempo { display: flex; flex-direction: column; gap: var(--esp-24); margin: 0; padding: var(--esp-24); list-style: none; position: relative; }
+.ficha-tempo__item { display: grid; grid-template-columns: var(--esp-16) minmax(0, 1fr); gap: var(--esp-16); position: relative; }
+.ficha-tempo__item:not(:last-child)::before { content: ""; position: absolute; left: calc(var(--esp-8) - var(--traco-1) / 2); top: var(--esp-16); bottom: calc(-1 * var(--esp-24)); border-left: var(--traco-1) solid var(--cor-fio); }
+.ficha-tempo__marca { width: var(--esp-16); height: var(--esp-16); margin-top: var(--esp-4); border-radius: var(--raio-pilula); border: var(--traco-2) solid var(--cor-acao); background: var(--cor-superficie); position: relative; }
+.ficha-tempo__item--evolucao .ficha-tempo__marca { background: var(--cor-acao); }
+.ficha-tempo__item--adendo .ficha-tempo__marca { border-color: var(--cor-hoje-vivo); }
+.ficha-arquivos { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--larg-240), 1fr)); gap: var(--esp-16); }
+.ficha-arquivo { display: flex; flex-direction: column; align-items: flex-start; gap: var(--esp-8); width: 100%; padding: var(--esp-16); text-align: left; cursor: pointer;
+  background: var(--cor-superficie); border: var(--traco-1) solid var(--cor-borda); border-radius: var(--raio-cartao); color: var(--cor-texto);
+  transition: border-color var(--mov-120) var(--curva-padrao); }
+.ficha-arquivo:hover, .ficha-arquivo:focus-visible { border-color: var(--cor-acao); }
+.ficha-arquivo__miniatura { display: grid; place-items: center; width: 100%; height: var(--alt-120); border-radius: var(--raio-8); background: var(--cor-superficie-2); color: var(--cor-acao-texto); }
+.ficha-arquivo__nome { overflow-wrap: anywhere; }
+.dados--duas { grid-template-columns: max-content minmax(0, 1fr) max-content minmax(0, 1fr); }
+
+/* Abaixo de 1440: três cartões por linha no resumo e o cadastro numa coluna de pares (direção v7 §b e §d). */
+@media (max-width: 1439px) {
+  .atendimento-sinais { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .ficha-resumo > .cartao { grid-column: span 4; }
+  .dados--duas { grid-template-columns: max-content minmax(0, 1fr); }
+}
+
+@media (max-width: 1279px) {
+  .consultorio-topo > :first-child { grid-column: span 7; }
+  .consultorio-topo > :last-child { grid-column: span 5; }
+  .ficha-resumo > .cartao { grid-column: span 6; }
+}
+
+@media (max-width: 1151px) {
+  .atendimento-lado { grid-column: span 5; }
+  .atendimento-principal { grid-column: span 7; }
+}
+
+@media print {
+  .atendimento-faixa, .documento-clinico .declaracao-acoes { display: none; }
+  .documento-clinico { gap: var(--esp-16); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .consultorio-barra__cheia, .ficha-lista__linha, .ficha-arquivo { transition: none; }
+}
+
+/* No Meu dia a linha do tempo é só a raia do profissional: o resumo "na próxima hora" (chegam e livres) é da mesa da
+   secretária, que vê os livres de todos; aqui ele diria "0 livres" sem saber. */
+.consultorio-linha [data-proxima-hora] { display: none; }

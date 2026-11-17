@@ -1,0 +1,465 @@
+@page "/pacientes/{Id:guid}"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(P.Ver + "|" + PermissoesDoConsultorio.Atender)]
+@using P = CDML.Aplicacao.Recepcao.PermissoesDaRecepcao
+@using Fin = CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro
+@using CDML.Aplicacao.Consultorio
+@using CDML.Aplicacao.Recepcao
+@using CDML.Dominio.Consultorio
+@using CDML.Dominio.Recepcao
+@using CDML.Web.Telas.Consultorio
+@inject IPacientesNaTela Pacientes
+@inject IConsultorioNaTela Consultorio
+@inject IContasAReceber Receber
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject Notificacoes Notificacoes
+@inject NavigationManager Nav
+@inject ILogger<FichaCompleta> Log
+@* A ficha do paciente (v7 §d), página própria: o cabeçalho com quem é, o alerta de alergia, o que deve e o próximo horário;
+   as abas Resumo · Atendimentos · Evoluções · Arquivos · Financeiro · Dados, com a aba no endereço (?aba=). LGPD: evolução,
+   prescrição e arquivos só para quem lê o prontuário (o núcleo devolve a versão administrativa aos demais: a tela diz
+   "Restrito ao profissional", nunca "nada aqui"). O financeiro é o que já existe em Contas a receber, do particular. *@
+
+<PageTitle>@(_ficha?.Dados.Nome ?? "Paciente") · CDML</PageTitle>
+
+@if (_carregando && _ficha is null)
+{
+    <p class="so-leitor" role="status">Abrindo a ficha…</p>
+    <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="valor" /><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+}
+else if (_falhou)
+{
+    <FalhaAoCarregar Titulo="Falha ao abrir a ficha" Texto="A ficha não foi lida. Nada foi alterado." OnTentarDeNovo="CarregarAsync" Quando="_falhouEm" />
+}
+else if (_ficha is not { } f)
+{
+    <EstadoVazio Titulo="Paciente não encontrado" Texto="O cadastro não existe ou foi juntado a outro. Procure pelo nome em Pacientes.">
+        <Acoes><Botao Href="recepcao/pacientes">Ir para Pacientes</Botao></Acoes>
+    </EstadoVazio>
+}
+else
+{
+    var d = f.Dados;
+    var proximo = f.Agendamentos.Where(a => a.Data >= Relogio.Hoje && a.Situacao is SituacaoDoAgendamento.Agendado or SituacaoDoAgendamento.Confirmado).OrderBy(a => a.Data).ThenBy(a => a.Inicio).FirstOrDefault();
+    var alergia = _historico?.Resumo?.Alergias;
+    <header class="ficha-cab" data-ficha-cab>
+        <CartaoDaPessoa Nome="@d.Nome" Tom="@(f.Carteirinhas.Any(c => c.Ativa) ? "convenio" : "particular")" Aberto="_pessoa" AoAbrir="() => _pessoa = true" AoFechar="() => _pessoa = false">
+            <dl class="popout__dados"><dt>CPF</dt><dd>@(f.CpfFormatado ?? "Não informado")</dd><dt>Cadastrado</dt><dd>@Formato.Data(DateOnly.FromDateTime(Formato.NaClinica(f.CadastradoEm).DateTime)) por @f.CadastradoPor</dd></dl>
+        </CartaoDaPessoa>
+        <div class="ficha-cab__quem">
+            <h1 class="titulo-tela" data-nome>@(d.NomeSocial ?? d.Nome)</h1>
+            <p class="ficha-cab__apoio">
+                @if (f.Idade is { } idade) {<span>@idade anos</span>}
+                @if (d.Telefone is { } tel) {<span class="num">@tel</span>}
+                <span>@(f.Carteirinhas.Where(c => c.Ativa).Select(c => c.Convenio).FirstOrDefault() is { } conv ? $"Particular · {conv}" : "Particular")</span>
+                @if (!string.IsNullOrWhiteSpace(alergia)) {<Selo Texto="@($"Alergia: {alergia}")" Tipo="erro" data-alergia />}
+            </p>
+            <p class="ficha-cab__apoio">
+                @if (_financeiro is { } fin && fin.EmAberto > 0) {<span class="cor-erro forte" data-em-aberto>em aberto @Formato.Dinheiro(fin.EmAberto)</span>}
+                <span data-proximo>@(proximo is { } px ? $"próximo: {Formato.Data(px.Data)} {(px.SemHorario ? "sem horário" : RotulosDaRecepcao.Hora(px.Inicio))}" : "sem horário marcado")</span>
+            </p>
+        </div>
+        <span class="cresce"></span>
+        @* Uma ação cheia, pelo estado: deve → Receber; não deve → Agendar. *@
+        @if (_financeiro is { EmAberto: > 0 } && (Usuario.Pode(P.ReceberNoBalcao) || Usuario.Pode(Fin.Receber)))
+        {
+            @if (Usuario.Pode(P.Agendar)) {<Botao Icone="calendario" Href="@($"recepcao/agenda?acao=agendar&paciente={f.PacienteId}")" data-acao="agendar">Agendar</Botao>}
+            <Botao Tipo="principal" Icone="dinheiro" Href="@(Usuario.Pode(P.ReceberNoBalcao) ? "recepcao/caixa" : $"receber?busca={Uri.EscapeDataString(d.Nome)}")" data-acao="receber">Receber</Botao>
+        }
+        else if (Usuario.Pode(P.Agendar))
+        {
+            <Botao Tipo="principal" Icone="calendario" Href="@($"recepcao/agenda?acao=agendar&paciente={f.PacienteId}")" data-acao="agendar">Agendar</Botao>
+        }
+    </header>
+
+    <Abas Itens="Abas(f)" Ativa="@AbaAtiva" AtivaChanged="TrocarAba" Rotulo="Ficha do paciente" />
+
+    <div class="ficha-corpo entra" @key="AbaAtiva" data-aba="@AbaAtiva">
+        @switch (AbaAtiva)
+        {
+            case "atendimentos":
+                @Atendimentos()
+                break;
+            case "evolucoes":
+                @Evolucoes()
+                break;
+            case "arquivos":
+                @Arquivos(f)
+                break;
+            case "financeiro":
+                @Financeiro()
+                break;
+            case "dados":
+                @Dados(f)
+                break;
+            default:
+                @Resumo(f, proximo)
+                break;
+        }
+    </div>
+}
+
+<VisorDeArquivo Arquivo="_visto" OnFechar="() => _visto = null" />
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+
+    [SupplyParameterFromQuery(Name = "aba")] public string? AbaNaUrl { get; set; }
+
+    /// <summary>O financeiro do paciente no particular: o que deve e o que já pagou (Contas a receber, origem particular).</summary>
+    private sealed record FinanceiroDoPaciente(decimal EmAberto, decimal Pago, IReadOnlyList<TituloAReceber> Titulos);
+
+    private static readonly string[] AsAbas = ["resumo", "atendimentos", "evolucoes", "arquivos", "financeiro", "dados"];
+
+    private FichaDoPaciente? _ficha;
+    private HistoricoDoPaciente? _historico;
+    private IReadOnlyList<AnexoNaTela> _anexos = [];
+    private FinanceiroDoPaciente? _financeiro;
+    private bool _financeiroFalhou, _carregando = true, _falhou, _pessoa;
+    private DateTimeOffset? _falhouEm;
+    private Guid? _aberto;
+    private string? _profissional, _tipoAnexo = nameof(TipoDeAnexo.ResultadoDeExame);
+    private ResultadoDaAcao? _rAnexo;
+    private VisorDeArquivo.ArquivoAberto? _visto;
+
+    private string AbaAtiva => AsAbas.Contains(AbaNaUrl) && (AbaNaUrl != "financeiro" || VeFinanceiro) ? AbaNaUrl! : "resumo";
+
+    private bool VeFinanceiro => Usuario.Pode(Fin.Ver) || Usuario.Pode(P.ReceberNoBalcao);
+
+    private bool Prontuario => _historico?.Prontuario == true;
+
+    private IEnumerable<ItemDoHistorico> ItensDe(TipoNoHistorico tipo) => _historico?.Itens.Where(i => i.Tipo == tipo) ?? [];
+
+    private IReadOnlyList<Aba> Abas(FichaDoPaciente f)
+    {
+        var abas = new List<Aba>
+        {
+            new("resumo", "Resumo"),
+            new("atendimentos", "Atendimentos", ItensDe(TipoNoHistorico.Atendimento).Count()),
+            new("evolucoes", "Evoluções", Prontuario ? ItensDe(TipoNoHistorico.Evolucao).Count() : null),
+            new("arquivos", "Arquivos", _anexos.Count),
+        };
+        if (VeFinanceiro) abas.Add(new("financeiro", "Financeiro", _financeiro?.Titulos.Count));
+        abas.Add(new("dados", "Dados"));
+        return abas;
+    }
+
+    protected override Task OnInitializedAsync() => CarregarAsync();
+
+    private async Task CarregarAsync()
+    {
+        _carregando = true;
+        _falhou = false;
+        try
+        {
+            _ficha = await Pacientes.ObterAsync(Id);
+            if (_ficha is null) return;
+            var historico = Consultorio.HistoricoAsync(Id);
+            var anexos = Consultorio.AnexosAsync(Id);
+            await Task.WhenAll(historico, anexos);
+            _historico = historico.Result;
+            _anexos = anexos.Result;
+            await CarregarFinanceiroAsync(_ficha.Dados.Nome);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogError(ex, "Ficha do paciente {Id}: não lida", Id);
+            _falhou = true;
+            _falhouEm = Relogio.Agora;
+        }
+        finally
+        {
+            _carregando = false;
+        }
+    }
+
+    /// <summary>
+    /// Contas a receber do particular, pelo nome do paciente (o devedor). Falhar aqui não derruba a ficha: a aba diz que o
+    /// financeiro não foi lido. TODO(motor): filtrar pela contraparte do paciente quando a leitura tiver esse filtro.
+    /// </summary>
+    private async Task CarregarFinanceiroAsync(string nome)
+    {
+        if (!VeFinanceiro) return;
+        try
+        {
+            var lista = await Receber.ListarAsync(new FiltroDeTitulos(nome, null, OrigemDoTitulo.Particular, null, null));
+            var dele = lista.Itens.Where(t => string.Equals(t.Devedor, nome, StringComparison.OrdinalIgnoreCase) && t.Situacao != SituacaoDoTitulo.Estornado)
+                .OrderByDescending(t => t.Vencimento).ToList();
+            _financeiro = new FinanceiroDoPaciente(dele.Sum(t => t.Saldo), dele.Sum(t => t.Recebido), dele);
+            _financeiroFalhou = false;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogWarning(ex, "Ficha do paciente {Id}: financeiro não lido", Id);
+            _financeiroFalhou = true;
+        }
+    }
+
+    private void TrocarAba(string aba) => Nav.NavigateTo(Nav.GetUriWithQueryParameter("aba", aba == "resumo" ? null : aba), replace: true);
+
+    // ─────────────────────────── Resumo ───────────────────────────
+    private RenderFragment Resumo(FichaDoPaciente f, AgendamentoNaFicha? proximo) => __builder =>
+    {
+        // O último atendimento que já tem evolução (o de hoje, ainda aberto, não conta); sem prontuário, o mais recente.
+        var ultimo = ItensDe(TipoNoHistorico.Atendimento).FirstOrDefault(i => !Prontuario || _historico!.Itens.Any(e => e.Tipo == TipoNoHistorico.Evolucao && e.AtendimentoId == i.AtendimentoId))
+            ?? ItensDe(TipoNoHistorico.Atendimento).FirstOrDefault();
+        var evolucao = ultimo is null ? null : _historico!.Itens.FirstOrDefault(i => i.Tipo == TipoNoHistorico.Evolucao && i.AtendimentoId == ultimo.AtendimentoId);
+        <div class="ficha-resumo">
+            <section class="cartao pilha g-8" aria-labelledby="fr-proximo" data-resumo-proximo>
+                <h2 id="fr-proximo" class="cartao__titulo">Próximo horário</h2>
+                @if (proximo is { } p)
+                {
+                    <p class="ficha-resumo__numero num">@Formato.Data(p.Data) · @(p.SemHorario ? "sem horário" : RotulosDaRecepcao.Hora(p.Inicio))</p>
+                    <p class="t-12 suave">@RotulosDaRecepcao.Tipo(p.Tipo) com @p.Profissional</p>
+                }
+                else {<p class="suave">Nenhum horário marcado.</p>}
+            </section>
+            <section class="cartao pilha g-8" aria-labelledby="fr-ultimo" data-resumo-ultimo>
+                <h2 id="fr-ultimo" class="cartao__titulo">Último atendimento</h2>
+                @if (ultimo is { } u)
+                {
+                    <p class="ficha-resumo__numero num">@Formato.Data(DateOnly.FromDateTime(Formato.NaClinica(u.Em).DateTime))</p>
+                    <p class="t-12 suave">@u.Titulo</p>
+                    @if (Prontuario && evolucao?.Detalhe is { } texto) {<p class="corta-3" data-ultima-evolucao>@texto</p>}
+                    else if (!Prontuario) {<p class="t-12 suave" data-restrito>Evolução restrita ao profissional.</p>}
+                }
+                else {<p class="suave">Ainda não foi atendido na clínica.</p>}
+            </section>
+            <section class="cartao pilha g-8" aria-labelledby="fr-alertas" data-resumo-alertas>
+                <h2 id="fr-alertas" class="cartao__titulo">Alertas</h2>
+                @if (!Prontuario) {<p class="t-12 suave" data-restrito>Alergias e remédios: restrito ao profissional.</p>}
+                else
+                {
+                    var r = _historico!.Resumo;
+                    <dl class="dados">
+                        <dt>Alergias</dt><dd class="@(string.IsNullOrWhiteSpace(r?.Alergias) ? "suave" : "cor-erro forte")">@(string.IsNullOrWhiteSpace(r?.Alergias) ? "Nenhuma informada" : r.Alergias)</dd>
+                        <dt>Remédios em uso</dt><dd class="@(string.IsNullOrWhiteSpace(r?.MedicamentosEmUso) ? "suave" : null)">@(string.IsNullOrWhiteSpace(r?.MedicamentosEmUso) ? "Nenhum informado" : r.MedicamentosEmUso)</dd>
+                    </dl>
+                }
+            </section>
+            @if (VeFinanceiro)
+            {
+                <section class="cartao pilha g-8" aria-labelledby="fr-aberto" data-resumo-aberto>
+                    <h2 id="fr-aberto" class="cartao__titulo">Em aberto</h2>
+                    @if (_financeiroFalhou) {<p class="t-12 suave">O financeiro não foi lido.</p>}
+                    else if (_financeiro is { } fin)
+                    {
+                        <p class="ficha-resumo__numero num @(fin.EmAberto > 0 ? "cor-erro" : null)">@Formato.Dinheiro(fin.EmAberto)</p>
+                        <p class="t-12 suave">@(fin.EmAberto > 0 ? Formato.Quantos(fin.Titulos.Count(t => t.Saldo > 0), "conta do particular", "contas do particular") : "Nada a receber.")</p>
+                    }
+                </section>
+            }
+            <section class="cartao pilha g-8 ficha-resumo__largo" aria-label="Pendências da ficha">
+                <PendenciasDoPacienteNaFicha PacienteId="f.PacienteId" />
+                <p class="t-12 suave" data-contadores>@Formato.Quantos(f.Agendamentos.Count, "horário", "horários") no histórico · <span class="@(f.Faltas > 0 ? "cor-erro" : null)">@Formato.Quantos(f.Faltas, "falta", "faltas")</span> · @Formato.Quantos(f.Cancelamentos, "cancelamento", "cancelamentos")</p>
+            </section>
+        </div>
+    };
+
+    // ─────────────────────────── Atendimentos ───────────────────────────
+    private RenderFragment Atendimentos() => __builder =>
+    {
+        var lista = ItensDe(TipoNoHistorico.Atendimento).ToList();
+        if (lista.Count == 0)
+        {
+            <EstadoVazio Titulo="Nenhum atendimento" Texto="Os atendimentos aparecem aqui quando o profissional abre a consulta no Meu dia." />
+            return;
+        }
+
+        <ul class="ficha-lista cartao" aria-label="Atendimentos">
+            @foreach (var at in lista)
+            {
+                var aberto = _aberto == at.Id;
+                var dia = DateOnly.FromDateTime(Formato.NaClinica(at.Em).DateTime);
+                <li class="ficha-lista__item@(aberto ? " ficha-lista__item--aberto" : null)" data-atendimento="@at.Id">
+                    <button type="button" class="ficha-lista__linha" aria-expanded="@(aberto ? "true" : "false")" @onclick="() => _aberto = aberto ? null : at.Id">
+                        <span class="num forte">@Formato.Data(dia)</span><span class="cresce">@at.Titulo</span>
+                        @if (Prontuario) {<Icone Nome="@(aberto ? "sobe" : "desce")" />}
+                    </button>
+                    @if (aberto && Prontuario)
+                    {
+                        <div class="ficha-lista__detalhe pilha g-8" data-detalhe>
+                            @foreach (var x in _historico!.Itens.Where(i => i.AtendimentoId == at.AtendimentoId && i.Tipo != TipoNoHistorico.Atendimento).OrderBy(i => i.Em))
+                            {
+                                <p><span class="t-12 suave">@x.Titulo · </span>@(x.Detalhe ?? "—")</p>
+                            }
+                            @foreach (var x in _anexos.Where(x => x.AtendimentoId == at.AtendimentoId))
+                            {
+                                <Botao Tipo="texto" Compacto="true" Icone="arquivo" OnClick="() => VerAsync(x)">@x.Descricao</Botao>
+                            }
+                            @if (Usuario.Pode(PermissoesDoConsultorio.Atender) && at.AtendimentoId is { } aid) {<Botao Tipo="texto" Compacto="true" Href="@($"consultorio/atendimento/{aid}")">Abrir o atendimento</Botao>}
+                        </div>
+                    }
+                </li>
+            }
+        </ul>
+        @if (!Prontuario) {<p class="t-12 suave" data-restrito>O conteúdo de cada atendimento é restrito ao profissional.</p>}
+    };
+
+    // ─────────────────────────── Evoluções ───────────────────────────
+    private RenderFragment Evolucoes() => __builder =>
+    {
+        if (!Prontuario)
+        {
+            <EstadoVazio Titulo="Restrito ao profissional" Texto="Evolução, receita e atestado são do prontuário: só o profissional de saúde ligado a um usuário lê." />
+            return;
+        }
+
+        var clinicos = _historico!.Itens.Where(i => i.Tipo is not TipoNoHistorico.Atendimento and not TipoNoHistorico.Anexo).ToList();
+        var profissionais = clinicos.Select(i => i.Autor).Distinct().OrderBy(n => n).ToList();
+        var itens = clinicos.Where(i => _profissional is null || i.Autor == _profissional).ToList();
+        @if (profissionais.Count > 1)
+        {
+            <div class="linha g-8" role="group" aria-label="Profissional">
+                <button type="button" class="filtro" aria-pressed="@(_profissional is null ? "true" : "false")" @onclick="() => _profissional = null">Todos</button>
+                @foreach (var nome in profissionais)
+                {
+                    <button type="button" class="filtro" aria-pressed="@(_profissional == nome ? "true" : "false")" @onclick="() => _profissional = nome">@nome</button>
+                }
+            </div>
+        }
+        if (itens.Count == 0)
+        {
+            <EstadoVazio Titulo="Nenhuma evolução" Texto="A evolução aparece aqui quando o atendimento é finalizado." />
+            return;
+        }
+
+        <ol class="ficha-tempo cartao" aria-label="Linha do tempo das evoluções" data-linha-evolucoes>
+            @foreach (var e in itens)
+            {
+                <li class="ficha-tempo__item ficha-tempo__item--@e.Tipo.ToString().ToLowerInvariant()" data-tipo="@e.Tipo">
+                    <span class="ficha-tempo__marca" aria-hidden="true"></span>
+                    <div class="pilha g-4">
+                        <p class="t-12 suave num">@Formato.DataHora(e.Em) · @e.Autor</p>
+                        <p class="forte">@e.Titulo</p>
+                        @if (e.Detalhe is not null) {<p class="ficha-tempo__texto">@e.Detalhe</p>}
+                    </div>
+                </li>
+            }
+        </ol>
+    };
+
+    // ─────────────────────────── Arquivos ───────────────────────────
+    private RenderFragment Arquivos(FichaDoPaciente f) => __builder =>
+    {
+        @if (Usuario.Pode(PermissoesDoConsultorio.Anexar))
+        {
+            <div class="atendimento-envio">
+                <CampoSelecao Rotulo="Tipo" Id="fa-tipo" Opcoes="TiposDeAnexo" @bind-Valor="_tipoAnexo" Classe="larg-campo-medio" />
+                <label class="soltar" for="fa-arquivo" data-soltar>
+                    <Icone Nome="enviar" /><span><strong>Enviar arquivo</strong> ou soltar aqui · foto, PDF ou exame, até 10 MB</span>
+                    <InputFile id="fa-arquivo" class="so-leitor" accept="image/*,application/pdf" OnChange="e => AnexarAsync(f, e)" />
+                </label>
+                @if (_rAnexo?.Erro("Arquivo") is { } erro) {<p class="erro-msg" role="alert" data-erro-campo><Icone Nome="erro" /><span>@erro</span></p>}
+            </div>
+        }
+        if (_anexos.Count == 0)
+        {
+            <EstadoVazio Titulo="Nenhum arquivo" Texto="Exames, laudos e fotos que o paciente traz ficam aqui, com quem enviou e quando." />
+            return;
+        }
+
+        <ul class="ficha-arquivos" aria-label="Arquivos do paciente">
+            @foreach (var x in _anexos)
+            {
+                <li>
+                    <button type="button" class="ficha-arquivo" @onclick="() => VerAsync(x)" data-arquivo="@x.Id">
+                        <span class="ficha-arquivo__miniatura" aria-hidden="true"><Icone Nome="@(x.TipoDeConteudo.StartsWith("image/", StringComparison.Ordinal) ? "material" : "arquivo")" /></span>
+                        <span class="forte ficha-arquivo__nome">@x.Descricao</span>
+                        <Selo Texto="@RotulosDoConsultorio.Rotulo(x.Tipo)" Tipo="" />
+                        <span class="t-12 suave num">@Formato.Data(DateOnly.FromDateTime(Formato.NaClinica(x.EnviadoEm).DateTime)) · @x.EnviadoPor</span>
+                    </button>
+                </li>
+            }
+        </ul>
+    };
+
+    // ─────────────────────────── Financeiro ───────────────────────────
+    private RenderFragment Financeiro() => __builder =>
+    {
+        if (_financeiroFalhou)
+        {
+            <FalhaAoCarregar Titulo="Falha ao ler o financeiro" Texto="As contas do paciente não foram lidas. Nada foi alterado." OnTentarDeNovo="() => CarregarFinanceiroAsync(_ficha!.Dados.Nome)" />
+            return;
+        }
+
+        var fin = _financeiro!;
+        <FaixaDeIndicadores Colunas="3" Rotulo="O financeiro do paciente">
+            <Indicador Rotulo="Em aberto" Indice="0" Apoio="particular" data-numero="em-aberto"><span class="@(fin.EmAberto > 0 ? "cor-erro" : null)">@Formato.Dinheiro(fin.EmAberto)</span></Indicador>
+            <Indicador Rotulo="Pago" Indice="1" Apoio="particular" data-numero="pago"><span>@Formato.Dinheiro(fin.Pago)</span></Indicador>
+            <Indicador Rotulo="Contas" Indice="2" Apoio="no histórico" data-numero="contas"><span>@fin.Titulos.Count</span></Indicador>
+        </FaixaDeIndicadores>
+        if (fin.Titulos.Count == 0)
+        {
+            <EstadoVazio Titulo="Nenhuma conta do particular" Texto="As cobranças do balcão para este paciente aparecem aqui, pagas e em aberto." />
+            return;
+        }
+
+        <TabelaExtrato TItem="TituloAReceber" Itens="fin.Titulos" Chave="t => t.Id" Legenda="Contas do particular do paciente" Paginada="false">
+            <Cabecalho><th scope="col" class="num">Vencimento</th><th scope="col" class="col-folga">Descrição</th><th scope="col" class="num">Valor</th><th scope="col" class="num">Recebido</th><th scope="col">Situação</th></Cabecalho>
+            <Linha Context="t">
+                <td class="num">@Formato.Data(t.Vencimento)</td>
+                <td class="col-folga">@t.Descricao</td>
+                <td class="num">@Formato.Dinheiro(t.Valor)</td>
+                <td class="num">@Formato.Dinheiro(t.Recebido)</td>
+                <td><Selo Texto="@Situacao(t.Situacao)" Tipo="@Tom(t.Situacao)" /></td>
+            </Linha>
+        </TabelaExtrato>
+    };
+
+    // ─────────────────────────── Dados ───────────────────────────
+    private RenderFragment Dados(FichaDoPaciente f) => __builder =>
+    {
+        var d = f.Dados;
+        <section class="cartao pilha g-16" aria-label="Cadastro" data-dados>
+            <FotoPelaWebcam PacienteId="f.PacienteId" Nome="@(d.NomeSocial ?? d.Nome)" PodeTirar="Usuario.Pode(P.CadastrarPaciente)" />
+            <dl class="dados dados--duas">
+                @if (d.NomeSocial is not null) {<dt>Nome civil</dt><dd>@d.Nome</dd>}
+                <dt>Nascimento</dt><dd>@(d.DataDeNascimento is { } n ? $"{Formato.Data(n)} ({f.Idade} anos)" : "Não informado")</dd>
+                <dt>CPF</dt><dd>@(f.CpfFormatado ?? "Não informado")</dd>
+                <dt>Telefone</dt><dd>@(d.Telefone ?? "Não informado")</dd>
+                @if (d.Email is not null) {<dt>E-mail</dt><dd>@d.Email</dd>}
+                @if (d.ResponsavelNome is not null) {<dt>Responsável</dt><dd>@d.ResponsavelNome</dd>}
+                <dt>Carteirinhas</dt><dd>@(f.Carteirinhas.Any(c => c.Ativa) ? string.Join(", ", f.Carteirinhas.Where(c => c.Ativa).Select(c => $"{c.Convenio} {c.Numero}")) : "Particular")</dd>
+            </dl>
+            @if (Usuario.Pode(P.CadastrarPaciente)) {<div><Botao Href="@($"recepcao/pacientes?paciente={f.PacienteId}")" data-acao="editar-dados">Editar o cadastro</Botao></div>}
+        </section>
+    };
+
+    private static readonly IReadOnlyList<Opcao> TiposDeAnexo =
+        Enum.GetValues<TipoDeAnexo>().Select(t => new Opcao(t.ToString(), RotulosDoConsultorio.Rotulo(t))).ToList();
+
+    private const long TamanhoMaximo = 10 * 1024 * 1024;
+
+    private async Task AnexarAsync(FichaDoPaciente f, InputFileChangeEventArgs e)
+    {
+        var arquivo = e.File;
+        if (arquivo.Size > TamanhoMaximo) { _rAnexo = ResultadoDaAcao.Recusado("Nada foi gravado.", new Dictionary<string, string> { ["Arquivo"] = "O arquivo passa de 10 MB: reduza a foto ou envie o PDF." }); return; }
+        var tipo = Enum.TryParse<TipoDeAnexo>(_tipoAnexo, out var t) ? t : TipoDeAnexo.Outro;
+        await using var s = arquivo.OpenReadStream(TamanhoMaximo);
+        _rAnexo = await Consultorio.AnexarAsync(new AnexoInformado(f.PacienteId, null, tipo, Path.GetFileNameWithoutExtension(arquivo.Name), null, arquivo.Name, arquivo.ContentType), s);
+        if (!_rAnexo.Ok) { if (_rAnexo.Erros.Count == 0) Notificacoes.Erro(_rAnexo.Mensagem); return; }
+        Notificacoes.Sucesso(_rAnexo.Mensagem);
+        _rAnexo = null;
+        _anexos = await Consultorio.AnexosAsync(f.PacienteId);
+    }
+
+    private async Task VerAsync(AnexoNaTela x) => _visto = await VisorDeArquivo.AbrirAsync(Consultorio, x);
+
+    private static string Situacao(SituacaoDoTitulo s) => s switch
+    {
+        SituacaoDoTitulo.Recebido => "Pago",
+        SituacaoDoTitulo.RecebidoEmParte => "Pago em parte",
+        SituacaoDoTitulo.Vencido => "Vencido",
+        SituacaoDoTitulo.VenceHoje => "Vence hoje",
+        _ => "Em aberto",
+    };
+
+    private static string Tom(SituacaoDoTitulo s) => s switch
+    {
+        SituacaoDoTitulo.Recebido => "sucesso",
+        SituacaoDoTitulo.Vencido => "erro",
+        SituacaoDoTitulo.VenceHoje or SituacaoDoTitulo.RecebidoEmParte => "atencao",
+        _ => string.Empty,
+    };
+}
