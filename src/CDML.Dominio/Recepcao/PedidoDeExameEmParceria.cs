@@ -83,7 +83,7 @@ public static class RegrasDaParceria
     /// onde ele se pede.
     /// </summary>
     public static string FraseDaGrade(string exame) =>
-        $"{exame} é feito em parceria, via convênio: não ocupa a agenda da clínica. Registre o pedido em Pré-atendimento › Exames em parceria (gera a guia para o convênio).";
+        $"{exame} é feito em parceria, via convênio: não ocupa a agenda da clínica. Registre o pedido em Recepção › Exames em parceria (gera a guia para o convênio).";
 
     /// <summary>
     /// Confere o pedido antes de qualquer gravação: o exame existe, está ativo e é em parceria; o convênio escolhido está entre

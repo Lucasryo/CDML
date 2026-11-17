@@ -28,7 +28,6 @@ public static class MenuDoSistema
         [
             new("recepcao", "Recepção do dia", "recepcao"),
             new("recepcao/agenda", "Agenda", "calendario"),
-            new("recepcao/pre-atendimento", "Pré-atendimento", "telefone"),
             new("recepcao/pendencias", "Recados e pendências", "arquivo"),
             new("recepcao/retencao", "Retenção", "retencao"),
             new("recepcao/pacientes", "Pacientes", "pessoa"),
@@ -90,7 +89,6 @@ public static class MenuDoSistema
         new("recorrentes?acao=nova", "Nova conta recorrente", "recurso", Fin.Lancar),
         new("conciliacao?acao=importar", "Importar extrato", "enviar", Fin.Conciliar),
         new("configuracao/cadastros?aba=contrapartes&acao=nova", "Cadastrar cliente ou fornecedor", "pessoa", Fin.EditarCadastros),
-        new("recepcao/pre-atendimento?aba=ligacoes&atender=true", "Atender ligação", "telefone", CDML.Aplicacao.Recepcao.PermissoesDaRecepcao.RegistrarLigacao),
     ];
 
     public static IEnumerable<ItemDoMenu> Todos => Grupos.SelectMany(g => g.Itens);

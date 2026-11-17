@@ -24,7 +24,7 @@ public class PreAtendimentoNoBancoTests
     private static readonly string[] DaRecepcao =
     [
         PermissoesDaRecepcao.Ver, PermissoesDaRecepcao.CadastrarPaciente, PermissoesDaRecepcao.Agendar, PermissoesDaRecepcao.RegistrarChegada,
-        PermissoesDaRecepcao.ConfigurarAgenda, PermissoesDaRecepcao.AutorizacaoPrevia, PermissoesDaRecepcao.RegistrarLigacao,
+        PermissoesDaRecepcao.ConfigurarAgenda, PermissoesDaRecepcao.AutorizacaoPrevia,
     ];
 
     private sealed record Cenario(AmbienteComBanco A, Guid Convenio, Guid Profissional, Guid Paciente, Guid Outro);
@@ -72,7 +72,7 @@ public class PreAtendimentoNoBancoTests
         (await a.Servico<IServicoDePacientes>().IncluirCarteirinhaAsync(c.Paciente, c.Convenio, "BETA-001", new DateOnly(2027, 6, 30))).Sucesso.Should().BeTrue();
         var marcado = await a.Servico<IServicoDaAgenda>().MarcarAsync(new DadosDoAgendamento(c.Paciente, c.Profissional, Hoje, new TimeOnly(11, 0), TipoDeAgendamento.Exame, c.Convenio,
             CodigoDoProcedimento: Ultrassom));
-        marcado.Valor!.Avisos.Should().ContainSingle(x => x.Contains("Pré-atendimento › Autorizações", StringComparison.Ordinal), "a pendência nasce ao marcar");
+        marcado.Valor!.Avisos.Should().ContainSingle(x => x.Contains("peça ao convênio", StringComparison.Ordinal), "a pendência nasce ao marcar");
         var exame = marcado.Valor.AgendamentoId;
         var consulta = await MarcarAsync(c, c.Paciente, Amanha, 9, convenio: c.Convenio);
 
@@ -124,39 +124,5 @@ public class PreAtendimentoNoBancoTests
         (await servico.RegistrarAutorizadaAsync(exame, new DadosDaAutorizacaoPrevia("S-900", Hoje, null))).Sucesso.Should().BeTrue();
         (await consultas.AutorizacoesAsync()).Itens.Single().Senha.Should().Be("S-900", "quem fatura vê a senha");
         (await a.Banco().Set<AutorizacaoDoAgendamento>().SingleAsync()).Pedidos.Should().Be(2);
-        var semVer = () => consultas.LigacoesDoDiaAsync(Hoje);
-        await semVer.Should().ThrowAsync<UnauthorizedAccessException>("o financeiro não vê as ligações da recepção");
-        (await servico.RegistrarLigacaoAsync(new DadosDaLigacao(null, MotivoDaLigacao.Informacao, null, null))).Sucesso.Should().BeFalse();
-    }
-
-    [FatoComBanco]
-    public async Task Ligacao_recebida_mostra_o_paciente_ao_telefone_e_entra_no_indicador_do_dia()
-    {
-        var c = await CenarioAsync();
-        await using var a = c.A;
-        var exame = await MarcarAsync(c, c.Paciente, Amanha, 10, convenio: c.Convenio, codigo: Ultrassom);
-        var doOutro = await MarcarAsync(c, c.Outro, Amanha, 11);
-        var consultas = a.Servico<IConsultasDoPreAtendimento>();
-
-        var aoTelefone = await consultas.PacienteAoTelefoneAsync(c.Paciente);
-        aoTelefone!.Proximos.Select(p => p.AgendamentoId).Should().Equal(exame);
-        aoTelefone.Pendencias.Should().Contain(p => p.StartsWith("Carteirinha", StringComparison.OrdinalIgnoreCase) || p.Contains("carteirinha", StringComparison.Ordinal));
-        aoTelefone.Pendencias.Should().Contain(p => p.Contains("Autorização do convênio", StringComparison.Ordinal));
-        (await consultas.PacienteAoTelefoneAsync(Guid.NewGuid())).Should().BeNull();
-
-        var servico = a.Servico<IServicoDoPreAtendimento>();
-        (await servico.RegistrarLigacaoAsync(new DadosDaLigacao(c.Paciente, MotivoDaLigacao.Remarcar, doOutro, null))).Campo.Should().Be("agendamento", "o horário tem de ser do paciente");
-        (await servico.RegistrarLigacaoAsync(new DadosDaLigacao(c.Paciente, MotivoDaLigacao.Remarcar, exame, null))).Sucesso.Should().BeTrue();
-        (await servico.RegistrarLigacaoAsync(new DadosDaLigacao(null, MotivoDaLigacao.Informacao, null, "Endereço"))).Sucesso.Should().BeTrue();
-        (await servico.RegistrarLigacaoAsync(new DadosDaLigacao(c.Outro, MotivoDaLigacao.Remarcar, null, null))).Sucesso.Should().BeTrue();
-
-        var dia = await consultas.LigacoesDoDiaAsync(Hoje);
-        dia.Itens.Should().HaveCount(3);
-        dia.PorMotivo.Should().Equal(new ContagemPorMotivo(MotivoDaLigacao.Remarcar, 2), new ContagemPorMotivo(MotivoDaLigacao.Informacao, 1));
-        dia.PorHora.Should().Equal(new ContagemPorHora(10, 3));
-        dia.Itens.Should().Contain(l => l.Paciente == null && l.Observacao == "Endereço");
-        (await consultas.LigacoesDoDiaAsync(Amanha)).Itens.Should().BeEmpty();
-        (await consultas.PacienteAoTelefoneAsync(c.Paciente))!.UltimaLigacao!.Motivo.Should().Be(MotivoDaLigacao.Remarcar);
-        (await a.Banco().Set<RegistroDeAuditoria>().CountAsync(r => r.Acao == "ligacao.recebida")).Should().Be(3);
     }
 }

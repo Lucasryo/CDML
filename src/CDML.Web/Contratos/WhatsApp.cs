@@ -15,8 +15,7 @@ public sealed record ResultadoDoTesteDoWhatsApp(bool Ok, TesteDoWhatsApp? Teste,
 public sealed record PedidoNaTela(ResultadoDaAcao Resultado, VagaPedida? VagaAberta);
 
 /// <summary>
-/// O WhatsApp oficial nas telas: a aba WhatsApp de Integrações (administração), Pré-atendimento › Confirmações e › Pedidos dos
-/// pacientes (o que cada horário recebeu e respondeu; o que os pacientes pediram) e o selo do agendamento na agenda e na fila.
+/// O WhatsApp oficial nas telas: a aba WhatsApp de Integrações (administração), e o selo do agendamento na agenda e na fila.
 /// Só tradução: as regras estão no motor (<see cref="IServicoDoWhatsApp"/>).
 /// </summary>
 public interface IWhatsAppNaTela

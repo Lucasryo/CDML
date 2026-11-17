@@ -31,7 +31,7 @@ public sealed class RetencaoSobreOMotor(IServicoDaRetencao servico) : IRetencaoN
         ArgumentNullException.ThrowIfNull(l);
         if (l.Pedidos == 1)
         {
-            return l.Enviados == 1 ? "Convite enviado pelo WhatsApp. A resposta chega em Pré-atendimento › Pedidos dos pacientes."
+            return l.Enviados == 1 ? "Convite enviado pelo WhatsApp. Se o paciente quiser agendar, ele aparece aqui como \"Quer agendar\"."
                 : l.SoEmArquivo == 1 ? "Convite gravado em arquivo (homologação): nada foi enviado ao paciente."
                 : l.Recusados == 1 ? "A Meta recusou o convite: veja o motivo na linha e ligue para o paciente."
                 : l.NaoSeSabe == 1 ? "Não deu para confirmar o envio: o convite pode ter saído. Não convide de novo; espere a resposta ou ligue."

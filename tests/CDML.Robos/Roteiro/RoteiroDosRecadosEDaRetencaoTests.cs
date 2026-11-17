@@ -9,7 +9,7 @@ namespace CDML.Robos.Roteiro;
 /// O resto do balcão: o recado anotado e resolvido, o contato da retenção registrado e o pedido de cancelamento que o
 /// paciente mandou pelo WhatsApp, resolvido pela recepção.
 /// </summary>
-public sealed class RoteiroDosRecadosDaRetencaoEDoPreAtendimentoTests(AmbienteDosRobos ambiente) : RoboBase(ambiente)
+public sealed class RoteiroDosRecadosEDaRetencaoTests(AmbienteDosRobos ambiente) : RoboBase(ambiente)
 {
     [FatoDoRoteiro]
     public Task Recado_anotado_aparece_uma_vez_e_e_resolvido() => RodarAsync("Roteiro · recado", async s =>
@@ -77,29 +77,5 @@ public sealed class RoteiroDosRecadosDaRetencaoEDoPreAtendimentoTests(AmbienteDo
 
         s.Passo("o paciente não está mais \"Para convidar\"");
         await Expect(p.Locator("tbody tr").Filter(new() { HasText = nome }).Filter(new() { HasText = "Para convidar" })).ToHaveCountAsync(0);
-    });
-
-    [FatoDoRoteiro]
-    public Task Pedido_de_cancelamento_do_paciente_e_resolvido_pela_recepcao() => RodarAsync("Roteiro · pedido do paciente", async s =>
-    {
-        var p = s.Pagina;
-        await s.IrParaAsync("/recepcao/pre-atendimento");
-        await p.Locator("#aba-pedidos").ClickAsync();
-        var esperam = await Ajuda.NumeroDoBotaoAsync(p, "Esperam a recepção");
-
-        s.Passo("o primeiro pedido de cancelamento: Cancelar o horário");
-        var linha = p.Locator("tbody tr").Filter(new() { HasText = "Pediu para cancelar" }).First;
-        var nome = (await linha.Locator("td").Nth(1).InnerTextAsync()).Split('\n')[0].Trim();
-        await linha.ClickAsync();
-        await p.GetByRole(AriaRole.Button, new() { Name = "Cancelar o horário…" }).ClickAsync();
-        var confirmar = Ajuda.Confirmacao(p, "Cancelar este horário");
-        await Expect(confirmar).ToContainTextAsync(nome);
-        s.Passo($"{nome}: clique DUPLO em Cancelar o horário");
-        await confirmar.GetByRole(AriaRole.Button, new() { Name = "Cancelar o horário" }).DblClickAsync();
-        await Expect(confirmar).ToBeHiddenAsync();
-        await s.ConferirAsync("depois de cancelar o horário");
-
-        s.Passo("o pedido sai de \"Esperam a recepção\", uma vez");
-        await Expect(p.GetByRole(AriaRole.Button, new() { NameRegex = new(@"^Esperam a recepção\s*\d") })).ToContainTextAsync((esperam - 1).ToString(Ajuda.PtBr));
     });
 }

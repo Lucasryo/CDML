@@ -518,7 +518,7 @@
         if (atrasados > 0) itens.Add(@<li class="agora-aviso"><span class="ponto-aviso" aria-hidden="true"></span>@Formato.Quantos(atrasados, "paciente atrasado", "pacientes atrasados") para o horário</li>);
         if (_mesa.Dado is { ProfissionaisAtrasados: > 0 } ma) itens.Add(@<li class="agora-aviso" data-pede-acao="profissional"><span class="ponto-aviso" aria-hidden="true"></span>@Formato.Quantos(ma.ProfissionaisAtrasados, "profissional atrasado", "profissionais atrasados") sem aviso</li>);
         if (_mesa.Dado is { AfetadosPendentes: > 0 } mi) itens.Add(@<li class="agora-aviso" data-pede-acao="afetados"><span class="ponto-aviso" aria-hidden="true"></span>@Formato.Quantos(mi.AfetadosPendentes, "paciente afetado por imprevisto", "pacientes afetados por imprevisto") sem decisão</li>);
-        if (_avisos is { AmanhaSemConfirmar: > 0 } av) itens.Add(@<li class="agora-aviso"><a href="recepcao/pre-atendimento?aba=confirmacoes">@Formato.Quantos(av.AmanhaSemConfirmar, "horário", "horários") de @RotulosDaRecepcao.DiaDaSemana(av.Amanha) sem confirmação</a></li>);
+        if (_avisos is { AmanhaSemConfirmar: > 0 } av) itens.Add(@<li class="agora-aviso"><a href="recepcao/agenda">@Formato.Quantos(av.AmanhaSemConfirmar, "horário", "horários") de @RotulosDaRecepcao.DiaDaSemana(av.Amanha) sem confirmação</a></li>);
         if (_avisos is { CarteirinhasComProblema: > 0 } ac) itens.Add(@<li class="agora-aviso"><a href="recepcao/agenda?visao=acao">@Formato.Quantos(ac.CarteirinhasComProblema, "carteirinha vencida ou ausente", "carteirinhas vencidas ou ausentes") nos próximos dias</a></li>);
         return itens;
     }
