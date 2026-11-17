@@ -558,4 +558,15 @@ public class PainelTests : ContextoDasTelas
     {
         public Task<PainelDoFinanceiro> LerAsync(int ano, int mes, CancellationToken ct = default) => t;
     }
+
+    [Fact]
+    public void A_porta_do_caixa_leva_ao_balcao_da_recepcao_e_com_fechamento_a_conferir_ao_caixa_do_dia()
+    {
+        var gaveta = new CDML.Aplicacao.Financeiro.Particular.CaixaNoDia(Guid.NewGuid(), "Gaveta", true, "Joana Exemplo", null, null);
+        var aberto = new CDML.Aplicacao.Financeiro.Particular.CaixasDoDia([gaveta], 0);
+        CDML.Web.Telas.Financeiro.HojeNoParticular.HrefDoCaixa(aberto, podeOBalcao: true).Should().Be("recepcao/caixa");
+        CDML.Web.Telas.Financeiro.HojeNoParticular.HrefDoCaixa(aberto, podeOBalcao: false).Should().Be("caixa", "quem não opera o balcão não entra na recepção");
+        CDML.Web.Telas.Financeiro.HojeNoParticular.HrefDoCaixa(aberto with { ParaConferir = 1 }, podeOBalcao: true).Should().Be("caixa");
+        CDML.Web.Telas.Financeiro.HojeNoParticular.HrefDoCaixa(new([], 0), podeOBalcao: true).Should().Be("configuracao/cadastros");
+    }
 }

@@ -2,6 +2,7 @@
 @inject IInicioDoParticular Servico
 @inject ILogger<HojeNoParticular> Log
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
 @* O particular primeiro (pedido do dono, 16/11/2026): o Início abre com o dinheiro de hoje no balcão, por forma, e com a
    faixa do dia (caixa, atendimentos, o que os pacientes devem). Tudo vem pronto de ILeiturasDoParticular; a tela só desenha.
    Três estados próprios: carregando, falha (com "Tentar de novo") e o dia sem nada, que diz o primeiro passo. A falha aqui
@@ -65,7 +66,7 @@
                         </ChildContent>
                         <ApoioRico>
                             <span>@ApoioDoCaixa(d.Caixas)</span>
-                            <a href="@HrefDoCaixa(d.Caixas)" data-porta-caixa>@AcaoDoCaixa(d.Caixas)</a>
+                            <a href="@HrefDoCaixa(d.Caixas, PodeOBalcao)" data-porta-caixa>@AcaoDoCaixa(d.Caixas)</a>
                         </ApoioRico>
                     </Indicador>
                 </FaixaDeIndicadores>
@@ -124,7 +125,15 @@
         return c.ParaConferir > 0 ? $"{texto} · {Formato.Quantos(c.ParaConferir, "fechamento a conferir", "fechamentos a conferir")}" : texto;
     }
 
-    internal static string HrefDoCaixa(CaixasDoDia c) => c.Gavetas.Count == 0 ? "configuracao/cadastros" : c.ParaConferir > 0 ? "caixa?aba=conferir" : "caixa";
+    private bool PodeOBalcao => Usuario.Pode(CDML.Aplicacao.Recepcao.PermissoesDaRecepcao.ReceberNoBalcao) || Usuario.Pode(CDML.Aplicacao.Recepcao.PermissoesDaRecepcao.AbrirFecharCaixaDoBalcao);
+
+    /// <summary>
+    /// Para onde a porta do caixa leva: sem gaveta, ao cadastro; com fechamento a conferir, ao Caixa do dia (onde o financeiro
+    /// confere o balcão); senão, ao caixa do balcão na recepção, onde se abre, recebe e fecha (quem não opera o balcão vai ao
+    /// Caixa do dia).
+    /// </summary>
+    public static string HrefDoCaixa(CaixasDoDia c, bool podeOBalcao) =>
+        c.Gavetas.Count == 0 ? "configuracao/cadastros" : c.ParaConferir > 0 || !podeOBalcao ? "caixa" : "recepcao/caixa";
 
     internal static string AcaoDoCaixa(CaixasDoDia c) => c.Gavetas.Count == 0 ? "Cadastrar" : c.ParaConferir > 0 ? "Conferir" : c.AlgumAberto ? "Ver o caixa" : "Abrir o caixa";
 
