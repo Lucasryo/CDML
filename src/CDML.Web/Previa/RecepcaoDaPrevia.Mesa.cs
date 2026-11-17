@@ -64,8 +64,9 @@ public sealed partial class RecepcaoDaPrevia
         for (var k = 0; k < 3; k++)
         {
             // A prévia também sobe de noite: sessão que passaria da meia-noite não entra (a agenda recusa, e com razão).
-            if (minutoDoDia - 25 + (k * 60) + 60 > 24 * 60) break;
+            // (Hora() limita a 23h20: a conta é sobre o horário de verdade, não sobre o minuto pedido.)
             var inicio = Hora(minutoDoDia - 25 + k * 60);
+            if (minutoDoDia - 25 + (k * 60) + 60 > 24 * 60 || inicio.ToTimeSpan().TotalMinutes + 60 >= 24 * 60) break;
             if (d.Ler<Agendamento>().Any(a => a.ProfissionalId == marina.Id && a.Data == hoje && a.Inicio == inicio)) continue;
             var a = d.Por(Agendamento.Marcar(daFono[k], marina.Id, hoje, inicio, 60, TipoDeAgendamento.Consulta, null, true, null, null, autor,
                 agora, fono?.Id));
