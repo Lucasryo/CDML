@@ -1,0 +1,193 @@
+@page "/recepcao/pacientes/{Id:guid}/recibo-ir"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(CDML.Aplicacao.Recepcao.Recibos.PermissoesDosRecibos.EmitirReciboAnual)]
+@using CDML.Aplicacao.Recepcao.Recibos
+@inject IReciboAnualNaTela Servico
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject NavigationManager Nav
+@inject ILogger<TelaDoReciboAnual> Log
+@inject IJSRuntime JS
+@* O recibo anual do particular para o Imposto de Renda (recepção v8): o que o paciente pagou no ano, por profissional, com o CPF
+   COMPLETO do prestador, do pagador e do beneficiário (Perguntão IRPF 2026, pergunta 368), o registro do profissional e o CNPJ da
+   clínica. CPF que o cadastro não tem sai em branco e marcado, nunca um palpite. Na tela da ficha o CPF continua mascarado; aqui,
+   que é o documento, vai inteiro. Imprime pela janela do navegador (a moldura e os botões somem). Cada emissão fica na trilha. *@
+
+<PageTitle>Recibo para IR · CDML</PageTitle>
+<CabecalhoDaPagina Titulo="Recibo para IR" Serve="O total que o paciente pagou no particular no ano, para a declaração do Imposto de Renda."
+                   Voltar="@($"recepcao/pacientes?paciente={Id}")" RotuloDoVoltar="Voltar à ficha" />
+
+@if (_carregando)
+{
+    <p class="so-leitor" role="status">Montando o recibo…</p>
+    <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+}
+else if (_falhou)
+{
+    <FalhaAoCarregar Titulo="Falha ao montar o recibo" Texto="Os pagamentos não foram lidos agora. Nada foi alterado." OnTentarDeNovo="EmitirAsync" Quando="_falhouEm" />
+}
+else if (_recibo is not { } r)
+{
+    <EstadoVazio Titulo="Recibo não emitido" Texto="@(_recusa ?? "Não foi possível emitir o recibo.")">
+        <Acoes><Botao Href="@($"recepcao/pacientes?paciente={Id}")">Voltar à ficha</Botao></Acoes>
+    </EstadoVazio>
+}
+else
+{
+    <div class="recibo-ir-acoes">
+        <span class="pilha g-4">
+            <label class="t-12 suave" for="recibo-ano">Ano</label>
+            <span class="select"><select id="recibo-ano" class="entrada entrada--compacta" value="@_ano" @onchange="TrocarAnoAsync" data-ano>
+                @foreach (var a in _anos) {<option value="@a">@a</option>}
+            </select></span>
+        </span>
+        @if (!r.Vazio) {<Botao Tipo="principal" Icone="arquivo" OnClick="ImprimirAsync" data-acao="imprimir">Imprimir</Botao>}
+    </div>
+    @if (r.Vazio)
+    {
+        <div data-recibo-vazio><EstadoVazio Titulo="@($"Nenhum pagamento do particular em {r.Ano}")" Texto="O recibo soma o que foi pago no balcão no ano. Escolha outro ano." /></div>
+    }
+    else
+    {
+        <article class="recibo-ir" aria-label="Recibo anual para o Imposto de Renda" data-recibo-ir="@r.Ano">
+            <header class="recibo-ir__cab">
+                <span class="pilha g-4"><h2>Recibo de pagamentos · @r.Ano</h2><span class="t-12 suave">Serviços de saúde pagos no particular</span></span>
+                <span class="recibo-ir__total pilha g-4"><span class="t-12 suave">Total pago no ano</span><strong class="num" data-total>@Formato.Dinheiro(r.Total)</strong></span>
+            </header>
+
+            <section class="recibo-ir__bloco" aria-label="Recebedor">
+                <h3 class="t-12 suave">Recebedor</h3>
+                <dl class="dados">
+                    <dt>Clínica</dt><dd>@r.Clinica</dd>
+                    <dt>CNPJ</dt><dd class="num" data-cnpj>@Marcado(r.Cnpj, "CNPJ da clínica não configurado")</dd>
+                    @if (r.Endereco is { } end) {<dt>Endereço</dt><dd>@end</dd>}
+                </dl>
+            </section>
+
+            <section class="recibo-ir__bloco" aria-label="Pagador e beneficiário">
+                <h3 class="t-12 suave">@(r.MesmaPessoa ? "Pagador e beneficiário" : "Pagador")</h3>
+                <dl class="dados">
+                    <dt>Nome</dt><dd data-pagador>@r.Pagador.Nome</dd>
+                    <dt>CPF</dt><dd class="num" data-cpf-pagador>@Marcado(r.Pagador.Cpf, "CPF do pagador não cadastrado")</dd>
+                </dl>
+                @if (r.Beneficiario is { } b)
+                {
+                    <h3 class="t-12 suave">Beneficiário (paciente)</h3>
+                    <dl class="dados">
+                        <dt>Nome</dt><dd data-beneficiario>@b.Nome</dd>
+                        <dt>CPF</dt><dd class="num" data-cpf-beneficiario>@Marcado(b.Cpf, "CPF do paciente não cadastrado")</dd>
+                    </dl>
+                }
+            </section>
+
+            <section class="recibo-ir__bloco" aria-label="Profissionais">
+                <h3 class="t-12 suave">Prestadores do serviço</h3>
+                <table class="tabela tabela--compacta" data-profissionais>
+                    <thead><tr><th scope="col">Profissional</th><th scope="col">Registro</th><th scope="col">CPF</th><th scope="col" class="num">Total</th></tr></thead>
+                    <tbody>
+                        @foreach (var p in r.Profissionais)
+                        {
+                            <tr data-profissional><td>@p.Nome</td><td>@Marcado(p.Registro, "Registro não cadastrado")</td>
+                                <td class="num" data-cpf-profissional>@Marcado(p.Cpf, "CPF do profissional não cadastrado")</td><td class="num">@Formato.Dinheiro(p.Total)</td></tr>
+                        }
+                    </tbody>
+                </table>
+            </section>
+
+            <section class="recibo-ir__bloco" aria-label="Pagamentos">
+                <h3 class="t-12 suave">Pagamentos</h3>
+                <table class="tabela tabela--compacta" data-pagamentos>
+                    <thead><tr><th scope="col">Data</th><th scope="col">Atendimento</th><th scope="col">Profissional</th><th scope="col">Comprovante</th><th scope="col" class="num">Valor</th></tr></thead>
+                    <tbody>
+                        @foreach (var p in r.Pagamentos)
+                        {
+                            <tr data-pagamento><td class="num">@Formato.Data(p.Data)</td><td>@p.Referente</td><td>@p.Profissional</td><td class="num">@p.Comprovante</td><td class="num">@Formato.Dinheiro(p.Valor)</td></tr>
+                        }
+                    </tbody>
+                    <tfoot><tr><td colspan="4">Total</td><td class="num">@Formato.Dinheiro(r.Total)</td></tr></tfoot>
+                </table>
+            </section>
+
+            <div class="declaracao__assina">
+                <span class="forte">@r.EmitidoPor</span>
+                <span class="t-12 suave">Recepção · @r.Clinica</span>
+            </div>
+            <footer class="declaracao__rodape pilha g-4">
+                <span>Emitido em @Formato.DataHora(r.EmitidoEm). Valores pagos no ano, descontos já abatidos; estornos não entram.</span>
+                @if (r.Telefone is { } tel) {<span>@tel</span>}
+            </footer>
+        </article>
+    }
+}
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+
+    [SupplyParameterFromQuery(Name = "ano")] public int? AnoNaUrl { get; set; }
+
+    private ReciboAnualDoParticular? _recibo;
+    private IReadOnlyList<int> _anos = [];
+    private int _ano;
+    private string? _recusa;
+    private bool _carregando = true, _falhou;
+    private DateTimeOffset? _falhouEm;
+
+    /// <summary>O dado, ou a linha em branco e marcada (nunca um palpite).</summary>
+    private static RenderFragment Marcado(string? valor, string falta) => __b =>
+    {
+        if (valor is not null)
+        {
+            __b.AddContent(0, valor);
+            return;
+        }
+
+        __b.OpenElement(1, "span");
+        __b.AddAttribute(2, "class", "recibo-ir__falta");
+        __b.AddAttribute(3, "data-em-branco", true);
+        __b.AddContent(4, falta);
+        __b.CloseElement();
+    };
+
+    protected override Task OnParametersSetAsync()
+    {
+        _ano = AnoNaUrl ?? Relogio.Hoje.Year;
+        return EmitirAsync();
+    }
+
+    private async Task EmitirAsync()
+    {
+        _carregando = true;
+        _falhou = false;
+        try
+        {
+            _anos = await Servico.AnosComPagamentoAsync(Id);
+            if (!_anos.Contains(_ano)) _anos = [.. _anos.Append(_ano).OrderDescending()];
+            var r = await Servico.EmitirAsync(Id, _ano);
+            _recibo = r.Sucesso ? r.Valor : null;
+            _recusa = r.Sucesso ? null : r.Mensagem;
+        }
+#pragma warning disable CA1031 // "não consegui ler" é diferente de "não pode emitir": a tela mostra a falha com "tentar de novo"
+        catch (Exception ex)
+        {
+            Log.LogError(ex, "Recibo anual: emissão falhou");
+            _falhou = true;
+            _falhouEm = Relogio.Agora;
+        }
+#pragma warning restore CA1031
+        finally { _carregando = false; }
+    }
+
+    private void TrocarAnoAsync(ChangeEventArgs e)
+    {
+        if (int.TryParse(e.Value?.ToString(), out var ano))
+        {
+            Nav.NavigateTo($"recepcao/pacientes/{Id}/recibo-ir?ano={ano}");
+        }
+    }
+
+    private async Task ImprimirAsync()
+    {
+        try { await JS.InvokeVoidAsync("print"); }
+        catch (JSException) { }
+        catch (JSDisconnectedException) { }
+        catch (InvalidOperationException) { }
+    }
+}

@@ -44,6 +44,10 @@ public static class RegistroDaRecepcao
         servicos.AddScoped<Cadastros.Especialidades.IServicoDeEspecialidades, Cadastros.Especialidades.ServicoDeEspecialidades>();
         // Recepção v8 · relacionamento: aniversariantes e comprovante de agendamento (só leitura).
         servicos.AddScoped<Relacionamento.IConsultasDoRelacionamento, Relacionamento.ConsultasDoRelacionamento>();
+        // Recepção v8 (parte B): o paciente faltoso e o recibo anual do particular para o IR (só lê o balcão, pela porta).
+        servicos.AddScoped<Faltas.IServicoDasFaltas, Faltas.ServicoDasFaltas>();
+        servicos.TryAddScoped<Recibos.ILeituraDosPagamentosDoParticular, Recibos.LeituraDosPagamentosPeloBalcao>();
+        servicos.AddScoped<Recibos.IServicoDoReciboAnual, Recibos.ServicoDoReciboAnual>();
         return servicos;
     }
 }

@@ -163,6 +163,7 @@ public sealed partial class RecepcaoDaPrevia
                 _dados = Semear(relogio.Hoje, relogio.Agora, _calendario);
                 BalcaoDaPrevia.Semear(_dados, relogio.Hoje, _calendario, Pix(sp));
                 SemearAniversarios(_dados, relogio.Hoje, relogio.Agora);
+                RecibosDaPrevia.Semear(_dados, relogio.Hoje);
             }
         }
 

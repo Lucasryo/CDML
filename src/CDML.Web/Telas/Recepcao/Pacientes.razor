@@ -70,7 +70,7 @@
             <Cabecalho><th scope="col" class="col-folga">Paciente</th><th scope="col">CPF</th><th scope="col">Telefone</th><th scope="col">Convênio</th><th scope="col">Próximo horário</th></Cabecalho>
             <Linha Context="p">
                 <td class="col-folga"><Celula Sub="@ApoioDoNome(p)"><span class="forte" data-paciente>@p.Nome</span></Celula></td>
-                <td class="num">@(p.Cpf ?? "—")</td>
+                <td class="num" data-cpf-mascarado>@(CDML.Aplicacao.Recepcao.ServicoDoBalcao.CpfMascarado(p.Cpf) ?? (p.Cpf is null ? "—" : p.Cpf))</td>
                 <td class="num">@(p.Telefone ?? "—")</td>
                 <td>@(p.Convenios ?? "Particular")</td>
                 <td>@if (p.ProximoAgendamento is { } d) {<span class="num">@Formato.Data(d)</span>} else {<span class="suave">—</span>}</td>
@@ -374,7 +374,7 @@
         <dl class="dados" data-ficha>
             @if (d.NomeSocial is not null) {<dt>Nome civil</dt><dd>@d.Nome</dd>}
             <dt>Nascimento</dt><dd>@(d.DataDeNascimento is { } n ? $"{Formato.Data(n)} ({f.Idade} anos)" : "Não informado")</dd>
-            <dt>CPF</dt><dd>@(f.CpfFormatado ?? "Não informado")</dd>
+            <dt>CPF</dt><dd data-cpf-mascarado>@(CDML.Aplicacao.Recepcao.ServicoDoBalcao.CpfMascarado(f.CpfFormatado) ?? f.CpfFormatado ?? "Não informado")</dd>
             <dt>Telefone</dt><dd>@(d.Telefone ?? "Não informado")</dd>
             @if (d.TelefoneSecundario is not null) {<dt>Outro telefone</dt><dd>@d.TelefoneSecundario</dd>}
             @if (d.Email is not null) {<dt>E-mail</dt><dd>@d.Email</dd>}
@@ -473,6 +473,7 @@
             @if (Usuario.Pode(P.CadastrarPaciente)) {<Botao Tipo="principal" Largo="true" OnClick="() => Editar(f)" data-acao="editar">@(p.FichaIncompleta ? "Completar a ficha" : "Editar a ficha")</Botao>}
             @if (Usuario.Pode(P.Agendar)) {<Botao Tipo="texto" Compacto="true" Icone="calendario" Href="@($"recepcao/agenda?acao=agendar&paciente={p.PacienteId}")" data-acao="agendar">Agendar</Botao>}
             @if (Usuario.Pode(P.MesclarPacientes)) {<Botao Tipo="texto" Compacto="true" OnClick="() => AbrirMescla(f)" data-acao="mesclar">Mesclar com outro cadastro…</Botao>}
+            @if (Usuario.Pode(CDML.Aplicacao.Recepcao.Recibos.PermissoesDosRecibos.EmitirReciboAnual)) {<Botao Tipo="texto" Compacto="true" Icone="arquivo" Href="@($"recepcao/pacientes/{p.PacienteId}/recibo-ir")" data-acao="recibo-ir">Recibo para IR</Botao>}
         </div>
     };
 

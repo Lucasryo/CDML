@@ -156,6 +156,7 @@
                 </dl>
                 <SeloDoWhatsAppNoAgendamento AgendamentoId="a.AgendamentoId" />
                 @* Recados, retornos e documentos do paciente que chegou (só aparece quando há pendência e a pessoa pode ver). *@
+                <MarcaDeFaltoso PacienteId="a.PacienteId" Onde="chegada" />
                 <PendenciasDoPacienteNaFicha PacienteId="a.PacienteId" />
                 @if (RotulosDaRecepcao.Guia(a) is { } guia)
                 {
