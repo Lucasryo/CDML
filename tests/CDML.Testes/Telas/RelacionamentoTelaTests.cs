@@ -96,6 +96,7 @@ public class RelacionamentoTelaTests : ContextoDasTelas
         Esperar(tela, () => tela.FindAll("[data-comprovante]").Count == 1);
         tela.Find("[data-acao=compartilhar]").GetAttribute("target").Should().Be("_blank");
         tela.FindAll("[data-acao=imprimir]").Should().ContainSingle();
+        tela.Find("[data-dia-do-comprovante]").TextContent.Should().MatchRegex(@"^[a-zçá]+(-feira)?, \d{2}/\d{2}/\d{4}$", "dia da semana por extenso e a data, sem repetir");
         tela.Find("[data-comprovante]").TextContent.Should().Contain(marcado.Paciente).And.NotContain("R$");
     }
 }

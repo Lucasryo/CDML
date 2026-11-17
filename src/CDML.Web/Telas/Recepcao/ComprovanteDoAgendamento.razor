@@ -44,7 +44,7 @@ else
         </header>
         <dl class="dados">
             <dt>Paciente</dt><dd>@c.Paciente</dd>
-            <dt>Dia</dt><dd data-dia-do-comprovante>@RotulosDaRecepcao.DiaDaSemana(c.Data) · @Formato.Data(c.Data)</dd>
+            <dt>Dia</dt><dd data-dia-do-comprovante>@c.Data.ToString("dddd, dd/MM/yyyy", PtBr)</dd>
             <dt>Hora</dt><dd class="num" data-hora-do-comprovante>@RotulosDaRecepcao.Hora(c.Inicio)</dd>
             <dt>Profissional</dt><dd>@c.Profissional@if (c.Especialidade is { } e) {<span class="suave"> · @e</span>}</dd>
             <dt>Endereço</dt><dd>@(c.Endereco ?? "Endereço não configurado: a gerência cadastra em Cadastros › Integrações › Dados da clínica.")</dd>
@@ -59,6 +59,8 @@ else
 
 @code {
     [Parameter] public Guid Id { get; set; }
+
+    private static readonly System.Globalization.CultureInfo PtBr = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
 
     private ComprovanteDeAgendamento? _comprovante;
     private string? _recusa;
