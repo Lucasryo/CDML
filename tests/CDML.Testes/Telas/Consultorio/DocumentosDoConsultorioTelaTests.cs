@@ -1,0 +1,80 @@
+using Bunit;
+using CDML.Aplicacao.Consultorio;
+using CDML.Dominio.Consultorio;
+using CDML.Web.Contratos;
+using CDML.Web.Telas.Consultorio.Documentos;
+using FluentAssertions;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace CDML.Testes.Telas.Consultorio;
+
+/// <summary>
+/// Consultório › Documentos sobre a prévia (hoje 12/11/2026; a pessoa da prévia está ligada à Dra. Lívia Moraes): os pacientes
+/// de hoje, a emissão pelo atendimento do dia (o núcleo só emite dentro de um atendimento), a lista dos emitidos com Reimprimir,
+/// e a folha A4 de toda impressão.
+/// </summary>
+public class DocumentosDoConsultorioTelaTests : ContextoDasTelas
+{
+    private IConsultorioNaTela Servico => Services.GetRequiredService<IConsultorioNaTela>();
+
+    [Fact]
+    public void A_tela_lista_os_pacientes_de_hoje_e_pede_o_paciente_antes_de_emitir()
+    {
+        var t = RenderComponent<EmissaoDeDocumentos>();
+        Esperar(t, () => t.FindAll("[data-pacientes-do-dia] [data-paciente]").Count > 0);
+        t.Find("h1").TextContent.Should().Be("Documentos");
+        t.FindAll("[data-ajuda-da-tela]").Should().ContainSingle();
+        t.Markup.Should().Contain("Escolha o paciente");
+    }
+
+    [Fact]
+    public async Task Paciente_que_ainda_nao_entrou_abre_o_atendimento_do_dia_e_a_receita_sai_para_reimprimir()
+    {
+        var fila = await Servico.FilaAsync();
+        var aguardando = fila.Linhas.First(l => l.Situacao == SituacaoDoAtendimentoClinico.Aguardando);
+        var t = RenderComponent<EmissaoDeDocumentos>();
+        Esperar(t, () => t.FindAll($"[data-paciente='{aguardando.Paciente}']").Count > 0);
+
+        NaFila(t, () => t.Find($"[data-paciente='{aguardando.Paciente}']").Click());
+        Esperar(t, () => t.FindAll("[data-acao=abrir-para-emitir]").Count == 1);
+        NaFila(t, () => t.Find("[data-acao=abrir-para-emitir]").Click());
+        Esperar(t, () => t.FindAll("[data-tipos]").Count == 1);
+
+        NaFila(t, () => t.Find("[data-tipo=receita]").Click());
+        NaFila(t, () => t.Find("[data-campo-itens]").Input("Dipirona 500 mg — 1 comprimido de 6/6 h se dor, por 3 dias"));
+        NaFila(t, () => t.Find("[data-acao=emitir-receita]").Click());
+        Esperar(t, () => t.FindAll("[data-emitido=Prescricao] [data-acao=reimprimir]").Count > 0);
+        t.Find("[data-emitido=Prescricao] [data-acao=reimprimir]").GetAttribute("href").Should().StartWith("consultorio/imprimir/").And.Contain("doc=receita");
+    }
+
+    [Fact]
+    public async Task O_filtro_por_tipo_deixa_so_o_tipo_escolhido_entre_os_emitidos()
+    {
+        var fila = await Servico.FilaAsync();
+        var aguardando = fila.Linhas.First(l => l.Situacao == SituacaoDoAtendimentoClinico.Aguardando);
+        (await Servico.IniciarAsync(aguardando.AgendamentoId)).Ok.Should().BeTrue();
+        var t = RenderComponent<EmissaoDeDocumentos>();
+        Esperar(t, () => t.FindAll($"[data-paciente='{aguardando.Paciente}']").Count > 0);
+        NaFila(t, () => t.Find($"[data-paciente='{aguardando.Paciente}']").Click());
+        Esperar(t, () => t.FindAll("[data-lista-emitidos] li").Count > 0);
+        var tipo = t.Find("[data-lista-emitidos] li").GetAttribute("data-emitido")!;
+        NaFila(t, () => t.Find("#dc-filtro-tipo").Change(tipo));
+        t.FindAll("[data-lista-emitidos] li").Should().NotBeEmpty().And.OnlyContain(li => li.GetAttribute("data-emitido") == tipo);
+        var outro = Enum.GetNames<TipoNoHistorico>().First(n => n != tipo && n is nameof(TipoNoHistorico.Prescricao) or nameof(TipoNoHistorico.Atestado) or nameof(TipoNoHistorico.PedidoDeExame) or nameof(TipoNoHistorico.Documento));
+        NaFila(t, () => t.Find("#dc-filtro-tipo").Change(outro));
+        t.FindAll("[data-lista-emitidos] li").Should().OnlyContain(li => li.GetAttribute("data-emitido") == outro);
+    }
+
+    [Fact]
+    public void Toda_impressao_ocupa_a_folha_A4_e_a_senha_termica_continua_em_80_mm()
+    {
+        var raiz = AppContext.BaseDirectory;
+        while (!File.Exists(Path.Combine(raiz, "CDML.sln"))) raiz = Path.GetDirectoryName(raiz)!;
+        var css = File.ReadAllText(Path.Combine(raiz, "src", "CDML.Web", "wwwroot", "css", "impressao-a4.css"));
+        css.Should().Contain("@page { size: A4; margin: 20mm; }");
+        css.Should().Contain("@page termica { size: 80mm");
+        css.Should().Contain(".papel-termico { page: termica;");
+        var app = File.ReadAllText(Path.Combine(raiz, "src", "CDML.Web", "Components", "App.razor"));
+        app.Split('\n').Last(l => l.Contains("rel=\"stylesheet\"", StringComparison.Ordinal)).Should().Contain("impressao-a4.css", "a folha A4 vence as regras de impressão de cada tela");
+    }
+}

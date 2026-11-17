@@ -1,0 +1,28 @@
+/* A impressão em folha A4 (pedido do dono, 17/11): todo documento do consultório e da recepção ocupa a folha inteira, com
+   margens de 2 cm, o texto na largura útil e o corpo em 12 pt (o --texto-16 do design system). Nada de cartão estreito no
+   meio da folha. A senha térmica continua no papel de 80 mm (página com nome própria). Carrega por último. */
+
+@page { size: A4; margin: 20mm; }
+@page termica { size: 80mm 160mm; margin: 4mm; }
+
+@media print {
+  /* Só o documento vai para o papel: a moldura, o cabeçalho da tela e os botões somem. */
+  .nav, .topo, .notificacao, .comando, .comando-gatilho, .pagina__cab, .declaracao-acoes, .so-leitor, .reload { display: none; }
+  html, body, .app, .pagina, main { display: block; width: auto; max-width: none; margin: 0; padding: 0; background: none; box-shadow: none; }
+
+  /* O documento na largura útil da folha, com tipografia de documento. */
+  .declaracao, .recibo-ir {
+    width: 100%; max-width: none; margin: 0; padding: 0; border: 0; border-radius: 0; box-shadow: none; background: none;
+    font-size: var(--texto-16); line-height: var(--linha-24); color: var(--cor-texto); gap: var(--esp-24);
+  }
+  .declaracao h2, .recibo-ir h2, .documento-clinico__titulo { font-size: var(--texto-24); line-height: var(--linha-32); }
+  .declaracao .t-12, .recibo-ir .t-12, .declaracao__rodape { font-size: var(--texto-14); line-height: var(--linha-20); }
+  .declaracao .dados, .recibo-ir .dados { font-size: var(--texto-16); line-height: var(--linha-24); }
+  .declaracao__texto, .documento-clinico__itens { font-size: var(--texto-16); line-height: var(--linha-32); }
+  .declaracao__assina { margin-top: var(--esp-64); }
+  .declaracao__rodape { margin-top: var(--esp-48); }
+  .orcamento-papel__itens th, .orcamento-papel__itens td { font-size: var(--texto-16); }
+
+  /* A senha de chegada é de impressora térmica: fica no papel de 80 mm. */
+  .papel-termico { page: termica; width: 100%; border: 0; padding: 0; }
+}
