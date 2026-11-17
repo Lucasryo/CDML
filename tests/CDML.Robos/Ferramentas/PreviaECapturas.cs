@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Text;
 using CDML.Dominio.Acesso;
 using CDML.Robos.Apoio;
@@ -179,8 +179,9 @@ public sealed class PreviaECapturas
     }
 
     /// <summary>
-    /// "Módulo &gt; Item" como uma pessoa: o módulo no trilho à esquerda, depois o item no painel do módulo. Com o painel
-    /// recolhido (1024 nasce assim), abre pelo botão do trilho, clica e recolhe de novo, para a captura sair como a pessoa vê.
+    /// "Módulo &gt; Item" como uma pessoa, na sidebar única (rumo v7): o grupo do módulo, aberto se estiver fechado, e o item
+    /// dentro dele. Com a sidebar recolhida (1024 nasce assim), abre pelo botão do pé, clica e recolhe de novo, para a captura
+    /// sair como a pessoa vê.
     /// </summary>
     private static async Task<string> ClicarNoMenuAsync(IPage pagina, string caminho)
     {
@@ -190,48 +191,65 @@ public sealed class PreviaECapturas
             throw new ItemForaDoMenuException($"caminho inválido: use \"Módulo > Item\" (veio \"{caminho}\")");
         }
 
-        var trilho = pagina.Locator("[data-trilho] .trilho__item");
-        var modulos = await trilho.Locator("span:not(.trilho__icone):not(.so-leitor)").AllInnerTextsAsync();
-        var modulo = trilho.Filter(new() { Has = pagina.Locator("span:not(.trilho__icone)", new() { HasTextRegex = new($"^{System.Text.RegularExpressions.Regex.Escape(partes[0])}$") }) });
-        if (await modulo.CountAsync() == 0)
-        {
-            throw new ItemForaDoMenuException($"o módulo \"{partes[0]}\" não está no menu. Módulos no menu: {string.Join(", ", modulos.Select(m => m.Trim()))}");
-        }
-
-        await modulo.First.ClickAsync();
-        await pagina.WaitForLoadStateAsync(LoadState.NetworkIdle);
-        if (partes.Length == 1)
-        {
-            return new Uri(pagina.Url).AbsolutePath;
-        }
-
-        // O painel troca de módulo depois do clique (o Blazor redesenha): espera o rótulo dele ser o do módulo clicado.
-        var painel = pagina.Locator($"[data-menu-do-modulo][aria-label=\"{partes[0]}\"]");
-        await painel.WaitForAsync(new() { State = WaitForSelectorState.Attached, Timeout = 15_000 });
-        // Com o painel recolhido os itens ficam escondidos: o nome vem do texto do DOM, não do que está visível.
-        var itens = (await painel.Locator(".nav__item > span:not(.icone):not(.nav__conta):not(.nav__fase)").AllTextContentsAsync())
-            .Select(i => i.Trim()).Where(i => i.Length > 0).ToList();
-        var item = painel.Locator("a.nav__item").Filter(new() { Has = pagina.Locator("span", new() { HasTextRegex = new($"^{System.Text.RegularExpressions.Regex.Escape(partes[1])}$") }) });
-        if (await item.CountAsync() == 0)
-        {
-            var desabilitado = await painel.Locator("[data-fase2]").Filter(new() { HasText = partes[1] }).CountAsync() > 0;
-            throw new ItemForaDoMenuException(desabilitado
-                ? $"\"{partes[1]}\" está no menu de {partes[0]} só como fase 2 (desabilitado, sem link)"
-                : $"\"{partes[1]}\" não está no menu de {partes[0]}. Itens no menu: {string.Join(", ", itens)}");
-        }
-
-        var recolhido = !await item.First.IsVisibleAsync();
+        var botao = pagina.Locator("#botao-do-menu");
+        var recolhido = await pagina.Locator(".app--recolhida").CountAsync() > 0;
         if (recolhido)
         {
-            await pagina.Locator("#botao-do-menu").ClickAsync();
-            await item.First.WaitForAsync(new() { State = WaitForSelectorState.Visible });
+            await botao.ClickAsync();
+            await pagina.Locator("#botao-do-menu[aria-expanded=\"true\"]").WaitForAsync(new() { Timeout = 15_000 });
         }
 
-        await item.First.ClickAsync();
+        var secoes = pagina.Locator("[data-menu-do-sistema] .nav__secao[data-secao]");
+        var modulos = new List<string>();
+        for (var i = 0; i < await secoes.CountAsync(); i++)
+        {
+            modulos.Add(await secoes.Nth(i).GetAttributeAsync("data-secao") ?? "");
+        }
+
+        if (!modulos.Contains(partes[0]))
+        {
+            throw new ItemForaDoMenuException($"o módulo \"{partes[0]}\" não está no menu. Módulos no menu: {string.Join(", ", modulos)}");
+        }
+
+        var secao = pagina.Locator($"[data-menu-do-sistema] .nav__secao[data-secao=\"{partes[0]}\"]");
+        var cabecalho = secao.Locator(".nav__secao-cab").First;
+        var solto = await secao.Locator(".nav__secao-cab--solto").CountAsync() > 0;
+        ILocator alvo;
+        if (partes.Length == 1 || solto)
+        {
+            // Grupo de um item só vira item solto: o cabeçalho já é o link do item.
+            alvo = cabecalho;
+        }
+        else
+        {
+            if (await cabecalho.GetAttributeAsync("aria-expanded") == "false")
+            {
+                await cabecalho.ClickAsync();
+                await secao.Locator(".nav__gaveta[data-aberta=\"true\"]").WaitForAsync(new() { Timeout = 15_000 });
+            }
+
+            var gaveta = secao.Locator(".nav__gaveta");
+            var itens = (await gaveta.Locator(".nav__item > span:first-child").AllTextContentsAsync())
+                .Select(i => i.Trim()).Where(i => i.Length > 0).ToList();
+            var item = gaveta.Locator("a.nav__item").Filter(new() { Has = pagina.Locator("span", new() { HasTextRegex = new($"^{System.Text.RegularExpressions.Regex.Escape(partes[1])}$") }) });
+            if (await item.CountAsync() == 0)
+            {
+                var desabilitado = await gaveta.Locator("[data-fase2]").Filter(new() { HasText = partes[1] }).CountAsync() > 0;
+                throw new ItemForaDoMenuException(desabilitado
+                    ? $"\"{partes[1]}\" está no menu de {partes[0]} só como fase 2 (desabilitado, sem link)"
+                    : $"\"{partes[1]}\" não está no menu de {partes[0]}. Itens no menu: {string.Join(", ", itens)}");
+            }
+
+            alvo = item.First;
+            await alvo.WaitForAsync(new() { State = WaitForSelectorState.Visible, Timeout = 15_000 });
+        }
+
+        await alvo.ClickAsync();
         await pagina.WaitForLoadStateAsync(LoadState.NetworkIdle);
         if (recolhido)
         {
-            await pagina.Locator("#botao-do-menu").ClickAsync();
+            await botao.ClickAsync();
+            await pagina.Locator("#botao-do-menu[aria-expanded=\"false\"]").WaitForAsync(new() { Timeout = 15_000 });
         }
 
         return new Uri(pagina.Url).PathAndQuery;

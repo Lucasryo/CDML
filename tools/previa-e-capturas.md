@@ -26,9 +26,9 @@ tools/capturar-pelo-menu.sh --porta <porta> --saida /caminho/das/capturas \
 tools/capturar-pelo-menu.sh --porta <porta> --saida /caminho --larguras 1366,1024 --lista caminhos.txt
 ```
 
-- O caminho é **Módulo > Item**, com os nomes como aparecem: o módulo no trilho à esquerda, o item no painel do módulo.
+- O caminho é **Módulo > Item**, com os nomes como aparecem na sidebar única: o grupo do módulo (o robô abre se estiver fechado) e o item dentro dele.
   Só o módulo ("Início") também vale.
-- Clica como uma pessoa. Em 1024 o painel nasce recolhido: o robô abre pelo botão do trilho, clica e recolhe de novo,
+- Clica como uma pessoa. Em 1024 a sidebar nasce recolhida: o robô abre pelo botão "Recolher" do pé, clica e recolhe de novo,
   para a captura sair como a pessoa vê.
 - PNG da página inteira em `<saida>/<largura>/<modulo-item>.png`, e `<saida>/resumo.txt` com uma linha por captura.
 - **Item fora do menu** (ou só como "fase 2"): a linha diz `FALHA`, lista os itens que o menu tem, salva
