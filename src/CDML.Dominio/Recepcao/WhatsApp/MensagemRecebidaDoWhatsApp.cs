@@ -36,7 +36,7 @@ public enum DesfechoDoPedido
 /// <summary>
 /// Uma mensagem que o paciente mandou à clínica pelo WhatsApp (resposta a um modelo ou texto livre). O id da Meta é único no
 /// banco: a Meta reentrega o mesmo webhook (até 7 dias, pela documentação) e a segunda entrega não faz nada de novo.
-/// <para>O que pede ação vira pendência da recepção (sino e Pré-atendimento › Pedidos dos pacientes). "Preciso remarcar" e
+/// <para>O que pede ação vira pendência da recepção (sino e selo do horário). "Preciso remarcar" e
 /// "Preciso cancelar" são PEDIDOS (<see cref="EhPedidoDoHorario"/>): só se encerram cancelando, remarcando ou mantendo o horário
 /// (<see cref="Fechar"/>), para a agenda refletir o que foi feito. Texto livre e resposta a horário que mudou se encerram como
 /// lidos (<see cref="Resolver"/>). O sistema nunca remarca nem cancela sozinho. Encerrar guarda quem, quando e como.</para>

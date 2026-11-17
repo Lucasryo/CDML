@@ -23,7 +23,7 @@ public class FiltrosNoBancoTests
     private static readonly string[] DaRecepcao =
     [
         PermissoesDaRecepcao.Ver, PermissoesDaRecepcao.CadastrarPaciente, PermissoesDaRecepcao.Agendar, PermissoesDaRecepcao.RegistrarChegada,
-        PermissoesDaRecepcao.ConfigurarAgenda, PermissoesDaRecepcao.RegistrarLigacao,
+        PermissoesDaRecepcao.ConfigurarAgenda,
     ];
 
     private sealed record Cenario(AmbienteComBanco A, Guid Convenio, Guid Cardio, Guid Psico, Guid Ana, Guid Bruno, Guid Clara);
@@ -164,27 +164,4 @@ public class FiltrosNoBancoTests
         semCelular.Pagina.Itens.Select(p => p.PacienteId).Should().Equal([c.Bruno]);
     }
 
-    [FatoComBanco]
-    public async Task Ligacoes_leem_o_periodo_e_filtram_pelo_motivo_e_por_quem_atendeu()
-    {
-        var c = await CenarioAsync();
-        await using var a = c.A;
-        var servico = a.Servico<IServicoDoPreAtendimento>();
-        a.Relogio.Hoje = Hoje.AddDays(-2);
-        (await servico.RegistrarLigacaoAsync(new DadosDaLigacao(c.Ana, MotivoDaLigacao.Remarcar, null, null))).Sucesso.Should().BeTrue();
-        a.Relogio.Hoje = Hoje;
-        (await servico.RegistrarLigacaoAsync(new DadosDaLigacao(c.Bruno, MotivoDaLigacao.Agendar, null, null))).Sucesso.Should().BeTrue();
-
-        var consultas = a.Servico<IConsultasDoPreAtendimento>();
-        var hoje = await consultas.LigacoesAsync(FiltroDasLigacoes.Nenhum);
-        (hoje.De, hoje.Ate, hoje.Itens.Count, hoje.Total).Should().Be((Hoje, Hoje, 1, 1), "sem período, vale hoje");
-
-        var semana = await consultas.LigacoesAsync(new FiltroDasLigacoes { Periodo = IntervaloDeDatas.DoAtalho("7d", Hoje)! });
-        (semana.Itens.Count, semana.Total).Should().Be((2, 2));
-        semana.Atendentes.Should().Equal("Joana Recepção");
-
-        var remarcar = await consultas.LigacoesAsync(new FiltroDasLigacoes { Periodo = IntervaloDeDatas.DoAtalho("7d", Hoje)!, Motivos = [MotivoDaLigacao.Remarcar] });
-        (remarcar.Itens.Count, remarcar.Total).Should().Be((1, 2));
-        remarcar.PorMotivo.Should().ContainSingle().Which.Motivo.Should().Be(MotivoDaLigacao.Remarcar, "o indicador segue o filtro");
-    }
 }

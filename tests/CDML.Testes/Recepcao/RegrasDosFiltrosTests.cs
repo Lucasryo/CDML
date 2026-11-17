@@ -173,7 +173,7 @@ public class RegrasDosFiltrosTests
         new FiltroDaEspera { Convenio = new EscolhaDeConvenio([ConvenioA], false) }.Aceita(Espera(null, "Psicologia", convenio: ConvenioA), EspecialidadeDo).Should().BeTrue();
     }
 
-    // ───── Pré-atendimento ─────
+    // ───── Autorização prévia do convênio ─────
 
     [Fact]
     public void Confirmacao_filtra_pelo_grupo_profissional_convenio_e_tipo()
@@ -214,16 +214,6 @@ public class RegrasDosFiltrosTests
         new FiltroDasAutorizacoes { Prazo = PrazoDaAutorizacao.ProximosSeteDias }.Aceita(longe, Hoje).Should().BeFalse();
         new FiltroDasAutorizacoes { Estados = [EstadoDaAutorizacaoPrevia.Aguardando] }.Aceita(longe, Hoje).Should().BeTrue();
         new FiltroDasAutorizacoes { Convenio = new EscolhaDeConvenio([], true) }.Aceita(urgente, Hoje).Should().BeFalse("autorização é de convênio");
-    }
-
-    [Fact]
-    public void Ligacao_filtra_pelo_motivo_e_por_quem_atendeu()
-    {
-        var l = new LigacaoNaTela(Guid.NewGuid(), DateTimeOffset.UnixEpoch, null, null, MotivoDaLigacao.Remarcar, null, "Joana Recepção");
-        new FiltroDasLigacoes { Motivos = [MotivoDaLigacao.Remarcar] }.Aceita(l).Should().BeTrue();
-        new FiltroDasLigacoes { Motivos = [MotivoDaLigacao.Agendar] }.Aceita(l).Should().BeFalse();
-        new FiltroDasLigacoes { AtendidaPor = ["joana recepção"] }.Aceita(l).Should().BeTrue();
-        new FiltroDasLigacoes { AtendidaPor = ["Outra Pessoa"] }.Aceita(l).Should().BeFalse();
     }
 
     // ───── Recados ─────

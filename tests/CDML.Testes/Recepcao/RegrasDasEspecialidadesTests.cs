@@ -87,7 +87,7 @@ public class RegrasDasEspecialidadesTests
         parceria.Alterar(parceria.Nome, parceria.Natureza, 30, null, null, "Traga o pedido médico.", Joana, Agora, LocalDoAtendimento.NaClinica, [aurora]);
         (parceria.EmParceria, parceria.ConveniosParceiros.Length).Should().Be((false, 0));
         RegrasDaParceria.FraseDaGrade("Mamografia").Should()
-            .Be("Mamografia é feito em parceria, via convênio: não ocupa a agenda da clínica. Registre o pedido em Pré-atendimento › Exames em parceria (gera a guia para o convênio).");
+            .Be("Mamografia é feito em parceria, via convênio: não ocupa a agenda da clínica. Registre o pedido em Recepção › Exames em parceria (gera a guia para o convênio).");
     }
 
     // ───── O catálogo versionado ─────

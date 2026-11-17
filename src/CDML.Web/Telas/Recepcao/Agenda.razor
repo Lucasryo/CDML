@@ -540,7 +540,7 @@
                 if (_gradeDoDia.Dado?.Colunas.SelectMany(c => c.Blocos).FirstOrDefault(b => b.Agendamento.AgendamentoId == id) is { } b) await AbrirRemarcarAsync(b.Agendamento);
                 break;
             case "cancelar" when AgendamentoPedido is { } id && Usuario.Pode(P.Agendar):
-                // A ligação recebida (Pré-atendimento) chega aqui com o horário: abre a confirmação do cancelamento, com o motivo.
+                // O endereço com o horário (ex.: do sino) chega aqui: abre a confirmação do cancelamento, com o motivo.
                 if (_gradeDoDia.Dado?.Colunas.SelectMany(c => c.Blocos).FirstOrDefault(b => b.Agendamento.AgendamentoId == id) is { } bc) AbrirCancelar(bc.Agendamento, bc.SerieId);
                 break;
         }
@@ -1235,12 +1235,11 @@
                 }
                 if (itens.Count == 0)
                 {
-                    <EstadoVazio Titulo="Nenhuma carteirinha a pedir" Texto="Aqui entram os horários de convênio dos próximos dias com a carteirinha vencida ou sem carteirinha. As confirmações pelo WhatsApp estão no Pré-atendimento.">
-                        <Acoes><Botao Tipo="texto" Compacto="true" Href="recepcao/pre-atendimento?aba=confirmacoes" data-acao="ir-confirmar">Ver as confirmações</Botao></Acoes>
+                    <EstadoVazio Titulo="Nenhuma carteirinha a pedir" Texto="Aqui entram os horários de convênio dos próximos dias com a carteirinha vencida ou sem carteirinha.">
                     </EstadoVazio>
                     break;
                 }
-                <Aviso Tipo="info" data-confirmar-mudou>As confirmações pelo WhatsApp e os pedidos dos pacientes estão em <a href="recepcao/pre-atendimento?aba=confirmacoes">Pré-atendimento › Confirmações</a>.</Aviso>
+                <Aviso Tipo="info" data-confirmar-mudou>A confirmação pelo WhatsApp e o pedido do paciente aparecem no selo de cada horário.</Aviso>
                 <TabelaExtrato TItem="AgendamentoNaTela" Itens="itens" Chave="a => a.AgendamentoId" Legenda="Horários que pedem ação da recepção" RotuloDoDetalhe="Horário escolhido"
                                TituloDoDetalhe="a => a.Paciente" TituloDoVazio="Nenhum horário escolhido" IconeDoVazio="calendario" TextoDoVazio="Clique num horário para confirmar a presença, registrar o contato ou abrir a ficha."
                                Selecionado="@(_escolhidoNaLista is { } e ? itens.FirstOrDefault(a => a.AgendamentoId == e) : null)" SelecionadoChanged="a => _escolhidoNaLista = a?.AgendamentoId" Resolvido="_resolvido">
@@ -1364,6 +1363,8 @@
         _form = new FormularioDoAgendamento
         {
             ProfissionalId = p, Data = data ?? (_dia < Relogio.Hoje ? Relogio.Hoje : _dia), Hora = hora is { } h ? RotulosDaRecepcao.Hora(h) : null, Encaixe = encaixe,
+            // Clínica popular, foco no particular: o horário nasce particular; o convênio é a exceção, escolhida no campo.
+            Convenio = "particular",
             TipoId = (RetornoPedido == 1 && Acao == "agendar" ? _tipos.FirstOrDefault(t => t.Natureza == TipoDeAgendamento.Retorno) : null)?.TipoId ?? TipoPadrao(p)?.TipoId,
         };
         if (encaixe) _form.Hora = RotulosDaRecepcao.Hora(TimeOnly.FromDateTime(Formato.NaClinica(Relogio.Agora).DateTime.AddMinutes(5)));
@@ -1404,7 +1405,7 @@
                 var ativas = ficha.Carteirinhas.Where(c => c.Ativa).Select(c => c.ConvenioId).Distinct().ToList();
                 (f.Convenio, f.DicaDoConvenio) = ativas.Count == 1
                     ? (ativas[0].ToString(), "Do cadastro: a carteirinha ativa do paciente.")
-                    : ativas.Count == 0 ? (null, "Sem carteirinha no cadastro: escolha particular ou o convênio.") : (null, "O paciente tem carteirinha em mais de um convênio: escolha.");
+                    : ativas.Count == 0 ? ("particular", null) : (null, "O paciente tem carteirinha em mais de um convênio: escolha.");
             }
 
             f.Faltas = await Marcacao.FaltasDoPacienteAsync(pacienteId);

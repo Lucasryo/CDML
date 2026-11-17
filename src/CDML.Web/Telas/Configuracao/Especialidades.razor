@@ -17,7 +17,7 @@
 @* O que a clínica atende, numa porta só (docs/decisoes/especialidades-e-exames.md): as especialidades (que o profissional,
    o tipo, a lista de espera, a retenção e o retorno escolhem) e os tipos de atendimento, separados em "na clínica" (ocupam a
    grade de um profissional, ou de quem coleta) e "em parceria" (feitos via convênio: não ocupam a grade; o pedido, em
-   Pré-atendimento, gera a guia para um dos convênios parceiros ligados aqui). A ação "Carregar o catálogo inicial" cria o que
+   Recepção › Exames em parceria, gera a guia para um dos convênios parceiros ligados aqui). A ação "Carregar o catálogo inicial" cria o que
    falta do catálogo versionado, sem duplicar. É da gerência ("gerência configura", decisão do dono, 16/11/2026): abrir e mudar
    pedem Especialidades e exames › configurar. As regras (nome único, escolha do cadastro, renomear levando o nome novo,
    convênio parceiro do cadastro, parceria fora da grade) são do motor; a tela só desenha e mostra a recusa junto do campo. *@
@@ -194,7 +194,7 @@ else
                     {
                         <p class="t-14 suave">Nenhum convênio ativo no cadastro. Cadastre em Convênios e preços.</p>
                     }
-                    <p class="dica" id="tp-convenios-dica">Os convênios que fazem o exame. O pedido, no Pré-atendimento, escolhe um deles e gera a guia para ele.</p>
+                    <p class="dica" id="tp-convenios-dica">Os convênios que fazem o exame. O pedido, em Recepção › Exames em parceria, escolhe um deles e gera a guia para ele.</p>
                     @if (_rTipo?.Erro("Convenios") is { } erroCv) {<p class="erro-msg" id="tp-convenios-erro" data-erro-campo><Icone Nome="erro" /><span>@erroCv</span></p>}
                 </fieldset>
             }

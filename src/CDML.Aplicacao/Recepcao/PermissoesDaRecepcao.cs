@@ -59,11 +59,6 @@ public static class PermissoesDaRecepcao
         Descricao = "Registrar o pedido de um exame em parceria (paciente, exame, convênio parceiro, carteirinha): gera o rascunho da guia para o convênio, que segue para o faturamento.")]
     public const string PedirExameEmParceria = "Recepcao.PedirExameEmParceria";
 
-    /// <summary>Registrar a ligação recebida (quem ligou e por quê), para o indicador de ligações.</summary>
-    [Permissao("Ligações", "registrar ligação recebida", PerfisDePartida = Balcao,
-        Descricao = "Atender a ligação com o paciente na tela (próximos horários e pendências) e registrar o motivo da ligação, que alimenta o indicador de ligações.")]
-    public const string RegistrarLigacao = "Recepcao.RegistrarLigacao";
-
     /// <summary>O profissional vê a própria agenda (só leitura).</summary>
     [Permissao("Minha agenda", "ver a própria agenda", PerfisDePartida = PerfilDePartida.Profissional | PerfilDePartida.Gerente,
         Descricao = "O profissional ligado a este usuário vê a própria agenda do dia e da semana, e quem já chegou. Só leitura.")]

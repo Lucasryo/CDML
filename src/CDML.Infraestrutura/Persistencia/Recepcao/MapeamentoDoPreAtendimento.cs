@@ -32,24 +32,6 @@ internal sealed class MapeamentoDaAutorizacaoDoAgendamento : IEntityTypeConfigur
     }
 }
 
-/// <summary>As ligações recebidas (o indicador de ligações). Sem o número que ligou. Só se acrescenta.</summary>
-internal sealed class MapeamentoDaLigacaoRecebida : IEntityTypeConfiguration<LigacaoRecebida>
-{
-    public void Configure(EntityTypeBuilder<LigacaoRecebida> b)
-    {
-        b.ToTable("LigacoesRecebidas");
-        b.HasKey(l => l.Id);
-        b.HasOne<Contraparte>().WithMany().HasForeignKey(l => l.PacienteId).OnDelete(DeleteBehavior.Restrict);
-        b.HasOne<Agendamento>().WithMany().HasForeignKey(l => l.AgendamentoId).OnDelete(DeleteBehavior.Restrict);
-        b.Property(l => l.Motivo).HasConversion<int>();
-        b.Property(l => l.Observacao).HasMaxLength(LigacaoRecebida.ObservacaoMaxima);
-        b.Property(l => l.RegistradaPorNome).HasMaxLength(200).IsRequired();
-        b.HasIndex(l => l.RecebidaEm);
-        b.HasIndex(l => l.PacienteId);
-        Convencoes.AplicarPadroes(b);
-    }
-}
-
 /// <summary>
 /// O pedido de exame em parceria (feito via convênio): nasce com o rascunho da guia, no mesmo salvamento. Uma guia por pedido
 /// (índice único). Nada se apaga: o pedido errado se corrige cancelando a guia no faturamento.
