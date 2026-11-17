@@ -158,8 +158,9 @@ kbd { display: inline-grid; place-items: center; min-width: var(--esp-24); heigh
 /* Recolhida: ícone com o nome por baixo, em 12 px; o grupo com pendência ganha um ponto no ícone. */
 .app--recolhida .nav__secao-cab { flex-direction: column; justify-content: center; gap: var(--esp-4); width: 100%; height: var(--alt-64); padding: 0; text-align: center; }
 .app--recolhida .nav__secao-cab .nav__secao-nome { flex: none; width: 100%; font: var(--tipo-rotulo); color: var(--cor-texto-suave); }
-.app--recolhida .nav__secao-cab[aria-current="true"] { background: var(--cor-acao-suave); }
-.app--recolhida .nav__secao-cab[aria-current="true"] .nav__secao-icone, .app--recolhida .nav__secao-cab[aria-current="true"] .nav__secao-nome { color: var(--cor-acao-texto); }
+.app--recolhida .nav__secao-cab[aria-current="true"], .app--recolhida .nav__secao-cab[aria-current="page"] { background: var(--cor-acao-suave); }
+.app--recolhida .nav__secao-cab--solto[aria-current="page"]::before { content: none; }
+.app--recolhida .nav__secao-cab:is([aria-current="true"], [aria-current="page"]) :is(.nav__secao-icone, .nav__secao-nome) { color: var(--cor-acao-texto); }
 .nav__ponto { position: absolute; top: calc(-1 * var(--esp-4)); right: calc(-1 * var(--esp-4)); width: var(--esp-8); height: var(--esp-8); border-radius: var(--raio-pilula); background: var(--cor-hoje-vivo); }
 /* O pop-out lateral da recolhida: preso à janela, na altura do ícone (posição estática), ao lado da sidebar. A borda
    esquerda transparente é a área segura: o caminho do ícone até o pop-out não o fecha. Abre em 160 ms, fecha em 120 ms. */

@@ -77,7 +77,7 @@ public class MenuRecolhivelTests : ContextoDasTelas
         NaFila(m, () => m.Find("[data-alternar-menu]").Click());
 
         m.Find("[data-alternar-menu]").GetAttribute("aria-expanded").Should().Be("true");
-        m.FindAll(".nav__gaveta[data-aberta=true]").Should().ContainSingle("o grupo da tela atual volta aberto");
+        m.FindAll(".nav__secao[data-secao=Início] a[data-solto]").Should().NotBeEmpty("no Início, os itens voltam soltos (sem gaveta)");
         m.FindAll(".nav__topo [data-sino]").Should().ContainSingle();
         m.FindAll(".nav__pe > [data-previa-ver-como]").Should().ContainSingle();
     }

@@ -7,8 +7,8 @@ namespace CDML.Web.Moldura;
 /// <summary>
 /// Para onde "/" leva cada pessoa: o início do perfil dela, decidido pelas PERMISSÕES (nunca pelo nome do perfil). Quem
 /// vê o financeiro (Financeiro, Gerente, Master, e o Faturamento de partida, que lê o financeiro) fica no painel do
-/// Início; quem só fatura vai ao Painel do faturamento; a recepção, à tela da recepção; o profissional, à própria
-/// agenda. Um destino só vale se a tela existe e abre para a pessoa: enquanto a tela da recepção não chegar, quem só tem
+/// Início; quem só fatura vai ao Painel do faturamento; a recepção, à tela da recepção; o profissional, ao Meu dia
+/// (ou à própria agenda, sem o consultório). Um destino só vale se a tela existe e abre para a pessoa: enquanto a tela da recepção não chegar, quem só tem
 /// recepção cai em "Minha conta", que todo mundo abre. Ninguém cai num painel com valores que não pode ver.
 /// </summary>
 public static class InicioDaPessoa
@@ -20,6 +20,12 @@ public static class InicioDaPessoa
 
     /// <summary>A tela inicial da recepção (criada pela frente da recepção).</summary>
     public const string Recepcao = "recepcao";
+
+    /// <summary>O dia do profissional no consultório (Meu dia): quem atende começa por ele (pedido do dono, 17/11/2026).</summary>
+    public const string MeuDia = "consultorio";
+
+    /// <summary>Declarada pelo consultório (PermissoesDoConsultorio.Atender).</summary>
+    public const string PermissaoDoConsultorio = "Consultorio.Atender";
 
     /// <summary>A agenda do dia do profissional, só leitura (criada pela frente da recepção).</summary>
     public const string MinhaAgenda = "minha-agenda";
@@ -45,6 +51,7 @@ public static class InicioDaPessoa
         (Painel, Fin.Ver),
         (PainelDoFaturamento, Fat.Ver),
         (Recepcao, PermissaoDaRecepcao),
+        (MeuDia, PermissaoDoConsultorio),
         (MinhaAgenda, PermissaoDaPropriaAgenda),
         (PainelDeChamada, PermissaoDoPainel),
     ];
