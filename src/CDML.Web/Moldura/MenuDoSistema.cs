@@ -1,4 +1,4 @@
-using CDML.Aplicacao.Portas;
+﻿using CDML.Aplicacao.Portas;
 using Fin = CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro;
 
 namespace CDML.Web.Moldura;
@@ -32,6 +32,7 @@ public static class MenuDoSistema
             new("recepcao/retencao", "Retenção", "retencao"),
             new("recepcao/pacientes", "Pacientes", "pessoa"),
             new("recepcao/caixa", "Caixa do balcão", "dinheiro"),
+            new("recepcao/exames-em-parceria", "Exames em parceria", "estetoscopio"),
             new("recepcao/salas", "Salas e painel", "predio"),
         ]),
         // O consultório (v7 §c): o Meu dia (a fila de hoje, chamar e atender) e a agenda da semana. O atendimento abre do Meu dia;

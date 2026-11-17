@@ -1,4 +1,4 @@
-@page "/consultorio/imprimir/{Id:guid}"
+﻿@page "/consultorio/imprimir/{Id:guid}"
 @attribute [CDML.Web.Entrada.Sessao.ExigePermissao(PermissoesDoConsultorio.Atender)]
 @using CDML.Aplicacao.Consultorio
 @using CDML.Aplicacao.Recepcao
@@ -78,7 +78,11 @@ else
             <span class="forte">@Assinatura(a)</span>
             <span class="t-12 suave">@Conselho(a)</span>
         </div>
-        <footer class="declaracao__rodape">Endereço, telefone e CNPJ vêm da configuração da clínica.</footer>
+        @if (_declaracao is { } dc && string.Join(" · ", new[] { dc.Endereco, dc.Telefone, dc.Cnpj is null ? null : $"CNPJ {dc.Cnpj}" }.Where(x => x is not null)) is { Length: > 0 } rodape)
+        {
+            @* Só o dado da configuração da clínica vai ao papel; sem ele, o rodapé não sai (nunca um texto de instrução impresso). *@
+            <footer class="declaracao__rodape">@rodape</footer>
+        }
     </article>
 }
 
