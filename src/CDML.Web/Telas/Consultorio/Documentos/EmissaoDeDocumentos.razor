@@ -97,8 +97,8 @@
                                             @foreach (var m in _modelos) {<button type="button" class="filtro" @onclick="() => UsarModelo(m)" data-modelo="@m.Nome">@m.Nome</button>}
                                         </div>
                                     }
-                                    <Campo Rotulo="Medicamentos (um por linha)" Id="dc-itens" Erro="@_r?.Erro("Itens")">
-                                        <textarea class="entrada" id="dc-itens" rows="4" value="@_itens" @oninput="e => _itens = e.Value?.ToString()" data-campo-itens></textarea>
+                                    <Campo Rotulo="Medicamentos (um por linha)" Id="dc-itens" Erro="@(_itensMudou ? null : _r?.Erro("Itens"))">
+                                        <textarea class="entrada" id="dc-itens" rows="4" value="@_itens" @oninput="e => { _itens = e.Value?.ToString(); _itensMudou = true; }" data-campo-itens></textarea>
                                     </Campo>
                                     <CampoTexto Rotulo="Orientações" Id="dc-orientacoes" @bind-Valor="_orientacoes" Opcional="true" />
                                     <div><Botao Tipo="principal" OnClick="ReceitaAsync" RotuloAoGravar="Emitindo…" data-acao="emitir-receita">Emitir receita</Botao></div>
@@ -170,6 +170,9 @@
 }
 
 @code {
+    /// <summary>A pessoa mexeu nos medicamentos depois da última recusa: o erro do campo some ao digitar (QA v10).</summary>
+    private bool _itensMudou;
+
     private static readonly (string Chave, string Nome)[] TiposSimples = [("receita", "Receita"), ("atestado", "Atestado"), ("declaracao", "Declaração"), ("exame", "Pedido de exame")];
 
     private static readonly IReadOnlyList<Opcao> FiltroDeTipo =
@@ -265,6 +268,7 @@
         if (_atendimento is not { } a) return;
         var itens = (_itens ?? string.Empty).Split('\n').Select(i => i.Trim()).Where(i => i.Length > 0).ToList();
         _r = await Servico.PrescreverAsync(a.Id, itens, _orientacoes);
+        _itensMudou = false;
         if (!_r.Ok) return;
         Notificacoes.Sucesso(_r.Mensagem);
         _itens = _orientacoes = null;

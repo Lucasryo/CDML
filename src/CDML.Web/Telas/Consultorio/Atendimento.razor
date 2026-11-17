@@ -207,8 +207,8 @@ else
                 }
                 @if (a.PodeEditar)
                 {
-                    <Campo Rotulo="Medicamentos (um por linha)" Id="at-itens" Erro="@_rReceita?.Erro("Itens")" Opcional="@(a.Prescricoes.Count > 0)">
-                        <textarea class="entrada" id="at-itens" rows="3" value="@_itens" @oninput="e => _itens = e.Value?.ToString()" placeholder="Dipirona 500 mg — 1 comprimido de 6/6 h se dor, por 3 dias" data-campo-itens></textarea>
+                    <Campo Rotulo="Medicamentos (um por linha)" Id="at-itens" Erro="@(_itensMudou ? null : _rReceita?.Erro("Itens"))" Opcional="@(a.Prescricoes.Count > 0)">
+                        <textarea class="entrada" id="at-itens" rows="3" value="@_itens" @oninput="e => { _itens = e.Value?.ToString(); _itensMudou = true; }" placeholder="Dipirona 500 mg — 1 comprimido de 6/6 h se dor, por 3 dias" data-campo-itens></textarea>
                     </Campo>
                     <CampoTexto Rotulo="Orientações" Id="at-orientacoes" @bind-Valor="_orientacoes" Opcional="true" />
                     <div class="linha g-8">
@@ -302,6 +302,9 @@ else
 <VisorDeArquivo Arquivo="_visto" OnFechar="() => _visto = null" />
 
 @code {
+    /// <summary>A pessoa mexeu nos medicamentos depois da última recusa: o erro do campo some ao digitar (QA v10).</summary>
+    private bool _itensMudou;
+
     [Parameter] public Guid Id { get; set; }
 
     private sealed class Evolucao
@@ -454,6 +457,7 @@ else
     {
         if (_a is not { } a) return;
         _rReceita = await Servico.PrescreverAsync(a.Id, Itens(), _orientacoes);
+        _itensMudou = false;
         if (!_rReceita.Ok) return;
         Notificacoes.Sucesso(_rReceita.Mensagem);
         _itens = _orientacoes = null;
