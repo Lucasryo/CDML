@@ -126,7 +126,7 @@
         <TabelaExtrato TItem="AgendamentoNaTela" Itens="itens" Chave="a => a.AgendamentoId" Contexto="_dia" Legenda="@(_aba == "na-clinica" ? "Quem está na clínica, na ordem sugerida de atendimento" : "A fila do dia, pelo horário")" AtributosDaLinha="AtributosDa"
                        RotuloDoDetalhe="Paciente escolhido" TituloDoDetalhe="a => a.Paciente" TituloDoVazio="Nenhum paciente escolhido" IconeDoVazio="recepcao"
                        TextoDoVazio="Clique num paciente para conferir os dados, registrar a chegada ou chamar." Selecionado="Escolhido(itens)" SelecionadoChanged="SelecionarAsync" Resolvido="_resolvido">
-            <Cabecalho><th scope="col" class="num">Horário</th><th scope="col" class="col-folga">Paciente</th><th scope="col">Profissional</th><th scope="col">Etapa</th><th scope="col">Situação</th></Cabecalho>
+            <Cabecalho><th scope="col" class="num">Horário</th><th scope="col" class="col-folga">Paciente</th><th scope="col">Profissional</th><th scope="col">Etapa</th><th scope="col">Situação</th><th scope="col">Pagamento</th></Cabecalho>
             <Linha Context="a">
                 <td class="num" data-horario>@RotulosDaRecepcao.HorarioNaFila(a)@if (ordem.TryGetValue(a.AgendamentoId, out var vez)) {<span class="vez-na-fila" data-vez="@vez" title="Ordem sugerida na fila do profissional">@(vez)º</span>}</td>
                 <td class="col-folga">
@@ -141,6 +141,7 @@
                     else if (RotulosDaRecepcao.EsperaLonga(a, agora, fila.LimiteDeEspera)) {<Selo Texto="Espera longa" Tipo="atencao" data-espera-longa />}
                     else {<Selo Texto="@RotulosDaRecepcao.De(a.Situacao)" Tipo="@RotulosDaRecepcao.Tom(a.Situacao)" />}
                 </td>
+                <td data-pagamento="@RotulosDaRecepcao.Pagamento(a)?.Texto">@if (RotulosDaRecepcao.Pagamento(a) is { } pg) {<Selo Texto="@pg.Texto" Tipo="@pg.Tom" />}</td>
             </Linha>
             <ApoioDoDetalhe Context="a"><Selo Texto="@RotulosDaRecepcao.De(a.Situacao)" Tipo="@RotulosDaRecepcao.Tom(a.Situacao)" /><span class="suave t-12">@(a.SemHorario ? "Sem horário" : RotulosDaRecepcao.Hora(a.Inicio)) com @a.Profissional</span></ApoioDoDetalhe>
             <Detalhe Context="a">
@@ -167,7 +168,12 @@
                         @if (_chegada is { Aviso: { } avisoDaCarteirinha } && _convenioEscolhido == a.ConvenioId) {<Aviso Tipo="atencao" data-aviso-carteirinha>@avisoDaCarteirinha</Aviso>}
                         <CampoTexto Rotulo="Telefone" Id="ch-telefone" Valor="@_telefone" ValorChanged="v => _telefone = v" Tipo="tel" Erro="@_r?.Erro("Telefone")" Opcional="true" />
                         <CampoTexto Rotulo="Endereço" Id="ch-endereco" Valor="@_endereco" ValorChanged="v => _endereco = v" Maximo="400" Erro="@_r?.Erro("Endereco")" Opcional="true" />
-                        @if (_convenios.Count > 0)
+                        @* Particular é o caminho principal (clínica popular): o convênio fica atrás de um clique, ou aberto se o horário já é de convênio. *@
+                        @if (_convenios.Count > 0 && !_verConvenio && a.ConvenioId is null && _convenioEscolhido is null)
+                        {
+                            <Botao Tipo="texto" Compacto="true" OnClick="() => _verConvenio = true" data-acao="por-convenio">É por convênio?</Botao>
+                        }
+                        else if (_convenios.Count > 0)
                         {
                             <CampoSelecao Rotulo="Vai por" Id="ch-convenio" Opcoes="OpcoesDeConvenio()" Valor="@(_convenioEscolhido?.ToString() ?? Particular)" ValorChanged="TrocarConvenio"
                                           Erro="@_r?.Erro("Convenio")" Dica="@(_convenioEscolhido != a.ConvenioId ? "Muda o convênio deste atendimento." : null)" />
@@ -303,6 +309,7 @@
     private readonly CancellationTokenSource _fim = new();
     private DateOnly _dia;
     private string _aba = "a-chegar";
+    private bool _verConvenio;
     private Guid? _escolhido;
     private DadosDaChegada? _chegada;
     private string? _telefone, _endereco, _carteirinha, _motivo, _feito;
@@ -425,6 +432,7 @@
     [
         new("a-chegar", "A chegar", f.Itens.Count(a => a.Aberto)),
         new("na-clinica", "Na clínica", f.Itens.Count(a => a.Situacao is SituacaoDoAgendamento.Chegou or SituacaoDoAgendamento.EmAtendimento)),
+        new("a-receber", "A receber", f.Itens.Count(a => a.AReceber && a.Situacao is not (SituacaoDoAgendamento.Agendado or SituacaoDoAgendamento.Confirmado))),
         new("atendidos", "Atendidos", f.Itens.Count(a => a.Situacao == SituacaoDoAgendamento.Atendido)),
         new("faltas", "Faltas e cancelados", f.Itens.Count(a => a.Situacao is SituacaoDoAgendamento.Faltou or SituacaoDoAgendamento.Cancelado)),
         new("todos", "Todos", f.Itens.Count),
@@ -439,6 +447,8 @@
         "na-clinica" => itens.Where(a => a.Situacao == SituacaoDoAgendamento.Chegou)
             .OrderBy(a => a.Profissional, StringComparer.Create(Formato.PtBr, true)).ThenBy(a => ordem.GetValueOrDefault(a.AgendamentoId, int.MaxValue))
             .Concat(itens.Where(a => a.Situacao == SituacaoDoAgendamento.EmAtendimento)).ToList(),
+        // Particular que já chegou e ainda não pagou: o que o balcão tem a cobrar agora (quem só está marcado paga ao chegar).
+        "a-receber" => itens.Where(a => a.AReceber && a.Situacao is not (SituacaoDoAgendamento.Agendado or SituacaoDoAgendamento.Confirmado)).ToList(),
         "atendidos" => itens.Where(a => a.Situacao == SituacaoDoAgendamento.Atendido).ToList(),
         "faltas" => itens.Where(a => a.Situacao is SituacaoDoAgendamento.Faltou or SituacaoDoAgendamento.Cancelado).ToList(),
         _ => itens.ToList(),
@@ -557,6 +567,7 @@
     /// <summary>O sistema preenche o que sabe (regra de UX 3): telefone, endereço, a carteirinha do dia, a prioridade e a sala padrão.</summary>
     private async Task PrepararAsync(AgendamentoNaTela a)
     {
+        _verConvenio = false;
         (_telefone, _endereco, _carteirinha, _validade, _convenioEscolhido, _prioridade) = (a.Telefone, null, null, null, a.ConvenioId, a.Condicoes);
         _sala = _config?.Profissionais.FirstOrDefault(p => p.ProfissionalId == a.ProfissionalId)?.SalaPadraoId;
         if (a.Sala is { } chamada && _salas.FirstOrDefault(s => s.Nome == chamada) is { } ultima) _sala = ultima.SalaId;
@@ -615,7 +626,8 @@
         }
 
         // O pagamento do particular no balcão (componente ReceberNoBalcao; docs/decisoes/pagamento-no-balcao.md).
-        if (a.ConvenioId is null && a.Situacao is SituacaoDoAgendamento.Chegou or SituacaoDoAgendamento.EmAtendimento or SituacaoDoAgendamento.Atendido && a.Data == Relogio.Hoje && Usuario.Pode(P.ReceberNoBalcao))
+        // Antes ou depois da consulta (como a clínica preferir): todo particular de hoje que ainda não pagou se recebe aqui.
+        if (a.AReceber && a.Data == Relogio.Hoje && Usuario.Pode(P.ReceberNoBalcao))
             yield return new("receber", "Receber", "secundario", Cb(() => { _recebendo = a; return Task.CompletedTask; }));
         yield return new("ficha", "Abrir a ficha", "texto", default, $"recepcao/pacientes?paciente={a.PacienteId}");
     }

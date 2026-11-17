@@ -128,6 +128,29 @@ public class BalcaoNoBancoTests
     }
 
     [FatoComBanco]
+    public async Task Particular_paga_antes_ou_depois_da_consulta_e_a_fila_diz_se_pagou()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        var balcao = a.Servico<IServicoDoBalcao>();
+        (await balcao.AbrirCaixaAsync(null, 100m)).Sucesso.Should().BeTrue();
+
+        // Marcado para hoje e ainda sem chegar: paga antes (pedido do dono, 16/11/2026).
+        var antes = (await a.Servico<IServicoDaAgenda>().MarcarAsync(new DadosDoAgendamento(c.Paciente, c.Profissional, Hoje, new TimeOnly(15, 0), TipoDeAgendamento.Consulta, null))).Valor!.AgendamentoId;
+        (await balcao.CobrancaAsync(antes))!.Impedimento.Should().BeNull("o particular pode pagar antes da consulta");
+        (await balcao.ReceberAsync(Pagamento(antes, new ParteInformada(FormaNoBalcao.Dinheiro, 350m)))).Sucesso.Should().BeTrue();
+
+        var fila = await a.Servico<IConsultasDaRecepcao>().FilaAsync(Hoje);
+        fila.Itens.Single(x => x.AgendamentoId == antes).Should().Match<AgendamentoNaTela>(x => x.Pago && !x.AReceber);
+        fila.Itens.Single(x => x.AgendamentoId == c.Agendamento).Should().Match<AgendamentoNaTela>(x => !x.Pago && x.AReceber, "chegou e não pagou");
+
+        // Cancelado não se recebe.
+        var cancelado = (await a.Servico<IServicoDaAgenda>().MarcarAsync(new DadosDoAgendamento(c.Paciente, c.Profissional, Hoje, new TimeOnly(16, 0), TipoDeAgendamento.Consulta, null))).Valor!.AgendamentoId;
+        (await a.Servico<IServicoDaAgenda>().CancelarAsync(cancelado, "Paciente desmarcou")).Sucesso.Should().BeTrue();
+        (await balcao.CobrancaAsync(cancelado))!.Impedimento.Should().Contain("cancelado");
+    }
+
+    [FatoComBanco]
     public async Task Fechamento_cego_nao_mostra_o_esperado_a_diferenca_vai_para_o_financeiro_e_o_estorno_e_pedido_e_feito_pelo_financeiro()
     {
         var c = await CenarioAsync();

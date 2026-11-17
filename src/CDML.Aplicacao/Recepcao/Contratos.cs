@@ -216,8 +216,15 @@ public sealed record AgendamentoNaTela(
     DateTimeOffset? ChamadoEm = null,
     string? Sala = null,
     int Chamadas = 0,
-    DateTimeOffset? SaiuEm = null)
+    DateTimeOffset? SaiuEm = null,
+    bool Pago = false)
 {
+    /// <summary>Particular (sem convênio): é o que se cobra no balcão.</summary>
+    public bool Particular => ConvenioId is null;
+
+    /// <summary>Particular de hoje, não cancelado nem com falta, ainda sem recebimento no balcão.</summary>
+    public bool AReceber => Particular && !Pago && Situacao is not (SituacaoDoAgendamento.Cancelado or SituacaoDoAgendamento.Faltou);
+
     public int Passos => Agendamento.Passos(Situacao);
 
     /// <summary>Ainda não chegou (agendado ou confirmado): é o que se confirma, remarca ou cancela.</summary>
