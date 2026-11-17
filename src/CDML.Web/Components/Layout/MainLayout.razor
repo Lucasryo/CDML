@@ -4,103 +4,98 @@
 @inject IJSRuntime JS
 @inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
 @inject IServiceProvider Servicos
-@inject CDML.Web.Contratos.PortaDaLigacao Ligacao
-@* A moldura (design system v6): trilho de módulos, painel do módulo aberto (clínica, busca Ctrl K, itens e o usuário no pé), sem barra global: o topo (Ctrl K, tema, usuário, sair por POST com antiforgery), conteúdo, diálogos e notificações.
-   O painel do módulo recolhe (decisão do dono, 15/11/2026): o botão no pé do trilho ou Ctrl \ alternam; o estado mora no
-   data-menu do <html> (cookie, como o tema) e o CSS dá a largura ao conteúdo. Recolhido, nada some: o sino, a conta e o
-   "ver como" da prévia descem para o pé do trilho; a busca é o "+" do trilho e o Ctrl K. *@
+@* A moldura: UMA sidebar (pedido do dono, 16/11/2026: "não faz sentido ter 2 sidebar"; rumo v7 (a)). Aberta (240 px): no
+   alto, a marca, a clínica, o sino e a busca (Ctrl K); no meio, os módulos em grupos acordeão, com os itens embaixo, só o
+   grupo da tela atual aberto ao entrar (abrir outro não fecha o atual) e a soma das contagens no grupo; grupo de um item só
+   vira item solto; no pé, o "ver como" da prévia, a conta e "Recolher". Recolhida (80 px; botão do pé ou Ctrl \): ícones
+   com o nome por baixo; passar o mouse ou focar abre um pop-out ao lado com os itens; clicar leva ao primeiro item. A busca,
+   o sino e a conta descem para o pé, em ícone. Nada some. A escolha mora no data-menu do <html> (cookie, PreferenciaDoMenu).
+   O conteúdo ocupa toda a largura que sobra, de 1024 a 1920+ (rumo v7 (b)). *@
 
 <a class="so-leitor" href="#conteudo">Pular para o conteúdo</a>
-<div class="app">
-    <nav class="trilho" aria-label="Módulos" data-trilho>
-        <a class="trilho__marca" href="" aria-label="Centro Médico Lagomar · início"><Logotipo Tipo="simbolo" Tamanho="nav" /></a>
-        <button type="button" class="trilho__novo" aria-label="Ir para ou fazer" title="Ir para ou fazer (Ctrl K)" @onclick="AbrirComando"><Icone Nome="mais" Classe="icone--20" /></button>
-        <ul class="trilho__lista">
+<div class="@(_recolhido ? "app app--recolhida" : "app")">
+    <nav class="nav" id="menu-do-sistema" aria-label="Menu" data-menu-do-sistema>
+        <div class="nav__topo">
+            <a class="nav__marca" href="" aria-label="Centro Médico Lagomar · início" title="Início"><Logotipo Tipo="simbolo" Tamanho="nav" /><span class="nav__marca-nome" aria-hidden="true">Lagomar</span></a>
+            @if (!_recolhido) {<CentralDeAvisos />}
+        </div>
+        @if (!_recolhido) {@BotaoDeBusca}
+        <ul class="nav__secoes">
             @foreach (var grupo in _grupos)
             {
-                var pendentes = MenuDoSistema.Pendencias(grupo, _contagens);
-                <li>
-                    <a class="trilho__item" href="@MenuDoSistema.Entrada(grupo).Href" aria-current="@(grupo == _grupo ? "true" : null)">
-                        <span class="trilho__icone"><Icone Nome="@grupo.Icone" Classe="icone--20" Cheio="@(grupo == _grupo)" />
-                            @if (pendentes > 0)
-                            {
-                                <span class="trilho__ponto" data-pendentes="@grupo.Titulo"><span class="so-leitor">@pendentes pedem ação</span></span>
-                            }
-                        </span>
-                        <span>@grupo.Titulo</span>
-                    </a>
+                var atual = grupo == _grupo;
+                var soma = MenuDoSistema.Pendencias(grupo, _contagens);
+                var id = "secao-" + Ancora(grupo.Titulo);
+                var solto = grupo.Itens.Count == 1 ? grupo.Itens[0] : null;
+                <li class="nav__secao" data-secao="@grupo.Titulo">
+                    @if (_recolhido)
+                    {
+                        <a class="nav__secao-cab" href="@MenuDoSistema.Entrada(grupo).Href" aria-current="@(atual ? "true" : null)" aria-label="@grupo.Titulo">
+                            <span class="nav__secao-icone"><Icone Nome="@grupo.Icone" Classe="icone--20" Cheio="@atual" />
+                                @if (soma > 0) {<span class="nav__ponto" data-pendentes="@grupo.Titulo"><span class="so-leitor">@soma pedem ação</span></span>}
+                            </span>
+                            <span class="nav__secao-nome" aria-hidden="true">@grupo.Titulo</span>
+                        </a>
+                        @* O pop-out lateral: aparece com o mouse ou o foco no ícone (CSS, 160 ms; some em 120 ms). *@
+                        <div class="nav__voo" data-voo="@grupo.Titulo">
+                            <p class="nav__voo-titulo">@grupo.Titulo</p>
+                            @Itens(grupo, id + "-voo")
+                        </div>
+                    }
+                    else if (solto is not null && !solto.Fase2)
+                    {
+                        <a class="nav__secao-cab nav__secao-cab--solto" href="@solto.Href" aria-current="@(solto == _atual ? "page" : null)">
+                            <span class="nav__secao-icone"><Icone Nome="@grupo.Icone" Classe="icone--20" Cheio="@atual" /></span>
+                            <span class="nav__secao-nome">@grupo.Titulo</span>
+                            @ContagemDoItem(solto)
+                        </a>
+                    }
+                    else
+                    {
+                        var aberta = atual || _abertas.Contains(grupo.Titulo);
+                        <button type="button" class="nav__secao-cab" aria-expanded="@(aberta ? "true" : "false")" aria-controls="@id" data-atual="@(atual ? "true" : null)" @onclick="() => AlternarSecao(grupo)">
+                            <span class="nav__secao-icone"><Icone Nome="@grupo.Icone" Classe="icone--20" Cheio="@atual" /></span>
+                            <span class="nav__secao-nome">@grupo.Titulo</span>
+                            @if (soma > 0) {<span class="nav__soma" data-pendentes="@grupo.Titulo">@soma<span class="so-leitor"> pedem ação</span></span>}
+                            <Icone Nome="seta" Classe="nav__seta" />
+                        </button>
+                        @* A gaveta abre e fecha em 200 ms (altura); fechada, os itens ficam fora do Tab e do leitor de tela (inert). *@
+                        <div class="nav__gaveta" data-aberta="@(aberta ? "true" : "false")" inert="@(!aberta)">
+                            <div class="nav__gaveta-dentro">@Itens(grupo, id)</div>
+                        </div>
+                    }
                 </li>
             }
         </ul>
-        <div class="trilho__pe">
+        <div class="nav__pe">
             @if (_recolhido)
             {
+                @BotaoDeBusca
                 <CentralDeAvisos NoTrilho="true" />
-                <details class="trilho__conta" data-conta-no-trilho>
-                    <summary class="trilho__conta-gatilho" aria-label="@($"{Usuario.Nome}: minha conta e sair")" title="Minha conta e sair"><span class="iniciais" aria-hidden="true">@Iniciais</span></summary>
-                    <div class="nav__menu trilho__menu">
-                        <p class="trilho__menu-nome medio">@Usuario.Nome</p>
-                        @VerComo
-                        @MenuDaConta
-                    </div>
-                </details>
             }
-            <button type="button" class="trilho__recolhe" id="botao-do-menu" data-alternar-menu aria-controls="menu-do-modulo" aria-expanded="@(_recolhido ? "false" : "true")"
-                    aria-label="@PreferenciaDoMenu.Rotulo(_recolhido)" aria-keyshortcuts="@PreferenciaDoMenu.AtalhoAria" title="@($"{PreferenciaDoMenu.Rotulo(_recolhido)} ({PreferenciaDoMenu.AtalhoNaTela})")"
-                    @onclick="AlternarMenu"><Icone Nome="@(_recolhido ? "menu-abrir" : "menu-recolher")" Classe="icone--20" /></button>
-        </div>
-    </nav>
-    <nav class="nav" id="menu-do-modulo" aria-label="@_grupo.Titulo" data-menu-do-modulo>
-        <div class="nav__clinica"><span class="nav__clinica-inicial" aria-hidden="true">L</span><span class="nav__clinica-nome">Lagomar</span>@if (!_recolhido) {<CentralDeAvisos />}</div>
-        <button type="button" class="comando-gatilho" aria-keyshortcuts="Control+K" @onclick="AbrirComando"><Icone Nome="busca" /><span>Buscar</span><kbd>Ctrl K</kbd></button>
-        @if (Usuario.Pode(CDML.Aplicacao.Recepcao.PermissoesDaRecepcao.RegistrarLigacao))
-        {
-            @* O telefone tocou: o paciente, os horários e as pendências num painel, de qualquer tela (Telas/Recepcao/AtenderLigacao). *@
-            <button type="button" class="comando-gatilho ligacao-gatilho" @onclick="() => Ligacao.Abrir()" data-acao="ligacao"><Icone Nome="telefone" /><span>Atender ligação</span></button>
-        }
-        <div class="nav__grupo">
-            <p class="nav__titulo">@_grupo.Subtitulo</p>
-            <ul class="pilha g-4">
-                @foreach (var item in _grupo.Itens)
-                {
-                    <li>
-                        @if (item.Fase2)
-                        {
-                            <span class="nav__item" aria-disabled="true" data-fase2><Icone Nome="@item.Icone" /><span>@item.Rotulo</span><span class="nav__fase">fase 2</span></span>
-                        }
-                        else
-                        {
-                        <a class="nav__item" href="@item.Href" aria-current="@(item == _atual ? "page" : null)">
-                            <Icone Nome="@item.Icone" Cheio="@(item == _atual)" /><span>@item.Rotulo</span>
-                            @if (item.ChaveDaContagem is { } chave && _contagens.TryGetValue(chave, out var n) && n > 0)
-                            {
-                                <span class="nav__conta" data-conta="@chave"><span data-conta-n>@n</span><span class="so-leitor"> pedem ação</span></span>
-                            }
-                        </a>
-                        }
-                    </li>
-                }
-            </ul>
-        </div>
-        @if (!_recolhido)
-        {
-            @VerComo
-            <details class="nav__pe">
-                <summary class="usuario"><span class="iniciais" aria-hidden="true">@Iniciais</span><span class="pilha usuario__nome"><span class="medio">@Usuario.Nome</span><span class="suave nav__perfil">Minha conta e sair</span></span></summary>
+            else
+            {
+                @VerComo
+            }
+            <details class="nav__conta-pessoa" data-conta-pessoa>
+                <summary class="usuario" aria-label="@($"{Usuario.Nome}: minha conta e sair")" title="Minha conta e sair"><span class="iniciais" aria-hidden="true">@Iniciais</span><span class="pilha usuario__nome"><span class="medio">@Usuario.Nome</span><span class="suave nav__perfil">Minha conta e sair</span></span><span class="nav__mais" aria-hidden="true"><Icone Nome="mais-acoes" /></span></summary>
                 <div class="nav__menu">
+                    @if (_recolhido) {<p class="nav__menu-nome medio">@Usuario.Nome</p>@VerComo}
                     @MenuDaConta
                 </div>
             </details>
-        }
+            <button type="button" class="nav__recolhe" id="botao-do-menu" data-alternar-menu aria-controls="menu-do-sistema" aria-expanded="@(_recolhido ? "false" : "true")"
+                    aria-label="@PreferenciaDoMenu.Rotulo(_recolhido)" aria-keyshortcuts="@PreferenciaDoMenu.AtalhoAria" title="@($"{PreferenciaDoMenu.Rotulo(_recolhido)} ({PreferenciaDoMenu.AtalhoNaTela})")"
+                    @onclick="AlternarMenu"><Icone Nome="@(_recolhido ? "menu-abrir" : "menu-recolher")" Classe="icone--20" /><span class="nav__texto">Recolher</span></button>
+        </div>
     </nav>
-    <div>
+    <div class="app__conteudo">
         <main class="pagina" id="conteudo">
             @Body
         </main>
     </div>
 </div>
 <Comando Aberto="_comandoAberto" OnFechar="() => _comandoAberto = false" />
-<CDML.Web.Telas.Recepcao.AtenderLigacao />
 <CamadaDeDialogos />
 
 <div id="blazor-error-ui" role="alert">
@@ -111,13 +106,37 @@
 @code {
     [CascadingParameter] public string? Tema { get; set; }
 
-    /// <summary>Modo escuro e sair: o mesmo menu, no pé do painel (aberto) ou no pé do trilho (recolhido).</summary>
+    /// <summary>Modo escuro e sair: o menu da conta, no pé da sidebar (aberta ou recolhida).</summary>
     private RenderFragment MenuDaConta => @<div class="topo__fim pilha g-4">
         <button type="button" class="botao botao--texto botao--compacto" aria-pressed="@(_escuro ? "true" : "false")" title="Modo escuro de conforto" @onclick="TrocarTemaAsync"><Icone Nome="@(_escuro ? "sol" : "lua")" /><span>Modo escuro</span></button>
         <CDML.Web.Entrada.Componentes.BotoesDeSaida MostrarTodas="false" />
     </div>;
 
-    /// <summary>"Ver como" da prévia (só com Telas__Previa=true), no mesmo lugar da conta.</summary>
+    /// <summary>A busca (Ctrl K): no alto da sidebar aberta; no pé, em ícone, com ela recolhida.</summary>
+    private RenderFragment BotaoDeBusca => @<button type="button" class="comando-gatilho" aria-keyshortcuts="Control+K" aria-label="Buscar ou ir para (Ctrl K)" title="Buscar ou ir para (Ctrl K)" @onclick="AbrirComando"><Icone Nome="busca" /><span class="nav__texto">Buscar</span><kbd class="nav__texto">Ctrl K</kbd></button>;
+
+    /// <summary>A contagem do que pede ação num item: número simples à direita, com o texto para o leitor de tela.</summary>
+    private RenderFragment ContagemDoItem(ItemDoMenu item) => @<text>@if (item.ChaveDaContagem is { } chave && _contagens.TryGetValue(chave, out var n) && n > 0)
+        {<span class="nav__conta" data-conta="@chave"><span data-conta-n>@n</span><span class="so-leitor"> pedem ação</span></span>}</text>;
+
+    /// <summary>Os itens de um grupo (na gaveta aberta ou no pop-out da sidebar recolhida).</summary>
+    private RenderFragment Itens(GrupoDoMenu grupo, string id) => @<ul class="nav__itens" id="@id" aria-label="@grupo.Subtitulo">
+        @foreach (var item in grupo.Itens)
+        {
+            <li>
+                @if (item.Fase2)
+                {
+                    <span class="nav__item" aria-disabled="true" data-fase2><span>@item.Rotulo</span><span class="nav__fase">fase 2</span></span>
+                }
+                else
+                {
+                    <a class="nav__item" href="@item.Href" aria-current="@(item == _atual ? "page" : null)"><span>@item.Rotulo</span>@ContagemDoItem(item)</a>
+                }
+            </li>
+        }
+    </ul>;
+
+    /// <summary>"Ver como" da prévia (só com Telas__Previa=true), no pé, junto da conta.</summary>
     private RenderFragment VerComo => @<text>@if (Servicos.GetService(typeof(CDML.Web.Previa.VerComoNaPrevia)) is CDML.Web.Previa.VerComoNaPrevia verComo)
         {
             <CDML.Web.Previa.SeletorDaPrevia VerComo="verComo" />
@@ -127,7 +146,8 @@
     private bool _recolhido;
 
     private ItemDoMenu? _atual;
-    private IReadOnlyList<GrupoDoMenu> _grupos = [];   // só os módulos e itens que a pessoa pode abrir (MenuDoSistema.VisiveisPara)
+    private IReadOnlyList<GrupoDoMenu> _grupos = [];
+    private readonly HashSet<string> _abertas = new(StringComparer.Ordinal);   // seções que a pessoa abriu além da atual (nesta sessão)   // só os módulos e itens que a pessoa pode abrir (MenuDoSistema.VisiveisPara)
     private GrupoDoMenu _grupo = MenuDoSistema.Grupos[0];
     private IReadOnlyDictionary<string, int> _contagens = new Dictionary<string, int>();
     private bool _contagensLidas;   // a primeira leitura (ou a que vem depois de uma falha) não tem "antes": nada se move
@@ -155,6 +175,16 @@
         _atual = atual is not null && _grupos.Any(g => g.Itens.Contains(atual)) ? atual : null;
         _grupo = MenuDoSistema.GrupoDe(_atual, _grupos);
     }
+
+    /// <summary>Abre ou fecha uma seção. A seção da tela atual não fecha: a pessoa sempre vê onde está.</summary>
+    private void AlternarSecao(GrupoDoMenu grupo)
+    {
+        if (grupo == _grupo) return;
+        if (!_abertas.Remove(grupo.Titulo)) _abertas.Add(grupo.Titulo);
+    }
+
+    private static string Ancora(string titulo) =>
+        new string(titulo.Normalize(System.Text.NormalizationForm.FormD).Where(c => char.IsAsciiLetterOrDigit(c)).ToArray()).ToLowerInvariant();
 
     private async Task LerContagensAsync()
     {
@@ -207,7 +237,7 @@
         return InvokeAsync(StateHasChanged);
     }
 
-    /// <summary>O botão do pé do trilho e o Ctrl \ (cdml.js): o navegador troca o data-menu e grava o cookie; a moldura acompanha.</summary>
+    /// <summary>O botão do pé da sidebar e o Ctrl \ (cdml.js): o navegador troca o data-menu e grava o cookie; a moldura acompanha.</summary>
     [JSInvokable]
     public async Task AlternarMenu()
     {
