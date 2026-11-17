@@ -14,9 +14,12 @@ public static class RegistroDoConsultorio
     {
         servicos.AddScoped<IServicoDoConsultorio, ServicoDoConsultorio>();
         servicos.AddScoped<IConsultasDoConsultorio, ConsultasDoConsultorio>();
+        servicos.AddScoped<IServicoDoAtendimentoV8, ServicoDoAtendimentoV8>();
+        servicos.AddScoped<IAgendaDoMedico, ServicoDaAgendaDoMedico>();
 
-        // A cobrança do particular ao finalizar: pela tabela do particular do balcão. Quem integra pode trocar a implementação.
-        servicos.TryAddScoped<ICobrancaDoParticular, CobrancaPelaTabelaDoParticular>();
+        // A cobrança do particular ao finalizar: a consulta pela tabela do particular mais os procedimentos marcados (v8), a
+        // mesma conta do balcão. Quem integra pode trocar a implementação.
+        servicos.TryAddScoped<ICobrancaDoParticular, CobrancaComProcedimentos>();
         return servicos;
     }
 }
