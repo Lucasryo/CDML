@@ -14,7 +14,7 @@ namespace CDML.Web.Previa;
 /// iniciar e finalizar passam pela recepção (o painel da TV toca, o balcão recebe o atendido). O prontuário (evolução,
 /// prescrição, atestado, exame, anexos) fica em memória, com um histórico inventado para cada paciente. Nada é real.
 /// </summary>
-public sealed class ConsultorioDaPrevia
+public sealed partial class ConsultorioDaPrevia
 {
     internal sealed class Registro
     {
@@ -346,6 +346,7 @@ public sealed class ConsultorioDaPrevia
 
             if (prontuario)
             {
+                itens.AddRange(banco.ItensDosDocumentos(pacienteId));
                 itens.AddRange(banco.Anexos.Values.Where(a => a.PacienteId == pacienteId)
                     .Select(a => new ItemDoHistorico(TipoNoHistorico.Anexo, a.Dados.Id, a.Dados.AtendimentoId, a.Dados.EnviadoEm, a.Dados.Descricao, RotulosDoConsultorio.Rotulo(a.Dados.Tipo), a.Dados.EnviadoPor)));
             }

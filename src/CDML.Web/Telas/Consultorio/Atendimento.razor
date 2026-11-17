@@ -3,8 +3,11 @@
 @using CDML.Aplicacao.Consultorio
 @using CDML.Dominio.Consultorio
 @using CDML.Web.Telas.Consultorio
+@using CDML.Web.Telas.Consultorio.Documentos
+@using CDML.Web.Telas.Consultorio.Modelos
 @implements IDisposable
 @inject IConsultorioNaTela Servico
+@inject IDocumentosNaTela Documentos
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject Notificacoes Notificacoes
 @inject Dialogos Dialogos
@@ -122,6 +125,9 @@ else
         <div class="atendimento-principal pilha g-16">
             <div class="cartao"><Trilha Estado="TrilhaDoAtendimento.De(a)" /></div>
 
+            @* v8: a ficha estruturada (anamnese e evolução pelo modelo do profissional ou da especialidade). *@
+            <FichasDoAtendimento AtendimentoId="a.Id" PodeEditar="a.PodeEditar" Extras="_extras" AoSalvar="CarregarExtrasAsync" />
+
             <section class="cartao pilha g-16" aria-labelledby="at-evolucao" data-evolucao>
                 <h2 id="at-evolucao" class="cartao__titulo">Evolução</h2>
                 @if (a.PodeEditar)
@@ -140,7 +146,17 @@ else
                         <textarea class="entrada atendimento-texto" id="at-texto" rows="8" value="@_ev.Texto" @oninput="e => Mudou(() => _ev.Texto = e.Value?.ToString())"
                                   aria-invalid="@(_rEvolucao?.Erro("Texto") is not null ? "true" : null)" data-campo-evolucao></textarea>
                     </Campo>
+                    @if (_extras?.TextosDe(TipoDeModeloDeTexto.FraseDaEvolucao).ToList() is { Count: > 0 } frases)
+                    {
+                        <span class="atendimento-modelos" role="group" aria-label="Frases prontas" data-frases>
+                            @foreach (var f in frases)
+                            {
+                                <button type="button" class="filtro" @onclick="() => UsarFrase(f)" data-frase="@f.Nome" title="@f.Texto">+ @f.Nome</button>
+                            }
+                        </span>
+                    }
                     <CampoTexto Rotulo="CID" Id="at-cid" Valor="@_ev.Cid" ValorChanged="v => Mudou(() => _ev.Cid = v)" Opcional="true" Exemplo="M54.5" Maximo="8" Classe="larg-campo-curto" Erro="@_rEvolucao?.Erro("Cid")" />
+                    <CidsFavoritos Favoritos="_extras?.Cids" Atual="@_ev.Cid" AoUsar="c => Mudou(() => _ev.Cid = c)" AoMudar="CarregarExtrasAsync" />
                 }
                 else
                 {
@@ -166,6 +182,10 @@ else
 
             <section class="cartao pilha g-16" aria-labelledby="at-receita" data-receita>
                 <div class="linha g-8"><h2 id="at-receita" class="cartao__titulo cresce">Receita</h2>
+                    @if (a.PodeEditar && _extras?.UltimaReceita is { } ultima)
+                    {
+                        <Botao Tipo="texto" Compacto="true" Icone="seta" OnClick="() => RepetirReceita(ultima)" Dica="@($"De {Formato.DataHora(ultima.EmitidaEm)} · {ultima.Profissional}")" data-acao="repetir-receita">Repetir a última receita</Botao>
+                    }
                     @if (a.PodeEditar && _modelos.Count > 0)
                     {
                         <span class="atendimento-modelos" role="group" aria-label="Modelos de receita">
@@ -246,6 +266,9 @@ else
                 }
             </section>
 
+            @* v8: laudo, encaminhamento, termo de consentimento e receita de controle especial. *@
+            <DocumentosDoAtendimento AtendimentoId="a.Id" PodeEditar="a.PodeEditar" Extras="_extras" AoEmitir="CarregarExtrasAsync" />
+
             <section class="cartao pilha g-16" aria-labelledby="at-anexos" data-anexos>
                 <h2 id="at-anexos" class="cartao__titulo">Arquivos deste atendimento</h2>
                 @if (a.Anexos.Count > 0)
@@ -296,6 +319,7 @@ else
     private HistoricoDoPaciente? _historico;
     private IReadOnlyList<AnexoNaTela> _anexos = [];
     private IReadOnlyList<ModeloDePrescricaoNaTela> _modelos = [];
+    private ExtrasDoAtendimento? _extras;
     private bool _carregando = true, _falhou, _pessoaAberta, _ultimaInteira, _cidAutorizado;
     private DateTimeOffset? _falhouEm, _salvoEm;
     private Evolucao _ev = new();
@@ -327,10 +351,12 @@ else
                 var historico = Servico.HistoricoAsync(a.PacienteId);
                 var anexos = Servico.AnexosAsync(a.PacienteId);
                 var modelos = Servico.ModelosAsync();
-                await Task.WhenAll(historico, anexos, modelos);
+                var extras = Documentos.ExtrasAsync(a.Id);
+                await Task.WhenAll(historico, anexos, modelos, extras);
                 _historico = historico.Result;
                 _anexos = anexos.Result;
                 _modelos = modelos.Result;
+                _extras = extras.Result;
             }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -405,6 +431,19 @@ else
         _itens = string.Join('\n', new[] { _itens?.TrimEnd() }.Where(x => !string.IsNullOrEmpty(x)).Concat(m.Itens));
         _orientacoes = string.IsNullOrWhiteSpace(_orientacoes) ? m.Orientacoes : _orientacoes;
     }
+
+    // ───────── v8: atalhos do médico (repetir a última receita, frases prontas, CIDs favoritos). ─────────
+    private async Task CarregarExtrasAsync() => _extras = await Documentos.ExtrasAsync(Id);
+
+    /// <summary>Traz a última receita do paciente para o campo: o médico confere e gera (nada é emitido sozinho).</summary>
+    private void RepetirReceita(ReceitaAnterior r)
+    {
+        _itens = string.Join('\n', r.Itens);
+        _orientacoes = r.Orientacoes;
+    }
+
+    private void UsarFrase(ModeloDeTextoNaTela f) =>
+        Mudou(() => _ev.Texto = string.IsNullOrWhiteSpace(_ev.Texto) ? f.Texto : $"{_ev.Texto.TrimEnd()}\n{f.Texto}");
 
     private IReadOnlyList<string> Itens() => (_itens ?? string.Empty).Split('\n').Select(i => i.Trim()).Where(i => i.Length > 0).ToList();
 

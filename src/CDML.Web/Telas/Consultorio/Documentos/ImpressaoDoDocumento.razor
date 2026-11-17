@@ -1,0 +1,179 @@
+@page "/consultorio/documento/{Id:guid}"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(PermissoesDoConsultorio.Atender)]
+@using CDML.Aplicacao.Consultorio
+@using CDML.Dominio.Consultorio
+@inject IDocumentosNaTela Servico
+@inject IJSRuntime JS
+@inject ILogger<ImpressaoDoDocumento> Log
+@* A impressão dos documentos v8 em página limpa (laudo, encaminhamento, termo de consentimento e receita de controle
+   especial): só o documento vai ao papel (a moldura e os botões somem no @media print). Serve também para REIMPRIMIR da
+   ficha: o conteúdo é o que foi gravado na emissão; nada é escrito aqui. A receita de controle especial sai em 2 vias (1ª
+   via da farmácia, 2ª via do paciente), uma por folha, com a identificação do comprador e do fornecedor em branco, no
+   leiaute da Anvisa (Portaria 344/98, art. 52; RDC 1.000/2025). Só papel: a receita controlada eletrônica exige plataforma
+   integrada ao SNCR, que o CDML não tem. *@
+
+<PageTitle>@Titulo · CDML</PageTitle>
+<CabecalhoDaPagina Titulo="@Titulo" Serve="O documento pronto para imprimir em folha A4. Só o documento vai para o papel."
+                   Voltar="@Volta" RotuloDoVoltar="Voltar ao atendimento" />
+
+@if (_carregando)
+{
+    <p class="so-leitor" role="status">Preparando o documento…</p>
+    <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+}
+else if (_falhou)
+{
+    <FalhaAoCarregar Titulo="Falha ao preparar o documento" Texto="O documento não foi lido. Nada foi alterado." OnTentarDeNovo="CarregarAsync" />
+}
+else if (_d is not { } d)
+{
+    <EstadoVazio Titulo="Documento não encontrado" Texto="Ele não existe, ou é do prontuário e o seu usuário não lê o prontuário.">
+        <Acoes><Botao Href="consultorio">Voltar ao Meu dia</Botao></Acoes>
+    </EstadoVazio>
+}
+else
+{
+    <div class="declaracao-acoes">
+        <Botao Tipo="principal" Icone="arquivo" OnClick="ImprimirAsync" data-acao="imprimir">@(d.Tipo == TipoDeDocumentoClinico.ReceitaDeControleEspecial ? "Imprimir as 2 vias" : "Imprimir")</Botao>
+        <Botao Href="@Volta">Voltar ao atendimento</Botao>
+    </div>
+    @if (d.Tipo == TipoDeDocumentoClinico.ReceitaDeControleEspecial)
+    {
+        @Via(d, "1ª via · farmácia")
+        @Via(d, "2ª via · paciente")
+    }
+    else
+    {
+        <article class="declaracao documento-clinico" aria-label="@d.Titulo" data-documento="@d.Tipo">
+            @Cabecalho(d)
+            <h2 class="documento-clinico__titulo">@d.Titulo</h2>
+            @Paciente(d)
+            @if (d.Tipo == TipoDeDocumentoClinico.Encaminhamento)
+            {
+                <p class="declaracao__texto" data-destino>Encaminho para <strong>@d.Especialidade</strong>.</p>
+            }
+            <p class="declaracao__texto doc-v8__texto" data-texto>@d.Texto</p>
+            @if (d.Cid is not null) {<p class="declaracao__texto">CID: <strong>@d.Cid</strong> (informado com a concordância do paciente).</p>}
+            @if (d.Tipo == TipoDeDocumentoClinico.TermoDeConsentimento)
+            {
+                <div class="doc-v8__assinaturas">
+                    <div class="declaracao__assina" data-assina-paciente><span class="forte">@d.Paciente</span><span class="t-12 suave">Paciente ou responsável</span></div>
+                    <div class="declaracao__assina"><span class="forte">@d.Profissional</span><span class="t-12 suave">@d.Conselho</span></div>
+                </div>
+            }
+            else
+            {
+                <div class="declaracao__assina"><span class="forte">@d.Profissional</span><span class="t-12 suave">@string.Join(" · ", new[] { d.Conselho, "assinatura e carimbo" }.Where(x => x is not null))</span></div>
+            }
+            @Rodape(d)
+        </article>
+    }
+}
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+
+    private DocumentoClinicoNaTela? _d;
+    private bool _carregando = true, _falhou;
+
+    private string Titulo => _d?.Titulo ?? "Documento";
+
+    private string Volta => _d is { } d ? $"consultorio/atendimento/{d.AtendimentoId}" : "consultorio";
+
+    protected override Task OnParametersSetAsync() => CarregarAsync();
+
+    private async Task CarregarAsync()
+    {
+        _carregando = true;
+        _falhou = false;
+        try
+        {
+            _d = await Servico.DocumentoAsync(Id);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogError(ex, "Documento {Id}: não lido", Id);
+            _falhou = true;
+        }
+        finally
+        {
+            _carregando = false;
+        }
+    }
+
+    private RenderFragment Cabecalho(DocumentoClinicoNaTela d) => __builder =>
+    {
+        <header class="declaracao__cab documento-clinico__cab">
+            <Logotipo />
+            <span class="t-12 suave num">Nº @d.Codigo · @Formato.Data(d.Data)</span>
+        </header>
+    };
+
+    private RenderFragment Paciente(DocumentoClinicoNaTela d) => __builder =>
+    {
+        <dl class="dados">
+            <dt>Paciente</dt><dd data-paciente>@d.Paciente</dd>
+            @if (d.CpfDoPaciente is { } cpf) {<dt>CPF</dt><dd class="num" data-cpf>@cpf</dd>}
+            @if (d.Idade is { } i) {<dt>Idade</dt><dd>@i anos</dd>}
+        </dl>
+    };
+
+    private RenderFragment Rodape(DocumentoClinicoNaTela d) => __builder =>
+    {
+        <footer class="declaracao__rodape">@string.Join(" · ", new[] { d.Clinica, d.EnderecoDaClinica, d.TelefoneDaClinica }.Where(x => !string.IsNullOrWhiteSpace(x)))</footer>
+    };
+
+    /// <summary>Uma via da receita de controle especial, com todos os campos do formulário (o comprador e o fornecedor em branco).</summary>
+    private RenderFragment Via(DocumentoClinicoNaTela d, string via) => __builder =>
+    {
+        <article class="declaracao documento-clinico doc-v8__via" aria-label="@($"Receita de controle especial, {via}")" data-via="@via">
+            <header class="doc-v8__via-cab">
+                <h2 class="documento-clinico__titulo">Receita de Controle Especial</h2>
+                <span class="doc-v8__via-nome forte" data-via-nome>@via</span>
+            </header>
+            <section class="doc-v8__quadro" aria-label="Identificação do emitente">
+                <h3 class="doc-v8__quadro-titulo">Identificação do emitente</h3>
+                <dl class="dados">
+                    <dt>Nome</dt><dd data-emitente>@d.Profissional</dd>
+                    <dt>CRM / UF</dt><dd class="num">@(d.Conselho ?? "—")</dd>
+                    <dt>Endereço</dt><dd>@(d.EnderecoDaClinica ?? "—")</dd>
+                    <dt>Telefone</dt><dd class="num">@(d.TelefoneDaClinica ?? "—")</dd>
+                    <dt>Local</dt><dd>@d.Clinica</dd>
+                </dl>
+            </section>
+            <dl class="dados">
+                <dt>Paciente</dt><dd data-paciente>@d.Paciente</dd>
+                <dt>CPF</dt><dd class="num" data-cpf>@(d.CpfDoPaciente ?? "")</dd>
+            </dl>
+            <div class="pilha g-8">
+                <span class="t-12 suave">Prescrição</span>
+                <ol class="documento-clinico__itens" data-itens>@foreach (var it in d.Itens) {<li>@it</li>}</ol>
+            </div>
+            <div class="doc-v8__data-assina">
+                <span class="num">@Formato.Data(d.Data)</span>
+                <div class="declaracao__assina"><span class="forte">@d.Profissional</span><span class="t-12 suave">Assinatura e carimbo</span></div>
+            </div>
+            <div class="doc-v8__quadros">
+                <section class="doc-v8__quadro" aria-label="Identificação do comprador" data-comprador>
+                    <h3 class="doc-v8__quadro-titulo">Identificação do comprador</h3>
+                    <p class="doc-v8__linha">Nome</p>
+                    <p class="doc-v8__linha">Identidade nº · Órgão emissor</p>
+                    <p class="doc-v8__linha">Endereço</p>
+                    <p class="doc-v8__linha">Telefone · Cidade · UF</p>
+                </section>
+                <section class="doc-v8__quadro" aria-label="Identificação do fornecedor" data-fornecedor>
+                    <h3 class="doc-v8__quadro-titulo">Identificação do fornecedor</h3>
+                    <p class="doc-v8__linha">Assinatura do farmacêutico</p>
+                    <p class="doc-v8__linha">Data</p>
+                </section>
+            </div>
+            <p class="t-12 suave num">Nº @d.Codigo · 1ª via retida pela farmácia ou drogaria; 2ª via do paciente.</p>
+        </article>
+    };
+
+    private async Task ImprimirAsync()
+    {
+        try { await JS.InvokeVoidAsync("print"); }
+        catch (JSException) { }
+    }
+}

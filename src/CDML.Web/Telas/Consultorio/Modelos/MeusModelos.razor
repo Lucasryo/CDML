@@ -1,0 +1,342 @@
+@page "/consultorio/modelos"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(PermissoesDoConsultorio.Atender)]
+@using CDML.Aplicacao.Consultorio
+@using CDML.Dominio.Consultorio
+@inject IDocumentosNaTela Servico
+@inject Notificacoes Notificacoes
+@inject Dialogos Dialogos
+@inject NavigationManager Nav
+@inject ILogger<MeusModelos> Log
+@* Os modelos do médico num lugar só: fichas de anamnese e de evolução (campos texto, sim/não e número; só dele ou de toda a
+   especialidade), textos prontos (laudo, encaminhamento, termo de consentimento e frases da evolução) e CIDs favoritos.
+   A aba fica no endereço (?aba=). Arquivar tira da lista e não muda o que já foi preenchido. *@
+
+<PageTitle>Meus modelos · CDML</PageTitle>
+<CabecalhoDaPagina Titulo="Meus modelos" Serve="Os modelos que aparecem no atendimento: fichas de anamnese e evolução, textos prontos e CIDs favoritos."
+                   Voltar="consultorio" RotuloDoVoltar="Voltar ao Meu dia" />
+
+@if (_carregando && _m is null)
+{
+    <p class="so-leitor" role="status">Lendo os modelos…</p>
+    <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+}
+else if (_falhou)
+{
+    <FalhaAoCarregar Titulo="Falha ao ler os modelos" Texto="Os modelos não foram lidos. Nada foi alterado." OnTentarDeNovo="CarregarAsync" />
+}
+else if (_m is not { Ligado: true } m)
+{
+    <EstadoVazio Titulo="Seu usuário não é de um profissional" Texto="@BaseDoConsultorio.FraseSemProfissional" />
+}
+else
+{
+    <Abas Itens="AsAbas(m)" Ativa="@AbaAtiva" AtivaChanged="TrocarAba" Rotulo="Modelos" />
+    <div class="ficha-corpo entra" @key="AbaAtiva" data-aba="@AbaAtiva">
+        @switch (AbaAtiva)
+        {
+            case "textos": @Textos(m) break;
+            case "cids": @Cids(m) break;
+            default: @Fichas(m) break;
+        }
+    </div>
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "aba")] public string? AbaNaUrl { get; set; }
+
+    private sealed class FormularioDaFicha
+    {
+        public Guid? Id { get; set; }
+        public UsoDoModeloDeFicha Uso { get; set; } = UsoDoModeloDeFicha.Anamnese;
+        public string? Nome { get; set; }
+        public bool DaEspecialidade { get; set; }
+        public List<LinhaDoCampo> Campos { get; } = [];
+    }
+
+    private sealed class LinhaDoCampo
+    {
+        public string? Rotulo { get; set; }
+        public string Tipo { get; set; } = nameof(TipoDeCampo.Texto);
+        public string? Unidade { get; set; }
+    }
+
+    private sealed class FormularioDoTexto
+    {
+        public Guid? Id { get; set; }
+        public string Tipo { get; set; } = nameof(TipoDeModeloDeTexto.Laudo);
+        public string? Nome { get; set; }
+        public string? Texto { get; set; }
+    }
+
+    private static readonly string[] Ids = ["fichas", "textos", "cids"];
+
+    private static readonly IReadOnlyList<Opcao> TiposDeCampo =
+        Enum.GetValues<TipoDeCampo>().Select(t => new Opcao(t.ToString(), RotulosDosDocumentos.Rotulo(t))).ToList();
+
+    private static readonly IReadOnlyList<Opcao> TiposDeTexto =
+        Enum.GetValues<TipoDeModeloDeTexto>().Select(t => new Opcao(t.ToString(), RotulosDosDocumentos.Rotulo(t))).ToList();
+
+    private ModelosDoProfissional? _m;
+    private bool _carregando = true, _falhou;
+    private FormularioDaFicha? _ficha;
+    private FormularioDoTexto? _texto;
+    private string? _cid, _cidDescricao;
+    private ResultadoDaAcao? _rFicha, _rTexto, _rCid;
+
+    private string AbaAtiva => Ids.Contains(AbaNaUrl) ? AbaNaUrl! : "fichas";
+
+    private static IReadOnlyList<Aba> AsAbas(ModelosDoProfissional m) =>
+    [
+        new("fichas", "Fichas", m.Fichas.Count), new("textos", "Textos prontos", m.Textos.Count), new("cids", "CIDs favoritos", m.Cids.Count),
+    ];
+
+    protected override Task OnInitializedAsync() => CarregarAsync();
+
+    private async Task CarregarAsync()
+    {
+        _carregando = true;
+        _falhou = false;
+        try
+        {
+            _m = await Servico.ModelosAsync();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogError(ex, "Meus modelos: não lidos");
+            _falhou = true;
+        }
+        finally
+        {
+            _carregando = false;
+        }
+    }
+
+    private void TrocarAba(string aba) => Nav.NavigateTo(Nav.GetUriWithQueryParameter("aba", aba == "fichas" ? null : aba), replace: true);
+
+    // ─────────────────────────── Fichas ───────────────────────────
+    private RenderFragment Fichas(ModelosDoProfissional m) => __builder =>
+    {
+        <div class="linha g-8">
+            <p class="t-12 suave cresce">O modelo aparece ao abrir o atendimento. Marcado para a especialidade, vale para todos de @(m.Especialidade ?? "sua especialidade").</p>
+            <Botao Tipo="principal" Icone="mais" OnClick="NovaFicha" data-acao="nova-ficha">Novo modelo de ficha</Botao>
+        </div>
+        @if (_ficha is { } f)
+        {
+            <form class="cartao pilha g-16 entra" @onsubmit="SalvarFichaAsync" @onsubmit:preventDefault data-form-modelo-ficha>
+                <div class="linha g-8" role="group" aria-label="Uso">
+                    @foreach (var uso in new[] { UsoDoModeloDeFicha.Anamnese, UsoDoModeloDeFicha.Evolucao })
+                    {
+                        <button type="button" class="filtro" aria-pressed="@(f.Uso == uso ? "true" : "false")" disabled="@(f.Id is not null)" @onclick="() => f.Uso = uso" data-uso="@uso">@RotulosDosDocumentos.Rotulo(uso)</button>
+                    }
+                </div>
+                <CampoTexto Rotulo="Nome do modelo" Id="mf-nome" @bind-Valor="f.Nome" Exemplo="Primeira consulta" Erro="@_rFicha?.Erro("Nome")" />
+                @if (m.Especialidade is { } esp)
+                {
+                    <label class="marca"><input type="checkbox" checked="@f.DaEspecialidade" @onchange="e => f.DaEspecialidade = e.Value is true" data-campo-especialidade /> Usar para toda a @esp</label>
+                }
+                <div class="pilha g-8" data-campos>
+                    <span class="t-12 suave">Campos</span>
+                    @for (var i = 0; i < f.Campos.Count; i++)
+                    {
+                        var c = f.Campos[i];
+                        var n = i;
+                        <div class="doc-v8__linha-campo" data-campo-linha>
+                            <CampoTexto Rotulo="@($"Campo {n + 1}")" Id="@($"mf-c{n}")" @bind-Valor="c.Rotulo" Exemplo="Fuma?" />
+                            <CampoSelecao Rotulo="Tipo" Id="@($"mf-t{n}")" Opcoes="TiposDeCampo" @bind-Valor="c.Tipo" />
+                            @if (c.Tipo == nameof(TipoDeCampo.Numero)) {<CampoTexto Rotulo="Unidade" Id="@($"mf-u{n}")" @bind-Valor="c.Unidade" Opcional="true" Exemplo="mg/dL" />}
+                            else {<span></span>}
+                            <Botao Tipo="texto" Compacto="true" Icone="lixeira" RotuloAcessivel="@($"Tirar o campo {n + 1}")" OnClick="() => f.Campos.RemoveAt(n)" />
+                        </div>
+                    }
+                    @if (_rFicha?.Erro("Campos") is { } erroCampos) {<p class="erro-msg" role="alert" data-erro-campo><Icone Nome="erro" /><span>@erroCampos</span></p>}
+                    <div><Botao Tipo="texto" Compacto="true" Icone="mais" OnClick="() => f.Campos.Add(new LinhaDoCampo())" data-acao="mais-campo">Mais um campo</Botao></div>
+                </div>
+                <div class="linha g-8">
+                    <Botao Tipo="principal" Enviar="true" RotuloAoGravar="Salvando…" data-acao="salvar-modelo-ficha">Salvar modelo</Botao>
+                    <Botao Tipo="texto" OnClick="() => _ficha = null">Cancelar</Botao>
+                </div>
+            </form>
+        }
+        @if (m.Fichas.Count == 0)
+        {
+            <EstadoVazio Titulo="Nenhum modelo de ficha" Texto="Crie a anamnese que você repete em toda primeira consulta: os campos aparecem prontos no atendimento." />
+        }
+        else
+        {
+            <ul class="ficha-lista cartao" aria-label="Modelos de ficha">
+                @foreach (var x in m.Fichas)
+                {
+                    <li class="ficha-lista__item" data-modelo-ficha="@x.Nome">
+                        <div class="ficha-lista__linha doc-v8__linha-modelo">
+                            <Celula Sub="@(string.Join(" · ", x.Campos.Take(4).Select(c => c.Rotulo)))">@x.Nome</Celula>
+                            <span class="cresce"></span>
+                            <Selo Texto="@RotulosDosDocumentos.Rotulo(x.Uso)" Tipo="@(x.Uso == UsoDoModeloDeFicha.Anamnese ? "info" : "")" />
+                            @if (x.DaEspecialidade) {<Selo Texto="@(x.Especialidade ?? string.Empty)" Tipo="sucesso" data-da-especialidade />}
+                            <span class="t-12 suave num">@x.Campos.Count @(x.Campos.Count == 1 ? "campo" : "campos")</span>
+                            @if (x.Meu)
+                            {
+                                <Botao Tipo="texto" Compacto="true" OnClick="() => EditarFicha(x)" data-acao="editar-ficha">Editar</Botao>
+                                <Botao Tipo="texto" Compacto="true" OnClick="() => ArquivarFichaAsync(x)" data-acao="arquivar-ficha">Arquivar</Botao>
+                            }
+                        </div>
+                    </li>
+                }
+            </ul>
+        }
+    };
+
+    private void NovaFicha()
+    {
+        _rFicha = null;
+        _ficha = new FormularioDaFicha();
+        _ficha.Campos.Add(new LinhaDoCampo());
+        _ficha.Campos.Add(new LinhaDoCampo { Tipo = nameof(TipoDeCampo.SimNao) });
+    }
+
+    private void EditarFicha(ModeloDeFichaNaTela x)
+    {
+        _rFicha = null;
+        _ficha = new FormularioDaFicha { Id = x.Id, Uso = x.Uso, Nome = x.Nome, DaEspecialidade = x.DaEspecialidade };
+        _ficha.Campos.AddRange(x.Campos.Select(c => new LinhaDoCampo { Rotulo = c.Rotulo, Tipo = c.Tipo.ToString(), Unidade = c.Unidade }));
+    }
+
+    private async Task SalvarFichaAsync()
+    {
+        if (_ficha is not { } f || _m is not { } m) return;
+        var campos = f.Campos.Select(c => new CampoNaTela(c.Rotulo ?? string.Empty, Enum.TryParse<TipoDeCampo>(c.Tipo, out var t) ? t : TipoDeCampo.Texto, c.Unidade)).ToList();
+        _rFicha = await Servico.SalvarModeloDeFichaAsync(f.Id, new ModeloDeFichaInformado(f.Uso, f.Nome, f.DaEspecialidade ? m.Especialidade : null, campos));
+        if (!_rFicha.Ok) { if (_rFicha.Erros.Count == 0) Notificacoes.Erro(_rFicha.Mensagem); return; }
+        Notificacoes.Sucesso(_rFicha.Mensagem);
+        _ficha = null;
+        _rFicha = null;
+        await CarregarAsync();
+    }
+
+    private async Task ArquivarFichaAsync(ModeloDeFichaNaTela x)
+    {
+        if (!await Dialogos.ConfirmarAsync($"Arquivar \"{x.Nome}\"?", "Ele sai da lista do atendimento. As fichas já preenchidas continuam como estão.", "Arquivar")) return;
+        var r = await Servico.ArquivarModeloDeFichaAsync(x.Id);
+        if (!r.Ok) { Notificacoes.Erro(r.Mensagem); return; }
+        Notificacoes.Sucesso(r.Mensagem);
+        await CarregarAsync();
+    }
+
+    // ─────────────────────────── Textos prontos ───────────────────────────
+    private RenderFragment Textos(ModelosDoProfissional m) => __builder =>
+    {
+        <div class="linha g-8">
+            <p class="t-12 suave cresce">No termo, {paciente}, {profissional} e {data} saem preenchidos. A frase da evolução entra no texto com um clique.</p>
+            <Botao Tipo="principal" Icone="mais" OnClick="() => { _rTexto = null; _texto = new FormularioDoTexto(); }" data-acao="novo-texto">Novo texto</Botao>
+        </div>
+        @if (_texto is { } t)
+        {
+            <form class="cartao pilha g-16 entra" @onsubmit="SalvarTextoAsync" @onsubmit:preventDefault data-form-texto>
+                <div class="atendimento-atestado">
+                    <CampoSelecao Rotulo="Para" Id="mt-tipo" Opcoes="TiposDeTexto" @bind-Valor="t.Tipo" Classe="larg-campo-medio" Atributos="@(t.Id is null ? null : new Dictionary<string, object> { ["disabled"] = true })" />
+                    <CampoTexto Rotulo="Nome" Id="mt-nome" @bind-Valor="t.Nome" Opcional="@(t.Tipo == nameof(TipoDeModeloDeTexto.FraseDaEvolucao))" Exemplo="Infiltração no joelho" Erro="@_rTexto?.Erro("Nome")" />
+                </div>
+                <Campo Rotulo="Texto" Id="mt-texto" Erro="@_rTexto?.Erro("Texto")">
+                    <textarea class="entrada atendimento-texto" id="mt-texto" rows="6" value="@t.Texto" @oninput="e => t.Texto = e.Value?.ToString()"></textarea>
+                </Campo>
+                <div class="linha g-8">
+                    <Botao Tipo="principal" Enviar="true" RotuloAoGravar="Salvando…" data-acao="salvar-texto">Salvar</Botao>
+                    <Botao Tipo="texto" OnClick="() => _texto = null">Cancelar</Botao>
+                </div>
+            </form>
+        }
+        @if (m.Textos.Count == 0)
+        {
+            <EstadoVazio Titulo="Nenhum texto pronto" Texto="Guarde o laudo, o encaminhamento ou o termo que você repete, e as frases da evolução." />
+        }
+        else
+        {
+            @foreach (var g in m.Textos.GroupBy(x => x.Tipo))
+            {
+                <section class="pilha g-8" data-grupo-texto="@g.Key">
+                    <h2 class="cartao__titulo">@RotulosDosDocumentos.Rotulo(g.Key)</h2>
+                    <ul class="ficha-lista cartao">
+                        @foreach (var x in g)
+                        {
+                            <li class="ficha-lista__item" data-texto="@x.Nome">
+                                <div class="ficha-lista__linha doc-v8__linha-modelo">
+                                    <Celula Sub="@Encurtar(x.Texto)">@x.Nome</Celula>
+                                    <span class="cresce"></span>
+                                    <Botao Tipo="texto" Compacto="true" OnClick="() => { _rTexto = null; _texto = new FormularioDoTexto { Id = x.Id, Tipo = x.Tipo.ToString(), Nome = x.Nome, Texto = x.Texto }; }">Editar</Botao>
+                                    <Botao Tipo="texto" Compacto="true" OnClick="() => ArquivarTextoAsync(x)">Arquivar</Botao>
+                                </div>
+                            </li>
+                        }
+                    </ul>
+                </section>
+            }
+        }
+    };
+
+    private static string Encurtar(string t) => t.Length <= 96 ? t : string.Concat(t.AsSpan(0, 95), "…");
+
+    private async Task SalvarTextoAsync()
+    {
+        if (_texto is not { } t) return;
+        var tipo = Enum.TryParse<TipoDeModeloDeTexto>(t.Tipo, out var x) ? x : TipoDeModeloDeTexto.Laudo;
+        _rTexto = await Servico.SalvarTextoAsync(t.Id, new ModeloDeTextoInformado(tipo, t.Nome, t.Texto));
+        if (!_rTexto.Ok) { if (_rTexto.Erros.Count == 0) Notificacoes.Erro(_rTexto.Mensagem); return; }
+        Notificacoes.Sucesso(_rTexto.Mensagem);
+        _texto = null;
+        _rTexto = null;
+        await CarregarAsync();
+    }
+
+    private async Task ArquivarTextoAsync(ModeloDeTextoNaTela x)
+    {
+        var r = await Servico.ArquivarTextoAsync(x.Id);
+        if (!r.Ok) { Notificacoes.Erro(r.Mensagem); return; }
+        Notificacoes.Sucesso(r.Mensagem);
+        await CarregarAsync();
+    }
+
+    // ─────────────────────────── CIDs favoritos ───────────────────────────
+    private RenderFragment Cids(ModelosDoProfissional m) => __builder =>
+    {
+        <form class="cartao atendimento-atestado" @onsubmit="FavoritarAsync" @onsubmit:preventDefault data-form-cid>
+            <CampoTexto Rotulo="CID" Id="mc-cid" @bind-Valor="_cid" Exemplo="J06.9" Classe="larg-campo-curto" Erro="@_rCid?.Erro("Cid")" />
+            <CampoTexto Rotulo="Descrição" Id="mc-desc" @bind-Valor="_cidDescricao" Opcional="true" Exemplo="Resfriado" Erro="@_rCid?.Erro("Descricao")" />
+            <Botao Tipo="principal" Enviar="true" RotuloAoGravar="Guardando…" data-acao="favoritar">Guardar</Botao>
+        </form>
+        @if (m.Cids.Count == 0)
+        {
+            <EstadoVazio Titulo="Nenhum CID favorito" Texto="Os CIDs que você usa sempre ficam a um clique, embaixo do campo CID do atendimento." />
+        }
+        else
+        {
+            <ul class="ficha-lista cartao" aria-label="CIDs favoritos">
+                @foreach (var c in m.Cids)
+                {
+                    <li class="ficha-lista__item" data-cid="@c.Cid">
+                        <div class="ficha-lista__linha doc-v8__linha-modelo">
+                            <span class="num forte">@c.Cid</span><span class="cresce">@c.Descricao</span>
+                            <Botao Tipo="texto" Compacto="true" Icone="lixeira" OnClick="() => DesfavoritarAsync(c)" RotuloAcessivel="@($"Tirar {c.Cid} dos favoritos")" />
+                        </div>
+                    </li>
+                }
+            </ul>
+        }
+    };
+
+    private async Task FavoritarAsync()
+    {
+        _rCid = await Servico.FavoritarCidAsync(_cid, _cidDescricao);
+        if (!_rCid.Ok) { if (_rCid.Erros.Count == 0) Notificacoes.Erro(_rCid.Mensagem); return; }
+        Notificacoes.Sucesso(_rCid.Mensagem);
+        _cid = _cidDescricao = null;
+        _rCid = null;
+        await CarregarAsync();
+    }
+
+    private async Task DesfavoritarAsync(CidFavoritoNaTela c)
+    {
+        var r = await Servico.DesfavoritarCidAsync(c.Id);
+        if (!r.Ok) { Notificacoes.Erro(r.Mensagem); return; }
+        Notificacoes.Sucesso(r.Mensagem);
+        await CarregarAsync();
+    }
+}

@@ -1,0 +1,170 @@
+@using CDML.Aplicacao.Consultorio
+@using CDML.Dominio.Consultorio
+@inject IDocumentosNaTela Servico
+@inject Notificacoes Notificacoes
+@* A ficha estruturada do atendimento: anamnese e evolução com campos simples (texto, sim/não, número), pelo modelo do
+   profissional ou da especialidade. Ao abrir, o modelo já vem escolhido (o do profissional, senão o da especialidade); a
+   pessoa troca com um clique. Grava enquanto o atendimento está aberto; finalizado, a ficha só se lê. *@
+
+@if (Extras is { } x && (x.ModelosDeFicha.Count > 0 || x.Fichas.Count > 0))
+{
+    <section class="cartao pilha g-16" aria-labelledby="at-ficha" data-ficha-estruturada>
+        <div class="linha g-8">
+            <h2 id="at-ficha" class="cartao__titulo cresce">Ficha</h2>
+            <div class="linha g-8" role="group" aria-label="Anamnese ou evolução">
+                @foreach (var uso in new[] { UsoDoModeloDeFicha.Anamnese, UsoDoModeloDeFicha.Evolucao })
+                {
+                    <button type="button" class="filtro" aria-pressed="@(_uso == uso ? "true" : "false")" @onclick="() => Trocar(uso)" data-uso="@uso">
+                        @RotulosDosDocumentos.Rotulo(uso)@if (x.Fichas.Any(f => f.Uso == uso)) {<span class="doc-v8__feito" aria-label="gravada"> ✓</span>}
+                    </button>
+                }
+            </div>
+        </div>
+        @if (PodeEditar)
+        {
+            var modelos = x.ModelosDe(_uso).ToList();
+            @if (modelos.Count == 0)
+            {
+                <p class="t-12 suave">Nenhum modelo de @RotulosDosDocumentos.Rotulo(_uso).ToLowerInvariant(). <a class="link" href="consultorio/modelos">Criar em Meus modelos</a></p>
+            }
+            else
+            {
+                <span class="atendimento-modelos" role="group" aria-label="Modelos">
+                    @foreach (var m in modelos)
+                    {
+                        <button type="button" class="filtro" aria-pressed="@(_modelo?.Id == m.Id ? "true" : "false")" @onclick="() => Escolher(m)" data-modelo-ficha="@m.Nome">
+                            @m.Nome@if (m.DaEspecialidade) {<span class="t-12 suave"> · @m.Especialidade</span>}
+                        </button>
+                    }
+                </span>
+                @if (_modelo is { } mod)
+                {
+                    <form class="doc-v8__campos entra" @key="mod.Id" @onsubmit="SalvarAsync" @onsubmit:preventDefault data-form-ficha="@mod.Nome">
+                        @foreach (var c in mod.Campos)
+                        {
+                            var id = $"ficha-{mod.Campos.ToList().IndexOf(c)}";
+                            @switch (c.Tipo)
+                            {
+                                case TipoDeCampo.SimNao:
+                                    <fieldset class="doc-v8__simnao" data-campo="@c.Rotulo">
+                                        <legend class="t-12 suave">@c.Rotulo</legend>
+                                        <div class="linha g-8">
+                                            @foreach (var v in new[] { "sim", "não" })
+                                            {
+                                                <button type="button" class="filtro" aria-pressed="@(Valor(c) == v ? "true" : "false")" @onclick="() => Marcar(c, v)">@(v == "sim" ? "Sim" : "Não")</button>
+                                            }
+                                        </div>
+                                    </fieldset>
+                                    break;
+                                case TipoDeCampo.Numero:
+                                    <CampoTexto Rotulo="@(c.Unidade is null ? c.Rotulo : $"{c.Rotulo} ({c.Unidade})")" Id="@id" Numerico="true" Opcional="true"
+                                                Valor="@Valor(c)" ValorChanged="v => _respostas[c.Rotulo] = v" Classe="larg-campo-medio" />
+                                    break;
+                                default:
+                                    <CampoTexto Rotulo="@c.Rotulo" Id="@id" Opcional="true" Valor="@Valor(c)" ValorChanged="v => _respostas[c.Rotulo] = v" Classe="doc-v8__campo-largo" />
+                                    break;
+                            }
+                        }
+                        @if ((_r?.Erro("Respostas") ?? _r?.Erro("Modelo")) is { } erro) {<p class="erro-msg doc-v8__campo-largo" role="alert" data-erro-campo><Icone Nome="erro" /><span>@erro</span></p>}
+                        <div class="doc-v8__campo-largo linha g-8">
+                            <Botao Enviar="true" RotuloAoGravar="Salvando…" data-acao="salvar-ficha">Salvar ficha</Botao>
+                            @if (Gravada(_uso) is { } f) {<span class="t-12 suave" data-ficha-salva>salva @Formato.Hora(f.AlteradaEm)</span>}
+                        </div>
+                    </form>
+                }
+            }
+        }
+        else if (Gravada(_uso) is { } lida)
+        {
+            <p class="t-12 suave">@lida.Modelo</p>
+            <dl class="dados" data-ficha-lida>
+                @foreach (var r in lida.Respostas.Where(r => r.Valor is not null))
+                {
+                    <dt>@r.Rotulo</dt><dd>@r.Valor@(r.Unidade is null ? null : $" {r.Unidade}")</dd>
+                }
+            </dl>
+        }
+        else
+        {
+            <p class="t-12 suave">Sem ficha de @RotulosDosDocumentos.Rotulo(_uso).ToLowerInvariant() neste atendimento.</p>
+        }
+    </section>
+}
+
+@code {
+    [Parameter, EditorRequired] public Guid AtendimentoId { get; set; }
+
+    [Parameter] public bool PodeEditar { get; set; }
+
+    [Parameter] public ExtrasDoAtendimento? Extras { get; set; }
+
+    [Parameter] public EventCallback AoSalvar { get; set; }
+
+    private UsoDoModeloDeFicha _uso = UsoDoModeloDeFicha.Anamnese;
+    private ModeloDeFichaNaTela? _modelo;
+    private Guid? _preparadoPara;
+    private Dictionary<string, string?> _respostas = new(StringComparer.OrdinalIgnoreCase);
+    private ResultadoDaAcao? _r;
+
+    protected override void OnParametersSet()
+    {
+        // Ao abrir (ou quando os extras chegam), já vem o modelo: o da ficha gravada, senão o sugerido.
+        if (Extras is { } x && _preparadoPara != x.AtendimentoId)
+        {
+            _preparadoPara = x.AtendimentoId;
+            Preparar();
+        }
+    }
+
+    private FichaPreenchidaNaTela? Gravada(UsoDoModeloDeFicha uso) => Extras?.Fichas.FirstOrDefault(f => f.Uso == uso);
+
+    private void Trocar(UsoDoModeloDeFicha uso)
+    {
+        _uso = uso;
+        _r = null;
+        Preparar();
+    }
+
+    private void Preparar()
+    {
+        if (Extras is not { } x) return;
+        var gravada = Gravada(_uso);
+        var id = gravada?.ModeloId ?? (x.Sugerido.TryGetValue(_uso, out var s) ? s : (Guid?)null);
+        _modelo = x.ModelosDe(_uso).FirstOrDefault(m => m.Id == id) ?? x.ModelosDe(_uso).FirstOrDefault();
+        _respostas = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+        if (gravada is not null && _modelo?.Id == gravada.ModeloId)
+        {
+            foreach (var r in gravada.Respostas) _respostas[r.Rotulo] = r.Valor;
+        }
+    }
+
+    private void Escolher(ModeloDeFichaNaTela m)
+    {
+        var antes = _respostas;
+        _modelo = m;
+        _r = null;
+
+        // Trocar de modelo leva junto o que já foi respondido nos campos de mesmo nome.
+        _respostas = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+        foreach (var c in m.Campos.Where(c => antes.ContainsKey(c.Rotulo))) _respostas[c.Rotulo] = antes[c.Rotulo];
+    }
+
+    private string? Valor(CampoNaTela c) => _respostas.TryGetValue(c.Rotulo, out var v) ? v : null;
+
+    private void Marcar(CampoNaTela c, string v) => _respostas[c.Rotulo] = Valor(c) == v ? null : v;
+
+    private async Task SalvarAsync()
+    {
+        if (_modelo is not { } m) return;
+        _r = await Servico.PreencherFichaAsync(AtendimentoId, m.Id, _respostas);
+        if (!_r.Ok)
+        {
+            if (_r.Erros.Count == 0) Notificacoes.Erro(_r.Mensagem);
+            return;
+        }
+
+        Notificacoes.Sucesso(_r.Mensagem);
+        _r = null;
+        await AoSalvar.InvokeAsync();
+    }
+}
