@@ -1,3 +1,4 @@
+using CDML.Aplicacao.Consultorio;
 using CDML.Aplicacao.Analise;
 using CDML.Aplicacao.Cadastros;
 using CDML.Aplicacao.Cobranca;
@@ -52,7 +53,7 @@ public class MontagemDoFinanceiroTests
         construtor.Services.AddFaturamento();
         construtor.Services.AddAnalise();
         construtor.Services.AddRecepcao();
-        CDML.Aplicacao.Consultorio.RegistroDoConsultorio.AddConsultorio(construtor.Services);
+        construtor.Services.AddConsultorio();
         construtor.Services.AddCobranca();
         construtor.Services.AddCobrancaNaInfraestrutura(construtor.Configuration);
         construtor.Services.AddTelas();

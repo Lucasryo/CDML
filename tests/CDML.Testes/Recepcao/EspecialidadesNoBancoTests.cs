@@ -213,7 +213,7 @@ public class EspecialidadesNoBancoTests
         var marcar = await a.Servico<IServicoDaAgenda>().MarcarAsync(new DadosDoAgendamento(paciente, prof.Valor, Sexta, new TimeOnly(9, 0), TipoDeAgendamento.Exame, null,
             TipoDeAtendimentoId: orelhinha.Valor));
         (marcar.Sucesso, marcar.Campo).Should().Be((false, "tipo"));
-        marcar.Mensagem.Should().Be("Teste da orelhinha é feito em parceria, via convênio: não ocupa a agenda da clínica. Registre o pedido em Pré-atendimento › Exames em parceria (gera a guia para o convênio).");
+        marcar.Mensagem.Should().Be("Teste da orelhinha é feito em parceria, via convênio: não ocupa a agenda da clínica. Registre o pedido em Recepção › Exames em parceria (gera a guia para o convênio).");
         (await marcacao.IncluirNaEsperaAsync(new DadosDaEspera(paciente, prof.Valor, null, orelhinha.Valor, PeriodoDoDia.Qualquer, null, null, PrioridadeDaEspera.Normal, null)))
             .Campo.Should().Be("tipo");
         (await a.Servico<IConsultasDaAgenda>().ProximosHorariosAsync(new BuscaDeHorario(null, null, orelhinha.Valor, Sexta))).Should().BeEmpty();

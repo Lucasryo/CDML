@@ -1,0 +1,27 @@
+@page "/recepcao/exames-em-parceria"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(P.Ver)]
+@using P = CDML.Aplicacao.Recepcao.PermissoesDaRecepcao
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
+@* Os exames em parceria (feitos via convênio, geram guia; não ocupam a agenda). Moravam numa aba do Pré-atendimento, que saiu
+   (pedido do dono, 16/11/2026); a lista e o formulário são o mesmo componente (ExamesEmParceria). *@
+
+<PageTitle>Exames em parceria · CDML</PageTitle>
+<CabecalhoDaPagina Titulo="Exames em parceria" Serve="Exames feitos via convênio, em parceria: não ocupam a agenda e geram o rascunho da guia para o faturamento.">
+    <Acoes>
+        @if (Usuario.Pode(P.PedirExameEmParceria))
+        {
+            <Botao Tipo="principal" Icone="mais" OnClick="AbrirAsync" data-acao="pedir-parceria-topo">Pedir exame em parceria</Botao>
+        }
+    </Acoes>
+</CabecalhoDaPagina>
+
+<ExamesEmParceria @ref="_lista" />
+
+@code {
+    private ExamesEmParceria? _lista;
+
+    private async Task AbrirAsync()
+    {
+        if (_lista is not null) await _lista.Abrir();
+    }
+}

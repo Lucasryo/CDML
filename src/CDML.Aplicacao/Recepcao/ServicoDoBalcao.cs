@@ -447,7 +447,9 @@ public sealed class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAtual usua
     /// <summary>Por que este atendimento não se recebe no balcão agora; nulo quando pode.</summary>
     private string? ImpedimentoDoAtendimento(Agendamento a) =>
         a.ConvenioId is not null ? "Atendimento de convênio: não se cobra no balcão (vai para o faturamento)."
-        : a.Situacao is not (SituacaoDoAgendamento.Chegou or SituacaoDoAgendamento.EmAtendimento or SituacaoDoAgendamento.Atendido) ? "Registre a chegada antes de receber."
+        // Particular paga antes ou depois da consulta, como a clínica preferir (pedido do dono, 16/11/2026): marcado para hoje
+        // já se recebe; faltou ou cancelado, não.
+        : a.Situacao is SituacaoDoAgendamento.Faltou or SituacaoDoAgendamento.Cancelado ? "Atendimento cancelado ou com falta: não há o que receber."
         : a.Data != Hoje ? "O balcão recebe só os atendimentos de hoje. Outro dia, fale com o financeiro."
         : null;
 

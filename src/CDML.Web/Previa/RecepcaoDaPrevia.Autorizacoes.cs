@@ -4,31 +4,22 @@ using CDML.Dominio.Cadastros;
 using CDML.Dominio.Faturamento;
 using CDML.Dominio.Financeiro;
 using CDML.Dominio.Recepcao;
-using CDML.Web.Contratos;
-using CDML.Web.Ligacoes;
 using Contraparte = CDML.Dominio.Cadastros.Contraparte;
 
 namespace CDML.Web.Previa;
 
 /// <summary>
-/// O pré-atendimento na prévia: dois convênios que pedem autorização (um "só nos procedimentos", com o código do ultrassom e do
+/// A autorização prévia do convênio na prévia: dois convênios que pedem autorização (um "só nos procedimentos", com o código do ultrassom e do
 /// eletrocardiograma; outro "sempre"), exames e consultas de convênio nos próximos dias em todos os estados da autorização (a
-/// pedir, aguardando, autorizada, negada, vence antes do dia) e as ligações de hoje. As confirmações e os pedidos dos pacientes
+/// pedir, aguardando, autorizada, negada, vence antes do dia), que a agenda mostra. As confirmações e os pedidos dos pacientes
 /// são do WhatsApp (WhatsAppDaPrevia). Tudo fictício; os serviços são os do motor.
 /// </summary>
 public sealed partial class RecepcaoDaPrevia
 {
-    public IPreAtendimentoNaTela PreAtendimento(IServiceProvider sp)
-    {
-        var (dados, usuario, relogio) = Partes(sp);
-        var servico = new ServicoDoPreAtendimento(dados, usuario, relogio, _calendario);
-        return new PreAtendimentoSobreOMotor(servico, servico);
-    }
-
     private const string CodigoDoUltrassom = "40901122";
     private const string CodigoDoEletro = "40101010";
 
-    private static void SemearPreAtendimento(DadosEmMemoria d, DateOnly hoje, ICalendarioDeDiasUteis calendario, Autor autor, DateTimeOffset agora,
+    private static void SemearAutorizacoes(DadosEmMemoria d, DateOnly hoje, ICalendarioDeDiasUteis calendario, Autor autor, DateTimeOffset agora,
         DateTimeOffset agoraReal)
     {
         // Os convênios que pedem autorização (é cadastro do convênio: o código da recepção não sabe nome de operadora).
@@ -121,27 +112,5 @@ public sealed partial class RecepcaoDaPrevia
         // Mais à frente, sem pressa: a pedir.
         Marcar("Kátia Ventura Malta", caio, dias[5], ultrassom, vitalis.Id);
         Marcar("Giovana Teles Arruda", livia, dias[5], consulta, costa.Id);
-
-        // As ligações de hoje (o indicador): do começo do expediente até agora.
-        var inicioDoDia = new DateTimeOffset(hoje.ToDateTime(new TimeOnly(8, 0)), Fuso);
-        var quem = pacientes.Values.ToList();
-        var motivos = new[]
-        {
-            MotivoDaLigacao.Agendar, MotivoDaLigacao.Confirmar, MotivoDaLigacao.Agendar, MotivoDaLigacao.Remarcar, MotivoDaLigacao.Convenio, MotivoDaLigacao.Informacao,
-            MotivoDaLigacao.Agendar, MotivoDaLigacao.ResultadoOuDocumento, MotivoDaLigacao.Cancelar, MotivoDaLigacao.Agendar, MotivoDaLigacao.Recado, MotivoDaLigacao.Informacao,
-        };
-        for (var i = 0; i < motivos.Length; i++)
-        {
-            var quando = inicioDoDia.AddMinutes(18 + i * 23);
-            if (quando > agoraReal && i > 3) break;
-            var paciente = motivos[i] == MotivoDaLigacao.Informacao ? (Guid?)null : quem[(i * 7) % quem.Count];
-            var obs = motivos[i] switch
-            {
-                MotivoDaLigacao.Informacao => "Quis saber se atende o convênio da empresa nova",
-                MotivoDaLigacao.Recado => "Pede retorno da Dra. sobre o horário de sexta",
-                _ => null,
-            };
-            d.Por(LigacaoRecebida.Registrar(paciente, motivos[i], null, obs, autor, quando));
-        }
     }
 }

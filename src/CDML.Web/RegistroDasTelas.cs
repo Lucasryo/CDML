@@ -25,6 +25,7 @@ public static class RegistroDasTelas
         Ligar<IContagensDoMenu, Ligacoes.ContagensSobreOMotor>(servicos);
         Ligar<IPainelFinanceiro, Ligacoes.PainelSobreOMotor>(servicos);
         Ligar<IPainelVivo, Ligacoes.PainelVivoSobreOMotor>(servicos);
+        Ligar<Telas.Financeiro.IInicioDoParticular, Telas.Financeiro.InicioDoParticularSobreOMotor>(servicos);
         Ligar<IContasAReceber, Ligacoes.ContasAReceberSobreOMotor>(servicos);
         Ligar<IContasAPagar, Ligacoes.ContasAPagarSobreOMotor>(servicos);
         Ligar<ICaixaDoDia, Ligacoes.CaixaSobreOMotor>(servicos);
@@ -53,10 +54,7 @@ public static class RegistroDasTelas
         Ligar<IBalcaoNaTela, Ligacoes.BalcaoSobreOMotor>(servicos);
         Ligar<ITabelaDoParticularNaTela, Ligacoes.TabelaDoParticularSobreOMotor>(servicos);
         Ligar<IMarcacaoNaTela, Ligacoes.MarcacaoSobreOMotor>(servicos);
-        Ligar<IPreAtendimentoNaTela, Ligacoes.PreAtendimentoSobreOMotor>(servicos);
         Ligar<IExamesEmParceriaNaTela, Ligacoes.ExamesEmParceriaSobreOMotor>(servicos);
-        // O atalho "Ligação" (moldura, Ctrl K, Pré-atendimento): uma porta por circuito para o mesmo painel.
-        servicos.TryAddScoped<PortaDaLigacao>();
         Ligar<IPendenciasNaTela, Ligacoes.PendenciasSobreOMotor>(servicos);
         Ligar<IMesaNaTela, Ligacoes.MesaSobreOMotor>(servicos);
         Ligar<IRetencaoNaTela, Ligacoes.RetencaoSobreOMotor>(servicos);
@@ -91,6 +89,7 @@ public static class RegistroDasTelas
         servicos.AddScoped<IContagensDoMenu, ContagensDaPrevia>();
         servicos.AddScoped<IPainelFinanceiro, PainelDaPrevia>();
         servicos.AddScoped<IPainelVivo, PainelVivoDaPrevia>();
+        servicos.AddScoped<Telas.Financeiro.IInicioDoParticular, Telas.Financeiro.InicioDoParticularDaPrevia>();
         servicos.AddScoped<IContasAReceber, ContasAReceberDaPrevia>();
         servicos.AddScoped<IContasAPagar, ContasAPagarDaPrevia>();
         servicos.AddScoped<ICaixaDoDia, CaixaDaPrevia>();
@@ -127,7 +126,6 @@ public static class RegistroDasTelas
         servicos.AddScoped<IBalcaoNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Balcao(sp));
         servicos.AddScoped<ITabelaDoParticularNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().TabelaDoParticular(sp));
         servicos.AddScoped<IMarcacaoNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Marcacao(sp));
-        servicos.AddScoped<IPreAtendimentoNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().PreAtendimento(sp));
         servicos.AddScoped<IExamesEmParceriaNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().ExamesEmParceria(sp));
         servicos.AddScoped<IPendenciasNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Pendencias(sp));
         servicos.AddScoped<IMesaNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Mesa(sp));

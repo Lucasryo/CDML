@@ -33,7 +33,7 @@ public sealed record DadosDoWhatsApp(bool ConfirmacaoLigada, TimeOnly? HoraDaCon
 public sealed record TesteDoWhatsApp(DesfechoExterno Desfecho, bool SoEmArquivo, string Frase);
 
 /// <summary>
-/// Uma mensagem do paciente para a recepção (Pré-atendimento › Pedidos dos pacientes): os pedidos de remarcar e cancelar, o texto
+/// Uma mensagem do paciente para a recepção (o selo do horário e o sino): os pedidos de remarcar e cancelar, o texto
 /// livre e as respostas que pedem leitura, e as já encerradas dos últimos 7 dias.
 /// </summary>
 /// <param name="Horario">O horário a que a resposta se refere ("ter 18/11 às 09:00"), quando se sabe; com <paramref name="Profissional"/>.</param>

@@ -64,7 +64,7 @@ public sealed class RoteiroDaConciliacaoEDosRepassesTests(AmbienteDosRobos ambie
     public Task Repasse_fechado_passa_a_fechado_uma_vez_so() => RodarAsync("Roteiro · fechar repasse", async s =>
     {
         var p = s.Pagina;
-        var vencimento = DateTime.Today.AddDays(20).ToString("dd/MM/yyyy", Ajuda.PtBr);
+        var vencimento = Ajuda.Hoje.AddDays(20).ToString("dd/MM/yyyy", Ajuda.PtBr);
         await s.IrParaAsync("/repasses");
         var fechados = await p.GetByRole(AriaRole.Button).Filter(new() { HasText = "Fechado" }).CountAsync();
         s.Passo("o primeiro profissional com repasse a fechar");

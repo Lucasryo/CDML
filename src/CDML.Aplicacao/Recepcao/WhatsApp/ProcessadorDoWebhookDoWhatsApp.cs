@@ -205,7 +205,7 @@ public sealed class ProcessadorDoWebhookDoWhatsApp(IDadosDoFinanceiro dados, IRe
     }
 
     /// <summary>
-    /// A resposta ao convite de retenção. "Quero agendar" vira pedido para a recepção (Pré-atendimento › Pedidos dos pacientes e
+    /// A resposta ao convite de retenção. "Quero agendar" vira pedido para a recepção (a Retenção mostra "Quer agendar" e
     /// o sino): ligar e marcar. "Agora não" não pede nada (a regra espera o intervalo). "Parar de receber" tira o paciente de
     /// todas as regras no mesmo salvamento, sem depender de ninguém (é direito do titular). Tocar de novo não muda nada.
     /// </summary>

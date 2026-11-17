@@ -48,42 +48,6 @@ public sealed record FilaDeAutorizacoesPrevias(IReadOnlyList<LinhaDeAutorizacaoP
     public int Urgentes => Itens.Count(i => i.Urgente);
 }
 
-// ═════════════ Ligação recebida ═════════════
-
-public sealed record DadosDaLigacao(Guid? PacienteId, MotivoDaLigacao Motivo, Guid? AgendamentoId, string? Observacao);
-
-public sealed record LigacaoNaTela(Guid LigacaoId, DateTimeOffset Em, Guid? PacienteId, string? Paciente, MotivoDaLigacao Motivo, string? Observacao, string Por);
-
-public sealed record ContagemPorMotivo(MotivoDaLigacao Motivo, int Quantas);
-
-public sealed record ContagemPorHora(int Hora, int Quantas);
-
-/// <summary>As ligações de um dia: a lista e o indicador (por motivo e por hora).</summary>
-public sealed record LigacoesDoDia(DateOnly Dia, IReadOnlyList<LigacaoNaTela> Itens, IReadOnlyList<ContagemPorMotivo> PorMotivo, IReadOnlyList<ContagemPorHora> PorHora);
-
-/// <summary>
-/// As ligações de um período, com o filtro (motivo, quem atendeu): a lista e o indicador do filtro, quantas o período tem sem
-/// ele e quem atendeu no período (as opções do filtro).
-/// </summary>
-public sealed record LigacoesDoPeriodo(DateOnly De, DateOnly Ate, IReadOnlyList<LigacaoNaTela> Itens, int Total, IReadOnlyList<ContagemPorMotivo> PorMotivo,
-    IReadOnlyList<ContagemPorHora> PorHora, IReadOnlyList<string> Atendentes);
-
-/// <summary>
-/// O paciente ao telefone: os contatos, os próximos horários, as pendências (carteirinha, autorização) e o que falta na ficha.
-/// Sem valor e sem débito: a recepção não vê dinheiro.
-/// </summary>
-public sealed record PacienteAoTelefone(
-    Guid PacienteId,
-    string Nome,
-    string? Telefone,
-    string? OutroTelefone,
-    string? Responsavel,
-    int Faltas,
-    IReadOnlyList<AgendamentoNaTela> Proximos,
-    IReadOnlyList<string> Pendencias,
-    IReadOnlyList<string> ACompletar,
-    LigacaoNaTela? UltimaLigacao);
-
 /// <summary>O que vai para o sino: as autorizações que pedem ação a poucos dias do atendimento.</summary>
 public sealed record AvisosDoPreAtendimento(int AutorizacoesUrgentes, DateOnly? PrimeiraUrgente);
 
@@ -101,8 +65,6 @@ public interface IServicoDoPreAtendimento
     /// <summary>Recepcao.AutorizacaoPrevia. O convênio negou, com o motivo.</summary>
     Task<Resultado> RegistrarNegadaAsync(Guid agendamentoId, string? motivo, CancellationToken ct = default);
 
-    /// <summary>Recepcao.RegistrarLigacao. A ligação recebida, com o motivo (para o indicador).</summary>
-    Task<Resultado<Guid>> RegistrarLigacaoAsync(DadosDaLigacao dados, CancellationToken ct = default);
 }
 
 /// <summary>As leituras do pré-atendimento.</summary>
@@ -116,15 +78,6 @@ public interface IConsultasDoPreAtendimento
 
     /// <summary>As mesmas, com o filtro (convênio, situação, prazo, profissional).</summary>
     Task<FilaDeAutorizacoesPrevias> AutorizacoesAsync(FiltroDasAutorizacoes filtro, CancellationToken ct = default);
-
-    /// <summary>Recepcao.Ver. As ligações recebidas num dia, com o indicador.</summary>
-    Task<LigacoesDoDia> LigacoesDoDiaAsync(DateOnly dia, CancellationToken ct = default);
-
-    /// <summary>Recepcao.Ver. As ligações de um período (sem período: hoje), com o filtro. O período vai até 92 dias.</summary>
-    Task<LigacoesDoPeriodo> LigacoesAsync(FiltroDasLigacoes filtro, CancellationToken ct = default);
-
-    /// <summary>Recepcao.Ver. O paciente ao telefone (nulo: não achado).</summary>
-    Task<PacienteAoTelefone?> PacienteAoTelefoneAsync(Guid pacienteId, CancellationToken ct = default);
 
     /// <summary>O que vai para o sino (zerado para quem não tem Recepcao.AutorizacaoPrevia).</summary>
     Task<AvisosDoPreAtendimento> AvisosAsync(CancellationToken ct = default);

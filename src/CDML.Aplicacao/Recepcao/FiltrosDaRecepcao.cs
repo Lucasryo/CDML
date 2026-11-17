@@ -284,26 +284,6 @@ public sealed record FiltroDasAutorizacoes
     }
 }
 
-/// <summary>O filtro das ligações recebidas: o motivo, o período (sem período: hoje) e quem atendeu.</summary>
-public sealed record FiltroDasLigacoes
-{
-    public static FiltroDasLigacoes Nenhum { get; } = new();
-
-    public IReadOnlyCollection<MotivoDaLigacao> Motivos { get; init; } = [];
-
-    /// <summary>Sem ponta nenhuma, vale hoje.</summary>
-    public IntervaloDeDatas Periodo { get; init; } = IntervaloDeDatas.Sempre;
-
-    /// <summary>O nome de quem atendeu, como a trilha guardou.</summary>
-    public IReadOnlyCollection<string> AtendidaPor { get; init; } = [];
-
-    public bool Aceita(LigacaoNaTela l)
-    {
-        ArgumentNullException.ThrowIfNull(l);
-        return Escolha.Aceita(Motivos, l.Motivo) && (AtendidaPor.Count == 0 || AtendidaPor.Contains(l.Por, StringComparer.OrdinalIgnoreCase));
-    }
-}
-
 /// <summary>O prazo de um recado, como o filtro enxerga.</summary>
 public enum PrazoDoRecado
 {

@@ -164,15 +164,4 @@ public class RegrasDoPreAtendimentoTests
 
     // ───────────── Ligação recebida ─────────────
 
-    [Fact]
-    public void Ligacao_guarda_o_motivo_e_outro_pede_a_anotacao()
-    {
-        var l = LigacaoRecebida.Registrar(null, MotivoDaLigacao.Informacao, Guid.NewGuid(), "  Quer saber o endereço  ", Recepcionista, Agora);
-        (l.PacienteId, l.Motivo, l.Observacao, l.RegistradaPorNome).Should().Be(((Guid?)null, MotivoDaLigacao.Informacao, "Quer saber o endereço", "Joana Recepção"));
-        var outro = () => LigacaoRecebida.Registrar(Guid.NewGuid(), MotivoDaLigacao.Outro, null, null, Recepcionista, Agora);
-        outro.Should().Throw<RegraVioladaException>().Which.Campo.Should().Be("observacao");
-        var longa = () => LigacaoRecebida.Registrar(null, MotivoDaLigacao.Recado, null, new string('x', 201), Recepcionista, Agora);
-        longa.Should().Throw<RegraVioladaException>().Which.Campo.Should().Be("observacao");
-        typeof(LigacaoRecebida).GetProperties().Select(p => p.Name).Should().NotContain(n => n.Contains("Telefone", StringComparison.Ordinal), "o número que ligou não é guardado (LGPD)");
-    }
 }

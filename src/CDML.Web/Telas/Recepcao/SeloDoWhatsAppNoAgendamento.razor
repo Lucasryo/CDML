@@ -5,7 +5,7 @@
 @* O estado da confirmação por WhatsApp de UM agendamento (no pop-out da agenda e no painel da recepção do dia). Lê só quando
    aparece (o pop-out e o painel mostram um agendamento por vez). Sem mensagem, não desenha nada; carregando, também não (é um
    detalhe, não pode empurrar o painel); falha de leitura diz que não leu, nunca finge "sem mensagem". O texto e o tom vêm do
-   motor (ServicoDoWhatsApp.Selo). O pedido do paciente aberto ("Pediu para remarcar/cancelar") leva a Pré-atendimento › Pedidos. *@
+   motor (ServicoDoWhatsApp.Selo). O pedido do paciente aberto ("Pediu para remarcar/cancelar") aparece no selo; a recepção remarca ou cancela na agenda. *@
 
 @if (_falhou)
 {
@@ -13,8 +13,7 @@
 }
 else if (_selo is { } s)
 {
-    <span class="linha linha--quebra g-8" data-whatsapp-agendamento="@s.Texto"><Selo Texto="@s.Texto" Tipo="@s.Tom" />@if (s.Apoio is { } apoio) {<span class="t-12 suave">@apoio</span>}
-        @if (s.PedidoId is { } pedido && VePedidos) {<a href="@($"recepcao/pre-atendimento?pedido={pedido}")" class="t-12" data-acao="resolver-pedido">Resolver o pedido</a>}</span>
+    <span class="linha linha--quebra g-8" data-whatsapp-agendamento="@s.Texto"><Selo Texto="@s.Texto" Tipo="@s.Tom" />@if (s.Apoio is { } apoio) {<span class="t-12 suave">@apoio</span>}</span>
 }
 
 @code {
@@ -24,7 +23,6 @@ else if (_selo is { } s)
     private bool _falhou;
     private Guid _lido;
 
-    private bool VePedidos => Usuario.Pode(CDML.Aplicacao.Recepcao.PermissoesDaRecepcao.Ver);
 
     protected override async Task OnParametersSetAsync()
     {

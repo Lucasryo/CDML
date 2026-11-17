@@ -31,29 +31,41 @@ public class PainelTests : ContextoDasTelas
     /// <summary>Com movimento, mas sem nada vencido, a vencer ou a fazer: o painel de um dia calmo.</summary>
     private static readonly PainelDoFinanceiro Calmo = Vazio with { SemMovimento = false };
 
-    private static readonly string[] BlocosNaOrdem = ["data-destaque", "data-indicador-abre=\"vencido\"", "data-notou", "data-fila", "data-por-convenio"];
+    private static readonly string[] BlocosNaOrdem = ["data-destaque-particular", "data-particular=\"caixa\"", "data-agora", "data-indicador-abre=\"vencido\"", "data-notou", "data-fila", "data-por-convenio"];
 
     private static void EsperarPronto(IRenderedComponent<Painel> tela) =>
-        Esperar(tela, () => tela.FindAll("[data-destaque]").Count == 1 && tela.FindAll("[data-convenio]").Count > 0);
+        Esperar(tela, () => tela.FindAll("[data-destaque-particular]").Count == 1 && tela.FindAll("[data-convenios-resumo]").Count == 1);
 
     [Fact]
-    public async Task Pronto_mostra_os_blocos_do_prototipo_na_ordem_destaque_dos_convenios_faixa_frase_fila_e_tabela_por_convenio()
+    public async Task Pronto_mostra_os_blocos_na_ordem_particular_primeiro_faixa_frase_fila_e_convenios_embaixo()
     {
         var tela = RenderComponent<Painel>();
         EsperarPronto(tela);
         var convenios = await Services.GetRequiredService<IPainelVivo>().PorConvenioAsync();
+        var dia = await Services.GetRequiredService<CDML.Web.Telas.Financeiro.IInicioDoParticular>().DiaAsync();
 
-        tela.Find("#destaque-titulo").TextContent.Should().Be("A receber de convênios");
+        // O particular primeiro (pedido do dono, 16/11/2026): o destaque é o dinheiro de hoje no balcão, por forma.
+        tela.Find("#particular-titulo").TextContent.Should().Be("Recebido hoje");
         tela.FindAll("section.destaque").Should().ContainSingle("o cartão em destaque é um por tela");
-        tela.Find("[data-destaque] .valor--destaque .valor__moeda").TextContent.Should().Be("R$");
-        tela.Find("[data-destaque] .valor--destaque").TextContent.Should().Be("R$" + CDML.Web.Design.Formato.Dinheiro(convenios.Total).Replace("R$\u00a0", string.Empty, StringComparison.Ordinal),
-            "o destaque é a soma do que os convênios devem, a mesma do total da tabela");
-        tela.Find("[data-destaque] .destaque__apoio").TextContent.Should().Be($"{convenios.Guias} guias baixadas em {convenios.Convenios.Count} convênios");
-        tela.Find("[data-destaque] [data-porta-convenios]").GetAttribute("href").Should().Be("receber?visao=convenio", "\"Ver por convênio\" abre a visão que já responde, em Contas a receber");
-        tela.FindAll("[data-destaque] [data-destaque-variacao], [data-destaque] [data-destaque-tendencia]").Should().BeEmpty(
-            "o motor não calcula a variação do mês nem a série do a receber de convênios: sem a leitura, nenhum número e nenhuma linha no lugar");
+        tela.Find("[data-destaque-particular] .valor--destaque").TextContent.Should().Be("R$" + CDML.Web.Design.Formato.Dinheiro(dia.Recebido.Total).Replace("R$\u00a0", string.Empty, StringComparison.Ordinal));
+        tela.Find("[data-destaque-particular] .destaque__apoio").TextContent.Should().Be($"{dia.Recebido.Recebimentos} recebimentos no balcão");
+        tela.Find("[data-forma=dinheiro]").TextContent.Should().Be(CDML.Web.Design.Formato.Dinheiro(dia.Recebido.Dinheiro));
+        tela.Find("[data-forma=pix]").TextContent.Should().Be(CDML.Web.Design.Formato.Dinheiro(dia.Recebido.Pix));
+        tela.Find("[data-forma=cartao]").TextContent.Should().Be(CDML.Web.Design.Formato.Dinheiro(dia.Recebido.Cartao));
+        tela.Find("[data-caixa-estado]").TextContent.Should().Be("Aberto");
+        tela.Find("[data-atendimentos-total]").TextContent.Should().Be($"{dia.Atendimentos.Total} marcados hoje");
+        tela.FindAll("[data-agora-linha]").Select(l => l.GetAttribute("data-agora-linha")).Should().Equal("aguardando", "em-atendimento", "atendidos", "faltaram");
+        tela.Find("[data-porta-a-receber]").GetAttribute("href").Should().Contain("receber");
+        tela.FindAll("[data-saudacao]").Should().BeEmpty("v7: sem saudação; a data vai num chip");
+        tela.Find("[data-data-de-hoje]").TextContent.Should().Be("Quinta, 12 de novembro");
 
-        tela.FindAll(".indicador .indicador__rotulo").Select(r => r.TextContent).Should().Equal("Vencido", "Entrou em novembro", "Saldo em contas", "A pagar hoje");
+        // Convênios: bloco secundário, embaixo, com o total e a porta "Ver por convênio".
+        tela.Find("[data-por-convenio] [data-convenios-resumo]").TextContent.Should().StartWith(
+            $"{CDML.Web.Design.Formato.Dinheiro(convenios.Total)} a receber · {convenios.Guias} guias baixadas em {convenios.Convenios.Count} convênios");
+        tela.Find("[data-por-convenio] [data-porta-convenios]").GetAttribute("href").Should().Be("receber?visao=convenio");
+
+        tela.FindAll("[data-particular] .indicador__rotulo").Select(r => r.TextContent).Should().Equal("Particular vencido", "A receber hoje", "Caixa do balcão");
+        tela.FindAll(".indicador--abre .indicador__rotulo").Select(r => r.TextContent).Should().Equal("Vencido", "Entrou em novembro", "Saldo em contas", "A pagar hoje");
         tela.FindAll(".indicador .quadrado-icone, .indicador [class*=estado-v5__icone]").Should().BeEmpty("a v6 tirou a pastilha de ícone do indicador");
         tela.Find("[data-indicador-abre=vencido] .indicador__apoio").TextContent.Should().MatchRegex("^\\d+ títulos, o mais antigo há \\d+ dias$");
         tela.Find("[data-indicador-abre=entrou] .indicador__apoio").TextContent.Should().StartWith("de R$").And.EndWith("previstos no período");
@@ -63,7 +75,7 @@ public class PainelTests : ContextoDasTelas
         tela.FindAll("[data-notou] mark").Should().HaveCount(3);
 
         tela.Find("#fila-titulo").TextContent.Should().Be("Precisa de você");
-        tela.Find("#convenio-titulo").TextContent.Should().Be("A receber por convênio");
+        tela.Find("#convenio-titulo").TextContent.Should().Be("Convênios");
         tela.FindAll(".rosca__fatia, svg.rosca-v5__svg").Should().BeEmpty("a receber por convênio é tabela, não rosca");
 
         // a ordem dos blocos é a do protótipo: destaque, faixa, frase (coluna da esquerda), fila (direita), tabela (embaixo)
@@ -109,42 +121,20 @@ public class PainelTests : ContextoDasTelas
     }
 
     [Fact]
-    public async Task A_tabela_por_convenio_tem_uma_linha_por_convenio_com_guias_vencido_e_combinado_e_o_total_fecha()
+    public async Task Convenio_fica_numa_linha_discreta_no_pe_com_o_total_e_a_porta_para_a_visao_por_convenio()
     {
         var tela = RenderComponent<Painel>();
         EsperarPronto(tela);
-        var leitura = await Services.GetRequiredService<IPainelVivo>().PorConvenioAsync();
-        var convenios = leitura.Convenios;
-        static string SemMoeda(decimal v) => CDML.Web.Design.Formato.Dinheiro(v).Replace("R$\u00a0", string.Empty, StringComparison.Ordinal);
+        var convenios = await Services.GetRequiredService<IPainelVivo>().PorConvenioAsync();
 
-        tela.FindAll("[data-por-convenio] thead th").Select(t => t.TextContent).Should().Equal("Convênio", "Guias", "A receber", "Vencido", "Combinado");
-        var linhas = tela.FindAll("[data-convenio]");
-        linhas.Select(l => l.QuerySelector("a")!.TextContent).Should().Equal(convenios.Select(o => o.Nome), "do maior para o menor, na ordem do serviço");
-        linhas[0].QuerySelector("a")!.GetAttribute("href").Should().StartWith("receber");
-        linhas.Select(l => l.QuerySelector("[data-convenio-guias]")!.TextContent).Should().Equal(convenios.Select(c => c.Guias!.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)));
-        linhas.Select(l => l.QuerySelector("[data-convenio-combinado]")!.TextContent).Should().Equal(convenios.Select(c => $"{c.CombinadoEmDias} dias"));
-
-        convenios.Should().Contain(c => c.Vencido > 0).And.Contain(c => c.Vencido == 0, "a prévia tem convênio com vencido e convênio em dia");
-        for (var k = 0; k < convenios.Count; k++)
+        tela.FindAll("[data-por-convenio] table").Should().BeEmpty("v7: o convênio desce para uma linha no pé; a tabela mora em Contas a receber");
+        tela.Find("[data-convenios-resumo]").TextContent.Should().StartWith(CDML.Web.Design.Formato.Dinheiro(convenios.Total) + " a receber");
+        if (convenios.Vencido > 0)
         {
-            var celula = linhas[k].QuerySelector("[data-convenio-vencido]")!;
-            if (convenios[k].Vencido == 0) { celula.TextContent.Should().Be("nada vencido"); celula.QuerySelectorAll(".texto-vencido").Should().BeEmpty(); continue; }
-            celula.QuerySelector(".texto-vencido")!.TextContent.Should().Be($"{CDML.Web.Design.Formato.Dinheiro(convenios[k].Vencido)}, há {new DateOnly(2026, 11, 12).DayNumber - convenios[k].VencidoDesde!.Value.DayNumber} dias",
-                "quem tem vencido diz quanto e desde quando");
+            tela.Find("[data-convenios-resumo]").TextContent.Should().EndWith($"{CDML.Web.Design.Formato.Dinheiro(convenios.Vencido)} vencido");
         }
 
-        var total = tela.Find("[data-convenio-total]");
-        var celulas = total.QuerySelectorAll("td");
-        celulas[0].TextContent.Should().Be($"Total, {convenios.Count} convênios");
-        celulas[1].TextContent.Should().Be(convenios.Sum(o => o.Guias!.Value).ToString(System.Globalization.CultureInfo.InvariantCulture));
-        total.QuerySelector(".valor")!.TextContent.Should().Be("R$" + SemMoeda(convenios.Sum(o => o.AReceber)));
-        celulas[3].TextContent.Should().Be(CDML.Web.Design.Formato.Dinheiro(convenios.Sum(o => o.Vencido)));
-        tela.Find("[data-destaque] .valor--destaque").TextContent.Should().Be(total.QuerySelector(".valor")!.TextContent, "o destaque e o total da tabela são o mesmo número");
-
-        // o que há a receber fora dos convênios (particular) não some: ganha a frase com o número do serviço e a porta
-        var fora = tela.Find("[data-fora-de-convenio]");
-        fora.TextContent.Should().Contain(CDML.Web.Design.Formato.Dinheiro(leitura.ForaDeConvenio)).And.Contain($"{leitura.TitulosForaDeConvenio} títulos");
-        fora.QuerySelector("a")!.GetAttribute("href").Should().Be("receber");
+        tela.Find("[data-porta-convenios]").GetAttribute("href").Should().Be("receber?visao=convenio");
     }
 
     [Fact]
@@ -157,7 +147,7 @@ public class PainelTests : ContextoDasTelas
         Esperar(tela, () => tela.FindAll("[data-popout-ajuda]").Count == 1);   // o clique entra na fila do renderizador
 
         var pop = tela.Find("[data-popout-ajuda]");
-        pop.TextContent.Should().Contain("Mostra o que entrou no período");
+        pop.TextContent.Should().Contain("Mostra o dinheiro de hoje no balcão");
         tela.FindAll(".ajuda-tela__termos dt").Select(d => d.TextContent).Should().Equal("Previsto", "Vencido", "Guias", "Combinado", "O sistema notou");
         pop.TextContent.Should().Contain("regra fixa", "a tela diz que a frase é regra, não sugere outra coisa");
     }
@@ -182,16 +172,17 @@ public class PainelTests : ContextoDasTelas
     }
 
     [Fact]
-    public void A_aba_30_dias_troca_o_periodo_do_que_entrou_e_nao_mexe_no_destaque()
+    public void A_aba_hoje_troca_o_periodo_do_que_entrou_e_nao_mexe_no_destaque()
     {
         var tela = RenderComponent<Painel>();
         EsperarPronto(tela);
-        var destaque = tela.Find("[data-destaque] .valor--destaque").TextContent;
+        var destaque = tela.Find("[data-destaque-particular] .valor--destaque").TextContent;
 
-        tela.FindAll(".segmento").First(b => b.TextContent.Contains("30 dias", StringComparison.Ordinal)).Click();
-        Esperar(tela, () => tela.Find("[data-indicador-abre=entrou] .indicador__rotulo").TextContent == "Entrou nos próximos 30 dias");
-        tela.Find("#destaque-titulo").TextContent.Should().Be("A receber de convênios");
-        tela.Find("[data-destaque] .valor--destaque").TextContent.Should().Be(destaque, "o que os convênios devem não depende do período");
+        tela.FindAll(".segmento").Select(b => b.TextContent.Trim()).Should().Equal(["Hoje", "Novembro"], "v7: abas Hoje · Mês");
+        tela.FindAll(".segmento").First(b => b.TextContent.Contains("Hoje", StringComparison.Ordinal)).Click();
+        Esperar(tela, () => tela.Find("[data-indicador-abre=entrou] .indicador__rotulo").TextContent == "Entrou hoje");
+        tela.Find("#particular-titulo").TextContent.Should().Be("Recebido hoje");
+        tela.Find("[data-destaque-particular] .valor--destaque").TextContent.Should().Be(destaque, "o dinheiro de hoje no balcão não depende da aba do período");
     }
 
     // ---------- pop-outs dos números: detalhe no lugar, um por vez ----------
@@ -433,34 +424,6 @@ public class PainelTests : ContextoDasTelas
     }
 
     [Fact]
-    public void Na_tabela_o_nome_e_o_link_e_o_valor_abre_os_titulos_daquele_convenio()
-    {
-        var tela = RenderComponent<Painel>();
-        EsperarPronto(tela);
-
-        var linha = tela.FindAll("[data-convenio]")[0];
-        var nome = linha.QuerySelector("td a")!.TextContent;
-        linha.QuerySelector("td a")!.GetAttribute("href").Should().StartWith("receber", "o nome continua sendo a porta");
-        var gatilho = tela.Find("[data-convenio-abre='0']");
-        gatilho.GetAttribute("aria-label").Should().EndWith($"a receber de {nome}: ver os títulos");
-        gatilho.GetAttribute("aria-expanded").Should().Be("false");
-
-        gatilho.Click();
-        Esperar(tela, () => tela.FindAll("[data-popout-detalhe=convenio-0] .lista-curta__linha").Count > 0);
-        var pop = tela.Find("[data-popout-detalhe=convenio-0]");
-        pop.GetAttribute("aria-label").Should().Be($"Títulos de {nome}");
-        pop.QuerySelectorAll(".lista-curta__linha .forte").Should().OnlyContain(d => d.TextContent == nome, "só os títulos daquele convênio");
-        pop.QuerySelector("a.popout__link")!.GetAttribute("href").Should().Be(linha.QuerySelector("td a")!.GetAttribute("href"));
-        Popouts(tela).Should().ContainSingle();
-
-        tela.Find("[data-convenio-abre='1']").Click();
-        Esperar(tela, () => tela.FindAll("[data-popout-detalhe=convenio-1]").Count == 1);
-        Popouts(tela).Should().ContainSingle("um por vez também na tabela");
-        tela.Find("[data-popout-detalhe=convenio-1]").KeyDown(new Microsoft.AspNetCore.Components.Web.KeyboardEventArgs { Key = "Escape" });
-        Esperar(tela, () => Popouts(tela).Count == 0);
-    }
-
-    [Fact]
     public void A_linha_de_tendencia_mora_no_pop_out_de_entrou_e_le_o_valor_de_cada_dia_no_cursor_e_no_teclado()
     {
         var tela = RenderComponent<Painel>();
@@ -513,16 +476,14 @@ public class PainelTests : ContextoDasTelas
         var sem = RenderComponent<Painel>();
         EsperarPronto(sem);
         sem.FindAll("[data-saldo-variacao]").Should().BeEmpty("sem a leitura, nenhum número no lugar");
-        sem.FindAll("[data-por-convenio] thead th").Select(t => t.TextContent).Should().Equal("Convênio", "A receber", "Vencido");
-        sem.Find("[data-destaque] .destaque__apoio").TextContent.Should().MatchRegex("^\\d+ títulos em aberto em \\d+ convênios$", "sem a contagem de guias, o apoio diz os títulos");
-        sem.FindAll("[data-convenio-total] td").Should().HaveCount(3);
+        sem.Find("[data-convenios-resumo]").TextContent.Should().MatchRegex("\\d+ títulos em aberto em \\d+ convênios( · |$)", "sem a contagem de guias, o resumo diz os títulos");
 
         using var ctx = new ContextoDasTelas();
         ctx.Services.AddScoped<IPainelVivo>(sp => new PainelVivoComVariacao(new CDML.Web.Previa.PainelVivoDaPrevia(sp.GetRequiredService<CDML.Web.Previa.BancoDaPrevia>(), sp.GetRequiredService<CDML.Web.Previa.BancoDasGuiasDaPrevia>())));
         var com = ctx.RenderComponent<Painel>();
         Esperar(com, () => com.FindAll("[data-saldo-variacao]").Count == 1);
         com.Find("[data-saldo-variacao]").TextContent.Should().Contain("+ R$\u00a01.234,56 no mês");
-        com.FindAll("[data-por-convenio] thead th").Select(t => t.TextContent).Should().Equal("Convênio", "Guias", "A receber", "Vencido", "Combinado");
+        com.Find("[data-convenios-resumo]").TextContent.Should().MatchRegex("\\d+ guias baixadas em \\d+ convênios", "com a contagem de guias, o resumo diz as guias");
     }
 
     [Fact]
@@ -553,7 +514,7 @@ public class PainelTests : ContextoDasTelas
 
         tela.Find("[data-falha-do-destaque]").TextContent.Should().Contain("Não consegui ler o que há a receber dos convênios");
         tela.FindAll("[data-destaque]").Should().BeEmpty("não leu não é zero");
-        tela.Find("[data-por-convenio] [role=alert]").TextContent.Should().Contain("Não consegui ler o que há a receber por convênio");
+        tela.Find("[data-por-convenio] [role=alert]").TextContent.Should().Contain("Não consegui ler o que há a receber dos convênios");
         tela.FindAll("[data-convenio-vazio], [data-fora-de-convenio]").Should().BeEmpty("não consegui ler nunca se parece com não há nada");
         tela.FindAll("[data-fila-linha]").Should().NotBeEmpty("o que foi lido continua na tela");
 
@@ -596,5 +557,16 @@ public class PainelTests : ContextoDasTelas
     private sealed class PainelQueEspera(Task<PainelDoFinanceiro> t) : IPainelFinanceiro
     {
         public Task<PainelDoFinanceiro> LerAsync(int ano, int mes, CancellationToken ct = default) => t;
+    }
+
+    [Fact]
+    public void A_porta_do_caixa_leva_ao_balcao_da_recepcao_e_com_fechamento_a_conferir_ao_caixa_do_dia()
+    {
+        var gaveta = new CDML.Aplicacao.Financeiro.Particular.CaixaNoDia(Guid.NewGuid(), "Gaveta", true, "Joana Exemplo", null, null);
+        var aberto = new CDML.Aplicacao.Financeiro.Particular.CaixasDoDia([gaveta], 0);
+        CDML.Web.Telas.Financeiro.HojeNoParticular.HrefDoCaixa(aberto, podeOBalcao: true).Should().Be("recepcao/caixa");
+        CDML.Web.Telas.Financeiro.HojeNoParticular.HrefDoCaixa(aberto, podeOBalcao: false).Should().Be("caixa", "quem não opera o balcão não entra na recepção");
+        CDML.Web.Telas.Financeiro.HojeNoParticular.HrefDoCaixa(aberto with { ParaConferir = 1 }, podeOBalcao: true).Should().Be("caixa");
+        CDML.Web.Telas.Financeiro.HojeNoParticular.HrefDoCaixa(new([], 0), podeOBalcao: true).Should().Be("configuracao/cadastros");
     }
 }

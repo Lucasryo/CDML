@@ -370,7 +370,7 @@ public sealed partial class RecepcaoDaPrevia
         d.Por(BloqueioDaAgenda.Criar(null, hoje.AddDays(2), hoje.AddDays(2), new TimeOnly(16, 0), new TimeOnly(17, 0), "Manutenção do ar-condicionado", autor, agora));
         WhatsAppDaPrevia.Semear(d, hoje, calendario, agora);
         SemearAgendaDeVerdade(d, hoje, calendario, autor, agora);
-        SemearPreAtendimento(d, hoje, calendario, autor, agora, agoraReal);
+        SemearAutorizacoes(d, hoje, calendario, autor, agora, agoraReal);
         SemearParceria(d, hoje, autor, agora);
         WhatsAppDaPrevia.SemearPedidos(d, hoje, calendario, agora);
         SemearPendencias(d, hoje, autor, agora);
