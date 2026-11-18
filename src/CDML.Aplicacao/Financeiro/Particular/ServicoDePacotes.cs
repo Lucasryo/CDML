@@ -1,0 +1,282 @@
+using CDML.Aplicacao.Financeiro.Dados;
+using CDML.Aplicacao.Financeiro.Servicos;
+using CDML.Aplicacao.Portas;
+using CDML.Aplicacao.Recepcao;
+using CDML.Dominio.Cadastros;
+using CDML.Dominio.Financeiro;
+using CDML.Dominio.Recepcao;
+
+namespace CDML.Aplicacao.Financeiro.Particular;
+
+public sealed record NovoPacoteDoCatalogo(string Nome, TipoDeAgendamento Tipo, string? CodigoDoProcedimento, int Sessoes, decimal Preco, int ValidadeEmDias);
+
+public sealed record PacoteNoCatalogo(Guid Id, string Nome, TipoDeAgendamento Tipo, string? CodigoDoProcedimento, int Sessoes, decimal Preco, int ValidadeEmDias, bool Ativo)
+{
+    /// <summary>Quanto sai cada sessão (só para mostrar; o que vale é o preço do pacote).</summary>
+    public decimal PorSessao => Math.Round(Preco / Sessoes, 2, MidpointRounding.AwayFromZero);
+}
+
+/// <summary>A venda no balcão: à vista (1 parcela, vence hoje) ou parcelada (uma por mês a partir do primeiro vencimento).</summary>
+/// <param name="ChaveDeIdempotencia">Gerada pela tela ao abrir o formulário: o duplo clique não vende duas vezes.</param>
+public sealed record VendaDePacote(Guid PacienteId, Guid CatalogoId, int Parcelas = 1, DateOnly? PrimeiroVencimento = null, Guid? ChaveDeIdempotencia = null);
+
+public sealed record SessaoDoPacote(Guid ConsumoId, DateOnly Dia, Guid AgendamentoId, bool Devolvida, string? Motivo);
+
+/// <summary>O pacote do paciente na tela: "N de M" (<see cref="Usadas"/> de <see cref="Sessoes"/>) e a situação calculada hoje.</summary>
+public sealed record PacoteDoPacienteNaTela(Guid Id, string Nome, int Usadas, int Sessoes, SituacaoDoPacote Situacao, DateOnly ValidoAte, decimal Preco,
+    decimal SaldoAPagar, Guid TituloId, IReadOnlyList<SessaoDoPacote> Historico)
+{
+    public int Restantes => Math.Max(0, Sessoes - Usadas);
+
+    public string Saldo => $"{Usadas} de {Sessoes}";
+}
+
+public interface IServicoDePacotes
+{
+    Task<IReadOnlyList<PacoteNoCatalogo>> CatalogoAsync(bool soAtivos = true, CancellationToken ct = default);
+
+    Task<Resultado<Guid>> IncluirNoCatalogoAsync(NovoPacoteDoCatalogo pacote, CancellationToken ct = default);
+
+    Task<Resultado> EncerrarNoCatalogoAsync(Guid catalogoId, CancellationToken ct = default);
+
+    /// <summary>Vende: copia o catálogo e gera a conta a receber do particular (à vista ou parcelada) no mesmo salvamento.</summary>
+    Task<Resultado<Guid>> VenderAsync(VendaDePacote venda, CancellationToken ct = default);
+
+    /// <summary>O orçamento da recepção vira pacote: o preço é o total combinado no orçamento (ainda válido), as sessões vêm do catálogo.</summary>
+    Task<Resultado<Guid>> ConverterOrcamentoAsync(Guid orcamentoId, Guid catalogoId, int parcelas = 1, CancellationToken ct = default);
+
+    Task<IReadOnlyList<PacoteDoPacienteNaTela>> DoPacienteAsync(Guid pacienteId, CancellationToken ct = default);
+
+    /// <summary>A sessão volta ao saldo (baixa por engano, atendimento desfeito), com motivo. O consumo fica na trilha como devolvido.</summary>
+    Task<Resultado> DevolverSessaoAsync(Guid consumoId, string motivo, CancellationToken ct = default);
+
+    /// <summary>Cancela a venda com motivo. O dinheiro não muda aqui: a conta a receber se cancela (ou estorna) em Contas a receber.</summary>
+    Task<Resultado> CancelarAsync(Guid pacoteId, string motivo, CancellationToken ct = default);
+}
+
+/// <summary>
+/// Pacotes de sessões do particular (pacote é venda da clínica; cota é do convênio, outra coisa). A regra mora no domínio
+/// (<see cref="PacoteDoPaciente"/>); aqui: permissão, a conta a receber da venda, a baixa por atendimento e a trilha.
+/// </summary>
+public sealed class ServicoDePacotes(IDadosDoFinanceiro dados, IUsuarioAtual usuario, IRelogio relogio, ICalendarioDeDiasUteis calendario)
+    : ServicoDoFinanceiro(dados, usuario, relogio), IServicoDePacotes, IConsumoDePacote
+{
+    public static string ChaveDaVenda(Guid chave) => $"pacote:{chave:N}";
+
+    public async Task<IReadOnlyList<PacoteNoCatalogo>> CatalogoAsync(bool soAtivos = true, CancellationToken ct = default)
+    {
+        var q = Dados.Ler<PacoteDoCatalogo>();
+        if (soAtivos) q = q.Where(p => p.EncerradoEm == null);
+        var lista = await Dados.ListarAsync(q.OrderBy(p => p.Nome), ct).ConfigureAwait(false);
+        return lista.Select(p => new PacoteNoCatalogo(p.Id, p.Nome, p.Tipo, p.CodigoDoProcedimento, p.Sessoes, p.Preco, p.ValidadeEmDias, p.Ativo)).ToList();
+    }
+
+    public Task<Resultado<Guid>> IncluirNoCatalogoAsync(NovoPacoteDoCatalogo pacote, CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDoParticular.ConfigurarTabelaDoParticular, async () =>
+        {
+            ArgumentNullException.ThrowIfNull(pacote);
+            var p = PacoteDoCatalogo.Criar(pacote.Nome, pacote.Tipo, pacote.CodigoDoProcedimento, pacote.Sessoes, pacote.Preco, pacote.ValidadeEmDias, Autor, Agora);
+            Dados.Adicionar(p);
+            Auditar("pacote.catalogo.incluido", nameof(PacoteDoCatalogo), p.Id, $"Pacote no catálogo: {p.Nome}, {p.Sessoes} sessões por {Moeda(p.Preco)}");
+            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+            return p.Id;
+        }, ct);
+
+    public Task<Resultado> EncerrarNoCatalogoAsync(Guid catalogoId, CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDoParticular.ConfigurarTabelaDoParticular, async () =>
+        {
+            var p = await Dados.PrimeiroAsync(Dados.Consultar<PacoteDoCatalogo>().Where(x => x.Id == catalogoId), ct).ConfigureAwait(false)
+                ?? throw new NaoEncontradoException("Pacote não encontrado no catálogo.");
+            p.Encerrar(Autor, Agora);
+            Auditar("pacote.catalogo.encerrado", nameof(PacoteDoCatalogo), p.Id, $"Pacote saiu do catálogo: {p.Nome}");
+            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+        }, ct);
+
+    public Task<Resultado<Guid>> VenderAsync(VendaDePacote venda, CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDaRecepcao.ReceberNoBalcao, async () =>
+        {
+            ArgumentNullException.ThrowIfNull(venda);
+            var chave = venda.ChaveDeIdempotencia is { } g ? ChaveDaVenda(g) : null;
+            if (chave is not null && await PacoteDaChaveAsync(chave, ct).ConfigureAwait(false) is { } existente)
+            {
+                return existente;
+            }
+
+            var catalogo = await CatalogoAtivoAsync(venda.CatalogoId, ct).ConfigureAwait(false);
+            return await VenderInternoAsync(venda.PacienteId, catalogo, catalogo.Preco, venda.Parcelas, venda.PrimeiroVencimento, null, chave, ct).ConfigureAwait(false);
+        }, ct);
+
+    public Task<Resultado<Guid>> ConverterOrcamentoAsync(Guid orcamentoId, Guid catalogoId, int parcelas = 1, CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDaRecepcao.ReceberNoBalcao, async () =>
+        {
+            var orcamento = await Dados.PrimeiroAsync(Dados.Consultar<OrcamentoDoParticular>().Where(o => o.Id == orcamentoId), ct).ConfigureAwait(false)
+                ?? throw new NaoEncontradoException("Orçamento não encontrado.");
+            var catalogo = await CatalogoAtivoAsync(catalogoId, ct).ConfigureAwait(false);
+            var pacienteId = orcamento.PacienteId ?? throw new RegraVioladaException("Cadastre o paciente antes de converter o orçamento em pacote.", "paciente");
+            var id = await VenderInternoAsync(pacienteId, catalogo, orcamento.Total, parcelas, null, orcamento.Id, $"orcamento:{orcamento.Id:N}", ct, salvar: false).ConfigureAwait(false);
+            orcamento.ConverterEmPacote(id, Hoje, Agora);
+            Auditar("orcamento.convertido.pacote", nameof(OrcamentoDoParticular), orcamento.Id, $"Orçamento nº {orcamento.Numero} virou o pacote {catalogo.Nome}");
+            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+            return id;
+        }, ct);
+
+    public async Task<IReadOnlyList<PacoteDoPacienteNaTela>> DoPacienteAsync(Guid pacienteId, CancellationToken ct = default)
+    {
+        if (!Usuario.Pode(PermissoesDaRecepcao.ReceberNoBalcao) && !Usuario.Pode(PermissoesDoFinanceiro.Ver))
+        {
+            throw new UnauthorizedAccessException(FraseSemPermissao(PermissoesDoFinanceiro.Ver));
+        }
+
+        var pacotes = await Dados.ListarAsync(Dados.Ler<PacoteDoPaciente>().Where(p => p.PacienteId == pacienteId).OrderByDescending(p => p.VendidoEm), ct).ConfigureAwait(false);
+        if (pacotes.Count == 0) return [];
+        var ids = pacotes.Select(p => p.Id).ToList();
+        var consumos = await Dados.ListarAsync(Dados.Ler<ConsumoDePacote>().Where(c => ids.Contains(c.PacoteId)).OrderBy(c => c.ConsumidoEm), ct).ConfigureAwait(false);
+        var titulos = pacotes.Select(p => p.TituloId).ToList();
+        var saldos = (await Dados.ListarAsync(Dados.Ler<Titulo>().Where(t => titulos.Contains(t.Id)), ct).ConfigureAwait(false))
+            .ToDictionary(t => t.Id, t => t.Parcelas.Sum(p => p.Saldo));
+        return pacotes.Select(p =>
+        {
+            var deste = consumos.Where(c => c.PacoteId == p.Id).ToList();
+            var usadas = deste.Count(c => c.Vivo);
+            return new PacoteDoPacienteNaTela(p.Id, p.Nome, usadas, p.Sessoes, p.Situacao(Hoje, usadas), p.ValidoAte, p.Preco, saldos.GetValueOrDefault(p.TituloId), p.TituloId,
+                deste.Select(c => new SessaoDoPacote(c.Id, c.Dia, c.AgendamentoId, !c.Vivo, c.MotivoDaDevolucao)).ToList());
+        }).ToList();
+    }
+
+    public Task<Resultado> DevolverSessaoAsync(Guid consumoId, string motivo, CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDaRecepcao.ReceberNoBalcao, async () =>
+        {
+            var c = await Dados.PrimeiroAsync(Dados.Consultar<ConsumoDePacote>().Where(x => x.Id == consumoId), ct).ConfigureAwait(false)
+                ?? throw new NaoEncontradoException("Sessão não encontrada.");
+            c.Devolver(motivo, Autor, Agora);
+            Auditar("pacote.sessao.devolvida", nameof(ConsumoDePacote), c.Id, $"Sessão de {c.Dia:dd/MM/yyyy} devolvida ao pacote", c.MotivoDaDevolucao);
+            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+        }, ct);
+
+    public Task<Resultado> CancelarAsync(Guid pacoteId, string motivo, CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDoFinanceiro.Estornar, async () =>
+        {
+            var p = await Dados.PrimeiroAsync(Dados.Consultar<PacoteDoPaciente>().Where(x => x.Id == pacoteId), ct).ConfigureAwait(false)
+                ?? throw new NaoEncontradoException("Pacote não encontrado.");
+            p.Cancelar(motivo, Autor, Agora);
+            Auditar("pacote.cancelado", nameof(PacoteDoPaciente), p.Id, $"Pacote cancelado: {p.Nome}", p.MotivoDoCancelamento);
+            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+        }, ct);
+
+    /// <summary>
+    /// A porta do consultório. Não pede permissão própria: é parte do "finalizar", que já conferiu a de quem finaliza; a trilha
+    /// guarda o nome de quem fez login.
+    /// </summary>
+    public async Task<Resultado<SessaoDebitada?>> ConsumirPorAtendimentoAsync(Guid agendamentoId, CancellationToken ct = default)
+    {
+        try
+        {
+            var ja = await Dados.PrimeiroAsync(Dados.Ler<ConsumoDePacote>().Where(c => c.AgendamentoId == agendamentoId && c.DevolvidoEm == null), ct).ConfigureAwait(false);
+            if (ja is not null) return Resultado.Ok<SessaoDebitada?>(await SessaoAsync(ja, ct).ConfigureAwait(false));
+
+            var a = await Dados.PrimeiroAsync(Dados.Ler<Agendamento>().Where(x => x.Id == agendamentoId), ct).ConfigureAwait(false)
+                ?? throw new NaoEncontradoException("Atendimento não encontrado.");
+            if (a.ConvenioId is not null) return Resultado.Ok<SessaoDebitada?>(null);
+
+            var candidatos = await Dados.ListarAsync(Dados.Consultar<PacoteDoPaciente>()
+                .Where(p => p.PacienteId == a.PacienteId && p.CanceladoEm == null && p.Tipo == a.Tipo && p.ValidoAte >= Hoje).OrderBy(p => p.ValidoAte).ThenBy(p => p.VendidoEm), ct).ConfigureAwait(false);
+            foreach (var p in candidatos.Where(p => p.Cobre(a.Tipo, a.CodigoDoProcedimento)))
+            {
+                var usadas = await Dados.ContarAsync(Dados.Ler<ConsumoDePacote>().Where(c => c.PacoteId == p.Id && c.DevolvidoEm == null), ct).ConfigureAwait(false);
+                if (p.Situacao(Hoje, usadas) != SituacaoDoPacote.Ativo) continue;
+                var consumo = p.Consumir(a.Id, a.Data, usadas, Hoje, Autor, Agora);
+                Dados.Adicionar(consumo);
+                Auditar("pacote.sessao.consumida", nameof(ConsumoDePacote), consumo.Id, $"Sessão {usadas + 1} de {p.Sessoes} do pacote {p.Nome} (atendimento de {a.Data:dd/MM/yyyy})");
+                try
+                {
+                    await Dados.SalvarAsync(ct).ConfigureAwait(false);
+                }
+                catch (RegistroRepetidoException)
+                {
+                    // Duas chamadas ao mesmo tempo para o mesmo atendimento: o índice único segura; vale a que gravou.
+                    Dados.Descartar();
+                    var gravado = await Dados.PrimeiroAsync(Dados.Ler<ConsumoDePacote>().Where(c => c.AgendamentoId == agendamentoId && c.DevolvidoEm == null), ct).ConfigureAwait(false);
+                    return Resultado.Ok<SessaoDebitada?>(gravado is null ? null : await SessaoAsync(gravado, ct).ConfigureAwait(false));
+                }
+
+                return Resultado.Ok<SessaoDebitada?>(new SessaoDebitada(consumo.Id, p.Id, p.Nome, usadas + 1, p.Sessoes));
+            }
+
+            return Resultado.Ok<SessaoDebitada?>(null);
+        }
+        catch (NaoEncontradoException e)
+        {
+            Dados.Descartar();
+            return Resultado.Falha<SessaoDebitada?>(e.Message, e.Campo, MotivoDaFalha.NaoEncontrado);
+        }
+        catch (RegraVioladaException e)
+        {
+            Dados.Descartar();
+            return Resultado.Falha<SessaoDebitada?>(e.Message, e.Campo);
+        }
+    }
+
+    private async Task<SessaoDebitada> SessaoAsync(ConsumoDePacote c, CancellationToken ct)
+    {
+        var p = await Dados.PrimeiroAsync(Dados.Ler<PacoteDoPaciente>().Where(x => x.Id == c.PacoteId), ct).ConfigureAwait(false)
+            ?? throw new NaoEncontradoException("Pacote não encontrado.");
+        var usadas = await Dados.ContarAsync(Dados.Ler<ConsumoDePacote>().Where(x => x.PacoteId == p.Id && x.DevolvidoEm == null), ct).ConfigureAwait(false);
+        return new SessaoDebitada(c.Id, p.Id, p.Nome, usadas, p.Sessoes);
+    }
+
+    private async Task<PacoteDoCatalogo> CatalogoAtivoAsync(Guid id, CancellationToken ct)
+    {
+        var c = await Dados.PrimeiroAsync(Dados.Ler<PacoteDoCatalogo>().Where(x => x.Id == id), ct).ConfigureAwait(false)
+            ?? throw new NaoEncontradoException("Pacote não encontrado no catálogo.", "pacote");
+        if (!c.Ativo) throw new RegraVioladaException("Este pacote saiu do catálogo e não se vende mais.", "pacote");
+        return c;
+    }
+
+    private async Task<Guid?> PacoteDaChaveAsync(string chave, CancellationToken ct)
+    {
+        var tituloId = await Dados.PrimeiroAsync(Dados.Ler<Titulo>().Where(t => t.ChaveDeOrigem == chave).Select(t => (Guid?)t.Id), ct).ConfigureAwait(false);
+        return tituloId is null ? null : await Dados.PrimeiroAsync(Dados.Ler<PacoteDoPaciente>().Where(p => p.TituloId == tituloId).Select(p => (Guid?)p.Id), ct).ConfigureAwait(false);
+    }
+
+    private async Task<Guid> VenderInternoAsync(Guid pacienteId, PacoteDoCatalogo catalogo, decimal preco, int parcelas, DateOnly? primeiro, Guid? orcamentoId, string? chave,
+        CancellationToken ct, bool salvar = true)
+    {
+        if (parcelas < 1 || parcelas > 12)
+        {
+            throw new RegraVioladaException("Escolha de 1 a 12 parcelas.", "parcelas");
+        }
+
+        var paciente = await Dados.PrimeiroAsync(Dados.Ler<Contraparte>().Where(c => c.Id == pacienteId && c.Tipo == TipoDeContraparte.Paciente), ct).ConfigureAwait(false)
+            ?? throw new NaoEncontradoException("Paciente não encontrado.", "paciente");
+        var config = await Dados.PrimeiroAsync(Dados.Ler<ConfiguracaoDoBalcao>().Where(c => c.Id == ConfiguracaoDoBalcao.IdUnico), ct).ConfigureAwait(false);
+        var categoria = config?.CategoriaDaReceitaId
+            ?? throw new RegraVioladaException("O financeiro ainda não definiu a categoria da receita do particular (Cadastros > Tabela do particular).", "pacote");
+        await ConferirPeriodoAsync(Hoje, "data", ct).ConfigureAwait(false);
+
+        var inicio = primeiro ?? Hoje;
+        if (inicio < Hoje) throw new RegraVioladaException("O primeiro vencimento não pode ser antes de hoje.", "vencimento");
+        var valores = Dinheiro.Dividir(preco, parcelas);
+        var planejadas = valores.Select((v, i) => { var d = inicio.AddMonths(i); return new ParcelaPlanejada(v, d, calendario.ProximoDiaUtil(d)); }).ToList();
+        var titulo = Titulo.Criar(NaturezaDoTitulo.Receber, paciente.Id, $"Pacote · {catalogo.Nome}", null, categoria, Hoje, planejadas, null, null,
+            OrigemDoTitulo.Atendimento, Autor, Agora, chave);
+        Dados.Adicionar(titulo);
+        var pacote = PacoteDoPaciente.Vender(catalogo, paciente.Id, preco, titulo.Id, orcamentoId, Hoje, Autor, Agora);
+        Dados.Adicionar(pacote);
+        Auditar("pacote.vendido", nameof(PacoteDoPaciente), pacote.Id,
+            $"Pacote vendido a {paciente.Nome}: {pacote.Nome}, {pacote.Sessoes} sessões por {Moeda(preco)} em {Plural.Contagem(parcelas, "parcela", "parcelas")}");
+        if (salvar)
+        {
+            try
+            {
+                await Dados.SalvarAsync(ct).ConfigureAwait(false);
+            }
+            catch (RegistroRepetidoException) when (chave is not null)
+            {
+                Dados.Descartar();
+                return await PacoteDaChaveAsync(chave, ct).ConfigureAwait(false) ?? throw new RegraVioladaException("Não consegui confirmar a venda: recarregue e confira.");
+            }
+        }
+
+        return pacote.Id;
+    }
+}
