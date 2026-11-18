@@ -68,6 +68,8 @@ public static class RegistroDasTelas
         Ligar<IDocumentosNaTela, Ligacoes.DocumentosSobreOMotor>(servicos);
         // A central de avisos fala com os contratos acima (já um escopo por chamada): vale igual no real e na prévia.
         servicos.TryAddScoped<IAvisosDaCentral, Ligacoes.AvisosSobreAsLeituras>();
+        // A primeira configuração também só lê os contratos das telas de Cadastros: real e prévia iguais.
+        servicos.TryAddScoped<IPrimeiraConfiguracao, Ligacoes.PrimeiraConfiguracaoSobreAsTelas>();
         return servicos;
     }
 

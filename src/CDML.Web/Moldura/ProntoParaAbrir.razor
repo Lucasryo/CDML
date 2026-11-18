@@ -1,0 +1,42 @@
+@using CDML.Aplicacao.Implantacao
+@inject IPrimeiraConfiguracao Servico
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
+@inject ILogger<ProntoParaAbrir> Log
+@* "Pronto para abrir" no Início de quem configura: o que falta antes do primeiro atendimento, da MESMA avaliação do roteiro
+   (RoteiroDaPrimeiraConfiguracao). Some quando tudo está pronto. É dica, não bloqueio: se a leitura falhar, o Início segue
+   sem o cartão (a tela do roteiro mostra a falha com "tentar de novo"). *@
+
+@if (_roteiro is { ProntoParaAbrir: false } r)
+{
+    <section class="passo-cartao entra" aria-labelledby="pronto-para-abrir" data-pronto-para-abrir>
+        <p class="passo-cartao__rotulo"><Icone Nome="roteiro" /><span id="pronto-para-abrir">Pronto para abrir</span><span class="num">@r.Prontos de @r.Passos.Count</span></p>
+        <p class="passo-cartao__texto">Faltam @(r.Passos.Count - r.Prontos) passos antes do primeiro atendimento.</p>
+        <ul class="passo-cartao__lista">
+            @for (var i = 0; i < r.Passos.Count; i++)
+            {
+                var p = r.Passos[i];
+                if (p.Pronto) continue;
+                <li data-falta="@p.Id"><span class="num">@(i + 1)</span><span><strong>@p.Rotulo</strong> · @p.Frase</span>
+                    @if (PermissaoDasTelas.PodeAbrir(Usuario, p.Endereco)) {<a href="@p.Endereco">Configurar</a>}</li>
+            }
+        </ul>
+        <Botao Tipo="secundario" Icone="roteiro" Href="configuracao/inicial" data-abrir-roteiro>Ver a primeira configuração</Botao>
+    </section>
+}
+
+@code {
+    private RoteiroAvaliado? _roteiro;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!PermissaoDasTelas.PodeAbrir(Usuario, "configuracao/inicial")) return;
+        try
+        {
+            _roteiro = await Servico.AvaliarAsync();
+        }
+        catch (Exception e) when (e is InvalidOperationException or TimeoutException or System.Data.Common.DbException)
+        {
+            Log.LogWarning(e, "Início: o cartão \"pronto para abrir\" não foi lido.");
+        }
+    }
+}

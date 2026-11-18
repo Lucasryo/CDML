@@ -1,0 +1,68 @@
+@page "/configuracao/inicial"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro.Configurar)]
+@using CDML.Aplicacao.Implantacao
+@inject IPrimeiraConfiguracao Servico
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject NavigationManager Nav
+@inject ILogger<PrimeiraConfiguracao> Log
+@* A primeira configuração (implantação): os sete passos antes do primeiro atendimento, numa Trilha viva. Não tem formulário
+   próprio: cada passo leva à tela de Cadastros que já responde por ele (uma porta por pergunta). O estado vem do que está
+   gravado (RoteiroDaPrimeiraConfiguracao), então a pessoa pode parar e voltar quando quiser. Uma ação principal: continuar
+   pelo próximo passo que falta. *@
+
+<PageTitle>Primeira configuração · CDML</PageTitle>
+<CabecalhoDaPagina Titulo="Primeira configuração" Serve="O que falta configurar antes do primeiro atendimento: dados da clínica, profissionais, salas, agenda, preços do particular, pagamento e equipe. Cada passo abre a tela de Cadastros dele; o progresso fica salvo.">
+    <Selos>
+        @if (_leitura.Dado is { } r)
+        {
+            <Selo Texto="@(r.ProntoParaAbrir ? "Pronta para abrir" : $"{r.Prontos} de {r.Passos.Count} prontos")" Tipo="@(r.ProntoParaAbrir ? "sucesso" : "atencao")" data-progresso />
+        }
+    </Selos>
+</CabecalhoDaPagina>
+
+@switch (_leitura.Estado)
+{
+    case EstadoDaLeitura.Carregando when _leitura.Dado is null:
+        <p class="so-leitor" role="status">Conferindo a configuração…</p>
+        <section class="secao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></section>
+        break;
+    case EstadoDaLeitura.Falha:
+        <FalhaAoCarregar Titulo="Falha ao conferir a configuração" Texto="Não consegui ler os cadastros agora. Nada foi alterado." OnTentarDeNovo="CarregarAsync" Quando="_leitura.FalhouEm" />
+        break;
+    default:
+        var roteiro = _leitura.Dado!;
+        <section class="secao" aria-label="Passos da primeira configuração" data-roteiro>
+            <Trilha Estado="Montar(roteiro)" AoAgir="AgirAsync" />
+        </section>
+        <div class="linha g-8" data-acao-principal>
+            @if (roteiro.Proximo is { } prox && PermissaoDasTelas.PodeAbrir(Usuario, prox.Endereco))
+            {
+                <Botao Tipo="principal" Icone="roteiro" Href="@prox.Endereco" data-continuar="@prox.Id">Continuar: @prox.Rotulo</Botao>
+            }
+            else if (roteiro.ProntoParaAbrir)
+            {
+                <Botao Tipo="principal" Icone="recepcao" Href="recepcao" data-abrir-o-dia>Abrir a recepção do dia</Botao>
+            }
+        </div>
+        break;
+}
+
+@code {
+    private readonly Leitura<RoteiroAvaliado> _leitura = new();
+
+    protected override Task OnInitializedAsync() => CarregarAsync();
+
+    private Task CarregarAsync() => _leitura.CarregarAsync(ct => Servico.AvaliarAsync(ct), null, () => Relogio.Agora,
+        e => Log.LogWarning(e, "Primeira configuração: a leitura falhou."));
+
+    private EstadoTrilha Montar(RoteiroAvaliado r) => TrilhaDaPrimeiraConfiguracao.Montar(r, href => PermissaoDasTelas.PodeAbrir(Usuario, href));
+
+    private Task AgirAsync(AcaoNaTrilha acao)
+    {
+        if (acao.Acao == TrilhaDaPrimeiraConfiguracao.Configurar
+            && _leitura.Dado?.Passos.FirstOrDefault(p => p.Id == acao.Etapa) is { } passo)
+            Nav.NavigateTo(passo.Endereco);
+        return Task.CompletedTask;
+    }
+}
