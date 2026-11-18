@@ -79,6 +79,8 @@ public sealed class ConsultasDoConsultorio(IDadosDoFinanceiro dados, IUsuarioAtu
             return null;
         }
 
+        RegistrarLeitura(at.PacienteId, OndeFoiLido.Atendimento, at.Id, "Atendimento");
+        await Dados.SalvarAsync(ct).ConfigureAwait(false);
         var a = await Dados.PrimeiroAsync(Dados.Ler<Agendamento>().Where(x => x.Id == at.AgendamentoId), ct).ConfigureAwait(false);
         var (paciente, idade) = await PacienteAsync(at.PacienteId, ct).ConfigureAwait(false);
         var prof = await Dados.PrimeiroAsync(Dados.Ler<ProfissionalDaClinica>().Where(p => p.Id == at.ProfissionalId), ct).ConfigureAwait(false);
@@ -142,7 +144,14 @@ public sealed class ConsultasDoConsultorio(IDadosDoFinanceiro dados, IUsuarioAtu
             var r = await Dados.PrimeiroAsync(Dados.Ler<ResumoClinicoDoPaciente>().Where(x => x.Id == pacienteId), ct).ConfigureAwait(false);
             var ultima = atendidos.Where(x => x.A.Situacao == SituacaoDoAgendamento.Atendido || x.At is { Finalizado: true })
                 .OrderByDescending(x => x.A.Data).ThenByDescending(x => x.A.Inicio).FirstOrDefault();
-            resumo = new ResumoClinico(ultima?.A.Data, ultima?.Profissional, r?.Alergias, r?.MedicamentosEmUso, r?.AtualizadoEm, r?.AtualizadoPorNome);
+            // As alergias vêm da lista estruturada (as ativas); o texto livre antigo virou um item dela na migração.
+            var alergias = await Dados.ListarAsync(Dados.Ler<ProblemaDoPaciente>()
+                .Where(x => x.PacienteId == pacienteId && x.Tipo == TipoDeProblema.Alergia && x.Situacao == SituacaoDoProblema.Ativo)
+                .OrderBy(x => x.RegistradoEm).Select(x => x.Descricao), ct).ConfigureAwait(false);
+            resumo = new ResumoClinico(ultima?.A.Data, ultima?.Profissional, alergias.Count == 0 ? null : string.Join("; ", alergias), r?.MedicamentosEmUso,
+                r?.AtualizadoEm, r?.AtualizadoPorNome);
+            RegistrarLeitura(pacienteId, OndeFoiLido.Historico, null, "Histórico");
+            await Dados.SalvarAsync(ct).ConfigureAwait(false);
         }
 
         return new HistoricoDoPaciente(pacienteId, paciente, prontuario, resumo, itens.OrderByDescending(i => i.Em).ToList());
@@ -172,6 +181,8 @@ public sealed class ConsultasDoConsultorio(IDadosDoFinanceiro dados, IUsuarioAtu
             return null;
         }
 
+        RegistrarLeitura(a.PacienteId, OndeFoiLido.Anexo, a.Id, "Anexo");
+        await Dados.SalvarAsync(ct).ConfigureAwait(false);
         var conteudo = await arquivos.AbrirAsync(a.Chave, ct).ConfigureAwait(false);
         return conteudo is null ? null : new ArquivoDoAnexo(conteudo, a.NomeOriginal, a.TipoDeConteudo);
     }
