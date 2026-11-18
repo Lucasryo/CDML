@@ -134,7 +134,9 @@ public sealed record CobrancaDoAtendimento(bool Particular, decimal? ValorDaTabe
 
 /// <summary>O que a finalização devolve.</summary>
 /// <param name="GuiaPendente">Convênio: a guia fica pendente para o faturamento criar (com o motivo).</param>
-public sealed record AtendimentoFinalizado(Guid AtendimentoId, DateTimeOffset FinalizadoEm, CobrancaDoAtendimento? Cobranca, string? GuiaPendente);
+/// <param name="Sessao">A sessão do pacote baixada no mesmo ato (nulo: não era de pacote).</param>
+public sealed record AtendimentoFinalizado(Guid AtendimentoId, DateTimeOffset FinalizadoEm, CobrancaDoAtendimento? Cobranca, string? GuiaPendente,
+    CDML.Aplicacao.Financeiro.Particular.SessaoDebitada? Sessao = null);
 
 /// <summary>Um atendimento aberto na tela do consultório, com tudo o que foi registrado nele.</summary>
 public sealed record AtendimentoNaTela(

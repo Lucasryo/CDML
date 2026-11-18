@@ -20,7 +20,8 @@ public sealed class ServicoDoConsultorio(
     IUsuarioAtual usuario,
     IRelogio relogio,
     IArmazenamentoDeArquivos arquivos,
-    ICobrancaDoParticular cobranca)
+    ICobrancaDoParticular cobranca,
+    CDML.Aplicacao.Financeiro.Particular.IConsumoDePacote? pacotes = null)
     : BaseDoConsultorio(dados, usuario, relogio), IServicoDoConsultorio
 {
     public Task<Resultado<ChamadaDoConsultorio>> ChamarAsync(Guid agendamentoId, Guid? salaId, CancellationToken ct = default) =>
@@ -93,8 +94,24 @@ public sealed class ServicoDoConsultorio(
             var guiaPendente = a.ConvenioId is not null && a.Guia == GuiaDoAtendimento.Pendente ? a.MotivoDaGuiaPendente : null;
             Auditar("consultorio.finalizado", nameof(AtendimentoClinico), at.Id, $"Atendimento finalizado às {Agora:HH\\:mm}"
                 + (aReceber is not null ? " · particular, a receber no balcão" : guiaPendente is not null ? " · convênio, guia pendente para o faturamento" : string.Empty));
+
+            // Ato único: a baixa da sessão do pacote é a ÚLTIMA parte e grava no mesmo contexto (a porta do Motor Financeiro salva
+            // com o mesmo salvamento do escopo). Se ela recusa, nada foi gravado: a recusa desfaz o ato inteiro (evolução,
+            // atendido, retorno, cobrança). É idempotente por agendamento: o clique repetido não baixa outra sessão.
+            CDML.Aplicacao.Financeiro.Particular.SessaoDebitada? sessao = null;
+            if (pacotes is not null)
+            {
+                var baixa = await pacotes.ConsumirPorAtendimentoAsync(a.Id, ct).ConfigureAwait(false);
+                if (!baixa.Sucesso)
+                {
+                    throw new RegraVioladaException($"A sessão do pacote não foi baixada: {baixa.Mensagem} Nada foi gravado; o atendimento continua aberto.", "pacote");
+                }
+
+                sessao = baixa.Valor;
+            }
+
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
-            return new AtendimentoFinalizado(at.Id, at.FinalizadoEm!.Value, aReceber, guiaPendente);
+            return new AtendimentoFinalizado(at.Id, at.FinalizadoEm!.Value, aReceber, guiaPendente, sessao);
         }, ct);
 
     public Task<Resultado<Guid>> AdicionarAdendoAsync(Guid atendimentoId, string? texto, CancellationToken ct = default) =>
