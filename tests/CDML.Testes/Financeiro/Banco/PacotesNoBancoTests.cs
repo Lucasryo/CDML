@@ -81,7 +81,13 @@ public class PacotesNoBancoTests
         s1.Sucesso.Should().BeTrue(s1.Mensagem);
         s1.Valor!.Should().Match<SessaoDebitada>(s => s.Usadas == 1 && s.Total == 3 && s.Restantes == 2 && s.PacoteId == venda.Valor);
         (await consumo.ConsumirPorAtendimentoAsync(at1)).Valor!.ConsumoId.Should().Be(s1.Valor!.ConsumoId, "o mesmo atendimento não baixa duas sessões");
-        (await consumo.ConsumirPorAtendimentoAsync(at2)).Valor!.Usadas.Should().Be(2);
+        // O ato único: baixa sem salvar; só grava quando quem finaliza salva.
+        // O mesmo escopo, como na finalização: a baixa e o salvamento usam o mesmo contexto.
+        var escopo = a.Servico<IServiceProvider>();
+        var semSalvar = await ((IConsumoDePacote)escopo.GetService(typeof(IConsumoDePacote))!).BaixarSessaoSemSalvarAsync(at2);
+        semSalvar!.Usadas.Should().Be(2);
+        await ((CDML.Aplicacao.Financeiro.Dados.IDadosDoFinanceiro)escopo.GetService(typeof(CDML.Aplicacao.Financeiro.Dados.IDadosDoFinanceiro))!).SalvarAsync();
+        (await consumo.ConsumirPorAtendimentoAsync(at2)).Valor!.ConsumoId.Should().Be(semSalvar.ConsumoId, "depois de salvo, a mesma sessão");
         (await pacotes.DoPacienteAsync(paciente))[0].Saldo.Should().Be("2 de 3");
 
         // Devolver: com motivo; a sessão volta ao saldo e fica na trilha.
