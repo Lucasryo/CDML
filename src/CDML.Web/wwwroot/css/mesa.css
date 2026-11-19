@@ -26,7 +26,7 @@
 .mesa-prof__estado { align-items: flex-start; }
 .mesa-prof__fila { align-items: flex-end; text-align: right; }
 .mesa-prof__espera { font: var(--tipo-numero-linha); font-variant-numeric: var(--numeros); }
-.mesa-prof[data-pede-acao] .mesa-prof__linha { box-shadow: inset var(--traco-2) 0 0 var(--cor-atencao); }
+.mesa-prof[data-pede-acao] .mesa-prof__linha { background: var(--cor-atencao-fundo); }
 
 /* A barra de ocupação: o trilho cinza, o marcado na cor de ação; o encaixe passa do fim e fica em atenção. */
 .mesa-barra { display: block; position: relative; width: 100%; height: var(--esp-4); border-radius: var(--raio-pilula); background: var(--cor-barra-trilho); overflow: hidden; }
