@@ -34,7 +34,9 @@ public sealed partial class ServicoDasPendencias(IDadosDoFinanceiro dados, IUsua
         if (_profissionalLido) return _meuProfissional;
         // Só quem tem a permissão da própria agenda (o perfil de quem atende) recebe pelo vínculo: a recepcionista ligada por
         // engano a uma agenda não passa a ler o recado de saúde do profissional.
+        // Segurança: a gestão (Master e Gerente) nunca é "o profissional", nem com ligação antiga gravada (GestaoNaoAssina).
         _meuProfissional = Usuario.Id is { } id && Usuario.Pode(PermissoesDaRecepcao.VerPropriaAgenda)
+                           && !await Dados.ExisteAsync(CDML.Aplicacao.Acesso.GestaoNaoAssina.UsuariosDaGestao(Dados).Where(g => g == id), ct).ConfigureAwait(false)
             ? await Dados.PrimeiroAsync(Dados.Ler<AgendaDoProfissional>().Where(a => a.UsuarioId == id).Select(a => (Guid?)a.Id), ct).ConfigureAwait(false)
             : null;
         _profissionalLido = true;
