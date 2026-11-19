@@ -48,6 +48,8 @@ useradd --system --home /nonexistent --shell /usr/sbin/nologin cdml
 mkdir -p /opt/cdml/versoes /opt/cdml/scripts /etc/cdml
 cp deploy/scripts/*.sh /opt/cdml/scripts/ && chmod 755 /opt/cdml/scripts/*.sh
 cp deploy/systemd/* /etc/systemd/system/ && systemctl daemon-reload
+# O Nginx alcança o soquete da aplicação pelo grupo cdml
+usermod -aG cdml www-data
 # Firewall: só HTTPS, HTTP (para o certificado) e SSH; a porta do WireGuard só entre as duas VPS
 ufw default deny incoming && ufw allow 80/tcp && ufw allow 443/tcp && ufw allow OpenSSH && ufw enable
 ```
@@ -72,12 +74,12 @@ Fuso da máquina indiferente: a aplicação usa sempre a hora de Brasília.
    ```bash
    # systemd-run lê o mesmo arquivo de ambiente da unidade (a cadeia de conexão tem ";", que o shell partiria)
    systemd-run --wait --pipe --quiet --uid=cdml --gid=cdml -p EnvironmentFile=/etc/cdml/cdml.env \
-     /usr/bin/dotnet /opt/cdml/app/CDML.Web.dll acesso criar-gestor --nome "Nome do Gestor" --email gestor@clinica.exemplo
+     /usr/bin/dotnet /opt/cdml/azul/CDML.Web.dll acesso criar-gestor --nome "Nome do Gestor" --email gestor@clinica.exemplo
    ```
    O comando imprime **uma senha provisória, uma vez**. Ela vence em 72 h. Entregue-a ao gestor
    pessoalmente ou por telefone. Na primeira entrada ele cria a senha dele e cadastra o aplicativo
    autenticador (obrigatório). Não existe senha padrão no sistema.
-6. **Ligar.** `systemctl enable --now cdml cdml-vigia.timer cdml-backup.timer cdml-sincronizar-reserva.timer`.
+6. **Ligar.** A aplicação já ficou no ar no passo 3 (cor azul). `systemctl enable --now cdml-vigia.timer cdml-backup.timer cdml-sincronizar-reserva.timer`.
 
 ## 3. Reserva
 
@@ -91,7 +93,7 @@ Fuso da máquina indiferente: a aplicação usa sempre a hora de Brasília.
    (`-C -S reserva` cria o slot na produção; `-R` grava `standby.signal` e a conexão.) Copie
    `deploy/postgres/reserva.conf` para `conf.d/` e suba o PostgreSQL.
 3. **Aplicação desligada.** Mesmo pacote, mesma configuração (vêm pela sincronização), mas
-   `systemctl disable cdml`. `operacao.env` próprio com `PAPEL=reserva`.
+   `systemctl disable cdml@azul cdml@verde`. `operacao.env` próprio com `PAPEL=reserva`.
 4. **SSH da sincronização.** Na produção, uma chave só para isso, autorizada no root da reserva
    (`/root/.ssh/config` com `Host reserva` apontando para o endereço no túnel).
 5. **Ligar.** `systemctl enable --now cdml-vigia.timer cdml-testar-restauracao.timer`; na
@@ -172,7 +174,7 @@ pelo servidor:
 
 ```bash
 systemd-run --wait --pipe --quiet --uid=cdml --gid=cdml -p EnvironmentFile=/etc/cdml/cdml.env \
-  /usr/bin/dotnet /opt/cdml/app/CDML.Web.dll acesso senha-provisoria --email gestor@clinica.exemplo --zerar-aplicativo
+  /usr/bin/dotnet "/opt/cdml/$(. /opt/cdml/scripts/cores.sh; cor_ativa)/CDML.Web.dll" acesso senha-provisoria --email gestor@clinica.exemplo --zerar-aplicativo
 ```
 
 O gestor entra com a provisória, cadastra o aplicativo de novo e, pela tela Usuários e acessos,
@@ -208,7 +210,7 @@ Passos (os da seção 2, com estas trocas):
    (volta rápida de um erro); o `repo2`, no armazenamento de objetos fora do provedor, é o que protege da perda da
    máquina. **Sem o `repo2`, diga à clínica que o backup não está fora da máquina.**
 3. **Operação:** `PAPEL=unica` em `/etc/cdml/operacao.env`. O vigia confere a saúde e o envio de WAL; não procura reserva.
-4. **Ligar:** `systemctl enable --now cdml cdml-vigia.timer cdml-backup.timer` (sem sincronização nem ensaio na reserva).
+4. **Ligar:** `systemctl enable --now cdml-vigia.timer cdml-backup.timer` (a aplicação sobe pelo `atualizar-aplicacao.sh`) (sem sincronização nem ensaio na reserva).
 5. **Ensaio de restauração:** sem reserva, faça-o à mão a cada 3 meses numa VPS temporária (cobrada por hora) e
    apague-a depois; anote o tempo.
 6. `AllowedHosts` leva também `localhost`: o vigia pergunta `/saude` pelo soquete com esse nome.
@@ -220,13 +222,76 @@ privado não muda nada para quem usa. A versão nova chega assim, sempre com o O
 
 1. O PR entra na `main` (merge do coordenador, com o OK do dono).
 2. Quem implanta, numa máquina com acesso ao repositório, gera o pacote: `tools/empacotar.sh`.
-3. Copia o pacote para a VPS por SSH (chave, nunca senha) e roda `deploy/scripts/atualizar-aplicacao.sh pacote.tar.gz`:
-   backup antes, migração, troca de versão e conferência da `/saude`; se falhar, o script imprime a volta.
-4. As pessoas recarregam a página (o Blazor reconecta sozinho).
+3. Copia o pacote para a VPS por SSH (chave, nunca senha) e roda `/opt/cdml/scripts/atualizar-aplicacao.sh pacote.tar.gz`:
+   troca sem queda (seção 12).
+4. Quem estava com a tela aberta vê "reconectando" por alguns segundos e a página volta na versão nova.
 
 A VPS nunca puxa do GitHub: não guarda credencial do repositório, e um vazamento da máquina não abre o código.
 Publicar pelo GitHub Actions é possível mais tarde (chave SSH como segredo do repositório), mas custa minutos de CI e
 põe uma chave da produção no GitHub; não foi ligado.
+
+## 11. E-mail automático "não responda" (SMTP na própria máquina)
+
+O CDML manda e-mail automático (o primeiro uso é o acesso do portal do paciente) por um servidor de envio **na própria
+VPS**, sem serviço pago e sem senha: a aplicação fala com o SMTP local, e só a máquina o alcança.
+
+| Peça | Como fica |
+|---|---|
+| Envio | Postfix só de saída: `inet_interfaces = loopback-only`, `mynetworks = 127.0.0.0/8`, nenhuma porta aberta no firewall. Não é relay aberto |
+| Assinatura | OpenDKIM em `127.0.0.1:8891`, seletor `cdml`, chave RSA 2048 em `/etc/opendkim/chaves/` (dono opendkim, 0600; nunca sai da máquina) |
+| Remetente | cabeçalho `naoresponda@<domínio da clínica>`; envelope (retorno) no nome do sistema, que tem endereço no DNS |
+| Nome da máquina | `myhostname` = nome do sistema; o DNS reverso (PTR) da VPS aponta para o mesmo nome, no painel do provedor |
+
+Registros no DNS do domínio (exemplo com `clinica.exemplo` e `<IP da VPS>`):
+
+| Tipo | Nome | Valor |
+|---|---|---|
+| TXT | `clinica.exemplo` | `v=spf1 ip4:<IP da VPS> ~all` |
+| TXT | `sistema.clinica.exemplo` | `v=spf1 ip4:<IP da VPS> ~all` (o envelope sai daqui) |
+| TXT | `cdml._domainkey.clinica.exemplo` | `v=DKIM1; h=sha256; k=rsa; p=<chave pública de /etc/opendkim/chaves/cdml.txt>` |
+| TXT | `_dmarc.clinica.exemplo` | `v=DMARC1; p=none; adkim=r; aspf=r` (só observação; endurecer para `quarantine` depois de semanas sem falha) |
+
+Sem MX: a caixa "não responda" não recebe. Um MX nulo (`0 .`) **não** se usa: provedores recusam remetente de domínio
+que declara não receber. Relatório de DMARC (`rua=`) só quando existir uma caixa para recebê-lo.
+
+Configuração da aplicação em `/etc/cdml/cdml.env` (nomes finais combinados no PR do envio): servidor `localhost`,
+porta `25`, sem usuário e sem senha, e o remetente. Nada disso é segredo; mesmo assim, fica só na máquina.
+
+Conferir: `echo teste | mail -s teste -r naoresponda@clinica.exemplo <endereço do dono>` (só com o OK dele) e
+`journalctl -u postfix -n 20` (`status=sent`). No destino, o cabeçalho deve mostrar `spf=pass`, `dkim=pass` e
+`dmarc=pass`.
+
+Limites: IP novo começa com reputação zero; os primeiros envios podem cair em spam até o provedor conhecer o
+remetente. Volume alto (campanhas) não passa por aqui: pede um serviço de envio (custo declarado antes).
+
+## 12. Troca sem queda (azul e verde)
+
+A aplicação roda em duas cores, `cdml@azul` e `cdml@verde` (a mesma unidade `cdml@.service`), cada uma no seu soquete
+(`/run/cdml-<cor>/cdml.sock`). Só uma fica ligada. O Nginx aponta para a cor no ar pelo arquivo
+`/etc/nginx/cdml-cor-ativa.conf`; `/opt/cdml/azul` e `/opt/cdml/verde` são atalhos para a versão de cada cor.
+
+**Publicar** (só com o OK do dono, a cada vez, fora do horário de atendimento):
+`/opt/cdml/scripts/atualizar-aplicacao.sh pacote.tar.gz`
+
+1. Backup diferencial e migração. A migração só acrescenta: a versão no ar continua funcionando com o banco novo.
+2. A versão nova sobe na cor parada e precisa responder `ok` em `/saude` (até 90 s). Se não responder, ela é
+   desligada e **nada muda no ar**.
+3. O Nginx passa a apontar para a cor nova (`nginx -t` e reload: as conexões abertas terminam no processo antigo).
+4. Depois de 15 s (`ESPERA_ANTES_DE_DESLIGAR`), a cor antiga é desligada; ela guarda a versão anterior.
+
+**Voltar:** `/opt/cdml/scripts/voltar-versao.sh`. Liga a cor parada com a versão anterior, confere a `/saude`, aponta o
+Nginx e desliga a outra. Rodar de novo desfaz a volta. O banco não volta (só acrescenta).
+
+O que quem usa vê: o Blazor no servidor mantém a tela numa conexão aberta. Na troca, quem estiver com a tela aberta vê
+"reconectando" por alguns segundos e a página recarrega na versão nova; quem estava logado continua logado (as chaves
+em `/var/lib/cdml/chaves` são as mesmas nas duas cores). Um formulário a meio caminho pode perder o que não foi salvo:
+por isso, publicar fora do horário de atendimento.
+
+As tarefas em segundo plano (régua de cobrança, recorrências, confirmação) rodam nas duas cores durante os segundos
+em que as duas estão ligadas; elas são idempotentes no banco, e a cor antiga sai logo em seguida.
+
+Mais de um nome (ex.: `portal` e `app`) no mesmo sistema: ponha os dois em `server_name` e em `AllowedHosts`
+(separados por `;`), com um certificado para os dois (`certbot certonly --webroot -w /var/www/certbot -d nome1 -d nome2`).
 
 ## Metas: são realistas?
 
