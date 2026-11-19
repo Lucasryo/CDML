@@ -114,19 +114,27 @@ public sealed class ServicoDoConsultorio(
             }
 
             // Ato único também com o estoque: o kit do procedimento sai no MESMO salvamento (a porta do Financeiro só adiciona). Falta de
-            // saldo não trava o atendimento (o item fica com aviso de saldo negativo); recusa de regra desfaz o ato inteiro, como o pacote.
-            // Idempotente por agendamento: o finalizar repetido não tira o kit de novo.
+            // saldo não trava o atendimento (o item fica com aviso de saldo negativo). Qualquer outra falha do estoque também NÃO trava o
+            // médico (revisão do UX): o atendimento fecha sem o kit e a falha fica na trilha para o estoque acertar. Idempotente por
+            // agendamento: o finalizar repetido não tira o kit de novo.
             IReadOnlyList<CDML.Aplicacao.Financeiro.Estoque.InsumoBaixado> insumos = [];
+            string? kitNaoBaixado = null;
             if (estoque is not null)
             {
                 try
                 {
                     insumos = await estoque.BaixarKitSemSalvarAsync(a.Id, ct).ConfigureAwait(false);
                 }
-                catch (RegraVioladaException e)
+                catch (Exception e) when (e is not OperationCanceledException)
                 {
-                    throw new RegraVioladaException($"O kit do estoque não foi baixado: {e.Message} Nada foi gravado; o atendimento continua aberto.", "estoque");
+                    insumos = [];
+                    kitNaoBaixado = e is RegraVioladaException ? e.Message : "falha ao ler o estoque";
                 }
+            }
+
+            if (kitNaoBaixado is not null)
+            {
+                Auditar("consultorio.kit-nao-baixado", nameof(AtendimentoClinico), at.Id, $"Kit do procedimento NÃO baixado do estoque ({kitNaoBaixado}): dar a saída à mão no Estoque");
             }
 
             if (insumos.Count > 0)

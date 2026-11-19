@@ -243,6 +243,30 @@ public class AtendimentoAprovaDeErroNoBancoTests
         (await a.Banco().Set<CDML.Dominio.Financeiro.RegistroDeAuditoria>().CountAsync(r => r.Acao == "consultorio.kit-baixado")).Should().Be(1, "a trilha diz que o kit saiu, sem conteúdo clínico");
     }
 
+    private sealed class EstoqueQueFalha : ISaidaDeEstoque
+    {
+        public Task<IReadOnlyList<InsumoBaixado>> BaixarKitSemSalvarAsync(Guid agendamentoId, CancellationToken ct = default) =>
+            throw new InvalidOperationException("estoque fora do ar");
+    }
+
+    [FatoComBanco]
+    public async Task Falha_do_estoque_nao_trava_o_medico_o_atendimento_fecha_e_a_falha_fica_na_trilha()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        var ag = await EmAtendimentoAsync(c, 15);
+        a.Usuario.Entrar("Dra. Ana Exemplo", DoProfissional, c.Usuario);
+        var consultorio = new ServicoDoConsultorio(a.Servico<IDadosDoFinanceiro>(), a.Usuario, a.Relogio, a.Arquivos,
+            a.Servico<CDML.Aplicacao.Consultorio.Portas.ICobrancaDoParticular>(), null, new EstoqueQueFalha());
+        var id = (await consultorio.IniciarAsync(ag)).Valor;
+
+        var fim = await consultorio.FinalizarAsync(id, new EvolucaoInformada(null, null, null, "Sem queixas. Orientado.", null));
+        fim.Sucesso.Should().BeTrue("a falha do estoque não é do médico: " + fim.Mensagem);
+        fim.Valor!.Insumos.Should().BeEmpty();
+        (await a.Banco().Set<AtendimentoClinico>().SingleAsync(x => x.Id == id)).Finalizado.Should().BeTrue();
+        (await a.Banco().Set<CDML.Dominio.Financeiro.RegistroDeAuditoria>().CountAsync(r => r.Acao == "consultorio.kit-nao-baixado")).Should().Be(1, "o estoque acerta à mão pela trilha");
+    }
+
     [FatoComBanco]
     public async Task Conclusao_automatica_desligada_vira_aviso_e_ligada_conclui_so_quem_teve_chegada()
     {
