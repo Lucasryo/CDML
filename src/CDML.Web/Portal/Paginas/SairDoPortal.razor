@@ -1,0 +1,18 @@
+@page "/portal/sair"
+@layout LayoutDoPortal
+@attribute [AllowAnonymous]
+@inject NavigationManager Navegacao
+@* Sair do portal: apaga só o cookie do portal (a sessão da equipe, se houver no mesmo navegador, não muda) e volta à entrada. *@
+
+<p role="status">Saindo do portal…</p>
+
+@code {
+    [CascadingParameter] public HttpContext Http { get; set; } = default!;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await SessaoNoPortal.SairAsync(Http);
+        Http.Items.Remove(PaginaDoPortal.ChaveDaSessao);
+        Navegacao.NavigateTo("/portal/entrar?saiu=1");
+    }
+}

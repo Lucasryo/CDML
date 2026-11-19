@@ -1,0 +1,62 @@
+@page "/portal"
+@layout LayoutDoPortal
+@attribute [AllowAnonymous]
+@inherits PaginaDoPortal
+@* O início do portal: a próxima consulta, o que há para pagar e os atalhos. *@
+
+<PageTitle>Início · Portal do paciente</PageTitle>
+
+@if (Sessao is { } s)
+{
+    <h1 class="portal__titulo">Olá, @s.PrimeiroNome</h1>
+    @if (SenhaTrocada == "1") {<p class="portal__aviso portal__aviso--ok" role="status">Senha salva. A partir de agora, entre com ela.</p>}
+    @if (_erro) {<p class="portal__aviso portal__aviso--erro" role="alert">Não foi possível ler os seus dados agora. Recarregue a página em instantes.</p>}
+    else if (_inicio is { } i)
+    {
+        <section class="portal__cartao portal__destaque" aria-labelledby="pi-proxima">
+            <h2 id="pi-proxima" class="t-12 suave">Próxima consulta</h2>
+            @if (i.Proxima is { } c)
+            {
+                <p class="portal__quando num" data-proxima>@c.Data.ToString("dddd, dd/MM", PtBr) · @c.Inicio.ToString("HH:mm")</p>
+                <p>@c.Tipo com @c.Profissional</p>
+            }
+            else
+            {
+                <p data-sem-proxima>Você não tem consulta marcada.</p>
+            }
+            <a class="botao botao--principal botao--toque" href="/portal/consultas#marcar">Marcar consulta</a>
+        </section>
+        <div class="portal__numeros">
+            <a class="portal__cartao portal__numero" href="/portal/pagar" data-a-pagar>
+                <span class="t-12 suave">A pagar</span>
+                <strong class="num">@i.TotalAPagar.ToString("C", PtBr)</strong>
+                <span class="t-12 suave">@(i.Pendencias == 0 ? "Nada em aberto" : i.Pendencias == 1 ? "1 cobrança" : $"{i.Pendencias} cobranças")</span>
+            </a>
+            <a class="portal__cartao portal__numero" href="/portal/consultas">
+                <span class="t-12 suave">Consultas marcadas</span>
+                <strong class="num">@i.ConsultasFuturas</strong>
+                <span class="t-12 suave">Ver todas</span>
+            </a>
+            <a class="portal__cartao portal__numero" href="/portal/documentos">
+                <span class="t-12 suave">Documentos</span>
+                <strong class="num">@i.Documentos</strong>
+                <span class="t-12 suave">Receitas, atestados e recibos</span>
+            </a>
+        </div>
+    }
+}
+
+@code {
+    private static readonly System.Globalization.CultureInfo PtBr = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
+
+    [SupplyParameterFromQuery(Name = "senha")] public string? SenhaTrocada { get; set; }
+
+    private InicioDoPortal? _inicio;
+    private bool _erro;
+
+    protected override async Task CarregarAsync(SessaoDoPortal sessao)
+    {
+        try { _inicio = await Portal.InicioAsync(sessao.PacienteId, Http.RequestAborted); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Portal: início não lido"); _erro = true; }
+    }
+}

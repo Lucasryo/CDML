@@ -1,0 +1,44 @@
+@inherits LayoutComponentBase
+@* O portal do paciente: sem o menu da equipe. No celular, a barra de abas fica embaixo, ao alcance do polegar; na tela larga,
+   as abas sobem para o topo. Páginas de servidor, leves (decisão do dono, 19/11/2026: o portal é totalmente responsivo). *@
+<HeadContent><link rel="stylesheet" href="css/portal.css" /></HeadContent>
+<div class="portal">
+    <header class="portal__topo">
+        <a class="portal__marca" href="/portal" aria-label="Início do portal"><Logotipo /></a>
+        @if (_sessao is { } s && !s.TrocarSenha)
+        {
+            <nav class="portal__abas portal__abas--topo" aria-label="Portal do paciente">@Abas</nav>
+        }
+        @if (_sessao is { } s2)
+        {
+            <div class="portal__quem">
+                <span class="portal__nome">@s2.PrimeiroNome</span>
+                <a class="botao botao--texto botao--toque" href="/portal/sair" data-enhance-nav="false" data-sair>Sair</a>
+            </div>
+        }
+    </header>
+    <main class="portal__conteudo" id="conteudo">@Body</main>
+    @if (_sessao is { } s3 && !s3.TrocarSenha)
+    {
+        <nav class="portal__abas portal__abas--baixo" aria-label="Portal do paciente (atalhos)">@Abas</nav>
+    }
+</div>
+
+@code {
+    [CascadingParameter] public HttpContext Http { get; set; } = default!;
+
+    private SessaoDoPortal? _sessao;
+
+    protected override async Task OnInitializedAsync() => _sessao = await PaginaDoPortal.SessaoDoPedidoAsync(Http);
+
+    private string Atual => Http.Request.Path.Value?.TrimEnd('/') ?? "/portal";
+
+    private bool Ativa(string rota) => rota == "/portal" ? Atual is "/portal" or "" : Atual.StartsWith(rota, StringComparison.OrdinalIgnoreCase);
+
+    private RenderFragment Abas => @<text>
+        <a href="/portal" class="portal__aba" aria-current="@(Ativa("/portal") ? "page" : null)"><Icone Nome="casa" /><span>Início</span></a>
+        <a href="/portal/consultas" class="portal__aba" aria-current="@(Ativa("/portal/consultas") ? "page" : null)"><Icone Nome="calendario" /><span>Consultas</span></a>
+        <a href="/portal/documentos" class="portal__aba" aria-current="@(Ativa("/portal/documentos") ? "page" : null)"><Icone Nome="arquivo" /><span>Documentos</span></a>
+        <a href="/portal/pagar" class="portal__aba" aria-current="@(Ativa("/portal/pagar") ? "page" : null)"><Icone Nome="pix" /><span>Pagar</span></a>
+    </text>;
+}

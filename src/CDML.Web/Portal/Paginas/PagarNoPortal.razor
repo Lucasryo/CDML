@@ -1,0 +1,50 @@
+@page "/portal/pagar"
+@layout LayoutDoPortal
+@attribute [AllowAnonymous]
+@inherits PaginaDoPortal
+@* O que o paciente tem para pagar, cada um com o PIX (estático: a clínica vê o pagamento no extrato). *@
+
+<PageTitle>Pagar · Portal do paciente</PageTitle>
+
+<h1 class="portal__titulo">Pagar</h1>
+@if (_pendencias is null)
+{
+    <p class="portal__aviso portal__aviso--erro" role="alert">Não foi possível ler as suas cobranças agora. Recarregue a página em instantes.</p>
+}
+else if (_pendencias.Count == 0)
+{
+    <p class="suave" data-sem-pendencias>Nada em aberto. Obrigado!</p>
+}
+else
+{
+    <p class="portal__total">Total em aberto <strong class="num">@_pendencias.Sum(p => p.Valor).ToString("C", PtBr)</strong></p>
+    <ul class="portal__lista">
+        @foreach (var (p, n) in _pendencias.Select((p, n) => (p, n)))
+        {
+            <li class="portal__cartao" data-pendencia="@p.Chave">
+                <div class="portal__item">
+                    <div>
+                        <p class="forte">@p.Descricao</p>
+                        @if (p.Data is { } dt) {<p class="t-12 suave num">@dt.ToString("dd/MM/yyyy")</p>}
+                    </div>
+                    <strong class="num portal__valor">@p.Valor.ToString("C", PtBr)</strong>
+                </div>
+                @if (p.Pix is { } px) {<PixDoPortal Pix="px" Id="@($"pp-pix-{n}")" />}
+                else {<p class="t-12 suave">@p.SemPix</p>}
+            </li>
+        }
+    </ul>
+    <p class="t-12 suave">O PIX pago aparece para a clínica pelo extrato do banco, em até um dia útil. Pagou na recepção? A cobrança some daqui.</p>
+}
+
+@code {
+    private static readonly System.Globalization.CultureInfo PtBr = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
+
+    private IReadOnlyList<PendenciaNoPortal>? _pendencias;
+
+    protected override async Task CarregarAsync(SessaoDoPortal sessao)
+    {
+        try { _pendencias = await Portal.PendenciasAsync(sessao.PacienteId, Http.RequestAborted); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Portal: cobranças não lidas"); _pendencias = null; }
+    }
+}

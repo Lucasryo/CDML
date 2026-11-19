@@ -249,7 +249,8 @@ public class AcessoPorPerfilTests : ContextoDasTelas
         {
             var exige = tipo.GetCustomAttributes<ExigePermissaoAttribute>().Any();
             var anonima = tipo.GetCustomAttribute<AllowAnonymousAttribute>() is not null;
-            var daEntrada = rota.StartsWith("/entrar", StringComparison.Ordinal);
+            // A entrada da equipe e o portal do paciente: o portal confere a SESSÃO DO PACIENTE em cada página (PaginaDoPortal).
+            var daEntrada = rota.StartsWith("/entrar", StringComparison.Ordinal) || rota == "/portal" || rota.StartsWith("/portal/", StringComparison.Ordinal);
             (exige || livres.Contains(rota) || (daEntrada && anonima)).Should().BeTrue($"{tipo.Name} ({rota}) precisa de [ExigePermissao] ou de entrar na lista das livres");
             foreach (var p in tipo.GetCustomAttributes<ExigePermissaoAttribute>().SelectMany(a => a.Permissao.Split(ExigePermissaoAttribute.Ou)))
                 Catalogo.Existe(p).Should().BeTrue($"{tipo.Name} exige {p}, que precisa estar declarada");

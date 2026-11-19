@@ -104,6 +104,12 @@ Os caçadores acharam 35 bugs em um dia (`Shared/CDML/v13/bugs.md`). Quase todos
   fazia a página toda rolar de lado.
 - **Regra:** quem solta a altura mantém `overflow-x: auto` (com `overflow-y: hidden`) no mesmo bloco.
 
+### Layout e página leem a sessão ao mesmo tempo (portal, 19/11)
+- Na página de servidor, o layout e a página inicializam juntos. Os dois conferiam a sessão no banco, cada um a sua vez, e sob
+  carga o mesmo DbContext do pedido recebia duas consultas em paralelo ("connection is in state Connecting").
+- **Regra:** o que o layout e a página precisam ler juntos é lido UMA vez por pedido. Guarde a TAREFA em `HttpContext.Items`
+  (não o resultado), e os dois esperam a mesma.
+
 ### Prévia com fontes diferentes
 - A prévia misturava o motor real, serviços falsos e um serviço próprio do consultório. Por isso os números não batiam.
 - **Plano** (Qualidade, P1–P7, `Shared/CDML/v13/previa-com-motor-real.md`): a prévia roda o motor real sobre um banco
