@@ -34,7 +34,7 @@
         var fila = _leitura.Dado!;
         if (!fila.Ligado)
         {
-            <EstadoVazio Titulo="Seu usuário não está ligado a um profissional" Texto="Peça à recepção ou à gestão para ligar o seu usuário ao seu cadastro de profissional, em Agenda › Grade dos profissionais." />
+            <EstadoVazio Titulo="Seu usuário não está ligado a um profissional" Texto="@CDML.Aplicacao.Consultorio.BaseDoConsultorio.FraseSemProfissional" />
             break;
         }
         var busca = _busca.Trim();

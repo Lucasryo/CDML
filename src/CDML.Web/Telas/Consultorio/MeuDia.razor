@@ -35,7 +35,7 @@
         var fila = _fila!;
         if (!fila.Ligado)
         {
-            <EstadoVazio Titulo="Seu usuário não está ligado a um profissional" Texto="Peça à recepção ou à gestão para ligar o seu usuário ao seu cadastro de profissional, em Agenda › Grade dos profissionais.">
+            <EstadoVazio Titulo="Seu usuário não está ligado a um profissional" Texto="@CDML.Aplicacao.Consultorio.BaseDoConsultorio.FraseSemProfissional">
                 <Acoes><Botao Href="">Ir para o início</Botao></Acoes>
             </EstadoVazio>
             break;
@@ -207,7 +207,7 @@
     {
         var r = await Servico.ChamarAsync(l.AgendamentoId);
         if (r.Resultado.Ok) Notificacoes.Sucesso(r.Chamada is { } c ? $"{c.NomeNoPainel} chamado para {c.Sala}. O painel da TV já mostra." : r.Resultado.Mensagem);
-        else Notificacoes.Erro(r.Resultado.Mensagem);
+        else Notificacoes.Erro(r.Resultado.FraseSemCampo);
         await CarregarAsync();
     }
 
@@ -224,7 +224,7 @@
         if (l.AtendimentoId is { } aberto && l.Situacao == SituacaoDoAtendimentoClinico.EmAtendimento) { Nav.NavigateTo($"consultorio/atendimento/{aberto}"); return; }
         var r = await Servico.IniciarAsync(l.AgendamentoId);
         if (r.Ok && r.Id is { } id) { Nav.NavigateTo($"consultorio/atendimento/{id}"); return; }
-        Notificacoes.Erro(r.Mensagem);
+        Notificacoes.Erro(r.FraseSemCampo);
         await CarregarAsync();
     }
 
