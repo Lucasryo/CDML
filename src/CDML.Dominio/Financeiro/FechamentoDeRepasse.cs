@@ -84,6 +84,7 @@ public sealed class ItemDoFechamentoDeRepasse
 public sealed class FechamentoDeRepasse
 {
     private readonly List<ItemDoFechamentoDeRepasse> _itens = [];
+    private readonly List<ItemDaProducaoNoFechamento> _producao = [];
 
     private FechamentoDeRepasse()
     {
@@ -125,6 +126,9 @@ public sealed class FechamentoDeRepasse
     public bool Vigente => EstornadoEm is null;
 
     public IReadOnlyList<ItemDoFechamentoDeRepasse> Itens => _itens;
+
+    /// <summary>As linhas fora das guias: particular, sessões de pacote, abatimentos e ajustes.</summary>
+    public IReadOnlyList<ItemDaProducaoNoFechamento> Producao => _producao;
 
     /// <summary>O último dia da competência: o repasse considera o que aconteceu até aqui.</summary>
     public static DateOnly FimDaCompetencia(int ano, int mes)
@@ -169,7 +173,7 @@ public sealed class FechamentoDeRepasse
             throw new RegraVioladaException("Informe a quem pagar.", "contraparte");
         }
 
-        if (calculo.Linhas.Count == 0 || calculo.Total <= 0)
+        if (calculo.Linhas.Count + calculo.Producao.Count == 0 || calculo.Total <= 0)
         {
             throw new RegraVioladaException("Não há valor de repasse a fechar nesta competência.", "mes");
         }
@@ -187,6 +191,7 @@ public sealed class FechamentoDeRepasse
             FechadoPorNome = autor.Nome,
         };
         f._itens.AddRange(calculo.Linhas.Select(l => ItemDoFechamentoDeRepasse.De(f.Id, l)));
+        f._producao.AddRange(calculo.Producao.Select(l => ItemDaProducaoNoFechamento.De(f.Id, l)));
         return f;
     }
 
@@ -218,6 +223,11 @@ public sealed class FechamentoDeRepasse
         EstornadoPorNome = autor.Nome;
         MotivoDoEstorno = motivo.Trim();
         foreach (var item in _itens)
+        {
+            item.MarcarEstorno(agora);
+        }
+
+        foreach (var item in _producao)
         {
             item.MarcarEstorno(agora);
         }

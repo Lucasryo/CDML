@@ -106,6 +106,12 @@ public class CobrancaTelaTests : ContextoDasTelas
         t.FindAll("[data-acao=resolver-aviso]")[0].Click();
 
         Esperar(t, () => t.FindAll("[data-aviso]").Count == 1);
+        t.FindAll("[data-avisos] [data-estado=vazio]").Should().BeEmpty();
+
+        // Sem aviso, a seção mostra o estado vazio (item 11 da auditoria de UX), não uma frase solta.
+        t.FindAll("[data-acao=resolver-aviso]")[0].Click();
+        Esperar(t, () => t.FindAll("[data-aviso]").Count == 0);
+        t.Find("[data-avisos] [data-estado=vazio]").TextContent.Should().Contain("Nenhum aviso aberto");
     }
 
     [Fact]

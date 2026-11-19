@@ -17,7 +17,7 @@ public sealed class RoteiroDaReguaDeCobrancaTests(AmbienteDosRobos ambiente) : R
         tarefas.Should().BePositive("a prévia tem tarefas de WhatsApp");
 
         s.Passo("aba Tarefas: a primeira tarefa de WhatsApp");
-        await p.Locator("#aba-tarefas").ClickAsync();
+        await Ajuda.AbaAsync(p.Locator("#aba-tarefas"));
         var secao = p.Locator("main");
         var devedor = (await secao.Locator("h3").First.InnerTextAsync()).Trim();
         var quantasDele = await secao.Locator("h3", new() { HasTextString = devedor }).CountAsync();

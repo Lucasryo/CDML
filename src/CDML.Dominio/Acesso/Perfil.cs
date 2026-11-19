@@ -12,6 +12,7 @@ public sealed class Perfil
     public const string NomeRecepcao = "Recepção";
     public const string NomeProfissional = "Profissional";
     public const string NomeGerente = "Gerente";
+    public const string NomeEnfermagem = "Enfermagem";
 
     /// <summary>A conta da TV da sala de espera: só o painel de chamada.</summary>
     public const string NomePainelDeChamada = "Painel de chamada";

@@ -1,0 +1,20 @@
+@using CDML.Dominio.Consultorio
+@* Aviso ao vivo, logo abaixo do campo "Medicamentos": as linhas que pedem notificação de receita (amarela ou azul, Portaria 344)
+   aparecem enquanto o médico digita. A regra é a do domínio (RegrasDaNotificacaoDeReceita); a emissão continua recusando. *@
+@if (Barrados.Count > 0)
+{
+    <Aviso Tipo="atencao" data-aviso-notificacao>
+        @string.Join("; ", Barrados.Select(b => $"\"{b.Item}\" pede notificação {(b.Cor == NotificacaoExigida.Amarela ? "amarela (A)" : "azul (B)")}")).
+        Não sai daqui: use o talonário da Vigilância Sanitária.
+    </Aviso>
+}
+
+@code {
+    /// <summary>O texto do campo, um item por linha.</summary>
+    [Parameter] public string? Itens { get; set; }
+
+    private List<(string Item, NotificacaoExigida Cor)> Barrados =>
+        (Itens ?? string.Empty).Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0)
+            .Select(l => (Item: l, E: RegrasDaNotificacaoDeReceita.Exigida(l))).Where(x => x.E is not null)
+            .Select(x => (x.Item, x.E!.Value.Notificacao)).ToList();
+}
