@@ -65,6 +65,7 @@ public static class RegistroDasTelas
         Ligar<IFaltasNaTela, Ligacoes.FaltasSobreOMotor>(servicos);
         Ligar<IReciboAnualNaTela, Ligacoes.ReciboAnualSobreOMotor>(servicos);
         Ligar<IConsultorioNaTela, Ligacoes.ConsultorioSobreOMotor>(servicos);
+        Ligar<IExportacaoNaTela, Ligacoes.ExportacaoSobreOMotor>(servicos);
         Ligar<IConsultorioV8NaTela, Ligacoes.ConsultorioV8SobreOMotor>(servicos);
         Ligar<IImportacaoNaTela, Ligacoes.ImportacaoSobreOMotor>(servicos);
         Ligar<IDocumentosNaTela, Ligacoes.DocumentosSobreOMotor>(servicos);
@@ -151,6 +152,7 @@ public static class RegistroDasTelas
         servicos.AddSingleton<ConsultorioDaPrevia>();
         servicos.AddScoped<IConsultorioNaTela>(sp => sp.GetRequiredService<ConsultorioDaPrevia>().Servico(sp));
         servicos.AddScoped<IImportacaoNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Importacao(sp));
+        servicos.AddScoped<IExportacaoNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Exportacao(sp));
         servicos.AddSingleton<ConsultorioV8DaPrevia>();
         servicos.AddScoped<IConsultorioV8NaTela>(sp => sp.GetRequiredService<ConsultorioV8DaPrevia>().Servico(sp));
         servicos.AddScoped<IDocumentosNaTela>(sp => sp.GetRequiredService<ConsultorioDaPrevia>().Documentacao(sp));
