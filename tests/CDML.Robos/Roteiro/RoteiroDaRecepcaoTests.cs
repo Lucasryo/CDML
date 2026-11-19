@@ -131,9 +131,11 @@ public sealed class RoteiroDaRecepcaoTests(AmbienteDosRobos ambiente) : RoboBase
         await p.Locator("#aba-na-clinica").ClickAsync();
         s.Passo("Iniciar atendimento e Marcar atendido");
         await p.Locator("tbody tr").Filter(new() { HasText = nome }).First.ClickAsync();
-        await p.GetByRole(AriaRole.Button, new() { Name = "Iniciar atendimento" }).ClickAsync();
+        // No detalhe grande: a linha também tem a próxima ação ("Iniciar atendimento" na coluna da ação rápida), por isso o botão é o do detalhe.
+        await p.Locator("[data-detalhe-grande]").GetByRole(AriaRole.Button, new() { Name = "Iniciar atendimento" }).ClickAsync();
         await s.EsperarAsync();
-        await p.GetByRole(AriaRole.Button, new() { Name = "Marcar atendido" }).ClickAsync();
+        // No detalhe grande: a linha também tem a próxima ação ("Marcar atendido" na coluna da ação rápida), por isso o botão é o do detalhe.
+        await p.Locator("[data-detalhe-grande]").GetByRole(AriaRole.Button, new() { Name = "Marcar atendido" }).ClickAsync();
         await s.EsperarAsync();
         await Ajuda.FecharDetalheAsync(p);
         s.Passo("aba Atendidos mostra o paciente");
