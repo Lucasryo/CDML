@@ -184,7 +184,7 @@ public static class RegistroDoAcesso
             h["Referrer-Policy"] = "no-referrer"; // o endereço de redefinição de senha leva um token
             h["X-Frame-Options"] = "DENY";
             h["Content-Security-Policy"] = "frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'";
-            h["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()";
+            h["Permissions-Policy"] = "camera=(self), microphone=(), geolocation=()"; // a webcam da recepção (foto do paciente) usa a câmera
             if (http.Request.Path.StartsWithSegments("/entrar", StringComparison.OrdinalIgnoreCase))
             {
                 h.CacheControl = "no-store";

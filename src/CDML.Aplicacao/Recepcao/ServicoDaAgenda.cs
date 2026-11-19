@@ -35,8 +35,10 @@ public sealed partial class ServicoDaAgenda(IDadosDoFinanceiro dados, IUsuarioAt
                     throw new RegraVioladaException("Este usuário não existe mais ou está desativado: escolha outro.", "usuario");
                 }
 
-                // Segurança: a gestão não se liga a um profissional (assinaria receita e atestado em nome dele).
-                if (usuarioId == Usuario.Id)
+                // Segurança: a gestão não se liga a um profissional (assinaria receita e atestado em nome dele). Salvar a grade sem
+                // mudar a ligação (o profissional já ligado a si mesmo) continua.
+                var ligadoHoje = await Dados.PrimeiroAsync(Dados.Ler<AgendaDoProfissional>().Where(a => a.Id == dados.ProfissionalId).Select(a => a.UsuarioId), ct).ConfigureAwait(false);
+                if (usuarioId == Usuario.Id && ligadoHoje != usuarioId)
                 {
                     throw new RegraVioladaException(GestaoNaoAssina.FraseDoProprioUsuario, "usuario");
                 }
