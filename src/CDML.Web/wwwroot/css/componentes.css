@@ -599,6 +599,35 @@ textarea.entrada { height: auto; min-height: var(--alt-120); padding: var(--esp-
 /* A ação principal (ou a de perigo) fica sempre por último, à direita, qualquer que seja a ordem no código (Cancelar e as secundárias antes). */
 .flutua__pe .botao--principal, .flutua__pe .botao--perigo { order: 1; }
 .modal--dialogo .flutua__pe { border-top: 0; padding-top: 0; }
+/* Pop-out de ação (docs/design-system/popout-de-acao.md): miniatura + título + contexto, fechar de contorno, campos em duas
+   colunas, o resumo ao vivo e o rodapé Cancelar + ação principal, sem fio (a janela é uma peça só). */
+.flutua__titulos { flex: 1; min-width: 0; }
+.flutua__miniatura { flex: none; display: grid; place-items: center; width: var(--controle-48); height: var(--controle-48); border-radius: var(--raio-16);
+  background: var(--cor-acao-suave); color: var(--cor-acao-texto); font: var(--tipo-nome); }
+.flutua__miniatura .icone { width: var(--esp-24); height: var(--esp-24); }
+.modal--acao { width: var(--larg-560); }
+.modal--acao .flutua__fechar .botao { border: var(--traco-1) solid var(--cor-fio-forte); border-radius: var(--raio-8); }
+.modal--acao .flutua__pe { border-top: 0; padding: 0 var(--esp-24) var(--esp-24); }
+/* Receber no balcão: a forma em pílulas grandes com ícone (uma escolha, dois sinais: fundo lagoa + borda de ação); "Dividir" é
+   ação de contorno tracejado ao lado. */
+.balcao-formas { display: flex; flex-wrap: wrap; gap: var(--esp-8); }
+.balcao-forma { display: inline-flex; align-items: center; gap: var(--esp-8); height: var(--controle-48); padding: 0 var(--esp-24); border-radius: var(--raio-pilula);
+  border: var(--traco-1) solid var(--cor-fio-forte); background: var(--cor-superficie); color: var(--cor-texto); font: var(--tipo-botao); cursor: pointer;
+  transition: background-color var(--mov-rapido) var(--curva-padrao), border-color var(--mov-rapido) var(--curva-padrao); }
+.balcao-forma:hover { border-color: var(--cor-borda-controle); }
+.balcao-forma .icone { color: var(--cor-texto-suave); }
+.balcao-forma[aria-checked="true"], .balcao-forma[aria-pressed="true"] { background: var(--cor-acao-suave); border-color: var(--cor-acao); color: var(--cor-acao-texto); }
+.balcao-forma[aria-checked="true"] .icone, .balcao-forma[aria-pressed="true"] .icone { color: var(--cor-acao-texto); }
+.balcao-forma--dividir { border-style: dashed; }
+@media (prefers-reduced-motion: reduce) { .balcao-forma { transition: none; } }
+.acao-campos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--esp-16); align-items: start; }
+.acao-campos > .acao-campos__largo { grid-column: 1 / -1; }
+.resumo-acao { display: flex; flex-direction: column; margin: 0; padding: var(--esp-8) var(--esp-16); border-radius: var(--raio-16); background: var(--cor-superficie-2); }
+.resumo-acao__linha { display: flex; align-items: center; justify-content: space-between; gap: var(--esp-16); min-height: var(--controle-40); }
+.resumo-acao__linha + .resumo-acao__linha { border-top: var(--traco-1) solid var(--cor-fio); }
+.resumo-acao__linha dt { color: var(--cor-texto-suave); }
+.resumo-acao__linha dd { display: flex; align-items: center; gap: var(--esp-8); margin: 0; font-variant-numeric: tabular-nums; }
+.resumo-acao__linha--forte dt, .resumo-acao__linha--forte dd { color: var(--cor-texto); font-weight: var(--peso-forte); }
 
 /* Comando global (Ctrl+K / ⌘K) */
 .comando { position: fixed; inset: 0; z-index: var(--z-comando); display: flex; justify-content: center; align-items: flex-start; padding-top: var(--alt-120); }
