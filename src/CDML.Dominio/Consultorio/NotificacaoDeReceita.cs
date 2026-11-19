@@ -22,6 +22,10 @@ public enum NotificacaoExigida
 /// 344 (Anvisa) antes de cada publicação; a lista muda por resolução. Ficaram de fora as que têm adendo de exceção em
 /// associação (codeína, tramadol), que seguem a receita de controle especial.
 /// </para>
+/// <para>
+/// Limite: a conferência é pelo nome do princípio ativo; o nome comercial passa. O médico confere (decisão em
+/// docs/decisoes/prontuario-e-receitas-controladas.md).
+/// </para>
 /// </summary>
 public static class RegrasDaNotificacaoDeReceita
 {
