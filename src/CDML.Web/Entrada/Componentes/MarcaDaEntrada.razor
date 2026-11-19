@@ -1,17 +1,23 @@
-@* O topo da caixa de entrada: o logo da clínica (o mesmo do menu, em currentColor: grafite no claro, claro no
-   escuro), a linha do que o sistema é e as etapas. O nome da clínica já está no logo: não se repete em texto. *@
-<div class="pilha g-8">
+@* O alto do formulário de entrada: o logo da clínica (só até 800 px; na tela larga ele está na vitrine, LayoutDaEntrada) e
+   as etapas NOMEADAS do caminho (dono, 19/11: "senha e depois o código do aplicativo"). Feita: lagoa clara com o check;
+   atual: lagoa cheia com o número; depois: só o contorno. O fio entre as etapas acende até a atual (Trilha viva, uma vez,
+   a zero com "reduzir movimento"). *@
+<div class="entrar__marca">
     <Logotipo Tamanho="config" />
-    <p class="suave t-12">Recepção, faturamento e financeiro</p>
+    <p class="suave t-12">Portal da clínica</p>
 </div>
 @if (Passo > 0)
 {
-    <div class="etapas-entrada" role="img" aria-label="@($"Passo {Passo} de {De}")">
+    <ol class="etapas-entrada" aria-label="@($"Passo {Passo} de {De}")">
         @for (var i = 1; i <= De; i++)
         {
-            <span class="@(i <= Passo ? "feita" : null)"></span>
+            var estado = i < Passo ? "feita" : i == Passo ? "atual" : "depois";
+            <li class="etapas-entrada__passo" data-estado="@estado" aria-current="@(i == Passo ? "step" : null)">
+                <span class="etapas-entrada__marca" aria-hidden="true">@if (i < Passo) {<Icone Nome="check" />} else {@i}</span>
+                <span class="etapas-entrada__nome">@NomeDo(i)</span>
+            </li>
         }
-    </div>
+    </ol>
 }
 
 @code {
@@ -19,4 +25,12 @@
     [Parameter] public int Passo { get; set; }
 
     [Parameter] public int De { get; set; } = 2;
+
+    /// <summary>O nome do 2º passo da entrada comum (a recuperação troca por "Código de recuperação").</summary>
+    [Parameter] public string Segundo { get; set; } = "Código do aplicativo";
+
+    /// <summary>Entrada comum: senha e o segundo fator. Primeiro acesso (3 passos): a senha nova, o aplicativo e os códigos.</summary>
+    private string NomeDo(int i) => De == 3
+        ? i switch { 1 => "Sua senha", 2 => "Aplicativo", _ => "Códigos" }
+        : i == 1 ? "E-mail e senha" : Segundo;
 }
