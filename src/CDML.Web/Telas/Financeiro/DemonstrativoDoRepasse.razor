@@ -42,7 +42,7 @@
                                         <td class="num">@g.NumeroDaGuia</td>
                                         <td>@g.DescricaoDoProcedimento@if (g.Quantidade > 1) {<span class="suave"> × @g.Quantidade</span>}</td>
                                         <td>@(d.Convenios.TryGetValue(g.ConvenioId, out var conv) ? conv : "—")</td>
-                                        <td class="num">@Formato.Dinheiro(g.ValorBase)<span class="suave"> @(g.Base == BaseDoRepasse.Faturado ? "faturado" : "recebido")</span></td>
+                                        <td class="num"><span class="celula celula--num" data-dem-base><span>@Formato.Dinheiro(g.ValorBase)</span><span class="celula__sub">@(g.Base == BaseDoRepasse.Faturado ? "faturado" : "recebido")</span></span></td>
                                         <td>@RegraDeRepasse.ValorEmTexto(g.TipoDaRegra, g.ValorDaRegra)</td>
                                         <td class="num">@Formato.Dinheiro(g.Valor)</td>
                                     </tr>
@@ -62,7 +62,7 @@
                             <tbody>
                                 @foreach (var o in d.Origens)
                                 {
-                                    <tr><td>@o.Origem</td><td>@o.Detalhe</td><td class="num">@Formato.Dinheiro(o.ValorBase)<span class="suave"> @(o.Base == BaseDoRepasse.Faturado ? "faturado" : "recebido")</span></td><td>@o.Regra</td><td class="num">@Formato.Dinheiro(o.Valor)</td></tr>
+                                    <tr><td>@o.Origem</td><td>@o.Detalhe</td><td class="num"><span class="celula celula--num" data-dem-base><span>@Formato.Dinheiro(o.ValorBase)</span><span class="celula__sub">@(o.Base == BaseDoRepasse.Faturado ? "faturado" : "recebido")</span></span></td><td>@o.Regra</td><td class="num">@Formato.Dinheiro(o.Valor)</td></tr>
                                 }
                             </tbody>
                             <tfoot><tr><th scope="row" colspan="4">Total do convênio</th><td class="num">@Formato.Dinheiro(d.Origens.Sum(o => o.Valor))</td></tr></tfoot>
