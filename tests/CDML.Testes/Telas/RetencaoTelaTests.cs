@@ -110,9 +110,13 @@ public class RetencaoTelaTests : ContextoDasTelas
     {
         var t = Abrir();
         Escolher(t, "Amélia Torres Vianna");
-        t.FindAll(".detalhe__pe .botao--principal").Should().ContainSingle().Which.TextContent.Should().Contain("Convidar pelo WhatsApp");
+        t.FindAll(".flutua__pe .botao--principal").Should().ContainSingle().Which.TextContent.Should().Contain("Convidar pelo WhatsApp");
         t.Find("[data-acao=agendar]").GetAttribute("href").Should().StartWith("recepcao/agenda?acao=agendar&paciente=").And.Contain("&profissional=");
+        var dialogos = Services.GetRequiredService<Dialogos>();
         NaFila(t, () => t.Find("[data-acao=convidar]").Click());
+        Esperar(t, () => dialogos.Atual is not null);
+        dialogos.Atual!.Titulo.Should().Be("Mandar o convite para Amélia Torres Vianna pelo WhatsApp?", "a mensagem sai na hora: pergunta antes");
+        NaFila(t, () => dialogos.Responder(true));
         var notificacoes = Services.GetRequiredService<Notificacoes>();
         Esperar(t, () => notificacoes.Itens.Any(n => n.Texto.Contains("Convite enviado", StringComparison.Ordinal)));
         // Convidada, ela desce na lista (quem pede ação vem primeiro) e pode mudar de página; o painel continua com ela.
@@ -121,9 +125,12 @@ public class RetencaoTelaTests : ContextoDasTelas
 
         // Sem aceite do convite: a ação principal é ligar e registrar; o aceite fica à mão.
         Escolher(t, "Fábio Guimarães Rocha");
-        t.FindAll(".detalhe__pe .botao--principal").Should().ContainSingle().Which.TextContent.Should().Contain("Registrar contato");
+        t.FindAll(".flutua__pe .botao--principal").Should().ContainSingle().Which.TextContent.Should().Contain("Registrar contato");
         t.FindAll("[data-sem-aceite]").Should().ContainSingle();
-        t.FindAll("[data-acao=aceite]").Should().ContainSingle();
+        t.FindAll("[data-acao=aceite]").Should().BeEmpty("o aceite mora no menu Mais ações, o rodapé fica numa altura só");
+        NaFila(t, () => t.Find("[data-detalhe] [data-menu-da-linha^=mais-], .flutua__pe [data-menu-da-linha^=mais-]").Click());
+        t.FindAll("[data-item-do-menu=aceite]").Should().ContainSingle();
+        t.FindAll("[data-item-do-menu=nao-receber]").Should().ContainSingle();
     }
 
     [Fact]
@@ -166,7 +173,7 @@ public class RetencaoTelaTests : ContextoDasTelas
         t.Find("[data-envio-desligado]").TextContent.Should().Contain("Nenhum convite sai").And.Contain("estão desligados").And.Contain("direção");
         Escolher(t, "Amélia Torres Vianna");
         t.FindAll("[data-acao=convidar]").Should().BeEmpty("desligado, a tela não oferece envio");
-        t.FindAll(".detalhe__pe .botao--principal").Should().ContainSingle().Which.TextContent.Should().Contain("Registrar contato");
+        t.FindAll(".flutua__pe .botao--principal").Should().ContainSingle().Which.TextContent.Should().Contain("Registrar contato");
         NaFila(t, () => t.Find("[data-acao=lote]").Click());
         Esperar(t, () => t.FindAll("[data-lote-desligado]").Count == 1);
         t.FindAll("[data-acao=enviar-lote]").Should().BeEmpty("a lista fica pronta, nada sai");

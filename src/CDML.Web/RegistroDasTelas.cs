@@ -67,10 +67,14 @@ public static class RegistroDasTelas
         Ligar<IConsultorioNaTela, Ligacoes.ConsultorioSobreOMotor>(servicos);
         Ligar<IExportacaoNaTela, Ligacoes.ExportacaoSobreOMotor>(servicos);
         Ligar<IConsultorioV8NaTela, Ligacoes.ConsultorioV8SobreOMotor>(servicos);
+        Ligar<IImportacaoNaTela, Ligacoes.ImportacaoSobreOMotor>(servicos);
         Ligar<IDocumentosNaTela, Ligacoes.DocumentosSobreOMotor>(servicos);
         Ligar<IClinicoNaTela, Ligacoes.ClinicoSobreOMotor>(servicos);
+        Ligar<ITriagemNaTela, Ligacoes.TriagemSobreOMotor>(servicos);
         // A central de avisos fala com os contratos acima (já um escopo por chamada): vale igual no real e na prévia.
         servicos.TryAddScoped<IAvisosDaCentral, Ligacoes.AvisosSobreAsLeituras>();
+        // A primeira configuração também só lê os contratos das telas de Cadastros: real e prévia iguais.
+        servicos.TryAddScoped<IPrimeiraConfiguracao, Ligacoes.PrimeiraConfiguracaoSobreAsTelas>();
         return servicos;
     }
 
@@ -151,12 +155,15 @@ public static class RegistroDasTelas
         // O consultório na prévia: a fila e os atos passam pela recepção da prévia; o prontuário fica em memória.
         servicos.AddSingleton<ConsultorioDaPrevia>();
         servicos.AddScoped<IConsultorioNaTela>(sp => sp.GetRequiredService<ConsultorioDaPrevia>().Servico(sp));
+        servicos.AddScoped<IImportacaoNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Importacao(sp));
         servicos.AddScoped<IExportacaoNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Exportacao(sp));
         servicos.AddSingleton<ConsultorioV8DaPrevia>();
         servicos.AddScoped<IConsultorioV8NaTela>(sp => sp.GetRequiredService<ConsultorioV8DaPrevia>().Servico(sp));
         servicos.AddScoped<IDocumentosNaTela>(sp => sp.GetRequiredService<ConsultorioDaPrevia>().Documentacao(sp));
         servicos.AddSingleton<ClinicoDaPrevia>();
         servicos.AddScoped<IClinicoNaTela>(sp => sp.GetRequiredService<ClinicoDaPrevia>().Servico(sp));
+        servicos.AddSingleton<TriagemDaPrevia>();
+        servicos.AddScoped<ITriagemNaTela>(sp => sp.GetRequiredService<TriagemDaPrevia>().Servico(sp));
         return servicos;
     }
 }

@@ -108,6 +108,35 @@ public partial class ConsultorioNoBancoTests
     }
 
     [FatoComBanco]
+    public async Task A_copia_do_prontuario_traz_a_evolucao_inteira_e_os_documentos_e_fica_registrada()
+    {
+        var (c, id) = await EmAtendimentoAsync();
+        await using var a = c.A;
+        var texto = string.Concat(Enumerable.Repeat("Evolução longa para a cópia não cortar o texto. ", 12)).Trim();
+        (await Atos(a).PrescreverAsync(id, ["Paracetamol 750 mg — 6/6 h se dor"], "Repouso.")).Sucesso.Should().BeTrue();
+        (await Atos(a).FinalizarAsync(id, Evolucao(texto))).Sucesso.Should().BeTrue();
+
+        var r = await Clinico(a).CopiaDoProntuarioAsync(c.Paciente);
+        r.Sucesso.Should().BeTrue(r.Mensagem);
+        var copia = r.Valor!;
+        copia.Paciente.Should().Be("Lívia Exemplo Prado");
+        var at = copia.Atendimentos.Should().ContainSingle().Subject;
+        at.Evolucao.Should().Be(texto, "a cópia leva a evolução inteira, não o trecho do histórico");
+        (at.Queixa, at.Cid, at.Profissional, at.Finalizado).Should().Be(("Dor de garganta", "J02.9", "Dra. Ana Exemplo", true));
+        at.Sinais.Should().Be("PA 120/80 mmHg · FC 76 bpm · T 37,4 °C · Sat 98% · 62,5 kg · 165 cm");
+        copia.Documentos.Should().ContainSingle(d => d.Tipo == "Receita").Which.Descricao.Should().Be("Paracetamol 750 mg — 6/6 h se dor. Orientações: Repouso.");
+
+        // LGPD: gerar a cópia é leitura do prontuário e fica na trilha, sem conteúdo clínico.
+        (await a.Banco().Set<LeituraDoProntuario>().CountAsync(l => l.Onde == OndeFoiLido.CopiaDoProntuario && l.PacienteId == c.Paciente)).Should().Be(1);
+        var trilha = await a.Banco().Set<RegistroDeAuditoria>().SingleAsync(x => x.Acao == "consultorio.copia-do-prontuario");
+        trilha.Resumo.Should().NotContain("garganta", "a trilha diz o que foi feito, não o que foi escrito");
+
+        // Quem não lê o prontuário não gera a cópia.
+        Recepcao(c);
+        (await Clinico(a).CopiaDoProntuarioAsync(c.Paciente)).Sucesso.Should().BeFalse();
+    }
+
+    [FatoComBanco]
     public async Task Quem_leu_o_prontuario_fica_registrado_e_so_a_gestao_le_o_registro()
     {
         var (c, id) = await EmAtendimentoAsync();

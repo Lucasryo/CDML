@@ -20,6 +20,8 @@ internal sealed class MapeamentoDaRegraDeRepasse : IEntityTypeConfiguration<Regr
         b.HasOne<ProfissionalDaClinica>().WithMany().HasForeignKey(r => r.ProfissionalId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<ConvenioDeFaturamento>().WithMany().HasForeignKey(r => r.ConvenioId).OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(r => new { r.ProfissionalId, r.VigenteDe });
+        // Regras de antes desta mudança eram só de convênio: na migração da integração, as linhas existentes ganham
+        // Origem = 2 (Convênio) e CalculoDoParticular = 1 (Líquido) no UPDATE; nada de valor padrão no banco (0 = Todas é válido).
         Convencoes.Versionar(b);
         Convencoes.AplicarPadroes(b);
     }
@@ -40,6 +42,8 @@ internal sealed class MapeamentoDoFechamentoDeRepasse : IEntityTypeConfiguration
         b.Ignore(f => f.Vigente);
         b.HasMany(f => f.Itens).WithOne().HasForeignKey(i => i.FechamentoId).OnDelete(DeleteBehavior.Restrict);
         b.Navigation(f => f.Itens).UsePropertyAccessMode(PropertyAccessMode.Field).AutoInclude();
+        b.HasMany(f => f.Producao).WithOne().HasForeignKey(i => i.FechamentoId).OnDelete(DeleteBehavior.Restrict);
+        b.Navigation(f => f.Producao).UsePropertyAccessMode(PropertyAccessMode.Field).AutoInclude();
         b.HasOne<ProfissionalDaClinica>().WithMany().HasForeignKey(f => f.ProfissionalId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<Contraparte>().WithMany().HasForeignKey(f => f.ContraparteId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<Titulo>().WithMany().HasForeignKey(f => f.TituloId).OnDelete(DeleteBehavior.Restrict);
@@ -68,6 +72,45 @@ internal sealed class MapeamentoDoItemDoFechamentoDeRepasse : IEntityTypeConfigu
         b.HasOne<ConvenioDeFaturamento>().WithMany().HasForeignKey(i => i.ConvenioId).OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(i => new { i.GuiaId, i.ItemDaGuiaId }).IsUnique().HasFilter("\"EstornadoEm\" IS NULL").HasDatabaseName(IndiceGuiaUmaVez);
         b.HasIndex(i => i.FechamentoId);
+        Convencoes.AplicarPadroes(b);
+    }
+}
+
+internal sealed class MapeamentoDoItemDaProducaoNoFechamento : IEntityTypeConfiguration<ItemDaProducaoNoFechamento>
+{
+    /// <summary>A mesma origem (recebimento e item, sessão, abatimento, ajuste) não entra em dois fechamentos que valem.</summary>
+    public const string IndiceOrigemUmaVez = "IX_ItensDaProducaoNoFechamento_OrigemUmaVez";
+
+    public void Configure(EntityTypeBuilder<ItemDaProducaoNoFechamento> b)
+    {
+        b.ToTable("ItensDaProducaoNoFechamento");
+        b.HasKey(i => i.Id);
+        b.Property(i => i.ChaveDeOrigem).HasMaxLength(120).IsRequired();
+        b.Property(i => i.Descricao).HasMaxLength(150).IsRequired();
+        b.Property(i => i.Detalhe).HasMaxLength(300).IsRequired();
+        b.Property(i => i.Regra).HasMaxLength(120).IsRequired();
+        b.HasOne<RegraDeRepasse>().WithMany().HasForeignKey(i => i.RegraId).OnDelete(DeleteBehavior.Restrict);
+        b.HasIndex(i => i.ChaveDeOrigem).IsUnique().HasFilter("\"EstornadoEm\" IS NULL").HasDatabaseName(IndiceOrigemUmaVez);
+        b.HasIndex(i => i.FechamentoId);
+        Convencoes.AplicarPadroes(b);
+    }
+}
+
+internal sealed class MapeamentoDoAjusteDeRepasse : IEntityTypeConfiguration<AjusteDeRepasse>
+{
+    public void Configure(EntityTypeBuilder<AjusteDeRepasse> b)
+    {
+        b.ToTable("AjustesDeRepasse");
+        b.HasKey(a => a.Id);
+        b.Ignore(a => a.Vigente);
+        b.Ignore(a => a.ChaveDeOrigem);
+        b.Property(a => a.Motivo).HasMaxLength(300).IsRequired();
+        b.Property(a => a.CriadoPorNome).HasMaxLength(200).IsRequired();
+        b.Property(a => a.CanceladoPorNome).HasMaxLength(200);
+        b.Property(a => a.MotivoDoCancelamento).HasMaxLength(300);
+        b.HasOne<ProfissionalDaClinica>().WithMany().HasForeignKey(a => a.ProfissionalId).OnDelete(DeleteBehavior.Restrict);
+        b.HasIndex(a => new { a.ProfissionalId, a.Ano, a.Mes });
+        Convencoes.Versionar(b);
         Convencoes.AplicarPadroes(b);
     }
 }

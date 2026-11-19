@@ -1,4 +1,4 @@
-﻿@page "/recepcao"
+@page "/recepcao"
 @attribute [CDML.Web.Entrada.Sessao.ExigePermissao(P.Ver)]
 @implements IAsyncDisposable
 @using P = CDML.Aplicacao.Recepcao.PermissoesDaRecepcao
@@ -101,8 +101,13 @@
             @if (hoje) {<EsperaDoDiaNaRecepcao />}
         </div>
         @AlertasDaMesa()
-        @if (hoje) {<RetornosAMarcar />}
         <Abas Itens="AbasDaFila(fila)" Ativa="@_aba" AtivaChanged="TrocarAba" Rotulo="Etapas da fila e a mesa do dia" />
+        @* Os retornos a marcar viraram aba (UX, item 4): a fila sobe para cima da dobra em 1024. *@
+        if (_aba == "retornos")
+        {
+            <div class="area-fixa" data-area="retornos"><RetornosAMarcar /></div>
+            break;
+        }
         if (_aba == "profissionais")
         {
             <div class="area-fixa" data-area="profissionais">@ProfissionaisDaMesa()</div>
@@ -126,9 +131,9 @@
             break;
         }
         <TabelaExtrato TItem="AgendamentoNaTela" Itens="itens" Chave="a => a.AgendamentoId" Contexto="_dia" Legenda="@(_aba == "na-clinica" ? "Quem está na clínica, na ordem sugerida de atendimento" : "A fila do dia, pelo horário")" AtributosDaLinha="AtributosDa"
-                       RotuloDoDetalhe="Paciente escolhido" TituloDoDetalhe="a => a.Paciente" TituloDoVazio="Nenhum paciente escolhido" IconeDoVazio="recepcao"
-                       TextoDoVazio="Clique num paciente para conferir os dados, registrar a chegada ou chamar." Selecionado="Escolhido(itens)" SelecionadoChanged="SelecionarAsync" Resolvido="_resolvido">
-            <Cabecalho><th scope="col" class="num">Horário</th><th scope="col" class="col-folga">Paciente</th><th scope="col">Profissional</th><th scope="col">Etapa</th><th scope="col">Situação</th></Cabecalho>
+                       RotuloDoDetalhe="Paciente escolhido" TituloDoDetalhe="a => a.Paciente"
+                       DetalheGrande="true" Selecionado="Escolhido(itens)" SelecionadoChanged="SelecionarAsync" Resolvido="_resolvido">
+            <Cabecalho><th scope="col" class="num">Horário</th><th scope="col" class="col-folga">Paciente</th><th scope="col">Profissional</th><th scope="col">Etapa</th><th scope="col">Situação</th><th scope="col" class="acao-na-linha"><span class="so-leitor">Próxima ação</span></th></Cabecalho>
             <Linha Context="a">
                 <td class="num" data-horario>@RotulosDaRecepcao.HorarioNaFila(a)@if (ordem.TryGetValue(a.AgendamentoId, out var vez)) {<span class="vez-na-fila" data-vez="@vez" title="Ordem sugerida na fila do profissional">@(vez)º</span>}</td>
                 <td class="col-folga">
@@ -145,9 +150,36 @@
                     @* Pagou ou não, na mesma célula (sem coluna a mais: a fila cabe com o painel ao lado em 1366 e 1024). *@
                     @if (RotulosDaRecepcao.Pagamento(a) is { } pg) {<span data-pagamento="@pg.Texto"><Selo Texto="@pg.Texto" Tipo="@pg.Tom" /></span>}
                 </td>
+                @* A próxima ação, 1 clique, sem abrir a janela (UX CDML, #49). A chegada pede a conferência dos dados: abre o detalhe. *@
+                <td class="acao-na-linha" @onclick:stopPropagation="true">
+                    @if (Acoes(a).FirstOrDefault(x => x.Tipo == "principal") is { } proxima)
+                    {
+                        @if (proxima.Chave == "chegada")
+                        {
+                            <Botao Tipo="texto" Compacto="true" OnClick="() => SelecionarAsync(a)" RotuloAcessivel="@($"Registrar a chegada de {a.Paciente}")" data-acao-rapida="chegada">Chegou</Botao>
+                        }
+                        else
+                        {
+                            <Botao Tipo="texto" Compacto="true" OnClick="proxima.Fazer" Href="@proxima.Href" RotuloAoGravar="@proxima.Gravando" RotuloAcessivel="@($"{proxima.Rotulo}: {a.Paciente}")" data-acao-rapida="@proxima.Chave">@proxima.Rotulo</Botao>
+                        }
+                    }
+                    @if (a.AReceber && a.Data == Relogio.Hoje && Usuario.Pode(P.ReceberNoBalcao))
+                    {
+                        <Botao Tipo="texto" Compacto="true" OnClick="() => { _recebendo = a; }" RotuloAcessivel="@($"Receber de {a.Paciente}")" data-acao-rapida="receber">Receber</Botao>
+                    }
+                </td>
             </Linha>
             <ApoioDoDetalhe Context="a"><Selo Texto="@RotulosDaRecepcao.De(a.Situacao)" Tipo="@RotulosDaRecepcao.Tom(a.Situacao)" /><span class="suave t-12">@(a.SemHorario ? "Sem horário" : RotulosDaRecepcao.Hora(a.Inicio)) com @a.Profissional</span></ApoioDoDetalhe>
+            <MiniaturaDoDetalhe Context="a">@TitulosDoPopout.Iniciais(a.Paciente)</MiniaturaDoDetalhe>
+            <RodapeDoDetalhe Context="a">
+                @foreach (var acao in Acoes(a).Reverse())
+                {
+                    <Botao Tipo="@acao.Tipo" OnClick="acao.Fazer" Href="@acao.Href" RotuloAoGravar="@acao.Gravando" Feito="@(acao.Tipo == "principal" ? _feito : null)" data-acao="@acao.Chave">@acao.Rotulo</Botao>
+                }
+            </RodapeDoDetalhe>
             <Detalhe Context="a">
+                <div class="detalhe-grande__colunas">
+                <div class="detalhe-grande__bloco" data-coluna="paciente">
                 <PacienteNaChegada PacienteId="a.PacienteId" Nome="@a.Paciente" />
                 <dl class="dados" data-dados-do-atendimento>
                     <dt>Tipo</dt><dd>@RotulosDaRecepcao.Tipo(a.Tipo)@(a.Encaixe ? " (encaixe)" : null)@(a.SemHorario ? " (sem horário, por ordem de chegada)" : null)</dd>
@@ -165,6 +197,8 @@
                 {
                     <Aviso Tipo="@(a.Guia == GuiaDoAtendimento.Enviada ? "sucesso" : "atencao")" data-guia>@guia@(a.MotivoDaGuiaPendente is { } m ? $": {m}" : ".")</Aviso>
                 }
+                </div>
+                <div class="detalhe-grande__bloco" data-coluna="chegada">
                 @if (a.Aberto && a.Data == Relogio.Hoje && Usuario.Pode(P.RegistrarChegada))
                 {
                     <div class="pilha g-16" data-chegada>
@@ -204,11 +238,7 @@
                                   ValorChanged="v => _sala = Guid.TryParse(v, out var g) ? g : null" Erro="@_r?.Erro("Sala")" data-sala />
                 }
                 @if (_r is { Ok: false, Erros.Count: 0 } recusa) {<Aviso Tipo="erro" data-recusa>@recusa.Mensagem</Aviso>}
-                <div class="detalhe__pe">
-                    @foreach (var acao in Acoes(a))
-                    {
-                        <Botao Tipo="@acao.Tipo" Largo="@(acao.Tipo == "principal")" Compacto="@(acao.Tipo != "principal")" OnClick="acao.Fazer" Href="@acao.Href" RotuloAoGravar="@acao.Gravando" Feito="@(acao.Tipo == "principal" ? _feito : null)" data-acao="@acao.Chave">@acao.Rotulo</Botao>
-                    }
+                </div>
                 </div>
             </Detalhe>
         </TabelaExtrato>
@@ -441,16 +471,19 @@
         if (_barra is not null) await _barra.LimparAsync();
     }
 
+    private bool _alertasAbertos;
+
     private List<Aba> AbasDaFila(FilaDoDia f) =>
     [
         new("a-chegar", "A chegar", f.Itens.Count(a => a.Aberto)),
         new("na-clinica", "Na clínica", f.Itens.Count(a => a.Situacao is SituacaoDoAgendamento.Chegou or SituacaoDoAgendamento.EmAtendimento)),
         new("a-receber", "A receber", f.Itens.Count(a => a.AReceber && a.Situacao is not (SituacaoDoAgendamento.Agendado or SituacaoDoAgendamento.Confirmado))),
         new("atendidos", "Atendidos", f.Itens.Count(a => a.Situacao == SituacaoDoAgendamento.Atendido)),
-        new("faltas", "Faltas e cancelados", f.Itens.Count(a => a.Situacao is SituacaoDoAgendamento.Faltou or SituacaoDoAgendamento.Cancelado)),
+        new("faltas", "Faltas", f.Itens.Count(a => a.Situacao is SituacaoDoAgendamento.Faltou or SituacaoDoAgendamento.Cancelado)),
         new("todos", "Todos", f.Itens.Count),
         new("linha", "Linha do tempo", _mesa.Dado?.Linha.Linhas.Count ?? 0),
         new("profissionais", "Profissionais", _mesa.Dado?.Profissionais.Count),
+        new("retornos", "Retornos"),
     ];
 
     /// <summary>Na clínica: quem espera, na ordem sugerida de cada profissional; depois quem já está em atendimento.</summary>
@@ -775,7 +808,17 @@
         if (_mesa.Dado is not { } m) return;
         var profissionais = m.Profissionais.Where(p => p.Situacao.PedeAcao).ToList();
         var imprevistos = m.Imprevistos.Where(i => i.Aberto && i.Afetados.Any(a => a.Decidivel)).ToList();
-        if (profissionais.Count + imprevistos.Count == 0) return;
+        var total = profissionais.Count + imprevistos.Count;
+        if (total == 0) return;
+        @* Três ou mais avisos: uma faixa só com o resumo e "Ver e resolver" (UX, item 4); a lista abre no lugar. Até dois, ficam à vista. *@
+        if (total > 2 && !_alertasAbertos)
+        {
+            <FaixaDeAcao Compacta="true" data-alertas-resumo="@total">
+                <ChildContent>@Formato.Quantos(total, "aviso da mesa pede", "avisos da mesa pedem") ação: @string.Join(", ", profissionais.Select(x => x.Nome).Concat(imprevistos.Select(x => x.Profissional)).Distinct()).</ChildContent>
+                <Acao><Botao Tipo="texto" Compacto="true" OnClick="() => _alertasAbertos = true" data-acao="ver-alertas">Ver e resolver</Botao></Acao>
+            </FaixaDeAcao>
+            return;
+        }
         <div class="alertas-da-mesa" data-alertas-da-mesa>
             @foreach (var p in profissionais)
             {

@@ -6,7 +6,17 @@ namespace CDML.Aplicacao.Financeiro;
 
 /// <summary>Uma regra nova. Convênio e procedimento em branco valem para todos.</summary>
 /// <param name="Valor">O percentual (até 100) ou o valor em reais por procedimento.</param>
-public sealed record NovaRegraDeRepasse(Guid ProfissionalId, Guid? ConvenioId, string? CodigoDoProcedimento, TipoDeRepasse Tipo, decimal Valor, BaseDoRepasse Base, DateOnly VigenteDe);
+/// <param name="Origem">Particular, convênio ou os dois. No particular, a base é sempre o dinheiro recebido.</param>
+/// <param name="TipoDoAtendimento">Só no particular: consulta, retorno ou exame; nulo = todos.</param>
+/// <param name="CalculoDoParticular">Só no particular: líquido (padrão, depois do desconto) ou bruto.</param>
+public sealed record NovaRegraDeRepasse(Guid ProfissionalId, Guid? ConvenioId, string? CodigoDoProcedimento, TipoDeRepasse Tipo, decimal Valor, BaseDoRepasse Base, DateOnly VigenteDe,
+    OrigemDaRegra Origem = OrigemDaRegra.Todas, CDML.Dominio.Recepcao.TipoDeAgendamento? TipoDoAtendimento = null, CalculoDoParticular CalculoDoParticular = CalculoDoParticular.Liquido);
+
+/// <summary>Um ajuste no repasse da competência, com motivo (valor negativo abate).</summary>
+public sealed record NovoAjusteDeRepasse(Guid ProfissionalId, int Ano, int Mes, decimal Valor, string? Motivo);
+
+/// <summary>Um ajuste ainda não fechado, para a tela mostrar e permitir cancelar.</summary>
+public sealed record AjusteNaTela(Guid AjusteId, decimal Valor, string Motivo, string CriadoPor, DateTimeOffset CriadoEm);
 
 /// <summary>Uma regra na lista, já em frase: a quem alcança e quanto paga.</summary>
 /// <param name="Alcance">"Todos os atendimentos", "Consulta em consultório", "Convênio Alfa", "Consulta em consultório · Convênio Alfa".</param>
@@ -24,7 +34,14 @@ public sealed record RegraDeRepasseNaLista(
     DateOnly VigenteDe,
     DateOnly? VigenteAte,
     bool Vigente,
-    string CriadaPor);
+    string CriadaPor)
+{
+    public OrigemDaRegra Origem { get; init; } = OrigemDaRegra.Convenio;
+
+    public CDML.Dominio.Recepcao.TipoDeAgendamento? TipoDoAtendimento { get; init; }
+
+    public CalculoDoParticular CalculoDoParticular { get; init; } = CalculoDoParticular.Liquido;
+}
 
 /// <summary>Um procedimento das tabelas de preço, para escolher na regra.</summary>
 public sealed record OpcaoDeProcedimento(string Codigo, string Descricao);
@@ -49,7 +66,17 @@ public enum SituacaoDoRepasse
 /// <summary>Um profissional na lista da competência.</summary>
 /// <param name="Valor">O total fechado, ou o calculado até agora.</param>
 /// <param name="GuiasSemRegra">Guias dele que ficaram de fora por falta de regra: pedem ação da gestora.</param>
-public sealed record ProfissionalNoRepasse(Guid ProfissionalId, string Nome, string? Especialidade, decimal Valor, SituacaoDoRepasse Situacao, int GuiasSemRegra);
+public sealed record ProfissionalNoRepasse(Guid ProfissionalId, string Nome, string? Especialidade, decimal Valor, SituacaoDoRepasse Situacao, int GuiasSemRegra)
+{
+    /// <summary>O que veio do particular (balcão e pacotes), na prévia.</summary>
+    public decimal DoParticular { get; init; }
+
+    /// <summary>O que veio das guias de convênio, na prévia.</summary>
+    public decimal DoConvenio { get; init; }
+
+    /// <summary>Atendimentos (particular, sessões e guias) que entram na prévia.</summary>
+    public int Atendimentos { get; init; }
+}
 
 /// <summary>A competência inteira: os indicadores e a lista de profissionais com repasse.</summary>
 /// <param name="FechadoAPagar">Saldo ainda não pago das contas a pagar geradas pelos fechamentos desta competência.</param>
@@ -78,7 +105,13 @@ public sealed record OrigemDoRepasse(string Origem, string Detalhe, BaseDoRepass
 
 /// <summary>O que ficou de fora, por motivo, em frase.</summary>
 /// <param name="Frase">"3 guias (R$ 450,00) ainda não foram pagas pelo convênio. Entram no repasse do mês em que o convênio pagar."</param>
-public sealed record ForaDoRepasse(MotivoDeFicarDeFora Motivo, int Guias, decimal Valor, string Frase);
+public sealed record ForaDoRepasse(MotivoDeFicarDeFora Motivo, int Guias, decimal Valor, string Frase)
+{
+    /// <summary>A frase fala de atendimentos particulares, não de guias.</summary>
+    public bool DoParticular { get; init; }
+
+    public MotivoDoParticularDeFora? MotivoDoParticular { get; init; }
+}
 
 /// <summary>O fechamento já feito: quem, quando e a conta a pagar gerada.</summary>
 public sealed record RepasseFechado(Guid FechamentoId, DateTimeOffset FechadoEm, string FechadoPor, Guid TituloId, DateOnly? Vencimento);
@@ -111,6 +144,27 @@ public sealed record PreviaDoRepasse(
 {
     /// <summary>Os fechamentos estornados do profissional nesta competência, do mais recente ao mais antigo.</summary>
     public IReadOnlyList<RepasseEstornado> Estornados { get; init; } = [];
+
+    /// <summary>Cada linha fora das guias (particular, sessões, abatimentos, ajustes): a trilha produção → regra → valor.</summary>
+    public IReadOnlyList<LinhaDaProducao> Producao { get; init; } = [];
+
+    /// <summary>Cada procedimento de guia, linha a linha (para o demonstrativo).</summary>
+    public IReadOnlyList<LinhaDeRepasse> Guias { get; init; } = [];
+
+    public decimal TotalDoConvenio { get; init; }
+
+    public decimal TotalDoParticular => Producao.Where(l => l.Origem is OrigemDaProducao.Particular or OrigemDaProducao.SessaoDePacote).Sum(l => l.Valor);
+
+    public decimal TotalDeAjustes => Producao.Where(l => l.Origem is not (OrigemDaProducao.Particular or OrigemDaProducao.SessaoDePacote)).Sum(l => l.Valor);
+
+    /// <summary>O particular que ficou de fora, por motivo, em frase.</summary>
+    public IReadOnlyList<ForaDoRepasse> ParticularDeFora { get; init; } = [];
+
+    /// <summary>Os ajustes ainda não fechados (cancelam-se com motivo).</summary>
+    public IReadOnlyList<AjusteNaTela> Ajustes { get; init; } = [];
+
+    /// <summary>Nome de cada convênio, para o demonstrativo.</summary>
+    public IReadOnlyDictionary<Guid, string> Convenios { get; init; } = new Dictionary<Guid, string>();
 }
 
 /// <summary>O pedido de fechamento. Quem recebe e a categoria só vão quando o sistema ainda não sabe.</summary>
@@ -153,4 +207,10 @@ public interface IServicoDeRepasses
     /// tem pagamento (estorne o pagamento antes, em Contas a pagar). Pede Financeiro.FecharRepasses.
     /// </summary>
     Task<Resultado> EstornarFechamentoAsync(Guid fechamentoId, string? motivo, CancellationToken ct = default);
+
+    /// <summary>Inclui um ajuste com motivo na competência ainda não fechada. Pede Financeiro.FecharRepasses.</summary>
+    Task<Resultado<Guid>> IncluirAjusteAsync(NovoAjusteDeRepasse ajuste, CancellationToken ct = default);
+
+    /// <summary>Cancela, com motivo, um ajuste que ainda não entrou em fechamento. Pede Financeiro.FecharRepasses.</summary>
+    Task<Resultado> CancelarAjusteAsync(Guid ajusteId, string? motivo, CancellationToken ct = default);
 }

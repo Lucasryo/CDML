@@ -14,6 +14,8 @@ public sealed partial class RoteiroDoFechamentoEDasRecorrentesTests(AmbienteDosR
     {
         var p = s.Pagina;
         await s.IrParaAsync("/fechamento");
+        // A Trilha monta depois da leitura: espera o texto aparecer, em vez de ler a tela no primeiro instante.
+        await Expect(p.Locator("main")).ToContainTextAsync(ItensPendentes(), new() { Timeout = 15_000 });
         var pendencias = ItensPendentes().Match(await p.Locator("main").InnerTextAsync());
         pendencias.Success.Should().BeTrue("a prévia deixa itens pendentes no mês aberto");
         var fechados = await p.Locator("#fechados").Locator("xpath=following::table[1]/tbody/tr").CountAsync();
