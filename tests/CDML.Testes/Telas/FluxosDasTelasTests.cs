@@ -156,11 +156,11 @@ public class FluxosDasTelasTests : ContextoDasTelas
         Pronto(t);
         var antes = Services.GetRequiredService<CDML.Web.Previa.BancoDaPrevia>().Contas.Count;
         t.Find("[data-acao=lancar]").Click();
-        Esperar(t, () => t.FindAll("#l-credor option").Count > 1);
+        Esperar(t, () => t.FindAll("#l-credor").Count == 1);
 
-        Escolher(t, "#l-credor", "Distribuidora Medilar");
+        EscolherNoChip(t, "l-credor", "Distribuidora Medilar");
         t.Find("#l-desc").Input("Manutenção anual do autoclave");
-        Escolher(t, "#l-cat", "Equipamentos");
+        EscolherNoChip(t, "l-cat", "Equipamentos");
         t.Find("#l-valor").Change("3.500,00");
         Escolher(t, "#l-vezes", "3 vezes");
         t.Find("#l-venc").Change("10/12/2026");
@@ -244,6 +244,7 @@ public class FluxosDasTelasTests : ContextoDasTelas
     [Fact]
     public void Caixa_abre_recusa_sangria_maior_que_a_gaveta_e_fechar_com_diferenca_pede_motivo()
     {
+        var perguntas = ResponderSimATudo();
         var t = RenderComponent<TelaDoCaixa>();
         Pronto(t);
         t.Find("[data-acao=abrir]").Click();
@@ -254,7 +255,7 @@ public class FluxosDasTelasTests : ContextoDasTelas
 
         t.Find("[data-acao=sangria]").Click();
         t.WaitForElement("#m-valor").Change("5.000,00");
-        Escolher(t, "#m-conta", "Banco Pioneiro");
+        EscolherNoChip(t, "m-conta", "Banco Pioneiro");
         t.Find("#m-motivo").Input("Depósito");
         t.Find("[data-acao=confirmar-movimento]").Click();
         Esperar(t, () => t.FindAll("#m-valor-erro").Count == 1);
@@ -269,9 +270,12 @@ public class FluxosDasTelasTests : ContextoDasTelas
         foreach (var forma in t.FindAll("[data-conferir]").Select(e => e.GetAttribute("data-conferir")).ToList()) t.Find($"[data-conferir={forma}]").Change(true);
         t.Find("[data-acao=confirmar-fechar]").Click();
         Esperar(t, () => t.FindAll("#f-motivo-erro").Count == 1);
+        perguntas.Should().BeEmpty("faltando conferência ou motivo, o erro vem no campo, sem pergunta antes");
         t.Find("#f-motivo").Input("Troco dado a mais");
+        t.Find("[data-acao=confirmar-fechar]").TextContent.Should().Be("Fechar o caixa com " + Formato.Dinheiro(440m));
         t.Find("[data-acao=confirmar-fechar]").Click();
         Esperar(t, () => t.FindAll(".sobreposto").Count == 0);
+        perguntas.Should().Equal(["Fechar o caixa de hoje?"], "fechar não tem volta para quem opera: pede confirmação");
         t.Find("[role=status].aviso, .aviso").TextContent.Should().Contain("Caixa fechado");
     }
 

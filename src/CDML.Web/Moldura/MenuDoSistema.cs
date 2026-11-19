@@ -32,7 +32,6 @@ public static class MenuDoSistema
         [
             new("recepcao", "Recepção do dia", "recepcao", Atalho: 'R'),
             new("recepcao/agenda", "Agenda", "calendario", Atalho: 'A'),
-            new("recepcao/senhas", "Senhas", "lote"),
             new("recepcao/orcamentos", "Orçamentos", "dinheiro"),
             new("recepcao/pendencias", "Recados e pendências", "arquivo"),
             new("recepcao/retencao", "Retenção", "retencao"),
@@ -121,28 +120,6 @@ public static class MenuDoSistema
     public static IEnumerable<ItemDoMenu> Todos => Grupos.SelectMany(g => g.Itens);
 
     /// <summary>
-    /// Os mais usados, na ordem em que entram no bloco "Fixos" do alto da sidebar. Cada pessoa vê os primeiros que ela pode
-    /// abrir (a permissão decide, nunca o nome do perfil): a recepção fica com Recepção do dia, Agenda, Caixa do balcão e
-    /// Pacientes; o profissional, com Meu dia, Minha agenda e Documentos; o financeiro, com Caixa do dia e as contas.
-    /// </summary>
-    public static readonly IReadOnlyList<string> MaisUsados =
-    [
-        "recepcao", "recepcao/agenda", "consultorio", "minha-agenda", "consultorio/documentos", "recepcao/caixa", "recepcao/pacientes",
-        "caixa", "receber", "pagar", "conciliacao", "indicadores", "fechamento",
-    ];
-
-    /// <summary>Quantos itens o bloco "Fixos" mostra.</summary>
-    public const int QuantosFixos = 4;
-
-    /// <summary>Os fixos de quem está na tela: os primeiros de <see cref="MaisUsados"/> entre os itens que ela vê.</summary>
-    public static IReadOnlyList<ItemDoMenu> FixosPara(IReadOnlyList<GrupoDoMenu> visiveis)
-    {
-        ArgumentNullException.ThrowIfNull(visiveis);
-        var abrem = visiveis.SelectMany(g => g.Itens).Where(i => !i.Fase2 && !i.EmConstrucao).ToDictionary(i => i.Href, StringComparer.Ordinal);
-        return MaisUsados.Where(abrem.ContainsKey).Select(h => abrem[h]).Take(QuantosFixos).ToList();
-    }
-
-    /// <summary>
     /// O menu de quem está na tela: só o item cuja tela a pessoa pode abrir (a permissão é a que a PRÓPRIA tela exige,
     /// <see cref="PermissaoDasTelas"/>; nunca o nome do perfil). O item "fase 2" (sem tela) fica só no módulo que sobrou
     /// com algum item de verdade; módulo sem item que abra some da sidebar. Vale para a sidebar e o Ctrl K.
@@ -202,6 +179,21 @@ public static class MenuDoSistema
         if (grupo.Itens.Count == 1) return abrem;
         return grupo.Itens.Any(i => i.Rotulo == grupo.Titulo) ? abrem : [];
     }
+
+    /// <summary>
+    /// Os itens soltos no trilho (sidebar recolhida, 80 px). Lá cada item solto é um ícone com o nome por baixo, e nome longo
+    /// não cabe ("Primeira configuração" saía "eira configur"; defeito D3 da v11). Por isso o trilho só solta grupo de até
+    /// dois itens (Início e Recados; o grupo de um item mostra o nome do grupo). Grupo maior, como Cadastros, vira um ícone
+    /// com o nome do grupo e o pop-out com os itens, igual aos outros módulos.
+    /// </summary>
+    public static IReadOnlyList<ItemDoMenu> ItensSoltosNoTrilho(GrupoDoMenu grupo)
+    {
+        var soltos = ItensSoltos(grupo);
+        return soltos.Count <= MaximoDeSoltosNoTrilho ? soltos : [];
+    }
+
+    /// <summary>Até quantos itens soltos o trilho mostra antes de agrupar no pop-out.</summary>
+    public const int MaximoDeSoltosNoTrilho = 2;
 
     /// <summary>Quantas pendências o módulo soma, pelas contagens dos itens dele.</summary>
     public static int Pendencias(GrupoDoMenu grupo, IReadOnlyDictionary<string, int> contagens)

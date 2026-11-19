@@ -295,6 +295,26 @@ public class RepassesTelaTests : ContextoDasTelas
     }
 
     [Fact]
+    public void Demonstrativo_A4_mostra_de_onde_veio_cada_valor_e_diz_que_e_previa()
+    {
+        var t = Abrir();
+        AbrirProfissional(t, "Dr. Rafael Moura");
+        NaFila(t, () => t.Find("[data-acao=abrir-demonstrativo]").Click());
+        Esperar(t, () => t.FindAll("[data-demonstrativo]").Count == 1);
+        var folha = t.Find("[data-demonstrativo]");
+        folha.QuerySelector("[data-dem-situacao]")!.TextContent.Should().StartWith("Prévia:");
+        folha.QuerySelector("[data-dem-convenio]")!.TextContent.Should().Contain("Eletrocardiograma").And.Contain("Convênio Fictício A");
+        folha.QuerySelectorAll("[data-dem-particular] tbody tr").Should().NotBeEmpty();
+        folha.QuerySelector("[data-dem-fora]")!.TextContent.Should().Contain("14 guias");
+        folha.QuerySelector("[data-dem-regra]")!.TextContent.Should().Contain("Eletrocardiograma");
+        t.Find("[data-flutuante=demonstrativo]").ClassList.Should().Contain("modal--documento");
+
+        NaFila(t, () => t.Find("[data-flutuante=demonstrativo] .flutua__pe button").Click());
+        Esperar(t, () => t.FindAll("[data-demonstrativo]").Count == 0);
+        t.FindAll("[data-flutuante=repasse-do-profissional]").Should().ContainSingle("Voltar volta ao detalhe do profissional");
+    }
+
+    [Fact]
     public void Quem_so_ve_nao_recebe_o_botao_de_fechar_nem_de_regra()
     {
         Services.AddScoped<IUsuarioAtual>(_ => new SoVe());

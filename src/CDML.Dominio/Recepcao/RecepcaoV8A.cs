@@ -2,8 +2,8 @@ using CDML.Dominio.Financeiro;
 
 namespace CDML.Dominio.Recepcao;
 
-// Recepção v8, parte A: a senha por ordem de chegada, o orçamento do particular e a foto do paciente. Tabelas novas:
-// SenhasDeChegada, OrcamentosDoParticular, ItensDoOrcamento e FotosDosPacientes (a migração é gerada na integração).
+// Recepção v8, parte A: o orçamento do particular e a foto do paciente. A senha por ordem de chegada SAIU (dono, rodada v13,
+// 19/11/2026): a tabela SenhasDeChegada fica no banco, sem uso, com o que já foi gravado; nenhuma tela, serviço ou regra a usa.
 
 public enum SituacaoDaSenha
 {
@@ -14,9 +14,8 @@ public enum SituacaoDaSenha
 }
 
 /// <summary>
-/// A senha de quem chega sem hora marcada: número do dia (001, 002…), na ordem de chegada; a preferencial (idoso, gestante,
-/// pessoa com deficiência) passa à frente na fila, como manda a lei. LGPD: o painel da TV mostra a senha, o primeiro nome com a
-/// inicial do sobrenome e a sala; nunca o nome completo.
+/// A senha por ordem de chegada, que SAIU do sistema (rodada v13). Fica só o registro do que já foi gravado, para a tabela
+/// continuar mapeada sem migração; não há regra nem tela que crie, chame ou mostre senha.
 /// </summary>
 public sealed class SenhaDeChegada
 {
@@ -56,59 +55,6 @@ public sealed class SenhaDeChegada
     public int Chamadas { get; private set; }
 
     public DateTimeOffset? EncerradaEm { get; private set; }
-
-    /// <summary>"012": o que se imprime e o que o painel mostra.</summary>
-    public string Codigo => Formatar(Numero, Preferencial);
-
-    public static string Formatar(int numero, bool preferencial) => (preferencial ? "P" : string.Empty) + numero.ToString("000", System.Globalization.CultureInfo.InvariantCulture);
-
-    public static SenhaDeChegada Emitir(DateOnly data, int numero, string? nome, Guid? pacienteId, bool preferencial, Autor autor, DateTimeOffset agora)
-    {
-        ArgumentNullException.ThrowIfNull(autor);
-        var limpo = nome?.Trim();
-        if (string.IsNullOrEmpty(limpo)) throw new RegraVioladaException("Escreva o nome de quem chegou (o painel chama pelo primeiro nome).", "nome");
-        if (limpo.Length > NomeMaximo) throw new RegraVioladaException($"O nome passa de {NomeMaximo} caracteres: abrevie.", "nome");
-        if (numero < 1) throw new RegraVioladaException("O número da senha começa em 1.", "numero");
-        return new SenhaDeChegada
-        {
-            Id = Guid.NewGuid(), Data = data, Numero = numero, Nome = limpo, PacienteId = pacienteId, Preferencial = preferencial,
-            Situacao = SituacaoDaSenha.Aguardando, EmitidaEm = agora, EmitidaPorNome = autor.Nome,
-        };
-    }
-
-    /// <summary>Chama para a sala (chamar de novo vale: conta as vezes). Atendida ou desistiu não volta a ser chamada.</summary>
-    public void Chamar(string? sala, DateTimeOffset agora)
-    {
-        if (Situacao is SituacaoDaSenha.Atendida or SituacaoDaSenha.Desistiu) throw new RegraVioladaException($"A senha {Codigo} já foi encerrada.", "senha");
-        var s = sala?.Trim();
-        if (string.IsNullOrEmpty(s)) throw new RegraVioladaException("Escolha a sala.", "sala");
-        if (s.Length > SalaMaxima) throw new RegraVioladaException($"O nome da sala passa de {SalaMaxima} caracteres.", "sala");
-        Sala = s;
-        ChamadaEm = agora;
-        Chamadas++;
-        Situacao = SituacaoDaSenha.Chamada;
-    }
-
-    public void Encerrar(bool atendida, DateTimeOffset agora)
-    {
-        if (Situacao is SituacaoDaSenha.Atendida or SituacaoDaSenha.Desistiu) throw new RegraVioladaException($"A senha {Codigo} já foi encerrada.", "senha");
-        Situacao = atendida ? SituacaoDaSenha.Atendida : SituacaoDaSenha.Desistiu;
-        EncerradaEm = agora;
-    }
-
-    /// <summary>"Ana P.": o que o painel da TV mostra (LGPD).</summary>
-    public string NomeNoPainel
-    {
-        get
-        {
-            var partes = Nome.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            return partes.Length > 1 ? $"{partes[0]} {char.ToUpperInvariant(partes[^1][0])}." : partes[0];
-        }
-    }
-
-    /// <summary>A ordem da fila: preferencial primeiro, depois a ordem de chegada (o número).</summary>
-    public static IOrderedEnumerable<SenhaDeChegada> NaOrdem(IEnumerable<SenhaDeChegada> senhas) =>
-        senhas.OrderByDescending(s => s.Preferencial).ThenBy(s => s.Numero);
 }
 
 public enum SituacaoDoOrcamento

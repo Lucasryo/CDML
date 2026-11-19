@@ -12,6 +12,7 @@
 @inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject Notificacoes Notificacoes
+@inject Dialogos Dialogos
 @inject ILogger<Agenda> Log
 @inject NavigationManager Nav
 @* A agenda (v6) que a recepção usa o dia inteiro: título com o "?", os números do dia, as abas (o dia em grade, a semana em
@@ -562,6 +563,8 @@
         {
             case "agendar" when Usuario.Pode(P.Agendar): await AbrirAgendar(null, null, null, false); break;
             case "encaixe" when Usuario.Pode(P.Agendar): await AbrirAgendar(null, null, null, true); break;
+            // A Primeira configuração (passo "Grade da agenda") leva direto à grade dos profissionais.
+            case "grade" when Usuario.Pode(P.ConfigurarAgenda): AbrirGrade(null); break;
             case "remarcar" when AgendamentoPedido is { } id && Usuario.Pode(P.Agendar):
                 if (_gradeDoDia.Dado?.Colunas.SelectMany(c => c.Blocos).FirstOrDefault(b => b.Agendamento.AgendamentoId == id) is { } b) await AbrirRemarcarAsync(b.Agendamento);
                 break;
@@ -1956,6 +1959,10 @@
 
     private async Task RemoverBloqueioAsync(Guid id)
     {
+        // Remover libera os horários na hora para quem marca (atos sem volta, #3): pergunta antes.
+        var b = _bloqueios?.FirstOrDefault(x => x.BloqueioId == id);
+        if (!await Dialogos.ConfirmarAsync(b is null ? "Remover este bloqueio?" : $"Remover o bloqueio \"{b.Motivo}\"?",
+                "Os horários voltam a ficar livres para marcar; para bloquear de novo, cadastre outro bloqueio.", "Remover o bloqueio")) return;
         var r = await Servico.RemoverBloqueioAsync(id);
         if (r.Ok) Notificacoes.Sucesso(r.Mensagem); else Notificacoes.Erro(r.Mensagem);
         await CarregarBloqueiosAsync();

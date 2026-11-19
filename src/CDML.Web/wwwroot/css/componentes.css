@@ -1398,11 +1398,12 @@ body:has(.sobreposto:not([data-fantasma])) .pilha-de-avisos { z-index: var(--z-v
 .campo-escolha__lista--grade .campo-escolha__opcao--escolhida { border-color: var(--cor-acao); }
 .campo-escolha__lista--grade .campo-escolha__texto { flex: none; }
 .campo-escolha__nada { margin: 0; padding: var(--esp-16) 0; font: var(--tipo-corpo); color: var(--cor-texto-suave); text-align: center; }
+/* Cadastro na hora: o pé do pop-out, separado da lista por um fio, com "+ Cadastrar “o digitado”". */
+.campo-escolha__cadastrar { display: flex; margin-top: var(--esp-8); padding-top: var(--esp-8); border-top: var(--traco-1) solid var(--cor-borda); }
 @media (prefers-reduced-motion: reduce) { .campo-escolha__opcao { transition: none; } }
-/* ================= Sidebar: mais usados e atalhos (comportamento do UX; o visual final é do Design) =================
-   O bloco "Fixos" fica acima dos grupos, sem título, separado por um fio. A tecla do atalho (G e a letra) aparece só no
-   hover e no foco, à direita, e nunca junto da contagem (a contagem vence). Recolhida, nada disso aparece. */
-.nav__fixos { padding-bottom: var(--esp-8); margin-bottom: var(--esp-8); border-bottom: var(--traco-1) solid var(--cor-borda); }
+/* ================= Sidebar: atalhos (comportamento do UX; o visual final é do Design) =================
+   A tecla do atalho (G e a letra) aparece só no hover e no foco, à direita, e nunca junto da contagem (a contagem vence).
+   Recolhida, nada disso aparece. O bloco "Fixos" do alto saiu (B2 da v13: repetia o menu logo abaixo). */
 .nav__tecla { display: none; margin-left: auto; padding: 0 var(--esp-4); border: var(--traco-1) solid var(--cor-borda); border-radius: var(--raio-4);
   background: var(--cor-superficie); font: var(--tipo-meta); color: var(--cor-texto-suave); white-space: nowrap; }
 .nav__tecla--sempre { display: inline; margin: 0; }
@@ -1410,10 +1411,13 @@ body:has(.sobreposto:not([data-fantasma])) .pilha-de-avisos { z-index: var(--z-v
 .nav__ponto--numero { display: grid; place-items: center; width: auto; min-width: var(--esp-16); height: var(--esp-16); padding: 0 var(--esp-4);
   top: calc(-1 * var(--esp-8)); right: calc(-1 * var(--esp-8)); font: var(--tipo-rotulo); font-size: var(--texto-12); line-height: var(--esp-16);
   font-variant-numeric: tabular-nums; color: var(--cor-texto); }
-/* A dica única ao recolher: pop-out pequeno junto do botão do pé. */
-.nav__dica { position: fixed; left: calc(var(--larg-trilho) + var(--esp-8)); bottom: var(--esp-16); z-index: var(--z-popout); display: flex; align-items: center;
-  gap: var(--esp-16); max-width: var(--larg-320); padding: var(--esp-8) var(--esp-16); border-radius: var(--raio-16); background: var(--cor-superficie);
-  border: var(--traco-1) solid var(--cor-borda); box-shadow: var(--sombra-popout); font: var(--tipo-corpo); color: var(--cor-texto); }
+/* A dica única ao recolher (R12): cartão dentro do trilho, logo acima de "Recolher", no fluxo do pé; nunca cobre o conteúdo.
+   Cabe nos 80 px do trilho (64 úteis): a tecla, "abre o menu" e "Entendi", um embaixo do outro. Some sozinha em 8 s. */
+.nav__dica { display: flex; flex-direction: column; align-items: center; gap: var(--esp-4); width: calc(var(--larg-trilho) - 2 * var(--esp-8));
+  padding: var(--esp-8) var(--esp-4); border-radius: var(--raio-8); background: var(--cor-acao-suave); font: var(--tipo-meta); color: var(--cor-acao-texto);
+  text-align: center; }
+.nav__dica .nav__tecla { margin: 0; color: var(--cor-texto); background: var(--cor-superficie); }
+.nav__dica .link { font: var(--tipo-rotulo); }
 .nav__item:hover .nav__tecla, .nav__item:focus-visible .nav__tecla { display: inline; }
 .nav__item:has(.nav__conta) .nav__tecla, .app--recolhida .nav__tecla { display: none; }
 /* A tecla da dica de recolher aparece mesmo com o menu recolhido (sem ela a frase ficava "O menu fica aqui. abre de novo."). */
@@ -1422,7 +1426,3 @@ body:has(.sobreposto:not([data-fantasma])) .pilha-de-avisos { z-index: var(--z-v
 .atalhos { display: grid; grid-template-columns: minmax(var(--larg-160), auto) 1fr; gap: var(--esp-8) var(--esp-16); margin: 0; align-items: center; font: var(--tipo-corpo); }
 .atalhos dt { display: flex; gap: var(--esp-4); }
 .atalhos dd { margin: 0; }
-/* Um item ativo só na sidebar (item-ativo.md): quando a tela atual está nos mais usados, a cópia dela no grupo de baixo
-   volta ao desenho comum (sem fundo, sem barra). O aria-current continua nas duas, para o leitor de tela. */
-.nav:has(.nav__fixos [aria-current="page"]) .nav__secoes .nav__item[aria-current="page"] { background: none; color: var(--cor-nav-texto); font-weight: var(--peso-normal); }
-.nav:has(.nav__fixos [aria-current="page"]) .nav__secoes .nav__item[aria-current="page"]::before { content: none; }
