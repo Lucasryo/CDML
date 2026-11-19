@@ -229,6 +229,38 @@ public partial class EntradaPeloNavegadorTests
     }
 
     [FatoComPostgres]
+    public async Task Link_de_redefinicao_usa_o_endereco_publico_configurado_e_nao_o_Host_do_pedido()
+    {
+        // Segurança (auditoria de 19/11): o Host do pedido é escolha de quem pede; o token não pode ir para outro domínio.
+        var pasta = Directory.CreateTempSubdirectory("cdml-emails-").FullName;
+        try
+        {
+            await using var hospedeiro = await HospedeiroDeTeste.CriarAsync(configuracao: new Dictionary<string, string?>
+            {
+                ["Email:Modo"] = "Arquivo",
+                ["Email:Arquivo:Pasta"] = pasta,
+                ["Email:Remetente"] = "Clínica Fictícia <sistema@clinica.exemplo>",
+                ["Acesso:EnderecoPublico"] = "https://sistema.clinica.exemplo/",
+            });
+            await hospedeiro.CriarGestorPeloComandoAsync(Gestor);
+            using var navegador = hospedeiro.NovoNavegador();
+
+            await navegador.AbrirAsync("/entrar/esqueci");
+            await navegador.EnviarAsync("/entrar/esqueci", ("Dados.Email", Gestor));
+
+            var eml = await File.ReadAllTextAsync(Directory.EnumerateFiles(pasta, "*.eml", SearchOption.AllDirectories).Single());
+            // O corpo vai em base64 (EmailEmArquivo): decodifica cada parte antes de procurar o link.
+            var email = string.Concat(System.Text.RegularExpressions.Regex.Matches(eml, @"Content-Transfer-Encoding: base64\r\n\r\n([A-Za-z0-9+/=\r\n]+)")
+                .Select(m => System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(m.Groups[1].Value.Replace("\r\n", string.Empty, StringComparison.Ordinal)))));
+            email.Should().Contain("https://sistema.clinica.exemplo/entrar/redefinir/").And.NotContain("localhost/entrar/redefinir");
+        }
+        finally
+        {
+            Directory.Delete(pasta, recursive: true);
+        }
+    }
+
+    [FatoComPostgres]
     public async Task Esqueci_a_senha_sem_email_ligado_manda_falar_com_o_gestor_e_nao_mostra_formulario()
     {
         await using var hospedeiro = await HospedeiroDeTeste.CriarAsync(configuracao: new Dictionary<string, string?> { ["Email:Modo"] = "Desligado" });

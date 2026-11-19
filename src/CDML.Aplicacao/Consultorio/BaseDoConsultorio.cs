@@ -25,6 +25,12 @@ public abstract class BaseDoConsultorio(IDadosDoFinanceiro dados, IUsuarioAtual 
             return null;
         }
 
+        // Segurança: o Master e o Gerente nunca são "o profissional", nem com uma ligação antiga já gravada (GestaoNaoAssina).
+        if (await Dados.ExisteAsync(CDML.Aplicacao.Acesso.GestaoNaoAssina.UsuariosDaGestao(Dados).Where(id => id == eu), ct).ConfigureAwait(false))
+        {
+            return null;
+        }
+
         var achado = await Dados.PrimeiroAsync(
             from a in Dados.Ler<AgendaDoProfissional>().Where(a => a.UsuarioId == eu)
             join p in Dados.Ler<Dominio.Faturamento.ProfissionalDaClinica>() on a.Id equals p.Id

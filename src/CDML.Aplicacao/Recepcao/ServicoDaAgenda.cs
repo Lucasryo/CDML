@@ -1,3 +1,4 @@
+using CDML.Aplicacao.Acesso;
 using CDML.Aplicacao.Financeiro;
 using CDML.Aplicacao.Financeiro.Dados;
 using CDML.Aplicacao.Portas;
@@ -34,6 +35,19 @@ public sealed partial class ServicoDaAgenda(IDadosDoFinanceiro dados, IUsuarioAt
                     throw new RegraVioladaException("Este usuário não existe mais ou está desativado: escolha outro.", "usuario");
                 }
 
+                // Segurança: a gestão não se liga a um profissional (assinaria receita e atestado em nome dele). Salvar a grade sem
+                // mudar a ligação (o profissional já ligado a si mesmo) continua.
+                var ligadoHoje = await Dados.PrimeiroAsync(Dados.Ler<AgendaDoProfissional>().Where(a => a.Id == dados.ProfissionalId).Select(a => a.UsuarioId), ct).ConfigureAwait(false);
+                if (usuarioId == Usuario.Id && ligadoHoje != usuarioId)
+                {
+                    throw new RegraVioladaException(GestaoNaoAssina.FraseDoProprioUsuario, "usuario");
+                }
+
+                if (await Dados.ExisteAsync(GestaoNaoAssina.UsuariosDaGestao(Dados).Where(id => id == usuarioId), ct).ConfigureAwait(false))
+                {
+                    throw new RegraVioladaException(GestaoNaoAssina.Frase, "usuario");
+                }
+
                 var outro = await Dados.PrimeiroAsync(
                     from a in Dados.Ler<AgendaDoProfissional>().Where(a => a.UsuarioId == usuarioId && a.Id != dados.ProfissionalId)
                     join p in Dados.Ler<ProfissionalDaClinica>() on a.Id equals p.Id
@@ -46,6 +60,14 @@ public sealed partial class ServicoDaAgenda(IDadosDoFinanceiro dados, IUsuarioAt
 
             var turnos = (dados.Turnos ?? []).Select(t => new TurnoDaAgenda(t.Dia, t.Inicio, t.Fim, t.PausaDe, t.PausaAte)).ToList();
             var agenda = await Dados.PrimeiroAsync(Dados.Consultar<AgendaDoProfissional>().Where(a => a.Id == dados.ProfissionalId), ct).ConfigureAwait(false);
+            // Segurança: mudar o usuário de um profissional já ligado (trocar OU desligar, que abriria a troca em dois passos) passa
+            // a assinatura dele a outra pessoa; é de quem administra os acessos. Ligar a primeira vez continua com a agenda.
+            var ligadoAntes = agenda?.UsuarioId;
+            if (ligadoAntes is not null && ligadoAntes != dados.UsuarioId && !Usuario.Pode(PermissoesDoAcesso.Gerenciar))
+            {
+                throw new CDML.Aplicacao.Financeiro.Servicos.SemPermissaoException(GestaoNaoAssina.FraseDaTroca);
+            }
+
             if (agenda is null)
             {
                 Dados.Adicionar(AgendaDoProfissional.Criar(dados.ProfissionalId, dados.DuracaoEmMinutos, turnos, dados.ProcedimentoDaConsulta, dados.UsuarioId, Autor, Agora));
@@ -56,7 +78,9 @@ public sealed partial class ServicoDaAgenda(IDadosDoFinanceiro dados, IUsuarioAt
             }
 
             var dias = string.Join(", ", turnos.Select(t => $"{TurnoDaAgenda.NomeDoDia(t.Dia)} {t.Inicio:HH\\:mm}–{t.Fim:HH\\:mm}"));
-            Auditar("agenda.grade", nameof(AgendaDoProfissional), dados.ProfissionalId, $"Grade de {profissional.Nome}: {dados.DuracaoEmMinutos} min; {dias}");
+            var ligacao = ligadoAntes == dados.UsuarioId ? string.Empty
+                : $"; usuário ligado: {(ligadoAntes is null ? "nenhum" : ligadoAntes.ToString())} → {(dados.UsuarioId is null ? "nenhum" : dados.UsuarioId.ToString())}";
+            Auditar("agenda.grade", nameof(AgendaDoProfissional), dados.ProfissionalId, $"Grade de {profissional.Nome}: {dados.DuracaoEmMinutos} min; {dias}{ligacao}");
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
         }, ct);
 
