@@ -66,22 +66,24 @@ else
             </div>
         </Detalhe>
         <MiniaturaDoDetalhe Context="r"><Icone Nome="celular" /></MiniaturaDoDetalhe>
+        <ApoioDoDetalhe Context="r">@{ var sa = RotulosDasPendencias.Selo(r); }<Selo Texto="@sa.Texto" Tipo="@sa.Tom" /><span class="t-12 suave @(r.Atrasado ? "cor-erro" : null)">prazo @RotulosDasPendencias.Prazo(r.Prazo, Relogio.Hoje)</span></ApoioDoDetalhe>
+        @* Rodapé (ordem do #53): as de texto, a secundária de contorno e a principal, cheia, por último. *@
         <RodapeDoDetalhe Context="r">
+                @if (!SoOsMeus && r.PacienteId is { } p) {<Botao Tipo="texto" Compacto="true" Href="@($"recepcao/pacientes?paciente={p}")" data-acao="ficha">Abrir a ficha</Botao>}
                 @if (r.Situacao != SituacaoDoRecado.Resolvido)
                 {
                     @if (SoOsMeus && r.ParaMim && r.Situacao == SituacaoDoRecado.Aberto)
                     {
-                        <Botao Tipo="principal" OnClick="() => AbrirPasso(r, Passo.Responder)" data-acao="responder">Responder</Botao>
                         <Botao Tipo="texto" Compacto="true" OnClick="() => AbrirPasso(r, Passo.Resolver)" data-acao="resolver">Já resolvi</Botao>
+                        <Botao Tipo="principal" OnClick="() => AbrirPasso(r, Passo.Responder)" data-acao="responder">Responder</Botao>
                     }
                     else if (!SoOsMeus && Usuario.Pode(P.Recados))
                     {
                         var darRetorno = r.Situacao == SituacaoDoRecado.Respondido || r.Destino == DestinoDoRecado.Recepcao;
-                        <Botao Tipo="@(darRetorno ? "principal" : "secundario")" OnClick="() => AbrirPasso(r, Passo.Retorno)" data-acao="ligar-de-volta">Ligar de volta</Botao>
                         <Botao Tipo="texto" Compacto="true" OnClick="() => AbrirPasso(r, Passo.Resolver)" data-acao="resolver">Resolver</Botao>
+                        <Botao Tipo="@(darRetorno ? "principal" : "secundario")" OnClick="() => AbrirPasso(r, Passo.Retorno)" data-acao="ligar-de-volta">Ligar de volta</Botao>
                     }
                 }
-                @if (!SoOsMeus && r.PacienteId is { } p) {<Botao Tipo="texto" Compacto="true" Href="@($"recepcao/pacientes?paciente={p}")" data-acao="ficha">Abrir a ficha</Botao>}
         </RodapeDoDetalhe>
     </TabelaExtrato>
 }
@@ -135,7 +137,7 @@ else
             </fieldset>
             @if (n.Destino == DestinoDoRecado.Profissional)
             {
-                <CampoSelecao Rotulo="Profissional" Id="rc-profissional" Opcoes="OpcoesDeProfissional()" Valor="@n.ProfissionalId?.ToString()"
+                <CampoEscolha Rotulo="Profissional" Id="rc-profissional" Opcoes="OpcoesDeProfissional()" Valor="@n.ProfissionalId?.ToString()"
                               ValorChanged="v => n.ProfissionalId = Guid.TryParse(v, out var g) ? g : null" Erro="@_rNovo?.Erro("profissional")"
                               Dica="@(DicaDoProfissional(n.ProfissionalId))" />
                 <label class="marca" data-sobre-saude><input type="checkbox" checked="@n.SobreSaude" @onchange="e => n.SobreSaude = e.Value is true" />Assunto de saúde (sintoma, remédio, resultado)</label>
@@ -248,7 +250,7 @@ else
         n.PrazoHora = prazo.ToString("HH:mm", Formato.PtBr);
     }
 
-    private List<Opcao> OpcoesDeProfissional() => [.. _profissionais.Select(p => new Opcao(p.ProfissionalId.ToString(), p.Especialidade is { } e ? $"{p.Nome} · {e}" : p.Nome))];
+    private List<OpcaoDeEscolha> OpcoesDeProfissional() => [.. _profissionais.Select(p => new OpcaoDeEscolha(p.ProfissionalId.ToString(), p.Nome, p.Especialidade))];
 
     private string? DicaDoProfissional(Guid? id) => id is { } g && _profissionais.FirstOrDefault(p => p.ProfissionalId == g) is { TemUsuario: false }
         ? "Este profissional não usa o sistema: entregue o recado em mãos e marque resolvido."

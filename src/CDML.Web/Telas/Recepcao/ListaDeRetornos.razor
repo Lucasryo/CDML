@@ -33,6 +33,8 @@ else
             <td>@{ var s = RotulosDasPendencias.Selo(r); }<Selo Texto="@s.Texto" Tipo="@s.Tom" /></td>
         </Linha>
         <Detalhe Context="r">
+            <div class="detalhe-grande__colunas">
+            <div class="detalhe-grande__bloco" data-coluna="retorno">
             <dl class="dados">
                 <dt>Por quê</dt><dd>@RegrasDoRetorno.Rotulo(r.Origem)@(r.PedidoPor is { } pp && r.Origem != OrigemDoRetorno.DireitoDeRetorno ? $" · {pp}" : null)</dd>
                 <dt>Com quem</dt><dd>@r.ComQuem</dd>
@@ -41,25 +43,32 @@ else
                 @if (r.Telefone is { } tel) {<dt>Telefone</dt><dd class="num">@tel</dd>}
                 @if (r.MarcadoPara is { } m) {<dt>Marcado</dt><dd>@Formato.Data(m)</dd>}
             </dl>
+            </div>
+            <div class="detalhe-grande__bloco" data-coluna="andamento">
             @if (r.Orientacao is { } o) {<Aviso Tipo="info" data-orientacao>@o</Aviso>}
             @if (r.Estado == EstadoDoRetorno.Vencido && r.Origem == OrigemDoRetorno.DireitoDeRetorno) {<p class="t-12 suave">O prazo do retorno passou: marcar agora conta como consulta nova.</p>}
             @if (r.UltimoContatoEm is { } uc) {<p class="t-12 suave" data-ultimo-contato>Último contato @Formato.DataHora(uc): @r.UltimoContato</p>}
+            else {<p class="t-12 suave">Nenhum contato registrado ainda.</p>}
+            </div>
+            </div>
         </Detalhe>
         <MiniaturaDoDetalhe Context="r">@TitulosDoPopout.Iniciais(r.Paciente)</MiniaturaDoDetalhe>
+        <ApoioDoDetalhe Context="r">@{ var sa = RotulosDasPendencias.Selo(r); }<Selo Texto="@sa.Texto" Tipo="@sa.Tom" /><span class="t-12 suave">até @Formato.Data(r.Prazo)</span></ApoioDoDetalhe>
+        @* Rodapé (ordem do #53): as de texto, a secundária de contorno e a principal, cheia, por último. *@
         <RodapeDoDetalhe Context="r">
+                @if (!SoOsMeus) {<Botao Tipo="texto" Compacto="true" Href="@($"recepcao/pacientes?paciente={r.PacienteId}")" data-acao="ficha">Abrir a ficha</Botao>}
                 @if (!SoOsMeus && r.Estado != EstadoDoRetorno.Marcado)
                 {
+                    @if (Usuario.Pode(P.RetornosDevidos))
+                    {
+                        <Botao Tipo="texto" Compacto="true" OnClick="() => Abrir(r, true)" data-acao="dispensar">Dispensar…</Botao>
+                        <Botao OnClick="() => Abrir(r, false)" data-acao="registrar-contato">Registrar contato</Botao>
+                    }
                     @if (Usuario.Pode(CDML.Aplicacao.Recepcao.PermissoesDaRecepcao.Agendar))
                     {
                         <Botao Tipo="principal" Href="@EnderecoDeAgendar(r)" data-acao="agendar-retorno">Agendar o retorno</Botao>
                     }
-                    @if (Usuario.Pode(P.RetornosDevidos))
-                    {
-                        <Botao Compacto="true" OnClick="() => Abrir(r, false)" data-acao="registrar-contato">Registrar contato</Botao>
-                        <Botao Tipo="texto" Compacto="true" OnClick="() => Abrir(r, true)" data-acao="dispensar">Dispensar…</Botao>
-                    }
                 }
-                @if (!SoOsMeus) {<Botao Tipo="texto" Compacto="true" Href="@($"recepcao/pacientes?paciente={r.PacienteId}")" data-acao="ficha">Abrir a ficha</Botao>}
         </RodapeDoDetalhe>
     </TabelaExtrato>
 }
