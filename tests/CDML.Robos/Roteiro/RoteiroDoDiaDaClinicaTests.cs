@@ -245,7 +245,20 @@ public sealed partial class RoteiroDoDiaDaClinicaTests(AmbienteDosRobos ambiente
             await Expect(agendar).ToBeVisibleAsync();
             var hora = agendar.Locator("#ag-hora");
             await s.EsperarAsync();
-            var horario = (await hora.Locator("option:not([value=''])").First.InnerTextAsync()).Trim();
+
+            // O dia sugerido pode cair num dia em que a profissional não atende (19/11 depois da meia-noite: sábado, 12/12;
+            // defeito D8). A recepção passa para o dia seguinte até achar horário, no máximo uma semana.
+            var livres = hora.Locator("option:not([value=''])");
+            for (var dia = 1; dia <= 7 && await livres.CountAsync() == 0; dia++)
+            {
+                var data = DateOnly.ParseExact(await agendar.Locator("#ag-data").InputValueAsync(), "dd/MM/yyyy", Ajuda.PtBr).AddDays(1);
+                s.Passo($"sem horário livre no dia sugerido: tenta {data:dd/MM}");
+                await agendar.Locator("#ag-data").FillAsync(data.ToString("dd/MM/yyyy", Ajuda.PtBr));
+                await agendar.Locator("#ag-data").PressAsync("Tab");
+                await s.EsperarAsync();
+            }
+
+            var horario = (await livres.First.InnerTextAsync()).Trim();
             await hora.SelectOptionAsync(new SelectOptionValue { Label = horario });
             await agendar.GetByRole(AriaRole.Button, new() { Name = "Agendar", Exact = true }).ClickAsync();
             await Expect(agendar).ToBeHiddenAsync();

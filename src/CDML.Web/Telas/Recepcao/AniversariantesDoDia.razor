@@ -2,10 +2,14 @@
 @inject IRelacionamentoNaTela Servico
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject ILogger<AniversariantesDoDia> Log
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
 @* Recepção v8 · aniversariantes do dia e da semana, ao lado do "Pede ação" da Recepção do dia. "Parabenizar" abre o
    WhatsApp de quem está no balcão (link wa.me) com o texto pronto: nada é enviado pelo sistema. Quem faz aniversário
    nos próximos dias aparece com o dia, sem botão (o parabéns é no dia). A regra mora em ConsultasDoRelacionamento. *@
 
+@* Sem a permissão de ver a recepção, o quadro não aparece nem lê (defeito D4: virava "leitura falhou" no registro). *@
+@if (Pode)
+{
 <DetalheNoLugar Classe="detalhe-lugar--na-linha" ClasseDoGatilho="botao botao--texto botao--compacto"
                 Aberto="_aberto" AoAlternar="() => _aberto = !_aberto" Rotulo="Aniversariantes" Lado="baixo-esq" Chave="aniversariantes"
                 RotuloDoGatilho="@RotuloDoGatilho" Gatilho="Gatilho" data-acao="aniversariantes">
@@ -62,6 +66,7 @@
         }
     </div>
 </DetalheNoLugar>
+}
 
 @code {
     private AniversariantesDaSemana? _lista;
@@ -76,7 +81,9 @@
         __b.AddContent(0, Hoje > 0 ? $"Aniversariantes {Hoje}" : "Aniversariantes");
     };
 
-    protected override Task OnInitializedAsync() => LerAsync();
+    private bool Pode => Usuario.Pode(CDML.Aplicacao.Recepcao.PermissoesDaRecepcao.Ver);
+
+    protected override Task OnInitializedAsync() => Pode ? LerAsync() : Task.CompletedTask;
 
     private async Task LerAsync()
     {
