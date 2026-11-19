@@ -206,8 +206,8 @@
                 }
                 else
                 {
-                    <CampoSelecao Rotulo="Horário livre" Id="rm-hora" Opcoes="_livres.Select(h => new Opcao(RotulosDaRecepcao.Hora(h), RotulosDaRecepcao.Hora(h))).ToList()" Valor="@rm.Hora"
-                                  ValorChanged="v => rm.Hora = v" Erro="@_rForm?.Erro("Inicio")" Escolha="@(_livres.Count == 0 ? "Sem horário livre" : "Escolha o horário")" />
+                    <CampoEscolha Rotulo="Horário livre" Id="rm-hora" Opcoes="EscolhaDeHorario()" Grade="true" Busca="false" Valor="@rm.Hora"
+                                  ValorChanged="v => rm.Hora = v" Erro="@_rForm?.Erro("Inicio")" Escolha="Escolha o horário" Vazio="Sem horário livre" />
                 }
             </div>
             <label class="marca"><input type="checkbox" checked="@rm.Encaixe" @onchange="e => rm.Encaixe = e.Value is true" />É encaixe</label>
@@ -267,16 +267,16 @@
     <ChildContent>
         @if (_procura is { } pr)
         {
-            <CampoSelecao Rotulo="Profissional" Id="ah-profissional" Opcoes="OpcoesDeProfissional(_profissionais.Dado ?? [], true)" Valor="@(pr.ProfissionalId?.ToString() ?? "todos")"
+            <CampoEscolha Rotulo="Profissional" Id="ah-profissional" Opcoes="@([new("todos", "Todos os profissionais"), .. EscolhaDeProfissional()])" Procurar="Nome ou especialidade" Valor="@(pr.ProfissionalId?.ToString() ?? "todos")"
                           ValorChanged="TrocarProfissionalDaProcura" />
             @if (pr.ProfissionalId is null)
             {
-                <CampoSelecao Rotulo="Especialidade" Id="ah-especialidade" Opcoes="OpcoesDeEspecialidade(true)" Valor="@(pr.Especialidade ?? "todas")"
+                <CampoEscolha Rotulo="Especialidade" Id="ah-especialidade" Opcoes="Escolha(OpcoesDeEspecialidade(true))" Valor="@(pr.Especialidade ?? "todas")"
                               ValorChanged="TrocarEspecialidadeDaProcura" />
             }
             @if (_tipos.Count > 0)
             {
-                <CampoSelecao Rotulo="Tipo de atendimento" Id="ah-tipo" Opcoes="OpcoesDeTipoNaProcura()" Valor="@(pr.TipoId?.ToString() ?? "qualquer")"
+                <CampoEscolha Rotulo="Tipo de atendimento" Id="ah-tipo" Opcoes="@([new("qualquer", "Qualquer (duração da grade)"), .. EscolhaDeTipo()])" Valor="@(pr.TipoId?.ToString() ?? "qualquer")"
                               ValorChanged="TrocarTipoDaProcura" Dica="A duração vem do tipo; sem profissional, procura na especialidade dele." />
             }
             <div class="grade grade--2">
@@ -339,15 +339,15 @@
         {
             @if (_rEspera is { Ok: false, Erros.Count: 0 } r) {<Aviso Tipo="erro" data-recusa>@r.Mensagem</Aviso>}
             <EscolhaDePaciente @bind-PacienteId="e.PacienteId" @bind-Nome="e.Paciente" Erro="@_rEspera?.Erro("Paciente")" AoEscolher="EsperaPacienteEscolhidoAsync" />
-            <CampoSelecao Rotulo="Com quem" Id="le-profissional" Opcoes="OpcoesDeComQuem()"
+            <CampoEscolha Rotulo="Com quem" Id="le-profissional" Opcoes="@([new("especialidade", "Qualquer profissional da especialidade"), .. EscolhaDeProfissional()])" Procurar="Nome ou especialidade"
                           Valor="@(e.ProfissionalId?.ToString() ?? "especialidade")" ValorChanged="TrocarProfissionalDaEspera" Erro="@_rEspera?.Erro("Profissional")" />
             @if (e.ProfissionalId is null)
             {
-                <CampoSelecao Rotulo="Especialidade" Id="le-especialidade" Opcoes="OpcoesDeEspecialidade(false)" Valor="@e.Especialidade" ValorChanged="v => e.Especialidade = v" Erro="@_rEspera?.Erro("Especialidade")" />
+                <CampoEscolha Rotulo="Especialidade" Id="le-especialidade" Opcoes="Escolha(OpcoesDeEspecialidade(false))" Valor="@e.Especialidade" ValorChanged="v => e.Especialidade = v" Erro="@_rEspera?.Erro("Especialidade")" />
             }
             @if (_tipos.Count > 0)
             {
-                <CampoSelecao Rotulo="Tipo de atendimento" Id="le-tipo" Opcoes="OpcoesDeTipo()" Valor="@e.TipoId?.ToString()" ValorChanged="v => e.TipoId = v is null ? null : Guid.Parse(v)"
+                <CampoEscolha Rotulo="Tipo de atendimento" Id="le-tipo" Opcoes="EscolhaDeTipo()" Valor="@e.TipoId?.ToString()" ValorChanged="v => e.TipoId = v is null ? null : Guid.Parse(v)"
                               Opcional="true" Escolha="Qualquer" Erro="@_rEspera?.Erro("Tipo")" Dica="A vaga precisa caber na duração dele." />
             }
             <fieldset class="escolha-em-linha">
@@ -366,7 +366,7 @@
                 </div>
             </fieldset>
             <div class="grade grade--2">
-                <CampoSelecao Rotulo="Convênio" Id="le-convenio" Opcoes="OpcoesDeConvenio()" Valor="@e.Convenio" ValorChanged="v => e.Convenio = v" Erro="@_rEspera?.Erro("Convenio")" Escolha="Particular ou convênio?" />
+                <CampoEscolha Rotulo="Convênio" Id="le-convenio" Opcoes="EscolhaDeConvenio()" Valor="@e.Convenio" ValorChanged="v => e.Convenio = v" Erro="@_rEspera?.Erro("Convenio")" Escolha="Particular ou convênio?" />
                 <CampoSelecao Rotulo="Prioridade" Id="le-prioridade" Opcoes="Prioridades" Valor="@e.Prioridade.ToString()" ValorChanged="v => e.Prioridade = Enum.Parse<PrioridadeDaEspera>(v ?? nameof(PrioridadeDaEspera.Normal))" />
             </div>
             <CampoTexto Rotulo="Observação" Id="le-observacao" Valor="@e.Observacao" ValorChanged="v => e.Observacao = v" Maximo="300" Opcional="true" Erro="@_rEspera?.Erro("Observacao")"
@@ -392,7 +392,7 @@
         @if (_grade is { } g)
         {
             @if (_rGrade is { Ok: false, Erros.Count: 0 } r) {<Aviso Tipo="erro" data-recusa>@r.Mensagem</Aviso>}
-            <CampoSelecao Rotulo="Profissional" Id="gr-profissional" Opcoes="OpcoesDeProfissional(_profissionais.Dado ?? [], false)" Valor="@g.ProfissionalId?.ToString()"
+            <CampoEscolha Rotulo="Profissional" Id="gr-profissional" Opcoes="EscolhaDeProfissional()" Escolha="Escolha o profissional" Valor="@g.ProfissionalId?.ToString()"
                           ValorChanged="v => CarregarGrade(v is null ? null : Guid.Parse(v))" />
             @if (g.ProfissionalId is not null)
             {
@@ -435,7 +435,7 @@
         @if (_bloqueio is { } b)
         {
             @if (_rBloqueio is { Ok: false, Erros.Count: 0 } r) {<Aviso Tipo="erro" data-recusa>@r.Mensagem</Aviso>}
-            <CampoSelecao Rotulo="De quem" Id="bl-alcance" Opcoes="OpcoesDeAlcance()" Valor="@b.Alcance" ValorChanged="@(v => b.Alcance = v ?? "clinica")" Erro="@_rBloqueio?.Erro("Profissional")" />
+            <CampoEscolha Rotulo="De quem" Id="bl-alcance" Opcoes="@([new("clinica", "A clínica toda"), .. EscolhaDeProfissional()])" Valor="@b.Alcance" ValorChanged="@(v => b.Alcance = v ?? "clinica")" Erro="@_rBloqueio?.Erro("Profissional")" />
             <div class="grade grade--2">
                 <CampoData Rotulo="Primeiro dia" Id="bl-de" Valor="b.De" ValorChanged="v => b.De = v" Erro="@_rBloqueio?.Erro("De")" />
                 <CampoData Rotulo="Último dia" Id="bl-ate" Valor="b.Ate" ValorChanged="v => b.Ate = v" Erro="@_rBloqueio?.Erro("Ate")" Opcional="true" Dica="Vazio: só o primeiro dia." />
@@ -1990,6 +1990,9 @@
     /// <summary>Os horários livres em pílulas, separados em manhã, tarde e noite.</summary>
     private List<OpcaoDeEscolha> EscolhaDeHorario() =>
         [.. _livres.Select(h => new OpcaoDeEscolha(RotulosDaRecepcao.Hora(h), RotulosDaRecepcao.Hora(h), Grupo: h.Hour < 12 ? "Manhã" : h.Hour < 18 ? "Tarde" : "Noite"))];
+
+    /// <summary>Uma lista simples (Opcao) como opções do pop-out de escolha.</summary>
+    private static List<OpcaoDeEscolha> Escolha(IEnumerable<Opcao> opcoes) => [.. opcoes.Select(OpcaoDeEscolha.De)];
 
     private List<OpcaoDeEscolha> EscolhaDeConvenio() =>
         [new("particular", "Particular", Apoio: "Paga no balcão"), .. _convenios.Select(c => new OpcaoDeEscolha(c.ConvenioId.ToString(), c.Nome, Grupo: "Convênios"))];
