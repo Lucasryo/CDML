@@ -45,9 +45,9 @@ public sealed class RoteiroDaRecepcaoTests(AmbienteDosRobos ambiente) : RoboBase
         await agendar.Locator("#ep-busca").FillAsync(nome);
         await agendar.GetByRole(AriaRole.Listitem).Filter(new() { HasText = nome }).ClickAsync();
         s.Passo("primeiro profissional, tipo Consulta, particular");
-        await agendar.Locator("#ag-profissional").SelectOptionAsync(new SelectOptionValue { Index = 1 });
-        await agendar.Locator("#ag-tipo").SelectOptionAsync(new SelectOptionValue { Label = "Consulta · 30 min" });
-        await agendar.Locator("#ag-convenio").SelectOptionAsync(new SelectOptionValue { Label = "Particular" });
+        await Ajuda.EscolherAsync(agendar, "ag-profissional");
+        await Ajuda.EscolherAsync(agendar, "ag-tipo", "Consulta");
+        await Ajuda.EscolherAsync(agendar, "ag-convenio", "Particular");
 
         // O primeiro dia, a partir de amanhã, com horário livre na grade (fim de semana e feriado não têm).
         var dia = DateOnly.FromDateTime(Ajuda.Hoje);
@@ -64,10 +64,9 @@ public sealed class RoteiroDaRecepcaoTests(AmbienteDosRobos ambiente) : RoboBase
             }
         }
 
-        // A primeira opção é o "Escolha o horário" (valor vazio); o primeiro livre é a segunda.
-        var horario = (await hora.Locator("option:not([value=''])").First.InnerTextAsync()).Trim();
+        // O horário abre num pop-out de pílulas; o primeiro livre é a primeira.
+        var horario = await Ajuda.EscolherAsync(agendar, "ag-hora");
         s.Passo($"dia {dia:dd/MM/yyyy}, primeiro horário livre ({horario})");
-        await hora.SelectOptionAsync(new SelectOptionValue { Label = horario });
         s.Passo("Agendar (confirmar)");
         await agendar.GetByRole(AriaRole.Button, new() { Name = "Agendar", Exact = true }).ClickAsync();
         await Expect(agendar).ToBeHiddenAsync();

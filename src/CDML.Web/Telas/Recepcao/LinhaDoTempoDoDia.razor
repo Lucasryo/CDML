@@ -29,7 +29,9 @@
                     {
                         var hora = new TimeOnly(h, 0);
                         if (hora < Linha.De || hora > Linha.Ate) continue;
-                        <span class="linha-tempo__hora" style="--x: @(RotulosDaMesa.Pct(X(hora)))">@hora.ToString("HH\\:mm")</span>
+                        // Régua longa (mais de 10 horas): uma marca a cada 2 horas, para os horários não se encostarem em 1024.
+                        if (Linha.Ate.Hour - Linha.De.Hour > 10 && (h - Linha.De.Hour) % 2 != 0) continue;
+                        <span class="@(X(hora) <= 0 ? "linha-tempo__hora linha-tempo__hora--primeira" : X(hora) >= 100 ? "linha-tempo__hora linha-tempo__hora--ultima" : "linha-tempo__hora")" style="--x: @(RotulosDaMesa.Pct(X(hora)))">@hora.ToString("HH\\:mm")</span>
                     }
                 </div>
                 @foreach (var l in Linha.Linhas)
@@ -43,7 +45,11 @@
                         @foreach (var t in l.Trechos)
                         {
                             var ini = RotulosDaMesa.Pct(X(t.Inicio));
-                            var larg = RotulosDaMesa.Pct(X(t.Fim) - X(t.Inicio));
+                            var largura = X(t.Fim) - X(t.Inicio);
+                            var larg = RotulosDaMesa.Pct(largura);
+                            // O nome só entra no bloco que tem lugar para ele: nada de "O… H…". O dado inteiro fica na leitura do
+                            // hover e do foco (data-dica) e no leitor de tela (aria-label); a lista embaixo continua sendo a fonte.
+                            var cabeNome = largura >= LarguraParaNome;
                             var horario = $"{t.Inicio:HH\\:mm}–{t.Fim:HH\\:mm}";
                             switch (t.Tipo)
                             {
@@ -53,8 +59,8 @@
                                     var situacao = RotulosDaRecepcao.De(t.Situacao ?? SituacaoDoAgendamento.Agendado);
                                     var dica = $"{horario} · {t.Paciente} · {situacao}" + (t.Encaixe ? " (encaixe)" : "");
                                     <button type="button" role="listitem" class="@classe" style="--ini: @(ini); --larg: @(larg)"
-                                            title="@dica" aria-label="@($"{horario}, {t.Paciente}, {situacao}")"
-                                            @onclick="() => OnEscolher.InvokeAsync(trecho.AgendamentoId!.Value)" data-trecho="agendamento" data-situacao="@t.Situacao">@Primeiro(t.Paciente)</button>
+                                            data-dica="@dica" aria-label="@($"{horario}, {t.Paciente}, {situacao}")"
+                                            @onclick="() => OnEscolher.InvokeAsync(trecho.AgendamentoId!.Value)" data-trecho="agendamento" data-situacao="@t.Situacao">@if (cabeNome) {<span class="trecho__nome">@Primeiro(t.Paciente)</span>}</button>
                                     break;
                                 case TipoDeTrecho.Livre:
                                     var classeLivre = t.NaEspera > 0 ? "trecho trecho--livre trecho--espera" : "trecho trecho--livre";
@@ -96,6 +102,9 @@
 
     /// <summary>A pessoa clicou num atendimento: a tela abre o paciente na fila.</summary>
     [Parameter] public EventCallback<Guid> OnEscolher { get; set; }
+
+    /// <summary>A largura mínima do bloco (em % da régua) para o primeiro nome caber inteiro.</summary>
+    private const double LarguraParaNome = 7;
 
     private static string? Primeiro(string? nome) => nome?.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
 }
