@@ -36,7 +36,8 @@ public sealed record LinhaDaFilaDoConsultorio(
     string? Sala,
     int EsperaEmMinutos,
     int NivelDePrioridade,
-    IReadOnlyList<string> Prioridades);
+    IReadOnlyList<string> Prioridades,
+    ClassificacaoDeRisco? Classificacao = null);
 
 /// <summary>
 /// A fila do consultório. <paramref name="Ligado"/> falso: o usuário não está ligado a nenhum profissional (a tela diz

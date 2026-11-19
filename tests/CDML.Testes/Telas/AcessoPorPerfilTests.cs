@@ -40,7 +40,7 @@ public class AcessoPorPerfilTests : ContextoDasTelas
     private static readonly string[] Financeiro = ["Contas a receber", "Contas a pagar", "Contas recorrentes", "Conciliação", "Previsão de caixa", "Fluxo e resultado", "Repasses", "Fechamento do mês"];
 
     private const string Recepcao = " | Recepção: Recepção do dia, Agenda, Senhas, Orçamentos, Recados e pendências, Retenção, Pacientes, Caixa do balcão, Exames em parceria, Salas e painel";
-    private const string Consultorio = " | Consultório: Meu dia, Minha agenda, Documentos, Conferir documento";
+    private const string Consultorio = " | Consultório: Meu dia, Minha agenda, Triagem, Documentos, Conferir documento";
 
     /// <summary>A recepção confere o papel que chega (atestado, receita) pelo código, sem ver o prontuário.</summary>
     private const string ConferirNaRecepcao = " | Consultório: Conferir documento";
@@ -66,6 +66,8 @@ public class AcessoPorPerfilTests : ContextoDasTelas
         // "Gerência configura" (16/11/2026): especialidades e tipos são da gerência; a recepção não vê o módulo Cadastros.
         { "Recepção", "Início: Início" + Recepcao + ConferirNaRecepcao + " | Particular: Pacotes" },
         { "Profissional", InicioComRecados + Consultorio },
+        // A enfermagem só tria (16/11 em diante: a triagem antes do consultório).
+        { "Enfermagem", "Início: Início | Consultório: Triagem" },
         { "Painel de chamada", "Início: Início" },
     };
 
@@ -272,7 +274,7 @@ public class AcessoPorPerfilTests : ContextoDasTelas
         verComo.Atual(UsuarioDaPrevia.IdFixo).Nome.Should().Be("Recepção", "código desconhecido não muda nada");
         verComo.Escolher(UsuarioDaPrevia.IdFixo, "master").Should().BeTrue();
         usuario.Pode(CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro.Ver).Should().BeTrue();
-        VerComoNaPrevia.Perfis.Select(p => p.Nome).Should().Equal("Master", "Gerente", "Financeiro", "Recepção", "Profissional", "Painel de chamada");
+        VerComoNaPrevia.Perfis.Select(p => p.Nome).Should().Equal("Master", "Gerente", "Financeiro", "Recepção", "Profissional", "Enfermagem", "Painel de chamada");
     }
 
     [Fact]

@@ -48,4 +48,5 @@ public enum OndeFoiLido
     Documento = 3,
     Anexo = 4,
     AlergiasEProblemas = 5,
+    Triagem = 6,
 }
