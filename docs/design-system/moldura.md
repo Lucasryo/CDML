@@ -69,3 +69,20 @@ novo entra nesta tabela e no `aria-keyshortcuts` do controle que ele aciona.
 - **Foco:** o botão não sai do lugar; recolher pelo teclado com o foco dentro da sidebar leva o foco ao botão.
 - **Avisos lidos:** o sino troca de lugar ao recolher, mas o "lido nesta sessão" mora em `LidosDaCentral` (por circuito).
 - **Testes:** `tests/CDML.Testes/Telas/MolduraTests.cs`, `MenuRecolhivelTests.cs` e `AcessoPorPerfilTests.cs`.
+
+## Celular e tablet (dono, 19/11/2026: "o portal precisa parecer e se comportar como um aplicativo")
+
+O CSS fica em `wwwroot/css/celular.css`, carregado depois das telas e antes da impressão. Acima de 1023 px nada muda.
+
+| Largura | O que muda |
+|---|---|
+| até 1023 (tablet em pé e celular) | A sidebar vira **gaveta** (`--larg-gaveta`, 320): abre pelo botão "Menu" da **barra do topo** (menu, marca, nome da tela e busca), fecha com Esc, com o véu ou ao trocar de tela; aberta, o resto fica `inert` (o foco não sai da gaveta). O menu aparece inteiro na gaveta, mesmo que a pessoa o tenha recolhido no computador. A lista de layout fixo deixa a página crescer e rolar inteira. A tabela larga rola de lado dentro da caixa, com a primeira coluna presa. As abas rolam na própria linha. Os números de topo vão para duas colunas. |
+| até 767 (celular) | O título empilha: o nome em cima e as ações embaixo, quebrando linha (nunca cortadas). Todo pop-out (ação, detalhe, diálogo) ocupa a tela, com rolagem dentro e o pé preso embaixo. Formulário de duas ou três colunas vira uma. |
+| até 599 | Os números de topo vão para uma coluna. |
+
+- **Sem zoom ao tocar num campo:** com `pointer: coarse` ou abaixo de 1024, todo campo usa texto de 16 (`--texto-16`); o celular só amplia campo menor que 16. O zoom da pessoa continua livre: o viewport não tem `maximum-scale` nem `user-scalable`.
+- **Toque:** botões e campos com 48 de altura (compacto e ícone com 40). Sem o realce cinza do toque; o foco visível continua.
+- **Bordas do aparelho:** `viewport-fit=cover` e os tokens `--seguro-topo`, `--seguro-base`, `--seguro-esquerda` e `--seguro-direita` (`env(safe-area-inset-*)`) na barra do topo, na gaveta e no pé do pop-out.
+- **Teclado certo:** o `CampoTexto` deduz o teclado do Id do campo (cpf/cnpj → numérico; telefone → telefone; e-mail → e-mail, sem maiúscula). Atributo passado pela tela vence.
+- **Como aplicativo:** `manifest.webmanifest` (equipe, abre em `/`) e `portal.webmanifest` (paciente, abre em `/portal`), ícones da marca (192, 512 e as máscaras), `sw.js` que guarda **só** o estático (css, js, fontes, marca) e a página `offline.html` ("Sem internet"). O service worker nunca guarda página, `/_blazor`, `/_framework`, `/portal`, `/entrar` nem `/api` (LGPD), e só é registrado em HTTPS (`cdml-pwa.js`). O aviso "Instalar no celular" (`InstalarApp`) aparece no início do portal e na entrada, só no celular ou tablet, quando o navegador oferece; no iPhone, com a instrução do Compartilhar. Dispensado, não volta.
+- **Prova:** os robôs `Toda_tela_abre_inteira_no_celular` (390 × 844, toque) e `Toda_tela_abre_inteira_no_tablet` (768 × 1024) passam por todas as telas e reprovam rolagem de lado na página e ação visível cortada pela janela; `Gaveta_do_menu_no_celular_abre_fecha_e_navega` confere a gaveta e o texto de 16 nos campos.

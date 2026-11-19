@@ -1,6 +1,7 @@
 <Campo Rotulo="@Rotulo" Id="@Id" Dica="@Dica" Erro="@Erro" Opcional="@Opcional" Classe="@Classe">
-    <input class="entrada@(Numerico ? " num" : "")" type="@Tipo" id="@Id" value="@Valor" placeholder="@Exemplo" maxlength="@Maximo"
-           aria-describedby="@Campo.Descricao(Id, Dica, Erro)" aria-invalid="@(Erro is not null ? "true" : null)" autocomplete="off"
+    <input class="entrada@(Numerico ? " num" : "")" type="@TipoNoAparelho" id="@Id" value="@Valor" placeholder="@Exemplo" maxlength="@Maximo"
+           aria-describedby="@Campo.Descricao(Id, Dica, Erro)" aria-invalid="@(Erro is not null ? "true" : null)" autocomplete="@Teclado.Autocompletar"
+           inputmode="@Teclado.Modo" autocapitalize="@Teclado.Maiusculas" spellcheck="@Teclado.Ortografia" enterkeyhint="next"
            @oninput="e => ValorChanged.InvokeAsync(e.Value?.ToString())" @attributes="Atributos" />
 </Campo>
 
@@ -18,4 +19,25 @@
     [Parameter] public int? Maximo { get; set; }
     [Parameter] public string? Classe { get; set; }
     [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? Atributos { get; set; }
+
+    /// <summary>
+    /// O teclado certo no celular (dono, 19/11/2026: o sistema se comporta como aplicativo), deduzido do Id do campo, para valer
+    /// em todas as telas de uma vez: CPF e CNPJ abrem o teclado numérico; telefone, o do telefone; e-mail, o do e-mail, sem letra
+    /// maiúscula nem corretor. O que a tela passar em atributos (inputmode, autocomplete) vence. Os outros campos ficam como eram.
+    /// </summary>
+    public static (string? Modo, string Autocompletar, string? Maiusculas, string? Ortografia, string? Tipo) TecladoDoCampo(string id)
+    {
+        var i = (id ?? string.Empty).ToLowerInvariant();
+        if (i.Contains("email", StringComparison.Ordinal)) return ("email", "email", "none", "false", "email");
+        if (i.Contains("cpf", StringComparison.Ordinal) || i.Contains("cnpj", StringComparison.Ordinal) || i.EndsWith("-cep", StringComparison.Ordinal))
+            return ("numeric", "off", null, "false", null);
+        if (i.Contains("telefone", StringComparison.Ordinal) || i.EndsWith("-tel", StringComparison.Ordinal) || i.Contains("celular", StringComparison.Ordinal)
+            || i.Contains("fone", StringComparison.Ordinal))
+            return ("tel", "tel", null, "false", "tel");
+        return (null, "off", null, null, null);
+    }
+
+    private (string? Modo, string Autocompletar, string? Maiusculas, string? Ortografia, string? Tipo) Teclado => TecladoDoCampo(Id);
+
+    private string TipoNoAparelho => Tipo == "text" && Teclado.Tipo is { } t ? t : Tipo;
 }

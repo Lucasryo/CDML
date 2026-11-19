@@ -1,0 +1,170 @@
+/* ==========================================================================================================================
+   Celular e tablet (dono, 19/11/2026: "o portal precisa parecer e se comportar como um aplicativo"). Vem depois do CSS das
+   telas e antes do da impressão. Pontos de quebra: 1023 (tablet em pé e celular: a sidebar vira gaveta) e 767 (celular: o
+   conteúdo empilha, o pop-out ocupa a tela). Acima de 1023, nada muda. Ver docs/design-system/moldura.md, "Celular e tablet".
+   ========================================================================================================================== */
+
+/* A barra do topo e o véu da gaveta só existem abaixo de 1024. */
+.barra-movel, .veu-da-gaveta, .nav__fechar-gaveta { display: none; }
+
+/* Toque: sem o realce cinza do navegador (o foco visível continua). A página não rola de lado porque nada passa da largura
+   (os robôs de 390 e 768 conferem); nada de esconder o que passa (overflow: clip esconderia ação cortada). */
+html { -webkit-tap-highlight-color: transparent; text-size-adjust: 100%; -webkit-text-size-adjust: 100%; }
+
+
+/* Sem zoom ao tocar num campo: o navegador do celular amplia quando o texto do campo é menor que 16. O zoom da pessoa
+   continua livre (o viewport não trava o zoom: acessibilidade). */
+@media (pointer: coarse), (max-width: 1023px) {
+  .entrada, input, select, textarea, .escolha, .campo-escolha__busca, .comando__busca, .segmento-opcao { font-size: var(--texto-16); }
+  .botao, .segmento-opcao, .escolha, .entrada { min-height: var(--controle-48); }
+  .botao--compacto, .botao--icone { min-height: var(--controle-40); min-width: var(--controle-40); }
+}
+
+@media (max-width: 1023px) {
+  :root { --respiro-pagina: var(--esp-16); --vao-grade: var(--esp-16); }
+
+  /* A moldura: uma coluna; a sidebar vira a gaveta que entra pela esquerda. */
+  .app, .app.app--recolhida { display: block; min-height: var(--alt-tela-dinamica); }
+  .app::before { display: none; }
+  :root:not(.x-nunca) .app:not(.x-nunca) .nav[data-menu-do-sistema][id] {
+    visibility: hidden; position: fixed; inset: 0 auto 0 0; z-index: var(--z-comando); width: var(--larg-gaveta); max-width: calc(100% - var(--esp-48));
+    height: var(--alt-tela-dinamica); align-items: stretch; padding: calc(var(--esp-16) + var(--seguro-topo)) var(--esp-16) var(--seguro-base) calc(var(--esp-16) + var(--seguro-esquerda));
+    background: var(--cor-superficie); box-shadow: var(--sombra-popout); transform: translateX(-100%); overscroll-behavior: contain;
+    transition: transform var(--mov-200) var(--curva-padrao), visibility var(--mov-200) step-end;
+  }
+  /* Fechada, fica fora do Tab e do leitor de tela (visibility); aberta, entra deslizando. */
+  :root:not(.x-nunca) .app:not(.x-nunca) .nav[data-menu-do-sistema][id][data-gaveta="aberta"] { visibility: visible; transform: none;
+    transition: transform var(--mov-200) var(--curva-padrao), visibility var(--mov-200) step-start; }
+  .nav__fechar-gaveta { display: inline-flex; align-self: flex-end; align-items: center; justify-content: center; width: var(--controle-48); height: var(--controle-48);
+    border: 0; border-radius: var(--raio-pilula); background: transparent; color: var(--cor-texto); flex: none; }
+  .nav__fechar-gaveta:hover { background: var(--cor-hover); }
+  .nav__recolhe, .nav__dica { display: none; }
+  .nav__secoes { overscroll-behavior: contain; }
+  .nav__secao-cab, .nav__item { min-height: var(--controle-48); }
+  .veu-da-gaveta { display: block; position: fixed; inset: 0; z-index: var(--z-paleta); border: 0; padding: 0; background: var(--cor-veu); }
+  .app--gaveta { overflow: hidden; }
+
+  /* A barra do topo: menu, marca, o nome da tela e a busca. Respeita o entalhe do aparelho. */
+  .barra-movel { display: flex; align-items: center; gap: var(--esp-8); position: sticky; top: 0; z-index: var(--z-menu);
+    min-height: calc(var(--controle-48) + var(--esp-8) + var(--seguro-topo)); padding: calc(var(--esp-4) + var(--seguro-topo)) calc(var(--esp-8) + var(--seguro-direita)) var(--esp-4) calc(var(--esp-8) + var(--seguro-esquerda));
+    background: var(--cor-fundo); border-bottom: var(--traco-1) solid var(--cor-borda); }
+  .barra-movel__menu, .barra-movel__busca { display: inline-flex; align-items: center; justify-content: center; flex: none; width: var(--controle-48); height: var(--controle-48);
+    border: 0; border-radius: var(--raio-pilula); background: transparent; color: var(--cor-texto); }
+  .barra-movel__menu:hover, .barra-movel__busca:hover { background: var(--cor-hover); }
+  .barra-movel__marca { display: inline-flex; flex: none; }
+  .barra-movel__titulo { flex: 1; min-width: 0; font: var(--tipo-titulo-cartao); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .app__conteudo { min-width: 0; padding-left: var(--seguro-esquerda); padding-right: var(--seguro-direita); padding-bottom: var(--seguro-base); }
+
+  /* O título da tela: o h1 já está na barra do topo em tamanho de cartão; aqui ele fica, menor, com as ações embaixo. */
+  .pagina__cab, .painel-cab { min-height: 0; padding-top: var(--esp-16); padding-bottom: var(--esp-16); flex-shrink: 0; }
+  /* Lista de layout fixo (a página da altura da janela, a lista rolando dentro): no celular e no tablet a página cresce com
+     o conteúdo e rola inteira, como na janela baixa (listas.md); o título nunca é espremido por cima da lista. */
+  .pagina:has(.lista--fixa), .pagina:has(.guias__corpo) { height: auto; overflow-y: visible; }
+  .lista--fixa, .lista--fixa > .lista__corpo, .lista--fixa .tabela-caixa { flex: none; min-height: 0; max-height: none; }
+  .lista--fixa .tabela-rolagem { flex: none; max-height: none; overflow-y: hidden; }
+  .pagina__cab h1 { font-size: var(--texto-20); line-height: var(--linha-24); }
+  .pagina__cab p { display: none; }
+
+  /* Pop-out de detalhe (960) e formulário grande: ocupam a largura toda menos a margem. */
+  .modal--detalhe, .modal--largo { max-width: calc(100% - var(--esp-32)); }
+
+  /* Listas: a tabela larga rola de lado DENTRO da caixa, com a primeira coluna presa; a página nunca rola de lado. */
+  .tabela-rolagem, .tabela-caixa, .lista__corpo { max-width: 100%; }
+  .tabela-rolagem { overflow-x: auto; overscroll-behavior-x: contain; }
+  .tabela-rolagem .tabela th:first-child, .tabela-rolagem .tabela td:first-child { position: sticky; left: 0; z-index: var(--z-topo); background: var(--cor-fundo); }
+  .barra-filtros__linha .busca, .barra-filtros__linha .busca--larga { flex: 1 1 100%; min-width: 0; }
+  .barra-filtros__conta { margin-left: 0; }
+  .busca { min-width: 0; }
+
+  /* Abas: rolam de lado na própria linha, sem quebrar a página. */
+  .segmentado--abas, .abas { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; max-width: 100%; }
+  .segmentado--abas::-webkit-scrollbar, .abas::-webkit-scrollbar { display: none; }
+
+  /* Grades de números e de lado a lado: duas colunas no tablet. */
+  .grade--4, .grade--3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .grade--lado, .grade--2 { grid-template-columns: minmax(0, 1fr); }
+
+  /* Folha A4 na tela: encolhe para caber na largura (a impressão continua em A4). */
+  .folha-a4, .declaracao, .doc-a4 { max-width: 100%; }
+}
+
+@media (max-width: 767px) {
+  /* O título empilha: o nome em cima, as ações embaixo, quebrando linha. */
+  .pagina__cab { flex-direction: column; align-items: stretch; gap: var(--esp-8); }
+  .pagina__cab > .linha { flex-wrap: wrap; row-gap: var(--esp-8); min-width: 0; }
+  .pagina__cab [data-acoes-da-pagina] { flex-wrap: wrap; gap: var(--esp-8); width: 100%; }
+  .pagina__cab [data-acoes-da-pagina] > * { max-width: 100%; min-width: 0; }
+  .pagina__cab [data-acoes-da-pagina] .botao { flex: 1 1 auto; justify-content: center; }
+  .pagina__cab [data-acoes-da-pagina] .segmentado { overflow-x: auto; max-width: 100%; }
+  .pagina__nav { margin-left: 0; flex-wrap: wrap; flex-basis: 100%; }
+  /* O cabeçalho próprio das telas de painel (Contas, Faturamento, Relatórios): o mesmo empilhar. */
+  .painel-cab { flex-wrap: wrap; row-gap: var(--esp-8); }
+  .painel-cab > *, .painel-cab .linha { min-width: 0; max-width: 100%; flex-wrap: wrap; }
+  .painel-cab .botao { flex: 1 1 auto; justify-content: center; }
+  .painel-cab > .linha:has(.busca) { flex: 1 1 100%; }
+  .painel-cab .busca { flex: 1 1 100%; }
+
+  /* A caixa de tabela "pop-out" (menus da linha saem dela no computador) rola de lado no celular: os menus da linha já viram
+     folha de baixo abaixo de 600. O pé da lista (contagem e páginas) quebra linha. */
+  .tabela-caixa--popout { overflow-x: auto; overscroll-behavior-x: contain; }
+  .tabela-rodape { flex-wrap: wrap; row-gap: var(--esp-8); padding: var(--esp-8) var(--esp-16); }
+  .tabela-rodape > * { min-width: 0; max-width: 100%; }
+
+  /* Números do topo: duas colunas, e uma só para cartões grandes. */
+  .grade--4 > .indicador, .grade--3 > .indicador { border-left: 0; }
+  .grade--lado, .grade--2, .grade-12 > [class*="span-"] { grid-template-columns: minmax(0, 1fr); grid-column: 1 / -1; }
+
+  /* Formulários de duas e três colunas viram uma. */
+  .campos-2, .campos-3, .detalhe-grande__colunas, .form-grade, .linha-de-campos { grid-template-columns: minmax(0, 1fr); flex-direction: column; }
+
+  /* Todo pop-out (ação, detalhe, diálogo) ocupa a tela: rolagem dentro, pé preso embaixo, bordas seguras respeitadas. */
+  .sobreposto { align-items: flex-end; }
+  /* .sobreposto > … vence as larguras de tela (ex.: repasses.css fixa .modal--acao.modal--detalhe em 960). */
+  .sobreposto > .modal, .sobreposto > .modal.modal--acao.modal--detalhe {
+    width: 100%; max-width: 100%; max-height: var(--alt-tela-dinamica); margin: 0; border-radius: var(--raio-24) var(--raio-24) 0 0;
+    display: flex; flex-direction: column; overscroll-behavior: contain;
+  }
+  .sobreposto > .modal--acao, .sobreposto > .modal--detalhe, .sobreposto > .modal--largo { height: var(--alt-tela-dinamica); border-radius: 0; padding-top: var(--seguro-topo); }
+  .flutua__cab { padding: var(--esp-16) var(--esp-16) var(--esp-8); }
+  .flutua__corpo { padding: var(--esp-8) var(--esp-16) var(--esp-16); overscroll-behavior: contain; }
+  .flutua__pe, .modal--acao .flutua__pe { position: sticky; bottom: 0; flex-wrap: wrap; padding: var(--esp-8) var(--esp-16) calc(var(--esp-8) + var(--seguro-base));
+    background: var(--cor-superficie); border-top: var(--traco-1) solid var(--cor-borda); }
+  .flutua__pe .botao { flex: 1 1 auto; justify-content: center; }
+  .modal--detalhe .detalhe__pe { bottom: 0; }
+}
+
+@media (max-width: 599px) {
+  .grade--4, .grade--3 { grid-template-columns: minmax(0, 1fr); }
+  .grade--4 > .indicador:nth-child(n+2), .grade--3 > .indicador:nth-child(n+2) { border-top: var(--traco-1) solid var(--cor-borda); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root:not(.x-nunca) .app:not(.x-nunca) .nav[data-menu-do-sistema][id] { transition: none; }
+}
+
+/* O aviso "Instalar no celular" (portal e entrada): só aparece quando o navegador oferece a instalação (cdml-pwa.js). */
+.instalar-app { display: flex; align-items: center; gap: var(--esp-16); padding: var(--esp-16); border: var(--traco-1) solid var(--cor-borda); border-radius: var(--raio-16);
+  background: var(--cor-acao-suave); color: var(--cor-texto); }
+.instalar-app[hidden] { display: none; }
+.instalar-app__texto { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--esp-4); }
+.instalar-app__texto strong { font: var(--tipo-titulo-cartao); }
+.instalar-app__acoes { display: flex; gap: var(--esp-8); flex-wrap: wrap; }
+
+@media print {
+  .barra-movel, .veu-da-gaveta, .nav__fechar-gaveta, .instalar-app { display: none; }
+}
+
+/* A página "Sem internet" (offline.html, do service worker). */
+.sem-conexao { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--esp-16); min-height: var(--alt-tela-dinamica);
+  padding: calc(var(--esp-24) + var(--seguro-topo)) var(--esp-24) calc(var(--esp-24) + var(--seguro-base)); text-align: center; }
+.sem-conexao__marca { width: var(--controle-48); height: var(--controle-48); }
+.sem-conexao h1 { font: var(--tipo-titulo-tela); }
+.sem-conexao p { max-width: var(--larg-400); color: var(--cor-texto-suave); }
+
+/* O painel da TV aberto num celular ou tablet (conferência da recepção): margens menores e o topo quebrando linha. */
+@media (max-width: 767px) {
+  .painel { padding: var(--esp-16); gap: var(--esp-16); }
+  .painel__topo { flex-wrap: wrap; gap: var(--esp-16); }
+  .painel__relogio { font-size: var(--texto-24); line-height: var(--linha-32); }
+  .painel__destaque, .painel__vazio { padding: var(--esp-24); }
+}

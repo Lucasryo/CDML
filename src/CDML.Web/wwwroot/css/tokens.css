@@ -95,6 +95,11 @@
   /* Pop-out */
   --larg-popout: 400px; --larg-popout-max: 480px;
   --alt-tela: 100vh;      /* altura da janela */
+  --alt-tela-dinamica: 100dvh; /* celular: a altura que sobra entre as barras do navegador (muda quando elas somem) */
+  /* Celular e tablet (moldura.md, "Celular e tablet"): as bordas seguras do aparelho (entalhe, barra de gestos). */
+  --seguro-topo: env(safe-area-inset-top); --seguro-base: env(safe-area-inset-bottom);
+  --seguro-esquerda: env(safe-area-inset-left); --seguro-direita: env(safe-area-inset-right);
+  --larg-gaveta: var(--larg-320); /* a gaveta do menu abaixo de 1024 */
   --topo-flutuante: calc(var(--alt-64) + var(--esp-40)); /* painel de detalhe flutuante (tela estreita): nasce abaixo do cabeçalho da tela, sem cobrir a ação principal */
 
   /* Movimento · tempos */

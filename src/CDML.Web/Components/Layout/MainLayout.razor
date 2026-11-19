@@ -13,20 +13,31 @@
    O conteúdo ocupa toda a largura que sobra, de 1024 a 1920+ (rumo v7 (b)). *@
 
 <a class="so-leitor" href="#conteudo">Pular para o conteúdo</a>
-<div class="@(_recolhido ? "app app--recolhida" : "app")">
-    <nav class="nav" id="menu-do-sistema" aria-label="Menu" data-menu-do-sistema>
+@* Celular e tablet (abaixo de 1024): a sidebar vira gaveta, aberta pelo botão "Menu" da barra do topo (moldura.md, "Celular e
+   tablet"). Aberta, o resto da tela fica inerte (o foco não sai da gaveta); fecha com Esc, com o véu ou ao trocar de tela. *@
+<div class="@ClasseDoApp" @onkeydown="TeclaNaMolduraAsync">
+    <header class="barra-movel" data-barra-movel inert="@_gaveta">
+        <button type="button" class="barra-movel__menu" aria-controls="menu-do-sistema" aria-expanded="@(_gaveta ? "true" : "false")" aria-label="Menu"
+                @onclick="AbrirGaveta" data-acao="abrir-gaveta"><Icone Nome="menu-abrir" Classe="icone--24" /></button>
+        <a class="barra-movel__marca" href="" aria-label="Centro Médico Lagomar · início"><Logotipo Tipo="simbolo" Tamanho="nav" /></a>
+        <span class="barra-movel__titulo" data-titulo-movel>@(_atual?.Rotulo ?? "Lagomar")</span>
+        <button type="button" class="barra-movel__busca" aria-label="Buscar ou ir para" @onclick="AbrirComando" data-acao="busca-movel"><Icone Nome="busca" Classe="icone--24" /></button>
+    </header>
+    @if (_gaveta) {<button type="button" class="veu-da-gaveta" aria-label="Fechar o menu" tabindex="-1" @onclick="FecharGaveta" data-veu-da-gaveta></button>}
+    <nav class="nav" id="menu-do-sistema" aria-label="Menu" data-menu-do-sistema data-gaveta="@(_gaveta ? "aberta" : "fechada")">
+        <button type="button" class="nav__fechar-gaveta" aria-label="Fechar o menu" @onclick="FecharGaveta" @ref="_fecharGaveta" data-acao="fechar-gaveta"><Icone Nome="fechar" Classe="icone--24" /></button>
         <div class="nav__topo">
             <a class="nav__marca" href="" aria-label="Centro Médico Lagomar · início" title="Início"><Logotipo Tipo="simbolo" Tamanho="nav" /><span class="nav__marca-nome" aria-hidden="true">Lagomar</span></a>
-            @if (!_recolhido) {<CentralDeAvisos />}
+            @if (!Recolhido) {<CentralDeAvisos />}
         </div>
-        @if (!_recolhido) {@BotaoDeBusca}
+        @if (!Recolhido) {@BotaoDeBusca}
         <ul class="nav__secoes">
             @foreach (var grupo in _grupos)
             {
                 var atual = grupo == _grupo;
                 var soma = MenuDoSistema.Pendencias(grupo, _contagens);
                 var id = "secao-" + Ancora(grupo.Titulo);
-                var soltos = _recolhido ? MenuDoSistema.ItensSoltosNoTrilho(grupo) : MenuDoSistema.ItensSoltos(grupo);
+                var soltos = Recolhido ? MenuDoSistema.ItensSoltosNoTrilho(grupo) : MenuDoSistema.ItensSoltos(grupo);
                 <li class="nav__secao" data-secao="@grupo.Titulo">
                     @if (soltos.Count > 0)
                     {
@@ -36,16 +47,16 @@
                         {
                             var n = item.ChaveDaContagem is { } chave && _contagens.TryGetValue(chave, out var c) ? c : 0;
                             <a class="nav__secao-cab nav__secao-cab--solto" href="@item.Href" aria-current="@(item == _atual ? "page" : null)" data-solto="@item.Rotulo" data-atalho="@item.TeclasDoAtalho" aria-keyshortcuts="@item.TeclasDoAtalho"
-                               title="@(_recolhido ? item.Rotulo : null)" aria-label="@(_recolhido ? item.Rotulo : null)">
+                               title="@(Recolhido ? item.Rotulo : null)" aria-label="@(Recolhido ? item.Rotulo : null)">
                                 <span class="nav__secao-icone"><Icone Nome="@(item == soltos[0] ? grupo.Icone : item.Icone)" Classe="icone--20" Cheio="@(item == _atual)" />
-                                    @if (_recolhido && n > 0) {<span class="nav__ponto nav__ponto--numero" data-pendentes="@item.Rotulo"><span aria-hidden="true">@Numero(n)</span><span class="so-leitor">@n pedem ação</span></span>}
+                                    @if (Recolhido && n > 0) {<span class="nav__ponto nav__ponto--numero" data-pendentes="@item.Rotulo"><span aria-hidden="true">@Numero(n)</span><span class="so-leitor">@n pedem ação</span></span>}
                                 </span>
-                                <span class="nav__secao-nome" aria-hidden="@(_recolhido ? "true" : null)">@(grupo.Itens.Count == 1 ? grupo.Titulo : item.Rotulo)</span>
-                                @if (!_recolhido) {@ContagemDoItem(item)}
+                                <span class="nav__secao-nome" aria-hidden="@(Recolhido ? "true" : null)">@(grupo.Itens.Count == 1 ? grupo.Titulo : item.Rotulo)</span>
+                                @if (!Recolhido) {@ContagemDoItem(item)}
                             </a>
                         }
                     }
-                    else if (_recolhido)
+                    else if (Recolhido)
                     {
                         <a class="nav__secao-cab" href="@MenuDoSistema.Entrada(grupo).Href" aria-current="@(atual ? "true" : null)" aria-label="@grupo.Titulo">
                             <span class="nav__secao-icone"><Icone Nome="@grupo.Icone" Classe="icone--20" Cheio="@atual" />
@@ -78,7 +89,7 @@
             }
         </ul>
         <div class="nav__pe">
-            @if (_recolhido)
+            @if (Recolhido)
             {
                 @BotaoDeBusca
                 <CentralDeAvisos NoTrilho="true" />
@@ -90,11 +101,11 @@
             <details class="nav__conta-pessoa" data-conta-pessoa>
                 <summary class="usuario" aria-label="@($"{Usuario.Nome}: minha conta e sair")" title="Minha conta e sair"><span class="iniciais" aria-hidden="true">@Iniciais</span><span class="pilha usuario__nome"><span class="medio">@Usuario.Nome</span><span class="suave nav__perfil">Minha conta e sair</span></span><span class="nav__mais" aria-hidden="true"><Icone Nome="mais-acoes" /></span></summary>
                 <div class="nav__menu">
-                    @if (_recolhido) {<p class="nav__menu-nome medio">@Usuario.Nome</p>@VerComo}
+                    @if (Recolhido) {<p class="nav__menu-nome medio">@Usuario.Nome</p>@VerComo}
                     @MenuDaConta
                 </div>
             </details>
-            @if (_dicaRecolhida && _recolhido)
+            @if (_dicaRecolhida && Recolhido)
             {
                 @* A dica única da primeira vez que o menu recolhe (UX, R12): fica DENTRO do trilho, logo acima do "Recolher", e não
                    cobre o conteúdo. Some em "Entendi", ao abrir o menu ou sozinha em 8 s. *@
@@ -104,12 +115,12 @@
                     <button type="button" class="link" @onclick="() => _dicaRecolhida = false" data-acao="entendi-dica">Entendi</button>
                 </div>
             }
-            <button type="button" class="nav__recolhe" id="botao-do-menu" data-alternar-menu aria-controls="menu-do-sistema" aria-expanded="@(_recolhido ? "false" : "true")"
-                    aria-label="@PreferenciaDoMenu.Rotulo(_recolhido)" aria-keyshortcuts="@PreferenciaDoMenu.AtalhoAria" title="@($"{PreferenciaDoMenu.Rotulo(_recolhido)} ({PreferenciaDoMenu.AtalhoNaTela})")"
-                    @onclick="AlternarMenu"><Icone Nome="@(_recolhido ? "menu-abrir" : "menu-recolher")" Classe="icone--20" /><span class="nav__texto">Recolher</span></button>
+            <button type="button" class="nav__recolhe" id="botao-do-menu" data-alternar-menu aria-controls="menu-do-sistema" aria-expanded="@(Recolhido ? "false" : "true")"
+                    aria-label="@PreferenciaDoMenu.Rotulo(Recolhido)" aria-keyshortcuts="@PreferenciaDoMenu.AtalhoAria" title="@($"{PreferenciaDoMenu.Rotulo(Recolhido)} ({PreferenciaDoMenu.AtalhoNaTela})")"
+                    @onclick="AlternarMenu"><Icone Nome="@(Recolhido ? "menu-abrir" : "menu-recolher")" Classe="icone--20" /><span class="nav__texto">Recolher</span></button>
         </div>
     </nav>
-    <div class="app__conteudo">
+    <div class="app__conteudo" inert="@_gaveta">
         <main class="pagina" id="conteudo">
             @Body
         </main>
@@ -167,6 +178,33 @@
 
     /// <summary>O menu do módulo recolhido. Começa pelo cookie (no primeiro desenho) e o navegador confirma o que vale na tela.</summary>
     private bool _recolhido;
+
+    /// <summary>A gaveta do menu no celular e no tablet (abaixo de 1024). Aberta, o menu aparece inteiro, mesmo que a pessoa o tenha recolhido.</summary>
+    private bool _gaveta;
+    private ElementReference _fecharGaveta;
+
+    /// <summary>O desenho do menu: recolhido só fora da gaveta.</summary>
+    private bool Recolhido => _recolhido && !_gaveta;
+
+    private string ClasseDoApp => "app" + (Recolhido ? " app--recolhida" : string.Empty) + (_gaveta ? " app--gaveta" : string.Empty);
+
+    private async Task AbrirGaveta()
+    {
+        _gaveta = true;
+        StateHasChanged();
+        await Task.Yield();
+        try { await _fecharGaveta.FocusAsync(); }
+        catch (JSException) { /* sem foco programático neste navegador: a gaveta abre igual */ }
+        catch (InvalidOperationException) { }
+    }
+
+    private void FecharGaveta() => _gaveta = false;
+
+    private Task TeclaNaMolduraAsync(KeyboardEventArgs e)
+    {
+        if (_gaveta && e.Key == "Escape") _gaveta = false;
+        return Task.CompletedTask;
+    }
 
     private ItemDoMenu? _atual;
     /// <summary>As últimas telas abertas nesta sessão (a mais recente primeiro), para o grupo "Recentes" do Ctrl K.</summary>
@@ -244,6 +282,7 @@
     private void Mudou(object? sender, LocationChangedEventArgs e)
     {
         LerMenu(e.Location);
+        _gaveta = false;   // trocou de tela: a gaveta do celular fecha
         _ = InvokeAsync(async () => { await LerContagensAsync(); StateHasChanged(); });
     }
 
