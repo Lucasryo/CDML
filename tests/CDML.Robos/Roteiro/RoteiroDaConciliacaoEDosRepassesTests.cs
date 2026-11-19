@@ -69,12 +69,13 @@ public sealed class RoteiroDaConciliacaoEDosRepassesTests(AmbienteDosRobos ambie
         var p = s.Pagina;
         var vencimento = Ajuda.Hoje.AddDays(20).ToString("dd/MM/yyyy", Ajuda.PtBr);
         await s.IrParaAsync("/repasses");
-        var fechados = await p.GetByRole(AriaRole.Button).Filter(new() { HasText = "Fechado" }).CountAsync();
+        // Telas grandes (19/11): a lista na largura toda; clicar no profissional abre o pop-out grande dele.
+        var linhas = p.Locator("[data-linha-profissional]");
+        var fechados = await linhas.Filter(new() { HasText = "Fechado" }).CountAsync();
         s.Passo("o primeiro profissional com repasse a fechar");
-        var aFechar = p.GetByRole(AriaRole.Button).Filter(new() { HasText = "A fechar" }).First;
-        await aFechar.ClickAsync();
+        await linhas.Filter(new() { HasText = "A fechar" }).First.Locator("[data-profissional]").ClickAsync();
         await s.EsperarAsync();
-        var nome = (await p.Locator("h2").Last.InnerTextAsync()).Trim();
+        var nome = (await p.Locator("[data-flutuante=repasse-do-profissional] h2").InnerTextAsync()).Trim();
 
         s.Passo($"{nome}: vencimento {vencimento} e Fechar e gerar conta a pagar");
         await p.Locator("#rp-vencimento").FillAsync(vencimento);
@@ -88,7 +89,7 @@ public sealed class RoteiroDaConciliacaoEDosRepassesTests(AmbienteDosRobos ambie
         await s.ConferirAsync("depois de fechar o repasse");
 
         s.Passo("o profissional aparece Fechado, e só ele mudou");
-        await Expect(p.GetByRole(AriaRole.Button).Filter(new() { HasText = nome }).First).ToContainTextAsync("Fechado");
-        await Expect(p.GetByRole(AriaRole.Button).Filter(new() { HasText = "Fechado" })).ToHaveCountAsync(fechados + 1);
+        await Expect(p.Locator($"[data-linha-profissional='{nome}']")).ToContainTextAsync("Fechado");
+        await Expect(linhas.Filter(new() { HasText = "Fechado" })).ToHaveCountAsync(fechados + 1);
     });
 }

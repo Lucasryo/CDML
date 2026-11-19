@@ -1,0 +1,264 @@
+@page "/consultorio/triagem"
+@using CDML.Aplicacao.Consultorio
+@using CDML.Dominio.Consultorio
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(PermissoesDaTriagem.Triar)]
+@inject ITriagemNaTela Servico
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject Notificacoes Notificacoes
+@inject ILogger<Triagem> Log
+@* Triagem (enfermagem): quem chegou hoje e ainda não entrou no consultório. Clique na pessoa, meça, escreva a queixa e confirme a
+   classificação de risco; o sistema já sugere a mínima que os sinais pedem (RegrasDaTriagem). Mais leve que a sugerida, só com
+   justificativa. A tela só desenha: a regra e a assinatura (COREN) moram no motor. *@
+
+<PageTitle>Triagem · CDML</PageTitle>
+<header class="painel-cab">
+    <div class="linha g-8">
+        <h1>Triagem</h1>
+        <AjudaDaTela Tela="Triagem" Serve="Registra os sinais vitais, a queixa e a classificação de risco de quem chegou, antes do consultório. O médico vê a fila na ordem do risco." Termos="Termos" />
+    </div>
+</header>
+
+@switch (_leitura.Estado)
+{
+    case EstadoDaLeitura.Carregando when _leitura.Dado is null:
+        <p class="so-leitor" role="status">Carregando a fila da triagem…</p>
+        <FaixaDeIndicadores Rotulo="Números da triagem">@foreach (var r in new[] { "Aguardando triagem", "Triados", "Emergências" }) {<Indicador Rotulo="@r"><Esqueleto Tamanho="valor" /></Indicador>}</FaixaDeIndicadores>
+        <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+        break;
+    case EstadoDaLeitura.Falha:
+        <FalhaAoCarregar Titulo="Falha ao carregar a triagem" Texto="A fila não foi carregada. Nenhuma triagem foi alterada." OnTentarDeNovo="CarregarAsync" Quando="_leitura.FalhouEm" />
+        break;
+    default:
+        var fila = _leitura.Dado!;
+        if (fila.Linhas.Count == 0)
+        {
+            <EstadoVazio Titulo="Ninguém esperando a triagem" Texto="Entra aqui quem a recepção marcou como chegou hoje e ainda não entrou no consultório." />
+            break;
+        }
+        <FaixaDeIndicadores Rotulo="Números da triagem">
+            <Indicador Rotulo="Aguardando triagem" Indice="0" Apoio="chegaram e não foram triados" data-numero="aguardando"><span class="@(fila.AguardandoTriagem > 0 ? "cor-atencao" : null)" data-conta>@fila.AguardandoTriagem</span></Indicador>
+            <Indicador Rotulo="Triados" Indice="1" Apoio="esperando o consultório" data-numero="triados"><span data-conta>@fila.Triados</span></Indicador>
+            <Indicador Rotulo="Emergências" Indice="2" Apoio="chame o profissional agora" data-numero="emergencias"><span class="@(fila.Emergencias > 0 ? "cor-erro" : null)" data-conta>@fila.Emergencias</span></Indicador>
+        </FaixaDeIndicadores>
+        <TabelaExtrato TItem="LinhaDaTriagem" Itens="fila.Linhas" Chave="l => l.AgendamentoId" Legenda="Fila da triagem: primeiro quem não foi triado, depois pelo risco"
+                       AtributosDaLinha="AtributosDa" RotuloDoDetalhe="Triagem" TituloDoDetalhe="l => l.Paciente" DetalheGrande="true"
+                       Selecionado="Escolhida(fila.Linhas)" SelecionadoChanged="SelecionarAsync">
+            <Cabecalho><th scope="col" class="col-folga">Paciente</th><th scope="col">Profissional e horário</th><th scope="col">Espera desde a chegada</th><th scope="col">Risco</th></Cabecalho>
+            <Linha Context="l">
+                <td class="col-folga"><Celula Sub="@Sub(l)"><span class="forte" data-paciente>@l.Paciente</span></Celula></td>
+                <td><Celula Sub="@(l.Horario.ToString("HH\\:mm"))">@l.Profissional</Celula></td>
+                <td class="num">@Formato.Quantos(l.EsperaEmMinutos, "min", "min")</td>
+                <td>@if (l.Classificacao is { } c) {<Selo Texto="@RotulosDaTriagem.Rotulo(c)" Tipo="@RotulosDaTriagem.Tom(c)" />} else {<Selo Texto="Sem triagem" Tipo="neutro" />}</td>
+            </Linha>
+            <MiniaturaDoDetalhe Context="l">@TitulosDoPopout.Iniciais(l.Paciente)</MiniaturaDoDetalhe>
+            <ApoioDoDetalhe Context="l"><span class="suave t-12">@Sub(l) · @(l.Alergias is { Count: > 0 } al ? $"Alergias: {string.Join(", ", al)}" : "Sem alergia registrada") · chegou às @Formato.Hora(l.ChegouEm) · @l.Profissional</span></ApoioDoDetalhe>
+            <Detalhe Context="l">
+                @if (_carregandoTriagem)
+                {
+                    <Esqueleto Tamanho="longo" />
+                }
+                else if (_falhouAnterior)
+                {
+                    <FalhaAoCarregar Titulo="A triagem anterior não foi lida" Texto="Nada foi alterado. Tente de novo antes de assinar, para não triar por cima do que já existe." OnTentarDeNovo="() => SelecionarAsync(l)" />
+                }
+                else if (_anterior is { PodeRefazer: false } feita)
+                {
+                    <Aviso Tipo="info">O atendimento já começou: a triagem não muda mais. Classificação: @RotulosDaTriagem.Rotulo(feita.Classificacao).</Aviso>
+                }
+                else
+                {
+                    <form id="tr-form" class="pilha g-16" @onsubmit="() => TriarAsync(l)" @onsubmit:preventDefault data-form-triagem>
+                        @if (l.Alergias is { Count: > 0 } al) {<Aviso Tipo="erro" data-alergias-triagem>Alergia registrada: @string.Join(", ", al).</Aviso>}
+                        @if (_anterior is null && l.UltimaAfericaoEm is { } ua) {<p class="t-12 suave" data-ultima-afericao>Peso e altura vieram da última aferição, em @Formato.DataHora(ua): confira.</p>}
+                        @if (_anterior is { } a) {<p class="t-12 suave" data-triagem-anterior>Triada às @Formato.Hora(a.RegistradaEm) por @a.RegistradaPor (@a.RegistroNoConselho). Assinar de novo refaz a triagem.</p>}
+                        <div class="detalhe-grande__colunas">
+                            <section class="detalhe-grande__bloco pilha g-8" aria-label="Sinais vitais">
+                                <h3 class="t-14 forte">Sinais vitais</h3>
+                                <div class="grade-sinais">
+                                    <CampoTexto Rotulo="PA sistólica (mmHg)" Id="tr-pas" Numerico="true" Valor="@_f.Pas" ValorChanged="v => Mudou(() => _f.Pas = v)" Opcional="true" Exemplo="120" Erro="@Erro("PressaoSistolica")" />
+                                    <CampoTexto Rotulo="PA diastólica (mmHg)" Id="tr-pad" Numerico="true" Valor="@_f.Pad" ValorChanged="v => Mudou(() => _f.Pad = v)" Opcional="true" Exemplo="80" Erro="@Erro("PressaoDiastolica")" />
+                                    <CampoTexto Rotulo="FC (bpm)" Id="tr-fc" Numerico="true" Valor="@_f.Fc" ValorChanged="v => Mudou(() => _f.Fc = v)" Opcional="true" Exemplo="80" Erro="@Erro("FrequenciaCardiaca")" />
+                                    <CampoTexto Rotulo="FR (irpm)" Id="tr-fr" Numerico="true" Valor="@_f.Fr" ValorChanged="v => Mudou(() => _f.Fr = v)" Opcional="true" Exemplo="16" Erro="@Erro("FrequenciaRespiratoria")" />
+                                    <CampoTexto Rotulo="Temp. °C" Id="tr-temp" Numerico="true" Valor="@_f.Temp" ValorChanged="v => Mudou(() => _f.Temp = v)" Opcional="true" Exemplo="36,5" Erro="@Erro("Temperatura")" />
+                                    <CampoTexto Rotulo="SpO₂ %" Id="tr-sat" Numerico="true" Valor="@_f.Sat" ValorChanged="v => Mudou(() => _f.Sat = v)" Opcional="true" Exemplo="98" Erro="@Erro("Saturacao")" />
+                                    <CampoTexto Rotulo="Dor (0 a 10)" Id="tr-dor" Numerico="true" Valor="@_f.Dor" ValorChanged="v => Mudou(() => _f.Dor = v)" Opcional="true" Exemplo="3" Erro="@Erro("Dor")" />
+                                    <CampoTexto Rotulo="Glicemia mg/dL" Id="tr-gli" Numerico="true" Valor="@_f.Gli" ValorChanged="v => Mudou(() => _f.Gli = v)" Opcional="true" Exemplo="95" Erro="@Erro("Glicemia")" />
+                                    <CampoTexto Rotulo="Peso kg" Id="tr-peso" Numerico="true" Valor="@_f.Peso" ValorChanged="v => Mudou(() => _f.Peso = v)" Opcional="true" Exemplo="70,5" Erro="@Erro("Peso")" />
+                                    <CampoTexto Rotulo="Altura cm" Id="tr-alt" Numerico="true" Valor="@_f.Alt" ValorChanged="v => Mudou(() => _f.Alt = v)" Opcional="true" Exemplo="168" Erro="@Erro("Altura")" />
+                                </div>
+                            </section>
+                            <section class="detalhe-grande__bloco pilha g-16" aria-label="Queixa e risco">
+                                <CampoTexto Rotulo="Queixa principal" Id="tr-queixa" @bind-Valor="_f.Queixa" Maximo="500" Exemplo="Dor de garganta há 2 dias" Erro="@Erro("Queixa")" />
+                                <CampoSelecao Rotulo="Classificação de risco" Id="tr-classificacao" Opcoes="Classificacoes" Valor="@Classificacao.ToString()"
+                                              ValorChanged="v => _f.Classificacao = Enum.TryParse<ClassificacaoDeRisco>(v, out var c) ? c : null"
+                                              Dica="@($"Os sinais pedem pelo menos: {RotulosDaTriagem.Rotulo(_sugerida)}.")" Erro="@Erro("Classificacao")" />
+                                @if (Classificacao > _sugerida)
+                                {
+                                    <CampoTexto Rotulo="Por que mais leve que o sugerido?" Id="tr-justificativa" @bind-Valor="_f.Justificativa" Maximo="300"
+                                                Exemplo="Tomou antitérmico há 30 min; reavaliar" Erro="@Erro("Justificativa")" />
+                                }
+                                @if (Classificacao == ClassificacaoDeRisco.Emergencia) {<Aviso Tipo="erro" data-emergencia>Emergência: chame o profissional agora, além de assinar.</Aviso>}
+                                <CampoTexto Rotulo="Observação" Id="tr-obs" @bind-Valor="_f.Observacao" Maximo="1000" Opcional="true" Erro="@Erro("Observacao")" />
+                                @if (_r is { Ok: false, Erros.Count: 0 } recusa) {<Aviso Tipo="erro" data-recusa>@recusa.Mensagem</Aviso>}
+                            </section>
+                        </div>
+                    </form>
+                }
+            </Detalhe>
+            <RodapeDoDetalhe Context="l">
+                <Botao Tipo="secundario" OnClick="() => SelecionarAsync(null)" data-acao="cancelar-triagem">Cancelar</Botao>
+                @if (!_carregandoTriagem && !_falhouAnterior && _anterior is not { PodeRefazer: false })
+                {
+                    <Botao Tipo="principal" form="tr-form" Enviar="true" RotuloAoGravar="Assinando…" data-acao="gravar-triagem">@($"{(_anterior is null ? "Assinar triagem" : "Refazer triagem")} · {RotulosDaTriagem.Rotulo(Classificacao)}")</Botao>
+                }
+            </RodapeDoDetalhe>
+        </TabelaExtrato>
+        break;
+}
+
+@code {
+    private static readonly IReadOnlyList<TermoDaAjuda> Termos =
+    [
+        new("Classificação de risco", "Emergência, urgente, pouco urgente e não urgente. Define a ordem da fila do médico."),
+        new("Sugerida", "A mínima que os sinais medidos pedem (por exemplo: febre de 39 °C ou saturação abaixo de 94% pedem pelo menos urgente)."),
+        new("COREN", "O registro no conselho de quem triou. Vem do cadastro do profissional ligado ao seu usuário."),
+    ];
+
+    private static readonly IReadOnlyList<Opcao> Classificacoes = RotulosDaTriagem.DaMaisGrave.Select(c => new Opcao(c.ToString(), RotulosDaTriagem.Rotulo(c))).ToList();
+
+    private sealed class Formulario
+    {
+        public string? Queixa, Pas, Pad, Fc, Fr, Temp, Sat, Dor, Gli, Peso, Alt, Justificativa, Observacao;
+        public ClassificacaoDeRisco? Classificacao;
+    }
+
+    private readonly Leitura<FilaDaTriagem> _leitura = new();
+    private Guid? _escolhida;
+    private Formulario _f = new();
+    private TriagemNaTela? _anterior;
+    private ResultadoDaAcao? _r;
+    private Dictionary<string, string> _errosDeDigitacao = [];
+    private ClassificacaoDeRisco _sugerida = ClassificacaoDeRisco.NaoUrgente;
+    private bool _carregandoTriagem, _gravando, _falhouAnterior;
+
+    /// <summary>A escolhida pela pessoa ou, sem escolha, a sugerida (o sistema preenche o que sabe).</summary>
+    private ClassificacaoDeRisco Classificacao => _f.Classificacao ?? _sugerida;
+
+    protected override Task OnInitializedAsync() => CarregarAsync();
+
+    private Task CarregarAsync() =>
+        _leitura.CarregarAsync(ct => Servico.FilaAsync(ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Triagem: fila não lida"));
+
+    private LinhaDaTriagem? Escolhida(IReadOnlyList<LinhaDaTriagem> linhas) => _escolhida is { } id ? linhas.FirstOrDefault(l => l.AgendamentoId == id) : null;
+
+    private async Task SelecionarAsync(LinhaDaTriagem? l)
+    {
+        _escolhida = l?.AgendamentoId;
+        _r = null;
+        _errosDeDigitacao = [];
+        _f = new Formulario();
+        _anterior = null;
+        _falhouAnterior = false;
+        if (l is null) return;
+        // O sistema preenche o que sabe: peso e altura da última aferição, para conferir.
+        _f.Peso = l.UltimoPeso?.ToString(Formato.PtBr);
+        _f.Alt = l.UltimaAltura?.ToString(Formato.PtBr);
+        _carregandoTriagem = true;
+        try
+        {
+            _anterior = await Servico.TriagemAsync(l.AgendamentoId);
+            if (_anterior is { } a)
+            {
+                // A triagem que já existe vem para o formulário: a pessoa confere e muda só o que mediu de novo.
+                _f = new Formulario
+                {
+                    Queixa = a.Queixa, Pas = Txt(a.PressaoSistolica), Pad = Txt(a.PressaoDiastolica), Fc = Txt(a.FrequenciaCardiaca), Fr = Txt(a.FrequenciaRespiratoria),
+                    Temp = a.Temperatura?.ToString(Formato.PtBr), Sat = Txt(a.Saturacao), Dor = Txt(a.Dor), Gli = Txt(a.Glicemia), Peso = a.Peso?.ToString(Formato.PtBr),
+                    Alt = Txt(a.Altura), Justificativa = a.JustificativaAbaixoDoSugerido, Observacao = a.Observacao, Classificacao = a.Classificacao,
+                };
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogWarning(ex, "Triagem: a triagem anterior não foi lida");
+            _falhouAnterior = true;
+        }
+        finally
+        {
+            _carregandoTriagem = false;
+            Sugerir();
+        }
+    }
+
+    private void Mudou(Action mudar)
+    {
+        mudar();
+        Sugerir();
+    }
+
+    private void Sugerir()
+    {
+        var (t, _) = Montar();
+        _sugerida = Servico.Sugerir(t);
+    }
+
+    private async Task TriarAsync(LinhaDaTriagem l)
+    {
+        if (_gravando) return;
+        var (t, erros) = Montar();
+        _errosDeDigitacao = erros;
+        if (erros.Count > 0)
+        {
+            _r = ResultadoDaAcao.Recusado("Nada foi gravado. Corrija o campo marcado.", erros);
+            return;
+        }
+
+        _gravando = true;
+        try
+        {
+            var g = await Servico.TriarAsync(l.AgendamentoId, t);
+            _r = g.Resultado;
+            if (!g.Resultado.Ok) return;
+            Notificacoes.Sucesso($"{g.Resultado.Mensagem} {l.Paciente}.");
+            _anterior = g.Triagem;
+            await CarregarAsync();
+        }
+        finally { _gravando = false; }
+    }
+
+    /// <summary>O formulário como o motor recebe. Número mal digitado é recusado aqui, junto do campo (o motor confere as faixas).</summary>
+    private (TriagemInformada Triagem, Dictionary<string, string> Erros) Montar()
+    {
+        var erros = new Dictionary<string, string>();
+        int? Int(string? v, string campo)
+        {
+            if (string.IsNullOrWhiteSpace(v)) return null;
+            if (int.TryParse(v.Trim(), System.Globalization.NumberStyles.Integer, Formato.PtBr, out var n)) return n;
+            erros[campo] = "Digite só o número, sem letras.";
+            return null;
+        }
+
+        decimal? Dec(string? v, string campo)
+        {
+            if (string.IsNullOrWhiteSpace(v)) return null;
+            if (decimal.TryParse(v.Trim().Replace('.', ','), System.Globalization.NumberStyles.Number, Formato.PtBr, out var n)) return n;
+            erros[campo] = "Digite só o número, com vírgula se precisar (36,5).";
+            return null;
+        }
+
+        var t = new TriagemInformada(_f.Queixa, Classificacao, Int(_f.Pas, "PressaoSistolica"), Int(_f.Pad, "PressaoDiastolica"), Int(_f.Fc, "FrequenciaCardiaca"),
+            Int(_f.Fr, "FrequenciaRespiratoria"), Dec(_f.Temp, "Temperatura"), Int(_f.Sat, "Saturacao"), Dec(_f.Peso, "Peso"), Int(_f.Alt, "Altura"),
+            Int(_f.Gli, "Glicemia"), Int(_f.Dor, "Dor"), _f.Justificativa, _f.Observacao);
+        return (t, erros);
+    }
+
+    private string? Erro(string campo) => _errosDeDigitacao.TryGetValue(campo, out var e) ? e : _r?.Erro(campo);
+
+    private static string? Txt(int? n) => n?.ToString(Formato.PtBr);
+
+    private static string Sub(LinhaDaTriagem l) =>
+        string.Join(" · ", new[] { l.Idade is { } i ? $"{i} anos" : null, l.Prioridades.Count > 0 ? string.Join(", ", l.Prioridades) : null }.OfType<string>());
+
+    private static IReadOnlyDictionary<string, object> AtributosDa(LinhaDaTriagem l) =>
+        new Dictionary<string, object> { ["data-triagem"] = l.Classificacao?.ToString() ?? "sem-triagem" };
+}

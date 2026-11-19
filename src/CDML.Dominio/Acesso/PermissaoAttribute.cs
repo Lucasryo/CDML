@@ -66,7 +66,9 @@ public enum PerfilDePartida
     /// Painel de chamada: a conta da TV da sala de espera. Só abre o painel (primeiro nome, inicial e sala); nem recepção,
     /// nem agenda, nem dinheiro (docs/decisoes/recepcao.md).
     /// </summary>
-    PainelDeChamada = 32
+    PainelDeChamada = 32,
+    /// <summary>Enfermagem: a fila da triagem e a triagem (sinais vitais, queixa, classificação de risco), assinada com o COREN. Não vê dinheiro nem a evolução do médico.</summary>
+    Enfermagem = 64
 }
 
 /// <summary>Uma permissão que esta instalação já viu: a que aparecer pela primeira vez é dada aos perfis de partida que a declaram.</summary>

@@ -30,6 +30,26 @@ public class ContextoDasTelas : TestContext
         if (previa) Services.AddPreviaDasTelas();
     }
 
+    private List<string>? _perguntas;
+
+    /// <summary>
+    /// Responde "sim" a toda confirmação de ato sem volta (Dialogos) deste teste e devolve os títulos perguntados, na ordem.
+    /// Para o teste que quer o ato gravado; quem testa a pergunta em si usa a CamadaDeDialogos. Chame depois de registrar os serviços.
+    /// </summary>
+    protected IReadOnlyList<string> ResponderSimATudo()
+    {
+        if (_perguntas is not null) return _perguntas;
+        var dialogos = Services.GetRequiredService<CDML.Web.Design.Dialogos>();
+        var perguntas = _perguntas = [];
+        dialogos.Mudou += () =>
+        {
+            if (dialogos.Atual is not { } p) return;
+            perguntas.Add(p.Titulo);
+            dialogos.Responder(true);
+        };
+        return perguntas;
+    }
+
     /// <summary>
     /// Espera a leitura assíncrona da tela terminar (a prévia demora um instante, como a rede) e só volta com a fila do
     /// renderizador livre. A condição passa DENTRO do redesenho, na linha de execução do renderizador, que ainda está
