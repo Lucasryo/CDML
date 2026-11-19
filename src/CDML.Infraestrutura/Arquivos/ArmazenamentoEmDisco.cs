@@ -20,13 +20,16 @@ public sealed class ArmazenamentoEmDisco : IArmazenamentoDeArquivos
             throw new InvalidOperationException("Falta a pasta dos arquivos: defina Arquivos__Pasta.");
         }
 
+        // B49: a pasta nasce na primeira gravação, não aqui. Este objeto é singleton e entra em várias telas (Documentos,
+        // anexos, comprovantes): sem Arquivos__Pasta numa instalação sem escrita ao lado do executável, criar a pasta aqui
+        // derrubava a tela ao abrir, mesmo sem ninguém gravar nada. Agora só a gravação falha, com o erro dela.
         _pasta = Path.GetFullPath(pasta);
-        Directory.CreateDirectory(_pasta);
     }
 
     public async Task<ArquivoGuardado> GuardarAsync(Stream conteudo, string nomeOriginal, string tipoDeConteudo, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(conteudo);
+        Directory.CreateDirectory(_pasta);
         var temporario = Path.Combine(_pasta, $".recebendo-{Guid.NewGuid():N}");
         string sha;
         long tamanho;

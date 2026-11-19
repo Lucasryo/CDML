@@ -283,6 +283,17 @@ public class InadimplenciaComVencimentoEfetivoTests
 public class ArmazenamentoEmDiscoTests
 {
     [Fact]
+    public void B49_criar_o_armazenamento_nao_mexe_no_disco_nem_falha_em_pasta_sem_escrita()
+    {
+        // A pasta só nasce na primeira gravação: abrir uma tela que injeta o armazenamento não pode cair por causa dela.
+        var pasta = Path.Combine(Path.GetTempPath(), "cdml-b49-" + Guid.NewGuid().ToString("N"), "arquivos");
+        var disco = new ArmazenamentoEmDisco(pasta);
+
+        Directory.Exists(pasta).Should().BeFalse("nada foi gravado ainda");
+        disco.Should().NotBeNull();
+    }
+
+    [Fact]
     public async Task Guarda_por_hash_nao_duplica_nao_sobrescreve_e_recusa_chave_estranha()
     {
         var pasta = Path.Combine(Path.GetTempPath(), "cdml-arquivos-" + Guid.NewGuid().ToString("N"));
