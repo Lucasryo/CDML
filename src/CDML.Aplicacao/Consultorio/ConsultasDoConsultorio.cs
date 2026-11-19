@@ -38,7 +38,13 @@ public sealed class ConsultasDoConsultorio(IDadosDoFinanceiro dados, IUsuarioAtu
             from f in fichas.DefaultIfEmpty()
             join at in Dados.Ler<AtendimentoClinico>() on a.Id equals at.AgendamentoId into ats
             from at in ats.DefaultIfEmpty()
-            select new { A = a, c.Nome, NomeSocial = f == null ? null : f.NomeSocial, Nascimento = f == null ? null : f.DataDeNascimento, At = at }, ct).ConfigureAwait(false);
+            join tr in Dados.Ler<TriagemDoAtendimento>() on a.Id equals tr.AgendamentoId into trs
+            from tr in trs.DefaultIfEmpty()
+            select new
+            {
+                A = a, c.Nome, NomeSocial = f == null ? null : f.NomeSocial, Nascimento = f == null ? null : f.DataDeNascimento, At = at,
+                Risco = tr == null ? (ClassificacaoDeRisco?)null : tr.Classificacao,
+            }, ct).ConfigureAwait(false);
 
         var convenios = await NomesDosConveniosAsync(ct).ConfigureAwait(false);
         var comSala = linhas.Where(l => l.A.SalaId is not null).Select(l => l.A.SalaId!.Value).Distinct().ToList();
@@ -56,11 +62,11 @@ public sealed class ConsultasDoConsultorio(IDadosDoFinanceiro dados, IUsuarioAtu
                     l.Nascimento is { } n ? Paciente.Idade(n, hoje) : null, a.Inicio, a.SemHorario, Agendamento.Rotulo(a.Tipo), a.ConvenioId is null,
                     a.ConvenioId is { } cv ? convenios.GetValueOrDefault(cv) : null, situacao, a.ChegouEm.Value, l.At?.ChamadoEm ?? a.ChamadoEm, a.Chamadas,
                     a.SalaId is { } s ? salas.GetValueOrDefault(s) : null, espera,
-                    (int)RegrasDaFila.Nivel(l.Nascimento, a.Prioridade, hoje), RegrasDaFila.Motivos(l.Nascimento, a.Prioridade, hoje));
+                    (int)RegrasDaFila.Nivel(l.Nascimento, a.Prioridade, hoje), RegrasDaFila.Motivos(l.Nascimento, a.Prioridade, hoje), l.Risco);
             })
 
             // Primeiro quem está com o profissional, depois quem foi chamado, quem espera (prioridade legal e chegada), e os finalizados por último.
-            .OrderBy(l => Ordem(l.Situacao)).ThenByDescending(l => l.NivelDePrioridade).ThenBy(l => l.ChegouEm)
+            .OrderBy(l => Ordem(l.Situacao)).ThenBy(l => l.Classificacao ?? ClassificacaoDeRisco.NaoUrgente).ThenByDescending(l => l.NivelDePrioridade).ThenBy(l => l.ChegouEm)
             .ToList();
         return new FilaDoConsultorio(true, p.Id, p.Nome, hoje, resultado);
     }

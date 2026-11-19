@@ -40,7 +40,31 @@ public sealed class LeiturasEmParaleloNoBancoTests
         "CDML.Web.Telas.Recepcao.FichaCompleta", "CDML.Web.Telas.Recepcao.Retencao", "CDML.Web.Telas.Recepcao.RecadosEPendencias",
         "CDML.Web.Telas.Recepcao.MeusRecados", "CDML.Web.Telas.Recepcao.PacienteNaChegada", "CDML.Web.Telas.Recepcao.RegrasDeRetencao",
         "CDML.Web.Telas.Recepcao.RecepcaoDoDia", "CDML.Web.Telas.Faturamento.Auditoria", "CDML.Web.Telas.Consultorio.MeuDia",
+        "CDML.Web.Telas.Consultorio.Atendimento", "CDML.Web.Telas.Configuracao.Especialidades",
     ];
+
+    /// <summary>
+    /// A lista acima não envelhece: toda tela .razor com Task.WhenAll no código precisa estar nela (e passar pela conferência
+    /// de baixo). Tela nova que lê em paralelo e não entrou aqui reprova.
+    /// </summary>
+    [Fact]
+    public void Toda_tela_com_Task_WhenAll_esta_na_lista_conferida()
+    {
+        var raiz = new DirectoryInfo(AppContext.BaseDirectory);
+        while (raiz is not null && !File.Exists(Path.Combine(raiz.FullName, "CDML.sln")))
+        {
+            raiz = raiz.Parent;
+        }
+
+        raiz.Should().NotBeNull("o teste roda dentro do repositório");
+        var telas = Directory.EnumerateFiles(Path.Combine(raiz!.FullName, "src", "CDML.Web"), "*.razor", SearchOption.AllDirectories)
+            .Where(f => File.ReadAllText(f).Contains("Task.WhenAll", StringComparison.Ordinal))
+            .Select(f => Path.GetFileNameWithoutExtension(f))
+            .ToList();
+        telas.Should().NotBeEmpty();
+        telas.Should().OnlyContain(t => TelasQueLeemEmParalelo.Any(n => n.EndsWith("." + t, StringComparison.Ordinal)),
+            "tela com Task.WhenAll entra em TelasQueLeemEmParalelo, para provar que cada leitura abre o próprio escopo");
+    }
 
     /// <summary>O que uma tela injeta sem ir ao banco (não precisa de escopo próprio).</summary>
     private static readonly HashSet<string> SemBanco =

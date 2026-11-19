@@ -81,7 +81,7 @@ public class PerfisDoSistemaTests
     [Fact]
     public void Cada_perfil_tem_a_frase_do_que_ve()
     {
-        PerfisDoSistema.DePartida.Select(p => p.Nome).Should().Equal("Gerente", "Financeiro", "Recepção", "Profissional", "Painel de chamada");
+        PerfisDoSistema.DePartida.Select(p => p.Nome).Should().Equal("Gerente", "Financeiro", "Recepção", "Profissional", "Enfermagem", "Painel de chamada");
         PerfisDoSistema.OQueVe(PerfilDePartida.Financeiro, false).Should().Contain("faturamento", "Financeiro e Faturamento são um perfil só");
         PerfisDoSistema.OQueVe(PerfilDePartida.Nenhum, todasAsPermissoes: true).Should().Contain("único que administra");
         PerfisDoSistema.OQueVe(PerfilDePartida.Recepcao, false).Should().Contain("Só o valor da cobrança dela");
