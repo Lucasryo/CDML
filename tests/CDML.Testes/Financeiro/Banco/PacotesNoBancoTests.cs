@@ -90,11 +90,15 @@ public class PacotesNoBancoTests
         (await consumo.ConsumirPorAtendimentoAsync(at2)).Valor!.ConsumoId.Should().Be(semSalvar.ConsumoId, "depois de salvo, a mesma sessão");
         (await pacotes.DoPacienteAsync(paciente))[0].Saldo.Should().Be("2 de 3");
 
+        // O balcão não cobra de novo o que saiu do pacote.
+        (await a.Servico<IServicoDoBalcao>().CobrancaAsync(at1))!.Impedimento.Should().Be("Coberto pelo pacote Consultas · 3 sessões: nada a cobrar no balcão.");
+
         // Devolver: com motivo; a sessão volta ao saldo e fica na trilha.
         (await pacotes.DevolverSessaoAsync(s1.Valor!.ConsumoId, "")).Sucesso.Should().BeFalse("devolver pede motivo");
         (await pacotes.DevolverSessaoAsync(s1.Valor.ConsumoId, "Atendimento lançado por engano")).Sucesso.Should().BeTrue();
         var depois = (await pacotes.DoPacienteAsync(paciente))[0];
         depois.Saldo.Should().Be("1 de 3");
+        (await a.Servico<IServicoDoBalcao>().CobrancaAsync(at1))!.Impedimento.Should().NotStartWith("Coberto pelo pacote", "devolvida a sessão, o balcão volta a poder cobrar");
         depois.Historico.Should().HaveCount(2).And.ContainSingle(h => h.Devolvida && h.Motivo == "Atendimento lançado por engano");
 
         // Situação calculada: passou da validade, vencido (nada foi gravado).
