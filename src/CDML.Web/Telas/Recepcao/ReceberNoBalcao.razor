@@ -14,8 +14,9 @@
    "Receber R$ X". O duplo clique manda a mesma chave: o motor não lança duas vezes. A tela mostra o valor DESTA cobrança e
    nada mais (nem saldo, nem caixa). A regra mora no motor (RegrasDoBalcao, ServicoDoBalcao); aqui só se desenha. *@
 
-<Flutuante Aberto="AgendamentoId is not null" OnFechar="FecharAsync" Id="receber" Tipo="modal" Titulo="@Titulo" Subtitulo="@_cobranca?.Referente"
+<Flutuante Aberto="AgendamentoId is not null" OnFechar="FecharAsync" Id="receber" Tipo="modal modal--acao" Titulo="@Titulo" Subtitulo="@_cobranca?.Referente"
            Atributos="@(new Dictionary<string, object> { ["data-receber"] = AgendamentoId?.ToString() ?? string.Empty })">
+    <Miniatura>@TitulosDoPopout.Iniciais(Paciente ?? _cobranca?.Paciente ?? "?")</Miniatura>
     <ChildContent>
         @if (_carregando)
         {
@@ -61,6 +62,7 @@
             {
                 if (_r is { Ok: false, Erros.Count: 0 } recusa) {<Aviso Tipo="erro" data-recusa>@recusa.Mensagem</Aviso>}
                 <div class="pilha g-16">
+                    <div class="acao-campos">
                     @if (cb.PodeCobrarForaDaTabela)
                     {
                         <CampoDinheiro Rotulo="Valor" Id="rb-valor" Valor="_valor" ValorChanged="v => _valor = v" Erro="@(_r?.Erro("Valor") ?? (_valor is null ? cb.SemPreco : null))"
@@ -83,6 +85,7 @@
                     {
                         <CampoDinheiro Rotulo="Desconto" Id="rb-desconto" Valor="_desconto" ValorChanged="v => _desconto = v" Erro="@_r?.Erro("Desconto")" Opcional="true" />
                     }
+                    </div>
                     @if ((_desconto ?? 0) > 0 || (cb.PodeCobrarForaDaTabela && _valor != cb.ValorDaTabela))
                     {
                         <CampoTexto Rotulo="@((_desconto ?? 0) > 0 ? "Motivo do desconto" : "Motivo do valor fora da tabela")" Id="rb-motivo" Valor="@_motivo" ValorChanged="v => _motivo = v"
@@ -91,7 +94,22 @@
 
                     @if (cb.ValorSugerido is not null || cb.PodeCobrarForaDaTabela)
                     {
-                        <Abas Itens="Modos(cb)" Ativa="@_modo" AtivaChanged="TrocarModoAsync" Rotulo="Forma de pagamento" Seletor="true" />
+                        @* A forma em pílulas grandes com ícone, Pix primeiro; "Dividir" é uma ação ao lado, não mais uma forma (UX, item 10).
+                           Os ids "aba-<forma>" ficam (robôs do roteiro). *@
+                        var formas = Ordem.Where(f => cb.Formas.Any(x => x.Forma == f && x.Disponivel)).ToList();
+                        <div class="balcao-formas" role="radiogroup" aria-label="Forma de pagamento" data-formas>
+                            @foreach (var f in formas)
+                            {
+                                var chave = Chave(f);
+                                <button type="button" class="balcao-forma" role="radio" id="@($"aba-{chave}")" aria-checked="@(_modo == chave ? "true" : "false")"
+                                        @onclick="() => TrocarModoAsync(chave)" data-forma="@chave"><Icone Nome="@IconeDe(f)" /><span>@Rotulo(f)</span></button>
+                            }
+                            @if (formas.Count > 1)
+                            {
+                                <button type="button" class="balcao-forma balcao-forma--dividir" id="aba-dividir" aria-pressed="@(_modo == "dividir" ? "true" : "false")"
+                                        @onclick="@(() => TrocarModoAsync(_modo == "dividir" ? Chave(formas[0]) : "dividir"))" data-acao="dividir"><Icone Nome="mais" /><span>Dividir</span></button>
+                            }
+                        </div>
                         if (_r?.Erro("Formas") is { } erroFormas) {<p class="erro-msg" data-erro-formas><Icone Nome="erro" /><span>@erroFormas</span></p>}
                         if (cb.Formas.Where(f => !f.Disponivel).Select(f => f.Motivo).Distinct().ToList() is { Count: > 0 } fora)
                         {
@@ -120,6 +138,21 @@
                         {
                             @Extras(forma)
                         }
+
+                        @* O resumo ao vivo: o mesmo total, troco e falta que o comprovante vai dizer. Selo só onde há regra real. *@
+                        <ResumoDaAcao>
+                            <LinhaDoResumo Rotulo="Valor" Selo="@(ForaDaTabela ? "Fora da tabela" : null)" data-resumo="valor">@Formato.Dinheiro(_valor ?? 0)</LinhaDoResumo>
+                            @if ((_desconto ?? 0) > 0) {<LinhaDoResumo Rotulo="Desconto" data-resumo="desconto">− @Formato.Dinheiro(_desconto ?? 0)</LinhaDoResumo>}
+                            @if (_modo == "dinheiro" && (_entregue ?? 0) > 0)
+                            {
+                                <LinhaDoResumo Rotulo="Troco" data-resumo="troco">@Formato.Dinheiro(RegrasDoBalcao.Troco(_entregue ?? 0, ValorDe(FormaNoBalcao.Dinheiro) ?? 0))</LinhaDoResumo>
+                            }
+                            @if (_modo == "dividir" && Falta != 0)
+                            {
+                                <LinhaDoResumo Rotulo="@(Falta > 0 ? "Falta" : "Passa do total")" Selo="Não fecha" TipoDoSelo="erro" data-resumo="falta">@Formato.Dinheiro(Math.Abs(Falta))</LinhaDoResumo>
+                            }
+                            <LinhaDoResumo Rotulo="Total a receber" Forte="true" data-resumo="total">@Formato.Dinheiro(Total)</LinhaDoResumo>
+                        </ResumoDaAcao>
                     }
                 </div>
             }
@@ -137,12 +170,8 @@
         }
         else
         {
-            <div class="balcao-total" data-total>
-                @if ((_desconto ?? 0) > 0) {<span class="t-12 suave">@Formato.Dinheiro(_valor ?? 0) − desconto @Formato.Dinheiro(_desconto ?? 0)</span>}
-                <span class="balcao-total__rotulo">Total</span><Valor Quantia="Total" Tamanho="medio" />
-            </div>
             <Botao OnClick="FecharAsync">Cancelar</Botao>
-            <Botao Tipo="principal" OnClick="ReceberAsync" Desabilitado="@(!PodeReceber)" RotuloAoGravar="Recebendo…" data-acao="receber">Receber @Formato.Dinheiro(Total)</Botao>
+            <Botao Tipo="principal" Icone="check" OnClick="ReceberAsync" Desabilitado="@(!PodeReceber)" RotuloAoGravar="Recebendo…" data-acao="receber">Receber @Formato.Dinheiro(Total)</Botao>
         }
     </Rodape>
 </Flutuante>
@@ -174,6 +203,9 @@
     private string Titulo => _feito is not null ? "Recebido" : (Paciente ?? _cobranca?.Paciente) is { } p ? $"Receber · {p}" : "Receber";
 
     private decimal Total => Math.Max(0, (_valor ?? 0) - (_desconto ?? 0));
+
+    /// <summary>O valor digitado difere do da tabela (só quem cobra fora da tabela chega aqui): é o selo do resumo.</summary>
+    private bool ForaDaTabela => _cobranca is { PodeCobrarForaDaTabela: true, ValorDaTabela: { } t } && _valor is { } v && v != t;
 
     private decimal Falta => Total - _usadas.Sum(f => ValorDe(f) ?? 0);
 
@@ -221,13 +253,6 @@
 #pragma warning restore CA1031
         finally { _carregando = false; }
         await PixSeForPreciso();
-    }
-
-    private static List<Aba> Modos(CobrancaNoBalcao c)
-    {
-        var lista = Ordem.Where(f => c.Formas.Any(x => x.Forma == f && x.Disponivel)).Select(f => new Aba(Chave(f), Rotulo(f))).ToList();
-        if (lista.Count > 1) lista.Add(new Aba("dividir", "Dividir"));
-        return lista;
     }
 
     private async Task TrocarModoAsync(string modo)
@@ -358,6 +383,13 @@
         FormaNoBalcao.Pix => "Pix",
         FormaNoBalcao.CartaoDeDebito => "Debito",
         _ => "Credito",
+    };
+
+    private static string IconeDe(FormaNoBalcao f) => f switch
+    {
+        FormaNoBalcao.Pix => "pix",
+        FormaNoBalcao.Dinheiro => "dinheiro",
+        _ => "cartao",
     };
 
     public static string Rotulo(FormaNoBalcao f) => f switch
