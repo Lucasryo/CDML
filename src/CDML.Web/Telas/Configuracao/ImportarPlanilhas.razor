@@ -1,0 +1,158 @@
+@page "/configuracao/importar"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro.Configurar)]
+@using PR = CDML.Aplicacao.Recepcao.PermissoesDaRecepcao
+@using PP = CDML.Aplicacao.Recepcao.PermissoesDoParticular
+@using CDML.Aplicacao.Implantacao
+@using CDML.Web.Ligacoes
+@using System.Text
+@inject IImportacaoNaTela Servico
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
+@inject Notificacoes Notificacoes
+@inject IJSRuntime JS
+@* A implantação: a clínica traz do sistema antigo os pacientes e a tabela do particular, por planilha CSV. Primeiro a prévia
+   (o que entra, o que já existe, o que tem erro e por quê), depois a gravação pelos serviços de sempre. A regra de cada linha
+   é do serviço (ImportacaoPorPlanilha); a tela lê o arquivo e mostra. *@
+
+<PageTitle>Importar planilhas · CDML</PageTitle>
+<CabecalhoDaPagina Titulo="Importar planilhas" Serve="Traga do sistema antigo os pacientes e a tabela de preços do particular. Você vê a prévia antes de gravar; nada entra repetido." />
+
+<Abas Itens="AbasVisiveis" Ativa="@_aba" AtivaChanged="TrocarAba" Rotulo="O que importar" />
+
+<section class="cartao pilha g-16" aria-label="Importar @(_aba == ImportacaoSobreOMotor.Precos ? "a tabela do particular" : "pacientes")" data-importacao="@_aba">
+    @if (_previa is null)
+    {
+        <label class="soltar" for="imp-arquivo">
+            <Icone Nome="arquivo" Classe="icone--24" />
+            <strong>Escolha a planilha (CSV)</strong>
+            <span class="t-12 suave">No Excel: Arquivo › Salvar como › CSV. Primeira linha com os nomes das colunas.</span>
+            <InputFile id="imp-arquivo" class="so-leitor" accept=".csv,.txt" OnChange="EscolherAsync" />
+        </label>
+        <p class="t-12 suave" data-colunas>
+            @if (_aba == ImportacaoSobreOMotor.Precos)
+            {
+                <span>Colunas: <strong>tipo</strong> (consulta, retorno ou exame), <strong>descrição</strong>, <strong>valor</strong>; se tiver, código TUSS e "desde" (dd/mm/aaaa).</span>
+            }
+            else
+            {
+                <span>Colunas: <strong>nome</strong>; se tiver, nascimento (dd/mm/aaaa), CPF, telefone, e-mail, sexo, responsável e CPF do responsável.</span>
+            }
+            <Botao Tipo="texto" Compacto="true" Icone="baixar" OnClick="BaixarModeloAsync" data-acao="baixar-modelo">Baixar o modelo</Botao>
+        </p>
+        @if (_falha is { } f) {<Aviso Tipo="erro" data-falha>@f</Aviso>}
+    }
+    else
+    {
+        var p = _previa;
+        <div class="linha g-16"><Icone Nome="arquivo" Classe="icone--24" /><div class="cresce"><strong>@_nomeDoArquivo</strong>
+            <p class="t-12 suave">@Formato.Quantos(p.Linhas.Count, "linha", "linhas")</p></div>
+            <Botao Tipo="texto" Compacto="true" OnClick="Trocar" data-acao="trocar-arquivo">Trocar arquivo</Botao></div>
+        <div class="contagem" data-contagem-da-previa>
+            <div class="contagem__item contagem__item--ok"><span class="t-24 num" data-prontas>@p.Prontas</span><span>prontas para entrar</span></div>
+            <div class="contagem__item"><span class="t-24 num">@p.JaExistem</span><span>já no cadastro: ficam de fora</span></div>
+            <div class="contagem__item contagem__item--recusa"><span class="t-24 num">@p.ComErro</span><span>com erro, com o motivo</span></div>
+        </div>
+        <div class="tabela-caixa"><div class="tabela-rolagem"><table class="tabela"><caption class="so-leitor">Prévia da importação</caption>
+            <thead><tr><th scope="col" class="num">Linha</th><th scope="col">@(_aba == ImportacaoSobreOMotor.Precos ? "Preço" : "Paciente")</th><th scope="col">O que acontece</th></tr></thead>
+            <tbody>
+                @foreach (var l in p.Linhas.Take(LinhasNaTela))
+                {
+                    <tr data-linha-previa="@l.Numero"><td class="num">@l.Numero</td><td>@l.Resumo</td>
+                        <td><span class="pilha g-4"><span><Selo Texto="@Rotulo(l.Situacao)" Tipo="@Tom(l.Situacao)" /></span>@if (l.Motivo is not null) {<span class="t-12 @(l.Situacao == SituacaoDaLinha.Erro ? "cor-erro" : "suave")">@l.Motivo</span>}</span></td></tr>
+                }
+            </tbody>
+        </table></div></div>
+        @if (p.Linhas.Count > LinhasNaTela) {<p class="t-12 suave">Mostrando as primeiras @LinhasNaTela linhas; a importação vale para todas.</p>}
+        <div class="linha g-8">
+            <Botao Tipo="principal" Icone="check" OnClick="ImportarAsync" Desabilitado="p.Prontas == 0" RotuloAoGravar="Importando…" data-acao="importar">
+                Importar @Formato.Quantos(p.Prontas, "linha", "linhas")
+            </Botao>
+            <Botao OnClick="Trocar">Cancelar</Botao>
+        </div>
+    }
+    @if (_feita is { } r)
+    {
+        <Aviso Tipo="@(r.Ok ? "sucesso" : "erro")" data-resultado>@r.Mensagem</Aviso>
+        @if (r.Recusadas.Count > 0)
+        {
+            <ul class="lista-simples" aria-label="Linhas que ficaram de fora" data-recusadas>
+                @foreach (var l in r.Recusadas.Take(LinhasNaTela)) {<li><span>Linha @l.Numero · @l.Resumo</span><span class="t-12 cor-erro">@l.Motivo</span></li>}
+            </ul>
+        }
+    }
+</section>
+
+@code {
+    private const long TamanhoMaximo = 5 * 1024 * 1024;
+    private const int LinhasNaTela = 200;
+
+    private string _aba = ImportacaoSobreOMotor.Pacientes;
+    private string? _planilha;
+    private string? _nomeDoArquivo;
+    private PreviaDaPlanilha? _previa;
+    private string? _falha;
+    private ImportacaoFeita? _feita;
+
+    private IReadOnlyList<Aba> AbasVisiveis =>
+    [
+        .. Usuario.Pode(PR.CadastrarPaciente) ? [new Aba(ImportacaoSobreOMotor.Pacientes, "Pacientes")] : Array.Empty<Aba>(),
+        .. Usuario.Pode(PP.ConfigurarTabelaDoParticular) ? [new Aba(ImportacaoSobreOMotor.Precos, "Tabela do particular")] : Array.Empty<Aba>(),
+    ];
+
+    protected override void OnInitialized()
+    {
+        if (!Usuario.Pode(PR.CadastrarPaciente)) _aba = ImportacaoSobreOMotor.Precos;
+    }
+
+    private void TrocarAba(string aba) { _aba = aba; Trocar(); _feita = null; }
+
+    private void Trocar() { _previa = null; _planilha = null; _nomeDoArquivo = null; _falha = null; }
+
+    private async Task EscolherAsync(InputFileChangeEventArgs e)
+    {
+        Trocar();
+        _feita = null;
+        var f = e.File;
+        _nomeDoArquivo = f.Name;
+        var ext = Path.GetExtension(f.Name).ToLowerInvariant();
+        if (ext is not (".csv" or ".txt")) { _falha = $"{f.Name} não é CSV. No Excel, use Arquivo › Salvar como › CSV e escolha o arquivo de novo."; return; }
+        if (f.Size > TamanhoMaximo) { _falha = $"{f.Name} passa de 5 MB. Divida a planilha em partes e importe uma de cada vez."; return; }
+        using var memoria = new MemoryStream();
+        await using (var s = f.OpenReadStream(TamanhoMaximo)) await s.CopyToAsync(memoria);
+        _planilha = Texto(memoria.ToArray());
+        var r = await Servico.PreverAsync(_aba, _planilha);
+        if (r.Falha is { } falha) { _falha = falha; _planilha = null; return; }
+        var p = r.Previa!;
+        if (p.ColunasQueFaltam.Count > 0) { _falha = $"A planilha não tem a coluna {string.Join(", ", p.ColunasQueFaltam)} na primeira linha. Baixe o modelo para ver os nomes."; _planilha = null; return; }
+        if (p.Linhas.Count == 0) { _falha = "A planilha não tem linhas depois do cabeçalho."; _planilha = null; return; }
+        _previa = p;
+    }
+
+    private async Task ImportarAsync()
+    {
+        if (_planilha is null) return;
+        _feita = await Servico.ImportarAsync(_aba, _planilha);
+        if (_feita.Ok) Notificacoes.Sucesso(_feita.Mensagem);
+        Trocar();
+    }
+
+    private async Task BaixarModeloAsync()
+    {
+        var (nome, conteudo) = _aba == ImportacaoSobreOMotor.Precos
+            ? ("modelo-tabela-do-particular.csv", "tipo;descrição;valor;código;desde\r\nconsulta;Consulta clínica;250,00;10101012;01/01/2027\r\n")
+            : ("modelo-pacientes.csv", "nome;nascimento;cpf;telefone;e-mail;sexo;responsável;cpf do responsável\r\nMaria Exemplo da Silva;15/03/1980;;(11) 90000-0000;maria@exemplo.com;F;;\r\n");
+        var bytes = Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(conteudo)).ToArray();
+        try { await JS.InvokeVoidAsync("cdml.baixar", nome, "text/csv", Convert.ToBase64String(bytes)); }
+        catch (JSException) { }
+    }
+
+    /// <summary>UTF-8 quando é; senão Latin-1 (o "CSV" do Excel em português salva em Windows-1252, que coincide nos acentos).</summary>
+    private static string Texto(byte[] bytes)
+    {
+        try { return new UTF8Encoding(false, throwOnInvalidBytes: true).GetString(bytes).TrimStart('﻿'); }
+        catch (DecoderFallbackException) { return Encoding.Latin1.GetString(bytes); }
+    }
+
+    private static string Rotulo(SituacaoDaLinha s) => s switch { SituacaoDaLinha.Pronta => "Entra", SituacaoDaLinha.JaExiste => "Já existe", _ => "Erro" };
+
+    private static string Tom(SituacaoDaLinha s) => s switch { SituacaoDaLinha.Pronta => "sucesso", SituacaoDaLinha.JaExiste => "", _ => "erro" };
+}

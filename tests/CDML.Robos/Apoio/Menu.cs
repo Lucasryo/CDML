@@ -59,10 +59,28 @@ public static class Menu
         var cabecalho = secao.Locator(".nav__secao-cab").First;
         var solto = await secao.Locator(".nav__secao-cab--solto").CountAsync() > 0;
         ILocator alvo;
-        if (partes.Length == 1 || solto)
+        if (partes.Length == 1)
         {
-            // Grupo de um item só vira item solto: o cabeçalho já é o link do item.
             alvo = cabecalho;
+        }
+        else if (solto)
+        {
+            // Seção de itens soltos (cada item é um link no próprio cabeçalho, como em Cadastros): o link é o do item pedido.
+            var soltos = secao.Locator($".nav__secao-cab--solto[data-solto=\"{partes[1]}\"]");
+            if (await soltos.CountAsync() == 0 && await secao.Locator(".nav__secao-cab--solto").CountAsync() > 1)
+            {
+                var itens = new List<string>();
+                var todos = secao.Locator(".nav__secao-cab--solto");
+                for (var i = 0; i < await todos.CountAsync(); i++)
+                {
+                    itens.Add(await todos.Nth(i).GetAttributeAsync("data-solto") ?? "");
+                }
+
+                throw new ItemForaDoMenuException($"\"{partes[1]}\" não está no menu de {partes[0]}. Itens no menu: {string.Join(", ", itens)}");
+            }
+
+            // Grupo de um item só vira item solto: o cabeçalho já é o link do item.
+            alvo = await soltos.CountAsync() > 0 ? soltos.First : cabecalho;
         }
         else
         {
