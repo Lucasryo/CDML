@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Vigia do CDML (a cada 5 min pelo cdml-vigia.timer). Sai com erro, e o systemd chama o alerta, quando:
 #   produção: a aplicação não responde "ok" ou a reserva não está recebendo a replicação a tempo;
-#   reserva:  o banco não está em recuperação (alguém promoveu sem querer) ou não recebe WAL.
+#   reserva:  o banco não está em recuperação (alguém promoveu sem querer) ou não recebe WAL;
+#   unica:    produção sem reserva (uma máquina só): a aplicação não responde "ok" ou o envio de WAL ao backup falha.
 # O papel da máquina vem de PAPEL em /etc/cdml/operacao.env.
 set -euo pipefail
 : "${PAPEL:?defina PAPEL em /etc/cdml/operacao.env}"
@@ -33,6 +34,12 @@ case "$PAPEL" in
     if systemctl is-active --quiet cdml; then
       falhas+=("a aplicação está LIGADA na reserva sem troca declarada (risco de duas produções)")
     fi
+    ;;
+  unica)
+    saude="$(curl -s -m 10 --unix-socket "${SAUDE_SOQUETE:-/run/cdml/cdml.sock}" http://localhost/saude || true)"
+    [ "$saude" = "ok" ] || falhas+=("aplicação não respondeu ok em /saude (resposta: ${saude:-nenhuma})")
+    arquivo="$(sql "select failed_count > 0 and coalesce(last_failed_time > last_archived_time, false) from pg_stat_archiver" || true)"
+    [ "$arquivo" != "t" ] || falhas+=("o envio contínuo de WAL para o backup está falhando (pg_stat_archiver)")
     ;;
   homologacao)
     saude="$(curl -s -m 10 --unix-socket "${SAUDE_SOQUETE:-/run/cdml/cdml.sock}" http://localhost/saude || true)"
