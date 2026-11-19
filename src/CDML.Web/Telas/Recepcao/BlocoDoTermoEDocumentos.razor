@@ -1,6 +1,7 @@
 @using CDML.Aplicacao.Recepcao
 @using CDML.Dominio.Recepcao
 @inject ITermoEDocumentosNaTela Servico
+@inject IDadosDoPacienteNaTela DadosDoPaciente
 @inject Notificacoes Notificacoes
 @inject Dialogos Dialogos
 @inject IJSRuntime JS
@@ -42,6 +43,8 @@ else
                 <div class="linha g-8 termo-docs__acoes">
                     @if (!t.Aceito) {<Botao Tipo="principal" Compacto="true" Icone="check" OnClick="AceitarAsync" Gravando="_gravando" data-acao="aceitar-termo">Registrar aceite</Botao>}
                     <Botao Compacto="true" Icone="arquivo" Href="@($"recepcao/pacientes/{PacienteId}/termo")" data-acao="imprimir-termo">Imprimir termo</Botao>
+                    @* LGPD, art. 18: o titular pede a cópia do que a clínica guarda (cadastro, agenda, financeiro); o prontuário sai pelo profissional. *@
+                    <Botao Compacto="true" Icone="baixar" OnClick="BaixarDadosAsync" RotuloAoGravar="Gerando…" RotuloAcessivel="Baixar os dados deste paciente (LGPD)" data-acao="baixar-dados-do-paciente">Baixar os dados</Botao>
                     @if (t.Aceito) {<Botao Tipo="texto" Compacto="true" OnClick="RevogarAsync" data-acao="revogar-termo">Revogar</Botao>}
                 </div>
             </section>
@@ -138,6 +141,17 @@ else
         var r = await Servico.RevogarAceiteAsync(PacienteId);
         if (r.Ok) Notificacoes.Sucesso(r.Mensagem); else Notificacoes.Erro(r.Erro("termo") ?? r.Mensagem);
         await LerAsync();
+    }
+
+    private async Task BaixarDadosAsync()
+    {
+        var g = await DadosDoPaciente.GerarAsync(PacienteId);
+        if (!g.Resultado.Ok || g.Arquivo is not { } a) { Notificacoes.Erro(g.Resultado.Mensagem); return; }
+        // "Baixado" só depois que o navegador recebeu o arquivo (a tela diz a verdade).
+        try { await JS.InvokeVoidAsync("cdml.baixar", a.NomeDoArquivo, a.TipoDeConteudo, Convert.ToBase64String(a.Conteudo)); }
+        catch (JSException) { Notificacoes.Erro("O arquivo foi gerado, mas o navegador não o baixou. Tente de novo."); return; }
+        catch (JSDisconnectedException) { return; }
+        Notificacoes.Sucesso(g.Resultado.Mensagem);
     }
 
     private async Task AnexarAsync(InputFileChangeEventArgs e)
