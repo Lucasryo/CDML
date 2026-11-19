@@ -15,7 +15,10 @@ public enum OrigemDoTitulo
     LoteDeConvenio = 4,
     Repasse = 5,
     Conciliacao = 6,
-    Importacao = 7
+    Importacao = 7,
+
+    /// <summary>A conta a pagar nasceu da nota de entrada do estoque (mesmo salvamento da entrada).</summary>
+    Estoque = 8
 }
 
 /// <summary>Situação de uma parcela, sempre calculada (nunca gravada): valor, quanto já foi baixado, vencimento e cancelamento.</summary>

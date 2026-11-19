@@ -209,10 +209,20 @@ else
 </Flutuante>
 
 @* Entrada de nota: as linhas da nota, todas ou nenhuma. *@
-<Flutuante Aberto="_nota is not null" OnFechar="() => _nota = null" Id="nota" Tipo="modal modal--acao modal--detalhe" Titulo="Entrada de nota" Subtitulo="Os itens da nota entram juntos, com lote e validade. O custo médio de cada item é recalculado.">
-    <Miniatura><Icone Nome="baixar" /></Miniatura>
+<Flutuante Aberto="_nota is not null" OnFechar="() => _nota = null" Id="nota" Tipo="modal modal--acao modal--detalhe" Titulo="@(_novoFornecedor is null ? "Entrada de nota" : "Novo fornecedor")"
+           Subtitulo="@(_novoFornecedor is null ? "Os itens da nota entram juntos, com lote e validade. O custo médio de cada item é recalculado." : "Salvo, volta para a nota com o fornecedor já escolhido. O que você digitou na nota fica.")">
+    <Miniatura><Icone Nome="@(_novoFornecedor is null ? "baixar" : "mais")" /></Miniatura>
     <ChildContent>
-        @if (_nota is { } n)
+        @if (_novoFornecedor is { } nf)
+        {
+            @* Cadastro na hora (v13): nome e CPF/CNPJ, no mesmo pop-out; a nota não se perde. *@
+            @if (_rFornecedor is { Sucesso: false } rf && rf.Campo is null) {<Aviso Tipo="erro">@rf.Mensagem</Aviso>}
+            <div class="grade grade--2" data-cadastro-fornecedor>
+                <CampoTexto Rotulo="Nome ou razão social" Id="nf-novo-nome" @bind-Valor="nf.Nome" Maximo="150" Erro="@(_rFornecedor is { Sucesso: false, Campo: "nome" } a ? a.Mensagem : null)" data-foco />
+                <CampoTexto Rotulo="CPF ou CNPJ" Id="nf-novo-doc" @bind-Valor="nf.Documento" Numerico="true" Opcional="true" Erro="@(_rFornecedor is { Sucesso: false, Campo: "documento" } b ? b.Mensagem : null)" Dica="Se já estiver cadastrado, a nota usa o cadastro que existe." />
+            </div>
+        }
+        else if (_nota is { } n)
         {
             @if (_r is { Sucesso: false } rn && rn.Campo is null or "linhas") {<Aviso Tipo="erro" data-erro-da-nota>@rn.Mensagem</Aviso>}
             <div class="grade grade--2">
@@ -236,9 +246,51 @@ else
                 <Botao Tipo="texto" Icone="mais" OnClick="() => n.Linhas.Add(new LinhaNoForm())" data-acao="mais-uma-linha">Mais um item</Botao>
                 <span class="forte num" data-total-da-nota>Total @Formato.Dinheiro(n.Linhas.Sum(l => (Formato.LerDinheiro(l.Quantidade) ?? 0) * (l.Custo ?? 0)))</span>
             </div>
+            <section class="pilha g-16" aria-labelledby="nf-conta-titulo" data-conta-da-nota>
+                <h3 id="nf-conta-titulo" class="t-16 forte">Conta a pagar</h3>
+                @if (_falhaDosFornecedores)
+                {
+                    <Aviso Tipo="erro" data-falha-fornecedores><ChildContent>Não deu para ler os fornecedores. A nota pode entrar no estoque sem a conta.</ChildContent>
+                        <Acao><Botao Tipo="texto" Compacto="true" OnClick="LerOpcoesDaNotaAsync" data-acao="reler-fornecedores">Tentar de novo</Botao></Acao></Aviso>
+                }
+                else if (_opcoesDaNota is null)
+                {
+                    <Esqueleto Tamanho="longo" />
+                }
+                else if (_opcoesDaNota.Fornecedores.Count == 0)
+                {
+                    <div class="linha g-8 linha--quebra" data-sem-fornecedor>
+                        <p class="suave">Nenhum fornecedor cadastrado: a nota entra no estoque e a conta fica para Contas a pagar.</p>
+                        @if (PodeCadastrar) {<Botao Tipo="texto" Compacto="true" Icone="mais" OnClick="() => AbrirCadastroDeFornecedor(string.Empty)" data-acao="cadastrar-fornecedor">Cadastrar fornecedor</Botao>}
+                    </div>
+                }
+                else
+                {
+                    <div class="grade grade--3">
+                        <CampoEscolha Rotulo="Fornecedor" Id="nf-fornecedor" Opcoes="EscolhasDe(_opcoesDaNota.Fornecedores)" @bind-Valor="n.Fornecedor" Escolha="Sem conta a pagar" Opcional="true" Erro="@Erro("fornecedor")"
+                                      AoCadastrar="CadastrarFornecedor" RotuloDoCadastro="Cadastrar" />
+                        @if (n.Fornecedor is not null)
+                        {
+                            <CampoEscolha Rotulo="Categoria" Id="nf-categoria" Opcoes="EscolhasDe(_opcoesDaNota.Categorias)" @bind-Valor="n.Categoria" Escolha="Escolha a categoria" Erro="@Erro("categoria")" />
+                            <CampoData Rotulo="Vencimento" Id="nf-vencimento" @bind-Valor="n.Vencimento" Erro="@Erro("vencimento")" />
+                        }
+                    </div>
+                    <p class="t-12 suave">@(n.Fornecedor is null ? "Escolha o fornecedor para a conta nascer junto com a entrada." : "Uma parcela com o total da nota. Parcelar ou mudar depois é em Contas a pagar.")</p>
+                }
+            </section>
         }
     </ChildContent>
-    <Rodape><Botao OnClick="() => _nota = null">Cancelar</Botao><Botao Tipo="principal" OnClick="EntrarNotaAsync" RotuloAoGravar="Dando entrada…" data-acao="confirmar-nota">Dar entrada</Botao></Rodape>
+    <Rodape>
+        @if (_novoFornecedor is not null)
+        {
+            <Botao OnClick="() => { _novoFornecedor = null; _rFornecedor = null; }" data-acao="voltar-a-nota">Voltar à nota</Botao>
+            <Botao Tipo="principal" Icone="check" OnClick="CadastrarFornecedorAsync" RotuloAoGravar="Cadastrando…" data-acao="cadastrar-e-usar">Cadastrar e usar</Botao>
+        }
+        else
+        {
+            <Botao OnClick="() => _nota = null">Cancelar</Botao><Botao Tipo="principal" OnClick="EntrarNotaAsync" RotuloAoGravar="Dando entrada…" data-acao="confirmar-nota">Dar entrada</Botao>
+        }
+    </Rodape>
 </Flutuante>
 
 <Flutuante Aberto="_novoItem" OnFechar="() => _novoItem = false" Id="novo-item" Tipo="modal modal--acao modal--detalhe" Titulo="Novo item de estoque">
@@ -361,7 +413,59 @@ else
         await RelerItemAsync(i.Id);
     }
 
-    private void AbrirNota() { _nota = new FormularioDaNota { Data = Relogio.Hoje }; _nota.Linhas.Add(new LinhaNoForm()); _r = null; }
+    private OpcoesDaNota? _opcoesDaNota;
+    private NovoFornecedor? _novoFornecedor;
+    private Resultado<Guid>? _rFornecedor;
+
+    private bool PodeCadastrar => Usuario.Pode(P.EditarCadastros);
+    private EventCallback<string> CadastrarFornecedor => PodeCadastrar ? EventCallback.Factory.Create<string>(this, AbrirCadastroDeFornecedor) : default;
+    private void AbrirCadastroDeFornecedor(string nome) { _novoFornecedor = new NovoFornecedor { Nome = nome }; _rFornecedor = null; }
+
+    private async Task CadastrarFornecedorAsync()
+    {
+        if (_novoFornecedor is not { } nf) return;
+        _rFornecedor = await Servico.CadastrarFornecedorAsync(nf.Nome, nf.Documento);
+        if (!_rFornecedor.Sucesso) return;
+        var id = _rFornecedor.Valor;
+        _novoFornecedor = null;
+        await LerOpcoesDaNotaAsync();
+        if (_nota is { } n) n.Fornecedor = id.ToString();
+        Notificacoes.Sucesso("Fornecedor cadastrado e escolhido.");
+    }
+
+    private sealed class NovoFornecedor
+    {
+        public string? Nome { get; set; }
+        public string? Documento { get; set; }
+    }
+    private bool _falhaDosFornecedores;
+
+    private async Task AbrirNota()
+    {
+        _nota = new FormularioDaNota { Data = Relogio.Hoje };
+        _nota.Linhas.Add(new LinhaNoForm());
+        _r = null;
+        await LerOpcoesDaNotaAsync();
+    }
+
+    /// <summary>A cada abertura (o fornecedor cadastrado agora aparece sem recarregar). Falha de leitura não é "sem fornecedor".</summary>
+    private async Task LerOpcoesDaNotaAsync()
+    {
+        _falhaDosFornecedores = false;
+        _opcoesDaNota = null;
+        try { _opcoesDaNota = await Servico.OpcoesDaNotaAsync(); }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogError(ex, "Estoque: fornecedores não lidos");
+            _falhaDosFornecedores = true;
+            return;
+        }
+
+        if (_nota is { Categoria: null } n && _opcoesDaNota.Categorias.Count == 1) n.Categoria = _opcoesDaNota.Categorias[0].Id.ToString();
+    }
+
+    private static IReadOnlyList<OpcaoDeEscolha> EscolhasDe(IReadOnlyList<OpcaoDaNota> opcoes) =>
+        opcoes.Select(o => new OpcaoDeEscolha(o.Id.ToString(), o.Nome, o.Apoio)).ToList();
 
     private async Task EntrarNotaAsync()
     {
@@ -380,10 +484,20 @@ else
 
         _linhaDoErro = 0;
 
-        var r = await Servico.EntrarNotaAsync(new NotaDeEntrada(n.Numero, null, n.Data ?? Relogio.Hoje, linhas));
+        ContaDaNota? conta = null;
+        if (Guid.TryParse(n.Fornecedor, out var fornecedor))
+        {
+            if (!Guid.TryParse(n.Categoria, out var categoria)) { _r = Resultado.Falha("Escolha a categoria da conta.", "categoria"); return; }
+            if (n.Vencimento is not { } vence) { _r = Resultado.Falha("Informe o vencimento da conta.", "vencimento"); return; }
+            conta = new ContaDaNota(fornecedor, categoria, vence);
+        }
+
+        var r = await Servico.EntrarNotaAsync(new NotaDeEntrada(n.Numero, conta?.FornecedorId, n.Data ?? Relogio.Hoje, linhas, conta));
         _r = r;
         if (!r.Sucesso) return;
-        Notificacoes.Sucesso($"Entrada da nota registrada: {Formato.Quantos(r.Valor, "item", "itens")}.");
+        Notificacoes.Sucesso(conta is null
+            ? $"Entrada da nota registrada: {Formato.Quantos(r.Valor, "item", "itens")}."
+            : $"Entrada da nota registrada: {Formato.Quantos(r.Valor, "item", "itens")}, e a conta a pagar lançada para {Formato.Data(conta.Vencimento)}.");
         _nota = null;
         await CarregarAsync();
     }
@@ -449,6 +563,9 @@ else
     private sealed class FormularioDaNota
     {
         public string? Numero { get; set; }
+        public string? Fornecedor { get; set; }
+        public string? Categoria { get; set; }
+        public DateOnly? Vencimento { get; set; }
         public DateOnly? Data { get; set; }
         public List<LinhaNoForm> Linhas { get; } = [];
     }
