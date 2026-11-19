@@ -7,27 +7,7 @@ using CDML.Dominio.Recepcao;
 
 namespace CDML.Aplicacao.Recepcao;
 
-// ─────────────── Recepção v8, parte A: senha por ordem de chegada, orçamento do particular, foto, responsável e espera ───────────────
-
-/// <summary>Uma senha na fila do dia, como a tela mostra.</summary>
-public sealed record SenhaNaTela(Guid Id, string Codigo, int Numero, string Nome, Guid? PacienteId, bool Preferencial, SituacaoDaSenha Situacao,
-    DateTimeOffset EmitidaEm, DateTimeOffset? ChamadaEm, string? Sala, int Chamadas, int EsperaEmMinutos);
-
-/// <summary>A fila das senhas de hoje: na ordem (preferencial e chegada) e as salas para chamar.</summary>
-public sealed record FilaDeSenhas(DateOnly Dia, IReadOnlyList<SenhaNaTela> Senhas, IReadOnlyList<string> Salas)
-{
-    public int Aguardando => Senhas.Count(s => s.Situacao == SituacaoDaSenha.Aguardando);
-
-    public int Chamadas => Senhas.Count(s => s.Situacao == SituacaoDaSenha.Chamada);
-
-    public int Encerradas => Senhas.Count(s => s.Situacao is SituacaoDaSenha.Atendida or SituacaoDaSenha.Desistiu);
-}
-
-/// <summary>Uma chamada de senha no painel da TV: "Senha 012 · Ana P. · Sala 2" (LGPD: primeiro nome e inicial).</summary>
-public sealed record SenhaNoPainel(Guid Id, string Codigo, string Nome, string Sala, DateTimeOffset Em);
-
-/// <summary>A senha emitida, pronta para a impressão térmica.</summary>
-public sealed record SenhaEmitida(Guid Id, string Codigo, string Nome, bool Preferencial, DateTimeOffset EmitidaEm, int NaFrente);
+// ─────────────── Recepção v8, parte A: orçamento do particular, foto, responsável e espera (a senha saiu na rodada v13) ───────────────
 
 public sealed record ItemDoOrcamentoNaTela(string Descricao, int Quantidade, decimal ValorUnitario, decimal Total);
 
@@ -48,17 +28,6 @@ public sealed record EsperaDoDia(int Atendidos, int? MediaEmMinutos, int Esperan
 
 public interface IServicoDaRecepcaoV8A
 {
-    Task<FilaDeSenhas> SenhasAsync(CancellationToken ct = default);
-
-    Task<Resultado<SenhaEmitida>> EmitirSenhaAsync(string? nome, Guid? pacienteId, bool preferencial, CancellationToken ct = default);
-
-    Task<Resultado<SenhaNoPainel>> ChamarSenhaAsync(Guid senhaId, string? sala, CancellationToken ct = default);
-
-    Task<Resultado> EncerrarSenhaAsync(Guid senhaId, bool atendida, CancellationToken ct = default);
-
-    /// <summary>As chamadas de senha de hoje, da mais recente para a mais antiga (o painel da TV junta com as chamadas da agenda).</summary>
-    Task<IReadOnlyList<SenhaNoPainel>> SenhasNoPainelAsync(CancellationToken ct = default);
-
     Task<IReadOnlyList<OrcamentoNaTela>> OrcamentosAsync(CancellationToken ct = default);
 
     Task<OrcamentoNaTela?> OrcamentoAsync(Guid id, CancellationToken ct = default);
@@ -86,70 +55,6 @@ public interface IServicoDaRecepcaoV8A
 public sealed class ServicoDaRecepcaoV8A(IDadosDoFinanceiro dados, IUsuarioAtual usuario, IRelogio relogio, ICalendarioDeDiasUteis calendario)
     : BaseDaRecepcao(dados, usuario, relogio, calendario), IServicoDaRecepcaoV8A
 {
-    // ───────── Senhas ─────────
-
-    public async Task<FilaDeSenhas> SenhasAsync(CancellationToken ct = default)
-    {
-        ExigirLeitura(PermissoesDaRecepcao.Ver);
-        var hoje = await Dados.ListarAsync(Dados.Ler<SenhaDeChegada>().Where(s => s.Data == Hoje), ct).ConfigureAwait(false);
-        var salas = await Dados.ListarAsync(Dados.Ler<SalaDeAtendimento>().Where(s => s.Ativa).OrderBy(s => s.Nome).Select(s => s.Nome), ct).ConfigureAwait(false);
-        var ordem = SenhaDeChegada.NaOrdem(hoje.Where(s => s.Situacao == SituacaoDaSenha.Aguardando))
-            .Concat(hoje.Where(s => s.Situacao == SituacaoDaSenha.Chamada).OrderByDescending(s => s.ChamadaEm))
-            .Concat(hoje.Where(s => s.Situacao is SituacaoDaSenha.Atendida or SituacaoDaSenha.Desistiu).OrderByDescending(s => s.EncerradaEm));
-        return new FilaDeSenhas(Hoje, ordem.Select(NaTela).ToList(), salas);
-    }
-
-    private SenhaNaTela NaTela(SenhaDeChegada s)
-    {
-        var ate = s.ChamadaEm ?? (s.Situacao == SituacaoDaSenha.Aguardando ? Agora : s.EncerradaEm ?? Agora);
-        return new SenhaNaTela(s.Id, s.Codigo, s.Numero, s.Nome, s.PacienteId, s.Preferencial, s.Situacao, s.EmitidaEm, s.ChamadaEm, s.Sala, s.Chamadas,
-            Math.Max(0, (int)(ate - s.EmitidaEm).TotalMinutes));
-    }
-
-    public Task<Resultado<SenhaEmitida>> EmitirSenhaAsync(string? nome, Guid? pacienteId, bool preferencial, CancellationToken ct = default) =>
-        ExecutarAsync(PermissoesDaRecepcao.RegistrarChegada, async () =>
-        {
-            if (pacienteId is { } p && !await Dados.ExisteAsync(Dados.Ler<Contraparte>().Where(c => c.Id == p && c.Tipo == TipoDeContraparte.Paciente && c.Ativa), ct).ConfigureAwait(false))
-            {
-                throw new RegraVioladaException("Paciente não encontrado: busque de novo ou escreva só o nome.", "paciente");
-            }
-
-            var ultimo = await Dados.ListarAsync(Dados.Ler<SenhaDeChegada>().Where(s => s.Data == Hoje).Select(s => s.Numero), ct).ConfigureAwait(false);
-            var s = SenhaDeChegada.Emitir(Hoje, ultimo.DefaultIfEmpty(0).Max() + 1, nome, pacienteId, preferencial, Autor, Agora);
-            var naFrente = await Dados.ContarAsync(Dados.Ler<SenhaDeChegada>().Where(x => x.Data == Hoje && x.Situacao == SituacaoDaSenha.Aguardando
-                && (x.Preferencial || !preferencial)), ct).ConfigureAwait(false);
-            Dados.Adicionar(s);
-            Auditar("recepcao.senha-emitida", nameof(SenhaDeChegada), s.Id, $"Senha {s.Codigo} emitida para {s.NomeNoPainel}{(preferencial ? " (preferencial)" : string.Empty)}");
-            await Dados.SalvarAsync(ct).ConfigureAwait(false);
-            return new SenhaEmitida(s.Id, s.Codigo, s.Nome, s.Preferencial, s.EmitidaEm, naFrente);
-        }, ct);
-
-    public Task<Resultado<SenhaNoPainel>> ChamarSenhaAsync(Guid senhaId, string? sala, CancellationToken ct = default) =>
-        ExecutarAsync(PermissoesDaRecepcao.Chamar, async () =>
-        {
-            var s = await ObterAsync(Dados.Consultar<SenhaDeChegada>().Where(x => x.Id == senhaId), "Senha não encontrada.", "senha", ct).ConfigureAwait(false);
-            s.Chamar(sala, Agora);
-            Auditar("recepcao.senha-chamada", nameof(SenhaDeChegada), s.Id, $"Senha {s.Codigo} chamada para {s.Sala} ({s.Chamadas}ª vez)");
-            await Dados.SalvarAsync(ct).ConfigureAwait(false);
-            return new SenhaNoPainel(s.Id, s.Codigo, s.NomeNoPainel, s.Sala!, s.ChamadaEm!.Value);
-        }, ct);
-
-    public Task<Resultado> EncerrarSenhaAsync(Guid senhaId, bool atendida, CancellationToken ct = default) =>
-        ExecutarAsync(PermissoesDaRecepcao.RegistrarChegada, async () =>
-        {
-            var s = await ObterAsync(Dados.Consultar<SenhaDeChegada>().Where(x => x.Id == senhaId), "Senha não encontrada.", "senha", ct).ConfigureAwait(false);
-            s.Encerrar(atendida, Agora);
-            Auditar(atendida ? "recepcao.senha-atendida" : "recepcao.senha-desistiu", nameof(SenhaDeChegada), s.Id, $"Senha {s.Codigo} {(atendida ? "atendida" : "desistiu")}");
-            await Dados.SalvarAsync(ct).ConfigureAwait(false);
-        }, ct);
-
-    public async Task<IReadOnlyList<SenhaNoPainel>> SenhasNoPainelAsync(CancellationToken ct = default)
-    {
-        ExigirLeitura(PermissoesDaRecepcao.VerPainel);
-        var chamadas = await Dados.ListarAsync(Dados.Ler<SenhaDeChegada>().Where(s => s.Data == Hoje && s.ChamadaEm != null), ct).ConfigureAwait(false);
-        return chamadas.OrderByDescending(s => s.ChamadaEm).Take(8).Select(s => new SenhaNoPainel(s.Id, s.Codigo, s.NomeNoPainel, s.Sala!, s.ChamadaEm!.Value)).ToList();
-    }
-
     // ───────── Orçamentos ─────────
 
     public async Task<IReadOnlyList<OrcamentoNaTela>> OrcamentosAsync(CancellationToken ct = default)

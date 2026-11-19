@@ -30,7 +30,12 @@ public static class PermissaoDasTelas
 
     private static string[] Partes(string caminho) => caminho.Trim('/').Split('/', StringSplitOptions.RemoveEmptyEntries);
 
-    private static bool Casa(string[] modelo, string[] partes) =>
-        modelo.Length == partes.Length
-        && modelo.Zip(partes).All(p => p.First.StartsWith('{') || string.Equals(p.First, p.Second, StringComparison.OrdinalIgnoreCase));
+    /// <summary>O endereço casa com o modelo da rota; os parâmetros opcionais no fim ("{Copia?}") podem faltar.</summary>
+    private static bool Casa(string[] modelo, string[] partes)
+    {
+        var obrigatorias = modelo.Length;
+        while (obrigatorias > 0 && modelo[obrigatorias - 1].EndsWith("?}", StringComparison.Ordinal)) obrigatorias--;
+        return partes.Length >= obrigatorias && partes.Length <= modelo.Length
+            && modelo.Zip(partes).All(p => p.First.StartsWith('{') || string.Equals(p.First, p.Second, StringComparison.OrdinalIgnoreCase));
+    }
 }
