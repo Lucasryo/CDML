@@ -61,6 +61,22 @@ public class RoteiroDaPrimeiraConfiguracaoTests : ContextoDasTelas
     }
 
     [Fact]
+    public void Para_o_Gerente_o_passo_usuarios_e_feito_pelo_Master_sem_botao_e_nao_prende_o_cartao()
+    {
+        // UX (19/11): criar usuário é só do Master; com a equipe já cadastrada, o passo fecha para quem não administra acessos.
+        var r = RoteiroDaPrimeiraConfiguracao.Avaliar(Tudo with { OutrosUsuariosAtivos = 2, AdministraAcessos = false });
+        var passo = r.Passos.Single(p => p.Id == "usuarios");
+        passo.Situacao.Should().Be(SituacaoDoPasso.Pronto);
+        passo.Frase.Should().Be("Feito pelo Master: 2 pessoas da equipe com acesso.");
+        r.ProntoParaAbrir.Should().BeTrue("o passo do Master não prende o cartão do Início");
+        PassosDaPrimeiraConfiguracao.Acao(r, passo, href => href != "acessos").Should().Be(AcaoDoPasso.Nenhuma, "sem botão para quem não abre Usuários e acessos");
+
+        var doMaster = RoteiroDaPrimeiraConfiguracao.Avaliar(Tudo with { OutrosUsuariosAtivos = 0 }).Passos.Single(p => p.Id == "usuarios");
+        doMaster.Situacao.Should().Be(SituacaoDoPasso.Falta);
+        doMaster.Frase.Should().Be("Só você entra no sistema. Convide a equipe.");
+    }
+
+    [Fact]
     public void Nao_lido_nunca_parece_pronto_nem_vazio()
     {
         var r = RoteiroDaPrimeiraConfiguracao.Avaliar(new FatosDaClinica(null, null, null, null, null, null, null, null, null));

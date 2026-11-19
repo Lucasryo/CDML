@@ -68,7 +68,7 @@
                         @if (_r is { Ok: false } r && r.Erros.Count == 0) {<Aviso Tipo="erro">@r.Mensagem</Aviso>}
                         @if (_editando is null)
                         {
-                            <CampoSelecao Rotulo="Convênio" Id="ct-convenio" Opcoes="_convenios" @bind-Valor="f.Convenio" Erro="@_r?.Erro("ConvenioId")" data-foco />
+                            <CampoEscolha Rotulo="Convênio" Id="ct-convenio" Opcoes="@(_convenios.Select(OpcaoDeEscolha.De).ToList())" Valor="@f.Convenio" ValorChanged="v => f.Convenio = v" Escolha="Escolha o convênio" Erro="@_r?.Erro("ConvenioId")" />
                             @if (TrocaAAtiva(itens, f) is { } atual) {<p class="dica" data-aviso-troca>A carteirinha @atual.Numero deste convênio fica desativada.</p>}
                         }
                         <div class="grade grade--2">

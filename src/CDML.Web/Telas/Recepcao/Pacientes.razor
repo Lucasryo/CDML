@@ -110,7 +110,7 @@
                 <div class="grade grade--3">
                     <CampoData Rotulo="Nascimento" Id="pa-nascimento" Valor="f.Nascimento" ValorChanged="@(v => { f.Nascimento = v; Corrigido("Nascimento"); })" Erro="@ErroDe("Nascimento")" Opcional="true" />
                     <CampoTexto Rotulo="CPF" Id="pa-cpf" @bind-Valor="f.Cpf" @bind-Valor:after="@(() => Corrigido("Cpf"))" Numerico="true" Maximo="14" Opcional="true" Erro="@ErroDe("Cpf")" />
-                    <CampoSelecao Rotulo="Sexo" Id="pa-sexo" Opcoes="RotulosDaRecepcao.Sexos" Valor="@f.Sexo.ToString()" ValorChanged="v => f.Sexo = Enum.Parse<SexoDoPaciente>(v ?? nameof(SexoDoPaciente.NaoInformado))" />
+                    <CampoSegmentado Rotulo="Sexo" Id="pa-sexo" Opcoes="RotulosDaRecepcao.Sexos" Valor="@f.Sexo.ToString()" ValorChanged="v => f.Sexo = Enum.Parse<SexoDoPaciente>(v ?? nameof(SexoDoPaciente.NaoInformado))" />
                 </div>
             </section>
             <section class="secao-do-form" aria-labelledby="pa-contato">
@@ -175,7 +175,7 @@
             @if (_rCarteirinha is { Ok: false, Erros.Count: 0 } rc) {<Aviso Tipo="erro">@rc.Mensagem</Aviso>}
             @if (c.Id is null)
             {
-                <CampoSelecao Rotulo="Convênio" Id="ct-convenio" Opcoes="_convenios.Select(x => new Opcao(x.ConvenioId.ToString(), x.Nome)).ToList()" Valor="@c.Convenio" ValorChanged="v => c.Convenio = v" Erro="@_rCarteirinha?.Erro("Convenio")" />
+                <CampoEscolha Rotulo="Convênio" Id="ct-convenio" Opcoes="@(_convenios.Select(x => new OpcaoDeEscolha(x.ConvenioId.ToString(), x.Nome)).ToList())" Escolha="Escolha o convênio" Valor="@c.Convenio" ValorChanged="v => c.Convenio = v" Erro="@_rCarteirinha?.Erro("Convenio")" />
             }
             <div class="grade grade--2">
                 <CampoTexto Rotulo="Número" Id="ct-numero" @bind-Valor="c.Numero" Maximo="20" Erro="@_rCarteirinha?.Erro("Numero")" data-foco />
@@ -235,7 +235,7 @@
         @if (_contato is { } ct)
         {
             @if (_rContato is { Ok: false, Erros.Count: 0 } rct) {<Aviso Tipo="erro">@rct.Mensagem</Aviso>}
-            <CampoSelecao Rotulo="Como foi" Id="co-meio" Opcoes="Meios" Valor="@ct.Meio" ValorChanged="v => ct.Meio = v" Erro="@_rContato?.Erro("Meio")" />
+            <CampoEscolha Rotulo="Como foi" Id="co-meio" Opcoes="@(Meios.Select(OpcaoDeEscolha.De).ToList())" Valor="@ct.Meio" ValorChanged="v => ct.Meio = v" Erro="@_rContato?.Erro("Meio")" />
             <CampoTexto Rotulo="Resumo" Id="co-resumo" Valor="@ct.Resumo" ValorChanged="v => ct.Resumo = v" Maximo="300" Erro="@_rContato?.Erro("Resumo")" Exemplo="Confirmou o horário de amanhã" data-foco />
         }
     </ChildContent>

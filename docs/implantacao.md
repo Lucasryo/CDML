@@ -307,6 +307,32 @@ em que as duas estão ligadas; elas são idempotentes no banco, e a cor antiga s
 Mais de um nome (ex.: `portal` e `app`) no mesmo sistema: ponha os dois em `server_name` e em `AllowedHosts`
 (separados por `;`), com um certificado para os dois (`certbot certonly --webroot -w /var/www/certbot -d nome1 -d nome2`).
 
+## 13. Dados fictícios para teste (semeador e usuários dos robôs)
+
+Para um teste de uso com robôs, a base recebe dados INVENTADOS pelos serviços de verdade e, no fim, volta pelo backup.
+
+1. **Backup completo antes** (`docs/decisoes/implantacao-02-backup-e-restauracao.md`). Sem ele, não rode.
+2. Na máquina, na pasta publicada, com `ConnectionStrings__Clinica` no ambiente:
+
+```bash
+dotnet CDML.Web.dll semear-ficticio --confirmar FICTICIO
+dotnet CDML.Web.dll criar-usuarios-de-teste --confirmar FICTICIO --saida /caminho/usuarios-de-teste.txt
+```
+
+- `semear-ficticio`: cerca de 50 pacientes, 4 profissionais com grade, salas, preços do particular, 2 convênios,
+  agenda dos últimos 30 dias e dos próximos 14 (chegadas, pagamento ao marcar ou na chegada, atendimentos, faltas,
+  cancelamentos), caixas abertos e fechados, estornos, contas a pagar e a receber, recados, pacotes e NFS-e só preparada.
+  Recusa sem a palavra `FICTICIO`, se a base já foi semeada ou se já tem mais de 10 pacientes (use `--forcar` só se for
+  mesmo para encher essa base). Grava a trilha `semeador.ficticio` no início e no fim e imprime o resumo.
+- `criar-usuarios-de-teste`: cria `bot.recepcao`, `bot.financeiro`, `bot.consultorio` (ligado à primeira profissional
+  fictícia) e `bot.gerente`, todos `@exemplo.invalid`, agindo como o Master de propósito, com trilha. As senhas provisórias
+  vão SÓ para o arquivo de `--saida` (permissão 0600), nunca para a tela nem para o log. Recusa se o arquivo ou algum
+  desses e-mails já existir. Rode depois do `semear-ficticio`.
+- Nada sai para fora: e-mail desligado, nenhuma cobrança, NFS-e ou WhatsApp enviado.
+- A configuração da clínica (razão social, CNPJ, chave PIX, contas) NUNCA é sobrescrita: só se preenche o que estiver vazio.
+
+3. **No fim do teste:** apague o arquivo de `--saida` e restaure o banco pelo backup. Nada disto fica na clínica.
+
 ## Metas: são realistas?
 
 **Perder no máximo 5 minutos: sim, com folga, se o vigia estiver ligado.** A replicação é contínua

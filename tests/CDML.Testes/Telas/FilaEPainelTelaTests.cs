@@ -68,7 +68,7 @@ public class FilaEPainelTelaTests : ContextoDasTelas
         NaFila(t, () => bento.Click());
         Esperar(t, () => t.FindAll("[data-acao=chamar]").Count == 1);
         t.Find("[data-acao=chamar]").ClassList.Should().Contain("botao--principal", "quem chegou e não foi chamado: chamar é o passo principal");
-        t.Find("#ch-sala").QuerySelector("option[selected]")!.TextContent.Should().Be("Consultório 1", "a sala padrão da Dra. Lívia já vem escolhida");
+        t.Find("#ch-sala").TextContent.Should().Contain("Consultório 1", "a sala padrão da Dra. Lívia já vem escolhida");
         NaFila(t, () => t.Find("[data-acao=chamar]").Click());
         var notificacoes = Services.GetRequiredService<Notificacoes>();
         Esperar(t, () => notificacoes.Itens.Any(n => n.Texto.StartsWith("Bento L. chamado(a) para Consultório 1", StringComparison.Ordinal)));
@@ -84,7 +84,10 @@ public class FilaEPainelTelaTests : ContextoDasTelas
         // Telas grandes: o formulário abre no pop-out grande de ação, com miniatura, não no painel lateral estreito.
         t.Find("[data-flutuante=sem-horario]").ClassList.Should().Contain("modal--acao").And.Contain("modal--detalhe");
         t.FindAll("[data-flutuante=sem-horario] .flutua__miniatura").Should().ContainSingle();
-        t.Find("#sh-profissional").QuerySelectorAll("option").Select(o => o.TextContent).Should().Equal(["Dr. Caio Bittencourt"], "só quem atende por ordem de chegada, e o único já vem escolhido");
+        t.Find("#sh-profissional").TextContent.Should().Contain("Dr. Caio Bittencourt", "o único que atende por ordem de chegada já vem escolhido");
+        NaFila(t, () => t.Find("#sh-profissional").Click());
+        t.FindAll("[data-escolha-popout=sh-profissional] [data-opcao]").Select(o => o.QuerySelector(".campo-escolha__rotulo")!.TextContent).Should().Equal(["Dr. Caio Bittencourt"], "só quem atende por ordem de chegada");
+        NaFila(t, () => t.Find("[data-escolha-popout=sh-profissional] [data-opcao]").Click());
         NaFila(t, () => t.Find("[data-acao=pre-cadastro]").Click());
         Esperar(t, () => t.FindAll("#pc-nome").Count == 1);
         NaFila(t, () => t.Find("[data-acao=salvar-pre-cadastro]").Click());

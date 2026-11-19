@@ -215,7 +215,7 @@
                         }
                         else if (_convenios.Count > 0)
                         {
-                            <CampoSelecao Rotulo="Vai por" Id="ch-convenio" Opcoes="OpcoesDeConvenio()" Valor="@(_convenioEscolhido?.ToString() ?? Particular)" ValorChanged="TrocarConvenio"
+                            <CampoEscolha Rotulo="Vai por" Id="ch-convenio" Opcoes="@(OpcoesDeConvenio().Select(OpcaoDeEscolha.De).ToList())" Valor="@(_convenioEscolhido?.ToString() ?? Particular)" ValorChanged="TrocarConvenio"
                                           Erro="@_r?.Erro("Convenio")" Dica="@(_convenioEscolhido != a.ConvenioId ? "Muda o convênio deste atendimento." : null)" />
                         }
                         @if (_convenioEscolhido is not null)
@@ -235,7 +235,7 @@
                 }
                 @if (a.Situacao is SituacaoDoAgendamento.Chegou or SituacaoDoAgendamento.EmAtendimento && Usuario.Pode(P.Chamar) && _salas.Count > 0)
                 {
-                    <CampoSelecao Rotulo="Chamar para" Id="ch-sala" Opcoes="_salas.Select(s => new Opcao(s.SalaId.ToString(), s.Nome)).ToList()" Valor="@(_sala?.ToString())"
+                    <CampoEscolha Rotulo="Chamar para" Id="ch-sala" Opcoes="@(_salas.Select(s => new OpcaoDeEscolha(s.SalaId.ToString(), s.Nome)).ToList())" Valor="@(_sala?.ToString())"
                                   ValorChanged="v => _sala = Guid.TryParse(v, out var g) ? g : null" Erro="@_r?.Erro("Sala")" data-sala />
                 }
                 @if (_r is { Ok: false, Erros.Count: 0 } recusa) {<Aviso Tipo="erro" data-recusa>@recusa.Mensagem</Aviso>}
@@ -299,7 +299,7 @@
                 <EscolhaDePaciente @bind-PacienteId="sh.PacienteId" @bind-Nome="sh.Paciente" Erro="@_rSemHorario?.Erro("Paciente")" AoPreCadastrar="IrParaPreCadastro" />
                 @if (_config is { } cfg && cfg.Profissionais.Where(p => p.PorOrdemDeChegada).ToList() is { Count: > 0 } porOrdem)
                 {
-                    <CampoSelecao Rotulo="Profissional" Id="sh-profissional" Opcoes="porOrdem.Select(p => new Opcao(p.ProfissionalId.ToString(), p.Nome)).ToList()" Valor="@sh.ProfissionalId?.ToString()"
+                    <CampoEscolha Rotulo="Profissional" Id="sh-profissional" Opcoes="@(porOrdem.Select(p => new OpcaoDeEscolha(p.ProfissionalId.ToString(), p.Nome)).ToList())" Valor="@sh.ProfissionalId?.ToString()"
                                   ValorChanged="v => sh.ProfissionalId = Guid.TryParse(v, out var g) ? g : null" Erro="@_rSemHorario?.Erro("Profissional")" Dica="Só quem atende por ordem de chegada." />
                 }
                 else
@@ -307,10 +307,10 @@
                     <Aviso Tipo="atencao" data-sem-ordem-de-chegada>Nenhum profissional atende por ordem de chegada. Configure em Salas e painel, ou encaixe o paciente na agenda.</Aviso>
                 }
                 <div class="grade grade--2">
-                    <CampoSelecao Rotulo="Tipo" Id="sh-tipo" Opcoes="RotulosDaRecepcao.Tipos" Valor="@sh.Tipo.ToString()" ValorChanged="v => sh.Tipo = Enum.TryParse<TipoDeAgendamento>(v, out var t) ? t : TipoDeAgendamento.Consulta" />
+                    <CampoSegmentado Rotulo="Tipo" Id="sh-tipo" Opcoes="RotulosDaRecepcao.Tipos" Valor="@sh.Tipo.ToString()" ValorChanged="v => sh.Tipo = Enum.TryParse<TipoDeAgendamento>(v, out var t) ? t : TipoDeAgendamento.Consulta" />
                     @if (_convenios.Count > 0 && (sh.VerConvenio || sh.ConvenioId is not null))
                     {
-                        <CampoSelecao Rotulo="Vai por" Id="sh-convenio" Opcoes="OpcoesDeConvenio()" Valor="@(sh.ConvenioId?.ToString() ?? Particular)" ValorChanged="v => sh.ConvenioId = Guid.TryParse(v, out var g) ? g : null" Erro="@_rSemHorario?.Erro("Convenio")" />
+                        <CampoEscolha Rotulo="Vai por" Id="sh-convenio" Opcoes="@(OpcoesDeConvenio().Select(OpcaoDeEscolha.De).ToList())" Valor="@(sh.ConvenioId?.ToString() ?? Particular)" ValorChanged="v => sh.ConvenioId = Guid.TryParse(v, out var g) ? g : null" Erro="@_rSemHorario?.Erro("Convenio")" />
                     }
                 </div>
                 @if (_convenios.Count > 0 && !sh.VerConvenio && sh.ConvenioId is null)

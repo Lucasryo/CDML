@@ -39,7 +39,8 @@ public sealed partial class PrimeiraConfiguracaoSobreAsTelas(IUsuarioAtual usuar
             tabela?.Precos.Count(p => p.Vigente),
             caixa,
             tabela is null ? null : FormasQueFaltam(tabela.Contas),
-            outros));
+            outros,
+            usuario.Pode(PermissoesDoAcesso.Gerenciar)));
     }
 
     /// <summary>Os campos que vão para os documentos impressos e os recibos, na ordem da tela de dados da clínica.</summary>
@@ -63,13 +64,12 @@ public sealed partial class PrimeiraConfiguracaoSobreAsTelas(IUsuarioAtual usuar
             .Where(x => x.Valor is null).Select(x => x.Nome).ToList();
     }
 
-    /// <summary>Só quem administra acessos lê a lista de usuários; para os outros o passo fica "não lido", com a frase de quem confere.</summary>
+    /// <summary>Quantas pessoas ativas entram além do Master: só o número, lido também por quem não administra acessos (o Gerente).</summary>
     private async Task<int?> OutrosUsuariosAsync(CancellationToken ct)
     {
-        if (operacao is null || !usuario.Pode(PermissoesDoAcesso.Gerenciar)) return null;
+        if (operacao is null) return null;
         await using var escopo = operacao.Abrir();
-        var lista = await escopo.ServiceProvider.GetRequiredService<ServicoDeUsuarios>().ListarAsync(ct);
-        return lista.Count(u => u.Ativo && u.Id != usuario.Id);
+        return await escopo.ServiceProvider.GetRequiredService<ServicoDeUsuarios>().PessoasDaEquipeAtivasAsync(ct);
     }
 
     private async Task<T?> LerAsync<T>(string oque, Func<Task<T?>> ler, CancellationToken ct)
