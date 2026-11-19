@@ -70,6 +70,26 @@ public class TriagemTelaTests : ContextoDasTelas
     }
 
     [Fact]
+    public void B16_os_sinais_fora_da_faixa_aparecem_todos_de_uma_vez()
+    {
+        var t = RenderComponent<Triagem>();
+        Esperar(t, () => t.FindAll("tr[data-triagem=sem-triagem]").Count > 0);
+        NaFila(t, () => t.FindAll("tr[data-triagem=sem-triagem]")[0].Click());
+        Esperar(t, () => t.FindAll("[data-form-triagem]").Count == 1);
+        Digitar(t, "#tr-queixa", "Teste de valores absurdos");
+        Digitar(t, "#tr-pas", "999");
+        Digitar(t, "#tr-pad", "10");
+        Digitar(t, "#tr-temp", "60");
+        Digitar(t, "#tr-sat", "150");
+        Digitar(t, "#tr-dor", "-4");
+        NaFila(t, () => t.Find("[data-form-triagem]").Submit());
+        Esperar(t, () => t.FindAll("[aria-invalid=true]").Count >= 5);
+        t.FindAll("[aria-invalid=true]").Select(i => i.Id).Should().Contain(["tr-pas", "tr-temp", "tr-sat", "tr-dor"],
+            "a enfermagem corrige tudo de uma vez, não um campo por clique");
+        t.FindAll("tr[data-triagem=Emergencia]").Should().BeEmpty("nada foi gravado");
+    }
+
+    [Fact]
     public void Emergencia_avisa_para_chamar_o_profissional_agora()
     {
         var t = RenderComponent<Triagem>();

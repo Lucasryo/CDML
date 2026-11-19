@@ -124,8 +124,7 @@ public sealed class TriagemDoAtendimento
 
         var queixa = RegrasDoConsultorio.Texto(t.Queixa, QueixaMaxima, "queixa", "A queixa")
             ?? throw new RegraVioladaException("Diga a queixa principal, nas palavras do paciente (por exemplo: dor de garganta há 2 dias).", "queixa");
-        RegrasDoConsultorio.ConferirSinais(new SinaisInformados(t.PressaoSistolica, t.PressaoDiastolica, t.FrequenciaCardiaca, t.Temperatura, t.Saturacao, t.Peso, t.Altura));
-        RegrasDaTriagem.ConferirExtras(t.FrequenciaRespiratoria, t.Glicemia, t.Dor);
+        RegrasDaTriagem.ConferirSinaisDaTriagem(t);
         if (!Enum.IsDefined(t.Classificacao))
         {
             throw new RegraVioladaException("Escolha a classificação de risco.", "classificacao");
@@ -224,22 +223,37 @@ public static class RegrasDaTriagem
             : ClassificacaoDeRisco.NaoUrgente;
     }
 
+    /// <summary>
+    /// Todas as faixas da triagem (os sinais do consultório e os extras) numa recusa só, com cada campo errado marcado: a
+    /// enfermagem corrige tudo de uma vez, não um campo por clique (B16 da v13). O sistema real e a prévia usam esta mesma regra.
+    /// </summary>
+    public static void ConferirSinaisDaTriagem(TriagemInformada t)
+    {
+        ArgumentNullException.ThrowIfNull(t);
+        var erros = RegrasDoConsultorio.ErrosDosSinais(new SinaisInformados(t.PressaoSistolica, t.PressaoDiastolica, t.FrequenciaCardiaca, t.Temperatura, t.Saturacao, t.Peso, t.Altura))
+            .Concat(ErrosDosExtras(t.FrequenciaRespiratoria, t.Glicemia, t.Dor)).ToList();
+        if (erros.Count > 0)
+        {
+            throw new RegrasVioladasException(erros);
+        }
+    }
+
     public static void ConferirExtras(int? frequenciaRespiratoria, int? glicemia, int? dor)
     {
-        if (frequenciaRespiratoria is < 5 or > 80)
+        var erros = ErrosDosExtras(frequenciaRespiratoria, glicemia, dor);
+        if (erros.Count > 0)
         {
-            throw new RegraVioladaException("A frequência respiratória fica entre 5 e 80: confira o número.", "frequenciaRespiratoria");
+            throw new RegrasVioladasException(erros);
         }
+    }
 
-        if (glicemia is < 10 or > 1000)
-        {
-            throw new RegraVioladaException("A glicemia fica entre 10 e 1000 mg/dL: confira o número.", "glicemia");
-        }
-
-        if (dor is < 0 or > 10)
-        {
-            throw new RegraVioladaException("A dor vai de 0 (sem dor) a 10.", "dor");
-        }
+    public static IReadOnlyList<ErroDeCampo> ErrosDosExtras(int? frequenciaRespiratoria, int? glicemia, int? dor)
+    {
+        var erros = new List<ErroDeCampo>();
+        if (frequenciaRespiratoria is < 5 or > 80) erros.Add(new ErroDeCampo("frequenciaRespiratoria", "A frequência respiratória fica entre 5 e 80: confira o número."));
+        if (glicemia is < 10 or > 1000) erros.Add(new ErroDeCampo("glicemia", "A glicemia fica entre 10 e 1000 mg/dL: confira o número."));
+        if (dor is < 0 or > 10) erros.Add(new ErroDeCampo("dor", "A dor vai de 0 (sem dor) a 10."));
+        return erros;
     }
 
     /// <summary>"COREN-SP 123456" a partir do cadastro do profissional; vazio quando falta o número.</summary>
