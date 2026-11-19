@@ -37,7 +37,7 @@ public sealed class PacientesSobreOMotor(IServicoDePacientes servico, IServicoDe
         }
 
         var r = await servico.CadastrarAsync(dados, ct);
-        return DaRecepcao.Traduzir(r, $"{dados.Nome.Trim()} cadastrado.", Campos, r.Valor);
+        return DaRecepcao.Traduzir(r, $"Paciente cadastrado: {dados.Nome.Trim()}.", Campos, r.Valor);
     }
 
     public async Task<ResultadoDaAcao> IncluirCarteirinhaAsync(Guid pacienteId, Guid? convenioId, string? numero, DateOnly? validade, CancellationToken ct = default)
@@ -269,11 +269,13 @@ internal static class DaRecepcao
                 else soltas.Add(e.Frase);
             }
 
+            // Sem o número: a tela também marca o que ela mesma confere (ex.: data não reconhecida), e a conta do serviço não
+            // batia com o que a pessoa vê ("Corrija os 3 campos" com 4 marcados, B8/B9 da v13).
             var cabeca = erros.Count switch
             {
                 0 => "Nada foi gravado.",
                 1 => "Nada foi gravado. Corrija o campo marcado.",
-                _ => $"Nada foi gravado. Corrija os {erros.Count} campos marcados.",
+                _ => "Nada foi gravado. Corrija os campos marcados.",
             };
             return ResultadoDaAcao.Recusado(soltas.Count == 0 ? cabeca : $"{cabeca} {string.Join(" ", soltas)}", erros);
         }

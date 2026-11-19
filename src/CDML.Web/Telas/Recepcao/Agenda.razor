@@ -1931,9 +1931,12 @@
         return daEspecialidade.Count == 0 && gerais.Count == 1 ? gerais[0] : null;
     }
 
-    private string? DicaDoTipo(FormularioDoAgendamento f) => TipoDe(f.TipoId) is { } t
-        ? $"{t.DuracaoEmMinutos} minutos · vai para a guia como {RotulosDaRecepcao.Tipo(t.Natureza).ToLower(Formato.PtBr)}."
-        : null;
+    // B9: "vai para a guia" só vale para convênio; no particular a dica é só a duração.
+    private string? DicaDoTipo(FormularioDoAgendamento f) => TipoDe(f.TipoId) is not { } t
+        ? null
+        : f.Convenio is null or "particular"
+            ? $"{t.DuracaoEmMinutos} minutos."
+            : $"{t.DuracaoEmMinutos} minutos · vai para a guia como {RotulosDaRecepcao.Tipo(t.Natureza).ToLower(Formato.PtBr)}.";
 
     // ───────────── Grade e bloqueio ─────────────
 
