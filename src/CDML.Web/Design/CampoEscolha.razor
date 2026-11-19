@@ -4,73 +4,88 @@
    pílulas lado a lado (horários). A busca aparece sozinha a partir de BuscaDeEscolha.BuscaAPartirDe opções.
    Teclado: Enter, Espaço ou ↓ abre; digitar filtra; ↑ ↓ andam; Enter escolhe; Esc fecha só o pop-out (não chega à janela
    em volta, como o Agendar) e devolve o foco ao campo.
+   Com ComoAcao, o gatilho é um botão de contorno ("Usar modelo") e escolher só aplica: nada fica marcado.
    Clique fora fecha. Sem valor, o campo fica tracejado com o texto de "escolha": o sistema não sabe, nunca um palpite. *@
 @inject IJSRuntime JS
-<Campo Rotulo="@Rotulo" Id="@Id" Dica="@Dica" Erro="@Erro" Opcional="@Opcional" Classe="@Classe">
-    <span class="ancora campo-escolha" data-campo-escolha="@Id" @onkeydown:stopPropagation="_aberto">
-        <button type="button" id="@Id" @ref="_botao" class="@ClassesDoBotao" aria-haspopup="dialog" aria-expanded="@(_aberto ? "true" : "false")"
-                aria-describedby="@Campo.Descricao(Id, Dica, Erro)" aria-invalid="@(Erro is not null ? "true" : null)"
-                @onclick="Alternar" @onkeydown="TeclaNoBotao" data-valor="@Valor" @attributes="Atributos">
-            @if (Selecionada is { } s)
-            {
-                <span class="campo-escolha__valor"><span>@s.Rotulo</span>@if (s.Apoio is not null && MostrarApoioNoCampo) {<span class="campo-escolha__apoio">@s.Apoio</span>}</span>
-            }
-            else
-            {
-                <span>@(Opcoes.Count == 0 ? Vazio : Escolha)</span>
-            }
-            <Icone Nome="abre" />
-        </button>
-        @if (_aberto)
-        {
-            <button type="button" class="popout-fora" tabindex="-1" aria-hidden="true" @onclick="Fechar" data-escolha-fora></button>
-            <PopOut Aberto="true" Rotulo="@Rotulo" OnFechar="FecharEDevolver" Classe="@($"popout--escolha{(Grade ? " popout--escolha-grade" : "")}")" data-escolha-popout="@Id">
-                <p class="popout__titulo">@Rotulo</p>
-                @if (TemBusca)
-                {
-                    <span class="campo-escolha__busca">
-                        <Icone Nome="busca" />
-                        <input type="text" class="entrada" @ref="_busca" value="@_termo" @oninput="e => Filtrar(e.Value?.ToString())" @onkeydown="TeclaNaBusca"
-                               role="combobox" aria-expanded="true" aria-controls="@($"{Id}-lista")" aria-activedescendant="@IdAtivo" aria-autocomplete="list"
-                               aria-label="@($"Buscar {Rotulo.ToLowerInvariant()}")" placeholder="@Procurar" autocomplete="off" data-escolha-busca />
-                    </span>
-                }
-                @if (_visiveis.Count == 0)
-                {
-                    <p class="campo-escolha__nada" role="status" data-escolha-nada>@(Opcoes.Count == 0 ? Vazio : $"Nada com “{_termo}”. Confira o que digitou.")</p>
-                }
-                else
-                {
-                    <div class="@($"campo-escolha__lista{(Grade ? " campo-escolha__lista--grade" : "")}")" id="@($"{Id}-lista")" role="listbox" aria-label="@Rotulo"
-                         tabindex="@(TemBusca ? "-1" : "0")" @ref="_lista" @onkeydown="TeclaNaBusca" aria-activedescendant="@(TemBusca ? null : IdAtivo)">
-                        @{ string? grupoAtual = null; }
-                        @for (var k = 0; k < _visiveis.Count; k++)
-                        {
-                            var i = k; var o = _visiveis[k];
-                            if (o.Grupo is not null && o.Grupo != grupoAtual)
-                            {
-                                grupoAtual = o.Grupo;
-                                <p class="campo-escolha__grupo" role="presentation" aria-hidden="true">@o.Grupo</p>
-                            }
-                            <div id="@($"{Id}-op-{i}")" role="option" aria-selected="@(o.Valor == Valor ? "true" : "false")" aria-disabled="@(o.Disponivel ? null : "true")"
-                                 class="@ClassesDaOpcao(o, i)" @onclick="() => EscolherAsync(o)" @onmouseenter="() => _ativo = i" data-opcao="@o.Valor">
-                                <span class="campo-escolha__texto">
-                                    <span class="campo-escolha__rotulo">@o.Rotulo</span>
-                                    @if (!Grade && (o.Motivo ?? o.Apoio) is { } apoio) {<span class="campo-escolha__apoio">@apoio</span>}
-                                </span>
-                                @if (o.Selo is not null) {<Selo Texto="@o.Selo" />}
-                                @if (o.Valor == Valor && Grade) {<Icone Nome="check" />}
-                            </div>
-                        }
-                    </div>
-                }
-                @Rodape
-            </PopOut>
-        }
-    </span>
-</Campo>
+@if (ComoAcao)
+{
+    @Corpo
+}
+else
+{
+    <Campo Rotulo="@Rotulo" Id="@Id" Dica="@Dica" Erro="@Erro" Opcional="@Opcional" Classe="@Classe">@Corpo</Campo>
+}
 
 @code {
+    private RenderFragment Corpo => __builder =>
+    {
+            <span class="ancora campo-escolha" data-campo-escolha="@Id" @onkeydown:stopPropagation="_aberto">
+                <button type="button" id="@Id" @ref="_botao" class="@ClassesDoBotao" aria-haspopup="dialog" aria-expanded="@(_aberto ? "true" : "false")"
+                        aria-describedby="@Campo.Descricao(Id, Dica, Erro)" aria-invalid="@(Erro is not null ? "true" : null)"
+                        @onclick="Alternar" @onkeydown="TeclaNoBotao" data-valor="@Valor" @attributes="Atributos">
+                    @if (ComoAcao)
+                    {
+                        @if (IconeDaAcao is not null) {<Icone Nome="@IconeDaAcao" />}<span>@Escolha</span>
+                    }
+                    else if (Selecionada is { } s)
+                    {
+                        <span class="campo-escolha__valor"><span>@s.Rotulo</span>@if (s.Apoio is not null && MostrarApoioNoCampo) {<span class="campo-escolha__apoio">@s.Apoio</span>}</span>
+                    }
+                    else
+                    {
+                        <span>@(Opcoes.Count == 0 ? Vazio : Escolha)</span>
+                    }
+                    @if (!ComoAcao) {<Icone Nome="abre" />}
+                </button>
+                @if (_aberto)
+                {
+                    <button type="button" class="popout-fora" tabindex="-1" aria-hidden="true" @onclick="Fechar" data-escolha-fora></button>
+                    <PopOut Aberto="true" Rotulo="@Rotulo" Lado="@Lado" OnFechar="FecharEDevolver" Classe="@($"popout--escolha{(Grade ? " popout--escolha-grade" : "")}")" data-escolha-popout="@Id">
+                        <p class="popout__titulo">@Rotulo</p>
+                        @if (TemBusca)
+                        {
+                            <span class="campo-escolha__busca">
+                                <Icone Nome="busca" />
+                                <input type="text" class="entrada" @ref="_busca" value="@_termo" @oninput="e => Filtrar(e.Value?.ToString())" @onkeydown="TeclaNaBusca"
+                                       role="combobox" aria-expanded="true" aria-controls="@($"{Id}-lista")" aria-activedescendant="@IdAtivo" aria-autocomplete="list"
+                                       aria-label="@($"Buscar {Rotulo.ToLowerInvariant()}")" placeholder="@Procurar" autocomplete="off" data-escolha-busca />
+                            </span>
+                        }
+                        @if (_visiveis.Count == 0)
+                        {
+                            <p class="campo-escolha__nada" role="status" data-escolha-nada>@(Opcoes.Count == 0 ? Vazio : $"Nada com “{_termo}”. Confira o que digitou.")</p>
+                        }
+                        else
+                        {
+                            <div class="@($"campo-escolha__lista{(Grade ? " campo-escolha__lista--grade" : "")}")" id="@($"{Id}-lista")" role="listbox" aria-label="@Rotulo"
+                                 tabindex="@(TemBusca ? "-1" : "0")" @ref="_lista" @onkeydown="TeclaNaBusca" aria-activedescendant="@(TemBusca ? null : IdAtivo)">
+                                @{ string? grupoAtual = null; }
+                                @for (var k = 0; k < _visiveis.Count; k++)
+                                {
+                                    var i = k; var o = _visiveis[k];
+                                    if (o.Grupo is not null && o.Grupo != grupoAtual)
+                                    {
+                                        grupoAtual = o.Grupo;
+                                        <p class="campo-escolha__grupo" role="presentation" aria-hidden="true">@o.Grupo</p>
+                                    }
+                                    <div id="@($"{Id}-op-{i}")" role="option" aria-selected="@(o.Valor == Valor ? "true" : "false")" aria-disabled="@(o.Disponivel ? null : "true")"
+                                         class="@ClassesDaOpcao(o, i)" @onclick="() => EscolherAsync(o)" @onmouseenter="() => _ativo = i" data-opcao="@o.Valor">
+                                        <span class="campo-escolha__texto">
+                                            <span class="campo-escolha__rotulo">@o.Rotulo</span>
+                                            @if (!Grade && (o.Motivo ?? o.Apoio) is { } apoio) {<span class="campo-escolha__apoio">@apoio</span>}
+                                        </span>
+                                        @if (o.Selo is not null) {<Selo Texto="@o.Selo" />}
+                                        @if (o.Valor == Valor && Grade) {<Icone Nome="check" />}
+                                    </div>
+                                }
+                            </div>
+                        }
+                        @Rodape
+                    </PopOut>
+                }
+            </span>
+    };
+
     [Parameter, EditorRequired] public string Rotulo { get; set; } = string.Empty;
     [Parameter, EditorRequired] public string Id { get; set; } = string.Empty;
     [Parameter, EditorRequired] public IReadOnlyList<OpcaoDeEscolha> Opcoes { get; set; } = [];
@@ -94,6 +109,15 @@
     [Parameter] public bool MostrarApoioNoCampo { get; set; }
     /// <summary>Conteúdo abaixo da lista (um atalho: "Achar outro horário").</summary>
     [Parameter] public RenderFragment? Rodape { get; set; }
+    /// <summary>
+    /// Escolha como AÇÃO (usar um modelo, acrescentar uma frase): o gatilho é um botão de contorno com o texto de
+    /// <see cref="Escolha"/>, sem rótulo de campo; escolher chama <see cref="ValorChanged"/> e nada fica marcado.
+    /// </summary>
+    [Parameter] public bool ComoAcao { get; set; }
+    /// <summary>O ícone do botão, no modo de ação.</summary>
+    [Parameter] public string? IconeDaAcao { get; set; }
+    /// <summary>De que lado o pop-out nasce: "baixo" (alinhado à esquerda do gatilho) ou "baixo-esq" (alinhado à direita, para gatilho na borda direita).</summary>
+    [Parameter] public string Lado { get; set; } = "baixo";
     [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? Atributos { get; set; }
 
     private bool _aberto;
@@ -107,7 +131,8 @@
     private bool TemBusca => Busca ?? Opcoes.Count >= BuscaDeEscolha.BuscaAPartirDe;
     private string? IdAtivo => _visiveis.Count == 0 ? null : $"{Id}-op-{Math.Clamp(_ativo, 0, _visiveis.Count - 1)}";
 
-    private string ClassesDoBotao => "escolha" + (Erro is not null ? " escolha--erro" : Selecionada is null ? " escolha--vazia" : string.Empty);
+    private string ClassesDoBotao => ComoAcao ? "botao botao--secundario botao--compacto campo-escolha__acao"
+        : "escolha" + (Erro is not null ? " escolha--erro" : Selecionada is null ? " escolha--vazia" : string.Empty);
 
     private string ClassesDaOpcao(OpcaoDeEscolha o, int i) => "campo-escolha__opcao"
         + (i == _ativo ? " campo-escolha__opcao--ativa" : string.Empty)
