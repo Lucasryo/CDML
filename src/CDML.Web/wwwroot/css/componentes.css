@@ -141,7 +141,7 @@ kbd { display: inline-grid; place-items: center; min-width: var(--esp-24); heigh
 .nav__gaveta[data-aberta="true"] { grid-template-rows: 1fr; visibility: visible; transition: grid-template-rows var(--mov-200) var(--curva-padrao); }
 .nav__gaveta-dentro { min-height: 0; overflow: hidden; }
 .nav__itens { display: flex; flex-direction: column; gap: var(--esp-4); padding: var(--esp-4) 0 var(--esp-8) var(--esp-32); }
-/* Item: normal · hover (120 ms) · ativo (fundo lagoa clara, texto lagoa, barra de 4 px à esquerda) · com contagem · fase 2. */
+/* Item: normal · hover (120 ms) · ativo (fundo lagoa clara, texto lagoa forte; sem faixa lateral) · com contagem · fase 2. */
 .nav__item, .nav__secao-cab--solto {
   position: relative; display: flex; align-items: center; gap: var(--esp-8); height: var(--controle-32); padding: 0 var(--esp-8);
   border-radius: var(--raio-8); color: var(--cor-nav-texto); font-weight: var(--peso-normal);
@@ -151,7 +151,8 @@ kbd { display: inline-grid; place-items: center; min-width: var(--esp-24); heigh
 .nav__item > span:first-of-type { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nav__item:hover { background: var(--cor-hover); color: var(--cor-texto); text-decoration: none; }
 .nav__item[aria-current="page"], .nav__secao-cab--solto[aria-current="page"] { background: var(--cor-acao-suave); color: var(--cor-acao-texto); font-weight: var(--peso-forte); }
-.nav__item[aria-current="page"]::before, .nav__secao-cab--solto[aria-current="page"]::before { content: ""; position: absolute; left: 0; top: var(--esp-8); bottom: var(--esp-8); width: var(--indicador-ativo); border-radius: var(--raio-pilula); background: var(--cor-acao); }
+/* Sem faixa lateral (proibida pelo dono, 19/11: borda num lado de retângulo arredondado é sinal genérico de IA). O ativo é o
+   fundo lagoa clara + o texto em lagoa forte (docs/design-system/item-ativo.md). */
 .nav__item[aria-disabled="true"] { color: var(--cor-texto-suave); cursor: default; }
 .nav__item[aria-disabled="true"]:hover { background: none; color: var(--cor-texto-suave); }
 .nav__fase { font: var(--tipo-rotulo); padding: 0 var(--esp-8); border-radius: var(--raio-chip); background: var(--cor-superficie-3); color: var(--cor-texto-suave); }
@@ -162,8 +163,7 @@ kbd { display: inline-grid; place-items: center; min-width: var(--esp-24); heigh
 .app--recolhida .nav__secao-cab { flex-direction: column; justify-content: center; gap: var(--esp-4); width: 100%; height: var(--alt-64); padding: 0; text-align: center; }
 .app--recolhida .nav__secao-cab .nav__secao-nome { flex: none; width: 100%; font: var(--tipo-rotulo); color: var(--cor-texto-suave); }
 .app--recolhida .nav__secao-cab[aria-current="true"], .app--recolhida .nav__secao-cab[aria-current="page"] { background: var(--cor-acao-suave); }
-/* Recolhida: o mesmo indicador do aberto (fundo + barra de 4 px à esquerda), no grupo do item aberto e no item solto. */
-.app--recolhida .nav__secao-cab:is([aria-current="true"], [aria-current="page"])::before { content: ""; position: absolute; left: calc(-1 * var(--esp-8)); top: var(--esp-16); bottom: var(--esp-16); width: var(--indicador-ativo); border-radius: var(--raio-pilula); background: var(--cor-acao); }
+/* Recolhida: o mesmo indicador do aberto (fundo lagoa clara + ícone e nome em lagoa forte), sem faixa lateral. */
 .app--recolhida .nav__secao-cab:is([aria-current="true"], [aria-current="page"]) :is(.nav__secao-icone, .nav__secao-nome) { color: var(--cor-acao-texto); }
 .nav__ponto { position: absolute; top: calc(-1 * var(--esp-4)); right: calc(-1 * var(--esp-4)); width: var(--esp-8); height: var(--esp-8); border-radius: var(--raio-pilula); background: var(--cor-hoje-vivo); }
 /* O pop-out lateral da recolhida: preso à janela, na altura do ícone (posição estática), ao lado da sidebar. A borda
@@ -484,7 +484,8 @@ textarea.entrada { height: auto; min-height: var(--alt-120); padding: var(--esp-
 .tabela tbody tr { transition: background-color var(--mov-rapido) var(--curva-padrao); }
 .tabela tbody tr:last-child td { border-bottom: 0; }
 .tabela tbody tr:hover { background: var(--cor-hover); }
-.tabela tbody tr[aria-selected="true"], .tabela tbody tr.selecionada { background: var(--cor-acao-suave); box-shadow: inset var(--indicador-ativo) 0 0 var(--cor-acao); }
+.tabela tbody tr[aria-selected="true"], .tabela tbody tr.selecionada { background: var(--cor-acao-suave); }
+.tabela tbody tr:is([aria-selected="true"], .selecionada) > :first-child { color: var(--cor-acao-texto); }
 .tabela tbody tr.clicavel { cursor: pointer; }
 .tabela .num { text-align: right; }
 .tabela .col-acao { text-align: right; width: var(--traco-1); }
@@ -595,7 +596,38 @@ textarea.entrada { height: auto; min-height: var(--alt-120); padding: var(--esp-
 .flutua__cab p { color: var(--cor-texto-suave); margin-top: var(--esp-4); }
 .flutua__corpo { flex: 1; overflow-y: auto; padding: var(--esp-8) var(--esp-24) var(--esp-24); display: flex; flex-direction: column; gap: var(--esp-24); }
 .flutua__pe { display: flex; justify-content: flex-end; align-items: center; gap: var(--esp-8); padding: var(--esp-16) var(--esp-24); border-top: var(--traco-1) solid var(--cor-borda); }
+/* A ação principal (ou a de perigo) fica sempre por último, à direita, qualquer que seja a ordem no código (Cancelar e as secundárias antes). */
+.flutua__pe .botao--principal, .flutua__pe .botao--perigo { order: 1; }
 .modal--dialogo .flutua__pe { border-top: 0; padding-top: 0; }
+/* Pop-out de ação (docs/design-system/popout-de-acao.md): miniatura + título + contexto, fechar de contorno, campos em duas
+   colunas, o resumo ao vivo e o rodapé Cancelar + ação principal, sem fio (a janela é uma peça só). */
+.flutua__titulos { flex: 1; min-width: 0; }
+.flutua__miniatura { flex: none; display: grid; place-items: center; width: var(--controle-48); height: var(--controle-48); border-radius: var(--raio-16);
+  background: var(--cor-acao-suave); color: var(--cor-acao-texto); font: var(--tipo-nome); }
+.flutua__miniatura .icone { width: var(--esp-24); height: var(--esp-24); }
+.modal--acao { width: var(--larg-560); }
+.modal--acao .flutua__fechar .botao { border: var(--traco-1) solid var(--cor-fio-forte); border-radius: var(--raio-8); }
+.modal--acao .flutua__pe { border-top: 0; padding: 0 var(--esp-24) var(--esp-24); }
+/* Receber no balcão: a forma em pílulas grandes com ícone (uma escolha, dois sinais: fundo lagoa + borda de ação); "Dividir" é
+   ação de contorno tracejado ao lado. */
+.balcao-formas { display: flex; flex-wrap: wrap; gap: var(--esp-8); }
+.balcao-forma { display: inline-flex; align-items: center; gap: var(--esp-8); height: var(--controle-48); padding: 0 var(--esp-24); border-radius: var(--raio-pilula);
+  border: var(--traco-1) solid var(--cor-fio-forte); background: var(--cor-superficie); color: var(--cor-texto); font: var(--tipo-botao); cursor: pointer;
+  transition: background-color var(--mov-rapido) var(--curva-padrao), border-color var(--mov-rapido) var(--curva-padrao); }
+.balcao-forma:hover { border-color: var(--cor-borda-controle); }
+.balcao-forma .icone { color: var(--cor-texto-suave); }
+.balcao-forma[aria-checked="true"], .balcao-forma[aria-pressed="true"] { background: var(--cor-acao-suave); border-color: var(--cor-acao); color: var(--cor-acao-texto); }
+.balcao-forma[aria-checked="true"] .icone, .balcao-forma[aria-pressed="true"] .icone { color: var(--cor-acao-texto); }
+.balcao-forma--dividir { border-style: dashed; }
+@media (prefers-reduced-motion: reduce) { .balcao-forma { transition: none; } }
+.acao-campos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--esp-16); align-items: start; }
+.acao-campos > .acao-campos__largo { grid-column: 1 / -1; }
+.resumo-acao { display: flex; flex-direction: column; margin: 0; padding: var(--esp-8) var(--esp-16); border-radius: var(--raio-16); background: var(--cor-superficie-2); }
+.resumo-acao__linha { display: flex; align-items: center; justify-content: space-between; gap: var(--esp-16); min-height: var(--controle-40); }
+.resumo-acao__linha + .resumo-acao__linha { border-top: var(--traco-1) solid var(--cor-fio); }
+.resumo-acao__linha dt { color: var(--cor-texto-suave); }
+.resumo-acao__linha dd { display: flex; align-items: center; gap: var(--esp-8); margin: 0; font-variant-numeric: tabular-nums; }
+.resumo-acao__linha--forte dt, .resumo-acao__linha--forte dd { color: var(--cor-texto); font-weight: var(--peso-forte); }
 
 /* Comando global (Ctrl+K / ⌘K) */
 .comando { position: fixed; inset: 0; z-index: var(--z-comando); display: flex; justify-content: center; align-items: flex-start; padding-top: var(--alt-120); }
@@ -985,7 +1017,7 @@ h1[tabindex="-1"]:focus { outline: none; }
 /* ================= v6 · lista em tabela com o painel de detalhe no lugar (Contas a receber e a pagar) ================= */
 /* O detalhe abre logo abaixo da linha escolhida, com o fio de seleção continuando; a ação principal fica no pé. */
 .tabela tbody tr.tabela__detalhe, .tabela tbody tr.tabela__detalhe:hover { background: var(--cor-superficie); }
-.tabela tr.tabela__detalhe > td { height: auto; padding: var(--esp-16) var(--esp-24) var(--esp-24); white-space: normal; box-shadow: inset var(--indicador-ativo) 0 0 var(--cor-acao); }
+.tabela tr.tabela__detalhe > td { height: auto; padding: var(--esp-16) var(--esp-24) var(--esp-24); white-space: normal; background: var(--cor-acao-suave); }
 .detalhe-na-linha { display: flex; flex-direction: column; gap: var(--esp-16); animation: aparece var(--mov-normal) var(--curva-entrada); }
 .detalhe-na-linha .dados { max-width: var(--larg-480); }
 .tabela tbody tr.clicavel:focus-visible { outline: var(--traco-2) solid var(--cor-foco); outline-offset: calc(var(--traco-2) * -1); }
@@ -1288,3 +1320,51 @@ body:has(.sobreposto:not([data-fantasma])) .pilha-de-avisos { z-index: var(--z-v
 .paginacao__pag { border: 0; background: none; cursor: pointer; }
 .paginacao__pag:disabled { color: var(--cor-texto-suave); cursor: default; background: none; }
 .paginacao__reticencias { min-width: var(--controle-32); text-align: center; color: var(--cor-texto-suave); }
+
+/* ================= Pop-out de escolha (CampoEscolha; docs/design-system/padroes-de-ux.md) =================
+   O campo da v6 (.escolha) abre, logo abaixo, um pop-out grande com busca e a lista: cada opção com nome, apoio e selo;
+   a escolhida com dois sinais, fundo em lagoa clara e texto em lagoa, sem faixa lateral (decisão do dono, 19/11; docs/design-system/item-ativo.md); na grade, o ✓ e o fio em lagoa. Na grade (horários), pílulas lado a lado. */
+.campo-escolha { display: flex; width: 100%; }
+.campo-escolha__valor { display: flex; align-items: baseline; gap: var(--esp-8); min-width: 0; overflow: hidden; }
+.campo-escolha__valor > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.popout--escolha { width: max(100%, var(--larg-popout)); max-width: var(--larg-popout-max); padding: var(--esp-16); gap: var(--esp-8); }
+.popout--escolha-grade { width: max(100%, var(--larg-popout-max)); }
+.campo-escolha__busca { position: relative; display: block; }
+.campo-escolha__busca > .icone { position: absolute; left: var(--esp-16); top: 50%; transform: translateY(-50%); color: var(--cor-texto-suave); pointer-events: none; }
+.campo-escolha__busca > .entrada { padding-left: var(--esp-40); }
+.campo-escolha__lista { display: flex; flex-direction: column; gap: var(--esp-4); max-height: var(--alt-320); overflow-y: auto; outline: none; margin: 0 calc(-1 * var(--esp-8)); padding: 0 var(--esp-8); }
+.campo-escolha__lista--grade { flex-direction: row; flex-wrap: wrap; gap: var(--esp-8); }
+.campo-escolha__grupo { width: 100%; margin: var(--esp-8) 0 0; font: var(--tipo-rotulo); color: var(--cor-texto-suave); }
+.campo-escolha__grupo:first-child { margin-top: 0; }
+.campo-escolha__opcao {
+  position: relative; display: flex; align-items: center; gap: var(--esp-8); min-height: var(--controle-40); padding: var(--esp-8) var(--esp-16);
+  border-radius: var(--raio-8); color: var(--cor-texto); cursor: pointer;
+  transition: background-color var(--mov-rapido) var(--curva-padrao);
+}
+.campo-escolha__opcao > .icone { color: var(--cor-acao-texto); flex: none; }
+.campo-escolha__texto { display: flex; flex-direction: column; gap: var(--esp-4); flex: 1; min-width: 0; }
+.campo-escolha__rotulo { font: var(--tipo-corpo); }
+.campo-escolha__apoio { font: var(--tipo-meta); color: var(--cor-texto-suave); }
+.campo-escolha__opcao--ativa { background: var(--cor-hover); }
+.campo-escolha__lista:focus-visible .campo-escolha__opcao--ativa,
+.campo-escolha__busca:focus-within ~ .campo-escolha__lista .campo-escolha__opcao--ativa { outline: var(--traco-2) solid var(--cor-foco); outline-offset: calc(-1 * var(--traco-2)); }
+.campo-escolha__opcao--escolhida { background: var(--cor-acao-suave); }
+.campo-escolha__opcao--escolhida .campo-escolha__rotulo { color: var(--cor-acao-texto); }
+.campo-escolha__opcao--fora { cursor: not-allowed; }
+.campo-escolha__opcao--fora .campo-escolha__rotulo { color: var(--cor-texto-suave); }
+.campo-escolha__lista--grade .campo-escolha__opcao { min-height: var(--controle-32); padding: 0 var(--esp-16); border: var(--traco-1) solid var(--cor-borda); border-radius: var(--raio-pilula); font-variant-numeric: var(--numeros); }
+.campo-escolha__lista--grade .campo-escolha__opcao--escolhida { border-color: var(--cor-acao); }
+.campo-escolha__lista--grade .campo-escolha__texto { flex: none; }
+.campo-escolha__nada { margin: 0; padding: var(--esp-16) 0; font: var(--tipo-corpo); color: var(--cor-texto-suave); text-align: center; }
+@media (prefers-reduced-motion: reduce) { .campo-escolha__opcao { transition: none; } }
+/* ================= Sidebar: mais usados e atalhos (comportamento do UX; o visual final é do Design) =================
+   O bloco "Fixos" fica acima dos grupos, sem título, separado por um fio. A tecla do atalho (G e a letra) aparece só no
+   hover e no foco, à direita, e nunca junto da contagem (a contagem vence). Recolhida, nada disso aparece. */
+.nav__fixos { padding-bottom: var(--esp-8); margin-bottom: var(--esp-8); border-bottom: var(--traco-1) solid var(--cor-borda); }
+.nav__tecla { display: none; margin-left: auto; font: var(--tipo-meta); color: var(--cor-texto-suave); }
+.nav__item:hover .nav__tecla, .nav__item:focus-visible .nav__tecla { display: inline; }
+.nav__item:has(.nav__conta) .nav__tecla, .app--recolhida .nav__tecla { display: none; }
+/* A lista de atalhos (tecla "?"): a tecla à esquerda, o que faz à direita. */
+.atalhos { display: grid; grid-template-columns: minmax(var(--larg-160), auto) 1fr; gap: var(--esp-8) var(--esp-16); margin: 0; align-items: center; font: var(--tipo-corpo); }
+.atalhos dt { display: flex; gap: var(--esp-4); }
+.atalhos dd { margin: 0; }

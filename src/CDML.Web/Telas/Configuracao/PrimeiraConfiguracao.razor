@@ -12,11 +12,12 @@
    ação principal: o "Configurar" do primeiro passo que falta; os outros, botão de texto. *@
 
 <PageTitle>Primeira configuração · CDML</PageTitle>
-<CabecalhoDaPagina Titulo="Primeira configuração" Serve="O que falta configurar antes do primeiro atendimento: dados da clínica, profissionais, salas, agenda, preços do particular, pagamento e equipe. Cada passo abre a tela de Cadastros dele; o progresso fica salvo.">
+<CabecalhoDaPagina Titulo="Primeira configuração" Serve="O que falta configurar antes do primeiro atendimento. Cada passo abre a tela dele; o progresso fica salvo.">
     <Selos>
         @if (_leitura.Dado is { } r)
         {
-            <Selo Texto="@(r.ProntoParaAbrir ? "Pronta para abrir" : $"{r.Prontos} de {r.Passos.Count} prontos")" Tipo="@(r.ProntoParaAbrir ? "sucesso" : "atencao")" data-progresso />
+            var (progresso, tomDoProgresso) = PassosDaPrimeiraConfiguracao.Progresso(r);
+            <Selo Texto="@progresso" Tipo="@tomDoProgresso" data-progresso />
         }
     </Selos>
 </CabecalhoDaPagina>
@@ -44,7 +45,11 @@
                         <td><Selo Texto="@situacao" Tipo="@tom" /></td>
                         <td class="@(p.Pronto ? "suave" : null)">@p.Frase</td>
                         <td class="num">
-                            @if (acao != AcaoDoPasso.Nenhuma)
+                            @if (acao == AcaoDoPasso.Abrir)
+                            {
+                                <Botao Tipo="texto" Compacto="true" Href="@p.Endereco" data-abrir-passo="@p.Id">Abrir</Botao>
+                            }
+                            else if (acao != AcaoDoPasso.Nenhuma)
                             {
                                 <Botao Tipo="@(acao == AcaoDoPasso.Principal ? "principal" : "texto")" Compacto="true" Href="@p.Endereco" data-configurar="@p.Id">Configurar</Botao>
                             }

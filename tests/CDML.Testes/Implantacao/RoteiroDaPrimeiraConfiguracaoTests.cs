@@ -85,7 +85,8 @@ public class RoteiroDaPrimeiraConfiguracaoTests : ContextoDasTelas
         acoes["particular"].Should().Be(AcaoDoPasso.Texto);
         acoes["usuarios"].Should().Be(AcaoDoPasso.Nenhuma, "sem permissão de abrir Usuários e acessos, nada de botão que leva a 'sem permissão'");
         acoes.Values.Count(a => a == AcaoDoPasso.Principal).Should().Be(1, "uma ação principal por vista");
-        r.Passos.Where(p => p.Pronto).Should().OnlyContain(p => acoes[p.Id] == AcaoDoPasso.Nenhuma);
+        r.Passos.Where(p => p.Pronto).Should().OnlyContain(p => acoes[p.Id] == AcaoDoPasso.Abrir, "todo passo abre a tela dele, também o pronto");
+        PassosDaPrimeiraConfiguracao.Progresso(r).Should().Be(("Faltam 3 passos", "atencao"));
         PassosDaPrimeiraConfiguracao.Situacao(r.Passos.Single(p => p.Id == "salas")).Should().Be(("Falta", "atencao"));
     }
 
@@ -109,7 +110,8 @@ public class RoteiroDaPrimeiraConfiguracaoTests : ContextoDasTelas
         var tela = RenderComponent<PrimeiraConfiguracao>();
         Esperar(tela, () => tela.FindAll("[data-roteiro]").Count == 1);
         tela.FindAll("tr[data-passo]").Should().HaveCount(7, "os sete passos numa tabela na largura toda");
-        tela.Find("[data-progresso]").TextContent.Should().Contain("6 de 7 prontos");
+        tela.Find("[data-progresso]").TextContent.Should().Contain("Falta 1 passo");
+        tela.FindAll("[data-abrir-passo]").Should().HaveCount(6, "os passos prontos também abrem (para rever)");
         tela.FindAll(".botao--principal").Should().ContainSingle("uma ação principal: o Configurar do próximo passo");
         tela.FindAll("[data-configurar]").Should().ContainSingle().Which.GetAttribute("data-configurar").Should().Be("particular");
         tela.Markup.Should().NotContain("4/7").And.NotContain("Primeira configuração ·", "o progresso fica só no selo do cabeçalho");
