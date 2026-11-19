@@ -149,14 +149,9 @@ public sealed partial class RoteiroDoDiaDaClinicaTests(AmbienteDosRobos ambiente
                 s.Passo($"sem o encaixe, segue com {nome} (particular da Dra. Lívia marcado para hoje)");
             }
 
-            s.Passo($"abrir {nome} e Registrar chegada");
+            s.Passo($"abrir {nome}: conferência e recebimento no mesmo pop-out (rodada v13: o particular paga na chegada)");
             await p.Locator("tbody tr").Filter(new() { HasText = nome }).First.ClickAsync();
-            await p.GetByRole(AriaRole.Button, new() { Name = "Registrar chegada" }).ClickAsync();
-            await Expect(p.GetByRole(AriaRole.Button, new() { Name = "Registrar chegada" })).ToBeHiddenAsync();
-            await s.EsperarAsync();
-            s.Passo("no detalhe grande, já na recepção: Receber em dinheiro (o particular paga antes)");
-            await p.Locator("[data-detalhe-grande]").GetByRole(AriaRole.Button, new() { Name = "Receber", Exact = true }).ClickAsync();
-            var receber = Ajuda.Janela(p, $"Receber · {nome}");
+            var receber = p.Locator("[data-receber-na-chegada]");
             await Ajuda.AbaAsync(receber.Locator("#aba-dinheiro"));
             var valor = await receber.Locator("#rb-valor").CountAsync() > 0 ? await receber.Locator("#rb-valor").InputValueAsync() : "da tabela";
             if (string.IsNullOrWhiteSpace(valor) || valor == "0,00")
@@ -168,8 +163,8 @@ public sealed partial class RoteiroDoDiaDaClinicaTests(AmbienteDosRobos ambiente
                 await receber.Locator("#rb-motivo").PressAsync("Tab");
             }
 
-            await receber.GetByRole(AriaRole.Button, new() { NameRegex = ReceberRs() }).ClickAsync();
-            await Expect(receber).ToBeHiddenAsync();
+            await receber.GetByRole(AriaRole.Button, new() { NameRegex = new("^Receber R\\$.* e registrar chegada$") }).ClickAsync();
+            await s.EsperarAsync();
             await Ajuda.FecharDetalheAsync(p);
         }, "recepção cadastra");
 

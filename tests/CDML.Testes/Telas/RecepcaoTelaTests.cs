@@ -56,7 +56,13 @@ public class RecepcaoTelaTests : ContextoDasTelas
         NaFila(t, () => particular.Click());
         Esperar(t, () => t.FindAll("[data-chegada]").Count == 1);
         t.FindAll("#ch-convenio").Should().BeEmpty("particular é o caminho principal");
-        t.FindAll("[data-acao=receber]").Should().ContainSingle("o particular paga antes ou depois da consulta");
+        // Rodada v13 (dono): o particular paga na chegada. A conferência em cima, o recebimento embutido embaixo, no mesmo pop-out;
+        // o pé dele faz os dois atos, e o "Registrar chegada" sozinho sai do rodapé (uma ação principal).
+        particular.QuerySelector("[data-acao-rapida]")!.GetAttribute("data-acao-rapida").Should().Be("receber", "a linha a receber tem uma ação só");
+        Esperar(t, () => t.FindAll("[data-receber-na-chegada] [data-pe-do-receber]").Count == 1);
+        t.Find("[data-receber-na-chegada] [data-pe-do-receber]").TextContent.Should().Contain("e registrar chegada").And.Contain("Só registrar a chegada");
+        t.FindAll("[data-acao=chegada]").Should().BeEmpty();
+        t.FindAll("[data-acao=receber]").Where(b => b.Closest("[data-receber-na-chegada]") is null).Should().BeEmpty("o recebimento já está no pop-out");
         NaFila(t, () => t.Find("[data-acao=por-convenio]").Click());
         Esperar(t, () => t.FindAll("#ch-convenio").Count == 1);
     }

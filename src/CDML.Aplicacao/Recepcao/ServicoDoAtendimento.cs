@@ -16,7 +16,8 @@ namespace CDML.Aplicacao.Recepcao;
 /// caso de uso do faturamento (ServicoDeGuias.AdicionarRascunhoAsync) no MESMO salvamento; se o rascunho não puder nascer, o
 /// atendimento fica atendido com "guia pendente" e o motivo, e o faturamento resolve (docs/decisoes/recepcao.md).
 /// </summary>
-public sealed class ServicoDoAtendimento(IDadosDoFinanceiro dados, IUsuarioAtual usuario, IRelogio relogio, ICalendarioDeDiasUteis calendario)
+public sealed class ServicoDoAtendimento(IDadosDoFinanceiro dados, IUsuarioAtual usuario, IRelogio relogio, ICalendarioDeDiasUteis calendario,
+    IPagamentoDoAtendimento? pagamento = null)
     : BaseDaRecepcao(dados, usuario, relogio, calendario), IServicoDoAtendimento
 {
     /// <summary>Quantas vezes o salvamento tenta de novo quando outra guia pegou o mesmo número no mesmo instante.</summary>
@@ -88,8 +89,30 @@ public sealed class ServicoDoAtendimento(IDadosDoFinanceiro dados, IUsuarioAtual
         ExecutarAsync(PermissoesDaRecepcao.RegistrarChegada, async () =>
         {
             var a = await AgendamentoAsync(agendamentoId, ct).ConfigureAwait(false);
+            if (a.Situacao == SituacaoDoAgendamento.Chegou) await TravaDoPagamento.ExigirPagoAsync(Dados, pagamento, a, ct).ConfigureAwait(false);
             a.IniciarAtendimento(Agora);
             Auditar("recepcao.em-atendimento", nameof(Agendamento), a.Id, $"Atendimento iniciado às {Agora:HH\\:mm}");
+            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+        }, ct);
+
+    /// <summary>"Liberar sem pagamento" (rodada v13): o particular que ainda não pagou pode ser chamado e atendido; motivo e trilha.</summary>
+    public Task<Resultado> LiberarSemPagamentoAsync(Guid agendamentoId, string? motivo, CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDaRecepcao.LiberarSemPagamento, async () =>
+        {
+            var a = await AgendamentoAsync(agendamentoId, ct).ConfigureAwait(false);
+            if (a.ConvenioId is not null)
+            {
+                throw new RegraVioladaException("Atendimento de convênio: não há pagamento a liberar.", "pagamento");
+            }
+
+            if (await Dados.ExisteAsync(Dados.Ler<LiberacaoDoPagamento>().Where(l => l.AgendamentoId == a.Id), ct).ConfigureAwait(false))
+            {
+                throw new RegraVioladaException("Este atendimento já foi liberado sem pagamento.", "pagamento");
+            }
+
+            var l = LiberacaoDoPagamento.Registrar(a.Id, motivo, Autor, Agora);
+            Dados.Adicionar(l);
+            Auditar("recepcao.liberado-sem-pagamento", nameof(Agendamento), a.Id, "Liberado para ser chamado e atendido sem pagamento", l.Motivo);
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
         }, ct);
 

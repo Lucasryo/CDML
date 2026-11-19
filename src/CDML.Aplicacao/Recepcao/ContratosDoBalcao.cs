@@ -213,3 +213,13 @@ public interface IServicoDaTabelaDoParticular
 
     Task<Resultado> DefinirContasAsync(Guid? contaDoPix, Guid? contaDosCartoes, Guid? categoriaDaReceita, CancellationToken ct = default);
 }
+
+/// <summary>
+/// A porta da trava "Chamar/Iniciar só com pagamento" (rodada v13): quanto falta receber para o atendimento começar, sem permissão
+/// do balcão (quem chama é o médico, a enfermagem ou a recepção) e sem salvar. Nulo: nada a receber (convênio, já pago, sessão de
+/// pacote pago, retorno no prazo, sem preço na tabela, outro dia). Implementada pelo Financeiro (o balcão); a trava é da Clínica.
+/// </summary>
+public interface IPagamentoDoAtendimento
+{
+    Task<decimal?> FaltaReceberParaEntrarAsync(Guid agendamentoId, CancellationToken ct = default);
+}
