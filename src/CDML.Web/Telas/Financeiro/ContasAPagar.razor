@@ -87,7 +87,7 @@
             }
             <div class="pilha g-16" @onkeydown="TeclaNaLista">
                 <TabelaExtrato TItem="ContaAPagar" Itens="l.Itens" Chave="c => c.Id" Legenda="Contas a pagar, por vencimento" RotuloDoDetalhe="Detalhe da conta"
-                               TituloDoDetalhe="c => c.Credor" TituloDoVazio="Nenhuma conta escolhida" IconeDoVazio="pagar" TextoDoVazio="Clique numa conta para ver o detalhe e registrar o pagamento."
+                               TituloDoDetalhe="c => c.Credor" DetalheGrande="true"
                                Selecionado="_selecionada" SelecionadoChanged="Selecionar" OnAbrir="PagarPeloTecladoAsync" Resolvido="_mudou" Novas="_novas">
                     <Cabecalho><th scope="col" class="col-folga">Credor</th><th scope="col" class="num">Valor</th><th scope="col">Situação e vencimento</th><th scope="col" class="col-acao"><span class="so-leitor">Ação</span></th></Cabecalho>
                     <Linha Context="c">
@@ -120,14 +120,19 @@
                     </Linha>
                     <Total><td class="quebra">Total desta lista (@Formato.Quantos(l.Itens.Count, "conta", "contas"))</td><td class="num" data-total-da-lista><Valor Quantia="-l.TotalDosItens" Tamanho="medio" /></td><td colspan="2"></td></Total>
                     <ApoioDoDetalhe Context="c"><Selo Texto="@Rotulos.De(c.Situacao)" Tipo="@Rotulos.TipoDe(c.Situacao)" /><span class="suave t-12" data-vencimento-relativo>vencimento: @Formato.DataRelativa(c.Vencimento, Relogio.Hoje)</span></ApoioDoDetalhe>
+                    <MiniaturaDoDetalhe Context="c"><Icone Nome="pagar" /></MiniaturaDoDetalhe>
                     <Detalhe Context="c">
-                        <dl class="dados" data-dados-da-conta>
-                            <dt>Descrição</dt><dd>@c.Descricao</dd>
-                            <dt>Categoria</dt><dd>@c.Categoria</dd>
-                            <dt>Parcela</dt><dd>@c.Parcela@(c.Recorrente && c.Parcela != "recorrente" ? " · recorrente" : "")</dd>
-                            <dt>Vencimento</dt><dd>@Formato.Data(c.Vencimento)</dd>
-                            <dt>Valor</dt><dd>@Formato.Dinheiro(c.Valor)</dd>
-                        </dl>
+                        <div class="detalhe-grande__colunas" data-dados-da-conta>
+                            <dl class="dados">
+                                <dt>Descrição</dt><dd>@c.Descricao</dd>
+                                <dt>Categoria</dt><dd>@c.Categoria</dd>
+                                <dt>Parcela</dt><dd>@c.Parcela@(c.Recorrente && c.Parcela != "recorrente" ? " · recorrente" : "")</dd>
+                            </dl>
+                            <dl class="dados">
+                                <dt>Vencimento</dt><dd>@Formato.Data(c.Vencimento)</dd>
+                                <dt>Valor</dt><dd>@Formato.Dinheiro(c.Valor)</dd>
+                            </dl>
+                        </div>
                         <div class="detalhe__pe">
                             @if (c.Situacao == SituacaoDaConta.AguardandoAprovacao)
                             {
