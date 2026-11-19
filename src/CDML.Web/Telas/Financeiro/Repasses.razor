@@ -236,7 +236,7 @@ else
                             <CampoData Rotulo="Vencimento da conta a pagar" Id="rp-vencimento" @bind-Valor="_vencimento" Erro="@_rFechar?.Erro("Vencimento")" />
                             @if (d.QuemRecebe.Count > 0 || _rFechar?.Erro("Contraparte") is not null)
                             {
-                                <CampoSelecao Rotulo="Quem recebe" Id="rp-quem" Opcoes="@Opcoes(d.QuemRecebe)" @bind-Valor="_quemRecebe" Erro="@_rFechar?.Erro("Contraparte")"
+                                <CampoEscolha Rotulo="Quem recebe" Id="rp-quem" Opcoes="@EscolhaDe(d.QuemRecebe)" Escolha="Escolha quem recebe" Procurar="Nome ou documento" @bind-Valor="_quemRecebe" Erro="@_rFechar?.Erro("Contraparte")"
                                               Dica="@(d.QuemRecebe.Count == 0 ? "Cadastre o profissional em Cadastros, como quem recebe pagamentos." : "Fica ligado ao profissional para os próximos repasses.")" />
                             }
                             @if (d.Categorias.Count > 0 || _rFechar?.Erro("Categoria") is not null)
@@ -302,7 +302,7 @@ else
         {
             @if (_rRegra is { Ok: false } recusa && recusa.Erros.Count == 0) {<Aviso Tipo="erro">@recusa.Mensagem</Aviso>}
             <div class="grade grade--2">
-                <CampoSelecao Rotulo="Profissional" Id="rg-profissional" Opcoes="@Opcoes(_opcoes?.Profissionais)" @bind-Valor="f.Profissional" Erro="@_rRegra?.Erro("Profissional")" data-foco />
+                <CampoEscolha Rotulo="Profissional" Id="rg-profissional" Opcoes="@EscolhaDe(_opcoes?.Profissionais)" @bind-Valor="f.Profissional" Escolha="Escolha o profissional" Procurar="Nome ou especialidade" Erro="@_rRegra?.Erro("Profissional")" data-foco />
                 <CampoSelecao Rotulo="Vale para" Id="rg-origem" Opcoes="Origens" @bind-Valor="f.Origem" Erro="@_rRegra?.Erro("Origem")" />
             </div>
             @if (f.Origem == nameof(OrigemDaRegra.Particular))
@@ -313,8 +313,8 @@ else
                 </div>
             }
             <div class="grade grade--2">
-                <CampoSelecao Rotulo="Convênio" Id="rg-convenio" Opcoes="@Opcoes(_opcoes?.Convenios)" @bind-Valor="f.Convenio" Escolha="Todos os convênios" Opcional="true" Erro="@_rRegra?.Erro("Convenio")" />
-                <CampoSelecao Rotulo="Procedimento" Id="rg-procedimento" Opcoes="@Procedimentos()" @bind-Valor="f.Procedimento" Escolha="Todos os procedimentos" Opcional="true" Erro="@_rRegra?.Erro("Procedimento")" />
+                <CampoEscolha Rotulo="Convênio" Id="rg-convenio" Opcoes="@([new(Todos, "Todos os convênios"), .. EscolhaDe(_opcoes?.Convenios)])" Valor="@(f.Convenio ?? Todos)" ValorChanged="v => f.Convenio = SemTodos(v)" Opcional="true" Procurar="Nome do convênio" Erro="@_rRegra?.Erro("Convenio")" />
+                <CampoEscolha Rotulo="Procedimento" Id="rg-procedimento" Opcoes="@([new(Todos, "Todos os procedimentos"), .. EscolhaDeProcedimento()])" Valor="@(f.Procedimento ?? Todos)" ValorChanged="v => f.Procedimento = SemTodos(v)" Opcional="true" Procurar="Nome ou código TUSS" Erro="@_rRegra?.Erro("Procedimento")" />
             </div>
             <div class="grade grade--2">
                 <CampoSelecao Rotulo="Tipo" Id="rg-tipo" Opcoes="Tipos" Valor="@f.Tipo.ToString()" ValorChanged="v => TrocarTipo(f, v)" Erro="@_rRegra?.Erro("Tipo")" />
@@ -580,7 +580,15 @@ else
 
     private static IReadOnlyList<Opcao> Opcoes(IReadOnlyList<OpcaoDeLista>? lista) => (lista ?? []).Select(o => new Opcao(o.Id.ToString(), o.Detalhe is null ? o.Rotulo : $"{o.Rotulo} · {o.Detalhe}")).ToList();
 
-    private IReadOnlyList<Opcao> Procedimentos() => (_opcoes?.Procedimentos ?? []).Select(p => new Opcao(p.Codigo, $"{p.Descricao} ({p.Codigo})")).ToList();
+    // O pop-out de escolha (padroes-de-ux §1): listas do cadastro com busca e o apoio que ajuda a decidir. "Todos" é o valor
+    // vazio, que volta a nulo ao gravar (o pop-out não tem a opção vazia do select).
+    private const string Todos = "";
+    private static string? SemTodos(string? v) => string.IsNullOrEmpty(v) ? null : v;
+    private static List<OpcaoDeEscolha> EscolhaDe(IReadOnlyList<OpcaoDeLista>? lista) =>
+        [.. (lista ?? []).Select(o => new OpcaoDeEscolha(o.Id.ToString(), o.Rotulo, Apoio: o.Detalhe))];
+    private List<OpcaoDeEscolha> EscolhaDeProcedimento() =>
+        [.. (_opcoes?.Procedimentos ?? []).Select(p => new OpcaoDeEscolha(p.Codigo, p.Descricao, Apoio: $"TUSS {p.Codigo}"))];
+
 
     /// <summary>As iniciais para o círculo da lista, sem o título ("Dra. Helena Prado" → "HP").</summary>
     private static string Iniciais(string nome)
