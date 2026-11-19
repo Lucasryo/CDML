@@ -273,23 +273,45 @@ public sealed class ServicoDePacientes(IDadosDoFinanceiro dados, IUsuarioAtual u
         ExecutarAsync(PermissoesDaRecepcao.CadastrarPaciente, async () =>
         {
             ArgumentNullException.ThrowIfNull(dados);
+            // Todos os campos de uma vez (lição 3): o balcão corrige nome, nascimento, telefone e CPF num clique só.
+            var erros = new List<ErroDeCampo>();
             if (string.IsNullOrWhiteSpace(dados.Nome))
             {
-                throw new RegraVioladaException("Informe o nome completo, como no documento.", "nome");
+                erros.Add(new ErroDeCampo("nome", "Informe o nome completo, como no documento."));
             }
 
-            if (dados.DataDeNascimento is null)
+            if (dados.DataDeNascimento is not { } nascimento)
             {
-                throw new RegraVioladaException("Informe a data de nascimento: ela separa homônimos e dá a prioridade pela idade.", "dataDeNascimento");
+                erros.Add(new ErroDeCampo("dataDeNascimento", "Informe a data de nascimento: ela separa homônimos e dá a prioridade pela idade."));
+            }
+            else if (nascimento > Hoje)
+            {
+                erros.Add(new ErroDeCampo("dataDeNascimento", "A data de nascimento não pode ser depois de hoje: confira o ano."));
             }
 
             if (string.IsNullOrWhiteSpace(dados.Telefone))
             {
-                throw new RegraVioladaException("Informe um telefone para contato (do responsável, se for criança).", "telefone");
+                erros.Add(new ErroDeCampo("telefone", "Informe um telefone para contato (do responsável, se for criança)."));
+            }
+            else
+            {
+                try { Paciente.Telefone(dados.Telefone, "telefone"); }
+                catch (RegraVioladaException e) { erros.Add(new ErroDeCampo(e.Campo ?? "telefone", e.Message)); }
             }
 
-            var cpf = string.IsNullOrWhiteSpace(dados.Cpf) ? null : await ConferirCpfAsync(dados.Cpf, null, ct).ConfigureAwait(false);
-            var completo = new DadosDoPaciente(dados.Nome.Trim(), null, dados.DataDeNascimento, cpf, SexoDoPaciente.NaoInformado, dados.Telefone, null, null, null,
+            string? cpf = null;
+            if (!string.IsNullOrWhiteSpace(dados.Cpf))
+            {
+                try { cpf = await ConferirCpfAsync(dados.Cpf, null, ct).ConfigureAwait(false); }
+                catch (RegraVioladaException e) when (e is not RegrasVioladasException) { erros.Add(new ErroDeCampo(e.Campo ?? "cpf", e.Message)); }
+            }
+
+            if (erros.Count > 0)
+            {
+                throw new RegrasVioladasException(erros);
+            }
+
+            var completo = new DadosDoPaciente(dados.Nome!.Trim(), null, dados.DataDeNascimento, cpf, SexoDoPaciente.NaoInformado, dados.Telefone, null, null, null,
                 false, false, false, null, dados.ResponsavelNome, null, null, null, null, dados.ConfirmarHomonimo);
             await ConferirHomonimoAsync(completo, null, ct).ConfigureAwait(false);
             var contraparte = Contraparte.Criar(TipoDeContraparte.Paciente, completo.Nome, cpf, Agora);
