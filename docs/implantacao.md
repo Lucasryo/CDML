@@ -63,7 +63,10 @@ Fuso da máquina indiferente: a aplicação usa sempre a hora de Brasília.
    `deploy/postgres/pg_hba.exemplo` e `deploy/postgres/producao.conf` em `conf.d/`. Papel de
    replicação: `CREATE ROLE replicacao REPLICATION LOGIN PASSWORD '<gere uma frase longa>'`.
 2. **Configuração.** `deploy/config/cdml.env.exemplo` → `/etc/cdml/cdml.env` (root:cdml, 0640),
-   trocando o nome do sistema e o da clínica. `deploy/config/operacao.env.exemplo` →
+   trocando o nome do sistema e o da clínica. Crie a pasta dos arquivos antes de ligar:
+   `install -d -o cdml -g cdml -m 0750 /var/lib/cdml/arquivos` (é a `Arquivos__Pasta`; sem ela, Meu dia, Documentos e
+   Conciliação falham com "Read-only file system"). Os arquivos dessa pasta **não** estão no backup do banco: entram na
+   cópia diária da seção 4. `deploy/config/operacao.env.exemplo` →
    `/etc/cdml/operacao.env` (root, 0600) com `PAPEL=producao`.
 3. **Aplicação.** `deploy/scripts/atualizar-aplicacao.sh pacote.tar.gz` (o pacote é a saída de
    `dotnet publish src/CDML.Web -c Release` gerada na integração, com a migração do banco junto).
@@ -253,6 +256,10 @@ Registros no DNS do domínio (exemplo com `clinica.exemplo` e `<IP da VPS>`):
 
 Sem MX: a caixa "não responda" não recebe. Um MX nulo (`0 .`) **não** se usa: provedores recusam remetente de domínio
 que declara não receber. Relatório de DMARC (`rua=`) só quando existir uma caixa para recebê-lo.
+
+**Ordem ao ligar o SMTP:** `Email__Modo=Smtp` só depois que a versão no ar conhecer o modo. Uma versão anterior
+recusa o valor e **não sobe** — o que vale também para `voltar-versao.sh` para uma versão sem SMTP: comente a linha antes
+de voltar (as duas cores leem o mesmo `cdml.env`).
 
 Configuração da aplicação em `/etc/cdml/cdml.env` (nomes finais combinados no PR do envio): servidor `localhost`,
 porta `25`, sem usuário e sem senha, e o remetente. Nada disso é segredo; mesmo assim, fica só na máquina.

@@ -6,7 +6,6 @@ using CDML.Web.Contratos;
 using CDML.Web.Ligacoes;
 using FluentAssertions;
 using CDML.Aplicacao.Financeiro.Dados;
-using CDML.Integracoes.Email;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.DependencyInjection;
 using D = CDML.Dominio.Cadastros;
@@ -209,11 +208,7 @@ public sealed class LigacoesSobreOMotorTests
         (await cadastros.ContasAsync()).Should().ContainSingle(c => c.Nome == "Banco Pioneiro");
         (await cadastros.CategoriasAsync()).Should().NotBeEmpty();
         var integracoes = await Integracoes(a).LerAsync();
-        integracoes.Email.Configurado.Should().BeFalse("sem as variáveis do servidor, a tela diz o que falta");
-        integracoes.Email.Modo.Should().Be(ModoDoEmail.Desligado);
-        (integracoes.Email.Rotulo, integracoes.Email.TomDoRotulo).Should().Be(("Desligado", ""));
-        integracoes.Email.Pendencias.Should().ContainSingle().Which.Should().Contain("Email__Modo");
-        integracoes.Email.UltimoTeste.Should().BeNull();
+        integracoes.Pix.Should().NotBeNull("a leitura das integrações responde sem o e-mail, que é do servidor");
     }
 
     [FatoComBanco]
@@ -235,84 +230,8 @@ public sealed class LigacoesSobreOMotorTests
         (await tela.RecorrentesAsync()).Should().ContainSingle(r => r.Id == recorrente.Id && r.Ativa, "reativar volta a mesma, sem criar outra");
     }
 
-    private static IntegracoesSobreOMotor Integracoes(AmbienteComBanco a, IEnvioDeEmail? envio = null, OpcoesDeEmail? opcoes = null) =>
-        new(a.Servico<IServicoDeConfiguracaoDoFinanceiro>(), a.Servico<IServicoDeFeriadosLocais>(),
-            new VerificacaoDoEmail(a.Servico<IDadosDoFinanceiro>(), a.Usuario, a.Relogio, envio ?? new EmailDesligado(), Options.Create(opcoes ?? new OpcoesDeEmail())),
-            a.Relogio, Vazio);
-
-    [FatoComBanco]
-    public async Task Email_de_teste_pela_tela_no_modo_arquivo_volta_aceito_e_vira_o_ultimo_teste()
-    {
-        await using var a = await AmbienteComBanco.CriarAsync();
-        var pasta = Path.Combine(Path.GetTempPath(), "cdml-email-tela-" + Guid.NewGuid().ToString("N"));
-        try
-        {
-            var opcoes = new OpcoesDeEmail { Modo = ModoDeEmail.Arquivo, Remetente = "Clínica Fictícia <financeiro@clinica-ficticia.exemplo>", Arquivo = new OpcoesDoArquivo { Pasta = pasta } };
-            var tela = Integracoes(a, new EmailEmArquivo(Options.Create(opcoes), a.Relogio), opcoes);
-
-            (await tela.EnviarEmailDeTesteAsync(" ")).Erro("Para").Should().Contain("Digite o endereço");
-            var invalido = await tela.EnviarEmailDeTesteAsync("sem-arroba");
-            invalido.Ok.Should().BeFalse();
-            invalido.Erro("Para").Should().Contain("endereço de e-mail válido");
-
-            var r = await tela.EnviarEmailDeTesteAsync("gestora.ficticia@exemplo.com.br");
-            r.Ok.Should().BeTrue(r.Mensagem);
-            r.Desfecho.Should().Be(DesfechoDoTesteDeEmail.Aceito);
-            r.Mensagem.Should().Contain("Nada foi enviado");
-            r.Email!.UltimoTeste.Should().BeEquivalentTo(new UltimoTesteDeEmailNaTela(a.Relogio.Agora, "Renata Gestora", "g***@exemplo.com.br", DesfechoDoTesteDeEmail.Aceito, r.Mensagem));
-            Directory.GetFiles(pasta, "*.eml").Should().ContainSingle();
-
-            var lido = (await tela.LerAsync()).Email;
-            lido.Modo.Should().Be(ModoDoEmail.Arquivo);
-            lido.Configurado.Should().BeTrue();
-            lido.Remetente.Should().Be("Clínica Fictícia <financeiro@clinica-ficticia.exemplo>");
-            lido.Pendencias.Should().BeEmpty();
-            lido.Rotulo.Should().Be("Só em arquivo (nada sai)", "no modo Arquivo nada chega a ninguém: o selo não pode dizer \"configurado\"");
-            lido.TomDoRotulo.Should().Be("atencao");
-            lido.FraseDoRemetente.Should().Contain("gravados em arquivo").And.Contain("Nada sai").And.NotContain("saem de");
-            lido.UltimoTeste!.Desfecho.Should().Be(DesfechoDoTesteDeEmail.Aceito);
-        }
-        finally
-        {
-            if (Directory.Exists(pasta)) Directory.Delete(pasta, true);
-        }
-    }
-
-    [Theory]
-    [InlineData(SituacaoDoEnvioDeEmail.Desligado, "Desligado", "")]
-    [InlineData(SituacaoDoEnvioDeEmail.SoEmArquivo, "Só em arquivo (nada sai)", "atencao")]
-    [InlineData(SituacaoDoEnvioDeEmail.FaltaConfigurar, "Falta configurar", "atencao")]
-    [InlineData(SituacaoDoEnvioDeEmail.Ligado, "Ligado", "sucesso")]
-    public void Selo_do_email_diz_a_verdade_em_cada_situacao(SituacaoDoEnvioDeEmail situacao, string rotulo, string tom)
-    {
-        IntegracoesSobreOMotor.RotuloDoEmail(situacao).Should().Be((rotulo, tom));
-    }
-
-    [Theory]
-    [InlineData(SituacaoDoEnvioDeEmail.Ligado, "Recibos e lembretes saem de R.")]
-    [InlineData(SituacaoDoEnvioDeEmail.SoEmArquivo, "Os e-mails são gravados em arquivo com o remetente R. Nada sai para o paciente.")]
-    [InlineData(SituacaoDoEnvioDeEmail.FaltaConfigurar, "Remetente configurado: R. Nada sai enquanto o envio não estiver ligado.")]
-    [InlineData(SituacaoDoEnvioDeEmail.Desligado, "Remetente configurado: R. Nada sai enquanto o envio não estiver ligado.")]
-    public void Frase_do_remetente_so_promete_envio_quando_ligado(SituacaoDoEnvioDeEmail situacao, string frase)
-    {
-        IntegracoesSobreOMotor.FraseDoRemetente(situacao, "R").Should().Be(frase);
-        IntegracoesSobreOMotor.FraseDoRemetente(situacao, null).Should().BeNull();
-    }
-
-    [FatoComBanco]
-    public async Task Email_de_teste_sem_a_permissao_de_configurar_volta_recusado_sem_enviar()
-    {
-        await using var a = await AmbienteComBanco.CriarAsync();
-        var semConfigurar = new UsuarioFalso("Ana Financeiro", [PermissoesDoFinanceiro.Ver]);
-        var tela = new IntegracoesSobreOMotor(a.Servico<IServicoDeConfiguracaoDoFinanceiro>(), a.Servico<IServicoDeFeriadosLocais>(),
-            new VerificacaoDoEmail(a.Servico<IDadosDoFinanceiro>(), semConfigurar, a.Relogio, new EmailDesligado(), Options.Create(new OpcoesDeEmail())), a.Relogio, Vazio);
-
-        var r = await tela.EnviarEmailDeTesteAsync("gestora.ficticia@exemplo.com.br");
-
-        r.Ok.Should().BeFalse();
-        r.Mensagem.Should().Contain("Master", "configurar o e-mail segue só do Master (Integracoes.Configurar)");
-        r.Erros.Should().BeEmpty();
-    }
+    private static IntegracoesSobreOMotor Integracoes(AmbienteComBanco a) =>
+        new(a.Servico<IServicoDeConfiguracaoDoFinanceiro>(), a.Servico<IServicoDeFeriadosLocais>(), a.Relogio, Vazio);
 
     [FatoComBanco]
     public async Task Por_convenio_soma_so_os_convenios_e_marca_quem_tem_vencido()

@@ -405,7 +405,7 @@ public class FluxosDasTelasTests : ContextoDasTelas
     }
 
     [Fact]
-    public void Dados_da_clinica_com_CNPJ_incompleto_e_recusado_no_campo_e_o_modo_do_email_so_se_le()
+    public void Dados_da_clinica_com_CNPJ_incompleto_e_recusado_no_campo_e_nao_ha_aba_de_email()
     {
         NavegarPara("configuracao/integracoes?aba=clinica");
         var t = RenderComponent<CDML.Web.Telas.Configuracao.Integracoes>();
@@ -415,9 +415,8 @@ public class FluxosDasTelasTests : ContextoDasTelas
         Esperar(t, () => t.FindAll("#cl-cnpj-erro").Count == 1);
         t.Find("#cl-cnpj-erro").TextContent.Should().Contain("14 números");
 
-        t.FindAll("#aba-email, .segmento").First(b => b.TextContent.Contains("E-mail", StringComparison.Ordinal)).Click();
-        Esperar(t, () => t.FindAll("[data-modo-email] input").Count == 3);
-        t.FindAll("[data-modo-email] input").Should().OnlyContain(i => i.HasAttribute("disabled"), "o modo muda no servidor, não na tela");
+        t.FindAll("[role=tab], .segmento").Should().NotBeEmpty().And.NotContain(b => b.TextContent.Contains("E-mail", StringComparison.Ordinal),
+            "o e-mail automático é configurado no servidor, não nesta tela (dono, 19/11/2026)");
     }
 
     [Fact]
