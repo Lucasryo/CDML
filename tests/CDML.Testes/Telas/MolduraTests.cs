@@ -50,6 +50,9 @@ public class MolduraTests : ContextoDasTelas
         MenuDoSistema.ItensSoltos(Grupo("Início", "Início", "Recados")).Select(i => i.Rotulo).Should().Equal(["Início", "Recados"], "o nome do grupo não se repete no item");
         MenuDoSistema.ItensSoltos(Grupo("Início", "Início")).Select(i => i.Rotulo).Should().Equal("Início");
         MenuDoSistema.ItensSoltos(Grupo("Financeiro", "Contas a receber", "Contas a pagar")).Should().BeEmpty("grupo de verdade continua acordeão");
+        MenuDoSistema.ItensSoltosNoTrilho(Grupo("Início", "Início", "Recados")).Should().HaveCount(2, "no trilho, Início e Recados seguem soltos");
+        MenuDoSistema.ItensSoltosNoTrilho(Grupo("Cadastros", "Primeira configuração", "Convênios e preços", "Cadastros")).Should().BeEmpty(
+            "no trilho de 80 px nome longo sai cortado (D3 da v11): grupo de mais de dois itens vira ícone com pop-out");
 
         var m = Moldura();
         m.FindAll(".nav__secao[data-secao=Início] a[data-solto]").Select(a => a.GetAttribute("data-solto")).Should().Equal(["Início", "Recados"]);
@@ -58,6 +61,11 @@ public class MolduraTests : ContextoDasTelas
         NaFila(m, () => m.Find("[data-alternar-menu]").Click());
         m.FindAll(".nav__voo[data-voo=Início], .nav__voo[data-voo=Análise]").Should().BeEmpty("recolhido, item solto não abre pop-out");
         m.Find(".nav__secao[data-secao=Análise] a[data-solto]").GetAttribute("title").Should().Be("Indicadores");
+        if (m.FindAll(".nav__secao[data-secao=Cadastros]").Count > 0)
+        {
+            m.FindAll(".nav__secao[data-secao=Cadastros] a[data-solto]").Should().BeEmpty("no trilho, Cadastros é um ícone só, sem nome longo cortado");
+            m.Find(".nav__voo[data-voo=Cadastros] .nav__voo-titulo").TextContent.Should().Be("Configuração", "o pop-out não repete o item Cadastros");
+        }
     }
 
     [Fact]

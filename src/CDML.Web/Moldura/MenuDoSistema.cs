@@ -198,6 +198,21 @@ public static class MenuDoSistema
         return grupo.Itens.Any(i => i.Rotulo == grupo.Titulo) ? abrem : [];
     }
 
+    /// <summary>
+    /// Os itens soltos no trilho (sidebar recolhida, 80 px). Lá cada item solto é um ícone com o nome por baixo, e nome longo
+    /// não cabe ("Primeira configuração" saía "eira configur"; defeito D3 da v11). Por isso o trilho só solta grupo de até
+    /// dois itens (Início e Recados; o grupo de um item mostra o nome do grupo). Grupo maior, como Cadastros, vira um ícone
+    /// com o nome do grupo e o pop-out com os itens, igual aos outros módulos.
+    /// </summary>
+    public static IReadOnlyList<ItemDoMenu> ItensSoltosNoTrilho(GrupoDoMenu grupo)
+    {
+        var soltos = ItensSoltos(grupo);
+        return soltos.Count <= MaximoDeSoltosNoTrilho ? soltos : [];
+    }
+
+    /// <summary>Até quantos itens soltos o trilho mostra antes de agrupar no pop-out.</summary>
+    public const int MaximoDeSoltosNoTrilho = 2;
+
     /// <summary>Quantas pendências o módulo soma, pelas contagens dos itens dele.</summary>
     public static int Pendencias(GrupoDoMenu grupo, IReadOnlyDictionary<string, int> contagens)
     {
