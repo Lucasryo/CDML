@@ -36,12 +36,14 @@
     osc.stop(inicio + duracao + 0.05);
   }
 
-  // Dentro do gesto: cria/retoma o áudio, toca a confirmação e prepara a voz (o Safari só libera a voz num gesto).
+  // Dentro do gesto: cria/retoma o áudio, toca a confirmação UMA vez (no primeiro desbloqueio) e prepara a voz (o Safari só
+  // libera a voz num gesto). Já desbloqueado, não faz nada: tecla e clique na TV não apitam de novo.
   function desbloquear() {
     try {
       var ctx = criar();
-      if (ctx && ctx.state !== 'running') ctx.resume();
-      if (ctx) tom(660, 0, 0.12);
+      if (!ctx || ctx.state === 'running') return;
+      ctx.resume();
+      tom(660, 0, 0.12);
       if (!vozPreparada && 'speechSynthesis' in window) {
         var u = new SpeechSynthesisUtterance(' ');
         u.volume = 0;
@@ -51,12 +53,14 @@
     } catch (e) { /* sem áudio neste navegador: o painel segue calado e diz isso */ }
   }
 
-  function noPainel(evento) {
-    return evento && evento.target && evento.target.closest && evento.target.closest('[data-painel]');
+  // Só na tela do painel da TV (o elemento [data-painel] existe). Antes, toda tecla em QUALQUER tela do sistema apitava e
+  // acordava o áudio e a voz do navegador (defeito visto pelo dono em 19/11/2026: "som quando clico ou escrevo").
+  function naTelaDoPainel() {
+    return !!document.querySelector('[data-painel]');
   }
 
   ['pointerdown', 'touchend', 'keydown'].forEach(function (tipo) {
-    document.addEventListener(tipo, function (e) { if (noPainel(e) || tipo === 'keydown') desbloquear(); }, { capture: true, passive: true });
+    document.addEventListener(tipo, function () { if (naTelaDoPainel()) desbloquear(); }, { capture: true, passive: true });
   });
 
   function rodando() { return !!contexto && contexto.state === 'running'; }
