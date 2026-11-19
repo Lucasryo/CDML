@@ -11,9 +11,9 @@
 @inject ILogger<ContasAPagar> Log
 @inject IJSRuntime JS
 @* Contas a pagar no desenho da v6: título com o "?", faixa de indicadores com fio (Vence hoje e Vencido abrem o
-   detalhe no lugar), filtros de situação com contagem, a lista em tabela com fio e, ao lado, o painel de detalhe da
-   linha escolhida, com a ação principal no pé (Registrar pagamento; na conta que aguarda aprovação, Aprovar).
-   De 1024 a 1279 px o painel flutua à direita.
+   detalhe no lugar), filtros de situação com contagem, a lista em tabela com fio na largura toda e, na linha clicada,
+   o detalhe grande (pop-out de 960 px, docs/decisoes/telas-grandes.md) com a ação principal no rodapé (Registrar
+   pagamento; na conta que aguarda aprovação, Aprovar e Recusar).
    Lançar (com parcelas e leitura de boleto), aprovar, recusar e pagar continuam; as recorrentes têm a tela delas.
    Os filtros (situação e busca) vêm do endereço e voltam para ele. A tela só desenha. *@
 
@@ -87,7 +87,7 @@
             }
             <div class="pilha g-16" @onkeydown="TeclaNaLista">
                 <TabelaExtrato TItem="ContaAPagar" Itens="l.Itens" Chave="c => c.Id" Legenda="Contas a pagar, por vencimento" RotuloDoDetalhe="Detalhe da conta"
-                               TituloDoDetalhe="c => c.Credor" TituloDoVazio="Nenhuma conta escolhida" IconeDoVazio="pagar" TextoDoVazio="Clique numa conta para ver o detalhe e registrar o pagamento."
+                               TituloDoDetalhe="c => c.Credor" DetalheGrande="true"
                                Selecionado="_selecionada" SelecionadoChanged="Selecionar" OnAbrir="PagarPeloTecladoAsync" Resolvido="_mudou" Novas="_novas">
                     <Cabecalho><th scope="col" class="col-folga">Credor</th><th scope="col" class="num">Valor</th><th scope="col">Situação e vencimento</th><th scope="col" class="col-acao"><span class="so-leitor">Ação</span></th></Cabecalho>
                     <Linha Context="c">
@@ -120,35 +120,39 @@
                     </Linha>
                     <Total><td class="quebra">Total desta lista (@Formato.Quantos(l.Itens.Count, "conta", "contas"))</td><td class="num" data-total-da-lista><Valor Quantia="-l.TotalDosItens" Tamanho="medio" /></td><td colspan="2"></td></Total>
                     <ApoioDoDetalhe Context="c"><Selo Texto="@Rotulos.De(c.Situacao)" Tipo="@Rotulos.TipoDe(c.Situacao)" /><span class="suave t-12" data-vencimento-relativo>vencimento: @Formato.DataRelativa(c.Vencimento, Relogio.Hoje)</span></ApoioDoDetalhe>
+                    <MiniaturaDoDetalhe Context="c">@TitulosDoPopout.Iniciais(c.Credor)</MiniaturaDoDetalhe>
                     <Detalhe Context="c">
-                        <dl class="dados" data-dados-da-conta>
-                            <dt>Descrição</dt><dd>@c.Descricao</dd>
-                            <dt>Categoria</dt><dd>@c.Categoria</dd>
-                            <dt>Parcela</dt><dd>@c.Parcela@(c.Recorrente && c.Parcela != "recorrente" ? " · recorrente" : "")</dd>
-                            <dt>Vencimento</dt><dd>@Formato.Data(c.Vencimento)</dd>
-                            <dt>Valor</dt><dd>@Formato.Dinheiro(c.Valor)</dd>
-                        </dl>
-                        <div class="detalhe__pe">
-                            @if (c.Situacao == SituacaoDaConta.AguardandoAprovacao)
-                            {
-                                <span class="suave t-12">Acima da alçada: precisa de aprovação antes de ser paga.</span>
-                                @if (Usuario.Pode(P.Aprovar))
-                                {
-                                    <Botao Tipo="principal" Icone="check" Largo="true" OnClick="() => AprovarAsync(c)" data-acao="aprovar-no-detalhe">Aprovar pagamento</Botao>
-                                    <Botao Tipo="perigo-texto" Compacto="true" OnClick="() => AbrirRecusa(c)" data-acao="recusar">Recusar</Botao>
-                                }
-                            }
-                            else if (PodePagar(c))
-                            {
-                                <span class="suave t-12">A conta fica em aberto até o pagamento ser registrado.</span>
-                                <Botao Tipo="principal" Icone="pagar" Largo="true" OnClick="() => AbrirPagar(c)" data-acao="registrar-pagamento">Registrar pagamento</Botao>
-                            }
-                            else
-                            {
-                                <span class="suave t-12">@(c.Situacao == SituacaoDaConta.Paga ? "Conta paga: nada a fazer aqui." : c.Situacao == SituacaoDaConta.Estornada ? "Conta estornada." : "Registrar o pagamento pede a permissão de pagar contas.")</span>
-                            }
+                        <div class="detalhe-grande__colunas">
+                            <div class="detalhe-grande__bloco" data-coluna="conta">
+                                <h3 class="detalhe-grande__titulo">A conta</h3>
+                                <dl class="dados" data-dados-da-conta>
+                                    <dt>Descrição</dt><dd>@c.Descricao</dd>
+                                    <dt>Categoria</dt><dd>@c.Categoria</dd>
+                                    <dt>Parcela</dt><dd>@c.Parcela@(c.Recorrente && c.Parcela != "recorrente" ? " · recorrente" : "")</dd>
+                                </dl>
+                            </div>
+                            <div class="detalhe-grande__bloco" data-coluna="pagamento">
+                                <h3 class="detalhe-grande__titulo">Pagamento</h3>
+                                <dl class="dados">
+                                    <dt>Valor</dt><dd class="num">@Formato.Dinheiro(c.Valor)</dd>
+                                    <dt>Vencimento</dt><dd>@Formato.Data(c.Vencimento)</dd>
+                                </dl>
+                                <p class="suave t-12" data-o-que-falta>@OQueFalta(c)</p>
+                            </div>
                         </div>
                     </Detalhe>
+                    @* Ações no rodapé do pop-out grande (padrão de docs/decisoes/telas-grandes.md): a principal cheia à direita. *@
+                    <RodapeDoDetalhe Context="c">
+                        @if (c.Situacao == SituacaoDaConta.AguardandoAprovacao && Usuario.Pode(P.Aprovar))
+                        {
+                            <Botao Tipo="perigo-texto" Compacto="true" OnClick="() => AbrirRecusa(c)" data-acao="recusar">Recusar</Botao>
+                            <Botao Tipo="principal" Icone="check" OnClick="() => AprovarAsync(c)" data-acao="aprovar-no-detalhe">Aprovar pagamento</Botao>
+                        }
+                        else if (c.Situacao != SituacaoDaConta.AguardandoAprovacao && PodePagar(c))
+                        {
+                            <Botao Tipo="principal" Icone="pagar" OnClick="() => AbrirPagar(c)" data-acao="registrar-pagamento">Registrar pagamento</Botao>
+                        }
+                    </RodapeDoDetalhe>
                 </TabelaExtrato>
             </div>
             break;
@@ -364,6 +368,16 @@
     private async Task LimparAsync() { _busca = string.Empty; _situacao = null; AtualizarEndereco(); await CarregarAsync(); }
 
     private void Selecionar(ContaAPagar? c) => _selecionada = c;
+
+    /// <summary>A frase sob o pagamento, no detalhe: por que a ação do rodapé é esta (ou por que não há).</summary>
+    private string OQueFalta(ContaAPagar c) => c.Situacao switch
+    {
+        SituacaoDaConta.AguardandoAprovacao => "Acima da alçada: precisa de aprovação antes de ser paga.",
+        SituacaoDaConta.Paga => "Conta paga: nada a fazer aqui.",
+        SituacaoDaConta.Estornada => "Conta estornada.",
+        _ when PodePagar(c) => "A conta fica em aberto até o pagamento ser registrado.",
+        _ => "Registrar o pagamento pede a permissão de pagar contas.",
+    };
 
     // ───── O6 · o menu da linha: só ações que a tela já tem; a sem volta (recusar) abre a confirmação com o motivo ─────
     private IReadOnlyList<AcaoDoMenu> AcoesDa(ContaAPagar c)
