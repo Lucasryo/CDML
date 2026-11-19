@@ -31,7 +31,7 @@ public sealed class ServicoDosDocumentos(IDadosDoFinanceiro dados, IUsuarioAtual
                 var modelo = await ObterAsync(Dados.Ler<ModeloDeTexto>().Where(m => m.Id == modeloId && m.ProfissionalId == eu.Id),
                     "Modelo não encontrado: recarregue a tela.", "modelo", ct).ConfigureAwait(false);
                 var (paciente, _) = await PacienteAsync(at.PacienteId, ct).ConfigureAwait(false);
-                texto = ModeloDeTexto.Preencher(string.IsNullOrWhiteSpace(texto) ? modelo.Texto : texto, paciente, Autor.Nome, data);
+                texto = ModeloDeTexto.Preencher(string.IsNullOrWhiteSpace(texto) ? modelo.Texto : texto, paciente, AutorClinico.Nome, data);
                 if (string.IsNullOrWhiteSpace(titulo) && documento.Tipo == TipoDeDocumentoClinico.TermoDeConsentimento)
                 {
                     titulo = ModeloDeTexto.TituloDoTermo(modelo.Nome);
@@ -45,7 +45,7 @@ public sealed class ServicoDosDocumentos(IDadosDoFinanceiro dados, IUsuarioAtual
             await CentralDeDocumentos.RegistrarSemSalvarAsync(Dados, RotulosDosDocumentos.ParaCentral(d.Tipo), d.Id, at.Id, at.PacienteId, d.Titulo,
                 CentralDeDocumentos.Conteudo(d.Titulo, pacienteDoDocumento, data,
                     new[] { d.Especialidade is null ? null : $"Para: {d.Especialidade}", d.Texto, d.Cid is null ? null : $"CID {d.Cid}" }.OfType<string>()
-                        .Concat(CentralDeDocumentos.Numerados(d.Itens)), Autor.Nome, $"Nº {d.Codigo}"),
+                        .Concat(CentralDeDocumentos.Numerados(d.Itens)), AutorClinico.Nome, $"Nº {d.Codigo}"),
                 AutorClinico.Nome, AutorClinico, Agora, ct).ConfigureAwait(false);
             Auditar("consultorio.documento", nameof(AtendimentoClinico), at.Id, $"{RotulosDosDocumentos.Rotulo(d.Tipo)} {d.Codigo} emitido");
             await Dados.SalvarAsync(ct).ConfigureAwait(false);

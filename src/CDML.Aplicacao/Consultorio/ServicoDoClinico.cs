@@ -111,7 +111,7 @@ public sealed class ServicoDoClinico(IDadosDoFinanceiro dados, IUsuarioAtual usu
             RegistrarLeitura(pacienteId, OndeFoiLido.CopiaDoProntuario, null, "Cópia do prontuário");
             Auditar("consultorio.copia-do-prontuario", nameof(Contraparte), pacienteId, $"Cópia do prontuário gerada ({linhas.Count} atendimentos, {documentos.Count} documentos)");
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
-            return new CopiaDoProntuario(pacienteId, paciente, idade, Agora, Autor.Nome, alergias, remedios, linhas, documentos.OrderBy(d => d.Em).ToList());
+            return new CopiaDoProntuario(pacienteId, paciente, idade, Agora, AutorClinico.Nome, alergias, remedios, linhas, documentos.OrderBy(d => d.Em).ToList());
         }, ct);
 
     /// <summary>Os sinais aferidos no atendimento numa linha só; nulo quando nada foi aferido.</summary>

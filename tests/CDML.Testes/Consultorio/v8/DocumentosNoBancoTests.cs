@@ -126,6 +126,11 @@ public class DocumentosNoBancoTests
             Itens: ["Sertralina 50 mg, 30 (trinta) comprimidos. Tomar 1 pela manhã.", "Amitriptilina 25 mg, 30 (trinta) comprimidos. 1 à noite."]));
         rce.Sucesso.Should().BeTrue(rce.Mensagem);
         rce.Valor!.Codigo.Should().StartWith("RC-2026-");
+        // B51: a folha leva o número e o código de conferência da central, como a receita comum (o RC-… é só a reserva).
+        var naCentral = await a.Banco().Set<DocumentoNaCentralDeDocumentos>().SingleAsync(d => d.OrigemId == rce.Valor.Id);
+        var paraImprimir = (await Leituras(a).DocumentoAsync(rce.Valor.Id))!;
+        (paraImprimir.NumeroNaCentral, paraImprimir.CodigoDeConferencia).Should().Be((naCentral.Numero, naCentral.Codigo));
+        paraImprimir.NumeroNaCentral.Should().MatchRegex(@"^2026/\d{4}$");
 
         // Outro profissional não escreve no atendimento alheio, mas lê o prontuário (como no núcleo).
         Colega(c);
