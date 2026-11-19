@@ -162,7 +162,7 @@ public sealed class CadastrosDaPrevia(BancoDaPrevia b) : ICadastros
         if (erros.Count > 0) return ResultadoDaAcao.Recusado("Nada foi salvo. Corrija os campos marcados.", erros);
         var i = lista.FindIndex(x => id(x) == id(item));
         if (i < 0) lista.Add(item); else lista[i] = item;
-        return ResultadoDaAcao.Feito(feito);
+        return ResultadoDaAcao.Feito(feito, id(item));
     }
 
     public async Task<ResultadoDaAcao> SalvarContaAsync(ContaFinanceira conta, CancellationToken ct = default)
@@ -201,7 +201,17 @@ public sealed class CadastrosDaPrevia(BancoDaPrevia b) : ICadastros
         if (string.IsNullOrWhiteSpace(contraparte.Nome)) e[nameof(contraparte.Nome)] = "Informe o nome ou a razão social.";
         var digitos = new string((contraparte.Documento ?? string.Empty).Where(char.IsDigit).ToArray());
         if (digitos.Length is not (0 or 11 or 14)) e[nameof(contraparte.Documento)] = "CPF tem 11 números e CNPJ tem 14. Deixe em branco se não souber.";
-        lock (b.Trava) return Salvar(b.Contrapartes, contraparte with { Id = contraparte.Id == Guid.Empty ? Guid.NewGuid() : contraparte.Id }, x => x.Id, e, "Cadastro salvo.");
+        // Na criação, o papel decide o tipo, como no motor (cliente = paciente; fornecedor = fornecedor).
+        var novo = contraparte.Id == Guid.Empty;
+        TipoDeCadastro? jaEra;
+        lock (b.Trava) jaEra = b.Contrapartes.FirstOrDefault(x => x.Id == contraparte.Id)?.Tipo;
+        var tipo = !novo ? jaEra ?? contraparte.Tipo : contraparte.Papel switch
+        {
+            PapelDaContraparte.Cliente => TipoDeCadastro.Paciente,
+            PapelDaContraparte.Fornecedor => TipoDeCadastro.Fornecedor,
+            _ => TipoDeCadastro.Outro
+        };
+        lock (b.Trava) return Salvar(b.Contrapartes, contraparte with { Id = novo ? Guid.NewGuid() : contraparte.Id, Tipo = tipo, Paciente = novo ? tipo == TipoDeCadastro.Paciente : contraparte.Paciente }, x => x.Id, e, "Cadastro salvo.");
     }
 
     public async Task<RespostaDeCnpj> ConsultarCnpjAsync(string cnpj, CancellationToken ct = default)

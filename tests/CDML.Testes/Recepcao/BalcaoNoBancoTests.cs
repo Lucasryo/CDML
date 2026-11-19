@@ -128,21 +128,27 @@ public class BalcaoNoBancoTests
     }
 
     [FatoComBanco]
-    public async Task Particular_paga_antes_ou_depois_da_consulta_e_a_fila_diz_se_pagou()
+    public async Task Particular_paga_ao_marcar_ou_na_chegada_nunca_em_dia_passado_e_a_fila_diz_se_pagou()
     {
         var c = await CenarioAsync();
         await using var a = c.A;
         var balcao = a.Servico<IServicoDoBalcao>();
         (await balcao.AbrirCaixaAsync(null, 100m)).Sucesso.Should().BeTrue();
 
-        // Marcado para hoje e ainda sem chegar: paga antes (pedido do dono, 16/11/2026).
+        // Marcado para hoje e ainda sem chegar: paga na chegada (dono, 19/11/2026, rodada v13).
         var antes = (await a.Servico<IServicoDaAgenda>().MarcarAsync(new DadosDoAgendamento(c.Paciente, c.Profissional, Hoje, new TimeOnly(15, 0), TipoDeAgendamento.Consulta, null))).Valor!.AgendamentoId;
-        (await balcao.CobrancaAsync(antes))!.Impedimento.Should().BeNull("o particular pode pagar antes da consulta");
+        (await balcao.CobrancaAsync(antes))!.Should().Match<CobrancaNoBalcao>(x => x.Impedimento == null && x.Momento == MomentoDoPagamento.NaChegada);
         (await balcao.ReceberAsync(Pagamento(antes, new ParteInformada(FormaNoBalcao.Dinheiro, 350m)))).Sucesso.Should().BeTrue();
 
         var fila = await a.Servico<IConsultasDaRecepcao>().FilaAsync(Hoje);
         fila.Itens.Single(x => x.AgendamentoId == antes).Should().Match<AgendamentoNaTela>(x => x.Pago && !x.AReceber);
         fila.Itens.Single(x => x.AgendamentoId == c.Agendamento).Should().Match<AgendamentoNaTela>(x => !x.Pago && x.AReceber, "chegou e não pagou");
+
+        // Marcado para amanhã (sexta): paga ao marcar, no balcão de hoje.
+        var futuro = (await a.Servico<IServicoDaAgenda>().MarcarAsync(new DadosDoAgendamento(c.Paciente, c.Profissional, Hoje.AddDays(1), new TimeOnly(9, 0), TipoDeAgendamento.Consulta, null))).Valor!.AgendamentoId;
+        (await balcao.CobrancaAsync(futuro))!.Should().Match<CobrancaNoBalcao>(x => x.Impedimento == null && x.Momento == MomentoDoPagamento.AoMarcar);
+        (await balcao.ReceberAsync(Pagamento(futuro, new ParteInformada(FormaNoBalcao.Dinheiro, 350m)))).Sucesso.Should().BeTrue("paga ao marcar");
+        (await balcao.CobrancaAsync(futuro))!.Impedimento.Should().Be("Este atendimento já foi recebido.");
 
         // Cancelado não se recebe.
         var cancelado = (await a.Servico<IServicoDaAgenda>().MarcarAsync(new DadosDoAgendamento(c.Paciente, c.Profissional, Hoje, new TimeOnly(16, 0), TipoDeAgendamento.Consulta, null))).Valor!.AgendamentoId;
