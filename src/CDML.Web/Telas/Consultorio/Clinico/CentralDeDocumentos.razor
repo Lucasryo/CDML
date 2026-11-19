@@ -1,0 +1,166 @@
+@inject IClinicoNaTela Clinico
+@inject Notificacoes Notificacoes
+@* A central de documentos do paciente: cada papel com o número do ano e o código de conferência, a 2ª via (o conteúdo guardado
+   na emissão, com a marca "2ª via") e o cancelamento com motivo. Cancelar não apaga: o papel continua conferível, como
+   cancelado. Ação sem volta não fica em pop-out: o motivo abre na própria linha. *@
+
+<section class="cartao pilha g-16" aria-labelledby="@($"{Id}-central")" data-central-de-documentos>
+    <div class="linha g-8">
+        <h2 id="@($"{Id}-central")" class="cartao__titulo cresce">Documentos emitidos de @Paciente</h2>
+        <Botao Tipo="texto" Compacto="true" Href="consultorio/conferir" data-acao="conferir-documento">Conferir um código</Botao>
+    </div>
+    <div class="documentos-filtros">
+        <CampoSelecao Rotulo="Tipo" Id="@($"{Id}-filtro-tipo")" Opcoes="FiltroDeTipo" @bind-Valor="_filtroTipo" Escolha="Todos" Opcional="true" />
+        <CampoSelecao Rotulo="Situação" Id="@($"{Id}-filtro-situacao")" Opcoes="FiltroDeSituacao" @bind-Valor="_filtroSituacao" Escolha="Todas" Opcional="true" />
+    </div>
+
+    @if (_falhou)
+    {
+        <Aviso Tipo="erro" data-central-falha>Os documentos emitidos não foram lidos. <button type="button" class="link" @onclick="CarregarAsync">Tentar de novo</button></Aviso>
+    }
+    else if (_lista is null)
+    {
+        <p class="so-leitor" role="status">Carregando os documentos…</p>
+        <Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" />
+    }
+    else
+    {
+        var linhas = _lista.Where(d => _filtroTipo is null || d.Tipo.ToString() == _filtroTipo)
+            .Where(d => _filtroSituacao is null || d.Situacao.ToString() == _filtroSituacao).ToList();
+        @if (linhas.Count == 0)
+        {
+            <p class="t-12 suave" data-sem-emitidos>@(_lista.Count == 0 ? "Nenhum documento emitido para este paciente." : "Nenhum documento com estes filtros.")</p>
+        }
+        else
+        {
+            <div class="tabela-rolagem">
+                <table class="tabela central-documentos" data-lista-central>
+                    <thead><tr><th scope="col">Nº</th><th scope="col">Documento</th><th scope="col">Código</th><th scope="col">Situação</th><th scope="col"><span class="so-leitor">Ações</span></th></tr></thead>
+                    <tbody>
+                        @foreach (var d in linhas)
+                        {
+                            <tr data-documento-central="@d.Tipo" data-situacao="@d.Situacao">
+                                <td class="num">@d.Numero</td>
+                                <td><Celula Sub="@($"{Formato.DataHora(d.EmitidoEm)} · {d.Profissional}")">@RotulosDoClinico.Rotulo(d.Tipo)@(d.Titulo != RotulosDoClinico.Rotulo(d.Tipo) ? $" · {d.Titulo}" : null)</Celula></td>
+                                <td><code class="central-documentos__codigo" data-codigo>@d.Codigo</code></td>
+                                <td>
+                                    @if (d.Situacao == SituacaoNaCentral.Cancelado)
+                                    {
+                                        <Selo Texto="Cancelado" Tipo="erro" />
+                                        <span class="t-12 suave central-documentos__motivo">@d.MotivoDoCancelamento@(d.CanceladoPor is { } q ? $" · {q}" : null)</span>
+                                    }
+                                    else
+                                    {
+                                        <Selo Texto="Válido" Tipo="sucesso" />
+                                        @if (d.SegundasVias > 0) {<span class="t-12 suave"> · @d.SegundasVias@(d.SegundasVias == 1 ? "ª via extra" : " vias extras")</span>}
+                                    }
+                                </td>
+                                <td class="central-documentos__acoes">
+                                    @if (d.Situacao == SituacaoNaCentral.Valido && _cancelando != d.Id)
+                                    {
+                                        <Botao Tipo="texto" Compacto="true" Icone="arquivo" OnClick="() => SegundaViaAsync(d)" RotuloAoGravar="Gerando…" data-acao="segunda-via">2ª via</Botao>
+                                        @if (PodeCancelar)
+                                        {
+                                            <Botao Tipo="perigo-texto" Compacto="true" OnClick="() => { _cancelando = d.Id; _motivo = null; _r = null; }" data-acao="cancelar-documento">Cancelar</Botao>
+                                        }
+                                    }
+                                </td>
+                            </tr>
+                            @if (_cancelando == d.Id)
+                            {
+                                <tr class="central-documentos__cancelar">
+                                    <td colspan="5">
+                                        <form class="pilha g-8 entra" @onsubmit="() => CancelarAsync(d)" @onsubmit:preventDefault data-form-cancelar>
+                                            <CampoTexto Rotulo="@($"Motivo do cancelamento de {d.Numero}")" Id="@($"{Id}-motivo")" @bind-Valor="_motivo" Exemplo="Dose errada; nova receita emitida"
+                                                        Erro="@_r?.Erro("Motivo")" Dica="Não tem volta: quem conferir o código vê que foi cancelado, e o motivo." />
+                                            <div class="linha g-8">
+                                                <Botao Tipo="perigo" Compacto="true" Enviar="true" RotuloAoGravar="Cancelando…" data-acao="confirmar-cancelamento">Cancelar o documento</Botao>
+                                                <Botao Tipo="texto" Compacto="true" OnClick="() => _cancelando = null">Voltar</Botao>
+                                            </div>
+                                        </form>
+                                    </td>
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    }
+
+    @if (_via is { } v)
+    {
+        <article class="segunda-via entra" aria-labelledby="@($"{Id}-via")" data-segunda-via>
+            <div class="linha g-8">
+                <h3 id="@($"{Id}-via")" class="cresce forte">2ª via · @RotulosDoClinico.Rotulo(v.Documento.Tipo) nº @v.Documento.Numero</h3>
+                <Botao Tipo="secundario" Compacto="true" Icone="arquivo" OnClick="ImprimirAsync" data-acao="imprimir-segunda-via">Imprimir</Botao>
+                <Botao Tipo="texto" Compacto="true" OnClick="() => _via = null">Fechar</Botao>
+            </div>
+            <pre class="segunda-via__texto">@v.Conteudo</pre>
+            <p class="t-12 suave">Código <code>@v.Documento.Codigo</code> · emitido em @Formato.DataHora(v.Documento.EmitidoEm) · @v.Documento.Profissional</p>
+        </article>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public Guid PacienteId { get; set; }
+    [Parameter] public string Paciente { get; set; } = string.Empty;
+    /// <summary>Quem emitiu ou a gestão cancela (o núcleo confere de novo).</summary>
+    [Parameter] public bool PodeCancelar { get; set; }
+    [Parameter] public string Id { get; set; } = "cd";
+    [Inject] private IJSRuntime Js { get; set; } = default!;
+
+    private static readonly IReadOnlyList<Opcao> FiltroDeTipo = Enum.GetValues<TipoNaCentral>().Select(t => new Opcao(t.ToString(), RotulosDoClinico.Rotulo(t))).ToList();
+    private static readonly IReadOnlyList<Opcao> FiltroDeSituacao = [new(nameof(SituacaoNaCentral.Valido), "Válidos"), new(nameof(SituacaoNaCentral.Cancelado), "Cancelados")];
+
+    private IReadOnlyList<DocumentoNaCentral>? _lista;
+    private bool _falhou;
+    private Guid? _cancelando;
+    private string? _motivo, _filtroTipo, _filtroSituacao;
+    private ResultadoDaAcao? _r;
+    private SegundaVia? _via;
+    private Guid _lido;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_lido == PacienteId) return;
+        _lido = PacienteId;
+        _via = null;
+        _cancelando = null;
+        await CarregarAsync();
+    }
+
+    /// <summary>Lê de novo (depois de emitir um documento na mesma tela).</summary>
+    public Task AtualizarAsync() => CarregarAsync();
+
+    private async Task CarregarAsync()
+    {
+        try { _lista = await Clinico.DocumentosAsync(PacienteId); _falhou = false; }
+        catch (Exception ex) when (ex is not OperationCanceledException) { _falhou = true; }
+    }
+
+    private async Task SegundaViaAsync(DocumentoNaCentral d)
+    {
+        var r = await Clinico.SegundaViaAsync(d.Id);
+        if (!r.Resultado.Ok || r.Via is null) { Notificacoes.Erro(r.Resultado.Mensagem); return; }
+        _via = r.Via;
+        await CarregarAsync();
+    }
+
+    private async Task CancelarAsync(DocumentoNaCentral d)
+    {
+        _r = await Clinico.CancelarDocumentoAsync(d.Id, _motivo);
+        if (!_r.Ok) return;
+        Notificacoes.Sucesso(_r.Mensagem);
+        _cancelando = null;
+        _r = null;
+        if (_via?.Documento.Id == d.Id) _via = null;
+        await CarregarAsync();
+    }
+
+    private async Task ImprimirAsync()
+    {
+        try { await Js.InvokeVoidAsync("print"); }
+        catch (Exception ex) when (ex is JSException or InvalidOperationException) { Notificacoes.Erro("A impressão não abriu. Use Ctrl+P."); }
+    }
+}

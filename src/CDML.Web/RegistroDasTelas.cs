@@ -1,4 +1,4 @@
-﻿using CDML.Aplicacao.Portas;
+using CDML.Aplicacao.Portas;
 using CDML.Web.Contratos;
 using CDML.Web.Design;
 using CDML.Web.Moldura;
@@ -67,6 +67,7 @@ public static class RegistroDasTelas
         Ligar<IConsultorioNaTela, Ligacoes.ConsultorioSobreOMotor>(servicos);
         Ligar<IConsultorioV8NaTela, Ligacoes.ConsultorioV8SobreOMotor>(servicos);
         Ligar<IDocumentosNaTela, Ligacoes.DocumentosSobreOMotor>(servicos);
+        Ligar<IClinicoNaTela, Ligacoes.ClinicoSobreOMotor>(servicos);
         // A central de avisos fala com os contratos acima (já um escopo por chamada): vale igual no real e na prévia.
         servicos.TryAddScoped<IAvisosDaCentral, Ligacoes.AvisosSobreAsLeituras>();
         return servicos;
@@ -151,6 +152,8 @@ public static class RegistroDasTelas
         servicos.AddSingleton<ConsultorioV8DaPrevia>();
         servicos.AddScoped<IConsultorioV8NaTela>(sp => sp.GetRequiredService<ConsultorioV8DaPrevia>().Servico(sp));
         servicos.AddScoped<IDocumentosNaTela>(sp => sp.GetRequiredService<ConsultorioDaPrevia>().Documentacao(sp));
+        servicos.AddSingleton<ClinicoDaPrevia>();
+        servicos.AddScoped<IClinicoNaTela>(sp => sp.GetRequiredService<ClinicoDaPrevia>().Servico(sp));
         return servicos;
     }
 }

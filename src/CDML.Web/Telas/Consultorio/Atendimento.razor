@@ -1,10 +1,11 @@
-﻿@page "/consultorio/atendimento/{Id:guid}"
+@page "/consultorio/atendimento/{Id:guid}"
 @attribute [CDML.Web.Entrada.Sessao.ExigePermissao(PermissoesDoConsultorio.Atender)]
 @using CDML.Aplicacao.Consultorio
 @using CDML.Dominio.Consultorio
 @using CDML.Web.Telas.Consultorio
 @using CDML.Web.Telas.Consultorio.Documentos
 @using CDML.Web.Telas.Consultorio.Modelos
+@using CDML.Web.Telas.Consultorio.Clinico
 @implements IDisposable
 @inject IConsultorioNaTela Servico
 @inject IDocumentosNaTela Documentos
@@ -47,7 +48,11 @@ else
             <h1 class="atendimento-faixa__nome">@a.Paciente</h1>
             <span class="t-12 suave">@string.Join(" · ", new[] { a.Idade is { } i ? $"{i} anos" : null, a.Tipo, a.Particular ? "Particular" : a.Convenio }.Where(x => x is not null))</span>
         </div>
-        @if (!string.IsNullOrWhiteSpace(resumo?.Alergias))
+        @foreach (var al in _alergiasAtivas)
+        {
+            <Selo Texto="@($"Alergia: {RotulosDoClinico.Curto(al.Descricao, al.Gravidade)}")" Tipo="erro" data-alergia />
+        }
+        @if (_alergiasAtivas.Count == 0 && !string.IsNullOrWhiteSpace(resumo?.Alergias))
         {
             <Selo Texto="@($"Alergia: {resumo.Alergias}")" Tipo="erro" data-alergia />
         }
@@ -88,6 +93,7 @@ else
                     <dt>Remédios em uso</dt><dd class="@(string.IsNullOrWhiteSpace(resumo?.MedicamentosEmUso) ? "suave" : null)">@(string.IsNullOrWhiteSpace(resumo?.MedicamentosEmUso) ? "Nenhum informado" : resumo.MedicamentosEmUso)</dd>
                 </dl>
             </section>
+            <CDML.Web.Telas.Consultorio.Clinico.AlergiasEProblemas PacienteId="a.PacienteId" PodeEditar="a.PodeEditar" Id="at-cl" AoMudar="LerAlergiasAsync" />
             <SinaisNoTempoDoPaciente PacienteId="a.PacienteId" AtendimentoId="@(a.PodeEditar ? a.Id : null)" PodeRegistrar="a.PodeEditar" Id="atendimento" />
             <section class="cartao pilha g-8" aria-labelledby="at-ultimo" data-ultimo>
                 <h2 id="at-ultimo" class="cartao__titulo">Último atendimento</h2>
@@ -207,12 +213,14 @@ else
                 }
                 @if (a.PodeEditar)
                 {
+                    <CDML.Web.Telas.Consultorio.Clinico.BuscaDeMedicamento Id="at-busca-med" AoEscolher="AcrescentarItem" />
                     <Campo Rotulo="Medicamentos (um por linha)" Id="at-itens" Erro="@(_itensMudou ? null : _rReceita?.Erro("Itens"))" Opcional="@(a.Prescricoes.Count > 0)">
                         <textarea class="entrada" id="at-itens" rows="3" value="@_itens" @oninput="e => { _itens = e.Value?.ToString(); _itensMudou = true; }" placeholder="Dipirona 500 mg — 1 comprimido de 6/6 h se dor, por 3 dias" data-campo-itens></textarea>
                     </Campo>
                     <CampoTexto Rotulo="Orientações" Id="at-orientacoes" @bind-Valor="_orientacoes" Opcional="true" />
+                    <CDML.Web.Telas.Consultorio.Clinico.AlertaDeAlergiaNaReceita Alertas="_alertas" AoConfirmar="() => PrescreverAsync(true)" AoRevisar="() => _alertas = []" />
                     <div class="linha g-8">
-                        <Botao OnClick="PrescreverAsync" RotuloAoGravar="Gerando…" Desabilitado="string.IsNullOrWhiteSpace(_itens)" data-acao="gerar-receita">Gerar receita</Botao>
+                        <Botao OnClick="() => PrescreverAsync(false)" RotuloAoGravar="Gerando…" Desabilitado="string.IsNullOrWhiteSpace(_itens)" data-acao="gerar-receita">Gerar receita</Botao>
                         <span class="ancora"><Botao Tipo="texto" Compacto="true" OnClick="() => _novoModelo = string.Empty" Desabilitado="string.IsNullOrWhiteSpace(_itens)" data-acao="salvar-modelo">Salvar como modelo</Botao>
                             <PopOut Aberto="_novoModelo is not null" OnFechar="() => _novoModelo = null" Rotulo="Salvar como modelo">
                                 <form class="pilha g-16" @onsubmit="SalvarModeloAsync" @onsubmit:preventDefault>
@@ -354,6 +362,7 @@ else
                     Sat = a.Sinais.Saturacao?.ToString(Formato.PtBr), Peso = a.Sinais.Peso?.ToString(Formato.PtBr),
                 };
                 _salvoEm = a.EvolucaoAlteradaEm;
+                await LerAlergiasAsync();
                 var historico = Servico.HistoricoAsync(a.PacienteId);
                 var anexos = Servico.AnexosAsync(a.PacienteId);
                 var modelos = Servico.ModelosAsync();
@@ -453,10 +462,44 @@ else
 
     private IReadOnlyList<string> Itens() => (_itens ?? string.Empty).Split('\n').Select(i => i.Trim()).Where(i => i.Length > 0).ToList();
 
-    private async Task PrescreverAsync()
+    // ───────── Núcleo clínico: alergias estruturadas na faixa, busca de medicamento e o alerta da receita. ─────────
+    [Inject] private IClinicoNaTela Clinico { get; set; } = default!;
+    private IReadOnlyList<CDML.Aplicacao.Consultorio.AlergiaOuProblemaNaTela> _alergiasAtivas = [];
+    private IReadOnlyList<CDML.Aplicacao.Consultorio.AlertaDeAlergia> _alertas = [];
+
+    private async Task LerAlergiasAsync()
     {
         if (_a is not { } a) return;
-        _rReceita = await Servico.PrescreverAsync(a.Id, Itens(), _orientacoes);
+        try
+        {
+            _alergiasAtivas = (await Clinico.ProblemasAsync(a.PacienteId))
+                .Where(p => p.Tipo == TipoDeProblema.Alergia && p.Situacao == SituacaoDoProblema.Ativo).ToList();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException) { _alergiasAtivas = []; }
+    }
+
+    private void AcrescentarItem(string linha)
+    {
+        _itens = string.IsNullOrWhiteSpace(_itens) ? linha : $"{_itens.TrimEnd()}\n{linha}";
+        _itensMudou = true;
+        _alertas = [];
+    }
+
+    /// <summary>
+    /// Antes de gerar, confere os itens com as alergias ativas: se algum bate, mostra o alerta e só segue com "Emitir mesmo assim".
+    /// </summary>
+    private async Task PrescreverAsync(bool confirmouAlergia)
+    {
+        if (_a is not { } a) return;
+        if (!confirmouAlergia)
+        {
+            try { _alertas = await Clinico.AlertasDeAlergiaAsync(a.PacienteId, Itens()); }
+            catch (Exception ex) when (ex is not OperationCanceledException) { _alertas = []; Notificacoes.Erro("As alergias não foram conferidas. Confira a lista antes de gerar."); return; }
+            if (_alertas.Count > 0) return;
+        }
+
+        _alertas = [];
+        _rReceita = await Servico.PrescreverAsync(a.Id, Itens(), _orientacoes, confirmouAlergia);
         _itensMudou = false;
         if (!_rReceita.Ok) return;
         Notificacoes.Sucesso(_rReceita.Mensagem);
