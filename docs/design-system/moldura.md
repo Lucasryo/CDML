@@ -37,6 +37,8 @@ coluna inteira e o texto e os campos dentro dele ficam em até 720 px de linha.
 | `j` / `k` ou ↓ / ↑ | Anda pelas linhas da lista | Fora de campo de texto |
 | `Enter` | Abre a linha escolhida | Fora de botão, link e aba |
 | `Esc` | Fecha o que flutua e devolve o foco | Pop-out, janela, comando, sino |
+| `G` e a letra | Vai à tela do menu com esse atalho: G I Início, G R Recepção do dia, G A Agenda, G P Pacientes, G B Caixa do balcão, G M Meu dia, G D Documentos, G C Caixa do dia (`MenuDoSistema.Atalho`; só a tela que a pessoa abre) | Fora de campo de texto, até 1,5 s entre as teclas |
+| `?` | Abre a lista dos atalhos (`ListaDeAtalhos`) | Fora de campo de texto |
 
 `Ctrl \`: no teclado ABNT2 a barra invertida é a tecla ao lado do Shift esquerdo (`IntlBackslash`); no americano, acima
 do Enter (`Backslash`). As duas valem. Nenhum navegador usa `Ctrl \`, e ele não conflita com o `Ctrl K`. Todo atalho

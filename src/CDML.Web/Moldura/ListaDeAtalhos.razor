@@ -1,0 +1,43 @@
+@* A lista dos atalhos do teclado (tecla "?" fora de campo de texto): os da moldura, os das listas e os "G e a letra" das
+   telas que a pessoa pode abrir (MenuDoSistema.Atalho). Só leitura; Esc ou o × fecham e o foco volta. A tabela de
+   atalhos da moldura mora em docs/design-system/moldura.md; esta tela só mostra. *@
+
+<Flutuante Aberto="Aberto" OnFechar="OnFechar" Id="atalhos" Tipo="modal" Titulo="Atalhos do teclado" Atributos="@(new Dictionary<string, object> { ["data-lista-de-atalhos"] = "" })">
+    <div class="pilha g-24">
+        <section aria-labelledby="atalhos-ir">
+            <h3 id="atalhos-ir" class="t-14 suave">Ir para</h3>
+            <dl class="atalhos">
+                @foreach (var item in IrPara)
+                {
+                    <dt><kbd>G</kbd> <kbd>@item.Atalho</kbd></dt><dd data-atalho-de="@item.Href">@item.Rotulo</dd>
+                }
+            </dl>
+        </section>
+        <section aria-labelledby="atalhos-tela">
+            <h3 id="atalhos-tela" class="t-14 suave">Em qualquer tela</h3>
+            <dl class="atalhos">
+                <dt><kbd>Ctrl</kbd> <kbd>K</kbd></dt><dd>Buscar paciente, tela ou ação</dd>
+                <dt><kbd>Ctrl</kbd> <kbd>\</kbd></dt><dd>Recolher ou abrir o menu</dd>
+                <dt><kbd>?</kbd></dt><dd>Esta lista</dd>
+                <dt><kbd>Esc</kbd></dt><dd>Fechar o que está aberto</dd>
+            </dl>
+        </section>
+        <section aria-labelledby="atalhos-lista">
+            <h3 id="atalhos-lista" class="t-14 suave">Nas listas</h3>
+            <dl class="atalhos">
+                <dt><kbd>/</kbd></dt><dd>Buscar na lista</dd>
+                <dt><kbd>J</kbd> <kbd>K</kbd></dt><dd>Linha seguinte e anterior</dd>
+                <dt><kbd>Enter</kbd></dt><dd>Abrir a linha</dd>
+            </dl>
+        </section>
+    </div>
+</Flutuante>
+
+@code {
+    [Parameter] public bool Aberto { get; set; }
+    [Parameter] public EventCallback OnFechar { get; set; }
+    /// <summary>Os módulos que a pessoa vê (MenuDoSistema.VisiveisPara): só os atalhos das telas que ela abre.</summary>
+    [Parameter] public IReadOnlyList<GrupoDoMenu> Grupos { get; set; } = [];
+
+    private IEnumerable<ItemDoMenu> IrPara => Grupos.SelectMany(g => g.Itens).Where(i => i.Atalho is not null && !i.Fase2).DistinctBy(i => i.Href);
+}

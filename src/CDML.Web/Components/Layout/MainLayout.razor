@@ -116,6 +116,7 @@
     </div>
 </div>
 <Comando Aberto="_comandoAberto" OnFechar="() => _comandoAberto = false" Recentes="_recentes" />
+<ListaDeAtalhos Aberto="_atalhosAberto" OnFechar="() => _atalhosAberto = false" Grupos="_grupos" />
 <CamadaDeDialogos />
 
 <div id="blazor-error-ui" role="alert">
@@ -179,6 +180,7 @@
     private bool _contagensLidas;   // a primeira leitura (ou a que vem depois de uma falha) não tem "antes": nada se move
     private IReadOnlyList<MudancaDeContagem> _mudancasDoMenu = [];
     private bool _comandoAberto;
+    private bool _atalhosAberto;
     private bool _escuro;
     private DotNetObjectReference<MainLayout>? _ref;
 
@@ -268,6 +270,14 @@
         }
         catch (JSDisconnectedException) { }
         catch (InvalidOperationException) { }
+    }
+
+    /// <summary>A tecla "?" (cdml.js), fora de campo de texto: a lista dos atalhos.</summary>
+    [JSInvokable]
+    public Task AbrirAtalhos()
+    {
+        _atalhosAberto = true;
+        return InvokeAsync(StateHasChanged);
     }
 
     [JSInvokable]
