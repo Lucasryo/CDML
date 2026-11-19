@@ -44,7 +44,7 @@ else
                     @if (!t.Aceito) {<Botao Tipo="principal" Compacto="true" Icone="check" OnClick="AceitarAsync" Gravando="_gravando" data-acao="aceitar-termo">Registrar aceite</Botao>}
                     <Botao Compacto="true" Icone="arquivo" Href="@($"recepcao/pacientes/{PacienteId}/termo")" data-acao="imprimir-termo">Imprimir termo</Botao>
                     @* LGPD, art. 18: o titular pede a cópia do que a clínica guarda (cadastro, agenda, financeiro); o prontuário sai pelo profissional. *@
-                    <Botao Compacto="true" Icone="baixar" OnClick="BaixarDadosAsync" RotuloAoGravar="Gerando…" RotuloAcessivel="Baixar os dados deste paciente (LGPD)" data-acao="baixar-dados-do-paciente">Baixar os dados</Botao>
+                    <Botao Tipo="texto" Compacto="true" Icone="baixar" OnClick="BaixarDadosAsync" RotuloAoGravar="Gerando…" RotuloAcessivel="Baixar os dados deste paciente (LGPD)" data-acao="baixar-dados-do-paciente">Baixar os dados</Botao>
                     @if (t.Aceito) {<Botao Tipo="texto" Compacto="true" OnClick="RevogarAsync" data-acao="revogar-termo">Revogar</Botao>}
                 </div>
             </section>
