@@ -160,12 +160,15 @@ public class AtendimentoAprovaDeErroNoBancoTests
     {
         public int Chamadas { get; private set; }
 
-        public Task<Resultado<SessaoDebitada?>> ConsumirPorAtendimentoAsync(Guid agendamentoId, CancellationToken ct = default)
+        public Task<Resultado<SessaoDebitada?>> ConsumirPorAtendimentoAsync(Guid agendamentoId, CancellationToken ct = default) =>
+            throw new InvalidOperationException("O finalizar usa a baixa sem salvar (ato único).");
+
+        public Task<SessaoDebitada?> BaixarSessaoSemSalvarAsync(Guid agendamentoId, CancellationToken ct = default)
         {
             Chamadas++;
-            return Task.FromResult(recusa
-                ? Resultado.Falha<SessaoDebitada?>("O pacote de fisioterapia não tem mais sessões.", "pacote", MotivoDaFalha.Regra)
-                : Resultado.Ok<SessaoDebitada?>(new SessaoDebitada(Guid.NewGuid(), Guid.NewGuid(), "Fisioterapia 10 sessões", 3, 10)));
+            return recusa
+                ? throw new CDML.Dominio.Financeiro.RegraVioladaException("O pacote de fisioterapia não tem mais sessões.", "pacote")
+                : Task.FromResult<SessaoDebitada?>(new SessaoDebitada(Guid.NewGuid(), Guid.NewGuid(), "Fisioterapia 10 sessões", 3, 10));
         }
     }
 
@@ -202,7 +205,9 @@ public class AtendimentoAprovaDeErroNoBancoTests
         var aceita = new PacoteFalso(false);
         var fim = await Consultorio(a, aceita).FinalizarAsync(id, evolucao);
         fim.Sucesso.Should().BeTrue(fim.Mensagem);
-        (fim.Valor!.Sessao!.Restantes, fim.Valor.Cobranca is not null).Should().Be((7, true), "a sessão baixa e a cobrança do particular segue para o balcão no mesmo ato");
+        fim.Valor!.Sessao!.Restantes.Should().Be(7, "a sessão baixa no mesmo ato");
+        (fim.Valor.Cobranca!.ValorDaTabela, fim.Valor.Cobranca.Frase).Should().Be(((decimal?)null, "Coberto pelo pacote Fisioterapia 10 sessões (sessão 3 de 10): nada a cobrar no balcão."),
+            "coberto pelo pacote, o balcão não cobra a consulta de novo");
         (await a.Banco().Set<Agendamento>().SingleAsync(x => x.Id == ag)).Situacao.Should().Be(SituacaoDoAgendamento.Atendido);
 
         (await Consultorio(a, aceita).FinalizarAsync(id, evolucao)).Mensagem.Should().Be("Este atendimento já foi finalizado.", "o duplo clique não finaliza duas vezes");

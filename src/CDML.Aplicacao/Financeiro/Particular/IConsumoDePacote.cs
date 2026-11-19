@@ -20,4 +20,12 @@ public sealed record SessaoDebitada(Guid ConsumoId, Guid PacoteId, string Pacote
 public interface IConsumoDePacote
 {
     Task<Resultado<SessaoDebitada?>> ConsumirPorAtendimentoAsync(Guid agendamentoId, CancellationToken ct = default);
+
+    /// <summary>
+    /// A mesma baixa, para o "finalizar como ato único": só ADICIONA a sessão e a trilha ao contexto do banco do escopo
+    /// (o mesmo IDadosDoFinanceiro de quem finaliza) e NÃO salva; quem salva é a finalização, uma vez. Já baixada para o
+    /// atendimento: devolve a mesma, sem adicionar nada. Sem pacote que cubra, ou convênio: nulo. Regra violada:
+    /// RegraVioladaException (e quem chama descarta tudo).
+    /// </summary>
+    Task<SessaoDebitada?> BaixarSessaoSemSalvarAsync(Guid agendamentoId, CancellationToken ct = default);
 }

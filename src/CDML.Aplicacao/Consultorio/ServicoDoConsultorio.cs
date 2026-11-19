@@ -95,19 +95,28 @@ public sealed class ServicoDoConsultorio(
             Auditar("consultorio.finalizado", nameof(AtendimentoClinico), at.Id, $"Atendimento finalizado às {Agora:HH\\:mm}"
                 + (aReceber is not null ? " · particular, a receber no balcão" : guiaPendente is not null ? " · convênio, guia pendente para o faturamento" : string.Empty));
 
-            // Ato único: a baixa da sessão do pacote é a ÚLTIMA parte e grava no mesmo contexto (a porta do Motor Financeiro salva
-            // com o mesmo salvamento do escopo). Se ela recusa, nada foi gravado: a recusa desfaz o ato inteiro (evolução,
-            // atendido, retorno, cobrança). É idempotente por agendamento: o clique repetido não baixa outra sessão.
+            // Ato único: a sessão do pacote entra no MESMO contexto (a porta do Financeiro só adiciona; não salva). O salvamento abaixo
+            // grava tudo junto: evolução, atendido, retorno, trilha e a sessão. Se a baixa recusa (pacote esgotado, vencido), a exceção
+            // de regra desfaz o ato inteiro e o atendimento continua aberto. É idempotente por agendamento: o clique repetido não baixa
+            // outra sessão.
             CDML.Aplicacao.Financeiro.Particular.SessaoDebitada? sessao = null;
             if (pacotes is not null)
             {
-                var baixa = await pacotes.ConsumirPorAtendimentoAsync(a.Id, ct).ConfigureAwait(false);
-                if (!baixa.Sucesso)
+                try
                 {
-                    throw new RegraVioladaException($"A sessão do pacote não foi baixada: {baixa.Mensagem} Nada foi gravado; o atendimento continua aberto.", "pacote");
+                    sessao = await pacotes.BaixarSessaoSemSalvarAsync(a.Id, ct).ConfigureAwait(false);
                 }
+                catch (RegraVioladaException e)
+                {
+                    throw new RegraVioladaException($"A sessão do pacote não foi baixada: {e.Message} Nada foi gravado; o atendimento continua aberto.", "pacote");
+                }
+            }
 
-                sessao = baixa.Valor;
+            // Coberto por pacote: o balcão não cobra a consulta de novo (a tela diz a verdade).
+            if (sessao is not null && aReceber is not null)
+            {
+                aReceber = new CobrancaDoAtendimento(true, null, sessao.Pacote,
+                    $"Coberto pelo pacote {sessao.Pacote} (sessão {sessao.Usadas} de {sessao.Total}): nada a cobrar no balcão.");
             }
 
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
