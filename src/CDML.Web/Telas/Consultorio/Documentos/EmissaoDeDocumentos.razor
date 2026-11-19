@@ -23,7 +23,7 @@
 {
     case EstadoDaLeitura.Carregando when _leitura.Dado is null:
         <p class="so-leitor" role="status">Carregando os seus pacientes…</p>
-        <div class="documentos-grade" data-estado="carregando"><div class="cartao"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div><div class="cartao"><Esqueleto Tamanho="longo" /></div></div>
+        <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
         break;
     case EstadoDaLeitura.Falha:
         <FalhaAoCarregar Titulo="Falha ao carregar os seus pacientes" Texto="A lista não foi lida. Nenhum documento foi emitido." OnTentarDeNovo="CarregarAsync" Quando="_leitura.FalhouEm" />
@@ -37,38 +37,34 @@
         }
         var busca = _busca.Trim();
         var pacientes = fila.Linhas.Where(l => busca.Length == 0 || l.Paciente.Contains(busca, StringComparison.CurrentCultureIgnoreCase)).ToList();
-        <div class="documentos-grade">
-            <aside class="cartao pilha g-16 documentos-pacientes" aria-label="Pacientes de hoje">
-                <CampoTexto Rotulo="Paciente" Id="dc-busca" Valor="@_busca" ValorChanged="v => _busca = v ?? string.Empty" Exemplo="Nome do paciente" Dica="Os seus pacientes de hoje, pela ordem do dia." />
-                @if (pacientes.Count == 0)
-                {
-                    <p class="t-12 suave" data-sem-paciente>@(fila.Linhas.Count == 0 ? "Nenhum paciente seu chegou hoje." : "Ninguém com esse nome hoje.")</p>
-                }
-                else
-                {
-                    <ul class="lista-simples" data-pacientes-do-dia>
-                        @foreach (var l in pacientes)
-                        {
-                            <li class="@(_escolhido?.AgendamentoId == l.AgendamentoId ? "documentos-pacientes__escolhido" : null)">
-                                <button type="button" class="documentos-pacientes__nome" aria-pressed="@(_escolhido?.AgendamentoId == l.AgendamentoId ? "true" : "false")" @onclick="() => EscolherAsync(l)" data-paciente="@l.Paciente">
-                                    <span class="forte">@l.Paciente</span>
-                                    <span class="t-12 suave">@(l.SemHorario ? "sem horário" : l.Horario.ToString("HH:mm")) · @RotulosDoConsultorio.Rotulo(l.Situacao)</span>
-                                </button>
-                            </li>
-                        }
-                    </ul>
-                }
-            </aside>
-
-            <div class="pilha g-16 documentos-principal">
-                @if (_escolhido is not { } p)
-                {
-                    <EstadoVazio Titulo="Escolha o paciente" Texto="À esquerda estão os seus pacientes de hoje. Escolha um para emitir o documento ou tirar a 2ª via do que já saiu." />
-                }
-                else
-                {
-                    <section class="cartao pilha g-16" aria-labelledby="dc-emitir" data-emitir>
-                        <div class="linha g-8"><h2 id="dc-emitir" class="cartao__titulo cresce">Emitir para @p.Paciente</h2>
+        <div class="documentos-busca">
+            <CampoTexto Rotulo="Paciente" Id="dc-busca" Valor="@_busca" ValorChanged="v => _busca = v ?? string.Empty" Exemplo="Nome do paciente" Dica="Os seus pacientes de hoje, pela ordem do dia." />
+        </div>
+        if (pacientes.Count == 0)
+        {
+            <div data-sem-paciente><EstadoVazio Titulo="@(fila.Linhas.Count == 0 ? "Nenhum paciente seu chegou hoje" : "Ninguém com esse nome hoje")"
+                         Texto="@(fila.Linhas.Count == 0 ? "Quando a recepção marcar a chegada, o paciente aparece aqui para emitir e reimprimir." : "Confira a grafia ou limpe a busca.")" /></div>
+            break;
+        }
+        <div data-pacientes-do-dia>
+            <TabelaExtrato TItem="LinhaDaFilaDoConsultorio" Itens="pacientes" Chave="l => l.AgendamentoId" Legenda="Seus pacientes de hoje" RotuloDoDetalhe="Documentos do paciente"
+                           TituloDoDetalhe="@(l => $"Documentos de {l.Paciente}")" Paginada="false" DetalheGrande="true"
+                           Selecionado="@(EmAcao ? null : _escolhido is { } e ? pacientes.FirstOrDefault(l => l.AgendamentoId == e.AgendamentoId) : null)"
+                           SelecionadoChanged="EscolherOuFecharAsync"
+                           AtributosDaLinha="@(l => new Dictionary<string, object> { ["data-paciente"] = l.Paciente })">
+                <Cabecalho><th scope="col" class="num">Horário</th><th scope="col" class="col-folga">Paciente</th><th scope="col">Situação</th></Cabecalho>
+                <Linha Context="l">
+                    <td class="num">@(l.SemHorario ? "—" : l.Horario.ToString("HH:mm"))</td>
+                    <td class="col-folga"><Celula Sub="@SubDaLinha(l)"><span class="forte">@l.Paciente</span></Celula></td>
+                    <td><Selo Texto="@RotulosDoConsultorio.Rotulo(l.Situacao)" Tipo="@TomDa(l.Situacao)" /></td>
+                </Linha>
+                <MiniaturaDoDetalhe Context="l"><Icone Nome="arquivo" /></MiniaturaDoDetalhe>
+                <ApoioDoDetalhe Context="l"><Selo Texto="@RotulosDoConsultorio.Rotulo(l.Situacao)" Tipo="@TomDa(l.Situacao)" /><span class="t-12 suave">@SubDaLinha(l)</span></ApoioDoDetalhe>
+                <Detalhe Context="p">
+                    @if (!_viaAberta)
+                    {
+                    <section class="pilha g-16" aria-labelledby="dc-emitir" data-emitir>
+                        <div class="linha g-8"><h3 id="dc-emitir" class="detalhe-grande__titulo cresce">Emitir</h3>
                             @if (_atendimento is { } at) {<Botao Tipo="texto" Compacto="true" Href="@($"consultorio/atendimento/{at.Id}")" data-acao="ir-ao-atendimento">Ir ao atendimento</Botao>}</div>
                         @if (_atendimento is null)
                         {
@@ -108,84 +104,90 @@
                             }
                         }
                     </section>
-
-                    @if (_atendimento is { PodeEditar: true } atAberto)
-                    {
-                        <Flutuante Aberto="@(_tipo is "receita" or "atestado" or "exame")" OnFechar="FecharAcao" Id="emitir" Tipo="modal modal--acao"
-                                   Titulo="@TituloDaAcao" Subtitulo="@($"{p.Paciente} · atendimento de hoje")">
-                            <Miniatura><Icone Nome="arquivo" /></Miniatura>
-                            <ChildContent>
-                                @switch (_tipo)
-                                {
-                                    case "receita":
-                                        @* A alergia ativa pede confirmação no alto da janela; as duas portas ficam no rodapé. *@
-                                        <AlertaDeAlergiaNaReceita Alertas="_alertas" AoConfirmar="() => ReceitaAsync(true)" AoRevisar="RevisarReceita" AcoesNoRodape="true" />
-                                        @if (_modelos.Count > 0)
-                                        {
-                                            <div class="linha linha--quebra g-8" role="group" aria-label="Modelos de receita">
-                                                @foreach (var m in _modelos) {<button type="button" class="filtro" @onclick="() => UsarModelo(m)" data-modelo="@m.Nome">@m.Nome</button>}
-                                            </div>
-                                        }
-                                        <BuscaDeMedicamento Id="dc-busca-med" AoEscolher="AcrescentarItem" />
-                                        <Campo Rotulo="Medicamentos (um por linha)" Id="dc-itens" Erro="@(_itensMudou ? null : _r?.Erro("Itens"))">
-                                            <textarea class="entrada" id="dc-itens" rows="4" value="@_itens" @oninput="e => { _itens = e.Value?.ToString(); _itensMudou = true; _alertas = []; }" data-campo-itens></textarea>
-                                        </Campo>
-                                        <CampoTexto Rotulo="Orientações" Id="dc-orientacoes" @bind-Valor="_orientacoes" Opcional="true" />
-                                        <ResumoDaAcao>
-                                            <LinhaDoResumo Rotulo="Medicamentos" data-resumo="itens">@ItensDaReceita().Count</LinhaDoResumo>
-                                            <LinhaDoResumo Rotulo="Sai" Forte="true">Receita com o código de conferência</LinhaDoResumo>
-                                        </ResumoDaAcao>
-                                        break;
-                                    case "atestado":
-                                        <div class="acao-campos">
-                                            <CampoTexto Rotulo="Dias de afastamento" Id="dc-dias" Numerico="true" @bind-Valor="_dias" Erro="@_r?.Erro("Dias")" data-foco />
-                                            <CampoTexto Rotulo="CID no atestado" Id="dc-cid" @bind-Valor="_cid" Opcional="true" Erro="@_r?.Erro("Cid")" />
-                                        </div>
-                                        <label class="marca"><input type="checkbox" checked="@_cidAutorizado" @onchange="e => _cidAutorizado = e.Value is true" /> O paciente autorizou o CID</label>
-                                        <ResumoDaAcao>
-                                            <LinhaDoResumo Rotulo="Afastamento" data-resumo="dias">@(int.TryParse(_dias, out var d) ? Formato.Quantos(d, "dia", "dias") : "—")</LinhaDoResumo>
-                                            <LinhaDoResumo Rotulo="CID no papel" Forte="true">@(string.IsNullOrWhiteSpace(_cid) ? "Sem CID" : _cidAutorizado ? _cid.Trim().ToUpperInvariant() : "Falta a autorização")</LinhaDoResumo>
-                                        </ResumoDaAcao>
-                                        break;
-                                    case "exame":
-                                        <div class="acao-campos">
-                                            <CampoTexto Rotulo="Exame" Id="dc-exame" @bind-Valor="_exame" Exemplo="Hemograma completo" Erro="@_r?.Erro("Exame")" data-foco />
-                                            <CampoTexto Rotulo="Indicação" Id="dc-indicacao" @bind-Valor="_indicacao" Opcional="true" />
-                                        </div>
-                                        <ResumoDaAcao>
-                                            <LinhaDoResumo Rotulo="Já pedidos hoje" data-resumo="exames">@atAberto.Exames.Count</LinhaDoResumo>
-                                            <LinhaDoResumo Rotulo="Sai" Forte="true">Um pedido com todos os exames do atendimento</LinhaDoResumo>
-                                        </ResumoDaAcao>
-                                        @if (atAberto.Exames.Count > 0) {<div><Botao Tipo="texto" Compacto="true" Icone="arquivo" Href="@($"consultorio/imprimir/{atAberto.Id}?doc=exames")" data-acao="imprimir-exames">Imprimir o pedido (@atAberto.Exames.Count)</Botao></div>}
-                                        break;
-                                }
-                            </ChildContent>
-                            <Rodape>
-                                <Botao OnClick="FecharAcao">Cancelar</Botao>
-                                @switch (_tipo)
-                                {
-                                    case "receita" when _alertas.Count > 0:
-                                        <Botao Tipo="secundario" OnClick="RevisarReceita" data-acao="revisar-receita">Revisar a receita</Botao>
-                                        <Botao Tipo="perigo" OnClick="() => ReceitaAsync(true)" RotuloAoGravar="Emitindo…" data-acao="emitir-mesmo-assim">Emitir mesmo assim</Botao>
-                                        break;
-                                    case "receita":
-                                        <Botao Tipo="principal" Icone="arquivo" OnClick="() => ReceitaAsync(false)" RotuloAoGravar="Emitindo…" data-acao="emitir-receita">Emitir receita</Botao>
-                                        break;
-                                    case "atestado":
-                                        <Botao Tipo="principal" Icone="arquivo" OnClick="AtestadoAsync" RotuloAoGravar="Emitindo…" data-acao="emitir-atestado">Emitir atestado</Botao>
-                                        break;
-                                    case "exame":
-                                        <Botao Tipo="principal" Icone="arquivo" OnClick="ExameAsync" RotuloAoGravar="Pedindo…" data-acao="pedir-exame">Pedir exame</Botao>
-                                        break;
-                                }
-                            </Rodape>
-                        </Flutuante>
                     }
 
-                    <CentralDeDocumentos @ref="_central" PacienteId="p.PacienteId" Paciente="@p.Paciente" PodeCancelar="true" Id="dc" />
-                }
-            </div>
+                    <CentralDeDocumentos @ref="_central" PacienteId="p.PacienteId" Paciente="@p.Paciente" PodeCancelar="true" Id="dc" AoTrocarVia="v => _viaAberta = v" />
+                </Detalhe>
+            </TabelaExtrato>
         </div>
+
+        @* Um pop-out por vez: com o formulário de receita, atestado ou exame aberto, o detalhe do paciente fecha e volta ao sair. *@
+        if (_escolhido is { } pac)
+        {
+            if (_atendimento is { PodeEditar: true } atAberto)
+            {
+                <Flutuante Aberto="@(_tipo is "receita" or "atestado" or "exame")" OnFechar="FecharAcao" Id="emitir" Tipo="modal modal--acao"
+                           Titulo="@TituloDaAcao" Subtitulo="@($"{pac.Paciente} · atendimento de hoje")">
+                    <Miniatura><Icone Nome="arquivo" /></Miniatura>
+                    <ChildContent>
+                        @switch (_tipo)
+                        {
+                            case "receita":
+                                @* A alergia ativa pede confirmação no alto da janela; as duas portas ficam no rodapé. *@
+                                <AlertaDeAlergiaNaReceita Alertas="_alertas" AoConfirmar="() => ReceitaAsync(true)" AoRevisar="RevisarReceita" AcoesNoRodape="true" />
+                                @if (_modelos.Count > 0)
+                                {
+                                    <div class="linha linha--quebra g-8" role="group" aria-label="Modelos de receita">
+                                        @foreach (var m in _modelos) {<button type="button" class="filtro" @onclick="() => UsarModelo(m)" data-modelo="@m.Nome">@m.Nome</button>}
+                                    </div>
+                                }
+                                <BuscaDeMedicamento Id="dc-busca-med" AoEscolher="AcrescentarItem" />
+                                <Campo Rotulo="Medicamentos (um por linha)" Id="dc-itens" Erro="@(_itensMudou ? null : _r?.Erro("Itens"))">
+                                    <textarea class="entrada" id="dc-itens" rows="4" value="@_itens" @oninput="e => { _itens = e.Value?.ToString(); _itensMudou = true; _alertas = []; }" data-campo-itens></textarea>
+                                </Campo>
+                                <CampoTexto Rotulo="Orientações" Id="dc-orientacoes" @bind-Valor="_orientacoes" Opcional="true" />
+                                <ResumoDaAcao>
+                                    <LinhaDoResumo Rotulo="Medicamentos" data-resumo="itens">@ItensDaReceita().Count</LinhaDoResumo>
+                                    <LinhaDoResumo Rotulo="Sai" Forte="true">Receita com o código de conferência</LinhaDoResumo>
+                                </ResumoDaAcao>
+                                break;
+                            case "atestado":
+                                <div class="acao-campos">
+                                    <CampoTexto Rotulo="Dias de afastamento" Id="dc-dias" Numerico="true" @bind-Valor="_dias" Erro="@_r?.Erro("Dias")" data-foco />
+                                    <CampoTexto Rotulo="CID no atestado" Id="dc-cid" @bind-Valor="_cid" Opcional="true" Erro="@_r?.Erro("Cid")" />
+                                </div>
+                                <label class="marca"><input type="checkbox" checked="@_cidAutorizado" @onchange="e => _cidAutorizado = e.Value is true" /> O paciente autorizou o CID</label>
+                                <ResumoDaAcao>
+                                    <LinhaDoResumo Rotulo="Afastamento" data-resumo="dias">@(int.TryParse(_dias, out var d) ? Formato.Quantos(d, "dia", "dias") : "—")</LinhaDoResumo>
+                                    <LinhaDoResumo Rotulo="CID no papel" Forte="true">@(string.IsNullOrWhiteSpace(_cid) ? "Sem CID" : _cidAutorizado ? _cid.Trim().ToUpperInvariant() : "Falta a autorização")</LinhaDoResumo>
+                                </ResumoDaAcao>
+                                break;
+                            case "exame":
+                                <div class="acao-campos">
+                                    <CampoTexto Rotulo="Exame" Id="dc-exame" @bind-Valor="_exame" Exemplo="Hemograma completo" Erro="@_r?.Erro("Exame")" data-foco />
+                                    <CampoTexto Rotulo="Indicação" Id="dc-indicacao" @bind-Valor="_indicacao" Opcional="true" />
+                                </div>
+                                <ResumoDaAcao>
+                                    <LinhaDoResumo Rotulo="Já pedidos hoje" data-resumo="exames">@atAberto.Exames.Count</LinhaDoResumo>
+                                    <LinhaDoResumo Rotulo="Sai" Forte="true">Um pedido com todos os exames do atendimento</LinhaDoResumo>
+                                </ResumoDaAcao>
+                                @if (atAberto.Exames.Count > 0) {<div><Botao Tipo="texto" Compacto="true" Icone="arquivo" Href="@($"consultorio/imprimir/{atAberto.Id}?doc=exames")" data-acao="imprimir-exames">Imprimir o pedido (@atAberto.Exames.Count)</Botao></div>}
+                                break;
+                        }
+                    </ChildContent>
+                    <Rodape>
+                        <Botao OnClick="FecharAcao">Cancelar</Botao>
+                        @switch (_tipo)
+                        {
+                            case "receita" when _alertas.Count > 0:
+                                <Botao Tipo="secundario" OnClick="RevisarReceita" data-acao="revisar-receita">Revisar a receita</Botao>
+                                <Botao Tipo="perigo" OnClick="() => ReceitaAsync(true)" RotuloAoGravar="Emitindo…" data-acao="emitir-mesmo-assim">Emitir mesmo assim</Botao>
+                                break;
+                            case "receita":
+                                <Botao Tipo="principal" Icone="arquivo" OnClick="() => ReceitaAsync(false)" RotuloAoGravar="Emitindo…" data-acao="emitir-receita">Emitir receita</Botao>
+                                break;
+                            case "atestado":
+                                <Botao Tipo="principal" Icone="arquivo" OnClick="AtestadoAsync" RotuloAoGravar="Emitindo…" data-acao="emitir-atestado">Emitir atestado</Botao>
+                                break;
+                            case "exame":
+                                <Botao Tipo="principal" Icone="arquivo" OnClick="ExameAsync" RotuloAoGravar="Pedindo…" data-acao="pedir-exame">Pedir exame</Botao>
+                                break;
+                        }
+                    </Rodape>
+                </Flutuante>
+            }
+
+        }
         break;
 }
 
@@ -220,6 +222,7 @@
     {
         _escolhido = l;
         _tipo = null;
+        _viaAberta = false;
         _r = null;
         await LerAtendimentoAsync(l.AtendimentoId);
         if (_modelos.Count == 0)
@@ -261,6 +264,28 @@
         if (_central is not null) await _central.AtualizarAsync();
     }
 
+    /// <summary>O formulário de receita, atestado ou exame está aberto: o detalhe do paciente sai de cena (um pop-out por vez).</summary>
+    private bool EmAcao => _atendimento is { PodeEditar: true } && _tipo is "receita" or "atestado" or "exame";
+
+    private static string SubDaLinha(LinhaDaFilaDoConsultorio l) =>
+        string.Join(" · ", new[] { l.Tipo, l.Particular ? "Particular" : l.Convenio }.Where(x => !string.IsNullOrWhiteSpace(x)));
+
+    private static string TomDa(SituacaoDoAtendimentoClinico s) => s switch
+    {
+        SituacaoDoAtendimentoClinico.Chamado => "info",
+        SituacaoDoAtendimentoClinico.EmAtendimento => "sucesso",
+        SituacaoDoAtendimentoClinico.Finalizado => "contorno",
+        _ => string.Empty,
+    };
+
+    /// <summary>A linha abre o detalhe grande; o × ou o Esc fecham (o pop-out devolve o foco à linha).</summary>
+    private async Task EscolherOuFecharAsync(LinhaDaFilaDoConsultorio? l)
+    {
+        if (l is null) { _escolhido = null; _atendimento = null; _extras = null; _tipo = null; _viaAberta = false; return; }
+        if (_escolhido?.AgendamentoId == l.AgendamentoId) return;
+        await EscolherAsync(l);
+    }
+
     private string TituloDaAcao => _tipo switch { "receita" => "Emitir receita", "atestado" => "Emitir atestado", "exame" => "Pedir exame", _ => "Emitir" };
 
     /// <summary>"Revisar a receita": o alerta sai e o rodapé volta a "Emitir receita"; nada foi gravado.</summary>
@@ -277,6 +302,8 @@
     }
 
     private CDML.Web.Telas.Consultorio.Clinico.CentralDeDocumentos? _central;
+    /// <summary>A 2ª via está à vista na central: o "Emitir" sai, para a folha A4 ocupar o pop-out.</summary>
+    private bool _viaAberta;
     private IReadOnlyList<AlertaDeAlergia> _alertas = [];
 
     private void AcrescentarItem(string linha)

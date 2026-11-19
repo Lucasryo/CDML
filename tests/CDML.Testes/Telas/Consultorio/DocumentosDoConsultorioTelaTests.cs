@@ -18,13 +18,20 @@ public class DocumentosDoConsultorioTelaTests : ContextoDasTelas
     private IConsultorioNaTela Servico => Services.GetRequiredService<IConsultorioNaTela>();
 
     [Fact]
-    public void A_tela_lista_os_pacientes_de_hoje_e_pede_o_paciente_antes_de_emitir()
+    public void A_tela_lista_os_pacientes_de_hoje_na_largura_toda_e_o_paciente_abre_no_popout_grande()
     {
         var t = RenderComponent<EmissaoDeDocumentos>();
-        Esperar(t, () => t.FindAll("[data-pacientes-do-dia] [data-paciente]").Count > 0);
+        Esperar(t, () => t.FindAll("[data-pacientes-do-dia] tr[data-paciente]").Count > 0);
         t.Find("h1").TextContent.Should().Be("Documentos");
         t.FindAll("[data-ajuda-da-tela]").Should().ContainSingle();
-        t.Markup.Should().Contain("Escolha o paciente");
+        t.FindAll("[data-detalhe-grande]").Should().BeEmpty("sem paciente escolhido, só a lista (telas-grandes.md)");
+        t.FindAll(".documentos-grade, .documentos-pacientes").Should().BeEmpty("o painel estreito ao lado da lista saiu");
+
+        var nome = t.Find("[data-pacientes-do-dia] tr[data-paciente]").GetAttribute("data-paciente")!;
+        NaFila(t, () => t.Find($"tr[data-paciente='{nome}']").Click());
+        Esperar(t, () => t.FindAll("[data-detalhe-grande] [data-central-de-documentos]").Count == 1);
+        t.Find("[data-flutuante=detalhe-grande]").ClassList.Should().Contain("modal--detalhe");
+        t.Find("[data-flutuante=detalhe-grande] h2").TextContent.Should().Contain(nome);
     }
 
     [Fact]
@@ -39,13 +46,19 @@ public class DocumentosDoConsultorioTelaTests : ContextoDasTelas
         Esperar(t, () => t.FindAll("[data-acao=abrir-para-emitir]").Count == 1);
         NaFila(t, () => t.Find("[data-acao=abrir-para-emitir]").Click());
         Esperar(t, () => t.FindAll("[data-tipos]").Count == 1);
+        Esperar(t, () => t.FindAll("[data-lista-central], [data-sem-emitidos]").Count == 1);
+        var receitasAntes = t.FindAll("[data-documento-central=Receita]").Count;
 
         NaFila(t, () => t.Find("[data-tipo=receita]").Click());
-        NaFila(t, () => t.Find("[data-campo-itens]").Input("Dipirona 500 mg — 1 comprimido de 6/6 h se dor, por 3 dias"));
+        t.FindAll("[data-flutuante=detalhe-grande]").Should().BeEmpty("um pop-out por vez: o formulário toma o lugar do detalhe");
+        // Paracetamol: a prévia tem alergia a Dipirona em todo paciente (o alerta tem o teste dele, abaixo).
+        NaFila(t, () => t.Find("[data-campo-itens]").Input("Paracetamol 750 mg — 1 comprimido de 8/8 h se dor, por 3 dias"));
         NaFila(t, () => t.Find("[data-acao=emitir-receita]").Click());
-        // A receita entra na central de documentos, com número, código e a 2ª via (que substitui o antigo "Reimprimir").
+        Esperar(t, () => t.FindAll("[data-flutuante=emitir]").Count == 0);
+        // O detalhe do paciente volta, e a receita entra na central de documentos, com número, código e a 2ª via (que substitui o antigo "Reimprimir").
         Esperar(t, () => t.FindAll("[data-documento-central=Receita] [data-acao=segunda-via]").Count > 0);
         t.Find("[data-documento-central=Receita] [data-codigo]").TextContent.Should().NotBeNullOrWhiteSpace();
+        Esperar(t, () => t.FindAll("[data-documento-central=Receita]").Count == receitasAntes + 1);
     }
 
     [Fact]
