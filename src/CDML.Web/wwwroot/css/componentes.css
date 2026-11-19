@@ -1410,10 +1410,13 @@ body:has(.sobreposto:not([data-fantasma])) .pilha-de-avisos { z-index: var(--z-v
 .nav__ponto--numero { display: grid; place-items: center; width: auto; min-width: var(--esp-16); height: var(--esp-16); padding: 0 var(--esp-4);
   top: calc(-1 * var(--esp-8)); right: calc(-1 * var(--esp-8)); font: var(--tipo-rotulo); font-size: var(--texto-12); line-height: var(--esp-16);
   font-variant-numeric: tabular-nums; color: var(--cor-texto); }
-/* A dica única ao recolher: pop-out pequeno logo acima do botão "Recolher", nascendo do trilho; some sozinha em 8 s. */
-.nav__dica { position: fixed; left: var(--esp-8); bottom: calc(var(--controle-40) + var(--esp-24)); z-index: var(--z-popout); display: flex; align-items: center;
-  gap: var(--esp-16); max-width: var(--larg-320); padding: var(--esp-8) var(--esp-16); border-radius: var(--raio-16); background: var(--cor-superficie);
-  border: var(--traco-1) solid var(--cor-borda); box-shadow: var(--sombra-popout); font: var(--tipo-corpo); color: var(--cor-texto); }
+/* A dica única ao recolher (R12): cartão dentro do trilho, logo acima de "Recolher", no fluxo do pé; nunca cobre o conteúdo.
+   Cabe nos 80 px do trilho (64 úteis): a tecla, "abre o menu" e "Entendi", um embaixo do outro. Some sozinha em 8 s. */
+.nav__dica { display: flex; flex-direction: column; align-items: center; gap: var(--esp-4); width: calc(var(--larg-trilho) - 2 * var(--esp-8));
+  padding: var(--esp-8) var(--esp-4); border-radius: var(--raio-8); background: var(--cor-acao-suave); font: var(--tipo-meta); color: var(--cor-acao-texto);
+  text-align: center; }
+.nav__dica .nav__tecla { margin: 0; color: var(--cor-texto); background: var(--cor-superficie); }
+.nav__dica .link { font: var(--tipo-rotulo); }
 .nav__item:hover .nav__tecla, .nav__item:focus-visible .nav__tecla { display: inline; }
 .nav__item:has(.nav__conta) .nav__tecla, .app--recolhida .nav__tecla { display: none; }
 /* A tecla da dica de recolher aparece mesmo com o menu recolhido (sem ela a frase ficava "O menu fica aqui. abre de novo."). */

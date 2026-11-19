@@ -105,17 +105,19 @@
                     @MenuDaConta
                 </div>
             </details>
-            <button type="button" class="nav__recolhe" id="botao-do-menu" data-alternar-menu aria-controls="menu-do-sistema" aria-expanded="@(_recolhido ? "false" : "true")"
-                    aria-label="@PreferenciaDoMenu.Rotulo(_recolhido)" aria-keyshortcuts="@PreferenciaDoMenu.AtalhoAria" title="@($"{PreferenciaDoMenu.Rotulo(_recolhido)} ({PreferenciaDoMenu.AtalhoNaTela})")"
-                    @onclick="AlternarMenu"><Icone Nome="@(_recolhido ? "menu-abrir" : "menu-recolher")" Classe="icone--20" /><span class="nav__texto">Recolher</span></button>
             @if (_dicaRecolhida && _recolhido)
             {
-                @* A dica única da primeira vez que o menu recolhe (UX): diz onde ele ficou e como volta. Some em "Entendi" ou ao abrir. *@
+                @* A dica única da primeira vez que o menu recolhe (UX, R12): fica DENTRO do trilho, logo acima do "Recolher", e não
+                   cobre o conteúdo. Some em "Entendi", ao abrir o menu ou sozinha em 8 s. *@
                 <div class="nav__dica" role="status" data-dica-recolhida>
-                    <span>O menu fica aqui. <kbd class="nav__tecla nav__tecla--sempre">@PreferenciaDoMenu.AtalhoNaTela</kbd> abre de novo.</span>
+                    <kbd class="nav__tecla nav__tecla--sempre">@PreferenciaDoMenu.AtalhoNaTela</kbd>
+                    <span>abre o menu</span>
                     <button type="button" class="link" @onclick="() => _dicaRecolhida = false" data-acao="entendi-dica">Entendi</button>
                 </div>
             }
+            <button type="button" class="nav__recolhe" id="botao-do-menu" data-alternar-menu aria-controls="menu-do-sistema" aria-expanded="@(_recolhido ? "false" : "true")"
+                    aria-label="@PreferenciaDoMenu.Rotulo(_recolhido)" aria-keyshortcuts="@PreferenciaDoMenu.AtalhoAria" title="@($"{PreferenciaDoMenu.Rotulo(_recolhido)} ({PreferenciaDoMenu.AtalhoNaTela})")"
+                    @onclick="AlternarMenu"><Icone Nome="@(_recolhido ? "menu-abrir" : "menu-recolher")" Classe="icone--20" /><span class="nav__texto">Recolher</span></button>
         </div>
     </nav>
     <div class="app__conteudo">
