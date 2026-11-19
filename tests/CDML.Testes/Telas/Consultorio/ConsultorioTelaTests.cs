@@ -86,7 +86,9 @@ public class ConsultorioTelaTests : ContextoDasTelas
         t.FindAll("[data-trilha]").Should().ContainSingle("a Trilha viva mostra as etapas do atendimento");
         t.Find("[data-trilha]").TextContent.Should().Contain("Em atendimento").And.Contain("Finalizado");
         t.FindAll("[data-ultima-evolucao]").Should().ContainSingle("o lado mostra a evolução do último atendimento");
-        t.FindAll("[data-modelo]").Select(m => m.GetAttribute("data-modelo")).Should().Contain("Lombalgia");
+        NaFila(t, () => t.Find("#at-modelos").Click());
+        t.FindAll("[data-escolha-popout=at-modelos] .campo-escolha__rotulo").Select(m => m.TextContent).Should().Contain("Lombalgia", "os modelos de receita abrem num pop-out de escolha");
+        t.Find("[data-escolha-popout=at-modelos]").TextContent.Should().Contain("Ibuprofeno 400 mg", "cada modelo mostra o começo dos itens para reconhecer sem abrir");
     }
 
     /// <summary>Achado do robô "o dia da clínica" (defeitos.md D2): a evolução digitada sumia ao gerar a receita antes da pausa de 1,2 s.</summary>
@@ -94,9 +96,9 @@ public class ConsultorioTelaTests : ContextoDasTelas
     public async Task Evolucao_digitada_nao_some_ao_gerar_a_receita_logo_em_seguida()
     {
         var (id, _) = await AtendimentoAbertoAsync();
-        var t = Abrir<Atendimento>(x => x.FindAll("[data-modelo]").Count > 0, p => p.Add(a => a.Id, id));
+        var t = Abrir<Atendimento>(x => x.FindAll("#at-modelos").Count > 0, p => p.Add(a => a.Id, id));
         NaFila(t, () => t.Find("#at-texto").Input("Cefaleia tensional. Orientada hidratação."));
-        NaFila(t, () => t.Find("[data-modelo=Lombalgia]").Click());
+        UsarModelo(t, "Lombalgia");
         NaFila(t, () => t.Find("[data-acao=gerar-receita]").Click());
         Esperar(t, () => t.FindAll("[data-prescricao]").Count == 1);
         t.Find("#at-texto").GetAttribute("value").Should().Be("Cefaleia tensional. Orientada hidratação.", "a receita relê o atendimento, mas não apaga o que foi digitado");
@@ -106,8 +108,8 @@ public class ConsultorioTelaTests : ContextoDasTelas
     public async Task A_receita_sai_do_modelo_e_fica_pronta_para_imprimir()
     {
         var (id, _) = await AtendimentoAbertoAsync();
-        var t = Abrir<Atendimento>(x => x.FindAll("[data-modelo]").Count > 0, p => p.Add(a => a.Id, id));
-        NaFila(t, () => t.Find("[data-modelo=Lombalgia]").Click());
+        var t = Abrir<Atendimento>(x => x.FindAll("#at-modelos").Count > 0, p => p.Add(a => a.Id, id));
+        UsarModelo(t, "Lombalgia");
         t.Find("[data-campo-itens]").GetAttribute("value").Should().Contain("Ibuprofeno 400 mg");
         NaFila(t, () => t.Find("[data-acao=gerar-receita]").Click());
         Esperar(t, () => t.FindAll("[data-prescricao]").Count == 1);
@@ -204,5 +206,12 @@ public class ConsultorioTelaTests : ContextoDasTelas
         NaFila(t, () => t.Find("tr[data-linha]").Click());
         Esperar(t, () => t.FindAll("[data-acao=abrir-ficha]").Count > 0);
         t.Find("[data-acao=abrir-ficha]").GetAttribute("href").Should().StartWith("pacientes/");
+    }
+
+    /// <summary>Usa o modelo de receita como o médico: abre "Usar modelo" e clica no modelo pelo nome.</summary>
+    private static void UsarModelo(IRenderedComponent<Atendimento> t, string nome)
+    {
+        NaFila(t, () => t.Find("#at-modelos").Click());
+        NaFila(t, () => t.FindAll("[data-escolha-popout=at-modelos] [role=option]").First(o => o.TextContent.Contains(nome, StringComparison.Ordinal)).Click());
     }
 }

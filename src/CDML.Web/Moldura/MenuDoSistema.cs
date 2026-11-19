@@ -6,7 +6,12 @@ namespace CDML.Web.Moldura;
 /// <summary>Um item do menu: endereço, rótulo, ícone e a chave da contagem do que pede ação (opcional).</summary>
 /// <param name="EmConstrucao">Leva à página honesta de "em construção" desta etapa.</param>
 /// <param name="Fase2">Aparece desabilitado, com a marca "fase 2": sem rota, sem tela, sem contador (blazor-f1.md §8).</param>
-public sealed record ItemDoMenu(string Href, string Rotulo, string Icone, string? ChaveDaContagem = null, bool EmConstrucao = false, bool Fase2 = false);
+/// <param name="Atalho">A letra do atalho "G e a letra" (como no Linear): G R abre a Recepção do dia. Fora de campo de texto.</param>
+public sealed record ItemDoMenu(string Href, string Rotulo, string Icone, string? ChaveDaContagem = null, bool EmConstrucao = false, bool Fase2 = false, char? Atalho = null)
+{
+    /// <summary>O atalho como a tela mostra ("G R") e como o leitor de tela anuncia (aria-keyshortcuts "G R").</summary>
+    public string? TeclasDoAtalho => Atalho is { } a ? $"G {a}" : null;
+}
 
 /// <summary>Uma seção da sidebar: nome curto, ícone, o subtítulo (rótulo do grupo para o leitor de tela) e os itens dela.</summary>
 public sealed record GrupoDoMenu(string Titulo, string Icone, string Subtitulo, IReadOnlyList<ItemDoMenu> Itens);
@@ -23,17 +28,17 @@ public static class MenuDoSistema
 {
     public static readonly IReadOnlyList<GrupoDoMenu> Grupos =
     [
-        new("Início", "inicio", "Visão geral", [new("", "Início", "inicio"), new("recados", "Recados", "sino")]),
+        new("Início", "inicio", "Visão geral", [new("", "Início", "inicio", Atalho: 'I'), new("recados", "Recados", "sino")]),
         new("Recepção", "recepcao", "Atendimento ao paciente",
         [
-            new("recepcao", "Recepção do dia", "recepcao"),
-            new("recepcao/agenda", "Agenda", "calendario"),
+            new("recepcao", "Recepção do dia", "recepcao", Atalho: 'R'),
+            new("recepcao/agenda", "Agenda", "calendario", Atalho: 'A'),
             new("recepcao/senhas", "Senhas", "lote"),
             new("recepcao/orcamentos", "Orçamentos", "dinheiro"),
             new("recepcao/pendencias", "Recados e pendências", "arquivo"),
             new("recepcao/retencao", "Retenção", "retencao"),
-            new("recepcao/pacientes", "Pacientes", "pessoa"),
-            new("recepcao/caixa", "Caixa do balcão", "dinheiro"),
+            new("recepcao/pacientes", "Pacientes", "pessoa", Atalho: 'P'),
+            new("recepcao/caixa", "Caixa do balcão", "dinheiro", Atalho: 'B'),
             new("recepcao/exames-em-parceria", "Exames em parceria", "estetoscopio"),
             new("recepcao/salas", "Salas e painel", "predio"),
         ]),
@@ -41,17 +46,17 @@ public static class MenuDoSistema
         // a ficha do paciente (pacientes/{id}) abre do atendimento. O profissional não vê a Recepção.
         new("Consultório", "estetoscopio", "Atendimento clínico",
         [
-            new("consultorio", "Meu dia", "estetoscopio"),
+            new("consultorio", "Meu dia", "estetoscopio", Atalho: 'M'),
             new("minha-agenda", "Minha agenda", "calendario"),
             new("consultorio/triagem", "Triagem", "pessoa"),
             new("consultorio/sala", "Procedimentos", "material"),
-            new("consultorio/documentos", "Documentos", "arquivo"),
+            new("consultorio/documentos", "Documentos", "arquivo", Atalho: 'D'),
             new("consultorio/conferir", "Conferir documento", "escudo"),
         ]),
         // O particular fica perto da Recepção, antes do Financeiro (rumo v7, 16/11/2026).
         new("Particular", "dinheiro", "Balcão",
         [
-            new("caixa", "Caixa do dia", "dinheiro"),
+            new("caixa", "Caixa do dia", "dinheiro", Atalho: 'C'),
             new("pacotes", "Pacotes", "lote"),
             new("cobranca", "Régua de cobrança", "relogio", "cobranca"),
         ]),
@@ -109,6 +114,28 @@ public static class MenuDoSistema
     ];
 
     public static IEnumerable<ItemDoMenu> Todos => Grupos.SelectMany(g => g.Itens);
+
+    /// <summary>
+    /// Os mais usados, na ordem em que entram no bloco "Fixos" do alto da sidebar. Cada pessoa vê os primeiros que ela pode
+    /// abrir (a permissão decide, nunca o nome do perfil): a recepção fica com Recepção do dia, Agenda, Caixa do balcão e
+    /// Pacientes; o profissional, com Meu dia, Minha agenda e Documentos; o financeiro, com Caixa do dia e as contas.
+    /// </summary>
+    public static readonly IReadOnlyList<string> MaisUsados =
+    [
+        "recepcao", "recepcao/agenda", "consultorio", "minha-agenda", "consultorio/documentos", "recepcao/caixa", "recepcao/pacientes",
+        "caixa", "receber", "pagar", "conciliacao", "indicadores", "fechamento",
+    ];
+
+    /// <summary>Quantos itens o bloco "Fixos" mostra.</summary>
+    public const int QuantosFixos = 4;
+
+    /// <summary>Os fixos de quem está na tela: os primeiros de <see cref="MaisUsados"/> entre os itens que ela vê.</summary>
+    public static IReadOnlyList<ItemDoMenu> FixosPara(IReadOnlyList<GrupoDoMenu> visiveis)
+    {
+        ArgumentNullException.ThrowIfNull(visiveis);
+        var abrem = visiveis.SelectMany(g => g.Itens).Where(i => !i.Fase2 && !i.EmConstrucao).ToDictionary(i => i.Href, StringComparer.Ordinal);
+        return MaisUsados.Where(abrem.ContainsKey).Select(h => abrem[h]).Take(QuantosFixos).ToList();
+    }
 
     /// <summary>
     /// O menu de quem está na tela: só o item cuja tela a pessoa pode abrir (a permissão é a que a PRÓPRIA tela exige,

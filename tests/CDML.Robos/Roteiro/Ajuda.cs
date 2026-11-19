@@ -62,6 +62,30 @@ internal static partial class Ajuda
         await Microsoft.Playwright.Assertions.Expect(detalhe).ToHaveCountAsync(0);
     }
 
+    /// <summary>
+    /// Escolhe no pop-out de escolha (CampoEscolha) como uma pessoa: clica no campo e na primeira opção disponível cujo texto
+    /// contém <paramref name="contem"/> (sem <paramref name="contem"/>, a primeira disponível). Devolve o rótulo escolhido.
+    /// </summary>
+    public static async Task<string> EscolherAsync(ILocator janela, string id, string? contem = null)
+    {
+        // Uma escolha aberta sozinha (o horário, depois do profissional) fecha antes: um pop-out por vez.
+        var aberta = janela.Locator("[data-escolha-popout]");
+        if (await aberta.CountAsync() > 0 && await aberta.First.GetAttributeAsync("data-escolha-popout") != id)
+        {
+            // Pode já estar saindo (a animação de 160 ms): tenta o ×, e o que importa é não sobrar pop-out aberto.
+            try { await aberta.First.Locator(".popout__fechar").ClickAsync(new() { Timeout = 2_000 }); }
+            catch (TimeoutException) { }
+            catch (PlaywrightException) { }
+            await Assertions.Expect(janela.Locator("[data-escolha-popout]")).ToHaveCountAsync(0);
+        }
+        if (await janela.Locator($"[data-escolha-popout='{id}']").CountAsync() == 0) await janela.Locator($"#{id}").ClickAsync();
+        var opcoes = janela.Locator($"[data-escolha-popout='{id}'] [role=option]:not([aria-disabled=true])");
+        var opcao = contem is null ? opcoes.First : opcoes.Filter(new() { HasText = contem }).First;
+        var rotulo = (await opcao.Locator(".campo-escolha__rotulo").InnerTextAsync()).Trim();
+        await opcao.ClickAsync();
+        return rotulo;
+    }
+
     /// <summary>A confirmação de ação sem volta (alertdialog), pelo começo do título.</summary>
     public static ILocator Confirmacao(IPage pagina, string comecoDoTitulo) =>
         pagina.GetByRole(AriaRole.Alertdialog).Filter(new() { Has = pagina.GetByRole(AriaRole.Heading, new() { NameRegex = new("^" + Regex.Escape(comecoDoTitulo)) }) });
