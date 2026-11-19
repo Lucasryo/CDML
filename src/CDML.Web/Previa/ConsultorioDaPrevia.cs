@@ -169,7 +169,9 @@ public sealed partial class ConsultorioDaPrevia
                 var ficha = await FichaAsync(a.PacienteId, ct);
                 linhas.Add(new LinhaDaFilaDoConsultorio(a.AgendamentoId, registro?.Id, a.PacienteId, a.Paciente, ficha?.Idade, a.Inicio, a.SemHorario,
                     a.Tipo == TipoDeAgendamento.Retorno ? "Retorno" : "Consulta", a.ConvenioId is null, a.Convenio, situacao, chegou, registro?.ChamadoEm ?? a.ChamadoEm,
-                    a.Chamadas, a.Sala, Math.Max(0, (int)(ate - chegou).TotalMinutes), (int)a.Prioridade, a.MotivosDaPrioridade ?? []));
+                    a.Chamadas, a.Sala, Math.Max(0, (int)(ate - chegou).TotalMinutes), (int)a.Prioridade, a.MotivosDaPrioridade ?? [],
+                    // Prévia: quem espera foi triado (o risco aparece no Meu dia, como no sistema real com a enfermagem).
+                    situacao == SituacaoDoAtendimentoClinico.Aguardando ? (linhas.Count % 2 == 0 ? ClassificacaoDeRisco.Urgente : ClassificacaoDeRisco.NaoUrgente) : null));
             }
 
             return new FilaDoConsultorio(true, null, minha.Profissional, minha.Hoje,

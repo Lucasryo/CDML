@@ -257,6 +257,10 @@ kbd { display: inline-grid; place-items: center; min-width: var(--esp-24); heigh
 .botao--secundario:hover { border-color: var(--cor-borda-controle); }
 .botao--texto { color: var(--cor-acao-texto); padding: 0 var(--esp-8); }
 .botao--texto:hover { background: var(--cor-acao-suave); color: var(--cor-acao-texto); }
+/* Ação de texto logo abaixo de um campo ("Não tem cadastro: pré-cadastro rápido"): o ícone começa na borda do campo,
+   junto da dica, sem o recuo do preenchimento do botão; o fundo do hover continua com folga dos dois lados. */
+.sob-o-campo { display: flex; justify-content: flex-start; }
+.sob-o-campo > .botao--texto { margin-left: calc(-1 * var(--esp-8)); }
 .botao--perigo { background: var(--cor-erro); color: var(--cor-sobre-acao); }
 .botao--perigo-texto { color: var(--cor-erro); padding: 0 var(--esp-8); }
 /* v6 "btn--perigo": contorno e texto de erro; abre a confirmação de uma ação sem volta (a confirmação usa o perigo cheio). */
@@ -600,9 +604,6 @@ textarea.entrada { height: auto; min-height: var(--alt-120); padding: var(--esp-
 /* A ação principal (ou a de perigo) fica sempre por último, à direita, qualquer que seja a ordem no código (Cancelar e as secundárias antes). */
 .flutua__pe .botao--principal, .flutua__pe .botao--perigo { order: 1; }
 .modal--dialogo .flutua__pe { border-top: 0; padding-top: 0; }
-/* A ação principal (ou a de perigo) fecha o rodapé, na ponta direita, seja qual for a ordem no código: as telas antigas
-   escrevem a principal primeiro. Os botões de texto e o de contorno ficam à esquerda dela. */
-.flutua__pe > .botao--principal, .flutua__pe > .botao--perigo { order: 1; }
 /* Pop-out de ação (docs/design-system/popout-de-acao.md): miniatura + título + contexto, fechar de contorno, campos em duas
    colunas, o resumo ao vivo e o rodapé Cancelar + ação principal, sem fio (a janela é uma peça só). */
 .flutua__titulos { flex: 1; min-width: 0; }
@@ -617,6 +618,9 @@ textarea.entrada { height: auto; min-height: var(--alt-120); padding: var(--esp-
 .modal--detalhe { width: var(--larg-960); max-width: calc(100% - var(--esp-64)); }
 .modal--detalhe .flutua__corpo { gap: var(--esp-24); }
 .modal--detalhe .flutua__pe { flex-wrap: wrap; padding-top: var(--esp-16); border-top: var(--traco-1) solid var(--cor-borda); }
+/* Formulário no pop-out grande (modal--acao modal--detalhe: Agendar, Sala, Nova regra): a janela continua uma peça só,
+   rodapé sem fio, como no pop-out de ação; o fio fica para o detalhe de leitura, que rola por baixo do rodapé. */
+.modal--acao.modal--detalhe .flutua__pe { border-top: 0; }
 .flutua__apoio { display: flex; align-items: center; flex-wrap: wrap; gap: var(--esp-8); margin-top: var(--esp-8); }
 /* A próxima ação na linha (1 clique): coluna estreita no fim, botões de texto lado a lado, sem quebrar. */
 .tabela .acao-na-linha { width: 1%; text-align: right; white-space: nowrap; }
@@ -630,7 +634,8 @@ textarea.entrada { height: auto; min-height: var(--alt-120); padding: var(--esp-
    embaixo, nunca uma pilha de botões no meio. */
 .modal--detalhe .detalhe__pe { position: sticky; bottom: calc(-1 * var(--esp-24)); display: flex; flex-direction: row-reverse; flex-wrap: wrap; justify-content: flex-start;
   align-items: center; gap: var(--esp-8); margin: 0 calc(-1 * var(--esp-24)) calc(-1 * var(--esp-24)); padding: var(--esp-16) var(--esp-24);
-  background: var(--cor-superficie); border-top: var(--traco-1) solid var(--cor-borda); }
+  background: var(--cor-superficie); border-top: var(--traco-1) solid var(--cor-borda);
+  border-radius: 0 0 var(--raio-24) var(--raio-24); }   /* acompanha o canto da janela: sem quina sobrando (visto no tema escuro) */
 .modal--detalhe .detalhe__pe .botao--largo { width: auto; }
 /* Sem foto, as iniciais já estão na miniatura do cabeçalho: a bola grande de iniciais no miolo sai (não repete o mesmo dado). */
 .modal--detalhe .foto-paciente--grande.foto-paciente--iniciais { display: none; }

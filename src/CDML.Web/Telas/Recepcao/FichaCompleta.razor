@@ -60,6 +60,8 @@ else
             </p>
         </div>
         <span class="cresce"></span>
+        @* A cópia do prontuário para o paciente (LGPD, art. 18): só para quem lê o prontuário; botão de texto, nunca a ação cheia. *@
+        @if (Prontuario) {<Botao Tipo="texto" Icone="arquivo" Href="@($"consultorio/prontuario/{f.PacienteId}/copia")" data-acao="copia-do-prontuario">Cópia do prontuário</Botao>}
         @* Uma ação cheia, pelo estado: deve → Receber; não deve → Agendar. *@
         @if (_financeiro is { EmAberto: > 0 } && (Usuario.Pode(P.ReceberNoBalcao) || Usuario.Pode(Fin.Receber)))
         {

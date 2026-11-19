@@ -102,7 +102,7 @@
                 <td class="num">@(d.Agendamento.SemHorario ? "—" : RotulosDaRecepcao.Hora(d.Agendamento.Inicio))</td>
                 <td class="col-folga"><Celula Sub="@(d.Linha is { } apoio ? ApoioDe(apoio) : null)"><span class="forte" data-paciente>@d.Agendamento.Paciente</span></Celula></td>
                 <td>@RotulosDaRecepcao.Tipo(d.Agendamento.Tipo) · @(d.Agendamento.ConvenioId is null ? "Particular" : d.Agendamento.Convenio)</td>
-                <td><Selo Texto="@Situacao(d)" Tipo="@Tom(d)" /></td>
+                <td><span class="linha g-8"><Selo Texto="@Situacao(d)" Tipo="@Tom(d)" />@if (d.Linha?.Classificacao is { } risco) {<span data-risco="@risco"><Selo Texto="@RotulosDaTriagem.Rotulo(risco)" Tipo="@RotulosDaTriagem.Tom(risco)" /></span>}</span></td>
                 <td class="consultorio-acoes">
                     @if (d.Linha is { } l)
                     {

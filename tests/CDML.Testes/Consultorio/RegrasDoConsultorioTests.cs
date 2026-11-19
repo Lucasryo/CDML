@@ -56,7 +56,7 @@ public class RegrasDoConsultorioTests
         var febre = () => at.RegistrarEvolucao(null, null, SinaisInformados.Nenhum with { Temperatura = 52m }, "Texto", null, Agora);
         febre.Should().Throw<RegraVioladaException>().Where(e => e.Campo == "temperatura");
         var invertida = () => at.RegistrarEvolucao(null, null, SinaisInformados.Nenhum with { PressaoSistolica = 80, PressaoDiastolica = 120 }, "Texto", null, Agora);
-        invertida.Should().Throw<RegraVioladaException>().Where(e => e.Campo == "diastolica");
+        invertida.Should().Throw<RegraVioladaException>().Where(e => e.Campo == "pressaoDiastolica");
         at.Evolucao.Should().BeNull("nada da evolução recusada foi gravado");
     }
 
