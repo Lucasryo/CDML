@@ -130,8 +130,9 @@ else
     }
 }
 
-<Flutuante Aberto="_escolhido is not null" OnFechar="FecharDetalhe" Id="repasse-do-profissional" Tipo="modal modal--largo"
+<Flutuante Aberto="_escolhido is not null" OnFechar="FecharDetalhe" Id="repasse-do-profissional" Tipo="modal modal--acao modal--detalhe"
            Titulo="@(_detalhe.Dado?.Nome ?? "Repasse")" Subtitulo="@(_detalhe.Dado is { } dd ? $"{dd.Especialidade} · {_periodo.Rotulo}" : null)">
+    <Miniatura>@Iniciais(_detalhe.Dado?.Nome ?? "?")</Miniatura>
     <ChildContent>
         <section class="pilha g-24" aria-label="Repasse do profissional escolhido" data-detalhe>
             @switch (_detalhe.Estado)
@@ -288,7 +289,8 @@ else
     <Rodape><Botao OnClick="() => _cancelandoAjuste = null">Voltar</Botao><Botao Tipo="perigo" OnClick="CancelarAjusteAsync" data-acao="confirmar-cancelar-ajuste">Cancelar o ajuste</Botao></Rodape>
 </Flutuante>
 
-<Flutuante Aberto="_form is not null" OnFechar="() => _form = null" Id="regra" Tipo="modal modal--largo" Titulo="Nova regra de repasse" Subtitulo="Vale para os atendimentos a partir da data de início. Regra não se altera: encerra-se e cadastra-se a nova.">
+<Flutuante Aberto="_form is not null" OnFechar="() => _form = null" Id="regra" Tipo="modal modal--acao modal--detalhe" Titulo="Nova regra de repasse" Subtitulo="Vale para os atendimentos a partir da data de início. Regra não se altera: encerra-se e cadastra-se a nova.">
+    <Miniatura><Icone Nome="repasse" /></Miniatura>
     <ChildContent>
         @if (_form is { } f)
         {

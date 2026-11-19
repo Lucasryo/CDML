@@ -44,3 +44,7 @@
 .tabela--clicavel tbody tr:hover { background: var(--cor-hover); }
 .link-linha { display: block; width: 100%; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .link-linha:focus-visible { outline: var(--traco-2) solid var(--cor-foco); outline-offset: var(--traco-2); border-radius: var(--raio-4); }
+
+/* O pop-out grande de detalhe (modal--acao modal--detalhe). Enquanto o #49 do Design não entra na main, a largura vem daqui;
+   a regra é a mesma dele (960 px, até a tela menos 64 px) e pode sair quando ele entrar. */
+.modal--acao.modal--detalhe { width: var(--larg-960); max-width: calc(100% - var(--esp-64)); }

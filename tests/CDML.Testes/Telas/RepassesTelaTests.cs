@@ -62,6 +62,8 @@ public class RepassesTelaTests : ContextoDasTelas
         var t = Abrir();
         AbrirProfissional(t, "Dr. Rafael Moura");
 
+        t.Find("[data-flutuante=repasse-do-profissional]").ClassList.Should().Contain("modal--acao").And.Contain("modal--detalhe");
+        t.Find("[data-flutuante=repasse-do-profissional] .flutua__miniatura").TextContent.Should().Be("RM");
         var d = t.Find("[data-detalhe]");
         d.QuerySelector("[data-regra]")!.TextContent.Should().Be("Regras vigentes: 60% do recebido; Eletrocardiograma: 40% do recebido.");
         d.QuerySelectorAll("[data-producao] tbody tr").Should().HaveCount(10, "8 consultas particulares e 2 sessões de pacote, cada uma com a data e o paciente");
@@ -387,7 +389,7 @@ public class RepassesTelaTests : ContextoDasTelas
         Esperar(t, () => t.FindAll("[data-acao=nova-regra]").Count == 1);
         NaFila(t, () => t.Find("[data-acao=nova-regra]").Click());
         Esperar(t, () => t.FindAll("#rg-origem").Count == 1);
-        t.Find("[data-flutuante=regra]").ClassList.Should().Contain("modal--largo", "formulário com mais de 2 campos vai em pop-out grande");
+        t.Find("[data-flutuante=regra]").ClassList.Should().Contain("modal--detalhe", "formulário com mais de 2 campos vai em pop-out grande");
         t.FindAll("#rg-base").Should().ContainSingle();
         t.FindAll("[data-campos-do-particular]").Should().BeEmpty();
 
