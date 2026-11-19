@@ -13,8 +13,9 @@
    exceção. O erro fica junto do campo, com a frase do motor. Desativar não apaga: a regra sai das listas e os convites dela
    continuam no resultado. Só para quem tem Recepcao.ConfigurarRetencao. *@
 
-<Flutuante Aberto="_aberto" OnFechar="Fechar" Id="regras-de-retencao" Tipo="lateral lateral--larga" Titulo="@(_form is null ? "Regras de retenção" : _form.Id is null ? "Nova regra" : "Alterar a regra")"
+<Flutuante Aberto="_aberto" OnFechar="Fechar" Id="regras-de-retencao" Tipo="modal modal--acao modal--detalhe" Titulo="@(_form is null ? "Regras de retenção" : _form.Id is null ? "Nova regra" : "Alterar a regra")"
            Subtitulo="@(_form is null ? "Quem a clínica quer chamar de volta, e com que mensagem." : null)">
+    <Miniatura><Icone Nome="retencao" /></Miniatura>
     <ChildContent>
         @if (_form is null)
         {
