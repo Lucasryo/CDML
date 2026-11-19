@@ -73,7 +73,7 @@
         <ListaLida Estado="_documentos.Estado" TemDado="_documentos.Dado is not null" FalhouEm="_documentos.FalhouEm" OQue="os documentos" OnTentarDeNovo="CarregarDocumentosAsync"><ListaDeDocumentos @ref="_listaDeDocumentos" Documentos="_documentos.Dado!" OnMudou="CarregarDocumentosAsync" /></ListaLida>
         break;
     default:
-        <BarraDeFiltros @ref="_barra" Id="rc" Rotulo="Filtros dos recados" RotuloDaBusca="Quem ligou, assunto ou para quem" Definicoes="DefinicoesDosRecados()"
+        <BarraDeFiltros @ref="_barra" Id="rc" Rotulo="Filtros dos recados" RotuloDaBusca="Quem ligou ou assunto" BuscaLarga="true" Definicoes="DefinicoesDosRecados()"
                         Estado="_filtros" EstadoChanged="FiltrarAsync" Encontrados="@(_recados.Dado is null ? null : _contagemDosRecados.Encontrados)"
                         Total="_contagemDosRecados.Total" Unidade="recados" UnidadeNoSingular="recado" />
         @if (_recados.Dado is { Count: 0 } && _contagemDosRecados.Total > 0)
