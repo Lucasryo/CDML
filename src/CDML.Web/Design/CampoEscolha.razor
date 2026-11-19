@@ -58,7 +58,7 @@
                                     @if (!Grade && (o.Motivo ?? o.Apoio) is { } apoio) {<span class="campo-escolha__apoio">@apoio</span>}
                                 </span>
                                 @if (o.Selo is not null) {<Selo Texto="@o.Selo" />}
-                                @if (o.Valor == Valor) {<Icone Nome="check" />}
+                                @if (o.Valor == Valor && Grade) {<Icone Nome="check" />}
                             </div>
                         }
                     </div>

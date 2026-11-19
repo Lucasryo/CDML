@@ -40,14 +40,22 @@ O `CampoSelecao` (o `<select>` nativo) fica só onde a lista é fixa e curta: 5 
 ## 2. Pop-out grande de detalhe e de ação
 
 - **Detalhe** (a ficha, o recebimento, o atendimento do repasse) e **formulário de ato** (agendar, receber, emitir,
-  lançar) abrem numa janela no centro, sobre a tela escurecida. O componente do Design define as larguras; nada de painel
-  lateral estreito.
+  lançar) abrem numa janela no centro, sobre a tela escurecida. Nada de painel lateral estreito. As medidas são do Design
+  ([`docs/decisoes/telas-grandes.md`](../decisoes/telas-grandes.md) e [`popout-de-acao.md`](popout-de-acao.md), no PR #49):
+
+  | Uso | Componente | Largura |
+  |---|---|---|
+  | Ato (agendar, receber, emitir) | `Flutuante Tipo="modal modal--acao"` | 560 px |
+  | Detalhe de lista | `TabelaExtrato DetalheGrande="true"` (`modal--acao modal--detalhe`), miolo em `.detalhe-grande__colunas`, ações em `RodapeDoDetalhe` | 960 px, no máximo a tela menos 64 px de largura e de altura, com rolagem interna |
+  | Confirmação simples | `modal--dialogo` | — |
+
+  Formulário com mais de 2 campos vai sempre em pop-out grande.
 - A janela tem:
   - cabeçalho com título e contexto ("Agendar · Dra. Exemplo, quarta 18/11");
   - campos em duas colunas;
   - resumo calculado ao vivo;
   - rodapé com "Cancelar" (contorno) e a ação principal (cheia), que diz o que faz ("Receber R$ 150,00").
-- O que foi digitado não se perde por engano: fechar com dado digitado pede confirmação *(a fazer no componente do Design)*.
+- O que foi digitado não se perde por engano: fechar com dado digitado pede confirmação *(a fazer: Design CDML, no `Flutuante`)*.
 - **Detalhe no lugar** (pop-out pequeno, `PopOut`) é só para leitura rápida: número de topo, legenda, nome cortado. Ação
   sem volta nunca fica nele.
 
