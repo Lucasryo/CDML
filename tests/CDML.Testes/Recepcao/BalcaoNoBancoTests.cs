@@ -271,4 +271,66 @@ public class BalcaoNoBancoTests
         (lida.Contas.ContaDoPixId, lida.Contas.Gavetas.Single().Rotulo).Should().Be((c.Banco, "Gaveta da recepção"));
         (await tabela.DefinirContasAsync(c.Gaveta, null, null)).Campo.Should().Be("contaDoPix", "o PIX entra numa conta de banco, não na gaveta");
     }
+
+    /// <summary>Marca um procedimento do médico no atendimento (como o consultório faz) e deixa o atendimento como atendido.</summary>
+    private static async Task ExtraDoMedicoAsync(AmbienteComBanco a, Guid agendamentoId, string descricao, decimal valor)
+    {
+        var autor = new Autor(null, "Dra. Exemplo Balcão");
+        var agora = new DateTimeOffset(Hoje.ToDateTime(new TimeOnly(11, 40)), TimeSpan.FromHours(-3));
+        var banco = a.Banco();
+        var ag = await banco.Set<Agendamento>().SingleAsync(x => x.Id == agendamentoId);
+        var atendimento = Dominio.Consultorio.AtendimentoClinico.Abrir(ag, Hoje, autor, agora);
+        var preco = PrecoDoParticular.Criar(TipoDeAgendamento.Consulta, "30101310", null, descricao, valor, new DateOnly(2026, 1, 1), autor, agora);
+        banco.Add(atendimento);
+        banco.Add(preco);
+        banco.Add(Dominio.Consultorio.ProcedimentoNoAtendimento.Marcar(atendimento, preco, 1, autor, agora));
+        ag.MarcarAtendido(autor, agora);
+        await banco.SaveChangesAsync();
+    }
+
+    [FatoComBanco]
+    public async Task Extra_do_medico_depois_da_consulta_paga_vira_conta_do_extra_e_se_recebe_na_saida()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        var balcao = a.Servico<IServicoDoBalcao>();
+        (await balcao.AbrirCaixaAsync(null, 100m)).Sucesso.Should().BeTrue();
+
+        // Pagou a consulta na chegada.
+        (await balcao.ReceberAsync(Pagamento(c.Agendamento, new ParteInformada(FormaNoBalcao.Dinheiro, 350m)))).Sucesso.Should().BeTrue();
+
+        // O médico acrescenta um curativo e finaliza: a porta lança a conta do extra no mesmo salvamento de quem finaliza.
+        await ExtraDoMedicoAsync(a, c.Agendamento, "Curativo simples", 60m);
+        var escopo = a.Servico<IServiceProvider>();
+        var porta = (IContaDoAtendimento)escopo.GetService(typeof(IContaDoAtendimento))!;
+        (await porta.LancarNaFinalizacaoSemSalvarAsync(c.Agendamento)).Should().Be(60m);
+        await ((CDML.Aplicacao.Financeiro.Dados.IDadosDoFinanceiro)escopo.GetService(typeof(CDML.Aplicacao.Financeiro.Dados.IDadosDoFinanceiro))!).SalvarAsync();
+        (await a.Servico<IContaDoAtendimento>().LancarNaFinalizacaoSemSalvarAsync(c.Agendamento)).Should().BeNull("o extra é lançado uma vez só");
+
+        var extra = await a.Banco().Set<Titulo>().SingleAsync(t => t.ChaveDeOrigem == ServicoDoBalcao.ChaveDoExtra(c.Agendamento));
+        (extra.Natureza, extra.Origem, extra.ValorTotal, extra.Descricao).Should().Be((NaturezaDoTitulo.Receber, OrigemDoTitulo.Atendimento, 60m, "Extra do atendimento de 12/11/2026: Curativo simples"));
+
+        // Na saída: o balcão cobra só o extra, item a item.
+        var saida = (await balcao.CobrancaAsync(c.Agendamento))!;
+        (saida.Impedimento, saida.EmAberto, saida.Momento).Should().Be((null, 60m, MomentoDoPagamento.PendenteNaSaida));
+        saida.Itens.Should().Equal(new ItemDaCobranca("Curativo simples", 60m));
+        (await balcao.ReceberAsync(Pagamento(c.Agendamento, new ParteInformada(FormaNoBalcao.Dinheiro, 60m)))).Sucesso.Should().BeTrue();
+        (await balcao.CobrancaAsync(c.Agendamento))!.Impedimento.Should().Be("Este atendimento já foi recebido.");
+    }
+
+    [FatoComBanco]
+    public async Task Atendimento_finalizado_sem_pagar_vira_conta_a_receber_com_o_todo()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        await ExtraDoMedicoAsync(a, c.Agendamento, "Curativo simples", 60m);
+        var escopo = a.Servico<IServiceProvider>();
+        var porta = (IContaDoAtendimento)escopo.GetService(typeof(IContaDoAtendimento))!;
+        (await porta.LancarNaFinalizacaoSemSalvarAsync(c.Agendamento)).Should().Be(410m, "consulta (350) + curativo (60): não some, entra em Contas a receber e na régua");
+        await ((CDML.Aplicacao.Financeiro.Dados.IDadosDoFinanceiro)escopo.GetService(typeof(CDML.Aplicacao.Financeiro.Dados.IDadosDoFinanceiro))!).SalvarAsync();
+
+        var cobranca = (await a.Servico<IServicoDoBalcao>().CobrancaAsync(c.Agendamento))!;
+        (cobranca.EmAberto, cobranca.Momento).Should().Be((410m, MomentoDoPagamento.PendenteNaSaida));
+        cobranca.Itens.Select(i => i.Descricao).Should().Equal("Consulta em consultório", "Curativo simples");
+    }
 }
