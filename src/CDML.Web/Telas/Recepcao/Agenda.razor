@@ -436,8 +436,9 @@
 </Flutuante>
 
 @* ───────────── Bloqueios ───────────── *@
-<Flutuante Aberto="_bloqueio is not null" OnFechar="() => _bloqueio = null" Id="bloqueio" Titulo="Bloquear horário"
-           Subtitulo="Férias, congresso, manutenção. Feriado já vem do calendário da clínica. Quem já estava marcado continua: remarque.">
+<Flutuante Aberto="_bloqueio is not null" OnFechar="() => _bloqueio = null" Id="bloqueio" Tipo="modal modal--acao modal--detalhe" Titulo="Bloquear horário"
+           Subtitulo="Feriado já vem do calendário. Quem já estava marcado continua: remarque.">
+    <Miniatura><Icone Nome="calendario" /></Miniatura>
     <ChildContent>
         @if (_bloqueio is { } b)
         {
