@@ -1,5 +1,7 @@
 # Design system do CDML
 
+> **Antes de entregar uma tela:** a conferência de [`padrao-do-dono.md`](padrao-do-dono.md) (o que o dono aprova e reprova) e o comportamento de [`padroes-de-ux.md`](padroes-de-ux.md).
+
 **O design system oficial é a v6** ("branco, fio fino e um azul só"), definida pelo dono em 13/11/2026:
 [decisão](../decisoes/design-system-v6.md) e [protótipo navegável](briefing-v6.html).
 
