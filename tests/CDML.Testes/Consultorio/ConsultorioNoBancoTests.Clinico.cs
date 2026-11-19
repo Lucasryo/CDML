@@ -200,5 +200,16 @@ public partial class ConsultorioNoBancoTests
     [InlineData("Cefalexina 500 mg", "Penicilina", false)]
     [InlineData("Ácido acetilsalicílico 100 mg", "acido acetilsalicilico", true)]
     [InlineData("Soro 0,9%", "Alergia", false)]
+    // B56: a sigla entre parênteses e a lista curta de sinônimos, sem acento e sem caixa.
+    [InlineData("AAS 100 mg — 1 comprimido ao dia", "Ácido acetilsalicílico (AAS)", true)]
+    [InlineData("aas 100mg", "Ácido acetilsalicílico", true)]
+    [InlineData("Aspirina prevent 100 mg", "AAS", true)]
+    [InlineData("Novalgina gotas", "Dipirona", true)]
+    [InlineData("Metamizol 1 g", "dipirona sódica", true)]
+    [InlineData("Amoxil 500 mg", "Penicilinas", true)]
+    [InlineData("Amoxicilina 875 mg", "Alergia a penicilina", true)]
+    [InlineData("Ácido fólico 5 mg", "Ácido acetilsalicílico (AAS)", false)]
+    [InlineData("Losartana 50 mg ao dia", "Ácido acetilsalicílico (AAS)", false)]
+    [InlineData("Dipirona 500 mg 1 cp por dia", "Iodo (contraste)", false)]
     public void Regra_do_alerta_de_alergia(string item, string alergia, bool bate) => RegrasDaAlergia.Bate(item, alergia).Should().Be(bate);
 }
