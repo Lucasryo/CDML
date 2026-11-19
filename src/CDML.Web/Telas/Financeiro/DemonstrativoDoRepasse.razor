@@ -1,0 +1,130 @@
+@using CDML.Aplicacao.Financeiro
+@using CDML.Dominio.Financeiro
+@inject IJSRuntime JS
+@inject Notificacoes Notificacoes
+@* O demonstrativo do repasse para o profissional, na folha A4 em tamanho real (decisão do dono, telas-grandes.md): de onde veio cada
+   valor (guias do convênio, linha a linha; particular e sessões; ajustes), o que ficou de fora e a regra. Imprime só a folha
+   (repasses.css: .demonstrativo). Prévia diz que é prévia: o valor só vale depois do fechamento. *@
+<Flutuante Aberto="Repasse is not null" OnFechar="OnFechar" Id="demonstrativo" Tipo="modal modal--acao modal--detalhe modal--documento"
+           Titulo="Demonstrativo de repasse" Subtitulo="@(Repasse is { } s ? $"{s.Nome} · {Competencia}" : null)">
+    <Miniatura><Icone Nome="arquivo" /></Miniatura>
+    <ChildContent>
+        @if (Repasse is { } d)
+        {
+            <article class="demonstrativo" aria-labelledby="dem-titulo" data-demonstrativo>
+                <header class="demonstrativo__cab">
+                    <Logotipo />
+                    <div class="pilha g-4">
+                        <h2 id="dem-titulo" class="demonstrativo__titulo">Demonstrativo de repasse · @Competencia</h2>
+                        <p class="t-14">@d.Nome@if (d.Especialidade is not null) {<span class="suave"> · @d.Especialidade</span>}</p>
+                        <p class="t-12 suave" data-dem-situacao>@Situacao(d)</p>
+                    </div>
+                </header>
+
+                <dl class="demonstrativo__resumo">
+                    <div><dt>Convênio</dt><dd class="num">@Formato.Dinheiro(d.TotalDoConvenio)</dd></div>
+                    <div><dt>Particular e pacotes</dt><dd class="num">@Formato.Dinheiro(d.TotalDoParticular)</dd></div>
+                    @if (d.TotalDeAjustes != 0) {<div><dt>Ajustes</dt><dd class="num">@Formato.Dinheiro(d.TotalDeAjustes)</dd></div>}
+                    <div class="demonstrativo__total"><dt>Total a receber</dt><dd class="num" data-dem-total>@Formato.Dinheiro(d.Total)</dd></div>
+                </dl>
+
+                @if (d.Guias.Count > 0)
+                {
+                    <section class="pilha g-8" aria-labelledby="dem-convenio">
+                        <h3 id="dem-convenio" class="demonstrativo__secao">Convênio · @Formato.Quantos(d.Guias.Select(g => g.GuiaId).Distinct().Count(), "guia", "guias")</h3>
+                        <table class="demonstrativo__tabela" data-dem-convenio>
+                            <thead><tr><th scope="col">Data</th><th scope="col">Guia</th><th scope="col">Procedimento</th><th scope="col">Convênio</th><th scope="col" class="num">Base</th><th scope="col">Regra</th><th scope="col" class="num">Repasse</th></tr></thead>
+                            <tbody>
+                                @foreach (var g in d.Guias.OrderBy(g => g.DataDoAtendimento).ThenBy(g => g.NumeroDaGuia))
+                                {
+                                    <tr>
+                                        <td class="num">@Formato.Data(g.DataDoAtendimento)</td>
+                                        <td class="num">@g.NumeroDaGuia</td>
+                                        <td>@g.DescricaoDoProcedimento@if (g.Quantidade > 1) {<span class="suave"> × @g.Quantidade</span>}</td>
+                                        <td>@(d.Convenios.TryGetValue(g.ConvenioId, out var conv) ? conv : "—")</td>
+                                        <td class="num">@Formato.Dinheiro(g.ValorBase)<span class="suave"> @(g.Base == BaseDoRepasse.Faturado ? "faturado" : "recebido")</span></td>
+                                        <td>@RegraDeRepasse.ValorEmTexto(g.TipoDaRegra, g.ValorDaRegra)</td>
+                                        <td class="num">@Formato.Dinheiro(g.Valor)</td>
+                                    </tr>
+                                }
+                            </tbody>
+                            <tfoot><tr><th scope="row" colspan="6">Total do convênio</th><td class="num">@Formato.Dinheiro(d.Guias.Sum(g => g.Valor))</td></tr></tfoot>
+                        </table>
+                    </section>
+                }
+                else if (d.Origens.Count > 0)
+                {
+                    @* Prévia sem as guias linha a linha: os grupos por procedimento e convênio. *@
+                    <section class="pilha g-8" aria-labelledby="dem-convenio">
+                        <h3 id="dem-convenio" class="demonstrativo__secao">Convênio · @Formato.Quantos(d.Origens.Sum(o => o.Guias), "guia", "guias")</h3>
+                        <table class="demonstrativo__tabela" data-dem-convenio>
+                            <thead><tr><th scope="col">Procedimento</th><th scope="col">Convênio</th><th scope="col" class="num">Base</th><th scope="col">Regra</th><th scope="col" class="num">Repasse</th></tr></thead>
+                            <tbody>
+                                @foreach (var o in d.Origens)
+                                {
+                                    <tr><td>@o.Origem</td><td>@o.Detalhe</td><td class="num">@Formato.Dinheiro(o.ValorBase)<span class="suave"> @(o.Base == BaseDoRepasse.Faturado ? "faturado" : "recebido")</span></td><td>@o.Regra</td><td class="num">@Formato.Dinheiro(o.Valor)</td></tr>
+                                }
+                            </tbody>
+                            <tfoot><tr><th scope="row" colspan="4">Total do convênio</th><td class="num">@Formato.Dinheiro(d.Origens.Sum(o => o.Valor))</td></tr></tfoot>
+                        </table>
+                    </section>
+                }
+
+                @if (d.Producao.Count > 0)
+                {
+                    <section class="pilha g-8" aria-labelledby="dem-particular">
+                        <h3 id="dem-particular" class="demonstrativo__secao">Particular, pacotes e ajustes · @Formato.Quantos(d.Producao.Count, "linha", "linhas")</h3>
+                        <table class="demonstrativo__tabela" data-dem-particular>
+                            <thead><tr><th scope="col">Data</th><th scope="col">Atendimento</th><th scope="col">Detalhe</th><th scope="col" class="num">Base</th><th scope="col">Regra</th><th scope="col" class="num">Repasse</th></tr></thead>
+                            <tbody>
+                                @foreach (var l in d.Producao.OrderBy(l => l.Data))
+                                {
+                                    <tr><td class="num">@Formato.Data(l.Data)</td><td>@l.Descricao</td><td>@l.Detalhe</td><td class="num">@Formato.Dinheiro(l.ValorBase)</td><td>@l.Regra</td><td class="num">@Formato.Dinheiro(l.Valor)</td></tr>
+                                }
+                            </tbody>
+                            <tfoot><tr><th scope="row" colspan="5">Total</th><td class="num">@Formato.Dinheiro(d.Producao.Sum(l => l.Valor))</td></tr></tfoot>
+                        </table>
+                    </section>
+                }
+
+                @if (d.DeFora.Count + d.ParticularDeFora.Count > 0)
+                {
+                    <section class="pilha g-8" aria-labelledby="dem-fora">
+                        <h3 id="dem-fora" class="demonstrativo__secao">Ficou de fora deste mês</h3>
+                        <ul class="demonstrativo__lista" data-dem-fora>
+                            @foreach (var f in d.DeFora.Concat(d.ParticularDeFora)) {<li>@f.Frase</li>}
+                        </ul>
+                    </section>
+                }
+
+                <footer class="demonstrativo__pe t-12 suave">
+                    <p data-dem-regra>@d.RegraEmFrase</p>
+                    <p>Emitido em @Agora.ToString("dd/MM/yyyy 'às' HH:mm", Formato.PtBr). Valores em reais; a base de cada linha é o faturado ou o recebido, como a regra manda.</p>
+                </footer>
+            </article>
+        }
+    </ChildContent>
+    <Rodape>
+        <Botao OnClick="OnFechar">Voltar</Botao>
+        <Botao Tipo="principal" Icone="arquivo" OnClick="ImprimirAsync" data-acao="imprimir-demonstrativo">Imprimir ou salvar em PDF</Botao>
+    </Rodape>
+</Flutuante>
+
+@code {
+    [Parameter] public PreviaDoRepasse? Repasse { get; set; }
+    [Parameter] public string Competencia { get; set; } = string.Empty;
+    [Parameter] public DateTimeOffset Agora { get; set; }
+    [Parameter] public EventCallback OnFechar { get; set; }
+
+    /// <summary>A folha diz a verdade: prévia não é fechamento.</summary>
+    private static string Situacao(PreviaDoRepasse d) => d.Fechamento is { } f
+        ? $"Fechado em {f.FechadoEm.ToString("dd/MM/yyyy", Formato.PtBr)} por {f.FechadoPor}" + (f.Vencimento is { } v ? $" · pagamento previsto para {Formato.Data(v)}" : string.Empty)
+        : "Prévia: os valores podem mudar até o fechamento do mês.";
+
+    private async Task ImprimirAsync()
+    {
+        try { await JS.InvokeVoidAsync("print"); }
+        catch (JSException) { Notificacoes.Erro("A impressão não abriu. Use Ctrl P."); }
+        catch (InvalidOperationException) { }
+    }
+}

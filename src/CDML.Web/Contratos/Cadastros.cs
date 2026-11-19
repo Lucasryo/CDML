@@ -30,8 +30,20 @@ public enum PapelDaContraparte
     ClienteEFornecedor
 }
 
+/// <summary>O tipo do cadastro, como a escolha "quem paga" / "quem deve" agrupa as opções.</summary>
+public enum TipoDeCadastro
+{
+    Outro,
+    Paciente,
+    Convenio,
+    Fornecedor,
+    Profissional
+}
+
 /// <param name="Paciente">Cadastrado como paciente (a ficha mostra as carteirinhas dos convênios).</param>
-public sealed record Contraparte(Guid Id, string Nome, string? Documento, PapelDaContraparte Papel, string? Email, string? Telefone, string? Cidade, bool Ativa, bool Paciente = false);
+/// <param name="Tipo">O tipo do cadastro (só leitura: na criação vale o <paramref name="Papel"/>).</param>
+public sealed record Contraparte(Guid Id, string Nome, string? Documento, PapelDaContraparte Papel, string? Email, string? Telefone, string? Cidade, bool Ativa, bool Paciente = false,
+    TipoDeCadastro Tipo = TipoDeCadastro.Outro);
 
 public interface ICadastros
 {
