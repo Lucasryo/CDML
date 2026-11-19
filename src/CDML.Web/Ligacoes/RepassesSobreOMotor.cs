@@ -24,6 +24,17 @@ public sealed class RepassesSobreOMotor(IServicoDeRepasses repasses) : IRepasses
         FormularioDeRepasse.FaltandoNoEstorno(motivo)
         ?? Traducao.Acao(await repasses.EstornarFechamentoAsync(fechamentoId, motivo, ct), FormularioDeRepasse.Estornado);
 
+    public async Task<ResultadoDaAcao> IncluirAjusteAsync(NovoAjusteDeRepasse ajuste, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(ajuste);
+        if (FormularioDeRepasse.FaltandoNoAjuste(ajuste) is { } faltando) return faltando;
+        var r = await repasses.IncluirAjusteAsync(ajuste, ct);
+        return r.Sucesso ? ResultadoDaAcao.Feito(FormularioDeRepasse.AjusteIncluido, r.Valor) : Traducao.Acao(r, FormularioDeRepasse.AjusteIncluido);
+    }
+
+    public async Task<ResultadoDaAcao> CancelarAjusteAsync(Guid ajusteId, string? motivo, CancellationToken ct = default) =>
+        FormularioDeRepasse.FaltandoNoEstorno(motivo) ?? Traducao.Acao(await repasses.CancelarAjusteAsync(ajusteId, motivo, ct), FormularioDeRepasse.AjusteCancelado);
+
     public Task<IReadOnlyList<RegraDeRepasseNaLista>> RegrasAsync(bool incluirEncerradas, CancellationToken ct = default) => repasses.ListarRegrasAsync(incluirEncerradas, ct);
 
     public Task<OpcoesDeRegraDeRepasse> OpcoesDeRegraAsync(CancellationToken ct = default) => repasses.OpcoesParaRegraAsync(ct);
@@ -53,6 +64,14 @@ internal static class FormularioDeRepasse
 
     public static ResultadoDaAcao? FaltandoNoFechamento(PedidoDeFechamentoDeRepasse pedido) =>
         Traducao.Faltando((pedido.Vencimento is null, "Vencimento", "Informe o vencimento da conta a pagar."));
+
+    public const string AjusteIncluido = "Ajuste incluído. Entra no próximo fechamento deste profissional.";
+
+    public const string AjusteCancelado = "Ajuste cancelado. Fica na trilha, com o motivo.";
+
+    public static ResultadoDaAcao? FaltandoNoAjuste(NovoAjusteDeRepasse ajuste) => ajuste is null ? null : Traducao.Faltando(
+        (ajuste.Valor == 0, "Valor", "Informe o valor do ajuste (negativo para abater)."),
+        (string.IsNullOrWhiteSpace(ajuste.Motivo), "Motivo", "Escreva o motivo do ajuste."));
 
     public static ResultadoDaAcao? FaltandoNoEstorno(string? motivo) =>
         Traducao.Faltando((string.IsNullOrWhiteSpace(motivo), "Motivo", "Diga o motivo do estorno: fica na trilha, junto do fechamento."));

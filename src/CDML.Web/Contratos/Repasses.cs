@@ -28,6 +28,12 @@ public interface IRepasses
     /// </summary>
     Task<ResultadoDaAcao> EstornarAsync(Guid fechamentoId, string? motivo, CancellationToken ct = default);
 
+    /// <summary>Ajuste com motivo (valor negativo abate) na competência ainda não fechada. Erros por campo: Valor, Motivo.</summary>
+    Task<ResultadoDaAcao> IncluirAjusteAsync(NovoAjusteDeRepasse ajuste, CancellationToken ct = default);
+
+    /// <summary>Cancela, com motivo, um ajuste que ainda não entrou em fechamento.</summary>
+    Task<ResultadoDaAcao> CancelarAjusteAsync(Guid ajusteId, string? motivo, CancellationToken ct = default);
+
     Task<IReadOnlyList<RegraDeRepasseNaLista>> RegrasAsync(bool incluirEncerradas, CancellationToken ct = default);
 
     Task<OpcoesDeRegraDeRepasse> OpcoesDeRegraAsync(CancellationToken ct = default);

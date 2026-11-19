@@ -20,9 +20,19 @@ public class RepassesTelaTests : ContextoDasTelas
     private IRenderedComponent<Tela> Abrir()
     {
         var t = RenderComponent<Tela>();
-        Esperar(t, () => t.FindAll("[data-estado=carregando]").Count == 0 && t.FindAll("[data-origens]").Count == 1);
+        Esperar(t, () => t.FindAll("[data-estado=carregando]").Count == 0 && t.FindAll("[data-profissional]").Count > 0);
         return t;
     }
+
+    /// <summary>Telas grandes (decisão do dono, 19/11): a lista ocupa a largura toda; clicar no profissional abre o pop-out grande.</summary>
+    private static void AbrirProfissional(IRenderedComponent<Tela> t, string nome)
+    {
+        NaFila(t, () => t.Find($"[data-profissional='{nome}']").Click());
+        Esperar(t, () => t.FindAll("[data-flutuante=repasse-do-profissional] h2").Count == 1 && t.Find("[data-flutuante=repasse-do-profissional] h2").TextContent == nome
+            && t.FindAll("[data-detalhe] [data-regra]").Count == 1);
+    }
+
+    private static string Linha(IRenderedFragment t, string nome) => Texto(t.Find($"[data-linha-profissional='{nome}']"));
 
     private static string Texto(AngleSharp.Dom.IElement e) => System.Text.RegularExpressions.Regex.Replace(e.TextContent, @"\s+", " ").Trim();
 
@@ -34,36 +44,40 @@ public class RepassesTelaTests : ContextoDasTelas
         t.Find("h1").TextContent.Should().Be("Repasses");
         t.Find("#repasses-mes option[selected]").TextContent.Should().Be("Outubro de 2026");
         t.FindAll(".indicador").Select(Texto).Should().Equal(
-            "Repasse de outubro de 2026 R$12.856,683 profissionais",
-            "A fechar R$10.616,682 profissionais",
-            "Fechado, a pagar R$2.240,00vence em 20/11/2026",
+            "Repasse de outubro de 2026 R$14.746,683 profissionais",
+            "A fechar R$12.056,682 profissionais",
+            "Fechado, a pagar R$2.690,00vence em 20/11/2026",
             "Fica para o próximo R$2.940,5014 guias ainda não pagas pelo convênio");
-        t.FindAll("[data-profissional]").Select(Texto).Should().Equal(
-            "RM Dr. Rafael MouraUrologia R$ 6.101,68A fechar",
-            "HP Dra. Helena PradoClínica geral R$ 4.515,00A fechar",
-            "BT Bruna TeixeiraPsicologia R$ 2.240,00Fechado");
-        t.FindAll("[data-profissional][aria-current=true]").Should().ContainSingle().Which.GetAttribute("data-profissional").Should().Be("Dr. Rafael Moura");
-        t.FindAll(".botao--principal").Should().ContainSingle("uma ação principal por vista").Which.TextContent.Should().Contain("Fechar e gerar conta a pagar");
+        t.FindAll("[data-linha-profissional]").Select(Texto).Should().Equal(
+            "RMDr. Rafael MouraUrologia 93 R$810,00 R$6.101,68 R$6.911,68 A fechar",
+            "HPDra. Helena PradoClínica geral 67 R$630,00 R$4.515,00 R$5.145,00 A fechar",
+            "BTBruna TeixeiraPsicologia 38 R$450,00 R$2.240,00 R$2.690,00 Fechado");
+        t.FindAll("[data-flutuante=repasse-do-profissional]").Should().BeEmpty("o detalhe abre só no clique");
+        t.FindAll(".botao--principal").Should().BeEmpty("na lista não há ação principal: ela está no pé do pop-out do profissional");
     }
 
     [Fact]
     public void Detalhe_diz_a_regra_em_frase_de_onde_veio_cada_valor_o_que_ficou_de_fora_e_o_total()
     {
         var t = Abrir();
+        AbrirProfissional(t, "Dr. Rafael Moura");
 
         var d = t.Find("[data-detalhe]");
-        d.QuerySelector("h2")!.TextContent.Should().Be("Dr. Rafael Moura");
         d.QuerySelector("[data-regra]")!.TextContent.Should().Be("Regras vigentes: 60% do recebido; Eletrocardiograma: 40% do recebido.");
-        d.QuerySelectorAll("thead th").Select(th => th.TextContent).Should().Equal("De onde veio", "Base", "Regra", "Repasse");
-        d.QuerySelectorAll("tbody tr").Select(Texto).Should().Equal(
+        d.QuerySelectorAll("[data-producao] tbody tr").Should().HaveCount(10, "8 consultas particulares e 2 sessões de pacote, cada uma com a data e o paciente");
+        Texto(d.QuerySelector("[data-producao] tbody tr")!).Should().MatchRegex(@"^\d{2} \w+ Consulta particular.+ · recibo .+R\$180,00 50% do recebido R\$90,00$");
+        d.QuerySelectorAll("[data-origens] thead th").Select(th => th.TextContent).Should().Equal("Convênio", "Base", "Regra", "Repasse");
+        d.QuerySelectorAll("[data-origens] tbody tr").Select(Texto).Should().Equal(
             "Consulta em consultórioConvênio Fictício A · 38 guias R$ 5.412,80recebido 60% R$ 3.247,68",
             "Consulta em consultórioConvênio Fictício B · 22 guias R$ 3.300,00recebido 60% R$ 1.980,00",
             "EletrocardiogramaConvênio Fictício A · 23 guias R$ 2.185,00recebido 40% R$ 874,00");
         d.QuerySelector("[data-fora]")!.TextContent.Should().Contain("R$ 2.940,50 em 14 guias ainda não foram pagos pelo convênio. Entram no repasse do mês em que o convênio pagar.");
-        Texto(d.QuerySelector("tfoot")!).Should().Be("Repasse de outubro de 2026R$ 6.101,68");
+        Texto(d.QuerySelector("[data-total]")!).Should().Be("R$6.911,68");
+        Texto(d.QuerySelector("[data-total-particular]")!).Should().Be("R$810,00");
 
-        t.Find("[data-profissional='Bruna Teixeira']").Click();
-        Esperar(t, () => t.Find("[data-detalhe] h2").TextContent == "Bruna Teixeira");
+        NaFila(t, () => t.Find("[data-flutuante=repasse-do-profissional] .flutua__pe button").Click());
+        Esperar(t, () => t.FindAll("[data-flutuante=repasse-do-profissional]").Count == 0);
+        AbrirProfissional(t, "Bruna Teixeira");
         var fechado = t.Find("[data-fechado]");
         fechado.TextContent.Should().Contain("Fechado por").And.Contain("A conta a pagar foi gerada, com vencimento em 20/11/2026").And.Contain("até o pagamento ser registrado");
         fechado.QuerySelector("a[href=pagar]").Should().NotBeNull("o fechado leva à conta a pagar");
@@ -75,6 +89,7 @@ public class RepassesTelaTests : ContextoDasTelas
     public void Fechar_pede_o_vencimento_junto_do_campo_confirma_fica_ocupado_e_gera_a_conta_a_pagar()
     {
         var t = Abrir();
+        AbrirProfissional(t, "Dr. Rafael Moura");
         var camada = RenderComponent<CamadaDeDialogos>();
 
         t.Find("[data-acao=fechar-repasse]").Click();
@@ -86,14 +101,14 @@ public class RepassesTelaTests : ContextoDasTelas
         t.Find("[data-acao=fechar-repasse]").Click();
         camada.WaitForElement("[data-sim]").Click();
         Esperar(t, () => t.FindAll("#rp-vencimento-erro").Count == 1 && t.Find("#rp-vencimento-erro").TextContent.Contains("antes de hoje", StringComparison.Ordinal));
-        t.Find("[data-profissional='Dr. Rafael Moura']").TextContent.Should().Contain("A fechar", "a recusa não fecha nada");
+        Linha(t, "Dr. Rafael Moura").Should().Contain("A fechar", "a recusa não fecha nada");
 
         t.Find("#rp-vencimento").Change("25/11/2026");
         t.Find("[data-acao=fechar-repasse]").Click();
         Esperar(t, () => Services.GetRequiredService<Dialogos>().Atual is not null);
         var pergunta = Services.GetRequiredService<Dialogos>().Atual!;
         pergunta.Titulo.Should().Be("Fechar o repasse de outubro de 2026 de Dr. Rafael Moura");
-        pergunta.Texto.Replace('\u00a0', ' ').Should().Be("Gera a conta a pagar de R$ 6.101,68, com vencimento em 25/11/2026. Depois de fechado, o repasse não muda.");
+        pergunta.Texto.Replace('\u00a0', ' ').Should().Be("Gera a conta a pagar de R$ 6.911,68, com vencimento em 25/11/2026. Depois de fechado, o repasse não muda.");
         var botao = t.Find("[data-acao=fechar-repasse]");
         botao.GetAttribute("aria-busy").Should().Be("true", "enquanto roda, o botão fica ocupado");
         botao.HasAttribute("disabled").Should().BeTrue("duplo clique não fecha duas vezes");
@@ -102,8 +117,8 @@ public class RepassesTelaTests : ContextoDasTelas
         Esperar(t, () => t.FindAll("[data-fechado]").Count == 1);
         t.Find("[data-fechado]").TextContent.Should().Contain("com vencimento em 25/11/2026");
         t.FindAll("[data-acao=fechar-repasse]").Should().BeEmpty();
-        t.Find("[data-profissional='Dr. Rafael Moura']").TextContent.Should().Contain("Fechado");
-        t.FindAll(".indicador").Select(Texto).Should().Contain(["A fechar R$4.515,001 profissional", "Fechado, a pagar R$8.341,68vence em 20/11/2026", "Fica para o próximo R$0,000 guias ainda não pagas pelo convênio"]);
+        Linha(t, "Dr. Rafael Moura").Should().Contain("Fechado");
+        t.FindAll(".indicador").Select(Texto).Should().Contain(["A fechar R$5.145,001 profissional", "Fechado, a pagar R$9.601,68vence em 20/11/2026", "Fica para o próximo R$0,000 guias ainda não pagas pelo convênio"]);
         Services.GetRequiredService<Notificacoes>().Itens.Should().Contain(n => n.Texto == "Repasse fechado. A conta a pagar foi gerada.");
     }
 
@@ -111,9 +126,11 @@ public class RepassesTelaTests : ContextoDasTelas
     public void Estornar_e_acao_secundaria_pede_o_motivo_junto_do_campo_e_o_profissional_volta_a_fechar_com_o_estornado_a_vista()
     {
         var t = Abrir();
+        AbrirProfissional(t, "Dr. Rafael Moura");
         t.FindAll("[data-acao=estornar-fechamento]").Should().BeEmpty("quem está a fechar não tem o que estornar");
-        t.Find("[data-profissional='Bruna Teixeira']").Click();
-        Esperar(t, () => t.Find("[data-detalhe] h2").TextContent == "Bruna Teixeira");
+        NaFila(t, () => t.Find("[data-flutuante=repasse-do-profissional] .flutua__pe button").Click());
+        Esperar(t, () => t.FindAll("[data-flutuante=repasse-do-profissional]").Count == 0);
+        AbrirProfissional(t, "Bruna Teixeira");
         var estornar = t.Find("[data-acao=estornar-fechamento]");
         estornar.ClassList.Should().Contain("botao--perigo-texto").And.NotContain("botao--principal", "estornar nunca é o botão principal");
         t.FindAll("[data-estornados]").Should().BeEmpty();
@@ -124,18 +141,18 @@ public class RepassesTelaTests : ContextoDasTelas
         t.Find("[data-acao=confirmar-estorno]").Click();
         Esperar(t, () => t.FindAll("#es-motivo-erro").Count == 1);
         t.Find("#es-motivo-erro").TextContent.Should().Be("Diga o motivo do estorno: fica na trilha, junto do fechamento.");
-        t.Find("[data-profissional='Bruna Teixeira']").TextContent.Should().Contain("Fechado", "sem motivo nada é estornado");
+        Linha(t, "Bruna Teixeira").Should().Contain("Fechado", "sem motivo nada é estornado");
 
         t.Find("#es-motivo").Input("Valor por sessão cadastrado errado");
         t.Find("[data-acao=confirmar-estorno]").Click();
         Esperar(t, () => t.FindAll("#es-motivo").Count == 0 && t.FindAll("[data-estornados]").Count == 1);
 
-        t.Find("[data-profissional='Bruna Teixeira']").TextContent.Should().Contain("A fechar");
+        Linha(t, "Bruna Teixeira").Should().Contain("A fechar");
         t.FindAll("[data-fechado], [data-acao=estornar-fechamento]").Should().BeEmpty();
         t.FindAll("[data-acao=fechar-repasse]").Should().ContainSingle("estornado, o repasse volta a poder ser fechado");
-        Texto(t.Find("[data-estornados]")).Should().StartWith("Fechamento estornado Estornado Fechamento de R$ 2.240,00, feito por")
+        Texto(t.Find("[data-estornados]")).Should().StartWith("Fechamento estornado Estornado Fechamento de R$ 2.690,00, feito por")
             .And.Contain("em 06/11/2026, estornado por").And.Contain("em 12/11/2026 às 10:00. Motivo: Valor por sessão cadastrado errado");
-        t.FindAll(".indicador").Select(Texto).Should().Contain(["A fechar R$12.856,683 profissionais", "Fechado, a pagar R$0,00nenhuma conta em aberto"]);
+        t.FindAll(".indicador").Select(Texto).Should().Contain(["A fechar R$14.746,683 profissionais", "Fechado, a pagar R$0,00nenhuma conta em aberto"]);
         Services.GetRequiredService<Notificacoes>().Itens.Should().Contain(n => n.Texto == "Fechamento estornado. A conta a pagar foi cancelada e o repasse voltou a fechar.");
     }
 
@@ -145,6 +162,8 @@ public class RepassesTelaTests : ContextoDasTelas
         var falso = new RepassesComContaPaga();
         Services.AddSingleton<IRepasses>(falso);
         var t = RenderComponent<Tela>();
+        Esperar(t, () => t.FindAll("[data-profissional]").Count > 0);
+        NaFila(t, () => t.Find("[data-profissional]").Click());
         Esperar(t, () => t.FindAll("[data-fechado]").Count == 1);
 
         t.Find("[data-acao=estornar-fechamento]").Click();
@@ -163,7 +182,7 @@ public class RepassesTelaTests : ContextoDasTelas
     {
         Services.AddScoped<IUsuarioAtual>(_ => new SoVe());
         var t = Abrir();
-        t.Find("[data-profissional='Bruna Teixeira']").Click();
+        AbrirProfissional(t, "Bruna Teixeira");
         Esperar(t, () => t.FindAll("[data-fechado]").Count == 1);
 
         t.FindAll("[data-acao=estornar-fechamento]").Should().BeEmpty();
@@ -174,6 +193,7 @@ public class RepassesTelaTests : ContextoDasTelas
     public void Cancelar_a_confirmacao_nao_fecha_nada()
     {
         var t = Abrir();
+        AbrirProfissional(t, "Dr. Rafael Moura");
         var camada = RenderComponent<CamadaDeDialogos>();
         t.Find("#rp-vencimento").Change("25/11/2026");
         t.Find("[data-acao=fechar-repasse]").Click();
@@ -181,7 +201,7 @@ public class RepassesTelaTests : ContextoDasTelas
 
         Esperar(t, () => t.Find("[data-acao=fechar-repasse]").GetAttribute("aria-busy") is null);
         t.FindAll("[data-fechado]").Should().BeEmpty();
-        t.Find("[data-profissional='Dr. Rafael Moura']").TextContent.Should().Contain("A fechar");
+        Linha(t, "Dr. Rafael Moura").Should().Contain("A fechar");
     }
 
     [Fact]
@@ -191,7 +211,7 @@ public class RepassesTelaTests : ContextoDasTelas
         t.FindAll("[data-estado=carregando]").Should().ContainSingle("antes de a competência chegar, a tela mostra que está calculando");
         t.Markup.Should().Contain("Calculando os repasses…");
         t.FindAll("[data-estado=vazio], [data-estado=falha]").Should().BeEmpty();
-        Esperar(t, () => t.FindAll("[data-origens]").Count == 1);
+        Esperar(t, () => t.FindAll("[data-profissional]").Count > 0);
 
         t.Find("#repasses-mes").Change("2026-09");
         Esperar(t, () => t.FindAll("[data-estado=vazio]").Count == 1);
@@ -275,9 +295,14 @@ public class RepassesTelaTests : ContextoDasTelas
         Services.AddScoped<IUsuarioAtual>(_ => new SoVe());
         var t = Abrir();
 
-        t.FindAll("[data-acao=fechar-repasse], #rp-vencimento").Should().BeEmpty();
-        Texto(t.Find("[data-so-gestora]")).Should().Be("Fechar o repasse e gerar a conta a pagar é da gestora.");
         t.FindAll("[data-profissional]").Should().HaveCount(3, "ler continua valendo");
+        AbrirProfissional(t, "Dr. Rafael Moura");
+        t.FindAll("#rp-vencimento, [data-acao=incluir-ajuste]").Should().BeEmpty();
+        var fechar = t.Find("[data-acao=fechar-repasse]");
+        fechar.HasAttribute("disabled").Should().BeTrue("quem só vê não fecha: o botão diz isso no estado, sem frase solta");
+        fechar.GetAttribute("title").Should().Be("Só a gestora fecha o repasse");
+        NaFila(t, () => t.Find("[data-flutuante=repasse-do-profissional] .flutua__pe button").Click());
+        Esperar(t, () => t.FindAll("[data-flutuante=repasse-do-profissional]").Count == 0);
 
         t.Find("#aba-regras").Click();
         Esperar(t, () => t.FindAll("[data-regra-de]").Count == 4);
@@ -293,6 +318,8 @@ public class RepassesTelaTests : ContextoDasTelas
         Services.AddSingleton<IRepasses>(falso);
         var camada = RenderComponent<CamadaDeDialogos>();
         var t = Abrir();
+        NaFila(t, () => t.Find("[data-profissional]").Click());
+        Esperar(t, () => t.FindAll("[data-detalhe] [data-regra]").Count == 1);
 
         t.Find("[data-aviso=sem-regra]").TextContent.Should().Contain("2 guias sem regra de repasse").And.Contain("ficam de fora até a regra ser cadastrada");
         t.Find("[data-aviso=sem-cadastro]").TextContent.Should().Contain("1 guia baixada tem executante fora do cadastro de profissionais").And.Contain("não entra em repasse");
@@ -315,10 +342,40 @@ public class RepassesTelaTests : ContextoDasTelas
         Esperar(t, () => t.FindAll("[data-recusa]").Count == 1);
         t.Find("[data-recusa]").TextContent.Should().Contain("Outubro de 2026 está fechado", "a recusa sem campo aparece junto da ação, em frase");
 
+        NaFila(t, () => t.Find("[data-flutuante=repasse-do-profissional] .flutua__pe button").Click());
+        Esperar(t, () => t.FindAll("[data-flutuante=repasse-do-profissional]").Count == 0);
         t.Find("#repasses-mes").Change("2026-11");
+        Esperar(t, () => t.FindAll("[data-profissional]").Count > 0);
+        NaFila(t, () => t.Find("[data-profissional]").Click());
         Esperar(t, () => t.FindAll("[data-impedimento]").Count == 1);
         Texto(t.Find("[data-impedimento]")).Should().Be("Novembro de 2026 ainda não terminou: o repasse fecha a partir de 01/12/2026.");
         t.FindAll("[data-acao=fechar-repasse]").Should().BeEmpty("a tela não oferece o que o serviço recusaria");
+    }
+
+    [Fact]
+    public void Ajuste_com_motivo_entra_no_repasse_e_se_cancela_com_motivo()
+    {
+        var t = Abrir();
+        AbrirProfissional(t, "Dr. Rafael Moura");
+        NaFila(t, () => t.Find("[data-acao=incluir-ajuste]").Click());
+        Esperar(t, () => t.FindAll("#aj-valor").Count == 1);
+        NaFila(t, () => t.Find("[data-acao=salvar-ajuste]").Click());
+        Esperar(t, () => t.FindAll("#aj-motivo-erro").Count == 1);
+        t.Find("#aj-valor-erro").TextContent.Should().Be("Informe o valor do ajuste (negativo para abater).");
+
+        NaFila(t, () => t.Find("#aj-valor").Change("50,00"));
+        NaFila(t, () => t.Find("#aj-motivo").Input("Plantão de sábado combinado"));
+        NaFila(t, () => t.Find("[data-acao=salvar-ajuste]").Click());
+        Esperar(t, () => t.FindAll("[data-ajuste]").Count == 1);
+        Texto(t.Find("[data-detalhe] [data-total]")).Should().Be("R$6.961,68", "o ajuste soma ao repasse");
+        Linha(t, "Dr. Rafael Moura").Should().Contain("R$6.961,68");
+
+        NaFila(t, () => t.Find("[data-acao=cancelar-ajuste]").Click());
+        Esperar(t, () => t.FindAll("#caj-motivo").Count == 1);
+        NaFila(t, () => t.Find("#caj-motivo").Input("Plantão não aconteceu"));
+        NaFila(t, () => t.Find("[data-acao=confirmar-cancelar-ajuste]").Click());
+        Esperar(t, () => t.FindAll("[data-ajuste]").Count == 0);
+        Texto(t.Find("[data-detalhe] [data-total]")).Should().Be("R$6.911,68");
     }
 
     private sealed class SoVe : IUsuarioAtual
@@ -331,6 +388,9 @@ public class RepassesTelaTests : ContextoDasTelas
     /// <summary>Falha na leitura enquanto <see cref="Falhar"/>; depois devolve uma competência vazia.</summary>
     private sealed class RepassesQueFalham : IRepasses
     {
+        public Task<ResultadoDaAcao> IncluirAjusteAsync(NovoAjusteDeRepasse ajuste, CancellationToken ct = default) => Task.FromResult(ResultadoDaAcao.Recusado("não usado"));
+        public Task<ResultadoDaAcao> CancelarAjusteAsync(Guid ajusteId, string? motivo, CancellationToken ct = default) => Task.FromResult(ResultadoDaAcao.Recusado("não usado"));
+
         public bool Falhar { get; set; } = true;
 
         public Task<ResumoDosRepasses> ResumirAsync(int ano, int mes, CancellationToken ct = default) => Falhar
@@ -349,6 +409,9 @@ public class RepassesTelaTests : ContextoDasTelas
     /// <summary>Um profissional sem cadastro para pagamento, num plano de contas sem a categoria de repasses; guarda os pedidos que a tela manda.</summary>
     private sealed class RepassesComLacunas : IRepasses
     {
+        public Task<ResultadoDaAcao> IncluirAjusteAsync(NovoAjusteDeRepasse ajuste, CancellationToken ct = default) => Task.FromResult(ResultadoDaAcao.Recusado("não usado"));
+        public Task<ResultadoDaAcao> CancelarAjusteAsync(Guid ajusteId, string? motivo, CancellationToken ct = default) => Task.FromResult(ResultadoDaAcao.Recusado("não usado"));
+
         public static readonly Guid Profissional = Guid.NewGuid();
         public static readonly Guid QuemRecebe = Guid.NewGuid();
         public static readonly Guid Categoria = Guid.NewGuid();
@@ -383,6 +446,9 @@ public class RepassesTelaTests : ContextoDasTelas
     /// <summary>Um repasse fechado cuja conta já tem pagamento: o estorno volta recusado no campo Titulo; guarda o que a tela mandou.</summary>
     private sealed class RepassesComContaPaga : IRepasses
     {
+        public Task<ResultadoDaAcao> IncluirAjusteAsync(NovoAjusteDeRepasse ajuste, CancellationToken ct = default) => Task.FromResult(ResultadoDaAcao.Recusado("não usado"));
+        public Task<ResultadoDaAcao> CancelarAjusteAsync(Guid ajusteId, string? motivo, CancellationToken ct = default) => Task.FromResult(ResultadoDaAcao.Recusado("não usado"));
+
         public static readonly Guid Profissional = Guid.NewGuid();
         public static readonly Guid Fechamento = Guid.NewGuid();
 

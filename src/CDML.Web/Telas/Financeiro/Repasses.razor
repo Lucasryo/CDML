@@ -5,6 +5,7 @@
 @using TipoDeRepasse = CDML.Dominio.Financeiro.TipoDeRepasse
 @using BaseDoRepasse = CDML.Dominio.Financeiro.BaseDoRepasse
 @using MotivoDeFicarDeFora = CDML.Dominio.Financeiro.MotivoDeFicarDeFora
+@using OrigemDaProducao = CDML.Dominio.Financeiro.OrigemDaProducao
 @inject IRepasses Servico
 @inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
@@ -66,121 +67,31 @@
                 </EstadoVazio>
                 break;
             }
-            <div class="repasses__colunas">
-                <nav class="cartao cartao--sem-respiro" aria-label="Profissionais com repasse">
-                    <ul class="repasses__lista">
-                        @foreach (var p in r.Profissionais)
+            @* Decisão do dono (19/11): a lista na largura toda, com os dados à vista; clicar abre o pop-out grande do profissional. *@
+            <div class="linha g-8"><Busca Rotulo="Filtrar profissional" Id="repasses-filtro" Valor="@_filtro" ValorChanged="v => _filtro = v" /></div>
+            var visiveis = r.Profissionais.Where(p => string.IsNullOrWhiteSpace(_filtro) || p.Nome.Contains(_filtro.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
+            <div class="tabela-caixa"><div class="tabela-rolagem">
+                <table class="tabela tabela--clicavel" data-profissionais>
+                    <caption class="so-leitor">Repasse de cada profissional em @NomeDoMes</caption>
+                    <thead><tr><th scope="col">Profissional</th><th scope="col" class="num">Atendimentos</th><th scope="col" class="num">Particular</th><th scope="col" class="num">Convênio</th><th scope="col" class="num">Repasse</th><th scope="col">Situação</th></tr></thead>
+                    <tbody>
+                        @foreach (var p in visiveis)
                         {
-                            <li @key="p.ProfissionalId">
-                                <button type="button" class="repasses__pessoa" aria-current="@(p.ProfissionalId == _escolhido ? "true" : null)" data-profissional="@p.Nome" @onclick="() => EscolherAsync(p.ProfissionalId)">
-                                    <span class="iniciais" aria-hidden="true">@Iniciais(p.Nome)</span>
-                                    <span class="repasses__nome"><span class="forte">@p.Nome</span>@if (p.Especialidade is not null) {<span class="t-12 suave">@p.Especialidade</span>}</span>
-                                    <span class="repasses__fim"><span class="forte num">@Formato.Dinheiro(p.Valor)</span><Selo Texto="@RotuloDaSituacao(p.Situacao)" Tipo="@TipoDoSelo(p.Situacao)" /></span>
-                                </button>
-                            </li>
+                            <tr @key="p.ProfissionalId" data-linha-profissional="@p.Nome">
+                                <td><button type="button" class="link-linha" data-profissional="@p.Nome" @onclick="() => EscolherAsync(p.ProfissionalId)">
+                                    <span class="pessoa"><span class="iniciais" aria-hidden="true">@Iniciais(p.Nome)</span><Celula Sub="@p.Especialidade"><span class="forte">@p.Nome</span></Celula></span></button></td>
+                                <td class="num">@p.Atendimentos.ToString("N0", Formato.PtBr)</td>
+                                <td class="num"><Valor Quantia="p.DoParticular" /></td>
+                                <td class="num"><Valor Quantia="p.DoConvenio" /></td>
+                                <td class="num forte"><Valor Quantia="p.Valor" /></td>
+                                <td><Selo Texto="@RotuloDaSituacao(p.Situacao)" Tipo="@TipoDoSelo(p.Situacao)" />@if (p.GuiasSemRegra > 0) {<span class="t-12 suave"> · @Formato.Quantos(p.GuiasSemRegra, "guia sem regra", "guias sem regra")</span>}</td>
+                            </tr>
                         }
-                    </ul>
-                </nav>
-                <section class="cartao cartao--sem-respiro repasses__detalhe" aria-label="Repasse do profissional escolhido" data-detalhe>
-                    @switch (_detalhe.Estado)
-                    {
-                        case EstadoDaLeitura.Carregando when _detalhe.Dado is null || _detalhe.Dado.ProfissionalId != _escolhido:
-                            <p class="so-leitor" role="status">Calculando o repasse do profissional…</p>
-                            <div class="repasses__bloco" data-estado="carregando"><Esqueleto Tamanho="medio" /><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
-                            break;
-                        case EstadoDaLeitura.Falha:
-                            <div class="repasses__bloco"><FalhaAoCarregar Titulo="Falha ao calcular o repasse" Texto="O repasse deste profissional não foi lido. Nada foi fechado nem alterado." OnTentarDeNovo="CarregarDetalheAsync" Quando="_detalhe.FalhouEm" /></div>
-                            break;
-                        case EstadoDaLeitura.Vazio:
-                            <div class="repasses__bloco"><EstadoVazio Titulo="Profissional não encontrado" Texto="O cadastro deste profissional não existe mais. Recarregue a competência." /></div>
-                            break;
-                        default:
-                            var d = _detalhe.Dado!;
-                            <div class="repasses__bloco">
-                                <div class="cartao__cab linha--topo">
-                                    <div><h2 class="t-20">@d.Nome</h2><p class="suave" data-regra>@d.RegraEmFrase</p></div>
-                                    <Selo Texto="@RotuloDaSituacao(d.Situacao)" Tipo="@TipoDoSelo(d.Situacao)" />
-                                </div>
-                            </div>
-                            @if (d.Origens.Count > 0)
-                            {
-                                <div class="tabela-rolagem">
-                                    <table class="tabela" data-origens>
-                                        <caption class="so-leitor">De onde veio o repasse de @d.Nome em @NomeDoMes</caption>
-                                        <thead><tr><th scope="col">De onde veio</th><th scope="col" class="num">Base</th><th scope="col" class="num">Regra</th><th scope="col" class="num">Repasse</th></tr></thead>
-                                        <tbody>
-                                            @foreach (var o in d.Origens)
-                                            {
-                                                <tr>
-                                                    <td><Celula Sub="@o.Detalhe">@o.Origem</Celula></td>
-                                                    <td class="num"><span class="celula repasses__base"><span>@Formato.Dinheiro(o.ValorBase)</span><span class="celula__sub">@(o.Base == BaseDoRepasse.Recebido ? "recebido" : "faturado")</span></span></td>
-                                                    <td class="num quebra">@o.Regra</td>
-                                                    <td class="num forte">@Formato.Dinheiro(o.Valor)</td>
-                                                </tr>
-                                            }
-                                        </tbody>
-                                        <tfoot><tr><td colspan="3">Repasse de @NomeDoMes</td><td class="num" data-total>@Formato.Dinheiro(d.Total)</td></tr></tfoot>
-                                    </table>
-                                </div>
-                            }
-                            <div class="repasses__bloco">
-                                @if (d.Origens.Count == 0) {<p class="suave">Nenhum atendimento entrou no repasse desta competência.</p>}
-                                @foreach (var f in d.DeFora)
-                                {
-                                    <Aviso Tipo="@(f.Motivo == MotivoDeFicarDeFora.SemRegra ? "atencao" : "info")" data-fora="@f.Motivo">@f.Frase</Aviso>
-                                }
-                                @if (d.Fechamento is { } fechado)
-                                {
-                                    <Aviso Tipo="sucesso" data-fechado>
-                                        <ChildContent><strong>Fechado por @fechado.FechadoPor em @Formato.DataHora(fechado.FechadoEm).</strong>
-                                            A conta a pagar foi gerada@(fechado.Vencimento is { } venc ? $", com vencimento em {Formato.Data(venc)}" : "") e segue em Contas a pagar até o pagamento ser registrado.</ChildContent>
-                                        <Acao><span class="linha g-8 linha--quebra fim"><Botao Tipo="texto" Compacto="true" Href="pagar">Contas a pagar</Botao>
-                                            @if (PodeFechar) {<Botao Tipo="perigo-texto" Compacto="true" OnClick="() => AbrirEstorno(fechado)" data-acao="estornar-fechamento">Estornar fechamento</Botao>}</span></Acao></Aviso>
-                                }
-                                else if (d.Impedimento is not null)
-                                {
-                                    <Aviso data-impedimento>@d.Impedimento</Aviso>
-                                }
-                                else if (!PodeFechar)
-                                {
-                                    <p class="suave" data-so-gestora>Fechar o repasse e gerar a conta a pagar é da gestora.</p>
-                                }
-                                else
-                                {
-                                    @if (_rFechar is { Ok: false } recusa && (recusa.Erros.Count == 0 || recusa.Erro("Mes") is not null)) {<Aviso Tipo="erro" data-recusa>@(recusa.Erro("Mes") ?? recusa.Mensagem)</Aviso>}
-                                    <div class="repasses__pe">
-                                        <CampoData Rotulo="Vencimento da conta a pagar" Id="rp-vencimento" @bind-Valor="_vencimento" Erro="@_rFechar?.Erro("Vencimento")" />
-                                        @if (d.QuemRecebe.Count > 0 || _rFechar?.Erro("Contraparte") is not null)
-                                        {
-                                            <CampoSelecao Rotulo="Quem recebe" Id="rp-quem" Opcoes="@Opcoes(d.QuemRecebe)" @bind-Valor="_quemRecebe" Erro="@_rFechar?.Erro("Contraparte")"
-                                                          Dica="@(d.QuemRecebe.Count == 0 ? "Cadastre o profissional em Cadastros, como quem recebe pagamentos." : "Fica ligado ao profissional para os próximos repasses.")" />
-                                        }
-                                        @if (d.Categorias.Count > 0 || _rFechar?.Erro("Categoria") is not null)
-                                        {
-                                            <CampoSelecao Rotulo="Categoria no plano de contas" Id="rp-categoria" Opcoes="@Opcoes(d.Categorias)" @bind-Valor="_categoria" Erro="@_rFechar?.Erro("Categoria")" />
-                                        }
-                                        <Botao Tipo="principal" Icone="check" OnClick="FecharAsync" data-acao="fechar-repasse">Fechar e gerar conta a pagar</Botao>
-                                    </div>
-                                }
-                                @if (d.Estornados.Count > 0)
-                                {
-                                    <div class="repasses__estornos" data-estornados>
-                                        <h3 class="t-14 forte">@(d.Estornados.Count == 1 ? "Fechamento estornado" : "Fechamentos estornados")</h3>
-                                        <ul>
-                                            @foreach (var e in d.Estornados)
-                                            {
-                                                <li @key="e.FechamentoId"><Selo Texto="Estornado" />
-                                                    <span>Fechamento de @Formato.Dinheiro(e.Total), feito por @e.FechadoPor em @Formato.Data(DateOnly.FromDateTime(Formato.NaClinica(e.FechadoEm).DateTime)),
-                                                        estornado por @e.EstornadoPor em @Formato.DataHora(e.EstornadoEm). Motivo: @e.Motivo</span></li>
-                                            }
-                                        </ul>
-                                    </div>
-                                }
-                            </div>
-                            break;
-                    }
-                </section>
-            </div>
+                    </tbody>
+                    <tfoot><tr><td colspan="4">Repasse de @NomeDoMes</td><td class="num" data-total-do-mes>@Formato.Dinheiro(visiveis.Sum(p => p.Valor))</td><td></td></tr></tfoot>
+                </table>
+            </div></div>
+            @if (visiveis.Count == 0) {<p class="suave" data-sem-filtro>Nenhum profissional com esse nome nesta competência.</p>}
             break;
     }
 }
@@ -216,6 +127,164 @@ else
             break;
     }
 }
+
+<Flutuante Aberto="_escolhido is not null" OnFechar="FecharDetalhe" Id="repasse-do-profissional" Tipo="modal modal--largo"
+           Titulo="@(_detalhe.Dado?.Nome ?? "Repasse")" Subtitulo="@(_detalhe.Dado is { } dd ? $"{dd.Especialidade} · {_periodo.Rotulo}" : null)">
+    <ChildContent>
+        <section class="pilha g-24" aria-label="Repasse do profissional escolhido" data-detalhe>
+            @switch (_detalhe.Estado)
+            {
+                case EstadoDaLeitura.Carregando when _detalhe.Dado is null || _detalhe.Dado.ProfissionalId != _escolhido:
+                    <p class="so-leitor" role="status">Calculando o repasse do profissional…</p>
+                    <div data-estado="carregando"><Esqueleto Tamanho="medio" /><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+                    break;
+                case EstadoDaLeitura.Falha:
+                    <FalhaAoCarregar Titulo="Falha ao calcular o repasse" Texto="O repasse deste profissional não foi lido. Nada foi fechado nem alterado." OnTentarDeNovo="CarregarDetalheAsync" Quando="_detalhe.FalhouEm" />
+                    break;
+                case EstadoDaLeitura.Vazio:
+                    <EstadoVazio Titulo="Profissional não encontrado" Texto="O cadastro deste profissional não existe mais. Recarregue a competência." />
+                    break;
+                default:
+                    var d = _detalhe.Dado!;
+                    <div class="linha g-8 entre"><p class="suave" data-regra>@d.RegraEmFrase</p><Selo Texto="@RotuloDaSituacao(d.Situacao)" Tipo="@TipoDoSelo(d.Situacao)" /></div>
+                    <FaixaDeIndicadores Colunas="4" Rotulo="Números do repasse do profissional">
+                        <Indicador Rotulo="Particular" Indice="0" Apoio="@Formato.Quantos(d.Producao.Count(l => l.Origem is OrigemDaProducao.Particular or OrigemDaProducao.SessaoDePacote), "atendimento", "atendimentos")"><span data-total-particular><Valor Quantia="d.TotalDoParticular" /></span></Indicador>
+                        <Indicador Rotulo="Convênio" Indice="1" Apoio="@Formato.Quantos(d.Origens.Sum(o => o.Guias), "guia", "guias")"><span data-total-convenio><Valor Quantia="d.TotalDoConvenio" /></span></Indicador>
+                        <Indicador Rotulo="Ajustes e abatimentos" Indice="2"><Valor Quantia="d.TotalDeAjustes" /></Indicador>
+                        <Indicador Rotulo="Repasse" Indice="3"><span class="forte" data-total><Valor Quantia="d.Total" /></span></Indicador>
+                    </FaixaDeIndicadores>
+
+                    @if (d.Producao.Count > 0)
+                    {
+                        <div class="tabela-caixa"><div class="tabela-rolagem">
+                            <table class="tabela" data-producao>
+                                <caption class="so-leitor">Atendimentos particulares, sessões de pacote e ajustes de @d.Nome</caption>
+                                <thead><tr><th scope="col" class="num">Data</th><th scope="col">Atendimento</th><th scope="col" class="num">Base</th><th scope="col" class="num">Regra</th><th scope="col" class="num">Repasse</th></tr></thead>
+                                <tbody>
+                                    @foreach (var l in d.Producao.OrderBy(x => x.Data))
+                                    {
+                                        <tr data-linha-da-producao="@l.Origem">
+                                            <td class="num">@Formato.DataCurta(l.Data)</td>
+                                            <td><Celula Sub="@l.Detalhe">@l.Descricao</Celula></td>
+                                            <td class="num"><Valor Quantia="l.ValorBase" /></td>
+                                            <td class="num quebra">@l.Regra</td>
+                                            <td class="num forte"><Valor Quantia="l.Valor" /></td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div></div>
+                    }
+                    @if (d.Origens.Count > 0)
+                    {
+                        <div class="tabela-caixa"><div class="tabela-rolagem">
+                            <table class="tabela" data-origens>
+                                <caption class="so-leitor">Guias de convênio de @d.Nome em @NomeDoMes</caption>
+                                <thead><tr><th scope="col">Convênio</th><th scope="col" class="num">Base</th><th scope="col" class="num">Regra</th><th scope="col" class="num">Repasse</th></tr></thead>
+                                <tbody>
+                                    @foreach (var o in d.Origens)
+                                    {
+                                        <tr>
+                                            <td><Celula Sub="@o.Detalhe">@o.Origem</Celula></td>
+                                            <td class="num"><span class="celula repasses__base"><span>@Formato.Dinheiro(o.ValorBase)</span><span class="celula__sub">@(o.Base == BaseDoRepasse.Recebido ? "recebido" : "faturado")</span></span></td>
+                                            <td class="num quebra">@o.Regra</td>
+                                            <td class="num forte">@Formato.Dinheiro(o.Valor)</td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div></div>
+                    }
+                    @if (d.Producao.Count == 0 && d.Origens.Count == 0) {<p class="suave">Nenhum atendimento entrou no repasse desta competência.</p>}
+
+                    @foreach (var f in d.DeFora.Concat(d.ParticularDeFora))
+                    {
+                        <Aviso Tipo="@(f.Motivo == MotivoDeFicarDeFora.SemRegra || f.MotivoDoParticular == CDML.Dominio.Financeiro.MotivoDoParticularDeFora.SemRegra ? "atencao" : "info")" data-fora="@f.Motivo">@f.Frase</Aviso>
+                    }
+
+                    @if (d.Ajustes.Count > 0)
+                    {
+                        <ul class="lista-curta" data-ajustes>
+                            @foreach (var aj in d.Ajustes)
+                            {
+                                <li class="lista-curta__linha" data-ajuste="@aj.AjusteId"><span class="lista-curta__texto"><span class="forte">@aj.Motivo</span><span class="t-12 suave">@aj.CriadoPor · @Formato.DataHora(aj.CriadoEm)</span></span>
+                                    <span class="lista-curta__valor"><Valor Quantia="aj.Valor" /></span>
+                                    @if (PodeFechar) {<Botao Tipo="texto" Compacto="true" OnClick="() => AbrirCancelamentoDoAjuste(aj)" data-acao="cancelar-ajuste">Cancelar</Botao>}</li>
+                            }
+                        </ul>
+                    }
+
+                    @if (d.Fechamento is { } fechado)
+                    {
+                        <Aviso Tipo="sucesso" data-fechado>
+                            <ChildContent><strong>Fechado por @fechado.FechadoPor em @Formato.DataHora(fechado.FechadoEm).</strong>
+                                A conta a pagar foi gerada@(fechado.Vencimento is { } venc ? $", com vencimento em {Formato.Data(venc)}" : "") e segue em Contas a pagar até o pagamento ser registrado.</ChildContent>
+                            <Acao><span class="linha g-8 linha--quebra fim"><Botao Tipo="texto" Compacto="true" Href="pagar">Contas a pagar</Botao>
+                                @if (PodeFechar) {<Botao Tipo="perigo-texto" Compacto="true" OnClick="() => AbrirEstorno(fechado)" data-acao="estornar-fechamento">Estornar fechamento</Botao>}</span></Acao></Aviso>
+                    }
+                    else if (d.Impedimento is not null)
+                    {
+                        <Aviso data-impedimento>@d.Impedimento</Aviso>
+                    }
+                    else if (PodeFechar)
+                    {
+                        @if (_rFechar is { Ok: false } recusa && (recusa.Erros.Count == 0 || recusa.Erro("Mes") is not null)) {<Aviso Tipo="erro" data-recusa>@(recusa.Erro("Mes") ?? recusa.Mensagem)</Aviso>}
+                        <div class="grade grade--3" data-campos-do-fechamento>
+                            <CampoData Rotulo="Vencimento da conta a pagar" Id="rp-vencimento" @bind-Valor="_vencimento" Erro="@_rFechar?.Erro("Vencimento")" />
+                            @if (d.QuemRecebe.Count > 0 || _rFechar?.Erro("Contraparte") is not null)
+                            {
+                                <CampoSelecao Rotulo="Quem recebe" Id="rp-quem" Opcoes="@Opcoes(d.QuemRecebe)" @bind-Valor="_quemRecebe" Erro="@_rFechar?.Erro("Contraparte")"
+                                              Dica="@(d.QuemRecebe.Count == 0 ? "Cadastre o profissional em Cadastros, como quem recebe pagamentos." : "Fica ligado ao profissional para os próximos repasses.")" />
+                            }
+                            @if (d.Categorias.Count > 0 || _rFechar?.Erro("Categoria") is not null)
+                            {
+                                <CampoSelecao Rotulo="Categoria no plano de contas" Id="rp-categoria" Opcoes="@Opcoes(d.Categorias)" @bind-Valor="_categoria" Erro="@_rFechar?.Erro("Categoria")" />
+                            }
+                        </div>
+                    }
+                    @if (d.Estornados.Count > 0)
+                    {
+                        <div class="repasses__estornos" data-estornados>
+                            <h3 class="t-14 forte">@(d.Estornados.Count == 1 ? "Fechamento estornado" : "Fechamentos estornados")</h3>
+                            <ul>
+                                @foreach (var e in d.Estornados)
+                                {
+                                    <li @key="e.FechamentoId"><Selo Texto="Estornado" />
+                                        <span>Fechamento de @Formato.Dinheiro(e.Total), feito por @e.FechadoPor em @Formato.Data(DateOnly.FromDateTime(Formato.NaClinica(e.FechadoEm).DateTime)),
+                                            estornado por @e.EstornadoPor em @Formato.DataHora(e.EstornadoEm). Motivo: @e.Motivo</span></li>
+                                }
+                            </ul>
+                        </div>
+                    }
+                    break;
+            }
+        </section>
+    </ChildContent>
+    <Rodape>
+        <Botao OnClick="FecharDetalhe">Voltar</Botao>
+        @if (_detalhe.Dado is { Fechamento: null, Impedimento: null } dp && dp.ProfissionalId == _escolhido)
+        {
+            @if (PodeFechar) {<Botao Icone="mais" OnClick="AbrirAjuste" data-acao="incluir-ajuste">Ajuste</Botao>}
+            <Botao Tipo="principal" Icone="check" OnClick="FecharAsync" Desabilitado="@(!PodeFechar)" Dica="@(PodeFechar ? null : "Só a gestora fecha o repasse")" data-acao="fechar-repasse">Fechar e gerar conta a pagar</Botao>
+        }
+    </Rodape>
+</Flutuante>
+
+<Flutuante Aberto="_ajustando" OnFechar="() => _ajustando = false" Id="ajuste" Tipo="modal modal--dialogo" Titulo="Ajuste no repasse" Subtitulo="@_detalhe.Dado?.Nome">
+    <ChildContent>
+        <CampoDinheiro Rotulo="Valor (negativo para abater)" Id="aj-valor" @bind-Valor="_ajusteValor" Erro="@_rAjuste?.Erro("Valor")" data-foco />
+        <CampoTexto Rotulo="Motivo" Id="aj-motivo" @bind-Valor="_ajusteMotivo" Erro="@_rAjuste?.Erro("Motivo")" Exemplo="Plantão de sábado combinado" Maximo="300" />
+    </ChildContent>
+    <Rodape><Botao OnClick="() => _ajustando = false">Cancelar</Botao><Botao Tipo="principal" OnClick="IncluirAjusteAsync" RotuloAoGravar="Salvando…" data-acao="salvar-ajuste">Incluir ajuste</Botao></Rodape>
+</Flutuante>
+
+<Flutuante Aberto="_cancelandoAjuste is not null" OnFechar="() => _cancelandoAjuste = null" Id="cancelar-ajuste" Tipo="modal modal--dialogo" Titulo="Cancelar o ajuste">
+    <ChildContent>
+        <p>O ajuste sai do repasse e fica na trilha, com o motivo e o seu nome.</p>
+        <CampoTexto Rotulo="Motivo" Id="caj-motivo" @bind-Valor="_motivoDoCancelamento" Erro="@_rCancelarAjuste?.Erro("Motivo")" Maximo="300" data-foco />
+    </ChildContent>
+    <Rodape><Botao OnClick="() => _cancelandoAjuste = null">Voltar</Botao><Botao Tipo="perigo" OnClick="CancelarAjusteAsync" data-acao="confirmar-cancelar-ajuste">Cancelar o ajuste</Botao></Rodape>
+</Flutuante>
 
 <Flutuante Aberto="_form is not null" OnFechar="() => _form = null" Id="regra" Titulo="Nova regra de repasse" Subtitulo="Vale para os atendimentos a partir da data de início. Regra não se altera: encerra-se e cadastra-se a nova.">
     <ChildContent>
@@ -285,6 +354,15 @@ else
     private string _aba = AbaMes;
     private Periodo _periodo = null!;
     private Guid? _escolhido;
+    private string _filtro = string.Empty;
+
+    private bool _ajustando;
+    private decimal? _ajusteValor;
+    private string? _ajusteMotivo;
+    private ResultadoDaAcao? _rAjuste;
+    private AjusteNaTela? _cancelandoAjuste;
+    private string? _motivoDoCancelamento;
+    private ResultadoDaAcao? _rCancelarAjuste;
 
     private DateOnly? _vencimento;
     private string? _quemRecebe;
@@ -342,8 +420,35 @@ else
     {
         await _resumo.CarregarAsync(ct => Servico.ResumirAsync(_periodo.Inicio.Year, _periodo.Inicio.Month, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Repasses: competência não lida"));
         if (_resumo is not { Estado: EstadoDaLeitura.Pronto, Dado: { } r }) return;
-        if (r.Profissionais.All(p => p.ProfissionalId != _escolhido)) _escolhido = r.Profissionais.FirstOrDefault()?.ProfissionalId;
+        // O detalhe abre só quando a pessoa clica; se já estava aberto, relê (fechou, estornou, ajustou).
+        if (r.Profissionais.All(p => p.ProfissionalId != _escolhido)) _escolhido = null;
         if (_escolhido is not null) await CarregarDetalheAsync();
+    }
+
+    private void FecharDetalhe() { _escolhido = null; _rFechar = null; }
+
+    private void AbrirAjuste() { _ajustando = true; _ajusteValor = null; _ajusteMotivo = null; _rAjuste = null; }
+
+    private async Task IncluirAjusteAsync()
+    {
+        if (_escolhido is not { } id) return;
+        _rAjuste = await Servico.IncluirAjusteAsync(new NovoAjusteDeRepasse(id, _periodo.Inicio.Year, _periodo.Inicio.Month, _ajusteValor ?? 0, _ajusteMotivo));
+        if (!_rAjuste.Ok) return;
+        Notificacoes.Sucesso(_rAjuste.Mensagem);
+        _ajustando = false;
+        await CarregarMesAsync();
+    }
+
+    private void AbrirCancelamentoDoAjuste(AjusteNaTela a) { _cancelandoAjuste = a; _motivoDoCancelamento = null; _rCancelarAjuste = null; }
+
+    private async Task CancelarAjusteAsync()
+    {
+        if (_cancelandoAjuste is not { } a) return;
+        _rCancelarAjuste = await Servico.CancelarAjusteAsync(a.AjusteId, _motivoDoCancelamento);
+        if (!_rCancelarAjuste.Ok) return;
+        Notificacoes.Sucesso(_rCancelarAjuste.Mensagem);
+        _cancelandoAjuste = null;
+        await CarregarMesAsync();
     }
 
     private Task EscolherAsync(Guid profissionalId)

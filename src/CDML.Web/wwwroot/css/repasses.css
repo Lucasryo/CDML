@@ -38,3 +38,9 @@
 @media (max-width: 1279px) {
   .repasses__colunas { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Telas grandes (decisão do dono, 19/11): a lista de profissionais na largura toda; a linha inteira abre o pop-out grande. */
+.tabela--clicavel tbody tr { cursor: pointer; transition: background-color var(--mov-rapido) var(--curva-padrao); }
+.tabela--clicavel tbody tr:hover { background: var(--cor-hover); }
+.link-linha { display: block; width: 100%; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.link-linha:focus-visible { outline: var(--traco-2) solid var(--cor-foco); outline-offset: var(--traco-2); border-radius: var(--raio-4); }
