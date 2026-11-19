@@ -85,14 +85,16 @@
                               ValorChanged="v => _desfecho = Enum.TryParse<DesfechoNaSala>(v, out var d) ? d : DesfechoNaSala.Feito" Erro="@_r?.Erro("Desfecho")" />
                 <CampoTexto Rotulo="@(_desfecho == DesfechoNaSala.NaoRealizado ? "Por que não foi feito" : "Observação")" Id="sala-observacao" @bind-Valor="_observacao" Maximo="1000"
                             Opcional="@(_desfecho != DesfechoNaSala.NaoRealizado)" Exemplo="@(_desfecho == DesfechoNaSala.NaoRealizado ? "O paciente recusou" : "Local, via, lote do material")"
-                            Erro="@(_r?.Erro("Observacao") ?? _r?.Erro("Conselho"))" />
+                            Erro="@_r?.Erro("Observacao")" />
                 @if (_r is { Ok: false, Erros.Count: 0 } recusa) {<Aviso Tipo="erro" data-recusa>@recusa.Mensagem</Aviso>}
                 @if (_leitura.Dado?.Assinante is { } quem) {<p class="t-12 suave" data-assina>Assina: @quem</p>}
+                @* A falta do COREN é de quem assina, não da observação: o erro fica junto do "Assina" (UX CDML, #55). *@
+                @if (_r?.Erro("Conselho") is { } semCoren) {<Aviso Tipo="erro" data-erro-conselho>@semCoren</Aviso>}
             </form>
         }
     </ChildContent>
     <Rodape>
-        <Botao Tipo="texto" OnClick="Fechar">Cancelar</Botao>
+        <Botao Tipo="secundario" OnClick="Fechar">Cancelar</Botao>
         <Botao Tipo="principal" form="sala-form" Enviar="true" RotuloAoGravar="Gravando…" data-acao="confirmar-registro">@($"Registrar {ExecucaoNaSala.Rotulo(_desfecho).ToLowerInvariant()}")</Botao>
     </Rodape>
 </Flutuante>
