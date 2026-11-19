@@ -62,11 +62,13 @@
             </tbody>
         </table></div></div>
         @if (p.Linhas.Count > LinhasNaTela) {<p class="t-12 suave">Mostrando as primeiras @LinhasNaTela linhas; a importação vale para todas.</p>}
+        @* Pé no padrão do pop-out de ação: o secundário à esquerda, a ação principal (cheia) à direita. *@
         <div class="linha g-8">
+            <Botao OnClick="Trocar">Cancelar</Botao>
+            <span class="cresce"></span>
             <Botao Tipo="principal" Icone="check" OnClick="ImportarAsync" Desabilitado="p.Prontas == 0" RotuloAoGravar="Importando…" data-acao="importar">
                 Importar @Formato.Quantos(p.Prontas, "linha", "linhas")
             </Botao>
-            <Botao OnClick="Trocar">Cancelar</Botao>
         </div>
     }
     @if (_feita is { } r)
