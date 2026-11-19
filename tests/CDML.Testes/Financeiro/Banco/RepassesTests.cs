@@ -99,7 +99,7 @@ public class RepassesTests
         var repetida = await a.Servico<IServicoDeRepasses>().IncluirRegraAsync(new NovaRegraDeRepasse(c.Profissional, null, null, TipoDeRepasse.Percentual, 70m, BaseDoRepasse.Recebido, new DateOnly(2026, 12, 1)));
         repetida.Sucesso.Should().BeFalse();
         repetida.Campo.Should().Be("vigenteDe");
-        repetida.Mensagem.Should().Contain("já tem regra para este alcance desde 01/08/2026 (60% do recebido)").And.Contain("encerre-a");
+        repetida.Mensagem.Should().Contain("já tem regra para este alcance desde 01/08/2026 (60% do recebido nos convênios e do líquido no particular)").And.Contain("encerre-a");
         (await a.Servico<IServicoDeRepasses>().IncluirRegraAsync(new NovaRegraDeRepasse(c.Profissional, null, "99999999", TipoDeRepasse.Percentual, 10m, BaseDoRepasse.Faturado, new DateOnly(2026, 1, 1))))
             .Campo.Should().Be("procedimento");
         (await a.Servico<IServicoDeRepasses>().IncluirRegraAsync(new NovaRegraDeRepasse(Guid.NewGuid(), null, null, TipoDeRepasse.Percentual, 10m, BaseDoRepasse.Faturado, new DateOnly(2026, 1, 1))))
