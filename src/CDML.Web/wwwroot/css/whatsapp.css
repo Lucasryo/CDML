@@ -9,6 +9,6 @@
 .modelo-whatsapp code, .whatsapp-webhook { overflow-wrap: anywhere; }
 .modelo-whatsapp__texto { margin: 0; padding: var(--esp-8) var(--esp-16); border-radius: var(--raio-8); background: var(--cor-superficie-2); font: var(--tipo-corpo); }
 
-/* A mensagem que o paciente escreveu: citada, para não se confundir com o texto do sistema. */
-.mensagem-do-paciente { margin: 0; padding: var(--esp-8) var(--esp-16); border-left: var(--traco-1) solid var(--cor-borda-controle);
-  background: var(--cor-superficie-2); border-radius: 0 var(--raio-8) var(--raio-8) 0; font: var(--tipo-corpo); overflow-wrap: anywhere; }
+/* A mensagem que o paciente escreveu: citada em fundo cinza claro (sem faixa lateral, proibida em 19/11), para não se confundir com o texto do sistema. */
+.mensagem-do-paciente { margin: 0; padding: var(--esp-8) var(--esp-16);
+  background: var(--cor-superficie-2); border-radius: var(--raio-8); font: var(--tipo-corpo); overflow-wrap: anywhere; }

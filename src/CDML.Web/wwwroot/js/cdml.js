@@ -1,5 +1,5 @@
 /* CDML · o mínimo de navegador que o Blazor não faz sozinho: tema e menu recolhido guardados, atalhos de teclado
-   (Ctrl K, Ctrl \, /, j/k, Enter), foco ao abrir e fechar o que flutua, e a contagem do valor na primeira carga.
+   (Ctrl K, Ctrl \, /, j/k, Enter, G e a letra do menu), foco ao abrir e fechar o que flutua, e a contagem do valor na primeira carga.
    Todo tempo vem do CSS (tokens): com "reduzir movimento" ligado, a contagem não acontece. */
 (function () {
   'use strict';
@@ -33,6 +33,7 @@
     });
   }
 
+  var atalhoG = 0;
   document.addEventListener('keydown', function (e) {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
       e.preventDefault();
@@ -53,6 +54,16 @@
       if (/^(ArrowLeft|ArrowRight|Home|End|PageUp|PageDown)$/.test(e.key)) e.preventDefault();
       return;
     }
+    /* "G e a letra" (como no Linear): G R abre a Recepção do dia, G A a Agenda… A letra vem do menu (data-atalho no
+       link, MenuDoSistema.Atalho), então só leva a tela que a pessoa pode abrir. A segunda tecla vale por 1,5 s. */
+    if (atalhoG && Date.now() - atalhoG < 1500 && /^[a-z]$/i.test(e.key)) {
+      atalhoG = 0;
+      var destino = document.querySelector('[data-menu-do-sistema] [data-atalho="G ' + e.key.toUpperCase() + '"]');
+      if (destino) { e.preventDefault(); destino.click(); }
+      return;
+    }
+    if (e.key === 'g' || e.key === 'G') { atalhoG = Date.now(); return; }
+    if (e.key === '?') { e.preventDefault(); if (moldura) moldura.invokeMethodAsync('AbrirAtalhos'); return; }
     if (e.key === '/') {
       var b = document.querySelector('[data-busca]');
       if (b) { e.preventDefault(); b.focus(); }
@@ -163,6 +174,13 @@
           if (botao) botao.focus();
         }
         return novo;
+      },
+      /* Verdadeiro só na primeira vez neste navegador (a dica única do menu recolhido; cookie de um ano, como o menu); depois, falso. */
+      primeiraVez: function (chave) {
+        var nome = 'cdml-visto-' + chave;
+        if (document.cookie.split('; ').some(function (c) { return c.indexOf(nome + '=') === 0; })) return false;
+        document.cookie = nome + '=1; path=/; max-age=31536000; samesite=lax';
+        return true;
       }
     },
     trocarTema: function () {

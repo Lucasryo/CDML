@@ -39,7 +39,8 @@ public sealed partial class RoteiroDoDiaDaClinicaTests(AmbienteDosRobos ambiente
                 await p.GotoAsync("/");
                 await s.EsperarAsync();
                 await corpo();
-                var vistos = await s.Vigia.ConferirAsync(p);
+                // Nada cortado (padrão do dono): a tela em que a etapa termina não rola de lado nem tem nada cortado pela janela.
+                var vistos = (await s.Vigia.ConferirAsync(p)).Concat(await TelaCortada.CortadoPelaJanelaAsync(p)).Distinct().ToList();
                 if (vistos.Count > 0)
                 {
                     falhas.Add($"{etapa}: {string.Join(" · ", vistos)}");
