@@ -118,7 +118,7 @@ public class RepassesTests
 
         var trilha = await a.Banco().Set<RegistroDeAuditoria>().Where(r => r.Entidade == nameof(RegraDeRepasse)).OrderBy(r => r.Id).Select(r => new { r.Acao, r.UsuarioNome, r.Resumo }).ToListAsync();
         trilha.Select(t => t.Acao).Should().Equal("repasse.regra.incluida", "repasse.regra.incluida", "repasse.regra.encerrada", "repasse.regra.incluida");
-        trilha[0].Resumo.Should().Be("Regra de repasse de Dra. Exemplo Repasse: 60% do recebido, todos os atendimentos, a partir de 01/08/2026");
+        trilha[0].Resumo.Should().Be("Regra de repasse de Dra. Exemplo Repasse: 60% do recebido nos convênios e do líquido no particular, todos os atendimentos, a partir de 01/08/2026");
         trilha.Should().OnlyContain(t => t.UsuarioNome == "Renata Gestora");
 
         var opcoes = await a.Servico<IServicoDeRepasses>().OpcoesParaRegraAsync();
