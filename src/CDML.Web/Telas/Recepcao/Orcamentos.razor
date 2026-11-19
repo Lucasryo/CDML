@@ -4,7 +4,6 @@
 @using CDML.Aplicacao.Recepcao
 @using CDML.Dominio.Recepcao
 @inject IRecepcaoV8ANaTela Servico
-@inject ITabelaDoParticularNaTela Tabela
 @inject IPacientesNaTela Pacientes
 @inject IPacotesNaTela PacotesDeSessoes
 @inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
@@ -93,7 +92,8 @@
                 }
                 <section class="pilha g-8" aria-labelledby="or-itens-rot">
                     <h3 id="or-itens-rot" class="t-12 suave">Itens</h3>
-                    @if (_precos.Count == 0) {<Aviso Tipo="atencao">A Tabela do particular está vazia: cadastre os preços em Cadastros › Tabela do particular.</Aviso>}
+                    @if (_precosFalharam) {<Aviso Tipo="erro" data-precos-falharam>Os preços não foram lidos agora. Feche e abra o orçamento de novo; nada foi gravado.</Aviso>}
+                    else if (_precos.Count == 0) {<Aviso Tipo="atencao">A Tabela do particular está vazia: peça à gestão para cadastrar os preços na Tabela do particular.</Aviso>}
                     @foreach (var (it, k) in n.Itens.Select((it, k) => (it, k)))
                     {
                         <div class="orcamento-item" data-item>
@@ -148,6 +148,7 @@
 
     private readonly Leitura<IReadOnlyList<OrcamentoNaTela>> _leitura = new();
     private IReadOnlyList<PrecoNaTabela> _precos = [];
+    private bool _precosFalharam;
     private IReadOnlyList<PacienteNaLista> _achados = [];
     private string _aba = "abertos";
     private Guid? _escolhido, _convertendo;
@@ -175,8 +176,9 @@
         _r = null;
         _achados = [];
         _novo = new FormularioDoOrcamento { ValidoAte = Relogio.Hoje.AddDays(15) };
-        try { _precos = (await Tabela.LerAsync()).Precos.Where(p => p.Vigente).OrderBy(p => p.Descricao).ToList(); }
-        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Orçamento: tabela não lida"); _precos = []; }
+        _precosFalharam = false;
+        try { _precos = await Servico.PrecosDoOrcamentoAsync(); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Orçamento: tabela não lida"); _precos = []; _precosFalharam = true; }
     }
 
     private async Task BuscarPacienteAsync(string? texto)

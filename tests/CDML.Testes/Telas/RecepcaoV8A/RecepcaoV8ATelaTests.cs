@@ -97,4 +97,20 @@ public class RecepcaoV8ATelaTests : ContextoDasTelas
         r.Ok.Should().BeFalse();
         r.Erros.Keys.Should().Contain(["Nome", "Nascimento", "Telefone"], "o balcão corrige tudo num clique, não um campo por vez");
     }
+
+    [Fact]
+    public async Task B38_a_recepcao_ve_os_precos_do_orcamento_sem_a_permissao_de_configurar_a_tabela()
+    {
+        Services.AddScoped<CDML.Aplicacao.Portas.IUsuarioAtual>(_ => new SoRecepcao());
+        var precos = await Services.GetRequiredService<IRecepcaoV8ANaTela>().PrecosDoOrcamentoAsync();
+        precos.Should().NotBeEmpty("a recepção faz o orçamento com a tabela do particular de hoje");
+        precos.Should().OnlyContain(p => p.Vigente);
+    }
+
+    private sealed class SoRecepcao : CDML.Aplicacao.Portas.IUsuarioAtual
+    {
+        public Guid? Id { get; } = Guid.NewGuid();
+        public string Nome => "Recepção Fictícia";
+        public bool Pode(string permissao) => permissao is CDML.Aplicacao.Recepcao.PermissoesDaRecepcao.Ver or CDML.Aplicacao.Recepcao.PermissoesDaRecepcao.Agendar;
+    }
 }

@@ -2,6 +2,7 @@ using CDML.Aplicacao.Financeiro;
 using CDML.Aplicacao.Financeiro.Dados;
 using CDML.Aplicacao.Portas;
 using CDML.Dominio.Cadastros;
+using CDML.Dominio.Faturamento;
 using CDML.Dominio.Financeiro;
 using CDML.Dominio.Recepcao;
 
@@ -30,6 +31,12 @@ public interface IServicoDaRecepcaoV8A
 {
     Task<IReadOnlyList<OrcamentoNaTela>> OrcamentosAsync(CancellationToken ct = default);
 
+    /// <summary>
+    /// Os preços vigentes da tabela do particular, para montar o orçamento, com a permissão de agendar (a da recepção). A tela
+    /// de configuração da tabela continua com a permissão de configurar (B38: cada tela lê com a permissão do próprio ato).
+    /// </summary>
+    Task<IReadOnlyList<PrecoNaTabela>> PrecosDoOrcamentoAsync(CancellationToken ct = default);
+
     Task<OrcamentoNaTela?> OrcamentoAsync(Guid id, CancellationToken ct = default);
 
     Task<Resultado<Guid>> CriarOrcamentoAsync(NovoOrcamento novo, CancellationToken ct = default);
@@ -56,6 +63,18 @@ public sealed class ServicoDaRecepcaoV8A(IDadosDoFinanceiro dados, IUsuarioAtual
     : BaseDaRecepcao(dados, usuario, relogio, calendario), IServicoDaRecepcaoV8A
 {
     // ───────── Orçamentos ─────────
+
+    public async Task<IReadOnlyList<PrecoNaTabela>> PrecosDoOrcamentoAsync(CancellationToken ct = default)
+    {
+        ExigirLeitura(PermissoesDaRecepcao.Agendar);
+        var nomes = await Dados.ListarAsync(Dados.Ler<ProfissionalDaClinica>().Select(p => new { p.Id, p.Nome }), ct).ConfigureAwait(false);
+        var nome = nomes.ToDictionary(p => p.Id, p => p.Nome);
+        var precos = await Dados.ListarAsync(Dados.Ler<PrecoDoParticular>(), ct).ConfigureAwait(false);
+        return precos.Where(p => p.VigenteEm(Hoje)).OrderBy(p => p.Descricao, StringComparer.CurrentCulture)
+            .Select(p => new PrecoNaTabela(p.Id, p.Tipo, p.CodigoDoProcedimento, p.ProfissionalId, p.ProfissionalId is { } id ? nome.GetValueOrDefault(id) : null,
+                p.Descricao, p.Valor, p.VigenteDe, p.VigenteAte, true, p.CriadoPorNome))
+            .ToList();
+    }
 
     public async Task<IReadOnlyList<OrcamentoNaTela>> OrcamentosAsync(CancellationToken ct = default)
     {
