@@ -32,14 +32,14 @@
             <section class="cartao larg-form pilha g-16" aria-labelledby="email">
                 <div class="cartao__cab"><h2 class="cartao__titulo t-14" id="email">E-mail</h2>
                     <span data-situacao-email><Selo Texto="@email.Rotulo" Tipo="@email.TomDoRotulo" /></span></div>
-                <p class="suave">Usado pela régua de cobrança, envio de recibos e pacote do contador. Enquanto estiver desligado, nada é enviado e as etapas por e-mail ficam em espera.</p>
+                <p class="suave">Para a régua de cobrança, os recibos e o pacote do contador. Desligado, nada sai e as etapas por e-mail esperam.</p>
                 <fieldset class="pilha g-8" data-modo-email>
                     <legend class="rotulo">Modo</legend>
                     @foreach (var (modo, texto) in ModosDoEmail)
                     {
                         <label class="marca"><input type="radio" name="modo-email" checked="@(email.Modo == modo)" disabled />@texto</label>
                     }
-                    <p class="dica">O modo muda na configuração do servidor (Email__Modo), por quem cuida dele; não nesta tela.</p>
+                    <p class="dica">Muda na configuração do servidor (Email__Modo), não aqui.</p>
                 </fieldset>
                 @if (email.FraseDoRemetente is { } fraseDoRemetente)
                 {
@@ -58,7 +58,7 @@
                     </div>
                 }
                 <div class="pilha g-8" data-teste-email><h3 class="t-14 forte">Testar o envio</h3>
-                    <p class="suave">Manda uma mensagem de teste, sem cobrança e sem dado de paciente, para o endereço que você digitar. É o jeito de saber se o envio funciona de verdade.</p>
+                    <p class="suave">Uma mensagem sem dado de paciente, para saber se o envio funciona.</p>
                     @if (Usuario.Pode(I.Configurar))
                     {
                         <CampoTexto Rotulo="Enviar para" Id="email-teste-para" Tipo="email" @bind-Valor="_paraTeste" Erro="@_rTeste?.Erro("Para")" Exemplo="voce@clinica.com.br" />
@@ -132,7 +132,7 @@
             <section class="cartao pilha g-16" aria-labelledby="feriados">
                 <div class="cartao__cab"><h2 class="cartao__titulo t-14" id="feriados">Feriados e dias úteis</h2>
                     <Botao Icone="mais" Compacto="true" OnClick="NovoFeriado" data-acao="novo-feriado">Adicionar feriado</Botao></div>
-                <p class="suave">Usados no vencimento de boletos, na régua de cobrança e na previsão de caixa. Nacionais vêm da lista oficial; estaduais e municipais são cadastrados aqui.</p>
+                <p class="suave">Contam no vencimento, na régua e na previsão de caixa. Os nacionais já vêm; cadastre os estaduais e os municipais.</p>
                 <TabelaExtrato TItem="FeriadoNaTela" Itens="c.Feriados" Chave='f => f.Id?.ToString() ?? f.Data.ToString("O")' Legenda="Feriados dos próximos 12 meses">
                     <Cabecalho><th scope="col">Data</th><th scope="col">Feriado</th><th scope="col">Tipo</th><th scope="col">Origem</th><th scope="col" class="col-acao"><span class="so-leitor">Ação</span></th></Cabecalho>
                     <Linha Context="f">
