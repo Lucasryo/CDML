@@ -169,6 +169,7 @@ public class GuiasTelaTests : ContextoDasTelas
         NaFila(t, () => t.Find("[data-campo-baixa] input").Input("4820140021"));
         Esperar(t, () => t.Find("[data-campo-baixa]").GetAttribute("data-estado") == "colado");
         NaFila(t, () => t.Find("[data-campo-baixa] input").KeyDown(new KeyboardEventArgs { Key = "Enter" }));
+        ResponderSim(t);
 
         Esperar(t, () => Services.GetRequiredService<Notificacoes>().Itens.Count == 1);
         var aviso = Services.GetRequiredService<Notificacoes>().Itens[0];
@@ -223,6 +224,7 @@ public class GuiasTelaTests : ContextoDasTelas
         NaFila(t, () => t.FindAll("[data-lote-campo]")[2].Input("4820140022"));
         Esperar(t, () => t.Find("[data-acao=baixar-lote]").TextContent.Trim() == "Baixar 3");
         NaFila(t, () => t.Find("[data-acao=baixar-lote]").Click());
+        ResponderSim(t);
         Esperar(t, () => Services.GetRequiredService<Notificacoes>().Itens.Count == 1);
         UltimaNotificacao().Should().StartWith($"3 guias baixadas · + {Formato.Dinheiro(295.77m)} nos recebíveis de 2 convênios");
         // L4: depois da resposta, o ✓ entra linha a linha no lote. Em "Todas", as baixadas continuam na lista: nada sai (L1).

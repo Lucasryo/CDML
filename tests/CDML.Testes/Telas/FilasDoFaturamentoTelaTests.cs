@@ -387,6 +387,7 @@ public class GlosaNaTelaGuiasTests : ContextoDasTelas
 
         NaFila(t, () => t.Find("#pg-motivo").Input("Sessão além da quantidade autorizada"));
         NaFila(t, () => t.Find("[data-acao=confirmar-pagamento]").Click());
+        ResponderSim(t);
         Esperar(t, () => guia.Situacao == SituacaoDaGuia.EmRecurso && t.FindAll("[data-frase-pagamento]").Count == 0);
         Services.GetRequiredService<Notificacoes>().Itens[^1].Texto.Should().Be($"Glosa de {Formato.Dinheiro(17.40m)} registrada: a guia foi para recurso.");
         (guia.ValorPago, guia.ValorGlosado, guia.MotivoDaGlosa, guia.RetornoEm).Should().Be((200m, 17.40m, "Sessão além da quantidade autorizada", new DateOnly(2026, 11, 12)));

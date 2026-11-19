@@ -99,6 +99,7 @@ public class TrilhaDaConciliacaoTests : ContextoDasTelas
         t.Find("[data-acao-trilha=confirmar-sugeridas]").TextContent.Should().Be("Confirmar as 3");
 
         t.Find("[data-acao-trilha=confirmar-sugeridas]").Click();
+        ResponderSim(t);
 
         Esperar(t, () => t.Find("[data-trilha-conciliacao] li[data-id=confirmar]").ClassList.Contains("etapa--feita"));
         t.Find("[data-trilha-conciliacao] .trilha__contador").TextContent.Should().Be("4/5");

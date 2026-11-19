@@ -435,6 +435,7 @@ public class ContasNoDesenhoV6Tests : ContextoDasTelas
         EscolherNoChip(t, "p-forma", "Pix");
         EscolherNoChip(t, "p-conta", "Banco Pioneiro");
         NaFila(t, () => t.Find("[data-acao=confirmar-pagar]").Click());
+        ResponderSim(t);
         Esperar(t, () => t.FindAll(".sobreposto").Count == 0 && Linhas(t) == 7);
         t.Find("[data-chip=paga]").TextContent.Should().EndWith("2");
     }

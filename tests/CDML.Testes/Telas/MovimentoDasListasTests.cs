@@ -176,6 +176,7 @@ public class MovimentoDasListasTests : ContextoDasTelas
         t.Find("[data-campo-baixa] input").Input("4820140021");
         Esperar(t, () => t.Find("[data-campo-baixa]").GetAttribute("data-estado") == "colado");
         t.Find("[data-acao=confirmar-baixa]").Click();
+        ResponderSim(t);
 
         // O servidor confirmou: o botão vira a resposta enquanto o ✓ do campo se desenha; nada saiu ainda.
         Esperar(t, () => t.FindAll("[data-acao=confirmar-baixa][data-estado=feito]").Count == 1);
@@ -225,6 +226,7 @@ public class MovimentoDasListasTests : ContextoDasTelas
         var cascata = JSInterop.SetupVoid("cdmlAnima.listas.cascata", _ => true);
         Esperar(t, () => t.FindAll("[data-acao-trilha=confirmar-sugeridas]").Count == 1);   // a confirmação em lote mora na etapa da trilha
         t.Find("[data-acao-trilha=confirmar-sugeridas]").Click();
+        ResponderSim(t);
 
         Esperar(t, () => t.FindAll("li[data-par][data-confirmado]").Count == sugeridas.Count);
         JSInterop.VerifyInvoke("cdmlAnima.listas.cascata").Arguments[1].Should().Be("[data-par][data-confirmado]");

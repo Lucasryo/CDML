@@ -40,8 +40,11 @@ public sealed class RoteiroDoFinanceiroTests(AmbienteDosRobos ambiente) : RoboBa
         var pagar = Ajuda.Janela(p, "Registrar pagamento");
         await Ajuda.EscolherAsync(pagar, "p-forma", "Pix");
         await Ajuda.EscolherAsync(pagar, "p-conta");
-        s.Passo("clique DUPLO em Registrar");
-        await pagar.GetByRole(AriaRole.Button, new() { NameRegex = new("^Registrar R\\$") }).DblClickAsync();
+        s.Passo("Registrar: a pergunta de ato sem volta, e clique DUPLO nela");
+        await pagar.GetByRole(AriaRole.Button, new() { NameRegex = new("^Registrar R\\$") }).ClickAsync();
+        var confirmar = Ajuda.Confirmacao(p, "Registrar o pagamento");
+        await confirmar.GetByRole(AriaRole.Button, new() { NameRegex = new("^Registrar R\\$") }).DblClickAsync();
+        await Expect(confirmar).ToBeHiddenAsync();
         await Expect(pagar).ToBeHiddenAsync();
         await s.ConferirAsync("depois de pagar");
 

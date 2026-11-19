@@ -168,7 +168,7 @@
 
     private async Task FecharAsync()
     {
-        if (!await Dialogos.ConfirmarAsync($"Fechar {NomeDoMes}", "Depois de fechado, nenhum lançamento do mês muda sem reabrir com motivo.", "Fechar o mês")) return;
+        if (!await Dialogos.ConfirmarAsync($"Fechar {NomeDoMes}", "Depois de fechado, nenhum lançamento do mês muda sem reabrir com motivo.", "Fechar o mês", perigo: true)) return;
         _fechando = true;
         StateHasChanged();
         ResultadoDaAcao r;

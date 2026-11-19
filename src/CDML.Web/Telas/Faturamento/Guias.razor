@@ -4,6 +4,7 @@
 @using P = CDML.Aplicacao.Faturamento.PermissoesDoFaturamento
 @using CDML.Aplicacao.Faturamento
 @using CDML.Dominio.Faturamento
+@inject Dialogos Dialogos
 @inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
 @inject IGuiasNaTela Servico
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
@@ -746,6 +747,8 @@
         if (_numeroDaLinha.Trim().Length == 0) { _baixouSemNumero = true; return; }
         await ConferirLinhaAsync();
         if (_dicaDaLinha is not null) return;
+        // Ato sem volta (padrão de UX §5): a guia vira recebível do convênio; desfazer pede estorno com motivo. O Enter também passa por aqui.
+        if (!await Dialogos.ConfirmarAsync("Baixar a guia?", $"A guia nº {_numeroDaLinha.Trim()} entra no a receber do convênio. Desfazer depois pede estorno com motivo.", "Baixar a guia", perigo: true)) return;
         _gravandoLinha = true;
         _falhaDaLinha = null;
         StateHasChanged();
@@ -782,6 +785,11 @@
 
     private async Task RegistrarPagamentoAsync(GuiaNaLista item)
     {
+        var glosa = item.Linha.Valor - (_valorPago ?? 0m);
+        // Pergunta só com o formulário completo: sem valor, ou com glosa sem motivo, o erro aparece direto no campo.
+        if (_valorPago is not null && (glosa <= 0 || !string.IsNullOrWhiteSpace(_motivoDaGlosa)) && !await Dialogos.ConfirmarAsync("Registrar o pagamento do convênio?",
+                $"Pago {Formato.Dinheiro(_valorPago ?? 0m)} de {Formato.Dinheiro(item.Linha.Valor)}{(glosa > 0 ? $"; {Formato.Dinheiro(glosa)} viram glosa" : "")}. Desfazer depois pede estorno com motivo.",
+                "Registrar o pagamento", perigo: true)) return;
         _resultadoDaLinha = await Servico.RegistrarPagamentoAsync(item.Id, _valorPago ?? 0m, Relogio.Hoje, _valorPago < item.Linha.Valor ? _motivoDaGlosa : null);
         if (!_resultadoDaLinha.Ok) return;
         Notificacoes.Sucesso(_resultadoDaLinha.Mensagem);
@@ -924,6 +932,8 @@
         await ConferirLoteAsync();
         var lote = Lote();
         if (lote.Any(g => DicaDoLote(g.Id) is not null)) return;
+        if (!await Dialogos.ConfirmarAsync($"Baixar {Formato.Quantos(lote.Count, "guia", "guias")}?", "Todas entram no a receber do convênio de uma vez. Desfazer depois pede estorno com motivo, guia a guia.",
+                $"Baixar {Formato.Quantos(lote.Count, "guia", "guias")}", perigo: true)) return;
         _gravandoLote = true;
         _falhaDoLote = null;
         StateHasChanged();

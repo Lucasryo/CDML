@@ -370,7 +370,12 @@ else
         await GerarAsync([], TodosOsGrupos, p.SemLote.Select(ChaveDoGrupo).ToList());
     }
 
-    private Task GerarAsync(GrupoSemLote g) => GerarAsync([new PedidoDeLote(g.ConvenioId, g.Competencia, g.Tipo)], ChaveDoGrupo(g), [ChaveDoGrupo(g)]);
+    /// <summary>Gerar um lote dá o número do lote, que não volta: pergunta como ato sem volta (padrão de UX §5).</summary>
+    private async Task GerarAsync(GrupoSemLote g)
+    {
+        if (!await Dialogos.ConfirmarAsync("Gerar este lote?", "O lote recebe o número dele agora, e o número não volta. Para refazer, cancele o lote com motivo.", "Gerar o lote", perigo: true)) return;
+        await GerarAsync([new PedidoDeLote(g.ConvenioId, g.Competencia, g.Tipo)], ChaveDoGrupo(g), [ChaveDoGrupo(g)]);
+    }
 
     /// <param name="quem">Quem disparou: o botão do topo (todos) ou o "Gerar este" de um grupo; é o botão que gira e vira "feito".</param>
     /// <param name="linhas">As linhas de "Baixadas sem lote" que entram no lote: nelas o ✓ entra em cascata depois da resposta.</param>
