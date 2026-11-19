@@ -5797,6 +5797,39 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                     b.ToTable("recepcao_recados_internos_leituras", "cdml");
                 });
 
+            modelBuilder.Entity("CDML.Dominio.Recepcao.LiberacaoDoPagamento", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("AgendamentoId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("LiberadaEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("LiberadaPorId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("LiberadaPorNome")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("Motivo")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AgendamentoId")
+                        .IsUnique();
+
+                    b.ToTable("LiberacoesDoPagamento", "cdml");
+                });
+
             modelBuilder.Entity("CDML.Dominio.Recepcao.MensagemDeWhatsApp", b =>
                 {
                     b.Property<Guid>("Id")
@@ -8731,6 +8764,15 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                     b.HasOne("CDML.Dominio.Recepcao.RecadoInterno", null)
                         .WithMany()
                         .HasForeignKey("RecadoId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("CDML.Dominio.Recepcao.LiberacaoDoPagamento", b =>
+                {
+                    b.HasOne("CDML.Dominio.Recepcao.Agendamento", null)
+                        .WithMany()
+                        .HasForeignKey("AgendamentoId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
