@@ -1,7 +1,7 @@
 # Fluxo da agenda e do atendimento com pagamento
 
 Decisão do dono (Rodada v13, 19/11/2026): **o particular paga ao MARCAR ou na CHEGADA, nunca depois da consulta.** A senha
-por ordem de chegada sai do sistema. Este documento desenha o fluxo da recepção ao consultório com o menor número de
+numerada sai do sistema; o atendimento sem horário, por ordem de chegada, fica. Este documento desenha o fluxo da recepção ao consultório com o menor número de
 cliques, seguindo o que Amplimed, Feegow e iClinic fazem (fontes em `Shared/CDML/v12/fontes-ux-concorrentes.md`). A
 implementação se divide entre a **Clínica CDML** (regra e telas da recepção e do consultório) e o **Financeiro CDML**
 (balcão e caixa).
@@ -65,8 +65,9 @@ finalizar 1 = **8 cliques**, sem nenhuma tela trocada além do Meu dia.
 
 ## O que sai
 
-- **Senha por ordem de chegada:** sai inteira (menu Recepção › Senhas, painel, configuração, textos). O "sem horário" vira
-  um **encaixe** no Agendar (tecla N) — o paciente entra na fila pela hora da chegada.
+- **Senha numerada:** sai a senha numerada, a impressão térmica e a chamada por senha no painel ("Senha P005"), no PR #135.
+  **Fica** o atendimento sem horário por ordem de chegada ("Chegou sem horário", a fila por ordem de chegada em Salas e o
+  "na espera" da Agenda), decisão do dono de 19/11. O particular sem horário segue a mesma regra: recebe na chegada.
 - **"Receber" depois do atendimento** como caminho normal: sai do texto das telas e da ajuda.
 
 ## Estados que a recepção vê na linha
@@ -87,7 +88,7 @@ finalizar 1 = **8 cliques**, sem nenhuma tela trocada além do Meu dia.
 | Passo 2 (receber agora no Agendar) | Clínica CDML (tela) + Financeiro CDML (`ReceberNoBalcao`) | `Agenda.razor`, `ReceberNoBalcao.razor` |
 | Passo 3b (chegada com pagamento num pop-out só) | Clínica CDML + Financeiro CDML | `RecepcaoDoDia.razor`, `ReceberNoBalcao.razor` |
 | Selos e ação na linha | Clínica CDML | `RecepcaoDoDia.razor`, `MeuDia.razor` |
-| Tirar a senha | Clínica CDML | menu, `Senhas.razor`, painel, configuração |
+| Tirar a senha numerada (feito no #135) | Clínica CDML | menu, `Senhas.razor`, painel |
 | Revisão de UX de cada PR | UX CDML | `Shared/CDML/v12/revisoes.md` |
 
 ## As quatro lentes
