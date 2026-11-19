@@ -22,8 +22,7 @@
 }
 else
 {
-    <TabelaExtrato TItem="RetornoNaTela" Itens="itens" Chave="r => r.RetornoId" Legenda="Retornos devidos" RotuloDoDetalhe="Retorno escolhido" TituloDoDetalhe="r => r.Paciente"
-                   TituloDoVazio="Nenhum retorno escolhido" IconeDoVazio="calendario" TextoDoVazio="Clique num paciente para agendar, registrar contato ou dispensar."
+    <TabelaExtrato DetalheGrande="true" TItem="RetornoNaTela" Itens="itens" Chave="r => r.RetornoId" Legenda="Retornos devidos" RotuloDoDetalhe="Retorno escolhido" TituloDoDetalhe="r => r.Paciente"
                    Resolvido="_resolvido" AtributosDaLinha="AtributosDa"
                    Selecionado="@(_escolhido is { } e ? itens.FirstOrDefault(r => r.RetornoId == e) : null)" SelecionadoChanged="r => { _escolhido = r?.RetornoId; }">
         <Cabecalho><th scope="col" class="num">Até</th><th scope="col" class="col-folga">Paciente</th><th scope="col">Com quem</th><th scope="col">Situação</th></Cabecalho>
@@ -45,12 +44,14 @@ else
             @if (r.Orientacao is { } o) {<Aviso Tipo="info" data-orientacao>@o</Aviso>}
             @if (r.Estado == EstadoDoRetorno.Vencido && r.Origem == OrigemDoRetorno.DireitoDeRetorno) {<p class="t-12 suave">O prazo do retorno passou: marcar agora conta como consulta nova.</p>}
             @if (r.UltimoContatoEm is { } uc) {<p class="t-12 suave" data-ultimo-contato>Último contato @Formato.DataHora(uc): @r.UltimoContato</p>}
-            <div class="detalhe__pe">
+        </Detalhe>
+        <MiniaturaDoDetalhe Context="r">@TitulosDoPopout.Iniciais(r.Paciente)</MiniaturaDoDetalhe>
+        <RodapeDoDetalhe Context="r">
                 @if (!SoOsMeus && r.Estado != EstadoDoRetorno.Marcado)
                 {
                     @if (Usuario.Pode(CDML.Aplicacao.Recepcao.PermissoesDaRecepcao.Agendar))
                     {
-                        <Botao Tipo="principal" Largo="true" Href="@EnderecoDeAgendar(r)" data-acao="agendar-retorno">Agendar o retorno</Botao>
+                        <Botao Tipo="principal" Href="@EnderecoDeAgendar(r)" data-acao="agendar-retorno">Agendar o retorno</Botao>
                     }
                     @if (Usuario.Pode(P.RetornosDevidos))
                     {
@@ -59,8 +60,7 @@ else
                     }
                 }
                 @if (!SoOsMeus) {<Botao Tipo="texto" Compacto="true" Href="@($"recepcao/pacientes?paciente={r.PacienteId}")" data-acao="ficha">Abrir a ficha</Botao>}
-            </div>
-        </Detalhe>
+        </RodapeDoDetalhe>
     </TabelaExtrato>
 }
 
@@ -78,7 +78,7 @@ else
                     Exemplo="@(_dispensar ? "Mudou de cidade; já voltou por outro profissional" : "Não atendeu; vai ligar para marcar")" data-foco />
         @if (_dispensar) {<p class="t-12 suave">O retorno sai da lista e fica na trilha, com o motivo. Não se apaga.</p>}
     </ChildContent>
-    <Rodape><Botao OnClick="() => _daVez = null">Voltar</Botao><Botao Tipo="principal" OnClick="ConfirmarAsync" RotuloAoGravar="Gravando…" data-acao="confirmar-retorno">@(_dispensar ? "Dispensar" : "Registrar")</Botao></Rodape>
+    <Rodape><Botao OnClick="() => _daVez = null">Voltar</Botao><Botao Tipo="@(_dispensar ? "perigo" : "principal")" OnClick="ConfirmarAsync" RotuloAoGravar="Gravando…" data-acao="confirmar-retorno">@(_dispensar ? "Dispensar" : "Registrar")</Botao></Rodape>
 </Flutuante>
 
 @code {

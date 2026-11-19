@@ -20,9 +20,8 @@
 }
 else
 {
-    <TabelaExtrato TItem="DocumentoNaTela" Itens="Documentos" Chave="d => d.DocumentoId" Legenda="@(SoOsMeus ? "Documentos pedidos a você" : "Documentos para entregar")"
-                   RotuloDoDetalhe="Documento escolhido" TituloDoDetalhe="d => d.Paciente" TituloDoVazio="Nenhum documento escolhido" IconeDoVazio="arquivo"
-                   TextoDoVazio="Clique num documento para avisar o paciente ou registrar a entrega." Resolvido="_resolvido" AtributosDaLinha="AtributosDa"
+    <TabelaExtrato DetalheGrande="true" TItem="DocumentoNaTela" Itens="Documentos" Chave="d => d.DocumentoId" Legenda="@(SoOsMeus ? "Documentos pedidos a você" : "Documentos para entregar")"
+                   RotuloDoDetalhe="Documento escolhido" TituloDoDetalhe="d => d.Paciente" Resolvido="_resolvido" AtributosDaLinha="AtributosDa"
                    Selecionado="@(_escolhido is { } e ? Documentos.FirstOrDefault(d => d.DocumentoId == e) : null)" SelecionadoChanged="d => { _escolhido = d?.DocumentoId; _r = null; }">
         <Cabecalho><th scope="col" class="num">Protocolo</th><th scope="col" class="col-folga">Paciente</th><th scope="col">Caminho</th><th scope="col">Situação</th></Cabecalho>
         <Linha Context="d">
@@ -51,12 +50,14 @@ else
             </dl>
             @if (d.Observacao is { } obs) {<p class="t-12 suave">@obs</p>}
             @if (_r is { Ok: false } recusa) {<Aviso Tipo="erro" data-recusa>@recusa.Mensagem</Aviso>}
-            <div class="detalhe__pe">
+        </Detalhe>
+        <MiniaturaDoDetalhe Context="d">@TitulosDoPopout.Iniciais(d.Paciente)</MiniaturaDoDetalhe>
+        <RodapeDoDetalhe Context="d">
                 @if (SoOsMeus)
                 {
                     @if (d.Situacao == SituacaoDoDocumento.PedidoAoProfissional)
                     {
-                        <Botao Tipo="principal" Largo="true" OnClick="() => NaClinicaAsync(d)" RotuloAoGravar="Gravando…" data-acao="pronto">Pronto: deixei na recepção</Botao>
+                        <Botao Tipo="principal" OnClick="() => NaClinicaAsync(d)" RotuloAoGravar="Gravando…" data-acao="pronto">Pronto: deixei na recepção</Botao>
                     }
                 }
                 else if (Usuario.Pode(P.Documentos))
@@ -64,14 +65,14 @@ else
                     @switch (d.Situacao)
                     {
                         case SituacaoDoDocumento.PedidoAoProfissional or SituacaoDoDocumento.AguardandoChegar:
-                            <Botao Tipo="principal" Largo="true" OnClick="() => NaClinicaAsync(d)" RotuloAoGravar="Gravando…" data-acao="chegou">Chegou à clínica</Botao>
+                            <Botao Tipo="principal" OnClick="() => NaClinicaAsync(d)" RotuloAoGravar="Gravando…" data-acao="chegou">Chegou à clínica</Botao>
                             break;
                         case SituacaoDoDocumento.NaClinica:
-                            <Botao Tipo="principal" Largo="true" OnClick="() => AbrirAviso(d)" data-acao="avisar">Avisei o paciente</Botao>
+                            <Botao Tipo="principal" OnClick="() => AbrirAviso(d)" data-acao="avisar">Avisei o paciente</Botao>
                             <Botao Compacto="true" OnClick="() => AbrirEntrega(d)" data-acao="entregar">Entregar</Botao>
                             break;
                         case SituacaoDoDocumento.PacienteAvisado:
-                            <Botao Tipo="principal" Largo="true" OnClick="() => AbrirEntrega(d)" data-acao="entregar">Entregar</Botao>
+                            <Botao Tipo="principal" OnClick="() => AbrirEntrega(d)" data-acao="entregar">Entregar</Botao>
                             <Botao Compacto="true" OnClick="() => AbrirAviso(d)" data-acao="avisar">Avisar de novo</Botao>
                             break;
                     }
@@ -81,8 +82,7 @@ else
                     }
                     <Botao Tipo="texto" Compacto="true" Href="@($"recepcao/pacientes?paciente={d.PacienteId}")" data-acao="ficha">Abrir a ficha</Botao>
                 }
-            </div>
-        </Detalhe>
+        </RodapeDoDetalhe>
     </TabelaExtrato>
 }
 

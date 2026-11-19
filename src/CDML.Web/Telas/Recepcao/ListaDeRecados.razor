@@ -20,8 +20,8 @@
 }
 else
 {
-    <TabelaExtrato TItem="RecadoNaTela" Itens="Recados" Chave="r => r.RecadoId" Legenda="@(SoOsMeus ? "Recados para você" : "Livro de recados")" RotuloDoDetalhe="Recado escolhido"
-                   TituloDoDetalhe="r => r.Assunto" TituloDoVazio="Nenhum recado escolhido" IconeDoVazio="celular" TextoDoVazio="Clique num recado para ler, responder ou dar o retorno."
+    <TabelaExtrato DetalheGrande="true" TItem="RecadoNaTela" Itens="Recados" Chave="r => r.RecadoId" Legenda="@(SoOsMeus ? "Recados para você" : "Livro de recados")" RotuloDoDetalhe="Recado escolhido"
+                   TituloDoDetalhe="r => r.Assunto"
                    Resolvido="_resolvido" AtributosDaLinha="AtributosDa"
                    Selecionado="@(_escolhido is { } e ? Recados.FirstOrDefault(r => r.RecadoId == e) : null)" SelecionadoChanged="r => { _escolhido = r?.RecadoId; _r = null; }">
         <Cabecalho><th scope="col" class="num">Prazo</th><th scope="col" class="col-folga">Recado</th><th scope="col">Situação</th></Cabecalho>
@@ -58,12 +58,13 @@ else
                 </ol>
             }
             @if (_r is { Ok: false, Erros.Count: 0 } recusa) {<Aviso Tipo="erro" data-recusa>@recusa.Mensagem</Aviso>}
-            <div class="detalhe__pe">
+        </Detalhe>
+        <RodapeDoDetalhe Context="r">
                 @if (r.Situacao != SituacaoDoRecado.Resolvido)
                 {
                     @if (SoOsMeus && r.ParaMim && r.Situacao == SituacaoDoRecado.Aberto)
                     {
-                        <Botao Tipo="principal" Largo="true" OnClick="() => AbrirPasso(r, Passo.Responder)" data-acao="responder">Responder</Botao>
+                        <Botao Tipo="principal" OnClick="() => AbrirPasso(r, Passo.Responder)" data-acao="responder">Responder</Botao>
                         <Botao Tipo="texto" Compacto="true" OnClick="() => AbrirPasso(r, Passo.Resolver)" data-acao="resolver">Já resolvi</Botao>
                     }
                     else if (!SoOsMeus && Usuario.Pode(P.Recados))
@@ -74,8 +75,7 @@ else
                     }
                 }
                 @if (!SoOsMeus && r.PacienteId is { } p) {<Botao Tipo="texto" Compacto="true" Href="@($"recepcao/pacientes?paciente={p}")" data-acao="ficha">Abrir a ficha</Botao>}
-            </div>
-        </Detalhe>
+        </RodapeDoDetalhe>
     </TabelaExtrato>
 }
 
