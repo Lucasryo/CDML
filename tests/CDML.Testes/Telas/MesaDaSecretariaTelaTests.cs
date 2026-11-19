@@ -162,7 +162,7 @@ public class MesaDaSecretariaTelaTests : ContextoDasTelas
         var algum = t.FindAll("[data-trecho=agendamento]").First(b => b.GetAttribute("aria-label")!.Contains("Helena", StringComparison.Ordinal));
         NaFila(t, () => algum.Click());
         Esperar(t, () => t.FindAll("tr[data-linha]").Count > 0);
-        t.Find(".detalhe").TextContent.Should().Contain("Helena", "o clique na linha do tempo abre o paciente na fila");
+        t.Find("[data-detalhe-grande]").TextContent.Should().Contain("Helena", "o clique na linha do tempo abre o paciente na fila");
     }
 
     [Fact]
