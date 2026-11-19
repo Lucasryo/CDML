@@ -155,15 +155,18 @@
     }
 
 @* ---------- Lançar conta (com parcelas e leitura de boleto) ---------- *@
-<Flutuante Aberto="_lancar" OnFechar="() => _lancar = false" Id="lancar" Tipo="lateral lateral--larga" Titulo="Lançar conta a pagar" Subtitulo="A conta fica em aberto até o pagamento ser registrado.">
+<Flutuante Aberto="_lancar" OnFechar="() => _lancar = false" Id="lancar" Tipo="modal modal--acao modal--detalhe" Titulo="Lançar conta a pagar" Subtitulo="A conta fica em aberto até o pagamento ser registrado.">
+    <Miniatura><Icone Nome="pagar" /></Miniatura>
     <ChildContent>
         @if (_rLancar is { Ok: false } r) {<Aviso Tipo="erro"><strong>@r.Mensagem</strong></Aviso>}
         <CampoTexto Rotulo="Linha digitável do boleto" Id="l-boleto" @bind-Valor="_boleto" Opcional="true" Numerico="true" Exemplo="Cole os 47 números" Dica="Preenche valor e vencimento; confira antes de lançar." data-foco />
         <div class="linha g-8"><Botao Compacto="true" OnClick="LerBoleto" Desabilitado="string.IsNullOrWhiteSpace(_boleto)" data-acao="ler-boleto">Ler o boleto</Botao></div>
         @if (_boletoLido is { Valido: false } bl) {<Aviso Tipo="atencao">@bl.Motivo</Aviso>}
         @if (_boletoLido is { Valido: true } bv) {<Aviso Tipo="sucesso">Boleto lido: @(bv.Banco)@(bv.Valor is { } bvv ? $", {Formato.Dinheiro(bvv)}" : "")@(bv.Vencimento is { } bvd ? $", vence {Formato.Data(bvd)}" : ""). Confira abaixo.</Aviso>}
-        <CampoSelecao Rotulo="Credor" Id="l-credor" Opcoes="_credores" @bind-Valor="_lCredor" Erro="@_rLancar?.Erro(nameof(ComandoDeConta.CredorId))" Dica="Não está na lista? Cadastre em Configuração, Cadastros." />
-        <CampoTexto Rotulo="Descrição" Id="l-desc" @bind-Valor="_lDescricao" Exemplo="Manutenção anual do autoclave" Erro="@_rLancar?.Erro(nameof(ComandoDeConta.Descricao))" />
+        <div class="grade grade--2">
+            <CampoSelecao Rotulo="Credor" Id="l-credor" Opcoes="_credores" @bind-Valor="_lCredor" Erro="@_rLancar?.Erro(nameof(ComandoDeConta.CredorId))" Dica="Não está na lista? Cadastre em Configuração, Cadastros." />
+            <CampoTexto Rotulo="Descrição" Id="l-desc" @bind-Valor="_lDescricao" Exemplo="Manutenção anual do autoclave" Erro="@_rLancar?.Erro(nameof(ComandoDeConta.Descricao))" />
+        </div>
         <div class="grade grade--2">
             <CampoSelecao Rotulo="Categoria" Id="l-cat" Opcoes="_categorias" @bind-Valor="_lCategoria" Dica="Do plano de contas da clínica." Erro="@_rLancar?.Erro(nameof(ComandoDeConta.CategoriaId))" />
             <CampoSelecao Rotulo="Centro de custo" Id="l-centro" Opcoes="_centros" @bind-Valor="_lCentro" Opcional="true" />
@@ -200,7 +203,8 @@
 </Flutuante>
 
 @* ---------- Registrar pagamento ---------- *@
-<Flutuante Aberto="_pagar is not null" OnFechar="() => _pagar = null" Id="pagar" Titulo="Registrar pagamento" Subtitulo="@(_pagar is null ? null : $"{_pagar.Credor} · {_pagar.Descricao} · vence em {Formato.Data(_pagar.Vencimento)}")">
+<Flutuante Aberto="_pagar is not null" OnFechar="() => _pagar = null" Id="pagar" Tipo="modal modal--acao modal--detalhe" Titulo="Registrar pagamento" Subtitulo="@(_pagar is null ? null : $"{_pagar.Credor} · {_pagar.Descricao} · vence em {Formato.Data(_pagar.Vencimento)}")">
+    <Miniatura><Icone Nome="dinheiro" /></Miniatura>
     <ChildContent>
         @if (_pagar is { } c)
         {

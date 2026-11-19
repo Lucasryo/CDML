@@ -293,27 +293,32 @@ else
     }
 }
 
-<Flutuante Aberto="_editando" OnFechar="() => _editando = false" Id="etapa" Tipo="lateral lateral--larga" Titulo="@(_eId is null ? "Nova etapa" : "Editar etapa")" Subtitulo="Vale para os próximos envios. As palavras entre chaves são trocadas pelos dados de cada devedor.">
+<Flutuante Aberto="_editando" OnFechar="() => _editando = false" Id="etapa" Tipo="modal modal--acao modal--detalhe" Titulo="@(_eId is null ? "Nova etapa" : "Editar etapa")" Subtitulo="Vale para os próximos envios. As palavras entre chaves são trocadas pelos dados de cada devedor.">
+    <Miniatura><Icone Nome="enviar" /></Miniatura>
     <ChildContent>
         @if (_rEtapa is { Ok: false } r && r.Erros.Count == 0) {<Aviso Tipo="erro">@r.Mensagem</Aviso>}
-        <CampoTexto Rotulo="Nome da etapa" Id="e-nome" @bind-Valor="_eNome" Erro="@_rEtapa?.Erro("Nome")" data-foco />
-        <CampoTexto Rotulo="Dias em relação ao vencimento" Id="e-dias" Valor="@_eDias" ValorChanged="v => MudouAsync(() => _eDias = v)" Numerico="true" Erro="@_rEtapa?.Erro("Dias")" Dica="Negativo = antes de vencer (−3 = três dias antes); positivo = depois." />
-        <CampoSelecao Rotulo="Canal" Id="e-canal" Opcoes="Canais" Valor="@_eCanal" ValorChanged="v => MudouAsync(() => _eCanal = v)" Erro="@_rEtapa?.Erro("Canal")" />
-        @if (_eCanal == nameof(CanalDeCobranca.Email)) {<CampoTexto Rotulo="Assunto" Id="e-assunto" Valor="@_eAssunto" ValorChanged="v => MudouAsync(() => _eAssunto = v)" />}
-        <div class="campo@(_rEtapa?.Erro("Texto") is not null ? " campo--erro" : "")">
-            <label class="rotulo" for="e-texto">Mensagem</label>
-            <textarea class="entrada" id="e-texto" rows="8" value="@_eTexto" @oninput="e => MudouAsync(() => _eTexto = e.Value?.ToString())"></textarea>
-            @if (_rEtapa?.Erro("Texto") is { } erro) {<p class="erro-msg"><Icone Nome="erro" /><span>@erro</span></p>}
-            <p class="dica">Pode usar: @string.Join(", ", _config?.Variaveis ?? []). Toda mensagem ao paciente termina com a identificação da clínica e “Para não receber, responda PARAR.”</p>
-        </div>
-        <div class="pilha g-8" data-previa-etapa><h3>Prévia com um devedor de exemplo</h3>
-            @if (_previa is { } pv)
-            {
-                @foreach (var er in pv.Erros) {<Aviso Tipo="erro">@er</Aviso>}
-                @foreach (var tom in pv.AvisosDeTom) {<div data-tom><Aviso Tipo="atencao">@tom</Aviso></div>}
-                <div class="cartao pilha g-8">@if (!string.IsNullOrEmpty(pv.Assunto)) {<p class="forte">@pv.Assunto</p>}<p class="pre-linha">@pv.Texto</p></div>
-            }
-            else {<p class="suave">Escreva a mensagem para ver a prévia.</p>}
+        <div class="detalhe-grande__colunas">
+            <div class="detalhe-grande__bloco">
+                <CampoTexto Rotulo="Nome da etapa" Id="e-nome" @bind-Valor="_eNome" Erro="@_rEtapa?.Erro("Nome")" data-foco />
+                <CampoTexto Rotulo="Dias em relação ao vencimento" Id="e-dias" Valor="@_eDias" ValorChanged="v => MudouAsync(() => _eDias = v)" Numerico="true" Erro="@_rEtapa?.Erro("Dias")" Dica="Negativo = antes de vencer (−3 = três dias antes); positivo = depois." />
+                <CampoSelecao Rotulo="Canal" Id="e-canal" Opcoes="Canais" Valor="@_eCanal" ValorChanged="v => MudouAsync(() => _eCanal = v)" Erro="@_rEtapa?.Erro("Canal")" />
+                @if (_eCanal == nameof(CanalDeCobranca.Email)) {<CampoTexto Rotulo="Assunto" Id="e-assunto" Valor="@_eAssunto" ValorChanged="v => MudouAsync(() => _eAssunto = v)" />}
+                <div class="campo@(_rEtapa?.Erro("Texto") is not null ? " campo--erro" : "")">
+                    <label class="rotulo" for="e-texto">Mensagem</label>
+                    <textarea class="entrada" id="e-texto" rows="8" value="@_eTexto" @oninput="e => MudouAsync(() => _eTexto = e.Value?.ToString())"></textarea>
+                    @if (_rEtapa?.Erro("Texto") is { } erro) {<p class="erro-msg"><Icone Nome="erro" /><span>@erro</span></p>}
+                    <p class="dica">Pode usar: @string.Join(", ", _config?.Variaveis ?? []). Toda mensagem ao paciente termina com a identificação da clínica e “Para não receber, responda PARAR.”</p>
+                </div>
+            </div>
+            <div class="pilha g-8" data-previa-etapa><h3>Prévia com um devedor de exemplo</h3>
+                @if (_previa is { } pv)
+                {
+                    @foreach (var er in pv.Erros) {<Aviso Tipo="erro">@er</Aviso>}
+                    @foreach (var tom in pv.AvisosDeTom) {<div data-tom><Aviso Tipo="atencao">@tom</Aviso></div>}
+                    <div class="cartao pilha g-8">@if (!string.IsNullOrEmpty(pv.Assunto)) {<p class="forte">@pv.Assunto</p>}<p class="pre-linha">@pv.Texto</p></div>
+                }
+                else {<p class="suave">Escreva a mensagem para ver a prévia.</p>}
+            </div>
         </div>
     </ChildContent>
     <Rodape><Botao OnClick="() => _editando = false">Cancelar</Botao><Botao Tipo="principal" OnClick="SalvarEtapaAsync" data-acao="salvar-etapa">Salvar etapa</Botao></Rodape>
