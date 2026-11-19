@@ -17,6 +17,8 @@ public class NotasFiscaisTelaTests : ContextoDasTelas
         NaFila(t, () => t.Find("[data-acao=preparar]").Click());
         Esperar(t, () => t.FindAll("[data-nota]").Count > 0);
         t.FindAll("[data-situacao=AEmitir]").Should().NotBeEmpty("cada pagamento do particular vira uma nota a emitir");
+        t.Find("[data-nota]").TextContent.Should().MatchRegex(@"CPF \*\*\*\.\d{3}\.\d{3}-\*\*", "na lista o CPF vai mascarado");
+        t.Find("[data-numero=a-emitir]").ClassList.Should().NotContain("indicador--vencido", "nota a emitir não é erro");
 
         NaFila(t, () => t.Find("[data-situacao=AEmitir] [data-acao=emitir]").Click());
         Esperar(t, () => t.FindAll("#nf-numero").Count == 1);

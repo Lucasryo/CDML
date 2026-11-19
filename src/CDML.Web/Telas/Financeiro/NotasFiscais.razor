@@ -45,7 +45,7 @@
     default:
         var n = _notas.Dado!;
         <FaixaDeIndicadores Rotulo="Números das notas do mês">
-            <Indicador Rotulo="A emitir" Indice="0" Apoio="@Formato.Quantos(n.AEmitir, "nota", "notas")"><span class="@(n.AEmitir > 0 ? "indicador--vencido" : null)" data-numero="a-emitir"><Valor Quantia="n.ValorAEmitir" /></span></Indicador>
+            <Indicador Rotulo="A emitir" Indice="0" Apoio="@Formato.Quantos(n.AEmitir, "nota", "notas")"><span data-numero="a-emitir"><Valor Quantia="n.ValorAEmitir" /></span></Indicador>
             <Indicador Rotulo="Emitidas" Indice="1" Apoio="@Formato.Quantos(n.Emitidas, "nota", "notas")"><span data-numero="emitidas"><Valor Quantia="n.ValorEmitido" /></span></Indicador>
             <Indicador Rotulo="ISS das emitidas" Indice="2" Apoio="@(_config?.AliquotaDoIss is { } al ? $"alíquota de {al:0.##}%" : "sem configuração")"><Valor Quantia="n.IssEmitido" /></Indicador>
             <Indicador Rotulo="Sem CPF" Indice="3" Apoio="corrija na ficha antes de emitir"><span class="@(n.SemCpf > 0 ? "indicador--vencido" : null)" data-numero="sem-cpf">@n.SemCpf</span></Indicador>
@@ -64,7 +64,7 @@
                     {
                         <tr data-nota="@nota.Tomador" data-situacao="@nota.Situacao">
                             <td class="num">@Formato.DataCurta(nota.Data)</td>
-                            <td><Celula Sub="@(nota.CpfDoTomador is { } c ? $"CPF {Cpf(c)}" : "sem CPF na ficha")">@nota.Tomador</Celula></td>
+                            <td><Celula Sub="@(nota.CpfDoTomador is { } c ? $"CPF {CpfMascarado(c)}" : "sem CPF na ficha")">@nota.Tomador</Celula></td>
                             <td class="num forte"><Valor Quantia="nota.Valor" /></td>
                             <td class="num"><Valor Quantia="nota.Iss" /></td>
                             <td><Selo Texto="@Nome(nota)" Tipo="@Tom(nota.Situacao)" /></td>
@@ -212,6 +212,9 @@
         catch (JSException) { Notificacoes.Erro("Não foi possível copiar. Selecione os dados e copie."); }
         catch (InvalidOperationException) { }
     }
+
+    /// <summary>Na lista o CPF vai mascarado (como em Pacientes); inteiro só no pop-out de Emitir, onde é copiado para o emissor.</summary>
+    private static string CpfMascarado(string c) => c.Length == 11 ? $"***.{c[3..6]}.{c[6..9]}-**" : "***";
 
     private static string Cpf(string c) => c.Length == 11 ? $"{c[..3]}.{c[3..6]}.{c[6..9]}-{c[9..]}" : c;
 
