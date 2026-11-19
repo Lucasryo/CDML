@@ -1,7 +1,8 @@
-@* Data em dd/mm/aaaa, algarismos de largura igual. Nula quando não é data: a tela diz em vez de adivinhar. *@
-<Campo Rotulo="@Rotulo" Id="@Id" Dica="@Dica" Erro="@(Erro ?? _erroDeLeitura)" Opcional="@Opcional" Classe="@Classe">
+@* Data em dd/mm/aaaa, algarismos de largura igual. Nula quando não é data: a tela diz em vez de adivinhar. O erro de leitura
+   ("Data não reconhecida") vence o da tela ("Informe…"): a pessoa digitou algo, não deixou vazio (B12, v13). *@
+<Campo Rotulo="@Rotulo" Id="@Id" Dica="@Dica" Erro="@(_erroDeLeitura ?? Erro)" Opcional="@Opcional" Classe="@Classe">
     <input class="entrada num" type="text" inputmode="numeric" placeholder="dd/mm/aaaa" autocomplete="off" id="@Id" value="@_texto"
-           aria-describedby="@Campo.Descricao(Id, Dica, Erro ?? _erroDeLeitura)" aria-invalid="@((Erro ?? _erroDeLeitura) is not null ? "true" : null)"
+           aria-describedby="@Campo.Descricao(Id, Dica, _erroDeLeitura ?? Erro)" aria-invalid="@((_erroDeLeitura ?? Erro) is not null ? "true" : null)"
            @onchange="MudouAsync" @attributes="Atributos" />
 </Campo>
 
