@@ -12,7 +12,7 @@ body {
   -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility;
   transition: background-color var(--mov-normal) var(--curva-padrao), color var(--mov-normal) var(--curva-padrao);
 }
-h1, h2, h3, h4, p, ul, ol, dl, dd, figure, fieldset { margin: 0; padding: 0; border: 0; }
+h1, h2, h3, h4, p, ul, ol, dl, dd, figure, fieldset, legend { margin: 0; padding: 0; border: 0; }
 ul, ol { list-style: none; }
 a { color: var(--cor-acao); text-decoration: none; }
 a:hover { text-decoration: underline; text-underline-offset: var(--traco-2); }
