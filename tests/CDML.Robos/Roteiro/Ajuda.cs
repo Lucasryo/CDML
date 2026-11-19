@@ -56,7 +56,10 @@ internal static partial class Ajuda
     /// </summary>
     public static async Task<string> EscolherAsync(ILocator janela, string id, string? contem = null)
     {
-        await janela.Locator($"#{id}").ClickAsync();
+        // Uma escolha aberta sozinha (o horário, depois do profissional) fecha antes: um pop-out por vez.
+        var aberta = janela.Locator("[data-escolha-popout]");
+        if (await aberta.CountAsync() > 0 && await aberta.First.GetAttributeAsync("data-escolha-popout") != id) await aberta.First.PressAsync("Escape");
+        if (await janela.Locator($"[data-escolha-popout='{id}']").CountAsync() == 0) await janela.Locator($"#{id}").ClickAsync();
         var opcoes = janela.Locator($"[data-escolha-popout='{id}'] [role=option]:not([aria-disabled=true])");
         var opcao = contem is null ? opcoes.First : opcoes.Filter(new() { HasText = contem }).First;
         var rotulo = (await opcao.Locator(".campo-escolha__rotulo").InnerTextAsync()).Trim();

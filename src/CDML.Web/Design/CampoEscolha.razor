@@ -2,11 +2,12 @@
    abre um pop-out grande logo abaixo dele, com busca e a lista de opções. Cada opção pode trazer uma linha de apoio, um selo
    e um grupo ("Manhã", "Tarde"); a que não pode ser escolhida aparece apagada, com o motivo. Com Grade, as opções viram
    pílulas lado a lado (horários). A busca aparece sozinha a partir de BuscaDeEscolha.BuscaAPartirDe opções.
-   Teclado: Enter, Espaço ou ↓ abre; digitar filtra; ↑ ↓ andam; Enter escolhe; Esc fecha e devolve o foco ao campo.
+   Teclado: Enter, Espaço ou ↓ abre; digitar filtra; ↑ ↓ andam; Enter escolhe; Esc fecha só o pop-out (não chega à janela
+   em volta, como o Agendar) e devolve o foco ao campo.
    Clique fora fecha. Sem valor, o campo fica tracejado com o texto de "escolha": o sistema não sabe, nunca um palpite. *@
 @inject IJSRuntime JS
 <Campo Rotulo="@Rotulo" Id="@Id" Dica="@Dica" Erro="@Erro" Opcional="@Opcional" Classe="@Classe">
-    <span class="ancora campo-escolha" data-campo-escolha="@Id">
+    <span class="ancora campo-escolha" data-campo-escolha="@Id" @onkeydown:stopPropagation="_aberto">
         <button type="button" id="@Id" @ref="_botao" class="@ClassesDoBotao" aria-haspopup="dialog" aria-expanded="@(_aberto ? "true" : "false")"
                 aria-describedby="@Campo.Descricao(Id, Dica, Erro)" aria-invalid="@(Erro is not null ? "true" : null)"
                 @onclick="Alternar" @onkeydown="TeclaNoBotao" data-valor="@Valor" @attributes="Atributos">

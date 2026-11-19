@@ -110,6 +110,16 @@ public class CampoEscolhaTests : ContextoDasTelas
     }
 
     [Fact]
+    public void Esc_fecha_so_o_popout_e_nao_chega_a_janela_em_volta()
+    {
+        var t = Campo(Profissionais, new Escolhas());
+        t.Find("#ce").Click();
+        t.Find("[data-campo-escolha=ce]").HasAttribute("blazor:onkeydown:stopPropagation").Should().BeTrue("aberto, o teclado fica com a escolha");
+        t.Find("[data-escolha-popout]").KeyDown(new KeyboardEventArgs { Key = "Escape" });
+        t.FindAll("[data-escolha-popout]").Should().BeEmpty();
+    }
+
+    [Fact]
     public void Opcao_fora_nao_e_escolhida_nem_pelo_clique()
     {
         var escolhas = new Escolhas();
