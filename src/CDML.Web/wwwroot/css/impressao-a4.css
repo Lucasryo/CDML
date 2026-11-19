@@ -8,6 +8,7 @@
 @media print {
   /* Só o documento vai para o papel: a moldura, o cabeçalho da tela e os botões somem. */
   .nav, .topo, .notificacao, .comando, .comando-gatilho, .pagina__cab, .declaracao-acoes, .so-leitor, .reload { display: none; }
+  .app::before { display: none; } /* o fundo da sidebar deixava um fio na folha */
   html, body, .app, .pagina, main { display: block; width: auto; max-width: none; margin: 0; padding: 0; background: none; box-shadow: none; }
 
   /* O documento na largura útil da folha, com tipografia de documento. */

@@ -40,6 +40,13 @@ assunto do produto, em tela, para a clínica. Aqui é a cópia de segurança da 
   (LGPD, transferência internacional): prefira armazenamento com região no Brasil.
 - 🎨 **UI:** nenhuma.
 
+## E no pacote Windows
+
+O pacote de demonstração não tem servidor: lá a cópia é um `pg_dump` diário, antes de toda versão nova e sob pedido,
+numa pasta que pode apontar para fora do computador, com a restauração em dois cliques
+([`demonstracao-windows.md`](../demonstracao-windows.md#cópia-de-segurança-e-restauração-f4-do-mapa-do-que-falta)).
+Perde até um dia, como a coluna do `pg_dump` acima; serve à demonstração e ao computador único, não à produção.
+
 ## Não verificado
 
 - Nenhum backup real foi feito: o pacote foi conferido por sintaxe, não rodado.

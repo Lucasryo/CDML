@@ -192,7 +192,7 @@ else
                             }
                         </select>
                     </span>
-                    <p class="dica" id="pe-perfil-dica">@(_perfis?.FirstOrDefault(p => p.Id == _perfilDaPessoa)?.OQueVe) Trocar o perfil traz as permissões dele; depois, ajuste uma a uma.</p>
+                    <p class="dica" id="pe-perfil-dica">@(_perfis?.FirstOrDefault(p => p.Id == _perfilDaPessoa)?.OQueVe) Trocar o perfil traz as permissões dele.</p>
                 </div>
                 <TabelaDePermissoes Catalogo="Catalogo" Marcadas="_marcadasDaPessoa" Base="BaseDaPessoa" SoLeitura="@(!_podeGerenciar || PerfilDaPessoaTemTodas)" PerfilMaster="PerfilDaPessoaTemTodas"
                                     Legenda="@($"Permissões de {_pessoa.Nome}")" />
@@ -215,7 +215,7 @@ else
                             <button type="button" class="botao botao--secundario" disabled="@(_ocupado || !_podeGerenciar)" @onclick="ReativarAsync">Reativar acesso</button>
                         }
                     </div>
-                    <p class="dica">Senha provisória e código de recuperação aparecem uma vez, aqui. Passe à pessoa pessoalmente ou por telefone, nunca por e-mail ou mensagem.</p>
+                    <p class="dica">Aparecem só uma vez. Passe à pessoa em mãos ou por telefone, nunca por e-mail ou mensagem.</p>
                 </div>
             </div>
             <footer class="flutua__pe">
@@ -232,7 +232,7 @@ else
         <button type="button" class="veu" tabindex="-1" aria-label="Voltar" @onclick="() => _confirmarDesativar = false"></button>
         <section class="modal modal--dialogo" role="alertdialog" aria-modal="true" aria-labelledby="desativar-t">
             <header class="flutua__cab"><div><h2 class="t-20" id="desativar-t">Desativar @_pessoa.Nome?</h2></div></header>
-            <div class="flutua__corpo"><p>A pessoa deixa de entrar na hora, em todos os aparelhos. Tudo o que ela lançou continua no sistema e no histórico, com o nome dela.</p></div>
+            <div class="flutua__corpo"><p>A pessoa deixa de entrar na hora. O que ela lançou fica no histórico, com o nome dela.</p></div>
             <footer class="flutua__pe">
                 <button type="button" class="botao botao--secundario" @onclick="() => _confirmarDesativar = false">Voltar</button>
                 <button type="button" class="botao botao--perigo" disabled="@_ocupado" @onclick="DesativarAsync">Desativar</button>
@@ -246,7 +246,7 @@ else
     <div class="sobreposto">
         <button type="button" class="veu" tabindex="-1" aria-label="Fechar" @onclick="() => _convite = null"></button>
         <section class="lateral" role="dialog" aria-modal="true" aria-labelledby="convidar-t">
-            <header class="flutua__cab"><div><h2 class="t-20" id="convidar-t">Convidar pessoa</h2><p>Ela recebe uma senha provisória e, na primeira entrada, cria a sua e cadastra o aplicativo autenticador.</p></div></header>
+            <header class="flutua__cab"><div><h2 class="t-20" id="convidar-t">Convidar pessoa</h2><p>Recebe uma senha provisória e, ao entrar, cria a sua e cadastra o aplicativo.</p></div></header>
             <div class="flutua__corpo">
                 <AvisoDaEntrada Tom="erro" Texto="@_erroDoPainel" />
                 <div class="campo">
@@ -267,9 +267,9 @@ else
                             }
                         </select>
                     </span>
-                    <p class="dica" id="cv-p-dica" data-convite-oqueve>@(_perfis?.FirstOrDefault(p => p.Id == _convite.PerfilId)?.OQueVe) Os acessos podem ser ajustados depois, um a um.</p>
+                    <p class="dica" id="cv-p-dica" data-convite-oqueve>@(_perfis?.FirstOrDefault(p => p.Id == _convite.PerfilId)?.OQueVe)</p>
                 </div>
-                <AvisoDaEntrada Texto="Segundo fator obrigatório: código de 6 números de um aplicativo autenticador, cadastrado no primeiro acesso." />
+                <AvisoDaEntrada Texto="Segundo fator obrigatório: aplicativo autenticador, cadastrado no primeiro acesso." />
             </div>
             <footer class="flutua__pe">
                 <button type="button" class="botao botao--secundario" @onclick="() => _convite = null">Cancelar</button>

@@ -1,0 +1,177 @@
+@page "/consultorio/sala"
+@using CDML.Aplicacao.Consultorio
+@using CDML.Dominio.Consultorio
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(PermissoesDaSala.Registrar)]
+@inject ISalaNaTela Servico
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject Notificacoes Notificacoes
+@inject Dialogos Dialogos
+@inject ILogger<SalaDeProcedimentos> Log
+@* Sala de procedimentos: o que os profissionais marcaram hoje no atendimento (curativo, medicação, nebulização), na largura
+   toda, com as alergias à vista. Registrar abre o pop-out grande: feito (assinado com o COREN), não realizado (com o motivo) ou
+   feito no consultório. A regra mora no motor (ExecucaoNaSala); a tela só desenha. *@
+
+<PageTitle>Sala de procedimentos · CDML</PageTitle>
+<header class="painel-cab">
+    <div class="linha g-8">
+        <h1>Sala de procedimentos</h1>
+        <AjudaDaTela Tela="Sala de procedimentos" Serve="Mostra o que os profissionais marcaram hoje para fazer na sala e registra o que foi feito, assinado com o registro no conselho." Termos="Termos" />
+    </div>
+</header>
+
+@switch (_leitura.Estado)
+{
+    case EstadoDaLeitura.Carregando when _leitura.Dado is null:
+        <p class="so-leitor" role="status">Carregando a sala…</p>
+        <FaixaDeIndicadores Colunas="3" Rotulo="Números da sala">@foreach (var r in new[] { "Por fazer", "Feitos", "Não realizados" }) {<Indicador Rotulo="@r"><Esqueleto Tamanho="valor" /></Indicador>}</FaixaDeIndicadores>
+        <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+        break;
+    case EstadoDaLeitura.Falha:
+        <FalhaAoCarregar Titulo="Falha ao carregar a sala" Texto="A lista não foi carregada. Nenhum registro foi alterado." OnTentarDeNovo="CarregarAsync" Quando="_leitura.FalhouEm" />
+        break;
+    default:
+        var sala = _leitura.Dado!;
+        if (sala.Itens.Count == 0)
+        {
+            <EstadoVazio Titulo="Nada para a sala hoje" Texto="Entra aqui o procedimento que o profissional marca no atendimento (curativo, medicação, nebulização)." />
+            break;
+        }
+        <FaixaDeIndicadores Colunas="3" Rotulo="Números da sala">
+            <Indicador Rotulo="Por fazer" Indice="0" Apoio="marcados hoje, ainda sem registro" data-numero="por-fazer"><span class="@(sala.PorFazer > 0 ? "cor-atencao" : null)" data-conta>@sala.PorFazer</span></Indicador>
+            <Indicador Rotulo="Feitos" Indice="1" Apoio="na sala, com o COREN" data-numero="feitos"><span data-conta>@sala.Feitos</span></Indicador>
+            <Indicador Rotulo="Não realizados" Indice="2" Apoio="com o motivo" data-numero="nao-realizados"><span data-conta>@sala.NaoRealizados</span></Indicador>
+        </FaixaDeIndicadores>
+        <div class="tabela-caixa"><div class="tabela-rolagem">
+            <table class="tabela" data-lista-sala>
+                <caption class="so-leitor">Procedimentos de hoje: primeiro o que falta fazer, pelo risco da triagem</caption>
+                <thead><tr><th scope="col">Paciente</th><th scope="col">Procedimento</th><th scope="col">Situação</th><th scope="col"><span class="so-leitor">Ação</span></th></tr></thead>
+                <tbody>
+                    @foreach (var i in sala.Itens)
+                    {
+                        <tr data-procedimento="@(i.Desfecho?.ToString() ?? "por-fazer")">
+                            <td><Celula Sub="@Sub(i)"><span class="forte" data-paciente>@i.Paciente</span>@if (i.Alergias.Count > 0) {<text> </text><Selo Texto="@string.Join(", ", i.Alergias)" Tipo="erro" data-alergias />}</Celula></td>
+                            <td class="quebra"><Celula Sub="@Pedido(i)">@i.Procedimento</Celula></td>
+                            <td class="quebra">
+                                @if (i.Desfecho is { } d)
+                                {
+                                    <Celula Sub="@Registro(i)"><Selo Texto="@ExecucaoNaSala.Rotulo(d)" Tipo="@(d == DesfechoNaSala.NaoRealizado ? "atencao" : "sucesso")" /></Celula>
+                                }
+                                else
+                                {
+                                    <Celula Sub="@($"espera {Formato.Quantos(i.EsperaEmMinutos, "min", "min")}")">@if (i.Risco is { } r) {<Selo Texto="@RotulosDaTriagem.Rotulo(r)" Tipo="@RotulosDaTriagem.Tom(r)" />} else {<Selo Texto="Por fazer" Tipo="neutro" />}</Celula>
+                                }
+                            </td>
+                            <td class="num">@if (i.Desfecho is null) {<Botao Compacto="true" OnClick="() => Abrir(i)" data-acao="registrar">Registrar</Botao>}</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div></div>
+        break;
+}
+
+<Flutuante Aberto="_aberto is not null" OnFechar="Fechar" Titulo="@(_aberto?.Procedimento ?? string.Empty)" Subtitulo="@(_aberto is { } a ? $"{a.Paciente} · pedido por {a.Profissional}" : null)"
+           Tipo="modal modal--acao modal--detalhe" Id="sala-registro">
+    <Miniatura>@TitulosDoPopout.Iniciais(_aberto?.Paciente ?? "?")</Miniatura>
+    <ChildContent>
+        @if (_aberto is { } a)
+        {
+            <form class="pilha g-16" id="sala-form" @onsubmit="RegistrarAsync" @onsubmit:preventDefault data-form-sala>
+                @if (_leitura.Dado is { SemConselho: true }) {<Aviso Tipo="atencao" data-sem-conselho>O seu cadastro de profissional está sem o COREN: "Feito na sala" vai ser recusado. Peça à gerência para completar.</Aviso>}
+                @if (a.Alergias.Count > 0) {<Aviso Tipo="erro" data-aviso-alergia>Alergia registrada: @string.Join(", ", a.Alergias). Confira antes de aplicar qualquer medicação.</Aviso>}
+                <CampoSelecao Rotulo="O que aconteceu" Id="sala-desfecho" Opcoes="Desfechos" Valor="@_desfecho.ToString()"
+                              ValorChanged="v => _desfecho = Enum.TryParse<DesfechoNaSala>(v, out var d) ? d : DesfechoNaSala.Feito" Erro="@_r?.Erro("Desfecho")" />
+                <CampoTexto Rotulo="@(_desfecho == DesfechoNaSala.NaoRealizado ? "Por que não foi feito" : "Observação")" Id="sala-observacao" @bind-Valor="_observacao" Maximo="1000"
+                            Opcional="@(_desfecho != DesfechoNaSala.NaoRealizado)" Exemplo="@(_desfecho == DesfechoNaSala.NaoRealizado ? "O paciente recusou" : "Local, via, lote do material")"
+                            Erro="@_r?.Erro("Observacao")" />
+                @if (_r is { Ok: false, Erros.Count: 0 } recusa) {<Aviso Tipo="erro" data-recusa>@recusa.Mensagem</Aviso>}
+                @if (_leitura.Dado?.Assinante is { } quem) {<p class="t-12 suave" data-assina>Assina: @quem</p>}
+                @* A falta do COREN é de quem assina, não da observação: o erro fica junto do "Assina" (UX CDML, #55). *@
+                @if (_r?.Erro("Conselho") is { } semCoren) {<Aviso Tipo="erro" data-erro-conselho>@semCoren</Aviso>}
+            </form>
+        }
+    </ChildContent>
+    <Rodape>
+        <Botao Tipo="secundario" OnClick="Fechar">Cancelar</Botao>
+        <Botao Tipo="principal" form="sala-form" Enviar="true" RotuloAoGravar="Gravando…" data-acao="confirmar-registro">@($"Registrar {ExecucaoNaSala.Rotulo(_desfecho).ToLowerInvariant()}")</Botao>
+    </Rodape>
+</Flutuante>
+
+@code {
+    private static readonly IReadOnlyList<TermoDaAjuda> Termos =
+    [
+        new("Feito na sala", "A enfermagem fez o procedimento. Fica assinado com o registro no conselho (COREN) de quem fez."),
+        new("Não realizado", "Não foi feito (o paciente recusou, foi embora, faltou material). O motivo é obrigatório."),
+        new("Feito no consultório", "O próprio profissional fez: sai da fila da sala."),
+    ];
+
+    private static readonly IReadOnlyList<Opcao> Desfechos =
+        [new(nameof(DesfechoNaSala.Feito), "Feito na sala"), new(nameof(DesfechoNaSala.NaoRealizado), "Não realizado"), new(nameof(DesfechoNaSala.FeitoNoConsultorio), "Feito no consultório")];
+
+    private readonly Leitura<FilaDaSala> _leitura = new();
+    private ProcedimentoNaSala? _aberto;
+    private DesfechoNaSala _desfecho = DesfechoNaSala.Feito;
+    private string? _observacao;
+    private ResultadoDaAcao? _r;
+    private bool _gravando;
+
+    protected override Task OnInitializedAsync() => CarregarAsync();
+
+    private Task CarregarAsync() =>
+        _leitura.CarregarAsync(ct => Servico.FilaAsync(ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Sala de procedimentos: lista não lida"));
+
+    private void Abrir(ProcedimentoNaSala i)
+    {
+        _aberto = i;
+        _desfecho = DesfechoNaSala.Feito;
+        _observacao = null;
+        _r = null;
+    }
+
+    private void Fechar() => _aberto = null;
+
+    private async Task RegistrarAsync()
+    {
+        if (_gravando || _aberto is not { } a) return;
+
+        // A tela avisa antes de perguntar (a regra continua no serviço): não realizado sem motivo nem chega à confirmação.
+        if (_desfecho == DesfechoNaSala.NaoRealizado && string.IsNullOrWhiteSpace(_observacao))
+        {
+            _r = ResultadoDaAcao.Recusado("Nada foi gravado. Corrija o campo marcado.",
+                new Dictionary<string, string> { ["Observacao"] = "Diga por que não foi feito (por exemplo: o paciente recusou; faltou o material)." });
+            return;
+        }
+
+        // O registro da sala não se desfaz (é prontuário): pergunta antes, com o foco em Cancelar.
+        if (!await Dialogos.ConfirmarAsync($"Registrar \"{ExecucaoNaSala.Rotulo(_desfecho)}\"?",
+                $"{a.Procedimento} de {a.Paciente}. O registro não se desfaz: fica no prontuário com o seu nome e a hora.", "Registrar", perigo: true))
+        {
+            return;
+        }
+
+        _gravando = true;
+        try
+        {
+            _r = await Servico.RegistrarAsync(a.ProcedimentoId, _desfecho, _observacao);
+            if (!_r.Ok) return;
+            Notificacoes.Sucesso($"{_r.Mensagem} {a.Procedimento}, {a.Paciente}.");
+            _aberto = null;
+            await CarregarAsync();
+        }
+        finally { _gravando = false; }
+    }
+
+    /// <summary>Quem registrou, com o COREN, a hora e, no não realizado, o motivo.</summary>
+    /// <summary>Quem pediu e quando, na linha do procedimento (a coluna "Pedido por" à parte não cabia em 1024 com o menu aberto).</summary>
+    private static string Pedido(ProcedimentoNaSala i) =>
+        string.Join(" · ", new[] { i.Quantidade > 1 ? $"{i.Quantidade} vezes" : null, $"{i.Profissional} às {Formato.Hora(i.MarcadoEm)}" }.OfType<string>());
+
+    /// <summary>Quem registrou, a hora e o motivo do não realizado. O COREN fica no registro assinado, não na linha (cabe em 1024).</summary>
+    private static string Registro(ProcedimentoNaSala i) =>
+        string.Join(" · ", new[] { i.RegistradaPor, i.RegistradaEm is { } em ? Formato.Hora(em) : null,
+            i.Desfecho == DesfechoNaSala.NaoRealizado ? i.Observacao : null }.OfType<string>());
+
+    /// <summary>A idade e, sem alergia, "sem alergia registrada" (a alergia vem em selo vermelho ao lado do nome: cabe em 1024 com o menu aberto).</summary>
+    private static string Sub(ProcedimentoNaSala i) =>
+        string.Join(" · ", new[] { i.Idade is { } n ? $"{n} anos" : null, i.Alergias.Count == 0 ? "sem alergia registrada" : null }.OfType<string>());
+}

@@ -183,7 +183,8 @@ else
 }
 
 @* ---------- Novo convênio ---------- *@
-<Flutuante Aberto="_novo" OnFechar="() => _novo = false" Id="novo-convenio" Titulo="Novo convênio" Subtitulo="Regras do faturamento. Os preços entram depois, na tabela.">
+<Flutuante Aberto="_novo" OnFechar="() => _novo = false" Id="novo-convenio" Tipo="modal modal--acao modal--detalhe" Titulo="Novo convênio" Subtitulo="Regras do faturamento. Os preços entram depois, na tabela.">
+    <Miniatura><Icone Nome="convenio" /></Miniatura>
     <ChildContent>
         @if (_cadastros.Count == 0)
         {

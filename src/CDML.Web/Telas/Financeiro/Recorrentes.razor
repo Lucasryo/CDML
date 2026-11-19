@@ -33,7 +33,7 @@
         <FalhaAoCarregar Titulo="Falha ao carregar as contas recorrentes" Texto="A lista não foi carregada. Nenhuma conta foi alterada." OnTentarDeNovo="CarregarRecorrentesAsync" Quando="_recorrentes.FalhouEm" />
         break;
     case EstadoDaLeitura.Vazio:
-        <EstadoVazio Titulo="Nenhuma conta recorrente" Texto="Aluguel, internet e honorários que se repetem entram aqui uma vez e são lançados sozinhos todo mês.">
+        <EstadoVazio Titulo="Nenhuma conta recorrente" Texto="Aluguel, internet, honorários: cadastre uma vez e o lançamento sai sozinho todo mês.">
             <Acoes>@if (Usuario.Pode(P.Lancar)) {<Botao Tipo="principal" Icone="mais" OnClick="AbrirRecorrenteAsync">Nova conta recorrente</Botao>}</Acoes>
         </EstadoVazio>
         break;
@@ -74,11 +74,14 @@
 }
 
 @* ---------- Nova conta recorrente ---------- *@
-<Flutuante Aberto="_recorrente" OnFechar="() => _recorrente = false" Id="recorrente" Titulo="Nova conta recorrente" Subtitulo="Lançada sozinha a cada período, em aberto, para conferência e pagamento.">
+<Flutuante Aberto="_recorrente" OnFechar="() => _recorrente = false" Id="recorrente" Tipo="modal modal--acao modal--detalhe" Titulo="Nova conta recorrente" Subtitulo="Lançada sozinha a cada período, em aberto, para conferência e pagamento.">
+    <Miniatura><Icone Nome="calendario" /></Miniatura>
     <ChildContent>
         @if (_rRecorrente is { Ok: false } r) {<Aviso Tipo="erro"><strong>@r.Mensagem</strong></Aviso>}
-        <CampoSelecao Rotulo="Credor" Id="r-credor" Opcoes="_credores" @bind-Valor="_rCredor" Erro="@_rRecorrente?.Erro(nameof(ComandoDeRecorrente.CredorId))" data-foco />
-        <CampoTexto Rotulo="Descrição" Id="r-desc" @bind-Valor="_rDescricao" Exemplo="Aluguel da sala" Erro="@_rRecorrente?.Erro(nameof(ComandoDeRecorrente.Descricao))" />
+        <div class="grade grade--2">
+            <CampoSelecao Rotulo="Credor" Id="r-credor" Opcoes="_credores" @bind-Valor="_rCredor" Erro="@_rRecorrente?.Erro(nameof(ComandoDeRecorrente.CredorId))" data-foco />
+            <CampoTexto Rotulo="Descrição" Id="r-desc" @bind-Valor="_rDescricao" Exemplo="Aluguel da sala" Erro="@_rRecorrente?.Erro(nameof(ComandoDeRecorrente.Descricao))" />
+        </div>
         <CampoSelecao Rotulo="Categoria" Id="r-cat" Opcoes="_categorias" @bind-Valor="_rCategoria" Erro="@_rRecorrente?.Erro(nameof(ComandoDeRecorrente.CategoriaId))" />
         <div class="grade grade--3">
             <CampoDinheiro Rotulo="Valor" Id="r-valor" @bind-Valor="_rValor" Erro="@_rRecorrente?.Erro(nameof(ComandoDeRecorrente.Valor))" />

@@ -72,6 +72,14 @@ public class RecepcaoV8ATelaTests : ContextoDasTelas
         var t = Abrir<Orcamentos>(x => x.FindAll("tr[data-linha]").Count > 0);
         t.Find("tr[data-linha]").TextContent.Should().Contain("Paciente Fictício do Orçamento").And.Contain(Formato.Dinheiro(precos.Sum(p => p.Valor) - 10m));
 
+        // Telas grandes: a linha abre o detalhe no pop-out grande, itens à esquerda e a conversão à direita, ações no rodapé.
+        var linha = t.FindAll("tr[data-linha]").First(l => l.TextContent.Contains("Paciente Fictício do Orçamento", StringComparison.Ordinal));
+        NaFila(t, () => linha.Click());
+        Esperar(t, () => t.FindAll("[data-coluna=itens] [data-itens-do-orcamento] li").Count == precos.Count);
+        t.FindAll("[data-coluna=converter] [data-sem-cadastro]").Should().ContainSingle("sem paciente do cadastro, a tela diz por que não converte");
+        t.FindAll(".flutua__pe [data-acao=imprimir-orcamento]").Should().ContainSingle();
+        t.FindAll(".flutua__pe .botao--principal").Should().BeEmpty("sem cadastro não há conversão: nada é principal");
+
         var papel = Abrir<OrcamentoImpresso>(x => x.FindAll("[data-orcamento-impresso]").Count > 0, p => p.Add(a => a.Id, r.Id!.Value));
         papel.Find("[data-total]").TextContent.Should().Be(Formato.Dinheiro(precos.Sum(p => p.Valor) - 10m));
         papel.Markup.Should().Contain("27/11/2026");
