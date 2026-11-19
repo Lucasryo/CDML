@@ -26,7 +26,7 @@ public sealed class ServicoDosDocumentos(IDadosDoFinanceiro dados, IUsuarioAtual
             var titulo = documento.Titulo;
             if (documento.ModeloId is { } modeloId)
             {
-                // O termo nasce do modelo: os marcadores {paciente}, {profissional} e {data} viram os dados deste atendimento.
+                // O documento nasce do modelo (termo, laudo, encaminhamento): os marcadores {paciente}, {profissional} e {data} viram os dados deste atendimento.
                 var eu = await ExigirProfissionalAsync(ct).ConfigureAwait(false);
                 var modelo = await ObterAsync(Dados.Ler<ModeloDeTexto>().Where(m => m.Id == modeloId && m.ProfissionalId == eu.Id),
                     "Modelo não encontrado: recarregue a tela.", "modelo", ct).ConfigureAwait(false);
@@ -36,6 +36,13 @@ public sealed class ServicoDosDocumentos(IDadosDoFinanceiro dados, IUsuarioAtual
                 {
                     titulo = ModeloDeTexto.TituloDoTermo(modelo.Nome);
                 }
+            }
+            else if (texto is not null && texto.Contains('{', StringComparison.Ordinal))
+            {
+                // B54: os marcadores valem em todo documento (laudo, encaminhamento), também sem o modelo informado; a folha nunca
+                // sai com "{paciente}" escrito.
+                var (paciente, _) = await PacienteAsync(at.PacienteId, ct).ConfigureAwait(false);
+                texto = ModeloDeTexto.Preencher(texto, paciente, AutorClinico.Nome, data);
             }
 
             var d = DocumentoClinico.Emitir(at, documento.Tipo, titulo, texto, documento.Especialidade, documento.Cid,
