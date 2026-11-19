@@ -65,7 +65,7 @@
                     <div class="acao-campos">
                     @if (cb.PodeCobrarForaDaTabela)
                     {
-                        <CampoDinheiro Rotulo="Valor" Id="rb-valor" Valor="_valor" ValorChanged="v => _valor = v" Erro="@(_r?.Erro("Valor") ?? (_valor is null ? cb.SemPreco : null))"
+                        <CampoDinheiro Rotulo="Valor" Id="rb-valor" Valor="_valor" ValorChanged="async v => { _valor = v; await PixSeForPreciso(); }" Erro="@(_r?.Erro("Valor") ?? ErroDoValor ?? (_valor is null ? cb.SemPreco : null))"
                                        Dica="@(cb.ValorDaTabela is { } t ? $"Tabela: {Formato.Dinheiro(t)}. Mudou? Diga o motivo." : null)" />
                     }
                     else if (cb.ValorSugerido is { } sugerido)
@@ -83,7 +83,7 @@
 
                     @if (cb.PodeDarDesconto)
                     {
-                        <CampoDinheiro Rotulo="Desconto" Id="rb-desconto" Valor="_desconto" ValorChanged="v => _desconto = v" Erro="@_r?.Erro("Desconto")" Opcional="true" />
+                        <CampoDinheiro Rotulo="Desconto" Id="rb-desconto" Valor="_desconto" ValorChanged="async v => { _desconto = v; await PixSeForPreciso(); }" Erro="@(_r?.Erro("Desconto") ?? ErroDoDesconto)" Opcional="true" />
                     }
                     </div>
                     @if ((_desconto ?? 0) > 0 || (cb.PodeCobrarForaDaTabela && _valor != cb.ValorDaTabela))
@@ -126,7 +126,7 @@
                                         <label class="marca"><input type="checkbox" checked="@_usadas.Contains(forma)" @onchange="e => Usar(forma, e.Value is true)" data-usar="@Chave(forma)" />@Rotulo(forma)</label>
                                         @if (_usadas.Contains(forma))
                                         {
-                                            <CampoDinheiro Rotulo="@($"Valor em {Rotulo(forma).ToLowerInvariant()}")" Id="@($"rb-{Chave(forma)}")" Valor="ValorDe(forma)" ValorChanged="v => _valores[forma] = v"
+                                            <CampoDinheiro Rotulo="@($"Valor em {Rotulo(forma).ToLowerInvariant()}")" Id="@($"rb-{Chave(forma)}")" Valor="ValorDe(forma)" ValorChanged="async v => { _valores[forma] = v; await PixSeForPreciso(); }"
                                                            Erro="@_r?.Erro(CampoDe(forma))" Classe="campo--celula" />
                                         }
                                     </div>
@@ -216,7 +216,13 @@
         _ => "As formas fecham o total.",
     };
 
-    private bool PodeReceber => _cobranca is { Impedimento: null, Comprovante: null } && _valor is > 0 && !_gravando;
+    private bool PodeReceber => _cobranca is { Impedimento: null, Comprovante: null } && _valor is > 0 && Total > 0 && ErroDoValor is null && ErroDoDesconto is null && !_gravando;
+
+    /// <summary>O que está errado no valor, dito na hora, junto do campo (B10): o botão não fica desligado sem motivo.</summary>
+    private string? ErroDoValor => _valor is <= 0 ? "O valor tem de ser maior que zero." : null;
+
+    private string? ErroDoDesconto => _desconto is < 0 ? "O desconto não pode ser negativo."
+        : _desconto is > 0 && _valor is { } v && _desconto >= v ? "O desconto tem de ser menor que o valor." : null;
 
     private IEnumerable<FormaNoBalcao> FormasEmUso => _modo == "dividir" ? Ordem.Where(_usadas.Contains) : Ordem.Where(f => Chave(f) == _modo);
 
@@ -281,7 +287,8 @@
     {
         if (_cobranca is not { PixComQrCode: true, Impedimento: null } c || !FormasEmUso.Contains(FormaNoBalcao.Pix)) return;
         var valor = ValorDe(FormaNoBalcao.Pix);
-        if (valor is not > 0 || valor == _pixDoValor) return;
+        if (valor is not > 0) { (_pix, _pixDoValor) = (null, null); return; } // sem valor, nenhum código com valor velho
+        if (valor == _pixDoValor) return;
         _pixDoValor = valor;
         try { _pix = await Servico.PixAsync(c.AgendamentoId, valor.Value); }
 #pragma warning disable CA1031 // sem o QR, o PIX ainda se faz pela chave: a frase diz isso
