@@ -305,7 +305,7 @@ public class ContasNoDesenhoV6Tests : ContextoDasTelas
     {
         var t = Receber();
         NaFila(t, () => t.Find("[data-acao=nova]").Click());
-        Esperar(t, () => t.FindAll("#n-quem option").Count > 1);
+        Esperar(t, () => t.FindAll("#n-quem").Count == 1);
         NaFila(t, () => t.Find("[data-acao=confirmar-nova]").Click());
         Esperar(t, () => t.FindAll(".sobreposto .campo--erro .erro-msg").Count > 0);
         t.FindAll(".sobreposto .campo--erro .erro-msg").Should().OnlyContain(e => e.TextContent.Length > 10, "o erro é uma frase junto do campo");
@@ -604,7 +604,7 @@ public class ContasNoDesenhoV6Tests : ContextoDasTelas
     {
         var t = Receber();
         NaFila(t, () => t.Find("[data-acao=nova]").Click());
-        Esperar(t, () => t.FindAll("#n-quem option").Count > 1);
+        Esperar(t, () => t.FindAll("#n-quem").Count == 1);
         NoPopoutGrande(t.Find("[data-flutuante=nova]"));
     }
 }

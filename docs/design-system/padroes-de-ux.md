@@ -127,6 +127,7 @@ O sistema preenche o que sabe; a pessoa confere e digita só a exceção. O que 
 | Receber | O valor da tabela, o paciente e o profissional; a forma mais usada fica primeiro |
 | Lançar conta a pagar | Escolhido o credor: descrição, categoria, centro e valor da última conta dele (só no campo vazio; o digitado fica) |
 | Registrar pagamento | A forma e a conta do último pagamento ao mesmo credor; com uma conta só, ela já vem marcada |
+| Nova conta a receber | Vence hoje; escolhido quem deve: a origem pelo tipo (paciente é particular, convênio é convênio), o CPF no campo e descrição, categoria e valor da última conta dele |
 | Atender | O modelo do profissional ou da especialidade e os dados do agendamento |
 | Receita | O último modelo usado pelo médico em cima, sem aplicar sozinho |
 
