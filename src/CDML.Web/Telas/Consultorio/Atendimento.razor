@@ -515,7 +515,10 @@ else
         if (!await Dialogos.ConfirmarAsync("Finalizar o atendimento?", $"A evolução não muda mais (a correção entra como adendo). {cobranca}", "Finalizar", perigo: true)) return;
         var r = await Servico.FinalizarAsync(a.Id, Informada());
         if (!r.Resultado.Ok) { _rEvolucao = r.Resultado; Notificacoes.Erro(r.Resultado.Erros.Count > 0 ? r.Resultado.Erros.Values.First() : r.Resultado.Mensagem); return; }
-        Notificacoes.Sucesso(r.Finalizado?.Cobranca?.Frase ?? r.Finalizado?.GuiaPendente ?? "Atendimento finalizado.");
+        var frase = r.Finalizado?.Cobranca?.Frase ?? r.Finalizado?.GuiaPendente ?? "Atendimento finalizado.";
+        // A frase da cobrança vem primeiro; o kit, quando saiu, só ganha um complemento curto (revisão do UX).
+        if (r.Finalizado?.Insumos is { Count: > 0 }) frase += " Kit baixado do estoque.";
+        Notificacoes.Sucesso(frase);
         Nav.NavigateTo("consultorio");
     }
 
