@@ -1288,3 +1288,11 @@ body:has(.sobreposto:not([data-fantasma])) .pilha-de-avisos { z-index: var(--z-v
 .paginacao__pag { border: 0; background: none; cursor: pointer; }
 .paginacao__pag:disabled { color: var(--cor-texto-suave); cursor: default; background: none; }
 .paginacao__reticencias { min-width: var(--controle-32); text-align: center; color: var(--cor-texto-suave); }
+
+/* ================= Sidebar: mais usados e atalhos (comportamento do UX; o visual final é do Design) =================
+   O bloco "Fixos" fica acima dos grupos, sem título, separado por um fio. A tecla do atalho (G e a letra) aparece só no
+   hover e no foco, à direita, e nunca junto da contagem (a contagem vence). Recolhida, nada disso aparece. */
+.nav__fixos { padding-bottom: var(--esp-8); margin-bottom: var(--esp-8); border-bottom: var(--traco-1) solid var(--cor-borda); }
+.nav__tecla { display: none; margin-left: auto; font: var(--tipo-meta); color: var(--cor-texto-suave); }
+.nav__item:hover .nav__tecla, .nav__item:focus-visible .nav__tecla { display: inline; }
+.nav__item:has(.nav__conta) .nav__tecla, .app--recolhida .nav__tecla { display: none; }

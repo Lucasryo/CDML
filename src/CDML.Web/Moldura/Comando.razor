@@ -40,6 +40,8 @@
 @code {
     [Parameter] public bool Aberto { get; set; }
     [Parameter] public EventCallback OnFechar { get; set; }
+    /// <summary>As últimas telas abertas (a moldura guarda), a mais recente primeiro; a atual não entra.</summary>
+    [Parameter] public IReadOnlyList<ItemDoMenu> Recentes { get; set; } = [];
 
     private sealed record Entrada(string Grupo, string Href, string Rotulo, string Icone, string? Apoio = null);
 
@@ -72,7 +74,11 @@
         var t = Normalizar(_termo);
         var telas = _tudo.Where(e => t.Length == 0 || Normalizar(e.Rotulo).Contains(t, StringComparison.Ordinal)).ToList();
         // Ir para, depois Pacientes, depois Fazer: a ordem dos grupos é a ordem da lista.
-        _visiveis = [.. telas.Where(e => e.Grupo != "Fazer"), .. _pacientes, .. telas.Where(e => e.Grupo == "Fazer")];
+        // Sem nada digitado, as telas recentes vêm primeiro (como no Linear); digitando, a busca manda.
+        var podeAbrir = _tudo.Where(e => e.Grupo == "Ir para").Select(e => e.Href).ToHashSet(StringComparer.Ordinal);
+        List<Entrada> recentes = t.Length > 0 ? [] : Recentes.Skip(1).Where(i => podeAbrir.Contains(i.Href)).Take(5)
+            .Select(i => new Entrada("Recentes", i.Href, i.Rotulo, i.Icone)).ToList();
+        _visiveis = [.. recentes, .. telas.Where(e => e.Grupo != "Fazer"), .. _pacientes, .. telas.Where(e => e.Grupo == "Fazer")];
         _indice = 0;
     }
 
