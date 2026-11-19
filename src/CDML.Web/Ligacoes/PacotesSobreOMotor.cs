@@ -20,7 +20,7 @@ public sealed class PacotesSobreOMotor(IServicoDePacotes servico) : IPacotesNaTe
     public async Task<ResultadoDaAcao> VenderAsync(VendaDePacote venda, CancellationToken ct = default)
     {
         var r = await servico.VenderAsync(venda, ct);
-        return PendenciasSobreOMotor.Traduzir(r, "Pacote vendido. A conta a receber já está no financeiro.", r.Sucesso ? r.Valor : null);
+        return PendenciasSobreOMotor.Traduzir(r, venda.Recebimento is null ? "Pacote vendido. A conta a receber já está no financeiro." : "Pacote vendido e a primeira parcela recebida.", r.Sucesso ? r.Valor : null);
     }
 
     public Task<IReadOnlyList<PacoteDoPacienteNaTela>> DoPacienteAsync(Guid pacienteId, CancellationToken ct = default) => servico.DoPacienteAsync(pacienteId, ct);

@@ -18,7 +18,11 @@ public sealed record PacoteNoCatalogo(Guid Id, string Nome, TipoDeAgendamento Ti
 
 /// <summary>A venda no balcão: à vista (1 parcela, vence hoje) ou parcelada (uma por mês a partir do primeiro vencimento).</summary>
 /// <param name="ChaveDeIdempotencia">Gerada pela tela ao abrir o formulário: o duplo clique não vende duas vezes.</param>
-public sealed record VendaDePacote(Guid PacienteId, Guid CatalogoId, int Parcelas = 1, DateOnly? PrimeiroVencimento = null, Guid? ChaveDeIdempotencia = null);
+public sealed record VendaDePacote(Guid PacienteId, Guid CatalogoId, int Parcelas = 1, DateOnly? PrimeiroVencimento = null, Guid? ChaveDeIdempotencia = null,
+    RecebimentoNaVenda? Recebimento = null);
+
+/// <summary>"Receber agora" na venda: a primeira parcela entra no mesmo ato, pelas regras do balcão.</summary>
+public sealed record RecebimentoNaVenda(FormaNoBalcao Forma, bool PixConferido = false);
 
 public sealed record SessaoDoPacote(Guid ConsumoId, DateOnly Dia, Guid AgendamentoId, bool Devolvida, string? Motivo);
 
@@ -58,7 +62,8 @@ public interface IServicoDePacotes
 /// Pacotes de sessões do particular (pacote é venda da clínica; cota é do convênio, outra coisa). A regra mora no domínio
 /// (<see cref="PacoteDoPaciente"/>); aqui: permissão, a conta a receber da venda, a baixa por atendimento e a trilha.
 /// </summary>
-public sealed class ServicoDePacotes(IDadosDoFinanceiro dados, IUsuarioAtual usuario, IRelogio relogio, ICalendarioDeDiasUteis calendario)
+public sealed class ServicoDePacotes(IDadosDoFinanceiro dados, IUsuarioAtual usuario, IRelogio relogio, ICalendarioDeDiasUteis calendario,
+    IRecebimentoNaVenda? recebimentoNaVenda = null)
     : ServicoDoFinanceiro(dados, usuario, relogio), IServicoDePacotes, IConsumoDePacote
 {
     public static string ChaveDaVenda(Guid chave) => $"pacote:{chave:N}";
@@ -106,7 +111,7 @@ public sealed class ServicoDePacotes(IDadosDoFinanceiro dados, IUsuarioAtual usu
             }
 
             var catalogo = await CatalogoAtivoAsync(venda.CatalogoId, ct).ConfigureAwait(false);
-            return await VenderInternoAsync(venda.PacienteId, catalogo, catalogo.Preco, venda.Parcelas, venda.PrimeiroVencimento, null, chave, ct).ConfigureAwait(false);
+            return await VenderInternoAsync(venda.PacienteId, catalogo, catalogo.Preco, venda.Parcelas, venda.PrimeiroVencimento, null, chave, ct, recebimento: venda.Recebimento).ConfigureAwait(false);
         }, ct);
 
     public Task<Resultado<Guid>> ConverterOrcamentoAsync(Guid orcamentoId, Guid catalogoId, int parcelas = 1, CancellationToken ct = default) =>
@@ -254,7 +259,7 @@ public sealed class ServicoDePacotes(IDadosDoFinanceiro dados, IUsuarioAtual usu
     }
 
     private async Task<Guid> VenderInternoAsync(Guid pacienteId, PacoteDoCatalogo catalogo, decimal preco, int parcelas, DateOnly? primeiro, Guid? orcamentoId, string? chave,
-        CancellationToken ct, bool salvar = true)
+        CancellationToken ct, bool salvar = true, RecebimentoNaVenda? recebimento = null)
     {
         if (parcelas < 1 || parcelas > 12)
         {
@@ -279,6 +284,12 @@ public sealed class ServicoDePacotes(IDadosDoFinanceiro dados, IUsuarioAtual usu
         Dados.Adicionar(pacote);
         Auditar("pacote.vendido", nameof(PacoteDoPaciente), pacote.Id,
             $"Pacote vendido a {paciente.Nome}: {pacote.Nome}, {pacote.Sessoes} sessões por {Moeda(preco)} em {Plural.Contagem(parcelas, "parcela", "parcelas")}");
+        if (recebimento is { } r)
+        {
+            // Recebe na hora (a primeira parcela), no MESMO salvamento: venda, conta e recebimento entram juntos ou nada entra.
+            var porta = recebimentoNaVenda ?? throw new RegraVioladaException("O recebimento na venda não está disponível aqui: receba no balcão ou em Contas a receber.", "forma");
+            await porta.ReceberPrimeiraParcelaSemSalvarAsync(titulo, r.Forma, r.PixConferido, ct).ConfigureAwait(false);
+        }
         if (salvar)
         {
             try
