@@ -42,7 +42,7 @@ public sealed class ImportacaoSobreOMotor(IImportacaoPorPlanilha servico) : IImp
     public static string CsvDasLinhas(IEnumerable<LinhaLida> linhas)
     {
         ArgumentNullException.ThrowIfNull(linhas);
-        static string Celula(string? texto) => '"' + (texto ?? string.Empty).Replace("\"", "\"\"", StringComparison.Ordinal) + '"';
+        static string Celula(string? texto) => CDML.Aplicacao.Implantacao.CelulaDoCsv.EscreverEntreAspas(texto);
         var csv = new System.Text.StringBuilder("linha;registro;motivo\r\n");
         foreach (var l in linhas)
         {
