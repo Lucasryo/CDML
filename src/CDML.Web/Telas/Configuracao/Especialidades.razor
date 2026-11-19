@@ -49,7 +49,7 @@
             var itens = _lista.Dado!;
             if (itens.Count == 0)
             {
-                <EstadoVazio Titulo="Nenhuma especialidade cadastrada" Texto="Sem especialidade, o profissional, o tipo de atendimento e a lista de espera não têm o que escolher. Comece pelo catálogo inicial e ajuste depois.">
+                <EstadoVazio Titulo="Nenhuma especialidade cadastrada" Texto="O profissional, o tipo de atendimento e a lista de espera escolhem daqui. Comece pelo catálogo inicial.">
                     <Acoes>@if (PodeConfigurar)
                     {
                         <Botao Tipo="principal" OnClick="AbrirCatalogo" data-acao="catalogo-no-vazio">Carregar o catálogo inicial</Botao>
