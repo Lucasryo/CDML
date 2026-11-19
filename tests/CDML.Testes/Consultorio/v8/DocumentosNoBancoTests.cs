@@ -101,6 +101,28 @@ public class DocumentosNoBancoTests
     }
 
     [FatoComBanco]
+    public async Task B54_as_marcas_do_modelo_saem_preenchidas_na_folha_com_ou_sem_o_modelo_informado()
+    {
+        // Bot Consultório (19/11): o modelo "Encaminhamento à cardiologia" saía com "{paciente}", "{data}" e "{profissional}".
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        var id = await AtendimentoAsync(c, 14);
+        var modelo = await Atos(a).SalvarTextoAsync(null, new ModeloDeTextoInformado(TipoDeModeloDeTexto.Encaminhamento, "Encaminhamento à ortopedia",
+            "Encaminho {paciente} à Ortopedia. Em {data}. {profissional}."));
+        modelo.Sucesso.Should().BeTrue(modelo.Mensagem);
+
+        var semModelo = await Atos(a).EmitirAsync(id, new DocumentoInformado(TipoDeDocumentoClinico.Encaminhamento,
+            Texto: "Encaminho {paciente} à Ortopedia. Em {data}. {profissional}.", Especialidade: "Ortopedia"));
+        var comModelo = await Atos(a).EmitirAsync(id, new DocumentoInformado(TipoDeDocumentoClinico.Encaminhamento, Especialidade: "Ortopedia", ModeloId: modelo.Valor));
+
+        foreach (var r in new[] { semModelo, comModelo })
+        {
+            r.Sucesso.Should().BeTrue(r.Mensagem);
+            r.Valor!.Texto.Should().Be("Encaminho Lívia Exemplo Prado à Ortopedia. Em 12/11/2026. Dra. Ana Exemplo.");
+        }
+    }
+
+    [FatoComBanco]
     public async Task Os_quatro_documentos_saem_do_atendimento_entram_no_historico_e_so_o_prontuario_le()
     {
         var c = await CenarioAsync();
@@ -126,6 +148,11 @@ public class DocumentosNoBancoTests
             Itens: ["Sertralina 50 mg, 30 (trinta) comprimidos. Tomar 1 pela manhã.", "Amitriptilina 25 mg, 30 (trinta) comprimidos. 1 à noite."]));
         rce.Sucesso.Should().BeTrue(rce.Mensagem);
         rce.Valor!.Codigo.Should().StartWith("RC-2026-");
+        // B51: a folha leva o número e o código de conferência da central, como a receita comum (o RC-… é só a reserva).
+        var naCentral = await a.Banco().Set<DocumentoNaCentralDeDocumentos>().SingleAsync(d => d.OrigemId == rce.Valor.Id);
+        var paraImprimir = (await Leituras(a).DocumentoAsync(rce.Valor.Id))!;
+        (paraImprimir.NumeroNaCentral, paraImprimir.CodigoDeConferencia).Should().Be((naCentral.Numero, naCentral.Codigo));
+        paraImprimir.NumeroNaCentral.Should().MatchRegex(@"^2026/\d{4}$");
 
         // Outro profissional não escreve no atendimento alheio, mas lê o prontuário (como no núcleo).
         Colega(c);

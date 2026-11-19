@@ -31,22 +31,30 @@ public sealed class ServicoDosDocumentos(IDadosDoFinanceiro dados, IUsuarioAtual
                 var modelo = await ObterAsync(Dados.Ler<ModeloDeTexto>().Where(m => m.Id == modeloId && m.ProfissionalId == eu.Id),
                     "Modelo não encontrado: recarregue a tela.", "modelo", ct).ConfigureAwait(false);
                 var (paciente, _) = await PacienteAsync(at.PacienteId, ct).ConfigureAwait(false);
-                texto = ModeloDeTexto.Preencher(string.IsNullOrWhiteSpace(texto) ? modelo.Texto : texto, paciente, Autor.Nome, data);
+                texto = ModeloDeTexto.Preencher(string.IsNullOrWhiteSpace(texto) ? modelo.Texto : texto, paciente, AutorClinico.Nome, data);
                 if (string.IsNullOrWhiteSpace(titulo) && documento.Tipo == TipoDeDocumentoClinico.TermoDeConsentimento)
                 {
                     titulo = ModeloDeTexto.TituloDoTermo(modelo.Nome);
                 }
             }
 
+            // B54: o modelo de encaminhamento (ou laudo) chegava com o texto cru e a folha saía com "{paciente}", "{data}" e
+            // "{profissional}". As marcas são trocadas na emissão de QUALQUER documento, com ou sem modelo escolhido.
+            if (texto is not null && texto.Contains('{', StringComparison.Ordinal))
+            {
+                var (pacienteDaFolha, _) = await PacienteAsync(at.PacienteId, ct).ConfigureAwait(false);
+                texto = ModeloDeTexto.Preencher(texto, pacienteDaFolha, AutorClinico.Nome, data);
+            }
+
             var d = DocumentoClinico.Emitir(at, documento.Tipo, titulo, texto, documento.Especialidade, documento.Cid,
-                documento.CidAutorizadoPeloPaciente, documento.Itens, documento.ModeloId, data, Autor, Agora);
+                documento.CidAutorizadoPeloPaciente, documento.Itens, documento.ModeloId, data, AutorClinico, Agora);
             Dados.Adicionar(d);
             var (pacienteDoDocumento, _) = await PacienteAsync(at.PacienteId, ct).ConfigureAwait(false);
             await CentralDeDocumentos.RegistrarSemSalvarAsync(Dados, RotulosDosDocumentos.ParaCentral(d.Tipo), d.Id, at.Id, at.PacienteId, d.Titulo,
                 CentralDeDocumentos.Conteudo(d.Titulo, pacienteDoDocumento, data,
                     new[] { d.Especialidade is null ? null : $"Para: {d.Especialidade}", d.Texto, d.Cid is null ? null : $"CID {d.Cid}" }.OfType<string>()
-                        .Concat(CentralDeDocumentos.Numerados(d.Itens)), Autor.Nome, $"Nº {d.Codigo}"),
-                Autor.Nome, Autor, Agora, ct).ConfigureAwait(false);
+                        .Concat(CentralDeDocumentos.Numerados(d.Itens)), AutorClinico.Nome, $"Nº {d.Codigo}"),
+                AutorClinico.Nome, AutorClinico, Agora, ct).ConfigureAwait(false);
             Auditar("consultorio.documento", nameof(AtendimentoClinico), at.Id, $"{RotulosDosDocumentos.Rotulo(d.Tipo)} {d.Codigo} emitido");
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
             return await NaTelaAsync(d, ct).ConfigureAwait(false);

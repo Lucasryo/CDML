@@ -72,7 +72,7 @@ public sealed class ServicoDaSala(IDadosDoFinanceiro dados, IUsuarioAtual usuari
                 throw new Dominio.Financeiro.RegraVioladaException("Este procedimento já foi registrado na sala.", "desfecho");
             }
 
-            var e = ExecucaoNaSala.Registrar(p, desfecho, observacao, RegrasDaTriagem.Registro(prof.Conselho, prof.NumeroNoConselho, prof.UfDoConselho), Autor, Agora);
+            var e = ExecucaoNaSala.Registrar(p, desfecho, observacao, RegrasDaTriagem.Registro(prof.Conselho, prof.NumeroNoConselho, prof.UfDoConselho), AutorClinico, Agora);
             Dados.Adicionar(e);
 
             // A trilha diz o que aconteceu e com qual procedimento; o detalhe clínico (via, local, motivo) fica no registro.

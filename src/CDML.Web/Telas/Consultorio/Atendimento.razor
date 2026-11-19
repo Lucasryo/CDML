@@ -49,6 +49,11 @@ else
             <h1 class="atendimento-faixa__nome">@a.Paciente</h1>
             <span class="t-12 suave">@string.Join(" · ", new[] { a.Idade is { } i ? $"{i} anos" : null, a.Tipo, a.Particular ? "Particular" : a.Convenio }.Where(x => x is not null))</span>
         </div>
+        @foreach (var condicao in a.Condicoes ?? [])
+        {
+            @* C22: a gestação (ou a lactação) marcada na chegada fica à vista na hora de prescrever. *@
+            <Selo Texto="@condicao" Tipo="atencao" data-condicao="@condicao" />
+        }
         @foreach (var al in _alergiasAtivas)
         {
             <Selo Texto="@($"Alergia: {RotulosDoClinico.Curto(al.Descricao, al.Gravidade)}")" Tipo="erro" data-alergia />

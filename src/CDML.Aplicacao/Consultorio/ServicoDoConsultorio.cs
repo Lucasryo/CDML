@@ -211,7 +211,7 @@ public sealed class ServicoDoConsultorio(
         ExecutarAsync(PermissoesDoConsultorio.Atender, async () =>
         {
             var at = await MeuAtendimentoAsync(atendimentoId, ct).ConfigureAwait(false);
-            var adendo = AdendoDaEvolucao.Registrar(at, texto, Autor, Agora);
+            var adendo = AdendoDaEvolucao.Registrar(at, texto, AutorClinico, Agora);
             Dados.Adicionar(adendo);
             Auditar("consultorio.adendo", nameof(AtendimentoClinico), at.Id, "Adendo acrescentado à evolução");
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
@@ -229,7 +229,7 @@ public sealed class ServicoDoConsultorio(
         ExecutarAsync(PermissoesDoConsultorio.Atender, async () =>
         {
             var at = await MeuAtendimentoAsync(atendimentoId, ct).ConfigureAwait(false);
-            var p = Prescricao.Emitir(at, itens, orientacoes, Autor, Agora);
+            var p = Prescricao.Emitir(at, itens, orientacoes, AutorClinico, Agora);
             var alertas = await ConsultasDoClinico.AlergiasQueBatemAsync(Dados, at.PacienteId, p.Itens, ct).ConfigureAwait(false);
             if (alertas.Count > 0 && !confirmouAlergia)
             {
@@ -245,8 +245,8 @@ public sealed class ServicoDoConsultorio(
             Dados.Adicionar(p);
             var (pac, _) = await PacienteAsync(at.PacienteId, ct).ConfigureAwait(false);
             await CentralDeDocumentos.RegistrarSemSalvarAsync(Dados, TipoNaCentral.Receita, p.Id, at.Id, at.PacienteId, "Receita",
-                CentralDeDocumentos.Conteudo("Receita", pac, Hoje, CentralDeDocumentos.Numerados(p.Itens).Concat(p.Orientacoes is null ? [] : [string.Empty, "Orientações: " + p.Orientacoes]), Autor.Nome),
-                Autor.Nome, Autor, Agora, ct).ConfigureAwait(false);
+                CentralDeDocumentos.Conteudo("Receita", pac, Hoje, CentralDeDocumentos.Numerados(p.Itens).Concat(p.Orientacoes is null ? [] : [string.Empty, "Orientações: " + p.Orientacoes]), AutorClinico.Nome),
+                AutorClinico.Nome, AutorClinico, Agora, ct).ConfigureAwait(false);
             Auditar("consultorio.prescricao", nameof(AtendimentoClinico), at.Id, $"Prescrição emitida ({p.Itens.Count} {(p.Itens.Count == 1 ? "item" : "itens")})");
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
             return p.Id;
@@ -286,14 +286,14 @@ public sealed class ServicoDoConsultorio(
             ArgumentNullException.ThrowIfNull(atestado);
             var at = await MeuAtendimentoAsync(atendimentoId, ct).ConfigureAwait(false);
             var data = await Dados.PrimeiroAsync(Dados.Ler<Agendamento>().Where(x => x.Id == at.AgendamentoId).Select(x => (DateOnly?)x.Data), ct).ConfigureAwait(false) ?? Hoje;
-            var e = Atestado.Emitir(at, data, atestado.Dias, atestado.Cid, atestado.CidAutorizadoPeloPaciente, atestado.Observacao, Autor, Agora);
+            var e = Atestado.Emitir(at, data, atestado.Dias, atestado.Cid, atestado.CidAutorizadoPeloPaciente, atestado.Observacao, AutorClinico, Agora);
             Dados.Adicionar(e);
             var (pacienteDoAtestado, _) = await PacienteAsync(at.PacienteId, ct).ConfigureAwait(false);
             await CentralDeDocumentos.RegistrarSemSalvarAsync(Dados, TipoNaCentral.Atestado, e.Id, at.Id, at.PacienteId, "Atestado médico",
                 CentralDeDocumentos.Conteudo("Atestado médico", pacienteDoAtestado, data,
                     [$"Afastamento: {(e.Dias == 1 ? "1 dia" : $"{e.Dias} dias")}" + (e.Cid is null ? string.Empty : $" · CID {e.Cid} (autorizado pelo paciente)"), e.Observacao ?? string.Empty],
-                    Autor.Nome, $"Nº {e.Codigo}"),
-                Autor.Nome, Autor, Agora, ct).ConfigureAwait(false);
+                    AutorClinico.Nome, $"Nº {e.Codigo}"),
+                AutorClinico.Nome, AutorClinico, Agora, ct).ConfigureAwait(false);
             Auditar("consultorio.atestado", nameof(AtendimentoClinico), at.Id, $"Atestado {e.Codigo} emitido");
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
             return await NaTelaAsync(e, at.ProfissionalId, ct).ConfigureAwait(false);
@@ -309,12 +309,12 @@ public sealed class ServicoDoConsultorio(
             var f = await Dados.PrimeiroAsync(Dados.Ler<Paciente>().Where(x => x.Id == a.PacienteId), ct).ConfigureAwait(false);
 
             // A regra da recepção (ServicoDoAtendimento.EmitirDeclaracaoAsync): quem veio, da chegada à saída, sem dado clínico.
-            var declaracao = RegrasDaDeclaracao.Montar(a, Paciente.NomeParaChamar(c.Nome, f?.NomeSocial), f?.DataDeNascimento, config, Autor.Nome, Agora);
+            var declaracao = RegrasDaDeclaracao.Montar(a, Paciente.NomeParaChamar(c.Nome, f?.NomeSocial), f?.DataDeNascimento, config, AutorClinico.Nome, Agora);
             Dados.Adicionar(DeclaracaoEmitida.Registrar(a, declaracao.Codigo, Autor, Agora));
             await CentralDeDocumentos.RegistrarSemSalvarAsync(Dados, TipoNaCentral.DeclaracaoDeComparecimento, a.Id, at.Id, a.PacienteId, "Declaração de comparecimento",
                 CentralDeDocumentos.Conteudo("Declaração de comparecimento", declaracao.Paciente, declaracao.Data,
-                    [$"Compareceu das {declaracao.Chegada:HH\\:mm} às {declaracao.Saida:HH\\:mm}."], Autor.Nome, $"Nº {declaracao.Codigo}"),
-                Autor.Nome, Autor, Agora, ct).ConfigureAwait(false);
+                    [$"Compareceu das {declaracao.Chegada:HH\\:mm} às {declaracao.Saida:HH\\:mm}."], AutorClinico.Nome, $"Nº {declaracao.Codigo}"),
+                AutorClinico.Nome, AutorClinico, Agora, ct).ConfigureAwait(false);
             Auditar("recepcao.declaracao", nameof(Agendamento), a.Id, $"Declaração de comparecimento {declaracao.Codigo} emitida pelo consultório");
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
             return declaracao;
@@ -335,12 +335,12 @@ public sealed class ServicoDoConsultorio(
                 emParceria = tipo.EmParceria;
             }
 
-            var p = PedidoDeExame.Registrar(at, pedido.TipoDeAtendimentoId, exame, emParceria, pedido.Indicacao, Autor, Agora);
+            var p = PedidoDeExame.Registrar(at, pedido.TipoDeAtendimentoId, exame, emParceria, pedido.Indicacao, AutorClinico, Agora);
             Dados.Adicionar(p);
             var (pacienteDoExame, _) = await PacienteAsync(at.PacienteId, ct).ConfigureAwait(false);
             await CentralDeDocumentos.RegistrarSemSalvarAsync(Dados, TipoNaCentral.PedidoDeExame, p.Id, at.Id, at.PacienteId, $"Pedido de exame: {p.Exame}",
-                CentralDeDocumentos.Conteudo("Pedido de exame", pacienteDoExame, Hoje, [p.Exame + (p.Indicacao is null ? string.Empty : $" — {p.Indicacao}")], Autor.Nome),
-                Autor.Nome, Autor, Agora, ct).ConfigureAwait(false);
+                CentralDeDocumentos.Conteudo("Pedido de exame", pacienteDoExame, Hoje, [p.Exame + (p.Indicacao is null ? string.Empty : $" — {p.Indicacao}")], AutorClinico.Nome),
+                AutorClinico.Nome, AutorClinico, Agora, ct).ConfigureAwait(false);
             Auditar("consultorio.exame", nameof(AtendimentoClinico), at.Id, "Pedido de exame registrado" + (emParceria ? " (em parceria: a recepção encaminha)" : string.Empty));
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
             return p.Id;
@@ -391,7 +391,7 @@ public sealed class ServicoDoConsultorio(
                 Dados.Adicionar(r);
             }
 
-            r.Atualizar(resumo.Alergias, resumo.MedicamentosEmUso, Autor, Agora);
+            r.Atualizar(resumo.Alergias, resumo.MedicamentosEmUso, AutorClinico, Agora);
 
             // As alergias agora são a lista estruturada: o texto que ainda chega por aqui vira um item ativo (uma vez), e o resumo lê a lista.
             if (r.Alergias is { } texto)
