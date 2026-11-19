@@ -21,7 +21,9 @@ public sealed class ServicoDePacientes(IDadosDoFinanceiro dados, IUsuarioAtual u
 {
     public async Task<IReadOnlyList<PacienteNaLista>> BuscarAsync(string? texto, int limite = 50, CancellationToken ct = default)
     {
-        ExigirLeitura(PermissoesDaRecepcao.Ver);
+        // Quem lança no financeiro (vende pacote, lança conta a receber) também acha o paciente: é a mesma contraparte que
+        // ele já vê em Contas a receber (B19, v13). A lista completa (ListarAsync) continua da recepção.
+        if (!Usuario.Pode(PermissoesDoFinanceiro.Lancar)) ExigirLeitura(PermissoesDaRecepcao.Ver);
         var (q, temTexto) = ConsultaDaBusca(texto, FiltroDePacientes.Nenhum);
         var ordenada = temTexto ? q.OrderBy(l => l.Nome).ThenBy(l => l.Id) : q.OrderByDescending(l => l.CriadaEm).ThenBy(l => l.Id);
         var linhas = await Dados.ListarAsync(ordenada.Take(Math.Clamp(limite, 1, 200)), ct).ConfigureAwait(false);
@@ -191,7 +193,7 @@ public sealed class ServicoDePacientes(IDadosDoFinanceiro dados, IUsuarioAtual u
     {
         // A ficha (o cadastro, sem dinheiro) é da recepção e também de quem atende: o médico abre a ficha completa do
         // paciente a partir do atendimento (pedido do dono, 17/11/2026). A lista e a busca continuam só da recepção.
-        if (!Usuario.Pode(CDML.Aplicacao.Consultorio.PermissoesDoConsultorio.Atender)) ExigirLeitura(PermissoesDaRecepcao.Ver);
+        if (!Usuario.Pode(CDML.Aplicacao.Consultorio.PermissoesDoConsultorio.Atender) && !Usuario.Pode(PermissoesDoFinanceiro.Lancar)) ExigirLeitura(PermissoesDaRecepcao.Ver);
         var c = await Dados.PrimeiroAsync(Dados.Ler<Contraparte>().Where(x => x.Id == pacienteId && x.Tipo == TipoDeContraparte.Paciente), ct).ConfigureAwait(false);
         if (c is null)
         {
