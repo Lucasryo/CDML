@@ -1,5 +1,6 @@
 @page "/pacotes"
-@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(F.Ver + "|" + T.ConfigurarTabelaDoParticular)]
+@* Decisão do dono (17/11/2026): "A recepção pode ver os preços" do que ela vende e cobra no balcão; a tela abre para quem recebe no balcão. *@
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(R.ReceberNoBalcao + "|" + F.Ver + "|" + T.ConfigurarTabelaDoParticular)]
 @using R = CDML.Aplicacao.Recepcao.PermissoesDaRecepcao
 @using T = CDML.Aplicacao.Recepcao.PermissoesDoParticular
 @using F = CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro
