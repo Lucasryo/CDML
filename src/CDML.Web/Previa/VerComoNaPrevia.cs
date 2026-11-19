@@ -61,7 +61,8 @@ public static class EnderecoDaPrevia
     public static WebApplication MapPreviaDasTelas(this WebApplication app)
     {
         ArgumentNullException.ThrowIfNull(app);
-        if (!app.Configuration.GetValue<bool>(RegistroDasTelas.ChaveDaPrevia) || app.Services.GetService<VerComoNaPrevia>() is null)
+        var naPrevia = app.Configuration.GetValue<bool>(RegistroDasTelas.ChaveDaPrevia) || app.Configuration.GetValue<bool>(RegistroDasTelas.ChaveDaPreviaNoBanco);
+        if (!naPrevia || app.Services.GetService<VerComoNaPrevia>() is null)
         {
             return app;   // fora da prévia: o endereço não existe
         }

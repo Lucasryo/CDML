@@ -9,6 +9,8 @@
 #   tools/previa.sh --sem-compilar   # pula o dotnet build (já compilado nesta worktree)
 #   tools/previa.sh --listar         # as prévias de pé desta worktree
 #   tools/previa.sh --parar 5400     # derruba a prévia da porta e apaga o banco dela
+#   tools/previa.sh --motor-real     # a prévia SOBRE O BANCO: todas as telas no motor real (Telas__PreviaNoBanco=true),
+#                                    # com o "ver como"; os números batem entre as telas. Banco vazio até o semeador (P2).
 #
 # Depois: tools/capturar-pelo-menu.sh --porta <porta> --saida <pasta> "Recepção > Recepção do dia" ...
 # Entrar pelo navegador: e-mail e senha em TestResults/previa/<porta>/acesso.txt (fictícios, só desta máquina).
@@ -22,13 +24,15 @@ cd "$RAIZ"
 PORTA=""
 COMPILAR=1
 ACAO=subir
+MODO="Telas__Previa=true"
 while [ $# -gt 0 ]; do
   case "$1" in
     --porta) PORTA="$2"; shift 2 ;;
     --sem-compilar) COMPILAR=0; shift ;;
+    --motor-real) MODO="Telas__PreviaNoBanco=true"; shift ;;
     --listar) ACAO=listar; shift ;;
     --parar) ACAO=parar; PORTA="${2:-}"; shift; [ $# -gt 0 ] && shift ;;
-    -h|--help) sed -n '2,15p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,17p' "$0"; exit 0 ;;
     *) echo "Opção desconhecida: $1 (veja --help)" >&2; exit 2 ;;
   esac
 done
@@ -98,7 +102,7 @@ ferramenta preparar "$ESTADO" "$CONEXAO"
 
 echo "Subindo o CDML em $ENDERECO…" >&2
 CONFIG=Debug
-setsid env ConnectionStrings__Clinica="$CONEXAO" ASPNETCORE_ENVIRONMENT=Development Telas__Previa=true DetailedErrors=true \
+setsid env ConnectionStrings__Clinica="$CONEXAO" ASPNETCORE_ENVIRONMENT=Development "$MODO" DetailedErrors=true \
   Logging__Console__FormatterName=simple ASPNETCORE_URLS="$ENDERECO" \
   dotnet run --no-build -c "$CONFIG" --no-launch-profile --project src/CDML.Web >"$ESTADO/servidor.log" 2>&1 < /dev/null &
 echo $! > "$ESTADO/pid"

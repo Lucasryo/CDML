@@ -26,7 +26,7 @@ namespace CDML.Testes.Telas;
 /// </summary>
 public sealed class MontagemDasTelasTests
 {
-    private static WebApplication MontarComoOProgram(string pasta)
+    private static WebApplication MontarComoOProgram(string pasta, bool previaNoBanco = false)
     {
         var construtor = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Testes", ApplicationName = typeof(App).Assembly.GetName().Name });
         construtor.Host.UseDefaultServiceProvider(o => { o.ValidateOnBuild = true; o.ValidateScopes = true; });
@@ -47,6 +47,11 @@ public sealed class MontagemDasTelasTests
         construtor.Services.AddCobranca();
         construtor.Services.AddCobrancaNaInfraestrutura(construtor.Configuration);
         construtor.Services.AddTelas();
+        if (previaNoBanco)
+        {
+            construtor.Services.AddPreviaNoBanco();
+        }
+
         construtor.Services.AddRazorComponents().AddInteractiveServerComponents();
         return construtor.Build();
     }
@@ -85,6 +90,40 @@ public sealed class MontagemDasTelasTests
 
             s.GetRequiredService<CDML.Web.Contratos.IContasAPagar>().Should()
                 .BeAssignableTo<CDML.Web.Ligacoes.OperacaoNoProprioEscopo<CDML.Web.Contratos.IContasAPagar, CDML.Web.Ligacoes.ContasAPagarSobreOMotor>>("sem a prévia, a tela fala com o real, um escopo por operação");
+        }
+        finally
+        {
+            Directory.Delete(pasta, recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// B24 (bug bounty v13): a prévia sobre o banco não tem serviço falso. Cada contrato de tela resolve na ligação REAL (um escopo
+    /// por operação), nenhum resolve num *DaPrevia; o usuário é o da sessão com o teto do "ver como"; o CNPJ não sai para a rede.
+    /// </summary>
+    [Fact]
+    public async Task Previa_no_banco_usa_o_motor_real_em_toda_tela_e_so_acrescenta_o_ver_como()
+    {
+        var pasta = Directory.CreateTempSubdirectory("cdml-telas-").FullName;
+        try
+        {
+            await using var app = MontarComoOProgram(pasta, previaNoBanco: true);
+            using var escopo = app.Services.CreateScope();
+            var s = escopo.ServiceProvider;
+
+            foreach (var tipo in Injetados())
+            {
+                var servico = s.GetService(tipo);
+                servico.Should().NotBeNull($"{tipo.Name} é injetado por uma tela e precisa resolver na prévia sobre o banco");
+                servico!.GetType().Name.Should().NotEndWith("DaPrevia", $"{tipo.Name} não pode cair num serviço falso da prévia: os números têm de sair do banco");
+            }
+
+            s.GetRequiredService<CDML.Web.Contratos.IFluxoDeCaixa>().Should()
+                .BeAssignableTo<CDML.Web.Ligacoes.OperacaoNoProprioEscopo<CDML.Web.Contratos.IFluxoDeCaixa, CDML.Web.Ligacoes.FluxoSobreOMotor>>();
+            s.GetRequiredService<CDML.Aplicacao.Portas.IUsuarioAtual>().Should().BeOfType<CDML.Web.Previa.UsuarioComVerComo>();
+            s.GetRequiredService<CDML.Web.Previa.VerComoNaPrevia>().Should().NotBeNull("o seletor \"ver como\" continua na prévia");
+            var cnpj = await s.GetRequiredService<CDML.Aplicacao.Portas.IConsultaDeCnpj>().ConsultarAsync("00000000000191");
+            cnpj.Desfecho.Should().Be(CDML.Aplicacao.Portas.DesfechoExterno.NaoConfigurado, "na prévia nada sai para a internet");
         }
         finally
         {

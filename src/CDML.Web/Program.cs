@@ -32,7 +32,12 @@ builder.Services.AddWhatsAppNaInfraestrutura(builder.Configuration);
 builder.Services.AddTelas();
 
 // A prévia (dados fictícios, sem banco de verdade por trás das telas) só com Telas__Previa=true. Nunca em produção.
-if (builder.Configuration.GetValue<bool>(RegistroDasTelas.ChaveDaPrevia))
+// A prévia sobre o banco (Telas__PreviaNoBanco=true): as telas no motor real, com o "ver como". Também nunca em produção.
+if (builder.Configuration.GetValue<bool>(RegistroDasTelas.ChaveDaPreviaNoBanco))
+{
+    builder.Services.AddPreviaNoBanco();
+}
+else if (builder.Configuration.GetValue<bool>(RegistroDasTelas.ChaveDaPrevia))
 {
     builder.Services.AddPreviaDasTelas();
 }
