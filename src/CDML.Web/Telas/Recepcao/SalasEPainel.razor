@@ -49,8 +49,7 @@
                 </EstadoVazio>
                 break;
             }
-            <TabelaExtrato TItem="SalaNaRecepcao" Itens="cfg.Salas" Chave="s => s.SalaId" Legenda="Salas" RotuloDoDetalhe="Sala escolhida" TituloDoDetalhe="s => s.Nome"
-                           TituloDoVazio="Nenhuma sala escolhida" IconeDoVazio="predio" TextoDoVazio="Clique numa sala para renomear ou desativar."
+            <TabelaExtrato DetalheGrande="true" TItem="SalaNaRecepcao" Itens="cfg.Salas" Chave="s => s.SalaId" Legenda="Salas" RotuloDoDetalhe="Sala escolhida" TituloDoDetalhe="s => s.Nome"
                            Selecionado="@(_salaEscolhida is { } e ? cfg.Salas.FirstOrDefault(s => s.SalaId == e) : null)" SelecionadoChanged="EscolherSala">
                 <Cabecalho><th scope="col" class="col-folga">Sala</th><th scope="col">Sala padrão de</th><th scope="col">Situação</th></Cabecalho>
                 <Linha Context="s">
@@ -63,13 +62,16 @@
                     {
                         @if (_rSala is { Ok: false, Erros.Count: 0 } rs) {<Aviso Tipo="erro">@rs.Mensagem</Aviso>}
                         <CampoTexto Rotulo="Nome no painel" Id="sa-nome" Valor="@_nomeDaSala" ValorChanged="v => _nomeDaSala = v" Maximo="40" Erro="@_rSala?.Erro("Nome")" Dica="Curto: o painel da TV mostra em letra grande." />
-                        <div class="detalhe__pe">
-                            <Botao Tipo="principal" Largo="true" OnClick="() => RenomearAsync(s)" RotuloAoGravar="Salvando…" data-acao="salvar-sala">Salvar o nome</Botao>
-                            <Botao Tipo="@(s.Ativa ? "perigo-contorno" : "secundario")" Compacto="true" OnClick="() => AtivarAsync(s)" data-acao="ativar-sala">@(s.Ativa ? "Desativar…" : "Reativar")</Botao>
-                        </div>
                     }
                     else {<p class="t-12 suave">Só quem configura a agenda muda as salas.</p>}
                 </Detalhe>
+                <RodapeDoDetalhe Context="s">
+                    @if (Usuario.Pode(P.ConfigurarAgenda))
+                    {
+                        <Botao Tipo="@(s.Ativa ? "perigo-contorno" : "secundario")" Compacto="true" OnClick="() => AtivarAsync(s)" data-acao="ativar-sala">@(s.Ativa ? "Desativar…" : "Reativar")</Botao>
+                        <Botao Tipo="principal" OnClick="() => RenomearAsync(s)" RotuloAoGravar="Salvando…" data-acao="salvar-sala">Salvar o nome</Botao>
+                    }
+                </RodapeDoDetalhe>
             </TabelaExtrato>
         }
         else
@@ -79,8 +81,8 @@
                 <EstadoVazio Titulo="Nenhum profissional ativo" Texto="Cadastre os profissionais em Cadastros › Profissionais da clínica e a grade deles na Agenda." />
                 break;
             }
-            <TabelaExtrato TItem="AtendimentoDoProfissional" Itens="cfg.Profissionais" Chave="p => p.ProfissionalId" Legenda="Como cada profissional recebe" RotuloDoDetalhe="Profissional escolhido"
-                           TituloDoDetalhe="p => p.Nome" TituloDoVazio="Nenhum profissional escolhido" IconeDoVazio="pessoa" TextoDoVazio="Clique num profissional para escolher a sala padrão e se atende por ordem de chegada."
+            <TabelaExtrato DetalheGrande="true" TItem="AtendimentoDoProfissional" Itens="cfg.Profissionais" Chave="p => p.ProfissionalId" Legenda="Como cada profissional recebe" RotuloDoDetalhe="Profissional escolhido"
+                           TituloDoDetalhe="p => p.Nome"
                            Selecionado="@(_profissionalEscolhido is { } e ? cfg.Profissionais.FirstOrDefault(p => p.ProfissionalId == e) : null)" SelecionadoChanged="EscolherProfissional">
                 <Cabecalho><th scope="col" class="col-folga">Profissional</th><th scope="col">Atende</th><th scope="col">Sala padrão</th></Cabecalho>
                 <Linha Context="p">
@@ -101,12 +103,16 @@
                                       Dica="O “Chamar” da recepção e da Minha agenda já vem com ela." Opcional="true" />
                         <label class="marca" for="sp-ordem"><input type="checkbox" id="sp-ordem" checked="@_porOrdem" @onchange="e => _porOrdem = e.Value is true" data-por-ordem />Atende por ordem de chegada (sem horário marcado)</label>
                         <p class="t-12 suave">Com isto ligado, a recepção registra a chegada sem horário para este profissional, e a fila segue a ordem de chegada com a prioridade legal.</p>
-                        <div class="detalhe__pe">
-                            <Botao Tipo="principal" Largo="true" OnClick="() => SalvarProfissionalAsync(p)" RotuloAoGravar="Salvando…" data-acao="salvar-profissional">Salvar</Botao>
-                        </div>
                     }
                     else {<p class="t-12 suave">Só quem configura a agenda muda isto.</p>}
                 </Detalhe>
+                <MiniaturaDoDetalhe Context="p">@TitulosDoPopout.Iniciais(p.Nome)</MiniaturaDoDetalhe>
+                <RodapeDoDetalhe Context="p">
+                    @if (p.TemGrade && Usuario.Pode(P.ConfigurarAgenda))
+                    {
+                        <Botao Tipo="principal" OnClick="() => SalvarProfissionalAsync(p)" RotuloAoGravar="Salvando…" data-acao="salvar-profissional">Salvar</Botao>
+                    }
+                </RodapeDoDetalhe>
             </TabelaExtrato>
         }
         break;
