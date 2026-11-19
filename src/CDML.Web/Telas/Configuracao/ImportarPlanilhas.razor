@@ -15,7 +15,7 @@
    é do serviço (ImportacaoPorPlanilha); a tela lê o arquivo e mostra. *@
 
 <PageTitle>Importar planilhas · CDML</PageTitle>
-<CabecalhoDaPagina Titulo="Importar planilhas" Serve="Traga do sistema antigo os pacientes e os preços do particular. Nada é gravado antes da prévia." />
+<CabecalhoDaPagina Titulo="Importar planilhas" Serve="Pacientes e tabela do particular do sistema antigo, com prévia antes de gravar." />
 
 <Abas Itens="AbasVisiveis" Ativa="@_aba" AtivaChanged="TrocarAba" Rotulo="O que importar" />
 
@@ -32,7 +32,7 @@
         <label class="soltar" for="imp-arquivo">
             <Icone Nome="arquivo" Classe="icone--24" />
             <strong>Escolha a planilha (CSV)</strong>
-            <span class="t-12 suave">No Excel: Arquivo › Salvar como › CSV. Primeira linha com os nomes das colunas.</span>
+            <span class="t-12 suave">CSV, até 5 MB · Baixe o modelo para ver as colunas</span>
             <InputFile id="imp-arquivo" class="so-leitor" accept=".csv,.txt" OnChange="EscolherAsync" />
         </label>
         <p class="t-12 suave" data-colunas>
@@ -54,7 +54,8 @@
             <p class="t-12 suave">@Formato.Quantos(p.Linhas.Count, "linha", "linhas")</p></div>
             <Botao Tipo="texto" Compacto="true" OnClick="Trocar" data-acao="trocar-arquivo">Trocar arquivo</Botao></div>
         <div class="contagem" data-contagem-da-previa>
-            <div class="contagem__item contagem__item--ok"><span class="t-24 num" data-prontas>@p.Prontas</span><span>entram</span></div>
+            @{ var substituem = p.Linhas.Count(l => l.Situacao == SituacaoDaLinha.Pronta && l.Motivo is not null); }
+            <div class="contagem__item contagem__item--ok"><span class="t-24 num" data-prontas>@p.Prontas</span><span>@(substituem > 0 ? $"entram ({substituem} substituem o preço de hoje)" : "entram")</span></div>
             <div class="contagem__item"><span class="t-24 num">@p.JaExistem</span><span>já existem e ficam de fora</span></div>
             <div class="contagem__item contagem__item--recusa"><span class="t-24 num">@p.ComErro</span><span>com erro</span></div>
         </div>
@@ -75,7 +76,7 @@
                 }
             </tbody>
         </table></div></div>
-        @if (p.Linhas.Count > LinhasNaTela) {<p class="t-12 suave">Mostrando as primeiras @LinhasNaTela linhas; a importação vale para todas.</p>}
+        @if (p.Linhas.Count > LinhasNaTela) {<p class="t-12 suave">Mostrando os erros primeiro e até @LinhasNaTela linhas; a importação vale para todas.</p>}
         @* Pé no padrão do pop-out de ação: o secundário à esquerda, a ação principal (cheia) à direita. *@
         <div class="linha g-8">
             <Botao OnClick="Trocar">Cancelar</Botao>
@@ -90,7 +91,7 @@
         <Aviso Tipo="@(r.Ok ? "sucesso" : "erro")" data-resultado>@r.Mensagem</Aviso>
         @if (r.Recusadas.Count > 0)
         {
-            <div class="linha g-8"><span class="cresce"></span><Botao Tipo="texto" Compacto="true" Icone="baixar" OnClick="() => BaixarComErroAsync(r.Recusadas)" data-acao="baixar-recusadas">Baixar as linhas que ficaram de fora</Botao></div>
+            <div class="linha g-8"><span class="cresce"></span><Botao Tipo="secundario" Compacto="true" Icone="baixar" OnClick="() => BaixarComErroAsync(r.Recusadas)" data-acao="baixar-recusadas">Baixar as linhas que ficaram de fora</Botao></div>
             <ul class="lista-simples" aria-label="Linhas que ficaram de fora" data-recusadas>
                 @foreach (var l in r.Recusadas.Take(LinhasNaTela)) {<li><span>Linha @l.Numero · @l.Resumo</span><span class="t-12 cor-erro">@l.Motivo</span></li>}
             </ul>
@@ -147,7 +148,7 @@
         catch (Exception ex)
         {
             Log.LogWarning(ex, "Importar planilhas: a prévia falhou");
-            _falha = "Não consegui ler a planilha e o cadastro agora. Nada foi gravado. Tente de novo em instantes.";
+            _falha = "Não consegui conferir o cadastro agora. Nada foi gravado. Escolha o arquivo de novo.";
             _planilha = null;
             return;
         }
@@ -157,7 +158,7 @@
         if (r.Falha is { } falha) { _falha = falha; _planilha = null; return; }
         var p = r.Previa!;
         if (p.ColunasQueFaltam.Count > 0) { _falha = $"A planilha não tem a coluna {string.Join(", ", p.ColunasQueFaltam)} na primeira linha. Baixe o modelo para ver os nomes."; _planilha = null; return; }
-        if (p.Linhas.Count == 0) { _falha = "A planilha não tem linhas depois do cabeçalho."; _planilha = null; return; }
+        if (p.Linhas.Count == 0) { _falha = "A planilha só tem o cabeçalho. Confira se salvou a aba com os dados e escolha o arquivo de novo."; _planilha = null; return; }
         _previa = p;
     }
 
@@ -174,7 +175,8 @@
             return;
         }
 #pragma warning restore CA1031
-        if (_feita.Ok) Notificacoes.Sucesso(_feita.Mensagem);
+        // Tudo entrou: a notificação basta. Sucesso parcial: só o Aviso com a lista (a mesma frase não sai duas vezes).
+        if (_feita.Ok && _feita.Recusadas.Count == 0) { Notificacoes.Sucesso(_feita.Mensagem); _feita = null; }
         Trocar();
     }
 
