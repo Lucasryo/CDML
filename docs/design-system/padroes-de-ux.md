@@ -1,0 +1,127 @@
+# Padrões de UX do CDML
+
+Como o CDML conversa com quem usa. O visual (tokens, cores, raios) está no [README](README.md) e na v6; aqui está o
+comportamento. Quando uma tela foge de um padrão, o PR diz por quê. A referência são os sistemas que a clínica já conhece
+(Amplimed, Feegow, iClinic), conforme a pesquisa em `Shared/CDML/v12/fontes-ux-concorrentes.md`.
+
+## 1. Pop-out de escolha: `CampoEscolha`
+
+Use quando a pessoa escolhe **um** item de uma lista que vem do cadastro: profissional, tipo de atendimento, horário,
+convênio, forma de pagamento, modelo.
+
+- Parece um campo da v6. Clicado, abre logo abaixo um pop-out com a lista.
+- A busca aparece sozinha a partir de 8 opções. Ela ignora acento e caixa e procura no nome e no apoio.
+- Cada opção traz o que ajuda a decidir sem abrir outra tela (`OpcaoDeEscolha`):
+  - **Apoio**: a linha cinza ("Cardiologia");
+  - **Selo**: o dado curto à direita ("30 min");
+  - **Grupo**: o título acima das opções ("Manhã", "Convênios").
+- A opção que não pode ser escolhida **aparece apagada, com o motivo** (`Motivo`), em vez de sumir.
+- `Grade="true"` mostra as opções como pílulas lado a lado (horários).
+- Sem valor escolhido, o campo fica tracejado com "Escolha o …", e sem opções diz o vazio ("Sem horário livre"). O
+  sistema nunca escolhe por palpite.
+- **Teclado:**
+  - Enter, Espaço ou ↓ abrem a lista.
+  - Digitar filtra; ↑ e ↓ andam pelas opções.
+  - Enter escolhe; Esc fecha e devolve o foco ao campo.
+  - Clicar fora também fecha.
+- **Quando não usar:**
+  - para escolher **vários** itens: use `MenuDeChip` com `Varios`;
+  - para filtrar uma lista: use a `BarraDeFiltros`;
+  - para sim ou não: use uma marca.
+
+```razor
+<CampoEscolha Rotulo="Profissional" Id="ag-profissional" Opcoes="EscolhaDeProfissional()"
+              Valor="@f.ProfissionalId?.ToString()" ValorChanged="TrocarProfissionalAsync"
+              Escolha="Escolha o profissional" Procurar="Nome ou especialidade" />
+```
+
+O `CampoSelecao` (o `<select>` nativo) fica só onde a lista é fixa e curta: 5 opções ou menos, sem apoio.
+
+## 2. Pop-out grande de detalhe e de ação
+
+- **Detalhe** (a ficha, o recebimento, o atendimento do repasse) e **formulário de ato** (agendar, receber, emitir,
+  lançar) abrem numa janela no centro, sobre a tela escurecida. O componente do Design define as larguras; nada de painel
+  lateral estreito.
+- A janela tem:
+  - cabeçalho com título e contexto ("Agendar · Dra. Exemplo, quarta 18/11");
+  - campos em duas colunas;
+  - resumo calculado ao vivo;
+  - rodapé com "Cancelar" (contorno) e a ação principal (cheia), que diz o que faz ("Receber R$ 150,00").
+- O que foi digitado não se perde por engano: fechar com dado digitado pede confirmação *(a fazer no componente do Design)*.
+- **Detalhe no lugar** (pop-out pequeno, `PopOut`) é só para leitura rápida: número de topo, legenda, nome cortado. Ação
+  sem volta nunca fica nele.
+
+## 3. Busca global: Ctrl K
+
+- Abre de qualquer tela com Ctrl K ou `/`.
+- Grupos: **Pacientes** (nome, CPF, telefone e nascimento no mesmo campo), **Ir para** (telas) e **Fazer** (ações).
+- Enter no paciente abre a ficha no pop-out grande, e cada paciente tem as ações do dia (agendar, receber).
+- Só aparece o que o perfil pode abrir.
+
+## 4. Atalhos
+
+| Tecla | Onde | O que faz |
+|---|---|---|
+| Ctrl K ou `/` | Qualquer tela | Busca global |
+| j / k | Listas | Linha seguinte / anterior |
+| Enter | Lista | Abre a linha |
+| Esc | Pop-out, janela | Fecha e devolve o foco |
+| N | Agenda | Novo agendamento *(a fazer)* |
+| C / R | Recepção do dia, na linha focada | Chegou / Receber *(a fazer)* |
+| ? | Qualquer tela | Lista dos atalhos *(a fazer)* |
+
+O botão que tem atalho mostra a tecla num `kbd` discreto. Nenhum atalho age enquanto a pessoa digita num campo.
+
+## 5. Confirmação de ato sem volta
+
+- Vale para ato que não se desfaz ou que mexe em dinheiro dos outros: cancelar horário, estornar, finalizar atendimento,
+  fechar caixa, fechar repasse.
+- O ato pede confirmação em janela (`Dialogos`, alertdialog). O título é a pergunta ("Cancelar o horário de Ana?") e o
+  texto diz a consequência em uma linha.
+- O foco começa em "Cancelar"; o botão de perigo diz o ato ("Estornar R$ 150,00").
+- O que **tem** volta não pede confirmação: faz e mostra "Desfazer" no aviso (`Notificacoes`), pelo prazo de `Notificacoes.Prazo`.
+
+## 6. Mensagens de erro
+
+- A frase fica **junto do campo**, em português de clínica, e diz **o que fazer**: "Escolha o horário" e não "Campo
+  obrigatório"; "Esse CPF já é de Ana Souza: abra a ficha dela" e não "CPF duplicado".
+- Falha de leitura é diferente de vazio: usa `FalhaAoCarregar`, com "Tentar de novo" e o horário para o suporte.
+- Recusa do servidor sem campo vai num `Aviso` de erro no alto do formulário, com o que fazer.
+- Nunca mostre código, exceção nem "Erro desconhecido".
+
+## 7. Estados: carregando, vazio, erro e parcial
+
+| Estado | Como aparece |
+|---|---|
+| Carregando | `Esqueleto` com a forma da lista; nunca tela em branco nem "Carregando…" solto |
+| Vazio | `EstadoVazio`: uma frase curta e uma saída ("Nenhum agendamento hoje · Agendar") |
+| Vazio do filtro | `VazioDoFiltro`: diz o que o filtro esconde e oferece "Limpar filtros" |
+| Erro | `FalhaAoCarregar`, em tinta leve de erro, com "Tentar de novo" |
+| Parcial | O que leu aparece; o pedaço que falhou diz isso no lugar dele |
+
+Painel de detalhe vazio fixo ("Nenhum item escolhido") não é estado: é espaço perdido. O detalhe abre ao clicar.
+
+## 8. O que vem preenchido
+
+O sistema preenche o que sabe; a pessoa confere e digita só a exceção. O que não sabe fica em branco e tracejado.
+
+| Onde | Vem preenchido |
+|---|---|
+| Agendar pelo horário livre | Profissional, dia, hora e o tipo da especialidade (com duração e preparo) |
+| Agendar pelo botão | O profissional do filtro e o **próximo horário livre** dele *(a fazer)* |
+| Convênio | Particular (clínica popular); o convênio é a exceção |
+| Receber | O valor da tabela, o paciente e o profissional; a forma mais usada fica primeiro |
+| Atender | O modelo do profissional ou da especialidade e os dados do agendamento |
+| Receita | O último modelo usado pelo médico em cima, sem aplicar sozinho |
+
+## 9. Pouco texto
+
+- O rótulo explica; parágrafo de instrução não entra.
+- A frase que ensina vira estado vazio ou some.
+- Número é dado: grande, com algarismos de largura igual e "R$" em cinza.
+- Antes de abrir o PR, passe o `unslop-ui` no texto da tela.
+
+## 10. Conferência
+
+Toda tela é vista pelo menu real (`tools/capturar-pelo-menu.sh`) em 1024, 1366 e 1920, por perfil (`--perfil`), com
+pop-out aberto, vazio e erro. O PR diz o que não foi visto.

@@ -50,6 +50,20 @@ internal static partial class Ajuda
     public static ILocator Janela(IPage pagina, string titulo) =>
         pagina.Locator("[role=dialog], [role=alertdialog]").Filter(new() { Has = pagina.GetByRole(AriaRole.Heading, new() { Name = titulo }) });
 
+    /// <summary>
+    /// Escolhe no pop-out de escolha (CampoEscolha) como uma pessoa: clica no campo e na primeira opção disponível cujo texto
+    /// contém <paramref name="contem"/> (sem <paramref name="contem"/>, a primeira disponível). Devolve o rótulo escolhido.
+    /// </summary>
+    public static async Task<string> EscolherAsync(ILocator janela, string id, string? contem = null)
+    {
+        await janela.Locator($"#{id}").ClickAsync();
+        var opcoes = janela.Locator($"[data-escolha-popout='{id}'] [role=option]:not([aria-disabled=true])");
+        var opcao = contem is null ? opcoes.First : opcoes.Filter(new() { HasText = contem }).First;
+        var rotulo = (await opcao.Locator(".campo-escolha__rotulo").InnerTextAsync()).Trim();
+        await opcao.ClickAsync();
+        return rotulo;
+    }
+
     /// <summary>A confirmação de ação sem volta (alertdialog), pelo começo do título.</summary>
     public static ILocator Confirmacao(IPage pagina, string comecoDoTitulo) =>
         pagina.GetByRole(AriaRole.Alertdialog).Filter(new() { Has = pagina.GetByRole(AriaRole.Heading, new() { NameRegex = new("^" + Regex.Escape(comecoDoTitulo)) }) });
