@@ -48,6 +48,7 @@ public static class MenuDoSistema
             new("consultorio", "Meu dia", "estetoscopio", Atalho: 'M'),
             new("minha-agenda", "Minha agenda", "calendario"),
             new("consultorio/triagem", "Triagem", "pessoa"),
+            new("consultorio/sala", "Procedimentos", "material"),
             new("consultorio/documentos", "Documentos", "arquivo", Atalho: 'D'),
             new("consultorio/conferir", "Conferir documento", "escudo"),
         ]),

@@ -40,7 +40,7 @@ public class AcessoPorPerfilTests : ContextoDasTelas
     private static readonly string[] Financeiro = ["Contas a receber", "Contas a pagar", "Contas recorrentes", "Conciliação", "Previsão de caixa", "Fluxo e resultado", "Repasses", "Fechamento do mês"];
 
     private const string Recepcao = " | Recepção: Recepção do dia, Agenda, Senhas, Orçamentos, Recados e pendências, Retenção, Pacientes, Caixa do balcão, Exames em parceria, Salas e painel";
-    private const string Consultorio = " | Consultório: Meu dia, Minha agenda, Triagem, Documentos, Conferir documento";
+    private const string Consultorio = " | Consultório: Meu dia, Minha agenda, Triagem, Procedimentos, Documentos, Conferir documento";
 
     /// <summary>A recepção confere o papel que chega (atestado, receita) pelo código, sem ver o prontuário.</summary>
     private const string ConferirNaRecepcao = " | Consultório: Conferir documento";
@@ -67,7 +67,7 @@ public class AcessoPorPerfilTests : ContextoDasTelas
         { "Recepção", "Início: Início" + Recepcao + ConferirNaRecepcao + " | Particular: Pacotes" },
         { "Profissional", InicioComRecados + Consultorio },
         // A enfermagem só tria (16/11 em diante: a triagem antes do consultório).
-        { "Enfermagem", "Início: Início | Consultório: Triagem" },
+        { "Enfermagem", "Início: Início | Consultório: Triagem, Procedimentos" },
         { "Painel de chamada", "Início: Início" },
     };
 

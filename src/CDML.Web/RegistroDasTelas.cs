@@ -71,6 +71,7 @@ public static class RegistroDasTelas
         Ligar<IDocumentosNaTela, Ligacoes.DocumentosSobreOMotor>(servicos);
         Ligar<IClinicoNaTela, Ligacoes.ClinicoSobreOMotor>(servicos);
         Ligar<ITriagemNaTela, Ligacoes.TriagemSobreOMotor>(servicos);
+        Ligar<ISalaNaTela, Ligacoes.SalaSobreOMotor>(servicos);
         // A central de avisos fala com os contratos acima (já um escopo por chamada): vale igual no real e na prévia.
         servicos.TryAddScoped<IAvisosDaCentral, Ligacoes.AvisosSobreAsLeituras>();
         // A primeira configuração também só lê os contratos das telas de Cadastros: real e prévia iguais.
@@ -161,6 +162,8 @@ public static class RegistroDasTelas
         servicos.AddScoped<IDocumentosNaTela>(sp => sp.GetRequiredService<ConsultorioDaPrevia>().Documentacao(sp));
         servicos.AddSingleton<ClinicoDaPrevia>();
         servicos.AddScoped<IClinicoNaTela>(sp => sp.GetRequiredService<ClinicoDaPrevia>().Servico(sp));
+        servicos.AddSingleton<SalaDaPrevia>();
+        servicos.AddScoped<ISalaNaTela>(sp => sp.GetRequiredService<SalaDaPrevia>().Servico(sp));
         servicos.AddSingleton<TriagemDaPrevia>();
         servicos.AddScoped<ITriagemNaTela>(sp => sp.GetRequiredService<TriagemDaPrevia>().Servico(sp));
         return servicos;
