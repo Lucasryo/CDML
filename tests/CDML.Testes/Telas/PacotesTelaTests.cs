@@ -44,15 +44,24 @@ public class PacotesTelaTests : ContextoDasTelas
 
         NaFila(t, () => t.Find("[data-acao=vender]").Click());
         Esperar(t, () => t.FindAll("#v-pacote").Count == 1);
-        NaFila(t, () => t.Find("[data-acao=confirmar-venda]").Click());
-        Esperar(t, () => t.FindAll("#v-pacote-erro").Count == 1);
-        t.Find("#v-pacote-erro").TextContent.Should().Contain("Escolha o pacote");
+        // O botão que não age diz o que falta (achado nº 4 do UX: vender e receber no mesmo pop-out grande).
+        var botao = t.Find("[data-acao=confirmar-venda]");
+        (botao.HasAttribute("disabled"), botao.TextContent.Trim()).Should().Be((true, "Escolha o pacote"));
 
-        var opcao = t.FindAll("#v-pacote option").First(o => o.TextContent.Contains("Retornos", StringComparison.Ordinal)).GetAttribute("value");
-        NaFila(t, () => t.Find("#v-pacote").Change(opcao));
-        NaFila(t, () => t.Find("#v-parcelas").Change("4"));
+        EscolherNoChip(t, "v-pacote", "Retornos");
+        EscolherNoChip(t, "v-parcelas", "4 vezes");
         Esperar(t, () => t.FindAll("[data-resumo-da-venda]").Count == 1);
+
         t.Find("[data-resumo-da-venda]").TextContent.Replace(" ", " ", StringComparison.Ordinal).Should().Contain("4 × R$ 130,00");
+
+        // Receber agora (vem em Sim): pede a forma; PIX pede a conferência antes de gravar.
+        t.Find("[data-acao=confirmar-venda]").TextContent.Trim().Should().Be("Escolha a forma do pagamento");
+        NaFila(t, () => t.Find("#v-forma-Pix").Click());
+        NaFila(t, () => t.Find("[data-acao=confirmar-venda]").Click());
+        Esperar(t, () => t.FindAll(".erro-msg").Any(e => e.TextContent.Contains("Confira que o PIX", StringComparison.Ordinal)));
+        t.FindAll("[data-pacote]").Should().HaveCount(1, "recusado: nada foi vendido");
+        NaFila(t, () => t.Find("[data-pix-conferido] input").Change(true));
+        t.Find("[data-acao=confirmar-venda]").TextContent.Trim().Should().StartWith("Vender e receber");
         NaFila(t, () => t.Find("[data-acao=confirmar-venda]").Click());
         Esperar(t, () => t.FindAll("[data-pacote]").Count == 2);
         t.FindAll("[data-pacote] [data-saldo]")[0].TextContent.Should().Contain("0").And.Contain("de 4");

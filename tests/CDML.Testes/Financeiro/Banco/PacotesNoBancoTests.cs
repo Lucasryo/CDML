@@ -153,4 +153,29 @@ public class PacotesNoBancoTests
         recibo.Valor.ValorPorExtenso.Should().Be("quinhentos reais");
         recibo.Valor.Referente.Should().Contain("Pacote · Consultas · 2 sessões");
     }
+
+    [FatoComBanco]
+    public async Task Vender_e_receber_agora_grava_a_venda_a_conta_e_a_primeira_parcela_juntas_ou_nada()
+    {
+        var (a, _, paciente) = await MontarAsync();
+        await using var _a = a;
+        var pacotes = a.Servico<IServicoDePacotes>();
+        var catalogo = (await pacotes.IncluirNoCatalogoAsync(new NovoPacoteDoCatalogo("Consultas · 3 sessões", TipoDeAgendamento.Consulta, null, 3, 900m, 90))).Valor;
+
+        // PIX sem a conferência: recusa no campo, e nada entra (nem o pacote, nem a conta).
+        var semConferir = await pacotes.VenderAsync(new VendaDePacote(paciente, catalogo, Parcelas: 3, Recebimento: new RecebimentoNaVenda(FormaNoBalcao.Pix)));
+        (semConferir.Sucesso, semConferir.Campo).Should().Be((false, "pixConferido"));
+        (await pacotes.DoPacienteAsync(paciente)).Should().BeEmpty("nada pela metade");
+
+        // Conferido: vende e recebe a primeira parcela no mesmo ato.
+        var venda = await pacotes.VenderAsync(new VendaDePacote(paciente, catalogo, Parcelas: 3, Recebimento: new RecebimentoNaVenda(FormaNoBalcao.Pix, PixConferido: true)));
+        venda.Sucesso.Should().BeTrue(venda.Mensagem);
+        var lido = (await pacotes.DoPacienteAsync(paciente)).Should().ContainSingle().Subject;
+        lido.SaldoAPagar.Should().Be(600m, "a primeira parcela (300) entrou na hora; faltam duas");
+
+        // Dinheiro sem o caixa do balcão aberto: recusa, sem vender.
+        var semCaixa = await pacotes.VenderAsync(new VendaDePacote(paciente, catalogo, Recebimento: new RecebimentoNaVenda(FormaNoBalcao.Dinheiro)));
+        (semCaixa.Sucesso, semCaixa.Campo).Should().Be((false, "forma"));
+        (await pacotes.DoPacienteAsync(paciente)).Should().ContainSingle();
+    }
 }

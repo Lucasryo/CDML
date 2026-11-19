@@ -1,3 +1,4 @@
+using CDML.Dominio.Financeiro;
 using CDML.Aplicacao.Financeiro;
 using CDML.Dominio.Recepcao;
 
@@ -50,6 +51,16 @@ public sealed record ItemDaCobranca(string Descricao, decimal Valor);
 /// vira conta a receber do paciente, com origem no atendimento, e entra na régua. Nada pago: uma conta com o todo. Consulta já
 /// paga e o médico acrescentou procedimento: a conta do EXTRA, com a diferença. Devolve o valor lançado; nulo, nada a lançar.
 /// </summary>
+/// <summary>
+/// Receber na venda (achado nº 4 do UX: o pacote recebe na hora): a primeira parcela de uma conta recém-criada, pelas mesmas
+/// regras do balcão (dinheiro no caixa de quem recebe; PIX e cartão nas contas que o financeiro definiu), sem salvar: quem
+/// vende salva tudo junto (venda, conta e recebimento) ou nada.
+/// </summary>
+public interface IRecebimentoNaVenda
+{
+    Task<decimal> ReceberPrimeiraParcelaSemSalvarAsync(Titulo titulo, FormaNoBalcao forma, bool pixConferido, CancellationToken ct = default);
+}
+
 public interface IContaDoAtendimento
 {
     Task<decimal?> LancarNaFinalizacaoSemSalvarAsync(Guid agendamentoId, CancellationToken ct = default);

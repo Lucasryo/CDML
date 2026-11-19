@@ -17,7 +17,7 @@ namespace CDML.Aplicacao.Recepcao;
 /// pede, o financeiro estorna.
 /// </summary>
 public sealed class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAtual usuario, IRelogio relogio, ICalendarioDeDiasUteis calendario, IGeradorDePix geradorDePix)
-    : BaseDaRecepcao(dados, usuario, relogio, calendario), IServicoDoBalcao, IContaDoAtendimento, IPagamentoDoAtendimento
+    : BaseDaRecepcao(dados, usuario, relogio, calendario), IServicoDoBalcao, IContaDoAtendimento, IPagamentoDoAtendimento, IRecebimentoNaVenda
 {
     private const string JustificativaCega = "Contagem cega do balcão: a diferença vai para a conferência do financeiro.";
 
@@ -26,6 +26,47 @@ public sealed class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAtual usua
 
     /// <summary>A chave da conta do EXTRA (o que o médico acrescentou depois de a consulta ter sido paga): uma por atendimento.</summary>
     public static string ChaveDoExtra(Guid agendamentoId) => $"atendimento:{agendamentoId:N}:extra";
+
+    // ───────────── Receber na venda (porta do pacote) ─────────────
+
+    public async Task<decimal> ReceberPrimeiraParcelaSemSalvarAsync(Titulo titulo, FormaNoBalcao forma, bool pixConferido, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(titulo);
+        if (!Usuario.Pode(PermissoesDaRecepcao.ReceberNoBalcao) && !Usuario.Pode(PermissoesDoFinanceiro.Receber))
+        {
+            throw new UnauthorizedAccessException(FraseSemPermissao(PermissoesDaRecepcao.ReceberNoBalcao));
+        }
+
+        var config = await Dados.PrimeiroAsync(Dados.Ler<ConfiguracaoDoBalcao>().Where(c => c.Id == ConfiguracaoDoBalcao.IdUnico), ct).ConfigureAwait(false);
+        var formasCadastradas = await FormasCadastradasAsync(ct).ConfigureAwait(false);
+        var disponivel = Disponibilidade(forma, config, formasCadastradas);
+        if (!disponivel.Disponivel) throw new RegraVioladaException(disponivel.Motivo!, "forma");
+        if (forma == FormaNoBalcao.Pix && !pixConferido)
+        {
+            throw new RegraVioladaException("Confira que o PIX foi pago (no celular do paciente ou no aplicativo do banco) e marque a confirmação.", "pixConferido");
+        }
+
+        Guid contaId;
+        if (forma == FormaNoBalcao.Dinheiro)
+        {
+            var sessao = await MinhaSessaoDoBalcaoAsync(rastrear: false, ct).ConfigureAwait(false)
+                ?? throw new RegraVioladaException("Abra o seu caixa do balcão para receber em dinheiro.", "forma");
+            contaId = sessao.ContaFinanceiraId;
+        }
+        else
+        {
+            contaId = forma == FormaNoBalcao.Pix ? config!.ContaDoPixId!.Value : config!.ContaDosCartoesId!.Value;
+        }
+
+        var (_, sessaoDoMovimento) = await PrepararMovimentoAsync(contaId, Hoje, ct, RegrasDoBalcao.Campo(forma)).ConfigureAwait(false);
+        var parcela = titulo.Parcelas.OrderBy(p => p.Numero).First();
+        var movimento = titulo.Baixar(
+            new DadosDaBaixa(parcela.Id, contaId, Hoje, parcela.Valor, 0m, 0m, 0m, formasCadastradas[TipoDaForma(forma)], null, sessaoDoMovimento, null, "Recebido na venda"),
+            null, Autor, Agora);
+        Dados.Adicionar(movimento);
+        Auditar("movimento.baixa", nameof(Titulo), titulo.Id, $"Recebido na venda: {Moeda(parcela.Valor)} em {RegrasDoBalcao.Nome(forma)} · {titulo.Descricao}");
+        return parcela.Valor;
+    }
 
     // ───────────── A finalização (porta da Clínica) ─────────────
 

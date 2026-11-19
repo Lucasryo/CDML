@@ -43,6 +43,7 @@ public static class RegistroDaRecepcao
         servicos.AddScoped<IContaDoAtendimento>(sp => (IContaDoAtendimento)sp.GetRequiredService<IServicoDoBalcao>());
         // A trava do pagamento (rodada v13): quanto falta receber para o atendimento começar.
         servicos.AddScoped<IPagamentoDoAtendimento>(sp => (IPagamentoDoAtendimento)sp.GetRequiredService<IServicoDoBalcao>());
+        servicos.AddScoped<IRecebimentoNaVenda>(sp => (IRecebimentoNaVenda)sp.GetRequiredService<IServicoDoBalcao>());
         servicos.AddScoped<IServicoDaTabelaDoParticular, ServicoDaTabelaDoParticular>();
         servicos.AddScoped<IServicoDaMarcacao, ServicoDaAgenda>();
         servicos.AddScoped<IConsultasDaAgenda, ConsultasDaRecepcao>();

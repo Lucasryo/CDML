@@ -3,6 +3,7 @@ using CDML.Aplicacao.Portas;
 using CDML.Dominio.Financeiro;
 using CDML.Dominio.Recepcao;
 using CDML.Web.Contratos;
+using CDML.Web.Design;
 
 namespace CDML.Web.Previa;
 
@@ -65,9 +66,14 @@ public sealed class PacotesDaPrevia(BancoDosPacotesDaPrevia b, IRelogio relogio)
         {
             var c = b.Catalogo.FirstOrDefault(x => x.Id == venda.CatalogoId && x.Ativo);
             if (c is null) return Task.FromResult(ResultadoDaAcao.Recusado("Nada foi gravado. Corrija o campo marcado.", new Dictionary<string, string> { ["pacote"] = "Escolha um pacote do catálogo." }));
+            // "Receber agora": as mesmas recusas do motor (o PIX pede a conferência); recebe a primeira parcela.
+            if (venda.Recebimento is { Forma: CDML.Dominio.Recepcao.FormaNoBalcao.Pix, PixConferido: false })
+                return Task.FromResult(ResultadoDaAcao.Recusado("Nada foi gravado. Corrija o campo marcado.", new Dictionary<string, string> { ["pixConferido"] = "Confira que o PIX foi pago (no celular do paciente ou no aplicativo do banco) e marque a confirmação." }));
+            var primeira = CDML.Dominio.Financeiro.Dinheiro.Dividir(c.Preco, venda.Parcelas)[0];
+            var aPagar = venda.Recebimento is null ? c.Preco : c.Preco - primeira;
             var id = Guid.NewGuid();
-            Lista(venda.PacienteId).Insert(0, new PacoteDoPacienteNaTela(id, c.Nome, 0, c.Sessoes, SituacaoDoPacote.Ativo, relogio.Hoje.AddDays(c.ValidadeEmDias), c.Preco, c.Preco, Guid.NewGuid(), []));
-            return Task.FromResult(ResultadoDaAcao.Feito("Pacote vendido. A conta a receber já está no financeiro.", id));
+            Lista(venda.PacienteId).Insert(0, new PacoteDoPacienteNaTela(id, c.Nome, 0, c.Sessoes, SituacaoDoPacote.Ativo, relogio.Hoje.AddDays(c.ValidadeEmDias), c.Preco, aPagar, Guid.NewGuid(), []));
+            return Task.FromResult(ResultadoDaAcao.Feito(venda.Recebimento is null ? "Pacote vendido. A conta a receber já está no financeiro." : $"Pacote vendido e {Formato.Dinheiro(primeira)} recebidos.", id));
         }
     }
 
