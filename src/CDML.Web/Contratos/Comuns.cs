@@ -16,6 +16,12 @@ public sealed record ResultadoDaAcao(bool Ok, string Mensagem, IReadOnlyDictiona
         => new(false, mensagem, erros ?? new Dictionary<string, string>());
 
     public string? Erro(string campo) => Erros.TryGetValue(campo, out var e) ? e : null;
+
+    /// <summary>
+    /// A frase para um aviso, quando a tela não tem o campo do erro (ação de um botão, sem formulário): o erro do campo, que diz o
+    /// que fazer ("Escolha a sala…"), em vez de "Nada foi gravado. Corrija o campo marcado." sem campo nenhum marcado (B46).
+    /// </summary>
+    public string FraseSemCampo => Erros.Count == 0 ? Mensagem : Erros.Values.First();
 }
 
 /// <summary>Um item do que pede ação hoje. O estado e o rótulo vêm prontos ("Atrasado", "Prazo 14/11").</summary>

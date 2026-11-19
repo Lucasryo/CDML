@@ -212,7 +212,7 @@
     {
         var r = await Servico.ChamarAsync(l.AgendamentoId);
         if (r.Resultado.Ok) Notificacoes.Sucesso(r.Chamada is { } c ? $"{c.NomeNoPainel} chamado para {c.Sala}. O painel da TV já mostra." : r.Resultado.Mensagem);
-        else Notificacoes.Erro(r.Resultado.Mensagem);
+        else Notificacoes.Erro(r.Resultado.FraseSemCampo);
         await CarregarAsync();
     }
 
@@ -229,7 +229,7 @@
         if (l.AtendimentoId is { } aberto && l.Situacao == SituacaoDoAtendimentoClinico.EmAtendimento) { Nav.NavigateTo($"consultorio/atendimento/{aberto}"); return; }
         var r = await Servico.IniciarAsync(l.AgendamentoId);
         if (r.Ok && r.Id is { } id) { Nav.NavigateTo($"consultorio/atendimento/{id}"); return; }
-        Notificacoes.Erro(r.Mensagem);
+        Notificacoes.Erro(r.FraseSemCampo);
         await CarregarAsync();
     }
 
