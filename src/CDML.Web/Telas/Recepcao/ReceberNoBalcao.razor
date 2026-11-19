@@ -94,7 +94,22 @@
 
                     @if (cb.ValorSugerido is not null || cb.PodeCobrarForaDaTabela)
                     {
-                        <Abas Itens="Modos(cb)" Ativa="@_modo" AtivaChanged="TrocarModoAsync" Rotulo="Forma de pagamento" Seletor="true" />
+                        @* A forma em pílulas grandes com ícone, Pix primeiro; "Dividir" é uma ação ao lado, não mais uma forma (UX, item 10).
+                           Os ids "aba-<forma>" ficam (robôs do roteiro). *@
+                        var formas = Ordem.Where(f => cb.Formas.Any(x => x.Forma == f && x.Disponivel)).ToList();
+                        <div class="balcao-formas" role="radiogroup" aria-label="Forma de pagamento" data-formas>
+                            @foreach (var f in formas)
+                            {
+                                var chave = Chave(f);
+                                <button type="button" class="balcao-forma" role="radio" id="@($"aba-{chave}")" aria-checked="@(_modo == chave ? "true" : "false")"
+                                        @onclick="() => TrocarModoAsync(chave)" data-forma="@chave"><Icone Nome="@IconeDe(f)" /><span>@Rotulo(f)</span></button>
+                            }
+                            @if (formas.Count > 1)
+                            {
+                                <button type="button" class="balcao-forma balcao-forma--dividir" id="aba-dividir" aria-pressed="@(_modo == "dividir" ? "true" : "false")"
+                                        @onclick="@(() => TrocarModoAsync(_modo == "dividir" ? Chave(formas[0]) : "dividir"))" data-acao="dividir"><Icone Nome="mais" /><span>Dividir</span></button>
+                            }
+                        </div>
                         if (_r?.Erro("Formas") is { } erroFormas) {<p class="erro-msg" data-erro-formas><Icone Nome="erro" /><span>@erroFormas</span></p>}
                         if (cb.Formas.Where(f => !f.Disponivel).Select(f => f.Motivo).Distinct().ToList() is { Count: > 0 } fora)
                         {
@@ -240,13 +255,6 @@
         await PixSeForPreciso();
     }
 
-    private static List<Aba> Modos(CobrancaNoBalcao c)
-    {
-        var lista = Ordem.Where(f => c.Formas.Any(x => x.Forma == f && x.Disponivel)).Select(f => new Aba(Chave(f), Rotulo(f))).ToList();
-        if (lista.Count > 1) lista.Add(new Aba("dividir", "Dividir"));
-        return lista;
-    }
-
     private async Task TrocarModoAsync(string modo)
     {
         _modo = modo;
@@ -375,6 +383,13 @@
         FormaNoBalcao.Pix => "Pix",
         FormaNoBalcao.CartaoDeDebito => "Debito",
         _ => "Credito",
+    };
+
+    private static string IconeDe(FormaNoBalcao f) => f switch
+    {
+        FormaNoBalcao.Pix => "pix",
+        FormaNoBalcao.Dinheiro => "dinheiro",
+        _ => "cartao",
     };
 
     public static string Rotulo(FormaNoBalcao f) => f switch
