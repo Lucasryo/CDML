@@ -168,7 +168,7 @@
 <Flutuante Aberto="_novoNoCatalogo" OnFechar="() => _novoNoCatalogo = false" Id="catalogo" Tipo="modal modal--dialogo" Titulo="Incluir no catálogo">
     <ChildContent>
         <CampoTexto Rotulo="Nome" Id="c-nome" @bind-Valor="_cNome" Erro="@_rCatalogo?.Erro("nome")" Exemplo="Fisioterapia · 10 sessões" Maximo="120" data-foco />
-        <CampoSelecao Rotulo="Atendimento" Id="c-tipo" Opcoes="TiposDeAtendimento" @bind-Valor="_cTipo" />
+        <CampoSegmentado Rotulo="Atendimento" Id="c-tipo" Opcoes="TiposDeAtendimento" @bind-Valor="_cTipo" />
         <CampoTexto Rotulo="Código do procedimento" Id="c-codigo" @bind-Valor="_cCodigo" Opcional="true" Dica="Em branco, o pacote vale para todo atendimento deste tipo." Maximo="10" />
         <CampoTexto Rotulo="Sessões" Id="c-sessoes" @bind-Valor="_cSessoes" Numerico="true" Erro="@_rCatalogo?.Erro("sessoes")" />
         <CampoDinheiro Rotulo="Preço do pacote" Id="c-preco" @bind-Valor="_cPreco" Erro="@_rCatalogo?.Erro("preco")" />

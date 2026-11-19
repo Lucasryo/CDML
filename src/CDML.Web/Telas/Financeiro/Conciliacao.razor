@@ -185,7 +185,7 @@
                         <CampoSelecao Rotulo="Documento" Id="m-doc" Opcoes="OpcoesDeColuna(col)" @bind-Valor="_mDocumento" Opcional="true" />
                         <CampoSelecao Rotulo="Entrada (crédito)" Id="m-ent" Opcoes="OpcoesDeColuna(col)" @bind-Valor="_mEntrada" Dica="Ou uma coluna de valor com sinal." />
                         <CampoSelecao Rotulo="Saída (débito)" Id="m-sai" Opcoes="OpcoesDeColuna(col)" @bind-Valor="_mSaida" Opcional="true" />
-                        <CampoSelecao Rotulo="Formato da data" Id="m-fmt" Opcoes="FormatosDeData" @bind-Valor="_mFormato" />
+                        <CampoSegmentado Rotulo="Formato da data" Id="m-fmt" Opcoes="FormatosDeData" @bind-Valor="_mFormato" />
                     </div>
                     <div class="tabela-caixa"><div class="tabela-rolagem"><table class="tabela tabela--compacta"><caption class="so-leitor">As três primeiras linhas</caption>
                         <thead><tr>@foreach (var c in col.Colunas) {<th scope="col">@c</th>}</tr></thead>

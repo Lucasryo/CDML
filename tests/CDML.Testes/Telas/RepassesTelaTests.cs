@@ -269,7 +269,7 @@ public class RepassesTelaTests : ContextoDasTelas
         t.Find("#rg-procedimento").Click();
         t.Find("[data-escolha-popout=rg-procedimento] [data-opcao='10101012']").Click();
         t.Find("#rg-valor").Input("120");
-        t.Find("#rg-base").Change(nameof(BaseDoRepasse.Recebido));
+        t.Find($"#rg-base-{nameof(BaseDoRepasse.Recebido)}").Click();
         t.Find("#rg-de").Change("01/12/2026");
         t.Find("[data-acao=salvar-regra]").Click();
         Esperar(t, () => t.FindAll("#rg-valor-erro").Count == 1 && t.FindAll("#rg-profissional-erro").Count == 0);
@@ -428,11 +428,11 @@ public class RepassesTelaTests : ContextoDasTelas
         t.FindAll("#rg-base").Should().ContainSingle();
         t.FindAll("[data-campos-do-particular]").Should().BeEmpty();
 
-        NaFila(t, () => t.Find("#rg-origem").Change("Particular"));
+        NaFila(t, () => t.Find("#rg-origem-Particular").Click());
         Esperar(t, () => t.FindAll("[data-campos-do-particular]").Count == 1);
         t.FindAll("#rg-atendimento, #rg-calculo").Should().HaveCount(2);
         t.FindAll("#rg-base").Should().BeEmpty("no particular, o repasse é sempre sobre o dinheiro que entrou");
-        t.Find("#rg-calculo option[selected]").TextContent.Should().Be("O que entrou, depois do desconto");
+        t.Find("#rg-calculo [aria-checked=true]").TextContent.Should().Be("O que entrou, depois do desconto");
     }
 
     private sealed class SoVe : IUsuarioAtual

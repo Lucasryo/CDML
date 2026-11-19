@@ -137,7 +137,7 @@ public sealed class RoteiroDosCadastrosTests(AmbienteDosRobos ambiente) : RoboBa
         await p.GetByRole(AriaRole.Button, new() { Name = "Novo preço" }).ClickAsync();
         var janela = Ajuda.Janela(p, "Novo preço do particular");
         await Expect(janela.Locator("#np-de")).ToHaveValueAsync(Ajuda.Hoje.ToString("dd/MM/yyyy", Ajuda.PtBr));
-        await janela.Locator("#np-tipo").SelectOptionAsync(new SelectOptionValue { Label = "Exame" });
+        await janela.Locator("#np-tipo-Exame").ClickAsync();
         await janela.Locator("#np-descricao").FillAsync(descricao);
         await janela.Locator("#np-valor").FillAsync("199,90");
         s.Passo("clique DUPLO em Incluir o preço");

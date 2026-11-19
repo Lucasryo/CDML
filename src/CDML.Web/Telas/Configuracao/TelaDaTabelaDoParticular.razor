@@ -79,7 +79,7 @@
         @if (_r is { Ok: false, Erros.Count: 0 } r0) {<Aviso Tipo="erro">@r0.Mensagem</Aviso>}
         <div class="pilha g-16">
             <div class="grade grade--2">
-                <CampoSelecao Rotulo="Tipo de atendimento" Id="np-tipo" Opcoes="Tipos" Valor="@_tipo" ValorChanged="v => _tipo = v" Erro="@_r?.Erro("Tipo")" data-foco />
+                <CampoSegmentado Rotulo="Tipo de atendimento" Id="np-tipo" Opcoes="Tipos" Valor="@_tipo" ValorChanged="v => _tipo = v" Erro="@_r?.Erro("Tipo")" data-foco />
                 <CampoSelecao Rotulo="Profissional" Id="np-prof" Opcoes="@(_leitura.Dado is { } d ? Opcoes(d.Profissionais) : [])" Valor="@_profissional" ValorChanged="v => _profissional = v"
                               Erro="@_r?.Erro("Profissional")" Escolha="Todos" Opcional="true" />
             </div>
