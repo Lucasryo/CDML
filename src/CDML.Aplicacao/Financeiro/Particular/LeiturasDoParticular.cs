@@ -48,10 +48,20 @@ public sealed record DiaDoParticular(
 
 // ═════════════ Indicadores do particular ═════════════
 
+/// <summary>
+/// A taxa de faltas, num lugar só (Indicadores e Relatórios): faltas sobre o que estava marcado e se resolveu (atendidos +
+/// faltas), em percentual com uma casa, meio para longe do zero; nulo sem nada marcado. Cancelado não entra.
+/// </summary>
+public static class TaxaDeFaltas
+{
+    public static decimal? De(int atendidos, int faltas) =>
+        atendidos + faltas == 0 ? null : Math.Round(faltas * 100m / (atendidos + faltas), 1, MidpointRounding.AwayFromZero);
+}
+
 public sealed record ProfissionalNoPeriodo(Guid ProfissionalId, string Nome, int Atendimentos, int Faltas, decimal Recebido)
 {
     /// <summary>Faltas sobre o que estava marcado (atendidos + faltas), em percentual com uma casa; nulo sem nada marcado.</summary>
-    public decimal? TaxaDeFaltas => Atendimentos + Faltas == 0 ? null : Math.Round(Faltas * 100m / (Atendimentos + Faltas), 1, MidpointRounding.AwayFromZero);
+    public decimal? TaxaDeFaltas => Particular.TaxaDeFaltas.De(Atendimentos, Faltas);
 }
 
 public sealed record DiaNoPeriodo(DateOnly Dia, int Atendimentos, int Faltas, decimal Recebido);
@@ -80,6 +90,9 @@ public interface ILeiturasDoParticular
 
     /// <summary>Indicadores do período (as duas datas inclusive, até 366 dias).</summary>
     Task<IndicadoresDoParticular> IndicadoresAsync(DateOnly inicio, DateOnly fim, CancellationToken ct = default);
+
+    /// <summary>O que entrou no balcão entre as datas (inclusive), por forma: a mesma conta do Início, para um período.</summary>
+    Task<RecebidoNoDia> RecebidoAsync(DateOnly inicio, DateOnly fim, CancellationToken ct = default);
 }
 
 /// <summary>
@@ -95,7 +108,7 @@ public sealed class LeiturasDoParticular(IDadosDoFinanceiro dados, IUsuarioAtual
     {
         ExigirVer();
         var d = dia ?? Hoje;
-        var recebido = await RecebidoAsync(d, d, ct).ConfigureAwait(false);
+        var recebido = await RecebidoNoPeriodoAsync(d, d, ct).ConfigureAwait(false);
         var caixas = await CaixasAsync(d, ct).ConfigureAwait(false);
         var atendimentos = await AtendimentosAsync(d, ct).ConfigureAwait(false);
         var aReceber = await AReceberAsync(d, ct).ConfigureAwait(false);
@@ -148,13 +161,19 @@ public sealed class LeiturasDoParticular(IDadosDoFinanceiro dados, IUsuarioAtual
 
         return new IndicadoresDoParticular(inicio, fim, totalRecebido, recebimentos.Count,
             recebimentos.Count == 0 ? null : Dinheiro.Arredondar(totalRecebido / recebimentos.Count),
-            atendidos, faltas, atendidos + faltas == 0 ? null : Math.Round(faltas * 100m / (atendidos + faltas), 1, MidpointRounding.AwayFromZero),
+            atendidos, faltas, TaxaDeFaltas.De(atendidos, faltas),
             porProfissional, porDia);
+    }
+
+    public Task<RecebidoNoDia> RecebidoAsync(DateOnly inicio, DateOnly fim, CancellationToken ct = default)
+    {
+        ExigirVer();
+        return fim < inicio ? RecebidoNoPeriodoAsync(fim, inicio, ct) : RecebidoNoPeriodoAsync(inicio, fim, ct);
     }
 
     // ───────────── Peças ─────────────
 
-    private async Task<RecebidoNoDia> RecebidoAsync(DateOnly de, DateOnly ate, CancellationToken ct)
+    private async Task<RecebidoNoDia> RecebidoNoPeriodoAsync(DateOnly de, DateOnly ate, CancellationToken ct)
     {
         var recebimentos = await Dados.ListarAsync(Dados.Ler<RecebimentoNoBalcao>().Where(r => r.Data >= de && r.Data <= ate && r.EstornadoEm == null), ct).ConfigureAwait(false);
         var partes = recebimentos.SelectMany(r => r.Partes).ToList();
