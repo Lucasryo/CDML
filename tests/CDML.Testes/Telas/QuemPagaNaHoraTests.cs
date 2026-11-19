@@ -54,6 +54,13 @@ public class QuemPagaNaHoraTests : ContextoDasTelas
         pedidos.Should().Equal("Gráfica Nova");
         t.FindAll("[data-escolha-popout]").Should().BeEmpty("o cadastro abre no lugar da escolha");
 
+        // O nome exato de uma opção que já existe (sem acento e sem caixa): nada de cadastrar de novo.
+        t.Find("#ce").Click();
+        t.Find("[data-escolha-busca]").Input("fornecedor exemplo 3");
+        t.FindAll("[data-escolha-cadastrar]").Should().BeEmpty("o digitado já é uma opção: cadastrar criaria um duplicado");
+        t.Find("[data-escolha-busca]").Input("Fornecedor Exemplo 3 Filial");
+        t.FindAll("[data-escolha-cadastrar]").Should().ContainSingle("nome diferente pode ser cadastrado");
+
         var sem = RenderComponent<CampoEscolha>(p => p.Add(c => c.Rotulo, "Credor").Add(c => c.Id, "ce2").Add(c => c.Opcoes, opcoes));
         sem.Find("#ce2").Click();
         sem.FindAll("[data-escolha-cadastrar]").Should().BeEmpty("sem a permissão de cadastrar, a tela não liga o evento");

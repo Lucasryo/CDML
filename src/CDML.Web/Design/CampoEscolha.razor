@@ -80,7 +80,7 @@ else
                                 }
                             </div>
                         }
-                        @if (AoCadastrar.HasDelegate)
+                        @if (AoCadastrar.HasDelegate && !JaExiste)
                         {
                             <div class="campo-escolha__cadastrar">
                                 <Botao Tipo="texto" Compacto="true" Icone="mais" OnClick="CadastrarAsync" data-escolha-cadastrar>@TextoDoCadastro</Botao>
@@ -183,6 +183,9 @@ else
         _ativo = Math.Max(0, _visiveis.ToList().FindIndex(o => o.Disponivel));
     }
 
+    /// <summary>O digitado já é o nome de uma opção (sem acento e sem caixa): oferecer cadastrar de novo criaria um duplicado.</summary>
+    private bool JaExiste => BuscaDeEscolha.Normalizar(_termo) is { Length: > 0 } t && Opcoes.Any(o => BuscaDeEscolha.Normalizar(o.Rotulo) == t);
+
     private string TextoDoCadastro => _termo.Trim().Length == 0 ? $"{RotuloDoCadastro} novo" : $"{RotuloDoCadastro} “{_termo.Trim()}”";
 
     private async Task CadastrarAsync()
@@ -197,7 +200,7 @@ else
     {
         if (_visiveis.Count == 0)
         {
-            if (e.Key == "Enter" && AoCadastrar.HasDelegate && _termo.Trim().Length > 0) await CadastrarAsync();
+            if (e.Key == "Enter" && AoCadastrar.HasDelegate && _termo.Trim().Length > 0 && !JaExiste) await CadastrarAsync();
             return;
         }
         // Na grade (pílulas lado a lado) as setas para os lados também andam; na lista, só para cima e para baixo.
