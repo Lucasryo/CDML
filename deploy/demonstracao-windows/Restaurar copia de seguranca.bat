@@ -115,7 +115,13 @@ goto pausa
 
 :listar
 set /a N+=1
-echo   %N%. %~1
+rem cdml-AAAA-MM-DD_HHMMSS vira "DD/MM/AAAA HH:MM · versão X" (a versão vem do VERSAO.txt da cópia).
+set "D=%~1"
+set "VER="
+if exist "%DESTINO%\%~1\VERSAO.txt" set /p VER=<"%DESTINO%\%~1\VERSAO.txt"
+set "QUANDO=%D:~13,2%/%D:~10,2%/%D:~5,4% %D:~16,2%:%D:~18,2%"
+if defined VER echo   %N%. %QUANDO% · versão %VER%
+if not defined VER echo   %N%. %QUANDO%
 goto :eof
 :pegar
 set /a N+=1

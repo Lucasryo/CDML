@@ -25,6 +25,9 @@ PARA EXPERIMENTAR
   voltam ao começo. A sua senha e o seu aplicativo continuam valendo.
 
 CÓPIA DE SEGURANÇA
+- Nesta demonstração, a cópia guarda a sua senha, o aplicativo autenticador e as chaves; os dados de teste
+  voltam ao começo a cada abertura, com ou sem cópia. Na instalação com os dados da clínica, a cópia guarda
+  tudo o que foi feito nas telas.
 - O "Iniciar CDML" faz sozinho uma cópia por dia, na primeira abertura do dia, e sempre antes de uma versão
   nova do CDML mexer no banco (sem a cópia, a versão nova não é aplicada). Ficam as 30 mais novas.
 - Para fazer uma a mais agora: com o "Iniciar CDML" aberto, dê dois cliques em "Fazer copia de seguranca.bat".
