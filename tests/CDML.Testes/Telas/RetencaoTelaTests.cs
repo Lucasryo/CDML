@@ -123,7 +123,10 @@ public class RetencaoTelaTests : ContextoDasTelas
         Escolher(t, "Fábio Guimarães Rocha");
         t.FindAll(".flutua__pe .botao--principal").Should().ContainSingle().Which.TextContent.Should().Contain("Registrar contato");
         t.FindAll("[data-sem-aceite]").Should().ContainSingle();
-        t.FindAll("[data-acao=aceite]").Should().ContainSingle();
+        t.FindAll("[data-acao=aceite]").Should().BeEmpty("o aceite mora no menu Mais ações, o rodapé fica numa altura só");
+        NaFila(t, () => t.Find("[data-detalhe] [data-menu-da-linha^=mais-], .flutua__pe [data-menu-da-linha^=mais-]").Click());
+        t.FindAll("[data-item-do-menu=aceite]").Should().ContainSingle();
+        t.FindAll("[data-item-do-menu=nao-receber]").Should().ContainSingle();
     }
 
     [Fact]
