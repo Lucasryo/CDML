@@ -110,6 +110,9 @@ public sealed partial class HospedeiroDeTeste : IAsyncDisposable
 
     public NavegadorDeTeste NovoNavegador() => new(_app.GetTestServer());
 
+    /// <summary>Cliente HTTP cru, sem cookie nem antiforgery: para conferir o que um visitante sem sessão alcança.</summary>
+    public HttpClient NovoClienteSemSessao() => _app.GetTestServer().CreateClient();
+
     /// <summary>O comando de implantação, como o operador o roda: devolve a senha provisória impressa.</summary>
     public async Task<string> CriarGestorPeloComandoAsync(string email)
     {
