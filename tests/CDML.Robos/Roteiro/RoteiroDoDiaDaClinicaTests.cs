@@ -215,12 +215,17 @@ public sealed partial class RoteiroDoDiaDaClinicaTests(AmbienteDosRobos ambiente
         {
             await PerfilAsync(s, "recepcao");
             await Menu.IrAsync(s, "Recepção", "Recados e pendências");
-            var aba = p.Locator("[role=tab]").Filter(new() { HasTextRegex = new Regex("Retornos") });
-            if (await aba.CountAsync() > 0)
+            // A aba precisa ficar escolhida: logo depois de abrir, a tela ainda se redesenha e um clique cedo se perde (a captura
+            // das 00h21 de 19/11 ficou em Recados, e o robô procurava o paciente na tabela errada). Clica até aria-selected.
+            var aba = p.Locator("[role=tab]").Filter(new() { HasTextRegex = new Regex("Retornos") }).First;
+            await s.EsperarAsync();
+            for (var tentativa = 1; tentativa <= 3 && await aba.GetAttributeAsync("aria-selected") != "true"; tentativa++)
             {
-                await aba.First.ClickAsync();
+                await aba.ClickAsync();
+                await p.WaitForTimeoutAsync(500 * tentativa);
             }
 
+            await Expect(aba).ToHaveAttributeAsync("aria-selected", "true");
             await s.EsperarAsync();
             var linha = p.Locator("tbody tr").Filter(new() { HasText = nome });
             if (await linha.CountAsync() == 0)
