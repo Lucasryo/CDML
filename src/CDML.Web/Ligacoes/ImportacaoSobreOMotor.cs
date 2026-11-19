@@ -37,4 +37,18 @@ public sealed class ImportacaoSobreOMotor(IImportacaoPorPlanilha servico) : IImp
             return new ImportacaoFeita(false, ex.Message, []);
         }
     }
+
+    /// <summary>As linhas (com erro ou recusadas) num CSV com o motivo, para a pessoa corrigir na planilha. ";" e aspas, como o Excel.</summary>
+    public static string CsvDasLinhas(IEnumerable<LinhaLida> linhas)
+    {
+        ArgumentNullException.ThrowIfNull(linhas);
+        static string Celula(string? texto) => '"' + (texto ?? string.Empty).Replace("\"", "\"\"", StringComparison.Ordinal) + '"';
+        var csv = new System.Text.StringBuilder("linha;registro;motivo\r\n");
+        foreach (var l in linhas)
+        {
+            csv.Append(l.Numero.ToString(System.Globalization.CultureInfo.InvariantCulture)).Append(';').Append(Celula(l.Resumo)).Append(';').Append(Celula(l.Motivo)).Append("\r\n");
+        }
+
+        return csv.ToString();
+    }
 }

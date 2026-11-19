@@ -169,7 +169,7 @@
         catch (Exception ex)
         {
             Log.LogError(ex, "Importar planilhas: a gravação falhou");
-            _falha = "A importação parou no meio. Escolha a mesma planilha de novo: a prévia mostra o que já entrou (\"Já existe\") e o que falta.";
+            _falha = "A importação parou no meio. Escolha a mesma planilha de novo: a prévia mostra o que já entrou e o que falta.";
             Trocar();
             return;
         }
@@ -181,13 +181,7 @@
     /// <summary>As linhas com erro (ou recusadas) num CSV, com o motivo, para corrigir na planilha.</summary>
     private async Task BaixarComErroAsync(IEnumerable<LinhaLida> linhas)
     {
-        var csv = new StringBuilder("linha;registro;motivo\r\n");
-        foreach (var l in linhas)
-        {
-            csv.Append(System.Globalization.CultureInfo.InvariantCulture, $"{l.Numero};\"{l.Resumo.Replace("\"", "\"\"", StringComparison.Ordinal)}\";\"{(l.Motivo ?? string.Empty).Replace("\"", "\"\"", StringComparison.Ordinal)}\"\r\n");
-        }
-
-        var bytes = Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(csv.ToString())).ToArray();
+        var bytes = Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(ImportacaoSobreOMotor.CsvDasLinhas(linhas))).ToArray();
         try { await JS.InvokeVoidAsync("cdml.baixar", "linhas-com-erro.csv", "text/csv", Convert.ToBase64String(bytes)); }
         catch (JSException) { _falha = "O navegador não baixou o arquivo das linhas com erro. Tente de novo."; }
     }
