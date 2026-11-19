@@ -1,0 +1,90 @@
+using CDML.Aplicacao.Acesso;
+using CDML.Dominio.Acesso;
+using CDML.Aplicacao.Implantacao;
+using CDML.Aplicacao.Portas;
+using CDML.Web.Contratos;
+using CDML.Web.Entrada.Sessao;
+
+namespace CDML.Web.Ligacoes;
+
+/// <summary>
+/// Os fatos da primeira configuração, lidos dos MESMOS contratos que as telas de Cadastros usam (dados da clínica,
+/// profissionais, salas, grade, tabela do particular, contas, usuários). Só junta e conta: quando um passo está pronto quem
+/// decide é <see cref="RoteiroDaPrimeiraConfiguracao"/>. Como fala com os contratos das telas, vale igual no real e na prévia.
+/// Uma leitura que falha (ou que a pessoa não pode fazer) vira "não lido" naquele passo, sem apagar os outros.
+/// </summary>
+public sealed partial class PrimeiraConfiguracaoSobreAsTelas(IUsuarioAtual usuario, ILogger<PrimeiraConfiguracaoSobreAsTelas> log,
+    IIntegracoesDaClinica? integracoes = null, IProfissionaisDaClinica? profissionais = null, IFilaNaTela? fila = null,
+    IAgendaNaTela? agenda = null, ITabelaDoParticularNaTela? particular = null, ICadastros? cadastros = null,
+    EscopoDeOperacao? operacao = null) : IPrimeiraConfiguracao
+{
+    public async Task<RoteiroAvaliado> AvaliarAsync(CancellationToken ct = default)
+    {
+        // Em sequência, de propósito: cada contrato abre o próprio escopo, mas leitura composta não corre em paralelo (licoes §6).
+        var clinica = await LerAsync("dados da clínica", async () => integracoes is null ? null : CamposQueFaltam((await integracoes.LerAsync(ct)).Clinica), ct);
+        var lista = await LerAsync("profissionais", async () => profissionais is null ? null : await profissionais.ListarAsync(false, ct), ct);
+        var salas = await LerAsync("salas", async () => fila is null ? (int?)null : (await fila.SalasAsync(ct)).Count(s => s.Ativa), ct);
+        var semGrade = await LerAsync("grade", async () => agenda is null ? (int?)null : (await agenda.ProfissionaisAsync(ct)).Count(p => !p.Configurada), ct);
+        var tabela = await LerAsync("tabela do particular", async () => particular is null ? null : await particular.LerAsync(ct), ct);
+        var caixa = await LerAsync("contas", async () => cadastros is null ? (bool?)null
+            : (await cadastros.ContasAsync(ct)).Any(c => c.Ativa && c.Tipo == TipoDeContaFinanceira.Caixa), ct);
+        var outros = await LerAsync("usuários", () => OutrosUsuariosAsync(ct), ct);
+
+        return RoteiroDaPrimeiraConfiguracao.Avaliar(new FatosDaClinica(
+            clinica,
+            lista?.Count,
+            lista?.Count(p => string.IsNullOrWhiteSpace(p.NumeroNoConselho) || string.IsNullOrWhiteSpace(p.Especialidade)),
+            salas,
+            semGrade,
+            tabela?.Precos.Count(p => p.Vigente),
+            caixa,
+            tabela is null ? null : FormasQueFaltam(tabela.Contas),
+            outros));
+    }
+
+    /// <summary>Os campos que vão para os documentos impressos e os recibos, na ordem da tela de dados da clínica.</summary>
+    public static IReadOnlyList<string> CamposQueFaltam(DadosDaClinica c)
+    {
+        ArgumentNullException.ThrowIfNull(c);
+        return new (string? Valor, string Nome)[]
+            {
+                (c.NomeDeExibicao, "o nome da clínica"), (c.RazaoSocial, "a razão social"), (c.Cnpj, "o CNPJ"), (c.Endereco, "o endereço"), (c.Telefone, "o telefone"),
+            }
+            .Where(x => string.IsNullOrWhiteSpace(x.Valor)).Select(x => x.Nome).ToList();
+    }
+
+    public static IReadOnlyList<string> FormasQueFaltam(CDML.Aplicacao.Recepcao.ContasDoBalcao c)
+    {
+        ArgumentNullException.ThrowIfNull(c);
+        return new (Guid? Valor, string Nome)[]
+            {
+                (c.ContaDoPixId, "a conta do PIX"), (c.ContaDosCartoesId, "a conta dos cartões"), (c.CategoriaDaReceitaId, "a categoria da receita"),
+            }
+            .Where(x => x.Valor is null).Select(x => x.Nome).ToList();
+    }
+
+    /// <summary>Só quem administra acessos lê a lista de usuários; para os outros o passo fica "não lido", com a frase de quem confere.</summary>
+    private async Task<int?> OutrosUsuariosAsync(CancellationToken ct)
+    {
+        if (operacao is null || !usuario.Pode(PermissoesDoAcesso.Gerenciar)) return null;
+        await using var escopo = operacao.Abrir();
+        var lista = await escopo.ServiceProvider.GetRequiredService<ServicoDeUsuarios>().ListarAsync(ct);
+        return lista.Count(u => u.Ativo && u.Id != usuario.Id);
+    }
+
+    private async Task<T?> LerAsync<T>(string oque, Func<Task<T?>> ler, CancellationToken ct)
+    {
+        try
+        {
+            return await ler();
+        }
+        catch (Exception e) when (!ct.IsCancellationRequested && e is not OutOfMemoryException)
+        {
+            NaoLeu(log, e, oque);
+            return default;
+        }
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Primeira configuração: não consegui ler {Oque}.")]
+    private static partial void NaoLeu(ILogger logger, Exception erro, string oque);
+}

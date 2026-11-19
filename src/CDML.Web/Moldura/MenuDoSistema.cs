@@ -4,7 +4,6 @@ using Fin = CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro;
 namespace CDML.Web.Moldura;
 
 /// <summary>Um item do menu: endereço, rótulo, ícone e a chave da contagem do que pede ação (opcional).</summary>
-/// <param name="EmConstrucao">Leva à página honesta de "em construção" desta etapa.</param>
 /// <param name="Fase2">Aparece desabilitado, com a marca "fase 2": sem rota, sem tela, sem contador (blazor-f1.md §8).</param>
 /// <param name="Atalho">A letra do atalho "G e a letra" (como no Linear): G R abre a Recepção do dia. Fora de campo de texto.</param>
 public sealed record ItemDoMenu(string Href, string Rotulo, string Icone, string? ChaveDaContagem = null, bool EmConstrucao = false, bool Fase2 = false, char? Atalho = null)
@@ -21,8 +20,8 @@ public sealed record GrupoDoMenu(string Titulo, string Icone, string Subtitulo, 
 public sealed record AcaoDoComando(string Href, string Rotulo, string Icone, string? Permissao = null);
 
 /// <summary>
-/// O menu, numa sidebar só (pedido do dono, 16/11/2026): cada módulo é uma seção recolhível com os itens embaixo; partes da
-/// Configuração aparecem e levam a "em construção", para a clínica ver o caminho sem que a tela prometa o que não faz.
+/// O menu, numa sidebar só (pedido do dono, 16/11/2026): cada módulo é uma seção recolhível com os itens embaixo. Todo item
+/// leva a uma tela de verdade; o que ainda não existe aparece só como "fase 2", desabilitado.
 /// </summary>
 public static class MenuDoSistema
 {
@@ -90,7 +89,7 @@ public static class MenuDoSistema
         ]),
         new("Cadastros", "ajustes", "Configuração",
         [
-            new("configuracao/inicial", "Primeira configuração", "roteiro", EmConstrucao: true),
+            new("configuracao/inicial", "Primeira configuração", "roteiro"),
             new("configuracao/convenios", "Convênios e preços", "convenio"),
             new("configuracao/particular", "Tabela do particular", "dinheiro"),
             new("configuracao/profissionais", "Profissionais da clínica", "pessoa"),
