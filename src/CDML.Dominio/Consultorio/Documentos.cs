@@ -44,6 +44,8 @@ public sealed class Prescricao
             throw new RegraVioladaException("Escreva pelo menos um item da prescrição.", "itens");
         }
 
+        // Notificação de receita (amarela ou azul) não sai em papel comum: requisito sanitário L6.
+        RegrasDaNotificacaoDeReceita.Conferir(lista);
         return new Prescricao
         {
             Id = Guid.NewGuid(), AtendimentoId = atendimento.Id, PacienteId = atendimento.PacienteId, ProfissionalId = atendimento.ProfissionalId, Itens = lista,
