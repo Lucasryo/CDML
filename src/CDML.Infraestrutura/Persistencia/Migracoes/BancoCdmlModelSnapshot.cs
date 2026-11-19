@@ -4579,6 +4579,65 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                     b.ToTable("Titulos", "cdml");
                 });
 
+            modelBuilder.Entity("CDML.Dominio.Portal.AcessoDoPaciente", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("Ativo")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTimeOffset?>("BloqueadoAte")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CarimboDeSeguranca")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CriadoEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CriadoPor")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<int>("FalhasSeguidas")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("HashDaSenha")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<Guid>("PacienteId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("SenhaGeradaEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("TrocarSenhaNoProximoAcesso")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTimeOffset?>("UltimaEntradaEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Usuario")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PacienteId")
+                        .IsUnique();
+
+                    b.HasIndex("Usuario")
+                        .IsUnique();
+
+                    b.ToTable("portal_acessos_pacientes", "cdml");
+                });
+
             modelBuilder.Entity("CDML.Dominio.Recepcao.AgendaDoProfissional", b =>
                 {
                     b.Property<Guid>("Id")
@@ -8197,6 +8256,15 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                         .IsRequired();
 
                     b.Navigation("Rateio");
+                });
+
+            modelBuilder.Entity("CDML.Dominio.Portal.AcessoDoPaciente", b =>
+                {
+                    b.HasOne("CDML.Dominio.Cadastros.Contraparte", null)
+                        .WithMany()
+                        .HasForeignKey("PacienteId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("CDML.Dominio.Recepcao.AgendaDoProfissional", b =>
