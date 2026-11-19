@@ -17,7 +17,7 @@ namespace CDML.Aplicacao.Recepcao;
 /// pede, o financeiro estorna.
 /// </summary>
 public sealed class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAtual usuario, IRelogio relogio, ICalendarioDeDiasUteis calendario, IGeradorDePix geradorDePix)
-    : BaseDaRecepcao(dados, usuario, relogio, calendario), IServicoDoBalcao, IContaDoAtendimento
+    : BaseDaRecepcao(dados, usuario, relogio, calendario), IServicoDoBalcao, IContaDoAtendimento, IPagamentoDoAtendimento
 {
     private const string JustificativaCega = "Contagem cega do balcão: a diferença vai para a conferência do financeiro.";
 
@@ -114,6 +114,29 @@ public sealed class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAtual usua
     /// O atendimento já saiu de um pacote (sessão baixada e não devolvida): o paciente pagou o pacote, então o balcão não cobra
     /// a consulta de novo. Devolver a sessão (com motivo) libera a cobrança.
     /// </summary>
+    /// <summary>
+    /// A porta da trava "Chamar/Iniciar só com pagamento" (rodada v13; assinatura combinada com o Financeiro CDML): o mesmo critério
+    /// do <see cref="CobrancaAsync"/>, só leitura, sem permissão e sem salvar. Nulo: convênio, falta ou cancelado, outro dia, sessão de
+    /// pacote, já recebido no balcão, conta do atendimento quitada, ou sem preço na tabela e sem conta. Senão: o saldo da conta do
+    /// atendimento ou, sem conta, o valor da tabela (consulta mais procedimentos).
+    /// </summary>
+    public async Task<decimal?> FaltaReceberParaEntrarAsync(Guid agendamentoId, CancellationToken ct = default)
+    {
+        var a = await Dados.PrimeiroAsync(Dados.Ler<Agendamento>().Where(x => x.Id == agendamentoId), ct).ConfigureAwait(false);
+        if (a is null || a.ConvenioId is not null || a.Data != Hoje || a.Situacao is SituacaoDoAgendamento.Faltou or SituacaoDoAgendamento.Cancelado) return null;
+        if (await CobertoPorPacoteAsync(a.Id, ct).ConfigureAwait(false) is not null) return null;
+        if (await Dados.ExisteAsync(Dados.Ler<RecebimentoNoBalcao>().Where(r => r.AgendamentoId == a.Id && r.EstornadoEm == null), ct).ConfigureAwait(false)) return null;
+        var titulo = await TituloDoAtendimentoAsync(a.Id, rastrear: false, ct).ConfigureAwait(false);
+        if (titulo is not null)
+        {
+            var saldo = titulo.Parcelas.Sum(p => p.Saldo);
+            return saldo > 0m ? saldo : null;
+        }
+
+        var total = await ValorDaTabelaAsync(a, await PrecoAsync(a, ct).ConfigureAwait(false), ct).ConfigureAwait(false);
+        return total is > 0m ? total : null;
+    }
+
     private async Task<string?> CobertoPorPacoteAsync(Guid agendamentoId, CancellationToken ct)
     {
         var pacote = await Dados.PrimeiroAsync(
