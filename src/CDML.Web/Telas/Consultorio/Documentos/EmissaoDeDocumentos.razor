@@ -39,7 +39,7 @@
         var busca = _busca.Trim();
         var pacientes = fila.Linhas.Where(l => busca.Length == 0 || l.Paciente.Contains(busca, StringComparison.CurrentCultureIgnoreCase)).ToList();
         <div class="documentos-busca">
-            <CampoTexto Rotulo="Paciente" Id="dc-busca" Valor="@_busca" ValorChanged="v => _busca = v ?? string.Empty" Exemplo="Nome do paciente" Dica="Os seus pacientes de hoje, pela ordem do dia." />
+            <CampoTexto Rotulo="Paciente" Id="dc-busca" Valor="@_busca" ValorChanged="v => _busca = v ?? string.Empty" Exemplo="Nome do paciente" Dica="Os seus pacientes de hoje: quem falta atender vem primeiro." />
         </div>
         if (pacientes.Count == 0)
         {
