@@ -74,6 +74,7 @@ public static class RegistroDasTelas
         Ligar<ITermoEDocumentosNaTela, Ligacoes.TermoEDocumentosSobreOMotor>(servicos);
         Ligar<IFaltasNaTela, Ligacoes.FaltasSobreOMotor>(servicos);
         Ligar<IReciboAnualNaTela, Ligacoes.ReciboAnualSobreOMotor>(servicos);
+        Ligar<IVisaoDoConsultorioNaTela, Ligacoes.VisaoDoConsultorioSobreOMotor>(servicos);
         Ligar<IAcessoDoPortalNaTela, Ligacoes.AcessoDoPortalSobreOMotor>(servicos);
         Ligar<IRecadosInternosNaTela, Ligacoes.RecadosInternosSobreOMotor>(servicos);
         Ligar<IConsultorioNaTela, Ligacoes.ConsultorioSobreOMotor>(servicos);
@@ -185,6 +186,7 @@ public static class RegistroDasTelas
         servicos.AddScoped<IEspecialidadesNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Especialidades(sp));
         servicos.AddScoped<IFaltasNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Faltas(sp));
         servicos.AddScoped<IReciboAnualNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().ReciboAnual(sp));
+        servicos.AddScoped<IVisaoDoConsultorioNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().VisaoDoConsultorio(sp));
         servicos.AddScoped<IAcessoDoPortalNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().AcessoDoPortal(sp));
         // O portal do paciente na prévia: o mesmo serviço, sobre os dados fictícios da recepção (quem ganhou acesso na prévia entra).
         servicos.AddScoped<CDML.Aplicacao.Portal.IServicoDoPortalDoPaciente>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().PortalDoPaciente(sp));

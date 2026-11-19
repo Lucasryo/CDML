@@ -7,6 +7,11 @@ on:
 
 # Custo (decisão de 19/11/2026, docs/decisoes/custo-do-ci.md): um push novo no mesmo PR cancela a execução anterior,
 # que já não vale; na main nada se cancela (cada merge é conferido inteiro e a falha vira issue).
+# Token do GITHUB_TOKEN só de leitura por padrão (auditoria de segurança, 19/11/2026); o job que abre issue pede a
+# permissão dele mesmo.
+permissions:
+  contents: read
+
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -79,6 +84,14 @@ jobs:
         run: dotnet build CDML.sln -c Release -warnaserror
       - name: Testes
         run: dotnet test CDML.sln -c Release --no-build --logger "console;verbosity=normal"
+      # Pacotes com vulnerabilidade conhecida, inclusive os indiretos (o NuGetAudit do .NET 8 só olha os diretos).
+      # Segundos no mesmo job. Por ora vira AVISO no PR; depois da primeira execução limpa, trocar o aviso por "exit 1".
+      - name: Pacotes vulneráveis
+        run: |
+          dotnet list CDML.sln package --vulnerable --include-transitive 2>&1 | tee vulneraveis.txt
+          if grep -q "has the following vulnerable packages" vulneraveis.txt; then
+            echo "::warning title=Pacotes vulneráveis::Há pacote com vulnerabilidade conhecida; veja o passo 'Pacotes vulneráveis'."
+          fi
 
   # O robô do roteiro: um navegador de verdade faz o dia da recepção, do faturamento e do financeiro e abre
   # todas as telas em 1366 e 1024 px, sobre a prévia (dados fictícios). Ver docs/decisoes/robos-de-teste.md.

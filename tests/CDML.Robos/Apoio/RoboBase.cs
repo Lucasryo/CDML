@@ -11,13 +11,17 @@ public abstract class RoboBase(AmbienteDosRobos ambiente)
 {
     protected AmbienteDosRobos Ambiente { get; } = ambiente;
 
-    protected async Task RodarAsync(string robo, Func<Sessao, Task> corpo, int largura = 1366)
+    /// <param name="altura">A altura da janela (800 no computador; 844 no celular e 1024 no tablet em pé).</param>
+    /// <param name="toque">Aparelho de toque (celular e tablet): o navegador se comporta como o do celular (pointer: coarse).</param>
+    protected async Task RodarAsync(string robo, Func<Sessao, Task> corpo, int largura = 1366, int altura = 800, bool toque = false)
     {
         await using var contexto = await Ambiente.Navegador.NewContextAsync(new()
         {
             BaseURL = Ambiente.Servidor.Endereco,
             StorageStatePath = Ambiente.ArquivoDaSessao,
-            ViewportSize = new() { Width = largura, Height = 800 },
+            ViewportSize = new() { Width = largura, Height = altura },
+            HasTouch = toque,
+            IsMobile = toque && largura < 600,
             Locale = "pt-BR",
             TimezoneId = "America/Sao_Paulo",
         });

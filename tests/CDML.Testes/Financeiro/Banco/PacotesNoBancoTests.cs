@@ -93,6 +93,13 @@ public class PacotesNoBancoTests
         // O balcão não cobra de novo o que saiu do pacote.
         (await a.Servico<IServicoDoBalcao>().CobrancaAsync(at1))!.Impedimento.Should().Be("Coberto pelo pacote Consultas · 3 sessões: nada a cobrar no balcão.");
 
+        // Devolver é só do Financeiro (decisão do dono, 19/11): quem só recebe no balcão não devolve.
+        a.Usuario.Entrar("Joana Recepção", [PermissoesDaRecepcao.Ver, PermissoesDaRecepcao.ReceberNoBalcao]);
+        (await pacotes.DevolverSessaoAsync(s1.Valor!.ConsumoId, "Atendimento lançado por engano")).Sucesso.Should().BeFalse("a recepção não devolve sessão");
+        a.Usuario.Entrar("Renata Gestora", [.. UsuarioFalso.TodasAsPermissoes, PermissoesDoParticular.ConfigurarTabelaDoParticular,
+            PermissoesDaRecepcao.Ver, PermissoesDaRecepcao.CadastrarPaciente, PermissoesDaRecepcao.Agendar, PermissoesDaRecepcao.RegistrarChegada,
+            PermissoesDaRecepcao.ConfigurarAgenda, PermissoesDaRecepcao.ReceberNoBalcao]);
+
         // Devolver: com motivo; a sessão volta ao saldo e fica na trilha.
         (await pacotes.DevolverSessaoAsync(s1.Valor!.ConsumoId, "")).Sucesso.Should().BeFalse("devolver pede motivo");
         (await pacotes.DevolverSessaoAsync(s1.Valor.ConsumoId, "Atendimento lançado por engano")).Sucesso.Should().BeTrue();

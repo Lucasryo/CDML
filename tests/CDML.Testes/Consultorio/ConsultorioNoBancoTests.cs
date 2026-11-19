@@ -85,8 +85,8 @@ public partial class ConsultorioNoBancoTests
         a.Usuario.Entrar("Joana Recepção", DaRecepcao, Guid.NewGuid());
         var turnos = Enumerable.Range(1, 5).Select(d => new TurnoInformado((DayOfWeek)d, new TimeOnly(8, 0), new TimeOnly(17, 0))).ToList();
         var agenda = a.Servico<IServicoDaAgenda>();
-        (await agenda.DefinirGradeAsync(new DadosDaGrade(prof, 30, turnos, Consulta, usuario))).Sucesso.Should().BeTrue();
-        (await agenda.DefinirGradeAsync(new DadosDaGrade(outro, 30, turnos, Consulta, outroUsuario))).Sucesso.Should().BeTrue();
+        await a.Usuario.ComAsync(CDML.Dominio.Acesso.PermissoesDoAcesso.Gerenciar, async () => { (await agenda.DefinirGradeAsync(new DadosDaGrade(prof, 30, turnos, Consulta, usuario))).Sucesso.Should().BeTrue(); }); // ligar é do Master (dono, 19/11)
+        await a.Usuario.ComAsync(CDML.Dominio.Acesso.PermissoesDoAcesso.Gerenciar, async () => { (await agenda.DefinirGradeAsync(new DadosDaGrade(outro, 30, turnos, Consulta, outroUsuario))).Sucesso.Should().BeTrue(); }); // ligar é do Master (dono, 19/11)
         var paciente = await a.Servico<IServicoDePacientes>().CadastrarAsync(new DadosDoPaciente("Lívia Exemplo Prado", null, new DateOnly(1990, 5, 20), null,
             SexoDoPaciente.Feminino, "(11) 90000-0002", null, null, null, false, false, false, null, null, null, null, null, null));
         paciente.Sucesso.Should().BeTrue(paciente.Mensagem);

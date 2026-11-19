@@ -17,7 +17,7 @@ public interface IServicoDosDadosDoPaciente
     /// <summary>
     /// Recepcao.TermoDeDados. "Dados deste paciente" (LGPD, art. 18, II e V): a cópia do que a clínica guarda sobre UM
     /// paciente (cadastro, agenda, financeiro, faturamento) num ZIP de CSVs, para entregar ao titular. O prontuário não entra:
-    /// é entregue pelo profissional (CFM), não pela recepção.
+    /// é entregue pelo profissional (CFM), não pela recepção. Nem o recado sobre saúde e a trilha clínica (<see cref="DadoDeSaudeNaExportacao"/>).
     /// </summary>
     Task<Resultado<ArquivoGerado>> GerarAsync(Guid pacienteId, CancellationToken ct = default);
 }
@@ -56,7 +56,8 @@ public sealed class ServicoDosDadosDoPaciente(IDadosDoFinanceiro dados, IUsuario
                 }
             }
 
-            var doPaciente = Selecionar(pacienteId, tabelas);
+            // Dado de saúde só no consultório: o recado sobre saúde e a trilha clínica ficam com quem lê o prontuário.
+            var doPaciente = DadoDeSaudeNaExportacao.SemDadoDeSaude(Selecionar(pacienteId, tabelas));
             using var memoria = new MemoryStream();
             using (var zip = new ZipArchive(memoria, ZipArchiveMode.Create, leaveOpen: true))
             {
@@ -144,6 +145,8 @@ public sealed class ServicoDosDadosDoPaciente(IDadosDoFinanceiro dados, IUsuario
         t.Append("Fora deste arquivo, de propósito:\r\n");
         t.Append("- o prontuário (evolução, receitas, atestados, exames): a cópia é pedida ao profissional responsável, que a entrega\r\n");
         t.Append("  assinada (Código de Ética Médica, art. 88). No sistema, ele a gera na ficha do paciente, em \"Cópia do prontuário\";\r\n");
+        t.Append("- os recados marcados como assunto de saúde e o registro das ações clínicas (consultório, triagem, sala): vão\r\n");
+        t.Append("  com o prontuário, pelo profissional;\r\n");
         t.Append("- dados de outras pessoas e da clínica (usuários, senhas, chaves).\r\n\r\n");
         foreach (var (tipo, linhas) in tabelas)
         {

@@ -262,7 +262,8 @@ public class RecepcaoNoBancoTests
         a.Usuario.Entrar("Joana Recepção", DaRecepcao);
 
         var turnos = Enumerable.Range(1, 5).Select(d => new TurnoInformado((DayOfWeek)d, new TimeOnly(8, 0), new TimeOnly(17, 0))).ToList();
-        (await a.Servico<IServicoDaAgenda>().DefinirGradeAsync(new DadosDaGrade(c.Profissional, 30, turnos, Consulta, usuario.Id))).Sucesso.Should().BeTrue();
+        // Ligar o usuário ao profissional é do Master (decisão do dono, 19/11).
+        await a.Usuario.ComAsync(CDML.Dominio.Acesso.PermissoesDoAcesso.Gerenciar, async () => { (await a.Servico<IServicoDaAgenda>().DefinirGradeAsync(new DadosDaGrade(c.Profissional, 30, turnos, Consulta, usuario.Id))).Sucesso.Should().BeTrue(); });
         (await a.Servico<IServicoDaAgenda>().DefinirGradeAsync(new DadosDaGrade(outro, 30, turnos, Consulta, usuario.Id))).Campo.Should().Be("usuario", "um usuário é um profissional só");
         var meu = (await a.Servico<IServicoDaAgenda>().MarcarAsync(new DadosDoAgendamento(c.Paciente, c.Profissional, Hoje, new TimeOnly(14, 0), TipoDeAgendamento.Consulta, null))).Valor!;
         (await a.Servico<IServicoDaAgenda>().MarcarAsync(new DadosDoAgendamento(c.Paciente, outro, Hoje, new TimeOnly(15, 0), TipoDeAgendamento.Consulta, null, Encaixe: true))).Sucesso.Should().BeTrue("o outro não tem grade: encaixe");

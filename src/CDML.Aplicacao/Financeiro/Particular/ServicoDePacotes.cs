@@ -63,7 +63,7 @@ public sealed class ServicoDePacotes(IDadosDoFinanceiro dados, IUsuarioAtual usu
 {
     public static string ChaveDaVenda(Guid chave) => $"pacote:{chave:N}";
 
-    /// <summary>Vende, converte orçamento e devolve sessão quem recebe no balcão ou quem lança contas no financeiro.</summary>
+    /// <summary>Vende e converte orçamento quem recebe no balcão ou quem lança contas no financeiro. Devolver sessão é só do financeiro.</summary>
     private string QuemVende => Usuario.Pode(PermissoesDaRecepcao.ReceberNoBalcao) ? PermissoesDaRecepcao.ReceberNoBalcao : PermissoesDoFinanceiro.Lancar;
 
     public async Task<IReadOnlyList<PacoteNoCatalogo>> CatalogoAsync(bool soAtivos = true, CancellationToken ct = default)
@@ -146,8 +146,9 @@ public sealed class ServicoDePacotes(IDadosDoFinanceiro dados, IUsuarioAtual usu
         }).ToList();
     }
 
+    /// <summary>Devolver uma sessão ao pacote é só do Financeiro (decisão do dono, 19/11): a recepção não devolve.</summary>
     public Task<Resultado> DevolverSessaoAsync(Guid consumoId, string motivo, CancellationToken ct = default) =>
-        ExecutarAsync(QuemVende, async () =>
+        ExecutarAsync(PermissoesDoFinanceiro.Lancar, async () =>
         {
             var c = await Dados.PrimeiroAsync(Dados.Consultar<ConsumoDePacote>().Where(x => x.Id == consumoId), ct).ConfigureAwait(false)
                 ?? throw new NaoEncontradoException("Sessão não encontrada.");

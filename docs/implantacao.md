@@ -50,6 +50,10 @@ cp deploy/scripts/*.sh /opt/cdml/scripts/ && chmod 755 /opt/cdml/scripts/*.sh
 cp deploy/systemd/* /etc/systemd/system/ && systemctl daemon-reload
 # O Nginx alcança o soquete da aplicação pelo grupo cdml
 usermod -aG cdml www-data
+# Nginx global (/etc/nginx/nginx.conf do pacote): o padrão do Ubuntu aceita TLS 1.0/1.1 e mostra a versão.
+sed -i 's/ssl_protocols TLSv1 TLSv1.1 TLSv1.2 TLSv1.3;/ssl_protocols TLSv1.2 TLSv1.3;/; s/# server_tokens off;/server_tokens off;/' /etc/nginx/nginx.conf
+# SSH: só chave, sem root e sem encaminhamento (porta, agente, túnel)
+printf 'PermitRootLogin no\nPasswordAuthentication no\nKbdInteractiveAuthentication no\nAllowTcpForwarding no\nAllowAgentForwarding no\nAllowStreamLocalForwarding no\nPermitTunnel no\n' > /etc/ssh/sshd_config.d/00-cdml.conf
 # Firewall: só HTTPS, HTTP (para o certificado) e SSH; a porta do WireGuard só entre as duas VPS
 ufw default deny incoming && ufw allow 80/tcp && ufw allow 443/tcp && ufw allow OpenSSH && ufw enable
 ```
@@ -63,14 +67,17 @@ Fuso da máquina indiferente: a aplicação usa sempre a hora de Brasília.
    `deploy/postgres/pg_hba.exemplo` e `deploy/postgres/producao.conf` em `conf.d/`. Papel de
    replicação: `CREATE ROLE replicacao REPLICATION LOGIN PASSWORD '<gere uma frase longa>'`.
 2. **Configuração.** `deploy/config/cdml.env.exemplo` → `/etc/cdml/cdml.env` (root:cdml, 0640),
-   trocando o nome do sistema e o da clínica. Crie a pasta dos arquivos antes de ligar:
+   trocando o nome do sistema e o da clínica. Nunca ponha `*` no `AllowedHosts`: o link de "Esqueci a senha" sai
+   com o endereço do pedido, e só a lista de nomes (mais o servidor padrão do Nginx) impede um Host forjado. Crie a pasta dos arquivos antes de ligar:
    `install -d -o cdml -g cdml -m 0750 /var/lib/cdml/arquivos` (é a `Arquivos__Pasta`; sem ela, Meu dia, Documentos e
    Conciliação falham com "Read-only file system"). Os arquivos dessa pasta **não** estão no backup do banco: entram na
    cópia diária da seção 4. `deploy/config/operacao.env.exemplo` →
    `/etc/cdml/operacao.env` (root, 0600) com `PAPEL=producao`.
 3. **Aplicação.** `deploy/scripts/atualizar-aplicacao.sh pacote.tar.gz` (o pacote é a saída de
    `dotnet publish src/CDML.Web -c Release` gerada na integração, com a migração do banco junto).
-4. **HTTPS.** `deploy/nginx/cdml.conf` → `/etc/nginx/sites-available/cdml`, link em `sites-enabled`,
+4. **HTTPS.** `deploy/nginx/00-padrao.conf` → `/etc/nginx/sites-available/00-padrao` (servidor padrão: nome
+   desconhecido ou acesso pelo IP não chega à aplicação) e `deploy/nginx/cdml.conf` → `/etc/nginx/sites-available/cdml`,
+   os dois com link em `sites-enabled` (tire o `default` do pacote),
    `certbot --nginx -d sistema.clinica.exemplo`. Combine com quem cuida do DNS um **TTL de 300 s** no
    nome do sistema (é o que deixa a troca chegar aos navegadores em 5 minutos).
 5. **Primeiro gestor.** Com a aplicação instalada e o banco migrado:

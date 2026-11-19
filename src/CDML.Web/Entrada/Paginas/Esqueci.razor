@@ -5,6 +5,7 @@
 @inherits PaginaDaEntrada
 @inject ServicoDeEntrada Entrada
 @inject SituacaoDoEmailNaEntrada EmailDaEntrada
+@inject Microsoft.Extensions.Configuration.IConfiguration Configuracao
 
 <PageTitle>Esqueci a senha · CDML</PageTitle>
 
@@ -53,7 +54,9 @@
 
     private async Task EnviarAsync()
     {
-        var raiz = $"{Http.Request.Scheme}://{Http.Request.Host}";
+        // Segurança (auditoria de 19/11): o link do e-mail vem do endereço público configurado (Acesso__EnderecoPublico), não do
+        // cabeçalho Host do pedido, que quem pede escolhe; com AllowedHosts aberto, o token iria para o domínio de outra pessoa.
+        var raiz = Configuracao["Acesso:EnderecoPublico"] is { Length: > 0 } publico ? publico.TrimEnd('/') : $"{Http.Request.Scheme}://{Http.Request.Host}";
         _desfecho = await Entrada.PedirRedefinicaoAsync(Dados.Email ?? string.Empty, token => $"{raiz}/entrar/redefinir/{token}", Origem);
     }
 

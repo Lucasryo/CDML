@@ -23,8 +23,11 @@ public sealed class ServicoDoPortalDoPaciente(IDadosDoFinanceiro dados, IUsuario
     IHashDeSenha hash, IGeradorDePix pix)
     : BaseDaRecepcao(dados, usuario, relogio, calendario), IServicoDoPortalDoPaciente
 {
-    public const string FraseDaEntradaRecusada = "Usuário ou senha não conferem. Confira e tente de novo, ou peça uma senha nova na recepção.";
+    /// <summary>A mesma frase para usuário desconhecido, senha errada e acesso bloqueado (auditoria de 19/11): a entrada não revela quem tem conta.</summary>
+    public const string FraseDaEntradaRecusada =
+        "Usuário ou senha não conferem. Confira e tente de novo. Depois de 5 tentativas erradas, a entrada espera 15 minutos; ou peça uma senha nova na recepção.";
     public const string FraseDoBloqueio = "Muitas tentativas erradas. Tente de novo em 15 minutos ou peça uma senha nova na recepção.";
+    public const string FraseDaProvisoriaVencida = "Esta senha provisória venceu: ela vale 72 horas. Peça uma senha nova na recepção.";
 
     private static readonly CultureInfo PtBrLocal = CultureInfo.GetCultureInfo("pt-BR");
 
@@ -43,16 +46,19 @@ public sealed class ServicoDoPortalDoPaciente(IDadosDoFinanceiro dados, IUsuario
         if (acesso.EstaBloqueado(Agora))
         {
             hash.ConferirEmVao(senha);
-            return new EntradaNoPortal(null, FraseDoBloqueio);
+            return new EntradaNoPortal(null, FraseDaEntradaRecusada);
         }
 
         var conferencia = hash.Conferir(senha, acesso.HashDaSenha);
         if (conferencia == ConferenciaDeSenha.Errada)
         {
-            var bloqueou = acesso.RegistrarFalha(Agora);
+            acesso.RegistrarFalha(Agora);
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
-            return new EntradaNoPortal(null, bloqueou ? FraseDoBloqueio : FraseDaEntradaRecusada);
+            return new EntradaNoPortal(null, FraseDaEntradaRecusada);
         }
+
+        // Só depois da senha certa: quem não a sabe não descobre que o acesso existe nem que a senha venceu.
+        if (acesso.ProvisoriaVencida(Agora)) return new EntradaNoPortal(null, FraseDaProvisoriaVencida);
 
         if (conferencia == ConferenciaDeSenha.CertaPrecisaRecalcular && !acesso.TrocarSenhaNoProximoAcesso) acesso.TrocarSenha(hash.Calcular(senha));
         acesso.RegistrarEntrada(Agora);
@@ -73,8 +79,18 @@ public sealed class ServicoDoPortalDoPaciente(IDadosDoFinanceiro dados, IUsuario
     {
         var acesso = await Dados.PrimeiroAsync(Dados.Consultar<AcessoDoPaciente>().Where(a => a.Id == acessoId && a.Ativo), ct).ConfigureAwait(false);
         if (acesso is null) return Resultado.Falha<SessaoDoPortal>("A sessão acabou. Entre de novo.", "sessao");
+        // Segurança (auditoria de 19/11): a senha atual conta para o mesmo limite da entrada; ao bloquear, a sessão cai.
+        if (acesso.EstaBloqueado(Agora)) return Resultado.Falha<SessaoDoPortal>(FraseDoBloqueio, "atual");
         if (string.IsNullOrEmpty(atual) || hash.Conferir(atual, acesso.HashDaSenha) == ConferenciaDeSenha.Errada)
         {
+            if (acesso.RegistrarFalha(Agora))
+            {
+                acesso.EncerrarSessoes();
+                await Dados.SalvarAsync(ct).ConfigureAwait(false);
+                return Resultado.Falha<SessaoDoPortal>(FraseDoBloqueio, "atual");
+            }
+
+            await Dados.SalvarAsync(ct).ConfigureAwait(false);
             return Resultado.Falha<SessaoDoPortal>("A senha atual não confere. Use a senha da folha ou do e-mail da clínica.", "atual");
         }
 

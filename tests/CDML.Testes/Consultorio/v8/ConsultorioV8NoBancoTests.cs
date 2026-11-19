@@ -77,7 +77,7 @@ public class ConsultorioV8NoBancoTests
 
         a.Usuario.Entrar("Joana Recepção", DaRecepcao, Guid.NewGuid());
         var turnos = Enumerable.Range(1, 5).Select(d => new TurnoInformado((DayOfWeek)d, new TimeOnly(8, 0), new TimeOnly(17, 0))).ToList();
-        (await a.Servico<IServicoDaAgenda>().DefinirGradeAsync(new DadosDaGrade(prof, 30, turnos, Consulta, usuario.Id))).Sucesso.Should().BeTrue();
+        await a.Usuario.ComAsync(CDML.Dominio.Acesso.PermissoesDoAcesso.Gerenciar, async () => { (await a.Servico<IServicoDaAgenda>().DefinirGradeAsync(new DadosDaGrade(prof, 30, turnos, Consulta, usuario.Id))).Sucesso.Should().BeTrue(); }); // ligar é do Master (dono, 19/11)
         var paciente = await a.Servico<IServicoDePacientes>().CadastrarAsync(new DadosDoPaciente("Marta Exemplo Siqueira", null, new DateOnly(1971, 3, 9), null,
             SexoDoPaciente.Feminino, "(11) 90000-0071", null, null, null, false, false, false, null, null, null, null, null, null));
         paciente.Sucesso.Should().BeTrue(paciente.Mensagem);

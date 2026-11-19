@@ -15,6 +15,14 @@ public sealed class PendenciasSobreOMotor(IServicoDasPendencias servico) : IPend
         ArgumentNullException.ThrowIfNull(r);
         if (r.Sucesso) return ResultadoDaAcao.Feito(feito, id);
         var mensagem = r.Mensagem ?? "Nada foi gravado.";
+        if (r.Erros.Count > 1)
+        {
+            // Todos os campos de uma vez (B39), com o nome de campo do motor, como a tela já espera.
+            var campos = new Dictionary<string, string>();
+            foreach (var e in r.Erros) campos.TryAdd(e.Campo, e.Frase);
+            return ResultadoDaAcao.Recusado("Nada foi gravado. Corrija os campos marcados.", campos);
+        }
+
         return r.Campo is null
             ? ResultadoDaAcao.Recusado(mensagem)
             : ResultadoDaAcao.Recusado("Nada foi gravado. Corrija o campo marcado.", new Dictionary<string, string> { [r.Campo] = mensagem });

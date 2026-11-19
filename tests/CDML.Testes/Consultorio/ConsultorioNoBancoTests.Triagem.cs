@@ -30,7 +30,7 @@ public partial class ConsultorioNoBancoTests
         var usuario = await UsuarioAsync(a, "Enf. Carla Exemplo", "enf.carla@clinica.exemplo");
         a.Usuario.Entrar("Joana Recepção", DaRecepcao, Guid.NewGuid());
         var turnos = Enumerable.Range(1, 5).Select(d => new TurnoInformado((DayOfWeek)d, new TimeOnly(8, 0), new TimeOnly(17, 0))).ToList();
-        (await a.Servico<IServicoDaAgenda>().DefinirGradeAsync(new DadosDaGrade(enf, 30, turnos, null, usuario))).Sucesso.Should().BeTrue();
+        await a.Usuario.ComAsync(CDML.Dominio.Acesso.PermissoesDoAcesso.Gerenciar, async () => { (await a.Servico<IServicoDaAgenda>().DefinirGradeAsync(new DadosDaGrade(enf, 30, turnos, null, usuario))).Sucesso.Should().BeTrue(); }); // ligar é do Master (dono, 19/11)
         return usuario;
     }
 

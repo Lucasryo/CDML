@@ -12,6 +12,8 @@ public static class RegistroDoConsultorio
 {
     public static IServiceCollection AddConsultorio(this IServiceCollection servicos)
     {
+        // O seletor "Profissional" das telas do consultório (o Master vê o de todos; decisão do dono, 19/11/2026).
+        servicos.AddScoped<IVisaoDoConsultorio, ServicoDaVisaoDoConsultorio>();
         servicos.AddScoped<IServicoDoConsultorio, ServicoDoConsultorio>();
         servicos.AddScoped<IConsultasDoConsultorio, ConsultasDoConsultorio>();
         servicos.AddScoped<IServicoDoAtendimentoV8, ServicoDoAtendimentoV8>();

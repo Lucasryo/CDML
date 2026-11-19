@@ -170,9 +170,11 @@ public sealed class ServicoDeMescla(IDadosDoFinanceiro dados, IUsuarioAtual usua
 
             fichaSai.MarcarMesclado(ficaId, Autor, Agora);
             sai.Desativar();
+            // Segurança (decisão do dono, 19/11): quem sai perde o portal no mesmo salvamento; o que fica não herda a senha dele.
+            var portalDesligado = await CDML.Aplicacao.Portal.PortalSaiComOCadastro.DesligarAsync(Dados, saiId, ct).ConfigureAwait(false);
             var levado = contagem.Count == 0 ? "nada mais ligado a ele" : string.Join(", ", contagem.Select(kv => $"{kv.Value} {kv.Key}"));
             Auditar("paciente.mesclado", nameof(Paciente), ficaId, $"Cadastro de {sai.Nome} mesclado em {fica.Nome}: {levado}", m);
-            Auditar("paciente.mesclado-em", nameof(Paciente), saiId, $"Este cadastro foi mesclado em {fica.Nome} e desativado", m);
+            Auditar("paciente.mesclado-em", nameof(Paciente), saiId, $"Este cadastro foi mesclado em {fica.Nome} e desativado{(portalDesligado ? "; o acesso ao portal foi desligado" : string.Empty)}", m);
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
         }, ct);
 

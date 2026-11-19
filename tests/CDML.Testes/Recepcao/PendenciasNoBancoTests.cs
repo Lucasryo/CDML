@@ -53,7 +53,8 @@ public class PendenciasNoBancoTests
         a.Usuario.Entrar("Joana Recepção", DaRecepcao);
         var turnos = Enumerable.Range(1, 5).Select(d => new TurnoInformado((DayOfWeek)d, new TimeOnly(8, 0), new TimeOnly(17, 0))).ToList();
         var agenda = a.Servico<IServicoDaAgenda>();
-        (await agenda.DefinirGradeAsync(new DadosDaGrade(dra.Valor, 30, turnos, null, usuario.Id))).Sucesso.Should().BeTrue();
+        // Ligar o usuário ao profissional é do Master (decisão do dono, 19/11).
+        await a.Usuario.ComAsync(CDML.Dominio.Acesso.PermissoesDoAcesso.Gerenciar, async () => { (await agenda.DefinirGradeAsync(new DadosDaGrade(dra.Valor, 30, turnos, null, usuario.Id))).Sucesso.Should().BeTrue(); });
         (await agenda.DefinirGradeAsync(new DadosDaGrade(outro.Valor, 30, turnos, null, null))).Sucesso.Should().BeTrue();
         // O tipo é cadastro da gerência ("gerência configura", 16/11/2026): a semente o cria com a permissão dela.
         CDML.Aplicacao.Financeiro.Resultado<Guid> tipo = null!;

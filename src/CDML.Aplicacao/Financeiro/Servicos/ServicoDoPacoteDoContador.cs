@@ -2,6 +2,7 @@ using System.Globalization;
 using System.IO.Compression;
 using System.Text;
 using CDML.Aplicacao.Financeiro.Dados;
+using CDML.Aplicacao.Implantacao;
 using CDML.Aplicacao.Portas;
 using CDML.Dominio.Cadastros;
 using CDML.Dominio.Financeiro;
@@ -145,23 +146,8 @@ public sealed class ServicoDoPacoteDoContador(IDadosDoFinanceiro dados, IUsuario
     private static void Linha(StringBuilder sb, params string?[] campos) =>
         sb.Append(string.Join(';', campos.Select(Celula))).Append("\r\n");
 
-    private static string Celula(string? valor)
-    {
-        if (string.IsNullOrEmpty(valor))
-        {
-            return string.Empty;
-        }
-
-        // Proteção contra fórmula em planilha (texto que começa com = + - @ vira texto).
-        if (valor[0] is '=' or '+' or '@' || (valor[0] == '-' && !decimal.TryParse(valor, NumberStyles.Number, PtBr, out _)))
-        {
-            valor = "'" + valor;
-        }
-
-        return valor.Contains(';', StringComparison.Ordinal) || valor.Contains('"', StringComparison.Ordinal) || valor.Contains('\n', StringComparison.Ordinal)
-            ? "\"" + valor.Replace("\"", "\"\"", StringComparison.Ordinal) + "\""
-            : valor;
-    }
+    // Fórmula em planilha e aspas: a célula de todas as exportações, num lugar só.
+    private static string Celula(string? valor) => CelulaDoCsv.Escrever(valor);
 
     private static string D(DateOnly d) => d.ToString("dd/MM/yyyy", PtBr);
 
