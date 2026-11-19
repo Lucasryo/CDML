@@ -274,6 +274,12 @@
         });
       }
     },
+    /** Foco no primeiro campo de um trecho que troca dentro da janela aberta (o cadastro na hora), sem mexer no foco que a janela devolve ao fechar. */
+    focarNoTrecho: function (trecho) {
+      if (!trecho) return;
+      var foco = trecho.querySelector('[data-foco]') || trecho.querySelector('input:not([type=hidden]), select, textarea, button');
+      if (foco) foco.focus();
+    },
     devolverFoco: function () {
       if (ultimoFoco && document.body.contains(ultimoFoco)) ultimoFoco.focus();
       ultimoFoco = null;
