@@ -23,6 +23,7 @@ public static class RegistroDoConsultorio
         // o catálogo inicial até a DCB da ANVISA entrar.
         servicos.AddScoped<IServicoDoClinico, ServicoDoClinico>();
         servicos.AddScoped<IConsultasDoClinico, ConsultasDoClinico>();
+        servicos.AddScoped<IServicoDaTriagem, ServicoDaTriagem>();
         servicos.TryAddSingleton<Portas.ICatalogoDeMedicamentos, Portas.CatalogoDeMedicamentosInicial>();
 
         // A cobrança do particular ao finalizar: a consulta pela tabela do particular mais os procedimentos marcados (v8), a
