@@ -39,6 +39,10 @@ texto ficam numa linha no fim do miolo (Retenção), para o miolo ter altura. A 
 última peça da tela e estica até o pé da janela (`.lista--fixa`, `flex: 1`). Altura mínima da lista: 240 px; se a
 janela for baixa demais até para isso, a página rola (nada some).
 
+**Janela baixa não prende a lista (B29/B32, v13, 19/11):** até 800 px de altura, a caixa presa ficava com 3 a 5 linhas à
+vista. Ali a lista deixa de rolar por dentro: a página rola inteira, com as 10 linhas e a paginação no fim (`.lista--fixa`
+e Guias). Acima de 800, vale o layout fixo.
+
 ## Tela fixa que não é lista simples (Agenda › Dia e Semana, Recepção do dia)
 
 Decisão em [`../decisoes/listas-e-paginacao.md`](../decisoes/listas-e-paginacao.md), "Telas fixas que não são lista

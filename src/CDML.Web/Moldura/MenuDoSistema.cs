@@ -181,7 +181,7 @@ public static class MenuDoSistema
     }
 
     /// <summary>
-    /// Os itens soltos no trilho (sidebar recolhida, 80 px). Lá cada item solto é um ícone com o nome por baixo, e nome longo
+    /// Os itens soltos no trilho (sidebar recolhida, 88 px). Lá cada item solto é um ícone com o nome por baixo, e nome longo
     /// não cabe ("Primeira configuração" saía "eira configur"; defeito D3 da v11). Por isso o trilho só solta grupo de até
     /// dois itens (Início e Recados; o grupo de um item mostra o nome do grupo). Grupo maior, como Cadastros, vira um ícone
     /// com o nome do grupo e o pop-out com os itens, igual aos outros módulos.

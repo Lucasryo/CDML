@@ -123,6 +123,10 @@ kbd { display: inline-grid; place-items: center; min-width: var(--esp-24); heigh
 /* Os grupos (acordeão): o módulo é o cabeçalho; os itens descem dele, recuados e sem ícone (menos tinta). */
 .nav__secoes { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; align-self: stretch; display: flex; flex-direction: column; gap: var(--esp-4); padding-bottom: var(--esp-16); }
 .app--recolhida .nav__secoes { gap: var(--esp-4); align-items: center; }
+/* B29: no trilho, a barra de rolagem comia a largura do nome ("aturament"). Os módulos rolam com a roda e o teclado, sem a
+   barra; o último item cortado embaixo já diz que há mais. */
+.app--recolhida .nav__secoes { scrollbar-width: none; }
+.app--recolhida .nav__secoes::-webkit-scrollbar { display: none; }
 .nav__secao { position: relative; }
 .nav__secao-cab {
   position: relative; display: flex; align-items: center; gap: var(--esp-8); width: 100%; height: var(--controle-40); padding: 0 var(--esp-8);
@@ -1321,6 +1325,11 @@ body:has(.sobreposto:not([data-fantasma])) .pilha-de-avisos { z-index: var(--z-v
    lista ficar com o pé e a paginação à vista sem a página rolar. Nada some: só o respiro encolhe. */
 @media (max-height: 800px) {
   .pagina:has(.lista--fixa) .grade:has(> .indicador) > .indicador, .pagina:has(.lista--fixa) .resumo > .indicador { padding-block: var(--esp-8); }
+  /* B29/B32 (v13): em 768 de altura, a caixa presa ficava com 3 a 5 linhas à vista. Na janela baixa, a lista não se prende:
+     a página rola inteira, com as 10 linhas da página e a paginação no fim. A tabela larga ainda rola de lado, na caixa. */
+  .pagina:has(.lista--fixa) { height: auto; overflow-y: visible; }
+  .lista--fixa, .lista--fixa > .lista__corpo, .lista--fixa .tabela-caixa { flex: none; min-height: 0; max-height: none; }
+  .lista--fixa .tabela-rolagem { flex: none; max-height: none; overflow-x: auto; overflow-y: hidden; }
 }
 /* ================= Tela fixa que não é lista (Agenda › Dia e Semana, Recepção do dia; listas.md, "Tela fixa que não é lista") =========
    A tela de trabalho ocupa a altura da janela e o conteúdo principal (a grade, a fila) fica com o resto. Para sobrar altura:
