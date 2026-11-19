@@ -339,7 +339,8 @@ public class RepassesTelaTests : ContextoDasTelas
         Esperar(t, () => t.FindAll("#rp-quem-erro").Count == 1);
         t.Find("#rp-quem-erro").TextContent.Should().Be("Escolha quem recebe.");
 
-        t.Find("#rp-quem").Change(RepassesComLacunas.QuemRecebe.ToString());
+        t.Find("#rp-quem").Click();
+        t.Find($"[data-escolha-popout=rp-quem] [data-opcao='{RepassesComLacunas.QuemRecebe}']").Click();
         t.Find("#rp-categoria").Change(RepassesComLacunas.Categoria.ToString());
         t.Find("[data-acao=fechar-repasse]").Click();
         camada.WaitForElement("[data-sim]").Click();
