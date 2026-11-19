@@ -1306,3 +1306,7 @@ body:has(.sobreposto:not([data-fantasma])) .pilha-de-avisos { z-index: var(--z-v
   border: var(--traco-1) solid var(--cor-borda); box-shadow: var(--sombra-popout); font: var(--tipo-corpo); color: var(--cor-texto); }
 .nav__item:hover .nav__tecla, .nav__item:focus-visible .nav__tecla { display: inline; }
 .nav__item:has(.nav__conta) .nav__tecla, .app--recolhida .nav__tecla { display: none; }
+/* Um item ativo só na sidebar (item-ativo.md): quando a tela atual está nos mais usados, a cópia dela no grupo de baixo
+   volta ao desenho comum (sem fundo, sem barra). O aria-current continua nas duas, para o leitor de tela. */
+.nav:has(.nav__fixos [aria-current="page"]) .nav__secoes .nav__item[aria-current="page"] { background: none; color: var(--cor-nav-texto); font-weight: var(--peso-normal); }
+.nav:has(.nav__fixos [aria-current="page"]) .nav__secoes .nav__item[aria-current="page"]::before { content: none; }
