@@ -1,4 +1,6 @@
+using System.Reflection;
 using Bunit;
+using CDML.Aplicacao.Recepcao;
 using CDML.Dominio.Recepcao;
 using CDML.Web.Contratos;
 using CDML.Web.Telas.Recepcao;
@@ -59,5 +61,46 @@ public class AchadosDoBotRecepcao2Tests : ContextoDasTelas
 
         termo.Find("[data-rodape-da-clinica]").TextContent.Should().Be(clinica.Rodape);
         termo.Markup.Should().NotContain("Texto de exemplo").And.NotContain("vêm da configuração");
+    }
+
+    /// <summary>Uma clínica sem sala e sem ninguém por ordem de chegada (como a produção de teste às 18h).</summary>
+    public class FilaSemOrdemDeChegada : DispatchProxy
+    {
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args) => targetMethod?.Name switch
+        {
+            nameof(IFilaNaTela.SalasAsync) => Task.FromResult<IReadOnlyList<SalaNaRecepcao>>([]),
+            nameof(IFilaNaTela.ConfiguracaoAsync) => Task.FromResult(new ConfiguracaoDaChamada([], [], 30, 15)),
+            _ => throw new InvalidOperationException($"{targetMethod?.Name} não devia ser chamado neste teste."),
+        };
+    }
+
+    [Fact]
+    public void R18_sem_profissional_por_ordem_de_chegada_o_registrar_fica_desligado_com_o_porque()
+    {
+        Services.AddSingleton(DispatchProxy.Create<IFilaNaTela, FilaSemOrdemDeChegada>());
+        var t = RenderComponent<RecepcaoDoDia>();
+        Esperar(t, () => t.FindAll("[data-acao=sem-horario]").Count == 1);
+
+        NaFila(t, () => t.Find("[data-acao=sem-horario]").Click());
+        Esperar(t, () => t.FindAll("[data-acao=registrar-sem-horario]").Count == 1);
+
+        t.FindAll("[data-sem-ordem-de-chegada]").Should().ContainSingle();
+        var botao = t.Find("[data-acao=registrar-sem-horario]");
+        botao.HasAttribute("disabled").Should().BeTrue();
+        botao.GetAttribute("title").Should().Be("Nenhum profissional atende por ordem de chegada.");
+    }
+
+    [Fact]
+    public async Task R26_o_ag_abre_o_paciente_uma_vez_e_sai_do_endereco()
+    {
+        var fila = await Services.GetRequiredService<IAgendaNaTela>().FilaAsync(new DateOnly(2026, 11, 12));
+        var ag = fila.Itens[0].AgendamentoId;
+        var nav = Services.GetRequiredService<NavigationManager>();
+        nav.NavigateTo($"recepcao?ag={ag}");
+
+        var t = RenderComponent<RecepcaoDoDia>();
+        Esperar(t, () => !nav.Uri.Contains("ag=", StringComparison.Ordinal));
+
+        nav.Uri.Should().NotContain("ag=", "voltar ou recarregar não reabre o pop-out");
     }
 }
