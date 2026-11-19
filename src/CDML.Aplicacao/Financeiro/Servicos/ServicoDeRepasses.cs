@@ -310,7 +310,7 @@ public sealed partial class ServicoDeRepasses(IDadosDoFinanceiro dados, IUsuario
             var guias = fechamento.Itens.Select(i => i.GuiaId).Distinct().Count();
             var atendimentos = fechamento.Producao.Count(i => i.Origem is OrigemDaProducao.Particular or OrigemDaProducao.SessaoDePacote);
             Auditar("repasse.fechado", nameof(FechamentoDeRepasse), fechamento.Id,
-                $"Repasse de {nomeDoMes} de {profissional.Nome} fechado: {Moeda(fechamento.Total)} sobre {Plural.Contagem(guias, "guia", "guias")} e {Plural.Contagem(atendimentos, "linha do particular", "linhas do particular")}");
+                $"Repasse de {nomeDoMes} de {profissional.Nome} fechado: {Moeda(fechamento.Total)} sobre {OrigensEmFrase(guias, atendimentos)}");
             Auditar("titulo.lancado", nameof(Titulo), titulo.Id,
                 $"Conta a pagar lançada pelo fechamento do repasse: {titulo.Descricao}, {Moeda(titulo.ValorTotal)}, vencimento em {titulo.Parcelas[0].Vencimento:dd/MM/yyyy}");
             try
@@ -353,9 +353,10 @@ public sealed partial class ServicoDeRepasses(IDadosDoFinanceiro dados, IUsuario
                 Auditar("titulo.cancelado", nameof(Titulo), titulo.Id, $"Conta cancelada pelo estorno do fechamento do repasse: {titulo.Descricao}, {Moeda(titulo.ValorTotal)}", fechamento.MotivoDoEstorno);
             }
 
-            var guias = fechamento.Itens.Select(i => i.GuiaId).Distinct().Count() + fechamento.Producao.Count;
+            var guias = fechamento.Itens.Select(i => i.GuiaId).Distinct().Count();
+            var doParticular = fechamento.Producao.Count;
             Auditar("repasse.estornado", nameof(FechamentoDeRepasse), fechamento.Id,
-                $"Fechamento do repasse de {nomeDoMes} de {nome} estornado: {Moeda(fechamento.Total)}, {Plural.Contagem(guias, "origem volta", "origens voltam")} a poder entrar em outro fechamento",
+                $"Fechamento do repasse de {nomeDoMes} de {nome} estornado: {Moeda(fechamento.Total)}, {OrigensEmFrase(guias, doParticular)} {(guias + doParticular == 1 ? "volta" : "voltam")} a poder entrar em outro fechamento",
                 fechamento.MotivoDoEstorno);
             try
             {
@@ -511,4 +512,13 @@ public sealed partial class ServicoDeRepasses(IDadosDoFinanceiro dados, IUsuario
             };
             return new ForaDoRepasse(g.Key, n, valor, frase);
         }).ToList();
+
+    /// <summary>"2 guias", "3 linhas do particular" ou "2 guias e 3 linhas do particular": o que é zero não aparece.</summary>
+    internal static string OrigensEmFrase(int guias, int doParticular)
+    {
+        var partes = new List<string>();
+        if (guias > 0 || doParticular == 0) partes.Add(Plural.Contagem(guias, "guia", "guias"));
+        if (doParticular > 0) partes.Add(Plural.Contagem(doParticular, "linha do particular", "linhas do particular"));
+        return string.Join(" e ", partes);
+    }
 }
