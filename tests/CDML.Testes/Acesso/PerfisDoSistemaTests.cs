@@ -29,7 +29,7 @@ public class PerfisDoSistemaTests
         // Revisor: permissão nova que for de administração (acessos, integração, configuração da clínica) entra em
         // ClassificacaoDasPermissoes, e esta lista muda junto, no mesmo PR.
         Catalogo.Todas.Where(p => ClassificacaoDasPermissoes.EhAdministracao(p.Codigo)).Select(p => p.Codigo)
-            .Should().BeEquivalentTo("Acessos.Gerenciar", "Acessos.VerHistorico", "Integracoes.Configurar", "Cobranca.ConfigurarRegua");
+            .Should().BeEquivalentTo("Acessos.Gerenciar", "Acessos.VerHistorico", "Integracoes.Configurar", "Cobranca.ConfigurarRegua", "Consultorio.VerTodos");
         Catalogo.Todas.Where(p => ClassificacaoDasPermissoes.SoDoMaster(p.Codigo)).Select(p => p.Codigo)
             .Should().BeEquivalentTo("Acessos.Gerenciar", "Acessos.VerHistorico");
         ClassificacaoDasPermissoes.ConfiguracaoSensivel.Should().OnlyContain(c => Catalogo.Existe(c), "a lista não pode citar permissão que não existe");
