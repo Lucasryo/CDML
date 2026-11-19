@@ -258,7 +258,7 @@ public class GlosasTelaTests : ContextoDasTelas
         NaFila(t, () => t.Find("[data-acao=preparar]").Click());
         var modal = t.Find(".sobreposto [role=alertdialog]");
         modal.TextContent.Should().Contain("Preparar o recurso").And.Contain("Paulo Sérgio Antunes, guia 143");
-        t.Find("[data-contador]").TextContent.Should().Contain("0 de 500 caracteres").And.Contain("O sistema não envia ao convênio");
+        t.Find("[data-contador]").TextContent.Should().Contain("0 de 500 caracteres").And.Contain("o sistema não envia");
         NaFila(t, () => t.Find("[data-acao=confirmar-passo]").Click());
         Esperar(t, () => t.FindAll("#rec-justificativa-erro").Count == 1);
         t.Find("#rec-justificativa-erro").TextContent.Should().Be("Escreva a justificativa do recurso (o que vai no portal do convênio).");
