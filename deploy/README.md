@@ -14,5 +14,5 @@ instala e opera está em [`docs/implantacao.md`](../docs/implantacao.md), e as d
 | `systemd/cdml-alerta@.service` | manda o aviso de falha | as três |
 | `config/*.env.exemplo` | variáveis de ambiente, sem segredo | `/etc/cdml/` |
 | `nginx/cdml.conf` | HTTPS, WebSocket do Blazor, cabeçalhos | produção, reserva, homologação |
-| `postgres/` | primária, réplica, `pg_hba` e pgBackRest | produção e reserva |
+| `postgres/` | primária, réplica, `pg_hba` e pgBackRest; `unica.conf` e `pgbackrest-unica.conf.exemplo` para uma máquina só | produção e reserva, ou a máquina única |
 | `scripts/` | vigiar, alertar, sincronizar, testar restauração, trocar para a reserva, atualizar | `/opt/cdml/scripts/` |

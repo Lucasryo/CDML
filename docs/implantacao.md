@@ -191,6 +191,43 @@ Num horário sem atendimento, com aviso à clínica. É a mesma troca da seção
 5. Anote o tempo total. Se passou de 1 hora, o que atrasou vira correção neste roteiro.
 6. Reconstrua a antiga produção como reserva ("Depois da troca"), ou volte em seguida pelo mesmo caminho.
 
+## 9. Uma máquina só (sem reserva)
+
+Quando a clínica decide não pagar a segunda VPS, a produção roda sozinha. O que muda:
+
+| | Com reserva | Uma máquina só |
+|---|---|---|
+| Queda da máquina | troca em 15–20 min, perde segundos | **horas**: restaurar o backup numa máquina nova |
+| Perda máxima | segundos | ~1 min com o backup externo; **até a última cópia local se ele não existir** |
+| Custo | 2 VPS + armazenamento | 1 VPS + armazenamento |
+
+Passos (os da seção 2, com estas trocas):
+
+1. **Banco:** `deploy/postgres/unica.conf` em `conf.d/` (dono postgres, 0644), sem papel de replicação.
+2. **Backup:** `deploy/postgres/pgbackrest-unica.conf.exemplo` em `/etc/pgbackrest/pgbackrest.conf`. O `repo1` é local
+   (volta rápida de um erro); o `repo2`, no armazenamento de objetos fora do provedor, é o que protege da perda da
+   máquina. **Sem o `repo2`, diga à clínica que o backup não está fora da máquina.**
+3. **Operação:** `PAPEL=unica` em `/etc/cdml/operacao.env`. O vigia confere a saúde e o envio de WAL; não procura reserva.
+4. **Ligar:** `systemctl enable --now cdml cdml-vigia.timer cdml-backup.timer` (sem sincronização nem ensaio na reserva).
+5. **Ensaio de restauração:** sem reserva, faça-o à mão a cada 3 meses numa VPS temporária (cobrada por hora) e
+   apague-a depois; anote o tempo.
+6. `AllowedHosts` leva também `localhost`: o vigia pergunta `/saude` pelo soquete com esse nome.
+
+## 10. Como as versões chegam à clínica (repositório privado)
+
+Quem usa o CDML só abre o endereço no navegador: **ninguém da clínica baixa nada do GitHub**. Deixar o repositório
+privado não muda nada para quem usa. A versão nova chega assim, sempre com o OK do dono a cada vez:
+
+1. O PR entra na `main` (merge do coordenador, com o OK do dono).
+2. Quem implanta, numa máquina com acesso ao repositório, gera o pacote: `tools/empacotar.sh`.
+3. Copia o pacote para a VPS por SSH (chave, nunca senha) e roda `deploy/scripts/atualizar-aplicacao.sh pacote.tar.gz`:
+   backup antes, migração, troca de versão e conferência da `/saude`; se falhar, o script imprime a volta.
+4. As pessoas recarregam a página (o Blazor reconecta sozinho).
+
+A VPS nunca puxa do GitHub: não guarda credencial do repositório, e um vazamento da máquina não abre o código.
+Publicar pelo GitHub Actions é possível mais tarde (chave SSH como segredo do repositório), mas custa minutos de CI e
+põe uma chave da produção no GitHub; não foi ligado.
+
 ## Metas: são realistas?
 
 **Perder no máximo 5 minutos: sim, com folga, se o vigia estiver ligado.** A replicação é contínua

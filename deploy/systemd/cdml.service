@@ -53,7 +53,8 @@ LockPersonality=yes
 RemoveIPC=yes
 SystemCallArchitectures=native
 SystemCallFilter=@system-service
-SystemCallFilter=~@privileged @resources @mount @swap @reboot @raw-io @module @cpu-emulation @debug @obsolete
+# @resources fica liberado: o .NET chama sched_setaffinity ao subir e morreria com SIGSYS (visto na primeira implantação).
+SystemCallFilter=~@privileged @mount @swap @reboot @raw-io @module @cpu-emulation @debug @obsolete
 # O .NET compila em tempo de execução (JIT): precisa de memória gravável e executável.
 MemoryDenyWriteExecute=no
 
