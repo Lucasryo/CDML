@@ -685,7 +685,6 @@
 
     private EventCallback Cb(Func<Task> f) => EventCallback.Factory.Create(this, f);
 
-    /// <summary>Grava, mostra o "feito" no botão, e relê; se a linha sai da aba, sai com movimento (L1).</summary>
     /// <summary>A falta conta na ficha e na regra do faltoso, e só volta remarcando: pergunta antes (atos sem volta, #4).</summary>
     private async Task RegistrarFaltaAsync(AgendamentoNaTela a)
     {
@@ -693,6 +692,7 @@
         await AgirAsync(a, () => Servico.RegistrarFaltaAsync(a.AgendamentoId), null, "faltas");
     }
 
+    /// <summary>Grava, mostra o "feito" no botão, e relê; se a linha sai da aba, sai com movimento (L1).</summary>
     private async Task AgirAsync(AgendamentoNaTela a, Func<Task<ResultadoDaAcao>> acao, string? feito, string? sai)
     {
         if (_gravando) return;
