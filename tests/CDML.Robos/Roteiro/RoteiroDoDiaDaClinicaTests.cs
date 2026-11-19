@@ -132,7 +132,7 @@ public sealed partial class RoteiroDoDiaDaClinicaTests(AmbienteDosRobos ambiente
             }
 
             await Menu.IrAsync(s, "Recepção", "Recepção do dia");
-            await p.Locator("#aba-a-chegar").ClickAsync();
+            await Ajuda.AbaAsync(p.Locator("#aba-a-chegar"));
             await s.EsperarAsync();
             if (!etapasOk.Contains("recepção agenda"))
             {
@@ -148,11 +148,11 @@ public sealed partial class RoteiroDoDiaDaClinicaTests(AmbienteDosRobos ambiente
             await Expect(p.GetByRole(AriaRole.Button, new() { Name = "Registrar chegada" })).ToBeHiddenAsync();
             await s.EsperarAsync();
             s.Passo("aba Na clínica: Receber em dinheiro (o particular paga antes)");
-            await p.Locator("#aba-na-clinica").ClickAsync();
+            await Ajuda.AbaAsync(p.Locator("#aba-na-clinica"));
             await p.Locator("tbody tr").Filter(new() { HasText = nome }).First.ClickAsync();
             await p.GetByRole(AriaRole.Button, new() { Name = "Receber", Exact = true }).ClickAsync();
             var receber = Ajuda.Janela(p, $"Receber · {nome}");
-            await receber.Locator("#aba-dinheiro").ClickAsync();
+            await Ajuda.AbaAsync(receber.Locator("#aba-dinheiro"));
             var valor = await receber.Locator("#rb-valor").CountAsync() > 0 ? await receber.Locator("#rb-valor").InputValueAsync() : "da tabela";
             if (string.IsNullOrWhiteSpace(valor) || valor == "0,00")
             {
