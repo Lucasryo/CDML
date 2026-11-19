@@ -10,9 +10,9 @@
 .retencao-ferramentas .barra-filtros__linha .busca { flex-basis: var(--larg-200); }
 .retencao-regra { margin: 0; overflow-wrap: anywhere; }
 
-/* O último convite no painel do paciente: fio à esquerda, sem caixa dentro de caixa. */
+/* O último convite no painel do paciente: fundo cinza claro, sem faixa lateral (proibida, 19/11). */
 .retencao-convite { display: flex; flex-direction: column; gap: var(--esp-4); margin-block: var(--esp-16); padding: var(--esp-8) var(--esp-16);
-  border-left: var(--traco-2) solid var(--cor-borda-controle); }
+  background: var(--cor-superficie-2); border-radius: var(--raio-8); }
 
 /* As ações de texto do painel, numa linha no fim do miolo (o pé preso fica com a principal e a segunda). */
 .retencao-mais-acoes { margin-top: var(--esp-16); }
