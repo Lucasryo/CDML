@@ -32,7 +32,6 @@ public static class MenuDoSistema
         [
             new("recepcao", "Recepção do dia", "recepcao", Atalho: 'R'),
             new("recepcao/agenda", "Agenda", "calendario", Atalho: 'A'),
-            new("recepcao/senhas", "Senhas", "lote"),
             new("recepcao/orcamentos", "Orçamentos", "dinheiro"),
             new("recepcao/pendencias", "Recados e pendências", "arquivo"),
             new("recepcao/retencao", "Retenção", "retencao"),
