@@ -632,10 +632,13 @@ textarea.entrada { height: auto; min-height: var(--alt-120); padding: var(--esp-
 .detalhe-grande__bloco { display: flex; flex-direction: column; gap: var(--esp-16); }
 /* Tela que ainda entrega as ações no miolo (.detalhe__pe): no detalhe grande elas viram a faixa do rodapé, em linha e presas
    embaixo, nunca uma pilha de botões no meio. */
-.modal--detalhe .detalhe__pe { position: sticky; bottom: calc(-1 * var(--esp-24)); display: flex; flex-direction: row-reverse; flex-wrap: wrap; justify-content: flex-start;
+.modal--detalhe .detalhe__pe { position: sticky; bottom: calc(-1 * var(--esp-24)); display: flex; flex-direction: row; flex-wrap: wrap; justify-content: flex-end;
   align-items: center; gap: var(--esp-8); margin: 0 calc(-1 * var(--esp-24)) calc(-1 * var(--esp-24)); padding: var(--esp-16) var(--esp-24);
   background: var(--cor-superficie); border-top: var(--traco-1) solid var(--cor-borda);
   border-radius: 0 0 var(--raio-24) var(--raio-24); }   /* acompanha o canto da janela: sem quina sobrando (visto no tema escuro) */
+/* No rodapé do detalhe: a frase de apoio à esquerda, as ações à direita, a principal por último (a ordem do código não importa). */
+.modal--detalhe .detalhe__pe > .suave { margin-right: auto; }
+.modal--detalhe .detalhe__pe .botao--principal, .modal--detalhe .detalhe__pe > :has(> .botao--principal) { order: 1; }
 .modal--detalhe .detalhe__pe .botao--largo { width: auto; }
 /* Sem foto, as iniciais já estão na miniatura do cabeçalho: a bola grande de iniciais no miolo sai (não repete o mesmo dado). */
 .modal--detalhe .foto-paciente--grande.foto-paciente--iniciais { display: none; }
@@ -776,7 +779,7 @@ h1[tabindex="-1"]:focus { outline: none; }
 .recibo__qr svg { width: 100%; height: 100%; }
 
 /* Texto de mensagem com quebras de linha preservadas (prévia da régua). */
-.pre-linha { white-space: pre-line; }
+.pre-linha { white-space: pre-line; overflow-wrap: anywhere; }   /* código PIX e link longos quebram dentro do cartão, nunca saem dele */
 
 /* Campo dentro de uma célula de tabela: o rótulo existe para o leitor de tela; o cabeçalho da coluna faz o papel visual. */
 .campo--celula { margin: var(--esp-4) 0; }
@@ -885,7 +888,7 @@ h1[tabindex="-1"]:focus { outline: none; }
 .popout--recebimento { width: var(--larg-popout-max); padding: var(--esp-24); gap: var(--esp-16); }
 .frase-recebimento { display: flex; flex-wrap: wrap; align-items: center; gap: var(--esp-8); border: 0; padding: 0 var(--esp-32) 0 0; margin: 0; font: var(--tipo-frase); }
 .campo-frase { height: var(--controle-40); padding: 0 var(--esp-8); border: 0; border-radius: var(--raio-8); background: var(--cor-acao-suave); color: var(--cor-acao-texto); font: var(--tipo-frase); font-weight: var(--peso-forte); max-width: 100%; }
-#r-valor { width: var(--larg-160); background: var(--cor-entrou-fundo); color: var(--cor-entrou-texto); }
+.frase-recebimento #r-valor { width: var(--larg-160); background: var(--cor-entrou-fundo); color: var(--cor-entrou-texto); }
 .campo-frase--marcado { background: var(--cor-hoje-fundo); color: var(--cor-hoje-texto); outline: var(--traco-1) dashed var(--cor-hoje-texto); }
 .campo-frase--erro { background: var(--cor-vencido-fundo); color: var(--cor-vencido-texto); outline: var(--traco-2) solid var(--cor-vencido-vivo); }
 .resto { display: flex; align-items: center; flex-wrap: wrap; gap: var(--esp-8); font: var(--tipo-corpo); }
@@ -1413,6 +1416,8 @@ body:has(.sobreposto:not([data-fantasma])) .pilha-de-avisos { z-index: var(--z-v
   border: var(--traco-1) solid var(--cor-borda); box-shadow: var(--sombra-popout); font: var(--tipo-corpo); color: var(--cor-texto); }
 .nav__item:hover .nav__tecla, .nav__item:focus-visible .nav__tecla { display: inline; }
 .nav__item:has(.nav__conta) .nav__tecla, .app--recolhida .nav__tecla { display: none; }
+/* A tecla da dica de recolher aparece mesmo com o menu recolhido (sem ela a frase ficava "O menu fica aqui. abre de novo."). */
+.app--recolhida .nav__dica .nav__tecla--sempre { display: inline; }
 /* A lista de atalhos (tecla "?"): a tecla à esquerda, o que faz à direita. */
 .atalhos { display: grid; grid-template-columns: minmax(var(--larg-160), auto) 1fr; gap: var(--esp-8) var(--esp-16); margin: 0; align-items: center; font: var(--tipo-corpo); }
 .atalhos dt { display: flex; gap: var(--esp-4); }

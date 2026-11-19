@@ -460,7 +460,7 @@
                 else if (_bloqueios.Count == 0) {<p class="t-12 suave">Nenhum bloqueio nem feriado nos próximos 60 dias.</p>}
                 else
                 {
-                    <ul class="lista-simples">
+                    <ul class="lista-simples lista-simples--quebra" data-proximos-bloqueios>
                         @foreach (var x in _bloqueios)
                         {
                             <li data-bloqueio="@x.BloqueioId">

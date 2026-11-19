@@ -33,7 +33,7 @@
                    aria-invalid="@(_erro is null ? null : "true")" aria-describedby="@(_erro is null ? "e-nova-dica" : "e-nova-erro")" autofocus />
             @if (_erro is null)
             {
-                <p class="dica" id="e-nova-dica">Pelo menos @PoliticaDeSenha.Minimo caracteres. Uma frase curta que você lembre funciona bem.</p>
+                <p class="dica" id="e-nova-dica">Pelo menos @PoliticaDeSenha.Minimo caracteres. Vale uma frase curta.</p>
             }
             <ErroDoCampo Id="e-nova-erro" Texto="@_erro" />
         </div>

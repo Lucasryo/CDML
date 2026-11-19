@@ -493,6 +493,9 @@ public interface IConsultasDoFaturamento
     /// </summary>
     Task<FilaDeGlosasERecursos> ListarGlosasAsync(CancellationToken ct = default);
 
+    /// <summary>As guias ainda não baixadas no portal perto do prazo de envio do convênio (vencendo ou vencidas).</summary>
+    Task<PrazosDeEnvio> PrazosDeEnvioAsync(CancellationToken ct = default);
+
     /// <summary>
     /// A auditoria das guias em rascunho e prontas: cada uma passa pela conferência inteira (a mesma do detalhe da guia) e o
     /// resultado vem agrupado por regra e convênio, com as guias que cada regra segura. Só leitura: nada é gravado.
@@ -607,4 +610,13 @@ public interface IServicoDeCadastrosDoFaturamento
 
     /// <summary>Preenche a nova guia pelo cadastro: carteirinha do paciente no convênio e dados do profissional.</summary>
     Task<PreenchimentoDaGuia?> PreencherNovaGuiaAsync(Guid pacienteId, Guid? convenioId = null, Guid? profissionalId = null, CancellationToken ct = default);
+}
+
+/// <summary>Uma guia perto do prazo de envio: o prazo é a data do atendimento mais o prazo do convênio.</summary>
+public sealed record GuiaNoPrazoDeEnvio(Guid GuiaId, long Numero, string Paciente, string Convenio, DateOnly Atendimento, DateOnly Prazo, CDML.Dominio.Faturamento.SituacaoDoPrazoDeEnvio Situacao);
+
+/// <summary>As guias que pedem baixa no portal antes que o convênio deixe de aceitar (as vencidas primeiro).</summary>
+public sealed record PrazosDeEnvio(int Vencidas, int Vencendo, IReadOnlyList<GuiaNoPrazoDeEnvio> Guias)
+{
+    public int PedemAcao => Vencidas + Vencendo;
 }

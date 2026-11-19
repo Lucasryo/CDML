@@ -71,7 +71,8 @@ else
     }
 }
 
-<Flutuante Aberto="_editando is not null" OnFechar="() => _editando = null" Id="cadastro" Titulo="@TituloDoFormulario">
+<Flutuante Aberto="_editando is not null" OnFechar="() => _editando = null" Id="cadastro" Tipo="modal modal--acao modal--detalhe" Titulo="@TituloDoFormulario">
+    <Miniatura><Icone Nome="@IconeDoFormulario" /></Miniatura>
     <ChildContent>
         @if (_r is { Ok: false } r && r.Erros.Count == 0) {<Aviso Tipo="erro">@r.Mensagem</Aviso>}
         @switch (_editando)
@@ -155,6 +156,8 @@ else
         "centro" => _fId == Guid.Empty ? "Novo centro de custo" : "Editar centro de custo",
         _ => _fId == Guid.Empty ? "Novo cliente ou fornecedor" : "Editar cadastro"
     };
+    /// <summary>A miniatura do pop-out diz o tipo do cadastro (dado, não enfeite).</summary>
+    private string IconeDoFormulario => _editando switch { "conta" => "banco", "categoria" => "barras", "centro" => "predio", _ => "pessoa" };
     private bool PodeConsultar => (_fDocumento ?? string.Empty).Count(char.IsDigit) == 14;
 
     protected override async Task OnInitializedAsync()

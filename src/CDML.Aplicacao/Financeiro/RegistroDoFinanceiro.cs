@@ -20,7 +20,12 @@ public static class RegistroDoFinanceiro
     {
         servicos.AddScoped<IServicoDeContrapartes, ServicoDeContrapartes>();
         servicos.AddScoped<IServicoDeCadastrosFinanceiros, ServicoDeCadastrosFinanceiros>();
+        servicos.AddScoped<Dmed.IServicoDaDmed, Dmed.ServicoDaDmed>();
         servicos.AddScoped<IServicoDeTitulos, ServicoDeTitulos>();
+        servicos.AddScoped<Estoque.ServicoDeEstoque>();
+        servicos.AddScoped<Estoque.IServicoDeEstoque>(s => s.GetRequiredService<Estoque.ServicoDeEstoque>());
+        servicos.AddScoped<Estoque.ISaidaDeEstoque>(s => s.GetRequiredService<Estoque.ServicoDeEstoque>());
+        servicos.AddScoped<Nfse.IServicoDaNfse, Nfse.ServicoDaNfse>();
         servicos.AddScoped<Particular.ServicoDePacotes>();
         servicos.AddScoped<Particular.IServicoDePacotes>(s => s.GetRequiredService<Particular.ServicoDePacotes>());
         servicos.AddScoped<Particular.IConsumoDePacote>(s => s.GetRequiredService<Particular.ServicoDePacotes>());
@@ -36,6 +41,7 @@ public static class RegistroDoFinanceiro
         servicos.AddScoped<IServicoDeConfiguracaoDoFinanceiro, ServicoDeConfiguracaoDoFinanceiro>();
         servicos.AddScoped<IServicoDoPacoteDoContador, ServicoDoPacoteDoContador>();
         servicos.AddScoped<Implantacao.IServicoDaExportacaoCompleta, Implantacao.ServicoDaExportacaoCompleta>();
+        servicos.AddScoped<Implantacao.IServicoDosDadosDoPaciente, Implantacao.ServicoDosDadosDoPaciente>();
         servicos.AddScoped<IConsultasDoFinanceiro, ConsultasDoFinanceiro>();
         servicos.AddScoped<IRelatoriosDoFinanceiro, RelatoriosDoFinanceiro>();
         servicos.AddScoped<ILeiturasDoPainel, LeiturasDoPainel>();

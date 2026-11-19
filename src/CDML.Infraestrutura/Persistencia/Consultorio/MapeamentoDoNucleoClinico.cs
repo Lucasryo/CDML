@@ -95,3 +95,22 @@ internal sealed class MapeamentoDaTriagem : IEntityTypeConfiguration<TriagemDoAt
         Convencoes.AplicarPadroes(b);
     }
 }
+
+/// <summary>A sala de procedimentos: um registro por procedimento (índice único: o duplo clique não registra dois).</summary>
+internal sealed class MapeamentoDaExecucaoNaSala : IEntityTypeConfiguration<ExecucaoNaSala>
+{
+    public void Configure(EntityTypeBuilder<ExecucaoNaSala> b)
+    {
+        b.ToTable("ExecucoesNaSala");
+        b.HasKey(e => e.Id);
+        b.HasOne<ProcedimentoNoAtendimento>().WithMany().HasForeignKey(e => e.ProcedimentoId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<CDML.Dominio.Recepcao.Agendamento>().WithMany().HasForeignKey(e => e.AgendamentoId).OnDelete(DeleteBehavior.Restrict);
+        b.Property(e => e.Desfecho).HasConversion<int>();
+        b.Property(e => e.Observacao).HasMaxLength(ExecucaoNaSala.ObservacaoMaxima);
+        b.Property(e => e.RegistradaPorNome).HasMaxLength(200).IsRequired();
+        b.Property(e => e.RegistroNoConselho).HasMaxLength(60).IsRequired();
+        b.HasIndex(e => e.ProcedimentoId).IsUnique();
+        b.HasIndex(e => e.AgendamentoId);
+        Convencoes.AplicarPadroes(b);
+    }
+}

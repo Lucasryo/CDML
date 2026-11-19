@@ -59,8 +59,9 @@
         break;
 }
 
-<Flutuante Aberto="_form is not null" OnFechar="() => _form = null" Id="profissional" Titulo="@(_editando is null ? "Novo profissional" : "Editar profissional")"
+<Flutuante Aberto="_form is not null" OnFechar="() => _form = null" Id="profissional" Tipo="modal modal--acao modal--detalhe" Titulo="@(_editando is null ? "Novo profissional" : "Editar profissional")"
            Subtitulo="Como vai na guia TISS.">
+    <Miniatura><Icone Nome="pessoa" /></Miniatura>
     <ChildContent>
         @if (_form is { } f)
         {

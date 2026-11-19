@@ -24,6 +24,7 @@ public static class RegistroDoConsultorio
         servicos.AddScoped<IServicoDoClinico, ServicoDoClinico>();
         servicos.AddScoped<IConsultasDoClinico, ConsultasDoClinico>();
         servicos.AddScoped<IServicoDaTriagem, ServicoDaTriagem>();
+        servicos.AddScoped<IServicoDaSala, ServicoDaSala>();
         servicos.TryAddSingleton<Portas.ICatalogoDeMedicamentos, Portas.CatalogoDeMedicamentosInicial>();
 
         // A cobrança do particular ao finalizar: a consulta pela tabela do particular mais os procedimentos marcados (v8), a
