@@ -17,7 +17,7 @@
                 <CampoTexto Rotulo="CPF ou CNPJ" Id="cnh-doc" @bind-Valor="_documento" Opcional="true" Numerico="true" Erro="@(_r?.Erro("Documento"))" />
             </div>
             <div class="grade grade--2">
-                <CampoSegmentado Rotulo="É" Id="cnh-papel" Opcoes="Papeis" Valor="@_papel" ValorChanged="v => _papel = v" />
+                <CampoSegmentado Rotulo="É" Id="cnh-papel" Opcoes="Papeis" Valor="@_papel" ValorChanged="v => _papel = v" Dica="Outro: empresa ou pessoa que não é paciente nem fornecedor." />
                 <CampoTexto Rotulo="Telefone" Id="cnh-tel" @bind-Valor="_telefone" Opcional="true" Numerico="true" />
             </div>
             break;

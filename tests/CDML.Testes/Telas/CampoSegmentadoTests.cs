@@ -65,6 +65,18 @@ public class CampoSegmentadoTests : ContextoDasTelas
     }
 
     [Fact]
+    public void No_navegador_as_setas_do_segmentado_nao_rolam_a_pagina_nem_a_janela()
+    {
+        var raiz = new DirectoryInfo(AppContext.BaseDirectory);
+        while (raiz is not null && !File.Exists(Path.Combine(raiz.FullName, "CDML.sln"))) raiz = raiz.Parent;
+        var js = File.ReadAllText(Path.Combine(raiz!.FullName, "src", "CDML.Web", "wwwroot", "js", "cdml.js"));
+        var segmentado = js.IndexOf("closest('.segmentos')", StringComparison.Ordinal);
+        segmentado.Should().BeGreaterThan(0, "o cdml.js segura as setas, Home e End dentro do segmentado");
+        segmentado.Should().BeLessThan(js.IndexOf("if (digitando() || algoFlutuando()", StringComparison.Ordinal),
+            "vale também dentro de pop-out (algo flutuando), onde o segmentado mora");
+    }
+
+    [Fact]
     public void Mais_de_quatro_opcoes_e_CampoEscolha()
     {
         var cinco = Enumerable.Range(1, 5).Select(i => new Opcao($"{i}", $"Opção {i}")).ToList();
