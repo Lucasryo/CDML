@@ -614,6 +614,9 @@ textarea.entrada { height: auto; min-height: var(--alt-120); padding: var(--esp-
 .modal--detalhe { width: var(--larg-960); max-width: calc(100% - var(--esp-64)); }
 .modal--detalhe .flutua__corpo { gap: var(--esp-24); }
 .modal--detalhe .flutua__pe { flex-wrap: wrap; padding-top: var(--esp-16); border-top: var(--traco-1) solid var(--cor-borda); }
+/* Formulário no pop-out grande (modal--acao modal--detalhe: Agendar, Sala, Nova regra): a janela continua uma peça só,
+   rodapé sem fio, como no pop-out de ação; o fio fica para o detalhe de leitura, que rola por baixo do rodapé. */
+.modal--acao.modal--detalhe .flutua__pe { border-top: 0; }
 .flutua__apoio { display: flex; align-items: center; flex-wrap: wrap; gap: var(--esp-8); margin-top: var(--esp-8); }
 /* A próxima ação na linha (1 clique): coluna estreita no fim, botões de texto lado a lado, sem quebrar. */
 .tabela .acao-na-linha { width: 1%; text-align: right; white-space: nowrap; }
