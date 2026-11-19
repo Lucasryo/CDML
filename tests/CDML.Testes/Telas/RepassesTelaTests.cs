@@ -277,7 +277,7 @@ public class RepassesTelaTests : ContextoDasTelas
         t.Find("[data-acao=salvar-regra]").Click();
         Esperar(t, () => t.FindAll("[data-regra-de]").Count == 6);
         t.FindAll("#rg-profissional").Should().BeEmpty("o formulário fecha depois de salvar");
-        t.FindAll("tbody tr").Select(Texto).Should().Contain("Bruna Teixeira 37,5% do recebidoConsulta em consultório Ainda não valedesde 01/12/2026 Encerrar");
+        t.FindAll("tbody tr").Select(Texto).Should().Contain("Bruna Teixeira 37,5% do recebido nos convênios e do líquido no particularConsulta em consultório Ainda não valedesde 01/12/2026 Encerrar");
         Services.GetRequiredService<Notificacoes>().Itens.Should().Contain(n => n.Texto == "Regra de repasse cadastrada.");
 
         var linha = t.FindAll("tbody tr").First(tr => Texto(tr).StartsWith("Dra. Helena Prado 50% do faturado", StringComparison.Ordinal));

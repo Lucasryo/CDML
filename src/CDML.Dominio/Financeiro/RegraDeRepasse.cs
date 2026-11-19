@@ -256,9 +256,20 @@ public sealed class RegraDeRepasse
         : Dinheiro.Formatar(valor) + " por procedimento";
 
     /// <summary>"60% do recebido", "R$ 50,00 por procedimento faturado"; no particular, "50% do líquido" ou "R$ 40,00 por atendimento".</summary>
-    public string EmFrase() => Origem == OrigemDaRegra.Particular
-        ? EmFraseNoParticular()
-        : Tipo == TipoDeRepasse.Percentual
+    /// <summary>
+    /// A regra em frase, dizendo sempre de onde vem a produção: "60% do faturado nos convênios", "50% do líquido do particular",
+    /// "60% do faturado nos convênios e do líquido no particular".
+    /// </summary>
+    public string EmFrase() => (ConvenioId is not null ? OrigemDaRegra.Convenio : Origem) switch
+    {
+        OrigemDaRegra.Particular => EmFraseNoParticular(),
+        OrigemDaRegra.Convenio => $"{EmFraseNoConvenio()} nos convênios",
+        _ => Tipo == TipoDeRepasse.Percentual
+            ? $"{EmFraseNoConvenio()} nos convênios e do {(CalculoDoParticular == CalculoDoParticular.Bruto ? "bruto" : "líquido")} no particular"
+            : $"{EmFraseNoConvenio()} nos convênios e por atendimento particular",
+    };
+
+    private string EmFraseNoConvenio() => Tipo == TipoDeRepasse.Percentual
         ? $"{ValorEmTexto(Tipo, Valor)} do {(Base == BaseDoRepasse.Faturado ? "faturado" : "recebido")}"
         : $"{ValorEmTexto(Tipo, Valor)} {(Base == BaseDoRepasse.Faturado ? "faturado" : "recebido")}";
 
