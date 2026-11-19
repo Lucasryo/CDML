@@ -20,6 +20,17 @@
             @if (!_recolhido) {<CentralDeAvisos />}
         </div>
         @if (!_recolhido) {@BotaoDeBusca}
+        @if (!_recolhido && _fixos.Count > 0)
+        {
+            @* Os mais usados de quem está na tela (MenuDoSistema.FixosPara), acima dos grupos; repetem nos grupos de baixo. *@
+            <ul class="nav__itens nav__fixos" aria-label="Mais usados" data-fixos>
+                @foreach (var item in _fixos)
+                {
+                    <li><a class="nav__item" href="@item.Href" aria-current="@(item == _atual ? "page" : null)" data-fixo="@item.Href"
+                           data-atalho="@item.TeclasDoAtalho" aria-keyshortcuts="@item.TeclasDoAtalho"><span>@item.Rotulo</span>@ContagemDoItem(item)@Tecla(item)</a></li>
+                }
+            </ul>
+        }
         <ul class="nav__secoes">
             @foreach (var grupo in _grupos)
             {
@@ -35,7 +46,7 @@
                         @foreach (var item in soltos)
                         {
                             var n = item.ChaveDaContagem is { } chave && _contagens.TryGetValue(chave, out var c) ? c : 0;
-                            <a class="nav__secao-cab nav__secao-cab--solto" href="@item.Href" aria-current="@(item == _atual ? "page" : null)" data-solto="@item.Rotulo"
+                            <a class="nav__secao-cab nav__secao-cab--solto" href="@item.Href" aria-current="@(item == _atual ? "page" : null)" data-solto="@item.Rotulo" data-atalho="@item.TeclasDoAtalho" aria-keyshortcuts="@item.TeclasDoAtalho"
                                title="@(_recolhido ? item.Rotulo : null)" aria-label="@(_recolhido ? item.Rotulo : null)">
                                 <span class="nav__secao-icone"><Icone Nome="@(item == soltos[0] ? grupo.Icone : item.Icone)" Classe="icone--20" Cheio="@(item == _atual)" />
                                     @if (_recolhido && n > 0) {<span class="nav__ponto" data-pendentes="@item.Rotulo"><span class="so-leitor">@n pedem ação</span></span>}
@@ -104,7 +115,8 @@
         </main>
     </div>
 </div>
-<Comando Aberto="_comandoAberto" OnFechar="() => _comandoAberto = false" />
+<Comando Aberto="_comandoAberto" OnFechar="() => _comandoAberto = false" Recentes="_recentes" />
+<ListaDeAtalhos Aberto="_atalhosAberto" OnFechar="() => _atalhosAberto = false" Grupos="_grupos" />
 <CamadaDeDialogos />
 
 <div id="blazor-error-ui" role="alert">
@@ -128,6 +140,8 @@
     private RenderFragment ContagemDoItem(ItemDoMenu item) => @<text>@if (item.ChaveDaContagem is { } chave && _contagens.TryGetValue(chave, out var n) && n > 0)
         {<span class="nav__conta" data-conta="@chave"><span data-conta-n>@n</span><span class="so-leitor"> pedem ação</span></span>}</text>;
 
+    /// <summary>A tecla do atalho (G e a letra), à direita do item; o Design decide quando aparece (hover e foco, sem contagem).</summary>
+    private RenderFragment Tecla(ItemDoMenu item) => @<text>@if (item.TeclasDoAtalho is { } t) {<kbd class="nav__tecla" aria-hidden="true">@t</kbd>}</text>;
     /// <summary>Os itens de um grupo (na gaveta aberta ou no pop-out da sidebar recolhida).</summary>
     private RenderFragment Itens(GrupoDoMenu grupo, string id) => @<ul class="nav__itens" id="@id" aria-label="@grupo.Subtitulo">
         @foreach (var item in grupo.Itens)
@@ -139,7 +153,7 @@
                 }
                 else
                 {
-                    <a class="nav__item" href="@item.Href" aria-current="@(item == _atual ? "page" : null)"><span>@item.Rotulo</span>@ContagemDoItem(item)</a>
+                    <a class="nav__item" href="@item.Href" aria-current="@(item == _atual ? "page" : null)" data-atalho="@(_fixos.Contains(item) ? null : item.TeclasDoAtalho)" aria-keyshortcuts="@item.TeclasDoAtalho"><span>@item.Rotulo</span>@ContagemDoItem(item)@Tecla(item)</a>
                 }
             </li>
         }
@@ -155,6 +169,10 @@
     private bool _recolhido;
 
     private ItemDoMenu? _atual;
+    private IReadOnlyList<ItemDoMenu> _fixos = [];
+    /// <summary>As últimas telas abertas nesta sessão (a mais recente primeiro), para o grupo "Recentes" do Ctrl K.</summary>
+    private readonly List<ItemDoMenu> _recentes = [];
+    private const int QuantosRecentes = 5;
     private IReadOnlyList<GrupoDoMenu> _grupos = [];
     private readonly HashSet<string> _abertas = new(StringComparer.Ordinal);   // seções que a pessoa abriu além da atual (nesta sessão)   // só os módulos e itens que a pessoa pode abrir (MenuDoSistema.VisiveisPara)
     private GrupoDoMenu _grupo = MenuDoSistema.Grupos[0];
@@ -162,6 +180,7 @@
     private bool _contagensLidas;   // a primeira leitura (ou a que vem depois de uma falha) não tem "antes": nada se move
     private IReadOnlyList<MudancaDeContagem> _mudancasDoMenu = [];
     private bool _comandoAberto;
+    private bool _atalhosAberto;
     private bool _escuro;
     private DotNetObjectReference<MainLayout>? _ref;
 
@@ -189,6 +208,13 @@
         }
 
         _atual = atual is not null && _grupos.Any(g => g.Itens.Contains(atual)) ? atual : null;
+        _fixos = MenuDoSistema.FixosPara(_grupos);
+        if (_atual is { } aberta)
+        {
+            _recentes.Remove(aberta);
+            _recentes.Insert(0, aberta);
+            if (_recentes.Count > QuantosRecentes + 1) _recentes.RemoveAt(_recentes.Count - 1);
+        }
         _grupo = MenuDoSistema.GrupoDe(_atual, _grupos);
     }
 
@@ -244,6 +270,14 @@
         }
         catch (JSDisconnectedException) { }
         catch (InvalidOperationException) { }
+    }
+
+    /// <summary>A tecla "?" (cdml.js), fora de campo de texto: a lista dos atalhos.</summary>
+    [JSInvokable]
+    public Task AbrirAtalhos()
+    {
+        _atalhosAberto = true;
+        return InvokeAsync(StateHasChanged);
     }
 
     [JSInvokable]

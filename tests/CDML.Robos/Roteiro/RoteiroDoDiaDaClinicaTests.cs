@@ -39,7 +39,8 @@ public sealed partial class RoteiroDoDiaDaClinicaTests(AmbienteDosRobos ambiente
                 await p.GotoAsync("/");
                 await s.EsperarAsync();
                 await corpo();
-                var vistos = await s.Vigia.ConferirAsync(p);
+                // Nada cortado (padrão do dono): a tela em que a etapa termina não rola de lado nem tem nada cortado pela janela.
+                var vistos = (await s.Vigia.ConferirAsync(p)).Concat(await TelaCortada.CortadoPelaJanelaAsync(p)).Distinct().ToList();
                 if (vistos.Count > 0)
                 {
                     falhas.Add($"{etapa}: {string.Join(" · ", vistos)}");
@@ -91,9 +92,9 @@ public sealed partial class RoteiroDoDiaDaClinicaTests(AmbienteDosRobos ambiente
             var agendar = Ajuda.Janela(p, "Agendar");
             await agendar.Locator("#ep-busca").FillAsync(nome);
             await agendar.GetByRole(AriaRole.Listitem).Filter(new() { HasText = nome }).ClickAsync();
-            await Selecionar(agendar.Locator("#ag-profissional"), "Lívia");
+            await Ajuda.EscolherAsync(agendar, "ag-profissional", "Lívia");
             await s.EsperarAsync();
-            await Selecionar(agendar.Locator("#ag-tipo"), "Consulta");
+            await Ajuda.EscolherAsync(agendar, "ag-tipo", "Consulta");
             await s.EsperarAsync();
             await agendar.Locator("#ag-data").FillAsync(Ajuda.Hoje.ToString("dd/MM/yyyy", Ajuda.PtBr));
             await agendar.Locator("#ag-data").PressAsync("Tab");
@@ -112,7 +113,7 @@ public sealed partial class RoteiroDoDiaDaClinicaTests(AmbienteDosRobos ambiente
             await encaixe.Locator("#ag-hora").FillAsync(hora.ToString("HH:mm", Ajuda.PtBr));
             await encaixe.Locator("#ag-hora").PressAsync("Tab");
             await s.EsperarAsync();
-            await Selecionar(encaixe.Locator("#ag-convenio"), "Particular");
+            await Ajuda.EscolherAsync(encaixe, "ag-convenio", "Particular");
             await encaixe.GetByRole(AriaRole.Button, new() { Name = "Encaixar", Exact = true }).ClickAsync();
             await Expect(encaixe).ToBeHiddenAsync();
         }, "recepção cadastra");
@@ -243,14 +244,17 @@ public sealed partial class RoteiroDoDiaDaClinicaTests(AmbienteDosRobos ambiente
             await p.Locator("[data-acao=agendar-retorno]").First.ClickAsync();
             var agendar = Ajuda.Janela(p, "Agendar");
             await Expect(agendar).ToBeVisibleAsync();
-            var hora = agendar.Locator("#ag-hora");
             await s.EsperarAsync();
 
             // O dia sugerido pode cair num dia em que a profissional não atende (19/11 depois da meia-noite: sábado, 12/12;
-            // defeito D8). A recepção passa para o dia seguinte até achar horário, no máximo uma semana.
-            var livres = hora.Locator("option:not([value=''])");
-            for (var dia = 1; dia <= 7 && await livres.CountAsync() == 0; dia++)
+            // defeito D8). A recepção passa para o dia seguinte até achar horário, no máximo uma semana. O horário é o pop-out
+            // de escolha (CampoEscolha, #51): sem opção livre, fecha no × e troca o dia.
+            var livres = agendar.Locator("[data-escolha-popout='ag-hora'] [role=option]:not([aria-disabled=true])");
+            for (var dia = 1; dia <= 7; dia++)
             {
+                if (await agendar.Locator("[data-escolha-popout='ag-hora']").CountAsync() == 0) await agendar.Locator("#ag-hora").ClickAsync();
+                if (await livres.CountAsync() > 0) break;
+                await agendar.Locator("[data-escolha-popout='ag-hora'] .popout__fechar").ClickAsync();
                 var data = DateOnly.ParseExact(await agendar.Locator("#ag-data").InputValueAsync(), "dd/MM/yyyy", Ajuda.PtBr).AddDays(1);
                 s.Passo($"sem horário livre no dia sugerido: tenta {data:dd/MM}");
                 await agendar.Locator("#ag-data").FillAsync(data.ToString("dd/MM/yyyy", Ajuda.PtBr));
@@ -258,8 +262,7 @@ public sealed partial class RoteiroDoDiaDaClinicaTests(AmbienteDosRobos ambiente
                 await s.EsperarAsync();
             }
 
-            var horario = (await livres.First.InnerTextAsync()).Trim();
-            await hora.SelectOptionAsync(new SelectOptionValue { Label = horario });
+            await Ajuda.EscolherAsync(agendar, "ag-hora");
             await agendar.GetByRole(AriaRole.Button, new() { Name = "Agendar", Exact = true }).ClickAsync();
             await Expect(agendar).ToBeHiddenAsync();
         }, "médico atende e finaliza");
@@ -304,13 +307,6 @@ public sealed partial class RoteiroDoDiaDaClinicaTests(AmbienteDosRobos ambiente
         s.Passo($"ver como {perfil}");
         await s.Pagina.GotoAsync($"/previa/ver-como?perfil={perfil}");
         await s.EsperarAsync();
-    }
-
-    private static async Task Selecionar(ILocator select, string contem)
-    {
-        var rotulo = (await select.Locator("option").AllInnerTextsAsync()).FirstOrDefault(o => o.Contains(contem, StringComparison.OrdinalIgnoreCase))
-            ?? throw new PlaywrightException($"Sem a opção \"{contem}\" em {select}");
-        await select.SelectOptionAsync(new SelectOptionValue { Label = rotulo.Trim() });
     }
 
     [GeneratedRegex("^Receber R\\$")]
