@@ -31,6 +31,8 @@ else
             <td>@{ var s = RotulosDasPendencias.Selo(r); }<Selo Texto="@s.Texto" Tipo="@s.Tom" /></td>
         </Linha>
         <Detalhe Context="r">
+            <div class="detalhe-grande__colunas">
+            <div class="detalhe-grande__bloco" data-coluna="quem">
             <dl class="dados">
                 <dt>De quem</dt><dd>@r.DeQuem</dd>
                 @if (r.Telefone is { } tel) {<dt>Telefone</dt><dd class="num" data-telefone>@tel</dd>}
@@ -38,6 +40,8 @@ else
                 <dt>Prazo</dt><dd class="@(r.Atrasado ? "cor-erro" : null)">@Formato.DataHora(r.Prazo)@(r.Atrasado ? " · atrasado" : null)</dd>
                 <dt>Anotado</dt><dd>@Formato.DataHora(r.AnotadoEm) por @r.AnotadoPor</dd>
             </dl>
+            </div>
+            <div class="detalhe-grande__bloco" data-coluna="recado">
             @if (r.Reservado)
             {
                 <Aviso Tipo="info" data-aviso-reservado>Assunto de saúde: o recado inteiro fica com quem anotou e com o profissional. A resposta dele aparece aqui para você passar a quem ligou.</Aviso>
@@ -58,7 +62,10 @@ else
                 </ol>
             }
             @if (_r is { Ok: false, Erros.Count: 0 } recusa) {<Aviso Tipo="erro" data-recusa>@recusa.Mensagem</Aviso>}
+            </div>
+            </div>
         </Detalhe>
+        <MiniaturaDoDetalhe Context="r"><Icone Nome="celular" /></MiniaturaDoDetalhe>
         <RodapeDoDetalhe Context="r">
                 @if (r.Situacao != SituacaoDoRecado.Resolvido)
                 {
@@ -70,7 +77,7 @@ else
                     else if (!SoOsMeus && Usuario.Pode(P.Recados))
                     {
                         var darRetorno = r.Situacao == SituacaoDoRecado.Respondido || r.Destino == DestinoDoRecado.Recepcao;
-                        <Botao Tipo="@(darRetorno ? "principal" : "secundario")" Largo="@darRetorno" OnClick="() => AbrirPasso(r, Passo.Retorno)" data-acao="ligar-de-volta">Ligar de volta</Botao>
+                        <Botao Tipo="@(darRetorno ? "principal" : "secundario")" OnClick="() => AbrirPasso(r, Passo.Retorno)" data-acao="ligar-de-volta">Ligar de volta</Botao>
                         <Botao Tipo="texto" Compacto="true" OnClick="() => AbrirPasso(r, Passo.Resolver)" data-acao="resolver">Resolver</Botao>
                     }
                 }
@@ -80,7 +87,7 @@ else
 }
 
 @* ───────────── Anotar ───────────── *@
-<Flutuante Aberto="_novo is not null" OnFechar="() => _novo = null" Id="anotar-recado" Tipo="lateral" Titulo="Anotar recado"
+<Flutuante Aberto="_novo is not null" OnFechar="() => _novo = null" Id="anotar-recado" Tipo="modal modal--acao modal--detalhe" Titulo="Anotar recado"
            Subtitulo="Quem ligou, o assunto e para quem. O prazo já vem pela urgência.">
     <ChildContent>
         @if (_novo is { } n)

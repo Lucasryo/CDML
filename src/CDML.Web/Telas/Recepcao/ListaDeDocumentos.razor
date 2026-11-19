@@ -87,7 +87,7 @@ else
 }
 
 @* ───────────── Protocolar ───────────── *@
-<Flutuante Aberto="_novo is not null" OnFechar="() => _novo = null" Id="protocolar" Tipo="lateral" Titulo="Protocolar documento"
+<Flutuante Aberto="_novo is not null" OnFechar="() => _novo = null" Id="protocolar" Tipo="modal modal--acao modal--detalhe" Titulo="Protocolar documento"
            Subtitulo="O sistema dá o protocolo para o paciente levar e avisa quando o documento parar.">
     <ChildContent>
         @if (_novo is { } n)
@@ -122,7 +122,7 @@ else
 </Flutuante>
 
 @* ───────────── Avisar, entregar e cancelar ───────────── *@
-<Flutuante Aberto="_passo is not null" OnFechar="() => _passo = null" Id="passo-do-documento" Tipo="modal modal--dialogo" Titulo="@TituloDoPasso()"
+<Flutuante Aberto="_passo is not null" OnFechar="() => _passo = null" Id="passo-do-documento" Tipo="@(_passo == "entregar" ? "modal modal--acao" : "modal modal--dialogo")" Titulo="@TituloDoPasso()"
            Subtitulo="@(_daVez is { } dv ? $"{dv.Paciente} · {RegrasDosDocumentos.Rotulo(dv.Tipo)} · {dv.Protocolo}" : null)">
     <ChildContent>
         @if (_rPasso is { Ok: false, Erros.Count: 0 } rp) {<Aviso Tipo="erro" data-recusa>@rp.Mensagem</Aviso>}
