@@ -378,6 +378,25 @@ public class RepassesTelaTests : ContextoDasTelas
         Texto(t.Find("[data-detalhe] [data-total]")).Should().Be("R$6.911,68");
     }
 
+    [Fact]
+    public void Regra_so_do_particular_pede_o_atendimento_e_o_calculo_e_nao_pede_faturado_ou_recebido()
+    {
+        var t = Abrir();
+        NaFila(t, () => t.Find("#aba-regras").Click());
+        Esperar(t, () => t.FindAll("[data-acao=nova-regra]").Count == 1);
+        NaFila(t, () => t.Find("[data-acao=nova-regra]").Click());
+        Esperar(t, () => t.FindAll("#rg-origem").Count == 1);
+        t.Find("[data-flutuante=regra]").ClassList.Should().Contain("modal--largo", "formulário com mais de 2 campos vai em pop-out grande");
+        t.FindAll("#rg-base").Should().ContainSingle();
+        t.FindAll("[data-campos-do-particular]").Should().BeEmpty();
+
+        NaFila(t, () => t.Find("#rg-origem").Change("Particular"));
+        Esperar(t, () => t.FindAll("[data-campos-do-particular]").Count == 1);
+        t.FindAll("#rg-atendimento, #rg-calculo").Should().HaveCount(2);
+        t.FindAll("#rg-base").Should().BeEmpty("no particular, o repasse é sempre sobre o dinheiro que entrou");
+        t.Find("#rg-calculo option[selected]").TextContent.Should().Be("O que entrou, depois do desconto");
+    }
+
     private sealed class SoVe : IUsuarioAtual
     {
         public Guid? Id { get; } = Guid.NewGuid();

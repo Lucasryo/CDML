@@ -5,7 +5,11 @@ namespace CDML.Web.Contratos;
 
 /// <summary>O que a gestora preencheu no formulário de regra. O que falta fica nulo: a recusa volta junto do campo.</summary>
 /// <param name="Valor">O percentual ou o valor em reais por procedimento, conforme o <paramref name="Tipo"/>.</param>
-public sealed record RegraDeRepasseInformada(Guid? ProfissionalId, Guid? ConvenioId, string? CodigoDoProcedimento, TipoDeRepasse Tipo, decimal? Valor, BaseDoRepasse? Base, DateOnly? VigenteDe);
+/// <param name="Origem">Particular e convênio, só o particular (balcão e pacotes) ou só o convênio (guias).</param>
+/// <param name="TipoDoAtendimento">Só no particular: consulta, retorno ou exame; nulo = todos.</param>
+/// <param name="CalculoDoParticular">Só no particular: sobre o que entrou depois do desconto (líquido, padrão) ou antes (bruto).</param>
+public sealed record RegraDeRepasseInformada(Guid? ProfissionalId, Guid? ConvenioId, string? CodigoDoProcedimento, TipoDeRepasse Tipo, decimal? Valor, BaseDoRepasse? Base, DateOnly? VigenteDe,
+    OrigemDaRegra Origem = OrigemDaRegra.Todas, CDML.Dominio.Recepcao.TipoDeAgendamento? TipoDoAtendimento = null, CalculoDoParticular CalculoDoParticular = CalculoDoParticular.Liquido);
 
 /// <summary>
 /// A tela Repasses: a competência (indicadores e profissionais), o detalhe de um profissional com de onde veio cada

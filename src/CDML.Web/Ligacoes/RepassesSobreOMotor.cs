@@ -1,3 +1,4 @@
+using CDML.Dominio.Financeiro;
 using CDML.Aplicacao.Financeiro;
 using CDML.Web.Contratos;
 
@@ -79,12 +80,13 @@ internal static class FormularioDeRepasse
     public static ResultadoDaAcao? FaltandoNaRegra(RegraDeRepasseInformada regra) => Traducao.Faltando(
         (regra.ProfissionalId is null, "Profissional", "Escolha o profissional."),
         (regra.Valor is null, "Valor", regra.Tipo == Dominio.Financeiro.TipoDeRepasse.Percentual ? "Informe o percentual, como 60 ou 37,5." : "Informe o valor por procedimento."),
-        (regra.Base is null, "Base", "Escolha se o repasse é sobre o faturado ou sobre o recebido."),
+        (regra.Base is null && regra.Origem != OrigemDaRegra.Particular, "Base", "Escolha se o repasse é sobre o faturado ou sobre o recebido."),
         (regra.VigenteDe is null, "VigenteDe", "Informe a partir de quando a regra vale."));
 
     public static ResultadoDaAcao? FaltandoNoEncerramento(DateOnly? ultimoDia) =>
         Traducao.Faltando((ultimoDia is null, "VigenteAte", "Informe o último dia em que a regra vale."));
 
     public static NovaRegraDeRepasse Nova(RegraDeRepasseInformada r) =>
-        new(r.ProfissionalId!.Value, r.ConvenioId, r.CodigoDoProcedimento, r.Tipo, r.Valor!.Value, r.Base!.Value, r.VigenteDe!.Value);
+        new(r.ProfissionalId!.Value, r.ConvenioId, r.CodigoDoProcedimento, r.Tipo, r.Valor!.Value,
+            r.Origem == OrigemDaRegra.Particular ? BaseDoRepasse.Recebido : r.Base!.Value, r.VigenteDe!.Value, r.Origem, r.TipoDoAtendimento, r.CalculoDoParticular);
 }

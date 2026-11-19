@@ -6,6 +6,8 @@
 @using BaseDoRepasse = CDML.Dominio.Financeiro.BaseDoRepasse
 @using MotivoDeFicarDeFora = CDML.Dominio.Financeiro.MotivoDeFicarDeFora
 @using OrigemDaProducao = CDML.Dominio.Financeiro.OrigemDaProducao
+@using OrigemDaRegra = CDML.Dominio.Financeiro.OrigemDaRegra
+@using CalculoDoParticular = CDML.Dominio.Financeiro.CalculoDoParticular
 @inject IRepasses Servico
 @inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
@@ -286,12 +288,22 @@ else
     <Rodape><Botao OnClick="() => _cancelandoAjuste = null">Voltar</Botao><Botao Tipo="perigo" OnClick="CancelarAjusteAsync" data-acao="confirmar-cancelar-ajuste">Cancelar o ajuste</Botao></Rodape>
 </Flutuante>
 
-<Flutuante Aberto="_form is not null" OnFechar="() => _form = null" Id="regra" Titulo="Nova regra de repasse" Subtitulo="Vale para os atendimentos a partir da data de início. Regra não se altera: encerra-se e cadastra-se a nova.">
+<Flutuante Aberto="_form is not null" OnFechar="() => _form = null" Id="regra" Tipo="modal modal--largo" Titulo="Nova regra de repasse" Subtitulo="Vale para os atendimentos a partir da data de início. Regra não se altera: encerra-se e cadastra-se a nova.">
     <ChildContent>
         @if (_form is { } f)
         {
             @if (_rRegra is { Ok: false } recusa && recusa.Erros.Count == 0) {<Aviso Tipo="erro">@recusa.Mensagem</Aviso>}
-            <CampoSelecao Rotulo="Profissional" Id="rg-profissional" Opcoes="@Opcoes(_opcoes?.Profissionais)" @bind-Valor="f.Profissional" Erro="@_rRegra?.Erro("Profissional")" data-foco />
+            <div class="grade grade--2">
+                <CampoSelecao Rotulo="Profissional" Id="rg-profissional" Opcoes="@Opcoes(_opcoes?.Profissionais)" @bind-Valor="f.Profissional" Erro="@_rRegra?.Erro("Profissional")" data-foco />
+                <CampoSelecao Rotulo="Vale para" Id="rg-origem" Opcoes="Origens" @bind-Valor="f.Origem" Erro="@_rRegra?.Erro("Origem")" />
+            </div>
+            @if (f.Origem == nameof(OrigemDaRegra.Particular))
+            {
+                <div class="grade grade--2" data-campos-do-particular>
+                    <CampoSelecao Rotulo="Atendimento" Id="rg-atendimento" Opcoes="TiposDeAtendimento" @bind-Valor="f.TipoDoAtendimento" Escolha="Todos os atendimentos" Opcional="true" />
+                    <CampoSelecao Rotulo="Calcular sobre" Id="rg-calculo" Opcoes="Calculos" @bind-Valor="f.Calculo" Dica="No particular, o repasse é sempre sobre o dinheiro que entrou." />
+                </div>
+            }
             <div class="grade grade--2">
                 <CampoSelecao Rotulo="Convênio" Id="rg-convenio" Opcoes="@Opcoes(_opcoes?.Convenios)" @bind-Valor="f.Convenio" Escolha="Todos os convênios" Opcional="true" Erro="@_rRegra?.Erro("Convenio")" />
                 <CampoSelecao Rotulo="Procedimento" Id="rg-procedimento" Opcoes="@Procedimentos()" @bind-Valor="f.Procedimento" Escolha="Todos os procedimentos" Opcional="true" Erro="@_rRegra?.Erro("Procedimento")" />
@@ -308,7 +320,10 @@ else
                 }
             </div>
             <div class="grade grade--2">
-                <CampoSelecao Rotulo="Sobre" Id="rg-base" Opcoes="Bases" @bind-Valor="f.Base" Erro="@_rRegra?.Erro("Base")" Dica="Sobre o recebido, o repasse só entra depois de o convênio pagar." />
+                @if (f.Origem != nameof(OrigemDaRegra.Particular))
+                {
+                    <CampoSelecao Rotulo="Sobre" Id="rg-base" Opcoes="Bases" @bind-Valor="f.Base" Erro="@_rRegra?.Erro("Base")" Dica="Sobre o recebido, o repasse só entra depois de o convênio pagar." />
+                }
                 <CampoData Rotulo="Vale a partir de" Id="rg-de" @bind-Valor="f.VigenteDe" Erro="@_rRegra?.Erro("VigenteDe")" Dica="Conta a data do atendimento." />
             </div>
         }
@@ -344,6 +359,9 @@ else
     private const string AbaMes = "mes";
     private const string AbaRegras = "regras";
     private static readonly IReadOnlyList<Opcao> Tipos = [new(nameof(TipoDeRepasse.Percentual), "Percentual"), new(nameof(TipoDeRepasse.ValorFixo), "Valor fixo por procedimento")];
+    private static readonly IReadOnlyList<Opcao> Origens = [new(nameof(OrigemDaRegra.Todas), "Particular e convênio"), new(nameof(OrigemDaRegra.Particular), "Só o particular (balcão e pacotes)"), new(nameof(OrigemDaRegra.Convenio), "Só o convênio (guias)")];
+    private static readonly IReadOnlyList<Opcao> Calculos = [new(nameof(CalculoDoParticular.Liquido), "O que entrou, depois do desconto"), new(nameof(CalculoDoParticular.Bruto), "O valor cobrado, antes do desconto")];
+    private static readonly IReadOnlyList<Opcao> TiposDeAtendimento = Enum.GetValues<CDML.Dominio.Recepcao.TipoDeAgendamento>().Select(t => new Opcao(t.ToString(), CDML.Dominio.Recepcao.Agendamento.Rotulo(t))).ToList();
     private static readonly IReadOnlyList<Opcao> Bases = [new(nameof(BaseDoRepasse.Faturado), "O faturado (guia baixada)"), new(nameof(BaseDoRepasse.Recebido), "O recebido (convênio pagou)")];
 
     private readonly Leitura<ResumoDosRepasses> _resumo = new();
@@ -519,7 +537,10 @@ else
         if (_form is not { } f) return;
         var valor = f.Tipo == TipoDeRepasse.Percentual ? Formato.LerDinheiro(f.Percentual) : f.Fixo;
         _rRegra = await Servico.IncluirRegraAsync(new RegraDeRepasseInformada(Guid.TryParse(f.Profissional, out var p) ? p : null, Guid.TryParse(f.Convenio, out var c) ? c : null,
-            f.Procedimento, f.Tipo, valor, Enum.TryParse<BaseDoRepasse>(f.Base, out var b) ? b : null, f.VigenteDe));
+            f.Procedimento, f.Tipo, valor, Enum.TryParse<BaseDoRepasse>(f.Base, out var b) ? b : null, f.VigenteDe,
+            Enum.TryParse<OrigemDaRegra>(f.Origem, out var o) ? o : OrigemDaRegra.Todas,
+            Enum.TryParse<CDML.Dominio.Recepcao.TipoDeAgendamento>(f.TipoDoAtendimento, out var ta) ? ta : null,
+            f.Calculo == nameof(CalculoDoParticular.Bruto) ? CalculoDoParticular.Bruto : CalculoDoParticular.Liquido));
         if (!_rRegra.Ok) return;
         Notificacoes.Sucesso(_rRegra.Mensagem);
         _form = null;
@@ -570,5 +591,8 @@ else
         public decimal? Fixo { get; set; }
         public string? Base { get; set; }
         public DateOnly? VigenteDe { get; set; }
+        public string? Origem { get; set; } = nameof(OrigemDaRegra.Todas);
+        public string? TipoDoAtendimento { get; set; }
+        public string? Calculo { get; set; } = nameof(CalculoDoParticular.Liquido);
     }
 }
