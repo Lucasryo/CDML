@@ -1496,7 +1496,8 @@
         if (f.ProfissionalId is null) faltando["Profissional"] = "Escolha o profissional.";
         if (f.Data is null) faltando["Data"] = "Escolha o dia.";
         if (_tipos.Count > 0 && f.TipoId is null) faltando["Tipo"] = "Escolha o tipo de atendimento: a duração vem dele.";
-        if (!TimeOnly.TryParseExact(f.Hora, "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var hora)) faltando["Inicio"] = f.Encaixe ? "Informe o horário do encaixe." : "Escolha um horário livre (ou marque como encaixe).";
+        var hora = Formato.LerHora(f.Hora) ?? default;
+        if (Formato.LerHora(f.Hora) is null) faltando["Inicio"] = f.Encaixe ? "Informe o horário do encaixe." : "Escolha um horário livre (ou marque como encaixe).";
         if (f.Convenio is null) faltando["Convenio"] = "Escolha particular ou o convênio.";
         var quantidade = 0;
         if (f.Serie)
@@ -1613,7 +1614,7 @@
     private async Task RemarcarAsync()
     {
         if (_remarcar is not { } rm) return;
-        TimeOnly? hora = TimeOnly.TryParseExact(rm.Hora, "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var h) ? h : null;
+        TimeOnly? hora = Formato.LerHora(rm.Hora);
         _rForm = await Servico.RemarcarAsync(rm.Agendamento.AgendamentoId, rm.Data, hora, rm.Encaixe);
         if (!_rForm.Ok) return;
         Notificacoes.Sucesso($"{_rForm.Mensagem} {rm.Agendamento.Paciente}.");
@@ -1812,7 +1813,7 @@
     private async Task SalvarGradeAsync()
     {
         if (_grade is not { ProfissionalId: { } profissional } g) return;
-        static TimeOnly? Ler(string? v) => TimeOnly.TryParseExact(v, "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var h) ? h : null;
+        static TimeOnly? Ler(string? v) => Formato.LerHora(v);
         var turnos = new List<TurnoInformado>();
         foreach (var t in g.Turnos.Where(t => t.Atende))
         {
@@ -1869,7 +1870,7 @@
     private async Task BloquearAsync()
     {
         if (_bloqueio is not { } b) return;
-        static TimeOnly? Ler(string? v) => TimeOnly.TryParseExact(v, "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var h) ? h : null;
+        static TimeOnly? Ler(string? v) => Formato.LerHora(v);
         _rBloqueio = await Servico.BloquearAsync(new DadosDoBloqueio(b.Alcance is null or "clinica" ? null : Guid.Parse(b.Alcance), b.De, b.Ate, Ler(b.HoraDe), Ler(b.HoraAte), b.Motivo));
         if (!_rBloqueio.Ok) return;
         Notificacoes.Sucesso(_rBloqueio.Mensagem);
