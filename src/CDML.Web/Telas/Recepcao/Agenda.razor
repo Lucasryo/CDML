@@ -459,7 +459,8 @@
                 </fieldset>
                 <CampoSelecao Rotulo="Usuário do sistema" Id="gr-usuario" Opcoes="OpcoesDeUsuario(g.ProfissionalId.Value)" Valor="@(g.UsuarioId?.ToString() ?? "nenhum")"
                               ValorChanged="@(v => g.UsuarioId = v is null or "nenhum" ? null : Guid.Parse(v))" Erro="@_rGrade?.Erro("Usuario")" Opcional="true"
-                              Dica="Quem entra com este usuário vê a própria agenda em Minha agenda." />
+                              disabled="@(!PodeLigarUsuario)"
+                              Dica="@(PodeLigarUsuario ? "Quem entra com este usuário vê a própria agenda em Minha agenda." : "Ligar ou trocar o usuário de um profissional é do Master (Usuários e acessos): ele assina como este profissional.")" />
             }
         }
     </ChildContent>
@@ -2213,4 +2214,7 @@
         public string? HoraAte { get; set; }
         public string? Motivo { get; set; }
     }
+
+    /// <summary>Segurança (decisão do dono, 19/11): ligar ou trocar o usuário de um profissional é só do Master; os outros veem o campo travado e o porquê.</summary>
+    private bool PodeLigarUsuario => Usuario.Pode(CDML.Dominio.Acesso.PermissoesDoAcesso.Gerenciar);
 }

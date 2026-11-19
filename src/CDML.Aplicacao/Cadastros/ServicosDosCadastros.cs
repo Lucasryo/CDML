@@ -59,7 +59,12 @@ public sealed class ServicoDeContrapartes(IDadosDoFinanceiro dados, IUsuarioAtua
                 c.Desativar();
             }
 
-            Auditar(ativa ? "contraparte.ativada" : "contraparte.desativada", nameof(Contraparte), c.Id, $"{c.Nome} {(ativa ? "reativado" : "desativado")}");
+            // Segurança (decisão do dono, 19/11): paciente desativado perde o portal no mesmo salvamento. Reativar o cadastro não
+            // religa o portal: a recepção gera uma senha nova quando for o caso.
+            var portalDesligado = !ativa && c.Tipo == TipoDeContraparte.Paciente
+                && await CDML.Aplicacao.Portal.PortalSaiComOCadastro.DesligarAsync(Dados, c.Id, ct).ConfigureAwait(false);
+            Auditar(ativa ? "contraparte.ativada" : "contraparte.desativada", nameof(Contraparte), c.Id,
+                $"{c.Nome} {(ativa ? "reativado" : "desativado")}{(portalDesligado ? "; o acesso ao portal foi desligado" : string.Empty)}");
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
         }, ct);
 

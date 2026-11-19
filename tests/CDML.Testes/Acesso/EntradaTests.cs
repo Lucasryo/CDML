@@ -87,9 +87,11 @@ public class EntradaTests
         }
 
         var quinta = await ambiente.EntradaAsync(e => e.ConferirSenhaAsync(Gestor, "senha errada e longa", "teste"));
-        quinta.Frase.Should().StartWith("Acesso bloqueado por excesso de tentativas até 09:15");
+        quinta.Frase.Should().Be(ServicoDeEntrada.FraseDeRecusa, "a frase única não revela o bloqueio a quem ainda não provou a senha (auditoria de 19/11)");
 
-        (await ambiente.EntradaAsync(e => e.ConferirSenhaAsync(Gestor, senha, "teste"))).Etapa.Should().Be(EtapaDaEntrada.Recusada, "bloqueado não entra nem com a senha certa");
+        var bloqueado = await ambiente.EntradaAsync(e => e.ConferirSenhaAsync(Gestor, senha, "teste"));
+        bloqueado.Etapa.Should().Be(EtapaDaEntrada.Recusada, "bloqueado não entra nem com a senha certa");
+        bloqueado.Frase.Should().Be(ServicoDeEntrada.FraseDeRecusa, "nem a senha certa muda a frase durante o bloqueio");
 
         ambiente.Relogio.Avancar(TimeSpan.FromMinutes(15));
         (await ambiente.EntradaAsync(e => e.ConferirSenhaAsync(Gestor, senha, "teste"))).Etapa.Should().Be(EtapaDaEntrada.PedirCodigo);
@@ -272,6 +274,23 @@ public class EntradaTests
         ambiente.Relogio.Avancar(TimeSpan.FromMinutes(1));
         (await ambiente.EntradaAsync(e => e.ConferirSenhaAsync(Gestor, "frase nova bem comprida", "teste"))).Etapa.Should().Be(EtapaDaEntrada.PedirCodigo, "o segundo fator continua valendo");
         (await ambiente.EntradaAsync(e => e.ConferirCodigoAsync(id, ambiente.CodigoAgora(segredo), "teste"))).Etapa.Should().Be(EtapaDaEntrada.Concluida);
+    }
+
+    [FatoComPostgres]
+    public async Task Redefinir_por_um_endereco_invalida_os_outros_pedidos_abertos()
+    {
+        // Segurança (auditoria de 19/11): um e-mail de redefinição mais antigo não redefine a senha depois de outro ser usado.
+        await using var ambiente = await AmbienteDeAcesso.CriarAsync();
+        await ambiente.GestorProntoAsync();
+        string primeiro = string.Empty, segundo = string.Empty;
+        await ambiente.EntradaAsync(e => e.PedirRedefinicaoAsync(Gestor, t => primeiro = t, "teste"));
+        ambiente.Relogio.Avancar(TimeSpan.FromMinutes(3));
+        await ambiente.EntradaAsync(e => e.PedirRedefinicaoAsync(Gestor, t => segundo = t, "teste"));
+        primeiro.Should().NotBe(segundo);
+
+        (await ambiente.EntradaAsync(e => e.RedefinirSenhaAsync(segundo, "frase nova bem comprida", "frase nova bem comprida", "teste"))).Ok.Should().BeTrue();
+        (await ambiente.EntradaAsync(e => e.TokenDeRedefinicaoValeAsync(primeiro))).Should().BeFalse("o endereço anterior deixou de valer");
+        (await ambiente.EntradaAsync(e => e.RedefinirSenhaAsync(primeiro, "outra frase bem comprida", "outra frase bem comprida", "teste"))).Ok.Should().BeFalse();
     }
 
     [FatoComPostgres]

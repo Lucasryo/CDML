@@ -19,7 +19,7 @@ public static class GestaoNaoAssina
         "Você não pode ligar o seu próprio usuário a um profissional: peça a quem administra os acessos.";
 
     public const string FraseDaTroca =
-        "Este profissional já está ligado a outro usuário. Trocar a ligação é de quem administra os acessos (o Master).";
+        "Ligar ou trocar o usuário de um profissional é de quem administra os acessos (o Master): quem fica ligado assina como ele.";
 
     /// <summary>Os usuários da gestão: perfil com todas as permissões (Master) ou perfil de partida Gerente.</summary>
     public static IQueryable<Guid> UsuariosDaGestao(IDadosDoFinanceiro dados)

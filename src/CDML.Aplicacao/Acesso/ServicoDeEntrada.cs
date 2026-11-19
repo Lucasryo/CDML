@@ -20,8 +20,12 @@ public sealed class ServicoDeEntrada(
     /// <summary>Tudo se grava em UTC (o PostgreSQL recusa outro fuso); a hora de Brasília é só para mostrar.</summary>
     private DateTimeOffset Agora => relogio.Agora.ToUniversalTime();
 
-    /// <summary>A mesma frase para e-mail desconhecido e senha errada: a tela não confirma quem tem conta.</summary>
-    public const string FraseDeRecusa = "E-mail ou senha não conferem. Confira e tente de novo.";
+    /// <summary>
+    /// A mesma frase para e-mail desconhecido, senha errada e conta bloqueada (auditoria de 19/11): a tela não confirma quem tem
+    /// conta nem quando a senha estava certa durante o bloqueio. Ela já diz o que fazer se a pessoa errou várias vezes.
+    /// </summary>
+    public const string FraseDeRecusa =
+        "E-mail ou senha não conferem. Confira e tente de novo. Depois de 5 tentativas erradas, a entrada espera 15 minutos (ou o gestor desbloqueia).";
     public const string FraseDeCodigoErrado = "O código não confere. Ele muda a cada 30 segundos: use o que aparece agora no aplicativo.";
     public const string FraseDeCodigoDeRecuperacaoErrado = "Esse código de recuperação não confere ou já foi usado.";
     public const string FraseDeContaInativa = "Este acesso está desativado. Fale com o gestor da clínica.";
@@ -51,13 +55,13 @@ public sealed class ServicoDeEntrada(
             hash.ConferirEmVao(senha ?? string.Empty);
             Registrar(usuario, TipoDeEventoDeAcesso.EntradaDeContaBloqueada, "Tentativa durante o bloqueio.", origem);
             await repositorio.SalvarAsync(ct);
-            return ResultadoDaEntrada.Recusa(FraseDeBloqueio(usuario.BloqueadoAte!.Value.ToOffset(relogio.Agora.Offset)));
+            return ResultadoDaEntrada.Recusa(FraseDeRecusa);
         }
 
         var conferencia = hash.Conferir(senha ?? string.Empty, usuario.HashDaSenha);
         if (conferencia == ConferenciaDeSenha.Errada)
         {
-            return await FalhouAsync(usuario, TipoDeEventoDeAcesso.SenhaRecusada, "Senha errada.", FraseDeRecusa, origem, ct);
+            return await FalhouAsync(usuario, TipoDeEventoDeAcesso.SenhaRecusada, "Senha errada.", FraseDeRecusa, origem, ct, revelarBloqueio: false);
         }
 
         if (conferencia == ConferenciaDeSenha.CertaPrecisaRecalcular)
@@ -394,6 +398,12 @@ public sealed class ServicoDeEntrada(
         }
 
         pedido.Usar(agora);
+        // Segurança (auditoria de 19/11): os outros endereços pedidos antes deixam de valer junto com este.
+        foreach (var outro in await repositorio.PedidosDeRedefinicaoAbertosAsync(usuario.Id, ct))
+        {
+            outro.Usar(agora);
+        }
+
         usuario.TrocarSenha(hash.Calcular(nova));
         usuario.Desbloquear();
         Registrar(usuario, TipoDeEventoDeAcesso.SenhaRedefinida, "Senha nova pelo endereço enviado por e-mail.", origem);
@@ -435,7 +445,9 @@ public sealed class ServicoDeEntrada(
     private static ResultadoDaEntrada Concluida(Usuario usuario) =>
         new(EtapaDaEntrada.Concluida, usuario.Id, Quem: new QuemEntrou(usuario.Id, usuario.Nome, usuario.Email, usuario.CarimboDeSeguranca));
 
-    private async Task<ResultadoDaEntrada> FalhouAsync(Usuario usuario, TipoDeEventoDeAcesso tipo, string detalhe, string frase, string? origem, CancellationToken ct)
+    /// <param name="revelarBloqueio">Falso no passo da senha: quem ainda não provou a senha recebe a frase única (FraseDeRecusa).</param>
+    private async Task<ResultadoDaEntrada> FalhouAsync(Usuario usuario, TipoDeEventoDeAcesso tipo, string detalhe, string frase, string? origem, CancellationToken ct,
+        bool revelarBloqueio = true)
     {
         var agora = Agora;
         var bloqueou = usuario.RegistrarFalha(agora);
@@ -446,7 +458,7 @@ public sealed class ServicoDeEntrada(
         }
 
         await repositorio.SalvarAsync(ct);
-        return ResultadoDaEntrada.Recusa(bloqueou ? FraseDeBloqueio(usuario.BloqueadoAte!.Value.ToOffset(relogio.Agora.Offset)) : frase);
+        return ResultadoDaEntrada.Recusa(bloqueou && revelarBloqueio ? FraseDeBloqueio(usuario.BloqueadoAte!.Value.ToOffset(relogio.Agora.Offset)) : frase);
     }
 
     private void Registrar(Usuario usuario, TipoDeEventoDeAcesso tipo, string detalhe, string? origem) =>

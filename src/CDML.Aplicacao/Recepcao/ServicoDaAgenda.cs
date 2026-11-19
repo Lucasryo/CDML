@@ -60,10 +60,10 @@ public sealed partial class ServicoDaAgenda(IDadosDoFinanceiro dados, IUsuarioAt
 
             var turnos = (dados.Turnos ?? []).Select(t => new TurnoDaAgenda(t.Dia, t.Inicio, t.Fim, t.PausaDe, t.PausaAte)).ToList();
             var agenda = await Dados.PrimeiroAsync(Dados.Consultar<AgendaDoProfissional>().Where(a => a.Id == dados.ProfissionalId), ct).ConfigureAwait(false);
-            // Segurança: mudar o usuário de um profissional já ligado (trocar OU desligar, que abriria a troca em dois passos) passa
-            // a assinatura dele a outra pessoa; é de quem administra os acessos. Ligar a primeira vez continua com a agenda.
+            // Segurança: ligar, trocar ou desligar o usuário de um profissional decide quem assina como ele; é de quem administra
+            // os acessos (o Master), inclusive a primeira ligação (decisão do dono, 19/11). Salvar a grade sem mudar a ligação continua.
             var ligadoAntes = agenda?.UsuarioId;
-            if (ligadoAntes is not null && ligadoAntes != dados.UsuarioId && !Usuario.Pode(PermissoesDoAcesso.Gerenciar))
+            if (ligadoAntes != dados.UsuarioId && !Usuario.Pode(PermissoesDoAcesso.Gerenciar))
             {
                 throw new CDML.Aplicacao.Financeiro.Servicos.SemPermissaoException(GestaoNaoAssina.FraseDaTroca);
             }
