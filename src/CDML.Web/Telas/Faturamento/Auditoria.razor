@@ -404,7 +404,7 @@ else
             StateHasChanged();
             await AnimarAsync("cdmlAnima.listas.cascata", _semLoteRef, string.Join(", ", linhas.Select(l => $"tr[data-chave=\"{l}\"]")));
             Notificacoes.Sucesso(r.Mensagem);
-            _loteEscolhido = r.Lotes?.Lotes.FirstOrDefault()?.LoteId;
+            // B31: o lote novo não abre sozinho no pop-out grande; ele acende na lista (L2) e abre com um clique.
             // D2/D3: os números do topo giram com a ação; o valor que a geração somou ao "Aguardando entrega" vem do serviço.
             _acao = _acao.Depois(r.Lotes?.Valor);
             var antes = _lotes.Dado?.SemLote.Select(ChaveDoGrupo).ToHashSet() ?? [];
