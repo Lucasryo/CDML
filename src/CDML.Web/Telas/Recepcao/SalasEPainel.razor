@@ -65,6 +65,7 @@
                     }
                     else {<p class="t-12 suave">Só quem configura a agenda muda as salas.</p>}
                 </Detalhe>
+                <MiniaturaDoDetalhe Context="s"><Icone Nome="predio" /></MiniaturaDoDetalhe>
                 <RodapeDoDetalhe Context="s">
                     @if (Usuario.Pode(P.ConfigurarAgenda))
                     {
@@ -110,7 +111,7 @@
                 <RodapeDoDetalhe Context="p">
                     @if (p.TemGrade && Usuario.Pode(P.ConfigurarAgenda))
                     {
-                        <Botao Tipo="principal" OnClick="() => SalvarProfissionalAsync(p)" RotuloAoGravar="Salvando…" data-acao="salvar-profissional">Salvar</Botao>
+                        <Botao Tipo="principal" OnClick="() => SalvarProfissionalAsync(p)" RotuloAoGravar="Salvando…" data-acao="salvar-profissional">Salvar sala e ordem</Botao>
                     }
                 </RodapeDoDetalhe>
             </TabelaExtrato>
