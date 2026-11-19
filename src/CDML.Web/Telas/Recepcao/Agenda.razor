@@ -1958,7 +1958,7 @@
     private async Task RemoverBloqueioAsync(Guid id)
     {
         // Remover libera os horários na hora para quem marca (atos sem volta, #3): pergunta antes.
-        var b = _bloqueios.FirstOrDefault(x => x.BloqueioId == id);
+        var b = _bloqueios?.FirstOrDefault(x => x.BloqueioId == id);
         if (!await Dialogos.ConfirmarAsync(b is null ? "Remover este bloqueio?" : $"Remover o bloqueio \"{b.Motivo}\"?",
                 "Os horários voltam a ficar livres para marcar; para bloquear de novo, cadastre outro bloqueio.", "Remover o bloqueio")) return;
         var r = await Servico.RemoverBloqueioAsync(id);
