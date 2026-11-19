@@ -203,12 +203,15 @@ else
 }
 
 @* ---------- Nova conta a receber ---------- *@
-<Flutuante Aberto="_novo" OnFechar="() => _novo = false" Id="nova" Titulo="Nova conta a receber" Subtitulo="A conta fica em aberto até o recebimento ser registrado.">
+<Flutuante Aberto="_novo" OnFechar="() => _novo = false" Id="nova" Tipo="modal modal--acao modal--detalhe" Titulo="Nova conta a receber" Subtitulo="A conta fica em aberto até o recebimento ser registrado.">
+    <Miniatura><Icone Nome="receber" /></Miniatura>
     <ChildContent>
         @if (_resultadoNovo is { Ok: false } rn) {<Aviso Tipo="erro"><strong>@rn.Mensagem</strong></Aviso>}
-        <CampoSelecao Rotulo="Quem deve" Id="n-quem" Opcoes="_contrapartes" @bind-Valor="_nQuem" Erro="@_resultadoNovo?.Erro(nameof(ComandoDeNovoTitulo.ContraparteId))"
-                      Dica="Não está na lista? Cadastre em Configuração, Cadastros." data-foco />
-        <CampoTexto Rotulo="Descrição" Id="n-desc" @bind-Valor="_nDescricao" Exemplo="Consulta de 12/11" Erro="@_resultadoNovo?.Erro(nameof(ComandoDeNovoTitulo.Descricao))" />
+        <div class="grade grade--2">
+            <CampoSelecao Rotulo="Quem deve" Id="n-quem" Opcoes="_contrapartes" @bind-Valor="_nQuem" Erro="@_resultadoNovo?.Erro(nameof(ComandoDeNovoTitulo.ContraparteId))"
+                          Dica="Não está na lista? Cadastre em Configuração, Cadastros." data-foco />
+            <CampoTexto Rotulo="Descrição" Id="n-desc" @bind-Valor="_nDescricao" Exemplo="Consulta de 12/11" Erro="@_resultadoNovo?.Erro(nameof(ComandoDeNovoTitulo.Descricao))" />
+        </div>
         <CampoSelecao Rotulo="Categoria" Id="n-cat" Opcoes="_categorias" @bind-Valor="_nCategoria" Dica="Do plano de contas da clínica." Erro="@_resultadoNovo?.Erro(nameof(ComandoDeNovoTitulo.CategoriaId))" />
         <div class="grade grade--3">
             <CampoSelecao Rotulo="Origem" Id="n-origem" Opcoes="OrigensParaLancar" @bind-Valor="_nOrigem" />

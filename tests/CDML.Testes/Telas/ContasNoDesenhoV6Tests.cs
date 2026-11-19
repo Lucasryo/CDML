@@ -580,6 +580,38 @@ public class ContasNoDesenhoV6Tests : ContextoDasTelas
         public string Nome => "Pessoa Fictícia Só Leitura";
         public bool Pode(string permissao) => permissao == P.Ver;
     }
+
+    // Formulário com mais de 2 campos vai no pop-out grande (telas-grandes.md); painel estreito ao lado não se usa mais.
+    private static void NoPopoutGrande(AngleSharp.Dom.IElement janela)
+    {
+        janela.ClassList.Should().Contain("modal--detalhe").And.Contain("modal--acao").And.NotContain("lateral");
+        janela.QuerySelector(".flutua__miniatura").Should().NotBeNull("a miniatura diz o tipo do lançamento");
+    }
+
+    [Fact]
+    public void Lancar_e_Registrar_pagamento_abrem_no_popout_grande_e_nunca_no_painel_lateral()
+    {
+        var t = Pagar();
+        NaFila(t, () => t.Find("[data-acao=lancar]").Click());
+        Esperar(t, () => t.FindAll("#l-credor option").Count > 1);
+        NoPopoutGrande(t.Find("[data-flutuante=lancar]"));
+
+        t = Pagar();
+        ClicarNaLinha(t, "Distribuidora Medilar");
+        Esperar(t, () => t.FindAll("[data-acao=registrar-pagamento]").Count == 1);
+        NaFila(t, () => t.Find("[data-acao=registrar-pagamento]").Click());
+        Esperar(t, () => t.FindAll("#p-juros").Count == 1);
+        NoPopoutGrande(t.Find("[data-flutuante=pagar]"));
+    }
+
+    [Fact]
+    public void Nova_conta_a_receber_abre_no_popout_grande()
+    {
+        var t = Receber();
+        NaFila(t, () => t.Find("[data-acao=nova]").Click());
+        Esperar(t, () => t.FindAll("#n-quem option").Count > 1);
+        NoPopoutGrande(t.Find("[data-flutuante=nova]"));
+    }
 }
 
 /// <summary>A tabela no padrão extrato (v6): o detalhe no lugar (a linha do detalhe, o clique que fecha, o Enter na linha) e o painel ao lado.</summary>
