@@ -1,5 +1,5 @@
 /* CDML · o mínimo de navegador que o Blazor não faz sozinho: tema e menu recolhido guardados, atalhos de teclado
-   (Ctrl K, Ctrl \, /, j/k, Enter), foco ao abrir e fechar o que flutua, e a contagem do valor na primeira carga.
+   (Ctrl K, Ctrl \, /, j/k, Enter, G e a letra do menu), foco ao abrir e fechar o que flutua, e a contagem do valor na primeira carga.
    Todo tempo vem do CSS (tokens): com "reduzir movimento" ligado, a contagem não acontece. */
 (function () {
   'use strict';
@@ -33,6 +33,7 @@
     });
   }
 
+  var atalhoG = 0;
   document.addEventListener('keydown', function (e) {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
       e.preventDefault();
@@ -53,6 +54,16 @@
       if (/^(ArrowLeft|ArrowRight|Home|End|PageUp|PageDown)$/.test(e.key)) e.preventDefault();
       return;
     }
+    /* "G e a letra" (como no Linear): G R abre a Recepção do dia, G A a Agenda… A letra vem do menu (data-atalho no
+       link, MenuDoSistema.Atalho), então só leva a tela que a pessoa pode abrir. A segunda tecla vale por 1,5 s. */
+    if (atalhoG && Date.now() - atalhoG < 1500 && /^[a-z]$/i.test(e.key)) {
+      atalhoG = 0;
+      var destino = document.querySelector('[data-menu-do-sistema] [data-atalho="G ' + e.key.toUpperCase() + '"]');
+      if (destino) { e.preventDefault(); destino.click(); }
+      return;
+    }
+    if (e.key === 'g' || e.key === 'G') { atalhoG = Date.now(); return; }
+    if (e.key === '?') { e.preventDefault(); if (moldura) moldura.invokeMethodAsync('AbrirAtalhos'); return; }
     if (e.key === '/') {
       var b = document.querySelector('[data-busca]');
       if (b) { e.preventDefault(); b.focus(); }
@@ -128,8 +139,23 @@
     document.querySelectorAll('.popout[data-popout-fixo]').forEach(function (el) { soltar(el); prender(el); });
   }, true);
 
+  /* Pop-out de escolha (CampoEscolha): Enter e as setas na busca escolhem e andam na lista; não enviam o formulário nem
+     movem o cursor do texto. Fica na captura para valer antes de qualquer outro atalho. */
+  document.addEventListener('keydown', function (e) {
+    var t = e.target;
+    if (!t || !t.closest) return;
+    var dentro = t.closest('[data-escolha-popout]');
+    if (!dentro) return;
+    if (e.key === 'Enter' || e.key === 'ArrowDown' || e.key === 'ArrowUp' || (t.getAttribute('role') === 'listbox' && (e.key === ' ' || e.key === 'Home' || e.key === 'End' || e.key === 'ArrowLeft' || e.key === 'ArrowRight'))) e.preventDefault();
+  }, true);
+
   window.cdml = {
     posicionarPopout: posicionarPopout,
+    /* A opção ativa do pop-out de escolha fica à vista quando as setas passam do que a lista mostra. */
+    mostrarOpcaoAtiva: function (id) {
+      var el = id && document.getElementById(id);
+      if (el && el.scrollIntoView) el.scrollIntoView({ block: 'nearest' });
+    },
     iniciar: function (ref) {
       moldura = ref;
       return raiz.getAttribute('data-tema') || 'claro';
