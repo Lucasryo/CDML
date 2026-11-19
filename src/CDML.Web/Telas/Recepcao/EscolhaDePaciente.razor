@@ -31,11 +31,11 @@ else
     }
     @if (AoPreCadastrar.HasDelegate)
     {
-        <div><Botao Tipo="texto" Compacto="true" Icone="mais" OnClick="() => AoPreCadastrar.InvokeAsync(_busca)" data-acao="pre-cadastro">Não tem cadastro: pré-cadastro rápido</Botao></div>
+        <div class="sob-o-campo"><Botao Tipo="texto" Compacto="true" Icone="mais" OnClick="() => AoPreCadastrar.InvokeAsync(_busca)" data-acao="pre-cadastro">Não tem cadastro: pré-cadastro rápido</Botao></div>
     }
     else
     {
-        <div><Botao Tipo="texto" Compacto="true" Icone="mais" Href="recepcao/pacientes?acao=novo" data-acao="novo-paciente">Cadastrar paciente novo</Botao></div>
+        <div class="sob-o-campo"><Botao Tipo="texto" Compacto="true" Icone="mais" Href="recepcao/pacientes?acao=novo" data-acao="novo-paciente">Cadastrar paciente novo</Botao></div>
     }
 }
 
