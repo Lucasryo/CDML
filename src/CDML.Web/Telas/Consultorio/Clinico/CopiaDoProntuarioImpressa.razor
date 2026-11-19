@@ -24,7 +24,7 @@ else if (_falhou)
 else if (_r is { Ok: false } || _copia is null)
 {
     @* Recusa (sem permissão, sem profissional ligado, paciente que não existe): é erro com o que fazer, não "nada aqui". *@
-    <Aviso Tipo="erro" data-recusa-da-copia>@(_r?.Mensagem ?? "Paciente não encontrado: volte à ficha e abra de novo.") Só quem lê o prontuário gera a cópia; peça a um profissional da clínica.</Aviso>
+    <Aviso Tipo="erro" data-recusa-da-copia>@(_r?.Mensagem ?? "Paciente não encontrado: volte à ficha e abra de novo.")</Aviso>
 }
 else
 {
