@@ -1408,6 +1408,8 @@ body:has(.sobreposto:not([data-fantasma])) .pilha-de-avisos { z-index: var(--z-v
   border: var(--traco-1) solid var(--cor-borda); box-shadow: var(--sombra-popout); font: var(--tipo-corpo); color: var(--cor-texto); }
 .nav__item:hover .nav__tecla, .nav__item:focus-visible .nav__tecla { display: inline; }
 .nav__item:has(.nav__conta) .nav__tecla, .app--recolhida .nav__tecla { display: none; }
+/* A dica única do menu recolhido mostra o atalho que abre de novo: a tecla dela não some com a recolhida. */
+.app--recolhida .nav__dica .nav__tecla--sempre { display: inline; }
 /* A lista de atalhos (tecla "?"): a tecla à esquerda, o que faz à direita. */
 .atalhos { display: grid; grid-template-columns: minmax(var(--larg-160), auto) 1fr; gap: var(--esp-8) var(--esp-16); margin: 0; align-items: center; font: var(--tipo-corpo); }
 .atalhos dt { display: flex; gap: var(--esp-4); }
