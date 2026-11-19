@@ -13,8 +13,13 @@ namespace CDML.Aplicacao.Consultorio;
 /// </summary>
 public abstract class BaseDoConsultorio(IDadosDoFinanceiro dados, IUsuarioAtual usuario, IRelogio relogio) : ServicoDoFinanceiro(dados, usuario, relogio)
 {
+    /// <summary>
+    /// B49: ligar o usuário ao profissional é do Master (dono, 19/11), e a gestão (Master e Gerente) nunca assina como profissional;
+    /// ver o consultório de todos é uma permissão que o Master dá. A frase diz isso, num lugar só (motor e telas).
+    /// </summary>
     public const string FraseSemProfissional =
-        "O seu usuário não está ligado a um profissional da clínica. Peça à recepção para ligar (Agenda › Grade do profissional).";
+        "O seu usuário não está ligado a um profissional da clínica. Quem liga é o Master, em Agenda › Grade dos profissionais. "
+        + "Master e Gerente não assinam como profissional; para só ver o consultório de todos, o Master dá a permissão \"ver o de todos os profissionais\".";
 
     /// <summary>O profissional ligado ao usuário logado (pela agenda); nulo quando não há. Lido a cada chamada: a ligação pode mudar.</summary>
     protected async Task<(Guid Id, string Nome)?> ProfissionalDoUsuarioAsync(CancellationToken ct)

@@ -43,7 +43,7 @@ public sealed record LinhaDaFilaDoConsultorio(
 
 /// <summary>
 /// A fila do consultório. <paramref name="Ligado"/> falso: o usuário não está ligado a nenhum profissional (a tela diz
-/// "Peça à recepção para ligar o seu usuário ao seu cadastro de profissional" e não mostra lista).
+/// <see cref="BaseDoConsultorio.FraseSemProfissional"/> e não mostra lista).
 /// </summary>
 /// <param name="Todos">A fila de todos os profissionais (quem pode ver todos escolheu "Todos" no seletor).</param>
 public sealed record FilaDoConsultorio(bool Ligado, Guid? ProfissionalId, string? Profissional, DateOnly Hoje, IReadOnlyList<LinhaDaFilaDoConsultorio> Linhas, bool Todos = false)
