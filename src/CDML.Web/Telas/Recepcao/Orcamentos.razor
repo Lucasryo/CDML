@@ -51,8 +51,8 @@
             break;
         }
         <TabelaExtrato TItem="OrcamentoNaTela" Itens="itens" Chave="o => o.Id" Legenda="Orçamentos do particular" RotuloDoDetalhe="Orçamento" TituloDoDetalhe="@(o => $"Orçamento nº {o.Numero}")"
-                       Selecionado="@(_escolhido is { } e ? itens.FirstOrDefault(o => o.Id == e) : null)" SelecionadoChanged="o => _escolhido = o?.Id"
-                       TituloDoVazio="Nenhum orçamento escolhido" IconeDoVazio="dinheiro" TextoDoVazio="Clique num orçamento para ver os itens, imprimir ou converter em horário.">
+                       Selecionado="@(_escolhido is { } e ? itens.FirstOrDefault(o => o.Id == e) : null)" SelecionadoChanged="o => { _escolhido = o?.Id; _convertendo = _emPacote = null; }"
+                       DetalheGrande="true">
             <Cabecalho><th scope="col" class="num">Nº</th><th scope="col" class="col-folga">Para</th><th scope="col" class="num">Total</th><th scope="col">Validade</th><th scope="col">Situação</th></Cabecalho>
             <Linha Context="o">
                 <td class="num">@o.Numero</td>
@@ -61,12 +61,17 @@
                 <td class="num @(o.Vencido ? "cor-erro" : null)">@Formato.Data(o.ValidoAte)</td>
                 <td><Selo Texto="@Situacao(o)" Tipo="@Tom(o)" /></td>
             </Linha>
+            <MiniaturaDoDetalhe Context="o"><Icone Nome="dinheiro" /></MiniaturaDoDetalhe>
+            <ApoioDoDetalhe Context="o"><Selo Texto="@Situacao(o)" Tipo="@Tom(o)" /><span class="t-12 suave">@o.Nome</span></ApoioDoDetalhe>
             <Detalhe Context="o">@Detalhe(o)</Detalhe>
+            <RodapeDoDetalhe Context="o">@RodapeDoOrcamento(o)</RodapeDoDetalhe>
         </TabelaExtrato>
         break;
 }
 
-<Flutuante Aberto="_novo is not null" OnFechar="() => _novo = null" Id="orcamento" Tipo="lateral lateral--larga" Titulo="Novo orçamento" Subtitulo="Preços da Tabela do particular de hoje.">
+@* Novo orçamento: formulário com mais de 2 campos, no pop-out grande de ação (telas grandes), com a miniatura. *@
+<Flutuante Aberto="_novo is not null" OnFechar="() => _novo = null" Id="orcamento" Tipo="modal modal--acao modal--detalhe" Titulo="Novo orçamento" Subtitulo="Preços da Tabela do particular de hoje.">
+    <Miniatura><Icone Nome="dinheiro" /></Miniatura>
     <ChildContent>
         @if (_novo is { } n)
         {
@@ -111,8 +116,8 @@
         }
     </ChildContent>
     <Rodape>
+        <Botao Tipo="secundario" OnClick="() => _novo = null">Cancelar</Botao>
         <Botao Tipo="principal" OnClick="SalvarAsync" RotuloAoGravar="Salvando…" data-acao="salvar-orcamento">Salvar e imprimir</Botao>
-        <Botao Tipo="texto" OnClick="() => _novo = null">Cancelar</Botao>
     </Rodape>
 </Flutuante>
 
@@ -205,8 +210,11 @@
         Nav.NavigateTo($"recepcao/orcamentos/{id}/imprimir");
     }
 
+    /// <summary>O detalhe grande: à esquerda os itens e os valores; à direita a conversão (horário ou pacote) quando aberta.</summary>
     private RenderFragment Detalhe(OrcamentoNaTela o) => __builder =>
     {
+        <div class="detalhe-grande__colunas">
+        <div class="detalhe-grande__bloco" data-coluna="itens">
         <ul class="lista-simples" data-itens-do-orcamento>
             @foreach (var i in o.Itens)
             {
@@ -219,7 +227,12 @@
             <dt>Total</dt><dd class="num forte">@Formato.Dinheiro(o.Total)</dd>
             <dt>Válido até</dt><dd class="num @(o.Vencido ? "cor-erro" : null)">@Formato.Data(o.ValidoAte)</dd>
             @if (o.Observacao is not null) {<dt>Observação</dt><dd>@o.Observacao</dd>}
+            <dt>Feito</dt><dd>@Formato.DataHora(o.CriadoEm) por @o.CriadoPor</dd>
         </dl>
+        </div>
+        <div class="detalhe-grande__bloco" data-coluna="converter">
+        @if (o.Situacao == SituacaoDoOrcamento.Aberto && o.PacienteId is null) {<Aviso Tipo="info" data-sem-cadastro>Para converter em horário ou pacote, o orçamento precisa ser de um paciente do cadastro.</Aviso>}
+        else if (_convertendo != o.Id && _emPacote != o.Id && o.Situacao == SituacaoDoOrcamento.Aberto && !o.Vencido) {<p class="t-12 suave">Quando o paciente aceitar, converta em horário ou em pacote pelo rodapé.</p>}
         @if (_convertendo == o.Id)
         {
             <section class="pilha g-8" aria-label="Converter em horário" data-converter>
@@ -250,20 +263,25 @@
                     <Botao Tipo="texto" Compacto="true" OnClick="() => _emPacote = null">Cancelar</Botao></div>
             </section>
         }
-        <div class="detalhe__pe">
-            @if (o.Situacao == SituacaoDoOrcamento.Aberto && !o.Vencido && o.PacienteId is not null && Usuario.Pode(CDML.Aplicacao.Recepcao.PermissoesDaRecepcao.ReceberNoBalcao) && _emPacote != o.Id)
-            {
-                <Botao Compacto="true" Icone="lote" OnClick="() => AbrirPacoteAsync(o)" data-acao="converter-em-pacote">Converter em pacote</Botao>
-            }
-            @if (o.Situacao == SituacaoDoOrcamento.Aberto && !o.Vencido && o.PacienteId is { } pid)
-            {
-                @if (_convertendo == o.Id) {<Botao Tipo="principal" Largo="true" Icone="calendario" Href="@($"recepcao/agenda?acao=agendar&paciente={pid}")" data-acao="marcar-na-agenda">Marcar na agenda</Botao>}
-                else {<Botao Tipo="principal" Largo="true" Icone="calendario" OnClick="() => AbrirConversaoAsync(o)" data-acao="converter">Converter em horário</Botao>}
-            }
-            <Botao Tipo="texto" Compacto="true" Icone="arquivo" Href="@($"recepcao/orcamentos/{o.Id}/imprimir")" data-acao="imprimir-orcamento">Imprimir</Botao>
-            @if (o.Situacao == SituacaoDoOrcamento.Aberto) {<Botao Tipo="texto" Compacto="true" OnClick="() => RecusarAsync(o)" data-acao="recusar">Recusado pelo paciente</Botao>}
         </div>
-        @if (o.Situacao == SituacaoDoOrcamento.Aberto && o.PacienteId is null) {<p class="t-12 suave">Para converter em horário, o orçamento precisa ser de um paciente do cadastro.</p>}
+        </div>
+    };
+
+    /// <summary>Rodapé numa altura só (ordem do #53): as de texto, a secundária e a principal, cheia, à direita.</summary>
+    private RenderFragment RodapeDoOrcamento(OrcamentoNaTela o) => __builder =>
+    {
+        <Botao Tipo="texto" Compacto="true" Icone="arquivo" Href="@($"recepcao/orcamentos/{o.Id}/imprimir")" data-acao="imprimir-orcamento">Imprimir</Botao>
+        @if (o.Situacao == SituacaoDoOrcamento.Aberto) {<Botao Tipo="texto" Compacto="true" OnClick="() => RecusarAsync(o)" data-acao="recusar">Recusado pelo paciente</Botao>}
+        @if (o.Situacao == SituacaoDoOrcamento.Aberto && !o.Vencido && o.PacienteId is not null && Usuario.Pode(CDML.Aplicacao.Recepcao.PermissoesDaRecepcao.ReceberNoBalcao) && _emPacote != o.Id)
+        {
+            <Botao Tipo="secundario" Icone="lote" OnClick="() => AbrirPacoteAsync(o)" data-acao="converter-em-pacote">Converter em pacote</Botao>
+        }
+        @* Com a conversão em pacote aberta, a principal dela fica na própria seção: uma principal por vista. *@
+        @if (o.Situacao == SituacaoDoOrcamento.Aberto && !o.Vencido && o.PacienteId is { } pid && _emPacote != o.Id)
+        {
+            @if (_convertendo == o.Id) {<Botao Tipo="principal" Icone="calendario" Href="@($"recepcao/agenda?acao=agendar&paciente={pid}")" data-acao="marcar-na-agenda">Marcar na agenda</Botao>}
+            else {<Botao Tipo="principal" Icone="calendario" OnClick="() => AbrirConversaoAsync(o)" data-acao="converter">Converter em horário</Botao>}
+        }
     };
 
     private async Task AbrirConversaoAsync(OrcamentoNaTela o)
