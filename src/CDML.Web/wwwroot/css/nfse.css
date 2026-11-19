@@ -1,2 +1,0 @@
-/* CDML · tela Notas fiscais. Só o pop-out grande de detalhe, enquanto o #49 do Design não está na main (mesma regra dele). */
-.modal--acao.modal--detalhe { width: var(--larg-960); max-width: calc(100% - var(--esp-64)); }

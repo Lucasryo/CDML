@@ -52,7 +52,9 @@
         </FaixaDeIndicadores>
         if (n.Notas.Count == 0)
         {
-            <EstadoVazio Titulo="Nenhuma nota neste mês" Texto="Prepare as notas: cada pagamento do particular do mês vira uma nota a emitir, com os dados prontos." />
+            <EstadoVazio Titulo="Nenhuma nota neste mês" Texto="Cada pagamento do particular do mês vira uma nota a emitir, com os dados prontos.">
+                <Acoes>@if (Usuario.Pode(P.Receber)) {<Botao Tipo="principal" Icone="mais" OnClick="PrepararAsync">Preparar as notas do mês</Botao>}</Acoes>
+            </EstadoVazio>
             break;
         }
         <div class="tabela-caixa"><div class="tabela-rolagem">
@@ -70,7 +72,7 @@
                             <td><Selo Texto="@Nome(nota)" Tipo="@Tom(nota.Situacao)" /></td>
                             <td class="col-acao"><span class="linha g-8 fim">
                                 @if (nota.Situacao == SituacaoDaNfse.AEmitir && Usuario.Pode(P.Receber)) {<Botao Tipo="texto" Compacto="true" OnClick="() => AbrirEmissao(nota)" data-acao="emitir">Emitir</Botao>}
-                                @if (nota.Situacao != SituacaoDaNfse.Cancelada && Usuario.Pode(P.Estornar)) {<Botao Tipo="perigo-texto" Compacto="true" OnClick="() => AbrirCancelamento(nota)" data-acao="cancelar-nota">Cancelar</Botao>}
+                                @if (nota.Situacao != SituacaoDaNfse.Cancelada && Usuario.Pode(P.Estornar)) {<Botao Tipo="perigo-texto" Compacto="true" OnClick="() => AbrirCancelamento(nota)" RotuloAcessivel="@($"Cancelar a nota de {nota.Tomador}")" data-acao="cancelar-nota">Cancelar nota</Botao>}
                             </span></td>
                         </tr>
                     }
@@ -108,6 +110,7 @@
     <ChildContent>
         @if (_cancelando is { Situacao: SituacaoDaNfse.Emitida } c0) {<Aviso Tipo="atencao">A NFS-e nº @c0.Numero já foi emitida: cancele também no emissor nacional.</Aviso>}
         <p>A nota fica na lista, marcada cancelada, com o motivo e o seu nome.</p>
+        @if (_r is { Sucesso: false } rc && rc.Campo is not "motivo") {<Aviso Tipo="erro" data-erro-cancelamento>@rc.Mensagem</Aviso>}
         <CampoTexto Rotulo="Motivo" Id="nf-motivo" @bind-Valor="_motivo" Erro="@Erro("motivo")" Maximo="300" data-foco />
     </ChildContent>
     <Rodape><Botao OnClick="() => _cancelando = null">Voltar</Botao><Botao Tipo="perigo" OnClick="CancelarAsync" data-acao="confirmar-cancelamento">Cancelar a nota</Botao></Rodape>
@@ -116,6 +119,7 @@
 <Flutuante Aberto="_configurando" OnFechar="() => _configurando = false" Id="configurar" Tipo="modal modal--acao modal--detalhe" Titulo="Configurar a NFS-e">
     <Miniatura><Icone Nome="ajustes" /></Miniatura>
     <ChildContent>
+        @if (_r is { Sucesso: false } rf && rf.Campo is not ("item" or "aliquota" or "descricao")) {<Aviso Tipo="erro" data-erro-configuracao>@rf.Mensagem</Aviso>}
         <div class="grade grade--3">
             <CampoTexto Rotulo="Item da LC 116" Id="cf-item" @bind-Valor="_cfItem" Exemplo="4.01" Maximo="6" Erro="@Erro("item")" data-foco />
             <CampoTexto Rotulo="Código municipal" Id="cf-codigo" @bind-Valor="_cfCodigo" Opcional="true" Maximo="20" />
@@ -189,7 +193,14 @@
 
     private async Task AbrirConfiguracaoAsync()
     {
-        _config ??= await Servico.ConfiguracaoAsync();
+        try { _config ??= await Servico.ConfiguracaoAsync(); }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogError(ex, "Notas: configuração não lida");
+            Notificacoes.Erro("Não consegui ler a configuração da NFS-e. Nada foi alterado: tente de novo.");
+            return;
+        }
+
         _cfItem = _config.ItemDaListaDeServicos; _cfCodigo = _config.CodigoDeTributacaoMunicipal;
         _cfAliquota = _config.AliquotaDoIss?.ToString("0.##", Formato.PtBr); _cfDescricao = _config.Descricao; _r = null;
         _configurando = true;
