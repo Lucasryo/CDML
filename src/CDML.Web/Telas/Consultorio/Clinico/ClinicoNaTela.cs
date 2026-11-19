@@ -11,6 +11,9 @@ namespace CDML.Web.Contratos;
 /// <summary>A 2ª via pronta para a tela, ou a recusa.</summary>
 public sealed record SegundaViaNaTela(ResultadoDaAcao Resultado, SegundaVia? Via);
 
+/// <summary>A cópia do prontuário pronta para imprimir, ou a recusa (sem permissão, sem profissional ligado).</summary>
+public sealed record CopiaNaTela(ResultadoDaAcao Resultado, CopiaDoProntuario? Copia);
+
 public interface IClinicoNaTela
 {
     Task<IReadOnlyList<AlergiaOuProblemaNaTela>> ProblemasAsync(Guid pacienteId, CancellationToken ct = default);
@@ -30,6 +33,9 @@ public interface IClinicoNaTela
     Task<IReadOnlyList<DocumentoNaCentral>> DocumentosAsync(Guid pacienteId, CancellationToken ct = default);
 
     Task<SegundaViaNaTela> SegundaViaAsync(Guid documentoId, CancellationToken ct = default);
+
+    /// <summary>A cópia do prontuário para o paciente (LGPD, art. 18): a leitura e a trilha gravam ao gerar.</summary>
+    Task<CopiaNaTela> CopiaDoProntuarioAsync(Guid pacienteId, CancellationToken ct = default);
 
     /// <summary>Campo: Motivo.</summary>
     Task<ResultadoDaAcao> CancelarDocumentoAsync(Guid documentoId, string? motivo, CancellationToken ct = default);
@@ -71,6 +77,7 @@ public static class RotulosDoClinico
         OndeFoiLido.Historico => "Histórico",
         OndeFoiLido.Documento => "Documento",
         OndeFoiLido.Anexo => "Anexo",
+        OndeFoiLido.CopiaDoProntuario => "Cópia do prontuário",
         _ => "Alergias e problemas",
     };
 
