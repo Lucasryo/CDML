@@ -37,6 +37,22 @@ public sealed record CobrancaNoBalcao(
 {
     /// <summary>O valor que a tela já traz preenchido: o saldo do que já existe ou o preço da tabela; nulo, em branco e marcado.</summary>
     public decimal? ValorSugerido => EmAberto ?? ValorDaTabela;
+
+    /// <summary>O que se cobra, item a item ("Consulta · R$ 180,00", "Curativo · R$ 60,00"); na saída, só o extra.</summary>
+    public IReadOnlyList<ItemDaCobranca> Itens { get; init; } = [];
+}
+
+/// <summary>Um item da cobrança do balcão: a consulta ou um procedimento acrescentado pelo médico.</summary>
+public sealed record ItemDaCobranca(string Descricao, decimal Valor);
+
+/// <summary>
+/// A porta que o "finalizar como ato único" chama (Clínica CDML), sem salvar (quem finaliza salva): o particular que ainda deve
+/// vira conta a receber do paciente, com origem no atendimento, e entra na régua. Nada pago: uma conta com o todo. Consulta já
+/// paga e o médico acrescentou procedimento: a conta do EXTRA, com a diferença. Devolve o valor lançado; nulo, nada a lançar.
+/// </summary>
+public interface IContaDoAtendimento
+{
+    Task<decimal?> LancarNaFinalizacaoSemSalvarAsync(Guid agendamentoId, CancellationToken ct = default);
 }
 
 /// <summary>

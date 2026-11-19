@@ -34,6 +34,7 @@ public static class RegistroDaRecepcao
         servicos.AddScoped<WhatsApp.ExecutorDaConfirmacaoPorWhatsApp>();
         servicos.AddScoped<WhatsApp.ProcessadorDoWebhookDoWhatsApp>();
         servicos.AddScoped<IServicoDoBalcao, ServicoDoBalcao>();
+        servicos.AddScoped<IContaDoAtendimento>(sp => (IContaDoAtendimento)sp.GetRequiredService<IServicoDoBalcao>());
         servicos.AddScoped<IServicoDaTabelaDoParticular, ServicoDaTabelaDoParticular>();
         servicos.AddScoped<IServicoDaMarcacao, ServicoDaAgenda>();
         servicos.AddScoped<IConsultasDaAgenda, ConsultasDaRecepcao>();
