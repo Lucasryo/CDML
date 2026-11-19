@@ -62,3 +62,9 @@ tokens do CDML. É o padrão para todo ato curto que grava: receber, emitir, age
 - Recepção › Recepção do dia › Receber (`Telas/Recepcao/ReceberNoBalcao.razor`).
 - Consultório › Documentos: receita, atestado e pedido de exame (`Telas/Consultorio/Documentos/EmissaoDeDocumentos.razor`).
   Laudo, encaminhamento, termo e controle especial continuam no lugar (têm o formulário próprio de `DocumentosDoAtendimento`).
+
+## O detalhe grande (telas-grandes.md, 19/11)
+
+O mesmo pop-out, em `modal--acao modal--detalhe` (960 px), é o detalhe de toda lista: `TabelaExtrato DetalheGrande="true"`
+com `MiniaturaDoDetalhe`, `ApoioDoDetalhe`, `Detalhe` (o miolo em `.detalhe-grande__colunas`) e `RodapeDoDetalhe`. Ver
+[`docs/decisoes/telas-grandes.md`](../decisoes/telas-grandes.md).

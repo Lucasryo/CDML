@@ -113,7 +113,7 @@ public class MolduraTests : ContextoDasTelas
     [Fact]
     public void Usuarios_e_acessos_leva_a_tela_da_entrada_e_sair_e_um_POST_com_antiforgery()
     {
-        MenuDoSistema.Todos.Single(i => i.Rotulo == "Usuários e acessos").Should().Match<ItemDoMenu>(i => i.Href == "acessos" && !i.EmConstrucao);
+        MenuDoSistema.Todos.Single(i => i.Rotulo == "Usuários e acessos").Should().Match<ItemDoMenu>(i => i.Href == "acessos" && !i.Fase2);
         var m = Moldura();
         var sair = m.Find(".topo__fim form");
         sair.GetAttribute("method").Should().Be("post");
@@ -149,15 +149,12 @@ public class MolduraTests : ContextoDasTelas
     }
 
     [Fact]
-    public void Itens_em_construcao_levam_a_pagina_honesta()
+    public void Primeira_configuracao_deixou_de_ser_promessa_e_tem_tela_propria()
     {
-        MenuDoSistema.Todos.Where(i => i.EmConstrucao).Select(i => i.Href)
-            .Should().Equal("configuracao/inicial");
-        MenuDoSistema.Do("repasses").Should().BeEquivalentTo(new { Rotulo = "Repasses", EmConstrucao = false }, "Repasses deixou de ser promessa: tem tela própria");
-        typeof(CDML.Web.Telas.Financeiro.Repasses).GetCustomAttributes(typeof(Microsoft.AspNetCore.Components.RouteAttribute), false)
-            .Cast<Microsoft.AspNetCore.Components.RouteAttribute>().Select(r => r.Template).Should().Equal("/repasses");
-        var tela = RenderComponent<EmConstrucao>();
-        tela.Find(".vazio h2").TextContent.Should().Be("Em construção");
+        MenuDoSistema.Do("configuracao/inicial").Should().BeEquivalentTo(new { Rotulo = "Primeira configuração", Fase2 = false });
+        typeof(CDML.Web.Telas.Configuracao.PrimeiraConfiguracao).GetCustomAttributes(typeof(Microsoft.AspNetCore.Components.RouteAttribute), false)
+            .Cast<Microsoft.AspNetCore.Components.RouteAttribute>().Select(r => r.Template).Should().Equal("/configuracao/inicial");
+        MenuDoSistema.Do("repasses").Should().BeEquivalentTo(new { Rotulo = "Repasses", Fase2 = false }, "Repasses deixou de ser promessa: tem tela própria");
     }
 
     [Fact]

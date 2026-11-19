@@ -123,7 +123,7 @@ public class DocumentosNoBancoTests
         termo.Valor!.Texto.Should().Be("Eu, Lívia Exemplo Prado, autorizo Dra. Ana Exemplo a realizar infiltração em 12/11/2026.");
 
         var rce = await Atos(a).EmitirAsync(id, new DocumentoInformado(TipoDeDocumentoClinico.ReceitaDeControleEspecial,
-            Itens: ["Sertralina 50 mg, 30 (trinta) comprimidos. Tomar 1 pela manhã.", "Clonazepam 0,5 mg, 30 (trinta) comprimidos. 1 à noite."]));
+            Itens: ["Sertralina 50 mg, 30 (trinta) comprimidos. Tomar 1 pela manhã.", "Amitriptilina 25 mg, 30 (trinta) comprimidos. 1 à noite."]));
         rce.Sucesso.Should().BeTrue(rce.Mensagem);
         rce.Valor!.Codigo.Should().StartWith("RC-2026-");
 

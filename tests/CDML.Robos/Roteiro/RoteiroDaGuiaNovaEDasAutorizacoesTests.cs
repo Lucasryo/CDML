@@ -55,7 +55,7 @@ public sealed class RoteiroDaGuiaNovaEDasAutorizacoesTests(AmbienteDosRobos ambi
         semSenha.Should().BePositive("a prévia tem guia sem senha");
 
         s.Passo("aba Sem senha: abrir a primeira guia");
-        await p.Locator("#aba-sem-senha").ClickAsync();
+        await Ajuda.AbaAsync(p.Locator("#aba-sem-senha"));
         await p.Locator("tbody tr").First.ClickAsync();
 
         s.Passo("Informar senha com o campo vazio: a frase de erro aparece junto do campo");

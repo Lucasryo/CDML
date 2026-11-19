@@ -31,7 +31,7 @@ public class RecepcaoTelaTests : ContextoDasTelas
         t.Find("h1").TextContent.Should().Be("Recepção");
         t.FindAll("[data-ajuda-da-tela]").Should().ContainSingle("toda tela tem o ? que diz para que ela serve");
         t.FindAll("[data-numero] .indicador__rotulo").Select(r => r.TextContent).Should().Equal("Agendados hoje", "Chegaram", "Aguardando", "Faltas");
-        t.FindAll(".segmentado--abas [role=tab]").Select(a => a.GetAttribute("id")).Should().Equal("aba-a-chegar", "aba-na-clinica", "aba-a-receber", "aba-atendidos", "aba-faltas", "aba-todos", "aba-linha", "aba-profissionais");
+        t.FindAll(".segmentado--abas [role=tab]").Select(a => a.GetAttribute("id")).Should().Equal("aba-a-chegar", "aba-na-clinica", "aba-a-receber", "aba-atendidos", "aba-faltas", "aba-todos", "aba-linha", "aba-profissionais", "aba-retornos");
         t.Find("[data-numeros-da-recepcao] .grade").ClassList.Should().Contain("grade--compacta", "os números numa linha só: a fila fica com a altura");
         t.FindAll(".pagina__cab [data-dia]").Should().ContainSingle("o dia fica ao lado do título");
         t.FindAll(".lista--fixa").Should().ContainSingle("a fila é lista de layout fixo: pagina em 10 e a janela não rola");
@@ -69,7 +69,7 @@ public class RecepcaoTelaTests : ContextoDasTelas
         Esperar(t, () => t.FindAll("#ch-carteirinha").Count == 1);
         t.Find("#ch-telefone").GetAttribute("value").Should().Be("(00) 90009-1009", "o telefone vem do cadastro");
         t.Find("#ch-carteirinha").GetAttribute("value").Should().Be("AUR-0042-5523", "a carteirinha do convênio no dia vem do cadastro");
-        t.FindAll(".detalhe__pe .botao--principal").Should().ContainSingle().Which.TextContent.Should().Contain("Registrar chegada");
+        t.FindAll("[data-detalhe-grande] .flutua__pe .botao--principal").Should().ContainSingle().Which.TextContent.Should().Contain("Registrar chegada");
 
         NaFila(t, () => t.Find("[data-acao=chegada]").Click());
         var notificacoes = Services.GetRequiredService<Notificacoes>();
@@ -130,7 +130,7 @@ public class RecepcaoTelaTests : ContextoDasTelas
         var t = Abrir<Agenda>(x => x.FindAll(".pagina__cab .botao--principal").Count == 1);
         NaFila(t, () => t.Find(".pagina__cab .botao--principal").Click());
         Esperar(t, () => t.FindAll("#ag-hora").Count == 1);
-        t.Find("#ag-hora").TextContent.Should().Contain("Escolha o profissional primeiro", "sem profissional não existe \"sem horário livre\": o campo diz o passo que falta");
+        t.Find("#ag-hora").TextContent.Should().Contain("Falta o profissional", "sem profissional não existe \"sem horário livre\": o campo diz o passo que falta");
 
         NaFila(t, () => t.Find("#ag-profissional").Click());
         Esperar(t, () => t.FindAll("[data-escolha-popout=ag-profissional] [role=option]:not([aria-disabled=true])").Count > 0);
