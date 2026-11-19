@@ -1,0 +1,239 @@
+@page "/relatorios"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(Fin.Ver + "|" + Fat.Ver + "|" + Rec.Ver + "|" + Rec.VerPropriaAgenda)]
+@using Fin = CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro
+@using Fat = CDML.Aplicacao.Faturamento.PermissoesDoFaturamento
+@using Rec = CDML.Aplicacao.Recepcao.PermissoesDaRecepcao
+@using CDML.Aplicacao.Analise.Relatorios
+@using CDML.Dominio.Recepcao
+@inject ICentralDeRelatorios Central
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject ILogger<Relatorios> Log
+@inject IJSRuntime JS
+@inject Notificacoes Notificacoes
+@inject NavigationManager Nav
+@* Análise › Relatórios: escolhe o relatório (seletor em pílulas), o período e os filtros; o resultado aparece na tela e sai em CSV
+   e em PDF A4 (a impressão do navegador com impressao-a4.css: só o relatório vai para a folha). A tela só desenha: números,
+   tabelas, avisos e o que cada perfil vê vêm prontos de ICentralDeRelatorios (AcessoAosRelatorios); a formatação das células é
+   a mesma do CSV (FormatoDoRelatorio). Cada mudança de filtro relê. Ação principal: "PDF A4"; CSV é secundária. *@
+
+<PageTitle>Relatórios · CDML</PageTitle>
+<header class="painel-cab">
+    <div class="painel-cab__titulo">
+        <div class="linha g-8">
+            <h1>Relatórios</h1>
+            <AjudaDaTela Tela="Relatórios" Serve="Gera os relatórios da clínica para o período e os filtros escolhidos: atendimentos, produção, financeiro, particular, pacientes e convênios. Os números são os mesmos do Início, do Caixa e dos Indicadores. Sai em CSV (planilha) e em PDF A4." Termos="Termos" />
+        </div>
+        @if (_relatorio.Dado is { } lido) {<p data-relatorio-resumo>@string.Join(" · ", lido.Filtros)</p>}
+    </div>
+    <div class="linha g-8 relatorios__acoes">
+        <Botao Icone="baixar" OnClick="BaixarCsvAsync" Desabilitado="@(_relatorio.Dado is null || _erroDoPeriodo is not null)" Dica="Baixa a planilha (CSV) do relatório na tela" data-acao="csv">Baixar planilha</Botao>
+        <Botao Tipo="principal" Icone="arquivo" OnClick="ImprimirAsync" Desabilitado="@(_relatorio.Dado is null || _erroDoPeriodo is not null)" Dica="Abre a impressão em folha A4: salve como PDF ou imprima" data-acao="pdf">Imprimir em A4</Botao>
+    </div>
+</header>
+
+@switch (_opcoes.Estado)
+{
+    case EstadoDaLeitura.Carregando when _opcoes.Dado is null:
+        <p class="so-leitor" role="status">Carregando os relatórios…</p>
+        <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+        break;
+    case EstadoDaLeitura.Falha:
+        <FalhaAoCarregar Titulo="Falha ao abrir os relatórios" Texto="A lista de relatórios não foi lida. Nada foi alterado." OnTentarDeNovo="IniciarAsync" Quando="_opcoes.FalhouEm" />
+        break;
+    default:
+        var o = _opcoes.Dado!;
+        <div class="relatorios__escolha" data-relatorios-escolha>
+            <Abas Itens="@o.Disponiveis.Select(t => new Aba(t.ToString(), AcessoAosRelatorios.Titulo(t))).ToList()" Ativa="@_pedido.Tipo.ToString()" AtivaChanged="TrocarTipoAsync" Rotulo="Relatório" Seletor="true" />
+            <div class="relatorios__filtros" data-relatorios-filtros>
+                <CampoData Rotulo="De" Id="rel-de" Valor="_pedido.Inicio" ValorChanged="d => MudarAsync(_pedido with { Inicio = d ?? _pedido.Inicio })" />
+                <CampoData Rotulo="Até" Id="rel-ate" Valor="_pedido.Fim" ValorChanged="d => MudarAsync(_pedido with { Fim = d ?? _pedido.Fim })" Erro="@_erroDoPeriodo" />
+                @if (_pedido.Tipo != TipoDeRelatorio.Financeiro)
+                {
+                    <CampoSelecao Rotulo="Profissional" Id="rel-prof" Opcoes="@o.Profissionais.Select(x => new Opcao(x.Id.ToString(), x.Nome)).ToList()" Escolha="@(o.SoOProprio is null ? "Todos" : "Só o meu")"
+                                  Valor="@_pedido.ProfissionalId?.ToString()" ValorChanged="v => MudarAsync(_pedido with { ProfissionalId = Guid.TryParse(v, out var g) ? g : null })"
+                                  disabled="@(o.SoOProprio is not null)" />
+                }
+                @if (_pedido.Tipo is TipoDeRelatorio.Atendimentos or TipoDeRelatorio.Producao or TipoDeRelatorio.Pacientes)
+                {
+                    <CampoSelecao Rotulo="Procedimento" Id="rel-proc" Opcoes="@o.Procedimentos.Select(x => new Opcao(x.Id.ToString(), x.Nome)).ToList()" Escolha="Todos"
+                                  Valor="@_pedido.TipoDeAtendimentoId?.ToString()" ValorChanged="v => MudarAsync(_pedido with { TipoDeAtendimentoId = Guid.TryParse(v, out var g) ? g : null })" />
+                    <CampoSelecao Rotulo="Pagamento" Id="rel-pag" Opcoes="Pagamentos" Escolha="Particular e convênio"
+                                  Valor="@(_pedido.Pagamento == PagamentoDoRelatorio.Todos ? null : _pedido.Pagamento.ToString())"
+                                  ValorChanged="v => MudarAsync(_pedido with { Pagamento = Enum.TryParse<PagamentoDoRelatorio>(v, out var p) ? p : PagamentoDoRelatorio.Todos })" />
+                }
+                @if (_pedido.Tipo == TipoDeRelatorio.Financeiro)
+                {
+                    <CampoSelecao Rotulo="Forma de pagamento" Id="rel-forma" Opcoes="Formas" Escolha="Todas"
+                                  Valor="@_pedido.Forma?.ToString()" ValorChanged="v => MudarAsync(_pedido with { Forma = Enum.TryParse<FormaNoBalcao>(v, out var f) ? f : null })" />
+                }
+            </div>
+
+        </div>
+
+        @switch (_relatorio.Estado)
+        {
+            case EstadoDaLeitura.Carregando when _relatorio.Dado is null:
+                <p class="so-leitor" role="status">Gerando o relatório…</p>
+                <FaixaDeIndicadores Rotulo="Números do relatório">@for (var k = 0; k < 4; k++) {<Indicador Rotulo="…"><Esqueleto Tamanho="valor" /></Indicador>}</FaixaDeIndicadores>
+                <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+                break;
+            case EstadoDaLeitura.Falha:
+                <FalhaAoCarregar Titulo="Falha ao gerar o relatório" Texto="Os números não foram lidos. Nada foi alterado." OnTentarDeNovo="GerarAsync" Quando="_relatorio.FalhouEm" />
+                break;
+            default:
+                var r = _relatorio.Dado!;
+                <article class="relatorio" data-relatorio="@r.Tipo" aria-labelledby="rel-titulo">
+                    <header class="relatorio__cab-impresso" aria-hidden="true">
+                        <Logotipo />
+                        <div>
+                            <p class="relatorio__nome">@r.Titulo</p>
+                            <p class="t-12 suave">@string.Join(" · ", r.Filtros) · gerado em @r.GeradoEm.ToString("dd/MM/yyyy HH:mm", Formato.PtBr) por @r.GeradoPor</p>
+                        </div>
+                    </header>
+                    <h2 id="rel-titulo" class="so-leitor">@r.Titulo</h2>
+
+                    <FaixaDeIndicadores Rotulo="Números do relatório" Colunas="@Math.Min(4, Math.Max(1, r.Numeros.Count))">
+                        @for (var n = 0; n < r.Numeros.Count; n++)
+                        {
+                            var num = r.Numeros[n];
+                            <Indicador Rotulo="@num.Rotulo" Indice="n" Apoio="@num.Apoio" data-relatorio-numero="@num.Rotulo">
+                                @if (num.Valor is null) {<span class="suave" data-sem-dado>Sem dado</span>}
+                                else if (num.Tipo == TipoDaColuna.Dinheiro && num.Valor is decimal m) {<Valor Quantia="m" />}
+                                else {<span data-conta>@FormatoDoRelatorio.Celula(num.Valor, num.Tipo)</span>}
+                            </Indicador>
+                        }
+                    </FaixaDeIndicadores>
+
+                    @if (r.Grafico is { } g && g.Grupos.Count > 0 && g.Grupos.Any(x => x.Any(v => v is > 0)))
+                    {
+                        <div class="cartao relatorio__grafico" data-relatorio-grafico>
+                            <GraficoDeBarras Grupos="g.Grupos" Classes="@ClassesDoGrafico.Take(g.Series.Count).ToList()" Rotulos="g.Rotulos" Descricao="@g.Descricao" />
+                            @if (g.Series.Count > 1)
+                            {
+                                <div class="legenda">
+                                    @for (var s = 0; s < g.Series.Count; s++) {<span class="legenda__item"><span class="@($"legenda__bloco relatorio__serie--{s + 1}")"></span>@g.Series[s]</span>}
+                                </div>
+                            }
+                        </div>
+                    }
+
+                    @foreach (var t in r.Tabelas)
+                    {
+                        <section class="secao relatorio__tabela" data-relatorio-tabela="@t.Titulo">
+                            <h3 class="t-16 forte">@t.Titulo <span class="suave t-14">@(t.Linhas.Count == 0 ? "" : $"· {t.Linhas.Count.ToString("N0", Formato.PtBr)}")</span></h3>
+                            @if (t.Linhas.Count == 0)
+                            {
+                                <p class="suave" data-tabela-vazia>@(t.Vazio ?? "Nada no período.")</p>
+                            }
+                            else
+                            {
+                                <div class="tabela-caixa"><div class="tabela-rolagem">
+                                    <table class="tabela">
+                                        <thead><tr>@foreach (var c in t.Colunas) {<th scope="col" class="@(c.Tipo == TipoDaColuna.Texto ? null : "num")">@c.Rotulo</th>}</tr></thead>
+                                        <tbody>
+                                            @foreach (var l in t.Linhas)
+                                            {
+                                                <tr>@for (var i = 0; i < t.Colunas.Count; i++) {var c = t.Colunas[i];<td class="@(c.Tipo == TipoDaColuna.Texto ? null : "num")">@FormatoDoRelatorio.Celula(l[i], c.Tipo)</td>}</tr>
+                                            }
+                                        </tbody>
+                                        @if (t.Total is { } tot)
+                                        {
+                                            <tfoot><tr class="relatorio__total">@for (var i = 0; i < t.Colunas.Count; i++) {var c = t.Colunas[i];<td class="@(c.Tipo == TipoDaColuna.Texto ? "forte" : "num forte")">@(i == 0 || tot[i] is not null ? FormatoDoRelatorio.Celula(tot[i], c.Tipo) : "")</td>}</tr></tfoot>
+                                        }
+                                    </table>
+                                </div></div>
+                            }
+                        </section>
+                    }
+
+                    @if (r.Avisos.Count > 0)
+                    {
+                        <ul class="relatorio__avisos t-12 suave" data-relatorio-avisos>@foreach (var a in r.Avisos) {<li>@a</li>}</ul>
+                    }
+                </article>
+                break;
+        }
+        break;
+}
+
+@code {
+    private static readonly IReadOnlyList<string> ClassesDoGrafico = ["grafico__barra", "grafico__barra--saida"];
+    private static readonly IReadOnlyList<Opcao> Pagamentos = [new(nameof(PagamentoDoRelatorio.Particular), "Particular"), new(nameof(PagamentoDoRelatorio.Convenio), "Convênio")];
+    private static readonly IReadOnlyList<Opcao> Formas =
+        [new(nameof(FormaNoBalcao.Dinheiro), "Dinheiro"), new(nameof(FormaNoBalcao.Pix), "PIX"), new(nameof(FormaNoBalcao.CartaoDeDebito), "Cartão de débito"), new(nameof(FormaNoBalcao.CartaoDeCredito), "Cartão de crédito")];
+
+    private static readonly IReadOnlyList<TermoDaAjuda> Termos =
+    [
+        new("Taxa de faltas", "Faltas sobre o que estava marcado e se resolveu (atendidos + faltas). Cancelado não entra. A mesma conta dos Indicadores."),
+        new("Espera média", "Da chegada registrada na recepção ao início do atendimento (ou à chamada, quando o início não foi registrado), em minutos."),
+        new("Produzido", "A conta lançada do atendimento particular e o valor da guia do convênio. Atendimento sem conta nem guia aparece em \"Sem valor lançado\"."),
+        new("Recebido no período", "O balcão pela data do recebimento (estorno não conta, desconto descontado) e o convênio pelo retorno da guia registrado no período."),
+        new("Resultado do mês", "Receitas menos despesas pela competência do mês do fim do período: o mesmo resultado de Fluxo e resultado."),
+        new("Faltoso", "Quem faltou o mínimo de vezes na janela da regra da recepção."),
+    ];
+
+    private readonly Leitura<OpcoesDosRelatorios> _opcoes = new();
+    private readonly Leitura<RelatorioPronto> _relatorio = new();
+    private PedidoDeRelatorio _pedido = new(TipoDeRelatorio.Atendimentos, default, default);
+    private string? _erroDoPeriodo;
+
+    protected override Task OnInitializedAsync()
+    {
+        var hoje = Relogio.Hoje;
+        _pedido = _pedido with { Inicio = new DateOnly(hoje.Year, hoje.Month, 1), Fim = hoje };
+        return IniciarAsync();
+    }
+
+    [SupplyParameterFromQuery(Name = "tipo")] public string? TipoNaUrl { get; set; }
+    [SupplyParameterFromQuery(Name = "de")] public string? DeNaUrl { get; set; }
+    [SupplyParameterFromQuery(Name = "ate")] public string? AteNaUrl { get; set; }
+
+    private async Task IniciarAsync()
+    {
+        if (Enum.TryParse<TipoDeRelatorio>(TipoNaUrl, out var tipoDaUrl)) _pedido = _pedido with { Tipo = tipoDaUrl };
+        if (DateOnly.TryParseExact(DeNaUrl, "yyyy-MM-dd", out var de)) _pedido = _pedido with { Inicio = de };
+        if (DateOnly.TryParseExact(AteNaUrl, "yyyy-MM-dd", out var ate)) _pedido = _pedido with { Fim = ate };
+        await _opcoes.CarregarAsync(ct => Central.OpcoesAsync(ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Relatórios: leitura das opções falhou"));
+        if (_opcoes.Dado is { } o && o.Disponiveis.Count > 0)
+        {
+            var tipo = o.Disponiveis.Contains(_pedido.Tipo) ? _pedido.Tipo : o.Disponiveis[0];
+            _pedido = _pedido with { Tipo = tipo, ProfissionalId = o.SoOProprio ?? _pedido.ProfissionalId };
+            await GerarAsync();
+        }
+    }
+
+    private Task TrocarTipoAsync(string tipo) =>
+        Enum.TryParse<TipoDeRelatorio>(tipo, out var t) ? MudarAsync(_pedido with { Tipo = t }) : Task.CompletedTask;
+
+    private Task MudarAsync(PedidoDeRelatorio novo)
+    {
+        _pedido = novo;
+        // Os filtros ficam no endereço: voltar, recarregar ou mandar o link abre o mesmo relatório.
+        Nav.NavigateTo($"relatorios?tipo={novo.Tipo}&de={novo.Inicio:yyyy-MM-dd}&ate={novo.Fim:yyyy-MM-dd}", replace: true);
+        return GerarAsync();
+    }
+
+    private Task GerarAsync()
+    {
+        var pedido = _pedido;
+        _erroDoPeriodo = pedido.Fim < pedido.Inicio ? "A data final é antes da inicial: o relatório usa as duas na ordem certa."
+            : pedido.Fim.DayNumber - pedido.Inicio.DayNumber + 1 > CentralDeRelatorios.MaximoDeDias ? $"O período vai até {CentralDeRelatorios.MaximoDeDias} dias: escolha um intervalo menor." : null;
+        if (_erroDoPeriodo is not null && pedido.Fim >= pedido.Inicio) return Task.CompletedTask;
+        return _relatorio.CarregarAsync(ct => Central.GerarAsync(pedido, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Relatórios: geração do relatório {Tipo} falhou", pedido.Tipo));
+    }
+
+    private async Task BaixarCsvAsync()
+    {
+        if (_relatorio.Dado is not { } r) return;
+        // UTF-8 com BOM só no arquivo baixado: é o que faz a planilha abrir os acentos certos.
+        var bytes = System.Text.Encoding.UTF8.GetPreamble().Concat(System.Text.Encoding.UTF8.GetBytes(FormatoDoRelatorio.Csv(r))).ToArray();
+        try { await JS.InvokeVoidAsync("cdml.baixar", FormatoDoRelatorio.NomeDoArquivo(r, "csv"), "text/csv;charset=utf-8", Convert.ToBase64String(bytes)); }
+        catch (JSException ex) { Log.LogWarning(ex, "Relatórios: o navegador recusou o download do CSV"); Notificacoes.Erro("A planilha não foi baixada: o navegador recusou o download. Tente de novo ou use Imprimir em A4."); }
+    }
+
+    private async Task ImprimirAsync()
+    {
+        try { await JS.InvokeVoidAsync("print"); }
+        catch (JSException ex) { Log.LogWarning(ex, "Relatórios: o navegador recusou a impressão"); Notificacoes.Erro("A impressão não abriu. Use Ctrl P."); }
+    }
+}

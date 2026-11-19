@@ -58,7 +58,7 @@ public sealed partial class ServicoDaExportacaoCompleta(IDadosDoFinanceiro dados
                 // Uma tabela de cada vez, em sequência (nada de leituras em paralelo no mesmo DbContext).
                 foreach (var tipo in Entidades)
                 {
-                    var arquivo = $"{tipo.Namespace!.Split('.').Last().ToLowerInvariant()}/{Arquivo(tipo.Name)}.csv";
+                    var arquivo = CaminhoDoCsv(tipo);
                     try
                     {
                         var linhas = await ((Task<List<object>>)LerTabela.MakeGenericMethod(tipo).Invoke(this, [ct])!).ConfigureAwait(false);
@@ -130,10 +130,19 @@ public sealed partial class ServicoDaExportacaoCompleta(IDadosDoFinanceiro dados
         return t.IndexOfAny([';', '"', '\r', '\n']) >= 0 ? $"\"{t.Replace("\"", "\"\"", StringComparison.Ordinal)}\"" : t;
     }
 
+    /// <summary>O caminho do CSV da tabela no ZIP: a pasta do módulo e o nome em minúsculas com hífen (ex.: financeiro/titulo.csv).</summary>
+    public static string CaminhoDoCsv(Type tipo)
+    {
+        ArgumentNullException.ThrowIfNull(tipo);
+        return $"{tipo.Namespace!.Split('.').Last().ToLowerInvariant()}/{Arquivo(tipo.Name)}.csv";
+    }
+
     private static string Arquivo(string nome) => string.Concat(nome.Select((c, i) => i > 0 && char.IsUpper(c) ? "-" + char.ToLowerInvariant(c) : char.ToLowerInvariant(c).ToString()));
 
-    private static void Escrever(ZipArchive zip, string nome, string conteudo)
+    /// <summary>Uma entrada do ZIP em UTF-8 com BOM (o Excel em português abre direto).</summary>
+    public static void Escrever(ZipArchive zip, string nome, string conteudo)
     {
+        ArgumentNullException.ThrowIfNull(zip);
         var entrada = zip.CreateEntry(nome, CompressionLevel.Optimal);
         using var destino = entrada.Open();
         using var escritor = new StreamWriter(destino, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
