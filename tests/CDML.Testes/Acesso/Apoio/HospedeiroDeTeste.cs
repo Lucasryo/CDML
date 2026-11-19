@@ -93,6 +93,7 @@ public sealed partial class HospedeiroDeTeste : IAsyncDisposable
         var app = construtor.Build();
         app.UseAcesso();
         app.UseAntiforgery();
+        app.UseEntradaVencida();
         app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
         app.MapAcesso();
         app.MapPreviaDasTelas();

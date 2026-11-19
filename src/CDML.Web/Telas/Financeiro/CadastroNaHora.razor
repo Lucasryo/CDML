@@ -1,0 +1,124 @@
+@* Cadastro na hora (padrões de UX, §1): o "+ Cadastrar “o digitado”" do pop-out de escolha abre aqui, DENTRO da janela do
+   lançamento (um pop-out por vez), o cadastro mínimo: quem paga ou quem deve (nome, CPF ou CNPJ, tipo), a categoria (nome e
+   grupo) ou o centro de custo (nome). Salvo, a tela volta ao lançamento com o novo já escolhido, sem perder o que foi
+   digitado. A tela dona mostra "Voltar" e "Cadastrar e usar" no rodapé dela e chama SalvarAsync. Regra nenhuma mora aqui:
+   quem valida é o cadastro (ICadastros). *@
+@inject ICadastros Cadastros
+@inject IJSRuntime JS
+@inject ILogger<CadastroNaHora> Log
+
+<div class="pilha g-16" @ref="_trecho" data-cadastro-na-hora="@Tipo.ToString().ToLowerInvariant()">
+    @if (_r is { Ok: false } r && r.Erros.Count == 0) {<Aviso Tipo="erro"><strong>@r.Mensagem</strong></Aviso>}
+    @switch (Tipo)
+    {
+        case Cadastro.Contraparte:
+            <div class="grade grade--2">
+                <CampoTexto Rotulo="Nome ou razão social" Id="cnh-nome" @bind-Valor="_nome" Erro="@(_r?.Erro("Nome"))" data-foco />
+                <CampoTexto Rotulo="CPF ou CNPJ" Id="cnh-doc" @bind-Valor="_documento" Opcional="true" Numerico="true" Erro="@(_r?.Erro("Documento"))" />
+            </div>
+            <div class="grade grade--2">
+                <CampoSelecao Rotulo="É" Id="cnh-papel" Opcoes="Papeis" @bind-Valor="_papel" />
+                <CampoTexto Rotulo="Telefone" Id="cnh-tel" @bind-Valor="_telefone" Opcional="true" Numerico="true" />
+            </div>
+            break;
+        case Cadastro.Categoria:
+            <div class="grade grade--2">
+                <CampoTexto Rotulo="Nome da categoria" Id="cnh-nome" @bind-Valor="_nome" Erro="@(_r?.Erro("Nome"))" data-foco />
+                <CampoEscolha Rotulo="Grupo do plano de contas" Id="cnh-grupo" Opcoes="OpcoesDeGrupo" Valor="@_grupo" ValorChanged="g => _grupo = g"
+                              Escolha="Escolha o grupo" Vazio="O plano de contas não tem grupo deste tipo" Erro="@(_r?.Erro("Grupo"))" />
+            </div>
+            break;
+        default:
+            <CampoTexto Rotulo="Nome do centro de custo" Id="cnh-nome" @bind-Valor="_nome" Erro="@(_r?.Erro("Nome"))" data-foco />
+            break;
+    }
+</div>
+
+@code {
+    public enum Cadastro { Contraparte, Categoria, Centro }
+
+    [Parameter, EditorRequired] public Cadastro Tipo { get; set; }
+    /// <summary>O que a pessoa digitou na busca: vira o nome.</summary>
+    [Parameter] public string? Nome { get; set; }
+    /// <summary>Quem paga ou quem deve: o papel que já vem marcado (Fornecedor em Contas a pagar; Paciente em Contas a receber).</summary>
+    [Parameter] public PapelDaContraparte Papel { get; set; } = PapelDaContraparte.Fornecedor;
+    /// <summary>Categoria: receita ou despesa, como o lançamento.</summary>
+    [Parameter] public TipoDeCategoria TipoDaCategoria { get; set; } = TipoDeCategoria.Despesa;
+    /// <summary>Categoria: os grupos do plano de contas deste tipo.</summary>
+    [Parameter] public IReadOnlyList<string> Grupos { get; set; } = [];
+    /// <summary>Chamado com o Id do novo cadastro, já salvo.</summary>
+    [Parameter] public EventCallback<Guid> AoCriar { get; set; }
+
+    private static readonly IReadOnlyList<Opcao> Papeis =
+    [
+        new(nameof(PapelDaContraparte.Fornecedor), "Fornecedor"),
+        new(nameof(PapelDaContraparte.Cliente), "Paciente"),
+        new(nameof(PapelDaContraparte.ClienteEFornecedor), "Outro (empresa ou pessoa)"),
+    ];
+
+    private ElementReference _trecho;
+    private bool _focar = true;
+    private string? _nome, _documento, _telefone, _papel, _grupo;
+    private ResultadoDaAcao? _r;
+    private bool _salvando;
+
+    private IReadOnlyList<OpcaoDeEscolha> OpcoesDeGrupo => Grupos.Select(g => new OpcaoDeEscolha(g, g)).ToList();
+
+    protected override void OnInitialized()
+    {
+        _nome = Nome;
+        _papel = Papel.ToString();
+        // Um grupo só: já vem escolhido (o sistema sabe). Mais de um: a pessoa escolhe.
+        _grupo = Grupos.Count == 1 ? Grupos[0] : null;
+    }
+
+    /// <summary>Salva o cadastro mínimo; dando certo, avisa a tela com o Id novo. Duplo clique não cadastra duas vezes.</summary>
+    public async Task SalvarAsync()
+    {
+        if (_salvando) return;
+        _salvando = true;
+        try
+        {
+            var nome = _nome?.Trim() ?? string.Empty;
+            if (nome.Length == 0)
+            {
+                _r = ResultadoDaAcao.Recusado("Nada foi salvo.", new Dictionary<string, string> { ["Nome"] = Tipo == Cadastro.Contraparte ? "Escreva o nome ou a razão social." : "Escreva o nome." });
+                return;
+            }
+            if (Tipo == Cadastro.Categoria && string.IsNullOrWhiteSpace(_grupo))
+            {
+                _r = ResultadoDaAcao.Recusado("Nada foi salvo.", new Dictionary<string, string> { ["Grupo"] = "Escolha em que grupo do plano de contas ela entra." });
+                return;
+            }
+            _r = Tipo switch
+            {
+                Cadastro.Contraparte => await Cadastros.SalvarContraparteAsync(new Contraparte(Guid.Empty, nome, Vazio(_documento),
+                    Enum.TryParse<PapelDaContraparte>(_papel, out var p) ? p : Papel, null, Vazio(_telefone), null, true)),
+                Cadastro.Categoria => await Cadastros.SalvarCategoriaAsync(new Categoria(Guid.Empty, nome, TipoDaCategoria, _grupo!, true)),
+                _ => await Cadastros.SalvarCentroAsync(new CentroDeCusto(Guid.Empty, nome, true)),
+            };
+            if (_r.Ok && _r.Id is { } id) await AoCriar.InvokeAsync(id);
+            else if (_r.Ok) _r = ResultadoDaAcao.Recusado("O cadastro foi salvo, mas não voltou para escolher aqui. Feche e abra o lançamento de novo para achá-lo na lista.");
+        }
+#pragma warning disable CA1031 // a falha fica na janela, com o que fazer; o lançamento digitado continua
+        catch (Exception ex)
+        {
+            Log.LogError(ex, "Cadastro na hora ({Tipo}) falhou", Tipo);
+            _r = ResultadoDaAcao.Recusado("Não consegui salvar o cadastro. Nada foi gravado; tente de novo.");
+        }
+#pragma warning restore CA1031
+        finally { _salvando = false; }
+    }
+
+    private static string? Vazio(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_focar) return;
+        _focar = false;
+        try { await JS.InvokeVoidAsync("cdml.focarNoTrecho", _trecho); }
+        catch (JSException) { }
+        catch (JSDisconnectedException) { }
+        catch (InvalidOperationException) { }
+    }
+}
