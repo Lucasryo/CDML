@@ -171,6 +171,30 @@ public static class RegistroDoAcesso
         return app;
     }
 
+    /// <summary>
+    /// B14 (bug bounty v13): o formulário da entrada enviado com o token antiforgery vencido ou de outra sessão (a página ficou
+    /// aberta, a pessoa entrou em outra aba, o servidor reiniciou) caía numa tela técnica em inglês ("A valid antiforgery
+    /// token was not provided…"). Agora volta para a entrada com a frase do que fazer. Só nos endereços da entrada; depois
+    /// de UseAntiforgery, que deixa o resultado da validação no pedido.
+    /// </summary>
+    public static WebApplication UseEntradaVencida(this WebApplication app)
+    {
+        ArgumentNullException.ThrowIfNull(app);
+        app.Use(async (http, proximo) =>
+        {
+            if (HttpMethods.IsPost(http.Request.Method)
+                && http.Request.Path.StartsWithSegments("/entrar", StringComparison.OrdinalIgnoreCase)
+                && http.Features.Get<IAntiforgeryValidationFeature>() is { IsValid: false })
+            {
+                http.Response.Redirect("/entrar?expirou=1");
+                return;
+            }
+
+            await proximo(http);
+        });
+        return app;
+    }
+
     /// <summary>Os endereços de sair (POST com antiforgery). As páginas da entrada vêm pelo MapRazorComponents.</summary>
     public static WebApplication MapAcesso(this WebApplication app)
     {

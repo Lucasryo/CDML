@@ -275,5 +275,5 @@ public sealed class ConsultasDoClinico(IDadosDoFinanceiro dados, IUsuarioAtual u
 
     internal static DocumentoNaCentral NaTela(DocumentoNaCentralDeDocumentos d, string paciente) =>
         new(d.Id, d.Tipo, d.Titulo, d.Numero, d.Codigo, d.PacienteId, paciente, d.ProfissionalNome, d.EmitidoEm, d.Situacao, d.CanceladoEm, d.CanceladoPorNome,
-            d.MotivoDoCancelamento, d.SegundasVias);
+            d.MotivoDoCancelamento, d.SegundasVias, d.OrigemId, d.AtendimentoId);
 }

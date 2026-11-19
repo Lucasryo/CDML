@@ -32,6 +32,23 @@ public partial class EntradaPeloNavegadorTests
         (await navegador.AbrirAsync("/_framework/blazor.web.js")).Situacao.Should().Be(HttpStatusCode.OK, "a tela de entrada carrega o script do Blazor sem sessão");
     }
 
+    /// <summary>B14 (bug bounty v13): formulário da entrada sem token válido (página velha, outra entrada no navegador).</summary>
+    [FatoComPostgres]
+    public async Task Formulario_da_entrada_com_token_vencido_volta_a_entrada_com_a_frase_e_sem_tela_tecnica()
+    {
+        await using var hospedeiro = await HospedeiroDeTeste.CriarAsync();
+        using var navegador = hospedeiro.NovoNavegador();
+
+        // Sem abrir a página antes: o envio não leva o token antiforgery, como um formulário de outra sessão.
+        var envio = await navegador.EnviarAsync("/entrar", ("_handler", "entrar"), ("Dados.Email", "alguem@clinica.exemplo"), ("Dados.Senha", "qualquer coisa"));
+        envio.Situacao.Should().Be(HttpStatusCode.Redirect);
+        envio.Destino.Should().Be("/entrar?expirou=1");
+        envio.Html.Should().NotContain("antiforgery");
+
+        (await navegador.EnviarAsync("/entrar/codigo", ("_handler", "codigo"))).Destino.Should().Be("/entrar?expirou=1", "o código também volta à entrada");
+        (await navegador.AbrirAsync("/entrar?expirou=1")).Html.Should().Contain(CDML.Web.Entrada.Paginas.Entrar.FraseDaPaginaVencida);
+    }
+
     [FatoComPostgres]
     public async Task Primeiro_gestor_vai_do_comando_a_tela_de_acessos_e_volta_com_o_codigo()
     {

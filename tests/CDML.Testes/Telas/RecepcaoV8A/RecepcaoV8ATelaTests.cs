@@ -11,8 +11,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace CDML.Testes.Telas.RecepcaoV8A;
 
 /// <summary>
-/// A recepção v8 (parte A) sobre a prévia (o motor de verdade sobre dados fictícios em memória; hoje é 12/11/2026, 10h): a senha
-/// emitida e chamada no painel da TV, o orçamento com a tabela do particular, a foto do paciente, o responsável na declaração e
+/// A recepção v8 (parte A) sobre a prévia (o motor de verdade sobre dados fictícios em memória; hoje é 12/11/2026, 10h): o orçamento com a tabela do particular, a foto do paciente, o responsável na declaração e
 /// a espera do dia na Recepção do dia.
 /// </summary>
 public class RecepcaoV8ATelaTests : ContextoDasTelas
@@ -27,37 +26,6 @@ public class RecepcaoV8ATelaTests : ContextoDasTelas
         var t = p is null ? RenderComponent<T>() : RenderComponent(p);
         Esperar(t, () => pronto(t));
         return t;
-    }
-
-    [Fact]
-    public void Emitir_senha_imprime_e_a_fila_mostra_a_senha_na_ordem()
-    {
-        var t = Abrir<Senhas>(x => x.FindAll("[data-numero=aguardando]").Count > 0 || x.FindAll("[data-acao=emitir-senha]").Count > 0);
-        t.Find("h1").TextContent.Should().Be("Senhas");
-        NaFila(t, () => t.Find("[data-acao=emitir-senha]").Click());
-        NaFila(t, () => t.Find("#se-nome").Input("Bruna Exemplo Lima"));
-        NaFila(t, () => t.Find("form.senha-form").Submit());
-        t.WaitForAssertion(() => Nav.Uri.Should().Contain("/recepcao/senhas/").And.EndWith("/imprimir"), TimeSpan.FromSeconds(5));
-
-        var id = Guid.Parse(Nav.Uri.Split('/')[^2]);
-        var papel = Abrir<SenhaImpressa>(x => x.FindAll("[data-senha-impressa]").Count > 0, p => p.Add(a => a.Id, id));
-        papel.Find(".papel-termico__numero").TextContent.Should().MatchRegex("^[0-9]{3}$");
-        papel.Find(".papel-termico__nome").TextContent.Should().Be("Bruna", "no papel, só o primeiro nome");
-    }
-
-    [Fact]
-    public async Task Chamar_a_senha_poe_senha_nome_e_sala_no_painel_da_TV()
-    {
-        var emitida = await Servico.EmitirSenhaAsync("Caio Exemplo Reis", null, true);
-        emitida.Resultado.Ok.Should().BeTrue(emitida.Resultado.Mensagem);
-        var fila = await Servico.SenhasAsync();
-        fila.Senhas[0].Codigo.Should().StartWith("P", "a preferencial vai na frente");
-        var sala = fila.Salas[0];
-        (await Servico.ChamarSenhaAsync(emitida.Senha!.Id, sala)).Ok.Should().BeTrue();
-
-        var tv = Abrir<PainelDeChamadaTv>(x => x.FindAll("[data-ultima]").Count > 0);
-        tv.Find("[data-nome]").TextContent.Should().Be($"Senha {emitida.Senha.Codigo} · Caio R.", "LGPD: primeiro nome e inicial");
-        tv.Find("[data-sala]").TextContent.Should().Contain(sala);
     }
 
     [Fact]

@@ -131,14 +131,13 @@ public class DocumentosDoConsultorioTelaTests : ContextoDasTelas
     }
 
     [Fact]
-    public void Toda_impressao_ocupa_a_folha_A4_e_a_senha_termica_continua_em_80_mm()
+    public void Toda_impressao_ocupa_a_folha_A4()
     {
         var raiz = AppContext.BaseDirectory;
         while (!File.Exists(Path.Combine(raiz, "CDML.sln"))) raiz = Path.GetDirectoryName(raiz)!;
         var css = File.ReadAllText(Path.Combine(raiz, "src", "CDML.Web", "wwwroot", "css", "impressao-a4.css"));
         css.Should().Contain("@page { size: A4; margin: 20mm; }");
-        css.Should().Contain("@page termica { size: 80mm");
-        css.Should().Contain(".papel-termico { page: termica;");
+        css.Should().NotContain("termica", "a senha de chegada saiu: não há mais papel de 80 mm");
         var app = File.ReadAllText(Path.Combine(raiz, "src", "CDML.Web", "Components", "App.razor"));
         app.Split('\n').Last(l => l.Contains("rel=\"stylesheet\"", StringComparison.Ordinal)).Should().Contain("impressao-a4.css", "a folha A4 vence as regras de impressão de cada tela");
     }
