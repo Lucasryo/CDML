@@ -137,7 +137,7 @@ public class AcessoPorPerfilTests : ContextoDasTelas
         // Ctrl K: só o Início; nenhuma ação de dinheiro.
         var m = RenderComponent<MainLayout>(p => p.Add(x => x.Body, (RenderFragment)(b => b.AddMarkupContent(0, "<h1>Conteúdo</h1>"))));
         NaFila(m, () => m.Find(".comando-gatilho").Click());
-        m.FindAll(".comando__item").Select(i => i.TextContent).Should().Equal("Início", "Recepção do dia", "Agenda", "Senhas", "Orçamentos", "Recados e pendências", "Retenção", "Pacientes", "Caixa do balcão", "Exames em parceria", "Salas e painel", "Conferir documento");
+        m.FindAll(".comando__item").Select(i => i.TextContent).Should().Equal("Início", "Recepção do dia", "Agenda", "Senhas", "Orçamentos", "Recados e pendências", "Retenção", "Pacientes", "Caixa do balcão", "Exames em parceria", "Salas e painel", "Conferir documento", "Pacotes");
         m.Find(".comando").TextContent.Should().NotContain("R$");
     }
 
