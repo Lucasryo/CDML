@@ -74,6 +74,12 @@ public interface IServicoDoClinico
     /// <summary>Registrado por engano: sai da lista ativa, com o motivo; nada se apaga.</summary>
     Task<Resultado> MarcarEnganoAsync(Guid problemaId, string? motivo, CancellationToken ct = default);
 
+    /// <summary>
+    /// A cópia do prontuário para o paciente (LGPD, art. 18; CFM: o paciente tem direito à cópia): tudo o que foi registrado,
+    /// em ordem de data. Só quem lê o prontuário gera; a leitura e a trilha (sem conteúdo clínico) gravam no mesmo salvamento.
+    /// </summary>
+    Task<Resultado<CopiaDoProntuario>> CopiaDoProntuarioAsync(Guid pacienteId, CancellationToken ct = default);
+
     /// <summary>A 2ª via de um documento: devolve o conteúdo congelado e conta a via na trilha.</summary>
     Task<Resultado<SegundaVia>> SegundaViaAsync(Guid documentoId, CancellationToken ct = default);
 
@@ -101,3 +107,17 @@ public interface IConsultasDoClinico
     /// <summary>Quem leu o prontuário (só a gestão: <see cref="PermissoesDoConsultorio.VerLeiturasDoProntuario"/>).</summary>
     Task<IReadOnlyList<LeituraDoProntuarioNaTela>> LeiturasAsync(FiltroDeLeituras filtro, CancellationToken ct = default);
 }
+
+/// <summary>Um atendimento na cópia do prontuário, com a evolução inteira e os adendos.</summary>
+/// <param name="Sinais">"PA 120/80 mmHg · FC 72 bpm · T 36,5 °C · Sat 98% · 70 kg"; nulo quando nada foi aferido.</param>
+public sealed record AtendimentoNaCopia(DateTimeOffset Em, string Tipo, string Profissional, string? Queixa, string? Sinais, string? Evolucao, string? Cid,
+    bool Finalizado, IReadOnlyList<AdendoNaCopia> Adendos);
+
+public sealed record AdendoNaCopia(DateTimeOffset Em, string Autor, string Texto);
+
+/// <summary>Um documento na cópia: receita, atestado, pedido de exame, laudo e os outros, e os anexos (só o nome).</summary>
+public sealed record DocumentoNaCopia(DateTimeOffset Em, string Tipo, string Descricao, string Profissional);
+
+/// <summary>A cópia do prontuário inteira, como sai no papel.</summary>
+public sealed record CopiaDoProntuario(Guid PacienteId, string Paciente, int? Idade, DateTimeOffset GeradaEm, string GeradaPor,
+    IReadOnlyList<string> Alergias, string? MedicamentosEmUso, IReadOnlyList<AtendimentoNaCopia> Atendimentos, IReadOnlyList<DocumentoNaCopia> Documentos);
