@@ -181,7 +181,7 @@
                           aria-describedby="rec-justificativa-dica@(_resultado?.Erro("Justificativa") is not null ? " rec-justificativa-erro" : "")"
                           @oninput="e => _justificativa = e.Value?.ToString()"></textarea>
                 @if (_resultado?.Erro("Justificativa") is { } ej) {<p class="erro-msg" id="rec-justificativa-erro"><Icone Nome="erro" /><span>@ej</span></p>}
-                <p class="dica" id="rec-justificativa-dica" data-contador>@($"{(_justificativa ?? string.Empty).Length} de {RecursoDeGlosa.MaximoDaJustificativa} caracteres. O sistema não envia ao convênio: copie este texto no portal dele.")</p>
+                <p class="dica" id="rec-justificativa-dica" data-contador>@($"{(_justificativa ?? string.Empty).Length} de {RecursoDeGlosa.MaximoDaJustificativa} caracteres. Copie no portal do convênio: o sistema não envia.")</p>
             </div>
         }
         else if (_passo == PassoEnvio)
