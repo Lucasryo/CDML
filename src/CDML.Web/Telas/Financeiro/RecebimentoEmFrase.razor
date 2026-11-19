@@ -12,6 +12,12 @@
 <PopOut Aberto="true" Lado="@Lado" Rotulo="Registrar recebimento" OnFechar="OnFechar" Classe="popout--recebimento" data-popout-recebimento>
     @{ var t = _titulo; var valor = Formato.LerDinheiro(_valorTexto); var resta = t is not null && valor is { } vv ? t.Saldo - vv : (decimal?)null; }
     @if (_resultado is { Ok: false } r && r.Erros.Count == 0) {<Aviso Tipo="erro">Falha ao registrar. Nada foi gravado. @r.Mensagem</Aviso>}
+    @if (Titulo is null)
+    {
+        @* Quem pagou com busca (achado nº 8 do UX): a lista de títulos em aberto cresce; digitar o nome ou o que foi cobrado acha. *@
+        <CampoEscolha Rotulo="Quem pagou" Id="r-devedor" Opcoes="EscolhasDeDevedor()" Valor="@(_titulo?.Id.ToString())" ValorChanged="EscolherTituloAsync"
+                      Escolha="quem pagou?" Procurar="Nome ou o que foi cobrado" Vazio="Nenhuma conta em aberto" Busca="true" />
+    }
     <fieldset class="frase-recebimento">
         <legend class="so-leitor">Registrar recebimento</legend>
         <span>Recebi</span>
@@ -19,14 +25,7 @@
         <input id="r-valor" class="@CampoFrase("Valor", valor is > 0)" inputmode="decimal" value="@_valorTexto" @oninput="e => _valorTexto = e.Value?.ToString()" data-foco
                aria-invalid="@(_resultado?.Erro("Valor") is not null ? "true" : null)" disabled="@(t is null)" />
         <span>de</span>
-        @if (Titulo is null)
-        {
-            <MenuDeChip Id="r-devedor" Rotulo="Quem pagou" Opcoes="OpcoesDeDevedor()" Valor="@(_titulo?.Id.ToString())" ValorChanged="EscolherTituloAsync" Vazio="quem pagou?" />
-        }
-        else
-        {
-            <span>@PrimeiroNome(Titulo.Devedor)</span>
-        }
+        <span data-devedor-na-frase>@(_titulo is null ? "quem pagou" : PrimeiroNome(_titulo.Devedor))</span>
         <span>por</span>
         <MenuDeChip Id="r-forma" Rotulo="Forma" Opcoes="Rotulos.Formas" Valor="@_forma" ValorChanged="v => _forma = v" Vazio="forma?" Erro="@(_resultado?.Erro("Forma") is not null)" />
         <span>na</span>
@@ -56,8 +55,9 @@
             </div>
         }
     }
-    <Botao Tipo="principal" Largo="true" OnClick="RegistrarAsync" Desabilitado="@(t is null || _forma is null || _conta is null || valor is not > 0)" RotuloAoGravar="Registrando…" Feito="@_feito" data-acao="confirmar-baixa">
-        @(valor is > 0 && t is not null ? $"Registrar {Formato.Dinheiro(valor.Value)}" : t is null ? "Escolha quem pagou" : "Informe o valor")</Botao>
+    @* O botão que não age diz por quê (achado nº 8 do UX): o que falta, na ordem da frase. *@
+    <Botao Tipo="principal" Largo="true" OnClick="RegistrarAsync" Desabilitado="@(OQueFalta(t, valor) is not null)" RotuloAoGravar="Registrando…" Feito="@_feito" data-acao="confirmar-baixa">
+        @(OQueFalta(t, valor) ?? $"Registrar {Formato.Dinheiro(valor!.Value)}")</Botao>
 </PopOut>
 
 @code {
@@ -106,12 +106,22 @@
         _ultima = contraparte is { } c ? await Servico.UltimaVezAsync(c) : null;
         // Como na última vez, quando o serviço sabe; senão, vazio e marcado (nunca um palpite).
         _forma = _ultima?.Forma?.ToString();
-        _conta = _ultima?.ContaFinanceiraId is { } cid && _contas.Any(x => x.Valor == cid.ToString()) ? cid.ToString() : null;
+        _conta = _ultima?.ContaFinanceiraId is { } cid && _contas.Any(x => x.Valor == cid.ToString()) ? cid.ToString()
+            : _contas.Count == 1 ? _contas[0].Valor   // uma conta só: vem marcada (não há o que escolher)
+            : null;
         await SugerirRestoAsync();
     }
 
-    private IReadOnlyList<Opcao> OpcoesDeDevedor() => (Escolhas ?? []).Where(x => x.Saldo > 0)
-        .Select(x => new Opcao(x.Id.ToString(), $"{x.Devedor} · {Formato.Dinheiro(x.Saldo)}")).ToList();
+    private IReadOnlyList<OpcaoDeEscolha> EscolhasDeDevedor() => (Escolhas ?? []).Where(x => x.Saldo > 0)
+        .Select(x => new OpcaoDeEscolha(x.Id.ToString(), x.Devedor, $"{Formato.Dinheiro(x.Saldo)} · {x.Descricao} · vence {Formato.DataCurta(x.Vencimento)}")).ToList();
+
+    /// <summary>O que impede registrar, dito no próprio botão; nulo quando pode.</summary>
+    private string? OQueFalta(TituloAReceber? t, decimal? valor) =>
+        t is null ? "Escolha quem pagou"
+        : valor is not > 0 ? "Informe o valor"
+        : _forma is null ? "Escolha a forma"
+        : _conta is null ? "Escolha a conta"
+        : null;
 
     private async Task EscolherTituloAsync(string? id)
     {
