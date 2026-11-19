@@ -1,0 +1,146 @@
+namespace CDML.Aplicacao.Implantacao;
+
+/// <summary>
+/// O que o sistema sabe da configuração da clínica, lido das telas de Cadastros que já existem. Cada fato nulo quer dizer
+/// "não consegui ler" (falha ou falta de permissão), que nunca se confunde com "não há nada".
+/// </summary>
+/// <param name="CamposDaClinicaQueFaltam">Os campos dos documentos impressos e dos recibos ainda em branco (razão social, CNPJ…).</param>
+/// <param name="ProfissionaisAtivos">Profissionais ativos no cadastro.</param>
+/// <param name="ProfissionaisSemConselhoOuEspecialidade">Ativos sem número no conselho ou sem especialidade.</param>
+/// <param name="SalasAtivas">Salas (consultórios) ativas, para a chamada e o painel.</param>
+/// <param name="ProfissionaisSemGrade">Profissionais da agenda ainda sem grade de horários.</param>
+/// <param name="PrecosVigentes">Preços vigentes na tabela do particular.</param>
+/// <param name="TemContaDeCaixa">Existe ao menos uma conta do tipo caixa, ativa.</param>
+/// <param name="FormasDoBalcaoQueFaltam">As contas do balcão ainda não definidas (PIX, cartões).</param>
+/// <param name="OutrosUsuariosAtivos">Pessoas ativas com acesso, além de quem configura.</param>
+public sealed record FatosDaClinica(
+    IReadOnlyList<string>? CamposDaClinicaQueFaltam,
+    int? ProfissionaisAtivos,
+    int? ProfissionaisSemConselhoOuEspecialidade,
+    int? SalasAtivas,
+    int? ProfissionaisSemGrade,
+    int? PrecosVigentes,
+    bool? TemContaDeCaixa,
+    IReadOnlyList<string>? FormasDoBalcaoQueFaltam,
+    int? OutrosUsuariosAtivos);
+
+public enum SituacaoDoPasso
+{
+    Pronto,
+    Falta,
+    NaoLido,
+}
+
+/// <summary>Um passo do roteiro: o que é, se está pronto, a frase do que falta e a tela de Cadastros que resolve.</summary>
+/// <param name="Endereco">A tela que já existe para este passo (uma porta por pergunta): o roteiro não tem formulário próprio.</param>
+public sealed record PassoDaConfiguracao(string Id, string Rotulo, SituacaoDoPasso Situacao, string Frase, string Endereco)
+{
+    public bool Pronto => Situacao == SituacaoDoPasso.Pronto;
+}
+
+/// <summary>O roteiro inteiro: os passos na ordem e se a clínica já pode abrir.</summary>
+public sealed record RoteiroAvaliado(IReadOnlyList<PassoDaConfiguracao> Passos)
+{
+    public int Prontos => Passos.Count(p => p.Pronto);
+
+    /// <summary>Todos os passos prontos: o primeiro atendimento pode acontecer.</summary>
+    public bool ProntoParaAbrir => Passos.All(p => p.Pronto);
+
+    /// <summary>O primeiro passo que falta (por onde continuar), ou nulo com tudo pronto.</summary>
+    public PassoDaConfiguracao? Proximo => Passos.FirstOrDefault(p => !p.Pronto);
+}
+
+/// <summary>
+/// A primeira configuração da clínica: os sete passos antes do primeiro atendimento e quando cada um está pronto. A regra
+/// mora aqui, num lugar só: a tela do roteiro (Cadastros › Primeira configuração) e o cartão "pronto para abrir" do Início
+/// leem a mesma avaliação. O estado vem sempre do que está gravado: parar e voltar não perde nada.
+/// </summary>
+public static class RoteiroDaPrimeiraConfiguracao
+{
+    public const string DadosDaClinica = "clinica";
+    public const string Profissionais = "profissionais";
+    public const string Salas = "salas";
+    public const string Agenda = "agenda";
+    public const string Particular = "particular";
+    public const string Pagamento = "pagamento";
+    public const string Usuarios = "usuarios";
+
+    private const string NaoLido = "Não consegui ler este cadastro agora. Abra a tela para conferir.";
+
+    public static RoteiroAvaliado Avaliar(FatosDaClinica f)
+    {
+        ArgumentNullException.ThrowIfNull(f);
+        return new RoteiroAvaliado(
+        [
+            Clinica(f.CamposDaClinicaQueFaltam),
+            ProfissionaisDaClinica(f.ProfissionaisAtivos, f.ProfissionaisSemConselhoOuEspecialidade),
+            SalasEPainel(f.SalasAtivas),
+            GradeDaAgenda(f.ProfissionaisAtivos, f.ProfissionaisSemGrade),
+            TabelaDoParticular(f.PrecosVigentes),
+            FormasDePagamento(f.TemContaDeCaixa, f.FormasDoBalcaoQueFaltam),
+            UsuariosEPerfis(f.OutrosUsuariosAtivos),
+        ]);
+    }
+
+    private static PassoDaConfiguracao Clinica(IReadOnlyList<string>? faltam) => new(DadosDaClinica, "Dados da clínica",
+        faltam is null ? SituacaoDoPasso.NaoLido : faltam.Count == 0 ? SituacaoDoPasso.Pronto : SituacaoDoPasso.Falta,
+        faltam is null ? NaoLido : faltam.Count == 0 ? "Recibos e documentos já saem com o nome, o CNPJ e o endereço." : $"Falta {Lista(faltam)}.",
+        "configuracao/integracoes");
+
+    private static PassoDaConfiguracao ProfissionaisDaClinica(int? ativos, int? incompletos) => new(Profissionais, "Profissionais",
+        ativos is null || incompletos is null ? SituacaoDoPasso.NaoLido
+            : ativos > 0 && incompletos == 0 ? SituacaoDoPasso.Pronto : SituacaoDoPasso.Falta,
+        ativos is null || incompletos is null ? NaoLido
+            : ativos == 0 ? "Nenhum profissional cadastrado."
+            : incompletos > 0 ? $"{Quantos(incompletos.Value, "profissional", "profissionais")} sem conselho ou especialidade."
+            : $"{Quantos(ativos.Value, "profissional ativo", "profissionais ativos")}, com conselho e especialidade.",
+        "configuracao/profissionais");
+
+    private static PassoDaConfiguracao SalasEPainel(int? salas) => new(Salas, "Salas e painel",
+        salas is null ? SituacaoDoPasso.NaoLido : salas > 0 ? SituacaoDoPasso.Pronto : SituacaoDoPasso.Falta,
+        salas is null ? NaoLido : salas > 0 ? $"{Quantos(salas.Value, "sala ativa", "salas ativas")} para chamar no painel." : "Nenhuma sala para chamar o paciente.",
+        "recepcao/salas");
+
+    private static PassoDaConfiguracao GradeDaAgenda(int? ativos, int? semGrade) => new(Agenda, "Grade da agenda",
+        ativos is null || semGrade is null ? SituacaoDoPasso.NaoLido
+            : ativos > 0 && semGrade == 0 ? SituacaoDoPasso.Pronto : SituacaoDoPasso.Falta,
+        ativos is null || semGrade is null ? NaoLido
+            : ativos == 0 ? "A grade vem depois do primeiro profissional."
+            : semGrade > 0 ? $"{Quantos(semGrade.Value, "profissional", "profissionais")} sem grade de horários."
+            : "Todos os profissionais têm grade de horários.",
+        "recepcao/agenda");
+
+    private static PassoDaConfiguracao TabelaDoParticular(int? precos) => new(Particular, "Tabela do particular",
+        precos is null ? SituacaoDoPasso.NaoLido : precos > 0 ? SituacaoDoPasso.Pronto : SituacaoDoPasso.Falta,
+        precos is null ? NaoLido : precos > 0 ? $"{Quantos(precos.Value, "preço vigente", "preços vigentes")}." : "Nenhum preço do particular cadastrado.",
+        "configuracao/particular");
+
+    private static PassoDaConfiguracao FormasDePagamento(bool? caixa, IReadOnlyList<string>? faltam)
+    {
+        if (caixa is null || faltam is null)
+            return new(Pagamento, "Pagamento e caixa", SituacaoDoPasso.NaoLido, NaoLido, "configuracao/particular");
+        var tudo = new List<string>(faltam);
+        if (!caixa.Value) tudo.Insert(0, "a conta do caixa");
+        // Sem a conta do caixa, a porta é o cadastro das contas; com ela, as contas do balcão (PIX e cartões) na tabela do particular.
+        return new(Pagamento, "Pagamento e caixa", tudo.Count == 0 ? SituacaoDoPasso.Pronto : SituacaoDoPasso.Falta,
+            tudo.Count == 0 ? "Dinheiro, PIX e cartões já têm conta de destino." : $"Falta {Lista(tudo)}.",
+            caixa.Value ? "configuracao/particular" : "configuracao/cadastros");
+    }
+
+    private static PassoDaConfiguracao UsuariosEPerfis(int? outros) => new(Usuarios, "Usuários e perfis",
+        outros is null ? SituacaoDoPasso.NaoLido : outros > 0 ? SituacaoDoPasso.Pronto : SituacaoDoPasso.Falta,
+        outros is null ? "Só quem administra os acessos (o Master) confere este passo."
+            : outros > 0 ? $"{Quantos(outros.Value, "pessoa da equipe", "pessoas da equipe")} com acesso."
+            : "Só você entra no sistema. Convide a equipe.",
+        "acessos");
+
+    private static string Quantos(int n, string um, string varios) => n == 1 ? $"1 {um}" : $"{n} {varios}";
+
+    /// <summary>"a", "a e b", "a, b e c".</summary>
+    internal static string Lista(IReadOnlyList<string> itens) => itens.Count switch
+    {
+        0 => string.Empty,
+        1 => itens[0],
+        _ => $"{string.Join(", ", itens.Take(itens.Count - 1))} e {itens[^1]}",
+    };
+}

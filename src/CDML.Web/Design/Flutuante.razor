@@ -14,7 +14,7 @@
         <section class="@Tipo" role="@(EhDialogo ? "alertdialog" : "dialog")" aria-modal="true" aria-labelledby="@(Id)-t" @ref="_caixa" data-flutuante="@Id" data-mov-caixa="@(Tipo.StartsWith("lateral", StringComparison.Ordinal) ? "lateral" : "modal")" @attributes="Atributos">
             <header class="flutua__cab">
                 @if (Miniatura is not null) {<span class="flutua__miniatura" aria-hidden="true">@Miniatura</span>}
-                <div class="flutua__titulos">@if (Selos is null) {<h2 class="t-20" id="@(Id)-t">@Titulo</h2>} else {<div class="linha linha--quebra g-8"><h2 class="t-20" id="@(Id)-t">@Titulo</h2>@Selos</div>}@if (Subtitulo is not null) {<p>@Subtitulo</p>}</div>
+                <div class="flutua__titulos">@if (Selos is null) {<h2 class="t-20" id="@(Id)-t">@Titulo</h2>} else {<div class="linha linha--quebra g-8"><h2 class="t-20" id="@(Id)-t">@Titulo</h2>@Selos</div>}@if (Subtitulo is not null) {<p>@Subtitulo</p>}@if (Apoio is not null) {<div class="flutua__apoio">@Apoio</div>}</div>
                 @if (!EhDialogo) {<span class="flutua__fechar"><Botao Tipo="icone" Icone="fechar" RotuloAcessivel="Fechar" Dica="Fechar (Esc)" OnClick="FecharAsync" /></span>}
             </header>
             <div class="flutua__corpo">@ChildContent</div>
@@ -39,6 +39,8 @@
     /// (as iniciais do paciente, o ícone do tipo de documento). Nunca enfeite.
     /// </summary>
     [Parameter] public RenderFragment? Miniatura { get; set; }
+    /// <summary>A linha de contexto rica sob o título (selo da situação, horário e profissional), no detalhe grande.</summary>
+    [Parameter] public RenderFragment? Apoio { get; set; }
     /// <summary>Falso enquanto há uma escolha aberta lá dentro (um calendário, um "resolver no lugar"): o Esc fecha só ela.</summary>
     [Parameter] public bool EscFecha { get; set; } = true;
     [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? Atributos { get; set; }

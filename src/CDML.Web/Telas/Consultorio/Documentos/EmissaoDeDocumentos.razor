@@ -130,6 +130,7 @@
                                         <Campo Rotulo="Medicamentos (um por linha)" Id="dc-itens" Erro="@(_itensMudou ? null : _r?.Erro("Itens"))">
                                             <textarea class="entrada" id="dc-itens" rows="4" value="@_itens" @oninput="e => { _itens = e.Value?.ToString(); _itensMudou = true; _alertas = []; }" data-campo-itens></textarea>
                                         </Campo>
+                                        <CDML.Web.Telas.Consultorio.Clinico.AvisoDeNotificacao Itens="@_itens" />
                                         <CampoTexto Rotulo="Orientações" Id="dc-orientacoes" @bind-Valor="_orientacoes" Opcional="true" />
                                         <ResumoDaAcao>
                                             <LinhaDoResumo Rotulo="Medicamentos" data-resumo="itens">@ItensDaReceita().Count</LinhaDoResumo>

@@ -1,8 +1,17 @@
-@* Barras agrupadas (previsto × realizado por período). O número de cada barra está na tabela abaixo do gráfico. *@
+@* Barras agrupadas (previsto × realizado por período). O eixo da esquerda diz quanto vale cada linha da grade
+   (topo redondo, quatro passos); cada barra tem a dica com o período, a série e o valor. A tabela abaixo segue com todos os números. *@
 <svg class="grafico" viewBox="0 0 1040 220" role="img" aria-label="@Descricao">
-    @for (var k = 0; k < 5; k++) {<line class="grafico__grade" x1="0" x2="1040" y1="@(196 - (k * 44))" y2="@(196 - (k * 44))" />}
-    @foreach (var b in _barras) {<rect class="@b.Classe cresce-barra" x="@N(b.X)" y="@N(b.Y)" width="@N(b.Largura)" height="@N(b.Altura)" rx="6" />}
-    @for (var g = 0; g < Rotulos.Count; g++) {@Graficos.Texto(40 + (g * (1000.0 / Rotulos.Count)) + 50, 216, "middle", Rotulos[g], "grafico__eixo")}
+    @for (var k = 0; k < 5; k++)
+    {
+        var y = 196 - (k * 44);
+        <line class="grafico__grade" x1="@Esquerda" x2="1040" y1="@y" y2="@y" />
+        @Graficos.Texto(Esquerda - 8, y + 4, "end", Graficos.ValorCurto(_topo * k / 4, Dinheiro), "grafico__eixo")
+    }
+    @foreach (var b in _barras)
+    {
+        <rect class="@b.Classe cresce-barra" x="@N(b.X)" y="@N(b.Y)" width="@N(b.Largura)" height="@N(b.Altura)" rx="6" data-valor="@b.Valor.ToString(System.Globalization.CultureInfo.InvariantCulture)"><title>@Dica(b)</title></rect>
+    }
+    @for (var g = 0; g < Rotulos.Count; g++) {@Graficos.Texto(Esquerda + (g * _porGrupo) + (_larguraDoGrupo / 2), 216, "middle", Rotulos[g], "grafico__eixo")}
 </svg>
 
 @code {
@@ -11,13 +20,32 @@
     [Parameter, EditorRequired] public IReadOnlyList<string> Rotulos { get; set; } = [];
     [Parameter] public decimal? Maximo { get; set; }
     [Parameter, EditorRequired] public string Descricao { get; set; } = string.Empty;
+    /// <summary>Os nomes das séries, na ordem das barras de cada grupo (os mesmos da legenda), para a dica.</summary>
+    [Parameter] public IReadOnlyList<string>? Series { get; set; }
+    /// <summary>Valores em reais: o eixo e a dica abreviam (R$ 12 mil).</summary>
+    [Parameter] public bool Dinheiro { get; set; }
 
+    // Espaço à esquerda para o valor do eixo ("R$ 120 mil" cabe em 72 unidades com o texto de 12).
+    private const double Esquerda = 72;
     private IReadOnlyList<BarraDoDesenho> _barras = [];
+    private decimal _topo = 4;
+    private double _porGrupo, _larguraDoGrupo;
 
     protected override void OnParametersSet()
     {
-        var maior = Grupos.SelectMany(g => g).Where(v => v is not null).Select(v => v!.Value).DefaultIfEmpty(1).Max();
-        _barras = Graficos.Barras(Grupos, Classes, Maximo ?? Math.Max(maior * 1.1m, 1));
+        var maior = Grupos.SelectMany(g => g).Where(v => v is not null).Select(v => v!.Value).DefaultIfEmpty(0).Max();
+        _topo = Maximo ?? Graficos.Escala(maior).Topo;
+        _barras = Graficos.Barras(Grupos, Classes, _topo, esquerda: Esquerda);
+        _porGrupo = Grupos.Count == 0 ? 0 : (1040 - Esquerda) / Grupos.Count;
+        _larguraDoGrupo = Graficos.LarguraDoGrupo(Grupos.Select(g => g.Count).DefaultIfEmpty(0).Max());
+    }
+
+    private string Dica(BarraDoDesenho b)
+    {
+        var periodo = b.Grupo < Rotulos.Count ? Rotulos[b.Grupo] : null;
+        var serie = Series is { } s && b.Serie < s.Count ? s[b.Serie] : null;
+        var valor = Dinheiro ? Formato.Dinheiro(b.Valor) : Graficos.ValorCurto(b.Valor, false);
+        return string.Join(" · ", new[] { periodo, serie is null ? valor : $"{serie}: {valor}" }.Where(x => !string.IsNullOrEmpty(x)));
     }
 
     private static string N(double v) => v.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
