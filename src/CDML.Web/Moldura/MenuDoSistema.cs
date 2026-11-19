@@ -68,6 +68,7 @@ public static class MenuDoSistema
             new("previsao", "Previsão de caixa", "fluxo"),
             new("fluxo", "Fluxo e resultado", "fluxo"),
             new("repasses", "Repasses", "repasse"),
+            new("estoque", "Estoque", "material"),
             new("fechamento", "Fechamento do mês", "cadeado"),
         ]),
         // Clínica popular, foco no particular (rumo v7, 16/11/2026): o convênio vem depois do particular e do financeiro.

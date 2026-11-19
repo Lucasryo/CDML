@@ -21,6 +21,9 @@ public static class RegistroDoFinanceiro
         servicos.AddScoped<IServicoDeContrapartes, ServicoDeContrapartes>();
         servicos.AddScoped<IServicoDeCadastrosFinanceiros, ServicoDeCadastrosFinanceiros>();
         servicos.AddScoped<IServicoDeTitulos, ServicoDeTitulos>();
+        servicos.AddScoped<Estoque.ServicoDeEstoque>();
+        servicos.AddScoped<Estoque.IServicoDeEstoque>(s => s.GetRequiredService<Estoque.ServicoDeEstoque>());
+        servicos.AddScoped<Estoque.ISaidaDeEstoque>(s => s.GetRequiredService<Estoque.ServicoDeEstoque>());
         servicos.AddScoped<Particular.ServicoDePacotes>();
         servicos.AddScoped<Particular.IServicoDePacotes>(s => s.GetRequiredService<Particular.ServicoDePacotes>());
         servicos.AddScoped<Particular.IConsumoDePacote>(s => s.GetRequiredService<Particular.ServicoDePacotes>());
