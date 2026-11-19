@@ -45,7 +45,7 @@
         var itens = _aba switch { "convertidos" => convertidos, "outros" => outros, _ => abertos };
         if (itens.Count == 0)
         {
-            <EstadoVazio Titulo="@(_aba == "abertos" ? "Nenhum orçamento em aberto" : "Nada aqui ainda")" Texto="Quando o paciente perguntar quanto custa. Usa os preços do particular de hoje.">
+            <EstadoVazio Titulo="@(_aba == "abertos" ? "Nenhum orçamento em aberto" : "Nada aqui ainda")" Texto="Faça um quando o paciente perguntar o preço. Usa a tabela do particular de hoje.">
                 <Acoes>@if (_aba == "abertos") {<Botao Icone="mais" OnClick="NovoAsync">Novo orçamento</Botao>}</Acoes>
             </EstadoVazio>
             break;
