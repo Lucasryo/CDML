@@ -45,9 +45,9 @@ public sealed class RoteiroDaRecepcaoTests(AmbienteDosRobos ambiente) : RoboBase
         await agendar.Locator("#ep-busca").FillAsync(nome);
         await agendar.GetByRole(AriaRole.Listitem).Filter(new() { HasText = nome }).ClickAsync();
         s.Passo("primeiro profissional, tipo Consulta, particular");
-        await agendar.Locator("#ag-profissional").SelectOptionAsync(new SelectOptionValue { Index = 1 });
-        await agendar.Locator("#ag-tipo").SelectOptionAsync(new SelectOptionValue { Label = "Consulta · 30 min" });
-        await agendar.Locator("#ag-convenio").SelectOptionAsync(new SelectOptionValue { Label = "Particular" });
+        await Ajuda.EscolherAsync(agendar, "ag-profissional");
+        await Ajuda.EscolherAsync(agendar, "ag-tipo", "Consulta");
+        await Ajuda.EscolherAsync(agendar, "ag-convenio", "Particular");
 
         // O primeiro dia, a partir de amanhã, com horário livre na grade (fim de semana e feriado não têm).
         var dia = DateOnly.FromDateTime(Ajuda.Hoje);
@@ -64,10 +64,9 @@ public sealed class RoteiroDaRecepcaoTests(AmbienteDosRobos ambiente) : RoboBase
             }
         }
 
-        // A primeira opção é o "Escolha o horário" (valor vazio); o primeiro livre é a segunda.
-        var horario = (await hora.Locator("option:not([value=''])").First.InnerTextAsync()).Trim();
+        // O horário abre num pop-out de pílulas; o primeiro livre é a primeira.
+        var horario = await Ajuda.EscolherAsync(agendar, "ag-hora");
         s.Passo($"dia {dia:dd/MM/yyyy}, primeiro horário livre ({horario})");
-        await hora.SelectOptionAsync(new SelectOptionValue { Label = horario });
         s.Passo("Agendar (confirmar)");
         await agendar.GetByRole(AriaRole.Button, new() { Name = "Agendar", Exact = true }).ClickAsync();
         await Expect(agendar).ToBeHiddenAsync();
@@ -86,7 +85,7 @@ public sealed class RoteiroDaRecepcaoTests(AmbienteDosRobos ambiente) : RoboBase
 
         await s.IrParaAsync("/recepcao");
         s.Passo("aba A chegar: o primeiro particular cujo profissional vem hoje");
-        await p.Locator("#aba-a-chegar").ClickAsync();
+        await Ajuda.AbaAsync(p.Locator("#aba-a-chegar"));
         var linha = p.Locator("tbody tr").Filter(new() { HasText = "Particular" }).Filter(new() { HasNotText = "não vem" }).First;
         var nome = (await linha.Locator("td").Nth(1).InnerTextAsync()).Split('\n')[0].Trim();
         nome.Should().NotBeNullOrWhiteSpace("a prévia tem particulares a chegar hoje");
@@ -95,21 +94,19 @@ public sealed class RoteiroDaRecepcaoTests(AmbienteDosRobos ambiente) : RoboBase
         var recebimentosAntes = await p.Locator("tbody tr").Filter(new() { HasText = nome }).CountAsync();
 
         await s.IrParaAsync("/recepcao");
-        await p.Locator("#aba-a-chegar").ClickAsync();
+        await Ajuda.AbaAsync(p.Locator("#aba-a-chegar"));
         s.Passo($"abrir {nome} e Registrar chegada");
         await p.Locator("tbody tr").Filter(new() { HasText = nome }).First.ClickAsync();
         await p.GetByRole(AriaRole.Button, new() { Name = "Registrar chegada" }).ClickAsync();
         await Expect(p.GetByRole(AriaRole.Button, new() { Name = "Registrar chegada" })).ToBeHiddenAsync();
         await s.ConferirAsync("depois da chegada");
 
-        s.Passo("aba Na clínica: abrir o paciente e Receber");
-        await p.Locator("#aba-na-clinica").ClickAsync();
-        await p.Locator("tbody tr").Filter(new() { HasText = nome }).First.ClickAsync();
-        await p.GetByRole(AriaRole.Button, new() { Name = "Receber", Exact = true }).ClickAsync();
+        s.Passo("o detalhe grande continua aberto, já na recepção: Receber no rodapé");
+        await p.Locator("[data-detalhe-grande]").GetByRole(AriaRole.Button, new() { Name = "Receber", Exact = true }).ClickAsync();
         var receber = Ajuda.Janela(p, $"Receber · {nome}");
         await Expect(receber).ToBeVisibleAsync();
         s.Passo("forma Dinheiro");
-        await receber.Locator("#aba-dinheiro").ClickAsync();
+        await Ajuda.AbaAsync(receber.Locator("#aba-dinheiro"));
         var valor = await receber.Locator("#rb-valor").InputValueAsync();
         if (string.IsNullOrWhiteSpace(valor) || valor == "0,00")
         {
@@ -131,15 +128,22 @@ public sealed class RoteiroDaRecepcaoTests(AmbienteDosRobos ambiente) : RoboBase
         await Expect(p.Locator("tbody tr").Filter(new() { HasText = nome })).ToHaveCountAsync(recebimentosAntes + 1);
 
         await s.IrParaAsync("/recepcao");
-        await p.Locator("#aba-na-clinica").ClickAsync();
+        await Ajuda.AbaAsync(p.Locator("#aba-na-clinica"));
         s.Passo("Iniciar atendimento e Marcar atendido");
         await p.Locator("tbody tr").Filter(new() { HasText = nome }).First.ClickAsync();
-        await p.GetByRole(AriaRole.Button, new() { Name = "Iniciar atendimento" }).ClickAsync();
+        // No detalhe grande: a linha também tem a próxima ação (coluna da ação rápida), por isso o botão é o do detalhe.
+        await p.Locator("[data-detalhe-grande]").GetByRole(AriaRole.Button, new() { Name = "Iniciar atendimento", Exact = true }).ClickAsync();
+        // A tela grava, anima e relê antes de aceitar o próximo clique (um clique durante a gravação é ignorado, de propósito,
+        // contra o duplo clique): espera a linha mudar antes de "Marcar atendido".
+        var linhaDoPaciente = p.Locator("tbody tr").Filter(new() { HasText = nome }).First;
+        await Expect(linhaDoPaciente).ToContainTextAsync("Em atendimento", new() { Timeout = 15_000 });
         await s.EsperarAsync();
-        await p.GetByRole(AriaRole.Button, new() { Name = "Marcar atendido" }).ClickAsync();
+        await p.Locator("[data-detalhe-grande]").GetByRole(AriaRole.Button, new() { Name = "Marcar atendido", Exact = true }).ClickAsync();
+        await Expect(p.Locator("tbody tr").Filter(new() { HasText = nome }).Filter(new() { HasText = "Em atendimento" })).ToHaveCountAsync(0, new() { Timeout = 15_000 });
         await s.EsperarAsync();
+        await Ajuda.FecharDetalheAsync(p);
         s.Passo("aba Atendidos mostra o paciente");
-        await p.Locator("#aba-atendidos").ClickAsync();
+        await Ajuda.AbaAsync(p.Locator("#aba-atendidos"));
         await Expect(p.Locator("tbody tr").Filter(new() { HasText = nome }).First).ToBeVisibleAsync();
     });
 

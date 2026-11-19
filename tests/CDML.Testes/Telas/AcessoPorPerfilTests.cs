@@ -37,10 +37,10 @@ public class AcessoPorPerfilTests : ContextoDasTelas
     }
 
     private static readonly string[] Faturamento = ["Painel do faturamento", "Guias", "Autorizações", "Auditoria e lotes", "Demonstrativos", "Glosas e recursos"];
-    private static readonly string[] Financeiro = ["Contas a receber", "Contas a pagar", "Contas recorrentes", "Conciliação", "Previsão de caixa", "Fluxo e resultado", "Repasses", "Estoque", "Fechamento do mês"];
+    private static readonly string[] Financeiro = ["Contas a receber", "Contas a pagar", "Contas recorrentes", "Conciliação", "Previsão de caixa", "Fluxo e resultado", "Repasses", "Estoque", "Notas fiscais", "Fechamento do mês", "DMED"];
 
     private const string Recepcao = " | Recepção: Recepção do dia, Agenda, Senhas, Orçamentos, Recados e pendências, Retenção, Pacientes, Caixa do balcão, Exames em parceria, Salas e painel";
-    private const string Consultorio = " | Consultório: Meu dia, Minha agenda, Documentos, Conferir documento";
+    private const string Consultorio = " | Consultório: Meu dia, Minha agenda, Triagem, Procedimentos, Documentos, Conferir documento";
 
     /// <summary>A recepção confere o papel que chega (atestado, receita) pelo código, sem ver o prontuário.</summary>
     private const string ConferirNaRecepcao = " | Consultório: Conferir documento";
@@ -55,17 +55,20 @@ public class AcessoPorPerfilTests : ContextoDasTelas
     public static TheoryData<string, string> Perfis() => new()
     {
         { "Master", InicioComRecados + Recepcao + Consultorio + " | Particular: Caixa do dia, Pacotes, Régua de cobrança | Financeiro: " + string.Join(", ", Financeiro)
-            + " | Faturamento: " + string.Join(", ", Faturamento) + Gestao + " | Análise: Indicadores"
-            + " | Cadastros: Primeira configuração, Convênios e preços, Tabela do particular, Profissionais da clínica, Especialidades e exames, Cadastros, Usuários e acessos, Integrações" },
+            + " | Faturamento: " + string.Join(", ", Faturamento) + Gestao + " | Análise: Indicadores, Relatórios"
+            + " | Cadastros: Primeira configuração, Convênios e preços, Tabela do particular, Profissionais da clínica, Especialidades e exames, Cadastros, Usuários e acessos, Integrações, Importar planilhas, Exportar os dados" },
         // O Gerente configura o financeiro (15/11/2026): vê a Primeira configuração e as Integrações (só PIX, feriados e dados da clínica).
         { "Gerente", InicioComRecados + Recepcao + Consultorio + " | Particular: Caixa do dia, Pacotes, Régua de cobrança | Financeiro: " + string.Join(", ", Financeiro)
-            + " | Faturamento: " + string.Join(", ", Faturamento) + Gestao + " | Análise: Indicadores"
-            + " | Cadastros: Primeira configuração, Convênios e preços, Tabela do particular, Profissionais da clínica, Especialidades e exames, Cadastros, Integrações" },
+            + " | Faturamento: " + string.Join(", ", Faturamento) + Gestao + " | Análise: Indicadores, Relatórios"
+            + " | Cadastros: Primeira configuração, Convênios e preços, Tabela do particular, Profissionais da clínica, Especialidades e exames, Cadastros, Integrações, Importar planilhas, Exportar os dados" },
         { "Financeiro", InicioComRecados + " | Particular: Caixa do dia, Pacotes, Régua de cobrança | Financeiro: " + string.Join(", ", Financeiro)
-            + " | Faturamento: " + string.Join(", ", Faturamento) + " | Análise: Indicadores | Cadastros: Convênios e preços, Tabela do particular, Profissionais da clínica, Cadastros" },
+            + " | Faturamento: " + string.Join(", ", Faturamento) + " | Análise: Indicadores, Relatórios | Cadastros: Convênios e preços, Tabela do particular, Profissionais da clínica, Cadastros, Exportar os dados" },
         // "Gerência configura" (16/11/2026): especialidades e tipos são da gerência; a recepção não vê o módulo Cadastros.
-        { "Recepção", "Início: Início" + Recepcao + ConferirNaRecepcao + " | Particular: Pacotes" },
-        { "Profissional", InicioComRecados + Consultorio },
+        // Relatórios para todos, cada perfil só com os seus: a recepção sem dinheiro, o profissional só os próprios (AcessoAosRelatorios).
+        { "Recepção", "Início: Início" + Recepcao + ConferirNaRecepcao + " | Particular: Pacotes | Análise: Relatórios" },
+        { "Profissional", InicioComRecados + Consultorio + " | Análise: Relatórios" },
+        // A enfermagem só tria (16/11 em diante: a triagem antes do consultório).
+        { "Enfermagem", "Início: Início | Consultório: Triagem, Procedimentos" },
         { "Painel de chamada", "Início: Início" },
     };
 
@@ -137,7 +140,7 @@ public class AcessoPorPerfilTests : ContextoDasTelas
         // Ctrl K: só o Início; nenhuma ação de dinheiro.
         var m = RenderComponent<MainLayout>(p => p.Add(x => x.Body, (RenderFragment)(b => b.AddMarkupContent(0, "<h1>Conteúdo</h1>"))));
         NaFila(m, () => m.Find(".comando-gatilho").Click());
-        m.FindAll(".comando__item").Select(i => i.TextContent).Should().Equal("Início", "Recepção do dia", "Agenda", "Senhas", "Orçamentos", "Recados e pendências", "Retenção", "Pacientes", "Caixa do balcão", "Exames em parceria", "Salas e painel", "Conferir documento", "Pacotes");
+        m.FindAll(".comando__item").Select(i => i.TextContent).Should().Equal("Início", "Recepção do dia", "Agenda", "Senhas", "Orçamentos", "Recados e pendências", "Retenção", "Pacientes", "Caixa do balcão", "Exames em parceria", "Salas e painel", "Conferir documento", "Pacotes", "Relatórios");
         m.Find(".comando").TextContent.Should().NotContain("R$");
     }
 
@@ -193,7 +196,7 @@ public class AcessoPorPerfilTests : ContextoDasTelas
     {
         var pessoa = Entrar("Profissional");
 
-        MenuDoSistema.VisiveisPara(pessoa).Select(g => g.Titulo).Should().Equal("Início", "Consultório");
+        MenuDoSistema.VisiveisPara(pessoa).Select(g => g.Titulo).Should().Equal("Início", "Consultório", "Análise");
         InicioDaPessoa.Destino(pessoa.Pode, _ => true).Should().Be(InicioDaPessoa.MeuDia, "quem atende começa pelo Meu dia (pedido do dono, 17/11/2026), nunca numa tela vazia");
         InicioDaPessoa.Destino(p => p == InicioDaPessoa.PermissaoDaPropriaAgenda, _ => true).Should().Be(InicioDaPessoa.MinhaAgenda);
 
@@ -264,7 +267,7 @@ public class AcessoPorPerfilTests : ContextoDasTelas
 
         verComo.Escolher(UsuarioDaPrevia.IdFixo, "recepcao").Should().BeTrue();
         usuario.Pode(CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro.Ver).Should().BeFalse();
-        MenuDoSistema.VisiveisPara(usuario).Select(g => g.Titulo).Should().Equal("Início", "Recepção", "Consultório", "Particular");
+        MenuDoSistema.VisiveisPara(usuario).Select(g => g.Titulo).Should().Equal("Início", "Recepção", "Consultório", "Particular", "Análise");
         Services.GetRequiredService<ILimiteDePermissoes>().Permite(UsuarioDaPrevia.IdFixo, CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro.Ver)
             .Should().BeFalse("a barreira por endereço consulta o mesmo teto");
 
@@ -272,7 +275,7 @@ public class AcessoPorPerfilTests : ContextoDasTelas
         verComo.Atual(UsuarioDaPrevia.IdFixo).Nome.Should().Be("Recepção", "código desconhecido não muda nada");
         verComo.Escolher(UsuarioDaPrevia.IdFixo, "master").Should().BeTrue();
         usuario.Pode(CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro.Ver).Should().BeTrue();
-        VerComoNaPrevia.Perfis.Select(p => p.Nome).Should().Equal("Master", "Gerente", "Financeiro", "Recepção", "Profissional", "Painel de chamada");
+        VerComoNaPrevia.Perfis.Select(p => p.Nome).Should().Equal("Master", "Gerente", "Financeiro", "Recepção", "Profissional", "Enfermagem", "Painel de chamada");
     }
 
     [Fact]
@@ -281,5 +284,28 @@ public class AcessoPorPerfilTests : ContextoDasTelas
         using var semPrevia = new ContextoDasTelas(previa: false);
         semPrevia.Services.GetService<VerComoNaPrevia>().Should().BeNull();
         semPrevia.Services.GetService<ILimiteDePermissoes>().Should().BeNull("em produção nada limita as permissões por cima");
+    }
+
+    /// <summary>
+    /// Os "Fixos" do alto da sidebar (UX, 19/11/2026): os mais usados que a PESSOA pode abrir, no máximo 4, saídos da
+    /// permissão e nunca do nome do perfil. Cada um leva o atalho "G e a letra" quando tem.
+    /// </summary>
+    [Theory]
+    [InlineData("Recepção", "Recepção do dia, Agenda, Caixa do balcão, Pacientes")]
+    [InlineData("Profissional", "Meu dia, Minha agenda, Documentos")]
+    [InlineData("Financeiro", "Caixa do dia, Contas a receber, Contas a pagar, Conciliação")]
+    public void Cada_perfil_tem_os_seus_mais_usados_no_alto_da_sidebar(string perfil, string fixos)
+    {
+        var visiveis = MenuDoSistema.VisiveisPara(new PessoaDoPerfil(perfil));
+        string.Join(", ", MenuDoSistema.FixosPara(visiveis).Select(i => i.Rotulo)).Should().Be(fixos);
+    }
+
+    [Fact]
+    public void Os_atalhos_G_sao_unicos_e_cada_um_leva_a_uma_tela_de_verdade()
+    {
+        var comAtalho = MenuDoSistema.Todos.Where(i => i.Atalho is not null).ToList();
+        comAtalho.Select(i => i.Atalho).Should().OnlyHaveUniqueItems("a mesma letra não pode levar a duas telas");
+        comAtalho.Should().OnlyContain(i => !i.Fase2 && !i.EmConstrucao);
+        MenuDoSistema.Todos.Single(i => i.Href == "recepcao").TeclasDoAtalho.Should().Be("G R");
     }
 }

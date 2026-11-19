@@ -1,0 +1,44 @@
+@page "/configuracao/exportar"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(P.Exportar)]
+@using P = CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro
+@using CDML.Aplicacao.Implantacao
+@inject IExportacaoNaTela Servico
+@inject Notificacoes Notificacoes
+@inject IJSRuntime JS
+@* "Dado da clínica é da clínica": a exportação completa, em formato aberto (CSV num ZIP), para guardar ou levar a outro
+   sistema. O que entra e o que fica de fora é do serviço (ServicoDaExportacaoCompleta); a tela só gera e baixa. *@
+
+<PageTitle>Exportar os dados · CDML</PageTitle>
+<CabecalhoDaPagina Titulo="Exportar os dados" Serve="Tudo da clínica num ZIP, uma planilha por tabela." />
+
+@* O erro fica no alto, antes do conteúdo (padrões de UX §erro): a pessoa vê o que falhou sem rolar. *@
+@if (_falha is { } f) {<Aviso Tipo="erro" data-falha>@f</Aviso>}
+
+<section class="cartao pilha g-16" aria-labelledby="exp-o-que" data-exportacao>
+    <h2 id="exp-o-que" class="cartao__titulo">O que vai no arquivo</h2>
+    <ul class="lista-simples">
+        <li><span>Pacientes, profissionais, convênios e tabela do particular</span><Selo Texto="Entra" Tipo="sucesso" /></li>
+        <li><span>Agenda, chegadas, retornos e recados</span><Selo Texto="Entra" Tipo="sucesso" /></li>
+        <li><span>Contas a receber e a pagar, caixa, lançamentos e repasses</span><Selo Texto="Entra" Tipo="sucesso" /></li>
+        <li><span>Guias, lotes e glosas dos convênios</span><Selo Texto="Entra" Tipo="sucesso" /></li>
+        <li><span>Conteúdo do prontuário (evolução, receitas, atestados, exames)</span><Selo Texto="Fica de fora" Tipo="atencao" data-fora="prontuario" /></li>
+        <li><span>Usuários, senhas e chaves</span><Selo Texto="Fica de fora" Tipo="atencao" data-fora="acesso" /></li>
+    </ul>
+    <div><Botao Tipo="principal" Icone="baixar" OnClick="GerarAsync" RotuloAoGravar="Gerando…" data-acao="exportar">Gerar e baixar</Botao> <span class="t-12 suave">Abre no Excel</span></div>
+</section>
+
+@code {
+    private string? _falha;
+
+    private async Task GerarAsync()
+    {
+        _falha = null;
+        var g = await Servico.GerarAsync();
+        if (!g.Resultado.Ok || g.Arquivo is not { } a) { _falha = g.Resultado.Mensagem; return; }
+        // "Baixado" só depois que o navegador recebeu o arquivo (a tela diz a verdade): falha no download vira o aviso no alto.
+        try { await JS.InvokeVoidAsync("cdml.baixar", a.NomeDoArquivo, a.TipoDeConteudo, Convert.ToBase64String(a.Conteudo)); }
+        catch (JSException) { _falha = "O arquivo foi gerado, mas o navegador não baixou. Clique em Gerar e baixar de novo."; return; }
+        catch (JSDisconnectedException) { _falha = "A conexão com o sistema caiu antes do download. Recarregue a página e tente de novo."; return; }
+        Notificacoes.Sucesso(g.Resultado.Mensagem);
+    }
+}

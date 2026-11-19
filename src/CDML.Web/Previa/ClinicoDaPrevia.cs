@@ -186,6 +186,38 @@ public sealed class ClinicoDaPrevia
             }
         }
 
+        /// <summary>A cópia na prévia: montada do histórico da prévia (a evolução vem pelo trecho), das alergias ativas e dos documentos.</summary>
+        public async Task<CopiaNaTela> CopiaDoProntuarioAsync(Guid pacienteId, CancellationToken ct = default)
+        {
+            var historico = await consultorio.HistoricoAsync(pacienteId, ct);
+            if (historico is not { Prontuario: true })
+            {
+                return new CopiaNaTela(ResultadoDaAcao.Recusado("Só quem lê o prontuário gera a cópia."), null);
+            }
+
+            var atendimentos = historico.Itens.Where(i => i.Tipo == TipoNoHistorico.Atendimento).OrderBy(i => i.Em)
+                .Select(i => new AtendimentoNaCopia(i.Em, i.Titulo, i.Autor, null, null, i.Detalhe, null, true, [])).ToList();
+            var documentos = historico.Itens.Where(i => i.Tipo is not (TipoNoHistorico.Atendimento or TipoNoHistorico.Evolucao)).OrderBy(i => i.Em)
+                .Select(i => new DocumentoNaCopia(i.Em, i.Tipo switch
+                {
+                    TipoNoHistorico.Prescricao => "Receita",
+                    TipoNoHistorico.Atestado => "Atestado",
+                    TipoNoHistorico.PedidoDeExame => "Pedido de exame",
+                    TipoNoHistorico.Adendo => "Adendo",
+                    TipoNoHistorico.Anexo => "Anexo",
+                    _ => "Documento",
+                }, i.Detalhe is { } d ? $"{i.Titulo} · {d}" : i.Titulo, i.Autor)).ToList();
+            List<string> alergias;
+            lock (banco._trava)
+            {
+                alergias = banco.DoPaciente(pacienteId, relogio.Agora).Where(p => p.Tipo == TipoDeProblema.Alergia && p.Situacao == SituacaoDoProblema.Ativo).Select(p => p.Descricao).ToList();
+            }
+
+            var copia = new CopiaDoProntuario(pacienteId, historico.Paciente, null, relogio.Agora, usuario.Nome, alergias, historico.Resumo?.MedicamentosEmUso,
+                atendimentos, documentos);
+            return new CopiaNaTela(ResultadoDaAcao.Feito("Cópia do prontuário pronta para imprimir.", pacienteId), copia);
+        }
+
         public Task<SegundaViaNaTela> SegundaViaAsync(Guid documentoId, CancellationToken ct = default)
         {
             lock (banco._trava)

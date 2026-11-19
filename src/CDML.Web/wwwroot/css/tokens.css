@@ -69,9 +69,11 @@
 
   /* Traço */
   --traco-1: 1px; --traco-2: 2px;
-  /* O indicador do item ativo (docs/design-system/item-ativo.md): a barra de 4 px na cor de ação, um padrão só em menu,
-     aba e linha escolhida; no chip, o ponto de 8 px. */
+  /* O indicador do item ativo (docs/design-system/item-ativo.md): o traço de 4 px embaixo da aba e o ponto de 8 px do chip.
+     Faixa num lado de retângulo arredondado é proibida (dono, 19/11). */
   --indicador-ativo: var(--esp-4);
+  /* A folha A4 na tela (prévia do documento em tamanho real, telas-grandes.md) */
+  --folha-a4-largura: 210mm; --folha-a4-altura: 297mm; --folha-a4-margem: 20mm;
   --indicador-ponto: var(--esp-8);
   --icone-traco: 1.5px;   /* ícone de linha em 16 px */
   --graf-linha: 2px;      /* linha de série no gráfico (v5) */

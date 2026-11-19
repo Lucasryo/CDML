@@ -68,8 +68,11 @@
 }
 
 @* ───────────── Agendar, encaixar e marcar série ───────────── *@
-<Flutuante Aberto="_form is not null" OnFechar="() => _form = null" Id="agendar" Tipo="lateral lateral--larga" Titulo="@TituloDoFormulario()"
+@* Agendar no pop-out grande (telas-grandes.md; item 2 da auditoria de UX): à esquerda QUEM (paciente, profissional, tipo e o
+   preparo), à direita QUANDO e COMO (dia, horário, encaixe ou série, convênio, observação). Nada fica abaixo da dobra em 1366. *@
+<Flutuante Aberto="_form is not null" OnFechar="() => _form = null" Id="agendar" Tipo="modal modal--acao modal--detalhe" Titulo="@TituloDoFormulario()"
            Subtitulo="@SubtituloDoFormulario()">
+    <Miniatura><Icone Nome="calendario" /></Miniatura>
     <ChildContent>
         @if (_form is { Marcada: { } feita } f)
         {
@@ -78,15 +81,25 @@
         else if (_form is { } g)
         {
             @if (_rForm is { Ok: false, Erros.Count: 0 } r) {<Aviso Tipo="erro" data-recusa>@r.Mensagem</Aviso>}
-            <EscolhaDePaciente @bind-PacienteId="g.PacienteId" @bind-Nome="g.Paciente" Erro="@_rForm?.Erro("Paciente")" AoEscolher="PacienteEscolhidoAsync" />
+            <div class="detalhe-grande__colunas">
+            <div class="detalhe-grande__bloco pilha g-16" data-coluna="quem">
+            @if (_preCadastro is { } digitado && g.PacienteId is null)
+            {
+                <PreCadastroRapido Digitado="@digitado" AoCadastrar="PreCadastradoAsync" OnVoltar="() => _preCadastro = null" />
+            }
+            else
+            {
+                <EscolhaDePaciente @bind-PacienteId="g.PacienteId" @bind-Nome="g.Paciente" Erro="@_rForm?.Erro("Paciente")" AoEscolher="PacienteEscolhidoAsync"
+                                   AoPreCadastrar="v => _preCadastro = v ?? string.Empty" />
+            }
             @if (g.PacienteId is not null && g.Faltas is { } faltas) {<p class="t-12 suave" data-faltas>@(faltas == 0 ? "Nenhuma falta registrada." : $"Faltas registradas: {faltas}.")</p>}
             @if (g.PacienteId is { } faltosoId) {<MarcaDeFaltoso PacienteId="faltosoId" Onde="agendamento-novo" />}
-            <CampoSelecao Rotulo="Profissional" Id="ag-profissional" Opcoes="OpcoesDeProfissional(_profissionais.Dado ?? [], false)" Valor="@g.ProfissionalId?.ToString()"
-                          ValorChanged="v => TrocarProfissionalAsync(v)" Erro="@_rForm?.Erro("Profissional")" />
+            <CampoEscolha Rotulo="Profissional" Id="ag-profissional" Opcoes="EscolhaDeProfissional()" Valor="@g.ProfissionalId?.ToString()"
+                          ValorChanged="v => TrocarProfissionalAsync(v)" Erro="@_rForm?.Erro("Profissional")" Escolha="Escolha o profissional" Procurar="Nome ou especialidade" />
             @if (_tipos.Count > 0)
             {
-                <CampoSelecao Rotulo="Tipo de atendimento" Id="ag-tipo" Opcoes="OpcoesDeTipo()" Valor="@g.TipoId?.ToString()" ValorChanged="v => TrocarTipoAsync(v)"
-                              Erro="@(_rForm?.Erro("Tipo"))" Escolha="Escolha o tipo" Dica="@DicaDoTipo(g)" />
+                <CampoEscolha Rotulo="Tipo de atendimento" Id="ag-tipo" Opcoes="EscolhaDeTipo()" Valor="@g.TipoId?.ToString()" ValorChanged="v => TrocarTipoAsync(v)"
+                              Erro="@(_rForm?.Erro("Tipo"))" Escolha="Escolha o tipo" Dica="@DicaDoTipo(g)" Procurar="Consulta, exame, sessão…" />
                 @if (TipoDe(g.TipoId)?.InstrucoesDePreparo is { } preparo)
                 {
                     <Aviso Tipo="info" data-preparo><strong>Leia ao paciente:</strong> @preparo</Aviso>
@@ -97,6 +110,8 @@
                 <CampoSelecao Rotulo="Tipo" Id="ag-tipo" Opcoes="RotulosDaRecepcao.Tipos" Valor="@g.Natureza.ToString()" ValorChanged="v => g.Natureza = Enum.Parse<TipoDeAgendamento>(v ?? nameof(TipoDeAgendamento.Consulta))" Erro="@_rForm?.Erro("Tipo")"
                               Dica="Cadastre os tipos de atendimento (Especialidades e exames) para a duração e o preparo virem prontos." />
             }
+            </div>
+            <div class="detalhe-grande__bloco pilha g-16" data-coluna="quando">
             <div class="grade grade--2">
                 <CampoData Rotulo="@(g.Serie ? "Primeira sessão" : "Dia")" Id="ag-data" Valor="g.Data" ValorChanged="v => TrocarDataAsync(v)" Erro="@_rForm?.Erro("Data")" />
                 @if (g.Encaixe)
@@ -105,9 +120,10 @@
                 }
                 else
                 {
-                    <CampoSelecao Rotulo="Horário livre" Id="ag-hora" Opcoes="_livres.Select(h => new Opcao(RotulosDaRecepcao.Hora(h), RotulosDaRecepcao.Hora(h))).ToList()" Valor="@g.Hora"
-                                  ValorChanged="v => { g.Hora = v; g.Previa = null; }" Erro="@_rForm?.Erro("Inicio")" Escolha="@(_livres.Count == 0 ? "Sem horário livre" : "Escolha o horário")"
-                                  Dica="@(_livres.Count == 0 && g.ProfissionalId is not null && g.Data is not null ? "Nenhum horário livre neste dia: use Achar horário, outro dia ou o encaixe." : null)" />
+                    <CampoEscolha @ref="_campoHora" Rotulo="Horário livre" Id="ag-hora" Opcoes="EscolhaDeHorario()" Grade="true" Busca="false" Valor="@g.Hora"
+                                  ValorChanged="v => { g.Hora = v; g.Previa = null; g.Sugerido = false; }" Erro="@_rForm?.Erro("Inicio")" Escolha="Escolha o horário"
+                                  Vazio="@(g.ProfissionalId is null ? "Falta o profissional" : "Sem horário livre")"
+                                  Dica="@(g.Sugerido ? "O próximo horário livre. Troque se o paciente preferir." : _livres.Count == 0 && g.ProfissionalId is not null && g.Data is not null ? "Nenhum horário livre neste dia: use Achar horário, outro dia ou o encaixe." : null)" />
                 }
             </div>
             <div class="linha linha--quebra g-16">
@@ -150,8 +166,8 @@
                     }
                 </fieldset>
             }
-            <CampoSelecao Rotulo="Convênio" Id="ag-convenio" Opcoes="OpcoesDeConvenio()" Valor="@g.Convenio" ValorChanged="v => g.Convenio = v" Erro="@_rForm?.Erro("Convenio")"
-                          Escolha="Particular ou convênio?" Dica="@g.DicaDoConvenio" />
+            <CampoEscolha Rotulo="Convênio" Id="ag-convenio" Opcoes="EscolhaDeConvenio()" Valor="@g.Convenio" ValorChanged="v => g.Convenio = v" Erro="@_rForm?.Erro("Convenio")"
+                          Escolha="Particular ou convênio?" Dica="@g.DicaDoConvenio" Procurar="Nome do convênio" />
             @if (NaturezaDe(g) == TipoDeAgendamento.Exame && TipoDe(g.TipoId)?.CodigoDoProcedimento is null)
             {
                 <CampoTexto Rotulo="Código do exame (TUSS)" Id="ag-procedimento" Valor="@g.Procedimento" ValorChanged="v => g.Procedimento = v" Numerico="true" Maximo="10" Opcional="true"
@@ -159,6 +175,8 @@
             }
             <CampoTexto Rotulo="Observação" Id="ag-observacao" Valor="@g.Observacao" ValorChanged="v => g.Observacao = v" Maximo="300" Opcional="true" Erro="@_rForm?.Erro("Observacao")"
                         Dica="Administrativa (trazer exames anteriores). Nunca dado clínico." />
+            </div>
+            </div>
         }
     </ChildContent>
     <Rodape>
@@ -175,7 +193,8 @@
 </Flutuante>
 
 @* ───────────── Remarcar ───────────── *@
-<Flutuante Aberto="_remarcar is not null" OnFechar="() => _remarcar = null" Id="remarcar" Titulo="Remarcar" Subtitulo="@(_remarcar is { } rm ? $"{rm.Agendamento.Paciente}, com {rm.Agendamento.Profissional}" : null)">
+<Flutuante Aberto="_remarcar is not null" OnFechar="() => _remarcar = null" Id="remarcar" Tipo="modal modal--acao modal--detalhe" Titulo="Remarcar" Subtitulo="@(_remarcar is { } rm ? $"{rm.Agendamento.Paciente}, com {rm.Agendamento.Profissional}" : null)">
+    <Miniatura><Icone Nome="calendario" /></Miniatura>
     <ChildContent>
         @if (_remarcar is { } rm)
         {
@@ -189,8 +208,8 @@
                 }
                 else
                 {
-                    <CampoSelecao Rotulo="Horário livre" Id="rm-hora" Opcoes="_livres.Select(h => new Opcao(RotulosDaRecepcao.Hora(h), RotulosDaRecepcao.Hora(h))).ToList()" Valor="@rm.Hora"
-                                  ValorChanged="v => rm.Hora = v" Erro="@_rForm?.Erro("Inicio")" Escolha="@(_livres.Count == 0 ? "Sem horário livre" : "Escolha o horário")" />
+                    <CampoEscolha Rotulo="Horário livre" Id="rm-hora" Opcoes="EscolhaDeHorario()" Grade="true" Busca="false" Valor="@rm.Hora"
+                                  ValorChanged="v => rm.Hora = v" Erro="@_rForm?.Erro("Inicio")" Escolha="Escolha o horário" Vazio="Sem horário livre" />
                 }
             </div>
             <label class="marca"><input type="checkbox" checked="@rm.Encaixe" @onchange="e => rm.Encaixe = e.Value is true" />É encaixe</label>
@@ -218,8 +237,9 @@
 </Flutuante>
 
 @* ───────────── Registrar contato ───────────── *@
-<Flutuante Aberto="_contato is not null" OnFechar="() => _contato = null" Id="contato" Tipo="modal" Titulo="Registrar contato"
+<Flutuante Aberto="_contato is not null" OnFechar="() => _contato = null" Id="contato" Tipo="modal modal--acao" Titulo="Registrar contato"
            Subtitulo="@(_contato is { } ct ? $"{ct.Agendamento.Paciente} · {RotulosDaRecepcao.DiaDaSemana(ct.Agendamento.Data)} às {RotulosDaRecepcao.Hora(ct.Agendamento.Inicio)}" : null)">
+    <Miniatura><Icone Nome="relogio" /></Miniatura>
     <ChildContent>
         @if (_contato is { } c)
         {
@@ -245,21 +265,22 @@
 </Flutuante>
 
 @* ───────────── Achar horário ───────────── *@
-<Flutuante Aberto="_procura is not null" OnFechar="() => _procura = null" Id="achar-horario" Tipo="lateral" Titulo="@(_procura?.Para is { } para ? $"Achar horário para {para.Paciente}" : "Achar horário")"
-           Subtitulo="Os 5 primeiros horários livres, respeitando a grade, os bloqueios, os feriados e a duração do tipo.">
+<Flutuante Aberto="_procura is not null" OnFechar="() => _procura = null" Id="achar-horario" Tipo="modal modal--acao modal--detalhe" Titulo="@(_procura?.Para is { } para ? $"Achar horário para {para.Paciente}" : "Achar horário")"
+           Subtitulo="Os 5 próximos horários livres.">
+    <Miniatura><Icone Nome="busca" /></Miniatura>
     <ChildContent>
         @if (_procura is { } pr)
         {
-            <CampoSelecao Rotulo="Profissional" Id="ah-profissional" Opcoes="OpcoesDeProfissional(_profissionais.Dado ?? [], true)" Valor="@(pr.ProfissionalId?.ToString() ?? "todos")"
+            <CampoEscolha Rotulo="Profissional" Id="ah-profissional" Opcoes="@([new("todos", "Todos os profissionais"), .. EscolhaDeProfissional()])" Procurar="Nome ou especialidade" Valor="@(pr.ProfissionalId?.ToString() ?? "todos")"
                           ValorChanged="TrocarProfissionalDaProcura" />
             @if (pr.ProfissionalId is null)
             {
-                <CampoSelecao Rotulo="Especialidade" Id="ah-especialidade" Opcoes="OpcoesDeEspecialidade(true)" Valor="@(pr.Especialidade ?? "todas")"
+                <CampoEscolha Rotulo="Especialidade" Id="ah-especialidade" Opcoes="Escolha(OpcoesDeEspecialidade(true))" Valor="@(pr.Especialidade ?? "todas")"
                               ValorChanged="TrocarEspecialidadeDaProcura" />
             }
             @if (_tipos.Count > 0)
             {
-                <CampoSelecao Rotulo="Tipo de atendimento" Id="ah-tipo" Opcoes="OpcoesDeTipoNaProcura()" Valor="@(pr.TipoId?.ToString() ?? "qualquer")"
+                <CampoEscolha Rotulo="Tipo de atendimento" Id="ah-tipo" Opcoes="@([new("qualquer", "Qualquer (duração da grade)"), .. EscolhaDeTipo()])" Valor="@(pr.TipoId?.ToString() ?? "qualquer")"
                               ValorChanged="TrocarTipoDaProcura" Dica="A duração vem do tipo; sem profissional, procura na especialidade dele." />
             }
             <div class="grade grade--2">
@@ -308,29 +329,31 @@
 </Flutuante>
 
 @* ───────────── A vaga aberta (depois de cancelar ou remarcar): quem da lista combina ───────────── *@
-<Flutuante Aberto="_vagaAberta is not null" OnFechar="() => _vagaAberta = null" Id="vaga-aberta" Tipo="lateral" Titulo="Vaga aberta"
+<Flutuante Aberto="_vagaAberta is not null" OnFechar="() => _vagaAberta = null" Id="vaga-aberta" Tipo="modal modal--acao modal--detalhe" Titulo="Vaga aberta"
            Subtitulo="@(_vagaAberta is { } va ? $"{RotulosDaRecepcao.DiaDaSemana(va.Vaga.Data)} às {RotulosDaRecepcao.Hora(va.Vaga.Inicio)} com {va.Profissional}: quem da lista de espera combina, na ordem de oferecer." : null)">
+    <Miniatura><Icone Nome="calendario" /></Miniatura>
     <ChildContent>@if (_vagaAberta is { } q) {@QuemCombinaLista(q)}</ChildContent>
     <Rodape><Botao Tipo="principal" OnClick="() => _vagaAberta = null">Fechar</Botao></Rodape>
 </Flutuante>
 
 @* ───────────── Lista de espera: incluir e tirar ───────────── *@
-<Flutuante Aberto="_espera is not null" OnFechar="() => _espera = null" Id="incluir-espera" Tipo="lateral" Titulo="Incluir na lista de espera"
-           Subtitulo="Quando abrir uma vaga que combine, a agenda mostra quem espera, na ordem: prioridade, depois quem espera há mais tempo.">
+<Flutuante Aberto="_espera is not null" OnFechar="() => _espera = null" Id="incluir-espera" Tipo="modal modal--acao modal--detalhe" Titulo="Incluir na lista de espera"
+           Subtitulo="Quando abrir uma vaga que combine, a agenda mostra quem espera.">
+    <Miniatura><Icone Nome="relogio" /></Miniatura>
     <ChildContent>
         @if (_espera is { } e)
         {
             @if (_rEspera is { Ok: false, Erros.Count: 0 } r) {<Aviso Tipo="erro" data-recusa>@r.Mensagem</Aviso>}
             <EscolhaDePaciente @bind-PacienteId="e.PacienteId" @bind-Nome="e.Paciente" Erro="@_rEspera?.Erro("Paciente")" AoEscolher="EsperaPacienteEscolhidoAsync" />
-            <CampoSelecao Rotulo="Com quem" Id="le-profissional" Opcoes="OpcoesDeComQuem()"
+            <CampoEscolha Rotulo="Com quem" Id="le-profissional" Opcoes="@([new("especialidade", "Qualquer profissional da especialidade"), .. EscolhaDeProfissional()])" Procurar="Nome ou especialidade"
                           Valor="@(e.ProfissionalId?.ToString() ?? "especialidade")" ValorChanged="TrocarProfissionalDaEspera" Erro="@_rEspera?.Erro("Profissional")" />
             @if (e.ProfissionalId is null)
             {
-                <CampoSelecao Rotulo="Especialidade" Id="le-especialidade" Opcoes="OpcoesDeEspecialidade(false)" Valor="@e.Especialidade" ValorChanged="v => e.Especialidade = v" Erro="@_rEspera?.Erro("Especialidade")" />
+                <CampoEscolha Rotulo="Especialidade" Id="le-especialidade" Opcoes="Escolha(OpcoesDeEspecialidade(false))" Valor="@e.Especialidade" ValorChanged="v => e.Especialidade = v" Erro="@_rEspera?.Erro("Especialidade")" />
             }
             @if (_tipos.Count > 0)
             {
-                <CampoSelecao Rotulo="Tipo de atendimento" Id="le-tipo" Opcoes="OpcoesDeTipo()" Valor="@e.TipoId?.ToString()" ValorChanged="v => e.TipoId = v is null ? null : Guid.Parse(v)"
+                <CampoEscolha Rotulo="Tipo de atendimento" Id="le-tipo" Opcoes="EscolhaDeTipo()" Valor="@e.TipoId?.ToString()" ValorChanged="v => e.TipoId = v is null ? null : Guid.Parse(v)"
                               Opcional="true" Escolha="Qualquer" Erro="@_rEspera?.Erro("Tipo")" Dica="A vaga precisa caber na duração dele." />
             }
             <fieldset class="escolha-em-linha">
@@ -349,7 +372,7 @@
                 </div>
             </fieldset>
             <div class="grade grade--2">
-                <CampoSelecao Rotulo="Convênio" Id="le-convenio" Opcoes="OpcoesDeConvenio()" Valor="@e.Convenio" ValorChanged="v => e.Convenio = v" Erro="@_rEspera?.Erro("Convenio")" Escolha="Particular ou convênio?" />
+                <CampoEscolha Rotulo="Convênio" Id="le-convenio" Opcoes="EscolhaDeConvenio()" Valor="@e.Convenio" ValorChanged="v => e.Convenio = v" Erro="@_rEspera?.Erro("Convenio")" Escolha="Particular ou convênio?" />
                 <CampoSelecao Rotulo="Prioridade" Id="le-prioridade" Opcoes="Prioridades" Valor="@e.Prioridade.ToString()" ValorChanged="v => e.Prioridade = Enum.Parse<PrioridadeDaEspera>(v ?? nameof(PrioridadeDaEspera.Normal))" />
             </div>
             <CampoTexto Rotulo="Observação" Id="le-observacao" Valor="@e.Observacao" ValorChanged="v => e.Observacao = v" Maximo="300" Opcional="true" Erro="@_rEspera?.Erro("Observacao")"
@@ -369,13 +392,14 @@
 </Flutuante>
 
 @* ───────────── Grade do profissional ───────────── *@
-<Flutuante Aberto="_grade is not null" OnFechar="() => _grade = null" Id="grade" Tipo="lateral lateral--larga" Titulo="Grade do profissional"
-           Subtitulo="Dias, horários e duração da consulta. Mudar a grade não mexe no que já foi marcado.">
+<Flutuante Aberto="_grade is not null" OnFechar="() => _grade = null" Id="grade" Tipo="modal modal--acao modal--detalhe" Titulo="Grade do profissional"
+           Subtitulo="Mudar a grade não mexe no que já foi marcado.">
+    <Miniatura><Icone Nome="calendario" /></Miniatura>
     <ChildContent>
         @if (_grade is { } g)
         {
             @if (_rGrade is { Ok: false, Erros.Count: 0 } r) {<Aviso Tipo="erro" data-recusa>@r.Mensagem</Aviso>}
-            <CampoSelecao Rotulo="Profissional" Id="gr-profissional" Opcoes="OpcoesDeProfissional(_profissionais.Dado ?? [], false)" Valor="@g.ProfissionalId?.ToString()"
+            <CampoEscolha Rotulo="Profissional" Id="gr-profissional" Opcoes="EscolhaDeProfissional()" Escolha="Escolha o profissional" Valor="@g.ProfissionalId?.ToString()"
                           ValorChanged="v => CarregarGrade(v is null ? null : Guid.Parse(v))" />
             @if (g.ProfissionalId is not null)
             {
@@ -412,13 +436,14 @@
 </Flutuante>
 
 @* ───────────── Bloqueios ───────────── *@
-<Flutuante Aberto="_bloqueio is not null" OnFechar="() => _bloqueio = null" Id="bloqueio" Titulo="Bloquear horário"
-           Subtitulo="Férias, congresso, manutenção. Feriado já vem do calendário da clínica. Quem já estava marcado continua: remarque.">
+<Flutuante Aberto="_bloqueio is not null" OnFechar="() => _bloqueio = null" Id="bloqueio" Tipo="modal modal--acao modal--detalhe" Titulo="Bloquear horário"
+           Subtitulo="Feriado já vem do calendário. Quem já estava marcado continua: remarque.">
+    <Miniatura><Icone Nome="calendario" /></Miniatura>
     <ChildContent>
         @if (_bloqueio is { } b)
         {
             @if (_rBloqueio is { Ok: false, Erros.Count: 0 } r) {<Aviso Tipo="erro" data-recusa>@r.Mensagem</Aviso>}
-            <CampoSelecao Rotulo="De quem" Id="bl-alcance" Opcoes="OpcoesDeAlcance()" Valor="@b.Alcance" ValorChanged="@(v => b.Alcance = v ?? "clinica")" Erro="@_rBloqueio?.Erro("Profissional")" />
+            <CampoEscolha Rotulo="De quem" Id="bl-alcance" Opcoes="@([new("clinica", "A clínica toda"), .. EscolhaDeProfissional()])" Valor="@b.Alcance" ValorChanged="@(v => b.Alcance = v ?? "clinica")" Erro="@_rBloqueio?.Erro("Profissional")" />
             <div class="grade grade--2">
                 <CampoData Rotulo="Primeiro dia" Id="bl-de" Valor="b.De" ValorChanged="v => b.De = v" Erro="@_rBloqueio?.Erro("De")" />
                 <CampoData Rotulo="Último dia" Id="bl-ate" Valor="b.Ate" ValorChanged="v => b.Ate = v" Erro="@_rBloqueio?.Erro("Ate")" Opcional="true" Dica="Vazio: só o primeiro dia." />
@@ -434,7 +459,7 @@
                 else if (_bloqueios.Count == 0) {<p class="t-12 suave">Nenhum bloqueio nem feriado nos próximos 60 dias.</p>}
                 else
                 {
-                    <ul class="lista-simples">
+                    <ul class="lista-simples lista-simples--quebra" data-proximos-bloqueios>
                         @foreach (var x in _bloqueios)
                         {
                             <li data-bloqueio="@x.BloqueioId">
@@ -1362,6 +1387,7 @@
     {
         _aberto = null;
         _rForm = null;
+        _preCadastro = null;
         var p = profissional ?? (Acao == "agendar" ? ProfissionalPedido : null) ?? _filtro;
         _form = new FormularioDoAgendamento
         {
@@ -1379,6 +1405,28 @@
 
         await LerLivresAsync();
         if (!encaixe && _form.Hora is { } escolhida && !_livres.Any(l => RotulosDaRecepcao.Hora(l) == escolhida)) _form.Hora = null;
+        // Pelo botão (sem horário clicado), o sistema preenche o que sabe: o próximo horário livre do profissional, como nos
+        // sistemas que a recepção já conhece. A pessoa confere e troca; a dica diz que foi sugerido.
+        if (!encaixe && hora is null && data is null && _form.ProfissionalId is not null) await SugerirProximoLivreAsync();
+    }
+
+    /// <summary>O próximo horário livre do profissional escolhido, a partir do dia do formulário (a mesma procura do "Achar horário").</summary>
+    private async Task SugerirProximoLivreAsync()
+    {
+        if (_form is not { ProfissionalId: { } p } f || f.Encaixe || f.Serie) return;
+        try
+        {
+            var achados = await Marcacao.ProximosHorariosAsync(new BuscaDeHorario(p, null, f.TipoId, f.Data));
+            if (achados.FirstOrDefault(h => h.ProfissionalId == p) is not { } proximo) return;
+            f.Data = proximo.Data;
+            f.Previa = null;
+            await LerLivresAsync();
+            f.Hora = RotulosDaRecepcao.Hora(proximo.Inicio);
+            f.Sugerido = true;
+        }
+#pragma warning disable CA1031 // sem a sugestão, o formulário segue em branco, como antes: a pessoa escolhe o dia e o horário
+        catch (Exception ex) { Log.LogWarning(ex, "Agenda: próximo horário livre não lido"); }
+#pragma warning restore CA1031
     }
 
     private async Task MarcarOpcao(HorarioSugerido h, Guid? tipo)
@@ -1426,7 +1474,35 @@
         f.Hora = f.Encaixe ? f.Hora : null;
         f.Previa = null;
         if (TipoPadrao(f.ProfissionalId) is { } padrao && (f.TipoId is null || TipoDe(f.TipoId)?.Especialidade is not null)) f.TipoId = padrao.TipoId;
+        f.Sugerido = false;
         await LerLivresAsync();
+        // O próximo passo vem sozinho: com horário livre no dia, o pop-out de horário abre; sem nenhum, o sistema sugere o próximo.
+        if (f.Encaixe || f.Serie || f.ProfissionalId is null) return;
+        if (_livres.Count > 0) _abrirHorario = true;
+        else await SugerirProximoLivreAsync();
+    }
+
+    /// <summary>Pré-cadastro aberto dentro do Agendar (o que foi digitado na busca); nulo, mostra a busca.</summary>
+    private string? _preCadastro;
+
+    private async Task PreCadastradoAsync((Guid Id, string Nome) novo)
+    {
+        if (_form is not { } f) return;
+        _preCadastro = null;
+        f.PacienteId = novo.Id;
+        f.Paciente = novo.Nome;
+        Notificacoes.Sucesso($"{novo.Nome} pré-cadastrado. Complete a ficha depois, em Pacientes.");
+        await PacienteEscolhidoAsync(novo.Id);
+    }
+
+    private CampoEscolha? _campoHora;
+    private bool _abrirHorario;
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (!_abrirHorario) return;
+        _abrirHorario = false;
+        _campoHora?.Abrir();
     }
 
     private async Task TrocarTipoAsync(string? valor)
@@ -1909,6 +1985,26 @@
 
     private List<Opcao> OpcoesDeComQuem() => [new("especialidade", "Qualquer profissional da especialidade"), .. OpcoesDeProfissional(_profissionais.Dado ?? [], false)];
 
+    // O pop-out de escolha do formulário de agendar: cada opção traz o que ajuda a decidir sem abrir outra tela.
+    private List<OpcaoDeEscolha> EscolhaDeProfissional() =>
+        [.. (_profissionais.Dado ?? []).Select(p => new OpcaoDeEscolha(p.ProfissionalId.ToString(), p.Nome,
+            Apoio: p.Configurada ? p.Especialidade : string.Join(" · ", new[] { p.Especialidade, "sem grade configurada" }.Where(x => x is not null)),
+            Selo: $"{p.DuracaoEmMinutos} min"))];
+
+    private List<OpcaoDeEscolha> EscolhaDeTipo() =>
+        [.. _tipos.Select(t => new OpcaoDeEscolha(t.TipoId.ToString(), t.Nome, Apoio: t.Especialidade, Selo: $"{t.DuracaoEmMinutos} min",
+            Grupo: RotulosDaRecepcao.Tipos.FirstOrDefault(o => o.Valor == t.Natureza.ToString())?.Rotulo))];
+
+    /// <summary>Os horários livres em pílulas, separados em manhã, tarde e noite.</summary>
+    private List<OpcaoDeEscolha> EscolhaDeHorario() =>
+        [.. _livres.Select(h => new OpcaoDeEscolha(RotulosDaRecepcao.Hora(h), RotulosDaRecepcao.Hora(h), Grupo: h.Hour < 12 ? "Manhã" : h.Hour < 18 ? "Tarde" : "Noite"))];
+
+    /// <summary>Uma lista simples (Opcao) como opções do pop-out de escolha.</summary>
+    private static List<OpcaoDeEscolha> Escolha(IEnumerable<Opcao> opcoes) => [.. opcoes.Select(OpcaoDeEscolha.De)];
+
+    private List<OpcaoDeEscolha> EscolhaDeConvenio() =>
+        [new("particular", "Particular", Apoio: "Paga no balcão"), .. _convenios.Select(c => new OpcaoDeEscolha(c.ConvenioId.ToString(), c.Nome, Grupo: "Convênios"))];
+
     private List<Opcao> OpcoesDeConvenio() => [new("particular", "Particular"), .. _convenios.Select(c => new Opcao(c.ConvenioId.ToString(), c.Nome))];
 
     private List<Opcao> OpcoesDeAlcance() => [new("clinica", "A clínica toda"), .. (_profissionais.Dado ?? []).Select(p => new Opcao(p.ProfissionalId.ToString(), p.Nome))];
@@ -1922,6 +2018,8 @@
 
     private sealed class FormularioDoAgendamento
     {
+        /// <summary>O horário veio do sistema (o próximo livre), não da pessoa: a dica diz isso.</summary>
+        public bool Sugerido { get; set; }
         public Guid? PacienteId { get; set; }
         public string? Paciente { get; set; }
         public int? Faltas { get; set; }

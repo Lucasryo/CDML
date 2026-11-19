@@ -65,7 +65,7 @@ public sealed class RoteiroDosRecadosEDaRetencaoTests(AmbienteDosRobos ambiente)
         await linha.ClickAsync();
 
         s.Passo($"{nome}: Registrar contato por telefone, \"Agora não\"");
-        await p.GetByRole(AriaRole.Button, new() { Name = "Registrar contato" }).ClickAsync();
+        await p.GetByRole(AriaRole.Button, new() { Name = "Registrar contato", Exact = true }).ClickAsync();
         var janela = Ajuda.Janela(p, "Registrar contato");
         await janela.Locator("#rt-meio").SelectOptionAsync(new SelectOptionValue { Label = "Telefone" });
         await janela.Locator("#rt-resposta").SelectOptionAsync(new SelectOptionValue { Label = "Agora não" });

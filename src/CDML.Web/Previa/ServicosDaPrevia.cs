@@ -41,11 +41,15 @@ public sealed class ContagensDaPrevia(BancoDaPrevia b, BancoDasGuiasDaPrevia gui
 {
     public Task<IReadOnlyDictionary<string, int>> LerAsync(CancellationToken ct = default)
     {
-        int autorizacoes, glosas;
+        int autorizacoes, glosas, envio;
         lock (guias.Trava)
         {
             autorizacoes = guias.Autorizacoes().Resumo.PedemAcao;
             glosas = guias.Glosas().Resumo.PedemAcao;
+            // A mesma regra do motor, sobre as guias fictícias.
+            envio = guias.Guias.Count(g => CDML.Dominio.Faturamento.RegraDoPrazoDeEnvio.Conta(g.Situacao)
+                && CDML.Dominio.Faturamento.RegraDoPrazoDeEnvio.Situacao(CDML.Dominio.Faturamento.RegraDoPrazoDeEnvio.Prazo(g.DataDoAtendimento,
+                    guias.ConvenioDe(g.ConvenioId).Convenio.PrazoDeEnvioEmDias), b.Hoje) != CDML.Dominio.Faturamento.SituacaoDoPrazoDeEnvio.NoPrazo);
         }
 
         lock (b.Trava)
@@ -54,6 +58,7 @@ public sealed class ContagensDaPrevia(BancoDaPrevia b, BancoDasGuiasDaPrevia gui
             {
                 ["autorizacoes"] = autorizacoes,
                 ["glosas"] = glosas,
+                ["envio"] = envio,
                 ["receber"] = b.Titulos.Count(t => t.Situacao == SituacaoDoTitulo.Vencido),
                 ["pagar"] = b.Contas.Count(c => c.Situacao is SituacaoDaConta.Vencida or SituacaoDaConta.AguardandoAprovacao),
                 ["conciliacao"] = b.Pares.Count(p => p.Estado != EstadoDoPar.Conciliado),

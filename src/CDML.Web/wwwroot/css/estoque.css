@@ -9,6 +9,3 @@
 /* Uma linha da nota: item, quantidade, custo, lote e validade lado a lado. */
 .grade--5 { display: grid; grid-template-columns: minmax(0, 2fr) repeat(4, minmax(0, 1fr)); gap: var(--esp-16); align-items: start; }
 .estoque__linha + .estoque__linha { padding-top: var(--esp-8); border-top: var(--traco-1) solid var(--cor-fio); }
-
-/* Pop-out grande de detalhe, enquanto o #49 do Design não está na main (mesma regra dele). */
-.modal--acao.modal--detalhe { width: var(--larg-960); max-width: calc(100% - var(--esp-64)); }

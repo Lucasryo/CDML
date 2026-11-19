@@ -1,5 +1,5 @@
 /* CDML · o mínimo de navegador que o Blazor não faz sozinho: tema e menu recolhido guardados, atalhos de teclado
-   (Ctrl K, Ctrl \, /, j/k, Enter), foco ao abrir e fechar o que flutua, e a contagem do valor na primeira carga.
+   (Ctrl K, Ctrl \, /, j/k, Enter, G e a letra do menu), foco ao abrir e fechar o que flutua, e a contagem do valor na primeira carga.
    Todo tempo vem do CSS (tokens): com "reduzir movimento" ligado, a contagem não acontece. */
 (function () {
   'use strict';
@@ -18,6 +18,13 @@
 
   function algoFlutuando() { return !!document.querySelector('.sobreposto, .comando'); }
 
+  function botaoPrincipalDaPagina() {
+    var achados = Array.prototype.filter.call(document.querySelectorAll('[data-acoes-da-pagina] .botao--principal'), function (b) {
+      return !b.disabled && b.getAttribute('aria-disabled') !== 'true' && b.getClientRects().length > 0;
+    });
+    return achados.length === 1 ? achados[0] : null;
+  }
+
   /* A sidebar (aberta ou só com ícones). Com escolha gravada, vale o data-menu do <html> (posto pelo servidor a
      partir do cookie); sem escolha, a largura: recolhido abaixo de 1152 px (o mesmo ponto de quebra do CSS). */
   var estreita = window.matchMedia ? window.matchMedia('(max-width: 1151px)') : null;
@@ -27,12 +34,27 @@
     return !!(estreita && estreita.matches);
   }
   function estadoDoMenu() { return menuRecolhido() ? 'recolhido' : 'aberto'; }
+  /* D7: sem cookie, o servidor desenha o botão do pé como "aberto", e o CSS já recolheu em 1024. Até o Blazor responder, o
+     leitor de tela ouviria o estado errado. O botão segue o mesmo critério do CSS desde a carga e a cada troca de largura. */
+  function acertarBotaoDoMenu() {
+    var botao = document.querySelector('[data-alternar-menu]');
+    if (!botao) return;
+    var recolhido = menuRecolhido();
+    var rotulo = recolhido ? 'Abrir o menu' : 'Recolher o menu';
+    botao.setAttribute('aria-expanded', recolhido ? 'false' : 'true');
+    botao.setAttribute('aria-label', rotulo);
+    botao.setAttribute('title', rotulo + ' (Ctrl \\)');
+  }
+  acertarBotaoDoMenu();
+  document.addEventListener('DOMContentLoaded', acertarBotaoDoMenu);
   if (estreita && estreita.addEventListener) {
     estreita.addEventListener('change', function () {
+      if (!raiz.getAttribute('data-menu')) acertarBotaoDoMenu();
       if (!raiz.getAttribute('data-menu') && moldura) moldura.invokeMethodAsync('MenuMudou', estadoDoMenu());
     });
   }
 
+  var atalhoG = 0;
   document.addEventListener('keydown', function (e) {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
       e.preventDefault();
@@ -53,6 +75,23 @@
       if (/^(ArrowLeft|ArrowRight|Home|End|PageUp|PageDown)$/.test(e.key)) e.preventDefault();
       return;
     }
+    /* "G e a letra" (como no Linear): G R abre a Recepção do dia, G A a Agenda… A letra vem do menu (data-atalho no
+       link, MenuDoSistema.Atalho), então só leva a tela que a pessoa pode abrir. A segunda tecla vale por 1,5 s. */
+    if (atalhoG && Date.now() - atalhoG < 1500 && /^[a-z]$/i.test(e.key)) {
+      atalhoG = 0;
+      var destino = document.querySelector('[data-menu-do-sistema] [data-atalho="G ' + e.key.toUpperCase() + '"]');
+      if (destino) { e.preventDefault(); destino.click(); }
+      return;
+    }
+    if (e.key === 'g' || e.key === 'G') { atalhoG = Date.now(); return; }
+    /* N: o ato principal da tela (Agendar, Novo paciente, Nova guia), o botão principal do cabeçalho
+       (CabecalhoDaPagina, data-acoes-da-pagina). Só com um botão principal à vista e habilitado; com zero ou dois, nada. */
+    if (e.key === 'n' || e.key === 'N') {
+      var principal = botaoPrincipalDaPagina();
+      if (principal) { e.preventDefault(); principal.click(); }
+      return;
+    }
+    if (e.key === '?') { e.preventDefault(); if (moldura) moldura.invokeMethodAsync('AbrirAtalhos'); return; }
     if (e.key === '/') {
       var b = document.querySelector('[data-busca]');
       if (b) { e.preventDefault(); b.focus(); }
@@ -128,8 +167,23 @@
     document.querySelectorAll('.popout[data-popout-fixo]').forEach(function (el) { soltar(el); prender(el); });
   }, true);
 
+  /* Pop-out de escolha (CampoEscolha): Enter e as setas na busca escolhem e andam na lista; não enviam o formulário nem
+     movem o cursor do texto. Fica na captura para valer antes de qualquer outro atalho. */
+  document.addEventListener('keydown', function (e) {
+    var t = e.target;
+    if (!t || !t.closest) return;
+    var dentro = t.closest('[data-escolha-popout]');
+    if (!dentro) return;
+    if (e.key === 'Enter' || e.key === 'ArrowDown' || e.key === 'ArrowUp' || (t.getAttribute('role') === 'listbox' && (e.key === ' ' || e.key === 'Home' || e.key === 'End' || e.key === 'ArrowLeft' || e.key === 'ArrowRight'))) e.preventDefault();
+  }, true);
+
   window.cdml = {
     posicionarPopout: posicionarPopout,
+    /* A opção ativa do pop-out de escolha fica à vista quando as setas passam do que a lista mostra. */
+    mostrarOpcaoAtiva: function (id) {
+      var el = id && document.getElementById(id);
+      if (el && el.scrollIntoView) el.scrollIntoView({ block: 'nearest' });
+    },
     iniciar: function (ref) {
       moldura = ref;
       return raiz.getAttribute('data-tema') || 'claro';
@@ -148,6 +202,13 @@
           if (botao) botao.focus();
         }
         return novo;
+      },
+      /* Verdadeiro só na primeira vez neste navegador (a dica única do menu recolhido; cookie de um ano, como o menu); depois, falso. */
+      primeiraVez: function (chave) {
+        var nome = 'cdml-visto-' + chave;
+        if (document.cookie.split('; ').some(function (c) { return c.indexOf(nome + '=') === 0; })) return false;
+        document.cookie = nome + '=1; path=/; max-age=31536000; samesite=lax';
+        return true;
       }
     },
     trocarTema: function () {

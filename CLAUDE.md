@@ -83,11 +83,15 @@ Princípios:
    fictícios, incluindo formulário aberto e estado de erro.
 8. **Fio no lugar de sombra.** Tela branca; cartão, tabela e campo com contorno de 1 px. Sombra só no que
    flutua (busca, avisos, pop-out, menu de contexto).
-9. **O mesmo esqueleto em toda tela:** título, números de topo, abas com contagem, lista, painel de detalhe,
-   ação principal no pé. Fila com etapas é lista com barra de passos na linha; **quadro de colunas (kanban)
+9. **O mesmo esqueleto em toda tela:** título, números de topo, abas com contagem, lista na largura toda,
+   detalhe em pop-out grande, ação principal no pé. Fila com etapas é lista com barra de passos na linha; **quadro de colunas (kanban)
    não é usado**.
-10. **Detalhe no lugar, em pop-out:** nasce do ponto clicado, um por vez, fecha com Esc ou clique fora e
-    devolve o foco. Ação sem volta nunca fica em pop-out. Cada tela tem um "?" que diz para que ela serve.
+10. **Telas grandes, detalhe em pop-out grande** (decisão do dono, 19/11/2026,
+    [`docs/decisoes/telas-grandes.md`](docs/decisoes/telas-grandes.md)): a lista ocupa a largura toda, com as colunas
+    que interessam à vista; a linha clicada abre o detalhe num pop-out GRANDE (960 px, rolagem interna, dados em duas ou
+    três colunas, ações no rodapé). Formulário com mais de 2 campos vai em pop-out grande; prévia de documento é a folha
+    A4 em tamanho real. Pop-out pequeno só para confirmação simples. Painel estreito ao lado da lista não se usa mais.
+    Um por vez, fecha com Esc e devolve o foco. Ação sem volta nunca fica em pop-out de ação. Cada tela tem um "?".
 
 **Design system oficial: a v6** (decisão do dono, 13/11/2026), em
 [`docs/decisoes/design-system-v6.md`](docs/decisoes/design-system-v6.md), com o protótipo navegável em
@@ -100,6 +104,9 @@ Princípios:
 - **Única exceção: a cor do logo da clínica.** O azul-marinho do logo, `#162D4A` (token `--cor-marca` / `--cor-logo`),
   é o ÚNICO azul-marinho permitido no projeto, e só no próprio logo (decisão do dono, 15/11/2026). Nenhuma outra peça
   pode usar esse token nem outro tom da família. No tema escuro o logo fica em claro, por contraste.
+- **Faixa lateral é proibida** (decisão do dono, 19/11/2026): barra, faixa ou borda colorida num lado só de um retângulo
+  arredondado (item de menu ativo, linha escolhida, cartão, aviso, nota) é sinal genérico de IA. Destaque com fundo, cor do
+  texto, ponto ou selo ([`docs/design-system/item-ativo.md`](docs/design-system/item-ativo.md)).
 - **Cores genéricas de IA também são proibidas:** azul-padrão de biblioteca, gradiente roxo-azul, índigo/violeta de
   SaaS genérico, neon. A paleta é de hex escolhidos para o CDML, viva e própria, sobre branco.
 - Direção definida na v6: branco com fio fino, azul-lagoa como única cor de ação, números em destaque,

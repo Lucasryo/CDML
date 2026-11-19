@@ -1,0 +1,173 @@
+using System.Globalization;
+using System.IO.Compression;
+using System.Reflection;
+using System.Text;
+using System.Text.RegularExpressions;
+using CDML.Aplicacao.Financeiro;
+using CDML.Aplicacao.Financeiro.Dados;
+using CDML.Aplicacao.Financeiro.Servicos;
+using CDML.Aplicacao.Portas;
+
+namespace CDML.Aplicacao.Implantacao;
+
+/// <summary>O que entra na exportação completa e o que fica de fora (para a tela e para o LEIA-ME).</summary>
+public sealed record TabelaExportada(string Arquivo, string Entidade, int Linhas, string? Falha);
+
+public interface IServicoDaExportacaoCompleta
+{
+    /// <summary>
+    /// Financeiro.Exportar. Todos os cadastros e lançamentos da clínica num ZIP de CSVs (um por tabela, todas as colunas simples),
+    /// em formato aberto, para a clínica guardar ou levar para outro sistema. Não inclui senha, chave nem conteúdo de prontuário.
+    /// </summary>
+    Task<Resultado<ArquivoGerado>> GerarAsync(CancellationToken ct = default);
+}
+
+/// <summary>
+/// "Dado da clínica é da clínica" (CLAUDE.md, CX 3): a exportação completa em formato aberto. As tabelas são as entidades do
+/// domínio (achadas por reflexão: toda tabela nova entra sozinha), menos as do acesso (usuário, senha, sessão) e as do
+/// prontuário (LGPD: o conteúdo clínico só sai pelo profissional, não por quem tem permissão financeira). Coluna com nome de
+/// segredo (senha, hash, token, chave, segredo) sai vazia. CSV igual ao do pacote do contador: UTF-8 com BOM, ";" e vírgula
+/// decimal, para o Excel em português abrir direto.
+/// </summary>
+public sealed partial class ServicoDaExportacaoCompleta(IDadosDoFinanceiro dados, IUsuarioAtual usuario, IRelogio relogio)
+    : ServicoDoFinanceiro(dados, usuario, relogio), IServicoDaExportacaoCompleta
+{
+    private static readonly CultureInfo PtBr = CultureInfo.GetCultureInfo("pt-BR");
+
+    /// <summary>Namespaces que não saem: acesso (credenciais) e prontuário (conteúdo clínico).</summary>
+    public static readonly string[] Fora = ["CDML.Dominio.Acesso", "CDML.Dominio.Consultorio"];
+
+    private static readonly MethodInfo LerTabela = typeof(ServicoDaExportacaoCompleta).GetMethod(nameof(LerAsync), BindingFlags.NonPublic | BindingFlags.Instance)!;
+
+    /// <summary>As entidades exportadas: classes do domínio com Id (Guid ou número), fora dos namespaces protegidos.</summary>
+    public static IReadOnlyList<Type> Entidades { get; } = typeof(Dominio.Financeiro.Titulo).Assembly.GetTypes()
+        .Where(t => t is { IsClass: true, IsAbstract: false, IsPublic: true } && !t.IsGenericType && t.Namespace is { } ns
+            && !Fora.Any(f => ns.StartsWith(f, StringComparison.Ordinal))
+            && t.GetProperty("Id") is { } id && (id.PropertyType == typeof(Guid) || id.PropertyType == typeof(long) || id.PropertyType == typeof(int))
+            && t.GetConstructors().Length == 0) // entidade: só fábricas estáticas, o EF usa o construtor privado
+        .OrderBy(t => t.Namespace, StringComparer.Ordinal).ThenBy(t => t.Name, StringComparer.Ordinal)
+        .ToList();
+
+    public Task<Resultado<ArquivoGerado>> GerarAsync(CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDoFinanceiro.Exportar, async () =>
+        {
+            var tabelas = new List<TabelaExportada>();
+            using var memoria = new MemoryStream();
+            using (var zip = new ZipArchive(memoria, ZipArchiveMode.Create, leaveOpen: true))
+            {
+                // Uma tabela de cada vez, em sequência (nada de leituras em paralelo no mesmo DbContext).
+                foreach (var tipo in Entidades)
+                {
+                    var arquivo = CaminhoDoCsv(tipo);
+                    try
+                    {
+                        var linhas = await ((Task<List<object>>)LerTabela.MakeGenericMethod(tipo).Invoke(this, [ct])!).ConfigureAwait(false);
+                        Escrever(zip, arquivo, Csv(tipo, linhas));
+                        tabelas.Add(new TabelaExportada(arquivo, tipo.Name, linhas.Count, null));
+                    }
+                    catch (InvalidOperationException ex)
+                    {
+                        // Tipo do domínio que não é tabela no banco (valor calculado, registro auxiliar): fica no LEIA-ME.
+                        tabelas.Add(new TabelaExportada(arquivo, tipo.Name, 0, ex.Message.Split('.')[0]));
+                    }
+                }
+
+                Escrever(zip, "LEIA-ME.txt", LeiaMe(tabelas));
+            }
+
+            Auditar("implantacao.exportacao", "Exportacao", null,
+                $"Exportação completa gerada: {tabelas.Count(t => t.Falha is null)} tabelas, {tabelas.Sum(t => t.Linhas)} linhas (sem acesso e sem prontuário)");
+            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+            return new ArquivoGerado($"cdml-exportacao-{Hoje:yyyy-MM-dd}.zip", "application/zip", memoria.ToArray());
+        }, ct);
+
+    private async Task<List<object>> LerAsync<T>(CancellationToken ct)
+        where T : class =>
+        (await Dados.ListarAsync(Dados.Ler<T>(), ct).ConfigureAwait(false)).Cast<object>().ToList();
+
+    /// <summary>As colunas simples (texto, número, data, Guid, enum, bool), na ordem da classe; segredo sai vazio.</summary>
+    public static IReadOnlyList<PropertyInfo> Colunas(Type tipo) => tipo.GetProperties(BindingFlags.Public | BindingFlags.Instance)
+        .Where(p => p.CanRead && p.GetIndexParameters().Length == 0 && Simples(Nullable.GetUnderlyingType(p.PropertyType) ?? p.PropertyType))
+        .ToList();
+
+    public static bool Segredo(string coluna) => NomeDeSegredo().IsMatch(coluna);
+
+    public static string Csv(Type tipo, IEnumerable<object> linhas)
+    {
+        ArgumentNullException.ThrowIfNull(tipo);
+        ArgumentNullException.ThrowIfNull(linhas);
+        var colunas = Colunas(tipo);
+        var csv = new StringBuilder();
+        csv.Append(string.Join(';', colunas.Select(c => Celula(c.Name)))).Append("\r\n");
+        foreach (var l in linhas)
+        {
+            csv.Append(string.Join(';', colunas.Select(c => Segredo(c.Name) ? string.Empty : Celula(Valor(c.GetValue(l)))))).Append("\r\n");
+        }
+
+        return csv.ToString();
+    }
+
+    private static bool Simples(Type t) =>
+        t.IsPrimitive || t.IsEnum || t == typeof(string) || t == typeof(decimal) || t == typeof(Guid) || t == typeof(DateOnly) || t == typeof(TimeOnly)
+        || t == typeof(DateTime) || t == typeof(DateTimeOffset);
+
+    private static string? Valor(object? v) => v switch
+    {
+        null => null,
+        decimal d => d.ToString("0.00", PtBr),
+        double d => d.ToString(PtBr),
+        DateOnly d => d.ToString("dd/MM/yyyy", PtBr),
+        TimeOnly h => h.ToString("HH:mm", PtBr),
+        DateTimeOffset o => o.ToString("dd/MM/yyyy HH:mm:ss zzz", PtBr),
+        DateTime d => d.ToString("dd/MM/yyyy HH:mm:ss", PtBr),
+        bool b => b ? "sim" : "não",
+        _ => Convert.ToString(v, PtBr),
+    };
+
+    private static string Celula(string? texto)
+    {
+        var t = texto ?? string.Empty;
+        return t.IndexOfAny([';', '"', '\r', '\n']) >= 0 ? $"\"{t.Replace("\"", "\"\"", StringComparison.Ordinal)}\"" : t;
+    }
+
+    /// <summary>O caminho do CSV da tabela no ZIP: a pasta do módulo e o nome em minúsculas com hífen (ex.: financeiro/titulo.csv).</summary>
+    public static string CaminhoDoCsv(Type tipo)
+    {
+        ArgumentNullException.ThrowIfNull(tipo);
+        return $"{tipo.Namespace!.Split('.').Last().ToLowerInvariant()}/{Arquivo(tipo.Name)}.csv";
+    }
+
+    private static string Arquivo(string nome) => string.Concat(nome.Select((c, i) => i > 0 && char.IsUpper(c) ? "-" + char.ToLowerInvariant(c) : char.ToLowerInvariant(c).ToString()));
+
+    /// <summary>Uma entrada do ZIP em UTF-8 com BOM (o Excel em português abre direto).</summary>
+    public static void Escrever(ZipArchive zip, string nome, string conteudo)
+    {
+        ArgumentNullException.ThrowIfNull(zip);
+        var entrada = zip.CreateEntry(nome, CompressionLevel.Optimal);
+        using var destino = entrada.Open();
+        using var escritor = new StreamWriter(destino, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+        escritor.Write(conteudo);
+    }
+
+    private string LeiaMe(IReadOnlyList<TabelaExportada> tabelas)
+    {
+        var t = new StringBuilder();
+        t.Append(CultureInfo.InvariantCulture, $"Exportação completa da clínica · gerada em {Agora:dd/MM/yyyy HH:mm} por {Autor.Nome}.\r\n\r\n");
+        t.Append("Um CSV por tabela (UTF-8, separador \";\", vírgula decimal, datas dd/mm/aaaa). Cada linha tem o Id; as colunas que\r\n");
+        t.Append("terminam em Id ligam uma tabela à outra (ex.: PacienteId aponta para cadastros/contraparte.csv).\r\n\r\n");
+        t.Append("Fora desta exportação, de propósito:\r\n");
+        t.Append("- usuários, senhas e sessões (acesso);\r\n");
+        t.Append("- o conteúdo do prontuário (evolução, prescrição, atestado, exames, anexos): é dado de saúde (LGPD) e sai pelo\r\n");
+        t.Append("  profissional responsável, não por esta exportação;\r\n");
+        t.Append("- toda coluna com nome de senha, hash, token, chave ou segredo sai vazia.\r\n\r\n");
+        foreach (var x in tabelas)
+        {
+            t.Append(CultureInfo.InvariantCulture, $"{x.Arquivo}: {(x.Falha is null ? $"{x.Linhas} linhas" : "não é tabela no banco")}\r\n");
+        }
+
+        return t.ToString();
+    }
+
+    [GeneratedRegex("senha|hash|token|chave|segredo|secret|password", RegexOptions.IgnoreCase)]
+    private static partial Regex NomeDeSegredo();
+}

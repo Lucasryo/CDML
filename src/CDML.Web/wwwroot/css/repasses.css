@@ -9,7 +9,7 @@
 .repasses__pessoa { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--esp-16); width: 100%; min-height: var(--alt-64); padding: var(--esp-8) var(--esp-16); border: 0; background: transparent; color: var(--cor-texto); font: var(--tipo-corpo); text-align: left; cursor: pointer; transition: background-color var(--mov-rapido) var(--curva-padrao); }
 .repasses__pessoa:hover { background: var(--cor-hover); }
 .repasses__pessoa:focus-visible { outline: var(--traco-2) solid var(--cor-foco); outline-offset: calc(var(--traco-2) * -1); }
-.repasses__pessoa[aria-current="true"] { background: var(--cor-acao-suave); box-shadow: inset var(--indicador-ativo) 0 0 var(--cor-acao); }
+.repasses__pessoa[aria-current="true"] { background: var(--cor-acao-suave); color: var(--cor-acao-texto); }
 .repasses__nome { display: flex; flex-direction: column; min-width: 0; }
 .repasses__nome > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .repasses__fim { display: flex; flex-direction: column; align-items: flex-end; gap: var(--esp-4); font-variant-numeric: var(--numeros); white-space: nowrap; }
@@ -38,3 +38,13 @@
 @media (max-width: 1279px) {
   .repasses__colunas { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Telas grandes (decisão do dono, 19/11): a lista de profissionais na largura toda; a linha inteira abre o pop-out grande. */
+.tabela--clicavel tbody tr { cursor: pointer; transition: background-color var(--mov-rapido) var(--curva-padrao); }
+.tabela--clicavel tbody tr:hover { background: var(--cor-hover); }
+.link-linha { display: block; width: 100%; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.link-linha:focus-visible { outline: var(--traco-2) solid var(--cor-foco); outline-offset: var(--traco-2); border-radius: var(--raio-4); }
+
+/* O pop-out grande de detalhe (modal--acao modal--detalhe). Enquanto o #49 do Design não entra na main, a largura vem daqui;
+   a regra é a mesma dele (960 px, até a tela menos 64 px) e pode sair quando ele entrar. */
+.modal--acao.modal--detalhe { width: var(--larg-960); max-width: calc(100% - var(--esp-64)); }

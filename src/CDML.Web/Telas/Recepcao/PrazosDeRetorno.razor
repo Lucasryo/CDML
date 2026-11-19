@@ -5,13 +5,15 @@
 @inject IPacientesNaTela Pacientes
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject Notificacoes Notificacoes
+@inject Dialogos Dialogos
 @inject ILogger<PrazosDeRetorno> Log
 @* O cadastro do prazo de retorno (Configurar › Prazos de retorno): o tipo de atendimento dá direito a retorno em N dias, para
    todos ou para um convênio (o do convênio vence o geral; zero dias: não dá retorno). Convênio é dado, não código. Quem atende
    e marca "atendido" gera o retorno devido pelo prazo daqui. *@
 
-<Flutuante Aberto="_aberto" OnFechar="() => _aberto = false" Id="prazos-de-retorno" Tipo="lateral" Titulo="Prazos de retorno"
-           Subtitulo="Em quantos dias cada tipo de atendimento dá direito a retorno. O do convênio vence o de todos; zero: não dá retorno.">
+<Flutuante Aberto="_aberto" OnFechar="() => _aberto = false" Id="prazos-de-retorno" Tipo="modal modal--acao modal--detalhe" Titulo="Prazos de retorno"
+           Subtitulo="Dias de retorno por tipo de atendimento.">
+    <Miniatura><Icone Nome="calendario" /></Miniatura>
     <ChildContent>
         @switch (_lista.Estado)
         {
@@ -43,15 +45,17 @@
         }
         <h3 class="t-16">Definir um prazo</h3>
         @if (_r is { Ok: false, Erros.Count: 0 } r) {<Aviso Tipo="erro" data-recusa>@r.Mensagem</Aviso>}
-        <CampoSelecao Rotulo="Tipo de atendimento" Id="pr-tipo" Opcoes="_tipos" Valor="@_tipo" ValorChanged="v => _tipo = v" Erro="@_r?.Erro("tipo")" />
-        <CampoSelecao Rotulo="Convênio" Id="pr-convenio" Opcoes="_convenios" Valor="@(_convenio ?? Todos)" ValorChanged="EscolherConvenio" Erro="@_r?.Erro("convenio")" />
+        <CampoEscolha Rotulo="Tipo de atendimento" Id="pr-tipo" Opcoes="@Escolhas(_tipos)" Valor="@_tipo" ValorChanged="v => _tipo = v" Erro="@_r?.Erro("tipo")" />
+        <CampoEscolha Rotulo="Convênio" Id="pr-convenio" Opcoes="@Escolhas(_convenios)" Valor="@(_convenio ?? Todos)" ValorChanged="EscolherConvenio" Erro="@_r?.Erro("convenio")" Dica="O prazo do convênio vence o de todos. Zero: não dá retorno." />
         <CampoTexto Rotulo="Retorno em quantos dias" Id="pr-dias" Numerico="true" Valor="@_dias" ValorChanged="v => _dias = v" Maximo="3" Erro="@_r?.Erro("dias")"
                     Dica="Zero: este convênio não dá retorno." />
     </ChildContent>
-    <Rodape><Botao OnClick="() => _aberto = false">Fechar</Botao><Botao Tipo="principal" OnClick="DefinirAsync" RotuloAoGravar="Salvando…" data-acao="salvar-prazo">Salvar o prazo</Botao></Rodape>
+    <Rodape><Botao Tipo="secundario" OnClick="() => _aberto = false">Fechar</Botao><Botao Tipo="principal" OnClick="DefinirAsync" RotuloAoGravar="Salvando…" data-acao="salvar-prazo">Salvar o prazo</Botao></Rodape>
 </Flutuante>
 
 @code {
+    private static List<OpcaoDeEscolha> Escolhas(IEnumerable<Opcao> o) => o.Select(x => new OpcaoDeEscolha(x.Valor, x.Rotulo)).ToList();
+
     private const string Todos = "todos";
 
     private readonly Leitura<IReadOnlyList<PrazoDeRetornoNaTela>> _lista = new();
@@ -104,6 +108,7 @@
 
     private async Task DesativarAsync(PrazoDeRetornoNaTela p)
     {
+        if (!await Dialogos.ConfirmarAsync($"Tirar o prazo de {p.Tipo} ({p.Convenio})?", "Os próximos atendimentos deste tipo deixam de gerar retorno sozinhos; os já pedidos continuam.", "Tirar o prazo")) return;
         var r = await Servico.DesativarPrazoDeRetornoAsync(p.PrazoId);
         if (r.Ok) Notificacoes.Sucesso($"Prazo de {p.Tipo} ({p.Convenio}) tirado."); else Notificacoes.Erro(r.Mensagem);
         await CarregarAsync();

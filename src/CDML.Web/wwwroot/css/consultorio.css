@@ -42,7 +42,7 @@
 .atendimento-texto { min-height: var(--alt-160); resize: vertical; }
 .larg-campo-curto { max-width: var(--larg-160); }
 .larg-campo-medio { max-width: var(--larg-240); }
-.atendimento-adendo { padding: var(--esp-8) var(--esp-16); border-left: var(--traco-2) solid var(--cor-acao); background: var(--cor-superficie-2); border-radius: 0 var(--raio-8) var(--raio-8) 0; }
+.atendimento-adendo { padding: var(--esp-8) var(--esp-16); background: var(--cor-superficie-2); border-radius: var(--raio-8); }
 .atendimento-modelos { display: flex; flex-wrap: wrap; gap: var(--esp-8); }
 .atendimento-doc { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--esp-16); padding: var(--esp-8) 0; border-bottom: var(--traco-1) solid var(--cor-borda); }
 .atendimento-doc__itens { margin: 0; padding-left: var(--esp-24); display: flex; flex-direction: column; gap: var(--esp-4); }
@@ -126,3 +126,6 @@
 /* No Meu dia a linha do tempo é só a raia do profissional: o resumo "na próxima hora" (chegam e livres) é da mesa da
    secretária, que vê os livres de todos; aqui ele diria "0 livres" sem saber. */
 .consultorio-linha [data-proxima-hora] { display: none; }
+
+/* Triagem: os sinais no painel ao lado da fila, em duas colunas (cabe em 1024). */
+.grade-sinais { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--esp-8) var(--esp-16); }

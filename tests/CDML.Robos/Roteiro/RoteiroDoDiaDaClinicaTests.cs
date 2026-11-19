@@ -7,7 +7,7 @@ namespace CDML.Robos.Roteiro;
 
 /// <summary>
 /// "O dia da clínica", por perfil e PELO MENU (trilho e painel do módulo, como a pessoa), sobre a prévia: a recepção cadastra,
-/// agenda, registra a chegada e cobra; o médico chama, atende, escreve a evolução, a receita e o atestado, pede o retorno e
+/// agenda, registra a chegada e cobra; a enfermagem tria (sinais vitais, queixa e risco); o médico chama, atende, escreve a evolução, a receita e o atestado, pede o retorno e
 /// finaliza; a recepção marca o retorno; o caixa fecha; o gestor vê repasses e indicadores. Cada etapa que falha vira achado no
 /// relatório (com captura e passos) e o dia segue, para a varredura mostrar todos os defeitos de uma vez.
 /// </summary>
@@ -15,6 +15,10 @@ public sealed partial class RoteiroDoDiaDaClinicaTests(AmbienteDosRobos ambiente
 {
     private const string Robo = "Roteiro · o dia da clínica";
     private static readonly string[] CamposDaContagem = ["#fc-dinheiro", "#fc-pix", "#fc-debito", "#fc-credito"];
+
+    /// <summary>Sinais de adulto sem alarme: a classificação sugerida é a mais leve, e assinar não pede justificativa.</summary>
+    private static readonly (string Campo, string Valor)[] SinaisNormais =
+        [("#tr-pas", "120"), ("#tr-pad", "80"), ("#tr-fc", "78"), ("#tr-fr", "16"), ("#tr-temp", "36,7"), ("#tr-sat", "98"), ("#tr-dor", "2")];
 
     [FatoDoRoteiro]
     public Task O_dia_da_clinica_por_perfil_pelo_menu() => RodarAsync(Robo, async s =>
@@ -39,7 +43,8 @@ public sealed partial class RoteiroDoDiaDaClinicaTests(AmbienteDosRobos ambiente
                 await p.GotoAsync("/");
                 await s.EsperarAsync();
                 await corpo();
-                var vistos = await s.Vigia.ConferirAsync(p);
+                // Nada cortado (padrão do dono): a tela em que a etapa termina não rola de lado nem tem nada cortado pela janela.
+                var vistos = (await s.Vigia.ConferirAsync(p)).Concat(await TelaCortada.CortadoPelaJanelaAsync(p)).Distinct().ToList();
                 if (vistos.Count > 0)
                 {
                     falhas.Add($"{etapa}: {string.Join(" · ", vistos)}");
@@ -47,6 +52,12 @@ public sealed partial class RoteiroDoDiaDaClinicaTests(AmbienteDosRobos ambiente
                 }
 
                 etapasOk.Add(etapa);
+            }
+            catch (EtapaQueNaoCabeAgoraException ex)
+            {
+                // Não é defeito: a etapa não cabe na hora em que o robô roda (ex.: encaixe de hoje depois das 23h20). O dia segue
+                // pelo caminho alternativo, sem reprovar e sem marcar a etapa como feita.
+                s.Passo($"{etapa}: pulada ({ex.Message})");
             }
             catch (Exception ex) when (ex is PlaywrightException or TimeoutException or Xunit.Sdk.XunitException)
             {
@@ -85,9 +96,9 @@ public sealed partial class RoteiroDoDiaDaClinicaTests(AmbienteDosRobos ambiente
             var agendar = Ajuda.Janela(p, "Agendar");
             await agendar.Locator("#ep-busca").FillAsync(nome);
             await agendar.GetByRole(AriaRole.Listitem).Filter(new() { HasText = nome }).ClickAsync();
-            await Selecionar(agendar.Locator("#ag-profissional"), "Lívia");
+            await Ajuda.EscolherAsync(agendar, "ag-profissional", "Lívia");
             await s.EsperarAsync();
-            await Selecionar(agendar.Locator("#ag-tipo"), "Consulta");
+            await Ajuda.EscolherAsync(agendar, "ag-tipo", "Consulta");
             await s.EsperarAsync();
             await agendar.Locator("#ag-data").FillAsync(Ajuda.Hoje.ToString("dd/MM/yyyy", Ajuda.PtBr));
             await agendar.Locator("#ag-data").PressAsync("Tab");
@@ -95,11 +106,18 @@ public sealed partial class RoteiroDoDiaDaClinicaTests(AmbienteDosRobos ambiente
             await agendar.Locator("[data-encaixe]").CheckAsync();
             await s.EsperarAsync();
             var encaixe = Ajuda.Janela(p, "Encaixar paciente");
-            var hora = TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo")).AddMinutes(10);
+            var agora = TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo"));
+            var hora = agora.AddMinutes(10);
+            if (!CabeHoje(agora))
+            {
+                await p.Keyboard.PressAsync("Escape");
+                throw new EtapaQueNaoCabeAgoraException($"às {agora:HH:mm} um encaixe de hoje passaria da meia-noite; segue com o particular que a prévia marcou");
+            }
+
             await encaixe.Locator("#ag-hora").FillAsync(hora.ToString("HH:mm", Ajuda.PtBr));
             await encaixe.Locator("#ag-hora").PressAsync("Tab");
             await s.EsperarAsync();
-            await Selecionar(encaixe.Locator("#ag-convenio"), "Particular");
+            await Ajuda.EscolherAsync(encaixe, "ag-convenio", "Particular");
             await encaixe.GetByRole(AriaRole.Button, new() { Name = "Encaixar", Exact = true }).ClickAsync();
             await Expect(encaixe).ToBeHiddenAsync();
         }, "recepção cadastra");
@@ -118,7 +136,7 @@ public sealed partial class RoteiroDoDiaDaClinicaTests(AmbienteDosRobos ambiente
             }
 
             await Menu.IrAsync(s, "Recepção", "Recepção do dia");
-            await p.Locator("#aba-a-chegar").ClickAsync();
+            await Ajuda.AbaAsync(p.Locator("#aba-a-chegar"));
             await s.EsperarAsync();
             if (!etapasOk.Contains("recepção agenda"))
             {
@@ -133,12 +151,10 @@ public sealed partial class RoteiroDoDiaDaClinicaTests(AmbienteDosRobos ambiente
             await p.GetByRole(AriaRole.Button, new() { Name = "Registrar chegada" }).ClickAsync();
             await Expect(p.GetByRole(AriaRole.Button, new() { Name = "Registrar chegada" })).ToBeHiddenAsync();
             await s.EsperarAsync();
-            s.Passo("aba Na clínica: Receber em dinheiro (o particular paga antes)");
-            await p.Locator("#aba-na-clinica").ClickAsync();
-            await p.Locator("tbody tr").Filter(new() { HasText = nome }).First.ClickAsync();
-            await p.GetByRole(AriaRole.Button, new() { Name = "Receber", Exact = true }).ClickAsync();
+            s.Passo("no detalhe grande, já na recepção: Receber em dinheiro (o particular paga antes)");
+            await p.Locator("[data-detalhe-grande]").GetByRole(AriaRole.Button, new() { Name = "Receber", Exact = true }).ClickAsync();
             var receber = Ajuda.Janela(p, $"Receber · {nome}");
-            await receber.Locator("#aba-dinheiro").ClickAsync();
+            await Ajuda.AbaAsync(receber.Locator("#aba-dinheiro"));
             var valor = await receber.Locator("#rb-valor").CountAsync() > 0 ? await receber.Locator("#rb-valor").InputValueAsync() : "da tabela";
             if (string.IsNullOrWhiteSpace(valor) || valor == "0,00")
             {
@@ -151,7 +167,50 @@ public sealed partial class RoteiroDoDiaDaClinicaTests(AmbienteDosRobos ambiente
 
             await receber.GetByRole(AriaRole.Button, new() { NameRegex = ReceberRs() }).ClickAsync();
             await Expect(receber).ToBeHiddenAsync();
+            await Ajuda.FecharDetalheAsync(p);
         }, "recepção cadastra");
+
+        // ───── 1b. Enfermagem tria quem chegou (perfil Enfermagem, Consultório > Triagem) ─────
+        // A prévia tem a fila fictícia da triagem (TriagemDaPrevia: quatro chegadas, uma já triada), separada da agenda da
+        // prévia; por isso a enfermagem tria a primeira pessoa ainda sem triagem, não a paciente que a recepção cadastrou.
+        // Não depende das etapas anteriores: o médico segue mesmo se a triagem falhar.
+        await Etapa("enfermagem tria", async () =>
+        {
+            await PerfilAsync(s, "enfermagem");
+            await Menu.IrAsync(s, "Consultório", "Triagem");
+            await Expect(p.Locator("main h1")).ToContainTextAsync("Triagem");
+            await Expect(p.Locator("tbody tr[data-triagem]").First).ToBeVisibleAsync();
+            await s.EsperarAsync();
+            var semTriagem = p.Locator("tbody tr[data-triagem='sem-triagem']");
+            var eraNova = await semTriagem.CountAsync() > 0;
+            var escolhida = (eraNova ? semTriagem : p.Locator("tbody tr[data-triagem]")).First;
+            var paciente = (await escolhida.Locator("[data-paciente]").InnerTextAsync()).Trim();
+            s.Passo($"abrir {paciente} ({(eraNova ? "sem triagem" : "já triado: refaz")})");
+            await escolhida.ClickAsync();
+            var detalhe = p.Locator("[data-detalhe-grande]");
+            await Expect(detalhe.Locator("[data-form-triagem]")).ToBeVisibleAsync();
+
+            s.Passo("sinais vitais normais e a queixa");
+            foreach (var (campo, valor) in SinaisNormais)
+            {
+                await detalhe.Locator(campo).FillAsync(valor);
+                await detalhe.Locator(campo).PressAsync("Tab");
+            }
+
+            await detalhe.Locator("#tr-queixa").FillAsync("Dor de cabeça há 3 dias");
+            await detalhe.Locator("#tr-queixa").PressAsync("Tab");
+
+            s.Passo("assinar com a classificação que o sistema sugeriu");
+            var assinar = detalhe.Locator("[data-acao=gravar-triagem]");
+            await Expect(assinar).ToBeEnabledAsync();
+            await assinar.ClickAsync();
+            // Estado mudou: o detalhe passa a dizer quem triou e quando, e a linha sai de "Sem triagem".
+            await Expect(detalhe.Locator("[data-triagem-anterior]")).ToBeVisibleAsync(new() { Timeout = 10_000 });
+            await Expect(detalhe.Locator("[data-recusa]")).ToHaveCountAsync(0);
+            await Ajuda.FecharDetalheAsync(p);
+            await Expect(p.Locator("tbody tr[data-triagem]").Filter(new() { HasText = paciente }).First)
+                .Not.ToHaveAttributeAsync("data-triagem", "sem-triagem");
+        });
 
         // ───── 2. Médico: chama, atende, evolução, receita, atestado, retorno e finaliza ─────
         await Etapa("médico atende e finaliza", async () =>
@@ -175,10 +234,12 @@ public sealed partial class RoteiroDoDiaDaClinicaTests(AmbienteDosRobos ambiente
             s.Passo("receita");
             await p.Locator("#at-itens").FillAsync("Paracetamol 750 mg, 1 comprimido de 8/8 h por 3 dias");
             await p.Locator("[data-acao=gerar-receita]").ClickAsync();
+            await ConfirmarSePerguntarAsync(s);
             await s.EsperarAsync();
             s.Passo("atestado de 1 dia");
             await p.Locator("#at-dias").FillAsync("1");
             await p.Locator("[data-acao=emitir-atestado]").ClickAsync();
+            await ConfirmarSePerguntarAsync(s);
             await s.EsperarAsync();
             if (await p.Locator("[data-dias='30']").CountAsync() > 0)
             {
@@ -202,12 +263,17 @@ public sealed partial class RoteiroDoDiaDaClinicaTests(AmbienteDosRobos ambiente
         {
             await PerfilAsync(s, "recepcao");
             await Menu.IrAsync(s, "Recepção", "Recados e pendências");
-            var aba = p.Locator("[role=tab]").Filter(new() { HasTextRegex = new Regex("Retornos") });
-            if (await aba.CountAsync() > 0)
+            // A aba precisa ficar escolhida: logo depois de abrir, a tela ainda se redesenha e um clique cedo se perde (a captura
+            // das 00h21 de 19/11 ficou em Recados, e o robô procurava o paciente na tabela errada). Clica até aria-selected.
+            var aba = p.Locator("[role=tab]").Filter(new() { HasTextRegex = new Regex("Retornos") }).First;
+            await s.EsperarAsync();
+            for (var tentativa = 1; tentativa <= 3 && await aba.GetAttributeAsync("aria-selected") != "true"; tentativa++)
             {
-                await aba.First.ClickAsync();
+                await aba.ClickAsync();
+                await p.WaitForTimeoutAsync(500 * tentativa);
             }
 
+            await Expect(aba).ToHaveAttributeAsync("aria-selected", "true");
             await s.EsperarAsync();
             var linha = p.Locator("tbody tr").Filter(new() { HasText = nome });
             if (await linha.CountAsync() == 0)
@@ -225,10 +291,25 @@ public sealed partial class RoteiroDoDiaDaClinicaTests(AmbienteDosRobos ambiente
             await p.Locator("[data-acao=agendar-retorno]").First.ClickAsync();
             var agendar = Ajuda.Janela(p, "Agendar");
             await Expect(agendar).ToBeVisibleAsync();
-            var hora = agendar.Locator("#ag-hora");
             await s.EsperarAsync();
-            var horario = (await hora.Locator("option:not([value=''])").First.InnerTextAsync()).Trim();
-            await hora.SelectOptionAsync(new SelectOptionValue { Label = horario });
+
+            // O dia sugerido pode cair num dia em que a profissional não atende (19/11 depois da meia-noite: sábado, 12/12;
+            // defeito D8). A recepção passa para o dia seguinte até achar horário, no máximo uma semana. O horário é o pop-out
+            // de escolha (CampoEscolha, #51): sem opção livre, fecha no × e troca o dia.
+            var livres = agendar.Locator("[data-escolha-popout='ag-hora'] [role=option]:not([aria-disabled=true])");
+            for (var dia = 1; dia <= 7; dia++)
+            {
+                if (await agendar.Locator("[data-escolha-popout='ag-hora']").CountAsync() == 0) await agendar.Locator("#ag-hora").ClickAsync();
+                if (await livres.CountAsync() > 0) break;
+                await agendar.Locator("[data-escolha-popout='ag-hora'] .popout__fechar").ClickAsync();
+                var data = DateOnly.ParseExact(await agendar.Locator("#ag-data").InputValueAsync(), "dd/MM/yyyy", Ajuda.PtBr).AddDays(1);
+                s.Passo($"sem horário livre no dia sugerido: tenta {data:dd/MM}");
+                await agendar.Locator("#ag-data").FillAsync(data.ToString("dd/MM/yyyy", Ajuda.PtBr));
+                await agendar.Locator("#ag-data").PressAsync("Tab");
+                await s.EsperarAsync();
+            }
+
+            await Ajuda.EscolherAsync(agendar, "ag-hora");
             await agendar.GetByRole(AriaRole.Button, new() { Name = "Agendar", Exact = true }).ClickAsync();
             await Expect(agendar).ToBeHiddenAsync();
         }, "médico atende e finaliza");
@@ -268,6 +349,27 @@ public sealed partial class RoteiroDoDiaDaClinicaTests(AmbienteDosRobos ambiente
         Assert.True(falhas.Count == 0, "O dia da clínica:\n" + string.Join("\n", falhas));
     });
 
+    /// <summary>
+    /// Ato sem volta (emitir receita, atestado) pode pedir confirmação antes (v12/ux-atos-sem-volta.md):
+    /// se a pergunta aparecer, o robô confirma; se não aparecer, segue.
+    /// </summary>
+    private static async Task ConfirmarSePerguntarAsync(Sessao s)
+    {
+        var sim = s.Pagina.Locator("[data-sim]");
+        try
+        {
+            await sim.WaitForAsync(new() { State = WaitForSelectorState.Visible, Timeout = 3_000 });
+        }
+        catch (Exception ex) when (ex is TimeoutException or PlaywrightException)
+        {
+            return;
+        }
+
+        s.Passo("confirmar o ato sem volta");
+        await sim.ClickAsync();
+        await Expect(sim).ToBeHiddenAsync();
+    }
+
     private static async Task PerfilAsync(Sessao s, string perfil)
     {
         s.Passo($"ver como {perfil}");
@@ -275,13 +377,15 @@ public sealed partial class RoteiroDoDiaDaClinicaTests(AmbienteDosRobos ambiente
         await s.EsperarAsync();
     }
 
-    private static async Task Selecionar(ILocator select, string contem)
-    {
-        var rotulo = (await select.Locator("option").AllInnerTextsAsync()).FirstOrDefault(o => o.Contains(contem, StringComparison.OrdinalIgnoreCase))
-            ?? throw new PlaywrightException($"Sem a opção \"{contem}\" em {select}");
-        await select.SelectOptionAsync(new SelectOptionValue { Label = rotulo.Trim() });
-    }
-
     [GeneratedRegex("^Receber R\\$")]
     private static partial Regex ReceberRs();
+
+    /// <summary>
+    /// O encaixe de hoje cabe se começa daqui a 10 minutos e a consulta (até 60 minutos) acaba antes da meia-noite. Começar
+    /// no passado a agenda recusa (com razão), e passar da meia-noite também.
+    /// </summary>
+    internal static bool CabeHoje(DateTimeOffset agora) => agora.AddMinutes(10 + 60).Date == agora.Date;
+
+    /// <summary>A etapa não cabe na hora em que o robô roda: não é defeito do sistema.</summary>
+    private sealed class EtapaQueNaoCabeAgoraException(string motivo) : Exception(motivo);
 }

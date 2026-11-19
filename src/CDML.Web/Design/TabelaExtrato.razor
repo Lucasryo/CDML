@@ -1,4 +1,4 @@
-﻿@* A lista do sistema (docs/design-system/listas.md): a tabela no padrão extrato, com a barra de ferramentas, as linhas
+@* A lista do sistema (docs/design-system/listas.md): a tabela no padrão extrato, com a barra de ferramentas, as linhas
    clicáveis, o painel de detalhe ao lado e, no pé, a paginação numerada. Uma lista, um componente: tela com lista usa esta.
    LAYOUT FIXO (decisão do dono, 15/11/2026; docs/decisoes/listas-e-paginacao.md): a lista é a última peça da tela e
    ocupa a altura que sobra da janela; a janela não rola por causa dela. Ela mostra 10 linhas por página (Paginacao.TamanhoPadrao);
@@ -9,6 +9,11 @@
    Duas formas de dar as linhas: todas (Itens; a página é recortada aqui) ou só a página (TotalDeItens + Pagina +
    PaginaChanged: a consulta já veio paginada do banco). Paginada="false" é para demonstrativo (resultado do mês, fluxo
    por semana): o total fecha com as linhas, então todas aparecem e não há pé de páginas.
+   DETALHE GRANDE (decisão do dono, 19/11/2026; docs/decisoes/telas-grandes.md): com DetalheGrande, a lista ocupa a largura
+   toda e a linha clicada abre o detalhe num pop-out grande (modal--detalhe: 960 px, até a tela menos 64 px, rolagem
+   interna), com miniatura, título, apoio, o miolo em colunas (.detalhe-grande__colunas) e as ações no rodapé
+   (RodapeDoDetalhe). Esc e o × fecham e o foco volta à linha; o Tab fica preso dentro. É o padrão novo: o painel ao lado
+   abaixo fica só até as telas migrarem.
    Painel ao lado (o esqueleto da v6): cabeçalho com o nome, o apoio e o × de fechar, o miolo que a tela entrega e a ação
    principal no pé (detalhe__pe). Sem linha escolhida, o painel diz isso. De 1024 a 1279 px a lista ocupa a largura e o
    painel flutua à direita, só quando há linha escolhida. Fecha no × ou com Esc, e o foco volta para a linha que estava
@@ -54,7 +59,21 @@
                        AoEscolherComClique="FocarNaListaAsync" Rotulo="@($"Páginas: {Legenda}")" />
         }
     </div>
-    @if (AoLado)
+    @if (DetalheGrande && Detalhe is not null)
+    {
+        <Flutuante Aberto="Selecionado is not null" OnFechar="FecharDetalheAsync" Id="detalhe-grande" Tipo="modal modal--acao modal--detalhe"
+                   Titulo="@(Selecionado is not null && TituloDoDetalhe is not null ? TituloDoDetalhe(Selecionado) : RotuloDoDetalhe)"
+                   Miniatura="@(Selecionado is not null && MiniaturaDoDetalhe is not null ? MiniaturaDoDetalhe(Selecionado) : null)"
+                   Apoio="@(Selecionado is not null && ApoioDoDetalhe is not null ? ApoioDoDetalhe(Selecionado) : null)"
+                   Rodape="@(Selecionado is not null && RodapeDoDetalhe is not null ? RodapeDoDetalhe(Selecionado) : null)"
+                   Atributos="@(new Dictionary<string, object> { ["aria-label"] = RotuloDoDetalhe, ["data-detalhe-grande"] = "" })">
+            @if (Selecionado is not null)
+            {
+                <div class="detalhe-grande" data-detalhe="@Chave(Selecionado)" @key="Chave(Selecionado)">@Detalhe(Selecionado)</div>
+            }
+        </Flutuante>
+    }
+    else if (AoLado)
     {
         <aside class="detalhe" aria-label="@RotuloDoDetalhe" data-vazio="@(Selecionado is null ? "true" : null)" data-carregou="@(_carregou ? "" : null)"
                @key="Selecionado is null ? null : Chave(Selecionado)" @onkeydown="TeclaNoDetalheAsync">
@@ -126,6 +145,12 @@
     [Parameter] public bool Compacta { get; set; }
     /// <summary>O detalhe abre no lugar, numa linha logo abaixo da escolhida, em vez do painel à direita. Pede <see cref="Colunas"/>.</summary>
     [Parameter] public bool DetalheNaLinha { get; set; }
+    /// <summary>O padrão novo (telas-grandes.md): lista na largura toda e o detalhe num pop-out grande.</summary>
+    [Parameter] public bool DetalheGrande { get; set; }
+    /// <summary>No detalhe grande: as ações da linha, no rodapé (uma principal; as outras de contorno ou texto).</summary>
+    [Parameter] public RenderFragment<TItem>? RodapeDoDetalhe { get; set; }
+    /// <summary>No detalhe grande: a miniatura do cabeçalho (iniciais ou foto do paciente).</summary>
+    [Parameter] public RenderFragment<TItem>? MiniaturaDoDetalhe { get; set; }
     /// <summary>Quantas colunas a tabela tem (a linha do detalhe atravessa todas).</summary>
     [Parameter] public int Colunas { get; set; } = 1;
     /// <summary>Há pop-out que nasce da linha: a caixa não corta o que flutua (e não rola de lado nem por dentro).</summary>
@@ -159,7 +184,7 @@
     private string? _mostrarLinha;
     private TrocaDeVisao? _troca;
 
-    private bool AoLado => Detalhe is not null && !DetalheNaLinha;
+    private bool AoLado => Detalhe is not null && !DetalheNaLinha && !DetalheGrande;
     private bool NoBanco => TotalDeItens is not null;
     private int TotalGeral => TotalDeItens ?? Itens.Count;
     private int Paginas => Paginada ? Paginacao.Contar(TotalGeral, TamanhoDaPagina) : 1;

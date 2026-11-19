@@ -58,12 +58,54 @@ public class EstoqueTelaTests : ContextoDasTelas
         Esperar(t, () => t.FindAll("#nf-item-0-erro").Count == 1);
         t.Find("#nf-item-0-erro").TextContent.Should().Be("Escolha o item.");
 
-        var seringa = t.FindAll("#nf-item-0 option").First(o => o.TextContent.StartsWith("Seringa", StringComparison.Ordinal)).GetAttribute("value");
-        NaFila(t, () => t.Find("#nf-item-0").Change(seringa));
+        EscolherNoChip(t, "nf-item-0", "Seringa");
         NaFila(t, () => t.Find("#nf-custo-0").Change("0,70"));
         NaFila(t, () => t.Find("#nf-lote-0").Input("SR-1200"));
         NaFila(t, () => t.Find("[data-acao=confirmar-nota]").Click());
         Esperar(t, () => t.FindAll("[data-flutuante=nota]").Count == 0);
         t.Find("[data-linha-item='Seringa 5 ml']").TextContent.Should().Contain("130");
+    }
+
+    [Fact]
+    public void Erro_da_nota_fica_na_linha_dele_e_a_linha_sai_da_nota()
+    {
+        var t = Abrir();
+        NaFila(t, () => t.Find("[data-acao=entrada-de-nota]").Click());
+        Esperar(t, () => t.FindAll("#nf-item-0").Count == 1);
+        EscolherNoChip(t, "nf-item-0", "Seringa");
+        NaFila(t, () => t.Find("#nf-qtd-0").Input("10"));
+        NaFila(t, () => t.Find("#nf-custo-0").Change("0,70"));
+        NaFila(t, () => t.Find("[data-acao=mais-uma-linha]").Click());
+        Esperar(t, () => t.FindAll("#nf-qtd-1").Count == 1);
+        NaFila(t, () => t.Find("#nf-qtd-1").Input("5"));
+        NaFila(t, () => t.Find("[data-acao=confirmar-nota]").Click());
+        Esperar(t, () => t.FindAll("#nf-item-1-erro").Count == 1);
+        t.FindAll("#nf-item-0-erro").Should().BeEmpty();
+
+        NaFila(t, () => t.FindAll("[data-acao=tirar-linha]")[1].Click());
+        Esperar(t, () => t.FindAll("#nf-qtd-1").Count == 0);
+        t.FindAll("[data-acao=tirar-linha]").Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Perda_pede_confirmacao_e_o_cancelar_volta_ao_detalhe()
+    {
+        var perguntas = ResponderSimATudo();
+        var t = Abrir();
+        NaFila(t, () => t.Find("[data-linha-item='Luva de procedimento']").Click());
+        Esperar(t, () => t.FindAll("[data-flutuante=item] [data-movimentos]").Count == 1);
+        NaFila(t, () => t.Find("[data-acao=registrar-perda]").Click());
+        Esperar(t, () => t.FindAll("[data-acao=cancelar-acao]").Count == 1);
+        NaFila(t, () => t.Find("[data-acao=cancelar-acao]").Click());
+        Esperar(t, () => t.FindAll("[data-acao=cancelar-acao]").Count == 0);
+        t.FindAll("[data-flutuante=item]").Should().ContainSingle();
+
+        NaFila(t, () => t.Find("[data-acao=registrar-perda]").Click());
+        Esperar(t, () => t.FindAll("#it-perda").Count == 1);
+        NaFila(t, () => t.Find("#it-perda").Input("2"));
+        NaFila(t, () => t.Find("#it-motivo").Input("Caixa molhada"));
+        NaFila(t, () => t.Find("[data-acao=confirmar-acao]").Click());
+        Esperar(t, () => t.FindAll("[data-movimento=Perda]").Count == 1);
+        perguntas.Should().ContainSingle().Which.Should().Be("Registrar a perda?");
     }
 }

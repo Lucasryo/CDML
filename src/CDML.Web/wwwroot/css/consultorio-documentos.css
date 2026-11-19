@@ -38,20 +38,8 @@
   .doc-v8__quadro { border-color: var(--cor-texto); }
 }
 
-/* Consultório › Documentos: os pacientes de hoje à esquerda; a emissão e os emitidos à direita (12 colunas, só tokens). */
-.documentos-grade { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--esp-16); align-items: start; }
-.documentos-pacientes { grid-column: span 4; }
-.documentos-principal { grid-column: span 8; min-width: 0; }
-.documentos-pacientes__nome { display: flex; flex-direction: column; align-items: flex-start; gap: var(--esp-4); width: 100%; padding: var(--esp-8);
-  border: 0; border-radius: var(--raio-8); background: none; color: var(--cor-texto); text-align: left; cursor: pointer; transition: background var(--mov-120) var(--curva-padrao); }
-.documentos-pacientes__nome:hover { background: var(--cor-hover); }
-.documentos-pacientes__escolhido .documentos-pacientes__nome { background: var(--cor-acao-suave); box-shadow: inset var(--indicador-ativo) 0 0 var(--cor-acao); }
+/* Consultório › Documentos: os filtros da central, lado a lado. */
 .documentos-filtros { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--esp-16); }
-
-@media (max-width: 1151px) {
-  .documentos-pacientes { grid-column: span 5; }
-  .documentos-principal { grid-column: span 7; }
-}
 
 /* ───────── Núcleo clínico (18/11): alergias e problemas, busca de medicamento, central de documentos, conferência e leituras ───────── */
 .clinico-lista { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
@@ -60,7 +48,7 @@
 .clinico-item__linha { display: flex; align-items: center; gap: var(--esp-8); }
 .clinico-item__texto { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; }
 .clinico-item__acoes { display: flex; flex-wrap: wrap; gap: var(--esp-4); }
-.clinico-item--alergia { padding-left: var(--esp-8); border-left: var(--traco-2) solid var(--cor-erro); }
+.clinico-item--alergia .clinico-item__texto > .forte::before { content: "● "; color: var(--cor-erro); }
 .clinico-item--alergia .forte { color: var(--cor-erro-texto); }
 .clinico-item--fora { color: var(--cor-texto-suave); }
 .clinico-fora > summary { cursor: pointer; }
@@ -76,8 +64,22 @@
 .central-documentos__acoes { text-align: right; white-space: nowrap; }
 .central-documentos__motivo { display: block; }
 .central-documentos__cancelar > td { background: var(--cor-erro-fundo); }
-.segunda-via { display: flex; flex-direction: column; gap: var(--esp-8); padding: var(--esp-16); border: var(--traco-1) solid var(--cor-borda); border-radius: var(--raio-16); }
+/* Documentos em tela grande (telas-grandes.md): a busca na largura de um campo, a lista na largura toda; no detalhe grande a
+   central entra sem cartão (nada de caixa dentro da janela). */
+.documentos-busca { max-width: var(--larg-320); margin-bottom: var(--esp-16); }
+.modal--detalhe .central-documentos-secao { padding: 0; border: 0; border-radius: 0; }
+/* A 2ª via é a folha A4 (a .declaracao da recepção dá o tamanho real na tela); dentro do pop-out, o cinza claro em volta. */
 .segunda-via__texto { margin: 0; white-space: pre-wrap; font: var(--tipo-corpo); }
+@media screen {
+  .central-documentos-secao:has(.segunda-via) { margin: calc(-1 * var(--esp-24)); padding: var(--esp-24); background: var(--cor-superficie-2); }
+  .modal--detalhe .segunda-via { margin-bottom: 0; }
+}
+/* No papel, só a folha da 2ª via: tudo o que não a contém some, e quem a contém (a janela, o véu) vira bloco comum. */
+@media print {
+  body:has(.segunda-via) *:not(:has(.segunda-via)):not(.segunda-via):not(.segunda-via *) { display: none; }
+  body:has(.segunda-via) *:has(.segunda-via) { position: static; display: block; width: auto; max-width: none; max-height: none; overflow: visible;
+    margin: 0; padding: 0; border: 0; box-shadow: none; background: none; transform: none; }
+}
 .conferir { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--esp-16); align-items: start; }
 .conferir > :first-child { grid-column: span 5; }
 .conferir > :last-child { grid-column: span 7; }

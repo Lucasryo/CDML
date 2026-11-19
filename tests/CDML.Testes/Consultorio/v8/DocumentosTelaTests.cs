@@ -57,6 +57,7 @@ public class DocumentosTelaTests : ContextoDasTelas
         NaFila(t, () => t.Find("[data-tipo-doc=Laudo]").Click());
         NaFila(t, () => t.Find("[data-modelo-texto='Relatório para o trabalho']").Click());
         t.Find("[data-campo-texto-doc]").GetAttribute("value").Should().StartWith("Paciente em acompanhamento");
+        ResponderSimATudo();
         NaFila(t, () => t.Find("[data-acao=emitir-documento]").Click());
         Esperar(t, () => t.FindAll("[data-documento-emitido]").Count == 1);
         t.Find("[data-documento-emitido]").TextContent.Should().Contain("Laudo: Relatório médico").And.Contain("LD-2026-");
@@ -81,6 +82,7 @@ public class DocumentosTelaTests : ContextoDasTelas
         NaFila(t, () => t.Find("#doc-especialidade").Input("Ortopedia"));
         NaFila(t, () => t.Find("[data-campo-texto-doc]").Input("Lombalgia há 8 semanas sem melhora."));
         NaFila(t, () => t.Find("#doc-cid").Input("M54.5"));
+        ResponderSimATudo();
         NaFila(t, () => t.Find("[data-acao=emitir-documento]").Click());
         Esperar(t, () => t.FindAll("[data-erro-campo]").Count > 0);
         t.Find("[data-form-documento]").TextContent.Should().Contain("autorização do paciente");
@@ -113,6 +115,7 @@ public class DocumentosTelaTests : ContextoDasTelas
         var t = Atendimento(id);
         NaFila(t, () => t.Find("[data-tipo-doc=TermoDeConsentimento]").Click());
         NaFila(t, () => t.Find("[data-modelo-texto='Infiltração no joelho']").Click());
+        ResponderSimATudo();
         NaFila(t, () => t.Find("[data-acao=emitir-documento]").Click());
         Esperar(t, () => t.FindAll("[data-documento-emitido]").Count == 1);
 
@@ -152,7 +155,8 @@ public class DocumentosTelaTests : ContextoDasTelas
         t.FindAll("[data-prescricao]").Should().BeEmpty("repetir não emite nada sozinho");
 
         NaFila(t, () => t.Find("[data-campo-evolucao]").Input("Dor lombar melhor."));
-        NaFila(t, () => t.Find("[data-frase='Exame físico sem alterações.']").Click());
+        NaFila(t, () => t.Find("#at-frases").Click());
+        NaFila(t, () => t.FindAll("[data-escolha-popout=at-frases] [role=option]").First(o => o.TextContent.Contains("Exame físico sem alterações.", StringComparison.Ordinal)).Click());
         t.Find("[data-campo-evolucao]").GetAttribute("value").Should().Be("Dor lombar melhor.\nExame físico sem alterações.");
 
         NaFila(t, () => t.Find("[data-cid='M54.5']").Click());

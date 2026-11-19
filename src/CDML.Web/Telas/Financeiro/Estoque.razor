@@ -59,6 +59,7 @@
                 <Indicador Rotulo="Vencidos" Indice="3" Apoio="lotes para descartar"><span class="@(itens.Any(i => i.Avisos.Contains(AvisoDoEstoque.Vencido)) ? "indicador--vencido" : null)" data-numero="vencidos">@itens.Count(i => i.Avisos.Contains(AvisoDoEstoque.Vencido))</span></Indicador>
             </FaixaDeIndicadores>
             var visiveis = itens.Where(i => string.IsNullOrWhiteSpace(_filtro) || i.Nome.Contains(_filtro.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
+            @if (visiveis.Count == 0) {<p class="suave" data-sem-resultado>Nenhum item com esse nome.</p>}
             <div class="tabela-caixa"><div class="tabela-rolagem">
                 <table class="tabela tabela--clicavel" data-itens>
                     <caption class="so-leitor">Insumos e saldos</caption>
@@ -66,8 +67,8 @@
                     <tbody>
                         @foreach (var i in visiveis)
                         {
-                            <tr @key="i.Id" data-linha-item="@i.Nome">
-                                <td><button type="button" class="link-linha" data-item="@i.Nome" @onclick="() => AbrirItemAsync(i)"><Celula Sub="@i.Unidade"><span class="forte">@i.Nome</span></Celula></button></td>
+                            <tr @key="i.Id" data-linha-item="@i.Nome" @onclick="() => AbrirItemAsync(i)">
+                                <td><button type="button" class="link-linha" data-item="@i.Nome" @onclick="() => AbrirItemAsync(i)" @onclick:stopPropagation="true"><Celula Sub="@i.Unidade"><span class="forte">@i.Nome</span></Celula></button></td>
                                 <td class="num forte">@Qtd(i.Saldo)</td>
                                 <td class="num">@Qtd(i.EstoqueMinimo)</td>
                                 <td class="num"><Valor Quantia="i.CustoMedio" /></td>
@@ -110,7 +111,7 @@ else
                                 <td><Celula Sub="@(k.CodigoDoProcedimento is { } c ? $"código {c}" : "todo atendimento deste tipo")">@Agendamento.Rotulo(k.Tipo)</Celula></td>
                                 <td>@k.Item</td>
                                 <td class="num">@Qtd(k.Quantidade) @k.Unidade</td>
-                                <td class="col-acao">@if (PodeLancar) {<Botao Tipo="texto" Compacto="true" OnClick="() => TirarDoKitAsync(k)" data-acao="tirar-do-kit">Tirar</Botao>}</td>
+                                <td class="col-acao">@if (PodeLancar) {<Botao Tipo="texto" Compacto="true" OnClick="() => TirarDoKitAsync(k)" RotuloAcessivel="@($"Tirar {k.Item} do kit")" data-acao="tirar-do-kit">Tirar</Botao>}</td>
                             </tr>
                         }
                     </tbody>
@@ -127,37 +128,6 @@ else
         @if (_item is { } i)
         {
             <section class="pilha g-24" data-detalhe-do-item>
-                @if (i.Lotes.Count > 0)
-                {
-                    <div class="tabela-caixa"><div class="tabela-rolagem">
-                        <table class="tabela" data-lotes>
-                            <caption class="so-leitor">Lotes de @i.Nome</caption>
-                            <thead><tr><th scope="col">Lote</th><th scope="col" class="num">Validade</th><th scope="col" class="num">Saldo</th></tr></thead>
-                            <tbody>@foreach (var l in i.Lotes) {<tr><td>@(l.Lote ?? "sem lote")</td><td class="num @(l.Validade < Relogio.Hoje ? "cor-erro" : null)">@(l.Validade is { } v ? Formato.Data(v) : "—")</td><td class="num">@Qtd(l.Quantidade) @i.Unidade</td></tr>}</tbody>
-                        </table>
-                    </div></div>
-                }
-                @if (_movimentos is { } movs)
-                {
-                    <div class="tabela-caixa"><div class="tabela-rolagem">
-                        <table class="tabela" data-movimentos>
-                            <caption class="so-leitor">Movimentos de @i.Nome</caption>
-                            <thead><tr><th scope="col" class="num">Data</th><th scope="col">Movimento</th><th scope="col" class="num">Quantidade</th><th scope="col">Quem</th><th scope="col" class="col-acao"><span class="so-leitor">Ação</span></th></tr></thead>
-                            <tbody>
-                                @foreach (var m in movs.Take(20))
-                                {
-                                    <tr data-movimento="@m.Tipo">
-                                        <td class="num">@Formato.DataCurta(m.Data)</td>
-                                        <td><Celula Sub="@DetalheDo(m)">@NomeDo(m.Tipo)@if (m.Estornado) {<span class="t-12 suave"> · estornado</span>}</Celula></td>
-                                        <td class="num @(m.Quantidade < 0 ? "cor-erro" : null)">@(m.Quantidade > 0 ? "+" : "")@Qtd(m.Quantidade)</td>
-                                        <td>@m.RegistradoPor</td>
-                                        <td class="col-acao">@if (PodeEstornar && !m.Estornado && m.Tipo != TipoDeMovimentoDeEstoque.Estorno) {<Botao Tipo="perigo-texto" Compacto="true" OnClick="() => AbrirEstorno(m)" data-acao="estornar-movimento">Estornar</Botao>}</td>
-                                    </tr>
-                                }
-                            </tbody>
-                        </table>
-                    </div></div>
-                }
                 @if (_acaoNoItem is not null)
                 {
                     <div class="grade grade--3" data-acao-no-item="@_acaoNoItem">
@@ -172,11 +142,56 @@ else
                     </div>
                     @if (_r is { Sucesso: false } r0 && r0.Campo is null) {<Aviso Tipo="erro">@r0.Mensagem</Aviso>}
                 }
+                @if (i.Lotes.Count > 0)
+                {
+                    <div class="tabela-caixa"><div class="tabela-rolagem">
+                        <table class="tabela" data-lotes>
+                            <caption class="so-leitor">Lotes de @i.Nome</caption>
+                            <thead><tr><th scope="col">Lote</th><th scope="col" class="num">Validade</th><th scope="col" class="num">Saldo</th></tr></thead>
+                            <tbody>@foreach (var l in i.Lotes) {<tr><td>@(l.Lote ?? "sem lote")</td><td class="num @(l.Validade < Relogio.Hoje ? "cor-erro" : null)">@(l.Validade is { } v ? Formato.Data(v) : "—")@if (l.Validade < Relogio.Hoje) {<span class="t-12"> · vencido</span>}</td><td class="num">@Qtd(l.Quantidade) @i.Unidade</td></tr>}</tbody>
+                        </table>
+                    </div></div>
+                }
+                @if (_falhaDosMovimentos)
+                {
+                    <Aviso Tipo="erro" data-falha-movimentos><ChildContent>Não consegui ler os movimentos deste item. Nada foi alterado.</ChildContent>
+                        <Acao><Botao Tipo="texto" Compacto="true" OnClick="() => AbrirItemAsync(i)">Tentar de novo</Botao></Acao></Aviso>
+                }
+                else if (_movimentos is null)
+                {
+                    <div data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+                }
+                else if (_movimentos.Count == 0)
+                {
+                    <p class="suave" data-sem-movimentos>Nenhum movimento ainda: o item entra no estoque pela nota.</p>
+                }
+                else if (_movimentos is { } movs)
+                {
+                    <div class="tabela-caixa"><div class="tabela-rolagem">
+                        <table class="tabela" data-movimentos>
+                            <caption class="so-leitor">Movimentos de @i.Nome</caption>
+                            <thead><tr><th scope="col" class="num">Data</th><th scope="col">Movimento</th><th scope="col" class="num">Quantidade</th><th scope="col">Quem</th><th scope="col" class="col-acao"><span class="so-leitor">Ação</span></th></tr></thead>
+                            <tbody>
+                                @foreach (var m in movs.Take(20))
+                                {
+                                    <tr data-movimento="@m.Tipo">
+                                        <td class="num">@Formato.Data(m.Data)</td>
+                                        <td><Celula Sub="@DetalheDo(m)">@NomeDo(m.Tipo)@if (m.Estornado) {<span class="t-12 suave"> · estornado</span>}</Celula></td>
+                                        <td class="num @(m.Quantidade < 0 ? "cor-erro" : null)">@(m.Quantidade > 0 ? "+" : "")@Qtd(m.Quantidade)</td>
+                                        <td>@m.RegistradoPor</td>
+                                        <td class="col-acao">@if (PodeEstornar && !m.Estornado && m.Tipo != TipoDeMovimentoDeEstoque.Estorno) {<Botao Tipo="perigo-texto" Compacto="true" OnClick="() => AbrirEstorno(m)" RotuloAcessivel="@($"Estornar o movimento de {Formato.Data(m.Data)}")" data-acao="estornar-movimento">Estornar</Botao>}</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div></div>
+                }
             </section>
         }
     </ChildContent>
     <Rodape>
-        <Botao OnClick="() => _item = null">Voltar</Botao>
+        @if (_acaoNoItem is null) {<Botao OnClick="() => _item = null">Voltar</Botao>}
+        else {<Botao OnClick="() => { _acaoNoItem = null; _r = null; }" data-acao="cancelar-acao">Cancelar</Botao>}
         @if (PodeLancar && _item is not null)
         {
             @if (_acaoNoItem is null)
@@ -209,12 +224,13 @@ else
                 var l = n.Linhas[x];
                 var idx = x;
                 <div class="grade grade--5 estoque__linha" data-linha-da-nota="@idx">
-                    <CampoSelecao Rotulo="Item" Id="@($"nf-item-{idx}")" Opcoes="OpcoesDeItem" @bind-Valor="l.Item" Escolha="Escolha o item" Erro="@(idx == 0 ? Erro("item") : null)" />
-                    <CampoTexto Rotulo="Quantidade" Id="@($"nf-qtd-{idx}")" @bind-Valor="l.Quantidade" Numerico="true" Erro="@(idx == 0 ? Erro("quantidade") : null)" />
-                    <CampoDinheiro Rotulo="Custo por unidade" Id="@($"nf-custo-{idx}")" @bind-Valor="l.Custo" Erro="@(idx == 0 ? Erro("custo") : null)" />
+                    <CampoEscolha Rotulo="Item" Id="@($"nf-item-{idx}")" Opcoes="EscolhasDeItem" @bind-Valor="l.Item" Escolha="Escolha o item" Erro="@(idx == _linhaDoErro ? Erro("item") : null)" />
+                    <CampoTexto Rotulo="Quantidade" Id="@($"nf-qtd-{idx}")" @bind-Valor="l.Quantidade" Numerico="true" Erro="@(idx == _linhaDoErro ? Erro("quantidade") : null)" />
+                    <CampoDinheiro Rotulo="Custo por unidade" Id="@($"nf-custo-{idx}")" @bind-Valor="l.Custo" Erro="@(idx == _linhaDoErro ? Erro("custo") : null)" />
                     <CampoTexto Rotulo="Lote" Id="@($"nf-lote-{idx}")" @bind-Valor="l.Lote" Opcional="true" Maximo="40" />
-                    <CampoData Rotulo="Validade" Id="@($"nf-validade-{idx}")" @bind-Valor="l.Validade" Erro="@(idx == 0 ? Erro("validade") : null)" />
+                    <CampoData Rotulo="Validade" Id="@($"nf-validade-{idx}")" @bind-Valor="l.Validade" Erro="@(idx == _linhaDoErro ? Erro("validade") : null)" />
                 </div>
+                @if (n.Linhas.Count > 1) {<div class="linha g-8"><Botao Tipo="texto" Compacto="true" OnClick="() => n.Linhas.RemoveAt(idx)" RotuloAcessivel="@($"Tirar o item {idx + 1} da nota")" data-acao="tirar-linha">Tirar este item</Botao></div>}
             }
             <div class="linha g-8 entre">
                 <Botao Tipo="texto" Icone="mais" OnClick="() => n.Linhas.Add(new LinhaNoForm())" data-acao="mais-uma-linha">Mais um item</Botao>
@@ -243,7 +259,7 @@ else
         <div class="grade grade--2">
             <CampoSelecao Rotulo="Atendimento" Id="kt-tipo" Opcoes="TiposDeAtendimento" @bind-Valor="_ktTipo" />
             <CampoTexto Rotulo="Código do procedimento" Id="kt-codigo" @bind-Valor="_ktCodigo" Opcional="true" Maximo="10" Dica="Em branco, vale para todo atendimento deste tipo." />
-            <CampoSelecao Rotulo="Item" Id="kt-item" Opcoes="OpcoesDeItem" @bind-Valor="_ktItem" Escolha="Escolha o item" Erro="@Erro("item")" />
+            <CampoEscolha Rotulo="Item" Id="kt-item" Opcoes="EscolhasDeItem" @bind-Valor="_ktItem" Escolha="Escolha o item" Erro="@Erro("item")" />
             <CampoTexto Rotulo="Quantidade por atendimento" Id="kt-qtd" @bind-Valor="_ktQtd" Numerico="true" Erro="@Erro("quantidade")" />
         </div>
     </ChildContent>
@@ -253,6 +269,7 @@ else
 <Flutuante Aberto="_estornando is not null" OnFechar="() => _estornando = null" Id="estornar-movimento" Tipo="modal modal--dialogo" Titulo="Estornar o movimento">
     <ChildContent>
         <p>O movimento fica na lista, marcado, e o contrário dele entra com o seu nome e o motivo.</p>
+        @if (_r is { Sucesso: false } re && re.Campo is not "motivo") {<Aviso Tipo="erro" data-erro-estorno>@re.Mensagem</Aviso>}
         <CampoTexto Rotulo="Motivo" Id="es-motivo" @bind-Valor="_motivoDoEstorno" Erro="@Erro("motivo")" Maximo="300" data-foco />
     </ChildContent>
     <Rodape><Botao OnClick="() => _estornando = null">Voltar</Botao><Botao Tipo="perigo" OnClick="EstornarAsync" data-acao="confirmar-estorno">Estornar</Botao></Rodape>
@@ -269,6 +286,8 @@ else
 
     private ItemNoEstoque? _item;
     private IReadOnlyList<MovimentoNaTela>? _movimentos;
+    private bool _falhaDosMovimentos;
+    private int _linhaDoErro;
     private string? _acaoNoItem;
     private string? _contado, _perda, _lote, _minimo, _motivo;
     private Resultado? _r;
@@ -283,7 +302,8 @@ else
     private bool PodeLancar => Usuario.Pode(P.Lancar);
     private bool PodeEstornar => Usuario.Pode(P.Estornar);
 
-    private IReadOnlyList<Opcao> OpcoesDeItem => (_itens.Dado ?? []).Where(i => i.Ativo).Select(i => new Opcao(i.Id.ToString(), $"{i.Nome} ({i.Unidade})")).ToList();
+    /// <summary>O item a escolher já diz a unidade e o saldo (padrão de UX: escolha com o que ajuda a decidir).</summary>
+    private IReadOnlyList<OpcaoDeEscolha> EscolhasDeItem => (_itens.Dado ?? []).Where(i => i.Ativo).Select(i => new OpcaoDeEscolha(i.Id.ToString(), i.Nome, $"{i.Unidade} · saldo {Qtd(i.Saldo)}")).ToList();
 
     protected override Task OnInitializedAsync() => CarregarAsync();
 
@@ -299,9 +319,9 @@ else
 
     private async Task AbrirItemAsync(ItemNoEstoque i)
     {
-        _item = i; _acaoNoItem = null; _r = null; _movimentos = null;
+        _item = i; _acaoNoItem = null; _r = null; _movimentos = null; _falhaDosMovimentos = false;
         try { _movimentos = await Servico.MovimentosAsync(i.Id); }
-        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogError(ex, "Estoque: movimentos não lidos"); _movimentos = []; }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogError(ex, "Estoque: movimentos não lidos"); _falhaDosMovimentos = true; }
     }
 
     private void Acao(string qual) { _acaoNoItem = qual; _r = null; _contado = null; _perda = null; _lote = null; _motivo = null; _minimo = _item is { } i ? Qtd(i.EstoqueMinimo) : null; }
@@ -312,10 +332,13 @@ else
         _r = _acaoNoItem switch
         {
             "inventario" => Formato.LerDinheiro(_contado) is { } c ? await Servico.AjustarPelaContagemAsync(i.Id, c, _motivo) : Resultado.Falha("Informe quanto você contou.", "contado"),
-            "perda" => Formato.LerDinheiro(_perda) is { } q ? await Servico.RegistrarPerdaAsync(i.Id, q, _lote, _motivo) : Resultado.Falha("Informe a quantidade perdida.", "quantidade"),
+            "perda" => Formato.LerDinheiro(_perda) is not { } q ? Resultado.Falha("Informe a quantidade perdida.", "quantidade")
+                : string.IsNullOrWhiteSpace(_motivo) ? Resultado.Falha("Escreva o motivo (de 3 a 300 letras).", "motivo")
+                : !await Dialogos.ConfirmarAsync("Registrar a perda?", $"{Qtd(q)} {i.Unidade} de {i.Nome} saem do estoque. Desfazer depois pede estorno com motivo.", "Registrar a perda", perigo: true) ? null!
+                : await Servico.RegistrarPerdaAsync(i.Id, q, _lote, _motivo),
             _ => Formato.LerDinheiro(_minimo) is { } m ? await Servico.DefinirMinimoAsync(i.Id, m) : Resultado.Falha("Informe o estoque mínimo.", "minimo"),
         };
-        if (!_r.Sucesso) return;
+        if (_r is null || !_r.Sucesso) return;
         Notificacoes.Sucesso(_acaoNoItem switch { "inventario" => "Saldo acertado pelo inventário.", "perda" => "Perda registrada.", _ => "Estoque mínimo salvo." });
         await RelerItemAsync(i.Id);
     }
@@ -344,12 +367,18 @@ else
     {
         if (_nota is not { } n) return;
         var linhas = new List<LinhaDaNota>();
-        foreach (var l in n.Linhas.Where(l => l.Item is not null || l.Quantidade is not null))
+        _linhaDoErro = 0;
+        for (var x = 0; x < n.Linhas.Count; x++)
         {
+            var l = n.Linhas[x];
+            if (l.Item is null && l.Quantidade is null) continue;
+            _linhaDoErro = x;   // o erro fica na linha em que ele está
             if (!Guid.TryParse(l.Item, out var item)) { _r = Resultado.Falha("Escolha o item.", "item"); return; }
             if (Formato.LerDinheiro(l.Quantidade) is not { } q) { _r = Resultado.Falha("Informe a quantidade.", "quantidade"); return; }
             linhas.Add(new LinhaDaNota(item, q, l.Custo ?? 0, l.Lote, l.Validade));
         }
+
+        _linhaDoErro = 0;
 
         var r = await Servico.EntrarNotaAsync(new NotaDeEntrada(n.Numero, null, n.Data ?? Relogio.Hoje, linhas));
         _r = r;

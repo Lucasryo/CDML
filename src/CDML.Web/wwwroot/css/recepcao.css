@@ -100,6 +100,16 @@
 .declaracao__assina::before { content: ""; width: var(--larg-280); border-top: var(--traco-1) solid var(--cor-texto); margin-bottom: var(--esp-8); }
 .declaracao__rodape { font: var(--tipo-meta); color: var(--cor-texto-suave); }
 .declaracao-acoes { display: flex; gap: var(--esp-8); margin-bottom: var(--esp-24); }
+/* Prévia do documento na tela (decisão do dono, 19/11, telas-grandes.md): a folha A4 em tamanho real, centrada sobre o
+   cinza claro, com a sombra de papel; as ações (Imprimir, 2ª via) numa barra presa no topo. Só na tela: no papel valem
+   as regras de impressao-a4.css. */
+@media screen {
+  .pagina:has(.declaracao) { background: var(--cor-superficie-2); }
+  .declaracao-acoes { position: sticky; top: 0; z-index: var(--z-topo); justify-content: center; margin: 0 0 var(--esp-32); border-radius: var(--raio-16);
+    padding: var(--esp-16) var(--esp-24); background: var(--cor-superficie); border: var(--traco-1) solid var(--cor-borda); }
+  .declaracao { box-sizing: border-box; width: var(--folha-a4-largura); min-height: var(--folha-a4-altura); max-width: none;
+    margin: 0 auto var(--esp-48); padding: var(--folha-a4-margem); border: 0; border-radius: 0; box-shadow: var(--sombra-popout); }
+}
 
 @media (max-width: 1279px) {
   .grade-semanal__dia { grid-template-columns: var(--larg-96) repeat(4, minmax(0, 1fr)); }

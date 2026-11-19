@@ -40,7 +40,7 @@
         if (_aba == "contas")
         {
             <section class="cartao pilha g-16 tabela-particular__contas" data-contas>
-                @if (!t.Contas.PixConfigurado) {<Aviso Tipo="info">Sem a chave PIX da clínica (Configuração do financeiro), a recepção não mostra o QR: o paciente paga pela chave e a recepção confere.</Aviso>}
+                @if (!t.Contas.PixConfigurado) {<Aviso Tipo="info">Sem a chave PIX (Configuração do financeiro), a recepção não mostra o QR: o paciente paga pela chave.</Aviso>}
                 @if (_rContas is { Ok: false, Erros.Count: 0 } rc) {<Aviso Tipo="erro">@rc.Mensagem</Aviso>}
                 <div class="grade grade--2">
                     <CampoSelecao Rotulo="Conta do PIX" Id="tp-pix" Opcoes="Opcoes(t.Contas.Contas)" Valor="@_contaDoPix" ValorChanged="v => _contaDoPix = v" Erro="@_rContas?.Erro("ContaDoPix")" Escolha="Sem PIX no balcão" Opcional="true" />
@@ -56,7 +56,7 @@
         }
         if (t.Precos.Count == 0)
         {
-            <EstadoVazio Titulo="Nenhum preço cadastrado" Texto="Sem preço, a recepção não cobra o particular (só quem pode cobrar fora da tabela). Cadastre a consulta, o retorno e os exames.">
+            <EstadoVazio Titulo="Nenhum preço cadastrado" Texto="Sem preço, a recepção não cobra o particular. Comece pela consulta, o retorno e os exames.">
                 <Acoes><Botao Tipo="principal" Icone="mais" OnClick="Novo">Novo preço</Botao></Acoes>
             </EstadoVazio>
             break;
