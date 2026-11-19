@@ -171,6 +171,9 @@ public sealed class SemeadorFicticio(IServiceProvider servicos, RelogioDoSemeado
         return _resumo;
     }
 
+    /// <summary>O código da receita do particular no plano de contas inicial ("1.01 Consultas particulares").</summary>
+    public const string CodigoDaReceitaDoParticular = "1.01";
+
     private bool Ok(Resultado r, string passo)
     {
         if (r.Sucesso) return true;
@@ -189,7 +192,9 @@ public sealed class SemeadorFicticio(IServiceProvider servicos, RelogioDoSemeado
         }
 
         var plano = await cadastros.ListarPlanoDeContasAsync(false, ct).ConfigureAwait(false);
-        _receitaParticular = plano.Where(c => c.Natureza == NaturezaDaCategoria.Receita && c.AceitaLancamento).Select(c => c.Id).First();
+        // A receita do particular é a "1.01 Consultas particulares" do plano inicial; sem ela, a primeira receita que aceita lançamento.
+        _receitaParticular = plano.Where(c => c.Natureza == NaturezaDaCategoria.Receita && c.AceitaLancamento && c.Ativa)
+            .OrderBy(c => c.Codigo == CodigoDaReceitaDoParticular ? 0 : 1).ThenBy(c => c.Codigo, StringComparer.Ordinal).Select(c => c.Id).First();
         _despesas = plano.Where(c => c.Natureza == NaturezaDaCategoria.Despesa && c.AceitaLancamento).Select(c => c.Id).Take(6).ToList();
 
         var gaveta = await cadastros.CriarContaAsync(new DadosDaContaFinanceira("Gaveta fictícia da recepção", TipoDeContaFinanceira.CaixaFisico, null, null, null, 100m, hoje.AddDays(-60), null), ct).ConfigureAwait(false);
@@ -239,11 +244,13 @@ public sealed class SemeadorFicticio(IServiceProvider servicos, RelogioDoSemeado
             Ok(await tabela.IncluirPrecoAsync(new NovoPrecoDoParticular(tipo, codigo, null, descricao, valor, vigente), ct).ConfigureAwait(false), $"preço {descricao}");
         }
 
-        // Só preenche as contas do balcão se a clínica ainda não escolheu (nunca troca a configuração que já existe).
+        // Preenche só o que a clínica ainda não escolheu, campo a campo (nunca troca o que já existe). Antes, bastava UM campo
+        // preenchido (o PIX, por exemplo) para pular tudo: a categoria da receita ficava nula e o balcão não recebia (produção, 19/11).
         var contas = (await tabela.LerAsync(ct).ConfigureAwait(false)).Contas;
-        if (contas.ContaDoPixId is null && contas.ContaDosCartoesId is null && contas.CategoriaDaReceitaId is null)
+        if (contas.ContaDoPixId is null || contas.ContaDosCartoesId is null || contas.CategoriaDaReceitaId is null)
         {
-            Ok(await tabela.DefinirContasAsync(_banco, _banco, _receitaParticular, ct).ConfigureAwait(false), "contas do balcão");
+            Ok(await tabela.DefinirContasAsync(contas.ContaDoPixId ?? _banco, contas.ContaDosCartoesId ?? _banco, contas.CategoriaDaReceitaId ?? _receitaParticular, ct)
+                .ConfigureAwait(false), "contas do balcão");
         }
 
         var contrapartes = S<IServicoDeContrapartes>();
