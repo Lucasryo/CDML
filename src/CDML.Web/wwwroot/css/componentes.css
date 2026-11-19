@@ -597,9 +597,6 @@ textarea.entrada { height: auto; min-height: var(--alt-120); padding: var(--esp-
 .flutua__corpo { flex: 1; overflow-y: auto; padding: var(--esp-8) var(--esp-24) var(--esp-24); display: flex; flex-direction: column; gap: var(--esp-24); }
 .flutua__pe { display: flex; justify-content: flex-end; align-items: center; gap: var(--esp-8); padding: var(--esp-16) var(--esp-24); border-top: var(--traco-1) solid var(--cor-borda); }
 .modal--dialogo .flutua__pe { border-top: 0; padding-top: 0; }
-/* A ação principal (ou a de perigo) fecha o rodapé, na ponta direita, seja qual for a ordem no código: as telas antigas
-   escrevem a principal primeiro. Os botões de texto e o de contorno ficam à esquerda dela. */
-.flutua__pe > .botao--principal, .flutua__pe > .botao--perigo { order: 1; }
 /* Pop-out de ação (docs/design-system/popout-de-acao.md): miniatura + título + contexto, fechar de contorno, campos em duas
    colunas, o resumo ao vivo e o rodapé Cancelar + ação principal, sem fio (a janela é uma peça só). */
 .flutua__titulos { flex: 1; min-width: 0; }
@@ -630,7 +627,8 @@ textarea.entrada { height: auto; min-height: var(--alt-120); padding: var(--esp-
    embaixo, nunca uma pilha de botões no meio. */
 .modal--detalhe .detalhe__pe { position: sticky; bottom: calc(-1 * var(--esp-24)); display: flex; flex-direction: row-reverse; flex-wrap: wrap; justify-content: flex-start;
   align-items: center; gap: var(--esp-8); margin: 0 calc(-1 * var(--esp-24)) calc(-1 * var(--esp-24)); padding: var(--esp-16) var(--esp-24);
-  background: var(--cor-superficie); border-top: var(--traco-1) solid var(--cor-borda); }
+  background: var(--cor-superficie); border-top: var(--traco-1) solid var(--cor-borda);
+  border-radius: 0 0 var(--raio-24) var(--raio-24); }   /* acompanha o canto da janela: sem quina sobrando (visto no tema escuro) */
 .modal--detalhe .detalhe__pe .botao--largo { width: auto; }
 /* Sem foto, as iniciais já estão na miniatura do cabeçalho: a bola grande de iniciais no miolo sai (não repete o mesmo dado). */
 .modal--detalhe .foto-paciente--grande.foto-paciente--iniciais { display: none; }
