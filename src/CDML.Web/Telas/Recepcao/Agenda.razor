@@ -78,7 +78,15 @@
         else if (_form is { } g)
         {
             @if (_rForm is { Ok: false, Erros.Count: 0 } r) {<Aviso Tipo="erro" data-recusa>@r.Mensagem</Aviso>}
-            <EscolhaDePaciente @bind-PacienteId="g.PacienteId" @bind-Nome="g.Paciente" Erro="@_rForm?.Erro("Paciente")" AoEscolher="PacienteEscolhidoAsync" />
+            @if (_preCadastro is { } digitado && g.PacienteId is null)
+            {
+                <PreCadastroRapido Digitado="@digitado" AoCadastrar="PreCadastradoAsync" OnVoltar="() => _preCadastro = null" />
+            }
+            else
+            {
+                <EscolhaDePaciente @bind-PacienteId="g.PacienteId" @bind-Nome="g.Paciente" Erro="@_rForm?.Erro("Paciente")" AoEscolher="PacienteEscolhidoAsync"
+                                   AoPreCadastrar="v => _preCadastro = v ?? string.Empty" />
+            }
             @if (g.PacienteId is not null && g.Faltas is { } faltas) {<p class="t-12 suave" data-faltas>@(faltas == 0 ? "Nenhuma falta registrada." : $"Faltas registradas: {faltas}.")</p>}
             @if (g.PacienteId is { } faltosoId) {<MarcaDeFaltoso PacienteId="faltosoId" Onde="agendamento-novo" />}
             <CampoEscolha Rotulo="Profissional" Id="ag-profissional" Opcoes="EscolhaDeProfissional()" Valor="@g.ProfissionalId?.ToString()"
@@ -1363,6 +1371,7 @@
     {
         _aberto = null;
         _rForm = null;
+        _preCadastro = null;
         var p = profissional ?? (Acao == "agendar" ? ProfissionalPedido : null) ?? _filtro;
         _form = new FormularioDoAgendamento
         {
@@ -1455,6 +1464,19 @@
         if (f.Encaixe || f.Serie || f.ProfissionalId is null) return;
         if (_livres.Count > 0) _abrirHorario = true;
         else await SugerirProximoLivreAsync();
+    }
+
+    /// <summary>Pré-cadastro aberto dentro do Agendar (o que foi digitado na busca); nulo, mostra a busca.</summary>
+    private string? _preCadastro;
+
+    private async Task PreCadastradoAsync((Guid Id, string Nome) novo)
+    {
+        if (_form is not { } f) return;
+        _preCadastro = null;
+        f.PacienteId = novo.Id;
+        f.Paciente = novo.Nome;
+        Notificacoes.Sucesso($"{novo.Nome} pré-cadastrado. Complete a ficha depois, em Pacientes.");
+        await PacienteEscolhidoAsync(novo.Id);
     }
 
     private CampoEscolha? _campoHora;
