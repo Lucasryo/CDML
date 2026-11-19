@@ -3,16 +3,21 @@
    entram com 40 ms entre eles; Esc ou clique no véu fecham em 160 ms e o foco volta para quem abriu. *@
 @inject NavigationManager Nav
 @inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
+@inject CDML.Web.Contratos.IPacientesNaTela Pacientes
+@inject ILogger<Comando> Log
 @* Só aparece o que a pessoa pode abrir e fazer: as telas do menu dela (MenuDoSistema.VisiveisPara) e as ações cuja
-   permissão ela tem (MenuDoSistema.AcoesPara). Montado a cada abertura: a mudança de permissão vale na próxima. *@
+   permissão ela tem (MenuDoSistema.AcoesPara). Montado a cada abertura: a mudança de permissão vale na próxima.
+   Pacientes (como na barra de busca dos sistemas de clínica): quem vê a recepção acha o paciente por nome, CPF, telefone
+   ou nascimento (a mesma busca do formulário, IPacientesNaTela.BuscarAsync); Enter abre a ficha e, com permissão de
+   agendar, "Agendar para …" leva ao Agendar com o paciente escolhido. *@
 
 @if (Aberto)
 {
     <div class="comando" @onkeydown="TeclaAsync" data-mov="camada">
         <button type="button" class="veu" tabindex="-1" aria-label="Fechar" @onclick="FecharAsync"></button>
         <div class="comando__caixa" role="dialog" aria-modal="true" aria-label="Ir para ou fazer" data-mov-caixa="paleta">
-            <div class="comando__busca"><Icone Nome="busca" /><input type="text" aria-label="Digite o que procura" placeholder="Ir para uma tela ou fazer uma ação…"
-                value="@_termo" @oninput="e => Filtrar(e.Value?.ToString())" data-foco /><kbd>Esc</kbd></div>
+            <div class="comando__busca"><Icone Nome="busca" /><input type="text" aria-label="Digite o que procura" placeholder="@(BuscaPacientes ? "Paciente, tela ou ação…" : "Ir para uma tela ou fazer uma ação…")"
+                value="@_termo" @oninput="e => DigitarAsync(e.Value?.ToString())" data-foco /><kbd>Esc</kbd></div>
             <div class="comando__lista" role="listbox" aria-label="Resultados">
                 @foreach (var grupo in _visiveis.GroupBy(v => v.Grupo))
                 {
@@ -20,11 +25,13 @@
                         <p class="comando__grupo" aria-hidden="true">@grupo.Key</p>
                         @foreach (var item in grupo)
                         {
-                            <a class="comando__item" href="@item.Href" role="option" aria-selected="@(item == Atual ? "true" : "false")" @onclick="FecharAsync"><Icone Nome="@item.Icone" /><span>@item.Rotulo</span></a>
+                            <a class="comando__item" href="@item.Href" role="option" aria-selected="@(item == Atual ? "true" : "false")" @onclick="FecharAsync" data-comando-item="@item.Grupo"><Icone Nome="@item.Icone" /><span>@item.Rotulo</span>@if (item.Apoio is not null) {<span class="suave t-12">@item.Apoio</span>}</a>
                         }
                     </div>
                 }
-                @if (_visiveis.Count == 0) {<p class="comando__grupo">Nada encontrado para “@_termo”.</p>}
+                @if (_buscandoPacientes) {<p class="comando__grupo" role="status" data-buscando-pacientes>Buscando pacientes…</p>}
+                @if (_falhaPacientes) {<p class="comando__grupo" role="status" data-falha-pacientes>Não consegui buscar pacientes agora. Digite de novo.</p>}
+                @if (_visiveis.Count == 0 && !_buscandoPacientes) {<p class="comando__grupo">Nada encontrado para “@_termo”.</p>}
             </div>
         </div>
     </div>
@@ -34,18 +41,23 @@
     [Parameter] public bool Aberto { get; set; }
     [Parameter] public EventCallback OnFechar { get; set; }
 
-    private sealed record Entrada(string Grupo, string Href, string Rotulo, string Icone);
+    private sealed record Entrada(string Grupo, string Href, string Rotulo, string Icone, string? Apoio = null);
 
     private IReadOnlyList<Entrada> _tudo = [];
     private string _termo = string.Empty;
     private List<Entrada> _visiveis = [];
     private int _indice;
+    private List<Entrada> _pacientes = [];
+    private bool _buscandoPacientes, _falhaPacientes;
+    private int _geracao;
+
+    private bool BuscaPacientes => Usuario.Pode(CDML.Aplicacao.Recepcao.PermissoesDaRecepcao.Ver);
 
     private Entrada? Atual => _visiveis.Count == 0 ? null : _visiveis[Math.Clamp(_indice, 0, _visiveis.Count - 1)];
 
     protected override void OnParametersSet()
     {
-        if (!Aberto) { _termo = string.Empty; _tudo = []; _visiveis = []; return; }
+        if (!Aberto) { _termo = string.Empty; _tudo = []; _visiveis = []; _pacientes = []; return; }
         if (_tudo.Count == 0)
         {
             _tudo = MenuDoSistema.VisiveisPara(Usuario).SelectMany(g => g.Itens).Where(i => !i.Fase2).Select(i => new Entrada("Ir para", i.Href, i.Rotulo, i.Icone))
@@ -58,8 +70,60 @@
     {
         _termo = termo ?? string.Empty;
         var t = Normalizar(_termo);
-        _visiveis = _tudo.Where(e => t.Length == 0 || Normalizar(e.Rotulo).Contains(t, StringComparison.Ordinal)).ToList();
+        var telas = _tudo.Where(e => t.Length == 0 || Normalizar(e.Rotulo).Contains(t, StringComparison.Ordinal)).ToList();
+        // Ir para, depois Pacientes, depois Fazer: a ordem dos grupos é a ordem da lista.
+        _visiveis = [.. telas.Where(e => e.Grupo != "Fazer"), .. _pacientes, .. telas.Where(e => e.Grupo == "Fazer")];
         _indice = 0;
+    }
+
+    /// <summary>A mesma regra do formulário: ao menos 2 letras ou 4 números.</summary>
+    public static bool BuscaDePaciente(string termo)
+    {
+        var t = termo.Trim();
+        var digitos = t.Count(char.IsAsciiDigit);
+        return digitos == 0 ? t.Length >= 2 : digitos >= 4;
+    }
+
+    private async Task DigitarAsync(string? termo)
+    {
+        Filtrar(termo);
+        _pacientes = [];
+        _falhaPacientes = false;
+        var minha = ++_geracao;
+        if (!BuscaPacientes || !BuscaDePaciente(_termo)) { _buscandoPacientes = false; Filtrar(_termo); return; }
+        _buscandoPacientes = true;
+        try
+        {
+            var achados = await Pacientes.BuscarAsync(_termo.Trim());
+            if (minha != _geracao) return;
+            var agenda = Usuario.Pode(CDML.Aplicacao.Recepcao.PermissoesDaRecepcao.Agendar);
+            _pacientes = achados.Take(5).Select(p => new Entrada("Pacientes", $"recepcao/pacientes?paciente={p.PacienteId}", p.Nome, "pessoa", Apoio(p))).ToList();
+            if (agenda && achados.Count > 0)
+            {
+                var primeiro = achados[0];
+                _pacientes.Add(new Entrada("Pacientes", $"recepcao/agenda?acao=agendar&paciente={primeiro.PacienteId}", $"Agendar para {primeiro.Nome}", "calendario"));
+            }
+        }
+#pragma warning disable CA1031 // a busca que falha diz isso na paleta; as telas e ações continuam
+        catch (Exception ex)
+        {
+            if (minha != _geracao) return;
+            Log.LogWarning(ex, "Ctrl K: busca de paciente falhou");
+            _falhaPacientes = true;
+        }
+#pragma warning restore CA1031
+        finally
+        {
+            if (minha == _geracao) _buscandoPacientes = false;
+        }
+
+        Filtrar(_termo);
+    }
+
+    private static string? Apoio(CDML.Aplicacao.Recepcao.PacienteNaLista p)
+    {
+        var partes = new[] { p.DataDeNascimento is { } n ? $"nasc. {Formato.Data(n)}" : null, p.Telefone }.Where(x => x is not null).ToList();
+        return partes.Count == 0 ? null : string.Join(" · ", partes);
     }
 
     private static string Normalizar(string s)
