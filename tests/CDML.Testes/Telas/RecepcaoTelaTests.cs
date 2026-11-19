@@ -117,9 +117,10 @@ public class RecepcaoTelaTests : ContextoDasTelas
 
         NaFila(t, () => t.FindAll("button.livre:not(.livre--espera)")[0].Click());
         Esperar(t, () => t.FindAll("#ep-busca").Count == 1);
-        t.Find("#ag-profissional").QuerySelector("option[selected]")!.TextContent.Should().NotBe("Escolha…", "o horário clicado já traz o profissional");
-        t.Find("#ag-hora").QuerySelector("option[selected]")!.TextContent.Should().MatchRegex("^[0-9]{2}:[0-9]{2}$", "e a hora");
-        t.Find("#ag-tipo").QuerySelector("option[selected]")!.TextContent.Should().Contain("Sessão de fonoaudiologia", "o tipo que o sistema sabe: o da especialidade");
+        t.Find("#ag-profissional").GetAttribute("data-valor").Should().NotBeNullOrEmpty("o horário clicado já traz o profissional");
+        t.Find("#ag-hora").GetAttribute("data-valor").Should().MatchRegex("^[0-9]{2}:[0-9]{2}$", "e a hora");
+        t.Find("#ag-hora").TextContent.Should().Contain(t.Find("#ag-hora").GetAttribute("data-valor")!, "o campo mostra a hora escolhida");
+        t.Find("#ag-tipo").TextContent.Should().Contain("Sessão de fonoaudiologia", "o tipo que o sistema sabe: o da especialidade");
         t.FindAll("[data-preparo]").Should().ContainSingle("o preparo do tipo para ler ao paciente");
     }
 
@@ -129,7 +130,7 @@ public class RecepcaoTelaTests : ContextoDasTelas
         var t = Abrir<Agenda>(x => x.FindAll(".pagina__cab .botao--principal").Count == 1);
         NaFila(t, () => t.Find(".pagina__cab .botao--principal").Click());
         Esperar(t, () => t.FindAll("#ag-convenio").Count == 1);
-        t.Find("#ag-convenio option[selected]").GetAttribute("value").Should().Be("particular", "clínica popular: o particular é o caminho principal, sem clique a mais");
+        t.Find("#ag-convenio").GetAttribute("data-valor").Should().Be("particular", "clínica popular: o particular é o caminho principal, sem clique a mais");
     }
 
     [Fact]

@@ -128,8 +128,23 @@
     document.querySelectorAll('.popout[data-popout-fixo]').forEach(function (el) { soltar(el); prender(el); });
   }, true);
 
+  /* Pop-out de escolha (CampoEscolha): Enter e as setas na busca escolhem e andam na lista; não enviam o formulário nem
+     movem o cursor do texto. Fica na captura para valer antes de qualquer outro atalho. */
+  document.addEventListener('keydown', function (e) {
+    var t = e.target;
+    if (!t || !t.closest) return;
+    var dentro = t.closest('[data-escolha-popout]');
+    if (!dentro) return;
+    if (e.key === 'Enter' || e.key === 'ArrowDown' || e.key === 'ArrowUp' || (t.getAttribute('role') === 'listbox' && (e.key === ' ' || e.key === 'Home' || e.key === 'End' || e.key === 'ArrowLeft' || e.key === 'ArrowRight'))) e.preventDefault();
+  }, true);
+
   window.cdml = {
     posicionarPopout: posicionarPopout,
+    /* A opção ativa do pop-out de escolha fica à vista quando as setas passam do que a lista mostra. */
+    mostrarOpcaoAtiva: function (id) {
+      var el = id && document.getElementById(id);
+      if (el && el.scrollIntoView) el.scrollIntoView({ block: 'nearest' });
+    },
     iniciar: function (ref) {
       moldura = ref;
       return raiz.getAttribute('data-tema') || 'claro';
