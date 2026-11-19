@@ -48,14 +48,14 @@ public class AcessoPorPerfilTests : ContextoDasTelas
     /// <summary>O menu de cada perfil, módulo a módulo. O profissional vê a própria agenda no módulo Consultório, nunca dentro da Recepção.</summary>
     public static TheoryData<string, string> Perfis() => new()
     {
-        { "Master", InicioComRecados + Recepcao + Consultorio + " | Particular: Caixa do dia, Régua de cobrança | Financeiro: " + string.Join(", ", Financeiro)
+        { "Master", InicioComRecados + Recepcao + Consultorio + " | Particular: Caixa do dia, Pacotes, Régua de cobrança | Financeiro: " + string.Join(", ", Financeiro)
             + " | Faturamento: " + string.Join(", ", Faturamento) + " | Análise: Indicadores"
             + " | Cadastros: Primeira configuração, Convênios e preços, Tabela do particular, Profissionais da clínica, Especialidades e exames, Cadastros, Usuários e acessos, Integrações" },
         // O Gerente configura o financeiro (15/11/2026): vê a Primeira configuração e as Integrações (só PIX, feriados e dados da clínica).
-        { "Gerente", InicioComRecados + Recepcao + Consultorio + " | Particular: Caixa do dia, Régua de cobrança | Financeiro: " + string.Join(", ", Financeiro)
+        { "Gerente", InicioComRecados + Recepcao + Consultorio + " | Particular: Caixa do dia, Pacotes, Régua de cobrança | Financeiro: " + string.Join(", ", Financeiro)
             + " | Faturamento: " + string.Join(", ", Faturamento) + " | Análise: Indicadores"
             + " | Cadastros: Primeira configuração, Convênios e preços, Tabela do particular, Profissionais da clínica, Especialidades e exames, Cadastros, Integrações" },
-        { "Financeiro", InicioComRecados + " | Particular: Caixa do dia, Régua de cobrança | Financeiro: " + string.Join(", ", Financeiro)
+        { "Financeiro", InicioComRecados + " | Particular: Caixa do dia, Pacotes, Régua de cobrança | Financeiro: " + string.Join(", ", Financeiro)
             + " | Faturamento: " + string.Join(", ", Faturamento) + " | Análise: Indicadores | Cadastros: Convênios e preços, Tabela do particular, Profissionais da clínica, Cadastros" },
         // "Gerência configura" (16/11/2026): especialidades e tipos são da gerência; a recepção não vê o módulo Cadastros.
         { "Recepção", "Início: Início" + Recepcao },

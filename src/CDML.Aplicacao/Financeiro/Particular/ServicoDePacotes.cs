@@ -63,6 +63,9 @@ public sealed class ServicoDePacotes(IDadosDoFinanceiro dados, IUsuarioAtual usu
 {
     public static string ChaveDaVenda(Guid chave) => $"pacote:{chave:N}";
 
+    /// <summary>Vende, converte orçamento e devolve sessão quem recebe no balcão ou quem lança contas no financeiro.</summary>
+    private string QuemVende => Usuario.Pode(PermissoesDaRecepcao.ReceberNoBalcao) ? PermissoesDaRecepcao.ReceberNoBalcao : PermissoesDoFinanceiro.Lancar;
+
     public async Task<IReadOnlyList<PacoteNoCatalogo>> CatalogoAsync(bool soAtivos = true, CancellationToken ct = default)
     {
         var q = Dados.Ler<PacoteDoCatalogo>();
@@ -93,7 +96,7 @@ public sealed class ServicoDePacotes(IDadosDoFinanceiro dados, IUsuarioAtual usu
         }, ct);
 
     public Task<Resultado<Guid>> VenderAsync(VendaDePacote venda, CancellationToken ct = default) =>
-        ExecutarAsync(PermissoesDaRecepcao.ReceberNoBalcao, async () =>
+        ExecutarAsync(QuemVende, async () =>
         {
             ArgumentNullException.ThrowIfNull(venda);
             var chave = venda.ChaveDeIdempotencia is { } g ? ChaveDaVenda(g) : null;
@@ -107,7 +110,7 @@ public sealed class ServicoDePacotes(IDadosDoFinanceiro dados, IUsuarioAtual usu
         }, ct);
 
     public Task<Resultado<Guid>> ConverterOrcamentoAsync(Guid orcamentoId, Guid catalogoId, int parcelas = 1, CancellationToken ct = default) =>
-        ExecutarAsync(PermissoesDaRecepcao.ReceberNoBalcao, async () =>
+        ExecutarAsync(QuemVende, async () =>
         {
             var orcamento = await Dados.PrimeiroAsync(Dados.Consultar<OrcamentoDoParticular>().Where(o => o.Id == orcamentoId), ct).ConfigureAwait(false)
                 ?? throw new NaoEncontradoException("Orçamento não encontrado.");
@@ -144,7 +147,7 @@ public sealed class ServicoDePacotes(IDadosDoFinanceiro dados, IUsuarioAtual usu
     }
 
     public Task<Resultado> DevolverSessaoAsync(Guid consumoId, string motivo, CancellationToken ct = default) =>
-        ExecutarAsync(PermissoesDaRecepcao.ReceberNoBalcao, async () =>
+        ExecutarAsync(QuemVende, async () =>
         {
             var c = await Dados.PrimeiroAsync(Dados.Consultar<ConsumoDePacote>().Where(x => x.Id == consumoId), ct).ConfigureAwait(false)
                 ?? throw new NaoEncontradoException("Sessão não encontrada.");

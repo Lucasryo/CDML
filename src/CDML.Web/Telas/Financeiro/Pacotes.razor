@@ -1,0 +1,312 @@
+@page "/pacotes"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(F.Ver + "|" + T.ConfigurarTabelaDoParticular)]
+@using R = CDML.Aplicacao.Recepcao.PermissoesDaRecepcao
+@using T = CDML.Aplicacao.Recepcao.PermissoesDoParticular
+@using F = CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro
+@using CDML.Aplicacao.Financeiro.Particular
+@using CDML.Aplicacao.Recepcao
+@using CDML.Dominio.Financeiro
+@using CDML.Dominio.Recepcao
+@inject IPacotesNaTela Servico
+@inject IPacientesNaTela Pacientes
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject Notificacoes Notificacoes
+@inject ILogger<Pacotes> Log
+@* Pacotes de sessões do particular (pacote é venda da clínica; cota é do convênio). Busca o paciente, mostra os pacotes dele com o
+   saldo "N de M" e a situação calculada, vende no balcão (à vista ou parcelado: a conta a receber nasce junto) e devolve sessão
+   com motivo. O catálogo fica embaixo; quem tem a tabela do particular inclui e tira do catálogo. A baixa da sessão é sozinha, ao
+   finalizar o atendimento. A tela só desenha: a regra está em ServicoDePacotes. *@
+
+<PageTitle>Pacotes · CDML</PageTitle>
+<CabecalhoDaPagina Titulo="Pacotes" Serve="Vende pacotes de sessões do particular e mostra quanto cada paciente já usou. A sessão sai do pacote sozinha quando o atendimento termina.">
+    <Acoes>@if (PodeVender) {<Botao Tipo="principal" Icone="mais" OnClick="AbrirVenda" Desabilitado="@(_paciente is null)" data-acao="vender">Vender pacote</Botao>}</Acoes>
+</CabecalhoDaPagina>
+
+<section class="pilha g-16" aria-labelledby="pac-paciente" data-pacotes-do-paciente>
+    <h2 id="pac-paciente" class="so-leitor">Pacotes do paciente</h2>
+    <div class="linha g-8">
+        <Busca Rotulo="Paciente (nome, CPF ou telefone)" Id="pac-busca" Valor="@_busca" ValorChanged="BuscarAsync" Larga="true" />
+    </div>
+    @if (_achados.Count > 0 && _paciente is null)
+    {
+        <ul class="lista-curta" data-achados>
+            @foreach (var p in _achados.Take(6))
+            {
+                <li class="lista-curta__linha"><button type="button" class="lista-curta__texto" @onclick="() => EscolherAsync(p)" data-paciente="@p.PacienteId">
+                    <span class="forte">@p.Nome</span>@if (p.Cpf is not null) {<span class="t-12 suave num"> · @p.Cpf</span>}</button></li>
+            }
+        </ul>
+    }
+
+    @if (_paciente is { } pac)
+    {
+        <div class="linha g-8"><span class="forte" data-paciente-escolhido>@pac.Nome</span><Botao Tipo="texto" Compacto="true" OnClick="Limpar" data-acao="trocar-paciente">Trocar</Botao></div>
+        @switch (_doPaciente.Estado)
+        {
+            case EstadoDaLeitura.Carregando when _doPaciente.Dado is null:
+                <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+                break;
+            case EstadoDaLeitura.Falha:
+                <FalhaAoCarregar Titulo="Falha ao carregar os pacotes" Texto="Os pacotes do paciente não foram lidos. Nada foi alterado." OnTentarDeNovo="CarregarDoPacienteAsync" Quando="_doPaciente.FalhouEm" />
+                break;
+            default:
+                var lista = _doPaciente.Dado!;
+                if (lista.Count == 0)
+                {
+                    <EstadoVazio Titulo="Nenhum pacote" Texto="Este paciente ainda não comprou pacote de sessões.">
+                        <Acoes>@if (PodeVender) {<Botao Tipo="principal" Icone="mais" OnClick="AbrirVenda">Vender pacote</Botao>}</Acoes>
+                    </EstadoVazio>
+                    break;
+                }
+                <div class="grade grade--2">
+                    @foreach (var p in lista)
+                    {
+                        <article class="cartao pilha g-8" data-pacote="@p.Id">
+                            <div class="linha g-8 entre">
+                                <h3 class="forte">@p.Nome</h3>
+                                <Selo Texto="@NomeDa(p.Situacao)" Tipo="@TomDa(p.Situacao)" data-situacao="@p.Situacao" />
+                            </div>
+                            <p class="num" data-saldo><span class="valor-grande">@p.Usadas</span><span class="suave"> de @p.Sessoes</span> <span class="t-14 suave">sessões usadas</span></p>
+                            <Medidor Percentual="@(p.Sessoes == 0 ? 0 : p.Usadas * 100 / p.Sessoes)" Tipo="@(p.Situacao == SituacaoDoPacote.Ativo ? "entrada" : "")" Rotulo="@($"{p.Usadas} de {p.Sessoes} sessões usadas")" />
+                            <p class="t-12 suave">Vale até @Formato.Data(p.ValidoAte) · @Formato.Dinheiro(p.Preco)@if (p.SaldoAPagar > 0) {<span data-a-pagar> · falta pagar @Formato.Dinheiro(p.SaldoAPagar)</span>}</p>
+                            @if (p.Historico.Count > 0)
+                            {
+                                <ul class="lista-curta" data-sessoes>
+                                    @foreach (var s in p.Historico.OrderByDescending(x => x.Dia).Take(5))
+                                    {
+                                        <li class="lista-curta__linha" data-sessao="@s.ConsumoId">
+                                            <span class="lista-curta__texto"><span class="num">@Formato.Data(s.Dia)</span>@if (s.Devolvida) {<span class="t-12 suave"> · devolvida: @s.Motivo</span>}</span>
+                                            @if (!s.Devolvida && PodeVender) {<Botao Tipo="texto" Compacto="true" OnClick="() => AbrirDevolucao(s)" data-acao="devolver">Devolver</Botao>}
+                                        </li>
+                                    }
+                                </ul>
+                            }
+                        </article>
+                    }
+                </div>
+                break;
+        }
+    }
+    else if (_achados.Count == 0)
+    {
+        <p class="suave" data-escolha-o-paciente>Busque o paciente para ver os pacotes dele ou vender um novo.</p>
+    }
+</section>
+
+<section class="secao" aria-labelledby="pac-catalogo" data-catalogo>
+    <div class="linha g-8 entre">
+        <h2 id="pac-catalogo">Catálogo</h2>
+        @if (PodeCatalogo) {<Botao Icone="mais" OnClick="AbrirCatalogo" data-acao="novo-no-catalogo">Incluir no catálogo</Botao>}
+    </div>
+    @switch (_catalogo.Estado)
+    {
+        case EstadoDaLeitura.Carregando when _catalogo.Dado is null:
+            <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+            break;
+        case EstadoDaLeitura.Falha:
+            <FalhaAoCarregar Titulo="Falha ao carregar o catálogo" Texto="O catálogo não foi lido. Nada foi alterado." OnTentarDeNovo="CarregarCatalogoAsync" Quando="_catalogo.FalhouEm" />
+            break;
+        default:
+            var cat = _catalogo.Dado!;
+            if (cat.Count == 0)
+            {
+                <EstadoVazio Titulo="Nenhum pacote no catálogo" Texto="Monte os pacotes que a clínica vende: procedimento, quantas sessões, preço e validade." />
+                break;
+            }
+            <div class="tabela-caixa"><div class="tabela-rolagem">
+                <table class="tabela">
+                    <thead><tr><th scope="col">Pacote</th><th scope="col" class="num">Sessões</th><th scope="col" class="num">Preço</th><th scope="col" class="num">Por sessão</th><th scope="col" class="num">Validade</th><th scope="col" class="col-acao"><span class="so-leitor">Ação</span></th></tr></thead>
+                    <tbody>
+                        @foreach (var c in cat)
+                        {
+                            <tr data-no-catalogo="@c.Id">
+                                <td><Celula Sub="@Agendamento.Rotulo(c.Tipo)">@c.Nome</Celula></td>
+                                <td class="num">@c.Sessoes</td>
+                                <td class="num forte"><Valor Quantia="c.Preco" /></td>
+                                <td class="num"><Valor Quantia="c.PorSessao" /></td>
+                                <td class="num">@Formato.Quantos(c.ValidadeEmDias, "dia", "dias")</td>
+                                <td class="col-acao">@if (PodeCatalogo) {<Botao Tipo="texto" Compacto="true" OnClick="() => EncerrarAsync(c)" data-acao="tirar-do-catalogo">Tirar do catálogo</Botao>}</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div></div>
+            break;
+    }
+</section>
+
+<Flutuante Aberto="_vendendo" OnFechar="() => _vendendo = false" Id="vender" Tipo="modal modal--dialogo" Titulo="Vender pacote" Subtitulo="@_paciente?.Nome">
+    <ChildContent>
+        @if (_rVenda is { Ok: false, Erros.Count: 0 } rv) {<Aviso Tipo="erro">@rv.Mensagem</Aviso>}
+        <CampoSelecao Rotulo="Pacote" Id="v-pacote" Opcoes="OpcoesDoCatalogo" @bind-Valor="_vPacote" Erro="@_rVenda?.Erro("pacote")" Escolha="Escolha o pacote" />
+        <CampoSelecao Rotulo="Parcelas" Id="v-parcelas" Opcoes="OpcoesDeParcelas" @bind-Valor="_vParcelas" Erro="@_rVenda?.Erro("parcelas")" />
+        @if (Escolhido is { } e)
+        {
+            <dl class="dados" data-resumo-da-venda>
+                <dt>Total</dt><dd class="num forte">@Formato.Dinheiro(e.Preco)</dd>
+                <dt>@(Parcelas == 1 ? "À vista" : $"{Parcelas} parcelas")</dt><dd class="num">@ResumoDasParcelas(e.Preco, Parcelas)</dd>
+                <dt>Sessões</dt><dd class="num">@e.Sessoes, válidas por @Formato.Quantos(e.ValidadeEmDias, "dia", "dias")</dd>
+            </dl>
+            <p class="dica">O preço vem do catálogo. A conta a receber nasce junto; o pagamento é no balcão ou em Contas a receber.</p>
+        }
+    </ChildContent>
+    <Rodape><Botao OnClick="() => _vendendo = false">Cancelar</Botao><Botao Tipo="principal" OnClick="VenderAsync" RotuloAoGravar="Vendendo…" data-acao="confirmar-venda">Vender</Botao></Rodape>
+</Flutuante>
+
+<Flutuante Aberto="_devolvendo is not null" OnFechar="() => _devolvendo = null" Id="devolver" Tipo="modal modal--dialogo" Titulo="Devolver sessão" Subtitulo="@(_devolvendo is { } d ? $"Sessão de {Formato.Data(d.Dia)}" : null)">
+    <ChildContent>
+        <p>A sessão volta ao saldo do pacote. Fica na trilha, com o motivo e o seu nome.</p>
+        <CampoTexto Rotulo="Motivo" Id="d-motivo" @bind-Valor="_motivo" Erro="@_rDevolver?.Erro("motivo")" Exemplo="Atendimento lançado por engano" Maximo="300" data-foco />
+    </ChildContent>
+    <Rodape><Botao OnClick="() => _devolvendo = null">Cancelar</Botao><Botao Tipo="principal" OnClick="DevolverAsync" RotuloAoGravar="Devolvendo…" data-acao="confirmar-devolver">Devolver sessão</Botao></Rodape>
+</Flutuante>
+
+<Flutuante Aberto="_novoNoCatalogo" OnFechar="() => _novoNoCatalogo = false" Id="catalogo" Tipo="modal modal--dialogo" Titulo="Incluir no catálogo">
+    <ChildContent>
+        <CampoTexto Rotulo="Nome" Id="c-nome" @bind-Valor="_cNome" Erro="@_rCatalogo?.Erro("nome")" Exemplo="Fisioterapia · 10 sessões" Maximo="120" data-foco />
+        <CampoSelecao Rotulo="Atendimento" Id="c-tipo" Opcoes="TiposDeAtendimento" @bind-Valor="_cTipo" />
+        <CampoTexto Rotulo="Código do procedimento" Id="c-codigo" @bind-Valor="_cCodigo" Opcional="true" Dica="Em branco, o pacote vale para todo atendimento deste tipo." Maximo="10" />
+        <CampoTexto Rotulo="Sessões" Id="c-sessoes" @bind-Valor="_cSessoes" Numerico="true" Erro="@_rCatalogo?.Erro("sessoes")" />
+        <CampoDinheiro Rotulo="Preço do pacote" Id="c-preco" @bind-Valor="_cPreco" Erro="@_rCatalogo?.Erro("preco")" />
+        <CampoTexto Rotulo="Validade em dias" Id="c-validade" @bind-Valor="_cValidade" Numerico="true" Erro="@_rCatalogo?.Erro("validade")" />
+    </ChildContent>
+    <Rodape><Botao OnClick="() => _novoNoCatalogo = false">Cancelar</Botao><Botao Tipo="principal" OnClick="IncluirAsync" RotuloAoGravar="Salvando…" data-acao="salvar-no-catalogo">Incluir</Botao></Rodape>
+</Flutuante>
+
+@code {
+    private readonly Leitura<IReadOnlyList<PacoteNoCatalogo>> _catalogo = new();
+    private readonly Leitura<IReadOnlyList<PacoteDoPacienteNaTela>> _doPaciente = new();
+    private string _busca = string.Empty;
+    private IReadOnlyList<PacienteNaLista> _achados = [];
+    private PacienteNaLista? _paciente;
+
+    private bool _vendendo;
+    private string? _vPacote, _vParcelas = "1";
+    private Guid _chave = Guid.NewGuid();
+    private ResultadoDaAcao? _rVenda;
+
+    private SessaoDoPacote? _devolvendo;
+    private string? _motivo;
+    private ResultadoDaAcao? _rDevolver;
+
+    private bool _novoNoCatalogo;
+    private string? _cNome, _cTipo, _cCodigo, _cSessoes = "10", _cValidade = "180";
+    private decimal? _cPreco;
+    private ResultadoDaAcao? _rCatalogo;
+
+    [SupplyParameterFromQuery(Name = "paciente")] public Guid? PacienteNaUrl { get; set; }
+
+    private bool PodeVender => Usuario.Pode(R.ReceberNoBalcao) || Usuario.Pode(F.Lancar);
+    private bool PodeCatalogo => Usuario.Pode(T.ConfigurarTabelaDoParticular);
+    private int Parcelas => int.TryParse(_vParcelas, out var n) ? n : 1;
+    private PacoteNoCatalogo? Escolhido => _catalogo.Dado?.FirstOrDefault(c => c.Id.ToString() == _vPacote);
+
+    private IReadOnlyList<Opcao> OpcoesDoCatalogo => (_catalogo.Dado ?? []).Select(c => new Opcao(c.Id.ToString(), $"{c.Nome} · {Formato.Dinheiro(c.Preco)}")).ToList();
+    private static readonly IReadOnlyList<Opcao> OpcoesDeParcelas = Enumerable.Range(1, 12).Select(n => new Opcao(n.ToString(Formato.PtBr), n == 1 ? "À vista" : $"{n} vezes")).ToList();
+    private static readonly IReadOnlyList<Opcao> TiposDeAtendimento = Enum.GetValues<TipoDeAgendamento>().Select(t => new Opcao(t.ToString(), Agendamento.Rotulo(t))).ToList();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await CarregarCatalogoAsync();
+        if (PacienteNaUrl is { } id && await Pacientes.ObterAsync(id) is { } ficha)
+        {
+            await EscolherAsync(new PacienteNaLista(id, ficha.Dados.Nome, ficha.Dados.Nome, null, null, null, null, null, false));
+        }
+    }
+
+    private Task CarregarCatalogoAsync() =>
+        _catalogo.CarregarAsync(ct => Servico.CatalogoAsync(true, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Pacotes: catálogo não lido"));
+
+    private Task CarregarDoPacienteAsync() => _paciente is { } p
+        ? _doPaciente.CarregarAsync(ct => Servico.DoPacienteAsync(p.PacienteId, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Pacotes: pacotes do paciente não lidos"))
+        : Task.CompletedTask;
+
+    private async Task BuscarAsync(string texto)
+    {
+        _busca = texto;
+        _paciente = null;
+        _achados = string.IsNullOrWhiteSpace(texto) || texto.Trim().Length < 2 ? [] : await Pacientes.BuscarAsync(texto);
+    }
+
+    private async Task EscolherAsync(PacienteNaLista p)
+    {
+        _paciente = p;
+        _achados = [];
+        _busca = p.Nome;
+        await CarregarDoPacienteAsync();
+    }
+
+    private void Limpar() { _paciente = null; _busca = string.Empty; _achados = []; }
+
+    private void AbrirVenda() { _vendendo = true; _vPacote = null; _vParcelas = "1"; _rVenda = null; _chave = Guid.NewGuid(); }
+
+    private async Task VenderAsync()
+    {
+        if (_paciente is not { } p) return;
+        if (!Guid.TryParse(_vPacote, out var cat))
+        {
+            _rVenda = ResultadoDaAcao.Recusado("Nada foi gravado. Corrija o campo marcado.", new Dictionary<string, string> { ["pacote"] = "Escolha o pacote." });
+            return;
+        }
+
+        _rVenda = await Servico.VenderAsync(new VendaDePacote(p.PacienteId, cat, Parcelas, null, _chave));
+        if (!_rVenda.Ok) return;
+        Notificacoes.Sucesso(_rVenda.Mensagem);
+        _vendendo = false;
+        await CarregarDoPacienteAsync();
+    }
+
+    private void AbrirDevolucao(SessaoDoPacote s) { _devolvendo = s; _motivo = null; _rDevolver = null; }
+
+    private async Task DevolverAsync()
+    {
+        if (_devolvendo is not { } s) return;
+        _rDevolver = await Servico.DevolverSessaoAsync(s.ConsumoId, _motivo);
+        if (!_rDevolver.Ok) return;
+        Notificacoes.Sucesso(_rDevolver.Mensagem);
+        _devolvendo = null;
+        await CarregarDoPacienteAsync();
+    }
+
+    private void AbrirCatalogo() { _novoNoCatalogo = true; _cNome = null; _cTipo = nameof(TipoDeAgendamento.Consulta); _cCodigo = null; _cSessoes = "10"; _cPreco = null; _cValidade = "180"; _rCatalogo = null; }
+
+    private async Task IncluirAsync()
+    {
+        _rCatalogo = await Servico.IncluirNoCatalogoAsync(new NovoPacoteDoCatalogo(_cNome ?? string.Empty, Enum.TryParse<TipoDeAgendamento>(_cTipo, out var t) ? t : TipoDeAgendamento.Consulta,
+            _cCodigo, int.TryParse(_cSessoes, out var s) ? s : 0, _cPreco ?? 0, int.TryParse(_cValidade, out var v) ? v : 0));
+        if (!_rCatalogo.Ok) return;
+        Notificacoes.Sucesso(_rCatalogo.Mensagem);
+        _novoNoCatalogo = false;
+        await CarregarCatalogoAsync();
+    }
+
+    private async Task EncerrarAsync(PacoteNoCatalogo c)
+    {
+        var r = await Servico.EncerrarNoCatalogoAsync(c.Id);
+        if (r.Ok) Notificacoes.Sucesso(r.Mensagem); else Notificacoes.Erro(r.Mensagem);
+        await CarregarCatalogoAsync();
+    }
+
+    /// <summary>As parcelas como o motor divide (Dinheiro.Dividir: o centavo que sobra vai para a primeira).</summary>
+    private static string ResumoDasParcelas(decimal total, int n)
+    {
+        var v = Dinheiro.Dividir(total, n);
+        return n == 1 ? Formato.Dinheiro(total) : v[0] == v[^1] ? $"{n} × {Formato.Dinheiro(v[0])}" : $"{Formato.Dinheiro(v[0])} + {n - 1} × {Formato.Dinheiro(v[^1])}";
+    }
+
+    private static string NomeDa(SituacaoDoPacote s) => s switch
+    {
+        SituacaoDoPacote.Ativo => "Em uso",
+        SituacaoDoPacote.Esgotado => "Sessões usadas",
+        SituacaoDoPacote.Vencido => "Vencido",
+        _ => "Cancelado",
+    };
+
+    private static string TomDa(SituacaoDoPacote s) => s switch
+    {
+        SituacaoDoPacote.Ativo => "sucesso",
+        SituacaoDoPacote.Vencido => "atencao",
+        _ => "",
+    };
+}
