@@ -53,6 +53,8 @@ public class TriagemNoAtendimentoTelaTests : ContextoDasTelas
 
         t.Find("#at-queixa").GetAttribute("value").Should().Be("Dor de cabeça há dois dias", "o sistema preenche o que sabe; o médico confere");
         t.Find("#at-pas").GetAttribute("value").Should().Be("150");
+        t.Markup.Should().Contain("Veio da triagem; confira.", "o campo preenchido pela triagem avisa que é para conferir");
+        t.Find("[data-triagem] .so-leitor").TextContent.Should().Be("Risco: ", "o leitor de tela ouve o que o selo é");
         t.FindAll("[data-falha-triagem]").Should().BeEmpty();
     }
 
@@ -62,6 +64,7 @@ public class TriagemNoAtendimentoTelaTests : ContextoDasTelas
         var t = AbrirComTriagem(falha: true);
         Esperar(t, () => t.FindAll("[data-falha-triagem]").Count == 1);
         t.FindAll("[data-triagem]").Should().BeEmpty();
+        t.FindAll("[data-falha-triagem] [data-acao=tentar-triagem]").Should().ContainSingle("a falha tem a saída: tentar de novo");
         (t.Find("#at-pas").GetAttribute("value") ?? string.Empty).Should().BeEmpty("sem a triagem lida, nada é palpite");
     }
 }
