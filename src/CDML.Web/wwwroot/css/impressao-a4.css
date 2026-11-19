@@ -1,9 +1,8 @@
 /* A impressão em folha A4 (pedido do dono, 17/11): todo documento do consultório e da recepção ocupa a folha inteira, com
    margens de 2 cm, o texto na largura útil e o corpo em 12 pt (o --texto-16 do design system). Nada de cartão estreito no
-   meio da folha. A senha térmica continua no papel de 80 mm (página com nome própria). Carrega por último. */
+   meio da folha. Carrega por último. */
 
 @page { size: A4; margin: 20mm; }
-@page termica { size: 80mm 160mm; margin: 4mm; }
 
 @media print {
   /* Só o documento vai para o papel: a moldura, o cabeçalho da tela e os botões somem. */
@@ -24,6 +23,4 @@
   .declaracao__rodape { margin-top: var(--esp-48); }
   .orcamento-papel__itens th, .orcamento-papel__itens td { font-size: var(--texto-16); }
 
-  /* A senha de chegada é de impressora térmica: fica no papel de 80 mm. */
-  .papel-termico { page: termica; width: 100%; border: 0; padding: 0; }
 }

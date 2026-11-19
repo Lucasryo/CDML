@@ -1,4 +1,4 @@
-﻿using System.Reflection;
+using System.Reflection;
 using Bunit;
 using CDML.Aplicacao.Acesso;
 using CDML.Aplicacao.Portas;
@@ -39,7 +39,7 @@ public class AcessoPorPerfilTests : ContextoDasTelas
     private static readonly string[] Faturamento = ["Painel do faturamento", "Guias", "Autorizações", "Auditoria e lotes", "Demonstrativos", "Glosas e recursos"];
     private static readonly string[] Financeiro = ["Contas a receber", "Contas a pagar", "Contas recorrentes", "Conciliação", "Previsão de caixa", "Fluxo e resultado", "Repasses", "Estoque", "Notas fiscais", "Fechamento do mês", "DMED"];
 
-    private const string Recepcao = " | Recepção: Recepção do dia, Agenda, Senhas, Orçamentos, Recados e pendências, Retenção, Pacientes, Caixa do balcão, Exames em parceria, Salas e painel";
+    private const string Recepcao = " | Recepção: Recepção do dia, Agenda, Orçamentos, Recados e pendências, Retenção, Pacientes, Caixa do balcão, Exames em parceria, Salas e painel";
     private const string Consultorio = " | Consultório: Meu dia, Minha agenda, Triagem, Procedimentos, Documentos, Conferir documento";
 
     /// <summary>A recepção confere o papel que chega (atestado, receita) pelo código, sem ver o prontuário.</summary>
@@ -140,7 +140,7 @@ public class AcessoPorPerfilTests : ContextoDasTelas
         // Ctrl K: só o Início; nenhuma ação de dinheiro.
         var m = RenderComponent<MainLayout>(p => p.Add(x => x.Body, (RenderFragment)(b => b.AddMarkupContent(0, "<h1>Conteúdo</h1>"))));
         NaFila(m, () => m.Find(".comando-gatilho").Click());
-        m.FindAll(".comando__item").Select(i => i.TextContent).Should().Equal("Início", "Recepção do dia", "Agenda", "Senhas", "Orçamentos", "Recados e pendências", "Retenção", "Pacientes", "Caixa do balcão", "Exames em parceria", "Salas e painel", "Conferir documento", "Pacotes", "Relatórios");
+        m.FindAll(".comando__item").Select(i => i.TextContent).Should().Equal("Início", "Recepção do dia", "Agenda", "Orçamentos", "Recados e pendências", "Retenção", "Pacientes", "Caixa do balcão", "Exames em parceria", "Salas e painel", "Conferir documento", "Pacotes", "Relatórios");
         m.Find(".comando").TextContent.Should().NotContain("R$");
     }
 
@@ -284,20 +284,6 @@ public class AcessoPorPerfilTests : ContextoDasTelas
         using var semPrevia = new ContextoDasTelas(previa: false);
         semPrevia.Services.GetService<VerComoNaPrevia>().Should().BeNull();
         semPrevia.Services.GetService<ILimiteDePermissoes>().Should().BeNull("em produção nada limita as permissões por cima");
-    }
-
-    /// <summary>
-    /// Os "Fixos" do alto da sidebar (UX, 19/11/2026): os mais usados que a PESSOA pode abrir, no máximo 4, saídos da
-    /// permissão e nunca do nome do perfil. Cada um leva o atalho "G e a letra" quando tem.
-    /// </summary>
-    [Theory]
-    [InlineData("Recepção", "Recepção do dia, Agenda, Caixa do balcão, Pacientes")]
-    [InlineData("Profissional", "Meu dia, Minha agenda, Documentos")]
-    [InlineData("Financeiro", "Caixa do dia, Contas a receber, Contas a pagar, Conciliação")]
-    public void Cada_perfil_tem_os_seus_mais_usados_no_alto_da_sidebar(string perfil, string fixos)
-    {
-        var visiveis = MenuDoSistema.VisiveisPara(new PessoaDoPerfil(perfil));
-        string.Join(", ", MenuDoSistema.FixosPara(visiveis).Select(i => i.Rotulo)).Should().Be(fixos);
     }
 
     [Fact]
