@@ -1364,3 +1364,7 @@ body:has(.sobreposto:not([data-fantasma])) .pilha-de-avisos { z-index: var(--z-v
 .nav__tecla { display: none; margin-left: auto; font: var(--tipo-meta); color: var(--cor-texto-suave); }
 .nav__item:hover .nav__tecla, .nav__item:focus-visible .nav__tecla { display: inline; }
 .nav__item:has(.nav__conta) .nav__tecla, .app--recolhida .nav__tecla { display: none; }
+/* A lista de atalhos (tecla "?"): a tecla à esquerda, o que faz à direita. */
+.atalhos { display: grid; grid-template-columns: minmax(var(--larg-160), auto) 1fr; gap: var(--esp-8) var(--esp-16); margin: 0; align-items: center; font: var(--tipo-corpo); }
+.atalhos dt { display: flex; gap: var(--esp-4); }
+.atalhos dd { margin: 0; }

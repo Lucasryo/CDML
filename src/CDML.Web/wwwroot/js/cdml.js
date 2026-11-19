@@ -63,6 +63,7 @@
       return;
     }
     if (e.key === 'g' || e.key === 'G') { atalhoG = Date.now(); return; }
+    if (e.key === '?') { e.preventDefault(); if (moldura) moldura.invokeMethodAsync('AbrirAtalhos'); return; }
     if (e.key === '/') {
       var b = document.querySelector('[data-busca]');
       if (b) { e.preventDefault(); b.focus(); }
