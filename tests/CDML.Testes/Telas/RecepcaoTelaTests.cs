@@ -145,6 +145,29 @@ public class RecepcaoTelaTests : ContextoDasTelas
     }
 
     [Fact]
+    public void Paciente_sem_cadastro_se_pre_cadastra_dentro_do_Agendar_e_segue_escolhido()
+    {
+        var t = Abrir<Agenda>(x => x.FindAll(".pagina__cab .botao--principal").Count == 1);
+        NaFila(t, () => t.Find(".pagina__cab .botao--principal").Click());
+        Esperar(t, () => t.FindAll("#ep-busca").Count == 1);
+        NaFila(t, () => t.Find("#ep-busca").Input("Paciente Inventada Nova"));
+        NaFila(t, () => t.Find("[data-acao=pre-cadastro]").Click());
+        Esperar(t, () => t.FindAll("[data-pre-cadastro]").Count == 1);
+        t.FindAll("[data-flutuante=agendar]").Should().ContainSingle("o pré-cadastro acontece dentro do Agendar, sem sair para Pacientes");
+        t.Find("#pr-nome").GetAttribute("value").Should().Be("Paciente Inventada Nova", "o que foi digitado na busca vira o nome");
+
+        NaFila(t, () => t.Find("[data-acao=salvar-pre-cadastro]").Click());
+        Esperar(t, () => t.FindAll("[data-pre-cadastro] [data-erro-campo]").Count > 0);
+
+        NaFila(t, () => t.Find("#pr-nascimento").Change("10/03/1990"));
+        NaFila(t, () => t.Find("#pr-telefone").Input("(00) 90000-1234"));
+        NaFila(t, () => t.Find("[data-acao=salvar-pre-cadastro]").Click());
+        Esperar(t, () => t.FindAll("[data-paciente-escolhido]").Count == 1);
+        t.Find("#ep-escolhido").TextContent.Should().Contain("Paciente Inventada Nova", "cadastrado, o paciente já fica escolhido no Agendar");
+        t.FindAll("[data-pre-cadastro]").Should().BeEmpty();
+    }
+
+    [Fact]
     public void Agendar_nasce_particular_e_o_convenio_e_a_excecao()
     {
         var t = Abrir<Agenda>(x => x.FindAll(".pagina__cab .botao--principal").Count == 1);

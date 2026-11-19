@@ -174,6 +174,13 @@
           if (botao) botao.focus();
         }
         return novo;
+      },
+      /* Verdadeiro só na primeira vez neste navegador (a dica única do menu recolhido; cookie de um ano, como o menu); depois, falso. */
+      primeiraVez: function (chave) {
+        var nome = 'cdml-visto-' + chave;
+        if (document.cookie.split('; ').some(function (c) { return c.indexOf(nome + '=') === 0; })) return false;
+        document.cookie = nome + '=1; path=/; max-age=31536000; samesite=lax';
+        return true;
       }
     },
     trocarTema: function () {
