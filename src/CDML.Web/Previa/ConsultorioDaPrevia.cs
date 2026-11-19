@@ -66,7 +66,7 @@ public sealed partial class ConsultorioDaPrevia
 
     public IConsultorioNaTela Servico(IServiceProvider sp) => new Na(this,
         sp.GetRequiredService<IAgendaNaTela>(), sp.GetRequiredService<IFilaNaTela>(), sp.GetRequiredService<IPacientesNaTela>(),
-        sp.GetRequiredService<IUsuarioAtual>(), sp.GetRequiredService<IRelogio>());
+        sp.GetRequiredService<IUsuarioAtual>(), sp.GetRequiredService<IRelogio>(), sp.GetRequiredService<RecepcaoDaPrevia>(), sp.GetRequiredService<TriagemDaPrevia>(), sp);
 
     /// <summary>O histórico inventado (e fixo por paciente): três consultas antigas com a mesma profissional e um exame anexado.</summary>
     internal void SemearHistorico(Guid pacienteId, string paciente, string profissional, DateOnly hoje)
@@ -116,7 +116,8 @@ public sealed partial class ConsultorioDaPrevia
         "<text x='24' y='96' font-family='sans-serif' font-size='16' fill='#52606d'>Hemoglobina 13,8 g/dL · Leucócitos 6.400/mm³</text>" +
         "<text x='24' y='128' font-family='sans-serif' font-size='16' fill='#52606d'>Plaquetas 240.000/mm³ · dentro da referência</text></svg>");
 
-    private sealed class Na(ConsultorioDaPrevia banco, IAgendaNaTela agenda, IFilaNaTela fila, IPacientesNaTela pacientes, IUsuarioAtual usuario, IRelogio relogio) : IConsultorioNaTela
+    private sealed class Na(ConsultorioDaPrevia banco, IAgendaNaTela agenda, IFilaNaTela fila, IPacientesNaTela pacientes, IUsuarioAtual usuario, IRelogio relogio,
+        RecepcaoDaPrevia recepcao, TriagemDaPrevia triagem, IServiceProvider sp) : IConsultorioNaTela
     {
         private const string Clinica = "Centro Médico Lagomar (prévia)";
 
@@ -173,12 +174,22 @@ public sealed partial class ConsultorioDaPrevia
                 linhas.Add(new LinhaDaFilaDoConsultorio(a.AgendamentoId, registro?.Id, a.PacienteId, a.Paciente, ficha?.Idade, a.Inicio, a.SemHorario,
                     a.Tipo == TipoDeAgendamento.Retorno ? "Retorno" : "Consulta", a.ConvenioId is null, a.Convenio, situacao, chegou, registro?.ChamadoEm ?? a.ChamadoEm,
                     a.Chamadas, a.Sala, Math.Max(0, (int)(ate - chegou).TotalMinutes), (int)a.Prioridade, a.MotivosDaPrioridade ?? [],
-                    // Prévia: quem espera foi triado (o risco aparece no Meu dia, como no sistema real com a enfermagem).
-                    situacao == SituacaoDoAtendimentoClinico.Aguardando ? (linhas.Count % 2 == 0 ? ClassificacaoDeRisco.Urgente : ClassificacaoDeRisco.NaoUrgente) : null));
+                    // O risco é o que a enfermagem gravou na triagem da prévia (como no sistema real); sem triagem, sem selo.
+                    triagem.ClassificacaoDe(a.AgendamentoId)));
             }
 
             return new FilaDoConsultorio(true, null, minha.Profissional, minha.Hoje,
                 linhas.OrderBy(l => l.Situacao == SituacaoDoAtendimentoClinico.Finalizado).ThenByDescending(l => l.NivelDePrioridade).ThenBy(l => l.ChegouEm).ToList());
+        }
+
+        /// <summary>A agenda da recepção com a permissão de registrar a chegada: o consultório confere a de atender antes (B26).</summary>
+        private IAgendaNaTela AgendaDaRecepcao => _agendaDaRecepcao ??= recepcao.AgendaParaOConsultorio(sp);
+        private IAgendaNaTela? _agendaDaRecepcao;
+
+        /// <summary>O histórico inventado só para o paciente da semente da prévia; quem foi cadastrado agora começa vazio (B21).</summary>
+        private void Semear(Guid pacienteId, string paciente, string profissional, DateOnly hoje)
+        {
+            if (!recepcao.CadastradoNaDemonstracao(pacienteId)) banco.SemearHistorico(pacienteId, paciente, profissional, hoje);
         }
 
         private async Task<(Registro? Registro, ResultadoDaAcao? Recusa)> AbrirAsync(Guid agendamentoId, CancellationToken ct)
@@ -199,7 +210,7 @@ public sealed partial class ConsultorioDaPrevia
                 Situacao = SituacaoDoAtendimentoClinico.Aguardando,
             };
             banco.Atendimentos[r.Id] = r;
-            banco.SemearHistorico(l.PacienteId, l.Paciente, r.Profissional, fila.Hoje);
+            Semear(l.PacienteId, l.Paciente, r.Profissional, fila.Hoje);
             return (r, null);
         }
 
@@ -222,7 +233,7 @@ public sealed partial class ConsultorioDaPrevia
             if (r is null) return recusa!;
             if (r.Situacao is SituacaoDoAtendimentoClinico.Aguardando or SituacaoDoAtendimentoClinico.Chamado)
             {
-                await agenda.IniciarAtendimentoAsync(agendamentoId, ct);
+                await AgendaDaRecepcao.IniciarAtendimentoAsync(agendamentoId, ct);
                 r.Situacao = SituacaoDoAtendimentoClinico.EmAtendimento;
                 r.IniciadoEm = relogio.Agora;
             }
@@ -274,11 +285,18 @@ public sealed partial class ConsultorioDaPrevia
                 r.EvolucaoAlteradaEm = relogio.Agora;
             }
 
-            if (r.IniciadoEm is null) await agenda.IniciarAtendimentoAsync(r.AgendamentoId, ct);
-            await agenda.MarcarAtendidoAsync(r.AgendamentoId, ct);
+            // B26: o "em atendimento" e o "atendido" chegam à recepção (a Recepção do dia e o Início acompanham o consultório).
+            if (r.IniciadoEm is null) await AgendaDaRecepcao.IniciarAtendimentoAsync(r.AgendamentoId, ct);
+            await AgendaDaRecepcao.MarcarAtendidoAsync(r.AgendamentoId, ct);
+            // A frase diz a verdade: quem pagou ao marcar ou na chegada não tem nada a receber; sem valor inventado.
+            var pago = (await agenda.MinhaAgendaAsync(relogio.Hoje, ct)).Dias.SelectMany(d => d.Agendamentos).FirstOrDefault(x => x.AgendamentoId == r.AgendamentoId)?.Pago == true;
+            var primeiro = r.Paciente.Split(' ')[0];
             var cobranca = r.Particular
-                ? new CobrancaDoAtendimento(true, r.Tipo == "Retorno" ? 0m : 180m, r.Tipo == "Retorno" ? "Retorno em 30 dias (sem cobrança)" : "Consulta particular",
-                    r.Tipo == "Retorno" ? "Retorno sem cobrança: o balcão só registra a saída." : $"R$ 180,00 a receber no balcão ({r.Paciente.Split(' ')[0]}).")
+                ? r.Tipo == "Retorno"
+                    ? new CobrancaDoAtendimento(true, 0m, "Retorno (sem cobrança)", "Retorno sem cobrança: o balcão só registra a saída.")
+                    : pago
+                        ? new CobrancaDoAtendimento(true, null, "Consulta particular", $"Consulta já paga ({primeiro}): nada a receber no balcão.")
+                        : new CobrancaDoAtendimento(true, null, "Consulta particular", $"A receber no balcão ({primeiro}): a recepção cobra na saída.")
                 : null;
             var final = new AtendimentoFinalizado(r.Id, r.FinalizadoEm!.Value, cobranca, r.Particular ? null : $"Guia de {r.Convenio} pendente para o faturamento.");
             return new FinalizacaoNaTela(ResultadoDaAcao.Feito(cobranca?.Frase ?? final.GuiaPendente!, r.Id, cobranca?.ValorDaTabela), final);
@@ -373,7 +391,7 @@ public sealed partial class ConsultorioDaPrevia
             var nome = await NomeAsync(pacienteId, ct);
             if (nome is null) return null;
             var minha = await MinhaAsync(ct);
-            banco.SemearHistorico(pacienteId, nome, minha?.Profissional ?? "Dra. Lívia Moraes", relogio.Hoje);
+            Semear(pacienteId, nome, minha?.Profissional ?? "Dra. Lívia Moraes", relogio.Hoje);
             var prontuario = await LeProntuarioAsync(ct);
             var itens = new List<ItemDoHistorico>();
             foreach (var r in banco.Atendimentos.Values.Where(r => r.PacienteId == pacienteId))
@@ -405,8 +423,8 @@ public sealed partial class ConsultorioDaPrevia
             var ultima = banco.Atendimentos.Values.Where(r => r.PacienteId == pacienteId && r.Situacao == SituacaoDoAtendimentoClinico.Finalizado).MaxBy(r => r.Data);
             var resumo = prontuario
                 ? new ResumoClinico(ultima?.Data, ultima?.Profissional,
-                    banco.Resumos.TryGetValue(pacienteId, out var rs) ? rs.Alergias : "Dipirona (urticária)",
-                    banco.Resumos.TryGetValue(pacienteId, out var rm) ? rm.MedicamentosEmUso : "Losartana 50 mg, 1 vez ao dia",
+                    banco.Resumos.TryGetValue(pacienteId, out var rs) ? rs.Alergias : recepcao.CadastradoNaDemonstracao(pacienteId) ? null : "Dipirona (urticária)",
+                    banco.Resumos.TryGetValue(pacienteId, out var rm) ? rm.MedicamentosEmUso : recepcao.CadastradoNaDemonstracao(pacienteId) ? null : "Losartana 50 mg, 1 vez ao dia",
                     relogio.Agora.AddDays(-30), minha?.Profissional)
                 : null;
             return new HistoricoDoPaciente(pacienteId, nome, prontuario, resumo, itens.OrderByDescending(i => i.Em).ToList());
@@ -417,7 +435,7 @@ public sealed partial class ConsultorioDaPrevia
             if (await NomeAsync(pacienteId, ct) is { } nomeDoPaciente)
             {
                 var minha = await MinhaAsync(ct);
-                banco.SemearHistorico(pacienteId, nomeDoPaciente, minha?.Profissional ?? "Dra. Lívia Moraes", relogio.Hoje);
+                Semear(pacienteId, nomeDoPaciente, minha?.Profissional ?? "Dra. Lívia Moraes", relogio.Hoje);
             }
 
             return banco.Anexos.Values.Where(a => a.PacienteId == pacienteId).Select(a => a.Dados).OrderByDescending(a => a.EnviadoEm).ToList();

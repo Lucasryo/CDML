@@ -44,7 +44,7 @@ public sealed class ClinicoDaPrevia
     ];
 
     public IClinicoNaTela Servico(IServiceProvider sp) => new Servicos(this, sp.GetRequiredService<IConsultorioNaTela>(), sp.GetRequiredService<IUsuarioAtual>(),
-        sp.GetRequiredService<IRelogio>());
+        sp.GetRequiredService<IRelogio>(), sp.GetRequiredService<RecepcaoDaPrevia>());
 
     private static string SemAcento(string s)
     {
@@ -54,7 +54,8 @@ public sealed class ClinicoDaPrevia
         return b.ToString().ToLowerInvariant();
     }
 
-    private List<AlergiaOuProblemaNaTela> DoPaciente(Guid pacienteId, DateTimeOffset agora) => _problemas.GetOrAdd(pacienteId, _ =>
+    /// <summary>As alergias e problemas inventados só para o paciente da semente; quem foi cadastrado agora começa sem nenhum (B21).</summary>
+    private List<AlergiaOuProblemaNaTela> DoPaciente(Guid pacienteId, DateTimeOffset agora, bool daSemente) => _problemas.GetOrAdd(pacienteId, _ => !daSemente ? [] :
     [
         new(Guid.NewGuid(), TipoDeProblema.Alergia, "Dipirona", GravidadeDaAlergia.Grave, SituacaoDoProblema.Ativo, "Dra. Lívia Moraes", agora.AddDays(-210), null, null, null),
         new(Guid.NewGuid(), TipoDeProblema.Problema, "Hipertensão arterial", null, SituacaoDoProblema.Ativo, "Dra. Lívia Moraes", agora.AddDays(-400), null, null, null),
@@ -63,13 +64,13 @@ public sealed class ClinicoDaPrevia
         new(Guid.NewGuid(), TipoDeProblema.Problema, "Lombalgia aguda", null, SituacaoDoProblema.Resolvido, "Dra. Lívia Moraes", agora.AddDays(-150), "Dra. Lívia Moraes", agora.AddDays(-120), null),
     ]);
 
-    private sealed class Servicos(ClinicoDaPrevia banco, IConsultorioNaTela consultorio, IUsuarioAtual usuario, IRelogio relogio) : IClinicoNaTela
+    private sealed class Servicos(ClinicoDaPrevia banco, IConsultorioNaTela consultorio, IUsuarioAtual usuario, IRelogio relogio, RecepcaoDaPrevia recepcao) : IClinicoNaTela
     {
         public Task<IReadOnlyList<AlergiaOuProblemaNaTela>> ProblemasAsync(Guid pacienteId, CancellationToken ct = default)
         {
             lock (banco._trava)
             {
-                IReadOnlyList<AlergiaOuProblemaNaTela> l = banco.DoPaciente(pacienteId, relogio.Agora)
+                IReadOnlyList<AlergiaOuProblemaNaTela> l = banco.DoPaciente(pacienteId, relogio.Agora, !recepcao.CadastradoNaDemonstracao(pacienteId))
                     .OrderBy(p => p.Situacao).ThenBy(p => p.Tipo).ThenByDescending(p => p.RegistradoEm).ToList();
                 return Task.FromResult(l);
             }
@@ -86,7 +87,7 @@ public sealed class ClinicoDaPrevia
 
             lock (banco._trava)
             {
-                var lista = banco.DoPaciente(pacienteId, relogio.Agora);
+                var lista = banco.DoPaciente(pacienteId, relogio.Agora, !recepcao.CadastradoNaDemonstracao(pacienteId));
                 if (lista.Any(p => p.Situacao == SituacaoDoProblema.Ativo && p.Tipo == informado.Tipo && SemAcento(p.Descricao) == SemAcento(descricao)))
                 {
                     return Task.FromResult(ResultadoDaAcao.Recusado("Nada foi gravado.", new Dictionary<string, string> { ["Descricao"] = "Já está na lista, ativo." }));
@@ -128,7 +129,7 @@ public sealed class ClinicoDaPrevia
         {
             lock (banco._trava)
             {
-                var alergias = banco.DoPaciente(pacienteId, relogio.Agora).Where(p => p.Tipo == TipoDeProblema.Alergia && p.Situacao == SituacaoDoProblema.Ativo).ToList();
+                var alergias = banco.DoPaciente(pacienteId, relogio.Agora, !recepcao.CadastradoNaDemonstracao(pacienteId)).Where(p => p.Tipo == TipoDeProblema.Alergia && p.Situacao == SituacaoDoProblema.Ativo).ToList();
                 var alertas = new List<AlertaDeAlergia>();
                 for (var i = 0; i < itens.Count; i++)
                 {
@@ -210,7 +211,7 @@ public sealed class ClinicoDaPrevia
             List<string> alergias;
             lock (banco._trava)
             {
-                alergias = banco.DoPaciente(pacienteId, relogio.Agora).Where(p => p.Tipo == TipoDeProblema.Alergia && p.Situacao == SituacaoDoProblema.Ativo).Select(p => p.Descricao).ToList();
+                alergias = banco.DoPaciente(pacienteId, relogio.Agora, !recepcao.CadastradoNaDemonstracao(pacienteId)).Where(p => p.Tipo == TipoDeProblema.Alergia && p.Situacao == SituacaoDoProblema.Ativo).Select(p => p.Descricao).ToList();
             }
 
             var copia = new CopiaDoProntuario(pacienteId, historico.Paciente, null, relogio.Agora, usuario.Nome, alergias, historico.Resumo?.MedicamentosEmUso,
