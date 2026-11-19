@@ -208,6 +208,13 @@ trabalhar que funcionou e os erros que custaram caro em outro sistema de clínic
 - **Nada de leituras em paralelo no mesmo `DbContext`.** No Blazor Server, `Task.WhenAll` de leituras é suspeito.
 - **Custo declarado.** Antes de criar workflow, agendamento ou robô, diga quanto ele custa por mês.
 
+## Lições do próprio CDML
+
+Leia também [`docs/agentes/licoes-do-cdml.md`](docs/agentes/licoes-do-cdml.md). Ele traz as decisões do dono que ficam e as
+que ele rejeitou, os defeitos que voltaram (números que não batem, botão mudo, um erro por clique, F5 que repete a ação), os
+erros de processo que custaram horas (teste que trava numa confirmação não respondida, seletor velho, prévia com fontes
+diferentes) e a lista do que conferir antes de abrir o PR. Quem aprende algo novo acrescenta ali, no mesmo PR.
+
 ## Decisões
 
 Registradas em `docs/decisoes/`, nas quatro lentes. O contexto da cliente está em

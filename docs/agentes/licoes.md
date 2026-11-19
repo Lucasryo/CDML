@@ -3,7 +3,8 @@
 Estas lições vêm de outro sistema de clínica feito pelo mesmo autor, em .NET 8 e PostgreSQL. O time viveu cada uma delas.
 Aqui ficam só as que valem para o CDML. Não há aqui marca, nome, endereço nem dado do outro projeto, e nada disso entra
 neste repositório. Regras de convênio de lá não são verdade para a Lagomar: são hipóteses a confirmar com a clínica.
-Quando uma lição bate com uma decisão já registrada em `docs/decisoes/`, vale a decisão do CDML.
+Quando uma lição bate com uma decisão já registrada em `docs/decisoes/`, vale a decisão do CDML. O que o time aprendeu
+no próprio CDML está em [`licoes-do-cdml.md`](licoes-do-cdml.md).
 
 ## 1. Como o dono trabalha
 
