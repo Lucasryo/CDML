@@ -3,6 +3,7 @@ using CDML.Aplicacao.Portas;
 using CDML.Web.Design;
 using FluentAssertions;
 using Microsoft.Extensions.DependencyInjection;
+using CDML.Web.Telas.Configuracao;
 using Tela = CDML.Web.Telas.Configuracao.Profissionais;
 
 namespace CDML.Testes.Telas;
@@ -20,9 +21,9 @@ public class ProfissionaisTelaTests : ContextoDasTelas
     private static void Preencher(IRenderedComponent<Tela> t, string nome, string conselho, string numero, string uf, string cbo)
     {
         t.Find("#pr-nome").Input(nome);
-        t.Find("#pr-conselho").Input(conselho);
+        EscolherNoChip(t, "pr-conselho", conselho);
         t.Find("#pr-numero").Input(numero);
-        t.Find("#pr-uf").Input(uf);
+        EscolherNoChip(t, "pr-uf", uf);
         t.Find("#pr-cbo").Input(cbo);
     }
 
@@ -59,13 +60,7 @@ public class ProfissionaisTelaTests : ContextoDasTelas
         t.Find("[data-acao=novo-profissional]").Click();
         Esperar(t, () => t.FindAll("#pr-nome").Count == 1);
 
-        Preencher(t, "Dra. Lívia Campos", "XYZ", "000505", "SP", "225125");
-        t.Find("[data-acao=salvar-profissional]").Click();
-        Esperar(t, () => t.FindAll("#pr-conselho-erro").Count == 1);
-        t.Find("#pr-conselho-erro").TextContent.Should().Contain("Conselho fora da tabela do TISS");
-
-        t.Find("#pr-conselho").Input("CRM");
-        t.Find("#pr-cbo").Input("2251");
+        Preencher(t, "Dra. Lívia Campos", "CRM", "000505", "SP", "2251");
         t.Find("[data-acao=salvar-profissional]").Click();
         Esperar(t, () => t.FindAll("#pr-cbo-erro").Count == 1);
         t.Find("#pr-cbo-erro").TextContent.Should().Be("O CBO tem 6 números.");
@@ -101,17 +96,51 @@ public class ProfissionaisTelaTests : ContextoDasTelas
     {
         var t = Abrir();
         t.Find("[data-acao=novo-profissional]").Click();
-        Esperar(t, () => t.FindAll("#pr-especialidade option").Count > 1);
+        Esperar(t, () => t.FindAll("#pr-especialidade").Count == 1);
+        t.Find("#pr-especialidade").TagName.Should().Be("BUTTON", "é escolha no pop-out, não texto livre nem select nativo");
 
-        var opcoes = t.FindAll("#pr-especialidade option").Select(o => o.TextContent).ToList();
-        opcoes.Should().Contain(["Pediatria · Pediatra", "Fonoaudiologia · Fonoaudiólogo(a)", "Psicologia · Psicólogo(a)", "Coleta de exames · Responsável pela coleta"]).And.NotContain(o => o.Contains("Cardiologia", StringComparison.Ordinal));
-        t.Find("#pr-especialidade").TagName.Should().Be("SELECT", "é escolha da lista, não texto livre");
+        NaFila(t, () => t.Find("#pr-especialidade").Click());
+        Esperar(t, () => t.FindAll("[data-escolha-popout=pr-especialidade] [role=option]").Count > 1);
+        var opcoes = t.FindAll("[data-escolha-popout=pr-especialidade] [role=option]").Select(o => o.TextContent).ToList();
+        opcoes[0].Should().Contain("Nenhuma", "dá para tirar a especialidade");
+        opcoes.Should().Contain(o => o.Contains("Pediatria", StringComparison.Ordinal) && o.Contains("Pediatra", StringComparison.Ordinal))
+            .And.Contain(o => o.Contains("Fonoaudiologia", StringComparison.Ordinal))
+            .And.NotContain(o => o.Contains("Cardiologia", StringComparison.Ordinal));
+        NaFila(t, () => t.Find("#pr-especialidade").Click());
+        Esperar(t, () => t.FindAll("[data-escolha-popout=pr-especialidade]").Count == 0);
 
         Preencher(t, "Dra. Bruna Exemplo", "CRM", "000606", "SP", "225124");
-        t.Find("#pr-especialidade").Change("Pediatria");
+        EscolherNoChip(t, "pr-especialidade", "Pediatria");
         t.Find("[data-acao=salvar-profissional]").Click();
         Esperar(t, () => t.FindAll("[data-profissional='000606']").Count == 1);
         t.Find("[data-profissional='000606']").TextContent.Should().Contain("Pediatria");
+    }
+
+    [Fact]
+    public void Conselho_e_UF_se_escolhem_da_tabela_do_TISS_e_o_novo_vem_com_a_UF_da_clinica()
+    {
+        var t = Abrir();
+        t.Find("[data-acao=novo-profissional]").Click();
+        Esperar(t, () => t.FindAll("#pr-uf").Count == 1);
+
+        t.Find("#pr-conselho").TagName.Should().Be("BUTTON", "a sigla vai na guia como código: não se digita");
+        t.Find("#pr-uf").TagName.Should().Be("BUTTON");
+        t.Find("#pr-conselho").TextContent.Should().Contain("CRM");
+        t.Find("#pr-uf").TextContent.Should().Contain("SP", "a UF mais usada no cadastro já vem escolhida");
+
+        NaFila(t, () => t.Find("#pr-uf").Click());
+        Esperar(t, () => t.FindAll("[data-escolha-popout=pr-uf] [role=option]").Count == 27);
+        NaFila(t, () => t.Find("[data-escolha-popout=pr-uf] [data-escolha-busca]").Input("rio"));
+        Esperar(t, () => t.FindAll("[data-escolha-popout=pr-uf] [role=option]").Count == 3);
+        t.FindAll("[data-escolha-popout=pr-uf] [role=option]").Select(o => o.GetAttribute("data-opcao")).Should().BeEquivalentTo(["RJ", "RN", "RS"]);
+    }
+
+    [Fact]
+    public void Sigla_antiga_fora_da_tabela_aparece_marcada_para_ser_trocada()
+    {
+        EscolhasDoConselho.Ufs("XX")[0].Should().Be(new OpcaoDeEscolha("XX", "XX", "fora da tabela do TISS: escolha outro"));
+        EscolhasDoConselho.Ufs("rj").Should().HaveCount(27, "a sigla em minúscula é a mesma UF");
+        EscolhasDoConselho.Conselhos(null).Select(o => o.Valor).Should().StartWith(["CRM", "CRP"]).And.EndWith("OUTROS").And.HaveCount(15);
     }
 
     [Fact]

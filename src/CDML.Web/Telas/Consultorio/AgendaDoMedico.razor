@@ -54,8 +54,9 @@
         }
     </section>
 
-    <Flutuante Aberto="_bloqueio is not null" OnFechar="() => _bloqueio = null" Id="fechar-horario" Tipo="modal modal--dialogo" Titulo="Fechar horário"
+    <Flutuante Aberto="_bloqueio is not null" OnFechar="() => _bloqueio = null" Id="fechar-horario" Tipo="modal modal--acao modal--detalhe" Titulo="Fechar horário"
                Subtitulo="Ninguém marca paciente com você no período.">
+        <Miniatura><Icone Nome="cadeado" /></Miniatura>
         <ChildContent>
             @if (_bloqueio is { } f)
             {
@@ -72,8 +73,9 @@
         <Rodape><Botao OnClick="() => _bloqueio = null">Cancelar</Botao><Botao Tipo="principal" OnClick="BloquearAsync" RotuloAoGravar="Fechando…" data-acao="confirmar-bloqueio">Fechar horário</Botao></Rodape>
     </Flutuante>
 
-    <Flutuante Aberto="_ausencia is not null" OnFechar="() => _ausencia = null" Id="avisar-ausencia" Tipo="modal modal--dialogo" Titulo="Avisar ausência"
+    <Flutuante Aberto="_ausencia is not null" OnFechar="() => _ausencia = null" Id="avisar-ausencia" Tipo="modal modal--acao modal--detalhe" Titulo="Avisar ausência"
                Subtitulo="A recepção recebe o aviso na Mesa, com os pacientes afetados.">
+        <Miniatura><Icone Nome="atencao" /></Miniatura>
         <ChildContent>
             @if (_ausencia is { } f)
             {
