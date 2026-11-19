@@ -162,14 +162,15 @@ public static partial class RegrasDaAlergia
     /// aviso; não substitui a conferência de quem prescreve. Cefalosporina fica fora do grupo das penicilinas, de propósito.
     /// </summary>
     private static readonly Dictionary<string, string> Sinonimos = Agrupar(
-        ["acetilsalicilico", "aas", "aspirina", "melhoral", "somalgin"],
-        ["dipirona", "metamizol", "novalgina", "anador"],
+        ["acetilsalicilico", "aas", "aspirina", "melhoral", "somalgin", "doril"],
+        ["dipirona", "metamizol", "novalgina", "anador", "dorflex", "neosaldina", "lisador"],
         ["penicilina", "penicilinas", "amoxicilina", "amoxil", "ampicilina", "benzetacil", "benzilpenicilina", "oxacilina"],
         ["paracetamol", "acetaminofeno", "tylenol"],
-        ["ibuprofeno", "advil", "alivium"],
+        ["ibuprofeno", "advil", "alivium", "buscofem"],
         ["diclofenaco", "voltaren", "cataflam"],
         ["sulfametoxazol", "sulfa", "bactrim"],
-        ["cefalexina", "keflex"]);
+        ["cefalexina", "keflex"],
+        ["naproxeno", "flanax"]);
 
     private static Dictionary<string, string> Agrupar(params string[][] grupos) =>
         grupos.SelectMany(g => g.Select(t => (t, g[0]))).ToDictionary(x => x.t, x => x.Item2, StringComparer.Ordinal);
