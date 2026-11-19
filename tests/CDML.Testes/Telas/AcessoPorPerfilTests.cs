@@ -56,11 +56,11 @@ public class AcessoPorPerfilTests : ContextoDasTelas
     {
         { "Master", InicioComRecados + Recepcao + Consultorio + " | Particular: Caixa do dia, Pacotes, Régua de cobrança | Financeiro: " + string.Join(", ", Financeiro)
             + " | Faturamento: " + string.Join(", ", Faturamento) + Gestao + " | Análise: Indicadores"
-            + " | Cadastros: Primeira configuração, Convênios e preços, Tabela do particular, Profissionais da clínica, Especialidades e exames, Cadastros, Usuários e acessos, Integrações, Exportar os dados" },
+            + " | Cadastros: Primeira configuração, Convênios e preços, Tabela do particular, Profissionais da clínica, Especialidades e exames, Cadastros, Usuários e acessos, Integrações, Importar planilhas, Exportar os dados" },
         // O Gerente configura o financeiro (15/11/2026): vê a Primeira configuração e as Integrações (só PIX, feriados e dados da clínica).
         { "Gerente", InicioComRecados + Recepcao + Consultorio + " | Particular: Caixa do dia, Pacotes, Régua de cobrança | Financeiro: " + string.Join(", ", Financeiro)
             + " | Faturamento: " + string.Join(", ", Faturamento) + Gestao + " | Análise: Indicadores"
-            + " | Cadastros: Primeira configuração, Convênios e preços, Tabela do particular, Profissionais da clínica, Especialidades e exames, Cadastros, Integrações, Exportar os dados" },
+            + " | Cadastros: Primeira configuração, Convênios e preços, Tabela do particular, Profissionais da clínica, Especialidades e exames, Cadastros, Integrações, Importar planilhas, Exportar os dados" },
         { "Financeiro", InicioComRecados + " | Particular: Caixa do dia, Pacotes, Régua de cobrança | Financeiro: " + string.Join(", ", Financeiro)
             + " | Faturamento: " + string.Join(", ", Faturamento) + " | Análise: Indicadores | Cadastros: Convênios e preços, Tabela do particular, Profissionais da clínica, Cadastros, Exportar os dados" },
         // "Gerência configura" (16/11/2026): especialidades e tipos são da gerência; a recepção não vê o módulo Cadastros.

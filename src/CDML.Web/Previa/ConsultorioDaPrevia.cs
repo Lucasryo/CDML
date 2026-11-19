@@ -295,6 +295,8 @@ public sealed partial class ConsultorioDaPrevia
             if (Editavel(atendimentoId, out var r) is { } recusa) return Task.FromResult(recusa);
             var limpos = (itens ?? []).Select(i => i.Trim()).Where(i => i.Length > 0).ToList();
             if (limpos.Count == 0) return Task.FromResult(Campo("Itens", "Escreva ao menos um medicamento, com a dose."));
+            try { CDML.Dominio.Consultorio.RegrasDaNotificacaoDeReceita.Conferir(limpos); }
+            catch (CDML.Dominio.Financeiro.RegraVioladaException e) { return Task.FromResult(Campo("Itens", e.Message)); }
             var p = new PrescricaoNaTela(Guid.NewGuid(), limpos, string.IsNullOrWhiteSpace(orientacoes) ? null : orientacoes.Trim(), r!.Profissional, relogio.Agora);
             r.Prescricoes.Add(p);
             return Task.FromResult(ResultadoDaAcao.Feito("Receita pronta para imprimir", p.Id));

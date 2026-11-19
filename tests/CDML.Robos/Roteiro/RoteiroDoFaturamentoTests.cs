@@ -20,7 +20,7 @@ public sealed class RoteiroDoFaturamentoTests(AmbienteDosRobos ambiente) : RoboB
         prontas.Should().BePositive("a prévia tem guias prontas para baixar");
 
         s.Passo("aba Prontas para baixar: abrir a primeira guia");
-        await p.Locator("#aba-pronta").ClickAsync();
+        await Ajuda.AbaAsync(p.Locator("#aba-pronta"));
         var guia = p.GetByRole(AriaRole.Checkbox, new() { NameRegex = new("^Marcar guia") }).First;
         var paciente = guia.Locator("xpath=following::button[1]");
         var nomeDoPaciente = (await paciente.InnerTextAsync()).Trim();
@@ -46,7 +46,7 @@ public sealed class RoteiroDoFaturamentoTests(AmbienteDosRobos ambiente) : RoboB
         await Expect(p.Locator("#aba-baixada")).ToContainTextAsync((baixadas + 1).ToString(Ajuda.PtBr));
 
         s.Passo("a busca pelo número do portal acha a guia");
-        await p.Locator("#aba-todas").ClickAsync();
+        await Ajuda.AbaAsync(p.Locator("#aba-todas"));
         await p.Locator("#g-busca").FillAsync(numeroNoPortal);
         await s.EsperarAsync();
         await Expect(p.GetByRole(AriaRole.Button, new() { Name = nomeDoPaciente, Exact = true })).ToBeVisibleAsync();
