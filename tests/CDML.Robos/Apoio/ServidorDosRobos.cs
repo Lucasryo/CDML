@@ -97,7 +97,7 @@ public sealed partial class ServidorDosRobos : IAsyncDisposable
         for (var i = 0; i < linhas.Length; i++)
         {
             if ((linhas[i].StartsWith("fail:", StringComparison.Ordinal) || linhas[i].StartsWith("crit:", StringComparison.Ordinal))
-                && !EhRuidoDeDesconexao(linhas, i))
+                && !EhRuidoDeDesconexao(linhas, i) && !EhPermissaoDoVerComo(linhas, i))
             {
                 // A linha seguinte traz a mensagem; o resto (a pilha) fica no servidor.log.
                 var mensagem = i + 1 < linhas.Length ? linhas[i + 1].Trim() : "";
@@ -119,6 +119,19 @@ public sealed partial class ServidorDosRobos : IAsyncDisposable
         return trecho.Contains("Microsoft.JSInterop.JSDisconnectedException", StringComparison.Ordinal)
                || (trecho.Contains("System.Threading.Tasks.TaskCanceledException", StringComparison.Ordinal)
                    && trecho.Contains("RemoteNavigationManager", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// Ruído da prévia, não defeito: o "ver como" troca o usuário da prévia para TODOS os circuitos, e o circuito da tela
+    /// anterior (o servidor o guarda alguns minutos depois que o navegador sai) relê no relógio dele (a fila a cada 30 s) já
+    /// como o perfil novo e recebe "Você não tem permissão". Na clínica de verdade, cada circuito tem o próprio usuário.
+    /// Fica restrito à recusa de permissão (UnauthorizedAccessException ou a frase dela).
+    /// </summary>
+    private static bool EhPermissaoDoVerComo(string[] linhas, int inicio)
+    {
+        var trecho = string.Join('\n', linhas.Skip(inicio).Take(8));
+        return trecho.Contains("System.UnauthorizedAccessException", StringComparison.Ordinal)
+               || trecho.Contains("Você não tem permissão para esta ação", StringComparison.Ordinal);
     }
 
     public async ValueTask DisposeAsync()

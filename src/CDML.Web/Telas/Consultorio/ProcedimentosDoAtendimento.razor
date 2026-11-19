@@ -1,6 +1,7 @@
 @using CDML.Aplicacao.Consultorio
 @inject IConsultorioV8NaTela Servico
 @inject Notificacoes Notificacoes
+@inject Dialogos Dialogos
 @inject ILogger<ProcedimentosDoAtendimento> Log
 @* Procedimentos com valor (v8): o que o profissional fez além da consulta, da tabela do particular, com a quantidade. A conta é
    a mesma que o balcão vai propor (consulta + procedimentos). Convênio: o procedimento vai na guia, nada aqui. *@
@@ -110,6 +111,7 @@
 
     private async Task TirarAsync(ProcedimentoMarcado p)
     {
+        if (!await Dialogos.ConfirmarAsync($"Tirar {p.Descricao} deste atendimento?", "Sai da conta que o balcão vai cobrar.", "Tirar")) return;
         var r = await Servico.RemoverProcedimentoAsync(Atendimento.Id, p.Id);
         if (r.Ok) Notificacoes.Sucesso(r.Mensagem); else Notificacoes.Erro(r.Mensagem);
         await CarregarAsync();

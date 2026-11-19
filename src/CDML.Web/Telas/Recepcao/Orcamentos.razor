@@ -10,6 +10,7 @@
 @inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject Notificacoes Notificacoes
+@inject Dialogos Dialogos
 @inject NavigationManager Nav
 @inject ILogger<Orcamentos> Log
 @* Orçamentos do particular (v8 A): itens da Tabela do particular com o valor do dia, desconto em reais, validade e o total. Imprime
@@ -336,6 +337,7 @@
 
     private async Task RecusarAsync(OrcamentoNaTela o)
     {
+        if (!await Dialogos.ConfirmarAsync($"Marcar o orçamento {o.Numero} de {o.Nome} como recusado?", "Ele sai dos abertos e não vira mais pacote nem cobrança.", "Marcar recusado", perigo: true)) return;
         var r = await Servico.RecusarOrcamentoAsync(o.Id);
         if (r.Ok) Notificacoes.Sucesso(r.Mensagem); else Notificacoes.Erro(r.Mensagem);
         await CarregarAsync();
