@@ -1,0 +1,164 @@
+# Lições do próprio CDML: o que o time aprendeu de 16 a 19/11/2026
+
+Este arquivo junta o que o time viveu no CDML: as decisões do dono (as que ficam e as que ele rejeitou), os defeitos que
+voltaram mais de uma vez e os erros de processo que custaram horas. As lições de outro projeto continuam em
+[`licoes.md`](licoes.md). Quando as duas divergirem, vale esta e, acima dela, o [`CLAUDE.md`](../../CLAUDE.md) e
+`docs/decisoes/`.
+
+**Leia antes do primeiro PR.** Quem achar uma lição nova acrescenta aqui, no mesmo PR da correção.
+
+---
+
+## 1. Decisões do dono: o que fica
+
+| Assunto | Decisão | Desde |
+|---|---|---|
+| Produto | **Um programa web só.** Cada perfil vê o que as permissões liberam. Nada de apps separados. | 18/11 |
+| Público | Clínica popular: o **particular vem primeiro**; o convênio é secundário. | 17/11 |
+| Pagamento do particular | **Ao marcar ou na chegada (check-in), nunca depois da consulta.** O médico não cobra no fim; o que ele acrescentar vira conta a receber, paga na saída. | 19/11 |
+| Preço | A recepção pode ver preços. | 18/11 |
+| Ordem de chegada | Sai a **senha numerada** inteira. O atendimento "sem horário", por ordem de chegada, **fica**. | 19/11 |
+| Cadastro na hora | Contas a pagar, Contas a receber e recorrentes: quem paga e quem deve com busca, autopreenchimento pela última conta (só no campo vazio) e cadastro sem sair da janela. | 19/11 |
+| Telas | **Telas grandes e completas**: a lista ocupa a largura toda. Detalhe, leitura e formulário com mais de 2 campos abrem em **pop-out grande** (960 px). Escolha abre em pop-out de escolha. | 19/11 |
+| Documentos | Folha **A4 de verdade**, com os dados da clínica no rodapé e código de conferência. A 2ª via é a mesma folha da 1ª, com a marca "2ª via". | 18/11 |
+| Layout | **Uma sidebar só** e a tela inteira ocupada. O item ativo tem indicador além do fundo. | 17/11 |
+| Visual | Design system v6, regra de 8, branco com fio fino, cores vivas próprias, Trilha viva, pouco texto. | 13/11 |
+| Merge | **PR aberto e verde vai para a main e o PR é fechado.** PR vermelho: o Chefe corrige até ficar verde. | 19/11 |
+| Publicar | Só com o OK explícito do dono, a cada vez. Merge não publica. | sempre |
+| Integrações pagas | WhatsApp oficial e outras integrações pagas ficam fora até o dono aprovar. São cobradas à parte do cliente. | 18/11 |
+| Servidor | Uma VPS só (a de reserva foi cortada). Nada de publicar, apagar ou mexer em DNS sem o OK do dono. | 19/11 |
+
+## 2. O que o dono rejeitou: não volte a propor
+
+| Rejeitado | Por quê, nas palavras ou na decisão do dono | O que usar no lugar |
+|---|---|---|
+| **Painel estreito ao lado da lista** (320 px, "Nenhuma … escolhida") | "Esse tipo de tela não quero!" (B31) | Lista na largura toda e detalhe em pop-out grande (`TabelaExtrato DetalheGrande="true"`) |
+| **Faixa lateral colorida** (borda num lado só de cartão, linha ativa ou aviso) | Sinal genérico de IA | Fundo, cor do texto, ponto ou selo (`item-ativo.md`) |
+| **Quadro de colunas (kanban)** | Não é o esqueleto do CDML | Lista com barra de passos na linha |
+| **Azul-marinho** e cores de IA (índigo, roxo-azul, neon) | Proibido. Só o logo usa `#162D4A` | A paleta própria do v6 |
+| **Duas sidebars** ou bloco "Fixos" repetindo o menu | Ficava sem ícone e repetia itens (B2) | Uma sidebar; acesso rápido pelo Ctrl K e pelo G + letra |
+| **Senha numerada** e chamada por senha | Sai inteira (B3) | Chamada pelo nome, na agenda |
+| **Pré-atendimento** e "atender ligação" | Ninguém usava | — |
+| **Cobrar depois da consulta** | Substituído em 19/11 | Receber ao marcar ou na chegada |
+| **Select (lista suspensa) em lista curta** (até 3 opções) | Pede clique e esconde as opções | `CampoSegmentado` (pílulas); lista longa usa `CampoEscolha` com busca |
+| **Vídeo** para mostrar proposta | Só se ele pedir | PDF no chat e protótipo navegável |
+| **Captura parcial** ou não aprovada pelo QA de design | Entrega amadora é reprovada na hora | Só o que o Design aprovou, pelo menu real |
+| **Muitos agentes e pedidos soltos** | "Por que tudo isso?" | Um objetivo só (`GOAL.md`) e um pedido completo por agente por rodada |
+| **Prazos longos** ("3 horas", "~60 min") | "Isso é coisa de 20/30m"; "no máximo 30m" | Fatie em PRs pequenos e entregue em até 30 minutos |
+| **Merge em lote esperando OK** | Os PRs acumulavam ("Por que tanto PR aberto?") | PR verde vai direto para a main |
+
+## 3. Defeitos que voltaram: confira antes de abrir o PR
+
+Os caçadores acharam 35 bugs em um dia (`Shared/CDML/v13/bugs.md`). Quase todos caem nestes tipos:
+
+1. **Números diferentes para a mesma coisa em duas telas** (B4, B24, B33). A causa foi a prévia com serviços falsos, cada um
+   com os seus números. **Regra:** número de tela vem do motor real, de uma fonte só. Se a tela conta só uma parte (por
+   exemplo, o particular), o título diz isso ("Agora na clínica · particular").
+2. **Botão mudo**: o clique não faz nada e não diz nada (B22, B30). **Regra:** o botão que não pode agir agora fica
+   desabilitado e diz por quê (`Dica`), ou some quando ainda não faz sentido. A regra fica no serviço; a tela só antecipa.
+3. **Um erro por clique** (B8, B12). **Regra:** o formulário mostra todos os erros de uma vez, cada um junto do seu campo.
+   O erro some quando a pessoa corrige o campo. Data inválida diz "Data não reconhecida", não "Informe a data".
+4. **Ação repetida pelo F5 ou pelo voltar** (B28). **Regra:** a ação que vem no endereço (`?acao=…`) vale uma vez. Depois de
+   abrir, ela sai do endereço com `replace`.
+5. **Dinheiro que não acompanha a tela** (B10, B27). O código PIX não mudava com o desconto, e um pagamento dividido gerava
+   duas notas. **Regra:** todo valor derivado é recalculado num ponto só, a cada mudança. Um atendimento gera uma nota.
+6. **Documento sem conteúdo** (B1, B34). A 2ª via saía vazia. **Regra:** a 2ª via é montada do registro original, e um
+   teste compara a 1ª com a 2ª.
+7. **Dado fora de faixa aceito** (B16: SpO₂ 150 %, dor −4). **Regra:** as faixas moram no domínio, e a prévia usa as mesmas.
+8. **Permissão de perfil quebrando a tela** (B19, triagem da enfermagem na v21). Um perfil abria uma tela que lia um serviço
+   de outra área, exigindo a permissão de lá. **Regra:** cada tela lê com a permissão do próprio ato (a triagem exige
+   "triar", não "ver a recepção"). Teste a tela com o perfil que a usa, pelo "ver como".
+9. **Tela que mente** (B23: "a cobrança vai ao balcão" para quem já pagou). **Regra:** a frase descreve o que o código faz
+   agora. Mudou a regra, procure os textos antigos.
+10. **Corte em 1024 e janela baixa** (B29, B32, `/recepcao` na v21). **Regra:** confira em 1024×768 com o menu aberto e com o
+    menu recolhido. Nada de rolagem de lado na página.
+11. **Nome de outra clínica ou "Clínica Exemplo"** (B13). **Regra:** recibo, documento e tela leem a mesma
+    `ConfiguracaoDoFinanceiro`. A prévia semeia a mesma clínica fictícia em todos os lugares.
+12. **Texto de máquina** (B9, B14: "1 exame(s)", tela técnica em inglês). **Regra:** use `Formato.Quantos`. Todo erro chega
+    à pessoa em português de clínica.
+
+## 4. Erros de processo que custaram horas
+
+### Testes que travam (v21: cerca de 1h perdida)
+- **Sintoma:** o job `build-e-testes` passou de 30 minutos (o normal é 6) e foi cancelado sem log útil.
+- **Causa:** um PR acrescentou uma pergunta de ato sem volta (`Dialogos.ConfirmarAsync`), e um teste antigo não respondia
+  a ela. O `await` esperava para sempre.
+- **Regra:**
+  - Ao pôr uma confirmação num botão, procure **todos** os testes que clicam nele (`grep data-acao=…`) e use
+    `ResponderSim(t)`.
+  - Para achar o teste que trava: `dotnet test --blame-hang --blame-hang-timeout 60s`. A saída diz "The test running when
+    the crash occurred".
+
+### Seletor velho depois de mudar o componente
+- Quando o painel virou pop-out grande, as ações foram de `.detalhe__pe` para `[data-detalhe-grande] .flutua__pe`.
+- **Regra:** mudou a estrutura de um componente, procure o seletor antigo em `tests/` e em `tests/CDML.Robos` no mesmo PR.
+
+### Comportamento antigo que vira problema no padrão novo
+- Depois de gerar um lote, a tela escolhia o lote novo. Com o painel, isso só destacava a linha. Com o pop-out grande, abria
+  uma janela por cima da lista e o robô não conseguia clicar.
+- **Regra:** ao trocar painel por pop-out, revise todo lugar que escolhe uma linha sozinho (`_escolhido = …`). Pop-out só
+  abre com o clique da pessoa.
+
+### Regra de altura que solta a rolagem de lado
+- Abaixo de 800 px de altura, a página passou a crescer com o conteúdo. Com `overflow-y: visible`, o que passava da largura
+  fazia a página toda rolar de lado.
+- **Regra:** quem solta a altura mantém `overflow-x: auto` (com `overflow-y: hidden`) no mesmo bloco.
+
+### Prévia com fontes diferentes
+- A prévia misturava o motor real, serviços falsos e um serviço próprio do consultório. Por isso os números não batiam.
+- **Plano** (Qualidade, P1–P7, `Shared/CDML/v13/previa-com-motor-real.md`): a prévia roda o motor real sobre um banco
+  semeado. Só as bordas externas ficam falsas (WhatsApp, e-mail, CNPJ, TISS, PIX dinâmico).
+
+### Robô dependente da hora e do estado da prévia
+- Os robôs falharam depois da meia-noite (dia novo, sem dados), e o robô do dia travava porque a prévia já tinha um paciente
+  em atendimento.
+- **Regra:** o robô prepara o estado de que precisa (finaliza o que está em curso, usa "hoje" do relógio) e não supõe a
+  prévia vazia.
+
+### Falha de infraestrutura não é falha de código
+- "Failed to install browsers" (apt sem rede no GitHub) derruba os robôs antes de qualquer teste.
+- **Regra:** abra o log antes de mexer no código. Se a falha for de rede, rode de novo. Nunca conclua "falha conhecida" sem
+  comparar com o log da main.
+
+### Integração e merge
+- O `merge_pull_request` só aceita o **SHA completo de 40 caracteres** (`git rev-parse`).
+- **Ninguém gera migração.** O PR lista as tabelas e colunas novas (só aditivo); o Chefe gera **uma migração por
+  integração**. Migração com `Up` vazio é apagada. No `Up`, nunca `DropTable`, `DropColumn`, `AlterColumn` nem
+  `RenameColumn`.
+- **PR empilhado:** um PR que nasce de outro entra depois dele. Ao entrar o pai, a base do filho vira a main.
+- **Conflito em lista de testes:** fique com os dois lados (`unir-listas.py`). Em lógica, entenda os dois PRs e junte as
+  duas intenções (exemplo: a pergunta do #153 com o `perigo: true` do #97).
+- **Commit depois da revisão:** o merge usa o CI do commit atual. Commit vazio só para rodar o CI de novo não muda nada.
+
+### Máquina compartilhada (2 núcleos, 7 GB)
+- Todo build e teste pesado passa por `Shared/CDML/ferramentas/fila.sh`.
+- Não suba prévia pela fila: a prévia segura a trava. A fila usa `9>&-` para os processos filhos não herdarem a trava, e
+  `MSBUILDDISABLENODEREUSE=1`.
+- Não use `pkill -f` com um padrão que aparece no próprio comando: ele derruba o shell (saída 144). Mate por PID.
+- Python com `utf-8-sig` grava BOM. Edite sem BOM (skill `edic-a-o-de-arquivos-fonte-do-cdml`) e confira os 3 primeiros
+  bytes antes do commit.
+- Um teste local parado com a máquina ociosa é trava, não lentidão. Use `--blame-hang`.
+
+### Coordenação do time
+- Mensagens soltas e pedidos em fila num agente só atrasam tudo. **Regra:** um pedido completo por agente por rodada;
+  achados do meio vão no próximo pedido. Divida entre agentes livres.
+- Correção mandada a um agente aposentado se perde. **Regra:** só os agentes do `GOAL.md` recebem trabalho do CDML.
+- Revisão de UX e de design registrada só em mensagem não conta. Ela vai para uma linha em `Shared/CDML/v12/revisoes.md`.
+- O navegador do OpenBot compartilha cookies. **Regra:** cada caçador usa uma conta e um endereço (`localhost`,
+  `127.0.0.1`, `[::1]`) na prévia compartilhada.
+
+## 5. Antes de abrir o PR
+
+- [ ] A regra está no serviço, com teste; a tela só antecipa.
+- [ ] A tela foi aberta **pelo menu**, com o perfil que a usa, em 1024 (menu aberto e recolhido) e em 1366. Não há corte nem
+      rolagem de lado.
+- [ ] Os três estados existem (carregando, vazio, erro). O botão que não age diz por quê.
+- [ ] Todos os erros do formulário aparecem de uma vez, junto do campo.
+- [ ] O texto diz o que o código faz agora; nada de "(s)" nem inglês.
+- [ ] A confirmação nova foi respondida em todos os testes que clicam no botão.
+- [ ] Mudou o componente? O seletor antigo foi procurado em `tests/` e nos robôs.
+- [ ] Não há migração no PR; as colunas novas estão listadas no corpo.
+- [ ] O PR tem as quatro lentes e diz o que **não** foi verificado.
+- [ ] Só dados fictícios; `python3 tools/conferir-segredos.py` e `python3 tools/conferir-grade.py` passam; os arquivos estão sem
+      BOM.
+- [ ] Testes locais com `--filter` da mudança (a suíte completa é o CI).
