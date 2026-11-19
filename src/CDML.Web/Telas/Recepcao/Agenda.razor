@@ -606,7 +606,7 @@
             case "agendar" when Usuario.Pode(P.Agendar): await AbrirAgendar(null, null, null, false); break;
             case "encaixe" when Usuario.Pode(P.Agendar): await AbrirAgendar(null, null, null, true); break;
             // A Primeira configuração (passo "Grade da agenda") leva direto à grade dos profissionais.
-            case "grade" when Usuario.Pode(P.ConfigurarAgenda): AbrirGrade(null); break;
+            case "grade" when Usuario.Pode(P.ConfigurarAgenda): await AbrirGrade(null); break;
             case "remarcar" when AgendamentoPedido is { } id && Usuario.Pode(P.Agendar):
                 if (_gradeDoDia.Dado?.Colunas.SelectMany(c => c.Blocos).FirstOrDefault(b => b.Agendamento.AgendamentoId == id) is { } b) await AbrirRemarcarAsync(b.Agendamento);
                 break;
@@ -793,7 +793,7 @@
     /// </remarks>
     private List<AcaoDoMenu> AcoesDeConfigurar() =>
     [
-        new("Grade dos profissionais", () => { AbrirGrade(null); return InvokeAsync(StateHasChanged); }, Chave: "grade"),
+        new("Grade dos profissionais", async () => { await AbrirGrade(null); await InvokeAsync(StateHasChanged); }, Chave: "grade"),
         .. Usuario.Pode(CDML.Aplicacao.Cadastros.Especialidades.PermissoesDasEspecialidades.Configurar)
             ? [new AcaoDoMenu("Tipos de atendimento e especialidades", () => { Nav.NavigateTo("configuracao/especialidades?aba=clinica"); return Task.CompletedTask; }, Chave: "tipos")]
             : Array.Empty<AcaoDoMenu>(),
@@ -1968,13 +1968,15 @@
 
     // ───────────── Grade e bloqueio ─────────────
 
-    private void AbrirGrade(Guid? profissional)
+    private async Task AbrirGrade(Guid? profissional)
     {
         _aberto = null;
         _rGrade = null;
         _grade = new FormularioDaGrade();
-        _ = CarregarUsuariosAsync();
         CarregarGrade(profissional ?? _filtro ?? _profissionais.Dado?.FirstOrDefault()?.ProfissionalId);
+        // B44: a lista de usuários era lida "solta" (_ = …), em paralelo com o que a tela ainda lia depois de salvar a grade anterior,
+        // no mesmo DbContext do circuito (lição: nada de leituras em paralelo). Agora espera a vez.
+        await CarregarUsuariosAsync();
     }
 
     private async Task CarregarUsuariosAsync()
