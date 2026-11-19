@@ -31,4 +31,39 @@ public class GraficosTests
         var acao = () => Graficos.Linha([1m], null, []);
         acao.Should().Throw<ArgumentException>();
     }
+
+    [Theory]
+    [InlineData(0, 4, 1)]
+    [InlineData(9, 12, 3)]
+    [InlineData(19, 20, 5)]
+    [InlineData(31, 32, 8)]
+    [InlineData(47, 80, 20)]
+    [InlineData(18_400, 20_000, 5_000)]
+    [InlineData(93_000, 100_000, 25_000)]
+    public void Escala_do_eixo_tem_topo_redondo_em_quatro_passos_inteiros(int maior, int topo, int passo)
+    {
+        Graficos.Escala(maior).Should().Be(new EscalaDoGrafico(topo, passo));
+    }
+
+    [Theory]
+    [InlineData(0, false, "0")]
+    [InlineData(1250, false, "1.250")]
+    [InlineData(500, true, "R$ 500")]
+    [InlineData(12_000, true, "R$ 12 mil")]
+    [InlineData(2_500, true, "R$ 2,5 mil")]
+    [InlineData(1_200_000, true, "R$ 1,2 mi")]
+    public void Valor_curto_do_eixo_abrevia_o_dinheiro(int valor, bool dinheiro, string esperado)
+    {
+        Graficos.ValorCurto(valor, dinheiro).Should().Be(esperado);
+    }
+
+    [Fact]
+    public void Barra_guarda_o_periodo_a_serie_e_o_valor_para_a_dica()
+    {
+        var b = Graficos.Barras([[10m, null], [4m, 2m]], ["a", "b"], 20m, esquerda: 72);
+
+        b.Select(x => (x.Grupo, x.Serie, x.Valor)).Should().Equal((0, 0, 10m), (1, 0, 4m), (1, 1, 2m));
+        b[0].X.Should().Be(72, "a primeira barra começa depois do espaço do eixo");
+    }
 }
+
