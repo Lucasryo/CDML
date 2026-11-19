@@ -1,5 +1,5 @@
 @page "/consultorio/documentos"
-@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(PermissoesDoConsultorio.Atender)]
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(PermissoesDoConsultorio.Atender + "|" + PermissoesDoConsultorio.VerTodos)]
 @using CDML.Aplicacao.Consultorio
 @using CDML.Dominio.Consultorio
 @inject IConsultorioNaTela Servico
@@ -19,6 +19,7 @@
 <CabecalhoDaPagina Titulo="Documentos" Serve="Emitir e reimprimir os documentos dos seus pacientes: receita, atestado, declaração, pedido de exame, laudo, encaminhamento, termo e controle especial.">
     <Acoes><Botao Tipo="texto" Compacto="true" Href="consultorio/modelos?aba=textos" data-acao="meus-modelos">Meus modelos</Botao></Acoes>
 </CabecalhoDaPagina>
+<ProfissionalEmVistaSeletor Id="dc" OnMudou="CarregarAsync" />
 
 @switch (_leitura.Estado)
 {
@@ -67,7 +68,12 @@
                     <section class="pilha g-16" aria-labelledby="dc-emitir" data-emitir>
                         <div class="linha g-8"><h3 id="dc-emitir" class="detalhe-grande__titulo cresce">Emitir</h3>
                             @if (_atendimento is { } at) {<Botao Tipo="texto" Compacto="true" Href="@($"consultorio/atendimento/{at.Id}")" data-acao="ir-ao-atendimento">Ir ao atendimento</Botao>}</div>
-                        @if (_atendimento is null)
+                        @if (!p.DoUsuario)
+                        {
+                            @* Ver não é emitir (decisão do dono, 19/11/2026): só o profissional do paciente emite e assina. *@
+                            <Aviso Tipo="info" data-so-ver>Você vê os documentos de @p.Paciente; só @(p.Profissional ?? "o profissional do paciente") emite e assina.</Aviso>
+                        }
+                        else if (_atendimento is null)
                         {
                             <Aviso Tipo="info" data-sem-atendimento>
                                 <ChildContent>O documento fica no prontuário, dentro do atendimento de hoje. @p.Paciente ainda não está em atendimento.</ChildContent>
@@ -270,7 +276,7 @@
     private bool EmAcao => _atendimento is { PodeEditar: true } && _tipo is "receita" or "atestado" or "exame";
 
     private static string SubDaLinha(LinhaDaFilaDoConsultorio l) =>
-        string.Join(" · ", new[] { l.Tipo, l.Particular ? "Particular" : l.Convenio }.Where(x => !string.IsNullOrWhiteSpace(x)));
+        string.Join(" · ", new[] { l.DoUsuario ? null : l.Profissional, l.Tipo, l.Particular ? "Particular" : l.Convenio }.Where(x => !string.IsNullOrWhiteSpace(x)));
 
     private static string TomDa(SituacaoDoAtendimentoClinico s) => s switch
     {

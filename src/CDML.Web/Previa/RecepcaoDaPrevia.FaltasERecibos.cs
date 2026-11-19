@@ -45,6 +45,13 @@ public sealed partial class RecepcaoDaPrevia
         return new RecadosInternosSobreOMotor(new CDML.Aplicacao.Recepcao.ServicoDosRecadosInternos(dados, usuario, relogio, _calendario));
     }
 
+    /// <summary>O seletor "Profissional" do consultório sobre os dados da prévia (os profissionais da agenda fictícia).</summary>
+    public IVisaoDoConsultorioNaTela VisaoDoConsultorio(IServiceProvider sp)
+    {
+        var (dados, usuario, _) = Partes(sp);
+        return new VisaoDoConsultorioSobreOMotor(new CDML.Aplicacao.Consultorio.ServicoDaVisaoDoConsultorio(dados, usuario));
+    }
+
     public IReciboAnualNaTela ReciboAnual(IServiceProvider sp)
     {
         var (dados, usuario, relogio) = Partes(sp);

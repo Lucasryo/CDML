@@ -37,13 +37,16 @@ public sealed record LinhaDaFilaDoConsultorio(
     int EsperaEmMinutos,
     int NivelDePrioridade,
     IReadOnlyList<string> Prioridades,
-    ClassificacaoDeRisco? Classificacao = null);
+    ClassificacaoDeRisco? Classificacao = null,
+    string? Profissional = null,
+    bool DoUsuario = true);
 
 /// <summary>
 /// A fila do consultório. <paramref name="Ligado"/> falso: o usuário não está ligado a nenhum profissional (a tela diz
 /// "Peça à recepção para ligar o seu usuário ao seu cadastro de profissional" e não mostra lista).
 /// </summary>
-public sealed record FilaDoConsultorio(bool Ligado, Guid? ProfissionalId, string? Profissional, DateOnly Hoje, IReadOnlyList<LinhaDaFilaDoConsultorio> Linhas)
+/// <param name="Todos">A fila de todos os profissionais (quem pode ver todos escolheu "Todos" no seletor).</param>
+public sealed record FilaDoConsultorio(bool Ligado, Guid? ProfissionalId, string? Profissional, DateOnly Hoje, IReadOnlyList<LinhaDaFilaDoConsultorio> Linhas, bool Todos = false)
 {
     public int Aguardando => Linhas.Count(l => l.Situacao == SituacaoDoAtendimentoClinico.Aguardando);
 
