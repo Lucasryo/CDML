@@ -99,24 +99,87 @@ public sealed class ProblemaDoPaciente
 }
 
 /// <summary>A regra do alerta de alergia na receita, num lugar só: palavra a palavra, sem acento e sem caixa.</summary>
-public static class RegrasDaAlergia
+public static partial class RegrasDaAlergia
 {
     /// <summary>
-    /// Bate quando alguma palavra significativa (4 letras ou mais) da alergia aparece como palavra no item, ou o contrário
-    /// ("Dipirona 500 mg" × "dipirona"; "alergia a amoxicilina" × "Amoxicilina 500 mg"). Pede confirmação; não decide nada.
+    /// Bate quando a alergia e o item têm um termo em comum ("Dipirona 500 mg" × "dipirona"; "alergia a amoxicilina" ×
+    /// "Amoxicilina 500 mg"). Termo é uma palavra significativa (4 letras ou mais), a sigla entre parênteses na alergia
+    /// ("Ácido acetilsalicílico (AAS)" × "AAS 100 mg") ou o grupo de sinônimos da lista curta (sigla, nome comercial, princípio
+    /// ativo: AAS × Aspirina, Novalgina × dipirona, Amoxil × penicilina) (B56). Pede confirmação; não decide nada.
     /// </summary>
     public static bool Bate(string item, string alergia)
     {
-        var palavrasDoItem = Palavras(item);
-        var palavrasDaAlergia = Palavras(alergia).Where(p => !Vazias.Contains(p)).ToList();
-        return palavrasDaAlergia.Count > 0 && palavrasDaAlergia.Any(palavrasDoItem.Contains);
+        var daAlergia = Termos(alergia, siglasEntreParenteses: true);
+        if (daAlergia.Count == 0)
+        {
+            return false;
+        }
+
+        var doItem = Termos(item, siglasEntreParenteses: false);
+        doItem.UnionWith(Siglas(item));
+        return daAlergia.Overlaps(doItem);
     }
+
+    /// <summary>Os termos que comparam: as palavras significativas, cada uma trocada pelo seu grupo de sinônimos quando tem.</summary>
+    private static HashSet<string> Termos(string? texto, bool siglasEntreParenteses)
+    {
+        var termos = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var p in Palavras(texto).Where(p => !Vazias.Contains(p)))
+        {
+            termos.Add(Grupo(p));
+        }
+
+        foreach (var sigla in Siglas(texto).Where(g => Sinonimos.ContainsKey(g)))
+        {
+            termos.Add(Grupo(sigla));
+        }
+
+        if (siglasEntreParenteses)
+        {
+            foreach (var dentro in Parenteses().Matches(texto ?? string.Empty).Select(m => m.Groups[1].Value))
+            {
+                termos.UnionWith(Siglas(dentro).Select(Grupo));
+            }
+        }
+
+        return termos;
+    }
+
+    /// <summary>As palavras de 3 letras (siglas como AAS), sem acento, em minúsculas.</summary>
+    private static IEnumerable<string> Siglas(string? texto) =>
+        SemAcento((texto ?? string.Empty).ToLowerInvariant()).Split(Separadores, StringSplitOptions.RemoveEmptyEntries)
+            .Where(p => p.Length == 3 && p.All(char.IsAsciiLetter));
+
+    private static string Grupo(string termo) => Sinonimos.TryGetValue(termo, out var g) ? g : termo;
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"\(([^)]*)\)")]
+    private static partial System.Text.RegularExpressions.Regex Parenteses();
+
+    private static readonly char[] Separadores = [' ', ',', ';', '.', '/', '-', '(', ')', '+', ':'];
+
+    /// <summary>
+    /// A lista curta de sinônimos de uso comum (sigla, nome comercial e princípio ativo no mesmo grupo). Só aumenta a chance do
+    /// aviso; não substitui a conferência de quem prescreve. Cefalosporina fica fora do grupo das penicilinas, de propósito.
+    /// </summary>
+    private static readonly Dictionary<string, string> Sinonimos = Agrupar(
+        ["acetilsalicilico", "aas", "aspirina", "melhoral", "somalgin", "doril"],
+        ["dipirona", "metamizol", "novalgina", "anador", "dorflex", "neosaldina", "lisador"],
+        ["penicilina", "penicilinas", "amoxicilina", "amoxil", "ampicilina", "benzetacil", "benzilpenicilina", "oxacilina"],
+        ["paracetamol", "acetaminofeno", "tylenol"],
+        ["ibuprofeno", "advil", "alivium", "buscofem"],
+        ["diclofenaco", "voltaren", "cataflam"],
+        ["sulfametoxazol", "sulfa", "bactrim"],
+        ["cefalexina", "keflex"],
+        ["naproxeno", "flanax"]);
+
+    private static Dictionary<string, string> Agrupar(params string[][] grupos) =>
+        grupos.SelectMany(g => g.Select(t => (t, g[0]))).ToDictionary(x => x.t, x => x.Item2, StringComparer.Ordinal);
 
     /// <summary>As palavras de 4 letras ou mais, sem acento, em minúsculas.</summary>
     public static HashSet<string> Palavras(string? texto)
     {
         var limpo = SemAcento((texto ?? string.Empty).ToLowerInvariant());
-        return limpo.Split((char[])[' ', ',', ';', '.', '/', '-', '(', ')', '+', ':'], StringSplitOptions.RemoveEmptyEntries)
+        return limpo.Split(Separadores, StringSplitOptions.RemoveEmptyEntries)
             .Where(p => p.Length >= 4 && !p.All(char.IsAsciiDigit)).ToHashSet(StringComparer.Ordinal);
     }
 
@@ -133,7 +196,7 @@ public static class RegrasDaAlergia
         return sb.ToString().Normalize(NormalizationForm.FormC);
     }
 
-    private static readonly HashSet<string> Vazias = new(StringComparer.Ordinal) { "alergia", "alergico", "alergica", "intolerancia", "reacao", "medicamento" };
+    private static readonly HashSet<string> Vazias = new(StringComparer.Ordinal) { "alergia", "alergico", "alergica", "intolerancia", "reacao", "medicamento", "acido", "cloridrato", "sodico", "potassico", "grave", "leve", "moderada" };
 }
 
 /// <summary>
