@@ -95,7 +95,14 @@
                     @foreach (var item in cob.Itens) {<dt>@item.Descricao</dt><dd class="num">@Formato.Dinheiro(item.Valor)</dd>}
                     @if (cob.Itens.Count == 0) {<dt>@cob.Referente</dt><dd class="num">@Formato.Dinheiro(cob.ValorSugerido ?? 0m)</dd>}
                 </dl>
-                <p class="t-12 suave">Sem receber agora, fica "A receber" e se recebe na chegada. Marcar nunca depende do pagamento.</p>
+                @if (cob.Impedimento is not null)
+                {
+                    <Aviso Tipo="atencao" data-caixa-fechado>Para receber agora, abra o seu caixa do balcão (<a href="recepcao/caixa">Caixa do balcão</a>). Sem ele, fica "A receber" e se recebe na chegada.</Aviso>
+                }
+                else
+                {
+                    <p class="t-12 suave">Sem receber agora, fica "A receber" e se recebe na chegada. Marcar nunca depende do pagamento.</p>
+                }
             </div>
         }
         else if (_form is { } g)
@@ -209,6 +216,10 @@
         else if (_form is { Recebendo: true })
         {
             @* o pé vem do recebimento embutido *@
+        }
+        else if (_form is { AReceber: { Impedimento: not null } })
+        {
+            <Botao Tipo="principal" OnClick="() => _form = null" data-acao="receber-na-chegada">Receber na chegada</Botao>
         }
         else if (_form is { AReceber: { } cobr } fr)
         {
@@ -1624,7 +1635,8 @@
         try
         {
             var c = await Balcao.CobrancaAsync(agendamentoId);
-            return c is { Impedimento: null, Comprovante: null, ValorSugerido: > 0m } ? c : null;
+            // Caixa fechado não esconde a confirmação (B42): ela mostra o valor, diz para abrir o caixa e oferece receber na chegada.
+            return c is { Comprovante: null, ValorSugerido: > 0m } && (c.Impedimento is null || c.Impedimento == ServicoDoBalcao.FraseDoCaixaFechado) ? c : null;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

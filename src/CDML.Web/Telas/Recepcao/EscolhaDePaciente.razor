@@ -101,7 +101,8 @@ else
     private static string Apoio(PacienteNaLista p) => string.Join(" · ", new[]
     {
         p.DataDeNascimento is { } n ? $"nasc. {Formato.Data(n)}" : null,
-        p.Cpf,
+        // R14: o CPF mascarado como em Pacientes (***.123.456-**); a busca continua aceitando o CPF inteiro.
+        CDML.Aplicacao.Recepcao.ServicoDoBalcao.CpfMascarado(p.Cpf) ?? p.Cpf,
         p.Telefone,
         p.Convenios,
     }.Where(x => x is not null));

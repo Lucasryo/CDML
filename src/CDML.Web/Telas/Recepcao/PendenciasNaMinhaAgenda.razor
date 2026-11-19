@@ -75,7 +75,8 @@
             }
         }
     </ChildContent>
-    <Rodape><Botao OnClick="() => _form = null">Cancelar</Botao><Botao Tipo="principal" OnClick="PedirAsync" RotuloAoGravar="Pedindo…" data-acao="salvar-retorno">Pedir à recepção</Botao></Rodape>
+    <Rodape><Botao OnClick="() => _form = null">Cancelar</Botao><Botao Tipo="principal" OnClick="PedirAsync" RotuloAoGravar="Pedindo…" Desabilitado="SemPaciente"
+                                                                                 Dica="@(SemPaciente ? "Nenhum paciente seu nos últimos 30 dias para pedir retorno." : null)" data-acao="salvar-retorno">Pedir à recepção</Botao></Rodape>
 </Flutuante>
 
 @code {
@@ -86,6 +87,9 @@
     private IReadOnlyList<PacienteDoProfissional> _pacientes = [];
     private List<Opcao> _opcoesDePaciente = [], _opcoesDeProfissional = [], _especialidades = [];
     private FormularioDoRetorno? _form;
+
+    // Sem paciente para escolher, o pedido não tem o que gravar: o botão fica desligado e diz por quê (nada de botão mudo).
+    private bool SemPaciente => _pacientes.Count == 0;
     private ResultadoDaAcao? _r;
 
     protected override async Task OnInitializedAsync()

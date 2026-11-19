@@ -68,6 +68,12 @@ public sealed class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAtual usua
 
     // ───────────── A cobrança ─────────────
 
+    /// <summary>
+    /// O impedimento de quem está sem o caixa do balcão aberto. É o único que não impede o "Receber agora" de existir: a
+    /// confirmação do Agendar mostra o valor e diz para abrir o caixa (ou receber na chegada).
+    /// </summary>
+    public const string FraseDoCaixaFechado = "Abra o seu caixa do balcão para receber.";
+
     public async Task<CobrancaNoBalcao?> CobrancaAsync(Guid agendamentoId, CancellationToken ct = default)
     {
         ExigirLeitura(PermissoesDaRecepcao.ReceberNoBalcao);
@@ -90,7 +96,7 @@ public sealed class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAtual usua
             ?? await CobertoPorPacoteAsync(a.Id, ct).ConfigureAwait(false)
             ?? (emAberto == 0 ? (recebido is null ? "Este atendimento já foi pago (registrado pelo financeiro)." : "Este atendimento já foi recebido.") : null)
             ?? (titulo is { Parcelas.Count: > 1 } ? "Este atendimento tem conta parcelada no financeiro: o recebimento é por lá." : null)
-            ?? (sessao is null ? "Abra o seu caixa do balcão para receber." : null);
+            ?? (sessao is null ? FraseDoCaixaFechado : null);
 
         var foraDaTabela = Usuario.Pode(PermissoesDaRecepcao.CobrarForaDaTabela);
         var semPreco = preco is null && emAberto is null
@@ -179,7 +185,7 @@ public sealed class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAtual usua
         }
 
         var sessao = await MinhaSessaoDoBalcaoAsync(rastrear: false, ct).ConfigureAwait(false)
-            ?? throw new RegraVioladaException("Abra o seu caixa do balcão para receber.", "caixa");
+            ?? throw new RegraVioladaException(FraseDoCaixaFechado, "caixa");
         var titulo = await TituloParaReceberAsync(a.Id, rastrear: true, ct).ConfigureAwait(false);
         var preco = await PrecoAsync(a, ct).ConfigureAwait(false);
         var profissional = await NomeDoProfissionalAsync(a.ProfissionalId, ct).ConfigureAwait(false);
