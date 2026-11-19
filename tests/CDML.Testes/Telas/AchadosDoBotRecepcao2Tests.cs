@@ -47,4 +47,17 @@ public class AchadosDoBotRecepcao2Tests : ContextoDasTelas
         t.FindAll(".segmentado--abas [role=tab]").Select(a => a.TextContent).Should().NotContain(x => x.StartsWith("Financeiro", StringComparison.Ordinal));
         t.Markup.Should().NotContain("O financeiro não foi lido").And.NotContain("Falha ao ler o financeiro");
     }
+
+    [Fact]
+    public async Task R20_R32_o_papel_do_paciente_traz_os_dados_da_clinica_e_nenhuma_frase_interna()
+    {
+        var paciente = (await Services.GetRequiredService<IPacientesNaTela>().BuscarAsync("a"))[0];
+        var clinica = await Services.GetRequiredService<IDocumentosNaTela>().ClinicaAsync();
+
+        var termo = RenderComponent<TermoDeDadosParaImprimir>(p => p.Add(f => f.Id, paciente.PacienteId));
+        Esperar(termo, () => termo.FindAll("[data-rodape-da-clinica]").Count == 1);
+
+        termo.Find("[data-rodape-da-clinica]").TextContent.Should().Be(clinica.Rodape);
+        termo.Markup.Should().NotContain("Texto de exemplo").And.NotContain("vêm da configuração");
+    }
 }
