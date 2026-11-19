@@ -73,9 +73,9 @@ public sealed class EmailTests : IDisposable
     public void Modo_desconhecido_impede_a_partida_com_frase_clara()
     {
         var acao = () => new ServiceCollection().AddIntegracoes(
-            new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Email:Modo"] = "Smtp" }).Build());
+            new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Email:Modo"] = "Pombo" }).Build());
 
-        acao.Should().Throw<InvalidOperationException>().WithMessage("*Desligado, Arquivo ou Resend*");
+        acao.Should().Throw<InvalidOperationException>().WithMessage("*Desligado, Arquivo, Resend ou Smtp*");
     }
 
     [Fact]
