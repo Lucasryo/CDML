@@ -110,7 +110,7 @@ public class RetencaoTelaTests : ContextoDasTelas
     {
         var t = Abrir();
         Escolher(t, "Amélia Torres Vianna");
-        t.FindAll(".detalhe__pe .botao--principal").Should().ContainSingle().Which.TextContent.Should().Contain("Convidar pelo WhatsApp");
+        t.FindAll(".flutua__pe .botao--principal").Should().ContainSingle().Which.TextContent.Should().Contain("Convidar pelo WhatsApp");
         t.Find("[data-acao=agendar]").GetAttribute("href").Should().StartWith("recepcao/agenda?acao=agendar&paciente=").And.Contain("&profissional=");
         NaFila(t, () => t.Find("[data-acao=convidar]").Click());
         var notificacoes = Services.GetRequiredService<Notificacoes>();
@@ -121,7 +121,7 @@ public class RetencaoTelaTests : ContextoDasTelas
 
         // Sem aceite do convite: a ação principal é ligar e registrar; o aceite fica à mão.
         Escolher(t, "Fábio Guimarães Rocha");
-        t.FindAll(".detalhe__pe .botao--principal").Should().ContainSingle().Which.TextContent.Should().Contain("Registrar contato");
+        t.FindAll(".flutua__pe .botao--principal").Should().ContainSingle().Which.TextContent.Should().Contain("Registrar contato");
         t.FindAll("[data-sem-aceite]").Should().ContainSingle();
         t.FindAll("[data-acao=aceite]").Should().ContainSingle();
     }
@@ -166,7 +166,7 @@ public class RetencaoTelaTests : ContextoDasTelas
         t.Find("[data-envio-desligado]").TextContent.Should().Contain("Nenhum convite sai").And.Contain("estão desligados").And.Contain("direção");
         Escolher(t, "Amélia Torres Vianna");
         t.FindAll("[data-acao=convidar]").Should().BeEmpty("desligado, a tela não oferece envio");
-        t.FindAll(".detalhe__pe .botao--principal").Should().ContainSingle().Which.TextContent.Should().Contain("Registrar contato");
+        t.FindAll(".flutua__pe .botao--principal").Should().ContainSingle().Which.TextContent.Should().Contain("Registrar contato");
         NaFila(t, () => t.Find("[data-acao=lote]").Click());
         Esperar(t, () => t.FindAll("[data-lote-desligado]").Count == 1);
         t.FindAll("[data-acao=enviar-lote]").Should().BeEmpty("a lista fica pronta, nada sai");

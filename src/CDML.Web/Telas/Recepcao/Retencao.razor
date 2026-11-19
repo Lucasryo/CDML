@@ -366,8 +366,7 @@ else
             return;
         }
         <TabelaExtrato TItem="PacienteDaRetencaoNaTela" Itens="itens" Chave="x => x.PacienteId" Legenda="@($"Pacientes na regra {p.Regra?.Nome}")" RotuloDoDetalhe="Paciente escolhido"
-                       TituloDoDetalhe="x => x.Paciente" TituloDoVazio="Nenhum paciente escolhido" IconeDoVazio="pessoa" Resolvido="_resolvido" AtributosDaLinha="AtributosDa"
-                       TextoDoVazio="Clique num paciente para convidar, ligar e registrar, agendar ou dispensar." Contexto="p.RegraId"
+                       TituloDoDetalhe="x => x.Paciente" DetalheGrande="true" Resolvido="_resolvido" AtributosDaLinha="AtributosDa" Contexto="p.RegraId"
                        Selecionado="@(_escolhido is { } e ? itens.FirstOrDefault(x => x.PacienteId == e) : null)" SelecionadoChanged="x => { _escolhido = x?.PacienteId; _rConvite = null; }">
             <Cabecalho><th scope="col" class="col-folga">Paciente</th><th scope="col" class="num">Último</th><th scope="col">WhatsApp</th><th scope="col">Situação</th></Cabecalho>
             <Linha Context="x">
@@ -376,17 +375,21 @@ else
                 <td>@{ var cn = SeloDoCanal(x.Canal); }<Selo Texto="@cn.Texto" Tipo="@cn.Tom" /></td>
                 <td>@{ var s = SeloDoEstado(x); }<span class="linha g-8"><Selo Texto="@s.Texto" Tipo="@s.Tom" />@if (PassosDo(x) is { } ps) {<Passos Feitos="ps" Total="4" />}</span></td>
             </Linha>
+            <MiniaturaDoDetalhe Context="x">@TitulosDoPopout.Iniciais(x.Paciente)</MiniaturaDoDetalhe>
+            <ApoioDoDetalhe Context="x">@{ var sa = SeloDoEstado(x); }<Selo Texto="@sa.Texto" Tipo="@sa.Tom" /><span class="suave t-12">último atendimento há @x.DiasSem dias</span></ApoioDoDetalhe>
             <Detalhe Context="x">
                 @DetalheDoPaciente(p, x)
             </Detalhe>
+            <RodapeDoDetalhe Context="x">
+                @RodapeDoPaciente(p, x)
+            </RodapeDoDetalhe>
         </TabelaExtrato>
     };
 
     private RenderFragment DetalheDoPaciente(PainelDaRetencao p, PacienteDaRetencaoNaTela x) => __builder =>
     {
-        var envioLigado = p.Envio.Ligado;
-        var podeZap = x.Estado == EstadoNaRetencao.ParaConvidar && x.Canal == CanalDoConvite.PodeReceber;
-        var agendar = $"recepcao/agenda?acao=agendar&paciente={x.PacienteId}&profissional={x.ProfissionalParaAgendar}&dia={Relogio.Hoje:yyyy-MM-dd}";
+        <div class="detalhe-grande__colunas">
+        <div class="detalhe-grande__bloco pilha g-16" data-coluna="paciente">
         <dl class="dados">
             <dt>Último atendimento</dt><dd>@Formato.Data(x.UltimoAtendimento) · há @x.DiasSem dias</dd>
             <dt>Com quem</dt><dd>@x.UltimoCom@(x.UltimoTipo is { } t ? $" · {t}" : null)</dd>
@@ -405,6 +408,8 @@ else
                 @if (c.Situacao == SituacaoDaMensagem.Falhou && c.Motivo is { } mo) {<span class="t-12 cor-erro">@mo</span>}
             </div>
         }
+        </div>
+        <div class="detalhe-grande__bloco pilha g-16" data-coluna="convite">
         @switch (x.Canal)
         {
             case CanalDoConvite.SemAceiteDoConvite:
@@ -419,8 +424,7 @@ else
         }
         @if (x.Estado == EstadoNaRetencao.QuerAgendar) {<Aviso Tipo="atencao" data-quer-agendar>Respondeu "Quero agendar". Ligue e marque na agenda.</Aviso>}
         @if (_rConvite is { Ok: false } rc) {<Aviso Tipo="erro" data-recusa>@rc.Mensagem</Aviso>}
-        @* As ações de texto (aceite, dispensar, não receber, a ficha) ficam no miolo, numa linha: no pé preso, só a principal e a
-           segunda, para o miolo ter altura com a lista em layout fixo (1366 × 768). *@
+        @* As ações de texto (aceite, dispensar, não receber, a ficha) ficam no miolo, numa linha; no rodapé, a principal e a segunda. *@
         <div class="linha linha--quebra g-8 retencao-mais-acoes" role="group" aria-label="Outras ações">
             @if (Usuario.Pode(R.Trabalhar))
             {
@@ -430,28 +434,37 @@ else
             }
             <Botao Tipo="texto" Compacto="true" Href="@($"recepcao/pacientes?paciente={x.PacienteId}")" data-acao="ficha">Abrir a ficha</Botao>
         </div>
-        <div class="detalhe__pe">
-            @if (x.Estado == EstadoNaRetencao.QuerAgendar && Usuario.Pode(CDML.Aplicacao.Recepcao.PermissoesDaRecepcao.Agendar))
-            {
-                <Botao Tipo="principal" Largo="true" Href="@agendar" data-acao="agendar">Agendar</Botao>
-            }
-            else if (podeZap && envioLigado && Usuario.Pode(R.Trabalhar))
-            {
-                <Botao Tipo="principal" Largo="true" Icone="enviar" OnClick="() => ConvidarAsync(x)" RotuloAoGravar="Enviando…" data-acao="convidar">Convidar pelo WhatsApp</Botao>
-            }
-            else if (Usuario.Pode(R.Trabalhar))
-            {
-                <Botao Tipo="principal" Largo="true" OnClick="@(() => Abrir(x, "contato"))" data-acao="registrar-contato">Registrar contato</Botao>
-            }
-            @if (x.Estado != EstadoNaRetencao.QuerAgendar && Usuario.Pode(CDML.Aplicacao.Recepcao.PermissoesDaRecepcao.Agendar))
-            {
-                <Botao Compacto="true" Href="@agendar" data-acao="agendar">Agendar</Botao>
-            }
-            @if (Usuario.Pode(R.Trabalhar) && ((podeZap && envioLigado) || x.Estado == EstadoNaRetencao.QuerAgendar))
-            {
-                <Botao Compacto="true" OnClick="@(() => Abrir(x, "contato"))" data-acao="registrar-contato">Registrar contato</Botao>
-            }
         </div>
+        </div>
+    };
+
+    /// <summary>O rodapé do detalhe grande: a ação principal cheia, à direita; a segunda, de contorno.</summary>
+    private RenderFragment RodapeDoPaciente(PainelDaRetencao p, PacienteDaRetencaoNaTela x) => __builder =>
+    {
+        var envioLigado = p.Envio.Ligado;
+        var podeZap = x.Estado == EstadoNaRetencao.ParaConvidar && x.Canal == CanalDoConvite.PodeReceber;
+        var agendar = $"recepcao/agenda?acao=agendar&paciente={x.PacienteId}&profissional={x.ProfissionalParaAgendar}&dia={Relogio.Hoje:yyyy-MM-dd}";
+        @* A segunda ação antes; a principal, cheia, por último (à direita). *@
+        @if (x.Estado != EstadoNaRetencao.QuerAgendar && Usuario.Pode(CDML.Aplicacao.Recepcao.PermissoesDaRecepcao.Agendar))
+        {
+            <Botao Compacto="true" Href="@agendar" data-acao="agendar">Agendar</Botao>
+        }
+        @if (Usuario.Pode(R.Trabalhar) && ((podeZap && envioLigado) || x.Estado == EstadoNaRetencao.QuerAgendar))
+        {
+            <Botao Compacto="true" OnClick="@(() => Abrir(x, "contato"))" data-acao="registrar-contato">Registrar contato</Botao>
+        }
+        @if (x.Estado == EstadoNaRetencao.QuerAgendar && Usuario.Pode(CDML.Aplicacao.Recepcao.PermissoesDaRecepcao.Agendar))
+        {
+            <Botao Tipo="principal" Href="@agendar" data-acao="agendar">Agendar</Botao>
+        }
+        else if (podeZap && envioLigado && Usuario.Pode(R.Trabalhar))
+        {
+            <Botao Tipo="principal" Icone="enviar" OnClick="() => ConvidarAsync(x)" RotuloAoGravar="Enviando…" data-acao="convidar">Convidar pelo WhatsApp</Botao>
+        }
+        else if (Usuario.Pode(R.Trabalhar))
+        {
+            <Botao Tipo="principal" OnClick="@(() => Abrir(x, "contato"))" data-acao="registrar-contato">Registrar contato</Botao>
+        }
     };
 
     private async Task ConvidarAsync(PacienteDaRetencaoNaTela x)
