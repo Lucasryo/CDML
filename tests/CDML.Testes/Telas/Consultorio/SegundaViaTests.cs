@@ -21,7 +21,7 @@ public class SegundaViaTests
     [Theory]
     [InlineData(TipoNaCentral.Receita, "consultorio/imprimir/{at}/2a-via?doc=receita&id={o}")]
     [InlineData(TipoNaCentral.Atestado, "consultorio/imprimir/{at}/2a-via?doc=atestado&id={o}")]
-    [InlineData(TipoNaCentral.PedidoDeExame, "consultorio/imprimir/{at}/2a-via?doc=exames")]
+    [InlineData(TipoNaCentral.PedidoDeExame, "consultorio/imprimir/{at}/2a-via?doc=exames&id={o}")]
     [InlineData(TipoNaCentral.DeclaracaoDeComparecimento, "consultorio/imprimir/{at}/2a-via?doc=declaracao")]
     [InlineData(TipoNaCentral.Laudo, "consultorio/documento/{o}/2a-via")]
     [InlineData(TipoNaCentral.Encaminhamento, "consultorio/documento/{o}/2a-via")]
