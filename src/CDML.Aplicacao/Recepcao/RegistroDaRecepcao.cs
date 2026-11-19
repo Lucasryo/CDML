@@ -30,6 +30,8 @@ public static class RegistroDaRecepcao
         servicos.AddScoped<IServicoDaRecepcaoV8A, ServicoDaRecepcaoV8A>();
         servicos.AddScoped<IServicoDeMescla, ServicoDeMescla>();
         servicos.AddScoped<IServicoDasPendencias, ServicoDasPendencias>();
+        // Recados internos: para uma pessoa da equipe (aviso no sino) ou para todos (decisão do dono, 19/11/2026).
+        servicos.AddScoped<IServicoDosRecadosInternos, ServicoDosRecadosInternos>();
         // A retenção de pacientes: regras da clínica, a lista de quem não volta e o convite pelo WhatsApp oficial (docs/decisoes/retencao.md).
         servicos.AddScoped<Retencao.IServicoDaRetencao, Retencao.ServicoDaRetencao>();
 
