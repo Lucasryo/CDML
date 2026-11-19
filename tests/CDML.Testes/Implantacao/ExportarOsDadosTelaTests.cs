@@ -25,7 +25,7 @@ public sealed class ExportarOsDadosTelaTests : ContextoDasTelas
         JSInterop.SetupVoid("cdml.baixar", _ => true).SetException(new JSException("bloqueado"));
         var tela = RenderComponent<ExportarOsDados>();
         tela.Find("[data-acao=exportar]").Click();
-        tela.WaitForAssertion(() => tela.Find("[data-falha]").TextContent.Should().Contain("não o baixou"));
+        tela.WaitForAssertion(() => tela.Find("[data-falha]").TextContent.Should().Contain("não baixou"));
         tela.Markup.IndexOf("data-falha", StringComparison.Ordinal).Should().BeLessThan(tela.Markup.IndexOf("data-exportacao", StringComparison.Ordinal),
             "o erro fica no alto, antes do conteúdo");
     }
