@@ -263,9 +263,11 @@ public class RepassesTelaTests : ContextoDasTelas
         t.Find("#rg-base-erro").TextContent.Should().Be("Escolha se o repasse é sobre o faturado ou sobre o recebido.");
         t.Find("#rg-de-erro").TextContent.Should().Be("Informe a partir de quando a regra vale.");
 
-        var bruna = t.FindAll("#rg-profissional option").First(o => o.TextContent.StartsWith("Bruna Teixeira", StringComparison.Ordinal)).GetAttribute("value");
-        t.Find("#rg-profissional").Change(bruna);
-        t.Find("#rg-procedimento").Change("10101012");
+        // Profissional e procedimento no pop-out de escolha (padroes-de-ux §1), como a pessoa: abre o campo e clica na opção.
+        t.Find("#rg-profissional").Click();
+        t.FindAll("[data-escolha-popout=rg-profissional] [role=option]").First(o => o.TextContent.Contains("Bruna Teixeira", StringComparison.Ordinal)).Click();
+        t.Find("#rg-procedimento").Click();
+        t.Find("[data-escolha-popout=rg-procedimento] [data-opcao='10101012']").Click();
         t.Find("#rg-valor").Input("120");
         t.Find("#rg-base").Change(nameof(BaseDoRepasse.Recebido));
         t.Find("#rg-de").Change("01/12/2026");
@@ -327,7 +329,8 @@ public class RepassesTelaTests : ContextoDasTelas
         t.Find("[data-aviso=sem-regra]").TextContent.Should().Contain("2 guias sem regra de repasse").And.Contain("ficam de fora até a regra ser cadastrada");
         t.Find("[data-aviso=sem-cadastro]").TextContent.Should().Contain("1 guia baixada tem executante fora do cadastro de profissionais").And.Contain("não entra em repasse");
         t.Find("[data-fora=SemRegra]").ClassList.Should().Contain("aviso--atencao");
-        t.Find("#rp-quem option[selected]").TextContent.Should().Be("Escolha…", "nunca um palpite de quem recebe");
+        t.Find("#rp-quem").ClassList.Should().Contain("escolha--vazia", "nunca um palpite de quem recebe");
+        t.Find("#rp-quem").TextContent.Should().Contain("Escolha quem recebe");
         t.Find("#rp-categoria option[selected]").TextContent.Should().Be("Escolha…");
 
         t.Find("#rp-vencimento").Change("25/11/2026");
