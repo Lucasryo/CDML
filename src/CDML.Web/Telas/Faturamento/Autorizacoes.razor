@@ -60,8 +60,8 @@
             break;
         }
         <TabelaExtrato TItem="LinhaDeAutorizacao" Itens="itens" Chave="l => l.GuiaId" Legenda="Autorizações, da que mais pede ação à que está em dia" AtributosDaLinha="AtributosDa"
-                       RotuloDoDetalhe="Detalhe da autorização" TituloDoDetalhe="l => l.Paciente" TituloDoVazio="Nenhuma guia escolhida" IconeDoVazio="escudo"
-                       TextoDoVazio="Clique numa guia para ver a autorização e informar a senha." Selecionado="Escolhida(itens)" SelecionadoChanged="Selecionar" Resolvido="_resolvido">
+                       RotuloDoDetalhe="Detalhe da autorização" TituloDoDetalhe="l => l.Paciente" DetalheGrande="true"
+                       Selecionado="Escolhida(itens)" SelecionadoChanged="Selecionar" Resolvido="_resolvido">
             <Cabecalho><th scope="col" class="col-folga">Paciente e guia</th><th scope="col">Convênio e procedimento</th><th scope="col">Senha e validade</th><th scope="col">Situação</th></Cabecalho>
             <Linha Context="l">
                 <td class="col-folga"><Celula Sub="@($"Nº {l.Numero} · {l.DataDoAtendimento:dd/MM}")"><span class="forte" data-paciente>@l.Paciente</span></Celula></td>
@@ -69,8 +69,10 @@
                 <td><Celula Sub="@Validade(l)"><span class="@(l.Senha is null ? "suave" : "num")" data-senha>@(l.Senha ?? "Sem senha")</span></Celula></td>
                 <td><Selo Texto="@Rotulo(l)" Tipo="@Tom(l)" /></td>
             </Linha>
+            <MiniaturaDoDetalhe Context="l">@TitulosDoPopout.Iniciais(l.Paciente)</MiniaturaDoDetalhe>
             <ApoioDoDetalhe Context="l"><Selo Texto="@Rotulo(l)" Tipo="@Tom(l)" /><span class="suave t-12">Nº @l.Numero, atendimento em @Formato.Data(l.DataDoAtendimento)</span></ApoioDoDetalhe>
             <Detalhe Context="l">
+                <div class="detalhe-grande__colunas">
                 <dl class="dados" data-dados-da-autorizacao>
                     <dt>Convênio</dt><dd>@l.Convenio</dd>
                     <dt>Procedimento</dt><dd>@l.Procedimento</dd>
@@ -79,18 +81,24 @@
                     <dt>Validade</dt><dd>@(l.ValidadeDaSenha is { } va ? Formato.Data(va) : "Não informada")</dd>
                 </dl>
                 @if (l.Pendencia is { } pendencia) {<Aviso Tipo="atencao" data-pendencia>@(char.ToUpperInvariant(pendencia[0]) + pendencia[1..]).</Aviso>}
-                <div class="detalhe__pe">
-                    @if (Usuario.Pode(P.Lancar))
-                    {
+                @if (Usuario.Pode(P.Lancar))
+                {
+                    <div class="pilha g-16" data-form-da-senha>
                         <CampoTexto Rotulo="Senha da autorização" Id="au-senha" Valor="@_senha" ValorChanged="v => _senha = v" Maximo="20" Erro="@_resultado?.Erro("Senha")" Dica="Como aparece no portal do convênio." />
                         <CampoData Rotulo="Data da autorização" Id="au-data" Valor="_data" ValorChanged="v => _data = v" Erro="@_resultado?.Erro("Data")" />
                         <CampoData Rotulo="Validade da senha" Id="au-validade" Valor="_validade" ValorChanged="v => _validade = v" Erro="@_resultado?.Erro("Validade")" Opcional="true" />
                         @if (_resultado is { Ok: false, Erros.Count: 0 } recusa) {<Aviso Tipo="erro" data-recusa>@recusa.Mensagem</Aviso>}
-                        <Botao Tipo="principal" Largo="true" OnClick="() => InformarAsync(l)" RotuloAoGravar="Gravando…" Feito="@_feito" data-acao="informar">@(l.Senha is null ? "Informar senha" : "Atualizar senha")</Botao>
-                    }
-                    <Botao Tipo="texto" Compacto="true" Href="@($"faturamento/guias?guia={l.GuiaId}")" data-acao="abrir-guia">Abrir a guia</Botao>
+                    </div>
+                }
                 </div>
             </Detalhe>
+            <RodapeDoDetalhe Context="l">
+                <Botao Tipo="texto" Compacto="true" Href="@($"faturamento/guias?guia={l.GuiaId}")" data-acao="abrir-guia">Abrir a guia</Botao>
+                @if (Usuario.Pode(P.Lancar))
+                {
+                    <Botao Tipo="principal" OnClick="() => InformarAsync(l)" RotuloAoGravar="Gravando…" Feito="@_feito" data-acao="informar">@(l.Senha is null ? "Informar senha" : "Atualizar senha")</Botao>
+                }
+            </RodapeDoDetalhe>
         </TabelaExtrato>
         break;
 }

@@ -86,8 +86,8 @@
             break;
         }
         <TabelaExtrato TItem="LinhaDeGlosa" Itens="itens" Chave="l => l.GuiaId" Legenda="@LegendaDaAba" AtributosDaLinha="AtributosDa"
-                       RotuloDoDetalhe="Detalhe da glosa" TituloDoDetalhe="l => l.Paciente" TituloDoVazio="Nenhuma glosa escolhida" IconeDoVazio="atencao"
-                       TextoDoVazio="Clique numa glosa para ver o recurso, os valores e o prazo." Selecionado="Escolhida(itens)" SelecionadoChanged="SelecionarAsync">
+                       RotuloDoDetalhe="Detalhe da glosa" TituloDoDetalhe="l => l.Paciente" DetalheGrande="true"
+                       Selecionado="Escolhida(itens)" SelecionadoChanged="SelecionarAsync">
             <Cabecalho><th scope="col" class="col-folga">Paciente, convênio e motivo</th><th scope="col" class="num">Valor glosado</th><th scope="col">Etapa do recurso</th><th scope="col">Prazo</th></Cabecalho>
             <Linha Context="l">
                 <td class="col-folga"><Celula Sub="@($"{l.Convenio} · {l.Motivo ?? "motivo não informado"}")"><span class="forte" data-paciente>@l.Paciente</span></Celula></td>
@@ -96,6 +96,7 @@
                 <td><Celula Sub="@ApoioDoPrazo(l)"><Selo Texto="@Prazo(l)" Tipo="@TomDoPrazo(l)" /></Celula></td>
             </Linha>
             <Total><td class="quebra">Glosado desta lista (@Formato.Quantos(itens.Count, "guia", "guias"))</td><td class="num" data-total-da-lista><Valor Quantia="itens.Sum(l => l.ValorGlosado)" Tamanho="medio" /></td><td></td><td></td></Total>
+            <MiniaturaDoDetalhe Context="l">@TitulosDoPopout.Iniciais(l.Paciente)</MiniaturaDoDetalhe>
             <ApoioDoDetalhe Context="l"><Selo Texto="@Prazo(l)" Tipo="@TomDoPrazo(l)" /><span class="suave t-12">Nº @l.Numero · @l.Convenio</span></ApoioDoDetalhe>
             <Detalhe Context="l">
                 <div class="trilha-estreita" data-trilha-recurso><Trilha Estado="TrilhaDoRecurso.Montar(l, Usuario.Pode(P.Baixar))" /></div>
@@ -132,27 +133,28 @@
                 {
                     <ol class="historico" data-historico>@foreach (var h in _detalhe.Historico.TakeLast(4)) {<li class="feito"><span class="pilha"><span>@h.Frase</span>@if (!string.IsNullOrWhiteSpace(h.Motivo)) {<span class="t-12">@h.Motivo</span>}<span class="t-12 suave">@Formato.DataHora(h.Momento) · @h.Quem</span></span></li>}</ol>
                 }
-                <div class="detalhe__pe">
-                    @if (Passo(l) is { } passo && Usuario.Pode(P.Baixar))
-                    {
-                        <Botao Tipo="principal" Largo="true" OnClick="() => Abrir(l, passo)" data-acao="@passo">@RotuloDo(passo)</Botao>
-                        @if (passo == "envio") {<Botao Tipo="texto" Compacto="true" OnClick="() => Abrir(l, PassoPreparar)" data-acao="reescrever">Reescrever a justificativa</Botao>}
-                    }
-                    else if (l.AguardandoConvenio && !Usuario.Pode(P.Baixar))
-                    {
-                        <p class="t-12 suave">Aguardando a resposta do convênio.</p>
-                    }
+            </Detalhe>
+            <RodapeDoDetalhe Context="l">
+                    <Botao Tipo="texto" Compacto="true" Href="@($"faturamento/guias?guia={l.GuiaId}")" data-acao="abrir-guia">Abrir a guia</Botao>
                     @if (l.EmRecurso && !l.AguardandoConvenio && Usuario.Pode(P.AprovarPerda))
                     {
-                        <Botao Largo="true" OnClick="() => AbrirPerda(l)" data-acao="perda">Dar como perda</Botao>
+                        <Botao OnClick="() => AbrirPerda(l)" data-acao="perda">Dar como perda</Botao>
                     }
                     else if (l.EmRecurso && !l.AguardandoConvenio && !Usuario.Pode(P.AprovarPerda))
                     {
                         <p class="t-12 suave" data-so-gestora>Dar uma glosa como perda pede a aprovação da gestora.</p>
                     }
-                    <Botao Tipo="texto" Compacto="true" Href="@($"faturamento/guias?guia={l.GuiaId}")" data-acao="abrir-guia">Abrir a guia</Botao>
-                </div>
-            </Detalhe>
+                    @* O principal por último, à direita (pop-out grande). *@
+                    @if (Passo(l) is { } passo && Usuario.Pode(P.Baixar))
+                    {
+                        @if (passo == "envio") {<Botao Tipo="texto" Compacto="true" OnClick="() => Abrir(l, PassoPreparar)" data-acao="reescrever">Reescrever a justificativa</Botao>}
+                        <Botao Tipo="principal" OnClick="() => Abrir(l, passo)" data-acao="@passo">@RotuloDo(passo)</Botao>
+                    }
+                    else if (l.AguardandoConvenio && !Usuario.Pode(P.Baixar))
+                    {
+                        <p class="t-12 suave">Aguardando a resposta do convênio.</p>
+                    }
+            </RodapeDoDetalhe>
         </TabelaExtrato>
         break;
 }
