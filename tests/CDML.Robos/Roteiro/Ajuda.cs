@@ -50,6 +50,18 @@ internal static partial class Ajuda
     public static ILocator Janela(IPage pagina, string titulo) =>
         pagina.Locator("[role=dialog], [role=alertdialog]").Filter(new() { Has = pagina.GetByRole(AriaRole.Heading, new() { Name = titulo }) });
 
+    /// <summary>
+    /// O detalhe grande da lista (telas-grandes.md): fica aberto depois de um ato, com as próximas ações no rodapé. Para voltar à
+    /// lista (trocar de aba, abrir outra linha), fecha com Esc, como uma pessoa.
+    /// </summary>
+    public static async Task FecharDetalheAsync(IPage pagina)
+    {
+        var detalhe = pagina.Locator("[data-detalhe-grande]");
+        if (await detalhe.CountAsync() == 0 || !await detalhe.First.IsVisibleAsync()) return;
+        await pagina.Keyboard.PressAsync("Escape");
+        await Microsoft.Playwright.Assertions.Expect(detalhe).ToHaveCountAsync(0);
+    }
+
     /// <summary>A confirmação de ação sem volta (alertdialog), pelo começo do título.</summary>
     public static ILocator Confirmacao(IPage pagina, string comecoDoTitulo) =>
         pagina.GetByRole(AriaRole.Alertdialog).Filter(new() { Has = pagina.GetByRole(AriaRole.Heading, new() { NameRegex = new("^" + Regex.Escape(comecoDoTitulo)) }) });
