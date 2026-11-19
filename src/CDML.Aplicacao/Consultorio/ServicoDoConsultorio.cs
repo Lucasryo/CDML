@@ -30,9 +30,9 @@ public sealed class ServicoDoConsultorio(
         ExecutarAsync(PermissoesDoConsultorio.Atender, async () =>
         {
             var (a, agenda) = await MeuAgendamentoAsync(agendamentoId, ct).ConfigureAwait(false);
-            var escolhida = salaId ?? agenda?.SalaPadraoId
-                ?? throw new RegraVioladaException("Escolha a sala: você ainda não tem sala padrão (Recepção › Salas e painel).", "sala");
-            var sala = await ObterAsync(Dados.Ler<SalaDeAtendimento>().Where(s => s.Id == escolhida), "Sala não encontrada: recarregue a tela.", "sala", ct).ConfigureAwait(false);
+            var escolhida = salaId ?? agenda?.SalaPadraoId ?? await SalaSemPadraoAsync(a.ProfissionalId, ct).ConfigureAwait(false)
+                ?? throw new RegraVioladaException("Você ainda não tem sala padrão para chamar o paciente: peça à recepção para escolher a sua em Recepção › Salas e painel. Enquanto isso, use Atender.");
+            var sala = await ObterAsync(Dados.Ler<SalaDeAtendimento>().Where(s => s.Id == escolhida), "Sala não encontrada: recarregue a tela.", null, ct).ConfigureAwait(false);
             var atendimento = await AbrirOuObterAsync(a, ct).ConfigureAwait(false);
             var (nome, _) = await PacienteAsync(a.PacienteId, ct).ConfigureAwait(false);
 
@@ -45,6 +45,23 @@ public sealed class ServicoDoConsultorio(
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
             return new ChamadaDoConsultorio(atendimento.Id, chamada.NomeNoPainel, sala.Nome, a.Chamadas);
         }, ct);
+
+    /// <summary>
+    /// Sem sala padrão (B53): a sala da última chamada do profissional, se ainda ativa; senão, a única sala ativa da clínica.
+    /// Nulo quando não dá para saber (várias salas e nenhuma chamada antes): aí a recusa diz o caminho, sem palpite.
+    /// </summary>
+    private async Task<Guid?> SalaSemPadraoAsync(Guid profissionalId, CancellationToken ct)
+    {
+        var ultima = await Dados.PrimeiroAsync(
+            from c in Dados.Ler<ChamadaDoPaciente>()
+            join ag in Dados.Ler<Agendamento>().Where(x => x.ProfissionalId == profissionalId) on c.AgendamentoId equals ag.Id
+            join s in Dados.Ler<SalaDeAtendimento>().Where(x => x.Ativa) on c.SalaId equals s.Id
+            orderby c.ChamadaEm descending
+            select (Guid?)s.Id, ct).ConfigureAwait(false);
+        if (ultima is not null) return ultima;
+        var ativas = await Dados.ListarAsync(Dados.Ler<SalaDeAtendimento>().Where(x => x.Ativa).Select(x => x.Id).Take(2), ct).ConfigureAwait(false);
+        return ativas.Count == 1 ? ativas[0] : null;
+    }
 
     public Task<Resultado<Guid>> IniciarAsync(Guid agendamentoId, CancellationToken ct = default) =>
         ExecutarAsync(PermissoesDoConsultorio.Atender, async () =>

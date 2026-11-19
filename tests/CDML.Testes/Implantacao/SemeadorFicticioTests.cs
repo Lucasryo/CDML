@@ -70,6 +70,8 @@ public class SemeadorFicticioTests
             (await banco.Set<Titulo>().CountAsync(t => t.Natureza == NaturezaDoTitulo.Receber)).Should().BeGreaterThan(20, saida.ToString());
             (await banco.Set<RecebimentoNoBalcao>().CountAsync()).Should().BeGreaterThan(30, saida.ToString());
             (await banco.Set<RegistroDeAuditoria>().CountAsync(r => r.Acao == "semeador.ficticio")).Should().Be(2);
+            (await banco.Set<AgendaDoProfissional>().Where(g => g.SalaPadraoId == null).CountAsync())
+                .Should().Be(0, "sem sala padrão o Chamar do consultório não sabe para onde chamar (B53)");
             (await banco.Set<Contraparte>().Where(c => c.Email != null).Select(c => c.Email!).ToListAsync())
                 .Should().OnlyContain(e => e.EndsWith("@exemplo.invalid") || e == "chave-ficticia@exemplo.invalid", "e-mail só do domínio reservado de teste");
 

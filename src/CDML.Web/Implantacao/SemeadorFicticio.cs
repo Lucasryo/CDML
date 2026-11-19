@@ -217,9 +217,17 @@ public sealed class SemeadorFicticio(IServiceProvider servicos, RelogioDoSemeado
         }
 
         var fila = S<IServicoDaFila>();
+        var consultorios = new List<Guid>();
         foreach (var sala in new[] { "Consultório 1 (fictício)", "Consultório 2 (fictício)", "Sala de procedimentos (fictícia)" })
         {
-            Ok(await fila.CriarSalaAsync(sala, ct).ConfigureAwait(false), $"sala {sala}");
+            var criada = await fila.CriarSalaAsync(sala, ct).ConfigureAwait(false);
+            if (Ok(criada, $"sala {sala}") && sala.StartsWith("Consultório", StringComparison.Ordinal)) consultorios.Add(criada.Valor);
+        }
+
+        // Cada profissional com a sala padrão (B53): sem ela o "Chamar" do consultório não sabe para onde chamar.
+        for (var i = 0; i < _profissionais.Count && consultorios.Count > 0; i++)
+        {
+            Ok(await fila.DefinirAtendimentoAsync(_profissionais[i], false, consultorios[i % consultorios.Count], ct).ConfigureAwait(false), "sala padrão do profissional");
         }
 
         var tabela = S<IServicoDaTabelaDoParticular>();
