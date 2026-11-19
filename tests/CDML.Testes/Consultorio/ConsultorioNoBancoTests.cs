@@ -182,6 +182,8 @@ public partial class ConsultorioNoBancoTests
         var fim = await Atos(a).FinalizarAsync(id, Evolucao());
         fim.Sucesso.Should().BeTrue(fim.Mensagem);
         (fim.Valor!.Cobranca, fim.Valor.GuiaPendente).Should().Be(((CobrancaDoAtendimento?)null, "A guia ainda não foi criada."));
+        fim.Valor.Frase.Should().Be("Atendimento finalizado. A guia do convênio segue com o faturamento: você não precisa fazer mais nada.",
+            "o médico não recebe a frase da pendência da recepção como se fosse erro (C28)");
         (await a.Banco().Set<Agendamento>().SingleAsync(x => x.Id == ag)).Guia.Should().Be(GuiaDoAtendimento.Pendente);
     }
 

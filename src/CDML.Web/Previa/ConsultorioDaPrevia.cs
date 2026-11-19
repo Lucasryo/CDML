@@ -299,7 +299,7 @@ public sealed partial class ConsultorioDaPrevia
                         : new CobrancaDoAtendimento(true, null, "Consulta particular", $"A receber no balcão ({primeiro}): a recepção cobra na saída.")
                 : null;
             var final = new AtendimentoFinalizado(r.Id, r.FinalizadoEm!.Value, cobranca, r.Particular ? null : $"Guia de {r.Convenio} pendente para o faturamento.");
-            return new FinalizacaoNaTela(ResultadoDaAcao.Feito(cobranca?.Frase ?? final.GuiaPendente!, r.Id, cobranca?.ValorDaTabela), final);
+            return new FinalizacaoNaTela(ResultadoDaAcao.Feito(final.Frase, r.Id, cobranca?.ValorDaTabela), final);
         }
 
         public Task<ResultadoDaAcao> AdicionarAdendoAsync(Guid atendimentoId, string? texto, CancellationToken ct = default)
