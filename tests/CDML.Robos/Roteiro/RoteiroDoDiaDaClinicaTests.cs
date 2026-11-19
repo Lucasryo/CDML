@@ -134,10 +134,8 @@ public sealed partial class RoteiroDoDiaDaClinicaTests(AmbienteDosRobos ambiente
             await p.GetByRole(AriaRole.Button, new() { Name = "Registrar chegada" }).ClickAsync();
             await Expect(p.GetByRole(AriaRole.Button, new() { Name = "Registrar chegada" })).ToBeHiddenAsync();
             await s.EsperarAsync();
-            s.Passo("aba Na clínica: Receber em dinheiro (o particular paga antes)");
-            await p.Locator("#aba-na-clinica").ClickAsync();
-            await p.Locator("tbody tr").Filter(new() { HasText = nome }).First.ClickAsync();
-            await p.GetByRole(AriaRole.Button, new() { Name = "Receber", Exact = true }).ClickAsync();
+            s.Passo("no detalhe grande, já na recepção: Receber em dinheiro (o particular paga antes)");
+            await p.Locator("[data-detalhe-grande]").GetByRole(AriaRole.Button, new() { Name = "Receber", Exact = true }).ClickAsync();
             var receber = Ajuda.Janela(p, $"Receber · {nome}");
             await receber.Locator("#aba-dinheiro").ClickAsync();
             var valor = await receber.Locator("#rb-valor").CountAsync() > 0 ? await receber.Locator("#rb-valor").InputValueAsync() : "da tabela";
@@ -152,6 +150,7 @@ public sealed partial class RoteiroDoDiaDaClinicaTests(AmbienteDosRobos ambiente
 
             await receber.GetByRole(AriaRole.Button, new() { NameRegex = ReceberRs() }).ClickAsync();
             await Expect(receber).ToBeHiddenAsync();
+            await Ajuda.FecharDetalheAsync(p);
         }, "recepção cadastra");
 
         // ───── 2. Médico: chama, atende, evolução, receita, atestado, retorno e finaliza ─────

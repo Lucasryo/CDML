@@ -51,6 +51,18 @@ internal static partial class Ajuda
         pagina.Locator("[role=dialog], [role=alertdialog]").Filter(new() { Has = pagina.GetByRole(AriaRole.Heading, new() { Name = titulo }) });
 
     /// <summary>
+    /// O detalhe grande da lista (telas-grandes.md): fica aberto depois de um ato, com as próximas ações no rodapé. Para voltar à
+    /// lista (trocar de aba, abrir outra linha), fecha com Esc, como uma pessoa.
+    /// </summary>
+    public static async Task FecharDetalheAsync(IPage pagina)
+    {
+        var detalhe = pagina.Locator("[data-detalhe-grande]");
+        if (await detalhe.CountAsync() == 0 || !await detalhe.First.IsVisibleAsync()) return;
+        await pagina.Keyboard.PressAsync("Escape");
+        await Microsoft.Playwright.Assertions.Expect(detalhe).ToHaveCountAsync(0);
+    }
+
+    /// <summary>
     /// Escolhe no pop-out de escolha (CampoEscolha) como uma pessoa: clica no campo e na primeira opção disponível cujo texto
     /// contém <paramref name="contem"/> (sem <paramref name="contem"/>, a primeira disponível). Devolve o rótulo escolhido.
     /// </summary>

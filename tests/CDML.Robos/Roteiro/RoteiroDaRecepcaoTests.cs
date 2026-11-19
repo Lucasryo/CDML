@@ -101,10 +101,8 @@ public sealed class RoteiroDaRecepcaoTests(AmbienteDosRobos ambiente) : RoboBase
         await Expect(p.GetByRole(AriaRole.Button, new() { Name = "Registrar chegada" })).ToBeHiddenAsync();
         await s.ConferirAsync("depois da chegada");
 
-        s.Passo("aba Na clínica: abrir o paciente e Receber");
-        await p.Locator("#aba-na-clinica").ClickAsync();
-        await p.Locator("tbody tr").Filter(new() { HasText = nome }).First.ClickAsync();
-        await p.GetByRole(AriaRole.Button, new() { Name = "Receber", Exact = true }).ClickAsync();
+        s.Passo("o detalhe grande continua aberto, já na recepção: Receber no rodapé");
+        await p.Locator("[data-detalhe-grande]").GetByRole(AriaRole.Button, new() { Name = "Receber", Exact = true }).ClickAsync();
         var receber = Ajuda.Janela(p, $"Receber · {nome}");
         await Expect(receber).ToBeVisibleAsync();
         s.Passo("forma Dinheiro");
@@ -137,6 +135,7 @@ public sealed class RoteiroDaRecepcaoTests(AmbienteDosRobos ambiente) : RoboBase
         await s.EsperarAsync();
         await p.GetByRole(AriaRole.Button, new() { Name = "Marcar atendido", Exact = true }).ClickAsync();
         await s.EsperarAsync();
+        await Ajuda.FecharDetalheAsync(p);
         s.Passo("aba Atendidos mostra o paciente");
         await p.Locator("#aba-atendidos").ClickAsync();
         await Expect(p.Locator("tbody tr").Filter(new() { HasText = nome }).First).ToBeVisibleAsync();

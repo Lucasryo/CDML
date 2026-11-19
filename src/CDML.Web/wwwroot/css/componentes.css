@@ -388,6 +388,7 @@ textarea.entrada { height: auto; min-height: var(--alt-120); padding: var(--esp-
 .segmentado--abas .segmento[aria-selected="true"] .suave, .segmentado--abas .segmento[aria-current="page"] .suave { color: var(--cor-texto); }
 /* Abas da tela com uma ação à direita, no mesmo fio (Convênio aberto: "Incluir procedimento" na aba da tabela). */
 .abas-e-acao { display: flex; align-items: center; justify-content: space-between; gap: var(--esp-16); border-bottom: var(--traco-1) solid var(--cor-borda); }
+@media (max-width: 1279px) { .segmentado--abas { gap: var(--esp-16); } }
 .abas-e-acao > .segmentado--abas { border-bottom: 0; align-self: auto; min-width: 0; }
 
 /* ================= Cartões e indicadores ================= */
@@ -599,6 +600,9 @@ textarea.entrada { height: auto; min-height: var(--alt-120); padding: var(--esp-
 /* A ação principal (ou a de perigo) fica sempre por último, à direita, qualquer que seja a ordem no código (Cancelar e as secundárias antes). */
 .flutua__pe .botao--principal, .flutua__pe .botao--perigo { order: 1; }
 .modal--dialogo .flutua__pe { border-top: 0; padding-top: 0; }
+/* A ação principal (ou a de perigo) fecha o rodapé, na ponta direita, seja qual for a ordem no código: as telas antigas
+   escrevem a principal primeiro. Os botões de texto e o de contorno ficam à esquerda dela. */
+.flutua__pe > .botao--principal, .flutua__pe > .botao--perigo { order: 1; }
 /* Pop-out de ação (docs/design-system/popout-de-acao.md): miniatura + título + contexto, fechar de contorno, campos em duas
    colunas, o resumo ao vivo e o rodapé Cancelar + ação principal, sem fio (a janela é uma peça só). */
 .flutua__titulos { flex: 1; min-width: 0; }
@@ -608,6 +612,33 @@ textarea.entrada { height: auto; min-height: var(--alt-120); padding: var(--esp-
 .modal--acao { width: var(--larg-560); }
 .modal--acao .flutua__fechar .botao { border: var(--traco-1) solid var(--cor-fio-forte); border-radius: var(--raio-8); }
 .modal--acao .flutua__pe { border-top: 0; padding: 0 var(--esp-24) var(--esp-24); }
+/* Detalhe grande (docs/decisoes/telas-grandes.md, 19/11): o pop-out de detalhe ocupa 960 px (até a tela menos 64 px) e
+   até a altura da tela menos 64 px, com rolagem interna; o miolo em duas ou três colunas; as ações no rodapé. */
+.modal--detalhe { width: var(--larg-960); max-width: calc(100% - var(--esp-64)); }
+.modal--detalhe .flutua__corpo { gap: var(--esp-24); }
+.modal--detalhe .flutua__pe { flex-wrap: wrap; padding-top: var(--esp-16); border-top: var(--traco-1) solid var(--cor-borda); }
+.flutua__apoio { display: flex; align-items: center; flex-wrap: wrap; gap: var(--esp-8); margin-top: var(--esp-8); }
+/* A próxima ação na linha (1 clique): coluna estreita no fim, botões de texto lado a lado, sem quebrar. */
+.tabela .acao-na-linha { width: 1%; text-align: right; white-space: nowrap; }
+.tabela .acao-na-linha .botao + .botao { margin-left: var(--esp-4); }
+.detalhe-grande { display: flex; flex-direction: column; gap: var(--esp-24); }
+.detalhe-grande__colunas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--esp-24) var(--esp-32); align-items: start; }
+.detalhe-grande__colunas--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.detalhe-grande__colunas > * { min-width: 0; }
+.detalhe-grande__bloco { display: flex; flex-direction: column; gap: var(--esp-16); }
+/* Tela que ainda entrega as ações no miolo (.detalhe__pe): no detalhe grande elas viram a faixa do rodapé, em linha e presas
+   embaixo, nunca uma pilha de botões no meio. */
+.modal--detalhe .detalhe__pe { position: sticky; bottom: calc(-1 * var(--esp-24)); display: flex; flex-direction: row-reverse; flex-wrap: wrap; justify-content: flex-start;
+  align-items: center; gap: var(--esp-8); margin: 0 calc(-1 * var(--esp-24)) calc(-1 * var(--esp-24)); padding: var(--esp-16) var(--esp-24);
+  background: var(--cor-superficie); border-top: var(--traco-1) solid var(--cor-borda); }
+.modal--detalhe .detalhe__pe .botao--largo { width: auto; }
+/* Sem foto, as iniciais já estão na miniatura do cabeçalho: a bola grande de iniciais no miolo sai (não repete o mesmo dado). */
+.modal--detalhe .foto-paciente--grande.foto-paciente--iniciais { display: none; }
+.detalhe-grande__titulo { font: var(--tipo-rotulo); color: var(--cor-texto-suave); text-transform: none; }
+@media (max-width: 1151px) {
+  .detalhe-grande__colunas--3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
 /* Receber no balcão: a forma em pílulas grandes com ícone (uma escolha, dois sinais: fundo lagoa + borda de ação); "Dividir" é
    ação de contorno tracejado ao lado. */
 .balcao-formas { display: flex; flex-wrap: wrap; gap: var(--esp-8); }
