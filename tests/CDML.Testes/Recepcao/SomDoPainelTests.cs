@@ -122,4 +122,16 @@ public class SomDoPainelTests : ContextoDasTelas
         public Task<ResultadoDaAcao> DefinirAtendimentoAsync(Guid profissionalId, bool porOrdemDeChegada, Guid? salaPadraoId, CancellationToken ct = default) => throw new NotSupportedException();
         public Task<ResultadoDaAcao> DefinirLimitesAsync(int? limiteDeEspera, int? toleranciaDeAtraso, CancellationToken ct = default) => throw new NotSupportedException();
     }
+
+    /// <summary>Defeito visto pelo dono (19/11/2026): toda tecla em qualquer tela apitava. O som só se desbloqueia na tela do painel, uma vez.</summary>
+    [Fact]
+    public void O_som_so_desbloqueia_na_tela_do_painel_e_tecla_fora_dele_nao_apita()
+    {
+        var raiz = new DirectoryInfo(AppContext.BaseDirectory);
+        while (raiz is not null && !File.Exists(Path.Combine(raiz.FullName, "CDML.sln"))) raiz = raiz.Parent;
+        var js = File.ReadAllText(Path.Combine(raiz!.FullName, "src", "CDML.Web", "wwwroot", "js", "cdml-painel-de-chamada.js"));
+        js.Should().Contain("if (naTelaDoPainel()) desbloquear();", "o desbloqueio só roda com o painel na tela");
+        js.Should().NotContain("tipo === 'keydown'", "tecla em outra tela não pode apitar");
+        js.Should().Contain("if (!ctx || ctx.state === 'running') return;", "já desbloqueado, não toca de novo");
+    }
 }
