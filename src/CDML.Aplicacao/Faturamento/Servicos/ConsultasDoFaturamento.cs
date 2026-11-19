@@ -83,7 +83,7 @@ public sealed class ConsultasDoFaturamento(IDadosDoFinanceiro dados, IUsuarioAtu
         var hoje = Hoje;
         var linhas = itens.Select(g =>
         {
-            var prazo = g.DataDoAtendimento.AddDays(g.PrazoDeEnvio);
+            var prazo = RegraDoPrazoDeEnvio.Prazo(g.DataDoAtendimento, g.PrazoDeEnvio);
             var semBaixa = g.Situacao is SituacaoDaGuia.Rascunho or SituacaoDaGuia.Pronta;
             return new LinhaDaGuia(g.Id, g.Numero, g.Tipo, g.ConvenioId, g.Convenio, g.Paciente, g.DataDoAtendimento, g.Competencia, g.Valor, g.Situacao,
                 Conferencia.Rotulo(g.Situacao), g.NumeroNoPortal, g.BaixadaEm, prazo, semBaixa ? Math.Max(0, hoje.DayNumber - g.DataDoAtendimento.DayNumber) : null,
@@ -198,6 +198,27 @@ public sealed class ConsultasDoFaturamento(IDadosDoFinanceiro dados, IUsuarioAtu
         var hoje = Hoje;
         return FilaDeAutorizacoes.Montar(guias.Where(g => convenios.ContainsKey(g.ConvenioId))
             .Select(g => FilaDeAutorizacoes.Linha(g, convenios[g.ConvenioId].Convenio, convenios[g.ConvenioId].Nome, hoje)).OfType<LinhaDeAutorizacao>());
+    }
+
+    public async Task<PrazosDeEnvio> PrazosDeEnvioAsync(CancellationToken ct = default)
+    {
+        ExigirLeitura(PermissoesDoFaturamento.Ver);
+        var abertas = await Dados.ListarAsync(Dados.Ler<Guia>().Where(g => g.Situacao == SituacaoDaGuia.Rascunho || g.Situacao == SituacaoDaGuia.Pronta), ct).ConfigureAwait(false);
+        if (abertas.Count == 0) return new PrazosDeEnvio(0, 0, []);
+        var ids = abertas.Select(g => g.ConvenioId).Distinct().ToList();
+        var convenios = await Dados.ListarAsync(
+            from c in Dados.Ler<ConvenioDeFaturamento>()
+            join p in Dados.Ler<CDML.Dominio.Cadastros.Contraparte>() on c.ContraparteId equals p.Id
+            where ids.Contains(c.Id)
+            select new { c.Id, c.PrazoDeEnvioEmDias, p.Nome }, ct).ConfigureAwait(false);
+        var porId = convenios.ToDictionary(c => c.Id);
+        var guias = abertas.Where(g => porId.ContainsKey(g.ConvenioId)).Select(g =>
+        {
+            var c = porId[g.ConvenioId];
+            var prazo = RegraDoPrazoDeEnvio.Prazo(g.DataDoAtendimento, c.PrazoDeEnvioEmDias);
+            return new GuiaNoPrazoDeEnvio(g.Id, g.Numero, g.PacienteNome, c.Nome, g.DataDoAtendimento, prazo, RegraDoPrazoDeEnvio.Situacao(prazo, Hoje));
+        }).Where(g => g.Situacao != SituacaoDoPrazoDeEnvio.NoPrazo).OrderBy(g => g.Prazo).ThenBy(g => g.Numero).ToList();
+        return new PrazosDeEnvio(guias.Count(g => g.Situacao == SituacaoDoPrazoDeEnvio.Vencido), guias.Count(g => g.Situacao == SituacaoDoPrazoDeEnvio.Vencendo), guias);
     }
 
     public async Task<FilaDeGlosasERecursos> ListarGlosasAsync(CancellationToken ct = default)
