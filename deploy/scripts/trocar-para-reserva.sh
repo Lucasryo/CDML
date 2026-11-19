@@ -31,14 +31,17 @@ done
 
 passo "4. Subindo a aplicação e o Nginx"
 sed -i 's/^PAPEL=.*/PAPEL=producao/' /etc/cdml/operacao.env
-systemctl enable --now cdml
+[ -e /opt/cdml/azul/CDML.Web.dll ] || ln -sfn "$(ls -1dt /opt/cdml/versoes/* | head -1)" /opt/cdml/azul
+. "$(dirname "$0")/cores.sh"
+cor="$(cor_ativa)"; cor="${cor:-azul}"
+systemctl enable --now "cdml@$cor"
 systemctl reload nginx || systemctl start nginx
 for _ in $(seq 1 30); do
-  [ "$(curl -s -m 5 --unix-socket /run/cdml/cdml.sock http://localhost/saude || true)" = "ok" ] && break
+  [ "$(curl -s -m 5 --unix-socket "$(soquete_da_cor "$cor")" http://localhost/saude || true)" = "ok" ] && break
   sleep 2
 done
-saude="$(curl -s -m 5 --unix-socket /run/cdml/cdml.sock http://localhost/saude || true)"
-[ "$saude" = "ok" ] || { echo "A aplicação não respondeu ok (resposta: ${saude:-nenhuma}). Veja journalctl -u cdml."; exit 1; }
+saude="$(curl -s -m 5 --unix-socket "$(soquete_da_cor "$cor")" http://localhost/saude || true)"
+[ "$saude" = "ok" ] || { echo "A aplicação não respondeu ok (resposta: ${saude:-nenhuma}). Veja journalctl -u cdml@$cor."; exit 1; }
 
 passo "5. Apontar o nome para esta máquina"
 echo "No painel de DNS (ou de IP flutuante), aponte o nome do sistema para esta máquina."

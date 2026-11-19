@@ -3,7 +3,10 @@
 @using P = CDML.Aplicacao.Recepcao.PermissoesDaRecepcao
 @using CDML.Aplicacao.Recepcao
 @using CDML.Dominio.Recepcao
+@using CDML.Aplicacao.Portal
 @inject IPacientesNaTela Servico
+@inject IAcessoDoPortalNaTela Portal
+@inject CDML.Web.Telas.Recepcao.Portal.CofreDaFolhaDeAcesso Cofre
 @inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject Notificacoes Notificacoes
@@ -181,6 +184,48 @@
         }
     </ChildContent>
     <Rodape><Botao OnClick="() => _carteirinha = null">Cancelar</Botao><Botao Tipo="principal" OnClick="SalvarCarteirinhaAsync" RotuloAoGravar="Salvando…" data-acao="salvar-carteirinha">Salvar</Botao></Rodape>
+</Flutuante>
+
+@* ───────────── Acesso ao portal do paciente (decisão do dono, 19/11/2026) ───────────── *@
+<Flutuante Aberto="_portalDe is not null" OnFechar="FecharPortal" Id="portal" Tipo="modal modal--acao" Titulo="Acesso ao portal"
+           Subtitulo="@_portalNome">
+    <ChildContent>
+        @if (_erroPortal is { } ep) {<Aviso Tipo="erro" data-erro-portal>@ep</Aviso>}
+        @if (_acessoGerado is { } g)
+        {
+            <dl class="dados" data-acesso-gerado>
+                <dt>Usuário</dt><dd class="num forte" data-usuario>@g.Usuario</dd>
+                <dt>Senha provisória</dt><dd class="num forte" data-senha>@g.Senha</dd>
+            </dl>
+            <Aviso Tipo="@(g.Entrega == EntregaDaSenha.EmailEnviado ? "sucesso" : "atencao")" data-entrega="@g.Entrega">@g.FraseDaEntrega</Aviso>
+            <p class="t-12 suave">A senha aparece só agora. No primeiro acesso, o paciente cria uma senha nova.</p>
+        }
+        else if (_situacaoDoPortal is { Existe: true } s)
+        {
+            <dl class="dados" data-situacao-portal>
+                <dt>Usuário</dt><dd class="num">@s.Usuario</dd>
+                <dt>Situação</dt><dd>@(s.Bloqueado ? "Bloqueado por tentativas erradas" : s.TrocarSenhaNoProximoAcesso ? "Aguardando o primeiro acesso (troca da senha)" : "Em uso")</dd>
+                <dt>Último acesso</dt><dd class="num">@(s.UltimaEntradaEm is { } u ? Formato.DataHora(u) : "Ainda não entrou")</dd>
+            </dl>
+            <p class="t-12 suave">Esqueceu a senha ou bloqueou? Gere uma nova: a antiga deixa de valer.</p>
+        }
+        else if (_situacaoDoPortal is not null)
+        {
+            <p data-sem-acesso>Este paciente ainda não tem acesso ao portal.</p>
+        }
+    </ChildContent>
+    <Rodape>
+        @if (_acessoGerado is { } g2)
+        {
+            <Botao OnClick="FecharPortal">Pronto</Botao>
+            <Botao Tipo="principal" Icone="arquivo" Href="@($"recepcao/pacientes/{g2.PacienteId}/acesso-ao-portal")" data-acao="folha-de-acesso">Imprimir a folha de acesso</Botao>
+        }
+        else if (_situacaoDoPortal is { } s2)
+        {
+            <Botao OnClick="FecharPortal">Cancelar</Botao>
+            <Botao Tipo="principal" OnClick="GerarPortalAsync" RotuloAoGravar="Gerando…" data-acao="gerar-portal">@(s2.Existe ? "Gerar nova senha" : "Gerar acesso ao portal")</Botao>
+        }
+    </Rodape>
 </Flutuante>
 
 @* ───────────── Contato registrado ───────────── *@
@@ -494,6 +539,7 @@
             @if (Usuario.Pode(P.Agendar)) {<Botao Tipo="texto" Compacto="true" Icone="calendario" Href="@($"recepcao/agenda?acao=agendar&paciente={p.PacienteId}")" data-acao="agendar">Agendar</Botao>}
             @if (Usuario.Pode(P.MesclarPacientes)) {<Botao Tipo="texto" Compacto="true" OnClick="() => AbrirMescla(f)" data-acao="mesclar">Mesclar com outro cadastro…</Botao>}
             @if (Usuario.Pode(CDML.Aplicacao.Recepcao.Recibos.PermissoesDosRecibos.EmitirReciboAnual)) {<Botao Tipo="texto" Compacto="true" Icone="arquivo" Href="@($"recepcao/pacientes/{p.PacienteId}/recibo-ir")" data-acao="recibo-ir">Recibo para IR</Botao>}
+            @if (Usuario.Pode(P.CadastrarPaciente)) {<Botao Tipo="texto" Compacto="true" OnClick="() => AbrirPortalAsync(p.PacienteId, p.Nome)" data-acao="acesso-portal">Acesso ao portal…</Botao>}
         </div>
     };
 
@@ -553,6 +599,52 @@
         if (_editando is null && dados.Nome.Length > 0) _busca = dados.Nome.Trim();
         await CarregarAsync();
         if (id is { } pid) { _escolhido = pid; await LerFichaAsync(pid); }
+        // Paciente novo: o acesso ao portal nasce no cadastro (decisão do dono, 19/11/2026).
+        if (_editando is null && id is { } novo) await GerarNoCadastroAsync(novo, dados.Nome.Trim());
+    }
+
+    private Guid? _portalDe;
+    private string? _portalNome;
+    private SituacaoDoAcessoDoPaciente? _situacaoDoPortal;
+    private AcessoGerado? _acessoGerado;
+    private string? _erroPortal;
+
+    private void FecharPortal() { _portalDe = null; _acessoGerado = null; _situacaoDoPortal = null; _erroPortal = null; }
+
+    private async Task AbrirPortalAsync(Guid pacienteId, string nome)
+    {
+        FecharPortal();
+        _portalDe = pacienteId;
+        _portalNome = nome;
+        try { _situacaoDoPortal = await Portal.SituacaoAsync(pacienteId); }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogWarning(ex, "Pacientes: situação do acesso ao portal não lida");
+            _erroPortal = "Não foi possível ler o acesso ao portal agora. Tente de novo em instantes.";
+        }
+    }
+
+    private async Task GerarNoCadastroAsync(Guid pacienteId, string nome)
+    {
+        await AbrirPortalAsync(pacienteId, nome);
+        if (_situacaoDoPortal is { Existe: false }) await GerarPortalAsync();
+    }
+
+    private async Task GerarPortalAsync()
+    {
+        if (_portalDe is not { } id) return;
+        _erroPortal = null;
+        try
+        {
+            var r = _situacaoDoPortal is { Existe: true } ? await Portal.NovaSenhaAsync(id) : await Portal.GerarAsync(id);
+            if (r.Sucesso && r.Valor is { } g) { _acessoGerado = g; Cofre.Guardar(g); }
+            else _erroPortal = r.Mensagem ?? "O acesso não foi gerado. Tente de novo.";
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogWarning(ex, "Pacientes: acesso ao portal não gerado");
+            _erroPortal = "O acesso não foi gerado: o sistema não respondeu. Tente de novo; nada foi enviado ao paciente.";
+        }
     }
 
     private async Task AbrirCarteirinhaAsync(CarteirinhaNaFicha? c)

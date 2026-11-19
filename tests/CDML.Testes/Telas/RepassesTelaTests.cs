@@ -307,6 +307,17 @@ public class RepassesTelaTests : ContextoDasTelas
         folha.QuerySelectorAll("[data-dem-particular] tbody tr").Should().NotBeEmpty();
         folha.QuerySelector("[data-dem-fora]")!.TextContent.Should().Contain("14 guias");
         folha.QuerySelector("[data-dem-regra]")!.TextContent.Should().Contain("Eletrocardiograma");
+        // B35: o valor da base e a palavra "recebido"/"faturado" não encostam ("R$ 5.412,80recebido"): a palavra vai numa linha
+        // própria, embaixo do valor, como no detalhe do repasse.
+        var bases = folha.QuerySelectorAll("[data-dem-base]");
+        bases.Should().NotBeEmpty();
+        bases.Should().AllSatisfy(b =>
+        {
+            b.Children.Should().HaveCount(2);
+            Texto(b.Children[0]).Should().MatchRegex(@"^R\$\s?[\d.]+,\d{2}$");
+            b.Children[1].ClassList.Should().Contain("celula__sub");
+            b.Children[1].TextContent.Should().BeOneOf("recebido", "faturado");
+        });
         t.Find("[data-flutuante=demonstrativo]").ClassList.Should().Contain("modal--documento");
 
         NaFila(t, () => t.Find("[data-flutuante=demonstrativo] .flutua__pe button").Click());

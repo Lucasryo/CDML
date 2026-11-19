@@ -57,6 +57,9 @@ public sealed class AmbienteComBanco : IAsyncDisposable
         servicos.AddSingleton<IArmazenamentoDeArquivos>(Arquivos);
         servicos.AddSingleton<IGeradorDePix>(Pix);
         servicos.AddSingleton<IEnvioDeWhatsApp>(WhatsApp);
+        // O acesso do paciente ao portal (gerado no cadastro) usa o hash de senha (com poucas iterações nos testes) e o e-mail falso.
+        servicos.AddSingleton<CDML.Aplicacao.Acesso.IHashDeSenha>(new CDML.Infraestrutura.Identidade.HashDeSenhaPbkdf2(1_000));
+        servicos.AddSingleton<CDML.Aplicacao.Portas.IEnvioDeEmail>(Email);
         // O gerador TISS de verdade (sem rede: os XSD vêm embutidos), para o lote ser validado como em produção.
         servicos.AddSingleton<IGeradorDeLoteTiss, CDML.Integracoes.Tiss.GeradorDeLoteTiss>();
         servicos.AddFinanceiro();
@@ -72,6 +75,9 @@ public sealed class AmbienteComBanco : IAsyncDisposable
     public RelogioFalso Relogio { get; }
 
     public UsuarioFalso Usuario { get; }
+
+    /// <summary>O e-mail que o portal do paciente manda: guarda o que saiu, sem enviar nada.</summary>
+    public CDML.Testes.Acesso.Apoio.EmailFalso Email { get; } = new();
 
     public CalendarioFalso Calendario { get; } = new();
 

@@ -80,7 +80,8 @@ public sealed record EvolucaoInformada(string? Queixa, string? Anamnese, SinaisV
 public sealed record AdendoNaTela(Guid Id, string Texto, string Autor, DateTimeOffset Em);
 
 /// <summary>Um item da prescrição, livre: "Dipirona 500 mg — 1 comprimido de 6/6 h se dor, por 3 dias".</summary>
-public sealed record PrescricaoNaTela(Guid Id, IReadOnlyList<string> Itens, string? Orientacoes, string Profissional, DateTimeOffset EmitidaEm);
+/// <param name="Conselho">O registro de quem assina (ex.: "CRM 123/RJ"), para o papel; nulo quando o cadastro não tem (B34).</param>
+public sealed record PrescricaoNaTela(Guid Id, IReadOnlyList<string> Itens, string? Orientacoes, string Profissional, DateTimeOffset EmitidaEm, string? Conselho = null);
 
 /// <summary>Um modelo de prescrição salvo pelo profissional (só ele vê e usa os seus).</summary>
 public sealed record ModeloDePrescricaoNaTela(Guid Id, string Nome, IReadOnlyList<string> Itens, string? Orientacoes);
@@ -113,7 +114,8 @@ public sealed record PedidoDeExameInformado(Guid? TipoDeAtendimentoId, string? E
 /// Um pedido de exame. <paramref name="EmParceria"/>: o exame do catálogo é feito via convênio parceiro; a recepção registra o
 /// pedido em parceria (Recepção › Exames em parceria) e o liga aqui (<see cref="IServicoDoConsultorio.LigarExameEmParceriaAsync"/>).
 /// </summary>
-public sealed record PedidoDeExameNaTela(Guid Id, string Exame, string? Indicacao, bool EmParceria, Guid? PedidoEmParceriaId, string Profissional, DateTimeOffset PedidoEm);
+/// <param name="Conselho">O registro de quem pediu, para o papel; nulo quando o cadastro não tem (B34).</param>
+public sealed record PedidoDeExameNaTela(Guid Id, string Exame, string? Indicacao, bool EmParceria, Guid? PedidoEmParceriaId, string Profissional, DateTimeOffset PedidoEm, string? Conselho = null);
 
 /// <summary>Os pedidos de exame que a recepção ainda precisa encaminhar (sem a indicação clínica: só o nome do exame).</summary>
 public sealed record ExameParaEncaminhar(Guid PedidoId, Guid PacienteId, string Paciente, string Exame, bool EmParceria, string Profissional, DateTimeOffset PedidoEm);

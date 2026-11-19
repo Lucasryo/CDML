@@ -43,7 +43,7 @@ public static class Reimpressao
         {
             TipoNaCentral.Receita when d.AtendimentoId is { } at => $"consultorio/imprimir/{at}/2a-via?doc=receita&id={origem}",
             TipoNaCentral.Atestado when d.AtendimentoId is { } at => $"consultorio/imprimir/{at}/2a-via?doc=atestado&id={origem}",
-            TipoNaCentral.PedidoDeExame when d.AtendimentoId is { } at => $"consultorio/imprimir/{at}/2a-via?doc=exames",
+            TipoNaCentral.PedidoDeExame when d.AtendimentoId is { } at => $"consultorio/imprimir/{at}/2a-via?doc=exames&id={origem}",
             TipoNaCentral.DeclaracaoDeComparecimento when d.AtendimentoId is { } at => $"consultorio/imprimir/{at}/2a-via?doc=declaracao",
             TipoNaCentral.Laudo or TipoNaCentral.Encaminhamento or TipoNaCentral.TermoDeConsentimento or TipoNaCentral.ReceitaDeControleEspecial
                 => $"consultorio/documento/{origem}/2a-via",
