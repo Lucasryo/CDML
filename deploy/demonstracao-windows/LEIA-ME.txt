@@ -24,6 +24,20 @@ PARA EXPERIMENTAR
 - Tudo o que você faz nas telas fica até fechar a janela; ao abrir de novo, os dados fictícios
   voltam ao começo. A sua senha e o seu aplicativo continuam valendo.
 
+CÓPIA DE SEGURANÇA
+- O "Iniciar CDML" faz sozinho uma cópia por dia, na primeira abertura do dia, e sempre antes de uma versão
+  nova do CDML mexer no banco (sem a cópia, a versão nova não é aplicada). Ficam as 30 mais novas.
+- Para fazer uma a mais agora: com o "Iniciar CDML" aberto, dê dois cliques em "Fazer copia de seguranca.bat".
+- As cópias ficam em %LOCALAPPDATA%\CDML-demonstracao\copias. Para guardar fora deste computador (pendrive,
+  OneDrive), crie o arquivo %LOCALAPPDATA%\CDML-demonstracao\pasta-das-copias.txt com o caminho da pasta
+  na primeira linha, por exemplo: E:\Copias do CDML
+- Cada cópia leva o banco e a pasta das chaves (sem as chaves, o aplicativo autenticador não abre). Quem
+  tiver a cópia lê os dados: guarde o pendrive como guardaria o computador.
+- Para voltar a uma cópia: feche a janela preta e dê dois cliques em "Restaurar copia de seguranca.bat".
+  Ele lista as cópias, pede para digitar SIM, faz antes uma cópia do estado de agora e só troca depois de
+  conferir a cópia escolhida. Num computador novo: descompacte o pacote, aponte a pasta das cópias e
+  restaure antes de abrir o "Iniciar CDML".
+
 PROBLEMAS
 - Senha provisória vencida (vale 72 h) ou celular trocado: com o "Iniciar CDML" aberto, dê dois
   cliques em "Nova senha provisoria.bat".
@@ -31,7 +45,8 @@ PROBLEMAS
   %LOCALAPPDATA%\CDML-demonstracao.
 - Para desligar tudo: feche a janela preta e rode "Parar CDML.bat".
 - Para começar do zero (apagar banco, senha e aplicativo): rode "Parar CDML.bat" e apague a pasta
-  %LOCALAPPDATA%\CDML-demonstracao.
+  %LOCALAPPDATA%\CDML-demonstracao. Atenção: as cópias de segurança ficam dentro dela, salvo se você
+  apontou outra pasta; tire antes a subpasta "copias" se quiser guardá-las.
 
 Precisa de Windows 10 ou 11, 64 bits. Não instala nada: para remover, apague esta pasta e a pasta
 %LOCALAPPDATA%\CDML-demonstracao.
