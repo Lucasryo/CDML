@@ -26,16 +26,33 @@ public sealed class InicioDoParticularSobreOMotor(ILeiturasDoParticular leituras
 }
 
 /// <summary>
-/// A prévia (dados fictícios): o recebido no balcão e os atendimentos são números fixos e coerentes entre si; o a receber
-/// do particular e dos convênios vem dos títulos fictícios do banco da prévia, para bater com Contas a receber.
+/// A prévia (dados fictícios): o recebido no balcão é fixo; os atendimentos do dia vêm da Recepção do dia da prévia (os
+/// particulares, como no sistema real), para os números baterem com a recepção (B4); o a receber do particular e dos convênios
+/// vem dos títulos fictícios do banco da prévia, para bater com Contas a receber.
 /// </summary>
-public sealed class InicioDoParticularDaPrevia(BancoDaPrevia b, IRelogio relogio) : IInicioDoParticular
+public sealed class InicioDoParticularDaPrevia(BancoDaPrevia b, IRelogio relogio, IAgendaNaTela agenda) : IInicioDoParticular
 {
     private static readonly (string Nome, int Peso)[] Profissionais = [("Dra. Ana Exemplo", 5), ("Dr. Bruno Exemplo", 4), ("Dra. Carla Exemplo", 3)];
 
-    public Task<DiaDoParticular> DiaAsync(CancellationToken ct = default)
+    /// <summary>O valor da consulta na tabela fictícia da prévia, para o "em aberto" (a prévia não guarda o valor por horário).</summary>
+    private const decimal ConsultaDaPrevia = 180m;
+
+    public async Task<DiaDoParticular> DiaAsync(CancellationToken ct = default)
     {
         var hoje = relogio.Hoje;
+        // B4: a mesma fonte da Recepção do dia; só o particular, sem os cancelados (a regra do AtendimentosDoDia real).
+        var doDia = (await agenda.FilaAsync(hoje, ct)).Itens.Where(x => x.Particular && x.Situacao != CDML.Dominio.Recepcao.SituacaoDoAgendamento.Cancelado).ToList();
+        var emAberto = doDia.Count(x => !x.Pago && x.Situacao is CDML.Dominio.Recepcao.SituacaoDoAgendamento.Chegou
+            or CDML.Dominio.Recepcao.SituacaoDoAgendamento.EmAtendimento or CDML.Dominio.Recepcao.SituacaoDoAgendamento.Atendido);
+        var atendimentos = new AtendimentosDoDia(doDia.Count,
+            doDia.Count(x => x.Situacao == CDML.Dominio.Recepcao.SituacaoDoAgendamento.Atendido),
+            doDia.Count(x => x.Pago),
+            emAberto,
+            doDia.Count(x => x.Situacao == CDML.Dominio.Recepcao.SituacaoDoAgendamento.Faltou),
+            doDia.Count(x => x.Aberto),
+            emAberto * ConsultaDaPrevia,
+            Aguardando: doDia.Count(x => x.Situacao == CDML.Dominio.Recepcao.SituacaoDoAgendamento.Chegou),
+            EmAtendimento: doDia.Count(x => x.Situacao == CDML.Dominio.Recepcao.SituacaoDoAgendamento.EmAtendimento));
         TotalComQuantidade Total(IEnumerable<TituloAReceber> t)
         {
             var l = t.ToList();
@@ -53,10 +70,10 @@ public sealed class InicioDoParticularDaPrevia(BancoDaPrevia b, IRelogio relogio
                 hoje,
                 new RecebidoNoDia(2550m, 420m, 1150m, 980m, 380m, 600m, 9),
                 new CaixasDoDia([new CaixaNoDia(Guid.Parse("7d3c0b2e-1a40-4c0e-9c55-000000000001"), "Gaveta da recepção", true, "Joana Exemplo", abertoEm, null)], 1),
-                new AtendimentosDoDia(18, 8, 8, 2, 1, 7, 560m, Aguardando: 1, EmAtendimento: 1),
+                atendimentos,
                 aReceber,
                 Total(abertos.Where(t => t.Origem == OrigemDoTitulo.Convenio)));
-            return Task.FromResult(dia);
+            return dia;
         }
     }
 

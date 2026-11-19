@@ -73,7 +73,7 @@
             </div>
 
             <section class="cartao cartao--fila" aria-labelledby="agora-titulo" data-agora>
-                <div class="cartao__cab"><h2 id="agora-titulo">Agora na clínica</h2><span class="t-12 suave" data-atendimentos-total>@Formato.Quantos(a.Total, "marcado", "marcados") hoje</span></div>
+                <div class="cartao__cab"><h2 id="agora-titulo">Agora na clínica · particular</h2><span class="t-12 suave" data-atendimentos-total>@Formato.Quantos(a.Total, "marcado", "marcados") hoje</span></div>
                 @if (a.Total == 0)
                 {
                     <p class="suave" data-agora-vazio>Nenhum particular marcado hoje.</p>
