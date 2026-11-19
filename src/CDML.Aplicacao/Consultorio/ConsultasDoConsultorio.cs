@@ -104,9 +104,9 @@ public sealed class ConsultasDoConsultorio(IDadosDoFinanceiro dados, IUsuarioAtu
             a is null ? "Consulta" : Agendamento.Rotulo(a.Tipo), a?.ConvenioId is null, a?.ConvenioId is { } cv ? convenios.GetValueOrDefault(cv) : null,
             at.Situacao, at.ChamadoEm, at.IniciadoEm, at.FinalizadoEm, at.Queixa, at.Anamnese, ParaTela(at), at.Evolucao, at.Cid, at.EvolucaoAlteradaEm,
             adendos.Select(x => new AdendoNaTela(x.Id, x.Texto, x.AutorNome, x.Em)).ToList(),
-            prescricoes.Select(x => new PrescricaoNaTela(x.Id, x.Itens, x.Orientacoes, x.ProfissionalNome, x.EmitidaEm)).ToList(),
+            prescricoes.Select(x => new PrescricaoNaTela(x.Id, x.Itens, x.Orientacoes, x.ProfissionalNome, x.EmitidaEm, RegistroNoConselho(prof))).ToList(),
             atestados.Select(x => AtestadoNaTela(x, paciente, prof, config)).ToList(),
-            exames.Select(x => new PedidoDeExameNaTela(x.Id, x.Exame, x.Indicacao, x.EmParceria, x.PedidoEmParceriaId, x.ProfissionalNome, x.PedidoEm)).ToList(),
+            exames.Select(x => new PedidoDeExameNaTela(x.Id, x.Exame, x.Indicacao, x.EmParceria, x.PedidoEmParceriaId, x.ProfissionalNome, x.PedidoEm, RegistroNoConselho(prof))).ToList(),
             anexos.Select(ParaTela).ToList(),
             !at.Finalizado && at.ProfissionalId == eu.Id && Usuario.Pode(PermissoesDoConsultorio.Atender));
     }
@@ -219,9 +219,12 @@ public sealed class ConsultasDoConsultorio(IDadosDoFinanceiro dados, IUsuarioAtu
 
     /// <summary>O atestado como a tela e o papel mostram. Uma montagem só (a emissão e a leitura usam a mesma).</summary>
     internal static AtestadoNaTela AtestadoNaTela(Atestado e, string paciente, ProfissionalDaClinica? prof, ConfiguracaoDoFinanceiro config) =>
-        new(e.Id, e.Codigo, paciente, e.Data, e.Dias, e.Cid, e.Observacao, e.ProfissionalNome,
-            prof is null ? null : $"{prof.Conselho} {prof.NumeroNoConselho}/{prof.UfDoConselho}",
+        new(e.Id, e.Codigo, paciente, e.Data, e.Dias, e.Cid, e.Observacao, e.ProfissionalNome, RegistroNoConselho(prof),
             config.NomeDaClinica ?? config.RazaoSocial ?? "Clínica", e.EmitidoEm);
+
+    /// <summary>O registro no conselho como vai no papel ("CRM 123/RJ"). Um lugar só para atestado, receita e pedido de exame (B34).</summary>
+    internal static string? RegistroNoConselho(ProfissionalDaClinica? prof) =>
+        prof is null ? null : $"{prof.Conselho} {prof.NumeroNoConselho}/{prof.UfDoConselho}";
 
     private async Task AcrescentarProntuarioAsync(Guid pacienteId, List<ItemDoHistorico> itens, CancellationToken ct)
     {

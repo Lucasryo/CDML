@@ -1,11 +1,13 @@
-﻿@page "/consultorio/imprimir/{Id:guid}/{Copia?}"
+@page "/consultorio/imprimir/{Id:guid}/{Copia?}"
 @attribute [CDML.Web.Entrada.Sessao.ExigePermissao(PermissoesDoConsultorio.Atender)]
 @using CDML.Aplicacao.Consultorio
 @using CDML.Aplicacao.Recepcao
 @using CDML.Web.Telas.Recepcao
+@using CDML.Dominio.Consultorio
 @inject IConsultorioNaTela Servico
 @inject IRecepcaoV8ANaTela V8A
 @inject IDocumentosNaTela Documentos
+@inject IClinicoNaTela Clinico
 @inject IJSRuntime JS
 @inject ILogger<Impressao> Log
 @* A impressão do consultório em página limpa (receita, atestado, declaração de comparecimento e pedido de exame): só o
@@ -54,7 +56,7 @@ else
                 var p = a.Prescricoes.First(x => x.Id == DocId);
                 <ol class="documento-clinico__itens" data-itens>@foreach (var it in p.Itens) {<li>@it</li>}</ol>
                 @if (p.Orientacoes is not null) {<p class="documento-clinico__orientacoes"><span class="forte">Orientações: </span>@p.Orientacoes</p>}
-                <p class="t-12 suave num" data-codigo>Nº @CodigosDeConferencia.Receita(p.Id, p.EmitidaEm)</p>
+                @Numeracao(CodigosDeConferencia.Receita(p.Id, p.EmitidaEm))
                 break;
             case "atestado":
                 var t = a.Atestados.First(x => x.Id == DocId);
@@ -65,11 +67,11 @@ else
                 </p>
                 @if (_responsavel is { } resp) {<p data-acompanhante>Acompanhado(a) de <strong>@resp.Nome</strong>@(resp.Parentesco is { } par ? $" ({par})" : null)@(resp.Documento is { } doc ? $", CPF {doc}" : null).</p>}
                 @if (t.Observacao is not null) {<p>@t.Observacao</p>}
-                <p class="t-12 suave num">Nº @t.Codigo</p>
+                @Numeracao(t.Codigo)
                 break;
             case "exames":
-                <ol class="documento-clinico__itens" data-itens>@foreach (var e in a.Exames) {<li>@e.Exame@(e.Indicacao is { } ind ? $" — {ind}" : null)</li>}</ol>
-                <p class="t-12 suave num" data-codigo>Nº @CodigosDeConferencia.PedidoDeExame(a.Id, a.Exames.Min(e => e.PedidoEm))</p>
+                <ol class="documento-clinico__itens" data-itens>@foreach (var e in ExamesDaFolha(a)) {<li>@e.Exame@(e.Indicacao is { } ind ? $" — {ind}" : null)</li>}</ol>
+                @Numeracao(CodigosDeConferencia.PedidoDeExame(a.Id, ExamesDaFolha(a).Min(e => e.PedidoEm)))
                 break;
             default:
                 var d = _declaracao!;
@@ -117,6 +119,7 @@ else
     private ResponsavelDoPaciente? _responsavel;
     private string? _recusa;
     private ClinicaNoDocumento? _clinica;
+    private IReadOnlyList<DocumentoNaCentral> _central = [];
     private bool _carregando = true, _falhou;
 
     protected override Task OnParametersSetAsync() => CarregarAsync();
@@ -135,6 +138,14 @@ else
                 catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Atestado: responsável não lido"); }
             }
             _clinica = _a is null ? null : await Documentos.ClinicaAsync();
+            // B34: o número e o código de conferência do papel são os da central de documentos (o que "Conferir documento" aceita).
+            // Falhar aqui não impede a impressão: a folha sai com o código de reserva.
+            _central = [];
+            if (_a is not null && Doc != "declaracao")
+            {
+                try { _central = await Clinico.DocumentosAsync(_a.PacienteId); }
+                catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Impressão: central de documentos não lida"); }
+            }
             if (_a is not null && Doc == "declaracao")
             {
                 var r = await Servico.EmitirDeclaracaoAsync(Id);
@@ -157,7 +168,7 @@ else
     {
         "receita" => a.Prescricoes.Any(x => x.Id == DocId),
         "atestado" => a.Atestados.Any(x => x.Id == DocId),
-        "exames" => a.Exames.Count > 0,
+        "exames" => ExamesDaFolha(a).Any(),
         _ => _declaracao is not null,
     };
 
@@ -173,7 +184,46 @@ else
     {
         "atestado" => a.Atestados.First(x => x.Id == DocId) is { } t ? string.Join(" · ", new[] { t.Conselho, t.Clinica }.Where(x => x is not null)) : string.Empty,
         "declaracao" => _declaracao!.Clinica,
-        _ => "Assinatura e carimbo",
+        "receita" => ComCarimbo(a.Prescricoes.First(x => x.Id == DocId).Conselho),
+        _ => ComCarimbo(ExamesDaFolha(a).Select(e => e.Conselho).FirstOrDefault(c => c is not null)),
+    };
+
+    private static string ComCarimbo(string? conselho) => conselho is null ? "Assinatura e carimbo" : $"{conselho} · assinatura e carimbo";
+
+    /// <summary>Os exames que vão nesta folha: o pedido escolhido na central (2ª via) ou todos os do atendimento.</summary>
+    private IEnumerable<PedidoDeExameNaTela> ExamesDaFolha(AtendimentoNaTela a) => DocId is { } id ? a.Exames.Where(e => e.Id == id) : a.Exames;
+
+    /// <summary>Os registros da central que são este papel (B34): a receita e o atestado pela origem; o pedido, pelos exames da folha.</summary>
+    private IReadOnlyList<DocumentoNaCentral> DaCentral()
+    {
+        if (_a is not { } a)
+        {
+            return [];
+        }
+
+        var exames = ExamesDaFolha(a).Select(e => e.Id).ToHashSet();
+        return Doc switch
+        {
+            "receita" => _central.Where(d => d.Tipo == TipoNaCentral.Receita && d.OrigemId == DocId).ToList(),
+            "atestado" => _central.Where(d => d.Tipo == TipoNaCentral.Atestado && d.OrigemId == DocId).ToList(),
+            "exames" => _central.Where(d => d.Tipo == TipoNaCentral.PedidoDeExame && d.OrigemId is { } o && exames.Contains(o))
+                .OrderBy(d => d.Numero, StringComparer.Ordinal).ToList(),
+            _ => [],
+        };
+    }
+
+    /// <summary>A linha do número no pé do documento: o número e o código de conferência da central; sem central, o código de reserva.</summary>
+    private RenderFragment Numeracao(string reserva) => __builder =>
+    {
+        var central = DaCentral();
+        if (central.Count == 0)
+        {
+            <p class="t-12 suave num" data-codigo>Nº @reserva</p>
+        }
+        else
+        {
+            <p class="t-12 suave num" data-codigo>Nº @string.Join(" · ", central.Select(d => d.Numero)) · código de conferência <span data-conferencia>@string.Join(" · ", central.Select(d => d.Codigo))</span></p>
+        }
     };
 
     private async Task ImprimirAsync()

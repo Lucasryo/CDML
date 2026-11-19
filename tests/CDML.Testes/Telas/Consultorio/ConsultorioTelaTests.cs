@@ -125,6 +125,30 @@ public class ConsultorioTelaTests : ContextoDasTelas
     }
 
     [Fact]
+    public async Task B34_a_folha_da_receita_traz_o_numero_e_o_codigo_da_central_e_o_registro_no_conselho()
+    {
+        var (id, _) = await AtendimentoAbertoAsync();
+        var t = Abrir<Atendimento>(x => x.FindAll("#at-modelos").Count > 0, p => p.Add(a => a.Id, id));
+        UsarModelo(t, "Lombalgia");
+        ResponderSimATudo();
+        NaFila(t, () => t.Find("[data-acao=gerar-receita]").Click());
+        Esperar(t, () => t.FindAll("[data-prescricao]").Count == 1);
+        var imprimir = t.Find("[data-acao=imprimir-receita]").GetAttribute("href")!;
+
+        var atendimento = (await Servico.AtendimentoAsync(id))!;
+        var receita = atendimento.Prescricoes.Single();
+        var central = (await Services.GetRequiredService<IClinicoNaTela>().DocumentosAsync(atendimento.PacienteId))
+            .Single(d => d.Tipo == TipoNaCentral.Receita && d.OrigemId == receita.Id);
+
+        Nav.NavigateTo(imprimir.Replace("?", "/2a-via?", StringComparison.Ordinal));
+        var pagina = Abrir<Impressao>(x => x.FindAll("[data-conferencia]").Count > 0, p => p.Add(a => a.Id, id).Add(a => a.Copia, "2a-via"));
+        pagina.Find("[data-codigo]").TextContent.Should().Contain(central.Numero, "o número do papel é o da central (o que a recepção vê e procura)");
+        pagina.Find("[data-conferencia]").TextContent.Should().Be(central.Codigo, "só o código da central passa em 'Conferir documento'");
+        pagina.Find(".declaracao__assina").TextContent.Should().Contain("CRM", "receita sai com o registro de quem assina, como o atestado");
+        pagina.FindAll("[data-segunda-via]").Should().ContainSingle();
+    }
+
+    [Fact]
     public async Task Finalizar_sem_evolucao_recusa_e_com_evolucao_manda_a_cobranca_ao_balcao()
     {
         var (id, linha) = await AtendimentoAbertoAsync();
