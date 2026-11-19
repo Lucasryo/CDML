@@ -9,7 +9,10 @@
    sistema. O que entra e o que fica de fora é do serviço (ServicoDaExportacaoCompleta); a tela só gera e baixa. *@
 
 <PageTitle>Exportar os dados · CDML</PageTitle>
-<CabecalhoDaPagina Titulo="Exportar os dados" Serve="Todos os cadastros e lançamentos da clínica num arquivo ZIP, uma planilha por tabela, para guardar ou levar a outro sistema." />
+<CabecalhoDaPagina Titulo="Exportar os dados" Serve="Uma cópia de todos os dados da clínica, para guardar ou levar a outro sistema." />
+
+@* O erro fica no alto, antes do conteúdo (padrões de UX §erro): a pessoa vê o que falhou sem rolar. *@
+@if (_falha is { } f) {<Aviso Tipo="erro" data-falha>@f</Aviso>}
 
 <section class="cartao pilha g-16" aria-labelledby="exp-o-que" data-exportacao>
     <h2 id="exp-o-que" class="cartao__titulo">O que vai no arquivo</h2>
@@ -21,9 +24,8 @@
         <li><span>Conteúdo do prontuário (evolução, receitas, atestados, exames)</span><Selo Texto="Fica de fora" Tipo="atencao" data-fora="prontuario" /></li>
         <li><span>Usuários, senhas e chaves</span><Selo Texto="Fica de fora" Tipo="atencao" data-fora="acesso" /></li>
     </ul>
-    <p class="t-12 suave">CSV com ";" e vírgula decimal: abre direto no Excel. O arquivo LEIA-ME diz quantas linhas tem cada tabela.</p>
+    <p class="t-12 suave">Abre direto no Excel. O arquivo LEIA-ME, dentro do ZIP, diz o que tem em cada planilha.</p>
     <div><Botao Tipo="principal" Icone="baixar" OnClick="GerarAsync" RotuloAoGravar="Gerando…" data-acao="exportar">Gerar e baixar</Botao></div>
-    @if (_falha is { } f) {<Aviso Tipo="erro" data-falha>@f</Aviso>}
 </section>
 
 @code {
@@ -34,8 +36,10 @@
         _falha = null;
         var g = await Servico.GerarAsync();
         if (!g.Resultado.Ok || g.Arquivo is not { } a) { _falha = g.Resultado.Mensagem; return; }
+        // "Baixado" só depois que o navegador recebeu o arquivo (a tela diz a verdade): falha no download vira o aviso no alto.
         try { await JS.InvokeVoidAsync("cdml.baixar", a.NomeDoArquivo, a.TipoDeConteudo, Convert.ToBase64String(a.Conteudo)); }
-        catch (JSException) { }
+        catch (JSException) { _falha = "O arquivo foi gerado, mas o navegador não o baixou. Tente de novo; se repetir, libere downloads para este endereço."; return; }
+        catch (JSDisconnectedException) { _falha = "A conexão com o sistema caiu antes do download. Recarregue a página e tente de novo."; return; }
         Notificacoes.Sucesso(g.Resultado.Mensagem);
     }
 }

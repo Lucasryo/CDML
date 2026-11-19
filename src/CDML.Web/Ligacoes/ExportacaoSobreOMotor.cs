@@ -9,6 +9,6 @@ public sealed class ExportacaoSobreOMotor(IServicoDaExportacaoCompleta servico) 
     public async Task<ExportacaoGerada> GerarAsync(CancellationToken ct = default)
     {
         var r = await servico.GerarAsync(ct);
-        return new ExportacaoGerada(Traducao.Acao(r, "Exportação gerada: o arquivo foi baixado."), r.Sucesso ? r.Valor : null);
+        return new ExportacaoGerada(Traducao.Acao(r, "Os dados foram baixados: guarde o ZIP num lugar seguro."), r.Sucesso ? r.Valor : null);
     }
 }
