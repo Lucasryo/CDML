@@ -14,8 +14,8 @@ mais o painel do módulo da v6 ([`moldura-e-perfis.md`](../decisoes/moldura-e-pe
 - Ao entrar numa tela, só o grupo dela fica aberto; abrir outro não fecha o atual; o grupo da tela atual não fecha.
   A seta gira em 160 ms; a gaveta abre em 200 ms (altura); fechada, fica `inert` (fora do Tab e do leitor de tela).
 - Grupo com um item só vira **item solto** (link direto), com o nome do módulo.
-- Item: normal · hover (`--cor-hover`, 120 ms) · ativo (`--cor-acao-suave`, texto `--cor-acao-texto`, barra de 4 px
-  `--cor-acao` à esquerda) · com contagem (número simples à direita) · fase 2 (texto suave, `aria-disabled`).
+- Item: normal · hover (`--cor-hover`, 120 ms) · ativo (`--cor-acao-suave`, texto `--cor-acao-texto`; sem
+  faixa lateral, proibida desde 19/11) · com contagem (número simples à direita) · fase 2 (texto suave, `aria-disabled`).
 - O cabeçalho do grupo mostra a **soma** das contagens dos itens dele.
 - Saíram desta versão (rumo v7): o item "Pré-atendimento", o botão "Atender ligação" e o comando "Atender ligação" do
   `Ctrl K`. As telas e o domínio são da frente da Régua de Cobrança.

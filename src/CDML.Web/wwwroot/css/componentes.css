@@ -141,7 +141,7 @@ kbd { display: inline-grid; place-items: center; min-width: var(--esp-24); heigh
 .nav__gaveta[data-aberta="true"] { grid-template-rows: 1fr; visibility: visible; transition: grid-template-rows var(--mov-200) var(--curva-padrao); }
 .nav__gaveta-dentro { min-height: 0; overflow: hidden; }
 .nav__itens { display: flex; flex-direction: column; gap: var(--esp-4); padding: var(--esp-4) 0 var(--esp-8) var(--esp-32); }
-/* Item: normal · hover (120 ms) · ativo (fundo lagoa clara, texto lagoa, barra de 4 px à esquerda) · com contagem · fase 2. */
+/* Item: normal · hover (120 ms) · ativo (fundo lagoa clara, texto lagoa forte; sem faixa lateral) · com contagem · fase 2. */
 .nav__item, .nav__secao-cab--solto {
   position: relative; display: flex; align-items: center; gap: var(--esp-8); height: var(--controle-32); padding: 0 var(--esp-8);
   border-radius: var(--raio-8); color: var(--cor-nav-texto); font-weight: var(--peso-normal);
@@ -151,7 +151,8 @@ kbd { display: inline-grid; place-items: center; min-width: var(--esp-24); heigh
 .nav__item > span:first-of-type { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nav__item:hover { background: var(--cor-hover); color: var(--cor-texto); text-decoration: none; }
 .nav__item[aria-current="page"], .nav__secao-cab--solto[aria-current="page"] { background: var(--cor-acao-suave); color: var(--cor-acao-texto); font-weight: var(--peso-forte); }
-.nav__item[aria-current="page"]::before, .nav__secao-cab--solto[aria-current="page"]::before { content: ""; position: absolute; left: 0; top: var(--esp-8); bottom: var(--esp-8); width: var(--indicador-ativo); border-radius: var(--raio-pilula); background: var(--cor-acao); }
+/* Sem faixa lateral (proibida pelo dono, 19/11: borda num lado de retângulo arredondado é sinal genérico de IA). O ativo é o
+   fundo lagoa clara + o texto em lagoa forte (docs/design-system/item-ativo.md). */
 .nav__item[aria-disabled="true"] { color: var(--cor-texto-suave); cursor: default; }
 .nav__item[aria-disabled="true"]:hover { background: none; color: var(--cor-texto-suave); }
 .nav__fase { font: var(--tipo-rotulo); padding: 0 var(--esp-8); border-radius: var(--raio-chip); background: var(--cor-superficie-3); color: var(--cor-texto-suave); }
@@ -162,8 +163,7 @@ kbd { display: inline-grid; place-items: center; min-width: var(--esp-24); heigh
 .app--recolhida .nav__secao-cab { flex-direction: column; justify-content: center; gap: var(--esp-4); width: 100%; height: var(--alt-64); padding: 0; text-align: center; }
 .app--recolhida .nav__secao-cab .nav__secao-nome { flex: none; width: 100%; font: var(--tipo-rotulo); color: var(--cor-texto-suave); }
 .app--recolhida .nav__secao-cab[aria-current="true"], .app--recolhida .nav__secao-cab[aria-current="page"] { background: var(--cor-acao-suave); }
-/* Recolhida: o mesmo indicador do aberto (fundo + barra de 4 px à esquerda), no grupo do item aberto e no item solto. */
-.app--recolhida .nav__secao-cab:is([aria-current="true"], [aria-current="page"])::before { content: ""; position: absolute; left: calc(-1 * var(--esp-8)); top: var(--esp-16); bottom: var(--esp-16); width: var(--indicador-ativo); border-radius: var(--raio-pilula); background: var(--cor-acao); }
+/* Recolhida: o mesmo indicador do aberto (fundo lagoa clara + ícone e nome em lagoa forte), sem faixa lateral. */
 .app--recolhida .nav__secao-cab:is([aria-current="true"], [aria-current="page"]) :is(.nav__secao-icone, .nav__secao-nome) { color: var(--cor-acao-texto); }
 .nav__ponto { position: absolute; top: calc(-1 * var(--esp-4)); right: calc(-1 * var(--esp-4)); width: var(--esp-8); height: var(--esp-8); border-radius: var(--raio-pilula); background: var(--cor-hoje-vivo); }
 /* O pop-out lateral da recolhida: preso à janela, na altura do ícone (posição estática), ao lado da sidebar. A borda
@@ -484,7 +484,8 @@ textarea.entrada { height: auto; min-height: var(--alt-120); padding: var(--esp-
 .tabela tbody tr { transition: background-color var(--mov-rapido) var(--curva-padrao); }
 .tabela tbody tr:last-child td { border-bottom: 0; }
 .tabela tbody tr:hover { background: var(--cor-hover); }
-.tabela tbody tr[aria-selected="true"], .tabela tbody tr.selecionada { background: var(--cor-acao-suave); box-shadow: inset var(--indicador-ativo) 0 0 var(--cor-acao); }
+.tabela tbody tr[aria-selected="true"], .tabela tbody tr.selecionada { background: var(--cor-acao-suave); }
+.tabela tbody tr:is([aria-selected="true"], .selecionada) > :first-child { color: var(--cor-acao-texto); }
 .tabela tbody tr.clicavel { cursor: pointer; }
 .tabela .num { text-align: right; }
 .tabela .col-acao { text-align: right; width: var(--traco-1); }
@@ -595,6 +596,8 @@ textarea.entrada { height: auto; min-height: var(--alt-120); padding: var(--esp-
 .flutua__cab p { color: var(--cor-texto-suave); margin-top: var(--esp-4); }
 .flutua__corpo { flex: 1; overflow-y: auto; padding: var(--esp-8) var(--esp-24) var(--esp-24); display: flex; flex-direction: column; gap: var(--esp-24); }
 .flutua__pe { display: flex; justify-content: flex-end; align-items: center; gap: var(--esp-8); padding: var(--esp-16) var(--esp-24); border-top: var(--traco-1) solid var(--cor-borda); }
+/* A ação principal (ou a de perigo) fica sempre por último, à direita, qualquer que seja a ordem no código (Cancelar e as secundárias antes). */
+.flutua__pe .botao--principal, .flutua__pe .botao--perigo { order: 1; }
 .modal--dialogo .flutua__pe { border-top: 0; padding-top: 0; }
 /* Pop-out de ação (docs/design-system/popout-de-acao.md): miniatura + título + contexto, fechar de contorno, campos em duas
    colunas, o resumo ao vivo e o rodapé Cancelar + ação principal, sem fio (a janela é uma peça só). */
@@ -1014,7 +1017,7 @@ h1[tabindex="-1"]:focus { outline: none; }
 /* ================= v6 · lista em tabela com o painel de detalhe no lugar (Contas a receber e a pagar) ================= */
 /* O detalhe abre logo abaixo da linha escolhida, com o fio de seleção continuando; a ação principal fica no pé. */
 .tabela tbody tr.tabela__detalhe, .tabela tbody tr.tabela__detalhe:hover { background: var(--cor-superficie); }
-.tabela tr.tabela__detalhe > td { height: auto; padding: var(--esp-16) var(--esp-24) var(--esp-24); white-space: normal; box-shadow: inset var(--indicador-ativo) 0 0 var(--cor-acao); }
+.tabela tr.tabela__detalhe > td { height: auto; padding: var(--esp-16) var(--esp-24) var(--esp-24); white-space: normal; background: var(--cor-acao-suave); }
 .detalhe-na-linha { display: flex; flex-direction: column; gap: var(--esp-16); animation: aparece var(--mov-normal) var(--curva-entrada); }
 .detalhe-na-linha .dados { max-width: var(--larg-480); }
 .tabela tbody tr.clicavel:focus-visible { outline: var(--traco-2) solid var(--cor-foco); outline-offset: calc(var(--traco-2) * -1); }
