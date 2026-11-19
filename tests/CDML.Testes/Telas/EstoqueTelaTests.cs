@@ -1,5 +1,6 @@
 using Bunit;
 using FluentAssertions;
+using Microsoft.Extensions.DependencyInjection;
 using Tela = CDML.Web.Telas.Financeiro.Estoque;
 
 namespace CDML.Testes.Telas;
@@ -107,5 +108,28 @@ public class EstoqueTelaTests : ContextoDasTelas
         NaFila(t, () => t.Find("[data-acao=confirmar-acao]").Click());
         Esperar(t, () => t.FindAll("[data-movimento=Perda]").Count == 1);
         perguntas.Should().ContainSingle().Which.Should().Be("Registrar a perda?");
+    }
+
+    [Fact]
+    public void Nota_com_fornecedor_pede_categoria_e_vencimento_e_lanca_a_conta_junto()
+    {
+        var t = Abrir();
+        NaFila(t, () => t.Find("[data-acao=entrada-de-nota]").Click());
+        Esperar(t, () => t.FindAll("#nf-fornecedor").Count == 1);
+        t.FindAll("#nf-vencimento").Should().BeEmpty("sem fornecedor, a nota não gera conta");
+
+        EscolherNoChip(t, "nf-item-0", "Seringa");
+        NaFila(t, () => t.Find("#nf-qtd-0").Input("10"));
+        NaFila(t, () => t.Find("#nf-custo-0").Change("0,70"));
+        EscolherNoChip(t, "nf-fornecedor", "Distribuidora Hospitalar Exemplo");
+        Esperar(t, () => t.FindAll("#nf-vencimento").Count == 1);
+        if (t.Find("#nf-categoria").TextContent.Contains("Escolha a categoria", StringComparison.Ordinal)) EscolherNoChip(t, "nf-categoria", "Material médico");
+        NaFila(t, () => t.Find("[data-acao=confirmar-nota]").Click());
+        Esperar(t, () => t.FindAll("#nf-vencimento-erro").Count == 1);
+
+        NaFila(t, () => t.Find("#nf-vencimento").Change("10/12/2026"));
+        NaFila(t, () => t.Find("[data-acao=confirmar-nota]").Click());
+        Esperar(t, () => t.FindAll("[data-flutuante=nota]").Count == 0);
+        Services.GetRequiredService<CDML.Web.Design.Notificacoes>().Itens.Should().Contain(n => n.Texto.Contains("conta a pagar lançada para 10/12/2026", StringComparison.Ordinal));
     }
 }

@@ -236,6 +236,29 @@ else
                 <Botao Tipo="texto" Icone="mais" OnClick="() => n.Linhas.Add(new LinhaNoForm())" data-acao="mais-uma-linha">Mais um item</Botao>
                 <span class="forte num" data-total-da-nota>Total @Formato.Dinheiro(n.Linhas.Sum(l => (Formato.LerDinheiro(l.Quantidade) ?? 0) * (l.Custo ?? 0)))</span>
             </div>
+            <section class="pilha g-16" aria-labelledby="nf-conta-titulo" data-conta-da-nota>
+                <h3 id="nf-conta-titulo" class="t-16 forte">Conta a pagar</h3>
+                @if (_opcoesDaNota is null)
+                {
+                    <Esqueleto Tamanho="longo" />
+                }
+                else if (_opcoesDaNota.Fornecedores.Count == 0)
+                {
+                    <p class="suave" data-sem-fornecedor>Nenhum fornecedor cadastrado: a nota entra no estoque e a conta fica para Contas a pagar.</p>
+                }
+                else
+                {
+                    <div class="grade grade--3">
+                        <CampoEscolha Rotulo="Fornecedor" Id="nf-fornecedor" Opcoes="EscolhasDe(_opcoesDaNota.Fornecedores)" @bind-Valor="n.Fornecedor" Escolha="Sem conta a pagar" Opcional="true" Erro="@Erro("fornecedor")" />
+                        @if (n.Fornecedor is not null)
+                        {
+                            <CampoEscolha Rotulo="Categoria" Id="nf-categoria" Opcoes="EscolhasDe(_opcoesDaNota.Categorias)" @bind-Valor="n.Categoria" Escolha="Escolha a categoria" Erro="@Erro("categoria")" />
+                            <CampoData Rotulo="Vencimento" Id="nf-vencimento" @bind-Valor="n.Vencimento" Erro="@Erro("vencimento")" />
+                        }
+                    </div>
+                    <p class="t-12 suave">@(n.Fornecedor is null ? "Escolha o fornecedor para a conta nascer junto com a entrada." : "Uma parcela com o total da nota. Parcelar ou mudar depois é em Contas a pagar.")</p>
+                }
+            </section>
         }
     </ChildContent>
     <Rodape><Botao OnClick="() => _nota = null">Cancelar</Botao><Botao Tipo="principal" OnClick="EntrarNotaAsync" RotuloAoGravar="Dando entrada…" data-acao="confirmar-nota">Dar entrada</Botao></Rodape>
@@ -361,7 +384,26 @@ else
         await RelerItemAsync(i.Id);
     }
 
-    private void AbrirNota() { _nota = new FormularioDaNota { Data = Relogio.Hoje }; _nota.Linhas.Add(new LinhaNoForm()); _r = null; }
+    private OpcoesDaNota? _opcoesDaNota;
+
+    private async Task AbrirNota()
+    {
+        _nota = new FormularioDaNota { Data = Relogio.Hoje };
+        _nota.Linhas.Add(new LinhaNoForm());
+        _r = null;
+        if (_opcoesDaNota is not null) return;
+        try { _opcoesDaNota = await Servico.OpcoesDaNotaAsync(); }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogError(ex, "Estoque: fornecedores não lidos");
+            _opcoesDaNota = new OpcoesDaNota([], []);
+        }
+
+        if (_opcoesDaNota.Categorias.Count == 1) _nota.Categoria = _opcoesDaNota.Categorias[0].Id.ToString();
+    }
+
+    private static IReadOnlyList<OpcaoDeEscolha> EscolhasDe(IReadOnlyList<OpcaoDaNota> opcoes) =>
+        opcoes.Select(o => new OpcaoDeEscolha(o.Id.ToString(), o.Nome, o.Apoio)).ToList();
 
     private async Task EntrarNotaAsync()
     {
@@ -380,10 +422,20 @@ else
 
         _linhaDoErro = 0;
 
-        var r = await Servico.EntrarNotaAsync(new NotaDeEntrada(n.Numero, null, n.Data ?? Relogio.Hoje, linhas));
+        ContaDaNota? conta = null;
+        if (Guid.TryParse(n.Fornecedor, out var fornecedor))
+        {
+            if (!Guid.TryParse(n.Categoria, out var categoria)) { _r = Resultado.Falha("Escolha a categoria da conta.", "categoria"); return; }
+            if (n.Vencimento is not { } vence) { _r = Resultado.Falha("Informe o vencimento da conta.", "vencimento"); return; }
+            conta = new ContaDaNota(fornecedor, categoria, vence);
+        }
+
+        var r = await Servico.EntrarNotaAsync(new NotaDeEntrada(n.Numero, conta?.FornecedorId, n.Data ?? Relogio.Hoje, linhas, conta));
         _r = r;
         if (!r.Sucesso) return;
-        Notificacoes.Sucesso($"Entrada da nota registrada: {Formato.Quantos(r.Valor, "item", "itens")}.");
+        Notificacoes.Sucesso(conta is null
+            ? $"Entrada da nota registrada: {Formato.Quantos(r.Valor, "item", "itens")}."
+            : $"Entrada da nota registrada: {Formato.Quantos(r.Valor, "item", "itens")}, e a conta a pagar lançada para {Formato.Data(conta.Vencimento)}.");
         _nota = null;
         await CarregarAsync();
     }
@@ -449,6 +501,9 @@ else
     private sealed class FormularioDaNota
     {
         public string? Numero { get; set; }
+        public string? Fornecedor { get; set; }
+        public string? Categoria { get; set; }
+        public DateOnly? Vencimento { get; set; }
         public DateOnly? Data { get; set; }
         public List<LinhaNoForm> Linhas { get; } = [];
     }

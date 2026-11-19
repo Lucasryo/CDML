@@ -1,6 +1,7 @@
 using CDML.Aplicacao.Financeiro.Dados;
 using CDML.Aplicacao.Financeiro.Servicos;
 using CDML.Aplicacao.Portas;
+using CDML.Dominio.Cadastros;
 using CDML.Dominio.Financeiro;
 using CDML.Dominio.Recepcao;
 
@@ -11,8 +12,23 @@ public sealed record NovoItemDeEstoque(string Nome, string Unidade, decimal Esto
 /// <summary>Uma linha da nota fiscal de entrada.</summary>
 public sealed record LinhaDaNota(Guid ItemId, decimal Quantidade, decimal CustoUnitario, string? Lote, DateOnly? Validade);
 
-/// <summary>A nota de entrada: número, fornecedor (opcional), data e as linhas (todas ou nenhuma).</summary>
-public sealed record NotaDeEntrada(string? Numero, Guid? FornecedorId, DateOnly Data, IReadOnlyList<LinhaDaNota> Linhas);
+/// <summary>
+/// A conta a pagar da nota: a quem (o fornecedor), em que categoria de despesa e quando vence. Uma parcela com o total da nota;
+/// parcelar ou mudar depois é em Contas a pagar.
+/// </summary>
+public sealed record ContaDaNota(Guid FornecedorId, Guid CategoriaId, DateOnly Vencimento);
+
+/// <summary>
+/// A nota de entrada: número, fornecedor (opcional), data e as linhas (todas ou nenhuma). Com <paramref name="Conta"/>, a conta a
+/// pagar nasce no MESMO salvamento: ou entram os itens e a conta, ou nada.
+/// </summary>
+public sealed record NotaDeEntrada(string? Numero, Guid? FornecedorId, DateOnly Data, IReadOnlyList<LinhaDaNota> Linhas, ContaDaNota? Conta = null);
+
+/// <summary>Uma opção de cadastro para a nota (fornecedor ou categoria de despesa).</summary>
+public sealed record OpcaoDaNota(Guid Id, string Nome, string? Apoio);
+
+/// <summary>O que a nota oferece para a conta a pagar: fornecedores ativos e categorias de despesa que aceitam lançamento.</summary>
+public sealed record OpcoesDaNota(IReadOnlyList<OpcaoDaNota> Fornecedores, IReadOnlyList<OpcaoDaNota> Categorias);
 
 /// <summary>Por que um item pede atenção.</summary>
 public enum AvisoDoEstoque
@@ -48,6 +64,9 @@ public interface IServicoDeEstoque
     /// <summary>Dá entrada numa nota inteira (todas as linhas ou nenhuma), recalculando o custo médio de cada item.</summary>
     Task<Resultado<int>> EntrarNotaAsync(NotaDeEntrada nota, CancellationToken ct = default);
 
+    /// <summary>Financeiro.Ver. Fornecedores e categorias de despesa para a conta a pagar da nota.</summary>
+    Task<OpcoesDaNota> OpcoesDaNotaAsync(CancellationToken ct = default);
+
     /// <summary>Inventário: o contado de um item; a diferença para o saldo vira ajuste com motivo.</summary>
     Task<Resultado> AjustarPelaContagemAsync(Guid itemId, decimal contado, string? motivo, CancellationToken ct = default);
 
@@ -73,7 +92,7 @@ public interface ISaidaDeEstoque
 }
 
 /// <summary>Estoque e insumos. A regra de saldo, lote e custo mora no domínio (Estoque.cs); aqui: permissão, leitura, trilha.</summary>
-public sealed class ServicoDeEstoque(IDadosDoFinanceiro dados, IUsuarioAtual usuario, IRelogio relogio)
+public sealed class ServicoDeEstoque(IDadosDoFinanceiro dados, IUsuarioAtual usuario, IRelogio relogio, ICalendarioDeDiasUteis? calendario = null)
     : ServicoDoFinanceiro(dados, usuario, relogio), IServicoDeEstoque, ISaidaDeEstoque
 {
     public const int DiasParaVencer = 30;
@@ -154,12 +173,48 @@ public sealed class ServicoDeEstoque(IDadosDoFinanceiro dados, IUsuarioAtual usu
                 Dados.Adicionar(m);
             }
 
-            var total = nota.Linhas.Sum(l => l.Quantidade * l.CustoUnitario);
+            var total = Math.Round(nota.Linhas.Sum(l => l.Quantidade * l.CustoUnitario), 2, MidpointRounding.AwayFromZero);
             Auditar("estoque.entrada", nameof(MovimentoDeEstoque), null,
-                $"Entrada da nota {nota.Numero ?? "sem número"}: {Plural.Contagem(nota.Linhas.Count, "item", "itens")}, {Moeda(Math.Round(total, 2, MidpointRounding.AwayFromZero))}");
+                $"Entrada da nota {nota.Numero ?? "sem número"}: {Plural.Contagem(nota.Linhas.Count, "item", "itens")}, {Moeda(total)}");
+            if (nota.Conta is { } conta) await LancarContaDaNotaAsync(nota, conta, total, ct).ConfigureAwait(false);
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
             return nota.Linhas.Count;
         }, ct);
+
+    /// <summary>A conta a pagar da nota, no mesmo salvamento da entrada. As conferências são as do lançamento manual.</summary>
+    private async Task LancarContaDaNotaAsync(NotaDeEntrada nota, ContaDaNota conta, decimal total, CancellationToken ct)
+    {
+        if (total <= 0) throw new RegraVioladaException("Nota sem valor não gera conta a pagar: informe o custo dos itens ou desmarque a conta.", "custo");
+        if (nota.FornecedorId is { } f && f != conta.FornecedorId) throw new RegraVioladaException("O fornecedor da conta é o da nota.", "fornecedor");
+        if (conta.Vencimento < nota.Data) throw new RegraVioladaException("O vencimento não pode ser antes da data da nota.", "vencimento");
+        try
+        {
+            await ValidacaoDeCadastros.ConferirAsync(Dados, NaturezaDoTitulo.Pagar, conta.FornecedorId, conta.CategoriaId, null, ct).ConfigureAwait(false);
+        }
+        catch (RegraVioladaException e) when (e.Campo == "contraparte")
+        {
+            throw new RegraVioladaException(e.Message, "fornecedor");
+        }
+
+        var competencia = new DateOnly(nota.Data.Year, nota.Data.Month, 1);
+        await ConferirPeriodoAsync(competencia, "data", ct).ConfigureAwait(false);
+        var util = calendario?.ProximoDiaUtil(conta.Vencimento) ?? conta.Vencimento;
+        var numero = string.IsNullOrWhiteSpace(nota.Numero) ? null : nota.Numero.Trim();
+        var titulo = Titulo.Criar(NaturezaDoTitulo.Pagar, conta.FornecedorId, numero is null ? "Nota de entrada do estoque" : $"Nota {numero} (estoque)", numero,
+            conta.CategoriaId, competencia, [new ParcelaPlanejada(total, conta.Vencimento, util)], null, null, OrigemDoTitulo.Estoque, Autor, Agora);
+        Dados.Adicionar(titulo);
+        Auditar("titulo.lancado", nameof(Titulo), titulo.Id, $"Conta a pagar lançada pela nota de entrada: {titulo.Descricao}, {Moeda(total)} em 1 parcela");
+    }
+
+    public async Task<OpcoesDaNota> OpcoesDaNotaAsync(CancellationToken ct = default)
+    {
+        ExigirVer();
+        var fornecedores = await Dados.ListarAsync(Dados.Ler<Contraparte>().Where(c => c.Ativa && c.Tipo == TipoDeContraparte.Fornecedor).OrderBy(c => c.Nome), ct).ConfigureAwait(false);
+        var categorias = await Dados.ListarAsync(Dados.Ler<Categoria>().Where(c => c.Ativa && c.AceitaLancamento && c.Natureza == NaturezaDaCategoria.Despesa).OrderBy(c => c.Codigo), ct).ConfigureAwait(false);
+        return new OpcoesDaNota(
+            fornecedores.Select(c => new OpcaoDaNota(c.Id, c.Nome, c.DocumentoFormatado)).ToList(),
+            categorias.Select(c => new OpcaoDaNota(c.Id, c.Nome, c.Codigo)).ToList());
+    }
 
     public Task<Resultado> AjustarPelaContagemAsync(Guid itemId, decimal contado, string? motivo, CancellationToken ct = default) =>
         ExecutarAsync(PermissoesDoFinanceiro.Lancar, async () =>
