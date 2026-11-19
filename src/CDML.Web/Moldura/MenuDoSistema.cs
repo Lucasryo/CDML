@@ -70,6 +70,7 @@ public static class MenuDoSistema
             new("repasses", "Repasses", "repasse"),
             new("estoque", "Estoque", "material"),
             new("fechamento", "Fechamento do mês", "cadeado"),
+            new("dmed", "DMED", "arquivo"),
         ]),
         // Clínica popular, foco no particular (rumo v7, 16/11/2026): o convênio vem depois do particular e do financeiro.
         new("Faturamento", "guia", "Convênios",

@@ -20,6 +20,7 @@ public static class RegistroDoFinanceiro
     {
         servicos.AddScoped<IServicoDeContrapartes, ServicoDeContrapartes>();
         servicos.AddScoped<IServicoDeCadastrosFinanceiros, ServicoDeCadastrosFinanceiros>();
+        servicos.AddScoped<Dmed.IServicoDaDmed, Dmed.ServicoDaDmed>();
         servicos.AddScoped<IServicoDeTitulos, ServicoDeTitulos>();
         servicos.AddScoped<Estoque.ServicoDeEstoque>();
         servicos.AddScoped<Estoque.IServicoDeEstoque>(s => s.GetRequiredService<Estoque.ServicoDeEstoque>());

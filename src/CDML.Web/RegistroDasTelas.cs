@@ -17,6 +17,7 @@ public static class RegistroDasTelas
     {
         servicos.TryAddScoped<Dialogos>();
         servicos.TryAddScoped<Notificacoes>();
+        servicos.TryAddScoped<Telas.Financeiro.MemoriaDaDmed>();
         servicos.TryAddScoped<TrocaDeVisao>();
         servicos.TryAddScoped<Moldura.LidosDaCentral>();
         // As telas sobre os serviços reais (Ligacoes/: só tradução). Cada chamada abre o próprio escopo (PorOperacao):
@@ -65,6 +66,7 @@ public static class RegistroDasTelas
         Ligar<IFaltasNaTela, Ligacoes.FaltasSobreOMotor>(servicos);
         Ligar<IReciboAnualNaTela, Ligacoes.ReciboAnualSobreOMotor>(servicos);
         Ligar<IConsultorioNaTela, Ligacoes.ConsultorioSobreOMotor>(servicos);
+        Ligar<IDmedNaTela, Ligacoes.DmedSobreOMotor>(servicos);
         Ligar<IExportacaoNaTela, Ligacoes.ExportacaoSobreOMotor>(servicos);
         Ligar<IConsultorioV8NaTela, Ligacoes.ConsultorioV8SobreOMotor>(servicos);
         Ligar<IImportacaoNaTela, Ligacoes.ImportacaoSobreOMotor>(servicos);
@@ -157,6 +159,7 @@ public static class RegistroDasTelas
         // O consultório na prévia: a fila e os atos passam pela recepção da prévia; o prontuário fica em memória.
         servicos.AddSingleton<ConsultorioDaPrevia>();
         servicos.AddScoped<IConsultorioNaTela>(sp => sp.GetRequiredService<ConsultorioDaPrevia>().Servico(sp));
+        servicos.AddScoped<IDmedNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Dmed(sp));
         servicos.AddScoped<IImportacaoNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Importacao(sp));
         servicos.AddScoped<IExportacaoNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Exportacao(sp));
         servicos.AddSingleton<ConsultorioV8DaPrevia>();
