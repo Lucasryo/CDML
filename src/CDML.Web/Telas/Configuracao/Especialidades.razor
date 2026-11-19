@@ -153,9 +153,10 @@ else
 </Flutuante>
 
 @* ───────────── Tipo de atendimento ───────────── *@
-<Flutuante Aberto="_tipo is not null" OnFechar="() => _tipo = null" Id="tipo" Tipo="lateral lateral--larga"
+<Flutuante Aberto="_tipo is not null" OnFechar="() => _tipo = null" Id="tipo" Tipo="modal modal--acao modal--detalhe"
            Titulo="@(_tipo?.TipoId is null ? "Novo tipo de atendimento" : $"Editar {_tipo.NomeOriginal}")"
-           Subtitulo="Na clínica, a duração vira a do agendamento. Em parceria, é feito via convênio: não ocupa a agenda e o pedido gera a guia. O preparo é texto da clínica, nunca dado do paciente.">
+           Subtitulo="Na clínica, a duração vira a do agendamento. Em parceria, não ocupa a agenda e o pedido gera a guia.">
+    <Miniatura><Icone Nome="estetoscopio" /></Miniatura>
     <ChildContent>
         @if (_tipo is { } t)
         {
@@ -198,11 +199,13 @@ else
                     @if (_rTipo?.Erro("Convenios") is { } erroCv) {<p class="erro-msg" id="tp-convenios-erro" data-erro-campo><Icone Nome="erro" /><span>@erroCv</span></p>}
                 </fieldset>
             }
-            <CampoSelecao Rotulo="Especialidade" Id="tp-especialidade" Opcoes="OpcoesDeEspecialidadeDoTipo(t)" Valor="@(t.Especialidade ?? "qualquer")"
-                          ValorChanged="v => TrocarEspecialidadeDoTipo(t, v)" Erro="@_rTipo?.Erro("Especialidade")"
-                          Dica="@(t.Local == LocalDoAtendimento.EmParceria ? "Só para organizar: o exame em parceria não entra na agenda." : "Achar horário procura entre os profissionais dela.")" />
-            <CampoTexto Rotulo="Código TUSS" Id="tp-procedimento" Valor="@t.Procedimento" ValorChanged="v => t.Procedimento = v" Numerico="true" Maximo="10" Opcional="true"
-                        Erro="@_rTipo?.Erro("Procedimento")" Dica="@(t.Local == LocalDoAtendimento.EmParceria ? "Vai na guia do convênio parceiro: sem ele, o pedido não sai." : "Vai na guia. Vazio: na consulta, o da agenda do profissional; no exame, o faturamento escolhe.")" />
+            <div class="grade grade--2">
+                <CampoSelecao Rotulo="Especialidade" Id="tp-especialidade" Opcoes="OpcoesDeEspecialidadeDoTipo(t)" Valor="@(t.Especialidade ?? "qualquer")"
+                              ValorChanged="v => TrocarEspecialidadeDoTipo(t, v)" Erro="@_rTipo?.Erro("Especialidade")"
+                              Dica="@(t.Local == LocalDoAtendimento.EmParceria ? "Só para organizar: o exame em parceria não entra na agenda." : "Achar horário procura entre os profissionais dela.")" />
+                <CampoTexto Rotulo="Código TUSS" Id="tp-procedimento" Valor="@t.Procedimento" ValorChanged="v => t.Procedimento = v" Numerico="true" Maximo="10" Opcional="true"
+                            Erro="@_rTipo?.Erro("Procedimento")" Dica="@(t.Local == LocalDoAtendimento.EmParceria ? "Vai na guia do convênio parceiro: sem ele, o pedido não sai." : "Vai na guia. Vazio: na consulta, o da agenda do profissional; no exame, o faturamento escolhe.")" />
+            </div>
             <Campo Rotulo="Instruções de preparo" Id="tp-preparo" Opcional="true" Erro="@_rTipo?.Erro("Preparo")" Dica="O que a recepção lê ao paciente (jejum, roupa, o que trazer).">
                 <textarea class="entrada" id="tp-preparo" rows="4" maxlength="@TipoDeAtendimentoDaAgenda.PreparoMaximo" value="@t.Preparo" @oninput="ev => t.Preparo = ev.Value?.ToString()"
                           aria-describedby="@Campo.Descricao("tp-preparo", "x", _rTipo?.Erro("Preparo"))"></textarea>
