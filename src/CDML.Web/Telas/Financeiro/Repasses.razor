@@ -265,6 +265,10 @@ else
     </ChildContent>
     <Rodape>
         <Botao OnClick="FecharDetalhe">Voltar</Botao>
+        @if (_detalhe.Dado is { } dem && dem.ProfissionalId == _escolhido && (dem.Total != 0 || dem.Guias.Count + dem.Producao.Count + dem.Origens.Count > 0))
+        {
+            <Botao Icone="arquivo" OnClick="() => _demonstrativo = true" data-acao="abrir-demonstrativo">Demonstrativo A4</Botao>
+        }
         @if (_detalhe.Dado is { Fechamento: null, Impedimento: null } dp && dp.ProfissionalId == _escolhido)
         {
             @if (PodeFechar) {<Botao Icone="mais" OnClick="AbrirAjuste" data-acao="incluir-ajuste">Ajuste</Botao>}
@@ -272,6 +276,8 @@ else
         }
     </Rodape>
 </Flutuante>
+
+<DemonstrativoDoRepasse Repasse="@(_demonstrativo ? _detalhe.Dado : null)" Competencia="@_periodo.Rotulo" Agora="Relogio.Agora" OnFechar="() => _demonstrativo = false" />
 
 <Flutuante Aberto="_ajustando" OnFechar="() => _ajustando = false" Id="ajuste" Tipo="modal modal--dialogo" Titulo="Ajuste no repasse" Subtitulo="@_detalhe.Dado?.Nome">
     <ChildContent>
@@ -373,6 +379,7 @@ else
     private List<Opcao> _meses = [];
     private string _aba = AbaMes;
     private Periodo _periodo = null!;
+    private bool _demonstrativo;
     private Guid? _escolhido;
     private string _filtro = string.Empty;
 
@@ -445,7 +452,7 @@ else
         if (_escolhido is not null) await CarregarDetalheAsync();
     }
 
-    private void FecharDetalhe() { _escolhido = null; _rFechar = null; }
+    private void FecharDetalhe() { _escolhido = null; _rFechar = null; _demonstrativo = false; }
 
     private void AbrirAjuste() { _ajustando = true; _ajusteValor = null; _ajusteMotivo = null; _rAjuste = null; }
 
