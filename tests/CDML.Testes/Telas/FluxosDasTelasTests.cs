@@ -436,16 +436,15 @@ public class FluxosDasTelasTests : ContextoDasTelas
     }
 
     [Fact]
-    public void Fechar_o_mes_com_pendencia_e_recusado_e_o_mes_continua_aberto()
+    public void Fechar_o_mes_com_pendencia_diz_o_motivo_no_botao_antes_de_perguntar()
     {
         var t = RenderComponent<TelaDoFechamento>();
         Pronto(t);
-        var camada = RenderComponent<CamadaDeDialogos>();
-        t.Find("[data-acao=fechar-mes]").Click();
-        camada.WaitForElement("[data-sim]").Click();
-
-        Esperar(t, () => Services.GetRequiredService<Notificacoes>().Itens.Count == 1);
-        Services.GetRequiredService<Notificacoes>().Itens[0].Texto.Should().StartWith("O mês não foi fechado");
+        // B18 (v13): com item pendente, o botão diz o que falta e não abre a pergunta; o mês anterior em aberto aparece como aviso.
+        var b = t.Find("[data-acao=fechar-mes]");
+        b.HasAttribute("disabled").Should().BeTrue();
+        (b.GetAttribute("title") ?? t.Markup).Should().Contain("resolva antes de fechar");
+        t.Find("[data-itens-do-mes]").TextContent.Should().Contain("ainda está aberto");
         t.FindAll("[data-acao=fechar-mes]").Should().HaveCount(1);
     }
 

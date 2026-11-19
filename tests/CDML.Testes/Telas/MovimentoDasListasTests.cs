@@ -74,6 +74,11 @@ public class MovimentoDasListasTests : ContextoDasTelas
     [Fact]
     public void F1_quem_pergunta_antes_de_gravar_nao_diz_que_esta_gravando()
     {
+        // Um mês sem pendência (o botão só pergunta quando o mês pode fechar, B18).
+        Services.AddScoped<CDML.Web.Contratos.IFechamentoDoMes>(sp => Espia.De(ActivatorUtilities.CreateInstance<CDML.Web.Previa.FechamentoDaPrevia>(sp) as CDML.Web.Contratos.IFechamentoDoMes,
+            nameof(CDML.Web.Contratos.IFechamentoDoMes.LerAsync), _ => { },
+            a => Task.FromResult(new CDML.Web.Contratos.FechamentoDoMes((int)a[0]!, (int)a[1]!, CDML.Web.Contratos.EstadoDoMes.Aberto,
+                [new CDML.Web.Contratos.ItemDoFechamento("Nada impede o fechamento do mês", true, null, null)], null, null, []))));
         var t = RenderComponent<TelaDoFechamento>();
         Esperar(t, () => t.FindAll("[data-acao=fechar-mes]").Count == 1);
         var camada = RenderComponent<CamadaDeDialogos>();

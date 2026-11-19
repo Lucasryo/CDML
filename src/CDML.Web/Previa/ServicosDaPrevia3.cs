@@ -116,6 +116,10 @@ public sealed class FechamentoDaPrevia(BancoDaPrevia b) : IFechamentoDoMes
                 new("Contas aguardando aprovação resolvidas", !b.Contas.Any(c => c.Situacao == SituacaoDaConta.AguardandoAprovacao),
                     b.Contas.Any(c => c.Situacao == SituacaoDaConta.AguardandoAprovacao) ? "1 conta aguardando aprovação" : null, Enderecos.Pagar(SituacaoDaConta.AguardandoAprovacao)),
             ];
+            // O mês anterior em aberto é aviso (não impede), como no motor (ServicoDeFechamentoDeMes.ConferirAsync), agora também na prévia (B18).
+            var anterior = new DateOnly(ano, mes, 1).AddMonths(-1);
+            if (!b.MesesFechados.Contains((anterior.Year, anterior.Month)))
+                itens.Add(new($"{Formato.Mes(anterior.Year, anterior.Month)} ainda está aberto.", true, "aviso: não impede fechar", $"fechamento?mes={anterior:yyyy-MM}"));
             return new(ano, mes, fechado ? EstadoDoMes.Fechado : EstadoDoMes.Aberto, itens, fechado ? BancoDaPrevia.Usuaria : null, fechado ? b.Agora : null, Pacote);
         }
     }

@@ -23,7 +23,8 @@
         <CampoSelecao Rotulo="Mês" Id="fechamento-mes" Opcoes="_opcoesDeMes" Valor="@ChaveDoMes" ValorChanged="TrocarAsync" Classe="campo--sem-rotulo campo--mes" />
         @if (_leitura.Dado is { Estado: EstadoDoMes.Aberto } || _feito is not null)
         {
-            @if (Usuario.Pode(P.FecharMes)) {<Botao Tipo="principal" Icone="cadeado" OnClick="FecharAsync" Gravando="_fechando" RotuloAoGravar="Fechando…" Feito="@_feito" data-acao="fechar-mes">Fechar @NomeDoMes</Botao>}
+            @if (Usuario.Pode(P.FecharMes)) {<Botao Tipo="principal" Icone="cadeado" OnClick="FecharAsync" Gravando="_fechando" RotuloAoGravar="Fechando…" Feito="@_feito"
+                Desabilitado="@(_feito is null && MotivoParaNaoFechar is not null)" Dica="@(_feito is null ? MotivoParaNaoFechar : null)" data-acao="fechar-mes">Fechar @NomeDoMes</Botao>}
         }
         else if (_leitura.Dado is { Estado: EstadoDoMes.Fechado })
         {
@@ -61,7 +62,7 @@
                     <li class="acao-item" data-item="@(i.Pronto ? "pronto" : "pendente")">
                         <span class="acao-item__estado" data-cascata-marca><Selo Texto="@(i.Pronto ? "Pronto" : "Pendente")" Tipo="@(i.Pronto ? "sucesso" : "atencao")" /></span>
                         <span class="acao-item__texto"><span class="forte">@i.Texto</span>@if (i.Pendencia is not null) {<span class="t-12 suave">@i.Pendencia</span>}</span>
-                        @if (!i.Pronto && i.Href is not null) {<Botao Tipo="texto" Compacto="true" Href="@i.Href">Resolver</Botao>}
+                        @if (i.Href is not null && (!i.Pronto || i.Pendencia is not null)) {<Botao Tipo="texto" Compacto="true" Href="@i.Href">@(i.Pronto ? "Abrir" : "Resolver")</Botao>}
                     </li>
                 }
             </ul>
@@ -133,6 +134,11 @@
         return _trilha;
     }
 
+    /// <summary>Por que o mês ainda não fecha (os itens pendentes da lista); nulo quando fecha (B18: o botão diz antes de perguntar).</summary>
+    private string? MotivoParaNaoFechar => _leitura.Dado is { Estado: EstadoDoMes.Aberto } f && f.Itens.Count(i => !i.Pronto) is > 0 and var n
+        ? $"Falta{(n == 1 ? "" : "m")} {Formato.Quantos(n, "item", "itens")} da lista: resolva antes de fechar."
+        : null;
+
     private string NomeDoMes => Formato.Mes(_periodo.Inicio.Year, _periodo.Inicio.Month).Split(' ')[0].ToLower(Formato.PtBr);
 
     protected override async Task OnInitializedAsync()
@@ -168,7 +174,11 @@
 
     private async Task FecharAsync()
     {
-        if (!await Dialogos.ConfirmarAsync($"Fechar {NomeDoMes}", "Depois de fechado, nenhum lançamento do mês muda sem reabrir com motivo.", "Fechar o mês", perigo: true)) return;
+        if (MotivoParaNaoFechar is { } motivo) { Notificacoes.Erro(motivo); return; }
+        var avisos = _leitura.Dado?.Itens.Where(i => i.Pronto && i.Pendencia is not null).Select(i => i.Texto).ToList() ?? [];
+        var texto = "Depois de fechado, nenhum lançamento do mês muda sem reabrir com motivo."
+            + (avisos.Count == 0 ? string.Empty : " Fica assim: " + string.Join(" ", avisos));
+        if (!await Dialogos.ConfirmarAsync($"Fechar {NomeDoMes}?", texto, "Fechar o mês", perigo: true)) return;
         _fechando = true;
         StateHasChanged();
         ResultadoDaAcao r;
