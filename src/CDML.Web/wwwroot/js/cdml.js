@@ -210,6 +210,20 @@
       if (!caixa) return;
       var foco = caixa.querySelector('[data-foco]') || caixa.querySelector('input:not([type=hidden]), select, textarea') || caixa.querySelector('button');
       if (foco) foco.focus();
+      // O Tab fica preso dentro da janela: do último volta ao primeiro, e o Shift+Tab do primeiro vai ao último.
+      if (!caixa.dataset.focoPreso) {
+        caixa.dataset.focoPreso = "1";
+        caixa.addEventListener("keydown", function (e) {
+          if (e.key !== "Tab") return;
+          var lista = Array.prototype.filter.call(
+            caixa.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'),
+            function (el) { return el.offsetParent !== null; });
+          if (lista.length === 0) return;
+          var primeiro = lista[0], ultimo = lista[lista.length - 1];
+          if (e.shiftKey && document.activeElement === primeiro) { e.preventDefault(); ultimo.focus(); }
+          else if (!e.shiftKey && document.activeElement === ultimo) { e.preventDefault(); primeiro.focus(); }
+        });
+      }
     },
     devolverFoco: function () {
       if (ultimoFoco && document.body.contains(ultimoFoco)) ultimoFoco.focus();

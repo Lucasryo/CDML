@@ -58,7 +58,14 @@ internal static partial class Ajuda
     {
         // Uma escolha aberta sozinha (o horário, depois do profissional) fecha antes: um pop-out por vez.
         var aberta = janela.Locator("[data-escolha-popout]");
-        if (await aberta.CountAsync() > 0 && await aberta.First.GetAttributeAsync("data-escolha-popout") != id) await aberta.First.PressAsync("Escape");
+        if (await aberta.CountAsync() > 0 && await aberta.First.GetAttributeAsync("data-escolha-popout") != id)
+        {
+            // Pode já estar saindo (a animação de 160 ms): tenta o ×, e o que importa é não sobrar pop-out aberto.
+            try { await aberta.First.Locator(".popout__fechar").ClickAsync(new() { Timeout = 2_000 }); }
+            catch (TimeoutException) { }
+            catch (PlaywrightException) { }
+            await Assertions.Expect(janela.Locator("[data-escolha-popout]")).ToHaveCountAsync(0);
+        }
         if (await janela.Locator($"[data-escolha-popout='{id}']").CountAsync() == 0) await janela.Locator($"#{id}").ClickAsync();
         var opcoes = janela.Locator($"[data-escolha-popout='{id}'] [role=option]:not([aria-disabled=true])");
         var opcao = contem is null ? opcoes.First : opcoes.Filter(new() { HasText = contem }).First;
