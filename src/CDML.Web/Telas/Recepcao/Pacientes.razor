@@ -64,7 +64,7 @@
         </FaixaDeIndicadores>
         <Abas Itens="@([new("todos", "Todos", lista.Achados), new("incompletas", "Ficha incompleta", lista.FichasIncompletas)])" Ativa="@_aba" AtivaChanged="TrocarAbaAsync" Rotulo="Pacientes" />
         var itens = lista.Pagina.Itens;
-        <TabelaExtrato TItem="PacienteNaLista" Itens="itens" Chave="p => p.PacienteId" Legenda="Pacientes" TotalDeItens="lista.Pagina.Total" Pagina="lista.Pagina.NumeroDaPagina" PaginaChanged="IrParaAsync" RotuloDoDetalhe="Ficha do paciente" TituloDoDetalhe="p => p.Nome"
+        <TabelaExtrato TItem="PacienteNaLista" Itens="itens" Chave="p => p.PacienteId" Legenda="Pacientes" TotalDeItens="lista.Pagina.Total" Pagina="lista.Pagina.NumeroDaPagina" PaginaChanged="IrParaAsync" RotuloDoDetalhe="Ficha do paciente" TituloDoDetalhe="p => p.Nome" DetalheGrande="true"
                        TituloDoVazio="Nenhum paciente escolhido" IconeDoVazio="pessoa" TextoDoVazio="Clique num paciente para ver a ficha, as carteirinhas e os próximos horários."
                        Selecionado="@(_escolhido is { } e ? itens.FirstOrDefault(p => p.PacienteId == e) : null)" SelecionadoChanged="SelecionarAsync">
             <Cabecalho><th scope="col" class="col-folga">Paciente</th><th scope="col">CPF</th><th scope="col">Telefone</th><th scope="col">Convênio</th><th scope="col">Próximo horário</th></Cabecalho>
@@ -76,6 +76,7 @@
                 <td>@if (p.ProximoAgendamento is { } d) {<span class="num">@Formato.Data(d)</span>} else {<span class="suave">—</span>}</td>
             </Linha>
             @* O nascimento e o responsável já estão na ficha logo abaixo: no alto do detalhe, só o selo do que falta. *@
+            <MiniaturaDoDetalhe Context="p">@TitulosDoPopout.Iniciais(p.Nome)</MiniaturaDoDetalhe>
             <ApoioDoDetalhe Context="p">@if (p.FichaIncompleta) {<Selo Texto="Ficha incompleta" Tipo="atencao" />}</ApoioDoDetalhe>
             <Detalhe Context="p">@Ficha(p)</Detalhe>
         </TabelaExtrato>
@@ -371,6 +372,8 @@
         }
 
         var d = f.Dados;
+        <div class="detalhe-grande__colunas">
+        <div class="detalhe-grande__bloco" data-coluna="cadastro">
         <FotoPelaWebcam PacienteId="f.PacienteId" Nome="@(d.NomeSocial ?? d.Nome)" PodeTirar="Usuario.Pode(P.CadastrarPaciente)" />
         <dl class="dados" data-ficha>
             @if (d.NomeSocial is not null) {<dt>Nome civil</dt><dd>@d.Nome</dd>}
@@ -388,6 +391,8 @@
         <PendenciasDoPacienteNaFicha PacienteId="f.PacienteId" />
         @if (Usuario.Pode(PermissoesDoTermoEDosDocumentos.TermoDeDados) || Usuario.Pode(PermissoesDoTermoEDosDocumentos.DocumentosDoPaciente)) {<BlocoDoTermoEDocumentos PacienteId="f.PacienteId" />}
         <p class="t-12 suave" data-contadores>@Formato.Quantos(f.Agendamentos.Count, "horário", "horários") no histórico · <span class="@(f.Faltas > 0 ? "cor-erro" : null)" data-faltas>@Formato.Quantos(f.Faltas, "falta", "faltas")</span> · @Formato.Quantos(f.Cancelamentos, "cancelamento", "cancelamentos")</p>
+        </div>
+        <div class="detalhe-grande__bloco" data-coluna="historico">
         <section class="pilha g-8" aria-labelledby="fi-carteirinhas" data-carteirinhas>
             <div class="linha g-8"><h3 id="fi-carteirinhas" class="t-12 suave cresce">Carteirinhas</h3>
                 @if (Usuario.Pode(P.CadastrarPaciente)) {<Botao Tipo="texto" Compacto="true" Icone="mais" OnClick="() => AbrirCarteirinhaAsync(null)" data-acao="incluir-carteirinha">Incluir</Botao>}</div>
@@ -469,6 +474,8 @@
         {
             <p class="t-12 suave" data-mesclados>Juntou @(string.Join(", ", mesclados.Select(m => $"o cadastro duplicado de {m.Nome} ({Formato.Data(DateOnly.FromDateTime(Formato.NaClinica(m.Em).DateTime))}, por {m.Por})"))).</p>
         }
+        </div>
+        </div>
         <p class="t-12 suave">Cadastrado por @f.CadastradoPor em @Formato.Data(DateOnly.FromDateTime(Formato.NaClinica(f.CadastradoEm).DateTime)).</p>
         <div class="detalhe__pe">
             <Botao Tipo="principal" Largo="true" Icone="direita" Href="@($"pacientes/{p.PacienteId}")" data-acao="abrir-ficha">Abrir a ficha</Botao>

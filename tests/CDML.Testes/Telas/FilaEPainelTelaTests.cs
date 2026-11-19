@@ -53,8 +53,8 @@ public class FilaEPainelTelaTests : ContextoDasTelas
         Esperar(t, () => t.FindAll("[data-agora-bloco=esperando]").Count == 1);
         t.Find("[data-agora-bloco=esperando]").TextContent.Should().Contain("Rui Valadares Neto", "quem chegou às 9h31 espera há mais tempo");
         NaFila(t, () => t.FindAll("[data-agora-bloco=esperando] [data-agora-item]").First(i => i.TextContent.Contains("Rui Valadares Neto", StringComparison.Ordinal)).Click());
-        Esperar(t, () => t.FindAll("[data-agora-bloco]").Count == 0 && t.FindAll(".detalhe [data-acao=chamar]").Count == 1);
-        t.Find(".detalhe").TextContent.Should().Contain("Rui Valadares Neto", "o clique no pop-out abre o paciente na fila e fecha o pop-out");
+        Esperar(t, () => t.FindAll("[data-agora-bloco]").Count == 0 && t.FindAll("[data-detalhe-grande] [data-acao=chamar]").Count == 1);
+        t.Find("[data-detalhe-grande]").TextContent.Should().Contain("Rui Valadares Neto", "o clique no pop-out abre o paciente na fila e fecha o pop-out");
 
         NaFila(t, () => t.FindAll(".segmentado--abas [role=tab]").First(a => a.TextContent.StartsWith("Na clínica", StringComparison.Ordinal)).Click());
         Esperar(t, () => t.FindAll("[data-vez]").Count > 0);
