@@ -1,7 +1,7 @@
 # A moldura: uma sidebar só e o conteúdo em largura total
 
 Desde 16/11/2026 (pedido do dono: "não faz sentido ter 2 sidebar"; rumo v7 (a) e (b)) a moldura é **uma sidebar** e o
-**conteúdo**. A sidebar (240 px aberta, 80 px recolhida) tem, no alto, a marca, a clínica, o sino e a busca (`Ctrl K`);
+**conteúdo**. A sidebar (240 px aberta, 88 px recolhida) tem, no alto, a marca, a clínica, o sino e a busca (`Ctrl K`);
 no meio, os módulos em **grupos acordeão**; no pé, o "ver como" da prévia, a conta e "Recolher". Mora em
 `src/CDML.Web/Components/Layout/MainLayout.razor`; o menu, em `Moldura/MenuDoSistema.cs`; o estilo, em `componentes.css`
 (seção da moldura); o comportamento do navegador, em `wwwroot/js/cdml.js` (`cdml.menu`). Substitui o trilho de módulos
@@ -14,7 +14,7 @@ mais o painel do módulo da v6 ([`moldura-e-perfis.md`](../decisoes/moldura-e-pe
 - Ao entrar numa tela, só o grupo dela fica aberto; abrir outro não fecha o atual; o grupo da tela atual não fecha.
   A seta gira em 160 ms; a gaveta abre em 200 ms (altura); fechada, fica `inert` (fora do Tab e do leitor de tela).
 - Grupo com um item só vira **item solto** (link direto), com o nome do módulo.
-- Recolhida (trilho de 80 px), só grupo de até dois itens fica solto (Início e Recados). Grupo maior com item do mesmo
+- Recolhida (trilho de 88 px), só grupo de até dois itens fica solto (Início e Recados). Grupo maior com item do mesmo
   nome (Cadastros) vira um ícone com o nome do grupo e o pop-out com os itens, titulado pelo subtítulo ("Configuração"):
   nome longo no trilho saía cortado ("eira configur").
 - Item: normal · hover (`--cor-hover`, 120 ms) · ativo (`--cor-acao-suave`, texto `--cor-acao-texto`; sem

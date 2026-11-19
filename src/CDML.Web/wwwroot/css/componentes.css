@@ -123,6 +123,10 @@ kbd { display: inline-grid; place-items: center; min-width: var(--esp-24); heigh
 /* Os grupos (acordeão): o módulo é o cabeçalho; os itens descem dele, recuados e sem ícone (menos tinta). */
 .nav__secoes { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; align-self: stretch; display: flex; flex-direction: column; gap: var(--esp-4); padding-bottom: var(--esp-16); }
 .app--recolhida .nav__secoes { gap: var(--esp-4); align-items: center; }
+/* B29: no trilho, a barra de rolagem comia a largura do nome ("aturament"). Os módulos rolam com a roda e o teclado, sem a
+   barra; o último item cortado embaixo já diz que há mais. */
+.app--recolhida .nav__secoes { scrollbar-width: none; }
+.app--recolhida .nav__secoes::-webkit-scrollbar { display: none; }
 .nav__secao { position: relative; }
 .nav__secao-cab {
   position: relative; display: flex; align-items: center; gap: var(--esp-8); width: 100%; height: var(--controle-40); padding: 0 var(--esp-8);
