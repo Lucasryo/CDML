@@ -39,8 +39,10 @@ internal static class BalcaoDaPrevia
         var banco = d.Por(ContaFinanceira.Criar("Banco Pioneiro · conta movimento", TipoDeContaFinanceira.Banco, 12000m, hoje.AddDays(-30), inicio));
         var cartoes = d.Por(ContaFinanceira.Criar("Recebíveis de cartão", TipoDeContaFinanceira.Banco, 0m, hoje.AddDays(-30), inicio));
         var config = ConfiguracaoDoFinanceiro.Padrao();
-        config.DefinirRecebedor("financeiro@clinica.exemplo", "CLINICA EXEMPLO", "CIDADE EXEMPLO", null, "Rua das Palmeiras, 100 · Centro");
-        config.DefinirClinica("Clínica Exemplo", "Clínica Exemplo Serviços Médicos Ltda.", null);
+        // B13: a mesma clínica fictícia dos documentos da prévia (ConsultorioDaPrevia), para o comprovante e a receita não dizerem
+        // clínicas diferentes. No sistema real os dois leem a ConfiguracaoDoFinanceiro, preenchida na instalação.
+        config.DefinirRecebedor("financeiro@clinica.exemplo", "CENTRO MEDICO LAGOMAR", "CIDADE EXEMPLO", null, "Rua das Acácias, 120 · Centro (fictício)");
+        config.DefinirClinica("Centro Médico Lagomar (prévia)", "Centro Médico Lagomar (prévia) Serviços Médicos Ltda.", null);
         d.Por(config);
         var balcao = ConfiguracaoDoBalcao.Padrao();
         balcao.Definir(banco.Id, cartoes.Id, consultas.Id, autor, inicio);
