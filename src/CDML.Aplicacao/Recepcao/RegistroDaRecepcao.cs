@@ -13,6 +13,8 @@ public static class RegistroDaRecepcao
     public static IServiceCollection AddRecepcao(this IServiceCollection servicos)
     {
         servicos.AddScoped<IServicoDePacientes, ServicoDePacientes>();
+        // O acesso do paciente ao portal: gerado no cadastro (decisão do dono, 19/11/2026). Pede IHashDeSenha e IEnvioDeEmail.
+        servicos.AddScoped<Portal.IServicoDeAcessoDoPaciente, Portal.ServicoDeAcessoDoPaciente>();
         // Implantação: pacientes e tabela do particular trazidos por planilha, com prévia, pelos serviços de sempre.
         servicos.AddScoped<Implantacao.IImportacaoPorPlanilha, Implantacao.ImportacaoPorPlanilha>();
         servicos.AddScoped<IServicoDoTermoEDosDocumentos, ServicoDoTermoEDosDocumentos>();

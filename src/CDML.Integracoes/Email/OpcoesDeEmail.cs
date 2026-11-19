@@ -9,7 +9,10 @@ public enum ModoDeEmail
     Arquivo,
 
     /// <summary>Envio de verdade pelo Resend.</summary>
-    Resend
+    Resend,
+
+    /// <summary>Envio de verdade por SMTP, de um endereço "não responda" do domínio da clínica (decisão do dono, 19/11/2026).</summary>
+    Smtp
 }
 
 /// <summary>
@@ -28,6 +31,35 @@ public sealed class OpcoesDeEmail
     public OpcoesDoResend Resend { get; set; } = new();
 
     public OpcoesDoArquivo Arquivo { get; set; } = new();
+
+    public OpcoesDoSmtp Smtp { get; set; } = new();
+}
+
+/// <summary>
+/// O SMTP do "não responda". Sensível só por variável de ambiente no servidor: <c>Email__Smtp__Servidor</c>,
+/// <c>Email__Smtp__Porta</c>, <c>Email__Smtp__Usuario</c>, <c>Email__Smtp__Senha</c>. Nunca no repositório.
+/// </summary>
+public sealed class OpcoesDoSmtp
+{
+    public string? Servidor { get; set; }
+
+    /// <summary>587 com STARTTLS é o padrão de um provedor externo; 25 no Postfix local da VPS. A 465 (TLS direto) não é suportada pelo cliente do .NET.</summary>
+    public int Porta { get; set; } = 587;
+
+    /// <summary>Vazio quando o servidor é o Postfix local da própria VPS (relé só local, sem autenticação).</summary>
+    public string? Usuario { get; set; }
+
+    /// <summary>Nunca vai para log nem para mensagem de erro.</summary>
+    public string? Senha { get; set; }
+
+    /// <summary>STARTTLS. Sem valor: desligado para o servidor local (localhost, 127.0.0.1, ::1) e ligado para qualquer outro.</summary>
+    public bool? UsarTls { get; set; }
+
+    public bool TlsLigado => UsarTls ?? !Local;
+
+    public bool Local => Servidor?.Trim().ToLowerInvariant() is "localhost" or "127.0.0.1" or "::1" or "[::1]";
+
+    public int TempoLimiteEmSegundos { get; set; } = 20;
 }
 
 public sealed class OpcoesDoResend
