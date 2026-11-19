@@ -65,9 +65,10 @@
             </EstadoVazio>
             break;
         }
-        <TabelaExtrato TItem="RecebimentoDoTurno" Itens="t.Recebimentos" Chave="r => r.RecebimentoId" Legenda="Os seus recebimentos de hoje" AtributosDaLinha="AtributosDa"
-                       RotuloDoDetalhe="Recebimento escolhido" TituloDoDetalhe="r => r.Paciente" TituloDoVazio="Nenhum recebimento escolhido" IconeDoVazio="dinheiro"
-                       TextoDoVazio="Clique num recebimento para reimprimir o comprovante ou pedir o estorno." Selecionado="Escolhido(t)" SelecionadoChanged="r => _escolhido = r?.RecebimentoId">
+        @* Telas grandes (decisão do dono, 19/11): a lista na largura toda; o recebimento abre no pop-out grande, com o
+           comprovante e o pedido de estorno no rodapé. *@
+        <TabelaExtrato DetalheGrande="true" TItem="RecebimentoDoTurno" Itens="t.Recebimentos" Chave="r => r.RecebimentoId" Legenda="Os seus recebimentos de hoje" AtributosDaLinha="AtributosDa"
+                       RotuloDoDetalhe="Recebimento escolhido" TituloDoDetalhe="r => r.Paciente" Selecionado="Escolhido(t)" SelecionadoChanged="r => _escolhido = r?.RecebimentoId">
             <Cabecalho><th scope="col" class="num">Hora</th><th scope="col" class="col-folga">Paciente</th><th scope="col">Formas</th><th scope="col">Situação</th><th scope="col" class="num">Valor</th></Cabecalho>
             <Linha Context="r">
                 <td class="num">@Formato.Hora(r.RecebidoEm)</td>
@@ -78,22 +79,29 @@
             </Linha>
             <ApoioDoDetalhe Context="r"><Selo Texto="@Rotulo(r.Situacao)" Tipo="@Tom(r.Situacao)" /><span class="suave t-12">Comprovante @r.NumeroFormatado</span></ApoioDoDetalhe>
             <Detalhe Context="r">
-                <dl class="dados">
-                    <dt>Referente</dt><dd>@r.Referente</dd>
-                    <dt>Formas</dt><dd>@r.Formas</dd>
-                    <dt>Hora</dt><dd class="num">@Formato.Hora(r.RecebidoEm)</dd>
-                    <dt class="total">Valor</dt><dd class="total"><Valor Quantia="r.Total" Tamanho="medio" /></dd>
-                </dl>
-                @if (r.Situacao == SituacaoDoRecebimento.EstornoPedido) {<Aviso Tipo="atencao">Estorno pedido: o financeiro foi avisado e faz o estorno.</Aviso>}
-                @if (r.Situacao == SituacaoDoRecebimento.Estornado) {<Aviso Tipo="info">Estornado pelo financeiro. Este comprovante não vale mais.</Aviso>}
-                <div class="detalhe__pe">
-                    <Botao Tipo="principal" Largo="true" Icone="arquivo" Href="@($"recepcao/comprovante/{r.RecebimentoId}")" data-acao="comprovante">Reimprimir o comprovante</Botao>
-                    @if (r.Situacao == SituacaoDoRecebimento.Recebido)
-                    {
-                        <Botao Tipo="texto" Compacto="true" OnClick="() => AbrirPedido(r)" data-acao="pedir-estorno">Pedir estorno…</Botao>
-                    }
+                @* Duas colunas: o que foi recebido à esquerda; o valor em destaque e a situação do estorno à direita
+                   (em 960 px, um dl só deixava o rótulo a 900 px do valor). *@
+                <div class="detalhe-grande__colunas">
+                    <dl class="dados">
+                        <dt>Referente</dt><dd>@r.Referente</dd>
+                        <dt>Formas</dt><dd>@r.Formas</dd>
+                        <dt>Hora</dt><dd class="num">@Formato.Hora(r.RecebidoEm)</dd>
+                    </dl>
+                    <div class="detalhe-grande__bloco">
+                        <div class="pilha g-4"><span class="t-12 suave">Valor</span>@if (r.Situacao == SituacaoDoRecebimento.Estornado) {<s><Valor Quantia="r.Total" Tamanho="destaque" /></s>} else {<Valor Quantia="r.Total" Tamanho="destaque" />}</div>
+                        @if (r.Situacao == SituacaoDoRecebimento.EstornoPedido) {<Aviso Tipo="atencao">Estorno pedido: o financeiro foi avisado e faz o estorno.</Aviso>}
+                        @if (r.Situacao == SituacaoDoRecebimento.Estornado) {<Aviso Tipo="info">Estornado pelo financeiro. Este comprovante não vale mais.</Aviso>}
+                    </div>
                 </div>
             </Detalhe>
+            <MiniaturaDoDetalhe Context="r"><Icone Nome="dinheiro" /></MiniaturaDoDetalhe>
+            <RodapeDoDetalhe Context="r">
+                @if (r.Situacao == SituacaoDoRecebimento.Recebido)
+                {
+                    <Botao Tipo="texto" Compacto="true" OnClick="() => AbrirPedido(r)" data-acao="pedir-estorno">Pedir estorno…</Botao>
+                }
+                <Botao Tipo="principal" Icone="arquivo" Href="@($"recepcao/comprovante/{r.RecebimentoId}")" data-acao="comprovante">Reimprimir o comprovante</Botao>
+            </RodapeDoDetalhe>
         </TabelaExtrato>
         break;
 }
