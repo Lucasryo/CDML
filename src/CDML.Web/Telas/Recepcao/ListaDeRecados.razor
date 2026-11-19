@@ -89,6 +89,7 @@ else
 @* ───────────── Anotar ───────────── *@
 <Flutuante Aberto="_novo is not null" OnFechar="() => _novo = null" Id="anotar-recado" Tipo="modal modal--acao modal--detalhe" Titulo="Anotar recado"
            Subtitulo="Quem ligou, o assunto e para quem. O prazo já vem pela urgência.">
+    <Miniatura><Icone Nome="celular" /></Miniatura>
     <ChildContent>
         @if (_novo is { } n)
         {

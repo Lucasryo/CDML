@@ -89,6 +89,7 @@ else
 @* ───────────── Protocolar ───────────── *@
 <Flutuante Aberto="_novo is not null" OnFechar="() => _novo = null" Id="protocolar" Tipo="modal modal--acao modal--detalhe" Titulo="Protocolar documento"
            Subtitulo="O sistema dá o protocolo para o paciente levar e avisa quando o documento parar.">
+    <Miniatura><Icone Nome="arquivo" /></Miniatura>
     <ChildContent>
         @if (_novo is { } n)
         {
