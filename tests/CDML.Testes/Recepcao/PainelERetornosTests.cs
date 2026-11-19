@@ -78,4 +78,21 @@ public class RetornosAMarcarTelaTests : ContextoDasTelas
         agendar.Should().StartWith("recepcao/agenda?acao=agendar&paciente=").And.Contain("&retorno=1");
         t.Find("[data-retornos-a-marcar] [data-conta]").TextContent.Should().Be(itens.Count.ToString(System.Globalization.CultureInfo.InvariantCulture));
     }
+
+    [Fact]
+    public void Agendar_pelo_endereco_abre_uma_vez_e_tira_a_acao_do_endereco()
+    {
+        // B28: depois de abrir o Agendar pelo endereço (do "Agendar retorno"), recarregar ou voltar não reabre nem marca outro.
+        var t = RenderComponent<RecepcaoDoDia>();
+        Esperar(t, () => t.FindAll("#aba-retornos").Count == 1);
+        NaFila(t, () => t.Find("#aba-retornos").Click());
+        Esperar(t, () => t.FindAll("[data-retornos-a-marcar] [data-acao=agendar-retorno]").Count > 0);
+        var agendar = t.Find("[data-retornos-a-marcar] [data-acao=agendar-retorno]").GetAttribute("href")!;
+
+        var nav = Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>();
+        nav.NavigateTo(agendar);
+        var agenda = RenderComponent<CDML.Web.Telas.Recepcao.Agenda>();
+        Esperar(agenda, () => agenda.FindAll("[data-flutuante=agendar]").Count == 1);
+        nav.Uri.Should().NotContain("acao=").And.NotContain("paciente=").And.NotContain("retorno=");
+    }
 }

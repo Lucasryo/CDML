@@ -97,6 +97,8 @@
             @if (g.PacienteId is { } faltosoId) {<MarcaDeFaltoso PacienteId="faltosoId" Onde="agendamento-novo" />}
             <CampoEscolha Rotulo="Profissional" Id="ag-profissional" Opcoes="EscolhaDeProfissional()" Valor="@g.ProfissionalId?.ToString()"
                           ValorChanged="v => TrocarProfissionalAsync(v)" Erro="@_rForm?.Erro("Profissional")" Escolha="Escolha o profissional" Procurar="Nome ou especialidade" />
+            @* B28: o paciente já tem horário com este profissional no dia: avisa antes de marcar outro (não trava: pode ser de propósito). *@
+            @if (JaTemHorarioNoDia(g) is { } jaTem) {<Aviso Tipo="atencao" data-ja-tem-horario>@jaTem</Aviso>}
             @if (_tipos.Count > 0)
             {
                 <CampoEscolha Rotulo="Tipo de atendimento" Id="ag-tipo" Opcoes="EscolhaDeTipo()" Valor="@g.TipoId?.ToString()" ValorChanged="v => TrocarTipoAsync(v)"
@@ -570,6 +572,14 @@
                 // O endereço com o horário (ex.: do sino) chega aqui: abre a confirmação do cancelamento, com o motivo.
                 if (_gradeDoDia.Dado?.Colunas.SelectMany(c => c.Blocos).FirstOrDefault(b => b.Agendamento.AgendamentoId == id) is { } bc) AbrirCancelar(bc.Agendamento, bc.SerieId);
                 break;
+        }
+
+        // B28: a ação pedida pelo endereço vale UMA vez. Aberto o pop-out, ela sai do endereço (sem nova entrada no histórico): recarregar
+        // ou voltar não reabre o Agendar já preenchido e não marca outro horário sem querer.
+        if (Acao is not null)
+        {
+            var limpo = Nav.GetUriWithQueryParameters(new Dictionary<string, object?> { ["acao"] = null, ["paciente"] = null, ["retorno"] = null, ["ag"] = null });
+            if (limpo != Nav.Uri) Nav.NavigateTo(limpo, replace: true);
         }
     }
 
@@ -1563,6 +1573,18 @@
 #pragma warning disable CA1031 // sem a lista, o campo diz que não há horário livre; o encaixe continua possível
         catch (Exception ex) { Log.LogWarning(ex, "Agenda: horários livres não lidos"); }
 #pragma warning restore CA1031
+    }
+
+    /// <summary>"Rosa já tem horário com Dra. Lívia neste dia (08:00).": só para o dia que a grade já leu; nulo quando não tem.</summary>
+    private string? JaTemHorarioNoDia(FormularioDoAgendamento f)
+    {
+        if (f.PacienteId is not { } pac || f.ProfissionalId is not { } prof || f.Data is not { } dia || dia != _dia) return null;
+        var ja = _gradeDoDia.Dado?.Colunas.SelectMany(c => c.Blocos).Select(b => b.Agendamento)
+            .Where(a => a.PacienteId == pac && a.ProfissionalId == prof && a.Situacao is not (SituacaoDoAgendamento.Cancelado or SituacaoDoAgendamento.Faltou))
+            .OrderBy(a => a.Inicio).ToList();
+        return ja is { Count: > 0 }
+            ? $"{f.Paciente ?? "O paciente"} já tem horário com {ja[0].Profissional} neste dia ({string.Join(", ", ja.Select(a => RotulosDaRecepcao.Hora(a.Inicio)))}). Confira antes de marcar outro."
+            : null;
     }
 
     private async Task MarcarAsync()
