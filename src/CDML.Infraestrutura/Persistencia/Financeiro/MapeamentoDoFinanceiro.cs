@@ -215,6 +215,15 @@ internal sealed class MapeamentoDoRecibo : IEntityTypeConfiguration<Recibo>
         b.Property(r => r.EmitidoPorNome).HasMaxLength(200).IsRequired();
         b.HasIndex(r => r.Numero).IsUnique();
         b.HasIndex(r => r.MovimentoId).IsUnique();
+        b.Property(r => r.CodigoDeConferencia).HasMaxLength(12);
+        b.Property(r => r.BeneficiarioNome).HasMaxLength(200);
+        b.Property(r => r.BeneficiarioDocumento).HasMaxLength(20);
+        b.Property(r => r.CanceladoPorNome).HasMaxLength(200);
+        b.Property(r => r.MotivoDoCancelamento).HasMaxLength(300);
+        b.Ignore(r => r.Cancelado);
+        b.Ignore(r => r.Identificacao);
+        b.HasIndex(r => new { r.Ano, r.NumeroNoAno }).IsUnique().HasFilter("\"Ano\" > 0").HasDatabaseName("IX_Recibos_NumeroNoAno");
+        b.HasIndex(r => r.CodigoDeConferencia).IsUnique().HasFilter("\"CodigoDeConferencia\" IS NOT NULL");
         b.HasOne<Movimento>().WithMany().HasForeignKey(r => r.MovimentoId).OnDelete(DeleteBehavior.Restrict);
         Convencoes.AplicarPadroes(b);
     }

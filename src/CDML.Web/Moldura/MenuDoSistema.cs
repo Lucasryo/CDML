@@ -49,6 +49,7 @@ public static class MenuDoSistema
         new("Particular", "dinheiro", "Balcão",
         [
             new("caixa", "Caixa do dia", "dinheiro"),
+            new("pacotes", "Pacotes", "lote"),
             new("cobranca", "Régua de cobrança", "relogio", "cobranca"),
         ]),
         new("Financeiro", "carteira", "Dinheiro da clínica",
