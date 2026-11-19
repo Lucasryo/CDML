@@ -269,7 +269,8 @@ public sealed class ContasAReceberDaPrevia(BancoDaPrevia b, IGeradorDePix? pix =
             var quem = b.Contrapartes.FirstOrDefault(x => x.Id == comando.ContraparteId);
             if (quem is null) erros[nameof(comando.ContraparteId)] = "Escolha quem deve.";
             if (string.IsNullOrWhiteSpace(comando.Descricao)) erros[nameof(comando.Descricao)] = "Escreva a que se refere (ex.: consulta de 12/11).";
-            if (comando.Valor is not > 0) erros[nameof(comando.Valor)] = "Informe o valor.";
+            if (comando.Valor is null) erros[nameof(comando.Valor)] = "Informe o valor.";
+            else if (comando.Valor <= 0) erros[nameof(comando.Valor)] = "O valor tem de ser maior que zero.";
             if (comando.Vencimento is null) erros[nameof(comando.Vencimento)] = "Informe o vencimento.";
             if (comando.CategoriaId is null) erros[nameof(comando.CategoriaId)] = "Escolha a categoria de receita.";
             if (erros.Count > 0) return ResultadoDaAcao.Recusado("Nada foi lançado. Corrija os campos marcados.", erros);

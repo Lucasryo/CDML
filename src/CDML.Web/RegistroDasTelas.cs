@@ -13,6 +13,12 @@ public static class RegistroDasTelas
     /// <summary>A chave de configuração que liga a prévia: Telas__Previa=true. Nunca ligada em produção.</summary>
     public const string ChaveDaPrevia = "Telas:Previa";
 
+    /// <summary>
+    /// A prévia sobre o banco (Telas__PreviaNoBanco=true): as telas no motor real sobre o PostgreSQL da prévia, com o "ver como".
+    /// Nunca ligada em produção. Ver <see cref="Previa.UsuarioComVerComo"/>.
+    /// </summary>
+    public const string ChaveDaPreviaNoBanco = "Telas:PreviaNoBanco";
+
     public static IServiceCollection AddTelas(this IServiceCollection servicos)
     {
         servicos.TryAddScoped<Dialogos>();
@@ -94,6 +100,21 @@ public static class RegistroDasTelas
     /// <summary>O catálogo lido uma vez por processo (a reflexão nos assemblies é cara e o resultado não muda).</summary>
     private static readonly Lazy<CDML.Aplicacao.Acesso.CatalogoDePermissoes> CatalogoDaPrevia =
         new(() => new CDML.Aplicacao.Acesso.CatalogoDePermissoes(CDML.Aplicacao.Acesso.CatalogoDePermissoes.AssembliesDoSistema()));
+
+    /// <summary>
+    /// A prévia sobre o banco: nada de serviço falso. Por cima dos registros da produção, só o "ver como" (o usuário e o teto da
+    /// barreira das telas) e a consulta de CNPJ desligada. Os números saem todos do mesmo banco.
+    /// </summary>
+    public static IServiceCollection AddPreviaNoBanco(this IServiceCollection servicos)
+    {
+        servicos.AddSingleton<VerComoNaPrevia>();
+        servicos.AddSingleton<CDML.Web.Entrada.Sessao.ILimiteDePermissoes>(sp => sp.GetRequiredService<VerComoNaPrevia>());
+        servicos.AddScoped<CDML.Web.Entrada.Sessao.UsuarioAtualDaSessao>();
+        servicos.AddScoped<IUsuarioAtual>(sp => new UsuarioComVerComo(
+            sp.GetRequiredService<CDML.Web.Entrada.Sessao.UsuarioAtualDaSessao>(), sp.GetRequiredService<VerComoNaPrevia>()));
+        servicos.AddSingleton<IConsultaDeCnpj, ConsultaDeCnpjDaPrevia>();
+        return servicos;
+    }
 
     /// <summary>Os serviços falsos da prévia. Registrados SEM "Try": na prévia, eles valem sobre qualquer outro.</summary>
     public static IServiceCollection AddPreviaDasTelas(this IServiceCollection servicos)
