@@ -250,7 +250,7 @@
 
     private async Task RemoverAsync(Guid id, DateOnly data)
     {
-        if (!await Dialogos.ConfirmarAsync($"Remover o feriado de {Formato.Data(data)}?", "O dia volta a ser útil para vencimentos, régua e previsão.", "Remover", perigo: true)) return;
+        if (!await Dialogos.ConfirmarAsync($"Remover o feriado de {Formato.Data(data)}?", "O dia volta a ser útil para vencimentos, régua e previsão.", "Remover o feriado", perigo: true)) return;
         var r = await Servico.RemoverFeriadoAsync(id);
         if (r.Ok) Notificacoes.Sucesso(r.Mensagem); else Notificacoes.Erro(r.Mensagem);
         await CarregarAsync();
