@@ -48,6 +48,12 @@ public sealed partial class RoteiroDoDiaDaClinicaTests(AmbienteDosRobos ambiente
 
                 etapasOk.Add(etapa);
             }
+            catch (EtapaQueNaoCabeAgoraException ex)
+            {
+                // Não é defeito: a etapa não cabe na hora em que o robô roda (ex.: encaixe de hoje depois das 23h20). O dia segue
+                // pelo caminho alternativo, sem reprovar e sem marcar a etapa como feita.
+                s.Passo($"{etapa}: pulada ({ex.Message})");
+            }
             catch (Exception ex) when (ex is PlaywrightException or TimeoutException or Xunit.Sdk.XunitException)
             {
                 var primeira = ex.Message.Split('\n', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault()?.Trim() ?? ex.GetType().Name;
@@ -95,7 +101,14 @@ public sealed partial class RoteiroDoDiaDaClinicaTests(AmbienteDosRobos ambiente
             await agendar.Locator("[data-encaixe]").CheckAsync();
             await s.EsperarAsync();
             var encaixe = Ajuda.Janela(p, "Encaixar paciente");
-            var hora = TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo")).AddMinutes(10);
+            var agora = TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo"));
+            var hora = agora.AddMinutes(10);
+            if (!CabeHoje(agora))
+            {
+                await p.Keyboard.PressAsync("Escape");
+                throw new EtapaQueNaoCabeAgoraException($"às {agora:HH:mm} um encaixe de hoje passaria da meia-noite; segue com o particular que a prévia marcou");
+            }
+
             await encaixe.Locator("#ag-hora").FillAsync(hora.ToString("HH:mm", Ajuda.PtBr));
             await encaixe.Locator("#ag-hora").PressAsync("Tab");
             await s.EsperarAsync();
@@ -284,4 +297,13 @@ public sealed partial class RoteiroDoDiaDaClinicaTests(AmbienteDosRobos ambiente
 
     [GeneratedRegex("^Receber R\\$")]
     private static partial Regex ReceberRs();
+
+    /// <summary>
+    /// O encaixe de hoje cabe se começa daqui a 10 minutos e a consulta (até 60 minutos) acaba antes da meia-noite. Começar
+    /// no passado a agenda recusa (com razão), e passar da meia-noite também.
+    /// </summary>
+    internal static bool CabeHoje(DateTimeOffset agora) => agora.AddMinutes(10 + 60).Date == agora.Date;
+
+    /// <summary>A etapa não cabe na hora em que o robô roda: não é defeito do sistema.</summary>
+    private sealed class EtapaQueNaoCabeAgoraException(string motivo) : Exception(motivo);
 }
