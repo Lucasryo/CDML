@@ -220,6 +220,27 @@ public sealed partial class RoteiroDoDiaDaClinicaTests(AmbienteDosRobos ambiente
         {
             await PerfilAsync(s, "profissional");
             await Menu.IrAsync(s, "Consultório", "Meu dia");
+            // Um atendimento por vez (B22): se a prévia já tem outro paciente em atendimento, o médico finaliza esse antes.
+            var emCurso = p.Locator("tr[data-situacao]").Filter(new() { HasNotText = nome }).Filter(new() { HasText = "Em atendimento" });
+            if (await emCurso.CountAsync() > 0)
+            {
+                s.Passo("um atendimento por vez: Continuar e finalizar o que estava em curso");
+                await emCurso.First.Locator("[data-acao=atender]").ClickAsync();
+                await Expect(p).ToHaveURLAsync(new Regex("/consultorio/atendimento/"));
+                await s.EsperarAsync();
+                if (string.IsNullOrWhiteSpace(await p.Locator("#at-texto").InputValueAsync()))
+                {
+                    await p.Locator("#at-texto").FillAsync("Retorno sem queixa nova. Orientado.");
+                    await p.Locator("#at-texto").PressAsync("Tab");
+                    await Expect(p.Locator("[data-salvo]")).ToBeVisibleAsync(new() { Timeout = 10_000 });
+                }
+
+                await p.Locator("[data-acao=finalizar]").ClickAsync();
+                await p.Locator("[data-sim]").ClickAsync();
+                await Expect(p).Not.ToHaveURLAsync(new Regex("/consultorio/atendimento/"));
+                await Menu.IrAsync(s, "Consultório", "Meu dia");
+            }
+
             var linha = p.Locator("tr[data-situacao]").Filter(new() { HasText = nome }).First;
             s.Passo($"Chamar {nome}");
             await linha.Locator("[data-acao=chamar]").ClickAsync();

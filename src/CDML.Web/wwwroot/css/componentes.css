@@ -1337,7 +1337,7 @@ body:has(.sobreposto:not([data-fantasma])) .pilha-de-avisos { z-index: var(--z-v
   .pagina:has(.lista--fixa) .grade:has(> .indicador) > .indicador, .pagina:has(.lista--fixa) .resumo > .indicador { padding-block: var(--esp-8); }
   /* B29/B32 (v13): em 768 de altura, a caixa presa ficava com 3 a 5 linhas à vista. Na janela baixa, a lista não se prende:
      a página rola inteira, com as 10 linhas da página e a paginação no fim. A tabela larga ainda rola de lado, na caixa. */
-  .pagina:has(.lista--fixa) { height: auto; overflow-y: visible; }
+  .pagina:has(.lista--fixa) { height: auto; overflow-x: auto; overflow-y: hidden; } /* a altura acompanha o conteúdo; o que passar da largura rola de lado dentro da página, como antes */
   .lista--fixa, .lista--fixa > .lista__corpo, .lista--fixa .tabela-caixa { flex: none; min-height: 0; max-height: none; }
   .lista--fixa .tabela-rolagem { flex: none; max-height: none; overflow-x: auto; overflow-y: hidden; }
 }

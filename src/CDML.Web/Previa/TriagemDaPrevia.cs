@@ -17,7 +17,7 @@ public sealed class TriagemDaPrevia
     private readonly ConcurrentDictionary<Guid, TriagemNaTela> _triagens = new();
 
     public ITriagemNaTela Servico(IServiceProvider sp) =>
-        new Servicos(this, sp.GetRequiredService<IAgendaNaTela>(), sp.GetRequiredService<IUsuarioAtual>(), sp.GetRequiredService<IRelogio>());
+        new Servicos(this, sp.GetRequiredService<RecepcaoDaPrevia>().AgendaParaATriagem(sp), sp.GetRequiredService<IUsuarioAtual>(), sp.GetRequiredService<IRelogio>());
 
     /// <summary>O registro no conselho da prévia: fictício, e dito como tal (o sistema real usa o do cadastro do profissional).</summary>
     private const string RegistroDaPrevia = "COREN fictício da prévia";
@@ -32,6 +32,8 @@ public sealed class TriagemDaPrevia
         public async Task<FilaDaTriagem> FilaAsync(CancellationToken ct = default)
         {
             var agora = relogio.Agora;
+            // A fila vem da Recepção do dia da prévia (RecepcaoDaPrevia.AgendaParaATriagem), com a permissão de triar, como no real.
+            if (!usuario.Pode(PermissoesDaTriagem.Triar)) throw new UnauthorizedAccessException("Você não tem permissão para esta ação. Peça ao gestor para liberar.");
             var dia = await agenda.FilaAsync(relogio.Hoje, ct);
             var linhas = dia.Itens.Where(a => a.Situacao == SituacaoDoAgendamento.Chegou && a.ChegouEm is not null)
                 .Select(a =>
