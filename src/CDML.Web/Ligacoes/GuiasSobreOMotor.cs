@@ -79,6 +79,8 @@ public sealed class GuiasSobreOMotor(
         {
             TomDoPrazo.Nenhum => null,
             TomDoPrazo.Vencido => $"prazo de envio venceu em {l.PrazoDeEnvio:dd/MM}",
+            // Perto do prazo (a mesma regra do aviso): quantos dias faltam, para a pessoa saber qual guia baixar primeiro.
+            TomDoPrazo.Perto => l.PrazoDeEnvio.DayNumber == hoje.DayNumber ? "vence hoje" : $"vence em {Formato.Quantos(l.PrazoDeEnvio.DayNumber - hoje.DayNumber, "dia", "dias")}",
             _ when l.DiasSemBaixa is { } d => d == 0 ? $"baixar até {l.PrazoDeEnvio:dd/MM}" : $"há {Formato.Quantos(d, "dia", "dias")} sem baixa",
             _ => $"baixar até {l.PrazoDeEnvio:dd/MM}"
         };
