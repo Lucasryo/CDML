@@ -188,6 +188,12 @@ public sealed class CadastrosDaPrevia(BancoDaPrevia b) : ICadastros
         lock (b.Trava) return Salvar(b.Categorias, categoria with { Id = categoria.Id == Guid.Empty ? Guid.NewGuid() : categoria.Id }, c => c.Id, e, "Categoria salva.");
     }
 
+    public async Task<ResultadoDaAcao> CarregarPlanoInicialAsync(CancellationToken ct = default)
+    {
+        await Espera.Curta(ct);
+        return ResultadoDaAcao.Feito("O plano de contas já estava carregado: nada mudou.");
+    }
+
     public async Task<ResultadoDaAcao> SalvarCentroAsync(CentroDeCusto centro, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(centro);

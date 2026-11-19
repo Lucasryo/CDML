@@ -41,9 +41,16 @@ public sealed class CadastrosSobreOMotor(IServicoDeCadastrosFinanceiros cadastro
                 n.PaiId is { } p && nomes.TryGetValue(p, out var g) ? g : string.Empty, n.Ativa)).ToList();
     }
 
+    public async Task<ResultadoDaAcao> CarregarPlanoInicialAsync(CancellationToken ct = default)
+    {
+        var r = await cadastros.CriarPlanoInicialAsync(ct);
+        if (!r.Sucesso) return Traducao.Acao(r, string.Empty, Campos);
+        return ResultadoDaAcao.Feito(r.Valor == 0 ? "O plano de contas já estava carregado: nada mudou." : $"Plano de contas inicial carregado: {r.Valor} itens.");
+    }
+
     /// <summary>
-    /// Categoria nova entra sob o grupo de mesmo nome. O código no plano é o do grupo + o próximo número
-    /// (pedido ao motor: gerar o código ele mesmo, para a regra não morar aqui).
+    /// Categoria nova entra sob o grupo de mesmo nome; sem esse grupo, ele nasce junto (B43), no motor e no mesmo salvamento.
+    /// O código no plano é o do grupo + o próximo número, dado pelo motor.
     /// </summary>
     public async Task<ResultadoDaAcao> SalvarCategoriaAsync(Categoria categoria, CancellationToken ct = default)
     {
@@ -58,10 +65,7 @@ public sealed class CadastrosSobreOMotor(IServicoDeCadastrosFinanceiros cadastro
             return Traducao.Acao(r, "Categoria salva.", Campos);
         }
         var natureza = categoria.Tipo == TipoDeCategoria.Receita ? D.NaturezaDaCategoria.Receita : D.NaturezaDaCategoria.Despesa;
-        var pai = nos.FirstOrDefault(n => !n.AceitaLancamento && n.Natureza == natureza && string.Equals(n.Nome, categoria.Grupo.Trim(), StringComparison.OrdinalIgnoreCase));
-        if (pai is null) return ResultadoDaAcao.Recusado("Nada foi salvo.", new Dictionary<string, string> { ["Grupo"] = $"Não há grupo \"{categoria.Grupo}\" de {(natureza == D.NaturezaDaCategoria.Receita ? "receita" : "despesa")} no plano de contas." });
-        // Código vazio: o motor dá o próximo do grupo (contar os filhos aqui colidia quando um deles tinha sido removido do meio).
-        return Traducao.Criado(await cadastros.CriarCategoriaAsync(new DadosDaCategoria(string.Empty, categoria.Nome.Trim(), natureza, pai.Id, true), ct), "Categoria salva.", Campos);
+        return Traducao.Criado(await cadastros.CriarCategoriaNoGrupoAsync(categoria.Grupo ?? string.Empty, categoria.Nome.Trim(), natureza, ct), "Categoria salva.", Campos);
     }
 
     public async Task<IReadOnlyList<CentroDeCusto>> CentrosAsync(CancellationToken ct = default)
@@ -133,7 +137,7 @@ public sealed class CadastrosSobreOMotor(IServicoDeCadastrosFinanceiros cadastro
 
     private static readonly IReadOnlyDictionary<string, string> Campos = new Dictionary<string, string>
     {
-        ["nome"] = "Nome", ["Nome"] = "Nome", ["Documento"] = "Documento", ["documento"] = "Documento", ["Codigo"] = "Nome",
+        ["nome"] = "Nome", ["Nome"] = "Nome", ["Documento"] = "Documento", ["documento"] = "Documento", ["Codigo"] = "Nome", ["codigo"] = "Nome", ["grupo"] = "Grupo", ["pai"] = "Grupo",
     };
 }
 

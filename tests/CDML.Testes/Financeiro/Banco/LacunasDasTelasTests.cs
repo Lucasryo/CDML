@@ -68,6 +68,38 @@ public class LacunasDasTelasTests
     }
 
     [FatoComBanco]
+    public async Task Banco_novo_carrega_o_plano_inicial_uma_vez_e_categoria_com_grupo_novo_nasce_junto_com_trilha()
+    {
+        // B43 (bloqueia): o banco nasce sem plano de contas; nenhuma categoria entrava porque não havia grupo.
+        await using var a = await AmbienteComBanco.CriarAsync();
+        var cadastros = a.Servico<IServicoDeCadastrosFinanceiros>();
+        (await cadastros.ListarPlanoDeContasAsync()).Should().BeEmpty("banco novo");
+
+        // Grupo novo nasce junto da categoria, no mesmo salvamento.
+        var ocupacao = await cadastros.CriarCategoriaNoGrupoAsync("Ocupação", "Aluguel da sala", NaturezaDaCategoria.Despesa);
+        ocupacao.Sucesso.Should().BeTrue(ocupacao.Mensagem);
+        var outra = await cadastros.CriarCategoriaNoGrupoAsync("ocupação", "Condomínio", NaturezaDaCategoria.Despesa);
+        outra.Sucesso.Should().BeTrue("o mesmo grupo, sem diferença de maiúscula, é reaproveitado");
+        var plano = await cadastros.ListarPlanoDeContasAsync();
+        var grupo = plano.Single(c => !c.AceitaLancamento);
+        grupo.Nome.Should().Be("Ocupação");
+        plano.Where(c => c.AceitaLancamento).Should().OnlyContain(c => c.PaiId == grupo.Id).And.HaveCount(2);
+        (await cadastros.CriarCategoriaNoGrupoAsync("  ", "Sem grupo", NaturezaDaCategoria.Despesa)).Sucesso.Should().BeFalse("o grupo é obrigatório");
+
+        // O plano inicial carrega uma vez; rodar de novo não duplica.
+        var primeira = await cadastros.CriarPlanoInicialAsync();
+        primeira.Valor.Should().BeGreaterThan(0);
+        (await cadastros.CriarPlanoInicialAsync()).Valor.Should().Be(0, "já carregado: nada muda");
+        var trilha = await a.Banco().Set<RegistroDeAuditoria>().AsNoTracking().Select(r => r.Acao).ToListAsync();
+        trilha.Should().Contain(["plano.inicial", "categoria.grupo-criado", "categoria.criada"]);
+
+        // Só quem configura o financeiro carrega o plano.
+        a.Usuario.Entrar("Joana Recepção", [CDML.Aplicacao.Recepcao.PermissoesDaRecepcao.Ver]);
+        (await cadastros.CriarPlanoInicialAsync()).Sucesso.Should().BeFalse();
+        (await cadastros.CriarCategoriaNoGrupoAsync("Ocupação", "Luz", NaturezaDaCategoria.Despesa)).Sucesso.Should().BeFalse();
+    }
+
+    [FatoComBanco]
     public async Task Codigo_de_categoria_e_de_centro_de_custo_e_gerado_quando_vem_vazio()
     {
         await using var a = await AmbienteComBanco.CriarAsync();

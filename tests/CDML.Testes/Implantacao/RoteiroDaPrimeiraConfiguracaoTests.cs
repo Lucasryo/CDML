@@ -77,6 +77,20 @@ public class RoteiroDaPrimeiraConfiguracaoTests : ContextoDasTelas
     }
 
     [Fact]
+    public void Plano_de_contas_vazio_faz_o_passo_do_pagamento_pedir_o_plano_inicial()
+    {
+        // B43: sem plano de contas não há categoria da receita nem do caixa.
+        var r = RoteiroDaPrimeiraConfiguracao.Avaliar(Tudo with { PlanoDeContasVazio = true });
+        r.PlanoDeContasVazio.Should().BeTrue();
+        var passo = r.Passos.Single(p => p.Id == RoteiroDaPrimeiraConfiguracao.Pagamento);
+        passo.Situacao.Should().Be(SituacaoDoPasso.Falta);
+        passo.Frase.Should().StartWith("Falta o plano de contas");
+        passo.Endereco.Should().Be("configuracao/cadastros?aba=categorias");
+        r.ProntoParaAbrir.Should().BeFalse();
+        RoteiroDaPrimeiraConfiguracao.Avaliar(Tudo).PlanoDeContasVazio.Should().BeFalse();
+    }
+
+    [Fact]
     public void Nao_lido_nunca_parece_pronto_nem_vazio()
     {
         var r = RoteiroDaPrimeiraConfiguracao.Avaliar(new FatosDaClinica(null, null, null, null, null, null, null, null, null));
