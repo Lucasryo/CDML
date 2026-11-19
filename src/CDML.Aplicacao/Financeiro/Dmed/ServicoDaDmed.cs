@@ -58,8 +58,13 @@ public sealed class ServicoDaDmed(IDadosDoFinanceiro dados, IUsuarioAtual usuari
     {
         var de = new DateOnly(ano, 1, 1);
         var ate = new DateOnly(ano, 12, 31);
-        var recebidos = await Dados.ListarAsync(Dados.Ler<RecebimentoNoBalcao>().Where(r => r.Data >= de && r.Data <= ate && r.EstornadoEm == null)
-            .Select(r => new { r.PacienteId, r.Valor, r.Desconto }), ct).ConfigureAwait(false);
+        // Todo dinheiro que entrou de paciente no ano: o balcão, a parcela do pacote e o recebimento em Contas a receber viram
+        // movimento de recebimento ligado ao paciente; contar os movimentos (sem os estornados) conta cada real uma vez só.
+        var recebidos = await Dados.ListarAsync(
+            from m in Dados.Ler<Movimento>()
+            join c in Dados.Ler<Contraparte>() on m.ContraparteId equals c.Id
+            where m.Tipo == TipoDeMovimento.Recebimento && m.EstornadoPorId == null && m.EstornoDeId == null && m.Data >= de && m.Data <= ate && c.Tipo == TipoDeContraparte.Paciente
+            select new { PacienteId = c.Id, m.Valor, Desconto = 0m }, ct).ConfigureAwait(false);
         var ids = recebidos.Select(r => r.PacienteId).Distinct().ToList();
         var pessoas = await Dados.ListarAsync(Dados.Ler<Contraparte>().Where(c => ids.Contains(c.Id)).Select(c => new { c.Id, c.Nome, c.Documento }), ct).ConfigureAwait(false);
         var fichas = await Dados.ListarAsync(Dados.Ler<Paciente>().Where(p => ids.Contains(p.Id))

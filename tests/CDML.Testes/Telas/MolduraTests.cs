@@ -32,7 +32,7 @@ public class MolduraTests : ContextoDasTelas
         var analise = m.Find(".nav__secao[data-secao=Análise] a.nav__secao-cab--solto");
         analise.GetAttribute("href").Should().Be("indicadores", "grupo de um item só vira item solto");
         m.FindAll(".nav__gaveta[data-aberta=true] .nav__item > span:first-of-type").Select(i => i.TextContent.Trim())
-            .Should().Equal("Contas a receber", "Contas a pagar", "Contas recorrentes", "Conciliação", "Previsão de caixa", "Fluxo e resultado", "Repasses", "Fechamento do mês");
+            .Should().Equal("Contas a receber", "Contas a pagar", "Contas recorrentes", "Conciliação", "Previsão de caixa", "Fluxo e resultado", "Repasses", "Fechamento do mês", "DMED");
         MenuDoSistema.Todos.Select(i => i.Rotulo).Should().Contain(["Caixa do dia", "Régua de cobrança", "Guias", "Início"], "nenhuma tela some do menu");
         var marca = m.Find(".nav__marca .logotipo");
         marca.GetAttribute("aria-label").Should().Be("Centro Médico Lagomar");
