@@ -97,7 +97,7 @@ else
         var n = _numeros ?? Numeros.Da(lista, _situacao);
         if (n.SemData && n.NaClinica == 0 && !ComBuscaOuOrigem)
         {
-            <EstadoVazio Titulo="Nenhuma conta a receber" Texto="As contas a receber nascem do atendimento particular, do lote de convênio entregue ou do lançamento à mão.">
+            <EstadoVazio Titulo="Nenhuma conta a receber" Texto="Nascem do atendimento particular, do lote de convênio entregue ou do lançamento à mão.">
                 <Acoes>@if (Usuario.Pode(P.Lancar)) {<Botao Tipo="principal" Icone="mais" OnClick="AbrirNovo">Nova conta a receber</Botao>}</Acoes>
             </EstadoVazio>
             break;

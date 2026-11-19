@@ -4,7 +4,9 @@
    Tela de um registro aberto (um convênio): Voltar é o endereço da lista, num botão de ícone antes do título; Selos fica
    depois do "?" (a situação do registro). Navegacao fica logo depois do título, na mesma linha: o dia ou a semana que a tela
    mostra (‹ dia ›, "Hoje"), nas telas de trabalho de layout fixo (Agenda, Recepção do dia), para não gastar uma linha só
-   com ela (docs/design-system/listas.md, "Tela fixa que não é lista"). *@
+   com ela (docs/design-system/listas.md, "Tela fixa que não é lista").
+   A tecla N aperta a ação principal das Acoes (Agendar, Novo paciente, Nova guia): cdml.js procura o botão principal
+   dentro de [data-acoes-da-pagina]; com zero ou mais de um, a tecla não faz nada. *@
 <div class="pagina__cab">
     @if (Recado)
     {
@@ -18,7 +20,7 @@
             @if (Navegacao is not null) {<div class="pagina__nav">@Navegacao</div>}
         </div>
     }
-    <div class="linha g-8">@Acoes</div>
+    <div class="linha g-8" data-acoes-da-pagina>@Acoes</div>
 </div>
 
 @code {
