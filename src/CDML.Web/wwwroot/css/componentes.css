@@ -720,12 +720,68 @@ label.soltar:hover { border-color: var(--cor-acao); }
 .contagem__item--recusa { background: var(--cor-erro-fundo); color: var(--cor-erro-texto); }
 
 /* ================= Entrada (login) ================= */
-.entrar { min-height: var(--alt-tela); display: grid; grid-template-columns: minmax(0, 1fr); }
-.entrar__lado { display: grid; place-items: center; padding: var(--esp-48); }
-.entrar__caixa { width: var(--larg-400); max-width: 100%; display: flex; flex-direction: column; gap: var(--esp-24); }
-.etapas-entrada { display: flex; gap: var(--esp-8); }
-.etapas-entrada span { height: var(--esp-4); flex: 1; border-radius: var(--raio-pilula); background: var(--cor-superficie-3); }
-.etapas-entrada span.feita { background: var(--cor-acao); }
+/* Portal da clínica (dono, 19/11): a tela inteira em duas partes. À esquerda, a vitrine da clínica no fundo do cartão em
+   destaque (lagoa claro com o pontilhado, sem marinho além do logo); à direita, o formulário limpo de 400 px. Até 800 px,
+   uma coluna: a vitrine sai e o logo vai para o alto do formulário (.entrar__marca). Sem rolagem de lado em 360. */
+.entrar { min-height: var(--alt-tela); display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); background: var(--cor-superficie); }
+.entrar__vitrine { position: relative; overflow: hidden; display: flex; flex-direction: column; justify-content: space-between; gap: var(--esp-48);
+  padding: var(--esp-48) var(--esp-64); background: var(--cor-heroi-fundo); color: var(--cor-heroi-texto); }
+.entrar__vitrine::after { content: ""; position: absolute; inset: 0 0 0 30%; pointer-events: none;
+  background: radial-gradient(var(--cor-heroi-textura) var(--traco-1), transparent var(--icone-traco)) 0 0 / var(--esp-16) var(--esp-16);
+  -webkit-mask-image: var(--mascara-textura); mask-image: var(--mascara-textura); }
+.entrar__vitrine > * { position: relative; z-index: 1; }
+.logotipo--vitrine { height: var(--alt-64); }
+.entrar__vitrine-meio { display: flex; flex-direction: column; gap: var(--esp-16); max-width: var(--larg-480); }
+.entrar__portal { font: var(--peso-forte) var(--texto-48)/var(--linha-48) var(--fonte-titulo); letter-spacing: var(--espacamento-titulo); color: var(--cor-texto); }
+.entrar__frase { font: var(--peso-normal) var(--texto-20)/var(--linha-32) var(--fonte); color: var(--cor-texto-suave); }
+.entrar__garantia { display: flex; align-items: center; gap: var(--esp-8); font: var(--tipo-rotulo); color: var(--cor-acao-texto); }
+.entrar__lado { display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; min-width: 0; padding: var(--esp-48) var(--esp-32); }
+.entrar__caixa { width: var(--larg-400); max-width: 100%; display: flex; flex-direction: column; gap: var(--esp-24);
+  animation: entrar-surge var(--mov-320) var(--curva-entrada) both; }
+.entrar__caixa h1 { font: var(--peso-forte) var(--texto-32)/var(--linha-40) var(--fonte-titulo); letter-spacing: var(--espacamento-titulo); }
+.entrar__marca { display: none; flex-direction: column; gap: var(--esp-8); }
+/* As etapas nomeadas: o número na bolinha de 24, o nome ao lado, o fio entre elas acende até a atual. */
+.etapas-entrada { display: flex; align-items: center; gap: var(--esp-8); min-width: 0; list-style: none; }
+.etapas-entrada__passo { display: flex; align-items: center; gap: var(--esp-8); min-width: 0; font: var(--tipo-rotulo); color: var(--cor-texto-suave); }
+.etapas-entrada__passo + .etapas-entrada__passo { flex: 1; }
+.etapas-entrada__passo + .etapas-entrada__passo::before { content: ""; flex: 1; min-width: var(--esp-16); height: var(--traco-2); border-radius: var(--raio-pilula);
+  background: var(--cor-superficie-3); }
+.etapas-entrada__passo:is([data-estado="feita"], [data-estado="atual"]) + .etapas-entrada__passo::before,
+.etapas-entrada__passo + .etapas-entrada__passo:is([data-estado="feita"], [data-estado="atual"])::before {
+  background: linear-gradient(var(--cor-acao), var(--cor-acao)) 0 0 / 100% 100% no-repeat, var(--cor-superficie-3);
+  animation: etapa-acende var(--mov-800) var(--curva-dado) both; }
+.etapas-entrada__marca { display: grid; place-items: center; flex: none; width: var(--controle-24); height: var(--controle-24); border-radius: var(--raio-pilula);
+  border: var(--traco-1) solid var(--cor-borda-controle); font: var(--tipo-rotulo); font-variant-numeric: tabular-nums; }
+.etapas-entrada__passo[data-estado="atual"] { color: var(--cor-texto); }
+.etapas-entrada__passo[data-estado="atual"] .etapas-entrada__marca { border-color: var(--cor-acao); background: var(--cor-acao); color: var(--cor-sobre-acao); }
+.etapas-entrada__passo[data-estado="feita"] { color: var(--cor-acao-texto); }
+.etapas-entrada__passo[data-estado="feita"] .etapas-entrada__marca { border-color: var(--cor-acao-suave); background: var(--cor-acao-suave); color: var(--cor-acao-texto); }
+.etapas-entrada__nome { white-space: nowrap; }
+@keyframes entrar-surge { from { opacity: 0; transform: translateY(var(--desloca-entrada)); } }
+@keyframes etapa-acende { from { background-size: 0 100%, auto; } }
+@media (prefers-reduced-motion: reduce) { .entrar__caixa, .etapas-entrada__passo::before { animation: none; } }
+/* Tela grande (1680 para cima): o formulário cresce para 480 e o título para 40, para não ficar perdido no branco. */
+@media not all and (max-width: 1679px) {
+  .entrar__vitrine { padding: var(--esp-64); }
+  .entrar__caixa { width: var(--larg-480); gap: var(--esp-32); }
+  .entrar__caixa h1 { font-size: var(--texto-40); line-height: var(--linha-48); }
+}
+@media (max-width: 1151px) {
+  .entrar__vitrine { padding: var(--esp-40) var(--esp-32); }
+  .entrar__portal { font-size: var(--texto-40); line-height: var(--linha-48); }
+  .entrar__frase { font-size: var(--texto-16); line-height: var(--linha-24); }
+}
+@media (max-width: 800px) {
+  .entrar { grid-template-columns: minmax(0, 1fr); }
+  .entrar__vitrine { display: none; }
+  .entrar__marca { display: flex; }
+  .entrar__lado { place-items: start center; padding: var(--esp-40) var(--esp-24); }
+}
+@media (max-width: 599px) {
+  .entrar__lado { padding: var(--esp-32) var(--esp-16); }
+  .entrar__caixa h1 { font-size: var(--texto-24); line-height: var(--linha-32); }
+  .etapas-entrada__nome { white-space: normal; }
+}
 
 /* ================= Responsivo ================= */
 @media (max-width: 1279px) {
@@ -756,7 +812,6 @@ label.soltar:hover { border-color: var(--cor-acao); }
   .col-media { display: none; }
   .par, .par-cab { grid-template-columns: minmax(0, 1fr) var(--larg-128) minmax(0, 1fr); }
   .indice, .doc__sumario { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .entrar { grid-template-columns: minmax(0, 1fr); }
 }
 @media print {
   .nav, .topo, .notificacao { display: none; }
