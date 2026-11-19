@@ -232,10 +232,11 @@ else
                 {
                     <CDML.Web.Telas.Consultorio.Clinico.BuscaDeMedicamento Id="at-busca-med" AoEscolher="AcrescentarItem" />
                     <Campo Rotulo="Medicamentos (um por linha)" Id="at-itens" Erro="@(_itensMudou ? null : _rReceita?.Erro("Itens"))" Opcional="@(a.Prescricoes.Count > 0)">
-                        <textarea class="entrada" id="at-itens" rows="3" value="@_itens" @oninput="e => { _itens = e.Value?.ToString(); _itensMudou = true; }" placeholder="Dipirona 500 mg — 1 comprimido de 6/6 h se dor, por 3 dias" data-campo-itens></textarea>
+                        <textarea class="entrada" id="at-itens" rows="3" value="@_itens" @oninput="e => { _itens = e.Value?.ToString(); _itensMudou = true; _alertas = []; }" placeholder="Dipirona 500 mg — 1 comprimido de 6/6 h se dor, por 3 dias" data-campo-itens></textarea>
                     </Campo>
                     <CDML.Web.Telas.Consultorio.Clinico.AvisoDeNotificacao Itens="@_itens" />
                     <CampoTexto Rotulo="Orientações" Id="at-orientacoes" @bind-Valor="_orientacoes" Opcional="true" />
+                    @* C38: o aviso vale para o texto conferido; mudar a receita apaga o aviso (o "Emitir mesmo assim" nunca emite um texto que não foi conferido). *@
                     <CDML.Web.Telas.Consultorio.Clinico.AlertaDeAlergiaNaReceita Alertas="_alertas" AoConfirmar="() => PrescreverAsync(true)" AoRevisar="() => _alertas = []" />
                     <div class="linha g-8">
                         <Botao OnClick="() => PrescreverAsync(false)" RotuloAoGravar="Emitindo…" Desabilitado="string.IsNullOrWhiteSpace(_itens)" data-acao="gerar-receita">Emitir receita</Botao>
@@ -627,8 +628,8 @@ else
         if (_a is not { } a) return;
         if (!int.TryParse(_dias, out var dias)) { _rAtestado = ResultadoDaAcao.Recusado("Nada foi gravado.", new Dictionary<string, string> { ["Dias"] = "Quantos dias? Só o número." }); return; }
         if (dias >= 0 && !await Dialogos.ConfirmarAsync($"Emitir atestado {(dias == 0 ? "do período do atendimento" : $"de {dias} {(dias == 1 ? "dia" : "dias")}")} para {a.Paciente}?",
-                $"Sai com número e {(_cidAutorizado && !string.IsNullOrWhiteSpace(_cidAtestado) ? "com o CID" : "sem CID")}; depois só se cancela na Central de documentos.", "Emitir atestado", perigo: true)) return;
-        var r = await Servico.EmitirAtestadoAsync(a.Id, new AtestadoInformado(dias, Vazio(_cidAtestado), _cidAutorizado, null));
+                $"Sai com número e {Atestado.FraseDoCid(_cidAtestado, _cidAutorizado)}; depois só se cancela na Central de documentos.", "Emitir atestado", perigo: true)) return;
+        var r = await Servico.EmitirAtestadoAsync(a.Id, new AtestadoInformado(dias, Atestado.CidQueVai(_cidAtestado, _cidAutorizado), _cidAutorizado, null));
         _rAtestado = r.Resultado.Ok ? null : r.Resultado;
         if (!r.Resultado.Ok) return;
         Notificacoes.Sucesso(r.Resultado.Mensagem);

@@ -166,6 +166,18 @@ public sealed class Atestado
 
     public DateTimeOffset EmitidoEm { get; private set; }
 
+    /// <summary>
+    /// O CID que vai no atestado (C37): só com a autorização do paciente; sem ela, o atestado sai sem CID, como a confirmação diz.
+    /// A tela manda este, e a frase da confirmação vem de <see cref="FraseDoCid"/>: as duas dizem a mesma coisa.
+    /// </summary>
+    public static string? CidQueVai(string? cid, bool cidAutorizado) => cidAutorizado && !string.IsNullOrWhiteSpace(cid) ? cid.Trim().ToUpperInvariant() : null;
+
+    /// <summary>A frase da confirmação sobre o CID, a partir do que a pessoa escreveu e marcou.</summary>
+    public static string FraseDoCid(string? cid, bool cidAutorizado) =>
+        CidQueVai(cid, cidAutorizado) is { } vai ? $"com o CID {vai}"
+        : string.IsNullOrWhiteSpace(cid) ? "sem CID"
+        : $"sem o CID {cid.Trim().ToUpperInvariant()} (o paciente não autorizou)";
+
     public static Atestado Emitir(AtendimentoClinico atendimento, DateOnly data, int dias, string? cid, bool cidAutorizado, string? observacao, Autor autor, DateTimeOffset agora)
     {
         ArgumentNullException.ThrowIfNull(atendimento);
