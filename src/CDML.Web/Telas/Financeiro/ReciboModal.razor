@@ -1,15 +1,27 @@
 @inject IJSRuntime JS
 @inject Notificacoes Notificacoes
 @* O recibo do título, com o PIX copia e cola e o QR quando há saldo a cobrar. Imprime pela janela do navegador. *@
-<Flutuante Aberto="Recibo is not null" OnFechar="OnFechar" Id="recibo" Tipo="modal" Titulo="@(Recibo is null ? "Recibo" : $"Recibo {Recibo.Numero}")">
+<Flutuante Aberto="Recibo is not null" OnFechar="OnFechar" Id="recibo" Tipo="modal" Titulo="@(Recibo is null ? "Recibo" : $"Recibo nº {Recibo.Numero}")">
     <ChildContent>
         @if (Recibo is { } r)
         {
-            <dl class="dados">
-                <dt>Recebedor</dt><dd>@r.Recebedor@if (r.DocumentoDoRecebedor is not null) {<span class="t-12 suave"> · @r.DocumentoDoRecebedor</span>}</dd>
-                <dt>Pagador</dt><dd>@r.Pagador</dd><dt>Referente a</dt><dd>@r.Referente</dd><dt>Data</dt><dd class="num">@Formato.Data(r.Data)</dd>
-                <dt class="total">Valor</dt><dd class="total"><Valor Quantia="r.Valor" Tamanho="medio" /></dd>
-            </dl>
+            @* O recibo formal do particular: número no ano, CPF completo de quem pagou e do beneficiário, valor por extenso e código
+               de conferência. Em papel, ocupa a folha A4 (impressao-a4.css, classe recibo-ir). A 2ª via é este mesmo recibo. *@
+            <article class="recibo-ir pilha g-16" data-recibo-formal>
+                @if (r.Cancelado) {<Aviso Tipo="erro" data-recibo-cancelado><strong>Recibo cancelado.</strong> @r.MotivoDoCancelamento</Aviso>}
+                <dl class="dados">
+                    <dt>Recebedor</dt><dd>@r.Recebedor@if (r.DocumentoDoRecebedor is not null) {<span class="t-12 suave"> · @r.DocumentoDoRecebedor</span>}</dd>
+                    <dt>Pagador</dt><dd data-recibo-pagador>@r.Pagador@if (r.DocumentoDoPagador is not null) {<span class="num"> · CPF @r.DocumentoDoPagador</span>}</dd>
+                    @if (r.Beneficiario is not null && (r.Beneficiario != r.Pagador || r.DocumentoDoBeneficiario != r.DocumentoDoPagador))
+                    {
+                        <dt>Beneficiário</dt><dd data-recibo-beneficiario>@r.Beneficiario@if (r.DocumentoDoBeneficiario is not null) {<span class="num"> · CPF @r.DocumentoDoBeneficiario</span>}</dd>
+                    }
+                    <dt>Referente a</dt><dd>@r.Referente</dd>
+                    <dt>Data</dt><dd class="num">@Formato.Data(r.Data)@if (r.FormaDePagamento is not null) {<span class="t-12 suave"> · @r.FormaDePagamento</span>}</dd>
+                    <dt class="total">Valor</dt><dd class="total"><Valor Quantia="r.Valor" Tamanho="medio" />@if (r.ValorPorExtenso is not null) {<span class="t-12 suave" data-recibo-extenso> (@r.ValorPorExtenso)</span>}</dd>
+                </dl>
+                @if (r.CodigoDeConferencia is not null) {<p class="t-12 suave" data-recibo-codigo>Código de conferência <span class="num forte">@r.CodigoDeConferencia</span></p>}
+            </article>
             @if (r.PixCopiaECola is not null)
             {
                 <div class="linha g-24 linha--topo">

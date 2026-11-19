@@ -45,6 +45,7 @@ public sealed class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAtual usua
         var sessao = await MinhaSessaoDoBalcaoAsync(rastrear: false, ct).ConfigureAwait(false);
 
         string? impedimento = ImpedimentoDoAtendimento(a)
+            ?? await CobertoPorPacoteAsync(a.Id, ct).ConfigureAwait(false)
             ?? (emAberto == 0 ? (recebido is null ? "Este atendimento já foi pago (registrado pelo financeiro)." : "Este atendimento já foi recebido.") : null)
             ?? (titulo is { Parcelas.Count: > 1 } ? "Este atendimento tem conta parcelada no financeiro: o recebimento é por lá." : null)
             ?? (sessao is null ? "Abra o seu caixa do balcão para receber." : null);
@@ -61,6 +62,20 @@ public sealed class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAtual usua
         var pix = (await ConfiguracaoAsync(ct).ConfigureAwait(false)).PixConfigurado;
         return new CobrancaNoBalcao(a.Id, paciente, Referente(a, preco, profissional), profissional, a.Data, await ValorDaTabelaAsync(a, preco, ct).ConfigureAwait(false), semPreco, emAberto,
             emAberto == 0 ? recebido : null, impedimento, foraDaTabela && titulo is null, Usuario.Pode(PermissoesDaRecepcao.DarDesconto), formas, pix);
+    }
+
+    /// <summary>
+    /// O atendimento já saiu de um pacote (sessão baixada e não devolvida): o paciente pagou o pacote, então o balcão não cobra
+    /// a consulta de novo. Devolver a sessão (com motivo) libera a cobrança.
+    /// </summary>
+    private async Task<string?> CobertoPorPacoteAsync(Guid agendamentoId, CancellationToken ct)
+    {
+        var pacote = await Dados.PrimeiroAsync(
+            from c in Dados.Ler<ConsumoDePacote>()
+            join p in Dados.Ler<PacoteDoPaciente>() on c.PacoteId equals p.Id
+            where c.AgendamentoId == agendamentoId && c.DevolvidoEm == null
+            select p.Nome, ct).ConfigureAwait(false);
+        return pacote is null ? null : $"Coberto pelo pacote {pacote}: nada a cobrar no balcão.";
     }
 
     public Task<Resultado<PixDoBalcao>> PixAsync(Guid agendamentoId, decimal valor, CancellationToken ct = default) =>
@@ -112,7 +127,7 @@ public sealed class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAtual usua
     private async Task<RecebimentoNoBalcao> PrepararRecebimentoAsync(PagamentoNoBalcao p, CancellationToken ct)
     {
         var a = await ObterAsync(Dados.Ler<Agendamento>().Where(x => x.Id == p.AgendamentoId), "Atendimento não encontrado: recarregue a fila.", null, ct).ConfigureAwait(false);
-        if (ImpedimentoDoAtendimento(a) is { } impedimento)
+        if ((ImpedimentoDoAtendimento(a) ?? await CobertoPorPacoteAsync(a.Id, ct).ConfigureAwait(false)) is { } impedimento)
         {
             throw new RegraVioladaException(impedimento, "atendimento");
         }

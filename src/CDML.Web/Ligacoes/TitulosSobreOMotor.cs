@@ -140,8 +140,10 @@ public sealed class ContasAReceberSobreOMotor(IConsultasDoFinanceiro consultas, 
         {
             var r = await recibos.EmitirAsync(ultimo.MovimentoId, ct);
             if (!r.Sucesso || r.Valor is not { } rec) return null;
-            return new(rec.Numero.ToString(Formato.PtBr), rec.Recebedor ?? "Clínica", rec.DocumentoDoRecebedor, rec.Pagador, rec.Referente, rec.Valor, rec.DataDoPagamento,
-                rec.PixDoSaldo?.CopiaECola, rec.PixDoSaldo?.QrCodeSvg, rec.PixDoSaldo is null ? (rec.SaldoRestanteDoTitulo > 0 ? "PIX do saldo indisponível: configure a chave PIX em Integrações." : null) : null);
+            return new(rec.Identificacao ?? rec.Numero.ToString(Formato.PtBr), rec.Recebedor ?? "Clínica", rec.DocumentoDoRecebedor, rec.Pagador, rec.Referente, rec.Valor, rec.DataDoPagamento,
+                rec.PixDoSaldo?.CopiaECola, rec.PixDoSaldo?.QrCodeSvg, rec.PixDoSaldo is null ? (rec.SaldoRestanteDoTitulo > 0 ? "PIX do saldo indisponível: configure a chave PIX em Integrações." : null) : null,
+                rec.DocumentoDoPagador, rec.ValorPorExtenso, rec.Beneficiario, rec.DocumentoDoBeneficiario, rec.CodigoDeConferencia, rec.Cancelado || rec.SemEfeito,
+                rec.MotivoDoCancelamento ?? (rec.SemEfeito ? "Recebimento estornado" : null), rec.FormaDePagamento);
         }
         var pix = await recibos.GerarPixAsync(id, ct);
         var t = detalhe.Titulo;

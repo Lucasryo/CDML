@@ -40,7 +40,8 @@ public interface IConsultorioNaTela
     Task<ResultadoDaAcao> AdicionarAdendoAsync(Guid atendimentoId, string? texto, CancellationToken ct = default);
 
     /// <summary>Campos: Itens, Orientacoes. O Id da prescrição volta em Id (para imprimir).</summary>
-    Task<ResultadoDaAcao> PrescreverAsync(Guid atendimentoId, IReadOnlyList<string>? itens, string? orientacoes, CancellationToken ct = default);
+    /// <summary>A receita. <paramref name="confirmouAlergia"/>: o profissional viu o alerta de alergia e confirmou ("Emitir mesmo assim").</summary>
+    Task<ResultadoDaAcao> PrescreverAsync(Guid atendimentoId, IReadOnlyList<string>? itens, string? orientacoes, bool confirmouAlergia = false, CancellationToken ct = default);
 
     Task<IReadOnlyList<ModeloDePrescricaoNaTela>> ModelosAsync(CancellationToken ct = default);
 

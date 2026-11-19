@@ -1,0 +1,68 @@
+using Bunit;
+using CDML.Web.Telas.Financeiro;
+using FluentAssertions;
+
+namespace CDML.Testes.Telas;
+
+/// <summary>A tela de Pacotes sobre a prévia (dados fictícios): buscar o paciente, ver o "N de M", vender e devolver sessão com motivo.</summary>
+public class PacotesTelaTests : ContextoDasTelas
+{
+    private IRenderedComponent<Pacotes> Abrir()
+    {
+        var t = RenderComponent<Pacotes>();
+        Esperar(t, () => t.FindAll("[data-no-catalogo]").Count > 0);
+        return t;
+    }
+
+    private static void EscolherPaciente(IRenderedComponent<Pacotes> t, string busca)
+    {
+        NaFila(t, () => t.Find("#pac-busca").Input(busca));
+        Esperar(t, () => t.FindAll("[data-achados] [data-paciente]").Count > 0);
+        NaFila(t, () => t.Find("[data-achados] [data-paciente]").Click());
+        Esperar(t, () => t.FindAll("[data-pacote]").Count > 0);
+    }
+
+    [Fact]
+    public void Mostra_o_catalogo_e_sem_paciente_pede_a_busca_com_vender_desabilitado()
+    {
+        var t = Abrir();
+        t.Find("h1").TextContent.Should().Be("Pacotes");
+        t.FindAll("[data-no-catalogo]").Should().HaveCountGreaterThan(1);
+        t.Find("[data-no-catalogo]").TextContent.Should().Contain("R$");
+        t.FindAll("[data-escolha-o-paciente]").Should().ContainSingle();
+        t.Find("[data-acao=vender]").HasAttribute("disabled").Should().BeTrue("vender pede o paciente");
+    }
+
+    [Fact]
+    public void Paciente_escolhido_mostra_n_de_m_vende_com_parcelas_e_devolve_sessao_com_motivo()
+    {
+        var t = Abrir();
+        EscolherPaciente(t, "Beatriz");
+        t.Find("[data-pacote] [data-saldo]").TextContent.Should().Contain("4").And.Contain("de 10");
+        t.Find("[data-pacote] [data-situacao]").TextContent.Should().Be("Em uso");
+
+        NaFila(t, () => t.Find("[data-acao=vender]").Click());
+        Esperar(t, () => t.FindAll("#v-pacote").Count == 1);
+        NaFila(t, () => t.Find("[data-acao=confirmar-venda]").Click());
+        Esperar(t, () => t.FindAll("#v-pacote-erro").Count == 1);
+        t.Find("#v-pacote-erro").TextContent.Should().Contain("Escolha o pacote");
+
+        var opcao = t.FindAll("#v-pacote option").First(o => o.TextContent.Contains("Retornos", StringComparison.Ordinal)).GetAttribute("value");
+        NaFila(t, () => t.Find("#v-pacote").Change(opcao));
+        NaFila(t, () => t.Find("#v-parcelas").Change("4"));
+        Esperar(t, () => t.FindAll("[data-resumo-da-venda]").Count == 1);
+        t.Find("[data-resumo-da-venda]").TextContent.Replace(" ", " ", StringComparison.Ordinal).Should().Contain("4 × R$ 130,00");
+        NaFila(t, () => t.Find("[data-acao=confirmar-venda]").Click());
+        Esperar(t, () => t.FindAll("[data-pacote]").Count == 2);
+        t.FindAll("[data-pacote] [data-saldo]")[0].TextContent.Should().Contain("0").And.Contain("de 4");
+
+        NaFila(t, () => t.Find("[data-acao=devolver]").Click());
+        Esperar(t, () => t.FindAll("#d-motivo").Count == 1);
+        NaFila(t, () => t.Find("[data-acao=confirmar-devolver]").Click());
+        Esperar(t, () => t.FindAll("#d-motivo-erro").Count == 1);
+        NaFila(t, () => t.Find("#d-motivo").Input("Atendimento lançado por engano"));
+        NaFila(t, () => t.Find("[data-acao=confirmar-devolver]").Click());
+        Esperar(t, () => t.FindAll("[data-sessao]").Any(s => s.TextContent.Contains("devolvida: Atendimento lançado por engano", StringComparison.Ordinal)));
+        t.FindAll("[data-pacote] [data-saldo]")[1].TextContent.Should().Contain("3").And.Contain("de 10");
+    }
+}

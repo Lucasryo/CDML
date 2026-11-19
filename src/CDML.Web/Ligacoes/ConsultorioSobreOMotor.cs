@@ -52,9 +52,9 @@ public sealed class ConsultorioSobreOMotor(IServicoDoConsultorio servico, IConsu
         return Acao(r, "Adendo gravado", r.Sucesso ? r.Valor : null);
     }
 
-    public async Task<ResultadoDaAcao> PrescreverAsync(Guid atendimentoId, IReadOnlyList<string>? itens, string? orientacoes, CancellationToken ct = default)
+    public async Task<ResultadoDaAcao> PrescreverAsync(Guid atendimentoId, IReadOnlyList<string>? itens, string? orientacoes, bool confirmouAlergia = false, CancellationToken ct = default)
     {
-        var r = await servico.PrescreverAsync(atendimentoId, itens, orientacoes, ct);
+        var r = await servico.PrescreverAsync(atendimentoId, itens, orientacoes, confirmouAlergia, ct);
         return Acao(r, "Receita pronta para imprimir", r.Sucesso ? r.Valor : null);
     }
 

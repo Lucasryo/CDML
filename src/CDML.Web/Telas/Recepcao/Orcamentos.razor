@@ -6,6 +6,8 @@
 @inject IRecepcaoV8ANaTela Servico
 @inject ITabelaDoParticularNaTela Tabela
 @inject IPacientesNaTela Pacientes
+@inject IPacotesNaTela PacotesDeSessoes
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject Notificacoes Notificacoes
 @inject NavigationManager Nav
@@ -236,7 +238,23 @@
                 @if (_rConverter is { Ok: false } rc) {<p class="erro-msg" role="alert" data-erro-campo><Icone Nome="erro" /><span>@(rc.Erros.Values.FirstOrDefault() ?? rc.Mensagem)</span></p>}
             </section>
         }
+        @if (_emPacote == o.Id)
+        {
+            @* O orçamento vira pacote de sessões: o preço é o total combinado aqui; as sessões e a validade vêm do catálogo. *@
+            <section class="pilha g-8" aria-label="Converter em pacote" data-converter-em-pacote>
+                <CampoSelecao Rotulo="Pacote do catálogo" Id="op-pacote" Opcoes="_opcoesDePacote" @bind-Valor="_opPacote" Escolha="Escolha o pacote" Erro="@_rPacote?.Erro("pacote")" />
+                <CampoSelecao Rotulo="Parcelas" Id="op-parcelas" Opcoes="ParcelasDoPacote" @bind-Valor="_opParcelas" Erro="@_rPacote?.Erro("parcelas")" />
+                <p class="t-12 suave">Vende por @Formato.Dinheiro(o.Total), o total deste orçamento. A conta a receber nasce junto.</p>
+                @if (_rPacote is { Ok: false, Erros.Count: 0 } rp) {<p class="erro-msg" role="alert"><Icone Nome="erro" /><span>@rp.Mensagem</span></p>}
+                <div class="linha g-8"><Botao Tipo="principal" Compacto="true" OnClick="() => ConverterEmPacoteAsync(o)" RotuloAoGravar="Convertendo…" data-acao="confirmar-pacote">Converter em pacote</Botao>
+                    <Botao Tipo="texto" Compacto="true" OnClick="() => _emPacote = null">Cancelar</Botao></div>
+            </section>
+        }
         <div class="detalhe__pe">
+            @if (o.Situacao == SituacaoDoOrcamento.Aberto && !o.Vencido && o.PacienteId is not null && Usuario.Pode(CDML.Aplicacao.Recepcao.PermissoesDaRecepcao.ReceberNoBalcao) && _emPacote != o.Id)
+            {
+                <Botao Compacto="true" Icone="lote" OnClick="() => AbrirPacoteAsync(o)" data-acao="converter-em-pacote">Converter em pacote</Botao>
+            }
             @if (o.Situacao == SituacaoDoOrcamento.Aberto && !o.Vencido && o.PacienteId is { } pid)
             {
                 @if (_convertendo == o.Id) {<Botao Tipo="principal" Largo="true" Icone="calendario" Href="@($"recepcao/agenda?acao=agendar&paciente={pid}")" data-acao="marcar-na-agenda">Marcar na agenda</Botao>}
@@ -255,6 +273,38 @@
         var f = o.PacienteId is { } p ? await Pacientes.ObterAsync(p) : null;
         _horarios = f?.Agendamentos.Where(a => a.Data >= Relogio.Hoje && a.Situacao is SituacaoDoAgendamento.Agendado or SituacaoDoAgendamento.Confirmado or SituacaoDoAgendamento.Chegou)
             .OrderBy(a => a.Data).ThenBy(a => a.Inicio).Take(5).ToList() ?? [];
+    }
+
+    private Guid? _emPacote;
+    private string? _opPacote, _opParcelas = "1";
+    private ResultadoDaAcao? _rPacote;
+    private IReadOnlyList<Opcao> _opcoesDePacote = [];
+    private static readonly IReadOnlyList<Opcao> ParcelasDoPacote = Enumerable.Range(1, 12).Select(n => new Opcao(n.ToString(Formato.PtBr), n == 1 ? "À vista" : $"{n} vezes")).ToList();
+
+    private async Task AbrirPacoteAsync(OrcamentoNaTela o)
+    {
+        _emPacote = o.Id;
+        _convertendo = null;
+        _opPacote = null;
+        _opParcelas = "1";
+        _rPacote = null;
+        try { _opcoesDePacote = (await PacotesDeSessoes.CatalogoAsync()).Select(c => new Opcao(c.Id.ToString(), $"{c.Nome} · {c.Sessoes} sessões")).ToList(); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Orçamento: catálogo de pacotes não lido"); _opcoesDePacote = []; }
+    }
+
+    private async Task ConverterEmPacoteAsync(OrcamentoNaTela o)
+    {
+        if (!Guid.TryParse(_opPacote, out var cat))
+        {
+            _rPacote = ResultadoDaAcao.Recusado("Nada foi gravado. Corrija o campo marcado.", new Dictionary<string, string> { ["pacote"] = "Escolha o pacote." });
+            return;
+        }
+
+        _rPacote = await PacotesDeSessoes.ConverterOrcamentoAsync(o.Id, cat, int.TryParse(_opParcelas, out var n) ? n : 1);
+        if (!_rPacote.Ok) return;
+        Notificacoes.Sucesso(_rPacote.Mensagem);
+        _emPacote = null;
+        await CarregarAsync();
     }
 
     private async Task ConverterAsync(OrcamentoNaTela o, Guid agendamentoId)

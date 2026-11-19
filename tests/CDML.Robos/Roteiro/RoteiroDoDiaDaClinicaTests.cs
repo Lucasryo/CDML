@@ -1,0 +1,287 @@
+using System.Text.RegularExpressions;
+using CDML.Robos.Apoio;
+using Microsoft.Playwright;
+using static Microsoft.Playwright.Assertions;
+
+namespace CDML.Robos.Roteiro;
+
+/// <summary>
+/// "O dia da clínica", por perfil e PELO MENU (trilho e painel do módulo, como a pessoa), sobre a prévia: a recepção cadastra,
+/// agenda, registra a chegada e cobra; o médico chama, atende, escreve a evolução, a receita e o atestado, pede o retorno e
+/// finaliza; a recepção marca o retorno; o caixa fecha; o gestor vê repasses e indicadores. Cada etapa que falha vira achado no
+/// relatório (com captura e passos) e o dia segue, para a varredura mostrar todos os defeitos de uma vez.
+/// </summary>
+public sealed partial class RoteiroDoDiaDaClinicaTests(AmbienteDosRobos ambiente) : RoboBase(ambiente)
+{
+    private const string Robo = "Roteiro · o dia da clínica";
+    private static readonly string[] CamposDaContagem = ["#fc-dinheiro", "#fc-pix", "#fc-debito", "#fc-credito"];
+
+    [FatoDoRoteiro]
+    public Task O_dia_da_clinica_por_perfil_pelo_menu() => RodarAsync(Robo, async s =>
+    {
+        var p = s.Pagina;
+        var falhas = new List<string>();
+        var nome = $"Iolanda Fictícia Brandão {Ajuda.Sufixo()}";
+        var etapasOk = new HashSet<string>();
+
+        async Task Etapa(string etapa, Func<Task> corpo, params string[] depende)
+        {
+            if (depende.FirstOrDefault(d => !etapasOk.Contains(d)) is { } faltou)
+            {
+                falhas.Add($"{etapa}: não rodou (depende de \"{faltou}\")");
+                return;
+            }
+
+            s.Passo($"── {etapa}");
+            try
+            {
+                // Cada etapa parte do Início (uma janela que ficou aberta pela etapa anterior não tampa o menu).
+                await p.GotoAsync("/");
+                await s.EsperarAsync();
+                await corpo();
+                var vistos = await s.Vigia.ConferirAsync(p);
+                if (vistos.Count > 0)
+                {
+                    falhas.Add($"{etapa}: {string.Join(" · ", vistos)}");
+                    await AnotarAchadoAsync($"{Robo} · {etapa}", s, 1366, vistos);
+                }
+
+                etapasOk.Add(etapa);
+            }
+            catch (Exception ex) when (ex is PlaywrightException or TimeoutException or Xunit.Sdk.XunitException)
+            {
+                var primeira = ex.Message.Split('\n', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault()?.Trim() ?? ex.GetType().Name;
+                falhas.Add($"{etapa}: {primeira}");
+                await AnotarAchadoAsync($"{Robo} · {etapa}", s, 1366, [primeira, .. await s.Vigia.ConferirAsync(p)]);
+            }
+        }
+
+        // ───── 1. Recepção: cadastra, agenda (hoje, com a Dra. Lívia, encaixe), registra a chegada e cobra ─────
+        await Etapa("recepção cadastra", async () =>
+        {
+            await PerfilAsync(s, "recepcao");
+            await Menu.IrAsync(s, "Recepção", "Pacientes");
+            s.Passo("Novo paciente");
+            await p.GetByRole(AriaRole.Button, new() { Name = "Novo paciente" }).ClickAsync();
+            var ficha = Ajuda.Janela(p, "Novo paciente");
+            s.Passo($"nome \"{nome}\", nascimento, telefone e CPF");
+            await ficha.Locator("#pa-nome").FillAsync(nome);
+            await ficha.Locator("#pa-nascimento").FillAsync("04/09/1979");
+            await ficha.Locator("#pa-telefone").FillAsync("(00) 90000-7712");
+            if (await ficha.Locator("#pa-cpf").CountAsync() > 0)
+            {
+                await ficha.Locator("#pa-cpf").FillAsync("529.982.247-25");
+            }
+
+            await ficha.GetByRole(AriaRole.Button, new() { Name = "Cadastrar", Exact = true }).ClickAsync();
+            await Expect(ficha).ToBeHiddenAsync();
+        });
+
+        await Etapa("recepção agenda", async () =>
+        {
+            await Menu.IrAsync(s, "Recepção", "Agenda");
+            s.Passo("Encaixar hoje com a Dra. Lívia Moraes, particular, daqui a 10 minutos");
+            await p.GetByRole(AriaRole.Button, new() { Name = "Agendar", Exact = true }).ClickAsync();
+            var agendar = Ajuda.Janela(p, "Agendar");
+            await agendar.Locator("#ep-busca").FillAsync(nome);
+            await agendar.GetByRole(AriaRole.Listitem).Filter(new() { HasText = nome }).ClickAsync();
+            await Selecionar(agendar.Locator("#ag-profissional"), "Lívia");
+            await s.EsperarAsync();
+            await Selecionar(agendar.Locator("#ag-tipo"), "Consulta");
+            await s.EsperarAsync();
+            await agendar.Locator("#ag-data").FillAsync(Ajuda.Hoje.ToString("dd/MM/yyyy", Ajuda.PtBr));
+            await agendar.Locator("#ag-data").PressAsync("Tab");
+            await s.EsperarAsync();
+            await agendar.Locator("[data-encaixe]").CheckAsync();
+            await s.EsperarAsync();
+            var encaixe = Ajuda.Janela(p, "Encaixar paciente");
+            var hora = TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo")).AddMinutes(10);
+            await encaixe.Locator("#ag-hora").FillAsync(hora.ToString("HH:mm", Ajuda.PtBr));
+            await encaixe.Locator("#ag-hora").PressAsync("Tab");
+            await s.EsperarAsync();
+            await Selecionar(encaixe.Locator("#ag-convenio"), "Particular");
+            await encaixe.GetByRole(AriaRole.Button, new() { Name = "Encaixar", Exact = true }).ClickAsync();
+            await Expect(encaixe).ToBeHiddenAsync();
+        }, "recepção cadastra");
+
+        await Etapa("recepção registra a chegada e cobra", async () =>
+        {
+            await Menu.IrAsync(s, "Recepção", "Caixa do balcão");
+            if (await p.Locator("[data-acao=abrir]").CountAsync() > 0)
+            {
+                s.Passo("Abrir o caixa com R$ 100,00 na gaveta");
+                await p.Locator("[data-acao=abrir]").ClickAsync();
+                await p.Locator("#cx-gaveta").FillAsync("100,00");
+                await p.Locator("#cx-gaveta").PressAsync("Tab");
+                await p.Locator("[data-acao=confirmar-abrir]").ClickAsync();
+                await Expect(p.Locator("[data-acao=fechar]")).ToBeVisibleAsync();
+            }
+
+            await Menu.IrAsync(s, "Recepção", "Recepção do dia");
+            await p.Locator("#aba-a-chegar").ClickAsync();
+            await s.EsperarAsync();
+            if (!etapasOk.Contains("recepção agenda"))
+            {
+                // O encaixe falhou (já anotado): o dia segue com um particular da Dra. Lívia que a prévia marcou para hoje.
+                var dela = p.Locator("tbody tr").Filter(new() { HasText = "Lívia" }).Filter(new() { HasText = "Particular" }).First;
+                nome = (await dela.Locator("td").Nth(1).InnerTextAsync()).Split('\n')[0].Trim();
+                s.Passo($"sem o encaixe, segue com {nome} (particular da Dra. Lívia marcado para hoje)");
+            }
+
+            s.Passo($"abrir {nome} e Registrar chegada");
+            await p.Locator("tbody tr").Filter(new() { HasText = nome }).First.ClickAsync();
+            await p.GetByRole(AriaRole.Button, new() { Name = "Registrar chegada" }).ClickAsync();
+            await Expect(p.GetByRole(AriaRole.Button, new() { Name = "Registrar chegada" })).ToBeHiddenAsync();
+            await s.EsperarAsync();
+            s.Passo("aba Na clínica: Receber em dinheiro (o particular paga antes)");
+            await p.Locator("#aba-na-clinica").ClickAsync();
+            await p.Locator("tbody tr").Filter(new() { HasText = nome }).First.ClickAsync();
+            await p.GetByRole(AriaRole.Button, new() { Name = "Receber", Exact = true }).ClickAsync();
+            var receber = Ajuda.Janela(p, $"Receber · {nome}");
+            await receber.Locator("#aba-dinheiro").ClickAsync();
+            var valor = await receber.Locator("#rb-valor").CountAsync() > 0 ? await receber.Locator("#rb-valor").InputValueAsync() : "da tabela";
+            if (string.IsNullOrWhiteSpace(valor) || valor == "0,00")
+            {
+                s.Passo("sem preço na tabela: valor e motivo");
+                await receber.Locator("#rb-valor").FillAsync("150,00");
+                await receber.Locator("#rb-valor").PressAsync("Tab");
+                await receber.Locator("#rb-motivo").FillAsync("Valor combinado com a gerência");
+                await receber.Locator("#rb-motivo").PressAsync("Tab");
+            }
+
+            await receber.GetByRole(AriaRole.Button, new() { NameRegex = ReceberRs() }).ClickAsync();
+            await Expect(receber).ToBeHiddenAsync();
+        }, "recepção cadastra");
+
+        // ───── 2. Médico: chama, atende, evolução, receita, atestado, retorno e finaliza ─────
+        await Etapa("médico atende e finaliza", async () =>
+        {
+            await PerfilAsync(s, "profissional");
+            await Menu.IrAsync(s, "Consultório", "Meu dia");
+            var linha = p.Locator("tr[data-situacao]").Filter(new() { HasText = nome }).First;
+            s.Passo($"Chamar {nome}");
+            await linha.Locator("[data-acao=chamar]").ClickAsync();
+            await s.EsperarAsync();
+            s.Passo("Atender");
+            await p.Locator("tr[data-situacao]").Filter(new() { HasText = nome }).First.Locator("[data-acao=atender]").ClickAsync();
+            await Expect(p).ToHaveURLAsync(new Regex("/consultorio/atendimento/"));
+            await s.EsperarAsync();
+            s.Passo("queixa e evolução");
+            await p.Locator("#at-queixa").FillAsync("Dor de cabeça há 3 dias");
+            await p.Locator("#at-texto").FillAsync("Cefaleia tensional. Orientada hidratação e pausa nas telas.");
+            await p.Locator("#at-texto").PressAsync("Tab");
+            s.Passo("espera o \"salvo\" da evolução (ela grava sozinha na pausa; ver defeitos.md D2)");
+            await Expect(p.Locator("[data-salvo]")).ToBeVisibleAsync(new() { Timeout = 10_000 });
+            s.Passo("receita");
+            await p.Locator("#at-itens").FillAsync("Paracetamol 750 mg, 1 comprimido de 8/8 h por 3 dias");
+            await p.Locator("[data-acao=gerar-receita]").ClickAsync();
+            await s.EsperarAsync();
+            s.Passo("atestado de 1 dia");
+            await p.Locator("#at-dias").FillAsync("1");
+            await p.Locator("[data-acao=emitir-atestado]").ClickAsync();
+            await s.EsperarAsync();
+            if (await p.Locator("[data-dias='30']").CountAsync() > 0)
+            {
+                s.Passo("retorno em 30 dias");
+                await p.Locator("[data-dias='30']").ClickAsync();
+                await p.Locator("[data-acao=pedir-retorno]").ClickAsync();
+                await Expect(p.Locator("[data-retorno-pedido]")).ToBeVisibleAsync();
+            }
+
+            s.Passo("Finalizar atendimento");
+            await p.Locator("[data-acao=finalizar]").ClickAsync();
+            await p.Locator("[data-sim]").ClickAsync();
+            await Expect(p).Not.ToHaveURLAsync(new Regex("/consultorio/atendimento/"));
+            s.Passo("Meu dia mostra o paciente atendido");
+            await Expect(p.Locator("tr[data-situacao]").Filter(new() { HasText = nome }).First).ToContainTextAsync("Atendido");
+            await s.EsperarAsync();
+        }, "recepção registra a chegada e cobra");
+
+        // ───── 3. Recepção marca o retorno pedido ─────
+        await Etapa("recepção marca o retorno", async () =>
+        {
+            await PerfilAsync(s, "recepcao");
+            await Menu.IrAsync(s, "Recepção", "Recados e pendências");
+            var aba = p.Locator("[role=tab]").Filter(new() { HasTextRegex = new Regex("Retornos") });
+            if (await aba.CountAsync() > 0)
+            {
+                await aba.First.ClickAsync();
+            }
+
+            await s.EsperarAsync();
+            var linha = p.Locator("tbody tr").Filter(new() { HasText = nome });
+            if (await linha.CountAsync() == 0)
+            {
+                // Já tem horário marcado com a mesma profissional depois de hoje: a regra conta como cumprido.
+                s.Passo("não está em Devem marcar: procura em Já marcados");
+                await p.GetByRole(AriaRole.Button, new() { NameRegex = new Regex("^Já marcados") }).ClickAsync();
+                await s.EsperarAsync();
+                await Expect(p.Locator("tbody tr").Filter(new() { HasText = nome }).First).ToBeVisibleAsync();
+                return;
+            }
+
+            s.Passo($"Agendar o retorno de {nome}");
+            await linha.First.ClickAsync();
+            await p.Locator("[data-acao=agendar-retorno]").First.ClickAsync();
+            var agendar = Ajuda.Janela(p, "Agendar");
+            await Expect(agendar).ToBeVisibleAsync();
+            var hora = agendar.Locator("#ag-hora");
+            await s.EsperarAsync();
+            var horario = (await hora.Locator("option:not([value=''])").First.InnerTextAsync()).Trim();
+            await hora.SelectOptionAsync(new SelectOptionValue { Label = horario });
+            await agendar.GetByRole(AriaRole.Button, new() { Name = "Agendar", Exact = true }).ClickAsync();
+            await Expect(agendar).ToBeHiddenAsync();
+        }, "médico atende e finaliza");
+
+        // ───── 4. O caixa fecha ─────
+        await Etapa("caixa fecha", async () =>
+        {
+            await PerfilAsync(s, "recepcao");
+            await Menu.IrAsync(s, "Recepção", "Caixa do balcão");
+            s.Passo("Fechar o caixa com a contagem cega");
+            await p.Locator("[data-acao=fechar]").ClickAsync();
+            await p.Locator("#fc-dinheiro").WaitForAsync();
+            foreach (var campo in CamposDaContagem)
+            {
+                if (await p.Locator(campo).CountAsync() > 0)
+                {
+                    await p.Locator(campo).FillAsync(campo == "#fc-dinheiro" ? "450,00" : "0,00");
+                    await p.Locator(campo).PressAsync("Tab");
+                }
+            }
+
+            await p.Locator("[data-acao=confirmar-fechar]").ClickAsync();
+            await Expect(p.Locator("[data-acao=abrir]")).ToBeVisibleAsync();
+        }, "recepção registra a chegada e cobra");
+
+        // ───── 5. Gestor vê repasses e indicadores ─────
+        await Etapa("gestor vê repasses e relatórios", async () =>
+        {
+            await PerfilAsync(s, "master");
+            await Menu.IrAsync(s, "Financeiro", "Repasses");
+            await Expect(p.Locator("main h1")).ToContainTextAsync("Repasses");
+            await Expect(p.Locator("main tbody tr, main [data-repasse]").First).ToBeVisibleAsync();
+            await Menu.IrAsync(s, "Análise", "Indicadores");
+            await Expect(p.Locator("main h1")).ToContainTextAsync("Indicadores");
+        });
+
+        Assert.True(falhas.Count == 0, "O dia da clínica:\n" + string.Join("\n", falhas));
+    });
+
+    private static async Task PerfilAsync(Sessao s, string perfil)
+    {
+        s.Passo($"ver como {perfil}");
+        await s.Pagina.GotoAsync($"/previa/ver-como?perfil={perfil}");
+        await s.EsperarAsync();
+    }
+
+    private static async Task Selecionar(ILocator select, string contem)
+    {
+        var rotulo = (await select.Locator("option").AllInnerTextsAsync()).FirstOrDefault(o => o.Contains(contem, StringComparison.OrdinalIgnoreCase))
+            ?? throw new PlaywrightException($"Sem a opção \"{contem}\" em {select}");
+        await select.SelectOptionAsync(new SelectOptionValue { Label = rotulo.Trim() });
+    }
+
+    [GeneratedRegex("^Receber R\\$")]
+    private static partial Regex ReceberRs();
+}
