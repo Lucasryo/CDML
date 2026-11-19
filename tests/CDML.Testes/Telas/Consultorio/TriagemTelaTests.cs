@@ -1,6 +1,8 @@
 using Bunit;
 using CDML.Web.Telas.Consultorio.Triagem;
+using CDML.Web.Contratos;
 using FluentAssertions;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace CDML.Testes.Telas.Consultorio;
 
@@ -13,20 +15,22 @@ public class TriagemTelaTests : ContextoDasTelas
     private static void Digitar(IRenderedFragment t, string seletor, string texto) => NaFila(t, () => t.Find(seletor).Input(texto));
 
     [Fact]
-    public void A_fila_mostra_quem_espera_triagem_primeiro_e_a_triagem_grava_com_a_sugestao_dos_sinais()
+    public async Task A_fila_e_quem_chegou_na_recepcao_do_dia_e_a_triagem_grava_com_a_sugestao_dos_sinais()
     {
+        // B15: a fila da triagem é a de quem chegou na Recepção do dia (todos os profissionais), não uma lista à parte.
+        var agenda = Services.GetRequiredService<IAgendaNaTela>();
+        var chegaram = (await agenda.FilaAsync(new DateOnly(2026, 11, 12))).Itens
+            .Where(a => a.Situacao == CDML.Dominio.Recepcao.SituacaoDoAgendamento.Chegou && a.ChegouEm is not null).ToList();
+        chegaram.Should().NotBeEmpty("a prévia tem quem já chegou hoje");
+
         var t = RenderComponent<Triagem>();
-        Esperar(t, () => t.FindAll("tr[data-triagem]").Count == 4);
-        t.FindAll("tr[data-triagem]").Select(r => r.GetAttribute("data-triagem")).Should().Equal("sem-triagem", "sem-triagem", "sem-triagem", "PoucoUrgente");
-        t.Find("[data-numero=aguardando] [data-conta]").TextContent.Should().Be("3");
+        Esperar(t, () => t.FindAll("tr[data-triagem]").Count == chegaram.Count);
+        t.FindAll("tr[data-triagem]").Should().OnlyContain(r => r.GetAttribute("data-triagem") == "sem-triagem");
+        t.Find("[data-numero=aguardando] [data-conta]").TextContent.Should().Be(chegaram.Count.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        foreach (var c in chegaram) t.Markup.Should().Contain(c.Paciente);
 
         NaFila(t, () => t.FindAll("tr[data-triagem=sem-triagem]")[0].Click());
         Esperar(t, () => t.FindAll("[data-form-triagem]").Count == 1);
-
-        // O sistema preenche o que sabe: peso e altura da última aferição, e a alergia à vista.
-        t.Find("#tr-peso").GetAttribute("value").Should().Be("61,5");
-        t.Find("[data-ultima-afericao]").TextContent.Should().Contain("última aferição");
-        t.Find("[data-alergias-triagem]").TextContent.Should().Contain("Dipirona");
 
         // Sem queixa: a frase fica junto do campo e nada entra na fila.
         NaFila(t, () => t.Find("[data-form-triagem]").Submit());
@@ -45,13 +49,24 @@ public class TriagemTelaTests : ContextoDasTelas
         Digitar(t, "#tr-sat", "noventa");
         NaFila(t, () => t.Find("[data-form-triagem]").Submit());
         Esperar(t, () => t.Markup.Contains("Digite só o número", StringComparison.Ordinal));
+
+        // B16: fora da faixa do domínio (saturação 150 %) não grava; a frase é a do sistema real.
+        NaFila(t, () => t.Find("#tr-classificacao").Change("Urgente"));
+        Digitar(t, "#tr-sat", "150");
+        NaFila(t, () => t.Find("[data-form-triagem]").Submit());
+        Esperar(t, () => t.Markup.Contains("A saturação", StringComparison.Ordinal));
+        t.FindAll("tr[data-triagem=Urgente]").Should().BeEmpty("nada foi gravado");
         Digitar(t, "#tr-sat", "97");
 
-        NaFila(t, () => t.Find("#tr-classificacao").Change("Urgente"));
         t.Find("[data-acao=gravar-triagem]").TextContent.Should().Contain("Assinar triagem · Urgente", "o botão diz o risco que vai assinar");
         NaFila(t, () => t.Find("[data-form-triagem]").Submit());
         Esperar(t, () => t.FindAll("tr[data-triagem=Urgente]").Count == 1);
-        t.Find("[data-numero=aguardando] [data-conta]").TextContent.Should().Be("2");
+        t.Find("[data-numero=aguardando] [data-conta]").TextContent.Should().Be((chegaram.Count - 1).ToString(System.Globalization.CultureInfo.InvariantCulture));
+
+        // B17: assina quem está logado, não um nome fixo.
+        var triada = t.Find("tr[data-triagem=Urgente]").GetAttribute("data-linha") ?? t.Find("tr[data-triagem=Urgente]").GetAttribute("data-chave");
+        var gravada = await Services.GetRequiredService<ITriagemNaTela>().TriagemAsync(Guid.Parse(triada!));
+        gravada!.RegistradaPor.Should().Be(Services.GetRequiredService<CDML.Aplicacao.Portas.IUsuarioAtual>().Nome);
     }
 
     [Fact]
