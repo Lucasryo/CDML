@@ -47,6 +47,14 @@ public class TrilhaTests : TestContext
         atual.QuerySelector(".etapa__selo")!.TextContent.Should().Be("Conferindo");
         t.FindAll(".etapa--feita .etapa__leitor").Select(e => e.TextContent).Should().AllBe(", concluída");
         t.Find(".etapa--pendente .etapa__leitor").TextContent.Should().Be(", pendente");
+        // B18: o nome do botão é montado inteiro, sem o espaço que o navegador punha antes da vírgula ("Conferir , atual").
+        t.FindAll(".etapa__linha").Select(b => b.GetAttribute("aria-label")).Should().AllSatisfy(n =>
+        {
+            n.Should().NotBeNullOrWhiteSpace();
+            n.Should().NotContain(" ,");
+        });
+        atual.QuerySelector(".etapa__linha")!.GetAttribute("aria-label").Should().StartWith(
+            atual.QuerySelector(".etapa__rot")!.TextContent + ", atual");
         var aviso = t.Find("[data-trilha-aviso]");
         aviso.GetAttribute("aria-live").Should().Be("polite");
         aviso.TextContent.Should().Be("Lendo o extrato");
