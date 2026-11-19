@@ -1,10 +1,12 @@
 @page "/recados"
-@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(P.ResponderOsMeus + "|" + P.DaGerencia + "|" + R.VerPropriaAgenda)]
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(P.LerDaEquipe + "|" + P.ResponderOsMeus + "|" + P.DaGerencia + "|" + R.VerPropriaAgenda)]
 @using P = CDML.Aplicacao.Recepcao.PermissoesDasPendencias
 @using R = CDML.Aplicacao.Recepcao.PermissoesDaRecepcao
 @using CDML.Aplicacao.Recepcao
 @using CDML.Dominio.Recepcao
 @inject IPendenciasNaTela Servico
+@inject IRecadosInternosNaTela Internos
+@inject Notificacoes Notificacoes
 @inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject ILogger<MeusRecados> Log
@@ -14,7 +16,9 @@
    listas são as mesmas componentes. Nada dos outros; o recado de saúde, só o do próprio profissional. *@
 
 <PageTitle>Recados · CDML</PageTitle>
-<CabecalhoDaPagina Titulo="Recados" Serve="Recados para você ou para a sua área e, se você atende, os documentos e retornos pedidos. Responda aqui; a recepção avisa quem ligou." />
+<CabecalhoDaPagina Titulo="Recados" Serve="Recados da equipe para você ou para todos, os de quem ligou para você ou para a sua área e, se você atende, os documentos e retornos pedidos.">
+    <Acoes>@if (PodeMandar) {<Botao Tipo="principal" Icone="mais" OnClick="NovoInterno" data-acao="novo-recado-interno">Novo recado</Botao>}</Acoes>
+</CabecalhoDaPagina>
 
 @{
     var recados = _recados.Dado ?? [];
@@ -23,6 +27,8 @@
     var paraResponder = recados.Count(r => r.ParaMim && r.Situacao == SituacaoDoRecado.Aberto);
     var pedidos = documentos.Count(d => d.Situacao == SituacaoDoDocumento.PedidoAoProfissional);
 }
+@if (RecebeDeLigacao)
+{
 <FaixaDeIndicadores Rotulo="O que pedem a você">
     <Indicador Rotulo="Para responder" Indice="0" Apoio="recados abertos para você" data-numero="para-responder">
         @if (_recados.Dado is null && _recados.Estado == EstadoDaLeitura.Carregando) {<Esqueleto Tamanho="valor" />} else {<span class="@(paraResponder > 0 ? "cor-atencao" : null)" data-conta>@paraResponder</span>}
@@ -36,12 +42,10 @@
         <Indicador Rotulo="Retornos pedidos" Indice="3" Apoio="@Formato.Quantos(retornos.Count(r => r.Estado == EstadoDoRetorno.Marcado), "já marcado", "já marcados")" data-numero="retornos"><span data-conta>@retornos.Count</span></Indicador>
     }
 </FaixaDeIndicadores>
-
-@if (Atende)
-{
-    <Abas Itens="@([new("recados", "Recados", _recados.Dado is null ? null : paraResponder), new("documentos", "Documentos pedidos", _documentos.Dado is null ? null : pedidos), new("retornos", "Retornos que pedi", _retornos.Dado is null ? null : retornos.Count)])"
-          Ativa="@_aba" AtivaChanged="a => _aba = a" Rotulo="O que ver" />
 }
+
+
+<Abas Itens="@AbasDaTela(paraResponder, pedidos, retornos.Count)" Ativa="@_aba" AtivaChanged="a => _aba = a" Rotulo="O que ver" />
 
 @switch (_aba)
 {
@@ -51,10 +55,90 @@
     case "retornos" when Atende:
         <ListaLida Estado="_retornos.Estado" TemDado="_retornos.Dado is not null" FalhouEm="_retornos.FalhouEm" OQue="os retornos" OnTentarDeNovo="CarregarRetornosAsync"><ListaDeRetornos SoOsMeus="true" Retornos="_retornos.Dado!" OnMudou="CarregarRetornosAsync" /></ListaLida>
         break;
+    case "internos":
+        <ListaLida Estado="_internos.Estado" TemDado="_internos.Dado is not null" FalhouEm="_internos.FalhouEm" OQue="os recados da equipe" OnTentarDeNovo="CarregarInternosAsync">
+            @if (_internos.Dado is { Count: 0 })
+            {
+                <EstadoVazio Titulo="Nenhum recado da equipe" Texto="Quando a gerência, o Master ou a recepção deixarem um recado para você ou para todos, ele aparece aqui e no sino." />
+            }
+            else
+            {
+                <ul class="lista-toque recados-internos" data-recados-internos>
+                    @foreach (var r in _internos.Dado!)
+                    {
+                        <li data-recado-interno="@r.RecadoId" data-lido="@(r.Lido ? "sim" : "nao")">
+                            <div class="lista-toque__item">
+                                <div class="lista-toque__texto">
+                                    <span class="@(r.Lido ? null : "forte")">@r.Assunto</span>
+                                    <span class="t-12 suave">De @r.De · @Formato.DataHora(r.EnviadoEm)@(r.ParaTodos ? " · para todos" : string.Empty)</span>
+                                    @if (r.Texto is not null) {<span class="pre-linha">@r.Texto</span>}
+                                </div>
+                                @if (r.Urgente) {<Selo Texto="Urgente" Tipo="erro" />}
+                                @if (!r.Lido) {<Botao Tipo="texto" Compacto="true" OnClick="() => MarcarLidoAsync(r.RecadoId)" data-acao="marcar-lido">Marcar como lido</Botao>}
+                            </div>
+                        </li>
+                    }
+                </ul>
+            }
+        </ListaLida>
+        break;
+    case "enviados" when PodeMandar:
+        <ListaLida Estado="_enviados.Estado" TemDado="_enviados.Dado is not null" FalhouEm="_enviados.FalhouEm" OQue="os recados que você mandou" OnTentarDeNovo="CarregarEnviadosAsync">
+            @if (_enviados.Dado is { Count: 0 })
+            {
+                <EstadoVazio Titulo="Você ainda não mandou recados" Texto="Use Novo recado para avisar uma pessoa da equipe ou todos." />
+            }
+            else
+            {
+                <ul class="lista-toque" data-recados-enviados>
+                    @foreach (var r in _enviados.Dado!)
+                    {
+                        <li data-recado-enviado="@r.RecadoId">
+                            <div class="lista-toque__item">
+                                <div class="lista-toque__texto">
+                                    <span>@r.Assunto</span>
+                                    <span class="t-12 suave">Para @(r.ParaTodos ? "todos" : r.Para) · @Formato.DataHora(r.EnviadoEm)</span>
+                                </div>
+                                @if (r.Urgente) {<Selo Texto="Urgente" Tipo="erro" />}
+                                <span class="t-12 suave" data-leituras>@(r.ParaTodos ? Formato.Quantos(r.Leituras, "pessoa leu", "pessoas leram") : r.Lido ? "Lido" : "Ainda não lido")</span>
+                            </div>
+                        </li>
+                    }
+                </ul>
+            }
+        </ListaLida>
+        break;
+    case "recados" when RecebeDeLigacao:
     default:
         <ListaLida Estado="_recados.Estado" TemDado="_recados.Dado is not null" FalhouEm="_recados.FalhouEm" OQue="os recados" OnTentarDeNovo="CarregarRecadosAsync"><ListaDeRecados SoOsMeus="true" Recados="_recados.Dado!" OnMudou="CarregarRecadosAsync" /></ListaLida>
         break;
 }
+
+@* ───────────── Novo recado interno ───────────── *@
+<Flutuante Aberto="_novo is not null" OnFechar="() => _novo = null" Id="recado-interno" Tipo="modal modal--acao" Titulo="Novo recado"
+           Subtitulo="Para uma pessoa da equipe (ela recebe o aviso no sino) ou para todos. Nunca escreva dado de saúde de paciente.">
+    <ChildContent>
+        @if (_novo is { } n)
+        {
+            @if (_rNovo is { Sucesso: false, Campo: null, Erros.Count: 0 } rn) {<Aviso Tipo="erro">@rn.Mensagem</Aviso>}
+            <CampoSegmentado Rotulo="Para" Id="ri-alcance" Opcoes="Alcances" Valor="@Alcance(n)" ValorChanged="v => DefinirAlcance(n, v)" />
+            @if (!n.ParaTodos)
+            {
+                <CampoEscolha Rotulo="Pessoa" Id="ri-para" Opcoes="OpcoesDePessoas()" Valor="@n.ParaUsuarioId?.ToString()" ValorChanged="v => n.ParaUsuarioId = Guid.TryParse(v, out var g) ? g : null"
+                              Erro="@ErroNovo("para")" Vazio="Nenhuma outra pessoa ativa no sistema" />
+            }
+            <CampoTexto Rotulo="Assunto" Id="ri-assunto" Valor="@n.Assunto" ValorChanged="v => n.Assunto = v" Maximo="CDML.Dominio.Recepcao.RecadoInterno.AssuntoMaximo" Erro="@ErroNovo("assunto")"
+                        Exemplo="Reunião às 18h, troca de plantão, aviso da gerência" data-foco />
+            <div class="campo@(ErroNovo("texto") is not null ? " campo--erro" : "")">
+                <label class="rotulo" for="ri-texto">Recado <span class="suave">(opcional)</span></label>
+                <textarea class="entrada" id="ri-texto" rows="4" maxlength="@CDML.Dominio.Recepcao.RecadoInterno.TextoMaximo" value="@n.Texto" @oninput="e => n.Texto = e.Value?.ToString()"></textarea>
+                @if (ErroNovo("texto") is { } et) {<p class="erro-msg"><Icone Nome="erro" /><span>@et</span></p>}
+            </div>
+            <label class="marca"><input type="checkbox" checked="@n.Urgente" @onchange="e => n.Urgente = e.Value is true" data-urgente />Urgente</label>
+        }
+    </ChildContent>
+    <Rodape><Botao OnClick="() => _novo = null">Cancelar</Botao><Botao Tipo="principal" OnClick="EnviarInternoAsync" RotuloAoGravar="Mandando…" data-acao="mandar-recado">Mandar recado</Botao></Rodape>
+</Flutuante>
 
 @code {
     [SupplyParameterFromQuery(Name = "aba")] public string? AbaNaUrl { get; set; }
@@ -62,18 +146,101 @@
     private readonly Leitura<IReadOnlyList<RecadoNaTela>> _recados = new();
     private readonly Leitura<IReadOnlyList<DocumentoNaTela>> _documentos = new();
     private readonly Leitura<IReadOnlyList<RetornoNaTela>> _retornos = new();
+    private readonly Leitura<IReadOnlyList<RecadoInternoNaTela>> _internos = new();
+    private readonly Leitura<IReadOnlyList<RecadoInternoNaTela>> _enviados = new();
+    private IReadOnlyList<PessoaDaEquipe> _pessoas = [];
+    private FormularioInterno? _novo;
+    private CDML.Aplicacao.Financeiro.Resultado? _rNovo;
     private string _aba = "recados";
+
+    private sealed class FormularioInterno
+    {
+        public bool ParaTodos { get; set; }
+        public Guid? ParaUsuarioId { get; set; }
+        public string? Assunto { get; set; }
+        public string? Texto { get; set; }
+        public bool Urgente { get; set; }
+    }
+
+    private static readonly IReadOnlyList<Opcao> Alcances = [new("pessoa", "Uma pessoa"), new("todos", "Todos")];
+
+    /// <summary>Recebe recado de quem ligou: o profissional, o faturamento, o financeiro e a gerência.</summary>
+    private bool RecebeDeLigacao => Usuario.Pode(P.ResponderOsMeus) || Usuario.Pode(P.DaGerencia) || Atende;
+
+    /// <summary>A gerência, o Master e a recepção mandam recado interno.</summary>
+    private bool PodeMandar => Usuario.Pode(P.Internos);
+
+    private IReadOnlyList<Aba> AbasDaTela(int paraResponder, int pedidos, int retornos)
+    {
+        var abas = new List<Aba> { new("internos", "Da equipe", _internos.Dado?.Count(r => !r.Lido)) };
+        if (RecebeDeLigacao) abas.Add(new("recados", "De quem ligou", _recados.Dado is null ? null : paraResponder));
+        if (Atende)
+        {
+            abas.Add(new("documentos", "Documentos pedidos", _documentos.Dado is null ? null : pedidos));
+            abas.Add(new("retornos", "Retornos que pedi", _retornos.Dado is null ? null : retornos));
+        }
+
+        if (PodeMandar) abas.Add(new("enviados", "Que mandei", _enviados.Dado?.Count));
+        return abas;
+    }
+
+    private static string Alcance(FormularioInterno n) => n.ParaTodos ? "todos" : "pessoa";
+
+    private static void DefinirAlcance(FormularioInterno n, string? v) => n.ParaTodos = v == "todos";
+
+    private IReadOnlyList<OpcaoDeEscolha> OpcoesDePessoas() => _pessoas.Select(p => new OpcaoDeEscolha(p.UsuarioId.ToString(), p.Nome)).ToList();
+
+    private string? ErroNovo(string campo) =>
+        _rNovo is { Sucesso: false } r ? (r.Erros.FirstOrDefault(e => e.Campo == campo)?.Frase ?? (r.Campo == campo ? r.Mensagem : null)) : null;
+
+    private async Task NovoInterno()
+    {
+        _rNovo = null;
+        _novo = new FormularioInterno();
+        try { _pessoas = await Internos.PessoasAsync(); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Recados: pessoas da equipe não lidas"); _pessoas = []; }
+    }
+
+    private async Task EnviarInternoAsync()
+    {
+        if (_novo is not { } n) return;
+        _rNovo = await Internos.EnviarAsync(new CDML.Dominio.Recepcao.DadosDoRecadoInterno(n.ParaTodos, n.ParaTodos ? null : n.ParaUsuarioId, n.Assunto, n.Texto, n.Urgente));
+        if (!_rNovo.Sucesso) return;
+        Notificacoes.Sucesso(n.ParaTodos ? "Recado mandado para todos." : "Recado mandado. A pessoa recebe o aviso no sino.");
+        _novo = null;
+        _aba = "enviados";
+        await CarregarEnviadosAsync();
+    }
+
+    private async Task MarcarLidoAsync(Guid recadoId)
+    {
+        var r = await Internos.MarcarComoLidoAsync(recadoId);
+        if (!r.Sucesso) Notificacoes.Erro(r.Mensagem ?? "Não deu para marcar como lido. Tente de novo.");
+        await CarregarInternosAsync();
+    }
+
+    private Task CarregarInternosAsync() =>
+        _internos.CarregarAsync(ct => Internos.RecebidosAsync(ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Recados: os da equipe não lidos"));
+
+    private Task CarregarEnviadosAsync() => PodeMandar
+        ? _enviados.CarregarAsync(ct => Internos.EnviadosAsync(ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Recados: os enviados não lidos"))
+        : Task.CompletedTask;
 
     /// <summary>Quem atende (o profissional ligado a uma agenda) vê também os documentos pedidos e os retornos que pediu.</summary>
     private bool Atende => Usuario.Pode(R.VerPropriaAgenda);
 
     protected override async Task OnInitializedAsync()
     {
+        _aba = RecebeDeLigacao ? "recados" : "internos";
         if (AbaNaUrl is "documentos" or "retornos" && Atende) _aba = AbaNaUrl;
-        await Task.WhenAll(CarregarRecadosAsync(), CarregarDocumentosAsync(), CarregarRetornosAsync());
+        if (AbaNaUrl is "internos") _aba = "internos";
+        if (AbaNaUrl is "enviados" && PodeMandar) _aba = "enviados";
+        await CarregarInternosAsync();
+        if (_aba == "recados" && _internos.Dado?.Any(r => !r.Lido) == true && AbaNaUrl is null) _aba = "internos";
+        await Task.WhenAll(CarregarRecadosAsync(), CarregarDocumentosAsync(), CarregarRetornosAsync(), CarregarEnviadosAsync());
     }
 
-    private Task CarregarRecadosAsync() =>
+    private Task CarregarRecadosAsync() => !RecebeDeLigacao ? Task.CompletedTask :
         _recados.CarregarAsync(ct => Servico.RecadosAsync(true, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Recados: os meus não lidos"));
 
     private Task CarregarDocumentosAsync() => Atende

@@ -30,6 +30,21 @@ public sealed partial class RecepcaoDaPrevia
             sp.GetService<CDML.Aplicacao.Portas.IEnvioDeEmail>() ?? new CDML.Web.Entrada.Sessao.EmailNaoLigado()));
     }
 
+    /// <summary>O portal do paciente sobre os dados da prévia: o mesmo serviço do sistema real, com o PIX estático da prévia.</summary>
+    public CDML.Aplicacao.Portal.IServicoDoPortalDoPaciente PortalDoPaciente(IServiceProvider sp)
+    {
+        var (dados, usuario, relogio) = Partes(sp);
+        return new CDML.Aplicacao.Portal.ServicoDoPortalDoPaciente(dados, usuario, relogio, _calendario,
+            sp.GetService<CDML.Aplicacao.Acesso.IHashDeSenha>() ?? new CDML.Infraestrutura.Identidade.HashDeSenhaPbkdf2(), Pix(sp));
+    }
+
+    /// <summary>Os recados internos sobre os dados da prévia (o mesmo serviço do real). Na prévia não há usuários em memória: só "Todos".</summary>
+    public IRecadosInternosNaTela RecadosInternos(IServiceProvider sp)
+    {
+        var (dados, usuario, relogio) = Partes(sp);
+        return new RecadosInternosSobreOMotor(new CDML.Aplicacao.Recepcao.ServicoDosRecadosInternos(dados, usuario, relogio, _calendario));
+    }
+
     public IReciboAnualNaTela ReciboAnual(IServiceProvider sp)
     {
         var (dados, usuario, relogio) = Partes(sp);

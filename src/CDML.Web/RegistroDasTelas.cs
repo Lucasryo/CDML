@@ -75,6 +75,7 @@ public static class RegistroDasTelas
         Ligar<IFaltasNaTela, Ligacoes.FaltasSobreOMotor>(servicos);
         Ligar<IReciboAnualNaTela, Ligacoes.ReciboAnualSobreOMotor>(servicos);
         Ligar<IAcessoDoPortalNaTela, Ligacoes.AcessoDoPortalSobreOMotor>(servicos);
+        Ligar<IRecadosInternosNaTela, Ligacoes.RecadosInternosSobreOMotor>(servicos);
         Ligar<IConsultorioNaTela, Ligacoes.ConsultorioSobreOMotor>(servicos);
         Ligar<IDmedNaTela, Ligacoes.DmedSobreOMotor>(servicos);
         Ligar<IExportacaoNaTela, Ligacoes.ExportacaoSobreOMotor>(servicos);
@@ -185,6 +186,9 @@ public static class RegistroDasTelas
         servicos.AddScoped<IFaltasNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Faltas(sp));
         servicos.AddScoped<IReciboAnualNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().ReciboAnual(sp));
         servicos.AddScoped<IAcessoDoPortalNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().AcessoDoPortal(sp));
+        // O portal do paciente na prévia: o mesmo serviço, sobre os dados fictícios da recepção (quem ganhou acesso na prévia entra).
+        servicos.AddScoped<CDML.Aplicacao.Portal.IServicoDoPortalDoPaciente>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().PortalDoPaciente(sp));
+        servicos.AddScoped<IRecadosInternosNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().RecadosInternos(sp));
         // O consultório na prévia: a fila e os atos passam pela recepção da prévia; o prontuário fica em memória.
         servicos.AddSingleton<ConsultorioDaPrevia>();
         servicos.AddScoped<IConsultorioNaTela>(sp => sp.GetRequiredService<ConsultorioDaPrevia>().Servico(sp));

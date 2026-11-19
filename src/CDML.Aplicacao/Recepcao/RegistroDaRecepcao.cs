@@ -15,6 +15,8 @@ public static class RegistroDaRecepcao
         servicos.AddScoped<IServicoDePacientes, ServicoDePacientes>();
         // O acesso do paciente ao portal: gerado no cadastro (decisão do dono, 19/11/2026). Pede IHashDeSenha e IEnvioDeEmail.
         servicos.AddScoped<Portal.IServicoDeAcessoDoPaciente, Portal.ServicoDeAcessoDoPaciente>();
+        // O portal do paciente (entrar, consultas, documentos, pagar e marcar), só sobre o paciente da sessão.
+        servicos.AddScoped<Portal.IServicoDoPortalDoPaciente, Portal.ServicoDoPortalDoPaciente>();
         // Implantação: pacientes e tabela do particular trazidos por planilha, com prévia, pelos serviços de sempre.
         servicos.AddScoped<Implantacao.IImportacaoPorPlanilha, Implantacao.ImportacaoPorPlanilha>();
         servicos.AddScoped<IServicoDoTermoEDosDocumentos, ServicoDoTermoEDosDocumentos>();
@@ -28,6 +30,8 @@ public static class RegistroDaRecepcao
         servicos.AddScoped<IServicoDaRecepcaoV8A, ServicoDaRecepcaoV8A>();
         servicos.AddScoped<IServicoDeMescla, ServicoDeMescla>();
         servicos.AddScoped<IServicoDasPendencias, ServicoDasPendencias>();
+        // Recados internos: para uma pessoa da equipe (aviso no sino) ou para todos (decisão do dono, 19/11/2026).
+        servicos.AddScoped<IServicoDosRecadosInternos, ServicoDosRecadosInternos>();
         // A retenção de pacientes: regras da clínica, a lista de quem não volta e o convite pelo WhatsApp oficial (docs/decisoes/retencao.md).
         servicos.AddScoped<Retencao.IServicoDaRetencao, Retencao.ServicoDaRetencao>();
 

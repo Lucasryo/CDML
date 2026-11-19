@@ -42,8 +42,9 @@
     var documentos = _documentos.Dado ?? [];
     var abertos = recados.Count(r => r.Situacao != SituacaoDoRecado.Resolvido);
     var atrasados = recados.Count(r => r.Atrasado);
-    var devem = retornos.Count(r => r.Estado != EstadoDoRetorno.Marcado);
-    var vencendo = retornos.Count(r => r.Estado is EstadoDoRetorno.Vencendo or EstadoDoRetorno.Vencido);
+    var aMarcar = RotulosDasPendencias.PedidosAMarcar(retornos).ToList();
+    var devem = aMarcar.Count;
+    var vencendo = aMarcar.Count(r => r.Estado is EstadoDoRetorno.Vencendo or EstadoDoRetorno.Vencido);
     var parados = documentos.Count(d => d.Parado is not null);
     var abertosDoc = documentos.Count(d => d.Situacao is not (SituacaoDoDocumento.Entregue or SituacaoDoDocumento.Cancelado));
 }

@@ -5774,6 +5774,29 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                     b.ToTable("ItensDoOrcamento", "cdml");
                 });
 
+            modelBuilder.Entity("CDML.Dominio.Recepcao.LeituraDeRecadoInterno", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("LidoEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("RecadoId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("UsuarioId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RecadoId", "UsuarioId")
+                        .IsUnique();
+
+                    b.ToTable("recepcao_recados_internos_leituras", "cdml");
+                });
+
             modelBuilder.Entity("CDML.Dominio.Recepcao.MensagemDeWhatsApp", b =>
                 {
                     b.Property<Guid>("Id")
@@ -6602,6 +6625,56 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                         .HasFilter("\"Situacao\" <> 3");
 
                     b.ToTable("Recados", "cdml");
+                });
+
+            modelBuilder.Entity("CDML.Dominio.Recepcao.RecadoInterno", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Assunto")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<Guid?>("DeId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("DeNome")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<DateTimeOffset>("EnviadoEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ParaNome")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<bool>("ParaTodos")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid?>("ParaUsuarioId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Texto")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<bool>("Urgente")
+                        .HasColumnType("boolean");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DeId", "EnviadoEm");
+
+                    b.HasIndex("ParaTodos", "EnviadoEm");
+
+                    b.HasIndex("ParaUsuarioId", "EnviadoEm");
+
+                    b.ToTable("recepcao_recados_internos", "cdml");
                 });
 
             modelBuilder.Entity("CDML.Dominio.Recepcao.RecebimentoNoBalcao", b =>
@@ -8651,6 +8724,15 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                         .WithMany()
                         .HasForeignKey("PrecoId")
                         .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("CDML.Dominio.Recepcao.LeituraDeRecadoInterno", b =>
+                {
+                    b.HasOne("CDML.Dominio.Recepcao.RecadoInterno", null)
+                        .WithMany()
+                        .HasForeignKey("RecadoId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("CDML.Dominio.Recepcao.MensagemDeWhatsApp", b =>

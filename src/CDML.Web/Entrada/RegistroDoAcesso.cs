@@ -92,6 +92,33 @@ public static class RegistroDoAcesso
                     }
                 };
             })
+            // O portal do paciente: cookie próprio, separado da sessão da equipe (decisão do dono, 19/11/2026). Cada pedido confere
+            // no banco se o acesso continua ativo e com o mesmo carimbo (senha trocada ou acesso desativado derruba a sessão).
+            .AddCookie(CDML.Web.Portal.SessaoNoPortal.Esquema, o =>
+            {
+                o.Cookie.Name = CDML.Web.Portal.SessaoNoPortal.Cookie;
+                o.Cookie.HttpOnly = true;
+                o.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+                o.Cookie.SameSite = SameSiteMode.Lax;
+                o.Cookie.Path = "/";
+                o.ExpireTimeSpan = CDML.Web.Portal.SessaoNoPortal.Ociosidade;
+                o.SlidingExpiration = true;
+                o.LoginPath = "/portal/entrar";
+                o.LogoutPath = "/portal/sair";
+                o.AccessDeniedPath = "/portal/entrar";
+                o.ReturnUrlParameter = "voltar";
+                o.Events.OnValidatePrincipal = async contexto =>
+                {
+                    var lida = CDML.Web.Portal.SessaoNoPortal.Ler(contexto.Principal);
+                    var portal = contexto.HttpContext.RequestServices.GetRequiredService<CDML.Aplicacao.Portal.IServicoDoPortalDoPaciente>();
+                    var valida = lida is null ? null : await portal.SessaoAsync(lida.AcessoId, lida.Carimbo, contexto.HttpContext.RequestAborted);
+                    if (valida is null)
+                    {
+                        contexto.RejectPrincipal();
+                        await contexto.HttpContext.SignOutAsync(CDML.Web.Portal.SessaoNoPortal.Esquema);
+                    }
+                };
+            })
             .AddCookie(NomesDaSessao.EsquemaDaEntrada, o =>
             {
                 o.Cookie.Name = NomesDaSessao.CookieDaEntrada;

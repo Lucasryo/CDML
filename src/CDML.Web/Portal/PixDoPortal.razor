@@ -1,0 +1,15 @@
+@* O PIX de uma cobrança no portal: o QR Code para o banco no celular de outra pessoa e o copia e cola para o próprio celular. *@
+<div class="portal__pix" data-pix>
+    <div class="portal__pix-qr" aria-hidden="true">@((MarkupString)Pix.QrCodeSvg)</div>
+    <div class="portal__pix-codigo">
+        <label class="rotulo" for="@Id">PIX copia e cola</label>
+        <textarea class="entrada portal__pix-texto" id="@Id" readonly rows="3">@Pix.CopiaECola</textarea>
+        <p class="t-12 suave">No app do banco, escolha PIX › Copia e cola e cole o código. O valor já vem preenchido.</p>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public CDML.Aplicacao.Portas.PixGerado Pix { get; set; } = default!;
+
+    [Parameter, EditorRequired] public string Id { get; set; } = default!;
+}

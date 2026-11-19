@@ -65,10 +65,10 @@ public class AcessoPorPerfilTests : ContextoDasTelas
             + " | Faturamento: " + string.Join(", ", Faturamento) + " | Análise: Indicadores, Relatórios | Cadastros: Convênios e preços, Tabela do particular, Profissionais da clínica, Cadastros, Exportar os dados" },
         // "Gerência configura" (16/11/2026): especialidades e tipos são da gerência; a recepção não vê o módulo Cadastros.
         // Relatórios para todos, cada perfil só com os seus: a recepção sem dinheiro, o profissional só os próprios (AcessoAosRelatorios).
-        { "Recepção", "Início: Início" + Recepcao + ConferirNaRecepcao + " | Particular: Pacotes | Análise: Relatórios" },
+        { "Recepção", InicioComRecados + Recepcao + ConferirNaRecepcao + " | Particular: Pacotes | Análise: Relatórios" },
         { "Profissional", InicioComRecados + Consultorio + " | Análise: Relatórios" },
         // A enfermagem só tria (16/11 em diante: a triagem antes do consultório).
-        { "Enfermagem", "Início: Início | Consultório: Triagem, Procedimentos" },
+        { "Enfermagem", InicioComRecados + " | Consultório: Triagem, Procedimentos" },
         { "Painel de chamada", "Início: Início" },
     };
 
@@ -140,7 +140,7 @@ public class AcessoPorPerfilTests : ContextoDasTelas
         // Ctrl K: só o Início; nenhuma ação de dinheiro.
         var m = RenderComponent<MainLayout>(p => p.Add(x => x.Body, (RenderFragment)(b => b.AddMarkupContent(0, "<h1>Conteúdo</h1>"))));
         NaFila(m, () => m.Find(".comando-gatilho").Click());
-        m.FindAll(".comando__item").Select(i => i.TextContent).Should().Equal("Início", "Recepção do dia", "Agenda", "Orçamentos", "Recados e pendências", "Retenção", "Pacientes", "Caixa do balcão", "Exames em parceria", "Salas e painel", "Conferir documento", "Pacotes", "Relatórios");
+        m.FindAll(".comando__item").Select(i => i.TextContent).Should().Equal("Início", "Recados", "Recepção do dia", "Agenda", "Orçamentos", "Recados e pendências", "Retenção", "Pacientes", "Caixa do balcão", "Exames em parceria", "Salas e painel", "Conferir documento", "Pacotes", "Relatórios");
         m.Find(".comando").TextContent.Should().NotContain("R$");
     }
 
@@ -249,7 +249,8 @@ public class AcessoPorPerfilTests : ContextoDasTelas
         {
             var exige = tipo.GetCustomAttributes<ExigePermissaoAttribute>().Any();
             var anonima = tipo.GetCustomAttribute<AllowAnonymousAttribute>() is not null;
-            var daEntrada = rota.StartsWith("/entrar", StringComparison.Ordinal);
+            // A entrada da equipe e o portal do paciente: o portal confere a SESSÃO DO PACIENTE em cada página (PaginaDoPortal).
+            var daEntrada = rota.StartsWith("/entrar", StringComparison.Ordinal) || rota == "/portal" || rota.StartsWith("/portal/", StringComparison.Ordinal);
             (exige || livres.Contains(rota) || (daEntrada && anonima)).Should().BeTrue($"{tipo.Name} ({rota}) precisa de [ExigePermissao] ou de entrar na lista das livres");
             foreach (var p in tipo.GetCustomAttributes<ExigePermissaoAttribute>().SelectMany(a => a.Permissao.Split(ExigePermissaoAttribute.Ou)))
                 Catalogo.Existe(p).Should().BeTrue($"{tipo.Name} exige {p}, que precisa estar declarada");

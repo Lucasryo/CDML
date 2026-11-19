@@ -138,66 +138,17 @@ public sealed class CadastrosSobreOMotor(IServicoDeCadastrosFinanceiros cadastro
 }
 
 /// <summary>
-/// Integrações: PIX e dados da clínica por IServicoDeConfiguracaoDoFinanceiro; e-mail por IVerificacaoDoEmail (estado,
-/// pendências, último teste e o e-mail de teste; a chave nunca chega aqui); feriados nacionais pelo calendário e os
-/// locais por IServicoDeFeriadosLocais.
+/// Integrações: PIX e dados da clínica por IServicoDeConfiguracaoDoFinanceiro; feriados nacionais pelo calendário e os
+/// locais por IServicoDeFeriadosLocais. O e-mail automático não passa por aqui: é configurado no servidor.
 /// </summary>
-public sealed class IntegracoesSobreOMotor(IServicoDeConfiguracaoDoFinanceiro configuracao, IServicoDeFeriadosLocais feriadosLocais, IVerificacaoDoEmail email,
+public sealed class IntegracoesSobreOMotor(IServicoDeConfiguracaoDoFinanceiro configuracao, IServicoDeFeriadosLocais feriadosLocais,
     IRelogio relogio, IServiceProvider servicos) : IIntegracoesDaClinica
 {
     public async Task<ConfiguracoesDeIntegracao> LerAsync(CancellationToken ct = default)
     {
         var c = await configuracao.ObterAsync(ct);
-        return new(await EmailAsync(ct), new(c.ChavePix, c.NomeDoRecebedor, c.CidadeDoRecebedor), await FeriadosAsync(ct),
+        return new(new(c.ChavePix, c.NomeDoRecebedor, c.CidadeDoRecebedor), await FeriadosAsync(ct),
             new(c.RazaoSocial, c.NomeDaClinica, c.DocumentoDoRecebedor, c.EnderecoNoRecibo, c.TelefoneDaClinica, c.Cnes));
-    }
-
-    private async Task<EstadoDoEmail> EmailAsync(CancellationToken ct)
-    {
-        var e = await email.EstadoAsync(ct);
-        var modo = e.Modo switch { ModoDoEnvioDeEmail.Arquivo => ModoDoEmail.Arquivo, ModoDoEnvioDeEmail.Resend => ModoDoEmail.Resend, _ => ModoDoEmail.Desligado };
-        var ultimo = e.UltimoTeste is { } u ? new UltimoTesteDeEmailNaTela(u.Em, u.Por, u.Para, Desfecho(u.Desfecho), u.Frase) : null;
-        var (rotulo, tom) = RotuloDoEmail(e.Situacao);
-        return new(modo, e.Configurado, e.Remetente, e.Pendencias, ultimo, rotulo, tom, FraseDoRemetente(e.Situacao, e.Remetente));
-    }
-
-    /// <summary>Só no "ligado" os e-mails saem do remetente; nos outros casos a frase não promete envio.</summary>
-    public static string? FraseDoRemetente(SituacaoDoEnvioDeEmail situacao, string? remetente) => remetente is null ? null : situacao switch
-    {
-        SituacaoDoEnvioDeEmail.Ligado => $"Recibos e lembretes saem de {remetente}.",
-        SituacaoDoEnvioDeEmail.SoEmArquivo => $"Os e-mails são gravados em arquivo com o remetente {remetente}. Nada sai para o paciente.",
-        _ => $"Remetente configurado: {remetente}. Nada sai enquanto o envio não estiver ligado.",
-    };
-
-    /// <summary>O selo do e-mail em cada situação (a prévia usa o mesmo). Arquivo nunca parece "ligado": nada sai.</summary>
-    public static (string Rotulo, string Tom) RotuloDoEmail(SituacaoDoEnvioDeEmail situacao) => situacao switch
-    {
-        SituacaoDoEnvioDeEmail.Ligado => ("Ligado", "sucesso"),
-        SituacaoDoEnvioDeEmail.SoEmArquivo => ("Só em arquivo (nada sai)", "atencao"),
-        SituacaoDoEnvioDeEmail.FaltaConfigurar => ("Falta configurar", "atencao"),
-        _ => ("Desligado", ""),
-    };
-
-    private static DesfechoDoTesteDeEmail Desfecho(DesfechoExterno d) => d switch
-    {
-        DesfechoExterno.Sucesso => DesfechoDoTesteDeEmail.Aceito,
-        DesfechoExterno.Recusado => DesfechoDoTesteDeEmail.Recusado,
-        DesfechoExterno.NaoConfigurado => DesfechoDoTesteDeEmail.NaoLigado,
-        _ => DesfechoDoTesteDeEmail.NaoConfirmado,
-    };
-
-    public async Task<ResultadoDoTesteDeEmail> EnviarEmailDeTesteAsync(string? para, CancellationToken ct = default)
-    {
-        if (string.IsNullOrWhiteSpace(para))
-            return new(false, null, "Nada foi enviado.", new Dictionary<string, string> { ["Para"] = "Digite o endereço que vai receber o teste." }, null);
-        var r = await email.EnviarTesteAsync(para, ct);
-        if (!r.Sucesso)
-        {
-            var erros = r.Campo == "para" ? new Dictionary<string, string> { ["Para"] = r.Mensagem! } : new Dictionary<string, string>();
-            return new(false, null, r.Mensagem ?? "Nada foi enviado.", erros, null);
-        }
-
-        return new(true, Desfecho(r.Valor!.Desfecho), r.Valor.Frase, new Dictionary<string, string>(), await EmailAsync(ct));
     }
 
     private async Task<IReadOnlyList<FeriadoNaTela>> FeriadosAsync(CancellationToken ct)

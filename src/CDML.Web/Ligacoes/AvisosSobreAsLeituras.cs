@@ -28,7 +28,8 @@ public sealed partial class AvisosSobreAsLeituras(IPainelFinanceiro painel, ICon
     IBalcaoNaTela? balcao = null,
     IMarcacaoNaTela? marcacao = null,
     IPendenciasNaTela? pendencias = null,
-    IMesaNaTela? mesa = null) : IAvisosDaCentral
+    IMesaNaTela? mesa = null,
+    IRecadosInternosNaTela? recadosInternos = null) : IAvisosDaCentral
 {
     /// <summary>As contagens do menu que viram aviso (as do financeiro já vêm, com frase, da fila do Início).</summary>
     private static readonly IReadOnlyList<(string Chave, string Tom, string Singular, string Plural, string Apoio, string Href)> DoMenu =
@@ -117,6 +118,22 @@ public sealed partial class AvisosSobreAsLeituras(IPainelFinanceiro painel, ICon
             }
 #pragma warning disable CA1031 // idem
             catch (Exception ex) { FonteFalhou(log, ex, "a recepção"); incompleto = true; }
+#pragma warning restore CA1031
+        }
+
+        // Recados internos para esta pessoa ou para todos (decisão do dono, 19/11/2026): chegam a quem está logado, sem permissão.
+        if (recadosInternos is not null)
+        {
+            try
+            {
+                var r = await recadosInternos.NovosAsync(ct);
+                if (r.Quantidade > 0)
+                    itens.Add(new AvisoDaCentral("recados:internos", r.Urgentes > 0 ? "erro" : "atencao",
+                        $"{r.Quantidade} {(r.Quantidade == 1 ? "recado novo" : "recados novos")}{(r.Urgentes > 0 ? $", {r.Urgentes} {(r.Urgentes == 1 ? "urgente" : "urgentes")}" : string.Empty)}",
+                        r.UltimoDe is null ? null : $"De {r.UltimoDe}: {r.UltimoAssunto}", "recados", r.Quantidade));
+            }
+#pragma warning disable CA1031 // idem
+            catch (Exception ex) { FonteFalhou(log, ex, "os recados internos"); incompleto = true; }
 #pragma warning restore CA1031
         }
 

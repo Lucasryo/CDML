@@ -1,0 +1,114 @@
+/* =====================================================================================================================
+   Portal do paciente (decisão do dono, 19/11/2026): TOTALMENTE responsivo. Primeiro o celular (360 px), depois o tablet e
+   a tela larga. Nada rola de lado, nada é cortado, todo toque tem 48 px. Só tokens do design system v6 (azul-lagoa na ação,
+   branco com fio fino); nenhum azul-marinho fora do logo, nenhuma faixa lateral.
+   ===================================================================================================================== */
+
+.portal { min-height: var(--alt-tela); display: flex; flex-direction: column; background: var(--cor-fundo); color: var(--cor-texto); overflow-x: hidden; }
+
+/* Topo: logo, nome e Sair. As abas do topo só aparecem na tela larga. */
+.portal__topo { position: sticky; top: 0; z-index: var(--z-topo); display: flex; align-items: center; gap: var(--esp-16);
+  min-height: var(--alt-64); padding: var(--esp-8) var(--esp-16); background: var(--cor-superficie); border-bottom: var(--traco-1) solid var(--cor-borda); }
+.portal__marca { display: inline-flex; align-items: center; min-height: var(--controle-48); }
+.portal__marca svg, .portal__marca img { max-height: var(--controle-40); width: auto; }
+.portal__quem { margin-left: auto; display: flex; align-items: center; gap: var(--esp-8); min-width: 0; }
+.portal__nome { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--peso-forte); }
+.portal__quem form { margin: 0; }
+
+/* Conteúdo: uma coluna no celular, centrada e com largura de leitura na tela larga. Espaço embaixo para as abas. */
+.portal__conteudo { flex: 1; width: 100%; max-width: var(--larg-960); margin: 0 auto; padding: var(--esp-16) var(--esp-16) calc(var(--alt-64) + var(--esp-32));
+  display: flex; flex-direction: column; gap: var(--esp-16); min-width: 0; }
+.portal__titulo { font-family: var(--fonte-titulo); font-size: var(--texto-24); line-height: var(--esp-32); margin: 0; overflow-wrap: anywhere; }
+.portal__subtitulo { font-family: var(--fonte-titulo); font-size: var(--texto-20); margin: var(--esp-8) 0; }
+
+/* Abas de baixo (celular e tablet): quatro destinos, ao alcance do polegar. */
+.portal__abas { display: flex; }
+.portal__abas--topo { display: none; }
+.portal__abas--baixo { position: fixed; inset: auto 0 0 0; z-index: var(--z-topo); justify-content: space-around; gap: var(--esp-4);
+  padding: var(--esp-4) var(--esp-8); background: var(--cor-superficie); border-top: var(--traco-1) solid var(--cor-borda); }
+.portal__aba { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--esp-4);
+  min-height: var(--controle-48); min-width: 0; padding: var(--esp-4); border-radius: var(--raio-8); color: var(--cor-texto-suave);
+  font-size: var(--texto-12); text-decoration: none; transition: background var(--mov-rapido) var(--curva-padrao), color var(--mov-rapido) var(--curva-padrao); }
+.portal__aba:hover { background: var(--cor-hover); text-decoration: none; }
+.portal__aba[aria-current="page"] { background: var(--cor-acao-suave); color: var(--cor-acao-texto); font-weight: var(--peso-forte); }
+.portal__aba:focus-visible { outline: var(--traco-2) solid var(--cor-foco); outline-offset: var(--esp-4); }
+
+/* Cartões: fio fino, sem sombra; no celular, uma coluna. */
+.portal__cartao { display: flex; flex-direction: column; gap: var(--esp-8); padding: var(--esp-16); background: var(--cor-superficie);
+  border: var(--traco-1) solid var(--cor-borda); border-radius: var(--raio-16); min-width: 0; }
+.portal__cartao h2 { margin: 0; font-size: var(--texto-16); }
+.portal__destaque { background: var(--cor-acao-suave); border-color: transparent; }
+.portal__destaque .botao { align-self: flex-start; }
+.portal__quando { font-family: var(--fonte-titulo); font-size: var(--texto-20); line-height: var(--esp-24); margin: 0; text-transform: capitalize; }
+.portal__numeros { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--esp-16); }
+.portal__numero { color: var(--cor-texto); text-decoration: none; min-height: var(--alt-64); }
+.portal__numero:hover { background: var(--cor-hover); text-decoration: none; }
+.portal__numero strong { font-family: var(--fonte-titulo); font-size: var(--texto-32); line-height: var(--esp-40); }
+
+/* Listas como cartões (nada de tabela larga no celular). */
+.portal__lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--esp-8); }
+.portal__item { flex-direction: row; align-items: center; justify-content: space-between; gap: var(--esp-16); flex-wrap: wrap; }
+.portal__item > div { min-width: 0; }
+.portal__item p { margin: 0; overflow-wrap: anywhere; }
+.portal__item--link { color: var(--cor-texto); text-decoration: none; min-height: var(--alt-64); }
+.portal__item--link:hover { background: var(--cor-hover); text-decoration: none; }
+.portal__selos { display: flex; flex-wrap: wrap; gap: var(--esp-8); }
+.portal__valor { font-size: var(--texto-20); }
+.portal__total { display: flex; align-items: baseline; justify-content: space-between; gap: var(--esp-16); margin: 0; }
+.portal__total strong { font-family: var(--fonte-titulo); font-size: var(--texto-32); }
+
+/* Formulários: campos e botões de toque (48 px), sempre na largura toda no celular. */
+.portal__formulario, .portal__escolha { display: flex; flex-direction: column; gap: var(--esp-16); }
+.portal__entrada-texto { min-height: var(--controle-48); font-size: var(--texto-16); width: 100%; }
+.portal__entrada { max-width: var(--larg-480); width: 100%; margin: var(--esp-16) auto 0; }
+.portal__entrada h1 { margin: 0; font-family: var(--fonte-titulo); font-size: var(--texto-24); }
+
+/* Horários livres: grade de botões que se ajusta à largura (3 a 6 por linha). */
+.portal__grade-horarios { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--larg-96), 1fr)); gap: var(--esp-8); }
+.portal__horario { min-height: var(--controle-48); justify-content: center; }
+
+/* Avisos: fundo de estado, sem faixa lateral. */
+.portal__aviso { margin: 0; padding: var(--esp-8) var(--esp-16); border-radius: var(--raio-16); background: var(--cor-superficie-2); }
+.portal__aviso--erro { background: var(--cor-erro-fundo); color: var(--cor-erro-texto); }
+.portal__aviso--ok { background: var(--cor-sucesso-fundo); color: var(--cor-sucesso-texto); }
+
+/* PIX: o QR em cima e o copia e cola embaixo no celular; lado a lado na tela larga. */
+.portal__pix { display: flex; flex-direction: column; gap: var(--esp-16); align-items: stretch; }
+.portal__pix-qr { align-self: center; width: var(--larg-200); max-width: 100%; aspect-ratio: 1; }
+.portal__pix-qr svg { width: 100%; height: 100%; }
+.portal__pix-codigo { display: flex; flex-direction: column; gap: var(--esp-8); min-width: 0; }
+.portal__pix-texto { width: 100%; font-family: var(--numeros); font-size: var(--texto-12); overflow-wrap: anywhere; word-break: break-all; resize: none; }
+
+/* Documento: a folha A4 encolhe no celular (sem rolagem de lado) e fica em tamanho real na tela larga. */
+.portal__acoes-documento { display: flex; flex-wrap: wrap; gap: var(--esp-8); }
+.portal__folha { width: 100%; max-width: var(--folha-a4-largura); margin: 0 auto; overflow-wrap: anywhere; }
+.portal__itens { margin: 0; padding-left: var(--esp-24); display: flex; flex-direction: column; gap: var(--esp-8); }
+
+/* Tablet (600 px ou mais): os números em três colunas e o PIX lado a lado. */
+@media not all and (max-width: 599px) {
+  .portal__conteudo { padding: var(--esp-24) var(--esp-24) calc(var(--alt-64) + var(--esp-32)); gap: var(--esp-24); }
+  .portal__numeros { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .portal__pix { flex-direction: row; align-items: flex-start; }
+  .portal__pix-qr { flex: none; align-self: flex-start; width: var(--larg-160); }
+  .portal__escolha { flex-direction: row; align-items: flex-end; flex-wrap: wrap; }
+  .portal__escolha .campo { flex: 1 1 var(--larg-240); }
+}
+
+/* Tela larga (1152 px ou mais): as abas sobem para o topo e as de baixo somem. */
+@media not all and (max-width: 1151px) {
+  .portal__abas--topo { display: flex; gap: var(--esp-4); margin-left: var(--esp-24); }
+  .portal__abas--topo .portal__aba { flex-direction: row; flex: none; padding: var(--esp-8) var(--esp-16); font-size: var(--texto-14); }
+  .portal__abas--baixo { display: none; }
+  .portal__conteudo { padding-bottom: var(--esp-48); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .portal__aba { transition: none; }
+}
+[data-movimento="reduzido"] .portal__aba { transition: none; }
+
+@media print {
+  .portal__topo, .portal__abas, .portal__acoes-documento { display: none; }
+  .portal__conteudo { padding: 0; max-width: none; }
+  .portal { background: var(--cor-superficie); }
+}

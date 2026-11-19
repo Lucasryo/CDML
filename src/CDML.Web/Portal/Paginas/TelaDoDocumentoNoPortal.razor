@@ -1,0 +1,57 @@
+@page "/portal/documentos/{Tipo}/{Id:guid}"
+@layout LayoutDoPortal
+@attribute [AllowAnonymous]
+@inherits PaginaDoPortal
+@* Um documento do paciente na folha A4, para ver e imprimir (ou salvar em PDF). Só abre o documento do próprio paciente. *@
+
+<PageTitle>Documento · Portal do paciente</PageTitle>
+
+@if (_carregado && _doc is null)
+{
+    <section class="portal__cartao" data-documento-nao-encontrado>
+        <h1 class="portal__titulo">Documento não encontrado</h1>
+        <p class="suave">Ele não existe ou não é seu. Volte à lista de documentos.</p>
+        <a class="botao botao--toque" href="/portal/documentos">Voltar aos documentos</a>
+    </section>
+}
+else if (_doc is { } d)
+{
+    <div class="portal__acoes-documento">
+        <a class="botao botao--toque" href="/portal/documentos">Voltar</a>
+        <button type="button" class="botao botao--principal botao--toque" onclick="window.print()">Imprimir ou salvar em PDF</button>
+    </div>
+    <article class="declaracao portal__folha" aria-label="@d.Titulo" data-folha="@d.Tipo">
+        <header class="declaracao__cab"><Logotipo />@if (d.Codigo is { } cod) {<span class="t-12 suave num">@cod</span>}</header>
+        <h2>@d.Titulo</h2>
+        <dl class="dados">
+            <dt>Paciente</dt><dd>@d.Paciente</dd>
+            <dt>Data</dt><dd class="num">@d.Data.ToString("dd/MM/yyyy")</dd>
+            <dt>@(d.Tipo == "recibo" ? "Emitido por" : "Profissional")</dt><dd>@d.Profissional</dd>
+        </dl>
+        @if (d.Itens.Count > 0)
+        {
+            <ol class="portal__itens">@foreach (var i in d.Itens) {<li>@i</li>}</ol>
+        }
+        @foreach (var l in d.Linhas)
+        {
+            <p class="declaracao__texto"><strong>@l.Rotulo:</strong> <span class="pre-linha">@l.Texto</span></p>
+        }
+        <footer class="declaracao__rodape">Cópia para consulta do paciente, emitida pelo portal. Endereço, telefone e CNPJ vêm da configuração da clínica.</footer>
+    </article>
+}
+
+@code {
+    [Parameter] public string Tipo { get; set; } = string.Empty;
+
+    [Parameter] public Guid Id { get; set; }
+
+    private DocumentoParaImprimir? _doc;
+    private bool _carregado;
+
+    protected override async Task CarregarAsync(SessaoDoPortal sessao)
+    {
+        try { _doc = await Portal.DocumentoAsync(sessao.PacienteId, Tipo, Id, Http.RequestAborted); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Portal: documento não lido"); }
+        _carregado = true;
+    }
+}

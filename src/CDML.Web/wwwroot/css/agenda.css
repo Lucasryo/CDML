@@ -9,7 +9,7 @@
    com o eixo de horas preso à esquerda ---------- */
 .grade-agenda {
   --faixa: var(--esp-8);
-  display: grid; grid-template-columns: var(--larg-64) repeat(var(--colunas, 1), minmax(var(--larg-160), 1fr));
+  display: grid; grid-template-columns: var(--modelo, var(--larg-64) repeat(var(--colunas, 1), minmax(var(--larg-160), 1fr)));
   grid-template-rows: auto calc(var(--linhas, 120) * var(--faixa));
   overflow-x: auto; margin-bottom: var(--esp-16);
   border: var(--traco-1) solid var(--cor-borda); border-radius: var(--raio-16); background: var(--cor-superficie);
@@ -21,7 +21,9 @@
 .grade-agenda__cab[data-hoje] { box-shadow: inset 0 calc(var(--traco-2) * -1) 0 var(--cor-acao); }
 .grade-agenda__cab .dica-alvo { display: flex; min-width: 0; }
 .grade-agenda__cab .dica-balao { bottom: auto; top: calc(100% + var(--esp-4)); }
-.grade-agenda__nome { font: var(--tipo-nome); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+/* B32: o nome do profissional quebra em até duas linhas antes de cortar ("Fga. Marina Albuquerque Sampaio" inteiro em 1366). */
+.grade-agenda__nome { font: var(--tipo-nome); overflow: hidden; min-width: 0; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
 .grade-agenda__nome--botao { padding: 0; border: 0; background: none; color: var(--cor-texto); text-align: left; cursor: pointer; border-radius: var(--raio-4); }
 .grade-agenda__nome--botao:hover { color: var(--cor-acao-texto); text-decoration: underline; }
 .grade-agenda__nome--botao:focus-visible { outline: var(--traco-2) solid var(--cor-foco); outline-offset: var(--traco-2); }
@@ -68,6 +70,8 @@
 .bloco__dica.dica-alvo { display: flex; flex-direction: column; justify-content: center; align-items: stretch; gap: 0; width: 100%; min-width: 0; }
 .bloco__linha { display: flex; align-items: baseline; gap: var(--esp-4); min-width: 0; }
 .bloco__hora { flex: none; color: var(--cor-texto-suave); }
+/* B32: na raia dividida (encaixe por cima), a hora sai do bloco (o eixo e a dica já dizem) e o nome fica com o espaço. */
+.grade-agenda__bloco[data-dividido] .bloco__hora { display: none; }
 .bloco__nome { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--peso-medio); font-size: var(--texto-12); }
 .bloco__apoio { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--cor-texto-suave); }
 

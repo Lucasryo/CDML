@@ -8,8 +8,11 @@ namespace CDML.Robos.Apoio;
 /// </summary>
 public static class Telas
 {
-    /// <summary>Endereços que não são telas de trabalho: a entrada (a sessão já existe), a página de erro e as de "não pode".</summary>
-    private static readonly string[] ForaDoPasseio = ["/entrar", "/Error", "/sair", "/acesso-negado", "/nao-encontrada"];
+    /// <summary>
+    /// Endereços que não são telas de trabalho: a entrada (a sessão já existe), a página de erro, as de "não pode" e o portal do
+    /// paciente (outra sessão e outra moldura, percorrido à parte).
+    /// </summary>
+    private static readonly string[] ForaDoPasseio = ["/entrar", "/Error", "/sair", "/acesso-negado", "/nao-encontrada", "/portal"];
 
     /// <summary>
     /// Telas que o explorador abre e olha, mas onde não clica: mexem na conta da própria gestora (senha, aplicativo,

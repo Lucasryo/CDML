@@ -273,29 +273,42 @@ public static class RegrasDoConsultorio
         return valido ? c : throw new RegraVioladaException("O CID tem uma letra e dois números, e pode ter ponto e mais um número (por exemplo: J06.9).", "cid");
     }
 
+    /// <summary>Confere as faixas dos sinais e recusa com TODOS os campos errados de uma vez (lição 3; B16 da v13).</summary>
     public static void ConferirSinais(SinaisInformados s)
     {
-        ArgumentNullException.ThrowIfNull(s);
-        Faixa(s.PressaoSistolica, 40, 300, "pressaoSistolica", "A pressão sistólica");
-        Faixa(s.PressaoDiastolica, 20, 200, "pressaoDiastolica", "A pressão diastólica");
-        if (s.PressaoSistolica is { } ps && s.PressaoDiastolica is { } pd && pd >= ps)
+        var erros = ErrosDosSinais(s);
+        if (erros.Count > 0)
         {
-            throw new RegraVioladaException("A pressão diastólica precisa ser menor que a sistólica (por exemplo: 120 por 80).", "pressaoDiastolica");
+            throw new RegrasVioladasException(erros);
         }
-
-        Faixa(s.FrequenciaCardiaca, 20, 250, "frequenciaCardiaca", "A frequência cardíaca");
-        Faixa(s.Temperatura, 30m, 45m, "temperatura", "A temperatura");
-        Faixa(s.Saturacao, 50, 100, "saturacao", "A saturação");
-        Faixa(s.Peso, 0.3m, 400m, "peso", "O peso");
-        Faixa(s.Altura, 20, 250, "altura", "A altura");
     }
 
-    private static void Faixa<T>(T? valor, T minimo, T maximo, string campo, string nome)
+    /// <summary>Os sinais fora da faixa, cada um com o seu campo. Vazio: tudo certo (ou nada medido).</summary>
+    public static IReadOnlyList<ErroDeCampo> ErrosDosSinais(SinaisInformados s)
+    {
+        ArgumentNullException.ThrowIfNull(s);
+        var erros = new List<ErroDeCampo>();
+        Faixa(erros, s.PressaoSistolica, 40, 300, "pressaoSistolica", "A pressão sistólica");
+        Faixa(erros, s.PressaoDiastolica, 20, 200, "pressaoDiastolica", "A pressão diastólica");
+        if (s.PressaoSistolica is { } ps && s.PressaoDiastolica is { } pd && pd >= ps && erros.All(e => e.Campo != "pressaoDiastolica"))
+        {
+            erros.Add(new ErroDeCampo("pressaoDiastolica", "A pressão diastólica precisa ser menor que a sistólica (por exemplo: 120 por 80)."));
+        }
+
+        Faixa(erros, s.FrequenciaCardiaca, 20, 250, "frequenciaCardiaca", "A frequência cardíaca");
+        Faixa(erros, s.Temperatura, 30m, 45m, "temperatura", "A temperatura");
+        Faixa(erros, s.Saturacao, 50, 100, "saturacao", "A saturação");
+        Faixa(erros, s.Peso, 0.3m, 400m, "peso", "O peso");
+        Faixa(erros, s.Altura, 20, 250, "altura", "A altura");
+        return erros;
+    }
+
+    private static void Faixa<T>(List<ErroDeCampo> erros, T? valor, T minimo, T maximo, string campo, string nome)
         where T : struct, IComparable<T>
     {
         if (valor is { } v && (v.CompareTo(minimo) < 0 || v.CompareTo(maximo) > 0))
         {
-            throw new RegraVioladaException($"{nome} fica entre {minimo} e {maximo}: confira o número.", campo);
+            erros.Add(new ErroDeCampo(campo, $"{nome} fica entre {minimo} e {maximo}: confira o número."));
         }
     }
 }

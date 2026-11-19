@@ -45,7 +45,7 @@ public sealed class ReguaSobreOServico(ConsultasDaCobranca consultas, Configurac
 
     /// <summary>
     /// As pendências da régua com tom e atalho. A da clínica (CDC art. 42-A) é atenção: sem ela nada sai ao paciente.
-    /// E-mail e PIX só limitam: informação. O texto vem da régua (ConfiguracaoDaRegua), igual em todas as abas.
+    /// E-mail e PIX só limitam: informação. O e-mail não tem atalho: ele é configurado no servidor. O texto vem da régua (ConfiguracaoDaRegua), igual em todas as abas.
     /// </summary>
     private static List<PendenciaDaRegua> Pendencias(ReguaVisao r)
     {
@@ -55,9 +55,9 @@ public sealed class ReguaSobreOServico(ConsultasDaCobranca consultas, Configurac
             if (p.StartsWith("Falta ", StringComparison.Ordinal))
                 lista.Add(new(p, "atencao", "Completar os dados da clínica", "configuracao/integracoes"));
             else if (p.StartsWith(ConfiguracaoDaRegua.PendenciaSoEmArquivo[..30], StringComparison.Ordinal))
-                lista.Add(new(p, "atencao", "Ver o e-mail", "configuracao/integracoes"));
+                lista.Add(new(p, "atencao", null, null));   // o e-mail é configurado no servidor: não há tela para abrir
             else if (p.StartsWith("O e-mail", StringComparison.Ordinal))
-                lista.Add(new("E-mail não configurado: as etapas por e-mail ficam registradas como não enviadas, sem tentativa. Quando o e-mail for ligado, reenvie em Tarefas.", "info", "Ligar o e-mail", "configuracao/integracoes"));
+                lista.Add(new("E-mail não configurado: as etapas por e-mail ficam registradas como não enviadas, sem tentativa. Quem cuida do servidor liga o e-mail; depois, reenvie em Tarefas.", "info", null, null));
             else
                 lista.Add(new(p, "info", "Cadastrar a chave PIX", "configuracao/integracoes?aba=pix"));
         }
