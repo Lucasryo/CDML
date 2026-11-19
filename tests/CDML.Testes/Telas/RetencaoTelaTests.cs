@@ -112,7 +112,11 @@ public class RetencaoTelaTests : ContextoDasTelas
         Escolher(t, "Amélia Torres Vianna");
         t.FindAll(".flutua__pe .botao--principal").Should().ContainSingle().Which.TextContent.Should().Contain("Convidar pelo WhatsApp");
         t.Find("[data-acao=agendar]").GetAttribute("href").Should().StartWith("recepcao/agenda?acao=agendar&paciente=").And.Contain("&profissional=");
+        var dialogos = Services.GetRequiredService<Dialogos>();
         NaFila(t, () => t.Find("[data-acao=convidar]").Click());
+        Esperar(t, () => dialogos.Atual is not null);
+        dialogos.Atual!.Titulo.Should().Be("Mandar o convite para Amélia Torres Vianna pelo WhatsApp?", "a mensagem sai na hora: pergunta antes");
+        NaFila(t, () => dialogos.Responder(true));
         var notificacoes = Services.GetRequiredService<Notificacoes>();
         Esperar(t, () => notificacoes.Itens.Any(n => n.Texto.Contains("Convite enviado", StringComparison.Ordinal)));
         // Convidada, ela desce na lista (quem pede ação vem primeiro) e pode mudar de página; o painel continua com ela.

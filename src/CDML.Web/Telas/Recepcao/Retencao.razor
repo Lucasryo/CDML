@@ -9,6 +9,7 @@
 @inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject Notificacoes Notificacoes
+@inject Dialogos Dialogos
 @inject ILogger<Retencao> Log
 @inject NavigationManager Nav
 @* Retenção (v6): quem não volta há tempo, pelas regras que a clínica cadastrou, e o convite para voltar. Título com "?", os
@@ -496,6 +497,8 @@ else
     private async Task ConvidarAsync(PacienteDaRetencaoNaTela x)
     {
         if (_regra is not { } regra) return;
+        // A mensagem sai na hora e não se recolhe (auditoria de atos sem volta, #19).
+        if (!await Dialogos.ConfirmarAsync($"Mandar o convite para {x.Paciente} pelo WhatsApp?", "A mensagem sai agora e conta no preço do envio.", "Enviar convite", perigo: true)) return;
         var r = await Servico.ConvidarAsync(regra, [x.PacienteId]);
         _rConvite = r.Resultado;
         if (!r.Resultado.Ok) return;
@@ -554,6 +557,7 @@ else
     private async Task RetirarAceiteAsync()
     {
         if (_daVez is not { } x) return;
+        if (!await Dialogos.ConfirmarAsync($"Retirar o aceite de {x.Paciente}?", "Deixa de receber convites para voltar até registrar um novo aceite.", "Retirar o aceite", perigo: true)) return;
         _rPasso = await Servico.RegistrarAceiteAsync(x.PacienteId, false, null);
         if (!_rPasso.Ok) return;
         Notificacoes.Sucesso($"{x.Paciente}: {_rPasso.Mensagem}");
