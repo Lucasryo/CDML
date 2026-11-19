@@ -86,6 +86,7 @@ public static class MenuDoSistema
             new("configuracao/cadastros", "Cadastros", "predio"),
             new("acessos", "Usuários e acessos", "usuarios"),
             new("configuracao/integracoes", "Integrações", "conciliar"),
+            new("configuracao/exportar", "Exportar os dados", "baixar"),
         ]),
     ];
 
