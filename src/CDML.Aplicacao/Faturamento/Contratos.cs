@@ -25,6 +25,13 @@ public interface IServicoDeConvenios
 {
     Task<Resultado<Guid>> CriarAsync(DadosDoConvenioDeFaturamento dados, CancellationToken ct = default);
 
+    /// <summary>
+    /// B45: cadastra o convênio (contraparte do tipo Convênio, com nome e CNPJ) e configura o faturamento dele no MESMO salvamento,
+    /// sem sair de Convênios e preços. O <see cref="DadosDoConvenioDeFaturamento.ContraparteId"/> de <paramref name="dados"/> é ignorado.
+    /// Faturamento.Configurar.
+    /// </summary>
+    Task<Resultado<Guid>> CriarComCadastroAsync(string nome, string? cnpj, DadosDoConvenioDeFaturamento dados, CancellationToken ct = default);
+
     Task<Resultado> AlterarAsync(Guid convenioId, DadosDoConvenioDeFaturamento dados, CancellationToken ct = default);
 
     /// <summary>Pausado não aceita guia nova; as existentes seguem.</summary>

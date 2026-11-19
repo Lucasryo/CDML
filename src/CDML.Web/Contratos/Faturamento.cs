@@ -26,6 +26,9 @@ public interface IConveniosDaClinica
     /// <summary>Cria (sem Id) ou altera as regras. Os erros vêm com o nome do campo do formulário.</summary>
     Task<ResultadoDaAcao> SalvarAsync(Guid? convenioId, DadosDoConvenioDeFaturamento dados, CancellationToken ct = default);
 
+    /// <summary>B45: cadastra o convênio (nome e CNPJ) e as regras dele de uma vez, sem sair desta tela. Erros em "NomeDoConvenio" e "Cnpj".</summary>
+    Task<ResultadoDaAcao> CriarComCadastroAsync(string nome, string? cnpj, DadosDoConvenioDeFaturamento dados, CancellationToken ct = default);
+
     Task<ResultadoDaAcao> PausarAsync(Guid convenioId, CancellationToken ct = default);
 
     Task<ResultadoDaAcao> ReativarAsync(Guid convenioId, CancellationToken ct = default);

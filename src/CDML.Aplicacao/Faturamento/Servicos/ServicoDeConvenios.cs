@@ -33,6 +33,40 @@ public sealed class ServicoDeConvenios(IDadosDoFinanceiro dados, IUsuarioAtual u
             return c.Id;
         }, ct);
 
+    public Task<Resultado<Guid>> CriarComCadastroAsync(string nome, string? cnpj, DadosDoConvenioDeFaturamento dados, CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDoFaturamento.Configurar, async () =>
+        {
+            ArgumentNullException.ThrowIfNull(dados);
+            if (string.IsNullOrWhiteSpace(nome))
+            {
+                throw new RegraVioladaException("Escreva o nome do convênio (como aparece no cartão do paciente).", "nome");
+            }
+
+            var contraparte = Contraparte.Criar(TipoDeContraparte.Convenio, nome, string.IsNullOrWhiteSpace(cnpj) ? null : cnpj, Agora);
+            if (contraparte.Documento is { } documento
+                && await Dados.PrimeiroAsync(Dados.Ler<Contraparte>().Where(x => x.Documento == documento && x.Tipo == TipoDeContraparte.Convenio).Select(x => x.Nome), ct).ConfigureAwait(false) is { } outro)
+            {
+                throw new RegraVioladaException($"Este CNPJ já está no cadastro de {outro}: escolha esse convênio na lista.", "documento");
+            }
+
+            if (await Dados.ExisteAsync(Dados.Ler<Contraparte>().Where(x => x.Tipo == TipoDeContraparte.Convenio && x.Nome == contraparte.Nome), ct).ConfigureAwait(false))
+            {
+                throw new RegraVioladaException($"Já existe um convênio chamado {contraparte.Nome}: escolha-o na lista.", "nome");
+            }
+
+            await ConferirCategoriaAsync(dados.CategoriaDeReceitaId, ct).ConfigureAwait(false);
+            var c = ConvenioDeFaturamento.Criar(contraparte.Id, dados.RegistroAns, dados.PrazoDeEnvioEmDias, dados.PrazoDePagamentoEmDias,
+                dados.ExigeAutorizacao, dados.ProcedimentosQueExigemAutorizacao, dados.CategoriaDeReceitaId, Agora);
+            c.DefinirTiss(dados.VersaoTiss, dados.PrazoDeRecursoEmDias, dados.CodigoDaClinicaNaOperadora);
+            contraparte.DefinirPrazoDeRecebimento(c.PrazoDePagamentoEmDias);
+            Dados.Adicionar(contraparte);
+            Dados.Adicionar(c);
+            Auditar("contraparte.criada", nameof(Contraparte), contraparte.Id, $"Cadastro do convênio {contraparte.Nome}");
+            Auditar("convenio.criado", nameof(ConvenioDeFaturamento), c.Id, $"Faturamento configurado para {contraparte.Nome} (ANS {c.RegistroAns})");
+            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+            return c.Id;
+        }, ct);
+
     public Task<Resultado> AlterarAsync(Guid convenioId, DadosDoConvenioDeFaturamento dados, CancellationToken ct = default) =>
         ExecutarAsync(PermissoesDoFaturamento.Configurar, async () =>
         {

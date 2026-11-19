@@ -24,6 +24,8 @@ public sealed class ConveniosSobreOMotor(
     private static readonly IReadOnlyDictionary<string, string> Campos = new Dictionary<string, string>
     {
         ["codigoNaOperadora"] = "CodigoDaClinicaNaOperadora",
+        ["nome"] = "NomeDoConvenio",
+        ["documento"] = "Cnpj",
         ["prazoDeEnvio"] = "PrazoDeEnvioEmDias",
         ["prazoDePagamento"] = "PrazoDePagamentoEmDias",
         ["prazoDeRecurso"] = "PrazoDeRecursoEmDias",
@@ -65,6 +67,9 @@ public sealed class ConveniosSobreOMotor(
 
         return Traducao.Acao(await convenios.CriarAsync(dados, ct), "Convênio configurado. Agora cadastre os preços na tabela.", Campos);
     }
+
+    public async Task<ResultadoDaAcao> CriarComCadastroAsync(string nome, string? cnpj, DadosDoConvenioDeFaturamento dados, CancellationToken ct = default) =>
+        Traducao.Acao(await convenios.CriarComCadastroAsync(nome, cnpj, dados, ct), "Convênio cadastrado e configurado. Agora cadastre os preços na tabela.", Campos);
 
     public async Task<ResultadoDaAcao> PausarAsync(Guid convenioId, CancellationToken ct = default) =>
         Traducao.Acao(await convenios.PausarAsync(convenioId, ct), "Convênio pausado: não aceita guia nova; as existentes seguem.", Campos);

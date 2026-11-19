@@ -186,18 +186,22 @@ else
 <Flutuante Aberto="_novo" OnFechar="() => _novo = false" Id="novo-convenio" Tipo="modal modal--acao modal--detalhe" Titulo="Novo convênio" Subtitulo="Regras do faturamento. Os preços entram depois, na tabela.">
     <Miniatura><Icone Nome="convenio" /></Miniatura>
     <ChildContent>
-        @if (_cadastros.Count == 0)
+        @if (_rNovo is { Ok: false } r && r.Erros.Count == 0) {<Aviso Tipo="erro">@r.Mensagem</Aviso>}
+        @* B45: o convênio se cadastra aqui mesmo (nome e CNPJ); quem já está em Cadastros sem faturamento aparece na lista. *@
+        @if (_cadastros.Count > 0)
         {
-            <Aviso Tipo="info">Todo convênio cadastrado já tem o faturamento configurado. Cadastre o convênio em <a href="configuracao/cadastros?aba=contrapartes&acao=nova">Cadastros</a> (tipo Convênio) e volte aqui.</Aviso>
+            <CampoSelecao Rotulo="Convênio" Id="nc-cadastro" Opcoes="OpcoesDoCadastro" @bind-Valor="_novoForm.Cadastro" Erro="@_rNovo?.Erro("ContraparteId")" Dica="Escolha um convênio já cadastrado ou cadastre um novo." data-foco />
         }
-        else
+        @if (CadastroNovo)
         {
-            @if (_rNovo is { Ok: false } r && r.Erros.Count == 0) {<Aviso Tipo="erro">@r.Mensagem</Aviso>}
-            <CampoSelecao Rotulo="Convênio" Id="nc-cadastro" Opcoes="_cadastros" @bind-Valor="_novoForm.Cadastro" Erro="@_rNovo?.Erro("ContraparteId")" Dica="O convênio cadastrado em Cadastros." data-foco />
-            <FormularioDoConvenio Formulario="_novoForm" Erros="_rNovo" SoLeitura="false" Categorias="_categorias" Prefixo="nc" />
+            <div class="grade grade--2" data-convenio-novo>
+                <CampoTexto Rotulo="Nome do convênio" Id="nc-nome" @bind-Valor="_novoNome" Maximo="150" Erro="@_rNovo?.Erro("NomeDoConvenio")" Exemplo="Plano Saúde Exemplo" Dica="Como aparece no cartão do paciente." data-foco="@(_cadastros.Count == 0)" />
+                <CampoTexto Rotulo="CNPJ" Id="nc-cnpj" @bind-Valor="_novoCnpj" Opcional="true" Erro="@_rNovo?.Erro("Cnpj")" Dica="Da operadora, para o recibo e a nota." />
+            </div>
         }
+        <FormularioDoConvenio Formulario="_novoForm" Erros="_rNovo" SoLeitura="false" Categorias="_categorias" Prefixo="nc" />
     </ChildContent>
-    <Rodape><Botao OnClick="() => _novo = false">Cancelar</Botao>@if (_cadastros.Count > 0) {<Botao Tipo="principal" OnClick="CriarAsync" data-acao="criar-convenio">Configurar convênio</Botao>}</Rodape>
+    <Rodape><Botao OnClick="() => _novo = false">Cancelar</Botao><Botao Tipo="principal" OnClick="CriarAsync" data-acao="criar-convenio">@(CadastroNovo ? "Cadastrar convênio" : "Configurar convênio")</Botao></Rodape>
 </Flutuante>
 
 @* ---------- Novo preço (retroativo permitido) ---------- *@
@@ -269,6 +273,12 @@ else
     private readonly Dictionary<string, ElementReference> _linhas = [];
     private List<Opcao> _categorias = [];
     private List<Opcao> _cadastros = [];
+
+    /// <summary>B45: a opção que cadastra o convênio ali mesmo, sem ir a Cadastros.</summary>
+    private const string Novo = "novo";
+    private string? _novoNome, _novoCnpj;
+    private bool CadastroNovo => _novoForm.Cadastro == Novo;
+    private IReadOnlyList<Opcao> OpcoesDoCadastro => [.. _cadastros, new Opcao(Novo, "Cadastrar um convênio novo")];
 
     private bool _novo;
     private FormularioDeConvenio _novoForm = new();
@@ -366,7 +376,8 @@ else
     {
         _cadastros = (await Servico.CadastrosSemFaturamentoAsync()).Select(c => new Opcao(c.Id.ToString(), c.Rotulo)).ToList();
         _categorias = await CategoriasAsync();
-        _novoForm = new FormularioDeConvenio { Categoria = _categorias.Count == 1 ? _categorias[0].Valor : null };
+        _novoForm = new FormularioDeConvenio { Categoria = _categorias.Count == 1 ? _categorias[0].Valor : null, Cadastro = _cadastros.Count == 0 ? Novo : null };
+        _novoNome = _novoCnpj = null;
         _rNovo = null;
         _novo = true;
     }
@@ -374,7 +385,7 @@ else
     private async Task CriarAsync()
     {
         if (_novoForm.Dados(Guid.TryParse(_novoForm.Cadastro, out var cad) ? cad : Guid.Empty) is not { } dados) { _rNovo = _novoForm.ErroDeNumero(); return; }
-        _rNovo = await Servico.SalvarAsync(null, dados);
+        _rNovo = CadastroNovo ? await Servico.CriarComCadastroAsync(_novoNome ?? string.Empty, _novoCnpj, dados) : await Servico.SalvarAsync(null, dados);
         if (!_rNovo.Ok) return;
         Notificacoes.Sucesso(_rNovo.Mensagem);
         _novo = false;

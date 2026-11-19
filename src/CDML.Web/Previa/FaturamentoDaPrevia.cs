@@ -100,6 +100,16 @@ public sealed class ConveniosDaPrevia(FaturamentoDaPrevia f, IRelogio relogio) :
     private static ResultadoDaAcao Erro(string campo, string frase) =>
         ResultadoDaAcao.Recusado("Nada foi gravado. Corrija o campo marcado.", new Dictionary<string, string> { [campo] = frase });
 
+    public async Task<ResultadoDaAcao> CriarComCadastroAsync(string nome, string? cnpj, DadosDoConvenioDeFaturamento dados, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(dados);
+        if (string.IsNullOrWhiteSpace(nome)) return Erro("NomeDoConvenio", "Escreva o nome do convênio (como aparece no cartão do paciente).");
+        var r = await SalvarAsync(null, dados with { ContraparteId = Guid.NewGuid() }, ct);
+        if (!r.Ok) return r;
+        lock (f.Trava) f.Convenios[^1] = f.Convenios[^1] with { Nome = nome.Trim() };
+        return ResultadoDaAcao.Feito("Convênio cadastrado e configurado. Agora cadastre os preços na tabela.");
+    }
+
     public async Task<ResultadoDaAcao> SalvarAsync(Guid? convenioId, DadosDoConvenioDeFaturamento dados, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(dados);
