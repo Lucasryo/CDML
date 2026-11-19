@@ -84,8 +84,8 @@ public static class Dmed
         {
             Linha("Dmed", AnoDeReferencia.ToString(CultureInfo.InvariantCulture), anoCalendario.ToString(CultureInfo.InvariantCulture),
                 reciboRetificado is null ? "N" : "S", reciboRetificado ?? string.Empty, string.Empty),
-            Linha("RESPO", d.CpfDoPreenchedor, Texto(d.NomeDoPreenchedor, 60), d.Ddd, d.Telefone, string.Empty, string.Empty, Texto(d.Email, 50)),
-            Linha("DECPJ", d.Cnpj, Texto(d.NomeEmpresarial, 150), "1", string.Empty, d.Cnes ?? string.Empty, d.CpfResponsavelPeranteOCnpj, "N", string.Empty, string.Empty),
+            Linha("RESPO", Digitos(d.CpfDoPreenchedor) ?? string.Empty, Texto(d.NomeDoPreenchedor, 60), d.Ddd, d.Telefone, string.Empty, string.Empty, Texto(d.Email, 50)),
+            Linha("DECPJ", Digitos(d.Cnpj) ?? string.Empty, Texto(d.NomeEmpresarial, 150), "1", string.Empty, d.Cnes ?? string.Empty, Digitos(d.CpfResponsavelPeranteOCnpj) ?? string.Empty, "N", string.Empty, string.Empty),
             Linha("PSS"),
         };
 
