@@ -178,6 +178,36 @@ public class DocumentosNoBancoTests
     }
 
     [FatoComBanco]
+    public async Task O_encaminhamento_e_o_laudo_do_modelo_saem_com_os_marcadores_preenchidos()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        var id = await AtendimentoAsync(c, 14);
+
+        // B54 (Bot Consultório, 19/11): o modelo de encaminhamento saía com "{paciente}", "{data}" e "{profissional}" escritos.
+        var modelo = await Atos(a).SalvarTextoAsync(null, new ModeloDeTextoInformado(TipoDeModeloDeTexto.Encaminhamento, "Encaminhamento à cardiologia",
+            "Encaminho {paciente} à Cardiologia para avaliação. Em {data}. {profissional}."));
+        modelo.Sucesso.Should().BeTrue(modelo.Mensagem);
+        var comModelo = await Atos(a).EmitirAsync(id, new DocumentoInformado(TipoDeDocumentoClinico.Encaminhamento, Especialidade: "Cardiologia", ModeloId: modelo.Valor));
+        comModelo.Sucesso.Should().BeTrue(comModelo.Mensagem);
+        comModelo.Valor!.Texto.Should().Be("Encaminho Lívia Exemplo Prado à Cardiologia para avaliação. Em 12/11/2026. Dra. Ana Exemplo.");
+
+        // Sem o modelo informado (texto colado ou editado), os marcadores também se trocam.
+        var semModelo = await Atos(a).EmitirAsync(id, new DocumentoInformado(TipoDeDocumentoClinico.Laudo, Texto: "Atesto que {PACIENTE} esteve em consulta em {data}."));
+        semModelo.Sucesso.Should().BeTrue(semModelo.Mensagem);
+        semModelo.Valor!.Texto.Should().Be("Atesto que Lívia Exemplo Prado esteve em consulta em 12/11/2026.");
+        (await a.Banco().Set<DocumentoNaCentralDeDocumentos>().Select(d => d.Conteudo).ToListAsync()).Should().NotContain(t => t.Contains('{'), "a 2ª via sai da central");
+    }
+
+    [Theory]
+    [InlineData("Encaminhamento à cardiologia", "Cardiologia")]
+    [InlineData("Encaminhamento para a Ortopedia", "Ortopedia")]
+    [InlineData("encaminhamento ao gastroenterologista", "Gastroenterologista")]
+    [InlineData("Avaliação cardiológica", null)]
+    public void A_especialidade_vem_do_nome_do_modelo_de_encaminhamento(string nome, string? esperada) =>
+        ModeloDeTexto.EspecialidadeDoEncaminhamento(nome).Should().Be(esperada);
+
+    [FatoComBanco]
     public async Task A_ficha_vem_do_modelo_do_profissional_ou_da_especialidade_e_fica_imutavel_ao_finalizar()
     {
         var c = await CenarioAsync();

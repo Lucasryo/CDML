@@ -58,7 +58,7 @@
                             <CampoTexto Rotulo="Título" Id="doc-titulo" @bind-Valor="_titulo" Opcional="true" Exemplo="@DocumentoClinico.TituloPadrao(t)" Erro="@_r?.Erro("Titulo")" />
                         }
                         <Campo Rotulo="@(t == TipoDeDocumentoClinico.Encaminhamento ? "Motivo" : "Texto")" Id="doc-texto" Erro="@_r?.Erro("Texto")"
-                               Dica="@(t == TipoDeDocumentoClinico.TermoDeConsentimento ? "{paciente}, {profissional} e {data} saem preenchidos." : null)">
+                               Dica="@(t == TipoDeDocumentoClinico.TermoDeConsentimento || (_texto?.Contains('{') ?? false) ? "{paciente}, {profissional} e {data} saem preenchidos." : null)">
                             <textarea class="entrada atendimento-texto" id="doc-texto" rows="6" value="@_texto" @oninput="e => _texto = e.Value?.ToString()" data-campo-texto-doc></textarea>
                         </Campo>
                         @if (t != TipoDeDocumentoClinico.TermoDeConsentimento)
@@ -137,6 +137,11 @@
         if (_tipo == TipoDeDocumentoClinico.TermoDeConsentimento)
         {
             _titulo = ModeloDeTexto.TituloDoTermo(m.Nome);
+        }
+        else if (_tipo == TipoDeDocumentoClinico.Encaminhamento && string.IsNullOrWhiteSpace(_especialidade))
+        {
+            // B54: "Encaminhamento à cardiologia" já diz a especialidade; o campo vem preenchido e continua editável.
+            _especialidade = ModeloDeTexto.EspecialidadeDoEncaminhamento(m.Nome);
         }
     }
 
