@@ -21,6 +21,13 @@ public sealed partial class RecepcaoDaPrevia
         return dados.Ler<CDML.Dominio.Cadastros.Contraparte>().First(c => c.Nome == nome).Id;
     }
 
+    /// <summary>Os recados internos sobre os dados da prévia (o mesmo serviço do real). Na prévia não há usuários em memória: só "Todos".</summary>
+    public IRecadosInternosNaTela RecadosInternos(IServiceProvider sp)
+    {
+        var (dados, usuario, relogio) = Partes(sp);
+        return new RecadosInternosSobreOMotor(new CDML.Aplicacao.Recepcao.ServicoDosRecadosInternos(dados, usuario, relogio, _calendario));
+    }
+
     public IReciboAnualNaTela ReciboAnual(IServiceProvider sp)
     {
         var (dados, usuario, relogio) = Partes(sp);

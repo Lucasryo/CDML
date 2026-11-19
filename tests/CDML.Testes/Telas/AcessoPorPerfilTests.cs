@@ -65,10 +65,10 @@ public class AcessoPorPerfilTests : ContextoDasTelas
             + " | Faturamento: " + string.Join(", ", Faturamento) + " | Análise: Indicadores, Relatórios | Cadastros: Convênios e preços, Tabela do particular, Profissionais da clínica, Cadastros, Exportar os dados" },
         // "Gerência configura" (16/11/2026): especialidades e tipos são da gerência; a recepção não vê o módulo Cadastros.
         // Relatórios para todos, cada perfil só com os seus: a recepção sem dinheiro, o profissional só os próprios (AcessoAosRelatorios).
-        { "Recepção", "Início: Início" + Recepcao + ConferirNaRecepcao + " | Particular: Pacotes | Análise: Relatórios" },
+        { "Recepção", InicioComRecados + Recepcao + ConferirNaRecepcao + " | Particular: Pacotes | Análise: Relatórios" },
         { "Profissional", InicioComRecados + Consultorio + " | Análise: Relatórios" },
         // A enfermagem só tria (16/11 em diante: a triagem antes do consultório).
-        { "Enfermagem", "Início: Início | Consultório: Triagem, Procedimentos" },
+        { "Enfermagem", InicioComRecados + " | Consultório: Triagem, Procedimentos" },
         { "Painel de chamada", "Início: Início" },
     };
 
@@ -140,7 +140,7 @@ public class AcessoPorPerfilTests : ContextoDasTelas
         // Ctrl K: só o Início; nenhuma ação de dinheiro.
         var m = RenderComponent<MainLayout>(p => p.Add(x => x.Body, (RenderFragment)(b => b.AddMarkupContent(0, "<h1>Conteúdo</h1>"))));
         NaFila(m, () => m.Find(".comando-gatilho").Click());
-        m.FindAll(".comando__item").Select(i => i.TextContent).Should().Equal("Início", "Recepção do dia", "Agenda", "Orçamentos", "Recados e pendências", "Retenção", "Pacientes", "Caixa do balcão", "Exames em parceria", "Salas e painel", "Conferir documento", "Pacotes", "Relatórios");
+        m.FindAll(".comando__item").Select(i => i.TextContent).Should().Equal("Início", "Recados", "Recepção do dia", "Agenda", "Orçamentos", "Recados e pendências", "Retenção", "Pacientes", "Caixa do balcão", "Exames em parceria", "Salas e painel", "Conferir documento", "Pacotes", "Relatórios");
         m.Find(".comando").TextContent.Should().NotContain("R$");
     }
 
