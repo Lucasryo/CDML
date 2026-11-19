@@ -208,6 +208,10 @@ html { -webkit-tap-highlight-color: transparent; text-size-adjust: 100%; -webkit
   :is(.tabela-caixa, .ficha-corpo, .flutua__corpo, .cartao, .detalhe__corpo) .tabela tr { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--esp-16); row-gap: var(--esp-4);
     padding: var(--esp-8) var(--esp-16); border-bottom: var(--traco-1) solid var(--cor-borda); }
   :is(.tabela-caixa, .ficha-corpo, .flutua__corpo, .cartao, .detalhe__corpo) .tabela td { display: block; padding: 0; border: 0; height: auto; min-height: 0; min-width: 0; max-width: 100%; text-align: left; }
+  /* No cartão, a célula não encolhe abaixo de 128 (o texto ia palavra por palavra em 82 px): o que não cabe desce de linha.
+     A ação da linha nunca encolhe (botão inteiro, à direita). */
+  :is(.tabela-caixa, .ficha-corpo, .flutua__corpo, .cartao, .detalhe__corpo) .tabela td { flex: 0 1 auto; min-width: min(100%, var(--larg-128)); white-space: normal; overflow-wrap: break-word; }
+  :is(.tabela-caixa, .ficha-corpo, .flutua__corpo, .cartao, .detalhe__corpo) .tabela td:is(.col-acao, .acao-na-linha, .col-acoes) { flex: 0 0 auto; min-width: 0; }
   :is(.tabela-caixa, .ficha-corpo, .flutua__corpo, .cartao, .detalhe__corpo) .tabela th:first-child, :is(.tabela-caixa, .ficha-corpo, .flutua__corpo, .cartao, .detalhe__corpo) .tabela td:first-child { position: static; background: none; }
   /* O nome em cima, na largura toda: a coluna que estica; sem ela, a primeira. */
   :is(.tabela-caixa, .ficha-corpo, .flutua__corpo, .cartao, .detalhe__corpo) .tabela td.col-folga, :is(.tabela-caixa, .ficha-corpo, .flutua__corpo, .cartao, .detalhe__corpo) .tabela tr:not(:has(> .col-folga)) > td:first-child { flex: 1 1 100%; order: -1; white-space: normal; overflow-wrap: break-word; }
