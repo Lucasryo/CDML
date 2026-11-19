@@ -126,3 +126,6 @@
 /* No Meu dia a linha do tempo é só a raia do profissional: o resumo "na próxima hora" (chegam e livres) é da mesa da
    secretária, que vê os livres de todos; aqui ele diria "0 livres" sem saber. */
 .consultorio-linha [data-proxima-hora] { display: none; }
+
+/* Triagem: os sinais no painel ao lado da fila, em duas colunas (cabe em 1024). */
+.grade-sinais { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--esp-8) var(--esp-16); }
