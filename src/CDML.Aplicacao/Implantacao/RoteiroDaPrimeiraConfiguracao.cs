@@ -85,7 +85,7 @@ public static class RoteiroDaPrimeiraConfiguracao
     private static PassoDaConfiguracao Clinica(IReadOnlyList<string>? faltam) => new(DadosDaClinica, "Dados da clínica",
         faltam is null ? SituacaoDoPasso.NaoLido : faltam.Count == 0 ? SituacaoDoPasso.Pronto : SituacaoDoPasso.Falta,
         faltam is null ? NaoLido : faltam.Count == 0 ? "Recibos e documentos já saem com o nome, o CNPJ e o endereço." : $"Falta {Lista(faltam)}.",
-        "configuracao/integracoes");
+        "configuracao/integracoes?aba=clinica");
 
     private static PassoDaConfiguracao ProfissionaisDaClinica(int? ativos, int? incompletos) => new(Profissionais, "Profissionais",
         ativos is null || incompletos is null ? SituacaoDoPasso.NaoLido
@@ -108,7 +108,7 @@ public static class RoteiroDaPrimeiraConfiguracao
             : ativos == 0 ? "A grade vem depois do primeiro profissional."
             : semGrade > 0 ? $"{Quantos(semGrade.Value, "profissional", "profissionais")} sem grade de horários."
             : "Todos os profissionais têm grade de horários.",
-        "recepcao/agenda");
+        "recepcao/agenda?acao=grade");
 
     private static PassoDaConfiguracao TabelaDoParticular(int? precos) => new(Particular, "Tabela do particular",
         precos is null ? SituacaoDoPasso.NaoLido : precos > 0 ? SituacaoDoPasso.Pronto : SituacaoDoPasso.Falta,
@@ -118,13 +118,13 @@ public static class RoteiroDaPrimeiraConfiguracao
     private static PassoDaConfiguracao FormasDePagamento(bool? caixa, IReadOnlyList<string>? faltam)
     {
         if (caixa is null || faltam is null)
-            return new(Pagamento, "Pagamento e caixa", SituacaoDoPasso.NaoLido, NaoLido, "configuracao/particular");
+            return new(Pagamento, "Pagamento e caixa", SituacaoDoPasso.NaoLido, NaoLido, "configuracao/particular?aba=contas");
         var tudo = new List<string>(faltam);
         if (!caixa.Value) tudo.Insert(0, "a conta do caixa");
         // Sem a conta do caixa, a porta é o cadastro das contas; com ela, as contas do balcão (PIX e cartões) na tabela do particular.
         return new(Pagamento, "Pagamento e caixa", tudo.Count == 0 ? SituacaoDoPasso.Pronto : SituacaoDoPasso.Falta,
             tudo.Count == 0 ? "Dinheiro, PIX e cartões já têm conta de destino." : $"Falta {Lista(tudo)}.",
-            caixa.Value ? "configuracao/particular" : "configuracao/cadastros");
+            caixa.Value ? "configuracao/particular?aba=contas" : "configuracao/cadastros");
     }
 
     private static PassoDaConfiguracao UsuariosEPerfis(int? outros) => new(Usuarios, "Usuários e perfis",

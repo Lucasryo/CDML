@@ -60,8 +60,8 @@ public sealed class CadastrosSobreOMotor(IServicoDeCadastrosFinanceiros cadastro
         var natureza = categoria.Tipo == TipoDeCategoria.Receita ? D.NaturezaDaCategoria.Receita : D.NaturezaDaCategoria.Despesa;
         var pai = nos.FirstOrDefault(n => !n.AceitaLancamento && n.Natureza == natureza && string.Equals(n.Nome, categoria.Grupo.Trim(), StringComparison.OrdinalIgnoreCase));
         if (pai is null) return ResultadoDaAcao.Recusado("Nada foi salvo.", new Dictionary<string, string> { ["Grupo"] = $"Não há grupo \"{categoria.Grupo}\" de {(natureza == D.NaturezaDaCategoria.Receita ? "receita" : "despesa")} no plano de contas." });
-        var codigo = $"{pai.Codigo}.{nos.Count(n => n.PaiId == pai.Id) + 1}";
-        return Traducao.Acao(await cadastros.CriarCategoriaAsync(new DadosDaCategoria(codigo, categoria.Nome.Trim(), natureza, pai.Id, true), ct), "Categoria salva.", Campos);
+        // Código vazio: o motor dá o próximo do grupo (contar os filhos aqui colidia quando um deles tinha sido removido do meio).
+        return Traducao.Criado(await cadastros.CriarCategoriaAsync(new DadosDaCategoria(string.Empty, categoria.Nome.Trim(), natureza, pai.Id, true), ct), "Categoria salva.", Campos);
     }
 
     public async Task<IReadOnlyList<CentroDeCusto>> CentrosAsync(CancellationToken ct = default)
@@ -72,7 +72,7 @@ public sealed class CadastrosSobreOMotor(IServicoDeCadastrosFinanceiros cadastro
         ArgumentNullException.ThrowIfNull(centro);
         var todos = await cadastros.ListarCentrosDeCustoAsync(true, ct);
         if (centro.Id == Guid.Empty)
-            return Traducao.Acao(await cadastros.CriarCentroDeCustoAsync(new DadosDoCentroDeCusto($"CC{todos.Count + 1:00}", centro.Nome.Trim()), ct), "Centro de custo salvo.", Campos);
+            return Traducao.Criado(await cadastros.CriarCentroDeCustoAsync(new DadosDoCentroDeCusto(string.Empty, centro.Nome.Trim()), ct), "Centro de custo salvo.", Campos);
         var atual = todos.FirstOrDefault(c => c.Id == centro.Id);
         var r = await cadastros.AlterarCentroDeCustoAsync(centro.Id, new DadosDoCentroDeCusto(atual?.Codigo ?? string.Empty, centro.Nome.Trim()), ct);
         if (r.Sucesso) r = await cadastros.DefinirCentroDeCustoAtivoAsync(centro.Id, centro.Ativo, ct);
@@ -86,7 +86,17 @@ public sealed class CadastrosSobreOMotor(IServicoDeCadastrosFinanceiros cadastro
                 D.TipoDeContraparte.Paciente or D.TipoDeContraparte.Convenio => PapelDaContraparte.Cliente,
                 D.TipoDeContraparte.Fornecedor or D.TipoDeContraparte.Profissional => PapelDaContraparte.Fornecedor,
                 _ => PapelDaContraparte.ClienteEFornecedor
-            }, c.Email, c.Telefone, null, c.Ativa, c.Tipo == D.TipoDeContraparte.Paciente)).ToList();
+            }, c.Email, c.Telefone, null, c.Ativa, c.Tipo == D.TipoDeContraparte.Paciente, TipoNaTela(c.Tipo))).ToList();
+
+    /// <summary>O tipo do cadastro como a escolha o agrupa ("Pacientes", "Convênios"...): a tela só lê.</summary>
+    private static TipoDeCadastro TipoNaTela(D.TipoDeContraparte tipo) => tipo switch
+    {
+        D.TipoDeContraparte.Paciente => TipoDeCadastro.Paciente,
+        D.TipoDeContraparte.Convenio => TipoDeCadastro.Convenio,
+        D.TipoDeContraparte.Fornecedor => TipoDeCadastro.Fornecedor,
+        D.TipoDeContraparte.Profissional => TipoDeCadastro.Profissional,
+        _ => TipoDeCadastro.Outro
+    };
 
     public async Task<ResultadoDaAcao> SalvarContraparteAsync(Contraparte contraparte, CancellationToken ct = default)
     {
@@ -101,7 +111,7 @@ public sealed class CadastrosSobreOMotor(IServicoDeCadastrosFinanceiros cadastro
                 _ => D.TipoDeContraparte.Outro
             };
             var novo = new DadosDaContraparte(tipo, contraparte.Nome.Trim(), null, contraparte.Documento, contraparte.Email, contraparte.Telefone, contraparte.Cidade, null, null);
-            return Traducao.Acao(await contrapartes.CriarAsync(novo, ct), "Cadastro salvo.", Campos);
+            return Traducao.Criado(await contrapartes.CriarAsync(novo, ct), "Cadastro salvo.", Campos);
         }
 
         // Na edição, quem não edita PRESERVA: o tipo (convênio continua convênio, profissional continua profissional),

@@ -98,7 +98,8 @@ public sealed class ContasAReceberSobreOMotor(IConsultasDoFinanceiro consultas, 
     public async Task<ResultadoDaAcao> RegistrarRecebimentoAsync(ComandoDeRecebimento comando, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(comando);
-        if (Traducao.Faltando((comando.Valor is not > 0, nameof(comando.Valor), "Informe quanto entrou."),
+        if (Traducao.Faltando((comando.Valor is null, nameof(comando.Valor), "Informe quanto entrou."),
+                (comando.Valor is <= 0, nameof(comando.Valor), "O valor tem de ser maior que zero."),
                 (comando.Data is null, nameof(comando.Data), "Informe a data do recebimento."),
                 (comando.ContaFinanceiraId is null, nameof(comando.ContaFinanceiraId), "Escolha em qual conta o dinheiro entrou.")) is { } falta)
             return falta;
@@ -120,7 +121,8 @@ public sealed class ContasAReceberSobreOMotor(IConsultasDoFinanceiro consultas, 
         if (Traducao.Faltando((comando.ContraparteId is null, nameof(comando.ContraparteId), "Escolha quem deve."),
                 (string.IsNullOrWhiteSpace(comando.Descricao), nameof(comando.Descricao), "Escreva a que se refere."),
                 (comando.CategoriaId is null, nameof(comando.CategoriaId), "Escolha a categoria de receita."),
-                (comando.Valor is not > 0, nameof(comando.Valor), "Informe o valor."),
+                (comando.Valor is null, nameof(comando.Valor), "Informe o valor."),
+                (comando.Valor is <= 0, nameof(comando.Valor), "O valor tem de ser maior que zero."),
                 (comando.Vencimento is null, nameof(comando.Vencimento), "Informe o vencimento.")) is { } falta)
             return falta;
         var venc = comando.Vencimento!.Value;
@@ -245,7 +247,8 @@ public sealed class ContasAPagarSobreOMotor(IConsultasDoFinanceiro consultas, IS
         if (Traducao.Faltando((comando.CredorId is null, nameof(comando.CredorId), "Escolha o credor."),
                 (string.IsNullOrWhiteSpace(comando.Descricao), nameof(comando.Descricao), "Escreva o que é pago todo mês."),
                 (comando.CategoriaId is null, nameof(comando.CategoriaId), "Escolha a categoria."),
-                (comando.Valor is not > 0, nameof(comando.Valor), "Informe o valor."),
+                (comando.Valor is null, nameof(comando.Valor), "Informe o valor."),
+                (comando.Valor is <= 0, nameof(comando.Valor), "O valor tem de ser maior que zero."),
                 (comando.DiaDoVencimento is not (>= 1 and <= 31), nameof(comando.DiaDoVencimento), "Dia de 1 a 31.")) is { } falta)
             return falta;
         var hoje = relogio.Hoje;

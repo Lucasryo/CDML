@@ -48,3 +48,36 @@
 /* O pop-out grande de detalhe (modal--acao modal--detalhe). Enquanto o #49 do Design não entra na main, a largura vem daqui;
    a regra é a mesma dele (960 px, até a tela menos 64 px) e pode sair quando ele entrar. */
 .modal--acao.modal--detalhe { width: var(--larg-960); max-width: calc(100% - var(--esp-64)); }
+
+/* Demonstrativo do repasse (DemonstrativoDoRepasse.razor): a folha A4 em tamanho real dentro do pop-out grande, sobre o cinza
+   claro, como as prévias de documento (telas-grandes.md). No papel, só a folha sai. */
+.modal--documento .flutua__corpo { background: var(--cor-superficie-2); }
+.demonstrativo { box-sizing: border-box; width: var(--folha-a4-largura); max-width: 100%; min-height: var(--folha-a4-altura); margin: 0 auto;
+  padding: var(--folha-a4-margem); display: flex; flex-direction: column; gap: var(--esp-24); background: var(--cor-superficie);
+  box-shadow: var(--sombra-popout); color: var(--cor-texto); font-size: var(--texto-14); line-height: var(--linha-14); }
+.demonstrativo__cab { display: flex; align-items: center; gap: var(--esp-16); padding-bottom: var(--esp-16); border-bottom: var(--traco-1) solid var(--cor-borda); }
+.demonstrativo__titulo { margin: 0; font-size: var(--texto-20); line-height: var(--linha-20); font-weight: var(--peso-forte); }
+.demonstrativo__resumo { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--esp-16); margin: 0; }
+.demonstrativo__resumo dt { font-size: var(--texto-12); line-height: var(--linha-12); color: var(--cor-texto-suave); }
+.demonstrativo__resumo dd { margin: 0; font-size: var(--texto-16); line-height: var(--linha-16); font-weight: var(--peso-forte); }
+.demonstrativo__total dd { font-size: var(--texto-20); line-height: var(--linha-20); }
+.demonstrativo__secao { margin: 0; font-size: var(--texto-16); line-height: var(--linha-16); font-weight: var(--peso-forte); }
+.demonstrativo__tabela { width: 100%; border-collapse: collapse; font-size: var(--texto-12); line-height: var(--linha-12); }
+.demonstrativo__tabela th, .demonstrativo__tabela td { padding: var(--esp-4) var(--esp-8); border-bottom: var(--traco-1) solid var(--cor-borda); text-align: left; vertical-align: top; }
+.demonstrativo__tabela th:first-child, .demonstrativo__tabela td:first-child { padding-left: 0; }
+.demonstrativo__tabela th:last-child, .demonstrativo__tabela td:last-child { padding-right: 0; }
+.demonstrativo__tabela thead th { font-weight: var(--peso-forte); color: var(--cor-texto-suave); }
+.demonstrativo__tabela .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.demonstrativo__tabela tfoot th, .demonstrativo__tabela tfoot td { font-weight: var(--peso-forte); border-bottom: 0; }
+.demonstrativo__lista { margin: 0; padding-left: var(--esp-16); display: flex; flex-direction: column; gap: var(--esp-4); }
+.demonstrativo__pe { margin-top: auto; display: flex; flex-direction: column; gap: var(--esp-4); }
+.demonstrativo__pe p { margin: 0; }
+
+@media print {
+  body:has(.demonstrativo) *:not(:has(.demonstrativo)):not(.demonstrativo):not(.demonstrativo *) { display: none; }
+  body:has(.demonstrativo) *:has(.demonstrativo) { position: static; display: block; width: auto; max-width: none; max-height: none; overflow: visible;
+    margin: 0; padding: 0; border: 0; box-shadow: none; background: none; transform: none; }
+  .demonstrativo { width: 100%; min-height: 0; padding: 0; box-shadow: none; }
+  .demonstrativo__tabela tr { break-inside: avoid; }
+  .demonstrativo__tabela thead { display: table-header-group; }
+}

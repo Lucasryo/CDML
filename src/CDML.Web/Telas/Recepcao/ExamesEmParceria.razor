@@ -51,8 +51,9 @@
         break;
 }
 
-<Flutuante Aberto="_form is not null" OnFechar="Fechar" Id="pedido-parceria" Tipo="lateral lateral--larga" Titulo="Pedir exame em parceria"
-           Subtitulo="Feito via convênio, fora da agenda: o pedido gera o rascunho da guia para o convênio parceiro, que segue para o faturamento.">
+<Flutuante Aberto="_form is not null" OnFechar="Fechar" Id="pedido-parceria" Tipo="modal modal--acao modal--detalhe" Titulo="Pedir exame em parceria"
+           Subtitulo="Fora da agenda: o pedido gera o rascunho da guia do convênio parceiro.">
+    <Miniatura><Icone Nome="guia" /></Miniatura>
     <ChildContent>
         @if (_form is { } f)
         {

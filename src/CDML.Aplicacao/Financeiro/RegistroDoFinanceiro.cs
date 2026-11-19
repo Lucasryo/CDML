@@ -45,6 +45,7 @@ public static class RegistroDoFinanceiro
         servicos.AddScoped<IConsultasDoFinanceiro, ConsultasDoFinanceiro>();
         servicos.AddScoped<IRelatoriosDoFinanceiro, RelatoriosDoFinanceiro>();
         servicos.AddScoped<ILeiturasDoPainel, LeiturasDoPainel>();
+        servicos.AddScoped<ILeiturasDoLancamento, LeiturasDoLancamento>();
         servicos.AddScoped<Particular.ILeiturasDoParticular, Particular.LeiturasDoParticular>();
         servicos.AddScoped<IServicoDeFeriadosLocais, ServicoDeFeriadosLocais>();
         servicos.AddScoped<IServicoDeRepasses, ServicoDeRepasses>();
