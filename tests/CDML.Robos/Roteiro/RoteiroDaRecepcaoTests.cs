@@ -133,13 +133,13 @@ public sealed class RoteiroDaRecepcaoTests(AmbienteDosRobos ambiente) : RoboBase
         await Ajuda.AbaAsync(p.Locator("#aba-na-clinica"));
         s.Passo("Iniciar atendimento e Marcar atendido");
         await p.Locator("tbody tr").Filter(new() { HasText = nome }).First.ClickAsync();
-        await p.GetByRole(AriaRole.Button, new() { Name = "Iniciar atendimento" }).ClickAsync();
+        await p.GetByRole(AriaRole.Button, new() { Name = "Iniciar atendimento", Exact = true }).ClickAsync();
         // A tela grava, anima e relê antes de aceitar o próximo clique (um clique durante a gravação é ignorado, de propósito,
         // contra o duplo clique): espera a linha mudar antes de "Marcar atendido".
         var linhaDoPaciente = p.Locator("tbody tr").Filter(new() { HasText = nome }).First;
         await Expect(linhaDoPaciente).ToContainTextAsync("Em atendimento", new() { Timeout = 15_000 });
         await s.EsperarAsync();
-        await p.GetByRole(AriaRole.Button, new() { Name = "Marcar atendido" }).ClickAsync();
+        await p.GetByRole(AriaRole.Button, new() { Name = "Marcar atendido", Exact = true }).ClickAsync();
         await Expect(p.Locator("tbody tr").Filter(new() { HasText = nome }).Filter(new() { HasText = "Em atendimento" })).ToHaveCountAsync(0, new() { Timeout = 15_000 });
         await s.EsperarAsync();
         s.Passo("aba Atendidos mostra o paciente");

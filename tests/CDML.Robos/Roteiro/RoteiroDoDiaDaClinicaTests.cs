@@ -189,10 +189,12 @@ public sealed partial class RoteiroDoDiaDaClinicaTests(AmbienteDosRobos ambiente
             s.Passo("receita");
             await p.Locator("#at-itens").FillAsync("Paracetamol 750 mg, 1 comprimido de 8/8 h por 3 dias");
             await p.Locator("[data-acao=gerar-receita]").ClickAsync();
+            await ConfirmarSePerguntarAsync(s);
             await s.EsperarAsync();
             s.Passo("atestado de 1 dia");
             await p.Locator("#at-dias").FillAsync("1");
             await p.Locator("[data-acao=emitir-atestado]").ClickAsync();
+            await ConfirmarSePerguntarAsync(s);
             await s.EsperarAsync();
             if (await p.Locator("[data-dias='30']").CountAsync() > 0)
             {
@@ -301,6 +303,27 @@ public sealed partial class RoteiroDoDiaDaClinicaTests(AmbienteDosRobos ambiente
 
         Assert.True(falhas.Count == 0, "O dia da clínica:\n" + string.Join("\n", falhas));
     });
+
+    /// <summary>
+    /// Ato sem volta (emitir receita, atestado) pode pedir confirmação antes (v12/ux-atos-sem-volta.md):
+    /// se a pergunta aparecer, o robô confirma; se não aparecer, segue.
+    /// </summary>
+    private static async Task ConfirmarSePerguntarAsync(Sessao s)
+    {
+        var sim = s.Pagina.Locator("[data-sim]");
+        try
+        {
+            await sim.WaitForAsync(new() { State = WaitForSelectorState.Visible, Timeout = 3_000 });
+        }
+        catch (PlaywrightException)
+        {
+            return;
+        }
+
+        s.Passo("confirmar o ato sem volta");
+        await sim.ClickAsync();
+        await Expect(sim).ToBeHiddenAsync();
+    }
 
     private static async Task PerfilAsync(Sessao s, string perfil)
     {
