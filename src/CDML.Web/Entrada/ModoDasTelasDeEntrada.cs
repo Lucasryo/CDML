@@ -19,5 +19,7 @@ public static class ModoDasTelasDeEntrada
     public static IComponentRenderMode? Para(HttpContext? http) =>
         http is not null && EhTelaDeEntrada(http.Request.Path) ? null : RenderMode.InteractiveServer;
 
-    public static bool EhTelaDeEntrada(PathString caminho) => caminho.StartsWithSegments("/entrar", StringComparison.OrdinalIgnoreCase);
+    /// <summary>As telas de entrada da equipe e o portal do paciente (todo ele página de servidor, leve no celular).</summary>
+    public static bool EhTelaDeEntrada(PathString caminho) =>
+        caminho.StartsWithSegments("/entrar", StringComparison.OrdinalIgnoreCase) || caminho.StartsWithSegments("/portal", StringComparison.OrdinalIgnoreCase);
 }

@@ -1,0 +1,44 @@
+@page "/portal/documentos"
+@layout LayoutDoPortal
+@attribute [AllowAnonymous]
+@inherits PaginaDoPortal
+@* Os documentos do paciente: receitas, atestados, pedidos de exame, laudos e recibos, do mais novo ao mais antigo. *@
+
+<PageTitle>Documentos · Portal do paciente</PageTitle>
+
+<h1 class="portal__titulo">Documentos</h1>
+@if (_documentos is null)
+{
+    <p class="portal__aviso portal__aviso--erro" role="alert">Não foi possível ler os seus documentos agora. Recarregue a página em instantes.</p>
+}
+else if (_documentos.Count == 0)
+{
+    <p class="suave" data-sem-documentos>Ainda não há documentos. Receitas, atestados e recibos aparecem aqui depois do atendimento.</p>
+}
+else
+{
+    <ul class="portal__lista">
+        @foreach (var d in _documentos)
+        {
+            <li>
+                <a class="portal__cartao portal__item portal__item--link" href="@($"/portal/documentos/{d.Tipo}/{d.Id}")" data-documento="@d.Tipo">
+                    <div>
+                        <p class="forte">@d.Titulo</p>
+                        <p class="t-12 suave num">@d.Data.ToString("dd/MM/yyyy") · @d.Profissional</p>
+                    </div>
+                    <Icone Nome="direita" />
+                </a>
+            </li>
+        }
+    </ul>
+}
+
+@code {
+    private IReadOnlyList<DocumentoNoPortal>? _documentos;
+
+    protected override async Task CarregarAsync(SessaoDoPortal sessao)
+    {
+        try { _documentos = await Portal.DocumentosAsync(sessao.PacienteId, Http.RequestAborted); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Portal: documentos não lidos"); _documentos = null; }
+    }
+}

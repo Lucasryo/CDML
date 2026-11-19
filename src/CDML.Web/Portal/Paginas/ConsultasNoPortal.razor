@@ -1,0 +1,171 @@
+@page "/portal/consultas"
+@layout LayoutDoPortal
+@attribute [AllowAnonymous]
+@inherits PaginaDoPortal
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@* As consultas do paciente (as marcadas primeiro) e o "Marcar consulta": profissional → dia → horário livre → confirmar.
+   Particular paga ao marcar (PIX) ou na chegada (decisão do dono, 19/11/2026). *@
+
+<PageTitle>Consultas · Portal do paciente</PageTitle>
+
+<h1 class="portal__titulo">Consultas</h1>
+
+@if (_marcada is { } m)
+{
+    <section class="portal__cartao portal__destaque" role="status" aria-labelledby="pc-ok" data-marcada>
+        <h2 id="pc-ok">Consulta marcada</h2>
+        <p class="portal__quando num">@m.Data.ToString("dddd, dd/MM", PtBr) · @m.Inicio.ToString("HH:mm")</p>
+        <p>Com @m.Profissional@(m.Valor is { } v ? $" · {v.ToString("C", PtBr)}" : "")</p>
+        <p class="suave">@m.FraseDoPagamento</p>
+        @if (m.Pix is { } px) {<PixDoPortal Pix="px" Id="pc-pix" />}
+    </section>
+}
+
+<section class="portal__cartao" id="marcar" aria-labelledby="pc-marcar">
+    <h2 id="pc-marcar">Marcar consulta</h2>
+    @if (_erroMarcar is { } em) {<p class="portal__aviso portal__aviso--erro" role="alert" data-erro-marcar>@em</p>}
+    @if (_profissionais is null)
+    {
+        <p class="portal__aviso portal__aviso--erro" role="alert">Não foi possível ler a agenda agora. Recarregue a página em instantes.</p>
+    }
+    else if (_profissionais.Count == 0)
+    {
+        <p class="suave" data-sem-agenda>A marcação pelo portal ainda não está aberta. Ligue para a recepção.</p>
+    }
+    else
+    {
+        <form method="get" action="/portal/consultas#marcar" class="portal__escolha" data-enhance="false">
+            <div class="campo">
+                <label class="rotulo" for="pc-prof">Profissional</label>
+                <select class="entrada portal__entrada-texto" id="pc-prof" name="profissional">
+                    @foreach (var p in _profissionais) {<option value="@p.Id" selected="@(p.Id == Profissional)">@p.Nome</option>}
+                </select>
+            </div>
+            <div class="campo">
+                <label class="rotulo" for="pc-dia">Dia</label>
+                <input class="entrada portal__entrada-texto" id="pc-dia" type="date" name="dia" value="@(Dia?.ToString("yyyy-MM-dd"))" min="@_hoje.ToString("yyyy-MM-dd")"
+                       max="@_hoje.AddDays(RegrasDoPortal.DiasParaMarcar).ToString("yyyy-MM-dd")" required />
+            </div>
+            <button type="submit" class="botao botao--toque">Ver horários</button>
+        </form>
+        @if (Profissional is not null && Dia is { } d)
+        {
+            @if (_livres.Count == 0)
+            {
+                <p class="suave" data-sem-horario>Não há horário livre neste dia. Escolha outro dia.</p>
+            }
+            else
+            {
+                <form method="post" @formname="portal-marcar" @onsubmit="MarcarAsync" class="portal__horarios" data-enhance="false" aria-label="Horários livres">
+                    <AntiforgeryToken />
+                    <input type="hidden" name="Pedido.Profissional" value="@Profissional" />
+                    <input type="hidden" name="Pedido.Dia" value="@d.ToString("yyyy-MM-dd")" />
+                    <p class="t-12 suave">Toque no horário para marcar.</p>
+                    <div class="portal__grade-horarios">
+                        @foreach (var h in _livres) {<button type="submit" class="botao botao--toque portal__horario num" name="Pedido.Inicio" value="@h.ToString("HH:mm")">@h.ToString("HH:mm")</button>}
+                    </div>
+                </form>
+            }
+        }
+    }
+</section>
+
+<section aria-labelledby="pc-lista">
+    <h2 id="pc-lista" class="portal__subtitulo">Minhas consultas</h2>
+    @if (_consultas is null)
+    {
+        <p class="portal__aviso portal__aviso--erro" role="alert">Não foi possível ler as suas consultas agora.</p>
+    }
+    else if (_consultas.Count == 0)
+    {
+        <p class="suave" data-sem-consultas>Você ainda não tem consultas na clínica.</p>
+    }
+    else
+    {
+        <ul class="portal__lista">
+            @foreach (var c in _consultas)
+            {
+                <li class="portal__cartao portal__item" data-consulta="@c.AgendamentoId">
+                    <div>
+                        <p class="portal__quando num">@c.Data.ToString("dd/MM/yyyy") · @c.Inicio.ToString("HH:mm")</p>
+                        <p>@c.Tipo com @c.Profissional</p>
+                    </div>
+                    <div class="portal__selos">
+                        <span class="selo">@c.Situacao</span>
+                        @if (c.Futura && c.Particular) {<span class="selo">@(c.Pago ? "Pago" : "A pagar")</span>}
+                    </div>
+                </li>
+            }
+        </ul>
+    }
+</section>
+
+@code {
+    private static readonly System.Globalization.CultureInfo PtBr = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
+
+    [SupplyParameterFromQuery(Name = "profissional")] public Guid? Profissional { get; set; }
+
+    [SupplyParameterFromQuery(Name = "dia")] public DateOnly? Dia { get; set; }
+
+    [SupplyParameterFromForm(FormName = "portal-marcar")] public PedidoDeMarcacao Pedido { get; set; } = new();
+
+    private DateOnly _hoje;
+    private IReadOnlyList<ConsultaNoPortal>? _consultas;
+    private IReadOnlyList<ProfissionalNoPortal>? _profissionais;
+    private IReadOnlyList<TimeOnly> _livres = [];
+    private MarcacaoNoPortal? _marcada;
+    private string? _erroMarcar;
+
+    protected override async Task CarregarAsync(SessaoDoPortal sessao)
+    {
+        _hoje = Relogio.Hoje;
+        try { _profissionais = await Portal.ProfissionaisAsync(Http.RequestAborted); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Portal: profissionais não lidos"); }
+        if (EhEnvio && Pedido.Profissional is { } pp && Pedido.Dia is { } pd) { Profissional = pp; Dia = pd; }
+        if (Profissional is { } prof && Dia is { } dia)
+        {
+            try { _livres = await Portal.HorariosLivresAsync(prof, dia, Http.RequestAborted); }
+            catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Portal: horários não lidos"); _erroMarcar = "Não foi possível ler os horários agora. Tente de novo."; }
+        }
+
+        await LerConsultasAsync(sessao);
+    }
+
+    private async Task LerConsultasAsync(SessaoDoPortal sessao)
+    {
+        try { _consultas = await Portal.ConsultasAsync(sessao.PacienteId, Http.RequestAborted); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Portal: consultas não lidas"); _consultas = null; }
+    }
+
+    private async Task MarcarAsync()
+    {
+        if (Sessao is not { } s || Pedido.Profissional is not { } prof || Pedido.Dia is not { } dia || !TimeOnly.TryParse(Pedido.Inicio, PtBr, out var inicio))
+        {
+            _erroMarcar = "Escolha o profissional, o dia e o horário.";
+            return;
+        }
+
+        var r = await Portal.MarcarAsync(s.PacienteId, prof, dia, inicio, Http.RequestAborted);
+        if (!r.Sucesso || r.Valor is null)
+        {
+            _erroMarcar = r.Mensagem ?? "A consulta não foi marcada. Tente de novo.";
+            _livres = await Portal.HorariosLivresAsync(prof, dia, Http.RequestAborted);
+            return;
+        }
+
+        _marcada = r.Valor;
+        Profissional = null;
+        Dia = null;
+        _livres = [];
+        await LerConsultasAsync(s);
+    }
+
+    public sealed class PedidoDeMarcacao
+    {
+        public Guid? Profissional { get; set; }
+
+        public DateOnly? Dia { get; set; }
+
+        public string? Inicio { get; set; }
+    }
+}

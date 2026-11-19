@@ -1,0 +1,60 @@
+@page "/portal/entrar"
+@layout LayoutDoPortal
+@attribute [AllowAnonymous]
+@attribute [EnableRateLimiting(RegistroDoAcesso.LimiteDaEntrada)]
+@inject IServicoDoPortalDoPaciente Portal
+@inject NavigationManager Navegacao
+@* A entrada do paciente: usuário (o e-mail ou nome.sobrenome da folha) e senha. A recusa nunca diz se o usuário existe. *@
+
+<PageTitle>Entrar · Portal do paciente</PageTitle>
+
+<section class="portal__cartao portal__entrada" aria-labelledby="pe-titulo">
+    <h1 id="pe-titulo">Portal do paciente</h1>
+    <p class="suave">Entre com o usuário e a senha que a clínica entregou.</p>
+    @if (_aviso is { } aviso) {<p class="portal__aviso portal__aviso--erro" role="alert" data-aviso>@aviso</p>}
+    @if (Saiu == "1") {<p class="portal__aviso" role="status">Você saiu do portal.</p>}
+    <form method="post" @formname="portal-entrar" @onsubmit="EnviarAsync" class="portal__formulario" novalidate data-enhance="false">
+        <AntiforgeryToken />
+        <div class="campo">
+            <label class="rotulo" for="pe-usuario">Usuário</label>
+            <input class="entrada portal__entrada-texto" id="pe-usuario" name="Dados.Usuario" value="@Dados.Usuario" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus />
+        </div>
+        <div class="campo">
+            <label class="rotulo" for="pe-senha">Senha</label>
+            <input class="entrada portal__entrada-texto" id="pe-senha" type="password" name="Dados.Senha" autocomplete="current-password" required />
+        </div>
+        <button type="submit" class="botao botao--principal botao--toque botao--largo">Entrar</button>
+    </form>
+    <p class="t-12 suave">Esqueceu a senha? Peça uma nova na recepção. A clínica nunca pede a sua senha por telefone ou mensagem.</p>
+</section>
+
+@code {
+    [CascadingParameter] public HttpContext Http { get; set; } = default!;
+
+    [SupplyParameterFromForm(FormName = "portal-entrar")]
+    public DadosDaEntradaNoPortal Dados { get; set; } = new();
+
+    [SupplyParameterFromQuery(Name = "saiu")] public string? Saiu { get; set; }
+
+    private string? _aviso;
+
+    private async Task EnviarAsync()
+    {
+        var r = await Portal.EntrarAsync(Dados.Usuario, Dados.Senha, Http.RequestAborted);
+        if (r.Sessao is not { } s)
+        {
+            _aviso = r.Frase;
+            return;
+        }
+
+        await SessaoNoPortal.EntrarAsync(Http, s);
+        Navegacao.NavigateTo(s.TrocarSenha ? "/portal/nova-senha" : "/portal");
+    }
+
+    public sealed class DadosDaEntradaNoPortal
+    {
+        public string? Usuario { get; set; }
+
+        public string? Senha { get; set; }
+    }
+}
