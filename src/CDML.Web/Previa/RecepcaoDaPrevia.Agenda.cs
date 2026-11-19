@@ -30,7 +30,7 @@ public sealed partial class RecepcaoDaPrevia
         // Tipos de atendimento (texto de preparo da clínica, igual para todos; nenhum dado do paciente).
         TipoDeAtendimentoDaAgenda Tipo(string nome, TipoDeAgendamento natureza, int duracao, string? especialidade, string? preparo) =>
             d.Por(TipoDeAtendimentoDaAgenda.Criar(nome, natureza, duracao, especialidade, null, preparo, autor, agora));
-        var consulta = Tipo("Consulta", TipoDeAgendamento.Consulta, 30, null, "Traga documento com foto, a carteirinha do convênio e os exames dos últimos seis meses.");
+        var consulta = Tipo("Consulta", TipoDeAgendamento.Consulta, 30, null, "Traga documento com foto, os exames dos últimos seis meses e, se for por convênio, a carteirinha.");
         var retorno = Tipo("Retorno", TipoDeAgendamento.Retorno, 30, null, "Traga os exames pedidos na consulta.");
         // Os exames vêm do catálogo inicial (sem preparo nem TUSS: a clínica preenche); na prévia, um preparo fictício de exemplo.
         var ultrassom = DoCatalogo(d, "Ultrassonografia");

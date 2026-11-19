@@ -80,7 +80,7 @@ public class RecepcaoNoBancoTests
         var tela = new CDML.Web.Ligacoes.PacientesSobreOMotor(a.Servico<IServicoDePacientes>(), a.Servico<IServicoDeMescla>());
         var naTela = await tela.SalvarAsync(null, dados);
         naTela.Erros.Keys.Should().BeEquivalentTo(["Cpf", "Email", "Telefone", "Nascimento"]);
-        naTela.Mensagem.Should().Be("Nada foi gravado. Corrija os 4 campos marcados.");
+        naTela.Mensagem.Should().Be("Nada foi gravado. Corrija os campos marcados.");
 
         var umSo = await a.Servico<IServicoDePacientes>().CadastrarAsync(Paciente("Pessoa Exemplo Um Erro", cpf: "111.111.111-11"));
         (umSo.Campo, umSo.Erros.Count).Should().Be(("cpf", 0), "um erro só segue o caminho de sempre");
