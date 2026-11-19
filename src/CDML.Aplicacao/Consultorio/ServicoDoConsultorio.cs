@@ -50,6 +50,18 @@ public sealed class ServicoDoConsultorio(
         ExecutarAsync(PermissoesDoConsultorio.Atender, async () =>
         {
             var (a, _) = await MeuAgendamentoAsync(agendamentoId, ct).ConfigureAwait(false);
+
+            // Um atendimento por vez (B22): com outro paciente em atendimento hoje, recusa com a saída, em vez de não fazer nada.
+            var outro = await Dados.PrimeiroAsync(
+                from at in Dados.Ler<AtendimentoClinico>().Where(x => x.ProfissionalId == a.ProfissionalId && x.Situacao == SituacaoDoAtendimentoClinico.EmAtendimento && x.AgendamentoId != a.Id)
+                join ag in Dados.Ler<Agendamento>().Where(x => x.Data == Hoje) on at.AgendamentoId equals ag.Id
+                select (Guid?)at.PacienteId, ct).ConfigureAwait(false);
+            if (outro is { } pacienteEmAtendimento)
+            {
+                var (nomeEmAtendimento, _) = await PacienteAsync(pacienteEmAtendimento, ct).ConfigureAwait(false);
+                throw new RegraVioladaException($"Finalize o atendimento de {nomeEmAtendimento} antes.", "atendimento");
+            }
+
             var atendimento = await AbrirOuObterAsync(a, ct).ConfigureAwait(false);
             atendimento.Iniciar(Agora);
             if (a.Situacao == SituacaoDoAgendamento.Chegou)
