@@ -39,6 +39,15 @@ else
                 </Linha>
             </TabelaExtrato>
             break;
+        case "categorias" when _categorias.Count == 0:
+            @* B43: banco novo nasce com o plano vazio; sem categoria, o balcão não cobra e o caixa não abre. *@
+            <div data-plano-vazio>
+                <EstadoVazio Titulo="O plano de contas está vazio" Texto="Sem categorias, a recepção não cobra e o caixa não abre. O plano inicial traz os grupos e as categorias de uma clínica, que você ajusta depois.">
+                    <Acoes>@if (Usuario.Pode(P.Configurar)) {<Botao Tipo="principal" OnClick="CarregarPlanoAsync" RotuloAoGravar="Carregando…" data-acao="carregar-plano">Carregar o plano inicial</Botao>}
+                           else {<p class="t-14 suave">Quem configura o financeiro (o gestor) carrega o plano inicial.</p>}</Acoes>
+                </EstadoVazio>
+            </div>
+            break;
         case "categorias":
             <TabelaExtrato TItem="Categoria" Itens="_categorias" Chave="c => c.Id" Legenda="Plano de contas">
                 <Cabecalho><th scope="col">Categoria</th><th scope="col">Grupo</th><th scope="col">Tipo</th><th scope="col">Situação</th><th scope="col" class="col-acao"><span class="so-leitor">Ação</span></th></Cabecalho>
@@ -86,7 +95,7 @@ else
                 break;
             case "categoria":
                 <CampoTexto Rotulo="Nome" Id="f-nome" @bind-Valor="_fNome" Erro="@_r?.Erro("Nome")" data-foco />
-                <div class="grade grade--2"><CampoTexto Rotulo="Grupo" Id="f-grupo" @bind-Valor="_fGrupo" Erro="@_r?.Erro("Grupo")" Exemplo="Ocupação" /><CampoSelecao Rotulo="Tipo" Id="f-tipo" Opcoes="TiposDeCategoria" @bind-Valor="_fTipo" /></div>
+                <div class="grade grade--2"><CampoTexto Rotulo="Grupo" Id="f-grupo" @bind-Valor="_fGrupo" Erro="@_r?.Erro("Grupo")" Exemplo="Ocupação" Dica="Se o grupo ainda não existe, ele nasce junto." /><CampoSelecao Rotulo="Tipo" Id="f-tipo" Opcoes="TiposDeCategoria" @bind-Valor="_fTipo" /></div>
                 <label class="marca"><input type="checkbox" checked="@_fAtiva" @onchange="e => _fAtiva = e.Value is true" />Ativa</label>
                 break;
             case "centro":
@@ -189,6 +198,20 @@ else
             _estado = EstadoDaLeitura.Falha;
         }
 #pragma warning restore CA1031
+    }
+
+    /// <summary>B43: o plano de contas de partida (o motor não duplica e deixa a trilha).</summary>
+    private async Task CarregarPlanoAsync()
+    {
+        var r = await Servico.CarregarPlanoInicialAsync();
+        if (!r.Ok)
+        {
+            Notificacoes.Erro(r.Mensagem);
+            return;
+        }
+
+        Notificacoes.Sucesso(r.Mensagem);
+        await CarregarAsync();
     }
 
     private Task TrocarAsync(string aba) { _aba = aba; return CarregarAsync(); }

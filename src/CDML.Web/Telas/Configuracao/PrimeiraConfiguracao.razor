@@ -6,6 +6,8 @@
 @inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject ILogger<PrimeiraConfiguracao> Log
+@inject ICadastros Cadastros
+@inject Notificacoes Notificacoes
 @* A primeira configuração (implantação): os sete passos antes do primeiro atendimento, numa tabela na largura toda (telas
    grandes). Não tem formulário próprio: cada passo leva à tela de Cadastros que já responde por ele (uma porta por pergunta).
    O estado vem do que está gravado (RoteiroDaPrimeiraConfiguracao), então a pessoa pode parar e voltar quando quiser. Uma
@@ -45,7 +47,12 @@
                         <td><Selo Texto="@situacao" Tipo="@tom" /></td>
                         <td class="@(p.Pronto ? "suave" : null)">@p.Frase</td>
                         <td class="num">
-                            @if (acao == AcaoDoPasso.Abrir)
+                            @if (roteiro.PlanoDeContasVazio && p.Id == RoteiroDaPrimeiraConfiguracao.Pagamento)
+                            {
+                                @* B43: o plano inicial carrega aqui mesmo, sem trocar de tela. *@
+                                <Botao Tipo="@(acao == AcaoDoPasso.Principal ? "principal" : "texto")" Compacto="true" OnClick="CarregarPlanoAsync" RotuloAoGravar="Carregando…" data-acao="carregar-plano">Carregar o plano inicial</Botao>
+                            }
+                            else if (acao == AcaoDoPasso.Abrir)
                             {
                                 <Botao Tipo="texto" Compacto="true" Href="@p.Endereco" data-abrir-passo="@p.Id">Abrir</Botao>
                             }
@@ -72,6 +79,13 @@
     private readonly Leitura<RoteiroAvaliado> _leitura = new();
 
     protected override Task OnInitializedAsync() => CarregarAsync();
+
+    private async Task CarregarPlanoAsync()
+    {
+        var r = await Cadastros.CarregarPlanoInicialAsync();
+        if (r.Ok) Notificacoes.Sucesso(r.Mensagem); else Notificacoes.Erro(r.Mensagem);
+        await CarregarAsync();
+    }
 
     private Task CarregarAsync() => _leitura.CarregarAsync(ct => Servico.AvaliarAsync(ct), null, () => Relogio.Agora,
         e => Log.LogWarning(e, "Primeira configuração: a leitura falhou."));
