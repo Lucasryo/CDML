@@ -388,6 +388,7 @@ textarea.entrada { height: auto; min-height: var(--alt-120); padding: var(--esp-
 .segmentado--abas .segmento[aria-selected="true"] .suave, .segmentado--abas .segmento[aria-current="page"] .suave { color: var(--cor-texto); }
 /* Abas da tela com uma ação à direita, no mesmo fio (Convênio aberto: "Incluir procedimento" na aba da tabela). */
 .abas-e-acao { display: flex; align-items: center; justify-content: space-between; gap: var(--esp-16); border-bottom: var(--traco-1) solid var(--cor-borda); }
+@media (max-width: 1279px) { .segmentado--abas { gap: var(--esp-16); } }
 .abas-e-acao > .segmentado--abas { border-bottom: 0; align-self: auto; min-width: 0; }
 
 /* ================= Cartões e indicadores ================= */

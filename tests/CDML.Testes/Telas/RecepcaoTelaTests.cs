@@ -31,7 +31,7 @@ public class RecepcaoTelaTests : ContextoDasTelas
         t.Find("h1").TextContent.Should().Be("Recepção");
         t.FindAll("[data-ajuda-da-tela]").Should().ContainSingle("toda tela tem o ? que diz para que ela serve");
         t.FindAll("[data-numero] .indicador__rotulo").Select(r => r.TextContent).Should().Equal("Agendados hoje", "Chegaram", "Aguardando", "Faltas");
-        t.FindAll(".segmentado--abas [role=tab]").Select(a => a.GetAttribute("id")).Should().Equal("aba-a-chegar", "aba-na-clinica", "aba-a-receber", "aba-atendidos", "aba-faltas", "aba-todos", "aba-linha", "aba-profissionais");
+        t.FindAll(".segmentado--abas [role=tab]").Select(a => a.GetAttribute("id")).Should().Equal("aba-a-chegar", "aba-na-clinica", "aba-a-receber", "aba-atendidos", "aba-faltas", "aba-todos", "aba-linha", "aba-profissionais", "aba-retornos");
         t.Find("[data-numeros-da-recepcao] .grade").ClassList.Should().Contain("grade--compacta", "os números numa linha só: a fila fica com a altura");
         t.FindAll(".pagina__cab [data-dia]").Should().ContainSingle("o dia fica ao lado do título");
         t.FindAll(".lista--fixa").Should().ContainSingle("a fila é lista de layout fixo: pagina em 10 e a janela não rola");
