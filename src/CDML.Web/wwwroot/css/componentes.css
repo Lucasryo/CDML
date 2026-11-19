@@ -21,7 +21,8 @@ p a:not(.botao), .indicador__apoio a { text-decoration: underline; text-underlin
 button, input, select, textarea { font: inherit; color: inherit; }
 [hidden] { display: none !important; }
 :focus-visible { outline: var(--traco-2) solid var(--cor-foco); outline-offset: var(--traco-2); border-radius: var(--raio-4); }
-.so-leitor { position: absolute; width: var(--traco-1); height: var(--traco-1); overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* top/left 0: sem isso o texto do leitor de tela fica na posição de onde nasceu (no fim de uma tabela larga) e, no celular, o navegador alarga a página até ele — a página "samba" de lado (dono, iPhone, 19/11/2026). */
+.so-leitor { position: absolute; top: 0; left: 0; width: var(--traco-1); height: var(--traco-1); overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 kbd { display: inline-grid; place-items: center; min-width: var(--esp-24); height: var(--controle-24); padding: 0 var(--esp-4); border-radius: var(--raio-4); background: var(--cor-superficie-3); color: var(--cor-texto-suave); font: var(--peso-medio) var(--texto-12)/var(--linha-12) var(--fonte); }
 
 /* Tipografia */
@@ -112,6 +113,10 @@ kbd { display: inline-grid; place-items: center; min-width: var(--esp-24); heigh
 .nav__marca { display: flex; align-items: center; gap: var(--esp-8); min-width: 0; color: var(--cor-texto); font: var(--tipo-nome); }
 .nav__marca:hover { text-decoration: none; }
 .nav__marca-nome { display: var(--nav-texto); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A marca inteira (símbolo + CENTRO MÉDICO LAGOMAR) com o menu aberto; só o símbolo no trilho recolhido (dono, 19/11/2026). */
+.nav__marca-assinatura { display: var(--nav-texto); min-width: 0; }
+.nav__marca-assinatura svg { max-width: 100%; }
+.app:not(.app--recolhida) .nav__marca-simbolo { display: none; }
 .central.central--trilho { margin-left: 0; }
 /* A marca: o símbolo em 40 px, com a área de proteção da regra da marca. */
 .logotipo { display: block; flex: none; color: var(--cor-logo); line-height: 0; }

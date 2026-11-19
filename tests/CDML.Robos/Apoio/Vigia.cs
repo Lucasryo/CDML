@@ -50,7 +50,7 @@ public sealed class Vigia
                   return {
                     falhaNaTela: visivel('#blazor-error-ui'),
                     semConexao: visivel('#components-reconnect-modal') && !!document.querySelector('#components-reconnect-modal.components-reconnect-failed, #components-reconnect-modal.components-reconnect-rejected'),
-                    rolagemDeLado: document.documentElement.scrollWidth > window.innerWidth + 1,
+                    rolagemDeLado: Math.max(document.documentElement.scrollWidth, window.innerWidth) > document.documentElement.clientWidth + 1, // no celular (isMobile) a janela cresce junto com a página: compara com a largura da tela
                     textoSuspeito: achado ? texto.substring(Math.max(0, achado.index - 40), achado.index + 40).replace(/\s+/g, ' ') : null
                   };
                 }

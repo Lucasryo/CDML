@@ -24,6 +24,10 @@ public sealed class TodasAsTelasTests(AmbienteDosRobos ambiente) : RoboBase(ambi
     [FatoDoRoteiro]
     public Task Toda_tela_abre_inteira_no_celular() => PassarPorTodasAsync(390, altura: 844, toque: true);
 
+    /// <summary>iPhone grande (428 × 926, toque e modo celular): defeito visto pelo dono no iPhone em 19/11 (Meu dia "sambando").</summary>
+    [FatoDoRoteiro]
+    public Task Toda_tela_abre_inteira_no_iphone_grande() => PassarPorTodasAsync(428, altura: 926, toque: true);
+
     /// <summary>Tablet em pé (768 × 1024, toque).</summary>
     [FatoDoRoteiro]
     public Task Toda_tela_abre_inteira_no_tablet() => PassarPorTodasAsync(768, altura: 1024, toque: true);
