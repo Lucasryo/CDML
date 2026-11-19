@@ -106,6 +106,9 @@
 @code {
     private readonly Leitura<TabelaDoParticularNaTela> _leitura = new();
     private string _aba = "vigentes";
+
+    /// <summary>A aba pelo endereço (ex.: a Primeira configuração leva a "Contas do balcão" com ?aba=contas).</summary>
+    [SupplyParameterFromQuery(Name = "aba")] public string? AbaNaUrl { get; set; }
     private bool _novo;
     private string? _tipo, _profissional, _descricao, _codigo, _contaDoPix, _contaDosCartoes, _categoria;
     private decimal? _valor;
@@ -115,7 +118,11 @@
 
     private static readonly IReadOnlyList<Opcao> Tipos = Enum.GetValues<TipoDeAgendamento>().Select(t => new Opcao(t.ToString(), Agendamento.Rotulo(t))).ToList();
 
-    protected override Task OnInitializedAsync() => CarregarAsync();
+    protected override Task OnInitializedAsync()
+    {
+        if (AbaNaUrl is "vigentes" or "todos" or "contas") _aba = AbaNaUrl;
+        return CarregarAsync();
+    }
 
     /// <summary>Os tipos sem preço vigente: a recepção não cobra esses (só quem pode cobrar fora da tabela).</summary>
     private static string SemPreco(IReadOnlyList<PrecoNaTabela> vigentes) =>
