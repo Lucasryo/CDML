@@ -1,4 +1,4 @@
-﻿@page "/recepcao"
+@page "/recepcao"
 @attribute [CDML.Web.Entrada.Sessao.ExigePermissao(P.Ver)]
 @implements IAsyncDisposable
 @using P = CDML.Aplicacao.Recepcao.PermissoesDaRecepcao
@@ -127,7 +127,7 @@
         }
         <TabelaExtrato TItem="AgendamentoNaTela" Itens="itens" Chave="a => a.AgendamentoId" Contexto="_dia" Legenda="@(_aba == "na-clinica" ? "Quem está na clínica, na ordem sugerida de atendimento" : "A fila do dia, pelo horário")" AtributosDaLinha="AtributosDa"
                        RotuloDoDetalhe="Paciente escolhido" TituloDoDetalhe="a => a.Paciente" TituloDoVazio="Nenhum paciente escolhido" IconeDoVazio="recepcao"
-                       TextoDoVazio="Clique num paciente para conferir os dados, registrar a chegada ou chamar." Selecionado="Escolhido(itens)" SelecionadoChanged="SelecionarAsync" Resolvido="_resolvido">
+                       TextoDoVazio="Clique num paciente para conferir os dados, registrar a chegada ou chamar." DetalheGrande="true" Selecionado="Escolhido(itens)" SelecionadoChanged="SelecionarAsync" Resolvido="_resolvido">
             <Cabecalho><th scope="col" class="num">Horário</th><th scope="col" class="col-folga">Paciente</th><th scope="col">Profissional</th><th scope="col">Etapa</th><th scope="col">Situação</th></Cabecalho>
             <Linha Context="a">
                 <td class="num" data-horario>@RotulosDaRecepcao.HorarioNaFila(a)@if (ordem.TryGetValue(a.AgendamentoId, out var vez)) {<span class="vez-na-fila" data-vez="@vez" title="Ordem sugerida na fila do profissional">@(vez)º</span>}</td>
@@ -147,7 +147,16 @@
                 </td>
             </Linha>
             <ApoioDoDetalhe Context="a"><Selo Texto="@RotulosDaRecepcao.De(a.Situacao)" Tipo="@RotulosDaRecepcao.Tom(a.Situacao)" /><span class="suave t-12">@(a.SemHorario ? "Sem horário" : RotulosDaRecepcao.Hora(a.Inicio)) com @a.Profissional</span></ApoioDoDetalhe>
+            <MiniaturaDoDetalhe Context="a">@TitulosDoPopout.Iniciais(a.Paciente)</MiniaturaDoDetalhe>
+            <RodapeDoDetalhe Context="a">
+                @foreach (var acao in Acoes(a).Reverse())
+                {
+                    <Botao Tipo="@acao.Tipo" OnClick="acao.Fazer" Href="@acao.Href" RotuloAoGravar="@acao.Gravando" Feito="@(acao.Tipo == "principal" ? _feito : null)" data-acao="@acao.Chave">@acao.Rotulo</Botao>
+                }
+            </RodapeDoDetalhe>
             <Detalhe Context="a">
+                <div class="detalhe-grande__colunas">
+                <div class="detalhe-grande__bloco" data-coluna="paciente">
                 <PacienteNaChegada PacienteId="a.PacienteId" Nome="@a.Paciente" />
                 <dl class="dados" data-dados-do-atendimento>
                     <dt>Tipo</dt><dd>@RotulosDaRecepcao.Tipo(a.Tipo)@(a.Encaixe ? " (encaixe)" : null)@(a.SemHorario ? " (sem horário, por ordem de chegada)" : null)</dd>
@@ -165,6 +174,8 @@
                 {
                     <Aviso Tipo="@(a.Guia == GuiaDoAtendimento.Enviada ? "sucesso" : "atencao")" data-guia>@guia@(a.MotivoDaGuiaPendente is { } m ? $": {m}" : ".")</Aviso>
                 }
+                </div>
+                <div class="detalhe-grande__bloco" data-coluna="chegada">
                 @if (a.Aberto && a.Data == Relogio.Hoje && Usuario.Pode(P.RegistrarChegada))
                 {
                     <div class="pilha g-16" data-chegada>
@@ -204,11 +215,7 @@
                                   ValorChanged="v => _sala = Guid.TryParse(v, out var g) ? g : null" Erro="@_r?.Erro("Sala")" data-sala />
                 }
                 @if (_r is { Ok: false, Erros.Count: 0 } recusa) {<Aviso Tipo="erro" data-recusa>@recusa.Mensagem</Aviso>}
-                <div class="detalhe__pe">
-                    @foreach (var acao in Acoes(a))
-                    {
-                        <Botao Tipo="@acao.Tipo" Largo="@(acao.Tipo == "principal")" Compacto="@(acao.Tipo != "principal")" OnClick="acao.Fazer" Href="@acao.Href" RotuloAoGravar="@acao.Gravando" Feito="@(acao.Tipo == "principal" ? _feito : null)" data-acao="@acao.Chave">@acao.Rotulo</Botao>
-                    }
+                </div>
                 </div>
             </Detalhe>
         </TabelaExtrato>
