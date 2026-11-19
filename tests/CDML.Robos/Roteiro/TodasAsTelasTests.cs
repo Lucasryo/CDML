@@ -82,7 +82,7 @@ public sealed class TodasAsTelasTests(AmbienteDosRobos ambiente) : RoboBase(ambi
             await RodarAsync($"Capturas em {largura}", async s =>
             {
                 foreach (var (tela, nome) in new[] { ("/", "inicio"), ("/recepcao", "recepcao-do-dia"), ("/recepcao/agenda", "agenda"), ("/recepcao/pacientes", "pacientes"),
-                    ("/pagar", "contas-a-pagar"), ("/consultorio", "meu-dia") })
+                    ("/pagar", "contas-a-pagar"), ("/receber", "contas-a-receber"), ("/consultorio", "meu-dia") })
                 {
                     await s.IrParaAsync(tela);
                     await CapturarAsync(s.Pagina, $"{nome}-{largura}");
