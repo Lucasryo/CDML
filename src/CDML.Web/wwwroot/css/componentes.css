@@ -611,6 +611,9 @@ textarea.entrada { height: auto; min-height: var(--alt-120); padding: var(--esp-
 .modal--detalhe .flutua__corpo { gap: var(--esp-24); }
 .modal--detalhe .flutua__pe { flex-wrap: wrap; padding-top: var(--esp-16); border-top: var(--traco-1) solid var(--cor-borda); }
 .flutua__apoio { display: flex; align-items: center; flex-wrap: wrap; gap: var(--esp-8); margin-top: var(--esp-8); }
+/* A próxima ação na linha (1 clique): coluna estreita no fim, botões de texto lado a lado, sem quebrar. */
+.tabela .acao-na-linha { width: 1%; text-align: right; white-space: nowrap; }
+.tabela .acao-na-linha .botao + .botao { margin-left: var(--esp-4); }
 .detalhe-grande { display: flex; flex-direction: column; gap: var(--esp-24); }
 .detalhe-grande__colunas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--esp-24) var(--esp-32); align-items: start; }
 .detalhe-grande__colunas--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }

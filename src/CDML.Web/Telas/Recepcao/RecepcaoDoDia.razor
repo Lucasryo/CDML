@@ -126,9 +126,9 @@
             break;
         }
         <TabelaExtrato TItem="AgendamentoNaTela" Itens="itens" Chave="a => a.AgendamentoId" Contexto="_dia" Legenda="@(_aba == "na-clinica" ? "Quem está na clínica, na ordem sugerida de atendimento" : "A fila do dia, pelo horário")" AtributosDaLinha="AtributosDa"
-                       RotuloDoDetalhe="Paciente escolhido" TituloDoDetalhe="a => a.Paciente" TituloDoVazio="Nenhum paciente escolhido" IconeDoVazio="recepcao"
-                       TextoDoVazio="Clique num paciente para conferir os dados, registrar a chegada ou chamar." DetalheGrande="true" Selecionado="Escolhido(itens)" SelecionadoChanged="SelecionarAsync" Resolvido="_resolvido">
-            <Cabecalho><th scope="col" class="num">Horário</th><th scope="col" class="col-folga">Paciente</th><th scope="col">Profissional</th><th scope="col">Etapa</th><th scope="col">Situação</th></Cabecalho>
+                       RotuloDoDetalhe="Paciente escolhido" TituloDoDetalhe="a => a.Paciente"
+                       DetalheGrande="true" Selecionado="Escolhido(itens)" SelecionadoChanged="SelecionarAsync" Resolvido="_resolvido">
+            <Cabecalho><th scope="col" class="num">Horário</th><th scope="col" class="col-folga">Paciente</th><th scope="col">Profissional</th><th scope="col">Etapa</th><th scope="col">Situação</th><th scope="col" class="acao-na-linha"><span class="so-leitor">Próxima ação</span></th></Cabecalho>
             <Linha Context="a">
                 <td class="num" data-horario>@RotulosDaRecepcao.HorarioNaFila(a)@if (ordem.TryGetValue(a.AgendamentoId, out var vez)) {<span class="vez-na-fila" data-vez="@vez" title="Ordem sugerida na fila do profissional">@(vez)º</span>}</td>
                 <td class="col-folga">
@@ -144,6 +144,24 @@
                     else {<Selo Texto="@RotulosDaRecepcao.De(a.Situacao)" Tipo="@RotulosDaRecepcao.Tom(a.Situacao)" />}
                     @* Pagou ou não, na mesma célula (sem coluna a mais: a fila cabe com o painel ao lado em 1366 e 1024). *@
                     @if (RotulosDaRecepcao.Pagamento(a) is { } pg) {<span data-pagamento="@pg.Texto"><Selo Texto="@pg.Texto" Tipo="@pg.Tom" /></span>}
+                </td>
+                @* A próxima ação, 1 clique, sem abrir a janela (UX CDML, #49). A chegada pede a conferência dos dados: abre o detalhe. *@
+                <td class="acao-na-linha" @onclick:stopPropagation="true">
+                    @if (Acoes(a).FirstOrDefault(x => x.Tipo == "principal") is { } proxima)
+                    {
+                        @if (proxima.Chave == "chegada")
+                        {
+                            <Botao Tipo="texto" Compacto="true" OnClick="() => SelecionarAsync(a)" RotuloAcessivel="@($"Registrar a chegada de {a.Paciente}")" data-acao-rapida="chegada">Chegou</Botao>
+                        }
+                        else
+                        {
+                            <Botao Tipo="texto" Compacto="true" OnClick="proxima.Fazer" Href="@proxima.Href" RotuloAoGravar="@proxima.Gravando" RotuloAcessivel="@($"{proxima.Rotulo}: {a.Paciente}")" data-acao-rapida="@proxima.Chave">@proxima.Rotulo</Botao>
+                        }
+                    }
+                    @if (a.AReceber && a.Data == Relogio.Hoje && Usuario.Pode(P.ReceberNoBalcao))
+                    {
+                        <Botao Tipo="texto" Compacto="true" OnClick="() => { _recebendo = a; }" RotuloAcessivel="@($"Receber de {a.Paciente}")" data-acao-rapida="receber">Receber</Botao>
+                    }
                 </td>
             </Linha>
             <ApoioDoDetalhe Context="a"><Selo Texto="@RotulosDaRecepcao.De(a.Situacao)" Tipo="@RotulosDaRecepcao.Tom(a.Situacao)" /><span class="suave t-12">@(a.SemHorario ? "Sem horário" : RotulosDaRecepcao.Hora(a.Inicio)) com @a.Profissional</span></ApoioDoDetalhe>
