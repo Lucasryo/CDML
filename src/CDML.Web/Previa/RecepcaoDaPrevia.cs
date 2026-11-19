@@ -111,6 +111,7 @@ public sealed partial class RecepcaoDaPrevia
     private readonly object _trava = new();
     private readonly ICalendarioDeDiasUteis _calendario = new CalendarioBancario(new SemFeriadosLocais());
     private DadosEmMemoria? _dados;
+    private HashSet<Guid>? _pacientesDaSemente;
 
     public IPacientesNaTela Pacientes(IServiceProvider sp)
     {
@@ -138,18 +139,42 @@ public sealed partial class RecepcaoDaPrevia
     /// ver a recepção. Quem chama confere a de triar antes.
     /// </summary>
     public IAgendaNaTela AgendaParaATriagem(IServiceProvider sp)
+        => AgendaComMaisUmaPermissao(sp, CDML.Aplicacao.Recepcao.PermissoesDaRecepcao.Ver);
+
+    /// <summary>
+    /// A agenda que o consultório da prévia usa para levar o "em atendimento" e o "atendido" à recepção (B26). No sistema real o
+    /// serviço do consultório grava o horário direto (com a permissão de atender); aqui o ato da recepção ganha só a permissão de
+    /// registrar a chegada. Quem chama confere a de atender antes.
+    /// </summary>
+    public IAgendaNaTela AgendaParaOConsultorio(IServiceProvider sp)
+        => AgendaComMaisUmaPermissao(sp, CDML.Aplicacao.Recepcao.PermissoesDaRecepcao.RegistrarChegada);
+
+    /// <summary>
+    /// Paciente que a recepção cadastrou DEPOIS de a prévia semear os dados (B21): ele não ganha o histórico clínico inventado e
+    /// começa com o prontuário vazio, como no sistema real. Os pacientes da semente continuam com o histórico de demonstração.
+    /// </summary>
+    internal bool CadastradoNaDemonstracao(Guid pacienteId)
+    {
+        lock (_trava)
+        {
+            if (_dados is null || _pacientesDaSemente is null || _pacientesDaSemente.Contains(pacienteId)) return false;
+            return _dados.Ler<CDML.Dominio.Recepcao.Paciente>().Any(p => p.Id == pacienteId);
+        }
+    }
+
+    private AgendaSobreOMotor AgendaComMaisUmaPermissao(IServiceProvider sp, string permissao)
     {
         var (dados, usuario, relogio) = Partes(sp);
-        var leitor = new LeituraDaTriagem(usuario);
+        var leitor = new ComMaisUmaPermissao(usuario, permissao);
         return new AgendaSobreOMotor(new ServicoDaAgenda(dados, leitor, relogio, _calendario), new ServicoDoAtendimento(dados, leitor, relogio, _calendario),
             new ConsultasDaRecepcao(dados, leitor, relogio, _calendario));
     }
 
-    private sealed class LeituraDaTriagem(IUsuarioAtual usuario) : IUsuarioAtual
+    private sealed class ComMaisUmaPermissao(IUsuarioAtual usuario, string extra) : IUsuarioAtual
     {
         public Guid? Id => usuario.Id;
         public string Nome => usuario.Nome;
-        public bool Pode(string permissao) => permissao == CDML.Aplicacao.Recepcao.PermissoesDaRecepcao.Ver || usuario.Pode(permissao);
+        public bool Pode(string permissao) => permissao == extra || usuario.Pode(permissao);
     }
 
     public CDML.Web.Contratos.IWhatsAppNaTela WhatsApp(IServiceProvider sp)
@@ -214,6 +239,7 @@ public sealed partial class RecepcaoDaPrevia
                 RecibosDaPrevia.Semear(_dados, relogio.Hoje);
                 EstoqueDaPrevia.Semear(_dados, relogio.Hoje, relogio.Agora);
                 _dados.Por(ConfiguracaoDaNfse.Definir(null, "4.01", "040101", 2m, "Serviço médico: {atendimento}", new Autor(null, "Joana Exemplo"), relogio.Agora));
+                _pacientesDaSemente = _dados.Ler<CDML.Dominio.Recepcao.Paciente>().Select(p => p.Id).ToHashSet();
             }
         }
 

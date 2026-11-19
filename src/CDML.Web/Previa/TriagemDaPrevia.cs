@@ -16,6 +16,9 @@ public sealed class TriagemDaPrevia
 {
     private readonly ConcurrentDictionary<Guid, TriagemNaTela> _triagens = new();
 
+    /// <summary>A classificação gravada pela enfermagem para o horário (nulo: não foi triado). O Meu dia da prévia lê daqui.</summary>
+    internal ClassificacaoDeRisco? ClassificacaoDe(Guid agendamentoId) => _triagens.TryGetValue(agendamentoId, out var t) ? t.Classificacao : null;
+
     public ITriagemNaTela Servico(IServiceProvider sp) =>
         new Servicos(this, sp.GetRequiredService<RecepcaoDaPrevia>().AgendaParaATriagem(sp), sp.GetRequiredService<IUsuarioAtual>(), sp.GetRequiredService<IRelogio>());
 
