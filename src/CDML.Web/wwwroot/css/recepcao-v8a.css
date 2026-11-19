@@ -1,20 +1,4 @@
-/* Recepção v8, parte A: senhas, orçamento, foto do paciente, responsável na chegada e espera do dia. Só tokens. */
-
-/* ───────── Senhas ───────── */
-.senha-form { min-width: var(--larg-320); }
-.senhas-barra { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--esp-16); flex-wrap: wrap; }
-.senhas-barra__sala { min-width: var(--larg-200); }
-.senha-codigo { font-family: var(--fonte-titulo); font-size: var(--texto-24); line-height: var(--linha-32); font-weight: var(--peso-numero); color: var(--cor-acao-texto); }
-.senhas-acoes { display: flex; justify-content: flex-end; align-items: center; gap: var(--esp-8); white-space: nowrap; }
-
-/* A senha em papel de impressora térmica de 80 mm: só o papel vai para a impressora. */
-.papel-termico { display: flex; flex-direction: column; align-items: center; gap: var(--esp-8); width: var(--larg-280); margin: 0 auto; padding: var(--esp-24) var(--esp-16);
-  background: var(--cor-superficie); border: var(--traco-1) dashed var(--cor-borda-controle); text-align: center; }
-.papel-termico__logo { max-width: var(--larg-160); }
-.papel-termico__rotulo { font: var(--tipo-rotulo); color: var(--cor-texto-suave); }
-.papel-termico__numero { font-family: var(--fonte-titulo); font-size: var(--texto-48); line-height: var(--linha-48); font-weight: var(--peso-numero); color: var(--cor-texto); }
-.papel-termico__nome { font-size: var(--texto-20); line-height: var(--linha-24); font-weight: var(--peso-forte); }
-.papel-termico__apoio { font: var(--tipo-meta); }
+/* Recepção v8, parte A: orçamento, foto do paciente, responsável na chegada e espera do dia. Só tokens. */
 
 /* ───────── Orçamento ───────── */
 .orcamento-quem { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--esp-16); }
@@ -46,8 +30,4 @@
 
 @media (max-width: 1151px) {
   .orcamento-quem { grid-template-columns: minmax(0, 1fr); }
-}
-
-@media print {
-  .papel-termico { border: 0; width: 100%; padding: 0; }
 }

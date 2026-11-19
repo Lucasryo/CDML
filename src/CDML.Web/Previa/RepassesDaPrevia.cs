@@ -37,7 +37,7 @@ public sealed class RepassesDaPrevia : IRepasses
 
         _pessoas =
         [
-            new(rafael, "Dr. Rafael Moura", "Urologia", $"Regras vigentes: 60% do recebido; Eletrocardiograma: 40% do recebido.",
+            new(rafael, "Dr. Rafael Moura", "Urologia", "Regras vigentes: 50% do líquido do particular; 60% do recebido nos convênios; Eletrocardiograma: 40% do recebido nos convênios.",
             [
                 new("Consulta em consultório", "Convênio Fictício A · 38 guias", BaseDoRepasse.Recebido, 5412.80m, "60%", 3247.68m, 38),
                 new("Consulta em consultório", "Convênio Fictício B · 22 guias", BaseDoRepasse.Recebido, 3300.00m, "60%", 1980.00m, 22),
@@ -46,13 +46,13 @@ public sealed class RepassesDaPrevia : IRepasses
             [
                 new(MotivoDeFicarDeFora.AguardandoPagamento, 14, 2940.50m, "R$ 2.940,50 em 14 guias ainda não foram pagos pelo convênio. Entram no repasse do mês em que o convênio pagar."),
             ]),
-            new(helena, "Dra. Helena Prado", "Clínica geral", $"Regra vigente desde {desde:dd/MM/yyyy}: 50% do faturado.",
+            new(helena, "Dra. Helena Prado", "Clínica geral", "Regras vigentes: 50% do líquido do particular; 50% do faturado nos convênios.",
             [
                 new("Consulta em consultório", "Convênio Fictício A · 41 guias", BaseDoRepasse.Faturado, 6150.00m, "50%", 3075.00m, 41),
                 new("Consulta em consultório", "Operadora Exemplo · 18 guias", BaseDoRepasse.Faturado, 2880.00m, "50%", 1440.00m, 18),
             ],
             []),
-            new(bruna, "Bruna Teixeira", "Psicologia", $"Regra vigente desde {desde:dd/MM/yyyy}: R$ 70,00 por procedimento faturado.",
+            new(bruna, "Bruna Teixeira", "Psicologia", "Regras vigentes: 50% do líquido do particular; R$ 70,00 por procedimento faturado nos convênios.",
             [
                 new("Sessão de psicoterapia", "Convênio Fictício B · 32 guias", BaseDoRepasse.Faturado, 3840.00m, "R$ 70,00 por procedimento", 2240.00m, 32),
             ],
@@ -64,12 +64,15 @@ public sealed class RepassesDaPrevia : IRepasses
         _fechados[bruna] = new RepasseFechado(Guid.NewGuid(), _agora.AddDays(-6), BancoDaPrevia.Usuaria, Guid.NewGuid(), _hoje.AddDays(8));
         _regras =
         [
-            new(Guid.NewGuid(), rafael, "Dr. Rafael Moura", "Todos os atendimentos", "60% do recebido", TipoDeRepasse.Percentual, 60m, BaseDoRepasse.Recebido, desde, null, true, BancoDaPrevia.Usuaria),
-            new(Guid.NewGuid(), rafael, "Dr. Rafael Moura", "Eletrocardiograma", "40% do recebido", TipoDeRepasse.Percentual, 40m, BaseDoRepasse.Recebido, desde, null, true, BancoDaPrevia.Usuaria),
-            new(Guid.NewGuid(), helena, "Dra. Helena Prado", "Todos os atendimentos", "50% do faturado", TipoDeRepasse.Percentual, 50m, BaseDoRepasse.Faturado, desde, null, true, BancoDaPrevia.Usuaria),
-            new(Guid.NewGuid(), helena, "Dra. Helena Prado", "Todos os atendimentos", "45% do faturado", TipoDeRepasse.Percentual, 45m, BaseDoRepasse.Faturado, desde.AddYears(-1), desde.AddDays(-1), false, BancoDaPrevia.Usuaria),
-            new(Guid.NewGuid(), bruna, "Bruna Teixeira", "Todos os atendimentos", "R$ 70,00 por procedimento faturado", TipoDeRepasse.ValorFixo, 70m, BaseDoRepasse.Faturado, desde, null, true, BancoDaPrevia.Usuaria),
+            new(Guid.NewGuid(), rafael, "Dr. Rafael Moura", "Todos os atendimentos", "60% do recebido nos convênios", TipoDeRepasse.Percentual, 60m, BaseDoRepasse.Recebido, desde, null, true, BancoDaPrevia.Usuaria),
+            new(Guid.NewGuid(), rafael, "Dr. Rafael Moura", "Eletrocardiograma", "40% do recebido nos convênios", TipoDeRepasse.Percentual, 40m, BaseDoRepasse.Recebido, desde, null, true, BancoDaPrevia.Usuaria),
+            new(Guid.NewGuid(), helena, "Dra. Helena Prado", "Todos os atendimentos", "50% do faturado nos convênios", TipoDeRepasse.Percentual, 50m, BaseDoRepasse.Faturado, desde, null, true, BancoDaPrevia.Usuaria),
+            new(Guid.NewGuid(), helena, "Dra. Helena Prado", "Todos os atendimentos", "45% do faturado nos convênios", TipoDeRepasse.Percentual, 45m, BaseDoRepasse.Faturado, desde.AddYears(-1), desde.AddDays(-1), false, BancoDaPrevia.Usuaria),
+            new(Guid.NewGuid(), bruna, "Bruna Teixeira", "Todos os atendimentos", "R$ 70,00 por procedimento faturado nos convênios", TipoDeRepasse.ValorFixo, 70m, BaseDoRepasse.Faturado, desde, null, true, BancoDaPrevia.Usuaria),
         ];
+        // A regra do particular de cada um: a mesma frase que as linhas do balcão e das sessões mostram.
+        _regras.AddRange(new[] { (rafael, "Dr. Rafael Moura"), (helena, "Dra. Helena Prado"), (bruna, "Bruna Teixeira") }.Select(p =>
+            new RegraDeRepasseNaLista(Guid.NewGuid(), p.Item1, p.Item2, "Todos os atendimentos", "50% do líquido do particular", TipoDeRepasse.Percentual, 50m, BaseDoRepasse.Recebido, desde, null, true, BancoDaPrevia.Usuaria)));
         _opcoes = new OpcoesDeRegraDeRepasse(
             [new(rafael, "Dr. Rafael Moura", "Urologia"), new(helena, "Dra. Helena Prado", "Clínica geral"), new(bruna, "Bruna Teixeira", "Psicologia")],
             [new(Guid.Parse("00000000-0000-0000-0000-0000000000a1"), "Convênio Fictício A"), new(Guid.Parse("00000000-0000-0000-0000-0000000000a2"), "Convênio Fictício B"),
@@ -265,14 +268,14 @@ public sealed class RepassesDaPrevia : IRepasses
             var dia = inicio.AddDays(2 + (i * 3));
             var paciente = Pacientes[(i + indice) % Pacientes.Length];
             linhas.Add(new LinhaDaProducao(OrigemDaProducao.Particular, $"previa:{p.Id:N}:{i}", Guid.NewGuid(), dia, "Consulta particular", $"{paciente} · recibo {dia:MM}{i + 101:D3}/{dia.Year}",
-                1, 180m, null, TipoDeRepasse.Percentual, 50m, "50% do recebido", 90m));
+                1, 180m, null, TipoDeRepasse.Percentual, 50m, "50% do líquido do particular", 90m));
         }
 
         for (var i = 0; i < 2; i++)
         {
             var dia = inicio.AddDays(5 + (i * 7));
             linhas.Add(new LinhaDaProducao(OrigemDaProducao.SessaoDePacote, $"previa:{p.Id:N}:p{i}", Guid.NewGuid(), dia, "Sessão de pacote", $"{Pacientes[(i + 3 + indice) % Pacientes.Length]} · Fisioterapia · 10 sessões",
-                1, 90m, null, TipoDeRepasse.Percentual, 50m, "50% do recebido", 45m));
+                1, 90m, null, TipoDeRepasse.Percentual, 50m, "50% do líquido do particular", 45m));
         }
 
         return linhas;

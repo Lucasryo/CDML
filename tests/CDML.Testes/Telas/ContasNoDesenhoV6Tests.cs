@@ -305,7 +305,7 @@ public class ContasNoDesenhoV6Tests : ContextoDasTelas
     {
         var t = Receber();
         NaFila(t, () => t.Find("[data-acao=nova]").Click());
-        Esperar(t, () => t.FindAll("#n-quem option").Count > 1);
+        Esperar(t, () => t.FindAll("#n-quem").Count == 1);
         NaFila(t, () => t.Find("[data-acao=confirmar-nova]").Click());
         Esperar(t, () => t.FindAll(".sobreposto .campo--erro .erro-msg").Count > 0);
         t.FindAll(".sobreposto .campo--erro .erro-msg").Should().OnlyContain(e => e.TextContent.Length > 10, "o erro é uma frase junto do campo");
@@ -415,7 +415,7 @@ public class ContasNoDesenhoV6Tests : ContextoDasTelas
         detalhe.QuerySelector(".detalhe__pe [data-acao=registrar-pagamento]").Should().NotBeNull("a ação principal fica no pé do painel");
 
         NaFila(t, () => t.Find("[data-acao=registrar-pagamento]").Click());
-        Esperar(t, () => t.FindAll("#p-juros").Count == 1 && t.FindAll("#p-conta option").Count > 1);
+        Esperar(t, () => t.FindAll("#p-juros").Count == 1 && t.FindAll("#p-conta").Count == 1);
         t.Find(".sobreposto").TextContent.Should().Contain("Distribuidora Medilar");
 
         // Recusado pelo serviço: o erro fica junto do campo e nada é pago.
@@ -430,10 +430,10 @@ public class ContasNoDesenhoV6Tests : ContextoDasTelas
     {
         var t = Pagar();
         NaFila(t, () => Linha(t, "NetFibra Telecom").QuerySelector("[data-acao=pagar]")!.Click());
-        Esperar(t, () => t.FindAll("#p-forma").Count == 1 && t.FindAll("#p-conta option").Count > 1);
+        Esperar(t, () => t.FindAll("#p-forma").Count == 1 && t.FindAll("#p-conta").Count == 1);
         t.FindAll("[data-detalhe-grande] [data-detalhe], tr[aria-selected=true]").Should().BeEmpty("o botão da linha não escolhe a linha");
-        NaFila(t, () => t.Find("#p-forma").Change(nameof(FormaDePagamento.Pix)));
-        NaFila(t, () => t.Find("#p-conta").Change(t.FindAll("#p-conta option").First(o => o.GetAttribute("value")!.Length > 0).GetAttribute("value")));
+        EscolherNoChip(t, "p-forma", "Pix");
+        EscolherNoChip(t, "p-conta", "Banco Pioneiro");
         NaFila(t, () => t.Find("[data-acao=confirmar-pagar]").Click());
         Esperar(t, () => t.FindAll(".sobreposto").Count == 0 && Linhas(t) == 7);
         t.Find("[data-chip=paga]").TextContent.Should().EndWith("2");
@@ -588,7 +588,7 @@ public class ContasNoDesenhoV6Tests : ContextoDasTelas
     {
         var t = Pagar();
         NaFila(t, () => t.Find("[data-acao=lancar]").Click());
-        Esperar(t, () => t.FindAll("#l-credor option").Count > 1);
+        Esperar(t, () => t.FindAll("#l-credor").Count == 1);
         NoPopoutGrande(t.Find("[data-flutuante=lancar]"));
 
         t = Pagar();
@@ -604,7 +604,7 @@ public class ContasNoDesenhoV6Tests : ContextoDasTelas
     {
         var t = Receber();
         NaFila(t, () => t.Find("[data-acao=nova]").Click());
-        Esperar(t, () => t.FindAll("#n-quem option").Count > 1);
+        Esperar(t, () => t.FindAll("#n-quem").Count == 1);
         NoPopoutGrande(t.Find("[data-flutuante=nova]"));
     }
 }
