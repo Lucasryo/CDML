@@ -117,7 +117,7 @@
         {
             if (_atendimento is { PodeEditar: true } atAberto)
             {
-                <Flutuante Aberto="@(_tipo is "receita" or "atestado" or "exame")" OnFechar="FecharAcao" Id="emitir" Tipo="modal modal--acao"
+                <Flutuante Aberto="@(_tipo is "receita" or "atestado" or "exame")" OnFechar="FecharAcao" Id="emitir" Tipo="modal modal--acao modal--detalhe"
                            Titulo="@TituloDaAcao" Subtitulo="@($"{pac.Paciente} · atendimento de hoje")">
                     <Miniatura><Icone Nome="arquivo" /></Miniatura>
                     <ChildContent>

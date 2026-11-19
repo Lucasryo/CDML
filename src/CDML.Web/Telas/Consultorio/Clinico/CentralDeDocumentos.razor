@@ -92,8 +92,8 @@
                                                 <CampoTexto Rotulo="@($"Motivo do cancelamento de {d.Numero}")" Id="@($"{Id}-motivo")" @bind-Valor="_motivo" Exemplo="Dose errada; nova receita emitida"
                                                             Erro="@_r?.Erro("Motivo")" Dica="Não tem volta: quem conferir o código vê que foi cancelado, e o motivo." />
                                                 <div class="linha g-8">
-                                                    <Botao Tipo="perigo" Compacto="true" Enviar="true" RotuloAoGravar="Cancelando…" data-acao="confirmar-cancelamento">Cancelar o documento</Botao>
                                                     <Botao Tipo="texto" Compacto="true" OnClick="() => _cancelando = null">Voltar</Botao>
+                                                    <Botao Tipo="perigo" Compacto="true" Enviar="true" RotuloAoGravar="Cancelando…" data-acao="confirmar-cancelamento">Cancelar o documento</Botao>
                                                 </div>
                                             </form>
                                         </td>
