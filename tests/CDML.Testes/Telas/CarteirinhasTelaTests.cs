@@ -49,8 +49,8 @@ public class CarteirinhasTelaTests : ContextoDasTelas
 
         t.Find("[data-acao=incluir-carteirinha]").Click();
         Esperar(t, () => t.FindAll("#ct-convenio").Count == 1);
-        var convenio = t.Find("#ct-convenio");
-        convenio.Change(convenio.QuerySelectorAll("option").First(o => o.TextContent == "Convênio Fictício A").GetAttribute("value"));
+        NaFila(t, () => t.Find("#ct-convenio").Click());
+        NaFila(t, () => t.FindAll("[data-escolha-popout=ct-convenio] [data-opcao]").First(o => o.TextContent.Contains("Convênio Fictício A", StringComparison.Ordinal)).Click());
         // O aviso só aparece depois que a troca do convênio redesenha o formulário: espera, em vez de procurar na hora.
         Esperar(t, () => t.FindAll("[data-aviso-troca]").Count == 1);
         t.Find("[data-aviso-troca]").TextContent.Should().Contain("0009912345 deste convênio fica desativada");
