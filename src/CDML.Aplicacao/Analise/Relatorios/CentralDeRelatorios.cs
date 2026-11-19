@@ -320,6 +320,7 @@ public sealed class CentralDeRelatorios(
     {
         var ind = await particular.IndicadoresAsync(p.Inicio, p.Fim, ct).ConfigureAwait(false);
         var atraso = await AtrasoDoParticularAsync(ct).ConfigureAwait(false);
+        var pacotes = await PacotesAsync(p, ct).ConfigureAwait(false);
         var profissionais = ind.PorProfissional.Where(x => p.ProfissionalId is null || x.ProfissionalId == p.ProfissionalId).ToList();
 
         var numeros = new List<NumeroDoRelatorio>
@@ -339,14 +340,36 @@ public sealed class CentralDeRelatorios(
                 atraso.Faixas.Select(f => Linha(f.Nome, f.Devedores, f.Parcelas, f.Valor)).ToList(), Linha("Total", atraso.Devedores, atraso.Faixas.Sum(f => f.Parcelas), atraso.Total)),
             new TabelaDoRelatorio("Quem deve (hoje)", Colunas(("Paciente", TipoDaColuna.Texto), ("Parcelas", TipoDaColuna.Inteiro), ("Maior atraso", TipoDaColuna.Dias), ("Vencimento mais antigo", TipoDaColuna.Data), ("Valor", TipoDaColuna.Dinheiro)),
                 atraso.PorDevedor.Select(d => Linha(d.Nome, d.Parcelas, d.MaiorAtrasoEmDias, d.VencimentoMaisAntigo, d.Valor)).ToList(), null, "Nenhum particular em atraso hoje."),
+            new TabelaDoRelatorio("Pacotes no período", Colunas(("Pacote", TipoDaColuna.Texto), ("Vendidos", TipoDaColuna.Inteiro), ("Valor vendido", TipoDaColuna.Dinheiro), ("Sessões usadas", TipoDaColuna.Inteiro)),
+                pacotes.Select(x => Linha(x.Nome, x.Vendidos, x.Valor, x.Sessoes)).ToList(),
+                Linha("Total", pacotes.Sum(x => x.Vendidos), pacotes.Sum(x => x.Valor), pacotes.Sum(x => x.Sessoes)), "Nenhum pacote vendido nem sessão usada no período."),
         ],
         [
             "A inadimplência é a de hoje (a mesma da Régua de cobrança e dos Indicadores); não muda com o período.",
-            "Pacotes vendidos e consumidos: entram quando os pacotes chegarem à main.",
+            "Pacotes: vendidos pela data da venda (sem os cancelados); sessões pela data do atendimento, sem as devolvidas.",
         ],
         ind.PorDia.Count is > 1 and <= 31
             ? new GraficoDoRelatorio("Recebido no balcão por dia.", ind.PorDia.Select(d => d.Dia.Day.ToString(PtBr)).ToList(), ["Recebido"], ind.PorDia.Select(d => (IReadOnlyList<decimal?>)[d.Recebido]).ToList())
             : null);
+    }
+
+    private sealed record PacoteNoRelatorio(string Nome, int Vendidos, decimal Valor, int Sessoes);
+
+    /// <summary>Pacotes vendidos (pela data da venda, sem os cancelados) e sessões usadas (pela data do atendimento, sem as devolvidas) no período.</summary>
+    private async Task<List<PacoteNoRelatorio>> PacotesAsync(PedidoDeRelatorio p, CancellationToken ct)
+    {
+        var vendidos = await Dados.ListarAsync(Dados.Ler<PacoteDoPaciente>()
+            .Where(x => x.CanceladoEm == null && x.VendidoNoDia >= p.Inicio && x.VendidoNoDia <= p.Fim)
+            .Select(x => new { x.Nome, x.Preco }), ct).ConfigureAwait(false);
+        var sessoes = await Dados.ListarAsync(
+            from c in Dados.Ler<ConsumoDePacote>()
+            join x in Dados.Ler<PacoteDoPaciente>() on c.PacoteId equals x.Id
+            join a in Dados.Ler<Agendamento>() on c.AgendamentoId equals a.Id
+            where c.DevolvidoEm == null && c.Dia >= p.Inicio && c.Dia <= p.Fim && (p.ProfissionalId == null || a.ProfissionalId == p.ProfissionalId)
+            select x.Nome, ct).ConfigureAwait(false);
+        return vendidos.Select(v => v.Nome).Concat(sessoes).Distinct(StringComparer.Ordinal).OrderBy(n => n, StringComparer.Ordinal)
+            .Select(n => new PacoteNoRelatorio(n, vendidos.Count(v => v.Nome == n), vendidos.Where(v => v.Nome == n).Sum(v => v.Preco), sessoes.Count(s => s == n)))
+            .ToList();
     }
 
     private sealed record FaixaDoAtraso(string Nome, int? Devedores, int Parcelas, decimal Valor);

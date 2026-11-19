@@ -67,6 +67,8 @@ public class RelatoriosNoBancoTests
         // O particular soma o mesmo dinheiro do balcão.
         var particular = await central.GerarAsync(new PedidoDeRelatorio(TipoDeRelatorio.Particular, inicio, Hoje));
         particular.Numeros.Select(n => n.Valor).OfType<decimal>().Should().Contain(350m);
+        particular.Tabelas.Should().Contain(t => t.Titulo == "Pacotes no período");
+        particular.Avisos.Should().NotContain(a => a.Contains("chegarem à main", StringComparison.Ordinal), "os pacotes já estão na main");
         var atendimentos = await central.GerarAsync(new PedidoDeRelatorio(TipoDeRelatorio.Atendimentos, inicio, Hoje, prof));
         string.Join("|", atendimentos.Numeros.Select(n => $"{n.Rotulo}={n.Valor}")).Should().Contain("1", "um atendido e uma falta no período");
 

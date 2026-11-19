@@ -109,7 +109,7 @@
                             @if (g.Series.Count > 1)
                             {
                                 <div class="legenda">
-                                    @for (var s = 0; s < g.Series.Count; s++) {<span class="legenda__item"><span class="legenda__bloco" style="--c: var(@CoresDaLegenda[s])"></span>@g.Series[s]</span>}
+                                    @for (var s = 0; s < g.Series.Count; s++) {<span class="legenda__item"><span class="@($"legenda__bloco relatorio__serie--{s + 1}")"></span>@g.Series[s]</span>}
                                 </div>
                             }
                         </div>
@@ -156,7 +156,6 @@
 
 @code {
     private static readonly IReadOnlyList<string> ClassesDoGrafico = ["grafico__barra", "grafico__barra--saida"];
-    private static readonly IReadOnlyList<string> CoresDaLegenda = ["--graf-1", "--graf-6"];
     private static readonly IReadOnlyList<Opcao> Pagamentos = [new(nameof(PagamentoDoRelatorio.Particular), "Particular"), new(nameof(PagamentoDoRelatorio.Convenio), "Convênio")];
     private static readonly IReadOnlyList<Opcao> Formas =
         [new(nameof(FormaNoBalcao.Dinheiro), "Dinheiro"), new(nameof(FormaNoBalcao.Pix), "PIX"), new(nameof(FormaNoBalcao.CartaoDeDebito), "Cartão de débito"), new(nameof(FormaNoBalcao.CartaoDeCredito), "Cartão de crédito")];
