@@ -47,6 +47,7 @@ public partial class ConsultorioNoBancoTests
         a.Usuario.Entrar("Enf. Carla Exemplo", [.. DaSala, PermissoesDaTriagem.Triar], enfermeira);
         var fila = await Sala(a).FilaAsync();
         (fila.PorFazer, fila.Feitos).Should().Be((2, 0));
+        (fila.Assinante, fila.SemConselho).Should().Be(("Enf. Carla Exemplo · COREN-SP 654321", false), "o pop-out diz quem assina");
         fila.Itens.Should().OnlyContain(i => i.Alergias.Count == 1 && i.Alergias[0] == "Dipirona", "quem aplica a medicação vê a alergia antes");
 
         (await Sala(a).RegistrarAsync(medicacao, DesfechoNaSala.NaoRealizado, " ")).Campo.Should().Be("observacao", "não realizado pede o motivo");

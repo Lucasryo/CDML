@@ -24,6 +24,8 @@ public class SalaTelaTests : ContextoDasTelas
         NaFila(t, () => comAlergia.QuerySelector("[data-acao=registrar]")!.Click());
         Esperar(t, () => t.FindAll("[data-form-sala]").Count == 1);
         t.Find("[data-aviso-alergia]").TextContent.Should().Contain("Dipirona");
+        t.Find("[data-assina]").TextContent.Should().Contain("COREN-SP");
+        t.Find("[data-acao=confirmar-registro]").TextContent.Should().Contain("Registrar feito na sala");
 
         NaFila(t, () => t.Find("#sala-desfecho").Change("NaoRealizado"));
         NaFila(t, () => t.Find("[data-form-sala]").Submit());
@@ -39,6 +41,6 @@ public class SalaTelaTests : ContextoDasTelas
         camada.WaitForElement("[data-sim]").Click();
         Esperar(t, () => t.FindAll("[data-form-sala]").Count == 0);
         Esperar(t, () => t.Find("[data-numero=por-fazer] [data-conta]").TextContent == "1");
-        t.FindAll("tr[data-procedimento=NaoRealizado]").Should().ContainSingle();
+        t.FindAll("tr[data-procedimento=NaoRealizado]").Should().ContainSingle().Which.TextContent.Should().Contain("O paciente recusou", "o motivo fica na linha");
     }
 }

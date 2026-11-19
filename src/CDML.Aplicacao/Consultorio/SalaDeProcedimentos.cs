@@ -37,7 +37,9 @@ public sealed record ProcedimentoNaSala(
     DateTimeOffset? RegistradaEm);
 
 /// <summary>A sala de hoje: o que falta fazer primeiro (pelo risco da triagem e pela hora em que foi marcado), depois o que já saiu.</summary>
-public sealed record FilaDaSala(DateOnly Hoje, IReadOnlyList<ProcedimentoNaSala> Itens)
+/// <param name="Assinante">Quem está registrando, como vai no registro ("Enf. Nome · COREN-SP 123"); nulo sem profissional ligado.</param>
+/// <param name="SemConselho">O profissional ligado não tem o número no conselho: "feito na sala" vai ser recusado.</param>
+public sealed record FilaDaSala(DateOnly Hoje, IReadOnlyList<ProcedimentoNaSala> Itens, string? Assinante = null, bool SemConselho = false)
 {
     public int PorFazer => Itens.Count(i => i.Desfecho is null);
 
@@ -98,9 +100,17 @@ public sealed class ServicoDaSala(IDadosDoFinanceiro dados, IUsuarioAtual usuari
                 P = p, a.PacienteId, c.Nome, NomeSocial = f == null ? null : f.NomeSocial, Nascimento = f == null ? null : f.DataDeNascimento, Profissional = pr.Nome,
                 Risco = t == null ? (ClassificacaoDeRisco?)null : t.Classificacao, E = e,
             }, ct).ConfigureAwait(false);
+        var eu = await ProfissionalDoUsuarioAsync(ct).ConfigureAwait(false);
+        var registro = eu is { } e1
+            ? await Dados.PrimeiroAsync(Dados.Ler<ProfissionalDaClinica>().Where(p => p.Id == e1.Id)
+                .Select(p => new { p.Conselho, p.NumeroNoConselho, p.UfDoConselho }), ct).ConfigureAwait(false)
+            : null;
+        var conselho = registro is null ? string.Empty : RegrasDaTriagem.Registro(registro.Conselho, registro.NumeroNoConselho, registro.UfDoConselho);
+        var assinante = eu is { } e2 ? (conselho.Length > 0 ? $"{e2.Nome} · {conselho}" : e2.Nome) : null;
+        var semConselho = eu is not null && conselho.Length == 0;
         if (linhas.Count == 0)
         {
-            return new FilaDaSala(hoje, []);
+            return new FilaDaSala(hoje, [], assinante, semConselho);
         }
 
         // As alergias ativas vão junto: quem aplica medicação precisa ver antes (a lista é do prontuário; a sala tem a permissão).
@@ -118,6 +128,6 @@ public sealed class ServicoDaSala(IDadosDoFinanceiro dados, IUsuarioAtual usuari
             .ThenBy(i => i.Risco ?? ClassificacaoDeRisco.NaoUrgente)
             .ThenBy(i => i.MarcadoEm)
             .ToList();
-        return new FilaDaSala(hoje, itens);
+        return new FilaDaSala(hoje, itens, assinante, semConselho);
     }
 }

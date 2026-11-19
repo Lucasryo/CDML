@@ -42,7 +42,7 @@ public sealed class SalaDaPrevia
                         feito ? "Enf. Carla Exemplo" : null, feito && r.Desfecho == DesfechoNaSala.Feito ? "COREN-SP 000000" : null, feito ? r.Em : null);
                 })
                 .OrderBy(i => i.Desfecho is null ? 0 : 1).ThenBy(i => i.Risco ?? ClassificacaoDeRisco.NaoUrgente).ThenBy(i => i.MarcadoEm).ToList();
-            return Task.FromResult(new FilaDaSala(relogio.Hoje, itens));
+            return Task.FromResult(new FilaDaSala(relogio.Hoje, itens, "Enf. Carla Exemplo · COREN-SP 000000"));
         }
 
         public Task<ResultadoDaAcao> RegistrarAsync(Guid procedimentoId, DesfechoNaSala desfecho, string? observacao, CancellationToken ct = default)

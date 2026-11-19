@@ -56,7 +56,7 @@
                             <td>
                                 @if (i.Desfecho is { } d)
                                 {
-                                    <Celula Sub="@($"{i.RegistradaPor} · {Formato.Hora(i.RegistradaEm!.Value)}")"><Selo Texto="@ExecucaoNaSala.Rotulo(d)" Tipo="@(d == DesfechoNaSala.NaoRealizado ? "atencao" : "sucesso")" /></Celula>
+                                    <Celula Sub="@Registro(i)"><Selo Texto="@ExecucaoNaSala.Rotulo(d)" Tipo="@(d == DesfechoNaSala.NaoRealizado ? "atencao" : "sucesso")" /></Celula>
                                 }
                                 else
                                 {
@@ -79,6 +79,7 @@
         @if (_aberto is { } a)
         {
             <form class="pilha g-16" id="sala-form" @onsubmit="RegistrarAsync" @onsubmit:preventDefault data-form-sala>
+                @if (_leitura.Dado is { SemConselho: true }) {<Aviso Tipo="atencao" data-sem-conselho>O seu cadastro de profissional está sem o COREN: "Feito na sala" vai ser recusado. Peça à gerência para completar.</Aviso>}
                 @if (a.Alergias.Count > 0) {<Aviso Tipo="erro" data-aviso-alergia>Alergia registrada: @string.Join(", ", a.Alergias). Confira antes de aplicar qualquer medicação.</Aviso>}
                 <CampoSelecao Rotulo="O que aconteceu" Id="sala-desfecho" Opcoes="Desfechos" Valor="@_desfecho.ToString()"
                               ValorChanged="v => _desfecho = Enum.TryParse<DesfechoNaSala>(v, out var d) ? d : DesfechoNaSala.Feito" Erro="@_r?.Erro("Desfecho")" />
@@ -86,12 +87,13 @@
                             Opcional="@(_desfecho != DesfechoNaSala.NaoRealizado)" Exemplo="@(_desfecho == DesfechoNaSala.NaoRealizado ? "O paciente recusou" : "Local, via, lote do material")"
                             Erro="@(_r?.Erro("Observacao") ?? _r?.Erro("Conselho"))" />
                 @if (_r is { Ok: false, Erros.Count: 0 } recusa) {<Aviso Tipo="erro" data-recusa>@recusa.Mensagem</Aviso>}
+                @if (_leitura.Dado?.Assinante is { } quem) {<p class="t-12 suave" data-assina>Assina: @quem</p>}
             </form>
         }
     </ChildContent>
     <Rodape>
-        <Botao Tipo="texto" OnClick="Fechar">Voltar</Botao>
-        <Botao Tipo="principal" form="sala-form" Enviar="true" RotuloAoGravar="Gravando…" data-acao="confirmar-registro">Registrar</Botao>
+        <Botao Tipo="texto" OnClick="Fechar">Cancelar</Botao>
+        <Botao Tipo="principal" form="sala-form" Enviar="true" RotuloAoGravar="Gravando…" data-acao="confirmar-registro">@($"Registrar {ExecucaoNaSala.Rotulo(_desfecho).ToLowerInvariant()}")</Botao>
     </Rodape>
 </Flutuante>
 
@@ -158,6 +160,11 @@
         }
         finally { _gravando = false; }
     }
+
+    /// <summary>Quem registrou, com o COREN, a hora e, no não realizado, o motivo.</summary>
+    private static string Registro(ProcedimentoNaSala i) =>
+        string.Join(" · ", new[] { i.RegistradaPor, i.RegistroNoConselho is { Length: > 0 } c ? c : null, i.RegistradaEm is { } em ? Formato.Hora(em) : null,
+            i.Desfecho == DesfechoNaSala.NaoRealizado ? i.Observacao : null }.OfType<string>());
 
     private static string Sub(ProcedimentoNaSala i) => i.Idade is { } n ? $"{n} anos" : string.Empty;
 }
