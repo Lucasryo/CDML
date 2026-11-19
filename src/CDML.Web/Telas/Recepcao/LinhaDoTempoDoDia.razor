@@ -54,7 +54,7 @@
                                     var dica = $"{horario} · {t.Paciente} · {situacao}" + (t.Encaixe ? " (encaixe)" : "");
                                     <button type="button" role="listitem" class="@classe" style="--ini: @(ini); --larg: @(larg)"
                                             title="@dica" aria-label="@($"{horario}, {t.Paciente}, {situacao}")"
-                                            @onclick="() => OnEscolher.InvokeAsync(trecho.AgendamentoId!.Value)" data-trecho="agendamento" data-situacao="@t.Situacao">@Primeiro(t.Paciente)</button>
+                                            @onclick="() => OnEscolher.InvokeAsync(trecho.AgendamentoId!.Value)" data-trecho="agendamento" data-situacao="@t.Situacao">@if (X(t.Fim) - X(t.Inicio) >= LarguraParaONome) {<span class="trecho__nome" aria-hidden="true">@Primeiro(t.Paciente)</span>}</button>
                                     break;
                                 case TipoDeTrecho.Livre:
                                     var classeLivre = t.NaEspera > 0 ? "trecho trecho--livre trecho--espera" : "trecho trecho--livre";
@@ -96,6 +96,13 @@
 
     /// <summary>A pessoa clicou num atendimento: a tela abre o paciente na fila.</summary>
     [Parameter] public EventCallback<Guid> OnEscolher { get; set; }
+
+    /// <summary>
+    /// A parte do dia (em %) a partir da qual o trecho mostra o primeiro nome. Abaixo disso, só a cor: "O…", "H…" não dizem
+    /// nada, e o nome, o horário e a situação continuam na dica e no leitor de tela (UX, 19/11/2026: o Meu dia de 08 às 23 h
+    /// cortava todos os nomes).
+    /// </summary>
+    public const double LarguraParaONome = 6;
 
     private static string? Primeiro(string? nome) => nome?.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
 }

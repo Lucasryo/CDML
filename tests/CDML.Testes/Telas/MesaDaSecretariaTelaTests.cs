@@ -159,6 +159,9 @@ public class MesaDaSecretariaTelaTests : ContextoDasTelas
         t.Find("[data-proxima-hora]").TextContent.Should().StartWith("Na próxima hora:");
         t.FindAll("[data-trecho=agendamento]").Should().OnlyContain(b => !string.IsNullOrEmpty(b.GetAttribute("aria-label")));
 
+        t.FindAll("[data-trecho=agendamento]").Where(b => b.QuerySelector(".trecho__nome") is null)
+            .Should().OnlyContain(b => !string.IsNullOrEmpty(b.GetAttribute("title")), "o trecho estreito não mostra \"O…\": o nome fica na dica e no leitor de tela");
+        t.FindAll("[data-trecho=agendamento] .trecho__nome").Should().OnlyContain(n => n.TextContent.Length > 1, "quando aparece, o nome é legível");
         var algum = t.FindAll("[data-trecho=agendamento]").First(b => b.GetAttribute("aria-label")!.Contains("Helena", StringComparison.Ordinal));
         NaFila(t, () => algum.Click());
         Esperar(t, () => t.FindAll("tr[data-linha]").Count > 0);

@@ -52,6 +52,9 @@
 .linha-tempo__grade { display: grid; grid-template-columns: var(--larg-160) minmax(var(--larg-480), 1fr); gap: var(--esp-8) var(--esp-16); align-items: center; }
 .linha-tempo__eixo { position: relative; height: var(--controle-24); font: var(--tipo-meta); color: var(--cor-texto-suave); font-variant-numeric: var(--numeros); }
 .linha-tempo__hora { position: absolute; left: var(--x); transform: translateX(-50%); white-space: nowrap; }
+/* A primeira e a última hora não passam da borda da régua (a última "23:00" saía cortada; UX, 19/11/2026). */
+.linha-tempo__hora:first-child { transform: none; }
+.linha-tempo__hora:last-child { transform: translateX(-100%); }
 .linha-tempo__nome { display: flex; flex-direction: column; min-width: 0; }
 .linha-tempo__nome > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .linha-tempo__raia { position: relative; height: var(--controle-40); border-radius: var(--raio-8); background: var(--cor-superficie-2); }
