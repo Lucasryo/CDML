@@ -1,0 +1,14 @@
+/* CDML · tela Estoque. Só arranjo sobre os componentes do design system (tabela, selo, pop-out, campo). Só var(--…). */
+
+/* A lista na largura toda; a linha inteira abre o pop-out grande do item (padrão do dono, 19/11). */
+.tabela--clicavel tbody tr { cursor: pointer; transition: background-color var(--mov-rapido) var(--curva-padrao); }
+.tabela--clicavel tbody tr:hover { background: var(--cor-hover); }
+.link-linha { display: block; width: 100%; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.link-linha:focus-visible { outline: var(--traco-2) solid var(--cor-foco); outline-offset: var(--traco-2); border-radius: var(--raio-4); }
+
+/* Uma linha da nota: item, quantidade, custo, lote e validade lado a lado. */
+.grade--5 { display: grid; grid-template-columns: minmax(0, 2fr) repeat(4, minmax(0, 1fr)); gap: var(--esp-16); align-items: start; }
+.estoque__linha + .estoque__linha { padding-top: var(--esp-8); border-top: var(--traco-1) solid var(--cor-fio); }
+
+/* Pop-out grande de detalhe, enquanto o #49 do Design não está na main (mesma regra dele). */
+.modal--acao.modal--detalhe { width: var(--larg-960); max-width: calc(100% - var(--esp-64)); }

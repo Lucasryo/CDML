@@ -151,6 +151,13 @@ public sealed partial class RecepcaoDaPrevia
         return new TabelaDoParticularSobreOMotor(new ServicoDaTabelaDoParticular(dados, usuario, relogio));
     }
 
+    /// <summary>O estoque na prévia: o motor de verdade sobre os insumos fictícios.</summary>
+    public CDML.Aplicacao.Financeiro.Estoque.ServicoDeEstoque Estoque(IServiceProvider sp)
+    {
+        var (dados, usuario, relogio) = Partes(sp);
+        return new CDML.Aplicacao.Financeiro.Estoque.ServicoDeEstoque(dados, usuario, relogio);
+    }
+
     private static IGeradorDePix Pix(IServiceProvider sp) => sp.GetService<IGeradorDePix>() ?? new CDML.Integracoes.Pix.GeradorDePixEstatico();
 
     private (DadosEmMemoria, IUsuarioAtual, IRelogio) Partes(IServiceProvider sp)
@@ -164,6 +171,7 @@ public sealed partial class RecepcaoDaPrevia
                 BalcaoDaPrevia.Semear(_dados, relogio.Hoje, _calendario, Pix(sp));
                 SemearAniversarios(_dados, relogio.Hoje, relogio.Agora);
                 RecibosDaPrevia.Semear(_dados, relogio.Hoje);
+                EstoqueDaPrevia.Semear(_dados, relogio.Hoje, relogio.Agora);
             }
         }
 
