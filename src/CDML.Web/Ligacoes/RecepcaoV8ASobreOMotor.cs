@@ -8,30 +8,9 @@ public sealed class RecepcaoV8ASobreOMotor(IServicoDaRecepcaoV8A servico) : IRec
 {
     private static readonly Dictionary<string, string> Campos = new()
     {
-        ["nome"] = "Nome", ["sala"] = "Sala", ["senha"] = "Senha", ["paciente"] = "Paciente", ["itens"] = "Itens", ["desconto"] = "Desconto",
+        ["nome"] = "Nome", ["paciente"] = "Paciente", ["itens"] = "Itens", ["desconto"] = "Desconto",
         ["validade"] = "Validade", ["observacao"] = "Observacao", ["orcamento"] = "Orcamento", ["agendamento"] = "Agendamento", ["foto"] = "Foto",
     };
-
-    public Task<FilaDeSenhas> SenhasAsync(CancellationToken ct = default) => servico.SenhasAsync(ct);
-
-    public async Task<SenhaEmitidaNaTela> EmitirSenhaAsync(string? nome, Guid? pacienteId, bool preferencial, CancellationToken ct = default)
-    {
-        var r = await servico.EmitirSenhaAsync(nome, pacienteId, preferencial, ct);
-        return r.Sucesso && r.Valor is { } s
-            ? new SenhaEmitidaNaTela(ResultadoDaAcao.Feito($"Senha {s.Codigo} emitida", s.Id), s)
-            : new SenhaEmitidaNaTela(Traducao.Acao(r, string.Empty, Campos), null);
-    }
-
-    public async Task<ResultadoDaAcao> ChamarSenhaAsync(Guid senhaId, string? sala, CancellationToken ct = default)
-    {
-        var r = await servico.ChamarSenhaAsync(senhaId, sala, ct);
-        return r.Sucesso && r.Valor is { } c ? ResultadoDaAcao.Feito($"Senha {c.Codigo} · {c.Nome} · {c.Sala} no painel", c.Id) : Traducao.Acao(r, string.Empty, Campos);
-    }
-
-    public async Task<ResultadoDaAcao> EncerrarSenhaAsync(Guid senhaId, bool atendida, CancellationToken ct = default) =>
-        Traducao.Acao(await servico.EncerrarSenhaAsync(senhaId, atendida, ct), atendida ? "Senha atendida" : "Senha encerrada: desistiu", Campos);
-
-    public Task<IReadOnlyList<SenhaNoPainel>> SenhasNoPainelAsync(CancellationToken ct = default) => servico.SenhasNoPainelAsync(ct);
 
     public Task<IReadOnlyList<OrcamentoNaTela>> OrcamentosAsync(CancellationToken ct = default) => servico.OrcamentosAsync(ct);
 
