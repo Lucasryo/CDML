@@ -174,8 +174,8 @@ public sealed partial class RoteiroDoDiaDaClinicaTests(AmbienteDosRobos ambiente
         }, "recepção cadastra");
 
         // ───── 1b. Enfermagem tria quem chegou (perfil Enfermagem, Consultório > Triagem) ─────
-        // A prévia tem a fila fictícia da triagem (TriagemDaPrevia: quatro chegadas, uma já triada), separada da agenda da
-        // prévia; por isso a enfermagem tria a primeira pessoa ainda sem triagem, não a paciente que a recepção cadastrou.
+        // A fila da triagem é a de quem chegou na Recepção do dia (B15); a enfermagem tria a primeira pessoa ainda sem triagem
+        // (pode ou não ser a paciente que a recepção cadastrou neste roteiro).
         // Não depende das etapas anteriores: o médico segue mesmo se a triagem falhar.
         await Etapa("enfermagem tria", async () =>
         {
