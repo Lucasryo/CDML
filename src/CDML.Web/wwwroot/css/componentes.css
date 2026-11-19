@@ -596,6 +596,8 @@ textarea.entrada { height: auto; min-height: var(--alt-120); padding: var(--esp-
 .flutua__cab p { color: var(--cor-texto-suave); margin-top: var(--esp-4); }
 .flutua__corpo { flex: 1; overflow-y: auto; padding: var(--esp-8) var(--esp-24) var(--esp-24); display: flex; flex-direction: column; gap: var(--esp-24); }
 .flutua__pe { display: flex; justify-content: flex-end; align-items: center; gap: var(--esp-8); padding: var(--esp-16) var(--esp-24); border-top: var(--traco-1) solid var(--cor-borda); }
+/* A ação principal fica sempre por último, à direita, qualquer que seja a ordem no código (Cancelar e as secundárias antes). */
+.flutua__pe .botao--principal { order: 1; }
 .modal--dialogo .flutua__pe { border-top: 0; padding-top: 0; }
 
 /* Comando global (Ctrl+K / ⌘K) */

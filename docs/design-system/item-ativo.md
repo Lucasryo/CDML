@@ -20,6 +20,10 @@ Regras:
 - **Nenhuma faixa lateral.** Nem `border-left` colorido, nem `box-shadow: inset 4px 0 0`, nem `::before` vertical colado à
   borda de um elemento arredondado. Para destacar uma nota, um alerta ou um item: fundo (`--cor-superficie-2`,
   `--cor-acao-suave`, `--cor-erro-fundo`, `--cor-atencao-fundo`), cor do texto, um ponto ou um selo.
+- **O que NÃO é faixa lateral:** o fio de 1 px que separa colunas de uma grade (colunas da agenda, números do topo,
+  a conferência da guia). É divisória de estrutura, cinza, dos dois lados do conteúdo, nunca o destaque de um item.
+- **Bloco da agenda:** a situação é o fundo e o contorno inteiro de 1 px na cor da situação (confirmado, chegou, em
+  atendimento, atendido, faltou); o encaixe é o contorno tracejado. Sem a barra de 4 px à esquerda.
 - **Dois sinais, nunca três.**
 - **Tokens:** `--indicador-ativo` (4 px, o traço da aba) e `--indicador-ponto` (8 px, o ponto do chip).
 - **Estado no HTML:** `aria-current`, `aria-selected` ou `aria-pressed`, nunca uma classe só visual.
