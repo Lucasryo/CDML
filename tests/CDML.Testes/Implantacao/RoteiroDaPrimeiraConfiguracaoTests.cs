@@ -54,7 +54,10 @@ public class RoteiroDaPrimeiraConfiguracaoTests : ContextoDasTelas
     public void Com_a_conta_do_caixa_o_que_falta_do_pagamento_se_resolve_na_tabela_do_particular()
     {
         var r = RoteiroDaPrimeiraConfiguracao.Avaliar(Tudo with { FormasDoBalcaoQueFaltam = ["a conta do PIX"] });
-        r.Passos.Single(p => p.Id == "pagamento").Should().Match<PassoDaConfiguracao>(p => p.Endereco == "configuracao/particular" && p.Frase == "Falta a conta do PIX.");
+        r.Passos.Single(p => p.Id == "pagamento").Should().Match<PassoDaConfiguracao>(p => p.Endereco == "configuracao/particular?aba=contas" && p.Frase == "Falta a conta do PIX.");
+        // B20 (bug bounty v13): cada passo abre na aba ou no editor que resolve o passo, não na primeira aba da tela.
+        r.Passos.Single(p => p.Id == "clinica").Endereco.Should().Be("configuracao/integracoes?aba=clinica");
+        r.Passos.Single(p => p.Id == "agenda").Endereco.Should().Be("recepcao/agenda?acao=grade");
     }
 
     [Fact]
