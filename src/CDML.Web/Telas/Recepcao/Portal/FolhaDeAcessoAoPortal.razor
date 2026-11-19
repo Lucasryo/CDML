@@ -1,0 +1,60 @@
+@page "/recepcao/pacientes/{Id:guid}/acesso-ao-portal"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(CDML.Aplicacao.Recepcao.PermissoesDaRecepcao.CadastrarPaciente)]
+@using CDML.Aplicacao.Portal
+@implements IDisposable
+@inject CofreDaFolhaDeAcesso Cofre
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+@inject ILogger<FolhaDeAcessoAoPortal> Log
+@inject Notificacoes Notificacoes
+@* A folha de acesso ao portal do paciente, em A4: usuário, senha provisória e o que fazer no primeiro acesso. A senha vem do
+   cofre da conexão (só existe logo depois de gerada) e some ao sair desta página. *@
+
+<PageTitle>Folha de acesso ao portal · CDML</PageTitle>
+<CabecalhoDaPagina Titulo="Folha de acesso ao portal" Serve="Entregue impressa ao paciente: o usuário e a senha provisória do portal." />
+
+@if (_acesso is not { } a)
+{
+    <EstadoVazio Titulo="A senha não está mais disponível" Texto="Por segurança, a senha provisória aparece só logo depois de gerada. Abra o paciente e use &quot;Gerar nova senha&quot;.">
+        <Acoes><Botao Href="recepcao/pacientes">Voltar aos pacientes</Botao></Acoes>
+    </EstadoVazio>
+}
+else
+{
+    <div class="declaracao-acoes">
+        <Botao Tipo="principal" Icone="arquivo" OnClick="ImprimirAsync" data-acao="imprimir">Imprimir</Botao>
+        <Botao Href="recepcao/pacientes">Voltar aos pacientes</Botao>
+    </div>
+    <article class="declaracao folha-de-acesso" aria-label="@($"Folha de acesso ao portal de {a.Paciente}")" data-folha-de-acesso>
+        <header class="declaracao__cab"><Logotipo /><span class="t-12 suave">Portal do paciente</span></header>
+        <h2>Seu acesso ao portal</h2>
+        <p class="declaracao__texto">@a.Paciente, pelo portal você vê e marca consultas, baixa receitas, atestados e recibos e paga por PIX.</p>
+        <dl class="dados folha-de-acesso__dados">
+            <dt>Endereço</dt><dd class="num">@Endereco</dd>
+            <dt>Usuário</dt><dd class="num forte" data-usuario>@a.Usuario</dd>
+            <dt>Senha provisória</dt><dd class="num forte folha-de-acesso__senha" data-senha>@a.Senha</dd>
+        </dl>
+        <p class="declaracao__texto">No primeiro acesso, o portal pede para você criar uma senha nova, só sua. Depois disso, esta senha não vale mais.</p>
+        <p class="declaracao__texto">Guarde esta folha em lugar seguro e não a entregue a outra pessoa. Esqueceu a senha? Peça uma nova na recepção.</p>
+        <footer class="declaracao__rodape">Gerada para @a.Paciente. A clínica nunca pede a sua senha por telefone ou mensagem.</footer>
+    </article>
+}
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+
+    private AcessoGerado? _acesso;
+
+    private string Endereco => Nav.BaseUri.TrimEnd('/') + "/portal";
+
+    protected override void OnParametersSet() => _acesso = Cofre.Ler(Id);
+
+    private async Task ImprimirAsync()
+    {
+        try { await JS.InvokeVoidAsync("print"); }
+        catch (JSException ex) { Log.LogWarning(ex, "Folha de acesso: o navegador recusou a impressão"); Notificacoes.Erro("A impressão não abriu. Use Ctrl+P."); }
+    }
+
+    // Ao sair da folha, a senha some da memória: imprimir de novo pede uma nova senha.
+    public void Dispose() => Cofre.Esquecer();
+}

@@ -88,7 +88,7 @@ public static class RegistroDasIntegracoes
         catch (InvalidOperationException ex)
         {
             throw new InvalidOperationException(
-                "Email:Modo (variável Email__Modo) só aceita Desligado, Arquivo ou Resend.", ex);
+                "Email:Modo (variável Email__Modo) só aceita Desligado, Arquivo, Resend ou Smtp.", ex);
         }
 
         servicos.Configure<OpcoesDeEmail>(secao);
@@ -106,6 +106,9 @@ public static class RegistroDasIntegracoes
                 break;
             case ModoDeEmail.Resend:
                 servicos.AddSingleton<IEnvioDeEmail, EmailPeloResend>();
+                break;
+            case ModoDeEmail.Smtp:
+                servicos.AddSingleton<IEnvioDeEmail, EmailPorSmtp>();
                 break;
             default:
                 servicos.AddSingleton<IEnvioDeEmail, EmailDesligado>();
