@@ -1291,7 +1291,7 @@ body:has(.sobreposto:not([data-fantasma])) .pilha-de-avisos { z-index: var(--z-v
 
 /* ================= Pop-out de escolha (CampoEscolha; docs/design-system/padroes-de-ux.md) =================
    O campo da v6 (.escolha) abre, logo abaixo, um pop-out grande com busca e a lista: cada opção com nome, apoio e selo;
-   a escolhida com dois sinais, a lagoa clara e a barra do item ativo (docs/design-system/item-ativo.md); na grade, o ✓ no lugar da barra. Na grade (horários), pílulas lado a lado. */
+   a escolhida com dois sinais, fundo em lagoa clara e texto em lagoa, sem faixa lateral (decisão do dono, 19/11; docs/design-system/item-ativo.md); na grade, o ✓ e o fio em lagoa. Na grade (horários), pílulas lado a lado. */
 .campo-escolha { display: flex; width: 100%; }
 .campo-escolha__valor { display: flex; align-items: baseline; gap: var(--esp-8); min-width: 0; overflow: hidden; }
 .campo-escolha__valor > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1318,12 +1318,10 @@ body:has(.sobreposto:not([data-fantasma])) .pilha-de-avisos { z-index: var(--z-v
 .campo-escolha__busca:focus-within ~ .campo-escolha__lista .campo-escolha__opcao--ativa { outline: var(--traco-2) solid var(--cor-foco); outline-offset: calc(-1 * var(--traco-2)); }
 .campo-escolha__opcao--escolhida { background: var(--cor-acao-suave); }
 .campo-escolha__opcao--escolhida .campo-escolha__rotulo { color: var(--cor-acao-texto); }
-.campo-escolha__opcao--escolhida::before { content: ""; position: absolute; left: 0; top: var(--esp-8); bottom: var(--esp-8); width: var(--indicador-ativo); border-radius: var(--raio-pilula); background: var(--cor-acao); }
 .campo-escolha__opcao--fora { cursor: not-allowed; }
 .campo-escolha__opcao--fora .campo-escolha__rotulo { color: var(--cor-texto-suave); }
 .campo-escolha__lista--grade .campo-escolha__opcao { min-height: var(--controle-32); padding: 0 var(--esp-16); border: var(--traco-1) solid var(--cor-borda); border-radius: var(--raio-pilula); font-variant-numeric: var(--numeros); }
 .campo-escolha__lista--grade .campo-escolha__opcao--escolhida { border-color: var(--cor-acao); }
-.campo-escolha__lista--grade .campo-escolha__opcao--escolhida::before { content: none; }
 .campo-escolha__lista--grade .campo-escolha__texto { flex: none; }
 .campo-escolha__nada { margin: 0; padding: var(--esp-16) 0; font: var(--tipo-corpo); color: var(--cor-texto-suave); text-align: center; }
 @media (prefers-reduced-motion: reduce) { .campo-escolha__opcao { transition: none; } }
