@@ -9,8 +9,8 @@
    aqui. Os atendimentos vêm em ordem de data, com a evolução inteira e os adendos; depois os documentos e os anexos (só o nome). *@
 
 <PageTitle>Cópia do prontuário · CDML</PageTitle>
-<CabecalhoDaPagina Titulo="Cópia do prontuário" Serve="O prontuário inteiro do paciente em folha A4, para entregar a ele. Gerar fica registrado em Quem leu o prontuário."
-                   Voltar="@($"recepcao/pacientes?paciente={PacienteId}")" RotuloDoVoltar="Voltar à ficha" />
+<CabecalhoDaPagina Titulo="Cópia do prontuário" Serve="O prontuário inteiro em A4, para entregar ao paciente."
+                   Voltar="@($"pacientes/{PacienteId}")" RotuloDoVoltar="Voltar à ficha" />
 
 @if (_carregando)
 {
@@ -23,15 +23,13 @@ else if (_falhou)
 }
 else if (_r is { Ok: false } || _copia is null)
 {
-    <EstadoVazio Titulo="A cópia não foi gerada" Texto="@(_r?.Mensagem ?? "Paciente não encontrado.")">
-        <Acoes><Botao Href="@($"recepcao/pacientes?paciente={PacienteId}")">Voltar à ficha</Botao></Acoes>
-    </EstadoVazio>
+    @* Recusa (sem permissão, sem profissional ligado, paciente que não existe): é erro com o que fazer, não "nada aqui". *@
+    <Aviso Tipo="erro" data-recusa-da-copia>@(_r?.Mensagem ?? "Paciente não encontrado: volte à ficha e abra de novo.") Só quem lê o prontuário gera a cópia; peça a um profissional da clínica.</Aviso>
 }
 else
 {
     var c = _copia;
     <div class="declaracao-acoes">
-        <Botao Href="@($"recepcao/pacientes?paciente={PacienteId}")">Voltar à ficha</Botao>
         <Botao Tipo="principal" Icone="arquivo" OnClick="ImprimirAsync" data-acao="imprimir">Imprimir</Botao>
     </div>
     <article class="declaracao documento-clinico" aria-label="Cópia do prontuário" data-copia-do-prontuario>
@@ -77,7 +75,7 @@ else
             }
         </section>
 
-        <p class="t-12 suave" data-gerada-por>Cópia gerada por @c.GeradaPor em @Formato.DataHora(c.GeradaEm), a pedido do paciente. Os documentos com número se conferem pelo código na Central de documentos.</p>
+        <p class="t-12 suave" data-gerada-por>Cópia gerada por @c.GeradaPor em @Formato.DataHora(c.GeradaEm), a pedido do paciente.</p>
     </article>
 }
 

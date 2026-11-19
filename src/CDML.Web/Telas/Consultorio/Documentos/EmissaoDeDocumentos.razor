@@ -101,7 +101,7 @@
                                     <div><Botao Tipo="principal" Icone="arquivo" Href="@($"consultorio/imprimir/{_atendimento.Id}?doc=declaracao")" data-acao="emitir-declaracao">Emitir declaração</Botao></div>
                                     break;
                                 case "outros":
-                                    <DocumentosDoAtendimento AtendimentoId="_atendimento.Id" PodeEditar="true" Extras="_extras" AoEmitir="DepoisDeEmitirAsync" />
+                                    <DocumentosDoAtendimento AtendimentoId="_atendimento.Id" Paciente="@_atendimento.Paciente" PodeEditar="true" Extras="_extras" AoEmitir="DepoisDeEmitirAsync" />
                                     break;
                                 default:
                                     <p class="t-12 suave">Escolha qual documento emitir.</p>
@@ -318,7 +318,7 @@
     {
         if (_atendimento is not { } a) return;
         if (!int.TryParse(_dias, out var dias)) { _r = ResultadoDaAcao.Recusado("Nada foi gravado.", new Dictionary<string, string> { ["Dias"] = "Quantos dias? Só o número." }); return; }
-        if (!await Dialogos.ConfirmarAsync($"Emitir atestado de {dias} {(dias == 1 ? "dia" : "dias")} para {a.Paciente}?",
+        if (dias >= 0 && !await Dialogos.ConfirmarAsync($"Emitir atestado {(dias == 0 ? "do período do atendimento" : $"de {dias} {(dias == 1 ? "dia" : "dias")}")} para {a.Paciente}?",
                 $"Sai com número e {(_cidAutorizado && !string.IsNullOrWhiteSpace(_cid) ? "com o CID" : "sem CID")}; depois só se cancela na Central de documentos.", "Emitir atestado", perigo: true)) return;
         var r = await Servico.EmitirAtestadoAsync(a.Id, new AtestadoInformado(dias, string.IsNullOrWhiteSpace(_cid) ? null : _cid.Trim(), _cidAutorizado, null));
         _r = r.Resultado.Ok ? null : r.Resultado;
@@ -335,7 +335,7 @@
     {
         if (_atendimento is not { } a) return;
         if (!string.IsNullOrWhiteSpace(_exame) && !await Dialogos.ConfirmarAsync($"Pedir {_exame.Trim()} para {a.Paciente}?",
-                "O pedido vai para a recepção encaminhar e entra no impresso; para desfazer, cancele na Central de documentos.", "Pedir exame", perigo: true)) return;
+                "O pedido vai para a recepção encaminhar e entra no impresso; para desfazer, cancele na Central de documentos.", "Pedir exame")) return;
         _r = await Servico.PedirExameAsync(a.Id, new PedidoDeExameInformado(null, _exame, _indicacao));
         if (!_r.Ok) return;
         Notificacoes.Sucesso(_r.Mensagem);

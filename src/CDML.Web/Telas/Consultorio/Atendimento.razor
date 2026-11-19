@@ -215,7 +215,7 @@ else
                     <CampoTexto Rotulo="Orientações" Id="at-orientacoes" @bind-Valor="_orientacoes" Opcional="true" />
                     <CDML.Web.Telas.Consultorio.Clinico.AlertaDeAlergiaNaReceita Alertas="_alertas" AoConfirmar="() => PrescreverAsync(true)" AoRevisar="() => _alertas = []" />
                     <div class="linha g-8">
-                        <Botao OnClick="() => PrescreverAsync(false)" RotuloAoGravar="Gerando…" Desabilitado="string.IsNullOrWhiteSpace(_itens)" data-acao="gerar-receita">Gerar receita</Botao>
+                        <Botao OnClick="() => PrescreverAsync(false)" RotuloAoGravar="Emitindo…" Desabilitado="string.IsNullOrWhiteSpace(_itens)" data-acao="gerar-receita">Emitir receita</Botao>
                         <span class="ancora"><Botao Tipo="texto" Compacto="true" OnClick="() => _novoModelo = string.Empty" Desabilitado="string.IsNullOrWhiteSpace(_itens)" data-acao="salvar-modelo">Salvar como modelo</Botao>
                             <PopOut Aberto="_novoModelo is not null" OnFechar="() => _novoModelo = null" Rotulo="Salvar como modelo">
                                 <form class="pilha g-16" @onsubmit="SalvarModeloAsync" @onsubmit:preventDefault>
@@ -273,7 +273,7 @@ else
             <ProcedimentosDoAtendimento Atendimento="a" />
             <RetornoDoAtendimento Atendimento="a" />
             @* v8: laudo, encaminhamento, termo de consentimento e receita de controle especial. *@
-            <DocumentosDoAtendimento AtendimentoId="a.Id" PodeEditar="a.PodeEditar" Extras="_extras" AoEmitir="CarregarExtrasAsync" />
+            <DocumentosDoAtendimento AtendimentoId="a.Id" Paciente="@a.Paciente" PodeEditar="a.PodeEditar" Extras="_extras" AoEmitir="CarregarExtrasAsync" />
 
             <section class="cartao pilha g-16" aria-labelledby="at-anexos" data-anexos>
                 <h2 id="at-anexos" class="cartao__titulo">Arquivos deste atendimento</h2>
@@ -537,7 +537,7 @@ else
     {
         if (_a is not { } a) return;
         if (!int.TryParse(_dias, out var dias)) { _rAtestado = ResultadoDaAcao.Recusado("Nada foi gravado.", new Dictionary<string, string> { ["Dias"] = "Quantos dias? Só o número." }); return; }
-        if (!await Dialogos.ConfirmarAsync($"Emitir atestado de {dias} {(dias == 1 ? "dia" : "dias")} para {a.Paciente}?",
+        if (dias >= 0 && !await Dialogos.ConfirmarAsync($"Emitir atestado {(dias == 0 ? "do período do atendimento" : $"de {dias} {(dias == 1 ? "dia" : "dias")}")} para {a.Paciente}?",
                 $"Sai com número e {(_cidAutorizado && !string.IsNullOrWhiteSpace(_cidAtestado) ? "com o CID" : "sem CID")}; depois só se cancela na Central de documentos.", "Emitir atestado", perigo: true)) return;
         var r = await Servico.EmitirAtestadoAsync(a.Id, new AtestadoInformado(dias, Vazio(_cidAtestado), _cidAutorizado, null));
         _rAtestado = r.Resultado.Ok ? null : r.Resultado;
@@ -553,7 +553,7 @@ else
     {
         if (_a is not { } a) return;
         if (!string.IsNullOrWhiteSpace(_exame) && !await Dialogos.ConfirmarAsync($"Pedir {_exame.Trim()} para {a.Paciente}?",
-                "O pedido vai para a recepção encaminhar e entra no impresso; para desfazer, cancele na Central de documentos.", "Pedir exame", perigo: true)) return;
+                "O pedido vai para a recepção encaminhar e entra no impresso; para desfazer, cancele na Central de documentos.", "Pedir exame")) return;
         _rExame = await Servico.PedirExameAsync(a.Id, new PedidoDeExameInformado(null, _exame, _indicacao));
         if (!_rExame.Ok) return;
         Notificacoes.Sucesso(_rExame.Mensagem);
