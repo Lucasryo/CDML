@@ -159,7 +159,15 @@ public sealed record CobrancaDoAtendimento(bool Particular, decimal? ValorDaTabe
 /// <param name="Sessao">A sessão do pacote baixada no mesmo ato (nulo: não era de pacote).</param>
 /// <param name="Insumos">O kit do procedimento que saiu do estoque no mesmo ato (nulo ou vazio: sem kit, ou sem estoque ligado).</param>
 public sealed record AtendimentoFinalizado(Guid AtendimentoId, DateTimeOffset FinalizadoEm, CobrancaDoAtendimento? Cobranca, string? GuiaPendente,
-    CDML.Aplicacao.Financeiro.Particular.SessaoDebitada? Sessao = null, IReadOnlyList<CDML.Aplicacao.Financeiro.Estoque.InsumoBaixado>? Insumos = null);
+    CDML.Aplicacao.Financeiro.Particular.SessaoDebitada? Sessao = null, IReadOnlyList<CDML.Aplicacao.Financeiro.Estoque.InsumoBaixado>? Insumos = null)
+{
+    /// <summary>
+    /// A frase para quem finalizou, num lugar só (tela, ligação e prévia). No convênio, diz que a guia segue com o faturamento
+    /// e que o médico não tem mais nada a fazer, em vez do motivo da pendência, que é da recepção (C28).
+    /// </summary>
+    public string Frase => Cobranca?.Frase
+        ?? (GuiaPendente is not null ? "Atendimento finalizado. A guia do convênio segue com o faturamento: você não precisa fazer mais nada." : "Atendimento finalizado.");
+}
 
 /// <summary>Um atendimento aberto na tela do consultório, com tudo o que foi registrado nele.</summary>
 public sealed record AtendimentoNaTela(
