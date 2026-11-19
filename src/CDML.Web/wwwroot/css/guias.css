@@ -10,7 +10,8 @@
 .guias__abas > .segmentado:not(.segmentado--abas) .segmento { height: var(--controle-32); }
 
 /* Corpo: a caixa da lista e o painel de detalhe ao lado (protótipo da v6) */
-.guias__corpo { display: grid; grid-template-columns: minmax(0, 1fr) var(--larg-detalhe); gap: var(--esp-16); align-items: start; }
+/* Telas grandes (B31): a lista na largura toda; o detalhe é o pop-out grande (modal--detalhe). */
+.guias__corpo { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--esp-16); align-items: start; }
 .guias__caixa { overflow: visible; }
 .guias__ferramentas { display: flex; align-items: center; gap: var(--esp-8); padding: var(--esp-16); flex-wrap: wrap; }
 .guias__ferramentas > * { flex: none; }
@@ -19,10 +20,9 @@
 .guias__colunas, .guias__lista .linha-guia { display: grid; grid-template-columns: var(--esp-16) minmax(0, 1.2fr) minmax(0, 1fr) var(--larg-96) minmax(0, 1.1fr); column-gap: var(--esp-16); align-items: center; padding: 0 var(--esp-16); }
 .guias__colunas { height: var(--controle-40); background: var(--cor-superficie-2); border-top: var(--traco-1) solid var(--cor-borda); border-bottom: var(--traco-1) solid var(--cor-borda); font: var(--tipo-meta); font-weight: var(--peso-medio); color: var(--cor-texto-suave); }
 .guias__colunas .num { text-align: right; }
-.guias__detalhe { gap: var(--esp-16); padding: var(--esp-16); max-height: calc(var(--alt-tela) - var(--esp-48)); overflow-y: auto; }
+.guias__detalhe .flutua__corpo { gap: var(--esp-16); }
 .guias__detalhe-corpo { display: flex; flex-direction: column; gap: var(--esp-16); min-width: 0; }
 .guias__detalhe-cab { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--esp-4) var(--esp-8); }
-.guias__detalhe-cab h2 { margin: 0; font: var(--peso-forte) var(--texto-16)/var(--linha-16) var(--fonte-titulo); }
 .guias__detalhe-sub { grid-column: 1 / -1; display: flex; align-items: center; flex-wrap: wrap; gap: var(--esp-8); margin: 0; }
 /* A trilha no painel estreito: nome e selo na primeira linha, o detalhe por baixo; o título dela já está no cabeçalho do painel */
 .guias__detalhe .trilha-viva .trilha__cab { display: none; }
@@ -133,18 +133,9 @@
   .guias__caixa > .guias__rolagem:focus-visible { outline: var(--traco-2) solid var(--cor-foco); outline-offset: calc(var(--traco-2) * -1); }
   .guias__caixa > .guias__rodape { flex: none; border-top: var(--traco-1) solid var(--cor-borda); }
   .guias__rodape .tabela-rodape { border-top: 0; padding: 0; min-height: 0; gap: var(--esp-16); }
-  .pagina .guias__corpo > .guias__detalhe { position: static; max-height: 100%; min-height: 0; }
 }
 
-@media (max-width: 1279px) {
-  .guias__corpo { grid-template-columns: minmax(0, 1fr) var(--larg-280); }
-}
 @media (max-width: 1151px) {
-  /* tela estreita: a lista ocupa a largura e o detalhe flutua à direita quando há guia escolhida */
-  .guias__corpo { grid-template-columns: minmax(0, 1fr); }
-  .guias__detalhe { position: fixed; top: var(--topo-flutuante); right: var(--esp-16); bottom: var(--esp-16); z-index: var(--z-paleta); width: var(--larg-320); overflow-y: auto; box-shadow: var(--sombra-popout); }
-  .guias__detalhe[data-vazio="true"] { display: none; }
-  .pagina .guias__corpo > .guias__detalhe { position: fixed; max-height: none; }
   /* as abas de situação ganham a linha inteira (a última, "Todas", não fica fora da tela); o modo de ver sobe para a linha de cima */
   .guias__abas { flex-wrap: wrap-reverse; justify-content: flex-end; row-gap: var(--esp-8); }
   .guias__abas .segmentado--abas { flex: 1 1 100%; flex-wrap: wrap; column-gap: var(--esp-16); overflow-x: visible; }

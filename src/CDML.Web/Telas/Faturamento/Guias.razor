@@ -118,17 +118,13 @@
 }
 </div>
 @{ var escolhida = _aberta is { } idAberta ? _leitura.Dado?.Itens.FirstOrDefault(i => i.Id == idAberta) : null; }
-<aside class="detalhe guias__detalhe" aria-label="Detalhe da guia" data-vazio="@(escolhida is null ? "true" : null)" @onkeydown="TeclaNoDetalhe">
-    @if (escolhida is null)
-    {
-        <div class="detalhe__vazio"><Icone Nome="guia" Classe="icone--24" /><strong>Nenhuma guia escolhida</strong>
-            <p class="t-12">Clique numa guia para ver a trilha e a próxima ação.</p></div>
-    }
-    else
-    {
-        @Detalhe(escolhida)
-    }
-</aside>
+@* Telas grandes (B31, v13): sem painel ao lado; a guia escolhida abre no pop-out grande, que fecha com o × ou o Esc e
+   devolve o foco ao nome da guia. *@
+<Flutuante Aberto="escolhida is not null" OnFechar="FecharEDevolverOFocoAsync" Id="detalhe-da-guia" Tipo="modal modal--acao modal--detalhe guias__detalhe"
+           Titulo="@(escolhida?.Linha.Paciente ?? "Guia")" aria-label="Detalhe da guia">
+    <Miniatura>@TitulosDoPopout.Iniciais(escolhida?.Linha.Paciente ?? "?")</Miniatura>
+    <ChildContent>@if (escolhida is not null) {@Detalhe(escolhida)}</ChildContent>
+</Flutuante>
 </div>
 
 @if (_marcadas.Count > 0)
@@ -512,8 +508,6 @@
         var baixando = _baixando == item.Id;
         <div class="guias__detalhe-corpo" data-detalhe="@item.Id" @key="item.Id">
             <div class="guias__detalhe-cab">
-                <h2>@l.Paciente</h2>
-                <Botao Tipo="icone" Compacto="true" Icone="fechar" OnClick="FecharEDevolverOFocoAsync" aria-label="Fechar o detalhe"></Botao>
                 <p class="guias__detalhe-sub"><span class="chip" data-situacao="@Situacao(l.Situacao)">@RotuloCurto(l)</span><span class="suave t-12">Nº @l.Numero, atendimento em @l.DataDoAtendimento.ToString("dd/MM")</span></p>
             </div>
             @if (_detalhe is null || _detalhe.GuiaId != item.Id)
@@ -653,7 +647,6 @@
         catch (InvalidOperationException) { }
     }
 
-    private Task TeclaNoDetalhe(KeyboardEventArgs e) => e.Key == "Escape" ? FecharEDevolverOFocoAsync() : Task.CompletedTask;
 
     /// <summary>Clique na linha: escolhe a guia (não fecha a que já está aberta; fechar é no × ou no Esc).</summary>
     private async Task EscolherAsync(GuiaNaLista item) { if (_aberta != item.Id) await AbrirLinhaAsync(item); }
