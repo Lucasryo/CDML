@@ -125,6 +125,26 @@ public class RecepcaoTelaTests : ContextoDasTelas
     }
 
     [Fact]
+    public void Agendar_pelo_botao_pede_o_profissional_primeiro_e_depois_leva_ao_horario()
+    {
+        var t = Abrir<Agenda>(x => x.FindAll(".pagina__cab .botao--principal").Count == 1);
+        NaFila(t, () => t.Find(".pagina__cab .botao--principal").Click());
+        Esperar(t, () => t.FindAll("#ag-hora").Count == 1);
+        t.Find("#ag-hora").TextContent.Should().Contain("Escolha o profissional primeiro", "sem profissional não existe \"sem horário livre\": o campo diz o passo que falta");
+
+        NaFila(t, () => t.Find("#ag-profissional").Click());
+        Esperar(t, () => t.FindAll("[data-escolha-popout=ag-profissional] [role=option]:not([aria-disabled=true])").Count > 0);
+        NaFila(t, () => t.FindAll("[data-escolha-popout=ag-profissional] [role=option]:not([aria-disabled=true])")[0].Click());
+        // O próximo passo vem sozinho: o pop-out de horário abre (há livre no dia) ou o próximo livre já vem preenchido e dito na dica.
+        Esperar(t, () => t.FindAll("[data-escolha-popout=ag-hora]").Count == 1 || !string.IsNullOrEmpty(t.Find("#ag-hora").GetAttribute("data-valor")));
+        if (t.FindAll("[data-escolha-popout=ag-hora]").Count == 0)
+        {
+            t.Find("#ag-hora").GetAttribute("data-valor").Should().MatchRegex("^[0-9]{2}:[0-9]{2}$");
+            t.Markup.Should().Contain("O próximo horário livre.");
+        }
+    }
+
+    [Fact]
     public void Agendar_nasce_particular_e_o_convenio_e_a_excecao()
     {
         var t = Abrir<Agenda>(x => x.FindAll(".pagina__cab .botao--principal").Count == 1);
