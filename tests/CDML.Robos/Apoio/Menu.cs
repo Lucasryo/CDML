@@ -35,6 +35,17 @@ public static class Menu
             throw new ItemForaDoMenuException($"caminho inválido: use \"Módulo > Item\" (veio \"{caminho}\")");
         }
 
+        // Até o primeiro OnAfterRender do circuito, abaixo de 1152 px e sem escolha gravada, o servidor desenha o menu "aberto"
+        // (aria-expanded=true) enquanto o CSS já mostra o trilho de 80 px: o estado e a tela discordam. Espera concordarem
+        // (defeito D7 em Shared/CDML/v11/defeitos.md; achado na captura da recepção em 1024).
+        await pagina.WaitForFunctionAsync(
+            """
+            () => {
+              const app = document.querySelector('.app'), nav = document.querySelector('[data-menu-do-sistema]');
+              if (!app || !nav) return false;
+              return app.classList.contains('app--recolhida') === (nav.getBoundingClientRect().width < 160);
+            }
+            """, null, new() { Timeout = 30_000 });
         var botao = pagina.Locator("#botao-do-menu");
         var recolhido = await pagina.Locator(".app--recolhida").CountAsync() > 0;
         if (recolhido)
