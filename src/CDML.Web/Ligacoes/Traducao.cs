@@ -25,6 +25,16 @@ internal static class Traducao
         return ResultadoDaAcao.Recusado("Nada foi gravado. Corrija o campo marcado.", new Dictionary<string, string> { [campo] = mensagem });
     }
 
+    /// <summary>
+    /// Como <see cref="Acao(Resultado, string, IReadOnlyDictionary{string, string}?)"/>, devolvendo o Id do que foi criado: a tela que
+    /// cadastra na hora (sem sair do formulário) volta com o novo cadastro já escolhido.
+    /// </summary>
+    public static ResultadoDaAcao Criado(Resultado<Guid> r, string feito, IReadOnlyDictionary<string, string>? campos = null)
+    {
+        ArgumentNullException.ThrowIfNull(r);
+        return r.Sucesso ? ResultadoDaAcao.Feito(feito, r.Valor) : Acao(r, feito, campos);
+    }
+
     /// <summary>Recusa antes de chamar o motor, quando falta um campo obrigatório do formulário.</summary>
     public static ResultadoDaAcao? Faltando(params (bool Falta, string Campo, string Frase)[] campos)
     {

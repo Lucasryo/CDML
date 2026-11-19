@@ -4,6 +4,7 @@
 @inject ICaixaDoDia Servico
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject Notificacoes Notificacoes
+@inject Dialogos Dialogos
 @inject ILogger<TelaDoCaixa> Log
 @* O caixa da recepção no desenho da v6: título com o "?" e o dia, faixa de indicadores com fio (o dinheiro esperado,
    o Pix e o cartão abrem o detalhe no lugar, com os movimentos que somam o número), os movimentos em tabela com fio e
@@ -120,15 +121,21 @@
     <Rodape><Botao OnClick="() => _abrir = false">Cancelar</Botao><Botao Tipo="principal" OnClick="AbrirAsync" data-acao="confirmar-abrir">Abrir o caixa</Botao></Rodape>
 </Flutuante>
 
-<Flutuante Aberto="_movimento is not null" OnFechar="() => _movimento = null" Id="movimento" Tipo="modal modal--dialogo" Titulo="@(_movimento == "sangria" ? "Sangria" : "Suprimento")">
+@* Sangria e suprimento: três campos, então pop-out de ação (padroes-de-ux §2); a conta é pop-out de escolha. O que é
+   sangria e suprimento está no "?" da tela; a janela só pergunta. *@
+<Flutuante Aberto="_movimento is not null" OnFechar="() => _movimento = null" Id="movimento" Tipo="modal modal--acao" Titulo="@(_movimento == "sangria" ? "Sangria" : "Suprimento")"
+           Subtitulo="@(_movimento == "sangria" ? "Dinheiro que sai da gaveta" : "Dinheiro que entra na gaveta")">
+    <Miniatura><Icone Nome="@(_movimento == "sangria" ? "baixar" : "mais")" /></Miniatura>
     <ChildContent>
-        <p>@(_movimento == "sangria" ? "Dinheiro que sai da gaveta (depósito no banco, troco para outro caixa)." : "Dinheiro que entra na gaveta sem ser recebimento (troco trazido do banco).")</p>
         @if (_r is { Ok: false, Erros.Count: 0 } r0) {<Aviso Tipo="erro">@r0.Mensagem</Aviso>}
-        <CampoDinheiro Rotulo="Valor" Id="m-valor" @bind-Valor="_valor" Erro="@_r?.Erro("Valor")" data-foco />
-        <CampoSelecao Rotulo="@(_movimento == "sangria" ? "Para onde foi o dinheiro" : "De onde veio o dinheiro")" Id="m-conta" Opcoes="_contas" @bind-Valor="_conta" Erro="@_r?.Erro("Conta")" />
-        <CampoTexto Rotulo="Motivo" Id="m-motivo" @bind-Valor="_motivo" Erro="@_r?.Erro("Motivo")" Exemplo="@(_movimento == "sangria" ? "Depósito no Banco Pioneiro" : "Troco do banco")" />
+        <div class="grade grade--2">
+            <CampoDinheiro Rotulo="Valor" Id="m-valor" @bind-Valor="_valor" Erro="@_r?.Erro("Valor")" data-foco />
+            <CampoEscolha Rotulo="@(_movimento == "sangria" ? "Para onde foi o dinheiro" : "De onde veio o dinheiro")" Id="m-conta" Opcoes="_contas" Valor="@_conta" ValorChanged="v => _conta = v"
+                          Escolha="Escolha a conta" Vazio="Nenhuma conta ativa. Cadastre em Configuração, Cadastros." Erro="@_r?.Erro("Conta")" />
+        </div>
+        <CampoTexto Rotulo="Motivo" Id="m-motivo" @bind-Valor="_motivo" Erro="@_r?.Erro("Motivo")" Exemplo="@(_movimento == "sangria" ? "Depósito no banco" : "Troco do banco")" />
     </ChildContent>
-    <Rodape><Botao OnClick="() => _movimento = null">Cancelar</Botao><Botao Tipo="principal" OnClick="MovimentarAsync" data-acao="confirmar-movimento">Registrar</Botao></Rodape>
+    <Rodape><Botao OnClick="() => _movimento = null">Cancelar</Botao><Botao Tipo="principal" OnClick="MovimentarAsync" data-acao="confirmar-movimento">@(_valor is > 0 ? $"Registrar {Formato.Dinheiro(_valor.Value)}" : "Registrar")</Botao></Rodape>
 </Flutuante>
 
 <Flutuante Aberto="_fechar" OnFechar="() => _fechar = false" Id="fechar" Tipo="modal modal--largo" Titulo="@($"Fechar o caixa{(_leitura.Dado?.AbertoPor is { } quem ? $" de {quem}" : "")}")"
@@ -163,7 +170,7 @@
             <Aviso Tipo="info">Depois de fechado, este caixa não recebe lançamento. Reabrir só com o gestor, com motivo.</Aviso>
         }
     </ChildContent>
-    <Rodape><Botao OnClick="() => _fechar = false">Cancelar</Botao><Botao Tipo="principal" OnClick="FecharAsync" data-acao="confirmar-fechar">Fechar o caixa</Botao></Rodape>
+    <Rodape><Botao OnClick="() => _fechar = false">Cancelar</Botao><Botao Tipo="principal" OnClick="FecharAsync" data-acao="confirmar-fechar">@(_valor is { } v ? $"Fechar o caixa com {Formato.Dinheiro(v)}" : "Fechar o caixa")</Botao></Rodape>
 </Flutuante>
 
 @code {
@@ -217,7 +224,7 @@
     private string? _movimento;
     private decimal? _valor;
     private string? _motivo, _conta;
-    private List<Opcao> _contas = [];
+    private IReadOnlyList<OpcaoDeEscolha> _contas = [];
     private Guid _chave = Guid.NewGuid();
     private ResultadoDaAcao? _r;
 
@@ -234,7 +241,18 @@
 
     private async Task AbrirMovimento(string tipo)
     {
-        if (_contas.Count == 0) _contas = (await Servico.ContasParaTransferirAsync()).Select(c => new Opcao(c.Id.ToString(), c.Nome)).ToList();
+        try
+        {
+            if (_contas.Count == 0) _contas = (await Servico.ContasParaTransferirAsync()).Select(c => new OpcaoDeEscolha(c.Id.ToString(), c.Nome)).ToList();
+        }
+#pragma warning disable CA1031 // a falha vira aviso com o que fazer; nada foi gravado
+        catch (Exception ex)
+        {
+            Log.LogError(ex, "Caixa: leitura das contas falhou");
+            Notificacoes.Erro("Não consegui ler as contas da clínica. Nada foi registrado; tente de novo.");
+            return;
+        }
+#pragma warning restore CA1031
         // Com uma conta só, ela já vem escolhida (o sistema preenche o que sabe).
         _movimento = tipo; _valor = null; _motivo = null; _conta = _contas.Count == 1 ? _contas[0].Valor : null; _r = null; _chave = Guid.NewGuid();
     }
@@ -275,9 +293,22 @@
 
     private Task AbrirAsync() => Concluir(() => Servico.AbrirAsync(_valor, _motivo), () => _abrir = false);
     private Task MovimentarAsync() => Concluir(() => _movimento == "sangria" ? Servico.SangriaAsync(_valor, _motivo, Guid.TryParse(_conta, out var d) ? d : null, _chave) : Servico.SuprimentoAsync(_valor, _motivo, Guid.TryParse(_conta, out var o) ? o : null, _chave), () => _movimento = null);
-    private Task FecharAsync()
+    /// <summary>
+    /// Fechar não tem volta para quem opera o caixa (reabrir é do gestor, com motivo): com o formulário completo, a
+    /// confirmação diz o contado e a diferença (padroes-de-ux §5). Faltando o contado ou o motivo, o erro aparece direto
+    /// no campo, sem pergunta antes.
+    /// </summary>
+    private async Task FecharAsync()
     {
-        if (_leitura.Dado is { } c && FormasConferidas(c).Any(f => !_conferidas.Contains(f.Chave))) { _faltaConferir = true; return Task.CompletedTask; }
-        return Concluir(() => Servico.FecharAsync(_valor, _motivo), () => _fechar = false);
+        if (_leitura.Dado is not { } c) return;
+        if (FormasConferidas(c).Any(f => !_conferidas.Contains(f.Chave))) { _faltaConferir = true; return; }
+        if (_valor is { } contado && (contado == c.EsperadoEmDinheiro || !string.IsNullOrWhiteSpace(_motivo)))
+        {
+            var dif = contado - c.EsperadoEmDinheiro;
+            var texto = (dif == 0 ? $"Contado {Formato.Dinheiro(contado)}, sem diferença." : $"Contado {Formato.Dinheiro(contado)}, diferença de {Formato.Dinheiro(dif)}.")
+                + " Fechado, o caixa não recebe lançamento; reabrir só com o gestor.";
+            if (!await Dialogos.ConfirmarAsync("Fechar o caixa de hoje?", texto, $"Fechar com {Formato.Dinheiro(contado)}", perigo: true)) return;
+        }
+        await Concluir(() => Servico.FecharAsync(_valor, _motivo), () => _fechar = false);
     }
 }
