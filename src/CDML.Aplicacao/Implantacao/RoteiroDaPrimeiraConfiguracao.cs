@@ -12,7 +12,8 @@ namespace CDML.Aplicacao.Implantacao;
 /// <param name="PrecosVigentes">Preços vigentes na tabela do particular.</param>
 /// <param name="TemContaDeCaixa">Existe ao menos uma conta do tipo caixa, ativa.</param>
 /// <param name="FormasDoBalcaoQueFaltam">As contas do balcão ainda não definidas (PIX, cartões).</param>
-/// <param name="OutrosUsuariosAtivos">Pessoas ativas com acesso, além de quem configura.</param>
+/// <param name="OutrosUsuariosAtivos">Pessoas ativas com acesso além do Master (a equipe).</param>
+/// <param name="AdministraAcessos">Quem olha administra os acessos (o Master): só ele cria usuário; para os outros o passo é "feito pelo Master".</param>
 public sealed record FatosDaClinica(
     IReadOnlyList<string>? CamposDaClinicaQueFaltam,
     int? ProfissionaisAtivos,
@@ -22,7 +23,8 @@ public sealed record FatosDaClinica(
     int? PrecosVigentes,
     bool? TemContaDeCaixa,
     IReadOnlyList<string>? FormasDoBalcaoQueFaltam,
-    int? OutrosUsuariosAtivos);
+    int? OutrosUsuariosAtivos,
+    bool AdministraAcessos = true);
 
 public enum SituacaoDoPasso
 {
@@ -78,7 +80,7 @@ public static class RoteiroDaPrimeiraConfiguracao
             GradeDaAgenda(f.ProfissionaisAtivos, f.ProfissionaisSemGrade),
             TabelaDoParticular(f.PrecosVigentes),
             FormasDePagamento(f.TemContaDeCaixa, f.FormasDoBalcaoQueFaltam),
-            UsuariosEPerfis(f.OutrosUsuariosAtivos),
+            UsuariosEPerfis(f.OutrosUsuariosAtivos, f.AdministraAcessos),
         ]);
     }
 
@@ -127,11 +129,15 @@ public static class RoteiroDaPrimeiraConfiguracao
             caixa.Value ? "configuracao/particular?aba=contas" : "configuracao/cadastros");
     }
 
-    private static PassoDaConfiguracao UsuariosEPerfis(int? outros) => new(Usuarios, "Usuários e perfis",
+    /// <summary>
+    /// Pronto quando há ao menos uma pessoa ativa além do Master (UX, 19/11: o passo prendia o cartão do Gerente, que não cria
+    /// usuário). Para quem não administra acessos, a frase diz que é feito pelo Master; o botão já some (sem permissão de abrir).
+    /// </summary>
+    private static PassoDaConfiguracao UsuariosEPerfis(int? outros, bool administra) => new(Usuarios, "Usuários e perfis",
         outros is null ? SituacaoDoPasso.NaoLido : outros > 0 ? SituacaoDoPasso.Pronto : SituacaoDoPasso.Falta,
         outros is null ? "Só quem administra os acessos (o Master) confere este passo."
-            : outros > 0 ? $"{Quantos(outros.Value, "pessoa da equipe", "pessoas da equipe")} com acesso."
-            : "Só você entra no sistema. Convide a equipe.",
+            : outros > 0 ? (administra ? "" : "Feito pelo Master: ") + $"{Quantos(outros.Value, "pessoa da equipe", "pessoas da equipe")} com acesso."
+            : administra ? "Só você entra no sistema. Convide a equipe." : "Feito pelo Master: falta convidar a equipe.",
         "acessos");
 
     private static string Quantos(int n, string um, string varios) => n == 1 ? $"1 {um}" : $"{n} {varios}";
