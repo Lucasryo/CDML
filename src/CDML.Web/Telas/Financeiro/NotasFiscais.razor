@@ -1,0 +1,226 @@
+@page "/notas-fiscais"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(P.Ver)]
+@using P = CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro
+@using CDML.Aplicacao.Financeiro
+@using CDML.Aplicacao.Financeiro.Nfse
+@using CDML.Dominio.Financeiro
+@inject IServicoDaNfse Servico
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject Notificacoes Notificacoes
+@inject IJSRuntime JS
+@inject ILogger<NotasFiscais> Log
+@* NFS-e do particular (padrão nacional, obrigatório desde 01/2026). Cada recebimento de paciente vira uma nota "a emitir" com o
+   tomador, o valor, a discriminação e o ISS prontos; a clínica emite no emissor nacional e registra aqui o número e o código de
+   verificação. A tela diz a verdade: "a emitir" não é "emitida". A emissão automática (API com certificado A1) é decisão do dono.
+   Lista na largura toda; emitir e configurar em pop-out grande (padrão do dono, 19/11). A regra está em ServicoDaNfse. *@
+
+<PageTitle>Notas fiscais · CDML</PageTitle>
+<CabecalhoDaPagina Titulo="Notas fiscais" Serve="A NFS-e de cada pagamento do particular. Emita no emissor nacional com os dados prontos e registre aqui o número da nota.">
+    <Acoes>
+        @if (Usuario.Pode(P.Configurar)) {<Botao Icone="ajustes" OnClick="AbrirConfiguracaoAsync" data-acao="configurar-nfse">Configurar</Botao>}
+        @if (Usuario.Pode(P.Receber)) {<Botao Tipo="principal" Icone="mais" OnClick="PrepararAsync" RotuloAoGravar="Preparando…" data-acao="preparar">Preparar as notas do mês</Botao>}
+    </Acoes>
+</CabecalhoDaPagina>
+
+<div class="barra-ferramentas">
+    <CampoSelecao Rotulo="Mês" Id="nf-mes" Opcoes="_meses" Valor="@_periodo.Chave" ValorChanged="TrocarMesAsync" Classe="campo--sem-rotulo campo--mes" />
+</div>
+
+@if (_config is { Configurada: false })
+{
+    <Aviso Tipo="atencao" data-sem-configuracao><ChildContent><strong>A NFS-e ainda não foi configurada.</strong> Informe o item da lista de serviços, a alíquota do ISS e a descrição.</ChildContent>
+        <Acao>@if (Usuario.Pode(P.Configurar)) {<Botao Tipo="texto" Compacto="true" OnClick="AbrirConfiguracaoAsync">Configurar</Botao>}</Acao></Aviso>
+}
+
+@switch (_notas.Estado)
+{
+    case EstadoDaLeitura.Carregando when _notas.Dado is null:
+        <p class="so-leitor" role="status">Carregando as notas…</p>
+        <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+        break;
+    case EstadoDaLeitura.Falha:
+        <FalhaAoCarregar Titulo="Falha ao carregar as notas" Texto="As notas não foram lidas. Nenhuma nota foi alterada." OnTentarDeNovo="CarregarAsync" Quando="_notas.FalhouEm" />
+        break;
+    default:
+        var n = _notas.Dado!;
+        <FaixaDeIndicadores Rotulo="Números das notas do mês">
+            <Indicador Rotulo="A emitir" Indice="0" Apoio="@Formato.Quantos(n.AEmitir, "nota", "notas")"><span class="@(n.AEmitir > 0 ? "indicador--vencido" : null)" data-numero="a-emitir"><Valor Quantia="n.ValorAEmitir" /></span></Indicador>
+            <Indicador Rotulo="Emitidas" Indice="1" Apoio="@Formato.Quantos(n.Emitidas, "nota", "notas")"><span data-numero="emitidas"><Valor Quantia="n.ValorEmitido" /></span></Indicador>
+            <Indicador Rotulo="ISS das emitidas" Indice="2" Apoio="@(_config?.AliquotaDoIss is { } al ? $"alíquota de {al:0.##}%" : "sem configuração")"><Valor Quantia="n.IssEmitido" /></Indicador>
+            <Indicador Rotulo="Sem CPF" Indice="3" Apoio="corrija na ficha antes de emitir"><span class="@(n.SemCpf > 0 ? "indicador--vencido" : null)" data-numero="sem-cpf">@n.SemCpf</span></Indicador>
+        </FaixaDeIndicadores>
+        if (n.Notas.Count == 0)
+        {
+            <EstadoVazio Titulo="Nenhuma nota neste mês" Texto="Prepare as notas: cada pagamento do particular do mês vira uma nota a emitir, com os dados prontos." />
+            break;
+        }
+        <div class="tabela-caixa"><div class="tabela-rolagem">
+            <table class="tabela" data-notas>
+                <caption class="so-leitor">Notas fiscais do mês</caption>
+                <thead><tr><th scope="col" class="num">Data</th><th scope="col">Tomador</th><th scope="col" class="num">Valor</th><th scope="col" class="num">ISS</th><th scope="col">Situação</th><th scope="col" class="col-acao"><span class="so-leitor">Ação</span></th></tr></thead>
+                <tbody>
+                    @foreach (var nota in n.Notas)
+                    {
+                        <tr data-nota="@nota.Tomador" data-situacao="@nota.Situacao">
+                            <td class="num">@Formato.DataCurta(nota.Data)</td>
+                            <td><Celula Sub="@(nota.CpfDoTomador is { } c ? $"CPF {Cpf(c)}" : "sem CPF na ficha")">@nota.Tomador</Celula></td>
+                            <td class="num forte"><Valor Quantia="nota.Valor" /></td>
+                            <td class="num"><Valor Quantia="nota.Iss" /></td>
+                            <td><Selo Texto="@Nome(nota)" Tipo="@Tom(nota.Situacao)" /></td>
+                            <td class="col-acao"><span class="linha g-8 fim">
+                                @if (nota.Situacao == SituacaoDaNfse.AEmitir && Usuario.Pode(P.Receber)) {<Botao Tipo="texto" Compacto="true" OnClick="() => AbrirEmissao(nota)" data-acao="emitir">Emitir</Botao>}
+                                @if (nota.Situacao != SituacaoDaNfse.Cancelada && Usuario.Pode(P.Estornar)) {<Botao Tipo="perigo-texto" Compacto="true" OnClick="() => AbrirCancelamento(nota)" data-acao="cancelar-nota">Cancelar</Botao>}
+                            </span></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div></div>
+        break;
+}
+
+<Flutuante Aberto="_emitindo is not null" OnFechar="() => _emitindo = null" Id="emitir" Tipo="modal modal--acao modal--detalhe" Titulo="Emitir a NFS-e" Subtitulo="@(_emitindo is { } e ? $"{e.Tomador} · {Formato.Dinheiro(e.Valor)}" : null)">
+    <Miniatura><Icone Nome="arquivo" /></Miniatura>
+    <ChildContent>
+        @if (_emitindo is { } e)
+        {
+            <p class="suave">Emita no emissor nacional (nfse.gov.br) com estes dados e registre o número que ele devolver.</p>
+            <dl class="dados" data-dados-da-nota>
+                <dt>Tomador</dt><dd>@e.Tomador @if (e.CpfDoTomador is { } c) {<span class="num"> · CPF @Cpf(c)</span>} else {<span class="cor-erro"> · sem CPF: corrija na ficha</span>}</dd>
+                <dt>Data do serviço</dt><dd class="num">@Formato.Data(e.Data)</dd>
+                <dt>Serviço</dt><dd>Item @e.ItemDaListaDeServicos da LC 116 · ISS @e.AliquotaDoIss.ToString("0.##", Formato.PtBr)%</dd>
+                <dt>Discriminação</dt><dd data-discriminacao>@e.Discriminacao</dd>
+                <dt>Valor</dt><dd class="num forte">@Formato.Dinheiro(e.Valor) <span class="t-12 suave">(ISS @Formato.Dinheiro(e.Iss))</span></dd>
+            </dl>
+            <div class="linha g-8"><Botao Compacto="true" Icone="arquivo" OnClick="() => CopiarAsync(e)" data-acao="copiar-dados">Copiar os dados</Botao></div>
+            <div class="grade grade--2">
+                <CampoTexto Rotulo="Número da NFS-e" Id="nf-numero" @bind-Valor="_numero" Numerico="true" Maximo="20" Erro="@Erro("numero")" data-foco />
+                <CampoTexto Rotulo="Código de verificação" Id="nf-codigo" @bind-Valor="_codigo" Maximo="60" Erro="@Erro("codigo")" />
+            </div>
+            @if (_r is { Sucesso: false } r0 && r0.Campo is null or "nota") {<Aviso Tipo="erro">@r0.Mensagem</Aviso>}
+        }
+    </ChildContent>
+    <Rodape><Botao OnClick="() => _emitindo = null">Voltar</Botao><Botao Tipo="principal" OnClick="RegistrarAsync" RotuloAoGravar="Registrando…" data-acao="registrar-emissao">Registrar a nota emitida</Botao></Rodape>
+</Flutuante>
+
+<Flutuante Aberto="_cancelando is not null" OnFechar="() => _cancelando = null" Id="cancelar" Tipo="modal modal--dialogo" Titulo="Cancelar a nota">
+    <ChildContent>
+        @if (_cancelando is { Situacao: SituacaoDaNfse.Emitida } c0) {<Aviso Tipo="atencao">A NFS-e nº @c0.Numero já foi emitida: cancele também no emissor nacional.</Aviso>}
+        <p>A nota fica na lista, marcada cancelada, com o motivo e o seu nome.</p>
+        <CampoTexto Rotulo="Motivo" Id="nf-motivo" @bind-Valor="_motivo" Erro="@Erro("motivo")" Maximo="300" data-foco />
+    </ChildContent>
+    <Rodape><Botao OnClick="() => _cancelando = null">Voltar</Botao><Botao Tipo="perigo" OnClick="CancelarAsync" data-acao="confirmar-cancelamento">Cancelar a nota</Botao></Rodape>
+</Flutuante>
+
+<Flutuante Aberto="_configurando" OnFechar="() => _configurando = false" Id="configurar" Tipo="modal modal--acao modal--detalhe" Titulo="Configurar a NFS-e">
+    <Miniatura><Icone Nome="ajustes" /></Miniatura>
+    <ChildContent>
+        <div class="grade grade--3">
+            <CampoTexto Rotulo="Item da LC 116" Id="cf-item" @bind-Valor="_cfItem" Exemplo="4.01" Maximo="6" Erro="@Erro("item")" data-foco />
+            <CampoTexto Rotulo="Código municipal" Id="cf-codigo" @bind-Valor="_cfCodigo" Opcional="true" Maximo="20" />
+            <CampoTexto Rotulo="Alíquota do ISS (%)" Id="cf-aliquota" @bind-Valor="_cfAliquota" Numerico="true" Erro="@Erro("aliquota")" Dica="De 2 a 5, como a prefeitura cobra." />
+        </div>
+        <CampoTexto Rotulo="Descrição do serviço" Id="cf-descricao" @bind-Valor="_cfDescricao" Maximo="500" Erro="@Erro("descricao")" Exemplo="Serviço médico: {atendimento}" Dica="{atendimento} vira o que foi atendido (consulta, pacote…)." />
+    </ChildContent>
+    <Rodape><Botao OnClick="() => _configurando = false">Cancelar</Botao><Botao Tipo="principal" OnClick="ConfigurarAsync" RotuloAoGravar="Salvando…" data-acao="salvar-configuracao">Salvar</Botao></Rodape>
+</Flutuante>
+
+@code {
+    private readonly Leitura<NotasDoPeriodo> _notas = new();
+    private ConfiguracaoDaNfseNaTela? _config;
+    private Periodo _periodo = null!;
+    private List<Opcao> _meses = [];
+    private NotaNaTela? _emitindo, _cancelando;
+    private string? _numero, _codigo, _motivo;
+    private bool _configurando;
+    private string? _cfItem, _cfCodigo, _cfAliquota, _cfDescricao;
+    private Resultado? _r;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _periodo = Periodo.DoMes(Relogio.Hoje.Year, Relogio.Hoje.Month);
+        _meses = Enumerable.Range(0, 13).Select(i => Relogio.Hoje.AddMonths(-i)).Select(m => Periodo.DoMes(m.Year, m.Month)).Select(p => new Opcao(p.Chave, p.Rotulo)).ToList();
+        await CarregarAsync();
+    }
+
+    private async Task CarregarAsync()
+    {
+        try { _config = await Servico.ConfiguracaoAsync(); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Notas: configuração não lida"); }
+        await _notas.CarregarAsync(ct => Servico.ListarAsync(_periodo.Inicio, _periodo.Fim, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Notas: lista não lida"));
+    }
+
+    private Task TrocarMesAsync(string? chave) { _periodo = TelaDoFechamento.LerMes(chave) ?? _periodo; return CarregarAsync(); }
+
+    private string? Erro(string campo) => _r is { Sucesso: false } r && r.Campo == campo ? r.Mensagem : null;
+
+    private async Task PrepararAsync()
+    {
+        var r = await Servico.PrepararAsync(_periodo.Inicio, _periodo.Fim);
+        if (r.Sucesso) Notificacoes.Sucesso(r.Valor == 0 ? "Nenhum pagamento novo: as notas do mês já estão na lista." : $"{Formato.Quantos(r.Valor, "nota pronta", "notas prontas")} para emitir.");
+        else Notificacoes.Erro(r.Mensagem ?? "Nada foi preparado.");
+        await CarregarAsync();
+    }
+
+    private void AbrirEmissao(NotaNaTela n) { _emitindo = n; _numero = null; _codigo = null; _r = null; }
+
+    private async Task RegistrarAsync()
+    {
+        if (_emitindo is not { } n) return;
+        _r = await Servico.RegistrarEmissaoAsync(n.Id, _numero, _codigo);
+        if (!_r.Sucesso) return;
+        Notificacoes.Sucesso("Nota registrada como emitida.");
+        _emitindo = null;
+        await CarregarAsync();
+    }
+
+    private void AbrirCancelamento(NotaNaTela n) { _cancelando = n; _motivo = null; _r = null; }
+
+    private async Task CancelarAsync()
+    {
+        if (_cancelando is not { } n) return;
+        _r = await Servico.CancelarAsync(n.Id, _motivo);
+        if (!_r.Sucesso) return;
+        Notificacoes.Sucesso("Nota cancelada. Fica na lista, com o motivo.");
+        _cancelando = null;
+        await CarregarAsync();
+    }
+
+    private async Task AbrirConfiguracaoAsync()
+    {
+        _config ??= await Servico.ConfiguracaoAsync();
+        _cfItem = _config.ItemDaListaDeServicos; _cfCodigo = _config.CodigoDeTributacaoMunicipal;
+        _cfAliquota = _config.AliquotaDoIss?.ToString("0.##", Formato.PtBr); _cfDescricao = _config.Descricao; _r = null;
+        _configurando = true;
+    }
+
+    private async Task ConfigurarAsync()
+    {
+        _r = await Servico.ConfigurarAsync(_cfItem, _cfCodigo, Formato.LerDinheiro(_cfAliquota) ?? 0, _cfDescricao);
+        if (!_r.Sucesso) return;
+        Notificacoes.Sucesso("Configuração da NFS-e salva.");
+        _configurando = false;
+        _config = null;
+        await CarregarAsync();
+    }
+
+    private async Task CopiarAsync(NotaNaTela n)
+    {
+        var texto = $"Tomador: {n.Tomador}{(n.CpfDoTomador is { } c ? $" · CPF {Cpf(c)}" : "")}\nServiço: item {n.ItemDaListaDeServicos} (LC 116)\nDiscriminação: {n.Discriminacao}\nValor: {Formato.Dinheiro(n.Valor)}";
+        try { await JS.InvokeVoidAsync("navigator.clipboard.writeText", texto); Notificacoes.Sucesso("Dados copiados. Cole no emissor nacional."); }
+        catch (JSException) { Notificacoes.Erro("Não foi possível copiar. Selecione os dados e copie."); }
+        catch (InvalidOperationException) { }
+    }
+
+    private static string Cpf(string c) => c.Length == 11 ? $"{c[..3]}.{c[3..6]}.{c[6..9]}-{c[9..]}" : c;
+
+    private static string Nome(NotaNaTela n) => n.Situacao switch
+    {
+        SituacaoDaNfse.Emitida => $"Emitida nº {n.Numero}",
+        SituacaoDaNfse.Cancelada => "Cancelada",
+        _ => "A emitir",
+    };
+
+    private static string Tom(SituacaoDaNfse s) => s switch { SituacaoDaNfse.Emitida => "sucesso", SituacaoDaNfse.AEmitir => "atencao", _ => string.Empty };
+}
