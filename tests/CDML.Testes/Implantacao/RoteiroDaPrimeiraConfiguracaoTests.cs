@@ -76,16 +76,25 @@ public class RoteiroDaPrimeiraConfiguracaoTests : ContextoDasTelas
     }
 
     [Fact]
-    public void Trilha_espera_a_pessoa_no_que_falta_e_so_oferece_configurar_quando_ela_abre_a_tela()
+    public void So_o_primeiro_passo_que_a_pessoa_resolve_leva_o_botao_cheio_e_os_outros_que_faltam_o_de_texto()
     {
-        var r = RoteiroDaPrimeiraConfiguracao.Avaliar(Tudo with { SalasAtivas = 0, OutrosUsuariosAtivos = 0 });
-        var t = TrilhaDaPrimeiraConfiguracao.Montar(r, href => href != "acessos");
-        t.Concluidas.Should().Be(5);
-        t.Contexto.Should().Be("5 de 7 prontos");
-        t.Etapas.Single(e => e.Id == "salas").Should().Match<EtapaDaTrilha>(e => e.Estado == EstadoDaEtapa.Espera && e.Acao != null && e.Selo == "Falta");
-        t.Etapas.Single(e => e.Id == "usuarios").Acao.Should().BeNull("sem permissão de abrir Usuários e acessos, nada de botão que leva a 'sem permissão'");
-        t.Etapas.Count(e => e.Acao is not null).Should().Be(1, "só o próximo passo leva o Configurar: uma ação principal por vista");
-        t.Etapas.Should().NotContain(e => e.Estado == EstadoDaEtapa.Atual, "nada roda sozinho: nenhum arco girando");
+        var r = RoteiroDaPrimeiraConfiguracao.Avaliar(Tudo with { SalasAtivas = 0, PrecosVigentes = 0, OutrosUsuariosAtivos = 0 });
+        bool Pode(string href) => href != "acessos";
+        var acoes = r.Passos.ToDictionary(p => p.Id, p => PassosDaPrimeiraConfiguracao.Acao(r, p, Pode));
+        acoes["salas"].Should().Be(AcaoDoPasso.Principal);
+        acoes["particular"].Should().Be(AcaoDoPasso.Texto);
+        acoes["usuarios"].Should().Be(AcaoDoPasso.Nenhuma, "sem permissão de abrir Usuários e acessos, nada de botão que leva a 'sem permissão'");
+        acoes.Values.Count(a => a == AcaoDoPasso.Principal).Should().Be(1, "uma ação principal por vista");
+        r.Passos.Where(p => p.Pronto).Should().OnlyContain(p => acoes[p.Id] == AcaoDoPasso.Nenhuma);
+        PassosDaPrimeiraConfiguracao.Situacao(r.Passos.Single(p => p.Id == "salas")).Should().Be(("Falta", "atencao"));
+    }
+
+    [Fact]
+    public void Sem_permissao_no_primeiro_que_falta_o_botao_cheio_vai_para_o_proximo_que_a_pessoa_resolve()
+    {
+        var r = RoteiroDaPrimeiraConfiguracao.Avaliar(Tudo with { SalasAtivas = 0, PrecosVigentes = 0 });
+        PassosDaPrimeiraConfiguracao.Acao(r, r.Passos.Single(p => p.Id == "particular"), href => !href.Contains("salas", StringComparison.Ordinal))
+            .Should().Be(AcaoDoPasso.Principal);
     }
 
     private sealed class RoteiroFixo(Func<RoteiroAvaliado> ler) : IPrimeiraConfiguracao
@@ -94,16 +103,16 @@ public class RoteiroDaPrimeiraConfiguracaoTests : ContextoDasTelas
     }
 
     [Fact]
-    public void Tela_mostra_a_trilha_e_so_o_proximo_passo_tem_a_acao_principal()
+    public void Tela_mostra_os_passos_numa_tabela_e_so_o_proximo_tem_a_acao_principal()
     {
         Services.AddScoped<IPrimeiraConfiguracao>(_ => new RoteiroFixo(() => RoteiroDaPrimeiraConfiguracao.Avaliar(Tudo with { PrecosVigentes = 0 })));
         var tela = RenderComponent<PrimeiraConfiguracao>();
         Esperar(tela, () => tela.FindAll("[data-roteiro]").Count == 1);
-        tela.FindAll(".etapa").Should().HaveCount(7);
+        tela.FindAll("tr[data-passo]").Should().HaveCount(7, "os sete passos numa tabela na largura toda");
         tela.Find("[data-progresso]").TextContent.Should().Contain("6 de 7 prontos");
         tela.FindAll(".botao--principal").Should().ContainSingle("uma ação principal: o Configurar do próximo passo");
-        tela.FindAll("[data-acao-trilha]").Should().ContainSingle().Which.TextContent.Should().Be("Configurar");
-        tela.FindAll(".etapa").Single(e => e.QuerySelector("[data-acao-trilha]") is not null).TextContent.Should().Contain("Tabela do particular");
+        tela.FindAll("[data-configurar]").Should().ContainSingle().Which.GetAttribute("data-configurar").Should().Be("particular");
+        tela.Markup.Should().NotContain("4/7").And.NotContain("Primeira configuração ·", "o progresso fica só no selo do cabeçalho");
     }
 
     [Fact]
