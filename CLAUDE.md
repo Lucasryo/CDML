@@ -104,6 +104,9 @@ Princípios:
 - **Única exceção: a cor do logo da clínica.** O azul-marinho do logo, `#162D4A` (token `--cor-marca` / `--cor-logo`),
   é o ÚNICO azul-marinho permitido no projeto, e só no próprio logo (decisão do dono, 15/11/2026). Nenhuma outra peça
   pode usar esse token nem outro tom da família. No tema escuro o logo fica em claro, por contraste.
+- **Faixa lateral é proibida** (decisão do dono, 19/11/2026): barra, faixa ou borda colorida num lado só de um retângulo
+  arredondado (item de menu ativo, linha escolhida, cartão, aviso, nota) é sinal genérico de IA. Destaque com fundo, cor do
+  texto, ponto ou selo ([`docs/design-system/item-ativo.md`](docs/design-system/item-ativo.md)).
 - **Cores genéricas de IA também são proibidas:** azul-padrão de biblioteca, gradiente roxo-azul, índigo/violeta de
   SaaS genérico, neon. A paleta é de hex escolhidos para o CDML, viva e própria, sobre branco.
 - Direção definida na v6: branco com fio fino, azul-lagoa como única cor de ação, números em destaque,
