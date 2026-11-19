@@ -69,7 +69,7 @@ public class RecepcaoTelaTests : ContextoDasTelas
         Esperar(t, () => t.FindAll("#ch-carteirinha").Count == 1);
         t.Find("#ch-telefone").GetAttribute("value").Should().Be("(00) 90009-1009", "o telefone vem do cadastro");
         t.Find("#ch-carteirinha").GetAttribute("value").Should().Be("AUR-0042-5523", "a carteirinha do convênio no dia vem do cadastro");
-        t.FindAll(".detalhe__pe .botao--principal").Should().ContainSingle().Which.TextContent.Should().Contain("Registrar chegada");
+        t.FindAll("[data-detalhe-grande] .flutua__pe .botao--principal").Should().ContainSingle().Which.TextContent.Should().Contain("Registrar chegada");
 
         NaFila(t, () => t.Find("[data-acao=chegada]").Click());
         var notificacoes = Services.GetRequiredService<Notificacoes>();

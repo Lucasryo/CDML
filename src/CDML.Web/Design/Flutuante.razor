@@ -3,7 +3,8 @@
    no meio de uma escolha dentro dele); o foco vai ao primeiro campo e volta ao sair. Selos: o número e o tipo ao lado do título.
    Movimento (cdml-anima-popouts.js, data-mov="camada"): o véu entra em 200 ms e sai em 160 ms; o modal (O8) sobe 8 px com
    escala 0,98 → 1 em 320 ms e sai em 160 ms; o painel lateral (O9) desliza da direita em 320 ms e sai para o mesmo lado
-   em 160 ms. *@
+   em 160 ms. Pop-out de ação ("modal modal--acao"): miniatura no cabeçalho, fechar de contorno, campos em duas colunas
+   (.acao-campos), o resumo ao vivo (ResumoDaAcao) e o rodapé Cancelar + a ação principal; o Tab fica preso dentro. *@
 @inject IJSRuntime JS
 @if (Aberto)
 {
@@ -12,8 +13,9 @@
         else {<div class="veu"></div>}
         <section class="@Tipo" role="@(EhDialogo ? "alertdialog" : "dialog")" aria-modal="true" aria-labelledby="@(Id)-t" @ref="_caixa" data-flutuante="@Id" data-mov-caixa="@(Tipo.StartsWith("lateral", StringComparison.Ordinal) ? "lateral" : "modal")" @attributes="Atributos">
             <header class="flutua__cab">
-                <div>@if (Selos is null) {<h2 class="t-20" id="@(Id)-t">@Titulo</h2>} else {<div class="linha linha--quebra g-8"><h2 class="t-20" id="@(Id)-t">@Titulo</h2>@Selos</div>}@if (Subtitulo is not null) {<p>@Subtitulo</p>}</div>
-                @if (!EhDialogo) {<Botao Tipo="icone" Icone="fechar" RotuloAcessivel="Fechar" Dica="Fechar (Esc)" OnClick="FecharAsync" />}
+                @if (Miniatura is not null) {<span class="flutua__miniatura" aria-hidden="true">@Miniatura</span>}
+                <div class="flutua__titulos">@if (Selos is null) {<h2 class="t-20" id="@(Id)-t">@Titulo</h2>} else {<div class="linha linha--quebra g-8"><h2 class="t-20" id="@(Id)-t">@Titulo</h2>@Selos</div>}@if (Subtitulo is not null) {<p>@Subtitulo</p>}@if (Apoio is not null) {<div class="flutua__apoio">@Apoio</div>}</div>
+                @if (!EhDialogo) {<span class="flutua__fechar"><Botao Tipo="icone" Icone="fechar" RotuloAcessivel="Fechar" Dica="Fechar (Esc)" OnClick="FecharAsync" /></span>}
             </header>
             <div class="flutua__corpo">@ChildContent</div>
             @if (Rodape is not null) {<footer class="flutua__pe">@Rodape</footer>}
@@ -32,6 +34,13 @@
     [Parameter] public RenderFragment? Rodape { get; set; }
     /// <summary>O que acompanha o título (o número da guia, o tipo), em selo.</summary>
     [Parameter] public RenderFragment? Selos { get; set; }
+    /// <summary>
+    /// O pop-out de ação (Tipo "modal modal--acao", docs/design-system/popout-de-acao.md): a miniatura do cabeçalho, só com dado
+    /// (as iniciais do paciente, o ícone do tipo de documento). Nunca enfeite.
+    /// </summary>
+    [Parameter] public RenderFragment? Miniatura { get; set; }
+    /// <summary>A linha de contexto rica sob o título (selo da situação, horário e profissional), no detalhe grande.</summary>
+    [Parameter] public RenderFragment? Apoio { get; set; }
     /// <summary>Falso enquanto há uma escolha aberta lá dentro (um calendário, um "resolver no lugar"): o Esc fecha só ela.</summary>
     [Parameter] public bool EscFecha { get; set; } = true;
     [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? Atributos { get; set; }

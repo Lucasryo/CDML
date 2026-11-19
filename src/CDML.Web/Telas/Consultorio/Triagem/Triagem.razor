@@ -41,8 +41,8 @@
             <Indicador Rotulo="Emergências" Indice="2" Apoio="chame o profissional agora" data-numero="emergencias"><span class="@(fila.Emergencias > 0 ? "cor-erro" : null)" data-conta>@fila.Emergencias</span></Indicador>
         </FaixaDeIndicadores>
         <TabelaExtrato TItem="LinhaDaTriagem" Itens="fila.Linhas" Chave="l => l.AgendamentoId" Legenda="Fila da triagem: primeiro quem não foi triado, depois pelo risco"
-                       AtributosDaLinha="AtributosDa" RotuloDoDetalhe="Triagem" TituloDoDetalhe="l => l.Paciente" TituloDoVazio="Ninguém escolhido" IconeDoVazio="pessoa"
-                       TextoDoVazio="Clique numa pessoa da fila para fazer a triagem." Selecionado="Escolhida(fila.Linhas)" SelecionadoChanged="SelecionarAsync">
+                       AtributosDaLinha="AtributosDa" RotuloDoDetalhe="Triagem" TituloDoDetalhe="l => l.Paciente" DetalheGrande="true"
+                       Selecionado="Escolhida(fila.Linhas)" SelecionadoChanged="SelecionarAsync">
             <Cabecalho><th scope="col" class="col-folga">Paciente</th><th scope="col">Profissional e horário</th><th scope="col">Espera</th><th scope="col">Risco</th></Cabecalho>
             <Linha Context="l">
                 <td class="col-folga"><Celula Sub="@Sub(l)"><span class="forte" data-paciente>@l.Paciente</span></Celula></td>
@@ -50,7 +50,8 @@
                 <td class="num">@Formato.Quantos(l.EsperaEmMinutos, "min", "min")</td>
                 <td>@if (l.Classificacao is { } c) {<Selo Texto="@RotulosDaTriagem.Rotulo(c)" Tipo="@RotulosDaTriagem.Tom(c)" />} else {<Selo Texto="Sem triagem" Tipo="neutro" />}</td>
             </Linha>
-            <ApoioDoDetalhe Context="l"><span class="suave t-12">Chegou às @Formato.Hora(l.ChegouEm) · @l.Profissional</span></ApoioDoDetalhe>
+            <MiniaturaDoDetalhe Context="l">@TitulosDoPopout.Iniciais(l.Paciente)</MiniaturaDoDetalhe>
+            <ApoioDoDetalhe Context="l"><span class="suave t-12">@Sub(l) · chegou às @Formato.Hora(l.ChegouEm) · @l.Profissional</span></ApoioDoDetalhe>
             <Detalhe Context="l">
                 @if (_carregandoTriagem)
                 {
@@ -62,38 +63,48 @@
                 }
                 else
                 {
-                    <form class="pilha g-16" @onsubmit="() => TriarAsync(l)" @onsubmit:preventDefault data-form-triagem>
-                        @if (_anterior is { } a) {<p class="t-12 suave" data-triagem-anterior>Triada às @Formato.Hora(a.RegistradaEm) por @a.RegistradaPor (@a.RegistroNoConselho). Gravar de novo refaz a triagem.</p>}
-                        <CampoTexto Rotulo="Queixa principal" Id="tr-queixa" @bind-Valor="_f.Queixa" Maximo="500" Exemplo="Dor de garganta há 2 dias" Erro="@Erro("Queixa")" />
-                        <div class="grade-sinais">
-                            <CampoTexto Rotulo="PA máx." Id="tr-pas" Numerico="true" Valor="@_f.Pas" ValorChanged="v => Mudou(() => _f.Pas = v)" Opcional="true" Exemplo="120" Erro="@Erro("PressaoSistolica")" />
-                            <CampoTexto Rotulo="PA mín." Id="tr-pad" Numerico="true" Valor="@_f.Pad" ValorChanged="v => Mudou(() => _f.Pad = v)" Opcional="true" Exemplo="80" Erro="@Erro("PressaoDiastolica")" />
-                            <CampoTexto Rotulo="FC (bpm)" Id="tr-fc" Numerico="true" Valor="@_f.Fc" ValorChanged="v => Mudou(() => _f.Fc = v)" Opcional="true" Exemplo="80" Erro="@Erro("FrequenciaCardiaca")" />
-                            <CampoTexto Rotulo="FR (irpm)" Id="tr-fr" Numerico="true" Valor="@_f.Fr" ValorChanged="v => Mudou(() => _f.Fr = v)" Opcional="true" Exemplo="16" Erro="@Erro("FrequenciaRespiratoria")" />
-                            <CampoTexto Rotulo="Temp. °C" Id="tr-temp" Numerico="true" Valor="@_f.Temp" ValorChanged="v => Mudou(() => _f.Temp = v)" Opcional="true" Exemplo="36,5" Erro="@Erro("Temperatura")" />
-                            <CampoTexto Rotulo="SpO₂ %" Id="tr-sat" Numerico="true" Valor="@_f.Sat" ValorChanged="v => Mudou(() => _f.Sat = v)" Opcional="true" Exemplo="98" Erro="@Erro("Saturacao")" />
-                            <CampoTexto Rotulo="Dor (0 a 10)" Id="tr-dor" Numerico="true" Valor="@_f.Dor" ValorChanged="v => Mudou(() => _f.Dor = v)" Opcional="true" Exemplo="3" Erro="@Erro("Dor")" />
-                            <CampoTexto Rotulo="Glicemia mg/dL" Id="tr-gli" Numerico="true" Valor="@_f.Gli" ValorChanged="v => Mudou(() => _f.Gli = v)" Opcional="true" Exemplo="95" Erro="@Erro("Glicemia")" />
-                            <CampoTexto Rotulo="Peso kg" Id="tr-peso" Numerico="true" Valor="@_f.Peso" ValorChanged="v => Mudou(() => _f.Peso = v)" Opcional="true" Exemplo="70,5" Erro="@Erro("Peso")" />
-                            <CampoTexto Rotulo="Altura cm" Id="tr-alt" Numerico="true" Valor="@_f.Alt" ValorChanged="v => Mudou(() => _f.Alt = v)" Opcional="true" Exemplo="168" Erro="@Erro("Altura")" />
-                        </div>
-                        <CampoSelecao Rotulo="Classificação de risco" Id="tr-classificacao" Opcoes="Classificacoes" Valor="@_f.Classificacao?.ToString()"
-                                      ValorChanged="v => _f.Classificacao = Enum.TryParse<ClassificacaoDeRisco>(v, out var c) ? c : null"
-                                      Dica="@($"Os sinais pedem pelo menos: {RotulosDaTriagem.Rotulo(_sugerida)}.")" Erro="@Erro("Classificacao")" />
-                        @if (Classificacao > _sugerida)
-                        {
-                            <CampoTexto Rotulo="Por que mais leve que o sugerido?" Id="tr-justificativa" @bind-Valor="_f.Justificativa" Maximo="300"
-                                        Exemplo="Tomou antitérmico há 30 min; reavaliar" Erro="@Erro("Justificativa")" />
-                        }
-                        @if (Classificacao == ClassificacaoDeRisco.Emergencia) {<Aviso Tipo="erro" data-emergencia>Emergência: chame o profissional agora, além de gravar.</Aviso>}
-                        <CampoTexto Rotulo="Observação" Id="tr-obs" @bind-Valor="_f.Observacao" Maximo="1000" Opcional="true" Erro="@Erro("Observacao")" />
-                        @if (_r is { Ok: false, Erros.Count: 0 } recusa) {<Aviso Tipo="erro" data-recusa>@recusa.Mensagem</Aviso>}
-                        <div class="detalhe__pe">
-                            <Botao Tipo="principal" Largo="true" Enviar="true" RotuloAoGravar="Gravando…" data-acao="gravar-triagem">@(_anterior is null ? "Gravar triagem" : "Refazer triagem")</Botao>
+                    <form id="tr-form" class="pilha g-16" @onsubmit="() => TriarAsync(l)" @onsubmit:preventDefault data-form-triagem>
+                        @if (_anterior is { } a) {<p class="t-12 suave" data-triagem-anterior>Triada às @Formato.Hora(a.RegistradaEm) por @a.RegistradaPor (@a.RegistroNoConselho). Assinar de novo refaz a triagem.</p>}
+                        <div class="detalhe-grande__colunas">
+                            <section class="detalhe-grande__bloco pilha g-8" aria-label="Sinais vitais">
+                                <h3 class="t-14 forte">Sinais vitais</h3>
+                                <div class="grade-sinais">
+                                    <CampoTexto Rotulo="PA máx." Id="tr-pas" Numerico="true" Valor="@_f.Pas" ValorChanged="v => Mudou(() => _f.Pas = v)" Opcional="true" Exemplo="120" Erro="@Erro("PressaoSistolica")" />
+                                    <CampoTexto Rotulo="PA mín." Id="tr-pad" Numerico="true" Valor="@_f.Pad" ValorChanged="v => Mudou(() => _f.Pad = v)" Opcional="true" Exemplo="80" Erro="@Erro("PressaoDiastolica")" />
+                                    <CampoTexto Rotulo="FC (bpm)" Id="tr-fc" Numerico="true" Valor="@_f.Fc" ValorChanged="v => Mudou(() => _f.Fc = v)" Opcional="true" Exemplo="80" Erro="@Erro("FrequenciaCardiaca")" />
+                                    <CampoTexto Rotulo="FR (irpm)" Id="tr-fr" Numerico="true" Valor="@_f.Fr" ValorChanged="v => Mudou(() => _f.Fr = v)" Opcional="true" Exemplo="16" Erro="@Erro("FrequenciaRespiratoria")" />
+                                    <CampoTexto Rotulo="Temp. °C" Id="tr-temp" Numerico="true" Valor="@_f.Temp" ValorChanged="v => Mudou(() => _f.Temp = v)" Opcional="true" Exemplo="36,5" Erro="@Erro("Temperatura")" />
+                                    <CampoTexto Rotulo="SpO₂ %" Id="tr-sat" Numerico="true" Valor="@_f.Sat" ValorChanged="v => Mudou(() => _f.Sat = v)" Opcional="true" Exemplo="98" Erro="@Erro("Saturacao")" />
+                                    <CampoTexto Rotulo="Dor (0 a 10)" Id="tr-dor" Numerico="true" Valor="@_f.Dor" ValorChanged="v => Mudou(() => _f.Dor = v)" Opcional="true" Exemplo="3" Erro="@Erro("Dor")" />
+                                    <CampoTexto Rotulo="Glicemia mg/dL" Id="tr-gli" Numerico="true" Valor="@_f.Gli" ValorChanged="v => Mudou(() => _f.Gli = v)" Opcional="true" Exemplo="95" Erro="@Erro("Glicemia")" />
+                                    <CampoTexto Rotulo="Peso kg" Id="tr-peso" Numerico="true" Valor="@_f.Peso" ValorChanged="v => Mudou(() => _f.Peso = v)" Opcional="true" Exemplo="70,5" Erro="@Erro("Peso")" />
+                                    <CampoTexto Rotulo="Altura cm" Id="tr-alt" Numerico="true" Valor="@_f.Alt" ValorChanged="v => Mudou(() => _f.Alt = v)" Opcional="true" Exemplo="168" Erro="@Erro("Altura")" />
+                                </div>
+                            </section>
+                            <section class="detalhe-grande__bloco pilha g-16" aria-label="Queixa e risco">
+                                <CampoTexto Rotulo="Queixa principal" Id="tr-queixa" @bind-Valor="_f.Queixa" Maximo="500" Exemplo="Dor de garganta há 2 dias" Erro="@Erro("Queixa")" />
+                                <CampoSelecao Rotulo="Classificação de risco" Id="tr-classificacao" Opcoes="Classificacoes" Valor="@Classificacao.ToString()"
+                                              ValorChanged="v => _f.Classificacao = Enum.TryParse<ClassificacaoDeRisco>(v, out var c) ? c : null"
+                                              Dica="@($"Os sinais pedem pelo menos: {RotulosDaTriagem.Rotulo(_sugerida)}.")" Erro="@Erro("Classificacao")" />
+                                @if (Classificacao > _sugerida)
+                                {
+                                    <CampoTexto Rotulo="Por que mais leve que o sugerido?" Id="tr-justificativa" @bind-Valor="_f.Justificativa" Maximo="300"
+                                                Exemplo="Tomou antitérmico há 30 min; reavaliar" Erro="@Erro("Justificativa")" />
+                                }
+                                @if (Classificacao == ClassificacaoDeRisco.Emergencia) {<Aviso Tipo="erro" data-emergencia>Emergência: chame o profissional agora, além de assinar.</Aviso>}
+                                <CampoTexto Rotulo="Observação" Id="tr-obs" @bind-Valor="_f.Observacao" Maximo="1000" Opcional="true" Erro="@Erro("Observacao")" />
+                                @if (_r is { Ok: false, Erros.Count: 0 } recusa) {<Aviso Tipo="erro" data-recusa>@recusa.Mensagem</Aviso>}
+                            </section>
                         </div>
                     </form>
                 }
             </Detalhe>
+            <RodapeDoDetalhe Context="l">
+                @if (!_carregandoTriagem && _anterior is not { PodeRefazer: false })
+                {
+                    <Botao Tipo="principal" form="tr-form" Enviar="true" RotuloAoGravar="Assinando…" data-acao="gravar-triagem">@(_anterior is null ? "Assinar triagem" : "Refazer triagem")</Botao>
+                }
+            </RodapeDoDetalhe>
         </TabelaExtrato>
         break;
 }
