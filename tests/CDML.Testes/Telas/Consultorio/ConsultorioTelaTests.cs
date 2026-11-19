@@ -99,6 +99,7 @@ public class ConsultorioTelaTests : ContextoDasTelas
         var t = Abrir<Atendimento>(x => x.FindAll("#at-modelos").Count > 0, p => p.Add(a => a.Id, id));
         NaFila(t, () => t.Find("#at-texto").Input("Cefaleia tensional. Orientada hidratação."));
         UsarModelo(t, "Lombalgia");
+        ResponderSimATudo();
         NaFila(t, () => t.Find("[data-acao=gerar-receita]").Click());
         Esperar(t, () => t.FindAll("[data-prescricao]").Count == 1);
         t.Find("#at-texto").GetAttribute("value").Should().Be("Cefaleia tensional. Orientada hidratação.", "a receita relê o atendimento, mas não apaga o que foi digitado");
@@ -111,6 +112,7 @@ public class ConsultorioTelaTests : ContextoDasTelas
         var t = Abrir<Atendimento>(x => x.FindAll("#at-modelos").Count > 0, p => p.Add(a => a.Id, id));
         UsarModelo(t, "Lombalgia");
         t.Find("[data-campo-itens]").GetAttribute("value").Should().Contain("Ibuprofeno 400 mg");
+        ResponderSimATudo();
         NaFila(t, () => t.Find("[data-acao=gerar-receita]").Click());
         Esperar(t, () => t.FindAll("[data-prescricao]").Count == 1);
         var imprimir = t.Find("[data-acao=imprimir-receita]").GetAttribute("href");
@@ -157,9 +159,11 @@ public class ConsultorioTelaTests : ContextoDasTelas
         var t = Abrir<Atendimento>(x => x.FindAll("[data-acao=emitir-atestado]").Count > 0, p => p.Add(a => a.Id, id));
         NaFila(t, () => t.Find("#at-dias").Input("2"));
         NaFila(t, () => t.Find("#at-cid-atestado").Input("M54.5"));
+        var perguntas = ResponderSimATudo();
         NaFila(t, () => t.Find("[data-acao=emitir-atestado]").Click());
         Esperar(t, () => t.FindAll("[data-atestado]").Count == 1);
         t.Find("[data-atestado]").TextContent.Should().Contain("2 dias").And.NotContain("M54.5", "sem a autorização do paciente o CID não vai no atestado");
+        perguntas.Should().ContainSingle("o atestado numerado não se desfaz: pergunta antes").Which.Should().StartWith("Emitir atestado de 2 dias");
     }
 
     [Fact]
