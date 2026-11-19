@@ -335,6 +335,13 @@ else
     {
         _rCid = await Servico.FavoritarCidAsync(_cid, _cidDescricao);
         if (!_rCid.Ok) { if (_rCid.Erros.Count == 0) Notificacoes.Erro(_rCid.Mensagem); return; }
+        // Guardar o mesmo CID de novo não duplica (o motor devolve o que já existe): diz isso junto do campo, em vez de calar.
+        if ((_m?.Cids ?? []).FirstOrDefault(c => c.Id == _rCid.Id) is { } ja)
+        {
+            _rCid = ResultadoDaAcao.Recusado("Nada mudou.", new Dictionary<string, string> { ["Cid"] = $"{ja.Cid} já está nos favoritos." });
+            return;
+        }
+
         Notificacoes.Sucesso(_rCid.Mensagem);
         _cid = _cidDescricao = null;
         _rCid = null;
