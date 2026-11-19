@@ -1,0 +1,60 @@
+@using CDML.Aplicacao.Recepcao
+@using CDML.Dominio.Recepcao
+@inject IPacientesNaTela Pacientes
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@* O pré-cadastro rápido, no lugar onde a pessoa está (o Agendar), sem ir para Pacientes: nome, nascimento e celular; CPF
+   opcional; o responsável quando é menor. A ficha nasce incompleta e aparece em Pacientes › ficha incompleta. Homônimo:
+   o serviço avisa e a pessoa confirma "é outra pessoa". A regra (obrigatórios, homônimo, menor) é do serviço
+   (ServicoDePacientes.PreCadastrarAsync); aqui só se desenha. Os botões são secundários: a ação principal continua a da
+   janela em volta (Agendar). *@
+
+<fieldset class="secao-do-form pilha g-16" data-pre-cadastro>
+    <legend class="so-leitor">Pré-cadastro rápido</legend>
+    <div class="linha g-8"><h3 class="cresce">Paciente novo</h3><Selo Texto="Ficha incompleta" Tipo="atencao" /></div>
+    @if (_r is { Ok: false } r && r.Erro("Homonimo") is { } homonimo)
+    {
+        <Aviso Tipo="atencao" data-homonimo>
+            <ChildContent>@homonimo</ChildContent>
+            <Acao><Botao Compacto="true" OnClick="() => CadastrarAsync(true)" data-acao="outra-pessoa">É outra pessoa: cadastrar</Botao></Acao>
+        </Aviso>
+    }
+    else if (_r is { Ok: false, Erros.Count: 0 } recusa) {<Aviso Tipo="erro" data-recusa>@recusa.Mensagem</Aviso>}
+    <CampoTexto Rotulo="Nome completo" Id="pr-nome" @bind-Valor="_nome" Maximo="200" Erro="@_r?.Erro("Nome")" Exemplo="Como no documento" data-foco />
+    <div class="grade grade--2">
+        <CampoData Rotulo="Nascimento" Id="pr-nascimento" Valor="_nascimento" ValorChanged="v => _nascimento = v" Erro="@_r?.Erro("Nascimento")" />
+        <CampoTexto Rotulo="Celular" Id="pr-telefone" @bind-Valor="_telefone" Tipo="tel" Maximo="30" Erro="@_r?.Erro("Telefone")" Exemplo="(00) 90000-0000" />
+    </div>
+    <CampoTexto Rotulo="CPF" Id="pr-cpf" @bind-Valor="_cpf" Maximo="14" Erro="@_r?.Erro("Cpf")" Opcional="true" Exemplo="000.000.000-00" />
+    @if (Paciente.MenorDeIdade(_nascimento, Relogio.Hoje))
+    {
+        <CampoTexto Rotulo="Nome do responsável" Id="pr-responsavel" @bind-Valor="_responsavel" Maximo="200" Erro="@_r?.Erro("Responsavel")" Dica="Paciente menor de idade." />
+    }
+    <div class="linha g-8">
+        <Botao Tipo="texto" Compacto="true" OnClick="OnVoltar" data-acao="voltar-a-busca">Voltar à busca</Botao>
+        <Botao OnClick="() => CadastrarAsync(false)" RotuloAoGravar="Cadastrando…" data-acao="salvar-pre-cadastro">Cadastrar e usar</Botao>
+    </div>
+</fieldset>
+
+@code {
+    /// <summary>O que foi digitado na busca: vira o nome, quando não é número (CPF, telefone).</summary>
+    [Parameter] public string? Digitado { get; set; }
+    /// <summary>O paciente cadastrado: o id e o nome, para a janela em volta seguir com ele escolhido.</summary>
+    [Parameter] public EventCallback<(Guid Id, string Nome)> AoCadastrar { get; set; }
+    [Parameter] public EventCallback OnVoltar { get; set; }
+
+    private string? _nome, _telefone, _cpf, _responsavel;
+    private DateOnly? _nascimento;
+    private ResultadoDaAcao? _r;
+
+    protected override void OnInitialized()
+    {
+        if (!string.IsNullOrWhiteSpace(Digitado) && !Digitado.Any(char.IsAsciiDigit)) _nome = Digitado.Trim();
+    }
+
+    private async Task CadastrarAsync(bool outraPessoa)
+    {
+        _r = await Pacientes.PreCadastrarAsync(new DadosDoPreCadastro(_nome, _nascimento, _telefone, _responsavel, outraPessoa, _cpf));
+        if (!_r.Ok || _r.Id is not { } id) return;
+        await AoCadastrar.InvokeAsync((id, _nome?.Trim() ?? string.Empty));
+    }
+}

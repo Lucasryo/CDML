@@ -1388,10 +1388,24 @@ body:has(.sobreposto:not([data-fantasma])) .pilha-de-avisos { z-index: var(--z-v
    O bloco "Fixos" fica acima dos grupos, sem título, separado por um fio. A tecla do atalho (G e a letra) aparece só no
    hover e no foco, à direita, e nunca junto da contagem (a contagem vence). Recolhida, nada disso aparece. */
 .nav__fixos { padding-bottom: var(--esp-8); margin-bottom: var(--esp-8); border-bottom: var(--traco-1) solid var(--cor-borda); }
-.nav__tecla { display: none; margin-left: auto; font: var(--tipo-meta); color: var(--cor-texto-suave); }
+.nav__tecla { display: none; margin-left: auto; padding: 0 var(--esp-4); border: var(--traco-1) solid var(--cor-borda); border-radius: var(--raio-4);
+  background: var(--cor-superficie); font: var(--tipo-meta); color: var(--cor-texto-suave); white-space: nowrap; }
+.nav__tecla--sempre { display: inline; margin: 0; }
+/* Recolhida: a contagem é o número (16 px de altura, "99+" acima de 99), não o ponto. */
+.nav__ponto--numero { display: grid; place-items: center; width: auto; min-width: var(--esp-16); height: var(--esp-16); padding: 0 var(--esp-4);
+  top: calc(-1 * var(--esp-8)); right: calc(-1 * var(--esp-8)); font: var(--tipo-rotulo); font-size: var(--texto-12); line-height: var(--esp-16);
+  font-variant-numeric: tabular-nums; color: var(--cor-texto); }
+/* A dica única ao recolher: pop-out pequeno junto do botão do pé. */
+.nav__dica { position: fixed; left: calc(var(--larg-trilho) + var(--esp-8)); bottom: var(--esp-16); z-index: var(--z-popout); display: flex; align-items: center;
+  gap: var(--esp-16); max-width: var(--larg-320); padding: var(--esp-8) var(--esp-16); border-radius: var(--raio-16); background: var(--cor-superficie);
+  border: var(--traco-1) solid var(--cor-borda); box-shadow: var(--sombra-popout); font: var(--tipo-corpo); color: var(--cor-texto); }
 .nav__item:hover .nav__tecla, .nav__item:focus-visible .nav__tecla { display: inline; }
 .nav__item:has(.nav__conta) .nav__tecla, .app--recolhida .nav__tecla { display: none; }
 /* A lista de atalhos (tecla "?"): a tecla à esquerda, o que faz à direita. */
 .atalhos { display: grid; grid-template-columns: minmax(var(--larg-160), auto) 1fr; gap: var(--esp-8) var(--esp-16); margin: 0; align-items: center; font: var(--tipo-corpo); }
 .atalhos dt { display: flex; gap: var(--esp-4); }
 .atalhos dd { margin: 0; }
+/* Um item ativo só na sidebar (item-ativo.md): quando a tela atual está nos mais usados, a cópia dela no grupo de baixo
+   volta ao desenho comum (sem fundo, sem barra). O aria-current continua nas duas, para o leitor de tela. */
+.nav:has(.nav__fixos [aria-current="page"]) .nav__secoes .nav__item[aria-current="page"] { background: none; color: var(--cor-nav-texto); font-weight: var(--peso-normal); }
+.nav:has(.nav__fixos [aria-current="page"]) .nav__secoes .nav__item[aria-current="page"]::before { content: none; }
