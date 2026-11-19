@@ -4,6 +4,7 @@ using CDML.Aplicacao.Portas;
 using CDML.Dominio.Consultorio;
 using CDML.Dominio.Recepcao;
 using CDML.Web.Contratos;
+using CDML.Web.Ligacoes;
 
 namespace CDML.Web.Previa;
 
@@ -61,14 +62,12 @@ public sealed class TriagemDaPrevia
             // As mesmas faixas do sistema real (B16): saturação 50–100 %, temperatura 30–45 °C, dor 0–10 e o resto.
             try
             {
-                RegrasDoConsultorio.ConferirSinais(new SinaisInformados(triagem.PressaoSistolica, triagem.PressaoDiastolica, triagem.FrequenciaCardiaca,
-                    triagem.Temperatura, triagem.Saturacao, triagem.Peso, triagem.Altura));
-                RegrasDaTriagem.ConferirExtras(triagem.FrequenciaRespiratoria, triagem.Glicemia, triagem.Dor);
+                RegrasDaTriagem.ConferirSinaisDaTriagem(triagem);
             }
-            catch (CDML.Dominio.Financeiro.RegraVioladaException e)
+            catch (CDML.Dominio.Financeiro.RegrasVioladasException e) when (e.Erros.Count > 0)
             {
-                var campo = e.Campo is { Length: > 0 } c ? char.ToUpperInvariant(c[0]) + c[1..] : "Queixa";
-                return Recusa(campo, e.Message);
+                // Todos os campos de uma vez (B16), como no sistema real.
+                return Task.FromResult(new TriagemGravada(ErrosDaTriagem.NaTela(e.Erros), null));
             }
 
             var sugerida = RegrasDaTriagem.Sugerir(triagem);
