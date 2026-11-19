@@ -1,4 +1,4 @@
-﻿@page "/consultorio/imprimir/{Id:guid}"
+﻿@page "/consultorio/imprimir/{Id:guid}/{Copia?}"
 @attribute [CDML.Web.Entrada.Sessao.ExigePermissao(PermissoesDoConsultorio.Atender)]
 @using CDML.Aplicacao.Consultorio
 @using CDML.Aplicacao.Recepcao
@@ -43,7 +43,7 @@ else
             <span class="t-12 suave num">@Formato.Data(a.Data)</span>
         </header>
         <h2 class="documento-clinico__titulo">@Titulo</h2>
-        @if (SegundaVia == 2) {<p class="t-12 suave" data-segunda-via>2ª via</p>}
+        @if (SegundaVia) {<p class="t-12 suave" data-segunda-via>2ª via</p>}
         <dl class="dados">
             <dt>Paciente</dt><dd data-paciente>@a.Paciente</dd>
             @if (a.Idade is { } i && Doc != "declaracao") {<dt>Idade</dt><dd>@i anos</dd>}
@@ -97,8 +97,10 @@ else
 
     [SupplyParameterFromQuery(Name = "id")] public Guid? DocId { get; set; }
 
-    /// <summary>2: a 2ª via pedida na central de documentos (a mesma folha, com a marca "2ª via").</summary>
-    [SupplyParameterFromQuery(Name = "via")] public int? SegundaVia { get; set; }
+    /// <summary>"2a-via": a 2ª via pedida na central de documentos (a mesma folha, com a marca "2ª via").</summary>
+    [Parameter] public string? Copia { get; set; }
+
+    private bool SegundaVia => Copia == "2a-via";
 
     private string Doc => Documento is "receita" or "atestado" or "exames" ? Documento : "declaracao";
 
