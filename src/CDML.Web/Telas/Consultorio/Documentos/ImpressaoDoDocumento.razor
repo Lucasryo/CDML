@@ -1,4 +1,4 @@
-@page "/consultorio/documento/{Id:guid}"
+@page "/consultorio/documento/{Id:guid}/{Copia?}"
 @attribute [CDML.Web.Entrada.Sessao.ExigePermissao(PermissoesDoConsultorio.Atender)]
 @using CDML.Aplicacao.Consultorio
 @using CDML.Dominio.Consultorio
@@ -47,6 +47,7 @@ else
         <article class="declaracao documento-clinico" aria-label="@d.Titulo" data-documento="@d.Tipo">
             @Cabecalho(d)
             <h2 class="documento-clinico__titulo">@d.Titulo</h2>
+            @if (SegundaVia) {<p class="t-12 suave" data-segunda-via>2ª via</p>}
             @Paciente(d)
             @if (d.Tipo == TipoDeDocumentoClinico.Encaminhamento)
             {
@@ -72,6 +73,11 @@ else
 
 @code {
     [Parameter] public Guid Id { get; set; }
+
+    /// <summary>"2a-via": a 2ª via pedida na central de documentos (a mesma folha, com a marca "2ª via").</summary>
+    [Parameter] public string? Copia { get; set; }
+
+    private bool SegundaVia => Copia == "2a-via";
 
     private DocumentoClinicoNaTela? _d;
     private bool _carregando = true, _falhou;
@@ -129,7 +135,7 @@ else
         <article class="declaracao documento-clinico doc-v8__via" aria-label="@($"Receita de controle especial, {via}")" data-via="@via">
             <header class="doc-v8__via-cab">
                 <h2 class="documento-clinico__titulo">Receita de Controle Especial</h2>
-                <span class="doc-v8__via-nome forte" data-via-nome>@via</span>
+                <span class="doc-v8__via-nome forte" data-via-nome>@via@(SegundaVia ? " · 2ª via" : null)</span>
             </header>
             <section class="doc-v8__quadro" aria-label="Identificação do emitente">
                 <h3 class="doc-v8__quadro-titulo">Identificação do emitente</h3>
