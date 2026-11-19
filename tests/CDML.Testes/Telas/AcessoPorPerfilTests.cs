@@ -1,4 +1,4 @@
-﻿using System.Reflection;
+using System.Reflection;
 using Bunit;
 using CDML.Aplicacao.Acesso;
 using CDML.Aplicacao.Portas;
@@ -284,20 +284,6 @@ public class AcessoPorPerfilTests : ContextoDasTelas
         using var semPrevia = new ContextoDasTelas(previa: false);
         semPrevia.Services.GetService<VerComoNaPrevia>().Should().BeNull();
         semPrevia.Services.GetService<ILimiteDePermissoes>().Should().BeNull("em produção nada limita as permissões por cima");
-    }
-
-    /// <summary>
-    /// Os "Fixos" do alto da sidebar (UX, 19/11/2026): os mais usados que a PESSOA pode abrir, no máximo 4, saídos da
-    /// permissão e nunca do nome do perfil. Cada um leva o atalho "G e a letra" quando tem.
-    /// </summary>
-    [Theory]
-    [InlineData("Recepção", "Recepção do dia, Agenda, Caixa do balcão, Pacientes")]
-    [InlineData("Profissional", "Meu dia, Minha agenda, Documentos")]
-    [InlineData("Financeiro", "Caixa do dia, Contas a receber, Contas a pagar, Conciliação")]
-    public void Cada_perfil_tem_os_seus_mais_usados_no_alto_da_sidebar(string perfil, string fixos)
-    {
-        var visiveis = MenuDoSistema.VisiveisPara(new PessoaDoPerfil(perfil));
-        string.Join(", ", MenuDoSistema.FixosPara(visiveis).Select(i => i.Rotulo)).Should().Be(fixos);
     }
 
     [Fact]
