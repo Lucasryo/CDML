@@ -68,7 +68,9 @@
 }
 
 @* ───────────── Agendar, encaixar e marcar série ───────────── *@
-<Flutuante Aberto="_form is not null" OnFechar="() => _form = null" Id="agendar" Tipo="lateral lateral--larga" Titulo="@TituloDoFormulario()"
+@* Agendar no pop-out grande (telas-grandes.md; item 2 da auditoria de UX): à esquerda QUEM (paciente, profissional, tipo e o
+   preparo), à direita QUANDO e COMO (dia, horário, encaixe ou série, convênio, observação). Nada fica abaixo da dobra em 1366. *@
+<Flutuante Aberto="_form is not null" OnFechar="() => _form = null" Id="agendar" Tipo="modal modal--acao modal--detalhe" Titulo="@TituloDoFormulario()"
            Subtitulo="@SubtituloDoFormulario()">
     <ChildContent>
         @if (_form is { Marcada: { } feita } f)
@@ -78,6 +80,8 @@
         else if (_form is { } g)
         {
             @if (_rForm is { Ok: false, Erros.Count: 0 } r) {<Aviso Tipo="erro" data-recusa>@r.Mensagem</Aviso>}
+            <div class="detalhe-grande__colunas">
+            <div class="detalhe-grande__bloco pilha g-16" data-coluna="quem">
             @if (_preCadastro is { } digitado && g.PacienteId is null)
             {
                 <PreCadastroRapido Digitado="@digitado" AoCadastrar="PreCadastradoAsync" OnVoltar="() => _preCadastro = null" />
@@ -105,6 +109,8 @@
                 <CampoSelecao Rotulo="Tipo" Id="ag-tipo" Opcoes="RotulosDaRecepcao.Tipos" Valor="@g.Natureza.ToString()" ValorChanged="v => g.Natureza = Enum.Parse<TipoDeAgendamento>(v ?? nameof(TipoDeAgendamento.Consulta))" Erro="@_rForm?.Erro("Tipo")"
                               Dica="Cadastre os tipos de atendimento (Especialidades e exames) para a duração e o preparo virem prontos." />
             }
+            </div>
+            <div class="detalhe-grande__bloco pilha g-16" data-coluna="quando">
             <div class="grade grade--2">
                 <CampoData Rotulo="@(g.Serie ? "Primeira sessão" : "Dia")" Id="ag-data" Valor="g.Data" ValorChanged="v => TrocarDataAsync(v)" Erro="@_rForm?.Erro("Data")" />
                 @if (g.Encaixe)
@@ -168,6 +174,8 @@
             }
             <CampoTexto Rotulo="Observação" Id="ag-observacao" Valor="@g.Observacao" ValorChanged="v => g.Observacao = v" Maximo="300" Opcional="true" Erro="@_rForm?.Erro("Observacao")"
                         Dica="Administrativa (trazer exames anteriores). Nunca dado clínico." />
+            </div>
+            </div>
         }
     </ChildContent>
     <Rodape>
