@@ -30,6 +30,13 @@ public abstract class PaginaDaEntrada : ComponentBase
             return null;
         }
 
+        if (!await EntradaEmAndamento.CarimboValeAsync(Http, pendente))
+        {
+            await EntradaEmAndamento.EncerrarAsync(Http);
+            IrPara("/entrar?venceu=1");
+            return null;
+        }
+
         if (!etapas.Contains(pendente.Etapa))
         {
             IrPara(EntradaEmAndamento.Rota(pendente.Etapa));

@@ -110,6 +110,9 @@ public sealed class AcessoDoPaciente
         CarimboDeSeguranca = Guid.NewGuid();
     }
 
+    /// <summary>Derruba as sessões abertas (troca o carimbo), sem mudar a senha: usado quando a troca de senha bloqueia.</summary>
+    public void EncerrarSessoes() => CarimboDeSeguranca = Guid.NewGuid();
+
     public void Desativar()
     {
         Ativo = false;

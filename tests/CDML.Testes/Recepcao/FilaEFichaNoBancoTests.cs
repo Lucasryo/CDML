@@ -92,7 +92,8 @@ public class FilaEFichaNoBancoTests
         (await fila.ChamarAsync(marcado.AgendamentoId, null)).Mensagem.Should().Be("Você só chama os seus próprios pacientes.");
         a.Usuario.Entrar("Joana Recepção", DaRecepcao);
         var turnos = Enumerable.Range(1, 5).Select(d => new TurnoInformado((DayOfWeek)d, new TimeOnly(8, 0), new TimeOnly(17, 0))).ToList();
-        (await a.Servico<IServicoDaAgenda>().DefinirGradeAsync(new DadosDaGrade(c.Profissional, 30, turnos, Consulta, usuario.Id))).Sucesso.Should().BeTrue();
+        // Ligar o usuário ao profissional é do Master (decisão do dono, 19/11).
+        await a.Usuario.ComAsync(CDML.Dominio.Acesso.PermissoesDoAcesso.Gerenciar, async () => { (await a.Servico<IServicoDaAgenda>().DefinirGradeAsync(new DadosDaGrade(c.Profissional, 30, turnos, Consulta, usuario.Id))).Sucesso.Should().BeTrue(); });
         a.Usuario.Entrar("Dra. Exemplo Fila", [PermissoesDaRecepcao.VerPropriaAgenda, PermissoesDaRecepcao.Chamar], usuario.Id);
         (await fila.ChamarAsync(marcado.AgendamentoId, null)).Sucesso.Should().BeTrue("a profissional chama a própria paciente, para a sala padrão");
         (await a.Banco().Set<ChamadaDoPaciente>().CountAsync()).Should().Be(3);

@@ -80,7 +80,7 @@
                                     {
                                         <li class="lista-curta__linha" data-sessao="@s.ConsumoId">
                                             <span class="lista-curta__texto"><span class="num">@Formato.Data(s.Dia)</span>@if (s.Devolvida) {<span class="t-12 suave"> · devolvida: @s.Motivo</span>}</span>
-                                            @if (!s.Devolvida && PodeVender) {<Botao Tipo="texto" Compacto="true" OnClick="() => AbrirDevolucao(s)" data-acao="devolver">Devolver</Botao>}
+                                            @if (!s.Devolvida && PodeDevolver) {<Botao Tipo="texto" Compacto="true" OnClick="() => AbrirDevolucao(s)" data-acao="devolver">Devolver</Botao>}
                                         </li>
                                     }
                                 </ul>
@@ -202,6 +202,9 @@
     [SupplyParameterFromQuery(Name = "paciente")] public Guid? PacienteNaUrl { get; set; }
 
     private bool PodeVender => Usuario.Pode(R.ReceberNoBalcao) || Usuario.Pode(F.Lancar);
+
+    /// <summary>Devolver sessão é só do Financeiro (decisão do dono, 19/11): a recepção não vê o botão.</summary>
+    private bool PodeDevolver => Usuario.Pode(F.Lancar);
     private bool PodeCatalogo => Usuario.Pode(T.ConfigurarTabelaDoParticular);
     private int Parcelas => int.TryParse(_vParcelas, out var n) ? n : 1;
     private PacoteNoCatalogo? Escolhido => _catalogo.Dado?.FirstOrDefault(c => c.Id.ToString() == _vPacote);

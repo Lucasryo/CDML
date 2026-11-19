@@ -18,7 +18,7 @@ public class GestaoNaoAssinaComoProfissionalTests
 {
     private static readonly DateTimeOffset Agora = new(2026, 11, 19, 10, 0, 0, TimeSpan.FromHours(-3));
 
-    private sealed record Cenario(ServicoDaAgenda Servico, DadosEmMemoria Dados, ProfissionalDaClinica Medico, Usuario Gerente, Usuario Master, Usuario MedicoA, Usuario MedicoB);
+    private sealed record Cenario(ServicoDaAgenda Servico, UsuarioFalso Quem, DadosEmMemoria Dados, ProfissionalDaClinica Medico, Usuario Gerente, Usuario Master, Usuario MedicoA, Usuario MedicoB);
 
     private static async Task<Cenario> MontarAsync(params string[] permissoes)
     {
@@ -38,7 +38,7 @@ public class GestaoNaoAssinaComoProfissionalTests
 
         await dados.SalvarAsync();
         var usuario = new UsuarioFalso("Pessoa da Agenda", permissoes);
-        return new Cenario(new ServicoDaAgenda(dados, usuario, new RelogioFalso(new DateOnly(2026, 11, 19)), new CalendarioFalso()),
+        return new Cenario(new ServicoDaAgenda(dados, usuario, new RelogioFalso(new DateOnly(2026, 11, 19)), new CalendarioFalso()), usuario,
             dados, medico, uGerente, uMaster, uMedicoA, uMedicoB);
     }
 
@@ -56,23 +56,29 @@ public class GestaoNaoAssinaComoProfissionalTests
     }
 
     [Fact]
-    public async Task Ligar_o_proprio_profissional_a_primeira_vez_continua_com_a_agenda_e_trocar_por_outro_e_do_Master()
+    public async Task Sem_ser_Master_nem_a_primeira_ligacao_passa_e_salvar_a_grade_sem_mudar_a_ligacao_continua()
     {
         var c = await MontarAsync(PermissoesDaRecepcao.ConfigurarAgenda);
 
-        (await c.Servico.DefinirGradeAsync(Grade(c.Medico, c.MedicoA.Id))).Sucesso.Should().BeTrue();
-        c.Dados.Ler<AgendaDoProfissional>().Single().UsuarioId.Should().Be(c.MedicoA.Id);
+        var primeira = await c.Servico.DefinirGradeAsync(Grade(c.Medico, c.MedicoA.Id));
+        primeira.Sucesso.Should().BeFalse("ligar a primeira vez também é do Master (decisão do dono, 19/11)");
+        primeira.Mensagem.Should().Be(GestaoNaoAssina.FraseDaTroca);
+        c.Dados.Ler<AgendaDoProfissional>().Should().BeEmpty();
 
-        var troca = await c.Servico.DefinirGradeAsync(Grade(c.Medico, c.MedicoB.Id));
-        troca.Sucesso.Should().BeFalse();
-        troca.Mensagem.Should().Be(GestaoNaoAssina.FraseDaTroca);
-        c.Dados.Ler<AgendaDoProfissional>().Single().UsuarioId.Should().Be(c.MedicoA.Id, "a ligação do médico não muda");
+        (await c.Servico.DefinirGradeAsync(Grade(c.Medico, null))).Sucesso.Should().BeTrue("a grade sem usuário continua com a agenda");
+    }
+
+    [Fact]
+    public async Task Com_o_profissional_ligado_pelo_Master_a_agenda_salva_a_grade_mas_nao_troca_nem_desliga()
+    {
+        var c = await MontarAsync(PermissoesDaRecepcao.ConfigurarAgenda);
+        await c.Quem.ComAsync(PermissoesDoAcesso.Gerenciar, async () =>
+            { (await c.Servico.DefinirGradeAsync(Grade(c.Medico, c.MedicoA.Id))).Sucesso.Should().BeTrue(); });
 
         (await c.Servico.DefinirGradeAsync(Grade(c.Medico, c.MedicoA.Id))).Sucesso.Should().BeTrue("salvar a grade com o mesmo usuário continua");
-
-        // A troca em dois passos (desligar e religar a outro) também é do Master.
+        (await c.Servico.DefinirGradeAsync(Grade(c.Medico, c.MedicoB.Id))).Mensagem.Should().Be(GestaoNaoAssina.FraseDaTroca);
         (await c.Servico.DefinirGradeAsync(Grade(c.Medico, null))).Mensagem.Should().Be(GestaoNaoAssina.FraseDaTroca);
-        c.Dados.Ler<AgendaDoProfissional>().Single().UsuarioId.Should().Be(c.MedicoA.Id);
+        c.Dados.Ler<AgendaDoProfissional>().Single().UsuarioId.Should().Be(c.MedicoA.Id, "a ligação do médico não muda");
     }
 
     [Fact]

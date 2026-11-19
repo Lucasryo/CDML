@@ -33,6 +33,9 @@ public sealed class RepositorioDeAcesso(BancoCdml banco) : IRepositorioDeAcesso
     public Task<PedidoDeRedefinicao?> UltimoPedidoDeRedefinicaoAsync(Guid usuarioId, CancellationToken ct = default) =>
         banco.Set<PedidoDeRedefinicao>().Where(p => p.UsuarioId == usuarioId).OrderByDescending(p => p.CriadoEm).FirstOrDefaultAsync(ct);
 
+    public async Task<IReadOnlyList<PedidoDeRedefinicao>> PedidosDeRedefinicaoAbertosAsync(Guid usuarioId, CancellationToken ct = default) =>
+        await banco.Set<PedidoDeRedefinicao>().Where(p => p.UsuarioId == usuarioId && p.UsadoEm == null).ToListAsync(ct);
+
     public async Task<IReadOnlySet<string>> PermissoesConhecidasAsync(CancellationToken ct = default) =>
         (await banco.Set<PermissaoConhecida>().Select(p => p.Codigo).ToListAsync(ct)).ToHashSet(StringComparer.Ordinal);
 

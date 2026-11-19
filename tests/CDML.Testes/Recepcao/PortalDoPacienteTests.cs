@@ -116,8 +116,61 @@ public class PortalDoPacienteTests
         (await portal.EntrarAsync(c.UsuarioA, c.SenhaA)).Sessao.Should().BeNull("a provisória não vale mais");
 
         for (var i = 1; i < 5; i++) (await portal.EntrarAsync(c.UsuarioB, $"Errada!Senha{i:0000}")).Frase.Should().Be(ServicoDoPortalDoPaciente.FraseDaEntradaRecusada);
-        (await portal.EntrarAsync(c.UsuarioB, "Errada!Senha0005")).Frase.Should().Be(ServicoDoPortalDoPaciente.FraseDoBloqueio);
-        (await portal.EntrarAsync(c.UsuarioB, c.SenhaB)).Frase.Should().Be(ServicoDoPortalDoPaciente.FraseDoBloqueio, "bloqueado, nem a senha certa entra");
+        (await portal.EntrarAsync(c.UsuarioB, "Errada!Senha0005")).Frase.Should().Be(ServicoDoPortalDoPaciente.FraseDaEntradaRecusada, "a frase única não revela o bloqueio");
+        var bloqueado = await portal.EntrarAsync(c.UsuarioB, c.SenhaB);
+        bloqueado.Sessao.Should().BeNull("bloqueado, nem a senha certa entra");
+        bloqueado.Frase.Should().Be(ServicoDoPortalDoPaciente.FraseDaEntradaRecusada);
+    }
+
+    [FatoComBanco]
+    public async Task Paciente_desativado_ou_mesclado_perde_o_portal_e_a_sessao_aberta_cai()
+    {
+        // Decisão do dono (19/11): o acesso fica inativo no mesmo salvamento da desativação ou da mescla; o cadastro que fica
+        // não herda a senha do outro.
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        var portal = a.Servico<IServicoDoPortalDoPaciente>();
+        var deA = (await portal.EntrarAsync(c.UsuarioA, c.SenhaA)).Sessao!;
+        var deB = (await portal.EntrarAsync(c.UsuarioB, c.SenhaB)).Sessao!;
+
+        // O cadastro que fica é outro, sem CPF (a mescla recusa CPFs diferentes): B sai e perde o portal.
+        var fica = Guid.Empty;
+        await a.Usuario.ComAsync(PermissoesDaRecepcao.CadastrarPaciente, async () =>
+        {
+            var cadastro = await a.Servico<IServicoDePacientes>().CadastrarAsync(Paciente("Bruna Fictícia Portal Dois", RecepcaoNoBancoTests.Cpf("271828182")) with { Cpf = null });
+            cadastro.Sucesso.Should().BeTrue(cadastro.Mensagem);
+            fica = cadastro.Valor;
+        });
+        await a.Usuario.ComAsync(PermissoesDaRecepcao.MesclarPacientes, async () =>
+            { var r = await a.Servico<IServicoDeMescla>().MesclarAsync(fica, c.PacienteB, "Cadastro em dobro"); r.Sucesso.Should().BeTrue(r.Mensagem); });
+        (await portal.SessaoAsync(deB.AcessoId, deB.Carimbo)).Should().BeNull("quem sai na mescla perde o portal");
+        (await portal.EntrarAsync(c.UsuarioB, c.SenhaB)).Sessao.Should().BeNull("a senha de quem saiu não abre o cadastro que fica");
+
+        await a.Usuario.ComAsync(CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro.EditarCadastros, async () =>
+            { (await a.Servico<CDML.Aplicacao.Cadastros.IServicoDeContrapartes>().DefinirAtivaAsync(c.PacienteA, false)).Sucesso.Should().BeTrue(); });
+        (await portal.SessaoAsync(deA.AcessoId, deA.Carimbo)).Should().BeNull("o paciente desativado perde a sessão aberta");
+        (await portal.EntrarAsync(c.UsuarioA, c.SenhaA)).Sessao.Should().BeNull("e não entra mais");
+    }
+
+    [FatoComBanco]
+    public async Task Troca_de_senha_no_portal_conta_as_falhas_e_ao_bloquear_derruba_a_sessao()
+    {
+        // Segurança (auditoria de 19/11): quem pega um aparelho com o portal aberto não testa a senha atual sem limite.
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        var portal = a.Servico<IServicoDoPortalDoPaciente>();
+        var entrou = await portal.EntrarAsync(c.UsuarioA, c.SenhaA);
+        entrou.Sessao.Should().NotBeNull();
+
+        for (var i = 1; i < 5; i++)
+        {
+            (await portal.TrocarSenhaAsync(entrou.Sessao!.AcessoId, $"Errada!Senha{i:0000}", "Minha frase de sol 2026", "Minha frase de sol 2026")).Campo.Should().Be("atual");
+        }
+
+        (await portal.TrocarSenhaAsync(entrou.Sessao!.AcessoId, "Errada!Senha0005", "Minha frase de sol 2026", "Minha frase de sol 2026")).Mensagem
+            .Should().Be(ServicoDoPortalDoPaciente.FraseDoBloqueio);
+        (await portal.SessaoAsync(entrou.Sessao.AcessoId, entrou.Sessao.Carimbo)).Should().BeNull("ao bloquear, a sessão aberta cai");
+        (await portal.TrocarSenhaAsync(entrou.Sessao.AcessoId, c.SenhaA, "Minha frase de sol 2026", "Minha frase de sol 2026")).Sucesso.Should().BeFalse("bloqueado, nem a senha certa troca");
     }
 
     [FatoComBanco]

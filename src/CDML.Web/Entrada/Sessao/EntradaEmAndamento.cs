@@ -6,7 +6,8 @@ using Microsoft.AspNetCore.Authentication;
 namespace CDML.Web.Entrada.Sessao;
 
 /// <summary>Uma entrada pela metade, lida do cookie de 10 minutos.</summary>
-public sealed record EntradaPendente(Guid UsuarioId, EtapaDaEntrada Etapa, string? SegredoPendente);
+/// <param name="Carimbo">O carimbo de segurança do usuário quando a etapa foi marcada: se mudou (senha nova, desativação), a etapa vence.</param>
+public sealed record EntradaPendente(Guid UsuarioId, EtapaDaEntrada Etapa, string? SegredoPendente, Guid? Carimbo = null);
 
 /// <summary>
 /// Os passos entre a senha e a sessão. Enquanto falta o código, a pessoa tem só o cookie da
@@ -36,6 +37,13 @@ public static class EntradaEmAndamento
             afirmacoes.Add(new Claim(NomesDaSessao.AfirmacaoSegredoPendente, segredoPendente));
         }
 
+        // Segurança (auditoria de 19/11): a etapa leva o carimbo de agora; se ele mudar (nova senha provisória, redefinição,
+        // desativação), a etapa vence em vez de valer pelos 10 minutos do cookie.
+        if (await http.RequestServices.GetRequiredService<CacheDeAcessos>().ObterAsync(usuarioId, http.RequestAborted) is { } foto)
+        {
+            afirmacoes.Add(new Claim(NomesDaSessao.AfirmacaoCarimbo, foto.Carimbo.ToString()));
+        }
+
         await http.SignInAsync(NomesDaSessao.EsquemaDaEntrada, new ClaimsPrincipal(new ClaimsIdentity(afirmacoes, NomesDaSessao.EsquemaDaEntrada)),
             new AuthenticationProperties { IsPersistent = false, ExpiresUtc = DateTimeOffset.UtcNow + NomesDaSessao.ValidadeDaEntrada, AllowRefresh = false });
     }
@@ -52,10 +60,20 @@ public static class EntradaEmAndamento
             return null;
         }
 
-        return new EntradaPendente(id, etapa, usuario.FindFirstValue(NomesDaSessao.AfirmacaoSegredoPendente));
+        return new EntradaPendente(id, etapa, usuario.FindFirstValue(NomesDaSessao.AfirmacaoSegredoPendente),
+            Guid.TryParse(usuario.FindFirstValue(NomesDaSessao.AfirmacaoCarimbo), out var carimbo) ? carimbo : null);
     }
 
     public static Task EncerrarAsync(HttpContext http) => http.SignOutAsync(NomesDaSessao.EsquemaDaEntrada);
+
+    /// <summary>A etapa ainda vale: o usuário existe, está ativo e o carimbo é o mesmo de quando a etapa foi marcada.</summary>
+    public static async Task<bool> CarimboValeAsync(HttpContext http, EntradaPendente pendente)
+    {
+        ArgumentNullException.ThrowIfNull(http);
+        ArgumentNullException.ThrowIfNull(pendente);
+        var foto = await http.RequestServices.GetRequiredService<CacheDeAcessos>().ObterAsync(pendente.UsuarioId, http.RequestAborted);
+        return foto is { Ativo: true } && pendente.Carimbo == foto.Carimbo;
+    }
 
     /// <summary>Fim da entrada: troca o cookie da metade pelo da sessão.</summary>
     public static async Task AbrirSessaoAsync(HttpContext http, QuemEntrou quem)

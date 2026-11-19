@@ -23,6 +23,9 @@ public interface IRepositorioDeAcesso
 
     Task<PedidoDeRedefinicao?> UltimoPedidoDeRedefinicaoAsync(Guid usuarioId, CancellationToken ct = default);
 
+    /// <summary>Os pedidos de redefinição ainda não usados do usuário (para invalidar todos quando a senha muda).</summary>
+    Task<IReadOnlyList<PedidoDeRedefinicao>> PedidosDeRedefinicaoAbertosAsync(Guid usuarioId, CancellationToken ct = default);
+
     Task<IReadOnlySet<string>> PermissoesConhecidasAsync(CancellationToken ct = default);
 
     Task<IReadOnlyList<EventoDeAcesso>> EventosAsync(int maximo, Guid? usuarioId, CancellationToken ct = default);
