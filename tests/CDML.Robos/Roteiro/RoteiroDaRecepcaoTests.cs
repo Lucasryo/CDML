@@ -85,7 +85,7 @@ public sealed class RoteiroDaRecepcaoTests(AmbienteDosRobos ambiente) : RoboBase
 
         await s.IrParaAsync("/recepcao");
         s.Passo("aba A chegar: o primeiro particular cujo profissional vem hoje");
-        await p.Locator("#aba-a-chegar").ClickAsync();
+        await Ajuda.AbaAsync(p.Locator("#aba-a-chegar"));
         var linha = p.Locator("tbody tr").Filter(new() { HasText = "Particular" }).Filter(new() { HasNotText = "não vem" }).First;
         var nome = (await linha.Locator("td").Nth(1).InnerTextAsync()).Split('\n')[0].Trim();
         nome.Should().NotBeNullOrWhiteSpace("a prévia tem particulares a chegar hoje");
@@ -94,7 +94,7 @@ public sealed class RoteiroDaRecepcaoTests(AmbienteDosRobos ambiente) : RoboBase
         var recebimentosAntes = await p.Locator("tbody tr").Filter(new() { HasText = nome }).CountAsync();
 
         await s.IrParaAsync("/recepcao");
-        await p.Locator("#aba-a-chegar").ClickAsync();
+        await Ajuda.AbaAsync(p.Locator("#aba-a-chegar"));
         s.Passo($"abrir {nome} e Registrar chegada");
         await p.Locator("tbody tr").Filter(new() { HasText = nome }).First.ClickAsync();
         await p.GetByRole(AriaRole.Button, new() { Name = "Registrar chegada" }).ClickAsync();
@@ -106,7 +106,7 @@ public sealed class RoteiroDaRecepcaoTests(AmbienteDosRobos ambiente) : RoboBase
         var receber = Ajuda.Janela(p, $"Receber · {nome}");
         await Expect(receber).ToBeVisibleAsync();
         s.Passo("forma Dinheiro");
-        await receber.Locator("#aba-dinheiro").ClickAsync();
+        await Ajuda.AbaAsync(receber.Locator("#aba-dinheiro"));
         var valor = await receber.Locator("#rb-valor").InputValueAsync();
         if (string.IsNullOrWhiteSpace(valor) || valor == "0,00")
         {
@@ -128,16 +128,21 @@ public sealed class RoteiroDaRecepcaoTests(AmbienteDosRobos ambiente) : RoboBase
         await Expect(p.Locator("tbody tr").Filter(new() { HasText = nome })).ToHaveCountAsync(recebimentosAntes + 1);
 
         await s.IrParaAsync("/recepcao");
-        await p.Locator("#aba-na-clinica").ClickAsync();
+        await Ajuda.AbaAsync(p.Locator("#aba-na-clinica"));
         s.Passo("Iniciar atendimento e Marcar atendido");
         await p.Locator("tbody tr").Filter(new() { HasText = nome }).First.ClickAsync();
         await p.GetByRole(AriaRole.Button, new() { Name = "Iniciar atendimento", Exact = true }).ClickAsync();
+        // A tela grava, anima e relê antes de aceitar o próximo clique (um clique durante a gravação é ignorado, de propósito,
+        // contra o duplo clique): espera a linha mudar antes de "Marcar atendido".
+        var linhaDoPaciente = p.Locator("tbody tr").Filter(new() { HasText = nome }).First;
+        await Expect(linhaDoPaciente).ToContainTextAsync("Em atendimento", new() { Timeout = 15_000 });
         await s.EsperarAsync();
         await p.GetByRole(AriaRole.Button, new() { Name = "Marcar atendido", Exact = true }).ClickAsync();
+        await Expect(p.Locator("tbody tr").Filter(new() { HasText = nome }).Filter(new() { HasText = "Em atendimento" })).ToHaveCountAsync(0, new() { Timeout = 15_000 });
         await s.EsperarAsync();
         await Ajuda.FecharDetalheAsync(p);
         s.Passo("aba Atendidos mostra o paciente");
-        await p.Locator("#aba-atendidos").ClickAsync();
+        await Ajuda.AbaAsync(p.Locator("#aba-atendidos"));
         await Expect(p.Locator("tbody tr").Filter(new() { HasText = nome }).First).ToBeVisibleAsync();
     });
 
