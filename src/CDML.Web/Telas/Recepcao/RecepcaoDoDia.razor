@@ -265,9 +265,10 @@
 </Flutuante>
 
 @* ───────────── Chegou sem horário (por ordem de chegada), com o pré-cadastro rápido ───────────── *@
-<Flutuante Aberto="_semHorario is not null" OnFechar="() => _semHorario = null" Id="sem-horario" Tipo="lateral"
+<Flutuante Aberto="_semHorario is not null" OnFechar="() => _semHorario = null" Id="sem-horario" Tipo="modal modal--acao modal--detalhe"
            Titulo="@(_semHorario?.PreCadastro == true ? "Pré-cadastro rápido" : "Chegou sem horário")"
-           Subtitulo="@(_semHorario?.PreCadastro == true ? "Nome, nascimento e telefone. A ficha fica incompleta para completar depois." : "Para quem atende por ordem de chegada. Quem tem horário marcado chega pela fila.")">
+           Subtitulo="@(_semHorario?.PreCadastro == true ? "A ficha se completa depois." : "Por ordem de chegada. Quem tem horário chega pela fila.")">
+    <Miniatura><Icone Nome="@(_semHorario?.PreCadastro == true ? "pessoa" : "relogio")" /></Miniatura>
     <ChildContent>
         @if (_semHorario is { } sh)
         {

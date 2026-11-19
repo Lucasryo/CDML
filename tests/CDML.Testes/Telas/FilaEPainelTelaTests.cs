@@ -81,6 +81,9 @@ public class FilaEPainelTelaTests : ContextoDasTelas
         var t = Abrir<RecepcaoDoDia>(x => x.FindAll("tr[data-linha]").Count > 0);
         NaFila(t, () => t.Find("[data-acao=sem-horario]").Click());
         Esperar(t, () => t.FindAll("#sh-profissional").Count == 1);
+        // Telas grandes: o formulário abre no pop-out grande de ação, com miniatura, não no painel lateral estreito.
+        t.Find("[data-flutuante=sem-horario]").ClassList.Should().Contain("modal--acao").And.Contain("modal--detalhe");
+        t.FindAll("[data-flutuante=sem-horario] .flutua__miniatura").Should().ContainSingle();
         t.Find("#sh-profissional").QuerySelectorAll("option").Select(o => o.TextContent).Should().Equal(["Dr. Caio Bittencourt"], "só quem atende por ordem de chegada, e o único já vem escolhido");
         NaFila(t, () => t.Find("[data-acao=pre-cadastro]").Click());
         Esperar(t, () => t.FindAll("#pc-nome").Count == 1);

@@ -84,8 +84,9 @@
 }
 
 @* ───────────── A ficha (cadastro e edição) ───────────── *@
-<Flutuante Aberto="_form is not null" OnFechar="() => _form = null" Id="paciente" Tipo="lateral lateral--larga" Titulo="@(_editando is null ? "Novo paciente" : "Editar a ficha")"
-           Subtitulo="O que já está no cadastro vem preenchido. Nenhum dado clínico aqui.">
+<Flutuante Aberto="_form is not null" OnFechar="() => _form = null" Id="paciente" Tipo="modal modal--acao modal--detalhe" Titulo="@(_editando is null ? "Novo paciente" : "Editar a ficha")"
+           Subtitulo="Nenhum dado clínico aqui.">
+    <Miniatura><Icone Nome="pessoa" /></Miniatura>
     <ChildContent>
         @if (_form is { } f)
         {
@@ -193,8 +194,9 @@
 </Flutuante>
 
 @* ───────────── Mesclar cadastros duplicados ───────────── *@
-<Flutuante Aberto="_mescla is not null" OnFechar="() => _mescla = null" Id="mescla" Tipo="lateral" Titulo="Mesclar cadastros duplicados"
-           Subtitulo="@($"Fica o cadastro de {_mescla?.Fica}. Escolha o duplicado: tudo dele passa para este, e ele fica desativado, com a trilha.")">
+<Flutuante Aberto="_mescla is not null" OnFechar="() => _mescla = null" Id="mescla" Tipo="modal modal--acao modal--detalhe" Titulo="Mesclar cadastros duplicados"
+           Subtitulo="@($"Fica o cadastro de {_mescla?.Fica}. Escolha o duplicado.")">
+    <Miniatura><Icone Nome="usuarios" /></Miniatura>
     <ChildContent>
         @if (_mescla is { } me)
         {

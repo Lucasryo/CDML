@@ -122,7 +122,8 @@ else
 </Flutuante>
 
 @* ───────────── Convidar em lote (prévia antes de enviar) ───────────── *@
-<Flutuante Aberto="_loteAberto" OnFechar="FecharLote" Id="lote-da-retencao" Tipo="lateral" Titulo="Convidar em lote" Subtitulo="@_previa?.Regra">
+<Flutuante Aberto="_loteAberto" OnFechar="FecharLote" Id="lote-da-retencao" Tipo="modal modal--acao modal--detalhe" Titulo="Convidar em lote" Subtitulo="@_previa?.Regra">
+    <Miniatura><Icone Nome="lote" /></Miniatura>
     <ChildContent>
         @if (_previaLida is { Ok: false } pr) {<Aviso Tipo="erro" data-recusa>@pr.Mensagem</Aviso>}
         @if (_lote is { } enviado)
