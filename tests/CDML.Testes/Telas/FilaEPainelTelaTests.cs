@@ -119,4 +119,20 @@ public class FilaEPainelTelaTests : ContextoDasTelas
             .And.Contain(g => g.Contains("Sem senha", StringComparison.Ordinal));
         t.Markup.Should().NotContain("R$");
     }
+
+    [Fact]
+    public void A_mescla_toma_o_lugar_do_detalhe_do_paciente_e_o_detalhe_volta_ao_fechar()
+    {
+        var t = Abrir<Pacientes>(x => x.FindAll("tr[data-linha]").Count > 0);
+        NaFila(t, () => t.Find("#pa-busca").Input("AUR-0042-7781"));
+        Esperar(t, () => t.FindAll("tr[data-linha]").Count == 1);
+        NaFila(t, () => t.Find("tr[data-linha]").Click());
+        Esperar(t, () => t.FindAll("[data-detalhe-grande] [data-acao=mesclar]").Count == 1);
+        NaFila(t, () => t.Find("[data-detalhe-grande] [data-acao=mesclar]").Click());
+        // Um pop-out grande por vez: a mescla não abre por cima do detalhe.
+        Esperar(t, () => t.FindAll("[data-flutuante=mescla] .flutua__cab").Count == 1);
+        t.FindAll("[data-detalhe-grande] [data-detalhe]").Should().BeEmpty();
+        NaFila(t, () => t.Find("[data-flutuante=mescla] .flutua__fechar button").Click());
+        Esperar(t, () => t.FindAll("[data-detalhe-grande] [data-acao=mesclar]").Count == 1);
+    }
 }
