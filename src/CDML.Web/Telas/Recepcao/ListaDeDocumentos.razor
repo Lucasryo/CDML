@@ -20,9 +20,8 @@
 }
 else
 {
-    <TabelaExtrato TItem="DocumentoNaTela" Itens="Documentos" Chave="d => d.DocumentoId" Legenda="@(SoOsMeus ? "Documentos pedidos a você" : "Documentos para entregar")"
-                   RotuloDoDetalhe="Documento escolhido" TituloDoDetalhe="d => d.Paciente" TituloDoVazio="Nenhum documento escolhido" IconeDoVazio="arquivo"
-                   TextoDoVazio="Clique num documento para avisar o paciente ou registrar a entrega." Resolvido="_resolvido" AtributosDaLinha="AtributosDa"
+    <TabelaExtrato DetalheGrande="true" TItem="DocumentoNaTela" Itens="Documentos" Chave="d => d.DocumentoId" Legenda="@(SoOsMeus ? "Documentos pedidos a você" : "Documentos para entregar")"
+                   RotuloDoDetalhe="Documento escolhido" TituloDoDetalhe="d => d.Paciente" Resolvido="_resolvido" AtributosDaLinha="AtributosDa"
                    Selecionado="@(_escolhido is { } e ? Documentos.FirstOrDefault(d => d.DocumentoId == e) : null)" SelecionadoChanged="d => { _escolhido = d?.DocumentoId; _r = null; }">
         <Cabecalho><th scope="col" class="num">Protocolo</th><th scope="col" class="col-folga">Paciente</th><th scope="col">Caminho</th><th scope="col">Situação</th></Cabecalho>
         <Linha Context="d">
@@ -32,12 +31,20 @@ else
             <td>@{ var s = RotulosDasPendencias.Selo(d); }<Selo Texto="@s.Texto" Tipo="@s.Tom" /></td>
         </Linha>
         <Detalhe Context="d">
-            @if (d.Parado is { } parado) {<Aviso Tipo="atencao" data-motivo-parado>@parado</Aviso>}
+            <div class="detalhe-grande__colunas">
+            <div class="detalhe-grande__bloco" data-coluna="documento">
             <dl class="dados">
                 <dt>Protocolo</dt><dd class="num">@d.Protocolo</dd>
                 <dt>Documento</dt><dd>@RegrasDosDocumentos.Rotulo(d.Tipo) · @d.Descricao</dd>
                 @if (d.Profissional is { } prof) {<dt>Profissional</dt><dd>@prof</dd>}
                 @if (d.PrometidoPara is { } pr) {<dt>Prometido para</dt><dd>@Formato.Data(pr)</dd>}
+                @if (!SoOsMeus && d.Telefone is { } tel) {<dt>Telefone</dt><dd class="num">@tel</dd>}
+            </dl>
+            @if (d.Observacao is { } obs) {<p class="t-12 suave">@obs</p>}
+            </div>
+            <div class="detalhe-grande__bloco" data-coluna="caminho">
+            @if (d.Parado is { } parado) {<Aviso Tipo="atencao" data-motivo-parado>@parado</Aviso>}
+            <dl class="dados">
                 <dt>Protocolado</dt><dd>@Formato.DataHora(d.PedidoEm) por @d.PedidoPor</dd>
                 @if (d.NaClinicaEm is { } nc) {<dt>Na clínica</dt><dd>@Formato.DataHora(nc)</dd>}
                 @if (d.AvisadoEm is { } av) {<dt>Avisado</dt><dd>@Formato.DataHora(av)@(d.MeioDoAviso is { } m ? $" · {ContatoComPaciente.Rotulo(m)}" : null)</dd>}
@@ -46,49 +53,53 @@ else
                     <dt>@(d.Forma is { } f ? RegrasDosDocumentos.Rotulo(f) : "Entregue")</dt>
                     <dd data-entrega>@Formato.DataHora(en)@(d.Quem is { } q ? $" · {RegrasDosDocumentos.Rotulo(q)}" : null)@(d.RetiradoPor is { } rp ? $" ({rp})" : null)@(d.DocumentoDeQuemRetirou is { } dq ? $" · {dq}" : null)@(d.EnviadoPara is { } ep ? $" · {ep}" : null)</dd>
                 }
-                @if (!SoOsMeus && d.Telefone is { } tel) {<dt>Telefone</dt><dd class="num">@tel</dd>}
                 @if (d.MotivoDoCancelamento is { } mc) {<dt>Cancelado</dt><dd>@mc</dd>}
             </dl>
-            @if (d.Observacao is { } obs) {<p class="t-12 suave">@obs</p>}
             @if (_r is { Ok: false } recusa) {<Aviso Tipo="erro" data-recusa>@recusa.Mensagem</Aviso>}
-            <div class="detalhe__pe">
+            </div>
+            </div>
+        </Detalhe>
+        <MiniaturaDoDetalhe Context="d">@TitulosDoPopout.Iniciais(d.Paciente)</MiniaturaDoDetalhe>
+        <ApoioDoDetalhe Context="d">@{ var sa = RotulosDasPendencias.Selo(d); }<Selo Texto="@sa.Texto" Tipo="@sa.Tom" /><span class="t-12 suave num">Protocolo @d.Protocolo</span></ApoioDoDetalhe>
+        @* Rodapé (ordem do #53): as de texto, a secundária de contorno e a principal, cheia, por último. *@
+        <RodapeDoDetalhe Context="d">
                 @if (SoOsMeus)
                 {
                     @if (d.Situacao == SituacaoDoDocumento.PedidoAoProfissional)
                     {
-                        <Botao Tipo="principal" Largo="true" OnClick="() => NaClinicaAsync(d)" RotuloAoGravar="Gravando…" data-acao="pronto">Pronto: deixei na recepção</Botao>
+                        <Botao Tipo="principal" OnClick="() => NaClinicaAsync(d)" RotuloAoGravar="Gravando…" data-acao="pronto">Pronto: deixei na recepção</Botao>
                     }
                 }
                 else if (Usuario.Pode(P.Documentos))
                 {
-                    @switch (d.Situacao)
-                    {
-                        case SituacaoDoDocumento.PedidoAoProfissional or SituacaoDoDocumento.AguardandoChegar:
-                            <Botao Tipo="principal" Largo="true" OnClick="() => NaClinicaAsync(d)" RotuloAoGravar="Gravando…" data-acao="chegou">Chegou à clínica</Botao>
-                            break;
-                        case SituacaoDoDocumento.NaClinica:
-                            <Botao Tipo="principal" Largo="true" OnClick="() => AbrirAviso(d)" data-acao="avisar">Avisei o paciente</Botao>
-                            <Botao Compacto="true" OnClick="() => AbrirEntrega(d)" data-acao="entregar">Entregar</Botao>
-                            break;
-                        case SituacaoDoDocumento.PacienteAvisado:
-                            <Botao Tipo="principal" Largo="true" OnClick="() => AbrirEntrega(d)" data-acao="entregar">Entregar</Botao>
-                            <Botao Compacto="true" OnClick="() => AbrirAviso(d)" data-acao="avisar">Avisar de novo</Botao>
-                            break;
-                    }
+                    <Botao Tipo="texto" Compacto="true" Href="@($"recepcao/pacientes?paciente={d.PacienteId}")" data-acao="ficha">Abrir a ficha</Botao>
                     @if (d.Situacao is not (SituacaoDoDocumento.Entregue or SituacaoDoDocumento.Cancelado))
                     {
                         <Botao Tipo="texto" Compacto="true" OnClick="() => AbrirCancelar(d)" data-acao="cancelar-documento">Cancelar…</Botao>
                     }
-                    <Botao Tipo="texto" Compacto="true" Href="@($"recepcao/pacientes?paciente={d.PacienteId}")" data-acao="ficha">Abrir a ficha</Botao>
+                    @switch (d.Situacao)
+                    {
+                        case SituacaoDoDocumento.PedidoAoProfissional or SituacaoDoDocumento.AguardandoChegar:
+                            <Botao Tipo="principal" OnClick="() => NaClinicaAsync(d)" RotuloAoGravar="Gravando…" data-acao="chegou">Chegou à clínica</Botao>
+                            break;
+                        case SituacaoDoDocumento.NaClinica:
+                            <Botao OnClick="() => AbrirEntrega(d)" data-acao="entregar">Entregar</Botao>
+                            <Botao Tipo="principal" OnClick="() => AbrirAviso(d)" data-acao="avisar">Avisei o paciente</Botao>
+                            break;
+                        case SituacaoDoDocumento.PacienteAvisado:
+                            <Botao OnClick="() => AbrirAviso(d)" data-acao="avisar">Avisar de novo</Botao>
+                            <Botao Tipo="principal" OnClick="() => AbrirEntrega(d)" data-acao="entregar">Entregar</Botao>
+                            break;
+                    }
                 }
-            </div>
-        </Detalhe>
+        </RodapeDoDetalhe>
     </TabelaExtrato>
 }
 
 @* ───────────── Protocolar ───────────── *@
-<Flutuante Aberto="_novo is not null" OnFechar="() => _novo = null" Id="protocolar" Tipo="lateral" Titulo="Protocolar documento"
+<Flutuante Aberto="_novo is not null" OnFechar="() => _novo = null" Id="protocolar" Tipo="modal modal--acao modal--detalhe" Titulo="Protocolar documento"
            Subtitulo="O sistema dá o protocolo para o paciente levar e avisa quando o documento parar.">
+    <Miniatura><Icone Nome="arquivo" /></Miniatura>
     <ChildContent>
         @if (_novo is { } n)
         {
@@ -107,7 +118,7 @@ else
                     }
                 </div>
             </fieldset>
-            <CampoSelecao Rotulo="Profissional" Id="dc-profissional" Opcoes="OpcoesDeProfissional()" Valor="@n.ProfissionalId?.ToString()"
+            <CampoEscolha Rotulo="Profissional" Id="dc-profissional" Opcoes="OpcoesDeProfissional()" Valor="@n.ProfissionalId?.ToString()"
                           ValorChanged="v => n.ProfissionalId = Guid.TryParse(v, out var g) ? g : null" Opcional="@(n.Inicio != InicioDoDocumento.PedirAoProfissional)"
                           Erro="@_rNovo?.Erro("profissional")" Dica="@(n.Inicio == InicioDoDocumento.PedirAoProfissional ? "Ele vê o pedido na tela dele." : null)" />
             @if (n.Inicio != InicioDoDocumento.JaNaClinica)
@@ -122,7 +133,7 @@ else
 </Flutuante>
 
 @* ───────────── Avisar, entregar e cancelar ───────────── *@
-<Flutuante Aberto="_passo is not null" OnFechar="() => _passo = null" Id="passo-do-documento" Tipo="modal modal--dialogo" Titulo="@TituloDoPasso()"
+<Flutuante Aberto="_passo is not null" OnFechar="() => _passo = null" Id="passo-do-documento" Tipo="@(_passo == "entregar" ? "modal modal--acao" : "modal modal--dialogo")" Titulo="@TituloDoPasso()"
            Subtitulo="@(_daVez is { } dv ? $"{dv.Paciente} · {RegrasDosDocumentos.Rotulo(dv.Tipo)} · {dv.Protocolo}" : null)">
     <ChildContent>
         @if (_rPasso is { Ok: false, Erros.Count: 0 } rp) {<Aviso Tipo="erro" data-recusa>@rp.Mensagem</Aviso>}
@@ -224,7 +235,7 @@ else
         n.Prometido ??= Relogio.Hoje.AddDays(3);
     }
 
-    private List<Opcao> OpcoesDeProfissional() => [.. _profissionais.Select(p => new Opcao(p.ProfissionalId.ToString(), p.Nome))];
+    private List<OpcaoDeEscolha> OpcoesDeProfissional() => [.. _profissionais.Select(p => new OpcaoDeEscolha(p.ProfissionalId.ToString(), p.Nome))];
 
     private async Task ProtocolarAsync()
     {

@@ -2,6 +2,7 @@
 @using CDML.Dominio.Consultorio
 @inject IDocumentosNaTela Servico
 @inject Notificacoes Notificacoes
+@inject Dialogos Dialogos
 @* Os documentos v8 do atendimento: laudo, encaminhamento, termo de consentimento e receita de controle especial. Um tipo por
    vez (filtro), o texto nasce do modelo do profissional com um clique e a emissão devolve o documento pronto para imprimir.
    O que já foi emitido fica listado com "Imprimir". A regra (o que cada tipo exige, o CID só com a concordância) é do domínio. *@
@@ -45,6 +46,7 @@
                             <textarea class="entrada" id="doc-itens" rows="3" value="@_itens" @oninput="e => _itens = e.Value?.ToString()"
                                       placeholder="Sertralina 50 mg, 30 (trinta) comprimidos. Tomar 1 pela manhã." data-campo-itens-controle></textarea>
                         </Campo>
+                        <CDML.Web.Telas.Consultorio.Clinico.AvisoDeNotificacao Itens="@_itens" />
                         break;
                     default:
                         @if (t == TipoDeDocumentoClinico.Encaminhamento)
@@ -142,6 +144,7 @@
     private async Task EmitirAsync()
     {
         if (_tipo is not { } t) return;
+        if (!await Dialogos.ConfirmarAsync($"{Emitir(t)}?", "Sai com número e não se edita; para corrigir, cancele na Central de documentos e emita outro.", Emitir(t), perigo: true)) return;
         var informado = new DocumentoInformado(t, Vazio(_titulo), Vazio(_texto), Vazio(_especialidade), Vazio(_cid), _cidAutorizado,
             t == TipoDeDocumentoClinico.ReceitaDeControleEspecial ? Linhas(_itens) : null, t == TipoDeDocumentoClinico.TermoDeConsentimento ? _modeloId : null);
         var r = await Servico.EmitirAsync(AtendimentoId, informado);

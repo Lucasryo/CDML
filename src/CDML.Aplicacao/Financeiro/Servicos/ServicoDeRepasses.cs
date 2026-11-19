@@ -14,9 +14,12 @@ namespace CDML.Aplicacao.Financeiro.Servicos;
 /// O profissional é o do cadastro de profissionais da clínica; as guias dele são as que levam o mesmo
 /// registro no conselho (sigla, número e UF), que é o que a guia copia no atendimento.
 /// </summary>
-public sealed class ServicoDeRepasses(IDadosDoFinanceiro dados, IUsuarioAtual usuario, IRelogio relogio, ICalendarioDeDiasUteis calendario)
+public sealed partial class ServicoDeRepasses(IDadosDoFinanceiro dados, IUsuarioAtual usuario, IRelogio relogio, ICalendarioDeDiasUteis calendario,
+    Repasses.ISessoesDePacoteParaRepasse? sessoesDePacote = null)
     : ServicoDoFinanceiro(dados, usuario, relogio), IServicoDeRepasses
 {
+    private readonly Repasses.ISessoesDePacoteParaRepasse pacotes = sessoesDePacote ?? new Repasses.SemSessoesDePacote();
+
     private static readonly CultureInfo PtBr = CultureInfo.GetCultureInfo("pt-BR");
 
     private static readonly SituacaoDaGuia[] Faturadas =
@@ -38,7 +41,7 @@ public sealed class ServicoDeRepasses(IDadosDoFinanceiro dados, IUsuarioAtual us
         return regras
             .Where(r => incluirEncerradas || r.ValeApartirDe(hoje))
             .Select(r => new RegraDeRepasseNaLista(r.Id, r.ProfissionalId, profissionais.GetValueOrDefault(r.ProfissionalId, "Profissional"), Alcance(r, convenios), r.EmFrase(),
-                r.Tipo, r.Valor, r.Base, r.VigenteDe, r.VigenteAte, r.VigenteEm(hoje), r.CriadaPorNome))
+                r.Tipo, r.Valor, r.Base, r.VigenteDe, r.VigenteAte, r.VigenteEm(hoje), r.CriadaPorNome) { Origem = r.Origem, TipoDoAtendimento = r.TipoDoAtendimento, CalculoDoParticular = r.CalculoDoParticular })
             .OrderBy(r => r.Profissional, StringComparer.Create(PtBr, ignoreCase: true))
             .ThenByDescending(r => r.VigenteAte is null)
             .ThenByDescending(r => r.VigenteDe)
@@ -76,12 +79,14 @@ public sealed class ServicoDeRepasses(IDadosDoFinanceiro dados, IUsuarioAtual us
             if (codigo.Length > 0)
             {
                 descricao = await Dados.PrimeiroAsync(Dados.Ler<PrecoDeProcedimento>().Where(p => p.CodigoTuss == codigo).OrderByDescending(p => p.VigenteDe).Select(p => p.Descricao), ct).ConfigureAwait(false)
+                    ?? await Dados.PrimeiroAsync(Dados.Ler<CDML.Dominio.Recepcao.PrecoDoParticular>().Where(p => p.CodigoDoProcedimento == codigo).OrderByDescending(p => p.VigenteDe).Select(p => p.Descricao), ct).ConfigureAwait(false)
                     ?? throw new RegraVioladaException("Este procedimento não está em nenhuma tabela de preço: confira o código.", "procedimento");
             }
 
-            var nova = RegraDeRepasse.Criar(new DadosDaRegraDeRepasse(profissional.Id, regra.ConvenioId, codigo, descricao, regra.Tipo, regra.Valor, regra.Base, regra.VigenteDe), Autor, Agora);
+            var nova = RegraDeRepasse.Criar(new DadosDaRegraDeRepasse(profissional.Id, regra.ConvenioId, codigo, descricao, regra.Tipo, regra.Valor,
+                regra.Origem == OrigemDaRegra.Particular ? BaseDoRepasse.Recebido : regra.Base, regra.VigenteDe, regra.Origem, regra.TipoDoAtendimento, regra.CalculoDoParticular), Autor, Agora);
             var doProfissional = await Dados.ListarAsync(Dados.Ler<RegraDeRepasse>().Where(r => r.ProfissionalId == profissional.Id), ct).ConfigureAwait(false);
-            var emConflito = doProfissional.Where(r => r.TemOMesmoAlcance(nova.ProfissionalId, nova.ConvenioId, nova.CodigoDoProcedimento) && r.ValeApartirDe(nova.VigenteDe))
+            var emConflito = doProfissional.Where(r => r.TemOMesmoAlcance(nova.ProfissionalId, nova.ConvenioId, nova.CodigoDoProcedimento, nova.Origem, nova.TipoDoAtendimento) && r.ValeApartirDe(nova.VigenteDe))
                 .OrderBy(r => r.VigenteDe).FirstOrDefault();
             if (emConflito is not null)
             {
@@ -132,8 +137,8 @@ public sealed class ServicoDeRepasses(IDadosDoFinanceiro dados, IUsuarioAtual us
                 continue;
             }
 
-            var calculo = MotorDeRepasse.Calcular(p.Id, porRegistro[Registro(p)], regras, fim);
-            if (calculo.Linhas.Count == 0 && calculo.DeFora.Count == 0)
+            var (calculo, _) = await CalcularTudoAsync(p, ano, mes, regras.Where(r => r.ProfissionalId == p.Id).ToList(), porRegistro[Registro(p)], ct).ConfigureAwait(false);
+            if (calculo.Linhas.Count == 0 && calculo.DeFora.Count == 0 && calculo.Producao.Count == 0 && calculo.ParticularDeFora.Count == 0)
             {
                 continue;
             }
@@ -149,7 +154,15 @@ public sealed class ServicoDeRepasses(IDadosDoFinanceiro dados, IUsuarioAtual us
                 profissionaisAFechar++;
             }
 
-            linhas.Add(new ProfissionalNoRepasse(p.Id, p.Nome, p.Especialidade, calculo.Total, calculo.Total > 0 ? SituacaoDoRepasse.AFechar : SituacaoDoRepasse.SemValor, semRegra));
+            var particularSemRegra = calculo.ParticularDeFora.Count(x => x.Motivo == MotivoDoParticularDeFora.SemRegra);
+            guiasSemRegra += particularSemRegra;
+            linhas.Add(new ProfissionalNoRepasse(p.Id, p.Nome, p.Especialidade, calculo.Total, calculo.Total > 0 ? SituacaoDoRepasse.AFechar : SituacaoDoRepasse.SemValor, semRegra + particularSemRegra)
+            {
+                DoParticular = calculo.TotalDoParticular,
+                DoConvenio = calculo.TotalDoConvenio,
+                Atendimentos = calculo.Producao.Where(l => l.Origem == OrigemDaProducao.Particular).Select(l => l.AgendamentoId).Distinct().Count()
+                    + calculo.Producao.Count(l => l.Origem == OrigemDaProducao.SessaoDePacote) + calculo.Linhas.Select(l => l.GuiaId).Distinct().Count(),
+            });
         }
 
         var titulos = fechamentos.Select(f => f.TituloId).ToList();
@@ -190,10 +203,17 @@ public sealed class ServicoDeRepasses(IDadosDoFinanceiro dados, IUsuarioAtual us
             var vencimento = await Dados.PrimeiroAsync(Dados.Ler<Parcela>().Where(p => p.TituloId == fechamento.TituloId).OrderBy(p => p.Numero).Select(p => (DateOnly?)p.Vencimento), ct).ConfigureAwait(false);
             return new PreviaDoRepasse(profissional.Id, profissional.Nome, profissional.Especialidade, ano, mes, SituacaoDoRepasse.Fechado, frase,
                 Origens(fechamento.Itens.Select(i => i.ComoLinha()), convenios), [], fechamento.Total, null, [], [],
-                new RepasseFechado(fechamento.Id, fechamento.FechadoEm, fechamento.FechadoPorNome, fechamento.TituloId, vencimento)) { Estornados = estornados };
+                new RepasseFechado(fechamento.Id, fechamento.FechadoEm, fechamento.FechadoPorNome, fechamento.TituloId, vencimento))
+            {
+                Estornados = estornados,
+                Producao = fechamento.Producao.Select(i => i.ComoLinha()).OrderBy(l => l.Data).ThenBy(l => l.Detalhe, StringComparer.Ordinal).ToList(),
+                Guias = fechamento.Itens.Select(i => i.ComoLinha()).ToList(),
+                TotalDoConvenio = fechamento.Itens.Sum(i => i.Valor),
+                Convenios = convenios,
+            };
         }
 
-        var calculo = MotorDeRepasse.Calcular(profissional.Id, await GuiasPendentesAsync(fim, profissional, ct).ConfigureAwait(false), regras, fim);
+        var (calculo, ajustes) = await CalcularTudoAsync(profissional, ano, mes, regras, await GuiasPendentesAsync(fim, profissional, ct).ConfigureAwait(false), ct).ConfigureAwait(false);
         var impedimento = FechamentoDeRepasse.ImpedimentoDeData(ano, mes, Hoje)
             ?? (calculo.Total > 0 ? null : "Não há valor de repasse a fechar nesta competência.");
         var quemRecebe = profissional.ContraparteId is not null
@@ -205,7 +225,16 @@ public sealed class ServicoDeRepasses(IDadosDoFinanceiro dados, IUsuarioAtual us
                 .Select(c => new OpcaoDeLista(c.Id, c.Codigo + " " + c.Nome, null)), ct).ConfigureAwait(false);
         return new PreviaDoRepasse(profissional.Id, profissional.Nome, profissional.Especialidade, ano, mes,
             calculo.Total > 0 ? SituacaoDoRepasse.AFechar : SituacaoDoRepasse.SemValor, frase, Origens(calculo.Linhas, convenios), DeFora(calculo.DeFora), calculo.Total,
-            impedimento, quemRecebe, categorias, null) { Estornados = estornados };
+            impedimento, quemRecebe, categorias, null)
+        {
+            Estornados = estornados,
+            Producao = calculo.Producao.OrderBy(l => l.Data).ThenBy(l => l.Detalhe, StringComparer.Ordinal).ToList(),
+            Guias = calculo.Linhas,
+            TotalDoConvenio = calculo.TotalDoConvenio,
+            ParticularDeFora = ParticularDeFora(calculo.ParticularDeFora),
+            Ajustes = ajustes.Select(a => new AjusteNaTela(a.Id, a.Valor, a.Motivo, a.CriadoPorNome, a.CriadoEm)).ToList(),
+            Convenios = convenios,
+        };
     }
 
     public Task<Resultado<Guid>> FecharAsync(PedidoDeFechamentoDeRepasse pedido, CancellationToken ct = default) =>
@@ -233,7 +262,7 @@ public sealed class ServicoDeRepasses(IDadosDoFinanceiro dados, IUsuarioAtual us
             }
 
             var regras = await Dados.ListarAsync(Dados.Ler<RegraDeRepasse>().Where(r => r.ProfissionalId == profissional.Id), ct).ConfigureAwait(false);
-            var calculo = MotorDeRepasse.Calcular(profissional.Id, await GuiasPendentesAsync(fim, profissional, ct).ConfigureAwait(false), regras, fim);
+            var (calculo, _) = await CalcularTudoAsync(profissional, pedido.Ano, pedido.Mes, regras, await GuiasPendentesAsync(fim, profissional, ct).ConfigureAwait(false), ct).ConfigureAwait(false);
 
             if (calculo.Total <= 0)
             {
@@ -279,8 +308,9 @@ public sealed class ServicoDeRepasses(IDadosDoFinanceiro dados, IUsuarioAtual us
             Dados.Adicionar(titulo);
             Dados.Adicionar(fechamento);
             var guias = fechamento.Itens.Select(i => i.GuiaId).Distinct().Count();
+            var atendimentos = fechamento.Producao.Count(i => i.Origem is OrigemDaProducao.Particular or OrigemDaProducao.SessaoDePacote);
             Auditar("repasse.fechado", nameof(FechamentoDeRepasse), fechamento.Id,
-                $"Repasse de {nomeDoMes} de {profissional.Nome} fechado: {Moeda(fechamento.Total)} sobre {Plural.Contagem(guias, "guia", "guias")}");
+                $"Repasse de {nomeDoMes} de {profissional.Nome} fechado: {Moeda(fechamento.Total)} sobre {OrigensEmFrase(guias, atendimentos)}");
             Auditar("titulo.lancado", nameof(Titulo), titulo.Id,
                 $"Conta a pagar lançada pelo fechamento do repasse: {titulo.Descricao}, {Moeda(titulo.ValorTotal)}, vencimento em {titulo.Parcelas[0].Vencimento:dd/MM/yyyy}");
             try
@@ -324,8 +354,9 @@ public sealed class ServicoDeRepasses(IDadosDoFinanceiro dados, IUsuarioAtual us
             }
 
             var guias = fechamento.Itens.Select(i => i.GuiaId).Distinct().Count();
+            var doParticular = fechamento.Producao.Count;
             Auditar("repasse.estornado", nameof(FechamentoDeRepasse), fechamento.Id,
-                $"Fechamento do repasse de {nomeDoMes} de {nome} estornado: {Moeda(fechamento.Total)}, {Plural.Contagem(guias, "guia volta", "guias voltam")} a poder entrar em outro fechamento",
+                $"Fechamento do repasse de {nomeDoMes} de {nome} estornado: {Moeda(fechamento.Total)}, {OrigensEmFrase(guias, doParticular)} {(guias + doParticular == 1 ? "volta" : "voltam")} a poder entrar em outro fechamento",
                 fechamento.MotivoDoEstorno);
             try
             {
@@ -402,6 +433,17 @@ public sealed class ServicoDeRepasses(IDadosDoFinanceiro dados, IUsuarioAtual us
     {
         var procedimento = r.CodigoDoProcedimento is null ? null : r.DescricaoDoProcedimento ?? r.CodigoDoProcedimento;
         var convenio = r.ConvenioId is { } id ? convenios.GetValueOrDefault(id, "Convênio") : null;
+        if (r.Origem == OrigemDaRegra.Particular)
+        {
+            var tipo = r.TipoDoAtendimento is { } t ? NomeDoTipo(t) : null;
+            return (procedimento ?? tipo) is { } alvo ? $"Particular · {alvo}" : "Todo o particular";
+        }
+
+        if (r.Origem == OrigemDaRegra.Convenio && procedimento is null && convenio is null)
+        {
+            return "Todo o convênio";
+        }
+
         return (procedimento, convenio) switch
         {
             (null, null) => "Todos os atendimentos",
@@ -436,6 +478,23 @@ public sealed class ServicoDeRepasses(IDadosDoFinanceiro dados, IUsuarioAtual us
             })
             .OrderByDescending(o => o.Valor).ThenBy(o => o.Origem, StringComparer.Create(PtBr, ignoreCase: true)).ToList();
 
+    private static List<ForaDoRepasse> ParticularDeFora(IReadOnlyList<ParticularForaDoRepasse> deFora) =>
+        deFora.GroupBy(g => g.Motivo).OrderBy(g => g.Key).Select(g =>
+        {
+            var n = g.Count();
+            var valor = g.Sum(x => x.Valor);
+            var atendimentos = Plural.Contagem(n, "atendimento particular", "atendimentos particulares");
+            var frase = g.Key switch
+            {
+                MotivoDoParticularDeFora.SemRegra =>
+                    $"{atendimentos} ({Moeda(valor)}) sem regra do particular para {string.Join(", ", g.Select(x => x.ItemSemRegra).Where(p => p is not null).Distinct().Take(3))}. Cadastre a regra para {Plural.Palavra(n, "ele entrar", "eles entrarem")}.",
+                MotivoDoParticularDeFora.AguardandoPagamento =>
+                    $"{atendimentos} {Plural.Palavra(n, "atendido", "atendidos")} sem pagamento no balcão. {Plural.Palavra(n, "Entra", "Entram")} no mês em que o paciente pagar.",
+                _ => $"{Moeda(valor)} em {atendimentos} {Plural.Palavra(n, "pago", "pagos")} antes, ainda sem atendimento. {Plural.Palavra(n, "Entra", "Entram")} no mês do atendimento.",
+            };
+            return new ForaDoRepasse(MotivoDeFicarDeFora.SemRegra, n, valor, frase) { DoParticular = true, MotivoDoParticular = g.Key };
+        }).ToList();
+
     private static List<ForaDoRepasse> DeFora(IReadOnlyList<GuiaForaDoRepasse> deFora) =>
         deFora.GroupBy(g => g.Motivo).OrderBy(g => g.Key).Select(g =>
         {
@@ -453,4 +512,13 @@ public sealed class ServicoDeRepasses(IDadosDoFinanceiro dados, IUsuarioAtual us
             };
             return new ForaDoRepasse(g.Key, n, valor, frase);
         }).ToList();
+
+    /// <summary>"2 guias", "3 linhas do particular" ou "2 guias e 3 linhas do particular": o que é zero não aparece.</summary>
+    internal static string OrigensEmFrase(int guias, int doParticular)
+    {
+        var partes = new List<string>();
+        if (guias > 0 || doParticular == 0) partes.Add(Plural.Contagem(guias, "guia", "guias"));
+        if (doParticular > 0) partes.Add(Plural.Contagem(doParticular, "linha do particular", "linhas do particular"));
+        return string.Join(" e ", partes);
+    }
 }

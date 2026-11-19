@@ -53,6 +53,7 @@ public class DocumentosDoConsultorioTelaTests : ContextoDasTelas
         t.FindAll("[data-flutuante=detalhe-grande]").Should().BeEmpty("um pop-out por vez: o formulário toma o lugar do detalhe");
         // Paracetamol: a prévia tem alergia a Dipirona em todo paciente (o alerta tem o teste dele, abaixo).
         NaFila(t, () => t.Find("[data-campo-itens]").Input("Paracetamol 750 mg — 1 comprimido de 8/8 h se dor, por 3 dias"));
+        ResponderSimATudo();
         NaFila(t, () => t.Find("[data-acao=emitir-receita]").Click());
         Esperar(t, () => t.FindAll("[data-flutuante=emitir]").Count == 0);
         // O detalhe do paciente volta, e a receita entra na central de documentos, com número, código e a 2ª via (que substitui o antigo "Reimprimir").
@@ -75,6 +76,7 @@ public class DocumentosDoConsultorioTelaTests : ContextoDasTelas
         NaFila(t, () => t.Find("[data-tipo=receita]").Click());
         t.FindAll("[data-flutuante=emitir] [data-busca-medicamento]").Should().ContainSingle("a busca da base fica dentro do pop-out");
         NaFila(t, () => t.Find("[data-campo-itens]").Input("Dipirona 500 mg — 1 comprimido de 6/6 h se dor"));
+        ResponderSimATudo();
         NaFila(t, () => t.Find("[data-acao=emitir-receita]").Click());
         Esperar(t, () => t.FindAll("[data-flutuante=emitir] [data-alerta-alergia]").Count == 1);
         t.FindAll("[data-flutuante=emitir] .flutua__pe .botao--principal").Should().BeEmpty("com o alerta aberto, a única porta é Emitir mesmo assim ou Revisar");

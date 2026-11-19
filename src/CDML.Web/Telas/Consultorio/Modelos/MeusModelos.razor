@@ -262,7 +262,7 @@ else
                                     <Celula Sub="@Encurtar(x.Texto)">@x.Nome</Celula>
                                     <span class="cresce"></span>
                                     <Botao Tipo="texto" Compacto="true" OnClick="() => { _rTexto = null; _texto = new FormularioDoTexto { Id = x.Id, Tipo = x.Tipo.ToString(), Nome = x.Nome, Texto = x.Texto }; }">Editar</Botao>
-                                    <Botao Tipo="texto" Compacto="true" OnClick="() => ArquivarTextoAsync(x)">Arquivar</Botao>
+                                    <Botao Tipo="texto" Compacto="true" OnClick="() => ArquivarTextoAsync(x)" data-acao="arquivar-texto">Arquivar</Botao>
                                 </div>
                             </li>
                         }
@@ -288,6 +288,7 @@ else
 
     private async Task ArquivarTextoAsync(ModeloDeTextoNaTela x)
     {
+        if (!await Dialogos.ConfirmarAsync($"Arquivar \"{x.Nome}\"?", "Ele sai da lista dos documentos. Os já emitidos não mudam.", "Arquivar")) return;
         var r = await Servico.ArquivarTextoAsync(x.Id);
         if (!r.Ok) { Notificacoes.Erro(r.Mensagem); return; }
         Notificacoes.Sucesso(r.Mensagem);
