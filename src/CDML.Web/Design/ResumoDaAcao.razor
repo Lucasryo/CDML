@@ -1,0 +1,8 @@
+@* O quadro de resumo do pop-out de ação: o que vai acontecer, calculado ao vivo a partir dos campos (total, troco, o que
+   falta no dividir, o que o documento leva). Diz a mesma coisa que o comprovante e a tela de trás. Linhas: LinhaDoResumo. *@
+<dl class="resumo-acao" aria-live="polite" data-resumo-acao @attributes="Atributos">@ChildContent</dl>
+
+@code {
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? Atributos { get; set; }
+}
