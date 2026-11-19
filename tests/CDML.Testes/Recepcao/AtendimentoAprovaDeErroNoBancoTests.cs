@@ -2,6 +2,7 @@ using CDML.Aplicacao.Consultorio;
 using CDML.Aplicacao.Faturamento;
 using CDML.Aplicacao.Financeiro;
 using CDML.Aplicacao.Financeiro.Dados;
+using CDML.Aplicacao.Financeiro.Estoque;
 using CDML.Aplicacao.Financeiro.Particular;
 using CDML.Aplicacao.Recepcao;
 using CDML.Dominio.Acesso;
@@ -212,6 +213,34 @@ public class AtendimentoAprovaDeErroNoBancoTests
 
         (await Consultorio(a, aceita).FinalizarAsync(id, evolucao)).Mensagem.Should().Be("Este atendimento já foi finalizado.", "o duplo clique não finaliza duas vezes");
         aceita.Chamadas.Should().Be(1, "nem baixa outra sessão");
+    }
+
+    [FatoComBanco]
+    public async Task Finalizar_baixa_o_kit_do_estoque_no_mesmo_ato_e_uma_vez_so()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        a.Usuario.EntrarComoGestor();
+        var estoque = a.Servico<IServicoDeEstoque>();
+        var luva = await estoque.CadastrarAsync(new NovoItemDeEstoque("Luva de procedimento", "par", 0m));
+        luva.Sucesso.Should().BeTrue(luva.Mensagem);
+        (await estoque.EntrarNotaAsync(new NotaDeEntrada("NF 2001", null, Hoje, [new LinhaDaNota(luva.Valor, 10m, 1.00m, "L-K", Hoje.AddYears(1))]))).Sucesso.Should().BeTrue();
+        (await estoque.IncluirNoKitAsync(TipoDeAgendamento.Consulta, null, luva.Valor, 2m)).Sucesso.Should().BeTrue();
+
+        var ag = await EmAtendimentoAsync(c, 14);
+        a.Usuario.Entrar("Dra. Ana Exemplo", DoProfissional, c.Usuario);
+        var consultorio = a.Servico<IServicoDoConsultorio>();
+        var id = (await consultorio.IniciarAsync(ag)).Valor;
+        var evolucao = new EvolucaoInformada(null, null, null, "Sem queixas. Orientado.", null);
+
+        var fim = await consultorio.FinalizarAsync(id, evolucao);
+        fim.Sucesso.Should().BeTrue(fim.Mensagem);
+        fim.Valor!.Insumos.Should().ContainSingle().Which.Should().Be(new InsumoBaixado(luva.Valor, "Luva de procedimento", 2m, "par"), "o kit da consulta sai no mesmo ato");
+        (await consultorio.FinalizarAsync(id, evolucao)).Mensagem.Should().Be("Este atendimento já foi finalizado.", "o duplo clique não finaliza duas vezes");
+
+        a.Usuario.EntrarComoGestor();
+        (await a.Servico<IServicoDeEstoque>().ItensAsync()).Single().Saldo.Should().Be(8m, "o kit saiu uma vez só");
+        (await a.Banco().Set<CDML.Dominio.Financeiro.RegistroDeAuditoria>().CountAsync(r => r.Acao == "consultorio.kit-baixado")).Should().Be(1, "a trilha diz que o kit saiu, sem conteúdo clínico");
     }
 
     [FatoComBanco]

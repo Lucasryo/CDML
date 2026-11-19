@@ -21,7 +21,8 @@ public sealed class ServicoDoConsultorio(
     IRelogio relogio,
     IArmazenamentoDeArquivos arquivos,
     ICobrancaDoParticular cobranca,
-    CDML.Aplicacao.Financeiro.Particular.IConsumoDePacote? pacotes = null)
+    CDML.Aplicacao.Financeiro.Particular.IConsumoDePacote? pacotes = null,
+    CDML.Aplicacao.Financeiro.Estoque.ISaidaDeEstoque? estoque = null)
     : BaseDoConsultorio(dados, usuario, relogio), IServicoDoConsultorio
 {
     public Task<Resultado<ChamadaDoConsultorio>> ChamarAsync(Guid agendamentoId, Guid? salaId, CancellationToken ct = default) =>
@@ -112,6 +113,27 @@ public sealed class ServicoDoConsultorio(
                 }
             }
 
+            // Ato único também com o estoque: o kit do procedimento sai no MESMO salvamento (a porta do Financeiro só adiciona). Falta de
+            // saldo não trava o atendimento (o item fica com aviso de saldo negativo); recusa de regra desfaz o ato inteiro, como o pacote.
+            // Idempotente por agendamento: o finalizar repetido não tira o kit de novo.
+            IReadOnlyList<CDML.Aplicacao.Financeiro.Estoque.InsumoBaixado> insumos = [];
+            if (estoque is not null)
+            {
+                try
+                {
+                    insumos = await estoque.BaixarKitSemSalvarAsync(a.Id, ct).ConfigureAwait(false);
+                }
+                catch (RegraVioladaException e)
+                {
+                    throw new RegraVioladaException($"O kit do estoque não foi baixado: {e.Message} Nada foi gravado; o atendimento continua aberto.", "estoque");
+                }
+            }
+
+            if (insumos.Count > 0)
+            {
+                Auditar("consultorio.kit-baixado", nameof(AtendimentoClinico), at.Id, $"Kit do procedimento baixado do estoque: {insumos.Count} {(insumos.Count == 1 ? "item" : "itens")}");
+            }
+
             // Coberto por pacote: o balcão não cobra a consulta de novo (a tela diz a verdade).
             if (sessao is not null && aReceber is not null)
             {
@@ -120,7 +142,7 @@ public sealed class ServicoDoConsultorio(
             }
 
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
-            return new AtendimentoFinalizado(at.Id, at.FinalizadoEm!.Value, aReceber, guiaPendente, sessao);
+            return new AtendimentoFinalizado(at.Id, at.FinalizadoEm!.Value, aReceber, guiaPendente, sessao, insumos);
         }, ct);
 
     public Task<Resultado<Guid>> AdicionarAdendoAsync(Guid atendimentoId, string? texto, CancellationToken ct = default) =>
