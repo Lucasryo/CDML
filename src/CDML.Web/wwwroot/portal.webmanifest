@@ -1,0 +1,19 @@
+{
+  "name": "Lagomar · Portal do paciente",
+  "short_name": "Lagomar",
+  "description": "Suas consultas, documentos e pagamentos no Centro Médico Lagomar.",
+  "lang": "pt-BR",
+  "id": "/portal/",
+  "start_url": "/portal",
+  "scope": "/portal",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#FFFFFF",
+  "theme_color": "#FFFFFF",
+  "icons": [
+    { "src": "/marca/app-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/marca/app-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/marca/app-192-mascaravel.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "/marca/app-512-mascaravel.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

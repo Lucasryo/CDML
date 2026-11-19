@@ -1,0 +1,18 @@
+@* "Instalar no celular" (dono, 19/11/2026: o portal parece e se comporta como aplicativo). Nasce escondido; o cdml-pwa.js só o
+   mostra no celular ou tablet, quando o navegador oferece a instalação ou no iPhone/iPad (com a instrução do Compartilhar), e
+   esconde de vez quando a pessoa dispensa. Funciona nas páginas de servidor (entrada, portal) e nas interativas. *@
+<div class="instalar-app" hidden data-instalar-app role="region" aria-label="Instalar no celular">
+    <div class="instalar-app__texto">
+        <strong>Instalar no celular</strong>
+        <span class="t-12">@Texto</span>
+        <span class="t-12" hidden data-instalar-ios>No iPhone: toque em Compartilhar e depois em "Adicionar à Tela de Início".</span>
+    </div>
+    <div class="instalar-app__acoes">
+        <button type="button" class="botao botao--principal botao--compacto" hidden data-instalar>Instalar</button>
+        <button type="button" class="botao botao--texto botao--compacto" data-dispensar-instalar>Agora não</button>
+    </div>
+</div>
+
+@code {
+    [Parameter] public string Texto { get; set; } = "Abra como um aplicativo, direto da tela inicial.";
+}

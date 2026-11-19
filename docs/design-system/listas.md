@@ -43,6 +43,11 @@ janela for baixa demais até para isso, a página rola (nada some).
 vista. Ali a lista deixa de rolar por dentro: a página rola inteira, com as 10 linhas e a paginação no fim (`.lista--fixa`
 e Guias). Acima de 800, vale o layout fixo.
 
+**Celular e tablet (abaixo de 1024, `celular.css`):** a lista também não rola por dentro; a página rola inteira. A tabela larga
+rola de lado dentro da própria caixa, com a primeira coluna presa, e a página nunca rola de lado. O pé da lista (contagem e
+páginas) quebra linha. A caixa "pop-out" (`tabela-caixa--popout`) também rola de lado no celular, porque os menus da linha
+viram folha de baixo abaixo de 600. Ver `moldura.md`, "Celular e tablet".
+
 ## Tela fixa que não é lista simples (Agenda › Dia e Semana, Recepção do dia)
 
 Decisão em [`../decisoes/listas-e-paginacao.md`](../decisoes/listas-e-paginacao.md), "Telas fixas que não são lista

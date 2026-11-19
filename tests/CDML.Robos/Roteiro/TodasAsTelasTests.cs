@@ -1,4 +1,6 @@
 using CDML.Robos.Apoio;
+using FluentAssertions;
+using static Microsoft.Playwright.Assertions;
 
 namespace CDML.Robos.Roteiro;
 
@@ -17,6 +19,100 @@ public sealed class TodasAsTelasTests(AmbienteDosRobos ambiente) : RoboBase(ambi
     /// <summary>Em 1024 o menu nasce recolhido; quem o abre perde 200 px. O explorador achou ações cortadas assim.</summary>
     [FatoDoRoteiro]
     public Task Toda_tela_abre_inteira_em_1024_com_o_menu_aberto() => PassarPorTodasAsync(1024, menuAberto: true);
+
+    /// <summary>Celular (390 × 844, toque): toda tela abre sem rolagem de lado e sem ação cortada (dono, 19/11/2026).</summary>
+    [FatoDoRoteiro]
+    public Task Toda_tela_abre_inteira_no_celular() => PassarPorTodasAsync(390, altura: 844, toque: true);
+
+    /// <summary>Tablet em pé (768 × 1024, toque).</summary>
+    [FatoDoRoteiro]
+    public Task Toda_tela_abre_inteira_no_tablet() => PassarPorTodasAsync(768, altura: 1024, toque: true);
+
+    /// <summary>
+    /// A gaveta do menu no celular: o botão "Abrir o menu" da barra do topo abre, o menu aparece inteiro e cabe na tela, o resto
+    /// fica inerte; Esc fecha e devolve a tela; escolher um item leva à tela e fecha a gaveta. Campos com texto de 16 (sem zoom).
+    /// </summary>
+    [FatoDoRoteiro]
+    public Task Gaveta_do_menu_no_celular_abre_fecha_e_navega() => RodarAsync("Roteiro · gaveta do menu no celular", async s =>
+    {
+        var p = s.Pagina;
+        await s.IrParaAsync("/recepcao/pacientes");
+        var menu = p.Locator("nav[data-menu-do-sistema]");
+        await Expect(menu).ToBeHiddenAsync();
+        s.Passo("Abrir o menu pela barra do topo");
+        await p.Locator("[data-acao=abrir-gaveta]").ClickAsync();
+        await Expect(menu).ToBeVisibleAsync();
+        await Expect(p.Locator(".app__conteudo")).ToHaveAttributeAsync("inert", "");
+        var caixa = await menu.BoundingBoxAsync();
+        (caixa!.X + caixa.Width).Should().BeLessThanOrEqualTo(390, "a gaveta cabe na tela");
+        s.Passo("Esc fecha");
+        await p.Keyboard.PressAsync("Escape");
+        await Expect(menu).ToBeHiddenAsync();
+        s.Passo("Abrir de novo e escolher Início");
+        await p.Locator("[data-acao=abrir-gaveta]").ClickAsync();
+        await menu.Locator("a[data-solto='Início']").ClickAsync();
+        await Expect(p).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("/$"));
+        await Expect(menu).ToBeHiddenAsync();
+        s.Passo("Campo de busca da lista: texto de 16 (o celular não amplia ao tocar)");
+        await s.IrParaAsync("/recepcao/pacientes");
+        var tamanho = await p.Locator(".barra-filtros .entrada").First.EvaluateAsync<string>("e => getComputedStyle(e).fontSize");
+        tamanho.Should().Be("16px");
+        await CapturarAsync(p, "pacientes-390");
+    }, largura: 390, altura: 844, toque: true);
+
+    /// <summary>Capturas para o dono (só com CDML_CAPTURAS apontando para uma pasta; dados fictícios da prévia).</summary>
+    private static async Task CapturarAsync(Microsoft.Playwright.IPage p, string nome)
+    {
+        if (Environment.GetEnvironmentVariable("CDML_CAPTURAS") is not { Length: > 0 } pasta) return;
+        Directory.CreateDirectory(pasta);
+        await p.ScreenshotAsync(new() { Path = Path.Combine(pasta, nome + ".png"), FullPage = false });
+    }
+
+    /// <summary>As capturas do celular e do tablet das telas principais (só com CDML_CAPTURAS).</summary>
+    [FatoDoRoteiro]
+    public async Task Capturas_do_celular_e_do_tablet()
+    {
+        if (Environment.GetEnvironmentVariable("CDML_CAPTURAS") is not { Length: > 0 }) return;
+        foreach (var (largura, altura) in new[] { (390, 844), (768, 1024) })
+        {
+            await RodarAsync($"Capturas em {largura}", async s =>
+            {
+                foreach (var (tela, nome) in new[] { ("/", "inicio"), ("/recepcao", "recepcao-do-dia"), ("/recepcao/agenda", "agenda"), ("/recepcao/pacientes", "pacientes"),
+                    ("/pagar", "contas-a-pagar"), ("/consultorio", "meu-dia") })
+                {
+                    await s.IrParaAsync(tela);
+                    await CapturarAsync(s.Pagina, $"{nome}-{largura}");
+                }
+
+                await s.IrParaAsync("/recepcao/pacientes");
+                var novo = s.Pagina.Locator("[data-acao=novo-paciente]");
+                if (await novo.CountAsync() > 0)
+                {
+                    await novo.ClickAsync();
+                    await s.EsperarAsync();
+                    await s.Pagina.WaitForTimeoutAsync(500);   // a entrada do pop-out (320 ms) termina antes da foto
+                    await CapturarAsync(s.Pagina, $"pacientes-novo-{largura}");
+                    await s.Pagina.Locator(".sobreposto .flutua__pe").GetByRole(Microsoft.Playwright.AriaRole.Button, new() { Name = "Cancelar" }).ClickAsync();
+                    await Expect(s.Pagina.Locator(".sobreposto")).ToHaveCountAsync(0);
+                }
+
+                s.Passo("menu aberto");
+                if (largura < 1024)
+                {
+                    await s.Pagina.Locator("[data-acao=abrir-gaveta]").ClickAsync();
+                    await s.Pagina.WaitForTimeoutAsync(400);
+                    await CapturarAsync(s.Pagina, $"menu-{largura}");
+                }
+            }, largura, altura, toque: true);
+        }
+
+        await using var anonimo = await Ambiente.Navegador.NewContextAsync(new() { BaseURL = Ambiente.Servidor.Endereco, ViewportSize = new() { Width = 390, Height = 844 }, HasTouch = true, IsMobile = true });
+        var pg = await anonimo.NewPageAsync();
+        await pg.GotoAsync("/entrar");
+        await CapturarAsync(pg, "entrar-390");
+        await pg.GotoAsync("/portal/entrar");
+        await CapturarAsync(pg, "portal-entrar-390");
+    }
 
     /// <summary>Achado do explorador: o menu do período, no título de Fluxo e resultado, passava da tela em 1024 px.</summary>
     [FatoDoRoteiro]
@@ -49,9 +145,9 @@ public sealed class TodasAsTelasTests(AmbienteDosRobos ambiente) : RoboBase(ambi
         Assert.True(falhas.Count == 0, string.Join("\n", falhas));
     }
 
-    private async Task PassarPorTodasAsync(int largura, bool menuAberto = false)
+    private async Task PassarPorTodasAsync(int largura, bool menuAberto = false, int altura = 800, bool toque = false)
     {
-        var robo = $"Roteiro · todas as telas em {largura}" + (menuAberto ? " com o menu aberto" : "");
+        var robo = $"Roteiro · todas as telas em {largura}" + (menuAberto ? " com o menu aberto" : "") + (toque ? " (toque)" : "");
         var falhas = new List<string>();
         await RodarAsync(robo, async s =>
         {
@@ -66,6 +162,8 @@ public sealed class TodasAsTelasTests(AmbienteDosRobos ambiente) : RoboBase(ambi
             {
                 await s.IrParaAsync(tela);
                 var problemas = await s.Vigia.ConferirAsync(s.Pagina);
+                // No celular e no tablet: também nenhuma ação visível cortada pela janela (dono, 19/11/2026).
+                if (toque) problemas = [.. problemas, .. await TelaCortada.CortadoPelaJanelaAsync(s.Pagina)];
                 if (problemas.Count == 0)
                 {
                     continue;
@@ -74,7 +172,7 @@ public sealed class TodasAsTelasTests(AmbienteDosRobos ambiente) : RoboBase(ambi
                 falhas.Add($"{tela}: {string.Join(" · ", problemas)}");
                 await AnotarAchadoAsync(robo, s, largura, problemas);
             }
-        }, largura);
+        }, largura, altura, toque);
 
         // Fora do RodarAsync: cada tela já foi para o relatório com a sua captura.
         Assert.True(falhas.Count == 0, $"{falhas.Count} de {Telas.Todas.Count} telas com problema em {largura} px:\n" + string.Join("\n", falhas));

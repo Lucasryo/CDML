@@ -153,11 +153,23 @@ Os caçadores acharam 35 bugs em um dia (`Shared/CDML/v13/bugs.md`). Quase todos
 - O navegador do OpenBot compartilha cookies. **Regra:** cada caçador usa uma conta e um endereço (`localhost`,
   `127.0.0.1`, `[::1]`) na prévia compartilhada.
 
+### Celular e tablet (19/11/2026)
+- **Sintoma:** o dono abriu o sistema no celular e no tablet e viu "zero responsividade", com zoom ao tocar nos campos.
+- **Causas:** o sistema foi feito para 1024 ou mais; os campos usavam texto de 14 (o celular amplia campo menor que 16); um
+  `.modal--acao.modal--detalhe` de outra tela (repasses.css) fixava a largura em 960 e encolhia o pop-out para 326 px; e um
+  cabeçalho com ações em linha empurrava botões para fora da janela sem rolagem de página (o robô de rolagem não via).
+- **Regras:**
+  - tela nova é conferida pelos robôs de 390 e 768, que reprovam ação cortada pela janela, não só rolagem de lado;
+  - nada de `overflow: clip`/`hidden` no corpo para "resolver" rolagem de lado: esconde a ação cortada;
+  - campo com texto menor que 16 no celular é defeito; nunca trave o zoom (`maximum-scale`, `user-scalable`);
+  - regra de largura de pop-out numa tela tem de deixar o celular vencer (`.sobreposto > .modal` no celular.css);
+  - service worker só guarda o estático; página, `/_blazor` e dado de paciente nunca.
+
 ## 5. Antes de abrir o PR
 
 - [ ] A regra está no serviço, com teste; a tela só antecipa.
-- [ ] A tela foi aberta **pelo menu**, com o perfil que a usa, em 1024 (menu aberto e recolhido) e em 1366. Não há corte nem
-      rolagem de lado.
+- [ ] A tela foi aberta **pelo menu**, com o perfil que a usa, em 1024 (menu aberto e recolhido) e em 1366, e no celular (390)
+      e no tablet (768) pelos robôs. Não há corte nem rolagem de lado; os campos têm texto de 16 no celular.
 - [ ] Os três estados existem (carregando, vazio, erro). O botão que não age diz por quê.
 - [ ] Todos os erros do formulário aparecem de uma vez, junto do campo.
 - [ ] O texto diz o que o código faz agora; nada de "(s)" nem inglês.
