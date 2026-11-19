@@ -1,4 +1,5 @@
 using Bunit;
+using CDML.Web.Design;
 using CDML.Web.Telas.Consultorio.Sala;
 using FluentAssertions;
 
@@ -13,6 +14,7 @@ public class SalaTelaTests : ContextoDasTelas
     [Fact]
     public void Registrar_abre_o_pop_out_com_a_alergia_e_nao_realizado_pede_o_motivo()
     {
+        var camada = RenderComponent<CamadaDeDialogos>();
         var t = RenderComponent<SalaDeProcedimentos>();
         Esperar(t, () => t.FindAll("tr[data-procedimento]").Count == 3);
         t.Find("[data-numero=por-fazer] [data-conta]").TextContent.Should().Be("2");
@@ -27,7 +29,14 @@ public class SalaTelaTests : ContextoDasTelas
         NaFila(t, () => t.Find("[data-form-sala]").Submit());
         Esperar(t, () => t.Markup.Contains("Diga por que não foi feito", StringComparison.Ordinal));
         NaFila(t, () => t.Find("#sala-observacao").Input("O paciente recusou"));
+
+        // O registro não se desfaz: pergunta antes. "Cancelar" não grava; "Registrar" grava.
         NaFila(t, () => t.Find("[data-form-sala]").Submit());
+        camada.WaitForElement("[data-nao]").Click();
+        Esperar(camada, () => camada.FindAll("[role=alertdialog]").Count == 0);
+        t.Find("[data-numero=por-fazer] [data-conta]").TextContent.Should().Be("2");
+        NaFila(t, () => t.Find("[data-form-sala]").Submit());
+        camada.WaitForElement("[data-sim]").Click();
         Esperar(t, () => t.FindAll("[data-form-sala]").Count == 0);
         Esperar(t, () => t.Find("[data-numero=por-fazer] [data-conta]").TextContent == "1");
         t.FindAll("tr[data-procedimento=NaoRealizado]").Should().ContainSingle();

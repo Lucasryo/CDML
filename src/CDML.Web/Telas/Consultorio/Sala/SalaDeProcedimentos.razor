@@ -5,6 +5,7 @@
 @inject ISalaNaTela Servico
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject Notificacoes Notificacoes
+@inject Dialogos Dialogos
 @inject ILogger<SalaDeProcedimentos> Log
 @* Sala de procedimentos: o que os profissionais marcaram hoje no atendimento (curativo, medicação, nebulização), na largura
    toda, com as alergias à vista. Registrar abre o pop-out grande: feito (assinado com o COREN), não realizado (com o motivo) ou
@@ -72,7 +73,8 @@
 }
 
 <Flutuante Aberto="_aberto is not null" OnFechar="Fechar" Titulo="@(_aberto?.Procedimento ?? string.Empty)" Subtitulo="@(_aberto is { } a ? $"{a.Paciente} · pedido por {a.Profissional}" : null)"
-           Tipo="modal modal--largo" Id="sala-registro">
+           Tipo="modal modal--acao modal--detalhe" Id="sala-registro">
+    <Miniatura>@TitulosDoPopout.Iniciais(_aberto?.Paciente ?? "?")</Miniatura>
     <ChildContent>
         @if (_aberto is { } a)
         {
@@ -129,6 +131,22 @@
     private async Task RegistrarAsync()
     {
         if (_gravando || _aberto is not { } a) return;
+
+        // A tela avisa antes de perguntar (a regra continua no serviço): não realizado sem motivo nem chega à confirmação.
+        if (_desfecho == DesfechoNaSala.NaoRealizado && string.IsNullOrWhiteSpace(_observacao))
+        {
+            _r = ResultadoDaAcao.Recusado("Nada foi gravado. Corrija o campo marcado.",
+                new Dictionary<string, string> { ["Observacao"] = "Diga por que não foi feito (por exemplo: o paciente recusou; faltou o material)." });
+            return;
+        }
+
+        // O registro da sala não se desfaz (é prontuário): pergunta antes, com o foco em Cancelar.
+        if (!await Dialogos.ConfirmarAsync($"Registrar \"{ExecucaoNaSala.Rotulo(_desfecho)}\"?",
+                $"{a.Procedimento} de {a.Paciente}. O registro não se desfaz: fica no prontuário com o seu nome e a hora.", "Registrar", perigo: true))
+        {
+            return;
+        }
+
         _gravando = true;
         try
         {

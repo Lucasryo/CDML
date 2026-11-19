@@ -44,7 +44,7 @@ public static class MenuDoSistema
             new("consultorio", "Meu dia", "estetoscopio"),
             new("minha-agenda", "Minha agenda", "calendario"),
             new("consultorio/triagem", "Triagem", "pessoa"),
-            new("consultorio/sala", "Sala de procedimentos", "material"),
+            new("consultorio/sala", "Procedimentos", "material"),
             new("consultorio/documentos", "Documentos", "arquivo"),
             new("consultorio/conferir", "Conferir documento", "escudo"),
         ]),
