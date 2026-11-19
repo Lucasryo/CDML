@@ -12,6 +12,7 @@
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject Notificacoes Notificacoes
 @inject Dialogos Dialogos
+@inject ITriagemNaTela Triagens
 @inject NavigationManager Nav
 @inject ILogger<Atendimento> Log
 @* O atendimento (v7 §c): faixa fixa do paciente (alergia em coral, o tempo, Finalizar), à esquerda o que importa do histórico e,
@@ -71,6 +72,23 @@ else
 
     <div class="atendimento-grade">
         <aside class="atendimento-lado pilha g-16" aria-label="O paciente">
+            @* A triagem da enfermagem, quando houve: o risco, os sinais aferidos e quem assinou. Sem triagem, o cartão não aparece. *@
+            @if (_falhouTriagem)
+            {
+                <Aviso Tipo="erro" data-falha-triagem>A triagem não foi lida. Os sinais abaixo não vieram dela; confira com a enfermagem.</Aviso>
+            }
+            else if (_triagem is { } tr)
+            {
+                <section class="cartao pilha g-8" aria-labelledby="at-triagem" data-triagem>
+                    <div class="linha g-8"><h2 id="at-triagem" class="cartao__titulo cresce">Triagem</h2>
+                        <span data-risco="@tr.Classificacao"><Selo Texto="@RotulosDaTriagem.Rotulo(tr.Classificacao)" Tipo="@RotulosDaTriagem.Tom(tr.Classificacao)" /></span></div>
+                    <p data-queixa-da-triagem>@tr.Queixa</p>
+                    @if (SinaisDaTriagem(tr) is { Length: > 0 } sinais) {<p class="num" data-sinais-da-triagem>@sinais</p>}
+                    @if (tr.JustificativaAbaixoDoSugerido is { } j) {<p class="t-12"><span class="suave">Abaixo do sugerido (@RotulosDaTriagem.Rotulo(tr.Sugerida)): </span>@j</p>}
+                    @if (tr.Observacao is { } obs) {<p class="t-12">@obs</p>}
+                    <p class="t-12 suave" data-assinou>@tr.RegistradaPor · @tr.RegistroNoConselho · @Formato.Hora(tr.RegistradaEm)</p>
+                </section>
+            }
             <section class="cartao pilha g-8" aria-labelledby="at-alertas" data-alertas>
                 <div class="linha g-8"><h2 id="at-alertas" class="cartao__titulo cresce">Alergias e remédios</h2>
                     @if (a.PodeEditar)
@@ -324,6 +342,8 @@ else
         Enum.GetValues<TipoDeAnexo>().Select(t => new Opcao(t.ToString(), RotulosDoConsultorio.Rotulo(t))).ToList();
 
     private AtendimentoNaTela? _a;
+    private TriagemNaTela? _triagem;
+    private bool _falhouTriagem;
     private HistoricoDoPaciente? _historico;
     private IReadOnlyList<AnexoNaTela> _anexos = [];
     private IReadOnlyList<ModeloDePrescricaoNaTela> _modelos = [];
@@ -340,6 +360,46 @@ else
     private VisorDeArquivo.ArquivoAberto? _visto;
 
     protected override Task OnInitializedAsync() => CarregarAsync();
+
+    /// <summary>
+    /// Lê a triagem do agendamento (em sequência, nunca junto com outra leitura). Sem nada gravado ainda na evolução, os sinais e a
+    /// queixa vêm da triagem: o sistema preenche o que sabe e o médico confere (só vai ao prontuário quando a evolução grava).
+    /// </summary>
+    private async Task LerTriagemAsync(AtendimentoNaTela a)
+    {
+        _falhouTriagem = false;
+        try { _triagem = await Triagens.TriagemAsync(a.AgendamentoId); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Atendimento: triagem não lida"); _triagem = null; _falhouTriagem = true; return; }
+
+        var nadaGravado = a.Queixa is null && a.Sinais.PressaoSistolica is null && a.Sinais.PressaoDiastolica is null && a.Sinais.FrequenciaCardiaca is null
+            && a.Sinais.Temperatura is null && a.Sinais.Saturacao is null && a.Sinais.Peso is null;
+        if (_triagem is { } t && nadaGravado && !_pendente && a.PodeEditar)
+        {
+            _ev.Queixa ??= t.Queixa;
+            _ev.Pas ??= t.PressaoSistolica?.ToString(Formato.PtBr);
+            _ev.Pad ??= t.PressaoDiastolica?.ToString(Formato.PtBr);
+            _ev.Fc ??= t.FrequenciaCardiaca?.ToString(Formato.PtBr);
+            _ev.Temp ??= t.Temperatura?.ToString(Formato.PtBr);
+            _ev.Sat ??= t.Saturacao?.ToString(Formato.PtBr);
+            _ev.Peso ??= t.Peso?.ToString(Formato.PtBr);
+        }
+    }
+
+    /// <summary>Os sinais aferidos numa linha só, na ordem do exame ("PA 120/80 mmHg · FC 80 bpm · …"); vazio quando não houve sinal.</summary>
+    private static string SinaisDaTriagem(TriagemNaTela t)
+    {
+        var partes = new List<string>();
+        if (t.PressaoSistolica is { } ps && t.PressaoDiastolica is { } pd) partes.Add($"PA {ps}/{pd} mmHg");
+        if (t.FrequenciaCardiaca is { } fc) partes.Add($"FC {fc} bpm");
+        if (t.FrequenciaRespiratoria is { } fr) partes.Add($"FR {fr} irpm");
+        if (t.Temperatura is { } temp) partes.Add($"T {temp.ToString("0.0", Formato.PtBr)} °C");
+        if (t.Saturacao is { } sat) partes.Add($"Sat {sat}%");
+        if (t.Glicemia is { } gl) partes.Add($"Glicemia {gl} mg/dL");
+        if (t.Peso is { } peso) partes.Add($"{peso.ToString("0.#", Formato.PtBr)} kg");
+        if (t.Altura is { } alt) partes.Add($"{alt} cm");
+        if (t.Dor is { } dor) partes.Add($"Dor {dor}/10");
+        return string.Join(" · ", partes);
+    }
 
     private async Task CarregarAsync()
     {
@@ -365,6 +425,7 @@ else
 
                 _salvoEm = a.EvolucaoAlteradaEm;
                 await LerAlergiasAsync();
+                await LerTriagemAsync(a);
                 var historico = Servico.HistoricoAsync(a.PacienteId);
                 var anexos = Servico.AnexosAsync(a.PacienteId);
                 var modelos = Servico.ModelosAsync();
