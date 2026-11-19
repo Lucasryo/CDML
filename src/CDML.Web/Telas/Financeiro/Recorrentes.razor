@@ -33,7 +33,7 @@
         <FalhaAoCarregar Titulo="Falha ao carregar as contas recorrentes" Texto="A lista não foi carregada. Nenhuma conta foi alterada." OnTentarDeNovo="CarregarRecorrentesAsync" Quando="_recorrentes.FalhouEm" />
         break;
     case EstadoDaLeitura.Vazio:
-        <EstadoVazio Titulo="Nenhuma conta recorrente" Texto="Aluguel, internet e honorários que se repetem entram aqui uma vez e são lançados sozinhos todo mês.">
+        <EstadoVazio Titulo="Nenhuma conta recorrente" Texto="Aluguel, internet, honorários: cadastre uma vez e o lançamento sai sozinho todo mês.">
             <Acoes>@if (Usuario.Pode(P.Lancar)) {<Botao Tipo="principal" Icone="mais" OnClick="AbrirRecorrenteAsync">Nova conta recorrente</Botao>}</Acoes>
         </EstadoVazio>
         break;
