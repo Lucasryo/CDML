@@ -99,7 +99,7 @@
                 <Indicador Rotulo="Faltas" Indice="3" Apoio="@Formato.Quantos(n.Cancelados, "cancelado", "cancelados")" data-numero="faltas"><span class="@(n.Faltas > 0 ? "cor-erro" : null)" data-conta>@n.Faltas</span></Indicador>
             </FaixaDeIndicadores>
             @if (hoje) {<div class="linha-de-numeros__mais">@PedeAcao(fila, agora)<AniversariantesDoDia /></div>}
-            @if (hoje) {<EsperaDoDiaNaRecepcao />}
+            @if (hoje) {<EsperaDoDiaNaRecepcao Versao="_versaoDaLeitura" />}
         </div>
         @AlertasDaMesa()
         <Abas Itens="AbasDaFila(fila)" Ativa="@_aba" AtivaChanged="TrocarAba" Rotulo="Etapas da fila e a mesa do dia" />
@@ -433,8 +433,11 @@
 #pragma warning restore CA1031
     }
 
+    private int _versaoDaLeitura;
+
     private async Task CarregarAsync()
     {
+        _versaoDaLeitura++;
         var filtro = FiltrosNaTela.Agenda(_filtros);
         await Task.WhenAll(_leitura.CarregarAsync(ct => Servico.FilaAsync(_dia, filtro, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Recepção do dia: fila não lida")),
             CarregarMesaAsync());

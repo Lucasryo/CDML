@@ -596,7 +596,9 @@
         Notificacoes.Sucesso(_r.Mensagem);
         var id = _r.Id ?? _editando;
         _form = null;
-        if (_editando is null && dados.Nome.Length > 0) _busca = dados.Nome.Trim();
+        // R5: o novo entra no topo da lista inteira (sem busca, a ordem é a do cadastro mais recente) e a ficha dele abre. Antes, a
+        // busca virava o nome dele por baixo, sem aparecer na barra: a lista ficava presa nele ("1 de 8") até sair da tela.
+        if (_editando is null) { _busca = string.Empty; _filtros = _filtros.ComBusca(null); _pagina = 1; }
         await CarregarAsync();
         if (id is { } pid) { _escolhido = pid; await LerFichaAsync(pid); }
         // Paciente novo: o acesso ao portal nasce no cadastro (decisão do dono, 19/11/2026).

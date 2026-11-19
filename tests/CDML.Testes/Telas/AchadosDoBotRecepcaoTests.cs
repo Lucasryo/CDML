@@ -104,4 +104,52 @@ public class AchadosDoBotRecepcaoTests : ContextoDasTelas
         var apoio = t.Find($"[data-achado='{comCpf.PacienteId}']").TextContent;
         apoio.Should().Contain(ServicoDoBalcao.CpfMascarado(comCpf.Cpf)!).And.NotContain(comCpf.Cpf!);
     }
+
+    [Fact]
+    public void R5_depois_de_cadastrar_a_lista_continua_inteira_com_o_novo_no_topo()
+    {
+        var t = RenderComponent<Pacientes>();
+        Esperar(t, () => t.FindAll("tr[data-linha]").Count > 1);
+        var antes = t.FindAll("tr[data-linha]").Count;
+
+        NaFila(t, () => t.Find("[data-acao=novo-paciente]").Click());
+        Esperar(t, () => t.FindAll("#pa-nome").Count == 1);
+        NaFila(t, () => t.Find("#pa-nome").Input("Paciente Inventada Recém Cadastrada"));
+        NaFila(t, () => t.Find("#pa-nascimento").Change("10/03/1990"));
+        NaFila(t, () => t.Find("#pa-telefone").Input("(00) 90000-4323"));
+        NaFila(t, () => t.Find("[data-acao=salvar-paciente]").Click());
+
+        var notificacoes = Services.GetRequiredService<Notificacoes>();
+        Esperar(t, () => t.FindAll("#pa-nome").Count == 0 && notificacoes.Itens.Any(n => n.Tipo == "sucesso"));
+        Esperar(t, () => t.FindAll("tr[data-linha]").Count > 1);
+        t.Find("#pa-busca").GetAttribute("value").Should().BeNullOrEmpty("nenhuma busca escondida: a lista continua inteira, não presa no recém-cadastrado");
+        antes.Should().BeGreaterThan(1);
+    }
+
+    /// <summary>A espera do dia que muda a cada leitura: a 1ª sem ninguém esperando, depois com alguém há 3 min.</summary>
+    public class EsperaQueMuda : DispatchProxy
+    {
+        public static int Leituras { get; set; }
+
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args) => targetMethod?.Name switch
+        {
+            "EsperaDoDiaAsync" => Task.FromResult(++Leituras == 1 ? new EsperaDoDia(0, null, 0, null, 30) : new EsperaDoDia(0, null, 1, 3, 30)),
+            _ => throw new InvalidOperationException($"{targetMethod?.Name} não devia ser chamado neste teste."),
+        };
+    }
+
+    [Fact]
+    public void R8_a_maior_espera_rele_junto_com_a_recepcao_do_dia()
+    {
+        EsperaQueMuda.Leituras = 0;
+        Services.AddSingleton(DispatchProxy.Create<IRecepcaoV8ANaTela, EsperaQueMuda>());
+        var t = RenderComponent<EsperaDoDiaNaRecepcao>(p => p.Add(e => e.Versao, 1));
+        Esperar(t, () => t.FindAll("[data-maior-espera]").Count == 1);
+        t.Find("[data-maior-espera]").TextContent.Should().Be("ninguém esperando");
+
+        t.SetParametersAndRender(p => p.Add(e => e.Versao, 2));
+
+        Esperar(t, () => t.Find("[data-maior-espera]").TextContent == "3 min");
+        EsperaQueMuda.Leituras.Should().Be(2, "uma leitura por recarga da tela, sem esperar os 30 s");
+    }
 }
