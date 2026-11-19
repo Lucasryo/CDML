@@ -597,6 +597,9 @@ textarea.entrada { height: auto; min-height: var(--alt-120); padding: var(--esp-
 .flutua__corpo { flex: 1; overflow-y: auto; padding: var(--esp-8) var(--esp-24) var(--esp-24); display: flex; flex-direction: column; gap: var(--esp-24); }
 .flutua__pe { display: flex; justify-content: flex-end; align-items: center; gap: var(--esp-8); padding: var(--esp-16) var(--esp-24); border-top: var(--traco-1) solid var(--cor-borda); }
 .modal--dialogo .flutua__pe { border-top: 0; padding-top: 0; }
+/* A ação principal (ou a de perigo) fecha o rodapé, na ponta direita, seja qual for a ordem no código: as telas antigas
+   escrevem a principal primeiro. Os botões de texto e o de contorno ficam à esquerda dela. */
+.flutua__pe > .botao--principal, .flutua__pe > .botao--perigo { order: 1; }
 /* Pop-out de ação (docs/design-system/popout-de-acao.md): miniatura + título + contexto, fechar de contorno, campos em duas
    colunas, o resumo ao vivo e o rodapé Cancelar + ação principal, sem fio (a janela é uma peça só). */
 .flutua__titulos { flex: 1; min-width: 0; }
@@ -611,6 +614,9 @@ textarea.entrada { height: auto; min-height: var(--alt-120); padding: var(--esp-
 .modal--detalhe { width: var(--larg-960); max-width: calc(100% - var(--esp-64)); }
 .modal--detalhe .flutua__corpo { gap: var(--esp-24); }
 .modal--detalhe .flutua__pe { flex-wrap: wrap; padding-top: var(--esp-16); border-top: var(--traco-1) solid var(--cor-borda); }
+/* Formulário no pop-out grande (modal--acao modal--detalhe: Agendar, Sala, Nova regra): a janela continua uma peça só,
+   rodapé sem fio, como no pop-out de ação; o fio fica para o detalhe de leitura, que rola por baixo do rodapé. */
+.modal--acao.modal--detalhe .flutua__pe { border-top: 0; }
 .flutua__apoio { display: flex; align-items: center; flex-wrap: wrap; gap: var(--esp-8); margin-top: var(--esp-8); }
 /* A próxima ação na linha (1 clique): coluna estreita no fim, botões de texto lado a lado, sem quebrar. */
 .tabela .acao-na-linha { width: 1%; text-align: right; white-space: nowrap; }
@@ -633,6 +639,18 @@ textarea.entrada { height: auto; min-height: var(--alt-120); padding: var(--esp-
   .detalhe-grande__colunas--3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
+/* Receber no balcão: a forma em pílulas grandes com ícone (uma escolha, dois sinais: fundo lagoa + borda de ação); "Dividir" é
+   ação de contorno tracejado ao lado. */
+.balcao-formas { display: flex; flex-wrap: wrap; gap: var(--esp-8); }
+.balcao-forma { display: inline-flex; align-items: center; gap: var(--esp-8); height: var(--controle-48); padding: 0 var(--esp-24); border-radius: var(--raio-pilula);
+  border: var(--traco-1) solid var(--cor-fio-forte); background: var(--cor-superficie); color: var(--cor-texto); font: var(--tipo-botao); cursor: pointer;
+  transition: background-color var(--mov-rapido) var(--curva-padrao), border-color var(--mov-rapido) var(--curva-padrao); }
+.balcao-forma:hover { border-color: var(--cor-borda-controle); }
+.balcao-forma .icone { color: var(--cor-texto-suave); }
+.balcao-forma[aria-checked="true"], .balcao-forma[aria-pressed="true"] { background: var(--cor-acao-suave); border-color: var(--cor-acao); color: var(--cor-acao-texto); }
+.balcao-forma[aria-checked="true"] .icone, .balcao-forma[aria-pressed="true"] .icone { color: var(--cor-acao-texto); }
+.balcao-forma--dividir { border-style: dashed; }
+@media (prefers-reduced-motion: reduce) { .balcao-forma { transition: none; } }
 .acao-campos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--esp-16); align-items: start; }
 .acao-campos > .acao-campos__largo { grid-column: 1 / -1; }
 .resumo-acao { display: flex; flex-direction: column; margin: 0; padding: var(--esp-8) var(--esp-16); border-radius: var(--raio-16); background: var(--cor-superficie-2); }
