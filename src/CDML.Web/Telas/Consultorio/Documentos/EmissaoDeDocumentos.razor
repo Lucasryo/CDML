@@ -8,6 +8,7 @@
 @inject Notificacoes Notificacoes
 @inject ILogger<EmissaoDeDocumentos> Log
 @inject IClinicoNaTela Clinico
+@inject Dialogos Dialogos
 @using CDML.Web.Telas.Consultorio.Clinico
 @* Consultório › Documentos (pedido do dono, 17/11): emitir receita, atestado, declaração, pedido de exame, laudo, encaminhamento,
    termo e receita de controle especial sem abrir a tela do atendimento, e reimprimir o que já saiu. O núcleo só emite documento
@@ -299,6 +300,9 @@
             if (_alertas.Count > 0) return;
         }
 
+        // Sem alerta de alergia, a pergunta é esta; com alerta, o "Emitir mesmo assim" já faz o papel dela.
+        if (!confirmouAlergia && itens.Count > 0 && !await Dialogos.ConfirmarAsync($"Emitir a receita de {a.Paciente}?",
+                $"{itens.Count} {(itens.Count == 1 ? "item" : "itens")}; sai com número e não se edita, só se cancela na Central de documentos.", "Emitir receita", perigo: true)) return;
         _alertas = [];
         _r = await Servico.PrescreverAsync(a.Id, itens, _orientacoes, confirmouAlergia);
         _itensMudou = false;
@@ -314,6 +318,8 @@
     {
         if (_atendimento is not { } a) return;
         if (!int.TryParse(_dias, out var dias)) { _r = ResultadoDaAcao.Recusado("Nada foi gravado.", new Dictionary<string, string> { ["Dias"] = "Quantos dias? Só o número." }); return; }
+        if (!await Dialogos.ConfirmarAsync($"Emitir atestado de {dias} {(dias == 1 ? "dia" : "dias")} para {a.Paciente}?",
+                $"Sai com número e {(_cidAutorizado && !string.IsNullOrWhiteSpace(_cid) ? "com o CID" : "sem CID")}; depois só se cancela na Central de documentos.", "Emitir atestado", perigo: true)) return;
         var r = await Servico.EmitirAtestadoAsync(a.Id, new AtestadoInformado(dias, string.IsNullOrWhiteSpace(_cid) ? null : _cid.Trim(), _cidAutorizado, null));
         _r = r.Resultado.Ok ? null : r.Resultado;
         if (!r.Resultado.Ok) return;
@@ -328,6 +334,8 @@
     private async Task ExameAsync()
     {
         if (_atendimento is not { } a) return;
+        if (!string.IsNullOrWhiteSpace(_exame) && !await Dialogos.ConfirmarAsync($"Pedir {_exame.Trim()} para {a.Paciente}?",
+                "O pedido vai para a recepção encaminhar e entra no impresso; para desfazer, cancele na Central de documentos.", "Pedir exame", perigo: true)) return;
         _r = await Servico.PedirExameAsync(a.Id, new PedidoDeExameInformado(null, _exame, _indicacao));
         if (!_r.Ok) return;
         Notificacoes.Sucesso(_r.Mensagem);

@@ -44,6 +44,90 @@ public sealed class ServicoDoClinico(IDadosDoFinanceiro dados, IUsuarioAtual usu
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
         }, ct);
 
+    public Task<Resultado<CopiaDoProntuario>> CopiaDoProntuarioAsync(Guid pacienteId, CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDoConsultorio.VerProntuario, async () =>
+        {
+            if (!await LeProntuarioInternoAsync(ct).ConfigureAwait(false))
+            {
+                throw new SemPermissaoException(FraseSemProfissional);
+            }
+
+            if (!await Dados.ExisteAsync(Dados.Ler<Contraparte>().Where(c => c.Id == pacienteId), ct).ConfigureAwait(false))
+            {
+                throw new NaoEncontradoException("Paciente não encontrado: recarregue a tela.");
+            }
+
+            var (paciente, idade) = await PacienteAsync(pacienteId, ct).ConfigureAwait(false);
+
+            // Leituras uma depois da outra, no mesmo contexto (nunca em paralelo).
+            var atendimentos = await Dados.ListarAsync(
+                from at in Dados.Ler<AtendimentoClinico>().Where(x => x.PacienteId == pacienteId)
+                join ag in Dados.Ler<CDML.Dominio.Recepcao.Agendamento>() on at.AgendamentoId equals ag.Id
+                join p in Dados.Ler<CDML.Dominio.Faturamento.ProfissionalDaClinica>() on at.ProfissionalId equals p.Id
+                select new { At = at, ag.Tipo, Profissional = p.Nome }, ct).ConfigureAwait(false);
+            var adendos = (await Dados.ListarAsync(
+                from d in Dados.Ler<AdendoDaEvolucao>()
+                join at in Dados.Ler<AtendimentoClinico>().Where(a => a.PacienteId == pacienteId) on d.AtendimentoId equals at.Id
+                select d, ct).ConfigureAwait(false)).ToLookup(d => d.AtendimentoId);
+            var linhas = atendimentos
+                .OrderBy(x => x.At.IniciadoEm ?? x.At.CriadoEm)
+                .Select(x => new AtendimentoNaCopia(x.At.IniciadoEm ?? x.At.CriadoEm, CDML.Dominio.Recepcao.Agendamento.Rotulo(x.Tipo), x.Profissional, x.At.Queixa,
+                    SinaisEmLinha(x.At), x.At.Evolucao, x.At.Cid, x.At.Finalizado,
+                    adendos[x.At.Id].OrderBy(d => d.Em).Select(d => new AdendoNaCopia(d.Em, d.AutorNome, d.Texto)).ToList()))
+                .ToList();
+
+            var documentos = new List<DocumentoNaCopia>();
+            foreach (var r in await Dados.ListarAsync(Dados.Ler<Prescricao>().Where(x => x.PacienteId == pacienteId), ct).ConfigureAwait(false))
+            {
+                documentos.Add(new DocumentoNaCopia(r.EmitidaEm, "Receita", string.Join("; ", r.Itens) + (r.Orientacoes is { } o ? $". Orientações: {o}" : string.Empty), r.ProfissionalNome));
+            }
+
+            foreach (var a in await Dados.ListarAsync(Dados.Ler<Atestado>().Where(x => x.PacienteId == pacienteId), ct).ConfigureAwait(false))
+            {
+                var periodo = a.Dias == 0 ? "período do atendimento" : $"{a.Dias} {(a.Dias == 1 ? "dia" : "dias")}";
+                documentos.Add(new DocumentoNaCopia(a.EmitidoEm, "Atestado", periodo + (a.Cid is { } cid ? $" · CID {cid}" : string.Empty), a.ProfissionalNome));
+            }
+
+            foreach (var e in await Dados.ListarAsync(Dados.Ler<PedidoDeExame>().Where(x => x.PacienteId == pacienteId), ct).ConfigureAwait(false))
+            {
+                documentos.Add(new DocumentoNaCopia(e.PedidoEm, "Pedido de exame", e.Exame + (e.Indicacao is { } i ? $" · indicação: {i}" : string.Empty), e.ProfissionalNome));
+            }
+
+            // Os documentos da central (laudo, encaminhamento, termo, controle especial) e as fichas: pelo título e o trecho.
+            var outros = new List<ItemDoHistorico>();
+            await ConsultasDosDocumentos.AcrescentarAoHistoricoAsync(Dados, pacienteId, outros, ct).ConfigureAwait(false);
+            documentos.AddRange(outros.Select(o => new DocumentoNaCopia(o.Em, o.Tipo == TipoNoHistorico.Ficha ? "Ficha" : "Documento", o.Detalhe is { } d ? $"{o.Titulo} · {d}" : o.Titulo, o.Autor)));
+
+            foreach (var x in await Dados.ListarAsync(Dados.Ler<AnexoDoPaciente>().Where(a => a.PacienteId == pacienteId), ct).ConfigureAwait(false))
+            {
+                documentos.Add(new DocumentoNaCopia(x.EnviadoEm, "Anexo", $"{x.Descricao} ({x.NomeOriginal})", x.EnviadoPorNome));
+            }
+
+            var alergias = await Dados.ListarAsync(Dados.Ler<ProblemaDoPaciente>()
+                .Where(x => x.PacienteId == pacienteId && x.Tipo == TipoDeProblema.Alergia && x.Situacao == SituacaoDoProblema.Ativo)
+                .OrderBy(x => x.RegistradoEm).Select(x => x.Descricao), ct).ConfigureAwait(false);
+            var remedios = await Dados.PrimeiroAsync(Dados.Ler<ResumoClinicoDoPaciente>().Where(x => x.Id == pacienteId).Select(x => x.MedicamentosEmUso), ct).ConfigureAwait(false);
+
+            RegistrarLeitura(pacienteId, OndeFoiLido.CopiaDoProntuario, null, "Cópia do prontuário");
+            Auditar("consultorio.copia-do-prontuario", nameof(Contraparte), pacienteId, $"Cópia do prontuário gerada ({linhas.Count} atendimentos, {documentos.Count} documentos)");
+            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+            return new CopiaDoProntuario(pacienteId, paciente, idade, Agora, Autor.Nome, alergias, remedios, linhas, documentos.OrderBy(d => d.Em).ToList());
+        }, ct);
+
+    /// <summary>Os sinais aferidos no atendimento numa linha só; nulo quando nada foi aferido.</summary>
+    internal static string? SinaisEmLinha(AtendimentoClinico a)
+    {
+        var br = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
+        var partes = new List<string>();
+        if (a.PressaoSistolica is { } ps && a.PressaoDiastolica is { } pd) partes.Add($"PA {ps}/{pd} mmHg");
+        if (a.FrequenciaCardiaca is { } fc) partes.Add($"FC {fc} bpm");
+        if (a.Temperatura is { } t) partes.Add($"T {t.ToString("0.0", br)} °C");
+        if (a.Saturacao is { } sat) partes.Add($"Sat {sat}%");
+        if (a.Peso is { } peso) partes.Add($"{peso.ToString("0.#", br)} kg");
+        if (a.Altura is { } alt) partes.Add($"{alt} cm");
+        return partes.Count == 0 ? null : string.Join(" · ", partes);
+    }
+
     public Task<Resultado<SegundaVia>> SegundaViaAsync(Guid documentoId, CancellationToken ct = default) =>
         ExecutarAsync(PermissoesDoConsultorio.VerProntuario, async () =>
         {
