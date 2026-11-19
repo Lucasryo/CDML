@@ -143,7 +143,7 @@ public sealed class ServicoDosDadosDoPaciente(IDadosDoFinanceiro dados, IUsuario
         t.Append("Entram o cadastro, a agenda, as chegadas, o financeiro (cobranças, pagamentos, recibos) e as guias dos convênios.\r\n\r\n");
         t.Append("Fora deste arquivo, de propósito:\r\n");
         t.Append("- o prontuário (evolução, receitas, atestados, exames): a cópia é pedida ao profissional responsável, que a entrega\r\n");
-        t.Append("  assinada (Código de Ética Médica, art. 88);\r\n");
+        t.Append("  assinada (Código de Ética Médica, art. 88). No sistema, ele a gera na ficha do paciente, em \"Cópia do prontuário\";\r\n");
         t.Append("- dados de outras pessoas e da clínica (usuários, senhas, chaves).\r\n\r\n");
         foreach (var (tipo, linhas) in tabelas)
         {
