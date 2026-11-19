@@ -177,7 +177,7 @@ public sealed class ClinicoDaPrevia
                     // O mesmo formato do núcleo (XXXX-XXXX, sem letras que se confundem), fixo pelo id para a prévia repetir igual.
                     var codigo = CodigoDaPrevia(item.Id);
                     var doc = new DocumentoNaCentral(item.Id, tp, item.Titulo, $"{item.Em:yyyy}/{numero:0000}", codigo, pacienteId, historico.Paciente, item.Autor, item.Em,
-                        SituacaoNaCentral.Valido, null, null, null, 0);
+                        SituacaoNaCentral.Valido, null, null, null, 0, item.Id, item.AtendimentoId);
                     var conteudo = string.Join("\n", new[] { $"{RotulosDoClinico.Rotulo(tp)} nº {doc.Numero}", item.Titulo, item.Detalhe }.Where(x => !string.IsNullOrWhiteSpace(x)));
                     banco._documentos[item.Id] = new Registro(doc, conteudo);
                 }

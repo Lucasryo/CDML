@@ -42,6 +42,11 @@
 
     [SupplyParameterFromQuery(Name = "venceu")] public string? Venceu { get; set; }
 
+    [SupplyParameterFromQuery(Name = "expirou")] public string? Expirou { get; set; }
+
+    /// <summary>B14: o formulário chegou com o token vencido ou de outra sessão (UseEntradaVencida).</summary>
+    public const string FraseDaPaginaVencida = "A página de entrada ficou aberta muito tempo, ou outra entrada aconteceu neste navegador. Entre de novo.";
+
     private string? _aviso;
     private string? _tomDoAviso;
 
@@ -58,6 +63,7 @@
             ("todas", _) => ("Você saiu de todas as sessões, em todos os aparelhos.", "sucesso"),
             ({ }, _) => ("Você saiu. Até logo.", "sucesso"),
             (_, { }) => (ServicoDeEntrada.FraseDeEntradaVencida, "atencao"),
+            _ when Expirou is not null => (FraseDaPaginaVencida, "atencao"),
             _ => (null, null),
         };
     }

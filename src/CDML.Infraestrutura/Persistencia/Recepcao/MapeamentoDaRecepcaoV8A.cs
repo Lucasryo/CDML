@@ -6,8 +6,8 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace CDML.Infraestrutura.Persistencia.Recepcao;
 
-// Recepção v8, parte A. Tabelas novas: SenhasDeChegada, OrcamentosDoParticular, ItensDoOrcamento, FotosDosPacientes.
-// Migração: quem integra gera uma só.
+// Recepção v8, parte A: OrcamentosDoParticular, ItensDoOrcamento, FotosDosPacientes. SenhasDeChegada continua mapeada, sem uso
+// (a senha saiu na rodada v13; a tabela fica com o que já foi gravado).
 
 internal sealed class MapeamentoDaSenhaDeChegada : IEntityTypeConfiguration<SenhaDeChegada>
 {
@@ -20,8 +20,6 @@ internal sealed class MapeamentoDaSenhaDeChegada : IEntityTypeConfiguration<Senh
         b.Property(s => s.EmitidaPorNome).HasMaxLength(200).IsRequired();
         b.Property(s => s.Situacao).HasConversion<int>();
         b.HasOne<Contraparte>().WithMany().HasForeignKey(s => s.PacienteId).OnDelete(DeleteBehavior.Restrict);
-        b.Ignore(s => s.Codigo);
-        b.Ignore(s => s.NomeNoPainel);
         b.HasIndex(s => new { s.Data, s.Numero }).IsUnique();
         Convencoes.AplicarPadroes(b);
     }
