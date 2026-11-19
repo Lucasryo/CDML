@@ -5,7 +5,7 @@
 // AudioContext nascia "suspended", o resume() não era esperado, ativar() devolvia true assim mesmo e o pé dizia
 // "Som ligado." enquanto tocar() saía calado (state !== 'running').
 //
-// Agora: o desbloqueio acontece AQUI, no próprio toque (pointerdown/keydown/touchend, na captura), com um som curto e a
+// Agora: o desbloqueio acontece AQUI, no próprio toque no painel (pointerdown/keydown/touchend, na captura), com um som curto e a
 // voz preparada. ativar() espera o resume() e diz a verdade; tocar() tenta retomar o áudio antes de tocar e devolve se
 // tocou. A voz (speechSynthesis do navegador, sem serviço de fora) anuncia nome e sala depois dos dois tons.
 (function () {
@@ -55,8 +55,15 @@
     return evento && evento.target && evento.target.closest && evento.target.closest('[data-painel]');
   }
 
+  // Som SÓ no painel da TV (dono, 19/11/2026). Este arquivo carrega em todas as telas: antes, qualquer tecla em qualquer
+  // tela tocava o bipe de confirmação. Agora o toque precisa ser no painel; a tecla (controle remoto da TV, que não foca
+  // nada dentro do painel) vale só quando a tela aberta É o painel.
+  function telaDoPainel() { return !!document.querySelector('[data-painel]'); }
+
   ['pointerdown', 'touchend', 'keydown'].forEach(function (tipo) {
-    document.addEventListener(tipo, function (e) { if (noPainel(e) || tipo === 'keydown') desbloquear(); }, { capture: true, passive: true });
+    document.addEventListener(tipo, function (e) {
+      if (tipo === 'keydown' ? telaDoPainel() : noPainel(e)) desbloquear();
+    }, { capture: true, passive: true });
   });
 
   function rodando() { return !!contexto && contexto.state === 'running'; }
