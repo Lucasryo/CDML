@@ -132,7 +132,7 @@
   function soltar(el) {
     if (!el.hasAttribute('data-popout-fixo')) return;
     el.removeAttribute('data-popout-fixo');
-    ['position', 'top', 'left', 'right', 'bottom', 'maxHeight', 'overflowY'].forEach(function (k) { el.style[k] = ''; });
+    ['position', 'top', 'left', 'right', 'bottom', 'width', 'maxHeight', 'overflowY'].forEach(function (k) { el.style[k] = ''; });
   }
   function prender(el) {
     var a = el.parentElement.getBoundingClientRect();
@@ -143,6 +143,9 @@
     var esq = a.left;
     if (esq + r.width > window.innerWidth - MARGEM) esq = Math.max(MARGEM, Math.min(a.right, window.innerWidth - MARGEM) - r.width);
     el.setAttribute('data-popout-fixo', '');
+    // A largura medida fica fixa: preso à janela, "width: max(100%, …)" passaria a contar a janela inteira e o pop-out
+    // cresceria depois da conta, saindo pela borda (UF do profissional em 1024).
+    el.style.width = r.width + 'px';
     el.style.position = 'fixed'; el.style.top = topo + 'px'; el.style.left = esq + 'px'; el.style.right = 'auto'; el.style.bottom = 'auto';
     if (alto < r.height) { el.style.maxHeight = alto + 'px'; el.style.overflowY = 'auto'; }
   }

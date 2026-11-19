@@ -1,3 +1,4 @@
+using AngleSharp.Dom;
 using Bunit;
 using CDML.Aplicacao.Portas;
 using CDML.Web.Design;
@@ -123,6 +124,25 @@ public class EspecialidadesTelaTests : ContextoDasTelas
         t.FindAll("[data-acao=abrir-catalogo]").Should().BeEmpty();
         t.FindAll("[data-acao=editar-especialidade]").Should().BeEmpty();
         t.FindAll("[data-especialidade]").Should().NotBeEmpty();
+    }
+
+    [Fact]
+    public void Desativar_tipo_de_atendimento_pergunta_antes_e_voltar_nao_muda_nada()
+    {
+        var t = Abrir("clinica");
+        var camada = RenderComponent<CamadaDeDialogos>();
+        var nome = t.FindAll("[data-tipo]")[0].GetAttribute("data-tipo")!;
+        IElement Linha() => t.FindAll("[data-tipo]").Single(c => c.GetAttribute("data-tipo") == nome).ParentElement!;
+
+        NaFila(t, () => Linha().QuerySelector("[data-acao=ativar-tipo]")!.Click());
+        camada.WaitForElement("[data-flutuante=confirmacao]").TextContent.Should().Contain($"Desativar {nome}?").And.Contain("os horários já marcados continuam");
+        camada.Find("[data-nao]").Click();
+        Esperar(t, () => camada.FindAll("[data-flutuante=confirmacao]").Count == 0);
+        Linha().TextContent.Should().Contain("Ativo", "voltar não desativa");
+
+        NaFila(t, () => Linha().QuerySelector("[data-acao=ativar-tipo]")!.Click());
+        camada.WaitForElement("[data-sim]").Click();
+        Esperar(t, () => t.FindAll("[data-tipo]").All(c => c.GetAttribute("data-tipo") != nome));
     }
 
     private sealed class UsuarioDeTeste(params string[] permissoes) : IUsuarioAtual

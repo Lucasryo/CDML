@@ -37,7 +37,7 @@
                 var atual = grupo == _grupo;
                 var soma = MenuDoSistema.Pendencias(grupo, _contagens);
                 var id = "secao-" + Ancora(grupo.Titulo);
-                var soltos = MenuDoSistema.ItensSoltos(grupo);
+                var soltos = _recolhido ? MenuDoSistema.ItensSoltosNoTrilho(grupo) : MenuDoSistema.ItensSoltos(grupo);
                 <li class="nav__secao" data-secao="@grupo.Titulo">
                     @if (soltos.Count > 0)
                     {
@@ -66,7 +66,8 @@
                         </a>
                         @* O pop-out lateral: aparece com o mouse ou o foco no ícone (CSS, 160 ms; some em 120 ms). *@
                         <div class="nav__voo" data-voo="@grupo.Titulo">
-                            <p class="nav__voo-titulo">@grupo.Titulo</p>
+                            @* Grupo com um item do mesmo nome (Cadastros › Cadastros): o título do pop-out é o subtítulo, para não repetir o item. *@
+                            <p class="nav__voo-titulo">@(grupo.Itens.Any(i => i.Rotulo == grupo.Titulo) ? grupo.Subtitulo : grupo.Titulo)</p>
                             @Itens(grupo, id + "-voo")
                         </div>
                     }
@@ -297,6 +298,17 @@
 
     private bool _dicaRecolhida;
 
+    /// <summary>A dica única some sozinha depois de alguns segundos: não fica cobrindo o pé da lista (UX, nota no #113).</summary>
+    private async Task EsconderDicaDepoisAsync()
+    {
+        await Task.Delay(TempoDaDica);
+        if (!_dicaRecolhida) return;
+        _dicaRecolhida = false;
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private static readonly TimeSpan TempoDaDica = TimeSpan.FromSeconds(8);
+
     /// <summary>A contagem na recolhida: o número, e "99+" acima de 99 (o ponto escondia o tamanho do problema).</summary>
     private static string Numero(int n) => n > 99 ? "99+" : n.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
@@ -313,6 +325,7 @@
         {
             try { _dicaRecolhida = await JS.InvokeAsync<bool>("cdml.menu.primeiraVez", "dica-recolhida"); }
             catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException) { _dicaRecolhida = false; }
+            if (_dicaRecolhida) _ = EsconderDicaDepoisAsync();
         }
         else
         {
