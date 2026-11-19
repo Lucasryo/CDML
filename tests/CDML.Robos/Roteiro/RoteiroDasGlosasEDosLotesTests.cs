@@ -17,7 +17,7 @@ public sealed class RoteiroDasGlosasEDosLotesTests(AmbienteDosRobos ambiente) : 
         var p = s.Pagina;
         await s.IrParaAsync("/faturamento/glosas");
         s.Passo("aba Para agir: a primeira glosa recebida");
-        await p.Locator("#aba-agir").ClickAsync();
+        await Ajuda.AbaAsync(p.Locator("#aba-agir"));
         var linha = p.Locator("tbody tr").Filter(new() { HasText = "Glosa recebida" }).First;
         var paciente = (await linha.Locator("td").First.InnerTextAsync()).Split('\n')[0].Trim();
         paciente.Should().NotBeNullOrWhiteSpace("a prévia tem glosa recebida para agir");
@@ -51,7 +51,7 @@ public sealed class RoteiroDasGlosasEDosLotesTests(AmbienteDosRobos ambiente) : 
         var protocolo = "PRT-FICT-" + Ajuda.Sufixo();
         await s.IrParaAsync("/faturamento/lotes");
         s.Passo("aba Lotes: o primeiro grupo de baixadas sem lote");
-        await p.Locator("#aba-lotes").ClickAsync();
+        await Ajuda.AbaAsync(p.Locator("#aba-lotes"));
         var gerar = p.GetByRole(AriaRole.Button, new() { Name = "Gerar este" });
         await Expect(gerar.First).ToBeVisibleAsync(); // a aba carrega a lista depois do clique
         var grupos = await gerar.CountAsync();

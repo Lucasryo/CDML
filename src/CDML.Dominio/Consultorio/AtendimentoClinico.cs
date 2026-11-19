@@ -276,14 +276,14 @@ public static class RegrasDoConsultorio
     public static void ConferirSinais(SinaisInformados s)
     {
         ArgumentNullException.ThrowIfNull(s);
-        Faixa(s.PressaoSistolica, 40, 300, "sistolica", "A pressão sistólica");
-        Faixa(s.PressaoDiastolica, 20, 200, "diastolica", "A pressão diastólica");
+        Faixa(s.PressaoSistolica, 40, 300, "pressaoSistolica", "A pressão sistólica");
+        Faixa(s.PressaoDiastolica, 20, 200, "pressaoDiastolica", "A pressão diastólica");
         if (s.PressaoSistolica is { } ps && s.PressaoDiastolica is { } pd && pd >= ps)
         {
-            throw new RegraVioladaException("A pressão diastólica precisa ser menor que a sistólica (por exemplo: 120 por 80).", "diastolica");
+            throw new RegraVioladaException("A pressão diastólica precisa ser menor que a sistólica (por exemplo: 120 por 80).", "pressaoDiastolica");
         }
 
-        Faixa(s.FrequenciaCardiaca, 20, 250, "frequencia", "A frequência cardíaca");
+        Faixa(s.FrequenciaCardiaca, 20, 250, "frequenciaCardiaca", "A frequência cardíaca");
         Faixa(s.Temperatura, 30m, 45m, "temperatura", "A temperatura");
         Faixa(s.Saturacao, 50, 100, "saturacao", "A saturação");
         Faixa(s.Peso, 0.3m, 400m, "peso", "O peso");
