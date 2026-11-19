@@ -132,4 +132,23 @@ public class EstoqueTelaTests : ContextoDasTelas
         Esperar(t, () => t.FindAll("[data-flutuante=nota]").Count == 0);
         Services.GetRequiredService<CDML.Web.Design.Notificacoes>().Itens.Should().Contain(n => n.Texto.Contains("conta a pagar lançada para 10/12/2026", StringComparison.Ordinal));
     }
+
+    [Fact]
+    public void Falha_ao_ler_fornecedores_avisa_com_tentar_de_novo_e_nao_diz_que_nao_ha_fornecedor()
+    {
+        var falhas = 1;
+        Services.AddScoped<CDML.Aplicacao.Financeiro.Estoque.IServicoDeEstoque>(sp =>
+            Espia.De(sp.GetRequiredService<CDML.Web.Previa.RecepcaoDaPrevia>().Estoque(sp) as CDML.Aplicacao.Financeiro.Estoque.IServicoDeEstoque,
+                nameof(CDML.Aplicacao.Financeiro.Estoque.IServicoDeEstoque.OpcoesDaNotaAsync), _ => { },
+                _ => falhas-- > 0 ? Task.FromException<CDML.Aplicacao.Financeiro.Estoque.OpcoesDaNota>(new InvalidOperationException("banco fora")) : null));
+        var t = Abrir();
+        NaFila(t, () => t.Find("[data-acao=entrada-de-nota]").Click());
+        Esperar(t, () => t.FindAll("[data-falha-fornecedores]").Count == 1);
+        t.FindAll("[data-sem-fornecedor]").Should().BeEmpty("falha de leitura não é falta de cadastro");
+        t.FindAll("[data-acao=confirmar-nota]").Should().ContainSingle("a nota continua podendo entrar sem a conta");
+
+        NaFila(t, () => t.Find("[data-acao=reler-fornecedores]").Click());
+        Esperar(t, () => t.FindAll("#nf-fornecedor").Count == 1);
+        t.FindAll("[data-falha-fornecedores]").Should().BeEmpty();
+    }
 }

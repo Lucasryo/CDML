@@ -238,13 +238,19 @@ else
             </div>
             <section class="pilha g-16" aria-labelledby="nf-conta-titulo" data-conta-da-nota>
                 <h3 id="nf-conta-titulo" class="t-16 forte">Conta a pagar</h3>
-                @if (_opcoesDaNota is null)
+                @if (_falhaDosFornecedores)
+                {
+                    <Aviso Tipo="erro" data-falha-fornecedores><ChildContent>Não deu para ler os fornecedores. A nota pode entrar no estoque sem a conta.</ChildContent>
+                        <Acao><Botao Tipo="texto" Compacto="true" OnClick="LerOpcoesDaNotaAsync" data-acao="reler-fornecedores">Tentar de novo</Botao></Acao></Aviso>
+                }
+                else if (_opcoesDaNota is null)
                 {
                     <Esqueleto Tamanho="longo" />
                 }
                 else if (_opcoesDaNota.Fornecedores.Count == 0)
                 {
-                    <p class="suave" data-sem-fornecedor>Nenhum fornecedor cadastrado: a nota entra no estoque e a conta fica para Contas a pagar.</p>
+                    <p class="suave" data-sem-fornecedor>Nenhum fornecedor cadastrado: a nota entra no estoque e a conta fica para Contas a pagar.
+                        <a href="configuracao/cadastros?aba=contrapartes" data-acao="cadastrar-fornecedor">Cadastrar fornecedor</a></p>
                 }
                 else
                 {
@@ -385,21 +391,30 @@ else
     }
 
     private OpcoesDaNota? _opcoesDaNota;
+    private bool _falhaDosFornecedores;
 
     private async Task AbrirNota()
     {
         _nota = new FormularioDaNota { Data = Relogio.Hoje };
         _nota.Linhas.Add(new LinhaNoForm());
         _r = null;
-        if (_opcoesDaNota is not null) return;
+        await LerOpcoesDaNotaAsync();
+    }
+
+    /// <summary>A cada abertura (o fornecedor cadastrado agora aparece sem recarregar). Falha de leitura não é "sem fornecedor".</summary>
+    private async Task LerOpcoesDaNotaAsync()
+    {
+        _falhaDosFornecedores = false;
+        _opcoesDaNota = null;
         try { _opcoesDaNota = await Servico.OpcoesDaNotaAsync(); }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             Log.LogError(ex, "Estoque: fornecedores não lidos");
-            _opcoesDaNota = new OpcoesDaNota([], []);
+            _falhaDosFornecedores = true;
+            return;
         }
 
-        if (_opcoesDaNota.Categorias.Count == 1) _nota.Categoria = _opcoesDaNota.Categorias[0].Id.ToString();
+        if (_nota is { Categoria: null } n && _opcoesDaNota.Categorias.Count == 1) n.Categoria = _opcoesDaNota.Categorias[0].Id.ToString();
     }
 
     private static IReadOnlyList<OpcaoDeEscolha> EscolhasDe(IReadOnlyList<OpcaoDaNota> opcoes) =>
