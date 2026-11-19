@@ -1410,8 +1410,8 @@ body:has(.sobreposto:not([data-fantasma])) .pilha-de-avisos { z-index: var(--z-v
 .nav__ponto--numero { display: grid; place-items: center; width: auto; min-width: var(--esp-16); height: var(--esp-16); padding: 0 var(--esp-4);
   top: calc(-1 * var(--esp-8)); right: calc(-1 * var(--esp-8)); font: var(--tipo-rotulo); font-size: var(--texto-12); line-height: var(--esp-16);
   font-variant-numeric: tabular-nums; color: var(--cor-texto); }
-/* A dica única ao recolher: pop-out pequeno junto do botão do pé. */
-.nav__dica { position: fixed; left: calc(var(--larg-trilho) + var(--esp-8)); bottom: var(--esp-16); z-index: var(--z-popout); display: flex; align-items: center;
+/* A dica única ao recolher: pop-out pequeno logo acima do botão "Recolher", nascendo do trilho; some sozinha em 8 s. */
+.nav__dica { position: fixed; left: var(--esp-8); bottom: calc(var(--controle-40) + var(--esp-24)); z-index: var(--z-popout); display: flex; align-items: center;
   gap: var(--esp-16); max-width: var(--larg-320); padding: var(--esp-8) var(--esp-16); border-radius: var(--raio-16); background: var(--cor-superficie);
   border: var(--traco-1) solid var(--cor-borda); box-shadow: var(--sombra-popout); font: var(--tipo-corpo); color: var(--cor-texto); }
 .nav__item:hover .nav__tecla, .nav__item:focus-visible .nav__tecla { display: inline; }

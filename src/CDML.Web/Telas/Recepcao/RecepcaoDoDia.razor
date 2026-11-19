@@ -11,6 +11,7 @@
 @inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject Notificacoes Notificacoes
+@inject Dialogos Dialogos
 @inject ILogger<RecepcaoDoDia> Log
 @inject IJSRuntime JS
 @inject NavigationManager Nav
@@ -651,7 +652,7 @@
                 if (chegada && a.Data == Relogio.Hoje) yield return new("chegada", "Registrar chegada", "principal", Cb(() => AgirAsync(a, () => Servico.RegistrarChegadaAsync(a.AgendamentoId, Conferencia(a)), "Chegada registrada", "na-clinica")), Gravando: "Registrando…");
                 if (agendar && a.Situacao == SituacaoDoAgendamento.Agendado) yield return new("confirmar", "Confirmar presença", "secundario", Cb(() => AgirAsync(a, () => Servico.ConfirmarAsync(a.AgendamentoId), null, null)));
                 if (agendar) yield return new("remarcar", "Remarcar", "texto", default, $"recepcao/agenda?acao=remarcar&ag={a.AgendamentoId}&dia={a.Data:yyyy-MM-dd}");
-                if (chegada) yield return new("falta", "Registrar falta", "texto", Cb(() => AgirAsync(a, () => Servico.RegistrarFaltaAsync(a.AgendamentoId), null, "faltas")));
+                if (chegada) yield return new("falta", "Registrar falta…", "texto", Cb(() => RegistrarFaltaAsync(a)));
                 if (agendar) yield return new("cancelar", "Cancelar…", "perigo-contorno", Cb(() => { AbrirCancelar(a); return Task.CompletedTask; }));
                 break;
             case SituacaoDoAgendamento.Chegou:
@@ -686,6 +687,13 @@
             _convenioEscolhido != a.ConvenioId, _convenioEscolhido);
 
     private EventCallback Cb(Func<Task> f) => EventCallback.Factory.Create(this, f);
+
+    /// <summary>A falta conta na ficha e na regra do faltoso, e só volta remarcando: pergunta antes (atos sem volta, #4).</summary>
+    private async Task RegistrarFaltaAsync(AgendamentoNaTela a)
+    {
+        if (!await Dialogos.ConfirmarAsync($"Registrar falta de {a.Paciente}?", "A falta conta na ficha e na regra do faltoso; para voltar, só remarcando.", "Registrar falta", perigo: true)) return;
+        await AgirAsync(a, () => Servico.RegistrarFaltaAsync(a.AgendamentoId), null, "faltas");
+    }
 
     /// <summary>Grava, mostra o "feito" no botão, e relê; se a linha sai da aba, sai com movimento (L1).</summary>
     private async Task AgirAsync(AgendamentoNaTela a, Func<Task<ResultadoDaAcao>> acao, string? feito, string? sai)

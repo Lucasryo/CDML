@@ -108,7 +108,7 @@
 
     private async Task DesativarAsync(PrazoDeRetornoNaTela p)
     {
-        if (!await Dialogos.ConfirmarAsync($"Tirar o prazo de {p.Tipo} ({p.Convenio})?", "Os próximos atendimentos deste tipo deixam de gerar retorno sozinhos; os já pedidos continuam.", "Tirar o prazo")) return;
+        if (!await Dialogos.ConfirmarAsync(p.ConvenioId is null ? $"Tirar o prazo de {p.Tipo}, todos os convênios?" : $"Tirar o prazo de {p.Tipo} ({p.Convenio})?", "Os próximos atendimentos deste tipo deixam de gerar retorno sozinhos; os já pedidos continuam.", "Tirar o prazo")) return;
         var r = await Servico.DesativarPrazoDeRetornoAsync(p.PrazoId);
         if (r.Ok) Notificacoes.Sucesso($"Prazo de {p.Tipo} ({p.Convenio}) tirado."); else Notificacoes.Erro(r.Mensagem);
         await CarregarAsync();
