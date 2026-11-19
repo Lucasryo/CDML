@@ -10,6 +10,9 @@ public interface IRecepcaoV8ANaTela
 {
     Task<IReadOnlyList<OrcamentoNaTela>> OrcamentosAsync(CancellationToken ct = default);
 
+    /// <summary>Os preços vigentes para o orçamento, com a permissão da recepção (B38).</summary>
+    Task<IReadOnlyList<PrecoNaTabela>> PrecosDoOrcamentoAsync(CancellationToken ct = default);
+
     Task<OrcamentoNaTela?> OrcamentoAsync(Guid id, CancellationToken ct = default);
 
     /// <summary>Campos: Nome, Itens, Desconto, Validade, Observacao. O Id volta em Id.</summary>

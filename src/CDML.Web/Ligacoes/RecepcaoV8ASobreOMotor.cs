@@ -14,6 +14,8 @@ public sealed class RecepcaoV8ASobreOMotor(IServicoDaRecepcaoV8A servico) : IRec
 
     public Task<IReadOnlyList<OrcamentoNaTela>> OrcamentosAsync(CancellationToken ct = default) => servico.OrcamentosAsync(ct);
 
+    public Task<IReadOnlyList<PrecoNaTabela>> PrecosDoOrcamentoAsync(CancellationToken ct = default) => servico.PrecosDoOrcamentoAsync(ct);
+
     public Task<OrcamentoNaTela?> OrcamentoAsync(Guid id, CancellationToken ct = default) => servico.OrcamentoAsync(id, ct);
 
     public async Task<ResultadoDaAcao> CriarOrcamentoAsync(NovoOrcamento novo, CancellationToken ct = default)
