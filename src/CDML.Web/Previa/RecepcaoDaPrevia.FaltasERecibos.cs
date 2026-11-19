@@ -21,6 +21,15 @@ public sealed partial class RecepcaoDaPrevia
         return dados.Ler<CDML.Dominio.Cadastros.Contraparte>().First(c => c.Nome == nome).Id;
     }
 
+    /// <summary>O acesso do paciente ao portal sobre os dados da prévia: o mesmo serviço do sistema real; o e-mail fica desligado.</summary>
+    public IAcessoDoPortalNaTela AcessoDoPortal(IServiceProvider sp)
+    {
+        var (dados, usuario, relogio) = Partes(sp);
+        return new AcessoDoPortalSobreOMotor(new CDML.Aplicacao.Portal.ServicoDeAcessoDoPaciente(dados, usuario, relogio, _calendario,
+            sp.GetService<CDML.Aplicacao.Acesso.IHashDeSenha>() ?? new CDML.Infraestrutura.Identidade.HashDeSenhaPbkdf2(),
+            sp.GetService<CDML.Aplicacao.Portas.IEnvioDeEmail>() ?? new CDML.Web.Entrada.Sessao.EmailNaoLigado()));
+    }
+
     public IReciboAnualNaTela ReciboAnual(IServiceProvider sp)
     {
         var (dados, usuario, relogio) = Partes(sp);

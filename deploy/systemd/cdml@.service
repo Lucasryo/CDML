@@ -1,9 +1,9 @@
-# A aplicação CDML. Instalar em /etc/systemd/system/cdml.service (produção, reserva e homologação).
-# Na RESERVA ela fica instalada e DESLIGADA (systemctl disable cdml): só sobe na troca.
+# A aplicação CDML, em duas cores: cdml@azul e cdml@verde (troca sem queda; ver docs/implantacao.md, seção 12).
+# Instalar em /etc/systemd/system/cdml@.service (produção, reserva e homologação). Só uma cor fica ligada; a outra
+# guarda a versão anterior, pronta para voltar. Na RESERVA as duas ficam DESLIGADAS: só sobem na troca.
 # Endurecida: sem privilégio, sistema de arquivos só-leitura, só escreve na pasta de estado.
 [Unit]
-Description=CDML (faturamento e financeiro)
-Documentation=file:///opt/cdml/app/docs/implantacao.md
+Description=CDML, cor %i
 After=network-online.target postgresql.service
 Wants=network-online.target
 
@@ -12,17 +12,20 @@ Wants=network-online.target
 Type=exec
 User=cdml
 Group=cdml
-WorkingDirectory=/opt/cdml/app
-ExecStart=/usr/bin/dotnet /opt/cdml/app/CDML.Web.dll
+WorkingDirectory=/opt/cdml/%i
+ExecStart=/usr/bin/dotnet /opt/cdml/%i/CDML.Web.dll
 EnvironmentFile=/etc/cdml/cdml.env
+# Cada cor no seu soquete. ASPNETCORE_URLS NÃO pode estar no cdml.env: lá ele valeria para as duas cores.
+Environment=ASPNETCORE_URLS=http://unix:/run/cdml-%i/cdml.sock
 Environment=DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 DOTNET_PRINT_TELEMETRY_MESSAGE=false
 Restart=on-failure
 RestartSec=5
 TimeoutStopSec=30
 KillSignal=SIGINT
 
-# Pastas que o systemd cria com o dono certo: /run/cdml (soquete) e /var/lib/cdml (chaves).
-RuntimeDirectory=cdml
+# Pastas que o systemd cria com o dono certo: /run/cdml-<cor> (soquete) e /var/lib/cdml (chaves, as mesmas nas duas
+# cores: quem está logado continua logado na troca). O Nginx (www-data) entra no grupo cdml para alcançar o soquete.
+RuntimeDirectory=cdml-%i
 RuntimeDirectoryMode=0750
 StateDirectory=cdml
 StateDirectoryMode=0700
@@ -33,7 +36,7 @@ NoNewPrivileges=yes
 CapabilityBoundingSet=
 AmbientCapabilities=
 ProtectSystem=strict
-ReadWritePaths=/var/lib/cdml /run/cdml
+ReadWritePaths=/var/lib/cdml /run/cdml-%i
 ProtectHome=yes
 PrivateTmp=yes
 PrivateDevices=yes

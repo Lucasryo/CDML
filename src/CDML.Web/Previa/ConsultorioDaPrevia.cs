@@ -16,6 +16,9 @@ namespace CDML.Web.Previa;
 /// </summary>
 public sealed partial class ConsultorioDaPrevia
 {
+    /// <summary>O registro no conselho da prévia, no mesmo formato do sistema real ("CRM 123/RJ").</summary>
+    internal const string ConselhoDaPrevia = "CRM 000000/RJ (fictício)";
+
     internal sealed class Registro
     {
         public required Guid Id { get; init; }
@@ -88,12 +91,12 @@ public sealed partial class ConsultorioDaPrevia
                 };
                 if (i != 1)
                 {
-                    r.Prescricoes.Add(new PrescricaoNaTela(Guid.NewGuid(), ["Dipirona 500 mg — 1 comprimido de 6/6 h se dor, por 3 dias"], "Beber bastante água.", profissional, quando.AddMinutes(15)));
+                    r.Prescricoes.Add(new PrescricaoNaTela(Guid.NewGuid(), ["Dipirona 500 mg — 1 comprimido de 6/6 h se dor, por 3 dias"], "Beber bastante água.", profissional, quando.AddMinutes(15), ConselhoDaPrevia));
                 }
 
                 if (i == 0)
                 {
-                    r.Exames.Add(new PedidoDeExameNaTela(Guid.NewGuid(), "Hemograma completo", "Rotina", false, null, profissional, quando.AddMinutes(16)));
+                    r.Exames.Add(new PedidoDeExameNaTela(Guid.NewGuid(), "Hemograma completo", "Rotina", false, null, profissional, quando.AddMinutes(16), ConselhoDaPrevia));
                 }
 
                 Atendimentos[r.Id] = r;
@@ -297,7 +300,7 @@ public sealed partial class ConsultorioDaPrevia
             if (limpos.Count == 0) return Task.FromResult(Campo("Itens", "Escreva ao menos um medicamento, com a dose."));
             try { CDML.Dominio.Consultorio.RegrasDaNotificacaoDeReceita.Conferir(limpos); }
             catch (CDML.Dominio.Financeiro.RegraVioladaException e) { return Task.FromResult(Campo("Itens", e.Message)); }
-            var p = new PrescricaoNaTela(Guid.NewGuid(), limpos, string.IsNullOrWhiteSpace(orientacoes) ? null : orientacoes.Trim(), r!.Profissional, relogio.Agora);
+            var p = new PrescricaoNaTela(Guid.NewGuid(), limpos, string.IsNullOrWhiteSpace(orientacoes) ? null : orientacoes.Trim(), r!.Profissional, relogio.Agora, ConselhoDaPrevia);
             r.Prescricoes.Add(p);
             return Task.FromResult(ResultadoDaAcao.Feito("Receita pronta para imprimir", p.Id));
         }
@@ -319,7 +322,7 @@ public sealed partial class ConsultorioDaPrevia
             if (Editavel(atendimentoId, out var r) is { } recusa) return Task.FromResult(new AtestadoEmitido(recusa, null));
             if (atestado.Dias is < 1 or > 90) return Task.FromResult(new AtestadoEmitido(Campo("Dias", "De 1 a 90 dias."), null));
             var a = new AtestadoNaTela(Guid.NewGuid(), $"AT-{r!.Atestados.Count + 1:000}{Math.Abs(r.Id.GetHashCode() % 1000):000}", r.Paciente, r.Data, atestado.Dias,
-                atestado.CidAutorizadoPeloPaciente ? atestado.Cid : null, atestado.Observacao, r.Profissional, "CRM 000000 RJ (fictício)", Clinica, relogio.Agora);
+                atestado.CidAutorizadoPeloPaciente ? atestado.Cid : null, atestado.Observacao, r.Profissional, ConselhoDaPrevia, Clinica, relogio.Agora);
             r.Atestados.Add(a);
             return Task.FromResult(new AtestadoEmitido(ResultadoDaAcao.Feito("Atestado pronto para imprimir", a.Id), a));
         }
@@ -348,7 +351,7 @@ public sealed partial class ConsultorioDaPrevia
         {
             if (Editavel(atendimentoId, out var r) is { } recusa) return Task.FromResult(recusa);
             if (string.IsNullOrWhiteSpace(pedido.Exame)) return Task.FromResult(Campo("Exame", "Diga qual exame."));
-            var p = new PedidoDeExameNaTela(Guid.NewGuid(), pedido.Exame.Trim(), string.IsNullOrWhiteSpace(pedido.Indicacao) ? null : pedido.Indicacao.Trim(), false, null, r!.Profissional, relogio.Agora);
+            var p = new PedidoDeExameNaTela(Guid.NewGuid(), pedido.Exame.Trim(), string.IsNullOrWhiteSpace(pedido.Indicacao) ? null : pedido.Indicacao.Trim(), false, null, r!.Profissional, relogio.Agora, ConselhoDaPrevia);
             r.Exames.Add(p);
             return Task.FromResult(ResultadoDaAcao.Feito("Exame pedido: a recepção encaminha", p.Id));
         }

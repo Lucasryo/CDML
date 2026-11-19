@@ -6,7 +6,7 @@ instala e opera está em [`docs/implantacao.md`](../docs/implantacao.md), e as d
 
 | Pasta | O que é | Onde vai |
 |---|---|---|
-| `systemd/cdml.service` | a aplicação, endurecida, num soquete de arquivo | produção, reserva (desligada), homologação |
+| `systemd/cdml@.service` | a aplicação, endurecida, em duas cores (`cdml@azul`, `cdml@verde`), cada uma no seu soquete | produção, reserva (desligada), homologação |
 | `systemd/cdml-vigia.*` | confere saúde e replicação a cada 5 min; falha vira alerta | as três |
 | `systemd/cdml-sincronizar-reserva.*` | chaves, certificado, configuração e versão para a reserva, a cada 15 min | produção |
 | `systemd/cdml-backup.*` | backup diário fora das duas máquinas (pgBackRest) | produção |

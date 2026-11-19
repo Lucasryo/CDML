@@ -139,7 +139,7 @@
 </Flutuante>
 
 <Flutuante Aberto="_pedindo is not null" OnFechar="() => _pedindo = null" Id="pedir-estorno" Tipo="modal modal--dialogo" Titulo="Pedir o estorno?"
-           Subtitulo="@(_pedindo is { } p ? $"{p.Paciente} · comprovante {p.NumeroFormatado}. O financeiro estorna; se for em dinheiro, ele diz quando devolver." : null)">
+           Subtitulo="@(_pedindo is { } p ? $"{p.Paciente} · comprovante {p.NumeroFormatado}. Quem tem a permissão de estorno confere e estorna; se for em dinheiro, diz quando devolver." : null)">
     <ChildContent>
         @if (_rPedido is { Ok: false, Erros.Count: 0 } rp) {<Aviso Tipo="erro">@rp.Mensagem</Aviso>}
         <CampoTexto Rotulo="Motivo" Id="pe-motivo" Valor="@_motivo" ValorChanged="v => _motivo = v" Maximo="300" Erro="@_rPedido?.Erro("Motivo")"

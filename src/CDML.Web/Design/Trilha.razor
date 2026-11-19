@@ -23,9 +23,9 @@
                         var aberta = abre && Estado.Aberta == etapa.Id;
                         <li class="etapa etapa--@Classe(etapa.Estado)" data-id="@etapa.Id" @key="etapa.Id">
                             <button type="button" class="etapa__linha@(abre ? " etapa__linha--abre" : "")" aria-disabled="@(abre ? null : "true")"
-                                    aria-expanded="@(aberta ? "true" : "false")" @onclick="() => AlternarAsync(etapa, abre)">
+                                    aria-expanded="@(aberta ? "true" : "false")" aria-label="@NomeAcessivel(etapa)" @onclick="() => AlternarAsync(etapa, abre)">
                                 <svg viewBox="0 0 16 16" aria-hidden="true" class="marca"><circle class="marca__aro" cx="8" cy="8" r="6.5" /><circle class="marca__cheio" cx="8" cy="8" r="7.25" /><path class="marca__check" d="m4.75 8.25 2.25 2.25 4.25-4.5" /><path class="marca__x" d="m5.5 5.5 5 5m0-5-5 5" /></svg>
-                                @* Sem espaço entre os dois: o leitor de tela lia "Conferir , precisa de você" (B18). *@
+                                @* O nome do botão vem do aria-label (NomeAcessivel): o Chrome punha um espaço antes do trecho só-leitor, posicionado fora do fluxo, e lia "Conferir , precisa de você" (B18). *@
                                 <span class="etapa__rot">@etapa.Rotulo</span><span class="so-leitor etapa__leitor">, @Leitor(etapa.Estado)</span>
                                 <span class="etapa__selo@(etapa.Selo is null ? "" : " etapa__selo--" + Classe(etapa.Estado))">@etapa.Selo</span>
                                 <span class="etapa__det">@etapa.Detalhe</span>
@@ -115,6 +115,11 @@
     {
         EstadoDaEtapa.Feita => "feita", EstadoDaEtapa.Atual => "atual", EstadoDaEtapa.Espera => "espera", EstadoDaEtapa.Falha => "falha", _ => "pendente",
     };
+
+    /// <summary>O nome do botão da etapa para o leitor de tela: "Conferir, precisa de você: 2 itens pendentes". Montado aqui, e não
+    /// pelos filhos, porque o navegador separa com espaço o trecho só-leitor e lia "Conferir , precisa de você" (B18).</summary>
+    internal static string NomeAcessivel(EtapaDaTrilha etapa) =>
+        string.IsNullOrWhiteSpace(etapa.Detalhe) ? $"{etapa.Rotulo}, {Leitor(etapa.Estado)}" : $"{etapa.Rotulo}, {Leitor(etapa.Estado)}: {etapa.Detalhe}";
 
     /// <summary>O estado em texto para o leitor de tela, o mesmo que a camada de movimento escreve.</summary>
     private static string Leitor(EstadoDaEtapa e) => e switch
