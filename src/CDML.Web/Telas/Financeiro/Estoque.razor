@@ -170,7 +170,7 @@ else
                         else if (_acaoNoItem == "minimo") {<CampoTexto Rotulo="Estoque mínimo" Id="it-minimo" @bind-Valor="_minimo" Numerico="true" Erro="@Erro("minimo")" data-foco />}
                         @if (_acaoNoItem is "inventario" or "perda") {<CampoTexto Rotulo="Motivo" Id="it-motivo" @bind-Valor="_motivo" Erro="@Erro("motivo")" Exemplo="@(_acaoNoItem == "perda" ? "Lote vencido descartado" : "Contagem de fim de mês")" Maximo="300" />}
                     </div>
-                    @if (_r is { Ok: false } r0 && r0.Campo is null) {<Aviso Tipo="erro">@r0.Mensagem</Aviso>}
+                    @if (_r is { Sucesso: false } r0 && r0.Campo is null) {<Aviso Tipo="erro">@r0.Mensagem</Aviso>}
                 }
             </section>
         }
@@ -199,7 +199,7 @@ else
     <ChildContent>
         @if (_nota is { } n)
         {
-            @if (_r is { Ok: false } rn && rn.Campo is null or "linhas") {<Aviso Tipo="erro" data-erro-da-nota>@rn.Mensagem</Aviso>}
+            @if (_r is { Sucesso: false } rn && rn.Campo is null or "linhas") {<Aviso Tipo="erro" data-erro-da-nota>@rn.Mensagem</Aviso>}
             <div class="grade grade--2">
                 <CampoTexto Rotulo="Número da nota" Id="nf-numero" @bind-Valor="n.Numero" Opcional="true" Exemplo="NF 4471" Maximo="60" data-foco />
                 <CampoData Rotulo="Data da entrada" Id="nf-data" @bind-Valor="n.Data" Erro="@Erro("data")" />

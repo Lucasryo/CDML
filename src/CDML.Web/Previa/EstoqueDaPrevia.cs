@@ -28,14 +28,14 @@ internal static class EstoqueDaPrevia
             var item = ItemDeEstoque.Criar(i.Nome, i.Unidade, i.Minimo, Compras, agora.AddDays(-40));
             var entrada = MovimentoDeEstoque.Entrar(item, i.Qtd, i.Custo, i.Lote, hoje.AddDays(i.Dias), "NF 4471", null, hoje.AddDays(-20), Compras, agora.AddDays(-20));
             item.RecalcularCusto(0m, i.Qtd, i.Custo);
-            d.Adicionar(item);
-            d.Adicionar(entrada);
+            d.Por(item);
+            d.Por(entrada);
             criados.Add(item);
         }
 
-        d.Adicionar(ItemDoKit.Criar(TipoDeAgendamento.Consulta, null, criados[0].Id, 1m));
-        d.Adicionar(ItemDoKit.Criar(TipoDeAgendamento.Consulta, null, criados[4].Id, 0.1m));
-        d.Adicionar(ItemDoKit.Criar(TipoDeAgendamento.Consulta, null, criados[5].Id, 1m));
-        d.Adicionar(ItemDoKit.Criar(TipoDeAgendamento.Retorno, null, criados[0].Id, 1m));
+        d.Por(ItemDoKit.Criar(TipoDeAgendamento.Consulta, null, criados[0].Id, 1m));
+        d.Por(ItemDoKit.Criar(TipoDeAgendamento.Consulta, null, criados[4].Id, 0.1m));
+        d.Por(ItemDoKit.Criar(TipoDeAgendamento.Consulta, null, criados[5].Id, 1m));
+        d.Por(ItemDoKit.Criar(TipoDeAgendamento.Retorno, null, criados[0].Id, 1m));
     }
 }
