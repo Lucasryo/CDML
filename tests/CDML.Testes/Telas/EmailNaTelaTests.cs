@@ -1,3 +1,4 @@
+using AngleSharp.Dom;
 using Bunit;
 using CDML.Aplicacao.Portas;
 using CDML.Web.Contratos;
@@ -101,5 +102,29 @@ public class EmailNaTelaTests : ContextoDasTelas
         public Guid? Id { get; } = Guid.NewGuid();
         public string Nome => "Bruno Gerente";
         public bool Pode(string permissao) => permissao is CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro.Ver or CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro.Configurar;
+    }
+
+    [Fact]
+    public void Remover_feriado_da_clinica_pergunta_antes_e_cancelar_nao_remove()
+    {
+        Services.GetRequiredService<NavigationManager>().NavigateTo("configuracao/integracoes?aba=feriados");
+        var t = RenderComponent<Tela>();
+        var camada = RenderComponent<CDML.Web.Design.CamadaDeDialogos>();
+        Esperar(t, () => t.FindAll("[data-acao=novo-feriado]").Count == 1);
+
+        Esperar(t, () => t.FindAll("[data-acao=remover-feriado]").Count > 0);
+        var antes = t.FindAll("[data-acao=remover-feriado]").Count;
+        var data = t.FindAll("[data-acao=remover-feriado]")[0].Closest("tr")!.QuerySelector("td.num")!.TextContent.Trim();
+
+        NaFila(t, () => t.Find("[data-acao=remover-feriado]").Click());
+        camada.WaitForElement("[data-flutuante=confirmacao]").TextContent.Should().Contain($"Remover o feriado de {data}?").And.Contain("volta a ser útil");
+        camada.Find("[data-sim]").ClassList.Should().Contain("botao--perigo");
+        camada.Find("[data-nao]").Click();
+        Esperar(t, () => camada.FindAll("[data-flutuante=confirmacao]").Count == 0);
+        t.FindAll("[data-acao=remover-feriado]").Should().HaveCount(antes, "cancelar não remove");
+
+        NaFila(t, () => t.Find("[data-acao=remover-feriado]").Click());
+        camada.WaitForElement("[data-sim]").Click();
+        Esperar(t, () => t.FindAll("[data-acao=remover-feriado]").Count == antes - 1);
     }
 }

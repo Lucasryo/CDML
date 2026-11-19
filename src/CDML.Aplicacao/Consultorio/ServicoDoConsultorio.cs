@@ -21,7 +21,8 @@ public sealed class ServicoDoConsultorio(
     IRelogio relogio,
     IArmazenamentoDeArquivos arquivos,
     ICobrancaDoParticular cobranca,
-    CDML.Aplicacao.Financeiro.Particular.IConsumoDePacote? pacotes = null)
+    CDML.Aplicacao.Financeiro.Particular.IConsumoDePacote? pacotes = null,
+    CDML.Aplicacao.Financeiro.Estoque.ISaidaDeEstoque? estoque = null)
     : BaseDoConsultorio(dados, usuario, relogio), IServicoDoConsultorio
 {
     public Task<Resultado<ChamadaDoConsultorio>> ChamarAsync(Guid agendamentoId, Guid? salaId, CancellationToken ct = default) =>
@@ -112,6 +113,35 @@ public sealed class ServicoDoConsultorio(
                 }
             }
 
+            // Ato único também com o estoque: o kit do procedimento sai no MESMO salvamento (a porta do Financeiro só adiciona). Falta de
+            // saldo não trava o atendimento (o item fica com aviso de saldo negativo). Qualquer outra falha do estoque também NÃO trava o
+            // médico (revisão do UX): o atendimento fecha sem o kit e a falha fica na trilha para o estoque acertar. Idempotente por
+            // agendamento: o finalizar repetido não tira o kit de novo.
+            IReadOnlyList<CDML.Aplicacao.Financeiro.Estoque.InsumoBaixado> insumos = [];
+            string? kitNaoBaixado = null;
+            if (estoque is not null)
+            {
+                try
+                {
+                    insumos = await estoque.BaixarKitSemSalvarAsync(a.Id, ct).ConfigureAwait(false);
+                }
+                catch (Exception e) when (e is not OperationCanceledException)
+                {
+                    insumos = [];
+                    kitNaoBaixado = e is RegraVioladaException ? e.Message : "falha ao ler o estoque";
+                }
+            }
+
+            if (kitNaoBaixado is not null)
+            {
+                Auditar("consultorio.kit-nao-baixado", nameof(AtendimentoClinico), at.Id, $"Kit do procedimento NÃO baixado do estoque ({kitNaoBaixado}): dar a saída à mão no Estoque");
+            }
+
+            if (insumos.Count > 0)
+            {
+                Auditar("consultorio.kit-baixado", nameof(AtendimentoClinico), at.Id, $"Kit do procedimento baixado do estoque: {insumos.Count} {(insumos.Count == 1 ? "item" : "itens")}");
+            }
+
             // Coberto por pacote: o balcão não cobra a consulta de novo (a tela diz a verdade).
             if (sessao is not null && aReceber is not null)
             {
@@ -120,7 +150,7 @@ public sealed class ServicoDoConsultorio(
             }
 
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
-            return new AtendimentoFinalizado(at.Id, at.FinalizadoEm!.Value, aReceber, guiaPendente, sessao);
+            return new AtendimentoFinalizado(at.Id, at.FinalizadoEm!.Value, aReceber, guiaPendente, sessao, insumos);
         }, ct);
 
     public Task<Resultado<Guid>> AdicionarAdendoAsync(Guid atendimentoId, string? texto, CancellationToken ct = default) =>

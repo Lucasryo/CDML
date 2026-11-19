@@ -632,6 +632,10 @@
     private async Task MesclarAsync()
     {
         if (_mescla is not { SaiId: { } sai } me) return;
+        // A mescla não se separa depois (atos sem volta, #9): pergunta antes, com os dois nomes.
+        if (!await Dialogos.ConfirmarAsync($"Mesclar {me.Sai ?? "o cadastro"} em {me.Fica ?? "este cadastro"}?",
+                $"Agenda, contas e prontuário de {me.Sai ?? "o outro cadastro"} passam para {me.Fica ?? "este"}, e o cadastro que sai fica desativado; não se separa depois.",
+                "Mesclar os cadastros", perigo: true)) return;
         _rMescla = await Servico.MesclarAsync(me.FicaId, sai, me.Motivo);
         if (!_rMescla.Ok) return;
         Notificacoes.Sucesso(_rMescla.Mensagem);

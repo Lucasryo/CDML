@@ -57,7 +57,7 @@ public sealed class RoteiroDosCadastrosTests(AmbienteDosRobos ambiente) : RoboBa
         var janela = Ajuda.Janela(p, "Novo profissional");
         await janela.Locator("#pr-nome").FillAsync(nome);
         await janela.Locator("#pr-numero").FillAsync("000999");
-        await janela.Locator("#pr-uf").FillAsync("SP");
+        await Ajuda.EscolherAsync(janela, "pr-uf", "São Paulo");
 
         s.Passo("CBO com 2 números: a frase de erro aparece e nada é gravado");
         await janela.Locator("#pr-cbo").FillAsync("12");

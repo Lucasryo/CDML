@@ -309,17 +309,22 @@ public sealed class ServicoDeEstoque(IDadosDoFinanceiro dados, IUsuarioAtual usu
         var ids = porItem.Select(k => k.ItemId).ToList();
         var itens = (await Dados.ListarAsync(Dados.Ler<ItemDeEstoque>().Where(i => ids.Contains(i.Id)), ct).ConfigureAwait(false)).ToDictionary(i => i.Id);
         var movimentos = (await Dados.ListarAsync(Dados.Ler<MovimentoDeEstoque>().Where(m => ids.Contains(m.ItemId)), ct).ConfigureAwait(false)).ToLookup(m => m.ItemId);
+        // Nada pela metade: monta TODOS os movimentos antes de entregar o primeiro ao salvamento. Se um item falhar (regra ou item
+        // sumido), a exceção sai daqui sem nada na fila, e quem chama (o Finalizar) fecha o atendimento sem kit nenhum.
         var baixados = new List<InsumoBaixado>();
+        var novos = new List<MovimentoDeEstoque>();
         foreach (var k in porItem)
         {
-            var item = itens[k.ItemId];
+            var item = itens.TryGetValue(k.ItemId, out var achado) ? achado : throw new NaoEncontradoException("Um item do kit não está mais no estoque.");
             foreach (var (lote, validade, qtd) in RegrasDoEstoque.Retirar(RegrasDoEstoque.Lotes(movimentos[item.Id]), k.Quantidade, Hoje))
             {
-                Dados.Adicionar(MovimentoDeEstoque.Consumir(item, qtd, lote, validade, a.Id, a.Data, Autor, Agora));
+                novos.Add(MovimentoDeEstoque.Consumir(item, qtd, lote, validade, a.Id, a.Data, Autor, Agora));
             }
 
             baixados.Add(new InsumoBaixado(item.Id, item.Nome, k.Quantidade, item.Unidade));
         }
+
+        foreach (var m in novos) Dados.Adicionar(m);
 
         Auditar("estoque.consumo", nameof(Agendamento), a.Id, $"Insumos do atendimento de {a.Data:dd/MM/yyyy}: {string.Join(", ", baixados.Select(b => $"{b.Quantidade:0.##} {b.Unidade} de {b.Item}"))}");
         return baixados;
