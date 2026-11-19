@@ -23,6 +23,11 @@ public class TriagemTelaTests : ContextoDasTelas
         NaFila(t, () => t.FindAll("tr[data-triagem=sem-triagem]")[0].Click());
         Esperar(t, () => t.FindAll("[data-form-triagem]").Count == 1);
 
+        // O sistema preenche o que sabe: peso e altura da última aferição, e a alergia à vista.
+        t.Find("#tr-peso").GetAttribute("value").Should().Be("61,5");
+        t.Find("[data-ultima-afericao]").TextContent.Should().Contain("última aferição");
+        t.Find("[data-alergias-triagem]").TextContent.Should().Contain("Dipirona");
+
         // Sem queixa: a frase fica junto do campo e nada entra na fila.
         NaFila(t, () => t.Find("[data-form-triagem]").Submit());
         Esperar(t, () => t.Markup.Contains("Diga a queixa principal", StringComparison.Ordinal));
@@ -43,6 +48,7 @@ public class TriagemTelaTests : ContextoDasTelas
         Digitar(t, "#tr-sat", "97");
 
         NaFila(t, () => t.Find("#tr-classificacao").Change("Urgente"));
+        t.Find("[data-acao=gravar-triagem]").TextContent.Should().Contain("Assinar triagem · Urgente", "o botão diz o risco que vai assinar");
         NaFila(t, () => t.Find("[data-form-triagem]").Submit());
         Esperar(t, () => t.FindAll("tr[data-triagem=Urgente]").Count == 1);
         t.Find("[data-numero=aguardando] [data-conta]").TextContent.Should().Be("2");
