@@ -141,6 +141,13 @@ public sealed class PreviaECapturas
 
                     var arquivo = Path.Combine(saida, largura.ToString(CultureInfo.InvariantCulture), Nome(caminho) + ".png");
                     await pagina.ScreenshotAsync(new() { Path = arquivo, FullPage = true });
+                    // CDML_CAPTURAS_PDF=1: também a folha A4 da impressão (o que a pessoa tira com "PDF A4"), ao lado do PNG.
+                    if (Environment.GetEnvironmentVariable("CDML_CAPTURAS_PDF") == "1")
+                    {
+                        await pagina.EmulateMediaAsync(new() { Media = Media.Print });
+                        await pagina.PdfAsync(new() { Path = Path.ChangeExtension(arquivo, ".pdf"), Format = "A4", PrintBackground = true, PreferCSSPageSize = true });
+                        await pagina.EmulateMediaAsync(new() { Media = Media.Screen });
+                    }
                     resumo.AppendLine(CultureInfo.InvariantCulture, $"ok    {largura}  {caminho}  →  {url}  ({arquivo})");
                 }
                 catch (Exception ex) when (ex is Apoio.ItemForaDoMenuException or PlaywrightException or TimeoutException)

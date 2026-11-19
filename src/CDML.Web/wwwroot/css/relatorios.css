@@ -2,7 +2,7 @@
    gráfico): o seletor do relatório, a linha de filtros, e o relatório com as tabelas uma embaixo da outra. Só var(--…). */
 
 .relatorios__escolha { display: flex; flex-direction: column; gap: var(--esp-16); margin-bottom: var(--esp-24); }
-.relatorios__filtros { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--larg-200), 1fr)); gap: var(--esp-16); align-items: start; }
+.relatorios__filtros { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--larg-160), 1fr)); gap: var(--esp-16); align-items: start; }
 .relatorios__acoes { flex-wrap: wrap; justify-content: flex-end; }
 
 .relatorio { display: flex; flex-direction: column; gap: var(--esp-32); }

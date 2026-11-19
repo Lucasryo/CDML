@@ -9,6 +9,8 @@
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject ILogger<Relatorios> Log
 @inject IJSRuntime JS
+@inject Notificacoes Notificacoes
+@inject NavigationManager Nav
 @* Análise › Relatórios: escolhe o relatório (seletor em pílulas), o período e os filtros; o resultado aparece na tela e sai em CSV
    e em PDF A4 (a impressão do navegador com impressao-a4.css: só o relatório vai para a folha). A tela só desenha: números,
    tabelas, avisos e o que cada perfil vê vêm prontos de ICentralDeRelatorios (AcessoAosRelatorios); a formatação das células é
@@ -24,8 +26,8 @@
         @if (_relatorio.Dado is { } lido) {<p data-relatorio-resumo>@string.Join(" · ", lido.Filtros)</p>}
     </div>
     <div class="linha g-8 relatorios__acoes">
-        <Botao Icone="arquivo" OnClick="BaixarCsvAsync" Desabilitado="@(_relatorio.Dado is null)" data-acao="csv">CSV</Botao>
-        <Botao Tipo="principal" Icone="arquivo" OnClick="ImprimirAsync" Desabilitado="@(_relatorio.Dado is null)" data-acao="pdf">PDF A4</Botao>
+        <Botao Icone="baixar" OnClick="BaixarCsvAsync" Desabilitado="@(_relatorio.Dado is null || _erroDoPeriodo is not null)" Dica="Baixa a planilha (CSV) do relatório na tela" data-acao="csv">Baixar planilha</Botao>
+        <Botao Tipo="principal" Icone="arquivo" OnClick="ImprimirAsync" Desabilitado="@(_relatorio.Dado is null || _erroDoPeriodo is not null)" Dica="Abre a impressão em folha A4: salve como PDF ou imprima" data-acao="pdf">Imprimir em A4</Botao>
     </div>
 </header>
 
@@ -44,7 +46,7 @@
             <Abas Itens="@o.Disponiveis.Select(t => new Aba(t.ToString(), AcessoAosRelatorios.Titulo(t))).ToList()" Ativa="@_pedido.Tipo.ToString()" AtivaChanged="TrocarTipoAsync" Rotulo="Relatório" Seletor="true" />
             <div class="relatorios__filtros" data-relatorios-filtros>
                 <CampoData Rotulo="De" Id="rel-de" Valor="_pedido.Inicio" ValorChanged="d => MudarAsync(_pedido with { Inicio = d ?? _pedido.Inicio })" />
-                <CampoData Rotulo="Até" Id="rel-ate" Valor="_pedido.Fim" ValorChanged="d => MudarAsync(_pedido with { Fim = d ?? _pedido.Fim })" />
+                <CampoData Rotulo="Até" Id="rel-ate" Valor="_pedido.Fim" ValorChanged="d => MudarAsync(_pedido with { Fim = d ?? _pedido.Fim })" Erro="@_erroDoPeriodo" />
                 @if (_pedido.Tipo != TipoDeRelatorio.Financeiro)
                 {
                     <CampoSelecao Rotulo="Profissional" Id="rel-prof" Opcoes="@o.Profissionais.Select(x => new Opcao(x.Id.ToString(), x.Nome)).ToList()" Escolha="@(o.SoOProprio is null ? "Todos" : "Só o meu")"
@@ -65,7 +67,7 @@
                                   Valor="@_pedido.Forma?.ToString()" ValorChanged="v => MudarAsync(_pedido with { Forma = Enum.TryParse<FormaNoBalcao>(v, out var f) ? f : null })" />
                 }
             </div>
-            @if (_erroDoPeriodo is not null) {<p class="campo__erro" role="alert" data-erro-periodo>@_erroDoPeriodo</p>}
+
         </div>
 
         @switch (_relatorio.Estado)
@@ -182,8 +184,15 @@
         return IniciarAsync();
     }
 
+    [SupplyParameterFromQuery(Name = "tipo")] public string? TipoNaUrl { get; set; }
+    [SupplyParameterFromQuery(Name = "de")] public string? DeNaUrl { get; set; }
+    [SupplyParameterFromQuery(Name = "ate")] public string? AteNaUrl { get; set; }
+
     private async Task IniciarAsync()
     {
+        if (Enum.TryParse<TipoDeRelatorio>(TipoNaUrl, out var tipoDaUrl)) _pedido = _pedido with { Tipo = tipoDaUrl };
+        if (DateOnly.TryParseExact(DeNaUrl, "yyyy-MM-dd", out var de)) _pedido = _pedido with { Inicio = de };
+        if (DateOnly.TryParseExact(AteNaUrl, "yyyy-MM-dd", out var ate)) _pedido = _pedido with { Fim = ate };
         await _opcoes.CarregarAsync(ct => Central.OpcoesAsync(ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Relatórios: leitura das opções falhou"));
         if (_opcoes.Dado is { } o && o.Disponiveis.Count > 0)
         {
@@ -199,6 +208,8 @@
     private Task MudarAsync(PedidoDeRelatorio novo)
     {
         _pedido = novo;
+        // Os filtros ficam no endereço: voltar, recarregar ou mandar o link abre o mesmo relatório.
+        Nav.NavigateTo($"relatorios?tipo={novo.Tipo}&de={novo.Inicio:yyyy-MM-dd}&ate={novo.Fim:yyyy-MM-dd}", replace: true);
         return GerarAsync();
     }
 
@@ -217,12 +228,12 @@
         // UTF-8 com BOM só no arquivo baixado: é o que faz a planilha abrir os acentos certos.
         var bytes = System.Text.Encoding.UTF8.GetPreamble().Concat(System.Text.Encoding.UTF8.GetBytes(FormatoDoRelatorio.Csv(r))).ToArray();
         try { await JS.InvokeVoidAsync("cdml.baixar", FormatoDoRelatorio.NomeDoArquivo(r, "csv"), "text/csv;charset=utf-8", Convert.ToBase64String(bytes)); }
-        catch (JSException ex) { Log.LogWarning(ex, "Relatórios: o navegador recusou o download do CSV"); }
+        catch (JSException ex) { Log.LogWarning(ex, "Relatórios: o navegador recusou o download do CSV"); Notificacoes.Erro("A planilha não foi baixada: o navegador recusou o download. Tente de novo ou use Imprimir em A4."); }
     }
 
     private async Task ImprimirAsync()
     {
         try { await JS.InvokeVoidAsync("print"); }
-        catch (JSException ex) { Log.LogWarning(ex, "Relatórios: o navegador recusou a impressão"); }
+        catch (JSException ex) { Log.LogWarning(ex, "Relatórios: o navegador recusou a impressão"); Notificacoes.Erro("A impressão não abriu. Use Ctrl P."); }
     }
 }

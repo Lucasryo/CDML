@@ -16,6 +16,8 @@ public class RelatoriosTelaTests : ContextoDasTelas
         t.Find("h1").TextContent.Should().Be("Relatórios");
         t.FindAll("[data-acao=pdf]").Should().ContainSingle();
         t.FindAll("[data-acao=csv]").Should().ContainSingle();
+        t.Find("[data-acao=csv]").TextContent.Should().Contain("Baixar planilha", "o botão diz o que sai");
+        t.Find("[data-acao=pdf]").TextContent.Should().Contain("Imprimir em A4");
 
         foreach (var tipo in Enum.GetValues<TipoDeRelatorio>())
         {
@@ -24,5 +26,17 @@ public class RelatoriosTelaTests : ContextoDasTelas
             Esperar(t, () => t.FindAll($"[data-relatorio={tipo}]").Count == 1 && t.FindAll("[data-estado=carregando]").Count == 0);
             (t.FindAll("[data-relatorio-numero]").Count + t.FindAll("[data-relatorio-tabela]").Count).Should().BeGreaterThan(0, $"o relatório {tipo} nunca abre vazio de tudo");
         }
+    }
+
+    [Fact]
+    public void Periodo_invertido_marca_o_campo_e_desabilita_as_saidas()
+    {
+        var t = RenderComponent<Tela>();
+        Esperar(t, () => t.FindAll("[data-relatorio]").Count == 1 && t.FindAll("[data-estado=carregando]").Count == 0);
+        NaFila(t, () => t.Find("#rel-ate").Change("01/01/2026"));
+        Esperar(t, () => t.FindAll("#rel-ate-erro").Count == 1);
+        t.Find("#rel-ate-erro").TextContent.Should().Contain("antes da inicial");
+        t.Find("[data-acao=csv]").HasAttribute("disabled").Should().BeTrue();
+        t.Find("[data-acao=pdf]").HasAttribute("disabled").Should().BeTrue();
     }
 }

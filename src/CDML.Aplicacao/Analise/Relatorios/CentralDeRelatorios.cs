@@ -150,7 +150,8 @@ public sealed class CentralDeRelatorios(
         [
             new TabelaDoRelatorio("Por profissional", colunas, porProfissional, total, "Nenhum horário marcado no período."),
             new TabelaDoRelatorio("Por tipo", Colunas(("Pagamento", TipoDaColuna.Texto), ("Tipo", TipoDaColuna.Texto), ("Marcados", TipoDaColuna.Inteiro), ("Atendidos", TipoDaColuna.Inteiro),
-                ("Faltas", TipoDaColuna.Inteiro), ("Cancelados", TipoDaColuna.Inteiro), ("Taxa de faltas", TipoDaColuna.Percentual)), porTipo, null, "Nenhum horário marcado no período."),
+                ("Faltas", TipoDaColuna.Inteiro), ("Cancelados", TipoDaColuna.Inteiro), ("Taxa de faltas", TipoDaColuna.Percentual)), porTipo,
+                Linha("Total", null, contagem.Marcados, contagem.Atendidos, contagem.Faltas, contagem.Cancelados, contagem.TaxaDeFaltas), "Nenhum horário marcado no período."),
         ], avisos, grafico);
     }
 
@@ -323,10 +324,18 @@ public sealed class CentralDeRelatorios(
         var pacotes = await PacotesAsync(p, ct).ConfigureAwait(false);
         var profissionais = ind.PorProfissional.Where(x => p.ProfissionalId is null || x.ProfissionalId == p.ProfissionalId).ToList();
 
+        // Com o filtro de profissional, os números de cima são os dele (os mesmos da linha da tabela).
+        var so = p.ProfissionalId is null ? null : profissionais.FirstOrDefault();
+        var recebido = so?.Recebido ?? ind.Recebido;
+        var atendidos = so?.Atendimentos ?? ind.Atendimentos;
+        var faltas = so?.Faltas ?? ind.Faltas;
         var numeros = new List<NumeroDoRelatorio>
         {
-            new("Ticket médio", ind.TicketMedio, TipoDaColuna.Dinheiro, $"{Formatar(ind.Recebido, TipoDaColuna.Dinheiro)} em {Quantos(ind.Recebimentos, "recebimento", "recebimentos")}"),
-            new("Atendidos", ind.Atendimentos, TipoDaColuna.Inteiro, Quantos(ind.Faltas, "falta", "faltas")),
+            p.ProfissionalId is null
+                ? new("Ticket médio", ind.TicketMedio, TipoDaColuna.Dinheiro, $"{Formatar(ind.Recebido, TipoDaColuna.Dinheiro)} em {Quantos(ind.Recebimentos, "recebimento", "recebimentos")}")
+                : new("Ticket médio", atendidos == 0 ? null : Math.Round(recebido / atendidos, 2, MidpointRounding.AwayFromZero), TipoDaColuna.Dinheiro,
+                    $"{Formatar(recebido, TipoDaColuna.Dinheiro)} em {Quantos(atendidos, "atendimento", "atendimentos")}"),
+            new("Atendidos", atendidos, TipoDaColuna.Inteiro, Quantos(faltas, "falta", "faltas")),
             new("Particular em atraso", atraso.Total, TipoDaColuna.Dinheiro, $"hoje, {Quantos(atraso.Devedores, "paciente", "pacientes")}"),
         };
 
