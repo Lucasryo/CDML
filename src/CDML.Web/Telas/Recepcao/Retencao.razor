@@ -13,7 +13,8 @@
 @inject ILogger<Retencao> Log
 @inject NavigationManager Nav
 @* Retenção (v6): quem não volta há tempo, pelas regras que a clínica cadastrou, e o convite para voltar. Título com "?", os
-   números do topo, as abas (Lista · Resultado), a lista da regra escolhida com o painel ao lado e a ação principal no pé. A
+   números do topo, as abas (Lista · Resultado), a lista da regra escolhida na largura toda, com a ação do dia na linha, e o detalhe do paciente no pop-out
+   grande (dados em duas colunas, ações no rodapé, a principal à direita). A
    recepção trabalha a lista (convida um por vez, liga e registra, dispensa, tira quem pediu); a gerência convida em lote,
    cadastra as regras e liga o envio. A fronteira com "Retornos devidos" (Recados e pendências): quem tem retorno devido em aberto
    fica lá, não aqui (uma porta por paciente). A tela só desenha: quem cai, quem fica fora, o intervalo, o canal e o resultado vêm
@@ -93,10 +94,12 @@ else
         {
             case "contato":
                 @if (_daVez?.Telefone is { } tel) {<p class="t-14">Telefone <strong class="num">@tel</strong></p>}
+                <div class="acao-campos">
                 <CampoSelecao Rotulo="Por onde" Id="rt-meio" Opcoes="Meios" Valor="@_meio.ToString()" ValorChanged="v => _meio = Enum.Parse<MeioDoConvite>(v ?? nameof(MeioDoConvite.Telefone))" Erro="@_rPasso?.Erro("Meio")" />
                 <CampoSelecao Rotulo="O que respondeu" Id="rt-resposta" Opcoes="Respostas" Valor="@_resposta.ToString()" ValorChanged="v => _resposta = Enum.Parse<RespostaAoConvite>(v ?? nameof(RespostaAoConvite.Nenhuma))" />
-                <CampoTexto Rotulo="No que deu" Id="rt-resumo" Valor="@_texto" ValorChanged="v => _texto = v" Maximo="ConviteDeRetencao.ResumoMaximo" Erro="@_rPasso?.Erro("Resumo")"
-                            Exemplo="Não atendeu; deixei recado" Dica="Administrativo: nunca escreva dado de saúde. Vai também para a ficha." data-foco />
+                <div class="acao-campos__largo"><CampoTexto Rotulo="No que deu" Id="rt-resumo" Valor="@_texto" ValorChanged="v => _texto = v" Maximo="ConviteDeRetencao.ResumoMaximo" Erro="@_rPasso?.Erro("Resumo")"
+                            Exemplo="Não atendeu; deixei recado" Dica="Administrativo: nunca escreva dado de saúde. Vai também para a ficha." data-foco /></div>
+                </div>
                 @if (_resposta == RespostaAoConvite.PararDeReceber) {<p class="t-12 suave">O paciente sai de todas as regras de retenção.</p>}
                 break;
             case "dispensar":
@@ -446,11 +449,11 @@ else
         <Botao Tipo="texto" Compacto="true" Href="@($"recepcao/pacientes?paciente={x.PacienteId}")" data-acao="ficha">Abrir a ficha</Botao>
         @if (x.Estado != EstadoNaRetencao.QuerAgendar && Usuario.Pode(CDML.Aplicacao.Recepcao.PermissoesDaRecepcao.Agendar))
         {
-            <Botao Compacto="true" Href="@agendar" data-acao="agendar">Agendar</Botao>
+            <Botao Href="@agendar" data-acao="agendar">Agendar</Botao>
         }
         @if (Usuario.Pode(R.Trabalhar) && ((podeZap && envioLigado) || x.Estado == EstadoNaRetencao.QuerAgendar))
         {
-            <Botao Compacto="true" OnClick="@(() => Abrir(x, "contato"))" data-acao="registrar-contato">Registrar contato</Botao>
+            <Botao OnClick="@(() => Abrir(x, "contato"))" data-acao="registrar-contato">Registrar contato</Botao>
         }
         @if (x.Estado == EstadoNaRetencao.QuerAgendar && Usuario.Pode(CDML.Aplicacao.Recepcao.PermissoesDaRecepcao.Agendar))
         {
