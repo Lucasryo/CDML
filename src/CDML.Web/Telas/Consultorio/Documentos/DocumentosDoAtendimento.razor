@@ -45,6 +45,7 @@
                             <textarea class="entrada" id="doc-itens" rows="3" value="@_itens" @oninput="e => _itens = e.Value?.ToString()"
                                       placeholder="Sertralina 50 mg, 30 (trinta) comprimidos. Tomar 1 pela manhã." data-campo-itens-controle></textarea>
                         </Campo>
+                        <CDML.Web.Telas.Consultorio.Clinico.AvisoDeNotificacao Itens="@_itens" />
                         break;
                     default:
                         @if (t == TipoDeDocumentoClinico.Encaminhamento)
