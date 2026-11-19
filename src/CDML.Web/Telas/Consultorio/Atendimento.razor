@@ -211,6 +211,7 @@ else
                     <Campo Rotulo="Medicamentos (um por linha)" Id="at-itens" Erro="@(_itensMudou ? null : _rReceita?.Erro("Itens"))" Opcional="@(a.Prescricoes.Count > 0)">
                         <textarea class="entrada" id="at-itens" rows="3" value="@_itens" @oninput="e => { _itens = e.Value?.ToString(); _itensMudou = true; }" placeholder="Dipirona 500 mg — 1 comprimido de 6/6 h se dor, por 3 dias" data-campo-itens></textarea>
                     </Campo>
+                    <CDML.Web.Telas.Consultorio.Clinico.AvisoDeNotificacao Itens="@_itens" />
                     <CampoTexto Rotulo="Orientações" Id="at-orientacoes" @bind-Valor="_orientacoes" Opcional="true" />
                     <CDML.Web.Telas.Consultorio.Clinico.AlertaDeAlergiaNaReceita Alertas="_alertas" AoConfirmar="() => PrescreverAsync(true)" AoRevisar="() => _alertas = []" />
                     <div class="linha g-8">
@@ -430,7 +431,7 @@ else
         if (_a is not { } a) return;
         _pausa?.Cancel();
         var cobranca = a.Particular ? "A cobrança do particular vai ao balcão." : "A guia fica pendente para o faturamento.";
-        if (!await Dialogos.ConfirmarAsync("Finalizar o atendimento?", $"A evolução não muda mais (a correção entra como adendo). {cobranca}", "Finalizar")) return;
+        if (!await Dialogos.ConfirmarAsync("Finalizar o atendimento?", $"A evolução não muda mais (a correção entra como adendo). {cobranca}", "Finalizar", perigo: true)) return;
         var r = await Servico.FinalizarAsync(a.Id, Informada());
         if (!r.Resultado.Ok) { _rEvolucao = r.Resultado; Notificacoes.Erro(r.Resultado.Erros.Count > 0 ? r.Resultado.Erros.Values.First() : r.Resultado.Mensagem); return; }
         Notificacoes.Sucesso(r.Finalizado?.Cobranca?.Frase ?? r.Finalizado?.GuiaPendente ?? "Atendimento finalizado.");
@@ -506,6 +507,10 @@ else
             try { _alertas = await Clinico.AlertasDeAlergiaAsync(a.PacienteId, Itens()); }
             catch (Exception ex) when (ex is not OperationCanceledException) { _alertas = []; Notificacoes.Erro("As alergias não foram conferidas. Confira a lista antes de gerar."); return; }
             if (_alertas.Count > 0) return;
+            // Sem alerta de alergia, a pergunta é esta; com alerta, o "Emitir mesmo assim" já faz o papel dela.
+            var n = Itens().Count;
+            if (n > 0 && !await Dialogos.ConfirmarAsync($"Emitir a receita de {a.Paciente}?",
+                    $"{n} {(n == 1 ? "item" : "itens")}; sai com número e não se edita, só se cancela na Central de documentos.", "Emitir receita", perigo: true)) return;
         }
 
         _alertas = [];
@@ -532,6 +537,8 @@ else
     {
         if (_a is not { } a) return;
         if (!int.TryParse(_dias, out var dias)) { _rAtestado = ResultadoDaAcao.Recusado("Nada foi gravado.", new Dictionary<string, string> { ["Dias"] = "Quantos dias? Só o número." }); return; }
+        if (!await Dialogos.ConfirmarAsync($"Emitir atestado de {dias} {(dias == 1 ? "dia" : "dias")} para {a.Paciente}?",
+                $"Sai com número e {(_cidAutorizado && !string.IsNullOrWhiteSpace(_cidAtestado) ? "com o CID" : "sem CID")}; depois só se cancela na Central de documentos.", "Emitir atestado", perigo: true)) return;
         var r = await Servico.EmitirAtestadoAsync(a.Id, new AtestadoInformado(dias, Vazio(_cidAtestado), _cidAutorizado, null));
         _rAtestado = r.Resultado.Ok ? null : r.Resultado;
         if (!r.Resultado.Ok) return;
@@ -545,6 +552,8 @@ else
     private async Task PedirExameAsync()
     {
         if (_a is not { } a) return;
+        if (!string.IsNullOrWhiteSpace(_exame) && !await Dialogos.ConfirmarAsync($"Pedir {_exame.Trim()} para {a.Paciente}?",
+                "O pedido vai para a recepção encaminhar e entra no impresso; para desfazer, cancele na Central de documentos.", "Pedir exame", perigo: true)) return;
         _rExame = await Servico.PedirExameAsync(a.Id, new PedidoDeExameInformado(null, _exame, _indicacao));
         if (!_rExame.Ok) return;
         Notificacoes.Sucesso(_rExame.Mensagem);

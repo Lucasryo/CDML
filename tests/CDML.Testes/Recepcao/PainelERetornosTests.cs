@@ -67,6 +67,8 @@ public class RetornosAMarcarTelaTests : ContextoDasTelas
     public void A_recepcao_do_dia_mostra_os_retornos_pedidos_com_medico_prazo_orientacao_e_agendar()
     {
         var t = RenderComponent<RecepcaoDoDia>();
+        Esperar(t, () => t.FindAll("#aba-retornos").Count == 1);
+        NaFila(t, () => t.Find("#aba-retornos").Click());
         Esperar(t, () => t.FindAll("[data-retornos-a-marcar] [data-retorno]").Count > 0);
         var itens = t.FindAll("[data-retornos-a-marcar] [data-retorno]");
         itens.Should().OnlyContain(i => !string.IsNullOrWhiteSpace(i.QuerySelector("[data-paciente]")!.TextContent));

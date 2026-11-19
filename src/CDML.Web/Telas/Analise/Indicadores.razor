@@ -127,7 +127,7 @@
                         ? $"O que entrou nas contas em cada semana de {mesDaAba} (de segunda a domingo, inteira), contra a meta semanal informada pela gerência."
                         : $"O que entrou nas contas em cada mês {mesDaAba}, contra a meta mensal informada pela gerência.")</p></div>
                 <div class="cartao">
-                    <GraficoDeBarras Grupos="fatias.Select(f => (IReadOnlyList<decimal?>)[f.Meta, f.Futura ? null : f.Realizado]).ToList()" Classes="ClassesDaMeta"
+                    <GraficoDeBarras Grupos="fatias.Select(f => (IReadOnlyList<decimal?>)[f.Meta, f.Futura ? null : f.Realizado]).ToList()" Classes="ClassesDaMeta" Series="SeriesDaMeta" Dinheiro="true"
                                      Rotulos="fatias.Select(RotuloCurto).ToList()" Descricao="@($"Meta e receita {(semanal ? "por semana" : "por mês")}; os números estão na tabela abaixo.")" />
                     <div class="legenda">
                         <span class="legenda__item"><span class="legenda__bloco" style="--c: var(--graf-previsto)"></span>Meta</span>
@@ -299,6 +299,7 @@
     private readonly Leitura<IndicadoresNaTela> _leitura = new();
     private PeriodoDaAnalise _periodo = PeriodoDaAnalise.Mes;
     private static readonly IReadOnlyList<string> ClassesDaMeta = ["grafico__barra--prev", "grafico__barra"];
+    private static readonly IReadOnlyList<string> SeriesDaMeta = ["Meta", "Entrou"];
     private static readonly IReadOnlyList<Aba> TiposDeMeta = [new(nameof(TipoDeMeta.Semanal), "Semana"), new(nameof(TipoDeMeta.Mensal), "Mês")];
 
     [SupplyParameterFromQuery(Name = "definir")] public string? DefinirNaUrl { get; set; }
