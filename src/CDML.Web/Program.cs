@@ -53,6 +53,12 @@ if (await app.ExecutarComandoDeAcessoAsync(args))
     return;
 }
 
+// "semear-ficticio | criar-usuarios-de-teste": dados e usuários FICTÍCIOS para o teste de uso (docs/implantacao.md).
+if (await CDML.Web.Implantacao.ComandosDoSemeador.ExecutarComandoDoSemeadorAsync(app, args))
+{
+    return;
+}
+
 if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/Error", createScopeForErrors: true);
