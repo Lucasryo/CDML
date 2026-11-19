@@ -13,6 +13,7 @@
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject Notificacoes Notificacoes
 @inject Dialogos Dialogos
+@inject IBalcaoNaTela Balcao
 @inject ILogger<Agenda> Log
 @inject NavigationManager Nav
 @* A agenda (v6) que a recepção usa o dia inteiro: título com o "?", os números do dia, as abas (o dia em grade, a semana em
@@ -78,6 +79,24 @@
         @if (_form is { Marcada: { } feita } f)
         {
             @ResultadoDaSerie(feita)
+        }
+        else if (_form is { AReceber: { } cobE, Recebendo: true } fe)
+        {
+            @* "Receber agora": o recebimento do balcão EMBUTIDO no mesmo pop-out (um por vez); o pé dele substitui o do Agendar. *@
+            <ReceberNoBalcao AgendamentoId="@cobE.AgendamentoId" Paciente="@fe.Paciente" Embutido="true" RotuloDaAcao="@(t => $"Receber {t}")"
+                             RotuloDoCancelar="Receber na chegada" OnRecebido="RecebidoAoMarcarAsync" OnFechar="() => _form = null" />
+        }
+        else if (_form is { AReceber: { } cob } fc)
+        {
+            @* Rodada v13 (dono): o particular paga ao marcar ou na chegada. Marcado, o pop-out não fecha: confirma e oferece receber. *@
+            <div class="pilha g-16" data-confirmacao-do-agendar>
+                <Aviso Tipo="sucesso" data-agendado>@fc.Confirmacao</Aviso>
+                <dl class="dados">
+                    @foreach (var item in cob.Itens) {<dt>@item.Descricao</dt><dd class="num">@Formato.Dinheiro(item.Valor)</dd>}
+                    @if (cob.Itens.Count == 0) {<dt>@cob.Referente</dt><dd class="num">@Formato.Dinheiro(cob.ValorSugerido ?? 0m)</dd>}
+                </dl>
+                <p class="t-12 suave">Sem receber agora, fica "A receber" e se recebe na chegada. Marcar nunca depende do pagamento.</p>
+            </div>
         }
         else if (_form is { } g)
         {
@@ -186,6 +205,15 @@
         @if (_form is { Marcada: not null })
         {
             <Botao Tipo="principal" OnClick="() => _form = null" data-acao="fechar-serie">Fechar</Botao>
+        }
+        else if (_form is { Recebendo: true })
+        {
+            @* o pé vem do recebimento embutido *@
+        }
+        else if (_form is { AReceber: { } cobr } fr)
+        {
+            <Botao Tipo="texto" OnClick="() => _form = null" data-acao="receber-na-chegada">Receber na chegada</Botao>
+            <Botao Tipo="principal" OnClick="() => fr.Recebendo = true" data-acao="receber-agora">@($"Receber {Formato.Dinheiro(cobr.ValorSugerido ?? 0m)} agora")</Botao>
         }
         else
         {
@@ -1589,6 +1617,28 @@
             : null;
     }
 
+    /// <summary>A cobrança do horário recém-marcado, quando o balcão recebe agora; nula (sem preço, já pago, falha) e o pop-out fecha como antes.</summary>
+    private async Task<CobrancaNoBalcao?> CobrancaAoMarcarAsync(Guid agendamentoId)
+    {
+        try
+        {
+            var c = await Balcao.CobrancaAsync(agendamentoId);
+            return c is { Impedimento: null, Comprovante: null, ValorSugerido: > 0m } ? c : null;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogWarning(ex, "Agenda: a cobrança do horário marcado não foi lida");
+            return null;
+        }
+    }
+
+    /// <summary>Recebido no Agendar: o horário fica pago; fecha e relê a agenda.</summary>
+    private async Task RecebidoAoMarcarAsync()
+    {
+        _form = null;
+        await RecarregarAsync();
+    }
+
     private async Task MarcarAsync()
     {
         if (_form is not { } f) return;
@@ -1636,6 +1686,16 @@
         _rForm = await Servico.MarcarAsync(dados);
         if (!_rForm.Ok) return;
         Notificacoes.Sucesso($"{_rForm.Mensagem} {f.Paciente}.");
+        // Particular: o pop-out vira a confirmação com o valor e o "Receber agora" (B6; desenho do UX, v13/desenho-pagamento-recepcao.md).
+        if (convenio is null && _rForm.Id is { } novo && Usuario.Pode(P.ReceberNoBalcao) && await CobrancaAoMarcarAsync(novo) is { } aReceber)
+        {
+            f.AReceber = aReceber;
+            f.Confirmacao = $"Agendado: {f.Paciente}, {RotulosDaRecepcao.DiaDaSemana(f.Data!.Value)} às {RotulosDaRecepcao.Hora(hora)} com {aReceber.Profissional}.";
+            if (_visao == "dia" && f.Data != _dia) _dia = f.Data!.Value;
+            await RecarregarAsync();
+            return;
+        }
+
         _form = null;
         if (_visao == "dia" && f.Data != _dia) _dia = f.Data!.Value;
         await RecarregarAsync();
@@ -1665,6 +1725,7 @@
     private string TituloDoFormulario() => _form switch
     {
         { Marcada: not null } => "Série marcada",
+        { AReceber: not null } => "Agendado",
         { Serie: true } => "Marcar série",
         { Encaixe: true } => "Encaixar paciente",
         _ => "Agendar",
@@ -1673,6 +1734,7 @@
     private string? SubtituloDoFormulario() => _form switch
     {
         { Marcada: not null } => null,
+        { AReceber: not null } => "O particular paga ao marcar ou na chegada.",
         { Serie: true } => "Confira as sessões antes: só as que cabem são marcadas; as outras ficam listadas.",
         { Encaixe: true } => "Fora da grade ou por cima de outro horário, marcado como encaixe.",
         _ => "Um horário livre da grade do profissional.",
@@ -2068,6 +2130,14 @@
         public string? Quantidade { get; set; } = "10";
         public IReadOnlyList<SessaoPrevista>? Previa { get; set; }
         public IReadOnlyList<SessaoPrevista>? Marcada { get; set; }
+
+        /// <summary>Marcado um particular que o balcão recebe agora: a confirmação com o valor e o "Receber agora".</summary>
+        public CobrancaNoBalcao? AReceber { get; set; }
+
+        public string? Confirmacao { get; set; }
+
+        /// <summary>"Receber agora" clicado: o miolo vira o recebimento embutido.</summary>
+        public bool Recebendo { get; set; }
     }
 
     private sealed class FormularioDoRemarcar(AgendamentoNaTela agendamento)
