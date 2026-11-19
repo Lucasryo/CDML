@@ -61,7 +61,8 @@ public sealed class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAtual usua
         var formas = Enum.GetValues<FormaNoBalcao>().Select(f => Disponibilidade(f, config, formasCadastradas)).ToList();
         var pix = (await ConfiguracaoAsync(ct).ConfigureAwait(false)).PixConfigurado;
         return new CobrancaNoBalcao(a.Id, paciente, Referente(a, preco, profissional), profissional, a.Data, await ValorDaTabelaAsync(a, preco, ct).ConfigureAwait(false), semPreco, emAberto,
-            emAberto == 0 ? recebido : null, impedimento, foraDaTabela && titulo is null, Usuario.Pode(PermissoesDaRecepcao.DarDesconto), formas, pix);
+            emAberto == 0 ? recebido : null, impedimento, foraDaTabela && titulo is null, Usuario.Pode(PermissoesDaRecepcao.DarDesconto), formas, pix,
+            a.ConvenioId is null ? RegraDoPagamentoDoParticular.Momento(a.Situacao, a.Data, Hoje) : null);
     }
 
     /// <summary>
@@ -462,11 +463,9 @@ public sealed class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAtual usua
     /// <summary>Por que este atendimento não se recebe no balcão agora; nulo quando pode.</summary>
     private string? ImpedimentoDoAtendimento(Agendamento a) =>
         a.ConvenioId is not null ? "Atendimento de convênio: não se cobra no balcão (vai para o faturamento)."
-        // Particular paga antes ou depois da consulta, como a clínica preferir (pedido do dono, 16/11/2026): marcado para hoje
-        // já se recebe; faltou ou cancelado, não.
-        : a.Situacao is SituacaoDoAgendamento.Faltou or SituacaoDoAgendamento.Cancelado ? "Atendimento cancelado ou com falta: não há o que receber."
-        : a.Data != Hoje ? "O balcão recebe só os atendimentos de hoje. Outro dia, fale com o financeiro."
-        : null;
+        // Particular paga ao MARCAR ou na CHEGADA, nunca depois da consulta (dono, 19/11/2026, rodada v13); o que sobra depois
+        // (o extra do médico) é pendência na saída. A regra mora em RegraDoPagamentoDoParticular.
+        : RegraDoPagamentoDoParticular.Impedimento(a.Situacao, a.Data, Hoje);
 
     /// <summary>O caixa do balcão aberto da pessoa logada (a sessão de caixa que tem o <see cref="CaixaDoBalcao"/>); nulo se não há.</summary>
     private async Task<SessaoDeCaixa?> MinhaSessaoDoBalcaoAsync(bool rastrear, CancellationToken ct)

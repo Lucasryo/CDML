@@ -53,7 +53,7 @@ else
                         }
                         @if (_visiveis.Count == 0)
                         {
-                            <p class="campo-escolha__nada" role="status" data-escolha-nada>@(Opcoes.Count == 0 ? Vazio : $"Nada com “{_termo}”. Confira o que digitou.")</p>
+                            <p class="campo-escolha__nada" role="status" data-escolha-nada>@(Opcoes.Count == 0 ? Vazio : AoCadastrar.HasDelegate ? $"Nada com “{_termo}”. Confira o que digitou ou cadastre." : $"Nada com “{_termo}”. Confira o que digitou.")</p>
                         }
                         else
                         {
@@ -78,6 +78,12 @@ else
                                         @if (o.Valor == Valor && Grade) {<Icone Nome="check" />}
                                     </div>
                                 }
+                            </div>
+                        }
+                        @if (AoCadastrar.HasDelegate && !JaExiste)
+                        {
+                            <div class="campo-escolha__cadastrar">
+                                <Botao Tipo="texto" Compacto="true" Icone="mais" OnClick="CadastrarAsync" data-escolha-cadastrar>@TextoDoCadastro</Botao>
                             </div>
                         }
                         @Rodape
@@ -109,6 +115,14 @@ else
     [Parameter] public bool MostrarApoioNoCampo { get; set; }
     /// <summary>Conteúdo abaixo da lista (um atalho: "Achar outro horário").</summary>
     [Parameter] public RenderFragment? Rodape { get; set; }
+    /// <summary>
+    /// Cadastro na hora: com este evento, o pé do pop-out traz "+ Cadastrar “o que foi digitado”" (ou "+ Cadastrar novo",
+    /// sem busca). A tela recebe o texto digitado, abre o cadastro mínimo e, ao salvar, devolve o novo como <see cref="Valor"/>.
+    /// Enter na busca sem nenhuma opção também cadastra. Só ligue para quem pode cadastrar.
+    /// </summary>
+    [Parameter] public EventCallback<string> AoCadastrar { get; set; }
+    /// <summary>O que se cadastra, para o botão ("Cadastrar fornecedor"). Sem valor: "Cadastrar".</summary>
+    [Parameter] public string RotuloDoCadastro { get; set; } = "Cadastrar";
     /// <summary>
     /// Escolha como AÇÃO (usar um modelo, acrescentar uma frase): o gatilho é um botão de contorno com o texto de
     /// <see cref="Escolha"/>, sem rótulo de campo; escolher chama <see cref="ValorChanged"/> e nada fica marcado.
@@ -169,9 +183,26 @@ else
         _ativo = Math.Max(0, _visiveis.ToList().FindIndex(o => o.Disponivel));
     }
 
+    /// <summary>O digitado já é o nome de uma opção (sem acento e sem caixa): oferecer cadastrar de novo criaria um duplicado.</summary>
+    private bool JaExiste => BuscaDeEscolha.Normalizar(_termo) is { Length: > 0 } t && Opcoes.Any(o => BuscaDeEscolha.Normalizar(o.Rotulo) == t);
+
+    private string TextoDoCadastro => _termo.Trim().Length == 0 ? $"{RotuloDoCadastro} novo" : $"{RotuloDoCadastro} “{_termo.Trim()}”";
+
+    private async Task CadastrarAsync()
+    {
+        _aberto = false;
+        var termo = _termo.Trim();
+        _termo = string.Empty;
+        await AoCadastrar.InvokeAsync(termo);
+    }
+
     private async Task TeclaNaBusca(KeyboardEventArgs e)
     {
-        if (_visiveis.Count == 0) return;
+        if (_visiveis.Count == 0)
+        {
+            if (e.Key == "Enter" && AoCadastrar.HasDelegate && _termo.Trim().Length > 0 && !JaExiste) await CadastrarAsync();
+            return;
+        }
         // Na grade (pílulas lado a lado) as setas para os lados também andam; na lista, só para cima e para baixo.
         var proxima = e.Key == "ArrowDown" || (Grade && !TemBusca && e.Key == "ArrowRight");
         var anterior = e.Key == "ArrowUp" || (Grade && !TemBusca && e.Key == "ArrowLeft");

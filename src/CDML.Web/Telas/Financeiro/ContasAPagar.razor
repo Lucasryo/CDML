@@ -4,6 +4,7 @@
 @inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
 @inject IContasAPagar Servico
 @inject ICadastros Cadastros
+@inject ISugestoesDoLancamento Sugestoes
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject Notificacoes Notificacoes
 @inject Dialogos Dialogos
@@ -15,6 +16,8 @@
    linha escolhida, com a ação principal no pé (Registrar pagamento; na conta que aguarda aprovação, Aprovar).
    De 1024 a 1279 px o painel flutua à direita.
    Lançar (com parcelas e leitura de boleto), aprovar, recusar e pagar continuam; as recorrentes têm a tela delas.
+   No lançamento, credor, categoria e centro são pop-outs de escolha com busca e cadastro na hora; o credor traz o que a
+   última conta dele diz (EscolhaDoLancamento, ISugestoesDoLancamento).
    Os filtros (situação e busca) vêm do endereço e voltam para ele. A tela só desenha. *@
 
 <PageTitle>Contas a pagar · CDML</PageTitle>
@@ -160,21 +163,39 @@
     }
 
 @* ---------- Lançar conta (com parcelas e leitura de boleto) ---------- *@
-<Flutuante Aberto="_lancar" OnFechar="() => _lancar = false" Id="lancar" Tipo="modal modal--acao modal--detalhe" Titulo="Lançar conta a pagar" Subtitulo="A conta fica em aberto até o pagamento ser registrado.">
-    <Miniatura><Icone Nome="pagar" /></Miniatura>
+<Flutuante Aberto="_lancar" OnFechar="FecharLancar" Id="lancar" Tipo="modal modal--acao modal--detalhe" Titulo="@(_cadastro is null ? "Lançar conta a pagar" : TituloDoCadastro)"
+           Subtitulo="@(_cadastro is null ? "A conta fica em aberto até o pagamento ser registrado." : "Salvo, volta para a conta já escolhido. O que você digitou na conta fica.")">
+    <Miniatura><Icone Nome="@(_cadastro is null ? "pagar" : "mais")" /></Miniatura>
     <ChildContent>
+        @if (_cadastro is { } qual)
+        {
+            <CadastroNaHora @ref="_cadastroNaHora" @key="_chaveDoCadastro" Tipo="qual" Nome="@_nomeDoCadastro" Papel="PapelDaContraparte.Fornecedor"
+                            TipoDaCategoria="TipoDeCategoria.Despesa" Grupos="_grupos" AoCriar="CadastradoAsync" />
+        }
+        else if (_falhaNasListas is { } falhou)
+        {
+            <FalhaAoCarregar Titulo="Falha ao carregar os cadastros" Texto="Credores, categorias e centros não foram lidos. Nada foi lançado." OnTentarDeNovo="TentarListasAsync" Quando="falhou" />
+        }
+        else
+        {
         @if (_rLancar is { Ok: false } r) {<Aviso Tipo="erro"><strong>@r.Mensagem</strong></Aviso>}
         <CampoTexto Rotulo="Linha digitável do boleto" Id="l-boleto" @bind-Valor="_boleto" Opcional="true" Numerico="true" Exemplo="Cole os 47 números" Dica="Preenche valor e vencimento; confira antes de lançar." data-foco />
         <div class="linha g-8"><Botao Compacto="true" OnClick="LerBoleto" Desabilitado="string.IsNullOrWhiteSpace(_boleto)" data-acao="ler-boleto">Ler o boleto</Botao></div>
         @if (_boletoLido is { Valido: false } bl) {<Aviso Tipo="atencao">@bl.Motivo</Aviso>}
         @if (_boletoLido is { Valido: true } bv) {<Aviso Tipo="sucesso">Boleto lido: @(bv.Banco)@(bv.Valor is { } bvv ? $", {Formato.Dinheiro(bvv)}" : "")@(bv.Vencimento is { } bvd ? $", vence {Formato.Data(bvd)}" : ""). Confira abaixo.</Aviso>}
         <div class="grade grade--2">
-            <CampoSelecao Rotulo="Credor" Id="l-credor" Opcoes="_credores" @bind-Valor="_lCredor" Erro="@_rLancar?.Erro(nameof(ComandoDeConta.CredorId))" Dica="Não está na lista? Cadastre em Configuração, Cadastros." />
+            <CampoEscolha Rotulo="Credor" Id="l-credor" Opcoes="_credores" Valor="@_lCredor" ValorChanged="EscolherCredorAsync" Busca="true"
+                          Escolha="Escolha quem recebe" Procurar="Nome, CPF ou CNPJ" Vazio="Nenhum credor cadastrado" MostrarApoioNoCampo="true"
+                          Erro="@_rLancar?.Erro(nameof(ComandoDeConta.CredorId))" Dica="@_dicaDoCredor"
+                          AoCadastrar="CadastrarCredor" RotuloDoCadastro="Cadastrar" data-credor-escolha />
             <CampoTexto Rotulo="Descrição" Id="l-desc" @bind-Valor="_lDescricao" Exemplo="Manutenção anual do autoclave" Erro="@_rLancar?.Erro(nameof(ComandoDeConta.Descricao))" />
         </div>
         <div class="grade grade--2">
-            <CampoSelecao Rotulo="Categoria" Id="l-cat" Opcoes="_categorias" @bind-Valor="_lCategoria" Dica="Do plano de contas da clínica." Erro="@_rLancar?.Erro(nameof(ComandoDeConta.CategoriaId))" />
-            <CampoSelecao Rotulo="Centro de custo" Id="l-centro" Opcoes="_centros" @bind-Valor="_lCentro" Opcional="true" />
+            <CampoEscolha Rotulo="Categoria" Id="l-cat" Opcoes="_categorias" Valor="@_lCategoria" ValorChanged="v => _lCategoria = v" Busca="true"
+                          Escolha="Escolha a categoria" Procurar="Nome ou grupo" Vazio="O plano de contas não tem categoria de despesa"
+                          Erro="@_rLancar?.Erro(nameof(ComandoDeConta.CategoriaId))" AoCadastrar="CadastrarCategoria" RotuloDoCadastro="Cadastrar categoria" />
+            <CampoEscolha Rotulo="Centro de custo" Id="l-centro" Opcoes="_centros" Valor="@_lCentro" ValorChanged="v => _lCentro = v" Opcional="true"
+                          Escolha="Sem centro de custo" Vazio="Nenhum centro de custo cadastrado" AoCadastrar="CadastrarCentro" RotuloDoCadastro="Cadastrar centro" />
         </div>
         <div class="grade grade--3">
             <CampoDinheiro Rotulo="Valor total" Id="l-valor" Valor="_lValor" ValorChanged="v => { _lValor = v; Parcelar(); }" Erro="@_rLancar?.Erro(nameof(ComandoDeConta.ValorTotal))" />
@@ -191,10 +212,19 @@
             </table></div></div>
             <p class="dica">A diferença de arredondamento vai na primeira parcela; a soma é sempre igual ao total.</p>
         }
+        }
     </ChildContent>
     <Rodape>
-        <Botao OnClick="() => _lancar = false">Cancelar</Botao>
-        <Botao Tipo="principal" OnClick="LancarAsync" data-acao="confirmar-lancar">@(_parcelas.Count > 1 ? $"Lançar {_parcelas.Count} parcelas" : "Lançar conta")</Botao>
+        @if (_cadastro is not null)
+        {
+            <Botao OnClick="VoltarDoCadastro" data-acao="voltar-do-cadastro">Voltar à conta</Botao>
+            <Botao Tipo="principal" Icone="check" OnClick="SalvarCadastroAsync" RotuloAoGravar="Cadastrando…" data-acao="cadastrar-e-usar">Cadastrar e usar</Botao>
+        }
+        else
+        {
+            <Botao OnClick="() => _lancar = false">Cancelar</Botao>
+            <Botao Tipo="principal" OnClick="LancarAsync" Desabilitado="_falhaNasListas is not null" data-acao="confirmar-lancar">@(_parcelas.Count > 1 ? $"Lançar {_parcelas.Count} parcelas" : "Lançar conta")</Botao>
+        }
     </Rodape>
 </Flutuante>
 
@@ -225,9 +255,11 @@
                 <dt class="total">Total pago</dt><dd class="total"><Valor Quantia="TotalPago" Tamanho="medio" /></dd></dl>
             <div class="grade grade--2">
                 <CampoData Rotulo="Data do pagamento" Id="p-data" @bind-Valor="_pData" Erro="@_rPagar?.Erro(nameof(ComandoDePagamento.Data))" />
-                <CampoSelecao Rotulo="Forma" Id="p-forma" Opcoes="Rotulos.Formas" @bind-Valor="_pForma" Erro="@_rPagar?.Erro(nameof(ComandoDePagamento.Forma))" />
+                <CampoEscolha Rotulo="Forma" Id="p-forma" Opcoes="Formas" Valor="@_pForma" ValorChanged="v => _pForma = v" Escolha="Escolha a forma"
+                              Dica="@_dicaDoPagamento" Erro="@_rPagar?.Erro(nameof(ComandoDePagamento.Forma))" />
             </div>
-            <CampoSelecao Rotulo="Saiu de qual conta" Id="p-conta" Opcoes="_contas" @bind-Valor="_pConta" Erro="@_rPagar?.Erro(nameof(ComandoDePagamento.ContaFinanceiraId))" />
+            <CampoEscolha Rotulo="Saiu de qual conta" Id="p-conta" Opcoes="_contas" Valor="@_pConta" ValorChanged="v => _pConta = v" Escolha="Escolha a conta"
+                          Vazio="Nenhuma conta financeira ativa. Cadastre em Configuração, Cadastros." Erro="@_rPagar?.Erro(nameof(ComandoDePagamento.ContaFinanceiraId))" />
         }
     </ChildContent>
     <Rodape>
@@ -268,7 +300,25 @@
     private IReadOnlyList<ContaAPagar>? _contasDoPopout;
     private bool _falhaNoPopout;
 
-    private List<Opcao> _credores = [], _categorias = [], _centros = [], _contas = [];
+    private static readonly IReadOnlyList<OpcaoDeEscolha> Formas = Rotulos.Formas.Select(OpcaoDeEscolha.De).ToList();
+    private IReadOnlyList<OpcaoDeEscolha> _credores = [], _categorias = [], _centros = [], _contas = [];
+    private IReadOnlyList<Contraparte> _cadastrosDeCredor = [];
+    private IReadOnlyList<string> _grupos = [];
+    /// <summary>Quando a leitura dos cadastros do formulário falhou (nulo: leu).</summary>
+    private DateTimeOffset? _falhaNasListas;
+
+    // ───── Quem recebe: o que a última conta dele deixa preenchido ─────
+    private string? _dicaDoCredor;
+    /// <summary>O que o autopreenchimento pôs em cada campo: trocar o credor troca só o que ainda está como veio (o digitado fica).</summary>
+    private string? _autoDescricao, _autoCategoria, _autoCentro;
+    private decimal? _autoValor;
+
+    // ───── Cadastro na hora, dentro da janela do lançamento ─────
+    private CadastroNaHora.Cadastro? _cadastro;
+    private CadastroNaHora? _cadastroNaHora;
+    private string? _nomeDoCadastro;
+    private int _chaveDoCadastro;
+    private string? _dicaDoPagamento;
 
     private bool _lancar;
     private string? _boleto, _lCredor, _lDescricao, _lCategoria, _lCentro, _lDocumento;
@@ -463,21 +513,122 @@
     /// <summary>A porta do pop-out: a lista com a situação dele e sem busca, para mostrar exatamente as contas que o número conta.</summary>
     private Task MostrarNaListaAsync(SituacaoDaConta situacao) { _busca = string.Empty; return FiltrarAsync(situacao); }
 
+    /// <summary>
+    /// Os cadastros do formulário, um depois do outro (o mesmo escopo não lê em paralelo). Quem recebe: fornecedores,
+    /// profissionais e outros (paciente e convênio pagam a clínica, não recebem), com os usados por último no topo.
+    /// Os recentes são apoio: sem eles, a lista vem só por tipo.
+    /// </summary>
     private async Task CarregarListasAsync()
     {
-        _credores = (await Cadastros.ContrapartesAsync(string.Empty)).Where(c => c.Ativa && c.Papel != PapelDaContraparte.Cliente).Select(c => new Opcao(c.Id.ToString(), c.Nome)).ToList();
-        _categorias = (await Cadastros.CategoriasAsync()).Where(c => c.Ativa && c.Tipo == TipoDeCategoria.Despesa).Select(c => new Opcao(c.Id.ToString(), $"{c.Grupo} · {c.Nome}")).ToList();
-        _centros = (await Cadastros.CentrosAsync()).Where(c => c.Ativo).Select(c => new Opcao(c.Id.ToString(), c.Nome)).ToList();
-        _contas = (await Cadastros.ContasAsync()).Where(c => c.Ativa).Select(c => new Opcao(c.Id.ToString(), c.Nome)).ToList();
+        _cadastrosDeCredor = (await Cadastros.ContrapartesAsync(string.Empty)).Where(c => c.Papel != PapelDaContraparte.Cliente).ToList();
+        IReadOnlyList<Guid> recentes = [];
+        try { recentes = await Sugestoes.RecentesAsync(aPagar: true, EscolhaDoLancamento.Recentes); }
+#pragma warning disable CA1031 // os recentes são apoio: a lista continua por tipo
+        catch (Exception ex) { Log.LogWarning(ex, "Contas a pagar: leitura dos credores recentes falhou"); }
+#pragma warning restore CA1031
+        _credores = EscolhaDoLancamento.Contrapartes(_cadastrosDeCredor, recentes, EscolhaDoLancamento.OrdemParaPagar);
+        var categorias = await Cadastros.CategoriasAsync();
+        _categorias = EscolhaDoLancamento.Categorias(categorias, TipoDeCategoria.Despesa);
+        _grupos = EscolhaDoLancamento.Grupos(categorias, TipoDeCategoria.Despesa);
+        _centros = EscolhaDoLancamento.Centros(await Cadastros.CentrosAsync());
+        _contas = (await Cadastros.ContasAsync()).Where(c => c.Ativa).Select(c => new OpcaoDeEscolha(c.Id.ToString(), c.Nome, c.Banco)).ToList();
     }
+
+    /// <summary>Lê os cadastros; a falha fica na janela, com "Tentar de novo", e o lançamento não abre pela metade.</summary>
+    private async Task<bool> LerListasAsync()
+    {
+        try { await CarregarListasAsync(); _falhaNasListas = null; return true; }
+#pragma warning disable CA1031 // a falha aparece na janela, com cara de falha
+        catch (Exception ex) { Log.LogError(ex, "Contas a pagar: leitura dos cadastros do lançamento falhou"); _falhaNasListas = Relogio.Agora; return false; }
+#pragma warning restore CA1031
+    }
+
+    private Task TentarListasAsync() => LerListasAsync();
 
     private async Task AbrirLancarAsync()
     {
-        await CarregarListasAsync();
         _boleto = _lCredor = _lDescricao = _lCategoria = _lCentro = _lDocumento = null;
         _boletoLido = null; _lValor = null; _lVezes = 1; _lVencimento = null; _parcelas = []; _rLancar = null;
+        _dicaDoCredor = _autoDescricao = _autoCategoria = _autoCentro = null; _autoValor = null;
+        _cadastro = null;
         _chave = Guid.NewGuid();
+        // A janela abre com os cadastros já lidos (nada de lista vazia piscando); se a leitura falha, ela abre com a falha.
+        await LerListasAsync();
         _lancar = true;
+    }
+
+    /// <summary>Esc ou o fechar: no cadastro na hora, volta à conta (o digitado fica); na conta, fecha.</summary>
+    private void FecharLancar()
+    {
+        if (_cadastro is not null) VoltarDoCadastro();
+        else _lancar = false;
+    }
+
+    /// <summary>
+    /// O credor escolhido traz o que a última conta dele diz: descrição, categoria, centro e valor. Só entra no campo vazio
+    /// ou no que ainda está como o autopreenchimento deixou; o que a pessoa digitou fica. Sem histórico, nada muda.
+    /// </summary>
+    private async Task EscolherCredorAsync(string? valor)
+    {
+        _lCredor = valor;
+        _dicaDoCredor = null;
+        SugestaoDoLancamento? s = null;
+        if (Guid.TryParse(valor, out var id))
+        {
+            try { s = await Sugestoes.UltimaContaAsync(id, aPagar: true); }
+#pragma warning disable CA1031 // a sugestão é apoio: sem ela, os campos ficam como estão
+            catch (Exception ex) { Log.LogWarning(ex, "Contas a pagar: leitura da última conta do credor falhou"); }
+#pragma warning restore CA1031
+        }
+        var categoria = s?.CategoriaId is { } c && _categorias.Any(o => o.Valor == c.ToString()) ? c.ToString() : null;
+        var centro = s?.CentroDeCustoId is { } ce && _centros.Any(o => o.Valor == ce.ToString()) ? ce.ToString() : null;
+        if (string.IsNullOrWhiteSpace(_lDescricao) || _lDescricao == _autoDescricao) _lDescricao = _autoDescricao = s?.Descricao;
+        if (string.IsNullOrEmpty(_lCategoria) || _lCategoria == _autoCategoria) _lCategoria = _autoCategoria = categoria;
+        if (string.IsNullOrEmpty(_lCentro) || _lCentro == _autoCentro) _lCentro = _autoCentro = centro;
+        if (_boletoLido is not { Valido: true } && (_lValor is null || _lValor == _autoValor)) { _lValor = _autoValor = s?.ValorTotal; Parcelar(); }
+        if (s is not null) _dicaDoCredor = $"Preenchido como na última conta, de {Formato.Data(s.LancadaEm)}. Confira.";
+    }
+
+    private EventCallback<string> CadastrarCredor => Usuario.Pode(P.EditarCadastros) ? EventCallback.Factory.Create<string>(this, n => AbrirCadastro(CadastroNaHora.Cadastro.Contraparte, n)) : default;
+    private EventCallback<string> CadastrarCategoria => Usuario.Pode(P.Configurar) ? EventCallback.Factory.Create<string>(this, n => AbrirCadastro(CadastroNaHora.Cadastro.Categoria, n)) : default;
+    private EventCallback<string> CadastrarCentro => Usuario.Pode(P.Configurar) ? EventCallback.Factory.Create<string>(this, n => AbrirCadastro(CadastroNaHora.Cadastro.Centro, n)) : default;
+
+    private string TituloDoCadastro => _cadastro switch
+    {
+        CadastroNaHora.Cadastro.Contraparte => "Novo credor",
+        CadastroNaHora.Cadastro.Categoria => "Nova categoria de despesa",
+        _ => "Novo centro de custo"
+    };
+
+    private void AbrirCadastro(CadastroNaHora.Cadastro qual, string nome)
+    {
+        _nomeDoCadastro = nome;
+        _chaveDoCadastro++;
+        _cadastro = qual;
+    }
+
+    private void VoltarDoCadastro() => _cadastro = null;
+
+    private Task SalvarCadastroAsync() => _cadastroNaHora?.SalvarAsync() ?? Task.CompletedTask;
+
+    /// <summary>Salvo o cadastro: as listas voltam lidas de novo e o novo vem escolhido no campo que pediu.</summary>
+    private async Task CadastradoAsync(Guid id)
+    {
+        var qual = _cadastro;
+        if (!await LerListasAsync()) { _cadastro = null; return; }
+        _cadastro = null;
+        Notificacoes.Sucesso(qual switch
+        {
+            CadastroNaHora.Cadastro.Contraparte => "Credor cadastrado e escolhido.",
+            CadastroNaHora.Cadastro.Categoria => "Categoria cadastrada e escolhida.",
+            _ => "Centro de custo cadastrado e escolhido."
+        });
+        switch (qual)
+        {
+            case CadastroNaHora.Cadastro.Contraparte: await EscolherCredorAsync(id.ToString()); break;
+            case CadastroNaHora.Cadastro.Categoria: _lCategoria = id.ToString(); break;
+            default: _lCentro = id.ToString(); break;
+        }
     }
 
     private void LerBoleto()
@@ -504,10 +655,26 @@
         if (antes.Count > 0 && novas.Count > 0) _novas = novas;   // L2: o lançamento recém-feito se acende na tabela
     }
 
+    /// <summary>
+    /// Registrar pagamento já com a forma e a conta do último pagamento a este credor; sem histórico, a conta vem marcada
+    /// quando a clínica só tem uma. A conta guarda o nome do credor: com dois cadastros de mesmo nome, nada vem preenchido.
+    /// </summary>
     private async Task AbrirPagar(ContaAPagar c)
     {
-        if (_contas.Count == 0) await CarregarListasAsync();
-        _pagar = c; _juros = null; _desconto = null; _pData = Relogio.Hoje; _pForma = null; _pConta = null; _rPagar = null; _chave = Guid.NewGuid();
+        if (_contas.Count == 0) await LerListasAsync();
+        _pagar = c; _juros = null; _desconto = null; _pData = Relogio.Hoje; _pForma = null; _pConta = null; _rPagar = null; _dicaDoPagamento = null; _chave = Guid.NewGuid();
+        if (_contas.Count == 1) _pConta = _contas[0].Valor;
+        var mesmoNome = _cadastrosDeCredor.Where(x => x.Nome == c.Credor).ToList();
+        if (mesmoNome.Count != 1) return;
+        try
+        {
+            if (await Sugestoes.UltimaContaAsync(mesmoNome[0].Id, aPagar: true) is not { } s || _pagar?.Id != c.Id) return;
+            if (s.Forma is { } f) { _pForma = f.ToString(); _dicaDoPagamento = "Como no último pagamento a este credor."; }
+            if (s.ContaFinanceiraId is { } conta && _contas.Any(o => o.Valor == conta.ToString())) _pConta = conta.ToString();
+        }
+#pragma warning disable CA1031 // a sugestão é apoio: sem ela, a pessoa escolhe
+        catch (Exception ex) { Log.LogWarning(ex, "Contas a pagar: leitura do último pagamento ao credor falhou"); }
+#pragma warning restore CA1031
     }
 
     private async Task PagarAsync()

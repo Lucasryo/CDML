@@ -46,7 +46,9 @@ public sealed record DocumentoNaCentral(
     DateTimeOffset? CanceladoEm,
     string? CanceladoPor,
     string? MotivoDoCancelamento,
-    int SegundasVias);
+    int SegundasVias,
+    Guid? OrigemId = null,
+    Guid? AtendimentoId = null);
 
 /// <summary>A 2ª via: o conteúdo guardado na emissão, igual ao papel original (mais a marca "2ª via").</summary>
 public sealed record SegundaVia(DocumentoNaCentral Documento, string Conteudo);

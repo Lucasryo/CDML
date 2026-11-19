@@ -1,5 +1,6 @@
 @inject IClinicoNaTela Clinico
 @inject Notificacoes Notificacoes
+@inject NavigationManager Nav
 @* A central de documentos do paciente: cada papel com o número do ano e o código de conferência, a 2ª via (o conteúdo guardado
    na emissão, com a marca "2ª via") e o cancelamento com motivo. Cancelar não apaga: o papel continua conferível, como
    cancelado. Ação sem volta não fica em pop-out: o motivo abre na própria linha. *@
@@ -152,6 +153,14 @@
     {
         var r = await Clinico.SegundaViaAsync(d.Id);
         if (!r.Resultado.Ok || r.Via is null) { Notificacoes.Erro(r.Resultado.Mensagem); return; }
+        // B1: a 2ª via é a MESMA folha da 1ª (texto, paciente, data, assinatura, registro e rodapé), montada do registro original.
+        // A via já foi contada na trilha acima; o conteúdo congelado só vale para documento sem origem conhecida.
+        if (CDML.Web.Telas.Consultorio.Documentos.Reimpressao.SegundaVia(d) is { } endereco)
+        {
+            Nav.NavigateTo(endereco);
+            return;
+        }
+
         _via = r.Via;
         await AoTrocarVia.InvokeAsync(true);
         await CarregarAsync();

@@ -36,6 +36,7 @@ public class RevisaoDasTelasDaRecepcaoTests : ContextoDasTelas
         NaFila(t, () => t.Find("[data-acao=cadastrar-da-busca]").Click());
         Esperar(t, () => t.FindAll("#pa-nome").Count == 1);
         t.Find("#pa-nome").GetAttribute("value").Should().Be("Joana Inventada", "o sistema preenche o que sabe");
+        t.Find("[data-flutuante=paciente]").ClassList.Should().Contain("modal--acao").And.Contain("modal--detalhe", "a ficha tem mais de 2 campos: pop-out grande, não painel lateral");
     }
 
     [Fact]
