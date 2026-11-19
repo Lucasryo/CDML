@@ -68,13 +68,13 @@
             @if (_r is { Ok: false } r && r.Erros.Count == 0) {<Aviso Tipo="erro">@r.Mensagem</Aviso>}
             <CampoTexto Rotulo="Nome" Id="pr-nome" @bind-Valor="f.Nome" Maximo="70" Erro="@_r?.Erro("Nome")" Dica="Como vai na guia, até 70 caracteres." data-foco />
             <div class="grade grade--3">
-                <CampoTexto Rotulo="Conselho" Id="pr-conselho" @bind-Valor="f.Conselho" Maximo="10" Erro="@_r?.Erro("Conselho")" Dica="A sigla: CRM, CRP, CREFITO…" />
+                <CampoEscolha Rotulo="Conselho" Id="pr-conselho" Opcoes="EscolhasDoConselho.Conselhos(f.Conselho)" Valor="@f.Conselho" ValorChanged="v => f.Conselho = v" Erro="@_r?.Erro("Conselho")" Escolha="Escolha o conselho" />
                 <CampoTexto Rotulo="Número no conselho" Id="pr-numero" @bind-Valor="f.Numero" Maximo="15" Erro="@_r?.Erro("NumeroNoConselho")" />
-                <CampoTexto Rotulo="UF do conselho" Id="pr-uf" @bind-Valor="f.Uf" Maximo="2" Erro="@_r?.Erro("UfDoConselho")" Dica="SP, RJ…" />
+                <CampoEscolha Rotulo="UF do conselho" Id="pr-uf" Opcoes="EscolhasDoConselho.Ufs(f.Uf)" Valor="@f.Uf" ValorChanged="v => f.Uf = v" Erro="@_r?.Erro("UfDoConselho")" Escolha="Escolha a UF" Procurar="Sigla ou nome do estado" />
             </div>
             <div class="grade grade--2">
                 <CampoTexto Rotulo="CBO" Id="pr-cbo" @bind-Valor="f.Cbo" Numerico="true" Maximo="6" Erro="@_r?.Erro("Cbo")" Dica="6 números (ocupação na tabela TISS)." />
-                <CampoSelecao Rotulo="Especialidade" Id="pr-especialidade" Opcoes="OpcoesDeEspecialidade(f)" Valor="@f.Especialidade" ValorChanged="v => f.Especialidade = v"
+                <CampoEscolha Rotulo="Especialidade" Id="pr-especialidade" Opcoes="OpcoesDeEspecialidade(f)" Valor="@f.Especialidade" ValorChanged="v => f.Especialidade = string.IsNullOrEmpty(v) ? null : v"
                               Escolha="Nenhuma" Opcional="true" Erro="@_r?.Erro("Especialidade")" Dica="Do cadastro de especialidades (Especialidades e exames)." />
             </div>
         }
@@ -103,11 +103,13 @@
     }
 
     /// <summary>As ativas do cadastro; o valor antigo do profissional (de antes do cadastro, ou desativado) aparece marcado e continua valendo.</summary>
-    private List<Opcao> OpcoesDeEspecialidade(FormularioDoProfissional f)
+    /// <remarks>Escolha com busca (aparece sozinha a partir de 8 opções); "Nenhuma" vem primeiro para tirar a especialidade.</remarks>
+    private List<OpcaoDeEscolha> OpcoesDeEspecialidade(FormularioDoProfissional f)
     {
-        var opcoes = _especialidades.Where(e => e.Ativa).Select(e => new Opcao(e.Nome, e.TituloDoProfissional is { } t ? $"{e.Nome} · {t}" : e.Nome)).ToList();
+        var opcoes = _especialidades.Where(e => e.Ativa).Select(e => new OpcaoDeEscolha(e.Nome, e.Nome, e.TituloDoProfissional)).ToList();
         if (f.Especialidade is { } atual && !opcoes.Any(o => string.Equals(o.Valor, atual, StringComparison.OrdinalIgnoreCase)))
-            opcoes.Insert(0, new Opcao(atual, $"{atual} (fora do cadastro)"));
+            opcoes.Insert(0, new OpcaoDeEscolha(atual, atual, "fora do cadastro"));
+        opcoes.Insert(0, new OpcaoDeEscolha(string.Empty, "Nenhuma", "a guia sai sem especialidade"));
         return opcoes;
     }
 
@@ -116,7 +118,14 @@
 
     private Task MostrarInativosAsync(ChangeEventArgs e) { _inativos = e.Value is true; return CarregarAsync(); }
 
-    private void Novo() { _editando = null; _r = null; _form = new FormularioDoProfissional { Conselho = "CRM" }; }
+    /// <summary>Novo profissional já vem com CRM e com a UF que a clínica mais usa no cadastro (a pessoa confere; sem cadastro, fica em branco).</summary>
+    private void Novo()
+    {
+        _editando = null; _r = null;
+        var uf = (_lista.Dado ?? []).Where(p => !string.IsNullOrWhiteSpace(p.UfDoConselho)).GroupBy(p => p.UfDoConselho.ToUpperInvariant())
+            .OrderByDescending(g => g.Count()).Select(g => g.Key).FirstOrDefault();
+        _form = new FormularioDoProfissional { Conselho = "CRM", Uf = uf };
+    }
 
     private void Editar(ItemDeProfissional p)
     {
