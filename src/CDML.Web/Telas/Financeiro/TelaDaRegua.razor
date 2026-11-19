@@ -155,7 +155,7 @@ else
                 <div class="secao__cab"><h2 id="avisos">Avisos para a equipe</h2><span class="suave num">@avs.Count</span></div>
                 @if (avs.Count == 0)
                 {
-                    <p class="suave">Nenhum aviso aberto. Aqui aparecem a etapa de ligar para o paciente, quem não pode receber mensagem e os convênios em atraso.</p>
+                    <EstadoVazio Titulo="Nenhum aviso aberto" Texto="Ligar para o paciente, quem não recebe mensagem e convênio em atraso aparecem aqui." />
                 }
                 <ul class="acoes-lista">
                     @foreach (var a in avs)

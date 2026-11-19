@@ -1,0 +1,400 @@
+using CDML.Dominio.Recepcao;
+
+namespace CDML.Dominio.Financeiro;
+
+/// <summary>De onde veio uma linha do repasse que não é procedimento de guia.</summary>
+public enum OrigemDaProducao
+{
+    /// <summary>Atendimento particular finalizado e pago no balcão (consulta ou procedimento do atendimento).</summary>
+    Particular = 1,
+
+    /// <summary>Sessão de pacote realizada: o dinheiro entrou na venda do pacote.</summary>
+    SessaoDePacote = 2,
+
+    /// <summary>Recebimento do particular estornado depois de o repasse dele ter sido fechado: abate no mês seguinte.</summary>
+    EstornoDoParticular = 3,
+
+    /// <summary>Glosa numa guia cujo repasse (sobre o faturado) já tinha sido fechado: abate no mês seguinte.</summary>
+    Glosa = 4,
+
+    /// <summary>Ajuste feito pela gestora, com motivo (para mais ou para menos).</summary>
+    Ajuste = 5
+}
+
+/// <summary>Um item do que o paciente particular pagou: a consulta (o próprio agendamento) ou um procedimento marcado no atendimento.</summary>
+/// <param name="Chave">"consulta" ou o id do procedimento no atendimento: com o recebimento, identifica a linha para sempre.</param>
+/// <param name="Valor">O valor de tabela do item (quantidade já multiplicada): serve de peso para repartir o que foi pago.</param>
+public sealed record ItemDaProducaoParticular(string Chave, TipoDeAgendamento? Tipo, string? Codigo, string Descricao, int Quantidade, decimal Valor);
+
+/// <summary>Um atendimento particular atendido e pago: o recebimento do balcão, com os itens que ele pagou.</summary>
+/// <param name="ValorCobrado">O cobrado, antes do desconto (o bruto).</param>
+public sealed record ProducaoParticular(
+    Guid AgendamentoId,
+    Guid RecebimentoId,
+    string Recibo,
+    string Paciente,
+    DateOnly DataDoAtendimento,
+    DateOnly DataDoRecebimento,
+    decimal ValorCobrado,
+    decimal Desconto,
+    IReadOnlyList<ItemDaProducaoParticular> Itens)
+{
+    /// <summary>O que entrou: o cobrado menos o desconto.</summary>
+    public decimal Liquido => ValorCobrado - Desconto;
+}
+
+/// <summary>Uma sessão de pacote realizada com o dinheiro do pacote já recebido (vem da porta dos pacotes).</summary>
+public sealed record SessaoDePacoteNaProducao(Guid ConsumoId, Guid AgendamentoId, string Paciente, DateOnly Data, string Pacote, string? Codigo, TipoDeAgendamento? Tipo, decimal ValorDaSessao);
+
+/// <summary>
+/// Uma linha do repasse fora das guias: de onde veio (a chave identifica a origem para sempre), a base, a regra e o valor.
+/// Valor negativo é abatimento (estorno, glosa, ajuste para menos).
+/// </summary>
+public sealed record LinhaDaProducao(
+    OrigemDaProducao Origem,
+    string ChaveDeOrigem,
+    Guid? AgendamentoId,
+    DateOnly Data,
+    string Descricao,
+    string Detalhe,
+    int Quantidade,
+    decimal ValorBase,
+    Guid? RegraId,
+    TipoDeRepasse? TipoDaRegra,
+    decimal? ValorDaRegra,
+    string Regra,
+    decimal Valor);
+
+/// <summary>Por que um atendimento particular ficou de fora: nunca um palpite.</summary>
+public enum MotivoDoParticularDeFora
+{
+    /// <summary>Algum item não tem regra do particular vigente na data do atendimento.</summary>
+    SemRegra = 1,
+
+    /// <summary>Atendido, mas o dinheiro ainda não entrou: entra no mês em que o paciente pagar.</summary>
+    AguardandoPagamento = 2,
+
+    /// <summary>Pago antes, mas ainda não atendido: entra no mês do atendimento.</summary>
+    AguardandoAtendimento = 3
+}
+
+/// <summary>Um atendimento particular que não entrou, com o valor e o motivo.</summary>
+public sealed record ParticularForaDoRepasse(Guid AgendamentoId, string Paciente, DateOnly Data, decimal Valor, MotivoDoParticularDeFora Motivo, string? ItemSemRegra);
+
+/// <summary>
+/// O cálculo do repasse do particular, num lugar só (docs/decisoes/financeiro-repasse-completo.md):
+/// <list type="bullet">
+/// <item>O repasse do particular nasce quando o dinheiro ENTRA no balcão e o atendimento aconteceu — nunca na marcação.
+/// Entra na competência da mais tardia das duas datas (quem paga antes entra no mês do atendimento).</item>
+/// <item>Cada item usa a regra do particular vigente na data do atendimento, a mais específica: procedimento > tipo do
+/// atendimento > "todo o particular" > geral do profissional.</item>
+/// <item>A base do item é a parte dele no que foi pago, na proporção do valor de tabela de cada item (centavo para baixo, a
+/// sobra no primeiro). Líquido (padrão) reparte o pago depois do desconto; bruto, o cobrado.</item>
+/// <item>O atendimento entra inteiro ou fica de fora: um item sem regra segura o atendimento todo.</item>
+/// </list>
+/// </summary>
+public static class MotorDoRepasseParticular
+{
+    /// <summary>A regra do particular vigente na data e a mais específica para o item; nula quando não há.</summary>
+    public static RegraDeRepasse? EscolherRegra(IEnumerable<RegraDeRepasse> regras, Guid profissionalId, TipoDeAgendamento? tipo, string? codigo, DateOnly data)
+    {
+        ArgumentNullException.ThrowIfNull(regras);
+        return regras
+            .Where(r => r.ProfissionalId == profissionalId && r.VigenteEm(data) && r.AlcancaParticular(tipo, codigo))
+            .OrderByDescending(r => r.Especificidade)
+            .ThenByDescending(r => r.VigenteDe)
+            .ThenByDescending(r => r.CriadaEm)
+            .FirstOrDefault();
+    }
+
+    /// <summary>A competência em que o atendimento pago entra: a mais tardia entre o atendimento e o pagamento.</summary>
+    public static DateOnly DataDeEntrada(ProducaoParticular p)
+    {
+        ArgumentNullException.ThrowIfNull(p);
+        return p.DataDoRecebimento > p.DataDoAtendimento ? p.DataDoRecebimento : p.DataDoAtendimento;
+    }
+
+    /// <summary>Calcula as linhas do particular e das sessões de pacote do profissional até o fim da competência.</summary>
+    public static (IReadOnlyList<LinhaDaProducao> Linhas, IReadOnlyList<ParticularForaDoRepasse> DeFora) Calcular(
+        Guid profissionalId,
+        IEnumerable<ProducaoParticular> producao,
+        IEnumerable<SessaoDePacoteNaProducao> sessoes,
+        IReadOnlyCollection<RegraDeRepasse> regras,
+        DateOnly fimDaCompetencia)
+    {
+        ArgumentNullException.ThrowIfNull(producao);
+        ArgumentNullException.ThrowIfNull(sessoes);
+        ArgumentNullException.ThrowIfNull(regras);
+        var linhas = new List<LinhaDaProducao>();
+        var deFora = new List<ParticularForaDoRepasse>();
+        foreach (var p in producao.Where(p => DataDeEntrada(p) <= fimDaCompetencia).OrderBy(p => p.DataDoAtendimento).ThenBy(p => p.Recibo, StringComparer.Ordinal))
+        {
+            var itens = p.Itens.Count > 0 ? p.Itens : [new ItemDaProducaoParticular("atendimento", null, null, "Atendimento", 1, p.ValorCobrado)];
+            var escolhidas = itens.Select(i => (Item: i, Regra: EscolherRegra(regras, profissionalId, i.Tipo, i.Codigo, p.DataDoAtendimento))).ToList();
+            if (escolhidas.FirstOrDefault(e => e.Regra is null) is { Item: { } semRegra })
+            {
+                deFora.Add(new ParticularForaDoRepasse(p.AgendamentoId, p.Paciente, p.DataDoAtendimento, p.Liquido, MotivoDoParticularDeFora.SemRegra, semRegra.Descricao));
+                continue;
+            }
+
+            var pesos = itens.Select(i => i.Valor).ToList();
+            var liquido = Repartir(p.Liquido, pesos);
+            var bruto = Repartir(p.ValorCobrado, pesos);
+            for (var i = 0; i < escolhidas.Count; i++)
+            {
+                var (item, regra) = escolhidas[i];
+                var valorBase = regra!.CalculoDoParticular == CalculoDoParticular.Bruto ? bruto[i] : liquido[i];
+                var valor = regra.Tipo == TipoDeRepasse.Percentual
+                    ? Dinheiro.Arredondar(valorBase * regra.Valor / 100m)
+                    : valorBase <= 0 ? 0m : Dinheiro.Arredondar(regra.Valor * item.Quantidade);
+                linhas.Add(new LinhaDaProducao(OrigemDaProducao.Particular, $"particular:{p.RecebimentoId:N}:{item.Chave}", p.AgendamentoId, p.DataDoAtendimento,
+                    item.Descricao, $"{p.Paciente} · recibo {p.Recibo}", item.Quantidade, valorBase, regra.Id, regra.Tipo, regra.Valor, regra.EmFraseNoParticular(), valor));
+            }
+        }
+
+        foreach (var s in sessoes.Where(s => s.Data <= fimDaCompetencia).OrderBy(s => s.Data))
+        {
+            var regra = EscolherRegra(regras, profissionalId, s.Tipo, s.Codigo, s.Data);
+            if (regra is null)
+            {
+                deFora.Add(new ParticularForaDoRepasse(s.AgendamentoId, s.Paciente, s.Data, s.ValorDaSessao, MotivoDoParticularDeFora.SemRegra, s.Pacote));
+                continue;
+            }
+
+            var valor = regra.Tipo == TipoDeRepasse.Percentual
+                ? Dinheiro.Arredondar(s.ValorDaSessao * regra.Valor / 100m)
+                : s.ValorDaSessao <= 0 ? 0m : Dinheiro.Arredondar(regra.Valor);
+            linhas.Add(new LinhaDaProducao(OrigemDaProducao.SessaoDePacote, $"pacote:{s.ConsumoId:N}", s.AgendamentoId, s.Data, $"Sessão · {s.Pacote}", s.Paciente, 1,
+                s.ValorDaSessao, regra.Id, regra.Tipo, regra.Valor, regra.EmFraseNoParticular(), valor));
+        }
+
+        return (linhas, deFora);
+    }
+
+    /// <summary>O estorno de uma linha já fechada: a mesma linha com o valor negativo, para abater no próximo fechamento.</summary>
+    public static LinhaDaProducao Abater(LinhaDaProducao fechada, OrigemDaProducao motivo, DateOnly data, string detalhe)
+    {
+        ArgumentNullException.ThrowIfNull(fechada);
+        return fechada with
+        {
+            Origem = motivo,
+            ChaveDeOrigem = $"abate:{fechada.ChaveDeOrigem}",
+            Data = data,
+            Detalhe = detalhe,
+            ValorBase = -fechada.ValorBase,
+            Valor = -fechada.Valor,
+        };
+    }
+
+    /// <summary>
+    /// A glosa de uma guia cujo repasse sobre o faturado já foi fechado: abate a mesma proporção do repasse que a glosa tirou da
+    /// guia (repasse × glosado ÷ valor da guia), arredondado no centavo. Nula quando não há o que abater.
+    /// </summary>
+    public static LinhaDaProducao? AbaterGlosa(Guid guiaId, long numeroDaGuia, decimal repasseFechado, decimal valorDaGuia, decimal valorGlosado, DateOnly data)
+    {
+        if (repasseFechado <= 0 || valorDaGuia <= 0 || valorGlosado <= 0)
+        {
+            return null;
+        }
+
+        var proporcao = Math.Min(valorGlosado, valorDaGuia) / valorDaGuia;
+        var abate = Dinheiro.Arredondar(repasseFechado * proporcao);
+        return abate <= 0
+            ? null
+            : new LinhaDaProducao(OrigemDaProducao.Glosa, $"glosa:{guiaId:N}", null, data, $"Glosa na guia {numeroDaGuia}", $"{Dinheiro.Formatar(valorGlosado)} glosados de {Dinheiro.Formatar(valorDaGuia)}",
+                1, -Math.Min(valorGlosado, valorDaGuia), null, null, null, "mesma proporção do repasse fechado", -abate);
+    }
+
+    /// <summary>
+    /// Reparte um total entre itens na proporção dos pesos: cada parte arredondada para baixo no centavo, a sobra no primeiro.
+    /// A soma é sempre o total. Sem peso (tudo zero), reparte por igual.
+    /// </summary>
+    public static IReadOnlyList<decimal> Repartir(decimal total, IReadOnlyList<decimal> pesos)
+    {
+        ArgumentNullException.ThrowIfNull(pesos);
+        if (pesos.Count == 0)
+        {
+            return [];
+        }
+
+        var soma = pesos.Sum();
+        var partes = soma <= 0
+            ? pesos.Select(_ => Math.Floor(total / pesos.Count * 100m) / 100m).ToArray()
+            : pesos.Select(p => Math.Floor(total * p / soma * 100m) / 100m).ToArray();
+        partes[0] += total - partes.Sum();
+        return partes;
+    }
+}
+
+/// <summary>
+/// Um ajuste no repasse de um profissional numa competência: para mais ou para menos, sempre com motivo. Entra no fechamento
+/// como uma linha. Não se apaga: antes do fechamento, cancela-se com motivo; depois, só pelo estorno do fechamento.
+/// </summary>
+public sealed class AjusteDeRepasse
+{
+    private AjusteDeRepasse()
+    {
+        Motivo = string.Empty;
+        CriadoPorNome = string.Empty;
+    }
+
+    public Guid Id { get; private set; }
+
+    public Guid ProfissionalId { get; private set; }
+
+    public int Ano { get; private set; }
+
+    public int Mes { get; private set; }
+
+    /// <summary>Positivo soma ao repasse; negativo abate.</summary>
+    public decimal Valor { get; private set; }
+
+    public string Motivo { get; private set; }
+
+    public DateTimeOffset CriadoEm { get; private set; }
+
+    public Guid? CriadoPorId { get; private set; }
+
+    public string CriadoPorNome { get; private set; }
+
+    public DateTimeOffset? CanceladoEm { get; private set; }
+
+    public string? CanceladoPorNome { get; private set; }
+
+    public string? MotivoDoCancelamento { get; private set; }
+
+    public bool Vigente => CanceladoEm is null;
+
+    public string ChaveDeOrigem => $"ajuste:{Id:N}";
+
+    public static AjusteDeRepasse Criar(Guid profissionalId, int ano, int mes, decimal valor, string? motivo, Autor autor, DateTimeOffset agora)
+    {
+        ArgumentNullException.ThrowIfNull(autor);
+        FechamentoDeRepasse.FimDaCompetencia(ano, mes);
+        if (profissionalId == Guid.Empty)
+        {
+            throw new RegraVioladaException("Escolha o profissional.", "profissional");
+        }
+
+        if (valor == 0 || !Dinheiro.TemDuasCasas(valor))
+        {
+            throw new RegraVioladaException("Informe o valor do ajuste (diferente de zero, duas casas; negativo abate).", "valor");
+        }
+
+        if (string.IsNullOrWhiteSpace(motivo))
+        {
+            throw new RegraVioladaException("Diga o motivo do ajuste: ele sai no demonstrativo do profissional.", "motivo");
+        }
+
+        if (motivo.Trim().Length > 300)
+        {
+            throw new RegraVioladaException("O motivo passa de 300 caracteres: resuma.", "motivo");
+        }
+
+        return new AjusteDeRepasse
+        {
+            Id = Guid.NewGuid(),
+            ProfissionalId = profissionalId,
+            Ano = ano,
+            Mes = mes,
+            Valor = valor,
+            Motivo = motivo.Trim(),
+            CriadoEm = agora,
+            CriadoPorId = autor.Id,
+            CriadoPorNome = autor.Nome,
+        };
+    }
+
+    public void Cancelar(string? motivo, Autor autor, DateTimeOffset agora)
+    {
+        ArgumentNullException.ThrowIfNull(autor);
+        if (!Vigente)
+        {
+            throw new RegraVioladaException("Este ajuste já foi cancelado.", "ajuste");
+        }
+
+        if (string.IsNullOrWhiteSpace(motivo))
+        {
+            throw new RegraVioladaException("Diga por que o ajuste sai: fica na trilha.", "motivo");
+        }
+
+        CanceladoEm = agora;
+        CanceladoPorNome = autor.Nome;
+        MotivoDoCancelamento = motivo.Trim().Length > 300 ? motivo.Trim()[..300] : motivo.Trim();
+    }
+
+    public LinhaDaProducao ComoLinha() => new(OrigemDaProducao.Ajuste, ChaveDeOrigem, null, FechamentoDeRepasse.FimDaCompetencia(Ano, Mes), "Ajuste", $"{Motivo} · {CriadoPorNome}",
+        1, Valor, null, null, null, "ajuste com motivo", Valor);
+}
+
+/// <summary>
+/// Uma linha gravada do fechamento que não é procedimento de guia (particular, pacote, abatimento, ajuste), como foi calculada
+/// no dia. A chave de origem é única entre os fechamentos que valem: nada se repassa, nem se abate, duas vezes.
+/// </summary>
+public sealed class ItemDaProducaoNoFechamento
+{
+    private ItemDaProducaoNoFechamento()
+    {
+        ChaveDeOrigem = string.Empty;
+        Descricao = string.Empty;
+        Detalhe = string.Empty;
+        Regra = string.Empty;
+    }
+
+    public Guid Id { get; private set; }
+
+    public Guid FechamentoId { get; private set; }
+
+    public OrigemDaProducao Origem { get; private set; }
+
+    public string ChaveDeOrigem { get; private set; }
+
+    public Guid? AgendamentoId { get; private set; }
+
+    public DateOnly Data { get; private set; }
+
+    public string Descricao { get; private set; }
+
+    public string Detalhe { get; private set; }
+
+    public int Quantidade { get; private set; }
+
+    public decimal ValorBase { get; private set; }
+
+    public Guid? RegraId { get; private set; }
+
+    public TipoDeRepasse? TipoDaRegra { get; private set; }
+
+    public decimal? ValorDaRegra { get; private set; }
+
+    public string Regra { get; private set; }
+
+    public decimal Valor { get; private set; }
+
+    public DateTimeOffset? EstornadoEm { get; private set; }
+
+    internal void MarcarEstorno(DateTimeOffset agora) => EstornadoEm = agora;
+
+    private static string Cortar(string texto, int maximo) => texto.Length > maximo ? texto[..maximo] : texto;
+
+    internal static ItemDaProducaoNoFechamento De(Guid fechamentoId, LinhaDaProducao l) => new()
+    {
+        Id = Guid.NewGuid(),
+        FechamentoId = fechamentoId,
+        Origem = l.Origem,
+        ChaveDeOrigem = Cortar(l.ChaveDeOrigem, 120),
+        AgendamentoId = l.AgendamentoId,
+        Data = l.Data,
+        Descricao = Cortar(l.Descricao, 150),
+        Detalhe = Cortar(l.Detalhe, 300),
+        Quantidade = l.Quantidade,
+        ValorBase = l.ValorBase,
+        RegraId = l.RegraId,
+        TipoDaRegra = l.TipoDaRegra,
+        ValorDaRegra = l.ValorDaRegra,
+        Regra = Cortar(l.Regra, 120),
+        Valor = l.Valor,
+    };
+
+    public LinhaDaProducao ComoLinha() => new(Origem, ChaveDeOrigem, AgendamentoId, Data, Descricao, Detalhe, Quantidade, ValorBase, RegraId, TipoDaRegra, ValorDaRegra, Regra, Valor);
+}
