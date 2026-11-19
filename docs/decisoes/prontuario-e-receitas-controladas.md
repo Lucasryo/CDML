@@ -34,6 +34,12 @@ Data: 19/11/2026 · Situação: no sistema (não publicado) · Frente: Clínica 
 
 **A lista** traz as substâncias mais prescritas em consultório, pelo nome genérico. Ficaram de fora as que têm adendo de exceção em associação (codeína, tramadol), que seguem a receita de controle especial. **Conferir com a lista vigente da Anvisa antes de cada publicação**, porque a lista muda por resolução.
 
+**Limite que fica (decisão de 19/11, Clínica CDML):** a conferência é **só pelo nome genérico** (DCB).
+- Nome comercial escrito na receita (por exemplo, uma marca de clonazepam) **não é reconhecido** e passa.
+- Não pus uma lista de marcas: ela nunca fica completa e daria a falsa segurança de que tudo está coberto.
+- O caminho seguro é a busca de medicamentos com a base DCB, que escreve o nome genérico, junto com a orientação a quem prescreve de **escrever o genérico na receita**.
+- Até a DCB entrar, a responsabilidade de não prescrever substância de notificação em papel comum continua sendo do médico. O sistema barra o que reconhece.
+
 **Teste:** `NotificacaoDeReceitaTests`.
 
 **Depois:** a notificação eletrônica depende do SNCR (Anvisa) e da assinatura ICP-Brasil (L3). Isso é decisão do dono, porque tem custo.
