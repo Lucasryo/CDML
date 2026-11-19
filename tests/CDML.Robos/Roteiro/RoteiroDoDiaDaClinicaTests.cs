@@ -315,7 +315,7 @@ public sealed partial class RoteiroDoDiaDaClinicaTests(AmbienteDosRobos ambiente
         {
             await sim.WaitForAsync(new() { State = WaitForSelectorState.Visible, Timeout = 3_000 });
         }
-        catch (PlaywrightException)
+        catch (Exception ex) when (ex is TimeoutException or PlaywrightException)
         {
             return;
         }
