@@ -66,7 +66,7 @@
         var itens = lista.Pagina.Itens;
         <TabelaExtrato TItem="PacienteNaLista" Itens="itens" Chave="p => p.PacienteId" Legenda="Pacientes" TotalDeItens="lista.Pagina.Total" Pagina="lista.Pagina.NumeroDaPagina" PaginaChanged="IrParaAsync" RotuloDoDetalhe="Ficha do paciente" TituloDoDetalhe="p => p.Nome" DetalheGrande="true"
                        TituloDoVazio="Nenhum paciente escolhido" IconeDoVazio="pessoa" TextoDoVazio="Clique num paciente para ver a ficha, as carteirinhas e os próximos horários."
-                       Selecionado="@(_escolhido is { } e ? itens.FirstOrDefault(p => p.PacienteId == e) : null)" SelecionadoChanged="SelecionarAsync">
+                       Selecionado="@(DetalheVisivel && _escolhido is { } e ? itens.FirstOrDefault(p => p.PacienteId == e) : null)" SelecionadoChanged="SelecionarAsync">
             <Cabecalho><th scope="col" class="col-folga">Paciente</th><th scope="col">CPF</th><th scope="col">Telefone</th><th scope="col">Convênio</th><th scope="col">Próximo horário</th></Cabecalho>
             <Linha Context="p">
                 <td class="col-folga"><Celula Sub="@ApoioDoNome(p)"><span class="forte" data-paciente>@p.Nome</span></Celula></td>
@@ -84,8 +84,9 @@
 }
 
 @* ───────────── A ficha (cadastro e edição) ───────────── *@
-<Flutuante Aberto="_form is not null" OnFechar="() => _form = null" Id="paciente" Tipo="lateral lateral--larga" Titulo="@(_editando is null ? "Novo paciente" : "Editar a ficha")"
-           Subtitulo="O que já está no cadastro vem preenchido. Nenhum dado clínico aqui.">
+<Flutuante Aberto="_form is not null" OnFechar="() => _form = null" Id="paciente" Tipo="modal modal--acao modal--detalhe" Titulo="@(_editando is null ? "Novo paciente" : "Editar a ficha")"
+           Subtitulo="Nenhum dado clínico aqui.">
+    <Miniatura><Icone Nome="pessoa" /></Miniatura>
     <ChildContent>
         @if (_form is { } f)
         {
@@ -99,8 +100,10 @@
             else if (_r is { Ok: false } recusa) {<Aviso Tipo="erro" data-recusa>@recusa.Mensagem</Aviso>}
             <section class="secao-do-form" aria-labelledby="pa-ident">
                 <h3 id="pa-ident">Identificação</h3>
+                <div class="grade grade--2">
                 <CampoTexto Rotulo="Nome completo" Id="pa-nome" @bind-Valor="f.Nome" Maximo="200" Erro="@_r?.Erro("Nome")" Dica="@(_r?.Erro("Nome") is null ? "Como no documento." : null)" data-foco />
                 <CampoTexto Rotulo="Nome social" Id="pa-nome-social" @bind-Valor="f.NomeSocial" Maximo="200" Opcional="true" Erro="@_r?.Erro("NomeSocial")" Dica="Como a pessoa quer ser chamada. A tela mostra este nome." />
+                </div>
                 <div class="grade grade--3">
                     <CampoData Rotulo="Nascimento" Id="pa-nascimento" Valor="f.Nascimento" ValorChanged="v => f.Nascimento = v" Erro="@_r?.Erro("Nascimento")" Opcional="true" />
                     <CampoTexto Rotulo="CPF" Id="pa-cpf" @bind-Valor="f.Cpf" Numerico="true" Maximo="14" Opcional="true" Erro="@_r?.Erro("Cpf")" />
@@ -113,8 +116,10 @@
                     <CampoTexto Rotulo="Telefone" Id="pa-telefone" @bind-Valor="f.Telefone" Tipo="tel" Maximo="30" Opcional="true" Erro="@_r?.Erro("Telefone")" Exemplo="(00) 90000-0000" />
                     <CampoTexto Rotulo="Outro telefone" Id="pa-telefone2" @bind-Valor="f.TelefoneSecundario" Tipo="tel" Maximo="30" Opcional="true" Erro="@_r?.Erro("TelefoneSecundario")" Dica="Recado ou trabalho." />
                 </div>
+                <div class="grade grade--2">
                 <CampoTexto Rotulo="E-mail" Id="pa-email" @bind-Valor="f.Email" Tipo="email" Maximo="200" Opcional="true" Erro="@_r?.Erro("Email")" />
                 <CampoTexto Rotulo="Endereço" Id="pa-endereco" @bind-Valor="f.Endereco" Maximo="400" Opcional="true" />
+                </div>
                 <fieldset class="pilha g-8" data-consentimento>
                     <legend class="rotulo">Pode receber aviso da clínica por</legend>
                     <div class="linha g-16">
@@ -146,7 +151,7 @@
             }
             else
             {
-                <Botao Tipo="texto" Compacto="true" Icone="mais" OnClick="() => f.Responsavel = string.Empty" data-acao="responsavel">Informar um responsável</Botao>
+                <div class="linha">@* alinhado à esquerda com os campos (nota do UX no #117) *@<Botao Tipo="texto" Compacto="true" Icone="mais" OnClick="() => f.Responsavel = string.Empty" data-acao="responsavel">Informar um responsável</Botao></div>
             }
             <section class="secao-do-form" aria-labelledby="pa-obs">
                 <h3 id="pa-obs">Observação</h3>
@@ -193,8 +198,9 @@
 </Flutuante>
 
 @* ───────────── Mesclar cadastros duplicados ───────────── *@
-<Flutuante Aberto="_mescla is not null" OnFechar="() => _mescla = null" Id="mescla" Tipo="lateral" Titulo="Mesclar cadastros duplicados"
-           Subtitulo="@($"Fica o cadastro de {_mescla?.Fica}. Escolha o duplicado: tudo dele passa para este, e ele fica desativado, com a trilha.")">
+<Flutuante Aberto="_mescla is not null" OnFechar="() => _mescla = null" Id="mescla" Tipo="modal modal--acao modal--detalhe" Titulo="Mesclar cadastros duplicados"
+           Subtitulo="@($"Fica o cadastro de {_mescla?.Fica}. Escolha o duplicado.")">
+    <Miniatura><Icone Nome="usuarios" /></Miniatura>
     <ChildContent>
         @if (_mescla is { } me)
         {
@@ -618,6 +624,10 @@
         _contato = null;
         await LerFichaAsync(id);
     }
+
+    /// <summary>Um pop-out grande por vez: a ficha (editar) e a mescla tomam o lugar do detalhe do paciente; ao fechar, o detalhe
+    /// volta, porque o escolhido continua anotado.</summary>
+    private bool DetalheVisivel => _form is null && _mescla is null;
 
     private void AbrirMescla(FichaDoPaciente f) { _mescla = new FormularioDaMescla { FicaId = f.PacienteId, Fica = f.Dados.NomeSocial ?? f.Dados.Nome }; _rMescla = null; }
 
