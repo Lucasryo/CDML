@@ -8,6 +8,7 @@ using CDML.Aplicacao.Financeiro.Servicos;
 using CDML.Aplicacao.Portas;
 using CDML.Aplicacao.Recepcao;
 using CDML.Dominio.Cadastros;
+using CDML.Dominio.Financeiro;
 
 namespace CDML.Aplicacao.Implantacao;
 
