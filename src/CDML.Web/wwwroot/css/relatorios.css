@@ -1,0 +1,33 @@
+/* CDML · Análise › Relatórios. Só arranjo sobre os componentes do design system (seletor, campo, faixa de números, tabela,
+   gráfico): o seletor do relatório, a linha de filtros, e o relatório com as tabelas uma embaixo da outra. Só var(--…). */
+
+.relatorios__escolha { display: flex; flex-direction: column; gap: var(--esp-16); margin-bottom: var(--esp-24); }
+/* Em 1024 com o menu aberto, as seis pílulas não cabem numa linha: quebram, e nada rola de lado (D11). */
+.relatorios__escolha .segmentado { flex-wrap: wrap; max-width: 100%; }
+.relatorios__escolha, .relatorio, .relatorio__tabela { min-width: 0; }
+.relatorios__filtros { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--larg-160), 1fr)); gap: var(--esp-16); align-items: start; }
+.relatorios__acoes { flex-wrap: wrap; justify-content: flex-end; }
+
+.relatorio { display: flex; flex-direction: column; gap: var(--esp-32); }
+.relatorio__cab-impresso { display: none; }
+.relatorio__grafico { padding: var(--esp-24); display: flex; flex-direction: column; gap: var(--esp-16); }
+.relatorio__tabela h3 { margin: 0; }
+.relatorio__total td { border-top: var(--traco-1) solid var(--cor-borda); }
+.relatorio__avisos { margin: 0; padding-left: var(--esp-16); display: flex; flex-direction: column; gap: var(--esp-4); }
+
+@media print {
+  .relatorios__escolha, .relatorios__acoes, .painel-cab { display: none; }
+  .relatorio { gap: var(--esp-16); }
+  .relatorio__cab-impresso { display: flex; align-items: center; gap: var(--esp-16); padding-bottom: var(--esp-16); border-bottom: var(--traco-1) solid var(--cor-borda); }
+  .relatorio__nome { margin: 0; font-size: var(--texto-20); line-height: var(--linha-32); font-weight: 700; }
+  .relatorio .tabela-caixa { overflow: visible; border-radius: 0; }
+  .relatorio .tabela-rolagem { overflow: visible; }
+  .relatorio__tabela { break-inside: auto; }
+  .relatorio .tabela tr { break-inside: avoid; }
+  .relatorio .tabela thead { display: table-header-group; }
+  .relatorio__grafico { break-inside: avoid; }
+}
+
+/* As cores da legenda, pela ordem da série (as mesmas das barras do GraficoDeBarras). */
+.relatorio__serie--1 { --c: var(--graf-1); }
+.relatorio__serie--2 { --c: var(--graf-6); }

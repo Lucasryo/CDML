@@ -34,6 +34,7 @@ public sealed partial class AvisosSobreAsLeituras(IPainelFinanceiro painel, ICon
     private static readonly IReadOnlyList<(string Chave, string Tom, string Singular, string Plural, string Apoio, string Href)> DoMenu =
     [
         ("autorizacoes", "atencao", "autorização pede ação", "autorizações pedem ação", "Sem senha, vencida ou vencendo", "faturamento/autorizacoes"),
+        ("envio", "erro", "guia perto do prazo de envio", "guias perto do prazo de envio", "Baixe no portal antes que o convênio deixe de aceitar", "faturamento/guias"),
         ("glosas", "atencao", "glosa com prazo de recurso correndo", "glosas com prazo de recurso correndo", "Prazo vencendo ou já vencido", "faturamento/glosas"),
         ("cobranca", "info", "tarefa na régua de cobrança", "tarefas na régua de cobrança", "Mensagens para mandar hoje", "cobranca"),
     ];
