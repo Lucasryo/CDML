@@ -17,6 +17,7 @@ public static class RegistroDasTelas
     {
         servicos.TryAddScoped<Dialogos>();
         servicos.TryAddScoped<Notificacoes>();
+        servicos.TryAddScoped<Telas.Financeiro.MemoriaDaDmed>();
         servicos.TryAddScoped<TrocaDeVisao>();
         servicos.TryAddScoped<Moldura.LidosDaCentral>();
         // As telas sobre os serviços reais (Ligacoes/: só tradução). Cada chamada abre o próprio escopo (PorOperacao):
@@ -65,12 +66,15 @@ public static class RegistroDasTelas
         Ligar<IFaltasNaTela, Ligacoes.FaltasSobreOMotor>(servicos);
         Ligar<IReciboAnualNaTela, Ligacoes.ReciboAnualSobreOMotor>(servicos);
         Ligar<IConsultorioNaTela, Ligacoes.ConsultorioSobreOMotor>(servicos);
+        Ligar<IDmedNaTela, Ligacoes.DmedSobreOMotor>(servicos);
         Ligar<IExportacaoNaTela, Ligacoes.ExportacaoSobreOMotor>(servicos);
+        Ligar<IDadosDoPacienteNaTela, Ligacoes.DadosDoPacienteSobreOMotor>(servicos);
         Ligar<IConsultorioV8NaTela, Ligacoes.ConsultorioV8SobreOMotor>(servicos);
         Ligar<IImportacaoNaTela, Ligacoes.ImportacaoSobreOMotor>(servicos);
         Ligar<IDocumentosNaTela, Ligacoes.DocumentosSobreOMotor>(servicos);
         Ligar<IClinicoNaTela, Ligacoes.ClinicoSobreOMotor>(servicos);
         Ligar<ITriagemNaTela, Ligacoes.TriagemSobreOMotor>(servicos);
+        Ligar<ISalaNaTela, Ligacoes.SalaSobreOMotor>(servicos);
         // A central de avisos fala com os contratos acima (já um escopo por chamada): vale igual no real e na prévia.
         servicos.TryAddScoped<IAvisosDaCentral, Ligacoes.AvisosSobreAsLeituras>();
         // A primeira configuração também só lê os contratos das telas de Cadastros: real e prévia iguais.
@@ -134,7 +138,10 @@ public static class RegistroDasTelas
         servicos.TryAddSingleton<IGeradorDePix, PixDaPrevia>();
         // A recepção na prévia roda o MOTOR de verdade (serviços da recepção e o rascunho da guia) sobre dados fictícios em memória.
         servicos.AddSingleton<RecepcaoDaPrevia>();
+        servicos.AddScoped<CDML.Aplicacao.Financeiro.Estoque.IServicoDeEstoque>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Estoque(sp));
+        servicos.AddScoped<CDML.Aplicacao.Financeiro.Nfse.IServicoDaNfse>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Nfse(sp));
         servicos.AddScoped<IPacientesNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Pacientes(sp));
+        servicos.AddScoped<CDML.Aplicacao.Analise.Relatorios.ICentralDeRelatorios>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Relatorios(sp));
         servicos.AddScoped<IAgendaNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Agenda(sp));
         servicos.AddScoped<IFilaNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Fila(sp));
         servicos.AddScoped<IRecepcaoV8ANaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().V8A(sp));
@@ -154,13 +161,17 @@ public static class RegistroDasTelas
         // O consultório na prévia: a fila e os atos passam pela recepção da prévia; o prontuário fica em memória.
         servicos.AddSingleton<ConsultorioDaPrevia>();
         servicos.AddScoped<IConsultorioNaTela>(sp => sp.GetRequiredService<ConsultorioDaPrevia>().Servico(sp));
+        servicos.AddScoped<IDmedNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Dmed(sp));
         servicos.AddScoped<IImportacaoNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Importacao(sp));
         servicos.AddScoped<IExportacaoNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Exportacao(sp));
+        servicos.AddScoped<IDadosDoPacienteNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().DadosDoPaciente(sp));
         servicos.AddSingleton<ConsultorioV8DaPrevia>();
         servicos.AddScoped<IConsultorioV8NaTela>(sp => sp.GetRequiredService<ConsultorioV8DaPrevia>().Servico(sp));
         servicos.AddScoped<IDocumentosNaTela>(sp => sp.GetRequiredService<ConsultorioDaPrevia>().Documentacao(sp));
         servicos.AddSingleton<ClinicoDaPrevia>();
         servicos.AddScoped<IClinicoNaTela>(sp => sp.GetRequiredService<ClinicoDaPrevia>().Servico(sp));
+        servicos.AddSingleton<SalaDaPrevia>();
+        servicos.AddScoped<ISalaNaTela>(sp => sp.GetRequiredService<SalaDaPrevia>().Servico(sp));
         servicos.AddSingleton<TriagemDaPrevia>();
         servicos.AddScoped<ITriagemNaTela>(sp => sp.GetRequiredService<TriagemDaPrevia>().Servico(sp));
         return servicos;

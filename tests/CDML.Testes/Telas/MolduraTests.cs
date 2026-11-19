@@ -1,4 +1,4 @@
-using Bunit;
+﻿using Bunit;
 using Microsoft.Extensions.DependencyInjection;
 using CDML.Web.Components.Layout;
 using CDML.Web.Moldura;
@@ -10,6 +10,8 @@ namespace CDML.Testes.Telas;
 
 public class MolduraTests : ContextoDasTelas
 {
+    private static readonly string[] ItensDaAnalise = ["indicadores", "relatorios"];
+
     private static readonly string[] OrdemDosModulos = ["Início", "Recepção", "Consultório", "Particular", "Financeiro", "Faturamento", "Gestão", "Análise", "Cadastros"];
 
     private IRenderedComponent<MainLayout> Moldura() => RenderComponent<MainLayout>(p => p.Add(x => x.Body, (RenderFragment)(b => b.AddMarkupContent(0, "<h1>Conteúdo</h1>"))));
@@ -23,16 +25,14 @@ public class MolduraTests : ContextoDasTelas
         m.FindAll(".trilho, .trilho__item").Should().BeEmpty("uma sidebar só (pedido do dono, 16/11/2026)");
         m.FindAll("nav").Should().ContainSingle();
         m.FindAll(".nav__secao").Select(t => t.GetAttribute("data-secao")).Should().Equal(OrdemDosModulos, "o particular vem antes do convênio (rumo v7)");
-        MenuDoSistema.Grupos.Single(g => g.Titulo == "Análise").Should().Match<GrupoDoMenu>(g => g.Icone == "barras" && g.Subtitulo == "Números" && g.Itens.Single().Href == "indicadores");
+        MenuDoSistema.Grupos.Single(g => g.Titulo == "Análise").Should().Match<GrupoDoMenu>(g => g.Icone == "barras" && g.Subtitulo == "Números" && g.Itens.Select(i => i.Href).SequenceEqual(ItensDaAnalise));
         var atual = m.Find(".nav__secao-cab[data-atual=true]");
         atual.TextContent.Should().Contain("Financeiro");
         atual.GetAttribute("aria-expanded").Should().Be("true");
         m.FindAll(".nav__secao-cab[aria-expanded=true]").Should().ContainSingle("só a seção da tela atual começa aberta");
         m.FindAll(".nav__gaveta[data-aberta=false]").Should().OnlyContain(g => g.HasAttribute("inert"), "item de gaveta fechada fica fora do Tab");
-        var analise = m.Find(".nav__secao[data-secao=Análise] a.nav__secao-cab--solto");
-        analise.GetAttribute("href").Should().Be("indicadores", "grupo de um item só vira item solto");
         m.FindAll(".nav__gaveta[data-aberta=true] .nav__item > span:first-of-type").Select(i => i.TextContent.Trim())
-            .Should().Equal("Contas a receber", "Contas a pagar", "Contas recorrentes", "Conciliação", "Previsão de caixa", "Fluxo e resultado", "Repasses", "Fechamento do mês");
+            .Should().Equal("Contas a receber", "Contas a pagar", "Contas recorrentes", "Conciliação", "Previsão de caixa", "Fluxo e resultado", "Repasses", "Estoque", "Notas fiscais", "Fechamento do mês", "DMED");
         MenuDoSistema.Todos.Select(i => i.Rotulo).Should().Contain(["Caixa do dia", "Régua de cobrança", "Guias", "Início"], "nenhuma tela some do menu");
         var marca = m.Find(".nav__marca .logotipo");
         marca.GetAttribute("aria-label").Should().Be("Centro Médico Lagomar");
@@ -56,8 +56,7 @@ public class MolduraTests : ContextoDasTelas
         m.FindAll(".nav__secao[data-secao=Início] .nav__gaveta, .nav__secao[data-secao=Início] button").Should().BeEmpty();
         JSInterop.Setup<string>("cdml.menu.alternar").SetResult(PreferenciaDoMenu.Recolhido);
         NaFila(m, () => m.Find("[data-alternar-menu]").Click());
-        m.FindAll(".nav__voo[data-voo=Início], .nav__voo[data-voo=Análise]").Should().BeEmpty("recolhido, item solto não abre pop-out");
-        m.Find(".nav__secao[data-secao=Análise] a[data-solto]").GetAttribute("title").Should().Be("Indicadores");
+        m.FindAll(".nav__voo[data-voo=Início]").Should().BeEmpty("recolhido, item solto não abre pop-out");
     }
 
     [Fact]

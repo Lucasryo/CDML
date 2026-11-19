@@ -25,7 +25,7 @@ Data: 19/11/2026 · Situação: no sistema (não publicado) · Frente: Clínica 
 **Regra:**
 - A notificação de receita das listas A1, A2 e A3 (amarela) e B1 e B2 (azul) da Portaria SVS/MS 344/1998 tem **numeração dada pela Vigilância Sanitária** e sai do talonário oficial.
 - O sistema **não emite** essa notificação. A receita simples e a receita de controle especial com uma dessas substâncias são **recusadas**, com a frase: "preencha à mão no talonário da clínica e tire este item daqui".
-- Não há "emitir mesmo assim": é exigência sanitária, não alerta clínico.
+- Não há "emitir mesmo assim": é exigência sanitária, não alerta clínico. Vale para o que o sistema reconhece: a conferência é pelo nome do princípio ativo; o nome comercial passa, e o médico confere (ver o limite abaixo).
 - A receita de controle especial (branca, duas vias, listas C) continua saindo.
 
 **Onde mora:**
