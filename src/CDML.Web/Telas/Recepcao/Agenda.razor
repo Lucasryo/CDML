@@ -121,7 +121,7 @@
                 {
                     <CampoEscolha @ref="_campoHora" Rotulo="Horário livre" Id="ag-hora" Opcoes="EscolhaDeHorario()" Grade="true" Busca="false" Valor="@g.Hora"
                                   ValorChanged="v => { g.Hora = v; g.Previa = null; g.Sugerido = false; }" Erro="@_rForm?.Erro("Inicio")" Escolha="Escolha o horário"
-                                  Vazio="@(g.ProfissionalId is null ? "Escolha o profissional primeiro" : "Sem horário livre")"
+                                  Vazio="@(g.ProfissionalId is null ? "Falta o profissional" : "Sem horário livre")"
                                   Dica="@(g.Sugerido ? "O próximo horário livre. Troque se o paciente preferir." : _livres.Count == 0 && g.ProfissionalId is not null && g.Data is not null ? "Nenhum horário livre neste dia: use Achar horário, outro dia ou o encaixe." : null)" />
                 }
             </div>
