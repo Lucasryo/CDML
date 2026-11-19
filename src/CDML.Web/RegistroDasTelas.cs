@@ -17,6 +17,7 @@ public static class RegistroDasTelas
     {
         servicos.TryAddScoped<Dialogos>();
         servicos.TryAddScoped<Notificacoes>();
+        servicos.TryAddScoped<Telas.Financeiro.MemoriaDaDmed>();
         servicos.TryAddScoped<TrocaDeVisao>();
         servicos.TryAddScoped<Moldura.LidosDaCentral>();
         // As telas sobre os serviços reais (Ligacoes/: só tradução). Cada chamada abre o próprio escopo (PorOperacao):

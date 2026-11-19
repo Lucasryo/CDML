@@ -7,6 +7,8 @@
 @inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject Notificacoes Notificacoes
+@inject Dialogos Dialogos
+@inject MemoriaDaDmed Memoria
 @inject ILogger<TelaDaDmed> Log
 @inject IJSRuntime JS
 @* Financeiro › DMED (Declaração de Serviços Médicos e de Saúde): o que o particular recebeu no balcão no ano, por quem pagou, e
@@ -67,15 +69,19 @@
                 <CampoTexto Rotulo="Nome de quem preenche" Id="dmed-nome-pre" @bind-Valor="_f.NomePreenchedor" Maximo="60" Erro="@_r?.Erro("NomePreenchedor")" />
                 <CampoTexto Rotulo="DDD" Id="dmed-ddd" Numerico="true" Maximo="2" @bind-Valor="_f.Ddd" Erro="@_r?.Erro("Ddd")" />
                 <CampoTexto Rotulo="Telefone" Id="dmed-tel" Numerico="true" Maximo="9" @bind-Valor="_f.Telefone" Erro="@_r?.Erro("Telefone")" />
-                <CampoTexto Rotulo="E-mail" Id="dmed-email" Tipo="email" Opcional="true" Maximo="50" @bind-Valor="_f.Email" />
+                <CampoTexto Rotulo="E-mail" Id="dmed-email" Tipo="email" Opcional="true" Maximo="50" @bind-Valor="_f.Email" Erro="@_r?.Erro("Email")" />
             </div>
             @if (_r?.Erro("Ano") is { } ea) {<Aviso Tipo="atencao" data-dmed-ano-recusado>@ea</Aviso>}
+            @if (c.Pendencias.Count > 0)
+            {
+                <Aviso Tipo="atencao" data-dmed-pendentes>@Pessoas(c.Pendencias.Count) com pendência @(c.Pendencias.Count == 1 ? "fica" : "ficam") fora do arquivo até completar a ficha.</Aviso>
+            }
             <div class="linha g-8 linha--quebra">
                 @if (Usuario.Pode(P.Exportar))
                 {
                     <Botao Tipo="principal" Icone="baixar" OnClick="GerarAsync" RotuloAoGravar="Gerando…" data-acao="gerar-dmed">Gerar arquivo</Botao>
                 }
-                <span class="t-12 suave">O contador importa no PGD Dmed e transmite. Nada é enviado à Receita daqui.</span>
+                <span class="t-12 suave">Nada é enviado à Receita daqui: o contador importa no PGD Dmed e transmite.</span>
             </div>
         </section>
         break;
@@ -87,13 +93,15 @@
     private EstadoDaLeitura _estado = EstadoDaLeitura.Carregando;
     private ConferenciaDaDmed? _conferencia;
     private ResultadoDaAcao? _r;
-    private readonly Formulario _f = new();
+    private MemoriaDaDmed.Formulario _f => Memoria.Declarante;
 
     protected override Task OnInitializedAsync()
     {
-        var atual = Relogio.Hoje.Year;
-        _anos = Enumerable.Range(0, 4).Select(i => atual - i).Select(a => new Opcao(a.ToString(Formato.PtBr), a.ToString(Formato.PtBr))).ToList();
-        _ano = atual - 1; // a DMED entregue em fevereiro é do ano anterior
+        // Só os anos que o leiaute aceita: do mais recente que o PGD recebe para trás, no máximo quatro.
+        var ultimo = Math.Min(Relogio.Hoje.Year - 1, CDML.Dominio.Financeiro.Dmed.AnoDeReferencia - 1);
+        _anos = Enumerable.Range(0, 4).Select(i => ultimo - i).Where(a => a >= CDML.Dominio.Financeiro.Dmed.PrimeiroAnoCalendario)
+            .Select(a => new Opcao(a.ToString(Formato.PtBr), a.ToString(Formato.PtBr))).ToList();
+        _ano = Memoria.Ano is { } lembrado && _anos.Any(o => o.Valor == lembrado.ToString(Formato.PtBr)) ? lembrado : ultimo; // a DMED entregue em fevereiro é do ano anterior
         return CarregarAsync();
     }
 
@@ -101,6 +109,7 @@
     {
         if (!int.TryParse(ano, out var a) || a == _ano) return;
         _ano = a;
+        Memoria.Ano = a;
         _r = null;
         await CarregarAsync();
     }
@@ -122,29 +131,31 @@
 #pragma warning restore CA1031
     }
 
+    private static string Pessoas(int n) => n == 1 ? "1 pessoa" : $"{n} pessoas";
+
     private async Task GerarAsync()
     {
+        if (_conferencia is { Pendencias.Count: > 0 } c
+            && !await Dialogos.ConfirmarAsync($"Gerar sem {Pessoas(c.Pendencias.Count)}?",
+                $"Quem tem pendência fica fora do arquivo. Completar a ficha antes evita uma retificadora depois.", "Gerar sem elas"))
+        {
+            return;
+        }
+
         var g = await Servico.GerarAsync(_ano, new DeclaranteDaDmed(_f.Cnpj ?? string.Empty, _f.Nome ?? string.Empty, _f.CpfResponsavel ?? string.Empty,
             string.IsNullOrWhiteSpace(_f.Cnes) ? null : _f.Cnes, _f.CpfPreenchedor ?? string.Empty, _f.NomePreenchedor ?? string.Empty, _f.Ddd ?? string.Empty,
             _f.Telefone ?? string.Empty, string.IsNullOrWhiteSpace(_f.Email) ? null : _f.Email));
         _r = g.Resultado;
         if (!_r.Ok || g.Arquivo is not { } a) return;
         try { await JS.InvokeVoidAsync("cdml.baixar", $"dmed-{_ano}.txt", "text/plain", Convert.ToBase64String(a.Bytes)); }
-        catch (JSException) { }
+        catch (JSException ex)
+        {
+            Log.LogWarning(ex, "DMED: download não aconteceu");
+            Notificacoes.Erro("O arquivo foi montado, mas o navegador não baixou. Tente de novo.");
+            return;
+        }
+
         Notificacoes.Sucesso(_r.Mensagem);
         _r = null;
-    }
-
-    private sealed class Formulario
-    {
-        public string? Cnpj { get; set; }
-        public string? Nome { get; set; }
-        public string? CpfResponsavel { get; set; }
-        public string? Cnes { get; set; }
-        public string? CpfPreenchedor { get; set; }
-        public string? NomePreenchedor { get; set; }
-        public string? Ddd { get; set; }
-        public string? Telefone { get; set; }
-        public string? Email { get; set; }
     }
 }

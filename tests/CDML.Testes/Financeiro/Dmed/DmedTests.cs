@@ -67,4 +67,14 @@ public class DmedTests
         bytes.Take(4).Should().Equal(Encoding.ASCII.GetBytes("Dmed"));
         Encoding.Latin1.GetString(bytes).Should().Contain("João Exemplo");
     }
+
+    [Theory]
+    [InlineData("contador")]
+    [InlineData("contador@exemplo")]
+    [InlineData("conta dor@exemplo.invalid")]
+    public void E_mail_de_quem_preenche_errado_e_recusado_no_campo(string email)
+    {
+        var acao = () => Gerador.Gerar(2025, Clinica with { Email = email }, [Proprio("Ana Exemplo Souza", "529.982.247-25", 280m)]);
+        acao.Should().Throw<RegraVioladaException>().Which.Campo.Should().Be("email");
+    }
 }

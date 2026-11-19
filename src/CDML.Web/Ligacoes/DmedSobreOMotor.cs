@@ -13,7 +13,7 @@ public sealed class DmedSobreOMotor(IServicoDaDmed servico) : IDmedNaTela
     {
         var r = await servico.GerarAsync(ano, declarante, ct);
         return new DmedGerada(Traducao.Acao(r, r.Sucesso && r.Valor is { } a
-            ? $"Arquivo gerado: {a.Responsaveis} responsáveis pelo pagamento. Entregue ao contador para importar no PGD Dmed e transmitir."
+            ? $"Arquivo gerado: {a.Responsaveis} responsáveis pelo pagamento. Entregue ao contador."
             : string.Empty), r.Sucesso ? r.Valor : null);
     }
 }

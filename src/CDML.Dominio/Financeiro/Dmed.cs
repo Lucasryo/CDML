@@ -137,6 +137,8 @@ public static class Dmed
         Exigir(Digitos(d.Ddd) is { Length: 2 }, "O DDD tem 2 números.", "ddd");
         Exigir(Digitos(d.Telefone) is { Length: 8 or 9 }, "O telefone tem 8 ou 9 números.", "telefone");
         Exigir(d.Cnes is null || Digitos(d.Cnes) is { Length: 7 }, "O CNES tem 7 números.", "cnes");
+        Exigir(d.Email is null || (d.Email.Length <= 50 && d.Email.IndexOf('@', StringComparison.Ordinal) is > 0 and var arroba && d.Email.IndexOf('.', arroba) > arroba + 1 && !d.Email.Contains(' ', StringComparison.Ordinal)),
+            "Confira o e-mail (até 50 letras, como contador@exemplo.com.br).", "email");
     }
 
     private static string Linha(params string[] campos) =>
