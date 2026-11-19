@@ -49,6 +49,54 @@ public class DocumentosDoConsultorioTelaTests : ContextoDasTelas
     }
 
     [Fact]
+    public async Task Na_receita_do_popout_a_alergia_pede_confirmacao_dentro_da_janela()
+    {
+        var fila = await Servico.FilaAsync();
+        var aguardando = fila.Linhas.First(l => l.Situacao == SituacaoDoAtendimentoClinico.Aguardando);
+        (await Servico.IniciarAsync(aguardando.AgendamentoId)).Ok.Should().BeTrue();
+        var t = RenderComponent<EmissaoDeDocumentos>();
+        Esperar(t, () => t.FindAll($"[data-paciente='{aguardando.Paciente}']").Count > 0);
+        NaFila(t, () => t.Find($"[data-paciente='{aguardando.Paciente}']").Click());
+        Esperar(t, () => t.FindAll("[data-tipos]").Count == 1);
+
+        NaFila(t, () => t.Find("[data-tipo=receita]").Click());
+        t.FindAll("[data-flutuante=emitir] [data-busca-medicamento]").Should().ContainSingle("a busca da base fica dentro do pop-out");
+        NaFila(t, () => t.Find("[data-campo-itens]").Input("Dipirona 500 mg — 1 comprimido de 6/6 h se dor"));
+        NaFila(t, () => t.Find("[data-acao=emitir-receita]").Click());
+        Esperar(t, () => t.FindAll("[data-flutuante=emitir] [data-alerta-alergia]").Count == 1);
+        t.FindAll("[data-flutuante=emitir] .flutua__pe .botao--principal").Should().BeEmpty("com o alerta aberto, a única porta é Emitir mesmo assim ou Revisar");
+
+        NaFila(t, () => t.Find("[data-acao=emitir-mesmo-assim]").Click());
+        Esperar(t, () => t.FindAll("[data-flutuante=emitir]").Count == 0);
+    }
+
+    [Fact]
+    public async Task O_tipo_escolhido_abre_o_popout_de_acao_com_resumo_ao_vivo_e_cancelar_fecha()
+    {
+        var fila = await Servico.FilaAsync();
+        var aguardando = fila.Linhas.First(l => l.Situacao == SituacaoDoAtendimentoClinico.Aguardando);
+        (await Servico.IniciarAsync(aguardando.AgendamentoId)).Ok.Should().BeTrue();
+        var t = RenderComponent<EmissaoDeDocumentos>();
+        Esperar(t, () => t.FindAll($"[data-paciente='{aguardando.Paciente}']").Count > 0);
+        NaFila(t, () => t.Find($"[data-paciente='{aguardando.Paciente}']").Click());
+        Esperar(t, () => t.FindAll("[data-tipos]").Count == 1);
+
+        NaFila(t, () => t.Find("[data-tipo=atestado]").Click());
+        var janela = t.Find("[data-flutuante=emitir]");
+        janela.ClassList.Should().Contain("modal--acao");
+        janela.GetAttribute("role").Should().Be("dialog");
+        janela.QuerySelector(".flutua__miniatura").Should().NotBeNull("a miniatura é o ícone do tipo de documento");
+        janela.QuerySelectorAll(".botao--principal").Should().ContainSingle("uma ação principal, no rodapé");
+        janela.QuerySelector(".flutua__pe .botao--principal")!.TextContent.Should().Contain("Emitir atestado");
+
+        NaFila(t, () => t.Find("#dc-dias").Input("3"));
+        t.Find("[data-resumo=dias]").TextContent.Should().Contain("3 dias", "o resumo acompanha o campo");
+
+        NaFila(t, () => t.FindAll(".flutua__pe .botao").First(b => b.TextContent.Contains("Cancelar", StringComparison.Ordinal)).Click());
+        t.FindAll("[data-flutuante=emitir]").Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task O_filtro_por_tipo_deixa_so_o_tipo_escolhido_entre_os_emitidos()
     {
         var fila = await Servico.FilaAsync();
