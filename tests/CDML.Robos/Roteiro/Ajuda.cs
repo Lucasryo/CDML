@@ -86,6 +86,25 @@ internal static partial class Ajuda
         return rotulo;
     }
 
+    /// <summary>
+    /// Clica numa aba e espera ela ficar escolhida (aria-selected=true). Logo depois de a tela abrir, ela ainda se redesenha e
+    /// um clique cedo se perde (achado de 19/11: Recados e Recepção do dia ficavam na aba anterior). Até 3 cliques.
+    /// </summary>
+    public static async Task AbaAsync(ILocator aba)
+    {
+        ArgumentNullException.ThrowIfNull(aba);
+        for (var tentativa = 1; tentativa <= 3; tentativa++)
+        {
+            await aba.ClickAsync();
+            var escolhida = await aba.GetAttributeAsync("aria-selected");
+            if (escolhida is null || escolhida == "true") return;
+            await aba.Page.WaitForTimeoutAsync(400 * tentativa);
+            if (await aba.GetAttributeAsync("aria-selected") == "true") return;
+        }
+
+        await Assertions.Expect(aba).ToHaveAttributeAsync("aria-selected", "true");
+    }
+
     /// <summary>A confirmação de ação sem volta (alertdialog), pelo começo do título.</summary>
     public static ILocator Confirmacao(IPage pagina, string comecoDoTitulo) =>
         pagina.GetByRole(AriaRole.Alertdialog).Filter(new() { Has = pagina.GetByRole(AriaRole.Heading, new() { NameRegex = new("^" + Regex.Escape(comecoDoTitulo)) }) });

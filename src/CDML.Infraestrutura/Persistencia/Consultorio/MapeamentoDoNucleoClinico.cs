@@ -70,3 +70,28 @@ internal sealed class MapeamentoDaLeituraDoProntuario : IEntityTypeConfiguration
         Convencoes.AplicarPadroes(b);
     }
 }
+
+/// <summary>A triagem: uma por agendamento (índice único: o duplo clique não grava duas). A versão (xmin) segura duas pessoas triando ao mesmo tempo.</summary>
+internal sealed class MapeamentoDaTriagem : IEntityTypeConfiguration<TriagemDoAtendimento>
+{
+    public void Configure(EntityTypeBuilder<TriagemDoAtendimento> b)
+    {
+        b.ToTable("TriagensDosAtendimentos");
+        b.HasKey(t => t.Id);
+        b.HasOne<CDML.Dominio.Recepcao.Agendamento>().WithMany().HasForeignKey(t => t.AgendamentoId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<Contraparte>().WithMany().HasForeignKey(t => t.PacienteId).OnDelete(DeleteBehavior.Restrict);
+        b.Property(t => t.Queixa).HasMaxLength(TriagemDoAtendimento.QueixaMaxima).IsRequired();
+        b.Property(t => t.Temperatura).HasPrecision(4, 1);
+        b.Property(t => t.Peso).HasPrecision(5, 1);
+        b.Property(t => t.Classificacao).HasConversion<int>();
+        b.Property(t => t.Sugerida).HasConversion<int>();
+        b.Property(t => t.JustificativaAbaixoDoSugerido).HasMaxLength(TriagemDoAtendimento.JustificativaMaxima);
+        b.Property(t => t.Observacao).HasMaxLength(TriagemDoAtendimento.ObservacaoMaxima);
+        b.Property(t => t.RegistradaPorNome).HasMaxLength(200).IsRequired();
+        b.Property(t => t.RegistroNoConselho).HasMaxLength(60).IsRequired();
+        b.HasIndex(t => t.AgendamentoId).IsUnique();
+        b.HasIndex(t => t.PacienteId);
+        Convencoes.Versionar(b);
+        Convencoes.AplicarPadroes(b);
+    }
+}

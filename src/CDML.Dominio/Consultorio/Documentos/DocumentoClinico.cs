@@ -129,6 +129,8 @@ public sealed class DocumentoClinico
                     throw new RegraVioladaException("Escreva o medicamento, a dose e a quantidade (por extenso).", "itens");
                 }
 
+                // A receita de controle especial (branca, duas vias) não substitui a notificação amarela ou azul (L6).
+                RegrasDaNotificacaoDeReceita.Conferir(lista);
                 t = null;
                 break;
         }
