@@ -57,7 +57,7 @@
         }
     }
     <Botao Tipo="principal" Largo="true" OnClick="RegistrarAsync" Desabilitado="@(t is null || _forma is null || _conta is null || valor is not > 0)" RotuloAoGravar="Registrando…" Feito="@_feito" data-acao="confirmar-baixa">
-        @(valor is > 0 && t is not null ? $"Registrar {Formato.Dinheiro(valor.Value)}" : t is null ? "Escolha quem pagou" : "Informe o valor")</Botao>
+        @TextoDoBotao(t, valor)</Botao>
 </PopOut>
 
 @code {
@@ -106,9 +106,19 @@
         _ultima = contraparte is { } c ? await Servico.UltimaVezAsync(c) : null;
         // Como na última vez, quando o serviço sabe; senão, vazio e marcado (nunca um palpite).
         _forma = _ultima?.Forma?.ToString();
-        _conta = _ultima?.ContaFinanceiraId is { } cid && _contas.Any(x => x.Valor == cid.ToString()) ? cid.ToString() : null;
+        _conta = _ultima?.ContaFinanceiraId is { } cid && _contas.Any(x => x.Valor == cid.ToString()) ? cid.ToString()
+            : _contas.Count == 1 ? _contas[0].Valor   // uma conta só: é dado, não palpite (como em Pagar e no Caixa)
+            : null;
         await SugerirRestoAsync();
     }
+
+    /// <summary>O botão diz o que falta, na ordem da frase (UX, rodada dos bots): nunca desabilitado sem dizer por quê.</summary>
+    private string TextoDoBotao(TituloAReceber? t, decimal? valor) =>
+        t is null ? "Escolha quem pagou"
+        : valor is not > 0 ? "Informe o valor"
+        : _forma is null ? "Escolha a forma"
+        : _conta is null ? "Escolha a conta"
+        : $"Registrar {Formato.Dinheiro(valor.Value)}";
 
     private IReadOnlyList<Opcao> OpcoesDeDevedor() => (Escolhas ?? []).Where(x => x.Saldo > 0)
         .Select(x => new Opcao(x.Id.ToString(), $"{x.Devedor} · {Formato.Dinheiro(x.Saldo)}")).ToList();
