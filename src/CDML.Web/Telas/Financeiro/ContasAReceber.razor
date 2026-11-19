@@ -237,8 +237,9 @@ else
             <CampoEscolha Rotulo="Categoria" Id="n-cat" Opcoes="_categorias" Valor="@_nCategoria" ValorChanged="v => _nCategoria = v" Busca="true"
                           Escolha="Escolha a categoria" Procurar="Nome ou grupo" Vazio="O plano de contas não tem categoria de receita"
                           Erro="@_resultadoNovo?.Erro(nameof(ComandoDeNovoTitulo.CategoriaId))" AoCadastrar="CadastrarCategoria" RotuloDoCadastro="Cadastrar categoria" />
-            <div class="grade grade--3">
-                <CampoSelecao Rotulo="Origem" Id="n-origem" Opcoes="OrigensParaLancar" @bind-Valor="_nOrigem" />
+            @* A origem em pílulas na linha dela: três rótulos não cabem num terço da janela sem quebrar. *@
+            <CampoSegmentado Rotulo="Origem" Id="n-origem" Opcoes="OrigensParaLancar" Valor="@_nOrigem" ValorChanged="v => _nOrigem = v" />
+            <div class="grade grade--2">
                 <CampoDinheiro Rotulo="Valor" Id="n-valor" @bind-Valor="_nValor" Erro="@_resultadoNovo?.Erro(nameof(ComandoDeNovoTitulo.Valor))" />
                 <CampoData Rotulo="Vencimento" Id="n-venc" @bind-Valor="_nVencimento" Erro="@_resultadoNovo?.Erro(nameof(ComandoDeNovoTitulo.Vencimento))" />
             </div>

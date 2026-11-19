@@ -17,7 +17,7 @@
                 <CampoTexto Rotulo="CPF ou CNPJ" Id="cnh-doc" @bind-Valor="_documento" Opcional="true" Numerico="true" Erro="@(_r?.Erro("Documento"))" />
             </div>
             <div class="grade grade--2">
-                <CampoSelecao Rotulo="É" Id="cnh-papel" Opcoes="Papeis" @bind-Valor="_papel" />
+                <CampoSegmentado Rotulo="É" Id="cnh-papel" Opcoes="Papeis" Valor="@_papel" ValorChanged="v => _papel = v" />
                 <CampoTexto Rotulo="Telefone" Id="cnh-tel" @bind-Valor="_telefone" Opcional="true" Numerico="true" />
             </div>
             break;
@@ -53,7 +53,7 @@
     [
         new(nameof(PapelDaContraparte.Fornecedor), "Fornecedor"),
         new(nameof(PapelDaContraparte.Cliente), "Paciente"),
-        new(nameof(PapelDaContraparte.ClienteEFornecedor), "Outro (empresa ou pessoa)"),
+        new(nameof(PapelDaContraparte.ClienteEFornecedor), "Outro"),
     ];
 
     private ElementReference _trecho;
