@@ -27,8 +27,22 @@
     return !!(estreita && estreita.matches);
   }
   function estadoDoMenu() { return menuRecolhido() ? 'recolhido' : 'aberto'; }
+  /* D7: sem cookie, o servidor desenha o botão do pé como "aberto", e o CSS já recolheu em 1024. Até o Blazor responder, o
+     leitor de tela ouviria o estado errado. O botão segue o mesmo critério do CSS desde a carga e a cada troca de largura. */
+  function acertarBotaoDoMenu() {
+    var botao = document.querySelector('[data-alternar-menu]');
+    if (!botao) return;
+    var recolhido = menuRecolhido();
+    var rotulo = recolhido ? 'Abrir o menu' : 'Recolher o menu';
+    botao.setAttribute('aria-expanded', recolhido ? 'false' : 'true');
+    botao.setAttribute('aria-label', rotulo);
+    botao.setAttribute('title', rotulo + ' (Ctrl \\)');
+  }
+  acertarBotaoDoMenu();
+  document.addEventListener('DOMContentLoaded', acertarBotaoDoMenu);
   if (estreita && estreita.addEventListener) {
     estreita.addEventListener('change', function () {
+      if (!raiz.getAttribute('data-menu')) acertarBotaoDoMenu();
       if (!raiz.getAttribute('data-menu') && moldura) moldura.invokeMethodAsync('MenuMudou', estadoDoMenu());
     });
   }

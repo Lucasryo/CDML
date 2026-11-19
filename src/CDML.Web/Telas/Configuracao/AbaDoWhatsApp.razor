@@ -26,7 +26,7 @@
         <section class="cartao larg-form pilha g-24" aria-labelledby="whatsapp" data-whatsapp>
             <div class="cartao__cab"><h2 class="cartao__titulo t-14" id="whatsapp">WhatsApp</h2>
                 <span data-situacao-whatsapp><Selo Texto="@rotulo" Tipo="@tom" /></span></div>
-            <p class="suave">Pela API oficial da Meta: a confirmação do horário no dia útil anterior e a oferta de vaga da lista de espera. Só para quem consentiu WhatsApp na ficha e tem celular válido.</p>
+            <p class="suave">API oficial da Meta: confirmação no dia útil anterior e vaga da lista de espera, para quem consentiu e tem celular válido.</p>
 
             <dl class="dados" data-servidor-whatsapp>
                 <dt>Modo</dt><dd>@Modo(w.Modo)</dd>
@@ -59,7 +59,7 @@
             </div>
 
             <div class="pilha g-16" data-modelos><h3 class="t-14 forte">Modelos para cadastrar na Meta</h3>
-                <p class="suave">Cadastre cada um no Gerenciador do WhatsApp com o nome, o idioma, a categoria e o texto exatos. A mensagem só sai depois de a Meta aprovar.</p>
+                <p class="suave">Copie no Gerenciador do WhatsApp exatamente como está. Só sai depois de a Meta aprovar.</p>
                 @foreach (var m in w.Modelos)
                 {
                     <div class="modelo-whatsapp pilha g-8" data-modelo="@m.Nome">
@@ -73,7 +73,7 @@
             </div>
 
             <div class="pilha g-8" data-teste-whatsapp><h3 class="t-14 forte">Testar o envio</h3>
-                <p class="suave">Manda a confirmação com dados de teste (nenhum paciente) para o celular que você digitar. Quando chegar, o último teste passa a "Entregue": é o webhook funcionando.</p>
+                <p class="suave">Uma confirmação com dados fictícios. Quando chegar, o último teste fica "Entregue".</p>
                 @if (Pode)
                 {
                     <CampoTexto Rotulo="Celular" Id="wa-teste" Tipo="tel" Valor="@_numero" ValorChanged="v => _numero = v" Erro="@_rTeste?.Erro("Numero")" Exemplo="(11) 98765-4321" Classe="whatsapp-campo" />

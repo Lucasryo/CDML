@@ -91,15 +91,15 @@ public class RepassesTests
         var lista = await a.Servico<IServicoDeRepasses>().ListarRegrasAsync();
         lista.Select(r => (r.Profissional, r.Alcance, r.Regra, r.Vigente)).Should().BeEquivalentTo(
         [
-            ("Dra. Exemplo Repasse", "Todos os atendimentos", "60% do recebido", true),
-            ("Dra. Exemplo Repasse", "Exame fictício · Convênio Alfa Saúde", "R$ 25,00 por procedimento faturado", true),
+            ("Dra. Exemplo Repasse", "Todos os atendimentos", "60% do recebido nos convênios e do líquido no particular", true),
+            ("Dra. Exemplo Repasse", "Exame fictício · Convênio Alfa Saúde", "R$ 25,00 por procedimento faturado nos convênios", true),
         ]);
         lista.Should().OnlyContain(r => r.CriadaPor == "Renata Gestora");
 
         var repetida = await a.Servico<IServicoDeRepasses>().IncluirRegraAsync(new NovaRegraDeRepasse(c.Profissional, null, null, TipoDeRepasse.Percentual, 70m, BaseDoRepasse.Recebido, new DateOnly(2026, 12, 1)));
         repetida.Sucesso.Should().BeFalse();
         repetida.Campo.Should().Be("vigenteDe");
-        repetida.Mensagem.Should().Contain("já tem regra para este alcance desde 01/08/2026 (60% do recebido)").And.Contain("encerre-a");
+        repetida.Mensagem.Should().Contain("já tem regra para este alcance desde 01/08/2026 (60% do recebido nos convênios e do líquido no particular)").And.Contain("encerre-a");
         (await a.Servico<IServicoDeRepasses>().IncluirRegraAsync(new NovaRegraDeRepasse(c.Profissional, null, "99999999", TipoDeRepasse.Percentual, 10m, BaseDoRepasse.Faturado, new DateOnly(2026, 1, 1))))
             .Campo.Should().Be("procedimento");
         (await a.Servico<IServicoDeRepasses>().IncluirRegraAsync(new NovaRegraDeRepasse(Guid.NewGuid(), null, null, TipoDeRepasse.Percentual, 10m, BaseDoRepasse.Faturado, new DateOnly(2026, 1, 1))))
@@ -111,14 +111,14 @@ public class RepassesTests
         (await a.Servico<IServicoDeRepasses>().EncerrarRegraAsync(geral, new DateOnly(2026, 12, 15))).Mensagem.Should().Contain("já foi encerrada em 30/11/2026");
         (await a.Servico<IServicoDeRepasses>().IncluirRegraAsync(new NovaRegraDeRepasse(c.Profissional, null, null, TipoDeRepasse.Percentual, 70m, BaseDoRepasse.Recebido, new DateOnly(2026, 12, 1)))).Sucesso.Should().BeTrue();
         a.Relogio.Hoje = new DateOnly(2026, 12, 2);
-        (await a.Servico<IServicoDeRepasses>().ListarRegrasAsync()).Select(r => r.Regra).Should().BeEquivalentTo(["70% do recebido", "R$ 25,00 por procedimento faturado"]);
+        (await a.Servico<IServicoDeRepasses>().ListarRegrasAsync()).Select(r => r.Regra).Should().BeEquivalentTo(["70% do recebido nos convênios e do líquido no particular", "R$ 25,00 por procedimento faturado nos convênios"]);
         var todas = await a.Servico<IServicoDeRepasses>().ListarRegrasAsync(incluirEncerradas: true);
         todas.Should().HaveCount(3, "a regra encerrada continua no banco");
         todas.Single(r => r.RegraId == geral).Should().BeEquivalentTo(new { Vigente = false, VigenteAte = (DateOnly?)new DateOnly(2026, 11, 30) });
 
         var trilha = await a.Banco().Set<RegistroDeAuditoria>().Where(r => r.Entidade == nameof(RegraDeRepasse)).OrderBy(r => r.Id).Select(r => new { r.Acao, r.UsuarioNome, r.Resumo }).ToListAsync();
         trilha.Select(t => t.Acao).Should().Equal("repasse.regra.incluida", "repasse.regra.incluida", "repasse.regra.encerrada", "repasse.regra.incluida");
-        trilha[0].Resumo.Should().Be("Regra de repasse de Dra. Exemplo Repasse: 60% do recebido, todos os atendimentos, a partir de 01/08/2026");
+        trilha[0].Resumo.Should().Be("Regra de repasse de Dra. Exemplo Repasse: 60% do recebido nos convênios e do líquido no particular, todos os atendimentos, a partir de 01/08/2026");
         trilha.Should().OnlyContain(t => t.UsuarioNome == "Renata Gestora");
 
         var opcoes = await a.Servico<IServicoDeRepasses>().OpcoesParaRegraAsync();
@@ -150,12 +150,12 @@ public class RepassesTests
             GuiasSemProfissionalCadastrado = 1,
         });
         resumo.Profissionais.Should().Equal(
-            new ProfissionalNoRepasse(c.Profissional, "Dra. Exemplo Repasse", "Clínica geral", 154m, SituacaoDoRepasse.AFechar, 0),
+            new ProfissionalNoRepasse(c.Profissional, "Dra. Exemplo Repasse", "Clínica geral", 154m, SituacaoDoRepasse.AFechar, 0) { DoConvenio = 154m, Atendimentos = 2 },
             new ProfissionalNoRepasse(c.OutroProfissional, "Dr. Exemplo Sem Regra", null, 0m, SituacaoDoRepasse.SemValor, 1));
 
         var previa = await a.Servico<IServicoDeRepasses>().CalcularPreviaAsync(c.Profissional, 2026, 10);
         previa!.Situacao.Should().Be(SituacaoDoRepasse.AFechar);
-        previa.RegraEmFrase.Should().Be("Regras vigentes: 60% do faturado; Exame fictício: 40% do recebido.");
+        previa.RegraEmFrase.Should().Be("Regras vigentes: 60% do faturado nos convênios e do líquido no particular; Exame fictício: 40% do recebido nos convênios e do líquido no particular.");
         previa.Origens.Should().Equal(
             new OrigemDoRepasse("Consulta em consultório", "Convênio Alfa Saúde · 1 guia", BaseDoRepasse.Faturado, 150m, "60%", 90m, 1),
             new OrigemDoRepasse("Exame fictício", "Convênio Alfa Saúde · 1 guia", BaseDoRepasse.Recebido, 160m, "40%", 64m, 1));

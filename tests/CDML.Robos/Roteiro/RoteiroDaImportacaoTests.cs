@@ -1,0 +1,91 @@
+using System.Text;
+using CDML.Robos.Apoio;
+using Microsoft.Playwright;
+using static Microsoft.Playwright.Assertions;
+
+namespace CDML.Robos.Roteiro;
+
+/// <summary>
+/// A implantação pelo menu: Cadastros › Importar planilhas, com um CSV de pacientes e um da tabela do particular escolhidos
+/// no campo de arquivo, como a pessoa faz. Confere a prévia (o que entra, o que já existe, o erro com o motivo) e a gravação.
+/// Em 1366 e em 1024. Com CDML_CAPTURAS=pasta, guarda a captura de cada estado (escolher, prévia, resultado).
+/// </summary>
+public sealed class RoteiroDaImportacaoTests(AmbienteDosRobos ambiente) : RoboBase(ambiente)
+{
+    private const string Robo = "Roteiro · importar planilhas";
+
+    [FatoDoRoteiro]
+    public Task Importa_pacientes_e_precos_com_previa_em_1366() => ImportarAsync(1366);
+
+    [FatoDoRoteiro]
+    public Task Importa_pacientes_e_precos_com_previa_em_1024() => ImportarAsync(1024);
+
+    private Task ImportarAsync(int largura) => RodarAsync($"{Robo} · {largura}", async s =>
+    {
+        var p = s.Pagina;
+        var sufixo = Ajuda.Sufixo();
+        await p.GotoAsync("/");
+        await s.EsperarAsync();
+        await Menu.IrAsync(s, "Cadastros", "Importar planilhas");
+        await Expect(p.Locator("[data-importacao='pacientes']")).ToBeVisibleAsync();
+        await CapturarAsync(p, largura, "1-escolher");
+
+        s.Passo("escolhe a planilha de pacientes");
+        var pacientes = string.Join("\r\n",
+            "Nome;Nascimento;CPF;Telefone;Sexo",
+            $"Olívia Fictícia Prado {sufixo};12/04/1988;;(11) 90000-0101;F",
+            $"Caio Fictício Rezende {sufixo};03/09/1975;;;M",
+            $"Olívia Fictícia Prado {sufixo};12/04/1988;;;",
+            "Sem Data Certa;31/02/1990;;;",
+            ";01/01/2000;;;");
+        await p.SetInputFilesAsync("#imp-arquivo", Arquivo("pacientes.csv", pacientes));
+        await Expect(p.Locator("[data-contagem-da-previa]")).ToBeVisibleAsync();
+        await Expect(p.Locator("[data-prontas]")).ToHaveTextAsync("2");
+        await Expect(p.Locator("[data-linha-previa='5']")).ToContainTextAsync("dd/mm/aaaa");
+        await CapturarAsync(p, largura, "2-previa-pacientes");
+
+        s.Passo("importa as prontas");
+        await p.ClickAsync("[data-acao='importar']");
+        await Expect(p.Locator("[data-resultado]")).ToContainTextAsync("2 pacientes importados");
+        await CapturarAsync(p, largura, "3-resultado-pacientes");
+
+        s.Passo("a mesma planilha de novo: nada entra repetido");
+        await p.SetInputFilesAsync("#imp-arquivo", Arquivo("pacientes.csv", pacientes));
+        await Expect(p.Locator("[data-prontas]")).ToHaveTextAsync("0");
+        await Expect(p.Locator("[data-acao='importar']")).ToBeDisabledAsync();
+        await p.ClickAsync("[data-acao='trocar-arquivo']");
+
+        s.Passo("aba Tabela do particular");
+        await p.GetByRole(AriaRole.Tab, new() { Name = "Tabela do particular" }).ClickAsync();
+        await Expect(p.Locator("[data-importacao='precos']")).ToBeVisibleAsync();
+        var precos = string.Join("\r\n",
+            "Tipo;Descrição;Valor;Código;Desde",
+            $"exame;Exame fictício {sufixo};180,00;4010{sufixo};",
+            "cirurgia;Fora da lista;900,00;;");
+        await p.SetInputFilesAsync("#imp-arquivo", Arquivo("precos.csv", precos));
+        await Expect(p.Locator("[data-prontas]")).ToHaveTextAsync("1");
+        await Expect(p.Locator("[data-linha-previa='3']")).ToContainTextAsync("consulta, retorno ou exame");
+        await CapturarAsync(p, largura, "4-previa-precos");
+        await p.ClickAsync("[data-acao='importar']");
+        await Expect(p.Locator("[data-resultado]")).ToContainTextAsync("1 preço importado");
+
+        s.Passo("arquivo que não é CSV: a frase diz o que fazer");
+        await p.SetInputFilesAsync("#imp-arquivo", new FilePayload { Name = "tabela.xlsx", MimeType = "application/octet-stream", Buffer = [1, 2, 3] });
+        await Expect(p.Locator("[data-falha]")).ToContainTextAsync("Salvar como");
+        await CapturarAsync(p, largura, "5-erro");
+    }, largura);
+
+    private static FilePayload Arquivo(string nome, string conteudo) =>
+        new() { Name = nome, MimeType = "text/csv", Buffer = Encoding.UTF8.GetBytes(conteudo) };
+
+    private static async Task CapturarAsync(IPage p, int largura, string estado)
+    {
+        if (Environment.GetEnvironmentVariable("CDML_CAPTURAS") is not { Length: > 0 } pasta)
+        {
+            return;
+        }
+
+        Directory.CreateDirectory(Path.Combine(pasta, largura.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        await p.ScreenshotAsync(new() { Path = Path.Combine(pasta, largura.ToString(System.Globalization.CultureInfo.InvariantCulture), $"importar-{estado}.png"), FullPage = true });
+    }
+}

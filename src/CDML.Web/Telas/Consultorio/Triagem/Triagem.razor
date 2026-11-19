@@ -43,7 +43,7 @@
         <TabelaExtrato TItem="LinhaDaTriagem" Itens="fila.Linhas" Chave="l => l.AgendamentoId" Legenda="Fila da triagem: primeiro quem não foi triado, depois pelo risco"
                        AtributosDaLinha="AtributosDa" RotuloDoDetalhe="Triagem" TituloDoDetalhe="l => l.Paciente" DetalheGrande="true"
                        Selecionado="Escolhida(fila.Linhas)" SelecionadoChanged="SelecionarAsync">
-            <Cabecalho><th scope="col" class="col-folga">Paciente</th><th scope="col">Profissional e horário</th><th scope="col">Espera</th><th scope="col">Risco</th></Cabecalho>
+            <Cabecalho><th scope="col" class="col-folga">Paciente</th><th scope="col">Profissional e horário</th><th scope="col">Espera desde a chegada</th><th scope="col">Risco</th></Cabecalho>
             <Linha Context="l">
                 <td class="col-folga"><Celula Sub="@Sub(l)"><span class="forte" data-paciente>@l.Paciente</span></Celula></td>
                 <td><Celula Sub="@(l.Horario.ToString("HH\\:mm"))">@l.Profissional</Celula></td>
@@ -51,11 +51,15 @@
                 <td>@if (l.Classificacao is { } c) {<Selo Texto="@RotulosDaTriagem.Rotulo(c)" Tipo="@RotulosDaTriagem.Tom(c)" />} else {<Selo Texto="Sem triagem" Tipo="neutro" />}</td>
             </Linha>
             <MiniaturaDoDetalhe Context="l">@TitulosDoPopout.Iniciais(l.Paciente)</MiniaturaDoDetalhe>
-            <ApoioDoDetalhe Context="l"><span class="suave t-12">@Sub(l) · chegou às @Formato.Hora(l.ChegouEm) · @l.Profissional</span></ApoioDoDetalhe>
+            <ApoioDoDetalhe Context="l"><span class="suave t-12">@Sub(l) · @(l.Alergias is { Count: > 0 } al ? $"Alergias: {string.Join(", ", al)}" : "Sem alergia registrada") · chegou às @Formato.Hora(l.ChegouEm) · @l.Profissional</span></ApoioDoDetalhe>
             <Detalhe Context="l">
                 @if (_carregandoTriagem)
                 {
                     <Esqueleto Tamanho="longo" />
+                }
+                else if (_falhouAnterior)
+                {
+                    <FalhaAoCarregar Titulo="A triagem anterior não foi lida" Texto="Nada foi alterado. Tente de novo antes de assinar, para não triar por cima do que já existe." OnTentarDeNovo="() => SelecionarAsync(l)" />
                 }
                 else if (_anterior is { PodeRefazer: false } feita)
                 {
@@ -64,13 +68,15 @@
                 else
                 {
                     <form id="tr-form" class="pilha g-16" @onsubmit="() => TriarAsync(l)" @onsubmit:preventDefault data-form-triagem>
+                        @if (l.Alergias is { Count: > 0 } al) {<Aviso Tipo="erro" data-alergias-triagem>Alergia registrada: @string.Join(", ", al).</Aviso>}
+                        @if (_anterior is null && l.UltimaAfericaoEm is { } ua) {<p class="t-12 suave" data-ultima-afericao>Peso e altura vieram da última aferição, em @Formato.DataHora(ua): confira.</p>}
                         @if (_anterior is { } a) {<p class="t-12 suave" data-triagem-anterior>Triada às @Formato.Hora(a.RegistradaEm) por @a.RegistradaPor (@a.RegistroNoConselho). Assinar de novo refaz a triagem.</p>}
                         <div class="detalhe-grande__colunas">
                             <section class="detalhe-grande__bloco pilha g-8" aria-label="Sinais vitais">
                                 <h3 class="t-14 forte">Sinais vitais</h3>
                                 <div class="grade-sinais">
-                                    <CampoTexto Rotulo="PA máx." Id="tr-pas" Numerico="true" Valor="@_f.Pas" ValorChanged="v => Mudou(() => _f.Pas = v)" Opcional="true" Exemplo="120" Erro="@Erro("PressaoSistolica")" />
-                                    <CampoTexto Rotulo="PA mín." Id="tr-pad" Numerico="true" Valor="@_f.Pad" ValorChanged="v => Mudou(() => _f.Pad = v)" Opcional="true" Exemplo="80" Erro="@Erro("PressaoDiastolica")" />
+                                    <CampoTexto Rotulo="PA sistólica (mmHg)" Id="tr-pas" Numerico="true" Valor="@_f.Pas" ValorChanged="v => Mudou(() => _f.Pas = v)" Opcional="true" Exemplo="120" Erro="@Erro("PressaoSistolica")" />
+                                    <CampoTexto Rotulo="PA diastólica (mmHg)" Id="tr-pad" Numerico="true" Valor="@_f.Pad" ValorChanged="v => Mudou(() => _f.Pad = v)" Opcional="true" Exemplo="80" Erro="@Erro("PressaoDiastolica")" />
                                     <CampoTexto Rotulo="FC (bpm)" Id="tr-fc" Numerico="true" Valor="@_f.Fc" ValorChanged="v => Mudou(() => _f.Fc = v)" Opcional="true" Exemplo="80" Erro="@Erro("FrequenciaCardiaca")" />
                                     <CampoTexto Rotulo="FR (irpm)" Id="tr-fr" Numerico="true" Valor="@_f.Fr" ValorChanged="v => Mudou(() => _f.Fr = v)" Opcional="true" Exemplo="16" Erro="@Erro("FrequenciaRespiratoria")" />
                                     <CampoTexto Rotulo="Temp. °C" Id="tr-temp" Numerico="true" Valor="@_f.Temp" ValorChanged="v => Mudou(() => _f.Temp = v)" Opcional="true" Exemplo="36,5" Erro="@Erro("Temperatura")" />
@@ -100,9 +106,10 @@
                 }
             </Detalhe>
             <RodapeDoDetalhe Context="l">
-                @if (!_carregandoTriagem && _anterior is not { PodeRefazer: false })
+                <Botao Tipo="secundario" OnClick="() => SelecionarAsync(null)" data-acao="cancelar-triagem">Cancelar</Botao>
+                @if (!_carregandoTriagem && !_falhouAnterior && _anterior is not { PodeRefazer: false })
                 {
-                    <Botao Tipo="principal" form="tr-form" Enviar="true" RotuloAoGravar="Assinando…" data-acao="gravar-triagem">@(_anterior is null ? "Assinar triagem" : "Refazer triagem")</Botao>
+                    <Botao Tipo="principal" form="tr-form" Enviar="true" RotuloAoGravar="Assinando…" data-acao="gravar-triagem">@($"{(_anterior is null ? "Assinar triagem" : "Refazer triagem")} · {RotulosDaTriagem.Rotulo(Classificacao)}")</Botao>
                 }
             </RodapeDoDetalhe>
         </TabelaExtrato>
@@ -132,7 +139,7 @@
     private ResultadoDaAcao? _r;
     private Dictionary<string, string> _errosDeDigitacao = [];
     private ClassificacaoDeRisco _sugerida = ClassificacaoDeRisco.NaoUrgente;
-    private bool _carregandoTriagem, _gravando;
+    private bool _carregandoTriagem, _gravando, _falhouAnterior;
 
     /// <summary>A escolhida pela pessoa ou, sem escolha, a sugerida (o sistema preenche o que sabe).</summary>
     private ClassificacaoDeRisco Classificacao => _f.Classificacao ?? _sugerida;
@@ -151,7 +158,11 @@
         _errosDeDigitacao = [];
         _f = new Formulario();
         _anterior = null;
+        _falhouAnterior = false;
         if (l is null) return;
+        // O sistema preenche o que sabe: peso e altura da última aferição, para conferir.
+        _f.Peso = l.UltimoPeso?.ToString(Formato.PtBr);
+        _f.Alt = l.UltimaAltura?.ToString(Formato.PtBr);
         _carregandoTriagem = true;
         try
         {
@@ -170,7 +181,7 @@
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             Log.LogWarning(ex, "Triagem: a triagem anterior não foi lida");
-            Notificacoes.Erro("A triagem anterior não foi lida. Tente abrir de novo.");
+            _falhouAnterior = true;
         }
         finally
         {

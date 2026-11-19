@@ -1,5 +1,6 @@
 @inject IClinicoNaTela Clinico
 @inject Notificacoes Notificacoes
+@inject Dialogos Dialogos
 @* Alergias e problemas estruturados do paciente (núcleo clínico): os ativos em cima, a alergia primeiro e em cor de erro; adicionar,
    resolver e "registrado por engano" (com motivo) no lugar. Nada se apaga: o que saiu do alerta fica em "Fora do alerta". A
    mesma peça serve ao atendimento e à ficha; quem só lê não vê os botões. *@
@@ -154,6 +155,8 @@
 
     private async Task ResolverAsync(AlergiaOuProblemaNaTela p)
     {
+        if (!await Dialogos.ConfirmarAsync($"Marcar {p.Descricao} como resolvido?",
+                p.Tipo == TipoDeProblema.Alergia ? "Sai das alergias ativas e deixa de alertar na receita." : "Sai dos problemas ativos do paciente.", "Resolver", perigo: true)) return;
         var r = await Clinico.ResolverProblemaAsync(p.Id);
         if (!r.Ok) { Notificacoes.Erro(r.Mensagem); return; }
         Notificacoes.Sucesso(r.Mensagem);

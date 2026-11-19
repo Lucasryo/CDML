@@ -101,8 +101,13 @@
             @if (hoje) {<EsperaDoDiaNaRecepcao />}
         </div>
         @AlertasDaMesa()
-        @if (hoje) {<RetornosAMarcar />}
         <Abas Itens="AbasDaFila(fila)" Ativa="@_aba" AtivaChanged="TrocarAba" Rotulo="Etapas da fila e a mesa do dia" />
+        @* Os retornos a marcar viraram aba (UX, item 4): a fila sobe para cima da dobra em 1024. *@
+        if (_aba == "retornos")
+        {
+            <div class="area-fixa" data-area="retornos"><RetornosAMarcar /></div>
+            break;
+        }
         if (_aba == "profissionais")
         {
             <div class="area-fixa" data-area="profissionais">@ProfissionaisDaMesa()</div>
@@ -466,16 +471,19 @@
         if (_barra is not null) await _barra.LimparAsync();
     }
 
+    private bool _alertasAbertos;
+
     private List<Aba> AbasDaFila(FilaDoDia f) =>
     [
         new("a-chegar", "A chegar", f.Itens.Count(a => a.Aberto)),
         new("na-clinica", "Na clínica", f.Itens.Count(a => a.Situacao is SituacaoDoAgendamento.Chegou or SituacaoDoAgendamento.EmAtendimento)),
         new("a-receber", "A receber", f.Itens.Count(a => a.AReceber && a.Situacao is not (SituacaoDoAgendamento.Agendado or SituacaoDoAgendamento.Confirmado))),
         new("atendidos", "Atendidos", f.Itens.Count(a => a.Situacao == SituacaoDoAgendamento.Atendido)),
-        new("faltas", "Faltas e cancelados", f.Itens.Count(a => a.Situacao is SituacaoDoAgendamento.Faltou or SituacaoDoAgendamento.Cancelado)),
+        new("faltas", "Faltas", f.Itens.Count(a => a.Situacao is SituacaoDoAgendamento.Faltou or SituacaoDoAgendamento.Cancelado)),
         new("todos", "Todos", f.Itens.Count),
         new("linha", "Linha do tempo", _mesa.Dado?.Linha.Linhas.Count ?? 0),
         new("profissionais", "Profissionais", _mesa.Dado?.Profissionais.Count),
+        new("retornos", "Retornos"),
     ];
 
     /// <summary>Na clínica: quem espera, na ordem sugerida de cada profissional; depois quem já está em atendimento.</summary>
@@ -800,7 +808,17 @@
         if (_mesa.Dado is not { } m) return;
         var profissionais = m.Profissionais.Where(p => p.Situacao.PedeAcao).ToList();
         var imprevistos = m.Imprevistos.Where(i => i.Aberto && i.Afetados.Any(a => a.Decidivel)).ToList();
-        if (profissionais.Count + imprevistos.Count == 0) return;
+        var total = profissionais.Count + imprevistos.Count;
+        if (total == 0) return;
+        @* Três ou mais avisos: uma faixa só com o resumo e "Ver e resolver" (UX, item 4); a lista abre no lugar. Até dois, ficam à vista. *@
+        if (total > 2 && !_alertasAbertos)
+        {
+            <FaixaDeAcao Compacta="true" data-alertas-resumo="@total">
+                <ChildContent>@Formato.Quantos(total, "aviso da mesa pede", "avisos da mesa pedem") ação: @string.Join(", ", profissionais.Select(x => x.Nome).Concat(imprevistos.Select(x => x.Profissional)).Distinct()).</ChildContent>
+                <Acao><Botao Tipo="texto" Compacto="true" OnClick="() => _alertasAbertos = true" data-acao="ver-alertas">Ver e resolver</Botao></Acao>
+            </FaixaDeAcao>
+            return;
+        }
         <div class="alertas-da-mesa" data-alertas-da-mesa>
             @foreach (var p in profissionais)
             {

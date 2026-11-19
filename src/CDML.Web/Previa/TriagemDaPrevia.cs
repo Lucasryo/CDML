@@ -46,8 +46,11 @@ public sealed class TriagemDaPrevia
             var linhas = Chegadas.Select(c =>
                 {
                     banco._triagens.TryGetValue(c.AgendamentoId, out var t);
+                    // Dados fictícios: a primeira paciente já foi pesada antes e tem alergia a dipirona.
+                    var primeira = c.AgendamentoId == Chegadas[0].AgendamentoId;
                     return new LinhaDaTriagem(c.AgendamentoId, Guid.Empty, c.Paciente, c.Idade, c.Profissional, c.Horario, agora.AddMinutes(-c.MinutosDesdeAChegada),
-                        c.MinutosDesdeAChegada, c.Nivel, c.Motivos, t?.Classificacao, t?.RegistradaEm);
+                        c.MinutosDesdeAChegada, c.Nivel, c.Motivos, t?.Classificacao, t?.RegistradaEm,
+                        primeira ? 61.5m : null, primeira ? 158 : null, primeira ? agora.AddDays(-40) : null, primeira ? ["Dipirona"] : []);
                 })
                 .OrderBy(l => l.Classificacao is null ? 0 : 1).ThenBy(l => l.Classificacao ?? ClassificacaoDeRisco.NaoUrgente)
                 .ThenByDescending(l => l.NivelDePrioridade).ThenBy(l => l.ChegouEm).ToList();

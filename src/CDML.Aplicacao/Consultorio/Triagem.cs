@@ -36,7 +36,11 @@ public sealed record LinhaDaTriagem(
     int NivelDePrioridade,
     IReadOnlyList<string> Prioridades,
     ClassificacaoDeRisco? Classificacao,
-    DateTimeOffset? TriadoEm);
+    DateTimeOffset? TriadoEm,
+    decimal? UltimoPeso = null,
+    int? UltimaAltura = null,
+    DateTimeOffset? UltimaAfericaoEm = null,
+    IReadOnlyList<string>? Alergias = null);
 
 /// <summary>A fila da triagem: os não triados primeiro (prioridade legal, chegada), depois os triados pela classificação.</summary>
 public sealed record FilaDaTriagem(DateOnly Hoje, IReadOnlyList<LinhaDaTriagem> Linhas)
@@ -138,11 +142,24 @@ public sealed class ServicoDaTriagem(IDadosDoFinanceiro dados, IUsuarioAtual usu
                 A = a, c.Nome, NomeSocial = f == null ? null : f.NomeSocial, Nascimento = f == null ? null : f.DataDeNascimento, Profissional = p.Nome,
                 Classificacao = t == null ? (ClassificacaoDeRisco?)null : t.Classificacao, TriadoEm = t == null ? (DateTimeOffset?)null : t.RegistradaEm,
             }, ct).ConfigureAwait(false);
+        // A última aferição do paciente (peso e altura de uma triagem anterior) e as alergias ativas vêm junto: a enfermagem confere,
+        // não digita de novo (o sistema preenche o que sabe), e vê a alergia antes de qualquer medicação.
+        var pacientes = linhas.Select(l => l.A.PacienteId).Distinct().ToList();
+        var anteriores = (await Dados.ListarAsync(Dados.Ler<TriagemDoAtendimento>()
+                .Where(t => pacientes.Contains(t.PacienteId) && (t.Peso != null || t.Altura != null))
+                .Select(t => new Afericao(t.PacienteId, t.AgendamentoId, t.Peso, t.Altura, t.RegistradaEm)), ct).ConfigureAwait(false))
+            .GroupBy(t => t.PacienteId).ToDictionary(g => g.Key, g => g.OrderByDescending(t => t.RegistradaEm).ToList());
+        var alergias = (await Dados.ListarAsync(Dados.Ler<ProblemaDoPaciente>()
+                .Where(x => pacientes.Contains(x.PacienteId) && x.Tipo == TipoDeProblema.Alergia && x.Situacao == SituacaoDoProblema.Ativo)
+                .Select(x => new { x.PacienteId, x.Descricao }), ct).ConfigureAwait(false))
+            .ToLookup(x => x.PacienteId, x => x.Descricao);
         var agora = Agora;
         var resultado = linhas.Select(l => new LinhaDaTriagem(l.A.Id, l.A.PacienteId, Paciente.NomeParaChamar(l.Nome, l.NomeSocial),
                 l.Nascimento is { } n ? Paciente.Idade(n, hoje) : null, l.Profissional, l.A.Inicio, l.A.ChegouEm!.Value,
                 Math.Max(0, (int)(agora - l.A.ChegouEm.Value).TotalMinutes), (int)RegrasDaFila.Nivel(l.Nascimento, l.A.Prioridade, hoje),
-                RegrasDaFila.Motivos(l.Nascimento, l.A.Prioridade, hoje), l.Classificacao, l.TriadoEm))
+                RegrasDaFila.Motivos(l.Nascimento, l.A.Prioridade, hoje), l.Classificacao, l.TriadoEm,
+                Ultima(anteriores, l.A.PacienteId, l.A.Id)?.Peso, Ultima(anteriores, l.A.PacienteId, l.A.Id)?.Altura,
+                Ultima(anteriores, l.A.PacienteId, l.A.Id)?.RegistradaEm, alergias[l.A.PacienteId].ToList()))
             .OrderBy(l => l.Classificacao is null ? 0 : 1)
             .ThenBy(l => l.Classificacao ?? ClassificacaoDeRisco.NaoUrgente)
             .ThenByDescending(l => l.NivelDePrioridade)
@@ -170,6 +187,12 @@ public sealed class ServicoDaTriagem(IDadosDoFinanceiro dados, IUsuarioAtual usu
         var situacao = await Dados.PrimeiroAsync(Dados.Ler<Agendamento>().Where(x => x.Id == agendamentoId).Select(x => x.Situacao), ct).ConfigureAwait(false);
         return NaTela(t, tria && situacao == SituacaoDoAgendamento.Chegou);
     }
+
+    /// <summary>A aferição mais recente do paciente que não seja a deste agendamento.</summary>
+    private static Afericao? Ultima(Dictionary<Guid, List<Afericao>> anteriores, Guid paciente, Guid agendamento) =>
+        anteriores.TryGetValue(paciente, out var lista) ? lista.FirstOrDefault(x => x.AgendamentoId != agendamento) : null;
+
+    private sealed record Afericao(Guid PacienteId, Guid AgendamentoId, decimal? Peso, int? Altura, DateTimeOffset RegistradaEm);
 
     internal static TriagemNaTela NaTela(TriagemDoAtendimento t, bool podeRefazer) =>
         new(t.Id, t.AgendamentoId, t.Queixa, t.PressaoSistolica, t.PressaoDiastolica, t.FrequenciaCardiaca, t.FrequenciaRespiratoria, t.Temperatura, t.Saturacao,
