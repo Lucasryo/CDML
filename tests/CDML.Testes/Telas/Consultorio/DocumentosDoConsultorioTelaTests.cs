@@ -48,6 +48,32 @@ public class DocumentosDoConsultorioTelaTests : ContextoDasTelas
     }
 
     [Fact]
+    public async Task O_tipo_escolhido_abre_o_popout_de_acao_com_resumo_ao_vivo_e_cancelar_fecha()
+    {
+        var fila = await Servico.FilaAsync();
+        var aguardando = fila.Linhas.First(l => l.Situacao == SituacaoDoAtendimentoClinico.Aguardando);
+        (await Servico.IniciarAsync(aguardando.AgendamentoId)).Ok.Should().BeTrue();
+        var t = RenderComponent<EmissaoDeDocumentos>();
+        Esperar(t, () => t.FindAll($"[data-paciente='{aguardando.Paciente}']").Count > 0);
+        NaFila(t, () => t.Find($"[data-paciente='{aguardando.Paciente}']").Click());
+        Esperar(t, () => t.FindAll("[data-tipos]").Count == 1);
+
+        NaFila(t, () => t.Find("[data-tipo=atestado]").Click());
+        var janela = t.Find("[data-flutuante=emitir]");
+        janela.ClassList.Should().Contain("modal--acao");
+        janela.GetAttribute("role").Should().Be("dialog");
+        janela.QuerySelector(".flutua__miniatura").Should().NotBeNull("a miniatura é o ícone do tipo de documento");
+        janela.QuerySelectorAll(".botao--principal").Should().ContainSingle("uma ação principal, no rodapé");
+        janela.QuerySelector(".flutua__pe .botao--principal")!.TextContent.Should().Contain("Emitir atestado");
+
+        NaFila(t, () => t.Find("#dc-dias").Input("3"));
+        t.Find("[data-resumo=dias]").TextContent.Should().Contain("3 dias", "o resumo acompanha o campo");
+
+        NaFila(t, () => t.FindAll(".flutua__pe .botao").First(b => b.TextContent.Contains("Cancelar", StringComparison.Ordinal)).Click());
+        t.FindAll("[data-flutuante=emitir]").Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task O_filtro_por_tipo_deixa_so_o_tipo_escolhido_entre_os_emitidos()
     {
         var fila = await Servico.FilaAsync();
