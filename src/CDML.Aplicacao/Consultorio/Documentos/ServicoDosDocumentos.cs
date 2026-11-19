@@ -39,14 +39,14 @@ public sealed class ServicoDosDocumentos(IDadosDoFinanceiro dados, IUsuarioAtual
             }
 
             var d = DocumentoClinico.Emitir(at, documento.Tipo, titulo, texto, documento.Especialidade, documento.Cid,
-                documento.CidAutorizadoPeloPaciente, documento.Itens, documento.ModeloId, data, Autor, Agora);
+                documento.CidAutorizadoPeloPaciente, documento.Itens, documento.ModeloId, data, AutorClinico, Agora);
             Dados.Adicionar(d);
             var (pacienteDoDocumento, _) = await PacienteAsync(at.PacienteId, ct).ConfigureAwait(false);
             await CentralDeDocumentos.RegistrarSemSalvarAsync(Dados, RotulosDosDocumentos.ParaCentral(d.Tipo), d.Id, at.Id, at.PacienteId, d.Titulo,
                 CentralDeDocumentos.Conteudo(d.Titulo, pacienteDoDocumento, data,
                     new[] { d.Especialidade is null ? null : $"Para: {d.Especialidade}", d.Texto, d.Cid is null ? null : $"CID {d.Cid}" }.OfType<string>()
                         .Concat(CentralDeDocumentos.Numerados(d.Itens)), Autor.Nome, $"Nº {d.Codigo}"),
-                Autor.Nome, Autor, Agora, ct).ConfigureAwait(false);
+                AutorClinico.Nome, AutorClinico, Agora, ct).ConfigureAwait(false);
             Auditar("consultorio.documento", nameof(AtendimentoClinico), at.Id, $"{RotulosDosDocumentos.Rotulo(d.Tipo)} {d.Codigo} emitido");
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
             return await NaTelaAsync(d, ct).ConfigureAwait(false);

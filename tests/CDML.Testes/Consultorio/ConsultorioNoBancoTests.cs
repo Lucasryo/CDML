@@ -109,6 +109,30 @@ public partial class ConsultorioNoBancoTests
         new("Dor de garganta", "Sem febre medida em casa.", new SinaisVitais(120, 80, 76, 37.4m, 98, 62.5m, 165), texto, "J02.9");
 
     [FatoComBanco]
+    public async Task B50_receita_atestado_alergia_e_central_saem_com_o_nome_do_profissional_e_nao_o_do_usuario()
+    {
+        // Produção de teste (19/11): o usuário se chamava "Medico" e estava ligado ao Dr. Teste Fictício; as folhas saíam com
+        // "Medico" ao lado do CRM certo. Aqui o login "Medico" está ligado à Dra. Ana Exemplo.
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        var ag = await ChegouAsync(c, 14);
+        a.Usuario.Entrar("Medico", DoProfissional, c.Usuario);
+
+        var id = (await Atos(a).IniciarAsync(ag)).Valor;
+        (await Atos(a).PrescreverAsync(id, ["Dipirona 500 mg — 1 comprimido de 6/6 h se dor, por 3 dias"], null)).Sucesso.Should().BeTrue();
+        (await Atos(a).EmitirAtestadoAsync(id, new AtestadoInformado(1, null, false, null))).Sucesso.Should().BeTrue();
+        (await a.Servico<IServicoDoClinico>().AdicionarProblemaAsync(c.Paciente, new AlergiaOuProblemaInformado(TipoDeProblema.Alergia, "Dipirona", GravidadeDaAlergia.Grave)))
+            .Sucesso.Should().BeTrue();
+
+        var banco = a.Banco();
+        (await banco.Set<Prescricao>().SingleAsync()).ProfissionalNome.Should().Be("Dra. Ana Exemplo");
+        (await banco.Set<Atestado>().SingleAsync()).ProfissionalNome.Should().Be("Dra. Ana Exemplo");
+        (await banco.Set<DocumentoNaCentralDeDocumentos>().ToListAsync()).Should().NotBeEmpty().And.OnlyContain(d => d.ProfissionalNome == "Dra. Ana Exemplo");
+        (await banco.Set<ProblemaDoPaciente>().SingleAsync()).RegistradoPorNome.Should().Be("Dra. Ana Exemplo");
+        (await banco.Set<DocumentoNaCentralDeDocumentos>().ToListAsync()).Should().OnlyContain(d => d.EmitidoPorId == c.Usuario, "quem assina na trilha continua sendo o login");
+    }
+
+    [FatoComBanco]
     public async Task Particular_do_chamado_a_finalizacao_deixa_a_cobranca_no_balcao_num_salvamento()
     {
         var c = await CenarioAsync();

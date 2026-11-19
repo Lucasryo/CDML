@@ -35,8 +35,19 @@ public abstract class BaseDoConsultorio(IDadosDoFinanceiro dados, IUsuarioAtual 
             from a in Dados.Ler<AgendaDoProfissional>().Where(a => a.UsuarioId == eu)
             join p in Dados.Ler<Dominio.Faturamento.ProfissionalDaClinica>() on a.Id equals p.Id
             select new { p.Id, p.Nome }, ct).ConfigureAwait(false);
+        _nomeDoProfissional = achado?.Nome;
         return achado is null ? null : (achado.Id, achado.Nome);
     }
+
+    private string? _nomeDoProfissional;
+
+    /// <summary>
+    /// Quem assina o ato clínico (receita, atestado, exame, documento, adendo, alergia, sala): o login (Id, para a trilha) com o
+    /// NOME do profissional ligado (B50: as folhas saíam com "Medico", o nome do usuário, ao lado do CRM certo; a farmácia recusa a
+    /// receita de controle especial). Vale depois de <see cref="ProfissionalDoUsuarioAsync"/> (que todo ato clínico chama ao
+    /// exigir o profissional); sem profissional, o autor de sempre.
+    /// </summary>
+    protected Dominio.Financeiro.Autor AutorClinico => _nomeDoProfissional is { Length: > 0 } nome ? new Dominio.Financeiro.Autor(Usuario.Id, nome) : Autor;
 
     /// <summary>
     /// Lê o prontuário: a permissão e um profissional ligado ao usuário, ou a permissão de ver o consultório de todos (o Master;

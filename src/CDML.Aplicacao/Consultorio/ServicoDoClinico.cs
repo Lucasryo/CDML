@@ -19,7 +19,7 @@ public sealed class ServicoDoClinico(IDadosDoFinanceiro dados, IUsuarioAtual usu
             ArgumentNullException.ThrowIfNull(informado);
             await ExigirProfissionalAsync(ct).ConfigureAwait(false);
             await ObterAsync(Dados.Ler<Contraparte>().Where(c => c.Id == pacienteId), "Paciente não encontrado: recarregue a tela.", null, ct).ConfigureAwait(false);
-            var p = ProblemaDoPaciente.Registrar(pacienteId, informado.Tipo, informado.Descricao, informado.Gravidade, Autor, Agora);
+            var p = ProblemaDoPaciente.Registrar(pacienteId, informado.Tipo, informado.Descricao, informado.Gravidade, AutorClinico, Agora);
             Dados.Adicionar(p);
             Auditar("consultorio.problema", nameof(Contraparte), pacienteId, informado.Tipo == TipoDeProblema.Alergia ? "Alergia registrada" : "Problema registrado");
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
@@ -30,7 +30,7 @@ public sealed class ServicoDoClinico(IDadosDoFinanceiro dados, IUsuarioAtual usu
         ExecutarAsync(PermissoesDoConsultorio.Atender, async () =>
         {
             var p = await ProblemaAsync(problemaId, ct).ConfigureAwait(false);
-            p.Resolver(Autor, Agora);
+            p.Resolver(AutorClinico, Agora);
             Auditar("consultorio.problema-resolvido", nameof(Contraparte), p.PacienteId, p.Tipo == TipoDeProblema.Alergia ? "Alergia marcada como resolvida" : "Problema resolvido");
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
         }, ct);
@@ -39,7 +39,7 @@ public sealed class ServicoDoClinico(IDadosDoFinanceiro dados, IUsuarioAtual usu
         ExecutarAsync(PermissoesDoConsultorio.Atender, async () =>
         {
             var p = await ProblemaAsync(problemaId, ct).ConfigureAwait(false);
-            p.MarcarEngano(motivo, Autor, Agora);
+            p.MarcarEngano(motivo, AutorClinico, Agora);
             Auditar("consultorio.problema-engano", nameof(Contraparte), p.PacienteId, "Item da lista de alergias e problemas registrado por engano", p.MotivoDoEngano);
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
         }, ct);
