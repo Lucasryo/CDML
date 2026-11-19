@@ -129,7 +129,7 @@
             }
             else
             {
-                <CampoSelecao Rotulo="Tipo" Id="ag-tipo" Opcoes="RotulosDaRecepcao.Tipos" Valor="@g.Natureza.ToString()" ValorChanged="v => g.Natureza = Enum.Parse<TipoDeAgendamento>(v ?? nameof(TipoDeAgendamento.Consulta))" Erro="@_rForm?.Erro("Tipo")"
+                <CampoSegmentado Rotulo="Tipo" Id="ag-tipo" Opcoes="RotulosDaRecepcao.Tipos" Valor="@g.Natureza.ToString()" ValorChanged="v => g.Natureza = Enum.Parse<TipoDeAgendamento>(v ?? nameof(TipoDeAgendamento.Consulta))" Erro="@_rForm?.Erro("Tipo")"
                               Dica="Cadastre os tipos de atendimento (Especialidades e exames) para a duração e o preparo virem prontos." />
             }
             </div>
@@ -165,7 +165,7 @@
                     </div>
                     @if (_rForm?.Erro("Dias") is { } erroDias) {<p class="erro-msg"><Icone Nome="erro" /><span>@erroDias</span></p>}
                     <div class="grade grade--2">
-                        <CampoSelecao Rotulo="Repete" Id="ag-frequencia" Opcoes="Frequencias" Valor="@g.ACada.ToString(CultureInfo.InvariantCulture)" ValorChanged="TrocarFrequencia" />
+                        <CampoSegmentado Rotulo="Repete" Id="ag-frequencia" Opcoes="Frequencias" Valor="@g.ACada.ToString(CultureInfo.InvariantCulture)" ValorChanged="TrocarFrequencia" />
                         <CampoTexto Rotulo="Quantas sessões" Id="ag-quantidade" Valor="@g.Quantidade" ValorChanged="v => { g.Quantidade = v; g.Previa = null; }" Numerico="true" Maximo="2"
                                     Erro="@_rForm?.Erro("Quantidade")" Dica="@($"De 2 a {RegrasDaSerie.Maximo}.")" />
                     </div>
@@ -286,7 +286,7 @@
                 </div>
                 @if (_rContato?.Erro("Resultado") is { } er) {<p class="erro-msg"><Icone Nome="erro" /><span>@er</span></p>}
             </fieldset>
-            <CampoSelecao Rotulo="Por onde" Id="ct-meio" Opcoes="Meios" Valor="@c.Meio.ToString()" ValorChanged="v => c.Meio = Enum.Parse<MeioDoContato>(v ?? nameof(MeioDoContato.Telefone))" Erro="@_rContato?.Erro("Meio")" />
+            <CampoEscolha Rotulo="Por onde" Id="ct-meio" Opcoes="@(Meios.Select(OpcaoDeEscolha.De).ToList())" Valor="@c.Meio.ToString()" ValorChanged="v => c.Meio = Enum.Parse<MeioDoContato>(v ?? nameof(MeioDoContato.Telefone))" Erro="@_rContato?.Erro("Meio")" />
             <CampoTexto Rotulo="Observação" Id="ct-observacao" Valor="@c.Observacao" ValorChanged="v => c.Observacao = v" Maximo="200" Opcional="@(c.Resultado != ResultadoDoContato.Outro)"
                         Erro="@_rContato?.Erro("Observacao")" Dica="Com quem falou, o que ficou combinado. Nunca dado clínico." />
             @if (c.Resultado == ResultadoDoContato.Confirmou && c.Agendamento.Situacao == SituacaoDoAgendamento.Agendado) {<p class="t-12 suave">"Confirmou" já confirma a presença no horário.</p>}
@@ -316,7 +316,7 @@
             }
             <div class="grade grade--2">
                 <CampoData Rotulo="A partir de" Id="ah-data" Valor="pr.APartirDe" ValorChanged="v => { pr.APartirDe = v; pr.Achados = null; }" />
-                <CampoSelecao Rotulo="Período" Id="ah-periodo" Opcoes="Periodos" Valor="@(((int)pr.Periodo).ToString(CultureInfo.InvariantCulture))"
+                <CampoSegmentado Rotulo="Período" Id="ah-periodo" Opcoes="Periodos" Valor="@(((int)pr.Periodo).ToString(CultureInfo.InvariantCulture))"
                               ValorChanged="TrocarPeriodoDaProcura" />
             </div>
             <section class="secao-do-form" aria-labelledby="ah-opcoes" data-opcoes-de-horario>
@@ -404,7 +404,7 @@
             </fieldset>
             <div class="grade grade--2">
                 <CampoEscolha Rotulo="Convênio" Id="le-convenio" Opcoes="EscolhaDeConvenio()" Valor="@e.Convenio" ValorChanged="v => e.Convenio = v" Erro="@_rEspera?.Erro("Convenio")" Escolha="Particular ou convênio?" />
-                <CampoSelecao Rotulo="Prioridade" Id="le-prioridade" Opcoes="Prioridades" Valor="@e.Prioridade.ToString()" ValorChanged="v => e.Prioridade = Enum.Parse<PrioridadeDaEspera>(v ?? nameof(PrioridadeDaEspera.Normal))" />
+                <CampoSegmentado Rotulo="Prioridade" Id="le-prioridade" Opcoes="Prioridades" Valor="@e.Prioridade.ToString()" ValorChanged="v => e.Prioridade = Enum.Parse<PrioridadeDaEspera>(v ?? nameof(PrioridadeDaEspera.Normal))" />
             </div>
             <CampoTexto Rotulo="Observação" Id="le-observacao" Valor="@e.Observacao" ValorChanged="v => e.Observacao = v" Maximo="300" Opcional="true" Erro="@_rEspera?.Erro("Observacao")"
                         Dica="Administrativa (como prefere ser avisado). Nunca dado clínico." />
