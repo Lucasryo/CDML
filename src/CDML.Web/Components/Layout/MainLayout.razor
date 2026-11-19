@@ -49,7 +49,7 @@
                             <a class="nav__secao-cab nav__secao-cab--solto" href="@item.Href" aria-current="@(item == _atual ? "page" : null)" data-solto="@item.Rotulo" data-atalho="@item.TeclasDoAtalho" aria-keyshortcuts="@item.TeclasDoAtalho"
                                title="@(_recolhido ? item.Rotulo : null)" aria-label="@(_recolhido ? item.Rotulo : null)">
                                 <span class="nav__secao-icone"><Icone Nome="@(item == soltos[0] ? grupo.Icone : item.Icone)" Classe="icone--20" Cheio="@(item == _atual)" />
-                                    @if (_recolhido && n > 0) {<span class="nav__ponto" data-pendentes="@item.Rotulo"><span class="so-leitor">@n pedem ação</span></span>}
+                                    @if (_recolhido && n > 0) {<span class="nav__ponto nav__ponto--numero" data-pendentes="@item.Rotulo"><span aria-hidden="true">@Numero(n)</span><span class="so-leitor">@n pedem ação</span></span>}
                                 </span>
                                 <span class="nav__secao-nome" aria-hidden="@(_recolhido ? "true" : null)">@(grupo.Itens.Count == 1 ? grupo.Titulo : item.Rotulo)</span>
                                 @if (!_recolhido) {@ContagemDoItem(item)}
@@ -60,7 +60,7 @@
                     {
                         <a class="nav__secao-cab" href="@MenuDoSistema.Entrada(grupo).Href" aria-current="@(atual ? "true" : null)" aria-label="@grupo.Titulo">
                             <span class="nav__secao-icone"><Icone Nome="@grupo.Icone" Classe="icone--20" Cheio="@atual" />
-                                @if (soma > 0) {<span class="nav__ponto" data-pendentes="@grupo.Titulo"><span class="so-leitor">@soma pedem ação</span></span>}
+                                @if (soma > 0) {<span class="nav__ponto nav__ponto--numero" data-pendentes="@grupo.Titulo"><span aria-hidden="true">@Numero(soma)</span><span class="so-leitor">@soma pedem ação</span></span>}
                             </span>
                             <span class="nav__secao-nome" aria-hidden="true">@grupo.Titulo</span>
                         </a>
@@ -107,6 +107,14 @@
             <button type="button" class="nav__recolhe" id="botao-do-menu" data-alternar-menu aria-controls="menu-do-sistema" aria-expanded="@(_recolhido ? "false" : "true")"
                     aria-label="@PreferenciaDoMenu.Rotulo(_recolhido)" aria-keyshortcuts="@PreferenciaDoMenu.AtalhoAria" title="@($"{PreferenciaDoMenu.Rotulo(_recolhido)} ({PreferenciaDoMenu.AtalhoNaTela})")"
                     @onclick="AlternarMenu"><Icone Nome="@(_recolhido ? "menu-abrir" : "menu-recolher")" Classe="icone--20" /><span class="nav__texto">Recolher</span></button>
+            @if (_dicaRecolhida && _recolhido)
+            {
+                @* A dica única da primeira vez que o menu recolhe (UX): diz onde ele ficou e como volta. Some em "Entendi" ou ao abrir. *@
+                <div class="nav__dica" role="status" data-dica-recolhida>
+                    <span>O menu fica aqui. <kbd class="nav__tecla nav__tecla--sempre">@PreferenciaDoMenu.AtalhoNaTela</kbd> abre de novo.</span>
+                    <button type="button" class="link" @onclick="() => _dicaRecolhida = false" data-acao="entendi-dica">Entendi</button>
+                </div>
+            }
         </div>
     </nav>
     <div class="app__conteudo">
@@ -277,6 +285,11 @@
         return InvokeAsync(StateHasChanged);
     }
 
+    private bool _dicaRecolhida;
+
+    /// <summary>A contagem na recolhida: o número, e "99+" acima de 99 (o ponto escondia o tamanho do problema).</summary>
+    private static string Numero(int n) => n > 99 ? "99+" : n.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
     /// <summary>O botão do pé da sidebar e o Ctrl \ (cdml.js): o navegador troca o data-menu e grava o cookie; a moldura acompanha.</summary>
     [JSInvokable]
     public async Task AlternarMenu()
@@ -285,6 +298,16 @@
         catch (JSDisconnectedException) { }
         catch (JSException) { _recolhido = !_recolhido; }
         catch (InvalidOperationException) { _recolhido = !_recolhido; }
+        // A dica aparece uma vez por navegador, na primeira vez que a pessoa recolhe o menu.
+        if (_recolhido)
+        {
+            try { _dicaRecolhida = await JS.InvokeAsync<bool>("cdml.menu.primeiraVez", "dica-recolhida"); }
+            catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException) { _dicaRecolhida = false; }
+        }
+        else
+        {
+            _dicaRecolhida = false;
+        }
         await InvokeAsync(StateHasChanged);
     }
 
