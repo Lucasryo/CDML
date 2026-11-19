@@ -138,6 +138,7 @@ public static class RegistroDasTelas
         // A recepção na prévia roda o MOTOR de verdade (serviços da recepção e o rascunho da guia) sobre dados fictícios em memória.
         servicos.AddSingleton<RecepcaoDaPrevia>();
         servicos.AddScoped<CDML.Aplicacao.Financeiro.Estoque.IServicoDeEstoque>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Estoque(sp));
+        servicos.AddScoped<CDML.Aplicacao.Financeiro.Nfse.IServicoDaNfse>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Nfse(sp));
         servicos.AddScoped<IPacientesNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Pacientes(sp));
         servicos.AddScoped<CDML.Aplicacao.Analise.Relatorios.ICentralDeRelatorios>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Relatorios(sp));
         servicos.AddScoped<IAgendaNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Agenda(sp));

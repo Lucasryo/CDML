@@ -69,6 +69,7 @@ public static class MenuDoSistema
             new("fluxo", "Fluxo e resultado", "fluxo"),
             new("repasses", "Repasses", "repasse"),
             new("estoque", "Estoque", "material"),
+            new("notas-fiscais", "Notas fiscais", "arquivo"),
             new("fechamento", "Fechamento do mês", "cadeado"),
             new("dmed", "DMED", "arquivo"),
         ]),

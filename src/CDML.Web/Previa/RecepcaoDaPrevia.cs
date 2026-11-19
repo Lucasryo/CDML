@@ -172,6 +172,13 @@ public sealed partial class RecepcaoDaPrevia
         return new CDML.Aplicacao.Financeiro.Estoque.ServicoDeEstoque(dados, usuario, relogio);
     }
 
+    /// <summary>A NFS-e na prévia: o motor de verdade sobre os pagamentos fictícios.</summary>
+    public CDML.Aplicacao.Financeiro.Nfse.IServicoDaNfse Nfse(IServiceProvider sp)
+    {
+        var (dados, usuario, relogio) = Partes(sp);
+        return new CDML.Aplicacao.Financeiro.Nfse.ServicoDaNfse(dados, usuario, relogio);
+    }
+
     private static IGeradorDePix Pix(IServiceProvider sp) => sp.GetService<IGeradorDePix>() ?? new CDML.Integracoes.Pix.GeradorDePixEstatico();
 
     private (DadosEmMemoria, IUsuarioAtual, IRelogio) Partes(IServiceProvider sp)
@@ -186,6 +193,7 @@ public sealed partial class RecepcaoDaPrevia
                 SemearAniversarios(_dados, relogio.Hoje, relogio.Agora);
                 RecibosDaPrevia.Semear(_dados, relogio.Hoje);
                 EstoqueDaPrevia.Semear(_dados, relogio.Hoje, relogio.Agora);
+                _dados.Por(ConfiguracaoDaNfse.Definir(null, "4.01", "040101", 2m, "Serviço médico: {atendimento}", new Autor(null, "Joana Exemplo"), relogio.Agora));
             }
         }
 
