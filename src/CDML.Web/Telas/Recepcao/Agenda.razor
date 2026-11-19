@@ -72,6 +72,7 @@
    preparo), à direita QUANDO e COMO (dia, horário, encaixe ou série, convênio, observação). Nada fica abaixo da dobra em 1366. *@
 <Flutuante Aberto="_form is not null" OnFechar="() => _form = null" Id="agendar" Tipo="modal modal--acao modal--detalhe" Titulo="@TituloDoFormulario()"
            Subtitulo="@SubtituloDoFormulario()">
+    <Miniatura><Icone Nome="calendario" /></Miniatura>
     <ChildContent>
         @if (_form is { Marcada: { } feita } f)
         {
