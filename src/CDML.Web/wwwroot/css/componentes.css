@@ -151,7 +151,7 @@ kbd { display: inline-grid; place-items: center; min-width: var(--esp-24); heigh
 .nav__item > span:first-of-type { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nav__item:hover { background: var(--cor-hover); color: var(--cor-texto); text-decoration: none; }
 .nav__item[aria-current="page"], .nav__secao-cab--solto[aria-current="page"] { background: var(--cor-acao-suave); color: var(--cor-acao-texto); font-weight: var(--peso-forte); }
-.nav__item[aria-current="page"]::before, .nav__secao-cab--solto[aria-current="page"]::before { content: ""; position: absolute; left: 0; top: var(--esp-8); bottom: var(--esp-8); width: var(--esp-4); border-radius: var(--raio-pilula); background: var(--cor-acao); }
+.nav__item[aria-current="page"]::before, .nav__secao-cab--solto[aria-current="page"]::before { content: ""; position: absolute; left: 0; top: var(--esp-8); bottom: var(--esp-8); width: var(--indicador-ativo); border-radius: var(--raio-pilula); background: var(--cor-acao); }
 .nav__item[aria-disabled="true"] { color: var(--cor-texto-suave); cursor: default; }
 .nav__item[aria-disabled="true"]:hover { background: none; color: var(--cor-texto-suave); }
 .nav__fase { font: var(--tipo-rotulo); padding: 0 var(--esp-8); border-radius: var(--raio-chip); background: var(--cor-superficie-3); color: var(--cor-texto-suave); }
@@ -162,7 +162,8 @@ kbd { display: inline-grid; place-items: center; min-width: var(--esp-24); heigh
 .app--recolhida .nav__secao-cab { flex-direction: column; justify-content: center; gap: var(--esp-4); width: 100%; height: var(--alt-64); padding: 0; text-align: center; }
 .app--recolhida .nav__secao-cab .nav__secao-nome { flex: none; width: 100%; font: var(--tipo-rotulo); color: var(--cor-texto-suave); }
 .app--recolhida .nav__secao-cab[aria-current="true"], .app--recolhida .nav__secao-cab[aria-current="page"] { background: var(--cor-acao-suave); }
-.app--recolhida .nav__secao-cab--solto[aria-current="page"]::before { content: none; }
+/* Recolhida: o mesmo indicador do aberto (fundo + barra de 4 px à esquerda), no grupo do item aberto e no item solto. */
+.app--recolhida .nav__secao-cab:is([aria-current="true"], [aria-current="page"])::before { content: ""; position: absolute; left: calc(-1 * var(--esp-8)); top: var(--esp-16); bottom: var(--esp-16); width: var(--indicador-ativo); border-radius: var(--raio-pilula); background: var(--cor-acao); }
 .app--recolhida .nav__secao-cab:is([aria-current="true"], [aria-current="page"]) :is(.nav__secao-icone, .nav__secao-nome) { color: var(--cor-acao-texto); }
 .nav__ponto { position: absolute; top: calc(-1 * var(--esp-4)); right: calc(-1 * var(--esp-4)); width: var(--esp-8); height: var(--esp-8); border-radius: var(--raio-pilula); background: var(--cor-hoje-vivo); }
 /* O pop-out lateral da recolhida: preso à janela, na altura do ícone (posição estática), ao lado da sidebar. A borda
@@ -321,6 +322,8 @@ textarea.entrada { height: auto; min-height: var(--alt-120); padding: var(--esp-
 .filtro .num { color: var(--cor-texto-suave); font-weight: var(--peso-normal); }
 .filtro[aria-pressed="true"] { background: var(--cor-acao-suave); border-color: var(--cor-acao-suave); color: var(--cor-acao-texto); }
 .filtro[aria-pressed="true"] .num { color: var(--cor-acao-texto); }
+/* O chip escolhido: fundo lagoa clara + o ponto de 8 px na cor de ação (o indicador do item ativo no componente pílula). */
+.filtro[aria-pressed="true"]::before { content: ""; flex: none; width: var(--indicador-ponto); height: var(--indicador-ponto); margin-left: calc(-1 * var(--esp-4)); border-radius: var(--raio-pilula); background: var(--cor-acao); }
 .filtro .icone { color: var(--cor-texto-suave); }
 .busca { position: relative; display: block; min-width: var(--larg-240); }
 .busca--larga { width: var(--larg-400); max-width: 100%; }
@@ -381,7 +384,7 @@ textarea.entrada { height: auto; min-height: var(--alt-120); padding: var(--esp-
 .segmentado--abas { align-self: stretch; display: flex; gap: var(--esp-24); border-bottom: var(--traco-1) solid var(--cor-borda); }
 .segmentado--abas .segmento { height: var(--controle-40); padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--cor-texto-suave); font-weight: var(--peso-medio); gap: var(--esp-4); }
 .segmentado--abas .segmento:hover { color: var(--cor-texto); }
-.segmentado--abas .segmento[aria-selected="true"], .segmentado--abas .segmento[aria-current="page"] { background: transparent; color: var(--cor-texto); font-weight: var(--peso-forte); box-shadow: inset 0 calc(-1 * var(--traco-2)) 0 var(--cor-acao); }
+.segmentado--abas .segmento[aria-selected="true"], .segmentado--abas .segmento[aria-current="page"] { background: transparent; color: var(--cor-texto); font-weight: var(--peso-forte); box-shadow: inset 0 calc(-1 * var(--indicador-ativo)) 0 var(--cor-acao); }
 .segmentado--abas .segmento[aria-selected="true"] .suave, .segmentado--abas .segmento[aria-current="page"] .suave { color: var(--cor-texto); }
 /* Abas da tela com uma ação à direita, no mesmo fio (Convênio aberto: "Incluir procedimento" na aba da tabela). */
 .abas-e-acao { display: flex; align-items: center; justify-content: space-between; gap: var(--esp-16); border-bottom: var(--traco-1) solid var(--cor-borda); }
@@ -481,7 +484,7 @@ textarea.entrada { height: auto; min-height: var(--alt-120); padding: var(--esp-
 .tabela tbody tr { transition: background-color var(--mov-rapido) var(--curva-padrao); }
 .tabela tbody tr:last-child td { border-bottom: 0; }
 .tabela tbody tr:hover { background: var(--cor-hover); }
-.tabela tbody tr[aria-selected="true"], .tabela tbody tr.selecionada { background: var(--cor-acao-suave); box-shadow: inset var(--traco-2) 0 0 var(--cor-acao); }
+.tabela tbody tr[aria-selected="true"], .tabela tbody tr.selecionada { background: var(--cor-acao-suave); box-shadow: inset var(--indicador-ativo) 0 0 var(--cor-acao); }
 .tabela tbody tr.clicavel { cursor: pointer; }
 .tabela .num { text-align: right; }
 .tabela .col-acao { text-align: right; width: var(--traco-1); }
@@ -982,7 +985,7 @@ h1[tabindex="-1"]:focus { outline: none; }
 /* ================= v6 · lista em tabela com o painel de detalhe no lugar (Contas a receber e a pagar) ================= */
 /* O detalhe abre logo abaixo da linha escolhida, com o fio de seleção continuando; a ação principal fica no pé. */
 .tabela tbody tr.tabela__detalhe, .tabela tbody tr.tabela__detalhe:hover { background: var(--cor-superficie); }
-.tabela tr.tabela__detalhe > td { height: auto; padding: var(--esp-16) var(--esp-24) var(--esp-24); white-space: normal; box-shadow: inset var(--traco-2) 0 0 var(--cor-acao); }
+.tabela tr.tabela__detalhe > td { height: auto; padding: var(--esp-16) var(--esp-24) var(--esp-24); white-space: normal; box-shadow: inset var(--indicador-ativo) 0 0 var(--cor-acao); }
 .detalhe-na-linha { display: flex; flex-direction: column; gap: var(--esp-16); animation: aparece var(--mov-normal) var(--curva-entrada); }
 .detalhe-na-linha .dados { max-width: var(--larg-480); }
 .tabela tbody tr.clicavel:focus-visible { outline: var(--traco-2) solid var(--cor-foco); outline-offset: calc(var(--traco-2) * -1); }
@@ -1139,7 +1142,7 @@ tr[data-anima-oculta] { display: none; }
 
 /* P3 · um traço só (abas) ou uma pílula só (seletor), que desliza até a escolhida */
 .segmentado[data-abas] { position: relative; }
-.segmentado__traco { position: absolute; left: 0; bottom: 0; height: var(--traco-2); background: var(--cor-acao); pointer-events: none; }
+.segmentado__traco { position: absolute; left: 0; bottom: 0; height: var(--indicador-ativo); border-radius: var(--raio-pilula); background: var(--cor-acao); pointer-events: none; }
 .segmentado__pilula { position: absolute; left: 0; top: 0; border-radius: var(--raio-chip); background: var(--cor-texto); pointer-events: none; }
 [data-anima] .segmentado--abas[data-abas] .segmento[aria-selected="true"], [data-anima] .segmentado--abas[data-abas] .segmento[aria-current="page"] { box-shadow: none; }
 [data-anima] .segmentado[data-abas]:not(.segmentado--abas) .segmento { position: relative; z-index: 1; }
