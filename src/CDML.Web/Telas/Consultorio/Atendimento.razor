@@ -338,6 +338,8 @@ else
     private DateTimeOffset? _falhouEm, _salvoEm;
     private Evolucao _ev = new();
     private CancellationTokenSource? _pausa;
+    /// <summary>Há mudança na evolução ainda não gravada (entre a tecla e a gravação da pausa).</summary>
+    private bool _pendente;
     private string? _itens, _orientacoes, _novoModelo, _dias = "1", _cidAtestado, _exame, _indicacao, _adendo, _tipoAnexo = nameof(TipoDeAnexo.ResultadoDeExame);
     private FormularioDoResumo? _resumo;
     private ResultadoDaAcao? _rEvolucao, _rReceita, _rModelo, _rAtestado, _rExame, _rAnexo, _rAdendo, _rResumo;
@@ -354,13 +356,19 @@ else
             _a = await Servico.AtendimentoAsync(Id);
             if (_a is { } a)
             {
-                _ev = new Evolucao
+                // Texto digitado que ainda não foi gravado (a pausa de 1,2 s não chegou) fica na tela: gravar a receita ou o
+                // atestado relê o atendimento, mas não pode apagar a evolução. A gravação pendente segue e grava esse texto.
+                if (!_pendente)
                 {
-                    Queixa = a.Queixa, Texto = a.Evolucao, Cid = a.Cid,
-                    Pas = a.Sinais.PressaoSistolica?.ToString(Formato.PtBr), Pad = a.Sinais.PressaoDiastolica?.ToString(Formato.PtBr),
-                    Fc = a.Sinais.FrequenciaCardiaca?.ToString(Formato.PtBr), Temp = a.Sinais.Temperatura?.ToString(Formato.PtBr),
-                    Sat = a.Sinais.Saturacao?.ToString(Formato.PtBr), Peso = a.Sinais.Peso?.ToString(Formato.PtBr),
-                };
+                    _ev = new Evolucao
+                    {
+                        Queixa = a.Queixa, Texto = a.Evolucao, Cid = a.Cid,
+                        Pas = a.Sinais.PressaoSistolica?.ToString(Formato.PtBr), Pad = a.Sinais.PressaoDiastolica?.ToString(Formato.PtBr),
+                        Fc = a.Sinais.FrequenciaCardiaca?.ToString(Formato.PtBr), Temp = a.Sinais.Temperatura?.ToString(Formato.PtBr),
+                        Sat = a.Sinais.Saturacao?.ToString(Formato.PtBr), Peso = a.Sinais.Peso?.ToString(Formato.PtBr),
+                    };
+                }
+
                 _salvoEm = a.EvolucaoAlteradaEm;
                 await LerAlergiasAsync();
                 var historico = Servico.HistoricoAsync(a.PacienteId);
@@ -394,6 +402,7 @@ else
     private void Mudou(Action mudar)
     {
         mudar();
+        _pendente = true;
         _pausa?.Cancel();
         _pausa?.Dispose();
         _pausa = new CancellationTokenSource();
@@ -419,7 +428,7 @@ else
     {
         if (_a is not { PodeEditar: true } a) return;
         _rEvolucao = await Servico.SalvarEvolucaoAsync(a.Id, Informada());
-        if (_rEvolucao.Ok) { _salvoEm = Relogio.Agora; _rEvolucao = null; _a = a with { Evolucao = Vazio(_ev.Texto), EvolucaoAlteradaEm = _salvoEm }; }
+        if (_rEvolucao.Ok) { _pendente = false; _salvoEm = Relogio.Agora; _rEvolucao = null; _a = a with { Evolucao = Vazio(_ev.Texto), EvolucaoAlteradaEm = _salvoEm }; }
     }
 
     private async Task FinalizarAsync()

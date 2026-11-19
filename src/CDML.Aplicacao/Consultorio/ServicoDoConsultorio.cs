@@ -20,7 +20,8 @@ public sealed class ServicoDoConsultorio(
     IUsuarioAtual usuario,
     IRelogio relogio,
     IArmazenamentoDeArquivos arquivos,
-    ICobrancaDoParticular cobranca)
+    ICobrancaDoParticular cobranca,
+    CDML.Aplicacao.Financeiro.Particular.IConsumoDePacote? pacotes = null)
     : BaseDoConsultorio(dados, usuario, relogio), IServicoDoConsultorio
 {
     public Task<Resultado<ChamadaDoConsultorio>> ChamarAsync(Guid agendamentoId, Guid? salaId, CancellationToken ct = default) =>
@@ -93,8 +94,33 @@ public sealed class ServicoDoConsultorio(
             var guiaPendente = a.ConvenioId is not null && a.Guia == GuiaDoAtendimento.Pendente ? a.MotivoDaGuiaPendente : null;
             Auditar("consultorio.finalizado", nameof(AtendimentoClinico), at.Id, $"Atendimento finalizado às {Agora:HH\\:mm}"
                 + (aReceber is not null ? " · particular, a receber no balcão" : guiaPendente is not null ? " · convênio, guia pendente para o faturamento" : string.Empty));
+
+            // Ato único: a sessão do pacote entra no MESMO contexto (a porta do Financeiro só adiciona; não salva). O salvamento abaixo
+            // grava tudo junto: evolução, atendido, retorno, trilha e a sessão. Se a baixa recusa (pacote esgotado, vencido), a exceção
+            // de regra desfaz o ato inteiro e o atendimento continua aberto. É idempotente por agendamento: o clique repetido não baixa
+            // outra sessão.
+            CDML.Aplicacao.Financeiro.Particular.SessaoDebitada? sessao = null;
+            if (pacotes is not null)
+            {
+                try
+                {
+                    sessao = await pacotes.BaixarSessaoSemSalvarAsync(a.Id, ct).ConfigureAwait(false);
+                }
+                catch (RegraVioladaException e)
+                {
+                    throw new RegraVioladaException($"A sessão do pacote não foi baixada: {e.Message} Nada foi gravado; o atendimento continua aberto.", "pacote");
+                }
+            }
+
+            // Coberto por pacote: o balcão não cobra a consulta de novo (a tela diz a verdade).
+            if (sessao is not null && aReceber is not null)
+            {
+                aReceber = new CobrancaDoAtendimento(true, null, sessao.Pacote,
+                    $"Coberto pelo pacote {sessao.Pacote} (sessão {sessao.Usadas} de {sessao.Total}): nada a cobrar no balcão.");
+            }
+
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
-            return new AtendimentoFinalizado(at.Id, at.FinalizadoEm!.Value, aReceber, guiaPendente);
+            return new AtendimentoFinalizado(at.Id, at.FinalizadoEm!.Value, aReceber, guiaPendente, sessao);
         }, ct);
 
     public Task<Resultado<Guid>> AdicionarAdendoAsync(Guid atendimentoId, string? texto, CancellationToken ct = default) =>

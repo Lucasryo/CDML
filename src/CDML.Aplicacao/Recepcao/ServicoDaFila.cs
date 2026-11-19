@@ -89,6 +89,7 @@ public sealed class ServicoDaFila(IDadosDoFinanceiro dados, IUsuarioAtual usuari
                 throw new RegraVioladaException($"{paciente.Nome} já está na fila de hoje com este profissional.", "paciente");
             }
 
+            await TravasDoConvenio.ConferirAsync(Dados, dados.PacienteId, dados.ConvenioId, Hoje, dados.Tipo, null, null, ct).ConfigureAwait(false);
             var a = Agendamento.ChegadaSemHorario(dados.PacienteId, dados.ProfissionalId, Hoje, agenda.DuracaoEmMinutos, dados.Tipo, dados.ConvenioId,
                 dados.Prioridade, dados.Observacao, Autor, Agora);
             Dados.Adicionar(a);

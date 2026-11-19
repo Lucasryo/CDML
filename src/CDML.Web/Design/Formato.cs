@@ -66,6 +66,14 @@ public static class Formato
     /// <summary>"14:05", no horário de Brasília.</summary>
     public static string Hora(DateTimeOffset quando) => NaClinica(quando).ToString("HH:mm", PtBr);
 
+    /// <summary>
+    /// A hora de um campo de hora (input type="time"). O Blazor manda o valor com segundos ("14:30:00"), não como o navegador
+    /// mostra ("14:30"): aceita os dois. Uma regra num lugar para toda tela que lê hora.
+    /// </summary>
+    public static TimeOnly? LerHora(string? texto) =>
+        TimeOnly.TryParseExact(texto?.Trim(), ["HH:mm", "HH:mm:ss"], System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var h)
+            ? h : null;
+
     /// <summary>"12 nov": a data curta das listas, sem o ano.</summary>
     public static string DataCurta(DateOnly data) => data.ToString("dd MMM", PtBr).Replace(".", string.Empty, StringComparison.Ordinal);
 

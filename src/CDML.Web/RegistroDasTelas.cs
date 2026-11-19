@@ -51,6 +51,7 @@ public static class RegistroDasTelas
         Ligar<IAgendaNaTela, Ligacoes.AgendaSobreOMotor>(servicos);
         Ligar<IFilaNaTela, Ligacoes.FilaSobreOMotor>(servicos);
         Ligar<IRecepcaoV8ANaTela, Ligacoes.RecepcaoV8ASobreOMotor>(servicos);
+        Ligar<IPacotesNaTela, Ligacoes.PacotesSobreOMotor>(servicos);
         Ligar<IWhatsAppNaTela, Ligacoes.WhatsAppSobreOMotor>(servicos);
         Ligar<IBalcaoNaTela, Ligacoes.BalcaoSobreOMotor>(servicos);
         Ligar<ITabelaDoParticularNaTela, Ligacoes.TabelaDoParticularSobreOMotor>(servicos);
@@ -88,6 +89,8 @@ public static class RegistroDasTelas
     public static IServiceCollection AddPreviaDasTelas(this IServiceCollection servicos)
     {
         servicos.AddSingleton<BancoDaPrevia>();
+        servicos.AddSingleton<BancoDosPacotesDaPrevia>();
+        servicos.AddScoped<IPacotesNaTela, PacotesDaPrevia>();
         // "Ver como" outro perfil: só existe aqui. O mesmo objeto é o teto da barreira de cada tela (ILimiteDePermissoes).
         servicos.TryAddSingleton(_ => CatalogoDaPrevia.Value);
         servicos.AddSingleton<VerComoNaPrevia>();
