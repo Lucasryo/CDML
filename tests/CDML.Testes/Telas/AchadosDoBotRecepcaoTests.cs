@@ -1,6 +1,8 @@
+using System.Reflection;
 using Bunit;
 using CDML.Aplicacao.Recepcao;
 using CDML.Web.Contratos;
+using CDML.Web.Design;
 using CDML.Web.Telas.Recepcao;
 using FluentAssertions;
 using Microsoft.Extensions.DependencyInjection;
@@ -46,5 +48,60 @@ public class AchadosDoBotRecepcaoTests : ContextoDasTelas
         t.FindAll("[data-acao=receber-agora]").Should().BeEmpty("sem caixa aberto não há como receber agora");
         t.Find("[data-acao=receber-na-chegada]").ClassList.Should().Contain("botao--principal");
         ServicoDoBalcao.FraseDoCaixaFechado.Should().Be("Abra o seu caixa do balcão para receber.");
+    }
+
+    /// <summary>A fila de uma clínica que ainda não cadastrou sala: chamar é recusado com o erro no campo "sala".</summary>
+    public class FilaSemSala : DispatchProxy
+    {
+        public const string Frase = "Escolha a sala: este profissional ainda não tem sala padrão (Recepção › Salas e painel).";
+
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args) => targetMethod?.Name switch
+        {
+            nameof(IFilaNaTela.SalasAsync) => Task.FromResult<IReadOnlyList<SalaNaRecepcao>>([]),
+            nameof(IFilaNaTela.ChamarAsync) => Task.FromResult(ResultadoDaAcao.Recusado("Nada foi gravado.", new Dictionary<string, string> { ["sala"] = Frase })),
+            _ => throw new InvalidOperationException($"{targetMethod?.Name} não devia ser chamado neste teste."),
+        };
+    }
+
+    [Fact]
+    public void R2_chamar_recusado_sem_sala_diz_o_que_fazer_em_vez_de_calar()
+    {
+        Services.AddSingleton(DispatchProxy.Create<IFilaNaTela, FilaSemSala>());
+        var t = RenderComponent<RecepcaoDoDia>();
+        Esperar(t, () => t.FindAll("tr[data-linha]").Count > 0);
+        NaFila(t, () => t.FindAll(".segmentado--abas [role=tab]").First(a => a.TextContent.StartsWith("Na clínica", StringComparison.Ordinal)).Click());
+        Esperar(t, () => t.FindAll("tr[data-linha]").Any(l => l.TextContent.Contains("Bento Arruda Lins", StringComparison.Ordinal)));
+        NaFila(t, () => t.FindAll("tr[data-linha]").First(l => l.TextContent.Contains("Bento Arruda Lins", StringComparison.Ordinal)).Click());
+        Esperar(t, () => t.FindAll("[data-acao=chamar]").Count == 1);
+        t.FindAll("#ch-sala").Should().BeEmpty("sem sala cadastrada, o campo \"Chamar para\" nem aparece");
+
+        NaFila(t, () => t.Find("[data-acao=chamar]").Click());
+
+        Esperar(t, () => Services.GetRequiredService<Notificacoes>().Itens.Any(n => n.Texto == FilaSemSala.Frase));
+    }
+
+    [Fact]
+    public void R11_folha_do_portal_sem_senha_mostra_aspas_e_nao_a_entidade_crua()
+    {
+        var t = RenderComponent<CDML.Web.Telas.Recepcao.Portal.FolhaDeAcessoAoPortal>(p => p.Add(f => f.Id, Guid.NewGuid()));
+        Esperar(t, () => t.Markup.Contains("Gerar nova senha", StringComparison.Ordinal));
+
+        t.Markup.Should().Contain("“Gerar nova senha”").And.NotContain("&amp;quot;");
+    }
+
+    [Fact]
+    public async Task R14_a_busca_do_agendar_mostra_o_cpf_mascarado_como_em_pacientes()
+    {
+        var comCpf = (await Services.GetRequiredService<IPacientesNaTela>().BuscarAsync("a")).First(p => p.Cpf is not null);
+        var t = RenderComponent<Agenda>();
+        Esperar(t, () => t.FindAll(".pagina__cab .botao--principal").Count == 1);
+        NaFila(t, () => t.Find(".pagina__cab .botao--principal").Click());
+        Esperar(t, () => t.FindAll("#ep-busca").Count == 1);
+
+        NaFila(t, () => t.Find("#ep-busca").Input(comCpf.Nome));
+        Esperar(t, () => t.FindAll($"[data-achado='{comCpf.PacienteId}']").Count == 1);
+
+        var apoio = t.Find($"[data-achado='{comCpf.PacienteId}']").TextContent;
+        apoio.Should().Contain(ServicoDoBalcao.CpfMascarado(comCpf.Cpf)!).And.NotContain(comCpf.Cpf!);
     }
 }

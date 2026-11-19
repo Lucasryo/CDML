@@ -688,13 +688,27 @@
 
     private EventCallback Cb(Func<Task> f) => EventCallback.Factory.Create(this, f);
 
+    /// <summary>Os campos da conferência da chegada, no pop-out do paciente: a recusa deles aparece junto do campo.</summary>
+    private static readonly HashSet<string> CamposDaConferencia = new(StringComparer.OrdinalIgnoreCase) { "Telefone", "Endereco", "Convenio", "Carteirinha", "Validade", "Prioridade" };
+
+    /// <summary>
+    /// A frase da recusa que a tela não mostra em nenhum campo: sem erro de campo, a mensagem; com erro de campo, o primeiro cujo
+    /// campo não está à vista (pop-out fechado, ou "Chamar para" ausente porque não há sala). Nula quando tudo já aparece.
+    /// </summary>
+    private string? RecusaSemCampo(AgendamentoNaTela a, ResultadoDaAcao r)
+    {
+        if (r.Erros.Count == 0) return r.Mensagem;
+        var aberto = _escolhido == a.AgendamentoId;
+        return r.Erros.Where(e => !(aberto && (CamposDaConferencia.Contains(e.Key) || (e.Key.Equals("Sala", StringComparison.OrdinalIgnoreCase) && _salas.Count > 0))))
+            .Select(e => e.Value).FirstOrDefault();
+    }
+
     /// <summary>A falta conta na ficha e na regra do faltoso, e só volta remarcando: pergunta antes (atos sem volta, #4).</summary>
     private async Task RegistrarFaltaAsync(AgendamentoNaTela a)
     {
         if (!await Dialogos.ConfirmarAsync($"Registrar falta de {a.Paciente}?", "A falta conta na ficha e na regra do faltoso; para voltar, só remarcando.", "Registrar falta", perigo: true)) return;
+        // B30: a recusa da falta não tem campo na linha; AgirAsync a mostra como aviso (RecusaSemCampo), nunca silêncio.
         await AgirAsync(a, () => Servico.RegistrarFaltaAsync(a.AgendamentoId), null, "faltas");
-        // B30: a recusa da falta não tem campo na linha; a frase do motor (o que fazer) vira aviso, nunca silêncio.
-        if (_r is { Ok: false } recusa && recusa.Erros.Count > 0) Notificacoes.Erro(recusa.Erros.Values.First());
     }
 
     /// <summary>
@@ -712,7 +726,14 @@
         try
         {
             _r = await acao();
-            if (!_r.Ok) { if (_r.Erros.Count == 0) Notificacoes.Erro(_r.Mensagem); return; }
+            if (!_r.Ok)
+            {
+                // Nada de botão mudo (R2, B30): a recusa que não tem campo à vista vira aviso. Ex.: "Escolha a sala…" quando a clínica
+                // ainda não tem sala (o campo "Chamar para" nem aparece) ou quando se chama pela linha, com o pop-out fechado.
+                if (RecusaSemCampo(a, _r) is { } frase) Notificacoes.Erro(frase);
+                return;
+            }
+
             Notificacoes.Sucesso(_r.Mensagem.Contains(a.Paciente, StringComparison.Ordinal) || _r.Mensagem.EndsWith(')') ? _r.Mensagem : $"{_r.Mensagem} {a.Paciente}.");
             if (feito is not null)
             {
