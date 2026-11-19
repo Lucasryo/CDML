@@ -192,7 +192,7 @@ public sealed class ClinicoDaPrevia
             var historico = await consultorio.HistoricoAsync(pacienteId, ct);
             if (historico is not { Prontuario: true })
             {
-                return new CopiaNaTela(ResultadoDaAcao.Recusado("Só quem lê o prontuário gera a cópia."), null);
+                return new CopiaNaTela(ResultadoDaAcao.Recusado("Só quem lê o prontuário gera a cópia; peça a um profissional da clínica."), null);
             }
 
             var atendimentos = historico.Itens.Where(i => i.Tipo == TipoNoHistorico.Atendimento).OrderBy(i => i.Em)
