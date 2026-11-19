@@ -3,6 +3,7 @@ using CDML.Aplicacao.Cobranca.Portas;
 using CDML.Aplicacao.Financeiro.Cobranca;
 using CDML.Aplicacao.Financeiro.Servicos;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace CDML.Aplicacao.Financeiro;
 
@@ -37,6 +38,7 @@ public static class RegistroDoFinanceiro
         servicos.AddScoped<Particular.ILeiturasDoParticular, Particular.LeiturasDoParticular>();
         servicos.AddScoped<IServicoDeFeriadosLocais, ServicoDeFeriadosLocais>();
         servicos.AddScoped<IServicoDeRepasses, ServicoDeRepasses>();
+        servicos.TryAddScoped<Repasses.ISessoesDePacoteParaRepasse, Repasses.SemSessoesDePacote>();
 
         // As portas que a régua de cobrança usa para ler o financeiro.
         servicos.AddScoped<ILeituraDeTitulosParaCobranca, LeituraDeTitulosParaCobranca>();
