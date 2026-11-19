@@ -81,12 +81,12 @@
             <EscolhaDePaciente @bind-PacienteId="g.PacienteId" @bind-Nome="g.Paciente" Erro="@_rForm?.Erro("Paciente")" AoEscolher="PacienteEscolhidoAsync" />
             @if (g.PacienteId is not null && g.Faltas is { } faltas) {<p class="t-12 suave" data-faltas>@(faltas == 0 ? "Nenhuma falta registrada." : $"Faltas registradas: {faltas}.")</p>}
             @if (g.PacienteId is { } faltosoId) {<MarcaDeFaltoso PacienteId="faltosoId" Onde="agendamento-novo" />}
-            <CampoSelecao Rotulo="Profissional" Id="ag-profissional" Opcoes="OpcoesDeProfissional(_profissionais.Dado ?? [], false)" Valor="@g.ProfissionalId?.ToString()"
-                          ValorChanged="v => TrocarProfissionalAsync(v)" Erro="@_rForm?.Erro("Profissional")" />
+            <CampoEscolha Rotulo="Profissional" Id="ag-profissional" Opcoes="EscolhaDeProfissional()" Valor="@g.ProfissionalId?.ToString()"
+                          ValorChanged="v => TrocarProfissionalAsync(v)" Erro="@_rForm?.Erro("Profissional")" Escolha="Escolha o profissional" Procurar="Nome ou especialidade" />
             @if (_tipos.Count > 0)
             {
-                <CampoSelecao Rotulo="Tipo de atendimento" Id="ag-tipo" Opcoes="OpcoesDeTipo()" Valor="@g.TipoId?.ToString()" ValorChanged="v => TrocarTipoAsync(v)"
-                              Erro="@(_rForm?.Erro("Tipo"))" Escolha="Escolha o tipo" Dica="@DicaDoTipo(g)" />
+                <CampoEscolha Rotulo="Tipo de atendimento" Id="ag-tipo" Opcoes="EscolhaDeTipo()" Valor="@g.TipoId?.ToString()" ValorChanged="v => TrocarTipoAsync(v)"
+                              Erro="@(_rForm?.Erro("Tipo"))" Escolha="Escolha o tipo" Dica="@DicaDoTipo(g)" Procurar="Consulta, exame, sessão…" />
                 @if (TipoDe(g.TipoId)?.InstrucoesDePreparo is { } preparo)
                 {
                     <Aviso Tipo="info" data-preparo><strong>Leia ao paciente:</strong> @preparo</Aviso>
@@ -105,9 +105,10 @@
                 }
                 else
                 {
-                    <CampoSelecao Rotulo="Horário livre" Id="ag-hora" Opcoes="_livres.Select(h => new Opcao(RotulosDaRecepcao.Hora(h), RotulosDaRecepcao.Hora(h))).ToList()" Valor="@g.Hora"
-                                  ValorChanged="v => { g.Hora = v; g.Previa = null; }" Erro="@_rForm?.Erro("Inicio")" Escolha="@(_livres.Count == 0 ? "Sem horário livre" : "Escolha o horário")"
-                                  Dica="@(_livres.Count == 0 && g.ProfissionalId is not null && g.Data is not null ? "Nenhum horário livre neste dia: use Achar horário, outro dia ou o encaixe." : null)" />
+                    <CampoEscolha @ref="_campoHora" Rotulo="Horário livre" Id="ag-hora" Opcoes="EscolhaDeHorario()" Grade="true" Busca="false" Valor="@g.Hora"
+                                  ValorChanged="v => { g.Hora = v; g.Previa = null; g.Sugerido = false; }" Erro="@_rForm?.Erro("Inicio")" Escolha="Escolha o horário"
+                                  Vazio="@(g.ProfissionalId is null ? "Escolha o profissional primeiro" : "Sem horário livre")"
+                                  Dica="@(g.Sugerido ? "O próximo horário livre. Troque se o paciente preferir." : _livres.Count == 0 && g.ProfissionalId is not null && g.Data is not null ? "Nenhum horário livre neste dia: use Achar horário, outro dia ou o encaixe." : null)" />
                 }
             </div>
             <div class="linha linha--quebra g-16">
@@ -150,8 +151,8 @@
                     }
                 </fieldset>
             }
-            <CampoSelecao Rotulo="Convênio" Id="ag-convenio" Opcoes="OpcoesDeConvenio()" Valor="@g.Convenio" ValorChanged="v => g.Convenio = v" Erro="@_rForm?.Erro("Convenio")"
-                          Escolha="Particular ou convênio?" Dica="@g.DicaDoConvenio" />
+            <CampoEscolha Rotulo="Convênio" Id="ag-convenio" Opcoes="EscolhaDeConvenio()" Valor="@g.Convenio" ValorChanged="v => g.Convenio = v" Erro="@_rForm?.Erro("Convenio")"
+                          Escolha="Particular ou convênio?" Dica="@g.DicaDoConvenio" Procurar="Nome do convênio" />
             @if (NaturezaDe(g) == TipoDeAgendamento.Exame && TipoDe(g.TipoId)?.CodigoDoProcedimento is null)
             {
                 <CampoTexto Rotulo="Código do exame (TUSS)" Id="ag-procedimento" Valor="@g.Procedimento" ValorChanged="v => g.Procedimento = v" Numerico="true" Maximo="10" Opcional="true"
@@ -1379,6 +1380,28 @@
 
         await LerLivresAsync();
         if (!encaixe && _form.Hora is { } escolhida && !_livres.Any(l => RotulosDaRecepcao.Hora(l) == escolhida)) _form.Hora = null;
+        // Pelo botão (sem horário clicado), o sistema preenche o que sabe: o próximo horário livre do profissional, como nos
+        // sistemas que a recepção já conhece. A pessoa confere e troca; a dica diz que foi sugerido.
+        if (!encaixe && hora is null && data is null && _form.ProfissionalId is not null) await SugerirProximoLivreAsync();
+    }
+
+    /// <summary>O próximo horário livre do profissional escolhido, a partir do dia do formulário (a mesma procura do "Achar horário").</summary>
+    private async Task SugerirProximoLivreAsync()
+    {
+        if (_form is not { ProfissionalId: { } p } f || f.Encaixe || f.Serie) return;
+        try
+        {
+            var achados = await Marcacao.ProximosHorariosAsync(new BuscaDeHorario(p, null, f.TipoId, f.Data));
+            if (achados.FirstOrDefault(h => h.ProfissionalId == p) is not { } proximo) return;
+            f.Data = proximo.Data;
+            f.Previa = null;
+            await LerLivresAsync();
+            f.Hora = RotulosDaRecepcao.Hora(proximo.Inicio);
+            f.Sugerido = true;
+        }
+#pragma warning disable CA1031 // sem a sugestão, o formulário segue em branco, como antes: a pessoa escolhe o dia e o horário
+        catch (Exception ex) { Log.LogWarning(ex, "Agenda: próximo horário livre não lido"); }
+#pragma warning restore CA1031
     }
 
     private async Task MarcarOpcao(HorarioSugerido h, Guid? tipo)
@@ -1426,7 +1449,22 @@
         f.Hora = f.Encaixe ? f.Hora : null;
         f.Previa = null;
         if (TipoPadrao(f.ProfissionalId) is { } padrao && (f.TipoId is null || TipoDe(f.TipoId)?.Especialidade is not null)) f.TipoId = padrao.TipoId;
+        f.Sugerido = false;
         await LerLivresAsync();
+        // O próximo passo vem sozinho: com horário livre no dia, o pop-out de horário abre; sem nenhum, o sistema sugere o próximo.
+        if (f.Encaixe || f.Serie || f.ProfissionalId is null) return;
+        if (_livres.Count > 0) _abrirHorario = true;
+        else await SugerirProximoLivreAsync();
+    }
+
+    private CampoEscolha? _campoHora;
+    private bool _abrirHorario;
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (!_abrirHorario) return;
+        _abrirHorario = false;
+        _campoHora?.Abrir();
     }
 
     private async Task TrocarTipoAsync(string? valor)
@@ -1909,6 +1947,23 @@
 
     private List<Opcao> OpcoesDeComQuem() => [new("especialidade", "Qualquer profissional da especialidade"), .. OpcoesDeProfissional(_profissionais.Dado ?? [], false)];
 
+    // O pop-out de escolha do formulário de agendar: cada opção traz o que ajuda a decidir sem abrir outra tela.
+    private List<OpcaoDeEscolha> EscolhaDeProfissional() =>
+        [.. (_profissionais.Dado ?? []).Select(p => new OpcaoDeEscolha(p.ProfissionalId.ToString(), p.Nome,
+            Apoio: p.Configurada ? p.Especialidade : string.Join(" · ", new[] { p.Especialidade, "sem grade configurada" }.Where(x => x is not null)),
+            Selo: $"{p.DuracaoEmMinutos} min"))];
+
+    private List<OpcaoDeEscolha> EscolhaDeTipo() =>
+        [.. _tipos.Select(t => new OpcaoDeEscolha(t.TipoId.ToString(), t.Nome, Apoio: t.Especialidade, Selo: $"{t.DuracaoEmMinutos} min",
+            Grupo: RotulosDaRecepcao.Tipos.FirstOrDefault(o => o.Valor == t.Natureza.ToString())?.Rotulo))];
+
+    /// <summary>Os horários livres em pílulas, separados em manhã, tarde e noite.</summary>
+    private List<OpcaoDeEscolha> EscolhaDeHorario() =>
+        [.. _livres.Select(h => new OpcaoDeEscolha(RotulosDaRecepcao.Hora(h), RotulosDaRecepcao.Hora(h), Grupo: h.Hour < 12 ? "Manhã" : h.Hour < 18 ? "Tarde" : "Noite"))];
+
+    private List<OpcaoDeEscolha> EscolhaDeConvenio() =>
+        [new("particular", "Particular", Apoio: "Paga no balcão"), .. _convenios.Select(c => new OpcaoDeEscolha(c.ConvenioId.ToString(), c.Nome, Grupo: "Convênios"))];
+
     private List<Opcao> OpcoesDeConvenio() => [new("particular", "Particular"), .. _convenios.Select(c => new Opcao(c.ConvenioId.ToString(), c.Nome))];
 
     private List<Opcao> OpcoesDeAlcance() => [new("clinica", "A clínica toda"), .. (_profissionais.Dado ?? []).Select(p => new Opcao(p.ProfissionalId.ToString(), p.Nome))];
@@ -1922,6 +1977,8 @@
 
     private sealed class FormularioDoAgendamento
     {
+        /// <summary>O horário veio do sistema (o próximo livre), não da pessoa: a dica diz isso.</summary>
+        public bool Sugerido { get; set; }
         public Guid? PacienteId { get; set; }
         public string? Paciente { get; set; }
         public int? Faltas { get; set; }
