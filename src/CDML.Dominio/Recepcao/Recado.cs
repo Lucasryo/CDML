@@ -135,70 +135,77 @@ public sealed class Recado
         var telefone = Limpo(dados.Telefone);
         var assunto = Limpo(dados.Assunto);
         var texto = Limpo(dados.Texto);
+        // Todos os campos de uma vez (lição 3, B39 da v13): a recepção corrige o recado num clique só.
+        var erros = new List<ErroDeCampo>();
         if (dados.PacienteId is null && deQuem is null)
         {
-            throw new RegraVioladaException("Diga quem ligou (ou escolha o paciente cadastrado).", "deQuem");
+            erros.Add(new ErroDeCampo("deQuem", "Diga quem ligou (ou escolha o paciente cadastrado)."));
         }
 
         if (deQuem?.Length > DeQuemMaximo)
         {
-            throw new RegraVioladaException($"O nome de quem ligou passa de {DeQuemMaximo} caracteres.", "deQuem");
+            erros.Add(new ErroDeCampo("deQuem", $"O nome de quem ligou passa de {DeQuemMaximo} caracteres."));
         }
 
         if (dados.PacienteId is null && telefone is null)
         {
-            throw new RegraVioladaException("Anote um telefone para ligar de volta (quem ligou não tem cadastro).", "telefone");
+            erros.Add(new ErroDeCampo("telefone", "Anote um telefone para ligar de volta (quem ligou não tem cadastro)."));
         }
 
         if (telefone is not null && (telefone.Length > TelefoneMaximo || telefone.Count(char.IsDigit) < 8))
         {
-            throw new RegraVioladaException("Confira o telefone: com DDD, só números, parênteses, espaço e traço.", "telefone");
+            erros.Add(new ErroDeCampo("telefone", "Confira o telefone: com DDD, só números, parênteses, espaço e traço."));
         }
 
         if (assunto is null)
         {
-            throw new RegraVioladaException("Escreva o assunto em poucas palavras (por exemplo: quer remarcar, pede o relatório).", "assunto");
+            erros.Add(new ErroDeCampo("assunto", "Escreva o assunto em poucas palavras (por exemplo: quer remarcar, pede o relatório)."));
         }
 
-        if (assunto.Length > AssuntoMaximo)
+        if (assunto?.Length > AssuntoMaximo)
         {
-            throw new RegraVioladaException($"O assunto passa de {AssuntoMaximo} caracteres: resuma e use o recado para o resto.", "assunto");
+            erros.Add(new ErroDeCampo("assunto", $"O assunto passa de {AssuntoMaximo} caracteres: resuma e use o recado para o resto."));
         }
 
         if (texto?.Length > TextoMaximo)
         {
-            throw new RegraVioladaException($"O recado passa de {TextoMaximo} caracteres: resuma.", "texto");
+            erros.Add(new ErroDeCampo("texto", $"O recado passa de {TextoMaximo} caracteres: resuma."));
         }
 
         if (!Enum.IsDefined(dados.Destino))
         {
-            throw new RegraVioladaException("Escolha para quem é o recado.", "destino");
+            erros.Add(new ErroDeCampo("destino", "Escolha para quem é o recado."));
         }
 
         if (dados.Destino == DestinoDoRecado.Profissional && dados.ProfissionalId is null)
         {
-            throw new RegraVioladaException("Escolha o profissional que vai receber o recado.", "profissional");
+            erros.Add(new ErroDeCampo("profissional", "Escolha o profissional que vai receber o recado."));
         }
 
         if (dados.SobreSaude && dados.Destino != DestinoDoRecado.Profissional)
         {
-            throw new RegraVioladaException("Assunto de saúde vai para o profissional que atende o paciente: escolha o profissional.", "destino");
+            erros.Add(new ErroDeCampo("destino", "Assunto de saúde vai para o profissional que atende o paciente: escolha o profissional."));
         }
 
         if (!Enum.IsDefined(dados.Urgencia))
         {
-            throw new RegraVioladaException("Escolha a urgência.", "urgencia");
+            erros.Add(new ErroDeCampo("urgencia", "Escolha a urgência."));
         }
 
-        var prazo = dados.Prazo ?? RegrasDosRecados.PrazoSugerido(dados.Urgencia, agora);
+        var prazo = dados.Prazo ?? (Enum.IsDefined(dados.Urgencia) ? RegrasDosRecados.PrazoSugerido(dados.Urgencia, agora) : agora);
         if (prazo < agora.AddMinutes(-1))
         {
-            throw new RegraVioladaException("O prazo já passou: escolha uma hora daqui para a frente.", "prazo");
+            erros.Add(new ErroDeCampo("prazo", "O prazo já passou: escolha uma hora daqui para a frente."));
+        }
+
+        if (erros.Count > 0)
+        {
+            throw new RegrasVioladasException(erros.DistinctBy(e => e.Campo).ToList());
         }
 
         return new Recado
         {
-            Id = Guid.NewGuid(), PacienteId = dados.PacienteId, DeQuem = deQuem, Telefone = telefone, Assunto = assunto, Texto = texto, SobreSaude = dados.SobreSaude,
+            Id = Guid.NewGuid(), PacienteId = dados.PacienteId, DeQuem = deQuem, Telefone = telefone, Assunto = assunto!, Texto = texto, SobreSaude = dados.SobreSaude,
             Destino = dados.Destino, ProfissionalId = dados.Destino == DestinoDoRecado.Profissional ? dados.ProfissionalId : null, Urgencia = dados.Urgencia,
             Prazo = prazo, Situacao = SituacaoDoRecado.Aberto, AnotadoEm = agora, AnotadoPorId = autor.Id, AnotadoPorNome = autor.Nome,
         };

@@ -39,6 +39,10 @@ public class RegrasDasPendenciasTests
         Action prazoPassado = () => Recado.Anotar(Dados(prazo: Agora.AddHours(-1)), Joana, Agora);
         prazoPassado.Should().Throw<RegraVioladaException>().Which.Campo.Should().Be("prazo");
 
+        // B39: tudo o que falta vem de uma vez, cada campo com a sua frase.
+        Action tudoErrado = () => Recado.Anotar(Dados(deQuem: null, telefone: null, assunto: " ") with { ProfissionalId = null }, Joana, Agora);
+        tudoErrado.Should().Throw<RegrasVioladasException>().Which.Erros.Select(e => e.Campo).Should().Contain(["deQuem", "telefone", "assunto", "profissional"]);
+
         var doPaciente = Recado.Anotar(Dados(paciente: Guid.NewGuid(), deQuem: null, telefone: null), Joana, Agora);
         doPaciente.DeQuem.Should().BeNull("o paciente cadastrado já diz quem é e o telefone vem do cadastro");
         doPaciente.Situacao.Should().Be(SituacaoDoRecado.Aberto);

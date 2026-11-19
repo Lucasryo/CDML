@@ -138,7 +138,7 @@
     private string? DicaDoExame()
     {
         var sem = _exames.Count(t => t.ConveniosParceiros.Count == 0);
-        return sem == 0 ? null : $"{sem} exame(s) em parceria ainda sem convênio ligado: a gerência liga em Cadastros › Especialidades e exames.";
+        return sem == 0 ? null : $"{Formato.Quantos(sem, "exame em parceria ainda sem convênio ligado", "exames em parceria ainda sem convênio ligado")}: a gerência liga em Cadastros › Especialidades e exames.";
     }
 
     private TipoDeAtendimentoNaTela? Exame(FormularioDoPedido f) => _exames.FirstOrDefault(t => t.TipoId == f.ExameId);
