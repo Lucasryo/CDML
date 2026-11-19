@@ -122,13 +122,17 @@
                     <ApoioDoDetalhe Context="c"><Selo Texto="@Rotulos.De(c.Situacao)" Tipo="@Rotulos.TipoDe(c.Situacao)" /><span class="suave t-12" data-vencimento-relativo>vencimento: @Formato.DataRelativa(c.Vencimento, Relogio.Hoje)</span></ApoioDoDetalhe>
                     <MiniaturaDoDetalhe Context="c"><Icone Nome="pagar" /></MiniaturaDoDetalhe>
                     <Detalhe Context="c">
-                        <dl class="dados" data-dados-da-conta>
-                            <dt>Descrição</dt><dd>@c.Descricao</dd>
-                            <dt>Categoria</dt><dd>@c.Categoria</dd>
-                            <dt>Parcela</dt><dd>@c.Parcela@(c.Recorrente && c.Parcela != "recorrente" ? " · recorrente" : "")</dd>
-                            <dt>Vencimento</dt><dd>@Formato.Data(c.Vencimento)</dd>
-                            <dt>Valor</dt><dd>@Formato.Dinheiro(c.Valor)</dd>
-                        </dl>
+                        <div class="detalhe-grande__colunas" data-dados-da-conta>
+                            <dl class="dados">
+                                <dt>Descrição</dt><dd>@c.Descricao</dd>
+                                <dt>Categoria</dt><dd>@c.Categoria</dd>
+                                <dt>Parcela</dt><dd>@c.Parcela@(c.Recorrente && c.Parcela != "recorrente" ? " · recorrente" : "")</dd>
+                            </dl>
+                            <dl class="dados">
+                                <dt>Vencimento</dt><dd>@Formato.Data(c.Vencimento)</dd>
+                                <dt>Valor</dt><dd>@Formato.Dinheiro(c.Valor)</dd>
+                            </dl>
+                        </div>
                         <div class="detalhe__pe">
                             @if (c.Situacao == SituacaoDaConta.AguardandoAprovacao)
                             {
