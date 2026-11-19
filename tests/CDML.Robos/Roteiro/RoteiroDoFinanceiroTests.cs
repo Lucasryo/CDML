@@ -19,9 +19,9 @@ public sealed class RoteiroDoFinanceiroTests(AmbienteDosRobos ambiente) : RoboBa
         await p.GetByRole(AriaRole.Button, new() { Name = "Lançar conta" }).ClickAsync();
         var lancar = Ajuda.Janela(p, "Lançar conta a pagar");
         s.Passo($"primeiro credor, \"{descricao}\", primeira categoria, R$ 321,45 à vista, vence hoje");
-        await lancar.Locator("#l-credor").SelectOptionAsync(new SelectOptionValue { Index = 1 });
+        await Ajuda.EscolherAsync(lancar, "l-credor");
         await lancar.Locator("#l-desc").FillAsync(descricao);
-        await lancar.Locator("#l-cat").SelectOptionAsync(new SelectOptionValue { Index = 1 });
+        await Ajuda.EscolherAsync(lancar, "l-cat");
         await lancar.Locator("#l-valor").FillAsync("321,45");
         await lancar.Locator("#l-venc").FillAsync(hoje);
         s.Passo("clique DUPLO em Lançar conta (não pode lançar duas)");
@@ -38,8 +38,8 @@ public sealed class RoteiroDoFinanceiroTests(AmbienteDosRobos ambiente) : RoboBa
         s.Passo("Pagar: Pix, a primeira conta de saída");
         await linha.GetByRole(AriaRole.Button, new() { Name = "Pagar", Exact = true }).ClickAsync();
         var pagar = Ajuda.Janela(p, "Registrar pagamento");
-        await pagar.Locator("#p-forma").SelectOptionAsync(new SelectOptionValue { Label = "Pix" });
-        await pagar.Locator("#p-conta").SelectOptionAsync(new SelectOptionValue { Index = 1 });
+        await Ajuda.EscolherAsync(pagar, "p-forma", "Pix");
+        await Ajuda.EscolherAsync(pagar, "p-conta");
         s.Passo("clique DUPLO em Registrar");
         await pagar.GetByRole(AriaRole.Button, new() { NameRegex = new("^Registrar R\\$") }).DblClickAsync();
         await Expect(pagar).ToBeHiddenAsync();

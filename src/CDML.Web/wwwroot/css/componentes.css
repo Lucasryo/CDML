@@ -1398,6 +1398,8 @@ body:has(.sobreposto:not([data-fantasma])) .pilha-de-avisos { z-index: var(--z-v
 .campo-escolha__lista--grade .campo-escolha__opcao--escolhida { border-color: var(--cor-acao); }
 .campo-escolha__lista--grade .campo-escolha__texto { flex: none; }
 .campo-escolha__nada { margin: 0; padding: var(--esp-16) 0; font: var(--tipo-corpo); color: var(--cor-texto-suave); text-align: center; }
+/* Cadastro na hora: o pé do pop-out, separado da lista por um fio, com "+ Cadastrar “o digitado”". */
+.campo-escolha__cadastrar { display: flex; margin-top: var(--esp-8); padding-top: var(--esp-8); border-top: var(--traco-1) solid var(--cor-borda); }
 @media (prefers-reduced-motion: reduce) { .campo-escolha__opcao { transition: none; } }
 /* ================= Sidebar: atalhos (comportamento do UX; o visual final é do Design) =================
    A tecla do atalho (G e a letra) aparece só no hover e no foco, à direita, e nunca junto da contagem (a contagem vence).

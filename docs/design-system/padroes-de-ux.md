@@ -17,6 +17,12 @@ convênio, forma de pagamento, modelo.
   - **Grupo**: o título acima das opções ("Manhã", "Convênios").
 - A opção que não pode ser escolhida **aparece apagada, com o motivo** (`Motivo`), em vez de sumir.
 - `Grade="true"` mostra as opções como pílulas lado a lado (horários).
+- **Cadastro na hora** (`AoCadastrar`): o pé do pop-out traz "+ Cadastrar “o que foi digitado”"; Enter na busca sem
+  resultado também cadastra. O cadastro mínimo abre **dentro da mesma janela** (um pop-out por vez), com "Voltar" e
+  "Cadastrar e usar"; salvo, volta ao formulário com o novo já escolhido e sem perder o digitado. Só para quem tem a
+  permissão de cadastrar (sem ela, a tela não liga o evento). Exemplo: o credor em Contas a pagar (`CadastroNaHora`).
+- **Usados por último no topo**: em quem paga e quem deve, o grupo "Usados por último" vem antes dos grupos por tipo
+  (`EscolhaDoLancamento`).
 - Sem valor escolhido, o campo fica tracejado com "Escolha o …", e sem opções diz o vazio ("Sem horário livre"). O
   sistema nunca escolhe por palpite.
 - **Teclado:**
@@ -119,6 +125,8 @@ O sistema preenche o que sabe; a pessoa confere e digita só a exceção. O que 
 | Agendar pelo botão | O profissional do filtro e o **próximo horário livre** dele *(a fazer)* |
 | Convênio | Particular (clínica popular); o convênio é a exceção |
 | Receber | O valor da tabela, o paciente e o profissional; a forma mais usada fica primeiro |
+| Lançar conta a pagar | Escolhido o credor: descrição, categoria, centro e valor da última conta dele (só no campo vazio; o digitado fica) |
+| Registrar pagamento | A forma e a conta do último pagamento ao mesmo credor; com uma conta só, ela já vem marcada |
 | Atender | O modelo do profissional ou da especialidade e os dados do agendamento |
 | Receita | O último modelo usado pelo médico em cima, sem aplicar sozinho |
 
