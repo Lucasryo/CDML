@@ -270,6 +270,10 @@ public class RecepcaoNoBancoTests
         await using var a = c.A;
         var pacientes = a.Servico<IServicoDePacientes>();
         var carteirinha = (await pacientes.IncluirCarteirinhaAsync(c.Paciente, c.Convenio, "ALFA-002", new DateOnly(2026, 11, 14))).Valor;
+
+        // Este teste é da carteirinha: duas consultas do mesmo convênio em 3 dias pediriam a trava de consulta (outro teste); aqui, sem trava.
+        await a.Usuario.ComAsync(CDML.Aplicacao.Faturamento.PermissoesDoFaturamento.Configurar, async () =>
+            (await a.Servico<IServicoDoAtendimentoSeguro>().DefinirRegrasDoConvenioAsync(c.Convenio, 0, null)).Sucesso.Should().BeTrue());
         var agenda = a.Servico<IServicoDaAgenda>();
         var primeiro = (await agenda.MarcarAsync(new DadosDoAgendamento(c.Paciente, c.Profissional, Amanha, new TimeOnly(9, 0), TipoDeAgendamento.Consulta, c.Convenio))).Valor!;
         (await agenda.MarcarAsync(new DadosDoAgendamento(c.Paciente, c.Profissional, Amanha, new TimeOnly(9, 30), TipoDeAgendamento.Consulta, null))).Sucesso.Should().BeTrue();

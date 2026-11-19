@@ -1,0 +1,37 @@
+CDML - DEMONSTRAÇÃO NO WINDOWS
+==============================
+
+O sistema inteiro roda neste computador, com DADOS FICTÍCIOS (pacientes, convênios e valores
+inventados). Nada sai daqui. Não use dado de verdade nesta demonstração.
+
+PARA ABRIR
+1. Descompacte esta pasta (por exemplo, em Documentos).
+2. Dê dois cliques em "Iniciar CDML.bat".
+   - Se o Windows avisar "O Windows protegeu o computador", clique em "Mais informações" e
+     "Executar assim mesmo": o programa ainda não tem assinatura digital.
+   - Se o Firewall perguntar, pode negar: o sistema só atende este computador.
+3. O navegador abre sozinho em http://localhost:5117 (se não abrir, digite esse endereço).
+4. Entre com o e-mail gestora@demonstracao.local e a senha provisória que aparece na janela preta.
+5. Na primeira entrada, o sistema pede para trocar a senha e cadastrar o aplicativo autenticador
+   no celular (Google Authenticator ou Microsoft Authenticator): leia o QR code ou digite a chave.
+   Guarde os códigos de recuperação, se quiser.
+
+A janela preta precisa ficar aberta enquanto você usa. Fechou, o sistema desliga.
+
+PARA EXPERIMENTAR
+- O seletor "Prévia · ver como", no canto inferior esquerdo, mostra as telas como cada perfil vê
+  (Gerente, Financeiro, Recepção, Profissional, Painel de chamada).
+- Tudo o que você faz nas telas fica até fechar a janela; ao abrir de novo, os dados fictícios
+  voltam ao começo. A sua senha e o seu aplicativo continuam valendo.
+
+PROBLEMAS
+- Senha provisória vencida (vale 72 h) ou celular trocado: com o "Iniciar CDML" aberto, dê dois
+  cliques em "Nova senha provisoria.bat".
+- Algo deu errado ao abrir: a janela diz qual arquivo de registro olhar, em
+  %LOCALAPPDATA%\CDML-demonstracao.
+- Para desligar tudo: feche a janela preta e rode "Parar CDML.bat".
+- Para começar do zero (apagar banco, senha e aplicativo): rode "Parar CDML.bat" e apague a pasta
+  %LOCALAPPDATA%\CDML-demonstracao.
+
+Precisa de Windows 10 ou 11, 64 bits. Não instala nada: para remover, apague esta pasta e a pasta
+%LOCALAPPDATA%\CDML-demonstracao.

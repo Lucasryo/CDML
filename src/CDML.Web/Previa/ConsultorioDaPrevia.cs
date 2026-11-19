@@ -288,7 +288,7 @@ public sealed partial class ConsultorioDaPrevia
             return Task.FromResult(ResultadoDaAcao.Feito("Adendo gravado", a.Id));
         }
 
-        public Task<ResultadoDaAcao> PrescreverAsync(Guid atendimentoId, IReadOnlyList<string>? itens, string? orientacoes, CancellationToken ct = default)
+        public Task<ResultadoDaAcao> PrescreverAsync(Guid atendimentoId, IReadOnlyList<string>? itens, string? orientacoes, bool confirmouAlergia = false, CancellationToken ct = default)
         {
             if (Editavel(atendimentoId, out var r) is { } recusa) return Task.FromResult(recusa);
             var limpos = (itens ?? []).Select(i => i.Trim()).Where(i => i.Length > 0).ToList();

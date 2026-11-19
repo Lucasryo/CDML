@@ -1,0 +1,143 @@
+@page "/gestao/leituras-do-prontuario"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(PermissoesDoConsultorio.VerLeiturasDoProntuario)]
+@inject IClinicoNaTela Clinico
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject ILogger<LeiturasDoProntuario> Log
+@* Gestor › Quem leu o prontuário (LGPD): o registro de cada abertura do prontuário (atendimento, histórico, documento, anexo,
+   alergias), por paciente ou por usuário, num período de até 92 dias. Só a gestão vê; a tela não mostra conteúdo clínico, só
+   quem, quando e onde. Clicar num nome filtra por ele. *@
+
+<PageTitle>Quem leu o prontuário · CDML</PageTitle>
+<CabecalhoDaPagina Titulo="Quem leu o prontuário" Serve="Ver quem abriu o prontuário de cada paciente, quando e onde (LGPD). Mostra o acesso, nunca o conteúdo clínico." />
+
+<div class="leituras-filtros" data-filtros-leituras>
+    <CampoData Rotulo="De" Id="lp-de" Valor="_de" ValorChanged="v => MudarAsync(v, _ate)" Erro="@_erroPeriodo" />
+    <CampoData Rotulo="Até" Id="lp-ate" Valor="_ate" ValorChanged="v => MudarAsync(_de, v)" />
+    <div class="linha g-8 leituras-filtros__ver" role="group" aria-label="Ver por">
+        <button type="button" class="filtro" aria-pressed="@(_porPaciente ? "true" : "false")" @onclick="() => _porPaciente = true" data-ver-por="paciente">Por paciente</button>
+        <button type="button" class="filtro" aria-pressed="@(_porPaciente ? "false" : "true")" @onclick="() => _porPaciente = false" data-ver-por="usuario">Por usuário</button>
+    </div>
+    @if (_paciente is { } p)
+    {
+        <button type="button" class="filtro" aria-pressed="true" @onclick="() => FiltrarAsync(null, _usuario)" data-filtro-ativo="paciente">Paciente: @p.Nome <Icone Nome="fechar" /></button>
+    }
+    @if (_usuario is { } u)
+    {
+        <button type="button" class="filtro" aria-pressed="true" @onclick="() => FiltrarAsync(_paciente, null)" data-filtro-ativo="usuario">Usuário: @u.Nome <Icone Nome="fechar" /></button>
+    }
+</div>
+
+@if (_falhou)
+{
+    <FalhaAoCarregar Titulo="O registro de leituras não foi lido" Texto="Nada foi alterado. Tente de novo em instantes." OnTentarDeNovo="CarregarAsync" />
+}
+else if (_lista is null)
+{
+    <p class="so-leitor" role="status">Carregando o registro…</p>
+    <div class="cartao"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+}
+else if (_lista.Count == 0)
+{
+    <EstadoVazio Titulo="Nenhuma leitura no período" Texto="Ninguém abriu o prontuário com estes filtros. Amplie o período ou tire o filtro." />
+}
+else
+{
+    <div class="leituras-numeros" data-numeros-leituras>
+        <div class="cartao"><span class="t-12 suave">Leituras</span><span class="ficha-resumo__numero num" data-total-leituras>@_lista.Count</span></div>
+        <div class="cartao"><span class="t-12 suave">Pacientes</span><span class="ficha-resumo__numero num">@_lista.Select(l => l.PacienteId).Distinct().Count()</span></div>
+        <div class="cartao"><span class="t-12 suave">Usuários</span><span class="ficha-resumo__numero num">@_lista.Select(l => l.Usuario).Distinct().Count()</span></div>
+    </div>
+    @foreach (var grupo in Grupos())
+    {
+        <section class="cartao pilha g-8" aria-label="@grupo.Nome" data-grupo-leituras="@grupo.Nome">
+            <div class="linha g-8">
+                <h2 class="cartao__titulo cresce">@grupo.Nome</h2>
+                <span class="t-12 suave num">@grupo.Itens.Count @(grupo.Itens.Count == 1 ? "leitura" : "leituras")</span>
+                @if (grupo.Id is { } gid && (_porPaciente ? _paciente is null : _usuario is null))
+                {
+                    <Botao Tipo="texto" Compacto="true" OnClick="() => FiltrarPorGrupoAsync(gid, grupo.Nome)" data-acao="so-este">Só este</Botao>
+                }
+            </div>
+            <div class="tabela-rolagem">
+                <table class="tabela">
+                    <thead><tr><th scope="col">Quando</th><th scope="col">@(_porPaciente ? "Usuário" : "Paciente")</th><th scope="col">Onde</th><th scope="col">O quê</th></tr></thead>
+                    <tbody>
+                        @foreach (var l in grupo.Itens)
+                        {
+                            <tr data-leitura>
+                                <td class="num">@Formato.DataHora(l.Quando)</td>
+                                <td>
+                                    @if (_porPaciente)
+                                    {
+                                        <button type="button" class="link" @onclick="() => FiltrarAsync(_paciente, l.UsuarioId is { } x ? (x, l.Usuario) : null)">@l.Usuario</button>
+                                    }
+                                    else
+                                    {
+                                        <button type="button" class="link" @onclick="() => FiltrarAsync((l.PacienteId, l.Paciente), _usuario)">@l.Paciente</button>
+                                    }
+                                </td>
+                                <td>@RotulosDoClinico.Rotulo(l.Onde)</td>
+                                <td class="suave">@(l.Detalhe ?? "—")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    }
+}
+
+@code {
+    private sealed record Grupo(Guid? Id, string Nome, IReadOnlyList<LeituraDoProntuarioNaTela> Itens);
+
+    private DateOnly? _de, _ate;
+    private string? _erroPeriodo;
+    private bool _porPaciente = true, _falhou;
+    private (Guid Id, string Nome)? _paciente, _usuario;
+    private IReadOnlyList<LeituraDoProntuarioNaTela>? _lista;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _ate = Relogio.Hoje;
+        _de = Relogio.Hoje.AddDays(-7);
+        await CarregarAsync();
+    }
+
+    private async Task MudarAsync(DateOnly? de, DateOnly? ate)
+    {
+        _de = de;
+        _ate = ate;
+        await CarregarAsync();
+    }
+
+    private async Task FiltrarAsync((Guid, string)? paciente, (Guid, string)? usuario)
+    {
+        _paciente = paciente;
+        _usuario = usuario;
+        await CarregarAsync();
+    }
+
+    private Task FiltrarPorGrupoAsync(Guid id, string nome) => _porPaciente ? FiltrarAsync((id, nome), _usuario) : FiltrarAsync(_paciente, (id, nome));
+
+    private async Task CarregarAsync()
+    {
+        _erroPeriodo = _de is not { } de || _ate is not { } ate ? "Escolha o período."
+            : de > ate ? "O início vem antes do fim."
+            : ate.DayNumber - de.DayNumber > 92 ? "Até 92 dias por vez." : null;
+        if (_erroPeriodo is not null) return;
+        try
+        {
+            _lista = await Clinico.LeiturasAsync(new FiltroDeLeituras(_de!.Value, _ate!.Value, _paciente?.Id, _usuario?.Id));
+            _falhou = false;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogWarning(ex, "Leituras do prontuário não lidas");
+            _falhou = true;
+        }
+    }
+
+    private IEnumerable<Grupo> Grupos() => _porPaciente
+        ? _lista!.GroupBy(l => (l.PacienteId, l.Paciente)).OrderBy(g => g.Key.Paciente).Select(g => new Grupo(g.Key.PacienteId, g.Key.Paciente, g.ToList()))
+        : _lista!.GroupBy(l => (l.UsuarioId, l.Usuario)).OrderBy(g => g.Key.Usuario).Select(g => new Grupo(g.Key.UsuarioId, g.Key.Usuario, g.ToList()));
+}
