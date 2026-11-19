@@ -16,6 +16,9 @@ public sealed partial class RoteiroDoDiaDaClinicaTests(AmbienteDosRobos ambiente
     private const string Robo = "Roteiro · o dia da clínica";
     private static readonly string[] CamposDaContagem = ["#fc-dinheiro", "#fc-pix", "#fc-debito", "#fc-credito"];
 
+    /// <summary>Telas do Financeiro que entraram na v17; o nome é o do item do menu e o do título da tela.</summary>
+    private static readonly string[] TelasNovasDoFinanceiro = ["Estoque", "Notas fiscais", "Fechamento do mês", "DMED"];
+
     /// <summary>Sinais de adulto sem alarme: a classificação sugerida é a mais leve, e assinar não pede justificativa.</summary>
     private static readonly (string Campo, string Valor)[] SinaisNormais =
         [("#tr-pas", "120"), ("#tr-pad", "80"), ("#tr-fc", "78"), ("#tr-fr", "16"), ("#tr-temp", "36,7"), ("#tr-sat", "98"), ("#tr-dor", "2")];
@@ -344,6 +347,19 @@ public sealed partial class RoteiroDoDiaDaClinicaTests(AmbienteDosRobos ambiente
             await Expect(p.Locator("main tbody tr, main [data-repasse]").First).ToBeVisibleAsync();
             await Menu.IrAsync(s, "Análise", "Indicadores");
             await Expect(p.Locator("main h1")).ToContainTextAsync("Indicadores");
+        });
+
+        // ───── 6. Gestor abre as telas novas do Financeiro (v17): estoque, notas, fechamento e DMED ─────
+        await Etapa("gestor abre estoque, notas fiscais, fechamento e DMED", async () =>
+        {
+            await PerfilAsync(s, "master");
+            foreach (var tela in TelasNovasDoFinanceiro)
+            {
+                await Menu.IrAsync(s, "Financeiro", tela);
+                await Expect(p.Locator("main h1").First).ToContainTextAsync(tela);
+                s.Passo($"{tela}: abriu sem falha ao carregar");
+                await Expect(p.Locator("main [data-estado=falha]")).ToHaveCountAsync(0);
+            }
         });
 
         Assert.True(falhas.Count == 0, "O dia da clínica:\n" + string.Join("\n", falhas));

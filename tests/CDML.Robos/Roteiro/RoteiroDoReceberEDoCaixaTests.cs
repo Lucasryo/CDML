@@ -59,7 +59,7 @@ public sealed class RoteiroDoReceberEDoCaixaTests(AmbienteDosRobos ambiente) : R
         await p.GetByRole(AriaRole.Button, new() { Name = "Sangria" }).ClickAsync();
         var sangria = Ajuda.Janela(p, "Sangria");
         await sangria.Locator("#m-valor").FillAsync("100,00");
-        await sangria.Locator("#m-conta").SelectOptionAsync(new SelectOptionValue { Index = 1 });
+        await Ajuda.EscolherAsync(sangria, "m-conta");
         await sangria.Locator("#m-motivo").FillAsync("Depósito no banco");
         await sangria.GetByRole(AriaRole.Button, new() { Name = "Registrar" }).DblClickAsync();
         await Expect(sangria).ToBeHiddenAsync();
@@ -82,9 +82,11 @@ public sealed class RoteiroDoReceberEDoCaixaTests(AmbienteDosRobos ambiente) : R
         await Expect(fechar).ToBeVisibleAsync();
         await Expect(fechar.Locator("#f-motivo")).ToBeVisibleAsync();
 
-        s.Passo("escrever o motivo e clique DUPLO em Fechar o caixa");
+        s.Passo("escrever o motivo, Fechar o caixa e confirmar com clique DUPLO");
         await fechar.Locator("#f-motivo").FillAsync("Troco dado a mais a um paciente");
-        await fechar.GetByRole(AriaRole.Button, new() { Name = "Fechar o caixa" }).DblClickAsync();
+        await fechar.GetByRole(AriaRole.Button, new() { NameRegex = new("^Fechar o caixa") }).ClickAsync();
+        var confirmar = Ajuda.Confirmacao(p, "Fechar o caixa de hoje");
+        await confirmar.GetByRole(AriaRole.Button, new() { NameRegex = new("^Fechar com") }).DblClickAsync();
         await Expect(fechar).ToBeHiddenAsync();
         await s.ConferirAsync("depois de fechar o caixa");
 

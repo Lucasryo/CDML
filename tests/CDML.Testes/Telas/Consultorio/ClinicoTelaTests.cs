@@ -110,14 +110,23 @@ public class ClinicoTelaTests : ContextoDasTelas
         var codigo = linha.QuerySelector("[data-codigo]")!.TextContent;
         codigo.Should().MatchRegex("^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$", "o mesmo formato do núcleo");
 
+        // B1: a 2ª via é a MESMA folha da 1ª (a página limpa da emissão, montada do registro original), só com a marca "2ª via".
+        var nav = Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>();
         NaFila(t, () => t.Find("[data-documento-central=Receita] [data-acao=segunda-via]").Click());
-        Esperar(t, () => t.FindAll("[data-segunda-via]").Count == 1);
-        t.Find("[data-segunda-via]").TextContent.Should().Contain("Paracetamol");
-        t.Find("[data-segunda-via]").ClassList.Should().Contain("declaracao", "a 2ª via é a folha A4 (telas-grandes.md)");
-        t.FindAll("[data-lista-central]").Should().BeEmpty("com a folha à vista, a lista sai e a barra traz Imprimir e Voltar");
-        t.FindAll("[data-acoes-da-via] [data-acao=imprimir-segunda-via]").Should().ContainSingle();
-        NaFila(t, () => t.Find("[data-acao=voltar-aos-documentos]").Click());
-        t.FindAll("[data-segunda-via]").Should().BeEmpty();
+        Esperar(t, () => nav.Uri.Contains("/2a-via", StringComparison.Ordinal));
+        nav.Uri.Should().Contain($"consultorio/imprimir/{id}/2a-via?doc=receita&id=");
+
+        static string Texto(IRenderedFragment f) => string.Join(' ', f.Find("[data-documento]").TextContent.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        // A mesma folha: a 1ª e a 2ª via, com o mesmo documento (doc e id da URL), só o "/2a-via" muda.
+        var via1 = RenderComponent<CDML.Web.Telas.Consultorio.Impressao>(p => p.Add(a => a.Id, id));
+        Esperar(via1, () => via1.FindAll("[data-documento]").Count > 0);
+        var via2 = RenderComponent<CDML.Web.Telas.Consultorio.Impressao>(p => p.Add(a => a.Id, id).Add(a => a.Copia, "2a-via"));
+        Esperar(via2, () => via2.FindAll("[data-documento] [data-segunda-via]").Count == 1);
+        via1.FindAll("[data-segunda-via]").Should().BeEmpty();
+        Texto(via2).Replace("2ª via", string.Empty, StringComparison.Ordinal).Should().Be(Texto(via1),
+            "a 2ª via traz o mesmo texto, paciente, data, itens, assinatura e registro da 1ª");
+        Texto(via1).Should().Contain("Paracetamol");
+        (await Clinico.DocumentosAsync(paciente)).Single(d => d.Codigo == codigo).SegundasVias.Should().Be(1, "a 2ª via conta na trilha");
 
         NaFila(t, () => t.Find("[data-documento-central=Receita] [data-acao=cancelar-documento]").Click());
         NaFila(t, () => t.Find("[data-form-cancelar]").Submit());
