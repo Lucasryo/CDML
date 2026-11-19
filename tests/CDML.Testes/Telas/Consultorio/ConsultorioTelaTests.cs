@@ -89,6 +89,19 @@ public class ConsultorioTelaTests : ContextoDasTelas
         t.FindAll("[data-modelo]").Select(m => m.GetAttribute("data-modelo")).Should().Contain("Lombalgia");
     }
 
+    /// <summary>Achado do robô "o dia da clínica" (defeitos.md D2): a evolução digitada sumia ao gerar a receita antes da pausa de 1,2 s.</summary>
+    [Fact]
+    public async Task Evolucao_digitada_nao_some_ao_gerar_a_receita_logo_em_seguida()
+    {
+        var (id, _) = await AtendimentoAbertoAsync();
+        var t = Abrir<Atendimento>(x => x.FindAll("[data-modelo]").Count > 0, p => p.Add(a => a.Id, id));
+        NaFila(t, () => t.Find("#at-texto").Input("Cefaleia tensional. Orientada hidratação."));
+        NaFila(t, () => t.Find("[data-modelo=Lombalgia]").Click());
+        NaFila(t, () => t.Find("[data-acao=gerar-receita]").Click());
+        Esperar(t, () => t.FindAll("[data-prescricao]").Count == 1);
+        t.Find("#at-texto").GetAttribute("value").Should().Be("Cefaleia tensional. Orientada hidratação.", "a receita relê o atendimento, mas não apaga o que foi digitado");
+    }
+
     [Fact]
     public async Task A_receita_sai_do_modelo_e_fica_pronta_para_imprimir()
     {

@@ -134,7 +134,9 @@ public sealed record CobrancaDoAtendimento(bool Particular, decimal? ValorDaTabe
 
 /// <summary>O que a finalização devolve.</summary>
 /// <param name="GuiaPendente">Convênio: a guia fica pendente para o faturamento criar (com o motivo).</param>
-public sealed record AtendimentoFinalizado(Guid AtendimentoId, DateTimeOffset FinalizadoEm, CobrancaDoAtendimento? Cobranca, string? GuiaPendente);
+/// <param name="Sessao">A sessão do pacote baixada no mesmo ato (nulo: não era de pacote).</param>
+public sealed record AtendimentoFinalizado(Guid AtendimentoId, DateTimeOffset FinalizadoEm, CobrancaDoAtendimento? Cobranca, string? GuiaPendente,
+    CDML.Aplicacao.Financeiro.Particular.SessaoDebitada? Sessao = null);
 
 /// <summary>Um atendimento aberto na tela do consultório, com tudo o que foi registrado nele.</summary>
 public sealed record AtendimentoNaTela(
@@ -235,6 +237,12 @@ public interface IServicoDoConsultorio
     Task<Resultado<Guid>> AdicionarAdendoAsync(Guid atendimentoId, string? texto, CancellationToken ct = default);
 
     Task<Resultado<Guid>> PrescreverAsync(Guid atendimentoId, IReadOnlyList<string>? itens, string? orientacoes, CancellationToken ct = default);
+
+    /// <summary>
+    /// A receita com o alerta de alergia: item que bate com alergia ativa devolve falha no campo "alergia" até o profissional
+    /// confirmar (<paramref name="confirmouAlergia"/>); confirmado, emite e a trilha registra.
+    /// </summary>
+    Task<Resultado<Guid>> PrescreverAsync(Guid atendimentoId, IReadOnlyList<string>? itens, string? orientacoes, bool confirmouAlergia, CancellationToken ct = default);
 
     Task<Resultado<Guid>> SalvarModeloAsync(Guid? modeloId, ModeloInformado modelo, CancellationToken ct = default);
 

@@ -10,7 +10,7 @@ namespace CDML.Testes.Telas;
 
 public class MolduraTests : ContextoDasTelas
 {
-    private static readonly string[] OrdemDosModulos = ["Início", "Recepção", "Consultório", "Particular", "Financeiro", "Faturamento", "Análise", "Cadastros"];
+    private static readonly string[] OrdemDosModulos = ["Início", "Recepção", "Consultório", "Particular", "Financeiro", "Faturamento", "Gestão", "Análise", "Cadastros"];
 
     private IRenderedComponent<MainLayout> Moldura() => RenderComponent<MainLayout>(p => p.Add(x => x.Body, (RenderFragment)(b => b.AddMarkupContent(0, "<h1>Conteúdo</h1>"))));
 

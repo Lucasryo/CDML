@@ -19,7 +19,7 @@ namespace CDML.Testes.Consultorio;
 /// evolução imutável com adendo, prescrição, atestado, declaração, pedido de exame, anexos, a cobrança particular no balcão,
 /// o convênio com guia pendente e a LGPD (quem lê o prontuário). Hoje é quinta, 12/11/2026, 10h.
 /// </summary>
-public class ConsultorioNoBancoTests
+public partial class ConsultorioNoBancoTests
 {
     private const string Consulta = "10101012";
     private static readonly DateOnly Hoje = new(2026, 11, 12);

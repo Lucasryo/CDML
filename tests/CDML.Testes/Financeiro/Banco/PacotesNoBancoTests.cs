@@ -1,0 +1,149 @@
+using CDML.Aplicacao.Faturamento;
+using CDML.Aplicacao.Financeiro;
+using CDML.Aplicacao.Financeiro.Particular;
+using CDML.Aplicacao.Recepcao;
+using CDML.Dominio.Cadastros;
+using CDML.Dominio.Financeiro;
+using CDML.Dominio.Recepcao;
+using CDML.Testes.Financeiro.Apoio;
+using CDML.Testes.Recepcao;
+using FluentAssertions;
+
+namespace CDML.Testes.Financeiro.Banco;
+
+/// <summary>
+/// Pacotes de sessões do particular num PostgreSQL de verdade (dados fictícios). Hoje é quinta, 12/11/2026.
+/// </summary>
+public class PacotesNoBancoTests
+{
+    private static readonly DateOnly Hoje = new(2026, 11, 12);
+
+    private sealed record Cenario(AmbienteComBanco A, Guid Prof, Guid Paciente);
+
+    private static async Task<Cenario> MontarAsync()
+    {
+        var a = await AmbienteComBanco.CriarAsync(Hoje);
+        await a.PlanoInicialAsync();
+        var banco = await a.ContaAsync("Banco · conta movimento");
+        await a.EspecialidadesDoCatalogoAsync();
+        var prof = (await a.Servico<IServicoDeCadastrosDoFaturamento>().CriarProfissionalAsync(new DadosDoProfissional("Dra. Exemplo Pacote", "CRM", "654311", "SP", "225125", "Clínica geral"))).Valor;
+        a.Usuario.Entrar("Renata Gestora", [.. UsuarioFalso.TodasAsPermissoes, PermissoesDoParticular.ConfigurarTabelaDoParticular,
+            PermissoesDaRecepcao.Ver, PermissoesDaRecepcao.CadastrarPaciente, PermissoesDaRecepcao.Agendar, PermissoesDaRecepcao.RegistrarChegada,
+            PermissoesDaRecepcao.ConfigurarAgenda, PermissoesDaRecepcao.ReceberNoBalcao]);
+        (await a.Servico<IServicoDaTabelaDoParticular>().DefinirContasAsync(banco, banco, await a.CategoriaAsync("1.01"))).Sucesso.Should().BeTrue();
+        var turnos = Enumerable.Range(1, 5).Select(d => new TurnoInformado((DayOfWeek)d, new TimeOnly(8, 0), new TimeOnly(17, 0), null, null)).ToList();
+        (await a.Servico<IServicoDaAgenda>().DefinirGradeAsync(new DadosDaGrade(prof, 30, turnos, "10101012", null))).Sucesso.Should().BeTrue();
+        var paciente = (await a.Servico<IServicoDePacientes>().CadastrarAsync(new DadosDoPaciente("Paciente Exemplo Pacote", null, new DateOnly(1985, 6, 2),
+            RecepcaoNoBancoTests.Cpf("518237462"), SexoDoPaciente.Feminino, "(11) 90000-0002", null, null, null, false, false, false, null, null, null, null, null, null))).Valor;
+        return new Cenario(a, prof, paciente);
+    }
+
+    private static async Task<Guid> MarcarAsync(AmbienteComBanco a, Guid prof, Guid paciente, int hora)
+    {
+        var r = await a.Servico<IServicoDaAgenda>().MarcarAsync(new DadosDoAgendamento(paciente, prof, Hoje, new TimeOnly(hora, 0), TipoDeAgendamento.Consulta, null));
+        r.Sucesso.Should().BeTrue(r.Mensagem);
+        return r.Valor!.AgendamentoId;
+    }
+
+    [FatoComBanco]
+    public async Task Venda_copia_o_catalogo_gera_as_parcelas_e_a_baixa_por_atendimento_e_idempotente_com_devolucao_por_motivo()
+    {
+        var (a, prof, paciente) = await MontarAsync();
+        await using var _ = a;
+        var pacotes = a.Servico<IServicoDePacotes>();
+
+        var catalogo = await pacotes.IncluirNoCatalogoAsync(new NovoPacoteDoCatalogo("Consultas · 3 sessões", TipoDeAgendamento.Consulta, null, 3, 900m, 90));
+        catalogo.Sucesso.Should().BeTrue(catalogo.Mensagem);
+        (await pacotes.IncluirNoCatalogoAsync(new NovoPacoteDoCatalogo("Uma sessão só", TipoDeAgendamento.Consulta, null, 1, 100m, 30))).Sucesso.Should().BeFalse("pacote tem ao menos 2 sessões");
+
+        var chave = Guid.NewGuid();
+        var venda = await pacotes.VenderAsync(new VendaDePacote(paciente, catalogo.Valor, Parcelas: 3, ChaveDeIdempotencia: chave));
+        venda.Sucesso.Should().BeTrue(venda.Mensagem);
+        (await pacotes.VenderAsync(new VendaDePacote(paciente, catalogo.Valor, Parcelas: 3, ChaveDeIdempotencia: chave))).Valor.Should().Be(venda.Valor, "o duplo clique não vende duas vezes");
+
+        // O catálogo muda; a venda não.
+        (await pacotes.EncerrarNoCatalogoAsync(catalogo.Valor)).Sucesso.Should().BeTrue();
+        (await pacotes.VenderAsync(new VendaDePacote(paciente, catalogo.Valor))).Sucesso.Should().BeFalse("pacote fora do catálogo não se vende");
+
+        var lido = (await pacotes.DoPacienteAsync(paciente)).Should().ContainSingle().Subject;
+        (lido.Saldo, lido.Situacao, lido.Preco, lido.SaldoAPagar, lido.ValidoAte).Should().Be(("0 de 3", SituacaoDoPacote.Ativo, 900m, 900m, Hoje.AddDays(90)));
+        var dados = a.Servico<CDML.Aplicacao.Financeiro.Dados.IDadosDoFinanceiro>();
+        var titulo = await dados.PrimeiroAsync(dados.Ler<Titulo>().Where(t => t.Id == lido.TituloId));
+        titulo!.Parcelas.Select(p => p.Valor).Should().Equal(300m, 300m, 300m);
+
+        // A porta do consultório: uma sessão por atendimento, mesmo chamada duas vezes.
+        a.Relogio.Hoje = Hoje.AddDays(-1);
+        var at1 = await MarcarAsync(a, prof, paciente, 9);
+        var at2 = await MarcarAsync(a, prof, paciente, 10);
+        a.Relogio.Hoje = Hoje;
+        var consumo = a.Servico<IConsumoDePacote>();
+        var s1 = await consumo.ConsumirPorAtendimentoAsync(at1);
+        s1.Sucesso.Should().BeTrue(s1.Mensagem);
+        s1.Valor!.Should().Match<SessaoDebitada>(s => s.Usadas == 1 && s.Total == 3 && s.Restantes == 2 && s.PacoteId == venda.Valor);
+        (await consumo.ConsumirPorAtendimentoAsync(at1)).Valor!.ConsumoId.Should().Be(s1.Valor!.ConsumoId, "o mesmo atendimento não baixa duas sessões");
+        // O ato único: baixa sem salvar; só grava quando quem finaliza salva.
+        // O mesmo escopo, como na finalização: a baixa e o salvamento usam o mesmo contexto.
+        var escopo = a.Servico<IServiceProvider>();
+        var semSalvar = await ((IConsumoDePacote)escopo.GetService(typeof(IConsumoDePacote))!).BaixarSessaoSemSalvarAsync(at2);
+        semSalvar!.Usadas.Should().Be(2);
+        await ((CDML.Aplicacao.Financeiro.Dados.IDadosDoFinanceiro)escopo.GetService(typeof(CDML.Aplicacao.Financeiro.Dados.IDadosDoFinanceiro))!).SalvarAsync();
+        (await consumo.ConsumirPorAtendimentoAsync(at2)).Valor!.ConsumoId.Should().Be(semSalvar.ConsumoId, "depois de salvo, a mesma sessão");
+        (await pacotes.DoPacienteAsync(paciente))[0].Saldo.Should().Be("2 de 3");
+
+        // O balcão não cobra de novo o que saiu do pacote.
+        (await a.Servico<IServicoDoBalcao>().CobrancaAsync(at1))!.Impedimento.Should().Be("Coberto pelo pacote Consultas · 3 sessões: nada a cobrar no balcão.");
+
+        // Devolver: com motivo; a sessão volta ao saldo e fica na trilha.
+        (await pacotes.DevolverSessaoAsync(s1.Valor!.ConsumoId, "")).Sucesso.Should().BeFalse("devolver pede motivo");
+        (await pacotes.DevolverSessaoAsync(s1.Valor.ConsumoId, "Atendimento lançado por engano")).Sucesso.Should().BeTrue();
+        var depois = (await pacotes.DoPacienteAsync(paciente))[0];
+        depois.Saldo.Should().Be("1 de 3");
+        (await a.Servico<IServicoDoBalcao>().CobrancaAsync(at1))!.Impedimento.Should().NotStartWith("Coberto pelo pacote", "devolvida a sessão, o balcão volta a poder cobrar");
+        depois.Historico.Should().HaveCount(2).And.ContainSingle(h => h.Devolvida && h.Motivo == "Atendimento lançado por engano");
+
+        // Situação calculada: passou da validade, vencido (nada foi gravado).
+        a.Relogio.Hoje = Hoje.AddDays(91);
+        (await pacotes.DoPacienteAsync(paciente))[0].Situacao.Should().Be(SituacaoDoPacote.Vencido);
+    }
+
+    [FatoComBanco]
+    public async Task Orcamento_vira_pacote_com_o_preco_combinado_e_nao_converte_duas_vezes()
+    {
+        var (a, _, paciente) = await MontarAsync();
+        await using var __ = a;
+        var pacotes = a.Servico<IServicoDePacotes>();
+        var catalogo = (await pacotes.IncluirNoCatalogoAsync(new NovoPacoteDoCatalogo("Consultas · 4 sessões", TipoDeAgendamento.Consulta, null, 4, 1000m, 120))).Valor;
+        var orcamento = await a.Servico<IServicoDaRecepcaoV8A>().CriarOrcamentoAsync(new NovoOrcamento(paciente, null, null,
+            [new ItemInformado(null, "Consulta", 4, 240m)], 60m, Hoje.AddDays(10), null));
+        orcamento.Sucesso.Should().BeTrue(orcamento.Mensagem);
+
+        var r = await pacotes.ConverterOrcamentoAsync(orcamento.Valor, catalogo, parcelas: 2);
+        r.Sucesso.Should().BeTrue(r.Mensagem);
+        var p = (await pacotes.DoPacienteAsync(paciente)).Should().ContainSingle().Subject;
+        (p.Preco, p.Sessoes).Should().Be((900m, 4), "o preço é o total combinado no orçamento (4 × 240 − 60)");
+        (await pacotes.ConverterOrcamentoAsync(orcamento.Valor, catalogo)).Sucesso.Should().BeFalse("orçamento convertido não converte de novo");
+    }
+
+    [FatoComBanco]
+    public async Task Recibo_do_pacote_pago_traz_o_paciente_como_beneficiario_com_o_cpf_completo()
+    {
+        var (a, _, paciente) = await MontarAsync();
+        await using var __ = a;
+        var pacotes = a.Servico<IServicoDePacotes>();
+        var catalogo = (await pacotes.IncluirNoCatalogoAsync(new NovoPacoteDoCatalogo("Consultas · 2 sessões", TipoDeAgendamento.Consulta, null, 2, 500m, 60))).Valor;
+        var pacote = (await pacotes.VenderAsync(new VendaDePacote(paciente, catalogo))).Valor;
+        var lido = (await pacotes.DoPacienteAsync(paciente)).Single(p => p.Id == pacote);
+        var dados = a.Servico<CDML.Aplicacao.Financeiro.Dados.IDadosDoFinanceiro>();
+        var parcela = (await dados.PrimeiroAsync(dados.Ler<Titulo>().Where(t => t.Id == lido.TituloId)))!.Parcelas[0].Id;
+        var banco = await a.ContaAsync("Banco · recebimentos");
+        var baixa = await a.Servico<IServicoDeMovimentos>().RegistrarBaixaAsync(new BaixaInformada(parcela, banco, Hoje, 500m));
+        baixa.Sucesso.Should().BeTrue(baixa.Mensagem);
+
+        var recibo = await a.Servico<IServicoDeRecibos>().EmitirAsync(baixa.Valor);
+        recibo.Sucesso.Should().BeTrue(recibo.Mensagem);
+        recibo.Valor!.Beneficiario.Should().Be("Paciente Exemplo Pacote");
+        recibo.Valor.DocumentoDoBeneficiario.Should().MatchRegex(@"^\d{3}\.\d{3}\.\d{3}-\d{2}$", "CPF completo, sem máscara de esconder");
+        recibo.Valor.ValorPorExtenso.Should().Be("quinhentos reais");
+        recibo.Valor.Referente.Should().Contain("Pacote · Consultas · 2 sessões");
+    }
+}
