@@ -192,7 +192,7 @@ else
                     }
                     @if (a.PodeEditar && _modelos.Count > 0)
                     {
-                        <span data-modelos-de-receita><CampoEscolha ComoAcao="true" IconeDaAcao="arquivo" Rotulo="Modelos de receita" Id="at-modelos" Escolha="Usar modelo" Procurar="Nome ou medicamento"
+                        <span data-modelos-de-receita><CampoEscolha ComoAcao="true" IconeDaAcao="arquivo" Lado="baixo-esq" Rotulo="Modelos de receita" Id="at-modelos" Escolha="Usar modelo" Procurar="Nome ou medicamento"
                                       Opcoes="@(_modelos.Select(m => new OpcaoDeEscolha(m.Id.ToString(), m.Nome, Apoio: Resumo(string.Join(" · ", m.Itens)), Selo: m.Itens.Count == 1 ? "1 item" : $"{m.Itens.Count} itens")).ToList())"
                                       ValorChanged="v => UsarModelo(_modelos.First(m => m.Id.ToString() == v))" /></span>
                     }

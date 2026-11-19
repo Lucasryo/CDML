@@ -40,7 +40,7 @@ else
                 @if (_aberto)
                 {
                     <button type="button" class="popout-fora" tabindex="-1" aria-hidden="true" @onclick="Fechar" data-escolha-fora></button>
-                    <PopOut Aberto="true" Rotulo="@Rotulo" OnFechar="FecharEDevolver" Classe="@($"popout--escolha{(Grade ? " popout--escolha-grade" : "")}")" data-escolha-popout="@Id">
+                    <PopOut Aberto="true" Rotulo="@Rotulo" Lado="@Lado" OnFechar="FecharEDevolver" Classe="@($"popout--escolha{(Grade ? " popout--escolha-grade" : "")}")" data-escolha-popout="@Id">
                         <p class="popout__titulo">@Rotulo</p>
                         @if (TemBusca)
                         {
@@ -116,6 +116,8 @@ else
     [Parameter] public bool ComoAcao { get; set; }
     /// <summary>O ícone do botão, no modo de ação.</summary>
     [Parameter] public string? IconeDaAcao { get; set; }
+    /// <summary>De que lado o pop-out nasce: "baixo" (alinhado à esquerda do gatilho) ou "baixo-esq" (alinhado à direita, para gatilho na borda direita).</summary>
+    [Parameter] public string Lado { get; set; } = "baixo";
     [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? Atributos { get; set; }
 
     private bool _aberto;
