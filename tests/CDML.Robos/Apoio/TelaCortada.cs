@@ -98,7 +98,7 @@ public static class TelaCortada
     {
         ArgumentNullException.ThrowIfNull(pagina);
         var problemas = new List<string>();
-        if (await pagina.EvaluateAsync<bool>("() => document.documentElement.scrollWidth > window.innerWidth + 1"))
+        if (await pagina.EvaluateAsync<bool>("() => Math.max(document.documentElement.scrollWidth, window.innerWidth) > document.documentElement.clientWidth + 1"))
         {
             problemas.Add($"rolagem de lado na página em {pagina.ViewportSize?.Width} px");
         }

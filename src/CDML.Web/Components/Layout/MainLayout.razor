@@ -19,7 +19,7 @@
     <header class="barra-movel" data-barra-movel inert="@_gaveta">
         <button type="button" class="barra-movel__menu" aria-controls="menu-do-sistema" aria-expanded="@(_gaveta ? "true" : "false")" aria-label="Menu"
                 @onclick="AbrirGaveta" data-acao="abrir-gaveta"><Icone Nome="menu-abrir" Classe="icone--24" /></button>
-        <a class="barra-movel__marca" href="" aria-label="Centro Médico Lagomar · início"><Logotipo Tipo="simbolo" Tamanho="nav" /></a>
+        <a class="barra-movel__marca" href="" aria-label="Centro Médico Lagomar · início"><Logotipo Tipo="assinatura" Tamanho="nav" /></a>
         <span class="barra-movel__titulo" data-titulo-movel>@(_atual?.Rotulo ?? "Lagomar")</span>
         <button type="button" class="barra-movel__busca" aria-label="Buscar ou ir para" @onclick="AbrirComando" data-acao="busca-movel"><Icone Nome="busca" Classe="icone--24" /></button>
     </header>
@@ -27,7 +27,7 @@
     <nav class="nav" id="menu-do-sistema" aria-label="Menu" data-menu-do-sistema data-gaveta="@(_gaveta ? "aberta" : "fechada")">
         <button type="button" class="nav__fechar-gaveta" aria-label="Fechar o menu" @onclick="FecharGaveta" @ref="_fecharGaveta" data-acao="fechar-gaveta"><Icone Nome="fechar" Classe="icone--24" /></button>
         <div class="nav__topo">
-            <a class="nav__marca" href="" aria-label="Centro Médico Lagomar · início" title="Início"><Logotipo Tipo="simbolo" Tamanho="nav" /><span class="nav__marca-nome" aria-hidden="true">Lagomar</span></a>
+            <a class="nav__marca" href="" aria-label="Centro Médico Lagomar · início" title="Início"><Logotipo Tipo="simbolo" Tamanho="nav" Classe="nav__marca-simbolo" /><Logotipo Tipo="assinatura" Tamanho="nav" Classe="nav__marca-assinatura" /></a>
             @if (!Recolhido) {<CentralDeAvisos />}
         </div>
         @if (!Recolhido) {@BotaoDeBusca}

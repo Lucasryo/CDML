@@ -168,3 +168,22 @@ html { -webkit-tap-highlight-color: transparent; text-size-adjust: 100%; -webkit
   .painel__relogio { font-size: var(--texto-24); line-height: var(--linha-32); }
   .painel__destaque, .painel__vazio { padding: var(--esp-24); }
 }
+
+/* ── iPhone sem "samba" (defeito visto pelo dono em 19/11/2026, Meu dia no iPhone) ──────────────────────────────────────
+   No celular de verdade a janela cresce até o elemento mais largo e a página escorrega de lado. Três regras:
+   1) toda tabela solta (fora da .tabela-rolagem) rola dentro do próprio espaço;
+   2) o Meu dia empilha o destaque e o "Hoje", e a linha do tempo rola dentro do quadro;
+   3) rede de segurança: o conteúdo da página corta o que passar da largura (overflow-x: clip não cria barra nem
+      prende o toque), para nenhum elemento esquecido alargar a página. O robô de 390 e 428 px confere tela a tela. */
+@media (max-width: 1023px) {
+  .tabela:not(.tabela-rolagem .tabela):not(.tabela-caixa .tabela) { display: block; max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain; }
+  .linha-tempo__quadro { overflow-x: auto; overscroll-behavior-x: contain; }
+  .consultorio-hoje__barras > li { grid-template-columns: var(--larg-48) minmax(0, max-content) minmax(var(--larg-48), 1fr); }
+  .app__conteudo, main, .pagina { min-width: 0; max-width: 100%; overflow-x: clip; }
+  /* Caixas que rolam de lado seguram o que for posicionado dentro delas. */
+  .tabela-rolagem, .tabela-caixa { position: relative; }
+}
+@media (max-width: 767px) {
+  .consultorio-topo { grid-template-columns: minmax(0, 1fr); }
+  .consultorio-topo > :first-child, .consultorio-topo > :last-child { grid-column: auto; }
+}
