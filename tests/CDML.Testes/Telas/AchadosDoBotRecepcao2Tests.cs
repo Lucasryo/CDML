@@ -103,4 +103,19 @@ public class AchadosDoBotRecepcao2Tests : ContextoDasTelas
 
         nav.Uri.Should().NotContain("ag=", "voltar ou recarregar não reabre o pop-out");
     }
+
+    [Fact]
+    public void R30_o_prometido_sugerido_e_um_dia_util()
+    {
+        var t = RenderComponent<ListaDeDocumentos>();
+        Esperar(t, () => t.FindAll("[data-acao=protocolar-vazio]").Count == 1);
+
+        NaFila(t, () => t.Find("[data-acao=protocolar-vazio]").Click());
+        Esperar(t, () => t.FindAll("#dc-prometido").Count == 1);
+
+        var texto = t.Find("#dc-prometido").GetAttribute("value")!;
+        var dia = DateOnly.ParseExact(texto, "dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture);
+        dia.DayOfWeek.Should().NotBe(DayOfWeek.Saturday).And.NotBe(DayOfWeek.Sunday);
+        dia.Should().BeAfter(new DateOnly(2026, 11, 12), "três dias úteis depois de hoje (quinta, 12/11, na prévia)");
+    }
 }
