@@ -48,4 +48,7 @@ public enum OndeFoiLido
     Documento = 3,
     Anexo = 4,
     AlergiasEProblemas = 5,
+
+    /// <summary>A cópia do prontuário gerada para o paciente (LGPD, art. 18). O 6 é da triagem (consultorio/triagem).</summary>
+    CopiaDoProntuario = 7,
 }
