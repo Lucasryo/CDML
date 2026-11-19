@@ -61,6 +61,7 @@ app.UseStaticFiles();
 app.UseStatusCodePagesWithReExecute("/nao-encontrada");
 app.UseAcesso();
 app.UseAntiforgery();
+app.UseEntradaVencida();   // B14: formulário da entrada com token vencido volta à entrada com a frase, sem tela técnica
 
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
