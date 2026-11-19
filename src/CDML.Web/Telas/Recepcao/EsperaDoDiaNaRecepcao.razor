@@ -1,6 +1,7 @@
 @using CDML.Aplicacao.Recepcao
 @implements IDisposable
 @inject IRecepcaoV8ANaTela Servico
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
 @inject ILogger<EsperaDoDiaNaRecepcao> Log
 @* A espera do dia, ao vivo (v8 A): a média de quem já entrou e a maior espera de agora, em coral acima do limite da clínica
    (Salas e painel › limite de espera). Relê a cada 30 s, como a fila. Falhar aqui não derruba a recepção: a linha some. *@
@@ -28,6 +29,15 @@
 
     private async Task LerAsync()
     {
+        // Sem a permissão de ver a recepção (o perfil mudou com a tela aberta), não lê e para de reler: não é falha.
+        if (!Usuario.Pode(PermissoesDaRecepcao.Ver))
+        {
+            _espera = null;
+            _relogio?.Dispose();
+            _relogio = null;
+            return;
+        }
+
         try { _espera = await Servico.EsperaDoDiaAsync(); }
         catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Espera do dia não lida"); _espera = null; }
     }
