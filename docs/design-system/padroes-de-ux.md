@@ -41,7 +41,11 @@ convênio, forma de pagamento, modelo.
               Escolha="Escolha o profissional" Procurar="Nome ou especialidade" />
 ```
 
-O `CampoSelecao` (o `<select>` nativo) fica só onde a lista é fixa e curta: 5 opções ou menos, sem apoio.
+**Escolha curta: `CampoSegmentado`.** Até 4 opções fixas de rótulo curto ficam à vista, em pílulas ("É: Fornecedor ·
+Paciente · Outro", "Origem"), sem abrir nada: grupo de rádio, Tab só na escolhida, setas trocam. Com 5 ou mais, ou com
+busca, é o `CampoEscolha`.
+
+O `CampoSelecao` (o `<select>` nativo) fica só para lista fixa de 5 opções, sem apoio, enquanto não vira pílula ou escolha.
 
 ## 2. Pop-out grande de detalhe e de ação
 

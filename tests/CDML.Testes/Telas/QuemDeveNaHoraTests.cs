@@ -24,8 +24,8 @@ public class QuemDeveNaHoraTests : ContextoDasTelas
         return t;
     }
 
-    /// <summary>O valor da opção marcada num select (o Blazor marca a opção, não o select).</summary>
-    private static string? Escolhido(IRenderedFragment t, string seletor) => t.Find($"{seletor} option[selected]").GetAttribute("value");
+    /// <summary>O valor da pílula marcada num campo segmentado.</summary>
+    private static string? Escolhido(IRenderedFragment t, string seletor) => t.Find($"{seletor} [aria-checked=true]").GetAttribute("data-valor");
 
     [Fact]
     public void Abre_vencendo_hoje_com_quem_deve_em_branco_e_pacientes_antes_dos_convenios()
