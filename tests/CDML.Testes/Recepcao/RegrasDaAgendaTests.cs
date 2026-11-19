@@ -156,6 +156,21 @@ public class RegrasDaAgendaTests
     }
 
     [Fact]
+    public void Ficha_devolve_todos_os_erros_de_uma_vez_e_nascimento_no_futuro_nao_pede_responsavel()
+    {
+        // B8 da v13: antes, um erro por clique (4 cliques para ver tudo).
+        var ficha = new FichaInformada(null, new DateOnly(2090, 1, 1), SexoDoPaciente.NaoInformado, "1", null, null, "2", "111.111.111-11", null);
+        var erros = Paciente.ErrosDaFicha(ficha, Hoje);
+        erros.Select(e => e.Campo).Should().BeEquivalentTo(["dataDeNascimento", "telefoneSecundario", "responsavelTelefone", "responsavelCpf"],
+            "todos de uma vez; e 2090 é erro de ano, não 'menor de idade'");
+        Paciente.MenorDeIdade(new DateOnly(2090, 1, 1), Hoje).Should().BeFalse();
+
+        var contraparte = Contraparte.Criar(TipoDeContraparte.Paciente, "Pessoa Exemplo Erros", null, Agora);
+        var criar = () => Paciente.Criar(contraparte, ficha, Hoje, Recepcionista, Agora);
+        criar.Should().Throw<RegrasVioladasException>().Which.Erros.Should().HaveCount(4);
+    }
+
+    [Fact]
     public void Ficha_pede_responsavel_do_menor_e_confere_nascimento_e_cpf_do_responsavel()
     {
         var contraparte = Contraparte.Criar(TipoDeContraparte.Paciente, "Criança Exemplo Teste", null, Agora);

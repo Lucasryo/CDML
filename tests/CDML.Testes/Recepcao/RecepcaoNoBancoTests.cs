@@ -66,6 +66,27 @@ public class RecepcaoNoBancoTests
     }
 
     [FatoComBanco]
+    public async Task Cadastro_recusa_com_todos_os_campos_errados_de_uma_vez()
+    {
+        // B8 da v13: nascimento no futuro, CPF inválido, e-mail e telefone errados voltam juntos, cada um no seu campo.
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        var dados = Paciente("Pessoa Exemplo Quatro Erros", new DateOnly(2090, 1, 1), "111.111.111-11", "1") with { Email = "nao-e-email" };
+        var r = await a.Servico<IServicoDePacientes>().CadastrarAsync(dados);
+        r.Sucesso.Should().BeFalse();
+        r.Erros.Select(e => e.Campo).Should().BeEquivalentTo(["cpf", "email", "telefone", "dataDeNascimento"]);
+        r.Erros.Should().NotContain(e => e.Campo == "responsavelNome", "2090 é erro de ano, não menor de idade");
+
+        var tela = new CDML.Web.Ligacoes.PacientesSobreOMotor(a.Servico<IServicoDePacientes>(), a.Servico<IServicoDeMescla>());
+        var naTela = await tela.SalvarAsync(null, dados);
+        naTela.Erros.Keys.Should().BeEquivalentTo(["Cpf", "Email", "Telefone", "Nascimento"]);
+        naTela.Mensagem.Should().Be("Nada foi gravado. Corrija os 4 campos marcados.");
+
+        var umSo = await a.Servico<IServicoDePacientes>().CadastrarAsync(Paciente("Pessoa Exemplo Um Erro", cpf: "111.111.111-11"));
+        (umSo.Campo, umSo.Erros.Count).Should().Be(("cpf", 0), "um erro só segue o caminho de sempre");
+    }
+
+    [FatoComBanco]
     public async Task Cadastro_usa_a_mesma_pessoa_do_financeiro_recusa_cpf_repetido_e_avisa_homonimo()
     {
         var c = await CenarioAsync();

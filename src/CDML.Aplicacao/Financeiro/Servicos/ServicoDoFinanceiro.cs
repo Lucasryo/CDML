@@ -93,6 +93,11 @@ public abstract class ServicoDoFinanceiro(IDadosDoFinanceiro dados, IUsuarioAtua
             Dados.Descartar();
             return Resultado.Falha<T>(e.Message, e.Campo, MotivoDaFalha.NaoEncontrado);
         }
+        catch (RegrasVioladasException e) when (e.Erros.Count > 0)
+        {
+            Dados.Descartar();
+            return Resultado.Falha<T>(e.Erros);
+        }
         catch (RegraVioladaException e)
         {
             Dados.Descartar();
