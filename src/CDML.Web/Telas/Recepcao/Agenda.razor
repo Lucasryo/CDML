@@ -236,8 +236,9 @@
 </Flutuante>
 
 @* ───────────── Registrar contato ───────────── *@
-<Flutuante Aberto="_contato is not null" OnFechar="() => _contato = null" Id="contato" Tipo="modal" Titulo="Registrar contato"
+<Flutuante Aberto="_contato is not null" OnFechar="() => _contato = null" Id="contato" Tipo="modal modal--acao" Titulo="Registrar contato"
            Subtitulo="@(_contato is { } ct ? $"{ct.Agendamento.Paciente} · {RotulosDaRecepcao.DiaDaSemana(ct.Agendamento.Data)} às {RotulosDaRecepcao.Hora(ct.Agendamento.Inicio)}" : null)">
+    <Miniatura><Icone Nome="relogio" /></Miniatura>
     <ChildContent>
         @if (_contato is { } c)
         {
@@ -263,8 +264,9 @@
 </Flutuante>
 
 @* ───────────── Achar horário ───────────── *@
-<Flutuante Aberto="_procura is not null" OnFechar="() => _procura = null" Id="achar-horario" Tipo="lateral" Titulo="@(_procura?.Para is { } para ? $"Achar horário para {para.Paciente}" : "Achar horário")"
-           Subtitulo="Os 5 primeiros horários livres, respeitando a grade, os bloqueios, os feriados e a duração do tipo.">
+<Flutuante Aberto="_procura is not null" OnFechar="() => _procura = null" Id="achar-horario" Tipo="modal modal--acao modal--detalhe" Titulo="@(_procura?.Para is { } para ? $"Achar horário para {para.Paciente}" : "Achar horário")"
+           Subtitulo="Os 5 próximos horários livres.">
+    <Miniatura><Icone Nome="busca" /></Miniatura>
     <ChildContent>
         @if (_procura is { } pr)
         {
@@ -326,15 +328,17 @@
 </Flutuante>
 
 @* ───────────── A vaga aberta (depois de cancelar ou remarcar): quem da lista combina ───────────── *@
-<Flutuante Aberto="_vagaAberta is not null" OnFechar="() => _vagaAberta = null" Id="vaga-aberta" Tipo="lateral" Titulo="Vaga aberta"
+<Flutuante Aberto="_vagaAberta is not null" OnFechar="() => _vagaAberta = null" Id="vaga-aberta" Tipo="modal modal--acao modal--detalhe" Titulo="Vaga aberta"
            Subtitulo="@(_vagaAberta is { } va ? $"{RotulosDaRecepcao.DiaDaSemana(va.Vaga.Data)} às {RotulosDaRecepcao.Hora(va.Vaga.Inicio)} com {va.Profissional}: quem da lista de espera combina, na ordem de oferecer." : null)">
+    <Miniatura><Icone Nome="calendario" /></Miniatura>
     <ChildContent>@if (_vagaAberta is { } q) {@QuemCombinaLista(q)}</ChildContent>
     <Rodape><Botao Tipo="principal" OnClick="() => _vagaAberta = null">Fechar</Botao></Rodape>
 </Flutuante>
 
 @* ───────────── Lista de espera: incluir e tirar ───────────── *@
-<Flutuante Aberto="_espera is not null" OnFechar="() => _espera = null" Id="incluir-espera" Tipo="lateral" Titulo="Incluir na lista de espera"
-           Subtitulo="Quando abrir uma vaga que combine, a agenda mostra quem espera, na ordem: prioridade, depois quem espera há mais tempo.">
+<Flutuante Aberto="_espera is not null" OnFechar="() => _espera = null" Id="incluir-espera" Tipo="modal modal--acao modal--detalhe" Titulo="Incluir na lista de espera"
+           Subtitulo="Quando abrir uma vaga que combine, a agenda mostra quem espera.">
+    <Miniatura><Icone Nome="relogio" /></Miniatura>
     <ChildContent>
         @if (_espera is { } e)
         {
@@ -387,8 +391,9 @@
 </Flutuante>
 
 @* ───────────── Grade do profissional ───────────── *@
-<Flutuante Aberto="_grade is not null" OnFechar="() => _grade = null" Id="grade" Tipo="lateral lateral--larga" Titulo="Grade do profissional"
-           Subtitulo="Dias, horários e duração da consulta. Mudar a grade não mexe no que já foi marcado.">
+<Flutuante Aberto="_grade is not null" OnFechar="() => _grade = null" Id="grade" Tipo="modal modal--acao modal--detalhe" Titulo="Grade do profissional"
+           Subtitulo="Mudar a grade não mexe no que já foi marcado.">
+    <Miniatura><Icone Nome="calendario" /></Miniatura>
     <ChildContent>
         @if (_grade is { } g)
         {
