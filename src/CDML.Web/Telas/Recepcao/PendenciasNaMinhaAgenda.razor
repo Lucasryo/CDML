@@ -27,8 +27,9 @@
     <Botao Compacto="true" Icone="mais" OnClick="AbrirAsync" data-acao="pedir-retorno">Pedir retorno</Botao>
 </div>
 
-<Flutuante Aberto="_form is not null" OnFechar="() => _form = null" Id="pedir-retorno" Tipo="modal" Titulo="Pedir retorno"
+<Flutuante Aberto="_form is not null" OnFechar="() => _form = null" Id="pedir-retorno" Tipo="modal modal--acao modal--detalhe" Titulo="Pedir retorno"
            Subtitulo="A recepção liga para o paciente e marca. Ele aparece na lista dela até o horário ser marcado.">
+    <Miniatura><Icone Nome="calendario" /></Miniatura>
     <ChildContent>
         @if (_form is { } f)
         {

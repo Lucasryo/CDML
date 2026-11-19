@@ -6,6 +6,7 @@
 @inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject Notificacoes Notificacoes
+@inject Dialogos Dialogos
 @inject ILogger<Integracoes> Log
 @* O que o sistema usa do mundo de fora e da própria clínica: e-mail de envio, WhatsApp oficial, chave PIX, feriados e dados da clínica.
    Cada aba aparece para quem a configura: e-mail e WhatsApp com Integracoes.Configurar (o Master); PIX, feriados e dados da
@@ -138,7 +139,7 @@
                     <Linha Context="f">
                         <td class="num">@Formato.Data(f.Data)</td><td class="quebra">@f.Nome</td><td>@Tipo(f.Tipo)</td>
                         <td class="quebra">@(f.Tipo == TipoDeFeriado.Nacional ? "Lista nacional" : "Cadastrado pela clínica")</td>
-                        <td class="col-acao">@if (f.Id is { } id) {<Botao Tipo="texto" Compacto="true" OnClick="() => RemoverAsync(id)" data-acao="remover-feriado">Remover</Botao>}</td>
+                        <td class="col-acao">@if (f.Id is { } id) {<Botao Tipo="texto" Compacto="true" OnClick="() => RemoverAsync(id, f.Data)" data-acao="remover-feriado">Remover</Botao>}</td>
                     </Linha>
                 </TabelaExtrato>
                 @if (c.Feriados.Count == 0) {<EstadoVazio Titulo="Nenhum feriado nos próximos 12 meses" Texto="A lista oficial não foi lida; confira a integração do calendário." />}
@@ -247,8 +248,9 @@
         await CarregarAsync();
     }
 
-    private async Task RemoverAsync(Guid id)
+    private async Task RemoverAsync(Guid id, DateOnly data)
     {
+        if (!await Dialogos.ConfirmarAsync($"Remover o feriado de {Formato.Data(data)}?", "O dia volta a ser útil para vencimentos, régua e previsão.", "Remover o feriado", perigo: true)) return;
         var r = await Servico.RemoverFeriadoAsync(id);
         if (r.Ok) Notificacoes.Sucesso(r.Mensagem); else Notificacoes.Erro(r.Mensagem);
         await CarregarAsync();
