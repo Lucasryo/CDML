@@ -1,4 +1,5 @@
 using CDML.Aplicacao.Acesso;
+using CDML.Dominio.Acesso;
 using CDML.Aplicacao.Implantacao;
 using CDML.Aplicacao.Portas;
 using CDML.Web.Contratos;

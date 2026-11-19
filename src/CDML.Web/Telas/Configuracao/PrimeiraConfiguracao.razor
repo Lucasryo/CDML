@@ -1,5 +1,6 @@
 @page "/configuracao/inicial"
 @attribute [CDML.Web.Entrada.Sessao.ExigePermissao(CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro.Configurar)]
+@using CDML.Web.Ligacoes
 @using CDML.Aplicacao.Implantacao
 @inject IPrimeiraConfiguracao Servico
 @inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
