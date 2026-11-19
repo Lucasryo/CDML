@@ -9,17 +9,25 @@
 @inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
 @inject Notificacoes Notificacoes
 @inject IJSRuntime JS
+@inject ILogger<ImportarPlanilhas> Log
 @* A implantação: a clínica traz do sistema antigo os pacientes e a tabela do particular, por planilha CSV. Primeiro a prévia
    (o que entra, o que já existe, o que tem erro e por quê), depois a gravação pelos serviços de sempre. A regra de cada linha
    é do serviço (ImportacaoPorPlanilha); a tela lê o arquivo e mostra. *@
 
 <PageTitle>Importar planilhas · CDML</PageTitle>
-<CabecalhoDaPagina Titulo="Importar planilhas" Serve="Traga do sistema antigo os pacientes e a tabela de preços do particular. Você vê a prévia antes de gravar; nada entra repetido." />
+<CabecalhoDaPagina Titulo="Importar planilhas" Serve="Traga do sistema antigo os pacientes e os preços do particular. Nada é gravado antes da prévia." />
 
 <Abas Itens="AbasVisiveis" Ativa="@_aba" AtivaChanged="TrocarAba" Rotulo="O que importar" />
 
+@* O erro fica no alto (padrões de UX): o que falhou e o que fazer, antes do conteúdo. *@
+@if (_falha is { } f) {<Aviso Tipo="erro" data-falha>@f</Aviso>}
+
 <section class="cartao pilha g-16" aria-label="Importar @(_aba == ImportacaoSobreOMotor.Precos ? "a tabela do particular" : "pacientes")" data-importacao="@_aba">
-    @if (_previa is null)
+    @if (_lendo)
+    {
+        <div class="pilha g-8" data-estado="carregando"><p role="status">Lendo @_nomeDoArquivo…</p><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+    }
+    else if (_previa is null)
     {
         <label class="soltar" for="imp-arquivo">
             <Icone Nome="arquivo" Classe="icone--24" />
@@ -38,7 +46,6 @@
             }
             <Botao Tipo="texto" Compacto="true" Icone="baixar" OnClick="BaixarModeloAsync" data-acao="baixar-modelo">Baixar o modelo</Botao>
         </p>
-        @if (_falha is { } f) {<Aviso Tipo="erro" data-falha>@f</Aviso>}
     }
     else
     {
@@ -47,17 +54,24 @@
             <p class="t-12 suave">@Formato.Quantos(p.Linhas.Count, "linha", "linhas")</p></div>
             <Botao Tipo="texto" Compacto="true" OnClick="Trocar" data-acao="trocar-arquivo">Trocar arquivo</Botao></div>
         <div class="contagem" data-contagem-da-previa>
-            <div class="contagem__item contagem__item--ok"><span class="t-24 num" data-prontas>@p.Prontas</span><span>prontas para entrar</span></div>
-            <div class="contagem__item"><span class="t-24 num">@p.JaExistem</span><span>já no cadastro: ficam de fora</span></div>
-            <div class="contagem__item contagem__item--recusa"><span class="t-24 num">@p.ComErro</span><span>com erro, com o motivo</span></div>
+            <div class="contagem__item contagem__item--ok"><span class="t-24 num" data-prontas>@p.Prontas</span><span>entram</span></div>
+            <div class="contagem__item"><span class="t-24 num">@p.JaExistem</span><span>já existem e ficam de fora</span></div>
+            <div class="contagem__item contagem__item--recusa"><span class="t-24 num">@p.ComErro</span><span>com erro</span></div>
         </div>
+        @if (p.ComErro > 0)
+        {
+            <div class="linha g-8"><span class="t-12 suave cresce">As linhas com erro vêm primeiro. Corrija na planilha e escolha o arquivo de novo.</span>
+                <Botao Tipo="texto" Compacto="true" Icone="baixar" OnClick="() => BaixarComErroAsync(p.Linhas.Where(l => l.Situacao == SituacaoDaLinha.Erro))" data-acao="baixar-erros">Baixar as linhas com erro</Botao></div>
+        }
         <div class="tabela-caixa"><div class="tabela-rolagem"><table class="tabela"><caption class="so-leitor">Prévia da importação</caption>
             <thead><tr><th scope="col" class="num">Linha</th><th scope="col">@(_aba == ImportacaoSobreOMotor.Precos ? "Preço" : "Paciente")</th><th scope="col">O que acontece</th></tr></thead>
             <tbody>
-                @foreach (var l in p.Linhas.Take(LinhasNaTela))
+                @* Erros primeiro (o que pede ação), depois o que já existe, depois o que entra; dentro de cada um, a ordem da planilha. *@
+                @foreach (var l in ErrosPrimeiro(p).Take(LinhasNaTela))
                 {
+                    var substitui = l.Situacao == SituacaoDaLinha.Pronta && l.Motivo is not null;
                     <tr data-linha-previa="@l.Numero"><td class="num">@l.Numero</td><td>@l.Resumo</td>
-                        <td><span class="pilha g-4"><span><Selo Texto="@Rotulo(l.Situacao)" Tipo="@Tom(l.Situacao)" /></span>@if (l.Motivo is not null) {<span class="t-12 @(l.Situacao == SituacaoDaLinha.Erro ? "cor-erro" : "suave")">@l.Motivo</span>}</span></td></tr>
+                        <td><span class="pilha g-4"><span><Selo Texto="@(substitui ? "Substitui" : Rotulo(l.Situacao))" Tipo="@(substitui ? "atencao" : Tom(l.Situacao))" /></span>@if (l.Motivo is not null) {<span class="t-12 @(l.Situacao == SituacaoDaLinha.Erro ? "cor-erro" : "suave")">@l.Motivo</span>}</span></td></tr>
                 }
             </tbody>
         </table></div></div>
@@ -76,6 +90,7 @@
         <Aviso Tipo="@(r.Ok ? "sucesso" : "erro")" data-resultado>@r.Mensagem</Aviso>
         @if (r.Recusadas.Count > 0)
         {
+            <div class="linha g-8"><span class="cresce"></span><Botao Tipo="texto" Compacto="true" Icone="baixar" OnClick="() => BaixarComErroAsync(r.Recusadas)" data-acao="baixar-recusadas">Baixar as linhas que ficaram de fora</Botao></div>
             <ul class="lista-simples" aria-label="Linhas que ficaram de fora" data-recusadas>
                 @foreach (var l in r.Recusadas.Take(LinhasNaTela)) {<li><span>Linha @l.Numero · @l.Resumo</span><span class="t-12 cor-erro">@l.Motivo</span></li>}
             </ul>
@@ -93,6 +108,7 @@
     private PreviaDaPlanilha? _previa;
     private string? _falha;
     private ImportacaoFeita? _feita;
+    private bool _lendo;
 
     private IReadOnlyList<Aba> AbasVisiveis =>
     [
@@ -118,10 +134,26 @@
         var ext = Path.GetExtension(f.Name).ToLowerInvariant();
         if (ext is not (".csv" or ".txt")) { _falha = $"{f.Name} não é CSV. No Excel, use Arquivo › Salvar como › CSV e escolha o arquivo de novo."; return; }
         if (f.Size > TamanhoMaximo) { _falha = $"{f.Name} passa de 5 MB. Divida a planilha em partes e importe uma de cada vez."; return; }
-        using var memoria = new MemoryStream();
-        await using (var s = f.OpenReadStream(TamanhoMaximo)) await s.CopyToAsync(memoria);
-        _planilha = Texto(memoria.ToArray());
-        var r = await Servico.PreverAsync(_aba, _planilha);
+        PreviaDaPlanilhaNaTela r;
+        _lendo = true;
+        try
+        {
+            using var memoria = new MemoryStream();
+            await using (var s = f.OpenReadStream(TamanhoMaximo)) await s.CopyToAsync(memoria);
+            _planilha = Texto(memoria.ToArray());
+            r = await Servico.PreverAsync(_aba, _planilha);
+        }
+#pragma warning disable CA1031 // ler a planilha ou o cadastro falhou: a tela diz o que fazer e nada foi gravado
+        catch (Exception ex)
+        {
+            Log.LogWarning(ex, "Importar planilhas: a prévia falhou");
+            _falha = "Não consegui ler a planilha e o cadastro agora. Nada foi gravado. Tente de novo em instantes.";
+            _planilha = null;
+            return;
+        }
+#pragma warning restore CA1031
+        finally { _lendo = false; }
+
         if (r.Falha is { } falha) { _falha = falha; _planilha = null; return; }
         var p = r.Previa!;
         if (p.ColunasQueFaltam.Count > 0) { _falha = $"A planilha não tem a coluna {string.Join(", ", p.ColunasQueFaltam)} na primeira linha. Baixe o modelo para ver os nomes."; _planilha = null; return; }
@@ -132,9 +164,32 @@
     private async Task ImportarAsync()
     {
         if (_planilha is null) return;
-        _feita = await Servico.ImportarAsync(_aba, _planilha);
+        try { _feita = await Servico.ImportarAsync(_aba, _planilha); }
+#pragma warning disable CA1031 // a gravação é linha a linha: o que entrou fica; a tela manda conferir antes de repetir
+        catch (Exception ex)
+        {
+            Log.LogError(ex, "Importar planilhas: a gravação falhou");
+            _falha = "A importação parou no meio. Escolha a mesma planilha de novo: a prévia mostra o que já entrou (\"Já existe\") e o que falta.";
+            Trocar();
+            return;
+        }
+#pragma warning restore CA1031
         if (_feita.Ok) Notificacoes.Sucesso(_feita.Mensagem);
         Trocar();
+    }
+
+    /// <summary>As linhas com erro (ou recusadas) num CSV, com o motivo, para corrigir na planilha.</summary>
+    private async Task BaixarComErroAsync(IEnumerable<LinhaLida> linhas)
+    {
+        var csv = new StringBuilder("linha;registro;motivo\r\n");
+        foreach (var l in linhas)
+        {
+            csv.Append(System.Globalization.CultureInfo.InvariantCulture, $"{l.Numero};\"{l.Resumo.Replace("\"", "\"\"", StringComparison.Ordinal)}\";\"{(l.Motivo ?? string.Empty).Replace("\"", "\"\"", StringComparison.Ordinal)}\"\r\n");
+        }
+
+        var bytes = Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(csv.ToString())).ToArray();
+        try { await JS.InvokeVoidAsync("cdml.baixar", "linhas-com-erro.csv", "text/csv", Convert.ToBase64String(bytes)); }
+        catch (JSException) { _falha = "O navegador não baixou o arquivo das linhas com erro. Tente de novo."; }
     }
 
     private async Task BaixarModeloAsync()
@@ -144,7 +199,7 @@
             : ("modelo-pacientes.csv", "nome;nascimento;cpf;telefone;e-mail;sexo;responsável;cpf do responsável\r\nMaria Exemplo da Silva;15/03/1980;;(11) 90000-0000;maria@exemplo.com;F;;\r\n");
         var bytes = Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(conteudo)).ToArray();
         try { await JS.InvokeVoidAsync("cdml.baixar", nome, "text/csv", Convert.ToBase64String(bytes)); }
-        catch (JSException) { }
+        catch (JSException) { _falha = "O navegador não baixou o modelo. Tente de novo."; }
     }
 
     /// <summary>UTF-8 quando é; senão Latin-1 (o "CSV" do Excel em português salva em Windows-1252, que coincide nos acentos).</summary>
@@ -153,6 +208,9 @@
         try { return new UTF8Encoding(false, throwOnInvalidBytes: true).GetString(bytes).TrimStart('﻿'); }
         catch (DecoderFallbackException) { return Encoding.Latin1.GetString(bytes); }
     }
+
+    private static IEnumerable<LinhaLida> ErrosPrimeiro(PreviaDaPlanilha p) =>
+        p.Linhas.OrderBy(l => l.Situacao switch { SituacaoDaLinha.Erro => 0, SituacaoDaLinha.JaExiste => 1, _ => 2 }).ThenBy(l => l.Numero);
 
     private static string Rotulo(SituacaoDaLinha s) => s switch { SituacaoDaLinha.Pronta => "Entra", SituacaoDaLinha.JaExiste => "Já existe", _ => "Erro" };
 
