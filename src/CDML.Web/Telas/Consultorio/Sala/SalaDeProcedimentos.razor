@@ -23,7 +23,7 @@
 {
     case EstadoDaLeitura.Carregando when _leitura.Dado is null:
         <p class="so-leitor" role="status">Carregando a sala…</p>
-        <FaixaDeIndicadores Rotulo="Números da sala">@foreach (var r in new[] { "Por fazer", "Feitos", "Não realizados" }) {<Indicador Rotulo="@r"><Esqueleto Tamanho="valor" /></Indicador>}</FaixaDeIndicadores>
+        <FaixaDeIndicadores Colunas="3" Rotulo="Números da sala">@foreach (var r in new[] { "Por fazer", "Feitos", "Não realizados" }) {<Indicador Rotulo="@r"><Esqueleto Tamanho="valor" /></Indicador>}</FaixaDeIndicadores>
         <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
         break;
     case EstadoDaLeitura.Falha:
@@ -36,7 +36,7 @@
             <EstadoVazio Titulo="Nada para a sala hoje" Texto="Entra aqui o procedimento que o profissional marca no atendimento (curativo, medicação, nebulização)." />
             break;
         }
-        <FaixaDeIndicadores Rotulo="Números da sala">
+        <FaixaDeIndicadores Colunas="3" Rotulo="Números da sala">
             <Indicador Rotulo="Por fazer" Indice="0" Apoio="marcados hoje, ainda sem registro" data-numero="por-fazer"><span class="@(sala.PorFazer > 0 ? "cor-atencao" : null)" data-conta>@sala.PorFazer</span></Indicador>
             <Indicador Rotulo="Feitos" Indice="1" Apoio="na sala, com o COREN" data-numero="feitos"><span data-conta>@sala.Feitos</span></Indicador>
             <Indicador Rotulo="Não realizados" Indice="2" Apoio="com o motivo" data-numero="nao-realizados"><span data-conta>@sala.NaoRealizados</span></Indicador>
@@ -44,16 +44,14 @@
         <div class="tabela-caixa"><div class="tabela-rolagem">
             <table class="tabela" data-lista-sala>
                 <caption class="so-leitor">Procedimentos de hoje: primeiro o que falta fazer, pelo risco da triagem</caption>
-                <thead><tr><th scope="col">Paciente</th><th scope="col">Procedimento</th><th scope="col">Pedido por</th><th scope="col">Alergias</th><th scope="col">Situação</th><th scope="col"><span class="so-leitor">Ação</span></th></tr></thead>
+                <thead><tr><th scope="col">Paciente</th><th scope="col">Procedimento</th><th scope="col">Situação</th><th scope="col"><span class="so-leitor">Ação</span></th></tr></thead>
                 <tbody>
                     @foreach (var i in sala.Itens)
                     {
                         <tr data-procedimento="@(i.Desfecho?.ToString() ?? "por-fazer")">
-                            <td><Celula Sub="@Sub(i)"><span class="forte" data-paciente>@i.Paciente</span></Celula></td>
-                            <td><Celula Sub="@(i.Quantidade > 1 ? $"{i.Quantidade} vezes" : null)">@i.Procedimento</Celula></td>
-                            <td><Celula Sub="@($"às {Formato.Hora(i.MarcadoEm)}")">@i.Profissional</Celula></td>
-                            <td>@if (i.Alergias.Count > 0) {<Selo Texto="@string.Join(", ", i.Alergias)" Tipo="erro" data-alergias />} else {<span class="suave t-12">Nenhuma registrada</span>}</td>
-                            <td>
+                            <td><Celula Sub="@Sub(i)"><span class="forte" data-paciente>@i.Paciente</span>@if (i.Alergias.Count > 0) {<text> </text><Selo Texto="@string.Join(", ", i.Alergias)" Tipo="erro" data-alergias />}</Celula></td>
+                            <td class="quebra"><Celula Sub="@Pedido(i)">@i.Procedimento</Celula></td>
+                            <td class="quebra">
                                 @if (i.Desfecho is { } d)
                                 {
                                     <Celula Sub="@Registro(i)"><Selo Texto="@ExecucaoNaSala.Rotulo(d)" Tipo="@(d == DesfechoNaSala.NaoRealizado ? "atencao" : "sucesso")" /></Celula>
@@ -164,9 +162,16 @@
     }
 
     /// <summary>Quem registrou, com o COREN, a hora e, no não realizado, o motivo.</summary>
+    /// <summary>Quem pediu e quando, na linha do procedimento (a coluna "Pedido por" à parte não cabia em 1024 com o menu aberto).</summary>
+    private static string Pedido(ProcedimentoNaSala i) =>
+        string.Join(" · ", new[] { i.Quantidade > 1 ? $"{i.Quantidade} vezes" : null, $"{i.Profissional} às {Formato.Hora(i.MarcadoEm)}" }.OfType<string>());
+
+    /// <summary>Quem registrou, a hora e o motivo do não realizado. O COREN fica no registro assinado, não na linha (cabe em 1024).</summary>
     private static string Registro(ProcedimentoNaSala i) =>
-        string.Join(" · ", new[] { i.RegistradaPor, i.RegistroNoConselho is { Length: > 0 } c ? c : null, i.RegistradaEm is { } em ? Formato.Hora(em) : null,
+        string.Join(" · ", new[] { i.RegistradaPor, i.RegistradaEm is { } em ? Formato.Hora(em) : null,
             i.Desfecho == DesfechoNaSala.NaoRealizado ? i.Observacao : null }.OfType<string>());
 
-    private static string Sub(ProcedimentoNaSala i) => i.Idade is { } n ? $"{n} anos" : string.Empty;
+    /// <summary>A idade e, sem alergia, "sem alergia registrada" (a alergia vem em selo vermelho ao lado do nome: cabe em 1024 com o menu aberto).</summary>
+    private static string Sub(ProcedimentoNaSala i) =>
+        string.Join(" · ", new[] { i.Idade is { } n ? $"{n} anos" : null, i.Alergias.Count == 0 ? "sem alergia registrada" : null }.OfType<string>());
 }
