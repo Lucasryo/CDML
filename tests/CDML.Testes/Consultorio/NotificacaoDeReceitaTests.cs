@@ -23,16 +23,25 @@ public class NotificacaoDeReceitaTests
     }
 
     [Theory]
-    [InlineData("Clonazepam 2 mg — 1 comprimido à noite", "clonazepam", "B1", "azul (B)")]
-    [InlineData("MORFINA 10 mg/mL solução oral", "morfina", "A1", "amarela (A)")]
-    [InlineData("Metilfenidato 10 mg", "metilfenidato", "A3", "amarela (A)")]
-    [InlineData("Sibutramina 15 mg", "sibutramina", "B2", "azul (B)")]
-    public void Receita_simples_com_substancia_de_notificacao_e_recusada_com_o_que_fazer(string item, string substancia, string lista, string cor)
+    [InlineData("Clonazepam 2 mg à noite", "azul (B)")]
+    [InlineData("MORFINA 10 mg/mL solução oral", "amarela (A)")]
+    [InlineData("Metilfenidato 10 mg", "amarela (A)")]
+    [InlineData("Sibutramina 15 mg", "azul (B)")]
+    public void Receita_simples_com_substancia_de_notificacao_e_recusada_citando_o_item(string item, string cor)
     {
         var ato = () => Prescricao.Emitir(Aberto(), ["Dipirona 500 mg", item], null, Dra, Agora);
         ato.Should().Throw<RegraVioladaException>().Where(e => e.Campo == "itens"
-            && e.Message.Contains($"O item 2 leva {substancia} (lista {lista})", StringComparison.Ordinal)
-            && e.Message.Contains(cor, StringComparison.Ordinal) && e.Message.Contains("talonário", StringComparison.Ordinal));
+            && e.Message.StartsWith($"\"{item}\" pede notificação {cor}", StringComparison.Ordinal) && e.Message.Contains("talonário", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Todos_os_itens_barrados_vem_numa_recusa_so_e_o_modelo_nao_guarda()
+    {
+        var ato = () => Prescricao.Emitir(Aberto(), ["Diazepam 10 mg", "Dipirona 500 mg", "Morfina 10 mg"], null, Dra, Agora);
+        ato.Should().Throw<RegraVioladaException>().Where(e => e.Message.Contains("\"Diazepam 10 mg\" pede notificação azul (B); \"Morfina 10 mg\" pede notificação amarela (A)", StringComparison.Ordinal)
+            && e.Message.Contains("tire os itens daqui", StringComparison.Ordinal));
+        var modelo = () => ModeloDePrescricao.Criar(Guid.NewGuid(), "Ansiedade", ["Alprazolam 0,5 mg"], null, Agora);
+        modelo.Should().Throw<RegraVioladaException>().Where(e => e.Campo == "itens");
     }
 
     [Fact]
@@ -40,7 +49,7 @@ public class NotificacaoDeReceitaTests
     {
         var controle = () => DocumentoClinico.Emitir(Aberto(), TipoDeDocumentoClinico.ReceitaDeControleEspecial, null, null, null, null, false,
             ["Diazepam 10 mg — 30 comprimidos (trinta)"], null, Hoje, Dra, Agora);
-        controle.Should().Throw<RegraVioladaException>().Where(e => e.Campo == "itens" && e.Message.Contains("diazepam", StringComparison.Ordinal));
+        controle.Should().Throw<RegraVioladaException>().Where(e => e.Campo == "itens" && e.Message.Contains("Diazepam", StringComparison.Ordinal));
 
         // Antidepressivo (lista C1) vai na receita de controle especial, que o sistema emite.
         var c1 = DocumentoClinico.Emitir(Aberto(), TipoDeDocumentoClinico.ReceitaDeControleEspecial, null, null, null, null, false,

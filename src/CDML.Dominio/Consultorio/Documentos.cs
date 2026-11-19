@@ -114,6 +114,9 @@ public sealed class ModeloDePrescricao
             throw new RegraVioladaException("O modelo precisa de pelo menos um item.", "itens");
         }
 
+        // O modelo não guarda o que a receita não pode levar (notificação de receita, L6): a recusa vem ao salvar, não na emissão.
+        RegrasDaNotificacaoDeReceita.Conferir(lista);
+
         Nome = n;
         Itens = lista;
         Orientacoes = RegrasDoConsultorio.Texto(orientacoes, Prescricao.OrientacoesMaximas, "orientacoes", "As orientações");

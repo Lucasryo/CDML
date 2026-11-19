@@ -83,19 +83,23 @@ public static class RegrasDaNotificacaoDeReceita
         return null;
     }
 
-    /// <summary>Recusa a receita (simples ou de controle especial) que leva substância de notificação. Campo: itens.</summary>
+    /// <summary>
+    /// Recusa a receita (simples ou de controle especial) que leva substância de notificação, citando TODOS os itens barrados numa
+    /// frase só, pelo texto do item. Campo: itens.
+    /// </summary>
     public static void Conferir(IEnumerable<string> itens)
     {
         ArgumentNullException.ThrowIfNull(itens);
-        foreach (var (item, i) in itens.Select((x, i) => (x, i)))
+        var barrados = itens.Select(i => (Item: i.Trim(), Exigida: Exigida(i))).Where(x => x.Exigida is not null).ToList();
+        if (barrados.Count == 0)
         {
-            if (Exigida(item) is { } s)
-            {
-                var cor = s.Notificacao == NotificacaoExigida.Amarela ? "amarela (A)" : "azul (B)";
-                throw new RegraVioladaException(
-                    $"O item {i + 1} leva {s.Substancia} (lista {s.Lista}), que exige notificação de receita {cor}, do talonário numerado pela Vigilância "
-                    + "Sanitária. O sistema não emite notificação em papel comum: preencha à mão no talonário da clínica e tire este item daqui.", "itens");
-            }
+            return;
         }
+
+        var partes = barrados.Select(b => $"\"{Curto(b.Item)}\" pede notificação {(b.Exigida!.Value.Notificacao == NotificacaoExigida.Amarela ? "amarela (A)" : "azul (B)")}");
+        throw new RegraVioladaException(
+            $"{string.Join("; ", partes)}. Use o talonário da Vigilância Sanitária e tire {(barrados.Count == 1 ? "o item" : "os itens")} daqui.", "itens");
     }
+
+    private static string Curto(string item) => item.Length <= 40 ? item : string.Concat(item.AsSpan(0, 39), "…");
 }

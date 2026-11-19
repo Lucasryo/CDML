@@ -217,6 +217,7 @@ else
                     <Campo Rotulo="Medicamentos (um por linha)" Id="at-itens" Erro="@(_itensMudou ? null : _rReceita?.Erro("Itens"))" Opcional="@(a.Prescricoes.Count > 0)">
                         <textarea class="entrada" id="at-itens" rows="3" value="@_itens" @oninput="e => { _itens = e.Value?.ToString(); _itensMudou = true; }" placeholder="Dipirona 500 mg — 1 comprimido de 6/6 h se dor, por 3 dias" data-campo-itens></textarea>
                     </Campo>
+                    <CDML.Web.Telas.Consultorio.Clinico.AvisoDeNotificacao Itens="@_itens" />
                     <CampoTexto Rotulo="Orientações" Id="at-orientacoes" @bind-Valor="_orientacoes" Opcional="true" />
                     <CDML.Web.Telas.Consultorio.Clinico.AlertaDeAlergiaNaReceita Alertas="_alertas" AoConfirmar="() => PrescreverAsync(true)" AoRevisar="() => _alertas = []" />
                     <div class="linha g-8">
