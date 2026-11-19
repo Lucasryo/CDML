@@ -155,12 +155,9 @@ else
                     </Campo>
                     @if (_extras?.TextosDe(TipoDeModeloDeTexto.FraseDaEvolucao).ToList() is { Count: > 0 } frases)
                     {
-                        <span class="atendimento-modelos" role="group" aria-label="Frases prontas" data-frases>
-                            @foreach (var f in frases)
-                            {
-                                <button type="button" class="filtro" @onclick="() => UsarFrase(f)" data-frase="@f.Nome" title="@f.Texto">+ @f.Nome</button>
-                            }
-                        </span>
+                        <span data-frases><CampoEscolha ComoAcao="true" IconeDaAcao="mais" Rotulo="Frases prontas" Id="at-frases" Escolha="Frase pronta" Procurar="Nome ou trecho da frase"
+                                      Opcoes="@(frases.Select(f => new OpcaoDeEscolha(f.Id.ToString(), f.Nome, Apoio: Resumo(f.Texto))).ToList())"
+                                      ValorChanged="v => UsarFrase(frases.First(f => f.Id.ToString() == v))" /></span>
                     }
                     <CampoTexto Rotulo="CID" Id="at-cid" Valor="@_ev.Cid" ValorChanged="v => Mudou(() => _ev.Cid = v)" Opcional="true" Exemplo="M54.5" Maximo="8" Classe="larg-campo-curto" Erro="@_rEvolucao?.Erro("Cid")" />
                     <CidsFavoritos Favoritos="_extras?.Cids" Atual="@_ev.Cid" AoUsar="c => Mudou(() => _ev.Cid = c)" AoMudar="CarregarExtrasAsync" />
@@ -195,12 +192,9 @@ else
                     }
                     @if (a.PodeEditar && _modelos.Count > 0)
                     {
-                        <span class="atendimento-modelos" role="group" aria-label="Modelos de receita">
-                            @foreach (var m in _modelos)
-                            {
-                                <button type="button" class="filtro" @onclick="() => UsarModelo(m)" data-modelo="@m.Nome">@m.Nome</button>
-                            }
-                        </span>
+                        <span data-modelos-de-receita><CampoEscolha ComoAcao="true" IconeDaAcao="arquivo" Lado="baixo-esq" Rotulo="Modelos de receita" Id="at-modelos" Escolha="Usar modelo" Procurar="Nome ou medicamento"
+                                      Opcoes="@(_modelos.Select(m => new OpcaoDeEscolha(m.Id.ToString(), m.Nome, Apoio: Resumo(string.Join(" · ", m.Itens)), Selo: m.Itens.Count == 1 ? "1 item" : $"{m.Itens.Count} itens")).ToList())"
+                                      ValorChanged="v => UsarModelo(_modelos.First(m => m.Id.ToString() == v))" /></span>
                     }
                 </div>
                 @foreach (var p in a.Prescricoes)
@@ -465,6 +459,13 @@ else
     {
         _itens = string.Join('\n', r.Itens);
         _orientacoes = r.Orientacoes;
+    }
+
+    /// <summary>A linha de apoio do pop-out de modelos: o começo do texto, para reconhecer sem abrir.</summary>
+    private static string Resumo(string texto)
+    {
+        var t = texto.ReplaceLineEndings(" ").Trim();
+        return t.Length <= 80 ? t : string.Concat(t.AsSpan(0, 79), "…");
     }
 
     private void UsarFrase(ModeloDeTextoNaTela f) =>

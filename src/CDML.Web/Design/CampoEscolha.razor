@@ -1,0 +1,219 @@
+@* Pop-out de escolha (padrão de UX do CDML, docs/design-system/padroes-de-ux.md): o campo de formulário da v6 que, clicado,
+   abre um pop-out grande logo abaixo dele, com busca e a lista de opções. Cada opção pode trazer uma linha de apoio, um selo
+   e um grupo ("Manhã", "Tarde"); a que não pode ser escolhida aparece apagada, com o motivo. Com Grade, as opções viram
+   pílulas lado a lado (horários). A busca aparece sozinha a partir de BuscaDeEscolha.BuscaAPartirDe opções.
+   Teclado: Enter, Espaço ou ↓ abre; digitar filtra; ↑ ↓ andam; Enter escolhe; Esc fecha só o pop-out (não chega à janela
+   em volta, como o Agendar) e devolve o foco ao campo.
+   Com ComoAcao, o gatilho é um botão de contorno ("Usar modelo") e escolher só aplica: nada fica marcado.
+   Clique fora fecha. Sem valor, o campo fica tracejado com o texto de "escolha": o sistema não sabe, nunca um palpite. *@
+@inject IJSRuntime JS
+@if (ComoAcao)
+{
+    @Corpo
+}
+else
+{
+    <Campo Rotulo="@Rotulo" Id="@Id" Dica="@Dica" Erro="@Erro" Opcional="@Opcional" Classe="@Classe">@Corpo</Campo>
+}
+
+@code {
+    private RenderFragment Corpo => __builder =>
+    {
+            <span class="ancora campo-escolha" data-campo-escolha="@Id" @onkeydown:stopPropagation="_aberto">
+                <button type="button" id="@Id" @ref="_botao" class="@ClassesDoBotao" aria-haspopup="dialog" aria-expanded="@(_aberto ? "true" : "false")"
+                        aria-describedby="@Campo.Descricao(Id, Dica, Erro)" aria-invalid="@(Erro is not null ? "true" : null)"
+                        @onclick="Alternar" @onkeydown="TeclaNoBotao" data-valor="@Valor" @attributes="Atributos">
+                    @if (ComoAcao)
+                    {
+                        @if (IconeDaAcao is not null) {<Icone Nome="@IconeDaAcao" />}<span>@Escolha</span>
+                    }
+                    else if (Selecionada is { } s)
+                    {
+                        <span class="campo-escolha__valor"><span>@s.Rotulo</span>@if (s.Apoio is not null && MostrarApoioNoCampo) {<span class="campo-escolha__apoio">@s.Apoio</span>}</span>
+                    }
+                    else
+                    {
+                        <span>@(Opcoes.Count == 0 ? Vazio : Escolha)</span>
+                    }
+                    @if (!ComoAcao) {<Icone Nome="abre" />}
+                </button>
+                @if (_aberto)
+                {
+                    <button type="button" class="popout-fora" tabindex="-1" aria-hidden="true" @onclick="Fechar" data-escolha-fora></button>
+                    <PopOut Aberto="true" Rotulo="@Rotulo" Lado="@Lado" OnFechar="FecharEDevolver" Classe="@($"popout--escolha{(Grade ? " popout--escolha-grade" : "")}")" data-escolha-popout="@Id">
+                        <p class="popout__titulo">@Rotulo</p>
+                        @if (TemBusca)
+                        {
+                            <span class="campo-escolha__busca">
+                                <Icone Nome="busca" />
+                                <input type="text" class="entrada" @ref="_busca" value="@_termo" @oninput="e => Filtrar(e.Value?.ToString())" @onkeydown="TeclaNaBusca"
+                                       role="combobox" aria-expanded="true" aria-controls="@($"{Id}-lista")" aria-activedescendant="@IdAtivo" aria-autocomplete="list"
+                                       aria-label="@($"Buscar {Rotulo.ToLowerInvariant()}")" placeholder="@Procurar" autocomplete="off" data-escolha-busca />
+                            </span>
+                        }
+                        @if (_visiveis.Count == 0)
+                        {
+                            <p class="campo-escolha__nada" role="status" data-escolha-nada>@(Opcoes.Count == 0 ? Vazio : $"Nada com “{_termo}”. Confira o que digitou.")</p>
+                        }
+                        else
+                        {
+                            <div class="@($"campo-escolha__lista{(Grade ? " campo-escolha__lista--grade" : "")}")" id="@($"{Id}-lista")" role="listbox" aria-label="@Rotulo"
+                                 tabindex="@(TemBusca ? "-1" : "0")" @ref="_lista" @onkeydown="TeclaNaBusca" aria-activedescendant="@(TemBusca ? null : IdAtivo)">
+                                @{ string? grupoAtual = null; }
+                                @for (var k = 0; k < _visiveis.Count; k++)
+                                {
+                                    var i = k; var o = _visiveis[k];
+                                    if (o.Grupo is not null && o.Grupo != grupoAtual)
+                                    {
+                                        grupoAtual = o.Grupo;
+                                        <p class="campo-escolha__grupo" role="presentation" aria-hidden="true">@o.Grupo</p>
+                                    }
+                                    <div id="@($"{Id}-op-{i}")" role="option" aria-selected="@(o.Valor == Valor ? "true" : "false")" aria-disabled="@(o.Disponivel ? null : "true")"
+                                         class="@ClassesDaOpcao(o, i)" @onclick="() => EscolherAsync(o)" @onmouseenter="() => _ativo = i" data-opcao="@o.Valor">
+                                        <span class="campo-escolha__texto">
+                                            <span class="campo-escolha__rotulo">@o.Rotulo</span>
+                                            @if (!Grade && (o.Motivo ?? o.Apoio) is { } apoio) {<span class="campo-escolha__apoio">@apoio</span>}
+                                        </span>
+                                        @if (o.Selo is not null) {<Selo Texto="@o.Selo" />}
+                                        @if (o.Valor == Valor && Grade) {<Icone Nome="check" />}
+                                    </div>
+                                }
+                            </div>
+                        }
+                        @Rodape
+                    </PopOut>
+                }
+            </span>
+    };
+
+    [Parameter, EditorRequired] public string Rotulo { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public string Id { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public IReadOnlyList<OpcaoDeEscolha> Opcoes { get; set; } = [];
+    [Parameter] public string? Valor { get; set; }
+    [Parameter] public EventCallback<string?> ValorChanged { get; set; }
+    /// <summary>O texto do campo sem valor ("Escolha o profissional").</summary>
+    [Parameter] public string Escolha { get; set; } = "Escolha…";
+    /// <summary>O texto quando não há nenhuma opção ("Sem horário livre neste dia").</summary>
+    [Parameter] public string Vazio { get; set; } = "Nada para escolher";
+    /// <summary>O texto de exemplo da busca.</summary>
+    [Parameter] public string Procurar { get; set; } = "Digite para buscar";
+    [Parameter] public string? Dica { get; set; }
+    [Parameter] public string? Erro { get; set; }
+    [Parameter] public bool Opcional { get; set; }
+    [Parameter] public string? Classe { get; set; }
+    /// <summary>Opções em pílulas lado a lado (horários), agrupadas pelo Grupo.</summary>
+    [Parameter] public bool Grade { get; set; }
+    /// <summary>Força a busca (true) ou a esconde (false). Sem valor, aparece a partir de BuscaDeEscolha.BuscaAPartirDe opções.</summary>
+    [Parameter] public bool? Busca { get; set; }
+    /// <summary>Mostra a linha de apoio da opção escolhida dentro do campo.</summary>
+    [Parameter] public bool MostrarApoioNoCampo { get; set; }
+    /// <summary>Conteúdo abaixo da lista (um atalho: "Achar outro horário").</summary>
+    [Parameter] public RenderFragment? Rodape { get; set; }
+    /// <summary>
+    /// Escolha como AÇÃO (usar um modelo, acrescentar uma frase): o gatilho é um botão de contorno com o texto de
+    /// <see cref="Escolha"/>, sem rótulo de campo; escolher chama <see cref="ValorChanged"/> e nada fica marcado.
+    /// </summary>
+    [Parameter] public bool ComoAcao { get; set; }
+    /// <summary>O ícone do botão, no modo de ação.</summary>
+    [Parameter] public string? IconeDaAcao { get; set; }
+    /// <summary>De que lado o pop-out nasce: "baixo" (alinhado à esquerda do gatilho) ou "baixo-esq" (alinhado à direita, para gatilho na borda direita).</summary>
+    [Parameter] public string Lado { get; set; } = "baixo";
+    [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? Atributos { get; set; }
+
+    private bool _aberto;
+    private int _ativo;
+    private string _termo = string.Empty;
+    private IReadOnlyList<OpcaoDeEscolha> _visiveis = [];
+    private ElementReference _botao, _busca, _lista;
+    private bool _focarDentro, _focarBotao;
+
+    private OpcaoDeEscolha? Selecionada => Valor is null ? null : Opcoes.FirstOrDefault(o => o.Valor == Valor);
+    private bool TemBusca => Busca ?? Opcoes.Count >= BuscaDeEscolha.BuscaAPartirDe;
+    private string? IdAtivo => _visiveis.Count == 0 ? null : $"{Id}-op-{Math.Clamp(_ativo, 0, _visiveis.Count - 1)}";
+
+    private string ClassesDoBotao => ComoAcao ? "botao botao--secundario botao--compacto campo-escolha__acao"
+        : "escolha" + (Erro is not null ? " escolha--erro" : Selecionada is null ? " escolha--vazia" : string.Empty);
+
+    private string ClassesDaOpcao(OpcaoDeEscolha o, int i) => "campo-escolha__opcao"
+        + (i == _ativo ? " campo-escolha__opcao--ativa" : string.Empty)
+        + (o.Valor == Valor ? " campo-escolha__opcao--escolhida" : string.Empty)
+        + (o.Disponivel ? string.Empty : " campo-escolha__opcao--fora");
+
+    /// <summary>Abre o pop-out (para a tela abrir a escolha seguinte sozinha, como o horário depois do profissional).</summary>
+    public void Abrir()
+    {
+        _termo = string.Empty;
+        _visiveis = BuscaDeEscolha.EmOrdemDeGrupo(Opcoes);
+        _ativo = Math.Max(0, _visiveis.ToList().FindIndex(o => o.Valor == Valor));
+        if (_ativo == 0 && Valor is null) _ativo = Math.Max(0, _visiveis.ToList().FindIndex(o => o.Disponivel));
+        _aberto = true;
+        _focarDentro = true;
+        StateHasChanged();
+    }
+
+    private void Fechar() => _aberto = false;
+
+    private void FecharEDevolver() { _aberto = false; _focarBotao = true; }
+
+    private void Alternar() { if (_aberto) Fechar(); else Abrir(); }
+
+    private void TeclaNoBotao(KeyboardEventArgs e)
+    {
+        if (!_aberto && e.Key is "ArrowDown") Abrir();
+    }
+
+    private void Filtrar(string? termo)
+    {
+        _termo = termo ?? string.Empty;
+        _visiveis = BuscaDeEscolha.EmOrdemDeGrupo(BuscaDeEscolha.Filtrar(Opcoes, _termo));
+        _ativo = Math.Max(0, _visiveis.ToList().FindIndex(o => o.Disponivel));
+    }
+
+    private async Task TeclaNaBusca(KeyboardEventArgs e)
+    {
+        if (_visiveis.Count == 0) return;
+        // Na grade (pílulas lado a lado) as setas para os lados também andam; na lista, só para cima e para baixo.
+        var proxima = e.Key == "ArrowDown" || (Grade && !TemBusca && e.Key == "ArrowRight");
+        var anterior = e.Key == "ArrowUp" || (Grade && !TemBusca && e.Key == "ArrowLeft");
+        switch (e.Key)
+        {
+            case var _ when proxima: _ativo = Math.Min(_visiveis.Count - 1, _ativo + 1); break;
+            case var _ when anterior: _ativo = Math.Max(0, _ativo - 1); break;
+            case "Home" when !TemBusca: _ativo = 0; break;
+            case "End" when !TemBusca: _ativo = _visiveis.Count - 1; break;
+            case "Enter": await EscolherAsync(_visiveis[Math.Clamp(_ativo, 0, _visiveis.Count - 1)]); break;
+            case " " when !TemBusca: await EscolherAsync(_visiveis[Math.Clamp(_ativo, 0, _visiveis.Count - 1)]); break;
+            case "Tab": Fechar(); break;
+        }
+    }
+
+    private async Task EscolherAsync(OpcaoDeEscolha o)
+    {
+        if (!o.Disponivel) return;
+        _aberto = false;
+        _focarBotao = true;
+        await ValorChanged.InvokeAsync(o.Valor);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        try
+        {
+            if (_focarDentro && _aberto)
+            {
+                _focarDentro = false;
+                if (TemBusca) await _busca.FocusAsync();
+                else if (_visiveis.Count > 0) await _lista.FocusAsync();
+            }
+            else if (_focarBotao)
+            {
+                _focarBotao = false;
+                await _botao.FocusAsync();
+            }
+            if (_aberto) await JS.InvokeVoidAsync("cdml.mostrarOpcaoAtiva", IdAtivo);
+        }
+        catch (JSException) { }
+        catch (InvalidOperationException) { }
+        catch (JSDisconnectedException) { }
+    }
+}
