@@ -149,7 +149,7 @@
         if (_tipo is not { } t) return;
         if (!await Dialogos.ConfirmarAsync(Paciente is { Length: > 0 } quem ? $"{Emitir(t)} para {quem}?" : $"{Emitir(t)}?", "Sai com número e não se edita; para corrigir, cancele na Central de documentos e emita outro.", Emitir(t), perigo: true)) return;
         var informado = new DocumentoInformado(t, Vazio(_titulo), Vazio(_texto), Vazio(_especialidade), Vazio(_cid), _cidAutorizado,
-            t == TipoDeDocumentoClinico.ReceitaDeControleEspecial ? Linhas(_itens) : null, t == TipoDeDocumentoClinico.TermoDeConsentimento ? _modeloId : null);
+            t == TipoDeDocumentoClinico.ReceitaDeControleEspecial ? Linhas(_itens) : null, _modeloId);
         var r = await Servico.EmitirAsync(AtendimentoId, informado);
         if (!r.Resultado.Ok)
         {

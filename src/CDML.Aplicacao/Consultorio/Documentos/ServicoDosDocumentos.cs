@@ -38,6 +38,14 @@ public sealed class ServicoDosDocumentos(IDadosDoFinanceiro dados, IUsuarioAtual
                 }
             }
 
+            // B54: o modelo de encaminhamento (ou laudo) chegava com o texto cru e a folha saía com "{paciente}", "{data}" e
+            // "{profissional}". As marcas são trocadas na emissão de QUALQUER documento, com ou sem modelo escolhido.
+            if (texto is not null && texto.Contains('{', StringComparison.Ordinal))
+            {
+                var (pacienteDaFolha, _) = await PacienteAsync(at.PacienteId, ct).ConfigureAwait(false);
+                texto = ModeloDeTexto.Preencher(texto, pacienteDaFolha, AutorClinico.Nome, data);
+            }
+
             var d = DocumentoClinico.Emitir(at, documento.Tipo, titulo, texto, documento.Especialidade, documento.Cid,
                 documento.CidAutorizadoPeloPaciente, documento.Itens, documento.ModeloId, data, AutorClinico, Agora);
             Dados.Adicionar(d);
