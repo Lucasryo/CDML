@@ -130,7 +130,7 @@ public class RecepcaoTelaTests : ContextoDasTelas
         var t = Abrir<Agenda>(x => x.FindAll(".pagina__cab .botao--principal").Count == 1);
         NaFila(t, () => t.Find(".pagina__cab .botao--principal").Click());
         Esperar(t, () => t.FindAll("#ag-hora").Count == 1);
-        t.Find("#ag-hora").TextContent.Should().Contain("Escolha o profissional primeiro", "sem profissional não existe \"sem horário livre\": o campo diz o passo que falta");
+        t.Find("#ag-hora").TextContent.Should().Contain("Falta o profissional", "sem profissional não existe \"sem horário livre\": o campo diz o passo que falta");
 
         NaFila(t, () => t.Find("#ag-profissional").Click());
         Esperar(t, () => t.FindAll("[data-escolha-popout=ag-profissional] [role=option]:not([aria-disabled=true])").Count > 0);

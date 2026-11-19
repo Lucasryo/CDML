@@ -61,7 +61,7 @@ public sealed class RepassesSobreOMotorTests
         (await Tela(a).IncluirRegraAsync(new RegraDeRepasseInformada(profissional, null, null, TipoDeRepasse.Percentual, 70m, BaseDoRepasse.Faturado, new DateOnly(2026, 6, 1))))
             .Erro("VigenteDe").Should().Contain("já tem regra para este alcance");
         var regra = (await Tela(a).RegrasAsync(false)).Should().ContainSingle().Subject;
-        regra.Regra.Should().Be("60% do faturado");
+        regra.Regra.Should().Be("60% do faturado nos convênios e do líquido no particular");
 
         // Competência e detalhe chegam como o serviço calculou.
         var resumo = await Tela(a).ResumirAsync(2026, 10);

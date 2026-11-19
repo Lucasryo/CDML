@@ -29,6 +29,14 @@ public sealed class ClinicoSobreOMotor(IServicoDoClinico servico, IConsultasDoCl
 
     public Task<IReadOnlyList<DocumentoNaCentral>> DocumentosAsync(Guid pacienteId, CancellationToken ct = default) => consultas.DocumentosAsync(pacienteId, ct);
 
+    public async Task<CopiaNaTela> CopiaDoProntuarioAsync(Guid pacienteId, CancellationToken ct = default)
+    {
+        var r = await servico.CopiaDoProntuarioAsync(pacienteId, ct);
+        return r.Sucesso && r.Valor is { } c
+            ? new CopiaNaTela(ResultadoDaAcao.Feito("Cópia do prontuário pronta para imprimir.", c.PacienteId), c)
+            : new CopiaNaTela(Traducao.Acao(r, string.Empty), null);
+    }
+
     public async Task<SegundaViaNaTela> SegundaViaAsync(Guid documentoId, CancellationToken ct = default)
     {
         var r = await servico.SegundaViaAsync(documentoId, ct);
