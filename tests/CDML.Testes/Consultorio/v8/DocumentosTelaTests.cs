@@ -152,7 +152,8 @@ public class DocumentosTelaTests : ContextoDasTelas
         t.FindAll("[data-prescricao]").Should().BeEmpty("repetir não emite nada sozinho");
 
         NaFila(t, () => t.Find("[data-campo-evolucao]").Input("Dor lombar melhor."));
-        NaFila(t, () => t.Find("[data-frase='Exame físico sem alterações.']").Click());
+        NaFila(t, () => t.Find("#at-frases").Click());
+        NaFila(t, () => t.FindAll("[data-escolha-popout=at-frases] [role=option]").First(o => o.TextContent.Contains("Exame físico sem alterações.", StringComparison.Ordinal)).Click());
         t.Find("[data-campo-evolucao]").GetAttribute("value").Should().Be("Dor lombar melhor.\nExame físico sem alterações.");
 
         NaFila(t, () => t.Find("[data-cid='M54.5']").Click());

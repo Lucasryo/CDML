@@ -35,6 +35,17 @@ public static class Menu
             throw new ItemForaDoMenuException($"caminho inválido: use \"Módulo > Item\" (veio \"{caminho}\")");
         }
 
+        // Até o primeiro OnAfterRender do circuito, abaixo de 1152 px e sem escolha gravada, o servidor desenha o menu "aberto"
+        // (aria-expanded=true) enquanto o CSS já mostra o trilho de 80 px: o estado e a tela discordam. Espera concordarem
+        // (defeito D7 em Shared/CDML/v11/defeitos.md; achado na captura da recepção em 1024).
+        await pagina.WaitForFunctionAsync(
+            """
+            () => {
+              const app = document.querySelector('.app'), nav = document.querySelector('[data-menu-do-sistema]');
+              if (!app || !nav) return false;
+              return app.classList.contains('app--recolhida') === (nav.getBoundingClientRect().width < 160);
+            }
+            """, null, new() { Timeout = 30_000 });
         var botao = pagina.Locator("#botao-do-menu");
         var recolhido = await pagina.Locator(".app--recolhida").CountAsync() > 0;
         if (recolhido)
@@ -117,4 +128,28 @@ public static class Menu
         return new Uri(pagina.Url).PathAndQuery;
     }
 
+}
+
+/// <summary>Os itens do menu como a pessoa logada os vê: "Módulo &gt; Item" e o endereço do link, para a varredura passar por todos.</summary>
+public static class ItensDoMenu
+{
+    public static async Task<IReadOnlyList<(string Caminho, string Endereco)>> ListarAsync(IPage pagina)
+    {
+        ArgumentNullException.ThrowIfNull(pagina);
+        var itens = await pagina.EvaluateAsync<string[][]>(
+            """
+            () => {
+              const r = [];
+              for (const s of document.querySelectorAll('[data-menu-do-sistema] .nav__secao[data-secao]')) {
+                const m = s.getAttribute('data-secao');
+                for (const a of s.querySelectorAll('a[href]')) {
+                  const rotulo = a.getAttribute('data-solto') || (a.querySelector('span') || a).textContent.trim();
+                  if (rotulo) r.push([m + ' > ' + rotulo, new URL(a.href).pathname + new URL(a.href).search]);
+                }
+              }
+              return r;
+            }
+            """);
+        return itens.Select(i => (i[0], i[1])).DistinctBy(i => i.Item2).ToList();
+    }
 }
