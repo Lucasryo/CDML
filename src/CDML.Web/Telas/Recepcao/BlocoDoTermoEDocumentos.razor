@@ -128,6 +128,9 @@ else
 
     private async Task AceitarAsync()
     {
+        // R33 (Bot Recepção, 19/11): o aceite (LGPD) gravava com um clique, sem ninguém confirmar que o paciente leu e assinou.
+        if (!await Dialogos.ConfirmarAsync("Registrar o aceite do termo?",
+            "Confirme que o paciente (ou o responsável) leu e assinou o termo impresso. A ficha guarda quem registrou e quando.", "Registrar aceite")) return;
         _gravando = true;
         var r = await Servico.RegistrarAceiteAsync(PacienteId);
         _gravando = false;

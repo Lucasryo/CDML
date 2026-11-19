@@ -39,6 +39,26 @@ public partial class ConsultorioNoBancoTests
             JustificativaAbaixoDoSugerido: justificativa);
 
     [FatoComBanco]
+    public async Task C20_os_sinais_da_triagem_entram_nos_sinais_no_tempo_do_paciente()
+    {
+        // Bot Consultório (19/11): com 70 kg e 168 cm na triagem, o atendimento mostrava "Peso 0 · IMC 0 · Pressão 0".
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        var enfermeira = await EnfermeiraAsync(c);
+        var ag = await ChegouAsync(c, 14);
+        a.Usuario.Entrar("Enf. Carla Exemplo", DaEnfermagem, enfermeira);
+        (await Triagem(a).TriarAsync(ag, new TriagemInformada("Controle de rotina", ClassificacaoDeRisco.NaoUrgente, PressaoSistolica: 120, PressaoDiastolica: 80,
+            Peso: 70m, Altura: 168, Glicemia: 95))).Sucesso.Should().BeTrue();
+
+        Dra(c);
+        var s = (await new ServicoDoAtendimentoV8(a.Servico<IDadosDoFinanceiro>(), a.Usuario, a.Relogio).SinaisNoTempoAsync(c.Paciente))!;
+        s.Peso.Select(p => p.Valor).Should().Equal(70m);
+        s.Imc.Should().ContainSingle().Which.Valor.Should().BeApproximately(24.8m, 0.1m);
+        s.Pressao.Select(p => (p.Valor, p.Valor2)).Should().Equal((120m, (decimal?)80m));
+        s.Glicemia.Should().ContainSingle().Which.Should().Match<PontoDeSinal>(p => p.Valor == 95m && p.Nota == "na triagem");
+    }
+
+    [FatoComBanco]
     public async Task Enfermagem_tria_com_o_coren_a_classificacao_minima_vem_dos_sinais_e_o_medico_ve_a_fila_por_risco()
     {
         var c = await CenarioAsync();

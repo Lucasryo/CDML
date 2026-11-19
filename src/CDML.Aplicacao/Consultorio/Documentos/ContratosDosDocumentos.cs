@@ -42,7 +42,9 @@ public sealed record DocumentoClinicoNaTela(
     string? Conselho,
     ClinicaNoDocumento Clinica,
     DateOnly Data,
-    DateTimeOffset EmitidoEm);
+    DateTimeOffset EmitidoEm,
+    string? NumeroNaCentral = null,
+    string? CodigoDeConferencia = null);
 
 /// <summary>
 /// A clínica no rodapé de todo documento impresso do consultório: nome, endereço, telefone e CNPJ, da configuração (Configuração ›

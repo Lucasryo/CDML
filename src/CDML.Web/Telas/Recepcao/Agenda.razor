@@ -1447,7 +1447,7 @@
             ProfissionalId = p, Data = data ?? (_dia < Relogio.Hoje ? Relogio.Hoje : _dia), Hora = hora is { } h ? RotulosDaRecepcao.Hora(h) : null, Encaixe = encaixe,
             // Clínica popular, foco no particular: o horário nasce particular; o convênio é a exceção, escolhida no campo.
             Convenio = "particular",
-            TipoId = (RetornoPedido == 1 && Acao == "agendar" ? _tipos.FirstOrDefault(t => t.Natureza == TipoDeAgendamento.Retorno) : null)?.TipoId ?? TipoPadrao(p)?.TipoId,
+            TipoId = (RetornoPedido == 1 && Acao == "agendar" ? TipoDeRetorno(p) : null)?.TipoId ?? TipoPadrao(p)?.TipoId,
         };
         if (encaixe) _form.Hora = RotulosDaRecepcao.Hora(TimeOnly.FromDateTime(Formato.NaClinica(Relogio.Agora).DateTime.AddMinutes(5)));
         if (PacientePedido is { } paciente && Acao is "agendar" or "encaixe")
@@ -1935,6 +1935,21 @@
     private TipoDeAgendamento NaturezaDe(FormularioDoAgendamento f) => TipoDe(f.TipoId)?.Natureza ?? f.Natureza;
 
     /// <summary>O tipo que o sistema sabe: o único da especialidade do profissional; senão, a consulta geral. Nunca um palpite entre vários.</summary>
+    /// <summary>
+    /// R28 (Bot Recepção, 19/11): o retorno pedido vinha "Retorno · Cardiologia" para o clínico geral (o primeiro retorno da
+    /// lista). Agora: o retorno da especialidade do profissional; sem ele, o retorno geral (sem especialidade), se for um só;
+    /// senão, em branco para a recepção escolher (nunca um palpite).
+    /// </summary>
+    private TipoDeAtendimentoNaTela? TipoDeRetorno(Guid? profissional)
+    {
+        var especialidade = _profissionais.Dado?.FirstOrDefault(p => p.ProfissionalId == profissional)?.Especialidade;
+        var retornos = _tipos.Where(t => t.Natureza == TipoDeAgendamento.Retorno).ToList();
+        var daEspecialidade = retornos.Where(t => especialidade is not null && string.Equals(t.Especialidade, especialidade, StringComparison.OrdinalIgnoreCase)).ToList();
+        if (daEspecialidade.Count == 1) return daEspecialidade[0];
+        var gerais = retornos.Where(t => t.Especialidade is null).ToList();
+        return daEspecialidade.Count == 0 && gerais.Count == 1 ? gerais[0] : null;
+    }
+
     private TipoDeAtendimentoNaTela? TipoPadrao(Guid? profissional)
     {
         var especialidade = _profissionais.Dado?.FirstOrDefault(p => p.ProfissionalId == profissional)?.Especialidade;
