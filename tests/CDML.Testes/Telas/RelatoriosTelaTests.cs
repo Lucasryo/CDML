@@ -1,0 +1,28 @@
+using Bunit;
+using CDML.Aplicacao.Analise.Relatorios;
+using FluentAssertions;
+using Tela = CDML.Web.Telas.Analise.Relatorios;
+
+namespace CDML.Testes.Telas;
+
+/// <summary>A central de relatórios sobre a prévia (motor de verdade sobre os dados fictícios): cada relatório abre com números ou tabela e as saídas CSV e PDF.</summary>
+public class RelatoriosTelaTests : ContextoDasTelas
+{
+    [Fact]
+    public void Cada_relatorio_abre_pelo_seletor_com_numeros_ou_tabela_e_as_saidas_csv_e_pdf()
+    {
+        var t = RenderComponent<Tela>();
+        Esperar(t, () => t.FindAll("[data-relatorio]").Count == 1 && t.FindAll("[data-estado=carregando]").Count == 0);
+        t.Find("h1").TextContent.Should().Be("Relatórios");
+        t.FindAll("[data-acao=pdf]").Should().ContainSingle();
+        t.FindAll("[data-acao=csv]").Should().ContainSingle();
+
+        foreach (var tipo in Enum.GetValues<TipoDeRelatorio>())
+        {
+            if (t.FindAll($"#aba-{tipo}").Count == 0) continue;
+            NaFila(t, () => t.Find($"#aba-{tipo}").Click());
+            Esperar(t, () => t.FindAll($"[data-relatorio={tipo}]").Count == 1 && t.FindAll("[data-estado=carregando]").Count == 0);
+            (t.FindAll("[data-relatorio-numero]").Count + t.FindAll("[data-relatorio-tabela]").Count).Should().BeGreaterThan(0, $"o relatório {tipo} nunca abre vazio de tudo");
+        }
+    }
+}

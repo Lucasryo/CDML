@@ -55,17 +55,18 @@ public class AcessoPorPerfilTests : ContextoDasTelas
     public static TheoryData<string, string> Perfis() => new()
     {
         { "Master", InicioComRecados + Recepcao + Consultorio + " | Particular: Caixa do dia, Pacotes, Régua de cobrança | Financeiro: " + string.Join(", ", Financeiro)
-            + " | Faturamento: " + string.Join(", ", Faturamento) + Gestao + " | Análise: Indicadores"
+            + " | Faturamento: " + string.Join(", ", Faturamento) + Gestao + " | Análise: Indicadores, Relatórios"
             + " | Cadastros: Primeira configuração, Convênios e preços, Tabela do particular, Profissionais da clínica, Especialidades e exames, Cadastros, Usuários e acessos, Integrações" },
         // O Gerente configura o financeiro (15/11/2026): vê a Primeira configuração e as Integrações (só PIX, feriados e dados da clínica).
         { "Gerente", InicioComRecados + Recepcao + Consultorio + " | Particular: Caixa do dia, Pacotes, Régua de cobrança | Financeiro: " + string.Join(", ", Financeiro)
-            + " | Faturamento: " + string.Join(", ", Faturamento) + Gestao + " | Análise: Indicadores"
+            + " | Faturamento: " + string.Join(", ", Faturamento) + Gestao + " | Análise: Indicadores, Relatórios"
             + " | Cadastros: Primeira configuração, Convênios e preços, Tabela do particular, Profissionais da clínica, Especialidades e exames, Cadastros, Integrações" },
         { "Financeiro", InicioComRecados + " | Particular: Caixa do dia, Pacotes, Régua de cobrança | Financeiro: " + string.Join(", ", Financeiro)
-            + " | Faturamento: " + string.Join(", ", Faturamento) + " | Análise: Indicadores | Cadastros: Convênios e preços, Tabela do particular, Profissionais da clínica, Cadastros" },
+            + " | Faturamento: " + string.Join(", ", Faturamento) + " | Análise: Indicadores, Relatórios | Cadastros: Convênios e preços, Tabela do particular, Profissionais da clínica, Cadastros" },
         // "Gerência configura" (16/11/2026): especialidades e tipos são da gerência; a recepção não vê o módulo Cadastros.
-        { "Recepção", "Início: Início" + Recepcao + ConferirNaRecepcao + " | Particular: Pacotes" },
-        { "Profissional", InicioComRecados + Consultorio },
+        // Relatórios para todos, cada perfil só com os seus: a recepção sem dinheiro, o profissional só os próprios (AcessoAosRelatorios).
+        { "Recepção", "Início: Início" + Recepcao + ConferirNaRecepcao + " | Particular: Pacotes | Análise: Relatórios" },
+        { "Profissional", InicioComRecados + Consultorio + " | Análise: Relatórios" },
         { "Painel de chamada", "Início: Início" },
     };
 
@@ -137,7 +138,7 @@ public class AcessoPorPerfilTests : ContextoDasTelas
         // Ctrl K: só o Início; nenhuma ação de dinheiro.
         var m = RenderComponent<MainLayout>(p => p.Add(x => x.Body, (RenderFragment)(b => b.AddMarkupContent(0, "<h1>Conteúdo</h1>"))));
         NaFila(m, () => m.Find(".comando-gatilho").Click());
-        m.FindAll(".comando__item").Select(i => i.TextContent).Should().Equal("Início", "Recepção do dia", "Agenda", "Senhas", "Orçamentos", "Recados e pendências", "Retenção", "Pacientes", "Caixa do balcão", "Exames em parceria", "Salas e painel", "Conferir documento", "Pacotes");
+        m.FindAll(".comando__item").Select(i => i.TextContent).Should().Equal("Início", "Recepção do dia", "Agenda", "Senhas", "Orçamentos", "Recados e pendências", "Retenção", "Pacientes", "Caixa do balcão", "Exames em parceria", "Salas e painel", "Conferir documento", "Pacotes", "Relatórios");
         m.Find(".comando").TextContent.Should().NotContain("R$");
     }
 
@@ -193,7 +194,7 @@ public class AcessoPorPerfilTests : ContextoDasTelas
     {
         var pessoa = Entrar("Profissional");
 
-        MenuDoSistema.VisiveisPara(pessoa).Select(g => g.Titulo).Should().Equal("Início", "Consultório");
+        MenuDoSistema.VisiveisPara(pessoa).Select(g => g.Titulo).Should().Equal("Início", "Consultório", "Análise");
         InicioDaPessoa.Destino(pessoa.Pode, _ => true).Should().Be(InicioDaPessoa.MeuDia, "quem atende começa pelo Meu dia (pedido do dono, 17/11/2026), nunca numa tela vazia");
         InicioDaPessoa.Destino(p => p == InicioDaPessoa.PermissaoDaPropriaAgenda, _ => true).Should().Be(InicioDaPessoa.MinhaAgenda);
 
@@ -264,7 +265,7 @@ public class AcessoPorPerfilTests : ContextoDasTelas
 
         verComo.Escolher(UsuarioDaPrevia.IdFixo, "recepcao").Should().BeTrue();
         usuario.Pode(CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro.Ver).Should().BeFalse();
-        MenuDoSistema.VisiveisPara(usuario).Select(g => g.Titulo).Should().Equal("Início", "Recepção", "Consultório", "Particular");
+        MenuDoSistema.VisiveisPara(usuario).Select(g => g.Titulo).Should().Equal("Início", "Recepção", "Consultório", "Particular", "Análise");
         Services.GetRequiredService<ILimiteDePermissoes>().Permite(UsuarioDaPrevia.IdFixo, CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro.Ver)
             .Should().BeFalse("a barreira por endereço consulta o mesmo teto");
 

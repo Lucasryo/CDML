@@ -18,7 +18,8 @@ public static class FormatoDoRelatorio
         null => SemDado,
         string s => s,
         DateOnly d => d.ToString("dd/MM/yyyy", PtBr),
-        decimal m when tipo == TipoDaColuna.Dinheiro => m.ToString("C2", PtBr),
+        // Explícito, e não "C2": o separador da moeda muda com a versão do ICU de cada máquina (espaço, NBSP ou NNBSP).
+        decimal m when tipo == TipoDaColuna.Dinheiro => $"{(m < 0 ? "-" : string.Empty)}R$\u00a0{Math.Abs(m).ToString("N2", PtBr)}",
         decimal m when tipo == TipoDaColuna.Percentual => $"{m.ToString("0.0", PtBr)}%",
         int n when tipo == TipoDaColuna.Minutos => $"{n.ToString("N0", PtBr)} min",
         int n when tipo == TipoDaColuna.Dias => $"{n.ToString("N0", PtBr)} {(n == 1 ? "dia" : "dias")}",
