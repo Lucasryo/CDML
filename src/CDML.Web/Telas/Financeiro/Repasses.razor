@@ -289,7 +289,7 @@ else
     <Rodape><Botao OnClick="() => _cancelandoAjuste = null">Voltar</Botao><Botao Tipo="perigo" OnClick="CancelarAjusteAsync" data-acao="confirmar-cancelar-ajuste">Cancelar o ajuste</Botao></Rodape>
 </Flutuante>
 
-<Flutuante Aberto="_form is not null" OnFechar="() => _form = null" Id="regra" Tipo="modal modal--acao modal--detalhe" Titulo="Nova regra de repasse" Subtitulo="Vale para os atendimentos a partir da data de início. Regra não se altera: encerra-se e cadastra-se a nova.">
+<Flutuante Aberto="_form is not null" OnFechar="() => _form = null" Id="regra" Tipo="modal modal--acao modal--detalhe" Titulo="Nova regra de repasse" Subtitulo="Não se altera depois: para mudar, encerre e cadastre outra.">
     <Miniatura><Icone Nome="repasse" /></Miniatura>
     <ChildContent>
         @if (_form is { } f)
