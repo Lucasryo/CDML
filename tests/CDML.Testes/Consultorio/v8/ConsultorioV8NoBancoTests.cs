@@ -136,6 +136,36 @@ public class ConsultorioV8NoBancoTests
     }
 
     [FatoComBancoV8]
+    public async Task Finalizar_nao_manda_cobranca_ao_balcao_lanca_so_o_que_ficou_devendo_para_receber_na_saida()
+    {
+        // Rodada v13: nada foi pago antes (nem ao marcar, nem na chegada) e o médico acrescentou um curativo. O finalizar lança,
+        // no mesmo salvamento, a conta do que ficou devendo (porta do Financeiro), e a frase diz que se recebe na saída.
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        var (_, id) = await EmAtendimentoAsync(c, 14);
+        var curativo = (await V8(a).ProcedimentosDaTabelaAsync()).Single(o => o.Codigo == Curativo).PrecoId;
+        (await V8(a).MarcarProcedimentoAsync(id, curativo, 1)).Sucesso.Should().BeTrue();
+        // O balcão com a categoria da receita configurada (sem ela, a porta não lança e o balcão cobra o todo na saída).
+        var banco = a.Banco();
+        var config = await banco.Set<ConfiguracaoDoBalcao>().SingleOrDefaultAsync(x => x.Id == ConfiguracaoDoBalcao.IdUnico);
+        if (config is null) { config = ConfiguracaoDoBalcao.Padrao(); banco.Add(config); }
+        a.Usuario.EntrarComoGestor();
+        var receita = await a.CategoriaAsync("1.01");
+        Dra(c);
+        config.Definir(null, null, receita, new CDML.Dominio.Financeiro.Autor(null, "Gestora Exemplo"), a.Relogio.Agora);
+        await banco.SaveChangesAsync();
+        var titulosAntes = await a.Banco().Set<CDML.Dominio.Financeiro.Titulo>().CountAsync();
+
+        // Pelo registro (como em produção): o consultório e a porta do balcão no MESMO escopo, o mesmo salvamento.
+        var comConta = a.Servico<IServicoDoConsultorio>();
+        var fim = await comConta.FinalizarAsync(id, Texto);
+        fim.Sucesso.Should().BeTrue(fim.Mensagem);
+        fim.Valor!.Cobranca!.ValorDaTabela.Should().Be(280m + 45.5m, "a consulta e o curativo, nada pago antes");
+        fim.Valor.Cobranca.Frase.Should().Be("R$ 325,50 a receber na saída, na recepção.");
+        (await a.Banco().Set<CDML.Dominio.Financeiro.Titulo>().CountAsync()).Should().Be(titulosAntes + 1, "a conta do atendimento nasce no mesmo salvamento");
+    }
+
+    [FatoComBancoV8]
     public async Task Convenio_nao_marca_procedimento_no_balcao()
     {
         var c = await CenarioAsync();

@@ -20,11 +20,13 @@
         {
             <Botao Icone="lote" Href="pacotes" data-acao="vender-pacote">Vender pacote</Botao>
         }
+        @* R13 (auditoria de UX v13): com o caixa aberto, a ação do dia inteiro é receber; fechar é uma vez, no fim, e fica de contorno. *@
         @if (_leitura.Dado is { } t && Usuario.Pode(P.AbrirFecharCaixaDoBalcao))
         {
             if (t.Estado == EstadoDoCaixaDoBalcao.Aberto)
             {
-                <Botao Tipo="principal" Icone="cadeado" OnClick="AbrirFechar" data-acao="fechar">Fechar o caixa</Botao>
+                <Botao Icone="cadeado" OnClick="AbrirFechar" data-acao="fechar">Fechar o caixa</Botao>
+                @if (Usuario.Pode(P.ReceberNoBalcao)) {<Botao Tipo="principal" Icone="dinheiro" Href="recepcao?aba=a-receber" data-acao="receber-do-dia">Receber</Botao>}
             }
             else
             {

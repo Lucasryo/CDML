@@ -14,10 +14,49 @@
    "Receber R$ X". O duplo clique manda a mesma chave: o motor não lança duas vezes. A tela mostra o valor DESTA cobrança e
    nada mais (nem saldo, nem caixa). A regra mora no motor (RegrasDoBalcao, ServicoDoBalcao); aqui só se desenha. *@
 
+@* Embutido (desenho do UX, v13/desenho-pagamento-recepcao.md): sem o Flutuante próprio, dentro do pop-out de quem hospeda
+   (Agendar, Chegada, Saída). Quem hospeda põe o pé (Pe) no rodapé dele e recebe OnRecebido. *@
+@if (Embutido)
+{
+    @if (AgendamentoId is not null)
+    {
+        <div class="pilha g-16" data-receber-embutido="@AgendamentoId">
+            @Corpo()
+            <div class="linha g-8 linha--fim" data-pe-do-receber>@Pe()</div>
+        </div>
+    }
+}
+else
+{
 <Flutuante Aberto="AgendamentoId is not null" OnFechar="FecharAsync" Id="receber" Tipo="modal modal--acao" Titulo="@Titulo" Subtitulo="@_cobranca?.Referente"
            Atributos="@(new Dictionary<string, object> { ["data-receber"] = AgendamentoId?.ToString() ?? string.Empty })">
     <Miniatura>@TitulosDoPopout.Iniciais(Paciente ?? _cobranca?.Paciente ?? "?")</Miniatura>
-    <ChildContent>
+    <ChildContent>@Corpo()</ChildContent>
+    <Rodape>@Pe()</Rodape>
+</Flutuante>
+}
+
+@code {
+    /// <summary>O atendimento a receber; nulo fecha.</summary>
+    [Parameter] public Guid? AgendamentoId { get; set; }
+    [Parameter] public string? Paciente { get; set; }
+    [Parameter] public EventCallback OnFechar { get; set; }
+    [Parameter] public EventCallback OnRecebido { get; set; }
+
+    /// <summary>Sem o pop-out próprio: o recebimento entra no pop-out de quem hospeda (Agendar, Chegada, Saída).</summary>
+    [Parameter] public bool Embutido { get; set; }
+
+    /// <summary>O texto da ação principal com o total ("Receber R$ 180,00 e registrar chegada"); nulo: "Receber R$ X".</summary>
+    [Parameter] public Func<string, string>? RotuloDaAcao { get; set; }
+
+    /// <summary>Embutido: o "Cancelar" do pé (quem hospeda decide o que fazer, como "Receber na chegada"); nulo, sem botão.</summary>
+    [Parameter] public string? RotuloDoCancelar { get; set; }
+
+    private string TextoDaAcao => RotuloDaAcao is { } f ? f(Formato.Dinheiro(Total)) : $"Receber {Formato.Dinheiro(Total)}";
+
+    private RenderFragment Corpo() => __builder =>
+    {
+        <text>
         @if (_carregando)
         {
             <p class="so-leitor" role="status">Carregando a cobrança…</p>
@@ -65,7 +104,7 @@
                     <div class="acao-campos">
                     @if (cb.PodeCobrarForaDaTabela)
                     {
-                        <CampoDinheiro Rotulo="Valor" Id="rb-valor" Valor="_valor" ValorChanged="v => _valor = v" Erro="@(_r?.Erro("Valor") ?? (_valor is null ? cb.SemPreco : null))"
+                        <CampoDinheiro Rotulo="Valor" Id="rb-valor" Valor="_valor" ValorChanged="async v => { _valor = v; await PixSeForPreciso(); }" Erro="@(_r?.Erro("Valor") ?? ErroDoValor ?? (_valor is null ? cb.SemPreco : null))"
                                        Dica="@(cb.ValorDaTabela is { } t ? $"Tabela: {Formato.Dinheiro(t)}. Mudou? Diga o motivo." : null)" />
                     }
                     else if (cb.ValorSugerido is { } sugerido)
@@ -83,7 +122,7 @@
 
                     @if (cb.PodeDarDesconto)
                     {
-                        <CampoDinheiro Rotulo="Desconto" Id="rb-desconto" Valor="_desconto" ValorChanged="v => _desconto = v" Erro="@_r?.Erro("Desconto")" Opcional="true" />
+                        <CampoDinheiro Rotulo="Desconto" Id="rb-desconto" Valor="_desconto" ValorChanged="async v => { _desconto = v; await PixSeForPreciso(); }" Erro="@(_r?.Erro("Desconto") ?? ErroDoDesconto)" Opcional="true" />
                     }
                     </div>
                     @if ((_desconto ?? 0) > 0 || (cb.PodeCobrarForaDaTabela && _valor != cb.ValorDaTabela))
@@ -126,7 +165,7 @@
                                         <label class="marca"><input type="checkbox" checked="@_usadas.Contains(forma)" @onchange="e => Usar(forma, e.Value is true)" data-usar="@Chave(forma)" />@Rotulo(forma)</label>
                                         @if (_usadas.Contains(forma))
                                         {
-                                            <CampoDinheiro Rotulo="@($"Valor em {Rotulo(forma).ToLowerInvariant()}")" Id="@($"rb-{Chave(forma)}")" Valor="ValorDe(forma)" ValorChanged="v => _valores[forma] = v"
+                                            <CampoDinheiro Rotulo="@($"Valor em {Rotulo(forma).ToLowerInvariant()}")" Id="@($"rb-{Chave(forma)}")" Valor="ValorDe(forma)" ValorChanged="async v => { _valores[forma] = v; await PixSeForPreciso(); }"
                                                            Erro="@_r?.Erro(CampoDe(forma))" Classe="campo--celula" />
                                         }
                                     </div>
@@ -157,8 +196,12 @@
                 </div>
             }
         }
-    </ChildContent>
-    <Rodape>
+        </text>
+    };
+
+    private RenderFragment Pe() => __builder =>
+    {
+        <text>
         @if (_feito is { } feito)
         {
             <Botao OnClick="FecharAsync">Fechar</Botao>
@@ -170,18 +213,11 @@
         }
         else
         {
-            <Botao OnClick="FecharAsync">Cancelar</Botao>
-            <Botao Tipo="principal" Icone="check" OnClick="ReceberAsync" Desabilitado="@(!PodeReceber)" RotuloAoGravar="Recebendo…" data-acao="receber">Receber @Formato.Dinheiro(Total)</Botao>
+            @if (!Embutido || RotuloDoCancelar is not null) {<Botao OnClick="FecharAsync">@(Embutido ? RotuloDoCancelar : "Cancelar")</Botao>}
+            <Botao Tipo="principal" Icone="check" OnClick="ReceberAsync" Desabilitado="@(!PodeReceber)" RotuloAoGravar="Recebendo…" data-acao="receber">@TextoDaAcao</Botao>
         }
-    </Rodape>
-</Flutuante>
-
-@code {
-    /// <summary>O atendimento a receber; nulo fecha.</summary>
-    [Parameter] public Guid? AgendamentoId { get; set; }
-    [Parameter] public string? Paciente { get; set; }
-    [Parameter] public EventCallback OnFechar { get; set; }
-    [Parameter] public EventCallback OnRecebido { get; set; }
+        </text>
+    };
 
     private static readonly FormaNoBalcao[] Ordem = [FormaNoBalcao.Pix, FormaNoBalcao.CartaoDeDebito, FormaNoBalcao.CartaoDeCredito, FormaNoBalcao.Dinheiro];
 
@@ -216,7 +252,13 @@
         _ => "As formas fecham o total.",
     };
 
-    private bool PodeReceber => _cobranca is { Impedimento: null, Comprovante: null } && _valor is > 0 && !_gravando;
+    private bool PodeReceber => _cobranca is { Impedimento: null, Comprovante: null } && _valor is > 0 && Total > 0 && ErroDoValor is null && ErroDoDesconto is null && !_gravando;
+
+    /// <summary>O que está errado no valor, dito na hora, junto do campo (B10): o botão não fica desligado sem motivo.</summary>
+    private string? ErroDoValor => _valor is <= 0 ? "O valor tem de ser maior que zero." : null;
+
+    private string? ErroDoDesconto => _desconto is < 0 ? "O desconto não pode ser negativo."
+        : _desconto is > 0 && _valor is { } v && _desconto >= v ? "O desconto tem de ser menor que o valor." : null;
 
     private IEnumerable<FormaNoBalcao> FormasEmUso => _modo == "dividir" ? Ordem.Where(_usadas.Contains) : Ordem.Where(f => Chave(f) == _modo);
 
@@ -281,7 +323,8 @@
     {
         if (_cobranca is not { PixComQrCode: true, Impedimento: null } c || !FormasEmUso.Contains(FormaNoBalcao.Pix)) return;
         var valor = ValorDe(FormaNoBalcao.Pix);
-        if (valor is not > 0 || valor == _pixDoValor) return;
+        if (valor is not > 0) { (_pix, _pixDoValor) = (null, null); return; } // sem valor, nenhum código com valor velho
+        if (valor == _pixDoValor) return;
         _pixDoValor = valor;
         try { _pix = await Servico.PixAsync(c.AgendamentoId, valor.Value); }
 #pragma warning disable CA1031 // sem o QR, o PIX ainda se faz pela chave: a frase diz isso

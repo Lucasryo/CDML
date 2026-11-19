@@ -4,6 +4,7 @@
 @using P = CDML.Aplicacao.Faturamento.PermissoesDoFaturamento
 @using CDML.Aplicacao.Faturamento
 @using CDML.Dominio.Faturamento
+@inject Dialogos Dialogos
 @inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
 @inject IGuiasNaTela Servico
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
@@ -117,17 +118,13 @@
 }
 </div>
 @{ var escolhida = _aberta is { } idAberta ? _leitura.Dado?.Itens.FirstOrDefault(i => i.Id == idAberta) : null; }
-<aside class="detalhe guias__detalhe" aria-label="Detalhe da guia" data-vazio="@(escolhida is null ? "true" : null)" @onkeydown="TeclaNoDetalhe">
-    @if (escolhida is null)
-    {
-        <div class="detalhe__vazio"><Icone Nome="guia" Classe="icone--24" /><strong>Nenhuma guia escolhida</strong>
-            <p class="t-12">Clique numa guia para ver a trilha e a próxima ação.</p></div>
-    }
-    else
-    {
-        @Detalhe(escolhida)
-    }
-</aside>
+@* Telas grandes (B31, v13): sem painel ao lado; a guia escolhida abre no pop-out grande, que fecha com o × ou o Esc e
+   devolve o foco ao nome da guia. *@
+<Flutuante Aberto="escolhida is not null" OnFechar="FecharEDevolverOFocoAsync" Id="detalhe-da-guia" Tipo="modal modal--acao modal--detalhe guias__detalhe"
+           Titulo="@(escolhida?.Linha.Paciente ?? "Guia")" aria-label="Detalhe da guia">
+    <Miniatura>@TitulosDoPopout.Iniciais(escolhida?.Linha.Paciente ?? "?")</Miniatura>
+    <ChildContent>@if (escolhida is not null) {@Detalhe(escolhida)}</ChildContent>
+</Flutuante>
 </div>
 
 @if (_marcadas.Count > 0)
@@ -511,8 +508,6 @@
         var baixando = _baixando == item.Id;
         <div class="guias__detalhe-corpo" data-detalhe="@item.Id" @key="item.Id">
             <div class="guias__detalhe-cab">
-                <h2>@l.Paciente</h2>
-                <Botao Tipo="icone" Compacto="true" Icone="fechar" OnClick="FecharEDevolverOFocoAsync" aria-label="Fechar o detalhe"></Botao>
                 <p class="guias__detalhe-sub"><span class="chip" data-situacao="@Situacao(l.Situacao)">@RotuloCurto(l)</span><span class="suave t-12">Nº @l.Numero, atendimento em @l.DataDoAtendimento.ToString("dd/MM")</span></p>
             </div>
             @if (_detalhe is null || _detalhe.GuiaId != item.Id)
@@ -652,7 +647,6 @@
         catch (InvalidOperationException) { }
     }
 
-    private Task TeclaNoDetalhe(KeyboardEventArgs e) => e.Key == "Escape" ? FecharEDevolverOFocoAsync() : Task.CompletedTask;
 
     /// <summary>Clique na linha: escolhe a guia (não fecha a que já está aberta; fechar é no × ou no Esc).</summary>
     private async Task EscolherAsync(GuiaNaLista item) { if (_aberta != item.Id) await AbrirLinhaAsync(item); }
@@ -746,6 +740,8 @@
         if (_numeroDaLinha.Trim().Length == 0) { _baixouSemNumero = true; return; }
         await ConferirLinhaAsync();
         if (_dicaDaLinha is not null) return;
+        // Ato sem volta (padrão de UX §5): a guia vira recebível do convênio; desfazer pede estorno com motivo. O Enter também passa por aqui.
+        if (!await Dialogos.ConfirmarAsync("Baixar a guia?", $"A guia nº {_numeroDaLinha.Trim()} entra no a receber do convênio. Desfazer depois pede estorno com motivo.", "Baixar a guia", perigo: true)) return;
         _gravandoLinha = true;
         _falhaDaLinha = null;
         StateHasChanged();
@@ -782,6 +778,11 @@
 
     private async Task RegistrarPagamentoAsync(GuiaNaLista item)
     {
+        var glosa = item.Linha.Valor - (_valorPago ?? 0m);
+        // Pergunta só com o formulário completo: sem valor, ou com glosa sem motivo, o erro aparece direto no campo.
+        if (_valorPago is not null && (glosa <= 0 || !string.IsNullOrWhiteSpace(_motivoDaGlosa)) && !await Dialogos.ConfirmarAsync("Registrar o pagamento do convênio?",
+                $"Pago {Formato.Dinheiro(_valorPago ?? 0m)} de {Formato.Dinheiro(item.Linha.Valor)}{(glosa > 0 ? $"; {Formato.Dinheiro(glosa)} viram glosa" : "")}. Desfazer depois pede estorno com motivo.",
+                "Registrar o pagamento", perigo: true)) return;
         _resultadoDaLinha = await Servico.RegistrarPagamentoAsync(item.Id, _valorPago ?? 0m, Relogio.Hoje, _valorPago < item.Linha.Valor ? _motivoDaGlosa : null);
         if (!_resultadoDaLinha.Ok) return;
         Notificacoes.Sucesso(_resultadoDaLinha.Mensagem);
@@ -924,6 +925,8 @@
         await ConferirLoteAsync();
         var lote = Lote();
         if (lote.Any(g => DicaDoLote(g.Id) is not null)) return;
+        if (!await Dialogos.ConfirmarAsync($"Baixar {Formato.Quantos(lote.Count, "guia", "guias")}?", "Todas entram no a receber do convênio de uma vez. Desfazer depois pede estorno com motivo, guia a guia.",
+                $"Baixar {Formato.Quantos(lote.Count, "guia", "guias")}", perigo: true)) return;
         _gravandoLote = true;
         _falhaDoLote = null;
         StateHasChanged();

@@ -73,4 +73,23 @@ public class NfseNoBancoTests
         a.Usuario.Entrar("Só Vê", [PermissoesDoFinanceiro.Ver]);
         (await a.Servico<IServicoDaNfse>().ConfigurarAsync("4.01", null, 3m, "Consulta médica")).Sucesso.Should().BeFalse("configurar é da gerência");
     }
+
+    [FatoComBanco]
+    public async Task Pagamento_dividido_em_duas_formas_vira_uma_nota_so_com_a_soma()
+    {
+        await using var a = await AmbienteComBanco.CriarAsync(Hoje);
+        await a.PlanoInicialAsync();
+        var banco = await a.ContaAsync("Banco · conta movimento");
+        var paciente = await a.ContraparteAsync("Paciente Exemplo Dividido");
+        var (_, parcela) = await a.TituloAsync(new NovoTitulo(NaturezaDoTitulo.Receber, paciente, "Consulta particular", null, await a.CategoriaAsync("1.01"), Hoje, [new ParcelaInformada(350m, Hoje)]));
+        // Dinheiro 250 + PIX 100: dois movimentos do mesmo título no mesmo dia (B27).
+        (await a.Servico<IServicoDeMovimentos>().RegistrarBaixaAsync(new BaixaInformada(parcela, banco, Hoje, 250m))).Sucesso.Should().BeTrue();
+        (await a.Servico<IServicoDeMovimentos>().RegistrarBaixaAsync(new BaixaInformada(parcela, banco, Hoje, 100m))).Sucesso.Should().BeTrue();
+
+        var nfse = a.Servico<IServicoDaNfse>();
+        (await nfse.ConfigurarAsync("4.01", "040101", 2m, "Serviço médico: {atendimento}")).Sucesso.Should().BeTrue();
+        (await nfse.PrepararAsync(Hoje, Hoje)).Valor.Should().Be(1, "um pagamento, uma nota");
+        (await nfse.PrepararAsync(Hoje, Hoje)).Valor.Should().Be(0, "o segundo movimento do grupo já tem nota");
+        (await nfse.ListarAsync(Hoje, Hoje)).Notas.Should().ContainSingle().Which.Valor.Should().Be(350m);
+    }
 }

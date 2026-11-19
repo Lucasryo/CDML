@@ -57,7 +57,7 @@
                         @if (p.Situacao == SituacaoDoAtendimentoClinico.Aguardando)
                         {
                             <Botao Tipo="principal" Icone="sino" OnClick="() => ChamarAsync(p)" RotuloAoGravar="Chamando…" data-acao="chamar-proximo">Chamar</Botao>
-                            <Botao OnClick="() => AtenderAsync(p)" RotuloAoGravar="Abrindo…" data-acao="atender-proximo">Atender</Botao>
+                            <Botao OnClick="() => AtenderAsync(p)" RotuloAoGravar="Abrindo…" Desabilitado="@(BloqueioDeAtender(p) is not null)" Dica="@BloqueioDeAtender(p)" data-acao="atender-proximo">Atender</Botao>
                         }
                         else if (p.Situacao == SituacaoDoAtendimentoClinico.EmAtendimento)
                         {
@@ -65,10 +65,12 @@
                         }
                         else
                         {
-                            <Botao Tipo="principal" OnClick="() => AtenderAsync(p)" RotuloAoGravar="Abrindo…" data-acao="atender-proximo">Atender</Botao>
+                            <Botao Tipo="principal" OnClick="() => AtenderAsync(p)" RotuloAoGravar="Abrindo…" Desabilitado="@(BloqueioDeAtender(p) is not null)" Dica="@BloqueioDeAtender(p)" data-acao="atender-proximo">Atender</Botao>
                             <Botao Tipo="texto" Icone="sino" OnClick="() => ChamarAsync(p)" RotuloAoGravar="Chamando…" data-acao="chamar-de-novo">Chamar de novo</Botao>
                         }
                     </div>
+                    @* B22: o botão que não pode agir agora não fica mudo: diz o porquê (UX, padrões §3). *@
+                    @if (BloqueioDeAtender(p) is { } porque) {<p class="t-12 suave" data-bloqueio-atender>@porque</p>}
                 }
                 else
                 {
@@ -113,7 +115,7 @@
                                 break;
                             case SituacaoDoAtendimentoClinico.Chamado:
                             case SituacaoDoAtendimentoClinico.EmAtendimento:
-                                <Botao Compacto="true" OnClick="() => AtenderAsync(l)" RotuloAoGravar="Abrindo…" data-acao="atender">@(l.Situacao == SituacaoDoAtendimentoClinico.EmAtendimento ? "Continuar" : "Atender")</Botao>
+                                <Botao Compacto="true" OnClick="() => AtenderAsync(l)" RotuloAoGravar="Abrindo…" Desabilitado="@(BloqueioDeAtender(l) is not null)" Dica="@BloqueioDeAtender(l)" data-acao="atender">@(l.Situacao == SituacaoDoAtendimentoClinico.EmAtendimento ? "Continuar" : "Atender")</Botao>
                                 break;
                             default:
                                 @if (l.AtendimentoId is { } id) {<Botao Compacto="true" Tipo="texto" Href="@($"consultorio/atendimento/{id}")" data-acao="ver">Ver</Botao>}
@@ -207,6 +209,13 @@
         else Notificacoes.Erro(r.Resultado.Mensagem);
         await CarregarAsync();
     }
+
+    /// <summary>Por que "Atender" não age agora: outro paciente em atendimento (B22). Nulo quando pode.</summary>
+    private string? BloqueioDeAtender(LinhaDaFilaDoConsultorio l) =>
+        l.Situacao == SituacaoDoAtendimentoClinico.EmAtendimento ? null
+        : _fila?.Linhas.FirstOrDefault(x => x.Situacao == SituacaoDoAtendimentoClinico.EmAtendimento && x.AgendamentoId != l.AgendamentoId) is { } emAtendimento
+            ? $"Finalize o atendimento de {emAtendimento.Paciente} antes."
+            : null;
 
     private async Task AtenderAsync(LinhaDaFilaDoConsultorio l)
     {

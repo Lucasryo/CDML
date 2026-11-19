@@ -78,6 +78,7 @@ public class LotesTelaTests : ContextoDasTelas
         t.FindAll("[data-situacao]").Select(s => s.TextContent).Should().Contain("Entregue em 12/11 · PRT-9");
 
         NaFila(t, () => t.FindAll("[data-acao=gerar-um]")[0].Click());
+        ResponderSim(t);
         Esperar(t, () => t.FindAll("tr[data-lote]").Count == 3);
         t.Find("[data-numero=sem-lote] [data-conta]").TextContent.Should().Be("2");
         t.FindAll("tr[data-lote-situacao=gerado]").Should().ContainSingle();

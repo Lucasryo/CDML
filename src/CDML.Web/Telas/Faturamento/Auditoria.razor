@@ -79,14 +79,15 @@
                 break;
             }
             <TabelaExtrato TItem="AchadoDaAuditoria" Itens="a.Achados" Chave="x => Chave(x)" Legenda="O que a conferência achou, por regra e convênio: primeiro o que bloqueia" AtributosDaLinha="AtributosDo"
-                           RotuloDoDetalhe="Guias que a regra segura" TituloDoDetalhe="x => x.Regra" TituloDoVazio="Nenhuma regra escolhida" IconeDoVazio="escudo"
-                           TextoDoVazio="Clique numa regra para ver as guias que ela segura." Selecionado="Escolhido(a.Achados)" SelecionadoChanged="x => _escolhido = x is null ? null : Chave(x)">
+                           RotuloDoDetalhe="Guias que a regra segura" TituloDoDetalhe="x => x.Regra" DetalheGrande="true"
+                           Selecionado="Escolhido(a.Achados)" SelecionadoChanged="x => _escolhido = x is null ? null : Chave(x)">
                 <Cabecalho><th scope="col" class="col-folga">Regra e convênio</th><th scope="col" class="num">Guias</th><th scope="col">Efeito</th></Cabecalho>
                 <Linha Context="x">
                     <td class="col-folga"><Celula Sub="@x.Convenio"><span class="forte" data-regra>@x.Regra</span></Celula></td>
                     <td class="num" data-guias>@x.Guias.Count</td>
                     <td><Selo Texto="@Efeito(x.Efeito)" Tipo="@Tom(x.Efeito)" /></td>
                 </Linha>
+                <MiniaturaDoDetalhe Context="x"><Icone Nome="escudo" /></MiniaturaDoDetalhe>
                 <ApoioDoDetalhe Context="x"><Selo Texto="@Efeito(x.Efeito)" Tipo="@Tom(x.Efeito)" /><span class="suave t-12">@x.Convenio · @Formato.Quantos(x.Guias.Count, "guia", "guias") · @Formato.Dinheiro(x.Valor)</span></ApoioDoDetalhe>
                 <Detalhe Context="x">
                     <p class="t-12 suave" data-efeito-em-frase>@(x.Efeito == EfeitoDaRegra.Bloqueia ? "Enquanto a pendência existir, a guia não fica pronta para baixar no portal." : "O aviso não impede a guia de ficar pronta: confira antes de baixar.")</p>
@@ -99,14 +100,14 @@
                             </a></li>
                         }
                     </ul>
+                    @if (x.Efeito == EfeitoDaRegra.Bloqueia) {<p class="t-12 suave">A correção é feita nas guias: "Abrir nas guias" mostra as de @x.Convenio com pendência.</p>}
+                </Detalhe>
+                <RodapeDoDetalhe Context="x">
                     @if (x.Efeito == EfeitoDaRegra.Bloqueia)
                     {
-                        <div class="detalhe__pe">
-                            <Botao Tipo="principal" Largo="true" Href="@($"faturamento/guias?pendencia=1&convenio={x.ConvenioId}")" data-acao="abrir-nas-guias">Abrir nas guias</Botao>
-                            <p class="t-12 suave">Abre as guias com pendência de @x.Convenio. A correção é feita lá.</p>
-                        </div>
+                        <Botao Tipo="principal" Href="@($"faturamento/guias?pendencia=1&convenio={x.ConvenioId}")" data-acao="abrir-nas-guias">Abrir nas guias</Botao>
                     }
-                </Detalhe>
+                </RodapeDoDetalhe>
             </TabelaExtrato>
             break;
     }
@@ -189,8 +190,8 @@ else
                 break;
             }
             <TabelaExtrato TItem="LoteNaLista" Itens="p.Lotes" Chave="x => x.LoteId" Legenda="Lotes gerados, do mais novo ao mais antigo" AtributosDaLinha="AtributosDoLote"
-                           RotuloDoDetalhe="Guias do lote" TituloDoDetalhe="@(x => $"Lote {x.Numero} · {x.Convenio}")" TituloDoVazio="Nenhum lote escolhido" IconeDoVazio="arquivo"
-                           TextoDoVazio="Clique num lote para ver as guias, baixar o arquivo e registrar a entrega." Selecionado="LoteEscolhido(p.Lotes)" SelecionadoChanged="EscolherLoteAsync"
+                           RotuloDoDetalhe="Guias do lote" TituloDoDetalhe="@(x => $"Lote {x.Numero} · {x.Convenio}")" DetalheGrande="true"
+                           Selecionado="LoteEscolhido(p.Lotes)" SelecionadoChanged="EscolherLoteAsync"
                            Novas="_lotesNovos">
                 <Cabecalho><th scope="col" class="num">Lote</th><th scope="col" class="col-folga">Convênio</th><th scope="col" class="num">Guias</th><th scope="col" class="num">Valor</th><th scope="col">Situação</th><th scope="col" class="col-acao"><span class="so-leitor">Ações</span></th></Cabecalho>
                 <Linha Context="x">
@@ -201,6 +202,7 @@ else
                     <td data-situacao><Selo Texto="@Situacao(x)" Tipo="@TomDaSituacao(x.Situacao)" /></td>
                     <td class="col-acao" @onkeydown:stopPropagation="true"><MenuDaLinha Rotulo="@($"Mais ações do lote {x.Numero} de {x.Convenio}")" Acoes="AcoesDo(x)" Chave="@x.LoteId.ToString()" /></td>
                 </Linha>
+                <MiniaturaDoDetalhe Context="x"><Icone Nome="arquivo" /></MiniaturaDoDetalhe>
                 <ApoioDoDetalhe Context="x"><Selo Texto="@Situacao(x)" Tipo="@TomDaSituacao(x.Situacao)" /><span class="suave t-12">@Competencia(x.Competencia) · @TipoDeGuia(x.Tipo) · @Formato.Quantos(x.Guias, "guia", "guias") · @Formato.Dinheiro(x.Valor)</span></ApoioDoDetalhe>
                 <Detalhe Context="x">
                     <p class="t-12 suave" data-gerado>Gerado por @x.GeradoPor em @Formato.DataHora(x.GeradoEm) · arquivo @x.NomeDoArquivo</p>
@@ -239,24 +241,30 @@ else
                             </ul>
                             break;
                     }
-                    <div class="detalhe__pe pilha g-8">
-                        @if (x.Situacao != SituacaoDoLote.Cancelado)
-                        {
-                            <Botao Largo="true" Icone="baixar" OnClick="() => BaixarArquivoAsync(x)" data-acao="baixar-xml">Baixar o arquivo XML</Botao>
-                        }
-                        @if (x.Situacao == SituacaoDoLote.Gerado && PodeGerar)
-                        {
-                            <Botao Largo="true" Icone="check" OnClick="() => AbrirEntrega(x)" data-acao="registrar-entrega">Registrar entrega</Botao>
-                            <Botao Tipo="perigo-texto" Compacto="true" OnClick="() => AbrirCancelamento(x)" data-acao="cancelar-lote">Cancelar lote</Botao>
-                        }
-                        <p class="t-12 suave">O sistema só gera o arquivo. A entrega é feita por você, no portal do convênio.</p>
-                    </div>
+                    <p class="t-12 suave">O sistema só gera o arquivo. A entrega é feita por você, no portal do convênio.</p>
                 </Detalhe>
+                <RodapeDoDetalhe Context="x">
+                    @* O principal por último, à direita (pop-out grande). *@
+                    @if (x.Situacao == SituacaoDoLote.Gerado && PodeGerar)
+                    {
+                        <Botao Tipo="perigo-texto" Compacto="true" OnClick="() => AbrirCancelamento(x)" data-acao="cancelar-lote">Cancelar lote</Botao>
+                    }
+                    @if (x.Situacao != SituacaoDoLote.Cancelado)
+                    {
+                        <Botao Icone="baixar" OnClick="() => BaixarArquivoAsync(x)" data-acao="baixar-xml">Baixar o arquivo XML</Botao>
+                    }
+                    @if (x.Situacao == SituacaoDoLote.Gerado && PodeGerar)
+                    {
+                        <Botao Tipo="principal" Icone="check" OnClick="() => AbrirEntrega(x)" data-acao="registrar-entrega">Registrar entrega</Botao>
+                    }
+                </RodapeDoDetalhe>
             </TabelaExtrato>
             break;
     }
 }
 
+@* Os diálogos dos lotes abrem por cima do detalhe grande (B31). *@
+<div class="acima-do-detalhe">
 <Flutuante Aberto="_entregando is not null" OnFechar="() => _entregando = null" Id="entrega" Tipo="modal modal--dialogo" Titulo="@($"Registrar a entrega do lote {_entregando?.Numero}")"
            Subtitulo="Depois de entregar o arquivo no portal do convênio. Registrada a entrega, o lote não se cancela mais.">
     <ChildContent>
@@ -278,6 +286,7 @@ else
     </ChildContent>
     <Rodape><Botao OnClick="() => _cancelando = null">Voltar</Botao><Botao Tipo="perigo" OnClick="CancelarAsync" RotuloAoGravar="Cancelando…" Feito="@_feitoNoModal" data-acao="confirmar-cancelamento">Cancelar o lote</Botao></Rodape>
 </Flutuante>
+</div>
 
 @code {
     private const string AbaAchados = "achados";
@@ -370,7 +379,12 @@ else
         await GerarAsync([], TodosOsGrupos, p.SemLote.Select(ChaveDoGrupo).ToList());
     }
 
-    private Task GerarAsync(GrupoSemLote g) => GerarAsync([new PedidoDeLote(g.ConvenioId, g.Competencia, g.Tipo)], ChaveDoGrupo(g), [ChaveDoGrupo(g)]);
+    /// <summary>Gerar um lote dá o número do lote, que não volta: pergunta como ato sem volta (padrão de UX §5).</summary>
+    private async Task GerarAsync(GrupoSemLote g)
+    {
+        if (!await Dialogos.ConfirmarAsync("Gerar este lote?", "O lote recebe o número dele agora, e o número não volta. Para refazer, cancele o lote com motivo.", "Gerar o lote", perigo: true)) return;
+        await GerarAsync([new PedidoDeLote(g.ConvenioId, g.Competencia, g.Tipo)], ChaveDoGrupo(g), [ChaveDoGrupo(g)]);
+    }
 
     /// <param name="quem">Quem disparou: o botão do topo (todos) ou o "Gerar este" de um grupo; é o botão que gira e vira "feito".</param>
     /// <param name="linhas">As linhas de "Baixadas sem lote" que entram no lote: nelas o ✓ entra em cascata depois da resposta.</param>
@@ -390,7 +404,7 @@ else
             StateHasChanged();
             await AnimarAsync("cdmlAnima.listas.cascata", _semLoteRef, string.Join(", ", linhas.Select(l => $"tr[data-chave=\"{l}\"]")));
             Notificacoes.Sucesso(r.Mensagem);
-            _loteEscolhido = r.Lotes?.Lotes.FirstOrDefault()?.LoteId;
+            // B31: o lote novo não abre sozinho no pop-out grande; ele acende na lista (L2) e abre com um clique.
             // D2/D3: os números do topo giram com a ação; o valor que a geração somou ao "Aguardando entrega" vem do serviço.
             _acao = _acao.Depois(r.Lotes?.Valor);
             var antes = _lotes.Dado?.SemLote.Select(ChaveDoGrupo).ToHashSet() ?? [];

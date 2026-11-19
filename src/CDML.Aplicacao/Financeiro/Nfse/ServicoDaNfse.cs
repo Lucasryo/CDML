@@ -64,14 +64,27 @@ public sealed class ServicoDaNfse(IDadosDoFinanceiro dados, IUsuarioAtual usuari
             if (ate < de) throw new RegraVioladaException("A data final é antes da inicial.", "periodo");
             var config = await ConfigAsync(false, ct).ConfigureAwait(false)
                 ?? throw new RegraVioladaException("Configure a NFS-e antes: item da lista de serviços, alíquota do ISS e descrição.", "configuracao");
-            var comNota = Dados.Ler<NotaFiscalDeServico>().Select(n => n.MovimentoId);
-            var recebidos = await Dados.ListarAsync(
+            // Uma nota por pagamento, não por forma (B27, v13): o balcão grava um movimento por forma (dinheiro + PIX), então os
+            // recebimentos do mesmo título no mesmo dia são UM serviço prestado e viram uma nota só, com a soma. A nota guarda o
+            // primeiro movimento do grupo; o grupo inteiro conta como "com nota" pelo título e dia.
+            var comNota = await Dados.ListarAsync(
+                from n in Dados.Ler<NotaFiscalDeServico>()
+                join m in Dados.Ler<Movimento>() on n.MovimentoId equals m.Id
+                select new { n.MovimentoId, m.TituloId, m.Data }, ct).ConfigureAwait(false);
+            var movimentosComNota = comNota.Select(x => x.MovimentoId).ToHashSet();
+            var gruposComNota = comNota.Where(x => x.TituloId is not null).Select(x => (x.TituloId!.Value, x.Data)).ToHashSet();
+            var lidos = await Dados.ListarAsync(
                 from m in Dados.Ler<Movimento>()
                 join c in Dados.Ler<Contraparte>() on m.ContraparteId equals c.Id
                 where m.Tipo == TipoDeMovimento.Recebimento && m.EstornadoPorId == null && m.EstornoDeId == null && m.Data >= de && m.Data <= ate
-                    && c.Tipo == TipoDeContraparte.Paciente && !comNota.Contains(m.Id)
-                orderby m.Data
-                select new { m.Id, m.Data, m.Valor, m.Descricao, Paciente = c.Id, c.Nome, c.Documento }, ct).ConfigureAwait(false);
+                    && c.Tipo == TipoDeContraparte.Paciente
+                orderby m.Data, m.RegistradoEm
+                select new { m.Id, m.TituloId, m.Data, m.Valor, m.Descricao, Paciente = c.Id, c.Nome, c.Documento }, ct).ConfigureAwait(false);
+            var recebidos = lidos
+                .Where(m => !movimentosComNota.Contains(m.Id) && !(m.TituloId is { } t && gruposComNota.Contains((t, m.Data))))
+                .GroupBy(m => (Chave: m.TituloId ?? m.Id, m.Data, m.Paciente))
+                .Select(g => new { g.First().Id, g.Key.Data, Valor = g.Sum(x => x.Valor), g.First().Descricao, g.Key.Paciente, g.First().Nome, g.First().Documento })
+                .ToList();
             foreach (var r in recebidos)
             {
                 var cpf = r.Documento is { Length: 11 } d ? d : null;

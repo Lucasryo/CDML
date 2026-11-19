@@ -21,7 +21,9 @@ public sealed class ServicoDePacientes(IDadosDoFinanceiro dados, IUsuarioAtual u
 {
     public async Task<IReadOnlyList<PacienteNaLista>> BuscarAsync(string? texto, int limite = 50, CancellationToken ct = default)
     {
-        ExigirLeitura(PermissoesDaRecepcao.Ver);
+        // Quem lança no financeiro (vende pacote, lança conta a receber) também acha o paciente: é a mesma contraparte que
+        // ele já vê em Contas a receber (B19, v13). A lista completa (ListarAsync) continua da recepção.
+        if (!Usuario.Pode(PermissoesDoFinanceiro.Lancar)) ExigirLeitura(PermissoesDaRecepcao.Ver);
         var (q, temTexto) = ConsultaDaBusca(texto, FiltroDePacientes.Nenhum);
         var ordenada = temTexto ? q.OrderBy(l => l.Nome).ThenBy(l => l.Id) : q.OrderByDescending(l => l.CriadaEm).ThenBy(l => l.Id);
         var linhas = await Dados.ListarAsync(ordenada.Take(Math.Clamp(limite, 1, 200)), ct).ConfigureAwait(false);
@@ -191,7 +193,7 @@ public sealed class ServicoDePacientes(IDadosDoFinanceiro dados, IUsuarioAtual u
     {
         // A ficha (o cadastro, sem dinheiro) é da recepção e também de quem atende: o médico abre a ficha completa do
         // paciente a partir do atendimento (pedido do dono, 17/11/2026). A lista e a busca continuam só da recepção.
-        if (!Usuario.Pode(CDML.Aplicacao.Consultorio.PermissoesDoConsultorio.Atender)) ExigirLeitura(PermissoesDaRecepcao.Ver);
+        if (!Usuario.Pode(CDML.Aplicacao.Consultorio.PermissoesDoConsultorio.Atender) && !Usuario.Pode(PermissoesDoFinanceiro.Lancar)) ExigirLeitura(PermissoesDaRecepcao.Ver);
         var c = await Dados.PrimeiroAsync(Dados.Ler<Contraparte>().Where(x => x.Id == pacienteId && x.Tipo == TipoDeContraparte.Paciente), ct).ConfigureAwait(false);
         if (c is null)
         {
@@ -254,6 +256,7 @@ public sealed class ServicoDePacientes(IDadosDoFinanceiro dados, IUsuarioAtual u
         ExecutarAsync(PermissoesDaRecepcao.CadastrarPaciente, async () =>
         {
             ArgumentNullException.ThrowIfNull(dados);
+            await ConferirTudoAsync(dados, null, ct).ConfigureAwait(false);
             var cpf = await ConferirCpfAsync(dados.Cpf, null, ct).ConfigureAwait(false);
             await ConferirHomonimoAsync(dados, null, ct).ConfigureAwait(false);
             var contraparte = Contraparte.Criar(TipoDeContraparte.Paciente, dados.Nome, cpf, Agora);
@@ -317,6 +320,7 @@ public sealed class ServicoDePacientes(IDadosDoFinanceiro dados, IUsuarioAtual u
             ArgumentNullException.ThrowIfNull(dados);
             var contraparte = await ObterAsync(Dados.Consultar<Contraparte>().Where(c => c.Id == pacienteId && c.Tipo == TipoDeContraparte.Paciente),
                 "Paciente não encontrado: recarregue a lista.", null, ct).ConfigureAwait(false);
+            await ConferirTudoAsync(dados, pacienteId, ct).ConfigureAwait(false);
             var cpf = await ConferirCpfAsync(dados.Cpf, pacienteId, ct).ConfigureAwait(false);
             if (!string.Equals(contraparte.Nome, dados.Nome?.Trim(), StringComparison.Ordinal))
             {
@@ -404,6 +408,50 @@ public sealed class ServicoDePacientes(IDadosDoFinanceiro dados, IUsuarioAtual u
         }
 
         contraparte.DefinirConsentimento(ConsentimentoDeComunicacao.Registrar(d.ConsenteEmail, d.ConsenteWhatsApp, d.ConsenteSms, origem, Autor, Agora));
+    }
+
+    /// <summary>
+    /// Confere o formulário inteiro antes de gravar e recusa com TODOS os campos errados de uma vez (B8 da v13): nome, CPF,
+    /// e-mail, telefone e a ficha. Só lê; quem grava continua sendo o caminho de sempre, que repete as mesmas regras.
+    /// </summary>
+    private async Task ConferirTudoAsync(DadosDoPaciente d, Guid? proprio, CancellationToken ct)
+    {
+        var erros = new List<ErroDeCampo>();
+        void Tentar(Action conferir)
+        {
+            try
+            {
+                conferir();
+            }
+            catch (RegrasVioladasException e) when (e.Erros.Count > 0)
+            {
+                erros.AddRange(e.Erros);
+            }
+            catch (RegraVioladaException e)
+            {
+                erros.Add(new ErroDeCampo(e.Campo ?? string.Empty, e.Message));
+            }
+        }
+
+        Tentar(() => Contraparte.Criar(TipoDeContraparte.Paciente, d.Nome, null, Agora));
+        try
+        {
+            await ConferirCpfAsync(d.Cpf, proprio, ct).ConfigureAwait(false);
+        }
+        catch (RegraVioladaException e)
+        {
+            erros.Add(new ErroDeCampo(e.Campo ?? "cpf", e.Message));
+        }
+
+        var rascunho = Contraparte.Criar(TipoDeContraparte.Paciente, "Conferência", null, Agora);
+        Tentar(() => rascunho.DefinirContato(d.Email, null, null));
+        Tentar(() => rascunho.DefinirContato(null, d.Telefone, null));
+        Tentar(() => rascunho.DefinirContato(null, null, d.Endereco));
+        erros.AddRange(Paciente.ErrosDaFicha(Ficha(d), Hoje));
+        if (erros.Count > 1)
+        {
+            throw new RegrasVioladasException(erros);
+        }
     }
 
     /// <summary>CPF de paciente: 11 números válidos, sem repetir outro paciente. Vazio é aceito (bebê, estrangeiro).</summary>

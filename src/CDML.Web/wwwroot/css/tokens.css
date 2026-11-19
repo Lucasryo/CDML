@@ -83,8 +83,8 @@
   --graf-linha-fina: 1.5px; /* meta, comparação */
 
   /* Estrutura (múltiplos de 8) */
-  --larg-trilho: 80px; /* a sidebar recolhida: só os ícones dos módulos, com o nome por baixo (rumo v7) */
-  --larg-nav: var(--larg-240); --larg-nav-recolhida: var(--larg-trilho); /* a sidebar única (16/11/2026): aberta 240, recolhida 80 */
+  --larg-trilho: 88px; /* a sidebar recolhida: ícone do módulo com o nome por baixo; 88 para "Faturamento" (73 px em 12) caber inteiro (B29) */
+  --larg-nav: var(--larg-240); --larg-nav-recolhida: var(--larg-trilho); /* a sidebar única (16/11/2026): aberta 240, recolhida 88 */
   --alt-topo: 64px;
   --respiro-pagina: var(--esp-40); --vao-grade: var(--esp-24); /* margem do conteúdo e vão da grade de 12: 40/24 a partir de 1680, 32/24 até 1679, 24/16 até 1439 (rumo v7); sem largura máxima */
   --larg-detalhe: 320px;

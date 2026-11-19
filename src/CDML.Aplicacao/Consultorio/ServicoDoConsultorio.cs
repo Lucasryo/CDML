@@ -22,7 +22,8 @@ public sealed class ServicoDoConsultorio(
     IArmazenamentoDeArquivos arquivos,
     ICobrancaDoParticular cobranca,
     CDML.Aplicacao.Financeiro.Particular.IConsumoDePacote? pacotes = null,
-    CDML.Aplicacao.Financeiro.Estoque.ISaidaDeEstoque? estoque = null)
+    CDML.Aplicacao.Financeiro.Estoque.ISaidaDeEstoque? estoque = null,
+    CDML.Aplicacao.Recepcao.IContaDoAtendimento? contas = null)
     : BaseDoConsultorio(dados, usuario, relogio), IServicoDoConsultorio
 {
     public Task<Resultado<ChamadaDoConsultorio>> ChamarAsync(Guid agendamentoId, Guid? salaId, CancellationToken ct = default) =>
@@ -49,6 +50,18 @@ public sealed class ServicoDoConsultorio(
         ExecutarAsync(PermissoesDoConsultorio.Atender, async () =>
         {
             var (a, _) = await MeuAgendamentoAsync(agendamentoId, ct).ConfigureAwait(false);
+
+            // Um atendimento por vez (B22): com outro paciente em atendimento hoje, recusa com a saída, em vez de não fazer nada.
+            var outro = await Dados.PrimeiroAsync(
+                from at in Dados.Ler<AtendimentoClinico>().Where(x => x.ProfissionalId == a.ProfissionalId && x.Situacao == SituacaoDoAtendimentoClinico.EmAtendimento && x.AgendamentoId != a.Id)
+                join ag in Dados.Ler<Agendamento>().Where(x => x.Data == Hoje) on at.AgendamentoId equals ag.Id
+                select (Guid?)at.PacienteId, ct).ConfigureAwait(false);
+            if (outro is { } pacienteEmAtendimento)
+            {
+                var (nomeEmAtendimento, _) = await PacienteAsync(pacienteEmAtendimento, ct).ConfigureAwait(false);
+                throw new RegraVioladaException($"Finalize o atendimento de {nomeEmAtendimento} antes.", "atendimento");
+            }
+
             var atendimento = await AbrirOuObterAsync(a, ct).ConfigureAwait(false);
             atendimento.Iniciar(Agora);
             if (a.Situacao == SituacaoDoAgendamento.Chegou)
@@ -94,7 +107,7 @@ public sealed class ServicoDoConsultorio(
             var aReceber = await cobranca.CobrancaAsync(Dados, a, ct).ConfigureAwait(false);
             var guiaPendente = a.ConvenioId is not null && a.Guia == GuiaDoAtendimento.Pendente ? a.MotivoDaGuiaPendente : null;
             Auditar("consultorio.finalizado", nameof(AtendimentoClinico), at.Id, $"Atendimento finalizado às {Agora:HH\\:mm}"
-                + (aReceber is not null ? " · particular, a receber no balcão" : guiaPendente is not null ? " · convênio, guia pendente para o faturamento" : string.Empty));
+                + (aReceber is not null ? " · particular" : guiaPendente is not null ? " · convênio, guia pendente para o faturamento" : string.Empty));
 
             // Ato único: a sessão do pacote entra no MESMO contexto (a porta do Financeiro só adiciona; não salva). O salvamento abaixo
             // grava tudo junto: evolução, atendido, retorno, trilha e a sessão. Se a baixa recusa (pacote esgotado, vencido), a exceção
@@ -147,6 +160,44 @@ public sealed class ServicoDoConsultorio(
             {
                 aReceber = new CobrancaDoAtendimento(true, null, sessao.Pacote,
                     $"Coberto pelo pacote {sessao.Pacote} (sessão {sessao.Usadas} de {sessao.Total}): nada a cobrar no balcão.");
+            }
+            else if (aReceber is not null && contas is not null)
+            {
+                // Rodada v13 (dono): o particular paga ao marcar ou na chegada, nunca depois. O finalizar não manda cobrança nova ao
+                // balcão: a porta do Financeiro lança, no MESMO salvamento, só o que ficou devendo (o todo, se nada foi pago; o EXTRA
+                // que o médico acrescentou, se a consulta já foi paga). Isso vira conta a receber e a recepção recebe na saída. Falha
+                // da porta não trava o médico (como o kit): o atendimento fecha e a falha vai para a trilha.
+                decimal? lancado = null;
+                string? contaNaoLancada = null;
+                try
+                {
+                    lancado = await contas.LancarNaFinalizacaoSemSalvarAsync(a.Id, ct).ConfigureAwait(false);
+                }
+                catch (Exception e) when (e is not OperationCanceledException)
+                {
+                    contaNaoLancada = e is RegraVioladaException ? e.Message : "falha ao lançar a conta";
+                }
+
+                if (contaNaoLancada is not null)
+                {
+                    Auditar("consultorio.conta-nao-lancada", nameof(AtendimentoClinico), at.Id,
+                        $"Conta do atendimento NÃO lançada ({contaNaoLancada}): a recepção confere no balcão");
+                    aReceber = aReceber with { Frase = "A conta do atendimento não foi lançada: a recepção confere no balcão." };
+                }
+                else if (lancado is > 0m)
+                {
+                    aReceber = aReceber with
+                    {
+                        ValorDaTabela = lancado,
+                        Frase = $"R$ {lancado.Value.ToString("N2", System.Globalization.CultureInfo.GetCultureInfo("pt-BR"))} a receber na saída, na recepção.",
+                    };
+                }
+                else
+                {
+                    // Nada lançado: já estava pago, ou o balcão ainda não tem a categoria da receita (aí cobra o todo na saída). Nos dois
+                    // casos a recepção confere na saída; a frase não promete "pago".
+                    aReceber = aReceber with { Frase = "Nada novo lançado: a recepção confere na saída se falta receber algo." };
+                }
             }
 
             await Dados.SalvarAsync(ct).ConfigureAwait(false);

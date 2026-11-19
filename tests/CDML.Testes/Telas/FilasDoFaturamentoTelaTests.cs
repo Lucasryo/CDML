@@ -56,7 +56,7 @@ public class AutorizacoesTelaTests : ContextoDasTelas
         linhas[0].TextContent.Should().Contain("Lucas Henrique Barros").And.Contain("Convênio Fictício A").And.Contain("Acupuntura por sessão");
         linhas[1].TextContent.Should().Contain("A7740215").And.Contain("válida até 16/11/2026");
         t.FindAll(".botao--principal").Should().BeEmpty("sem guia escolhida não há ação principal na tela");
-        t.Find(".detalhe__vazio").TextContent.Should().Contain("Nenhuma guia escolhida");
+        t.FindAll(".detalhe__vazio, [data-detalhe-grande]").Should().BeEmpty("telas grandes: sem painel ao lado e sem pop-out até escolher (B31)");
 
         NaFila(t, () => t.Find("#aba-vencendo").Click());
         t.FindAll("tr[data-linha]").Select(l => l.GetAttribute("data-guia-numero")).Should().Equal("157");
@@ -69,7 +69,7 @@ public class AutorizacoesTelaTests : ContextoDasTelas
     {
         var t = Abrir();
         NaFila(t, () => t.Find("tr[data-guia-numero='159']").Click());
-        t.Find("[data-detalhe] h2").TextContent.Should().Be("Lucas Henrique Barros");
+        t.Find("[data-detalhe-grande] .flutua__cab h2").TextContent.Should().Be("Lucas Henrique Barros");
         t.Find("[data-detalhe] [data-pendencia]").TextContent.Should().Contain("O convênio exige autorização para 31601014");
         t.FindAll(".botao--principal").Should().ContainSingle().Which.TextContent.Should().Be("Informar senha");
         t.Find("#au-senha").GetAttribute("value").Should().BeNullOrEmpty("o que o sistema não sabe fica em branco");
@@ -205,39 +205,39 @@ public class GlosasTelaTests : ContextoDasTelas
         var t = Abrir();
         Escolher(t, "143");
         Esperar(t, () => t.FindAll("[data-detalhe] [data-historico] li").Count > 0);
-        t.Find("[data-detalhe] h2").TextContent.Should().Be("Paulo Sérgio Antunes");
+        t.Find("[data-detalhe-grande] .flutua__cab h2").TextContent.Should().Be("Paulo Sérgio Antunes");
         t.Find("[data-dados-da-glosa]").TextContent.Should().Contain("Cobrança em duplicidade").And.Contain("16/10/2026").And.Contain("15/11/2026");
         t.FindAll("[data-trilha-recurso] .etapa .etapa__rot").Select(e => e.TextContent).Should().Equal("Glosa recebida", "Recurso em preparo", "Enviado ao convênio", "Resposta do convênio");
         t.FindAll("[data-trilha-recurso] .etapa--espera").Select(e => e.GetAttribute("data-id")).Should().Equal("preparo");
         t.FindAll("[data-trilha-recurso] [data-acao-trilha]").Should().BeEmpty("a ação do passo fica no pé, uma vez só");
-        var principal = t.FindAll("[data-detalhe] .botao--principal").Should().ContainSingle().Subject;
+        var principal = t.FindAll("[data-detalhe-grande] .botao--principal").Should().ContainSingle().Subject;
         principal.TextContent.Should().Be("Preparar recurso");
         t.Find("[data-acao=perda]").ClassList.Should().NotContain("botao--principal");
         t.Find("[data-acao=abrir-guia]").GetAttribute("href").Should().Be($"faturamento/guias?guia={t.Find("tr[data-guia-numero='143']").GetAttribute("data-linha")}");
 
         Escolher(t, "148");
-        Esperar(t, () => t.Find("[data-detalhe] h2").TextContent == "Vera Lúcia Pacheco");
+        Esperar(t, () => t.Find("[data-detalhe-grande] .flutua__cab h2").TextContent == "Vera Lúcia Pacheco");
         t.Find("[data-prazo-do-recurso]").TextContent.Should().Be("Não informado no cadastro do convênio", "sem prazo cadastrado, a tela não inventa um");
         t.Find("[data-justificativa]").TextContent.Should().StartWith("O valor cobrado é o da tabela vigente");
-        t.Find("[data-detalhe] .botao--principal").TextContent.Should().Be("Registrar envio");
+        t.Find("[data-detalhe-grande] .botao--principal").TextContent.Should().Be("Registrar envio");
         t.FindAll("[data-acao=reescrever]").Should().ContainSingle();
 
         NaFila(t, () => t.Find("#aba-aguardando").Click());
         Escolher(t, "145");
         t.Find("[data-protocolo]").TextContent.Should().Be("4820-R-02077, em 09/11/2026");
-        t.Find("[data-detalhe] .botao--principal").TextContent.Should().Be("Registrar resposta");
+        t.Find("[data-detalhe-grande] .botao--principal").TextContent.Should().Be("Registrar resposta");
         t.FindAll("[data-acao=perda]").Should().BeEmpty("recurso enviado e sem resposta não se dá como perda");
 
         NaFila(t, () => t.Find("#aba-respondidas").Click());
         Escolher(t, "139");
         t.Find("[data-recuperado]").TextContent.Should().Be(Formato.Dinheiro(21.08m));
-        t.FindAll("[data-detalhe] .botao--principal").Should().BeEmpty("respondido: a clínica não tem passo de recurso; só a gestora decide o resto");
+        t.FindAll("[data-detalhe-grande] .botao--principal").Should().BeEmpty("respondido: a clínica não tem passo de recurso; só a gestora decide o resto");
         t.Find("[data-acao=perda]").TextContent.Should().Be("Dar como perda");
         t.FindAll("[data-trilha-recurso] .etapa--feita").Should().HaveCount(4);
 
         Escolher(t, "140");
         t.FindAll("[data-acao=perda]").Should().BeEmpty("guia paga não tem perda");
-        t.FindAll("[data-detalhe] .botao--principal").Should().BeEmpty();
+        t.FindAll("[data-detalhe-grande] .botao--principal").Should().BeEmpty();
 
         NaFila(t, () => t.Find("#aba-todas").Click());
         Escolher(t, "151");
@@ -256,7 +256,7 @@ public class GlosasTelaTests : ContextoDasTelas
         // 1. Preparar: justificativa obrigatória; o texto conta os caracteres e diz que nada vai ao convênio.
         Escolher(t, "143");
         NaFila(t, () => t.Find("[data-acao=preparar]").Click());
-        var modal = t.Find(".sobreposto [role=alertdialog]");
+        var modal = t.FindAll(".sobreposto [role=alertdialog]")[^1]; // por cima do detalhe grande
         modal.TextContent.Should().Contain("Preparar o recurso").And.Contain("Paulo Sérgio Antunes, guia 143");
         t.Find("[data-contador]").TextContent.Should().Contain("0 de 500 caracteres").And.Contain("o sistema não envia");
         NaFila(t, () => t.Find("[data-acao=confirmar-passo]").Click());
@@ -265,10 +265,10 @@ public class GlosasTelaTests : ContextoDasTelas
         banco.Recursos.ContainsKey(guia.Id).Should().BeFalse("recusa não grava nada");
         NaFila(t, () => t.Find("#rec-justificativa").Input("A consulta foi cobrada uma vez só: segue o comprovante no portal."));
         NaFila(t, () => t.Find("[data-acao=confirmar-passo]").Click());
-        Esperar(t, () => t.FindAll(".sobreposto").Count == 0);
+        Esperar(t, () => t.FindAll("[data-acao=confirmar-passo]").Count == 0);
         banco.Recursos[guia.Id].Etapa.Should().Be(EtapaDoRecurso.EmPreparo);
         Services.GetRequiredService<Notificacoes>().Itens[^1].Texto.Should().Be("Recurso preparado. Guia 143, Paulo Sérgio Antunes.");
-        Esperar(t, () => t.FindAll("[data-detalhe] .botao--principal").Count == 1 && t.Find("[data-detalhe] .botao--principal").TextContent == "Registrar envio");
+        Esperar(t, () => t.FindAll("[data-detalhe-grande] .botao--principal").Count == 1 && t.Find("[data-detalhe-grande] .botao--principal").TextContent == "Registrar envio");
 
         // 2. Registrar envio: data (hoje, preenchida) e protocolo copiado do portal.
         NaFila(t, () => t.Find("[data-acao=envio]").Click());
@@ -278,7 +278,7 @@ public class GlosasTelaTests : ContextoDasTelas
         t.Find("#rec-protocolo-erro").TextContent.Should().Be("Informe o protocolo que o portal do convênio deu ao recurso.");
         NaFila(t, () => t.Find("#rec-protocolo").Input("4820-R-03001"));
         NaFila(t, () => t.Find("[data-acao=confirmar-passo]").Click());
-        Esperar(t, () => t.FindAll(".sobreposto").Count == 0);
+        Esperar(t, () => t.FindAll("[data-acao=confirmar-passo]").Count == 0);
         Esperar(t, () => Abas(t).SequenceEqual(["Paraagir2", "Aguardandooconvênio2", "Respondidas2", "Todas7"]));
         t.FindAll("[data-detalhe]").Should().BeEmpty("a guia saiu da aba Para agir: o painel não fica preso a ela");
         (await Services.GetRequiredService<IContagensDoMenu>().LerAsync())["glosas"].Should().Be(1, "recurso enviado cumpriu o prazo: não pede mais ação");
@@ -298,7 +298,7 @@ public class GlosasTelaTests : ContextoDasTelas
         NaFila(t, () => t.Find("#rec-valor").Change("80,00"));
         t.Find("[data-frase-da-resposta]").TextContent.Should().Be($"{Formato.Dinheiro(80m)} voltam ao a receber do convênio; {Formato.Dinheiro(40m)} continuam em recurso até a gestora decidir.");
         NaFila(t, () => t.Find("[data-acao=confirmar-passo]").Click());
-        Esperar(t, () => t.FindAll(".sobreposto").Count == 0);
+        Esperar(t, () => t.FindAll("[data-acao=confirmar-passo]").Count == 0);
         (guia.Situacao, guia.ValorRecuperado, guia.GlosaEmAberto).Should().Be((SituacaoDaGuia.EmRecurso, 80m, 40m));
         Esperar(t, () => Abas(t).SequenceEqual(["Paraagir2", "Aguardandooconvênio1", "Respondidas3", "Todas7"]));
         t.Markup.Should().NotContain("Enviar recurso");
@@ -309,9 +309,9 @@ public class GlosasTelaTests : ContextoDasTelas
     {
         var t = Abrir();
         Escolher(t, "144");
-        t.FindAll(".sobreposto").Should().BeEmpty();
+        t.FindAll(".modal--dialogo").Should().BeEmpty();
         NaFila(t, () => t.Find("[data-acao=perda]").Click());
-        var modal = t.Find(".sobreposto [role=alertdialog]");
+        var modal = t.FindAll(".sobreposto [role=alertdialog]")[^1]; // por cima do detalhe grande
         modal.ClassList.Should().Contain("modal--dialogo", "ação sem volta abre em modal de confirmação, nunca em pop-out");
         modal.TextContent.Should().Contain("Dar a glosa como perda?").And.Contain("Marta Coelho Dias, guia 144").And.Contain("12,08").And.Contain("O a receber não muda").And.Contain("Não tem volta.");
 
@@ -337,7 +337,7 @@ public class GlosasTelaTests : ContextoDasTelas
         Escolher(t, "143");
         NaFila(t, () => t.Find("[data-acao=perda]").Click());
         NaFila(t, () => t.FindAll(".sobreposto .flutua__pe button").First(b => b.TextContent.Trim() == "Cancelar").Click());
-        t.FindAll(".sobreposto").Should().BeEmpty();
+        t.FindAll(".modal--dialogo").Should().BeEmpty("cancelar fecha só a confirmação; o detalhe grande continua");
         banco.Guias.Single(g => g.Numero == 143).Situacao.Should().Be(SituacaoDaGuia.EmRecurso);
     }
 }
@@ -353,7 +353,7 @@ public class GlosasSoLeituraTests : ContextoDasTelas
         NaFila(t, () => t.Find("tr[data-guia-numero='143']").Click());
         Esperar(t, () => t.FindAll("[data-detalhe] [data-dados-da-glosa]").Count == 1);
         t.FindAll("[data-acao=perda]").Should().BeEmpty();
-        t.FindAll("[data-detalhe] .botao--principal").Should().BeEmpty("preparar e registrar o recurso pede Faturamento.Baixar");
+        t.FindAll("[data-detalhe-grande] .botao--principal").Should().BeEmpty("preparar e registrar o recurso pede Faturamento.Baixar");
         t.Find("[data-so-gestora]").TextContent.Should().Be("Dar uma glosa como perda pede a aprovação da gestora.");
         t.FindAll("[data-trilha-recurso] .etapa__selo").Select(s => s.TextContent).Should().NotContain("Precisa de você", "quem não pode agir não é chamado a agir");
     }
@@ -387,6 +387,7 @@ public class GlosaNaTelaGuiasTests : ContextoDasTelas
 
         NaFila(t, () => t.Find("#pg-motivo").Input("Sessão além da quantidade autorizada"));
         NaFila(t, () => t.Find("[data-acao=confirmar-pagamento]").Click());
+        ResponderSim(t);
         Esperar(t, () => guia.Situacao == SituacaoDaGuia.EmRecurso && t.FindAll("[data-frase-pagamento]").Count == 0);
         Services.GetRequiredService<Notificacoes>().Itens[^1].Texto.Should().Be($"Glosa de {Formato.Dinheiro(17.40m)} registrada: a guia foi para recurso.");
         (guia.ValorPago, guia.ValorGlosado, guia.MotivoDaGlosa, guia.RetornoEm).Should().Be((200m, 17.40m, "Sessão além da quantidade autorizada", new DateOnly(2026, 11, 12)));

@@ -132,6 +132,26 @@ public sealed partial class RecepcaoDaPrevia
     }
 
     /// <summary>O WhatsApp da recepção na prévia: o motor de verdade, sobre os mesmos dados, com um envio que nunca fala com a Meta.</summary>
+    /// <summary>
+    /// A agenda que a triagem da prévia lê (B15): a fila de quem chegou. A enfermagem não tem a permissão de ver a recepção, e
+    /// no sistema real o serviço da triagem lê o banco direto (com a permissão de triar); aqui a leitura ganha só a permissão de
+    /// ver a recepção. Quem chama confere a de triar antes.
+    /// </summary>
+    public IAgendaNaTela AgendaParaATriagem(IServiceProvider sp)
+    {
+        var (dados, usuario, relogio) = Partes(sp);
+        var leitor = new LeituraDaTriagem(usuario);
+        return new AgendaSobreOMotor(new ServicoDaAgenda(dados, leitor, relogio, _calendario), new ServicoDoAtendimento(dados, leitor, relogio, _calendario),
+            new ConsultasDaRecepcao(dados, leitor, relogio, _calendario));
+    }
+
+    private sealed class LeituraDaTriagem(IUsuarioAtual usuario) : IUsuarioAtual
+    {
+        public Guid? Id => usuario.Id;
+        public string Nome => usuario.Nome;
+        public bool Pode(string permissao) => permissao == CDML.Aplicacao.Recepcao.PermissoesDaRecepcao.Ver || usuario.Pode(permissao);
+    }
+
     public CDML.Web.Contratos.IWhatsAppNaTela WhatsApp(IServiceProvider sp)
     {
         var (dados, usuario, relogio) = Partes(sp);

@@ -20,14 +20,12 @@ public sealed partial class RoteiroDoFechamentoEDasRecorrentesTests(AmbienteDosR
         pendencias.Success.Should().BeTrue("a prévia deixa itens pendentes no mês aberto");
         var fechados = await p.Locator("#fechados").Locator("xpath=following::table[1]/tbody/tr").CountAsync();
 
-        s.Passo($"Fechar o mês com {pendencias.Value} e confirmar");
-        await p.GetByRole(AriaRole.Button, new() { NameRegex = new("^Fechar ") }).First.ClickAsync();
-        var confirmar = Ajuda.Confirmacao(p, "Fechar ");
-        await confirmar.GetByRole(AriaRole.Button, new() { Name = "Fechar o mês" }).ClickAsync();
-        await s.EsperarAsync();
+        s.Passo($"Com {pendencias.Value}, \"Fechar\" fica desligado e diz o que falta, antes de perguntar (B18)");
+        var fechar = p.GetByRole(AriaRole.Button, new() { NameRegex = new("^Fechar ") }).First;
+        await Expect(fechar).ToBeDisabledAsync();
+        (await fechar.GetAttributeAsync("title")).Should().StartWith("Faltam ", "o botão diz por que não fecha");
 
-        s.Passo("a tela recusa, diz por quê, e o mês continua em aberto");
-        await Expect(p.GetByText("O mês não foi fechado", new() { Exact = false })).ToBeVisibleAsync();
+        s.Passo("o mês continua em aberto e nada foi fechado");
         await Expect(p.Locator("#fechamento-mes")).ToContainTextAsync("em aberto");
         (await p.Locator("#fechados").Locator("xpath=following::table[1]/tbody/tr").CountAsync()).Should().Be(fechados);
         await s.ConferirAsync("depois da recusa");
@@ -45,9 +43,9 @@ public sealed partial class RoteiroDoFechamentoEDasRecorrentesTests(AmbienteDosR
         s.Passo($"Nova conta recorrente: \"{descricao}\", R$ 275,00, todo mês");
         await p.GetByRole(AriaRole.Button, new() { Name = "Nova conta recorrente" }).ClickAsync();
         var nova = Ajuda.Janela(p, "Nova conta recorrente");
-        await nova.Locator("#r-credor").SelectOptionAsync(new SelectOptionValue { Index = 1 });
+        await Ajuda.EscolherAsync(nova, "r-credor");
         await nova.Locator("#r-desc").FillAsync(descricao);
-        await nova.Locator("#r-cat").SelectOptionAsync(new SelectOptionValue { Index = 1 });
+        await Ajuda.EscolherAsync(nova, "r-cat");
         await nova.Locator("#r-valor").FillAsync("275,00");
 
         s.Passo("dia do vencimento 40: a frase de erro aparece e nada é criado");

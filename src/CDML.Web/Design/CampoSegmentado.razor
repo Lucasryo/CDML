@@ -1,0 +1,75 @@
+@* Escolha curta em pílulas lado a lado (padrões de UX, §1): até 4 opções de rótulo curto, à vista, sem abrir nada
+   ("É: Fornecedor · Paciente · Outro", "Origem: Particular · Convênio · Outras"). Com 5 ou mais, ou com busca, use o
+   CampoEscolha. Acessível como grupo de rádio: role=radiogroup com o rótulo do campo; cada pílula é role=radio com
+   aria-checked; só a escolhida (ou a primeira, sem escolha) entra no Tab; as setas trocam a escolha e levam o foco.
+   O desenho é o das formas do Receber no balcão (.balcao-formas): escolhida em lagoa suave, as outras com fio. *@
+@inject IJSRuntime JS
+<Campo Rotulo="@Rotulo" Id="@Id" Dica="@Dica" Erro="@Erro" Opcional="@Opcional" Classe="@Classe">
+    <div class="segmentos" id="@Id" role="radiogroup" aria-labelledby="@(Id)-rotulo" aria-describedby="@Campo.Descricao(Id, Dica, Erro)"
+         aria-invalid="@(Erro is not null ? "true" : null)" @onkeydown="TeclaAsync" @attributes="Atributos">
+        @for (var k = 0; k < Opcoes.Count; k++)
+        {
+            var o = Opcoes[k];
+            var escolhida = o.Valor == Valor;
+            var entraNoTab = escolhida || (Selecionada < 0 && k == 0);
+            <button type="button" class="segmento-opcao" role="radio" id="@($"{Id}-{o.Valor}")" aria-checked="@(escolhida ? "true" : "false")"
+                    tabindex="@(entraNoTab ? 0 : -1)" @onclick="() => EscolherAsync(o.Valor)" @ref="_botoes[o.Valor]" data-valor="@o.Valor">@o.Rotulo</button>
+        }
+    </div>
+</Campo>
+
+@code {
+    /// <summary>O máximo de opções para o segmentado; mais que isso é CampoEscolha.</summary>
+    public const int Maximo = 4;
+
+    [Parameter, EditorRequired] public string Rotulo { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public string Id { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public IReadOnlyList<Opcao> Opcoes { get; set; } = [];
+    [Parameter] public string? Valor { get; set; }
+    [Parameter] public EventCallback<string?> ValorChanged { get; set; }
+    [Parameter] public string? Dica { get; set; }
+    [Parameter] public string? Erro { get; set; }
+    [Parameter] public bool Opcional { get; set; }
+    [Parameter] public string? Classe { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? Atributos { get; set; }
+
+    private readonly Dictionary<string, ElementReference> _botoes = [];
+    private string? _focar;
+
+    private int Selecionada => Opcoes.ToList().FindIndex(o => o.Valor == Valor);
+
+    protected override void OnParametersSet()
+    {
+        if (Opcoes.Count > Maximo) throw new InvalidOperationException($"O segmentado \"{Rotulo}\" tem {Opcoes.Count} opções; com mais de {Maximo}, use o CampoEscolha.");
+    }
+
+    private Task EscolherAsync(string valor) => valor == Valor ? Task.CompletedTask : ValorChanged.InvokeAsync(valor);
+
+    /// <summary>Setas trocam a escolha e levam o foco (padrão de grupo de rádio); Home e End vão às pontas.</summary>
+    private async Task TeclaAsync(KeyboardEventArgs e)
+    {
+        if (Opcoes.Count == 0) return;
+        var i = Math.Max(0, Selecionada);
+        var proxima = e.Key switch
+        {
+            "ArrowRight" or "ArrowDown" => (i + 1) % Opcoes.Count,
+            "ArrowLeft" or "ArrowUp" => (i - 1 + Opcoes.Count) % Opcoes.Count,
+            "Home" => 0,
+            "End" => Opcoes.Count - 1,
+            _ => -1
+        };
+        if (proxima < 0) return;
+        _focar = Opcoes[proxima].Valor;
+        await EscolherAsync(Opcoes[proxima].Valor);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focar is not { } valor || !_botoes.TryGetValue(valor, out var botao)) return;
+        _focar = null;
+        try { await botao.FocusAsync(); }
+        catch (JSException) { }
+        catch (JSDisconnectedException) { }
+        catch (InvalidOperationException) { }
+    }
+}

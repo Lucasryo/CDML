@@ -29,7 +29,7 @@ public static class TrilhaDoAtendimento
             documentos.Count > 0 ? string.Join(" · ", documentos) : "receita, atestado, exame", Subs: null);
         var final = fim
             ? new EtapaDaTrilha("finalizado", "Finalizado", EstadoDaEtapa.Feita, a.FinalizadoEm is { } f ? Formato.Hora(f) : null)
-            : new EtapaDaTrilha("finalizado", "Finalizado", EstadoDaEtapa.Pendente, a.Particular ? "a cobrança vai ao balcão" : "a guia vai ao faturamento");
+            : new EtapaDaTrilha("finalizado", "Finalizado", EstadoDaEtapa.Pendente, a.Particular ? "o que faltar se recebe na saída" : "a guia vai ao faturamento");
         return new EstadoTrilha("Este atendimento", [new("chegou", "Chegou", EstadoDaEtapa.Feita), chamado, atendendo, evolucao, docs, final],
             $"{a.Tipo} · {(a.Particular ? "Particular" : a.Convenio)}");
     }

@@ -1,3 +1,4 @@
+using CDML.Dominio.Cadastros;
 using CDML.Dominio.Financeiro;
 using CDML.Dominio.Recepcao;
 
@@ -32,6 +33,11 @@ internal static class EstoqueDaPrevia
             d.Por(entrada);
             criados.Add(item);
         }
+
+        // A conta a pagar da nota: um fornecedor e a categoria de despesa dos insumos (fictícios).
+        d.Por(Contraparte.Criar(TipoDeContraparte.Fornecedor, "Distribuidora Hospitalar Exemplo", null, agora.AddDays(-60)));
+        var materiais = d.Por(Categoria.Criar("4", "Materiais e insumos", NaturezaDaCategoria.Despesa, null, false));
+        d.Por(Categoria.Criar("4.01", "Material médico", NaturezaDaCategoria.Despesa, materiais, true));
 
         d.Por(ItemDoKit.Criar(TipoDeAgendamento.Consulta, null, criados[0].Id, 1m));
         d.Por(ItemDoKit.Criar(TipoDeAgendamento.Consulta, null, criados[4].Id, 0.1m));

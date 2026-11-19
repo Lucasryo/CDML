@@ -101,6 +101,7 @@ public class MovimentoDaFase2Tests : ContextoDasTelas
 
         var primeiro = t.InvokeAsync(() => t.FindAll("[data-acao=gerar-um]")[0].ClickAsync(new()));
         var segundo = t.InvokeAsync(() => t.FindAll("[data-acao=gerar-um]")[0].ClickAsync(new()));
+        ResponderSim(t);   // ato sem volta (#97): a segunda pergunta substitui a primeira; um "sim" gera um lote
         await primeiro;
         await segundo;
         Esperar(t, () => t.FindAll("tr[data-lote]").Count == 3);
@@ -168,8 +169,8 @@ public class MovimentoDaFase2Tests : ContextoDasTelas
         var t = RenderComponent<Glosas>();
         Esperar(t, () => t.FindAll("tr[data-glosa=recurso]").Count > 0);
         NaFila(t, () => t.FindAll("tr[data-glosa=recurso]")[0].Click());
-        Esperar(t, () => t.FindAll(".detalhe__pe [data-acao=preparar]").Count == 1);
-        NaFila(t, () => t.Find(".detalhe__pe [data-acao=preparar]").Click());
+        Esperar(t, () => t.FindAll("[data-detalhe-grande] .flutua__pe [data-acao=preparar]").Count == 1);
+        NaFila(t, () => t.Find("[data-detalhe-grande] .flutua__pe [data-acao=preparar]").Click());
         Esperar(t, () => t.FindAll("#rec-justificativa").Count == 1);
         NaFila(t, () => t.Find("#rec-justificativa").Input("Procedimento autorizado conforme senha."));
         var notificacoes = Services.GetRequiredService<CDML.Web.Design.Notificacoes>();

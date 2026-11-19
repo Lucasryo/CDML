@@ -1,6 +1,7 @@
 using Bunit;
 using CDML.Web.Telas.Financeiro;
 using FluentAssertions;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace CDML.Testes.Telas;
 
@@ -64,5 +65,24 @@ public class PacotesTelaTests : ContextoDasTelas
         NaFila(t, () => t.Find("[data-acao=confirmar-devolver]").Click());
         Esperar(t, () => t.FindAll("[data-sessao]").Any(s => s.TextContent.Contains("devolvida: Atendimento lançado por engano", StringComparison.Ordinal)));
         t.FindAll("[data-pacote] [data-saldo]")[1].TextContent.Should().Contain("3").And.Contain("de 10");
+    }
+
+    /// <summary>Quem entra com o perfil Financeiro de partida (sem Recepção.Ver).</summary>
+    private sealed class PerfilFinanceiro : CDML.Aplicacao.Portas.IUsuarioAtual
+    {
+        private readonly HashSet<string> _permissoes = CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro.SugestaoPorPerfil["Financeiro"].ToHashSet(StringComparer.Ordinal);
+        public Guid? Id { get; } = Guid.NewGuid();
+        public string Nome => "Camila Financeiro";
+        public bool Pode(string permissao) => _permissoes.Contains(permissao);
+    }
+
+    [Fact]
+    public void Perfil_financeiro_busca_o_paciente_sem_derrubar_a_tela()
+    {
+        Services.AddScoped<CDML.Aplicacao.Portas.IUsuarioAtual, PerfilFinanceiro>();
+        var t = Abrir();
+        NaFila(t, () => t.Find("#pac-busca").Input("Beatriz"));
+        Esperar(t, () => t.FindAll("[data-achados] [data-paciente]").Count > 0 || t.FindAll("[data-falha-busca]").Count > 0);
+        t.FindAll("[data-falha-busca]").Should().BeEmpty("quem vende pacote acha o paciente (B19)");
     }
 }

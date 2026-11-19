@@ -17,12 +17,54 @@ namespace CDML.Aplicacao.Recepcao;
 /// pede, o financeiro estorna.
 /// </summary>
 public sealed class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAtual usuario, IRelogio relogio, ICalendarioDeDiasUteis calendario, IGeradorDePix geradorDePix)
-    : BaseDaRecepcao(dados, usuario, relogio, calendario), IServicoDoBalcao
+    : BaseDaRecepcao(dados, usuario, relogio, calendario), IServicoDoBalcao, IContaDoAtendimento
 {
     private const string JustificativaCega = "Contagem cega do balcão: a diferença vai para a conferência do financeiro.";
 
     /// <summary>A chave da conta a receber de um atendimento: um atendimento, uma conta (o banco recusa a segunda).</summary>
     public static string ChaveDoAtendimento(Guid agendamentoId) => $"atendimento:{agendamentoId:N}";
+
+    /// <summary>A chave da conta do EXTRA (o que o médico acrescentou depois de a consulta ter sido paga): uma por atendimento.</summary>
+    public static string ChaveDoExtra(Guid agendamentoId) => $"atendimento:{agendamentoId:N}:extra";
+
+    // ───────────── A finalização (porta da Clínica) ─────────────
+
+    public async Task<decimal?> LancarNaFinalizacaoSemSalvarAsync(Guid agendamentoId, CancellationToken ct = default)
+    {
+        var a = await Dados.PrimeiroAsync(Dados.Ler<Agendamento>().Where(x => x.Id == agendamentoId), ct).ConfigureAwait(false);
+        if (a is null || a.ConvenioId is not null || await CobertoPorPacoteAsync(a.Id, ct).ConfigureAwait(false) is not null) return null;
+        var preco = await PrecoAsync(a, ct).ConfigureAwait(false);
+        var total = await ValorDaTabelaAsync(a, preco, ct).ConfigureAwait(false) ?? 0m;
+        if (total <= 0) return null;
+        var config = await Dados.PrimeiroAsync(Dados.Ler<ConfiguracaoDoBalcao>().Where(c => c.Id == ConfiguracaoDoBalcao.IdUnico), ct).ConfigureAwait(false);
+        if (config?.CategoriaDaReceitaId is not { } categoria) return null; // sem a categoria, o balcão cobra o todo na saída
+
+        var principal = await TituloDoAtendimentoAsync(a.Id, rastrear: false, ct).ConfigureAwait(false);
+        var chaveDoExtra = ChaveDoExtra(a.Id);
+        var extraJa = await Dados.ExisteAsync(Dados.Ler<Titulo>().Where(t => t.ChaveDeOrigem == chaveDoExtra && t.CanceladoEm == null), ct).ConfigureAwait(false);
+        decimal valor;
+        string chave, referente;
+        if (principal is null)
+        {
+            (valor, chave, referente) = (total, ChaveDoAtendimento(a.Id), Referente(a, preco, await NomeDoProfissionalAsync(a.ProfissionalId, ct).ConfigureAwait(false)));
+        }
+        else if (!extraJa && total > principal.ValorTotal)
+        {
+            var extras = await Dados.ListarAsync(Dados.Ler<Dominio.Consultorio.ProcedimentoNoAtendimento>().Where(p => p.AgendamentoId == a.Id && p.Ativo).Select(p => p.Descricao), ct).ConfigureAwait(false);
+            (valor, chave, referente) = (total - principal.ValorTotal, chaveDoExtra, $"Extra do atendimento de {a.Data:dd/MM/yyyy}: {string.Join(", ", extras)}");
+        }
+        else
+        {
+            return null;
+        }
+
+        await ConferirPeriodoAsync(Hoje, "data", ct).ConfigureAwait(false);
+        var titulo = Titulo.Criar(NaturezaDoTitulo.Receber, a.PacienteId, referente, null, categoria, a.Data, [new ParcelaPlanejada(valor, Hoje, Hoje)], null, null,
+            OrigemDoTitulo.Atendimento, Autor, Agora, chave);
+        Dados.Adicionar(titulo);
+        Auditar("titulo.lancado", nameof(Titulo), titulo.Id, $"Conta a receber do atendimento lançada na finalização (pendente na saída): {referente}, {Moeda(valor)}");
+        return valor;
+    }
 
     // ───────────── A cobrança ─────────────
 
@@ -38,7 +80,7 @@ public sealed class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAtual usua
         var (paciente, _, _) = await PacienteAsync(a.PacienteId, ct).ConfigureAwait(false);
         var profissional = await NomeDoProfissionalAsync(a.ProfissionalId, ct).ConfigureAwait(false);
         var preco = await PrecoAsync(a, ct).ConfigureAwait(false);
-        var titulo = await TituloDoAtendimentoAsync(a.Id, rastrear: false, ct).ConfigureAwait(false);
+        var titulo = await TituloParaReceberAsync(a.Id, rastrear: false, ct).ConfigureAwait(false);
         decimal? emAberto = titulo is null ? null : titulo.Parcelas.Sum(p => p.Saldo);
         var recebido = await Dados.PrimeiroAsync(Dados.Ler<RecebimentoNoBalcao>().Where(r => r.AgendamentoId == a.Id && r.EstornadoEm == null)
             .OrderByDescending(r => r.RecebidoEm).Select(r => (Guid?)r.Id), ct).ConfigureAwait(false);
@@ -62,7 +104,10 @@ public sealed class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAtual usua
         var pix = (await ConfiguracaoAsync(ct).ConfigureAwait(false)).PixConfigurado;
         return new CobrancaNoBalcao(a.Id, paciente, Referente(a, preco, profissional), profissional, a.Data, await ValorDaTabelaAsync(a, preco, ct).ConfigureAwait(false), semPreco, emAberto,
             emAberto == 0 ? recebido : null, impedimento, foraDaTabela && titulo is null, Usuario.Pode(PermissoesDaRecepcao.DarDesconto), formas, pix,
-            a.ConvenioId is null ? RegraDoPagamentoDoParticular.Momento(a.Situacao, a.Data, Hoje) : null);
+            a.ConvenioId is null ? RegraDoPagamentoDoParticular.Momento(a.Situacao, a.Data, Hoje) : null)
+        {
+            Itens = await ItensAsync(a, preco, titulo, ct).ConfigureAwait(false),
+        };
     }
 
     /// <summary>
@@ -135,10 +180,10 @@ public sealed class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAtual usua
 
         var sessao = await MinhaSessaoDoBalcaoAsync(rastrear: false, ct).ConfigureAwait(false)
             ?? throw new RegraVioladaException("Abra o seu caixa do balcão para receber.", "caixa");
-        var titulo = await TituloDoAtendimentoAsync(a.Id, rastrear: true, ct).ConfigureAwait(false);
+        var titulo = await TituloParaReceberAsync(a.Id, rastrear: true, ct).ConfigureAwait(false);
         var preco = await PrecoAsync(a, ct).ConfigureAwait(false);
         var profissional = await NomeDoProfissionalAsync(a.ProfissionalId, ct).ConfigureAwait(false);
-        var referente = Referente(a, preco, profissional);
+        var referente = titulo?.ChaveDeOrigem == ChaveDoExtra(a.Id) ? titulo.Descricao : Referente(a, preco, profissional);
 
         decimal? sugerido;
         var jaExistia = titulo is not null;
@@ -476,6 +521,28 @@ public sealed class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAtual usua
             join c in Dados.Ler<CaixaDoBalcao>() on s.Id equals c.Id
             select (Guid?)s.Id, ct).ConfigureAwait(false);
         return id is null ? null : await Dados.PrimeiroAsync((rastrear ? Dados.Consultar<SessaoDeCaixa>() : Dados.Ler<SessaoDeCaixa>()).Where(s => s.Id == id), ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// A conta que o balcão recebe agora: a do atendimento enquanto tem saldo; paga, a do extra (se a finalização lançou). Sem
+    /// saldo em nenhuma, devolve a do atendimento (o "já foi recebido").
+    /// </summary>
+    private async Task<Titulo?> TituloParaReceberAsync(Guid agendamentoId, bool rastrear, CancellationToken ct)
+    {
+        var principal = await TituloDoAtendimentoAsync(agendamentoId, rastrear, ct).ConfigureAwait(false);
+        if (principal is null || principal.Parcelas.Sum(p => p.Saldo) > 0) return principal;
+        var chave = ChaveDoExtra(agendamentoId);
+        var extra = await Dados.PrimeiroAsync((rastrear ? Dados.Consultar<Titulo>() : Dados.Ler<Titulo>()).Where(t => t.ChaveDeOrigem == chave && t.CanceladoEm == null), ct).ConfigureAwait(false);
+        return extra is { } e && e.Parcelas.Sum(p => p.Saldo) > 0 ? e : principal;
+    }
+
+    /// <summary>O que se cobra, item a item: a consulta e os procedimentos do médico; na conta do extra, só os procedimentos.</summary>
+    private async Task<IReadOnlyList<ItemDaCobranca>> ItensAsync(Agendamento a, PrecoDoParticular? preco, Titulo? titulo, CancellationToken ct)
+    {
+        var procedimentos = await Dados.ListarAsync(Dados.Ler<Dominio.Consultorio.ProcedimentoNoAtendimento>().Where(p => p.AgendamentoId == a.Id && p.Ativo)
+            .OrderBy(p => p.MarcadoEm).Select(p => new ItemDaCobranca(p.Descricao, p.Valor)), ct).ConfigureAwait(false);
+        if (titulo?.ChaveDeOrigem == ChaveDoExtra(a.Id) || preco is null) return procedimentos;
+        return [new ItemDaCobranca(preco.Descricao, preco.Valor), .. procedimentos];
     }
 
     private Task<Titulo?> TituloDoAtendimentoAsync(Guid agendamentoId, bool rastrear, CancellationToken ct)

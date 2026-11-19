@@ -106,31 +106,29 @@ public class GuiasTelaTests : ContextoDasTelas
         {
             var antes = Focos();
             fechar();
-            Esperar(t, () => t.Find(".guias__detalhe").GetAttribute("data-vazio") == "true" && Focos() == antes + 1);
+            Esperar(t, () => t.FindAll(".guias__detalhe").Count == 0 && Focos() == antes + 1);
             return UltimoFoco();
         }
 
-        // Guia paga (sem campo de baixa): o × do painel.
+        // Guia paga (sem campo de baixa): o × do pop-out grande.
         Abre(141);
-        var da141 = FechaCom(() => NaFila(t, () => t.Find(".guias__detalhe [aria-label='Fechar o detalhe']").Click()));
+        var da141 = FechaCom(() => NaFila(t, () => t.Find(".guias__detalhe .flutua__fechar button").Click()));
 
         // Esc em qualquer ponto do painel.
         Abre(146);
-        var da146 = FechaCom(() => NaFila(t, () => t.Find(".guias__detalhe").KeyDown(new KeyboardEventArgs { Key = "Escape" })));
+        var da146 = FechaCom(() => NaFila(t, () => t.Find("[data-flutuante=detalhe-da-guia]").ParentElement!.KeyDown(new KeyboardEventArgs { Key = "Escape" })));
         da146.Should().NotBe(da141, "o foco volta para a guia que estava aberta, não para uma linha fixa");
 
         Abre(141);
-        FechaCom(() => NaFila(t, () => t.Find(".guias__detalhe").KeyDown(new KeyboardEventArgs { Key = "Escape" }))).Should().Be(da141, "a guia 141 de novo: a mesma referência da primeira vez");
+        FechaCom(() => NaFila(t, () => t.Find("[data-flutuante=detalhe-da-guia]").ParentElement!.KeyDown(new KeyboardEventArgs { Key = "Escape" }))).Should().Be(da141, "a guia 141 de novo: a mesma referência da primeira vez");
 
         // Esc dentro do campo do número (guia pronta): fecha e devolve o foco do mesmo jeito, uma vez só.
         Abre(153);
         Esperar(t, () => t.FindAll("[data-campo-baixa] input").Count == 1);
         FechaCom(() => NaFila(t, () => t.Find("[data-campo-baixa] input").KeyDown(new KeyboardEventArgs { Key = "Escape" }))).Should().NotBe(da141).And.NotBe(da146);
 
-        // Esc com o painel vazio não puxa o foco.
-        var semPainel = Focos();
-        NaFila(t, () => t.Find(".guias__detalhe").KeyDown(new KeyboardEventArgs { Key = "Escape" }));
-        Focos().Should().Be(semPainel);
+        // Sem guia escolhida não há pop-out (telas grandes, B31): nada puxa o foco.
+        t.FindAll(".guias__detalhe").Should().BeEmpty();
     }
 
     [Fact]
@@ -169,6 +167,7 @@ public class GuiasTelaTests : ContextoDasTelas
         NaFila(t, () => t.Find("[data-campo-baixa] input").Input("4820140021"));
         Esperar(t, () => t.Find("[data-campo-baixa]").GetAttribute("data-estado") == "colado");
         NaFila(t, () => t.Find("[data-campo-baixa] input").KeyDown(new KeyboardEventArgs { Key = "Enter" }));
+        ResponderSim(t);
 
         Esperar(t, () => Services.GetRequiredService<Notificacoes>().Itens.Count == 1);
         var aviso = Services.GetRequiredService<Notificacoes>().Itens[0];
@@ -223,6 +222,7 @@ public class GuiasTelaTests : ContextoDasTelas
         NaFila(t, () => t.FindAll("[data-lote-campo]")[2].Input("4820140022"));
         Esperar(t, () => t.Find("[data-acao=baixar-lote]").TextContent.Trim() == "Baixar 3");
         NaFila(t, () => t.Find("[data-acao=baixar-lote]").Click());
+        ResponderSim(t);
         Esperar(t, () => Services.GetRequiredService<Notificacoes>().Itens.Count == 1);
         UltimaNotificacao().Should().StartWith($"3 guias baixadas · + {Formato.Dinheiro(295.77m)} nos recebíveis de 2 convênios");
         // L4: depois da resposta, o ✓ entra linha a linha no lote. Em "Todas", as baixadas continuam na lista: nada sai (L1).

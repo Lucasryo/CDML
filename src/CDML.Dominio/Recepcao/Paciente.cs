@@ -137,53 +137,84 @@ public sealed class Paciente
         return data < nascimento.AddYears(idade) ? idade - 1 : idade;
     }
 
-    public static bool MenorDeIdade(DateOnly? nascimento, DateOnly hoje) => nascimento is { } n && Idade(n, hoje) < 18;
+    public static bool MenorDeIdade(DateOnly? nascimento, DateOnly hoje) => nascimento is { } n && n <= hoje && Idade(n, hoje) < 18;
 
-    private void Aplicar(FichaInformada f, DateOnly hoje)
+    /// <summary>
+    /// Todas as recusas da ficha de uma vez, cada uma com o seu campo (B8 da v13: antes, uma por clique). Vazia quando a ficha
+    /// está boa. O nascimento no futuro não pede responsável: o erro é o ano, não a idade.
+    /// </summary>
+    public static IReadOnlyList<ErroDeCampo> ErrosDaFicha(FichaInformada f, DateOnly hoje)
     {
         ArgumentNullException.ThrowIfNull(f);
+        var erros = new List<ErroDeCampo>();
+        void Tentar(Action conferir)
+        {
+            try
+            {
+                conferir();
+            }
+            catch (RegraVioladaException e)
+            {
+                erros.Add(new ErroDeCampo(e.Campo ?? string.Empty, e.Message));
+            }
+        }
+
         if (f.DataDeNascimento is { } nascimento)
         {
             if (nascimento > hoje)
             {
-                throw new RegraVioladaException("A data de nascimento não pode ser depois de hoje: confira o ano.", "dataDeNascimento");
+                erros.Add(new ErroDeCampo("dataDeNascimento", "A data de nascimento não pode ser depois de hoje: confira o ano."));
             }
-
-            if (Idade(nascimento, hoje) > 130)
+            else if (Idade(nascimento, hoje) > 130)
             {
-                throw new RegraVioladaException("A data de nascimento passa de 130 anos: confira o ano.", "dataDeNascimento");
+                erros.Add(new ErroDeCampo("dataDeNascimento", "A data de nascimento passa de 130 anos: confira o ano."));
             }
         }
 
-        var nomeSocial = Limpo(f.NomeSocial, 200, "nomeSocial", "O nome social passa de 200 caracteres: abrevie.");
-        var telefone2 = Telefone(f.TelefoneSecundario, "telefoneSecundario");
-        var responsavel = Limpo(f.ResponsavelNome, 200, "responsavelNome", "O nome do responsável passa de 200 caracteres: abrevie.");
-        if (MenorDeIdade(f.DataDeNascimento, hoje) && responsavel is null)
+        Tentar(() => Limpo(f.NomeSocial, 200, "nomeSocial", "O nome social passa de 200 caracteres: abrevie."));
+        Tentar(() => Telefone(f.TelefoneSecundario, "telefoneSecundario"));
+        Tentar(() => Limpo(f.ResponsavelNome, 200, "responsavelNome", "O nome do responsável passa de 200 caracteres: abrevie."));
+        if (MenorDeIdade(f.DataDeNascimento, hoje) && string.IsNullOrWhiteSpace(f.ResponsavelNome))
         {
-            throw new RegraVioladaException("Paciente menor de idade: informe o nome do responsável.", "responsavelNome");
+            erros.Add(new ErroDeCampo("responsavelNome", "Paciente menor de idade: informe o nome do responsável."));
+        }
+
+        if (!string.IsNullOrWhiteSpace(f.ResponsavelCpf)
+            && (!DocumentoFiscal.TentarLer(f.ResponsavelCpf, out var lido, out _) || lido!.Tipo != TipoDeDocumento.Cpf))
+        {
+            erros.Add(new ErroDeCampo("responsavelCpf", "CPF do responsável inválido: confira os 11 números."));
+        }
+
+        Tentar(() => Limpo(f.ResponsavelParentesco, 60, "responsavelParentesco", "O parentesco passa de 60 caracteres: abrevie."));
+        Tentar(() => Telefone(f.ResponsavelTelefone, "responsavelTelefone"));
+        Tentar(() => Limpo(f.ObservacaoAdministrativa, ObservacaoMaxima, "observacaoAdministrativa",
+            $"A observação passa de {ObservacaoMaxima} caracteres: resuma (e nunca escreva dado clínico aqui)."));
+        return erros;
+    }
+
+    private void Aplicar(FichaInformada f, DateOnly hoje)
+    {
+        ArgumentNullException.ThrowIfNull(f);
+        if (ErrosDaFicha(f, hoje) is { Count: > 0 } erros)
+        {
+            throw new RegrasVioladasException(erros);
         }
 
         string? cpfDoResponsavel = null;
-        if (!string.IsNullOrWhiteSpace(f.ResponsavelCpf))
+        if (!string.IsNullOrWhiteSpace(f.ResponsavelCpf) && DocumentoFiscal.TentarLer(f.ResponsavelCpf, out var lido, out _))
         {
-            if (!DocumentoFiscal.TentarLer(f.ResponsavelCpf, out var lido, out _) || lido!.Tipo != TipoDeDocumento.Cpf)
-            {
-                throw new RegraVioladaException("CPF do responsável inválido: confira os 11 números.", "responsavelCpf");
-            }
-
-            cpfDoResponsavel = lido.Numero;
+            cpfDoResponsavel = lido!.Numero;
         }
 
-        NomeSocial = nomeSocial;
+        NomeSocial = Limpo(f.NomeSocial, 200, "nomeSocial", string.Empty);
         DataDeNascimento = f.DataDeNascimento;
         Sexo = f.Sexo;
-        TelefoneSecundario = telefone2;
-        ResponsavelNome = responsavel;
-        ResponsavelParentesco = Limpo(f.ResponsavelParentesco, 60, "responsavelParentesco", "O parentesco passa de 60 caracteres: abrevie.");
+        TelefoneSecundario = Telefone(f.TelefoneSecundario, "telefoneSecundario");
+        ResponsavelNome = Limpo(f.ResponsavelNome, 200, "responsavelNome", string.Empty);
+        ResponsavelParentesco = Limpo(f.ResponsavelParentesco, 60, "responsavelParentesco", string.Empty);
         ResponsavelTelefone = Telefone(f.ResponsavelTelefone, "responsavelTelefone");
         ResponsavelCpf = cpfDoResponsavel;
-        ObservacaoAdministrativa = Limpo(f.ObservacaoAdministrativa, ObservacaoMaxima, "observacaoAdministrativa",
-            $"A observação passa de {ObservacaoMaxima} caracteres: resuma (e nunca escreva dado clínico aqui).");
+        ObservacaoAdministrativa = Limpo(f.ObservacaoAdministrativa, ObservacaoMaxima, "observacaoAdministrativa", string.Empty);
     }
 
     private static string? Limpo(string? texto, int maximo, string campo, string frase)

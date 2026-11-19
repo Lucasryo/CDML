@@ -8,6 +8,7 @@
 @using CDML.Aplicacao.Recepcao
 @using CDML.Dominio.Financeiro
 @using CDML.Dominio.Recepcao
+@inject Dialogos Dialogos
 @inject IPacotesNaTela Servico
 @inject IPacientesNaTela Pacientes
 @inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
@@ -28,6 +29,7 @@
     <h2 id="pac-paciente" class="so-leitor">Pacotes do paciente</h2>
     <div class="linha g-8">
         <Busca Rotulo="Paciente (nome, CPF ou telefone)" Id="pac-busca" Valor="@_busca" ValorChanged="BuscarAsync" Larga="true" />
+        @if (_falhaDaBusca) {<Aviso Tipo="erro" data-falha-busca>Não deu para buscar o paciente. Tente de novo; se continuar, peça ao gestor a permissão de lançar no financeiro.</Aviso>}
     </div>
     @if (_achados.Count > 0 && _paciente is null)
     {
@@ -180,6 +182,7 @@
     private readonly Leitura<IReadOnlyList<PacoteDoPacienteNaTela>> _doPaciente = new();
     private string _busca = string.Empty;
     private IReadOnlyList<PacienteNaLista> _achados = [];
+    private bool _falhaDaBusca;
     private PacienteNaLista? _paciente;
 
     private bool _vendendo;
@@ -210,7 +213,10 @@
     protected override async Task OnInitializedAsync()
     {
         await CarregarCatalogoAsync();
-        if (PacienteNaUrl is { } id && await Pacientes.ObterAsync(id) is { } ficha)
+        FichaDoPaciente? ficha = null;
+        try { ficha = PacienteNaUrl is { } pid ? await Pacientes.ObterAsync(pid) : null; }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogError(ex, "Pacotes: paciente do endereço não lido"); _falhaDaBusca = true; }
+        if (PacienteNaUrl is { } id && ficha is not null)
         {
             await EscolherAsync(new PacienteNaLista(id, ficha.Dados.Nome, ficha.Dados.Nome, null, null, null, null, null, false));
         }
@@ -227,7 +233,15 @@
     {
         _busca = texto;
         _paciente = null;
-        _achados = string.IsNullOrWhiteSpace(texto) || texto.Trim().Length < 2 ? [] : await Pacientes.BuscarAsync(texto);
+        _falhaDaBusca = false;
+        try { _achados = string.IsNullOrWhiteSpace(texto) || texto.Trim().Length < 2 ? [] : await Pacientes.BuscarAsync(texto); }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Sem permissão ou falha de leitura: a tela avisa e continua de pé (B19).
+            Log.LogError(ex, "Pacotes: busca de paciente falhou");
+            _achados = [];
+            _falhaDaBusca = true;
+        }
     }
 
     private async Task EscolherAsync(PacienteNaLista p)
@@ -284,6 +298,7 @@
 
     private async Task EncerrarAsync(PacoteNoCatalogo c)
     {
+        if (!await Dialogos.ConfirmarAsync($"Tirar {c.Nome} do catálogo?", "O pacote deixa de ser vendido. Quem já comprou continua usando as sessões.", "Tirar do catálogo", perigo: true)) return;
         var r = await Servico.EncerrarNoCatalogoAsync(c.Id);
         if (r.Ok) Notificacoes.Sucesso(r.Mensagem); else Notificacoes.Erro(r.Mensagem);
         await CarregarCatalogoAsync();

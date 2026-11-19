@@ -1,7 +1,10 @@
 using CDML.Aplicacao.Faturamento;
 using CDML.Aplicacao.Financeiro.Estoque;
 using CDML.Aplicacao.Recepcao;
+using CDML.Dominio.Cadastros;
 using CDML.Dominio.Financeiro;
+using CDML.Infraestrutura.Persistencia;
+using Microsoft.EntityFrameworkCore;
 using CDML.Dominio.Recepcao;
 using CDML.Testes.Financeiro.Apoio;
 using CDML.Testes.Recepcao;
@@ -92,5 +95,48 @@ public class EstoqueNoBancoTests
         var hoje = new DateOnly(2026, 11, 12);
         var lotes = new[] { new SaldoDoLote("V", hoje.AddDays(-1), 5m), new SaldoDoLote("A", hoje.AddDays(5), 3m), new SaldoDoLote("B", hoje.AddDays(90), 4m) };
         RegrasDoEstoque.Retirar(lotes, 9m, hoje).Should().Equal(("A", hoje.AddDays(5), 3m), ("B", hoje.AddDays(90), 4m), (null, null, 2m));
+    }
+
+    [FatoComBanco]
+    public async Task Nota_com_fornecedor_gera_a_conta_a_pagar_no_mesmo_ato_e_nota_recusada_nao_deixa_conta()
+    {
+        await using var a = await AmbienteComBanco.CriarAsync(Hoje);
+        await a.PlanoInicialAsync();
+        var fornecedor = await a.ContraparteAsync("Distribuidora Exemplo", TipoDeContraparte.Fornecedor);
+        var categoria = await a.CategoriaAsync("7.01");
+        var estoque = a.Servico<IServicoDeEstoque>();
+        var luva = (await estoque.CadastrarAsync(new NovoItemDeEstoque("Luva de procedimento", "par", 10m))).Valor;
+
+        var opcoes = await estoque.OpcoesDaNotaAsync();
+        opcoes.Fornecedores.Should().ContainSingle(f => f.Id == fornecedor);
+        opcoes.Categorias.Should().Contain(c => c.Id == categoria);
+
+        // 40 pares a R$ 1,35 = R$ 54,00, vencendo em 20 dias: uma parcela, origem Estoque, documento = número da nota.
+        var conta = new ContaDaNota(fornecedor, categoria, Hoje.AddDays(20));
+        (await estoque.EntrarNotaAsync(new NotaDeEntrada("NF 3001", fornecedor, Hoje, [new LinhaDaNota(luva, 40m, 1.35m, "L-C", Hoje.AddYears(1))], conta))).Sucesso.Should().BeTrue();
+        var banco = a.Servico<BancoCdml>();
+        var titulo = await banco.Set<Titulo>().SingleAsync();
+        (titulo.Natureza, titulo.Origem, titulo.ContraparteId, titulo.Documento, titulo.ValorTotal).Should().Be((NaturezaDoTitulo.Pagar, OrigemDoTitulo.Estoque, fornecedor, "NF 3001", 54.00m));
+        titulo.Parcelas.Should().ContainSingle().Which.VencimentoOriginal.Should().Be(Hoje.AddDays(20));
+
+        // Vencimento antes da nota: nada entra, nem o estoque nem a conta.
+        var r = await estoque.EntrarNotaAsync(new NotaDeEntrada("NF 3002", fornecedor, Hoje, [new LinhaDaNota(luva, 10m, 1.00m, null, null)], conta with { Vencimento = Hoje.AddDays(-1) }));
+        (r.Sucesso, r.Campo).Should().Be((false, "vencimento"));
+        (await a.Servico<BancoCdml>().Set<Titulo>().CountAsync()).Should().Be(1);
+        (await estoque.ItensAsync()).Single().Saldo.Should().Be(40m);
+    }
+
+    [FatoComBanco]
+    public async Task Fornecedor_cadastrado_na_hora_e_o_mesmo_cnpj_nao_cria_o_segundo()
+    {
+        await using var a = await AmbienteComBanco.CriarAsync(Hoje);
+        await a.PlanoInicialAsync();
+        var estoque = a.Servico<IServicoDeEstoque>();
+        (await estoque.CadastrarFornecedorAsync(" ", null)).Campo.Should().Be("nome");
+        (await estoque.CadastrarFornecedorAsync("Distribuidora Exemplo", "123")).Campo.Should().Be("documento");
+        var novo = await estoque.CadastrarFornecedorAsync("Distribuidora Exemplo", "11.222.333/0001-81");
+        novo.Sucesso.Should().BeTrue(novo.Mensagem);
+        (await estoque.CadastrarFornecedorAsync("Distribuidora Exemplo Filial", "11222333000181")).Valor.Should().Be(novo.Valor, "o mesmo CNPJ usa o cadastro que existe");
+        (await estoque.OpcoesDaNotaAsync()).Fornecedores.Should().ContainSingle(f => f.Id == novo.Valor);
     }
 }

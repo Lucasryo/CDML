@@ -68,6 +68,13 @@
       if (moldura && !algoFlutuando()) moldura.invokeMethodAsync('AlternarMenu');
       return;
     }
+    /* No campo segmentado (CampoSegmentado), setas, Home e End trocam a escolha: não rolam a página nem a janela em volta.
+       Vem antes do "algo flutuando" porque o segmentado mora dentro de pop-outs. */
+    if (e.target && e.target.closest && e.target.closest('.segmentos') && !e.ctrlKey && !e.metaKey && !e.altKey
+        && /^(ArrowLeft|ArrowRight|ArrowUp|ArrowDown|Home|End)$/.test(e.key)) {
+      e.preventDefault();
+      return;
+    }
     if (digitando() || algoFlutuando() || e.ctrlKey || e.metaKey || e.altKey) return;
     /* Na paginação (docs/design-system/listas.md), setas, Home, End e PageUp/PageDown são dela: troca de página sem rolar nada. */
     var t = e.target;

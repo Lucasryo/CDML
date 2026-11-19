@@ -20,8 +20,11 @@ public sealed class RoteiroDaConciliacaoEDosRepassesTests(AmbienteDosRobos ambie
         var conciliadas = await Ajuda.NumeroDoBotaoAsync(p, "Conciliadas");
         sugeridas.Should().BePositive("a prévia traz pares sugeridos");
 
-        s.Passo($"clique DUPLO em Confirmar as {sugeridas}");
-        await p.GetByRole(AriaRole.Button, new() { Name = $"Confirmar as {sugeridas}" }).DblClickAsync();
+        s.Passo($"Confirmar as {sugeridas}: a pergunta de ato sem volta, e clique DUPLO nela");
+        await p.GetByRole(AriaRole.Button, new() { Name = $"Confirmar as {sugeridas}" }).ClickAsync();
+        var todas = Ajuda.Confirmacao(p, "Confirmar");
+        await todas.GetByRole(AriaRole.Button, new() { Name = "Confirmar todas" }).DblClickAsync();
+        await Expect(todas).ToBeHiddenAsync();
         await s.EsperarAsync();
         await s.ConferirAsync("depois de confirmar os pares");
 

@@ -258,6 +258,26 @@ internal static class DaRecepcao
     {
         ArgumentNullException.ThrowIfNull(r);
         if (r.Sucesso) return ResultadoDaAcao.Feito(feito, id);
+        if (r.Erros.Count > 1)
+        {
+            // Todos os campos de uma vez (B8 da v13); o campo que a tela não tem vira frase no aviso, como no caso de um só.
+            var erros = new Dictionary<string, string>();
+            var soltas = new List<string>();
+            foreach (var e in r.Erros)
+            {
+                if (campos.TryGetValue(e.Campo, out var naTela)) erros.TryAdd(naTela, e.Frase);
+                else soltas.Add(e.Frase);
+            }
+
+            var cabeca = erros.Count switch
+            {
+                0 => "Nada foi gravado.",
+                1 => "Nada foi gravado. Corrija o campo marcado.",
+                _ => $"Nada foi gravado. Corrija os {erros.Count} campos marcados.",
+            };
+            return ResultadoDaAcao.Recusado(soltas.Count == 0 ? cabeca : $"{cabeca} {string.Join(" ", soltas)}", erros);
+        }
+
         return r.Campo is null || !campos.ContainsKey(r.Campo)
             ? ResultadoDaAcao.Recusado(r.Mensagem ?? "Nada foi gravado.")
             : Traducao.Acao(r, feito, campos);

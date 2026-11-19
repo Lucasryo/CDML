@@ -176,7 +176,7 @@ public class ConsultorioTelaTests : ContextoDasTelas
         trilha.Etapas.Select(e => e.Id).Should().Equal("chegou", "chamado", "atendimento", "evolucao", "documentos", "finalizado");
         trilha.Etapas.Count(e => e.Estado == EstadoDaEtapa.Atual).Should().Be(1);
         trilha.Etapas.Single(e => e.Estado == EstadoDaEtapa.Atual).Id.Should().Be("atendimento");
-        trilha.Etapas.Single(e => e.Id == "finalizado").Detalhe.Should().Be("a cobrança vai ao balcão");
+        trilha.Etapas.Single(e => e.Id == "finalizado").Detalhe.Should().Be("o que faltar se recebe na saída");
 
         var fim = aberto with { Situacao = SituacaoDoAtendimentoClinico.Finalizado, FinalizadoEm = agora.AddMinutes(12), Evolucao = "Escrita." };
         TrilhaDoAtendimento.De(fim).Etapas.Where(e => e.Id != "documentos").Should().OnlyContain(e => e.Estado == EstadoDaEtapa.Feita);

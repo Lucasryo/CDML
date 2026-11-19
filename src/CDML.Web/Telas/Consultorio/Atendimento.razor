@@ -18,7 +18,7 @@
 @* O atendimento (v7 §c): faixa fixa do paciente (alergia em coral, o tempo, Finalizar), à esquerda o que importa do histórico e,
    à direita, este atendimento com a Trilha viva: evolução (salva sozinha a cada pausa), receita com modelos, atestado e
    declaração, pedido de exame e arquivos. Finalizar é a única ação principal e não tem volta: a evolução fica imutável (a
-   correção entra como adendo) e, no particular, a cobrança vai ao balcão. LGPD: quem não lê o prontuário não abre esta tela. *@
+   correção entra como adendo) e, no particular, o que faltar pagar (o extra) se recebe na saída. LGPD: quem não lê o prontuário não abre esta tela. *@
 
 <PageTitle>Atendimento · CDML</PageTitle>
 
@@ -511,7 +511,7 @@ else
     {
         if (_a is not { } a) return;
         _pausa?.Cancel();
-        var cobranca = a.Particular ? "A cobrança do particular vai ao balcão." : "A guia fica pendente para o faturamento.";
+        var cobranca = a.Particular ? "O que faltar pagar (o que você acrescentou) se recebe na saída, na recepção." : "A guia fica pendente para o faturamento.";
         if (!await Dialogos.ConfirmarAsync("Finalizar o atendimento?", $"A evolução não muda mais (a correção entra como adendo). {cobranca}", "Finalizar", perigo: true)) return;
         var r = await Servico.FinalizarAsync(a.Id, Informada());
         if (!r.Resultado.Ok) { _rEvolucao = r.Resultado; Notificacoes.Erro(r.Resultado.Erros.Count > 0 ? r.Resultado.Erros.Values.First() : r.Resultado.Mensagem); return; }

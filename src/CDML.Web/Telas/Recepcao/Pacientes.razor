@@ -21,7 +21,7 @@
 </CabecalhoDaPagina>
 
 @* A carteirinha também acha (o "?" da tela diz); o rótulo fica no que cabe inteiro na caixa. O filtro vai ao banco (FiltroDePacientes). *@
-<BarraDeFiltros @ref="_barra" Id="pa" Rotulo="Filtros dos pacientes" RotuloDaBusca="Nome, CPF, telefone ou nascimento" BuscaLarga="true" Definicoes="DefinicoesDosPacientes()"
+<BarraDeFiltros @ref="_barra" Id="pa" Rotulo="Filtros dos pacientes" RotuloDaBusca="Nome, CPF, fone ou nascimento" BuscaLarga="true" Definicoes="DefinicoesDosPacientes()"
                 Estado="_filtros" EstadoChanged="FiltrarAsync" Encontrados="_lista.Dado?.Achados" Total="_lista.Dado?.Cadastro" Unidade="pacientes" UnidadeNoSingular="paciente" />
 
 @switch (_lista.Estado)
@@ -101,23 +101,23 @@
             <section class="secao-do-form" aria-labelledby="pa-ident">
                 <h3 id="pa-ident">Identificação</h3>
                 <div class="grade grade--2">
-                <CampoTexto Rotulo="Nome completo" Id="pa-nome" @bind-Valor="f.Nome" Maximo="200" Erro="@_r?.Erro("Nome")" Dica="@(_r?.Erro("Nome") is null ? "Como no documento." : null)" data-foco />
-                <CampoTexto Rotulo="Nome social" Id="pa-nome-social" @bind-Valor="f.NomeSocial" Maximo="200" Opcional="true" Erro="@_r?.Erro("NomeSocial")" Dica="Como a pessoa quer ser chamada. A tela mostra este nome." />
+                <CampoTexto Rotulo="Nome completo" Id="pa-nome" @bind-Valor="f.Nome" @bind-Valor:after="@(() => Corrigido("Nome"))" Maximo="200" Erro="@ErroDe("Nome")" Dica="@(ErroDe("Nome") is null ? "Como no documento." : null)" data-foco />
+                <CampoTexto Rotulo="Nome social" Id="pa-nome-social" @bind-Valor="f.NomeSocial" @bind-Valor:after="@(() => Corrigido("NomeSocial"))" Maximo="200" Opcional="true" Erro="@ErroDe("NomeSocial")" Dica="Como a pessoa quer ser chamada. A tela mostra este nome." />
                 </div>
                 <div class="grade grade--3">
-                    <CampoData Rotulo="Nascimento" Id="pa-nascimento" Valor="f.Nascimento" ValorChanged="v => f.Nascimento = v" Erro="@_r?.Erro("Nascimento")" Opcional="true" />
-                    <CampoTexto Rotulo="CPF" Id="pa-cpf" @bind-Valor="f.Cpf" Numerico="true" Maximo="14" Opcional="true" Erro="@_r?.Erro("Cpf")" />
+                    <CampoData Rotulo="Nascimento" Id="pa-nascimento" Valor="f.Nascimento" ValorChanged="@(v => { f.Nascimento = v; Corrigido("Nascimento"); })" Erro="@ErroDe("Nascimento")" Opcional="true" />
+                    <CampoTexto Rotulo="CPF" Id="pa-cpf" @bind-Valor="f.Cpf" @bind-Valor:after="@(() => Corrigido("Cpf"))" Numerico="true" Maximo="14" Opcional="true" Erro="@ErroDe("Cpf")" />
                     <CampoSelecao Rotulo="Sexo" Id="pa-sexo" Opcoes="RotulosDaRecepcao.Sexos" Valor="@f.Sexo.ToString()" ValorChanged="v => f.Sexo = Enum.Parse<SexoDoPaciente>(v ?? nameof(SexoDoPaciente.NaoInformado))" />
                 </div>
             </section>
             <section class="secao-do-form" aria-labelledby="pa-contato">
                 <h3 id="pa-contato">Contato</h3>
                 <div class="grade grade--2">
-                    <CampoTexto Rotulo="Telefone" Id="pa-telefone" @bind-Valor="f.Telefone" Tipo="tel" Maximo="30" Opcional="true" Erro="@_r?.Erro("Telefone")" Exemplo="(00) 90000-0000" />
-                    <CampoTexto Rotulo="Outro telefone" Id="pa-telefone2" @bind-Valor="f.TelefoneSecundario" Tipo="tel" Maximo="30" Opcional="true" Erro="@_r?.Erro("TelefoneSecundario")" Dica="Recado ou trabalho." />
+                    <CampoTexto Rotulo="Telefone" Id="pa-telefone" @bind-Valor="f.Telefone" @bind-Valor:after="@(() => Corrigido("Telefone"))" Tipo="tel" Maximo="30" Opcional="true" Erro="@ErroDe("Telefone")" Exemplo="(00) 90000-0000" />
+                    <CampoTexto Rotulo="Outro telefone" Id="pa-telefone2" @bind-Valor="f.TelefoneSecundario" @bind-Valor:after="@(() => Corrigido("TelefoneSecundario"))" Tipo="tel" Maximo="30" Opcional="true" Erro="@ErroDe("TelefoneSecundario")" Dica="Recado ou trabalho." />
                 </div>
                 <div class="grade grade--2">
-                <CampoTexto Rotulo="E-mail" Id="pa-email" @bind-Valor="f.Email" Tipo="email" Maximo="200" Opcional="true" Erro="@_r?.Erro("Email")" />
+                <CampoTexto Rotulo="E-mail" Id="pa-email" @bind-Valor="f.Email" @bind-Valor:after="@(() => Corrigido("Email"))" Tipo="email" Maximo="200" Opcional="true" Erro="@ErroDe("Email")" />
                 <CampoTexto Rotulo="Endereço" Id="pa-endereco" @bind-Valor="f.Endereco" Maximo="400" Opcional="true" />
                 </div>
                 <fieldset class="pilha g-8" data-consentimento>
@@ -129,7 +129,7 @@
                     </div>
                     @if (f.WhatsApp || f.Sms || f.EmailOk)
                     {
-                        <CampoTexto Rotulo="Como o paciente consentiu" Id="pa-consentimento" @bind-Valor="f.Origem" Maximo="300" Erro="@_r?.Erro("Consentimento")" Dica="Por exemplo: ficha assinada na recepção." />
+                        <CampoTexto Rotulo="Como o paciente consentiu" Id="pa-consentimento" @bind-Valor="f.Origem" @bind-Valor:after="@(() => Corrigido("Consentimento"))" Maximo="300" Erro="@ErroDe("Consentimento")" Dica="Por exemplo: ficha assinada na recepção." />
                     }
                     else if (_r?.Erro("Consentimento") is { } erroConsentimento) {<p class="campo__erro" role="alert">@erroConsentimento</p>}
                 </fieldset>
@@ -140,12 +140,12 @@
                     <h3 id="pa-resp">Responsável</h3>
                     @if (MenorDeIdade(f)) {<p class="t-12 suave">Paciente menor de idade: o responsável é obrigatório.</p>}
                     <div class="grade grade--2">
-                        <CampoTexto Rotulo="Nome do responsável" Id="pa-resp-nome" @bind-Valor="f.Responsavel" Maximo="200" Erro="@_r?.Erro("Responsavel")" />
+                        <CampoTexto Rotulo="Nome do responsável" Id="pa-resp-nome" @bind-Valor="f.Responsavel" @bind-Valor:after="@(() => Corrigido("Responsavel"))" Maximo="200" Erro="@ErroDe("Responsavel")" />
                         <CampoTexto Rotulo="Parentesco" Id="pa-resp-parentesco" @bind-Valor="f.Parentesco" Maximo="60" Opcional="true" Exemplo="Mãe, pai, tutor" />
                     </div>
                     <div class="grade grade--2">
-                        <CampoTexto Rotulo="Telefone do responsável" Id="pa-resp-tel" @bind-Valor="f.ResponsavelTelefone" Tipo="tel" Maximo="30" Opcional="true" Erro="@_r?.Erro("ResponsavelTelefone")" />
-                        <CampoTexto Rotulo="CPF do responsável" Id="pa-resp-cpf" @bind-Valor="f.ResponsavelCpf" Numerico="true" Maximo="14" Opcional="true" Erro="@_r?.Erro("ResponsavelCpf")" />
+                        <CampoTexto Rotulo="Telefone do responsável" Id="pa-resp-tel" @bind-Valor="f.ResponsavelTelefone" @bind-Valor:after="@(() => Corrigido("ResponsavelTelefone"))" Tipo="tel" Maximo="30" Opcional="true" Erro="@ErroDe("ResponsavelTelefone")" />
+                        <CampoTexto Rotulo="CPF do responsável" Id="pa-resp-cpf" @bind-Valor="f.ResponsavelCpf" @bind-Valor:after="@(() => Corrigido("ResponsavelCpf"))" Numerico="true" Maximo="14" Opcional="true" Erro="@ErroDe("ResponsavelCpf")" />
                     </div>
                 </section>
             }
@@ -155,7 +155,7 @@
             }
             <section class="secao-do-form" aria-labelledby="pa-obs">
                 <h3 id="pa-obs">Observação</h3>
-                <CampoTexto Rotulo="Observação administrativa" Id="pa-observacao" @bind-Valor="f.Observacao" Maximo="500" Opcional="true" Erro="@_r?.Erro("Observacao")"
+                <CampoTexto Rotulo="Observação administrativa" Id="pa-observacao" @bind-Valor="f.Observacao" @bind-Valor:after="@(() => Corrigido("Observacao"))" Maximo="500" Opcional="true" Erro="@ErroDe("Observacao")"
                             Dica="Por exemplo: prefere a manhã, precisa de cadeira de rodas. Nunca escreva dado clínico aqui." />
             </section>
         }
@@ -261,6 +261,11 @@
     private FormularioDoPaciente? _form;
     private Guid? _editando;
     private ResultadoDaAcao? _r, _rCarteirinha;
+    /// <summary>Os campos que a pessoa já mexeu depois da última recusa: o erro deles sai na hora (B8 da v13), sem esperar o
+    /// próximo clique em Cadastrar.</summary>
+    private readonly HashSet<string> _corrigidos = [];
+    private string? ErroDe(string campo) => _corrigidos.Contains(campo) ? null : _r?.Erro(campo);
+    private void Corrigido(string campo) => _corrigidos.Add(campo);
     private FormularioDaCarteirinha? _carteirinha;
     private IReadOnlyList<ConvenioDaRecepcao> _convenios = [];
 
@@ -509,7 +514,7 @@
     private bool MenorDeIdade(FormularioDoPaciente f) => Paciente.MenorDeIdade(f.Nascimento, Relogio.Hoje);
 
     /// <summary>O sistema preenche o que sabe: o nome buscado vira o nome; os 11 algarismos buscados viram o CPF.</summary>
-    private void Novo() { _editando = null; _r = null; _form = new FormularioDoPaciente { Nome = NomeDaBusca, Cpf = CpfDaBusca }; }
+    private void Novo() { _editando = null; _r = null; _corrigidos.Clear(); _form = new FormularioDoPaciente { Nome = NomeDaBusca, Cpf = CpfDaBusca }; }
 
     private string? NomeDaBusca => string.IsNullOrWhiteSpace(_busca) || _busca.Any(char.IsAsciiDigit) ? null : _busca.Trim();
 
@@ -523,6 +528,7 @@
         var d = f.Dados;
         _editando = f.PacienteId;
         _r = null;
+        _corrigidos.Clear();
         _form = new FormularioDoPaciente
         {
             Nome = d.Nome, NomeSocial = d.NomeSocial, Nascimento = d.DataDeNascimento, Cpf = d.Cpf, Sexo = d.Sexo, Telefone = d.Telefone, TelefoneSecundario = d.TelefoneSecundario,
@@ -539,6 +545,7 @@
         var dados = new DadosDoPaciente(f.Nome ?? string.Empty, f.NomeSocial, f.Nascimento, f.Cpf, f.Sexo, f.Telefone, f.TelefoneSecundario, f.Email, f.Endereco,
             f.WhatsApp, f.Sms, f.EmailOk, f.Origem, string.IsNullOrWhiteSpace(f.Responsavel) ? null : f.Responsavel, f.Parentesco, f.ResponsavelTelefone, f.ResponsavelCpf, f.Observacao, outraPessoa);
         _r = await Servico.SalvarAsync(_editando, dados);
+        _corrigidos.Clear();
         if (!_r.Ok) return;
         Notificacoes.Sucesso(_r.Mensagem);
         var id = _r.Id ?? _editando;

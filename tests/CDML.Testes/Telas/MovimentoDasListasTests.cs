@@ -74,6 +74,11 @@ public class MovimentoDasListasTests : ContextoDasTelas
     [Fact]
     public void F1_quem_pergunta_antes_de_gravar_nao_diz_que_esta_gravando()
     {
+        // Um mês sem pendência (o botão só pergunta quando o mês pode fechar, B18).
+        Services.AddScoped<CDML.Web.Contratos.IFechamentoDoMes>(sp => Espia.De(ActivatorUtilities.CreateInstance<CDML.Web.Previa.FechamentoDaPrevia>(sp) as CDML.Web.Contratos.IFechamentoDoMes,
+            nameof(CDML.Web.Contratos.IFechamentoDoMes.LerAsync), _ => { },
+            a => Task.FromResult(new CDML.Web.Contratos.FechamentoDoMes((int)a[0]!, (int)a[1]!, CDML.Web.Contratos.EstadoDoMes.Aberto,
+                [new CDML.Web.Contratos.ItemDoFechamento("Nada impede o fechamento do mês", true, null, null)], null, null, []))));
         var t = RenderComponent<TelaDoFechamento>();
         Esperar(t, () => t.FindAll("[data-acao=fechar-mes]").Count == 1);
         var camada = RenderComponent<CamadaDeDialogos>();
@@ -176,6 +181,7 @@ public class MovimentoDasListasTests : ContextoDasTelas
         t.Find("[data-campo-baixa] input").Input("4820140021");
         Esperar(t, () => t.Find("[data-campo-baixa]").GetAttribute("data-estado") == "colado");
         t.Find("[data-acao=confirmar-baixa]").Click();
+        ResponderSim(t);
 
         // O servidor confirmou: o botão vira a resposta enquanto o ✓ do campo se desenha; nada saiu ainda.
         Esperar(t, () => t.FindAll("[data-acao=confirmar-baixa][data-estado=feito]").Count == 1);
@@ -225,6 +231,7 @@ public class MovimentoDasListasTests : ContextoDasTelas
         var cascata = JSInterop.SetupVoid("cdmlAnima.listas.cascata", _ => true);
         Esperar(t, () => t.FindAll("[data-acao-trilha=confirmar-sugeridas]").Count == 1);   // a confirmação em lote mora na etapa da trilha
         t.Find("[data-acao-trilha=confirmar-sugeridas]").Click();
+        ResponderSim(t);
 
         Esperar(t, () => t.FindAll("li[data-par][data-confirmado]").Count == sugeridas.Count);
         JSInterop.VerifyInvoke("cdmlAnima.listas.cascata").Arguments[1].Should().Be("[data-par][data-confirmado]");

@@ -62,7 +62,7 @@ public class AuditoriaTelaTests : ContextoDasTelas
     {
         var t = Abrir();
         NaFila(t, () => t.Find("tr[data-regra-codigo='carteirinha-vencida']").Click());
-        t.Find("[data-detalhe] h2").TextContent.Should().Be("Carteirinha vencida antes do atendimento");
+        t.Find("[data-detalhe-grande] .flutua__cab h2").TextContent.Should().Be("Carteirinha vencida antes do atendimento");
         var guia = t.FindAll("[data-guias-da-regra] a").Should().ContainSingle().Subject;
         guia.GetAttribute("data-guia-numero").Should().Be("158");
         guia.GetAttribute("href").Should().StartWith("faturamento/guias?guia=");

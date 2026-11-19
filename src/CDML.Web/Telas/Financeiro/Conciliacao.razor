@@ -2,6 +2,7 @@
 @attribute [CDML.Web.Entrada.Sessao.ExigePermissao(P.Conciliar)]
 @using P = CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro
 @using CDML.Aplicacao.Portas
+@inject Dialogos Dialogos
 @inject IConciliacao Servico
 @inject ICadastros Cadastros
 @inject IRelogio Relogio
@@ -459,6 +460,9 @@
     private async Task ConfirmarSugeridasAsync()
     {
         if (_conta is not { } c || _confirmando) return;
+        var quantas = _leitura.Dado?.Pares.Count(x => x.Estado == EstadoDoPar.Sugerido) ?? 0;
+        if (!await Dialogos.ConfirmarAsync($"Confirmar {Formato.Quantos(quantas, "sugestão", "sugestões")}?", "Cada linha do extrato fica conciliada com o lançamento sugerido. Desfazer depois é par a par.",
+                "Confirmar todas", perigo: true)) return;
         _confirmando = true; _falhaAoConfirmar = null;
         StateHasChanged();
         var sugeridas = _leitura.Dado?.Pares.Where(x => x.Estado == EstadoDoPar.Sugerido).Select(x => x.Id).ToList() ?? [];
