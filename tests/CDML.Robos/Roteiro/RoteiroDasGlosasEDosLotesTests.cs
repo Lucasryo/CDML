@@ -59,8 +59,11 @@ public sealed class RoteiroDasGlosasEDosLotesTests(AmbienteDosRobos ambiente) : 
         var convenio = (await p.Locator("tbody tr").Filter(new() { Has = gerar }).First.Locator("td").First.InnerTextAsync()).Trim();
         var lotesDoConvenioAntes = await p.Locator("tbody tr").Filter(new() { HasText = convenio }).Filter(new() { HasText = "Gerado" }).CountAsync();
 
-        s.Passo($"clique DUPLO em Gerar este ({convenio})");
-        await gerar.First.DblClickAsync();
+        s.Passo($"Gerar este ({convenio}): a pergunta de ato sem volta, e clique DUPLO nela");
+        await gerar.First.ClickAsync();
+        var gerarLote = Ajuda.Confirmacao(p, "Gerar este lote");
+        await gerarLote.GetByRole(AriaRole.Button, new() { Name = "Gerar o lote" }).DblClickAsync();
+        await Expect(gerarLote).ToBeHiddenAsync();
         await s.EsperarAsync();
         await s.ConferirAsync("depois de gerar o lote");
         await Expect(gerar).ToHaveCountAsync(grupos - 1);

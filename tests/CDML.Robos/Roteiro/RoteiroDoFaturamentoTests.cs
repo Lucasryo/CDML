@@ -38,6 +38,9 @@ public sealed class RoteiroDoFaturamentoTests(AmbienteDosRobos ambiente) : RoboB
         s.Passo($"colar o número {numeroNoPortal} e Baixar guia");
         await campo.FillAsync(numeroNoPortal);
         await p.GetByRole(AriaRole.Button, new() { Name = "Baixar guia" }).ClickAsync();
+        var baixar = Ajuda.Confirmacao(p, "Baixar a guia");
+        await baixar.GetByRole(AriaRole.Button, new() { Name = "Baixar a guia" }).ClickAsync();
+        await Expect(baixar).ToBeHiddenAsync();
         await s.EsperarAsync();
         await s.ConferirAsync("depois da baixa");
 
