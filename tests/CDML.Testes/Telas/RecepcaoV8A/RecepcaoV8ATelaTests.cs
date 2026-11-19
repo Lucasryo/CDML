@@ -88,4 +88,13 @@ public class RecepcaoV8ATelaTests : ContextoDasTelas
         var t = Abrir<PacienteNaChegada>(x => x.FindAll("[data-responsavel]").Count > 0, p => p.Add(a => a.PacienteId, r.Id!.Value).Add(a => a.Nome, "Theo Exemplo Moura"));
         t.Find("[data-responsavel]").TextContent.Should().Contain("Responsável").And.Contain("Marta Exemplo Moura");
     }
+
+    [Fact]
+    public async Task O_pre_cadastro_mostra_todos_os_campos_errados_de_uma_vez()
+    {
+        var pacientes = Services.GetRequiredService<IPacientesNaTela>();
+        var r = await pacientes.PreCadastrarAsync(new DadosDoPreCadastro(null, null, "1", null, false, null));
+        r.Ok.Should().BeFalse();
+        r.Erros.Keys.Should().Contain(["Nome", "Nascimento", "Telefone"], "o balcão corrige tudo num clique, não um campo por vez");
+    }
 }
