@@ -1,4 +1,4 @@
-﻿using System.Reflection;
+using System.Reflection;
 using Bunit;
 using CDML.Aplicacao.Acesso;
 using CDML.Aplicacao.Portas;
@@ -56,13 +56,13 @@ public class AcessoPorPerfilTests : ContextoDasTelas
     {
         { "Master", InicioComRecados + Recepcao + Consultorio + " | Particular: Caixa do dia, Pacotes, Régua de cobrança | Financeiro: " + string.Join(", ", Financeiro)
             + " | Faturamento: " + string.Join(", ", Faturamento) + Gestao + " | Análise: Indicadores, Relatórios"
-            + " | Cadastros: Primeira configuração, Convênios e preços, Tabela do particular, Profissionais da clínica, Especialidades e exames, Cadastros, Usuários e acessos, Integrações" },
+            + " | Cadastros: Primeira configuração, Convênios e preços, Tabela do particular, Profissionais da clínica, Especialidades e exames, Cadastros, Usuários e acessos, Integrações, Exportar os dados" },
         // O Gerente configura o financeiro (15/11/2026): vê a Primeira configuração e as Integrações (só PIX, feriados e dados da clínica).
         { "Gerente", InicioComRecados + Recepcao + Consultorio + " | Particular: Caixa do dia, Pacotes, Régua de cobrança | Financeiro: " + string.Join(", ", Financeiro)
             + " | Faturamento: " + string.Join(", ", Faturamento) + Gestao + " | Análise: Indicadores, Relatórios"
-            + " | Cadastros: Primeira configuração, Convênios e preços, Tabela do particular, Profissionais da clínica, Especialidades e exames, Cadastros, Integrações" },
+            + " | Cadastros: Primeira configuração, Convênios e preços, Tabela do particular, Profissionais da clínica, Especialidades e exames, Cadastros, Integrações, Exportar os dados" },
         { "Financeiro", InicioComRecados + " | Particular: Caixa do dia, Pacotes, Régua de cobrança | Financeiro: " + string.Join(", ", Financeiro)
-            + " | Faturamento: " + string.Join(", ", Faturamento) + " | Análise: Indicadores, Relatórios | Cadastros: Convênios e preços, Tabela do particular, Profissionais da clínica, Cadastros" },
+            + " | Faturamento: " + string.Join(", ", Faturamento) + " | Análise: Indicadores, Relatórios | Cadastros: Convênios e preços, Tabela do particular, Profissionais da clínica, Cadastros, Exportar os dados" },
         // "Gerência configura" (16/11/2026): especialidades e tipos são da gerência; a recepção não vê o módulo Cadastros.
         // Relatórios para todos, cada perfil só com os seus: a recepção sem dinheiro, o profissional só os próprios (AcessoAosRelatorios).
         { "Recepção", "Início: Início" + Recepcao + ConferirNaRecepcao + " | Particular: Pacotes | Análise: Relatórios" },
@@ -282,5 +282,28 @@ public class AcessoPorPerfilTests : ContextoDasTelas
         using var semPrevia = new ContextoDasTelas(previa: false);
         semPrevia.Services.GetService<VerComoNaPrevia>().Should().BeNull();
         semPrevia.Services.GetService<ILimiteDePermissoes>().Should().BeNull("em produção nada limita as permissões por cima");
+    }
+
+    /// <summary>
+    /// Os "Fixos" do alto da sidebar (UX, 19/11/2026): os mais usados que a PESSOA pode abrir, no máximo 4, saídos da
+    /// permissão e nunca do nome do perfil. Cada um leva o atalho "G e a letra" quando tem.
+    /// </summary>
+    [Theory]
+    [InlineData("Recepção", "Recepção do dia, Agenda, Caixa do balcão, Pacientes")]
+    [InlineData("Profissional", "Meu dia, Minha agenda, Documentos")]
+    [InlineData("Financeiro", "Caixa do dia, Contas a receber, Contas a pagar, Conciliação")]
+    public void Cada_perfil_tem_os_seus_mais_usados_no_alto_da_sidebar(string perfil, string fixos)
+    {
+        var visiveis = MenuDoSistema.VisiveisPara(new PessoaDoPerfil(perfil));
+        string.Join(", ", MenuDoSistema.FixosPara(visiveis).Select(i => i.Rotulo)).Should().Be(fixos);
+    }
+
+    [Fact]
+    public void Os_atalhos_G_sao_unicos_e_cada_um_leva_a_uma_tela_de_verdade()
+    {
+        var comAtalho = MenuDoSistema.Todos.Where(i => i.Atalho is not null).ToList();
+        comAtalho.Select(i => i.Atalho).Should().OnlyHaveUniqueItems("a mesma letra não pode levar a duas telas");
+        comAtalho.Should().OnlyContain(i => !i.Fase2 && !i.EmConstrucao);
+        MenuDoSistema.Todos.Single(i => i.Href == "recepcao").TeclasDoAtalho.Should().Be("G R");
     }
 }
