@@ -11,7 +11,7 @@ namespace CDML.Web.Telas.Configuracao;
 /// </summary>
 public static class EscolhasDoConselho
 {
-    private static readonly IReadOnlyDictionary<string, string> NomesDosConselhos = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+    private static readonly Dictionary<string, string> NomesDosConselhos = new(StringComparer.OrdinalIgnoreCase)
     {
         ["CRM"] = "Medicina", ["CRP"] = "Psicologia", ["CREFITO"] = "Fisioterapia e terapia ocupacional", ["CREFONO"] = "Fonoaudiologia",
         ["CRN"] = "Nutrição", ["COREN"] = "Enfermagem", ["CRO"] = "Odontologia", ["CRBM"] = "Biomedicina", ["CRF"] = "Farmácia",
@@ -19,7 +19,7 @@ public static class EscolhasDoConselho
         ["CRTR"] = "Técnicos em radiologia", ["OUTROS"] = "Outro conselho",
     };
 
-    private static readonly IReadOnlyDictionary<string, string> NomesDasUfs = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+    private static readonly Dictionary<string, string> NomesDasUfs = new(StringComparer.OrdinalIgnoreCase)
     {
         ["AC"] = "Acre", ["AL"] = "Alagoas", ["AP"] = "Amapá", ["AM"] = "Amazonas", ["BA"] = "Bahia", ["CE"] = "Ceará",
         ["DF"] = "Distrito Federal", ["ES"] = "Espírito Santo", ["GO"] = "Goiás", ["MA"] = "Maranhão", ["MT"] = "Mato Grosso",
