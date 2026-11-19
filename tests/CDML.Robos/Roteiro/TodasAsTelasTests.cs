@@ -167,7 +167,7 @@ public sealed class TodasAsTelasTests(AmbienteDosRobos ambiente) : RoboBase(ambi
                 await s.IrParaAsync(tela);
                 var problemas = await s.Vigia.ConferirAsync(s.Pagina);
                 // No celular e no tablet: também nenhuma ação visível cortada pela janela (dono, 19/11/2026).
-                if (toque) problemas = [.. problemas, .. await TelaCortada.CortadoPelaJanelaAsync(s.Pagina)];
+                if (toque) problemas = [.. problemas, .. await TelaCortada.CortadoPelaJanelaAsync(s.Pagina), .. await TelaCortada.EspremidoPorDentroAsync(s.Pagina)];
                 if (problemas.Count == 0)
                 {
                     continue;
