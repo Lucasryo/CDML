@@ -69,6 +69,10 @@
 
   /* Traço */
   --traco-1: 1px; --traco-2: 2px;
+  /* O indicador do item ativo (docs/design-system/item-ativo.md): o traço de 4 px embaixo da aba e o ponto de 8 px do chip.
+     Faixa num lado de retângulo arredondado é proibida (dono, 19/11). */
+  --indicador-ativo: var(--esp-4);
+  --indicador-ponto: var(--esp-8);
   --icone-traco: 1.5px;   /* ícone de linha em 16 px */
   --graf-linha: 2px;      /* linha de série no gráfico (v5) */
   --tracejado: 4px;       /* v5: linha prevista */

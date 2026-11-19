@@ -47,7 +47,7 @@
 .guias__lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .guias__lista .linha-guia { position: relative; min-height: var(--alt-64); padding-top: var(--esp-8); padding-bottom: var(--esp-8); border: 0; border-bottom: var(--traco-1) solid var(--cor-borda); border-radius: 0; background: transparent; box-shadow: none; cursor: pointer; transition: background-color var(--mov-120) var(--curva-padrao); }
 .guias__lista .linha-guia:hover { transform: none; box-shadow: none; background: var(--cor-superficie-2); }
-.guias__lista .linha-guia[data-aberta="true"] { background: var(--cor-acao-suave); box-shadow: inset var(--traco-2) 0 0 var(--cor-acao); }
+.guias__lista .linha-guia[data-aberta="true"] { background: var(--cor-acao-suave); }
 .guias__lista .linha-guia[data-marcada="true"] { background: var(--cor-acao-suave); }
 .linha-guia__texto { min-width: 0; display: flex; flex-direction: column; gap: var(--esp-4); }
 .linha-guia__texto .titulo__nome { align-self: flex-start; padding: 0; border: 0; background: none; text-align: left; cursor: pointer; }

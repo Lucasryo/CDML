@@ -1,0 +1,72 @@
+using CDML.Dominio.Cadastros;
+using CDML.Dominio.Consultorio;
+using CDML.Infraestrutura.Persistencia.Financeiro;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+
+namespace CDML.Infraestrutura.Persistencia.Consultorio;
+
+internal sealed class MapeamentoDoProblemaDoPaciente : IEntityTypeConfiguration<ProblemaDoPaciente>
+{
+    public void Configure(EntityTypeBuilder<ProblemaDoPaciente> b)
+    {
+        b.ToTable("ProblemasDosPacientes");
+        b.HasKey(p => p.Id);
+        b.HasOne<Contraparte>().WithMany().HasForeignKey(p => p.PacienteId).OnDelete(DeleteBehavior.Restrict);
+        b.Property(p => p.Tipo).HasConversion<int>();
+        b.Property(p => p.Gravidade).HasConversion<int?>();
+        b.Property(p => p.Situacao).HasConversion<int>();
+        b.Property(p => p.Descricao).HasMaxLength(ProblemaDoPaciente.DescricaoMaxima).IsRequired();
+        b.Property(p => p.RegistradoPorNome).HasMaxLength(200).IsRequired();
+        b.Property(p => p.AlteradoPorNome).HasMaxLength(200);
+        b.Property(p => p.MotivoDoEngano).HasMaxLength(ProblemaDoPaciente.MotivoMaximo);
+        b.Ignore(p => p.AlergiaAtiva);
+        b.HasIndex(p => p.PacienteId);
+        Convencoes.Versionar(b);
+        Convencoes.AplicarPadroes(b);
+    }
+}
+
+/// <summary>A central de documentos: número único por ano e código único (o índice segura a corrida de dois documentos).</summary>
+internal sealed class MapeamentoDaCentralDeDocumentos : IEntityTypeConfiguration<DocumentoNaCentralDeDocumentos>
+{
+    public void Configure(EntityTypeBuilder<DocumentoNaCentralDeDocumentos> b)
+    {
+        b.ToTable("CentralDeDocumentos");
+        b.HasKey(d => d.Id);
+        b.HasOne<Contraparte>().WithMany().HasForeignKey(d => d.PacienteId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<AtendimentoClinico>().WithMany().HasForeignKey(d => d.AtendimentoId).OnDelete(DeleteBehavior.Restrict);
+        b.Property(d => d.Tipo).HasConversion<int>();
+        b.Property(d => d.Codigo).HasMaxLength(9).IsRequired();
+        b.Property(d => d.Titulo).HasMaxLength(DocumentoNaCentralDeDocumentos.TituloMaximo).IsRequired();
+        b.Property(d => d.Conteudo).IsRequired();
+        b.Property(d => d.ProfissionalNome).HasMaxLength(200).IsRequired();
+        b.Property(d => d.EmitidoPorNome).HasMaxLength(200).IsRequired();
+        b.Property(d => d.CanceladoPorNome).HasMaxLength(200);
+        b.Property(d => d.MotivoDoCancelamento).HasMaxLength(DocumentoNaCentralDeDocumentos.MotivoMaximo);
+        b.Ignore(d => d.Numero);
+        b.Ignore(d => d.Situacao);
+        b.HasIndex(d => new { d.Ano, d.Sequencia }).IsUnique().HasDatabaseName("IX_CentralDeDocumentos_Numero");
+        b.HasIndex(d => d.Codigo).IsUnique().HasDatabaseName("IX_CentralDeDocumentos_CodigoDeConferencia");
+        b.HasIndex(d => new { d.Tipo, d.OrigemId }).IsUnique();
+        b.HasIndex(d => d.PacienteId);
+        Convencoes.Versionar(b);
+        Convencoes.AplicarPadroes(b);
+    }
+}
+
+internal sealed class MapeamentoDaLeituraDoProntuario : IEntityTypeConfiguration<LeituraDoProntuario>
+{
+    public void Configure(EntityTypeBuilder<LeituraDoProntuario> b)
+    {
+        b.ToTable("LeiturasDoProntuario");
+        b.HasKey(l => l.Id);
+        b.HasOne<Contraparte>().WithMany().HasForeignKey(l => l.PacienteId).OnDelete(DeleteBehavior.Restrict);
+        b.Property(l => l.Onde).HasConversion<int>();
+        b.Property(l => l.UsuarioNome).HasMaxLength(200).IsRequired();
+        b.Property(l => l.Detalhe).HasMaxLength(LeituraDoProntuario.DetalheMaximo);
+        b.HasIndex(l => new { l.PacienteId, l.Em });
+        b.HasIndex(l => new { l.UsuarioId, l.Em });
+        Convencoes.AplicarPadroes(b);
+    }
+}

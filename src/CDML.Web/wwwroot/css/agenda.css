@@ -60,7 +60,7 @@
 .bloco-lugar.detalhe-lugar { display: block; width: 100%; height: 100%; }
 .bloco-lugar > .detalhe-lugar__gatilho { width: 100%; height: 100%; }
 .bloco { display: flex; align-items: stretch; width: 100%; height: 100%; padding: 0 var(--esp-8); overflow: hidden;
-  border: var(--traco-1) solid var(--cor-borda); border-left: var(--esp-4) solid var(--cor-borda-controle); border-radius: var(--raio-8);
+  border: var(--traco-1) solid var(--cor-borda); border-radius: var(--raio-8);
   background: var(--cor-superficie); color: var(--cor-texto); text-align: left; font: var(--tipo-meta); cursor: pointer;
   transition: border-color var(--mov-rapido) var(--curva-padrao), background-color var(--mov-rapido) var(--curva-padrao); }
 .bloco:hover, .bloco[aria-expanded="true"] { border-color: var(--cor-fio-forte); background: var(--cor-hover); }
@@ -71,15 +71,15 @@
 .bloco__nome { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--peso-medio); font-size: var(--texto-12); }
 .bloco__apoio { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--cor-texto-suave); }
 
-[data-situacao="confirmado"] > .bloco-lugar .bloco { border-left-color: var(--cor-acao); background: var(--cor-acao-suave); }
-[data-situacao="chegou"] > .bloco-lugar .bloco { border-left-color: var(--cor-hoje-vivo); background: var(--cor-hoje-fundo); }
-[data-situacao="em-atendimento"] > .bloco-lugar .bloco { border-left-color: var(--cor-acao-viva); background: var(--cor-info-fundo); }
-[data-situacao="atendido"] > .bloco-lugar .bloco { border-left-color: var(--cor-sucesso); background: var(--cor-sucesso-fundo); }
-[data-situacao="faltou"] > .bloco-lugar .bloco { border-left-color: var(--cor-erro); background: var(--cor-erro-fundo); }
+[data-situacao="confirmado"] > .bloco-lugar .bloco { border-color: var(--cor-acao); background: var(--cor-acao-suave); }
+[data-situacao="chegou"] > .bloco-lugar .bloco { border-color: var(--cor-hoje-vivo); background: var(--cor-hoje-fundo); }
+[data-situacao="em-atendimento"] > .bloco-lugar .bloco { border-color: var(--cor-acao-viva); background: var(--cor-info-fundo); }
+[data-situacao="atendido"] > .bloco-lugar .bloco { border-color: var(--cor-sucesso); background: var(--cor-sucesso-fundo); }
+[data-situacao="faltou"] > .bloco-lugar .bloco { border-color: var(--cor-erro); background: var(--cor-erro-fundo); }
 [data-situacao="faltou"] > .bloco-lugar .bloco__nome { text-decoration: line-through; color: var(--cor-texto-suave); }
-[data-encaixe] > .bloco-lugar .bloco { border-style: dashed; border-left-style: solid; }
+[data-encaixe] > .bloco-lugar .bloco { border-style: dashed; }
 /* O paciente pediu (WhatsApp) para remarcar ou cancelar: o bloco fica em atenção até a secretária agir; o texto vai no apoio e na dica. */
-.grade-agenda__bloco .bloco-lugar .bloco[data-pedido] { border-color: var(--cor-atencao); border-left-color: var(--cor-atencao); background: var(--cor-atencao-fundo); }
+.grade-agenda__bloco .bloco-lugar .bloco[data-pedido] { border-color: var(--cor-atencao); background: var(--cor-atencao-fundo); }
 .bloco__pedido { color: var(--cor-atencao-texto); font-weight: var(--peso-medio); }
 
 /* ---------- O livre: discreto até o mouse ou o foco; com gente da lista de espera, marcado ---------- */

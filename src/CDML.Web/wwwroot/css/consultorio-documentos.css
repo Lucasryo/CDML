@@ -45,10 +45,51 @@
 .documentos-pacientes__nome { display: flex; flex-direction: column; align-items: flex-start; gap: var(--esp-4); width: 100%; padding: var(--esp-8);
   border: 0; border-radius: var(--raio-8); background: none; color: var(--cor-texto); text-align: left; cursor: pointer; transition: background var(--mov-120) var(--curva-padrao); }
 .documentos-pacientes__nome:hover { background: var(--cor-hover); }
-.documentos-pacientes__escolhido .documentos-pacientes__nome { background: var(--cor-acao-suave); }
+.documentos-pacientes__escolhido .documentos-pacientes__nome { background: var(--cor-acao-suave); color: var(--cor-acao-texto); }
 .documentos-filtros { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--esp-16); }
 
 @media (max-width: 1151px) {
   .documentos-pacientes { grid-column: span 5; }
   .documentos-principal { grid-column: span 7; }
+}
+
+/* ───────── Núcleo clínico (18/11): alergias e problemas, busca de medicamento, central de documentos, conferência e leituras ───────── */
+.clinico-lista { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.clinico-item { display: flex; flex-direction: column; gap: var(--esp-8); padding: var(--esp-8) 0; border-bottom: var(--traco-1) solid var(--cor-borda); }
+.clinico-item:last-child { border-bottom: 0; }
+.clinico-item__linha { display: flex; align-items: center; gap: var(--esp-8); }
+.clinico-item__texto { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; }
+.clinico-item__acoes { display: flex; flex-wrap: wrap; gap: var(--esp-4); }
+.clinico-item--alergia .clinico-item__texto > .forte::before { content: "● "; color: var(--cor-erro); }
+.clinico-item--alergia .forte { color: var(--cor-erro-texto); }
+.clinico-item--fora { color: var(--cor-texto-suave); }
+.clinico-fora > summary { cursor: pointer; }
+.clinico-novo { padding: var(--esp-16); border: var(--traco-1) solid var(--cor-borda); border-radius: var(--raio-16); }
+.clinico-busca { position: relative; display: flex; flex-direction: column; gap: var(--esp-4); }
+.clinico-busca__resultados { margin: 0; padding: var(--esp-4); list-style: none; background: var(--cor-superficie); border: var(--traco-1) solid var(--cor-borda);
+  border-radius: var(--raio-16); box-shadow: var(--sombra-flutua); }
+.clinico-busca__opcao { display: block; width: 100%; padding: var(--esp-8); border: 0; border-radius: var(--raio-8); background: none; color: var(--cor-texto); text-align: left; cursor: pointer;
+  transition: background var(--mov-120) var(--curva-padrao); }
+.clinico-busca__opcao:hover, .clinico-busca__opcao:focus-visible { background: var(--cor-hover); }
+.clinico-alerta__item { display: block; }
+.central-documentos__codigo { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.central-documentos__acoes { text-align: right; white-space: nowrap; }
+.central-documentos__motivo { display: block; }
+.central-documentos__cancelar > td { background: var(--cor-erro-fundo); }
+.segunda-via { display: flex; flex-direction: column; gap: var(--esp-8); padding: var(--esp-16); border: var(--traco-1) solid var(--cor-borda); border-radius: var(--raio-16); }
+.segunda-via__texto { margin: 0; white-space: pre-wrap; font: var(--tipo-corpo); }
+.conferir { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--esp-16); align-items: start; }
+.conferir > :first-child { grid-column: span 5; }
+.conferir > :last-child { grid-column: span 7; }
+.leituras-filtros { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--esp-16); margin-bottom: var(--esp-16); }
+.leituras-numeros { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--esp-16); margin-bottom: var(--esp-16); }
+.leituras-numeros > .cartao { display: flex; flex-direction: column; gap: var(--esp-4); }
+[data-grupo-leituras] + [data-grupo-leituras] { margin-top: var(--esp-16); }
+
+@media (max-width: 1151px) {
+  .conferir > :first-child, .conferir > :last-child { grid-column: 1 / -1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .clinico-busca__opcao { transition: none; }
 }

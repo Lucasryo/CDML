@@ -20,6 +20,14 @@ public static class PermissoesDaRecepcao
     [Permissao("Pacientes", "cadastrar e alterar", PerfisDePartida = Balcao, Descricao = "Cadastrar paciente, alterar a ficha e as carteirinhas do convênio.")]
     public const string CadastrarPaciente = "Recepcao.CadastrarPaciente";
 
+    /// <summary>
+    /// Liberar a trava de consulta do convênio (marcar consulta pelo plano antes do intervalo), com motivo. Só a gerência: não nasce
+    /// com nenhum perfil de balcão (o Gerente recebe sozinho). A cobertura do plano não tem liberação: a saída é o particular.
+    /// </summary>
+    [Permissao("Agenda", "liberar a trava de consulta do convênio", PerfisDePartida = PerfilDePartida.Gerente,
+        Descricao = "Liberar a consulta pelo convênio antes do intervalo do cadastro, para um paciente e um dia, com motivo (fica na trilha).")]
+    public const string LiberarTravaDeConsulta = "Recepcao.LiberarTravaDeConsulta";
+
     /// <summary>Marcar, remarcar, confirmar e cancelar (com motivo).</summary>
     [Permissao("Agenda", "marcar", PerfisDePartida = Balcao, Descricao = "Marcar, encaixar, remarcar, confirmar e cancelar horários (o cancelamento guarda o motivo).")]
     public const string Agendar = "Recepcao.Agendar";

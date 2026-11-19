@@ -1,10 +1,11 @@
-﻿@page "/consultorio/atendimento/{Id:guid}"
+@page "/consultorio/atendimento/{Id:guid}"
 @attribute [CDML.Web.Entrada.Sessao.ExigePermissao(PermissoesDoConsultorio.Atender)]
 @using CDML.Aplicacao.Consultorio
 @using CDML.Dominio.Consultorio
 @using CDML.Web.Telas.Consultorio
 @using CDML.Web.Telas.Consultorio.Documentos
 @using CDML.Web.Telas.Consultorio.Modelos
+@using CDML.Web.Telas.Consultorio.Clinico
 @implements IDisposable
 @inject IConsultorioNaTela Servico
 @inject IDocumentosNaTela Documentos
@@ -47,7 +48,11 @@ else
             <h1 class="atendimento-faixa__nome">@a.Paciente</h1>
             <span class="t-12 suave">@string.Join(" · ", new[] { a.Idade is { } i ? $"{i} anos" : null, a.Tipo, a.Particular ? "Particular" : a.Convenio }.Where(x => x is not null))</span>
         </div>
-        @if (!string.IsNullOrWhiteSpace(resumo?.Alergias))
+        @foreach (var al in _alergiasAtivas)
+        {
+            <Selo Texto="@($"Alergia: {RotulosDoClinico.Curto(al.Descricao, al.Gravidade)}")" Tipo="erro" data-alergia />
+        }
+        @if (_alergiasAtivas.Count == 0 && !string.IsNullOrWhiteSpace(resumo?.Alergias))
         {
             <Selo Texto="@($"Alergia: {resumo.Alergias}")" Tipo="erro" data-alergia />
         }
@@ -88,6 +93,7 @@ else
                     <dt>Remédios em uso</dt><dd class="@(string.IsNullOrWhiteSpace(resumo?.MedicamentosEmUso) ? "suave" : null)">@(string.IsNullOrWhiteSpace(resumo?.MedicamentosEmUso) ? "Nenhum informado" : resumo.MedicamentosEmUso)</dd>
                 </dl>
             </section>
+            <CDML.Web.Telas.Consultorio.Clinico.AlergiasEProblemas PacienteId="a.PacienteId" PodeEditar="a.PodeEditar" Id="at-cl" AoMudar="LerAlergiasAsync" />
             <SinaisNoTempoDoPaciente PacienteId="a.PacienteId" AtendimentoId="@(a.PodeEditar ? a.Id : null)" PodeRegistrar="a.PodeEditar" Id="atendimento" />
             <section class="cartao pilha g-8" aria-labelledby="at-ultimo" data-ultimo>
                 <h2 id="at-ultimo" class="cartao__titulo">Último atendimento</h2>
@@ -149,12 +155,9 @@ else
                     </Campo>
                     @if (_extras?.TextosDe(TipoDeModeloDeTexto.FraseDaEvolucao).ToList() is { Count: > 0 } frases)
                     {
-                        <span class="atendimento-modelos" role="group" aria-label="Frases prontas" data-frases>
-                            @foreach (var f in frases)
-                            {
-                                <button type="button" class="filtro" @onclick="() => UsarFrase(f)" data-frase="@f.Nome" title="@f.Texto">+ @f.Nome</button>
-                            }
-                        </span>
+                        <span data-frases><CampoEscolha ComoAcao="true" IconeDaAcao="mais" Rotulo="Frases prontas" Id="at-frases" Escolha="Frase pronta" Procurar="Nome ou trecho da frase"
+                                      Opcoes="@(frases.Select(f => new OpcaoDeEscolha(f.Id.ToString(), f.Nome, Apoio: Resumo(f.Texto))).ToList())"
+                                      ValorChanged="v => UsarFrase(frases.First(f => f.Id.ToString() == v))" /></span>
                     }
                     <CampoTexto Rotulo="CID" Id="at-cid" Valor="@_ev.Cid" ValorChanged="v => Mudou(() => _ev.Cid = v)" Opcional="true" Exemplo="M54.5" Maximo="8" Classe="larg-campo-curto" Erro="@_rEvolucao?.Erro("Cid")" />
                     <CidsFavoritos Favoritos="_extras?.Cids" Atual="@_ev.Cid" AoUsar="c => Mudou(() => _ev.Cid = c)" AoMudar="CarregarExtrasAsync" />
@@ -189,12 +192,9 @@ else
                     }
                     @if (a.PodeEditar && _modelos.Count > 0)
                     {
-                        <span class="atendimento-modelos" role="group" aria-label="Modelos de receita">
-                            @foreach (var m in _modelos)
-                            {
-                                <button type="button" class="filtro" @onclick="() => UsarModelo(m)" data-modelo="@m.Nome">@m.Nome</button>
-                            }
-                        </span>
+                        <span data-modelos-de-receita><CampoEscolha ComoAcao="true" IconeDaAcao="arquivo" Lado="baixo-esq" Rotulo="Modelos de receita" Id="at-modelos" Escolha="Usar modelo" Procurar="Nome ou medicamento"
+                                      Opcoes="@(_modelos.Select(m => new OpcaoDeEscolha(m.Id.ToString(), m.Nome, Apoio: Resumo(string.Join(" · ", m.Itens)), Selo: m.Itens.Count == 1 ? "1 item" : $"{m.Itens.Count} itens")).ToList())"
+                                      ValorChanged="v => UsarModelo(_modelos.First(m => m.Id.ToString() == v))" /></span>
                     }
                 </div>
                 @foreach (var p in a.Prescricoes)
@@ -207,12 +207,14 @@ else
                 }
                 @if (a.PodeEditar)
                 {
+                    <CDML.Web.Telas.Consultorio.Clinico.BuscaDeMedicamento Id="at-busca-med" AoEscolher="AcrescentarItem" />
                     <Campo Rotulo="Medicamentos (um por linha)" Id="at-itens" Erro="@(_itensMudou ? null : _rReceita?.Erro("Itens"))" Opcional="@(a.Prescricoes.Count > 0)">
                         <textarea class="entrada" id="at-itens" rows="3" value="@_itens" @oninput="e => { _itens = e.Value?.ToString(); _itensMudou = true; }" placeholder="Dipirona 500 mg — 1 comprimido de 6/6 h se dor, por 3 dias" data-campo-itens></textarea>
                     </Campo>
                     <CampoTexto Rotulo="Orientações" Id="at-orientacoes" @bind-Valor="_orientacoes" Opcional="true" />
+                    <CDML.Web.Telas.Consultorio.Clinico.AlertaDeAlergiaNaReceita Alertas="_alertas" AoConfirmar="() => PrescreverAsync(true)" AoRevisar="() => _alertas = []" />
                     <div class="linha g-8">
-                        <Botao OnClick="PrescreverAsync" RotuloAoGravar="Gerando…" Desabilitado="string.IsNullOrWhiteSpace(_itens)" data-acao="gerar-receita">Gerar receita</Botao>
+                        <Botao OnClick="() => PrescreverAsync(false)" RotuloAoGravar="Gerando…" Desabilitado="string.IsNullOrWhiteSpace(_itens)" data-acao="gerar-receita">Gerar receita</Botao>
                         <span class="ancora"><Botao Tipo="texto" Compacto="true" OnClick="() => _novoModelo = string.Empty" Desabilitado="string.IsNullOrWhiteSpace(_itens)" data-acao="salvar-modelo">Salvar como modelo</Botao>
                             <PopOut Aberto="_novoModelo is not null" OnFechar="() => _novoModelo = null" Rotulo="Salvar como modelo">
                                 <form class="pilha g-16" @onsubmit="SalvarModeloAsync" @onsubmit:preventDefault>
@@ -330,6 +332,8 @@ else
     private DateTimeOffset? _falhouEm, _salvoEm;
     private Evolucao _ev = new();
     private CancellationTokenSource? _pausa;
+    /// <summary>Há mudança na evolução ainda não gravada (entre a tecla e a gravação da pausa).</summary>
+    private bool _pendente;
     private string? _itens, _orientacoes, _novoModelo, _dias = "1", _cidAtestado, _exame, _indicacao, _adendo, _tipoAnexo = nameof(TipoDeAnexo.ResultadoDeExame);
     private FormularioDoResumo? _resumo;
     private ResultadoDaAcao? _rEvolucao, _rReceita, _rModelo, _rAtestado, _rExame, _rAnexo, _rAdendo, _rResumo;
@@ -346,14 +350,21 @@ else
             _a = await Servico.AtendimentoAsync(Id);
             if (_a is { } a)
             {
-                _ev = new Evolucao
+                // Texto digitado que ainda não foi gravado (a pausa de 1,2 s não chegou) fica na tela: gravar a receita ou o
+                // atestado relê o atendimento, mas não pode apagar a evolução. A gravação pendente segue e grava esse texto.
+                if (!_pendente)
                 {
-                    Queixa = a.Queixa, Texto = a.Evolucao, Cid = a.Cid,
-                    Pas = a.Sinais.PressaoSistolica?.ToString(Formato.PtBr), Pad = a.Sinais.PressaoDiastolica?.ToString(Formato.PtBr),
-                    Fc = a.Sinais.FrequenciaCardiaca?.ToString(Formato.PtBr), Temp = a.Sinais.Temperatura?.ToString(Formato.PtBr),
-                    Sat = a.Sinais.Saturacao?.ToString(Formato.PtBr), Peso = a.Sinais.Peso?.ToString(Formato.PtBr),
-                };
+                    _ev = new Evolucao
+                    {
+                        Queixa = a.Queixa, Texto = a.Evolucao, Cid = a.Cid,
+                        Pas = a.Sinais.PressaoSistolica?.ToString(Formato.PtBr), Pad = a.Sinais.PressaoDiastolica?.ToString(Formato.PtBr),
+                        Fc = a.Sinais.FrequenciaCardiaca?.ToString(Formato.PtBr), Temp = a.Sinais.Temperatura?.ToString(Formato.PtBr),
+                        Sat = a.Sinais.Saturacao?.ToString(Formato.PtBr), Peso = a.Sinais.Peso?.ToString(Formato.PtBr),
+                    };
+                }
+
                 _salvoEm = a.EvolucaoAlteradaEm;
+                await LerAlergiasAsync();
                 var historico = Servico.HistoricoAsync(a.PacienteId);
                 var anexos = Servico.AnexosAsync(a.PacienteId);
                 var modelos = Servico.ModelosAsync();
@@ -385,6 +396,7 @@ else
     private void Mudou(Action mudar)
     {
         mudar();
+        _pendente = true;
         _pausa?.Cancel();
         _pausa?.Dispose();
         _pausa = new CancellationTokenSource();
@@ -410,7 +422,7 @@ else
     {
         if (_a is not { PodeEditar: true } a) return;
         _rEvolucao = await Servico.SalvarEvolucaoAsync(a.Id, Informada());
-        if (_rEvolucao.Ok) { _salvoEm = Relogio.Agora; _rEvolucao = null; _a = a with { Evolucao = Vazio(_ev.Texto), EvolucaoAlteradaEm = _salvoEm }; }
+        if (_rEvolucao.Ok) { _pendente = false; _salvoEm = Relogio.Agora; _rEvolucao = null; _a = a with { Evolucao = Vazio(_ev.Texto), EvolucaoAlteradaEm = _salvoEm }; }
     }
 
     private async Task FinalizarAsync()
@@ -448,15 +460,56 @@ else
         _orientacoes = r.Orientacoes;
     }
 
+    /// <summary>A linha de apoio do pop-out de modelos: o começo do texto, para reconhecer sem abrir.</summary>
+    private static string Resumo(string texto)
+    {
+        var t = texto.ReplaceLineEndings(" ").Trim();
+        return t.Length <= 80 ? t : string.Concat(t.AsSpan(0, 79), "…");
+    }
+
     private void UsarFrase(ModeloDeTextoNaTela f) =>
         Mudou(() => _ev.Texto = string.IsNullOrWhiteSpace(_ev.Texto) ? f.Texto : $"{_ev.Texto.TrimEnd()}\n{f.Texto}");
 
     private IReadOnlyList<string> Itens() => (_itens ?? string.Empty).Split('\n').Select(i => i.Trim()).Where(i => i.Length > 0).ToList();
 
-    private async Task PrescreverAsync()
+    // ───────── Núcleo clínico: alergias estruturadas na faixa, busca de medicamento e o alerta da receita. ─────────
+    [Inject] private IClinicoNaTela Clinico { get; set; } = default!;
+    private IReadOnlyList<CDML.Aplicacao.Consultorio.AlergiaOuProblemaNaTela> _alergiasAtivas = [];
+    private IReadOnlyList<CDML.Aplicacao.Consultorio.AlertaDeAlergia> _alertas = [];
+
+    private async Task LerAlergiasAsync()
     {
         if (_a is not { } a) return;
-        _rReceita = await Servico.PrescreverAsync(a.Id, Itens(), _orientacoes);
+        try
+        {
+            _alergiasAtivas = (await Clinico.ProblemasAsync(a.PacienteId))
+                .Where(p => p.Tipo == TipoDeProblema.Alergia && p.Situacao == SituacaoDoProblema.Ativo).ToList();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException) { _alergiasAtivas = []; }
+    }
+
+    private void AcrescentarItem(string linha)
+    {
+        _itens = string.IsNullOrWhiteSpace(_itens) ? linha : $"{_itens.TrimEnd()}\n{linha}";
+        _itensMudou = true;
+        _alertas = [];
+    }
+
+    /// <summary>
+    /// Antes de gerar, confere os itens com as alergias ativas: se algum bate, mostra o alerta e só segue com "Emitir mesmo assim".
+    /// </summary>
+    private async Task PrescreverAsync(bool confirmouAlergia)
+    {
+        if (_a is not { } a) return;
+        if (!confirmouAlergia)
+        {
+            try { _alertas = await Clinico.AlertasDeAlergiaAsync(a.PacienteId, Itens()); }
+            catch (Exception ex) when (ex is not OperationCanceledException) { _alertas = []; Notificacoes.Erro("As alergias não foram conferidas. Confira a lista antes de gerar."); return; }
+            if (_alertas.Count > 0) return;
+        }
+
+        _alertas = [];
+        _rReceita = await Servico.PrescreverAsync(a.Id, Itens(), _orientacoes, confirmouAlergia);
         _itensMudou = false;
         if (!_rReceita.Ok) return;
         Notificacoes.Sucesso(_rReceita.Mensagem);

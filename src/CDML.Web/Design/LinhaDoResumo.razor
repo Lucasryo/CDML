@@ -1,0 +1,16 @@
+@* Uma linha do resumo do pop-out de ação: rótulo à esquerda, valor à direita (número tabular) e, só quando há regra real
+   (valor fora da tabela, desconto acima do limite), o selo do que está fora da meta. *@
+<div class="resumo-acao__linha@(Forte ? " resumo-acao__linha--forte" : null)" @attributes="Atributos">
+    <dt>@Rotulo</dt>
+    <dd>@if (Selo is not null) {<Selo Texto="@Selo" Tipo="@TipoDoSelo" />}<span class="num">@ChildContent</span></dd>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Rotulo { get; set; } = string.Empty;
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public string? Selo { get; set; }
+    [Parameter] public string TipoDoSelo { get; set; } = "atencao";
+    /// <summary>A linha que decide (o total): peso forte.</summary>
+    [Parameter] public bool Forte { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? Atributos { get; set; }
+}

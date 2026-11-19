@@ -146,6 +146,7 @@ public sealed partial class ServicoDaAgenda(IDadosDoFinanceiro dados, IUsuarioAt
         var codigo = string.IsNullOrWhiteSpace(dados.CodigoDoProcedimento) ? tipo?.CodigoDoProcedimento : dados.CodigoDoProcedimento;
         var pedido = new HorarioPedido(dados.ProfissionalId, dados.Data, dados.Inicio, duracao, dados.Encaixe);
         await ConferirAsync(pedido, agenda, ct).ConfigureAwait(false);
+        await TravasDoConvenio.ConferirAsync(Dados, dados.PacienteId, dados.ConvenioId, dados.Data, natureza, tipo?.Id, null, ct).ConfigureAwait(false);
         var a = Agendamento.Marcar(dados.PacienteId, dados.ProfissionalId, dados.Data, dados.Inicio, duracao, natureza, dados.ConvenioId, dados.Encaixe,
             codigo, dados.Observacao, Autor, Agora, tipo?.Id, serieId);
         Dados.Adicionar(a);
@@ -163,6 +164,7 @@ public sealed partial class ServicoDaAgenda(IDadosDoFinanceiro dados, IUsuarioAt
             var antes = $"{a.Data:dd/MM/yyyy} às {a.Inicio:HH\\:mm}";
             var pedido = new HorarioPedido(a.ProfissionalId, data, inicio, a.DuracaoEmMinutos, encaixe, a.Id);
             await ConferirAsync(pedido, agenda, ct).ConfigureAwait(false);
+            await TravasDoConvenio.ConferirAsync(Dados, a.PacienteId, a.ConvenioId, data, a.Tipo, a.TipoDeAtendimentoId, a.Id, ct).ConfigureAwait(false);
             a.Remarcar(data, inicio, a.DuracaoEmMinutos, encaixe);
             Auditar("agenda.remarcado", nameof(Agendamento), a.Id, $"Remarcado de {antes} para {data:dd/MM/yyyy} às {inicio:HH\\:mm}{(encaixe ? " (encaixe)" : string.Empty)}");
             await FecharPedidosDoHorarioAsync(a, DesfechoDoPedido.HorarioRemarcado, ct).ConfigureAwait(false);

@@ -26,4 +26,9 @@ public static class PermissoesDoConsultorio
     [Permissao("Ficha do paciente", "anexar arquivo", PerfisDePartida = PerfilDePartida.Profissional,
         Descricao = "Enviar um arquivo para a ficha do paciente (resultado de exame, laudo, documento). Quem só anexa não abre os arquivos: abrir é do prontuário.")]
     public const string Anexar = "Consultorio.Anexar";
+
+    /// <summary>LGPD: ler o registro de quem leu o prontuário (quem, quando, o quê). Da gestão; não dá leitura do prontuário.</summary>
+    [Permissao("Consultório", "ver quem leu o prontuário", PerfisDePartida = PerfilDePartida.Gerente,
+        Descricao = "Ver o registro de quem abriu o prontuário dos pacientes (atendimento, histórico, documento, anexo), com usuário e hora. Não mostra o conteúdo clínico.")]
+    public const string VerLeiturasDoProntuario = "Consultorio.VerLeiturasDoProntuario";
 }

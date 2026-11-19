@@ -200,6 +200,9 @@ public sealed class OrcamentoDoParticular
 
     public DateTimeOffset? ConvertidoEm { get; private set; }
 
+    /// <summary>Virou pacote de sessões (em vez de horário na agenda): o pacote vendido a partir deste orçamento.</summary>
+    public Guid? PacoteId { get; private set; }
+
     public decimal Subtotal => _itens.Sum(i => i.Total);
 
     public decimal Total => Math.Max(0, Subtotal - Desconto);
@@ -245,6 +248,17 @@ public sealed class OrcamentoDoParticular
         if (Situacao != SituacaoDoOrcamento.Aberto) throw new RegraVioladaException("Este orçamento já foi convertido ou recusado.", "orcamento");
         if (Vencido(hoje)) throw new RegraVioladaException($"O orçamento venceu em {ValidoAte:dd/MM/yyyy}: faça um novo com os preços de hoje.", "orcamento");
         AgendamentoId = agendamentoId;
+        ConvertidoEm = agora;
+        Situacao = SituacaoDoOrcamento.Convertido;
+    }
+
+    /// <summary>Virou pacote de sessões: o orçamento fica ligado ao pacote vendido e não muda mais. Precisa do paciente cadastrado.</summary>
+    public void ConverterEmPacote(Guid pacoteId, DateOnly hoje, DateTimeOffset agora)
+    {
+        if (Situacao != SituacaoDoOrcamento.Aberto) throw new RegraVioladaException("Este orçamento já foi convertido ou recusado.", "orcamento");
+        if (Vencido(hoje)) throw new RegraVioladaException($"O orçamento venceu em {ValidoAte:dd/MM/yyyy}: faça um novo com os preços de hoje.", "orcamento");
+        if (PacienteId is null) throw new RegraVioladaException("Cadastre o paciente antes de converter o orçamento em pacote.", "paciente");
+        PacoteId = pacoteId;
         ConvertidoEm = agora;
         Situacao = SituacaoDoOrcamento.Convertido;
     }

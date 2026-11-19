@@ -481,7 +481,14 @@ public sealed record DadosDoRecibo(
     decimal SaldoRestanteDoTitulo,
     PixGerado? PixDoSaldo,
     decimal ValorDoTitulo,
-    decimal RecebidoAntes);
+    decimal RecebidoAntes,
+    string? Identificacao = null,
+    string? CodigoDeConferencia = null,
+    string? Beneficiario = null,
+    string? DocumentoDoBeneficiario = null,
+    bool Cancelado = false,
+    string? MotivoDoCancelamento = null,
+    string? CanceladoPor = null);
 
 /// <summary>PIX copia e cola da clínica para cobrar o saldo de uma parcela.</summary>
 public sealed record CobrancaPixDaParcela(Guid ParcelaId, decimal Valor, string Identificador, PixGerado Pix);
@@ -492,6 +499,12 @@ public interface IServicoDeRecibos
     Task<Resultado<DadosDoRecibo>> EmitirAsync(Guid movimentoId, CancellationToken ct = default);
 
     Task<DadosDoRecibo?> ObterAsync(long numero, CancellationToken ct = default);
+
+    /// <summary>Cancela o recibo com motivo (emitido errado). Não apaga: a 2ª via sai igual, marcada "cancelado". Pede Financeiro.Estornar.</summary>
+    Task<Resultado> CancelarAsync(long numero, string motivo, CancellationToken ct = default);
+
+    /// <summary>Confere um recibo pelo código impresso nele: devolve o recibo (com a situação) ou nulo se o código não existe.</summary>
+    Task<DadosDoRecibo?> ConferirAsync(string codigo, CancellationToken ct = default);
 
     /// <summary>PIX copia e cola pelo saldo da parcela. Sem chave PIX configurada, a falha diz onde configurar.</summary>
     Task<Resultado<CobrancaPixDaParcela>> GerarPixAsync(Guid parcelaId, CancellationToken ct = default);
