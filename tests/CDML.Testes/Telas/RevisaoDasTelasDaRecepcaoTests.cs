@@ -24,7 +24,7 @@ public class RevisaoDasTelasDaRecepcaoTests : ContextoDasTelas
     {
         var t = Abrir<Pacientes>(x => x.FindAll("tr[data-linha]").Count > 0);
         t.Find(".busca").ClassList.Should().Contain("busca--larga", "a busca é o caminho principal da tela");
-        t.Find("#pa-busca").GetAttribute("placeholder").Should().Be("Nome, CPF, telefone ou nascimento");
+        t.Find("#pa-busca").GetAttribute("placeholder").Should().Be("Nome, CPF, fone ou nascimento");
         t.FindAll("[data-numero] .indicador__rotulo").Select(r => r.TextContent).Should().Equal("Na lista", "Com horário marcado", "Ficha incompleta");
 
         NaFila(t, () => t.Find("#pa-busca").Input("Joana Inventada"));

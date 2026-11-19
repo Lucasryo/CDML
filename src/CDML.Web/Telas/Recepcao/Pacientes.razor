@@ -21,7 +21,7 @@
 </CabecalhoDaPagina>
 
 @* A carteirinha também acha (o "?" da tela diz); o rótulo fica no que cabe inteiro na caixa. O filtro vai ao banco (FiltroDePacientes). *@
-<BarraDeFiltros @ref="_barra" Id="pa" Rotulo="Filtros dos pacientes" RotuloDaBusca="Nome, CPF, telefone ou nascimento" BuscaLarga="true" Definicoes="DefinicoesDosPacientes()"
+<BarraDeFiltros @ref="_barra" Id="pa" Rotulo="Filtros dos pacientes" RotuloDaBusca="Nome, CPF, fone ou nascimento" BuscaLarga="true" Definicoes="DefinicoesDosPacientes()"
                 Estado="_filtros" EstadoChanged="FiltrarAsync" Encontrados="_lista.Dado?.Achados" Total="_lista.Dado?.Cadastro" Unidade="pacientes" UnidadeNoSingular="paciente" />
 
 @switch (_lista.Estado)
