@@ -172,6 +172,30 @@ public class PainelTests : ContextoDasTelas
     }
 
     [Fact]
+    public void Registrar_recebimento_busca_quem_pagou_e_o_botao_diz_o_que_falta()
+    {
+        var tela = RenderComponent<Painel>();
+        EsperarPronto(tela);
+        tela.Find("[data-acao=registrar-topo]").Click();
+        Esperar(tela, () => tela.FindAll("[data-popout-recebimento] #r-devedor").Count == 1);
+        var botao = tela.Find("[data-acao=confirmar-baixa]");
+        (botao.HasAttribute("disabled"), botao.TextContent.Trim()).Should().Be((true, "Escolha quem pagou"), "o botão mudo diz o que falta (achado nº 8)");
+
+        // Quem pagou com busca: abre a escolha e a primeira conta em aberto entra na frase.
+        NaFila(tela, () => tela.Find("#r-devedor").Click());
+        Esperar(tela, () => tela.FindAll("[id^=r-devedor-op-]").Count > 0);
+        var primeira = tela.FindAll("[id^=r-devedor-op-]")[0];
+        var nome = primeira.QuerySelector(".campo-escolha__rotulo")?.TextContent.Trim() ?? primeira.TextContent.Trim();
+        NaFila(tela, () => tela.FindAll("[id^=r-devedor-op-]")[0].Click());
+        Esperar(tela, () => tela.FindAll("[id^=r-devedor-op-]").Count == 0 && tela.Find("[data-devedor-na-frase]").TextContent != "quem pagou");
+
+        var texto = tela.Find("[data-acao=confirmar-baixa]").TextContent.Trim();
+        (texto is "Escolha a forma" or "Escolha a conta" || texto.StartsWith("Registrar R$", StringComparison.Ordinal)).Should().BeTrue(texto);
+        tela.Find("[data-acao=confirmar-baixa]").HasAttribute("disabled").Should().Be(!texto.StartsWith("Registrar", StringComparison.Ordinal));
+        nome.Should().NotBeNullOrWhiteSpace();
+    }
+
+    [Fact]
     public void A_aba_hoje_troca_o_periodo_do_que_entrou_e_nao_mexe_no_destaque()
     {
         var tela = RenderComponent<Painel>();
