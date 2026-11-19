@@ -14,8 +14,8 @@ mais o painel do módulo da v6 ([`moldura-e-perfis.md`](../decisoes/moldura-e-pe
 - Ao entrar numa tela, só o grupo dela fica aberto; abrir outro não fecha o atual; o grupo da tela atual não fecha.
   A seta gira em 160 ms; a gaveta abre em 200 ms (altura); fechada, fica `inert` (fora do Tab e do leitor de tela).
 - Grupo com um item só vira **item solto** (link direto), com o nome do módulo.
-- Item: normal · hover (`--cor-hover`, 120 ms) · ativo (`--cor-acao-suave`, texto `--cor-acao-texto`, barra de 4 px
-  `--cor-acao` à esquerda) · com contagem (número simples à direita) · fase 2 (texto suave, `aria-disabled`).
+- Item: normal · hover (`--cor-hover`, 120 ms) · ativo (`--cor-acao-suave`, texto `--cor-acao-texto`; sem
+  faixa lateral, proibida desde 19/11) · com contagem (número simples à direita) · fase 2 (texto suave, `aria-disabled`).
 - O cabeçalho do grupo mostra a **soma** das contagens dos itens dele.
 - Saíram desta versão (rumo v7): o item "Pré-atendimento", o botão "Atender ligação" e o comando "Atender ligação" do
   `Ctrl K`. As telas e o domínio são da frente da Régua de Cobrança.
@@ -37,6 +37,8 @@ coluna inteira e o texto e os campos dentro dele ficam em até 720 px de linha.
 | `j` / `k` ou ↓ / ↑ | Anda pelas linhas da lista | Fora de campo de texto |
 | `Enter` | Abre a linha escolhida | Fora de botão, link e aba |
 | `Esc` | Fecha o que flutua e devolve o foco | Pop-out, janela, comando, sino |
+| `G` e a letra | Vai à tela do menu com esse atalho: G I Início, G R Recepção do dia, G A Agenda, G P Pacientes, G B Caixa do balcão, G M Meu dia, G D Documentos, G C Caixa do dia (`MenuDoSistema.Atalho`; só a tela que a pessoa abre) | Fora de campo de texto, até 1,5 s entre as teclas |
+| `?` | Abre a lista dos atalhos (`ListaDeAtalhos`) | Fora de campo de texto |
 
 `Ctrl \`: no teclado ABNT2 a barra invertida é a tecla ao lado do Shift esquerdo (`IntlBackslash`); no americano, acima
 do Enter (`Backslash`). As duas valem. Nenhum navegador usa `Ctrl \`, e ele não conflita com o `Ctrl K`. Todo atalho
