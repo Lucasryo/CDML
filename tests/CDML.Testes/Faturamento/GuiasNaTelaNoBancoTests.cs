@@ -49,7 +49,7 @@ public class GuiasNaTelaNoBancoTests
 
         var lista = await Tela(a).ListarAsync(new FiltroDeGuias());
         lista.Itens.Select(i => i.Acao).Should().Equal(AcaoDaGuia.Baixar, AcaoDaGuia.Baixar, AcaoDaGuia.Resolver);
-        lista.Itens[0].Should().Match<GuiaNaLista>(i => i.Prazo == TomDoPrazo.Perto && i.TextoDoPrazo == "há 10 dias sem baixa", "prazo 12/11: vence hoje, ainda não venceu");
+        lista.Itens[0].Should().Match<GuiaNaLista>(i => i.Prazo == TomDoPrazo.Perto && i.TextoDoPrazo == "vence hoje", "prazo 12/11: vence hoje, ainda não venceu; perto do prazo, o selo diz quantos dias faltam");
         lista.Itens[2].Pendencias.Should().HaveCount(2);
         lista.Itens[2].Linha.Valor.Should().Be(11.37m, "o rascunho vale o preço da tabela, mesmo antes de o motor gravar o preço");
         (await Tela(a).TotaisAsync(new FiltroDeGuias())).Single(x => x.Situacao == SituacaoDaGuia.Rascunho).Valor.Should().Be(11.37m);
