@@ -65,9 +65,9 @@ public class RepassesTelaTests : ContextoDasTelas
         t.Find("[data-flutuante=repasse-do-profissional]").ClassList.Should().Contain("modal--acao").And.Contain("modal--detalhe");
         t.Find("[data-flutuante=repasse-do-profissional] .flutua__miniatura").TextContent.Should().Be("RM");
         var d = t.Find("[data-detalhe]");
-        d.QuerySelector("[data-regra]")!.TextContent.Should().Be("Regras vigentes: 60% do recebido; Eletrocardiograma: 40% do recebido.");
+        d.QuerySelector("[data-regra]")!.TextContent.Should().Be("Regras vigentes: 50% do líquido do particular; 60% do recebido nos convênios; Eletrocardiograma: 40% do recebido nos convênios.");
         d.QuerySelectorAll("[data-producao] tbody tr").Should().HaveCount(10, "8 consultas particulares e 2 sessões de pacote, cada uma com a data e o paciente");
-        Texto(d.QuerySelector("[data-producao] tbody tr")!).Should().MatchRegex(@"^\d{2} \w+ Consulta particular.+ · recibo .+R\$180,00 50% do recebido R\$90,00$");
+        Texto(d.QuerySelector("[data-producao] tbody tr")!).Should().MatchRegex(@"^\d{2} \w+ Consulta particular.+ · recibo .+R\$180,00 50% do líquido do particular R\$90,00$");
         d.QuerySelectorAll("[data-origens] thead th").Select(th => th.TextContent).Should().Equal("Convênio", "Base", "Regra", "Repasse");
         d.QuerySelectorAll("[data-origens] tbody tr").Select(Texto).Should().Equal(
             "Consulta em consultórioConvênio Fictício A · 38 guias R$ 5.412,80recebido 60% R$ 3.247,68",
@@ -245,14 +245,14 @@ public class RepassesTelaTests : ContextoDasTelas
     {
         var t = Abrir();
         t.Find("#aba-regras").Click();
-        Esperar(t, () => t.FindAll("[data-regra-de]").Count == 4);
-        t.FindAll("tbody tr").Select(Texto).Should().Contain("Dr. Rafael Moura 40% do recebidoEletrocardiograma Vigentedesde 01/08/2025 Encerrar");
+        Esperar(t, () => t.FindAll("[data-regra-de]").Count == 7);
+        t.FindAll("tbody tr").Select(Texto).Should().Contain("Dr. Rafael Moura 40% do recebido nos convêniosEletrocardiograma Vigentedesde 01/08/2025 Encerrar");
         t.FindAll(".botao--principal").Should().ContainSingle().Which.TextContent.Should().Contain("Nova regra");
         t.FindAll("#repasses-mes").Should().BeEmpty("a competência é da outra visão");
 
         t.Find("[data-filtro-encerradas]").Change(true);
-        Esperar(t, () => t.FindAll("[data-regra-de]").Count == 5);
-        t.FindAll("tbody tr").Select(Texto).Should().Contain("Dra. Helena Prado 45% do faturadoTodos os atendimentos Encerrada01/08/2024 a 31/07/2025");
+        Esperar(t, () => t.FindAll("[data-regra-de]").Count == 8);
+        t.FindAll("tbody tr").Select(Texto).Should().Contain("Dra. Helena Prado 45% do faturado nos convêniosTodos os atendimentos Encerrada01/08/2024 a 31/07/2025");
 
         t.Find("[data-acao=nova-regra]").Click();
         Esperar(t, () => t.FindAll("#rg-profissional").Count == 1);
@@ -275,12 +275,12 @@ public class RepassesTelaTests : ContextoDasTelas
 
         t.Find("#rg-valor").Input("37,5");
         t.Find("[data-acao=salvar-regra]").Click();
-        Esperar(t, () => t.FindAll("[data-regra-de]").Count == 6);
+        Esperar(t, () => t.FindAll("[data-regra-de]").Count == 9);
         t.FindAll("#rg-profissional").Should().BeEmpty("o formulário fecha depois de salvar");
         t.FindAll("tbody tr").Select(Texto).Should().Contain("Bruna Teixeira 37,5% do recebido nos convênios e do líquido no particularConsulta em consultório Ainda não valedesde 01/12/2026 Encerrar");
         Services.GetRequiredService<Notificacoes>().Itens.Should().Contain(n => n.Texto == "Regra de repasse cadastrada.");
 
-        var linha = t.FindAll("tbody tr").First(tr => Texto(tr).StartsWith("Dra. Helena Prado 50% do faturado", StringComparison.Ordinal));
+        var linha = t.FindAll("tbody tr").First(tr => Texto(tr).StartsWith("Dra. Helena Prado 50% do faturado nos convênios", StringComparison.Ordinal));
         linha.QuerySelector("[data-acao=encerrar-regra]")!.Click();
         Esperar(t, () => t.FindAll("#re-ate").Count == 1);
         t.Find("[data-acao=confirmar-encerrar]").Click();
@@ -289,7 +289,7 @@ public class RepassesTelaTests : ContextoDasTelas
         t.Find("#re-ate").Change("30/11/2026");
         t.Find("[data-acao=confirmar-encerrar]").Click();
         Esperar(t, () => t.FindAll("#re-ate").Count == 0);
-        t.FindAll("tbody tr").Select(Texto).Should().Contain("Dra. Helena Prado 50% do faturadoTodos os atendimentos Vigente01/08/2025 a 30/11/2026", "regra encerrada não some: fica com a data e sem a ação");
+        t.FindAll("tbody tr").Select(Texto).Should().Contain("Dra. Helena Prado 50% do faturado nos convêniosTodos os atendimentos Vigente01/08/2025 a 30/11/2026", "regra encerrada não some: fica com a data e sem a ação");
     }
 
     [Fact]
@@ -308,7 +308,7 @@ public class RepassesTelaTests : ContextoDasTelas
         Esperar(t, () => t.FindAll("[data-flutuante=repasse-do-profissional]").Count == 0);
 
         t.Find("#aba-regras").Click();
-        Esperar(t, () => t.FindAll("[data-regra-de]").Count == 4);
+        Esperar(t, () => t.FindAll("[data-regra-de]").Count == 7);
         t.FindAll("[data-acao=nova-regra], [data-acao=encerrar-regra]").Should().BeEmpty();
         typeof(Tela).GetCustomAttributes(typeof(CDML.Web.Entrada.Sessao.ExigePermissaoAttribute), false).Cast<CDML.Web.Entrada.Sessao.ExigePermissaoAttribute>()
             .Should().ContainSingle().Which.Permissao.Should().Be(P.Ver);
