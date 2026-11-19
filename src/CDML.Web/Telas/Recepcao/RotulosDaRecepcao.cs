@@ -50,6 +50,7 @@ public static class RotulosDaRecepcao
     /// </summary>
     public static (string Texto, string Tom)? Pagamento(AgendamentoNaTela a) =>
         !a.Particular || a.Situacao is SituacaoDoAgendamento.Cancelado or SituacaoDoAgendamento.Faltou ? null
+        : a.ExtraAReceber ? ("Extra a receber", "atencao")
         : a.Pago ? ("Pago", "sucesso")
         : a.Aberto ? ("A receber", "")
         : ("A receber", "atencao");

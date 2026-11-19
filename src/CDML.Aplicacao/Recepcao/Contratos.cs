@@ -217,7 +217,8 @@ public sealed record AgendamentoNaTela(
     string? Sala = null,
     int Chamadas = 0,
     DateTimeOffset? SaiuEm = null,
-    bool Pago = false)
+    bool Pago = false,
+    bool ExtraAReceber = false)
 {
     /// <summary>Particular (sem convênio): é o que se cobra no balcão.</summary>
     public bool Particular => ConvenioId is null;

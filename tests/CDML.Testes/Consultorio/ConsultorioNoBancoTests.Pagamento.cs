@@ -71,4 +71,28 @@ public partial class ConsultorioNoBancoTests
         Dra(c);
         (await AtosComPagamento(a, new FaltaReceber(null)).IniciarAsync(pago)).Sucesso.Should().BeTrue("já pago (ou pacote, retorno no prazo): nada a receber");
     }
+
+    [FatoComBanco]
+    public async Task O_extra_do_medico_ainda_a_receber_aparece_na_fila_do_dia_para_receber_na_saida()
+    {
+        // Rodada v13: o extra que o finalizar lança (conta com a chave do extra) aparece na linha como "Extra a receber" até ser pago.
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        var ag = await ChegouAsync(c, 14);
+        a.Usuario.EntrarComoGestor();
+        var categoria = await a.CategoriaAsync("1.01");
+        var extra = Titulo.Criar(NaturezaDoTitulo.Receber, c.Paciente, "Extra do atendimento: Curativo simples", null, categoria, Hoje,
+            [new ParcelaPlanejada(60m, Hoje, Hoje)], null, null, OrigemDoTitulo.Atendimento, new Autor(null, "Gestora Exemplo"), a.Relogio.Agora, ServicoDoBalcao.ChaveDoExtra(ag));
+        var banco = a.Banco();
+        banco.Add(extra);
+        await banco.SaveChangesAsync();
+
+        Recepcao(c);
+        var linha = (await a.Servico<IConsultasDaRecepcao>().FilaAsync(Hoje)).Itens.Single(x => x.AgendamentoId == ag);
+        linha.ExtraAReceber.Should().BeTrue("a conta do extra tem saldo: recebe na saída");
+        CDML.Web.Telas.Recepcao.RotulosDaRecepcao.Pagamento(linha)!.Value.Texto.Should().Be("Extra a receber");
+
+        var outro = await ChegouAsync(c, 15);
+        (await a.Servico<IConsultasDaRecepcao>().FilaAsync(Hoje)).Itens.Single(x => x.AgendamentoId == outro).ExtraAReceber.Should().BeFalse("sem conta do extra, nada a receber na saída");
+    }
 }
