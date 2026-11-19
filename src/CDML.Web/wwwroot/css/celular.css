@@ -187,3 +187,44 @@ html { -webkit-tap-highlight-color: transparent; text-size-adjust: 100%; -webkit
   .consultorio-topo { grid-template-columns: minmax(0, 1fr); }
   .consultorio-topo > :first-child, .consultorio-topo > :last-child { grid-column: auto; }
 }
+
+/* ── Celular: a lista vira cartão e a primeira tela mostra a lista (UX, rodada dos bots, 19/11/2026) ─────────────────────
+   Antes, a tabela rolava de lado com a primeira coluna presa: o nome virava as iniciais e uma letra ("O", "C"), a ação da
+   linha ficava fora da tela à direita e o total quebrava palavra por palavra. Abaixo de 768 px:
+   1) cada linha da lista é um cartão: o nome (a coluna que estica, .col-folga, ou a primeira) em cima, na largura toda; as
+      outras colunas lado a lado embaixo; a ação da linha no fim, à direita. O cabeçalho some da vista (fica para o leitor);
+   2) os números do topo viram uma faixa de uma linha que rola de lado, em vez de cartões altos empilhados;
+   3) os filtros rápidos (pílulas) ficam numa linha que rola, como as abas.
+   Nada muda acima de 767 px. */
+@media (max-width: 767px) {
+  .tabela-caixa .tabela-rolagem, .tabela-caixa--popout { overflow-x: visible; }
+  .tabela-caixa .tabela, .tabela-caixa .tabela tbody, .tabela-caixa .tabela tfoot { display: block; width: 100%; }
+  .tabela-caixa .tabela thead { position: absolute; top: 0; left: 0; width: var(--traco-1); height: var(--traco-1); overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .tabela-caixa .tabela tr { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--esp-16); row-gap: var(--esp-4);
+    padding: var(--esp-8) var(--esp-16); border-bottom: var(--traco-1) solid var(--cor-borda); }
+  .tabela-caixa .tabela td { display: block; padding: 0; border: 0; height: auto; min-height: 0; min-width: 0; max-width: 100%; text-align: left; }
+  .tabela-caixa .tabela th:first-child, .tabela-caixa .tabela td:first-child { position: static; background: none; }
+  /* O nome em cima, na largura toda: a coluna que estica; sem ela, a primeira. */
+  .tabela-caixa .tabela td.col-folga, .tabela-caixa .tabela tr:not(:has(> .col-folga)) > td:first-child { flex: 1 1 100%; order: -1; white-space: normal; overflow-wrap: break-word; }
+  /* A ação da linha no fim, à direita, sempre à vista. */
+  .tabela-caixa .tabela td.col-acao, .tabela-caixa .tabela td.acao-na-linha, .tabela-caixa .tabela td.col-acoes { margin-left: auto; white-space: nowrap; }
+  .tabela-caixa .tabela td.col-acao > * + *, .tabela-caixa .tabela td.acao-na-linha > * + *, .tabela-caixa .tabela td.col-acoes > * + * { margin-left: var(--esp-16); }
+  .tabela-caixa .tabela td.col-acao .linha, .tabela-caixa .tabela td.acao-na-linha .linha { gap: var(--esp-16); }
+  /* Número alinhado à esquerda no cartão (à direita só faz sentido em coluna). */
+  .tabela-caixa .tabela td.num, .tabela-caixa .tabela td.dir { text-align: left; }
+  /* O detalhe aberto na linha e a linha de total ocupam a largura toda. */
+  .tabela-caixa .tabela tr.tabela__detalhe > td { flex: 1 1 100%; }
+  .tabela-caixa .tabela tfoot tr { font-weight: var(--peso-medio); }
+  .tabela-caixa .tabela tfoot td:first-child { flex: 1 1 auto; }
+
+  /* Números do topo: uma faixa que rola de lado (cada número com a largura mínima de 160), e a lista começa logo. */
+  .grade:has(> .indicador) { display: flex; flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; gap: 0; }
+  .grade:has(> .indicador)::-webkit-scrollbar { display: none; }
+  .grade:has(> .indicador) > .indicador { flex: 0 0 auto; min-width: var(--larg-160); }
+  .grade:has(> .indicador) > .indicador:nth-child(n+2) { border-top: 0; border-left: var(--traco-1) solid var(--cor-borda); }
+
+  /* Filtros rápidos (pílulas com contagem): uma linha que rola, como as abas. */
+  .filtros { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; max-width: 100%; }
+  .filtros::-webkit-scrollbar { display: none; }
+  .filtros > * { flex: 0 0 auto; }
+}
