@@ -75,6 +75,7 @@ public static class MenuDoSistema
         new("Análise", "barras", "Números",
         [
             new("indicadores", "Indicadores", "barras"),
+            new("relatorios", "Relatórios", "arquivo"),
         ]),
         new("Cadastros", "ajustes", "Configuração",
         [

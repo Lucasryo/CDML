@@ -151,6 +151,20 @@ public sealed partial class RecepcaoDaPrevia
         return new TabelaDoParticularSobreOMotor(new ServicoDaTabelaDoParticular(dados, usuario, relogio));
     }
 
+    /// <summary>
+    /// A central de relatórios na prévia: o motor de verdade (CentralDeRelatorios e as leituras que ela reusa) sobre os mesmos
+    /// dados fictícios. Sem a régua (ela mora no registro da cobrança): o atraso vem da leitura do financeiro.
+    /// </summary>
+    public CDML.Aplicacao.Analise.Relatorios.ICentralDeRelatorios Relatorios(IServiceProvider sp)
+    {
+        var (dados, usuario, relogio) = Partes(sp);
+        return new CDML.Aplicacao.Analise.Relatorios.CentralDeRelatorios(dados, usuario, relogio,
+            new CDML.Aplicacao.Financeiro.Particular.LeiturasDoParticular(dados, usuario, relogio),
+            new CDML.Aplicacao.Financeiro.Servicos.RelatoriosDoFinanceiro(dados, usuario, relogio, _calendario),
+            new CDML.Aplicacao.Faturamento.Servicos.ConsultasDoFaturamento(dados, usuario, relogio),
+            new CDML.Aplicacao.Recepcao.Retencao.ServicoDaRetencao(dados, usuario, relogio, _calendario, new WhatsAppDaPrevia.EnvioDaPrevia()));
+    }
+
     private static IGeradorDePix Pix(IServiceProvider sp) => sp.GetService<IGeradorDePix>() ?? new CDML.Integracoes.Pix.GeradorDePixEstatico();
 
     private (DadosEmMemoria, IUsuarioAtual, IRelogio) Partes(IServiceProvider sp)
