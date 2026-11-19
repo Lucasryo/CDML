@@ -133,6 +133,22 @@ public partial class ConsultorioNoBancoTests
     }
 
     [FatoComBanco]
+    public async Task C22_a_gestante_marcada_na_chegada_aparece_no_cabecalho_do_atendimento()
+    {
+        // Bot Consultório (19/11): "Gestante" no Meu dia e na triagem, mas nada no atendimento na hora de prescrever.
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        Recepcao(c);
+        var marcado = await a.Servico<IServicoDaAgenda>().MarcarAsync(new DadosDoAgendamento(c.Paciente, c.Profissional, Hoje, new TimeOnly(14, 0), TipoDeAgendamento.Consulta, null));
+        (await a.Servico<IServicoDoAtendimento>().RegistrarChegadaAsync(marcado.Valor!.AgendamentoId,
+            new ConferenciaDaChegada("(11) 90000-0002", null, null, Prioridade: CondicaoDePrioridade.Gestante | CondicaoDePrioridade.MobilidadeReduzida))).Sucesso.Should().BeTrue();
+
+        Dra(c);
+        var id = (await Atos(a).IniciarAsync(marcado.Valor.AgendamentoId)).Valor;
+        (await Leituras(a).AtendimentoAsync(id))!.Condicoes.Should().Equal(["Gestante"], "o que importa a quem prescreve; a mobilidade é só da fila");
+    }
+
+    [FatoComBanco]
     public async Task Particular_do_chamado_a_finalizacao_deixa_a_cobranca_no_balcao_num_salvamento()
     {
         var c = await CenarioAsync();

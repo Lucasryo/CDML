@@ -172,7 +172,8 @@ public sealed record AtendimentoNaTela(
     IReadOnlyList<AtestadoNaTela> Atestados,
     IReadOnlyList<PedidoDeExameNaTela> Exames,
     IReadOnlyList<AnexoNaTela> Anexos,
-    bool PodeEditar)
+    bool PodeEditar,
+    IReadOnlyList<string>? Condicoes = null)
 {
     /// <summary>Depois de finalizada, a evolução não muda: a correção entra como adendo.</summary>
     public bool Finalizado => Situacao == SituacaoDoAtendimentoClinico.Finalizado;
