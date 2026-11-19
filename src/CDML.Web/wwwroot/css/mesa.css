@@ -56,9 +56,17 @@
 .linha-tempo__nome > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .linha-tempo__raia { position: relative; height: var(--controle-40); border-radius: var(--raio-8); background: var(--cor-superficie-2); }
 .linha-tempo__fora { display: flex; align-items: center; height: 100%; padding: 0 var(--esp-8); font: var(--tipo-meta); color: var(--cor-texto-suave); }
-.trecho { position: absolute; top: var(--esp-4); bottom: var(--esp-4); left: var(--ini); width: var(--larg); min-width: var(--esp-4); padding: 0 var(--esp-4); overflow: hidden;
-  border: 0; border-radius: var(--raio-4); font: var(--tipo-meta); line-height: var(--linha-32); white-space: nowrap; text-overflow: ellipsis; text-align: left; cursor: pointer;
+.trecho { position: absolute; top: var(--esp-4); bottom: var(--esp-4); left: var(--ini); width: var(--larg); min-width: var(--esp-4); padding: 0 var(--esp-4);
+  border: 0; border-radius: var(--raio-4); font: var(--tipo-meta); line-height: var(--linha-32); white-space: nowrap; text-align: left; cursor: pointer;
   background: var(--cor-acao-suave); color: var(--cor-acao-texto); }
+/* O nome só aparece quando cabe (a tela decide pela largura); a leitura inteira (horário · paciente · situação) abre no
+   hover e no foco, acima do bloco, como um pop-out de leitura. Sem reticências. */
+.trecho__nome { display: block; overflow: hidden; }
+.trecho[data-dica]:is(:hover, :focus-visible)::after { content: attr(data-dica); position: absolute; left: 0; bottom: calc(100% + var(--esp-8)); z-index: var(--z-popout);
+  padding: var(--esp-4) var(--esp-8); border-radius: var(--raio-8); background: var(--cor-superficie); border: var(--traco-1) solid var(--cor-borda);
+  box-shadow: var(--sombra-popout); color: var(--cor-texto); font: var(--tipo-meta); text-decoration: none; white-space: nowrap; pointer-events: none; }
+.linha-tempo__hora--primeira { transform: none; }
+.linha-tempo__hora--ultima { transform: translateX(-100%); }
 .trecho:focus-visible { outline: var(--traco-2) solid var(--cor-foco); outline-offset: var(--traco-1); z-index: var(--z-topo); }
 .trecho--chegou { background: var(--cor-atencao-fundo); color: var(--cor-atencao-texto); }
 .trecho--ematendimento { background: var(--cor-acao); color: var(--cor-sobre-acao); }
