@@ -14,7 +14,9 @@ set "ENDERECO=http://localhost:5117"
 
 if not exist "%DADOS%" mkdir "%DADOS%"
 
+set "BANCO_NOVO="
 if exist "%PGDATA%\PG_VERSION" goto banco_pronto
+set "BANCO_NOVO=1"
 echo Preparando o banco de dados. Só na primeira vez, leva uns segundos...
 "%PG%\initdb.exe" -D "%PGDATA%" -U cdml -A trust -E UTF8 --no-locale > "%DADOS%\preparo-do-banco.log" 2>&1
 if errorlevel 1 goto erro_preparo
@@ -33,9 +35,27 @@ if not errorlevel 1 goto base_existe
 if errorlevel 1 goto erro_banco
 :base_existe
 
+rem Cópia de segurança antes de mexer nas tabelas: uma por dia, na primeira abertura; e sempre que o pacote é de outra
+rem versão (aí, sem cópia, não atualiza). Banco recém-criado não tem o que guardar.
+if defined BANCO_NOVO goto copia_pronta
+set "VERSAO_DO_PACOTE="
+if exist "%RAIZ%VERSAO.txt" for /f "usebackq delims=" %%v in ("%RAIZ%VERSAO.txt") do set "VERSAO_DO_PACOTE=%%v"
+set "VERSAO_DO_BANCO="
+if exist "%DADOS%\versao-do-banco.txt" for /f "usebackq delims=" %%v in ("%DADOS%\versao-do-banco.txt") do set "VERSAO_DO_BANCO=%%v"
+if "%VERSAO_DO_PACOTE%"=="%VERSAO_DO_BANCO%" goto copia_diaria
+echo Versão nova do CDML. Fazendo a cópia de segurança antes de atualizar as tabelas...
+call "%RAIZ%copia-de-seguranca.cmd" fazer
+if errorlevel 1 goto erro_copia_antes
+goto copia_pronta
+:copia_diaria
+call "%RAIZ%copia-de-seguranca.cmd" diaria
+if errorlevel 1 echo AVISO: a cópia de segurança de hoje falhou. O sistema abre assim mesmo; rode "Fazer copia de seguranca.bat" depois.
+:copia_pronta
+
 echo Conferindo as tabelas...
 "%PG%\psql.exe" -h 127.0.0.1 -p %PORTA_BANCO% -U cdml -d cdml -v ON_ERROR_STOP=1 -q -f "%RAIZ%banco.sql" > "%DADOS%\atualizacao-do-banco.log" 2>&1
 if errorlevel 1 goto erro_tabelas
+if exist "%RAIZ%VERSAO.txt" copy /y "%RAIZ%VERSAO.txt" "%DADOS%\versao-do-banco.txt" >nul
 
 set "ConnectionStrings__Clinica=Host=127.0.0.1;Port=%PORTA_BANCO%;Database=cdml;Username=cdml"
 set "ASPNETCORE_ENVIRONMENT=Demonstracao"
@@ -79,6 +99,10 @@ echo Se outra cópia estiver aberta, feche-a e rode "Parar CDML.bat" antes.
 goto pausa
 :erro_tabelas
 echo Não consegui preparar as tabelas. O detalhe está em "%DADOS%\atualizacao-do-banco.log".
+goto pausa
+:erro_copia_antes
+echo A versão nova não foi aplicada: sem a cópia de segurança, não mexo nas tabelas.
+echo Resolva o aviso acima e abra de novo. A versão anterior do pacote continua funcionando com estes dados.
 goto pausa
 :erro_acesso
 echo Não consegui criar o acesso da gestora. O detalhe está em "%DADOS%\primeiro-acesso.txt".

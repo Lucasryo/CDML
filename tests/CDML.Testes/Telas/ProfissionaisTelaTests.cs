@@ -41,6 +41,18 @@ public class ProfissionaisTelaTests : ContextoDasTelas
     }
 
     [Fact]
+    public void O_cadastro_abre_no_popout_grande_com_a_miniatura_e_nunca_no_painel_lateral()
+    {
+        var t = Abrir();
+        t.Find("[data-acao=novo-profissional]").Click();
+        Esperar(t, () => t.FindAll("#pr-nome").Count == 1);
+
+        var janela = t.Find("[data-flutuante=profissional]");
+        janela.ClassList.Should().Contain("modal--detalhe").And.Contain("modal--acao").And.NotContain("lateral");
+        janela.QuerySelector(".flutua__miniatura").Should().NotBeNull();
+    }
+
+    [Fact]
     public void Recusas_do_servico_aparecem_junto_do_campo_e_o_cadastro_entra_na_lista()
     {
         var t = Abrir();

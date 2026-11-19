@@ -167,3 +167,8 @@ button.livre:hover, .livre:focus-visible, .livre[aria-expanded="true"] { border-
 .pagina:has(.grade-agenda) { padding-bottom: var(--esp-16); }
 .pagina .linha-de-numeros + .grade-agenda, .pagina .linha-de-numeros + .aviso + .grade-agenda { margin-top: calc(-1 * var(--esp-8)); }
 .grade-agenda__canto, .grade-agenda__cab { position: sticky; top: 0; }
+/* Próximos bloqueios e feriados (pop-out de Bloquear horário): o nome e as datas quebram a linha, nunca com reticências
+   (dado cortado reprova, padrao-do-dono 1; QA de design do #78). */
+.lista-simples--quebra .celula { max-width: none; flex: 1; }
+.lista-simples--quebra .celula > span { white-space: normal; overflow: visible; }
+.lista-simples--quebra > li { padding: var(--esp-8) 0; }

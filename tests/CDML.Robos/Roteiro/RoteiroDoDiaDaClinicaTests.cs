@@ -7,7 +7,7 @@ namespace CDML.Robos.Roteiro;
 
 /// <summary>
 /// "O dia da clínica", por perfil e PELO MENU (trilho e painel do módulo, como a pessoa), sobre a prévia: a recepção cadastra,
-/// agenda, registra a chegada e cobra; o médico chama, atende, escreve a evolução, a receita e o atestado, pede o retorno e
+/// agenda, registra a chegada e cobra; a enfermagem tria (sinais vitais, queixa e risco); o médico chama, atende, escreve a evolução, a receita e o atestado, pede o retorno e
 /// finaliza; a recepção marca o retorno; o caixa fecha; o gestor vê repasses e indicadores. Cada etapa que falha vira achado no
 /// relatório (com captura e passos) e o dia segue, para a varredura mostrar todos os defeitos de uma vez.
 /// </summary>
@@ -15,6 +15,10 @@ public sealed partial class RoteiroDoDiaDaClinicaTests(AmbienteDosRobos ambiente
 {
     private const string Robo = "Roteiro · o dia da clínica";
     private static readonly string[] CamposDaContagem = ["#fc-dinheiro", "#fc-pix", "#fc-debito", "#fc-credito"];
+
+    /// <summary>Sinais de adulto sem alarme: a classificação sugerida é a mais leve, e assinar não pede justificativa.</summary>
+    private static readonly (string Campo, string Valor)[] SinaisNormais =
+        [("#tr-pas", "120"), ("#tr-pad", "80"), ("#tr-fc", "78"), ("#tr-fr", "16"), ("#tr-temp", "36,7"), ("#tr-sat", "98"), ("#tr-dor", "2")];
 
     [FatoDoRoteiro]
     public Task O_dia_da_clinica_por_perfil_pelo_menu() => RodarAsync(Robo, async s =>
@@ -165,6 +169,48 @@ public sealed partial class RoteiroDoDiaDaClinicaTests(AmbienteDosRobos ambiente
             await Expect(receber).ToBeHiddenAsync();
             await Ajuda.FecharDetalheAsync(p);
         }, "recepção cadastra");
+
+        // ───── 1b. Enfermagem tria quem chegou (perfil Enfermagem, Consultório > Triagem) ─────
+        // A prévia tem a fila fictícia da triagem (TriagemDaPrevia: quatro chegadas, uma já triada), separada da agenda da
+        // prévia; por isso a enfermagem tria a primeira pessoa ainda sem triagem, não a paciente que a recepção cadastrou.
+        // Não depende das etapas anteriores: o médico segue mesmo se a triagem falhar.
+        await Etapa("enfermagem tria", async () =>
+        {
+            await PerfilAsync(s, "enfermagem");
+            await Menu.IrAsync(s, "Consultório", "Triagem");
+            await Expect(p.Locator("main h1")).ToContainTextAsync("Triagem");
+            await Expect(p.Locator("tbody tr[data-triagem]").First).ToBeVisibleAsync();
+            await s.EsperarAsync();
+            var semTriagem = p.Locator("tbody tr[data-triagem='sem-triagem']");
+            var eraNova = await semTriagem.CountAsync() > 0;
+            var escolhida = (eraNova ? semTriagem : p.Locator("tbody tr[data-triagem]")).First;
+            var paciente = (await escolhida.Locator("[data-paciente]").InnerTextAsync()).Trim();
+            s.Passo($"abrir {paciente} ({(eraNova ? "sem triagem" : "já triado: refaz")})");
+            await escolhida.ClickAsync();
+            var detalhe = p.Locator("[data-detalhe-grande]");
+            await Expect(detalhe.Locator("[data-form-triagem]")).ToBeVisibleAsync();
+
+            s.Passo("sinais vitais normais e a queixa");
+            foreach (var (campo, valor) in SinaisNormais)
+            {
+                await detalhe.Locator(campo).FillAsync(valor);
+                await detalhe.Locator(campo).PressAsync("Tab");
+            }
+
+            await detalhe.Locator("#tr-queixa").FillAsync("Dor de cabeça há 3 dias");
+            await detalhe.Locator("#tr-queixa").PressAsync("Tab");
+
+            s.Passo("assinar com a classificação que o sistema sugeriu");
+            var assinar = detalhe.Locator("[data-acao=gravar-triagem]");
+            await Expect(assinar).ToBeEnabledAsync();
+            await assinar.ClickAsync();
+            // Estado mudou: o detalhe passa a dizer quem triou e quando, e a linha sai de "Sem triagem".
+            await Expect(detalhe.Locator("[data-triagem-anterior]")).ToBeVisibleAsync(new() { Timeout = 10_000 });
+            await Expect(detalhe.Locator("[data-recusa]")).ToHaveCountAsync(0);
+            await Ajuda.FecharDetalheAsync(p);
+            await Expect(p.Locator("tbody tr[data-triagem]").Filter(new() { HasText = paciente }).First)
+                .Not.ToHaveAttributeAsync("data-triagem", "sem-triagem");
+        });
 
         // ───── 2. Médico: chama, atende, evolução, receita, atestado, retorno e finaliza ─────
         await Etapa("médico atende e finaliza", async () =>

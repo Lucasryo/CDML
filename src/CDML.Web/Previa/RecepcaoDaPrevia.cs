@@ -151,6 +151,34 @@ public sealed partial class RecepcaoDaPrevia
         return new TabelaDoParticularSobreOMotor(new ServicoDaTabelaDoParticular(dados, usuario, relogio));
     }
 
+    /// <summary>
+    /// A central de relatórios na prévia: o motor de verdade (CentralDeRelatorios e as leituras que ela reusa) sobre os mesmos
+    /// dados fictícios. Sem a régua (ela mora no registro da cobrança): o atraso vem da leitura do financeiro.
+    /// </summary>
+    public CDML.Aplicacao.Analise.Relatorios.ICentralDeRelatorios Relatorios(IServiceProvider sp)
+    {
+        var (dados, usuario, relogio) = Partes(sp);
+        return new CDML.Aplicacao.Analise.Relatorios.CentralDeRelatorios(dados, usuario, relogio,
+            new CDML.Aplicacao.Financeiro.Particular.LeiturasDoParticular(dados, usuario, relogio),
+            new CDML.Aplicacao.Financeiro.Servicos.RelatoriosDoFinanceiro(dados, usuario, relogio, _calendario),
+            new CDML.Aplicacao.Faturamento.Servicos.ConsultasDoFaturamento(dados, usuario, relogio),
+            new CDML.Aplicacao.Recepcao.Retencao.ServicoDaRetencao(dados, usuario, relogio, _calendario, new WhatsAppDaPrevia.EnvioDaPrevia()));
+    }
+
+    /// <summary>O estoque na prévia: o motor de verdade sobre os insumos fictícios.</summary>
+    public CDML.Aplicacao.Financeiro.Estoque.ServicoDeEstoque Estoque(IServiceProvider sp)
+    {
+        var (dados, usuario, relogio) = Partes(sp);
+        return new CDML.Aplicacao.Financeiro.Estoque.ServicoDeEstoque(dados, usuario, relogio);
+    }
+
+    /// <summary>A NFS-e na prévia: o motor de verdade sobre os pagamentos fictícios.</summary>
+    public CDML.Aplicacao.Financeiro.Nfse.IServicoDaNfse Nfse(IServiceProvider sp)
+    {
+        var (dados, usuario, relogio) = Partes(sp);
+        return new CDML.Aplicacao.Financeiro.Nfse.ServicoDaNfse(dados, usuario, relogio);
+    }
+
     private static IGeradorDePix Pix(IServiceProvider sp) => sp.GetService<IGeradorDePix>() ?? new CDML.Integracoes.Pix.GeradorDePixEstatico();
 
     private (DadosEmMemoria, IUsuarioAtual, IRelogio) Partes(IServiceProvider sp)
@@ -164,6 +192,8 @@ public sealed partial class RecepcaoDaPrevia
                 BalcaoDaPrevia.Semear(_dados, relogio.Hoje, _calendario, Pix(sp));
                 SemearAniversarios(_dados, relogio.Hoje, relogio.Agora);
                 RecibosDaPrevia.Semear(_dados, relogio.Hoje);
+                EstoqueDaPrevia.Semear(_dados, relogio.Hoje, relogio.Agora);
+                _dados.Por(ConfiguracaoDaNfse.Definir(null, "4.01", "040101", 2m, "Serviço médico: {atendimento}", new Autor(null, "Joana Exemplo"), relogio.Agora));
             }
         }
 
