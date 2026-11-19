@@ -156,11 +156,11 @@ public class FluxosDasTelasTests : ContextoDasTelas
         Pronto(t);
         var antes = Services.GetRequiredService<CDML.Web.Previa.BancoDaPrevia>().Contas.Count;
         t.Find("[data-acao=lancar]").Click();
-        Esperar(t, () => t.FindAll("#l-credor option").Count > 1);
+        Esperar(t, () => t.FindAll("#l-credor").Count == 1);
 
-        Escolher(t, "#l-credor", "Distribuidora Medilar");
+        EscolherNoChip(t, "l-credor", "Distribuidora Medilar");
         t.Find("#l-desc").Input("Manutenção anual do autoclave");
-        Escolher(t, "#l-cat", "Equipamentos");
+        EscolherNoChip(t, "l-cat", "Equipamentos");
         t.Find("#l-valor").Change("3.500,00");
         Escolher(t, "#l-vezes", "3 vezes");
         t.Find("#l-venc").Change("10/12/2026");
