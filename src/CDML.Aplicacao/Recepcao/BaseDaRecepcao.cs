@@ -124,6 +124,12 @@ public abstract class BaseDaRecepcao(IDadosDoFinanceiro dados, IUsuarioAtual usu
         var particulares = linhas.Where(l => l.A.ConvenioId == null).Select(l => l.A.Id).ToList();
         var pagos = particulares.Count == 0 ? [] : (await Dados.ListarAsync(Dados.Ler<RecebimentoNoBalcao>()
             .Where(r => particulares.Contains(r.AgendamentoId) && r.EstornadoEm == null).Select(r => r.AgendamentoId), ct).ConfigureAwait(false)).ToHashSet();
+        // O extra que o médico acrescentou (rodada v13): a conta do extra do atendimento, ainda com saldo, se recebe na saída.
+        var chavesDoExtra = particulares.ToDictionary(ServicoDoBalcao.ChaveDoExtra, id => id);
+        var chaves = chavesDoExtra.Keys.ToList();
+        var comExtra = chaves.Count == 0 ? [] : (await Dados.ListarAsync(Dados.Ler<CDML.Dominio.Financeiro.Titulo>()
+            .Where(t => t.ChaveDeOrigem != null && chaves.Contains(t.ChaveDeOrigem) && t.CanceladoEm == null), ct).ConfigureAwait(false))
+            .Where(t => t.Parcelas.Sum(p => p.Saldo) > 0m).Select(t => chavesDoExtra[t.ChaveDeOrigem!]).ToHashSet();
         var hoje = Hoje;
         return linhas
             .OrderBy(l => l.A.Data).ThenBy(l => l.A.Inicio).ThenBy(l => l.Profissional, StringComparer.Create(PtBr, true))
@@ -135,7 +141,7 @@ public abstract class BaseDaRecepcao(IDadosDoFinanceiro dados, IUsuarioAtual usu
                     a.Tipo, a.ConvenioId, a.ConvenioId is { } cv ? convenios.GetValueOrDefault(cv) : null, a.Encaixe, a.Situacao, a.ConfirmadoEm, a.ChegouEm,
                     a.AtendimentoIniciadoEm, a.AtendidoEm, a.Guia, a.MotivoDaGuiaPendente, a.MotivoDoCancelamento, a.CanceladoPorNome, aviso, a.Observacao, a.Remarcacoes,
                     a.SemHorario, a.Prioridade, RegrasDaFila.Nivel(l.Nascimento, a.Prioridade, hoje), RegrasDaFila.Motivos(l.Nascimento, a.Prioridade, hoje),
-                    a.ChamadoEm, a.SalaId is { } sala ? salas.GetValueOrDefault(sala) : null, a.Chamadas, a.SaiuEm, pagos.Contains(a.Id));
+                    a.ChamadoEm, a.SalaId is { } sala ? salas.GetValueOrDefault(sala) : null, a.Chamadas, a.SaiuEm, pagos.Contains(a.Id), comExtra.Contains(a.Id));
             })
             .ToList();
     }

@@ -155,7 +155,12 @@
                 <td class="acao-na-linha" @onclick:stopPropagation="true">
                     @* Rodada v13: quem está a receber tem UMA ação, "Receber" (antes da chegada, abre a conferência com o recebimento
                        embaixo; depois, o recebimento). O pagamento vem antes de chamar. *@
-                    @if (ReceberNaLinha(a))
+                    @if (ReceberExtra(a))
+                    {
+                        @* Rodada v13: o que o médico acrescentou se recebe na saída. *@
+                        <Botao Tipo="texto" Compacto="true" OnClick="() => SelecionarAsync(a)" RotuloAcessivel="@($"Receber o extra de {a.Paciente}")" data-acao-rapida="receber-extra">Receber extra</Botao>
+                    }
+                    else if (ReceberNaLinha(a))
                     {
                         <Botao Tipo="texto" Compacto="true" OnClick="() => ReceberDaLinhaAsync(a)" RotuloAcessivel="@($"Receber de {a.Paciente}")" data-acao-rapida="receber">Receber</Botao>
                     }
@@ -175,7 +180,7 @@
             <ApoioDoDetalhe Context="a"><Selo Texto="@RotulosDaRecepcao.De(a.Situacao)" Tipo="@RotulosDaRecepcao.Tom(a.Situacao)" /><span class="suave t-12">@(a.SemHorario ? "Sem horário" : RotulosDaRecepcao.Hora(a.Inicio)) com @a.Profissional</span></ApoioDoDetalhe>
             <MiniaturaDoDetalhe Context="a">@TitulosDoPopout.Iniciais(a.Paciente)</MiniaturaDoDetalhe>
             <RodapeDoDetalhe Context="a">
-                @foreach (var acao in Acoes(a).Reverse().Where(x => !(x.Chave == "chegada" && ReceberNaChegada(a))))
+                @foreach (var acao in Acoes(a).Reverse().Where(x => !(x.Chave == "chegada" && ReceberNaChegada(a)) && !(x.Chave == "saida" && ReceberExtra(a))))
                 {
                     <Botao Tipo="@acao.Tipo" OnClick="acao.Fazer" Href="@acao.Href" RotuloAoGravar="@acao.Gravando" Feito="@(acao.Tipo == "principal" ? _feito : null)" data-acao="@acao.Chave">@acao.Rotulo</Botao>
                 }
@@ -244,6 +249,16 @@
                 else if (a.AvisoDeCarteirinha is { } aviso && a.Aberto)
                 {
                     <Aviso Tipo="atencao">@aviso</Aviso>
+                }
+                @if (ReceberExtra(a))
+                {
+                    @* Saída (rodada v13, desenho §3): o extra do médico já listado; recebe e dá saída num ato. Sem pagar, o extra
+                       continua como conta a receber do paciente (régua), não some. *@
+                    <section class="pilha g-8" aria-label="Receber o extra na saída" data-receber-extra>
+                        <ReceberNoBalcao AgendamentoId="@a.AgendamentoId" Paciente="@a.Paciente" Embutido="true"
+                                         RotuloDaAcao="@(t => $"Receber {t} e dar saída")" RotuloDoCancelar="Dar saída sem receber"
+                                         OnRecebido="() => DarSaidaAsync(a, pago: true)" OnFechar="() => DarSaidaAsync(a, pago: false)" />
+                    </section>
                 }
                 @if (a.Situacao is SituacaoDoAgendamento.Chegou or SituacaoDoAgendamento.EmAtendimento && Usuario.Pode(P.Chamar) && _salas.Count > 0)
                 {
@@ -633,6 +648,17 @@
         TrocarAba(aba);
         _numeroAberto = null;
         await SelecionarAsync(a);
+    }
+
+    /// <summary>O extra que o médico acrescentou, ainda a receber: a recepção recebe na saída (rodada v13).</summary>
+    private bool ReceberExtra(AgendamentoNaTela a) => a.ExtraAReceber && a.Data == Relogio.Hoje && a.SaiuEm is null && Usuario.Pode(P.ReceberNoBalcao)
+        && a.Situacao is SituacaoDoAgendamento.Atendido or SituacaoDoAgendamento.EmAtendimento;
+
+    /// <summary>Depois do extra (recebido ou não): a saída; quem não pagou fica com a conta a receber.</summary>
+    private async Task DarSaidaAsync(AgendamentoNaTela a, bool pago)
+    {
+        if (a.Situacao != SituacaoDoAgendamento.Atendido) { await CarregarAsync(); return; }
+        await AgirAsync(a, () => Fila.RegistrarSaidaAsync(a.AgendamentoId), pago ? "Extra recebido e saída registrada" : "Saída registrada · extra a receber", null);
     }
 
     /// <summary>A linha a receber de hoje tem uma ação só, "Receber" (UX, R2; desenho v13 §2).</summary>
