@@ -4,12 +4,15 @@
 @inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
 @inject IContasAPagar Servico
 @inject ICadastros Cadastros
+@inject ISugestoesDoLancamento Sugestoes
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject Notificacoes Notificacoes
 @inject ILogger<Recorrentes> Log
 @* Contas recorrentes no desenho da v6: título com o "?", faixa de indicadores com fio, filtros de situação com contagem
    e a lista em tabela com fio. Cadastradas uma vez, lançadas sozinhas a cada período, em aberto. UMA ação principal:
-   nova conta recorrente; pausar e reativar são botões de texto na linha. A tela só desenha. *@
+   nova conta recorrente; pausar e reativar são botões de texto na linha. Na nova, credor e categoria são pop-outs de
+   escolha com busca e cadastro na hora, e o credor traz o que a última conta dele diz (como em Contas a pagar).
+   A tela só desenha. *@
 
 <PageTitle>Contas recorrentes · CDML</PageTitle>
 <header class="painel-cab">
@@ -74,24 +77,50 @@
 }
 
 @* ---------- Nova conta recorrente ---------- *@
-<Flutuante Aberto="_recorrente" OnFechar="() => _recorrente = false" Id="recorrente" Tipo="modal modal--acao modal--detalhe" Titulo="Nova conta recorrente" Subtitulo="Lançada sozinha a cada período, em aberto, para conferência e pagamento.">
-    <Miniatura><Icone Nome="calendario" /></Miniatura>
+<Flutuante Aberto="_recorrente" OnFechar="FecharRecorrente" Id="recorrente" Tipo="modal modal--acao modal--detalhe" Titulo="@(_cadastro is null ? "Nova conta recorrente" : TituloDoCadastro)"
+           Subtitulo="@(_cadastro is null ? "Lançada sozinha a cada período, em aberto, para conferência e pagamento." : "Salvo, volta para a conta já escolhido. O que você digitou na conta fica.")">
+    <Miniatura><Icone Nome="@(_cadastro is null ? "calendario" : "mais")" /></Miniatura>
     <ChildContent>
+        @if (_cadastro is { } qual)
+        {
+            <CadastroNaHora @ref="_cadastroNaHora" @key="_chaveDoCadastro" Tipo="qual" Nome="@_nomeDoCadastro" Papel="PapelDaContraparte.Fornecedor"
+                            TipoDaCategoria="TipoDeCategoria.Despesa" Grupos="_grupos" AoCriar="CadastradoAsync" />
+        }
+        else if (_falhaNasListas is { } falhou)
+        {
+            <FalhaAoCarregar Titulo="Falha ao carregar os cadastros" Texto="Credores e categorias não foram lidos. Nada foi criado." OnTentarDeNovo="TentarListasAsync" Quando="falhou" />
+        }
+        else
+        {
         @if (_rRecorrente is { Ok: false } r) {<Aviso Tipo="erro"><strong>@r.Mensagem</strong></Aviso>}
         <div class="grade grade--2">
-            <CampoSelecao Rotulo="Credor" Id="r-credor" Opcoes="_credores" @bind-Valor="_rCredor" Erro="@_rRecorrente?.Erro(nameof(ComandoDeRecorrente.CredorId))" data-foco />
+            <CampoEscolha Rotulo="Credor" Id="r-credor" Opcoes="_credores" Valor="@_rCredor" ValorChanged="EscolherCredorAsync" Busca="true"
+                          Escolha="Escolha quem recebe" Procurar="Nome, CPF ou CNPJ" Vazio="Nenhum credor cadastrado" MostrarApoioNoCampo="true"
+                          Erro="@_rRecorrente?.Erro(nameof(ComandoDeRecorrente.CredorId))" Dica="@_dicaDoCredor"
+                          AoCadastrar="CadastrarCredor" RotuloDoCadastro="Cadastrar" data-foco />
             <CampoTexto Rotulo="Descrição" Id="r-desc" @bind-Valor="_rDescricao" Exemplo="Aluguel da sala" Erro="@_rRecorrente?.Erro(nameof(ComandoDeRecorrente.Descricao))" />
         </div>
-        <CampoSelecao Rotulo="Categoria" Id="r-cat" Opcoes="_categorias" @bind-Valor="_rCategoria" Erro="@_rRecorrente?.Erro(nameof(ComandoDeRecorrente.CategoriaId))" />
+        <CampoEscolha Rotulo="Categoria" Id="r-cat" Opcoes="_categorias" Valor="@_rCategoria" ValorChanged="v => _rCategoria = v" Busca="true"
+                      Escolha="Escolha a categoria" Procurar="Nome ou grupo" Vazio="O plano de contas não tem categoria de despesa"
+                      Erro="@_rRecorrente?.Erro(nameof(ComandoDeRecorrente.CategoriaId))" AoCadastrar="CadastrarCategoria" RotuloDoCadastro="Cadastrar categoria" />
         <div class="grade grade--3">
             <CampoDinheiro Rotulo="Valor" Id="r-valor" @bind-Valor="_rValor" Erro="@_rRecorrente?.Erro(nameof(ComandoDeRecorrente.Valor))" />
             <CampoTexto Rotulo="Dia do vencimento" Id="r-dia" @bind-Valor="_rDia" Numerico="true" Maximo="2" Erro="@_rRecorrente?.Erro(nameof(ComandoDeRecorrente.DiaDoVencimento))" />
             <CampoSelecao Rotulo="Repete" Id="r-freq" Opcoes="Frequencias" @bind-Valor="_rFrequencia" />
         </div>
+        }
     </ChildContent>
     <Rodape>
-        <Botao OnClick="() => _recorrente = false">Cancelar</Botao>
-        <Botao Tipo="principal" OnClick="CriarRecorrenteAsync" data-acao="confirmar-recorrente">Criar conta recorrente</Botao>
+        @if (_cadastro is not null)
+        {
+            <Botao OnClick="VoltarDoCadastro" data-acao="voltar-do-cadastro">Voltar à conta</Botao>
+            <Botao Tipo="principal" Icone="check" OnClick="SalvarCadastroAsync" RotuloAoGravar="Cadastrando…" data-acao="cadastrar-e-usar">Cadastrar e usar</Botao>
+        }
+        else
+        {
+            <Botao OnClick="() => _recorrente = false">Cancelar</Botao>
+            <Botao Tipo="principal" OnClick="CriarRecorrenteAsync" Desabilitado="_falhaNasListas is not null" data-acao="confirmar-recorrente">Criar conta recorrente</Botao>
+        }
     </Rodape>
 </Flutuante>
 
@@ -109,7 +138,15 @@
 
     private string _filtro = "todas";
     private readonly Leitura<IReadOnlyList<ContaRecorrente>> _recorrentes = new();
-    private List<Opcao> _credores = [], _categorias = [];
+    private IReadOnlyList<OpcaoDeEscolha> _credores = [], _categorias = [];
+    private IReadOnlyList<string> _grupos = [];
+    private DateTimeOffset? _falhaNasListas;
+    private string? _dicaDoCredor, _autoDescricao, _autoCategoria;
+    private decimal? _autoValor;
+    private CadastroNaHora.Cadastro? _cadastro;
+    private CadastroNaHora? _cadastroNaHora;
+    private string? _nomeDoCadastro;
+    private int _chaveDoCadastro;
     private bool _recorrente;
     private string? _rCredor, _rDescricao, _rCategoria, _rDia, _rFrequencia = nameof(FrequenciaDaRecorrencia.Mensal);
     private decimal? _rValor;
@@ -124,12 +161,86 @@
     private Task CarregarRecorrentesAsync() => _recorrentes.CarregarAsync(ct => Servico.RecorrentesAsync(ct), r => r.Count == 0,
         () => Relogio.Agora, ex => Log.LogError(ex, "Contas recorrentes: leitura falhou"));
 
+    /// <summary>Credores (sem paciente e convênio), com os usados por último no topo, e as categorias de despesa. Um depois do outro.</summary>
+    private async Task CarregarListasAsync()
+    {
+        var credores = (await Cadastros.ContrapartesAsync(string.Empty)).Where(c => c.Papel != PapelDaContraparte.Cliente).ToList();
+        IReadOnlyList<Guid> recentes = [];
+        try { recentes = await Sugestoes.RecentesAsync(aPagar: true, EscolhaDoLancamento.Recentes); }
+#pragma warning disable CA1031 // os recentes são apoio: a lista continua por tipo
+        catch (Exception ex) { Log.LogWarning(ex, "Contas recorrentes: leitura dos credores recentes falhou"); }
+#pragma warning restore CA1031
+        _credores = EscolhaDoLancamento.Contrapartes(credores, recentes, EscolhaDoLancamento.OrdemParaPagar);
+        var categorias = await Cadastros.CategoriasAsync();
+        _categorias = EscolhaDoLancamento.Categorias(categorias, TipoDeCategoria.Despesa);
+        _grupos = EscolhaDoLancamento.Grupos(categorias, TipoDeCategoria.Despesa);
+    }
+
+    private async Task<bool> LerListasAsync()
+    {
+        try { await CarregarListasAsync(); _falhaNasListas = null; return true; }
+#pragma warning disable CA1031 // a falha aparece na janela, com cara de falha
+        catch (Exception ex) { Log.LogError(ex, "Contas recorrentes: leitura dos cadastros falhou"); _falhaNasListas = Relogio.Agora; return false; }
+#pragma warning restore CA1031
+    }
+
+    private Task TentarListasAsync() => LerListasAsync();
+
     private async Task AbrirRecorrenteAsync()
     {
-        _credores = (await Cadastros.ContrapartesAsync(string.Empty)).Where(c => c.Ativa && c.Papel != PapelDaContraparte.Cliente).Select(c => new Opcao(c.Id.ToString(), c.Nome)).ToList();
-        _categorias = (await Cadastros.CategoriasAsync()).Where(c => c.Ativa && c.Tipo == TipoDeCategoria.Despesa).Select(c => new Opcao(c.Id.ToString(), $"{c.Grupo} · {c.Nome}")).ToList();
         _rCredor = _rDescricao = _rCategoria = _rDia = null; _rValor = null; _rRecorrente = null; _rFrequencia = nameof(FrequenciaDaRecorrencia.Mensal);
+        _dicaDoCredor = _autoDescricao = _autoCategoria = null; _autoValor = null; _cadastro = null;
+        await LerListasAsync();
         _recorrente = true;
+    }
+
+    private void FecharRecorrente()
+    {
+        if (_cadastro is not null) VoltarDoCadastro();
+        else _recorrente = false;
+    }
+
+    /// <summary>O credor escolhido traz descrição, categoria e valor da última conta dele; só no campo vazio ou ainda autopreenchido.</summary>
+    private async Task EscolherCredorAsync(string? valor)
+    {
+        _rCredor = valor;
+        _dicaDoCredor = null;
+        SugestaoDoLancamento? s = null;
+        if (Guid.TryParse(valor, out var id))
+        {
+            try { s = await Sugestoes.UltimaContaAsync(id, aPagar: true); }
+#pragma warning disable CA1031 // a sugestão é apoio: sem ela, os campos ficam como estão
+            catch (Exception ex) { Log.LogWarning(ex, "Contas recorrentes: leitura da última conta do credor falhou"); }
+#pragma warning restore CA1031
+        }
+        var categoria = s?.CategoriaId is { } c && _categorias.Any(o => o.Valor == c.ToString()) ? c.ToString() : null;
+        if (string.IsNullOrWhiteSpace(_rDescricao) || _rDescricao == _autoDescricao) _rDescricao = _autoDescricao = s?.Descricao;
+        if (string.IsNullOrEmpty(_rCategoria) || _rCategoria == _autoCategoria) _rCategoria = _autoCategoria = categoria;
+        // O valor da parcela (o total dividido): a recorrente lança uma conta por período.
+        var valor1 = s is { Parcelas: > 0 } ? Math.Round(s.ValorTotal / s.Parcelas, 2) : (decimal?)null;
+        if (_rValor is null || _rValor == _autoValor) _rValor = _autoValor = valor1;
+        if (s is not null) _dicaDoCredor = $"Preenchido como na última conta, de {Formato.Data(s.LancadaEm)}. Confira.";
+    }
+
+    private EventCallback<string> CadastrarCredor => Usuario.Pode(P.EditarCadastros) ? EventCallback.Factory.Create<string>(this, n => AbrirCadastro(CadastroNaHora.Cadastro.Contraparte, n)) : default;
+    private EventCallback<string> CadastrarCategoria => Usuario.Pode(P.Configurar) ? EventCallback.Factory.Create<string>(this, n => AbrirCadastro(CadastroNaHora.Cadastro.Categoria, n)) : default;
+
+    private string TituloDoCadastro => _cadastro == CadastroNaHora.Cadastro.Categoria ? "Nova categoria de despesa" : "Novo credor";
+
+    private void AbrirCadastro(CadastroNaHora.Cadastro qual, string nome) { _nomeDoCadastro = nome; _chaveDoCadastro++; _cadastro = qual; }
+
+    private void VoltarDoCadastro() => _cadastro = null;
+
+    private Task SalvarCadastroAsync() => _cadastroNaHora?.SalvarAsync() ?? Task.CompletedTask;
+
+    private async Task CadastradoAsync(Guid id)
+    {
+        var qual = _cadastro;
+        if (!await LerListasAsync()) { _cadastro = null; return; }
+        _cadastro = null;
+        if (qual == CadastroNaHora.Cadastro.Categoria) { Notificacoes.Sucesso("Categoria cadastrada e escolhida."); _rCategoria = id.ToString(); return; }
+        Notificacoes.Sucesso("Credor cadastrado e escolhido.");
+        await EscolherCredorAsync(id.ToString());
     }
 
     private async Task CriarRecorrenteAsync()

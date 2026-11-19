@@ -45,9 +45,9 @@ public sealed partial class RoteiroDoFechamentoEDasRecorrentesTests(AmbienteDosR
         s.Passo($"Nova conta recorrente: \"{descricao}\", R$ 275,00, todo mês");
         await p.GetByRole(AriaRole.Button, new() { Name = "Nova conta recorrente" }).ClickAsync();
         var nova = Ajuda.Janela(p, "Nova conta recorrente");
-        await nova.Locator("#r-credor").SelectOptionAsync(new SelectOptionValue { Index = 1 });
+        await Ajuda.EscolherAsync(nova, "r-credor");
         await nova.Locator("#r-desc").FillAsync(descricao);
-        await nova.Locator("#r-cat").SelectOptionAsync(new SelectOptionValue { Index = 1 });
+        await Ajuda.EscolherAsync(nova, "r-cat");
         await nova.Locator("#r-valor").FillAsync("275,00");
 
         s.Passo("dia do vencimento 40: a frase de erro aparece e nada é criado");
