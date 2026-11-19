@@ -499,7 +499,7 @@ else
         }
 
         _alertas = [];
-        _rReceita = await Servico.PrescreverAsync(a.Id, Itens(), _orientacoes);
+        _rReceita = await Servico.PrescreverAsync(a.Id, Itens(), _orientacoes, confirmouAlergia);
         _itensMudou = false;
         if (!_rReceita.Ok) return;
         Notificacoes.Sucesso(_rReceita.Mensagem);

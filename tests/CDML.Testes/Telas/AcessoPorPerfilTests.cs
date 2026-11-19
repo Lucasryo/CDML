@@ -40,7 +40,13 @@ public class AcessoPorPerfilTests : ContextoDasTelas
     private static readonly string[] Financeiro = ["Contas a receber", "Contas a pagar", "Contas recorrentes", "Conciliação", "Previsão de caixa", "Fluxo e resultado", "Repasses", "Fechamento do mês"];
 
     private const string Recepcao = " | Recepção: Recepção do dia, Agenda, Senhas, Orçamentos, Recados e pendências, Retenção, Pacientes, Caixa do balcão, Exames em parceria, Salas e painel";
-    private const string Consultorio = " | Consultório: Meu dia, Minha agenda, Documentos";
+    private const string Consultorio = " | Consultório: Meu dia, Minha agenda, Documentos, Conferir documento";
+
+    /// <summary>A recepção confere o papel que chega (atestado, receita) pelo código, sem ver o prontuário.</summary>
+    private const string ConferirNaRecepcao = " | Consultório: Conferir documento";
+
+    /// <summary>A gestão lê quem abriu o prontuário (LGPD), sem ler o prontuário.</summary>
+    private const string Gestao = " | Gestão: Quem leu o prontuário";
 
     /// <summary>Quem RECEBE recado (profissional, faturamento, financeiro, gerência) tem a porta "Recados" no Início; a recepção, não (ela tem Recados e pendências).</summary>
     private const string InicioComRecados = "Início: Início, Recados";
@@ -49,16 +55,16 @@ public class AcessoPorPerfilTests : ContextoDasTelas
     public static TheoryData<string, string> Perfis() => new()
     {
         { "Master", InicioComRecados + Recepcao + Consultorio + " | Particular: Caixa do dia, Régua de cobrança | Financeiro: " + string.Join(", ", Financeiro)
-            + " | Faturamento: " + string.Join(", ", Faturamento) + " | Análise: Indicadores"
+            + " | Faturamento: " + string.Join(", ", Faturamento) + Gestao + " | Análise: Indicadores"
             + " | Cadastros: Primeira configuração, Convênios e preços, Tabela do particular, Profissionais da clínica, Especialidades e exames, Cadastros, Usuários e acessos, Integrações" },
         // O Gerente configura o financeiro (15/11/2026): vê a Primeira configuração e as Integrações (só PIX, feriados e dados da clínica).
         { "Gerente", InicioComRecados + Recepcao + Consultorio + " | Particular: Caixa do dia, Régua de cobrança | Financeiro: " + string.Join(", ", Financeiro)
-            + " | Faturamento: " + string.Join(", ", Faturamento) + " | Análise: Indicadores"
+            + " | Faturamento: " + string.Join(", ", Faturamento) + Gestao + " | Análise: Indicadores"
             + " | Cadastros: Primeira configuração, Convênios e preços, Tabela do particular, Profissionais da clínica, Especialidades e exames, Cadastros, Integrações" },
         { "Financeiro", InicioComRecados + " | Particular: Caixa do dia, Régua de cobrança | Financeiro: " + string.Join(", ", Financeiro)
             + " | Faturamento: " + string.Join(", ", Faturamento) + " | Análise: Indicadores | Cadastros: Convênios e preços, Tabela do particular, Profissionais da clínica, Cadastros" },
         // "Gerência configura" (16/11/2026): especialidades e tipos são da gerência; a recepção não vê o módulo Cadastros.
-        { "Recepção", "Início: Início" + Recepcao },
+        { "Recepção", "Início: Início" + Recepcao + ConferirNaRecepcao },
         { "Profissional", InicioComRecados + Consultorio },
         { "Painel de chamada", "Início: Início" },
     };
@@ -131,7 +137,7 @@ public class AcessoPorPerfilTests : ContextoDasTelas
         // Ctrl K: só o Início; nenhuma ação de dinheiro.
         var m = RenderComponent<MainLayout>(p => p.Add(x => x.Body, (RenderFragment)(b => b.AddMarkupContent(0, "<h1>Conteúdo</h1>"))));
         NaFila(m, () => m.Find(".comando-gatilho").Click());
-        m.FindAll(".comando__item").Select(i => i.TextContent).Should().Equal("Início", "Recepção do dia", "Agenda", "Senhas", "Orçamentos", "Recados e pendências", "Retenção", "Pacientes", "Caixa do balcão", "Exames em parceria", "Salas e painel");
+        m.FindAll(".comando__item").Select(i => i.TextContent).Should().Equal("Início", "Recepção do dia", "Agenda", "Senhas", "Orçamentos", "Recados e pendências", "Retenção", "Pacientes", "Caixa do balcão", "Exames em parceria", "Salas e painel", "Conferir documento");
         m.Find(".comando").TextContent.Should().NotContain("R$");
     }
 
@@ -258,7 +264,7 @@ public class AcessoPorPerfilTests : ContextoDasTelas
 
         verComo.Escolher(UsuarioDaPrevia.IdFixo, "recepcao").Should().BeTrue();
         usuario.Pode(CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro.Ver).Should().BeFalse();
-        MenuDoSistema.VisiveisPara(usuario).Select(g => g.Titulo).Should().Equal("Início", "Recepção");
+        MenuDoSistema.VisiveisPara(usuario).Select(g => g.Titulo).Should().Equal("Início", "Recepção", "Consultório");
         Services.GetRequiredService<ILimiteDePermissoes>().Permite(UsuarioDaPrevia.IdFixo, CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro.Ver)
             .Should().BeFalse("a barreira por endereço consulta o mesmo teto");
 

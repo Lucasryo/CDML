@@ -103,12 +103,12 @@ public class ClinicoTelaTests : ContextoDasTelas
         var (id, paciente) = await AtendimentoAbertoAsync();
         (await Consultorio.PrescreverAsync(id, ["Paracetamol 750 mg — 1 comprimido de 8/8 h"], null)).Ok.Should().BeTrue();
 
-        var t = RenderComponent<CentralDeDocumentos>(p => p.Add(x => x.PacienteId, paciente).Add(x => x.Paciente, "Paciente").Add(x => x.PodeCancelar, true));
+        var t = RenderComponent<CDML.Web.Telas.Consultorio.Clinico.CentralDeDocumentos>(p => p.Add(x => x.PacienteId, paciente).Add(x => x.Paciente, "Paciente").Add(x => x.PodeCancelar, true));
         Esperar(t, () => t.FindAll("[data-documento-central]").Count > 0);
         var linha = t.Find("[data-documento-central=Receita]");
         linha.QuerySelector("td.num")!.TextContent.Should().MatchRegex(@"^\d{4}/\d{4}$");
         var codigo = linha.QuerySelector("[data-codigo]")!.TextContent;
-        codigo.Should().StartWith("RE-");
+        codigo.Should().MatchRegex("^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$", "o mesmo formato do núcleo");
 
         NaFila(t, () => t.Find("[data-documento-central=Receita] [data-acao=segunda-via]").Click());
         Esperar(t, () => t.FindAll("[data-segunda-via]").Count == 1);
@@ -131,7 +131,7 @@ public class ClinicoTelaTests : ContextoDasTelas
         c.Find("[data-conferencia]").GetAttribute("data-conferencia").Should().Be("Cancelado");
         c.Find("[data-conferencia]").TextContent.Should().NotContain("Paracetamol", "a conferência não leva dado clínico");
 
-        Digitar(c, "#cf-codigo", "RE-2026-00000000");
+        Digitar(c, "#cf-codigo", "ZZZZ-ZZZZ");
         NaFila(c, () => c.Find("[data-form-conferir]").Submit());
         Esperar(c, () => c.Find("[data-conferencia]").GetAttribute("data-conferencia") == "nao-encontrado");
     }

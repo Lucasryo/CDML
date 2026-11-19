@@ -63,16 +63,6 @@ public sealed class ClinicoDaPrevia
         new(Guid.NewGuid(), TipoDeProblema.Problema, "Lombalgia aguda", null, SituacaoDoProblema.Resolvido, "Dra. Lívia Moraes", agora.AddDays(-150), "Dra. Lívia Moraes", agora.AddDays(-120), null),
     ]);
 
-    private static string Prefixo(TipoNaCentral t) => t switch
-    {
-        TipoNaCentral.Receita => "RE",
-        TipoNaCentral.Atestado => "AT",
-        TipoNaCentral.PedidoDeExame => "EX",
-        TipoNaCentral.DeclaracaoDeComparecimento => "DC",
-        TipoNaCentral.ReceitaDeControleEspecial => "RC",
-        _ => "DO",
-    };
-
     private sealed class Servicos(ClinicoDaPrevia banco, IConsultorioNaTela consultorio, IUsuarioAtual usuario, IRelogio relogio) : IClinicoNaTela
     {
         public Task<IReadOnlyList<AlergiaOuProblemaNaTela>> ProblemasAsync(Guid pacienteId, CancellationToken ct = default)
@@ -184,7 +174,8 @@ public sealed class ClinicoDaPrevia
                     };
                     if (tipo is not { } tp || banco._documentos.ContainsKey(item.Id)) continue;
                     var numero = ++banco._ultimoNumero;
-                    var codigo = $"{Prefixo(tp)}-{item.Em:yyyy}-{item.Id.ToString("N")[..8].ToUpperInvariant()}";
+                    // O mesmo formato do núcleo (XXXX-XXXX, sem letras que se confundem), fixo pelo id para a prévia repetir igual.
+                    var codigo = CodigoDaPrevia(item.Id);
                     var doc = new DocumentoNaCentral(item.Id, tp, item.Titulo, $"{item.Em:yyyy}/{numero:0000}", codigo, pacienteId, historico.Paciente, item.Autor, item.Em,
                         SituacaoNaCentral.Valido, null, null, null, 0);
                     var conteudo = string.Join("\n", new[] { $"{RotulosDoClinico.Rotulo(tp)} nº {doc.Numero}", item.Titulo, item.Detalhe }.Where(x => !string.IsNullOrWhiteSpace(x)));
@@ -236,7 +227,7 @@ public sealed class ClinicoDaPrevia
 
         public Task<ConferenciaDoDocumento?> ConferirAsync(string? codigo, CancellationToken ct = default)
         {
-            var c = codigo?.Trim().ToUpperInvariant();
+            var c = CDML.Dominio.Consultorio.DocumentoNaCentralDeDocumentos.CodigoLimpo(codigo);
             if (string.IsNullOrEmpty(c)) return Task.FromResult<ConferenciaDoDocumento?>(null);
             lock (banco._trava)
             {
@@ -279,5 +270,14 @@ public sealed class ClinicoDaPrevia
                 .OrderByDescending(l => l.Quando).ToList();
             return Task.FromResult(r);
         }
+    }
+
+    /// <summary>Um código de conferência fixo por id, no formato do núcleo (XXXX-XXXX).</summary>
+    private static string CodigoDaPrevia(Guid id)
+    {
+        const string Alfabeto = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+        var b = id.ToByteArray();
+        var c = Enumerable.Range(0, 8).Select(i => Alfabeto[b[i] % Alfabeto.Length]).ToArray();
+        return $"{new string(c, 0, 4)}-{new string(c, 4, 4)}";
     }
 }

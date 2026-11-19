@@ -63,7 +63,7 @@
             <div class="pilha g-16 documentos-principal">
                 @if (_escolhido is not { } p)
                 {
-                    <EstadoVazio Titulo="Escolha o paciente" Texto="À esquerda estão os seus pacientes de hoje. Escolha um para emitir o documento ou reimprimir o que já saiu." />
+                    <EstadoVazio Titulo="Escolha o paciente" Texto="À esquerda estão os seus pacientes de hoje. Escolha um para emitir o documento ou tirar a 2ª via do que já saiu." />
                 }
                 else
                 {
@@ -224,7 +224,7 @@
         _orientacoes = string.IsNullOrWhiteSpace(_orientacoes) ? m.Orientacoes : _orientacoes;
     }
 
-    private CentralDeDocumentos? _central;
+    private CDML.Web.Telas.Consultorio.Clinico.CentralDeDocumentos? _central;
     private IReadOnlyList<AlertaDeAlergia> _alertas = [];
 
     private void AcrescentarItem(string linha)
@@ -247,7 +247,7 @@
         }
 
         _alertas = [];
-        _r = await Servico.PrescreverAsync(a.Id, itens, _orientacoes);
+        _r = await Servico.PrescreverAsync(a.Id, itens, _orientacoes, confirmouAlergia);
         _itensMudou = false;
         if (!_r.Ok) return;
         Notificacoes.Sucesso(_r.Mensagem);

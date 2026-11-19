@@ -1,4 +1,5 @@
 @page "/consultorio/conferir"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(CDML.Aplicacao.Recepcao.PermissoesDaRecepcao.Ver + "|" + PermissoesDoConsultorio.Atender + "|" + PermissoesDoConsultorio.VerLeiturasDoProntuario)]
 @inject IClinicoNaTela Clinico
 @inject ILogger<ConferirDocumento> Log
 @* Conferir documento pelo código (o que vem impresso no rodapé de receita, atestado, pedido e laudo): diz se o papel é da
@@ -10,7 +11,7 @@
 
 <div class="conferir">
     <form class="cartao pilha g-16" @onsubmit="ConferirAsync" @onsubmit:preventDefault data-form-conferir>
-        <CampoTexto Rotulo="Código do documento" Id="cf-codigo" @bind-Valor="_codigo" Exemplo="RE-2026-1A2B3C4D" Erro="@_erro"
+        <CampoTexto Rotulo="Código do documento" Id="cf-codigo" @bind-Valor="_codigo" Exemplo="K7QM-4TZP" Erro="@_erro"
                     Dica="Está no rodapé do papel, ao lado do número." />
         <div><Botao Tipo="principal" Enviar="true" RotuloAoGravar="Conferindo…" data-acao="conferir">Conferir</Botao></div>
     </form>
