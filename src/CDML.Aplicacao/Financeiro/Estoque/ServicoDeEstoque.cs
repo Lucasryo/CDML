@@ -67,6 +67,12 @@ public interface IServicoDeEstoque
     /// <summary>Financeiro.Ver. Fornecedores e categorias de despesa para a conta a pagar da nota.</summary>
     Task<OpcoesDaNota> OpcoesDaNotaAsync(CancellationToken ct = default);
 
+    /// <summary>
+    /// Cadastro na hora do fornecedor da nota (v13: sem sair da tela). Nome e CPF/CNPJ (opcional). Se o documento já está
+    /// cadastrado, devolve esse cadastro (não cria o segundo). Financeiro.EditarCadastros.
+    /// </summary>
+    Task<Resultado<Guid>> CadastrarFornecedorAsync(string? nome, string? documento, CancellationToken ct = default);
+
     /// <summary>Inventário: o contado de um item; a diferença para o saldo vira ajuste com motivo.</summary>
     Task<Resultado> AjustarPelaContagemAsync(Guid itemId, decimal contado, string? motivo, CancellationToken ct = default);
 
@@ -205,6 +211,26 @@ public sealed class ServicoDeEstoque(IDadosDoFinanceiro dados, IUsuarioAtual usu
         Dados.Adicionar(titulo);
         Auditar("titulo.lancado", nameof(Titulo), titulo.Id, $"Conta a pagar lançada pela nota de entrada: {titulo.Descricao}, {Moeda(total)} em 1 parcela");
     }
+
+    public Task<Resultado<Guid>> CadastrarFornecedorAsync(string? nome, string? documento, CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDoFinanceiro.EditarCadastros, async () =>
+        {
+            if (string.IsNullOrWhiteSpace(nome)) throw new RegraVioladaException("Informe o nome ou a razão social do fornecedor.", "nome");
+            string? numero = null;
+            if (!string.IsNullOrWhiteSpace(documento))
+            {
+                if (!DocumentoFiscal.TentarLer(documento, out var doc, out var erro)) throw new RegraVioladaException(erro ?? "CPF ou CNPJ inválido.", "documento");
+                numero = doc!.Numero;
+                var existente = await Dados.PrimeiroAsync(Dados.Ler<Contraparte>().Where(c => c.Documento == numero).Select(c => (Guid?)c.Id), ct).ConfigureAwait(false);
+                if (existente is { } id) return id;   // o mesmo CPF/CNPJ: usa o cadastro que já existe
+            }
+
+            var c = Contraparte.Criar(TipoDeContraparte.Fornecedor, nome.Trim(), numero, Agora);
+            Dados.Adicionar(c);
+            Auditar("contraparte.criada", nameof(Contraparte), c.Id, $"Cadastro de {c.Nome} (fornecedor, na entrada de nota)");
+            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+            return c.Id;
+        }, ct);
 
     public async Task<OpcoesDaNota> OpcoesDaNotaAsync(CancellationToken ct = default)
     {

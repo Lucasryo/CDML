@@ -151,4 +151,24 @@ public class EstoqueTelaTests : ContextoDasTelas
         Esperar(t, () => t.FindAll("#nf-fornecedor").Count == 1);
         t.FindAll("[data-falha-fornecedores]").Should().BeEmpty();
     }
+
+    [Fact]
+    public void Fornecedor_novo_se_cadastra_na_hora_e_volta_escolhido_na_nota()
+    {
+        var t = Abrir();
+        NaFila(t, () => t.Find("[data-acao=entrada-de-nota]").Click());
+        Esperar(t, () => t.FindAll("#nf-fornecedor").Count == 1);
+        NaFila(t, () => t.Find("#nf-qtd-0").Input("10"));   // o que já foi digitado na nota não se perde
+
+        NaFila(t, () => t.Find("#nf-fornecedor").Click());
+        Esperar(t, () => t.FindAll("[data-escolha-cadastrar]").Count == 1);
+        NaFila(t, () => t.Find("[data-escolha-cadastrar]").Click());
+        Esperar(t, () => t.FindAll("[data-cadastro-fornecedor]").Count == 1);
+        NaFila(t, () => t.Find("#nf-novo-nome").Input("Insumos Exemplo Ltda"));
+
+        NaFila(t, () => t.Find("[data-acao=cadastrar-e-usar]").Click());
+        Esperar(t, () => t.FindAll("[data-cadastro-fornecedor]").Count == 0 && t.FindAll("#nf-vencimento").Count == 1);
+        t.Find("#nf-fornecedor").TextContent.Should().Contain("Insumos Exemplo Ltda");
+        t.Find("#nf-qtd-0").GetAttribute("value").Should().Be("10");
+    }
 }

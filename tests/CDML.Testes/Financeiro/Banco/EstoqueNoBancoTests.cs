@@ -125,4 +125,18 @@ public class EstoqueNoBancoTests
         (await a.Servico<BancoCdml>().Set<Titulo>().CountAsync()).Should().Be(1);
         (await estoque.ItensAsync()).Single().Saldo.Should().Be(40m);
     }
+
+    [FatoComBanco]
+    public async Task Fornecedor_cadastrado_na_hora_e_o_mesmo_cnpj_nao_cria_o_segundo()
+    {
+        await using var a = await AmbienteComBanco.CriarAsync(Hoje);
+        await a.PlanoInicialAsync();
+        var estoque = a.Servico<IServicoDeEstoque>();
+        (await estoque.CadastrarFornecedorAsync(" ", null)).Campo.Should().Be("nome");
+        (await estoque.CadastrarFornecedorAsync("Distribuidora Exemplo", "123")).Campo.Should().Be("documento");
+        var novo = await estoque.CadastrarFornecedorAsync("Distribuidora Exemplo", "11.222.333/0001-81");
+        novo.Sucesso.Should().BeTrue(novo.Mensagem);
+        (await estoque.CadastrarFornecedorAsync("Distribuidora Exemplo Filial", "11222333000181")).Valor.Should().Be(novo.Valor, "o mesmo CNPJ usa o cadastro que existe");
+        (await estoque.OpcoesDaNotaAsync()).Fornecedores.Should().ContainSingle(f => f.Id == novo.Valor);
+    }
 }
