@@ -143,6 +143,10 @@ public class BalcaoNoBancoTests
         var fila = await a.Servico<IConsultasDaRecepcao>().FilaAsync(Hoje);
         fila.Itens.Single(x => x.AgendamentoId == antes).Should().Match<AgendamentoNaTela>(x => x.Pago && !x.AReceber);
         fila.Itens.Single(x => x.AgendamentoId == c.Agendamento).Should().Match<AgendamentoNaTela>(x => !x.Pago && x.AReceber, "chegou e não pagou");
+        // O momento na linha da recepção (v13): quem chegou paga na chegada; quem pagou não tem momento; ninguém pendente na saída.
+        fila.Itens.Single(x => x.AgendamentoId == c.Agendamento).Momento(Hoje).Should().Be(MomentoDoPagamento.NaChegada);
+        fila.Itens.Single(x => x.AgendamentoId == antes).Momento(Hoje).Should().BeNull();
+        fila.Itens.Should().OnlyContain(x => !x.PendenteNaSaida);
 
         // Marcado para amanhã (sexta): paga ao marcar, no balcão de hoje.
         var futuro = (await a.Servico<IServicoDaAgenda>().MarcarAsync(new DadosDoAgendamento(c.Paciente, c.Profissional, Hoje.AddDays(1), new TimeOnly(9, 0), TipoDeAgendamento.Consulta, null))).Valor!.AgendamentoId;

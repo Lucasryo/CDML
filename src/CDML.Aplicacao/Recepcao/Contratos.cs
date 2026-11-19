@@ -225,6 +225,15 @@ public sealed record AgendamentoNaTela(
     /// <summary>Particular de hoje, não cancelado nem com falta, ainda sem recebimento no balcão.</summary>
     public bool AReceber => Particular && !Pago && Situacao is not (SituacaoDoAgendamento.Cancelado or SituacaoDoAgendamento.Faltou);
 
+    /// <summary>
+    /// Particular que já entrou na sala (em atendimento ou atendido) e ainda não pagou: pendência de pagamento na saída
+    /// (dono, 19/11/2026, rodada v13; o extra do médico ou o que ninguém cobrou).
+    /// </summary>
+    public bool PendenteNaSaida => Particular && !Pago && Situacao is SituacaoDoAgendamento.EmAtendimento or SituacaoDoAgendamento.Atendido;
+
+    /// <summary>Quando este particular paga (ao marcar, na chegada, pendente na saída); nulo: convênio, pago ou sem recebimento.</summary>
+    public MomentoDoPagamento? Momento(DateOnly hoje) => Particular && !Pago ? RegraDoPagamentoDoParticular.Momento(Situacao, Data, hoje) : null;
+
     public int Passos => Agendamento.Passos(Situacao);
 
     /// <summary>Ainda não chegou (agendado ou confirmado): é o que se confirma, remarca ou cancela.</summary>
