@@ -1,3 +1,4 @@
+using FluentAssertions;
 using Bunit;
 using CDML.Aplicacao.Portas;
 using CDML.Web;
@@ -51,6 +52,15 @@ public class ContextoDasTelas : TestContext
     /// Quando volta, o efeito SÍNCRONO do manipulador já está na tela; o que depende de serviço ainda pede Esperar.
     /// É para evento disparado com leitura da tela em andamento (a contagem do menu, uma lista que recarrega).
     /// </summary>
+    /// <summary>Responde "sim" à pergunta de um ato sem volta (Dialogos, padrão de UX §5), como a pessoa no botão de perigo.</summary>
+    protected void ResponderSim(IRenderedFragment tela)
+    {
+        var dialogos = Services.GetRequiredService<CDML.Web.Design.Dialogos>();
+        Esperar(tela, () => dialogos.Atual is not null);
+        dialogos.Atual!.Perigo.Should().BeTrue("ato sem volta pergunta como perigo");
+        NaFila(tela, () => dialogos.Responder(true));
+    }
+
     public static void NaFila(IRenderedFragment tela, Action acao)
     {
         ArgumentNullException.ThrowIfNull(tela);

@@ -440,6 +440,7 @@ public class ContasNoDesenhoV6Tests : ContextoDasTelas
         NaFila(t, () => t.Find("#p-forma").Change(nameof(FormaDePagamento.Pix)));
         NaFila(t, () => t.Find("#p-conta").Change(t.FindAll("#p-conta option").First(o => o.GetAttribute("value")!.Length > 0).GetAttribute("value")));
         NaFila(t, () => t.Find("[data-acao=confirmar-pagar]").Click());
+        ResponderSim(t);
         Esperar(t, () => t.FindAll(".sobreposto").Count == 0 && Linhas(t) == 7);
         t.Find("[data-chip=paga]").TextContent.Should().EndWith("2");
     }

@@ -786,7 +786,8 @@
     private async Task RegistrarPagamentoAsync(GuiaNaLista item)
     {
         var glosa = item.Linha.Valor - (_valorPago ?? 0m);
-        if (!await Dialogos.ConfirmarAsync("Registrar o pagamento do convênio?",
+        // Pergunta só com o formulário completo: sem valor, ou com glosa sem motivo, o erro aparece direto no campo.
+        if (_valorPago is not null && (glosa <= 0 || !string.IsNullOrWhiteSpace(_motivoDaGlosa)) && !await Dialogos.ConfirmarAsync("Registrar o pagamento do convênio?",
                 $"Pago {Formato.Dinheiro(_valorPago ?? 0m)} de {Formato.Dinheiro(item.Linha.Valor)}{(glosa > 0 ? $"; {Formato.Dinheiro(glosa)} viram glosa" : "")}. Desfazer depois pede estorno com motivo.",
                 "Registrar o pagamento", perigo: true)) return;
         _resultadoDaLinha = await Servico.RegistrarPagamentoAsync(item.Id, _valorPago ?? 0m, Relogio.Hoje, _valorPago < item.Linha.Valor ? _motivoDaGlosa : null);
