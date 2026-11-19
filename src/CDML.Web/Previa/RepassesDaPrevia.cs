@@ -58,6 +58,9 @@ public sealed class RepassesDaPrevia : IRepasses
             ],
             []),
         ];
+        // Clínica popular: a maior parte do repasse vem do particular (balcão e sessões de pacote). Linhas fictícias e fixas.
+        var inicioDaCompetencia = new DateOnly(_competencia.Ano, _competencia.Mes, 1);
+        for (var i = 0; i < _pessoas.Count; i++) _pessoas[i] = _pessoas[i] with { Producao = ProducaoFicticia(_pessoas[i], i, inicioDaCompetencia) };
         _fechados[bruna] = new RepasseFechado(Guid.NewGuid(), _agora.AddDays(-6), BancoDaPrevia.Usuaria, Guid.NewGuid(), _hoje.AddDays(8));
         _regras =
         [
@@ -80,7 +83,12 @@ public sealed class RepassesDaPrevia : IRepasses
         if ((ano, mes) != _competencia) return new ResumoDosRepasses(ano, mes, 0, 0, 0, 0, null, 0, 0, 0, 0, []);
         lock (_trava)
         {
-            var linhas = _pessoas.Select(p => new ProfissionalNoRepasse(p.Id, p.Nome, p.Especialidade, p.Total, _fechados.ContainsKey(p.Id) ? SituacaoDoRepasse.Fechado : SituacaoDoRepasse.AFechar, 0)).ToList();
+            var linhas = _pessoas.Select(p => new ProfissionalNoRepasse(p.Id, p.Nome, p.Especialidade, p.Total, _fechados.ContainsKey(p.Id) ? SituacaoDoRepasse.Fechado : SituacaoDoRepasse.AFechar, 0)
+            {
+                DoParticular = p.Producao.Where(l => l.Origem is OrigemDaProducao.Particular or OrigemDaProducao.SessaoDePacote).Sum(l => l.Valor),
+                DoConvenio = p.Origens.Sum(o => o.Valor),
+                Atendimentos = p.Producao.Count(l => l.Origem is OrigemDaProducao.Particular or OrigemDaProducao.SessaoDePacote) + p.Origens.Sum(o => o.Guias),
+            }).ToList();
             var abertos = linhas.Where(l => l.Situacao == SituacaoDoRepasse.AFechar).ToList();
             var fechados = _pessoas.Where(p => _fechados.ContainsKey(p.Id)).ToList();
             var fora = _pessoas.Where(p => !_fechados.ContainsKey(p.Id)).SelectMany(p => p.DeFora).ToList();
@@ -97,8 +105,42 @@ public sealed class RepassesDaPrevia : IRepasses
             if ((ano, mes) != _competencia || _pessoas.FirstOrDefault(p => p.Id == profissionalId) is not { } p) return null;
             IReadOnlyList<RepasseEstornado> estornados = _estornados.TryGetValue(p.Id, out var lista) ? lista.ToList() : [];
             return _fechados.TryGetValue(p.Id, out var fechado)
-                ? new PreviaDoRepasse(p.Id, p.Nome, p.Especialidade, ano, mes, SituacaoDoRepasse.Fechado, p.Regra, p.Origens, [], p.Total, null, [], [], fechado) { Estornados = estornados }
-                : new PreviaDoRepasse(p.Id, p.Nome, p.Especialidade, ano, mes, SituacaoDoRepasse.AFechar, p.Regra, p.Origens, p.DeFora, p.Total, null, [], [], null) { Estornados = estornados };
+                ? new PreviaDoRepasse(p.Id, p.Nome, p.Especialidade, ano, mes, SituacaoDoRepasse.Fechado, p.Regra, p.Origens, [], p.Total, null, [], [], fechado)
+                    { Estornados = estornados, Producao = p.Producao, TotalDoConvenio = p.Origens.Sum(o => o.Valor) }
+                : new PreviaDoRepasse(p.Id, p.Nome, p.Especialidade, ano, mes, SituacaoDoRepasse.AFechar, p.Regra, p.Origens, p.DeFora, p.Total, null, [], [], null)
+                    { Estornados = estornados, Producao = p.Producao, TotalDoConvenio = p.Origens.Sum(o => o.Valor), Ajustes = p.Ajustes };
+        }
+    }
+
+    public async Task<ResultadoDaAcao> IncluirAjusteAsync(NovoAjusteDeRepasse ajuste, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(ajuste);
+        await Espera.Curta(ct);
+        if (FormularioDeRepasse.FaltandoNoAjuste(ajuste) is { } faltando) return faltando;
+        lock (_trava)
+        {
+            var i = _pessoas.FindIndex(p => p.Id == ajuste.ProfissionalId);
+            if (i < 0 || (ajuste.Ano, ajuste.Mes) != _competencia || _fechados.ContainsKey(ajuste.ProfissionalId))
+                return ResultadoDaAcao.Recusado("Ajuste só entra em competência ainda não fechada.");
+            var id = Guid.NewGuid();
+            var p = _pessoas[i];
+            var linha = new LinhaDaProducao(OrigemDaProducao.Ajuste, $"ajuste:{id:N}", null, _hoje, "Ajuste", ajuste.Motivo!.Trim(), 1, ajuste.Valor, null, null, null, "ajuste", ajuste.Valor);
+            _pessoas[i] = p with { Producao = [.. p.Producao, linha], Ajustes = [.. p.Ajustes, new AjusteNaTela(id, ajuste.Valor, ajuste.Motivo.Trim(), BancoDaPrevia.Usuaria, _agora)] };
+            return ResultadoDaAcao.Feito(FormularioDeRepasse.AjusteIncluido, id);
+        }
+    }
+
+    public async Task<ResultadoDaAcao> CancelarAjusteAsync(Guid ajusteId, string? motivo, CancellationToken ct = default)
+    {
+        await Espera.Curta(ct);
+        if (FormularioDeRepasse.FaltandoNoEstorno(motivo) is { } faltando) return faltando;
+        lock (_trava)
+        {
+            var i = _pessoas.FindIndex(p => p.Ajustes.Any(a => a.AjusteId == ajusteId));
+            if (i < 0) return ResultadoDaAcao.Recusado("Ajuste não encontrado ou já cancelado.");
+            var p = _pessoas[i];
+            _pessoas[i] = p with { Producao = p.Producao.Where(l => l.ChaveDeOrigem != $"ajuste:{ajusteId:N}").ToList(), Ajustes = p.Ajustes.Where(a => a.AjusteId != ajusteId).ToList() };
+            return ResultadoDaAcao.Feito(FormularioDeRepasse.AjusteCancelado, ajusteId);
         }
     }
 
@@ -205,6 +247,34 @@ public sealed class RepassesDaPrevia : IRepasses
     /// <summary>Um profissional da prévia, com o repasse do mês já calculado (números inventados e coerentes entre si).</summary>
     private sealed record Pessoa(Guid Id, string Nome, string Especialidade, string Regra, IReadOnlyList<OrigemDoRepasse> Origens, IReadOnlyList<ForaDoRepasse> DeFora)
     {
-        public decimal Total => Origens.Sum(o => o.Valor);
+        public IReadOnlyList<LinhaDaProducao> Producao { get; init; } = [];
+
+        public IReadOnlyList<AjusteNaTela> Ajustes { get; init; } = [];
+
+        public decimal Total => Origens.Sum(o => o.Valor) + Producao.Sum(l => l.Valor);
+    }
+
+    private static readonly string[] Pacientes = ["Beatriz Montenegro", "Caetano Rios", "Eduarda Fontes", "Fábio Lacerda", "Giovana Teles", "Heitor Bastos", "Iara Moreira", "Júlio Paranhos"];
+
+    /// <summary>Atendimentos particulares pagos no balcão (50% de R$ 180,00) e duas sessões de pacote (50% de R$ 90,00), por profissional.</summary>
+    private static List<LinhaDaProducao> ProducaoFicticia(Pessoa p, int indice, DateOnly inicio)
+    {
+        var linhas = new List<LinhaDaProducao>();
+        for (var i = 0; i < 8 - (indice * 2); i++)
+        {
+            var dia = inicio.AddDays(2 + (i * 3));
+            var paciente = Pacientes[(i + indice) % Pacientes.Length];
+            linhas.Add(new LinhaDaProducao(OrigemDaProducao.Particular, $"previa:{p.Id:N}:{i}", Guid.NewGuid(), dia, "Consulta particular", $"{paciente} · recibo {dia:MM}{i + 101:D3}/{dia.Year}",
+                1, 180m, null, TipoDeRepasse.Percentual, 50m, "50% do recebido", 90m));
+        }
+
+        for (var i = 0; i < 2; i++)
+        {
+            var dia = inicio.AddDays(5 + (i * 7));
+            linhas.Add(new LinhaDaProducao(OrigemDaProducao.SessaoDePacote, $"previa:{p.Id:N}:p{i}", Guid.NewGuid(), dia, "Sessão de pacote", $"{Pacientes[(i + 3 + indice) % Pacientes.Length]} · Fisioterapia · 10 sessões",
+                1, 90m, null, TipoDeRepasse.Percentual, 50m, "50% do recebido", 45m));
+        }
+
+        return linhas;
     }
 }

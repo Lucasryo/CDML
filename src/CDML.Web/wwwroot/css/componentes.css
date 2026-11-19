@@ -257,6 +257,10 @@ kbd { display: inline-grid; place-items: center; min-width: var(--esp-24); heigh
 .botao--secundario:hover { border-color: var(--cor-borda-controle); }
 .botao--texto { color: var(--cor-acao-texto); padding: 0 var(--esp-8); }
 .botao--texto:hover { background: var(--cor-acao-suave); color: var(--cor-acao-texto); }
+/* Ação de texto logo abaixo de um campo ("Não tem cadastro: pré-cadastro rápido"): o ícone começa na borda do campo,
+   junto da dica, sem o recuo do preenchimento do botão; o fundo do hover continua com folga dos dois lados. */
+.sob-o-campo { display: flex; justify-content: flex-start; }
+.sob-o-campo > .botao--texto { margin-left: calc(-1 * var(--esp-8)); }
 .botao--perigo { background: var(--cor-erro); color: var(--cor-sobre-acao); }
 .botao--perigo-texto { color: var(--cor-erro); padding: 0 var(--esp-8); }
 /* v6 "btn--perigo": contorno e texto de erro; abre a confirmação de uma ação sem volta (a confirmação usa o perigo cheio). */
@@ -388,6 +392,7 @@ textarea.entrada { height: auto; min-height: var(--alt-120); padding: var(--esp-
 .segmentado--abas .segmento[aria-selected="true"] .suave, .segmentado--abas .segmento[aria-current="page"] .suave { color: var(--cor-texto); }
 /* Abas da tela com uma ação à direita, no mesmo fio (Convênio aberto: "Incluir procedimento" na aba da tabela). */
 .abas-e-acao { display: flex; align-items: center; justify-content: space-between; gap: var(--esp-16); border-bottom: var(--traco-1) solid var(--cor-borda); }
+@media (max-width: 1279px) { .segmentado--abas { gap: var(--esp-16); } }
 .abas-e-acao > .segmentado--abas { border-bottom: 0; align-self: auto; min-width: 0; }
 
 /* ================= Cartões e indicadores ================= */
@@ -608,6 +613,37 @@ textarea.entrada { height: auto; min-height: var(--alt-120); padding: var(--esp-
 .modal--acao { width: var(--larg-560); }
 .modal--acao .flutua__fechar .botao { border: var(--traco-1) solid var(--cor-fio-forte); border-radius: var(--raio-8); }
 .modal--acao .flutua__pe { border-top: 0; padding: 0 var(--esp-24) var(--esp-24); }
+/* Detalhe grande (docs/decisoes/telas-grandes.md, 19/11): o pop-out de detalhe ocupa 960 px (até a tela menos 64 px) e
+   até a altura da tela menos 64 px, com rolagem interna; o miolo em duas ou três colunas; as ações no rodapé. */
+.modal--detalhe { width: var(--larg-960); max-width: calc(100% - var(--esp-64)); }
+.modal--detalhe .flutua__corpo { gap: var(--esp-24); }
+.modal--detalhe .flutua__pe { flex-wrap: wrap; padding-top: var(--esp-16); border-top: var(--traco-1) solid var(--cor-borda); }
+/* Formulário no pop-out grande (modal--acao modal--detalhe: Agendar, Sala, Nova regra): a janela continua uma peça só,
+   rodapé sem fio, como no pop-out de ação; o fio fica para o detalhe de leitura, que rola por baixo do rodapé. */
+.modal--acao.modal--detalhe .flutua__pe { border-top: 0; }
+.flutua__apoio { display: flex; align-items: center; flex-wrap: wrap; gap: var(--esp-8); margin-top: var(--esp-8); }
+/* A próxima ação na linha (1 clique): coluna estreita no fim, botões de texto lado a lado, sem quebrar. */
+.tabela .acao-na-linha { width: 1%; text-align: right; white-space: nowrap; }
+.tabela .acao-na-linha .botao + .botao { margin-left: var(--esp-4); }
+.detalhe-grande { display: flex; flex-direction: column; gap: var(--esp-24); }
+.detalhe-grande__colunas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--esp-24) var(--esp-32); align-items: start; }
+.detalhe-grande__colunas--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.detalhe-grande__colunas > * { min-width: 0; }
+.detalhe-grande__bloco { display: flex; flex-direction: column; gap: var(--esp-16); }
+/* Tela que ainda entrega as ações no miolo (.detalhe__pe): no detalhe grande elas viram a faixa do rodapé, em linha e presas
+   embaixo, nunca uma pilha de botões no meio. */
+.modal--detalhe .detalhe__pe { position: sticky; bottom: calc(-1 * var(--esp-24)); display: flex; flex-direction: row-reverse; flex-wrap: wrap; justify-content: flex-start;
+  align-items: center; gap: var(--esp-8); margin: 0 calc(-1 * var(--esp-24)) calc(-1 * var(--esp-24)); padding: var(--esp-16) var(--esp-24);
+  background: var(--cor-superficie); border-top: var(--traco-1) solid var(--cor-borda);
+  border-radius: 0 0 var(--raio-24) var(--raio-24); }   /* acompanha o canto da janela: sem quina sobrando (visto no tema escuro) */
+.modal--detalhe .detalhe__pe .botao--largo { width: auto; }
+/* Sem foto, as iniciais já estão na miniatura do cabeçalho: a bola grande de iniciais no miolo sai (não repete o mesmo dado). */
+.modal--detalhe .foto-paciente--grande.foto-paciente--iniciais { display: none; }
+.detalhe-grande__titulo { font: var(--tipo-rotulo); color: var(--cor-texto-suave); text-transform: none; }
+@media (max-width: 1151px) {
+  .detalhe-grande__colunas--3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
 /* Receber no balcão: a forma em pílulas grandes com ícone (uma escolha, dois sinais: fundo lagoa + borda de ação); "Dividir" é
    ação de contorno tracejado ao lado. */
 .balcao-formas { display: flex; flex-wrap: wrap; gap: var(--esp-8); }
@@ -658,6 +694,9 @@ textarea.entrada { height: auto; min-height: var(--alt-120); padding: var(--esp-
 
 /* Importação com prévia */
 .soltar { border: var(--traco-1) dashed var(--cor-borda-controle); border-radius: var(--raio-16); padding: var(--esp-32) var(--esp-24); display: flex; flex-direction: column; align-items: center; gap: var(--esp-8); text-align: center; background: var(--cor-superficie-2); }
+.soltar:focus-within { outline: var(--traco-2) solid var(--cor-foco); outline-offset: var(--esp-4); border-color: var(--cor-acao); }
+label.soltar { cursor: pointer; }
+label.soltar:hover { border-color: var(--cor-acao); }
 .contagem { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--esp-8); }
 .contagem__item { padding: var(--esp-16); border-radius: var(--raio-16); background: var(--cor-superficie-2); display: flex; flex-direction: column; gap: var(--esp-4); }
 .contagem__item--ok { background: var(--cor-sucesso-fundo); color: var(--cor-sucesso-texto); }

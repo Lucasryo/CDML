@@ -42,7 +42,7 @@
             </FaixaDeIndicadores>
             <div class="cartao">
                 <GraficoDeBarras Grupos="f.Semanas.Select(s => (IReadOnlyList<decimal?>)[s.EntradasPrevistas, s.EntradasRealizadas, s.SaidasPrevistas, s.SaidasRealizadas]).ToList()"
-                                 Classes="ClassesDasBarras" Rotulos="f.Semanas.Select(s => s.Rotulo).ToList()"
+                                 Classes="ClassesDasBarras" Series="SeriesDasBarras" Dinheiro="true" Rotulos="f.Semanas.Select(s => s.Rotulo).ToList()"
                                  Descricao="Entradas e saídas por semana, previstas e realizadas; os números estão na tabela abaixo." />
                 <div class="legenda">
                     <span class="legenda__item"><span class="legenda__bloco" style="--c: var(--graf-previsto)"></span>Previsto</span>
@@ -113,6 +113,7 @@ else
 
     private static readonly IReadOnlyList<Aba> Visoes = [new("fluxo", "Fluxo de caixa: previsto e realizado"), new("resultado", "Resultado do mês")];
     private static readonly IReadOnlyList<string> ClassesDasBarras = ["grafico__barra--prev", "grafico__barra", "grafico__barra--prev", "grafico__barra--saida"];
+    private static readonly IReadOnlyList<string> SeriesDasBarras = ["Entrada prevista", "Entrou", "Saída prevista", "Saiu"];
 
     private readonly Leitura<FluxoDoMes> _fluxo = new();
     private readonly Leitura<ResultadoDoMes> _resultado = new();
