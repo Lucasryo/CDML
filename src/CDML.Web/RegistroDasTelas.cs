@@ -29,6 +29,7 @@ public static class RegistroDasTelas
         Ligar<Telas.Financeiro.IInicioDoParticular, Telas.Financeiro.InicioDoParticularSobreOMotor>(servicos);
         Ligar<IContasAReceber, Ligacoes.ContasAReceberSobreOMotor>(servicos);
         Ligar<IContasAPagar, Ligacoes.ContasAPagarSobreOMotor>(servicos);
+        Ligar<ISugestoesDoLancamento, Ligacoes.SugestoesSobreOMotor>(servicos);
         Ligar<ICaixaDoDia, Ligacoes.CaixaSobreOMotor>(servicos);
         Ligar<IConciliacao, Ligacoes.ConciliacaoSobreOMotor>(servicos);
         Ligar<IFluxoDeCaixa, Ligacoes.FluxoSobreOMotor>(servicos);
@@ -111,6 +112,7 @@ public static class RegistroDasTelas
         servicos.AddScoped<Telas.Financeiro.IInicioDoParticular, Telas.Financeiro.InicioDoParticularDaPrevia>();
         servicos.AddScoped<IContasAReceber, ContasAReceberDaPrevia>();
         servicos.AddScoped<IContasAPagar, ContasAPagarDaPrevia>();
+        servicos.AddScoped<ISugestoesDoLancamento, SugestoesDaPrevia>();
         servicos.AddScoped<ICaixaDoDia, CaixaDaPrevia>();
         servicos.AddSingleton<IConciliacao, ConciliacaoDaPrevia>();
         servicos.AddScoped<IFluxoDeCaixa, FluxoDaPrevia>();

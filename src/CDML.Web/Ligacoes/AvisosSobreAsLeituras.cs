@@ -131,10 +131,11 @@ public sealed partial class AvisosSobreAsLeituras(IPainelFinanceiro painel, ICon
                     itens.Add(new AvisoDaCentral("balcao:fechamentos", "atencao",
                         $"{comDiferenca} {(comDiferenca == 1 ? "caixa do balcão fechou" : "caixas do balcão fecharam")} com diferença",
                         "Contagem cega da recepção: confira e marque conferido", PortaDoBalcao, comDiferenca));
-                if (c.Pedidos.Count > 0)
+                // Só para quem estorna (B5, v13): quem só vê não encontraria o botão.
+                if (c.Pedidos.Count > 0 && usuario.Pode(PermissoesDoFinanceiro.Estornar))
                     itens.Add(new AvisoDaCentral("balcao:estornos", "atencao",
                         $"{c.Pedidos.Count} {(c.Pedidos.Count == 1 ? "pedido de estorno do balcão" : "pedidos de estorno do balcão")}",
-                        "A recepção pediu; o estorno é do financeiro", PortaDoBalcao, c.Pedidos.Count));
+                        "A recepção pediu; confira e estorne no Caixa do dia", PortaDoBalcao, c.Pedidos.Count));
             }
 #pragma warning disable CA1031 // idem
             catch (Exception ex) { FonteFalhou(log, ex, "o balcão"); incompleto = true; }

@@ -101,7 +101,9 @@ public sealed class BancoDaPrevia
         })
         {
             // pessoa física (CPF) e cliente: paciente (a ficha mostra as carteirinhas)
-            Contrapartes.Add(new(Guid.NewGuid(), nome, doc, papel, null, tel, "São Paulo", true, papel == PapelDaContraparte.Cliente && doc.Length == 14));
+            var paciente = papel == PapelDaContraparte.Cliente && doc.Length == 14;
+            var tipo = paciente ? TipoDeCadastro.Paciente : papel == PapelDaContraparte.Cliente ? TipoDeCadastro.Convenio : TipoDeCadastro.Fornecedor;
+            Contrapartes.Add(new(Guid.NewGuid(), nome, doc, papel, null, tel, "São Paulo", true, paciente, tipo));
         }
 
         void Titulo(int dias, string quem, string desc, OrigemDoTitulo origem, decimal valor, decimal recebido = 0)

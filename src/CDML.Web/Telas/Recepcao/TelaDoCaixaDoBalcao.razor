@@ -20,11 +20,13 @@
         {
             <Botao Icone="lote" Href="pacotes" data-acao="vender-pacote">Vender pacote</Botao>
         }
+        @* R13 (auditoria de UX v13): com o caixa aberto, a ação do dia inteiro é receber; fechar é uma vez, no fim, e fica de contorno. *@
         @if (_leitura.Dado is { } t && Usuario.Pode(P.AbrirFecharCaixaDoBalcao))
         {
             if (t.Estado == EstadoDoCaixaDoBalcao.Aberto)
             {
-                <Botao Tipo="principal" Icone="cadeado" OnClick="AbrirFechar" data-acao="fechar">Fechar o caixa</Botao>
+                <Botao Icone="cadeado" OnClick="AbrirFechar" data-acao="fechar">Fechar o caixa</Botao>
+                @if (Usuario.Pode(P.ReceberNoBalcao)) {<Botao Tipo="principal" Icone="dinheiro" Href="recepcao?aba=a-receber" data-acao="receber-do-dia">Receber</Botao>}
             }
             else
             {
@@ -52,7 +54,7 @@
         <FaixaDeIndicadores Colunas="3" Rotulo="O seu turno">
             <Indicador Rotulo="Seu caixa" Indice="0" Apoio="@ApoioDoEstado(t)" data-numero="estado"><span class="@(t.Estado == EstadoDoCaixaDoBalcao.Aberto ? "cor-sucesso" : null)" data-estado-do-caixa="@t.Estado">@RotuloDoEstado(t)</span></Indicador>
             <Indicador Rotulo="Recebimentos hoje" Indice="1" Apoio="os que você fez" data-numero="recebimentos"><span data-conta>@t.Recebimentos.Count</span></Indicador>
-            <Indicador Rotulo="Estornos pedidos" Indice="2" Apoio="o financeiro faz o estorno" data-numero="estornos"><span class="@(pedidos > 0 ? "cor-atencao" : null)" data-conta>@pedidos</span></Indicador>
+            <Indicador Rotulo="Estornos pedidos" Indice="2" Apoio="quem tem a permissão de estornar faz" data-numero="estornos"><span class="@(pedidos > 0 ? "cor-atencao" : null)" data-conta>@pedidos</span></Indicador>
         </FaixaDeIndicadores>
         if (t.Estado != EstadoDoCaixaDoBalcao.Aberto && Usuario.Pode(P.ReceberNoBalcao))
         {

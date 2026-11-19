@@ -583,6 +583,8 @@
         {
             case "agendar" when Usuario.Pode(P.Agendar): await AbrirAgendar(null, null, null, false); break;
             case "encaixe" when Usuario.Pode(P.Agendar): await AbrirAgendar(null, null, null, true); break;
+            // A Primeira configuração (passo "Grade da agenda") leva direto à grade dos profissionais.
+            case "grade" when Usuario.Pode(P.ConfigurarAgenda): AbrirGrade(null); break;
             case "remarcar" when AgendamentoPedido is { } id && Usuario.Pode(P.Agendar):
                 if (_gradeDoDia.Dado?.Colunas.SelectMany(c => c.Blocos).FirstOrDefault(b => b.Agendamento.AgendamentoId == id) is { } b) await AbrirRemarcarAsync(b.Agendamento);
                 break;
