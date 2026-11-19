@@ -1325,6 +1325,11 @@ body:has(.sobreposto:not([data-fantasma])) .pilha-de-avisos { z-index: var(--z-v
    lista ficar com o pé e a paginação à vista sem a página rolar. Nada some: só o respiro encolhe. */
 @media (max-height: 800px) {
   .pagina:has(.lista--fixa) .grade:has(> .indicador) > .indicador, .pagina:has(.lista--fixa) .resumo > .indicador { padding-block: var(--esp-8); }
+  /* B29/B32 (v13): em 768 de altura, a caixa presa ficava com 3 a 5 linhas à vista. Na janela baixa, a lista não se prende:
+     a página rola inteira, com as 10 linhas da página e a paginação no fim. A tabela larga ainda rola de lado, na caixa. */
+  .pagina:has(.lista--fixa) { height: auto; overflow-y: visible; }
+  .lista--fixa, .lista--fixa > .lista__corpo, .lista--fixa .tabela-caixa { flex: none; min-height: 0; max-height: none; }
+  .lista--fixa .tabela-rolagem { flex: none; max-height: none; overflow-x: auto; overflow-y: hidden; }
 }
 /* ================= Tela fixa que não é lista (Agenda › Dia e Semana, Recepção do dia; listas.md, "Tela fixa que não é lista") =========
    A tela de trabalho ocupa a altura da janela e o conteúdo principal (a grade, a fila) fica com o resto. Para sobrar altura:
