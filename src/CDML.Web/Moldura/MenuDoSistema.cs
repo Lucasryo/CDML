@@ -5,16 +5,12 @@ namespace CDML.Web.Moldura;
 
 /// <summary>Um item do menu: endereço, rótulo, ícone e a chave da contagem do que pede ação (opcional).</summary>
 /// <param name="Fase2">Aparece desabilitado, com a marca "fase 2": sem rota, sem tela, sem contador (blazor-f1.md §8).</param>
-<<<<<<< HEAD
-public sealed record ItemDoMenu(string Href, string Rotulo, string Icone, string? ChaveDaContagem = null, bool Fase2 = false);
-=======
 /// <param name="Atalho">A letra do atalho "G e a letra" (como no Linear): G R abre a Recepção do dia. Fora de campo de texto.</param>
 public sealed record ItemDoMenu(string Href, string Rotulo, string Icone, string? ChaveDaContagem = null, bool EmConstrucao = false, bool Fase2 = false, char? Atalho = null)
 {
     /// <summary>O atalho como a tela mostra ("G R") e como o leitor de tela anuncia (aria-keyshortcuts "G R").</summary>
     public string? TeclasDoAtalho => Atalho is { } a ? $"G {a}" : null;
 }
->>>>>>> origin/main
 
 /// <summary>Uma seção da sidebar: nome curto, ícone, o subtítulo (rótulo do grupo para o leitor de tela) e os itens dela.</summary>
 public sealed record GrupoDoMenu(string Titulo, string Icone, string Subtitulo, IReadOnlyList<ItemDoMenu> Itens);
