@@ -274,8 +274,8 @@ else
         if (!_rNovo.Ok) return;
         Notificacoes.Sucesso("Recado anotado: já está com quem resolve.");
         _novo = null;
+        // Anotado, a linha nova fica marcada na lista; o pop-out grande não abre sozinho (telas grandes: um por vez, a pessoa escolhe).
         _resolvido = _rNovo.Id;
-        _escolhido = _rNovo.Id;
         await OnMudou.InvokeAsync();
     }
 

@@ -131,9 +131,9 @@ public sealed class RoteiroDaRecepcaoTests(AmbienteDosRobos ambiente) : RoboBase
         await p.Locator("#aba-na-clinica").ClickAsync();
         s.Passo("Iniciar atendimento e Marcar atendido");
         await p.Locator("tbody tr").Filter(new() { HasText = nome }).First.ClickAsync();
-        await p.GetByRole(AriaRole.Button, new() { Name = "Iniciar atendimento" }).ClickAsync();
+        await p.GetByRole(AriaRole.Button, new() { Name = "Iniciar atendimento", Exact = true }).ClickAsync();
         await s.EsperarAsync();
-        await p.GetByRole(AriaRole.Button, new() { Name = "Marcar atendido" }).ClickAsync();
+        await p.GetByRole(AriaRole.Button, new() { Name = "Marcar atendido", Exact = true }).ClickAsync();
         await s.EsperarAsync();
         await Ajuda.FecharDetalheAsync(p);
         s.Passo("aba Atendidos mostra o paciente");
