@@ -60,9 +60,7 @@ public class ContasNoDesenhoV6Tests : ContextoDasTelas
         t.FindAll("[data-chip]").Select(c => c.TextContent).Should().Equal("Em aberto10", "Vencidos2", "Vence hoje2", "Recebidos em parte1", "Recebidos1", "Todos11");
         t.FindAll("table.tabela thead th").Select(h => h.TextContent).Should().Equal("Devedor", "Valor", "Vencimento", "Ação");
         t.Find("tfoot tr").Children.Sum(c => int.Parse(c.GetAttribute("colspan") ?? "1", System.Globalization.CultureInfo.InvariantCulture)).Should().Be(4, "o rodapé fecha com as quatro colunas");
-        t.FindAll(".grade--lado > aside.detalhe").Should().ContainSingle("o painel de detalhe fica ao lado da lista");
-        t.Find("aside.detalhe").GetAttribute("data-vazio").Should().Be("true");
-        t.Find("aside.detalhe .detalhe__vazio").TextContent.Should().Contain("Nenhum título escolhido");
+        t.FindAll("aside.detalhe").Should().BeEmpty("telas grandes: a lista ocupa a largura toda e o detalhe abre grande, ao clicar");
         t.FindAll("tr.tabela__detalhe").Should().BeEmpty("o detalhe não abre mais abaixo da linha");
         t.FindAll(".linha-v5, .chip-resumo, .receber-v5__lista").Should().BeEmpty("a lista é tabela com fio, não cartão por linha");
         t.FindAll(".botao--principal").Should().BeEmpty("a ação principal mora no pé do detalhe; na linha, Receber é botão de texto");
@@ -115,18 +113,17 @@ public class ContasNoDesenhoV6Tests : ContextoDasTelas
     {
         var t = Receber();
         ClicarNaLinha(t, "Ana Paula Ferreira");
-        Esperar(t, () => t.FindAll("aside.detalhe .historico li").Count > 0);
+        Esperar(t, () => t.FindAll("[data-detalhe-grande] .historico li").Count > 0);
 
         var linha = Linha(t, "Ana Paula Ferreira");
         linha.GetAttribute("aria-selected").Should().Be("true");
-        var detalhe = t.Find(".grade--lado > aside.detalhe");
+        var detalhe = t.Find("[data-detalhe-grande]");
         detalhe.GetAttribute("aria-label").Should().Be("Detalhe do título");
-        detalhe.HasAttribute("data-vazio").Should().BeFalse();
-        detalhe.QuerySelector("[data-detalhe]")!.GetAttribute("data-detalhe").Should().Be(linha.GetAttribute("data-linha"), "o painel ao lado mostra a linha clicada");
-        t.FindAll("tr.tabela__detalhe").Should().BeEmpty("o detalhe fica no painel ao lado, não abaixo da linha");
-        detalhe.QuerySelector(".detalhe__cab h2")!.TextContent.Should().Be("Ana Paula Ferreira");
-        detalhe.QuerySelector(".detalhe__sub [data-prazo-do-titulo]")!.TextContent.Should().Be("hoje");
-        detalhe.QuerySelector(".detalhe__sub")!.TextContent.Should().Contain("Particular");
+        detalhe.QuerySelector("[data-detalhe]")!.GetAttribute("data-detalhe").Should().Be(linha.GetAttribute("data-linha"), "o detalhe grande mostra a linha clicada");
+        t.FindAll("tr.tabela__detalhe").Should().BeEmpty("o detalhe abre no pop-out grande, não abaixo da linha");
+        detalhe.QuerySelector(".flutua__cab h2")!.TextContent.Should().Be("Ana Paula Ferreira");
+        detalhe.QuerySelector(".flutua__apoio [data-prazo-do-titulo]")!.TextContent.Should().Be("hoje");
+        detalhe.QuerySelector(".flutua__apoio")!.TextContent.Should().Contain("Particular");
         detalhe.QuerySelectorAll("[data-dados-do-titulo] dt").Select(d => d.TextContent).Should().Equal("Descrição", "Vencimento", "Valor");
         detalhe.QuerySelectorAll("[data-dados-do-titulo] dd").Select(d => d.TextContent.Replace("\u00a0", " ", StringComparison.Ordinal)).Should().Equal("Particular · recibo 1204", "12/11/2026", "R$ 1.287,50");
         detalhe.TextContent.Replace(" ", " ", StringComparison.Ordinal).Should().Contain("R$ 487,50 recebidos · resta R$ 800,00 · vence 12/11/2026").And.Contain("Lançado · Particular · recibo 1204");
@@ -137,16 +134,15 @@ public class ContasNoDesenhoV6Tests : ContextoDasTelas
 
         // Um detalhe por vez; clicar de novo na linha escolhida NÃO fecha: fechar é no × (ou no Esc).
         ClicarNaLinha(t, "Operadora Exemplo");
-        Esperar(t, () => t.FindAll("aside.detalhe [data-detalhe]").Count == 1 && Linha(t, "Operadora Exemplo").GetAttribute("aria-selected") == "true");
-        t.Find("aside.detalhe .detalhe__cab h2").TextContent.Should().Be("Operadora Exemplo");
-        t.Find("aside.detalhe [data-acao=recibo]").TextContent.Should().Be("Recibo com PIX para cobrar");
+        Esperar(t, () => t.FindAll("[data-detalhe-grande] [data-detalhe]").Count == 1 && Linha(t, "Operadora Exemplo").GetAttribute("aria-selected") == "true");
+        t.Find("[data-detalhe-grande] .flutua__cab h2").TextContent.Should().Be("Operadora Exemplo");
+        t.Find("[data-detalhe-grande] [data-acao=recibo]").TextContent.Should().Be("Recibo com PIX para cobrar");
         ClicarNaLinha(t, "Operadora Exemplo");
         Linha(t, "Operadora Exemplo").GetAttribute("aria-selected").Should().Be("true");
-        t.FindAll("aside.detalhe [data-detalhe]").Should().ContainSingle();
-        NaFila(t, () => t.Find("aside.detalhe [data-acao=fechar-detalhe]").Click());
-        Esperar(t, () => t.FindAll("aside.detalhe [data-detalhe]").Count == 0);
+        t.FindAll("[data-detalhe-grande] [data-detalhe]").Should().ContainSingle();
+        NaFila(t, () => t.Find("[data-detalhe-grande] .flutua__fechar button").Click());
+        Esperar(t, () => t.FindAll("[data-detalhe-grande] [data-detalhe]").Count == 0);
         t.FindAll("tr[aria-selected=true]").Should().BeEmpty();
-        t.Find("aside.detalhe").GetAttribute("data-vazio").Should().Be("true", "sem linha escolhida o painel diz isso (e some na tela estreita)");
     }
 
     [Fact]
@@ -154,10 +150,10 @@ public class ContasNoDesenhoV6Tests : ContextoDasTelas
     {
         var t = Receber();
         ClicarNaLinha(t, "Ana Paula Ferreira");
-        Esperar(t, () => t.FindAll("aside.detalhe [data-acao=recibo]").Count == 1);
-        NaFila(t, () => t.Find("aside.detalhe [data-acao=recibo]").Click());
+        Esperar(t, () => t.FindAll("[data-detalhe-grande] [data-acao=recibo]").Count == 1);
+        NaFila(t, () => t.Find("[data-detalhe-grande] [data-acao=recibo]").Click());
         Esperar(t, () => t.FindAll("[data-recibo-formal]").Count == 1);
-        t.Find(".sobreposto h2, .flutua h2").TextContent.Should().MatchRegex(@"Recibo nº \d{4}/2026");
+        t.Find("[data-flutuante=recibo] h2").TextContent.Should().MatchRegex(@"Recibo nº \d{4}/2026");
         t.Find("[data-recibo-pagador]").TextContent.Should().Contain("CPF 123.456.789-09", "CPF completo de quem pagou");
         t.Find("[data-recibo-extenso]").TextContent.Should().Contain("reais");
         t.Find("[data-recibo-codigo]").TextContent.Should().MatchRegex(@"[A-Z0-9]{4}-[A-Z0-9]{6}");
@@ -169,9 +165,9 @@ public class ContasNoDesenhoV6Tests : ContextoDasTelas
     {
         var t = Receber();
         ClicarNaLinha(t, "José Roberto Alves");
-        Esperar(t, () => t.FindAll("aside.detalhe [data-acao=registrar]").Count == 1);
-        NaFila(t, () => t.Find("aside.detalhe [data-acao=registrar]").Click());
-        Esperar(t, () => t.FindAll("aside.detalhe .detalhe__pe [data-popout-recebimento] #r-valor").Count == 1 && t.FindAll("[data-ultima-vez]").Count == 1);
+        Esperar(t, () => t.FindAll("[data-detalhe-grande] [data-acao=registrar]").Count == 1);
+        NaFila(t, () => t.Find("[data-detalhe-grande] [data-acao=registrar]").Click());
+        Esperar(t, () => t.FindAll("[data-detalhe-grande] .detalhe__pe [data-popout-recebimento] #r-valor").Count == 1 && t.FindAll("[data-ultima-vez]").Count == 1);
         t.Find("#r-valor").GetAttribute("value").Should().Be("418,90");
         t.FindAll("[data-popout-recebimento]").Should().ContainSingle("um recebimento por vez, nascido do botão clicado");
 
@@ -189,7 +185,7 @@ public class ContasNoDesenhoV6Tests : ContextoDasTelas
         Esperar(t, () => t.FindAll("[data-popout-recebimento]").Count == 0 && Linhas(t) == 9);
         t.FindAll("tr[data-linha]").Should().NotContain(l => l.TextContent.Contains("José Roberto Alves", StringComparison.Ordinal), "recebido inteiro, o título sai da lista em aberto");
         Esperar(t, () => t.Find("[data-chip=recebido]").TextContent.EndsWith('2'));
-        t.FindAll("aside.detalhe [data-detalhe]").Should().BeEmpty("a linha saiu da lista: o detalhe dela fecha");
+        t.FindAll("[data-detalhe-grande] [data-detalhe]").Should().BeEmpty("a linha saiu da lista: o detalhe dela fecha");
     }
 
     [Fact]
@@ -197,7 +193,7 @@ public class ContasNoDesenhoV6Tests : ContextoDasTelas
     {
         var t = Receber();
         ClicarNaLinha(t, "Convênio Fictício B");
-        Esperar(t, () => t.FindAll("aside.detalhe [data-detalhe]").Count == 1);
+        Esperar(t, () => t.FindAll("[data-detalhe-grande] [data-detalhe]").Count == 1);
 
         NaFila(t, () => Linha(t, "Convênio Fictício B").KeyDown(new KeyboardEventArgs { Key = "r" }));
         Esperar(t, () => t.FindAll("[data-popout-recebimento] #r-valor").Count == 1 && t.FindAll("[data-ultima-vez]").Count == 1);
@@ -206,17 +202,17 @@ public class ContasNoDesenhoV6Tests : ContextoDasTelas
         // Esc dentro do recebimento fecha só o recebimento; o detalhe fica.
         NaFila(t, () => t.Find("[data-popout-recebimento]").KeyDown(new KeyboardEventArgs { Key = "Escape" }));
         Esperar(t, () => t.FindAll("[data-popout-recebimento]").Count == 0);
-        t.FindAll("aside.detalhe [data-detalhe]").Should().ContainSingle();
+        t.FindAll("[data-detalhe-grande] [data-detalhe]").Should().ContainSingle();
 
         // Esc com o foco na linha fecha o detalhe.
         NaFila(t, () => Linha(t, "Convênio Fictício B").KeyDown(new KeyboardEventArgs { Key = "Escape" }));
-        Esperar(t, () => t.FindAll("aside.detalhe [data-detalhe]").Count == 0);
+        Esperar(t, () => t.FindAll("[data-detalhe-grande] [data-detalhe]").Count == 0);
 
         // Esc com o foco dentro do painel também fecha.
         ClicarNaLinha(t, "Convênio Fictício B");
-        Esperar(t, () => t.FindAll("aside.detalhe [data-detalhe]").Count == 1);
-        NaFila(t, () => t.Find("aside.detalhe [data-acao=recibo]").KeyDown(new KeyboardEventArgs { Key = "Escape" }));
-        Esperar(t, () => t.FindAll("aside.detalhe [data-detalhe]").Count == 0 && t.FindAll("tr[aria-selected=true]").Count == 0);
+        Esperar(t, () => t.FindAll("[data-detalhe-grande] [data-detalhe]").Count == 1);
+        NaFila(t, () => t.Find("[data-detalhe-grande] [data-acao=recibo]").KeyDown(new KeyboardEventArgs { Key = "Escape" }));
+        Esperar(t, () => t.FindAll("[data-detalhe-grande] [data-detalhe]").Count == 0 && t.FindAll("tr[aria-selected=true]").Count == 0);
     }
 
     [Fact]
@@ -227,7 +223,7 @@ public class ContasNoDesenhoV6Tests : ContextoDasTelas
 
         await tabela.InvokeAsync(() => tabela.Instance.Mover(1));
         await tabela.InvokeAsync(() => tabela.Instance.Mover(1));
-        Esperar(t, () => t.FindAll("tr[aria-selected=true] [data-devedor]").Select(d => d.TextContent).SequenceEqual(["Carlos Eduardo Silva"]) && t.FindAll("aside.detalhe [data-detalhe]").Count == 1);
+        Esperar(t, () => t.FindAll("tr[aria-selected=true] [data-devedor]").Select(d => d.TextContent).SequenceEqual(["Carlos Eduardo Silva"]) && t.FindAll("[data-detalhe-grande] [data-detalhe]").Count == 1);
         await tabela.InvokeAsync(() => tabela.Instance.Mover(-1));
         Esperar(t, () => t.Find("tr[aria-selected=true] [data-devedor]").TextContent == "Operadora Exemplo");
 
@@ -294,10 +290,10 @@ public class ContasNoDesenhoV6Tests : ContextoDasTelas
     {
         var t = Receber();
         ClicarNaLinha(t, "Ana Paula Ferreira");
-        Esperar(t, () => t.FindAll("aside.detalhe [data-acao=recibo]").Count == 1);
-        NaFila(t, () => t.Find("aside.detalhe [data-acao=recibo]").Click());
-        Esperar(t, () => t.FindAll(".sobreposto").Count == 1 && t.Find(".sobreposto").TextContent.Contains("Pagador", StringComparison.Ordinal));
-        t.Find(".sobreposto").TextContent.Should().Contain("Ana Paula Ferreira");
+        Esperar(t, () => t.FindAll("[data-detalhe-grande] [data-acao=recibo]").Count == 1);
+        NaFila(t, () => t.Find("[data-detalhe-grande] [data-acao=recibo]").Click());
+        Esperar(t, () => t.FindAll("[data-flutuante=recibo]").Count == 1 && t.Find("[data-flutuante=recibo]").TextContent.Contains("Pagador", StringComparison.Ordinal));
+        t.Find("[data-flutuante=recibo]").TextContent.Should().Contain("Ana Paula Ferreira");
 
         var nova = t.Find("[data-acao=nova]");
         nova.TextContent.Should().Be("Nova conta");
@@ -322,9 +318,9 @@ public class ContasNoDesenhoV6Tests : ContextoDasTelas
         Services.AddScoped<IUsuarioAtual, SoVer>();
         var t = Receber();
         ClicarNaLinha(t, "Operadora Exemplo");
-        Esperar(t, () => t.FindAll("aside.detalhe [data-detalhe]").Count == 1);
+        Esperar(t, () => t.FindAll("[data-detalhe-grande] [data-detalhe]").Count == 1);
         t.FindAll("[data-acao=receber], [data-acao=registrar], [data-acao=nova], .botao--principal").Should().BeEmpty();
-        t.FindAll("aside.detalhe [data-acao=recibo]").Should().ContainSingle("o recibo é leitura");
+        t.FindAll("[data-detalhe-grande] [data-acao=recibo]").Should().ContainSingle("o recibo é leitura");
     }
 
     [Fact]
@@ -388,8 +384,7 @@ public class ContasNoDesenhoV6Tests : ContextoDasTelas
         t.FindAll("table.tabela thead th").Select(h => h.TextContent).Should().Equal("Credor", "Valor", "Situação e vencimento", "Ação");
         t.FindAll("thead th, tbody tr[data-linha]:first-child td, tfoot td").Should().NotContain(c => c.ClassList.Contains("col-larga") || c.ClassList.Contains("col-media"),
             "nenhuma coluna some por largura");
-        t.FindAll(".grade--lado > aside.detalhe").Should().ContainSingle("o painel de detalhe fica ao lado da lista");
-        t.Find("aside.detalhe .detalhe__vazio").TextContent.Should().Contain("Nenhuma conta escolhida");
+        t.FindAll("aside.detalhe").Should().BeEmpty("telas grandes: a lista ocupa a largura toda e o detalhe abre grande, ao clicar");
         var medilar = Linha(t, "Distribuidora Medilar");
         medilar.QuerySelector(".selo")!.TextContent.Should().Be("Vence hoje", "a situação continua na linha");
         medilar.QuerySelectorAll(".celula__sub").Select(s => s.TextContent).Should().Contain("12/11/2026", "o vencimento fica sob a situação");
@@ -405,14 +400,14 @@ public class ContasNoDesenhoV6Tests : ContextoDasTelas
     {
         var t = Pagar();
         ClicarNaLinha(t, "Distribuidora Medilar");
-        Esperar(t, () => t.FindAll("aside.detalhe [data-detalhe]").Count == 1);
+        Esperar(t, () => t.FindAll("[data-detalhe-grande] [data-detalhe]").Count == 1);
 
-        var detalhe = t.Find(".grade--lado > aside.detalhe");
+        var detalhe = t.Find("[data-detalhe-grande]");
         detalhe.GetAttribute("aria-label").Should().Be("Detalhe da conta");
-        detalhe.QuerySelector("[data-detalhe]")!.GetAttribute("data-detalhe").Should().Be(Linha(t, "Distribuidora Medilar").GetAttribute("data-linha"), "o painel ao lado mostra a linha clicada");
-        t.FindAll("tr.tabela__detalhe").Should().BeEmpty("o detalhe fica no painel ao lado, não abaixo da linha");
-        detalhe.QuerySelector(".detalhe__cab h2")!.TextContent.Should().Be("Distribuidora Medilar");
-        detalhe.QuerySelector(".detalhe__sub .selo")!.TextContent.Should().Be("Vence hoje");
+        detalhe.QuerySelector("[data-detalhe]")!.GetAttribute("data-detalhe").Should().Be(Linha(t, "Distribuidora Medilar").GetAttribute("data-linha"), "o detalhe grande mostra a linha clicada");
+        t.FindAll("tr.tabela__detalhe").Should().BeEmpty("o detalhe abre no pop-out grande, não abaixo da linha");
+        detalhe.QuerySelector(".flutua__cab h2")!.TextContent.Should().Be("Distribuidora Medilar");
+        detalhe.QuerySelector(".flutua__apoio .selo")!.TextContent.Should().Be("Vence hoje");
         detalhe.QuerySelector("[data-vencimento-relativo]")!.TextContent.Should().Be("vencimento: hoje", "a data relativa saiu da linha e está no painel");
         var dados = detalhe.QuerySelectorAll("[data-dados-da-conta] dt").Select(d => d.TextContent).Zip(detalhe.QuerySelectorAll("[data-dados-da-conta] dd").Select(d => d.TextContent.Replace(" ", " ", StringComparison.Ordinal)));
         dados.Should().Equal(("Descrição", "Material de consumo · pedido 8841"), ("Categoria", "Materiais"), ("Parcela", "1 de 2"), ("Vencimento", "12/11/2026"), ("Valor", "R$ 315,40"));
@@ -436,7 +431,7 @@ public class ContasNoDesenhoV6Tests : ContextoDasTelas
         var t = Pagar();
         NaFila(t, () => Linha(t, "NetFibra Telecom").QuerySelector("[data-acao=pagar]")!.Click());
         Esperar(t, () => t.FindAll("#p-forma").Count == 1 && t.FindAll("#p-conta option").Count > 1);
-        t.FindAll("aside.detalhe [data-detalhe], tr[aria-selected=true]").Should().BeEmpty("o botão da linha não escolhe a linha");
+        t.FindAll("[data-detalhe-grande] [data-detalhe], tr[aria-selected=true]").Should().BeEmpty("o botão da linha não escolhe a linha");
         NaFila(t, () => t.Find("#p-forma").Change(nameof(FormaDePagamento.Pix)));
         NaFila(t, () => t.Find("#p-conta").Change(t.FindAll("#p-conta option").First(o => o.GetAttribute("value")!.Length > 0).GetAttribute("value")));
         NaFila(t, () => t.Find("[data-acao=confirmar-pagar]").Click());
@@ -455,11 +450,11 @@ public class ContasNoDesenhoV6Tests : ContextoDasTelas
         linha.QuerySelectorAll("[data-menu-da-linha]").Should().ContainSingle().Which.GetAttribute("aria-expanded").Should().Be("false");
 
         ClicarNaLinha(t, "Dra. Patrícia Gomes");
-        Esperar(t, () => t.FindAll("aside.detalhe [data-detalhe]").Count == 1);
+        Esperar(t, () => t.FindAll("[data-detalhe-grande] [data-detalhe]").Count == 1);
         t.FindAll(".botao--principal").Should().ContainSingle().Which.GetAttribute("data-acao").Should().Be("aprovar-no-detalhe");
         t.FindAll("[data-acao=registrar-pagamento], [data-acao=pagar]").Should().BeEmpty("conta acima da alçada não se paga antes de aprovada");
 
-        NaFila(t, () => t.Find("aside.detalhe .detalhe__pe [data-acao=recusar]").Click());
+        NaFila(t, () => t.Find("[data-detalhe-grande] .detalhe__pe [data-acao=recusar]").Click());
         Esperar(t, () => t.FindAll("#rc-motivo").Count == 1);
         NaFila(t, () => t.Find("[data-acao=confirmar-recusa]").Click());
         Esperar(t, () => t.FindAll(".sobreposto .campo--erro .erro-msg").Count == 1);
@@ -481,7 +476,7 @@ public class ContasNoDesenhoV6Tests : ContextoDasTelas
         NaFila(t, () => t.Find("[data-acao=aprovar-no-detalhe]").Click());
         camada.WaitForElement("[data-sim]").Click();
 
-        Esperar(t, () => t.FindAll("aside.detalhe [data-acao=registrar-pagamento]").Count == 1);
+        Esperar(t, () => t.FindAll("[data-detalhe-grande] [data-acao=registrar-pagamento]").Count == 1);
         Linha(t, "Dra. Patrícia Gomes").GetAttribute("aria-selected").Should().Be("true", "a linha continua escolhida, com a situação nova");
         Linha(t, "Dra. Patrícia Gomes").QuerySelector("[data-acao=pagar]").Should().NotBeNull();
     }
@@ -494,17 +489,17 @@ public class ContasNoDesenhoV6Tests : ContextoDasTelas
 
         await tabela.InvokeAsync(() => tabela.Instance.AbrirLinha(Linha(t, "Dra. Patrícia Gomes").GetAttribute("data-linha")!));
         Esperar(t, () => Linha(t, "Dra. Patrícia Gomes").GetAttribute("aria-selected") == "true");
-        t.FindAll(".sobreposto").Should().BeEmpty("aprovação não acontece pelo Enter");
+        t.FindAll("[data-flutuante]:not([data-flutuante=detalhe-grande])").Should().BeEmpty("aprovação não acontece pelo Enter (o detalhe grande pode abrir; o pagamento, não)");
 
         await tabela.InvokeAsync(() => tabela.Instance.AbrirLinha(Linha(t, "Receita municipal").GetAttribute("data-linha")!));
         Esperar(t, () => t.FindAll("#p-juros").Count == 1);
-        t.Find(".sobreposto").TextContent.Should().Contain("Receita municipal");
+        t.Find("[data-flutuante=pagar]").TextContent.Should().Contain("Receita municipal");
 
-        NaFila(t, () => t.FindAll(".sobreposto button").First(b => b.TextContent == "Cancelar").Click());
-        Esperar(t, () => t.FindAll(".sobreposto").Count == 0);
-        t.FindAll("aside.detalhe [data-detalhe]").Should().ContainSingle();
+        NaFila(t, () => t.FindAll("[data-flutuante=pagar] button").First(b => b.TextContent == "Cancelar").Click());
+        Esperar(t, () => t.FindAll("[data-flutuante=pagar]").Count == 0);
+        t.FindAll("[data-detalhe-grande] [data-detalhe]").Should().ContainSingle();
         NaFila(t, () => Linha(t, "Receita municipal").KeyDown(new KeyboardEventArgs { Key = "Escape" }));
-        Esperar(t, () => t.FindAll("aside.detalhe [data-detalhe]").Count == 0);
+        Esperar(t, () => t.FindAll("[data-detalhe-grande] [data-detalhe]").Count == 0);
     }
 
     [Fact]
@@ -580,6 +575,38 @@ public class ContasNoDesenhoV6Tests : ContextoDasTelas
         public Guid? Id { get; } = Guid.NewGuid();
         public string Nome => "Pessoa Fictícia Só Leitura";
         public bool Pode(string permissao) => permissao == P.Ver;
+    }
+
+    // Formulário com mais de 2 campos vai no pop-out grande (telas-grandes.md); painel estreito ao lado não se usa mais.
+    private static void NoPopoutGrande(AngleSharp.Dom.IElement janela)
+    {
+        janela.ClassList.Should().Contain("modal--detalhe").And.Contain("modal--acao").And.NotContain("lateral");
+        janela.QuerySelector(".flutua__miniatura").Should().NotBeNull("a miniatura diz o tipo do lançamento");
+    }
+
+    [Fact]
+    public void Lancar_e_Registrar_pagamento_abrem_no_popout_grande_e_nunca_no_painel_lateral()
+    {
+        var t = Pagar();
+        NaFila(t, () => t.Find("[data-acao=lancar]").Click());
+        Esperar(t, () => t.FindAll("#l-credor option").Count > 1);
+        NoPopoutGrande(t.Find("[data-flutuante=lancar]"));
+
+        t = Pagar();
+        ClicarNaLinha(t, "Distribuidora Medilar");
+        Esperar(t, () => t.FindAll("[data-acao=registrar-pagamento]").Count == 1);
+        NaFila(t, () => t.Find("[data-acao=registrar-pagamento]").Click());
+        Esperar(t, () => t.FindAll("#p-juros").Count == 1);
+        NoPopoutGrande(t.Find("[data-flutuante=pagar]"));
+    }
+
+    [Fact]
+    public void Nova_conta_a_receber_abre_no_popout_grande()
+    {
+        var t = Receber();
+        NaFila(t, () => t.Find("[data-acao=nova]").Click());
+        Esperar(t, () => t.FindAll("#n-quem option").Count > 1);
+        NoPopoutGrande(t.Find("[data-flutuante=nova]"));
     }
 }
 

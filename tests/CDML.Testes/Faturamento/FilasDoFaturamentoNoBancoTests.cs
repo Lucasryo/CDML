@@ -55,6 +55,28 @@ public class FilasDoFaturamentoNoBancoTests
     }
 
     [FatoComBanco]
+    public async Task Guia_nao_baixada_perto_do_prazo_de_envio_do_convenio_vira_aviso_e_a_baixada_nao()
+    {
+        await using var a = await AmbienteComBanco.CriarAsync(Hoje);
+        var c = await MontarAsync(a);
+        // Prazo de envio do convênio: 60 dias depois do atendimento.
+        var vencida = await GuiaAsync(a, c, c.ComPrazo, Consulta, Hoje.AddDays(-62));
+        var vencendo = await GuiaAsync(a, c, c.ComPrazo, Consulta, Hoje.AddDays(-57));
+        await GuiaAsync(a, c, c.ComPrazo, Consulta, Hoje.AddDays(-10));                    // longe do prazo: não pede ação
+        (await a.Servico<IServicoDeGuias>().MarcarProntaAsync(vencendo)).Sucesso.Should().BeTrue();
+
+        var prazos = await a.Servico<IConsultasDoFaturamento>().PrazosDeEnvioAsync();
+        prazos.Guias.Select(g => (g.GuiaId, g.Situacao)).Should().Equal((vencida, SituacaoDoPrazoDeEnvio.Vencido), (vencendo, SituacaoDoPrazoDeEnvio.Vencendo));
+        prazos.Guias[1].Prazo.Should().Be(Hoje.AddDays(3));
+        prazos.Guias[0].Convenio.Should().Be("Convênio Fictício Com Prazo");
+        (prazos.Vencidas, prazos.Vencendo, prazos.PedemAcao).Should().Be((1, 1, 2));
+
+        a.Usuario.Entrar("Sem Acesso", []);
+        var semPermissao = () => a.Servico<IConsultasDoFaturamento>().PrazosDeEnvioAsync();
+        await semPermissao.Should().ThrowAsync<UnauthorizedAccessException>();
+    }
+
+    [FatoComBanco]
     public async Task Fila_de_autorizacoes_informar_a_senha_com_trilha_e_recusas_sem_gravar()
     {
         await using var a = await AmbienteComBanco.CriarAsync();
@@ -180,6 +202,6 @@ public class FilasDoFaturamentoNoBancoTests
         contagens.Should().Contain("autorizacoes", 1).And.Contain("glosas", 2).And.ContainKey("receber");
         a.Usuario.Entrar("Só Vê Faturamento", [PermissoesDoFaturamento.Ver]);
         var soFaturamento = await new ContagensSobreOMotor(a.Servico<IConsultasDoFinanceiro>(), a.Servico<IConsultasDoFaturamento>(), a.Servico<IUsuarioAtual>()).LerAsync();
-        soFaturamento.Should().BeEquivalentTo(new Dictionary<string, int> { ["autorizacoes"] = 1, ["glosas"] = 2 }, "quem não vê o financeiro fica só com os números do faturamento");
+        soFaturamento.Should().BeEquivalentTo(new Dictionary<string, int> { ["autorizacoes"] = 1, ["glosas"] = 2, ["envio"] = 0 }, "quem não vê o financeiro fica só com os números do faturamento");
     }
 }

@@ -47,7 +47,7 @@ SAIDA="$(cd "$SAIDA" && pwd)"
 MENU="$(printf '%s\n' "${CAMINHOS[@]}")"
 EXECUCAO="$(mktemp -d)"
 set +e
-CDML_FERRAMENTA=capturar CDML_CAPTURAS_PERFIL="$PERFIL" CDML_PREVIA_ESTADO="$ESTADO" CDML_CAPTURAS_MENU="$MENU" CDML_CAPTURAS_LARGURAS="$LARGURAS" CDML_CAPTURAS_SAIDA="$SAIDA" \
+CDML_FERRAMENTA=capturar CDML_CAPTURAS_PDF="${CDML_CAPTURAS_PDF:-}" CDML_CAPTURAS_PERFIL="$PERFIL" CDML_PREVIA_ESTADO="$ESTADO" CDML_CAPTURAS_MENU="$MENU" CDML_CAPTURAS_LARGURAS="$LARGURAS" CDML_CAPTURAS_SAIDA="$SAIDA" \
   dotnet test tests/CDML.Robos --no-build --nologo --results-directory "$EXECUCAO" \
   --filter "FullyQualifiedName~CDML.Robos.Ferramentas.PreviaECapturas.Capturar" >"$SAIDA/execucao.log" 2>&1
 codigo=$?

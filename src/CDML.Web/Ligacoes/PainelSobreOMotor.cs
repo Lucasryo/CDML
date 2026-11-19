@@ -95,6 +95,7 @@ public sealed class ContagensSobreOMotor(IConsultasDoFinanceiro consultas, CDML.
         {
             contagens["autorizacoes"] = (await faturamento.ListarAutorizacoesAsync(ct)).Resumo.PedemAcao;
             contagens["glosas"] = (await faturamento.ListarGlosasAsync(ct)).Resumo.PedemAcao;
+            contagens["envio"] = (await faturamento.PrazosDeEnvioAsync(ct)).PedemAcao;
         }
 
         return contagens;

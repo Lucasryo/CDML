@@ -170,6 +170,7 @@ public static class RegistroDaAnalise
     public static IServiceCollection AddAnalise(this IServiceCollection servicos)
     {
         servicos.AddScoped<IServicoDeMetas, ServicoDeMetas>();
+        Relatorios.RegistroDosRelatorios.AddRelatorios(servicos);
         return servicos;
     }
 }
