@@ -424,16 +424,6 @@ else
         }
         @if (x.Estado == EstadoNaRetencao.QuerAgendar) {<Aviso Tipo="atencao" data-quer-agendar>Respondeu "Quero agendar". Ligue e marque na agenda.</Aviso>}
         @if (_rConvite is { Ok: false } rc) {<Aviso Tipo="erro" data-recusa>@rc.Mensagem</Aviso>}
-        @* As ações de texto (aceite, dispensar, não receber, a ficha) ficam no miolo, numa linha; no rodapé, a principal e a segunda. *@
-        <div class="linha linha--quebra g-8 retencao-mais-acoes" role="group" aria-label="Outras ações">
-            @if (Usuario.Pode(R.Trabalhar))
-            {
-                @if (!x.AceitaConvites) {<Botao Tipo="texto" Compacto="true" OnClick="@(() => Abrir(x, "aceite"))" data-acao="aceite">Registrar aceite…</Botao>}
-                <Botao Tipo="texto" Compacto="true" OnClick="@(() => Abrir(x, "dispensar"))" data-acao="dispensar">Dispensar…</Botao>
-                <Botao Tipo="texto" Compacto="true" OnClick="@(() => Abrir(x, "nao-receber"))" data-acao="nao-receber">Não receber mais…</Botao>
-            }
-            <Botao Tipo="texto" Compacto="true" Href="@($"recepcao/pacientes?paciente={x.PacienteId}")" data-acao="ficha">Abrir a ficha</Botao>
-        </div>
         </div>
         </div>
     };
@@ -444,7 +434,14 @@ else
         var envioLigado = p.Envio.Ligado;
         var podeZap = x.Estado == EstadoNaRetencao.ParaConvidar && x.Canal == CanalDoConvite.PodeReceber;
         var agendar = $"recepcao/agenda?acao=agendar&paciente={x.PacienteId}&profissional={x.ProfissionalParaAgendar}&dia={Relogio.Hoje:yyyy-MM-dd}";
-        @* A segunda ação antes; a principal, cheia, por último (à direita). *@
+        @* As ações de texto (aceite, dispensar, não receber, a ficha), a segunda de contorno e a principal, cheia, à direita (ordem do #49). *@
+        @if (Usuario.Pode(R.Trabalhar))
+        {
+            @if (!x.AceitaConvites) {<Botao Tipo="texto" Compacto="true" OnClick="@(() => Abrir(x, "aceite"))" data-acao="aceite">Registrar aceite…</Botao>}
+            <Botao Tipo="texto" Compacto="true" OnClick="@(() => Abrir(x, "dispensar"))" data-acao="dispensar">Dispensar…</Botao>
+            <Botao Tipo="texto" Compacto="true" OnClick="@(() => Abrir(x, "nao-receber"))" data-acao="nao-receber">Não receber mais…</Botao>
+        }
+        <Botao Tipo="texto" Compacto="true" Href="@($"recepcao/pacientes?paciente={x.PacienteId}")" data-acao="ficha">Abrir a ficha</Botao>
         @if (x.Estado != EstadoNaRetencao.QuerAgendar && Usuario.Pode(CDML.Aplicacao.Recepcao.PermissoesDaRecepcao.Agendar))
         {
             <Botao Compacto="true" Href="@agendar" data-acao="agendar">Agendar</Botao>
