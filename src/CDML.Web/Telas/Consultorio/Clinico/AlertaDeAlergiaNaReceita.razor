@@ -12,8 +12,11 @@
             }
         </ChildContent>
         <Acao>
+            @if (!AcoesNoRodape)
+            {
             <Botao Tipo="perigo" Compacto="true" OnClick="AoConfirmar" RotuloAoGravar="Emitindo…" data-acao="emitir-mesmo-assim">Emitir mesmo assim</Botao>
             <Botao Tipo="texto" Compacto="true" OnClick="AoRevisar" data-acao="revisar-receita">Revisar a receita</Botao>
+            }
         </Acao>
     </Aviso>
 }
@@ -22,4 +25,9 @@
     [Parameter, EditorRequired] public IReadOnlyList<AlertaDeAlergia> Alertas { get; set; } = [];
     [Parameter] public EventCallback AoConfirmar { get; set; }
     [Parameter] public EventCallback AoRevisar { get; set; }
+    /// <summary>
+    /// No pop-out de ação (docs/design-system/popout-de-acao.md) o alerta fica no alto da janela, só com o texto, e as duas portas
+    /// ("Revisar a receita" e "Emitir mesmo assim") vão para o rodapé, no lugar de "Emitir receita".
+    /// </summary>
+    [Parameter] public bool AcoesNoRodape { get; set; }
 }
