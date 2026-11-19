@@ -41,6 +41,12 @@ public sealed class ServicoDosDocumentos(IDadosDoFinanceiro dados, IUsuarioAtual
             var d = DocumentoClinico.Emitir(at, documento.Tipo, titulo, texto, documento.Especialidade, documento.Cid,
                 documento.CidAutorizadoPeloPaciente, documento.Itens, documento.ModeloId, data, Autor, Agora);
             Dados.Adicionar(d);
+            var (pacienteDoDocumento, _) = await PacienteAsync(at.PacienteId, ct).ConfigureAwait(false);
+            await CentralDeDocumentos.RegistrarSemSalvarAsync(Dados, RotulosDosDocumentos.ParaCentral(d.Tipo), d.Id, at.Id, at.PacienteId, d.Titulo,
+                CentralDeDocumentos.Conteudo(d.Titulo, pacienteDoDocumento, data,
+                    new[] { d.Especialidade is null ? null : $"Para: {d.Especialidade}", d.Texto, d.Cid is null ? null : $"CID {d.Cid}" }.OfType<string>()
+                        .Concat(CentralDeDocumentos.Numerados(d.Itens)), Autor.Nome, $"Nº {d.Codigo}"),
+                Autor.Nome, Autor, Agora, ct).ConfigureAwait(false);
             Auditar("consultorio.documento", nameof(AtendimentoClinico), at.Id, $"{RotulosDosDocumentos.Rotulo(d.Tipo)} {d.Codigo} emitido");
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
             return await NaTelaAsync(d, ct).ConfigureAwait(false);
@@ -221,5 +227,14 @@ public static class RotulosDosDocumentos
         TipoDeDocumentoClinico.Laudo => $"Laudo: {titulo}",
         TipoDeDocumentoClinico.TermoDeConsentimento => titulo.StartsWith("Termo", StringComparison.OrdinalIgnoreCase) ? titulo : $"Termo: {titulo}",
         _ => titulo,
+    };
+
+    /// <summary>O tipo do documento clínico na central de documentos.</summary>
+    public static TipoNaCentral ParaCentral(TipoDeDocumentoClinico t) => t switch
+    {
+        TipoDeDocumentoClinico.Laudo => TipoNaCentral.Laudo,
+        TipoDeDocumentoClinico.Encaminhamento => TipoNaCentral.Encaminhamento,
+        TipoDeDocumentoClinico.TermoDeConsentimento => TipoNaCentral.TermoDeConsentimento,
+        _ => TipoNaCentral.ReceitaDeControleEspecial,
     };
 }

@@ -306,6 +306,67 @@ public sealed class Recibo
 
     public string EmitidoPorNome { get; private set; }
 
+    /// <summary>Ano da numeração (zero nos recibos emitidos antes da numeração por ano).</summary>
+    public int Ano { get; private set; }
+
+    /// <summary>Número dentro do ano: o recibo se identifica como 0007/2026.</summary>
+    public int NumeroNoAno { get; private set; }
+
+    /// <summary>Código de conferência, impresso no recibo: quem recebe o papel confere na clínica que ele existe e é este.</summary>
+    public string? CodigoDeConferencia { get; private set; }
+
+    /// <summary>O paciente atendido, quando não é quem pagou (ou o próprio): nome e CPF completos, congelados na emissão.</summary>
+    public string? BeneficiarioNome { get; private set; }
+
+    public string? BeneficiarioDocumento { get; private set; }
+
+    public DateTimeOffset? CanceladoEm { get; private set; }
+
+    public string? CanceladoPorNome { get; private set; }
+
+    public string? MotivoDoCancelamento { get; private set; }
+
+    public bool Cancelado => CanceladoEm is not null;
+
+    /// <summary>Como o recibo se chama: 0007/2026; os antigos, pelo número sequencial.</summary>
+    public string Identificacao => Ano > 0 ? $"{NumeroNoAno:D4}/{Ano}" : Numero.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>Numeração por ano, código de conferência e beneficiário: o recibo formal do particular.</summary>
+    public Recibo NumerarNoAno(int ano, int numeroNoAno, string codigo, string? beneficiario, string? documentoDoBeneficiario)
+    {
+        if (ano < 2000 || numeroNoAno < 1 || string.IsNullOrWhiteSpace(codigo))
+        {
+            throw new RegraVioladaException("Numeração do recibo inválida.", "recibo");
+        }
+
+        Ano = ano;
+        NumeroNoAno = numeroNoAno;
+        CodigoDeConferencia = codigo;
+        BeneficiarioNome = string.IsNullOrWhiteSpace(beneficiario) ? null : beneficiario.Trim();
+        BeneficiarioDocumento = documentoDoBeneficiario;
+        return this;
+    }
+
+    /// <summary>Cancela com motivo (emitido errado). Não se apaga: a 2ª via mostra "cancelado", com quem e por quê.</summary>
+    public void Cancelar(string motivo, Autor autor, DateTimeOffset agora)
+    {
+        ArgumentNullException.ThrowIfNull(autor);
+        if (Cancelado)
+        {
+            throw new RegraVioladaException("Este recibo já foi cancelado.", "recibo");
+        }
+
+        var m = motivo?.Trim() ?? string.Empty;
+        if (m.Length < 3 || m.Length > 300)
+        {
+            throw new RegraVioladaException("Escreva o motivo do cancelamento (de 3 a 300 letras).", "motivo");
+        }
+
+        MotivoDoCancelamento = m;
+        CanceladoEm = agora;
+        CanceladoPorNome = autor.Nome;
+    }
+
     public static Recibo Emitir(long numero, Movimento movimento, string pagador, string? documento, string referente, string? forma, Autor autor, DateTimeOffset agora,
         decimal? valorDoTitulo = null, decimal recebidoAntes = 0)
     {

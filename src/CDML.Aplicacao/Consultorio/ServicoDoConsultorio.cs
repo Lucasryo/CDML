@@ -20,7 +20,8 @@ public sealed class ServicoDoConsultorio(
     IUsuarioAtual usuario,
     IRelogio relogio,
     IArmazenamentoDeArquivos arquivos,
-    ICobrancaDoParticular cobranca)
+    ICobrancaDoParticular cobranca,
+    CDML.Aplicacao.Financeiro.Particular.IConsumoDePacote? pacotes = null)
     : BaseDoConsultorio(dados, usuario, relogio), IServicoDoConsultorio
 {
     public Task<Resultado<ChamadaDoConsultorio>> ChamarAsync(Guid agendamentoId, Guid? salaId, CancellationToken ct = default) =>
@@ -93,8 +94,33 @@ public sealed class ServicoDoConsultorio(
             var guiaPendente = a.ConvenioId is not null && a.Guia == GuiaDoAtendimento.Pendente ? a.MotivoDaGuiaPendente : null;
             Auditar("consultorio.finalizado", nameof(AtendimentoClinico), at.Id, $"Atendimento finalizado às {Agora:HH\\:mm}"
                 + (aReceber is not null ? " · particular, a receber no balcão" : guiaPendente is not null ? " · convênio, guia pendente para o faturamento" : string.Empty));
+
+            // Ato único: a sessão do pacote entra no MESMO contexto (a porta do Financeiro só adiciona; não salva). O salvamento abaixo
+            // grava tudo junto: evolução, atendido, retorno, trilha e a sessão. Se a baixa recusa (pacote esgotado, vencido), a exceção
+            // de regra desfaz o ato inteiro e o atendimento continua aberto. É idempotente por agendamento: o clique repetido não baixa
+            // outra sessão.
+            CDML.Aplicacao.Financeiro.Particular.SessaoDebitada? sessao = null;
+            if (pacotes is not null)
+            {
+                try
+                {
+                    sessao = await pacotes.BaixarSessaoSemSalvarAsync(a.Id, ct).ConfigureAwait(false);
+                }
+                catch (RegraVioladaException e)
+                {
+                    throw new RegraVioladaException($"A sessão do pacote não foi baixada: {e.Message} Nada foi gravado; o atendimento continua aberto.", "pacote");
+                }
+            }
+
+            // Coberto por pacote: o balcão não cobra a consulta de novo (a tela diz a verdade).
+            if (sessao is not null && aReceber is not null)
+            {
+                aReceber = new CobrancaDoAtendimento(true, null, sessao.Pacote,
+                    $"Coberto pelo pacote {sessao.Pacote} (sessão {sessao.Usadas} de {sessao.Total}): nada a cobrar no balcão.");
+            }
+
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
-            return new AtendimentoFinalizado(at.Id, at.FinalizadoEm!.Value, aReceber, guiaPendente);
+            return new AtendimentoFinalizado(at.Id, at.FinalizadoEm!.Value, aReceber, guiaPendente, sessao);
         }, ct);
 
     public Task<Resultado<Guid>> AdicionarAdendoAsync(Guid atendimentoId, string? texto, CancellationToken ct = default) =>
@@ -109,11 +135,34 @@ public sealed class ServicoDoConsultorio(
         }, ct);
 
     public Task<Resultado<Guid>> PrescreverAsync(Guid atendimentoId, IReadOnlyList<string>? itens, string? orientacoes, CancellationToken ct = default) =>
+        PrescreverAsync(atendimentoId, itens, orientacoes, false, ct);
+
+    /// <summary>
+    /// A receita. Item que bate com uma alergia ativa do paciente pede confirmação (<paramref name="confirmouAlergia"/>): sem ela,
+    /// volta a falha com o campo "alergia" e a frase; com ela, emite e a trilha registra que o alerta foi confirmado.
+    /// </summary>
+    public Task<Resultado<Guid>> PrescreverAsync(Guid atendimentoId, IReadOnlyList<string>? itens, string? orientacoes, bool confirmouAlergia, CancellationToken ct = default) =>
         ExecutarAsync(PermissoesDoConsultorio.Atender, async () =>
         {
             var at = await MeuAtendimentoAsync(atendimentoId, ct).ConfigureAwait(false);
             var p = Prescricao.Emitir(at, itens, orientacoes, Autor, Agora);
+            var alertas = await ConsultasDoClinico.AlergiasQueBatemAsync(Dados, at.PacienteId, p.Itens, ct).ConfigureAwait(false);
+            if (alertas.Count > 0 && !confirmouAlergia)
+            {
+                throw new RegraVioladaException("Atenção: o paciente tem alergia registrada a " + string.Join(", ", alertas.Select(a => a.Alergia).Distinct())
+                    + ". Confira a receita e confirme para emitir.", "alergia");
+            }
+
+            if (alertas.Count > 0)
+            {
+                Auditar("consultorio.alerta-de-alergia", nameof(AtendimentoClinico), at.Id, "Receita emitida com alerta de alergia confirmado pelo profissional");
+            }
+
             Dados.Adicionar(p);
+            var (pac, _) = await PacienteAsync(at.PacienteId, ct).ConfigureAwait(false);
+            await CentralDeDocumentos.RegistrarSemSalvarAsync(Dados, TipoNaCentral.Receita, p.Id, at.Id, at.PacienteId, "Receita",
+                CentralDeDocumentos.Conteudo("Receita", pac, Hoje, CentralDeDocumentos.Numerados(p.Itens).Concat(p.Orientacoes is null ? [] : [string.Empty, "Orientações: " + p.Orientacoes]), Autor.Nome),
+                Autor.Nome, Autor, Agora, ct).ConfigureAwait(false);
             Auditar("consultorio.prescricao", nameof(AtendimentoClinico), at.Id, $"Prescrição emitida ({p.Itens.Count} {(p.Itens.Count == 1 ? "item" : "itens")})");
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
             return p.Id;
@@ -155,6 +204,12 @@ public sealed class ServicoDoConsultorio(
             var data = await Dados.PrimeiroAsync(Dados.Ler<Agendamento>().Where(x => x.Id == at.AgendamentoId).Select(x => (DateOnly?)x.Data), ct).ConfigureAwait(false) ?? Hoje;
             var e = Atestado.Emitir(at, data, atestado.Dias, atestado.Cid, atestado.CidAutorizadoPeloPaciente, atestado.Observacao, Autor, Agora);
             Dados.Adicionar(e);
+            var (pacienteDoAtestado, _) = await PacienteAsync(at.PacienteId, ct).ConfigureAwait(false);
+            await CentralDeDocumentos.RegistrarSemSalvarAsync(Dados, TipoNaCentral.Atestado, e.Id, at.Id, at.PacienteId, "Atestado médico",
+                CentralDeDocumentos.Conteudo("Atestado médico", pacienteDoAtestado, data,
+                    [$"Afastamento: {(e.Dias == 1 ? "1 dia" : $"{e.Dias} dias")}" + (e.Cid is null ? string.Empty : $" · CID {e.Cid} (autorizado pelo paciente)"), e.Observacao ?? string.Empty],
+                    Autor.Nome, $"Nº {e.Codigo}"),
+                Autor.Nome, Autor, Agora, ct).ConfigureAwait(false);
             Auditar("consultorio.atestado", nameof(AtendimentoClinico), at.Id, $"Atestado {e.Codigo} emitido");
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
             return await NaTelaAsync(e, at.ProfissionalId, ct).ConfigureAwait(false);
@@ -172,6 +227,10 @@ public sealed class ServicoDoConsultorio(
             // A regra da recepção (ServicoDoAtendimento.EmitirDeclaracaoAsync): quem veio, da chegada à saída, sem dado clínico.
             var declaracao = RegrasDaDeclaracao.Montar(a, Paciente.NomeParaChamar(c.Nome, f?.NomeSocial), f?.DataDeNascimento, config, Autor.Nome, Agora);
             Dados.Adicionar(DeclaracaoEmitida.Registrar(a, declaracao.Codigo, Autor, Agora));
+            await CentralDeDocumentos.RegistrarSemSalvarAsync(Dados, TipoNaCentral.DeclaracaoDeComparecimento, a.Id, at.Id, a.PacienteId, "Declaração de comparecimento",
+                CentralDeDocumentos.Conteudo("Declaração de comparecimento", declaracao.Paciente, declaracao.Data,
+                    [$"Compareceu das {declaracao.Chegada:HH\\:mm} às {declaracao.Saida:HH\\:mm}."], Autor.Nome, $"Nº {declaracao.Codigo}"),
+                Autor.Nome, Autor, Agora, ct).ConfigureAwait(false);
             Auditar("recepcao.declaracao", nameof(Agendamento), a.Id, $"Declaração de comparecimento {declaracao.Codigo} emitida pelo consultório");
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
             return declaracao;
@@ -194,6 +253,10 @@ public sealed class ServicoDoConsultorio(
 
             var p = PedidoDeExame.Registrar(at, pedido.TipoDeAtendimentoId, exame, emParceria, pedido.Indicacao, Autor, Agora);
             Dados.Adicionar(p);
+            var (pacienteDoExame, _) = await PacienteAsync(at.PacienteId, ct).ConfigureAwait(false);
+            await CentralDeDocumentos.RegistrarSemSalvarAsync(Dados, TipoNaCentral.PedidoDeExame, p.Id, at.Id, at.PacienteId, $"Pedido de exame: {p.Exame}",
+                CentralDeDocumentos.Conteudo("Pedido de exame", pacienteDoExame, Hoje, [p.Exame + (p.Indicacao is null ? string.Empty : $" — {p.Indicacao}")], Autor.Nome),
+                Autor.Nome, Autor, Agora, ct).ConfigureAwait(false);
             Auditar("consultorio.exame", nameof(AtendimentoClinico), at.Id, "Pedido de exame registrado" + (emParceria ? " (em parceria: a recepção encaminha)" : string.Empty));
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
             return p.Id;
@@ -245,6 +308,19 @@ public sealed class ServicoDoConsultorio(
             }
 
             r.Atualizar(resumo.Alergias, resumo.MedicamentosEmUso, Autor, Agora);
+
+            // As alergias agora são a lista estruturada: o texto que ainda chega por aqui vira um item ativo (uma vez), e o resumo lê a lista.
+            if (r.Alergias is { } texto)
+            {
+                var ativas = await Dados.ListarAsync(Dados.Ler<ProblemaDoPaciente>()
+                    .Where(x => x.PacienteId == pacienteId && x.Tipo == TipoDeProblema.Alergia && x.Situacao == SituacaoDoProblema.Ativo).Select(x => x.Descricao), ct).ConfigureAwait(false);
+                if (!ativas.Any(x => string.Equals(x, texto, StringComparison.OrdinalIgnoreCase)))
+                {
+                    Dados.Adicionar(ProblemaDoPaciente.Registrar(pacienteId, TipoDeProblema.Alergia, texto.Length > ProblemaDoPaciente.DescricaoMaxima ? texto[..ProblemaDoPaciente.DescricaoMaxima] : texto,
+                        null, Autor, Agora));
+                }
+            }
+
             Auditar("consultorio.resumo", nameof(Contraparte), pacienteId, "Resumo clínico atualizado (alergias e medicamentos em uso)");
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
         }, ct);

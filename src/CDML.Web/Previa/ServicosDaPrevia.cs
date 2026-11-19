@@ -293,7 +293,11 @@ public sealed class ContasAReceberDaPrevia(BancoDaPrevia b, IGeradorDePix? pix =
             copia = g.CopiaECola;
             qr = g.QrCodeSvg;
         }
-        return new("R-" + t.Id.ToString("N")[..6].ToUpperInvariant(), "Clínica CDML", "00.000.000/0001-00", t.Devedor, t.Descricao, t.Recebido > 0 ? t.Recebido : t.Valor, b.Hoje, copia, qr, motivo);
+        var valor = t.Recebido > 0 ? t.Recebido : t.Valor;
+        var particular = t.Origem == OrigemDoTitulo.Particular;
+        return new($"{(int)(t.Id.ToByteArray()[0] % 90) + 1:D4}/{b.Hoje.Year}", "Clínica CDML", "00.000.000/0001-00", t.Devedor, t.Descricao, valor, b.Hoje, copia, qr, motivo,
+            particular ? "123.456.789-09" : null, CDML.Dominio.Financeiro.Extenso.Reais(valor), particular ? t.Devedor : null, particular ? "123.456.789-09" : null,
+            "K7QX-M4RT2X"[..4] + "-M4RT2X", false, null, "PIX");
     }
 }
 

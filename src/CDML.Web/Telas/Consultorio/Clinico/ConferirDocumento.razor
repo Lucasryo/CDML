@@ -1,0 +1,86 @@
+@page "/consultorio/conferir"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(CDML.Aplicacao.Recepcao.PermissoesDaRecepcao.Ver + "|" + PermissoesDoConsultorio.Atender + "|" + PermissoesDoConsultorio.VerLeiturasDoProntuario)]
+@inject IClinicoNaTela Clinico
+@inject ILogger<ConferirDocumento> Log
+@* Conferir documento pelo código (o que vem impresso no rodapé de receita, atestado, pedido e laudo): diz se o papel é da
+   clínica e se vale. Aberta a quem está no sistema (a farmácia ligou, a empresa mandou o atestado): só tipo, número, data,
+   profissional, as iniciais do paciente e a situação. Nunca o conteúdo clínico. *@
+
+<PageTitle>Conferir documento · CDML</PageTitle>
+<CabecalhoDaPagina Titulo="Conferir documento" Serve="Saber se um papel com o código da clínica é verdadeiro e se ainda vale, sem abrir o prontuário." />
+
+<div class="conferir">
+    <form class="cartao pilha g-16" @onsubmit="ConferirAsync" @onsubmit:preventDefault data-form-conferir>
+        <CampoTexto Rotulo="Código do documento" Id="cf-codigo" @bind-Valor="_codigo" Exemplo="K7QM-4TZP" Erro="@_erro"
+                    Dica="Está no rodapé do papel, ao lado do número." />
+        <div><Botao Tipo="principal" Enviar="true" RotuloAoGravar="Conferindo…" data-acao="conferir">Conferir</Botao></div>
+    </form>
+
+    @switch (_estado)
+    {
+        case "falha":
+            <FalhaAoCarregar Titulo="A conferência não foi feita" Texto="Não consegui consultar agora. Nada mudou no documento." OnTentarDeNovo="ConferirAsync" />
+            break;
+        case "nao-achou":
+            <section class="cartao pilha g-8 conferir__resultado" role="status" data-conferencia="nao-encontrado">
+                <Selo Texto="Não encontrado" Tipo="atencao" />
+                <p class="forte">Nenhum documento da clínica com o código @_conferido.</p>
+                <p class="t-12 suave">Confira as letras e os números (O e 0, I e 1). Se o código está certo, o papel não saiu deste sistema.</p>
+            </section>
+            break;
+        case "achou" when _resultado is { } r:
+            <section class="cartao pilha g-16 conferir__resultado entra" role="status" data-conferencia="@r.Situacao">
+                <div class="linha g-8">
+                    <h2 class="cartao__titulo cresce">@RotulosDoClinico.Rotulo(r.Tipo) nº @r.Numero</h2>
+                    @if (r.Situacao == SituacaoNaCentral.Valido) {<Selo Texto="Válido" Tipo="sucesso" />} else {<Selo Texto="Cancelado" Tipo="erro" />}
+                </div>
+                <dl class="dados">
+                    <dt>Código</dt><dd><code>@_conferido</code></dd>
+                    <dt>Emitido em</dt><dd class="num">@Formato.Data(r.EmitidoEm)</dd>
+                    <dt>Profissional</dt><dd>@r.Profissional</dd>
+                    <dt>Paciente</dt><dd>@r.IniciaisDoPaciente <span class="t-12 suave">(só as iniciais)</span></dd>
+                    @if (r.CanceladoEm is { } c) {<dt>Cancelado em</dt><dd class="num cor-erro">@Formato.Data(c)</dd>}
+                </dl>
+                @if (r.Situacao == SituacaoNaCentral.Cancelado)
+                {
+                    <Aviso Tipo="erro">Este documento foi cancelado pelo profissional ou pela gestão e não vale mais.</Aviso>
+                }
+            </section>
+            break;
+        default:
+            <EstadoVazio Titulo="Digite o código do papel" Texto="Receita, atestado, pedido de exame, declaração e laudo saem com o código no rodapé." />
+            break;
+    }
+</div>
+
+@code {
+    [SupplyParameterFromQuery(Name = "codigo")] public string? CodigoNaUrl { get; set; }
+
+    private string? _codigo, _conferido, _erro, _estado;
+    private ConferenciaDoDocumento? _resultado;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (string.IsNullOrWhiteSpace(CodigoNaUrl)) return;
+        _codigo = CodigoNaUrl;
+        await ConferirAsync();
+    }
+
+    private async Task ConferirAsync()
+    {
+        var c = _codigo?.Trim().ToUpperInvariant();
+        _erro = string.IsNullOrEmpty(c) ? "Digite o código: está no rodapé do papel." : null;
+        if (_erro is not null) return;
+        _conferido = c;
+        try
+        {
+            _resultado = await Clinico.ConferirAsync(c);
+            _estado = _resultado is null ? "nao-achou" : "achou";
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogWarning(ex, "Conferência do documento não feita");
+            _estado = "falha";
+        }
+    }
+}

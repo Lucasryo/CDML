@@ -43,8 +43,9 @@ public class DocumentosDoConsultorioTelaTests : ContextoDasTelas
         NaFila(t, () => t.Find("[data-tipo=receita]").Click());
         NaFila(t, () => t.Find("[data-campo-itens]").Input("Dipirona 500 mg — 1 comprimido de 6/6 h se dor, por 3 dias"));
         NaFila(t, () => t.Find("[data-acao=emitir-receita]").Click());
-        Esperar(t, () => t.FindAll("[data-emitido=Prescricao] [data-acao=reimprimir]").Count > 0);
-        t.Find("[data-emitido=Prescricao] [data-acao=reimprimir]").GetAttribute("href").Should().StartWith("consultorio/imprimir/").And.Contain("doc=receita");
+        // A receita entra na central de documentos, com número, código e a 2ª via (que substitui o antigo "Reimprimir").
+        Esperar(t, () => t.FindAll("[data-documento-central=Receita] [data-acao=segunda-via]").Count > 0);
+        t.Find("[data-documento-central=Receita] [data-codigo]").TextContent.Should().NotBeNullOrWhiteSpace();
     }
 
     [Fact]
@@ -56,13 +57,14 @@ public class DocumentosDoConsultorioTelaTests : ContextoDasTelas
         var t = RenderComponent<EmissaoDeDocumentos>();
         Esperar(t, () => t.FindAll($"[data-paciente='{aguardando.Paciente}']").Count > 0);
         NaFila(t, () => t.Find($"[data-paciente='{aguardando.Paciente}']").Click());
-        Esperar(t, () => t.FindAll("[data-lista-emitidos] li").Count > 0);
-        var tipo = t.Find("[data-lista-emitidos] li").GetAttribute("data-emitido")!;
+        const string Linhas = "[data-lista-central] tr[data-documento-central]";
+        Esperar(t, () => t.FindAll(Linhas).Count > 0);
+        var tipo = t.Find(Linhas).GetAttribute("data-documento-central")!;
         NaFila(t, () => t.Find("#dc-filtro-tipo").Change(tipo));
-        t.FindAll("[data-lista-emitidos] li").Should().NotBeEmpty().And.OnlyContain(li => li.GetAttribute("data-emitido") == tipo);
-        var outro = Enum.GetNames<TipoNoHistorico>().First(n => n != tipo && n is nameof(TipoNoHistorico.Prescricao) or nameof(TipoNoHistorico.Atestado) or nameof(TipoNoHistorico.PedidoDeExame) or nameof(TipoNoHistorico.Documento));
+        t.FindAll(Linhas).Should().NotBeEmpty().And.OnlyContain(tr => tr.GetAttribute("data-documento-central") == tipo);
+        var outro = Enum.GetNames<TipoNaCentral>().First(n => n != tipo);
         NaFila(t, () => t.Find("#dc-filtro-tipo").Change(outro));
-        t.FindAll("[data-lista-emitidos] li").Should().OnlyContain(li => li.GetAttribute("data-emitido") == outro);
+        t.FindAll(Linhas).Should().OnlyContain(tr => tr.GetAttribute("data-documento-central") == outro);
     }
 
     [Fact]

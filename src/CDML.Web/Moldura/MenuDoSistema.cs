@@ -1,4 +1,4 @@
-﻿using CDML.Aplicacao.Portas;
+using CDML.Aplicacao.Portas;
 using Fin = CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro;
 
 namespace CDML.Web.Moldura;
@@ -44,11 +44,13 @@ public static class MenuDoSistema
             new("consultorio", "Meu dia", "estetoscopio"),
             new("minha-agenda", "Minha agenda", "calendario"),
             new("consultorio/documentos", "Documentos", "arquivo"),
+            new("consultorio/conferir", "Conferir documento", "escudo"),
         ]),
         // O particular fica perto da Recepção, antes do Financeiro (rumo v7, 16/11/2026).
         new("Particular", "dinheiro", "Balcão",
         [
             new("caixa", "Caixa do dia", "dinheiro"),
+            new("pacotes", "Pacotes", "lote"),
             new("cobranca", "Régua de cobrança", "relogio", "cobranca"),
         ]),
         new("Financeiro", "carteira", "Dinheiro da clínica",
@@ -71,6 +73,11 @@ public static class MenuDoSistema
             new("faturamento/lotes", "Auditoria e lotes", "lote"),
             new("faturamento/demonstrativos", "Demonstrativos", "arquivo", Fase2: true),
             new("faturamento/glosas", "Glosas e recursos", "atencao", "glosas"),
+        ]),
+        // A gestão (núcleo clínico, 18/11): o registro LGPD de quem leu o prontuário, só para quem tem a permissão.
+        new("Gestão", "escudo", "Controle e LGPD",
+        [
+            new("gestao/leituras-do-prontuario", "Quem leu o prontuário", "escudo"),
         ]),
         new("Análise", "barras", "Números",
         [

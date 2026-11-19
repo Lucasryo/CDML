@@ -16,6 +16,10 @@
 <PageTitle>Caixa do balcão · CDML</PageTitle>
 <CabecalhoDaPagina Titulo="Caixa do balcão" Serve="O seu caixa do dia: abrir com o troco, receber o particular e fechar contando. Você vê só os recebimentos que você fez hoje.">
     <Acoes>
+        @if (_leitura.Dado is { Estado: EstadoDoCaixaDoBalcao.Aberto } && Usuario.Pode(P.ReceberNoBalcao))
+        {
+            <Botao Icone="lote" Href="pacotes" data-acao="vender-pacote">Vender pacote</Botao>
+        }
         @if (_leitura.Dado is { } t && Usuario.Pode(P.AbrirFecharCaixaDoBalcao))
         {
             if (t.Estado == EstadoDoCaixaDoBalcao.Aberto)

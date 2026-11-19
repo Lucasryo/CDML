@@ -48,7 +48,9 @@ public sealed record ComandoDeNovoTitulo(Guid? ContraparteId, string? Descricao,
 
 /// <summary>O recibo pronto para mostrar e imprimir, com o PIX copia e cola e o QR (o PIX vem da porta IGeradorDePix).</summary>
 public sealed record ReciboDoTitulo(string Numero, string Recebedor, string? DocumentoDoRecebedor, string Pagador, string Referente,
-    decimal Valor, DateOnly Data, string? PixCopiaECola, string? PixQrCodeSvg, string? MotivoSemPix);
+    decimal Valor, DateOnly Data, string? PixCopiaECola, string? PixQrCodeSvg, string? MotivoSemPix,
+    string? DocumentoDoPagador = null, string? ValorPorExtenso = null, string? Beneficiario = null, string? DocumentoDoBeneficiario = null,
+    string? CodigoDeConferencia = null, bool Cancelado = false, string? MotivoDoCancelamento = null, string? FormaDePagamento = null);
 
 /// <summary>
 /// Uma linha de "Por convênio": o que o convênio ainda deve (saldo em aberto) e se há parcela vencida. O resto do mockup
