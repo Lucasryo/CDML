@@ -10,12 +10,12 @@
         @if (_r is { Ok: false, Erros.Count: 0 } r) {<Aviso Tipo="erro" data-recusa>@r.Mensagem</Aviso>}
         @if (_estado?.Modo == CDML.Aplicacao.Portas.ModoDoEnvioDeWhatsApp.Desligado)
         {
-            <Aviso Tipo="info">O WhatsApp oficial está desligado neste servidor: mesmo ligados aqui, nenhum convite sai até a clínica cadastrar o número na Meta e quem administra o servidor ligar.</Aviso>
+            <Aviso Tipo="info">O WhatsApp oficial está desligado no servidor: nenhum convite sai, mesmo ligado aqui.</Aviso>
         }
         <label class="marca"><input type="checkbox" checked="@_ligados" @onchange="e => _ligados = e.Value is true" data-convites-ligados />Convidar pelo WhatsApp (mensagem de marketing)</label>
-        <p class="t-12 suave">Ligar é decisão da direção: o convite é marketing (LGPD: finalidade própria e aceite do paciente) e cada mensagem entregue é cobrada pela Meta. Mesmo ligado, nada sai sozinho: cada convite é um clique de quem tem permissão.</p>
+        <p class="t-12 suave">Decisão da direção: é marketing (pede o aceite do paciente) e a Meta cobra cada mensagem. Nada sai sozinho.</p>
         <CampoTexto Rotulo="Preço da mensagem de marketing (R$)" Id="rt-preco" Numerico="true" Opcional="true" Valor="@_preco" ValorChanged="v => _preco = v" Erro="@_r?.Erro("Preco")"
-                    Exemplo="0,35" Dica="Da tabela da Meta para o Brasil, em reais (confira a vigente). Serve só para estimar o custo do lote." />
+                    Exemplo="0,35" Dica="Da tabela vigente da Meta. Só estima o custo do lote." />
         @if (_estado?.AlteradaEm is { } em) {<p class="t-12 suave">Alterado por @_estado.AlteradaPor em @Formato.DataHora(em).</p>}
     </ChildContent>
     <Rodape><Botao OnClick="() => _aberto = false">Voltar</Botao><Botao Tipo="principal" OnClick="SalvarAsync" RotuloAoGravar="Salvando…" data-acao="salvar-envio">Salvar</Botao></Rodape>
