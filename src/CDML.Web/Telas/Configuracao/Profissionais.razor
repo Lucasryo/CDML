@@ -70,7 +70,7 @@
             <div class="grade grade--3">
                 <CampoEscolha Rotulo="Conselho" Id="pr-conselho" Opcoes="EscolhasDoConselho.Conselhos(f.Conselho)" Valor="@f.Conselho" ValorChanged="v => f.Conselho = v" Erro="@_r?.Erro("Conselho")" Escolha="Escolha o conselho" />
                 <CampoTexto Rotulo="Número no conselho" Id="pr-numero" @bind-Valor="f.Numero" Maximo="15" Erro="@_r?.Erro("NumeroNoConselho")" />
-                <CampoEscolha Rotulo="UF do conselho" Id="pr-uf" Opcoes="EscolhasDoConselho.Ufs(f.Uf)" Valor="@f.Uf" ValorChanged="v => f.Uf = v" Erro="@_r?.Erro("UfDoConselho")" Escolha="Escolha a UF" Procurar="Sigla ou nome do estado" />
+                <CampoEscolha Rotulo="UF do conselho" Id="pr-uf" Lado="baixo-esq" Opcoes="EscolhasDoConselho.Ufs(f.Uf)" Valor="@f.Uf" ValorChanged="v => f.Uf = v" Erro="@_r?.Erro("UfDoConselho")" Escolha="Escolha a UF" Procurar="Sigla ou nome do estado" />
             </div>
             <div class="grade grade--2">
                 <CampoTexto Rotulo="CBO" Id="pr-cbo" @bind-Valor="f.Cbo" Numerico="true" Maximo="6" Erro="@_r?.Erro("Cbo")" Dica="6 números (ocupação na tabela TISS)." />
