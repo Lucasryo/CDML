@@ -13,7 +13,7 @@
         <MarcaDaEntrada Passo="3" De="3" />
         <div>
             <h1 id="t-codigos">Guarde os códigos de recuperação</h1>
-            <p class="suave">Aplicativo cadastrado. Se um dia você perder o celular, cada código abaixo vale uma entrada. Eles aparecem só agora.</p>
+            <p class="suave">Aplicativo cadastrado. Cada código abaixo vale uma entrada sem o celular e aparece só agora.</p>
         </div>
         <ol class="lista-verificacao" aria-label="Códigos de recuperação">
             @foreach (var codigo in _codigos)
@@ -22,7 +22,7 @@
             }
         </ol>
         <a class="botao botao--secundario botao--largo" download="codigos-de-recuperacao-cdml.txt" href="@ArquivoDosCodigos()">Baixar como arquivo de texto</a>
-        <AvisoDaEntrada Tom="atencao" Texto="Guarde fora do computador da clínica: num gerenciador de senhas ou impresso, em lugar seguro." />
+        <AvisoDaEntrada Tom="atencao" Texto="Guarde num gerenciador de senhas ou no papel, fora do computador da clínica." />
         <a class="botao botao--principal botao--toque botao--largo" href="/" data-enhance-nav="false">Já guardei, continuar</a>
     </section>
 }
@@ -33,7 +33,7 @@ else
         <MarcaDaEntrada Passo="2" De="3" />
         <div>
             <h1>Cadastre o aplicativo autenticador</h1>
-            <p class="suave">Obrigatório para todos. A cada entrada, além da senha, o sistema pede o código que o aplicativo mostra no seu celular.</p>
+            <p class="suave">Obrigatório. A cada entrada, além da senha, o sistema pede o código do aplicativo.</p>
         </div>
 
         @if (_recusa is not null)

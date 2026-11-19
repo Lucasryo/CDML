@@ -2,6 +2,7 @@ using Bunit;
 using CDML.Web.Contratos;
 using CDML.Web.Design;
 using FluentAssertions;
+using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 
 namespace CDML.Testes.Telas;
@@ -99,6 +100,20 @@ public class DesenhoUnicoV6Tests : ContextoDasTelas
         voltar.GetAttribute("aria-label").Should().Be("Voltar a Convênios e preços", "o botão só de ícone tem nome para o leitor de tela");
         var titulo = c.Find(".pagina__cab > div").Children.Select(e => e.TagName.ToLowerInvariant() + (e.HasAttribute("data-situacao-convenio") ? ":selo" : "")).ToList();
         titulo.Should().Equal("a", "h1", "span", "span:selo");
+    }
+
+    [Fact]
+    public void As_acoes_do_cabecalho_ficam_onde_a_tecla_N_procura_o_botao_principal()
+    {
+        var c = RenderComponent<CabecalhoDaPagina>(p => p.Add(x => x.Titulo, "Pacientes").Add(x => x.Serve, "Achar e cadastrar pacientes.")
+            .Add(x => x.Acoes, b =>
+            {
+                b.OpenComponent<Botao>(0); b.AddAttribute(1, "Tipo", "texto"); b.AddAttribute(2, "ChildContent", (RenderFragment)(t => t.AddContent(0, "Importar"))); b.CloseComponent();
+                b.OpenComponent<Botao>(3); b.AddAttribute(4, "Tipo", "principal"); b.AddAttribute(5, "ChildContent", (RenderFragment)(t => t.AddContent(0, "Novo paciente"))); b.CloseComponent();
+            }));
+
+        // cdml.js: N aperta o único .botao--principal dentro de [data-acoes-da-pagina].
+        c.FindAll("[data-acoes-da-pagina] .botao--principal").Select(b => b.TextContent.Trim()).Should().Equal("Novo paciente");
     }
 
     [Fact]

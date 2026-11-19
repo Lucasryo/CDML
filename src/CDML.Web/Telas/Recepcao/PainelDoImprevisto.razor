@@ -11,7 +11,8 @@
    do contato), remarcar (a proposta aparece antes; só o que a pessoa confirmar é marcado), manter ou cancelar com motivo.
    Cada ação grava todos os escolhidos ou nenhum (UX 7). Nada sai sozinho para o paciente. *@
 
-<Flutuante Aberto="Aberto" OnFechar="FecharAsync" Id="imprevisto" Tipo="lateral lateral--larga" Titulo="@Titulo()" Subtitulo="@Subtitulo()" EscFecha="_modo == Modo.Lista || _modo == Modo.Registro">
+<Flutuante Aberto="Aberto" OnFechar="FecharAsync" Id="imprevisto" Tipo="modal modal--acao modal--detalhe" Titulo="@Titulo()" Subtitulo="@Subtitulo()" EscFecha="_modo == Modo.Lista || _modo == Modo.Registro">
+    <Miniatura><Icone Nome="atencao" /></Miniatura>
     <ChildContent>
         @if (_modo == Modo.Registro)
         {
@@ -53,11 +54,12 @@
                 <Botao Tipo="principal" OnClick="EncerrarAsync" RotuloAoGravar="Encerrando…" data-acao="confirmar-encerramento">Encerrar o imprevisto</Botao>
                 break;
             default:
-                <Botao OnClick="FecharAsync">Fechar</Botao>
+                @* Ordem do rodapé (#53): a de texto antes, a de contorno depois. *@
                 @if (Imprevisto is { Aberto: true } && Usuario.Pode(P.RegistrarImprevisto))
                 {
                     <Botao Tipo="texto" OnClick="() => Entrar(Modo.Encerrar)" data-acao="encerrar-imprevisto">Encerrar o imprevisto…</Botao>
                 }
+                <Botao OnClick="FecharAsync">Fechar</Botao>
                 break;
         }
     </Rodape>

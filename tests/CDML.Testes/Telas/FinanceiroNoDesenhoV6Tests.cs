@@ -354,4 +354,24 @@ public class FinanceiroNoDesenhoV6Tests : ContextoDasTelas
         var direto = Abrir<FluxoEResultado>("fluxo?aba=resultado");
         direto.Find("#aba-resultado").GetAttribute("aria-selected").Should().Be("true");
     }
+
+    [Fact]
+    public void Nova_recorrente_e_etapa_da_regua_abrem_no_popout_grande_com_a_previa_ao_lado()
+    {
+        var r = Abrir<Recorrentes>("recorrentes");
+        NaFila(r, () => r.Find("[data-acao=nova-recorrente]").Click());
+        Esperar(r, () => r.FindAll("#r-credor").Count == 1);
+        var rec = r.Find("[data-flutuante=recorrente]");
+        rec.ClassList.Should().Contain("modal--detalhe").And.Contain("modal--acao").And.NotContain("lateral");
+        rec.QuerySelector(".flutua__miniatura").Should().NotBeNull();
+
+        var c = Abrir<TelaDaRegua>("cobranca?aba=etapas");
+        Esperar(c, () => c.FindAll("[data-acao=editar-etapa]").Count == 6);
+        NaFila(c, () => c.FindAll("[data-acao=editar-etapa]")[0].Click());
+        Esperar(c, () => c.FindAll("#e-texto").Count == 1);
+        var etapa = c.Find("[data-flutuante=etapa]");
+        etapa.ClassList.Should().Contain("modal--detalhe").And.NotContain("lateral");
+        etapa.QuerySelector(".flutua__miniatura").Should().NotBeNull();
+        etapa.QuerySelector(".detalhe-grande__colunas [data-previa-etapa]").Should().NotBeNull("a prévia fica ao lado do texto, não embaixo");
+    }
 }
