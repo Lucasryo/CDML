@@ -649,7 +649,7 @@
                 if (chegada && a.Data == Relogio.Hoje) yield return new("chegada", "Registrar chegada", "principal", Cb(() => AgirAsync(a, () => Servico.RegistrarChegadaAsync(a.AgendamentoId, Conferencia(a)), "Chegada registrada", "na-clinica")), Gravando: "Registrando…");
                 if (agendar && a.Situacao == SituacaoDoAgendamento.Agendado) yield return new("confirmar", "Confirmar presença", "secundario", Cb(() => AgirAsync(a, () => Servico.ConfirmarAsync(a.AgendamentoId), null, null)));
                 if (agendar) yield return new("remarcar", "Remarcar", "texto", default, $"recepcao/agenda?acao=remarcar&ag={a.AgendamentoId}&dia={a.Data:yyyy-MM-dd}");
-                if (chegada) yield return new("falta", "Registrar falta…", "texto", Cb(() => RegistrarFaltaAsync(a)));
+                if (chegada && JaPassouDoHorario(a)) yield return new("falta", "Registrar falta…", "texto", Cb(() => RegistrarFaltaAsync(a)));
                 if (agendar) yield return new("cancelar", "Cancelar…", "perigo-contorno", Cb(() => { AbrirCancelar(a); return Task.CompletedTask; }));
                 break;
             case SituacaoDoAgendamento.Chegou:
@@ -690,7 +690,16 @@
     {
         if (!await Dialogos.ConfirmarAsync($"Registrar falta de {a.Paciente}?", "A falta conta na ficha e na regra do faltoso; para voltar, só remarcando.", "Registrar falta", perigo: true)) return;
         await AgirAsync(a, () => Servico.RegistrarFaltaAsync(a.AgendamentoId), null, "faltas");
+        // B30: a recusa da falta não tem campo na linha; a frase do motor (o que fazer) vira aviso, nunca silêncio.
+        if (_r is { Ok: false } recusa && recusa.Erros.Count > 0) Notificacoes.Erro(recusa.Erros.Values.First());
     }
+
+    /// <summary>
+    /// B30 (UX): a falta só existe depois do horário marcado (a regra do domínio); antes disso a ação nem aparece. Quem avisou que não
+    /// vem se cancela, com o motivo ("Cancelar…").
+    /// </summary>
+    private bool JaPassouDoHorario(AgendamentoNaTela a) =>
+        a.Data < Relogio.Hoje || (a.Data == Relogio.Hoje && (a.SemHorario || TimeOnly.FromDateTime(Formato.NaClinica(Relogio.Agora).DateTime) >= a.Inicio));
 
     /// <summary>Grava, mostra o "feito" no botão, e relê; se a linha sai da aba, sai com movimento (L1).</summary>
     private async Task AgirAsync(AgendamentoNaTela a, Func<Task<ResultadoDaAcao>> acao, string? feito, string? sai)

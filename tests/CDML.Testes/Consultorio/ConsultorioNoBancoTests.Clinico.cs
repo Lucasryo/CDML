@@ -137,6 +137,25 @@ public partial class ConsultorioNoBancoTests
     }
 
     [FatoComBanco]
+    public async Task Atender_com_outro_paciente_em_atendimento_recusa_dizendo_quem_finalizar()
+    {
+        // B22: antes, o segundo "Atender" não fazia nada e não dizia nada.
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        var primeiro = await ChegouAsync(c, 14);
+        var segundo = await ChegouAsync(c, 15);
+        Dra(c);
+        var aberto = await Atos(a).IniciarAsync(primeiro);
+        aberto.Sucesso.Should().BeTrue(aberto.Mensagem);
+
+        var recusa = await Atos(a).IniciarAsync(segundo);
+        (recusa.Sucesso, recusa.Campo, recusa.Mensagem).Should().Be((false, "atendimento", "Finalize o atendimento de Lívia Exemplo Prado antes."));
+
+        (await Atos(a).FinalizarAsync(aberto.Valor, Evolucao())).Sucesso.Should().BeTrue();
+        (await Atos(a).IniciarAsync(segundo)).Sucesso.Should().BeTrue("finalizado o primeiro, o segundo abre");
+    }
+
+    [FatoComBanco]
     public async Task Quem_leu_o_prontuario_fica_registrado_e_so_a_gestao_le_o_registro()
     {
         var (c, id) = await EmAtendimentoAsync();
