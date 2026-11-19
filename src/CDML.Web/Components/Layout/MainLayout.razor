@@ -297,6 +297,17 @@
 
     private bool _dicaRecolhida;
 
+    /// <summary>A dica única some sozinha depois de alguns segundos: não fica cobrindo o pé da lista (UX, nota no #113).</summary>
+    private async Task EsconderDicaDepoisAsync()
+    {
+        await Task.Delay(TempoDaDica);
+        if (!_dicaRecolhida) return;
+        _dicaRecolhida = false;
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private static readonly TimeSpan TempoDaDica = TimeSpan.FromSeconds(8);
+
     /// <summary>A contagem na recolhida: o número, e "99+" acima de 99 (o ponto escondia o tamanho do problema).</summary>
     private static string Numero(int n) => n > 99 ? "99+" : n.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
@@ -313,6 +324,7 @@
         {
             try { _dicaRecolhida = await JS.InvokeAsync<bool>("cdml.menu.primeiraVez", "dica-recolhida"); }
             catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException) { _dicaRecolhida = false; }
+            if (_dicaRecolhida) _ = EsconderDicaDepoisAsync();
         }
         else
         {
