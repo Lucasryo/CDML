@@ -32,7 +32,8 @@ public sealed record CobrancaNoBalcao(
     bool PodeCobrarForaDaTabela,
     bool PodeDarDesconto,
     IReadOnlyList<FormaDisponivel> Formas,
-    bool PixComQrCode)
+    bool PixComQrCode,
+    MomentoDoPagamento? Momento = null)
 {
     /// <summary>O valor que a tela já traz preenchido: o saldo do que já existe ou o preço da tabela; nulo, em branco e marcado.</summary>
     public decimal? ValorSugerido => EmAberto ?? ValorDaTabela;
