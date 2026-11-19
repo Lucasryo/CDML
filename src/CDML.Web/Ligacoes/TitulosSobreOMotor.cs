@@ -206,11 +206,27 @@ public sealed class ContasAPagarSobreOMotor(IConsultasDoFinanceiro consultas, IS
                 (comando.ValorTotal is not > 0, nameof(comando.ValorTotal), "Informe o valor total."),
                 (comando.Parcelas.Count == 0, nameof(comando.Parcelas), "Informe o primeiro vencimento.")) is { } falta)
             return falta;
+        if (comando.JaPaga is { } paga) return await LancarJaPagaAsync(comando, paga, ct);
         var primeiro = comando.Parcelas[0].Vencimento;
         var r = await titulos.LancarAsync(new NovoTitulo(NaturezaDoTitulo.Pagar, comando.CredorId!.Value, comando.Descricao!.Trim(), comando.Documento, comando.CategoriaId!.Value,
             new DateOnly(primeiro.Year, primeiro.Month, 1), comando.Parcelas.Select(p => new ParcelaInformada(p.Valor, p.Vencimento)).ToList(),
             comando.CentroDeCustoId is { } cc ? [new ParteDoRateio(cc, 100)] : null, LinhaDigitavel: comando.LinhaDigitavel, ChaveDeIdempotencia: comando.ChaveDeIdempotencia), ct);
         return Traducao.Acao(r, comando.Parcelas.Count == 1 ? "Conta lançada." : $"{comando.Parcelas.Count} parcelas lançadas. A primeira vence em {Formato.Data(primeiro)}.");
+    }
+
+    /// <summary>Lançar e pagar no mesmo ato: o motor grava a conta e o pagamento num salvamento só (LancarAVistaAsync).</summary>
+    private async Task<ResultadoDaAcao> LancarJaPagaAsync(ComandoDeConta comando, PagamentoNoLancamento paga, CancellationToken ct)
+    {
+        if (Traducao.Faltando((comando.Parcelas.Count > 1, nameof(comando.Parcelas), "Conta já paga é em uma vez só: escolha 1 vez, ou lance sem pagar."),
+                (paga.Data is null, nameof(paga.Data), "Informe a data do pagamento."),
+                (paga.Forma is null, nameof(paga.Forma), "Escolha a forma do pagamento."),
+                (paga.ContaFinanceiraId is null, nameof(paga.ContaFinanceiraId), "Escolha de qual conta o dinheiro saiu.")) is { } falta)
+            return falta;
+        var forma = await Traducao.FormaAsync(cadastros, paga.Forma, ct);
+        var r = await movimentos.LancarAVistaAsync(new LancamentoAVista(NaturezaDoTitulo.Pagar, comando.CredorId!.Value, comando.Descricao!.Trim(), comando.CategoriaId!.Value,
+            paga.ContaFinanceiraId!.Value, paga.Data!.Value, comando.ValorTotal!.Value, forma, comando.Documento,
+            comando.CentroDeCustoId is { } cc ? [new ParteDoRateio(cc, 100)] : null, comando.ChaveDeIdempotencia), ct);
+        return Traducao.Acao(r, $"Conta lançada e paga: {Formato.Dinheiro(comando.ValorTotal.Value)} em {Formato.Data(paga.Data.Value)}.", Traducao.CamposDaBaixa);
     }
 
     public async Task<ResultadoDaAcao> PagarAsync(ComandoDePagamento comando, CancellationToken ct = default)
