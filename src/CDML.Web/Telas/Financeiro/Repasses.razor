@@ -493,7 +493,7 @@ else
         }
 
         if (!await Dialogos.ConfirmarAsync($"Fechar o repasse de {NomeDoMes} de {d.Nome}",
-                $"Gera a conta a pagar de {Formato.Dinheiro(d.Total)}, com vencimento em {Formato.Data(vencimento)}. Depois de fechado, o repasse não muda.", "Fechar e gerar conta a pagar")) return;
+                $"Gera a conta a pagar de {Formato.Dinheiro(d.Total)}, com vencimento em {Formato.Data(vencimento)}. Depois de fechado, o repasse não muda.", "Fechar e gerar conta a pagar", perigo: true)) return;
         _rFechar = await Servico.FecharAsync(pedido);
         if (!_rFechar.Ok) return;
         Notificacoes.Sucesso(_rFechar.Mensagem);
