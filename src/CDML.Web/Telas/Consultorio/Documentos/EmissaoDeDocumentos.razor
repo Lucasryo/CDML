@@ -7,6 +7,8 @@
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject Notificacoes Notificacoes
 @inject ILogger<EmissaoDeDocumentos> Log
+@inject IClinicoNaTela Clinico
+@using CDML.Web.Telas.Consultorio.Clinico
 @* Consultório › Documentos (pedido do dono, 17/11): emitir receita, atestado, declaração, pedido de exame, laudo, encaminhamento,
    termo e receita de controle especial sem abrir a tela do atendimento, e reimprimir o que já saiu. O núcleo só emite documento
    DENTRO de um atendimento do profissional (regra do prontuário): para o paciente de hoje que ainda não entrou, "Abrir o
@@ -61,7 +63,7 @@
             <div class="pilha g-16 documentos-principal">
                 @if (_escolhido is not { } p)
                 {
-                    <EstadoVazio Titulo="Escolha o paciente" Texto="À esquerda estão os seus pacientes de hoje. Escolha um para emitir o documento ou reimprimir o que já saiu." />
+                    <EstadoVazio Titulo="Escolha o paciente" Texto="À esquerda estão os seus pacientes de hoje. Escolha um para emitir o documento ou tirar a 2ª via do que já saiu." />
                 }
                 else
                 {
@@ -97,11 +99,13 @@
                                             @foreach (var m in _modelos) {<button type="button" class="filtro" @onclick="() => UsarModelo(m)" data-modelo="@m.Nome">@m.Nome</button>}
                                         </div>
                                     }
+                                    <BuscaDeMedicamento Id="dc-busca-med" AoEscolher="AcrescentarItem" />
                                     <Campo Rotulo="Medicamentos (um por linha)" Id="dc-itens" Erro="@(_itensMudou ? null : _r?.Erro("Itens"))">
                                         <textarea class="entrada" id="dc-itens" rows="4" value="@_itens" @oninput="e => { _itens = e.Value?.ToString(); _itensMudou = true; }" data-campo-itens></textarea>
                                     </Campo>
                                     <CampoTexto Rotulo="Orientações" Id="dc-orientacoes" @bind-Valor="_orientacoes" Opcional="true" />
-                                    <div><Botao Tipo="principal" OnClick="ReceitaAsync" RotuloAoGravar="Emitindo…" data-acao="emitir-receita">Emitir receita</Botao></div>
+                                    <AlertaDeAlergiaNaReceita Alertas="_alertas" AoConfirmar="() => ReceitaAsync(true)" AoRevisar="() => _alertas = []" />
+                                    <div><Botao Tipo="principal" OnClick="() => ReceitaAsync(false)" RotuloAoGravar="Emitindo…" data-acao="emitir-receita">Emitir receita</Botao></div>
                                     break;
                                 case "atestado":
                                     <div class="atendimento-atestado">
@@ -135,34 +139,7 @@
                         }
                     </section>
 
-                    <section class="cartao pilha g-16" aria-labelledby="dc-emitidos" data-emitidos>
-                        <h2 id="dc-emitidos" class="cartao__titulo">Documentos emitidos de @p.Paciente</h2>
-                        <div class="documentos-filtros">
-                            <CampoSelecao Rotulo="Tipo" Id="dc-filtro-tipo" Opcoes="FiltroDeTipo" @bind-Valor="_filtroTipo" Escolha="Todos" Opcional="true" />
-                            <CampoSelecao Rotulo="Período" Id="dc-filtro-data" Opcoes="FiltroDeData" @bind-Valor="_filtroData" />
-                        </div>
-                        @{ var emitidos = Emitidos(); }
-                        @if (_historicoFalhou)
-                        {
-                            <Aviso Tipo="erro">Os documentos emitidos não foram lidos. <button type="button" class="link" @onclick="() => LerHistoricoAsync(p.PacienteId)">Tentar de novo</button></Aviso>
-                        }
-                        else if (emitidos.Count == 0)
-                        {
-                            <p class="t-12 suave" data-sem-emitidos>Nenhum documento com estes filtros.</p>
-                        }
-                        else
-                        {
-                            <ul class="lista-simples" data-lista-emitidos>
-                                @foreach (var (item, endereco) in emitidos)
-                                {
-                                    <li data-emitido="@item.Tipo">
-                                        <Celula Sub="@($"{Formato.DataHora(item.Em)} · {item.Autor}")">@item.Titulo</Celula>
-                                        <Botao Tipo="texto" Compacto="true" Icone="arquivo" Href="@endereco" data-acao="reimprimir">Reimprimir</Botao>
-                                    </li>
-                                }
-                            </ul>
-                        }
-                    </section>
+                    <CentralDeDocumentos @ref="_central" PacienteId="p.PacienteId" Paciente="@p.Paciente" PodeCancelar="true" Id="dc" />
                 }
             </div>
         </div>
@@ -175,25 +152,16 @@
 
     private static readonly (string Chave, string Nome)[] TiposSimples = [("receita", "Receita"), ("atestado", "Atestado"), ("declaracao", "Declaração"), ("exame", "Pedido de exame")];
 
-    private static readonly IReadOnlyList<Opcao> FiltroDeTipo =
-    [
-        new(nameof(TipoNoHistorico.Prescricao), "Receita"), new(nameof(TipoNoHistorico.Atestado), "Atestado"),
-        new(nameof(TipoNoHistorico.PedidoDeExame), "Pedido de exame"), new(nameof(TipoNoHistorico.Documento), "Laudo, encaminhamento, termo, controle especial"),
-    ];
-
-    private static readonly IReadOnlyList<Opcao> FiltroDeData = [new("hoje", "Hoje"), new("30", "Últimos 30 dias"), new("todos", "Todo o histórico")];
-
     [SupplyParameterFromQuery(Name = "paciente")] public Guid? PacienteNaUrl { get; set; }
 
     private readonly Leitura<FilaDoConsultorio> _leitura = new();
     private LinhaDaFilaDoConsultorio? _escolhido;
     private AtendimentoNaTela? _atendimento;
     private ExtrasDoAtendimento? _extras;
-    private HistoricoDoPaciente? _historico;
     private IReadOnlyList<ModeloDePrescricaoNaTela> _modelos = [];
-    private bool _historicoFalhou, _cidAutorizado;
+    private bool _cidAutorizado;
     private string _busca = string.Empty;
-    private string? _tipo, _itens, _orientacoes, _dias = "1", _cid, _exame, _indicacao, _filtroTipo, _filtroData = "todos";
+    private string? _tipo, _itens, _orientacoes, _dias = "1", _cid, _exame, _indicacao;
     private ResultadoDaAcao? _r;
 
     protected override async Task OnInitializedAsync()
@@ -211,7 +179,6 @@
         _tipo = null;
         _r = null;
         await LerAtendimentoAsync(l.AtendimentoId);
-        await LerHistoricoAsync(l.PacienteId);
         if (_modelos.Count == 0)
         {
             try { _modelos = await Servico.ModelosAsync(); }
@@ -232,12 +199,6 @@
         catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Documentos: atendimento {Id} não lido", id); }
     }
 
-    private async Task LerHistoricoAsync(Guid pacienteId)
-    {
-        try { _historico = await Servico.HistoricoAsync(pacienteId); _historicoFalhou = false; }
-        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Documentos: histórico não lido"); _historicoFalhou = true; }
-    }
-
     /// <summary>Abre o atendimento de hoje do paciente (o mesmo "Atender" do Meu dia): é lá que o documento fica no prontuário.</summary>
     private async Task AbrirAtendimentoAsync()
     {
@@ -254,7 +215,7 @@
     {
         if (_escolhido is not { } l) return;
         await LerAtendimentoAsync(_atendimento?.Id ?? l.AtendimentoId);
-        await LerHistoricoAsync(l.PacienteId);
+        if (_central is not null) await _central.AtualizarAsync();
     }
 
     private void UsarModelo(ModeloDePrescricaoNaTela m)
@@ -263,11 +224,30 @@
         _orientacoes = string.IsNullOrWhiteSpace(_orientacoes) ? m.Orientacoes : _orientacoes;
     }
 
-    private async Task ReceitaAsync()
+    private CDML.Web.Telas.Consultorio.Clinico.CentralDeDocumentos? _central;
+    private IReadOnlyList<AlertaDeAlergia> _alertas = [];
+
+    private void AcrescentarItem(string linha)
+    {
+        _itens = string.IsNullOrWhiteSpace(_itens) ? linha : $"{_itens.TrimEnd()}\n{linha}";
+        _itensMudou = true;
+        _alertas = [];
+    }
+
+    /// <summary>Confere os itens com as alergias ativas antes de emitir: se algum bate, só segue com "Emitir mesmo assim".</summary>
+    private async Task ReceitaAsync(bool confirmouAlergia)
     {
         if (_atendimento is not { } a) return;
         var itens = (_itens ?? string.Empty).Split('\n').Select(i => i.Trim()).Where(i => i.Length > 0).ToList();
-        _r = await Servico.PrescreverAsync(a.Id, itens, _orientacoes);
+        if (!confirmouAlergia && _escolhido is { } pac)
+        {
+            try { _alertas = await Clinico.AlertasDeAlergiaAsync(pac.PacienteId, itens); }
+            catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Documentos: alergias não conferidas"); _alertas = []; Notificacoes.Erro("As alergias não foram conferidas. Tente de novo."); return; }
+            if (_alertas.Count > 0) return;
+        }
+
+        _alertas = [];
+        _r = await Servico.PrescreverAsync(a.Id, itens, _orientacoes, confirmouAlergia);
         _itensMudou = false;
         if (!_r.Ok) return;
         Notificacoes.Sucesso(_r.Mensagem);
@@ -299,19 +279,5 @@
         _exame = _indicacao = null;
         _r = null;
         await DepoisDeEmitirAsync();
-    }
-
-    /// <summary>Os documentos do histórico que se reimprimem (pelo mesmo endereço da emissão), com os filtros de tipo e período.</summary>
-    private List<(ItemDoHistorico Item, string Endereco)> Emitidos()
-    {
-        var hoje = Relogio.Hoje;
-        var desde = _filtroData switch { "hoje" => hoje, "30" => hoje.AddDays(-30), _ => DateOnly.MinValue };
-        return (_historico?.Itens ?? [])
-            .Where(i => _filtroTipo is null || i.Tipo.ToString() == _filtroTipo)
-            .Where(i => DateOnly.FromDateTime(Formato.NaClinica(i.Em).DateTime) >= desde)
-            .Select(i => (Item: i, Endereco: Reimpressao.Endereco(i)))
-            .Where(x => x.Endereco is not null)
-            .Select(x => (x.Item, x.Endereco!))
-            .ToList();
     }
 }

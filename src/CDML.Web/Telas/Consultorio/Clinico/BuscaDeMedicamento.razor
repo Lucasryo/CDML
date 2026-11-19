@@ -1,0 +1,54 @@
+@inject IClinicoNaTela Clinico
+@* A busca de medicamento da receita: digita (2 letras), escolhe da base e a linha entra nos medicamentos. O texto livre continua
+   valendo: o que não está na base, escreve-se direto no campo de baixo. *@
+
+<div class="clinico-busca" data-busca-medicamento>
+    <label class="campo__rotulo" for="@Id">Buscar na base</label>
+    <input class="entrada" id="@Id" type="search" autocomplete="off" value="@_termo" @oninput="BuscarAsync" placeholder="Nome ou princípio ativo"
+           aria-controls="@($"{Id}-resultados")" aria-describedby="@($"{Id}-dica")" data-campo-busca-medicamento />
+    <span id="@($"{Id}-dica")" class="t-12 suave">Não achou? Escreva livre nos medicamentos.</span>
+    @if (_resultados.Count > 0)
+    {
+        <ul id="@($"{Id}-resultados")" class="clinico-busca__resultados" role="listbox" aria-label="Medicamentos encontrados">
+            @foreach (var m in _resultados)
+            {
+                <li role="option" aria-selected="false">
+                    <button type="button" class="clinico-busca__opcao" @onclick="() => EscolherAsync(m)" data-medicamento="@m.Id">
+                        <span class="forte">@m.Nome</span>@if (m.Apresentacao is { } a) {<span class="t-12 suave"> · @a</span>}
+                    </button>
+                </li>
+            }
+        </ul>
+    }
+    else if (_termo.Trim().Length >= 2 && !_buscando)
+    {
+        <p id="@($"{Id}-resultados")" class="t-12 suave" role="status" data-sem-medicamento>Nada na base com "@_termo.Trim()". Escreva livre nos medicamentos.</p>
+    }
+</div>
+
+@code {
+    [Parameter] public string Id { get; set; } = "busca-medicamento";
+    /// <summary>A linha pronta ("Dipirona monoidratada 500 mg, comprimido") para entrar nos medicamentos.</summary>
+    [Parameter] public EventCallback<string> AoEscolher { get; set; }
+
+    private string _termo = string.Empty;
+    private IReadOnlyList<MedicamentoNaBusca> _resultados = [];
+    private bool _buscando;
+
+    private async Task BuscarAsync(ChangeEventArgs e)
+    {
+        _termo = e.Value?.ToString() ?? string.Empty;
+        if (_termo.Trim().Length < 2) { _resultados = []; return; }
+        _buscando = true;
+        try { _resultados = await Clinico.BuscarMedicamentosAsync(_termo); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { _resultados = []; }
+        finally { _buscando = false; }
+    }
+
+    private async Task EscolherAsync(MedicamentoNaBusca m)
+    {
+        await AoEscolher.InvokeAsync(m.Apresentacao is { } a ? $"{m.Nome} {a} — " : $"{m.Nome} — ");
+        _termo = string.Empty;
+        _resultados = [];
+    }
+}

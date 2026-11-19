@@ -150,6 +150,21 @@ public class ContasNoDesenhoV6Tests : ContextoDasTelas
     }
 
     [Fact]
+    public void Recibo_do_particular_sai_formal_com_numero_no_ano_cpf_extenso_e_codigo_de_conferencia()
+    {
+        var t = Receber();
+        ClicarNaLinha(t, "Ana Paula Ferreira");
+        Esperar(t, () => t.FindAll("aside.detalhe [data-acao=recibo]").Count == 1);
+        NaFila(t, () => t.Find("aside.detalhe [data-acao=recibo]").Click());
+        Esperar(t, () => t.FindAll("[data-recibo-formal]").Count == 1);
+        t.Find(".sobreposto h2, .flutua h2").TextContent.Should().MatchRegex(@"Recibo nº \d{4}/2026");
+        t.Find("[data-recibo-pagador]").TextContent.Should().Contain("CPF 123.456.789-09", "CPF completo de quem pagou");
+        t.Find("[data-recibo-extenso]").TextContent.Should().Contain("reais");
+        t.Find("[data-recibo-codigo]").TextContent.Should().MatchRegex(@"[A-Z0-9]{4}-[A-Z0-9]{6}");
+        t.FindAll("[data-recibo-cancelado]").Should().BeEmpty();
+    }
+
+    [Fact]
     public void Registrar_recebimento_no_pe_do_detalhe_abre_a_frase_e_o_recebimento_muda_a_linha()
     {
         var t = Receber();

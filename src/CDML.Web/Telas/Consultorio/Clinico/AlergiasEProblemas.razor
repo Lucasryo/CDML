@@ -1,0 +1,178 @@
+@inject IClinicoNaTela Clinico
+@inject Notificacoes Notificacoes
+@* Alergias e problemas estruturados do paciente (núcleo clínico): os ativos em cima, a alergia primeiro e em cor de erro; adicionar,
+   resolver e "registrado por engano" (com motivo) no lugar. Nada se apaga: o que saiu do alerta fica em "Fora do alerta". A
+   mesma peça serve ao atendimento e à ficha; quem só lê não vê os botões. *@
+
+<section class="cartao pilha g-16" aria-labelledby="@($"{Id}-problemas")" data-alergias-e-problemas>
+    <div class="linha g-8">
+        <h2 id="@($"{Id}-problemas")" class="cartao__titulo cresce">Alergias e problemas</h2>
+        @if (PodeEditar && _lista is not null && _novo is null)
+        {
+            <Botao Tipo="texto" Compacto="true" Icone="mais" OnClick="AbrirNovo" data-acao="adicionar-problema">Adicionar</Botao>
+        }
+    </div>
+
+    @if (_falhou)
+    {
+        <Aviso Tipo="erro" data-problemas-falha>As alergias e os problemas não foram lidos. <button type="button" class="link" @onclick="CarregarAsync">Tentar de novo</button></Aviso>
+    }
+    else if (_lista is null)
+    {
+        <p class="so-leitor" role="status">Carregando as alergias…</p>
+        <Esqueleto Tamanho="longo" /><Esqueleto Tamanho="medio" />
+    }
+    else
+    {
+        @if (_novo is { } n)
+        {
+            <form class="clinico-novo pilha g-16 entra" @onsubmit="AdicionarAsync" @onsubmit:preventDefault data-form-problema>
+                <div class="linha g-8" role="group" aria-label="O que registrar">
+                    <button type="button" class="filtro" aria-pressed="@(n.Tipo == TipoDeProblema.Alergia ? "true" : "false")" @onclick="() => n.Tipo = TipoDeProblema.Alergia" data-tipo-problema="alergia">Alergia</button>
+                    <button type="button" class="filtro" aria-pressed="@(n.Tipo == TipoDeProblema.Problema ? "true" : "false")" @onclick="() => n.Tipo = TipoDeProblema.Problema" data-tipo-problema="problema">Problema</button>
+                </div>
+                <CampoTexto Rotulo="@(n.Tipo == TipoDeProblema.Alergia ? "Alergia a" : "Problema")" Id="@($"{Id}-descricao")" @bind-Valor="n.Descricao"
+                            Exemplo="@(n.Tipo == TipoDeProblema.Alergia ? "Dipirona" : "Diabetes tipo 2")" Erro="@_r?.Erro("Descricao")" />
+                @if (n.Tipo == TipoDeProblema.Alergia)
+                {
+                    <CampoSelecao Rotulo="Gravidade" Id="@($"{Id}-gravidade")" Opcoes="Gravidades" @bind-Valor="n.Gravidade" Opcional="true" Escolha="Não sei" Erro="@_r?.Erro("Gravidade")" />
+                }
+                <div class="linha g-8">
+                    <Botao Tipo="principal" Enviar="true" RotuloAoGravar="Registrando…" data-acao="registrar-problema">Registrar</Botao>
+                    <Botao Tipo="texto" OnClick="() => { _novo = null; _r = null; }">Cancelar</Botao>
+                </div>
+            </form>
+        }
+
+        var ativos = _lista.Where(p => p.Situacao == SituacaoDoProblema.Ativo).ToList();
+        var fora = _lista.Where(p => p.Situacao != SituacaoDoProblema.Ativo).ToList();
+        @if (ativos.Count == 0)
+        {
+            <p class="t-12 suave" data-sem-problemas>Nenhuma alergia ou problema ativo registrado.</p>
+        }
+        else
+        {
+            <ul class="clinico-lista" data-problemas-ativos>
+                @foreach (var p in ativos)
+                {
+                    <li class="clinico-item@(p.Tipo == TipoDeProblema.Alergia ? " clinico-item--alergia" : null)" data-problema="@p.Tipo" data-situacao="@p.Situacao">
+                        <div class="clinico-item__linha">
+                            <span class="clinico-item__texto">
+                                <span class="forte">@p.Descricao</span>
+                                <span class="t-12 suave">@RotulosDoClinico.Rotulo(p.Tipo)@(p.Gravidade is { } g ? $" {RotulosDoClinico.Rotulo(g)}" : null) · @p.RegistradoPor · @Formato.Data(DateOnly.FromDateTime(p.RegistradoEm.Date))</span>
+                            </span>
+                            @if (PodeEditar && _engano != p.Id)
+                            {
+                                <span class="clinico-item__acoes">
+                                    <Botao Tipo="texto" Compacto="true" OnClick="() => ResolverAsync(p)" RotuloAoGravar="…" RotuloAcessivel="@($"Resolver {p.Descricao}")" data-acao="resolver">Resolver</Botao>
+                                    <Botao Tipo="texto" Compacto="true" OnClick="() => { _engano = p.Id; _motivo = null; _r = null; }" RotuloAcessivel="@($"{p.Descricao}: registrado por engano")" data-acao="engano">Engano</Botao>
+                                </span>
+                            }
+                        </div>
+                        @if (_engano == p.Id)
+                        {
+                            <form class="pilha g-8 entra" @onsubmit="() => EnganoAsync(p)" @onsubmit:preventDefault data-form-engano>
+                                <CampoTexto Rotulo="Por que foi engano?" Id="@($"{Id}-motivo-{p.Id:N}")" @bind-Valor="_motivo" Exemplo="Era de outro paciente" Erro="@_r?.Erro("Motivo")"
+                                            Dica="Sai do alerta e fica na trilha, com o motivo. Nada é apagado." />
+                                <div class="linha g-8">
+                                    <Botao Tipo="perigo" Compacto="true" Enviar="true" RotuloAoGravar="Gravando…" data-acao="confirmar-engano">Registrado por engano</Botao>
+                                    <Botao Tipo="texto" Compacto="true" OnClick="() => _engano = null">Voltar</Botao>
+                                </div>
+                            </form>
+                        }
+                    </li>
+                }
+            </ul>
+        }
+        @if (fora.Count > 0)
+        {
+            <details class="clinico-fora" data-fora-do-alerta>
+                <summary class="t-12 suave">Fora do alerta (@fora.Count)</summary>
+                <ul class="clinico-lista">
+                    @foreach (var p in fora)
+                    {
+                        <li class="clinico-item clinico-item--fora" data-situacao="@p.Situacao">
+                            <span class="clinico-item__texto">
+                                <span>@p.Descricao <span class="t-12 suave">· @RotulosDoClinico.Rotulo(p.Tipo)</span></span>
+                                <span class="t-12 suave">@RotulosDoClinico.Rotulo(p.Situacao)@(p.AlteradoPor is { } q ? $" por {q}" : null)@(p.AlteradoEm is { } e ? $" em {Formato.Data(DateOnly.FromDateTime(e.Date))}" : null)@(p.MotivoDoEngano is { } m ? $" · {m}" : null)</span>
+                            </span>
+                        </li>
+                    }
+                </ul>
+            </details>
+        }
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public Guid PacienteId { get; set; }
+    [Parameter] public bool PodeEditar { get; set; }
+    /// <summary>Prefixo dos ids (a mesma peça aparece no atendimento e na ficha).</summary>
+    [Parameter] public string Id { get; set; } = "cl";
+    /// <summary>Avisa quem está em volta (a faixa do atendimento) que a lista mudou.</summary>
+    [Parameter] public EventCallback AoMudar { get; set; }
+
+    private sealed class Novo { public TipoDeProblema Tipo { get; set; } = TipoDeProblema.Alergia; public string? Descricao { get; set; } public string? Gravidade { get; set; } }
+
+    private static readonly IReadOnlyList<Opcao> Gravidades =
+        [new(nameof(GravidadeDaAlergia.Leve), "Leve"), new(nameof(GravidadeDaAlergia.Moderada), "Moderada"), new(nameof(GravidadeDaAlergia.Grave), "Grave")];
+
+    private IReadOnlyList<AlergiaOuProblemaNaTela>? _lista;
+    private bool _falhou;
+    private Novo? _novo;
+    private Guid? _engano;
+    private string? _motivo;
+    private ResultadoDaAcao? _r;
+    private Guid _lido;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_lido == PacienteId) return;
+        _lido = PacienteId;
+        await CarregarAsync();
+    }
+
+    private async Task CarregarAsync()
+    {
+        try { _lista = await Clinico.ProblemasAsync(PacienteId); _falhou = false; }
+        catch (Exception ex) when (ex is not OperationCanceledException) { _falhou = true; }
+    }
+
+    private void AbrirNovo() { _novo = new Novo(); _r = null; }
+
+    private async Task AdicionarAsync()
+    {
+        if (_novo is not { } n) return;
+        GravidadeDaAlergia? g = Enum.TryParse<GravidadeDaAlergia>(n.Gravidade, out var x) ? x : null;
+        _r = await Clinico.AdicionarProblemaAsync(PacienteId, new AlergiaOuProblemaInformado(n.Tipo, n.Descricao, n.Tipo == TipoDeProblema.Alergia ? g : null));
+        if (!_r.Ok) return;
+        Notificacoes.Sucesso(_r.Mensagem);
+        _novo = null;
+        _r = null;
+        await DepoisAsync();
+    }
+
+    private async Task ResolverAsync(AlergiaOuProblemaNaTela p)
+    {
+        var r = await Clinico.ResolverProblemaAsync(p.Id);
+        if (!r.Ok) { Notificacoes.Erro(r.Mensagem); return; }
+        Notificacoes.Sucesso(r.Mensagem);
+        await DepoisAsync();
+    }
+
+    private async Task EnganoAsync(AlergiaOuProblemaNaTela p)
+    {
+        _r = await Clinico.MarcarEnganoAsync(p.Id, _motivo);
+        if (!_r.Ok) return;
+        Notificacoes.Sucesso(_r.Mensagem);
+        _engano = null;
+        _r = null;
+        await DepoisAsync();
+    }
+
+    private async Task DepoisAsync()
+    {
+        await CarregarAsync();
+        await AoMudar.InvokeAsync();
+    }
+}

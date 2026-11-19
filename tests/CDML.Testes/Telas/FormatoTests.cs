@@ -89,4 +89,20 @@ public class FormatoTests
     [InlineData(1000, "1000 parcelas")]
     public void Quantidade_concorda_com_a_palavra(int quantidade, string esperado) =>
         Formato.Quantos(quantidade, "parcela", "parcelas").Should().Be(esperado);
+
+    /// <summary>Achado do robô (defeitos.md D1): o Blazor manda a hora do campo de hora com segundos.</summary>
+    [Theory]
+    [InlineData("14:30", 14, 30)]
+    [InlineData("14:30:00", 14, 30)]
+    [InlineData(" 08:05 ", 8, 5)]
+    public void Hora_do_campo_de_hora_vale_com_e_sem_segundos(string texto, int h, int m) =>
+        CDML.Web.Design.Formato.LerHora(texto).Should().Be(new TimeOnly(h, m));
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("25:00")]
+    [InlineData("1430")]
+    public void Hora_ilegivel_fica_nula(string? texto) => CDML.Web.Design.Formato.LerHora(texto).Should().BeNull();
 }
+

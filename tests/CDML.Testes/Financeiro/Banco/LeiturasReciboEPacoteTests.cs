@@ -167,11 +167,25 @@ public class LeiturasReciboEPacoteTests
         r1.Valor.RecebidoAntes.Should().Be(0m);
         r1.Valor.PixDoSaldo.Should().BeNull();
         (await a.Servico<IServicoDeRecibos>().EmitirAsync(parcial)).Valor!.Numero.Should().Be(1, "o mesmo recebimento devolve o mesmo recibo");
+        // Recibo formal: número no ano, código de conferência, 2ª via idêntica.
+        r1.Valor.Identificacao.Should().MatchRegex(@"^0001/\d{4}$");
+        r1.Valor.CodigoDeConferencia.Should().MatchRegex(@"^[2-9A-HJKMNP-Z]{4}-[2-9A-HJKMNP-Z]{6}$");
+        var segundaVia = await a.Servico<IServicoDeRecibos>().ObterAsync(1);
+        segundaVia.Should().BeEquivalentTo(r1.Valor, "a 2ª via sai igual à primeira");
+        (await a.Servico<IServicoDeRecibos>().ConferirAsync(r1.Valor.CodigoDeConferencia!.Replace("-", "", StringComparison.Ordinal).ToLowerInvariant()))!.Numero.Should().Be(1);
+        (await a.Servico<IServicoDeRecibos>().ConferirAsync("ZZZZ-ZZZZZZ")).Should().BeNull();
 
         (await a.Servico<IServicoDeConfiguracaoDoFinanceiro>().SalvarAsync(new DadosDaConfiguracaoDoFinanceiro(null, "financeiro@clinica-exemplo.com.br", "Clínica Exemplo", "São Paulo", null, "Rua Fictícia, 100"))).Sucesso.Should().BeTrue();
         var outro = await a.Servico<IServicoDeMovimentos>().RegistrarBaixaAsync(new BaixaInformada(parcelaDeHoje, banco, new DateOnly(2026, 11, 12), 18.90m));
         var r2 = await a.Servico<IServicoDeRecibos>().EmitirAsync(outro.Valor);
         r2.Valor!.Numero.Should().Be(2);
+        r2.Valor.Identificacao.Should().MatchRegex(@"^0002/\d{4}$");
+        r2.Valor.CodigoDeConferencia.Should().NotBe(r1.Valor.CodigoDeConferencia);
+        (await a.Servico<IServicoDeRecibos>().CancelarAsync(2, "")).Sucesso.Should().BeFalse("cancelar pede motivo");
+        (await a.Servico<IServicoDeRecibos>().CancelarAsync(2, "Emitido com o valor errado")).Sucesso.Should().BeTrue();
+        var cancelado = (await a.Servico<IServicoDeRecibos>().ObterAsync(2))!;
+        (cancelado.Cancelado, cancelado.MotivoDoCancelamento, cancelado.Identificacao).Should().Be((true, "Emitido com o valor errado", r2.Valor.Identificacao));
+        (await a.Servico<IServicoDeRecibos>().CancelarAsync(2, "De novo")).Sucesso.Should().BeFalse("já cancelado");
         r2.Valor.RecebidoAntes.Should().Be(200m);
         r2.Valor.PixDoSaldo.Should().NotBeNull();
         a.Pix.Gerados.Last().Valor.Should().Be(200m);

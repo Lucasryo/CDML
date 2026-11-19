@@ -191,6 +191,16 @@ Configuração sensível só por variável de ambiente: `ConnectionStrings__Clin
 Ver [`docs/trabalho-em-paralelo.md`](docs/trabalho-em-paralelo.md): worktree por tarefa, dono por
 pasta, migração só na integração.
 
+## Lições de um projeto anterior
+
+Leia [`docs/agentes/licoes.md`](docs/agentes/licoes.md) antes da primeira mudança: como o dono trabalha, o jeito de
+trabalhar que funcionou e os erros que custaram caro em outro sistema de clínica do mesmo autor. As que mais pesam:
+
+- **Verde não quer dizer funciona.** Confira na tela aberta pelo menu e no banco de verdade, e diga o que não verificou.
+- **Campo vazio de convênio tem padrão seguro.** Só um valor explícito desliga uma regra.
+- **Nada de leituras em paralelo no mesmo `DbContext`.** No Blazor Server, `Task.WhenAll` de leituras é suspeito.
+- **Custo declarado.** Antes de criar workflow, agendamento ou robô, diga quanto ele custa por mês.
+
 ## Decisões
 
 Registradas em `docs/decisoes/`, nas quatro lentes. O contexto da cliente está em

@@ -62,4 +62,8 @@ public abstract class BaseDoConsultorio(IDadosDoFinanceiro dados, IUsuarioAtual 
 
     protected static SinaisVitais ParaTela(AtendimentoClinico a) =>
         new(a.PressaoSistolica, a.PressaoDiastolica, a.FrequenciaCardiaca, a.Temperatura, a.Saturacao, a.Peso, a.Altura);
+
+    /// <summary>LGPD: registra quem leu o prontuário (quem chama salva). Nunca leva conteúdo clínico no detalhe.</summary>
+    protected void RegistrarLeitura(Guid pacienteId, OndeFoiLido onde, Guid? referenciaId, string? detalhe) =>
+        Dados.Adicionar(LeituraDoProntuario.Registrar(pacienteId, onde, referenciaId, detalhe, Autor, Agora));
 }
