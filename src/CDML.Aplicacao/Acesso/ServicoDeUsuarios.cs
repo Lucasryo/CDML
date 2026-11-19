@@ -50,6 +50,17 @@ public sealed class ServicoDeUsuarios(
             .ToList();
     }
 
+    /// <summary>
+    /// Quantas pessoas ativas entram no sistema além do Master: só o número, sem nome nem e-mail, para o passo "Usuários" da
+    /// primeira configuração fechar também para quem não administra acessos (o Gerente). Pede só alguém logado.
+    /// </summary>
+    public async Task<int> PessoasDaEquipeAtivasAsync(CancellationToken ct = default)
+    {
+        if (usuarioAtual.Id is null) throw new AcessoNegadoException(FraseSemPermissao);
+        var master = (await repositorio.PerfisAsync(ct)).Where(p => p.TodasAsPermissoes).Select(p => p.Id).ToHashSet();
+        return (await repositorio.UsuariosAsync(ct)).Count(u => u.Ativo && !master.Contains(u.PerfilId));
+    }
+
     public async Task<IReadOnlyList<LinhaDePerfil>> PerfisAsync(CancellationToken ct = default)
     {
         Exigir(PermissoesDoAcesso.Gerenciar);

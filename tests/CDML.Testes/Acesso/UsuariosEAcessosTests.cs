@@ -108,6 +108,21 @@ public class UsuariosEAcessosTests
     }
 
     [FatoComPostgres]
+    public async Task Pessoas_da_equipe_conta_so_quem_nao_e_Master_e_quem_nao_administra_acessos_tambem_le()
+    {
+        // UX (19/11): o passo "Usuários" da primeira configuração fecha também para o Gerente; ele só lê o número.
+        await using var ambiente = await AmbienteDeAcesso.CriarAsync();
+        var (gestor, _, _) = await ambiente.GestorProntoAsync();
+        await ambiente.SerAsync(gestor);
+        (await ambiente.UsuariosAsync(s => s.PessoasDaEquipeAtivasAsync())).Should().Be(0, "só o Master entra");
+        var financeiro = (await ambiente.UsuariosAsync(s => s.PerfisAsync())).Single(p => p.Nome == "Financeiro").Id;
+        (await ambiente.UsuariosAsync(s => s.CriarAsync("Pessoa do Financeiro", "fin@clinica.exemplo", financeiro))).Ok.Should().BeTrue();
+
+        ambiente.UsuarioAtual.Permissoes.Clear(); // quem olha agora não administra acessos
+        (await ambiente.UsuariosAsync(s => s.PessoasDaEquipeAtivasAsync())).Should().Be(1);
+    }
+
+    [FatoComPostgres]
     public async Task Pessoa_criada_pelo_gestor_entra_com_a_senha_provisoria_e_cadastra_o_aplicativo()
     {
         await using var ambiente = await AmbienteDeAcesso.CriarAsync();
