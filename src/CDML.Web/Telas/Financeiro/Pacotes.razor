@@ -8,6 +8,7 @@
 @using CDML.Aplicacao.Recepcao
 @using CDML.Dominio.Financeiro
 @using CDML.Dominio.Recepcao
+@inject Dialogos Dialogos
 @inject IPacotesNaTela Servico
 @inject IPacientesNaTela Pacientes
 @inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
@@ -284,6 +285,7 @@
 
     private async Task EncerrarAsync(PacoteNoCatalogo c)
     {
+        if (!await Dialogos.ConfirmarAsync($"Tirar {c.Nome} do catálogo?", "O pacote deixa de ser vendido. Quem já comprou continua usando as sessões.", "Tirar do catálogo", perigo: true)) return;
         var r = await Servico.EncerrarNoCatalogoAsync(c.Id);
         if (r.Ok) Notificacoes.Sucesso(r.Mensagem); else Notificacoes.Erro(r.Mensagem);
         await CarregarCatalogoAsync();

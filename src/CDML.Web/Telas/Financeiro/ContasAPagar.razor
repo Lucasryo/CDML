@@ -504,6 +504,7 @@
     private async Task PagarAsync()
     {
         if (_pagar is null) return;
+        if (!await Dialogos.ConfirmarAsync("Registrar o pagamento?", $"A conta de {_pagar.Credor} fica paga com {Formato.Dinheiro(TotalPago)}. Desfazer depois pede estorno com motivo.", $"Registrar {Formato.Dinheiro(TotalPago)}", perigo: true)) return;
         _rPagar = await Servico.PagarAsync(new(_pagar.Id, _juros, _desconto, _pData, Enum.TryParse<FormaDePagamento>(_pForma, out var f) ? f : null, Guid.TryParse(_pConta, out var c) ? c : null, _chave));
         if (!_rPagar.Ok) return;
         Notificacoes.Sucesso(_rPagar.Mensagem);
