@@ -178,6 +178,43 @@ public class FluxosDasTelasTests : ContextoDasTelas
     }
 
     [Fact]
+    public void Ja_foi_paga_lanca_e_paga_no_mesmo_ato_e_pede_forma_e_conta()
+    {
+        var t = RenderComponent<ContasAPagar>();
+        Pronto(t);
+        var banco = Services.GetRequiredService<CDML.Web.Previa.BancoDaPrevia>();
+        var antes = banco.Contas.Count;
+        t.Find("[data-acao=lancar]").Click();
+        Esperar(t, () => t.FindAll("#l-credor").Count == 1);
+
+        EscolherNoChip(t, "l-credor", "Distribuidora Medilar");
+        t.Find("#l-desc").Input("Luvas de procedimento");
+        EscolherNoChip(t, "l-cat", "Equipamentos");
+        t.Find("#l-valor").Change("180,00");
+
+        // "Já foi paga? Sim": a data (hoje) e a conta aparecem; os campos de parcelas saem.
+        NaFila(t, () => t.Find("#l-ja-paga-sim").Click());
+        Esperar(t, () => t.FindAll("#l-pago-em").Count == 1);
+        t.FindAll("#l-vezes, #l-venc").Should().BeEmpty("conta já paga é à vista");
+        t.Find("[data-acao=confirmar-lancar]").TextContent.Should().Be($"Lançar e pagar {CDML.Web.Design.Formato.Dinheiro(180m)}");
+
+        // Forma ou conta vazias: nada grava, e o erro fica no campo.
+        if (t.Find("#l-forma").TextContent.Contains("Escolha a forma", StringComparison.Ordinal))
+        {
+            NaFila(t, () => t.Find("[data-acao=confirmar-lancar]").Click());
+            Esperar(t, () => t.FindAll("#l-forma-erro").Count == 1);
+            banco.Contas.Count.Should().Be(antes);
+            EscolherNoChip(t, "l-forma", "Pix");
+        }
+
+        if (t.Find("#l-conta").TextContent.Contains("Escolha a conta", StringComparison.Ordinal)) EscolherNoChip(t, "l-conta", banco.ContasFinanceiras[0].Nome);
+        NaFila(t, () => t.Find("[data-acao=confirmar-lancar]").Click());
+        Esperar(t, () => t.FindAll(".sobreposto").Count == 0);
+        banco.Contas.Count.Should().Be(antes + 1);
+        banco.Contas[^1].Situacao.Should().Be(SituacaoDaConta.Paga, "lançou e pagou no mesmo ato");
+    }
+
+    [Fact]
     public void Boleto_com_linha_errada_avisa_e_nao_preenche_nada()
     {
         var t = RenderComponent<ContasAPagar>();

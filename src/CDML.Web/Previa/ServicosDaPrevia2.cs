@@ -72,7 +72,21 @@ public sealed class ContasAPagarDaPrevia(BancoDaPrevia b) : IContasAPagar
             if (comando.ValorTotal is not > 0) erros[nameof(comando.ValorTotal)] = "Informe o valor total.";
             else if (comando.Parcelas.Count == 0) erros[nameof(comando.Parcelas)] = "Informe o primeiro vencimento.";
             else if (comando.Parcelas.Sum(p => p.Valor) != comando.ValorTotal) erros[nameof(comando.Parcelas)] = $"A soma das parcelas ({Formato.Dinheiro(comando.Parcelas.Sum(p => p.Valor))}) é diferente do total ({Formato.Dinheiro(comando.ValorTotal.Value)}).";
+            if (comando.JaPaga is { } paga)
+            {
+                // "Já foi paga?": as mesmas recusas do motor (LancarAVistaAsync), e a conta entra paga.
+                if (comando.Parcelas.Count > 1) erros[nameof(comando.Parcelas)] = "Conta já paga é em uma vez só: escolha 1 vez, ou lance sem pagar.";
+                if (paga.Data is not { } dp) erros[nameof(paga.Data)] = "Informe a data do pagamento.";
+                else if (dp > b.Hoje) erros[nameof(paga.Data)] = "Data futura. Informe a data em que o valor saiu.";
+                if (paga.Forma is null) erros[nameof(paga.Forma)] = "Escolha a forma do pagamento.";
+                if (paga.ContaFinanceiraId is null) erros[nameof(paga.ContaFinanceiraId)] = "Escolha de qual conta o dinheiro saiu.";
+            }
             if (erros.Count > 0) return ResultadoDaAcao.Recusado("Nada foi lançado. Corrija os campos marcados.", erros);
+            if (comando.JaPaga is { Data: { } pagaEm })
+            {
+                b.Contas.Add(new(Guid.NewGuid(), Guid.NewGuid(), pagaEm, credor!.Nome, comando.Descricao!.Trim(), cat!.Nome, "única", comando.ValorTotal!.Value, SituacaoDaConta.Paga, false));
+                return ResultadoDaAcao.Feito($"Conta lançada e paga: {Formato.Dinheiro(comando.ValorTotal.Value)} em {Formato.Data(pagaEm)}.");
+            }
             foreach (var p in comando.Parcelas)
                 b.Contas.Add(new(Guid.NewGuid(), Guid.NewGuid(), p.Vencimento, credor!.Nome, comando.Descricao!.Trim(), cat!.Nome, comando.Parcelas.Count == 1 ? "única" : $"{p.Numero} de {comando.Parcelas.Count}", p.Valor,
                     b.SituacaoDaContaEm(p.Vencimento), false));

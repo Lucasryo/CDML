@@ -30,7 +30,13 @@ public sealed record ParcelaProposta(int Numero, DateOnly Vencimento, decimal Va
 public sealed record BoletoLido(bool Valido, string? Motivo, decimal? Valor, DateOnly? Vencimento, string? Banco);
 
 public sealed record ComandoDeConta(Guid? CredorId, string? Descricao, Guid? CategoriaId, Guid? CentroDeCustoId, string? Documento,
-    string? LinhaDigitavel, decimal? ValorTotal, IReadOnlyList<ParcelaProposta> Parcelas, Guid ChaveDeIdempotencia);
+    string? LinhaDigitavel, decimal? ValorTotal, IReadOnlyList<ParcelaProposta> Parcelas, Guid ChaveDeIdempotencia, PagamentoNoLancamento? JaPaga = null);
+
+/// <summary>
+/// "Já foi paga?" no lançamento (achado nº 6 do UX): a conta entra paga, no mesmo ato (lançar e baixar gravam juntos ou nada
+/// grava). Conta já paga é à vista: uma parcela só.
+/// </summary>
+public sealed record PagamentoNoLancamento(DateOnly? Data, FormaDePagamento? Forma, Guid? ContaFinanceiraId);
 
 public sealed record ComandoDePagamento(Guid ContaId, decimal? Juros, decimal? Desconto, DateOnly? Data, FormaDePagamento? Forma, Guid? ContaFinanceiraId, Guid ChaveDeIdempotencia);
 
