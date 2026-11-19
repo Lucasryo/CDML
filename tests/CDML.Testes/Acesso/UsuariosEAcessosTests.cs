@@ -55,7 +55,8 @@ public class UsuariosEAcessosTests
             "o Gerente que nasce depois já nasce com toda a operação");
         perfis.Single(p => p.Partida == PerfilDePartida.Recepcao).Permissoes.Should().BeEquivalentTo(PerfisDoSistema.PermissoesDePartida(PerfilDePartida.Recepcao, ambiente.Catalogo),
             "a Recepção que nasce numa instalação que já existe vem com as permissões da recepção");
-        perfis.Single(p => p.Partida == PerfilDePartida.Recepcao).Permissoes.Should().OnlyContain(c => c.StartsWith("Recepcao.", StringComparison.Ordinal), "nenhuma noção de finanças");
+        perfis.Single(p => p.Partida == PerfilDePartida.Recepcao).Permissoes.Should().OnlyContain(c => c.StartsWith("Recepcao.", StringComparison.Ordinal) || c.StartsWith("Recados.", StringComparison.Ordinal),
+            "nenhuma noção de finanças; os recados internos são de toda a equipe");
         var trilha = await ambiente.TrilhaAsync();
         trilha.Should().ContainSingle(t => t.Tipo == TipoDeEventoDeAcesso.PerfilAlterado && t.Detalhe.Contains("passa a se chamar Master"), "a renomeação acontece uma vez");
         trilha.Should().ContainSingle(t => t.Tipo == TipoDeEventoDeAcesso.PerfilAlterado && t.Detalhe.Contains("Perfis de partida criados: Gerente, Recepção, Profissional"));
