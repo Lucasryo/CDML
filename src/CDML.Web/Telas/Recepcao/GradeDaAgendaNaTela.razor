@@ -7,12 +7,12 @@
    está livre, a raia do encaixe e quem combina com a vaga vêm do motor (ProcuraDeHorario, RaiasDaGrade, RegrasDaListaDeEspera).
    O que se faz com o bloco e com o livre é da página (Bloco e Livre). *@
 
-<div class="grade-agenda" style="--colunas: @(Grade.Colunas.Count); --linhas: @(Linhas)" role="group" aria-label="@Rotulo" data-grade="@(PorDia ? "semana" : "dia")">
+<div class="grade-agenda" style="--colunas: @(Grade.Colunas.Count); --linhas: @(Linhas); --modelo: @(Modelo)" role="group" aria-label="@Rotulo" data-grade="@(PorDia ? "semana" : "dia")">
     <div class="grade-agenda__canto" aria-hidden="true"></div>
     @foreach (var col in Grade.Colunas)
     {
         var hoje = col.Data == Hoje;
-        <div class="grade-agenda__cab" data-hoje="@(PorDia && hoje ? "" : null)" data-coluna="@ChaveDa(col)">
+        <div class="grade-agenda__cab" data-hoje="@(PorDia && hoje ? "" : null)" data-coluna="@ChaveDa(col)" data-fechada="@(Fechada(col) ? "" : null)">
             @if (PorDia)
             {
                 <span class="grade-agenda__nome">@RotulosDaRecepcao.DiaDaSemana(col.Data)</span>
@@ -81,7 +81,8 @@
             @foreach (var b in col.Blocos)
             {
                 <div class="grade-agenda__bloco" style="--topo: @(Topo(b.Agendamento.Inicio)); --altura: @(Altura(b.Agendamento.Inicio, b.Agendamento.Fim)); --raia: @(b.Raia); --raias: @(b.Raias)"
-                     data-situacao="@RotulosDaRecepcao.Chave(b.Agendamento.Situacao)" data-encaixe="@(b.Agendamento.Encaixe ? "" : null)">@Bloco(b)</div>
+                     data-situacao="@RotulosDaRecepcao.Chave(b.Agendamento.Situacao)" data-encaixe="@(b.Agendamento.Encaixe ? "" : null)"
+                     data-dividido="@(b.Raias > 1 ? "" : null)">@Bloco(b)</div>
             }
             @if (col.Data == Hoje && Agora is { } agora && agora >= Grade.De && agora < Grade.Ate)
             {
@@ -116,6 +117,16 @@
     private static int Minutos(TimeOnly de, TimeOnly ate) => (int)(ate.ToTimeSpan() - de.ToTimeSpan()).TotalMinutes;
 
     private string ChaveDa(ColunaDaGrade c) => PorDia ? c.Data.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) : c.ProfissionalId.ToString();
+
+    /// <summary>
+    /// B32: quem não atende no dia (sem grade, fora do turno ou com o dia bloqueado) e não tem horário marcado ganha uma coluna
+    /// estreita; a largura vai para quem atende. Assim cabem mais colunas em 1024 e 1366 antes da rolagem de lado.
+    /// </summary>
+    private static bool Fechada(ColunaDaGrade c) => c.Blocos.Count == 0 && (!c.TemGrade || c.TurnoInicio is null || c.BloqueioDoDia is not null);
+
+    private string Modelo => "var(--larg-64) " + string.Join(' ', Grade.Colunas.Select(c => Fechada(c)
+        ? "minmax(var(--larg-128), 0.5fr)"
+        : "minmax(var(--larg-160), 1fr)"));
 
     private string Apoio(ColunaDaGrade c)
     {
