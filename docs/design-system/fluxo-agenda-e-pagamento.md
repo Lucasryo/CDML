@@ -52,6 +52,12 @@ finalizar 1 = **8 cliques**, sem nenhuma tela trocada além do Meu dia.
 2. **Exceção com nome:** quem tem a permissão "Liberar sem pagamento" (gestão) libera **com motivo** (cortesia, retorno
    no prazo, acordo). Fica na trilha. Não há "pagar depois" sem motivo.
 3. **Retorno no prazo e sessão de pacote pago** não cobram: a chegada é de 1 clique.
+3b. **A chegada pode ser registrada sem pagar** (fila do caixa cheia: "Só registrar a chegada"), mas o paciente não é
+   chamado até pagar.
+3c. **O extra do médico** (procedimento acrescentado no atendimento) não vira cobrança depois da consulta no balcão de
+   rotina: vira **"Extra a receber R$ X"** na linha, pago na **saída** ("Receber R$ X e dar saída"). Se o paciente sair
+   sem pagar, vira conta a receber do paciente, na régua de cobrança. O desenho por tela está em
+   `Shared/CDML/v13/desenho-pagamento-recepcao.md`.
 4. **Falta e cancelamento de quem já pagou** não somem com o dinheiro: abrem o crédito ou o estorno no Financeiro, com a
    pergunta de perigo de sempre.
 5. **A tela diz a verdade:** "Pago" só depois que o recebimento gravou; Pix sem baixa automática diz "Pix informado"
