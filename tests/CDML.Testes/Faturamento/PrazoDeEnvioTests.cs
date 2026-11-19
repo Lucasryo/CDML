@@ -3,15 +3,15 @@ using FluentAssertions;
 
 namespace CDML.Testes.Faturamento;
 
-/// <summary>A regra do prazo de envio: atendimento + prazo do convênio; vencendo nos últimos 5 dias; só rascunho e pronta contam.</summary>
+/// <summary>A regra do prazo de envio: atendimento + prazo do convênio; vencendo nos últimos 3 dias (o mesmo da lista de guias); só rascunho e pronta contam.</summary>
 public class PrazoDeEnvioTests
 {
     private static readonly DateOnly Hoje = new(2026, 11, 12);
 
     [Theory]
     [InlineData(10, SituacaoDoPrazoDeEnvio.NoPrazo)]
-    [InlineData(6, SituacaoDoPrazoDeEnvio.NoPrazo)]
-    [InlineData(5, SituacaoDoPrazoDeEnvio.Vencendo)]
+    [InlineData(4, SituacaoDoPrazoDeEnvio.NoPrazo)]
+    [InlineData(3, SituacaoDoPrazoDeEnvio.Vencendo)]
     [InlineData(0, SituacaoDoPrazoDeEnvio.Vencendo)]
     [InlineData(-1, SituacaoDoPrazoDeEnvio.Vencido)]
     public void Situacao_pelos_dias_que_faltam(int diasParaOPrazo, SituacaoDoPrazoDeEnvio esperada) =>

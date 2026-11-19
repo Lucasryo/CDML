@@ -83,7 +83,7 @@ public sealed class ConsultasDoFaturamento(IDadosDoFinanceiro dados, IUsuarioAtu
         var hoje = Hoje;
         var linhas = itens.Select(g =>
         {
-            var prazo = g.DataDoAtendimento.AddDays(g.PrazoDeEnvio);
+            var prazo = RegraDoPrazoDeEnvio.Prazo(g.DataDoAtendimento, g.PrazoDeEnvio);
             var semBaixa = g.Situacao is SituacaoDaGuia.Rascunho or SituacaoDaGuia.Pronta;
             return new LinhaDaGuia(g.Id, g.Numero, g.Tipo, g.ConvenioId, g.Convenio, g.Paciente, g.DataDoAtendimento, g.Competencia, g.Valor, g.Situacao,
                 Conferencia.Rotulo(g.Situacao), g.NumeroNoPortal, g.BaixadaEm, prazo, semBaixa ? Math.Max(0, hoje.DayNumber - g.DataDoAtendimento.DayNumber) : null,

@@ -15,7 +15,8 @@ public enum SituacaoDoPrazoDeEnvio
 /// </summary>
 public static class RegraDoPrazoDeEnvio
 {
-    public const int DiasDeAviso = 5;
+    /// <summary>"Perto do prazo": o mesmo número da lista de guias e do aviso (uma regra só).</summary>
+    public const int DiasDeAviso = 3;
 
     public static DateOnly Prazo(DateOnly atendimento, int prazoDoConvenioEmDias) => atendimento.AddDays(Math.Max(0, prazoDoConvenioEmDias));
 

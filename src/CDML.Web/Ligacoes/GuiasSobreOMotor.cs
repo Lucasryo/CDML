@@ -23,7 +23,7 @@ public sealed class GuiasSobreOMotor(
     IRelogio relogio) : IGuiasNaTela
 {
     /// <summary>Dias antes do prazo de envio em que o chip fica "perto" (3 dias; pode virar configuração).</summary>
-    public const int DiasDePrazoPerto = 3;
+    public const int DiasDePrazoPerto = CDML.Dominio.Faturamento.RegraDoPrazoDeEnvio.DiasDeAviso;
 
     /// <summary>O limite do TISS para o numeroGuiaOperadora (o mesmo do domínio, em Guia.Baixar).</summary>
     public const int LimiteDoNumeroNoPortal = 20;
