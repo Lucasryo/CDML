@@ -80,6 +80,12 @@
         {
             @ResultadoDaSerie(feita)
         }
+        else if (_form is { AReceber: { } cobE, Recebendo: true } fe)
+        {
+            @* "Receber agora": o recebimento do balcão EMBUTIDO no mesmo pop-out (um por vez); o pé dele substitui o do Agendar. *@
+            <ReceberNoBalcao AgendamentoId="@cobE.AgendamentoId" Paciente="@fe.Paciente" Embutido="true" RotuloDaAcao="@(t => $"Receber {t}")"
+                             RotuloDoCancelar="Receber na chegada" OnRecebido="RecebidoAoMarcarAsync" OnFechar="() => _form = null" />
+        }
         else if (_form is { AReceber: { } cob } fc)
         {
             @* Rodada v13 (dono): o particular paga ao marcar ou na chegada. Marcado, o pop-out não fecha: confirma e oferece receber. *@
@@ -198,10 +204,14 @@
         {
             <Botao Tipo="principal" OnClick="() => _form = null" data-acao="fechar-serie">Fechar</Botao>
         }
+        else if (_form is { Recebendo: true })
+        {
+            @* o pé vem do recebimento embutido *@
+        }
         else if (_form is { AReceber: { } cobr } fr)
         {
             <Botao Tipo="texto" OnClick="() => _form = null" data-acao="receber-na-chegada">Receber na chegada</Botao>
-            <Botao Tipo="principal" OnClick="() => ReceberAgora(fr, cobr)" data-acao="receber-agora">@($"Receber {Formato.Dinheiro(cobr.ValorSugerido ?? 0m)} agora")</Botao>
+            <Botao Tipo="principal" OnClick="() => fr.Recebendo = true" data-acao="receber-agora">@($"Receber {Formato.Dinheiro(cobr.ValorSugerido ?? 0m)} agora")</Botao>
         }
         else
         {
@@ -210,8 +220,6 @@
         }
     </Rodape>
 </Flutuante>
-
-<ReceberNoBalcao AgendamentoId="@_recebendoAoMarcar?.AgendamentoId" Paciente="@_recebendoAoMarcar?.Paciente" OnFechar="() => _recebendoAoMarcar = null" OnRecebido="RecarregarAsync" />
 
 @* ───────────── Remarcar ───────────── *@
 <Flutuante Aberto="_remarcar is not null" OnFechar="() => _remarcar = null" Id="remarcar" Tipo="modal modal--acao modal--detalhe" Titulo="Remarcar" Subtitulo="@(_remarcar is { } rm ? $"{rm.Agendamento.Paciente}, com {rm.Agendamento.Profissional}" : null)">
@@ -1602,14 +1610,12 @@
         }
     }
 
-    /// <summary>"Receber agora": um pop-out por vez, o Agendar dá lugar ao recebimento do balcão (o modo embutido é do Financeiro).</summary>
-    private void ReceberAgora(FormularioDoAgendamento f, CobrancaNoBalcao c)
+    /// <summary>Recebido no Agendar: o horário fica pago; fecha e relê a agenda.</summary>
+    private async Task RecebidoAoMarcarAsync()
     {
         _form = null;
-        _recebendoAoMarcar = (c.AgendamentoId, f.Paciente ?? c.Paciente);
+        await RecarregarAsync();
     }
-
-    private (Guid AgendamentoId, string Paciente)? _recebendoAoMarcar;
 
     private async Task MarcarAsync()
     {
@@ -2107,6 +2113,9 @@
         public CobrancaNoBalcao? AReceber { get; set; }
 
         public string? Confirmacao { get; set; }
+
+        /// <summary>"Receber agora" clicado: o miolo vira o recebimento embutido.</summary>
+        public bool Recebendo { get; set; }
     }
 
     private sealed class FormularioDoRemarcar(AgendamentoNaTela agendamento)

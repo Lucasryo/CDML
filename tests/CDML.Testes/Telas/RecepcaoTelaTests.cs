@@ -168,6 +168,33 @@ public class RecepcaoTelaTests : ContextoDasTelas
     }
 
     [Fact]
+    public void Agendar_particular_confirma_com_o_valor_e_recebe_agora_no_mesmo_pop_out()
+    {
+        // B6 / rodada v13: o particular paga ao marcar ou na chegada. Marcado, o pop-out não fecha: mostra o valor e "Receber agora".
+        var t = Abrir<Agenda>(x => x.FindAll("button.livre:not(.livre--espera)").Count > 0);
+        NaFila(t, () => t.FindAll("button.livre:not(.livre--espera)")[0].Click());
+        Esperar(t, () => t.FindAll("#ep-busca").Count == 1);
+        NaFila(t, () => t.Find("#ep-busca").Input("Paciente Inventada Agendada"));
+        NaFila(t, () => t.Find("[data-acao=pre-cadastro]").Click());
+        Esperar(t, () => t.FindAll("[data-pre-cadastro]").Count == 1);
+        NaFila(t, () => t.Find("#pr-nascimento").Change("10/03/1990"));
+        NaFila(t, () => t.Find("#pr-telefone").Input("(00) 90000-4321"));
+        NaFila(t, () => t.Find("[data-acao=salvar-pre-cadastro]").Click());
+        Esperar(t, () => t.FindAll("[data-paciente-escolhido]").Count == 1);
+        t.Find("#ag-convenio").GetAttribute("data-valor").Should().Be("particular");
+
+        NaFila(t, () => t.Find("[data-acao=salvar-agendamento]").Click());
+        Esperar(t, () => t.FindAll("[data-confirmacao-do-agendar]").Count == 1);
+        t.Find("[data-agendado]").TextContent.Should().Contain("Agendado: Paciente Inventada Agendada");
+        t.Find("[data-acao=receber-agora]").TextContent.Should().StartWith("Receber R$").And.EndWith("agora");
+        t.FindAll("[data-acao=receber-na-chegada]").Should().ContainSingle("sem pagar agora, fica a receber na chegada");
+
+        NaFila(t, () => t.Find("[data-acao=receber-agora]").Click());
+        Esperar(t, () => t.FindAll("[data-flutuante=agendar] [data-pe-do-receber]").Count == 1);
+        t.FindAll("[data-flutuante]").Where(f => f.GetAttribute("data-flutuante") != "agendar").Should().BeEmpty("um pop-out por vez: o recebimento vem embutido");
+    }
+
+    [Fact]
     public void Agendar_nasce_particular_e_o_convenio_e_a_excecao()
     {
         var t = Abrir<Agenda>(x => x.FindAll(".pagina__cab .botao--principal").Count == 1);
