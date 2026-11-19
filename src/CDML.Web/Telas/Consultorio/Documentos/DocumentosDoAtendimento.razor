@@ -85,6 +85,9 @@
 
     [Parameter] public bool PodeEditar { get; set; }
 
+    /// <summary>O nome do paciente, para a pergunta antes de emitir ("Emitir laudo para Ana?").</summary>
+    [Parameter] public string? Paciente { get; set; }
+
     [Parameter] public ExtrasDoAtendimento? Extras { get; set; }
 
     /// <summary>Depois de emitir: quem usa recarrega os extras (a lista mostra o documento novo).</summary>
@@ -144,7 +147,7 @@
     private async Task EmitirAsync()
     {
         if (_tipo is not { } t) return;
-        if (!await Dialogos.ConfirmarAsync($"{Emitir(t)}?", "Sai com número e não se edita; para corrigir, cancele na Central de documentos e emita outro.", Emitir(t), perigo: true)) return;
+        if (!await Dialogos.ConfirmarAsync(Paciente is { Length: > 0 } quem ? $"{Emitir(t)} para {quem}?" : $"{Emitir(t)}?", "Sai com número e não se edita; para corrigir, cancele na Central de documentos e emita outro.", Emitir(t), perigo: true)) return;
         var informado = new DocumentoInformado(t, Vazio(_titulo), Vazio(_texto), Vazio(_especialidade), Vazio(_cid), _cidAutorizado,
             t == TipoDeDocumentoClinico.ReceitaDeControleEspecial ? Linhas(_itens) : null, t == TipoDeDocumentoClinico.TermoDeConsentimento ? _modeloId : null);
         var r = await Servico.EmitirAsync(AtendimentoId, informado);
