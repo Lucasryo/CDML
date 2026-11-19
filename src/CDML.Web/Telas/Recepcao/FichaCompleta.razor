@@ -1,4 +1,4 @@
-﻿@page "/pacientes/{Id:guid}"
+@page "/pacientes/{Id:guid}"
 @attribute [CDML.Web.Entrada.Sessao.ExigePermissao(P.Ver + "|" + PermissoesDoConsultorio.Atender)]
 @using P = CDML.Aplicacao.Recepcao.PermissoesDaRecepcao
 @using Fin = CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro
@@ -228,6 +228,10 @@ else
                 }
                 else {<p class="suave">Ainda não foi atendido na clínica.</p>}
             </section>
+            @if (Prontuario)
+            {
+                <CDML.Web.Telas.Consultorio.Clinico.AlergiasEProblemas PacienteId="Id" PodeEditar="@Usuario.Pode(CDML.Aplicacao.Consultorio.PermissoesDoConsultorio.Atender)" Id="fr-cl" />
+            }
             <section class="cartao pilha g-8" aria-labelledby="fr-alertas" data-resumo-alertas>
                 <h2 id="fr-alertas" class="cartao__titulo">Alertas</h2>
                 @if (!Prontuario) {<p class="t-12 suave" data-restrito>Alergias e remédios: restrito ao profissional.</p>}

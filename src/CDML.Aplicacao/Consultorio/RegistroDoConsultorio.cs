@@ -19,6 +19,12 @@ public static class RegistroDoConsultorio
         servicos.AddScoped<IServicoDosDocumentos, ServicoDosDocumentos>();
         servicos.AddScoped<IConsultasDosDocumentos, ConsultasDosDocumentos>();
 
+        // O núcleo clínico: alergias e problemas, central de documentos e leituras do prontuário (LGPD). A base de medicamentos é
+        // o catálogo inicial até a DCB da ANVISA entrar.
+        servicos.AddScoped<IServicoDoClinico, ServicoDoClinico>();
+        servicos.AddScoped<IConsultasDoClinico, ConsultasDoClinico>();
+        servicos.TryAddSingleton<Portas.ICatalogoDeMedicamentos, Portas.CatalogoDeMedicamentosInicial>();
+
         // A cobrança do particular ao finalizar: a consulta pela tabela do particular mais os procedimentos marcados (v8), a
         // mesma conta do balcão. Quem integra pode trocar a implementação.
         servicos.TryAddScoped<ICobrancaDoParticular, CobrancaComProcedimentos>();

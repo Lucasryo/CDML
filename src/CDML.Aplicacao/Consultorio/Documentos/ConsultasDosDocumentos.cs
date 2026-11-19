@@ -66,6 +66,9 @@ public sealed class ConsultasDosDocumentos(IDadosDoFinanceiro dados, IUsuarioAtu
             return null;
         }
 
+        RegistrarLeitura(d.PacienteId, OndeFoiLido.Documento, d.Id, $"{RotulosDosDocumentos.Rotulo(d.Tipo)} {d.Codigo}");
+        await Dados.SalvarAsync(ct).ConfigureAwait(false);
+
         var config = await ConfiguracaoAsync(ct).ConfigureAwait(false);
         var (paciente, idade) = await PacienteAsync(d.PacienteId, ct).ConfigureAwait(false);
         var prof = await Dados.PrimeiroAsync(Dados.Ler<ProfissionalDaClinica>().Where(p => p.Id == d.ProfissionalId), ct).ConfigureAwait(false);
