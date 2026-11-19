@@ -20,17 +20,6 @@
             @if (!_recolhido) {<CentralDeAvisos />}
         </div>
         @if (!_recolhido) {@BotaoDeBusca}
-        @if (!_recolhido && _fixos.Count > 0)
-        {
-            @* Os mais usados de quem está na tela (MenuDoSistema.FixosPara), acima dos grupos; repetem nos grupos de baixo. *@
-            <ul class="nav__itens nav__fixos" aria-label="Mais usados" data-fixos>
-                @foreach (var item in _fixos)
-                {
-                    <li><a class="nav__item" href="@item.Href" aria-current="@(item == _atual ? "page" : null)" data-fixo="@item.Href"
-                           data-atalho="@item.TeclasDoAtalho" aria-keyshortcuts="@item.TeclasDoAtalho"><span>@item.Rotulo</span>@ContagemDoItem(item)@Tecla(item)</a></li>
-                }
-            </ul>
-        }
         <ul class="nav__secoes">
             @foreach (var grupo in _grupos)
             {
@@ -162,7 +151,7 @@
                 }
                 else
                 {
-                    <a class="nav__item" href="@item.Href" aria-current="@(item == _atual ? "page" : null)" data-atalho="@(_fixos.Contains(item) ? null : item.TeclasDoAtalho)" aria-keyshortcuts="@item.TeclasDoAtalho"><span>@item.Rotulo</span>@ContagemDoItem(item)@Tecla(item)</a>
+                    <a class="nav__item" href="@item.Href" aria-current="@(item == _atual ? "page" : null)" data-atalho="@item.TeclasDoAtalho" aria-keyshortcuts="@item.TeclasDoAtalho"><span>@item.Rotulo</span>@ContagemDoItem(item)@Tecla(item)</a>
                 }
             </li>
         }
@@ -178,7 +167,6 @@
     private bool _recolhido;
 
     private ItemDoMenu? _atual;
-    private IReadOnlyList<ItemDoMenu> _fixos = [];
     /// <summary>As últimas telas abertas nesta sessão (a mais recente primeiro), para o grupo "Recentes" do Ctrl K.</summary>
     private readonly List<ItemDoMenu> _recentes = [];
     private const int QuantosRecentes = 5;
@@ -217,7 +205,6 @@
         }
 
         _atual = atual is not null && _grupos.Any(g => g.Itens.Contains(atual)) ? atual : null;
-        _fixos = MenuDoSistema.FixosPara(_grupos);
         if (_atual is { } aberta)
         {
             _recentes.Remove(aberta);
