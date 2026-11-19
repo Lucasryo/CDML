@@ -32,7 +32,6 @@ public static class MenuDoSistema
         [
             new("recepcao", "Recepção do dia", "recepcao", Atalho: 'R'),
             new("recepcao/agenda", "Agenda", "calendario", Atalho: 'A'),
-            new("recepcao/senhas", "Senhas", "lote"),
             new("recepcao/orcamentos", "Orçamentos", "dinheiro"),
             new("recepcao/pendencias", "Recados e pendências", "arquivo"),
             new("recepcao/retencao", "Retenção", "retencao"),
@@ -119,28 +118,6 @@ public static class MenuDoSistema
     ];
 
     public static IEnumerable<ItemDoMenu> Todos => Grupos.SelectMany(g => g.Itens);
-
-    /// <summary>
-    /// Os mais usados, na ordem em que entram no bloco "Fixos" do alto da sidebar. Cada pessoa vê os primeiros que ela pode
-    /// abrir (a permissão decide, nunca o nome do perfil): a recepção fica com Recepção do dia, Agenda, Caixa do balcão e
-    /// Pacientes; o profissional, com Meu dia, Minha agenda e Documentos; o financeiro, com Caixa do dia e as contas.
-    /// </summary>
-    public static readonly IReadOnlyList<string> MaisUsados =
-    [
-        "recepcao", "recepcao/agenda", "consultorio", "minha-agenda", "consultorio/documentos", "recepcao/caixa", "recepcao/pacientes",
-        "caixa", "receber", "pagar", "conciliacao", "indicadores", "fechamento",
-    ];
-
-    /// <summary>Quantos itens o bloco "Fixos" mostra.</summary>
-    public const int QuantosFixos = 4;
-
-    /// <summary>Os fixos de quem está na tela: os primeiros de <see cref="MaisUsados"/> entre os itens que ela vê.</summary>
-    public static IReadOnlyList<ItemDoMenu> FixosPara(IReadOnlyList<GrupoDoMenu> visiveis)
-    {
-        ArgumentNullException.ThrowIfNull(visiveis);
-        var abrem = visiveis.SelectMany(g => g.Itens).Where(i => !i.Fase2 && !i.EmConstrucao).ToDictionary(i => i.Href, StringComparer.Ordinal);
-        return MaisUsados.Where(abrem.ContainsKey).Select(h => abrem[h]).Take(QuantosFixos).ToList();
-    }
 
     /// <summary>
     /// O menu de quem está na tela: só o item cuja tela a pessoa pode abrir (a permissão é a que a PRÓPRIA tela exige,

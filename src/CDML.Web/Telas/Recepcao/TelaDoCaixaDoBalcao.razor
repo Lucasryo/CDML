@@ -54,7 +54,7 @@
         <FaixaDeIndicadores Colunas="3" Rotulo="O seu turno">
             <Indicador Rotulo="Seu caixa" Indice="0" Apoio="@ApoioDoEstado(t)" data-numero="estado"><span class="@(t.Estado == EstadoDoCaixaDoBalcao.Aberto ? "cor-sucesso" : null)" data-estado-do-caixa="@t.Estado">@RotuloDoEstado(t)</span></Indicador>
             <Indicador Rotulo="Recebimentos hoje" Indice="1" Apoio="os que você fez" data-numero="recebimentos"><span data-conta>@t.Recebimentos.Count</span></Indicador>
-            <Indicador Rotulo="Estornos pedidos" Indice="2" Apoio="o financeiro faz o estorno" data-numero="estornos"><span class="@(pedidos > 0 ? "cor-atencao" : null)" data-conta>@pedidos</span></Indicador>
+            <Indicador Rotulo="Estornos pedidos" Indice="2" Apoio="quem tem a permissão de estornar faz" data-numero="estornos"><span class="@(pedidos > 0 ? "cor-atencao" : null)" data-conta>@pedidos</span></Indicador>
         </FaixaDeIndicadores>
         if (t.Estado != EstadoDoCaixaDoBalcao.Aberto && Usuario.Pode(P.ReceberNoBalcao))
         {
