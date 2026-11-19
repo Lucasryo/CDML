@@ -305,7 +305,7 @@
         if (_valor is { } contado && (contado == c.EsperadoEmDinheiro || !string.IsNullOrWhiteSpace(_motivo)))
         {
             var dif = contado - c.EsperadoEmDinheiro;
-            var texto = (dif == 0 ? $"Contado {Formato.Dinheiro(contado)}, sem diferença." : $"Contado {Formato.Dinheiro(contado)}, diferença de {Formato.Dinheiro(dif)}.")
+            var texto = $"Contado {Formato.Dinheiro(contado)}, " + (dif == 0 ? "sem diferença." : dif < 0 ? $"faltam {Formato.Dinheiro(-dif)}." : $"sobram {Formato.Dinheiro(dif)}.")
                 + " Fechado, o caixa não recebe lançamento; reabrir só com o gestor.";
             if (!await Dialogos.ConfirmarAsync("Fechar o caixa de hoje?", texto, $"Fechar com {Formato.Dinheiro(contado)}", perigo: true)) return;
         }
