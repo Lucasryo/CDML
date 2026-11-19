@@ -88,4 +88,29 @@ public class RecepcaoV8ATelaTests : ContextoDasTelas
         var t = Abrir<PacienteNaChegada>(x => x.FindAll("[data-responsavel]").Count > 0, p => p.Add(a => a.PacienteId, r.Id!.Value).Add(a => a.Nome, "Theo Exemplo Moura"));
         t.Find("[data-responsavel]").TextContent.Should().Contain("Responsável").And.Contain("Marta Exemplo Moura");
     }
+
+    [Fact]
+    public async Task O_pre_cadastro_mostra_todos_os_campos_errados_de_uma_vez()
+    {
+        var pacientes = Services.GetRequiredService<IPacientesNaTela>();
+        var r = await pacientes.PreCadastrarAsync(new DadosDoPreCadastro(null, null, "1", null, false, null));
+        r.Ok.Should().BeFalse();
+        r.Erros.Keys.Should().Contain(["Nome", "Nascimento", "Telefone"], "o balcão corrige tudo num clique, não um campo por vez");
+    }
+
+    [Fact]
+    public async Task B38_a_recepcao_ve_os_precos_do_orcamento_sem_a_permissao_de_configurar_a_tabela()
+    {
+        Services.AddScoped<CDML.Aplicacao.Portas.IUsuarioAtual>(_ => new SoRecepcao());
+        var precos = await Services.GetRequiredService<IRecepcaoV8ANaTela>().PrecosDoOrcamentoAsync();
+        precos.Should().NotBeEmpty("a recepção faz o orçamento com a tabela do particular de hoje");
+        precos.Should().OnlyContain(p => p.Vigente);
+    }
+
+    private sealed class SoRecepcao : CDML.Aplicacao.Portas.IUsuarioAtual
+    {
+        public Guid? Id { get; } = Guid.NewGuid();
+        public string Nome => "Recepção Fictícia";
+        public bool Pode(string permissao) => permissao is CDML.Aplicacao.Recepcao.PermissoesDaRecepcao.Ver or CDML.Aplicacao.Recepcao.PermissoesDaRecepcao.Agendar;
+    }
 }
