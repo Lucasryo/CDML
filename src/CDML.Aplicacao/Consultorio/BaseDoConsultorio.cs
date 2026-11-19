@@ -32,9 +32,16 @@ public abstract class BaseDoConsultorio(IDadosDoFinanceiro dados, IUsuarioAtual 
         return achado is null ? null : (achado.Id, achado.Nome);
     }
 
-    /// <summary>Lê o prontuário: a permissão e um profissional ligado ao usuário.</summary>
+    /// <summary>
+    /// Lê o prontuário: a permissão e um profissional ligado ao usuário, ou a permissão de ver o consultório de todos (o Master;
+    /// decisão do dono, 19/11/2026). Toda leitura fica no registro de leituras (RegistrarLeitura), também a de quem vê todos.
+    /// </summary>
     protected async Task<bool> LeProntuarioInternoAsync(CancellationToken ct) =>
-        Usuario.Pode(PermissoesDoConsultorio.VerProntuario) && await ProfissionalDoUsuarioAsync(ct).ConfigureAwait(false) is not null;
+        Usuario.Pode(PermissoesDoConsultorio.VerProntuario)
+        && (Usuario.Pode(PermissoesDoConsultorio.VerTodos) || await ProfissionalDoUsuarioAsync(ct).ConfigureAwait(false) is not null);
+
+    /// <summary>De quem é o consultório na tela (o próprio, um escolhido ou todos): a regra de <see cref="ProfissionalEmVista"/>.</summary>
+    protected Task<EmVista> EmVistaAsync(CancellationToken ct) => ProfissionalEmVista.ResolverAsync(Dados, Usuario, ct);
 
     /// <summary>O profissional logado, ou recusa com a frase que diz o que fazer.</summary>
     protected async Task<(Guid Id, string Nome)> ExigirProfissionalAsync(CancellationToken ct) =>

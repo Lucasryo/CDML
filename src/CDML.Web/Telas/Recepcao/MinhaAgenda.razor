@@ -1,5 +1,5 @@
 @page "/minha-agenda"
-@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(P.VerPropriaAgenda)]
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(P.VerPropriaAgenda + "|" + CDML.Aplicacao.Consultorio.PermissoesDoConsultorio.VerTodos)]
 @using P = CDML.Aplicacao.Recepcao.PermissoesDaRecepcao
 @using CDML.Aplicacao.Recepcao
 @using CDML.Dominio.Recepcao
@@ -20,6 +20,7 @@
 
 <PageTitle>Minha agenda · CDML</PageTitle>
 <CabecalhoDaPagina Titulo="Minha agenda" Serve="Os seus pacientes do dia e da semana, e quem já chegou à recepção. Chame quem chegou: o painel da sala de espera mostra o primeiro nome e a sala." />
+<CDML.Web.Telas.Consultorio.ProfissionalEmVistaSeletor Id="ma" OnMudou="CarregarAsync" />
 
 @switch (_leitura.Estado)
 {
@@ -62,12 +63,12 @@
             <Cabecalho><th scope="col" class="num">Horário</th><th scope="col" class="col-folga">Paciente</th><th scope="col">Etapa</th><th scope="col">Situação</th>@if (PodeChamar || PodeAtender) {<th scope="col"><span class="so-leitor">Ações</span></th>}</Cabecalho>
             <Linha Context="a">
                 <td class="num">@(_aba == "semana" ? $"{RotulosDaRecepcao.DiaDaSemana(a.Data)} · " : null)@RotulosDaRecepcao.Hora(a.Inicio)</td>
-                <td class="col-folga"><Celula Sub="@($"{RotulosDaRecepcao.Tipo(a.Tipo)} · {RotulosDaRecepcao.Pagador(a)}")"><span class="forte">@a.Paciente</span></Celula></td>
+                <td class="col-folga"><Celula Sub="@($"{(minha.Todos ? a.Profissional + " · " : null)}{RotulosDaRecepcao.Tipo(a.Tipo)} · {RotulosDaRecepcao.Pagador(a)}")"><span class="forte">@a.Paciente</span></Celula></td>
                 <td><span class="etapa-na-linha"><Passos Feitos="a.Passos" /><span class="t-12 suave">@RotulosDaRecepcao.Etapa(a, Relogio.Agora)</span></span></td>
                 <td><Selo Texto="@RotulosDaRecepcao.De(a.Situacao)" Tipo="@RotulosDaRecepcao.Tom(a.Situacao)" /></td>
                 @if (PodeChamar || PodeAtender)
                 {
-                    <td>@if (a.Situacao is SituacaoDoAgendamento.Chegou or SituacaoDoAgendamento.EmAtendimento && a.Data == minha.Hoje)
+                    <td>@if (a.Situacao is SituacaoDoAgendamento.Chegou or SituacaoDoAgendamento.EmAtendimento && a.Data == minha.Hoje && minha.Eu == a.ProfissionalId)
                         {
                             <span class="linha g-8">
                                 @if (PodeAtender)

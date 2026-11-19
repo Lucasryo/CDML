@@ -310,7 +310,7 @@ public sealed record DeclaracaoDeComparecimento(
     DateTimeOffset EmitidaEm);
 
 /// <summary>A "Minha agenda" do profissional logado. <paramref name="Ligado"/> falso: o usuário não está ligado a nenhum profissional.</summary>
-public sealed record MinhaAgenda(bool Ligado, string? Profissional, DateOnly Hoje, DateOnly Inicio, IReadOnlyList<DiaNaSemana> Dias);
+public sealed record MinhaAgenda(bool Ligado, string? Profissional, DateOnly Hoje, DateOnly Inicio, IReadOnlyList<DiaNaSemana> Dias, bool Todos = false, Guid? Eu = null);
 
 /// <summary>Um atendimento de convênio já atendido cuja guia não foi criada: o faturamento resolve.</summary>
 public sealed record AtendimentoSemGuia(Guid AgendamentoId, string Paciente, string Profissional, string Convenio, DateOnly Data, TimeOnly Inicio,

@@ -40,6 +40,8 @@ public static class ClassificacaoDasPermissoes
     {
         PermissoesDasIntegracoes.Configurar,
         PermissoesDaCobranca.ConfigurarRegua,
+        // Ver o prontuário de todos os profissionais (19/11/2026): LGPD, do Master; ele pode dar a uma pessoa.
+        Consultorio.PermissoesDoConsultorio.VerTodos,
     };
 
     public static NaturezaDaPermissao Natureza(string codigo)

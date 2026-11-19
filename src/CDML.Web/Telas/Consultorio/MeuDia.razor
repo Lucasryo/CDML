@@ -1,5 +1,5 @@
 ﻿@page "/consultorio"
-@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(PermissoesDoConsultorio.Atender)]
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(PermissoesDoConsultorio.Atender + "|" + PermissoesDoConsultorio.VerTodos)]
 @using CDML.Aplicacao.Consultorio
 @using CDML.Aplicacao.Recepcao
 @using CDML.Dominio.Consultorio
@@ -19,6 +19,7 @@
 <CabecalhoDaPagina Titulo="Meu dia" Serve="Seus pacientes de hoje: quem chegou, quem você chamou e quem está na sala. Chamar põe o primeiro nome e a sala no painel da TV.">
     <Acoes><Botao Tipo="texto" Href="consultorio/modelos" data-acao="meus-modelos">Meus modelos</Botao></Acoes>
 </CabecalhoDaPagina>
+<ProfissionalEmVistaSeletor Id="md" OnMudou="CarregarAsync" />
 
 @switch (_estado)
 {
@@ -106,7 +107,12 @@
                 <td>@RotulosDaRecepcao.Tipo(d.Agendamento.Tipo) · @(d.Agendamento.ConvenioId is null ? "Particular" : d.Agendamento.Convenio)</td>
                 <td><span class="linha g-8"><Selo Texto="@Situacao(d)" Tipo="@Tom(d)" />@if (d.Linha?.Classificacao is { } risco) {<span data-risco="@risco"><Selo Texto="@RotulosDaTriagem.Rotulo(risco)" Tipo="@RotulosDaTriagem.Tom(risco)" /></span>}</span></td>
                 <td class="consultorio-acoes">
-                    @if (d.Linha is { } l)
+                    @if (d.Linha is { DoUsuario: false } alheia)
+                    {
+                        @* Quem vê o consultório de todos lê o atendimento de outro profissional, mas não chama nem atende por ele. *@
+                        @if (alheia.AtendimentoId is { } aberto) {<Botao Tipo="texto" Compacto="true" Href="@($"consultorio/atendimento/{aberto}")" data-acao="ver-atendimento">Ver</Botao>}
+                    }
+                    else if (d.Linha is { } l)
                     {
                         switch (l.Situacao)
                         {
@@ -188,8 +194,8 @@
 
     /// <summary>O próximo: quem está chamado ou na sala vem antes (ainda é a vez dele); depois o primeiro que aguarda, na ordem do núcleo.</summary>
     private static LinhaDaFilaDoConsultorio? Proximo(FilaDoConsultorio f) =>
-        f.Linhas.FirstOrDefault(l => l.Situacao is SituacaoDoAtendimentoClinico.Chamado or SituacaoDoAtendimentoClinico.EmAtendimento)
-        ?? f.Linhas.FirstOrDefault(l => l.Situacao == SituacaoDoAtendimentoClinico.Aguardando);
+        f.Linhas.FirstOrDefault(l => l.DoUsuario && l.Situacao is SituacaoDoAtendimentoClinico.Chamado or SituacaoDoAtendimentoClinico.EmAtendimento)
+        ?? f.Linhas.FirstOrDefault(l => l.DoUsuario && l.Situacao == SituacaoDoAtendimentoClinico.Aguardando);
 
     private string ApoioDoProximo(LinhaDaFilaDoConsultorio p)
     {
@@ -212,8 +218,9 @@
 
     /// <summary>Por que "Atender" não age agora: outro paciente em atendimento (B22). Nulo quando pode.</summary>
     private string? BloqueioDeAtender(LinhaDaFilaDoConsultorio l) =>
-        l.Situacao == SituacaoDoAtendimentoClinico.EmAtendimento ? null
-        : _fila?.Linhas.FirstOrDefault(x => x.Situacao == SituacaoDoAtendimentoClinico.EmAtendimento && x.AgendamentoId != l.AgendamentoId) is { } emAtendimento
+        !l.DoUsuario ? $"Só {(l.Profissional ?? "o profissional do paciente")} atende este paciente; você vê."
+        : l.Situacao == SituacaoDoAtendimentoClinico.EmAtendimento ? null
+        : _fila?.Linhas.FirstOrDefault(x => x.DoUsuario && x.Situacao == SituacaoDoAtendimentoClinico.EmAtendimento && x.AgendamentoId != l.AgendamentoId) is { } emAtendimento
             ? $"Finalize o atendimento de {emAtendimento.Paciente} antes."
             : null;
 
@@ -227,7 +234,7 @@
     }
 
     private static string ApoioDe(LinhaDaFilaDoConsultorio l) =>
-        string.Join(" · ", new[] { l.Idade is { } i ? $"{i} anos" : null, l.Prioridades.Count > 0 ? string.Join(", ", l.Prioridades) : null,
+        string.Join(" · ", new[] { l.DoUsuario ? null : l.Profissional, l.Idade is { } i ? $"{i} anos" : null, l.Prioridades.Count > 0 ? string.Join(", ", l.Prioridades) : null,
             l.Situacao == SituacaoDoAtendimentoClinico.Aguardando ? $"espera {l.EsperaEmMinutos} min" : null }.Where(x => !string.IsNullOrEmpty(x)));
 
     /// <summary>As situações do dia na ordem da direção v7: Marcado, Chegou, Chamado, Em atendimento, Atendido, Faltou.</summary>

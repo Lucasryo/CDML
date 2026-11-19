@@ -24,14 +24,17 @@ public sealed class ConsultasDoConsultorio(IDadosDoFinanceiro dados, IUsuarioAtu
     {
         ExigirLeitura(PermissoesDoConsultorio.Atender);
         var hoje = Hoje;
-        var eu = await ProfissionalDoUsuarioAsync(ct).ConfigureAwait(false);
-        if (eu is not { } p)
+        var vista = await EmVistaAsync(ct).ConfigureAwait(false);
+        if (vista.Nenhum)
         {
             return new FilaDoConsultorio(false, null, null, hoje, []);
         }
 
+        var doProfissional = vista.ProfissionalId;
+        var nomes = await Dados.ListarAsync(Dados.Ler<ProfissionalDaClinica>().Select(x => new { x.Id, x.Nome }), ct).ConfigureAwait(false);
+        var nomeDe = nomes.ToDictionary(x => x.Id, x => x.Nome);
         var linhas = await Dados.ListarAsync(
-            from a in Dados.Ler<Agendamento>().Where(a => a.ProfissionalId == p.Id && a.Data == hoje && a.ChegouEm != null
+            from a in Dados.Ler<Agendamento>().Where(a => (doProfissional == null || a.ProfissionalId == doProfissional) && a.Data == hoje && a.ChegouEm != null
                 && (a.Situacao == SituacaoDoAgendamento.Chegou || a.Situacao == SituacaoDoAgendamento.EmAtendimento || a.Situacao == SituacaoDoAgendamento.Atendido))
             join c in Dados.Ler<Contraparte>() on a.PacienteId equals c.Id
             join f in Dados.Ler<Paciente>() on a.PacienteId equals f.Id into fichas
@@ -62,13 +65,14 @@ public sealed class ConsultasDoConsultorio(IDadosDoFinanceiro dados, IUsuarioAtu
                     l.Nascimento is { } n ? Paciente.Idade(n, hoje) : null, a.Inicio, a.SemHorario, Agendamento.Rotulo(a.Tipo), a.ConvenioId is null,
                     a.ConvenioId is { } cv ? convenios.GetValueOrDefault(cv) : null, situacao, a.ChegouEm.Value, l.At?.ChamadoEm ?? a.ChamadoEm, a.Chamadas,
                     a.SalaId is { } s ? salas.GetValueOrDefault(s) : null, espera,
-                    (int)RegrasDaFila.Nivel(l.Nascimento, a.Prioridade, hoje), RegrasDaFila.Motivos(l.Nascimento, a.Prioridade, hoje), l.Risco);
+                    (int)RegrasDaFila.Nivel(l.Nascimento, a.Prioridade, hoje), RegrasDaFila.Motivos(l.Nascimento, a.Prioridade, hoje), l.Risco,
+                    nomeDe.GetValueOrDefault(a.ProfissionalId), vista.EhDoUsuario(a.ProfissionalId));
             })
 
             // Primeiro quem está com o profissional, depois quem foi chamado, quem espera (prioridade legal e chegada), e os finalizados por último.
             .OrderBy(l => Ordem(l.Situacao)).ThenBy(l => l.Classificacao ?? ClassificacaoDeRisco.NaoUrgente).ThenByDescending(l => l.NivelDePrioridade).ThenBy(l => l.ChegouEm)
             .ToList();
-        return new FilaDoConsultorio(true, p.Id, p.Nome, hoje, resultado);
+        return new FilaDoConsultorio(true, vista.ProfissionalId, vista.Todos ? "Todos os profissionais" : vista.Nome, hoje, resultado, vista.Todos);
     }
 
     public async Task<AtendimentoNaTela?> AtendimentoAsync(Guid atendimentoId, CancellationToken ct = default)
@@ -78,7 +82,8 @@ public sealed class ConsultasDoConsultorio(IDadosDoFinanceiro dados, IUsuarioAtu
             return null;
         }
 
-        var eu = (await ProfissionalDoUsuarioAsync(ct).ConfigureAwait(false))!.Value;
+        // Quem vê o consultório de todos (o Master) lê sem ser profissional: só escreve quem atendeu (PodeEscrever abaixo).
+        var eu = await ProfissionalDoUsuarioAsync(ct).ConfigureAwait(false);
         var at = await Dados.PrimeiroAsync(Dados.Ler<AtendimentoClinico>().Where(x => x.Id == atendimentoId), ct).ConfigureAwait(false);
         if (at is null)
         {
@@ -108,7 +113,7 @@ public sealed class ConsultasDoConsultorio(IDadosDoFinanceiro dados, IUsuarioAtu
             atestados.Select(x => AtestadoNaTela(x, paciente, prof, config)).ToList(),
             exames.Select(x => new PedidoDeExameNaTela(x.Id, x.Exame, x.Indicacao, x.EmParceria, x.PedidoEmParceriaId, x.ProfissionalNome, x.PedidoEm, RegistroNoConselho(prof))).ToList(),
             anexos.Select(ParaTela).ToList(),
-            !at.Finalizado && at.ProfissionalId == eu.Id && Usuario.Pode(PermissoesDoConsultorio.Atender));
+            !at.Finalizado && eu is { } meu && at.ProfissionalId == meu.Id && Usuario.Pode(PermissoesDoConsultorio.Atender));
     }
 
     public async Task<HistoricoDoPaciente?> HistoricoAsync(Guid pacienteId, CancellationToken ct = default)

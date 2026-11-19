@@ -156,20 +156,36 @@ public sealed partial class ConsultasDaRecepcao(IDadosDoFinanceiro dados, IUsuar
 
     public async Task<MinhaAgenda> MinhaAgendaAsync(DateOnly inicio, CancellationToken ct = default)
     {
-        ExigirLeitura(PermissoesDaRecepcao.VerPropriaAgenda);
+        // Quem vê o consultório de todos (o Master, decisão do dono 19/11/2026) abre a agenda sem a permissão da própria agenda.
+        if (!Usuario.Pode(Consultorio.PermissoesDoConsultorio.VerTodos)) ExigirLeitura(PermissoesDaRecepcao.VerPropriaAgenda);
         var hoje = Hoje;
-        if (Usuario.Id is not { } usuarioId)
+        var vista = await Consultorio.ProfissionalEmVista.ResolverAsync(Dados, Usuario, ct).ConfigureAwait(false);
+        if (vista.Nenhum)
         {
             return new MinhaAgenda(false, null, hoje, inicio, []);
         }
 
-        var meu = await Dados.PrimeiroAsync(
-            from a in Dados.Ler<AgendaDoProfissional>().Where(a => a.UsuarioId == usuarioId)
-            join p in Dados.Ler<ProfissionalDaClinica>() on a.Id equals p.Id
-            select new { p.Id, p.Nome }, ct).ConfigureAwait(false);
-        return meu is null
-            ? new MinhaAgenda(false, null, hoje, inicio, [])
-            : new MinhaAgenda(true, meu.Nome, hoje, inicio, await DiasAsync(meu.Id, inicio, ct).ConfigureAwait(false));
+        if (vista.ProfissionalId is { } um)
+        {
+            return new MinhaAgenda(true, vista.Nome, hoje, inicio, await DiasAsync(um, inicio, ct).ConfigureAwait(false), false, vista.Eu);
+        }
+
+        // Todos: o mesmo dia de cada profissional com agenda, junto (os horários de todos, pelo horário; a coluna Profissional diz de quem).
+        var profissionais = await Dados.ListarAsync(Dados.Ler<AgendaDoProfissional>().Select(a => a.Id), ct).ConfigureAwait(false);
+        var porDia = new SortedDictionary<DateOnly, (bool Atende, int Livres, List<AgendamentoNaTela> Itens)>();
+        foreach (var id in profissionais)
+        {
+            foreach (var d in await DiasAsync(id, inicio, ct).ConfigureAwait(false))
+            {
+                var atual = porDia.TryGetValue(d.Data, out var x) ? x : (Atende: false, Livres: 0, Itens: new List<AgendamentoNaTela>());
+                atual.Itens.AddRange(d.Agendamentos);
+                porDia[d.Data] = (atual.Atende || d.Atende, atual.Livres + d.Livres, atual.Itens);
+            }
+        }
+
+        var dias = porDia.Select(kv => new DiaNaSemana(kv.Key, kv.Value.Atende, null, kv.Value.Livres,
+            kv.Value.Itens.OrderBy(a => a.Inicio).ThenBy(a => a.Profissional).ToList())).ToList();
+        return new MinhaAgenda(true, "Todos os profissionais", hoje, inicio, dias, true, vista.Eu);
     }
 
     public async Task<IReadOnlyList<AtendimentoSemGuia>> AtendimentosSemGuiaAsync(CancellationToken ct = default)
