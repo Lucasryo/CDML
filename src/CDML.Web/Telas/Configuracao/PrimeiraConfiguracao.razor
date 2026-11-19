@@ -9,8 +9,8 @@
 @inject ILogger<PrimeiraConfiguracao> Log
 @* A primeira configuração (implantação): os sete passos antes do primeiro atendimento, numa Trilha viva. Não tem formulário
    próprio: cada passo leva à tela de Cadastros que já responde por ele (uma porta por pergunta). O estado vem do que está
-   gravado (RoteiroDaPrimeiraConfiguracao), então a pessoa pode parar e voltar quando quiser. Uma ação principal: continuar
-   pelo próximo passo que falta. *@
+   gravado (RoteiroDaPrimeiraConfiguracao), então a pessoa pode parar e voltar quando quiser. Uma ação principal: o
+   "Configurar" do próximo passo que falta, na trilha. *@
 
 <PageTitle>Primeira configuração · CDML</PageTitle>
 <CabecalhoDaPagina Titulo="Primeira configuração" Serve="O que falta configurar antes do primeiro atendimento: dados da clínica, profissionais, salas, agenda, preços do particular, pagamento e equipe. Cada passo abre a tela de Cadastros dele; o progresso fica salvo.">
@@ -37,11 +37,8 @@
             <Trilha Estado="Montar(roteiro)" AoAgir="AgirAsync" />
         </section>
         <div class="linha g-8" data-acao-principal>
-            @if (roteiro.Proximo is { } prox && PermissaoDasTelas.PodeAbrir(Usuario, prox.Endereco))
-            {
-                <Botao Tipo="principal" Icone="roteiro" Href="@prox.Endereco" data-continuar="@prox.Id">Continuar: @prox.Rotulo</Botao>
-            }
-            else if (roteiro.ProntoParaAbrir)
+            @* O próximo passo leva o "Configurar" na própria trilha: uma ação principal por vista. *@
+            @if (roteiro.ProntoParaAbrir)
             {
                 <Botao Tipo="principal" Icone="recepcao" Href="recepcao" data-abrir-o-dia>Abrir a recepção do dia</Botao>
             }

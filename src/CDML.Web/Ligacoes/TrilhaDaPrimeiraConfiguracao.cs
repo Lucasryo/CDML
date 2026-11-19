@@ -5,7 +5,8 @@ namespace CDML.Web.Ligacoes;
 
 /// <summary>
 /// A primeira configuração como Trilha viva: um passo por etapa. Só traduz o <see cref="RoteiroAvaliado"/> (nenhuma regra
-/// nova): pronto vira "feita"; o que falta espera a pessoa, com a ação "Configurar" quando ela pode abrir a tela do passo;
+/// nova): pronto vira "feita"; o que falta espera a pessoa. Só o PRÓXIMO passo que falta leva a ação "Configurar" (uma ação
+/// principal por vista): os demais mostram a frase do que falta e ficam na ordem;
 /// o que não foi lido fica pendente, com a frase de quem confere. "Atual" nunca: nada roda sozinho aqui.
 /// </summary>
 public static class TrilhaDaPrimeiraConfiguracao
@@ -20,7 +21,7 @@ public static class TrilhaDaPrimeiraConfiguracao
         {
             SituacaoDoPasso.Pronto => new EtapaDaTrilha(p.Id, p.Rotulo, EstadoDaEtapa.Feita, p.Frase),
             SituacaoDoPasso.Falta => new EtapaDaTrilha(p.Id, p.Rotulo, EstadoDaEtapa.Espera, p.Frase, "Falta",
-                podeAbrir(p.Endereco) ? new AcaoDaEtapa(Configurar, "Configurar") : null),
+                p.Id == roteiro.Proximo?.Id && podeAbrir(p.Endereco) ? new AcaoDaEtapa(Configurar, "Configurar") : null),
             _ => new EtapaDaTrilha(p.Id, p.Rotulo, EstadoDaEtapa.Pendente, p.Frase),
         }).ToList();
         var contexto = roteiro.ProntoParaAbrir ? "pronta para abrir" : $"{roteiro.Prontos} de {roteiro.Passos.Count} prontos";

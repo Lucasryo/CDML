@@ -84,6 +84,7 @@ public class RoteiroDaPrimeiraConfiguracaoTests : ContextoDasTelas
         t.Contexto.Should().Be("5 de 7 prontos");
         t.Etapas.Single(e => e.Id == "salas").Should().Match<EtapaDaTrilha>(e => e.Estado == EstadoDaEtapa.Espera && e.Acao != null && e.Selo == "Falta");
         t.Etapas.Single(e => e.Id == "usuarios").Acao.Should().BeNull("sem permissão de abrir Usuários e acessos, nada de botão que leva a 'sem permissão'");
+        t.Etapas.Count(e => e.Acao is not null).Should().Be(1, "só o próximo passo leva o Configurar: uma ação principal por vista");
         t.Etapas.Should().NotContain(e => e.Estado == EstadoDaEtapa.Atual, "nada roda sozinho: nenhum arco girando");
     }
 
@@ -93,16 +94,16 @@ public class RoteiroDaPrimeiraConfiguracaoTests : ContextoDasTelas
     }
 
     [Fact]
-    public void Tela_mostra_a_trilha_e_continua_pelo_proximo_passo()
+    public void Tela_mostra_a_trilha_e_so_o_proximo_passo_tem_a_acao_principal()
     {
         Services.AddScoped<IPrimeiraConfiguracao>(_ => new RoteiroFixo(() => RoteiroDaPrimeiraConfiguracao.Avaliar(Tudo with { PrecosVigentes = 0 })));
         var tela = RenderComponent<PrimeiraConfiguracao>();
         Esperar(tela, () => tela.FindAll("[data-roteiro]").Count == 1);
         tela.FindAll(".etapa").Should().HaveCount(7);
         tela.Find("[data-progresso]").TextContent.Should().Contain("6 de 7 prontos");
-        var continuar = tela.Find("[data-continuar]");
-        continuar.GetAttribute("data-continuar").Should().Be("particular");
-        continuar.TextContent.Should().Contain("Continuar: Tabela do particular");
+        tela.FindAll(".botao--principal").Should().ContainSingle("uma ação principal: o Configurar do próximo passo");
+        tela.FindAll("[data-acao-trilha]").Should().ContainSingle().Which.TextContent.Should().Be("Configurar");
+        tela.FindAll(".etapa").Single(e => e.QuerySelector("[data-acao-trilha]") is not null).TextContent.Should().Contain("Tabela do particular");
     }
 
     [Fact]
