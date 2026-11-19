@@ -13,6 +13,8 @@ public static class RegistroDaRecepcao
     public static IServiceCollection AddRecepcao(this IServiceCollection servicos)
     {
         servicos.AddScoped<IServicoDePacientes, ServicoDePacientes>();
+        // Implantação: pacientes e tabela do particular trazidos por planilha, com prévia, pelos serviços de sempre.
+        servicos.AddScoped<Implantacao.IImportacaoPorPlanilha, Implantacao.ImportacaoPorPlanilha>();
         servicos.AddScoped<IServicoDoTermoEDosDocumentos, ServicoDoTermoEDosDocumentos>();
         servicos.AddScoped<IServicoDaAgenda, ServicoDaAgenda>();
         servicos.AddScoped<IServicoDoAtendimentoSeguro, ServicoDoAtendimentoSeguro>();

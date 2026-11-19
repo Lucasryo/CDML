@@ -12,7 +12,13 @@ public sealed record DesenhoDeLinha(
     IReadOnlyList<double> Grade, IReadOnlyList<(double X, string Texto, string Ancora)> Eixo, PontoDoDesenho? Marcador);
 
 /// <summary>Uma barra pronta para desenhar.</summary>
-public sealed record BarraDoDesenho(double X, double Y, double Largura, double Altura, string Classe);
+/// <param name="Grupo">Índice do grupo (período) no eixo de baixo.</param>
+/// <param name="Serie">Índice da série dentro do grupo (a ordem da legenda).</param>
+/// <param name="Valor">O valor de negócio da barra, para a dica.</param>
+public sealed record BarraDoDesenho(double X, double Y, double Largura, double Altura, string Classe, int Grupo = 0, int Serie = 0, decimal Valor = 0);
+
+/// <summary>A escala do eixo de valores: topo redondo e quatro passos iguais (as linhas da grade).</summary>
+public sealed record EscalaDoGrafico(decimal Topo, decimal Passo);
 
 /// <summary>
 /// A geometria dos gráficos em SVG: só converte valores em desenho. A série, a meta e o total vêm da
@@ -74,25 +80,55 @@ public static class Graficos
     /// Valor nulo = barra que não existe ainda (período futuro). Altura 0 a <paramref name="maximo"/>.
     /// </summary>
     public static IReadOnlyList<BarraDoDesenho> Barras(IReadOnlyList<IReadOnlyList<decimal?>> grupos, IReadOnlyList<string> classes, decimal maximo,
-        int largura = 1040, int altura = 220)
+        int largura = 1040, int altura = 220, double esquerda = 40)
     {
         ArgumentNullException.ThrowIfNull(grupos);
         ArgumentNullException.ThrowIfNull(classes);
         var barras = new List<BarraDoDesenho>();
         if (grupos.Count == 0 || maximo <= 0) return barras;
         const double baseY = 196, alturaUtil = 176, larguraDaBarra = 22, folga = 2, entreParesDeBarras = 8;
-        var porGrupo = (largura - 40.0) / grupos.Count;
+        var porGrupo = (largura - esquerda) / grupos.Count;
         for (var g = 0; g < grupos.Count; g++)
         {
-            var x = 40 + (g * porGrupo);
+            var x = esquerda + (g * porGrupo);
             for (var i = 0; i < grupos[g].Count; i++)
             {
                 var deslocamento = (i * (larguraDaBarra + folga)) + (i >= 2 ? entreParesDeBarras : 0);
                 if (grupos[g][i] is not { } v) continue;
                 var h = (double)(Math.Max(0, v) / maximo) * alturaUtil;
-                barras.Add(new(Math.Round(x + deslocamento, 1), Math.Round(baseY - h, 1), larguraDaBarra, Math.Round(h, 1), classes[Math.Min(i, classes.Count - 1)]));
+                barras.Add(new(Math.Round(x + deslocamento, 1), Math.Round(baseY - h, 1), larguraDaBarra, Math.Round(h, 1), classes[Math.Min(i, classes.Count - 1)], g, i, v));
             }
         }
         return barras;
+    }
+
+    /// <summary>Largura de um grupo de <paramref name="barras"/> barras lado a lado (a mesma conta do <see cref="Barras"/>).</summary>
+    public static double LarguraDoGrupo(int barras) => barras <= 0 ? 0 : (barras * 24.0) - 2 + (barras > 2 ? 8 : 0);
+
+    /// <summary>
+    /// Topo redondo para o eixo: o passo é 1, 2 ou 5 vezes uma potência de 10, e o topo são quatro passos,
+    /// um por linha da grade. Assim cada linha diz um número que se lê (0, 5, 10, 15, 20), e nunca fração de gente.
+    /// </summary>
+    public static EscalaDoGrafico Escala(decimal maior)
+    {
+        if (maior <= 0) return new(4, 1);
+        var bruto = (double)maior / 4;
+        // Até 10 por passo, qualquer inteiro se lê (0, 3, 6, 9, 12); acima, 1, 2, 2,5 ou 5 vezes a potência de 10.
+        if (bruto <= 10) { var inteiro = (decimal)Math.Max(1, Math.Ceiling(bruto - 1e-9)); return new(inteiro * 4, inteiro); }
+        var potencia = Math.Pow(10, Math.Floor(Math.Log10(bruto)));
+        var passo = (decimal)new[] { 1d, 2, 2.5, 5, 10 }.Select(m => m * potencia).First(p => p >= bruto - 1e-9);
+        return new(passo * 4, passo);
+    }
+
+    /// <summary>O valor curto do eixo e da dica: contagem com milhar (1.250) ou dinheiro abreviado (R$ 12 mil, R$ 1,2 mi).</summary>
+    public static string ValorCurto(decimal valor, bool dinheiro)
+    {
+        var pt = CultureInfo.GetCultureInfo("pt-BR");
+        if (!dinheiro) return valor.ToString("#,##0.##", pt);
+        var abs = Math.Abs(valor);
+        var sinal = valor < 0 ? "−" : string.Empty;
+        return abs >= 1_000_000m ? $"{sinal}R$ {(abs / 1_000_000m).ToString("0.#", pt)} mi"
+            : abs >= 1_000m ? $"{sinal}R$ {(abs / 1_000m).ToString("0.#", pt)} mil"
+            : $"{sinal}R$ {abs.ToString("0", pt)}";
     }
 }

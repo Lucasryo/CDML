@@ -1,0 +1,118 @@
+@page "/consultorio/prontuario/{PacienteId:guid}/copia"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(PermissoesDoConsultorio.VerProntuario)]
+@using CDML.Aplicacao.Consultorio
+@inject IClinicoNaTela Clinico
+@inject IJSRuntime JS
+@inject ILogger<CopiaDoProntuarioImpressa> Log
+@* A cópia do prontuário para o paciente (LGPD, art. 18; o paciente tem direito à cópia). Em folha A4, página limpa: só o documento
+   vai para o papel. Gerar a cópia já registra a leitura do prontuário e a trilha (sem conteúdo clínico), no motor. Nada é escrito
+   aqui. Os atendimentos vêm em ordem de data, com a evolução inteira e os adendos; depois os documentos e os anexos (só o nome). *@
+
+<PageTitle>Cópia do prontuário · CDML</PageTitle>
+<CabecalhoDaPagina Titulo="Cópia do prontuário" Serve="O prontuário inteiro do paciente em folha A4, para entregar a ele. Gerar fica registrado em Quem leu o prontuário."
+                   Voltar="@($"recepcao/pacientes?paciente={PacienteId}")" RotuloDoVoltar="Voltar à ficha" />
+
+@if (_carregando)
+{
+    <p class="so-leitor" role="status">Preparando a cópia…</p>
+    <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+}
+else if (_falhou)
+{
+    <FalhaAoCarregar Titulo="Falha ao preparar a cópia" Texto="O prontuário não foi lido. Nada foi alterado." OnTentarDeNovo="CarregarAsync" />
+}
+else if (_r is { Ok: false } || _copia is null)
+{
+    <EstadoVazio Titulo="A cópia não foi gerada" Texto="@(_r?.Mensagem ?? "Paciente não encontrado.")">
+        <Acoes><Botao Href="@($"recepcao/pacientes?paciente={PacienteId}")">Voltar à ficha</Botao></Acoes>
+    </EstadoVazio>
+}
+else
+{
+    var c = _copia;
+    <div class="declaracao-acoes">
+        <Botao Href="@($"recepcao/pacientes?paciente={PacienteId}")">Voltar à ficha</Botao>
+        <Botao Tipo="principal" Icone="arquivo" OnClick="ImprimirAsync" data-acao="imprimir">Imprimir</Botao>
+    </div>
+    <article class="declaracao documento-clinico" aria-label="Cópia do prontuário" data-copia-do-prontuario>
+        <header class="declaracao__cab documento-clinico__cab">
+            <Logotipo />
+            <span class="t-12 suave num">@Formato.DataHora(c.GeradaEm)</span>
+        </header>
+        <h2 class="documento-clinico__titulo">Cópia do prontuário</h2>
+        <dl class="dados">
+            <dt>Paciente</dt><dd data-paciente>@c.Paciente</dd>
+            @if (c.Idade is { } i) {<dt>Idade</dt><dd>@i anos</dd>}
+            <dt>Alergias</dt><dd data-alergias>@(c.Alergias.Count == 0 ? "Nenhuma registrada" : string.Join("; ", c.Alergias))</dd>
+            @if (c.MedicamentosEmUso is { } m) {<dt>Remédios em uso</dt><dd>@m</dd>}
+        </dl>
+
+        <section class="pilha g-16" aria-labelledby="cp-atendimentos">
+            <h3 id="cp-atendimentos" class="cartao__titulo">Atendimentos (@c.Atendimentos.Count)</h3>
+            @if (c.Atendimentos.Count == 0) {<p class="suave">Nenhum atendimento registrado.</p>}
+            @foreach (var a in c.Atendimentos)
+            {
+                <div class="pilha g-8" data-atendimento-da-copia>
+                    <p><span class="forte">@Formato.DataHora(a.Em)</span> · @a.Tipo · @a.Profissional@(a.Finalizado ? null : " · em aberto")</p>
+                    @if (a.Queixa is { } q) {<p><span class="suave">Queixa: </span>@q</p>}
+                    @if (a.Sinais is { } s) {<p class="num"><span class="suave">Sinais: </span>@s</p>}
+                    @if (a.Evolucao is { } ev) {<p class="ficha-tempo__texto" data-evolucao>@ev</p>}
+                    @if (a.Cid is { } cid) {<p><span class="suave">CID: </span>@cid</p>}
+                    @foreach (var d in a.Adendos) {<p data-adendo><span class="suave">Adendo de @Formato.DataHora(d.Em), @d.Autor: </span>@d.Texto</p>}
+                </div>
+            }
+        </section>
+
+        <section class="pilha g-8" aria-labelledby="cp-documentos">
+            <h3 id="cp-documentos" class="cartao__titulo">Documentos e anexos (@c.Documentos.Count)</h3>
+            @if (c.Documentos.Count == 0) {<p class="suave">Nenhum documento emitido.</p>}
+            else
+            {
+                <ul class="lista-simples" data-documentos-da-copia>
+                    @foreach (var d in c.Documentos)
+                    {
+                        <li><span><span class="forte">@d.Tipo</span> · @d.Descricao <span class="t-12 suave">(@Formato.DataHora(d.Em), @d.Profissional)</span></span></li>
+                    }
+                </ul>
+            }
+        </section>
+
+        <p class="t-12 suave" data-gerada-por>Cópia gerada por @c.GeradaPor em @Formato.DataHora(c.GeradaEm), a pedido do paciente. Os documentos com número se conferem pelo código na Central de documentos.</p>
+    </article>
+}
+
+@code {
+    [Parameter] public Guid PacienteId { get; set; }
+
+    private bool _carregando = true, _falhou;
+    private ResultadoDaAcao? _r;
+    private CopiaDoProntuario? _copia;
+
+    protected override Task OnParametersSetAsync() => CarregarAsync();
+
+    private async Task CarregarAsync()
+    {
+        _carregando = true;
+        _falhou = false;
+        try
+        {
+            var r = await Clinico.CopiaDoProntuarioAsync(PacienteId);
+            (_r, _copia) = (r.Resultado, r.Copia);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogWarning(ex, "Cópia do prontuário não gerada");
+            _falhou = true;
+        }
+        finally
+        {
+            _carregando = false;
+        }
+    }
+
+    private async Task ImprimirAsync()
+    {
+        try { await JS.InvokeVoidAsync("print"); }
+        catch (JSException ex) { Log.LogWarning(ex, "Impressão da cópia do prontuário"); }
+    }
+}
