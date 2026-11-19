@@ -59,7 +59,7 @@
                             {
                                 <tr data-documento-central="@d.Tipo" data-situacao="@d.Situacao">
                                     <td class="num">@d.Numero</td>
-                                    <td><Celula Sub="@($"{Formato.DataHora(d.EmitidoEm)} · {d.Profissional}")">@RotulosDoClinico.Rotulo(d.Tipo)@(d.Titulo != RotulosDoClinico.Rotulo(d.Tipo) ? $" · {d.Titulo}" : null)</Celula></td>
+                                    <td class="quebra"><Celula Sub="@($"{Formato.DataHora(d.EmitidoEm)} · {d.Profissional}")">@RotulosDoClinico.Rotulo(d.Tipo)@(d.Titulo != RotulosDoClinico.Rotulo(d.Tipo) ? $" · {d.Titulo}" : null)</Celula></td>
                                     <td><code class="central-documentos__codigo" data-codigo>@d.Codigo</code></td>
                                     <td>
                                         @if (d.Situacao == SituacaoNaCentral.Cancelado)
