@@ -1,0 +1,19 @@
+@inject CDML.Web.Contratos.IDocumentosNaTela Documentos
+@inject ILogger<RodapeDaClinica> Log
+@* Os dados da clínica no pé do papel que vai ao paciente (R20/R32, Bot Recepção, 19/11): nome, endereço, telefone e CNPJ, da
+   configuração (Configuração › Clínica). O que a configuração não tem não aparece; nunca uma frase interna no lugar do dado. *@
+
+@if (_rodape is { Length: > 0 } r)
+{
+    <span data-rodape-da-clinica>@r</span>
+}
+
+@code {
+    private string? _rodape;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { _rodape = (await Documentos.ClinicaAsync()).Rodape; }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Rodapé da clínica: configuração não lida"); }
+    }
+}

@@ -126,7 +126,10 @@ else
 
     private string AbaAtiva => AsAbas.Contains(AbaNaUrl) && (AbaNaUrl != "financeiro" || VeFinanceiro) ? AbaNaUrl! : "resumo";
 
-    private bool VeFinanceiro => Usuario.Pode(Fin.Ver) || Usuario.Pode(P.ReceberNoBalcao);
+    // R27 (Bot Recepção, 19/11): a leitura é a de Contas a receber, que pede Financeiro.Ver; com só "receber no balcão" a aba
+    // aparecia e falhava ("Falha ao ler o financeiro"). Permissão que falta não quebra a tela (lição 8): a aba fica para quem lê o
+    // financeiro. Ver o que o paciente deve pelo balcão pede uma leitura do motor por paciente (proposta no relatório da bot).
+    private bool VeFinanceiro => Usuario.Pode(Fin.Ver);
 
     private bool Prontuario => _historico?.Prontuario == true;
 
