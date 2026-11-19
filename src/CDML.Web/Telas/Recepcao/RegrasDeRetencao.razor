@@ -67,12 +67,12 @@
                 </div>
                 @if (f.Tipo == TipoDaRegraDeRetencao.SemTipoDeAtendimento)
                 {
-                    <CampoSelecao Rotulo="Tipo de atendimento" Id="rr-tipo-atendimento" Opcoes="@(o?.TiposDeAtendimento.Select(t => new Opcao(t.Id.ToString(), t.Nome)).ToList() ?? [])" Valor="@f.TipoDeAtendimento" ValorChanged="v => f.TipoDeAtendimento = v"
+                    <CampoEscolha Rotulo="Tipo de atendimento" Id="rr-tipo-atendimento" Opcoes="@(o?.TiposDeAtendimento.Select(t => new OpcaoDeEscolha(t.Id.ToString(), t.Nome)).ToList() ?? [])" Valor="@f.TipoDeAtendimento" ValorChanged="v => f.TipoDeAtendimento = v"
                                   Erro="@_r?.Erro("TipoDeAtendimento")" Dica="Do cadastro da agenda (exame, sessão, consulta)." />
                 }
                 <div class="grade grade--2">
-                    <CampoSelecao Rotulo="Só com o profissional" Id="rr-profissional" Opcional="true" Escolha="Qualquer um" Opcoes="@(o?.Profissionais.Select(p => new Opcao(p.Id.ToString(), p.Nome)).ToList() ?? [])" Valor="@f.Profissional" ValorChanged="v => f.Profissional = v" Erro="@_r?.Erro("Profissional")" />
-                    <CampoSelecao Rotulo="Só a especialidade" Id="rr-especialidade" Opcional="true" Escolha="Qualquer uma" Opcoes="@(o?.Especialidades.Select(e => new Opcao(e, e)).ToList() ?? [])" Valor="@f.Especialidade" ValorChanged="v => f.Especialidade = v" Erro="@_r?.Erro("Especialidade")" />
+                    <CampoEscolha Rotulo="Só com o profissional" Id="rr-profissional" Opcional="true" Escolha="Qualquer um" Opcoes="@(o?.Profissionais.Select(p => new OpcaoDeEscolha(p.Id.ToString(), p.Nome)).ToList() ?? [])" Valor="@f.Profissional" ValorChanged="v => f.Profissional = v" Erro="@_r?.Erro("Profissional")" />
+                    <CampoEscolha Rotulo="Só a especialidade" Id="rr-especialidade" Opcional="true" Escolha="Qualquer uma" Opcoes="@(o?.Especialidades.Select(e => new OpcaoDeEscolha(e, e)).ToList() ?? [])" Valor="@f.Especialidade" ValorChanged="v => f.Especialidade = v" Erro="@_r?.Erro("Especialidade")" />
                 </div>
                 <div class="grade grade--2">
                     <CampoTexto Rotulo="Idade a partir de" Id="rr-idade-min" Numerico="true" Opcional="true" Valor="@f.IdadeMinima" ValorChanged="v => f.IdadeMinima = v" Erro="@_r?.Erro("Idade")" Exemplo="40" />
@@ -83,7 +83,7 @@
                                   Dica="Pelo último atendimento que conta." />
                     @if (f.Pagamento == PagamentoNaRetencao.Convenio)
                     {
-                        <CampoSelecao Rotulo="Convênio" Id="rr-convenio" Opcional="true" Escolha="Qualquer convênio" Opcoes="@(o?.Convenios.Select(c => new Opcao(c.Id.ToString(), c.Nome)).ToList() ?? [])" Valor="@f.Convenio" ValorChanged="v => f.Convenio = v" Erro="@_r?.Erro("Convenio")" />
+                        <CampoEscolha Rotulo="Convênio" Id="rr-convenio" Opcional="true" Escolha="Qualquer convênio" Opcoes="@(o?.Convenios.Select(c => new OpcaoDeEscolha(c.Id.ToString(), c.Nome)).ToList() ?? [])" Valor="@f.Convenio" ValorChanged="v => f.Convenio = v" Erro="@_r?.Erro("Convenio")" />
                     }
                 </div>
                 <CampoSelecao Rotulo="Mensagem do convite" Id="rr-modelo" Opcoes="Modelos" Valor="@f.Modelo.ToString()" ValorChanged="v => f.Modelo = Enum.Parse<ModeloDaRetencao>(v ?? nameof(ModeloDaRetencao.ConviteDeRetorno))" Erro="@_r?.Erro("Modelo")" />

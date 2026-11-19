@@ -104,7 +104,7 @@
                             <button type="button" class="botao botao--texto botao--compacto" aria-label="@($"Tirar {it.Descricao}")" @onclick="() => n.Itens.RemoveAt(k)"><Icone Nome="fechar" /></button>
                         </div>
                     }
-                    <CampoSelecao Rotulo="Incluir item da tabela" Id="or-preco" Opcoes="@_precos.Select(p => new Opcao(p.PrecoId.ToString(), $"{p.Descricao} · {Formato.Dinheiro(p.Valor)}")).ToList()"
+                    <CampoEscolha Rotulo="Incluir item da tabela" Id="or-preco" Opcoes="@_precos.Select(p => new OpcaoDeEscolha(p.PrecoId.ToString(), $"{p.Descricao} · {Formato.Dinheiro(p.Valor)}")).ToList()"
                                   Valor="@null" ValorChanged="Incluir" Escolha="Escolha o procedimento…" Erro="@_r?.Erro("Itens")" />
                 </section>
                 <div class="orcamento-quem">
@@ -123,6 +123,8 @@
 </Flutuante>
 
 @code {
+    private static List<OpcaoDeEscolha> Escolhas(IEnumerable<Opcao> o) => o.Select(x => new OpcaoDeEscolha(x.Valor, x.Rotulo)).ToList();
+
     private sealed class ItemNoForm
     {
         public Guid PrecoId { get; init; }
@@ -256,7 +258,7 @@
         {
             @* O orçamento vira pacote de sessões: o preço é o total combinado aqui; as sessões e a validade vêm do catálogo. *@
             <section class="pilha g-8" aria-label="Converter em pacote" data-converter-em-pacote>
-                <CampoSelecao Rotulo="Pacote do catálogo" Id="op-pacote" Opcoes="_opcoesDePacote" @bind-Valor="_opPacote" Escolha="Escolha o pacote" Erro="@_rPacote?.Erro("pacote")" />
+                <CampoEscolha Rotulo="Pacote do catálogo" Id="op-pacote" Opcoes="@Escolhas(_opcoesDePacote)" @bind-Valor="_opPacote" Escolha="Escolha o pacote" Erro="@_rPacote?.Erro("pacote")" />
                 <CampoSelecao Rotulo="Parcelas" Id="op-parcelas" Opcoes="ParcelasDoPacote" @bind-Valor="_opParcelas" Erro="@_rPacote?.Erro("parcelas")" />
                 <p class="t-12 suave">Vende por @Formato.Dinheiro(o.Total), o total deste orçamento. A conta a receber nasce junto.</p>
                 @if (_rPacote is { Ok: false, Erros.Count: 0 } rp) {<p class="erro-msg" role="alert"><Icone Nome="erro" /><span>@rp.Mensagem</span></p>}

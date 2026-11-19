@@ -12,7 +12,7 @@
    e marca "atendido" gera o retorno devido pelo prazo daqui. *@
 
 <Flutuante Aberto="_aberto" OnFechar="() => _aberto = false" Id="prazos-de-retorno" Tipo="modal modal--acao modal--detalhe" Titulo="Prazos de retorno"
-           Subtitulo="Em quantos dias cada tipo de atendimento dá direito a retorno. O do convênio vence o de todos; zero: não dá retorno.">
+           Subtitulo="Dias de retorno por tipo de atendimento.">
     <Miniatura><Icone Nome="calendario" /></Miniatura>
     <ChildContent>
         @switch (_lista.Estado)
@@ -45,8 +45,8 @@
         }
         <h3 class="t-16">Definir um prazo</h3>
         @if (_r is { Ok: false, Erros.Count: 0 } r) {<Aviso Tipo="erro" data-recusa>@r.Mensagem</Aviso>}
-        <CampoSelecao Rotulo="Tipo de atendimento" Id="pr-tipo" Opcoes="_tipos" Valor="@_tipo" ValorChanged="v => _tipo = v" Erro="@_r?.Erro("tipo")" />
-        <CampoSelecao Rotulo="Convênio" Id="pr-convenio" Opcoes="_convenios" Valor="@(_convenio ?? Todos)" ValorChanged="EscolherConvenio" Erro="@_r?.Erro("convenio")" />
+        <CampoEscolha Rotulo="Tipo de atendimento" Id="pr-tipo" Opcoes="@Escolhas(_tipos)" Valor="@_tipo" ValorChanged="v => _tipo = v" Erro="@_r?.Erro("tipo")" />
+        <CampoEscolha Rotulo="Convênio" Id="pr-convenio" Opcoes="@Escolhas(_convenios)" Valor="@(_convenio ?? Todos)" ValorChanged="EscolherConvenio" Erro="@_r?.Erro("convenio")" Dica="O prazo do convênio vence o de todos. Zero: não dá retorno." />
         <CampoTexto Rotulo="Retorno em quantos dias" Id="pr-dias" Numerico="true" Valor="@_dias" ValorChanged="v => _dias = v" Maximo="3" Erro="@_r?.Erro("dias")"
                     Dica="Zero: este convênio não dá retorno." />
     </ChildContent>
@@ -54,6 +54,8 @@
 </Flutuante>
 
 @code {
+    private static List<OpcaoDeEscolha> Escolhas(IEnumerable<Opcao> o) => o.Select(x => new OpcaoDeEscolha(x.Valor, x.Rotulo)).ToList();
+
     private const string Todos = "todos";
 
     private readonly Leitura<IReadOnlyList<PrazoDeRetornoNaTela>> _lista = new();
