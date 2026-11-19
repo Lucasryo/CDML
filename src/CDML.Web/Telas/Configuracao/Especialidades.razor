@@ -393,6 +393,7 @@ else
 
     private async Task AtivarTipoAsync(TipoDeAtendimentoNaTela t, bool ativo)
     {
+        if (!ativo && !await Dialogos.ConfirmarAsync($"Desativar {t.Nome}?", "Sai da escolha ao marcar; os horários já marcados continuam. Dá para reativar.", "Desativar")) return;
         var r = await Marcacao.AtivarTipoAsync(t.TipoId, ativo);
         if (r.Ok) Notificacoes.Sucesso($"{t.Nome}: {r.Mensagem}"); else Notificacoes.Erro(r.Mensagem);
         await Task.WhenAll(CarregarAsync(), CarregarTiposAsync());
