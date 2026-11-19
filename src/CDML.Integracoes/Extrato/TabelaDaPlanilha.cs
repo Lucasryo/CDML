@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.IO.Compression;
 using System.Text;
 using ExcelDataReader;
 
@@ -33,8 +34,27 @@ internal sealed record TabelaDaPlanilha(IReadOnlyList<LinhaDaPlanilha> Linhas, s
 /// </summary>
 internal static class LeitorDePlanilha
 {
+    /// <summary>
+    /// Limites da leitura inteira (o arquivo já passa pelo teto de 20 MB, mas um .xlsx é um ZIP: 600 KB viram 1 milhão de
+    /// linhas e mais de 200 MB de memória). Extrato de banco de um período cabe com folga; acima disso, é o arquivo errado.
+    /// </summary>
+    public const int LinhasMaximas = 50_000;
+
+    public const int ColunasMaximas = 200;
+
+    /// <summary>Tamanho do conteúdo descompactado do .xlsx (o que o ZIP declara), antes de abrir.</summary>
+    public const long DescompactadoMaximoEmBytes = 100L * 1024 * 1024;
+
+    public const string FraseDeLinhasDemais = "A planilha passa de 50.000 linhas: não parece um extrato. Exporte um período menor.";
+    public const string FraseDeColunasDemais = "A planilha tem colunas demais (mais de 200): não parece um extrato. Exporte de novo pelo banco.";
+    public const string FraseDeDescompactadoDemais = "A planilha aberta passa de 100 MB: não parece um extrato. Exporte um período menor.";
+
     private static readonly char[] Candidatos = [';', '\t', ',', '|'];
 
+    /// <summary>
+    /// Abre a planilha. <paramref name="maximoDeLinhas"/> menor que o limite lê só o começo (a prévia do mapeamento); a
+    /// leitura inteira recusa o arquivo que passa dos limites, em vez de importar só uma parte.
+    /// </summary>
     public static TabelaDaPlanilha Abrir(byte[] bytes, string nomeDoArquivo, int maximoDeLinhas = int.MaxValue)
     {
         if (bytes.Length == 0)
@@ -47,6 +67,11 @@ internal static class LeitorDePlanilha
         var pareceXls = bytes.Length > 8 && bytes[0] == 0xD0 && bytes[1] == 0xCF && bytes[2] == 0x11 && bytes[3] == 0xE0;
         if (extensao is ".xlsx" or ".xls" or ".xlsm" || pareceZip || pareceXls)
         {
+            if (pareceZip && DescompactadoDemais(bytes))
+            {
+                return new TabelaDaPlanilha([], null, FraseDeDescompactadoDemais);
+            }
+
             return AbrirExcel(bytes, maximoDeLinhas);
         }
 
@@ -67,9 +92,20 @@ internal static class LeitorDePlanilha
             using var leitor = ExcelReaderFactory.CreateReader(memoria);
             var linhas = new List<LinhaDaPlanilha>();
             var numero = 0;
-            while (leitor.Read() && numero < maximoDeLinhas)
+            var inteira = maximoDeLinhas > LinhasMaximas;
+            while (numero < maximoDeLinhas && leitor.Read())
             {
                 numero++;
+                if (inteira && numero > LinhasMaximas)
+                {
+                    return new TabelaDaPlanilha([], null, FraseDeLinhasDemais);
+                }
+
+                if (leitor.FieldCount > ColunasMaximas)
+                {
+                    return new TabelaDaPlanilha([], null, FraseDeColunasDemais);
+                }
+
                 var celulas = new object?[leitor.FieldCount];
                 for (var c = 0; c < leitor.FieldCount; c++)
                 {
@@ -87,6 +123,20 @@ internal static class LeitorDePlanilha
         }
     }
 
+    /// <summary>O ZIP declara mais de 100 MB descompactados (ou nem abre como ZIP: aí o leitor do Excel diz que está corrompido).</summary>
+    private static bool DescompactadoDemais(byte[] bytes)
+    {
+        try
+        {
+            using var zip = new ZipArchive(new MemoryStream(bytes, writable: false), ZipArchiveMode.Read);
+            return zip.Entries.Sum(e => e.Length) > DescompactadoMaximoEmBytes;
+        }
+        catch (InvalidDataException)
+        {
+            return false;
+        }
+    }
+
     private static TabelaDaPlanilha AbrirCsv(byte[] bytes, int maximoDeLinhas)
     {
         var texto = Leitura.Decodificar(bytes, null);
@@ -96,10 +146,16 @@ internal static class LeitorDePlanilha
         }
 
         var separador = DetectarSeparador(texto);
+        var inteira = maximoDeLinhas > LinhasMaximas;
         var linhas = Separar(texto, separador)
-            .Take(maximoDeLinhas)
+            .Take(inteira ? LinhasMaximas + 1 : maximoDeLinhas)
             .Select(l => new LinhaDaPlanilha(l.Numero, l.Campos.Cast<object?>().ToList()))
             .ToList();
+        if (inteira && linhas.Count > LinhasMaximas)
+        {
+            return new TabelaDaPlanilha([], null, FraseDeLinhasDemais);
+        }
+
         return new TabelaDaPlanilha(linhas, separador == '\t' ? "tab" : separador.ToString(), null);
     }
 

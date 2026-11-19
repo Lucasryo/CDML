@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using CDML.Aplicacao.Implantacao;
 
 namespace CDML.Aplicacao.Analise.Relatorios;
 
@@ -96,15 +97,6 @@ public static class FormatoDoRelatorio
         _ => Convert.ToString(valor, PtBr) ?? string.Empty,
     };
 
-    private static string Escapar(string campo)
-    {
-        // Fórmula em planilha começa com = + - @: o texto vem do cadastro, então neutraliza (exceto número negativo).
-        var seguro = campo.Length > 0 && "=+@".Contains(campo[0], StringComparison.Ordinal) ? "'" + campo : campo;
-        if (seguro.Length > 1 && seguro[0] == '-' && !decimal.TryParse(seguro, NumberStyles.Number, PtBr, out _))
-        {
-            seguro = "'" + seguro;
-        }
-
-        return seguro.IndexOfAny([';', '"', '\r', '\n']) >= 0 ? $"\"{seguro.Replace("\"", "\"\"", StringComparison.Ordinal)}\"" : seguro;
-    }
+    // Fórmula em planilha e aspas: a célula de todas as exportações, num lugar só.
+    private static string Escapar(string campo) => CelulaDoCsv.Escrever(campo);
 }

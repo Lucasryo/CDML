@@ -55,22 +55,31 @@ public sealed partial class ServicoDaExportacaoCompleta(IDadosDoFinanceiro dados
             using var memoria = new MemoryStream();
             using (var zip = new ZipArchive(memoria, ZipArchiveMode.Create, leaveOpen: true))
             {
-                // Uma tabela de cada vez, em sequência (nada de leituras em paralelo no mesmo DbContext).
+                // Uma tabela de cada vez, em sequência (nada de leituras em paralelo no mesmo DbContext). Tudo lido antes de
+                // escrever: o andamento do recado vem antes do recado, e a máscara de saúde precisa saber quais recados são de saúde.
+                var lidas = new Dictionary<Type, IReadOnlyList<object>>();
                 foreach (var tipo in Entidades)
                 {
-                    var arquivo = CaminhoDoCsv(tipo);
                     try
                     {
-                        var linhas = await ((Task<List<object>>)LerTabela.MakeGenericMethod(tipo).Invoke(this, [ct])!).ConfigureAwait(false);
-                        Escrever(zip, arquivo, Csv(tipo, linhas));
-                        tabelas.Add(new TabelaExportada(arquivo, tipo.Name, linhas.Count, null));
+                        lidas[tipo] = await ((Task<List<object>>)LerTabela.MakeGenericMethod(tipo).Invoke(this, [ct])!).ConfigureAwait(false);
                     }
                     catch (InvalidOperationException ex)
                     {
                         // Tipo do domínio que não é tabela no banco (valor calculado, registro auxiliar): fica no LEIA-ME.
-                        tabelas.Add(new TabelaExportada(arquivo, tipo.Name, 0, ex.Message.Split('.')[0]));
+                        tabelas.Add(new TabelaExportada(CaminhoDoCsv(tipo), tipo.Name, 0, ex.Message.Split('.')[0]));
                     }
                 }
+
+                var recadosDeSaude = DadoDeSaudeNaExportacao.RecadosDeSaude(lidas);
+                foreach (var (tipo, linhas) in lidas)
+                {
+                    var arquivo = CaminhoDoCsv(tipo);
+                    Escrever(zip, arquivo, Csv(tipo, linhas, (l, c, v) => DadoDeSaudeNaExportacao.Mascarar(l, c, v, recadosDeSaude)));
+                    tabelas.Add(new TabelaExportada(arquivo, tipo.Name, linhas.Count, null));
+                }
+
+                tabelas.Sort((a, b) => string.CompareOrdinal(a.Arquivo, b.Arquivo));
 
                 Escrever(zip, "LEIA-ME.txt", LeiaMe(tabelas));
             }
@@ -92,16 +101,20 @@ public sealed partial class ServicoDaExportacaoCompleta(IDadosDoFinanceiro dados
 
     public static bool Segredo(string coluna) => NomeDeSegredo().IsMatch(coluna);
 
-    public static string Csv(Type tipo, IEnumerable<object> linhas)
+    public static string Csv(Type tipo, IEnumerable<object> linhas) => Csv(tipo, linhas, (_, _, v) => v);
+
+    /// <summary>O CSV da tabela, com <paramref name="valorQueSai"/> decidindo o que sai de cada coluna (a máscara de saúde).</summary>
+    public static string Csv(Type tipo, IEnumerable<object> linhas, Func<object, string, object?, object?> valorQueSai)
     {
         ArgumentNullException.ThrowIfNull(tipo);
+        ArgumentNullException.ThrowIfNull(valorQueSai);
         ArgumentNullException.ThrowIfNull(linhas);
         var colunas = Colunas(tipo);
         var csv = new StringBuilder();
         csv.Append(string.Join(';', colunas.Select(c => Celula(c.Name)))).Append("\r\n");
         foreach (var l in linhas)
         {
-            csv.Append(string.Join(';', colunas.Select(c => Segredo(c.Name) ? string.Empty : Celula(Valor(c.GetValue(l)))))).Append("\r\n");
+            csv.Append(string.Join(';', colunas.Select(c => Segredo(c.Name) ? string.Empty : Celula(Valor(valorQueSai(l, c.Name, c.GetValue(l))))))).Append("\r\n");
         }
 
         return csv.ToString();
@@ -124,11 +137,7 @@ public sealed partial class ServicoDaExportacaoCompleta(IDadosDoFinanceiro dados
         _ => Convert.ToString(v, PtBr),
     };
 
-    private static string Celula(string? texto)
-    {
-        var t = texto ?? string.Empty;
-        return t.IndexOfAny([';', '"', '\r', '\n']) >= 0 ? $"\"{t.Replace("\"", "\"\"", StringComparison.Ordinal)}\"" : t;
-    }
+    private static string Celula(string? texto) => CelulaDoCsv.Escrever(texto);
 
     /// <summary>O caminho do CSV da tabela no ZIP: a pasta do módulo e o nome em minúsculas com hífen (ex.: financeiro/titulo.csv).</summary>
     public static string CaminhoDoCsv(Type tipo)
@@ -159,7 +168,10 @@ public sealed partial class ServicoDaExportacaoCompleta(IDadosDoFinanceiro dados
         t.Append("- usuários, senhas e sessões (acesso);\r\n");
         t.Append("- o conteúdo do prontuário (evolução, prescrição, atestado, exames, anexos): é dado de saúde (LGPD) e sai pelo\r\n");
         t.Append("  profissional responsável, não por esta exportação;\r\n");
-        t.Append("- toda coluna com nome de senha, hash, token, chave ou segredo sai vazia.\r\n\r\n");
+        t.Append("- toda coluna com nome de senha, hash, token, chave ou segredo sai vazia;\r\n");
+        t.Append("- o recado marcado como assunto de saúde sai com o assunto trocado e sem o texto (nem o dos andamentos), e as ações\r\n");
+        t.Append("  clínicas da trilha de auditoria (consultório, triagem, sala) saem sem o resumo e o motivo.\r\n");
+        t.Append("Texto que começa com = + - @ ganha um apóstrofo na frente, para a planilha não o executar como fórmula.\r\n\r\n");
         foreach (var x in tabelas)
         {
             t.Append(CultureInfo.InvariantCulture, $"{x.Arquivo}: {(x.Falha is null ? $"{x.Linhas} linhas" : "não é tabela no banco")}\r\n");

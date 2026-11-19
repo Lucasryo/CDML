@@ -25,6 +25,7 @@ public sealed class ServicoDoPortalDoPaciente(IDadosDoFinanceiro dados, IUsuario
 {
     public const string FraseDaEntradaRecusada = "Usuário ou senha não conferem. Confira e tente de novo, ou peça uma senha nova na recepção.";
     public const string FraseDoBloqueio = "Muitas tentativas erradas. Tente de novo em 15 minutos ou peça uma senha nova na recepção.";
+    public const string FraseDaProvisoriaVencida = "Esta senha provisória venceu: ela vale 72 horas. Peça uma senha nova na recepção.";
 
     private static readonly CultureInfo PtBrLocal = CultureInfo.GetCultureInfo("pt-BR");
 
@@ -53,6 +54,9 @@ public sealed class ServicoDoPortalDoPaciente(IDadosDoFinanceiro dados, IUsuario
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
             return new EntradaNoPortal(null, bloqueou ? FraseDoBloqueio : FraseDaEntradaRecusada);
         }
+
+        // Só depois da senha certa: quem não a sabe não descobre que o acesso existe nem que a senha venceu.
+        if (acesso.ProvisoriaVencida(Agora)) return new EntradaNoPortal(null, FraseDaProvisoriaVencida);
 
         if (conferencia == ConferenciaDeSenha.CertaPrecisaRecalcular && !acesso.TrocarSenhaNoProximoAcesso) acesso.TrocarSenha(hash.Calcular(senha));
         acesso.RegistrarEntrada(Agora);

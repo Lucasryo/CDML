@@ -121,6 +121,30 @@ public class PortalDoPacienteTests
     }
 
     [FatoComBanco]
+    public async Task Senha_provisoria_vence_em_72_horas_o_portal_diz_e_a_recepcao_gera_outra()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        var portal = a.Servico<IServicoDoPortalDoPaciente>();
+
+        a.Relogio.Hoje = Hoje.AddDays(3);
+        (await portal.EntrarAsync(c.UsuarioA, c.SenhaA)).Sessao.Should().NotBeNull("72 horas exatas ainda valem");
+
+        a.Relogio.Hoje = Hoje.AddDays(4);
+        var vencida = await portal.EntrarAsync(c.UsuarioA, c.SenhaA);
+        vencida.Sessao.Should().BeNull();
+        vencida.Frase.Should().Be(ServicoDoPortalDoPaciente.FraseDaProvisoriaVencida);
+        (await portal.EntrarAsync(c.UsuarioA, "Errada!Senha1234")).Frase.Should().Be(ServicoDoPortalDoPaciente.FraseDaEntradaRecusada,
+            "quem não sabe a senha não fica sabendo que ela venceu");
+
+        var nova = await a.Servico<IServicoDeAcessoDoPaciente>().NovaSenhaAsync(c.PacienteA);
+        nova.Sucesso.Should().BeTrue(nova.Mensagem);
+        var entrou = await portal.EntrarAsync(nova.Valor!.Usuario, nova.Valor.Senha);
+        entrou.Sessao.Should().NotBeNull(entrou.Frase);
+        entrou.Sessao!.TrocarSenha.Should().BeTrue();
+    }
+
+    [FatoComBanco]
     public async Task Marcar_pelo_portal_ocupa_o_horario_traz_o_pix_e_so_o_proprio_paciente_ve()
     {
         var c = await CenarioAsync();
