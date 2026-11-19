@@ -42,7 +42,11 @@
         }
         var dia = Linhas();
         var proximo = fila.Proximo;
-        var aChegar = dia.Where(d => d.Linha is null && d.Agendamento.Aberto).OrderBy(d => d.Agendamento.Inicio).FirstOrDefault(d => d.Agendamento.Inicio >= TimeOnly.FromDateTime(Formato.NaClinica(Relogio.Agora).DateTime));
+        // C41: quem passou da hora e ainda não chegou continua no cartão, como atrasado (antes sumia: "Nenhum paciente a chegar").
+        var agoraNaClinica = TimeOnly.FromDateTime(Formato.NaClinica(Relogio.Agora).DateTime);
+        var naoChegaram = dia.Where(d => d.Linha is null && d.Agendamento.Aberto).OrderBy(d => d.Agendamento.Inicio).ToList();
+        var atrasado = naoChegaram.FirstOrDefault(d => d.Agendamento.Inicio < agoraNaClinica);
+        var aChegar = naoChegaram.FirstOrDefault(d => d.Agendamento.Inicio >= agoraNaClinica);
         <p class="suave t-12 recepcao-data">@fila.Profissional · @Formato.DiaPorExtenso(fila.Hoje).TrimEnd('.')</p>
         <div class="consultorio-topo">
             <section class="destaque entra consultorio-heroi" aria-labelledby="md-proximo" data-proximo>
@@ -76,7 +80,18 @@
                 else
                 {
                     <div class="consultorio-heroi__quem"><span class="consultorio-heroi__nome">Ninguém aguardando</span></div>
-                    <p class="destaque__apoio" data-a-chegar>@(aChegar is { } c ? $"A seguir: {c.Agendamento.Paciente}, às {RotulosDaRecepcao.Hora(c.Agendamento.Inicio)}" : "Nenhum paciente a chegar hoje.")</p>
+                    @if (atrasado is { } t)
+                    {
+                        <p class="destaque__apoio" data-atrasado><span class="cor-atencao forte">Atrasado @Atraso(t.Agendamento.Inicio, agoraNaClinica):</span> @t.Agendamento.Paciente, marcado às @RotulosDaRecepcao.Hora(t.Agendamento.Inicio), ainda não chegou.</p>
+                    }
+                    @if (aChegar is { } c)
+                    {
+                        <p class="destaque__apoio" data-a-chegar>A seguir: @c.Agendamento.Paciente, às @RotulosDaRecepcao.Hora(c.Agendamento.Inicio)</p>
+                    }
+                    else if (atrasado is null)
+                    {
+                        <p class="destaque__apoio" data-a-chegar>Nenhum paciente a chegar hoje.</p>
+                    }
                 }
             </section>
             <section class="cartao consultorio-hoje" aria-labelledby="md-hoje" data-hoje>
@@ -191,6 +206,13 @@
         }
     }
 
+
+    /// <summary>"6 min" ou "1 h 10 min": quanto passou da hora marcada.</summary>
+    private static string Atraso(TimeOnly marcado, TimeOnly agora)
+    {
+        var m = (int)(agora - marcado).TotalMinutes;
+        return m < 60 ? $"{Math.Max(m, 1)} min" : m % 60 == 0 ? $"{m / 60} h" : $"{m / 60} h {m % 60} min";
+    }
 
     private string ApoioDoProximo(LinhaDaFilaDoConsultorio p)
     {
