@@ -17,7 +17,7 @@ namespace CDML.Aplicacao.Recepcao;
 /// pede, o financeiro estorna.
 /// </summary>
 public sealed class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAtual usuario, IRelogio relogio, ICalendarioDeDiasUteis calendario, IGeradorDePix geradorDePix)
-    : BaseDaRecepcao(dados, usuario, relogio, calendario), IServicoDoBalcao, IContaDoAtendimento
+    : BaseDaRecepcao(dados, usuario, relogio, calendario), IServicoDoBalcao, IContaDoAtendimento, IPagamentoDoAtendimento, IRecebimentoNaVenda
 {
     private const string JustificativaCega = "Contagem cega do balcão: a diferença vai para a conferência do financeiro.";
 
@@ -26,6 +26,47 @@ public sealed class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAtual usua
 
     /// <summary>A chave da conta do EXTRA (o que o médico acrescentou depois de a consulta ter sido paga): uma por atendimento.</summary>
     public static string ChaveDoExtra(Guid agendamentoId) => $"atendimento:{agendamentoId:N}:extra";
+
+    // ───────────── Receber na venda (porta do pacote) ─────────────
+
+    public async Task<decimal> ReceberPrimeiraParcelaSemSalvarAsync(Titulo titulo, FormaNoBalcao forma, bool pixConferido, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(titulo);
+        if (!Usuario.Pode(PermissoesDaRecepcao.ReceberNoBalcao) && !Usuario.Pode(PermissoesDoFinanceiro.Receber))
+        {
+            throw new UnauthorizedAccessException(FraseSemPermissao(PermissoesDaRecepcao.ReceberNoBalcao));
+        }
+
+        var config = await Dados.PrimeiroAsync(Dados.Ler<ConfiguracaoDoBalcao>().Where(c => c.Id == ConfiguracaoDoBalcao.IdUnico), ct).ConfigureAwait(false);
+        var formasCadastradas = await FormasCadastradasAsync(ct).ConfigureAwait(false);
+        var disponivel = Disponibilidade(forma, config, formasCadastradas);
+        if (!disponivel.Disponivel) throw new RegraVioladaException(disponivel.Motivo!, "forma");
+        if (forma == FormaNoBalcao.Pix && !pixConferido)
+        {
+            throw new RegraVioladaException("Confira que o PIX foi pago (no celular do paciente ou no aplicativo do banco) e marque a confirmação.", "pixConferido");
+        }
+
+        Guid contaId;
+        if (forma == FormaNoBalcao.Dinheiro)
+        {
+            var sessao = await MinhaSessaoDoBalcaoAsync(rastrear: false, ct).ConfigureAwait(false)
+                ?? throw new RegraVioladaException("Abra o seu caixa do balcão para receber em dinheiro.", "forma");
+            contaId = sessao.ContaFinanceiraId;
+        }
+        else
+        {
+            contaId = forma == FormaNoBalcao.Pix ? config!.ContaDoPixId!.Value : config!.ContaDosCartoesId!.Value;
+        }
+
+        var (_, sessaoDoMovimento) = await PrepararMovimentoAsync(contaId, Hoje, ct, RegrasDoBalcao.Campo(forma)).ConfigureAwait(false);
+        var parcela = titulo.Parcelas.OrderBy(p => p.Numero).First();
+        var movimento = titulo.Baixar(
+            new DadosDaBaixa(parcela.Id, contaId, Hoje, parcela.Valor, 0m, 0m, 0m, formasCadastradas[TipoDaForma(forma)], null, sessaoDoMovimento, null, "Recebido na venda"),
+            null, Autor, Agora);
+        Dados.Adicionar(movimento);
+        Auditar("movimento.baixa", nameof(Titulo), titulo.Id, $"Recebido na venda: {Moeda(parcela.Valor)} em {RegrasDoBalcao.Nome(forma)} · {titulo.Descricao}");
+        return parcela.Valor;
+    }
 
     // ───────────── A finalização (porta da Clínica) ─────────────
 
@@ -68,6 +109,12 @@ public sealed class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAtual usua
 
     // ───────────── A cobrança ─────────────
 
+    /// <summary>
+    /// O impedimento de quem está sem o caixa do balcão aberto. É o único que não impede o "Receber agora" de existir: a
+    /// confirmação do Agendar mostra o valor e diz para abrir o caixa (ou receber na chegada).
+    /// </summary>
+    public const string FraseDoCaixaFechado = "Abra o seu caixa do balcão para receber.";
+
     public async Task<CobrancaNoBalcao?> CobrancaAsync(Guid agendamentoId, CancellationToken ct = default)
     {
         ExigirLeitura(PermissoesDaRecepcao.ReceberNoBalcao);
@@ -90,7 +137,7 @@ public sealed class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAtual usua
             ?? await CobertoPorPacoteAsync(a.Id, ct).ConfigureAwait(false)
             ?? (emAberto == 0 ? (recebido is null ? "Este atendimento já foi pago (registrado pelo financeiro)." : "Este atendimento já foi recebido.") : null)
             ?? (titulo is { Parcelas.Count: > 1 } ? "Este atendimento tem conta parcelada no financeiro: o recebimento é por lá." : null)
-            ?? (sessao is null ? "Abra o seu caixa do balcão para receber." : null);
+            ?? (sessao is null ? FraseDoCaixaFechado : null);
 
         var foraDaTabela = Usuario.Pode(PermissoesDaRecepcao.CobrarForaDaTabela);
         var semPreco = preco is null && emAberto is null
@@ -114,6 +161,29 @@ public sealed class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAtual usua
     /// O atendimento já saiu de um pacote (sessão baixada e não devolvida): o paciente pagou o pacote, então o balcão não cobra
     /// a consulta de novo. Devolver a sessão (com motivo) libera a cobrança.
     /// </summary>
+    /// <summary>
+    /// A porta da trava "Chamar/Iniciar só com pagamento" (rodada v13; assinatura combinada com o Financeiro CDML): o mesmo critério
+    /// do <see cref="CobrancaAsync"/>, só leitura, sem permissão e sem salvar. Nulo: convênio, falta ou cancelado, outro dia, sessão de
+    /// pacote, já recebido no balcão, conta do atendimento quitada, ou sem preço na tabela e sem conta. Senão: o saldo da conta do
+    /// atendimento ou, sem conta, o valor da tabela (consulta mais procedimentos).
+    /// </summary>
+    public async Task<decimal?> FaltaReceberParaEntrarAsync(Guid agendamentoId, CancellationToken ct = default)
+    {
+        var a = await Dados.PrimeiroAsync(Dados.Ler<Agendamento>().Where(x => x.Id == agendamentoId), ct).ConfigureAwait(false);
+        if (a is null || a.ConvenioId is not null || a.Data != Hoje || a.Situacao is SituacaoDoAgendamento.Faltou or SituacaoDoAgendamento.Cancelado) return null;
+        if (await CobertoPorPacoteAsync(a.Id, ct).ConfigureAwait(false) is not null) return null;
+        if (await Dados.ExisteAsync(Dados.Ler<RecebimentoNoBalcao>().Where(r => r.AgendamentoId == a.Id && r.EstornadoEm == null), ct).ConfigureAwait(false)) return null;
+        var titulo = await TituloDoAtendimentoAsync(a.Id, rastrear: false, ct).ConfigureAwait(false);
+        if (titulo is not null)
+        {
+            var saldo = titulo.Parcelas.Sum(p => p.Saldo);
+            return saldo > 0m ? saldo : null;
+        }
+
+        var total = await ValorDaTabelaAsync(a, await PrecoAsync(a, ct).ConfigureAwait(false), ct).ConfigureAwait(false);
+        return total is > 0m ? total : null;
+    }
+
     private async Task<string?> CobertoPorPacoteAsync(Guid agendamentoId, CancellationToken ct)
     {
         var pacote = await Dados.PrimeiroAsync(
@@ -179,7 +249,7 @@ public sealed class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAtual usua
         }
 
         var sessao = await MinhaSessaoDoBalcaoAsync(rastrear: false, ct).ConfigureAwait(false)
-            ?? throw new RegraVioladaException("Abra o seu caixa do balcão para receber.", "caixa");
+            ?? throw new RegraVioladaException(FraseDoCaixaFechado, "caixa");
         var titulo = await TituloParaReceberAsync(a.Id, rastrear: true, ct).ConfigureAwait(false);
         var preco = await PrecoAsync(a, ct).ConfigureAwait(false);
         var profissional = await NomeDoProfissionalAsync(a.ProfissionalId, ct).ConfigureAwait(false);

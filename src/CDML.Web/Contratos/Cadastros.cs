@@ -51,6 +51,8 @@ public interface ICadastros
     Task<ResultadoDaAcao> SalvarContaAsync(ContaFinanceira conta, CancellationToken ct = default);
     Task<IReadOnlyList<Categoria>> CategoriasAsync(CancellationToken ct = default);
     Task<ResultadoDaAcao> SalvarCategoriaAsync(Categoria categoria, CancellationToken ct = default);
+    /// <summary>B43: cria o plano de contas e as formas de pagamento de partida (não duplica). Financeiro.Configurar.</summary>
+    Task<ResultadoDaAcao> CarregarPlanoInicialAsync(CancellationToken ct = default);
     Task<IReadOnlyList<CentroDeCusto>> CentrosAsync(CancellationToken ct = default);
     Task<ResultadoDaAcao> SalvarCentroAsync(CentroDeCusto centro, CancellationToken ct = default);
     Task<IReadOnlyList<Contraparte>> ContrapartesAsync(string busca, CancellationToken ct = default);

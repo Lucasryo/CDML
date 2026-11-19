@@ -99,7 +99,7 @@
                 <Indicador Rotulo="Faltas" Indice="3" Apoio="@Formato.Quantos(n.Cancelados, "cancelado", "cancelados")" data-numero="faltas"><span class="@(n.Faltas > 0 ? "cor-erro" : null)" data-conta>@n.Faltas</span></Indicador>
             </FaixaDeIndicadores>
             @if (hoje) {<div class="linha-de-numeros__mais">@PedeAcao(fila, agora)<AniversariantesDoDia /></div>}
-            @if (hoje) {<EsperaDoDiaNaRecepcao />}
+            @if (hoje) {<EsperaDoDiaNaRecepcao Versao="_versaoDaLeitura" />}
         </div>
         @AlertasDaMesa()
         <Abas Itens="AbasDaFila(fila)" Ativa="@_aba" AtivaChanged="TrocarAba" Rotulo="Etapas da fila e a mesa do dia" />
@@ -153,7 +153,18 @@
                 </td>
                 @* A próxima ação, 1 clique, sem abrir a janela (UX CDML, #49). A chegada pede a conferência dos dados: abre o detalhe. *@
                 <td class="acao-na-linha" @onclick:stopPropagation="true">
-                    @if (Acoes(a).FirstOrDefault(x => x.Tipo == "principal") is { } proxima)
+                    @* Rodada v13: quem está a receber tem UMA ação, "Receber" (antes da chegada, abre a conferência com o recebimento
+                       embaixo; depois, o recebimento). O pagamento vem antes de chamar. *@
+                    @if (ReceberExtra(a))
+                    {
+                        @* Rodada v13: o que o médico acrescentou se recebe na saída. *@
+                        <Botao Tipo="texto" Compacto="true" OnClick="() => SelecionarAsync(a)" RotuloAcessivel="@($"Receber o extra de {a.Paciente}")" data-acao-rapida="receber-extra">Receber extra</Botao>
+                    }
+                    else if (ReceberNaLinha(a))
+                    {
+                        <Botao Tipo="texto" Compacto="true" OnClick="() => ReceberDaLinhaAsync(a)" RotuloAcessivel="@($"Receber de {a.Paciente}")" data-acao-rapida="receber">Receber</Botao>
+                    }
+                    else if (Acoes(a).FirstOrDefault(x => x.Tipo == "principal") is { } proxima)
                     {
                         @if (proxima.Chave == "chegada")
                         {
@@ -164,16 +175,12 @@
                             <Botao Tipo="texto" Compacto="true" OnClick="proxima.Fazer" Href="@proxima.Href" RotuloAoGravar="@proxima.Gravando" RotuloAcessivel="@($"{proxima.Rotulo}: {a.Paciente}")" data-acao-rapida="@proxima.Chave">@proxima.Rotulo</Botao>
                         }
                     }
-                    @if (a.AReceber && a.Data == Relogio.Hoje && Usuario.Pode(P.ReceberNoBalcao))
-                    {
-                        <Botao Tipo="texto" Compacto="true" OnClick="() => { _recebendo = a; }" RotuloAcessivel="@($"Receber de {a.Paciente}")" data-acao-rapida="receber">Receber</Botao>
-                    }
                 </td>
             </Linha>
             <ApoioDoDetalhe Context="a"><Selo Texto="@RotulosDaRecepcao.De(a.Situacao)" Tipo="@RotulosDaRecepcao.Tom(a.Situacao)" /><span class="suave t-12">@(a.SemHorario ? "Sem horário" : RotulosDaRecepcao.Hora(a.Inicio)) com @a.Profissional</span></ApoioDoDetalhe>
             <MiniaturaDoDetalhe Context="a">@TitulosDoPopout.Iniciais(a.Paciente)</MiniaturaDoDetalhe>
             <RodapeDoDetalhe Context="a">
-                @foreach (var acao in Acoes(a).Reverse())
+                @foreach (var acao in Acoes(a).Reverse().Where(x => !(x.Chave == "chegada" && ReceberNaChegada(a)) && !(x.Chave == "saida" && ReceberExtra(a))))
                 {
                     <Botao Tipo="@acao.Tipo" OnClick="acao.Fazer" Href="@acao.Href" RotuloAoGravar="@acao.Gravando" Feito="@(acao.Tipo == "principal" ? _feito : null)" data-acao="@acao.Chave">@acao.Rotulo</Botao>
                 }
@@ -228,10 +235,30 @@
                         }
                         <MarcasDePrioridade Id="ch-prioridade" @bind-Valor="_prioridade" Nascimento="_chegada?.DataDeNascimento" Erro="@_r?.Erro("Prioridade")" />
                     </div>
+                    @if (ReceberNaChegada(a))
+                    {
+                        @* Rodada v13 (dono): o particular paga ao marcar ou na chegada. A conferência em cima, o recebimento embaixo, no mesmo
+                           pop-out; o pé dele faz os dois atos: "Receber R$ X e registrar chegada" ou "Só registrar a chegada". *@
+                        <section class="pilha g-8" aria-label="Receber na chegada" data-receber-na-chegada>
+                            <ReceberNoBalcao AgendamentoId="@a.AgendamentoId" Paciente="@a.Paciente" Embutido="true"
+                                             RotuloDaAcao="@(t => $"Receber {t} e registrar chegada")" RotuloDoCancelar="Só registrar a chegada"
+                                             OnRecebido="() => RegistrarChegadaDepoisAsync(a, pago: true)" OnFechar="() => RegistrarChegadaDepoisAsync(a, pago: false)" />
+                        </section>
+                    }
                 }
                 else if (a.AvisoDeCarteirinha is { } aviso && a.Aberto)
                 {
                     <Aviso Tipo="atencao">@aviso</Aviso>
+                }
+                @if (ReceberExtra(a))
+                {
+                    @* Saída (rodada v13, desenho §3): o extra do médico já listado; recebe e dá saída num ato. Sem pagar, o extra
+                       continua como conta a receber do paciente (régua), não some. *@
+                    <section class="pilha g-8" aria-label="Receber o extra na saída" data-receber-extra>
+                        <ReceberNoBalcao AgendamentoId="@a.AgendamentoId" Paciente="@a.Paciente" Embutido="true"
+                                         RotuloDaAcao="@(t => $"Receber {t} e dar saída")" RotuloDoCancelar="Dar saída sem receber"
+                                         OnRecebido="() => DarSaidaAsync(a, pago: true)" OnFechar="() => DarSaidaAsync(a, pago: false)" />
+                    </section>
                 }
                 @if (a.Situacao is SituacaoDoAgendamento.Chegou or SituacaoDoAgendamento.EmAtendimento && Usuario.Pode(P.Chamar) && _salas.Count > 0)
                 {
@@ -345,6 +372,21 @@
 
 <ReceberNoBalcao AgendamentoId="@_recebendo?.AgendamentoId" Paciente="@_recebendo?.Paciente" OnFechar="() => _recebendo = null" OnRecebido="CarregarAsync" />
 
+@* "Liberar sem pagamento" (rodada v13): pergunta só o motivo, que fica na trilha. *@
+<Flutuante Aberto="_liberando is not null" OnFechar="() => _liberando = null" Id="liberar-sem-pagamento" Tipo="modal modal--dialogo" Titulo="Liberar sem pagamento"
+           Subtitulo="@(_liberando is { } lb ? $"{lb.Paciente} pode ser chamado e atendido sem ter pago." : null)">
+    <ChildContent>
+        @if (_rLiberacao is { Ok: false, Erros.Count: 0 } rl) {<Aviso Tipo="erro" data-recusa>@rl.Mensagem</Aviso>}
+        @if (_rLiberacao?.Erro("Pagamento") is { } ep) {<Aviso Tipo="erro" data-recusa>@ep</Aviso>}
+        <CampoTexto Rotulo="Motivo" Id="lp-motivo" Valor="@_motivoDaLiberacao" ValorChanged="v => _motivoDaLiberacao = v" Maximo="300"
+                    Exemplo="Paga na saída: combinado com a gerência" Erro="@_rLiberacao?.Erro("Motivo")" data-foco />
+    </ChildContent>
+    <Rodape>
+        <Botao OnClick="() => _liberando = null">Voltar</Botao>
+        <Botao Tipo="principal" OnClick="LiberarSemPagamentoAsync" RotuloAoGravar="Liberando…" data-acao="confirmar-liberacao">Liberar</Botao>
+    </Rodape>
+</Flutuante>
+
 @code {
     private const string Particular = "particular";
     private AgendamentoNaTela? _recebendo;
@@ -433,8 +475,11 @@
 #pragma warning restore CA1031
     }
 
+    private int _versaoDaLeitura;
+
     private async Task CarregarAsync()
     {
+        _versaoDaLeitura++;
         var filtro = FiltrosNaTela.Agenda(_filtros);
         await Task.WhenAll(_leitura.CarregarAsync(ct => Servico.FilaAsync(_dia, filtro, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Recepção do dia: fila não lida")),
             CarregarMesaAsync());
@@ -605,6 +650,34 @@
         await SelecionarAsync(a);
     }
 
+    /// <summary>O extra que o médico acrescentou, ainda a receber: a recepção recebe na saída (rodada v13).</summary>
+    private bool ReceberExtra(AgendamentoNaTela a) => a.ExtraAReceber && a.Data == Relogio.Hoje && a.SaiuEm is null && Usuario.Pode(P.ReceberNoBalcao)
+        && a.Situacao is SituacaoDoAgendamento.Atendido or SituacaoDoAgendamento.EmAtendimento;
+
+    /// <summary>Depois do extra (recebido ou não): a saída; quem não pagou fica com a conta a receber.</summary>
+    private async Task DarSaidaAsync(AgendamentoNaTela a, bool pago)
+    {
+        if (a.Situacao != SituacaoDoAgendamento.Atendido) { await CarregarAsync(); return; }
+        await AgirAsync(a, () => Fila.RegistrarSaidaAsync(a.AgendamentoId), pago ? "Extra recebido e saída registrada" : "Saída registrada · extra a receber", null);
+    }
+
+    /// <summary>A linha a receber de hoje tem uma ação só, "Receber" (UX, R2; desenho v13 §2).</summary>
+    private bool ReceberNaLinha(AgendamentoNaTela a) => a.AReceber && a.Data == Relogio.Hoje && Usuario.Pode(P.ReceberNoBalcao)
+        && (a.Aberto ? Usuario.Pode(P.RegistrarChegada) : a.Situacao is SituacaoDoAgendamento.Chegou or SituacaoDoAgendamento.EmAtendimento or SituacaoDoAgendamento.Atendido);
+
+    /// <summary>Antes da chegada, o recebimento vem embutido na conferência; quem já chegou recebe no pop-out do balcão.</summary>
+    private bool ReceberNaChegada(AgendamentoNaTela a) => a.Aberto && a.AReceber && a.Data == Relogio.Hoje && Usuario.Pode(P.ReceberNoBalcao) && Usuario.Pode(P.RegistrarChegada);
+
+    private async Task ReceberDaLinhaAsync(AgendamentoNaTela a)
+    {
+        if (a.Aberto) await SelecionarAsync(a);
+        else _recebendo = a;
+    }
+
+    /// <summary>Depois do recebimento embutido (ou de "Só registrar a chegada"): registra a chegada com o que foi conferido.</summary>
+    private async Task RegistrarChegadaDepoisAsync(AgendamentoNaTela a, bool pago) =>
+        await AgirAsync(a, () => Servico.RegistrarChegadaAsync(a.AgendamentoId, Conferencia(a)), pago ? "Recebido e na sala de espera" : "Chegada registrada · a receber", "na-clinica");
+
     private async Task SelecionarAsync(AgendamentoNaTela? a)
     {
         _escolhido = a?.AgendamentoId;
@@ -662,6 +735,8 @@
                 if (chamar && a.ChamadoEm is not null) yield return new("chamar", "Chamar de novo", "secundario", Cb(() => AgirAsync(a, () => Fila.ChamarAsync(a.AgendamentoId, _sala), null, null)));
                 if (chegada) yield return new("atendido", "Marcar atendido", "texto", Cb(() => AgirAsync(a, () => Servico.MarcarAtendidoAsync(a.AgendamentoId), null, "atendidos")));
                 if (chegada) yield return new("prioridade", "Corrigir prioridade", "texto", Cb(() => { AbrirPrioridade(a); return Task.CompletedTask; }));
+                // Rodada v13: o particular a receber só é chamado depois de pagar; a gerência pode liberar, com motivo.
+                if (a.AReceber && Usuario.Pode(P.LiberarSemPagamento)) yield return new("liberar", "Liberar sem pagamento…", "texto", Cb(() => { _liberando = a; _motivoDaLiberacao = null; _rLiberacao = null; return Task.CompletedTask; }));
                 if (chegada) yield return new("declaracao", "Declaração de comparecimento", "texto", default, $"recepcao/declaracao/{a.AgendamentoId}");
                 break;
             case SituacaoDoAgendamento.EmAtendimento:
@@ -676,8 +751,8 @@
         }
 
         // O pagamento do particular no balcão (componente ReceberNoBalcao; docs/decisoes/pagamento-no-balcao.md).
-        // Antes ou depois da consulta (como a clínica preferir): todo particular de hoje que ainda não pagou se recebe aqui.
-        if (a.AReceber && a.Data == Relogio.Hoje && Usuario.Pode(P.ReceberNoBalcao))
+        // Rodada v13: o particular paga ao marcar ou na chegada; quem ainda não pagou se recebe aqui (e só é chamado depois).
+        if (a.AReceber && a.Data == Relogio.Hoje && Usuario.Pode(P.ReceberNoBalcao) && !ReceberNaChegada(a))
             yield return new("receber", "Receber", "secundario", Cb(() => { _recebendo = a; return Task.CompletedTask; }));
         yield return new("ficha", "Abrir a ficha", "texto", default, $"recepcao/pacientes?paciente={a.PacienteId}");
     }
@@ -688,13 +763,41 @@
 
     private EventCallback Cb(Func<Task> f) => EventCallback.Factory.Create(this, f);
 
+    /// <summary>Os campos da conferência da chegada, no pop-out do paciente: a recusa deles aparece junto do campo.</summary>
+    private static readonly HashSet<string> CamposDaConferencia = new(StringComparer.OrdinalIgnoreCase) { "Telefone", "Endereco", "Convenio", "Carteirinha", "Validade", "Prioridade" };
+
+    /// <summary>
+    /// A frase da recusa que a tela não mostra em nenhum campo: sem erro de campo, a mensagem; com erro de campo, o primeiro cujo
+    /// campo não está à vista (pop-out fechado, ou "Chamar para" ausente porque não há sala). Nula quando tudo já aparece.
+    /// </summary>
+    private string? RecusaSemCampo(AgendamentoNaTela a, ResultadoDaAcao r)
+    {
+        if (r.Erros.Count == 0) return r.Mensagem;
+        var aberto = _escolhido == a.AgendamentoId;
+        return r.Erros.Where(e => !(aberto && (CamposDaConferencia.Contains(e.Key) || (e.Key.Equals("Sala", StringComparison.OrdinalIgnoreCase) && _salas.Count > 0))))
+            .Select(e => e.Value).FirstOrDefault();
+    }
+
+    private AgendamentoNaTela? _liberando;
+    private string? _motivoDaLiberacao;
+    private ResultadoDaAcao? _rLiberacao;
+
+    private async Task LiberarSemPagamentoAsync()
+    {
+        if (_liberando is not { } a) return;
+        _rLiberacao = await Servico.LiberarSemPagamentoAsync(a.AgendamentoId, _motivoDaLiberacao);
+        if (!_rLiberacao.Ok) return;
+        Notificacoes.Sucesso($"{_rLiberacao.Mensagem} {a.Paciente}.");
+        _liberando = null;
+        await CarregarAsync();
+    }
+
     /// <summary>A falta conta na ficha e na regra do faltoso, e só volta remarcando: pergunta antes (atos sem volta, #4).</summary>
     private async Task RegistrarFaltaAsync(AgendamentoNaTela a)
     {
         if (!await Dialogos.ConfirmarAsync($"Registrar falta de {a.Paciente}?", "A falta conta na ficha e na regra do faltoso; para voltar, só remarcando.", "Registrar falta", perigo: true)) return;
+        // B30: a recusa da falta não tem campo na linha; AgirAsync a mostra como aviso (RecusaSemCampo), nunca silêncio.
         await AgirAsync(a, () => Servico.RegistrarFaltaAsync(a.AgendamentoId), null, "faltas");
-        // B30: a recusa da falta não tem campo na linha; a frase do motor (o que fazer) vira aviso, nunca silêncio.
-        if (_r is { Ok: false } recusa && recusa.Erros.Count > 0) Notificacoes.Erro(recusa.Erros.Values.First());
     }
 
     /// <summary>
@@ -712,7 +815,14 @@
         try
         {
             _r = await acao();
-            if (!_r.Ok) { if (_r.Erros.Count == 0) Notificacoes.Erro(_r.Mensagem); return; }
+            if (!_r.Ok)
+            {
+                // Nada de botão mudo (R2, B30): a recusa que não tem campo à vista vira aviso. Ex.: "Escolha a sala…" quando a clínica
+                // ainda não tem sala (o campo "Chamar para" nem aparece) ou quando se chama pela linha, com o pop-out fechado.
+                if (RecusaSemCampo(a, _r) is { } frase) Notificacoes.Erro(frase);
+                return;
+            }
+
             Notificacoes.Sucesso(_r.Mensagem.Contains(a.Paciente, StringComparison.Ordinal) || _r.Mensagem.EndsWith(')') ? _r.Mensagem : $"{_r.Mensagem} {a.Paciente}.");
             if (feito is not null)
             {

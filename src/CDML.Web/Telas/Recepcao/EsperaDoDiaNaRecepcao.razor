@@ -21,9 +21,23 @@
     private EsperaDoDia? _espera;
     private Timer? _relogio;
 
-    protected override async Task OnInitializedAsync()
+    /// <summary>
+    /// Muda a cada recarga da Recepção do dia (R8): a maior espera relê junto com os números ao lado. Antes, só a cada 30 s, e
+    /// logo depois de uma chegada a faixa dizia "ninguém esperando" ao lado de "Aguardando 1".
+    /// </summary>
+    [Parameter] public int Versao { get; set; }
+
+    private int? _versaoLida;
+
+    protected override async Task OnParametersSetAsync()
     {
+        if (_versaoLida == Versao) return;
+        _versaoLida = Versao;
         await LerAsync();
+    }
+
+    protected override void OnInitialized()
+    {
         _relogio = new Timer(_ => InvokeAsync(async () => { await LerAsync(); StateHasChanged(); }), null, TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(30));
     }
 

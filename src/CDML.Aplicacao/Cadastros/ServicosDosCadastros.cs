@@ -303,6 +303,38 @@ public sealed class ServicoDeCadastrosFinanceiros(IDadosDoFinanceiro dados, IUsu
             return c.Id;
         }, ct);
 
+    public Task<Resultado<Guid>> CriarCategoriaNoGrupoAsync(string nomeDoGrupo, string nome, NaturezaDaCategoria natureza, CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDoFinanceiro.Configurar, async () =>
+        {
+            var grupo = (nomeDoGrupo ?? string.Empty).Trim();
+            if (grupo.Length == 0)
+            {
+                throw new RegraVioladaException("Escreva o grupo (por exemplo, Ocupação): se ele ainda não existe, nasce junto.", "grupo");
+            }
+
+            var grupos = await Dados.ListarAsync(Dados.Consultar<Categoria>().Where(c => !c.AceitaLancamento && c.Natureza == natureza), ct).ConfigureAwait(false);
+            var pai = grupos.FirstOrDefault(c => string.Equals(c.Nome, grupo, StringComparison.OrdinalIgnoreCase));
+            if (pai is null)
+            {
+                pai = Categoria.Criar(await ProximoCodigoDeCategoriaAsync(null, ct).ConfigureAwait(false), grupo, natureza, null, aceitaLancamento: false);
+                Dados.Adicionar(pai);
+                Auditar("categoria.grupo-criado", nameof(Categoria), pai.Id, $"Grupo {pai.Codigo} {pai.Nome} ({(natureza == NaturezaDaCategoria.Receita ? "receita" : "despesa")})");
+            }
+
+            var codigo = await ProximoCodigoAsync(pai, ct).ConfigureAwait(false);
+            var c = Categoria.Criar(codigo, nome, natureza, pai, aceitaLancamento: true);
+            Dados.Adicionar(c);
+            Auditar("categoria.criada", nameof(Categoria), c.Id, $"Categoria {c.Codigo} {c.Nome}");
+            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+            return c.Id;
+        }, ct);
+
+    /// <summary>O próximo código sob o grupo; com o grupo recém-criado (ainda não salvo), o primeiro filho dele.</summary>
+    private async Task<string> ProximoCodigoAsync(Categoria pai, CancellationToken ct) =>
+        await Dados.ExisteAsync(Dados.Ler<Categoria>().Where(x => x.Id == pai.Id), ct).ConfigureAwait(false)
+            ? await ProximoCodigoDeCategoriaAsync(pai, ct).ConfigureAwait(false)
+            : $"{pai.Codigo}.01";
+
     public Task<Resultado> AlterarCategoriaAsync(Guid id, string codigo, string nome, CancellationToken ct = default) =>
         ExecutarAsync(PermissoesDoFinanceiro.Configurar, async () =>
         {
@@ -452,6 +484,13 @@ public sealed class ServicoDeCadastrosFinanceiros(IDadosDoFinanceiro dados, IUsu
         var paiId = pai?.Id;
         var irmaos = await Dados.ListarAsync(Dados.Ler<Categoria>().Where(c => c.PaiId == paiId).Select(c => c.Codigo), ct).ConfigureAwait(false);
         var maior = irmaos.Select(c => int.TryParse(c.Split('.')[^1], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var n) ? n : 0).DefaultIfEmpty(0).Max();
+        if (pai is null)
+        {
+            // B43: grupo criado à mão nunca usa o código de um grupo do plano inicial; assim o plano inicial ainda entra inteiro depois.
+            maior = Math.Max(maior, PlanoDeContasInicial.Itens.Where(i => i.CodigoDoPai is null)
+                .Select(i => int.TryParse(i.Codigo, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var n) ? n : 0).DefaultIfEmpty(0).Max());
+        }
+
         var proximo = maior + 1;
         return pai is null
             ? proximo.ToString(System.Globalization.CultureInfo.InvariantCulture)

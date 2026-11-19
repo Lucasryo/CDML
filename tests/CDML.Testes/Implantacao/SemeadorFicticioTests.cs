@@ -87,4 +87,45 @@ public class SemeadorFicticioTests
             Directory.Delete(pasta, recursive: true);
         }
     }
+
+    [FatoComBanco]
+    public async Task Com_a_conta_do_PIX_ja_escolhida_preenche_a_receita_do_particular_e_os_cartoes_sem_trocar_o_PIX()
+    {
+        // Produção, 19/11: a clínica já tinha a conta do PIX; o semeador pulava as contas do balcão inteiras, a categoria da receita
+        // ficava nula e o balcão não recebia nada até a gerência escolher "1.01 Consultas particulares" à mão.
+        await using var a = await AmbienteComBanco.CriarAsync(DateOnly.FromDateTime(DateTime.Today));
+        a.Usuario.EntrarComoGestor();
+        var pixDaClinica = await a.ContaAsync("Banco da clínica (fictício)", TipoDeContaFinanceira.Banco);
+        await a.Usuario.ComAsync(CDML.Aplicacao.Recepcao.PermissoesDoParticular.ConfigurarTabelaDoParticular, async () =>
+        {
+            var r = await a.Servico<CDML.Aplicacao.Recepcao.IServicoDaTabelaDoParticular>().DefinirContasAsync(pixDaClinica, null, null);
+            r.Sucesso.Should().BeTrue(r.Mensagem);
+        });
+        var pasta = Directory.CreateTempSubdirectory("cdml-semeador-").FullName;
+        try
+        {
+            var configuracao = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["ConnectionStrings:Clinica"] = a.Banco().Database.GetConnectionString(),
+                ["Arquivos:Pasta"] = pasta,
+                ["Financeiro:TarefasLigadas"] = "false",
+                ["Cobranca:TarefaLigada"] = "false",
+            }).Build();
+            var saida = new StringWriter();
+            (await ComandosDoSemeador.SemearAsync(configuracao, ["--confirmar", SemeadorFicticio.PalavraDeConfirmacao], saida, saida)).Should().Be(0, saida.ToString());
+
+            var banco = a.Banco();
+            banco.ChangeTracker.Clear();
+            var balcao = await banco.Set<ConfiguracaoDoBalcao>().AsNoTracking().SingleAsync();
+            balcao.ContaDoPixId.Should().Be(pixDaClinica, "o que a clínica escolheu não muda");
+            balcao.ContaDosCartoesId.Should().NotBeNull();
+            var receita = await banco.Set<Categoria>().AsNoTracking().SingleAsync(c => c.Id == balcao.CategoriaDaReceitaId);
+            receita.Codigo.Should().Be(SemeadorFicticio.CodigoDaReceitaDoParticular);
+            (await banco.Set<RecebimentoNoBalcao>().CountAsync()).Should().BeGreaterThan(30, "com a categoria, o balcão recebe: " + saida);
+        }
+        finally
+        {
+            Directory.Delete(pasta, recursive: true);
+        }
+    }
 }

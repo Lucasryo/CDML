@@ -112,6 +112,29 @@ public class ConveniosTelaTests : ContextoDasTelas
     }
 
     [Fact]
+    public void Cadastra_um_convenio_novo_no_proprio_pop_out_sem_ir_a_Cadastros()
+    {
+        // B45: o "Novo convênio" só mandava a Cadastros, que não tem o tipo Convênio; a gerência não cadastrava convênio nenhum.
+        var t = Abrir();
+
+        t.Find("[data-acao=novo-convenio]").Click();
+        Esperar(t, () => t.FindAll("#nc-cadastro").Count == 1);
+        t.Find("#nc-cadastro").Change("novo");
+        Esperar(t, () => t.FindAll("[data-convenio-novo]").Count == 1);
+        t.Find("[data-acao=criar-convenio]").TextContent.Should().Contain("Cadastrar convênio");
+        t.Find("#nc-ans").Input("999985");
+        t.Find("[data-acao=criar-convenio]").Click();
+        Esperar(t, () => t.FindAll("#nc-nome-erro").Count == 1);
+        t.Find("#nc-nome-erro").TextContent.Should().Contain("nome do convênio");
+
+        t.Find("#nc-nome").Input("Saúde Fictícia Mais");
+        t.Find("[data-acao=criar-convenio]").Click();
+
+        Esperar(t, () => t.FindAll("tr[data-cartao-convenio]").Any(c => c.TextContent.Contains("Saúde Fictícia Mais", StringComparison.Ordinal)));
+        Services.GetRequiredService<Notificacoes>().Itens.Should().Contain(n => n.Texto.StartsWith("Convênio cadastrado", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void Novo_preco_com_data_passada_avisa_que_guias_baixadas_nao_mudam_e_salva()
     {
         var t = AbrirConvenio("Convênio Fictício A");

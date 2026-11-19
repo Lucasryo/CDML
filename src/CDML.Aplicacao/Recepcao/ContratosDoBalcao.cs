@@ -1,3 +1,4 @@
+using CDML.Dominio.Financeiro;
 using CDML.Aplicacao.Financeiro;
 using CDML.Dominio.Recepcao;
 
@@ -50,6 +51,16 @@ public sealed record ItemDaCobranca(string Descricao, decimal Valor);
 /// vira conta a receber do paciente, com origem no atendimento, e entra na régua. Nada pago: uma conta com o todo. Consulta já
 /// paga e o médico acrescentou procedimento: a conta do EXTRA, com a diferença. Devolve o valor lançado; nulo, nada a lançar.
 /// </summary>
+/// <summary>
+/// Receber na venda (achado nº 4 do UX: o pacote recebe na hora): a primeira parcela de uma conta recém-criada, pelas mesmas
+/// regras do balcão (dinheiro no caixa de quem recebe; PIX e cartão nas contas que o financeiro definiu), sem salvar: quem
+/// vende salva tudo junto (venda, conta e recebimento) ou nada.
+/// </summary>
+public interface IRecebimentoNaVenda
+{
+    Task<decimal> ReceberPrimeiraParcelaSemSalvarAsync(Titulo titulo, FormaNoBalcao forma, bool pixConferido, CancellationToken ct = default);
+}
+
 public interface IContaDoAtendimento
 {
     Task<decimal?> LancarNaFinalizacaoSemSalvarAsync(Guid agendamentoId, CancellationToken ct = default);
@@ -212,4 +223,14 @@ public interface IServicoDaTabelaDoParticular
     Task<Resultado> EncerrarPrecoAsync(Guid precoId, DateOnly ultimoDia, CancellationToken ct = default);
 
     Task<Resultado> DefinirContasAsync(Guid? contaDoPix, Guid? contaDosCartoes, Guid? categoriaDaReceita, CancellationToken ct = default);
+}
+
+/// <summary>
+/// A porta da trava "Chamar/Iniciar só com pagamento" (rodada v13): quanto falta receber para o atendimento começar, sem permissão
+/// do balcão (quem chama é o médico, a enfermagem ou a recepção) e sem salvar. Nulo: nada a receber (convênio, já pago, sessão de
+/// pacote pago, retorno no prazo, sem preço na tabela, outro dia). Implementada pelo Financeiro (o balcão); a trava é da Clínica.
+/// </summary>
+public interface IPagamentoDoAtendimento
+{
+    Task<decimal?> FaltaReceberParaEntrarAsync(Guid agendamentoId, CancellationToken ct = default);
 }

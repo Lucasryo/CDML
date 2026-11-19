@@ -13,6 +13,7 @@ namespace CDML.Aplicacao.Implantacao;
 /// <param name="TemContaDeCaixa">Existe ao menos uma conta do tipo caixa, ativa.</param>
 /// <param name="FormasDoBalcaoQueFaltam">As contas do balcão ainda não definidas (PIX, cartões).</param>
 /// <param name="OutrosUsuariosAtivos">Pessoas ativas com acesso além do Master (a equipe).</param>
+/// <param name="PlanoDeContasVazio">B43: o plano de contas ainda não tem categoria (banco novo). Nulo: não consegui ler.</param>
 /// <param name="AdministraAcessos">Quem olha administra os acessos (o Master): só ele cria usuário; para os outros o passo é "feito pelo Master".</param>
 public sealed record FatosDaClinica(
     IReadOnlyList<string>? CamposDaClinicaQueFaltam,
@@ -24,7 +25,8 @@ public sealed record FatosDaClinica(
     bool? TemContaDeCaixa,
     IReadOnlyList<string>? FormasDoBalcaoQueFaltam,
     int? OutrosUsuariosAtivos,
-    bool AdministraAcessos = true);
+    bool AdministraAcessos = true,
+    bool? PlanoDeContasVazio = false);
 
 public enum SituacaoDoPasso
 {
@@ -41,7 +43,8 @@ public sealed record PassoDaConfiguracao(string Id, string Rotulo, SituacaoDoPas
 }
 
 /// <summary>O roteiro inteiro: os passos na ordem e se a clínica já pode abrir.</summary>
-public sealed record RoteiroAvaliado(IReadOnlyList<PassoDaConfiguracao> Passos)
+/// <param name="PlanoDeContasVazio">B43: o passo do pagamento pede primeiro o plano de contas inicial (a tela oferece carregá-lo ali).</param>
+public sealed record RoteiroAvaliado(IReadOnlyList<PassoDaConfiguracao> Passos, bool PlanoDeContasVazio = false)
 {
     public int Prontos => Passos.Count(p => p.Pronto);
 
@@ -79,9 +82,9 @@ public static class RoteiroDaPrimeiraConfiguracao
             SalasEPainel(f.SalasAtivas),
             GradeDaAgenda(f.ProfissionaisAtivos, f.ProfissionaisSemGrade),
             TabelaDoParticular(f.PrecosVigentes),
-            FormasDePagamento(f.TemContaDeCaixa, f.FormasDoBalcaoQueFaltam),
+            f.PlanoDeContasVazio == true ? PlanoDeContas() : FormasDePagamento(f.TemContaDeCaixa, f.FormasDoBalcaoQueFaltam),
             UsuariosEPerfis(f.OutrosUsuariosAtivos, f.AdministraAcessos),
-        ]);
+        ], f.PlanoDeContasVazio == true);
     }
 
     private static PassoDaConfiguracao Clinica(IReadOnlyList<string>? faltam) => new(DadosDaClinica, "Dados da clínica",
@@ -116,6 +119,10 @@ public static class RoteiroDaPrimeiraConfiguracao
         precos is null ? SituacaoDoPasso.NaoLido : precos > 0 ? SituacaoDoPasso.Pronto : SituacaoDoPasso.Falta,
         precos is null ? NaoLido : precos > 0 ? $"{Quantos(precos.Value, "preço vigente", "preços vigentes")}." : "Nenhum preço do particular cadastrado.",
         "configuracao/particular");
+
+    /// <summary>B43: sem plano de contas não há categoria da receita nem do caixa; o plano inicial vem antes das contas do balcão.</summary>
+    private static PassoDaConfiguracao PlanoDeContas() => new(Pagamento, "Pagamento e caixa", SituacaoDoPasso.Falta,
+        "Falta o plano de contas: carregue o plano inicial (grupos e categorias de uma clínica, que você ajusta depois).", "configuracao/cadastros?aba=categorias");
 
     private static PassoDaConfiguracao FormasDePagamento(bool? caixa, IReadOnlyList<string>? faltam)
     {

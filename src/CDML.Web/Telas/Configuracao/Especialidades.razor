@@ -174,7 +174,7 @@ else
                 {
                     <CampoTexto Rotulo="Duração (minutos)" Id="tp-duracao" Valor="@t.Duracao" ValorChanged="v => t.Duracao = v" Numerico="true" Maximo="3" Erro="@_rTipo?.Erro("Duracao")" />
                 }
-                <CampoSelecao Rotulo="Como vai para a guia" Id="tp-natureza" Opcoes="RotulosDaRecepcao.Tipos" Valor="@t.Natureza.ToString()"
+                <CampoSegmentado Rotulo="Como vai para a guia" Id="tp-natureza" Opcoes="RotulosDaRecepcao.Tipos" Valor="@t.Natureza.ToString()"
                               ValorChanged="v => t.Natureza = Enum.Parse<TipoDeAgendamento>(v ?? nameof(TipoDeAgendamento.Consulta))" Erro="@_rTipo?.Erro("Natureza")" />
             </div>
             @if (t.Local == LocalDoAtendimento.EmParceria)

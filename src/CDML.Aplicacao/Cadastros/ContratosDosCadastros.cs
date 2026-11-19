@@ -145,6 +145,12 @@ public interface IServicoDeCadastrosFinanceiros
 
     Task<Resultado<Guid>> CriarCategoriaAsync(DadosDaCategoria dados, CancellationToken ct = default);
 
+    /// <summary>
+    /// Categoria nova (que recebe lançamento) sob o grupo de nome <paramref name="nomeDoGrupo"/> e da mesma natureza. Sem esse
+    /// grupo no plano, ele nasce junto, na raiz, no MESMO salvamento (B43: o plano vazio não deixava criar nada). Financeiro.Configurar.
+    /// </summary>
+    Task<Resultado<Guid>> CriarCategoriaNoGrupoAsync(string nomeDoGrupo, string nome, NaturezaDaCategoria natureza, CancellationToken ct = default);
+
     Task<Resultado> AlterarCategoriaAsync(Guid id, string codigo, string nome, CancellationToken ct = default);
 
     Task<Resultado> DefinirCategoriaAtivaAsync(Guid id, bool ativa, CancellationToken ct = default);

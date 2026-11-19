@@ -41,6 +41,36 @@ public class FaturamentoNoBancoTests
             autorizacao is null ? null : new DateOnly(2026, 11, 1));
 
     [FatoComBanco]
+    public async Task Convenio_novo_nasce_com_o_cadastro_no_mesmo_salvamento_sem_ir_a_Cadastros()
+    {
+        // B45: na produção não havia como cadastrar convênio (Cadastros não tem o tipo Convênio).
+        await using var a = await AmbienteComBanco.CriarAsync();
+        await a.PlanoInicialAsync();
+        var convenios = a.Servico<IServicoDeConvenios>();
+        var dados = new DadosDoConvenioDeFaturamento(Guid.Empty, "999985", await a.CategoriaAsync("1.03"), PrazoDeEnvioEmDias: 30, PrazoDePagamentoEmDias: 30,
+            ExigeAutorizacao: ExigenciaDeAutorizacao.Nunca);
+
+        var criado = await convenios.CriarComCadastroAsync("Saúde Fictícia Mais", null, dados);
+        criado.Sucesso.Should().BeTrue(criado.Mensagem);
+        await using (var banco = a.Banco())
+        {
+            var convenio = await banco.Set<ConvenioDeFaturamento>().AsNoTracking().SingleAsync(c => c.Id == criado.Valor);
+            var cadastro = await banco.Set<Contraparte>().AsNoTracking().SingleAsync(c => c.Id == convenio.ContraparteId);
+            cadastro.Nome.Should().Be("Saúde Fictícia Mais");
+            cadastro.Tipo.Should().Be(TipoDeContraparte.Convenio);
+            (await banco.Set<RegistroDeAuditoria>().AsNoTracking().Select(r => r.Acao).ToListAsync()).Should().Contain(["contraparte.criada", "convenio.criado"]);
+        }
+
+        (await convenios.CriarComCadastroAsync("Saúde Fictícia Mais", null, dados with { RegistroAns = "999984" })).Campo.Should().Be("nome", "o mesmo convênio não se cadastra duas vezes");
+        (await convenios.CriarComCadastroAsync("  ", null, dados)).Campo.Should().Be("nome");
+        (await convenios.CriarComCadastroAsync("Outro Fictício", null, dados with { RegistroAns = "12" })).Sucesso.Should().BeFalse("o ANS errado não deixa o cadastro pela metade");
+        (await a.Banco().Set<Contraparte>().CountAsync(c => c.Nome == "Outro Fictício")).Should().Be(0);
+
+        a.Usuario.Entrar("Joana Recepção", [CDML.Aplicacao.Recepcao.PermissoesDaRecepcao.Ver]);
+        (await convenios.CriarComCadastroAsync("Mais Um Fictício", null, dados)).Sucesso.Should().BeFalse("só quem configura o faturamento");
+    }
+
+    [FatoComBanco]
     public async Task Ciclo_completo_conferencia_baixa_em_lote_recebivel_por_competencia_e_retorno()
     {
         var c = await CenarioAsync();

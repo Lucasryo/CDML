@@ -87,6 +87,22 @@ public class RecepcaoNoBancoTests
     }
 
     [FatoComBanco]
+    public async Task Busca_pelo_nome_acha_com_ou_sem_acento()
+    {
+        // R6 (Bot Recepção, 19/11): a recepção digita "Joao" e "Antonio" sem acento.
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        var pacientes = a.Servico<IServicoDePacientes>();
+        var cadastro = await pacientes.CadastrarAsync(Paciente("João Antônio Fictício Ação", cpf: Cpf("135792468")));
+        cadastro.Sucesso.Should().BeTrue(cadastro.Mensagem);
+
+        (await pacientes.BuscarAsync("joao antonio")).Should().ContainSingle(p => p.PacienteId == cadastro.Valor);
+        (await pacientes.BuscarAsync("JOÃO")).Should().ContainSingle(p => p.PacienteId == cadastro.Valor);
+        (await pacientes.BuscarAsync("acao")).Should().ContainSingle(p => p.PacienteId == cadastro.Valor, "o ç e o ã também");
+        (await pacientes.BuscarAsync("Joaozinho")).Should().BeEmpty();
+    }
+
+    [FatoComBanco]
     public async Task Cadastro_usa_a_mesma_pessoa_do_financeiro_recusa_cpf_repetido_e_avisa_homonimo()
     {
         var c = await CenarioAsync();
@@ -99,7 +115,7 @@ public class RecepcaoNoBancoTests
 
         var homonimo = await pacientes.CadastrarAsync(Paciente("paciente exemplo agenda"));
         (homonimo.Sucesso, homonimo.Campo).Should().Be((false, "homonimo"));
-        homonimo.Mensagem.Should().StartWith("Já há Paciente Exemplo Agenda, nascido(a) em 14/03/1980");
+        homonimo.Mensagem.Should().StartWith("Já há Paciente Exemplo Agenda, com nascimento em 14/03/1980");
         (await pacientes.CadastrarAsync(Paciente("paciente exemplo agenda", confirmar: true))).Sucesso.Should().BeTrue("a recepção confirmou que é outra pessoa");
 
         // A contraparte que nasceu no financeiro aparece na busca (ficha incompleta) e ganha a ficha ao ser alterada.

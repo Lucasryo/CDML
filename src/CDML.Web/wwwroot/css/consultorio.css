@@ -19,7 +19,7 @@
 .consultorio-barra__cheia { display: block; height: 100%; width: var(--larg); border-radius: var(--raio-pilula); background: var(--cor-neutro-texto);
   transition: width var(--mov-800) var(--curva-entrada); }
 .consultorio-barra--atendido { background: var(--cor-sucesso); }
-.consultorio-barra--aguardando { background: var(--cor-hoje-vivo); }
+.consultorio-barra--aguardando, .consultorio-barra--chamado { background: var(--cor-hoje-vivo); }
 .consultorio-barra--em-atendimento { background: var(--cor-acao); }
 .consultorio-barra--faltou { background: var(--cor-vencido-vivo); }
 .consultorio-linha { padding: var(--esp-16) var(--esp-24); }

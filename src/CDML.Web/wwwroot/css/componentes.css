@@ -667,6 +667,8 @@ textarea.entrada { height: auto; min-height: var(--alt-120); padding: var(--esp-
 .balcao-forma[aria-checked="true"], .balcao-forma[aria-pressed="true"] { background: var(--cor-acao-suave); border-color: var(--cor-acao); color: var(--cor-acao-texto); }
 .balcao-forma[aria-checked="true"] .icone, .balcao-forma[aria-pressed="true"] .icone { color: var(--cor-acao-texto); }
 .balcao-forma--dividir { border-style: dashed; }
+/* Pé do recebimento embutido: numa coluna estreita (celular) a ação principal (a última) sobe para a linha de cima. */
+.balcao-pe { flex-wrap: wrap-reverse; }
 @media (prefers-reduced-motion: reduce) { .balcao-forma { transition: none; } }
 /* Campo segmentado (CampoSegmentado): escolha curta em pílulas, o mesmo desenho das formas do balcão, no tamanho de campo. */
 .segmentos { display: flex; flex-wrap: wrap; gap: var(--esp-8); }

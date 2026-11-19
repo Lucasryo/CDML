@@ -22,7 +22,7 @@
     {
         <div class="pilha g-16" data-receber-embutido="@AgendamentoId">
             @Corpo()
-            <div class="linha g-8 linha--fim" data-pe-do-receber>@Pe()</div>
+            <div class="linha g-8 fim balcao-pe" data-pe-do-receber>@Pe()</div>
         </div>
     }
 }
@@ -386,6 +386,13 @@ else
             _feito = r.Comprovante;
             _recebeu = true;
             Notificacoes.Sucesso($"{r.Resultado.Mensagem}{(Paciente is null ? string.Empty : $" {Paciente}.")}");
+            if (Embutido)
+            {
+                // Embutido, o botão é "Receber R$ X e registrar chegada" (ou "e dar saída"): o ato de quem hospeda segue na hora,
+                // sem esperar um "Fechar" que a recepção não clica (robôs da rodada v28). O comprovante fica no Caixa do balcão.
+                _recebeu = false;
+                await OnRecebido.InvokeAsync();
+            }
         }
         finally { _gravando = false; }
     }

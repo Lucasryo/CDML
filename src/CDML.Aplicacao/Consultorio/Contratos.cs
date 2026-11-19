@@ -46,9 +46,25 @@ public sealed record LinhaDaFilaDoConsultorio(
 /// "Peça à recepção para ligar o seu usuário ao seu cadastro de profissional" e não mostra lista).
 /// </summary>
 /// <param name="Todos">A fila de todos os profissionais (quem pode ver todos escolheu "Todos" no seletor).</param>
+/// <remarks>
+/// Uma regra só para o Meu dia (bug do dono, 19/11: o destaque dizia "Ninguém aguardando" e o cartão "Hoje", "1 aguardando").
+/// <b>Aguardando</b> é quem chegou e ainda não foi chamado; chamado e em atendimento contam à parte. O destaque
+/// (<see cref="Proximo"/>) e o cartão (<see cref="Aguardando"/>) leem as mesmas <see cref="Linhas"/>, do mesmo profissional em vista.
+/// </remarks>
 public sealed record FilaDoConsultorio(bool Ligado, Guid? ProfissionalId, string? Profissional, DateOnly Hoje, IReadOnlyList<LinhaDaFilaDoConsultorio> Linhas, bool Todos = false)
 {
+    /// <summary>Chegou e ainda não foi chamado.</summary>
     public int Aguardando => Linhas.Count(l => l.Situacao == SituacaoDoAtendimentoClinico.Aguardando);
+
+    /// <summary>
+    /// O próximo do destaque: quem está chamado ou em atendimento (ainda é a vez dele), senão o primeiro que aguarda, na ordem
+    /// da fila. Os pacientes do próprio usuário vêm antes; quem vê a fila de todos também vê o próximo de outro profissional
+    /// (só não chama nem atende por ele). Nulo exatamente quando <see cref="Aguardando"/>, <see cref="Chamados"/> e
+    /// <see cref="EmAtendimento"/> são zero.
+    /// </summary>
+    public LinhaDaFilaDoConsultorio? Proximo =>
+        Linhas.OrderByDescending(l => l.DoUsuario).FirstOrDefault(l => l.Situacao is SituacaoDoAtendimentoClinico.Chamado or SituacaoDoAtendimentoClinico.EmAtendimento)
+        ?? Linhas.OrderByDescending(l => l.DoUsuario).FirstOrDefault(l => l.Situacao == SituacaoDoAtendimentoClinico.Aguardando);
 
     public int Chamados => Linhas.Count(l => l.Situacao == SituacaoDoAtendimentoClinico.Chamado);
 

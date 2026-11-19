@@ -95,15 +95,9 @@ public sealed class RoteiroDaRecepcaoTests(AmbienteDosRobos ambiente) : RoboBase
 
         await s.IrParaAsync("/recepcao");
         await Ajuda.AbaAsync(p.Locator("#aba-a-chegar"));
-        s.Passo($"abrir {nome} e Registrar chegada");
+        s.Passo($"abrir {nome}: a conferência em cima e o recebimento embaixo, no mesmo pop-out (rodada v13: paga na chegada)");
         await p.Locator("tbody tr").Filter(new() { HasText = nome }).First.ClickAsync();
-        await p.GetByRole(AriaRole.Button, new() { Name = "Registrar chegada" }).ClickAsync();
-        await Expect(p.GetByRole(AriaRole.Button, new() { Name = "Registrar chegada" })).ToBeHiddenAsync();
-        await s.ConferirAsync("depois da chegada");
-
-        s.Passo("o detalhe grande continua aberto, já na recepção: Receber no rodapé");
-        await p.Locator("[data-detalhe-grande]").GetByRole(AriaRole.Button, new() { Name = "Receber", Exact = true }).ClickAsync();
-        var receber = Ajuda.Janela(p, $"Receber · {nome}");
+        var receber = p.Locator("[data-receber-na-chegada]");
         await Expect(receber).ToBeVisibleAsync();
         s.Passo("forma Dinheiro");
         await Ajuda.AbaAsync(receber.Locator("#aba-dinheiro"));
@@ -118,10 +112,10 @@ public sealed class RoteiroDaRecepcaoTests(AmbienteDosRobos ambiente) : RoboBase
             await receber.Locator("#rb-motivo").PressAsync("Tab");
         }
 
-        s.Passo("clique DUPLO em Receber (não pode cobrar duas vezes)");
-        await receber.GetByRole(AriaRole.Button, new() { NameRegex = new("^Receber R\\$") }).DblClickAsync();
+        s.Passo("clique DUPLO em \"Receber R$ X e registrar chegada\" (não pode cobrar duas vezes)");
+        await receber.GetByRole(AriaRole.Button, new() { NameRegex = new("^Receber R\\$.* e registrar chegada$") }).DblClickAsync();
         await s.EsperarAsync();
-        await s.ConferirAsync("depois de receber");
+        await s.ConferirAsync("depois de receber e registrar a chegada");
 
         await s.IrParaAsync("/recepcao/caixa");
         s.Passo("o Caixa do balcão tem exatamente um recebimento novo do paciente");

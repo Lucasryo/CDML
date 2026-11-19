@@ -23,13 +23,15 @@ public sealed class ServicoDoConsultorio(
     ICobrancaDoParticular cobranca,
     CDML.Aplicacao.Financeiro.Particular.IConsumoDePacote? pacotes = null,
     CDML.Aplicacao.Financeiro.Estoque.ISaidaDeEstoque? estoque = null,
-    CDML.Aplicacao.Recepcao.IContaDoAtendimento? contas = null)
+    CDML.Aplicacao.Recepcao.IContaDoAtendimento? contas = null,
+    CDML.Aplicacao.Recepcao.IPagamentoDoAtendimento? pagamento = null)
     : BaseDoConsultorio(dados, usuario, relogio), IServicoDoConsultorio
 {
     public Task<Resultado<ChamadaDoConsultorio>> ChamarAsync(Guid agendamentoId, Guid? salaId, CancellationToken ct = default) =>
         ExecutarAsync(PermissoesDoConsultorio.Atender, async () =>
         {
             var (a, agenda) = await MeuAgendamentoAsync(agendamentoId, ct).ConfigureAwait(false);
+            if (a.Situacao == SituacaoDoAgendamento.Chegou) await CDML.Aplicacao.Recepcao.TravaDoPagamento.ExigirPagoAsync(Dados, pagamento, a, ct).ConfigureAwait(false);
             var escolhida = salaId ?? agenda?.SalaPadraoId
                 ?? throw new RegraVioladaException("Escolha a sala: você ainda não tem sala padrão (Recepção › Salas e painel).", "sala");
             var sala = await ObterAsync(Dados.Ler<SalaDeAtendimento>().Where(s => s.Id == escolhida), "Sala não encontrada: recarregue a tela.", "sala", ct).ConfigureAwait(false);
@@ -62,6 +64,7 @@ public sealed class ServicoDoConsultorio(
                 throw new RegraVioladaException($"Finalize o atendimento de {nomeEmAtendimento} antes.", "atendimento");
             }
 
+            if (a.Situacao == SituacaoDoAgendamento.Chegou) await CDML.Aplicacao.Recepcao.TravaDoPagamento.ExigirPagoAsync(Dados, pagamento, a, ct).ConfigureAwait(false);
             var atendimento = await AbrirOuObterAsync(a, ct).ConfigureAwait(false);
             atendimento.Iniciar(Agora);
             if (a.Situacao == SituacaoDoAgendamento.Chegou)

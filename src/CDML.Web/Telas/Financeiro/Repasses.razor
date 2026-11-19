@@ -303,13 +303,13 @@ else
             @if (_rRegra is { Ok: false } recusa && recusa.Erros.Count == 0) {<Aviso Tipo="erro">@recusa.Mensagem</Aviso>}
             <div class="grade grade--2">
                 <CampoEscolha Rotulo="Profissional" Id="rg-profissional" Opcoes="@EscolhaDe(_opcoes?.Profissionais)" @bind-Valor="f.Profissional" Escolha="Escolha o profissional" Procurar="Nome ou especialidade" Erro="@_rRegra?.Erro("Profissional")" data-foco />
-                <CampoSelecao Rotulo="Vale para" Id="rg-origem" Opcoes="Origens" @bind-Valor="f.Origem" Erro="@_rRegra?.Erro("Origem")" />
+                <CampoSegmentado Rotulo="Vale para" Id="rg-origem" Opcoes="Origens" @bind-Valor="f.Origem" Erro="@_rRegra?.Erro("Origem")" />
             </div>
             @if (f.Origem == nameof(OrigemDaRegra.Particular))
             {
                 <div class="grade grade--2" data-campos-do-particular>
                     <CampoSelecao Rotulo="Atendimento" Id="rg-atendimento" Opcoes="TiposDeAtendimento" @bind-Valor="f.TipoDoAtendimento" Escolha="Todos os atendimentos" Opcional="true" />
-                    <CampoSelecao Rotulo="Calcular sobre" Id="rg-calculo" Opcoes="Calculos" @bind-Valor="f.Calculo" Dica="No particular, o repasse é sempre sobre o dinheiro que entrou." />
+                    <CampoSegmentado Rotulo="Calcular sobre" Id="rg-calculo" Opcoes="Calculos" @bind-Valor="f.Calculo" Dica="No particular, o repasse é sempre sobre o dinheiro que entrou." />
                 </div>
             }
             <div class="grade grade--2">
@@ -317,7 +317,7 @@ else
                 <CampoEscolha Rotulo="Procedimento" Id="rg-procedimento" Opcoes="@([new(Todos, "Todos os procedimentos"), .. EscolhaDeProcedimento()])" Valor="@(f.Procedimento ?? Todos)" ValorChanged="v => f.Procedimento = SemTodos(v)" Opcional="true" Procurar="Nome ou código TUSS" Erro="@_rRegra?.Erro("Procedimento")" />
             </div>
             <div class="grade grade--2">
-                <CampoSelecao Rotulo="Tipo" Id="rg-tipo" Opcoes="Tipos" Valor="@f.Tipo.ToString()" ValorChanged="v => TrocarTipo(f, v)" Erro="@_rRegra?.Erro("Tipo")" />
+                <CampoSegmentado Rotulo="Tipo" Id="rg-tipo" Opcoes="Tipos" Valor="@f.Tipo.ToString()" ValorChanged="v => TrocarTipo(f, v)" Erro="@_rRegra?.Erro("Tipo")" />
                 @if (f.Tipo == TipoDeRepasse.Percentual)
                 {
                     <CampoTexto Rotulo="Percentual" Id="rg-valor" @bind-Valor="f.Percentual" Numerico="true" Maximo="6" Exemplo="60" Erro="@_rRegra?.Erro("Valor")" Dica="De 0,01 a 100, sem o sinal de %." />
@@ -330,7 +330,7 @@ else
             <div class="grade grade--2">
                 @if (f.Origem != nameof(OrigemDaRegra.Particular))
                 {
-                    <CampoSelecao Rotulo="Sobre" Id="rg-base" Opcoes="Bases" @bind-Valor="f.Base" Erro="@_rRegra?.Erro("Base")" Dica="Sobre o recebido, o repasse só entra depois de o convênio pagar." />
+                    <CampoSegmentado Rotulo="Sobre" Id="rg-base" Opcoes="Bases" @bind-Valor="f.Base" Erro="@_rRegra?.Erro("Base")" Dica="Sobre o recebido, o repasse só entra depois de o convênio pagar." />
                 }
                 <CampoData Rotulo="Vale a partir de" Id="rg-de" @bind-Valor="f.VigenteDe" Erro="@_rRegra?.Erro("VigenteDe")" Dica="Conta a data do atendimento." />
             </div>

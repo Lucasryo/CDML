@@ -197,11 +197,27 @@
             <CampoEscolha Rotulo="Centro de custo" Id="l-centro" Opcoes="_centros" Valor="@_lCentro" ValorChanged="v => _lCentro = v" Opcional="true"
                           Escolha="Sem centro de custo" Vazio="Nenhum centro de custo cadastrado" AoCadastrar="CadastrarCentro" RotuloDoCadastro="Cadastrar centro" />
         </div>
+        @* "Já foi paga?" (achado nº 6 do UX): o caso mais comum, "paguei agora", num formulário só; lançar e pagar gravam juntos. *@
+        <CampoSegmentado Rotulo="Já foi paga?" Id="l-ja-paga" Opcoes="SimOuNao" Valor="@_jaPaga" ValorChanged="v => _jaPaga = v"
+                         Dica="@(JaPaga ? "A conta entra paga, num ato só. Desfazer depois pede estorno com motivo." : null)" data-ja-paga-pilula />
         <div class="grade grade--3">
             <CampoDinheiro Rotulo="Valor total" Id="l-valor" Valor="_lValor" ValorChanged="v => { _lValor = v; Parcelar(); }" Erro="@_rLancar?.Erro(nameof(ComandoDeConta.ValorTotal))" />
-            <CampoSelecao Rotulo="Em quantas vezes" Id="l-vezes" Opcoes="Vezes" Valor="@_lVezes.ToString(Formato.PtBr)" ValorChanged="v => { _lVezes = int.TryParse(v, out var n) ? n : 1; Parcelar(); }" />
-            <CampoData Rotulo="Primeiro vencimento" Id="l-venc" Valor="_lVencimento" ValorChanged="d => { _lVencimento = d; Parcelar(); }" Erro="@_rLancar?.Erro(nameof(ComandoDeConta.Parcelas))" />
+            @if (JaPaga)
+            {
+                <CampoData Rotulo="Data do pagamento" Id="l-pago-em" @bind-Valor="_jData" Erro="@_rLancar?.Erro(nameof(PagamentoNoLancamento.Data))" />
+                <CampoEscolha Rotulo="Forma" Id="l-forma" Opcoes="Formas" Valor="@_jForma" ValorChanged="v => _jForma = v" Escolha="Escolha a forma" Erro="@_rLancar?.Erro(nameof(PagamentoNoLancamento.Forma))" />
+            }
+            else
+            {
+                <CampoSelecao Rotulo="Em quantas vezes" Id="l-vezes" Opcoes="Vezes" Valor="@_lVezes.ToString(Formato.PtBr)" ValorChanged="v => { _lVezes = int.TryParse(v, out var n) ? n : 1; Parcelar(); }" />
+                <CampoData Rotulo="Primeiro vencimento" Id="l-venc" Valor="_lVencimento" ValorChanged="d => { _lVencimento = d; Parcelar(); }" Erro="@_rLancar?.Erro(nameof(ComandoDeConta.Parcelas))" />
+            }
         </div>
+        @if (JaPaga)
+        {
+            <CampoEscolha Rotulo="Saiu de qual conta" Id="l-conta" Opcoes="_contas" Valor="@_jConta" ValorChanged="v => _jConta = v" Escolha="Escolha a conta"
+                          Vazio="Nenhuma conta financeira ativa. Cadastre em Configuração, Cadastros." Erro="@_rLancar?.Erro(nameof(PagamentoNoLancamento.ContaFinanceiraId))" data-ja-paga />
+        }
         <CampoTexto Rotulo="Número do documento" Id="l-doc" @bind-Valor="_lDocumento" Opcional="true" Dica="Nota ou boleto, se houver." />
         @if (_parcelas.Count > 1)
         {
@@ -223,7 +239,7 @@
         else
         {
             <Botao OnClick="() => _lancar = false">Cancelar</Botao>
-            <Botao Tipo="principal" OnClick="LancarAsync" Desabilitado="_falhaNasListas is not null" data-acao="confirmar-lancar">@(_parcelas.Count > 1 ? $"Lançar {_parcelas.Count} parcelas" : "Lançar conta")</Botao>
+            <Botao Tipo="principal" OnClick="LancarAsync" Desabilitado="_falhaNasListas is not null" data-acao="confirmar-lancar">@(JaPaga ? (_lValor is > 0 ? $"Lançar e pagar {Formato.Dinheiro(_lValor.Value)}" : "Lançar e pagar") : _parcelas.Count > 1 ? $"Lançar {_parcelas.Count} parcelas" : "Lançar conta")</Botao>
         }
     </Rodape>
 </Flutuante>
@@ -337,6 +353,11 @@
     private decimal? _juros, _desconto;
     private DateOnly? _pData;
     private string? _pForma, _pConta;
+    private string _jaPaga = "nao";
+    private DateOnly? _jData;
+    private string? _jForma, _jConta;
+    private bool JaPaga => _jaPaga == "sim";
+    private static readonly IReadOnlyList<Opcao> SimOuNao = [new("nao", "Não"), new("sim", "Sim")];
     private ResultadoDaAcao? _rPagar;
 
 
@@ -551,9 +572,11 @@
         _boletoLido = null; _lValor = null; _lVezes = 1; _lVencimento = null; _parcelas = []; _rLancar = null;
         _dicaDoCredor = _autoDescricao = _autoCategoria = _autoCentro = null; _autoValor = null;
         _cadastro = null;
+        _jaPaga = "nao"; _jData = Relogio.Hoje; _jForma = null; _jConta = null;
         _chave = Guid.NewGuid();
         // A janela abre com os cadastros já lidos (nada de lista vazia piscando); se a leitura falha, ela abre com a falha.
         await LerListasAsync();
+        if (_contas.Count == 1) _jConta = _contas[0].Valor;   // uma conta só: vem marcada
         _lancar = true;
     }
 
@@ -587,6 +610,9 @@
         if (string.IsNullOrEmpty(_lCentro) || _lCentro == _autoCentro) _lCentro = _autoCentro = centro;
         if (_boletoLido is not { Valido: true } && (_lValor is null || _lValor == _autoValor)) { _lValor = _autoValor = s?.ValorTotal; Parcelar(); }
         if (s is not null) _dicaDoCredor = $"Preenchido como na última conta, de {Formato.Data(s.LancadaEm)}. Confira.";
+        // "Já foi paga?": forma e conta como no último pagamento a este credor (o que a pessoa já escolheu fica).
+        if (_jForma is null && s?.Forma is { } f) _jForma = f.ToString();
+        if (_jConta is null && s?.ContaFinanceiraId is { } cf && _contas.Any(o => o.Valor == cf.ToString())) _jConta = cf.ToString();
     }
 
     private EventCallback<string> CadastrarCredor => Usuario.Pode(P.EditarCadastros) ? EventCallback.Factory.Create<string>(this, n => AbrirCadastro(CadastroNaHora.Cadastro.Contraparte, n)) : default;
@@ -644,8 +670,18 @@
 
     private async Task LancarAsync()
     {
+        PagamentoNoLancamento? paga = null;
+        if (JaPaga)
+        {
+            // Já paga é à vista: uma parcela, vencida na data do pagamento.
+            _lVezes = 1;
+            _lVencimento = _jData ?? Relogio.Hoje;
+            Parcelar();
+            paga = new PagamentoNoLancamento(_jData, Enum.TryParse<FormaDePagamento>(_jForma, out var jf) ? jf : null, Guid.TryParse(_jConta, out var jc) ? jc : null);
+        }
+
         _rLancar = await Servico.LancarAsync(new(Guid.TryParse(_lCredor, out var cr) ? cr : null, _lDescricao, Guid.TryParse(_lCategoria, out var ca) ? ca : null,
-            Guid.TryParse(_lCentro, out var ce) ? ce : null, _lDocumento, _boleto, _lValor, _parcelas, _chave));
+            Guid.TryParse(_lCentro, out var ce) ? ce : null, _lDocumento, _boleto, _lValor, _parcelas, _chave, paga));
         if (!_rLancar.Ok) return;
         Notificacoes.Sucesso(_rLancar.Mensagem);
         _lancar = false;

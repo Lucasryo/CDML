@@ -106,7 +106,7 @@
         <div class="grade grade--3">
             <CampoDinheiro Rotulo="Valor" Id="r-valor" @bind-Valor="_rValor" Erro="@_rRecorrente?.Erro(nameof(ComandoDeRecorrente.Valor))" />
             <CampoTexto Rotulo="Dia do vencimento" Id="r-dia" @bind-Valor="_rDia" Numerico="true" Maximo="2" Erro="@_rRecorrente?.Erro(nameof(ComandoDeRecorrente.DiaDoVencimento))" />
-            <CampoSelecao Rotulo="Repete" Id="r-freq" Opcoes="Frequencias" @bind-Valor="_rFrequencia" />
+            <CampoSegmentado Rotulo="Repete" Id="r-freq" Opcoes="Frequencias" @bind-Valor="_rFrequencia" />
         </div>
         }
     </ChildContent>

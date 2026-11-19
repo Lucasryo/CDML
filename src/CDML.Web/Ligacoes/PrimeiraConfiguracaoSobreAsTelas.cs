@@ -28,6 +28,7 @@ public sealed partial class PrimeiraConfiguracaoSobreAsTelas(IUsuarioAtual usuar
         var tabela = await LerAsync("tabela do particular", async () => particular is null ? null : await particular.LerAsync(ct), ct);
         var caixa = await LerAsync("contas", async () => cadastros is null ? (bool?)null
             : (await cadastros.ContasAsync(ct)).Any(c => c.Ativa && c.Tipo == TipoDeContaFinanceira.Caixa), ct);
+        var planoVazio = await LerAsync("plano de contas", async () => cadastros is null ? (bool?)null : (await cadastros.CategoriasAsync(ct)).Count == 0, ct);
         var outros = await LerAsync("usuários", () => OutrosUsuariosAsync(ct), ct);
 
         return RoteiroDaPrimeiraConfiguracao.Avaliar(new FatosDaClinica(
@@ -40,7 +41,8 @@ public sealed partial class PrimeiraConfiguracaoSobreAsTelas(IUsuarioAtual usuar
             caixa,
             tabela is null ? null : FormasQueFaltam(tabela.Contas),
             outros,
-            usuario.Pode(PermissoesDoAcesso.Gerenciar)));
+            usuario.Pode(PermissoesDoAcesso.Gerenciar),
+            planoVazio));
     }
 
     /// <summary>Os campos que vão para os documentos impressos e os recibos, na ordem da tela de dados da clínica.</summary>

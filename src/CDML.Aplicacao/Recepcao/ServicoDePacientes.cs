@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using CDML.Aplicacao.Faturamento;
 using CDML.Aplicacao.Filtros;
 using CDML.Aplicacao.Financeiro;
@@ -114,8 +115,10 @@ public sealed class ServicoDePacientes(IDadosDoFinanceiro dados, IUsuarioAtual u
             else
             {
                 var termo = t.ToUpper(PtBr);
+                // O nome acha com ou sem acento ("Joao" acha "João"): ~* no PostgreSQL (BuscaSemAcento, R6).
+                var padrao = BuscaSemAcento.Padrao(t);
 #pragma warning disable CA1304, CA1311, CA1862 // ToUpper dentro de expressão traduzida para SQL (upper do PostgreSQL).
-                q = q.Where(l => l.Nome.ToUpper().Contains(termo) || (l.NomeSocial != null && l.NomeSocial.ToUpper().Contains(termo))
+                q = q.Where(l => Regex.IsMatch(l.Nome, padrao, RegexOptions.IgnoreCase) || (l.NomeSocial != null && Regex.IsMatch(l.NomeSocial, padrao, RegexOptions.IgnoreCase))
                     || carteirinhas.Any(k => k.PacienteId == l.Id && k.Numero.ToUpper().Contains(termo)));
 #pragma warning restore CA1304, CA1311, CA1862
             }
@@ -515,7 +518,7 @@ public sealed class ServicoDePacientes(IDadosDoFinanceiro dados, IUsuarioAtual u
         {
             var r = repetidos[0];
             throw new RegraVioladaException(
-                $"Já há {r.Nome}{(r.DataDeNascimento is { } n ? $", nascido(a) em {n:dd/MM/yyyy}" : string.Empty)}. Confira se não é a mesma pessoa; se for outra, confirme o cadastro.",
+                $"Já há {r.Nome}{(r.DataDeNascimento is { } n ? $", com nascimento em {n:dd/MM/yyyy}" : string.Empty)}. Confira se não é a mesma pessoa; se for outra, confirme o cadastro.",
                 "homonimo");
         }
     }
