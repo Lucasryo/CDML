@@ -113,6 +113,11 @@ public class ClinicoTelaTests : ContextoDasTelas
         NaFila(t, () => t.Find("[data-documento-central=Receita] [data-acao=segunda-via]").Click());
         Esperar(t, () => t.FindAll("[data-segunda-via]").Count == 1);
         t.Find("[data-segunda-via]").TextContent.Should().Contain("Paracetamol");
+        t.Find("[data-segunda-via]").ClassList.Should().Contain("declaracao", "a 2ª via é a folha A4 (telas-grandes.md)");
+        t.FindAll("[data-lista-central]").Should().BeEmpty("com a folha à vista, a lista sai e a barra traz Imprimir e Voltar");
+        t.FindAll("[data-acoes-da-via] [data-acao=imprimir-segunda-via]").Should().ContainSingle();
+        NaFila(t, () => t.Find("[data-acao=voltar-aos-documentos]").Click());
+        t.FindAll("[data-segunda-via]").Should().BeEmpty();
 
         NaFila(t, () => t.Find("[data-documento-central=Receita] [data-acao=cancelar-documento]").Click());
         NaFila(t, () => t.Find("[data-form-cancelar]").Submit());

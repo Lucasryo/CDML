@@ -18,6 +18,13 @@
 
   function algoFlutuando() { return !!document.querySelector('.sobreposto, .comando'); }
 
+  function botaoPrincipalDaPagina() {
+    var achados = Array.prototype.filter.call(document.querySelectorAll('[data-acoes-da-pagina] .botao--principal'), function (b) {
+      return !b.disabled && b.getAttribute('aria-disabled') !== 'true' && b.getClientRects().length > 0;
+    });
+    return achados.length === 1 ? achados[0] : null;
+  }
+
   /* A sidebar (aberta ou só com ícones). Com escolha gravada, vale o data-menu do <html> (posto pelo servidor a
      partir do cookie); sem escolha, a largura: recolhido abaixo de 1152 px (o mesmo ponto de quebra do CSS). */
   var estreita = window.matchMedia ? window.matchMedia('(max-width: 1151px)') : null;
@@ -77,6 +84,13 @@
       return;
     }
     if (e.key === 'g' || e.key === 'G') { atalhoG = Date.now(); return; }
+    /* N: o ato principal da tela (Agendar, Novo paciente, Nova guia), o botão principal do cabeçalho
+       (CabecalhoDaPagina, data-acoes-da-pagina). Só com um botão principal à vista e habilitado; com zero ou dois, nada. */
+    if (e.key === 'n' || e.key === 'N') {
+      var principal = botaoPrincipalDaPagina();
+      if (principal) { e.preventDefault(); principal.click(); }
+      return;
+    }
     if (e.key === '?') { e.preventDefault(); if (moldura) moldura.invokeMethodAsync('AbrirAtalhos'); return; }
     if (e.key === '/') {
       var b = document.querySelector('[data-busca]');

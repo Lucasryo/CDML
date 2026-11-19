@@ -23,7 +23,7 @@ public sealed class GuiasSobreOMotor(
     IRelogio relogio) : IGuiasNaTela
 {
     /// <summary>Dias antes do prazo de envio em que o chip fica "perto" (3 dias; pode virar configuração).</summary>
-    public const int DiasDePrazoPerto = 3;
+    public const int DiasDePrazoPerto = CDML.Dominio.Faturamento.RegraDoPrazoDeEnvio.DiasDeAviso;
 
     /// <summary>O limite do TISS para o numeroGuiaOperadora (o mesmo do domínio, em Guia.Baixar).</summary>
     public const int LimiteDoNumeroNoPortal = 20;
@@ -79,6 +79,8 @@ public sealed class GuiasSobreOMotor(
         {
             TomDoPrazo.Nenhum => null,
             TomDoPrazo.Vencido => $"prazo de envio venceu em {l.PrazoDeEnvio:dd/MM}",
+            // Perto do prazo (a mesma regra do aviso): quantos dias faltam, para a pessoa saber qual guia baixar primeiro.
+            TomDoPrazo.Perto => l.PrazoDeEnvio.DayNumber == hoje.DayNumber ? "vence hoje" : $"vence em {Formato.Quantos(l.PrazoDeEnvio.DayNumber - hoje.DayNumber, "dia", "dias")}",
             _ when l.DiasSemBaixa is { } d => d == 0 ? $"baixar até {l.PrazoDeEnvio:dd/MM}" : $"há {Formato.Quantos(d, "dia", "dias")} sem baixa",
             _ => $"baixar até {l.PrazoDeEnvio:dd/MM}"
         };
