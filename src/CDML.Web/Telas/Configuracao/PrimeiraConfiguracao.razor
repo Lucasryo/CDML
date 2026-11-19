@@ -1,0 +1,78 @@
+@page "/configuracao/inicial"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro.Configurar)]
+@using CDML.Web.Ligacoes
+@using CDML.Aplicacao.Implantacao
+@inject IPrimeiraConfiguracao Servico
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject ILogger<PrimeiraConfiguracao> Log
+@* A primeira configuração (implantação): os sete passos antes do primeiro atendimento, numa tabela na largura toda (telas
+   grandes). Não tem formulário próprio: cada passo leva à tela de Cadastros que já responde por ele (uma porta por pergunta).
+   O estado vem do que está gravado (RoteiroDaPrimeiraConfiguracao), então a pessoa pode parar e voltar quando quiser. Uma
+   ação principal: o "Configurar" do primeiro passo que falta; os outros, botão de texto. *@
+
+<PageTitle>Primeira configuração · CDML</PageTitle>
+<CabecalhoDaPagina Titulo="Primeira configuração" Serve="O que falta antes do primeiro atendimento. O progresso fica salvo.">
+    <Selos>
+        @if (_leitura.Dado is { } r)
+        {
+            var (progresso, tomDoProgresso) = PassosDaPrimeiraConfiguracao.Progresso(r);
+            <Selo Texto="@progresso" Tipo="@tomDoProgresso" data-progresso />
+        }
+    </Selos>
+</CabecalhoDaPagina>
+
+@switch (_leitura.Estado)
+{
+    case EstadoDaLeitura.Carregando when _leitura.Dado is null:
+        <p class="so-leitor" role="status">Conferindo a configuração…</p>
+        <section class="secao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></section>
+        break;
+    case EstadoDaLeitura.Falha:
+        <FalhaAoCarregar Titulo="Falha ao conferir a configuração" Texto="Não consegui ler os cadastros agora. Nada foi alterado." OnTentarDeNovo="CarregarAsync" Quando="_leitura.FalhouEm" />
+        break;
+    default:
+        var roteiro = _leitura.Dado!;
+        <div class="tabela-caixa" data-roteiro><div class="tabela-rolagem"><table class="tabela"><caption class="so-leitor">Passos da primeira configuração</caption>
+            <thead><tr><th scope="col">Passo</th><th scope="col">Situação</th><th scope="col">O que falta</th><th scope="col"><span class="so-leitor">Ação</span></th></tr></thead>
+            <tbody>
+                @foreach (var p in roteiro.Passos)
+                {
+                    var (situacao, tom) = PassosDaPrimeiraConfiguracao.Situacao(p);
+                    var acao = PassosDaPrimeiraConfiguracao.Acao(roteiro, p, href => PermissaoDasTelas.PodeAbrir(Usuario, href));
+                    <tr data-passo="@p.Id">
+                        <td><strong>@p.Rotulo</strong></td>
+                        <td><Selo Texto="@situacao" Tipo="@tom" /></td>
+                        <td class="@(p.Pronto ? "suave" : null)">@p.Frase</td>
+                        <td class="num">
+                            @if (acao == AcaoDoPasso.Abrir)
+                            {
+                                <Botao Tipo="texto" Compacto="true" Href="@p.Endereco" data-abrir-passo="@p.Id">Abrir</Botao>
+                            }
+                            else if (acao != AcaoDoPasso.Nenhuma)
+                            {
+                                <Botao Tipo="@(acao == AcaoDoPasso.Principal ? "principal" : "texto")" Compacto="true" Href="@p.Endereco" data-configurar="@p.Id">Configurar</Botao>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table></div></div>
+        @if (roteiro.ProntoParaAbrir)
+        {
+            <div class="linha g-8" data-acao-principal>
+                <span class="cresce"></span>
+                <Botao Tipo="principal" Icone="recepcao" Href="recepcao" data-abrir-o-dia>Abrir a recepção do dia</Botao>
+            </div>
+        }
+        break;
+}
+
+@code {
+    private readonly Leitura<RoteiroAvaliado> _leitura = new();
+
+    protected override Task OnInitializedAsync() => CarregarAsync();
+
+    private Task CarregarAsync() => _leitura.CarregarAsync(ct => Servico.AvaliarAsync(ct), null, () => Relogio.Agora,
+        e => Log.LogWarning(e, "Primeira configuração: a leitura falhou."));
+}

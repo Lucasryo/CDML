@@ -257,6 +257,10 @@ kbd { display: inline-grid; place-items: center; min-width: var(--esp-24); heigh
 .botao--secundario:hover { border-color: var(--cor-borda-controle); }
 .botao--texto { color: var(--cor-acao-texto); padding: 0 var(--esp-8); }
 .botao--texto:hover { background: var(--cor-acao-suave); color: var(--cor-acao-texto); }
+/* Ação de texto logo abaixo de um campo ("Não tem cadastro: pré-cadastro rápido"): o ícone começa na borda do campo,
+   junto da dica, sem o recuo do preenchimento do botão; o fundo do hover continua com folga dos dois lados. */
+.sob-o-campo { display: flex; justify-content: flex-start; }
+.sob-o-campo > .botao--texto { margin-left: calc(-1 * var(--esp-8)); }
 .botao--perigo { background: var(--cor-erro); color: var(--cor-sobre-acao); }
 .botao--perigo-texto { color: var(--cor-erro); padding: 0 var(--esp-8); }
 /* v6 "btn--perigo": contorno e texto de erro; abre a confirmação de uma ação sem volta (a confirmação usa o perigo cheio). */
@@ -690,6 +694,9 @@ textarea.entrada { height: auto; min-height: var(--alt-120); padding: var(--esp-
 
 /* Importação com prévia */
 .soltar { border: var(--traco-1) dashed var(--cor-borda-controle); border-radius: var(--raio-16); padding: var(--esp-32) var(--esp-24); display: flex; flex-direction: column; align-items: center; gap: var(--esp-8); text-align: center; background: var(--cor-superficie-2); }
+.soltar:focus-within { outline: var(--traco-2) solid var(--cor-foco); outline-offset: var(--esp-4); border-color: var(--cor-acao); }
+label.soltar { cursor: pointer; }
+label.soltar:hover { border-color: var(--cor-acao); }
 .contagem { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--esp-8); }
 .contagem__item { padding: var(--esp-16); border-radius: var(--raio-16); background: var(--cor-superficie-2); display: flex; flex-direction: column; gap: var(--esp-4); }
 .contagem__item--ok { background: var(--cor-sucesso-fundo); color: var(--cor-sucesso-texto); }
