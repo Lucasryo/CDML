@@ -193,7 +193,8 @@
 </Flutuante>
 
 @* ───────────── Remarcar ───────────── *@
-<Flutuante Aberto="_remarcar is not null" OnFechar="() => _remarcar = null" Id="remarcar" Titulo="Remarcar" Subtitulo="@(_remarcar is { } rm ? $"{rm.Agendamento.Paciente}, com {rm.Agendamento.Profissional}" : null)">
+<Flutuante Aberto="_remarcar is not null" OnFechar="() => _remarcar = null" Id="remarcar" Tipo="modal modal--acao modal--detalhe" Titulo="Remarcar" Subtitulo="@(_remarcar is { } rm ? $"{rm.Agendamento.Paciente}, com {rm.Agendamento.Profissional}" : null)">
+    <Miniatura><Icone Nome="calendario" /></Miniatura>
     <ChildContent>
         @if (_remarcar is { } rm)
         {
