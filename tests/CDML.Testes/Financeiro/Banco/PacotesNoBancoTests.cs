@@ -119,4 +119,27 @@ public class PacotesNoBancoTests
         (p.Preco, p.Sessoes).Should().Be((900m, 4), "o preço é o total combinado no orçamento (4 × 240 − 60)");
         (await pacotes.ConverterOrcamentoAsync(orcamento.Valor, catalogo)).Sucesso.Should().BeFalse("orçamento convertido não converte de novo");
     }
+
+    [FatoComBanco]
+    public async Task Recibo_do_pacote_pago_traz_o_paciente_como_beneficiario_com_o_cpf_completo()
+    {
+        var (a, _, paciente) = await MontarAsync();
+        await using var __ = a;
+        var pacotes = a.Servico<IServicoDePacotes>();
+        var catalogo = (await pacotes.IncluirNoCatalogoAsync(new NovoPacoteDoCatalogo("Consultas · 2 sessões", TipoDeAgendamento.Consulta, null, 2, 500m, 60))).Valor;
+        var pacote = (await pacotes.VenderAsync(new VendaDePacote(paciente, catalogo))).Valor;
+        var lido = (await pacotes.DoPacienteAsync(paciente)).Single(p => p.Id == pacote);
+        var dados = a.Servico<CDML.Aplicacao.Financeiro.Dados.IDadosDoFinanceiro>();
+        var parcela = (await dados.PrimeiroAsync(dados.Ler<Titulo>().Where(t => t.Id == lido.TituloId)))!.Parcelas[0].Id;
+        var banco = await a.ContaAsync("Banco · recebimentos");
+        var baixa = await a.Servico<IServicoDeMovimentos>().RegistrarBaixaAsync(new BaixaInformada(parcela, banco, Hoje, 500m));
+        baixa.Sucesso.Should().BeTrue(baixa.Mensagem);
+
+        var recibo = await a.Servico<IServicoDeRecibos>().EmitirAsync(baixa.Valor);
+        recibo.Sucesso.Should().BeTrue(recibo.Mensagem);
+        recibo.Valor!.Beneficiario.Should().Be("Paciente Exemplo Pacote");
+        recibo.Valor.DocumentoDoBeneficiario.Should().MatchRegex(@"^\d{3}\.\d{3}\.\d{3}-\d{2}$", "CPF completo, sem máscara de esconder");
+        recibo.Valor.ValorPorExtenso.Should().Be("quinhentos reais");
+        recibo.Valor.Referente.Should().Contain("Pacote · Consultas · 2 sessões");
+    }
 }

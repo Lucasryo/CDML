@@ -28,9 +28,17 @@ public sealed class ServicoDeRecibos(IDadosDoFinanceiro dados, IUsuarioAtual usu
                 var referente = titulo is null ? m.Descricao : ReferenteDe(titulo, m.ParcelaId);
                 var parcela = m.ParcelaId is { } pid ? titulo?.Parcelas.FirstOrDefault(p => p.Id == pid) : null;
                 var recebidoAntes = parcela is null ? 0m : Math.Max(0m, parcela.ValorBaixado - m.ValorPrincipal);
-                var recibo = Recibo.Emitir(numero, m, contraparte?.Nome ?? "—", contraparte?.DocumentoFormatado, referente, forma, Autor, Agora, parcela?.Valor, recebidoAntes);
+                // Quem pagou e o beneficiário: com responsável na ficha (menor, dependente), o responsável paga e o paciente é o beneficiário.
+                var paciente = contraparte is null ? null : await Dados.PrimeiroAsync(Dados.Ler<CDML.Dominio.Recepcao.Paciente>().Where(p => p.Id == contraparte.Id), ct).ConfigureAwait(false);
+                var (pagador, docDoPagador) = paciente?.ResponsavelNome is { } resp
+                    ? (resp, paciente.ResponsavelCpf is { } rc ? DocumentoFiscal.Ler(rc).Formatado : null)
+                    : (contraparte?.Nome ?? "—", contraparte?.DocumentoFormatado);
+                var ano = Hoje.Year;
+                var noAno = (await Dados.PrimeiroAsync(Dados.Ler<Recibo>().Where(r => r.Ano == ano).OrderByDescending(r => r.NumeroNoAno).Select(r => (int?)r.NumeroNoAno), ct).ConfigureAwait(false) ?? 0) + 1;
+                var recibo = Recibo.Emitir(numero, m, pagador, docDoPagador, referente, forma, Autor, Agora, parcela?.Valor, recebidoAntes)
+                    .NumerarNoAno(ano, noAno, NovoCodigo(), paciente is null ? null : contraparte!.Nome, paciente is null ? null : contraparte!.DocumentoFormatado);
                 Dados.Adicionar(recibo);
-                Auditar("recibo.emitido", nameof(Recibo), recibo.Id, $"Recibo nº {numero} de {Moeda(recibo.Valor)} para {recibo.PagadorNome}");
+                Auditar("recibo.emitido", nameof(Recibo), recibo.Id, $"Recibo nº {recibo.Identificacao} de {Moeda(recibo.Valor)} para {recibo.PagadorNome}");
                 try
                 {
                     await Dados.SalvarAsync(ct).ConfigureAwait(false);
@@ -43,6 +51,33 @@ public sealed class ServicoDeRecibos(IDadosDoFinanceiro dados, IUsuarioAtual usu
                 }
             }
         }, ct);
+
+    /// <summary>10 letras e algarismos sem os que se confundem (0/O, 1/I/L), em dois grupos: "K7QX-M4RT2".</summary>
+    internal static string NovoCodigo()
+    {
+        const string alfabeto = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
+        var bytes = System.Security.Cryptography.RandomNumberGenerator.GetBytes(10);
+        var c = new string(bytes.Select(b => alfabeto[b % alfabeto.Length]).ToArray());
+        return $"{c[..4]}-{c[4..]}";
+    }
+
+    public Task<Resultado> CancelarAsync(long numero, string motivo, CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDoFinanceiro.Estornar, async () =>
+        {
+            var r = await ObterAsync(Dados.Consultar<Recibo>().Where(x => x.Numero == numero), "Recibo não encontrado.", null, ct).ConfigureAwait(false);
+            r.Cancelar(motivo, Autor, Agora);
+            Auditar("recibo.cancelado", nameof(Recibo), r.Id, $"Recibo nº {r.Identificacao} cancelado", r.MotivoDoCancelamento);
+            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+        }, ct);
+
+    public async Task<DadosDoRecibo?> ConferirAsync(string codigo, CancellationToken ct = default)
+    {
+        ExigirVer();
+        var limpo = (codigo ?? string.Empty).Trim().ToUpperInvariant().Replace(" ", "", StringComparison.Ordinal);
+        if (limpo.Length == 10) limpo = $"{limpo[..4]}-{limpo[4..]}";
+        var r = await Dados.PrimeiroAsync(Dados.Ler<Recibo>().Where(x => x.CodigoDeConferencia == limpo), ct).ConfigureAwait(false);
+        return r is null ? null : await MontarAsync(r, ct).ConfigureAwait(false);
+    }
 
     public async Task<DadosDoRecibo?> ObterAsync(long numero, CancellationToken ct = default)
     {
@@ -110,6 +145,7 @@ public sealed class ServicoDeRecibos(IDadosDoFinanceiro dados, IUsuarioAtual usu
 
         return new DadosDoRecibo(r.Numero, r.DataDoPagamento, r.Valor, Extenso.Reais(r.Valor), r.PagadorNome, r.PagadorDocumento, r.Referente, r.FormaDePagamento,
             config.NomeDoRecebedor, config.DocumentoDoRecebedor, config.EnderecoNoRecibo, r.EmitidoEm, r.EmitidoPorNome, m?.EstornadoPorId is not null, saldo, pix,
-            r.ValorDoTitulo, r.RecebidoAntes);
+            r.ValorDoTitulo, r.RecebidoAntes, r.Identificacao, r.CodigoDeConferencia, r.BeneficiarioNome, r.BeneficiarioDocumento, r.Cancelado,
+            r.MotivoDoCancelamento, r.CanceladoPorNome);
     }
 }
