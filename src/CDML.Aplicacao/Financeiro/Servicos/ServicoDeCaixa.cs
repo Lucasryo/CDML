@@ -240,10 +240,15 @@ public sealed class ServicoDeFechamentoDeMes(IDadosDoFinanceiro dados, IUsuarioA
         var todos = await Dados.ListarAsync(Dados.Ler<FechamentoDeMes>().OrderBy(f => f.FechadoEm), ct).ConfigureAwait(false);
         var lista = new List<SituacaoDoMes>();
         var mesAtual = new DateOnly(Hoje.Year, Hoje.Month, 1);
+        // D053: meses antes do primeiro movimento não existem para a clínica; a lista começa nele (o mês atual sempre aparece,
+        // e um mês com fechamento registrado também, mesmo sem movimento).
+        var primeiro = await Dados.PrimeiroAsync(Dados.Ler<Movimento>().OrderBy(x => x.Data).Select(x => (DateOnly?)x.Data), ct).ConfigureAwait(false);
+        var inicioDoUso = primeiro is { } p ? new DateOnly(p.Year, p.Month, 1) : mesAtual;
         for (var i = 0; i < Math.Clamp(meses, 1, 120); i++)
         {
             var m = mesAtual.AddMonths(-i);
             var doMes = todos.Where(f => f.Ano == m.Year && f.Mes == m.Month).ToList();
+            if (m < inicioDoUso && doMes.Count == 0) continue;
             var vigente = doMes.FirstOrDefault(f => f.Vigente);
             var historico = doMes.SelectMany(f => new[] { $"Fechado em {f.FechadoEm:dd/MM/yyyy HH:mm} por {f.FechadoPorNome}" }
                 .Concat(f.ReabertoEm is { } r ? [$"Reaberto em {r:dd/MM/yyyy HH:mm} por {f.ReabertoPorNome}: {f.MotivoDaReabertura}"] : Array.Empty<string>())).ToList();

@@ -43,8 +43,12 @@
             </div>
             <div class="campo">
                 <label class="rotulo" for="pc-dia">Dia</label>
-                <input class="entrada portal__entrada-texto" id="pc-dia" type="date" name="dia" value="@(Dia?.ToString("yyyy-MM-dd"))" min="@_hoje.ToString("yyyy-MM-dd")"
-                       max="@_hoje.AddDays(RegrasDoPortal.DiasParaMarcar).ToString("yyyy-MM-dd")" required />
+                @* O dia em dd/mm/aaaa sempre (QA, 20/11): o campo de data do navegador segue a língua do aparelho e podia sair
+                   mm/dd/yyyy. Texto com teclado numérico; o endereço aceita dd/mm/aaaa e aaaa-mm-dd. *@
+                <input class="entrada portal__entrada-texto num" id="pc-dia" type="text" inputmode="numeric" autocomplete="off" name="dia"
+                       placeholder="dd/mm/aaaa" pattern="\d{2}/\d{2}/\d{4}" maxlength="10" value="@(Dia?.ToString("dd/MM/yyyy", PtBr))"
+                       aria-describedby="pc-dia-dica" required />
+                <p class="t-12 suave" id="pc-dia-dica">De hoje até @_hoje.AddDays(RegrasDoPortal.DiasParaMarcar).ToString("dd/MM", PtBr).</p>
             </div>
             <button type="submit" class="botao botao--secundario botao--toque">Ver horários</button>
         </form>
@@ -105,7 +109,17 @@
 
     [SupplyParameterFromQuery(Name = "profissional")] public Guid? Profissional { get; set; }
 
-    [SupplyParameterFromQuery(Name = "dia")] public DateOnly? Dia { get; set; }
+    /// <summary>O dia do endereço: dd/mm/aaaa (o campo) ou aaaa-mm-dd (links antigos). Ilegível: nenhum dia.</summary>
+    [SupplyParameterFromQuery(Name = "dia")] public string? DiaNoEndereco { get; set; }
+
+    private DateOnly? Dia { get; set; }
+
+    private void LerDiaDoEndereco()
+    {
+        Dia = DateOnly.TryParseExact(DiaNoEndereco?.Trim(), "dd/MM/yyyy", PtBr, System.Globalization.DateTimeStyles.None, out var d) ? d
+            : DateOnly.TryParseExact(DiaNoEndereco?.Trim(), "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var i) ? i
+            : null;
+    }
 
     [SupplyParameterFromForm(FormName = "portal-marcar")] public PedidoDeMarcacao Pedido { get; set; } = new();
 
@@ -119,6 +133,7 @@
     protected override async Task CarregarAsync(SessaoDoPortal sessao)
     {
         _hoje = Relogio.Hoje;
+        LerDiaDoEndereco();
         try { _profissionais = await Portal.ProfissionaisAsync(Http.RequestAborted); }
         catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Portal: profissionais não lidos"); }
         if (EhEnvio && Pedido.Profissional is { } pp && Pedido.Dia is { } pd) { Profissional = pp; Dia = pd; }

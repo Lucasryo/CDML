@@ -90,8 +90,18 @@
   }
 
   /* ================= D1 · o número conta ao chegar ================= */
-  /** Conta de zero até o valor (800 ms, curva de dado), só na primeira carga da tela. `chave`: o número conta uma vez por visita. */
+  /**
+   * D035 (dossiê, 20/11): o número NUNCA mostra um zero falso. A contagem de zero até o valor deixava "R$ 0,00" na tela por
+   * 1 a 4 s (o servidor já tinha desenhado o valor certo; o circuito chega depois e recomeçava do zero). Agora o valor que
+   * chega pronto fica parado; o movimento de número fica só para quando ele MUDA na tela (odômetro, mudar()).
+   * A assinatura continua (Valor.razor chama), para não quebrar quem usa.
+   */
   function contar(el, alvo, chave) {
+    return;
+  }
+
+  /** (A contagem antiga, mantida só como referência do desenho; não é chamada.) */
+  function contarDoZero(el, alvo, chave) {
     if (!el || reduz()) return;
     var v = visitaAtual();
     if (v.tocou) return;

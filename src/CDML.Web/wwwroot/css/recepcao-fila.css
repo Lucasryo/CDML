@@ -104,7 +104,8 @@
   .tabela-caixa .tabela tr > td.col-hora { flex: 0 0 auto; font: var(--tipo-titulo-cartao); }
   /* mesa.css limita esta célula a 160 (computador); no cartão ela é a linha inteira. */
   .tabela-caixa .tabela tr[data-situacao] > td.col-profissional, .tabela-caixa .tabela tr > td.col-profissional { flex: 1 1 0; min-width: 0; max-width: 100%; }
-  .tabela-caixa .tabela td.situacao-na-fila { flex: 1 1 auto; display: flex; flex-wrap: wrap; gap: var(--esp-4); }
+  /* Os selos na linha deles: dividindo a linha com a hora e o profissional, um "Atrasado 13 h 15 min" espremia o nome em "D.". */
+  .tabela-caixa .tabela td.situacao-na-fila { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: var(--esp-4); }
   .tabela-caixa .tabela td.situacao-na-fila > * + * { margin-top: 0; }
   .tabela-caixa .tabela td.acao-na-linha { flex: 1 1 100%; display: flex; justify-content: flex-end; gap: var(--esp-16); margin-left: 0; }
   .tabela-caixa .tabela td.acao-na-linha .botao { min-height: var(--controle-48); }

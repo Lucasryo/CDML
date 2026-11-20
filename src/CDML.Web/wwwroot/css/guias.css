@@ -138,7 +138,10 @@
 @media (max-width: 1151px) {
   /* as abas de situação ganham a linha inteira (a última, "Todas", não fica fora da tela); o modo de ver sobe para a linha de cima */
   .guias__abas { flex-wrap: wrap-reverse; justify-content: flex-end; row-gap: var(--esp-8); }
-  .guias__abas .segmentado--abas { flex: 1 1 100%; flex-wrap: wrap; column-gap: var(--esp-16); overflow-x: visible; }
+  /* D008: as 5 abas ficam numa faixa só, que rola de lado com a borda esmaecida (data-mais-depois, celular.css), em vez de
+     quebrar em duas linhas soltas no tablet e no celular. */
+  .guias__abas .segmentado--abas { flex: 1 1 100%; flex-wrap: nowrap; column-gap: var(--esp-16); overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
+  .guias__abas .segmentado--abas::-webkit-scrollbar { display: none; }
   .nova-guia { grid-template-columns: minmax(0, 1fr); }
   .nova-guia > .conferencia { padding: var(--esp-16) 0 0; border-left: 0; border-top: var(--traco-1) solid var(--cor-fio); }
 }

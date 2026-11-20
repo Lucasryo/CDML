@@ -14,6 +14,7 @@
 @inject Dialogos Dialogos
 @inject ITriagemNaTela Triagens
 @inject NavigationManager Nav
+@inject CDML.Web.Moldura.TituloDaTela TituloDaTela
 @inject ILogger<Atendimento> Log
 @* O atendimento (v7 §c): faixa fixa do paciente (alergia em coral, o tempo, Finalizar), à esquerda o que importa do histórico e,
    à direita, este atendimento com a Trilha viva: evolução (salva sozinha a cada pausa), receita com modelos, atestado e
@@ -75,6 +76,17 @@ else
         }
     </header>
 
+    @* No celular (dossiê/QA, 20/11): a página do atendimento tem uns 6.000 px. O índice leva direto a cada parte, e o
+       histórico do paciente (alergias, sinais, último atendimento) fica no fim, a um toque. Acima de 767 não aparece. *@
+    <nav class="atendimento-indice" aria-label="Partes do atendimento">
+        <a href="@Ancora("at-evolucao")">Evolução</a>
+        <a href="@Ancora("at-receita")">Receita</a>
+        <a href="@Ancora("at-documentos")">Atestado</a>
+        <a href="@Ancora("at-exames")">Exame</a>
+        <a href="@Ancora("at-anexos")">Arquivos</a>
+        <a href="@Ancora("at-alertas")">Histórico</a>
+    </nav>
+
     <div class="atendimento-grade">
         <aside class="atendimento-lado pilha g-16" aria-label="O paciente">
             @* A triagem da enfermagem, quando houve: o risco, os sinais aferidos e quem assinou. Sem triagem, o cartão não aparece. *@
@@ -112,7 +124,12 @@ else
                     }
                 </div>
                 <dl class="dados">
-                    <dt>Alergias</dt><dd class="@(string.IsNullOrWhiteSpace(resumo?.Alergias) ? "suave" : "cor-erro forte")">@(string.IsNullOrWhiteSpace(resumo?.Alergias) ? "Nenhuma informada" : resumo.Alergias)</dd>
+                    @* D031 (dossiê, 20/11): a alergia aparecia 4 vezes. Com a lista de alergias e problemas abaixo (a que tem gravidade e
+                       quem registrou), esta linha sai; a faixa do topo continua com o selo. Sem a lista, a linha fica. *@
+                    @if (_alergiasAtivas.Count == 0)
+                    {
+                        <dt>Alergias</dt><dd class="@(string.IsNullOrWhiteSpace(resumo?.Alergias) ? "suave" : "cor-erro forte")">@(string.IsNullOrWhiteSpace(resumo?.Alergias) ? "Nenhuma informada" : resumo.Alergias)</dd>
+                    }
                     <dt>Remédios em uso</dt><dd class="@(string.IsNullOrWhiteSpace(resumo?.MedicamentosEmUso) ? "suave" : null)">@(string.IsNullOrWhiteSpace(resumo?.MedicamentosEmUso) ? "Nenhum informado" : resumo.MedicamentosEmUso)</dd>
                 </dl>
             </section>
@@ -437,6 +454,8 @@ else
             _a = await Servico.AtendimentoAsync(Id);
             if (_a is { } a)
             {
+                // D023: na barra de cima do celular, o nome do paciente (não "Meu dia", a seção do menu).
+                TituloDaTela.Definir(CDML.Web.Moldura.TituloDaTela.Caminho(Nav.Uri), a.Paciente);
                 // Texto digitado que ainda não foi gravado (a pausa de 1,2 s não chegou) fica na tela: gravar a receita ou o
                 // atestado relê o atendimento, mas não pode apagar a evolução. A gravação pendente segue e grava esse texto.
                 if (!_pendente)
@@ -698,4 +717,7 @@ else
         _pausa?.Cancel();
         _pausa?.Dispose();
     }
+
+    /// <summary>O endereço desta página com a âncora (com &lt;base href="/"&gt;, "#id" sozinho levaria ao início do sistema).</summary>
+    private string Ancora(string id) => $"{Nav.Uri.Split('#')[0]}#{id}";
 }

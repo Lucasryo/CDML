@@ -5,6 +5,7 @@
 @using CDML.Aplicacao.Recepcao
 @using CDML.Dominio.Recepcao
 @inject IAgendaNaTela Servico
+@inject IJSRuntime JS
 @inject IMarcacaoNaTela Marcacao
 @inject IEspecialidadesNaTela Especialidades
 @inject IPacientesNaTela Pacientes
@@ -136,7 +137,7 @@
             @if (JaTemHorarioNoDia(g) is { } jaTem) {<Aviso Tipo="atencao" data-ja-tem-horario>@jaTem</Aviso>}
             @if (_tipos.Count > 0)
             {
-                <CampoEscolha Rotulo="Tipo de atendimento" Id="ag-tipo" Opcoes="EscolhaDeTipo()" Valor="@g.TipoId?.ToString()" ValorChanged="v => TrocarTipoAsync(v)"
+                <CampoEscolha Rotulo="Tipo de atendimento" Id="ag-tipo" Opcoes="EscolhaDeTipo(g.ProfissionalId)" Valor="@g.TipoId?.ToString()" ValorChanged="v => TrocarTipoAsync(v)"
                               Erro="@(_rForm?.Erro("Tipo"))" Escolha="Escolha o tipo" Dica="@DicaDoTipo(g)" Procurar="Consulta, exame, sessão…" />
                 @if (TipoDe(g.TipoId)?.InstrucoesDePreparo is { } preparo)
                 {
@@ -335,7 +336,7 @@
             }
             @if (_tipos.Count > 0)
             {
-                <CampoEscolha Rotulo="Tipo de atendimento" Id="ah-tipo" Opcoes="@([new("qualquer", "Qualquer (duração da grade)"), .. EscolhaDeTipo()])" Valor="@(pr.TipoId?.ToString() ?? "qualquer")"
+                <CampoEscolha Rotulo="Tipo de atendimento" Id="ah-tipo" Opcoes="@([new("qualquer", "Qualquer (duração da grade)"), .. EscolhaDeTipo(pr.ProfissionalId)])" Valor="@(pr.TipoId?.ToString() ?? "qualquer")"
                               ValorChanged="TrocarTipoDaProcura" Dica="A duração vem do tipo; sem profissional, procura na especialidade dele." />
             }
             <div class="grade grade--2">
@@ -408,7 +409,7 @@
             }
             @if (_tipos.Count > 0)
             {
-                <CampoEscolha Rotulo="Tipo de atendimento" Id="le-tipo" Opcoes="EscolhaDeTipo()" Valor="@e.TipoId?.ToString()" ValorChanged="v => e.TipoId = v is null ? null : Guid.Parse(v)"
+                <CampoEscolha Rotulo="Tipo de atendimento" Id="le-tipo" Opcoes="EscolhaDeTipo(e.ProfissionalId)" Valor="@e.TipoId?.ToString()" ValorChanged="v => e.TipoId = v is null ? null : Guid.Parse(v)"
                               Opcional="true" Escolha="Qualquer" Erro="@_rEspera?.Erro("Tipo")" Dica="A vaga precisa caber na duração dele." />
             }
             <fieldset class="escolha-em-linha">
@@ -1564,8 +1565,20 @@
     private CampoEscolha? _campoHora;
     private bool _abrirHorario;
 
-    protected override void OnAfterRender(bool firstRender)
+    /// <summary>O dia em que a grade já rolou até o "agora" (D029): uma vez por dia aberto, para não puxar a tela de quem rola.</summary>
+    private DateOnly? _rolouAte;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        if (_gradeDoDia.Dado is not null && _rolouAte != _dia && _form is null)
+        {
+            _rolouAte = _dia;
+            try { await JS.InvokeVoidAsync("cdml.irParaAgoraNaAgenda"); }
+            catch (JSException) { }
+            catch (JSDisconnectedException) { }
+            catch (InvalidOperationException) { }   // na pré-renderização não há JS: a próxima renderização rola
+        }
+
         if (!_abrirHorario) return;
         _abrirHorario = false;
         _campoHora?.Abrir();
@@ -2130,9 +2143,25 @@
             Apoio: p.Configurada ? p.Especialidade : string.Join(" · ", new[] { p.Especialidade, "sem grade configurada" }.Where(x => x is not null)),
             Selo: $"{p.DuracaoEmMinutos} min"))];
 
-    private List<OpcaoDeEscolha> EscolhaDeTipo() =>
-        [.. _tipos.Select(t => new OpcaoDeEscolha(t.TipoId.ToString(), t.Nome, Apoio: t.Especialidade, Selo: $"{t.DuracaoEmMinutos} min",
-            Grupo: RotulosDaRecepcao.Tipos.FirstOrDefault(o => o.Valor == t.Natureza.ToString())?.Rotulo))];
+    /// <summary>
+    /// D043 (dossiê, 20/11): o tipo de atendimento segue quem atende. Com o profissional escolhido, vêm primeiro os tipos da
+    /// especialidade dele (e os sem especialidade), agrupados como sempre (Consulta, Retorno, Exame); os das outras
+    /// especialidades ficam no fim, num grupo só, para quem precisar (nada some). Sem profissional, a lista de sempre.
+    /// </summary>
+    private List<OpcaoDeEscolha> EscolhaDeTipo(Guid? profissionalId)
+    {
+        var especialidade = profissionalId is { } id ? _profissionais.Dado?.FirstOrDefault(p => p.ProfissionalId == id)?.Especialidade : null;
+        bool DaEspecialidade(TipoDeAtendimentoNaTela t) => especialidade is null || t.Especialidade is null
+            || string.Equals(t.Especialidade, especialidade, StringComparison.OrdinalIgnoreCase);
+        string? GrupoDaNatureza(TipoDeAtendimentoNaTela t) => RotulosDaRecepcao.Tipos.FirstOrDefault(o => o.Valor == t.Natureza.ToString())?.Rotulo;
+        return
+        [
+            .. _tipos.Where(DaEspecialidade).Select(t => new OpcaoDeEscolha(t.TipoId.ToString(), t.Nome, Apoio: t.Especialidade, Selo: $"{t.DuracaoEmMinutos} min",
+                Grupo: GrupoDaNatureza(t))),
+            .. _tipos.Where(t => !DaEspecialidade(t)).Select(t => new OpcaoDeEscolha(t.TipoId.ToString(), t.Nome, Apoio: t.Especialidade, Selo: $"{t.DuracaoEmMinutos} min",
+                Grupo: "Outras especialidades")),
+        ];
+    }
 
     /// <summary>Os horários livres em pílulas, separados em manhã, tarde e noite.</summary>
     private List<OpcaoDeEscolha> EscolhaDeHorario() =>

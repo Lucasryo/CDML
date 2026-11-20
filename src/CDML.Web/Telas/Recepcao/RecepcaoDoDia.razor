@@ -32,7 +32,9 @@
 <CabecalhoDaPagina Titulo="Recepção" Serve="A mesa do dia: como está cada profissional (chegou, atrasou, avisou, em pausa) e quem espera por ele; o imprevisto do profissional com os pacientes afetados; a fila (quem está marcado, quem chegou e espera na ordem sugerida pela prioridade legal, quem está em atendimento e quem já foi); e a linha do tempo com os horários livres para encaixe.">
     <Navegacao>
         <Botao Tipo="icone" Compacto="true" Icone="esquerda" OnClick="() => IrParaDiaAsync(_dia.AddDays(-1))" RotuloAcessivel="Dia anterior" data-acao="dia-anterior" />
-        <h2 class="pagina__nav-dia" data-dia>@RotulosDaRecepcao.DiaDaSemana(_dia)@if (_dia == Relogio.Hoje) {<span class="pagina__nav-hora"><span class="so-leitor">, agora são</span> · @Formato.Hora(Relogio.Agora)</span>}</h2>
+        @* D045 (dossiê, 20/11): só o dia. A hora parada ("agora são · 22:06" que não andava) mentia, e o texto do leitor de tela
+           aparecia solto em 1920; o relógio do aparelho já diz a hora, e a espera de cada paciente vem em minutos na lista. *@
+        <h2 class="pagina__nav-dia" data-dia>@RotulosDaRecepcao.DiaDaSemana(_dia)</h2>
         <Botao Tipo="icone" Compacto="true" Icone="direita" OnClick="() => IrParaDiaAsync(_dia.AddDays(1))" RotuloAcessivel="Próximo dia" data-acao="dia-seguinte" />
         @if (_dia != Relogio.Hoje) {<Botao Tipo="texto" Compacto="true" OnClick="() => IrParaDiaAsync(Relogio.Hoje)" data-acao="dia-hoje">Hoje</Botao>}
     </Navegacao>
@@ -400,6 +402,8 @@
     private readonly CancellationTokenSource _fim = new();
     private DateOnly _dia;
     private string _aba = "a-chegar";
+    /// <summary>A pessoa escolheu a aba (ou veio um paciente pelo endereço): a tela não troca mais sozinha.</summary>
+    private bool _abaDaPessoa, _abaDecidida;
     private bool _verConvenio;
     private Guid? _escolhido;
     private DadosDaChegada? _chegada;
@@ -426,7 +430,7 @@
     protected override async Task OnInitializedAsync()
     {
         _dia = Relogio.Hoje;
-        if (Ag is { } id) { _escolhido = id; _aba = "todos"; }
+        if (Ag is { } id) { _escolhido = id; _aba = "todos"; _abaDaPessoa = true; }
         // O filtro vem do endereço (as opções ainda não chegaram: o valor fica, a consulta confere).
         _filtros = EstadoDosFiltros.DoEndereco(Nav.Uri, DefinicoesDaFila());
         await Task.WhenAll(LerApoioAsync(), CarregarAsync());
@@ -494,6 +498,25 @@
         await Task.WhenAll(_leitura.CarregarAsync(ct => Servico.FilaAsync(_dia, filtro, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Recepção do dia: fila não lida")),
             CarregarMesaAsync());
         if (_escolhido is { } id && _chegada?.AgendamentoId != id && _leitura.Dado?.Itens.FirstOrDefault(a => a.AgendamentoId == id) is { } a) await PrepararAsync(a);
+        // Só na primeira leitura do dia: a recarga de 30 em 30 s não troca a aba debaixo da mão de quem está olhando.
+        if (!_abaDaPessoa && !_abaDecidida && _leitura.Dado is { } f) { _aba = AbaInicial(AbasDaFila(f)); _abaDecidida = true; }
+    }
+
+    /// <summary>
+    /// D039 (dossiê, 20/11): a tela nunca abre numa etapa vazia quando há gente no dia. Enquanto a pessoa não escolhe a aba, abre
+    /// na primeira etapa com pacientes (A chegar, Na clínica, A receber, Atendidos, Faltas); sem ninguém em nenhuma, em "Todos".
+    /// Às 22h, com todos atendidos, abre em "Atendidos", não em "A chegar 0" com meia tela branca.
+    /// </summary>
+    public static string AbaInicial(IEnumerable<Aba> abas)
+    {
+        string[] etapas = ["a-chegar", "na-clinica", "a-receber", "atendidos", "faltas"];
+        var lista = abas.ToList();
+        foreach (var e in etapas)
+        {
+            if (lista.FirstOrDefault(x => x.Id == e) is { Contagem: > 0 }) return e;
+        }
+
+        return lista.Any(x => x.Id == "todos" && x.Contagem > 0) ? "todos" : "a-chegar";
     }
 
     /// <summary>A ordem sugerida (regra da prioridade legal, no domínio) de quem chegou e espera, com a hora de agora.</summary>
@@ -536,11 +559,13 @@
     [
         new("a-chegar", "A chegar", f.Itens.Count(a => a.Aberto)),
         new("na-clinica", "Na clínica", f.Itens.Count(a => a.Situacao is SituacaoDoAgendamento.Chegou or SituacaoDoAgendamento.EmAtendimento)),
-        new("a-receber", "A receber", f.Itens.Count(a => a.AReceber && a.Situacao is not (SituacaoDoAgendamento.Agendado or SituacaoDoAgendamento.Confirmado))),
+        // D044: a aba conta só quem já chegou e não pagou; o rótulo diz isso (o selo "A receber" da linha vale também para quem ainda vai chegar).
+        new("a-receber", "Chegou sem pagar", f.Itens.Count(a => a.AReceber && a.Situacao is not (SituacaoDoAgendamento.Agendado or SituacaoDoAgendamento.Confirmado))),
         new("atendidos", "Atendidos", f.Itens.Count(a => a.Situacao == SituacaoDoAgendamento.Atendido)),
         new("faltas", "Faltas", f.Itens.Count(a => a.Situacao is SituacaoDoAgendamento.Faltou or SituacaoDoAgendamento.Cancelado)),
         new("todos", "Todos", f.Itens.Count),
-        new("linha", "Linha do tempo", _mesa.Dado?.Linha.Linhas.Count ?? 0),
+        // D044: a linha do tempo é outra vista do mesmo dia, não um filtro: sem número próprio, para não contar diferente de "Todos".
+        new("linha", "Linha do tempo"),
         new("profissionais", "Profissionais", _mesa.Dado?.Profissionais.Count),
         new("retornos", "Retornos"),
     ];
@@ -561,6 +586,7 @@
 
     private void TrocarAba(string aba)
     {
+        _abaDaPessoa = true;
         _aba = aba;
         _numeroAberto = null;
     }
@@ -1018,6 +1044,7 @@
         _dia = dia;
         (_escolhido, _chegada, _r) = (null, null, null);
         if (_aba == "na-clinica" && dia != Relogio.Hoje) _aba = "todos";
+        _abaDecidida = false;
         _numeroAberto = null;
         await CarregarAsync();
     }

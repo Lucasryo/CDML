@@ -75,9 +75,6 @@
   .guias__lista .linha-guia__meta, .linha-guia__prazo { white-space: normal; }
   /* A marca do lote: o quadrado continua pequeno, mas o toque pega a linha da altura do nome. */
   .linha-guia__marcar { width: var(--esp-24); height: var(--esp-24); }
-  .guias__abas { flex-wrap: wrap-reverse; }
-  .guias__abas .segmentado--abas { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
-  .guias__abas .segmentado--abas::-webkit-scrollbar { display: none; }
 }
 
 /* ── Repasses do mês: o cartão do profissional no celular ─────────────────────────────────────────────────────────────────

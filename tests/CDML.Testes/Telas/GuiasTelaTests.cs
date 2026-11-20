@@ -322,8 +322,8 @@ public class GuiasTelaTests : ContextoDasTelas
         guias.Fase2.Should().BeFalse();
         guias.Href.Should().Be("faturamento/guias");
         var faturamento = MenuDoSistema.Grupos.Single(g => g.Titulo == "Faturamento").Itens;
-        faturamento.Select(i => i.Rotulo).Should().Equal("Painel do faturamento", "Guias", "Autorizações", "Auditoria e lotes", "Demonstrativos", "Glosas e recursos");
-        faturamento.Where(i => i.Fase2).Select(i => i.Href).Should().Equal("faturamento/demonstrativos");
+        faturamento.Select(i => i.Rotulo).Should().Equal("Painel do faturamento", "Guias", "Autorizações", "Auditoria e lotes", "Glosas e recursos");
+        faturamento.Where(i => i.Fase2).Should().BeEmpty("D018: o que ainda não tem tela sai do menu inteiro (nada de \"fase 2\" para o cliente)");
         faturamento.Single(i => i.Rotulo == "Auditoria e lotes").Href.Should().Be("faturamento/lotes", "a tela audita e gera o lote das guias baixadas");
         faturamento.Single(i => i.Rotulo == "Autorizações").Should().Match<ItemDoMenu>(i => i.Href == "faturamento/autorizacoes" && i.ChaveDaContagem == "autorizacoes" && !i.Fase2);
         faturamento.Single(i => i.Rotulo == "Glosas e recursos").Should().Match<ItemDoMenu>(i => i.Href == "faturamento/glosas" && i.ChaveDaContagem == "glosas" && !i.Fase2);
@@ -341,5 +341,26 @@ public class GuiasTelaTests : ContextoDasTelas
         var vencida = GuiasSobreOMotor.Montar(Linha(SituacaoDaGuia.Rascunho, hoje.AddDays(-2), true, 3), ["x"], null, hoje);
         vencida.Should().Match<GuiaNaLista>(g => g.Prazo == TomDoPrazo.Vencido && g.TextoDoPrazo == "prazo de envio venceu em 10/11" && g.Acao == AcaoDaGuia.Resolver);
         GuiasSobreOMotor.Montar(Linha(SituacaoDaGuia.Baixada, hoje, false, null), [], hoje, hoje).Should().Match<GuiaNaLista>(g => g.Prazo == TomDoPrazo.Nenhum && g.Acao == AcaoDaGuia.RegistrarPagamento);
+    }
+
+    [Fact]
+    public void D048_rascunho_sem_paciente_nem_convenio_mostra_os_erros_de_uma_vez()
+    {
+        var t = RenderComponent<CDML.Web.Telas.Faturamento.NovaGuia>();
+        Esperar(t, () => t.FindAll("[data-acao=salvar-rascunho]").Count == 1);
+        t.Find("[data-acao=salvar-rascunho]").HasAttribute("disabled").Should().BeFalse("o botão não fica mudo");
+        NaFila(t, () => t.Find("[data-acao=salvar-rascunho]").Click());
+        Esperar(t, () => t.FindAll("[data-falha]").Count == 1);
+        t.Find("[data-falha]").TextContent.Trim().Should().StartWith("Nada foi gravado. Corrija os");
+        t.FindAll("#ng-paciente-erro, #ng-convenio-erro, #ng-profissional-erro").Should().HaveCount(3);
+    }
+
+    [Fact]
+    public void D049_convenio_antes_do_paciente_diz_o_que_fazer()
+    {
+        var t = RenderComponent<CDML.Web.Telas.Faturamento.NovaGuia>();
+        Esperar(t, () => t.FindAll("#ng-convenio").Count > 0);
+        t.Markup.Should().NotContain("O sistema não sabe");
+        t.Markup.Should().Contain("Escolha o paciente primeiro");
     }
 }

@@ -427,3 +427,40 @@ html { -webkit-tap-highlight-color: transparent; text-size-adjust: 100%; -webkit
 @media (max-width: 767px) {
   :is(.tabela-caixa, .ficha-corpo, .flutua__corpo, .cartao, .detalhe__corpo) .tabela :is(td.col-acao, td.acao-na-linha, td.col-acoes) .linha { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--esp-8) var(--esp-16); }
 }
+
+/* ── Dossiê 2 (20/11) ─────────────────────────────────────────────────────────────────────────────────────────────────── */
+@media (max-width: 1023px) {
+  /* D054: o rótulo da barra de baixo cabe inteiro ("Consultório"): o item não gasta largura com folga lateral. */
+  .barra-app { padding-left: var(--seguro-esquerda); padding-right: var(--seguro-direita); }
+  .barra-app__item { padding: 0; }
+}
+@media (max-width: 767px) {
+  /* D055: no cartão da guia, o aviso (sem preço, pendência) e o prazo quebram linha em vez de cortar antes do código. */
+  .guias__lista :is(.linha-guia__meta, .linha-guia__convenio, .linha-guia__prazo), .linha-guia__estado .chip { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: break-word; }
+  .linha-guia__estado .chip { display: inline-block; height: auto; line-height: var(--linha-16); padding-block: var(--esp-4); }
+  /* D056: na Trilha do atendimento, o nome da etapa fica inteiro ("Documentos", não "D.") e o detalhe desce para a linha
+     de baixo; o contador ("6/6") e o selo nunca quebram. */
+  .trilha-viva .etapa__linha { grid-template-columns: var(--esp-16) minmax(0, 1fr) auto var(--esp-16); }
+  .trilha-viva .etapa__rot { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: normal; }
+  .trilha-viva .etapa__det { grid-column: 2 / -2; grid-row: 2; white-space: normal; overflow-wrap: break-word; }
+  .trilha-viva .trilha__contador, .trilha-viva .etapa__selo { flex: none; white-space: nowrap; overflow-wrap: normal; }
+}
+
+/* ── Dossiê 4 (UX) ───────────────────────────────────────────────────────────────────────────────────────────────────────
+   D023: a barra de cima mostra o título da tela aberta (TituloDaTela), inteiro: quebra em duas linhas, não corta ("Gui…").
+   D024: no celular a busca (Comando) é uma folha de tela cheia, com a borda segura; sem a dica "Esc" (não há teclado) e com
+   "Fechar" no lugar; cada resultado com 48 de toque e o apoio (o telefone) numa linha só. Combinado com o Design (20/11). */
+.comando__fechar { display: none; }
+@media (max-width: 767px) {
+  .barra-movel__titulo { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; line-height: var(--linha-14); }
+  .comando { padding-top: 0; align-items: stretch; }
+  .comando__caixa { width: 100%; max-width: 100%; height: var(--alt-tela-dinamica); border-radius: 0; display: flex; flex-direction: column;
+    padding-top: var(--seguro-topo); padding-left: var(--seguro-esquerda); padding-right: var(--seguro-direita); }
+  .comando__busca { padding: 0 var(--esp-16); }
+  .comando__busca kbd { display: none; }
+  .comando__fechar { display: inline-flex; flex: none; min-height: var(--controle-48); }
+  .comando__lista { flex: 1; max-height: none; padding-bottom: calc(var(--esp-8) + var(--seguro-base)); }
+  .comando__item { min-height: var(--controle-48); }
+  .comando__item > span:not(.suave) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .comando__item .suave { white-space: nowrap; }
+}

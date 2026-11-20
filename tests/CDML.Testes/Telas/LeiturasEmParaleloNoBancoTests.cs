@@ -69,7 +69,7 @@ public sealed class LeiturasEmParaleloNoBancoTests
     /// <summary>O que uma tela injeta sem ir ao banco (não precisa de escopo próprio).</summary>
     private static readonly HashSet<string> SemBanco =
     [
-        "IUsuarioAtual", "IRelogio", "Notificacoes", "Dialogos", "NavigationManager", "IJSRuntime", "ILogger`1",
+        "IUsuarioAtual", "IRelogio", "Notificacoes", "Dialogos", "NavigationManager", "IJSRuntime", "ILogger`1", "TituloDaTela",
     ];
 
     [Fact]

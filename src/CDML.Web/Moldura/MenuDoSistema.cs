@@ -79,7 +79,6 @@ public static class MenuDoSistema
             new("faturamento/guias", "Guias", "guia"),
             new("faturamento/autorizacoes", "Autorizações", "escudo", "autorizacoes"),
             new("faturamento/lotes", "Auditoria e lotes", "lote"),
-            new("faturamento/demonstrativos", "Demonstrativos", "arquivo", Fase2: true),
             new("faturamento/glosas", "Glosas e recursos", "atencao", "glosas"),
         ]),
         // A gestão (núcleo clínico, 18/11): o registro LGPD de quem leu o prontuário, só para quem tem a permissão.
@@ -177,7 +176,9 @@ public static class MenuDoSistema
         var abrem = grupo.Itens.Where(i => !i.Fase2).ToList();
         if (abrem.Count == 0) return [];
         if (grupo.Itens.Count == 1) return abrem;
-        return grupo.Itens.Any(i => i.Rotulo == grupo.Titulo) ? abrem : [];
+        // Só grupo pequeno (até 2 itens, como Início › Início e Recados) vira itens soltos. Grupo grande com um item de mesmo nome
+        // (Cadastros › Cadastros) continua grupo, com o título (D041, dossiê 20/11: os itens de Cadastros ficavam soltos no fim).
+        return grupo.Itens.Count <= MaximoDeSoltosNoTrilho && grupo.Itens.Any(i => i.Rotulo == grupo.Titulo) ? abrem : [];
     }
 
     /// <summary>

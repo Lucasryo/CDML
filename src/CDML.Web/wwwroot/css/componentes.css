@@ -112,6 +112,11 @@ p.num { white-space: normal; }
 .app--recolhida .nav { align-items: center; padding: var(--esp-16) var(--esp-4) 0; }
 .nav__texto { display: var(--nav-texto); }
 .nav__topo { display: flex; align-items: center; gap: var(--esp-8); min-height: var(--controle-40); }
+/* D038 (dossiê, 20/11): com o menu aberto, o logo inteiro (40 de altura, ~200 de largura) não deixava lugar ao sino e o selo
+   "11" caía em cima do "MÉDICO". O logo do menu aberto tem 32 de altura e encolhe se preciso; o sino nunca encolhe. */
+.app:not(.app--recolhida) .nav__topo .nav__marca { flex: 1 1 auto; min-width: 0; }
+.app:not(.app--recolhida) .nav__topo .nav__marca .nav__marca-assinatura { height: var(--controle-32); }
+.nav__topo > .central { flex: none; }
 .nav__marca { display: flex; align-items: center; gap: var(--esp-8); min-width: 0; color: var(--cor-texto); font: var(--tipo-nome); }
 .nav__marca:hover { text-decoration: none; }
 .nav__marca-nome { display: var(--nav-texto); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -158,12 +163,12 @@ p.num { white-space: normal; }
 .nav__itens { display: flex; flex-direction: column; gap: var(--esp-4); padding: var(--esp-4) 0 var(--esp-8) var(--esp-32); }
 /* Item: normal · hover (120 ms) · ativo (fundo lagoa clara, texto lagoa forte; sem faixa lateral) · com contagem · fase 2. */
 .nav__item, .nav__secao-cab--solto {
-  position: relative; display: flex; align-items: center; gap: var(--esp-8); height: var(--controle-32); padding: 0 var(--esp-8);
+  position: relative; display: flex; align-items: center; gap: var(--esp-8); min-height: var(--controle-32); padding: var(--esp-4) var(--esp-8);
   border-radius: var(--raio-8); color: var(--cor-nav-texto); font-weight: var(--peso-normal);
   transition: background-color var(--mov-120) var(--curva-padrao), color var(--mov-120) var(--curva-padrao);
 }
-.nav__secao-cab--solto { height: var(--controle-40); font-weight: var(--peso-medio); }
-.nav__item > span:first-of-type { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nav__secao-cab--solto { min-height: var(--controle-40); font-weight: var(--peso-medio); }
+.nav__item > span:first-of-type { flex: 1; min-width: 0; overflow-wrap: break-word; line-height: var(--linha-16); } /* D041: nome inteiro, em até duas linhas ("Primeira configuração", "Especialidades e exames") */
 .nav__item:hover { background: var(--cor-hover); color: var(--cor-texto); text-decoration: none; }
 .nav__item[aria-current="page"], .nav__secao-cab--solto[aria-current="page"] { background: var(--cor-acao-suave); color: var(--cor-acao-texto); font-weight: var(--peso-forte); }
 /* Sem faixa lateral (proibida pelo dono, 19/11: borda num lado de retângulo arredondado é sinal genérico de IA). O ativo é o
@@ -774,6 +779,11 @@ label.soltar:hover { border-color: var(--cor-acao); }
 @keyframes etapa-acende { from { background-size: 0 100%, auto; } }
 @media (prefers-reduced-motion: reduce) { .entrar__caixa, .etapas-entrada__passo::before { animation: none; } }
 /* Tela grande (1680 para cima): o formulário cresce para 480 e o título para 40, para não ficar perdido no branco. */
+/* D040 (dossiê, 20/11): em tela larga (1680 para cima) a linha da lista tinha 1600 px e o olho perdia o caminho do nome ao
+   valor. A página para em 1440 de largura e fica centrada; a grade da Agenda (vários profissionais lado a lado) continua larga. */
+@media not all and (max-width: 1679px) {
+  .app__conteudo > .pagina:not(:has(.grade-agenda)) { max-width: calc(var(--larg-720) * 2); margin-inline: auto; }
+}
 @media not all and (max-width: 1679px) {
   .entrar__vitrine { padding: var(--esp-64); }
   .entrar__caixa { width: var(--larg-480); gap: var(--esp-32); }

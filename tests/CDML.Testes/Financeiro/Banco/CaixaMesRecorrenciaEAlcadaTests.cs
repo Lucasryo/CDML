@@ -98,6 +98,12 @@ public class CaixaMesRecorrenciaEAlcadaTests
         // G16: a reabertura vai para a tela, não só para o histórico.
         meses.Single(m => m.Mes == 10).Reabertura.Should().NotBeNull();
         meses.Single(m => m.Mes == 10).Reabertura!.Motivo.Should().Be("Nota do fornecedor chegou atrasada");
+        // D053: a lista começa no mês do primeiro movimento; nada de um ano de meses "em aberto" antes do uso.
+        var primeiro = await a.Banco().Set<Movimento>().MinAsync(m => m.Data);
+        var doAno = await a.Servico<IServicoDeFechamentoDeMes>().ListarAsync(12);
+        doAno.Should().NotBeEmpty();
+        doAno.Should().OnlyContain(m => new DateOnly(m.Ano, m.Mes, 1) >= new DateOnly(primeiro.Year, primeiro.Month, 1));
+        doAno.Count.Should().BeLessThan(12);
     }
 
     [FatoComBanco]

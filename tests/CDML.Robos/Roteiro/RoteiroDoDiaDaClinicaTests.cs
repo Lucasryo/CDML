@@ -91,6 +91,10 @@ public sealed partial class RoteiroDoDiaDaClinicaTests(AmbienteDosRobos ambiente
             await Expect(ficha).ToBeHiddenAsync();
         });
 
+        // Feriado do calendário da clínica: a tela diz "é feriado… a clínica não atende" junto do dia (na janela de agendar ou na de
+        // encaixe). O texto vem de uma regra do domínio; aqui só se lê.
+        async Task<bool> EhFeriadoAsync() => await p.Locator("[role=dialog]").GetByText("é feriado").CountAsync() > 0;
+
         await Etapa("recepção agenda", async () =>
         {
             await Menu.IrAsync(s, "Recepção", "Agenda");
@@ -98,7 +102,7 @@ public sealed partial class RoteiroDoDiaDaClinicaTests(AmbienteDosRobos ambiente
             await p.GetByRole(AriaRole.Button, new() { Name = "Agendar", Exact = true }).ClickAsync();
             var agendar = Ajuda.Janela(p, "Agendar");
             await agendar.Locator("#ep-busca").FillAsync(nome);
-            await agendar.GetByRole(AriaRole.Listitem).Filter(new() { HasText = nome }).ClickAsync();
+            await agendar.GetByRole(AriaRole.Listbox, new() { Name = "Pacientes encontrados" }).GetByRole(AriaRole.Option).Filter(new() { HasText = nome }).ClickAsync();
             await Ajuda.EscolherAsync(agendar, "ag-profissional", "Lívia");
             await s.EsperarAsync();
             await Ajuda.EscolherAsync(agendar, "ag-tipo", "Consulta");
@@ -106,6 +110,14 @@ public sealed partial class RoteiroDoDiaDaClinicaTests(AmbienteDosRobos ambiente
             await agendar.Locator("#ag-data").FillAsync(Ajuda.Hoje.ToString("dd/MM/yyyy", Ajuda.PtBr));
             await agendar.Locator("#ag-data").PressAsync("Tab");
             await s.EsperarAsync();
+            // Feriado (do calendário da clínica): a tela recusa marcar hoje, e está certa ("20/11 é feriado…: a clínica não atende").
+            // Como a meia-noite, é etapa que não cabe hoje: segue com o particular que a prévia marcou (CI de 20/11/2026).
+            if (await EhFeriadoAsync())
+            {
+                await p.Keyboard.PressAsync("Escape");
+                throw new EtapaQueNaoCabeAgoraException($"hoje ({Ajuda.Hoje:dd/MM}) é feriado e a clínica não atende; segue com o particular que a prévia marcou");
+            }
+
             await agendar.Locator("[data-encaixe]").CheckAsync();
             await s.EsperarAsync();
             var encaixe = Ajuda.Janela(p, "Encaixar paciente");
@@ -122,6 +134,14 @@ public sealed partial class RoteiroDoDiaDaClinicaTests(AmbienteDosRobos ambiente
             await s.EsperarAsync();
             await Ajuda.EscolherAsync(encaixe, "ag-convenio", "Particular");
             await encaixe.GetByRole(AriaRole.Button, new() { Name = "Encaixar", Exact = true }).ClickAsync();
+            await s.EsperarAsync();
+            // A recusa do feriado vem do servidor, junto do dia, depois do clique.
+            if (await EhFeriadoAsync())
+            {
+                await p.Keyboard.PressAsync("Escape");
+                throw new EtapaQueNaoCabeAgoraException($"hoje ({Ajuda.Hoje:dd/MM}) é feriado e a clínica não atende; segue com o particular que a prévia marcou");
+            }
+
             await Expect(encaixe).ToBeHiddenAsync();
         }, "recepção cadastra");
 

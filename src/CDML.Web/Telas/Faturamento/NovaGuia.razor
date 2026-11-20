@@ -54,7 +54,7 @@
                 </Campo>
                 <div class="grade grade--2">
                     <Campo Rotulo="Convênio" Id="ng-convenio" Erro="@ErroDo("ConvenioId", "Convenio")" Dica="@(_doCadastro && _convenioId is not null ? "Veio do cadastro do paciente" : null)">
-                        <MenuDeChip Campo="true" Id="ng-convenio" Rotulo="Convênio" Opcoes="OpcoesDeConvenio()" Valor="@(_convenioId?.ToString())" ValorChanged="EscolherConvenioAsync" Vazio="O sistema não sabe" Erro="@(ErroDo("ConvenioId", "Convenio") is not null)" />
+                        <MenuDeChip Campo="true" Id="ng-convenio" Rotulo="Convênio" Opcoes="OpcoesDeConvenio()" Valor="@(_convenioId?.ToString())" ValorChanged="EscolherConvenioAsync" Vazio="@VazioDoConvenio()" Erro="@(ErroDo("ConvenioId", "Convenio") is not null)" />
                     </Campo>
                     <Campo Rotulo="Profissional que executou" Id="ng-profissional" Erro="@ErroDo("Profissional")">
                         <MenuDeChip Campo="true" Id="ng-profissional" Rotulo="Profissional que executou" Opcoes="OpcoesDeProfissional()" Valor="@ValorDoProfissional()" ValorChanged="EscolherProfissionalAsync" Vazio="Escolha quem atendeu" Erro="@(ErroDo("Profissional") is not null)" />
@@ -164,7 +164,7 @@
         {
             var podePronta = _conferencia is { PodeFicarPronta: true };
             <Botao Tipo="texto" OnClick="CancelarAsync" data-acao="cancelar">Cancelar</Botao>
-            <Botao Tipo="@(podePronta ? "secundario" : "principal")" OnClick="SalvarRascunhoAsync" Desabilitado="@(_guiaId is null || (_salvando && _feitoNoPe is null))" RotuloAoGravar="Salvando…"
+            <Botao Tipo="@(podePronta ? "secundario" : "principal")" OnClick="SalvarRascunhoAsync" Desabilitado="@(_salvando && _feitoNoPe is null)" RotuloAoGravar="Salvando…"
                    Feito="@(_feitoNoPe == "rascunho" ? "Rascunho salvo" : null)" data-acao="salvar-rascunho">Salvar rascunho</Botao>
             @if (podePronta) {<Botao Tipo="principal" OnClick="MarcarProntaAsync" Desabilitado="@(_salvando && _feitoNoPe is null)" RotuloAoGravar="Marcando…"
                                      Feito="@(_feitoNoPe == "pronta" ? "Pronta para baixar" : null)" data-acao="salvar-pronta">Marcar pronta</Botao>}
@@ -191,6 +191,8 @@
     private const string CodigoDaConsulta = "10101012";
 
     private TipoDeGuia _tipo = TipoDeGuia.Consulta;
+    // D049: antes do paciente, o campo diz o que fazer, não "O sistema não sabe".
+    private string VazioDoConvenio() => _pacienteId is null ? "Escolha o paciente primeiro" : "Escolha o convênio";
     private List<Opcao> _pacientes = [];
     private IReadOnlyList<ItemDeConvenio> _convenios = [];
     private IReadOnlyList<ProcedimentoDoConvenio> _procedimentos = [];
@@ -515,6 +517,7 @@
     private async Task SalvarAsync()
     {
         if (Dados() is not { } dados) return;
+
         _salvando = true;
         _falha = null;
         try
@@ -549,6 +552,19 @@
     private async Task SalvarRascunhoAsync()
     {
         if (_feitoNoPe is not null) return;
+        if (Dados() is null)
+        {
+            // D048: faltando paciente, convênio, profissional ou procedimento, o rascunho não fica mudo: todos os erros, de uma vez, junto do campo.
+            var erros = new Dictionary<string, string>();
+            if (_pacienteId is null) erros["PacienteId"] = "Escolha o paciente.";
+            if (_convenioId is null) erros["ConvenioId"] = "Escolha o convênio.";
+            if (string.IsNullOrWhiteSpace(_prof.Nome)) erros["Profissional"] = "Escolha o profissional que executou.";
+            if (!_itens.Any(i => !string.IsNullOrWhiteSpace(i.Codigo))) erros["Itens"] = "Escolha o procedimento.";
+            _resultado = ResultadoDaAcao.Recusado($"Nada foi gravado. Corrija {(erros.Count == 1 ? "o campo marcado" : $"os {erros.Count} campos marcados")}.", erros);
+            _falha = _resultado.Mensagem;
+            return;
+        }
+
         await SalvarAsync();
         if (_falha is null && _numero is { } n)
         {
@@ -605,6 +621,7 @@
         if (_falha is null) return null;
         if (_resultado is not { Erros.Count: > 0 } r) return _falha;
         var fora = r.Erros.Where(e => !CamposNaTela.Contains(e.Key)).Select(e => e.Value).ToList();
-        return fora.Count > 0 ? string.Join(" ", fora) : null;
+        // Os erros de campo ficam junto do campo; no alto, o resumo ("Nada foi gravado. Corrija os N campos"), como nos outros formulários.
+        return fora.Count > 0 ? string.Join(" ", fora) : r.Mensagem;
     }
 }

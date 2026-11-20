@@ -15,6 +15,15 @@
    guia gravam juntos no motor (ServicoDosExamesEmParceria); a tela só desenha e mostra a recusa junto do campo. Não ocupa a
    grade de ninguém da clínica. *@
 
+@* D050 (dossiê, 20/11): quando nenhum exame em parceria tem convênio ligado, a tela diz antes (e o botão fica parado dizendo por
+   quê), em vez de abrir o formulário e só recusar no fim. Quem configura ganha o atalho para ligar. *@
+@if (Impedimento is { } impedimento)
+{
+    <Aviso Tipo="atencao" data-sem-exame-para-pedir>
+        <ChildContent>@impedimento</ChildContent>
+        <Acao>@if (PodeConfigurar) {<Botao Tipo="texto" Compacto="true" Href="configuracao/especialidades" data-acao="ligar-convenios">Ligar os convênios</Botao>}</Acao>
+    </Aviso>
+}
 @switch (_lista.Estado)
 {
     case EstadoDaLeitura.Carregando when _lista.Dado is null:
@@ -29,7 +38,7 @@
         if (itens.Count == 0)
         {
             <EstadoVazio Titulo="Nenhum exame em parceria pedido" Texto="Não ocupa a agenda: o pedido já gera a guia para o parceiro.">
-                <Acoes>@if (PodePedir) {<Botao Tipo="principal" Icone="mais" OnClick="Abrir" data-acao="pedir-no-vazio">Pedir exame em parceria</Botao>}</Acoes>
+                <Acoes>@if (PodePedir) {<Botao Tipo="principal" Icone="mais" OnClick="Abrir" Desabilitado="@(Impedimento is not null)" Dica="@Impedimento" data-acao="pedir-no-vazio">Pedir exame em parceria</Botao>}</Acoes>
             </EstadoVazio>
             break;
         }
@@ -99,6 +108,19 @@
 @code {
     /// <summary>Quem usa o componente pode receber a contagem.</summary>
     [Parameter] public EventCallback<int> AoCarregar { get; set; }
+    /// <summary>D050: o motivo de não poder pedir (nenhum exame com convênio ligado), ou nulo; o botão do cabeçalho mostra e para.</summary>
+    [Parameter] public EventCallback<string?> AoSaberOImpedimento { get; set; }
+
+    private bool _examesLidos;
+
+    /// <summary>Por que não dá para pedir agora (os exames foram lidos e nenhum tem convênio ligado); nulo quando dá.</summary>
+    public string? Impedimento => _examesLidos && OpcoesDeExame().Count == 0
+        ? (_exames.Count == 0
+            ? "Nenhum exame em parceria cadastrado. A gerência cadastra em Cadastros › Especialidades e exames."
+            : $"Nenhum exame em parceria pode ser pedido: {Formato.Quantos(_exames.Count, "exame está", "exames estão")} sem convênio ligado. A gerência liga em Cadastros › Especialidades e exames.")
+        : null;
+
+    private bool PodeConfigurar => Usuario.Pode(CDML.Aplicacao.Cadastros.Especialidades.PermissoesDasEspecialidades.Configurar);
 
     private readonly Leitura<IReadOnlyList<PedidoEmParceriaNaTela>> _lista = new();
     private IReadOnlyList<TipoDeAtendimentoNaTela> _exames = [];
@@ -114,6 +136,12 @@
     {
         await _lista.CarregarAsync(ct => Servico.ListarAsync(ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Exames em parceria: pedidos não lidos"));
         if (_lista.Dado is { } l) await AoCarregar.InvokeAsync(l.Count);
+        try { _exames = (await Marcacao.TiposAsync()).Where(t => t.EmParceria).ToList(); _examesLidos = true; }
+        catch (OperationCanceledException) { throw; }
+#pragma warning disable CA1031 // sem a lista, a tela não afirma nada: o formulário ainda abre e explica
+        catch (Exception ex) { Log.LogWarning(ex, "Exames em parceria: exames não lidos"); _examesLidos = false; }
+#pragma warning restore CA1031
+        await AoSaberOImpedimento.InvokeAsync(Impedimento);
     }
 
     /// <summary>Abre o formulário (o botão do cabeçalho da página chama).</summary>
