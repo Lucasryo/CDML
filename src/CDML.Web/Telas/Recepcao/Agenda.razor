@@ -1570,7 +1570,10 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (_gradeDoDia.Dado is not null && _rolouAte != _dia && _form is null)
+        // Só rola quando a grade na tela já é a do dia aberto: na troca de dia pela seta, a grade velha ainda aparece
+        // enquanto a nova carrega, e rolar nela gastava a vez do dia novo (que ficava às 08:00).
+        if (_gradeDoDia.Dado is { } grade && _gradeDoDia.Estado != EstadoDaLeitura.Carregando
+            && grade.Inicio <= _dia && _dia <= grade.Fim && _rolouAte != _dia && _form is null)
         {
             _rolouAte = _dia;
             try { await JS.InvokeVoidAsync("cdml.irParaAgoraNaAgenda"); }

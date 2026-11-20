@@ -14,6 +14,10 @@ public class IniciaisTests
     [InlineData("Ana Souza da Silva", "AS")]
     [InlineData("Unimed", "UN")]
     [InlineData("Dr.", "?")]
+    [InlineData("Zé", "Z")]
+    [InlineData("Zé Ninguém", "ZN")]
+    [InlineData("Élcio Ávila", "ÉÁ")]
+    [InlineData("Íris", "ÍR")]
     public void Iniciais_pulam_o_titulo_antes_do_nome(string nome, string esperado)
     {
         TitulosDoPopout.Iniciais(nome).Should().Be(esperado);
