@@ -316,6 +316,11 @@
 
 @media (max-width: 1023px) {
   .evolucoes-mapa { grid-template-columns: minmax(0, 1fr); gap: var(--esp-16); }
+  /* A coluna da evolução fica estreita: o mapa pequeno vai acima da lista, e a linha quebra antes de espremer o texto. */
+  .exame-regioes__com-mapa { grid-template-columns: minmax(0, 1fr); }
+  .exame-regioes__com-mapa .folha-exame__mapa { justify-self: center; }
+  .exame-regioes > li { flex-wrap: wrap; }
+  .exame-regioes > li > .cresce { flex: 1 1 var(--larg-200); min-width: 0; }
 }
 @media (max-width: 767px) {
   .folha-exame { grid-template-columns: minmax(0, 1fr); }

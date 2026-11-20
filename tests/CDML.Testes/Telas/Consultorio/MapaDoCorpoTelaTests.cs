@@ -146,7 +146,8 @@ public class MapaDoCorpoTelaTests : ContextoDasTelas
         NaFila(t, () => t.Find("[data-exames-da-regiao=coracao] [data-acao=abrir-laudo]").Click());
         Esperar(t, () => t.FindAll("[data-laudo]").Count == 1);
         t.Find("[data-laudo]").TextContent.Should().Contain("Laudado por");
-        NaFila(t, () => t.Find("#laudo-da-regiao .flutua__fechar button").Click());
+        NaFila(t, () => t.FindAll("button").First(b => b.TextContent.Trim() == "Fechar").Click());
+        Esperar(t, () => t.FindAll("[data-laudo]").Count == 0);
 
         NaFila(t, () => t.Find("[data-exames-da-regiao=coracao] [data-acao=lancar-resultado]").Click());
         Esperar(t, () => t.FindAll("#lr-valor").Count == 1);

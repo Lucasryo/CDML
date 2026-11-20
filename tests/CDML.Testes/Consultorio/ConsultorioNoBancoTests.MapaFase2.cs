@@ -1,4 +1,6 @@
+using CDML.Aplicacao.Cadastros.Especialidades;
 using CDML.Aplicacao.Consultorio;
+using CDML.Aplicacao.Recepcao;
 using CDML.Dominio.Consultorio;
 using CDML.Dominio.Financeiro;
 using CDML.Dominio.Recepcao;
@@ -15,16 +17,18 @@ namespace CDML.Testes.Consultorio;
 /// </summary>
 public partial class ConsultorioNoBancoTests
 {
-    private static async Task<(TipoDeAtendimentoDaAgenda Eco, TipoDeAtendimentoDaAgenda Doppler)> ExamesNoMapaAsync(Cenario c)
+    /// <summary>O eco e o Doppler pelo cadastro de verdade (Configuração › Especialidades e exames), já ligados ao mapa.</summary>
+    private static async Task<(Guid Eco, Guid Doppler)> ExamesNoMapaAsync(Cenario c)
     {
-        var autor = new Autor(null, "Gerente Exemplo");
-        var eco = TipoDeAtendimentoDaAgenda.Criar("Ecocardiograma", TipoDeAgendamento.Exame, 30, null, null, null, autor, DateTimeOffset.UtcNow);
-        eco.DefinirNoMapa("coracao", "FE", "%", 54m, true, autor, DateTimeOffset.UtcNow);
-        var doppler = TipoDeAtendimentoDaAgenda.Criar("Doppler de carótidas", TipoDeAgendamento.Exame, 30, null, null, null, autor, DateTimeOffset.UtcNow);
-        doppler.DefinirNoMapa("carotidas", null, null, null, false, autor, DateTimeOffset.UtcNow);
-        c.A.Banco().AddRange(eco, doppler);
-        await c.A.Banco().SaveChangesAsync();
-        return (eco, doppler);
+        c.A.Usuario.Entrar("Gerente Exemplo", [PermissoesDasEspecialidades.Configurar]);
+        var marcacao = c.A.Servico<IServicoDaMarcacao>();
+        var eco = await marcacao.CriarTipoAsync(new DadosDoTipoDeAtendimento("Ecocardiograma", TipoDeAgendamento.Exame, 30, null, null, null,
+            Mapa: new ExameNoMapaDoCorpo("coracao", "FE", "%", 54m, true)));
+        eco.Sucesso.Should().BeTrue(eco.Mensagem);
+        var doppler = await marcacao.CriarTipoAsync(new DadosDoTipoDeAtendimento("Doppler de carótidas", TipoDeAgendamento.Exame, 30, null, null, null,
+            Mapa: new ExameNoMapaDoCorpo("carotidas")));
+        doppler.Sucesso.Should().BeTrue(doppler.Mensagem);
+        return (eco.Valor, doppler.Valor);
     }
 
     [FatoComBanco]
@@ -37,10 +41,11 @@ public partial class ConsultorioNoBancoTests
         Dra(c);
         var id = (await Atos(a).IniciarAsync(ag)).Valor;
 
-        (await Atos(a).PedirExameAsync(id, new PedidoDeExameInformado(doppler.Id, null, "Sopro carotídeo"))).Sucesso.Should().BeTrue();
+        var pedido = await Atos(a).PedirExameAsync(id, new PedidoDeExameInformado(doppler, null, "Sopro carotídeo"));
+        pedido.Sucesso.Should().BeTrue(pedido.Mensagem);
         foreach (var (meses, fe) in new[] { (-20, 58m), (-8, 64m), (-14, 61m) })
         {
-            var r = await Atos(a).RegistrarResultadoAsync(id, new ResultadoInformado(eco.Id, Hoje.AddMonths(meses), fe, $"FE {fe} %.", "Dr. Exemplo (fictício)"));
+            var r = await Atos(a).RegistrarResultadoAsync(id, new ResultadoInformado(eco, Hoje.AddMonths(meses), fe, $"FE {fe} %.", "Dr. Exemplo (fictício)"));
             r.Sucesso.Should().BeTrue(r.Mensagem);
         }
 
@@ -66,11 +71,11 @@ public partial class ConsultorioNoBancoTests
         Dra(c);
         var id = (await Atos(a).IniciarAsync(ag)).Valor;
 
-        var ruim = await Atos(a).RegistrarResultadoAsync(id, new ResultadoInformado(doppler.Id, Hoje.AddDays(1), 10m, " "));
-        ruim.Erros.Select(e => e.Campo).Should().BeEquivalentTo(["realizadoEm", "resumo", "valor"], "data no futuro, sem leitura e valor num exame sem medida");
+        var ruim = await Atos(a).RegistrarResultadoAsync(id, new ResultadoInformado(doppler, Hoje.AddDays(1), 10m, " "));
+        ruim.Erros.Select(e => e.Campo).Should().BeEquivalentTo(["realizadoEm", "resumo", "valor"], $"data no futuro, sem leitura e valor num exame sem medida ({ruim.Mensagem})");
 
         a.Usuario.Entrar("Master Exemplo", [.. DoProfissional, PermissoesDoConsultorio.VerTodos], Guid.NewGuid());
-        (await Atos(a).RegistrarResultadoAsync(id, new ResultadoInformado(eco.Id, Hoje, 60m, "FE 60 %."))).Mensagem.Should().Be(BaseDoConsultorio.FraseSemProfissional);
+        (await Atos(a).RegistrarResultadoAsync(id, new ResultadoInformado(eco, Hoje, 60m, "FE 60 %."))).Mensagem.Should().Be(BaseDoConsultorio.FraseSemProfissional);
         (await a.Banco().Set<ResultadoDeExame>().CountAsync()).Should().Be(0);
         (await Leituras(a).MapaDoPacienteAsync(id)).Should().NotBeNull("Master lê o mapa");
     }
@@ -80,7 +85,7 @@ public partial class ConsultorioNoBancoTests
     {
         var c = await CenarioAsync();
         await using var a = c.A;
-        var ag1 = await ChegouAsync(c, 9);
+        var ag1 = await ChegouAsync(c, 11);
         Dra(c);
         var antigo = (await Atos(a).IniciarAsync(ag1)).Valor;
         (await Atos(a).AvaliarRegiaoAsync(antigo, new AvaliacaoDaRegiao("carotidas", "Sopro carotídeo leve.", LadoDoCorpo.Esquerdo, EstadoDaRegiao.Acompanhar))).Sucesso.Should().BeTrue();
