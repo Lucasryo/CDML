@@ -28,16 +28,31 @@
    e "Pagar" e o menu ficavam um sobre o outro, deixando o cartão alto e vazio. Aqui o cartão tem duas linhas fixas, como num
    aplicativo de banco: quem (com a descrição) e o valor à direita; embaixo, o prazo e as ações. */
 @media (max-width: 767px) {
-  [data-lista-contas] .tabela tbody tr[data-linha] { display: grid; grid-template-columns: minmax(0, 1fr) max-content; grid-template-areas: "quem valor" "prazo acao";
+  [data-lista-contas] .tabela tbody tr[data-linha] { display: grid; grid-template-columns: minmax(0, 1fr) minmax(max-content, auto); grid-template-areas: "quem valor" "prazo acao";
     align-items: center; column-gap: var(--esp-16); row-gap: var(--esp-8); }
   /* O valor nunca encolhe nem é cortado (dono, 20/11, iPhone: "R$ 2.221,3…" passava da borda com um nome longo): coluna
      fixa à direita, sem quebra, algarismos de largura igual; quem cede é o nome e a descrição, com reticências. */
   [data-lista-contas] .tabela, [data-lista-contas] .tabela tbody, [data-lista-contas] .tabela tbody tr[data-linha] { max-width: 100%; min-width: 0; }
+  /* Nenhuma célula do cartão de conta herda o mínimo percentual do cartão genérico (min(100%, 128)): numa coluna max-content o
+     Safari resolve a porcentagem contra a própria coluna e erra a largura. O nome pode encolher até zero; o valor e a ação, nunca
+     abaixo do próprio conteúdo. */
+  [data-lista-contas] .tabela tbody tr[data-linha] > td { min-width: 0; }
+  [data-lista-contas] .tabela tbody tr[data-linha] > td.col-acao { min-width: max-content; }
   [data-lista-contas] .tabela tbody tr[data-linha] > td:nth-child(1) { grid-area: quem; min-width: 0; overflow: hidden; }
   [data-lista-contas] .tabela tbody tr[data-linha] > td:nth-child(1) :is(.pessoa, .celula, .celula > *) { min-width: 0; }
   [data-lista-contas] .tabela tbody tr[data-linha] > td:nth-child(1) :is(.forte, .celula__sub) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   [data-lista-contas] .tabela tbody tr[data-linha] > td:nth-child(2) { grid-area: valor; text-align: right; align-self: start; white-space: nowrap; font-variant-numeric: tabular-nums; }
-  [data-lista-contas] .tabela tbody tr[data-linha] > td:nth-child(2) .celula--num { align-items: flex-end; }
+  /* O miolo do valor sem flex e sem overflow: o Safari do iPhone media a largura intrínseca da célula pelo flex com filhos
+     "overflow: hidden" (de .celula) e dava à coluna menos que o valor; o valor passava da borda (dono, 20/11, v39). Texto
+     simples, em bloco, à direita: a largura da coluna é a do texto em qualquer navegador. */
+  [data-lista-contas] .tabela tbody tr[data-linha] > td:nth-child(2) .celula--num { display: block; max-width: none; text-align: right; }
+  [data-lista-contas] .tabela tbody tr[data-linha] > td:nth-child(2) .celula--num > span { display: block; overflow: visible; text-overflow: clip; white-space: nowrap; }
+  /* Dono, 20/11 10h45 (iPhone, v39): nas linhas de convênio (só "Receber" na ação) o valor ainda passava da borda: a coluna
+     da direita ficava com a largura da ação e o valor transbordava. A célula do valor nunca é mais estreita que o valor
+     (min-width: max-content vence o min/max-width percentual do cartão genérico); a coluna cresce e quem cede é o nome. */
+  [data-lista-contas] .tabela tbody tr[data-linha] > td:nth-child(2),
+  [data-lista-contas] .tabela tbody tr[data-linha] > td:nth-child(2) .celula--num,
+  [data-lista-contas] .tabela tbody tr[data-linha] > td:nth-child(2) .valor { min-width: max-content; max-width: none; flex: none; overflow: visible; }
   [data-lista-contas] .tabela tbody tr[data-linha] > td:nth-child(3) { grid-area: prazo; }
   /* O prazo fica como no computador: o selo e, embaixo, a data (lado a lado, a data encostava no "Pagar"). */
   [data-lista-contas] .tabela tbody tr[data-linha] > td:nth-child(3) { min-width: 0; }
