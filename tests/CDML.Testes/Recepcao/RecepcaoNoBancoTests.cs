@@ -87,6 +87,23 @@ public class RecepcaoNoBancoTests
     }
 
     [FatoComBanco]
+    public async Task Nome_vazio_volta_junto_com_os_outros_erros_e_nada_grava()
+    {
+        // D036 (dossiê 6): antes, a tela parava no nome vazio e o e-mail errado só aparecia depois que o nome estava certo.
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        var tela = new CDML.Web.Ligacoes.PacientesSobreOMotor(a.Servico<IServicoDePacientes>(), a.Servico<IServicoDeMescla>());
+        var juntos = await tela.SalvarAsync(null, Paciente(string.Empty) with { Email = "teste@" });
+        juntos.Ok.Should().BeFalse();
+        juntos.Erros.Keys.Should().BeEquivalentTo(["Nome", "Email"]);
+        juntos.Erro("Nome").Should().Be("Informe o nome completo, como no documento.");
+        juntos.Mensagem.Should().Be("Nada foi gravado. Corrija os campos marcados.");
+
+        var soONome = await tela.SalvarAsync(null, Paciente("  "));
+        (soONome.Ok, soONome.Erro("Nome")).Should().Be((false, "Informe o nome completo, como no documento."));
+    }
+
+    [FatoComBanco]
     public async Task Busca_pelo_nome_acha_com_ou_sem_acento()
     {
         // R6 (Bot Recepção, 19/11): a recepção digita "Joao" e "Antonio" sem acento.

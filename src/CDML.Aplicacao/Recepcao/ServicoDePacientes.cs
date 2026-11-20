@@ -458,7 +458,14 @@ public sealed class ServicoDePacientes(IDadosDoFinanceiro dados, IUsuarioAtual u
             }
         }
 
-        Tentar(() => Contraparte.Criar(TipoDeContraparte.Paciente, d.Nome, null, Agora));
+        if (string.IsNullOrWhiteSpace(d.Nome))
+        {
+            erros.Add(new ErroDeCampo("nome", "Informe o nome completo, como no documento."));
+        }
+        else
+        {
+            Tentar(() => Contraparte.Criar(TipoDeContraparte.Paciente, d.Nome, null, Agora));
+        }
         try
         {
             await ConferirCpfAsync(d.Cpf, proprio, ct).ConfigureAwait(false);
@@ -473,9 +480,16 @@ public sealed class ServicoDePacientes(IDadosDoFinanceiro dados, IUsuarioAtual u
         Tentar(() => rascunho.DefinirContato(null, d.Telefone, null));
         Tentar(() => rascunho.DefinirContato(null, null, d.Endereco));
         erros.AddRange(Paciente.ErrosDaFicha(Ficha(d), Hoje));
+        // Nome recusado para aqui, mesmo sozinho: sem nome não há homônimo a procurar (D036, dossiê 6: a tela manda o nome
+        // vazio para o serviço conferir o resto junto).
         if (erros.Count > 1)
         {
             throw new RegrasVioladasException(erros);
+        }
+
+        if (erros is [{ Campo: "nome" } soNome])
+        {
+            throw new RegraVioladaException(soNome.Frase, "nome");
         }
     }
 

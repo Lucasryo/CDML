@@ -133,6 +133,39 @@ public static class TelaCortada
     }
 
     /// <summary>
+    /// D010 (dossiê, onda 6): abaixo de 1024, todo link e botão visível tem alvo de 48 px ou mais na altura (e na largura,
+    /// quando não é texto corrido). Mede a caixa do elemento, como o médico mede no aparelho: a camada ::after não conta.
+    /// </summary>
+    public static async Task<IReadOnlyList<string>> AlvosPequenosAsync(IPage pagina)
+    {
+        ArgumentNullException.ThrowIfNull(pagina);
+        return await pagina.EvaluateAsync<string[]>(
+            """
+            () => {
+              const minimo = 47.5, saida = new Set();
+              const vis = e => { const r = e.getBoundingClientRect(); const s = getComputedStyle(e);
+                return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none' && !e.closest('[inert], [hidden], .so-leitor, [aria-hidden=true]')
+                  && r.bottom > 0 && r.top < innerHeight * 4 && r.right > 0 && r.left < innerWidth; };
+              for (const e of document.querySelectorAll('a[href], button:not([disabled]), [role=button], summary, label:has(> input[type=checkbox]), label:has(> input[type=radio])')) {
+                if (!vis(e)) continue;
+                if (e.closest('.nav[data-gaveta=fechada], .popout-fora, .veu, .veu-da-gaveta')) continue;
+                if (e.matches('.popout-fora, .veu, .veu-da-gaveta, .so-leitor')) continue;
+                // O bloco da grade da Agenda tem a altura do horário (20 min = 30 px): é a régua do tempo, não um botão solto.
+                if (e.closest('.grade-agenda') && e.matches('.detalhe-lugar__gatilho')) continue;
+                // O trecho da linha do tempo (Meu dia, Recepção) tem a largura da duração; a mesma ação está na lista embaixo, com 48.
+                if (e.matches('.trecho')) continue;
+                const r = e.getBoundingClientRect();
+                if (r.height < minimo) {
+                  const t = (e.getAttribute('aria-label') || e.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 40);
+                  saida.add(`alvo pequeno: "${t}" ${Math.round(r.width)}×${Math.round(r.height)} (${e.tagName.toLowerCase()}.${(e.className || '').toString().split(' ')[0]})`);
+                }
+              }
+              return [...saida].slice(0, 12);
+            }
+            """);
+    }
+
+    /// <summary>
     /// Por dentro (dono, 19/11/2026, capturas do iPhone): a página não rolava de lado, mas o conteúdo era espremido em colunas de
     /// 150 px (texto palavra por palavra), saía do cartão, encavalava na tabela ou deixava o pop-out rolando de lado. Mede:
     /// - texto que passa da caixa (cartão, pop-out, caixa da lista ou a área do conteúdo), fora de algo que rola de lado de propósito;

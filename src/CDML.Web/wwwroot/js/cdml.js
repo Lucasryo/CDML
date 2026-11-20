@@ -194,16 +194,32 @@
     irParaAgoraNaAgenda: function () {
       var grade = document.querySelector('.grade-agenda');
       if (!grade) return;
-      var alvo = grade.querySelector('[data-agora]');
-      if (!alvo) {
-        var blocos = Array.prototype.slice.call(grade.querySelectorAll('.grade-agenda__bloco'));
-        blocos.sort(function (a, b) { return a.getBoundingClientRect().top - b.getBoundingClientRect().top; });
-        alvo = blocos[0];
-      }
+      /* D029 (dossiê 6): os horários rolam DENTRO da grade (agenda.css, layout fixo), não na janela; rolar a janela deixava
+         a grade em 08:00. Rola a grade na vertical até o "agora" (ou o primeiro paciente) e, na horizontal, até a coluna do
+         primeiro paciente que ainda vem: no celular é um profissional por tela, e a primeira coluna pode estar vazia. */
+      var agora = grade.querySelector('[data-agora]');
+      var blocos = Array.prototype.slice.call(grade.querySelectorAll('.grade-agenda__bloco'));
+      blocos.sort(function (a, b) { return a.getBoundingClientRect().top - b.getBoundingClientRect().top; });
+      var limite = agora ? agora.getBoundingClientRect().top : -Infinity;
+      var proximo = blocos.filter(function (b) { return b.getBoundingClientRect().bottom >= limite; })[0] || blocos[0];
+      var alvo = agora || proximo;
       if (!alvo) return;
-      var topo = alvo.getBoundingClientRect().top + window.scrollY - Math.round(window.innerHeight / 3);
       var reduzido = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      window.scrollTo({ top: Math.max(0, topo), behavior: reduzido ? 'auto' : 'smooth' });
+      var g = grade.getBoundingClientRect();
+      var canto = grade.querySelector('.grade-agenda__canto');
+      var eixo = canto ? canto.getBoundingClientRect().width : 0;
+      var destino = { behavior: reduzido ? 'auto' : 'smooth' };
+      if (grade.scrollHeight > grade.clientHeight) {
+        destino.top = Math.max(0, grade.scrollTop + alvo.getBoundingClientRect().top - g.top - Math.round(grade.clientHeight / 3));
+      }
+      if (proximo && grade.scrollWidth > grade.clientWidth) {
+        var c = proximo.getBoundingClientRect();
+        if (c.left < g.left + eixo || c.right > g.right) destino.left = Math.max(0, grade.scrollLeft + c.left - g.left - eixo);
+      }
+      grade.scrollTo(destino);
+      /* Janela baixa (a grade no mínimo de 320 e a página rolando): a página também leva o alvo à vista. */
+      var rolador = grade.closest('.pagina');
+      if (rolador && rolador.scrollHeight > rolador.clientHeight) grade.scrollIntoView({ block: 'nearest', behavior: destino.behavior });
     },
     /* Recusa com campo marcado (QA do Design, 20/11): o foco vai ao primeiro campo com erro dentro da janela, e ele fica à vista
        (no celular, o e-mail ficava abaixo da dobra). Sem campo marcado, nada muda. */
@@ -361,5 +377,36 @@
     todas();
     new MutationObserver(todas).observe(document.body, { childList: true, subtree: true });
   });
+})();
+
+/* D065 (dossiê, onda 6): ao trocar de tela pela barra de baixo ou pelo menu, 1 a 3 s de tela parada sem sinal. Ao tocar num
+   link do aplicativo, a página ganha data-navegando (barra de progresso fina no alto, aria-busy no conteúdo) até a tela nova
+   desenhar (#conteudo muda) ou 8 s passarem. Uma vez, sem laço; com "reduzir movimento", a barra fica parada. */
+(function () {
+  var raiz = document.documentElement, relogio = 0, observador = null;
+  function parar() {
+    raiz.removeAttribute('data-navegando');
+    var c = document.getElementById('conteudo'); if (c) c.removeAttribute('aria-busy');
+    clearTimeout(relogio);
+    if (observador) { observador.disconnect(); observador = null; }
+  }
+  document.addEventListener('click', function (e) {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    var a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
+    if (!a || a.target === '_blank' || a.hasAttribute('download')) return;
+    if (!a.closest('.barra-app, .nav, .app__conteudo')) return;
+    var destino;
+    try { destino = new URL(a.href, location.href); } catch (x) { return; }
+    if (destino.origin !== location.origin || (destino.pathname === location.pathname && destino.search === location.search)) return;
+    raiz.setAttribute('data-navegando', '');
+    var c = document.getElementById('conteudo');
+    if (c) {
+      c.setAttribute('aria-busy', 'true');
+      observador = new MutationObserver(function () { setTimeout(parar, 120); });
+      observador.observe(c, { childList: true, subtree: true });
+    }
+    clearTimeout(relogio);
+    relogio = setTimeout(parar, 8000);
+  }, true);
 })();
 

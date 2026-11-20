@@ -241,6 +241,8 @@ public sealed class TodasAsTelasTests(AmbienteDosRobos ambiente) : RoboBase(ambi
                 problemas = [.. problemas, .. await TelaCortada.CortadoPelaJanelaAsync(s.Pagina)];
                 // No celular e no tablet: também nada espremido por dentro.
                 if (toque) problemas = [.. problemas, .. await TelaCortada.EspremidoPorDentroAsync(s.Pagina)];
+                // Abaixo de 1024: todo alvo com 48 px (D010).
+                if (largura < 1024) problemas = [.. problemas, .. await TelaCortada.AlvosPequenosAsync(s.Pagina)];
                 if (problemas.Count == 0)
                 {
                     continue;

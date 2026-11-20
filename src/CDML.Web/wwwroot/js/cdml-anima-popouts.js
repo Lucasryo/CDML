@@ -282,7 +282,11 @@
     if (!sai) return;
     var c = fantasma(el, pai, proximo);
     var t = TIPOS[tipo];
-    Promise.resolve(sai(c, t || el)).then(function () { c.remove(); }, function () { c.remove(); });
+    /* D063 (dossiê 6): a cópia SEMPRE sai, mesmo se a animação falhar ao começar ou nunca terminar (aba em segundo plano,
+       curva inválida). Antes, uma cópia presa deixava o "Novo paciente" com o erro velho por trás do formulário seguinte. */
+    var tirar = function () { clearTimeout(limite); if (c.isConnected) c.remove(); };
+    var limite = setTimeout(tirar, ms('--mov-320') + 500);
+    try { Promise.resolve(sai(c, t || el)).then(tirar, tirar); } catch (e) { tirar(); }
   }
 
   /* E2 · da espera ao dado: o conteúdo que toma o lugar do esqueleto aparece no lugar (200 ms), sem empurrar */
