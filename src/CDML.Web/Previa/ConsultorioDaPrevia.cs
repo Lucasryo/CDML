@@ -371,11 +371,12 @@ public sealed partial class ConsultorioDaPrevia
             if (RegioesDoCorpo.Achar(avaliacao.Regiao) is not { } regiao) return Task.FromResult(Campo("Regiao", "Escolha a região no mapa do corpo."));
             var erros = new Dictionary<string, string>();
             if (string.IsNullOrWhiteSpace(avaliacao.Achado)) erros["Achado"] = "Escreva o achado ou escolha uma frase pronta.";
+            if (avaliacao.Estado is null) erros["Estado"] = AchadoPorRegiao.FraseSemEstado;
             if (avaliacao.Lado is not null && !regiao.TemLado) erros["Lado"] = $"{regiao.Nome}: sem lado para escolher.";
             if (erros.Count > 0) return Task.FromResult(ResultadoDaAcao.Recusado("Nada foi gravado. Corrija o campo marcado.", erros));
             var id = r.Achados.TryGetValue(regiao.Chave, out var antes) ? antes.Id : Guid.NewGuid();
             r.Achados[regiao.Chave] = new AchadoPorRegiaoNaTela(id, regiao.Chave, regiao.Nome, regiao.Ordem, avaliacao.Achado!.Trim(), regiao.TemLado ? avaliacao.Lado : null,
-                avaliacao.Estado, string.IsNullOrWhiteSpace(avaliacao.Conduta) ? null : avaliacao.Conduta.Trim(), r.Profissional, relogio.Agora);
+                avaliacao.Estado!.Value, string.IsNullOrWhiteSpace(avaliacao.Conduta) ? null : avaliacao.Conduta.Trim(), r.Profissional, relogio.Agora);
             return Task.FromResult(ResultadoDaAcao.Feito("Região avaliada", id));
         }
 

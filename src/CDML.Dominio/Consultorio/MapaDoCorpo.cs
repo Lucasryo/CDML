@@ -75,6 +75,8 @@ public sealed class AchadoPorRegiao
     public const int AchadoMaximo = 500;
     public const int CondutaMaxima = 500;
 
+    public const string FraseSemEstado = "Escolha o estado: sem alteração, acompanhar ou alterado.";
+
     private AchadoPorRegiao()
     {
         Regiao = string.Empty;
@@ -109,7 +111,7 @@ public sealed class AchadoPorRegiao
 
     public string? AlteradoPorNome { get; private set; }
 
-    public static AchadoPorRegiao Registrar(AtendimentoClinico atendimento, string? regiao, string? achado, LadoDoCorpo? lado, EstadoDaRegiao estado, string? conduta,
+    public static AchadoPorRegiao Registrar(AtendimentoClinico atendimento, string? regiao, string? achado, LadoDoCorpo? lado, EstadoDaRegiao? estado, string? conduta,
         Autor autor, DateTimeOffset agora)
     {
         ArgumentNullException.ThrowIfNull(atendimento);
@@ -124,7 +126,7 @@ public sealed class AchadoPorRegiao
         return a;
     }
 
-    public void Alterar(AtendimentoClinico atendimento, string? achado, LadoDoCorpo? lado, EstadoDaRegiao estado, string? conduta, Autor autor, DateTimeOffset agora)
+    public void Alterar(AtendimentoClinico atendimento, string? achado, LadoDoCorpo? lado, EstadoDaRegiao? estado, string? conduta, Autor autor, DateTimeOffset agora)
     {
         ArgumentNullException.ThrowIfNull(atendimento);
         ArgumentNullException.ThrowIfNull(autor);
@@ -138,7 +140,7 @@ public sealed class AchadoPorRegiao
         AlteradoPorNome = autor.Nome;
     }
 
-    private void Preencher(AtendimentoClinico atendimento, RegiaoDoCorpo r, string? achado, LadoDoCorpo? lado, EstadoDaRegiao estado, string? conduta)
+    private void Preencher(AtendimentoClinico atendimento, RegiaoDoCorpo r, string? achado, LadoDoCorpo? lado, EstadoDaRegiao? estado, string? conduta)
     {
         if (atendimento.Finalizado)
         {
@@ -151,14 +153,15 @@ public sealed class AchadoPorRegiao
         if (string.IsNullOrEmpty(texto)) erros.Add(new ErroDeCampo("achado", "Escreva o achado ou escolha uma frase pronta."));
         else if (texto.Length > AchadoMaximo) erros.Add(new ErroDeCampo("achado", $"O achado tem até {AchadoMaximo} caracteres."));
         if (lado is { } l && (!r.TemLado || !Enum.IsDefined(l))) erros.Add(new ErroDeCampo("lado", $"{r.Nome}: sem lado para escolher."));
-        if (!Enum.IsDefined(estado)) erros.Add(new ErroDeCampo("estado", "Escolha: sem alteração, acompanhar ou alterado."));
+        // Sem estado pré-marcado (QA de Design, 20/11): "sem alteração" só quando o médico escolhe; em branco não grava.
+        if (estado is not { } est || !Enum.IsDefined(est)) erros.Add(new ErroDeCampo("estado", FraseSemEstado));
         var c = conduta?.Trim();
         if (c is { Length: > CondutaMaxima }) erros.Add(new ErroDeCampo("conduta", $"A conduta tem até {CondutaMaxima} caracteres."));
         if (erros.Count > 0) throw new RegrasVioladasException(erros);
 
         Achado = texto!;
         Lado = r.TemLado ? lado : null;
-        Estado = estado;
+        Estado = estado!.Value;
         Conduta = string.IsNullOrEmpty(c) ? null : c;
     }
 

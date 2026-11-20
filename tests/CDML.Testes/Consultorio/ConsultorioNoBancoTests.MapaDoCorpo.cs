@@ -49,6 +49,9 @@ public partial class ConsultorioNoBancoTests
         var vazio = await Atos(a).AvaliarRegiaoAsync(id, new AvaliacaoDaRegiao("coracao", " ", LadoDoCorpo.Direito, EstadoDaRegiao.Alterado));
         vazio.Erros.Select(e => e.Campo).Should().BeEquivalentTo(["achado", "lado"], "o coração não tem lado; todos os erros de uma vez");
         (await Atos(a).AvaliarRegiaoAsync(id, new AvaliacaoDaRegiao("joelho", "x", null, EstadoDaRegiao.Alterado))).Campo.Should().Be("regiao");
+        var semEstado = await Atos(a).AvaliarRegiaoAsync(id, new AvaliacaoDaRegiao("coracao", "Sopro sistólico.", null, null));
+        semEstado.Erros.Should().ContainSingle(e => e.Campo == "estado", "sem estado escolhido não afirma que está normal");
+        (await a.Banco().Set<AchadoPorRegiao>().CountAsync()).Should().Be(0, "sem estado não grava");
 
         (await Atos(a).AvaliarRegiaoAsync(id, new AvaliacaoDaRegiao("coracao", "Sopro sistólico.", null, EstadoDaRegiao.Acompanhar))).Sucesso.Should().BeTrue();
         (await Atos(a).FinalizarAsync(id, Evolucao())).Sucesso.Should().BeTrue();
