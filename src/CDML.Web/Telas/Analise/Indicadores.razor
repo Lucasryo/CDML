@@ -135,16 +135,16 @@
                     </div>
                 </div>
                 <div class="tabela-caixa"><div class="tabela-rolagem">
-                    <table class="tabela">
+                    <table class="tabela" data-tabela-rotulada>
                         <thead><tr><th scope="col">@(semanal ? "Semana" : "Mês")</th><th scope="col" class="num">Entrou</th><th scope="col" class="num">Meta</th><th scope="col" class="num">Sobre a meta</th><th scope="col" class="col-folga"><span class="so-leitor">Proporção</span></th></tr></thead>
                         <tbody>
                             @foreach (var f in fatias)
                             {
                                 <tr data-fatia-da-meta data-corrente="@(f.Corrente ? "sim" : null)">
                                     <td>@RotuloLongo(f)@if (f.Corrente) {<span class="t-12 suave"> · @(semanal ? "esta semana" : "este mês")</span>}</td>
-                                    <td class="num">@if (f.Futura) {<span class="suave">–</span>} else {<Valor Quantia="f.Realizado" />}</td>
-                                    <td class="num">@if (f.Meta is { } fm) {<Valor Quantia="fm" />} else {<span class="suave" data-fatia-sem-meta>Sem meta</span>}</td>
-                                    <td class="num forte" data-fatia-percentual>@(f.Percentual is { } fp ? $"{fp} %" : "–")</td>
+                                    <td class="num" data-rotulo="Entrou">@if (f.Futura) {<span class="suave">–</span>} else {<Valor Quantia="f.Realizado" />}</td>
+                                    <td class="num" data-rotulo="Meta">@if (f.Meta is { } fm) {<Valor Quantia="fm" />} else {<span class="suave" data-fatia-sem-meta>Sem meta</span>}</td>
+                                    <td class="num forte" data-fatia-percentual data-rotulo="Sobre a meta">@(f.Percentual is { } fp ? $"{fp} %" : "–")</td>
                                     <td class="col-folga">@if (f.Percentual is { } mp) {<Medidor Percentual="@Math.Min(100, mp)" Marca="f.EsperadoAteHoje" Tipo="@(mp >= 100 ? "entrada" : "")" Rotulo="@($"{RotuloLongo(f)}: {RotuloDaBarra(mp, f.EsperadoAteHoje)}")" />}</td>
                                 </tr>
                             }
@@ -171,16 +171,16 @@
                 <div><h2 id="ind-prazo">Em quantos dias cada convênio paga</h2>
                     <p class="suave t-12">Da baixa da guia no portal ao retorno registrado em Guias, nas guias com retorno @NoPeriodo(d.Intervalo). O combinado é o prazo do cadastro do convênio.</p></div>
                 <div class="tabela-caixa"><div class="tabela-rolagem">
-                    <table class="tabela">
+                    <table class="tabela" data-tabela-rotulada>
                         <thead><tr><th scope="col">Convênio</th><th scope="col" class="num">Guias</th><th scope="col" class="num">Combinado</th><th scope="col" class="num">Real</th><th scope="col" class="col-folga">Real contra o combinado</th></tr></thead>
                         <tbody>
                             @foreach (var c in cv.Convenios)
                             {
                                 <tr data-prazo-do-convenio>
                                     <td><a href="@($"configuracao/convenios?convenio={c.ConvenioId}")">@c.Nome</a></td>
-                                    <td class="num">@c.GuiasComRetorno</td>
-                                    <td class="num">@Formato.Quantos(c.PrazoCombinadoEmDias, "dia", "dias")</td>
-                                    <td class="num forte" data-prazo-real>@Formato.Quantos(c.PrazoRealEmDias, "dia", "dias")</td>
+                                    <td class="num" data-rotulo="Guias">@c.GuiasComRetorno</td>
+                                    <td class="num" data-rotulo="Combinado">@Formato.Quantos(c.PrazoCombinadoEmDias, "dia", "dias")</td>
+                                    <td class="num forte" data-prazo-real data-rotulo="Real">@Formato.Quantos(c.PrazoRealEmDias, "dia", "dias")</td>
                                     <td class="col-folga"><Celula Sub="@Atraso(c)"><Medidor Percentual="@(c.PrazoRealEmDias * 100 / maiorPrazo)" Marca="@(c.PrazoCombinadoEmDias * 100 / maiorPrazo)" Tipo="@(c.Atraso > 0 ? "atencao" : "entrada")" Rotulo="@($"{c.Nome}: {c.PrazoRealEmDias} dias reais, {c.PrazoCombinadoEmDias} combinados")" /></Celula></td>
                                 </tr>
                             }

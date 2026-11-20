@@ -56,16 +56,16 @@
             @if (d.PorProfissional.Count > 0)
             {
                 <div class="tabela-caixa"><div class="tabela-rolagem">
-                    <table class="tabela" data-por-profissional>
+                    <table class="tabela" data-por-profissional data-tabela-rotulada>
                         <thead><tr><th scope="col">Profissional</th><th scope="col" class="num">Atendidos</th><th scope="col" class="num">Faltas</th><th scope="col" class="num">Recebido</th></tr></thead>
                         <tbody>
                             @foreach (var p in d.PorProfissional.OrderByDescending(p => p.Atendimentos).ThenBy(p => p.Nome, StringComparer.Ordinal))
                             {
                                 <tr data-profissional>
                                     <td>@p.Nome</td>
-                                    <td class="num forte">@p.Atendimentos.ToString("N0", Formato.PtBr)</td>
-                                    <td class="num"><Celula Sub="@(p.TaxaDeFaltas is { } t ? $"{t.ToString("0.0", Formato.PtBr)}%" : null)">@p.Faltas.ToString("N0", Formato.PtBr)</Celula></td>
-                                    <td class="num"><Valor Quantia="p.Recebido" /></td>
+                                    <td class="num forte" data-rotulo="Atendidos">@p.Atendimentos.ToString("N0", Formato.PtBr)</td>
+                                    <td class="num" data-rotulo="Faltas"><Celula Sub="@(p.TaxaDeFaltas is { } t ? $"{t.ToString("0.0", Formato.PtBr)}%" : null)">@p.Faltas.ToString("N0", Formato.PtBr)</Celula></td>
+                                    <td class="num" data-rotulo="Recebido"><Valor Quantia="p.Recebido" /></td>
                                 </tr>
                             }
                         </tbody>
