@@ -20,6 +20,10 @@ internal sealed class MapeamentoDoProblemaDoPaciente : IEntityTypeConfiguration<
         b.Property(p => p.RegistradoPorNome).HasMaxLength(200).IsRequired();
         b.Property(p => p.AlteradoPorNome).HasMaxLength(200);
         b.Property(p => p.MotivoDoEngano).HasMaxLength(ProblemaDoPaciente.MotivoMaximo);
+        // Painel do paciente (fase 2, v48): CID, início e acompanhar do problema. A migração é gerada na rodada.
+        b.Property(p => p.Cid).HasMaxLength(10);
+        b.Property(p => p.Desde);
+        b.Property(p => p.Acompanhar).IsRequired();
         b.Ignore(p => p.AlergiaAtiva);
         b.HasIndex(p => p.PacienteId);
         Convencoes.Versionar(b);

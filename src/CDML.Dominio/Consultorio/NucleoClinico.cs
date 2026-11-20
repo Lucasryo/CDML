@@ -42,9 +42,19 @@ public sealed class ProblemaDoPaciente
 
     public string? MotivoDoEngano { get; private set; }
 
+    /// <summary>O CID-10 do problema, quando o médico informa (painel do paciente, fase 2). Só para problema.</summary>
+    public string? Cid { get; private set; }
+
+    /// <summary>Desde quando o paciente tem o problema, informado pelo médico (nunca deduzido do registro). Só para problema.</summary>
+    public DateOnly? Desde { get; private set; }
+
+    /// <summary>O médico pediu para acompanhar (selo "acompanhar" no painel). Só para problema.</summary>
+    public bool Acompanhar { get; private set; }
+
     public bool AlergiaAtiva => Tipo == TipoDeProblema.Alergia && Situacao == SituacaoDoProblema.Ativo;
 
-    public static ProblemaDoPaciente Registrar(Guid pacienteId, TipoDeProblema tipo, string? descricao, GravidadeDaAlergia? gravidade, Autor autor, DateTimeOffset agora)
+    public static ProblemaDoPaciente Registrar(Guid pacienteId, TipoDeProblema tipo, string? descricao, GravidadeDaAlergia? gravidade, Autor autor, DateTimeOffset agora,
+        string? cid = null, DateOnly? desde = null, bool acompanhar = false)
     {
         ArgumentNullException.ThrowIfNull(autor);
         if (!Enum.IsDefined(tipo))
@@ -59,11 +69,32 @@ public sealed class ProblemaDoPaciente
 
         var d = RegrasDoConsultorio.Texto(descricao, DescricaoMaxima, "descricao", "A descrição")
             ?? throw new RegraVioladaException(tipo == TipoDeProblema.Alergia ? "Diga a que o paciente é alérgico (por exemplo: dipirona)." : "Descreva o problema.", "descricao");
+        var (c, desdeConferido) = ConferirDetalhes(tipo, cid, desde, acompanhar, DateOnly.FromDateTime(agora.Date));
         return new ProblemaDoPaciente
         {
             Id = Guid.NewGuid(), PacienteId = pacienteId, Tipo = tipo, Descricao = d, Gravidade = gravidade, Situacao = SituacaoDoProblema.Ativo,
-            RegistradoEm = agora, RegistradoPorNome = autor.Nome,
+            RegistradoEm = agora, RegistradoPorNome = autor.Nome, Cid = c, Desde = desdeConferido, Acompanhar = acompanhar,
         };
+    }
+
+    /// <summary>
+    /// O CID, o "desde" e o "acompanhar" valem só para problema; o CID no formato CID-10 (J06.9) e o "desde" nunca depois de hoje.
+    /// Um lugar só para o banco e para a prévia.
+    /// </summary>
+    public static (string? Cid, DateOnly? Desde) ConferirDetalhes(TipoDeProblema tipo, string? cid, DateOnly? desde, bool acompanhar, DateOnly hoje)
+    {
+        if (tipo != TipoDeProblema.Problema && (!string.IsNullOrWhiteSpace(cid) || desde is not null || acompanhar))
+        {
+            throw new RegraVioladaException("CID, início e acompanhar valem só para problema.", "tipo");
+        }
+
+        var c = RegrasDoConsultorio.Cid(cid);
+        if (desde is { } dd && dd > hoje)
+        {
+            throw new RegraVioladaException("O início não pode ser depois de hoje: confira a data.", "desde");
+        }
+
+        return (c, desde);
     }
 
     public void Resolver(Autor autor, DateTimeOffset agora)
