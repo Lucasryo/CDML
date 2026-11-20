@@ -230,7 +230,7 @@ public sealed class LigacoesSobreOMotorTests
         conferencia.Itens.Should().NotBeEmpty();
         conferencia.ConteudoDoPacote.Should().NotBeEmpty("a página do pacote mostra o que vai no arquivo");
         var meses = await fechamento.MesesAsync();
-        meses.Should().HaveCount(12);
+        meses.Should().NotBeEmpty().And.HaveCountLessThanOrEqualTo(12, "D053: só desde o primeiro movimento");
         (meses[0].Ano, meses[0].Mes).Should().Be((hoje.Year, hoje.Month), "do mais recente ao mais antigo");
         var cadastros = new CadastrosSobreOMotor(a.Servico<IServicoDeCadastrosFinanceiros>(), a.Servico<IServicoDeContrapartes>(), a.Relogio, Vazio);
         (await cadastros.ContasAsync()).Should().ContainSingle(c => c.Nome == "Banco Pioneiro");
