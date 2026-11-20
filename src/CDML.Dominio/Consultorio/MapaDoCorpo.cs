@@ -168,3 +168,70 @@ public sealed class AchadoPorRegiao
     private static RegiaoDoCorpo ConferirRegiao(string? regiao) =>
         RegioesDoCorpo.Achar(regiao) ?? throw new RegraVioladaException("Escolha a região no mapa do corpo.", "regiao");
 }
+
+/// <summary>
+/// O resultado de um exame do paciente, ligado ao órgão pelo tipo de exame do cadastro (fase 2 do mapa do corpo): a data em que
+/// foi feito, quem laudou, a leitura (resumo do laudo) e, quando o tipo dá número, o valor que entra na série do gráfico.
+/// Não se apaga nem muda: um resultado novo é outro registro.
+/// </summary>
+public sealed class ResultadoDeExame
+{
+    public const int ResumoMaximo = 1000;
+    public const int LaudadoPorMaximo = 200;
+
+    private ResultadoDeExame()
+    {
+        Resumo = string.Empty;
+        RegistradoPorNome = string.Empty;
+    }
+
+    public Guid Id { get; private set; }
+
+    public Guid PacienteId { get; private set; }
+
+    /// <summary>O tipo de exame do cadastro (TipoDeAtendimentoDaAgenda), que diz a região e a medida.</summary>
+    public Guid TipoDeExameId { get; private set; }
+
+    /// <summary>O atendimento em que foi lançado, quando há.</summary>
+    public Guid? AtendimentoId { get; private set; }
+
+    public DateOnly RealizadoEm { get; private set; }
+
+    public decimal? Valor { get; private set; }
+
+    public string Resumo { get; private set; }
+
+    /// <summary>Quem assinou o laudo (pode ser de fora da clínica). Nulo: quem lançou.</summary>
+    public string? LaudadoPor { get; private set; }
+
+    public DateTimeOffset RegistradoEm { get; private set; }
+
+    public string RegistradoPorNome { get; private set; }
+
+    public static ResultadoDeExame Registrar(Guid pacienteId, Recepcao.TipoDeAtendimentoDaAgenda tipo, Guid? atendimentoId, DateOnly? realizadoEm, decimal? valor,
+        string? resumo, string? laudadoPor, Autor autor, DateTimeOffset agora, DateOnly hoje)
+    {
+        ArgumentNullException.ThrowIfNull(tipo);
+        ArgumentNullException.ThrowIfNull(autor);
+        var erros = new List<ErroDeCampo>();
+        if (tipo.RegiaoDoCorpo is null) erros.Add(new ErroDeCampo("exame", "Este exame não está ligado a uma região do corpo no cadastro."));
+        if (realizadoEm is not { } data) erros.Add(new ErroDeCampo("realizadoEm", "Diga a data do exame."));
+        else if (data > hoje) erros.Add(new ErroDeCampo("realizadoEm", "A data do exame não pode ser depois de hoje."));
+        var texto = resumo?.Trim();
+        if (string.IsNullOrEmpty(texto)) erros.Add(new ErroDeCampo("resumo", "Escreva a leitura do laudo (o resumo)."));
+        else if (texto.Length > ResumoMaximo) erros.Add(new ErroDeCampo("resumo", $"A leitura tem até {ResumoMaximo} caracteres."));
+        if (valor is not null && tipo.MedidaDaSerie is null) erros.Add(new ErroDeCampo("valor", "Este exame não tem medida em número no cadastro."));
+        if (valor is < 0 or > 100000) erros.Add(new ErroDeCampo("valor", "Confira o valor."));
+        var por = laudadoPor?.Trim();
+        if (por is { Length: > LaudadoPorMaximo }) erros.Add(new ErroDeCampo("laudadoPor", $"O nome tem até {LaudadoPorMaximo} caracteres."));
+        if (erros.Count > 0) throw new RegrasVioladasException(erros);
+        return new ResultadoDeExame
+        {
+            Id = Guid.NewGuid(), PacienteId = pacienteId, TipoDeExameId = tipo.Id, AtendimentoId = atendimentoId, RealizadoEm = realizadoEm!.Value, Valor = valor,
+            Resumo = texto!, LaudadoPor = string.IsNullOrEmpty(por) ? null : por, RegistradoEm = agora, RegistradoPorNome = autor.Nome,
+        };
+    }
+
+    /// <summary>Só pela mescla de cadastros duplicados.</summary>
+    public void TransferirPaciente(Guid pacienteId) => PacienteId = pacienteId;
+}

@@ -46,6 +46,14 @@ public sealed class ConsultorioSobreOMotor(IServicoDoConsultorio servico, IConsu
             : new FinalizacaoNaTela(Acao(r, string.Empty), null);
     }
 
+    public Task<MapaDoPaciente?> MapaDoPacienteAsync(Guid atendimentoId, CancellationToken ct = default) => consultas.MapaDoPacienteAsync(atendimentoId, ct);
+
+    public async Task<ResultadoDaAcao> RegistrarResultadoAsync(Guid atendimentoId, ResultadoInformado resultado, CancellationToken ct = default)
+    {
+        var r = await servico.RegistrarResultadoAsync(atendimentoId, resultado, ct);
+        return Acao(r, "Resultado lançado", r.Sucesso ? r.Valor : null);
+    }
+
     public async Task<ResultadoDaAcao> AvaliarRegiaoAsync(Guid atendimentoId, AvaliacaoDaRegiao avaliacao, CancellationToken ct = default)
     {
         var r = await servico.AvaliarRegiaoAsync(atendimentoId, avaliacao, ct);

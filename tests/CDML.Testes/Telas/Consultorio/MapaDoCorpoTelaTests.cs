@@ -31,7 +31,7 @@ public class MapaDoCorpoTelaTests : ContextoDasTelas
     private IRenderedComponent<Atendimento> AbrirOMapa(Guid id)
     {
         var t = RenderComponent<Atendimento>(p => p.Add(a => a.Id, id));
-        Esperar(t, () => t.FindAll("[data-abas-do-atendimento] [role=tab]").Count == 2);
+        Esperar(t, () => t.FindAll("[data-abas-do-atendimento] [role=tab]").Count == 3);
         NaFila(t, () => t.FindAll("[data-abas-do-atendimento] [role=tab]")[1].Click());
         Esperar(t, () => t.FindAll("[data-mapa-do-corpo]").Count == 1);
         return t;
@@ -86,6 +86,8 @@ public class MapaDoCorpoTelaTests : ContextoDasTelas
         t.Find("[data-regiao-escolhida=coracao] [data-achado]").TextContent.Should().Contain("Sopro sistólico.");
         t.FindAll("[data-acao=avaliar-regiao]").Should().BeEmpty("Master e Gerente só leem");
         t.FindAll("[data-so-leitura]").Should().ContainSingle();
+        Esperar(t, () => t.FindAll("[data-exames-da-regiao=coracao] [data-ultimo-exame]").Count == 1);
+        t.FindAll("[data-acao=lancar-resultado]").Should().BeEmpty("Master lê os exames, não lança");
     }
 
     [Fact]
@@ -123,5 +125,71 @@ public class MapaDoCorpoTelaTests : ContextoDasTelas
         Esperar(t, () => t.FindAll("[data-evolucao]").Count == 1);
         t.FindAll("[data-abas-do-atendimento]").Should().BeEmpty();
         t.FindAll("[data-exame-por-regiao]").Should().BeEmpty();
+    }
+    [Fact]
+    public async Task A_regiao_mostra_o_ultimo_exame_a_serie_com_referencia_e_lanca_resultado()
+    {
+        var id = await AtendimentoAbertoAsync();
+        var t = AbrirOMapa(id);
+        Esperar(t, () => t.FindAll("[data-exames-da-regiao=corpo]").Count == 1);
+        t.Find("[data-exames-da-regiao=corpo] [data-serie=Glicemia]").TextContent.Should().Contain("162").And.Contain("acima da referência");
+        t.Find("[data-regiao=coracao]").TextContent.Should().Contain("exame", "o ponto do órgão diz que tem exame e a data");
+
+        NaFila(t, () => t.Find("[data-regiao=coracao]").Click());
+        Esperar(t, () => t.FindAll("[data-exames-da-regiao=coracao] [data-ultimo-exame]").Count == 1);
+        t.Find("[data-ultimo-exame]").TextContent.Should().Contain("Ecocardiograma").And.Contain("Dr. Paulo Nunes (fictício)");
+        var fe = t.Find("[data-serie=FE]");
+        fe.TextContent.Should().Contain("64").And.Contain("dentro da referência").And.Contain("Referência 54");
+        t.FindAll("[data-serie=FE] .serie__ponto").Should().HaveCount(3);
+        t.FindAll("[data-serie=FE] .serie__referencia").Should().ContainSingle("a linha de referência");
+
+        NaFila(t, () => t.Find("[data-exames-da-regiao=coracao] [data-acao=abrir-laudo]").Click());
+        Esperar(t, () => t.FindAll("[data-laudo]").Count == 1);
+        t.Find("[data-laudo]").TextContent.Should().Contain("Laudado por");
+        NaFila(t, () => t.Find("#laudo-da-regiao .flutua__fechar button").Click());
+
+        NaFila(t, () => t.Find("[data-exames-da-regiao=coracao] [data-acao=lancar-resultado]").Click());
+        Esperar(t, () => t.FindAll("#lr-valor").Count == 1);
+        NaFila(t, () => t.Find("[data-acao=salvar-resultado]").Click());
+        Esperar(t, () => t.Markup.Contains("Diga a data do exame.", StringComparison.Ordinal));
+        NaFila(t, () => t.Find("#lr-data").Input("2026-10-01"));
+        NaFila(t, () => t.Find("#lr-valor").Input("66"));
+        NaFila(t, () => t.Find("#lr-resumo").Input("FE 66 %, normal."));
+        NaFila(t, () => t.Find("[data-acao=salvar-resultado]").Click());
+        Esperar(t, () => t.FindAll("[data-serie=FE] .serie__ponto").Count == 4);
+    }
+
+    [Fact]
+    public async Task A_aba_Evolucoes_acende_as_regioes_do_dia_e_abre_no_mapa_so_leitura()
+    {
+        var id = await AtendimentoAbertoAsync();
+        var t = RenderComponent<Atendimento>(p => p.Add(a => a.Id, id));
+        Esperar(t, () => t.FindAll("[data-abas-do-atendimento] [role=tab]").Count == 3);
+        NaFila(t, () => t.FindAll("[data-abas-do-atendimento] [role=tab]")[2].Click());
+        Esperar(t, () => t.FindAll("[data-evolucao-antiga]").Count == 2);
+        NaFila(t, () => t.FindAll("[data-evolucao-antiga]")[1].Click());
+        Esperar(t, () => t.FindAll("[data-dia-escolhido]").Count == 1);
+        t.FindAll("[data-achado-antigo]").Select(x => x.GetAttribute("data-achado-antigo")).Should().Equal("carotidas", "figado");
+        t.Find("[data-dia-escolhido] [data-ponto=carotidas]").TextContent.Should().Be("1", "o mapa pequeno acende e numera as regiões daquele dia");
+
+        NaFila(t, () => t.Find("[data-acao=ver-no-mapa-3d]").Click());
+        Esperar(t, () => t.FindAll("[data-historico-no-mapa]").Count == 1);
+        NaFila(t, () => t.Find("[data-regiao=carotidas]").Click());
+        t.Find("[data-regiao-escolhida=carotidas] [data-achado]").TextContent.Should().Contain("Sopro carotídeo leve.");
+        t.FindAll("[data-acao=avaliar-regiao]").Should().BeEmpty("o mapa de outro dia é só leitura");
+        t.FindAll("[data-acao=lancar-resultado]").Should().BeEmpty();
+        NaFila(t, () => t.Find("[data-acao=voltar-ao-de-hoje]").Click());
+        Esperar(t, () => t.FindAll("[data-historico-no-mapa]").Count == 0);
+    }
+
+    [Fact]
+    public async Task O_exame_por_regiao_da_evolucao_tem_o_mapa_pequeno_numerado()
+    {
+        var id = await AtendimentoAbertoAsync();
+        (await Servico.AvaliarRegiaoAsync(id, new AvaliacaoDaRegiao("coracao", "Sopro sistólico.", null, EstadoDaRegiao.Acompanhar))).Ok.Should().BeTrue();
+        var t = RenderComponent<Atendimento>(p => p.Add(a => a.Id, id));
+        Esperar(t, () => t.FindAll("[data-exame-por-regiao] [data-mapa-parado]").Count == 1);
+        t.Find("[data-exame-por-regiao] [data-ponto=coracao]").TextContent.Should().Be("1");
+        t.Find("[data-exame-por-regiao] .regiao-numero").TextContent.Should().Be("1");
     }
 }

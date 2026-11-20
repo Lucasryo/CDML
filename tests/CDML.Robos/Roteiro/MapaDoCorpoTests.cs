@@ -18,6 +18,9 @@ public sealed class MapaDoCorpoTests(AmbienteDosRobos ambiente) : RoboBase(ambie
     public Task Mapa_do_corpo_inteiro_em_1024() => PassarAsync(1024, 768, false);
 
     [FatoDoRoteiro]
+    public Task Mapa_do_corpo_inteiro_no_tablet() => PassarAsync(768, 1024, true);
+
+    [FatoDoRoteiro]
     public Task Mapa_do_corpo_inteiro_no_celular() => PassarAsync(390, 844, true);
 
     private async Task PassarAsync(int largura, int altura, bool toque)
@@ -81,6 +84,29 @@ public sealed class MapaDoCorpoTests(AmbienteDosRobos ambiente) : RoboBase(ambie
             await Expect(janela).ToHaveCountAsync(0);
             await Expect(p.Locator("main [data-regiao-escolhida=coracao] [data-achado]")).ToBeVisibleAsync();
             await ConferirAsync("Mapa coracao avaliado");
+
+            s.Passo("Fase 2: último exame e série do coração");
+            await Expect(p.Locator("main [data-exames-da-regiao=coracao] [data-ultimo-exame]")).ToBeVisibleAsync();
+            await Expect(p.Locator("main [data-exames-da-regiao=coracao] [data-serie=FE]")).ToBeVisibleAsync();
+            await p.Locator("main [data-exames-da-regiao=coracao]").ScrollIntoViewIfNeededAsync();
+            await ConferirAsync("Mapa coracao exame e serie");
+            await p.Locator("main [data-exames-da-regiao=coracao] [data-acao=abrir-laudo]").ClickAsync();
+            await Expect(p.Locator(".sobreposto .modal [data-laudo]")).ToBeVisibleAsync();
+            await ConferirAsync("Abrir laudo");
+            await p.Keyboard.PressAsync("Escape");
+            await Expect(p.Locator(".sobreposto .modal")).ToHaveCountAsync(0);
+
+            s.Passo("Fase 2: aba Evoluções acende as regiões do dia");
+            await p.Locator("main [data-abas-do-atendimento] [role=tab]", new() { HasText = "Evoluções" }).ClickAsync();
+            await Expect(p.Locator("main [data-evolucao-antiga]").First).ToBeVisibleAsync();
+            await p.Locator("main [data-evolucao-antiga]").Nth(1).ClickAsync();
+            await Expect(p.Locator("main [data-dia-escolhido] [data-mapa-parado]")).ToBeVisibleAsync();
+            await ConferirAsync("Evolucoes dia escolhido");
+            await p.Locator("main [data-acao=ver-no-mapa-3d]").ClickAsync();
+            await Expect(p.Locator("main [data-historico-no-mapa]")).ToBeVisibleAsync();
+            await ConferirAsync("Evolucao antiga no mapa 3D");
+            await p.Locator("main [data-acao=voltar-ao-de-hoje]").ClickAsync();
+            await Expect(p.Locator("main [data-historico-no-mapa]")).ToHaveCountAsync(0);
 
             s.Passo("Exame por região na evolução");
             await p.Locator("main [data-abas-do-atendimento] [role=tab]").First.ClickAsync();

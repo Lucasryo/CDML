@@ -39,6 +39,23 @@ internal sealed class MapeamentoDoAtendimentoClinico : IEntityTypeConfiguration<
 }
 
 /// <summary>O achado por região do mapa do corpo (dono, 20/11/2026): um por região e atendimento.</summary>
+internal sealed class MapeamentoDoResultadoDeExame : IEntityTypeConfiguration<ResultadoDeExame>
+{
+    public void Configure(EntityTypeBuilder<ResultadoDeExame> b)
+    {
+        b.ToTable("ResultadosDeExame");
+        b.HasKey(r => r.Id);
+        b.HasOne<Contraparte>().WithMany().HasForeignKey(r => r.PacienteId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<CDML.Dominio.Recepcao.TipoDeAtendimentoDaAgenda>().WithMany().HasForeignKey(r => r.TipoDeExameId).OnDelete(DeleteBehavior.Restrict);
+        b.Property(r => r.Valor).HasPrecision(12, 2);
+        b.Property(r => r.Resumo).HasMaxLength(ResultadoDeExame.ResumoMaximo).IsRequired();
+        b.Property(r => r.LaudadoPor).HasMaxLength(ResultadoDeExame.LaudadoPorMaximo);
+        b.Property(r => r.RegistradoPorNome).HasMaxLength(200).IsRequired();
+        b.HasIndex(r => new { r.PacienteId, r.TipoDeExameId, r.RealizadoEm });
+        Convencoes.AplicarPadroes(b);
+    }
+}
+
 internal sealed class MapeamentoDoAchadoPorRegiao : IEntityTypeConfiguration<AchadoPorRegiao>
 {
     public void Configure(EntityTypeBuilder<AchadoPorRegiao> b)

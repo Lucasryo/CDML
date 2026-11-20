@@ -1,0 +1,87 @@
+@using CDML.Aplicacao.Consultorio
+@using CDML.Dominio.Consultorio
+@inject IConsultorioNaTela Servico
+@inject ILogger<EvolucoesNoMapa> Log
+@* A aba Evoluções do atendimento (fase 2 do mapa do corpo): as evoluções antigas do paciente que têm exame por região. Tocar
+   numa acende as regiões daquele dia no mapa pequeno, com a lista ao lado; "Ver no mapa 3D" abre o corpo em modo leitura. *@
+
+<section class="cartao pilha g-16" aria-labelledby="ev-titulo" data-evolucoes-no-mapa>
+    <h2 id="ev-titulo" class="cartao__titulo">Evoluções com exame por região</h2>
+    @if (_carregando)
+    {
+        <div data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+    }
+    else if (_falhou)
+    {
+        <FalhaAoCarregar Titulo="As evoluções não abriram" Texto="Nada foi alterado." OnTentarDeNovo="LerAsync" />
+    }
+    else if (_evolucoes.Count == 0)
+    {
+        <p class="t-12 suave" data-sem-evolucoes>Nenhuma evolução antiga deste paciente tem exame por região.</p>
+    }
+    else
+    {
+        <div class="evolucoes-mapa">
+            <ol class="evolucoes-mapa__lista" aria-label="Evoluções">
+                @foreach (var e in _evolucoes)
+                {
+                    <li>
+                        <button type="button" class="regiao" aria-pressed="@(_escolhida == e ? "true" : "false")" @onclick="() => _escolhida = e" data-evolucao-antiga="@e.AtendimentoId">
+                            <span class="pilha cresce">
+                                <span class="forte num">@Formato.Data(Dia(e))</span>
+                                <span class="t-12 suave">@e.Profissional@(e.Queixa is { } q ? $" · {q}" : null)</span>
+                                <span class="t-12 suave">@(e.Achados.Count == 1 ? "1 região" : $"{e.Achados.Count} regiões"): @string.Join(", ", e.Achados.Select(a => a.Nome))</span>
+                            </span>
+                        </button>
+                    </li>
+                }
+            </ol>
+            @if (_escolhida is { } ev)
+            {
+                <div class="evolucoes-mapa__dia pilha g-16" data-dia-escolhido="@ev.AtendimentoId">
+                    <div class="linha linha--quebra g-8">
+                        <h3 class="t-16 forte cresce num">@Formato.Data(Dia(ev))</h3>
+                        <Botao Tipo="principal" Compacto="true" Icone="direita" OnClick="() => OnVerNoMapa.InvokeAsync(ev)" data-acao="ver-no-mapa-3d">Ver no mapa 3D</Botao>
+                    </div>
+                    <div class="folha-exame">
+                        <MapaParado Classe="folha-exame__mapa" Achados="ev.Achados" />
+                        <ol class="folha-exame__lista">
+                            @foreach (var x in ev.Achados)
+                            {
+                                <li data-achado-antigo="@x.Regiao"><span class="regiao-ponto regiao-ponto--@MapaDoCorpo.Classe(x.Estado) evolucoes-mapa__ponto" aria-hidden="true"></span>
+                                    <span class="forte">@x.Nome@(x.Lado is { } l ? $" ({RegioesDoCorpo.Rotulo(l).ToLowerInvariant()})" : null)</span> · @RegioesDoCorpo.Rotulo(x.Estado)<br />@x.Achado</li>
+                            }
+                        </ol>
+                    </div>
+                </div>
+            }
+            else
+            {
+                <p class="t-12 suave" data-escolha-evolucao>Toque numa evolução para acender as regiões avaliadas naquele dia.</p>
+            }
+        </div>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public Guid AtendimentoId { get; set; }
+
+    [Parameter] public EventCallback<EvolucaoNoMapa> OnVerNoMapa { get; set; }
+
+    private IReadOnlyList<EvolucaoNoMapa> _evolucoes = [];
+    private EvolucaoNoMapa? _escolhida;
+    private bool _carregando = true, _falhou;
+
+    protected override Task OnInitializedAsync() => LerAsync();
+
+    private async Task LerAsync()
+    {
+        _carregando = true;
+        _falhou = false;
+        try { _evolucoes = (await Servico.MapaDoPacienteAsync(AtendimentoId))?.Evolucoes ?? []; }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Evoluções no mapa: não lidas"); _falhou = true; }
+        finally { _carregando = false; }
+    }
+
+    private static DateOnly Dia(EvolucaoNoMapa e) => DateOnly.FromDateTime(Formato.NaClinica(e.Em).DateTime);
+}

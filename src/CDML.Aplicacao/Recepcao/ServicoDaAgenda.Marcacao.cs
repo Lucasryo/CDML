@@ -26,6 +26,7 @@ public sealed partial class ServicoDaAgenda : IServicoDaMarcacao
             var convenios = await ConferirConveniosParceirosAsync(dados, [], ct).ConfigureAwait(false);
             var t = TipoDeAtendimentoDaAgenda.Criar(dados.Nome, dados.Natureza, DuracaoInformada(dados), especialidade, dados.CodigoDoProcedimento,
                 dados.InstrucoesDePreparo, Autor, Agora, dados.Local, convenios);
+            if (dados.Mapa is { } m) t.DefinirNoMapa(m.Regiao, m.Medida, m.Unidade, m.Referencia, m.ReferenciaEhMinima, Autor, Agora);
             Dados.Adicionar(t);
             Auditar("agenda.tipo-criado", nameof(TipoDeAtendimentoDaAgenda), t.Id, $"Tipo de atendimento {t.Nome}: {await DescreverOndeAsync(t, ct).ConfigureAwait(false)}");
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
@@ -44,6 +45,8 @@ public sealed partial class ServicoDaAgenda : IServicoDaMarcacao
             var convenios = await ConferirConveniosParceirosAsync(dados, t.ConveniosParceiros, ct).ConfigureAwait(false);
             t.Alterar(dados.Nome, dados.Natureza, DuracaoInformada(dados), especialidade, dados.CodigoDoProcedimento, dados.InstrucoesDePreparo, Autor, Agora,
                 dados.Local, convenios);
+            // Mapa do corpo (fase 2): o exame liga a uma região do corpo pelo cadastro; nulo mantém o que estava.
+            if (dados.Mapa is { } m) t.DefinirNoMapa(m.Regiao, m.Medida, m.Unidade, m.Referencia, m.ReferenciaEhMinima, Autor, Agora);
             Auditar("agenda.tipo-alterado", nameof(TipoDeAtendimentoDaAgenda), t.Id, $"Tipo de atendimento: de {antes} para {t.Nome}, {await DescreverOndeAsync(t, ct).ConfigureAwait(false)}");
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
         }, ct);

@@ -24,6 +24,12 @@ internal sealed class MapeamentoDoTipoDeAtendimentoDaAgenda : IEntityTypeConfigu
         // que exigem autorização no convênio.
         b.Property(t => t.Local).HasConversion<int>();
         b.Property(t => t.ConveniosParceiros).HasColumnType("uuid[]").IsRequired().HasDefaultValueSql("'{}'::uuid[]");
+        // Mapa do corpo, fase 2 (20/11/2026): colunas novas, todas opcionais (o que já estava gravado fica fora do mapa).
+        b.Property(t => t.RegiaoDoCorpo).HasMaxLength(40);
+        b.Property(t => t.MedidaDaSerie).HasMaxLength(TipoDeAtendimentoDaAgenda.MedidaMaxima);
+        b.Property(t => t.UnidadeDaSerie).HasMaxLength(TipoDeAtendimentoDaAgenda.UnidadeMaxima);
+        b.Property(t => t.ReferenciaDaSerie).HasPrecision(12, 2);
+        b.Property(t => t.ReferenciaEhMinima).HasDefaultValue(false);
         b.Ignore(t => t.EmParceria);
         b.Property(t => t.CriadoPorNome).HasMaxLength(200).IsRequired();
         b.Property(t => t.AlteradoPorNome).HasMaxLength(200);

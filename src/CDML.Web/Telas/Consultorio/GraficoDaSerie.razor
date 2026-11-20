@@ -1,0 +1,56 @@
+@using CDML.Aplicacao.Consultorio
+@* A série de um exame no tempo (fase 2 do mapa do corpo): a linha dos valores, a linha de referência tracejada e o último valor
+   em destaque. Cor só reforça: o texto diz "acima da referência" ou "dentro da referência". Desenho em SVG, sem biblioteca. *@
+<figure class="serie@(Serie.ForaDaReferencia ? " serie--fora" : null)" data-serie="@Serie.Medida">
+    <figcaption class="serie__cab">
+        <span class="forte">@Serie.Medida</span>
+        <span class="num serie__valor" data-ultimo-valor>@Numero(Serie.Ultimo.Valor)@(Serie.Unidade is { } u ? $" {u}" : null)</span>
+        @if (Serie.Referencia is { } r)
+        {
+            <Selo Texto="@(Serie.ForaDaReferencia ? (Serie.ReferenciaEhMinima ? "abaixo da referência" : "acima da referência") : "dentro da referência")"
+                  Tipo="@(Serie.ForaDaReferencia ? "erro" : "sucesso")" />
+        }
+    </figcaption>
+    <svg class="serie__grafico" viewBox="0 0 @L @A" preserveAspectRatio="none" role="img" aria-label="@Descricao">
+        @if (Serie.Referencia is { } refe)
+        {
+            <line class="serie__referencia" x1="0" x2="@L" y1="@Y(refe)" y2="@Y(refe)" />
+        }
+        <polyline class="serie__linha" points="@Pontos" />
+        @for (var i = 0; i < Serie.Pontos.Count; i++)
+        {
+            <circle class="serie__ponto" cx="@X(i)" cy="@Y(Serie.Pontos[i].Valor)" r="@(i == Serie.Pontos.Count - 1 ? 4 : 3)" />
+        }
+    </svg>
+    <div class="serie__eixo t-12 suave num">
+        <span>@Serie.Pontos[0].Data.ToString("MM/yyyy", Formato.PtBr)</span>
+        @if (Serie.Referencia is { } rr) {<span>Referência @Numero(rr)@(Serie.Unidade is { } un ? $" {un}" : null) (@(Serie.ReferenciaEhMinima ? "mínimo" : "máximo"))</span>}
+        <span>@Serie.Ultimo.Data.ToString("MM/yyyy", Formato.PtBr)</span>
+    </div>
+</figure>
+
+@code {
+    private const int L = 320, A = 96, Margem = 8;
+
+    [Parameter, EditorRequired] public SerieDaRegiao Serie { get; set; } = null!;
+
+    private decimal Min => Math.Min(Serie.Pontos.Min(p => p.Valor), Serie.Referencia ?? decimal.MaxValue);
+
+    private decimal Max => Math.Max(Serie.Pontos.Max(p => p.Valor), Serie.Referencia ?? decimal.MinValue);
+
+    private string X(int i) => (Serie.Pontos.Count == 1 ? L / 2m : Margem + i * (L - 2m * Margem) / (Serie.Pontos.Count - 1)).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
+
+    private string Y(decimal v)
+    {
+        var faixa = Max - Min;
+        var y = faixa == 0 ? A / 2m : A - Margem - (v - Min) / faixa * (A - 2m * Margem);
+        return y.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    private string Pontos => string.Join(" ", Serie.Pontos.Select((p, i) => $"{X(i)},{Y(p.Valor)}"));
+
+    private static string Numero(decimal v) => v.ToString("0.##", Formato.PtBr);
+
+    private string Descricao => $"{Serie.Medida}: " + string.Join(", ", Serie.Pontos.Select(p => $"{Numero(p.Valor)} em {p.Data.ToString("MM/yyyy", Formato.PtBr)}"))
+        + (Serie.Referencia is { } r ? $". Referência {Numero(r)}." : ".");
+}
