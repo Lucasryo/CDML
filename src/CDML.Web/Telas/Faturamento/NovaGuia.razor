@@ -54,7 +54,7 @@
                 </Campo>
                 <div class="grade grade--2">
                     <Campo Rotulo="Convênio" Id="ng-convenio" Erro="@ErroDo("ConvenioId", "Convenio")" Dica="@(_doCadastro && _convenioId is not null ? "Veio do cadastro do paciente" : null)">
-                        <MenuDeChip Campo="true" Id="ng-convenio" Rotulo="Convênio" Opcoes="OpcoesDeConvenio()" Valor="@(_convenioId?.ToString())" ValorChanged="EscolherConvenioAsync" Vazio="O sistema não sabe" Erro="@(ErroDo("ConvenioId", "Convenio") is not null)" />
+                        <MenuDeChip Campo="true" Id="ng-convenio" Rotulo="Convênio" Opcoes="OpcoesDeConvenio()" Valor="@(_convenioId?.ToString())" ValorChanged="EscolherConvenioAsync" Vazio="@VazioDoConvenio()" Erro="@(ErroDo("ConvenioId", "Convenio") is not null)" />
                     </Campo>
                     <Campo Rotulo="Profissional que executou" Id="ng-profissional" Erro="@ErroDo("Profissional")">
                         <MenuDeChip Campo="true" Id="ng-profissional" Rotulo="Profissional que executou" Opcoes="OpcoesDeProfissional()" Valor="@ValorDoProfissional()" ValorChanged="EscolherProfissionalAsync" Vazio="Escolha quem atendeu" Erro="@(ErroDo("Profissional") is not null)" />
@@ -191,6 +191,8 @@
     private const string CodigoDaConsulta = "10101012";
 
     private TipoDeGuia _tipo = TipoDeGuia.Consulta;
+    // D049: antes do paciente, o campo diz o que fazer, não "O sistema não sabe".
+    private string VazioDoConvenio() => _pacienteId is null ? "Escolha o paciente primeiro" : "Escolha o convênio";
     private List<Opcao> _pacientes = [];
     private IReadOnlyList<ItemDeConvenio> _convenios = [];
     private IReadOnlyList<ProcedimentoDoConvenio> _procedimentos = [];

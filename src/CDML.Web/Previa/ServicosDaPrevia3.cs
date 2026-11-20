@@ -86,7 +86,14 @@ public sealed class FechamentoDaPrevia(BancoDaPrevia b) : IFechamentoDoMes
     {
         await Espera.Curta(ct);
         lock (b.Trava)
-            return Enumerable.Range(0, 12).Select(i => b.Hoje.AddMonths(-i)).Select(d =>
+        {
+            // D053, como o serviço de verdade: a lista começa no mês do primeiro lançamento da prévia (ou do primeiro mês fechado).
+            var datas = b.Titulos.Select(t => t.Vencimento).Concat(b.Contas.Select(c => c.Vencimento))
+                .Concat(b.MovimentosDoCaixa.Select(m => DateOnly.FromDateTime(m.Quando.Date)))
+                .Concat(b.MesesFechados.Select(m => new DateOnly(m.Ano, m.Mes, 1))).ToList();
+            var inicio = datas.Count == 0 ? b.Hoje : datas.Min();
+            var primeiro = new DateOnly(inicio.Year, inicio.Month, 1);
+            return Enumerable.Range(0, 12).Select(i => b.Hoje.AddMonths(-i)).Where(d => new DateOnly(d.Year, d.Month, 1) >= primeiro).Select(d =>
             {
                 var fechado = b.MesesFechados.Contains((d.Year, d.Month));
                 var em = new DateTimeOffset(d.Year, d.Month, 1, 18, 0, 0, TimeSpan.FromHours(-3)).AddMonths(1).AddDays(4);
@@ -94,6 +101,7 @@ public sealed class FechamentoDaPrevia(BancoDaPrevia b) : IFechamentoDoMes
                 return new MesNaTela(d.Year, d.Month, fechado, fechado ? BancoDaPrevia.Usuaria : null, fechado ? (em > b.Agora ? b.Agora : em) : null,
                     reaberto?.Por, reaberto?.Em, reaberto?.Motivo);
             }).ToList();
+        }
     }
 
     private static readonly string[] Pacote =

@@ -354,4 +354,13 @@ public class GuiasTelaTests : ContextoDasTelas
         t.Find("[data-falha]").TextContent.Trim().Should().StartWith("Nada foi gravado. Corrija os");
         t.FindAll("#ng-paciente-erro, #ng-convenio-erro, #ng-profissional-erro").Should().HaveCount(3);
     }
+
+    [Fact]
+    public void D049_convenio_antes_do_paciente_diz_o_que_fazer()
+    {
+        var t = RenderComponent<CDML.Web.Telas.Faturamento.NovaGuia>();
+        Esperar(t, () => t.FindAll("#ng-convenio").Count > 0);
+        t.Markup.Should().NotContain("O sistema não sabe");
+        t.Markup.Should().Contain("Escolha o paciente primeiro");
+    }
 }
