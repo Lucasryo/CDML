@@ -25,6 +25,10 @@ public sealed class FinanceiroResponsivoTests(AmbienteDosRobos ambiente) : RoboB
         ("/configuracao/especialidades", "configuracao-especialidades"),
     ];
 
+    /// <summary>iPhone comum (375 × 812): a largura mais estreita em uso na clínica (dono, 20/11).</summary>
+    [FatoDoRoteiro]
+    public Task Financeiro_inteiro_no_iphone_comum() => PassarAsync(375, 812, toque: true);
+
     [FatoDoRoteiro]
     public Task Financeiro_inteiro_no_celular() => PassarAsync(390, 844, toque: true);
 
@@ -60,9 +64,10 @@ public sealed class FinanceiroResponsivoTests(AmbienteDosRobos ambiente) : RoboB
                 await p.EvaluateAsync("""
                     () => document.querySelectorAll('[data-lista-contas] tbody tr[data-linha]').forEach((tr, i) => {
                       if (i > 2) return;
-                      tr.querySelectorAll('td:first-child .forte').forEach(e => e.textContent = 'Convênio Fictício Beta Gama Delta Ômega');
+                      tr.querySelectorAll('td:first-child .forte').forEach(e => e.textContent = i === 0 ? 'Convênio Fictício Beta' : 'Convênio Fictício Beta Gama Delta Ômega');
                       tr.querySelectorAll('td:first-child .celula__sub').forEach(e => e.textContent = 'Convênio · Repasse fictício do convênio de novembro, lote 0412');
-                      tr.querySelectorAll('td:nth-child(2) .valor__int').forEach(e => e.textContent = '1.222.221');
+                      if (i === 0) tr.querySelectorAll('td:nth-child(2) .valor__int').forEach(e => e.textContent = '3.857');
+                      if (i > 0) tr.querySelectorAll('td:nth-child(2) .valor__int').forEach(e => e.textContent = '1.222.221');
                     })
                     """);
                 var problemas = new List<string>(await s.Vigia.ConferirAsync(p));
