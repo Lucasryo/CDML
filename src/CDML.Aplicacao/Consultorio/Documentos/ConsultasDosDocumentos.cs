@@ -72,7 +72,11 @@ public sealed class ConsultasDosDocumentos(IDadosDoFinanceiro dados, IUsuarioAtu
         var config = await ConfiguracaoAsync(ct).ConfigureAwait(false);
         var (paciente, idade) = await PacienteAsync(d.PacienteId, ct).ConfigureAwait(false);
         var prof = await Dados.PrimeiroAsync(Dados.Ler<ProfissionalDaClinica>().Where(p => p.Id == d.ProfissionalId), ct).ConfigureAwait(false);
-        return NaTela(d, paciente, idade, await CpfDoPacienteAsync(d.PacienteId, ct).ConfigureAwait(false), prof, config);
+        // B51: a folha leva o número e o código de conferência da central de documentos (o que "Conferir documento" aceita), como a
+        // receita comum e o atestado; o código de reserva do documento (RC-…) fica só para quando a central não tem o registro.
+        var central = await Dados.PrimeiroAsync(Dados.Ler<DocumentoNaCentralDeDocumentos>().Where(c => c.OrigemId == d.Id), ct).ConfigureAwait(false);
+        return NaTela(d, paciente, idade, await CpfDoPacienteAsync(d.PacienteId, ct).ConfigureAwait(false), prof, config)
+            with { NumeroNaCentral = central?.Numero, CodigoDeConferencia = central?.Codigo };
     }
 
     public async Task<ModelosDoProfissional> ModelosAsync(CancellationToken ct = default)

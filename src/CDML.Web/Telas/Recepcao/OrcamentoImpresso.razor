@@ -43,7 +43,7 @@ else
         </table>
         @if (o.Observacao is not null) {<p>@o.Observacao</p>}
         <p class="declaracao__texto">Válido até <strong class="num">@Formato.Data(o.ValidoAte)</strong>. Depois disso, valem os preços do dia.</p>
-        <footer class="declaracao__rodape">Feito por @o.CriadoPor. Endereço, telefone e CNPJ vêm da configuração da clínica.</footer>
+        <footer class="declaracao__rodape pilha g-4"><span>Feito por @o.CriadoPor.</span><RodapeDaClinica /></footer>
     </article>
 }
 
