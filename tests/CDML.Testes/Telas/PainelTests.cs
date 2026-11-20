@@ -59,10 +59,10 @@ public class PainelTests : ContextoDasTelas
         tela.FindAll("[data-saudacao]").Should().BeEmpty("v7: sem saudação; a data vai num chip");
         tela.Find("[data-data-de-hoje]").TextContent.Should().Be("Quinta, 12 de novembro");
 
-        // Convênios: bloco secundário, embaixo, com o total e a porta "Ver por convênio".
-        tela.Find("[data-por-convenio] [data-convenios-resumo]").TextContent.Should().StartWith(
-            $"{CDML.Web.Design.Formato.Dinheiro(convenios.Total)} a receber · {convenios.Guias} guias baixadas em {convenios.Convenios.Count} convênios");
-        tela.Find("[data-por-convenio] [data-porta-convenios]").GetAttribute("href").Should().Be("receber?visao=convenio");
+        // Convênios: um cartão embaixo, com A receber e Vencido em destaque, as guias de apoio e a porta para o faturamento.
+        tela.Find("[data-por-convenio] [data-convenios-total]").TextContent.Should().Contain(CDML.Web.Design.Formato.Dinheiro(convenios.Total).Replace("R$\u00a0", "", StringComparison.Ordinal));
+        tela.Find("[data-por-convenio] [data-convenios-resumo]").TextContent.Should().Be($"{convenios.Guias} guias baixadas em {convenios.Convenios.Count} convênios");
+        tela.Find("[data-por-convenio] [data-porta-convenios]").GetAttribute("href").Should().Be("faturamento");
 
         tela.FindAll("[data-particular] .indicador__rotulo").Select(r => r.TextContent).Should().Equal("Particular vencido", "A receber hoje", "Caixa do balcão");
         tela.FindAll(".indicador--abre .indicador__rotulo").Select(r => r.TextContent).Should().Equal("Vencido", "Entrou em novembro", "Saldo em contas", "A pagar hoje");
@@ -128,13 +128,11 @@ public class PainelTests : ContextoDasTelas
         var convenios = await Services.GetRequiredService<IPainelVivo>().PorConvenioAsync();
 
         tela.FindAll("[data-por-convenio] table").Should().BeEmpty("v7: o convênio desce para uma linha no pé; a tabela mora em Contas a receber");
-        tela.Find("[data-convenios-resumo]").TextContent.Should().StartWith(CDML.Web.Design.Formato.Dinheiro(convenios.Total) + " a receber");
-        if (convenios.Vencido > 0)
-        {
-            tela.Find("[data-convenios-resumo]").TextContent.Should().EndWith($"{CDML.Web.Design.Formato.Dinheiro(convenios.Vencido)} vencido");
-        }
+        tela.Find("[data-convenios-total]").TextContent.Should().Contain(CDML.Web.Design.Formato.Dinheiro(convenios.Total).Replace("R$\u00a0", "", StringComparison.Ordinal));
+        tela.Find("[data-convenios-vencido]").TextContent.Should().Contain(CDML.Web.Design.Formato.Dinheiro(convenios.Vencido).Replace("R$\u00a0", "", StringComparison.Ordinal));
+        if (convenios.Vencido > 0) tela.Find("[data-convenios-vencido]").ClassList.Should().Contain("indicador--vencido", "o vencido na cor de alerta");
 
-        tela.Find("[data-porta-convenios]").GetAttribute("href").Should().Be("receber?visao=convenio");
+        tela.Find("[data-porta-convenios]").GetAttribute("href").Should().Be("faturamento");
     }
 
     [Fact]
@@ -500,14 +498,14 @@ public class PainelTests : ContextoDasTelas
         var sem = RenderComponent<Painel>();
         EsperarPronto(sem);
         sem.FindAll("[data-saldo-variacao]").Should().BeEmpty("sem a leitura, nenhum número no lugar");
-        sem.Find("[data-convenios-resumo]").TextContent.Should().MatchRegex("\\d+ títulos em aberto em \\d+ convênios( · |$)", "sem a contagem de guias, o resumo diz os títulos");
+        sem.Find("[data-convenios-resumo]").TextContent.Should().MatchRegex("\\d+ títulos em aberto em \\d+ convênios$", "sem a contagem de guias, o resumo diz os títulos");
 
         using var ctx = new ContextoDasTelas();
         ctx.Services.AddScoped<IPainelVivo>(sp => new PainelVivoComVariacao(new CDML.Web.Previa.PainelVivoDaPrevia(sp.GetRequiredService<CDML.Web.Previa.BancoDaPrevia>(), sp.GetRequiredService<CDML.Web.Previa.BancoDasGuiasDaPrevia>())));
         var com = ctx.RenderComponent<Painel>();
         Esperar(com, () => com.FindAll("[data-saldo-variacao]").Count == 1);
         com.Find("[data-saldo-variacao]").TextContent.Should().Contain("+ R$\u00a01.234,56 no mês");
-        com.Find("[data-convenios-resumo]").TextContent.Should().MatchRegex("\\d+ guias baixadas em \\d+ convênios", "com a contagem de guias, o resumo diz as guias");
+        com.Find("[data-convenios-resumo]").TextContent.Should().MatchRegex("(?i)\\d+ guias baixadas em \\d+ convênios", "com a contagem de guias, o resumo diz as guias");
     }
 
     [Fact]

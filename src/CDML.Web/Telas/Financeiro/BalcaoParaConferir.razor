@@ -32,14 +32,14 @@
                                 <span class="t-12 suave">@f.Gaveta · aberto às @Formato.Hora(f.AbertoEm), fechado às cegas às @Formato.Hora(f.FechadoEm) · @Formato.Quantos(f.Recebimentos, "recebimento", "recebimentos")</span></div>
                             <Selo Texto="@(f.Bateu ? "Bateu" : "Com diferença")" Tipo="@(f.Bateu ? "sucesso" : "atencao")" />
                         </header>
-                        <table class="tabela tabela--conferencia">
+                        <table class="tabela tabela--conferencia tabela--comparacao">
                             <caption class="so-leitor">Esperado e contado por forma no caixa de @f.Operador, @Formato.Data(f.Data), aberto às @Formato.Hora(f.AbertoEm)</caption>
                             <thead><tr><th scope="col">Forma</th><th scope="col" class="num">Esperado</th><th scope="col" class="num">Contado</th><th scope="col" class="num">Diferença</th></tr></thead>
                             <tbody>
                                 @foreach (var l in f.Linhas)
                                 {
-                                    <tr><th scope="row">@Forma(l.Forma)</th><td class="num"><Valor Quantia="l.Esperado" /></td><td class="num"><Valor Quantia="l.Contado" /></td>
-                                        <td class="num">@if (l.Diferenca != 0) {<Valor Quantia="l.Diferenca" ComSinal="true" />} else {<span class="suave">—</span>}</td></tr>
+                                    <tr><th scope="row">@Forma(l.Forma)</th><td class="num" data-rotulo="Esperado"><Valor Quantia="l.Esperado" /></td><td class="num" data-rotulo="Contado"><Valor Quantia="l.Contado" /></td>
+                                        <td class="num" data-rotulo="Diferença">@if (l.Diferenca != 0) {<Valor Quantia="l.Diferenca" ComSinal="true" />} else {<span class="suave">—</span>}</td></tr>
                                 }
                             </tbody>
                         </table>
