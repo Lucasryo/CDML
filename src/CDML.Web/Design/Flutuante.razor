@@ -56,12 +56,14 @@
             try { await JS.InvokeVoidAsync("cdml.abrirFlutuante", _caixa); }
             catch (JSDisconnectedException) { }
             catch (InvalidOperationException) { }
+            catch (JSException) { } // sem o cdml.js, o pop-out abre sem o foco preso: nunca derruba a tela (B44/B52)
         }
         else if (!Aberto && _estavaAberto)
         {
             try { await JS.InvokeVoidAsync("cdml.devolverFoco"); }
             catch (JSDisconnectedException) { }
             catch (InvalidOperationException) { }
+            catch (JSException) { }
         }
         _estavaAberto = Aberto;
     }

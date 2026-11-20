@@ -113,7 +113,8 @@ public sealed class ConsultasDoConsultorio(IDadosDoFinanceiro dados, IUsuarioAtu
             atestados.Select(x => AtestadoNaTela(x, paciente, prof, config)).ToList(),
             exames.Select(x => new PedidoDeExameNaTela(x.Id, x.Exame, x.Indicacao, x.EmParceria, x.PedidoEmParceriaId, x.ProfissionalNome, x.PedidoEm, RegistroNoConselho(prof))).ToList(),
             anexos.Select(ParaTela).ToList(),
-            !at.Finalizado && eu is { } meu && at.ProfissionalId == meu.Id && Usuario.Pode(PermissoesDoConsultorio.Atender));
+            !at.Finalizado && eu is { } meu && at.ProfissionalId == meu.Id && Usuario.Pode(PermissoesDoConsultorio.Atender),
+            a is null ? [] : RegrasDaFila.ParaQuemPrescreve(a.Prioridade));
     }
 
     public async Task<HistoricoDoPaciente?> HistoricoAsync(Guid pacienteId, CancellationToken ct = default)

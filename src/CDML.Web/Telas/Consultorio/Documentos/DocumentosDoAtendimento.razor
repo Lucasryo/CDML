@@ -58,7 +58,7 @@
                             <CampoTexto Rotulo="Título" Id="doc-titulo" @bind-Valor="_titulo" Opcional="true" Exemplo="@DocumentoClinico.TituloPadrao(t)" Erro="@_r?.Erro("Titulo")" />
                         }
                         <Campo Rotulo="@(t == TipoDeDocumentoClinico.Encaminhamento ? "Motivo" : "Texto")" Id="doc-texto" Erro="@_r?.Erro("Texto")"
-                               Dica="@(t == TipoDeDocumentoClinico.TermoDeConsentimento ? "{paciente}, {profissional} e {data} saem preenchidos." : null)">
+                               Dica="@(t == TipoDeDocumentoClinico.TermoDeConsentimento || (_texto?.Contains('{') ?? false) ? "{paciente}, {profissional} e {data} saem preenchidos." : null)">
                             <textarea class="entrada atendimento-texto" id="doc-texto" rows="6" value="@_texto" @oninput="e => _texto = e.Value?.ToString()" data-campo-texto-doc></textarea>
                         </Campo>
                         @if (t != TipoDeDocumentoClinico.TermoDeConsentimento)
@@ -138,6 +138,11 @@
         {
             _titulo = ModeloDeTexto.TituloDoTermo(m.Nome);
         }
+        else if (_tipo == TipoDeDocumentoClinico.Encaminhamento && string.IsNullOrWhiteSpace(_especialidade))
+        {
+            // B54: "Encaminhamento à cardiologia" já diz a especialidade; o campo vem preenchido e continua editável.
+            _especialidade = ModeloDeTexto.EspecialidadeDoEncaminhamento(m.Nome);
+        }
     }
 
     private static IReadOnlyList<string> Linhas(string? texto) => (texto ?? string.Empty).Split('\n').Select(i => i.Trim()).Where(i => i.Length > 0).ToList();
@@ -149,7 +154,7 @@
         if (_tipo is not { } t) return;
         if (!await Dialogos.ConfirmarAsync(Paciente is { Length: > 0 } quem ? $"{Emitir(t)} para {quem}?" : $"{Emitir(t)}?", "Sai com número e não se edita; para corrigir, cancele na Central de documentos e emita outro.", Emitir(t), perigo: true)) return;
         var informado = new DocumentoInformado(t, Vazio(_titulo), Vazio(_texto), Vazio(_especialidade), Vazio(_cid), _cidAutorizado,
-            t == TipoDeDocumentoClinico.ReceitaDeControleEspecial ? Linhas(_itens) : null, t == TipoDeDocumentoClinico.TermoDeConsentimento ? _modeloId : null);
+            t == TipoDeDocumentoClinico.ReceitaDeControleEspecial ? Linhas(_itens) : null, _modeloId);
         var r = await Servico.EmitirAsync(AtendimentoId, informado);
         if (!r.Resultado.Ok)
         {

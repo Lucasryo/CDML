@@ -240,7 +240,24 @@ public sealed class ModeloDeTexto
         return nome.StartsWith("Termo", StringComparison.OrdinalIgnoreCase) ? nome : $"Termo de consentimento: {nome}";
     }
 
-    /// <summary>O texto do termo com {paciente}, {profissional} e {data} trocados. O que não é marcador fica como está.</summary>
+    /// <summary>
+    /// A especialidade que o nome do modelo de encaminhamento já diz ("Encaminhamento à cardiologia" → "Cardiologia"). Nulo
+    /// quando o nome não segue esse jeito: aí o campo fica em branco, sem palpite.
+    /// </summary>
+    public static string? EspecialidadeDoEncaminhamento(string? nome)
+    {
+        var m = System.Text.RegularExpressions.Regex.Match(nome ?? string.Empty, @"^\s*encaminhamento\s+(?:para\s+(?:a|o)\s+|para\s+|à\s+|ao\s+|a\s+)(.+?)\s*$",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
+        if (!m.Success)
+        {
+            return null;
+        }
+
+        var e = m.Groups[1].Value;
+        return string.Concat(e[..1].ToUpper(System.Globalization.CultureInfo.GetCultureInfo("pt-BR")), e[1..]);
+    }
+
+    /// <summary>O texto do documento com {paciente}, {profissional} e {data} trocados. O que não é marcador fica como está.</summary>
     public static string Preencher(string texto, string paciente, string profissional, DateOnly data)
     {
         ArgumentNullException.ThrowIfNull(texto);

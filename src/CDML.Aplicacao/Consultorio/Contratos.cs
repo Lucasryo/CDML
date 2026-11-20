@@ -43,7 +43,7 @@ public sealed record LinhaDaFilaDoConsultorio(
 
 /// <summary>
 /// A fila do consultório. <paramref name="Ligado"/> falso: o usuário não está ligado a nenhum profissional (a tela diz
-/// "Peça à recepção para ligar o seu usuário ao seu cadastro de profissional" e não mostra lista).
+/// <see cref="BaseDoConsultorio.FraseSemProfissional"/> e não mostra lista).
 /// </summary>
 /// <param name="Todos">A fila de todos os profissionais (quem pode ver todos escolheu "Todos" no seletor).</param>
 /// <remarks>
@@ -159,7 +159,15 @@ public sealed record CobrancaDoAtendimento(bool Particular, decimal? ValorDaTabe
 /// <param name="Sessao">A sessão do pacote baixada no mesmo ato (nulo: não era de pacote).</param>
 /// <param name="Insumos">O kit do procedimento que saiu do estoque no mesmo ato (nulo ou vazio: sem kit, ou sem estoque ligado).</param>
 public sealed record AtendimentoFinalizado(Guid AtendimentoId, DateTimeOffset FinalizadoEm, CobrancaDoAtendimento? Cobranca, string? GuiaPendente,
-    CDML.Aplicacao.Financeiro.Particular.SessaoDebitada? Sessao = null, IReadOnlyList<CDML.Aplicacao.Financeiro.Estoque.InsumoBaixado>? Insumos = null);
+    CDML.Aplicacao.Financeiro.Particular.SessaoDebitada? Sessao = null, IReadOnlyList<CDML.Aplicacao.Financeiro.Estoque.InsumoBaixado>? Insumos = null)
+{
+    /// <summary>
+    /// A frase para quem finalizou, num lugar só (tela, ligação e prévia). No convênio, diz que a guia segue com o faturamento
+    /// e que o médico não tem mais nada a fazer, em vez do motivo da pendência, que é da recepção (C28).
+    /// </summary>
+    public string Frase => Cobranca?.Frase
+        ?? (GuiaPendente is not null ? "Atendimento finalizado. A guia do convênio segue com o faturamento: você não precisa fazer mais nada." : "Atendimento finalizado.");
+}
 
 /// <summary>Um atendimento aberto na tela do consultório, com tudo o que foi registrado nele.</summary>
 public sealed record AtendimentoNaTela(
@@ -188,7 +196,8 @@ public sealed record AtendimentoNaTela(
     IReadOnlyList<AtestadoNaTela> Atestados,
     IReadOnlyList<PedidoDeExameNaTela> Exames,
     IReadOnlyList<AnexoNaTela> Anexos,
-    bool PodeEditar)
+    bool PodeEditar,
+    IReadOnlyList<string>? Condicoes = null)
 {
     /// <summary>Depois de finalizada, a evolução não muda: a correção entra como adendo.</summary>
     public bool Finalizado => Situacao == SituacaoDoAtendimentoClinico.Finalizado;

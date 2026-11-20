@@ -42,7 +42,7 @@ public sealed class ConsultorioSobreOMotor(IServicoDoConsultorio servico, IConsu
     {
         var r = await servico.FinalizarAsync(atendimentoId, ultimaVersao, ct);
         return r.Sucesso && r.Valor is { } f
-            ? new FinalizacaoNaTela(ResultadoDaAcao.Feito(f.Cobranca?.Frase ?? f.GuiaPendente ?? "Atendimento finalizado", f.AtendimentoId, f.Cobranca?.ValorDaTabela), f)
+            ? new FinalizacaoNaTela(ResultadoDaAcao.Feito(f.Frase, f.AtendimentoId, f.Cobranca?.ValorDaTabela), f)
             : new FinalizacaoNaTela(Acao(r, string.Empty), null);
     }
 

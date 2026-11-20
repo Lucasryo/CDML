@@ -91,6 +91,14 @@ public class ClinicoTelaTests : ContextoDasTelas
         t.FindAll("[data-prescricao]").Should().BeEmpty("com alergia ativa, nada é gerado sem a confirmação");
         t.Find("[data-alerta-alergia]").TextContent.Should().Contain("Dipirona · grave");
 
+        // C38: mudar a receita apaga o aviso do texto antigo (o "Emitir mesmo assim" não vale para um texto não conferido).
+        var conferido = t.Find("[data-campo-itens]").GetAttribute("value")!;
+        NaFila(t, () => t.Find("[data-campo-itens]").Input("Paracetamol 750 mg"));
+        Esperar(t, () => t.FindAll("[data-alerta-alergia]").Count == 0);
+        NaFila(t, () => t.Find("[data-campo-itens]").Input(conferido));
+        NaFila(t, () => t.Find("[data-acao=gerar-receita]").Click());
+        Esperar(t, () => t.FindAll("[data-alerta-alergia]").Count == 1);
+
         NaFila(t, () => t.Find("[data-acao=emitir-mesmo-assim]").Click());
         Esperar(t, () => t.FindAll("[data-prescricao]").Count == 1);
         t.FindAll("[data-alerta-alergia]").Should().BeEmpty();

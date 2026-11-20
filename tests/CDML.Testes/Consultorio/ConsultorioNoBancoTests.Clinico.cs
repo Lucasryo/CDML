@@ -200,5 +200,28 @@ public partial class ConsultorioNoBancoTests
     [InlineData("Cefalexina 500 mg", "Penicilina", false)]
     [InlineData("Ácido acetilsalicílico 100 mg", "acido acetilsalicilico", true)]
     [InlineData("Soro 0,9%", "Alergia", false)]
+    // B56: a sigla entre parênteses e a lista curta de sinônimos, sem acento e sem caixa.
+    [InlineData("AAS 100 mg — 1 comprimido ao dia", "Ácido acetilsalicílico (AAS)", true)]
+    [InlineData("aas 100mg", "Ácido acetilsalicílico", true)]
+    [InlineData("Aspirina prevent 100 mg", "AAS", true)]
+    [InlineData("Novalgina gotas", "Dipirona", true)]
+    [InlineData("Metamizol 1 g", "dipirona sódica", true)]
+    [InlineData("Amoxil 500 mg", "Penicilinas", true)]
+    [InlineData("Amoxicilina 875 mg", "Alergia a penicilina", true)]
+    [InlineData("Ácido fólico 5 mg", "Ácido acetilsalicílico (AAS)", false)]
+    [InlineData("Losartana 50 mg ao dia", "Ácido acetilsalicílico (AAS)", false)]
+    [InlineData("Dipirona 500 mg 1 cp por dia", "Iodo (contraste)", false)]
+    // B56 (continuação, Bot Consultório 20h): os nomes comerciais comuns, cada um contra o princípio ativo.
+    [InlineData("Advil 400 mg", "Ibuprofeno", true)]
+    [InlineData("Alivium gotas", "ibuprofeno (moderada)", true)]
+    [InlineData("Buscofem 400 mg", "Ibuprofeno", true)]
+    [InlineData("Tylenol 750 mg", "Paracetamol", true)]
+    [InlineData("Voltaren 50 mg", "Diclofenaco", true)]
+    [InlineData("Cataflam 50 mg", "diclofenaco potássico", true)]
+    [InlineData("Anador 1 g", "Dipirona", true)]
+    [InlineData("Dorflex 1 comprimido", "Dipirona", true)]
+    [InlineData("Aspirina 500 mg", "Ácido acetilsalicílico", true)]
+    [InlineData("Flanax 550 mg", "Naproxeno", true)]
+    [InlineData("Advil 400 mg", "Paracetamol", false)]
     public void Regra_do_alerta_de_alergia(string item, string alergia, bool bate) => RegrasDaAlergia.Bate(item, alergia).Should().Be(bate);
 }
