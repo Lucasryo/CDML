@@ -146,6 +146,14 @@ public static class Formato
     }
 
     /// <summary>Quantidade com a palavra no singular ou no plural: "1 parcela", "3 parcelas", "0 parcelas".</summary>
+    /// <summary>Tempo de espera para quem lê de passagem: "12 min", "1 h", "4 h 40 min" (nunca "280 min").</summary>
+    public static string Minutos(int minutos) => minutos switch
+    {
+        < 60 => $"{Math.Max(0, minutos)} min",
+        _ when minutos % 60 == 0 => $"{minutos / 60} h",
+        _ => $"{minutos / 60} h {minutos % 60} min",
+    };
+
     public static string Quantos(int quantidade, string singular, string plural) =>
         $"{quantidade.ToString(PtBr)} {(quantidade == 1 ? singular : plural)}";
 }
