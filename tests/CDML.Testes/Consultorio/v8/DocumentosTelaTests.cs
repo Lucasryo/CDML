@@ -206,4 +206,24 @@ public class DocumentosTelaTests : ContextoDasTelas
         NaFila(t, () => t.Find("[data-acao=salvar-modelo-ficha]").Click());
         Esperar(t, () => t.FindAll("[data-modelo-ficha='Retorno de hipertensão']").Count == 1);
     }
+
+    [Fact]
+    public async Task O_laudo_sem_atendimento_sai_do_modelo_em_folha_A4_com_os_marcadores_preenchidos()
+    {
+        // Frente agenda-e-folhas, item 4 (dono, 20/11/2026): o laudo de Documentos (sem atendimento) sai em A4 como o do atendimento.
+        var paciente = (await Services.GetRequiredService<IConsultorioNaTela>().FilaAsync()).Linhas[0];
+        var modelo = await Documentos.SalvarTextoAsync(null, new ModeloDeTextoInformado(TipoDeModeloDeTexto.Laudo, "Aptidão física",
+            "Atesto que {paciente} está apto para atividade física em {data}. {profissional}."));
+        modelo.Ok.Should().BeTrue(modelo.Mensagem);
+
+        var emitido = await Documentos.EmitirSemAtendimentoAsync(paciente.PacienteId, new DocumentoInformado(TipoDeDocumentoClinico.Laudo, ModeloId: modelo.Id));
+        emitido.Resultado.Ok.Should().BeTrue(emitido.Resultado.Mensagem);
+        emitido.Documento!.AtendimentoId.Should().BeNull();
+
+        var pagina = Abrir<ImpressaoDoDocumento>(x => x.FindAll("[data-documento]").Count > 0, p => p.Add(a => a.Id, emitido.Documento.Id));
+        pagina.Find("[data-documento]").GetAttribute("data-documento").Should().Be(nameof(TipoDeDocumentoClinico.Laudo));
+        pagina.Find("[data-texto]").TextContent.Should().Contain(paciente.Paciente).And.NotContain("{", "os marcadores saem preenchidos");
+        pagina.Markup.Should().Contain("Voltar aos documentos", "sem atendimento, a folha volta à tela de documentos");
+    }
 }
+

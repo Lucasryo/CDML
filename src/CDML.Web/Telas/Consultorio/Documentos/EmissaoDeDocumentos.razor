@@ -74,7 +74,11 @@
                     {
                     <section class="pilha g-16" aria-labelledby="dc-emitir" data-emitir>
                         <div class="linha g-8"><h3 id="dc-emitir" class="detalhe-grande__titulo cresce">Emitir</h3>
-                            @if (_atendimento is { } at) {<Botao Tipo="texto" Compacto="true" Href="@($"consultorio/atendimento/{at.Id}")" data-acao="ir-ao-atendimento">Ir ao atendimento</Botao>}</div>
+                            @if (_atendimento is { } at)
+                            {
+                                <Botao Tipo="texto" Compacto="true" Icone="arquivo" Href="@($"consultorio/atendimento/{at.Id}/folha/evolucao")" data-acao="evolucao-a4">Evolução em A4</Botao>
+                                <Botao Tipo="texto" Compacto="true" Href="@($"consultorio/atendimento/{at.Id}")" data-acao="ir-ao-atendimento">Ir ao atendimento</Botao>
+                            }</div>
                         @if (!p.DoUsuario)
                         {
                             @* Ver não é emitir (decisão do dono, 19/11/2026): só o profissional do paciente emite e assina. *@

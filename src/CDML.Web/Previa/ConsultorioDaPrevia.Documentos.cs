@@ -174,6 +174,9 @@ public sealed partial class ConsultorioDaPrevia
                     nome = string.IsNullOrWhiteSpace(nome) && documento.Tipo == TipoDeDocumentoClinico.TermoDeConsentimento ? ModeloDeTexto.TituloDoTermo(modelo.Nome) : nome;
                 }
 
+                // Como o núcleo (B54): os marcadores se trocam em todo documento, também sem o modelo escolhido.
+                if (texto is not null && texto.Contains('{', StringComparison.Ordinal)) texto = ModeloDeTexto.Preencher(texto, r.Paciente, r.Profissional, r.Data);
+
                 var (titulo, t, esp, cid, itens) = DocumentoClinico.Conferir(documento.Tipo, nome, texto, documento.Especialidade, documento.Cid,
                     documento.CidAutorizadoPeloPaciente, documento.Itens);
                 var id = Guid.NewGuid();
