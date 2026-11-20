@@ -408,7 +408,11 @@ textarea.entrada { height: auto; min-height: var(--alt-120); padding: var(--esp-
 .segmentado--abas { align-self: stretch; display: flex; gap: var(--esp-24); border-bottom: var(--traco-1) solid var(--cor-borda); }
 /* Onda 5 (20/11): em toda largura a faixa de abas rola DENTRO dela quando não cabe (em 1024, com 8 abas e contagens, passava
    8 px e a página rolava de lado). A borda do lado que tem mais esmaece (D005); a aba não encolhe. */
-.segmentado--abas { min-width: 0; max-width: 100%; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-width: none; }
+.segmentado--abas { min-width: 0; max-width: 100%; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-width: none;
+  /* Faixa que rola por dentro dentro de coluna flexível encolhe até a altura mínima e corta as abas (D003 no celular, D062 em
+     1024/1366 depois da v35): ela nunca encolhe; cada aba mantém a sua altura. */
+  flex-shrink: 0; }
+.segmentado--abas > .segmento { flex-shrink: 0; }
 .segmentado--abas::-webkit-scrollbar { display: none; }
 .segmentado--abas .segmento { flex: none; }
 .segmentado--abas .segmento { height: var(--controle-40); padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--cor-texto-suave); font-weight: var(--peso-medio); gap: var(--esp-4); }
