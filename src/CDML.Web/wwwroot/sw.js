@@ -8,11 +8,14 @@
 // NUNCA guarda página nem dado: nada de /_blazor (a conexão das telas), /_framework, /portal, /entrar, /api nem qualquer página
 // com sessão. Dado de paciente não vai para o aparelho (LGPD). Só é registrado em HTTPS (cdml-pwa.js).
 'use strict';
-const VERSAO = 'cdml-estatico-v1';
+const VERSAO = 'cdml-estatico-v2';
 const OFFLINE = '/offline.html';
-const PRE = [OFFLINE, '/css/tokens.css', '/css/componentes.css', '/css/celular.css', '/marca/lagomar-icone.svg', '/marca/app-192.png'];
+const PRE = [OFFLINE, '/marca/lagomar-icone.svg', '/marca/app-192.png'];
 // Só estes prefixos entram no cache: arquivos públicos, iguais para todo mundo.
-const ESTATICOS = ['/css/', '/fontes/', '/marca/'];
+// CSS também vem sempre da rede (20/11/2026, dossiê D006): o cache "primeiro do aparelho" com nome fixo fez celulares
+// continuarem com o CSS antigo depois de cada publicação (a lista em cartão não aparecia). O Nginx manda no-cache: o
+// navegador revalida pelo ETag (304, barato). Só fontes e marca, que não mudam, ficam guardadas.
+const ESTATICOS = ['/fontes/', '/marca/'];
 // Nunca interceptados (a regra é explícita, além de não estarem em ESTATICOS).
 const NUNCA = ['/_blazor', '/_framework', '/portal', '/entrar', '/api', '/sair', '/minha-conta'];
 

@@ -15,7 +15,7 @@ dotnet ef migrations bundle -p src/CDML.Infraestrutura -s src/CDML.Infraestrutur
   -r linux-x64 --self-contained -o "$pasta/migrar-banco" --force
 echo "$commit" > "$pasta/VERSAO"
 # Cada publicação troca o nome do cache do service worker: o cache velho (css antigo) é apagado no activate.
-sed -i "s/const VERSAO = 'cdml-estatico-v1';/const VERSAO = 'cdml-estatico-$commit';/" "$pasta/wwwroot/sw.js"
+sed -i "s/const VERSAO = 'cdml-estatico-v2';/const VERSAO = 'cdml-estatico-$commit';/" "$pasta/wwwroot/sw.js"
 grep -q "cdml-estatico-$commit" "$pasta/wwwroot/sw.js" || { echo "sw.js sem a versão do pacote" >&2; exit 1; }
 
 mkdir -p "$(dirname "$saida")"
