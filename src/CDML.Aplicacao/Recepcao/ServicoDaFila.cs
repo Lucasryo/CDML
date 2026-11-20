@@ -15,8 +15,7 @@ namespace CDML.Aplicacao.Recepcao;
 /// limites da fila). As regras moram no domínio (<see cref="RegrasDaFila"/>, <see cref="Agendamento"/>,
 /// <see cref="ChamadaDoPaciente"/>); aqui se lê o que elas precisam e se grava com a trilha, num salvamento só.
 /// </summary>
-public sealed class ServicoDaFila(IDadosDoFinanceiro dados, IUsuarioAtual usuario, IRelogio relogio, ICalendarioDeDiasUteis calendario,
-    IPagamentoDoAtendimento? pagamento = null)
+public sealed class ServicoDaFila(IDadosDoFinanceiro dados, IUsuarioAtual usuario, IRelogio relogio, ICalendarioDeDiasUteis calendario)
     : BaseDaRecepcao(dados, usuario, relogio, calendario), IServicoDaFila
 {
     public Task<Resultado<ChamadaFeita>> ChamarAsync(Guid agendamentoId, Guid? salaId, CancellationToken ct = default) =>
@@ -32,7 +31,6 @@ public sealed class ServicoDaFila(IDadosDoFinanceiro dados, IUsuarioAtual usuari
             }
 
             // Rodada v13: o particular que ainda não pagou não é chamado (salvo "Liberar sem pagamento").
-            if (a.Situacao == SituacaoDoAgendamento.Chegou) await TravaDoPagamento.ExigirPagoAsync(Dados, pagamento, a, ct).ConfigureAwait(false);
 
             if (a.Data != Hoje)
             {

@@ -145,7 +145,6 @@ public interface IAgendaNaTela
     Task<ResultadoDaAcao> IniciarAtendimentoAsync(Guid agendamentoId, CancellationToken ct = default);
 
     /// <summary>"Liberar sem pagamento" (rodada v13): campo Motivo; a recusa do pagamento chega no campo Pagamento.</summary>
-    Task<ResultadoDaAcao> LiberarSemPagamentoAsync(Guid agendamentoId, string? motivo, CancellationToken ct = default);
 
     /// <summary>A mensagem diz se a guia foi ao faturamento ou ficou pendente. Nunca valor.</summary>
     Task<ResultadoDaAcao> MarcarAtendidoAsync(Guid agendamentoId, CancellationToken ct = default);
