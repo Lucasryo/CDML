@@ -97,3 +97,14 @@
   .tabela-caixa .tabela[data-profissionais] tbody td[data-rotulo="Repasse"]::before { content: none; }
   .tabela-caixa .tabela[data-profissionais] tfoot tr { display: flex; justify-content: space-between; align-items: baseline; }
 }
+
+/* ── Tabelas de números no celular: cada número com o nome dele ───────────────────────────────────────────────────────────
+   Nos relatórios (Por profissional, Por tipo…) o cartão genérico deixava "15 6 1 1 14,3% 32 min" numa linha, sem dizer o que
+   é cada número. Numa tabela marcada (data-tabela-rotulada, células com data-rotulo), o cartão vira: o nome em cima e, embaixo,
+   uma grade de três colunas, cada número com o rótulo da coluna acima dele. O total segue o mesmo desenho. */
+@media (max-width: 767px) {
+  .tabela-caixa .tabela[data-tabela-rotulada] tr, [data-tabela-rotulada] .tabela-caixa .tabela tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: var(--esp-16); row-gap: var(--esp-8); align-items: start; }
+  .tabela-caixa .tabela[data-tabela-rotulada] tr > td:first-child, [data-tabela-rotulada] .tabela-caixa .tabela tr > td:first-child { grid-column: 1 / -1; }
+  .tabela-caixa .tabela[data-tabela-rotulada] tr > td[data-rotulo]:not(:first-child)::before, [data-tabela-rotulada] .tabela-caixa .tabela tr > td[data-rotulo]:not(:first-child)::before { content: attr(data-rotulo); display: block; font: var(--tipo-meta); color: var(--cor-texto-suave); font-weight: var(--peso-normal); }
+  .tabela-caixa .tabela[data-tabela-rotulada] tr > td:empty, [data-tabela-rotulada] .tabela-caixa .tabela tr > td:empty { display: none; }
+}
