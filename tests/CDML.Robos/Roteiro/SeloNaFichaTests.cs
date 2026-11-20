@@ -20,19 +20,43 @@ public sealed class SeloNaFichaTests(AmbienteDosRobos ambiente) : RoboBase(ambie
             await RodarAsync($"Ficha com o selo em {largura}", async s =>
             {
                 var p = s.Pagina;
-                // O caso com selo: o profissional abre um atendimento de hoje (na segunda largura, continua o mesmo); a gestão abre a ficha.
-                await p.GotoAsync("/previa/ver-como?perfil=profissional");
-                await s.EsperarAsync();
-                await s.IrParaAsync("/consultorio");
-                await s.EsperarAsync();
-                // De preferência um particular (o selo só aparece no particular; convênio fica sem valor).
-                var particular = p.Locator("main tr:has-text(\"Particular\") [data-acao=continuar], main tr:has-text(\"Particular\") [data-acao=atender]:not([disabled])");
-                var qualquer = p.Locator("main [data-acao=continuar], main [data-acao=atender]:not([disabled])");
-                await (await particular.CountAsync() > 0 ? particular : qualquer).First.ClickAsync();
-                await s.EsperarAsync();
-                var ficha = await p.Locator("[data-acao=ficha-completa]").First.GetAttributeAsync("href") ?? throw new InvalidOperationException("sem o link da ficha");
-                await p.GotoAsync("/previa/ver-como?perfil=master");
-                await s.EsperarAsync();
+                // O caso com selo: o profissional abre um atendimento de hoje e a gestão abre a ficha desse paciente. Se o Meu dia
+                // da prévia já não tiver ninguém (outro robô atendeu antes), a ficha vem pela lista de Pacientes. A prévia volta
+                // sempre a Master: um robô que para no meio não pode deixar os seguintes como profissional.
+                string? ficha = null;
+                try
+                {
+                    await p.GotoAsync("/previa/ver-como?perfil=profissional");
+                    await s.EsperarAsync();
+                    await s.IrParaAsync("/consultorio");
+                    await s.EsperarAsync();
+                    // De preferência um particular (o selo só aparece no particular; convênio fica sem valor).
+                    var particular = p.Locator("main tr:has-text(\"Particular\") [data-acao=continuar], main tr:has-text(\"Particular\") [data-acao=atender]:not([disabled])");
+                    var qualquer = p.Locator("main [data-acao=continuar], main [data-acao=atender]:not([disabled])");
+                    var alvo = await particular.CountAsync() > 0 ? particular : qualquer;
+                    if (await alvo.CountAsync() > 0)
+                    {
+                        await alvo.First.ClickAsync();
+                        await s.EsperarAsync();
+                        ficha = await p.Locator("[data-acao=ficha-completa]").First.GetAttributeAsync("href");
+                    }
+                }
+                finally
+                {
+                    await p.GotoAsync("/previa/ver-como?perfil=master");
+                    await s.EsperarAsync();
+                }
+
+                if (ficha is null)
+                {
+                    await s.IrParaAsync("/recepcao/pacientes");
+                    await p.Locator("main tbody tr").First.ClickAsync();
+                    await p.Locator(".sobreposto .modal").GetByText("Abrir a ficha", new() { Exact = true }).ClickAsync();
+                    await p.WaitForURLAsync("**/pacientes/*");
+                    await s.EsperarAsync();
+                    ficha = new Uri(p.Url).AbsolutePath;
+                }
+
                 await s.IrParaAsync("/" + ficha.TrimStart('/'));
                 await s.EsperarAsync();
                 var problemas = new List<string>();
