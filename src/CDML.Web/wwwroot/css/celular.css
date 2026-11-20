@@ -249,13 +249,18 @@ html { -webkit-tap-highlight-color: transparent; text-size-adjust: 100%; -webkit
   :is(.tabela-caixa, .ficha-corpo, .flutua__corpo, .cartao, .detalhe__corpo) .tabela tfoot td:first-child { flex: 1 1 auto; }
 
   /* Números do topo: uma faixa que rola de lado (cada número com a largura mínima de 160), e a lista começa logo. */
-  .grade:has(> .indicador) { display: flex; flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; gap: 0; }
+  /* D012 (onda 5): os números do topo numa grade de duas colunas, todos à vista (antes, faixa que rolava de lado e escondia
+     "Caixa do balcão"); o número ímpar que sobra ocupa a linha toda. */
+  .grade:has(> .indicador) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0; overflow: visible; }
   .grade:has(> .indicador)::-webkit-scrollbar { display: none; }
   /* D012: dois números à vista, cada um com metade da faixa e o texto de apoio quebrando linha (antes o segundo saía
      cortado: "mais antiga: 06 n"). Com mais de dois, a faixa rola e a borda esmaece (D005). */
-  .grade:has(> .indicador) > .indicador { flex: 0 0 50%; min-width: 0; max-width: 50%; }
+  .grade:has(> .indicador) > .indicador { min-width: 0; max-width: none; }
+  .grade:has(> .indicador) > .indicador:last-child:nth-child(odd) { grid-column: 1 / -1; }
   .grade:has(> .indicador) .indicador__apoio, .grade:has(> .indicador) .indicador__rotulo { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
-  .grade:has(> .indicador) > .indicador:nth-child(n+2) { border-top: 0; border-left: var(--traco-1) solid var(--cor-borda); }
+  .grade:has(> .indicador) > .indicador { border-left: 0; border-top: 0; }
+  .grade:has(> .indicador) > .indicador:nth-child(even) { border-left: var(--traco-1) solid var(--cor-borda); }
+  .grade:has(> .indicador) > .indicador:nth-child(n+3) { border-top: var(--traco-1) solid var(--cor-borda); }
 
   /* Filtros rápidos (pílulas com contagem): uma linha que rola, como as abas. */
   .filtros { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; max-width: 100%; }
@@ -383,22 +388,19 @@ html { -webkit-tap-highlight-color: transparent; text-size-adjust: 100%; -webkit
    Acima de 767 ele não aparece. No celular, com três ou mais ações além da principal (6 filhos ou mais, contando a caixa e
    o rótulo), só a principal fica, na linha toda, com "Mais ações" ao lado; tocando, as outras abrem em lista no próprio
    rodapé, acima da principal (o rodapé cresce até 60% da tela e rola por dentro). Nunca duas ações cheias no pé. */
-.pe-mais__chave { position: absolute; top: 0; left: 0; width: var(--traco-1); height: var(--traco-1); margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; opacity: 0; }
-.pe-mais__botao, .pe-mais__chave { display: none; }
+/* D059 (dossiê, 20/11): o "Mais ações" é um botão com aria-expanded (antes, uma caixa de marcar sem nome). Filhos do rodapé:
+   o botão, a principal e as outras; com três ou mais outras (5 filhos ou mais), o botão aparece no celular. */
+.pe-mais__botao { display: none; }
 @media (max-width: 767px) {
-  :is(.flutua__pe, .detalhe__pe):has(> :nth-child(6)) > .pe-mais__chave { display: block; }
-  :is(.flutua__pe, .detalhe__pe):has(> :nth-child(6)) > .pe-mais__botao { display: inline-flex; align-items: center; justify-content: center; gap: var(--esp-8); flex: 0 0 auto;
+  :is(.flutua__pe, .detalhe__pe):has(> :nth-child(5)) > .pe-mais__botao { display: inline-flex; align-items: center; justify-content: center; gap: var(--esp-8); flex: 0 0 auto;
     min-height: var(--controle-48); padding: 0 var(--esp-16); border: var(--traco-1) solid var(--cor-borda-controle); border-radius: var(--raio-pilula); background: var(--cor-superficie); color: var(--cor-texto); cursor: pointer; }
-  .pe-mais__chave:focus-visible + .pe-mais__botao { outline: var(--traco-2) solid var(--cor-foco); outline-offset: var(--traco-2); }
-  .pe-mais__fechar { display: none; }
+  .pe-mais__botao[aria-expanded="true"] { background: var(--cor-acao-suave); border-color: var(--cor-acao-suave); color: var(--cor-acao-texto); }
   /* Fechado: só a principal (ou o embrulho dela) e o "Mais ações". */
-  :is(.flutua__pe, .detalhe__pe):has(> :nth-child(6)):has(> .pe-mais__chave:not(:checked)) > :not(.pe-mais__chave, .pe-mais__botao, .botao--principal, :has(.botao--principal)) { display: none; }
-  :is(.flutua__pe, .detalhe__pe):has(> :nth-child(6)) > :is(.botao--principal, :has(.botao--principal)) { flex: 1 1 0; min-width: 0; }
+  :is(.flutua__pe, .detalhe__pe):has(> :nth-child(5)):has(> .pe-mais__botao[aria-expanded="false"]) > :not(.pe-mais__botao, .botao--principal, :has(.botao--principal)) { display: none; }
+  :is(.flutua__pe, .detalhe__pe):has(> :nth-child(5)) > :is(.botao--principal, :has(.botao--principal)) { flex: 1 1 0; min-width: 0; }
   /* Aberto: as outras ações em lista, uma por linha, acima; a principal continua embaixo. */
-  :is(.flutua__pe, .detalhe__pe):has(> .pe-mais__chave:checked) { max-height: 60dvh; overflow-y: auto; overscroll-behavior: contain; }
-  :is(.flutua__pe, .detalhe__pe):has(> :nth-child(6)):has(> .pe-mais__chave:checked) > :not(.pe-mais__chave, .pe-mais__botao, .botao--principal, :has(.botao--principal)) { flex: 1 1 100%; order: -1; justify-content: flex-start; }
-  .pe-mais__chave:checked + .pe-mais__botao .pe-mais__abrir { display: none; }
-  .pe-mais__chave:checked + .pe-mais__botao .pe-mais__fechar { display: inline; }
+  :is(.flutua__pe, .detalhe__pe):has(> .pe-mais__botao[aria-expanded="true"]) { max-height: 60dvh; overflow-y: auto; overscroll-behavior: contain; }
+  :is(.flutua__pe, .detalhe__pe):has(> :nth-child(5)):has(> .pe-mais__botao[aria-expanded="true"]) > :not(.pe-mais__botao, .botao--principal, :has(.botao--principal)) { flex: 1 1 100%; order: -1; justify-content: flex-start; }
 }
 
 /* ── D016 (dossiê, 20/11): no celular, os filtros ficam atrás de "Filtros (n)" ─────────────────────────────────────────
@@ -464,3 +466,35 @@ html { -webkit-tap-highlight-color: transparent; text-size-adjust: 100%; -webkit
   .comando__item > span:not(.suave) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
   .comando__item .suave { white-space: nowrap; }
 }
+
+
+/* ── Dossiê 5 (Design, 20/11) ─────────────────────────────────────────────────────────────────────────────────────────── */
+@media (max-width: 767px) {
+  /* D058: no Início, o "Pronto para abrir" fica compacto: uma linha por passo (o número, o nome e "Configurar"); a frase de
+     cada passo fica para a tela da primeira configuração. O "Recebido hoje" aparece na primeira tela. */
+  .passo-cartao { gap: var(--esp-8); padding: var(--esp-16); }
+  .passo-cartao__texto { font-size: var(--texto-16); line-height: var(--linha-24); }
+  .passo-cartao__lista li { gap: var(--esp-8); }
+  .passo-cartao__lista .num { min-width: var(--esp-24); }
+  .passo-cartao__frase { display: none; }
+  .passo-cartao__passo { flex: 1; min-width: 0; }
+  /* D060: na busca em tela cheia, o nome numa linha e os dados (nascimento, telefone) embaixo. */
+  .comando__item { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: var(--esp-16); row-gap: var(--esp-4); align-items: center; padding-block: var(--esp-8); }
+  .comando__item > .icone { grid-row: 1 / span 2; }
+  .comando__item > span:not(.suave) { grid-column: 2; overflow-wrap: break-word; }
+  .comando__item > .suave { grid-column: 2; margin-left: 0; white-space: normal; }
+}
+
+/* D010 (dossiê, onda 5): o link solto dentro do conteúdo ("Ver guias", "Configurar", "Cobrar", o nome do profissional no
+   cabeçalho da Agenda, "0 recados") também tem 48 de toque abaixo de 1024, sem mudar a linha: a área tocável cresce por
+   uma camada invisível em volta do texto (::after), não pela altura da linha. */
+@media (pointer: coarse), (max-width: 1023px) {
+  .app__conteudo :is(a, button.link):not(.botao):not(.barra-app__item) { position: relative; }
+  .app__conteudo :is(a, button.link):not(.botao):not(.barra-app__item)::after { content: ""; position: absolute; inset: calc(-1 * var(--esp-16)) calc(-1 * var(--esp-4)); }
+}
+
+/* D034 (dossiê, onda 5): a lista de módulos do menu (o trilho de 1024 e o menu aberto) rola de cima para baixo sem barra.
+   Quando há itens abaixo (cdml.js marca data-mais-abaixo), uma faixa de 40 que esmaece para a cor do menu fica presa no pé
+   da lista. Sombra pintada, não máscara: o pop-out do trilho (.nav__voo) mora dentro da lista e não pode ser esmaecido. */
+.nav__secoes[data-mais-abaixo]::after { content: ""; position: sticky; bottom: calc(-1 * var(--esp-16)); flex: none; height: var(--esp-40); margin-top: calc(-1 * var(--esp-40));
+  align-self: stretch; pointer-events: none; background: linear-gradient(to bottom, transparent, var(--cor-superficie)); }
