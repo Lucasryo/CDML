@@ -178,4 +178,41 @@ public class PacotesNoBancoTests
         (semCaixa.Sucesso, semCaixa.Campo).Should().Be((false, "forma"));
         (await pacotes.DoPacienteAsync(paciente)).Should().ContainSingle();
     }
+
+    [FatoComBanco]
+    public async Task Pacote_ativo_nao_cobra_ao_marcar_nem_na_chegada_e_sem_saldo_cobra_normal()
+    {
+        var (a, prof, paciente) = await MontarAsync();
+        await using var _a = a;
+        var pacotes = a.Servico<IServicoDePacotes>();
+        var catalogo = (await pacotes.IncluirNoCatalogoAsync(new NovoPacoteDoCatalogo("Consultas fictícias", TipoDeAgendamento.Consulta, null, 2, 400m, 90))).Valor;
+        (await pacotes.VenderAsync(new VendaDePacote(paciente, catalogo))).Sucesso.Should().BeTrue();
+        (await a.Servico<IServicoDaTabelaDoParticular>().IncluirPrecoAsync(new NovoPrecoDoParticular(TipoDeAgendamento.Consulta, null, null, "Consulta em consultório", 280m,
+            new DateOnly(2026, 1, 1)))).Sucesso.Should().BeTrue();
+
+        // Três horários de hoje, marcados na véspera.
+        a.Relogio.Hoje = Hoje.AddDays(-1);
+        var primeiro = await MarcarAsync(a, prof, paciente, 9);
+        var segundo = await MarcarAsync(a, prof, paciente, 10);
+        var terceiro = await MarcarAsync(a, prof, paciente, 11);
+        a.Relogio.Hoje = Hoje;
+
+        // B55: marcado com pacote ativo, o balcão não cobra (nem a trava do Chamar/Iniciar) e a linha diz o pacote.
+        var cobranca = (await a.Servico<IServicoDoBalcao>().CobrancaAsync(primeiro))!;
+        cobranca.Pacote.Should().Be("Pacote Consultas fictícias · 2 sessões restantes");
+        cobranca.Impedimento.Should().Contain("nada a cobrar");
+        (await a.Servico<IPagamentoDoAtendimento>().FaltaReceberParaEntrarAsync(primeiro)).Should().BeNull("com pacote, o Chamar/Iniciar não trava");
+        var linha = (await a.Servico<IConsultasDaRecepcao>().FilaAsync(Hoje)).Itens.Single(x => x.AgendamentoId == primeiro);
+        (linha.AReceber, linha.Pacote).Should().Be((false, "Pacote Consultas fictícias · 2 sessões restantes"));
+
+        // As duas sessões se usam; o terceiro horário já não tem saldo e cobra normal.
+        var consumo = a.Servico<IConsumoDePacote>();
+        (await consumo.ConsumirPorAtendimentoAsync(primeiro)).Sucesso.Should().BeTrue();
+        (await consumo.ConsumirPorAtendimentoAsync(segundo)).Sucesso.Should().BeTrue();
+        (await a.Servico<IServicoDoBalcao>().CobrancaAsync(primeiro))!.Impedimento.Should().StartWith("Coberto pelo pacote", "a sessão já baixada continua cobrindo");
+
+        var semSaldo = (await a.Servico<IServicoDoBalcao>().CobrancaAsync(terceiro))!;
+        (semSaldo.Pacote, semSaldo.ValorSugerido > 0).Should().Be((null, true), "pacote esgotado: cobra normal");
+        (await a.Servico<IPagamentoDoAtendimento>().FaltaReceberParaEntrarAsync(terceiro)).Should().BeGreaterThan(0m);
+    }
 }

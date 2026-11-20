@@ -52,6 +52,7 @@ public static class RotulosDaRecepcao
         !a.Particular || a.Situacao is SituacaoDoAgendamento.Cancelado or SituacaoDoAgendamento.Faltou ? null
         : a.ExtraAReceber ? ("Extra a receber", "atencao")
         : a.Pago ? ("Pago", "sucesso")
+        : a.Pacote is { } pacote ? (pacote, "sucesso")   // B55: coberto por pacote ativo, nada a receber
         : a.Aberto ? ("A receber", "")
         : ("A receber", "atencao");
 

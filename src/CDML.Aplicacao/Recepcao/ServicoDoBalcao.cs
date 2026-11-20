@@ -154,6 +154,7 @@ public sealed class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAtual usua
             a.ConvenioId is null ? RegraDoPagamentoDoParticular.Momento(a.Situacao, a.Data, Hoje) : null)
         {
             Itens = await ItensAsync(a, preco, titulo, ct).ConfigureAwait(false),
+            Pacote = (await CoberturaAsync(a.Id, ct).ConfigureAwait(false))?.Frase,
         };
     }
 
@@ -184,14 +185,16 @@ public sealed class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAtual usua
         return total is > 0m ? total : null;
     }
 
-    private async Task<string?> CobertoPorPacoteAsync(Guid agendamentoId, CancellationToken ct)
+    private async Task<string?> CobertoPorPacoteAsync(Guid agendamentoId, CancellationToken ct) =>
+        await CoberturaAsync(agendamentoId, ct).ConfigureAwait(false) is { } c
+            ? c.SessaoJaBaixada ? $"Coberto pelo pacote {c.Nome}: nada a cobrar no balcão." : $"{c.Frase}: nada a cobrar no balcão; a sessão baixa no atendimento."
+            : null;
+
+    /// <summary>O pacote que cobre o atendimento (B55): a sessão já baixada, ou o pacote ativo com saldo (PacoteQueCobre, a regra única).</summary>
+    private async Task<CDML.Aplicacao.Financeiro.Particular.CoberturaDoPacote?> CoberturaAsync(Guid agendamentoId, CancellationToken ct)
     {
-        var pacote = await Dados.PrimeiroAsync(
-            from c in Dados.Ler<ConsumoDePacote>()
-            join p in Dados.Ler<PacoteDoPaciente>() on c.PacoteId equals p.Id
-            where c.AgendamentoId == agendamentoId && c.DevolvidoEm == null
-            select p.Nome, ct).ConfigureAwait(false);
-        return pacote is null ? null : $"Coberto pelo pacote {pacote}: nada a cobrar no balcão.";
+        var a = await Dados.PrimeiroAsync(Dados.Ler<Agendamento>().Where(x => x.Id == agendamentoId), ct).ConfigureAwait(false);
+        return a is null ? null : await CDML.Aplicacao.Financeiro.Particular.PacoteQueCobre.DoAtendimentoAsync(Dados, a, Hoje, ct).ConfigureAwait(false);
     }
 
     public Task<Resultado<PixDoBalcao>> PixAsync(Guid agendamentoId, decimal valor, CancellationToken ct = default) =>

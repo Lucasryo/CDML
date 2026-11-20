@@ -86,6 +86,15 @@
             <ReceberNoBalcao AgendamentoId="@cobE.AgendamentoId" Paciente="@fe.Paciente" Embutido="true" RotuloDaAcao="@(t => $"Receber {t}")"
                              RotuloDoCancelar="Receber na chegada" OnRecebido="RecebidoAoMarcarAsync" OnFechar="() => _form = null" />
         }
+        else if (_form is { AReceber: { Pacote: { } pacote } } fp)
+        {
+            @* B55: coberto por pacote ativo. Não cobra ao marcar: a sessão baixa no atendimento; o lugar do valor diz o pacote. *@
+            <div class="pilha g-16" data-confirmacao-do-agendar data-coberto-por-pacote>
+                <Aviso Tipo="sucesso" data-agendado>@fp.Confirmacao</Aviso>
+                <dl class="dados"><dt>@fp.AReceber!.Referente</dt><dd data-pacote-do-agendar><Selo Texto="@pacote" Tipo="sucesso" /></dd></dl>
+                <p class="t-12 suave">Nada a receber: a sessão sai do pacote no atendimento.</p>
+            </div>
+        }
         else if (_form is { AReceber: { } cob } fc)
         {
             @* Rodada v13 (dono): o particular paga ao marcar ou na chegada. Marcado, o pop-out não fecha: confirma e oferece receber. *@
@@ -216,6 +225,10 @@
         else if (_form is { Recebendo: true })
         {
             @* o pé vem do recebimento embutido *@
+        }
+        else if (_form is { AReceber: { Pacote: not null } })
+        {
+            <Botao Tipo="principal" OnClick="() => _form = null" data-acao="fechar-confirmacao">Concluir</Botao>
         }
         else if (_form is { AReceber: { Impedimento: not null } })
         {
@@ -1636,6 +1649,8 @@
         {
             var c = await Balcao.CobrancaAsync(agendamentoId);
             // Caixa fechado não esconde a confirmação (B42): ela mostra o valor, diz para abrir o caixa e oferece receber na chegada.
+            // B55: coberto por pacote ativo, a confirmação mostra o pacote (e não cobra).
+            if (c is { Pacote: not null }) return c;
             return c is { Comprovante: null, ValorSugerido: > 0m } && (c.Impedimento is null || c.Impedimento == ServicoDoBalcao.FraseDoCaixaFechado) ? c : null;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
