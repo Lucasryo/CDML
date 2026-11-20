@@ -49,7 +49,7 @@ public sealed class EmailPeloResend : IEnvioDeEmail
         if (!Configurado)
         {
             return new RespostaDeEmail(DesfechoExterno.NaoConfigurado, null,
-                "O Resend está escolhido, mas falta a chave (Email__Resend__ChaveApi) ou o remetente (Email__Remetente).");
+                "O envio pelo Resend está escolhido, mas falta a chave ou o remetente. Peça a quem cuida do servidor.");
         }
 
         var problema = ConferenciaDeMensagem.Problema(mensagem);

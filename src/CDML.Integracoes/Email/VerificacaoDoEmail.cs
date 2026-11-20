@@ -103,28 +103,28 @@ public sealed class VerificacaoDoEmail(
         switch (_opcoes.Modo)
         {
             case ModoDeEmail.Desligado:
-                falta.Add("O envio de e-mail está desligado neste servidor. Quem administra o servidor liga trocando Email__Modo para Resend (ou Arquivo, na homologação).");
+                falta.Add("O envio de e-mail está desligado neste servidor. Peça a quem cuida do servidor para ligar o envio pelo Resend.");
                 break;
             case ModoDeEmail.Arquivo:
                 if (string.IsNullOrWhiteSpace(_opcoes.Arquivo.Pasta))
                 {
-                    falta.Add("Falta a pasta onde os e-mails de homologação são gravados (Email__Arquivo__Pasta no servidor).");
+                    falta.Add("Falta a pasta onde o servidor grava os e-mails de teste (homologação). Peça a quem cuida do servidor.");
                 }
 
                 break;
             case ModoDeEmail.Resend:
                 if (string.IsNullOrWhiteSpace(_opcoes.Resend.ChaveApi))
                 {
-                    falta.Add("Falta a chave do Resend no servidor (Email__Resend__ChaveApi). Ela vem do painel do Resend e vai só para o cofre do servidor, nunca para esta tela.");
+                    falta.Add("Falta a chave do Resend no servidor. Ela vem do painel do Resend e vai só para o cofre do servidor, nunca para esta tela. Peça a quem cuida do servidor.");
                 }
 
                 if (string.IsNullOrWhiteSpace(_opcoes.Remetente))
                 {
-                    falta.Add("Falta o remetente (Email__Remetente no servidor), como \"Nome da Clínica <financeiro@dominio-da-clinica>\", com o domínio já verificado no Resend.");
+                    falta.Add("Falta o remetente dos e-mails, como \"Nome da Clínica <financeiro@dominio-da-clinica>\", com o domínio já verificado no Resend. Peça a quem cuida do servidor.");
                 }
                 else if (!RemetenteValido(_opcoes.Remetente))
                 {
-                    falta.Add("O remetente configurado (Email__Remetente) não é um endereço de e-mail válido. Use \"Nome da Clínica <financeiro@dominio-da-clinica>\".");
+                    falta.Add("O remetente configurado no servidor não é um endereço de e-mail válido. Use \"Nome da Clínica <financeiro@dominio-da-clinica>\".");
                 }
 
                 break;

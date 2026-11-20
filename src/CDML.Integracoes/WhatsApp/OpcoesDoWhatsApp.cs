@@ -58,34 +58,34 @@ public sealed class OpcoesDoWhatsApp
         switch (Modo)
         {
             case ModoDoEnvioDeWhatsApp.Desligado:
-                falta.Add("O WhatsApp está desligado neste servidor. Quem administra o servidor liga trocando WhatsApp__Modo para CloudApi (ou Arquivo, na homologação).");
+                falta.Add("O WhatsApp está desligado neste servidor. Peça a quem cuida do servidor para ligar o envio pela API oficial da Meta.");
                 break;
             case ModoDoEnvioDeWhatsApp.Arquivo:
                 if (Limpo(Arquivo.Pasta) is null)
                 {
-                    falta.Add("Falta a pasta onde as mensagens de homologação são gravadas (WhatsApp__Arquivo__Pasta no servidor).");
+                    falta.Add("Falta a pasta onde o servidor grava as mensagens de teste (homologação). Peça a quem cuida do servidor.");
                 }
 
                 break;
             case ModoDoEnvioDeWhatsApp.CloudApi:
                 if (Limpo(Token) is null)
                 {
-                    falta.Add("Falta o token de acesso da Meta (WhatsApp__Token): o de um usuário do sistema do Gerenciador de Negócios, guardado só no cofre do servidor.");
+                    falta.Add("Falta o token de acesso da Meta, o de um usuário do sistema do Gerenciador de Negócios, guardado só no cofre do servidor. Peça a quem cuida do servidor.");
                 }
 
                 if (Limpo(NumeroId) is null)
                 {
-                    falta.Add("Falta o id do número na Meta (WhatsApp__NumeroId), que aparece no painel do app, em WhatsApp › Configuração da API.");
+                    falta.Add("Falta o id do número na Meta, que aparece no painel do app, em WhatsApp › Configuração da API. Peça a quem cuida do servidor.");
                 }
 
                 if (Limpo(SegredoDoApp) is null)
                 {
-                    falta.Add("Falta o segredo do app (WhatsApp__SegredoDoApp): sem ele o sistema não confere a assinatura do webhook e não lê nenhuma resposta.");
+                    falta.Add("Falta o segredo do app da Meta: sem ele o sistema não confere as respostas que chegam e não lê nenhuma. Peça a quem cuida do servidor.");
                 }
 
                 if (Limpo(TokenDeVerificacao) is null)
                 {
-                    falta.Add("Falta o token de verificação do webhook (WhatsApp__TokenDeVerificacao): um texto escolhido pela clínica, o mesmo posto no painel da Meta.");
+                    falta.Add("Falta o texto de verificação do webhook, escolhido pela clínica e posto também no painel da Meta. Peça a quem cuida do servidor.");
                 }
 
                 break;
