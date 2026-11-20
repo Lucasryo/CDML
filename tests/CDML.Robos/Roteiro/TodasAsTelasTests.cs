@@ -118,6 +118,30 @@ public sealed class TodasAsTelasTests(AmbienteDosRobos ambiente) : RoboBase(ambi
         }
     }
 
+    /// <summary>Capturas da onda 5 (só com CDML_CAPTURAS): a busca com um paciente achado (D060), em 390, 768, 1024 e 1366.</summary>
+    [FatoDoRoteiro]
+    public async Task Capturas_da_onda_5_busca()
+    {
+        if (Environment.GetEnvironmentVariable("CDML_CAPTURAS") is not { Length: > 0 }) return;
+        foreach (var (largura, altura) in new[] { (390, 844), (768, 1024), (1024, 768), (1366, 768) })
+        {
+            await RodarAsync($"Busca em {largura}", async s =>
+            {
+                await s.IrParaAsync("/");
+                var movel = s.Pagina.Locator("[data-acao=busca-movel]");
+                if (await movel.IsVisibleAsync()) await movel.ClickAsync();
+                else await s.Pagina.Locator(".comando-gatilho").First.ClickAsync();
+                var campo = s.Pagina.Locator(".comando__busca input");
+                await campo.WaitForAsync(new() { Timeout = 15_000 });
+                await campo.FillAsync("maria");
+                await s.Pagina.Locator("[data-comando-item]").First.WaitForAsync(new() { Timeout = 15_000 });
+                await s.Pagina.WaitForTimeoutAsync(600);   // a busca de pacientes chega depois das telas
+                await CapturarAsync(s.Pagina, $"onda5-busca-{largura}");
+                await s.Pagina.Keyboard.PressAsync("Escape");
+            }, largura, altura, toque: largura < 1024);
+        }
+    }
+
     /// <summary>As capturas do celular e do tablet das telas principais (só com CDML_CAPTURAS).</summary>
     [FatoDoRoteiro]
     public async Task Capturas_do_celular_e_do_tablet()
