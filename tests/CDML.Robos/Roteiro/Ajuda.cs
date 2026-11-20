@@ -46,6 +46,18 @@ internal static partial class Ajuda
     /// <summary>Um sufixo para o dado inventado de cada rodada não colidir com o da rodada anterior.</summary>
     public static string Sufixo() => Random.Shared.Next(1000, 9999).ToString(PtBr);
 
+    /// <summary>
+    /// Agenda aberta num feriado (dossiê 7): o Agendar do topo fica desligado e o atalho leva ao próximo dia útil. Quem precisa
+    /// marcar usa o atalho, como a recepção faria; em dia que atende, não faz nada.
+    /// </summary>
+    public static async Task SairDoFeriadoNaAgendaAsync(IPage pagina)
+    {
+        var atalho = pagina.Locator("[data-acao=proximo-dia-util]");
+        if (await atalho.CountAsync() == 0) return;
+        await atalho.First.ClickAsync();
+        await Assertions.Expect(pagina.Locator("[data-acoes-da-pagina] [data-acao=agendar]")).ToBeEnabledAsync();
+    }
+
     /// <summary>A janela aberta (modal ou pop-out) com o título dado.</summary>
     public static ILocator Janela(IPage pagina, string titulo) =>
         pagina.Locator("[role=dialog], [role=alertdialog]").Filter(new() { Has = pagina.GetByRole(AriaRole.Heading, new() { Name = titulo }) });

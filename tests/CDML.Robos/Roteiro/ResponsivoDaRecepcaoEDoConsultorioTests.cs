@@ -109,6 +109,7 @@ public sealed class ResponsivoDaRecepcaoEDoConsultorioTests(AmbienteDosRobos amb
 
                     await s.IrParaAsync(endereco);
                     await s.EsperarAsync();
+                    if (clique is not null) await Ajuda.SairDoFeriadoNaAgendaAsync(p);   // a Agenda no feriado: o Agendar vem desligado
                     var semAlvo = false;
                     // Vários cliques seguidos: separados por ";;" (a linha da lista e depois "Abrir a ficha").
                     foreach (var passo in (clique ?? string.Empty).Split(";;", StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
