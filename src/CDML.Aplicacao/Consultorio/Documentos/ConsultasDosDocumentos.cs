@@ -162,15 +162,8 @@ public sealed class ConsultasDosDocumentos(IDadosDoFinanceiro dados, IUsuarioAtu
     private async Task<IReadOnlyDictionary<string, string>> JaMedidoAsync(AtendimentoClinico at, CancellationToken ct)
     {
         var t = await Dados.PrimeiroAsync(Dados.Ler<TriagemDoAtendimento>().Where(x => x.AgendamentoId == at.AgendamentoId), ct).ConfigureAwait(false);
-        var medido = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        if (t is null) return medido;
-        var pt = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
-        if (t.Peso is { } peso) medido["Peso"] = peso.ToString("0.##", pt);
-        if (t.Altura is { } altura) medido["Altura"] = altura.ToString(pt);
-        if (RegrasDosSinais.Imc(t.Peso, t.Altura) is { } imc) medido["IMC"] = imc.ToString("0.#", pt);
-        if (t.Glicemia is { } glicemia) medido["Glicemia"] = glicemia.ToString(pt);
-        if (t.PressaoSistolica is { } pas && t.PressaoDiastolica is { } pad) medido["Pressão arterial"] = $"{pas}/{pad} mmHg";
-        return medido;
+        return t is null ? new Dictionary<string, string>()
+            : CatalogoDeModelosDeEvolucao.JaMedido(t.Peso, t.Altura, t.Glicemia, t.PressaoSistolica, t.PressaoDiastolica);
     }
 
     private async Task<(Guid? Id, string? Especialidade)> EuAsync(CancellationToken ct)
