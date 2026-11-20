@@ -416,6 +416,20 @@ public sealed class ServicoDoConsultorio(
             return achado.Id;
         }, ct);
 
+    public Task<Resultado<Guid>> RegistrarResultadoAsync(Guid atendimentoId, ResultadoInformado resultado, CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDoConsultorio.Atender, async () =>
+        {
+            ArgumentNullException.ThrowIfNull(resultado);
+            var at = await MeuAtendimentoAsync(atendimentoId, ct).ConfigureAwait(false);
+            var tipo = await ObterAsync(Dados.Ler<TipoDeAtendimentoDaAgenda>().Where(t => t.Id == resultado.TipoDeExameId), "Escolha o exame.", "exame", ct).ConfigureAwait(false);
+            var r = ResultadoDeExame.Registrar(at.PacienteId, tipo, at.Id, resultado.RealizadoEm, resultado.Valor, resultado.Resumo, resultado.LaudadoPor, AutorClinico, Agora, Hoje);
+            Dados.Adicionar(r);
+            // A trilha diz o exame e a data; o valor e a leitura (dado clínico) ficam só no prontuário.
+            Auditar("consultorio.resultado-de-exame", nameof(AtendimentoClinico), at.Id, $"{tipo.Nome} de {r.RealizadoEm:dd/MM/yyyy} lançado");
+            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+            return r.Id;
+        }, ct);
+
     public Task<Resultado> LigarExameEmParceriaAsync(Guid pedidoDeExameId, Guid pedidoEmParceriaId, CancellationToken ct = default) =>
         ExecutarAsync(PermissoesDaRecepcao.PedirExameEmParceria, async () =>
         {

@@ -283,3 +283,48 @@
   .exame-regioes > li { flex-wrap: wrap; }
 }
 @media (prefers-reduced-motion: reduce) { .regiao { transition: none; } }
+
+/* Mapa do corpo, fase 2 (20/11/2026): o último exame da região, a série no tempo com a linha de referência, a aba Evoluções que
+   acende as regiões de um dia e o mapa pequeno numerado no exame por região. */
+.mapa-exames { padding-top: var(--esp-8); border-top: var(--traco-1) solid var(--cor-borda); }
+.mapa-exame { display: flex; align-items: flex-start; flex-wrap: wrap; gap: var(--esp-8); }
+.mapa-exame > .pilha { min-width: 0; }
+.serie { margin: 0; display: grid; gap: var(--esp-4); padding: var(--esp-8) var(--esp-16); border: var(--traco-1) solid var(--cor-borda); border-radius: var(--raio-16); }
+.serie__cab { display: flex; align-items: center; flex-wrap: wrap; gap: var(--esp-8); }
+.serie__valor { font-size: var(--texto-20); font-weight: var(--peso-forte); }
+.serie__grafico { display: block; width: 100%; height: var(--alt-64); overflow: visible; }
+.serie__linha { fill: none; stroke: var(--cor-acao); stroke-width: var(--traco-2); stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.serie__ponto { fill: var(--cor-acao); stroke: var(--cor-superficie); stroke-width: var(--traco-1); }
+.serie--fora .serie__linha { stroke: var(--cor-erro); }
+.serie--fora .serie__ponto { fill: var(--cor-erro); }
+.serie__referencia { stroke: var(--cor-texto-suave); stroke-width: var(--traco-1); stroke-dasharray: var(--esp-4) var(--esp-4); vector-effect: non-scaling-stroke; }
+.serie__eixo { display: flex; justify-content: space-between; flex-wrap: wrap; gap: var(--esp-8); }
+
+.evolucoes-mapa { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: var(--esp-24); align-items: start; }
+.evolucoes-mapa__lista { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--esp-4); }
+.evolucoes-mapa__lista .regiao { align-items: flex-start; }
+.evolucoes-mapa__ponto { display: inline-block; vertical-align: middle; margin-right: var(--esp-4); }
+
+.regiao-numero {
+  flex: none; display: inline-grid; place-items: center; width: var(--esp-24); height: var(--esp-24); border-radius: var(--raio-pilula);
+  background: var(--cor-borda-controle); color: var(--cor-sobre-acao); font-size: var(--texto-12); font-weight: var(--peso-forte);
+}
+.regiao-numero.regiao-ponto--ok { background: var(--cor-acao); }
+.regiao-numero.regiao-ponto--achado { background: var(--cor-atencao); }
+.regiao-numero.regiao-ponto--alterado { background: var(--cor-erro); }
+.exame-regioes__com-mapa .folha-exame__mapa { width: var(--larg-200); }
+
+@media (max-width: 1023px) {
+  .evolucoes-mapa { grid-template-columns: minmax(0, 1fr); gap: var(--esp-16); }
+  /* A coluna da evolução fica estreita: o mapa pequeno vai acima da lista, e a linha quebra antes de espremer o texto. */
+  .exame-regioes__com-mapa { grid-template-columns: minmax(0, 1fr); }
+  .exame-regioes__com-mapa .folha-exame__mapa { justify-self: center; }
+  .exame-regioes > li { flex-wrap: wrap; }
+  .exame-regioes > li > .cresce { flex: 1 1 var(--larg-200); min-width: 0; }
+}
+@media (max-width: 767px) {
+  .folha-exame { grid-template-columns: minmax(0, 1fr); }
+  .folha-exame__mapa, .exame-regioes__com-mapa .folha-exame__mapa { width: var(--larg-200); justify-self: center; }
+  .evolucoes-mapa__lista .regiao { min-height: var(--controle-48); }
+  .mapa-exame [data-acao], .mapa-exames [data-acao] { min-height: var(--controle-48); }
+}

@@ -298,13 +298,63 @@ public sealed class ConsultasDoConsultorio(IDadosDoFinanceiro dados, IUsuarioAtu
 
     private static readonly TimeZoneInfo FusoDaClinica = TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo");
 
+    public async Task<MapaDoPaciente?> MapaDoPacienteAsync(Guid atendimentoId, CancellationToken ct = default)
+    {
+        if (!await LeProntuarioInternoAsync(ct).ConfigureAwait(false))
+        {
+            return null;
+        }
+
+        var at = await Dados.PrimeiroAsync(Dados.Ler<AtendimentoClinico>().Where(x => x.Id == atendimentoId), ct).ConfigureAwait(false);
+        if (at is null)
+        {
+            return null;
+        }
+
+        var pid = at.PacienteId;
+        var autor = await AutorDoRegistroClinico.ResolverAsync(Dados, ct).ConfigureAwait(false);
+        var tipos = (await Dados.ListarAsync(Dados.Ler<TipoDeAtendimentoDaAgenda>().Where(t => t.RegiaoDoCorpo != null), ct).ConfigureAwait(false)).ToDictionary(t => t.Id);
+        var ids = tipos.Keys.ToList();
+        var resultados = await Dados.ListarAsync(Dados.Ler<ResultadoDeExame>().Where(r => r.PacienteId == pid && ids.Contains(r.TipoDeExameId)), ct).ConfigureAwait(false);
+        var pedidos = await Dados.ListarAsync(Dados.Ler<PedidoDeExame>().Where(p => p.PacienteId == pid && p.TipoDeAtendimentoId != null && ids.Contains(p.TipoDeAtendimentoId!.Value)), ct)
+            .ConfigureAwait(false);
+
+        var exames = new List<ExameDaRegiao>();
+        exames.AddRange(resultados.Select(r => new ExameDaRegiao(r.Id, tipos[r.TipoDeExameId].RegiaoDoCorpo!, tipos[r.TipoDeExameId].Nome, r.RealizadoEm,
+            r.LaudadoPor ?? autor(r.RegistradoPorNome), r.Resumo, r.Valor, tipos[r.TipoDeExameId].UnidadeDaSerie, false)));
+        exames.AddRange(pedidos.Select(p => new ExameDaRegiao(p.Id, tipos[p.TipoDeAtendimentoId!.Value].RegiaoDoCorpo!, p.Exame,
+            MapaDoPacienteMontado.DiaNaClinica(p.PedidoEm), autor(p.ProfissionalNome), p.Indicacao, null, null, true)));
+        var ultimos = MapaDoPacienteMontado.Ultimos(exames);
+        var series = MapaDoPacienteMontado.Series(resultados, tipos);
+        var evolucoes = await EvolucoesNoMapaAsync(pid, at.Id, autor, ct).ConfigureAwait(false);
+        var cadastro = tipos.Values.Where(t => t.Ativo).OrderBy(t => t.Nome, StringComparer.CurrentCulture)
+            .Select(t => new ExameNoMapa(t.Id, t.Nome, t.RegiaoDoCorpo!, t.MedidaDaSerie, t.UnidadeDaSerie)).ToList();
+        return new MapaDoPaciente(ultimos, series, evolucoes, cadastro);
+    }
+
+    /// <summary>As outras evoluções do paciente com exame por região, da mais nova para a mais antiga.</summary>
+    private async Task<IReadOnlyList<EvolucaoNoMapa>> EvolucoesNoMapaAsync(Guid pacienteId, Guid atual, Func<string?, string?> autor, CancellationToken ct)
+    {
+        var achados = await Dados.ListarAsync(Dados.Ler<AchadoPorRegiao>().Where(x => x.PacienteId == pacienteId && x.AtendimentoId != atual), ct).ConfigureAwait(false);
+        if (achados.Count == 0)
+        {
+            return [];
+        }
+
+        var idsAt = achados.Select(x => x.AtendimentoId).Distinct().ToList();
+        var ats = await Dados.ListarAsync(Dados.Ler<AtendimentoClinico>().Where(x => idsAt.Contains(x.Id)), ct).ConfigureAwait(false);
+        var idsProf = ats.Select(x => x.ProfissionalId).Distinct().ToList();
+        var profs = (await Dados.ListarAsync(Dados.Ler<ProfissionalDaClinica>().Where(p => idsProf.Contains(p.Id)), ct).ConfigureAwait(false)).ToDictionary(p => p.Id, p => p.Nome);
+        return ats.Select(a => new EvolucaoNoMapa(a.Id, a.FinalizadoEm ?? a.IniciadoEm ?? a.CriadoEm, profs.GetValueOrDefault(a.ProfissionalId, "Profissional"), a.Queixa,
+                MapaDoPacienteMontado.NaOrdem(achados.Where(x => x.AtendimentoId == a.Id), autor)))
+            .OrderByDescending(e => e.Em).ToList();
+    }
+
     /// <summary>O exame por região do atendimento, na ordem do corpo (mapa do corpo).</summary>
     private async Task<IReadOnlyList<AchadoPorRegiaoNaTela>> AchadosAsync(Guid atendimentoId, Func<string?, string?> autor, CancellationToken ct)
     {
         var achados = await Dados.ListarAsync(Dados.Ler<AchadoPorRegiao>().Where(x => x.AtendimentoId == atendimentoId), ct).ConfigureAwait(false);
-        return achados.Select(x => (x, r: RegioesDoCorpo.Achar(x.Regiao))).OrderBy(t => t.r?.Ordem ?? int.MaxValue)
-            .Select(t => new AchadoPorRegiaoNaTela(t.x.Id, t.x.Regiao, t.r?.Nome ?? t.x.Regiao, t.r?.Ordem ?? 99, t.x.Achado, t.x.Lado, t.x.Estado, t.x.Conduta,
-                autor(t.x.AlteradoPorNome ?? t.x.RegistradoPorNome)!, t.x.AlteradoEm ?? t.x.RegistradoEm)).ToList();
+        return MapaDoPacienteMontado.NaOrdem(achados, autor);
     }
 
     /// <summary>O atestado como a tela e o papel mostram. Uma montagem só (a emissão e a leitura usam a mesma).</summary>

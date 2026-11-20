@@ -210,6 +210,27 @@ else
                 <textarea class="entrada" id="tp-preparo" rows="4" maxlength="@TipoDeAtendimentoDaAgenda.PreparoMaximo" value="@t.Preparo" @oninput="ev => t.Preparo = ev.Value?.ToString()"
                           aria-describedby="@Campo.Descricao("tp-preparo", "x", _rTipo?.Erro("Preparo"))"></textarea>
             </Campo>
+            @if (t.Natureza == TipoDeAgendamento.Exame)
+            {
+                @* Mapa do corpo, fase 2 (dono, 20/11/2026): o exame liga a uma região pelo cadastro (o eco ao coração); com a medida
+                   em número, o resultado entra na série do gráfico, com a linha de referência. *@
+                <fieldset class="pilha g-16" data-exame-no-mapa>
+                    <legend class="rotulo">No mapa do corpo</legend>
+                    <CampoSelecao Rotulo="Região do corpo" Id="tp-regiao" Opcoes="RegioesDoMapa" Valor="@(t.Regiao ?? "")" ValorChanged="v => t.Regiao = string.IsNullOrEmpty(v) ? null : v"
+                                  Erro="@_rTipo?.Erro("RegiaoDoCorpo")" Dica="O último resultado e a série deste exame aparecem nesta região, no atendimento." />
+                    @if (t.Regiao is not null)
+                    {
+                        <div class="grade grade--2">
+                            <CampoTexto Rotulo="Medida em número" Id="tp-medida" Valor="@t.Medida" ValorChanged="v => t.Medida = v" Opcional="true" Maximo="40" Exemplo="FE"
+                                        Erro="@_rTipo?.Erro("MedidaDaSerie")" Dica="Vazio: o exame é só texto (sem gráfico)." />
+                            <CampoTexto Rotulo="Unidade" Id="tp-unidade" Valor="@t.Unidade" ValorChanged="v => t.Unidade = v" Opcional="true" Maximo="16" Exemplo="%" Erro="@_rTipo?.Erro("UnidadeDaSerie")" />
+                            <CampoTexto Rotulo="Referência" Id="tp-referencia" Valor="@t.Referencia" ValorChanged="v => t.Referencia = v" Numerico="true" Opcional="true" Exemplo="54"
+                                        Erro="@_rTipo?.Erro("ReferenciaDaSerie")" Dica="A linha tracejada do gráfico." />
+                            <CampoSegmentado Rotulo="A referência é o" Id="tp-ref-tipo" Opcoes="TiposDeReferencia" Valor="@(t.RefMinima ? "minimo" : "maximo")" ValorChanged="v => DefinirReferencia(t, v)" />
+                        </div>
+                    }
+                </fieldset>
+            }
         }
     </ChildContent>
     <Rodape><Botao OnClick="() => _tipo = null">Cancelar</Botao><Botao Tipo="principal" OnClick="SalvarTipoAsync" RotuloAoGravar="Salvando…" data-acao="salvar-tipo">@(_tipo?.TipoId is null ? "Incluir o tipo" : "Salvar o tipo")</Botao></Rodape>
@@ -375,6 +396,8 @@ else
             TipoId = t.TipoId, NomeOriginal = t.Nome, Nome = t.Nome, Natureza = t.Natureza, Duracao = t.DuracaoEmMinutos.ToString(CultureInfo.InvariantCulture),
             Especialidade = t.Especialidade, Procedimento = t.CodigoDoProcedimento, Preparo = t.InstrucoesDePreparo, Local = t.Local,
             Convenios = t.ConveniosParceiros.Select(c => c.ConvenioId).ToList(), JaLigados = t.ConveniosParceiros,
+            Regiao = t.Mapa?.Regiao, Medida = t.Mapa?.Medida, Unidade = t.Mapa?.Unidade, RefMinima = t.Mapa?.ReferenciaEhMinima ?? false,
+            Referencia = t.Mapa?.Referencia?.ToString("0.##", Formato.PtBr),
         };
     }
 
@@ -383,8 +406,16 @@ else
         if (_tipo is not { } t) return;
         int? duracao = int.TryParse(t.Duracao, NumberStyles.None, CultureInfo.InvariantCulture, out var d) ? d : null;
         var parceria = t.Local == LocalDoAtendimento.EmParceria;
+        decimal? referencia = decimal.TryParse(t.Referencia, NumberStyles.Number, Formato.PtBr, out var rf) ? rf : null;
+        if (t.Natureza == TipoDeAgendamento.Exame && t.Regiao is not null && !string.IsNullOrWhiteSpace(t.Referencia) && referencia is null)
+        {
+            _rTipo = ResultadoDaAcao.Recusado("Nada foi gravado.", new Dictionary<string, string> { ["ReferenciaDaSerie"] = "Confira a referência (só número, como 54 ou 5,7)." });
+            return;
+        }
+
+        var mapa = t.Natureza == TipoDeAgendamento.Exame ? new ExameNoMapaDoCorpo(t.Regiao, t.Regiao is null ? null : t.Medida, t.Unidade, referencia, t.RefMinima) : null;
         _rTipo = await Marcacao.SalvarTipoAsync(t.TipoId, new DadosDoTipoDeAtendimento(t.Nome, t.Natureza, parceria ? null : duracao, t.Especialidade, t.Procedimento, t.Preparo,
-            t.Local, parceria ? t.Convenios.ToList() : null));
+            t.Local, parceria ? t.Convenios.ToList() : null, mapa));
         if (!_rTipo.Ok) return;
         Notificacoes.Sucesso(_rTipo.Mensagem);
         _tipo = null;
@@ -455,5 +486,18 @@ else
         public LocalDoAtendimento Local { get; set; } = LocalDoAtendimento.NaClinica;
         public List<Guid> Convenios { get; set; } = [];
         public IReadOnlyList<CDML.Aplicacao.Recepcao.ConvenioDaRecepcao> JaLigados { get; set; } = [];
+        public string? Regiao { get; set; }
+        public string? Medida { get; set; }
+        public string? Unidade { get; set; }
+        public string? Referencia { get; set; }
+        public bool RefMinima { get; set; }
     }
+
+    private static readonly IReadOnlyList<Opcao> RegioesDoMapa =
+        [new("", "Fora do mapa"), new(CDML.Dominio.Consultorio.RegioesDoCorpo.Corpo, "Corpo inteiro (sistêmico, como a glicemia)"),
+         .. CDML.Dominio.Consultorio.RegioesDoCorpo.Todas.Select(r => new Opcao(r.Chave, r.Nome))];
+
+    private static void DefinirReferencia(FormularioDoTipo t, string? v) => t.RefMinima = v == "minimo";
+
+    private static readonly IReadOnlyList<Opcao> TiposDeReferencia = [new("minimo", "Mínimo (abaixo é alterado)"), new("maximo", "Máximo (acima é alterado)")];
 }
