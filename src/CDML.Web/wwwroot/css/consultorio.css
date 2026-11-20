@@ -253,7 +253,8 @@
 .mapa3d__dica, .mapa3d__frente { display: none; }
 .mapa3d--pronto .mapa3d__dica, .mapa3d--pronto .mapa3d__frente { display: block; }
 .mapa3d--pronto .mapa3d__carregando, .mapa3d--sem-gl .mapa3d__carregando, .mapa3d--parado .mapa3d__carregando { display: none; }
-.mapa3d__dica { position: absolute; left: var(--esp-16); bottom: var(--esp-16); padding: var(--esp-4) var(--esp-8); border-radius: var(--raio-pilula); background: var(--cor-superficie); color: var(--cor-texto-suave); pointer-events: none; }
+.mapa3d__dica-curta { display: none; }
+.mapa3d__dica { position: absolute; z-index: 1; left: var(--esp-16); bottom: var(--esp-16); padding: var(--esp-4) var(--esp-8); border-radius: var(--raio-pilula); background: var(--cor-superficie); color: var(--cor-texto-suave); pointer-events: none; }
 .mapa3d__frente { position: absolute; right: var(--esp-16); top: var(--esp-16); }
 
 /* A frase pronta longa ("Ritmo regular em 2 tempos…") quebra linha dentro do pop-out: nunca rola de lado no celular. */
@@ -307,7 +308,11 @@
 .serie--fora .serie__linha { stroke: var(--cor-erro); }
 .serie--fora .serie__ponto { fill: var(--cor-erro); }
 .serie__referencia { stroke: var(--cor-texto-suave); stroke-width: var(--traco-1); stroke-dasharray: var(--esp-4) var(--esp-4); vector-effect: non-scaling-stroke; }
-.serie__eixo { display: flex; justify-content: space-between; flex-wrap: wrap; gap: var(--esp-8); }
+/* As duas datas ficam nas pontas, na mesma linha; a referência fica no meio e quebra dentro da própria coluna (QA, 390). */
+.serie__eixo { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: var(--esp-8); }
+.serie__inicio { grid-column: 1; white-space: nowrap; }
+.serie__ref { grid-column: 2; min-width: 0; text-align: center; white-space: normal; overflow-wrap: anywhere; }
+.serie__fim { grid-column: 3; white-space: nowrap; }
 
 .evolucoes-mapa { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: var(--esp-24); align-items: start; }
 .evolucoes-mapa__lista { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--esp-4); }
@@ -336,4 +341,11 @@
   .folha-exame__mapa, .exame-regioes__com-mapa .folha-exame__mapa { width: var(--larg-200); justify-self: center; }
   .evolucoes-mapa__lista .regiao { min-height: var(--controle-48); }
   .mapa-exame [data-acao], .mapa-exames [data-acao] { min-height: var(--controle-48); }
+}
+
+/* QA (390): no celular a dica do 3D é curta e de toque, e não quebra sobre o corpo. */
+@media (max-width: 767px) {
+  .mapa3d__dica-longa { display: none; }
+  .mapa3d__dica-curta { display: inline; }
+  .mapa3d__dica { right: var(--esp-16); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 }
