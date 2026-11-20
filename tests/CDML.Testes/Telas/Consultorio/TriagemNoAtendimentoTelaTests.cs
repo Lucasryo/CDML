@@ -68,4 +68,20 @@ public class TriagemNoAtendimentoTelaTests : ContextoDasTelas
         t.FindAll("[data-falha-triagem] [data-acao=tentar-triagem]").Should().ContainSingle("a falha tem a saída: tentar de novo");
         (t.Find("#at-pas").GetAttribute("value") ?? string.Empty).Should().BeEmpty("sem a triagem lida, nada é palpite");
     }
+
+    [Fact]
+    public void O_painel_do_paciente_mostra_os_sinais_de_hoje_da_triagem_e_realca_o_que_sai_da_faixa()
+    {
+        // Painel do paciente (fase 2 da nova evolução): PA 150/95 sai da faixa de adulto (cor de erro); pulso 88 fica neutro;
+        // peso com o IMC calculado da altura da triagem (70,5 kg, 168 cm → 25,0).
+        var t = AbrirComTriagem(falha: false);
+        Esperar(t, () => t.FindAll("[data-painel-do-paciente] [data-sinais-de-hoje] [data-sinal]").Count >= 3);
+        var pa = t.Find("[data-sinal=pa]");
+        pa.GetAttribute("data-fora").Should().Be("sim");
+        pa.TextContent.Should().Contain("150/95").And.Contain("fora da faixa", "o leitor de tela ouve o realce");
+        t.Find("[data-sinal=pulso]").GetAttribute("data-fora").Should().Be("nao");
+        t.Find("[data-sinal=peso]").TextContent.Should().Contain("IMC 25,0").And.Contain("70,5");
+        t.Find("[data-sinais-origem]").TextContent.Should().Contain("09:40", "a hora da triagem diz de onde vêm os números");
+        t.FindAll("[data-painel-do-paciente] [data-alertas]").Should().ContainSingle("os remédios em uso ficam no painel");
+    }
 }

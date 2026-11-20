@@ -69,6 +69,35 @@ public class ClinicoTelaTests : ContextoDasTelas
     }
 
     [Fact]
+    public void Problema_ativo_mostra_o_CID_o_inicio_e_o_selo_acompanhar_e_o_Adicionar_os_recebe()
+    {
+        // Painel do paciente (fase 2): o problema traz o CID, desde quando (informado pelo médico) e o selo "acompanhar".
+        var t = RenderComponent<AlergiasEProblemas>(p => p.Add(x => x.PacienteId, Guid.NewGuid()).Add(x => x.PodeEditar, true));
+        Esperar(t, () => t.FindAll("[data-problemas-ativos] li").Count > 0);
+        var has = t.FindAll("[data-problemas-ativos] li").First(l => l.TextContent.Contains("Hipertensão", StringComparison.Ordinal));
+        has.QuerySelector("[data-cid-do-problema]")!.TextContent.Should().Be(" · I10");
+        has.TextContent.Should().Contain("desde 03/");
+        has.QuerySelector("[data-acompanhar-problema]").Should().NotBeNull();
+
+        NaFila(t, () => t.Find("[data-acao=adicionar-problema]").Click());
+        NaFila(t, () => t.Find("[data-tipo-problema=problema]").Click());
+        Digitar(t, "#cl-descricao", "Diabetes tipo 2");
+        Digitar(t, "#cl-cid", "E119");
+        NaFila(t, () => t.Find("#cl-desde").Change("01/01/2099"));
+        NaFila(t, () => t.Find("[data-form-problema]").Submit());
+        Esperar(t, () => t.Markup.Contains("O início não pode ser depois de hoje", StringComparison.Ordinal));
+
+        NaFila(t, () => t.Find("#cl-desde").Change("01/06/2021"));
+        NaFila(t, () => t.Find("[data-acompanhar]").Change(true));
+        NaFila(t, () => t.Find("[data-form-problema]").Submit());
+        Esperar(t, () => t.FindAll("[data-problemas-ativos] li").Any(l => l.TextContent.Contains("Diabetes tipo 2", StringComparison.Ordinal)));
+        var dm = t.FindAll("[data-problemas-ativos] li").First(l => l.TextContent.Contains("Diabetes tipo 2", StringComparison.Ordinal));
+        dm.QuerySelector("[data-cid-do-problema]")!.TextContent.Should().Be(" · E11.9", "o CID sai no formato do CID-10");
+        dm.TextContent.Should().Contain("desde 06/2021");
+        dm.QuerySelector("[data-acompanhar-problema]").Should().NotBeNull();
+    }
+
+    [Fact]
     public void Quem_so_le_nao_ve_os_botoes()
     {
         var t = RenderComponent<AlergiasEProblemas>(p => p.Add(x => x.PacienteId, Guid.NewGuid()).Add(x => x.PodeEditar, false));

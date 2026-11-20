@@ -58,7 +58,8 @@ else
         }
         @foreach (var al in _alergiasAtivas)
         {
-            <Selo Texto="@($"Alergia: {RotulosDoClinico.Curto(al.Descricao, al.Gravidade)}")" Tipo="erro" data-alergia />
+            @* Painel do paciente (fase 2): a alergia grave em selo vermelho ao lado do nome; leve e moderada em atenção. *@
+            <Selo Texto="@($"Alergia: {RotulosDoClinico.Curto(al.Descricao, al.Gravidade)}")" Tipo="@(al.Gravidade == CDML.Dominio.Consultorio.GravidadeDaAlergia.Grave ? "erro" : "atencao")" data-alergia="@(al.Gravidade == CDML.Dominio.Consultorio.GravidadeDaAlergia.Grave ? "grave" : "outra")" />
         }
         @if (_alergiasAtivas.Count == 0 && !string.IsNullOrWhiteSpace(resumo?.Alergias))
         {
@@ -106,11 +107,55 @@ else
         <a href="@Ancora("at-documentos")">Atestado</a>
         <a href="@Ancora("at-exames")">Exame</a>
         <a href="@Ancora("at-anexos")">Arquivos</a>
-        <a href="@Ancora("at-alertas")">Histórico</a>
+        <a href="@Ancora("at-ultimo")">Histórico</a>
     </nav>
 
     <div class="atendimento-grade">
         <aside class="atendimento-lado pilha g-16" aria-label="O paciente">
+            @* Painel do paciente (fase 2 da nova evolução, dono 20/11/2026): o que o médico precisa à vista o atendimento inteiro.
+               Em 1366 e 1024 a coluna fica fixa à esquerda; abaixo de 1024, estes cartões sobem para o topo, inteiros. *@
+            <div class="painel-do-paciente" data-painel-do-paciente>
+                <CDML.Web.Telas.Consultorio.Clinico.AlergiasEProblemas PacienteId="a.PacienteId" PodeEditar="a.PodeEditar" Id="at-cl" AoMudar="LerAlergiasAsync" />
+                <section class="cartao pilha g-8" aria-labelledby="at-alertas" data-alertas>
+                    <div class="linha g-8"><h2 id="at-alertas" class="cartao__titulo cresce">Remédios em uso</h2>
+                        @if (a.PodeEditar)
+                        {
+                            <span class="ancora"><Botao Tipo="texto" Compacto="true" OnClick="AbrirResumo" data-acao="atualizar-resumo">Atualizar</Botao>
+                                <PopOut Aberto="_resumo is not null" OnFechar="() => _resumo = null" Rotulo="Alergias e remédios em uso" Lado="baixo-esq">
+                                    @if (_resumo is { } r)
+                                    {
+                                        <form class="pilha g-16" @onsubmit="SalvarResumoAsync" @onsubmit:preventDefault>
+                                            <CampoTexto Rotulo="Alergias" Id="at-alergias" @bind-Valor="r.Alergias" Opcional="true" Exemplo="Dipirona (urticária)" Erro="@_rResumo?.Erro("Alergias")" />
+                                            <CampoTexto Rotulo="Remédios em uso" Id="at-remedios" @bind-Valor="r.Remedios" Opcional="true" Exemplo="Losartana 50 mg, 1 vez ao dia" Erro="@_rResumo?.Erro("MedicamentosEmUso")" />
+                                            <Botao Tipo="principal" Enviar="true" RotuloAoGravar="Salvando…">Salvar</Botao>
+                                        </form>
+                                    }
+                                </PopOut></span>
+                        }
+                    </div>
+                    @* D031 (dossiê, 20/11): a alergia aparecia 4 vezes. Com a lista de alergias e problemas acima (a que tem gravidade e
+                       quem registrou), esta linha sai; a faixa do topo continua com o selo. Sem a lista, a linha fica. Sem ela, nada de
+                       lista vazia (deixava um vão sob o título do cartão). *@
+                    @if (_alergiasAtivas.Count == 0)
+                    {
+                        <dl class="dados">
+                            <dt>Alergias</dt><dd class="@(string.IsNullOrWhiteSpace(resumo?.Alergias) ? "suave" : "cor-erro forte")">@(string.IsNullOrWhiteSpace(resumo?.Alergias) ? "Nenhuma informada" : resumo.Alergias)</dd>
+                        </dl>
+                    }
+                    @* Um remédio por linha, como foi anotado (dose e frequência no texto de quem anotou; nada se deduz). *@
+                    @if (RemediosEmUso(resumo?.MedicamentosEmUso) is { Count: > 0 } remedios)
+                    {
+                        <ul class="lista-simples lista-simples--quebra painel-remedios" aria-label="Remédios em uso" data-remedios>
+                            @foreach (var rm in remedios) {<li>@rm</li>}
+                        </ul>
+                    }
+                    else
+                    {
+                        <p class="t-12 suave" data-sem-remedios>Nenhum remédio informado.@(a.PodeEditar ? " Use Atualizar para anotar." : null)</p>
+                    }
+                </section>
+                <CDML.Web.Telas.Consultorio.Painel.SinaisDeHoje PacienteId="a.PacienteId" Triagem="_triagem" Id="at-painel" />
+            </div>
             @* A triagem da enfermagem, quando houve: o risco, os sinais aferidos e quem assinou. Sem triagem, o cartão não aparece. *@
             @if (_falhouTriagem)
             {
@@ -122,40 +167,13 @@ else
                     <div class="linha g-8"><h2 id="at-triagem" class="cartao__titulo cresce">Triagem</h2>
                         <span data-risco="@tr.Classificacao"><span class="so-leitor">Risco: </span><Selo Texto="@RotulosDaTriagem.Rotulo(tr.Classificacao)" Tipo="@RotulosDaTriagem.Tom(tr.Classificacao)" /></span></div>
                     <p data-queixa-da-triagem>@tr.Queixa</p>
+                    @* A linha assinada pela enfermagem, inteira (o painel acima destaca PA, pulso, peso e glicemia com a tendência). *@
                     @if (SinaisDaTriagem(tr) is { Length: > 0 } sinais) {<p class="num" data-sinais-da-triagem>@sinais</p>}
                     @if (tr.JustificativaAbaixoDoSugerido is { } j) {<p class="t-12"><span class="suave">Abaixo do sugerido (@RotulosDaTriagem.Rotulo(tr.Sugerida)): </span>@j</p>}
                     @if (tr.Observacao is { } obs) {<p class="t-12">@obs</p>}
                     <p class="t-12 suave" data-assinou>@tr.RegistradaPor · @tr.RegistroNoConselho · @Formato.Hora(tr.RegistradaEm)</p>
                 </section>
             }
-            <section class="cartao pilha g-8" aria-labelledby="at-alertas" data-alertas>
-                <div class="linha g-8"><h2 id="at-alertas" class="cartao__titulo cresce">Alergias e remédios</h2>
-                    @if (a.PodeEditar)
-                    {
-                        <span class="ancora"><Botao Tipo="texto" Compacto="true" OnClick="AbrirResumo" data-acao="atualizar-resumo">Atualizar</Botao>
-                            <PopOut Aberto="_resumo is not null" OnFechar="() => _resumo = null" Rotulo="Alergias e remédios em uso" Lado="baixo-esq">
-                                @if (_resumo is { } r)
-                                {
-                                    <form class="pilha g-16" @onsubmit="SalvarResumoAsync" @onsubmit:preventDefault>
-                                        <CampoTexto Rotulo="Alergias" Id="at-alergias" @bind-Valor="r.Alergias" Opcional="true" Exemplo="Dipirona (urticária)" Erro="@_rResumo?.Erro("Alergias")" />
-                                        <CampoTexto Rotulo="Remédios em uso" Id="at-remedios" @bind-Valor="r.Remedios" Opcional="true" Exemplo="Losartana 50 mg, 1 vez ao dia" Erro="@_rResumo?.Erro("MedicamentosEmUso")" />
-                                        <Botao Tipo="principal" Enviar="true" RotuloAoGravar="Salvando…">Salvar</Botao>
-                                    </form>
-                                }
-                            </PopOut></span>
-                    }
-                </div>
-                <dl class="dados">
-                    @* D031 (dossiê, 20/11): a alergia aparecia 4 vezes. Com a lista de alergias e problemas abaixo (a que tem gravidade e
-                       quem registrou), esta linha sai; a faixa do topo continua com o selo. Sem a lista, a linha fica. *@
-                    @if (_alergiasAtivas.Count == 0)
-                    {
-                        <dt>Alergias</dt><dd class="@(string.IsNullOrWhiteSpace(resumo?.Alergias) ? "suave" : "cor-erro forte")">@(string.IsNullOrWhiteSpace(resumo?.Alergias) ? "Nenhuma informada" : resumo.Alergias)</dd>
-                    }
-                    <dt>Remédios em uso</dt><dd class="@(string.IsNullOrWhiteSpace(resumo?.MedicamentosEmUso) ? "suave" : null)">@(string.IsNullOrWhiteSpace(resumo?.MedicamentosEmUso) ? "Nenhum informado" : resumo.MedicamentosEmUso)</dd>
-                </dl>
-            </section>
-            <CDML.Web.Telas.Consultorio.Clinico.AlergiasEProblemas PacienteId="a.PacienteId" PodeEditar="a.PodeEditar" Id="at-cl" AoMudar="LerAlergiasAsync" />
             <SinaisNoTempoDoPaciente PacienteId="a.PacienteId" AtendimentoId="@(a.PodeEditar ? a.Id : null)" PodeRegistrar="a.PodeEditar" Id="atendimento" />
             <section class="cartao pilha g-8" aria-labelledby="at-ultimo" data-ultimo>
                 <h2 id="at-ultimo" class="cartao__titulo">Último atendimento</h2>
@@ -523,6 +541,10 @@ else
     }
 
     /// <summary>Os sinais aferidos numa linha só, na ordem do exame ("PA 120/80 mmHg · FC 80 bpm · …"); vazio quando não houve sinal.</summary>
+    /// <summary>Os remédios em uso, um por linha (quebra de linha ou ponto e vírgula), como foram anotados.</summary>
+    private static List<string> RemediosEmUso(string? texto) =>
+        (texto ?? string.Empty).Split(['\n', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
+
     private static string SinaisDaTriagem(TriagemNaTela t)
     {
         var partes = new List<string>();

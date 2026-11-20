@@ -1,6 +1,7 @@
 @inject IClinicoNaTela Clinico
 @inject Notificacoes Notificacoes
 @inject Dialogos Dialogos
+@inject IDocumentosNaTela Documentos
 @* Alergias e problemas estruturados do paciente (núcleo clínico): os ativos em cima, a alergia primeiro e em cor de erro; adicionar,
    resolver e "registrado por engano" (com motivo) no lugar. Nada se apaga: o que saiu do alerta fica em "Fora do alerta". A
    mesma peça serve ao atendimento e à ficha; quem só lê não vê os botões. *@
@@ -38,6 +39,17 @@
                 {
                     <CampoSelecao Rotulo="Gravidade" Id="@($"{Id}-gravidade")" Opcoes="Gravidades" @bind-Valor="n.Gravidade" Opcional="true" Escolha="Não sei" Erro="@_r?.Erro("Gravidade")" />
                 }
+                else
+                {
+                    @* Painel do paciente (fase 2): o CID com a mesma busca da evolução (campo + os CIDs favoritos), o início informado pelo
+                       médico (nunca deduzido do registro) e o "acompanhar". *@
+                    <div class="pilha g-8">
+                        <CampoTexto Rotulo="CID" Id="@($"{Id}-cid")" @bind-Valor="n.Cid" Opcional="true" Exemplo="I10" Maximo="8" Classe="larg-campo-curto" Erro="@_r?.Erro("Cid")" />
+                        <CDML.Web.Telas.Consultorio.Modelos.CidsFavoritos Favoritos="_cids" Atual="@n.Cid" AoUsar="c => n.Cid = c" AoMudar="LerCidsAsync" />
+                    </div>
+                    <CampoData Rotulo="Desde" Id="@($"{Id}-desde")" @bind-Valor="n.Desde" Opcional="true" Dica="Quando começou, se o paciente souber." Erro="@_r?.Erro("Desde")" />
+                    <label class="marca"><input type="checkbox" checked="@n.Acompanhar" @onchange="e => n.Acompanhar = e.Value is true" data-acompanhar /> Acompanhar (selo no painel do paciente)</label>
+                }
                 <div class="linha g-8">
                     <Botao Tipo="principal" Enviar="true" RotuloAoGravar="Registrando…" data-acao="registrar-problema">Registrar</Botao>
                     <Botao Tipo="texto" OnClick="() => { _novo = null; _r = null; }">Cancelar</Botao>
@@ -59,8 +71,9 @@
                     <li class="clinico-item@(p.Tipo == TipoDeProblema.Alergia ? " clinico-item--alergia" : null)" data-problema="@p.Tipo" data-situacao="@p.Situacao">
                         <div class="clinico-item__linha">
                             <span class="clinico-item__texto">
-                                <span class="forte">@p.Descricao</span>
-                                <span class="t-12 suave">@RotulosDoClinico.Rotulo(p.Tipo)@(p.Gravidade is { } g ? $" {RotulosDoClinico.Rotulo(g)}" : null) · @p.RegistradoPor · @Formato.Data(DateOnly.FromDateTime(p.RegistradoEm.Date))</span>
+                                <span><span class="forte">@p.Descricao</span>@if (p.Cid is { } cid) {<span class="t-12 suave num" data-cid-do-problema>@($" · {cid}")</span>}</span>
+                                <span class="t-12 suave">@RotulosDoClinico.Rotulo(p.Tipo)@(p.Gravidade is { } g ? $" {RotulosDoClinico.Rotulo(g)}" : null)@(p.Desde is { } desde ? $" · desde {desde.ToString("MM/yyyy", Formato.PtBr)}" : null) · @p.RegistradoPor · @Formato.Data(DateOnly.FromDateTime(p.RegistradoEm.Date))</span>
+                                @if (p.Acompanhar) {<span><Selo Texto="acompanhar" Tipo="atencao" data-acompanhar-problema /></span>}
                             </span>
                             @if (PodeEditar && _engano != p.Id)
                             {
@@ -113,7 +126,24 @@
     /// <summary>Avisa quem está em volta (a faixa do atendimento) que a lista mudou.</summary>
     [Parameter] public EventCallback AoMudar { get; set; }
 
-    private sealed class Novo { public TipoDeProblema Tipo { get; set; } = TipoDeProblema.Alergia; public string? Descricao { get; set; } public string? Gravidade { get; set; } }
+    private sealed class Novo
+    {
+        public TipoDeProblema Tipo { get; set; } = TipoDeProblema.Alergia;
+        public string? Descricao { get; set; }
+        public string? Gravidade { get; set; }
+        public string? Cid { get; set; }
+        public DateOnly? Desde { get; set; }
+        public bool Acompanhar { get; set; }
+    }
+
+    /// <summary>Os CIDs favoritos do profissional (os mesmos da evolução), lidos ao abrir o Adicionar.</summary>
+    private IReadOnlyList<CidFavoritoNaTela>? _cids;
+
+    private async Task LerCidsAsync()
+    {
+        try { _cids = (await Documentos.ModelosAsync()).Cids; }
+        catch (Exception ex) when (ex is not OperationCanceledException) { _cids = []; }
+    }
 
     private static readonly IReadOnlyList<Opcao> Gravidades =
         [new(nameof(GravidadeDaAlergia.Leve), "Leve"), new(nameof(GravidadeDaAlergia.Moderada), "Moderada"), new(nameof(GravidadeDaAlergia.Grave), "Grave")];
@@ -139,13 +169,18 @@
         catch (Exception ex) when (ex is not OperationCanceledException) { _falhou = true; }
     }
 
-    private void AbrirNovo() { _novo = new Novo(); _r = null; }
+    private async Task AbrirNovo()
+    {
+        (_novo, _r) = (new Novo(), null);
+        if (_cids is null) await LerCidsAsync();
+    }
 
     private async Task AdicionarAsync()
     {
         if (_novo is not { } n) return;
         GravidadeDaAlergia? g = Enum.TryParse<GravidadeDaAlergia>(n.Gravidade, out var x) ? x : null;
-        _r = await Clinico.AdicionarProblemaAsync(PacienteId, new AlergiaOuProblemaInformado(n.Tipo, n.Descricao, n.Tipo == TipoDeProblema.Alergia ? g : null));
+        _r = await Clinico.AdicionarProblemaAsync(PacienteId, new AlergiaOuProblemaInformado(n.Tipo, n.Descricao, n.Tipo == TipoDeProblema.Alergia ? g : null,
+            n.Tipo == TipoDeProblema.Problema ? n.Cid : null, n.Tipo == TipoDeProblema.Problema ? n.Desde : null, n.Tipo == TipoDeProblema.Problema && n.Acompanhar));
         if (!_r.Ok) return;
         Notificacoes.Sucesso(_r.Mensagem);
         _novo = null;

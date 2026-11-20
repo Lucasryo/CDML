@@ -4,6 +4,7 @@ using System.Text;
 using CDML.Aplicacao.Consultorio;
 using CDML.Aplicacao.Portas;
 using CDML.Dominio.Consultorio;
+using CDML.Dominio.Financeiro;
 using CDML.Web.Contratos;
 
 namespace CDML.Web.Previa;
@@ -58,7 +59,8 @@ public sealed class ClinicoDaPrevia
     private List<AlergiaOuProblemaNaTela> DoPaciente(Guid pacienteId, DateTimeOffset agora, bool daSemente) => _problemas.GetOrAdd(pacienteId, _ => !daSemente ? [] :
     [
         new(Guid.NewGuid(), TipoDeProblema.Alergia, "Dipirona", GravidadeDaAlergia.Grave, SituacaoDoProblema.Ativo, "Dra. Lívia Moraes", agora.AddDays(-210), null, null, null),
-        new(Guid.NewGuid(), TipoDeProblema.Problema, "Hipertensão arterial", null, SituacaoDoProblema.Ativo, "Dra. Lívia Moraes", agora.AddDays(-400), null, null, null),
+        new(Guid.NewGuid(), TipoDeProblema.Problema, "Hipertensão arterial", null, SituacaoDoProblema.Ativo, "Dra. Lívia Moraes", agora.AddDays(-400), null, null, null,
+            "I10", new DateOnly(agora.Year - 7, 3, 1), true),
         new(Guid.NewGuid(), TipoDeProblema.Alergia, "Amoxicilina", GravidadeDaAlergia.Leve, SituacaoDoProblema.RegistradoPorEngano, "Dr. Caio Prado", agora.AddDays(-90),
             "Dra. Lívia Moraes", agora.AddDays(-60), "Era intolerância gástrica, não alergia (conversa com a paciente)."),
         new(Guid.NewGuid(), TipoDeProblema.Problema, "Lombalgia aguda", null, SituacaoDoProblema.Resolvido, "Dra. Lívia Moraes", agora.AddDays(-150), "Dra. Lívia Moraes", agora.AddDays(-120), null),
@@ -93,9 +95,18 @@ public sealed class ClinicoDaPrevia
                     return Task.FromResult(ResultadoDaAcao.Recusado("Nada foi gravado.", new Dictionary<string, string> { ["Descricao"] = "Já está na lista, ativo." }));
                 }
 
+                string? cid;
+                DateOnly? desde;
+                try { (cid, desde) = ProblemaDoPaciente.ConferirDetalhes(informado.Tipo, informado.Cid, informado.Desde, informado.Acompanhar, DateOnly.FromDateTime(relogio.Agora.Date)); }
+                catch (RegraVioladaException e)
+                {
+                    var campo = e.Campo is { Length: > 0 } c ? char.ToUpperInvariant(c[0]) + c[1..] : "Descricao";
+                    return Task.FromResult(ResultadoDaAcao.Recusado("Nada foi gravado.", new Dictionary<string, string> { [campo] = e.Message }));
+                }
+
                 var id = Guid.NewGuid();
                 lista.Add(new(id, informado.Tipo, descricao, informado.Tipo == TipoDeProblema.Alergia ? informado.Gravidade : null, SituacaoDoProblema.Ativo, usuario.Nome,
-                    relogio.Agora, null, null, null));
+                    relogio.Agora, null, null, null, cid, desde, informado.Tipo == TipoDeProblema.Problema && informado.Acompanhar));
                 return Task.FromResult(ResultadoDaAcao.Feito($"{RotulosDoClinico.Rotulo(informado.Tipo)} registrada.", id));
             }
         }

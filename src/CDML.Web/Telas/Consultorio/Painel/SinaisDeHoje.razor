@@ -1,0 +1,101 @@
+@using CDML.Aplicacao.Consultorio
+@using CDML.Dominio.Consultorio
+@inject IConsultorioV8NaTela Servico
+@inject ILogger<SinaisDeHoje> Log
+@* Painel do paciente · Sinais de hoje (fase 2 da nova evolução, dono 20/11/2026). PA, pulso, peso/IMC e glicemia: o valor de hoje
+   vem da triagem; sem triagem, o último medido, com a data (nunca um palpite). A mini linha é a das medidas anteriores (das
+   triagens e do consultório). O que sai da faixa de adulto (FaixasDosSinais, no domínio) fica em cor de erro, com o texto
+   "fora da faixa" para o leitor de tela. *@
+
+<section class="cartao pilha g-8 sinais-hoje" aria-labelledby="@($"{Id}-sinais")" data-sinais-de-hoje>
+    <div class="linha g-8"><h2 id="@($"{Id}-sinais")" class="cartao__titulo cresce">Sinais de hoje</h2>
+        @if (Triagem is { } t) {<span class="t-12 suave num" data-sinais-origem>triagem @Formato.Hora(t.RegistradaEm)</span>}</div>
+    @if (_falhou)
+    {
+        <p class="t-12 suave" data-sinais-falha>A linha das medidas anteriores não abriu; os valores de hoje são os da triagem.</p>
+    }
+    @if (Sinais().Count == 0)
+    {
+        <p class="t-12 suave" data-sem-sinais>Nenhum sinal medido: a triagem não aferiu e não há medida anterior.</p>
+    }
+    else
+    {
+        <div class="sinais-hoje__grade">
+            @foreach (var s in Sinais())
+            {
+                <div class="sinais-hoje__sinal" data-sinal="@s.Chave" data-fora="@(s.Fora ? "sim" : "nao")">
+                    <span class="t-12 suave">@s.Rotulo</span>
+                    <span class="sinais-hoje__valor num@(s.Fora ? " cor-erro" : null)">@s.Valor@if (s.Fora) {<span class="so-leitor"> (fora da faixa)</span>}</span>
+                    <LinhaDeTendencia Realizada="s.Serie" Descricao="@($"{s.Rotulo}: as últimas medidas")" />
+                    @if (s.Quando is { } q) {<span class="t-12 suave">@q</span>}
+                </div>
+            }
+        </div>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public Guid PacienteId { get; set; }
+
+    /// <summary>A triagem de hoje, quando houve: os valores de hoje.</summary>
+    [Parameter] public TriagemNaTela? Triagem { get; set; }
+
+    [Parameter] public string Id { get; set; } = "painel";
+
+    private SinaisNoTempo? _serie;
+    private bool _falhou;
+    private Guid _lido;
+
+    private sealed record Sinal(string Chave, string Rotulo, string Valor, bool Fora, IReadOnlyList<decimal> Serie, string? Quando);
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_lido == PacienteId) return;
+        _lido = PacienteId;
+        try { _serie = await Servico.SinaisNoTempoAsync(PacienteId); _falhou = false; }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Painel do paciente: sinais no tempo não lidos"); _falhou = true; }
+    }
+
+    private static string Dia(DateTimeOffset em) => $"último em {Formato.Data(DateOnly.FromDateTime(Formato.NaClinica(em).DateTime))}";
+
+    private static IReadOnlyList<decimal> Ultimos(IReadOnlyList<PontoDeSinal>? pontos) => pontos is null ? [] : pontos.TakeLast(8).Select(p => p.Valor).ToList();
+
+    private List<Sinal> Sinais()
+    {
+        var t = Triagem;
+        var lista = new List<Sinal>();
+
+        // Pressão: a de hoje (triagem) ou a última medida, com a data.
+        if (t is { PressaoSistolica: { } ps, PressaoDiastolica: { } pd })
+            lista.Add(new("pa", "PA", $"{ps}/{pd}", FaixasDosSinais.PressaoFora(ps, pd), Ultimos(_serie?.Pressao), null));
+        else if (_serie?.Pressao.LastOrDefault() is { Valor2: { } d2 } up)
+            lista.Add(new("pa", "PA", $"{up.Valor:0}/{d2:0}", FaixasDosSinais.PressaoFora((int)up.Valor, (int)d2), Ultimos(_serie.Pressao), Dia(up.Em)));
+
+        // Pulso: só a triagem mede.
+        if (t?.FrequenciaCardiaca is { } fc) lista.Add(new("pulso", "Pulso", $"{fc}", FaixasDosSinais.PulsoFora(fc), [], "bpm"));
+
+        // Peso e IMC: o IMC só com a altura.
+        if (t?.Peso is { } kg)
+        {
+            var imc = FaixasDosSinais.Imc(kg, t.Altura);
+            lista.Add(new("peso", imc is { } i ? $"Peso · IMC {i.ToString("0.0", Formato.PtBr)}" : "Peso", kg.ToString("0.0", Formato.PtBr), false, Ultimos(_serie?.Peso), "kg"));
+        }
+        else if (_serie?.Peso.LastOrDefault() is { } up)
+        {
+            var imc = _serie.Imc.LastOrDefault();
+            lista.Add(new("peso", imc is not null ? $"Peso · IMC {imc.Valor.ToString("0.0", Formato.PtBr)}" : "Peso", up.Valor.ToString("0.0", Formato.PtBr), false, Ultimos(_serie.Peso), Dia(up.Em)));
+        }
+
+        // Glicemia: a de hoje (triagem) ou a última, com o jejum quando se sabe.
+        if (t?.Glicemia is { } g)
+            lista.Add(new("glicemia", "Glicemia", $"{g}", FaixasDosSinais.GlicemiaFora(g, null), Ultimos(_serie?.Glicemia), "mg/dL"));
+        else if (_serie?.Glicemia.LastOrDefault() is { } ug)
+        {
+            var jejum = ug.Nota == "em jejum" ? true : (bool?)null;
+            lista.Add(new("glicemia", "Glicemia", $"{ug.Valor:0}", FaixasDosSinais.GlicemiaFora((int)ug.Valor, jejum), Ultimos(_serie.Glicemia),
+                $"{Dia(ug.Em)}{(jejum == true ? " · em jejum" : null)}"));
+        }
+
+        return lista;
+    }
+}
