@@ -59,6 +59,10 @@
 .documento-clinico__cab { display: flex; align-items: center; justify-content: space-between; }
 .documento-clinico__titulo { font: var(--tipo-titulo-tela); }
 .documento-clinico__itens { margin: 0; padding-left: var(--esp-24); display: flex; flex-direction: column; gap: var(--esp-16); font-size: var(--texto-16); line-height: var(--linha-24); }
+/* A folha do atendimento e a da evolução (dono, 20/11/2026): cada parte com o seu título curto; a evolução mantém as quebras de linha. */
+.documento-clinico__parte { display: flex; flex-direction: column; gap: var(--esp-8); margin-top: var(--esp-16); }
+.documento-clinico__parte h3 { margin: 0; font-size: var(--texto-14); line-height: var(--linha-14); }
+.documento-clinico__texto { white-space: pre-line; }
 
 /* ───────── Ficha do paciente ───────── */
 .ficha-cab { display: flex; align-items: center; flex-wrap: wrap; gap: var(--esp-16); padding: var(--esp-24); margin-bottom: var(--esp-16);
