@@ -69,6 +69,32 @@ public class BalcaoNoBancoTests
     private static PagamentoNoBalcao Pagamento(Guid agendamento, params ParteInformada[] formas) =>
         new(agendamento, null, 0m, null, formas, PixConferido: true, Guid.NewGuid());
 
+    /// <summary>
+    /// D073 (avaliação final, 20/11): o "Pago agora" logo depois de agendar entra no caixa aberto de outro dia. A cobrança que a
+    /// Agenda lê ao marcar (CobrancaAsync) traz o dia desse caixa, e a tela avisa com o atalho para fechar; com o caixa de hoje, não.
+    /// </summary>
+    [FatoComBanco]
+    public async Task A_cobranca_ao_marcar_diz_o_dia_do_caixa_esquecido_aberto_e_nada_com_o_caixa_de_hoje()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        a.Relogio.Hoje = Hoje.AddDays(-1);
+        (await a.Servico<IServicoDoBalcao>().AbrirCaixaAsync(c.Gaveta, 100m)).Sucesso.Should().BeTrue();
+        a.Relogio.Hoje = Hoje;
+
+        var marcado = await a.Servico<IServicoDaAgenda>().MarcarAsync(new DadosDoAgendamento(c.Paciente, c.Profissional, Hoje.AddDays(1), new TimeOnly(9, 0), TipoDeAgendamento.Consulta, null));
+        marcado.Sucesso.Should().BeTrue(marcado.Mensagem);
+        var cobranca = (await a.Servico<IServicoDoBalcao>().CobrancaAsync(marcado.Valor!.AgendamentoId))!;
+        cobranca.Impedimento.Should().BeNull("o caixa está aberto: o Pago agora segue possível");
+        cobranca.CaixaDeOutroDia.Should().Be(Hoje.AddDays(-1), "a Agenda avisa antes de o recebimento entrar no caixa de ontem");
+
+        // Fechado o de ontem e aberto o de hoje, o aviso some.
+        var fechar = await a.Servico<IServicoDoBalcao>().FecharCaixaAsync(new ContagemDoCaixa(100m, 0m, 0m, 0m));
+        fechar.Sucesso.Should().BeTrue(fechar.Mensagem);
+        (await a.Servico<IServicoDoBalcao>().AbrirCaixaAsync(c.Gaveta, 100m)).Sucesso.Should().BeTrue();
+        (await a.Servico<IServicoDoBalcao>().CobrancaAsync(marcado.Valor.AgendamentoId))!.CaixaDeOutroDia.Should().BeNull();
+    }
+
     [FatoComBanco]
     public async Task Recebe_dividido_com_a_tabela_preenchida_num_salvamento_so_e_o_duplo_clique_nao_lanca_duas_vezes()
     {

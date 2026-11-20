@@ -206,3 +206,11 @@
   [data-lista-movimentos] .tabela tbody tr[data-linha] > td[data-rotulo]::before { content: attr(data-rotulo); display: block; font: var(--tipo-meta); color: var(--cor-texto-suave); }
   [data-lista-movimentos] .tabela tbody tr[data-linha] > td:is(:nth-child(1), :nth-child(3), :nth-child(4)) { font: var(--tipo-meta); color: var(--cor-texto-suave); }
 }
+
+/* Avaliação final (20/11), Indicadores em 360: o "Recebido" (R$ 1.020,00) passava da caixa na grade de três colunas iguais.
+   A mesma correção do D066 e do D071: o valor do componente Valor nunca encolhe abaixo do próprio texto (min-width:
+   max-content) e a coluna do dinheiro reserva essa largura; as outras dividem o resto. */
+@media (max-width: 767px) {
+  .tabela-caixa .tabela[data-tabela-rotulada] tr > td .valor { min-width: max-content; white-space: nowrap; }
+  .tabela-caixa .tabela[data-tabela-rotulada][data-por-profissional] tr { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(max-content, 1fr); }
+}

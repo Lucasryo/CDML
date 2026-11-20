@@ -154,7 +154,7 @@ public sealed class VerificacaoDoEmailTests : IDisposable
         var r = await verificacao.EnviarTesteAsync(Para);
 
         r.Valor!.Desfecho.Should().Be(DesfechoExterno.NaoConfigurado);
-        r.Valor.Frase.Should().Contain("nada foi tentado").And.Contain("Email__Modo");
+        r.Valor.Frase.Should().Contain("nada foi tentado").And.Contain("envio de e-mail está desligado").And.NotContain("__");
         (await TrilhaAsync(ambiente)).Single().Acao.Should().Be("email.teste.naoconfigurado");
         var estado = await verificacao.EstadoAsync();
         estado.Modo.Should().Be(ModoDoEnvioDeEmail.Desligado);
@@ -177,8 +177,8 @@ public sealed class VerificacaoDoEmailTests : IDisposable
         estado.Situacao.Should().Be(SituacaoDoEnvioDeEmail.FaltaConfigurar);
         estado.UltimoTeste.Should().BeNull();
         estado.Pendencias.Should().HaveCount(2);
-        estado.Pendencias[0].Should().Contain("Email__Resend__ChaveApi");
-        estado.Pendencias[1].Should().Contain("Email__Remetente");
+        estado.Pendencias[0].Should().Contain("chave do Resend").And.NotContain("__");
+        estado.Pendencias[1].Should().Contain("remetente dos e-mails").And.NotContain("__");
 
         var remetenteRuim = Resend(remetente: "financeiro sem arroba");
         var outro = await Verificacao(ambiente, escopo, PeloResend(manipulador, remetenteRuim), remetenteRuim).EstadoAsync();
@@ -292,7 +292,7 @@ public sealed class VerificacaoDoEmailTests : IDisposable
         var estado = await Verificacao(ambiente, escopo, new EmailEmArquivo(Options.Create(opcoes), new RelogioFalso()), opcoes).EstadoAsync();
 
         estado.Situacao.Should().Be(SituacaoDoEnvioDeEmail.FaltaConfigurar);
-        estado.Pendencias.Should().ContainSingle().Which.Should().Contain("Email__Arquivo__Pasta");
+        estado.Pendencias.Should().ContainSingle().Which.Should().Contain("pasta onde o servidor grava os e-mails").And.NotContain("__");
     }
 
     [Theory]

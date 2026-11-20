@@ -542,3 +542,10 @@ html { -webkit-tap-highlight-color: transparent; text-size-adjust: 100%; -webkit
 @media (max-width: 767px) {
   .ficha-lista__linha { flex-wrap: wrap; }
 }
+
+/* Avaliação final (20/11): a caixa de marcar e o rótulo dela são um alvo só, de 48 px de toque no celular (Integrações › WhatsApp
+   e toda .marca); a caixa em 24, legível ao lado do texto. */
+@media (max-width: 767px) {
+  .marca { min-height: var(--controle-48); }
+  .marca input { width: var(--esp-24); height: var(--esp-24); }
+}
