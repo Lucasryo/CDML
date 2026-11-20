@@ -490,8 +490,12 @@ html { -webkit-tap-highlight-color: transparent; text-size-adjust: 100%; -webkit
    de meia diferença e volta com margem negativa do mesmo tamanho: a linha do texto não muda. Só no link de texto (inline);
    cartão e item de lista que já são blocos ficam como estão. */
 @media (pointer: coarse), (max-width: 1023px) {
-  .app__conteudo :is(a:not([class]), a.link, button.link, p a, .indicador__apoio a, .passo-cartao__lista a, .acao-item a) {
+  .app__conteudo :is(a:not([class]), a.link, button.link, p a, .indicador__apoio a, .passo-cartao__lista a, .acao-item a, .linha-convenio__nome, .titulo__nome, .pendencias-faixa__item, .grade-agenda__nome) {
     display: inline-block; padding-block: calc((var(--controle-48) - 1lh) / 2); margin-block: calc((1lh - var(--controle-48)) / 2); }
+  /* O que já é linha ou botão de bloco (etapa da Trilha, linha do estoque e dos repasses, número do topo que abre o detalhe,
+     a marca na barra do topo): altura mínima de 48. O bloco da grade da Agenda tem a altura do horário e fica como está. */
+  .trilha-viva .etapa__linha, .link-linha, .detalhe-lugar__gatilho:not(.grade-agenda .detalhe-lugar__gatilho) { min-height: var(--controle-48); }
+  .barra-movel__marca { min-width: var(--controle-48); min-height: var(--controle-48); align-items: center; justify-content: center; }
 }
 
 /* D034 (dossiê, ondas 5 e 6): a lista de módulos do menu (o trilho de 1024 e o menu aberto) rola de cima para baixo sem barra.
