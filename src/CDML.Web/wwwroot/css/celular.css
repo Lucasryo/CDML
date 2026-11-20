@@ -485,16 +485,23 @@ html { -webkit-tap-highlight-color: transparent; text-size-adjust: 100%; -webkit
   .comando__item > .suave { grid-column: 2; margin-left: 0; white-space: normal; }
 }
 
-/* D010 (dossiê, onda 5): o link solto dentro do conteúdo ("Ver guias", "Configurar", "Cobrar", o nome do profissional no
-   cabeçalho da Agenda, "0 recados") também tem 48 de toque abaixo de 1024, sem mudar a linha: a área tocável cresce por
-   uma camada invisível em volta do texto (::after), não pela altura da linha. */
+/* D010 (dossiê, ondas 5 e 6): o link solto no texto ("Ver guias", "Configurar", "Cobrar", "0 recados") tem a CAIXA de 48 abaixo
+   de 1024 (o médico mede a caixa; a camada invisível da onda 5 não contava). A caixa cresce para cima e para baixo com padding
+   de meia diferença e volta com margem negativa do mesmo tamanho: a linha do texto não muda. Só no link de texto (inline);
+   cartão e item de lista que já são blocos ficam como estão. */
 @media (pointer: coarse), (max-width: 1023px) {
-  .app__conteudo :is(a, button.link):not(.botao):not(.barra-app__item) { position: relative; }
-  .app__conteudo :is(a, button.link):not(.botao):not(.barra-app__item)::after { content: ""; position: absolute; inset: calc(-1 * var(--esp-16)) calc(-1 * var(--esp-4)); }
+  .app__conteudo :is(a:not([class]), a.link, button.link, p a, .indicador__apoio a, .passo-cartao__lista a, .acao-item a, .linha-convenio__nome, .titulo__nome, .pendencias-faixa__item, .grade-agenda__nome) {
+    display: inline-block; padding-block: calc((var(--controle-48) - 1lh) / 2); margin-block: calc((1lh - var(--controle-48)) / 2); }
+  /* O que já é linha ou botão de bloco (etapa da Trilha, linha do estoque e dos repasses, número do topo que abre o detalhe,
+     a marca na barra do topo): altura mínima de 48. O bloco da grade da Agenda tem a altura do horário e fica como está. */
+  .trilha-viva .etapa__linha, .link-linha, .detalhe-lugar__gatilho:not(.grade-agenda .detalhe-lugar__gatilho) { min-height: var(--controle-48); }
+  .barra-movel__marca { min-width: var(--controle-48); min-height: var(--controle-48); align-items: center; justify-content: center; }
 }
 
-/* D034 (dossiê, onda 5): a lista de módulos do menu (o trilho de 1024 e o menu aberto) rola de cima para baixo sem barra.
+/* D034 (dossiê, ondas 5 e 6): a lista de módulos do menu (o trilho de 1024 e o menu aberto) rola de cima para baixo sem barra.
    Quando há itens abaixo (cdml.js marca data-mais-abaixo), uma faixa de 40 que esmaece para a cor do menu fica presa no pé
-   da lista. Sombra pintada, não máscara: o pop-out do trilho (.nav__voo) mora dentro da lista e não pode ser esmaecido. */
-.nav__secoes[data-mais-abaixo]::after { content: ""; position: sticky; bottom: calc(-1 * var(--esp-16)); flex: none; height: var(--esp-40); margin-top: calc(-1 * var(--esp-40));
+   da lista, com "mais ▾" escrito em lagoa (onda 6: só o esmaecido passava despercebido; o leitor de tela não lê o sinal).
+   Sombra pintada, não máscara: o pop-out do trilho (.nav__voo) mora dentro da lista e não pode ser esmaecido. */
+.nav__secoes[data-mais-abaixo]::after { content: "mais ▾" / ""; display: flex; align-items: flex-end; justify-content: center; padding-bottom: var(--esp-4);
+  font: var(--tipo-rotulo); color: var(--cor-acao-texto); position: sticky; bottom: calc(-1 * var(--esp-16)); flex: none; height: var(--esp-40); margin-top: calc(-1 * var(--esp-40));
   align-self: stretch; pointer-events: none; background: linear-gradient(to bottom, transparent, var(--cor-superficie)); }
