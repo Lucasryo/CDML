@@ -363,3 +363,34 @@
   });
 })();
 
+/* D065 (dossiê, onda 6): ao trocar de tela pela barra de baixo ou pelo menu, 1 a 3 s de tela parada sem sinal. Ao tocar num
+   link do aplicativo, a página ganha data-navegando (barra de progresso fina no alto, aria-busy no conteúdo) até a tela nova
+   desenhar (#conteudo muda) ou 8 s passarem. Uma vez, sem laço; com "reduzir movimento", a barra fica parada. */
+(function () {
+  var raiz = document.documentElement, relogio = 0, observador = null;
+  function parar() {
+    raiz.removeAttribute('data-navegando');
+    var c = document.getElementById('conteudo'); if (c) c.removeAttribute('aria-busy');
+    clearTimeout(relogio);
+    if (observador) { observador.disconnect(); observador = null; }
+  }
+  document.addEventListener('click', function (e) {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    var a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
+    if (!a || a.target === '_blank' || a.hasAttribute('download')) return;
+    if (!a.closest('.barra-app, .nav, .app__conteudo')) return;
+    var destino;
+    try { destino = new URL(a.href, location.href); } catch (x) { return; }
+    if (destino.origin !== location.origin || (destino.pathname === location.pathname && destino.search === location.search)) return;
+    raiz.setAttribute('data-navegando', '');
+    var c = document.getElementById('conteudo');
+    if (c) {
+      c.setAttribute('aria-busy', 'true');
+      observador = new MutationObserver(function () { setTimeout(parar, 120); });
+      observador.observe(c, { childList: true, subtree: true });
+    }
+    clearTimeout(relogio);
+    relogio = setTimeout(parar, 8000);
+  }, true);
+})();
+

@@ -1534,3 +1534,11 @@ body:has(.sobreposto:not([data-fantasma])) .pilha-de-avisos { z-index: var(--z-v
 .atalhos { display: grid; grid-template-columns: minmax(var(--larg-160), auto) 1fr; gap: var(--esp-8) var(--esp-16); margin: 0; align-items: center; font: var(--tipo-corpo); }
 .atalhos dt { display: flex; gap: var(--esp-4); }
 .atalhos dd { margin: 0; }
+
+/* D065 (dossiê, onda 6): trocando de tela, uma barra fina no alto da janela diz "carregando" até a tela nova desenhar
+   (cdml.js marca html[data-navegando]). Enche uma vez até 80% (Trilha viva: dado chegando, sem laço); com "reduzir
+   movimento", aparece já em 80%, parada. */
+html[data-navegando] body::before { content: ""; position: fixed; inset: 0 auto auto 0; z-index: var(--z-comando); height: var(--traco-2); width: 80%;
+  background: var(--cor-acao); transform-origin: left; animation: navegando-enche var(--mov-800) var(--curva-dado) both; pointer-events: none; }
+@keyframes navegando-enche { from { transform: scaleX(0); } }
+@media (prefers-reduced-motion: reduce) { html[data-navegando] body::before { animation: none; } }
