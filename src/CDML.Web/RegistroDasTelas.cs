@@ -32,6 +32,10 @@ public static class RegistroDasTelas
         // As telas sobre os serviços reais (Ligacoes/: só tradução). Cada chamada abre o próprio escopo (PorOperacao):
         // nenhum DbContext vive o circuito inteiro. Na prévia, os falsos valem por cima.
         servicos.TryAddSingleton<Ligacoes.MemoriaDaConciliacao>();
+        // Recursos (feature flags): o serviço de aplicação é o próprio contrato; na tela, um escopo por chamada (PorOperacao), como
+        // as outras ligações. Replace: o AddRecursos() do motor registra antes, sem o escopo por chamada.
+        servicos.Replace(ServiceDescriptor.Scoped(sp => Ligacoes.PorOperacao.Criar<CDML.Aplicacao.Recursos.IServicoDeRecursos, CDML.Aplicacao.Recursos.ServicoDeRecursos>(sp)));
+        servicos.Replace(ServiceDescriptor.Scoped(sp => Ligacoes.PorOperacao.Criar<CDML.Aplicacao.Recursos.IAdministracaoDeRecursos, CDML.Aplicacao.Recursos.ServicoDeRecursos>(sp)));
         Ligar<IContagensDoMenu, Ligacoes.ContagensSobreOMotor>(servicos);
         Ligar<IPainelFinanceiro, Ligacoes.PainelSobreOMotor>(servicos);
         Ligar<IPainelVivo, Ligacoes.PainelVivoSobreOMotor>(servicos);
@@ -198,6 +202,8 @@ public static class RegistroDasTelas
         servicos.AddScoped<IDmedNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Dmed(sp));
         servicos.AddScoped<IImportacaoNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Importacao(sp));
         servicos.AddScoped<IExportacaoNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Exportacao(sp));
+        servicos.Replace(ServiceDescriptor.Scoped<CDML.Aplicacao.Recursos.IServicoDeRecursos>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Recursos(sp)));
+        servicos.Replace(ServiceDescriptor.Scoped<CDML.Aplicacao.Recursos.IAdministracaoDeRecursos>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Recursos(sp)));
         servicos.AddScoped<IDadosDoPacienteNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().DadosDoPaciente(sp));
         servicos.AddSingleton<ConsultorioV8DaPrevia>();
         servicos.AddScoped<IConsultorioV8NaTela>(sp => sp.GetRequiredService<ConsultorioV8DaPrevia>().Servico(sp));

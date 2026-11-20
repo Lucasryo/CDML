@@ -104,5 +104,12 @@ public class FormatoTests
     [InlineData("25:00")]
     [InlineData("1430")]
     public void Hora_ilegivel_fica_nula(string? texto) => CDML.Web.Design.Formato.LerHora(texto).Should().BeNull();
-}
 
+    [Theory]
+    [InlineData(0, "0 min")]
+    [InlineData(45, "45 min")]
+    [InlineData(60, "1 h")]
+    [InlineData(281, "4 h 41 min")]
+    public void Espera_longa_vira_horas_e_minutos(int minutos, string esperado) =>
+        CDML.Web.Design.Formato.Minutos(minutos).Should().Be(esperado, "\"281 min\" no Meu dia é texto de máquina (UX do consultório, 20/11)");
+}

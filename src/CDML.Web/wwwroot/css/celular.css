@@ -16,7 +16,7 @@ html { -webkit-tap-highlight-color: transparent; text-size-adjust: 100%; -webkit
    continua livre (o viewport não trava o zoom: acessibilidade). */
 @media (pointer: coarse), (max-width: 1023px) {
   .entrada, input, select, textarea, .escolha, .campo-escolha__busca, .comando__busca, .segmento-opcao { font-size: var(--texto-16); }
-  .botao, .segmento-opcao, .escolha, .entrada { min-height: var(--controle-48); }
+  .botao, .segmento-opcao, .escolha, .entrada, .interruptor { min-height: var(--controle-48); }
   .botao--compacto, .botao--icone { min-height: var(--controle-40); min-width: var(--controle-40); }
 }
 

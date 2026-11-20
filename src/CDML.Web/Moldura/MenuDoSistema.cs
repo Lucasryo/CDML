@@ -100,6 +100,7 @@ public static class MenuDoSistema
             new("configuracao/especialidades", "Especialidades e exames", "estetoscopio"),
             new("configuracao/cadastros", "Cadastros", "predio"),
             new("acessos", "Usuários e acessos", "usuarios"),
+            new("configuracao/recursos", "Recursos", "ajustes"),
             new("configuracao/integracoes", "Integrações", "conciliar"),
             new("configuracao/importar", "Importar planilhas", "arquivo"),
             new("configuracao/exportar", "Exportar os dados", "baixar"),
