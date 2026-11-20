@@ -104,6 +104,7 @@
             @if (hoje) {<EsperaDoDiaNaRecepcao Versao="_versaoDaLeitura" />}
         </div>
         @AlertasDaMesa()
+        @if (hoje) {@ACobrarNoDia(fila)}
         <Abas Itens="AbasDaFila(fila)" Ativa="@_aba" AtivaChanged="TrocarAba" Rotulo="Etapas da fila e a mesa do dia" />
         @* Os retornos a marcar viraram aba (UX, item 4): a fila sobe para cima da dobra em 1024. *@
         if (_aba == "retornos")
@@ -164,7 +165,7 @@
                     }
                     else if (ReceberNaLinha(a))
                     {
-                        <Botao Tipo="texto" Compacto="true" OnClick="() => ReceberDaLinhaAsync(a)" RotuloAcessivel="@($"Receber de {a.Paciente}")" data-acao-rapida="receber">Receber</Botao>
+                        <Botao Tipo="texto" Compacto="true" OnClick="() => ReceberDaLinhaAsync(a)" RotuloAcessivel="@($"Receber de {a.Paciente}")" data-acao-rapida="receber">@(a.ValorAReceber is { } vr ? $"Receber {Formato.Dinheiro(vr)}" : "Receber")</Botao>
                     }
                     else if (Acoes(a).FirstOrDefault(x => x.Tipo == "principal") is { } proxima)
                     {
@@ -698,6 +699,41 @@
     }
 
     /// <summary>A linha a receber de hoje tem uma ação só, "Receber" (UX, R2; desenho v13 §2).</summary>
+    /// <summary>
+    /// Dono, 20/11: o médico nunca trava por pagamento; quem cuida é a recepção. Quem chegou (ou foi atendido) sem pagar vira o
+    /// alerta "Cobrar R$ X", com "Receber" em 1 clique; quem já saiu, "Saiu sem pagar" (no fim do dia é a lista do que ficou).
+    /// </summary>
+    private RenderFragment ACobrarNoDia(FilaDoDia fila) => __builder =>
+    {
+        var aCobrar = fila.Itens.Where(RotulosDaRecepcao.ACobrar).ToList();
+        if (aCobrar.Count == 0) return;
+        var naClinica = aCobrar.Where(a => a.SaiuEm is null).ToList();
+        var saiu = aCobrar.Where(a => a.SaiuEm is not null).ToList();
+        if (naClinica.Count > 0)
+        {
+            <Aviso Tipo="atencao" data-cobrar-no-dia>
+                <span class="pilha g-8">
+                    <strong>Cobrar @Formato.Dinheiro(naClinica.Sum(a => a.ValorAReceber ?? 0m)): @Formato.Quantos(naClinica.Count, "paciente chegou", "pacientes chegaram") sem pagar</strong>
+                    <span class="linha linha--quebra g-8">
+                        @foreach (var a in naClinica.Take(4))
+                        {
+                            <Botao Compacto="true" OnClick="() => ReceberDaLinhaAsync(a)" Desabilitado="@(!Usuario.Pode(P.ReceberNoBalcao))" Dica="@(Usuario.Pode(P.ReceberNoBalcao) ? null : "Só quem recebe no balcão")"
+                                   data-acao="cobrar">@($"{a.Paciente} · Receber {(a.ValorAReceber is { } v ? Formato.Dinheiro(v) : string.Empty)}".Trim())</Botao>
+                        }
+                    </span>
+                </span>
+            </Aviso>
+        }
+
+        if (saiu.Count > 0)
+        {
+            <Aviso Tipo="erro" data-saiu-sem-pagar>
+                <strong>Saiu sem pagar:</strong> @string.Join(", ", saiu.Select(a => a.ValorAReceber is { } v ? $"{a.Paciente} ({Formato.Dinheiro(v)})" : a.Paciente)).
+                A conta segue em Contas a receber.
+            </Aviso>
+        }
+    };
+
     private bool ReceberNaLinha(AgendamentoNaTela a) => a.AReceber && a.Data == Relogio.Hoje && Usuario.Pode(P.ReceberNoBalcao)
         && (a.Aberto ? Usuario.Pode(P.RegistrarChegada) : a.Situacao is SituacaoDoAgendamento.Chegou or SituacaoDoAgendamento.EmAtendimento or SituacaoDoAgendamento.Atendido);
 

@@ -60,7 +60,8 @@ public class MesaDaSecretariaTelaTests : ContextoDasTelas
         var marina = Linha(t, "Fga. Marina Albuquerque Sampaio");
         (marina.GetAttribute("data-estado"), marina.HasAttribute("data-pede-acao")).Should().Be(("Atrasado", true), "a sessão das 09:30 começou e ninguém registrou a chegada");
         marina.QuerySelector("[data-esperando]")!.TextContent.Should().Be("1");
-        t.Markup.Should().NotContain("R$", "a recepção não vê dinheiro");
+        t.FindAll("tr[data-linha]").Where(l => !l.TextContent.Contains("Particular", StringComparison.Ordinal))
+            .All(l => !l.TextContent.Contains("R$", StringComparison.Ordinal)).Should().BeTrue("convênio nunca mostra valor (dono, 20/11: só o particular mostra o a receber)");
     }
 
     [Fact]
