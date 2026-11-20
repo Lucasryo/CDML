@@ -232,6 +232,15 @@ public sealed record AgendamentoNaTela(
     /// </summary>
     public string? Pacote { get; init; }
 
+    /// <summary>O recebimento do balcão (vivo) deste atendimento: o que "Cancelar e estornar o pagamento" devolve.</summary>
+    public Guid? RecebimentoId { get; init; }
+
+    /// <summary>Pago no balcão: a forma em palavras ("PIX", "Dinheiro", "PIX + Dinheiro"). Nulo se não pagou.</summary>
+    public string? FormaPaga { get; init; }
+
+    /// <summary>O saldo da conta a receber do atendimento (a prevista da marcação ou a da finalização). Nulo sem conta.</summary>
+    public decimal? ValorAReceber { get; init; }
+
     /// <summary>
     /// Particular que já entrou na sala (em atendimento ou atendido) e ainda não pagou: pendência de pagamento na saída
     /// (dono, 19/11/2026, rodada v13; o extra do médico ou o que ninguém cobrou).

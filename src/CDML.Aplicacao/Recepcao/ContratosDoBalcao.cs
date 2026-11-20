@@ -44,6 +44,9 @@ public sealed record CobrancaNoBalcao(
 
     /// <summary>B55: o pacote que cobre ("Pacote X · N sessões restantes"); a tela mostra isso no lugar do valor e não cobra.</summary>
     public string? Pacote { get; init; }
+
+    /// <summary>D073: o caixa aberto de quem recebe é de outro dia (esqueceu de fechar). A tela avisa "Caixa de 19/11 ainda aberto".</summary>
+    public DateOnly? CaixaDeOutroDia { get; init; }
 }
 
 /// <summary>Um item da cobrança do balcão: a consulta ou um procedimento acrescentado pelo médico.</summary>
