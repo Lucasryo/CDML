@@ -38,6 +38,9 @@ public sealed class BancoDaPrevia
     public decimal? ContadoNoFechamento { get; set; }
     public string? JustificativaDoCaixa { get; set; }
     public HashSet<(int Ano, int Mes)> MesesFechados { get; } = [(2026, 8), (2026, 9)];
+
+    /// <summary>Os meses reabertos na prévia: quem, quando e o motivo (G16).</summary>
+    public Dictionary<(int Ano, int Mes), (string Por, DateTimeOffset Em, string Motivo)> Reaberturas { get; } = [];
     public ChavePixDaClinica Pix { get; set; } = new("financeiro@clinicacdml.exemplo", "CLINICA CDML", "SAO PAULO");
     public List<FeriadoNaTela> Feriados { get; } = [];
 

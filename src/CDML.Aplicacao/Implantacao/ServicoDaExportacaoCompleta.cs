@@ -34,6 +34,12 @@ public sealed partial class ServicoDaExportacaoCompleta(IDadosDoFinanceiro dados
 {
     private static readonly CultureInfo PtBr = CultureInfo.GetCultureInfo("pt-BR");
 
+    /// <summary>
+    /// Toda data com hora sai no horário da clínica, com o fuso escrito (ex.: 19/11/2026 18:21:00 -03:00). O banco devolve
+    /// em UTC; sem a conversão, a mesma planilha misturava +00:00 e -03:00 (G18).
+    /// </summary>
+    private static readonly TimeZoneInfo FusoDaClinica = TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo");
+
     /// <summary>Namespaces que não saem: acesso (credenciais) e prontuário (conteúdo clínico).</summary>
     public static readonly string[] Fora = ["CDML.Dominio.Acesso", "CDML.Dominio.Consultorio"];
 
@@ -131,11 +137,14 @@ public sealed partial class ServicoDaExportacaoCompleta(IDadosDoFinanceiro dados
         double d => d.ToString(PtBr),
         DateOnly d => d.ToString("dd/MM/yyyy", PtBr),
         TimeOnly h => h.ToString("HH:mm", PtBr),
-        DateTimeOffset o => o.ToString("dd/MM/yyyy HH:mm:ss zzz", PtBr),
-        DateTime d => d.ToString("dd/MM/yyyy HH:mm:ss", PtBr),
+        DateTimeOffset o => NaClinica(o),
+        DateTime d => NaClinica(d.Kind == DateTimeKind.Local ? new DateTimeOffset(d) : new DateTimeOffset(DateTime.SpecifyKind(d, DateTimeKind.Utc))),
         bool b => b ? "sim" : "não",
         _ => Convert.ToString(v, PtBr),
     };
+
+    public static string NaClinica(DateTimeOffset quando) =>
+        TimeZoneInfo.ConvertTime(quando, FusoDaClinica).ToString("dd/MM/yyyy HH:mm:ss zzz", PtBr);
 
     private static string Celula(string? texto) => CelulaDoCsv.Escrever(texto);
 
@@ -161,14 +170,15 @@ public sealed partial class ServicoDaExportacaoCompleta(IDadosDoFinanceiro dados
     private string LeiaMe(IReadOnlyList<TabelaExportada> tabelas)
     {
         var t = new StringBuilder();
-        t.Append(CultureInfo.InvariantCulture, $"Exportação completa da clínica · gerada em {Agora:dd/MM/yyyy HH:mm} por {Autor.Nome}.\r\n\r\n");
-        t.Append("Um CSV por tabela (UTF-8, separador \";\", vírgula decimal, datas dd/mm/aaaa). Cada linha tem o Id; as colunas que\r\n");
+        t.Append(CultureInfo.InvariantCulture, $"Exportação completa da clínica · gerada em {TimeZoneInfo.ConvertTime(Agora, FusoDaClinica):dd/MM/yyyy HH:mm} por {Autor.Nome}.\r\n\r\n");
+        t.Append("Um CSV por tabela (UTF-8, separador \";\", vírgula decimal, datas dd/mm/aaaa; data com hora no horário de Brasília,\r\n");
+        t.Append("com o fuso escrito). Cada linha tem o Id; as colunas que\r\n");
         t.Append("terminam em Id ligam uma tabela à outra (ex.: PacienteId aponta para cadastros/contraparte.csv).\r\n\r\n");
         t.Append("Fora desta exportação, de propósito:\r\n");
         t.Append("- usuários, senhas e sessões (acesso);\r\n");
         t.Append("- o conteúdo do prontuário (evolução, prescrição, atestado, exames, anexos): é dado de saúde (LGPD) e sai pelo\r\n");
         t.Append("  profissional responsável, não por esta exportação;\r\n");
-        t.Append("- toda coluna com nome de senha, hash, token, chave ou segredo sai vazia;\r\n");
+        t.Append("- toda coluna com nome de senha, hash, token, chave, carimbo ou segredo sai vazia;\r\n");
         t.Append("- o recado marcado como assunto de saúde sai com o assunto trocado e sem o texto (nem o dos andamentos), e as ações\r\n");
         t.Append("  clínicas da trilha de auditoria (consultório, triagem, sala) saem sem o resumo e o motivo.\r\n");
         t.Append("Texto que começa com = + - @ ganha um apóstrofo na frente, para a planilha não o executar como fórmula.\r\n\r\n");
@@ -180,6 +190,6 @@ public sealed partial class ServicoDaExportacaoCompleta(IDadosDoFinanceiro dados
         return t.ToString();
     }
 
-    [GeneratedRegex("senha|hash|token|chave|segredo|secret|password", RegexOptions.IgnoreCase)]
+    [GeneratedRegex("senha|hash|token|chave|carimbo|segredo|secret|password", RegexOptions.IgnoreCase)]
     private static partial Regex NomeDeSegredo();
 }

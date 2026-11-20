@@ -33,7 +33,7 @@
                             <Selo Texto="@(f.Bateu ? "Bateu" : "Com diferença")" Tipo="@(f.Bateu ? "sucesso" : "atencao")" />
                         </header>
                         <table class="tabela tabela--conferencia">
-                            <caption class="so-leitor">Esperado e contado por forma</caption>
+                            <caption class="so-leitor">Esperado e contado por forma no caixa de @f.Operador, @Formato.Data(f.Data), aberto às @Formato.Hora(f.AbertoEm)</caption>
                             <thead><tr><th scope="col">Forma</th><th scope="col" class="num">Esperado</th><th scope="col" class="num">Contado</th><th scope="col" class="num">Diferença</th></tr></thead>
                             <tbody>
                                 @foreach (var l in f.Linhas)

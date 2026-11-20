@@ -49,6 +49,11 @@
         {
             <Aviso Tipo="sucesso"><strong>@Formato.Mes(f.Ano, f.Mes) fechado</strong>@(f.FechadoPor is not null ? $" por {f.FechadoPor}" : "")@(f.FechadoEm is { } q ? $" em {Formato.DataHora(q)}" : ""). Os lançamentos do mês só mudam reabrindo, com motivo.</Aviso>
         }
+        else if (_meses.FirstOrDefault(m => m.Ano == f.Ano && m.Mes == f.Mes) is { Reaberto: true } r)
+        {
+            @* G16: a reabertura aparece na tela do mês, não só na trilha. *@
+            <Aviso Tipo="atencao" data-reaberto><strong>@Formato.Mes(f.Ano, f.Mes) reaberto</strong> por @r.ReabertoPor em @Formato.DataHora(r.ReabertoEm!.Value). Motivo: @r.MotivoDaReabertura</Aviso>
+        }
         <section class="secao" aria-label="Andamento do fechamento" data-trilha-fechamento>
             @* Outro mês é outra trilha: nasce de novo, com o mês certo no título (a camada de movimento só troca as etapas). *@
             <Trilha @key="(f.Ano, f.Mes)" Estado="TrilhaDoMes(f)" AoAbrir="e => _aberta = e" />
@@ -68,16 +73,19 @@
             </ul>
         </section>
         <section class="secao" aria-labelledby="fechados" data-meses-fechados>
-            <div class="secao__cab"><h2 id="fechados">Meses fechados</h2><span class="suave num">@_meses.Count(m => m.Fechado)</span></div>
-            @if (_meses.Any(m => m.Fechado))
+            @{ var reabertos = _meses.Count(m => m.Reaberto); }
+            <div class="secao__cab"><h2 id="fechados">Meses fechados</h2><span class="suave num">@_meses.Count(m => m.Fechado)@(reabertos > 0 ? $" · {Formato.Quantos(reabertos, "reaberto", "reabertos")}" : "")</span></div>
+            @if (_meses.Any(m => m.Fechado || m.Reaberto))
             {
-                <TabelaExtrato TItem="MesNaTela" Itens="_meses.Where(m => m.Fechado).ToList()" Chave="m => m.Ano * 100 + m.Mes" Legenda="Meses fechados, com quem fechou e o pacote do contador">
-                    <Cabecalho><th scope="col">Mês</th><th scope="col">Fechado por</th><th scope="col">Quando</th><th scope="col" class="col-acao"><span class="so-leitor">Pacote</span></th></Cabecalho>
+                @* G16: o mês reaberto fica na lista, com quem reabriu, quando e o motivo. *@
+                <TabelaExtrato TItem="MesNaTela" Itens="_meses.Where(m => m.Fechado || m.Reaberto).ToList()" Chave="m => m.Ano * 100 + m.Mes" Legenda="Meses fechados e reabertos, com quem fez, quando e o pacote do contador">
+                    <Cabecalho><th scope="col">Mês</th><th scope="col">Situação</th><th scope="col">Por</th><th scope="col">Quando</th><th scope="col" class="col-acao"><span class="so-leitor">Pacote</span></th></Cabecalho>
                     <Linha Context="m">
-                        <td><span class="forte">@Formato.Mes(m.Ano, m.Mes)</span></td>
-                        <td>@(m.FechadoPor ?? "–")</td>
-                        <td class="num">@(m.FechadoEm is { } em ? Formato.DataHora(em) : "–")</td>
-                        <td class="col-acao"><Botao Tipo="texto" Compacto="true" Href="@($"fechamento/pacote?mes={m.Ano:0000}-{m.Mes:00}")">Pacote do contador</Botao></td>
+                        <td><span class="pilha"><span class="forte">@Formato.Mes(m.Ano, m.Mes)</span>@if (m.Reaberto) {<span class="t-12 suave" data-motivo-reabertura>Motivo: @m.MotivoDaReabertura</span>}</span></td>
+                        <td><Selo Texto="@(m.Fechado ? "Fechado" : "Reaberto")" Tipo="@(m.Fechado ? "sucesso" : "atencao")" /></td>
+                        <td>@((m.Fechado ? m.FechadoPor : m.ReabertoPor) ?? "–")</td>
+                        <td class="num">@((m.Fechado ? m.FechadoEm : m.ReabertoEm) is { } em ? Formato.DataHora(em) : "–")</td>
+                        <td class="col-acao">@if (m.Fechado) {<Botao Tipo="texto" Compacto="true" Href="@($"fechamento/pacote?mes={m.Ano:0000}-{m.Mes:00}")">Pacote do contador</Botao>}</td>
                     </Linha>
                 </TabelaExtrato>
             }
@@ -157,7 +165,7 @@
 #pragma warning disable CA1031 // a lista de meses é apoio; a conferência do mês mostra a falha
         catch (Exception ex) { Log.LogWarning(ex, "Fechamento: lista de meses falhou"); _meses = []; }
 #pragma warning restore CA1031
-        _opcoesDeMes = _meses.Select(m => new Opcao($"{m.Ano:0000}-{m.Mes:00}", $"{Formato.Mes(m.Ano, m.Mes)} · {(m.Fechado ? "fechado" : "em aberto")}")).ToList();
+        _opcoesDeMes = _meses.Select(m => new Opcao($"{m.Ano:0000}-{m.Mes:00}", $"{Formato.Mes(m.Ano, m.Mes)} · {(m.Fechado ? "fechado" : m.Reaberto ? "reaberto" : "em aberto")}")).ToList();
         if (!_opcoesDeMes.Any(o => o.Valor == ChaveDoMes)) _opcoesDeMes.Insert(0, new(ChaveDoMes, Formato.Mes(_periodo.Inicio.Year, _periodo.Inicio.Month)));
     }
 

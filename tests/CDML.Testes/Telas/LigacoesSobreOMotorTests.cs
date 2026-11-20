@@ -182,6 +182,34 @@ public sealed class LigacoesSobreOMotorTests
         (await tela.ListarAsync(new(string.Empty, SituacaoDaConta.Paga, null, null))).Itens.Should().ContainSingle(c => c.Id == primeira.Id);
     }
 
+    /// <summary>
+    /// B59 (produção de teste, 19/11): vencimento num mês fechado recusava com "Corrija o campo marcado" e nenhum campo marcado
+    /// (o motor marca a competência, que a tela não tem). Agora o erro fica no Primeiro vencimento, com o mês e a saída.
+    /// </summary>
+    [FatoComBanco]
+    public async Task Conta_a_pagar_com_vencimento_em_mes_fechado_marca_o_primeiro_vencimento_e_diz_o_mes()
+    {
+        await using var a = await AmbienteComBanco.CriarAsync();
+        await a.PlanoInicialAsync();
+        var credor = await a.ContraparteAsync("Distribuidora Medilar", D.TipoDeContraparte.Fornecedor);
+        var hoje = a.Relogio.Hoje;
+        var mesPassado = new DateOnly(hoje.Year, hoje.Month, 1).AddMonths(-1);
+        var banco = a.Banco();
+        banco.Add(CDML.Dominio.Financeiro.FechamentoDeMes.Fechar(mesPassado.Year, mesPassado.Month, hoje, new CDML.Dominio.Financeiro.Autor(Guid.NewGuid(), "Gestora Exemplo"), a.Relogio.Agora));
+        await banco.SaveChangesAsync();
+        var tela = Pagar(a);
+
+        var vencimento = mesPassado.AddDays(14);
+        var r = await tela.LancarAsync(new(credor, "Manutenção do autoclave", await a.CategoriaAsync("6.01"), null, null, null, 350m,
+            tela.DividirEmParcelas(350m, 1, vencimento), Guid.NewGuid()));
+
+        r.Ok.Should().BeFalse();
+        var nomeDoMes = CDML.Dominio.Financeiro.GuardiaoDoPeriodo.NomeDoMes(mesPassado.Year, mesPassado.Month);
+        r.Mensagem.Should().Be($"Nada foi gravado: {nomeDoMes} está fechado. Veja o campo marcado.");
+        r.Erro(nameof(ComandoDeConta.Parcelas)).Should().StartWith($"{nomeDoMes} está fechado").And.Contain("reabrir");
+        (await tela.ListarAsync(new(string.Empty, null, null, null))).Itens.Should().BeEmpty("nada foi gravado");
+    }
+
     [FatoComBanco]
     public async Task Leituras_do_painel_fluxo_resultado_previsao_fechamento_cadastros_e_integracoes_respondem_sobre_o_banco()
     {
@@ -308,6 +336,10 @@ public sealed class LigacoesSobreOMotorTests
         var aberto = await tela.LerAsync(a.Relogio.Hoje);
         aberto.Estado.Should().Be(EstadoDoCaixa.Aberto);
         aberto.EsperadoEmDinheiro.Should().Be(50m);
+        // G24: a sobra contada na abertura é "Diferença de caixa", não suprimento nem sangria; a sangria soma nas saídas.
+        aberto.Movimentos.Should().ContainSingle(m => m.Tipo == TipoDeMovimentoDeCaixa.DiferencaDeCaixa && m.Valor == 200m);
+        aberto.Movimentos.Should().ContainSingle(m => m.Tipo == TipoDeMovimentoDeCaixa.Sangria && m.Valor == -150m);
+        aberto.Saidas.Should().Be(150m);
 
         (await tela.FecharAsync(50m, null)).Ok.Should().BeTrue();
         (await tela.LerAsync(a.Relogio.Hoje)).Estado.Should().Be(EstadoDoCaixa.Fechado);

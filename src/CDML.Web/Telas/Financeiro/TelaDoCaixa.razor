@@ -199,10 +199,10 @@
         if (abrir) _ajuda?.Fechar();
     }
 
-    private static string FormaDe(MovimentoDeCaixa m) => m.Forma is { } f ? Rotulos.De(f) : m.Tipo is TipoDeMovimentoDeCaixa.Suprimento or TipoDeMovimentoDeCaixa.Sangria ? "Dinheiro" : "–";
+    private static string FormaDe(MovimentoDeCaixa m) => m.Forma is { } f ? Rotulos.De(f) : m.Tipo is TipoDeMovimentoDeCaixa.Suprimento or TipoDeMovimentoDeCaixa.Sangria or TipoDeMovimentoDeCaixa.DiferencaDeCaixa ? "Dinheiro" : "–";
 
     /// <summary>Movimento que mexe na gaveta: recebido ou pago em dinheiro, suprimento e sangria.</summary>
-    private static bool EmDinheiro(MovimentoDeCaixa m) => m.Forma == FormaDePagamento.Dinheiro || (m.Forma is null && m.Tipo is TipoDeMovimentoDeCaixa.Suprimento or TipoDeMovimentoDeCaixa.Sangria);
+    private static bool EmDinheiro(MovimentoDeCaixa m) => m.Forma == FormaDePagamento.Dinheiro || (m.Forma is null && m.Tipo is TipoDeMovimentoDeCaixa.Suprimento or TipoDeMovimentoDeCaixa.Sangria or TipoDeMovimentoDeCaixa.DiferencaDeCaixa);
 
     /// <summary>O miolo do pop-out: o total do indicador e os movimentos do dia que a tela já leu (os mais recentes primeiro). Só leitura.</summary>
     private RenderFragment MovimentosNoPopout(string titulo, decimal total, IReadOnlyList<MovimentoDeCaixa> movimentos, decimal? troco) => @<text>

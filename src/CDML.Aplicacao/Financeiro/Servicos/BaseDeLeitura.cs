@@ -140,6 +140,13 @@ internal static class BaseDeLeitura
     public static IQueryable<Movimento> Saidas(IQueryable<Movimento> q) =>
         q.Where(m => (m.Tipo != TipoDeMovimento.Estorno && m.Valor < 0) || (m.Tipo == TipoDeMovimento.Estorno && m.Valor > 0));
 
+    /// <summary>
+    /// O que entrou na clínica no período: as entradas sem transferências (estorno descontado). É a regra ÚNICA do "Entrou"
+    /// do Início, dos Indicadores e do Fluxo, e do "Entrou na clínica" do relatório de Produção (G23).
+    /// </summary>
+    public static IQueryable<Movimento> EntrouNoPeriodo(IQueryable<Movimento> q, DateOnly inicio, DateOnly fim) =>
+        Entradas(SemTransferencias(q.Where(m => m.Data >= inicio && m.Data <= fim)));
+
     /// <summary>Movimentos que mudam o dinheiro da clínica (transferência só muda de lugar).</summary>
     public static IQueryable<Movimento> SemTransferencias(IQueryable<Movimento> q) => q.Where(m => m.TransferenciaId == null);
 

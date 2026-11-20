@@ -69,6 +69,13 @@ public class RelatoriosNoBancoTests
         particular.Numeros.Select(n => n.Valor).OfType<decimal>().Should().Contain(350m);
         particular.Tabelas.Should().Contain(t => t.Titulo == "Pacotes no período");
         particular.Avisos.Should().NotContain(a => a.Contains("chegarem à main", StringComparison.Ordinal), "os pacotes já estão na main");
+        // G23: a Produção separa o recebido dos atendimentos do que entrou na clínica, e esse é o mesmo número do Início.
+        var producao = await central.GerarAsync(new PedidoDeRelatorio(TipoDeRelatorio.Producao, inicio, Hoje));
+        producao.Numeros.Single(n => n.Rotulo == "Recebido dos atendimentos").Valor.Should().Be(350m);
+        var painel = await a.Servico<CDML.Aplicacao.Financeiro.IConsultasDoFinanceiro>().ObterPainelAsync();
+        producao.Numeros.Single(n => n.Rotulo == "Entrou na clínica").Valor.Should().Be(painel.EntradasNoMes, "uma regra só para a tela e o relatório");
+        (await central.GerarAsync(new PedidoDeRelatorio(TipoDeRelatorio.Producao, inicio, Hoje, prof))).Numeros.Should().NotContain(n => n.Rotulo == "Entrou na clínica",
+            "filtrado por profissional, o total da clínica não se aplica");
         var atendimentos = await central.GerarAsync(new PedidoDeRelatorio(TipoDeRelatorio.Atendimentos, inicio, Hoje, prof));
         string.Join("|", atendimentos.Numeros.Select(n => $"{n.Rotulo}={n.Valor}")).Should().Contain("1", "um atendido e uma falta no período");
 

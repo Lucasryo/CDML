@@ -33,7 +33,7 @@ public sealed class ConsultasDoFinanceiro(IDadosDoFinanceiro dados, IUsuarioAtua
         var inicioDoMes = new DateOnly(hoje.Year, hoje.Month, 1);
         var fimDoMes = inicioDoMes.AddMonths(1).AddDays(-1);
         var doMes = BaseDeLeitura.SemTransferencias(Dados.Ler<Movimento>().Where(m => m.Data >= inicioDoMes && m.Data <= fimDoMes));
-        var entradas = await Dados.SomarAsync(BaseDeLeitura.Entradas(doMes).Select(m => m.Valor), ct).ConfigureAwait(false);
+        var entradas = await Dados.SomarAsync(BaseDeLeitura.EntrouNoPeriodo(Dados.Ler<Movimento>(), inicioDoMes, fimDoMes).Select(m => m.Valor), ct).ConfigureAwait(false);
         var saidas = -await Dados.SomarAsync(BaseDeLeitura.Saidas(doMes).Select(m => m.Valor), ct).ConfigureAwait(false);
         var previstoReceber = BaseDeLeitura.Parcelas(Dados).Where(p => !p.Cancelado && p.Natureza == NaturezaDoTitulo.Receber && p.Vencimento >= inicioDoMes && p.Vencimento <= fimDoMes);
         var previstoNoMes = await Dados.SomarAsync(previstoReceber.Select(p => p.Valor), ct).ConfigureAwait(false);
