@@ -144,4 +144,60 @@ public class DocumentosDoConsultorioTelaTests : ContextoDasTelas
         var app = File.ReadAllText(Path.Combine(raiz, "src", "CDML.Web", "Components", "App.razor"));
         app.Split('\n').Last(l => l.Contains("rel=\"stylesheet\"", StringComparison.Ordinal)).Should().Contain("impressao-a4.css", "a folha A4 vence as regras de impressão de cada tela");
     }
+
+    // ───── Novo documento, sem atendimento (dono, 20/11/2026) ─────
+
+    [Fact]
+    public void Novo_documento_vem_com_o_paciente_escolhido_e_o_atestado_sai_sem_atendimento_na_folha_A4()
+    {
+        ResponderSimATudo();
+        var nome = Servico.FilaAsync().GetAwaiter().GetResult().Linhas.First(l => l.Situacao == SituacaoDoAtendimentoClinico.Aguardando).Paciente;
+        var t = RenderComponent<EmissaoDeDocumentos>();
+        Esperar(t, () => t.FindAll($"tr[data-paciente='{nome}']").Count > 0);
+        NaFila(t, () => t.Find($"tr[data-paciente='{nome}']").Click());
+        Esperar(t, () => t.FindAll("[data-acao=novo-documento-do-paciente]").Count == 1);
+        NaFila(t, () => t.Find("[data-acao=novo-documento-do-paciente]").Click());
+        Esperar(t, () => t.FindAll("[data-novo-documento]").Count == 1);
+        t.FindAll("[data-flutuante=detalhe-grande]").Should().BeEmpty("um pop-out por vez");
+        t.Find("[data-novo-documento]").TextContent.Should().Contain(nome, "o paciente que a tela já sabe vem preenchido");
+
+        // Paciente (já está) → tipo → Emitir: o comum em três passos, mais a pergunta do ato sem volta.
+        NaFila(t, () => t.Find("[data-tipo-novo=atestado]").Click());
+        t.Find("#nd-dias").GetAttribute("value").Should().Be("1", "um dia é o comum");
+        NaFila(t, () => t.Find("[data-acao=emitir-novo]").Click());
+        var nav = Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>();
+        t.WaitForAssertion(() => nav.Uri.Should().Contain("consultorio/imprimir/documento/").And.Contain("doc=atestado"), TimeSpan.FromSeconds(5));
+
+        var id = Guid.Parse(nav.Uri.Split("documento/")[1].Split('?')[0]);
+        var folha = RenderComponent<CDML.Web.Telas.Consultorio.Impressao>(p => p.Add(x => x.DocumentoId, id)); // o "?doc=atestado" vem do endereço para onde a tela navegou
+        Esperar(folha, () => folha.FindAll("[data-documento=atestado]").Count == 1);
+        folha.Find("[data-paciente]").TextContent.Should().Be(nome);
+        folha.Markup.Should().Contain("Voltar aos documentos", "sem atendimento, volta à tela de documentos");
+    }
+
+    [Fact]
+    public void Novo_documento_sem_paciente_marca_o_campo_e_nada_sai()
+    {
+        var t = RenderComponent<EmissaoDeDocumentos>();
+        Esperar(t, () => t.FindAll("[data-acao=novo-documento]").Count == 1);
+        NaFila(t, () => t.Find("[data-acao=novo-documento]").Click());
+        Esperar(t, () => t.FindAll("[data-novo-documento]").Count == 1);
+        t.Find("[data-acao=emitir-novo]").HasAttribute("disabled").Should().BeTrue("sem o tipo, o Emitir espera");
+        NaFila(t, () => t.Find("[data-tipo-novo=exame]").Click());
+        NaFila(t, () => t.Find("[data-acao=emitir-novo]").Click());
+        Esperar(t, () => t.Markup.Contains("Escolha o paciente", StringComparison.Ordinal));
+        t.FindAll("[data-novo-documento]").Should().ContainSingle("a janela fica aberta para corrigir");
+    }
+
+    [Fact]
+    public void O_Master_ve_o_Novo_documento_desligado_com_o_motivo()
+    {
+        VerComoMaster();
+        var t = RenderComponent<EmissaoDeDocumentos>();
+        Esperar(t, () => t.FindAll("[data-acao=novo-documento]").Count == 1);
+        var botao = t.Find("[data-acao=novo-documento]");
+        botao.HasAttribute("disabled").Should().BeTrue("Master e Gerente não assinam (GestaoNaoAssina)");
+        t.Markup.Should().Contain("Só o profissional de saúde ligado ao seu usuário emite e assina documento.");
+    }
 }
+
