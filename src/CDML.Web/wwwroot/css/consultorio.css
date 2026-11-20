@@ -44,6 +44,8 @@
 .larg-campo-medio { max-width: var(--larg-240); }
 .atendimento-adendo { padding: var(--esp-8) var(--esp-16); background: var(--cor-superficie-2); border-radius: var(--raio-8); }
 .atendimento-modelos { display: flex; flex-wrap: wrap; gap: var(--esp-8); }
+/* QA de Design (v48): abaixo de 1024, os modelos da lista "Trocar modelo" com 48 de toque (tinham 32). */
+@media (max-width: 1023px) { .atendimento-modelos > .filtro { min-height: var(--controle-48); } }
 .atendimento-doc { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--esp-16); padding: var(--esp-8) 0; border-bottom: var(--traco-1) solid var(--cor-borda); }
 .atendimento-doc__itens { margin: 0; padding-left: var(--esp-24); display: flex; flex-direction: column; gap: var(--esp-4); }
 .atendimento-atestado { display: flex; align-items: flex-end; flex-wrap: wrap; gap: var(--esp-16); }
@@ -289,6 +291,13 @@
 .mapa-exames { padding-top: var(--esp-8); border-top: var(--traco-1) solid var(--cor-borda); }
 .mapa-exame { display: flex; align-items: flex-start; flex-wrap: wrap; gap: var(--esp-8); }
 .mapa-exame > .pilha { min-width: 0; }
+/* QA de Design (v48): em 390 a data e o autor do último exame ("Dr. Paulo Nunes (fictício)") passavam por baixo do "Abrir
+   laudo". O texto ocupa a linha e quebra; o link desce para a linha de baixo quando não cabe ao lado. */
+.mapa-exame > .pilha { flex: 1 1 var(--larg-200); }
+.mapa-exame .num { white-space: normal; }
+/* O aviso "Evolução de 22/08 … só leitura" ficava espremido numa coluna estreita ao lado do "Voltar ao de hoje": a frase
+   tem largura mínima de 240 e o botão desce quando não cabe. */
+[data-historico-no-mapa] .linha--quebra > .cresce { flex: 1 1 var(--larg-240); }
 .serie { margin: 0; display: grid; gap: var(--esp-4); padding: var(--esp-8) var(--esp-16); border: var(--traco-1) solid var(--cor-borda); border-radius: var(--raio-16); }
 .serie__cab { display: flex; align-items: center; flex-wrap: wrap; gap: var(--esp-8); }
 .serie__valor { font-size: var(--texto-20); font-weight: var(--peso-forte); }
