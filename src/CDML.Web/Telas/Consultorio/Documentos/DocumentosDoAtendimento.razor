@@ -21,7 +21,7 @@
     }
     @if (PodeEditar)
     {
-        <div class="linha g-8" role="group" aria-label="Qual documento">
+        <div class="atendimento-modelos" role="group" aria-label="Qual documento">
             @foreach (var (tipo, nome) in Tipos)
             {
                 <button type="button" class="filtro" aria-pressed="@(_tipo == tipo ? "true" : "false")" @onclick="() => Escolher(tipo)" data-tipo-doc="@tipo">@nome</button>

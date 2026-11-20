@@ -112,6 +112,64 @@ public static class TelaCortada
     }
 
     /// <summary>
+    /// Por dentro (dono, 19/11/2026, capturas do iPhone): a página não rolava de lado, mas o conteúdo era espremido em colunas de
+    /// 150 px (texto palavra por palavra), saía do cartão, encavalava na tabela ou deixava o pop-out rolando de lado. Mede:
+    /// - texto que passa da caixa (cartão, pop-out, caixa da lista ou a área do conteúdo), fora de algo que rola de lado de propósito;
+    /// - texto espremido: três palavras ou mais numa coluna com menos de 96 px, em quatro linhas ou mais;
+    /// - célula encavalada: conteúdo maior que a célula, invadindo a vizinha;
+    /// - pop-out ou conteúdo que rola de lado.
+    /// </summary>
+    public static async Task<IReadOnlyList<string>> EspremidoPorDentroAsync(IPage pagina)
+    {
+        ArgumentNullException.ThrowIfNull(pagina);
+        var achados = await pagina.EvaluateAsync<string[]>(
+            """
+            () => {
+              const raizes = [...document.querySelectorAll('main, .sobreposto .modal')];
+              const visivel = (e) => { const r = e.getBoundingClientRect(); const s = getComputedStyle(e); return r.width > 1 && r.height > 1 && s.visibility !== 'hidden' && s.display !== 'none' && s.opacity !== '0'; };
+              const rolavelAte = (e, ate) => { for (let p = e.parentElement; p && p !== ate; p = p.parentElement) { const o = getComputedStyle(p).overflowX; if (o === 'auto' || o === 'scroll') return true; } return false; };
+              const leitor = (e) => !!e.closest('.so-leitor, [aria-hidden=true], thead');
+              const texto = (e) => (e.innerText || '').replace(/\s+/g, ' ').trim().substring(0, 50);
+              const saida = new Set();
+              for (const raiz of raizes) {
+                if (!visivel(raiz)) continue;
+                for (const c of [raiz, ...raiz.querySelectorAll('.flutua__corpo, .detalhe__corpo')]) {
+                  const o = getComputedStyle(c).overflowX;
+                  if (visivel(c) && (o === 'auto' || o === 'scroll') && c.scrollWidth > c.clientWidth + 1) {
+                    const borda = c.getBoundingClientRect().right;
+                    const culpado = [...c.querySelectorAll('*')].filter(f => visivel(f) && f.getBoundingClientRect().right > borda + 1 && !rolavelAte(f, c)).pop();
+                    const nome = culpado ? `${culpado.tagName.toLowerCase()}.${(culpado.className || '').toString().trim().replace(/\s+/g, '.')} "${texto(culpado)}"` : '?';
+                    saida.add(`rola de lado por dentro: ${c.className || c.tagName} (${c.scrollWidth} px em ${c.clientWidth}; passa: ${nome})`);
+                  }
+                }
+                for (const e of raiz.querySelectorAll('*')) {
+                  if (leitor(e) || !visivel(e)) continue;
+                  const temTexto = [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim().length > 1);
+                  if (!temTexto) continue;
+                  const r = e.getBoundingClientRect();
+                  const caixa = e.parentElement.closest('.cartao, .modal, .flutua__corpo, .tabela-caixa, .ficha-cab, .atendimento-faixa, main');
+                  if (caixa && !rolavelAte(e, caixa)) {
+                    const rc = caixa.getBoundingClientRect();
+                    if (r.right > rc.right + 2 || r.left < rc.left - 2) saida.add(`passa da caixa: "${texto(e)}" (${Math.round(r.left)}–${Math.round(r.right)} px numa caixa de ${Math.round(rc.left)}–${Math.round(rc.right)})`);
+                  }
+                  const s = getComputedStyle(e);
+                  const linha = parseFloat(s.lineHeight) || parseFloat(s.fontSize) * 1.4;
+                  const palavras = (e.innerText || '').trim().split(/\s+/).length;
+                  if (palavras >= 3 && r.width < 96 && r.height >= linha * 4 && !rolavelAte(e, raiz)) saida.add(`espremido: "${texto(e)}" em ${Math.round(r.width)} px`);
+                }
+                for (const td of raiz.querySelectorAll('td, th')) {
+                  if (leitor(td) || !visivel(td) || rolavelAte(td, raiz)) continue;
+                  const s = getComputedStyle(td);
+                  if (s.display === 'table-cell' && s.overflowX === 'visible' && td.scrollWidth > td.clientWidth + 2) saida.add(`célula encavalada: "${texto(td)}" (${td.scrollWidth} px numa célula de ${td.clientWidth})`);
+                }
+              }
+              return [...saida].slice(0, 12);
+            }
+            """);
+        return achados;
+    }
+
+    /// <summary>
     /// O padrão "telas grandes" do dono: painel lateral estreito ao lado da lista, área branca vazia grande, formulário
     /// espremido e prévia de documento pequena. Heurísticas: cada achado é para uma pessoa olhar a captura, não um veredito.
     /// </summary>
