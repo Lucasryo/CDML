@@ -31,7 +31,7 @@
                 }
                 @if (_buscandoPacientes) {<p class="comando__grupo" role="status" data-buscando-pacientes>Buscando pacientes…</p>}
                 @if (_falhaPacientes) {<p class="comando__grupo" role="status" data-falha-pacientes>Não consegui buscar pacientes agora. Digite de novo.</p>}
-                @if (_visiveis.Count == 0 && !_buscandoPacientes) {<p class="comando__grupo">Nada encontrado para “@_termo”.</p>}
+                @if (_visiveis.Count == 0 && !_buscandoPacientes) {<p class="comando__vazio" role="status" data-comando-vazio><span class="forte">Nada encontrado para “@_termo”.</span><span class="suave">Tente o nome da tela, do paciente ou o que quer fazer: receita, agendar, recebimento.</span></p>}
             </div>
         </div>
     </div>
@@ -72,7 +72,7 @@
     {
         _termo = termo ?? string.Empty;
         var t = Normalizar(_termo);
-        var telas = _tudo.Where(e => t.Length == 0 || Normalizar(e.Rotulo).Contains(t, StringComparison.Ordinal)).ToList();
+        var telas = t.Length == 0 ? _tudo : _tudo.Select(e => Casa(e, t)).OfType<Entrada>().ToList();
         // Ir para, depois Pacientes, depois Fazer: a ordem dos grupos é a ordem da lista.
         // Sem nada digitado, as telas recentes vêm primeiro (como no Linear); digitando, a busca manda.
         var podeAbrir = _tudo.Where(e => e.Grupo == "Ir para").Select(e => e.Href).ToHashSet(StringComparer.Ordinal);
@@ -130,6 +130,16 @@
     {
         var partes = new[] { p.DataDeNascimento is { } n ? $"nasc. {Formato.Data(n)}" : null, p.Telefone }.Where(x => x is not null).ToList();
         return partes.Count == 0 ? null : string.Join(" · ", partes);
+    }
+
+    /// <summary>A entrada que casa com o termo: pelo rótulo, como está; só pelo sinônimo (MenuDoSistema.Sinonimos), com a
+    /// palavra achada ao lado ("receita" mostra Documentos com "receita"). Nulo: não casa.</summary>
+    private static Entrada? Casa(Entrada e, string termo)
+    {
+        if (Normalizar(e.Rotulo).Contains(termo, StringComparison.Ordinal)) return e;
+        if (e.Grupo != "Ir para" || !MenuDoSistema.Sinonimos.TryGetValue(e.Href, out var palavras)) return null;
+        var achada = palavras.FirstOrDefault(p => Normalizar(p).Contains(termo, StringComparison.Ordinal));
+        return achada is null ? null : e with { Apoio = achada };
     }
 
     private static string Normalizar(string s)

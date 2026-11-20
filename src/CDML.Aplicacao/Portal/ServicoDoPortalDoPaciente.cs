@@ -81,7 +81,10 @@ public sealed class ServicoDoPortalDoPaciente(IDadosDoFinanceiro dados, IUsuario
         if (acesso is null) return Resultado.Falha<SessaoDoPortal>("A sessão acabou. Entre de novo.", "sessao");
         // Segurança (auditoria de 19/11): a senha atual conta para o mesmo limite da entrada; ao bloquear, a sessão cai.
         if (acesso.EstaBloqueado(Agora)) return Resultado.Falha<SessaoDoPortal>(FraseDoBloqueio, "atual");
-        if (string.IsNullOrEmpty(atual) || hash.Conferir(atual, acesso.HashDaSenha) == ConferenciaDeSenha.Errada)
+        // Primeiro acesso (D081, 20/11): a sessão acabou de ser aberta com a senha provisória; pedir de novo é atrito (e o
+        // preenchimento seguro de senha não lida com três campos). Como na equipe, basta a nova e a repetição.
+        var primeiroAcesso = acesso.TrocarSenhaNoProximoAcesso;
+        if (!primeiroAcesso && (string.IsNullOrEmpty(atual) || hash.Conferir(atual, acesso.HashDaSenha) == ConferenciaDeSenha.Errada))
         {
             if (acesso.RegistrarFalha(Agora))
             {
@@ -94,7 +97,10 @@ public sealed class ServicoDoPortalDoPaciente(IDadosDoFinanceiro dados, IUsuario
             return Resultado.Falha<SessaoDoPortal>("A senha atual não confere. Use a senha da folha ou do e-mail da clínica.", "atual");
         }
 
-        if (string.Equals(atual, nova, StringComparison.Ordinal))
+        var repeteAAtual = primeiroAcesso
+            ? !string.IsNullOrEmpty(nova) && hash.Conferir(nova, acesso.HashDaSenha) != ConferenciaDeSenha.Errada
+            : string.Equals(atual, nova, StringComparison.Ordinal);
+        if (repeteAAtual)
         {
             return Resultado.Falha<SessaoDoPortal>("A senha nova tem de ser diferente da senha atual.", "nova");
         }
