@@ -236,8 +236,11 @@ public sealed class TodasAsTelasTests(AmbienteDosRobos ambiente) : RoboBase(ambi
             {
                 await s.IrParaAsync(tela);
                 var problemas = await s.Vigia.ConferirAsync(s.Pagina);
-                // No celular e no tablet: também nenhuma ação visível cortada pela janela (dono, 19/11/2026).
-                if (toque) problemas = [.. problemas, .. await TelaCortada.CortadoPelaJanelaAsync(s.Pagina), .. await TelaCortada.EspremidoPorDentroAsync(s.Pagina)];
+                // Em toda largura: nada de rolagem de lado na página nem ação cortada pela janela (dono, 19/11/2026; onda 5: em 1024
+                // a faixa de abas da Recepção do dia passava 8 px e a página rolava de lado, e este robô só olhava no celular).
+                problemas = [.. problemas, .. await TelaCortada.CortadoPelaJanelaAsync(s.Pagina)];
+                // No celular e no tablet: também nada espremido por dentro.
+                if (toque) problemas = [.. problemas, .. await TelaCortada.EspremidoPorDentroAsync(s.Pagina)];
                 if (problemas.Count == 0)
                 {
                     continue;

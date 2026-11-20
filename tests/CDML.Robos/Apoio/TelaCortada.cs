@@ -108,6 +108,17 @@ public static class TelaCortada
             problemas.AddRange((await ProcurarAsync(pagina, menu)).Where(a => a.Tipo == "ação fora da tela").Select(a => $"cortado pela janela: {a}"));
         }
 
+        // Onda 5 (20/11): a faixa de abas e a de pílulas rolam DENTRO delas quando não cabem; a página nunca rola de lado por
+        // causa delas. Confere a regra, não só o resultado: na prévia as contagens são pequenas e a faixa cabe, mas com os dados
+        // da clínica (8 abas com contagem em 1024) ela passava 8 px. Faixa visível sem rolagem própria é defeito.
+        problemas.AddRange(await pagina.EvaluateAsync<string[]>(
+            """
+            () => [...document.querySelectorAll('.segmentado--abas, .abas, .filtros')]
+              .filter(e => e.offsetParent !== null && e.getBoundingClientRect().width > 0)
+              .filter(e => { const o = getComputedStyle(e).overflowX; return o === 'visible' && getComputedStyle(e).flexWrap === 'nowrap'; })
+              .map(e => `faixa sem rolagem própria: ${e.className} (${e.scrollWidth} px em ${e.clientWidth})`)
+            """));
+
         return problemas;
     }
 
