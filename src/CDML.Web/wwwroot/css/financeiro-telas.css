@@ -141,6 +141,9 @@
   /* O campo do contado (fechar o caixa) e a marca de conferido ocupam a coluna inteira, com o texto à direita. */
   .tabela.tabela--comparacao td .campo, .tabela.tabela--comparacao td .entrada { width: 100%; text-align: right; }
   .tabela.tabela--comparacao td .marca { justify-content: flex-end; white-space: normal; text-align: right; }
+  /* Rodada v39 (390 px): dentro do cartão o recuo já vem do cartão; o da linha somava outros 32 px e as três colunas ficavam
+     com 81 px, menos que "R$1.140,00". Sem o recuo duplo e com 8 px entre colunas, cada coluna ganha 16 px. */
+  .cartao > .tabela.tabela--comparacao tr { padding-inline: 0; column-gap: var(--esp-8); }
 }
 
 /* ── Início: o cartão de Convênios ────────────────────────────────────────────────────────────────────────────────────────
