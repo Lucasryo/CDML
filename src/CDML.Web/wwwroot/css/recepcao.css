@@ -70,7 +70,8 @@
 .achados__item { display: flex; flex-direction: column; gap: var(--esp-4); padding: var(--esp-8) var(--esp-16); border: 0; border-bottom: var(--traco-1) solid var(--cor-borda);
   background: var(--cor-superficie); color: var(--cor-texto); text-align: left; font: var(--tipo-corpo); cursor: pointer; }
 .achados__item:last-child { border-bottom: 0; }
-.achados__item:hover, .achados__item:focus-visible { background: var(--cor-hover); outline: none; }
+.achados__item:hover, .achados__item:focus-visible { background: var(--cor-hover); }
+.achados__item:focus-visible { outline: var(--traco-2) solid var(--cor-foco); outline-offset: calc(var(--traco-2) * -1); }
 .paciente-escolhido { display: flex; align-items: center; justify-content: space-between; gap: var(--esp-16); padding: var(--esp-8) var(--esp-16);
   border: var(--traco-1) solid var(--cor-borda); border-radius: var(--raio-16); }
 
