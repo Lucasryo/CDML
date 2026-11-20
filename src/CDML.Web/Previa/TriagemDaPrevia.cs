@@ -57,11 +57,6 @@ public sealed class TriagemDaPrevia
 
         public Task<TriagemGravada> TriarAsync(Guid agendamentoId, TriagemInformada triagem, CancellationToken ct = default)
         {
-            if (string.IsNullOrWhiteSpace(triagem.Queixa))
-            {
-                return Recusa("Queixa", "Diga a queixa principal, nas palavras do paciente (por exemplo: dor de garganta há 2 dias).");
-            }
-
             // As mesmas faixas do sistema real (B16): saturação 50–100 %, temperatura 30–45 °C, dor 0–10 e o resto.
             try
             {
