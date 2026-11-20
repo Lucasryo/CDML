@@ -18,7 +18,9 @@
   /* O que a ação abre no lugar (o "Registrar recebimento" em frase) sobe a partir dela: embaixo não há espaço. Abaixo de 600 o
      pop-out já é folha de baixo (componentes.css). */
   .acao-do-polegar .popout { top: auto; bottom: calc(100% + var(--esp-8)); }
-  .app__conteudo:has(.acao-do-polegar) { padding-bottom: calc(var(--controle-48) + var(--esp-32) + var(--seguro-base)); }
+  /* A folga do fim conta o botão, o respiro e a barra de baixo do aplicativo (que já soma a borda segura): o último item da
+     página nunca fica sob a ação (dono, 20/11: o bloco de Convênios do Início ficava coberto). */
+  .app__conteudo:has(.acao-do-polegar) { padding-bottom: calc(var(--controle-48) + var(--esp-32) + var(--altura-barra-de-baixo, var(--seguro-base))); }
 }
 
 /* ── Contas a pagar e a receber: o cartão da conta no celular ──────────────────────────────────────────────────────────────
@@ -26,10 +28,15 @@
    e "Pagar" e o menu ficavam um sobre o outro, deixando o cartão alto e vazio. Aqui o cartão tem duas linhas fixas, como num
    aplicativo de banco: quem (com a descrição) e o valor à direita; embaixo, o prazo e as ações. */
 @media (max-width: 767px) {
-  [data-lista-contas] .tabela tbody tr[data-linha] { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "quem valor" "prazo acao";
+  [data-lista-contas] .tabela tbody tr[data-linha] { display: grid; grid-template-columns: minmax(0, 1fr) max-content; grid-template-areas: "quem valor" "prazo acao";
     align-items: center; column-gap: var(--esp-16); row-gap: var(--esp-8); }
-  [data-lista-contas] .tabela tbody tr[data-linha] > td:nth-child(1) { grid-area: quem; }
-  [data-lista-contas] .tabela tbody tr[data-linha] > td:nth-child(2) { grid-area: valor; text-align: right; align-self: start; }
+  /* O valor nunca encolhe nem é cortado (dono, 20/11, iPhone: "R$ 2.221,3…" passava da borda com um nome longo): coluna
+     fixa à direita, sem quebra, algarismos de largura igual; quem cede é o nome e a descrição, com reticências. */
+  [data-lista-contas] .tabela, [data-lista-contas] .tabela tbody, [data-lista-contas] .tabela tbody tr[data-linha] { max-width: 100%; min-width: 0; }
+  [data-lista-contas] .tabela tbody tr[data-linha] > td:nth-child(1) { grid-area: quem; min-width: 0; overflow: hidden; }
+  [data-lista-contas] .tabela tbody tr[data-linha] > td:nth-child(1) :is(.pessoa, .celula, .celula > *) { min-width: 0; }
+  [data-lista-contas] .tabela tbody tr[data-linha] > td:nth-child(1) :is(.forte, .celula__sub) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  [data-lista-contas] .tabela tbody tr[data-linha] > td:nth-child(2) { grid-area: valor; text-align: right; align-self: start; white-space: nowrap; font-variant-numeric: tabular-nums; }
   [data-lista-contas] .tabela tbody tr[data-linha] > td:nth-child(2) .celula--num { align-items: flex-end; }
   [data-lista-contas] .tabela tbody tr[data-linha] > td:nth-child(3) { grid-area: prazo; }
   /* O prazo fica como no computador: o selo e, embaixo, a data (lado a lado, a data encostava no "Pagar"). */
@@ -56,14 +63,14 @@
    o prazo na última, inteiros. As abas de situação ficam numa linha que rola (antes, duas linhas de abas). */
 @media (max-width: 767px) {
   .guias__colunas { display: none; }
-  .guias__lista .linha-guia { grid-template-columns: var(--esp-24) minmax(0, 1fr) auto; grid-template-areas: "marca quem valor" "marca tipo tipo" "marca estado estado";
+  .guias__lista .linha-guia { grid-template-columns: var(--esp-24) minmax(0, 1fr) max-content; grid-template-areas: "marca quem valor" "marca tipo tipo" "marca estado estado";
     row-gap: var(--esp-4); align-items: start; padding: var(--esp-16); }
   .guias__lista .linha-guia > :nth-child(1) { grid-area: marca; margin-top: var(--esp-4); }
   .guias__lista .linha-guia > :nth-child(2) { grid-area: quem; }
   .guias__lista .linha-guia > :nth-child(3) { grid-area: tipo; flex-direction: row; flex-wrap: wrap; column-gap: var(--esp-4); }
   .guias__lista .linha-guia > :nth-child(3) > * + *::before { content: "· "; }
   /* Sem a marca do lote (guia que não se baixa), o cartão não guarda o recuo dela. */
-  .guias__lista .linha-guia:has(> .linha-guia__vazio) { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "quem valor" "tipo tipo" "estado estado"; }
+  .guias__lista .linha-guia:has(> .linha-guia__vazio) { grid-template-columns: minmax(0, 1fr) max-content; grid-template-areas: "quem valor" "tipo tipo" "estado estado"; }
   .guias__lista .linha-guia > .linha-guia__vazio { display: none; }
   /* O pé da lista: a soma em cima e as páginas embaixo (lado a lado, a contagem encavalava nas páginas). */
   .guias__rodape { flex-direction: column; align-items: stretch; gap: var(--esp-8); }
@@ -82,7 +89,7 @@
    é cada um. Aqui: o profissional e o repasse (o número que importa) na primeira linha; atendimentos, particular e convênio
    embaixo, cada um com o rótulo; a situação por último. */
 @media (max-width: 767px) {
-  .tabela-caixa .tabela[data-profissionais] tbody tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-areas: "quem quem repasse" "atend part conv" "situacao situacao situacao";
+  .tabela-caixa .tabela[data-profissionais] tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) max-content; grid-template-areas: "quem quem repasse" "atend part conv" "situacao situacao situacao";
     column-gap: var(--esp-16); row-gap: var(--esp-8); align-items: start; }
   .tabela-caixa .tabela[data-profissionais] tbody tr > td:nth-child(1) { grid-area: quem; }
   .tabela-caixa .tabela[data-profissionais] tbody tr > td:nth-child(2) { grid-area: atend; }
@@ -114,4 +121,83 @@
   .hoje-guias__linha > .hoje-guias__texto { grid-area: texto; }
   .hoje-guias__linha > .hoje-guias__valor { grid-area: valor; justify-self: start; }
   .hoje-guias__linha > .botao { grid-area: acao; min-height: var(--controle-48); }
+}
+
+/* ── Tabela de comparação de números no celular (Caixa: esperado × contado × diferença) ────────────────────────────────────
+   Dono, 20/11 (iPhone): no cartão genérico, os valores da conferência flutuavam (um R$ no meio, outro embaixo, o "—" solto).
+   A tabela marcada .tabela--comparacao sai do cartão genérico: cada linha é a forma em cima e, embaixo, três colunas com o
+   rótulo (Esperado, Contado, Diferença), valores à direita, na mesma linha de base e com algarismos de largura igual. */
+@media (max-width: 767px) {
+  :is(.cartao, .flutua__corpo, .tabela-caixa, .detalhe__corpo, .ficha-corpo) .tabela.tabela--comparacao tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-areas: "forma forma forma" "a b c"; column-gap: var(--esp-16); row-gap: var(--esp-4); align-items: end; padding: var(--esp-8) var(--esp-16); }
+  :is(.cartao, .flutua__corpo, .tabela-caixa, .detalhe__corpo, .ficha-corpo) .tabela.tabela--comparacao tr > th[scope="row"] { grid-area: forma; padding: 0; height: auto; text-align: left; }
+  :is(.cartao, .flutua__corpo, .tabela-caixa, .detalhe__corpo, .ficha-corpo) .tabela.tabela--comparacao tr > td { height: auto; min-width: 0; padding: 0; text-align: right; margin-left: 0;
+    white-space: nowrap; font-variant-numeric: tabular-nums; }
+  :is(.cartao, .flutua__corpo, .tabela-caixa, .detalhe__corpo, .ficha-corpo) .tabela.tabela--comparacao tr > td:nth-of-type(1) { grid-area: a; }
+  :is(.cartao, .flutua__corpo, .tabela-caixa, .detalhe__corpo, .ficha-corpo) .tabela.tabela--comparacao tr > td:nth-of-type(2) { grid-area: b; }
+  :is(.cartao, .flutua__corpo, .tabela-caixa, .detalhe__corpo, .ficha-corpo) .tabela.tabela--comparacao tr > td:nth-of-type(3) { grid-area: c; }
+  :is(.cartao, .flutua__corpo, .tabela-caixa, .detalhe__corpo, .ficha-corpo) .tabela.tabela--comparacao tr > td[data-rotulo]::before { content: attr(data-rotulo); display: block;
+    font: var(--tipo-meta); color: var(--cor-texto-suave); white-space: nowrap; }
+  /* O campo do contado (fechar o caixa) e a marca de conferido ocupam a coluna inteira, com o texto à direita. */
+  .tabela.tabela--comparacao td .campo, .tabela.tabela--comparacao td .entrada { width: 100%; text-align: right; }
+  .tabela.tabela--comparacao td .marca { justify-content: flex-end; white-space: normal; text-align: right; }
+  /* Rodada v39 (390 px): dentro do cartão o recuo já vem do cartão; o da linha somava outros 32 px e as três colunas ficavam
+     com 81 px, menos que "R$1.140,00". Sem o recuo duplo e com 8 px entre colunas, cada coluna ganha 16 px. */
+  .cartao > .tabela.tabela--comparacao tr { padding-inline: 0; column-gap: var(--esp-8); }
+}
+
+/* ── Início: o cartão de Convênios ────────────────────────────────────────────────────────────────────────────────────────
+   Dono, 20/11: no pé do Início, Convênios era uma linha apagada que parecia escondida. Agora é um cartão como os outros: os
+   dois números em destaque (o vencido na cor de alerta, pela classe do indicador), a linha das guias de apoio e a porta. */
+.convenios-cartao { display: flex; flex-direction: column; gap: var(--esp-16); }
+.convenios-cartao__titulo { margin: 0; font: var(--tipo-titulo-cartao); }
+.convenios-cartao__numeros { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--esp-16); margin: 0; }
+.convenios-cartao__numeros dt { font: var(--tipo-meta); color: var(--cor-texto-suave); }
+.convenios-cartao__numeros dd { margin: 0; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.convenios-cartao > p { margin: 0; }
+.convenios-cartao__pe .botao--texto { min-height: var(--controle-48); padding-left: 0; }
+
+/* ── Tabela rotulada: rótulo de uma linha, valores na mesma linha de base (D068) ─────────────────────────────────────────
+   No Fluxo, "Entradas previstas" quebrava em duas linhas e "Entraram" não: os valores da mesma linha ficavam em alturas
+   diferentes. O rótulo fica numa linha só (com reticências, se não couber) e os valores ficam na mesma linha de base. Com
+   data-tabela-rotulada="2" (Fluxo: previsto × realizado lado a lado), a grade tem duas colunas: nada encosta na borda. */
+@media (max-width: 767px) {
+  /* Rótulo de uma linha: alinhando pelo topo, os valores ficam na mesma linha de base, mesmo quando um tem apoio embaixo
+     (Faltas, com a taxa). */
+  .tabela-caixa .tabela[data-tabela-rotulada] tr, [data-tabela-rotulada] .tabela-caixa .tabela tr { align-items: start; }
+  .tabela-caixa .tabela[data-tabela-rotulada] tr > td[data-rotulo]::before, [data-tabela-rotulada] .tabela-caixa .tabela tr > td[data-rotulo]::before { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tabela-caixa .tabela[data-tabela-rotulada] tr > td.num, [data-tabela-rotulada] .tabela-caixa .tabela tr > td.num { white-space: nowrap; font-variant-numeric: tabular-nums; }
+  [data-tabela-rotulada="2"] .tabela-caixa .tabela tr { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* A barra de proporção (Indicadores) ocupa a linha inteira, embaixo dos números. */
+  .tabela-caixa .tabela[data-tabela-rotulada] tr > td.col-folga { grid-column: 1 / -1; }
+}
+
+/* ── Movimentos do caixa no celular (D067) ────────────────────────────────────────────────────────────────────────────────
+   O cartão genérico punha o valor embaixo do nome da pessoa, sem dizer se entrou ou saiu. Aqui: o movimento e o valor (com
+   "Entrada" ou "Saída" escrito em cima) na primeira linha; a hora, a forma e quem, embaixo. A coluna vazia ("–") some. */
+@media (max-width: 767px) {
+  [data-lista-movimentos] .tabela tbody tr[data-linha] { display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content;
+    grid-template-areas: "mov mov valor" "hora forma quem"; column-gap: var(--esp-16); row-gap: var(--esp-4); align-items: end; }
+  [data-lista-movimentos] .tabela tbody tr[data-linha] > td { min-width: 0; margin-left: 0; }
+  [data-lista-movimentos] .tabela tbody tr[data-linha] > td:nth-child(1) { grid-area: hora; }
+  [data-lista-movimentos] .tabela tbody tr[data-linha] > td:nth-child(2) { grid-area: mov; }
+  [data-lista-movimentos] .tabela tbody tr[data-linha] > td:nth-child(3) { grid-area: forma; }
+  [data-lista-movimentos] .tabela tbody tr[data-linha] > td:nth-child(4) { grid-area: quem; text-align: right; display: block; }
+  [data-lista-movimentos] .tabela tbody tr[data-linha] > td:nth-child(5), [data-lista-movimentos] .tabela tbody tr[data-linha] > td:nth-child(6) { grid-area: valor; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  [data-lista-movimentos] .tabela tbody tr[data-linha] > td:is(:nth-child(5), :nth-child(6)):has(> .suave) { display: none; }
+  [data-lista-movimentos] .tabela tbody tr[data-linha] > td[data-rotulo]::before { content: attr(data-rotulo); display: block; font: var(--tipo-meta); color: var(--cor-texto-suave); }
+  [data-lista-movimentos] .tabela tbody tr[data-linha] > td:is(:nth-child(1), :nth-child(3), :nth-child(4)) { font: var(--tipo-meta); color: var(--cor-texto-suave); }
+}
+
+/* ── Fechar o caixa no celular: o contado com a linha inteira ─────────────────────────────────────────────────────────────
+   Na conferência do fechar, o "Contado" é um campo (dinheiro) ou a marca de conferido (Pix, cartão): em um terço da linha, o
+   campo ficava estreito e "Confere com o extrato" quebrava em três linhas. Aqui Esperado e Diferença ficam lado a lado e o
+   Contado ganha a linha de baixo inteira, com o rótulo à esquerda. No total, a célula vazia some. */
+@media (max-width: 767px) {
+  .flutua__corpo .tabela.tabela--comparacao[data-conferencia] tr { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-areas: "forma forma" "a c" "b b"; }
+  .flutua__corpo .tabela.tabela--comparacao[data-conferencia] tr > td:nth-of-type(2) { display: flex; align-items: center; justify-content: space-between; gap: var(--esp-16); }
+  .flutua__corpo .tabela.tabela--comparacao[data-conferencia] tr > td:nth-of-type(2)::before { display: inline; }
+  .flutua__corpo .tabela.tabela--comparacao[data-conferencia] tr > td:nth-of-type(2) .campo { width: auto; flex: 1 1 auto; max-width: var(--larg-200); }
+  .flutua__corpo .tabela.tabela--comparacao[data-conferencia] tr > td:empty { display: none; }
+  .flutua__corpo .tabela.tabela--comparacao[data-conferencia] tfoot :is(th, td) { background: none; }
 }

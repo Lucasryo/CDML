@@ -32,10 +32,10 @@
                 <Indicador Rotulo="Ticket médio" Indice="0" Apoio="@($"{Formato.Dinheiro(d.Recebido)} em {Formato.Quantos(d.Recebimentos, "recebimento", "recebimentos")}")" data-particular-numero="ticket">
                     @if (d.TicketMedio is { } tm) {<Valor Quantia="tm" />} else {<span class="suave" data-sem-dado>Sem dado</span>}
                 </Indicador>
-                <Indicador Rotulo="Atendidos" Indice="1" Apoio="@ApoioDosAtendidos(d)" data-particular-numero="atendidos">
+                <Indicador Rotulo="Atendidos particulares" Indice="1" Apoio="@ApoioDosAtendidos(d)" data-particular-numero="atendidos">
                     <span data-conta>@d.Atendimentos.ToString("N0", Formato.PtBr)</span>
                 </Indicador>
-                <Indicador Rotulo="Faltas" Indice="2" Apoio="@Formato.Quantos(d.Faltas, "paciente não veio", "pacientes não vieram")" data-particular-numero="faltas">
+                <Indicador Rotulo="Faltas no particular" Indice="2" Apoio="@Formato.Quantos(d.Faltas, "paciente não veio", "pacientes não vieram")" data-particular-numero="faltas">
                     @if (d.TaxaDeFaltas is { } tf) {<span class="@(tf > 0 ? "indicador--vencido" : null)" data-conta>@tf.ToString("0.0", Formato.PtBr)%</span>} else {<span class="suave" data-sem-dado>Sem dado</span>}
                 </Indicador>
             </FaixaDeIndicadores>
@@ -56,16 +56,16 @@
             @if (d.PorProfissional.Count > 0)
             {
                 <div class="tabela-caixa"><div class="tabela-rolagem">
-                    <table class="tabela" data-por-profissional>
+                    <table class="tabela" data-por-profissional data-tabela-rotulada>
                         <thead><tr><th scope="col">Profissional</th><th scope="col" class="num">Atendidos</th><th scope="col" class="num">Faltas</th><th scope="col" class="num">Recebido</th></tr></thead>
                         <tbody>
                             @foreach (var p in d.PorProfissional.OrderByDescending(p => p.Atendimentos).ThenBy(p => p.Nome, StringComparer.Ordinal))
                             {
                                 <tr data-profissional>
                                     <td>@p.Nome</td>
-                                    <td class="num forte">@p.Atendimentos.ToString("N0", Formato.PtBr)</td>
-                                    <td class="num"><Celula Sub="@(p.TaxaDeFaltas is { } t ? $"{t.ToString("0.0", Formato.PtBr)}%" : null)">@p.Faltas.ToString("N0", Formato.PtBr)</Celula></td>
-                                    <td class="num"><Valor Quantia="p.Recebido" /></td>
+                                    <td class="num forte" data-rotulo="Atendidos">@p.Atendimentos.ToString("N0", Formato.PtBr)</td>
+                                    <td class="num" data-rotulo="Faltas"><Celula Sub="@(p.TaxaDeFaltas is { } t ? $"{t.ToString("0.0", Formato.PtBr)}%" : null)">@p.Faltas.ToString("N0", Formato.PtBr)</Celula></td>
+                                    <td class="num" data-rotulo="Recebido"><Valor Quantia="p.Recebido" /></td>
                                 </tr>
                             }
                         </tbody>

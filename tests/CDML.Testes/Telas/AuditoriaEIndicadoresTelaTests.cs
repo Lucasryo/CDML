@@ -190,7 +190,7 @@ public class IndicadoresTelaTests : ContextoDasTelas
         var t = Abrir();
         Esperar(t, () => t.FindAll("[data-atendimentos-do-particular]").Count == 1);
         var bloco = t.Find("[data-atendimentos-do-particular]");
-        bloco.QuerySelectorAll(".indicador__rotulo").Select(r => r.TextContent).Should().Equal("Ticket médio", "Atendidos", "Faltas");
+        bloco.QuerySelectorAll(".indicador__rotulo").Select(r => r.TextContent).Should().Equal("Ticket médio", "Atendidos particulares", "Faltas no particular");
         t.Find("[data-particular-numero=ticket]").TextContent.Should().Contain("265,00").And.MatchRegex(@"em \d+ recebimentos");
         t.Find("[data-particular-numero=atendidos]").TextContent.Should().Contain("por dia de atendimento");
         t.Find("[data-particular-numero=faltas] [data-conta]").TextContent.Should().MatchRegex(@"^\d+,\d%$");

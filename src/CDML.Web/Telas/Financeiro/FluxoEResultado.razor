@@ -51,7 +51,7 @@
                     <span class="legenda__item">Em cada semana: as duas primeiras barras são entradas, as duas últimas, saídas</span>
                 </div>
             </div>
-            <div data-tabela-rotulada><TabelaExtrato TItem="SemanaDoFluxo" Itens="f.Semanas" Chave="s => s.Rotulo" Legenda="Fluxo de caixa do mês por semana" Paginada="false">
+            <div data-tabela-rotulada="2"><TabelaExtrato TItem="SemanaDoFluxo" Itens="f.Semanas" Chave="s => s.Rotulo" Legenda="Fluxo de caixa do mês por semana" Paginada="false">
                 <Cabecalho><th scope="col">Semana</th><th scope="col" class="num">Entradas previstas</th><th scope="col" class="num">Entraram</th><th scope="col" class="num col-media">Saídas previstas</th><th scope="col" class="num">Saíram</th><th scope="col" class="num col-larga">Saldo previsto</th><th scope="col" class="num">Saldo real</th></Cabecalho>
                 <Linha Context="s">
                     <td data-rotulo="Semana">@s.Rotulo</td>

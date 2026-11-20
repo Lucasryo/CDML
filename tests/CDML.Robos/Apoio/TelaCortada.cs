@@ -108,6 +108,24 @@ public static class TelaCortada
             problemas.AddRange((await ProcurarAsync(pagina, menu)).Where(a => a.Tipo == "ação fora da tela").Select(a => $"cortado pela janela: {a}"));
         }
 
+        // D066 (20/11): valor (número do topo, dinheiro, número de tabela) inteiro: não passa da própria caixa nem do cartão, em
+        // toda largura. Valor nunca se corta nem leva reticências.
+        problemas.AddRange(await pagina.EvaluateAsync<string[]>(
+            """
+            () => {
+              const saida = [];
+              for (const e of document.querySelectorAll('.indicador__valor, .indicador .valor, td.num')) {
+                if (e.offsetParent === null) continue;
+                const r = e.getBoundingClientRect(); if (r.width === 0) continue;
+                const caixa = e.closest('.indicador, td, .cartao, .destaque') || e.parentElement;
+                const c = caixa.getBoundingClientRect();
+                const passa = r.right > c.right + 1 || r.left < c.left - 1 || (e.clientWidth > 0 && e.scrollWidth > e.clientWidth + 1);
+                if (passa) saida.push(`valor cortado: "${(e.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 24)}" (${Math.round(r.width)} px numa caixa de ${Math.round(c.width)})`);
+              }
+              return saida.slice(0, 8);
+            }
+            """));
+
         // Onda 5 (20/11): a faixa de abas e a de pílulas rolam DENTRO delas quando não cabem; a página nunca rola de lado por
         // causa delas. Confere a regra, não só o resultado: na prévia as contagens são pequenas e a faixa cabe, mas com os dados
         // da clínica (8 abas com contagem em 1024) ela passava 8 px. Faixa visível sem rolagem própria é defeito.
@@ -220,7 +238,52 @@ public static class TelaCortada
               return [...saida].slice(0, 12);
             }
             """);
-        return achados;
+        return [.. achados, .. await NumerosPorDentroAsync(pagina)];
+    }
+
+    /// <summary>
+    /// Números no celular (dono, 20/11, iPhone): o valor da conta passava da borda do cartão ("R$ 2.221,3…") quando o nome era
+    /// longo, dentro de uma caixa que rola de lado (que a regra de cima perdoa); e a conferência do caixa deixava os valores
+    /// flutuando fora de coluna. Abaixo de 768 px:
+    /// - valor (.valor, td.num) que passa do cartão, da caixa da lista ou do pop-out, ou que aparece cortado (reticências), reprova,
+    ///   mesmo dentro de caixa que rola: dinheiro nunca fica escondido de lado;
+    /// - numa tabela de comparação (.tabela--comparacao), os valores da mesma coluna terminam no mesmo x (2 px de folga).
+    /// </summary>
+    public static async Task<IReadOnlyList<string>> NumerosPorDentroAsync(IPage pagina)
+    {
+        ArgumentNullException.ThrowIfNull(pagina);
+        return await pagina.EvaluateAsync<string[]>(
+            """
+            () => {
+              if (window.innerWidth >= 768) return [];
+              const visivel = (e) => { const r = e.getBoundingClientRect(); const s = getComputedStyle(e); return r.width > 1 && r.height > 1 && s.visibility !== 'hidden' && s.display !== 'none'; };
+              const leitor = (e) => !!e.closest('.so-leitor, [aria-hidden=true], thead');
+              const texto = (e) => (e.innerText || '').replace(/\s+/g, ' ').trim().substring(0, 40);
+              const saida = new Set();
+              for (const v of document.querySelectorAll('main .valor, main td.num, .sobreposto .modal .valor, .sobreposto .modal td.num')) {
+                if (leitor(v) || !visivel(v) || v.closest('.grade:has(> .indicador), .filtros, .segmentado--abas, .linha-tempo__quadro')) continue;
+                const r = v.getBoundingClientRect();
+                const caixa = v.closest('.cartao, .tabela-caixa, .modal, main');
+                if (caixa) {
+                  const rc = caixa.getBoundingClientRect();
+                  if (r.right > rc.right + 1 || r.left < rc.left - 1) saida.add(`valor passa do cartão: "${texto(v)}" (${Math.round(r.left)}–${Math.round(r.right)} px numa caixa de ${Math.round(rc.left)}–${Math.round(rc.right)})`);
+                }
+                const s = getComputedStyle(v);
+                if ((s.overflowX === 'hidden' || s.overflowX === 'clip' || s.textOverflow === 'ellipsis') && v.scrollWidth > v.clientWidth + 1) saida.add(`valor cortado: "${texto(v)}"`);
+              }
+              for (const t of document.querySelectorAll('main .tabela--comparacao, .sobreposto .tabela--comparacao')) {
+                if (!visivel(t)) continue;
+                const linhas = [...t.querySelectorAll('tbody tr')].filter(visivel);
+                const colunas = Math.max(0, ...linhas.map(l => l.querySelectorAll(':scope > td').length));
+                for (let k = 0; k < colunas; k++) {
+                  const xs = linhas.map(l => l.querySelectorAll(':scope > td')[k]).filter(c => c && visivel(c) && c.querySelector('.valor'))
+                    .map(c => c.querySelector('.valor').getBoundingClientRect().right);
+                  if (xs.length > 1 && Math.max(...xs) - Math.min(...xs) > 2) saida.add(`coluna de números desalinhada na comparação: coluna ${k + 1} termina entre ${Math.round(Math.min(...xs))} e ${Math.round(Math.max(...xs))} px`);
+                }
+              }
+              return [...saida].slice(0, 12);
+            }
+            """);
     }
 
     /// <summary>
