@@ -171,7 +171,18 @@ public class RoteiroDaPrimeiraConfiguracaoTests : ContextoDasTelas
     {
         var servico = Services.GetRequiredService<IPrimeiraConfiguracao>();
         var r = await servico.AvaliarAsync();
-        r.Passos.Should().HaveCount(7);
+        r.Passos.Should().HaveCount(9, "os sete de base, a chave PIX e a NFS-e (D052)");
         r.Passos.Where(p => p.Id != "usuarios").Should().OnlyContain(p => p.Situacao != SituacaoDoPasso.NaoLido, "a prévia tem todos os cadastros de Cadastros");
+    }
+
+    [Fact]
+    public void D052_pix_e_nfse_pendentes_sao_passos_falta_e_a_clinica_nao_fica_pronta()
+    {
+        var pronta = new FatosDaClinica([], 2, 0, 1, 0, 5, true, [], 1);
+        RoteiroDaPrimeiraConfiguracao.Avaliar(pronta).Passos.Should().OnlyContain(p => p.Pronto);
+        var r = RoteiroDaPrimeiraConfiguracao.Avaliar(pronta with { PixConfigurado = false, NfseConfigurada = false });
+        r.Passos.Where(p => !p.Pronto).Select(p => p.Id).Should().Equal(RoteiroDaPrimeiraConfiguracao.Pix, RoteiroDaPrimeiraConfiguracao.Nfse);
+        r.Proximo!.Frase.Should().Be("Falta a chave PIX: o recibo sai sem PIX copia e cola.");
+        RoteiroDaPrimeiraConfiguracao.Avaliar(pronta with { PixConfigurado = true, NfseConfigurada = true }).Passos.Should().OnlyContain(p => p.Pronto);
     }
 }

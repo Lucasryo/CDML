@@ -31,7 +31,11 @@ public class PacotesTelaTests : ContextoDasTelas
         t.FindAll("[data-no-catalogo]").Should().HaveCountGreaterThan(1);
         t.Find("[data-no-catalogo]").TextContent.Should().Contain("R$");
         t.FindAll("[data-escolha-o-paciente]").Should().ContainSingle();
-        t.Find("[data-acao=vender]").HasAttribute("disabled").Should().BeTrue("vender pede o paciente");
+        // D047: sem paciente, "Vender pacote" não fica mudo: diz o que falta (e leva o foco à busca).
+        t.Find("[data-acao=vender]").HasAttribute("disabled").Should().BeFalse();
+        NaFila(t, () => t.Find("[data-acao=vender]").Click());
+        Esperar(t, () => t.FindAll("[data-escolha-o-paciente-primeiro]").Count == 1);
+        t.FindAll("[data-flutuante=vender]").Should().BeEmpty("sem paciente, a venda não abre");
     }
 
     [Fact]

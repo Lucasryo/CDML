@@ -271,6 +271,16 @@ public sealed class SemeadorFicticio(IServiceProvider servicos, RelogioDoSemeado
             if (!Ok(cv, $"convênio {nome}")) continue;
             _convenios.Add(cv.Valor);
             _resumo.Convenios++;
+            // D009: a tabela de preços do convênio (fictícia). Sem ela, toda guia sai com R$ 0,00 ("Sem preço na tabela do convênio").
+            foreach (var (codigoTuss, descricao, valor) in new[]
+            {
+                (ProcedimentoDaConsulta, "Consulta em consultório (fictícia)", 160m), ("40301630", "Eletrocardiograma (fictício)", 70m),
+                ("41501012", "Curativo simples (fictício)", 45m), ("30101018", "Aplicação de injetável (fictício)", 30m),
+                ("31303013", "Retirada de pontos (fictício)", 55m), ("30401011", "Cauterização (fictício)", 140m),
+            })
+            {
+                Ok(await convenios.IncluirPrecoAsync(new NovoPreco(cv.Valor, codigoTuss, descricao, valor, vigente), ct).ConfigureAwait(false), $"preço do convênio {nome} {codigoTuss}");
+            }
         }
     }
 

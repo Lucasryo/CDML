@@ -16,7 +16,7 @@ namespace CDML.Web.Ligacoes;
 public sealed partial class PrimeiraConfiguracaoSobreAsTelas(IUsuarioAtual usuario, ILogger<PrimeiraConfiguracaoSobreAsTelas> log,
     IIntegracoesDaClinica? integracoes = null, IProfissionaisDaClinica? profissionais = null, IFilaNaTela? fila = null,
     IAgendaNaTela? agenda = null, ITabelaDoParticularNaTela? particular = null, ICadastros? cadastros = null,
-    EscopoDeOperacao? operacao = null) : IPrimeiraConfiguracao
+    EscopoDeOperacao? operacao = null, CDML.Aplicacao.Financeiro.Nfse.IServicoDaNfse? nfse = null) : IPrimeiraConfiguracao
 {
     public async Task<RoteiroAvaliado> AvaliarAsync(CancellationToken ct = default)
     {
@@ -30,6 +30,8 @@ public sealed partial class PrimeiraConfiguracaoSobreAsTelas(IUsuarioAtual usuar
             : (await cadastros.ContasAsync(ct)).Any(c => c.Ativa && c.Tipo == TipoDeContaFinanceira.Caixa), ct);
         var planoVazio = await LerAsync("plano de contas", async () => cadastros is null ? (bool?)null : (await cadastros.CategoriasAsync(ct)).Count == 0, ct);
         var outros = await LerAsync("usuários", () => OutrosUsuariosAsync(ct), ct);
+        var pix = await LerAsync("chave PIX", async () => integracoes is null ? (bool?)null : !string.IsNullOrWhiteSpace((await integracoes.LerAsync(ct)).Pix.Chave), ct);
+        var notaFiscal = await LerAsync("NFS-e", async () => nfse is null ? (bool?)null : (await nfse.ConfiguracaoAsync(ct)).Configurada, ct);
 
         return RoteiroDaPrimeiraConfiguracao.Avaliar(new FatosDaClinica(
             clinica,
@@ -42,7 +44,9 @@ public sealed partial class PrimeiraConfiguracaoSobreAsTelas(IUsuarioAtual usuar
             tabela is null ? null : FormasQueFaltam(tabela.Contas),
             outros,
             usuario.Pode(PermissoesDoAcesso.Gerenciar),
-            planoVazio));
+            planoVazio,
+            pix,
+            notaFiscal));
     }
 
     /// <summary>Os campos que vão para os documentos impressos e os recibos, na ordem da tela de dados da clínica.</summary>

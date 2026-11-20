@@ -26,7 +26,9 @@ public sealed record FatosDaClinica(
     IReadOnlyList<string>? FormasDoBalcaoQueFaltam,
     int? OutrosUsuariosAtivos,
     bool AdministraAcessos = true,
-    bool? PlanoDeContasVazio = false);
+    bool? PlanoDeContasVazio = false,
+    bool? PixConfigurado = null,
+    bool? NfseConfigurada = null);
 
 public enum SituacaoDoPasso
 {
@@ -56,7 +58,7 @@ public sealed record RoteiroAvaliado(IReadOnlyList<PassoDaConfiguracao> Passos, 
 }
 
 /// <summary>
-/// A primeira configuração da clínica: os sete passos antes do primeiro atendimento e quando cada um está pronto. A regra
+/// A primeira configuração da clínica: os passos antes do primeiro atendimento (os sete de base, mais a chave PIX e a NFS-e quando lidas) e quando cada um está pronto. A regra
 /// mora aqui, num lugar só: a tela do roteiro (Cadastros › Primeira configuração) e o cartão "pronto para abrir" do Início
 /// leem a mesma avaliação. O estado vem sempre do que está gravado: parar e voltar não perde nada.
 /// </summary>
@@ -69,6 +71,8 @@ public static class RoteiroDaPrimeiraConfiguracao
     public const string Particular = "particular";
     public const string Pagamento = "pagamento";
     public const string Usuarios = "usuarios";
+    public const string Pix = "pix";
+    public const string Nfse = "nfse";
 
     private const string NaoLido = "Não consegui ler este cadastro agora. Abra a tela para conferir.";
 
@@ -84,6 +88,9 @@ public static class RoteiroDaPrimeiraConfiguracao
             TabelaDoParticular(f.PrecosVigentes),
             f.PlanoDeContasVazio == true ? PlanoDeContas() : FormasDePagamento(f.TemContaDeCaixa, f.FormasDoBalcaoQueFaltam),
             UsuariosEPerfis(f.OutrosUsuariosAtivos, f.AdministraAcessos),
+            // D052: os mesmos pendentes do Início e de Notas fiscais (uma fonte só). Sem leitura (nulo), o passo não entra.
+            .. (f.PixConfigurado is { } pix ? [ChavePix(pix)] : Array.Empty<PassoDaConfiguracao>()),
+            .. (f.NfseConfigurada is { } nfse ? [NotaFiscal(nfse)] : Array.Empty<PassoDaConfiguracao>()),
         ], f.PlanoDeContasVazio == true);
     }
 
@@ -146,6 +153,16 @@ public static class RoteiroDaPrimeiraConfiguracao
             : outros > 0 ? (administra ? "" : "Feito pelo Master: ") + $"{Quantos(outros.Value, "pessoa da equipe", "pessoas da equipe")} com acesso."
             : administra ? "Só você entra no sistema. Convide a equipe." : "Feito pelo Master: falta convidar a equipe.",
         "acessos");
+
+    private static PassoDaConfiguracao ChavePix(bool configurada) => new(Pix, "Chave PIX",
+        configurada ? SituacaoDoPasso.Pronto : SituacaoDoPasso.Falta,
+        configurada ? "O recibo sai com o PIX copia e cola." : "Falta a chave PIX: o recibo sai sem PIX copia e cola.",
+        "configuracao/integracoes?aba=pix");
+
+    private static PassoDaConfiguracao NotaFiscal(bool configurada) => new(Nfse, "Nota fiscal (NFS-e)",
+        configurada ? SituacaoDoPasso.Pronto : SituacaoDoPasso.Falta,
+        configurada ? "Item da lista de serviços, ISS e descrição configurados." : "Falta configurar a NFS-e: item da lista de serviços, alíquota do ISS e descrição.",
+        "notas-fiscais");
 
     private static string Quantos(int n, string um, string varios) => n == 1 ? $"1 {um}" : $"{n} {varios}";
 

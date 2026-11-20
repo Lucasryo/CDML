@@ -47,7 +47,9 @@ else
         <div class="cartao"><span class="t-12 suave">Pacientes</span><span class="ficha-resumo__numero num">@_lista.Select(l => l.PacienteId).Distinct().Count()</span></div>
         <div class="cartao"><span class="t-12 suave">Usuários</span><span class="ficha-resumo__numero num">@_lista.Select(l => l.Usuario).Distinct().Count()</span></div>
     </div>
-    @foreach (var grupo in Grupos())
+    @* D017: em página (10 grupos por vez, 5 leituras por grupo) para o celular não desenhar centenas de controles de uma vez. *@
+    var grupos = Grupos().ToList();
+    @foreach (var grupo in grupos.Take(_gruposVisiveis))
     {
         <section class="cartao pilha g-8" aria-label="@grupo.Nome" data-grupo-leituras="@grupo.Nome">
             <div class="linha g-8">
@@ -62,7 +64,7 @@ else
                 <table class="tabela">
                     <thead><tr><th scope="col">Quando</th><th scope="col">@(_porPaciente ? "Usuário" : "Paciente")</th><th scope="col">Onde</th><th scope="col">O quê</th></tr></thead>
                     <tbody>
-                        @foreach (var l in grupo.Itens)
+                        @foreach (var l in _abertos.Contains(grupo.Nome) ? grupo.Itens : grupo.Itens.Take(LeiturasPorGrupo))
                         {
                             <tr data-leitura>
                                 <td class="num">@Formato.DataHora(l.Quando)</td>
@@ -83,7 +85,15 @@ else
                     </tbody>
                 </table>
             </div>
+            @if (grupo.Itens.Count > LeiturasPorGrupo && !_abertos.Contains(grupo.Nome))
+            {
+                <div><Botao Tipo="texto" Compacto="true" OnClick="() => _abertos.Add(grupo.Nome)" data-acao="ver-todas">Ver todas as @grupo.Itens.Count leituras</Botao></div>
+            }
         </section>
+    }
+    @if (grupos.Count > _gruposVisiveis)
+    {
+        <div class="linha g-8" data-mais-grupos><Botao OnClick="() => _gruposVisiveis += GruposPorPagina" data-acao="mais-grupos">Mostrar mais @Math.Min(GruposPorPagina, grupos.Count - _gruposVisiveis) de @(grupos.Count - _gruposVisiveis)</Botao></div>
     }
 }
 
@@ -95,6 +105,10 @@ else
     private bool _porPaciente = true, _falhou;
     private (Guid Id, string Nome)? _paciente, _usuario;
     private IReadOnlyList<LeituraDoProntuarioNaTela>? _lista;
+    private const int GruposPorPagina = 10;
+    private const int LeiturasPorGrupo = 5;
+    private int _gruposVisiveis = GruposPorPagina;
+    private readonly HashSet<string> _abertos = [];
 
     protected override async Task OnInitializedAsync()
     {
@@ -125,6 +139,8 @@ else
             : de > ate ? "O início vem antes do fim."
             : ate.DayNumber - de.DayNumber > 92 ? "Até 92 dias por vez." : null;
         if (_erroPeriodo is not null) return;
+        _gruposVisiveis = GruposPorPagina;
+        _abertos.Clear();
         try
         {
             _lista = await Clinico.LeiturasAsync(new FiltroDeLeituras(_de!.Value, _ate!.Value, _paciente?.Id, _usuario?.Id));
