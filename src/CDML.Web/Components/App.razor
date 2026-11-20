@@ -15,20 +15,34 @@
     <link rel="icon" href="marca/lagomar-icone.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="marca/lagomar-icone-180.png" />
     <link rel="preload" href="fontes/inter-var.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="stylesheet" href="css/tokens.css" />
-    <link rel="stylesheet" href="css/componentes.css" />
+    @* D015/D019 (dossiê, 20/11): o mínimo para a PRIMEIRA pintura, antes de qualquer folha chegar: o fundo e o texto do tema
+       (espelho de --cor-fundo e --cor-texto do tokens.css), a fonte e o tamanho dos logos e ícones. Sem isto, com o CSS
+       atrasado, a página saía preto no preto e o símbolo do logo ocupava a largura toda. *@
+    <style data-critico>
+        html { background: #FFFFFF; color: #1D2022; font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-text-size-adjust: 100%; }
+        html[data-tema="escuro"] { background: #121416; color: #E6E8EA; }
+        body { margin: 0; }
+        svg { max-width: 100%; }
+        .logotipo { display: block; height: 40px; line-height: 0; }
+        .logotipo svg { height: 100%; width: auto; }
+        svg.icone { width: 16px; height: 16px; }
+        .so-leitor { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    </style>
     @if (EhPortal)
     {
-        @* D015 (dossiê, 20/11): o portal do paciente carrega só o que usa (tokens, componentes, a folha A4, o celular e o próprio CSS), antes do
-           primeiro desenho. Antes vinham as 25 folhas do sistema interno e o portal.css chegava por último: no celular, a
-           primeira pintura saía sem estilo. *@
-        <link rel="stylesheet" href="css/recepcao.css" />@* a folha A4 da declaração e da receita (documentos do portal) *@
-        <link rel="stylesheet" href="css/celular.css" />@* sem zoom ao digitar, bordas seguras e o "Instalar no celular" *@
+        @* D015 (dossiê, 20/11): o portal do paciente carrega só o que usa: tokens, componentes, a folha do documento
+           (recepcao.css: .declaracao), o celular, o portal e a impressão. Não as 25 folhas do sistema interno. *@
+        <link rel="stylesheet" href="css/tokens.css" />
+        <link rel="stylesheet" href="css/componentes.css" />
+        <link rel="stylesheet" href="css/recepcao.css" />
+        <link rel="stylesheet" href="css/celular.css" />
         <link rel="stylesheet" href="css/portal.css" />
         <link rel="stylesheet" href="css/impressao-a4.css" />
     }
     else
     {
+        <link rel="stylesheet" href="css/tokens.css" />
+        <link rel="stylesheet" href="css/componentes.css" />
         <link rel="stylesheet" href="css/faturamento.css" />
         <link rel="stylesheet" href="css/guias.css" />
         <link rel="stylesheet" href="css/recepcao.css" />
@@ -76,10 +90,9 @@
 
     /// <summary>O menu do módulo como a pessoa deixou (nulo: sem escolha, a largura da janela decide no CSS).</summary>
     /// <summary>O manifesto do app: o do portal do paciente abre em /portal; o da equipe, no início do sistema.</summary>
-    private string Manifesto => HttpContext?.Request.Path.StartsWithSegments("/portal", StringComparison.OrdinalIgnoreCase) == true ? "portal.webmanifest" : "manifest.webmanifest";
-
-    /// <summary>O portal do paciente (/portal…): página de servidor própria, com o CSS só dela.</summary>
     private bool EhPortal => HttpContext?.Request.Path.StartsWithSegments("/portal", StringComparison.OrdinalIgnoreCase) == true;
+
+    private string Manifesto => EhPortal ? "portal.webmanifest" : "manifest.webmanifest";
 
     private string? Menu => PreferenciaDoMenu.Ler(HttpContext?.Request.Cookies[PreferenciaDoMenu.Cookie]);
 }
