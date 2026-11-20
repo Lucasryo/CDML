@@ -208,8 +208,11 @@
             </section>
         </div>
 
-        @* ---------- Convênio: uma linha discreta no pé (clínica popular; o detalhe mora em Contas a receber, visão por convênio) ---------- *@
-        <section class="secao" aria-labelledby="convenio-titulo" data-por-convenio>
+        @* ---------- Convênios: um cartão como os outros (dono, 20/11: a linha discreta no pé parecia escondida e ficava sob a
+             ação presa embaixo). Os dois números em destaque, o vencido na cor de alerta; a linha das guias de apoio; a porta
+             para o faturamento. O detalhe por convênio continua em Contas a receber. ---------- *@
+        <section class="cartao convenios-cartao" aria-labelledby="convenio-titulo" data-por-convenio>
+            <h2 class="convenios-cartao__titulo" id="convenio-titulo">Convênios</h2>
             @if (_convenios is null && _vivoFalhou)
             {
                 <Aviso Tipo="erro" data-falha-do-destaque><ChildContent>Não consegui ler o que há a receber dos convênios. Nenhum lançamento foi alterado.</ChildContent>
@@ -219,20 +222,18 @@
             {
                 <Esqueleto Tamanho="longo" />
             }
+            else if (_convenios.Convenios.Count == 0)
+            {
+                <p class="suave" data-convenio-vazio>Nenhum valor em aberto com convênios.</p>
+            }
             else
             {
-                <p class="linha g-8 suave" data-convenios-linha>
-                    <span class="forte" id="convenio-titulo">Convênios</span>
-                    @if (_convenios.Convenios.Count == 0)
-                    {
-                        <span data-convenio-vazio>nenhum valor em aberto</span>
-                    }
-                    else
-                    {
-                        <span data-convenios-resumo>@Formato.Dinheiro(_convenios.Total) a receber · @ApoioDoDestaque(_convenios)@(_convenios.Vencido > 0 ? $" · {Formato.Dinheiro(_convenios.Vencido)} vencido" : "")</span>
-                        <Botao Compacto="true" Tipo="texto" Href="receber?visao=convenio" data-porta-convenios>Ver por convênio</Botao>
-                    }
-                </p>
+                <dl class="convenios-cartao__numeros">
+                    <div><dt>A receber</dt><dd data-convenios-total><Valor Quantia="_convenios.Total" Tamanho="medio" /></dd></div>
+                    <div><dt>Vencido</dt><dd class="@(_convenios.Vencido > 0 ? "indicador--vencido" : null)" data-convenios-vencido><Valor Quantia="_convenios.Vencido" Tamanho="medio" /></dd></div>
+                </dl>
+                <p class="suave t-12" data-convenios-resumo>@Maiuscula(ApoioDoDestaque(_convenios))</p>
+                <div class="convenios-cartao__pe"><Botao Tipo="texto" Href="faturamento" data-porta-convenios>Ver no faturamento</Botao></div>
             }
         </section>
         break;
@@ -303,6 +304,8 @@
     }
 
     /// <summary>"214 guias baixadas em 5 convênios". Sem a contagem de guias (ou sem guia nenhuma), diz os títulos: nunca um número no lugar.</summary>
+    private static string Maiuscula(string s) => s.Length == 0 ? s : char.ToUpperInvariant(s[0]) + s[1..];
+
     private static string ApoioDoDestaque(AReceberDeConvenios cv)
     {
         if (cv.Convenios.Count == 0) return "nenhum convênio com valor em aberto";

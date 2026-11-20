@@ -28,6 +28,10 @@ public sealed class FinanceiroResponsivoTests(AmbienteDosRobos ambiente) : RoboB
     [FatoDoRoteiro]
     public Task Financeiro_inteiro_no_celular() => PassarAsync(390, 844, toque: true);
 
+    /// <summary>iPhone grande (428 × 926): o aparelho em que o dono viu o valor passar da borda (20/11).</summary>
+    [FatoDoRoteiro]
+    public Task Financeiro_inteiro_no_iphone_grande() => PassarAsync(428, 926, toque: true);
+
     [FatoDoRoteiro]
     public Task Financeiro_inteiro_no_tablet() => PassarAsync(768, 1024, toque: true);
 
@@ -51,14 +55,49 @@ public sealed class FinanceiroResponsivoTests(AmbienteDosRobos ambiente) : RoboB
             {
                 await s.IrParaAsync(endereco);
                 await p.WaitForTimeoutAsync(400);   // os números entram (800 ms, uma vez) e o layout assenta
+                // Dados como os da clínica (dono, 20/11, iPhone): a prévia tem nomes e valores curtos e escondia o valor passando
+                // da borda. Nas listas de contas, o robô estica nome, descrição e valor antes de medir.
+                await p.EvaluateAsync("""
+                    () => document.querySelectorAll('[data-lista-contas] tbody tr[data-linha]').forEach((tr, i) => {
+                      if (i > 2) return;
+                      tr.querySelectorAll('td:first-child .forte').forEach(e => e.textContent = 'Convênio Fictício Beta Gama Delta Ômega');
+                      tr.querySelectorAll('td:first-child .celula__sub').forEach(e => e.textContent = 'Convênio · Repasse fictício do convênio de novembro, lote 0412');
+                      tr.querySelectorAll('td:nth-child(2) .valor__int').forEach(e => e.textContent = '1.222.221');
+                    })
+                    """);
                 var problemas = new List<string>(await s.Vigia.ConferirAsync(p));
                 problemas.AddRange(await TelaCortada.CortadoPelaJanelaAsync(p));
                 problemas.AddRange(await TelaCortada.EspremidoPorDentroAsync(p));
-                if (Environment.GetEnvironmentVariable("CDML_CAPTURAS") is { Length: > 0 } pasta)
+                var pasta = Environment.GetEnvironmentVariable("CDML_CAPTURAS") is { Length: > 0 } c ? Path.Combine(c, nome) : null;
+                if (pasta is not null)
                 {
-                    var dir = Path.Combine(pasta, nome);
-                    Directory.CreateDirectory(dir);
-                    await p.ScreenshotAsync(new() { Path = Path.Combine(dir, $"{largura}.png"), FullPage = true });
+                    Directory.CreateDirectory(pasta);
+                    await p.ScreenshotAsync(new() { Path = Path.Combine(pasta, $"{largura}.png"), FullPage = true });
+                    // A janela rolada até o fim: o último bloco não pode ficar sob a ação presa embaixo (dono, 20/11, Início).
+                    await p.EvaluateAsync("() => window.scrollTo(0, document.documentElement.scrollHeight)");
+                    await p.WaitForTimeoutAsync(200);
+                    await p.ScreenshotAsync(new() { Path = Path.Combine(pasta, $"{largura}-fim.png") });
+                }
+
+                problemas.AddRange(await UltimoBlocoSobAAcaoAsync(p));
+
+                // A conferência do caixa (fechar): a tabela esperado × contado × diferença, medida aberta.
+                // Na prévia o caixa nasce fechado: o robô abre com o troco sugerido para chegar à conferência.
+                if (endereco == "/caixa" && await p.Locator("[data-acao=fechar]").CountAsync() == 0 && await p.Locator("header [data-acao=abrir]").CountAsync() > 0)
+                {
+                    await p.Locator("header [data-acao=abrir]").First.ClickAsync();
+                    await p.Locator("[data-acao=confirmar-abrir]").ClickAsync();
+                    await p.Locator("[data-acao=fechar]").First.WaitForAsync();
+                }
+
+                if (endereco == "/caixa" && await p.Locator("[data-acao=fechar]").CountAsync() > 0)
+                {
+                    await p.Locator("[data-acao=fechar]").First.ClickAsync();
+                    await p.Locator("[data-conferencia]").WaitForAsync();
+                    await p.WaitForTimeoutAsync(400);
+                    problemas.AddRange((await TelaCortada.EspremidoPorDentroAsync(p)).Select(x => $"fechar o caixa: {x}"));
+                    if (pasta is not null) await p.ScreenshotAsync(new() { Path = Path.Combine(pasta, $"{largura}-fechar.png") });
+                    await p.Keyboard.PressAsync("Escape");
                 }
 
                 if (problemas.Count == 0) continue;
@@ -69,4 +108,23 @@ public sealed class FinanceiroResponsivoTests(AmbienteDosRobos ambiente) : RoboB
 
         Assert.True(falhas.Count == 0, $"{falhas.Count} telas do financeiro com problema em {largura} px:\n" + string.Join("\n", falhas));
     }
+
+    /// <summary>
+    /// Com a página rolada até o fim, o último bloco do conteúdo termina acima da ação presa embaixo (.acao-do-polegar):
+    /// a folga do fim da página tem de contar o botão, a barra de baixo e a borda segura.
+    /// </summary>
+    private static async Task<IReadOnlyList<string>> UltimoBlocoSobAAcaoAsync(Microsoft.Playwright.IPage p) => await p.EvaluateAsync<string[]>("""
+        () => {
+          const acao = document.querySelector('.acao-do-polegar');
+          if (!acao || getComputedStyle(acao).position !== 'fixed') return [];
+          window.scrollTo(0, document.documentElement.scrollHeight);
+          const topoDaAcao = acao.getBoundingClientRect().top;
+          const conteudo = document.querySelector('.app__conteudo main') || document.querySelector('main');
+          const blocos = [...conteudo.children].filter(e => e.getBoundingClientRect().height > 0 && !e.classList.contains('so-leitor'));
+          const ultimo = blocos.filter(e => !e.contains(acao)).pop();
+          if (!ultimo) return [];
+          const fim = ultimo.getBoundingClientRect().bottom;
+          return fim > topoDaAcao + 1 ? [`último bloco sob a ação presa embaixo: termina em ${Math.round(fim)} px, a ação começa em ${Math.round(topoDaAcao)}`] : [];
+        }
+        """);
 }

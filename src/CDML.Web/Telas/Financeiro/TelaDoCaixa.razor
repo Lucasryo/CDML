@@ -145,22 +145,22 @@
         {
             var diferenca = _valor is { } contado ? contado - c.EsperadoEmDinheiro : (decimal?)null;
             <p>Conte o dinheiro da gaveta e confira Pix e cartão.</p>
-            <div class="tabela-caixa"><table class="tabela tabela--conferencia" data-conferencia>
+            <div class="tabela-caixa"><table class="tabela tabela--conferencia tabela--comparacao" data-conferencia>
                 <caption class="so-leitor">Conferência do caixa por forma de pagamento</caption>
                 <thead><tr><th scope="col">Forma</th><th scope="col" class="num">Esperado</th><th scope="col" class="num">Contado</th><th scope="col" class="num">Diferença</th></tr></thead>
                 <tbody>
-                    <tr><th scope="row">Dinheiro na gaveta</th><td class="num"><Valor Quantia="c.EsperadoEmDinheiro" /></td>
-                        <td><CampoDinheiro Rotulo="Dinheiro contado" Id="f-contado" @bind-Valor="_valor" Erro="@_r?.Erro("Contado")" Classe="campo--celula" data-foco /></td>
-                        <td class="num">@if (diferenca is { } d) {<Valor Quantia="d" ComSinal="true" />} else {<span class="suave">—</span>}</td></tr>
+                    <tr><th scope="row">Dinheiro na gaveta</th><td class="num" data-rotulo="Esperado"><Valor Quantia="c.EsperadoEmDinheiro" /></td>
+                        <td data-rotulo="Contado"><CampoDinheiro Rotulo="Dinheiro contado" Id="f-contado" @bind-Valor="_valor" Erro="@_r?.Erro("Contado")" Classe="campo--celula" data-foco /></td>
+                        <td class="num" data-rotulo="Diferença">@if (diferenca is { } d) {<Valor Quantia="d" ComSinal="true" />} else {<span class="suave">—</span>}</td></tr>
                     @foreach (var f in FormasConferidas(c))
                     {
-                        <tr><th scope="row">@f.Rotulo</th><td class="num"><Valor Quantia="f.Valor" /></td>
-                            <td class="num"><label class="marca"><input type="checkbox" checked="@_conferidas.Contains(f.Chave)" @onchange="e => Marcar(f.Chave, e.Value is true)" data-conferir="@f.Chave" />@f.Confere</label></td>
-                            <td class="num">@if (_conferidas.Contains(f.Chave)) {<Valor Quantia="0m" />} else {<span class="suave">a conferir</span>}</td></tr>
+                        <tr><th scope="row">@f.Rotulo</th><td class="num" data-rotulo="Esperado"><Valor Quantia="f.Valor" /></td>
+                            <td class="num" data-rotulo="Contado"><label class="marca"><input type="checkbox" checked="@_conferidas.Contains(f.Chave)" @onchange="e => Marcar(f.Chave, e.Value is true)" data-conferir="@f.Chave" />@f.Confere</label></td>
+                            <td class="num" data-rotulo="Diferença">@if (_conferidas.Contains(f.Chave)) {<Valor Quantia="0m" />} else {<span class="suave">a conferir</span>}</td></tr>
                     }
                 </tbody>
-                <tfoot><tr><th scope="row">Total</th><td class="num"><Valor Quantia="c.EsperadoEmDinheiro + FormasConferidas(c).Sum(f => f.Valor)" Tamanho="medio" /></td><td></td>
-                    <td class="num">@if (diferenca is { } t) {<Valor Quantia="t" ComSinal="true" />}</td></tr></tfoot>
+                <tfoot><tr><th scope="row">Total</th><td class="num" data-rotulo="Esperado"><Valor Quantia="c.EsperadoEmDinheiro + FormasConferidas(c).Sum(f => f.Valor)" Tamanho="medio" /></td><td></td>
+                    <td class="num" data-rotulo="Diferença">@if (diferenca is { } t) {<Valor Quantia="t" ComSinal="true" />}</td></tr></tfoot>
             </table></div>
             @if (_faltaConferir) {<p class="erro-msg" id="f-conferir-erro"><Icone Nome="erro" /><span>Confira Pix e cartão antes de fechar: marque cada um quando bater com o extrato e a maquininha.</span></p>}
             @if (diferenca is { } dif && dif != 0)
