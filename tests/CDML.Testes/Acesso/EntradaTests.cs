@@ -76,6 +76,36 @@ public class EntradaTests
     }
 
     [FatoComPostgres]
+    public async Task Sem_segundo_fator_e_sem_limite_a_senha_certa_abre_a_sessao_e_erros_nao_bloqueiam()
+    {
+        // Dono, 20/11/2026: a instalação desliga o código do aplicativo e o limite de tentativas (PoliticaDaEntrada).
+        await using var ambiente = await AmbienteDeAcesso.CriarAsync();
+        var semNada = new PoliticaDaEntrada(SegundoFator: false, LimiteDeTentativas: false);
+        Task<T> Entrada<T>(Func<ServicoDeEntrada, Task<T>> acao) =>
+            ambiente.ComAsync(s => acao(ActivatorUtilities.CreateInstance<ServicoDeEntrada>(s, semNada)));
+        var criado = await ambiente.ComAsync(s => s.GetRequiredService<PreparacaoDoAcesso>().CriarPrimeiroGestorAsync("Gestor de Teste", Gestor));
+        var provisoria = criado.SegredoParaMostrarUmaVez!;
+
+        var passo1 = await Entrada(e => e.ConferirSenhaAsync(Gestor, provisoria, "teste"));
+        passo1.Etapa.Should().Be(EtapaDaEntrada.TrocarSenha, "a senha provisória continua tendo de ser trocada");
+        var id = passo1.UsuarioId!.Value;
+        var trocou = await Entrada(e => e.TrocarSenhaProvisoriaAsync(id, "cafe forte com pao de queijo", "cafe forte com pao de queijo", "teste"));
+        trocou.Etapa.Should().Be(EtapaDaEntrada.Concluida, "sem o código do aplicativo, a senha nova já abre a sessão");
+        trocou.Quem.Should().NotBeNull();
+
+        for (var i = 0; i < 8; i++)
+        {
+            (await Entrada(e => e.ConferirSenhaAsync(Gestor, "senha errada e longa", "teste"))).Etapa.Should().Be(EtapaDaEntrada.Recusada);
+        }
+
+        var certa = await Entrada(e => e.ConferirSenhaAsync(Gestor, "cafe forte com pao de queijo", "teste"));
+        certa.Etapa.Should().Be(EtapaDaEntrada.Concluida, "sem limite de tentativas, erros seguidos não bloqueiam");
+        var trilha = await ambiente.TrilhaAsync();
+        trilha.Should().NotContain(t => t.Tipo == TipoDeEventoDeAcesso.ContaBloqueada);
+        trilha.Should().Contain(t => t.Tipo == TipoDeEventoDeAcesso.Entrou && (t.Detalhe ?? "").Contains("desligou o código"));
+    }
+
+    [FatoComPostgres]
     public async Task Cinco_senhas_erradas_bloqueiam_por_15_minutos_mesmo_com_a_senha_certa_depois()
     {
         await using var ambiente = await AmbienteDeAcesso.CriarAsync();

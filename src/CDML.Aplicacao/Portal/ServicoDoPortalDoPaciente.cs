@@ -20,9 +20,12 @@ namespace CDML.Aplicacao.Portal;
 /// senhas erradas bloqueiam por 15 minutos. Marcar pelo portal segue a regra do particular: paga ao marcar (PIX) ou na chegada.
 /// </summary>
 public sealed class ServicoDoPortalDoPaciente(IDadosDoFinanceiro dados, IUsuarioAtual usuario, IRelogio relogio, ICalendarioDeDiasUteis calendario,
-    IHashDeSenha hash, IGeradorDePix pix)
+    IHashDeSenha hash, IGeradorDePix pix, CDML.Aplicacao.Acesso.PoliticaDaEntrada? politica = null)
     : BaseDaRecepcao(dados, usuario, relogio, calendario), IServicoDoPortalDoPaciente
 {
+    /// <summary>O bloqueio por tentativas erradas segue a política da instalação (dono, 20/11/2026), como na equipe.</summary>
+    private bool LimiteDeTentativas => (politica ?? new CDML.Aplicacao.Acesso.PoliticaDaEntrada()).LimiteDeTentativas;
+
     /// <summary>A mesma frase para usuário desconhecido, senha errada e acesso bloqueado (auditoria de 19/11): a entrada não revela quem tem conta.</summary>
     public const string FraseDaEntradaRecusada =
         "Usuário ou senha não conferem. Confira e tente de novo. Depois de 5 tentativas erradas, a entrada espera 15 minutos; ou peça uma senha nova na recepção.";
@@ -52,7 +55,7 @@ public sealed class ServicoDoPortalDoPaciente(IDadosDoFinanceiro dados, IUsuario
         var conferencia = hash.Conferir(senha, acesso.HashDaSenha);
         if (conferencia == ConferenciaDeSenha.Errada)
         {
-            acesso.RegistrarFalha(Agora);
+            if (LimiteDeTentativas) acesso.RegistrarFalha(Agora);
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
             return new EntradaNoPortal(null, FraseDaEntradaRecusada);
         }
@@ -86,7 +89,7 @@ public sealed class ServicoDoPortalDoPaciente(IDadosDoFinanceiro dados, IUsuario
         var primeiroAcesso = acesso.TrocarSenhaNoProximoAcesso;
         if (!primeiroAcesso && (string.IsNullOrEmpty(atual) || hash.Conferir(atual, acesso.HashDaSenha) == ConferenciaDeSenha.Errada))
         {
-            if (acesso.RegistrarFalha(Agora))
+            if (LimiteDeTentativas && acesso.RegistrarFalha(Agora))
             {
                 acesso.EncerrarSessoes();
                 await Dados.SalvarAsync(ct).ConfigureAwait(false);
