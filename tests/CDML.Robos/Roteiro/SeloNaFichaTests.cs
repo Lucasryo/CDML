@@ -25,7 +25,10 @@ public sealed class SeloNaFichaTests(AmbienteDosRobos ambiente) : RoboBase(ambie
                 await s.EsperarAsync();
                 await s.IrParaAsync("/consultorio");
                 await s.EsperarAsync();
-                await p.Locator("main [data-acao=continuar], main [data-acao=atender]:not([disabled])").First.ClickAsync();
+                // De preferência um particular (o selo só aparece no particular; convênio fica sem valor).
+                var particular = p.Locator("main tr:has-text(\"Particular\") [data-acao=continuar], main tr:has-text(\"Particular\") [data-acao=atender]:not([disabled])");
+                var qualquer = p.Locator("main [data-acao=continuar], main [data-acao=atender]:not([disabled])");
+                await (await particular.CountAsync() > 0 ? particular : qualquer).First.ClickAsync();
                 await s.EsperarAsync();
                 var ficha = await p.Locator("[data-acao=ficha-completa]").First.GetAttributeAsync("href") ?? throw new InvalidOperationException("sem o link da ficha");
                 await p.GotoAsync("/previa/ver-como?perfil=master");
