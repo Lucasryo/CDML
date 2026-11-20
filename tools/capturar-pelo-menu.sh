@@ -9,7 +9,8 @@
 #
 #   --porta     a porta da prévia desta worktree (tools/previa.sh --listar)
 #   --saida     a pasta dos PNG: <saida>/<largura>/<modulo-item>.png e <saida>/resumo.txt
-#   --larguras  padrão 1366,1024,1920 (altura da janela 900; a captura pega a página inteira)
+#   --larguras  padrão 1366,1024,1920 (altura da janela 900; a captura pega a página inteira). Abaixo de 1024
+#               (390, 428, 768) o robô abre a gaveta do menu (botão "Menu") antes de escolher o item.
 #   --lista     arquivo com um caminho por linha (linhas vazias e com # são ignoradas)
 #   --perfil    "ver como" da prévia antes de capturar (ex.: profissional)
 #   Caminho "Módulo > Item @ seletor": depois do menu, clica no seletor (ex.: [data-acao=atender]) e captura
