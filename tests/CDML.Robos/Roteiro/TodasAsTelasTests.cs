@@ -77,7 +77,7 @@ public sealed class TodasAsTelasTests(AmbienteDosRobos ambiente) : RoboBase(ambi
     public async Task Capturas_do_celular_e_do_tablet()
     {
         if (Environment.GetEnvironmentVariable("CDML_CAPTURAS") is not { Length: > 0 }) return;
-        foreach (var (largura, altura) in new[] { (390, 844), (768, 1024), (1024, 768), (1366, 768) })
+        foreach (var (largura, altura) in new[] { (390, 844), (768, 1024), (1024, 768), (1366, 768), (1920, 1080) })
         {
             await RodarAsync($"Capturas em {largura}", async s =>
             {
