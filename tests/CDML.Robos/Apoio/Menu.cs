@@ -35,6 +35,35 @@ public static class Menu
             throw new ItemForaDoMenuException($"caminho inválido: use \"Módulo > Item\" (veio \"{caminho}\")");
         }
 
+        // Abaixo de 1024 o menu é a gaveta (botão "Menu" da barra do topo): abre a gaveta e escolhe dentro dela, como a pessoa
+        // faz no celular e no tablet (dossiê onda 4: a captura pelo menu falhava em 390, 428 e 768).
+        var abrirGaveta = pagina.Locator("[data-acao=abrir-gaveta]");
+        var naGaveta = await abrirGaveta.CountAsync() > 0 && await abrirGaveta.First.IsVisibleAsync();
+        if (naGaveta)
+        {
+            if (await pagina.Locator("[data-menu-do-sistema][data-gaveta=\"aberta\"]").CountAsync() == 0)
+            {
+                await abrirGaveta.First.ClickAsync();
+                await pagina.Locator("[data-menu-do-sistema][data-gaveta=\"aberta\"]").WaitForAsync(new() { Timeout = 15_000 });
+                await pagina.WaitForTimeoutAsync(250);   // a gaveta entra em 200 ms
+            }
+        }
+
+        var recolhido = !naGaveta && await ProntoNoComputadorAsync(pagina);
+
+        await EscolherAsync(pagina, partes);
+        if (recolhido)
+        {
+            await pagina.Locator("#botao-do-menu").ClickAsync();
+            await pagina.Locator("#botao-do-menu[aria-expanded=\"false\"]").WaitForAsync(new() { Timeout = 15_000 });
+        }
+
+        return new Uri(pagina.Url).PathAndQuery;
+    }
+
+    /// <summary>Do computador (1024 para cima): espera o estado do menu assentar e abre o menu recolhido.</summary>
+    private static async Task<bool> ProntoNoComputadorAsync(IPage pagina)
+    {
         // Até o primeiro OnAfterRender do circuito, abaixo de 1152 px e sem escolha gravada, o servidor desenha o menu "aberto"
         // (aria-expanded=true) enquanto o CSS já mostra o trilho de 80 px: o estado e a tela discordam. Espera concordarem
         // (defeito D7 em Shared/CDML/v11/defeitos.md; achado na captura da recepção em 1024).
@@ -54,6 +83,12 @@ public static class Menu
             await pagina.Locator("#botao-do-menu[aria-expanded=\"true\"]").WaitForAsync(new() { Timeout = 15_000 });
         }
 
+        return recolhido;
+    }
+
+    /// <summary>Com o menu à vista (aberto no computador ou a gaveta no celular): escolhe o módulo e o item e clica.</summary>
+    private static async Task EscolherAsync(IPage pagina, string[] partes)
+    {
         var secoes = pagina.Locator("[data-menu-do-sistema] .nav__secao[data-secao]");
         var modulos = new List<string>();
         for (var i = 0; i < await secoes.CountAsync(); i++)
@@ -119,13 +154,6 @@ public static class Menu
 
         await alvo.ClickAsync();
         await pagina.WaitForLoadStateAsync(LoadState.NetworkIdle);
-        if (recolhido)
-        {
-            await botao.ClickAsync();
-            await pagina.Locator("#botao-do-menu[aria-expanded=\"false\"]").WaitForAsync(new() { Timeout = 15_000 });
-        }
-
-        return new Uri(pagina.Url).PathAndQuery;
     }
 
 }
