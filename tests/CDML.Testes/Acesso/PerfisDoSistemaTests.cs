@@ -29,9 +29,9 @@ public class PerfisDoSistemaTests
         // Revisor: permissão nova que for de administração (acessos, integração, configuração da clínica) entra em
         // ClassificacaoDasPermissoes, e esta lista muda junto, no mesmo PR.
         Catalogo.Todas.Where(p => ClassificacaoDasPermissoes.EhAdministracao(p.Codigo)).Select(p => p.Codigo)
-            .Should().BeEquivalentTo("Acessos.Gerenciar", "Acessos.VerHistorico", "Integracoes.Configurar", "Cobranca.ConfigurarRegua");
+            .Should().BeEquivalentTo("Acessos.Gerenciar", "Acessos.VerHistorico", "Acessos.Recursos", "Integracoes.Configurar", "Cobranca.ConfigurarRegua");
         Catalogo.Todas.Where(p => ClassificacaoDasPermissoes.SoDoMaster(p.Codigo)).Select(p => p.Codigo)
-            .Should().BeEquivalentTo("Acessos.Gerenciar", "Acessos.VerHistorico");
+            .Should().BeEquivalentTo("Acessos.Gerenciar", "Acessos.VerHistorico", "Acessos.Recursos");
         ClassificacaoDasPermissoes.ConfiguracaoSensivel.Should().OnlyContain(c => Catalogo.Existe(c), "a lista não pode citar permissão que não existe");
     }
 
@@ -46,7 +46,7 @@ public class PerfisDoSistemaTests
         gerente.Should().Contain("Consultorio.VerTodos", "a gestão vê o consultório inteiro, só leitura, sem assinar (decisão do dono, 19/11/2026)");
         PerfisDoSistema.Ajustes.Should().ContainSingle(a => a.Permissao == "Consultorio.VerTodos" && a.Partida == PerfilDePartida.Gerente,
             "quem já usa recebe uma vez");
-        gerente.Should().NotContain(["Acessos.Gerenciar", "Acessos.VerHistorico", "Integracoes.Configurar", "Cobranca.ConfigurarRegua"]);
+        gerente.Should().NotContain(["Acessos.Gerenciar", "Acessos.VerHistorico", "Acessos.Recursos", "Integracoes.Configurar", "Cobranca.ConfigurarRegua"]);
     }
 
     [Fact]

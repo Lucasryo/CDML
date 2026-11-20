@@ -1,0 +1,18 @@
+@* Interruptor de ligar e desligar (Configuração › Recursos): um botão role="switch" com aria-checked, rótulo acessível e o
+   estado escrito ao lado ("Ligado" / "Desligado"): a cor só reforça. Trilho com fio quando desligado; lagoa (cor de ação)
+   quando ligado. 40 px de altura; 48 no celular (celular.css). Quem confirma o desligar é a tela, antes de mudar o Valor. *@
+<button type="button" class="interruptor" role="switch" aria-checked="@(Valor ? "true" : "false")" aria-label="@Rotulo"
+        disabled="@Desabilitado" @onclick="AlternarAsync" @attributes="Atributos">
+    <span class="interruptor__trilho" aria-hidden="true"><span class="interruptor__bola"></span></span>
+    <span class="interruptor__texto">@(Valor ? "Ligado" : "Desligado")</span>
+</button>
+
+@code {
+    [Parameter] public bool Valor { get; set; }
+    [Parameter] public EventCallback<bool> ValorChanged { get; set; }
+    [Parameter, EditorRequired] public string Rotulo { get; set; } = string.Empty;
+    [Parameter] public bool Desabilitado { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? Atributos { get; set; }
+
+    private Task AlternarAsync() => ValorChanged.InvokeAsync(!Valor);
+}

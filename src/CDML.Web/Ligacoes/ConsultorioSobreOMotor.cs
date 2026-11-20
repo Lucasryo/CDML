@@ -23,7 +23,7 @@ public sealed class ConsultorioSobreOMotor(IServicoDoConsultorio servico, IConsu
     {
         var r = await servico.ChamarAsync(agendamentoId, null, ct);
         return r.Sucesso && r.Valor is { } c
-            ? new ChamadaNaTela(ResultadoDaAcao.Feito($"{c.NomeNoPainel} chamado para {c.Sala}", c.AtendimentoId), c)
+            ? new ChamadaNaTela(ResultadoDaAcao.Feito($"Chamada feita: {c.NomeNoPainel} · {c.Sala}", c.AtendimentoId), c)
             : new ChamadaNaTela(Acao(r, string.Empty), null);
     }
 

@@ -1551,6 +1551,19 @@ html[data-navegando] body::before { content: ""; position: fixed; inset: 0 auto 
 @keyframes navegando-enche { from { transform: scaleX(0); } }
 @media (prefers-reduced-motion: reduce) { html[data-navegando] body::before { animation: none; } }
 
+/* Interruptor (Design/Interruptor.razor): ligar e desligar um recurso. O estado vem escrito ao lado; a cor só reforça. */
+.interruptor { display: inline-flex; align-items: center; gap: var(--esp-8); min-height: var(--controle-40); padding: 0 var(--esp-4);
+  border: 0; background: transparent; color: var(--cor-texto); font: inherit; cursor: pointer; border-radius: var(--raio-pilula); }
+.interruptor:focus-visible { outline: var(--traco-2) solid var(--cor-foco); outline-offset: var(--traco-2); }
+.interruptor:disabled { cursor: default; opacity: .6; }
+.interruptor__trilho { position: relative; display: inline-block; width: var(--esp-40); height: var(--esp-24); border-radius: var(--raio-pilula);
+  background: var(--cor-superficie); border: var(--traco-1) solid var(--cor-borda-controle); transition: background-color var(--mov-160), border-color var(--mov-160); }
+.interruptor__bola { position: absolute; top: calc((var(--esp-24) - var(--esp-16)) / 2 - var(--traco-1)); left: calc((var(--esp-24) - var(--esp-16)) / 2 - var(--traco-1)); width: var(--esp-16); height: var(--esp-16); border-radius: var(--raio-pilula);
+  background: var(--cor-borda-controle); transition: transform var(--mov-160), background-color var(--mov-160); }
+.interruptor[aria-checked="true"] .interruptor__trilho { background: var(--cor-acao); border-color: var(--cor-acao); }
+.interruptor[aria-checked="true"] .interruptor__bola { background: var(--cor-fundo); transform: translateX(var(--esp-16)); }
+.interruptor__texto { font-size: var(--texto-14); }
+@media (prefers-reduced-motion: reduce) { .interruptor__trilho, .interruptor__bola { transition: none; } }
 /* "Rumo ao 9" (20/11): o motivo do botão desligado, à vista (antes só no title, que o toque não mostra). Numa linha que
    quebra, ocupa a linha de baixo inteira; numa linha sem quebra, fica ao lado. Texto de apoio, sem caixa. */
 .botao__motivo { flex: 1 1 100%; min-width: 0; max-width: var(--larg-400); white-space: normal; overflow-wrap: anywhere; font: var(--tipo-meta); color: var(--cor-texto-suave); }

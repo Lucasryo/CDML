@@ -58,7 +58,7 @@
                                 }
                                 else
                                 {
-                                    <Celula Sub="@($"espera {Formato.Quantos(i.EsperaEmMinutos, "min", "min")}")">@if (i.Risco is { } r) {<Selo Texto="@RotulosDaTriagem.Rotulo(r)" Tipo="@RotulosDaTriagem.Tom(r)" />} else {<Selo Texto="Por fazer" Tipo="neutro" />}</Celula>
+                                    <Celula Sub="@($"espera {Formato.Minutos(i.EsperaEmMinutos)}")">@if (i.Risco is { } r) {<Selo Texto="@RotulosDaTriagem.Rotulo(r)" Tipo="@RotulosDaTriagem.Tom(r)" />} else {<Selo Texto="Por fazer" Tipo="neutro" />}</Celula>
                                 }
                             </td>
                             <td class="num">@if (i.Desfecho is null) {<Botao Compacto="true" OnClick="() => Abrir(i)" data-acao="registrar">Registrar</Botao>}</td>

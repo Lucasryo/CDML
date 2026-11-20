@@ -235,7 +235,7 @@
         {
             SituacaoDoAtendimentoClinico.Chamado when p.ChamadoEm is { } c => $"chamado às {Formato.Hora(c)}",
             SituacaoDoAtendimentoClinico.EmAtendimento => "na sala",
-            _ => p.EsperaEmMinutos < 1 ? "chegou agora" : $"chegou há {p.EsperaEmMinutos} min",
+            _ => p.EsperaEmMinutos < 1 ? "chegou agora" : $"chegou há {Formato.Minutos(p.EsperaEmMinutos)}",
         };
         return string.Join(" · ", new[] { quando, p.Tipo, p.Particular ? "Particular" : p.Convenio, p.Prioridades.Count > 0 ? string.Join(", ", p.Prioridades) : null }.Where(x => !string.IsNullOrEmpty(x)));
     }
@@ -264,7 +264,7 @@
     private async Task ChamarSemChegadaAsync(AgendamentoNaTela a)
     {
         var r = await Servico.ChamarAsync(a.AgendamentoId);
-        if (r.Resultado.Ok) Notificacoes.Sucesso(r.Chamada is { } c ? $"{c.NomeNoPainel} chamado para {c.Sala}. O painel da TV já mostra." : r.Resultado.Mensagem);
+        if (r.Resultado.Ok) Notificacoes.Sucesso(r.Chamada is { } c ? $"Chamada feita: {c.NomeNoPainel} · {c.Sala}. O painel da TV já mostra." : r.Resultado.Mensagem);
         else Notificacoes.Erro(r.Resultado.FraseSemCampo);
         await CarregarAsync();
     }
@@ -272,7 +272,7 @@
     private async Task ChamarAsync(LinhaDaFilaDoConsultorio l)
     {
         var r = await Servico.ChamarAsync(l.AgendamentoId);
-        if (r.Resultado.Ok) Notificacoes.Sucesso(r.Chamada is { } c ? $"{c.NomeNoPainel} chamado para {c.Sala}. O painel da TV já mostra." : r.Resultado.Mensagem);
+        if (r.Resultado.Ok) Notificacoes.Sucesso(r.Chamada is { } c ? $"Chamada feita: {c.NomeNoPainel} · {c.Sala}. O painel da TV já mostra." : r.Resultado.Mensagem);
         else Notificacoes.Erro(r.Resultado.FraseSemCampo);
         await CarregarAsync();
     }
@@ -296,7 +296,7 @@
 
     private static string ApoioDe(LinhaDaFilaDoConsultorio l) =>
         string.Join(" · ", new[] { l.DoUsuario ? null : l.Profissional, l.Idade is { } i ? $"{i} anos" : null, l.Prioridades.Count > 0 ? string.Join(", ", l.Prioridades) : null,
-            l.Situacao == SituacaoDoAtendimentoClinico.Aguardando ? $"espera {l.EsperaEmMinutos} min" : null }.Where(x => !string.IsNullOrEmpty(x)));
+            l.Situacao == SituacaoDoAtendimentoClinico.Aguardando ? $"espera {Formato.Minutos(l.EsperaEmMinutos)}" : null }.Where(x => !string.IsNullOrEmpty(x)));
 
     /// <summary>As situações do dia na ordem da direção v7: Marcado, Chegou, Chamado, Em atendimento, Atendido, Faltou.</summary>
     private static string Chave(NoDia d) => d.Linha?.Situacao switch
