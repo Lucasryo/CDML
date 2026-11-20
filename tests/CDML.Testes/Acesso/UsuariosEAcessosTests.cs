@@ -264,7 +264,7 @@ public class UsuariosEAcessosTests
         Task<int> Preparar() => ambiente.ComAsync(s => new PreparacaoDoAcesso(
             s.GetRequiredService<IRepositorioDeAcesso>(), new HashDeSenhaPbkdf2(1_000), ambiente.Relogio, catalogo, ambiente.Aviso).PrepararAsync());
 
-        (await Preparar()).Should().Be(5);
+        (await Preparar()).Should().Be(6, "as 3 de exemplo e as 3 do acesso: Gerenciar, VerHistorico e Recursos");
         var perfis = await ambiente.LerAsync(b => b.Set<Perfil>().AsNoTracking().ToListAsync());
         perfis.Single(p => p.Partida == PerfilDePartida.Financeiro).Permissoes.Should().BeEquivalentTo("Teste.Pagar", "Teste.DarBaixa");
         perfis.Single(p => p.Partida == PerfilDePartida.Gerente).Permissoes.Should().BeEquivalentTo(["Teste.Pagar", "Teste.DarBaixa", "Teste.FecharMes"],
