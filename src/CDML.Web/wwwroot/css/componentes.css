@@ -116,9 +116,9 @@ p.num { white-space: normal; }
 .nav__marca:hover { text-decoration: none; }
 .nav__marca-nome { display: var(--nav-texto); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* A marca inteira (símbolo + CENTRO MÉDICO LAGOMAR) com o menu aberto; só o símbolo no trilho recolhido (dono, 19/11/2026). */
-.nav__marca-assinatura { display: var(--nav-texto); min-width: 0; }
+.nav__marca .nav__marca-assinatura { display: var(--nav-texto); min-width: 0; } /* .nav__marca na frente: vence o .logotipo { display: block } que vem depois (o logo inteiro saía do trilho recolhido) */
 .nav__marca-assinatura svg { max-width: 100%; }
-.app:not(.app--recolhida) .nav__marca-simbolo { display: none; }
+.app:not(.app--recolhida) .nav__marca .nav__marca-simbolo { display: none; }
 .central.central--trilho { margin-left: 0; }
 /* A marca: o símbolo em 40 px, com a área de proteção da regra da marca. */
 .logotipo { display: block; flex: none; color: var(--cor-logo); line-height: 0; }
