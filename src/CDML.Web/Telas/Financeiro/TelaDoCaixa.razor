@@ -88,17 +88,17 @@
             <EstadoVazio Titulo="Nenhum movimento ainda" Texto="Os recebimentos da recepção, os suprimentos e as sangrias do dia aparecem aqui." />
             break;
         }
-        <TabelaExtrato TItem="MovimentoDeCaixa" Itens="c.Movimentos" Chave="m => m.Quando.Ticks + m.Descricao" Legenda="Movimentos do caixa no dia">
+        <div data-lista-movimentos><TabelaExtrato TItem="MovimentoDeCaixa" Itens="c.Movimentos" Chave="m => m.Quando.Ticks + m.Descricao" Legenda="Movimentos do caixa no dia">
             <Cabecalho><th scope="col" class="num">Hora</th><th scope="col">Movimento</th><th scope="col">Forma</th><th scope="col" class="col-media">Quem</th><th scope="col" class="num">Entrada</th><th scope="col" class="num">Saída</th></Cabecalho>
             <Linha Context="m">
                 <td class="num">@Formato.Hora(m.Quando)</td>
                 <td><Celula Sub="@Rotulos.De(m.Tipo)">@m.Descricao</Celula></td>
                 <td>@FormaDe(m)</td>
                 <td class="col-media">@m.Quem</td>
-                <td class="num">@if (m.Valor > 0) {<Valor Quantia="m.Valor" />} else {<span class="suave">–</span>}</td>
-                <td class="num">@if (m.Valor < 0) {<Valor Quantia="m.Valor" />} else {<span class="suave">–</span>}</td>
+                <td class="num" data-rotulo="Entrada">@if (m.Valor > 0) {<Valor Quantia="m.Valor" />} else {<span class="suave">–</span>}</td>
+                <td class="num" data-rotulo="Saída">@if (m.Valor < 0) {<Valor Quantia="m.Valor" />} else {<span class="suave">–</span>}</td>
             </Linha>
-        </TabelaExtrato>
+        </TabelaExtrato></div>
         break;
 }
 

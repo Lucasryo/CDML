@@ -153,3 +153,33 @@
 .convenios-cartao__numeros dd { margin: 0; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .convenios-cartao > p { margin: 0; }
 .convenios-cartao__pe .botao--texto { min-height: var(--controle-48); padding-left: 0; }
+
+/* ── Tabela rotulada: rótulo de uma linha, valores na mesma linha de base (D068) ─────────────────────────────────────────
+   No Fluxo, "Entradas previstas" quebrava em duas linhas e "Entraram" não: os valores da mesma linha ficavam em alturas
+   diferentes. O rótulo fica numa linha só (com reticências, se não couber) e os valores se alinham embaixo. Com
+   data-tabela-rotulada="2" (Fluxo: previsto × realizado lado a lado), a grade tem duas colunas: nada encosta na borda. */
+@media (max-width: 767px) {
+  .tabela-caixa .tabela[data-tabela-rotulada] tr, [data-tabela-rotulada] .tabela-caixa .tabela tr { align-items: end; }
+  .tabela-caixa .tabela[data-tabela-rotulada] tr > td[data-rotulo]::before, [data-tabela-rotulada] .tabela-caixa .tabela tr > td[data-rotulo]::before { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tabela-caixa .tabela[data-tabela-rotulada] tr > td.num, [data-tabela-rotulada] .tabela-caixa .tabela tr > td.num { white-space: nowrap; font-variant-numeric: tabular-nums; }
+  [data-tabela-rotulada="2"] .tabela-caixa .tabela tr { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* A barra de proporção (Indicadores) ocupa a linha inteira, embaixo dos números. */
+  .tabela-caixa .tabela[data-tabela-rotulada] tr > td.col-folga { grid-column: 1 / -1; }
+}
+
+/* ── Movimentos do caixa no celular (D067) ────────────────────────────────────────────────────────────────────────────────
+   O cartão genérico punha o valor embaixo do nome da pessoa, sem dizer se entrou ou saiu. Aqui: o movimento e o valor (com
+   "Entrada" ou "Saída" escrito em cima) na primeira linha; a hora, a forma e quem, embaixo. A coluna vazia ("–") some. */
+@media (max-width: 767px) {
+  [data-lista-movimentos] .tabela tbody tr[data-linha] { display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content;
+    grid-template-areas: "mov mov valor" "hora forma quem"; column-gap: var(--esp-16); row-gap: var(--esp-4); align-items: end; }
+  [data-lista-movimentos] .tabela tbody tr[data-linha] > td { min-width: 0; margin-left: 0; }
+  [data-lista-movimentos] .tabela tbody tr[data-linha] > td:nth-child(1) { grid-area: hora; }
+  [data-lista-movimentos] .tabela tbody tr[data-linha] > td:nth-child(2) { grid-area: mov; }
+  [data-lista-movimentos] .tabela tbody tr[data-linha] > td:nth-child(3) { grid-area: forma; }
+  [data-lista-movimentos] .tabela tbody tr[data-linha] > td:nth-child(4) { grid-area: quem; text-align: right; display: block; }
+  [data-lista-movimentos] .tabela tbody tr[data-linha] > td:nth-child(5), [data-lista-movimentos] .tabela tbody tr[data-linha] > td:nth-child(6) { grid-area: valor; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  [data-lista-movimentos] .tabela tbody tr[data-linha] > td:is(:nth-child(5), :nth-child(6)):has(> .suave) { display: none; }
+  [data-lista-movimentos] .tabela tbody tr[data-linha] > td[data-rotulo]::before { content: attr(data-rotulo); display: block; font: var(--tipo-meta); color: var(--cor-texto-suave); }
+  [data-lista-movimentos] .tabela tbody tr[data-linha] > td:is(:nth-child(1), :nth-child(3), :nth-child(4)) { font: var(--tipo-meta); color: var(--cor-texto-suave); }
+}
