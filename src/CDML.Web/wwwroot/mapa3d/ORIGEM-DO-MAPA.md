@@ -9,7 +9,8 @@
 - O resultado (`modelo/corpo-bp3d.glb`, 1,7 MB, e a mesma coisa em `modelo/corpo-bp3d.glb.js` para abrir sem servidor)
   é obra derivada do modelo e **sai com a mesma licença, CC BY-SA 2.1 JP**, com este crédito. Fica separado do código.
 - `modelo/corpo-3d-parado.png` (a imagem parada, para quem não tem WebGL ou pediu "reduzir movimento") também é derivada:
-  mesma licença e crédito.
+  mesma licença e crédito. No sistema (wwwroot/mapa3d), os pontos de demonstração do protótipo foram apagados da imagem; a
+  tela e a folha A4 desenham os pontos por cima, com o estado de cada atendimento.
 - Crédito na tela: no rodapé do mapa.
 
 ## O código

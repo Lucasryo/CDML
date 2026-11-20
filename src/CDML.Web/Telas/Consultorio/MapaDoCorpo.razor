@@ -89,7 +89,7 @@
             <div class="linha linha--quebra g-8" role="group" aria-label="Frases prontas">
                 @foreach (var f in r.Frases)
                 {
-                    <button type="button" class="filtro" @onclick="() => UsarFrase(f)" data-frase="@f">@f</button>
+                    <button type="button" class="filtro mapa-frase" @onclick="() => UsarFrase(f)" data-frase="@f">@f</button>
                 }
             </div>
             <Campo Rotulo="Achado" Id="ar-achado" Erro="@_r?.Erro("Achado")">

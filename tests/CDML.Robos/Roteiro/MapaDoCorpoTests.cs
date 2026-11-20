@@ -65,7 +65,9 @@ public sealed class MapaDoCorpoTests(AmbienteDosRobos ambiente) : RoboBase(ambie
 
             s.Passo("Filtro Cardio e a região do coração");
             await p.Locator("main [data-filtro-mapa=cardio]").ClickAsync();
+            await Expect(p.Locator("main [data-regiao]")).ToHaveCountAsync(3);
             await p.Locator("main [data-regiao=coracao]").ClickAsync();
+            await Expect(p.Locator("main [data-regiao-escolhida=coracao]")).ToBeVisibleAsync();
             await ConferirAsync("Mapa Cardio coracao");
 
             s.Passo("Avaliar esta região");
@@ -86,8 +88,22 @@ public sealed class MapaDoCorpoTests(AmbienteDosRobos ambiente) : RoboBase(ambie
             await p.Locator("main [data-exame-por-regiao]").ScrollIntoViewIfNeededAsync();
             await ConferirAsync("Evolucao exame por regiao");
 
-            s.Passo("Folha A4 com o exame físico por região");
             var url = p.Url.Split('#')[0].Split('?')[0];
+            s.Passo("Reduzir movimento: a imagem parada e a lista continuam");
+            await p.EmulateMediaAsync(new() { ReducedMotion = ReducedMotion.Reduce });
+            await p.GotoAsync(url);
+            await s.EsperarAsync();
+            await Expect(p.Locator("main [data-abas-do-atendimento]")).ToBeVisibleAsync();
+            await p.Locator("main [data-abas-do-atendimento] [role=tab]", new() { HasText = "Mapa do corpo" }).ClickAsync();
+            await Expect(p.Locator("main [data-mapa-do-corpo]")).ToBeVisibleAsync();
+            await Expect(p.Locator(".mapa3d--parado [data-mapa-parado]")).ToBeVisibleAsync(new() { Timeout = 15_000 });
+            await Expect(p.Locator("main [data-ponto=coracao]")).ToHaveTextAsync("1");
+            await p.Locator("main [data-regiao=coracao]").ClickAsync();
+            await Expect(p.Locator("main [data-regiao-escolhida=coracao] [data-achado]")).ToBeVisibleAsync();
+            await ConferirAsync("Mapa parado reduzir movimento");
+            await p.EmulateMediaAsync(new() { ReducedMotion = ReducedMotion.NoPreference });
+
+            s.Passo("Folha A4 com o exame físico por região");
             await p.GotoAsync(url + "/folha");
             await Expect(p.Locator("[data-parte=exame-por-regiao]")).ToBeVisibleAsync();
             await ConferirAsync("Folha A4");

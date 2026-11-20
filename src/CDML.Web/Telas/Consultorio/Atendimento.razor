@@ -16,6 +16,7 @@
 @inject NavigationManager Nav
 @inject CDML.Web.Moldura.TituloDaTela TituloDaTela
 @inject ILogger<Atendimento> Log
+@inject CDML.Aplicacao.Recursos.IServicoDeRecursos Recursos
 @* O atendimento (v7 §c): faixa fixa do paciente (alergia em coral, o tempo, Finalizar), à esquerda o que importa do histórico e,
    à direita, este atendimento com a Trilha viva: evolução (salva sozinha a cada pausa), receita com modelos, atestado e
    declaração, pedido de exame e arquivos. Finalizar é a única ação principal e não tem volta: a evolução fica imutável (a
@@ -522,6 +523,9 @@ else
         try
         {
             _a = await Servico.AtendimentoAsync(Id);
+            // Configuração › Recursos: "Mapa do corpo" desligado tira a aba e o exame por região (o que já foi gravado fica no banco).
+            try { _mapaLigado = await Recursos.EstaLigadoAsync(CDML.Dominio.Recursos.CatalogoDeRecursos.MapaDoCorpo); }
+            catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Atendimento: recurso do mapa do corpo não lido"); }
             if (_a is { } a)
             {
                 // D023: na barra de cima do celular, o nome do paciente (não "Meu dia", a seção do menu).

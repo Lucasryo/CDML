@@ -232,17 +232,22 @@
   background: var(--cor-borda-controle); color: var(--cor-sobre-acao); font-size: var(--texto-12); font-weight: var(--peso-forte); line-height: 1;
   -webkit-print-color-adjust: exact; print-color-adjust: exact;
 }
+.mapa-parado__ponto.regiao-ponto--sem { width: var(--esp-8); height: var(--esp-8); border-width: var(--traco-1); }
+.folha-exame__mapa .mapa-parado__ponto.regiao-ponto--sem { display: none; }
 .mapa-parado__ponto.regiao-ponto--ok { background: var(--cor-acao); }
 .mapa-parado__ponto.regiao-ponto--achado { background: var(--cor-atencao); }
 .mapa-parado__ponto.regiao-ponto--alterado { background: var(--cor-erro); }
 .folha-exame { display: grid; grid-template-columns: var(--larg-200) minmax(0, 1fr); gap: var(--esp-24); align-items: start; }
 .folha-exame__mapa { width: var(--larg-200); }
-.folha-exame__lista { margin: 0; padding-left: var(--esp-24); display: grid; gap: var(--esp-8); }
+.folha-exame__lista { margin: 0; padding-left: var(--esp-24); list-style: decimal; display: grid; gap: var(--esp-8); }
 .mapa3d__dica, .mapa3d__frente { display: none; }
 .mapa3d--pronto .mapa3d__dica, .mapa3d--pronto .mapa3d__frente { display: block; }
 .mapa3d--pronto .mapa3d__carregando, .mapa3d--sem-gl .mapa3d__carregando, .mapa3d--parado .mapa3d__carregando { display: none; }
 .mapa3d__dica { position: absolute; left: var(--esp-16); bottom: var(--esp-16); padding: var(--esp-4) var(--esp-8); border-radius: var(--raio-pilula); background: var(--cor-superficie); color: var(--cor-texto-suave); pointer-events: none; }
 .mapa3d__frente { position: absolute; right: var(--esp-16); top: var(--esp-16); }
+
+/* A frase pronta longa ("Ritmo regular em 2 tempos…") quebra linha dentro do pop-out: nunca rola de lado no celular. */
+.filtro.mapa-frase { height: auto; min-height: var(--controle-32); max-width: 100%; padding-block: var(--esp-4); white-space: normal; text-align: left; }
 
 /* O exame por região na evolução e na folha: um por linha, na ordem do corpo. */
 .exame-regioes { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--esp-8); }
@@ -254,11 +259,11 @@
   .mapa3d { height: var(--alt-480); }
 }
 @media (max-width: 767px) {
-  /* 390: os filtros correm de lado dentro da própria faixa (a página não), a região escolhida vem antes da lista e tudo tem 48 de toque. */
+  /* 390: os quatro filtros cabem inteiros em duas linhas (nada rola de lado, nem a faixa), a região escolhida vem antes da
+     lista e tudo tem 48 de toque. */
   .mapa-corpo__cab { flex-direction: column; align-items: stretch; }
-  .mapa-corpo__filtros { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; max-width: 100%; }
-  .mapa-corpo__filtros::-webkit-scrollbar { display: none; }
-  .mapa-corpo__filtros > .filtro { flex: none; min-height: var(--controle-48); }
+  .mapa-corpo__filtros { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .mapa-corpo__filtros > .filtro { justify-content: center; min-height: var(--controle-48); }
   .mapa3d { height: var(--alt-480); }
   .mapa3d__frente .botao { min-height: var(--controle-48); }
   .regiao { min-height: var(--controle-48); }

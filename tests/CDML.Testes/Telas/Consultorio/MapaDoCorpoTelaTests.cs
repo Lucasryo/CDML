@@ -1,5 +1,6 @@
 using Bunit;
 using CDML.Aplicacao.Consultorio;
+using CDML.Dominio.Recursos;
 using CDML.Dominio.Consultorio;
 using CDML.Web.Contratos;
 using CDML.Web.Telas.Consultorio;
@@ -99,5 +100,22 @@ public class MapaDoCorpoTelaTests : ContextoDasTelas
             folha.Find("[data-ponto=rins]").ClassList.Should().Contain("regiao-ponto--alterado");
             folha.Find("[data-ponto=figado]").TextContent.Should().BeEmpty("região não avaliada fica sem número");
         }
+    }
+    [Fact]
+    public async Task Com_o_recurso_desligado_a_aba_e_o_exame_por_regiao_somem()
+    {
+        var id = await AtendimentoAbertoAsync();
+        ResponderSimATudo();
+        VerComoMaster();
+        var recursos = RenderComponent<CDML.Web.Telas.Configuracao.Recursos>();
+        Esperar(recursos, () => recursos.FindAll($"[data-interruptor='{CatalogoDeRecursos.MapaDoCorpo}']").Count == 1);
+        NaFila(recursos, () => recursos.Find($"[data-interruptor='{CatalogoDeRecursos.MapaDoCorpo}']").Click());
+        Esperar(recursos, () => recursos.Find($"[data-interruptor='{CatalogoDeRecursos.MapaDoCorpo}']").GetAttribute("aria-checked") == "false");
+
+        VerComoProfissional();
+        var t = RenderComponent<Atendimento>(p => p.Add(a => a.Id, id));
+        Esperar(t, () => t.FindAll("[data-evolucao]").Count == 1);
+        t.FindAll("[data-abas-do-atendimento]").Should().BeEmpty();
+        t.FindAll("[data-exame-por-regiao]").Should().BeEmpty();
     }
 }
