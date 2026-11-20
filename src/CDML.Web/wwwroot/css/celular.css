@@ -80,6 +80,10 @@ html { -webkit-tap-highlight-color: transparent; text-size-adjust: 100%; -webkit
 
   /* Abas: rolam de lado na própria linha, sem quebrar a página. */
   .segmentado--abas, .abas { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; max-width: 100%; }
+  /* Com overflow-x auto, a faixa de abas dentro de uma coluna flexível encolhia até 11 px e as abas sumiam (dossiê D003,
+     Agenda no celular): a faixa nunca encolhe e cada aba tem a altura de toque. */
+  .segmentado--abas, .abas { flex-shrink: 0; min-height: var(--controle-48); }
+  .segmentado--abas .segmento { height: var(--controle-48); flex: none; }
   .segmentado--abas::-webkit-scrollbar, .abas::-webkit-scrollbar { display: none; }
 
   /* Grades de números e de lado a lado: duas colunas no tablet. */
