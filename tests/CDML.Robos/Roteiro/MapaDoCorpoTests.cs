@@ -1,0 +1,99 @@
+using CDML.Robos.Apoio;
+using Microsoft.Playwright;
+using static Microsoft.Playwright.Assertions;
+
+namespace CDML.Robos.Roteiro;
+
+/// <summary>
+/// O mapa do corpo (dono, 20/11/2026) pelo caminho do médico, em 1366, 1024 e 390: o Meu dia, Atender, a aba "Mapa do corpo",
+/// o corpo em 3D (ou a imagem parada), um filtro, "Avaliar esta região" com frase pronta e o exame na evolução. Mede o que sai
+/// da janela ou é espremido por dentro. Com CDML_CAPTURAS, guarda as capturas de cada passo.
+/// </summary>
+public sealed class MapaDoCorpoTests(AmbienteDosRobos ambiente) : RoboBase(ambiente)
+{
+    [FatoDoRoteiro]
+    public Task Mapa_do_corpo_inteiro_em_1366() => PassarAsync(1366, 800, false);
+
+    [FatoDoRoteiro]
+    public Task Mapa_do_corpo_inteiro_em_1024() => PassarAsync(1024, 768, false);
+
+    [FatoDoRoteiro]
+    public Task Mapa_do_corpo_inteiro_no_celular() => PassarAsync(390, 844, true);
+
+    private async Task PassarAsync(int largura, int altura, bool toque)
+    {
+        var robo = $"Roteiro · mapa do corpo em {largura}";
+        var falhas = new List<string>();
+        await RodarAsync(robo, async s =>
+        {
+            var p = s.Pagina;
+
+            async Task ConferirAsync(string onde)
+            {
+                await s.EsperarAsync();
+                await p.WaitForTimeoutAsync(400);
+                var problemas = new List<string>(await TelaCortada.EspremidoPorDentroAsync(p));
+                problemas.AddRange(await TelaCortada.CortadoPelaJanelaAsync(p));
+                if (Environment.GetEnvironmentVariable("CDML_CAPTURAS") is { Length: > 0 } pasta)
+                {
+                    Directory.CreateDirectory(pasta);
+                    await p.ScreenshotAsync(new() { Path = Path.Combine(pasta, $"{largura}-{string.Concat(onde.Where(char.IsLetterOrDigit))}.png"), FullPage = true });
+                }
+
+                if (problemas.Count == 0) return;
+                falhas.Add($"{onde}: {string.Join(" · ", problemas)}");
+                await AnotarAchadoAsync(robo, s, largura, problemas);
+            }
+
+            await p.GotoAsync("/previa/ver-como?perfil=profissional");
+            await s.EsperarAsync();
+            await s.IrParaAsync("/consultorio");
+            var atender = p.Locator("main [data-acao=atender]:not([disabled])");
+            if (await atender.CountAsync() == 0)
+            {
+                falhas.Add("Meu dia sem paciente para atender na prévia: o mapa não foi conferido");
+                return;
+            }
+
+            await atender.First.ClickAsync();
+            s.Passo("Atendimento › Mapa do corpo");
+            await p.Locator("main [data-abas-do-atendimento] [role=tab]", new() { HasText = "Mapa do corpo" }).ClickAsync();
+            await Expect(p.Locator("main [data-mapa-do-corpo]")).ToBeVisibleAsync();
+            try { await p.Locator(".mapa3d--pronto, .mapa3d--sem-gl, .mapa3d--parado").WaitForAsync(new() { Timeout = 30_000 }); }
+            catch (TimeoutException) { falhas.Add("O 3D não montou nem caiu na imagem parada em 30 s"); }
+            await ConferirAsync("Mapa do corpo");
+
+            s.Passo("Filtro Cardio e a região do coração");
+            await p.Locator("main [data-filtro-mapa=cardio]").ClickAsync();
+            await p.Locator("main [data-regiao=coracao]").ClickAsync();
+            await ConferirAsync("Mapa Cardio coracao");
+
+            s.Passo("Avaliar esta região");
+            await p.Locator("main [data-acao=avaliar-regiao]").ClickAsync();
+            var janela = p.Locator(".sobreposto .modal");
+            await Expect(janela).ToBeVisibleAsync();
+            await janela.Locator("[data-frase]").Nth(1).ClickAsync();
+            await janela.Locator("#ar-estado-Acompanhar").ClickAsync();
+            await ConferirAsync("Avaliar esta regiao");
+            await janela.Locator("[data-acao=salvar-regiao]").ClickAsync();
+            await Expect(janela).ToHaveCountAsync(0);
+            await Expect(p.Locator("main [data-regiao-escolhida=coracao] [data-achado]")).ToBeVisibleAsync();
+            await ConferirAsync("Mapa coracao avaliado");
+
+            s.Passo("Exame por região na evolução");
+            await p.Locator("main [data-abas-do-atendimento] [role=tab]").First.ClickAsync();
+            await Expect(p.Locator("main [data-achado-regiao=coracao]")).ToBeVisibleAsync();
+            await p.Locator("main [data-exame-por-regiao]").ScrollIntoViewIfNeededAsync();
+            await ConferirAsync("Evolucao exame por regiao");
+
+            s.Passo("Folha A4 com o exame físico por região");
+            var url = p.Url.Split('#')[0].Split('?')[0];
+            await p.GotoAsync(url + "/folha");
+            await Expect(p.Locator("[data-parte=exame-por-regiao]")).ToBeVisibleAsync();
+            await ConferirAsync("Folha A4");
+            await p.GotoAsync("/previa/ver-como?perfil=master");
+        }, largura, altura, toque);
+
+        Assert.True(falhas.Count == 0, $"Mapa do corpo em {largura} px:\n" + string.Join("\n", falhas));
+    }
+}

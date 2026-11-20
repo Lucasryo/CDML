@@ -39,6 +39,9 @@ public interface IConsultorioNaTela
     /// <summary>Campo: Texto.</summary>
     Task<ResultadoDaAcao> AdicionarAdendoAsync(Guid atendimentoId, string? texto, CancellationToken ct = default);
 
+    /// <summary>"Avaliar esta região" no mapa do corpo: grava ou corrige o achado da região (Id = o do achado).</summary>
+    Task<ResultadoDaAcao> AvaliarRegiaoAsync(Guid atendimentoId, AvaliacaoDaRegiao avaliacao, CancellationToken ct = default);
+
     /// <summary>Campos: Itens, Orientacoes. O Id da prescrição volta em Id (para imprimir).</summary>
     /// <summary>A receita. <paramref name="confirmouAlergia"/>: o profissional viu o alerta de alergia e confirmou ("Emitir mesmo assim").</summary>
     Task<ResultadoDaAcao> PrescreverAsync(Guid atendimentoId, IReadOnlyList<string>? itens, string? orientacoes, bool confirmouAlergia = false, CancellationToken ct = default);

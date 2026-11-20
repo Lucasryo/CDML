@@ -46,6 +46,12 @@ public sealed class ConsultorioSobreOMotor(IServicoDoConsultorio servico, IConsu
             : new FinalizacaoNaTela(Acao(r, string.Empty), null);
     }
 
+    public async Task<ResultadoDaAcao> AvaliarRegiaoAsync(Guid atendimentoId, AvaliacaoDaRegiao avaliacao, CancellationToken ct = default)
+    {
+        var r = await servico.AvaliarRegiaoAsync(atendimentoId, avaliacao, ct);
+        return Acao(r, "Região avaliada", r.Sucesso ? r.Valor : null);
+    }
+
     public async Task<ResultadoDaAcao> AdicionarAdendoAsync(Guid atendimentoId, string? texto, CancellationToken ct = default)
     {
         var r = await servico.AdicionarAdendoAsync(atendimentoId, texto, ct);

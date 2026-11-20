@@ -76,6 +76,21 @@ else
         }
     </header>
 
+    @* O mapa do corpo (dono, 20/11/2026): uma aba ao lado do atendimento. O 3D só carrega quando ela abre. Com o recurso
+       "mapa-do-corpo" desligado, a aba não aparece e a tela é a de sempre. *@
+    @if (_mapaLigado)
+    {
+        <div class="atendimento-abas" data-abas-do-atendimento>
+            <Abas Itens="@AbasDoAtendimento(a)" Ativa="@_aba" AtivaChanged="TrocarAba" Rotulo="Partes do atendimento" />
+        </div>
+    }
+
+    @if (_mapaLigado && _aba == AbaMapa)
+    {
+        <MapaDoCorpo Atendimento="a" RegiaoInicial="@_regiaoDoMapa" OnMudou="CarregarAsync" />
+    }
+    else
+    {
     @* No celular (dossiê/QA, 20/11): a página do atendimento tem uns 6.000 px. O índice leva direto a cada parte, e o
        histórico do paciente (alergias, sinais, último atendimento) fica no fim, a um toque. Acima de 767 não aparece. *@
     <nav class="atendimento-indice" aria-label="Partes do atendimento">
@@ -201,6 +216,7 @@ else
                     }
                     <CampoTexto Rotulo="CID" Id="at-cid" Valor="@_ev.Cid" ValorChanged="v => Mudou(() => _ev.Cid = v)" Opcional="true" Exemplo="M54.5" Maximo="8" Classe="larg-campo-curto" Erro="@_rEvolucao?.Erro("Cid")" />
                     <CidsFavoritos Favoritos="_extras?.Cids" Atual="@_ev.Cid" AoUsar="c => Mudou(() => _ev.Cid = c)" AoMudar="CarregarExtrasAsync" />
+                    @ExamePorRegiao(a)
                 }
                 else
                 {
@@ -208,6 +224,7 @@ else
                     @if (Sinais(a.Sinais) is { Length: > 0 } sv) {<p class="t-12 suave num" data-sinais>@sv</p>}
                     <p class="atendimento-evolucao-lida" data-evolucao-lida>@(a.Evolucao ?? "Sem evolução escrita.")</p>
                     @if (a.Cid is not null) {<p class="t-12 suave">CID @a.Cid</p>}
+                    @ExamePorRegiao(a)
                     @foreach (var ad in a.Adendos)
                     {
                         <div class="atendimento-adendo" data-adendo><span class="t-12 suave">Adendo · @Formato.DataHora(ad.Em) · @ad.Autor</span><p>@ad.Texto</p></div>
@@ -344,11 +361,61 @@ else
             </section>
         </div>
     </div>
+    }
 }
 
 <VisorDeArquivo Arquivo="_visto" OnFechar="() => _visto = null" />
 
 @code {
+    private const string AbaAtendimento = "atendimento", AbaMapa = "mapa";
+    private string _aba = AbaAtendimento;
+    private string? _regiaoDoMapa;
+    private bool _mapaLigado = true;
+
+    private static IReadOnlyList<Aba> AbasDoAtendimento(AtendimentoNaTela a) =>
+        [new(AbaAtendimento, "Atendimento"), new(AbaMapa, "Mapa do corpo", a.ExamePorRegiao.Count > 0 ? a.ExamePorRegiao.Count : null)];
+
+    private void TrocarAba(string aba)
+    {
+        _aba = aba;
+        if (aba == AbaAtendimento) _regiaoDoMapa = null;
+    }
+
+    private void AbrirMapa(string? regiao)
+    {
+        _regiaoDoMapa = regiao;
+        _aba = AbaMapa;
+    }
+
+    /// <summary>O exame físico por região na evolução, na ordem do corpo; "Editar" abre a região no mapa.</summary>
+    private RenderFragment ExamePorRegiao(AtendimentoNaTela a) => __builder =>
+    {
+        if (!_mapaLigado || (a.ExamePorRegiao.Count == 0 && !a.PodeEditar)) return;
+        <div class="pilha g-8" data-exame-por-regiao>
+            <div class="linha g-8"><h3 class="t-14 forte cresce">Exame por região</h3>
+                @if (a.PodeEditar) {<Botao Tipo="texto" Compacto="true" Icone="direita" OnClick="() => AbrirMapa(null)" data-acao="abrir-mapa">Abrir o mapa do corpo</Botao>}
+            </div>
+            @if (a.ExamePorRegiao.Count == 0)
+            {
+                <p class="t-12 suave">Nenhuma região avaliada. No mapa do corpo, toque no órgão e avalie.</p>
+            }
+            else
+            {
+                <ul class="exame-regioes">
+                    @foreach (var x in a.ExamePorRegiao)
+                    {
+                        <li data-achado-regiao="@x.Regiao">
+                            <span class="regiao-ponto regiao-ponto--@MapaDoCorpo.Classe(x.Estado)" aria-hidden="true"></span>
+                            <span class="cresce"><span class="forte">@x.Nome@(x.Lado is { } l ? $" ({RegioesDoCorpo.Rotulo(l).ToLowerInvariant()})" : null):</span> @x.Achado
+                                <span class="suave"> · @RegioesDoCorpo.Rotulo(x.Estado)</span>@if (x.Conduta is { } cd) {<span class="t-12 suave"> · Conduta: @cd</span>}</span>
+                            @if (a.PodeEditar) {<Botao Tipo="texto" Compacto="true" OnClick="() => AbrirMapa(x.Regiao)" RotuloAcessivel="@($"Editar {x.Nome}")" data-acao="editar-regiao">Editar</Botao>}
+                        </li>
+                    }
+                </ul>
+            }
+        </div>
+    };
+
     /// <summary>A pessoa mexeu nos medicamentos depois da última recusa: o erro do campo some ao digitar (QA v10).</summary>
     private bool _itensMudou;
 

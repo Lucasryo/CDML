@@ -1,0 +1,285 @@
+@using CDML.Aplicacao.Consultorio
+@using CDML.Dominio.Consultorio
+@implements IAsyncDisposable
+@inject IConsultorioNaTela Servico
+@inject IJSRuntime JS
+@inject Notificacoes Notificacoes
+@inject ILogger<MapaDoCorpo> Log
+@* O mapa do corpo no atendimento (proposta aprovada pelo dono, 20/11/2026): o corpo em 3D que gira e aproxima, os filtros, a
+   lista das regiões com a cor do estado e "Avaliar esta região". O 3D só carrega quando a aba abre (módulo JS importado aqui).
+   Sem WebGL ou com "reduzir movimento": a imagem parada, e a lista continua fazendo tudo. A regra do achado mora no núcleo
+   (AchadoPorRegiao): aqui só a tela. Master e Gerente só leem. *@
+
+<section class="cartao pilha g-16" aria-labelledby="mc-titulo" data-mapa-do-corpo>
+    <div class="mapa-corpo__cab">
+        <h2 id="mc-titulo" class="cartao__titulo">Mapa do corpo</h2>
+        <div class="mapa-corpo__filtros" role="group" aria-label="Mostrar">
+            @foreach (var (chave, nome) in Filtros)
+            {
+                <button type="button" class="filtro" aria-pressed="@(_filtro == chave ? "true" : "false")" @onclick="() => FiltrarAsync(chave)" data-filtro-mapa="@chave">@nome</button>
+            }
+        </div>
+    </div>
+
+    <div class="mapa-corpo">
+        <div class="mapa3d" id="@IdDoMapa" data-filtro="@_filtro" aria-label="Corpo em 3D: arraste para girar, pinça ou roda para aproximar; toque num órgão" data-estado-mapa="@_estadoDoMapa">
+            <div class="mapa3d__carregando" aria-hidden="true"><Esqueleto Tamanho="longo" /><span class="t-12 suave">Carregando o corpo em 3D…</span></div>
+            <MapaParado Classe="mapa3d__parado" Achados="Atendimento.ExamePorRegiao" />
+            <span class="mapa3d__dica t-12">Arraste para girar · pinça ou roda para aproximar</span>
+            <span class="mapa3d__frente"><Botao Compacto="true" data-acao="de-frente">De frente</Botao></span>
+        </div>
+
+        <div class="pilha g-16" data-regioes>
+            @if (Escolhida is { } r)
+            {
+                var achado = AchadoDe(r.Chave);
+                <div class="mapa-corpo__detalhe pilha g-8" data-regiao-escolhida="@r.Chave">
+                    <div class="linha linha--quebra g-8">
+                        <h3 class="t-16 forte cresce">@r.Nome</h3>
+                        @if (achado is not null) {<Selo Texto="@RegioesDoCorpo.Rotulo(achado.Estado)" Tipo="@Tom(achado.Estado)" />}
+                    </div>
+                    @if (achado is not null)
+                    {
+                        <p data-achado>@achado.Achado@(achado.Lado is { } l ? $" ({RegioesDoCorpo.Rotulo(l).ToLowerInvariant()})" : null)</p>
+                        @if (achado.Conduta is { } cd) {<p class="t-12 suave">Conduta: @cd</p>}
+                    }
+                    else
+                    {
+                        <p class="t-12 suave">Ainda não avaliada neste atendimento.</p>
+                    }
+                    @if (Atendimento.PodeEditar)
+                    {
+                        <div><Botao Tipo="principal" Compacto="true" OnClick="() => AbrirAvaliacao(r)" data-acao="avaliar-regiao">@(achado is null ? "Avaliar esta região" : "Editar avaliação")</Botao></div>
+                    }
+                    else
+                    {
+                        <p class="t-12 suave" data-so-leitura>@(Atendimento.Finalizado ? "Atendimento finalizado: a correção entra como adendo à evolução." : "Você vê; só o profissional do atendimento avalia.")</p>
+                    }
+                </div>
+            }
+            else
+            {
+                <p class="t-12 suave" data-escolha-regiao>Toque num órgão do mapa ou escolha a região na lista.</p>
+            }
+
+            <ul class="mapa-corpo__lista" aria-label="Regiões">
+                @foreach (var item in Visiveis)
+                {
+                    var dela = AchadoDe(item.Chave);
+                    <li>
+                        <button type="button" class="regiao" aria-pressed="@(_regiao == item.Chave ? "true" : "false")" @onclick="() => EscolherAsync(item.Chave)" data-regiao="@item.Chave">
+                            <span class="regiao-ponto regiao-ponto--@Classe(dela?.Estado)" aria-hidden="true"></span>
+                            <span class="pilha cresce"><span class="forte">@item.Nome</span><span class="t-12 suave">@(dela is null ? "Não avaliada" : RegioesDoCorpo.Rotulo(dela.Estado))</span></span>
+                        </button>
+                    </li>
+                }
+            </ul>
+        </div>
+    </div>
+    <p class="t-12 suave" data-credito>Modelo do corpo: BodyParts3D, © DBCLS, CC BY-SA 2.1 JP. Desenho: three.js (MIT).</p>
+</section>
+
+<Flutuante Aberto="_avaliando is not null" OnFechar="FecharAvaliacao" Id="avaliar-regiao" Tipo="modal modal--acao modal--detalhe"
+           Titulo="@($"Avaliar: {_avaliando?.Nome}")" Subtitulo="@Atendimento.Paciente">
+    <Miniatura><Icone Nome="check" /></Miniatura>
+    <ChildContent>
+        @if (_avaliando is { } r)
+        {
+            @if (_r is { Ok: false, Erros.Count: 0 } recusa) {<Aviso Tipo="erro" data-recusa>@recusa.Mensagem</Aviso>}
+            <div class="linha linha--quebra g-8" role="group" aria-label="Frases prontas">
+                @foreach (var f in r.Frases)
+                {
+                    <button type="button" class="filtro" @onclick="() => UsarFrase(f)" data-frase="@f">@f</button>
+                }
+            </div>
+            <Campo Rotulo="Achado" Id="ar-achado" Erro="@_r?.Erro("Achado")">
+                <textarea class="entrada" id="ar-achado" rows="3" value="@_achado" @oninput="e => _achado = e.Value?.ToString()" data-campo-achado></textarea>
+            </Campo>
+            @if (r.TemLado)
+            {
+                <CampoSegmentado Rotulo="Lado" Id="ar-lado" Opcoes="Lados" Valor="@_lado" ValorChanged="v => _lado = v" Opcional="true" Erro="@_r?.Erro("Lado")" />
+            }
+            <CampoSegmentado Rotulo="Estado" Id="ar-estado" Opcoes="Estados" Valor="@_estado" ValorChanged="v => _estado = v ?? _estado" Erro="@_r?.Erro("Estado")" />
+            <CampoTexto Rotulo="Conduta" Id="ar-conduta" @bind-Valor="_conduta" Opcional="true" Maximo="500" Erro="@_r?.Erro("Conduta")" />
+        }
+    </ChildContent>
+    <Rodape>
+        <Botao OnClick="FecharAvaliacao">Cancelar</Botao>
+        <Botao Tipo="principal" Icone="check" OnClick="SalvarAsync" RotuloAoGravar="Salvando…" data-acao="salvar-regiao">Salvar avaliação</Botao>
+    </Rodape>
+</Flutuante>
+
+@code {
+    private static readonly (string Chave, string Nome)[] Filtros =
+        [(RegioesDoCorpo.Corpo, "Corpo inteiro"), (RegioesDoCorpo.Cardio, "Cardio"), (RegioesDoCorpo.Abdome, "Abdome"), (RegioesDoCorpo.Pele, "Pele")];
+
+    private static readonly IReadOnlyList<Opcao> Lados =
+        [new(nameof(LadoDoCorpo.Direito), "Direito"), new(nameof(LadoDoCorpo.Esquerdo), "Esquerdo"), new(nameof(LadoDoCorpo.Ambos), "Ambos")];
+
+    private static readonly IReadOnlyList<Opcao> Estados =
+        [new(nameof(EstadoDaRegiao.SemAlteracao), "Sem alteração"), new(nameof(EstadoDaRegiao.Acompanhar), "Acompanhar"), new(nameof(EstadoDaRegiao.Alterado), "Alterado")];
+
+    [Parameter, EditorRequired] public AtendimentoNaTela Atendimento { get; set; } = null!;
+
+    /// <summary>A região que já vem escolhida (o "Editar" do exame por região na evolução).</summary>
+    [Parameter] public string? RegiaoInicial { get; set; }
+
+    /// <summary>Depois de salvar: quem hospeda relê o atendimento (o exame por região da evolução muda junto).</summary>
+    [Parameter] public EventCallback OnMudou { get; set; }
+
+    private string IdDoMapa => $"mapa3d-{Atendimento.Id:N}";
+    private string _filtro = RegioesDoCorpo.Corpo;
+    private string? _regiao, _achado, _lado, _conduta, _estado = nameof(EstadoDaRegiao.SemAlteracao);
+    private string _estadoDoMapa = "carregando";
+    private RegiaoDoCorpo? _avaliando;
+    private ResultadoDaAcao? _r;
+    private IJSObjectReference? _modulo;
+    private DotNetObjectReference<MapaDoCorpo>? _eu;
+    private bool _iniciado;
+
+    private RegiaoDoCorpo? Escolhida => RegioesDoCorpo.Achar(_regiao);
+
+    /// <summary>"Corpo inteiro" mostra todas as regiões menos a pele (como o mapa); os outros filtros, só as do grupo.</summary>
+    private IEnumerable<RegiaoDoCorpo> Visiveis => RegioesDoCorpo.Todas.Where(r => _filtro == RegioesDoCorpo.Corpo ? r.Grupo != RegioesDoCorpo.Pele : r.Grupo == _filtro);
+
+    private AchadoPorRegiaoNaTela? AchadoDe(string chave) => Atendimento.ExamePorRegiao.FirstOrDefault(a => a.Regiao == chave);
+
+    protected override void OnParametersSet()
+    {
+        if (RegiaoInicial is { } inicial && _regiao is null && RegioesDoCorpo.Achar(inicial) is { } r)
+        {
+            _regiao = r.Chave;
+            _filtro = r.Grupo == RegioesDoCorpo.Pele ? RegioesDoCorpo.Pele : RegioesDoCorpo.Corpo;
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender || _iniciado) return;
+        _iniciado = true;
+        try
+        {
+            _modulo = await JS.InvokeAsync<IJSObjectReference?>("import", "./mapa3d/cdml-mapa3d.js");
+            if (_modulo is null)
+            {
+                _estadoDoMapa = "sem-gl";
+                StateHasChanged();
+                return;
+            }
+
+            _eu = DotNetObjectReference.Create(this);
+            var estados = RegioesDoCorpo.Todas.ToDictionary(r => r.Chave, r => Classe(AchadoDe(r.Chave)?.Estado));
+            var grupos = RegioesDoCorpo.Todas.ToDictionary(r => r.Chave, r => r.Grupo);
+            _estadoDoMapa = await _modulo.InvokeAsync<string>("iniciar", IdDoMapa, estados, grupos, _eu);
+            if (_estadoDoMapa == "pronto")
+            {
+                await _modulo.InvokeVoidAsync("filtro", IdDoMapa, _filtro);
+                if (_regiao is { } k) await _modulo.InvokeVoidAsync("selecionar", IdDoMapa, k);
+            }
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or TaskCanceledException or InvalidOperationException)
+        {
+            // Sem o 3D, a imagem parada e a lista continuam (o mapa marca "sem-gl" sozinho quando dá).
+            Log.LogInformation(ex, "Mapa do corpo: 3D não montado");
+            _estadoDoMapa = "sem-gl";
+        }
+
+        StateHasChanged();
+    }
+
+    /// <summary>O toque num órgão do 3D escolhe a região na lista.</summary>
+    [JSInvokable]
+    public async Task EscolherNoMapa(string chave)
+    {
+        if (RegioesDoCorpo.Achar(chave) is null) return;
+        _regiao = chave;
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task EscolherAsync(string chave)
+    {
+        _regiao = chave;
+        await ChamarMapaAsync("selecionar", chave);
+    }
+
+    private async Task FiltrarAsync(string filtro)
+    {
+        _filtro = filtro;
+        if (Escolhida is { } r && !Visiveis.Contains(r)) _regiao = null;
+        await ChamarMapaAsync("filtro", filtro);
+    }
+
+    private async Task ChamarMapaAsync(string funcao, string valor)
+    {
+        if (_modulo is null || _estadoDoMapa != "pronto") return;
+        try { await _modulo.InvokeVoidAsync(funcao, IdDoMapa, valor); }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or TaskCanceledException) { Log.LogInformation(ex, "Mapa do corpo: {Funcao} não chegou ao 3D", funcao); }
+    }
+
+    private void AbrirAvaliacao(RegiaoDoCorpo r)
+    {
+        var a = AchadoDe(r.Chave);
+        (_avaliando, _r) = (r, null);
+        (_achado, _lado, _estado, _conduta) = (a?.Achado, a?.Lado?.ToString(), (a?.Estado ?? EstadoDaRegiao.SemAlteracao).ToString(), a?.Conduta);
+    }
+
+    private void FecharAvaliacao() => (_avaliando, _r) = (null, null);
+
+    /// <summary>A frase pronta entra no achado (soma à que já está, sem repetir).</summary>
+    private void UsarFrase(string frase)
+    {
+        var atual = _achado?.Trim();
+        _achado = string.IsNullOrEmpty(atual) ? frase : atual.Contains(frase, StringComparison.Ordinal) ? atual : $"{atual} {frase}";
+    }
+
+    private async Task SalvarAsync()
+    {
+        if (_avaliando is not { } r) return;
+        LadoDoCorpo? lado = Enum.TryParse<LadoDoCorpo>(_lado, out var l) ? l : null;
+        var estado = Enum.TryParse<EstadoDaRegiao>(_estado, out var e) ? e : EstadoDaRegiao.SemAlteracao;
+        _r = await Servico.AvaliarRegiaoAsync(Atendimento.Id, new AvaliacaoDaRegiao(r.Chave, _achado, lado, estado, _conduta));
+        if (!_r.Ok) return;
+        Notificacoes.Sucesso($"{r.Nome}: {RegioesDoCorpo.Rotulo(estado).ToLowerInvariant()}.");
+        await ChamarEstadoAsync(r.Chave, Classe(estado));
+        FecharAvaliacao();
+        await OnMudou.InvokeAsync();
+    }
+
+    private async Task ChamarEstadoAsync(string chave, string estado)
+    {
+        if (_modulo is null || _estadoDoMapa != "pronto") return;
+        try { await _modulo.InvokeVoidAsync("estado", IdDoMapa, chave, estado); }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or TaskCanceledException) { Log.LogInformation(ex, "Mapa do corpo: cor do ponto não chegou ao 3D"); }
+    }
+
+    /// <summary>A cor do ponto: a mesma no 3D, na lista e na folha (ok = sem alteração, achado = acompanhar, alterado; sem = não avaliada).</summary>
+    internal static string Classe(EstadoDaRegiao? estado) => estado switch
+    {
+        EstadoDaRegiao.SemAlteracao => "ok",
+        EstadoDaRegiao.Acompanhar => "achado",
+        EstadoDaRegiao.Alterado => "alterado",
+        _ => "sem",
+    };
+
+    internal static string Tom(EstadoDaRegiao estado) => estado switch
+    {
+        EstadoDaRegiao.SemAlteracao => "info",
+        EstadoDaRegiao.Acompanhar => "atencao",
+        _ => "erro",
+    };
+
+    public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            if (_modulo is not null)
+            {
+                await _modulo.InvokeVoidAsync("soltar", IdDoMapa);
+                await _modulo.DisposeAsync();
+            }
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or TaskCanceledException) { }
+
+        _eu?.Dispose();
+    }
+}

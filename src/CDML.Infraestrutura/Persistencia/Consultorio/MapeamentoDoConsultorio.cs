@@ -38,6 +38,26 @@ internal sealed class MapeamentoDoAtendimentoClinico : IEntityTypeConfiguration<
     }
 }
 
+/// <summary>O achado por região do mapa do corpo (dono, 20/11/2026): um por região e atendimento.</summary>
+internal sealed class MapeamentoDoAchadoPorRegiao : IEntityTypeConfiguration<AchadoPorRegiao>
+{
+    public void Configure(EntityTypeBuilder<AchadoPorRegiao> b)
+    {
+        b.ToTable("AchadosPorRegiao");
+        b.HasKey(a => a.Id);
+        b.HasOne<AtendimentoClinico>().WithMany().HasForeignKey(a => a.AtendimentoId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<Contraparte>().WithMany().HasForeignKey(a => a.PacienteId).OnDelete(DeleteBehavior.Restrict);
+        b.Property(a => a.Regiao).HasMaxLength(40).IsRequired();
+        b.Property(a => a.Achado).HasMaxLength(AchadoPorRegiao.AchadoMaximo).IsRequired();
+        b.Property(a => a.Conduta).HasMaxLength(AchadoPorRegiao.CondutaMaxima);
+        b.Property(a => a.RegistradoPorNome).HasMaxLength(200).IsRequired();
+        b.Property(a => a.AlteradoPorNome).HasMaxLength(200);
+        b.HasIndex(a => new { a.AtendimentoId, a.Regiao }).IsUnique();
+        b.HasIndex(a => a.PacienteId);
+        Convencoes.AplicarPadroes(b);
+    }
+}
+
 internal sealed class MapeamentoDoAdendoDaEvolucao : IEntityTypeConfiguration<AdendoDaEvolucao>
 {
     public void Configure(EntityTypeBuilder<AdendoDaEvolucao> b)

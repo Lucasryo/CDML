@@ -87,6 +87,30 @@ public sealed partial class DetalheNoCelularTests(AmbienteDosRobos ambiente) : R
             await Expect(p).ToHaveURLAsync(Atendimento());
             await ConferirAsync("Atendimento");
 
+            // O mapa do corpo (dono, 20/11/2026): a aba abre, o corpo (3D ou a imagem parada) e a lista cabem, e o "Avaliar esta
+            // região" sobe de baixo, inteiro, sem rolagem de lado.
+            var abaDoMapa = p.Locator("main [data-abas-do-atendimento] [role=tab]", new() { HasText = "Mapa do corpo" });
+            if (await abaDoMapa.CountAsync() > 0)
+            {
+                s.Passo("Atendimento › Mapa do corpo");
+                await abaDoMapa.ClickAsync();
+                await Expect(p.Locator("main [data-mapa-do-corpo]")).ToBeVisibleAsync();
+                try { await p.Locator(".mapa3d--pronto, .mapa3d--sem-gl, .mapa3d--parado").WaitForAsync(new() { Timeout = 30_000 }); }
+                catch (TimeoutException) { falhas.Add("Mapa do corpo: o 3D não montou nem caiu na imagem parada em 30 s"); }
+                await ConferirAsync("Atendimento › Mapa do corpo");
+                s.Passo("Mapa › Avaliar esta região");
+                await p.Locator("main [data-regiao=coracao]").ClickAsync();
+                await p.Locator("main [data-acao=avaliar-regiao]").ClickAsync();
+                await Expect(p.Locator(".sobreposto .modal")).ToBeVisibleAsync();
+                await ConferirAsync("Mapa › Avaliar esta região");
+                await p.Locator(".sobreposto .modal [data-frase]").First.ClickAsync();
+                await p.Locator(".sobreposto .modal [data-acao=salvar-regiao]").ClickAsync();
+                await Expect(p.Locator(".sobreposto .modal")).ToHaveCountAsync(0);
+                await Expect(p.Locator("main [data-regiao-escolhida=coracao] [data-achado]")).ToBeVisibleAsync();
+                await p.Locator("main [data-abas-do-atendimento] [role=tab]").First.ClickAsync();
+                await Expect(p.Locator("main [data-achado-regiao=coracao]")).ToBeVisibleAsync();
+            }
+
             // O atendimento finalizado (o vídeo do dono, 20/11): lido como resumo, com triagem, sinais, receita e retorno.
             await s.IrParaAsync("/consultorio");
             var ver = p.Locator("main [data-acao=ver]");
