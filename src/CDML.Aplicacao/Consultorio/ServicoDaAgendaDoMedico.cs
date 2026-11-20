@@ -127,9 +127,9 @@ public sealed class ServicoDaAgendaDoMedico(IDadosDoFinanceiro dados, IUsuarioAt
             var ids = ags.Select(a => a.Id).ToList();
             var atendimentos = await Dados.ListarAsync(Dados.Ler<AtendimentoClinico>().Where(a => a.ProfissionalId == eu.Id && ids.Contains(a.AgendamentoId))
                 .Select(a => a.Id), ct).ConfigureAwait(false);
-            var receitas = await Dados.ContarAsync(Dados.Ler<Prescricao>().Where(p => atendimentos.Contains(p.AtendimentoId)), ct).ConfigureAwait(false);
-            var atestados = await Dados.ContarAsync(Dados.Ler<Atestado>().Where(p => atendimentos.Contains(p.AtendimentoId)), ct).ConfigureAwait(false);
-            var exames = await Dados.ContarAsync(Dados.Ler<PedidoDeExame>().Where(p => atendimentos.Contains(p.AtendimentoId)), ct).ConfigureAwait(false);
+            var receitas = await Dados.ContarAsync(Dados.Ler<Prescricao>().Where(p => p.AtendimentoId != null && atendimentos.Contains(p.AtendimentoId.Value)), ct).ConfigureAwait(false);
+            var atestados = await Dados.ContarAsync(Dados.Ler<Atestado>().Where(p => p.AtendimentoId != null && atendimentos.Contains(p.AtendimentoId.Value)), ct).ConfigureAwait(false);
+            var exames = await Dados.ContarAsync(Dados.Ler<PedidoDeExame>().Where(p => p.AtendimentoId != null && atendimentos.Contains(p.AtendimentoId.Value)), ct).ConfigureAwait(false);
             var procedimentos = await Dados.ContarAsync(Dados.Ler<ProcedimentoNoAtendimento>().Where(p => atendimentos.Contains(p.AtendimentoId) && p.Ativo), ct).ConfigureAwait(false);
             var retornos = await Dados.ContarAsync(Dados.Ler<RetornoDevido>().Where(r => r.AgendamentoDeOrigemId != null && ids.Contains(r.AgendamentoDeOrigemId.Value)
                 && r.PedidoPorProfissionalId == eu.Id), ct).ConfigureAwait(false);

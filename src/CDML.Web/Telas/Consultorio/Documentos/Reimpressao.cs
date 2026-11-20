@@ -14,7 +14,15 @@ public static class Reimpressao
         ArgumentNullException.ThrowIfNull(item);
         if (item.AtendimentoId is not { } at)
         {
-            return null;
+            // Documento sem atendimento (Documentos › Novo documento): a folha abre pelo id do documento.
+            return item.Tipo switch
+            {
+                TipoNoHistorico.Prescricao => $"consultorio/imprimir/documento/{item.Id}?doc=receita",
+                TipoNoHistorico.Atestado => $"consultorio/imprimir/documento/{item.Id}?doc=atestado",
+                TipoNoHistorico.PedidoDeExame => $"consultorio/imprimir/documento/{item.Id}?doc=exames",
+                TipoNoHistorico.Documento => $"consultorio/documento/{item.Id}",
+                _ => null,
+            };
         }
 
         return item.Tipo switch
@@ -45,6 +53,9 @@ public static class Reimpressao
             TipoNaCentral.Atestado when d.AtendimentoId is { } at => $"consultorio/imprimir/{at}/2a-via?doc=atestado&id={origem}",
             TipoNaCentral.PedidoDeExame when d.AtendimentoId is { } at => $"consultorio/imprimir/{at}/2a-via?doc=exames&id={origem}",
             TipoNaCentral.DeclaracaoDeComparecimento when d.AtendimentoId is { } at => $"consultorio/imprimir/{at}/2a-via?doc=declaracao",
+            TipoNaCentral.Receita => $"consultorio/imprimir/documento/{origem}/2a-via?doc=receita",
+            TipoNaCentral.Atestado => $"consultorio/imprimir/documento/{origem}/2a-via?doc=atestado",
+            TipoNaCentral.PedidoDeExame => $"consultorio/imprimir/documento/{origem}/2a-via?doc=exames",
             TipoNaCentral.Laudo or TipoNaCentral.Encaminhamento or TipoNaCentral.TermoDeConsentimento or TipoNaCentral.ReceitaDeControleEspecial
                 => $"consultorio/documento/{origem}/2a-via",
             _ => null,

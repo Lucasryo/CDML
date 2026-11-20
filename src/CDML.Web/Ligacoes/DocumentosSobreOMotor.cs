@@ -22,6 +22,14 @@ public sealed class DocumentosSobreOMotor(IServicoDosDocumentos servico, IConsul
             : new DocumentoEmitido(Acao(r, string.Empty), null);
     }
 
+    public async Task<DocumentoEmitido> EmitirSemAtendimentoAsync(Guid pacienteId, DocumentoInformado documento, CancellationToken ct = default)
+    {
+        var r = await servico.EmitirSemAtendimentoAsync(pacienteId, documento, ct);
+        return r.Sucesso && r.Valor is { } d
+            ? new DocumentoEmitido(ResultadoDaAcao.Feito($"{RotulosDosDocumentos.Rotulo(d.Tipo)} pronto para imprimir", d.Id), d)
+            : new DocumentoEmitido(Acao(r, string.Empty), null);
+    }
+
     public Task<DocumentoClinicoNaTela?> DocumentoAsync(Guid documentoId, CancellationToken ct = default) => consultas.DocumentoAsync(documentoId, ct);
 
     public async Task<ResultadoDaAcao> PreencherFichaAsync(Guid atendimentoId, Guid modeloId, IReadOnlyDictionary<string, string?> respostas, CancellationToken ct = default)

@@ -1,4 +1,5 @@
 @page "/consultorio/imprimir/{Id:guid}/{Copia?}"
+@page "/consultorio/imprimir/documento/{DocumentoId:guid}/{Copia?}"
 @attribute [CDML.Web.Entrada.Sessao.ExigePermissao(PermissoesDoConsultorio.Atender)]
 @using CDML.Aplicacao.Consultorio
 @using CDML.Aplicacao.Recepcao
@@ -16,7 +17,7 @@
 
 <PageTitle>@Titulo · CDML</PageTitle>
 <CabecalhoDaPagina Titulo="@Titulo" Serve="O documento pronto para imprimir em folha A4. Só o documento vai para o papel."
-                   Voltar="@($"consultorio/atendimento/{Id}")" RotuloDoVoltar="Voltar ao atendimento" />
+                   Voltar="@Voltar" RotuloDoVoltar="@RotuloDoVoltar" />
 
 @if (_carregando)
 {
@@ -30,14 +31,14 @@ else if (_falhou)
 else if (_a is not { } a || !Existe(a))
 {
     <EstadoVazio Titulo="Documento não encontrado" Texto="@(_recusa ?? "Ele não existe neste atendimento, ou é do prontuário de outro profissional.")">
-        <Acoes><Botao Href="@($"consultorio/atendimento/{Id}")">Voltar ao atendimento</Botao></Acoes>
+        <Acoes><Botao Href="@Voltar">@RotuloDoVoltar</Botao></Acoes>
     </EstadoVazio>
 }
 else
 {
     <div class="declaracao-acoes">
         <Botao Tipo="principal" Icone="arquivo" OnClick="ImprimirAsync" data-acao="imprimir">Imprimir</Botao>
-        <Botao Href="@($"consultorio/atendimento/{Id}")">Voltar ao atendimento</Botao>
+        <Botao Href="@Voltar">@RotuloDoVoltar</Botao>
     </div>
     <article class="declaracao documento-clinico" aria-label="@Titulo" data-documento="@Doc">
         <header class="declaracao__cab documento-clinico__cab">
@@ -53,13 +54,13 @@ else
         @switch (Doc)
         {
             case "receita":
-                var p = a.Prescricoes.First(x => x.Id == DocId);
+                var p = a.Prescricoes.First(x => x.Id == Alvo);
                 <ol class="documento-clinico__itens" data-itens>@foreach (var it in p.Itens) {<li>@it</li>}</ol>
                 @if (p.Orientacoes is not null) {<p class="documento-clinico__orientacoes"><span class="forte">Orientações: </span>@p.Orientacoes</p>}
                 @Numeracao(CodigosDeConferencia.Receita(p.Id, p.EmitidaEm))
                 break;
             case "atestado":
-                var t = a.Atestados.First(x => x.Id == DocId);
+                var t = a.Atestados.First(x => x.Id == Alvo);
                 <p class="declaracao__texto" data-texto>
                     Atesto, para os devidos fins, que <strong>@t.Paciente</strong> esteve sob meus cuidados em <strong>@Formato.Data(t.Data)</strong>
                     e necessita de <strong>@(t.Dias == 1 ? "1 (um) dia" : $"{t.Dias} dias")</strong> de afastamento de suas atividades a partir desta data.
@@ -99,6 +100,18 @@ else
 
     [SupplyParameterFromQuery(Name = "id")] public Guid? DocId { get; set; }
 
+    /// <summary>Documento sem atendimento (Documentos › Novo documento): a folha abre pelo id do documento.</summary>
+    [Parameter] public Guid? DocumentoId { get; set; }
+
+    private bool SemAtendimento => DocumentoId is not null;
+
+    /// <summary>O documento da folha: o do caminho (sem atendimento) ou o do "?id=" (do atendimento).</summary>
+    private Guid? Alvo => DocumentoId ?? DocId;
+
+    private string Voltar => SemAtendimento ? "consultorio/documentos" : $"consultorio/atendimento/{Id}";
+
+    private string RotuloDoVoltar => SemAtendimento ? "Voltar aos documentos" : "Voltar ao atendimento";
+
     /// <summary>"2a-via": a 2ª via pedida na central de documentos (a mesma folha, com a marca "2ª via").</summary>
     [Parameter] public string? Copia { get; set; }
 
@@ -130,9 +143,9 @@ else
         _falhou = false;
         try
         {
-            _a = await Servico.AtendimentoAsync(Id);
+            _a = DocumentoId is { } documento ? await Servico.FolhaSemAtendimentoAsync(Doc, documento) : await Servico.AtendimentoAsync(Id);
             // v8 A: o responsável ou acompanhante do cadastro vai no atestado (menor ou dependente). Falhar aqui não impede a impressão.
-            if (_a is not null && Doc == "atestado")
+            if (_a is not null && Doc == "atestado" && !SemAtendimento)
             {
                 try { _responsavel = await V8A.ResponsavelDoHorarioAsync(_a.AgendamentoId); }
                 catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Atestado: responsável não lido"); }
@@ -146,7 +159,7 @@ else
                 try { _central = await Clinico.DocumentosAsync(_a.PacienteId); }
                 catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Impressão: central de documentos não lida"); }
             }
-            if (_a is not null && Doc == "declaracao")
+            if (_a is not null && Doc == "declaracao" && !SemAtendimento)
             {
                 var r = await Servico.EmitirDeclaracaoAsync(Id);
                 _declaracao = r.Declaracao;
@@ -166,32 +179,32 @@ else
 
     private bool Existe(AtendimentoNaTela a) => Doc switch
     {
-        "receita" => a.Prescricoes.Any(x => x.Id == DocId),
-        "atestado" => a.Atestados.Any(x => x.Id == DocId),
+        "receita" => a.Prescricoes.Any(x => x.Id == Alvo),
+        "atestado" => a.Atestados.Any(x => x.Id == Alvo),
         "exames" => ExamesDaFolha(a).Any(),
         _ => _declaracao is not null,
     };
 
     private string Assinatura(AtendimentoNaTela a) => Doc switch
     {
-        "receita" => a.Prescricoes.First(x => x.Id == DocId).Profissional,
-        "atestado" => a.Atestados.First(x => x.Id == DocId).Profissional,
+        "receita" => a.Prescricoes.First(x => x.Id == Alvo).Profissional,
+        "atestado" => a.Atestados.First(x => x.Id == Alvo).Profissional,
         "declaracao" => _declaracao!.EmitidaPor,
         _ => a.Profissional,
     };
 
     private string Conselho(AtendimentoNaTela a) => Doc switch
     {
-        "atestado" => a.Atestados.First(x => x.Id == DocId) is { } t ? string.Join(" · ", new[] { t.Conselho, t.Clinica }.Where(x => x is not null)) : string.Empty,
+        "atestado" => a.Atestados.First(x => x.Id == Alvo) is { } t ? string.Join(" · ", new[] { t.Conselho, t.Clinica }.Where(x => x is not null)) : string.Empty,
         "declaracao" => _declaracao!.Clinica,
-        "receita" => ComCarimbo(a.Prescricoes.First(x => x.Id == DocId).Conselho),
+        "receita" => ComCarimbo(a.Prescricoes.First(x => x.Id == Alvo).Conselho),
         _ => ComCarimbo(ExamesDaFolha(a).Select(e => e.Conselho).FirstOrDefault(c => c is not null)),
     };
 
     private static string ComCarimbo(string? conselho) => conselho is null ? "Assinatura e carimbo" : $"{conselho} · assinatura e carimbo";
 
     /// <summary>Os exames que vão nesta folha: o pedido escolhido na central (2ª via) ou todos os do atendimento.</summary>
-    private IEnumerable<PedidoDeExameNaTela> ExamesDaFolha(AtendimentoNaTela a) => DocId is { } id ? a.Exames.Where(e => e.Id == id) : a.Exames;
+    private IEnumerable<PedidoDeExameNaTela> ExamesDaFolha(AtendimentoNaTela a) => Alvo is { } id ? a.Exames.Where(e => e.Id == id) : a.Exames;
 
     /// <summary>Os registros da central que são este papel (B34): a receita e o atestado pela origem; o pedido, pelos exames da folha.</summary>
     private IReadOnlyList<DocumentoNaCentral> DaCentral()
@@ -204,8 +217,8 @@ else
         var exames = ExamesDaFolha(a).Select(e => e.Id).ToHashSet();
         return Doc switch
         {
-            "receita" => _central.Where(d => d.Tipo == TipoNaCentral.Receita && d.OrigemId == DocId).ToList(),
-            "atestado" => _central.Where(d => d.Tipo == TipoNaCentral.Atestado && d.OrigemId == DocId).ToList(),
+            "receita" => _central.Where(d => d.Tipo == TipoNaCentral.Receita && d.OrigemId == Alvo).ToList(),
+            "atestado" => _central.Where(d => d.Tipo == TipoNaCentral.Atestado && d.OrigemId == Alvo).ToList(),
             "exames" => _central.Where(d => d.Tipo == TipoNaCentral.PedidoDeExame && d.OrigemId is { } o && exames.Contains(o))
                 .OrderBy(d => d.Numero, StringComparer.Ordinal).ToList(),
             _ => [],

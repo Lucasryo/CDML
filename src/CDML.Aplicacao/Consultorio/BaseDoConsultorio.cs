@@ -77,6 +77,28 @@ public abstract class BaseDoConsultorio(IDadosDoFinanceiro dados, IUsuarioAtual 
         return a.ProfissionalId == eu.Id ? a : throw new SemPermissaoException("Este atendimento é de outro profissional: só quem atendeu escreve nele.");
     }
 
+    /// <summary>
+    /// Documento sem atendimento (Documentos › Novo documento; dono, 20/11/2026): assina o profissional ligado ao usuário (Master e
+    /// Gerente não, GestaoNaoAssina), para um paciente cadastrado. A mesma regra do documento do atendimento vale daí em diante.
+    /// </summary>
+    protected async Task<OrigemDoDocumento> SemAtendimentoAsync(Guid pacienteId, CancellationToken ct)
+    {
+        var eu = await ExigirProfissionalAsync(ct).ConfigureAwait(false);
+        if (!await Dados.ExisteAsync(Dados.Ler<Contraparte>().Where(c => c.Id == pacienteId && c.Tipo == TipoDeContraparte.Paciente), ct).ConfigureAwait(false))
+        {
+            throw new Dominio.Financeiro.RegraVioladaException("Escolha o paciente: busque pelo nome ou cadastre na hora.", "paciente");
+        }
+
+        return OrigemDoDocumento.SemAtendimento(pacienteId, eu.Id);
+    }
+
+    /// <summary>A trilha do documento: no atendimento, quando há; sem atendimento, no paciente.</summary>
+    protected void AuditarDocumento(string acao, OrigemDoDocumento origem, string resumo, string? motivo = null)
+    {
+        ArgumentNullException.ThrowIfNull(origem);
+        Auditar(acao, origem.AtendimentoId is null ? "Paciente" : nameof(AtendimentoClinico), origem.AtendimentoId ?? origem.PacienteId, resumo, motivo);
+    }
+
     /// <summary>O nome que a pessoa usa (social, quando há) e a idade hoje.</summary>
     protected async Task<(string Nome, int? Idade)> PacienteAsync(Guid pacienteId, CancellationToken ct)
     {

@@ -14,7 +14,7 @@
 
 <PageTitle>@Titulo · CDML</PageTitle>
 <CabecalhoDaPagina Titulo="@Titulo" Serve="O documento pronto para imprimir em folha A4. Só o documento vai para o papel."
-                   Voltar="@Volta" RotuloDoVoltar="Voltar ao atendimento" />
+                   Voltar="@Volta" RotuloDoVoltar="@RotuloDaVolta" />
 
 @if (_carregando)
 {
@@ -35,7 +35,7 @@ else
 {
     <div class="declaracao-acoes">
         <Botao Tipo="principal" Icone="arquivo" OnClick="ImprimirAsync" data-acao="imprimir">@(d.Tipo == TipoDeDocumentoClinico.ReceitaDeControleEspecial ? "Imprimir as 2 vias" : "Imprimir")</Botao>
-        <Botao Href="@Volta">Voltar ao atendimento</Botao>
+        <Botao Href="@Volta">@RotuloDaVolta</Botao>
     </div>
     @if (d.Tipo == TipoDeDocumentoClinico.ReceitaDeControleEspecial)
     {
@@ -84,7 +84,10 @@ else
 
     private string Titulo => _d?.Titulo ?? "Documento";
 
-    private string Volta => _d is { } d ? $"consultorio/atendimento/{d.AtendimentoId}" : "consultorio";
+    // Documento sem atendimento (Documentos › Novo documento) volta à tela de documentos.
+    private string Volta => _d is { AtendimentoId: { } at } ? $"consultorio/atendimento/{at}" : _d is not null ? "consultorio/documentos" : "consultorio";
+
+    private string RotuloDaVolta => _d is { AtendimentoId: null } ? "Voltar aos documentos" : "Voltar ao atendimento";
 
     protected override Task OnParametersSetAsync() => CarregarAsync();
 

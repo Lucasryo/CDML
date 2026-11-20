@@ -18,6 +18,9 @@ public interface IDocumentosNaTela
     /// <summary>Campos: Tipo, Titulo, Texto, Especialidade, Cid, Itens.</summary>
     Task<DocumentoEmitido> EmitirAsync(Guid atendimentoId, DocumentoInformado documento, CancellationToken ct = default);
 
+    /// <summary>O mesmo documento sem atendimento (Documentos › Novo documento): laudo, encaminhamento, termo, receita de controle especial.</summary>
+    Task<DocumentoEmitido> EmitirSemAtendimentoAsync(Guid pacienteId, DocumentoInformado documento, CancellationToken ct = default);
+
     /// <summary>Nulo se não existe ou se a pessoa não lê o prontuário.</summary>
     Task<DocumentoClinicoNaTela?> DocumentoAsync(Guid documentoId, CancellationToken ct = default);
 
