@@ -27,6 +27,9 @@ public static class Reimpressao
 
         return item.Tipo switch
         {
+            // Dono, 20/11/2026: o atendimento e a evolução (com os adendos) também saem em folha A4.
+            TipoNoHistorico.Atendimento => $"consultorio/atendimento/{at}/folha",
+            TipoNoHistorico.Evolucao => $"consultorio/atendimento/{at}/folha/evolucao",
             TipoNoHistorico.Prescricao => $"consultorio/imprimir/{at}?doc=receita&id={item.Id}",
             TipoNoHistorico.Atestado => $"consultorio/imprimir/{at}?doc=atestado&id={item.Id}",
             TipoNoHistorico.PedidoDeExame => $"consultorio/imprimir/{at}?doc=exames",

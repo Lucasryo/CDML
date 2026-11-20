@@ -288,8 +288,11 @@ else
                         <Botao Enviar="true" RotuloAoGravar="Emitindo…" data-acao="emitir-atestado">Emitir atestado</Botao>
                     </form>
                 }
-                <div class="linha g-8">
+                <div class="linha linha--quebra g-8">
                     <Botao Tipo="texto" Compacto="true" Icone="arquivo" Href="@($"consultorio/imprimir/{a.Id}?doc=declaracao")" data-acao="declaracao">Declaração de comparecimento</Botao>
+                    @* Dono, 20/11/2026: o atendimento inteiro e a evolução (com os adendos) em folha A4, para imprimir ou salvar em PDF. *@
+                    <Botao Tipo="texto" Compacto="true" Icone="arquivo" Href="@($"consultorio/atendimento/{a.Id}/folha")" data-acao="folha-do-atendimento">Folha do atendimento</Botao>
+                    <Botao Tipo="texto" Compacto="true" Icone="arquivo" Href="@($"consultorio/atendimento/{a.Id}/folha/evolucao")" data-acao="folha-da-evolucao">Evolução em A4</Botao>
                 </div>
             </section>
 

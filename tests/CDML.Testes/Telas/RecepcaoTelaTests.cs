@@ -134,6 +134,24 @@ public class RecepcaoTelaTests : ContextoDasTelas
     }
 
     [Fact]
+    public void D072_o_horario_livre_de_cada_profissional_ja_vem_com_o_tipo_de_atendimento()
+    {
+        // Dossiê D072 (20/11): o médico com um tipo só (Clínica geral) abria o horário sem o tipo; com vários, vem o que ele mais usa.
+        var t = Abrir<Agenda>(x => x.FindAll("button.livre:not(.livre--espera)").Count > 0);
+        var porProfissional = t.FindAll("button.livre:not(.livre--espera)")
+            .GroupBy(b => b.GetAttribute("aria-label")!.Split(" em ")[0]).Select(g => g.Key).Take(4).ToList();
+        porProfissional.Should().NotBeEmpty();
+        foreach (var quem in porProfissional)
+        {
+            NaFila(t, () => t.FindAll("button.livre:not(.livre--espera)").First(b => b.GetAttribute("aria-label")!.StartsWith(quem + " em ", StringComparison.Ordinal)).Click());
+            Esperar(t, () => t.FindAll("#ag-tipo").Count == 1);
+            t.Find("#ag-tipo").GetAttribute("data-valor").Should().NotBeNullOrEmpty($"{quem}: o tipo vem escolhido");
+            NaFila(t, () => t.Find("[data-flutuante=agendar] .flutua__fechar button").Click());
+            Esperar(t, () => t.FindAll("#ag-tipo").Count == 0);
+        }
+    }
+
+    [Fact]
     public void Agendar_pelo_botao_pede_o_profissional_primeiro_e_depois_leva_ao_horario()
     {
         var t = Abrir<Agenda>(x => x.FindAll(".pagina__cab .botao--principal").Count == 1);

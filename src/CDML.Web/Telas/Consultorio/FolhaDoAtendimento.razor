@@ -1,0 +1,183 @@
+@page "/consultorio/atendimento/{Id:guid}/folha/{Parte?}"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(PermissoesDoConsultorio.Atender + "|" + PermissoesDoConsultorio.VerTodos)]
+@using CDML.Aplicacao.Consultorio
+@using CDML.Web.Telas.Consultorio.Documentos
+@inject IConsultorioNaTela Servico
+@inject IConsultorioV8NaTela V8
+@inject IDocumentosNaTela Documentos
+@inject IJSRuntime JS
+@inject ILogger<FolhaDoAtendimento> Log
+@* A folha A4 do atendimento (dono, 20/11/2026): o atendimento inteiro (queixa, sinais, evolução, receitas, exames, atestados,
+   retorno) ou só a evolução com os adendos ("/evolucao"). Imprime e salva em PDF pelo diálogo do navegador; só o documento vai ao
+   papel (recepcao.css @media print). Quem não lê o prontuário não vê nada (o núcleo devolve nulo). O CID só aparece quando o
+   paciente autorizou (o do atestado); o da evolução é do prontuário e não vai à folha. *@
+
+<PageTitle>@Titulo · CDML</PageTitle>
+<CabecalhoDaPagina Titulo="@Titulo" Serve="O atendimento pronto para imprimir em folha A4 ou salvar em PDF. Só o documento vai para o papel."
+                   Voltar="@($"consultorio/atendimento/{Id}")" RotuloDoVoltar="Voltar ao atendimento" />
+
+@if (_carregando)
+{
+    <p class="so-leitor" role="status">Preparando a folha…</p>
+    <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+}
+else if (_falhou)
+{
+    <FalhaAoCarregar Titulo="Falha ao preparar a folha" Texto="O atendimento não foi lido. Nada foi alterado." OnTentarDeNovo="CarregarAsync" />
+}
+else if (_a is not { } a)
+{
+    <EstadoVazio Titulo="Atendimento não encontrado" Texto="Ele não existe, ou é do prontuário de outro profissional.">
+        <Acoes><Botao Href="consultorio">Voltar ao Meu dia</Botao></Acoes>
+    </EstadoVazio>
+}
+else
+{
+    <div class="declaracao-acoes">
+        <Botao Tipo="principal" Icone="arquivo" OnClick="ImprimirAsync" Dica="No diálogo de impressão, escolha &quot;Salvar como PDF&quot; para baixar." data-acao="imprimir">Imprimir ou salvar PDF</Botao>
+        <Botao Href="@($"consultorio/atendimento/{Id}")">Voltar ao atendimento</Botao>
+    </div>
+    <article class="declaracao documento-clinico" aria-label="@Titulo" data-folha="@(SoEvolucao ? "evolucao" : "atendimento")">
+        <header class="declaracao__cab documento-clinico__cab">
+            <Logotipo />
+            <span class="t-12 suave num">@Formato.Data(a.Data)</span>
+        </header>
+        <h2 class="documento-clinico__titulo">@Titulo</h2>
+        <dl class="dados">
+            <dt>Paciente</dt><dd data-paciente>@a.Paciente</dd>
+            @if (a.Idade is { } i) {<dt>Idade</dt><dd>@i anos</dd>}
+            <dt>Profissional</dt><dd>@a.Profissional</dd>
+            <dt>Atendimento</dt><dd>@a.Tipo · @(a.Particular ? "Particular" : a.Convenio) · @Formato.Data(a.Data)</dd>
+        </dl>
+
+        @if (!SoEvolucao)
+        {
+            @if (a.Queixa is { Length: > 0 } q) {<section class="documento-clinico__parte" data-parte="queixa"><h3>Queixa</h3><p>@q</p></section>}
+            @if (Sinais(a.Sinais) is { Length: > 0 } s) {<section class="documento-clinico__parte" data-parte="sinais"><h3>Sinais vitais</h3><p class="num">@s</p></section>}
+        }
+
+        <section class="documento-clinico__parte" data-parte="evolucao">
+            <h3>Evolução</h3>
+            @if (a.Evolucao is { Length: > 0 } ev) {<p class="documento-clinico__texto">@ev</p>} else {<p class="suave">Sem evolução escrita.</p>}
+            @if (CidAutorizado(a) is { } cid) {<p data-cid>CID: <strong>@cid</strong> (autorizado pelo paciente)</p>}
+        </section>
+        @if (a.Adendos.Count > 0)
+        {
+            <section class="documento-clinico__parte" data-parte="adendos">
+                <h3>Adendos</h3>
+                @foreach (var ad in a.Adendos) {<p><span class="t-12 suave num">@Formato.DataHora(ad.Em) · @ad.Autor</span><br />@ad.Texto</p>}
+            </section>
+        }
+
+        @if (!SoEvolucao)
+        {
+            @if (a.Prescricoes.Count > 0)
+            {
+                <section class="documento-clinico__parte" data-parte="receitas">
+                    <h3>Receitas</h3>
+                    @foreach (var p in a.Prescricoes)
+                    {
+                        <ol class="documento-clinico__itens">@foreach (var it in p.Itens) {<li>@it</li>}</ol>
+                        @if (p.Orientacoes is { } o) {<p class="documento-clinico__orientacoes"><span class="forte">Orientações: </span>@o</p>}
+                    }
+                </section>
+            }
+            @if (a.Exames.Count > 0)
+            {
+                <section class="documento-clinico__parte" data-parte="exames">
+                    <h3>Exames pedidos</h3>
+                    <ol class="documento-clinico__itens">@foreach (var e in a.Exames) {<li>@e.Exame@(e.Indicacao is { } ind ? $" — {ind}" : null)</li>}</ol>
+                </section>
+            }
+            @if (a.Atestados.Count > 0)
+            {
+                <section class="documento-clinico__parte" data-parte="atestados">
+                    <h3>Atestados</h3>
+                    <ul>@foreach (var t in a.Atestados) {<li>@(t.Dias == 1 ? "1 dia" : $"{t.Dias} dias") de afastamento · Nº @t.Codigo</li>}</ul>
+                </section>
+            }
+            @if (_retorno is { } r)
+            {
+                <section class="documento-clinico__parte" data-parte="retorno">
+                    <h3>Retorno</h3>
+                    <p>Em @r.EmDias dias: de @Formato.Data(r.APartirDe) até @Formato.Data(r.Prazo).@(r.Orientacao is { } ro ? $" {ro}" : null)</p>
+                </section>
+            }
+        }
+
+        <div class="declaracao__assina">
+            <span class="forte">@a.Profissional</span>
+            <span class="t-12 suave">@(Conselho(a) is { } c ? $"{c} · assinatura e carimbo" : "Assinatura e carimbo")</span>
+        </div>
+        @if (_clinica is { } clinica) {<footer class="declaracao__rodape" data-rodape>@clinica.Rodape</footer>}
+    </article>
+}
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+
+    /// <summary>"evolucao": só a evolução e os adendos; sem nada, o atendimento inteiro.</summary>
+    [Parameter] public string? Parte { get; set; }
+
+    private bool SoEvolucao => string.Equals(Parte, "evolucao", StringComparison.OrdinalIgnoreCase);
+
+    private string Titulo => SoEvolucao ? "Evolução" : "Folha do atendimento";
+
+    private AtendimentoNaTela? _a;
+    private RetornoPedido? _retorno;
+    private ClinicaNoDocumento? _clinica;
+    private bool _carregando = true, _falhou;
+
+    protected override Task OnParametersSetAsync() => CarregarAsync();
+
+    private async Task CarregarAsync()
+    {
+        _carregando = true;
+        _falhou = false;
+        try
+        {
+            // Uma leitura de cada vez (o DbContext é um só por circuito).
+            _a = await Servico.AtendimentoAsync(Id);
+            _clinica = _a is null ? null : await Documentos.ClinicaAsync();
+            _retorno = null;
+            if (_a is not null && !SoEvolucao)
+            {
+                try { _retorno = await V8.RetornoAsync(Id); }
+                catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Folha do atendimento: retorno não lido"); }
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogError(ex, "Folha do atendimento {Id}: não lida", Id);
+            _falhou = true;
+        }
+        finally
+        {
+            _carregando = false;
+        }
+    }
+
+    /// <summary>Os sinais medidos numa linha ("PA 120×80 mmHg · FC 76 bpm · …"); vazio quando nada foi medido.</summary>
+    internal static string Sinais(SinaisVitais s) => string.Join(" · ", new[]
+    {
+        s.PressaoSistolica is { } ps && s.PressaoDiastolica is { } pd ? $"PA {ps}×{pd} mmHg" : null,
+        s.FrequenciaCardiaca is { } fc ? $"FC {fc} bpm" : null,
+        s.Temperatura is { } t ? $"Temp. {t.ToString("0.0", Formato.PtBr)} °C" : null,
+        s.Saturacao is { } sat ? $"SpO₂ {sat}%" : null,
+        s.Peso is { } p ? $"Peso {p.ToString("0.#", Formato.PtBr)} kg" : null,
+        s.Altura is { } al ? $"Altura {al} cm" : null,
+    }.Where(x => x is not null));
+
+    /// <summary>O CID que pode ir ao papel: só o que o paciente autorizou (o do atestado deste atendimento).</summary>
+    private static string? CidAutorizado(AtendimentoNaTela a) => a.Atestados.Select(t => t.Cid).FirstOrDefault(c => !string.IsNullOrWhiteSpace(c));
+
+    /// <summary>O registro no conselho, do que já saiu deste atendimento com ele (receita, atestado ou exame).</summary>
+    private static string? Conselho(AtendimentoNaTela a) =>
+        a.Prescricoes.Select(p => p.Conselho).Concat(a.Atestados.Select(t => t.Conselho)).Concat(a.Exames.Select(e => e.Conselho)).FirstOrDefault(c => c is not null);
+
+    private async Task ImprimirAsync()
+    {
+        try { await JS.InvokeVoidAsync("print"); }
+        catch (JSException) { }
+    }
+}

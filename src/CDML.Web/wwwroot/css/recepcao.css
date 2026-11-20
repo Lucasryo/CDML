@@ -100,7 +100,7 @@
 .declaracao__assina { display: flex; flex-direction: column; gap: var(--esp-4); padding-top: var(--esp-48); }
 .declaracao__assina::before { content: ""; width: var(--larg-280); border-top: var(--traco-1) solid var(--cor-texto); margin-bottom: var(--esp-8); }
 .declaracao__rodape { font: var(--tipo-meta); color: var(--cor-texto-suave); }
-.declaracao-acoes { display: flex; gap: var(--esp-8); margin-bottom: var(--esp-24); }
+.declaracao-acoes { display: flex; flex-wrap: wrap; gap: var(--esp-8); margin-bottom: var(--esp-24); } /* no celular os botões descem em vez de sair da barra */
 /* Prévia do documento na tela (decisão do dono, 19/11, telas-grandes.md): a folha A4 em tamanho real, centrada sobre o
    cinza claro, com a sombra de papel; as ações (Imprimir, 2ª via) numa barra presa no topo. Só na tela: no papel valem
    as regras de impressao-a4.css. */

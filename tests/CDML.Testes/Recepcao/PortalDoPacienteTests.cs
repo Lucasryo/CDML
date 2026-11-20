@@ -107,8 +107,8 @@ public class PortalDoPacienteTests
         (await portal.TrocarSenhaAsync(entrou.Sessao.AcessoId, c.SenhaA, c.SenhaA, c.SenhaA)).Campo.Should().Be("nova", "não pode repetir a provisória");
         (await portal.TrocarSenhaAsync(entrou.Sessao.AcessoId, c.SenhaA, "curta", "curta")).Campo.Should().Be("nova");
         (await portal.TrocarSenhaAsync(entrou.Sessao.AcessoId, c.SenhaA, "Minha frase de sol 2026", "Outra frase")).Campo.Should().Be("confirmacao");
-        (await portal.TrocarSenhaAsync(entrou.Sessao.AcessoId, "nao-e-a-atual", "Minha frase de sol 2026", "Minha frase de sol 2026")).Campo.Should().Be("atual");
-        var trocou = await portal.TrocarSenhaAsync(entrou.Sessao.AcessoId, c.SenhaA, "Minha frase de sol 2026", "Minha frase de sol 2026");
+        // Primeiro acesso (D081): a provisória acabou de abrir a sessão; a tela não pede a senha atual de novo.
+        var trocou = await portal.TrocarSenhaAsync(entrou.Sessao.AcessoId, null, "Minha frase de sol 2026", "Minha frase de sol 2026");
         trocou.Sucesso.Should().BeTrue(trocou.Mensagem);
         trocou.Valor!.TrocarSenha.Should().BeFalse();
         (await portal.SessaoAsync(entrou.Sessao.AcessoId, entrou.Sessao.Carimbo)).Should().BeNull("a senha mudou: a sessão antiga cai");
@@ -159,10 +159,13 @@ public class PortalDoPacienteTests
         var c = await CenarioAsync();
         await using var a = c.A;
         var portal = a.Servico<IServicoDoPortalDoPaciente>();
-        var entrou = await portal.EntrarAsync(c.UsuarioA, c.SenhaA);
-        entrou.Sessao.Should().NotBeNull();
+        var primeiro = await portal.EntrarAsync(c.UsuarioA, c.SenhaA);
+        (await portal.TrocarSenhaAsync(primeiro.Sessao!.AcessoId, null, "Minha frase de sol 2026", "Minha frase de sol 2026")).Sucesso.Should().BeTrue();
+        var entrou = await portal.EntrarAsync(c.UsuarioA, "Minha frase de sol 2026");
+        entrou.Sessao!.TrocarSenha.Should().BeFalse("a troca comum, depois do primeiro acesso, pede a senha atual");
+        (await portal.TrocarSenhaAsync(entrou.Sessao.AcessoId, "nao-e-a-atual", "Outra frase de lua 2026", "Outra frase de lua 2026")).Campo.Should().Be("atual");
 
-        for (var i = 1; i < 5; i++)
+        for (var i = 2; i < 5; i++)
         {
             (await portal.TrocarSenhaAsync(entrou.Sessao!.AcessoId, $"Errada!Senha{i:0000}", "Minha frase de sol 2026", "Minha frase de sol 2026")).Campo.Should().Be("atual");
         }
@@ -170,7 +173,7 @@ public class PortalDoPacienteTests
         (await portal.TrocarSenhaAsync(entrou.Sessao!.AcessoId, "Errada!Senha0005", "Minha frase de sol 2026", "Minha frase de sol 2026")).Mensagem
             .Should().Be(ServicoDoPortalDoPaciente.FraseDoBloqueio);
         (await portal.SessaoAsync(entrou.Sessao.AcessoId, entrou.Sessao.Carimbo)).Should().BeNull("ao bloquear, a sessão aberta cai");
-        (await portal.TrocarSenhaAsync(entrou.Sessao.AcessoId, c.SenhaA, "Minha frase de sol 2026", "Minha frase de sol 2026")).Sucesso.Should().BeFalse("bloqueado, nem a senha certa troca");
+        (await portal.TrocarSenhaAsync(entrou.Sessao.AcessoId, "Minha frase de sol 2026", "Outra frase de lua 2026", "Outra frase de lua 2026")).Sucesso.Should().BeFalse("bloqueado, nem a senha certa troca");
     }
 
     [FatoComBanco]

@@ -11,6 +11,7 @@
 @inject Notificacoes Notificacoes
 @inject NavigationManager Nav
 @inject ILogger<MeuDia> Log
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
 @* Meu dia (v7, design/v7/direcao.md §c): o herói com o próximo paciente (Chamar e Atender), o "Hoje" em números, a linha do
    tempo do dia (a mesma da mesa da secretária, só com a raia do profissional) e a lista do dia inteiro. Chamar põe o
    primeiro nome e a sala no painel da TV; Atender abre a tela do atendimento. Só os pacientes deste profissional, sem valor. *@
@@ -61,8 +62,8 @@
                     <div class="consultorio-heroi__acoes">
                         @if (p.Situacao == SituacaoDoAtendimentoClinico.Aguardando)
                         {
-                            <Botao Tipo="principal" Icone="sino" OnClick="() => ChamarAsync(p)" RotuloAoGravar="Chamando…" Desabilitado="@(!p.DoUsuario)" Dica="@(p.DoUsuario ? null : BloqueioDeAtender(p))" data-acao="chamar-proximo">Chamar</Botao>
-                            <Botao OnClick="() => AtenderAsync(p)" RotuloAoGravar="Abrindo…" Desabilitado="@(BloqueioDeAtender(p) is not null)" Dica="@BloqueioDeAtender(p)" data-acao="atender-proximo">Atender</Botao>
+                            <Botao MotivoVisivel="false" Tipo="principal" Icone="sino" OnClick="() => ChamarAsync(p)" RotuloAoGravar="Chamando…" Desabilitado="@(!p.DoUsuario)" Dica="@(p.DoUsuario ? null : BloqueioDeAtender(p))" data-acao="chamar-proximo">Chamar</Botao>
+                            <Botao MotivoVisivel="false" OnClick="() => AtenderAsync(p)" RotuloAoGravar="Abrindo…" Desabilitado="@(BloqueioDeAtender(p) is not null)" Dica="@BloqueioDeAtender(p)" data-acao="atender-proximo">Atender</Botao>
                         }
                         else if (p.Situacao == SituacaoDoAtendimentoClinico.EmAtendimento)
                         {
@@ -70,7 +71,7 @@
                         }
                         else
                         {
-                            <Botao Tipo="principal" OnClick="() => AtenderAsync(p)" RotuloAoGravar="Abrindo…" Desabilitado="@(BloqueioDeAtender(p) is not null)" Dica="@BloqueioDeAtender(p)" data-acao="atender-proximo">Atender</Botao>
+                            <Botao MotivoVisivel="false" Tipo="principal" OnClick="() => AtenderAsync(p)" RotuloAoGravar="Abrindo…" Desabilitado="@(BloqueioDeAtender(p) is not null)" Dica="@BloqueioDeAtender(p)" data-acao="atender-proximo">Atender</Botao>
                             <Botao Tipo="texto" Icone="sino" OnClick="() => ChamarAsync(p)" RotuloAoGravar="Chamando…" Desabilitado="@(!p.DoUsuario)" data-acao="chamar-de-novo">Chamar de novo</Botao>
                         }
                     </div>
@@ -91,6 +92,14 @@
                     else if (atrasado is null)
                     {
                         <p class="destaque__apoio" data-a-chegar>Nenhum paciente a chegar hoje.</p>
+                    }
+                    @* Dono, 20/11/2026: o médico não depende da recepção marcar "Chegou" nem é travado por pagamento: o Atender registra
+                       a chegada (a cobrança é da recepção; aqui só a nota "A receber na recepção"). *@
+                    @if (Assina && (atrasado ?? aChegar) is { } proximoSemChegada)
+                    {
+                        <div class="consultorio-heroi__acoes">
+                            <Botao Tipo="principal" OnClick="() => AtenderSemChegadaAsync(proximoSemChegada.Agendamento)" RotuloAoGravar="Abrindo…" data-acao="atender-sem-chegada">Atender @PrimeiroNome(proximoSemChegada.Agendamento.Paciente)</Botao>
+                        </div>
                     }
                 }
             </section>
@@ -120,7 +129,7 @@
                 <td class="num">@(d.Agendamento.SemHorario ? "—" : RotulosDaRecepcao.Hora(d.Agendamento.Inicio))</td>
                 <td class="col-folga"><Celula Sub="@(d.Linha is { } apoio ? ApoioDe(apoio) : null)"><span class="forte" data-paciente>@d.Agendamento.Paciente</span></Celula></td>
                 <td>@RotulosDaRecepcao.Tipo(d.Agendamento.Tipo) · @(d.Agendamento.ConvenioId is null ? "Particular" : d.Agendamento.Convenio)</td>
-                <td><span class="linha g-8"><Selo Texto="@Situacao(d)" Tipo="@Tom(d)" />@if (d.Linha?.Classificacao is { } risco) {<span data-risco="@risco"><Selo Texto="@RotulosDaTriagem.Rotulo(risco)" Tipo="@RotulosDaTriagem.Tom(risco)" /></span>}</span></td>
+                <td><span class="linha g-8"><Selo Texto="@Situacao(d)" Tipo="@Tom(d)" />@if (d.Linha?.Classificacao is { } risco) {<span data-risco="@risco"><Selo Texto="@RotulosDaTriagem.Rotulo(risco)" Tipo="@RotulosDaTriagem.Tom(risco)" /></span>}@if (d.Agendamento.AReceber) {<span class="t-12 suave" data-a-receber>A receber na recepção</span>}</span></td>
                 <td class="consultorio-acoes">
                     @if (d.Linha is { DoUsuario: false } alheia)
                     {
@@ -142,6 +151,12 @@
                                 @if (l.AtendimentoId is { } id) {<Botao Compacto="true" Tipo="texto" Href="@($"consultorio/atendimento/{id}")" data-acao="ver">Ver</Botao>}
                                 break;
                         }
+                    }
+                    else if (Assina && d.Agendamento.Aberto)
+                    {
+                        @* Ainda não chegou: o Chamar e o Atender do médico registram a chegada (pago ou não; a cobrança é da recepção). *@
+                        <Botao Compacto="true" Icone="sino" OnClick="() => ChamarSemChegadaAsync(d.Agendamento)" RotuloAoGravar="Chamando…" data-acao="chamar-sem-chegada">Chamar</Botao>
+                        <Botao Compacto="true" Tipo="texto" OnClick="() => AtenderSemChegadaAsync(d.Agendamento)" RotuloAoGravar="Abrindo…" data-acao="atender-sem-chegada">Atender</Botao>
                     }
                 </td>
             </Linha>
@@ -223,6 +238,35 @@
             _ => p.EsperaEmMinutos < 1 ? "chegou agora" : $"chegou há {p.EsperaEmMinutos} min",
         };
         return string.Join(" · ", new[] { quando, p.Tipo, p.Particular ? "Particular" : p.Convenio, p.Prioridades.Count > 0 ? string.Join(", ", p.Prioridades) : null }.Where(x => !string.IsNullOrEmpty(x)));
+    }
+
+    /// <summary>Quem assina: o profissional de saúde que não é da gestão (Master e Gerente veem todos e não atendem; GestaoNaoAssina).</summary>
+    private bool Assina => Usuario.Pode(CDML.Aplicacao.Consultorio.PermissoesDoConsultorio.Atender) && !Usuario.Pode(CDML.Aplicacao.Consultorio.PermissoesDoConsultorio.VerTodos);
+
+    private static string PrimeiroNome(string nome) => nome.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? nome;
+
+    /// <summary>Atender quem ainda não chegou: o núcleo registra a chegada e abre o atendimento.</summary>
+    private async Task AtenderSemChegadaAsync(AgendamentoNaTela a)
+    {
+        var r = await Servico.IniciarAsync(a.AgendamentoId);
+        if (r.Ok && r.Id is { } id)
+        {
+            Notificacoes.Sucesso($"Chegada registrada: {a.Paciente}.");
+            Nav.NavigateTo($"consultorio/atendimento/{id}");
+            return;
+        }
+
+        Notificacoes.Erro(r.FraseSemCampo);
+        await CarregarAsync();
+    }
+
+    /// <summary>Chamar quem ainda não chegou (está na sala de espera sem a recepção ter marcado): registra a chegada e chama.</summary>
+    private async Task ChamarSemChegadaAsync(AgendamentoNaTela a)
+    {
+        var r = await Servico.ChamarAsync(a.AgendamentoId);
+        if (r.Resultado.Ok) Notificacoes.Sucesso(r.Chamada is { } c ? $"{c.NomeNoPainel} chamado para {c.Sala}. O painel da TV já mostra." : r.Resultado.Mensagem);
+        else Notificacoes.Erro(r.Resultado.FraseSemCampo);
+        await CarregarAsync();
     }
 
     private async Task ChamarAsync(LinhaDaFilaDoConsultorio l)

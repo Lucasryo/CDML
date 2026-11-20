@@ -365,7 +365,6 @@ public interface IServicoDoAtendimento
     Task<Resultado> IniciarAtendimentoAsync(Guid agendamentoId, CancellationToken ct = default);
 
     /// <summary>"Liberar sem pagamento" (rodada v13): o particular que ainda não pagou pode ser chamado e atendido; campo "motivo".</summary>
-    Task<Resultado> LiberarSemPagamentoAsync(Guid agendamentoId, string? motivo, CancellationToken ct = default);
 
     /// <summary>
     /// Atendido. No convênio, o rascunho da guia nasce no faturamento no MESMO salvamento; se o rascunho não puder ser criado,
