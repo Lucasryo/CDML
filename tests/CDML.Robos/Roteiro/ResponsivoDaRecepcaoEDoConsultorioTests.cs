@@ -27,6 +27,8 @@ public sealed class ResponsivoDaRecepcaoEDoConsultorioTests(AmbienteDosRobos amb
         ("pacientes-detalhe", "recepcao", "/recepcao/pacientes", "main tbody tr[data-linha]"),
         ("caixa-do-balcao", "recepcao", "/recepcao/caixa", null),
         ("salas-e-painel", "recepcao", "/recepcao/salas", null),
+        ("exames-em-parceria", "recepcao", "/recepcao/exames-em-parceria", null),
+        ("busca", "recepcao", "/recepcao", "[data-acao=busca-movel]:visible, .comando-gatilho:visible"),
         ("recados-e-pendencias", "recepcao", "/recepcao/pendencias", null),
         ("recados", "recepcao", "/recados", null),
         ("pacientes-ficha", "recepcao", "/recepcao/pacientes", "main tbody tr[data-linha] ;; .sobreposto [data-acao=abrir-ficha]"),
