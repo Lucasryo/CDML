@@ -52,7 +52,7 @@ public sealed class PreviaECapturas
         var endereco = await File.ReadAllTextAsync(Estado("endereco.txt"));
         var provisoria = (await File.ReadAllTextAsync(Estado("provisoria.txt"))).Trim();
         using var playwright = await Playwright.CreateAsync();
-        await using var navegador = await playwright.Chromium.LaunchAsync(new() { Headless = true });
+        await using var navegador = await playwright.Chromium.LaunchAsync(new() { Headless = true, Args = ["--lang=pt-BR"] });
         await using var contexto = await navegador.NewContextAsync(new() { BaseURL = endereco.Trim(), Locale = "pt-BR" });
         var pagina = await contexto.NewPageAsync();
         // Guarda a chave do aplicativo assim que ela aparece: com ela, a captura entra de novo se a sessão vencer.
@@ -98,7 +98,7 @@ public sealed class PreviaECapturas
             .Split(',', StringSplitOptions.RemoveEmptyEntries).Select(x => int.Parse(x.Trim(), CultureInfo.InvariantCulture)).ToList();
 
         using var playwright = await Playwright.CreateAsync();
-        await using var navegador = await playwright.Chromium.LaunchAsync(new() { Headless = true });
+        await using var navegador = await playwright.Chromium.LaunchAsync(new() { Headless = true, Args = ["--lang=pt-BR"] });
         var resumo = new StringBuilder();
         var falhas = new List<string>();
         foreach (var largura in larguras)
@@ -196,7 +196,7 @@ public sealed class PreviaECapturas
             .Split(',', StringSplitOptions.RemoveEmptyEntries).Select(x => int.Parse(x.Trim(), CultureInfo.InvariantCulture)).ToList();
         var linhas = new StringBuilder("tela\tcaminho\tperfil\tlargura\tproblema\tdetalhe\tcaptura\n");
         using var playwright = await Playwright.CreateAsync();
-        await using var navegador = await playwright.Chromium.LaunchAsync(new() { Headless = true });
+        await using var navegador = await playwright.Chromium.LaunchAsync(new() { Headless = true, Args = ["--lang=pt-BR"] });
         foreach (var perfil in perfis)
         {
             foreach (var largura in larguras)
