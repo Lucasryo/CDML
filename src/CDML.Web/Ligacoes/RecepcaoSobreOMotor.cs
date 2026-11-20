@@ -30,14 +30,15 @@ public sealed class PacientesSobreOMotor(IServicoDePacientes servico, IServicoDe
     public async Task<ResultadoDaAcao> SalvarAsync(Guid? pacienteId, DadosDoPaciente dados, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(dados);
-        if (Traducao.Faltando((string.IsNullOrWhiteSpace(dados.Nome), "Nome", "Informe o nome completo, como no documento.")) is { } falta) return falta;
+        // D036 (dossiê 6): sem o nome, o serviço confere o resto da ficha mesmo assim e recusa tudo junto (nada grava). Antes, a
+        // tela parava no nome e o e-mail errado só aparecia no clique seguinte.
         if (pacienteId is { } id)
         {
             return DaRecepcao.Traduzir(await servico.AlterarAsync(id, dados, ct), "Ficha salva.", Campos, id);
         }
 
         var r = await servico.CadastrarAsync(dados, ct);
-        return DaRecepcao.Traduzir(r, $"Paciente cadastrado: {dados.Nome.Trim()}.", Campos, r.Valor);
+        return DaRecepcao.Traduzir(r, $"Paciente cadastrado: {dados.Nome?.Trim()}.", Campos, r.Valor);
     }
 
     public async Task<ResultadoDaAcao> IncluirCarteirinhaAsync(Guid pacienteId, Guid? convenioId, string? numero, DateOnly? validade, CancellationToken ct = default)

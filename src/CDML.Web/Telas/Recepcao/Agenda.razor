@@ -165,6 +165,12 @@
                                   Dica="@(g.Sugerido ? "O próximo horário livre. Troque se o paciente preferir." : _livres.Count == 0 && g.ProfissionalId is not null && g.Data is not null ? "Nenhum horário livre neste dia: use Achar horário, outro dia ou o encaixe." : null)" />
                 }
             </div>
+            @if (FeriadoQueImpede() is { } feriadoDoForm && g.Data is { } diaDoFeriado)
+            {
+                @* D064 (dossiê 6): no feriado, o botão de marcar fica desligado com o motivo, e o atalho leva ao dia seguinte. *@
+                <Aviso Tipo="atencao" data-feriado-no-formulario>@($"{diaDoFeriado:dd/MM} é feriado ({feriadoDoForm}): a clínica não atende. Escolha outro dia.")
+                    <Botao Tipo="texto" Compacto="true" OnClick="() => TrocarDataAsync(diaDoFeriado.AddDays(1))" data-acao="dia-seguinte">@($"Ir para {diaDoFeriado.AddDays(1):dd/MM}")</Botao></Aviso>
+            }
             <div class="linha linha--quebra g-16">
                 @if (!g.Serie) {<label class="marca"><input type="checkbox" checked="@g.Encaixe" @onchange="e => TrocarEncaixe(e.Value is true)" data-encaixe />É encaixe (fora da grade ou por cima de outro horário)</label>}
                 @if (!g.Encaixe && Usuario.Pode(P.Agendar)) {<label class="marca"><input type="checkbox" checked="@g.Serie" @onchange="e => TrocarSerie(e.Value is true)" data-serie />Repetir (série de sessões)</label>}
@@ -243,7 +249,8 @@
         else
         {
             <Botao OnClick="() => _form = null">Cancelar</Botao>
-            <Botao Tipo="principal" OnClick="MarcarAsync" RotuloAoGravar="@(_form is { Serie: true, Previa: null } ? "Conferindo…" : "Marcando…")" data-acao="salvar-agendamento">@RotuloDoMarcar()</Botao>
+            <Botao Tipo="principal" OnClick="MarcarAsync" RotuloAoGravar="@(_form is { Serie: true, Previa: null } ? "Conferindo…" : "Marcando…")"
+                   Desabilitado="@(FeriadoQueImpede() is not null)" Dica="@(FeriadoQueImpede() is not null ? "Feriado: a clínica não atende. Escolha outro dia." : null)" data-acao="salvar-agendamento">@RotuloDoMarcar()</Botao>
         }
     </Rodape>
 </Flutuante>
@@ -1636,9 +1643,27 @@
         f.Previa = null;
     }
 
+    /// <summary>O feriado no dia escolhido no formulário (D064): da grade já lida quando é o mesmo dia; senão, lido uma vez.</summary>
+    private string? _feriadoDoForm;
+
+    /// <summary>O feriado que impede marcar: só na marcação de um dia (a série pula sozinha o dia que não cabe).</summary>
+    private string? FeriadoQueImpede() => _form is { Serie: false, Marcada: null, AReceber: null } ? _feriadoDoForm : null;
+
+    private async Task LerFeriadoDoFormAsync()
+    {
+        _feriadoDoForm = null;
+        if (_form?.Data is not { } d) return;
+        if (_gradeDoDia.Dado is { } gd && gd.Inicio == d && gd.Fim == d) { _feriadoDoForm = gd.Feriado; return; }
+        try { _feriadoDoForm = (await Marcacao.GradeDoDiaAsync(d, _form.ProfissionalId)).Feriado; }
+#pragma warning disable CA1031 // sem a leitura, o botão fica ligado e o serviço recusa o feriado com a frase no campo Dia
+        catch (Exception ex) { Log.LogWarning(ex, "Agenda: feriado do dia do formulário não lido"); }
+#pragma warning restore CA1031
+    }
+
     private async Task LerLivresAsync()
     {
         _livres = [];
+        await LerFeriadoDoFormAsync();
         if (_form is not { ProfissionalId: { } p, Data: { } d } f) return;
         try { _livres = await Marcacao.LivresDoDiaAsync(p, d, f.TipoId); }
 #pragma warning disable CA1031 // sem a lista, o campo diz que não há horário livre; o encaixe continua possível
