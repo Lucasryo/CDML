@@ -537,3 +537,8 @@ html { -webkit-tap-highlight-color: transparent; text-size-adjust: 100%; -webkit
   .grafico .grafico__eixo--valor:not(.grafico__eixo--topo), .grafico .grafico__eixo--salta { display: none; }
   .grafico .grafico__eixo--topo { text-anchor: start; }
 }
+
+/* Ficha › Atendimentos no celular: data, título e selo quebram em linhas em vez de espremer; o selo desce inteiro. */
+@media (max-width: 767px) {
+  .ficha-lista__linha { flex-wrap: wrap; }
+}

@@ -193,3 +193,6 @@
 /* D031 (dossiê, 20/11): na trilha do atendimento o nome da etapa sai inteiro ("Documentos", não "Document…"); quem encolhe e
    quebra é a frase de apoio ao lado ("receita, atestado, exame"). */
 .atendimento-grade .trilha-viva .etapa__rot { flex: none; overflow: visible; text-overflow: clip; }
+
+/* Ficha › Atendimentos: o selo do pagamento (o mesmo da Agenda) fica inteiro, nunca cortado nem com reticências. */
+.ficha-lista__linha > [data-pagamento] { flex: none; min-width: max-content; }

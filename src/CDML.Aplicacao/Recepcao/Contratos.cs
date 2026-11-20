@@ -429,6 +429,12 @@ public interface IConsultasDaRecepcao
 
     /// <summary>O que pede ação, com o filtro dos horários.</summary>
     Task<ListaFiltrada<AgendamentoNaTela>> PedemAcaoAsync(FiltroDaAgenda filtro, CancellationToken ct = default);
+
+    /// <summary>
+    /// Recepcao.Ver ou atender. Os horários de um paciente, como a agenda os mostra, com o estado do pagamento do particular (o mesmo da
+    /// Recepção do dia e da Agenda: recebimento do balcão e saldo da conta do atendimento). A ficha › Atendimentos lê daqui.
+    /// </summary>
+    Task<IReadOnlyList<AgendamentoNaTela>> DoPacienteAsync(Guid pacienteId, CancellationToken ct = default);
 }
 
 // ═════════════ Fila do dia, chamada e painel ═════════════

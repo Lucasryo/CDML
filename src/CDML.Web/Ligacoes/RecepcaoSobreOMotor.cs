@@ -163,6 +163,8 @@ public sealed class AgendaSobreOMotor(IServicoDaAgenda agenda, IServicoDoAtendim
 
     public Task<IReadOnlyList<AgendamentoNaTela>> PedemAcaoAsync(CancellationToken ct = default) => consultas.PedemAcaoAsync(ct);
 
+    public Task<IReadOnlyList<AgendamentoNaTela>> DoPacienteAsync(Guid pacienteId, CancellationToken ct = default) => consultas.DoPacienteAsync(pacienteId, ct);
+
     public Task<ListaFiltrada<AgendamentoNaTela>> PedemAcaoAsync(FiltroDaAgenda filtro, CancellationToken ct = default) => consultas.PedemAcaoAsync(filtro, ct);
 
     public Task<FilaDoDia> FilaAsync(DateOnly data, FiltroDaAgenda filtro, CancellationToken ct = default) => consultas.FilaAsync(data, filtro, ct);
