@@ -32,7 +32,9 @@
 <CabecalhoDaPagina Titulo="Recepção" Serve="A mesa do dia: como está cada profissional (chegou, atrasou, avisou, em pausa) e quem espera por ele; o imprevisto do profissional com os pacientes afetados; a fila (quem está marcado, quem chegou e espera na ordem sugerida pela prioridade legal, quem está em atendimento e quem já foi); e a linha do tempo com os horários livres para encaixe.">
     <Navegacao>
         <Botao Tipo="icone" Compacto="true" Icone="esquerda" OnClick="() => IrParaDiaAsync(_dia.AddDays(-1))" RotuloAcessivel="Dia anterior" data-acao="dia-anterior" />
-        <h2 class="pagina__nav-dia" data-dia>@RotulosDaRecepcao.DiaDaSemana(_dia)@if (_dia == Relogio.Hoje) {<span class="pagina__nav-hora"><span class="so-leitor">, agora são</span> · @Formato.Hora(Relogio.Agora)</span>}</h2>
+        @* D045 (dossiê, 20/11): só o dia. A hora parada ("agora são · 22:06" que não andava) mentia, e o texto do leitor de tela
+           aparecia solto em 1920; o relógio do aparelho já diz a hora, e a espera de cada paciente vem em minutos na lista. *@
+        <h2 class="pagina__nav-dia" data-dia>@RotulosDaRecepcao.DiaDaSemana(_dia)</h2>
         <Botao Tipo="icone" Compacto="true" Icone="direita" OnClick="() => IrParaDiaAsync(_dia.AddDays(1))" RotuloAcessivel="Próximo dia" data-acao="dia-seguinte" />
         @if (_dia != Relogio.Hoje) {<Botao Tipo="texto" Compacto="true" OnClick="() => IrParaDiaAsync(Relogio.Hoje)" data-acao="dia-hoje">Hoje</Botao>}
     </Navegacao>

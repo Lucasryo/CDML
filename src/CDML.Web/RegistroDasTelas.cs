@@ -23,6 +23,7 @@ public static class RegistroDasTelas
     {
         servicos.TryAddScoped<Dialogos>();
         servicos.TryAddScoped<Notificacoes>();
+        servicos.TryAddScoped<CDML.Web.Moldura.TituloDaTela>();
         // O último acesso ao portal gerado, só na memória da conexão, para a folha A4 imprimir a senha provisória.
         servicos.TryAddScoped<Telas.Recepcao.Portal.CofreDaFolhaDeAcesso>();
         servicos.TryAddScoped<Telas.Financeiro.MemoriaDaDmed>();

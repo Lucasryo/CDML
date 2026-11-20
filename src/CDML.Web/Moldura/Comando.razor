@@ -17,7 +17,7 @@
         <button type="button" class="veu" tabindex="-1" aria-label="Fechar" @onclick="FecharAsync"></button>
         <div class="comando__caixa" role="dialog" aria-modal="true" aria-label="Ir para ou fazer" data-mov-caixa="paleta">
             <div class="comando__busca"><Icone Nome="busca" /><input type="text" aria-label="Digite o que procura" placeholder="@(BuscaPacientes ? "Paciente, tela ou ação…" : "Ir para uma tela ou fazer uma ação…")"
-                value="@_termo" @oninput="e => DigitarAsync(e.Value?.ToString())" data-foco /><kbd>Esc</kbd></div>
+                value="@_termo" @oninput="e => DigitarAsync(e.Value?.ToString())" data-foco /><kbd>Esc</kbd>@* D024: no celular a busca é tela cheia, sem Esc nem fora para tocar; o "Fechar" aparece só lá. *@<button type="button" class="comando__fechar botao botao--texto" @onclick="FecharAsync" data-acao="fechar-busca">Fechar</button></div>
             <div class="comando__lista" role="listbox" aria-label="Resultados">
                 @foreach (var grupo in _visiveis.GroupBy(v => v.Grupo))
                 {

@@ -7,6 +7,8 @@
    com ela (docs/design-system/listas.md, "Tela fixa que não é lista").
    A tecla N aperta a ação principal das Acoes (Agendar, Novo paciente, Nova guia): cdml.js procura o botão principal
    dentro de [data-acoes-da-pagina]; com zero ou mais de um, a tecla não faz nada. *@
+@inject CDML.Web.Moldura.TituloDaTela TituloDaTela
+@inject NavigationManager NavDoTitulo
 <div class="pagina__cab">
     @if (Recado)
     {
@@ -24,6 +26,9 @@
 </div>
 
 @code {
+    /// <summary>D023: o título desta tela vai para a barra de cima do celular (TituloDaTela).</summary>
+    protected override void OnParametersSet() => TituloDaTela.Definir(CDML.Web.Moldura.TituloDaTela.Caminho(NavDoTitulo.Uri), Titulo);
+
     [Parameter, EditorRequired] public string Titulo { get; set; } = string.Empty;
     [Parameter, EditorRequired] public string Serve { get; set; } = string.Empty;
     [Parameter] public RenderFragment? Acoes { get; set; }
