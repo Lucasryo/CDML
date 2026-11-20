@@ -14,6 +14,7 @@
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject Notificacoes Notificacoes
 @inject Dialogos Dialogos
+@inject IServiceProvider Servicos
 @inject IBalcaoNaTela Balcao
 @inject ILogger<Agenda> Log
 @inject NavigationManager Nav
@@ -82,6 +83,13 @@
 @* ───────────── Agendar, encaixar e marcar série ───────────── *@
 @* Agendar no pop-out grande (telas-grandes.md; item 2 da auditoria de UX): à esquerda QUEM (paciente, profissional, tipo e o
    preparo), à direita QUANDO e COMO (dia, horário, encaixe ou série, convênio, observação). Nada fica abaixo da dobra em 1366. *@
+<Flutuante Aberto="_comprovanteAoMarcar is not null && _form is null" OnFechar="() => _comprovanteAoMarcar = null" Id="comprovante-ao-marcar" Tipo="modal modal--dialogo"
+           Titulo="Recebido" Subtitulo="@(_comprovanteAoMarcar?.Paciente is { } quem ? $"{quem}: agendado e pago." : "Agendado e pago.")">
+    <ChildContent><p class="t-12 suave">O comprovante também fica no Caixa do balcão.</p></ChildContent>
+    <Rodape><Botao OnClick="() => _comprovanteAoMarcar = null">Fechar</Botao>
+        <Botao Tipo="principal" Icone="arquivo" Href="@($"recepcao/comprovante/{_comprovanteAoMarcar?.Id}")" data-acao="imprimir-comprovante">Imprimir o comprovante</Botao></Rodape>
+</Flutuante>
+
 <Flutuante Aberto="_form is not null" OnFechar="() => _form = null" Id="agendar" Tipo="modal modal--acao modal--detalhe" Titulo="@TituloDoFormulario()"
            Subtitulo="@SubtituloDoFormulario()">
     <Miniatura><Icone Nome="calendario" /></Miniatura>
@@ -94,7 +102,7 @@
         {
             @* "Receber agora": o recebimento do balcão EMBUTIDO no mesmo pop-out (um por vez); o pé dele substitui o do Agendar. *@
             <ReceberNoBalcao AgendamentoId="@cobE.AgendamentoId" Paciente="@fe.Paciente" Embutido="true" RotuloDaAcao="@(t => $"Receber {t}")"
-                             RotuloDoCancelar="Receber na chegada" OnRecebido="RecebidoAoMarcarAsync" OnFechar="() => _form = null" />
+                             RotuloDoCancelar="A receber no dia" OnComprovante="id => _comprovanteAoMarcar = (id, fe.Paciente)" OnRecebido="RecebidoAoMarcarAsync" OnFechar="() => _form = null" />
         }
         else if (_form is { AReceber: { Pacote: { } pacote } } fp)
         {
@@ -114,13 +122,17 @@
                     @foreach (var item in cob.Itens) {<dt>@item.Descricao</dt><dd class="num">@Formato.Dinheiro(item.Valor)</dd>}
                     @if (cob.Itens.Count == 0) {<dt>@cob.Referente</dt><dd class="num">@Formato.Dinheiro(cob.ValorSugerido ?? 0m)</dd>}
                 </dl>
+                @* Dono, 20/11: uma escolha só, explícita, no pé: "Pago agora" (a forma em pílulas, no recebimento embutido) ou "A receber
+                   no dia" (a conta prevista já está em Contas a receber, vencendo no dia). Caixa fechado: o "Pago agora" diz por quê. *@
+                <p class="t-12 suave" data-a-receber-no-dia>A receber no dia: a conta fica em Contas a receber, vencendo em @Formato.Data(fc.Data!.Value).</p>
+                @if (cob.CaixaDeOutroDia is { } diaDoCaixa && cob.Impedimento is null)
+                {
+                    @* D073: "Pago agora" entraria num caixa esquecido aberto de outro dia: diz antes. *@
+                    <Aviso Tipo="atencao" data-caixa-de-outro-dia>Caixa de @diaDoCaixa.ToString("dd/MM") ainda aberto: "Pago agora" entra nele. <a href="recepcao/caixa?acao=fechar">Fechar e abrir o de hoje</a>.</Aviso>
+                }
                 @if (cob.Impedimento is not null)
                 {
-                    <Aviso Tipo="atencao" data-caixa-fechado>Para receber agora, abra o seu caixa do balcão (<a href="recepcao/caixa">Caixa do balcão</a>). Sem ele, fica "A receber" e se recebe na chegada.</Aviso>
-                }
-                else
-                {
-                    <p class="t-12 suave">Sem receber agora, fica "A receber" e se recebe na chegada. Marcar nunca depende do pagamento.</p>
+                    <Aviso Tipo="atencao" data-caixa-fechado>Para "Pago agora", abra o seu caixa do balcão (<a href="recepcao/caixa">Caixa do balcão</a>).</Aviso>
                 }
             </div>
         }
@@ -246,14 +258,15 @@
         {
             <Botao Tipo="principal" OnClick="() => _form = null" data-acao="fechar-confirmacao">Concluir</Botao>
         }
-        else if (_form is { AReceber: { Impedimento: not null } })
+        else if (_form is { AReceber: { Impedimento: { } porque } cobf })
         {
-            <Botao Tipo="principal" OnClick="() => _form = null" data-acao="receber-na-chegada">Receber na chegada</Botao>
+            <Botao Desabilitado="true" Dica="@porque" data-acao="receber-agora">@($"Pago agora · {Formato.Dinheiro(cobf.ValorSugerido ?? 0m)}")</Botao>
+            <Botao Tipo="principal" OnClick="() => _form = null" data-acao="receber-na-chegada">A receber no dia</Botao>
         }
         else if (_form is { AReceber: { } cobr } fr)
         {
-            <Botao Tipo="texto" OnClick="() => _form = null" data-acao="receber-na-chegada">Receber na chegada</Botao>
-            <Botao Tipo="principal" OnClick="() => fr.Recebendo = true" data-acao="receber-agora">@($"Receber {Formato.Dinheiro(cobr.ValorSugerido ?? 0m)} agora")</Botao>
+            <Botao OnClick="() => _form = null" data-acao="receber-na-chegada">A receber no dia</Botao>
+            <Botao Tipo="principal" OnClick="() => fr.Recebendo = true" data-acao="receber-agora">@($"Pago agora · {Formato.Dinheiro(cobr.ValorSugerido ?? 0m)}")</Botao>
         }
         else
         {
@@ -304,8 +317,23 @@
             </fieldset>
         }
         <CampoTexto Rotulo="Motivo" Id="ag-motivo" Valor="@_motivo" ValorChanged="v => _motivo = v" Maximo="300" Erro="@_rCancelar?.Erro("Motivo")" Dica="Por exemplo: o paciente pediu, o profissional não atende." data-foco />
+        @if (_cancelando is { Pago: true, RecebimentoId: not null } pagoAoCancelar && !_cancelarSerie)
+        {
+            @* Dono, 20/11: cancelar o que foi pago devolve o dinheiro pelo estorno (motivo, trilha); a recepção pede, o financeiro estorna. *@
+            <Aviso Tipo="atencao" data-cancelar-pago>@($"Esta consulta foi paga{(pagoAoCancelar.FormaPaga is { } fp ? $" ({fp})" : string.Empty)}.") @(PodeEstornar ? "\"Cancelar e estornar\" devolve o pagamento com o mesmo motivo." : "\"Cancelar e pedir o estorno\" manda o pedido ao financeiro, com o mesmo motivo.")</Aviso>
+        }
     </ChildContent>
-    <Rodape><Botao OnClick="() => _cancelando = null">Voltar</Botao><Botao Tipo="perigo" OnClick="CancelarAsync" RotuloAoGravar="Cancelando…" data-acao="confirmar-cancelamento">@(_cancelarSerie ? "Cancelar a série" : "Cancelar o horário")</Botao></Rodape>
+    <Rodape><Botao OnClick="() => _cancelando = null">Voltar</Botao>
+        @if (_cancelando is { Pago: true, RecebimentoId: not null } && !_cancelarSerie)
+        {
+            <Botao Tipo="texto" OnClick="CancelarAsync" RotuloAoGravar="Cancelando…" data-acao="confirmar-cancelamento">Só cancelar o horário</Botao>
+            <Botao Tipo="perigo" OnClick="CancelarEEstornarAsync" RotuloAoGravar="Cancelando…" data-acao="cancelar-e-estornar">@(PodeEstornar ? "Cancelar e estornar o pagamento" : "Cancelar e pedir o estorno")</Botao>
+        }
+        else
+        {
+            <Botao Tipo="perigo" OnClick="CancelarAsync" RotuloAoGravar="Cancelando…" data-acao="confirmar-cancelamento">@(_cancelarSerie ? "Cancelar a série" : "Cancelar o horário")</Botao>
+        }
+    </Rodape>
 </Flutuante>
 
 @* ───────────── Registrar contato ───────────── *@
@@ -1026,17 +1054,21 @@
         var chave = $"ag:{a.AgendamentoId}";
         var minutos = (int)(a.Fim.ToTimeSpan() - a.Inicio.ToTimeSpan()).TotalMinutes;
         var pedido = PedidoNoBloco(_pedidosAbertos.GetValueOrDefault(a.AgendamentoId));
-        var resumo = $"{a.Paciente}, {RotulosDaRecepcao.Hora(a.Inicio)}–{RotulosDaRecepcao.Hora(a.Fim)}, {RotulosDaRecepcao.De(a.Situacao)}, {b.Tipo}{(pedido is null ? string.Empty : $" · {pedido}")}";
+        var resumo = $"{a.Paciente}, {RotulosDaRecepcao.Hora(a.Inicio)}–{RotulosDaRecepcao.Hora(a.Fim)}, {RotulosDaRecepcao.De(a.Situacao)}, {b.Tipo}{(pedido is null ? string.Empty : $" · {pedido}")}{(RotulosDaRecepcao.Pagamento(a) is { } pgr ? $", {pgr.Texto}" : string.Empty)}";
         <DetalheNoLugar Classe="bloco-lugar" ClasseDoGatilho="bloco" Aberto="_aberto == chave" AoAlternar="() => AlternarBlocoAsync(chave, a.AgendamentoId)" Chave="@a.AgendamentoId.ToString()"
                         Lado="@LadoDoPopout(a.Inicio, a.ProfissionalId, a.Data)" Rotulo="@($"{a.Paciente}, {RotulosDaRecepcao.Hora(a.Inicio)}")" RotuloDoGatilho="@($"{resumo}: ver as ações")"
                         data-situacao="@RotulosDaRecepcao.Chave(a.Situacao)" data-agendamento="@a.AgendamentoId" data-pedido="@pedido">
             <Gatilho>
                 <Dica Texto="@resumo" Classe="bloco__dica">
                     <span class="bloco__linha"><span class="bloco__hora num">@RotulosDaRecepcao.Hora(a.Inicio)</span><span class="bloco__nome">@a.Paciente</span></span>
-                    @if (minutos >= 30)
+                    @* Dono, 20/11: pago ou a receber, à vista no bloco, sem abrir. No bloco de 30 min o selo ocupa a linha de apoio (a
+                       situação e o tipo seguem no pop-out e na dica); de 45 min para cima, os dois. *@
+                    @{ var pgb = minutos >= 30 ? RotulosDaRecepcao.Pagamento(a) : null; }
+                    @if (minutos >= 30 && (pgb is null || minutos >= 45))
                     {
                         <span class="bloco__apoio">@if (pedido is not null) {<span class="bloco__pedido">@pedido · </span>}@RotulosDaRecepcao.De(a.Situacao) · @b.Tipo@(a.Encaixe ? " · encaixe" : string.Empty)@(b.Sessao is { } s ? $" · {s}" : string.Empty)</span>
                     }
+                    @if (pgb is { } pg) {<span class="bloco__pagamento" data-pagamento="@pg.Texto"><Selo Texto="@pg.Texto" Tipo="@pg.Tom" /></span>}
                 </Dica>
             </Gatilho>
             <ChildContent>@PopoutDoAgendamento(b)</ChildContent>
@@ -1051,6 +1083,7 @@
             <span class="pilha g-4"><strong>@a.Paciente</strong><span class="t-12 suave">@RotulosDaRecepcao.DiaDaSemana(a.Data), @RotulosDaRecepcao.Hora(a.Inicio)–@RotulosDaRecepcao.Hora(a.Fim) com @a.Profissional</span></span>
             <span class="linha linha--quebra g-8">
                 <Selo Texto="@RotulosDaRecepcao.De(a.Situacao)" Tipo="@RotulosDaRecepcao.Tom(a.Situacao)" />
+                @if (RotulosDaRecepcao.Pagamento(a) is { } pgp) {<span data-pagamento="@pgp.Texto"><Selo Texto="@pgp.Texto" Tipo="@pgp.Tom" /></span>}
                 @if (a.Encaixe) {<Selo Texto="Encaixe" Tipo="contorno" />}
                 @if (b.Sessao is { } sessao) {<Selo Texto="@sessao" Tipo="contorno" />}
                 <span class="t-12 suave">@b.Tipo · @(a.Convenio ?? "Particular")</span>
@@ -1458,6 +1491,29 @@
         await MostrarVagaAbertaAsync(new VagaPedida(a.ProfissionalId, a.Data, a.Inicio));
     }
 
+    private bool PodeEstornar => Usuario.Pode(CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro.Estornar);
+
+    /// <summary>Cancela o horário e devolve o pagamento (financeiro) ou pede o estorno (recepção), com o mesmo motivo.</summary>
+    private async Task CancelarEEstornarAsync()
+    {
+        if (_cancelando is not { RecebimentoId: { } recebimento } a) return;
+        if (string.IsNullOrWhiteSpace(_motivo))
+        {
+            _rCancelar = ResultadoDaAcao.Recusado("Nada foi cancelado.", new Dictionary<string, string> { ["Motivo"] = "Diga o motivo: ele vai para o cancelamento e para o estorno." });
+            return;
+        }
+
+        _rCancelar = await Servico.CancelarAsync(a.AgendamentoId, _motivo);
+        if (!_rCancelar.Ok) return;
+        var balcao = (IBalcaoNaTela?)Servicos.GetService(typeof(IBalcaoNaTela));
+        var estorno = balcao is null ? null : PodeEstornar ? await balcao.EstornarAsync(recebimento, _motivo) : await balcao.PedirEstornoAsync(recebimento, _motivo);
+        if (estorno is { Ok: true }) Notificacoes.Sucesso($"Horário de {a.Paciente} cancelado; {(PodeEstornar ? "pagamento estornado" : "estorno pedido ao financeiro")}.");
+        else Notificacoes.Erro($"Horário de {a.Paciente} cancelado, mas o estorno não foi feito: {estorno?.Mensagem ?? "tente pelo Caixa do balcão"}");
+        _cancelando = null;
+        await RecarregarAsync();
+        await MostrarVagaAbertaAsync(new VagaPedida(a.ProfissionalId, a.Data, a.Inicio));
+    }
+
     /// <summary>Quando um horário vaga, mostra quem da lista combina com ele (se alguém combina).</summary>
     private async Task MostrarVagaAbertaAsync(VagaPedida vaga)
     {
@@ -1753,6 +1809,9 @@
         _form = null;
         await RecarregarAsync();
     }
+
+    /// <summary>D074: pago ao marcar, o pop-out pequeno oferece imprimir o comprovante na hora (ele também fica no Caixa do balcão).</summary>
+    private (Guid Id, string? Paciente)? _comprovanteAoMarcar;
 
     private async Task MarcarAsync()
     {

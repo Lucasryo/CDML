@@ -177,6 +177,7 @@ public sealed partial class ServicoDaAgenda(IDadosDoFinanceiro dados, IUsuarioAt
         Auditar(dados.Encaixe ? "agenda.encaixe" : "agenda.marcado", nameof(Agendamento), a.Id,
             $"{tipo?.Nome ?? Agendamento.Rotulo(a.Tipo)} de {paciente.Nome} com {profissional} em {a.Data:dd/MM/yyyy} às {a.Inicio:HH\\:mm}{(a.Encaixe ? " (encaixe)" : string.Empty)}"
             + (serieId is null ? string.Empty : " (série)"));
+        await AlinharContaDoAtendimentoAsync(a, ct).ConfigureAwait(false);
         return a;
     }
 
@@ -192,6 +193,7 @@ public sealed partial class ServicoDaAgenda(IDadosDoFinanceiro dados, IUsuarioAt
             a.Remarcar(data, inicio, a.DuracaoEmMinutos, encaixe);
             Auditar("agenda.remarcado", nameof(Agendamento), a.Id, $"Remarcado de {antes} para {data:dd/MM/yyyy} às {inicio:HH\\:mm}{(encaixe ? " (encaixe)" : string.Empty)}");
             await FecharPedidosDoHorarioAsync(a, DesfechoDoPedido.HorarioRemarcado, ct).ConfigureAwait(false);
+            await AlinharContaDoAtendimentoAsync(a, ct).ConfigureAwait(false);
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
             return new AgendamentoMarcado(a.Id, await AvisosAsync(a, ct).ConfigureAwait(false));
         }, ct);
@@ -212,6 +214,7 @@ public sealed partial class ServicoDaAgenda(IDadosDoFinanceiro dados, IUsuarioAt
             a.Cancelar(motivo ?? string.Empty, Autor, Agora);
             Auditar("agenda.cancelado", nameof(Agendamento), a.Id, $"Horário de {a.Data:dd/MM/yyyy} às {a.Inicio:HH\\:mm} cancelado", a.MotivoDoCancelamento);
             await FecharPedidosDoHorarioAsync(a, DesfechoDoPedido.HorarioCancelado, ct).ConfigureAwait(false);
+            await AlinharContaDoAtendimentoAsync(a, ct).ConfigureAwait(false);
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
         }, ct);
 

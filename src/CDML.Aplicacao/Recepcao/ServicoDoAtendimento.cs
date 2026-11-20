@@ -39,6 +39,7 @@ public sealed class ServicoDoAtendimento(IDadosDoFinanceiro dados, IUsuarioAtual
                 }
 
                 a.TrocarConvenio(conferencia.ConvenioId);
+                await AlinharContaDoAtendimentoAsync(a, ct).ConfigureAwait(false); // virou convênio: a conta prevista do particular sai; virou particular: entra
             }
 
             a.MarcarPrioridade(conferencia.Prioridade);
@@ -105,6 +106,7 @@ public sealed class ServicoDoAtendimento(IDadosDoFinanceiro dados, IUsuarioAtual
             var a = await AgendamentoAsync(agendamentoId, ct).ConfigureAwait(false);
             a.RegistrarFalta(Autor, Agora, AgoraNaClinica);
             Auditar("recepcao.falta", nameof(Agendamento), a.Id, $"Falta registrada no horário de {a.Data:dd/MM/yyyy} às {a.Inicio:HH\\:mm}");
+            await AlinharContaDoAtendimentoAsync(a, ct).ConfigureAwait(false);
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
         }, ct);
 

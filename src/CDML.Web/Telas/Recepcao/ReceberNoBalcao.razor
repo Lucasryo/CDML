@@ -43,6 +43,9 @@ else
     [Parameter] public EventCallback OnFechar { get; set; }
     [Parameter] public EventCallback OnRecebido { get; set; }
 
+    /// <summary>D074: o recebimento feito (embutido), para quem hospeda oferecer "Imprimir o comprovante" no mesmo pop-out.</summary>
+    [Parameter] public EventCallback<Guid> OnComprovante { get; set; }
+
     /// <summary>Sem o pop-out próprio: o recebimento entra no pop-out de quem hospeda (Agendar, Chegada, Saída).</summary>
     [Parameter] public bool Embutido { get; set; }
 
@@ -85,6 +88,12 @@ else
         else
         {
             var cb = _cobranca;
+            @* D073: o caixa aberto é de outro dia (esqueceram de fechar): avisa antes de o recebimento entrar nele. *@
+            if (cb.CaixaDeOutroDia is { } diaDoCaixa && cb.Comprovante is null && cb.Impedimento is null)
+            {
+                <Aviso Tipo="atencao" data-caixa-de-outro-dia><ChildContent>@($"Caixa de {diaDoCaixa:dd/MM} ainda aberto: o recebimento entra nele.")</ChildContent>
+                    <Acao>@if (Usuario.Pode(P.AbrirFecharCaixaDoBalcao)) {<Botao Compacto="true" Href="recepcao/caixa?acao=fechar" data-acao="fechar-caixa-antigo">Fechar e abrir o de hoje</Botao>}</Acao></Aviso>
+            }
             if (cb.Comprovante is { } ja)
             {
                 <Aviso Tipo="sucesso" data-ja-recebido><ChildContent>Este atendimento já foi recebido.</ChildContent>
@@ -391,6 +400,7 @@ else
                 // Embutido, o botão é "Receber R$ X e registrar chegada" (ou "e dar saída"): o ato de quem hospeda segue na hora,
                 // sem esperar um "Fechar" que a recepção não clica (robôs da rodada v28). O comprovante fica no Caixa do balcão.
                 _recebeu = false;
+                if (OnComprovante.HasDelegate && _feito is { } comprovante) await OnComprovante.InvokeAsync(comprovante.RecebimentoId);
                 await OnRecebido.InvokeAsync();
             }
         }

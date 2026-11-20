@@ -200,7 +200,45 @@ public sealed class ContasAReceberDaPrevia(BancoDaPrevia b, IGeradorDePix? pix =
         lock (b.Trava)
         {
             var t = b.Titulos.FirstOrDefault(x => x.Id == id);
-            return t is null ? null : new(t, b.Historicos.GetValueOrDefault(id) ?? [], b.Contrapartes.FirstOrDefault(c => c.Nome == t.Devedor)?.Id);
+            return t is null ? null : new(t, b.Historicos.GetValueOrDefault(id) ?? [], b.Contrapartes.FirstOrDefault(c => c.Nome == t.Devedor)?.Id)
+            {
+                UltimoRecebimentoId = t.Recebido > 0 ? t.Id : null,
+                UltimoRecebimento = t.Recebido > 0 ? Formato.Dinheiro(t.Recebido) : null,
+                PodeCancelar = t.Recebido == 0 && t.Situacao != SituacaoDoTitulo.Estornado,
+            };
+        }
+    }
+
+    public async Task<ResultadoDaAcao> EstornarRecebimentoAsync(Guid movimentoId, string? motivo, CancellationToken ct = default)
+    {
+        await Espera.Curta(ct);
+        if (string.IsNullOrWhiteSpace(motivo)) return ResultadoDaAcao.Recusado("Nada foi estornado.", new Dictionary<string, string> { ["Motivo"] = "Diga o motivo do estorno." });
+        lock (b.Trava)
+        {
+            var i = b.Titulos.FindIndex(x => x.Id == movimentoId);
+            if (i < 0) return ResultadoDaAcao.Recusado("Recebimento não encontrado: recarregue a lista.");
+            var t = b.Titulos[i];
+            b.Titulos[i] = t with { Recebido = 0m, Saldo = t.Valor, Situacao = SituacaoDoTitulo.EmAberto };
+            b.Historicos.TryAdd(t.Id, []);
+            b.Historicos[t.Id].Add(new(b.Agora, $"Recebimento estornado ({motivo.Trim()})", BancoDaPrevia.Usuaria, true));
+            return ResultadoDaAcao.Feito("Recebimento estornado: a conta voltou a ficar em aberto e o estorno ficou na trilha.");
+        }
+    }
+
+    public async Task<ResultadoDaAcao> CancelarAsync(Guid tituloId, string? motivo, CancellationToken ct = default)
+    {
+        await Espera.Curta(ct);
+        if (string.IsNullOrWhiteSpace(motivo)) return ResultadoDaAcao.Recusado("Nada foi cancelado.", new Dictionary<string, string> { ["Motivo"] = "Diga o motivo do cancelamento." });
+        lock (b.Trava)
+        {
+            var i = b.Titulos.FindIndex(x => x.TituloId == tituloId || x.Id == tituloId);
+            if (i < 0) return ResultadoDaAcao.Recusado("Conta não encontrada: recarregue a lista.");
+            var t = b.Titulos[i];
+            if (t.Recebido > 0) return ResultadoDaAcao.Recusado("Esta conta tem recebimento: estorne antes de cancelar.");
+            b.Titulos[i] = t with { Saldo = 0m, Situacao = SituacaoDoTitulo.Estornado };
+            b.Historicos.TryAdd(t.Id, []);
+            b.Historicos[t.Id].Add(new(b.Agora, $"Conta cancelada ({motivo.Trim()})", BancoDaPrevia.Usuaria, true));
+            return ResultadoDaAcao.Feito("Conta cancelada: ela continua na trilha, com o motivo.");
         }
     }
 

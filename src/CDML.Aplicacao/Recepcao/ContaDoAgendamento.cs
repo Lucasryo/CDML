@@ -1,0 +1,125 @@
+using CDML.Aplicacao.Financeiro.Dados;
+using CDML.Aplicacao.Financeiro.Particular;
+using CDML.Aplicacao.Financeiro.Servicos;
+using CDML.Dominio;
+using CDML.Dominio.Cadastros;
+using CDML.Dominio.Faturamento;
+using CDML.Dominio.Financeiro;
+using CDML.Dominio.Recepcao;
+
+namespace CDML.Aplicacao.Recepcao;
+
+/// <summary>
+/// A conta a receber do atendimento particular desde a marcação (decisão do dono, 20/11/2026): marcou sem pagar, a conta entra
+/// em Contas a receber como prevista, vencendo no dia do atendimento. É o MESMO título que o balcão recebe
+/// (<see cref="ServicoDoBalcao.ChaveDoAtendimento"/>), nunca um segundo. A regra mora aqui, num lugar só, e quem mexe no
+/// agendamento (marcar, remarcar, cancelar, falta, troca de convênio) chama <see cref="AlinharAsync"/> antes do mesmo salvar:
+/// <list type="bullet">
+/// <item>marcado ou confirmado, particular, sem pacote que cubra e com preço na tabela: a conta existe e vence no dia;</item>
+/// <item>remarcado: a conta acompanha a data (vencimento e descrição);</item>
+/// <item>cancelado, falta, virou convênio ou passou a ser coberto por pacote: a conta sem pagamento é cancelada, com o motivo e a
+///   trilha. Com pagamento, fica: o dinheiro se devolve pelo estorno (que pede motivo e permissão), nunca por aqui.</item>
+/// </list>
+/// Sem a categoria da receita do particular configurada, sem preço ou com o cadastro do paciente inativo, não cria nada e não
+/// impede a marcação: o balcão cobra na chegada, como antes. Chegou, em atendimento e atendido não mudam aqui (a finalização
+/// e o balcão cuidam da conta).
+/// </summary>
+public static class ContaDoAgendamento
+{
+    public const string MotivoDaFalta = "O paciente faltou";
+    public const string MotivoDoConvenio = "O atendimento passou para convênio";
+
+    /// <summary>A trilha de quem chama (o Auditar do serviço), para o ato e a conta entrarem no mesmo salvar.</summary>
+    public delegate void Trilha(string acao, string entidade, Guid? id, string resumo, string? motivo);
+
+    public static async Task AlinharAsync(IDadosDoFinanceiro dados, Agendamento a, Autor autor, DateTimeOffset agora, DateOnly hoje, Trilha auditar, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(dados);
+        ArgumentNullException.ThrowIfNull(a);
+        ArgumentNullException.ThrowIfNull(auditar);
+        // Chegou, em atendimento e atendido: a conta é do balcão e da finalização. Só a troca para convênio na chegada cancela.
+        var emCurso = a.Situacao is SituacaoDoAgendamento.Chegou or SituacaoDoAgendamento.EmAtendimento or SituacaoDoAgendamento.Atendido;
+        if (emCurso && a.ConvenioId is null) return;
+
+        var chave = ServicoDoBalcao.ChaveDoAtendimento(a.Id);
+        var titulo = await dados.PrimeiroAsync(dados.Consultar<Titulo>().Where(t => t.ChaveDeOrigem == chave && t.CanceladoEm == null), ct).ConfigureAwait(false);
+
+        string? motivoParaCancelar = a.Situacao switch
+        {
+            SituacaoDoAgendamento.Cancelado => string.IsNullOrWhiteSpace(a.MotivoDoCancelamento) ? "Consulta cancelada" : $"Consulta cancelada: {a.MotivoDoCancelamento}",
+            SituacaoDoAgendamento.Faltou => MotivoDaFalta,
+            _ when a.ConvenioId is not null => MotivoDoConvenio,
+            _ => null,
+        };
+        if (emCurso && motivoParaCancelar is null) return;
+        var pacote = motivoParaCancelar is null ? await PacoteQueCobre.DoAtendimentoAsync(dados, a, hoje, ct).ConfigureAwait(false) : null;
+        motivoParaCancelar ??= pacote is not null ? $"Coberto pelo pacote {pacote.Nome}" : null;
+
+        if (motivoParaCancelar is not null)
+        {
+            if (titulo is null || titulo.Parcelas.Any(p => p.ValorBaixado != 0)) return;
+            titulo.Cancelar(motivoParaCancelar, autor, agora);
+            titulo.LiberarChaveDeOrigem();
+            auditar("titulo.cancelado", nameof(Titulo), titulo.Id, $"Conta a receber do atendimento cancelada com o horário: {titulo.Descricao}", motivoParaCancelar);
+            return;
+        }
+
+        if (titulo is not null)
+        {
+            // Remarcado: a conta acompanha o dia. Paga (ou parcelada pelo financeiro), não muda.
+            var parcela = titulo.Parcelas.Count == 1 ? titulo.Parcelas[0] : null;
+            if (parcela is null || parcela.ValorBaixado != 0 || parcela.Vencimento == a.Data) return;
+            var antes = parcela.Vencimento;
+            parcela.AlterarVencimento(a.Data, a.Data);
+            titulo.DefinirDescricao(await ReferenteAsync(dados, a, ct).ConfigureAwait(false), titulo.Documento);
+            auditar("titulo.vencimento", nameof(Titulo), titulo.Id, $"Conta a receber do atendimento acompanhou a remarcação: vencimento de {antes:dd/MM/yyyy} para {a.Data:dd/MM/yyyy}", null);
+            return;
+        }
+
+        var preco = await PrecoAsync(dados, a, ct).ConfigureAwait(false);
+        var valor = await ValorDaTabelaAsync(dados, a, preco, ct).ConfigureAwait(false);
+        if (valor is not > 0m) return;
+        var categoria = await dados.PrimeiroAsync(dados.Ler<ConfiguracaoDoBalcao>().Where(c => c.Id == ConfiguracaoDoBalcao.IdUnico).Select(c => c.CategoriaDaReceitaId), ct).ConfigureAwait(false);
+        if (categoria is not { } categoriaId) return;
+        if (await MesFechadoAsync(dados, a.Data, ct).ConfigureAwait(false)) return;
+        try
+        {
+            await ValidacaoDeCadastros.ConferirAsync(dados, NaturezaDoTitulo.Receber, a.PacienteId, categoriaId, null, ct).ConfigureAwait(false);
+        }
+        catch (RegraVioladaException)
+        {
+            return; // cadastro do paciente ou categoria fora de uso: a marcação segue e o balcão cobra na chegada
+        }
+
+        var referente = Referente(a, preco, await NomeDoProfissionalAsync(dados, a.ProfissionalId, ct).ConfigureAwait(false));
+        var novo = Titulo.Criar(NaturezaDoTitulo.Receber, a.PacienteId, referente, null, categoriaId, a.Data, [new ParcelaPlanejada(valor.Value, a.Data, a.Data)], null, null,
+            OrigemDoTitulo.Atendimento, autor, agora, chave);
+        dados.Adicionar(novo);
+        auditar("titulo.lancado", nameof(Titulo), novo.Id, $"Conta a receber prevista lançada na marcação: {referente}, {Dinheiro.Formatar(valor.Value)}", null);
+    }
+
+    internal static async Task<PrecoDoParticular?> PrecoAsync(IDadosDoFinanceiro dados, Agendamento a, CancellationToken ct)
+    {
+        var precos = await dados.ListarAsync(dados.Ler<PrecoDoParticular>().Where(p => p.Tipo == a.Tipo), ct).ConfigureAwait(false);
+        return TabelaDoParticular.PrecoPara(precos, a.Tipo, a.CodigoDoProcedimento, a.ProfissionalId, a.Data);
+    }
+
+    /// <summary>O valor da tabela para o balcão: a consulta mais os procedimentos marcados no consultório (mesma conta da finalização).</summary>
+    internal static async Task<decimal?> ValorDaTabelaAsync(IDadosDoFinanceiro dados, Agendamento a, PrecoDoParticular? preco, CancellationToken ct)
+    {
+        var procedimentos = await dados.ListarAsync(dados.Ler<Dominio.Consultorio.ProcedimentoNoAtendimento>().Where(p => p.AgendamentoId == a.Id && p.Ativo), ct).ConfigureAwait(false);
+        return Dominio.Consultorio.RegrasDosProcedimentos.ValorNoBalcao(preco?.Valor, procedimentos);
+    }
+
+    internal static string Referente(Agendamento a, PrecoDoParticular? preco, string profissional) =>
+        $"{preco?.Descricao ?? Agendamento.Rotulo(a.Tipo)} com {profissional} em {a.Data:dd/MM/yyyy}";
+
+    internal static async Task<string> NomeDoProfissionalAsync(IDadosDoFinanceiro dados, Guid id, CancellationToken ct) =>
+        await dados.PrimeiroAsync(dados.Ler<ProfissionalDaClinica>().Where(p => p.Id == id).Select(p => p.Nome), ct).ConfigureAwait(false) ?? "o profissional";
+
+    private static async Task<string> ReferenteAsync(IDadosDoFinanceiro dados, Agendamento a, CancellationToken ct) =>
+        Referente(a, await PrecoAsync(dados, a, ct).ConfigureAwait(false), await NomeDoProfissionalAsync(dados, a.ProfissionalId, ct).ConfigureAwait(false));
+
+    private static Task<bool> MesFechadoAsync(IDadosDoFinanceiro dados, DateOnly data, CancellationToken ct) =>
+        dados.ExisteAsync(dados.Ler<FechamentoDeMes>().Where(f => f.Ano == data.Year && f.Mes == data.Month && f.ReabertoEm == null), ct);
+}

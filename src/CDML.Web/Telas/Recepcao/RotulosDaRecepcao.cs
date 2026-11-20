@@ -45,16 +45,22 @@ public static class RotulosDaRecepcao
     public static string Pagador(AgendamentoNaTela a) => (a.Convenio ?? "Particular") + (a.Encaixe ? " · encaixe" : string.Empty) + (a.SemHorario ? " · sem horário" : string.Empty);
 
     /// <summary>
-    /// Pagou ou não (só o particular; nunca o valor). Convênio não leva selo: vai para o faturamento, e o nome do convênio já
-    /// está na linha. Cancelado e falta também não. Quem só está marcado mostra "A receber" em cinza (paga ao chegar ou depois).
+    /// O selo do pagamento do particular, igual na Agenda, na Recepção do dia, no Meu dia e na ficha (dono, 20/11/2026): "Pago · PIX"
+    /// ou "A receber R$ X" à vista, sem abrir. Quem chegou (ou foi atendido) sem pagar vira "Cobrar R$ X"; quem saiu sem pagar,
+    /// "Saiu sem pagar". Convênio, cancelado e falta não levam selo (a conta prevista deles já foi cancelada).
     /// </summary>
     public static (string Texto, string Tom)? Pagamento(AgendamentoNaTela a) =>
         !a.Particular || a.Situacao is SituacaoDoAgendamento.Cancelado or SituacaoDoAgendamento.Faltou ? null
         : a.ExtraAReceber ? ("Extra a receber", "atencao")
-        : a.Pago ? ("Pago", "sucesso")
+        : a.Pago ? (a.FormaPaga is { Length: > 0 } forma ? $"Pago · {char.ToUpperInvariant(forma[0])}{forma[1..]}" : "Pago", "sucesso")
         : a.Pacote is { } pacote ? (pacote, "sucesso")   // B55: coberto por pacote ativo, nada a receber
-        : a.Aberto ? ("A receber", "")
-        : ("A receber", "atencao");
+        : a.Aberto ? (a.ValorAReceber is { } v ? $"A receber {Formato.Dinheiro(v)}" : "A receber", "")
+        : a.SaiuEm is not null ? (a.ValorAReceber is { } s ? $"Saiu sem pagar {Formato.Dinheiro(s)}" : "Saiu sem pagar", "erro")
+        : (a.ValorAReceber is { } c ? $"Cobrar {Formato.Dinheiro(c)}" : "Cobrar", "atencao");
+
+    /// <summary>Chegou (ou foi atendido) e ainda não pagou: o alerta de cobrar do dia.</summary>
+    public static bool ACobrar(AgendamentoNaTela a) =>
+        a.Particular && !a.Pago && a.Pacote is null && !a.Aberto && a.Situacao is not (SituacaoDoAgendamento.Cancelado or SituacaoDoAgendamento.Faltou);
 
     /// <summary>A etapa em palavras, ao lado da barra de passos (com o horário de cada marco e a espera de quem aguarda).</summary>
     public static string Etapa(AgendamentoNaTela a, DateTimeOffset agora) => a.Situacao switch

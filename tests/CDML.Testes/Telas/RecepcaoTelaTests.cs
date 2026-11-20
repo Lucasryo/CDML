@@ -36,7 +36,7 @@ public class RecepcaoTelaTests : ContextoDasTelas
         t.FindAll(".pagina__cab [data-dia]").Should().ContainSingle("o dia fica ao lado do título");
         t.FindAll(".lista--fixa").Should().ContainSingle("a fila é lista de layout fixo: pagina em 10 e a janela não rola");
         t.FindAll("tr[data-linha] [data-passos]").Should().NotBeEmpty("a fila com etapas é lista com a barra de passos (sem kanban)");
-        t.Markup.Should().NotContain("R$", "a recepção não vê dinheiro");
+        SoParticularMostraValor(t);
         t.FindAll(".botao--principal").Should().BeEmpty("sem paciente escolhido não há ação principal");
     }
 
@@ -47,11 +47,11 @@ public class RecepcaoTelaTests : ContextoDasTelas
         NaFila(t, () => t.FindAll(".segmentado--abas [role=tab]").First(a => a.TextContent.StartsWith("Todos", StringComparison.Ordinal)).Click());
         Esperar(t, () => t.FindAll("tr[data-linha] [data-pagamento]").Count > 0);
         var selos = t.FindAll("tr[data-linha] [data-pagamento]").Select(c => c.GetAttribute("data-pagamento")).ToList();
-        selos.Should().Contain("A receber", "particular sem recebimento no balcão");
-        t.Markup.Should().NotContain("R$", "pagou ou não, nunca o valor");
+        selos.Should().Contain(x => x.StartsWith("A receber", StringComparison.Ordinal), "particular sem recebimento no balcão");
+        SoParticularMostraValor(t);
 
         // Um particular marcado: a chegada não abre o convênio; ele fica atrás de "É por convênio?".
-        var particular = t.FindAll("tr[data-linha]").First(l => l.TextContent.Contains("Particular", StringComparison.Ordinal) && l.QuerySelector("[data-pagamento]")!.GetAttribute("data-pagamento") == "A receber"
+        var particular = t.FindAll("tr[data-linha]").First(l => l.TextContent.Contains("Particular", StringComparison.Ordinal) && l.QuerySelector("[data-pagamento]")!.GetAttribute("data-pagamento")!.StartsWith("A receber", StringComparison.Ordinal)
             && l.TextContent.Contains("Agendado", StringComparison.Ordinal) | l.TextContent.Contains("Confirmado", StringComparison.Ordinal));
         NaFila(t, () => particular.Click());
         Esperar(t, () => t.FindAll("[data-chegada]").Count == 1);
@@ -88,7 +88,7 @@ public class RecepcaoTelaTests : ContextoDasTelas
         NaFila(t, () => t.Find("[data-acao=atendido]").Click());
         Esperar(t, () => notificacoes.Itens.Any(n => n.Texto.Contains("Guia enviada ao faturamento", StringComparison.Ordinal)));
         notificacoes.Itens.Should().NotContain(n => n.Texto.Contains("R$", StringComparison.Ordinal));
-        t.Markup.Should().NotContain("R$");
+        SoParticularMostraValor(t);
     }
 
     [Fact]
@@ -106,7 +106,7 @@ public class RecepcaoTelaTests : ContextoDasTelas
         t.FindAll("button.livre:not(.livre--espera)").Should().NotBeEmpty("um clique no horário livre agenda");
         t.FindAll(".livre--espera[data-espera]").Should().NotBeEmpty("a vaga que combina com a lista de espera aparece marcada");
         t.FindAll(".pagina__cab .botao--principal").Should().ContainSingle().Which.TextContent.Should().Contain("Agendar");
-        t.Markup.Should().NotContain("R$");
+        SoParticularMostraValor(t);
 
         // Layout fixo: o dia ao lado do título, os números numa linha só, a legenda e os cancelados em pop-out (fora da altura da grade).
         t.FindAll(".pagina__cab [data-dia]").Should().ContainSingle("o dia fica ao lado do título");
@@ -213,8 +213,9 @@ public class RecepcaoTelaTests : ContextoDasTelas
         NaFila(t, () => t.Find("[data-acao=salvar-agendamento]").Click());
         Esperar(t, () => t.FindAll("[data-confirmacao-do-agendar]").Count == 1);
         t.Find("[data-agendado]").TextContent.Should().Contain("Agendado: Paciente Inventada Agendada");
-        t.Find("[data-acao=receber-agora]").TextContent.Should().StartWith("Receber R$").And.EndWith("agora");
-        t.FindAll("[data-acao=receber-na-chegada]").Should().ContainSingle("sem pagar agora, fica a receber na chegada");
+        t.Find("[data-acao=receber-agora]").TextContent.Trim().Should().StartWith("Pago agora · R$");
+        t.FindAll("[data-acao=receber-na-chegada]").Should().ContainSingle("a escolha é explícita: pago agora ou a receber no dia");
+        t.Find("[data-a-receber-no-dia]").TextContent.Should().Contain("Contas a receber");
 
         NaFila(t, () => t.Find("[data-acao=receber-agora]").Click());
         Esperar(t, () => t.FindAll("[data-flutuante=agendar] [data-pe-do-receber]").Count == 1);
@@ -305,4 +306,12 @@ public class RecepcaoTelaTests : ContextoDasTelas
         avisos.Itens.Should().Contain(a => a.Chave.StartsWith("recepcao:espera:", StringComparison.Ordinal) && a.Href == "recepcao/agenda?visao=espera", "vaga que combina com a lista de espera");
         avisos.Itens.Where(a => a.Chave.StartsWith("recepcao:", StringComparison.Ordinal)).Should().OnlyContain(a => !(a.Apoio ?? string.Empty).Contains("R$", StringComparison.Ordinal));
     }
+
+    /// <summary>
+    /// Dono, 20/11/2026: o particular mostra "Pago · forma" ou "A receber R$ X" à vista; o convênio nunca mostra valor (vai para o
+    /// faturamento). Antes a recepção não via valor nenhum; a regra nova vale só para o selo e o cobrar do particular.
+    /// </summary>
+    private static void SoParticularMostraValor(Bunit.IRenderedFragment t) =>
+        t.FindAll("tr[data-linha]").Where(l => !l.TextContent.Contains("Particular", StringComparison.Ordinal))
+            .All(l => !l.TextContent.Contains("R$", StringComparison.Ordinal)).Should().BeTrue("convênio nunca mostra valor na fila");
 }

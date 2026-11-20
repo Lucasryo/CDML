@@ -61,6 +61,10 @@ public interface IContasAPagar
     Task<ResultadoDaAcao> PagarAsync(ComandoDePagamento comando, CancellationToken ct = default);
     Task<ResultadoDaAcao> AprovarAsync(Guid contaId, CancellationToken ct = default);
     Task<ResultadoDaAcao> RecusarAsync(Guid contaId, string? motivo, CancellationToken ct = default);
+    /// <summary>Estorna o último pagamento vivo da parcela, com o motivo (Financeiro.Estornar): a conta reabre e a trilha guarda quem, quando e por quê.</summary>
+    Task<ResultadoDaAcao> EstornarPagamentoAsync(Guid contaId, string? motivo, CancellationToken ct = default);
+    /// <summary>Cancela a conta inteira com o motivo. Só sem pagamento vivo. Nada se apaga.</summary>
+    Task<ResultadoDaAcao> CancelarAsync(Guid tituloId, string? motivo, CancellationToken ct = default);
     Task<IReadOnlyList<ContaRecorrente>> RecorrentesAsync(CancellationToken ct = default);
     Task<ResultadoDaAcao> CriarRecorrenteAsync(ComandoDeRecorrente comando, CancellationToken ct = default);
     Task<ResultadoDaAcao> PausarRecorrenteAsync(Guid id, bool pausar, CancellationToken ct = default);

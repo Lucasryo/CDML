@@ -317,6 +317,9 @@ public sealed class ServicoDoPortalDoPaciente(IDadosDoFinanceiro dados, IUsuario
         Dados.Adicionar(RegistroDeAuditoria.Novo("portal.consulta-marcada", nameof(Agendamento), marcado.Id,
             $"Consulta de {paciente.Nome} com {profissional} em {data:dd/MM/yyyy} às {inicio:HH\\:mm} marcada pelo portal", null,
             new Autor(null, RegrasDoPortal.AutorDoPortal), Agora));
+        // A conta prevista entra junto com a marcação (ContaDoAgendamento): a mesma que o portal paga online e o balcão recebe.
+        await ContaDoAgendamento.AlinharAsync(Dados, marcado, new Autor(null, RegrasDoPortal.AutorDoPortal), Agora, Hoje,
+            (acao, entidade, id, resumo, motivo) => Dados.Adicionar(RegistroDeAuditoria.Novo(acao, entidade, id, resumo, motivo, new Autor(null, RegrasDoPortal.AutorDoPortal), Agora)), ct).ConfigureAwait(false);
         await Dados.SalvarAsync(ct).ConfigureAwait(false);
 
         var precos = await Dados.ListarAsync(Dados.Ler<PrecoDoParticular>().Where(p => p.Tipo == TipoDeAgendamento.Consulta), ct).ConfigureAwait(false);
