@@ -247,4 +247,28 @@ public class ConsultorioTelaTests : ContextoDasTelas
         NaFila(t, () => t.Find("#at-modelos").Click());
         NaFila(t, () => t.FindAll("[data-escolha-popout=at-modelos] [role=option]").First(o => o.TextContent.Contains(nome, StringComparison.Ordinal)).Click());
     }
+
+    [Fact]
+    public async Task A_folha_do_atendimento_e_a_da_evolucao_saem_em_A4_com_as_partes_certas()
+    {
+        // Dono, 20/11/2026: o atendimento inteiro e a evolução (com os adendos) em folha A4, para imprimir ou salvar em PDF.
+        var (id, linha) = await AtendimentoAbertoAsync();
+        (await Servico.SalvarEvolucaoAsync(id, new EvolucaoInformada("Dor de garganta", null, new SinaisVitais(120, 80, 76, 37.2m, 98), "Orofaringe hiperemiada.\nConduta sintomática.", "J02.9"))).Ok.Should().BeTrue();
+        (await Servico.PrescreverAsync(id, ["Paracetamol 750 mg — 1 comprimido de 8/8 h se dor"], null)).Ok.Should().BeTrue();
+
+        var folha = RenderComponent<FolhaDoAtendimento>(p => p.Add(x => x.Id, id));
+        Esperar(folha, () => folha.FindAll("[data-folha=atendimento]").Count == 1);
+        folha.Find("[data-paciente]").TextContent.Should().Be(linha.Paciente);
+        folha.Find("[data-parte=sinais]").TextContent.Should().Contain("PA 120×80 mmHg").And.Contain("FC 76 bpm");
+        folha.Find("[data-parte=evolucao]").TextContent.Should().Contain("Conduta sintomática.");
+        folha.FindAll("[data-parte=receitas] li").Should().ContainSingle();
+        folha.FindAll("[data-cid]").Should().BeEmpty("o CID da evolução é do prontuário: só o autorizado (do atestado) vai ao papel");
+        folha.FindAll("[data-acao=imprimir]").Should().ContainSingle();
+
+        var evolucao = RenderComponent<FolhaDoAtendimento>(p => p.Add(x => x.Id, id).Add(x => x.Parte, "evolucao"));
+        Esperar(evolucao, () => evolucao.FindAll("[data-folha=evolucao]").Count == 1);
+        evolucao.Find("h2").TextContent.Should().Be("Evolução");
+        evolucao.FindAll("[data-parte=receitas], [data-parte=sinais]").Should().BeEmpty("a folha da evolução é só a evolução e os adendos");
+    }
 }
+

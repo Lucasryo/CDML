@@ -2057,9 +2057,26 @@
         var especialidade = _profissionais.Dado?.FirstOrDefault(p => p.ProfissionalId == profissional)?.Especialidade;
         var daEspecialidade = _tipos.Where(t => especialidade is not null && string.Equals(t.Especialidade, especialidade, StringComparison.OrdinalIgnoreCase)).ToList();
         if (daEspecialidade.Count == 1) return daEspecialidade[0];
+
+        // D072 (dossiê, 20/11): o horário livre já vem com o tipo. Um só tipo na lista do profissional: ele; vários: o que ele mais
+        // usa (pelos horários já carregados na grade); nenhum uso: o tipo geral de consulta, se houver um só.
+        var dele = _tipos.Where(t => DaEspecialidadeDo(t, especialidade)).ToList();
+        if (dele.Count == 1) return dele[0];
+        var usos = UsosDoTipo(profissional);
+        if (dele.Where(t => usos.ContainsKey(t.TipoId)).OrderByDescending(t => usos[t.TipoId]).FirstOrDefault() is { } maisUsado) return maisUsado;
         var gerais = _tipos.Where(t => t.Especialidade is null && t.Natureza == TipoDeAgendamento.Consulta).ToList();
         return daEspecialidade.Count == 0 && gerais.Count == 1 ? gerais[0] : null;
     }
+
+    private static bool DaEspecialidadeDo(TipoDeAtendimentoNaTela t, string? especialidade) =>
+        especialidade is null || t.Especialidade is null || string.Equals(t.Especialidade, especialidade, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Quantas vezes cada tipo aparece nos horários do profissional já carregados (dia e semana): o mais usado vem primeiro.</summary>
+    private Dictionary<Guid, int> UsosDoTipo(Guid? profissional) =>
+        new[] { _gradeDoDia.Dado?.Colunas, _gradeDaSemana.Dado?.Colunas }.Where(c => c is not null).SelectMany(c => c!)
+            .SelectMany(c => c.Blocos).Where(b => profissional is null || b.Agendamento.ProfissionalId == profissional)
+            .Where(b => b.TipoDeAtendimentoId is not null).DistinctBy(b => b.Agendamento.AgendamentoId)
+            .GroupBy(b => b.TipoDeAtendimentoId!.Value).ToDictionary(g => g.Key, g => g.Count());
 
     // B9: "vai para a guia" só vale para convênio; no particular a dica é só a duração.
     private string? DicaDoTipo(FormularioDoAgendamento f) => TipoDe(f.TipoId) is not { } t
@@ -2228,9 +2245,10 @@
         bool DaEspecialidade(TipoDeAtendimentoNaTela t) => especialidade is null || t.Especialidade is null
             || string.Equals(t.Especialidade, especialidade, StringComparison.OrdinalIgnoreCase);
         string? GrupoDaNatureza(TipoDeAtendimentoNaTela t) => RotulosDaRecepcao.Tipos.FirstOrDefault(o => o.Valor == t.Natureza.ToString())?.Rotulo;
+        var usos = UsosDoTipo(profissionalId); // D072: o mais usado pelo profissional primeiro
         return
         [
-            .. _tipos.Where(DaEspecialidade).Select(t => new OpcaoDeEscolha(t.TipoId.ToString(), t.Nome, Apoio: t.Especialidade, Selo: $"{t.DuracaoEmMinutos} min",
+            .. _tipos.Where(DaEspecialidade).OrderByDescending(t => usos.GetValueOrDefault(t.TipoId)).Select(t => new OpcaoDeEscolha(t.TipoId.ToString(), t.Nome, Apoio: t.Especialidade, Selo: $"{t.DuracaoEmMinutos} min",
                 Grupo: GrupoDaNatureza(t))),
             .. _tipos.Where(t => !DaEspecialidade(t)).Select(t => new OpcaoDeEscolha(t.TipoId.ToString(), t.Nome, Apoio: t.Especialidade, Selo: $"{t.DuracaoEmMinutos} min",
                 Grupo: "Outras especialidades")),

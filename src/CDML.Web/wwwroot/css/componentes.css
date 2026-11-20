@@ -85,7 +85,10 @@ p.num { white-space: normal; }
 .larg-form > :not(.cartao__cab) { max-width: var(--larg-720); }
 
 /* ================= Entrada em cena (uma vez, curta) ================= */
-@keyframes entra { from { opacity: 0; transform: translateY(var(--desloca-entrada)); } to { opacity: 1; transform: none; } }
+/* Rumo ao 9 (avaliação v41): a entrada em cena só desloca, nunca esconde. Com opacidade 0 no primeiro quadro e o "both",
+   o cartão ficava em branco enquanto o navegador estava ocupado (o Blazor subindo): 2 a 3 s de área vazia no Início, na
+   Recepção e nos Indicadores. O conteúdo já está pintado no primeiro quadro; o movimento só realça. */
+@keyframes entra { from { transform: translateY(var(--desloca-entrada)); } to { transform: none; } }
 @keyframes aparece { from { opacity: 0; } to { opacity: 1; } }
 .entra { animation: entra var(--mov-entrada) var(--curva-entrada) both; animation-delay: calc(var(--i, 0) * var(--mov-escalonar)); }
 
@@ -718,6 +721,7 @@ h1, h2, h3, .passo-cartao__texto, .cartao__cab h2 { text-wrap: balance; }
 .comando__busca input { flex: 1; height: var(--controle-48); border: 0; background: transparent; font-size: var(--texto-16); outline: none; }
 .comando__lista { max-height: var(--larg-400); overflow-y: auto; padding: var(--esp-8); }
 .comando__grupo { padding: var(--esp-8) var(--esp-16) var(--esp-4); color: var(--cor-texto-suave); font-size: var(--texto-12); line-height: var(--linha-12); font-weight: var(--peso-medio); }
+.comando__vazio { display: flex; flex-direction: column; gap: var(--esp-4); padding: var(--esp-24) var(--esp-16); font: var(--tipo-corpo); }
 .comando__item { display: flex; align-items: center; gap: var(--esp-16); min-height: var(--controle-40); padding: 0 var(--esp-16); border-radius: var(--raio-8); color: var(--cor-texto); }
 .comando__item:hover, .comando__item[aria-selected="true"] { background: var(--cor-acao-suave); color: var(--cor-acao-texto); text-decoration: none; }
 .comando__item .suave { margin-left: auto; }
@@ -786,7 +790,7 @@ label.soltar:hover { border-color: var(--cor-acao); }
 .etapas-entrada__passo[data-estado="feita"] { color: var(--cor-acao-texto); }
 .etapas-entrada__passo[data-estado="feita"] .etapas-entrada__marca { border-color: var(--cor-acao-suave); background: var(--cor-acao-suave); color: var(--cor-acao-texto); }
 .etapas-entrada__nome { white-space: nowrap; }
-@keyframes entrar-surge { from { opacity: 0; transform: translateY(var(--desloca-entrada)); } }
+@keyframes entrar-surge { from { transform: translateY(var(--desloca-entrada)); } }
 @keyframes etapa-acende { from { background-size: 0 100%, auto; } }
 @media (prefers-reduced-motion: reduce) { .entrar__caixa, .etapas-entrada__passo::before { animation: none; } }
 /* Tela grande (1680 para cima): o formulário cresce para 480 e o título para 40, para não ficar perdido no branco. */
@@ -1115,6 +1119,10 @@ h1[tabindex="-1"]:focus { outline: none; }
 .fila__texto { display: flex; flex-direction: column; min-width: 0; }
 /* O cartão da fila acompanha a altura da coluna ao lado; o pé (uma frase, depois de um fio) fica no fundo. */
 .inicio > .cartao--fila { align-self: stretch; }
+/* D078 (dossiê "Para chegar a 9"): esticado até a altura da coluna ao lado, o "Agora na clínica" ficava 60% vazio embaixo das
+   quatro linhas. As linhas repartem a altura (cada uma com o seu fio): o cartão fica cheio, sem buraco no meio. */
+.inicio > .cartao--fila > .fila { flex: 1; }
+.inicio > .cartao--fila > .fila > .fila__linha { flex: 1 1 auto; }
 .cartao__pe { margin: auto calc(-1 * var(--esp-24)) calc(-1 * var(--esp-24)); padding: var(--esp-16) var(--esp-24); border-top: var(--traco-1) solid var(--cor-fio); }
 /* Tabela "A receber por convênio": o vencido em cor de estado; iniciais junto do nome. */
 .texto-vencido { color: var(--cor-vencido-texto); }
@@ -1556,3 +1564,8 @@ html[data-navegando] body::before { content: ""; position: fixed; inset: 0 auto 
 .interruptor[aria-checked="true"] .interruptor__bola { background: var(--cor-fundo); transform: translateX(var(--esp-16)); }
 .interruptor__texto { font-size: var(--texto-14); }
 @media (prefers-reduced-motion: reduce) { .interruptor__trilho, .interruptor__bola { transition: none; } }
+/* "Rumo ao 9" (20/11): o motivo do botão desligado, à vista (antes só no title, que o toque não mostra). Numa linha que
+   quebra, ocupa a linha de baixo inteira; numa linha sem quebra, fica ao lado. Texto de apoio, sem caixa. */
+.botao__motivo { flex: 1 1 100%; min-width: 0; max-width: var(--larg-400); white-space: normal; overflow-wrap: anywhere; font: var(--tipo-meta); color: var(--cor-texto-suave); }
+/* A linha que leva um motivo quebra: o motivo desce para baixo do botão, nunca passa da borda (robô de 768, Fechamento). */
+:has(> .botao__motivo) { flex-wrap: wrap; }

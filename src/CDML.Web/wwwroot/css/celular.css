@@ -504,8 +504,11 @@ html { -webkit-tap-highlight-color: transparent; text-size-adjust: 100%; -webkit
    Sombra pintada, não máscara: o pop-out do trilho (.nav__voo) mora dentro da lista e não pode ser esmaecido. */
 /* v37 (20/11): o "mais ▾" encostava no nome de Faturamento. A faixa tem 48: 16 de esmaecido e 32 de fundo cheio, com o texto
    no fundo cheio e 8 de folga embaixo; acima do texto ficam sempre 8 limpos (grade de 8), nada do nome encosta nele. */
+/* Rumo ao 9 (v41): na captura de 1024 o nome "Faturamento" ainda aparecia logo acima do "mais ▾": 8 limpos não bastam quando
+   o nome do item fica na borda do esmaecido. A faixa passa a 64: 16 de esmaecido e 48 de fundo cheio, 24 deles acima do
+   texto. O que sobra visível do item de cima fica a 24 ou mais do "mais ▾". */
 .nav__secoes[data-mais-abaixo]::after { content: "mais ▾" / ""; display: flex; align-items: flex-end; justify-content: center; padding-bottom: var(--esp-8);
-  font: var(--tipo-rotulo); color: var(--cor-acao-texto); position: sticky; bottom: calc(-1 * var(--esp-16)); flex: none; height: var(--controle-48); margin-top: calc(-1 * var(--controle-48));
+  font: var(--tipo-rotulo); color: var(--cor-acao-texto); position: sticky; bottom: calc(-1 * var(--esp-16)); flex: none; height: var(--alt-64); margin-top: calc(-1 * var(--alt-64));
   align-self: stretch; pointer-events: none; background: linear-gradient(to bottom, transparent, var(--cor-superficie) var(--esp-16)); }
 
 /* ── D066 (dossiê, 20/11): o número do topo cabe inteiro no celular ─────────────────────────────────────────────────────
