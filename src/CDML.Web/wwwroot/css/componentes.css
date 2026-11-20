@@ -85,7 +85,10 @@ p.num { white-space: normal; }
 .larg-form > :not(.cartao__cab) { max-width: var(--larg-720); }
 
 /* ================= Entrada em cena (uma vez, curta) ================= */
-@keyframes entra { from { opacity: 0; transform: translateY(var(--desloca-entrada)); } to { opacity: 1; transform: none; } }
+/* Rumo ao 9 (avaliação v41): a entrada em cena só desloca, nunca esconde. Com opacidade 0 no primeiro quadro e o "both",
+   o cartão ficava em branco enquanto o navegador estava ocupado (o Blazor subindo): 2 a 3 s de área vazia no Início, na
+   Recepção e nos Indicadores. O conteúdo já está pintado no primeiro quadro; o movimento só realça. */
+@keyframes entra { from { transform: translateY(var(--desloca-entrada)); } to { transform: none; } }
 @keyframes aparece { from { opacity: 0; } to { opacity: 1; } }
 .entra { animation: entra var(--mov-entrada) var(--curva-entrada) both; animation-delay: calc(var(--i, 0) * var(--mov-escalonar)); }
 
@@ -786,7 +789,7 @@ label.soltar:hover { border-color: var(--cor-acao); }
 .etapas-entrada__passo[data-estado="feita"] { color: var(--cor-acao-texto); }
 .etapas-entrada__passo[data-estado="feita"] .etapas-entrada__marca { border-color: var(--cor-acao-suave); background: var(--cor-acao-suave); color: var(--cor-acao-texto); }
 .etapas-entrada__nome { white-space: nowrap; }
-@keyframes entrar-surge { from { opacity: 0; transform: translateY(var(--desloca-entrada)); } }
+@keyframes entrar-surge { from { transform: translateY(var(--desloca-entrada)); } }
 @keyframes etapa-acende { from { background-size: 0 100%, auto; } }
 @media (prefers-reduced-motion: reduce) { .entrar__caixa, .etapas-entrada__passo::before { animation: none; } }
 /* Tela grande (1680 para cima): o formulário cresce para 480 e o título para 40, para não ficar perdido no branco. */
