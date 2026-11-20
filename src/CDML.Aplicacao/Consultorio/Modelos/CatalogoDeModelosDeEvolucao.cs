@@ -77,6 +77,22 @@ public sealed class CatalogoDeModelosDeEvolucao
         return ([.. gravados, .. doCatalogo], novoSugerido);
     }
 
+    /// <summary>
+    /// O que a triagem já mediu, pelo nome do campo do modelo (uma regra para o motor e para a tela): peso, altura, IMC (do peso e
+    /// da altura), glicemia e pressão. Só o medido; sem triagem, vazio (nunca um palpite).
+    /// </summary>
+    public static IReadOnlyDictionary<string, string> JaMedido(decimal? peso, int? altura, int? glicemia, int? sistolica, int? diastolica)
+    {
+        var pt = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
+        var medido = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (peso is { } p) medido["Peso"] = p.ToString("0.##", pt);
+        if (altura is { } a) medido["Altura"] = a.ToString(pt);
+        if (Dominio.Consultorio.RegrasDosSinais.Imc(peso, altura) is { } imc) medido["IMC"] = imc.ToString("0.#", pt);
+        if (glicemia is { } g) medido["Glicemia"] = g.ToString(pt);
+        if (sistolica is { } s && diastolica is { } d) medido["Pressão arterial"] = $"{s}/{d} mmHg";
+        return medido;
+    }
+
     /// <summary>Lê e confere um catálogo (o embutido ou outro, nos testes): campos com nome e tipo, nenhuma especialidade repetida.</summary>
     public static CatalogoDeModelosDeEvolucao Ler(Stream json)
     {
