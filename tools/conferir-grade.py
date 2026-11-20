@@ -24,6 +24,7 @@ WEB = RAIZ / "src" / "CDML.Web"
 TOKENS = WEB / "wwwroot" / "css" / "tokens.css"
 # 599: celular (folha que sobe de baixo, blazor.md). 800: ALTURA, a janela baixa do notebook de 768 (listas.md: os números
 # do topo encolhem o respiro para a lista caber com a paginação à vista).
+CONTEINERES = {"199px", "119px"}  # D066: caixa do número do topo com menos de 200 (valor em 20) e de 120 (valor em 16)
 PONTOS_DE_QUEBRA = {"1679px", "1439px", "1279px", "1151px", "1023px", "767px", "599px", "800px"}  # 1679: margem de 40 a partir de 1680 (rumo v7, grade de largura total); 1023 e 767: tablet e celular (moldura.md)
 MEDIDA = re.compile(r"(?<![\w#.-])-?\d*\.?\d+(px|rem|em|pt|ms|s|vw|vh|ch)\b")
 COR = re.compile(r"#[0-9a-fA-F]{3,8}\b|\b(rgb|rgba|hsl|hsla)\(|cubic-bezier\(")
@@ -80,6 +81,12 @@ def conferir_css(texto, onde):
         if re.match(r"^(<<<<<<<|=======|>>>>>>>)( |$)", linha):
             defeitos.append(f"{onde}:{n}: marcador de conflito de merge: {linha.strip()[:20]}")
     for n, linha in enumerate(sem_comentario(texto).splitlines(), 1):
+        # @container: a largura da PRÓPRIA caixa (D066, números do topo): só os degraus de CONTEINERES.
+        if linha.strip().startswith("@container"):
+            for m in MEDIDA.finditer(linha):
+                if m.group(0) not in CONTEINERES:
+                    defeitos.append(f"{onde}:{n}: degrau de contêiner não previsto: {m.group(0)}")
+            continue
         if linha.strip().startswith("@media"):
             for m in MEDIDA.finditer(linha):
                 if m.group(0) not in PONTOS_DE_QUEBRA:

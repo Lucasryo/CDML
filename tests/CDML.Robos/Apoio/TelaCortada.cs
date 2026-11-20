@@ -108,6 +108,24 @@ public static class TelaCortada
             problemas.AddRange((await ProcurarAsync(pagina, menu)).Where(a => a.Tipo == "ação fora da tela").Select(a => $"cortado pela janela: {a}"));
         }
 
+        // D066 (20/11): valor (número do topo, dinheiro, número de tabela) inteiro: não passa da própria caixa nem do cartão, em
+        // toda largura. Valor nunca se corta nem leva reticências.
+        problemas.AddRange(await pagina.EvaluateAsync<string[]>(
+            """
+            () => {
+              const saida = [];
+              for (const e of document.querySelectorAll('.indicador__valor, .indicador .valor, td.num')) {
+                if (e.offsetParent === null) continue;
+                const r = e.getBoundingClientRect(); if (r.width === 0) continue;
+                const caixa = e.closest('.indicador, td, .cartao, .destaque') || e.parentElement;
+                const c = caixa.getBoundingClientRect();
+                const passa = r.right > c.right + 1 || r.left < c.left - 1 || (e.clientWidth > 0 && e.scrollWidth > e.clientWidth + 1);
+                if (passa) saida.push(`valor cortado: "${(e.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 24)}" (${Math.round(r.width)} px numa caixa de ${Math.round(c.width)})`);
+              }
+              return saida.slice(0, 8);
+            }
+            """));
+
         // Onda 5 (20/11): a faixa de abas e a de pílulas rolam DENTRO delas quando não cabem; a página nunca rola de lado por
         // causa delas. Confere a regra, não só o resultado: na prévia as contagens são pequenas e a faixa cabe, mas com os dados
         // da clínica (8 abas com contagem em 1024) ela passava 8 px. Faixa visível sem rolagem própria é defeito.
