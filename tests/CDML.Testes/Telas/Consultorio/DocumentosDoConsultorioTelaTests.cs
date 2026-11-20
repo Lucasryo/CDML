@@ -148,10 +148,10 @@ public class DocumentosDoConsultorioTelaTests : ContextoDasTelas
     // ───── Novo documento, sem atendimento (dono, 20/11/2026) ─────
 
     [Fact]
-    public void Novo_documento_vem_com_o_paciente_escolhido_e_o_atestado_sai_sem_atendimento_na_folha_A4()
+    public async Task Novo_documento_vem_com_o_paciente_escolhido_e_o_atestado_sai_sem_atendimento_na_folha_A4()
     {
         ResponderSimATudo();
-        var nome = Servico.FilaAsync().GetAwaiter().GetResult().Linhas.First(l => l.Situacao == SituacaoDoAtendimentoClinico.Aguardando).Paciente;
+        var nome = (await Servico.FilaAsync()).Linhas.First(l => l.Situacao == SituacaoDoAtendimentoClinico.Aguardando).Paciente;
         var t = RenderComponent<EmissaoDeDocumentos>();
         Esperar(t, () => t.FindAll($"tr[data-paciente='{nome}']").Count > 0);
         NaFila(t, () => t.Find($"tr[data-paciente='{nome}']").Click());
