@@ -80,7 +80,16 @@ public sealed class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAtual usua
         var config = await Dados.PrimeiroAsync(Dados.Ler<ConfiguracaoDoBalcao>().Where(c => c.Id == ConfiguracaoDoBalcao.IdUnico), ct).ConfigureAwait(false);
         if (config?.CategoriaDaReceitaId is not { } categoria) return null; // sem a categoria, o balcão cobra o todo na saída
 
-        var principal = await TituloDoAtendimentoAsync(a.Id, rastrear: false, ct).ConfigureAwait(false);
+        var principal = await TituloDoAtendimentoAsync(a.Id, rastrear: true, ct).ConfigureAwait(false);
+        // A conta prevista da marcação, ainda sem pagamento: os procedimentos do consultório somam nela (uma cobrança só no balcão).
+        if (principal is { Parcelas.Count: 1 } && principal.Parcelas[0].ValorBaixado == 0 && total > principal.ValorTotal)
+        {
+            var acrescimo = total - principal.ValorTotal;
+            principal.AcrescentarAoValor(acrescimo);
+            Auditar("titulo.valor", nameof(Titulo), principal.Id, $"Procedimentos do atendimento somados à conta a receber: +{Moeda(acrescimo)} ({principal.Descricao})");
+            return acrescimo;
+        }
+
         var chaveDoExtra = ChaveDoExtra(a.Id);
         var extraJa = await Dados.ExisteAsync(Dados.Ler<Titulo>().Where(t => t.ChaveDeOrigem == chaveDoExtra && t.CanceladoEm == null), ct).ConfigureAwait(false);
         decimal valor;
@@ -150,13 +159,18 @@ public sealed class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAtual usua
         var formas = Enum.GetValues<FormaNoBalcao>().Select(f => Disponibilidade(f, config, formasCadastradas)).ToList();
         var pix = (await ConfiguracaoAsync(ct).ConfigureAwait(false)).PixConfigurado;
         return new CobrancaNoBalcao(a.Id, paciente, Referente(a, preco, profissional), profissional, a.Data, await ValorDaTabelaAsync(a, preco, ct).ConfigureAwait(false), semPreco, emAberto,
-            emAberto == 0 ? recebido : null, impedimento, foraDaTabela && titulo is null, Usuario.Pode(PermissoesDaRecepcao.DarDesconto), formas, pix,
+            emAberto == 0 ? recebido : null, impedimento, foraDaTabela && (titulo is null || ContaPrevistaIntocada(titulo, a.Id)), Usuario.Pode(PermissoesDaRecepcao.DarDesconto), formas, pix,
             a.ConvenioId is null ? RegraDoPagamentoDoParticular.Momento(a.Situacao, a.Data, Hoje) : null)
         {
             Itens = await ItensAsync(a, preco, titulo, ct).ConfigureAwait(false),
             Pacote = (await CoberturaAsync(a.Id, ct).ConfigureAwait(false))?.Frase,
+            CaixaDeOutroDia = sessao is { } s && s.DataDeAbertura < Hoje ? s.DataDeAbertura : null,
         };
     }
+
+    /// <summary>A conta prevista da marcação, ainda sem pagamento: o valor fora da tabela (com a permissão) ajusta ela mesma.</summary>
+    private static bool ContaPrevistaIntocada(Titulo titulo, Guid agendamentoId) =>
+        titulo.Parcelas.Count == 1 && titulo.ChaveDeOrigem == ChaveDoAtendimento(agendamentoId) && titulo.Parcelas[0].ValorBaixado == 0;
 
     /// <summary>
     /// O atendimento já saiu de um pacote (sessão baixada e não devolvida): o paciente pagou o pacote, então o balcão não cobra
@@ -281,12 +295,23 @@ public sealed class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAtual usua
         var valor = p.Valor ?? sugerido ?? throw new RegraVioladaException("A tabela do particular não tem preço para este atendimento: peça ao financeiro para cadastrar.", "valor");
         if (valor != sugerido)
         {
-            if (titulo is not null)
+            var prevista = titulo is { Parcelas.Count: 1 } && titulo.ChaveDeOrigem == ChaveDoAtendimento(a.Id) && titulo.Parcelas[0].ValorBaixado == 0;
+            if (titulo is not null && !prevista)
             {
                 throw new RegraVioladaException($"Este atendimento já tem conta a receber de {Moeda(sugerido!.Value)}: o valor dela vale. Para mudar, fale com o financeiro.", "valor");
             }
 
             Exigir(PermissoesDaRecepcao.CobrarForaDaTabela);
+            if (titulo is not null)
+            {
+                // A conta prevista da marcação, ainda intocada: o valor fora da tabela ajusta a mesma conta, com motivo e trilha.
+                if (string.IsNullOrWhiteSpace(p.Motivo)) throw new RegraVioladaException("Diga o motivo do valor fora da tabela.", "motivo");
+                if (valor <= 0) throw new RegraVioladaException("O valor é maior que zero.", "valor");
+                var ajuste = valor < sugerido
+                    ? titulo.AbaterDoValor(sugerido!.Value - valor, Hoje, titulo.Competencia, "Balcão", a.Id, p.Motivo.Trim(), Autor, Agora)
+                    : titulo.DevolverAoValor(valor - sugerido!.Value, Hoje, titulo.Competencia, "Balcão", a.Id, p.Motivo.Trim(), Autor, Agora);
+                Dados.Adicionar(ajuste);
+            }
         }
 
         if (p.Desconto != 0)
@@ -570,6 +595,12 @@ public sealed class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAtual usua
                 Dados.Adicionar(titulo.EstornarBaixa(m, r.MotivoDoEstorno!, Hoje, sessaoDoEstorno, Autor, Agora));
             }
 
+            // Horário já cancelado (ou falta): devolvido o dinheiro, a conta do atendimento sai junto (ContaDoAgendamento), com a trilha.
+            if (await Dados.PrimeiroAsync(Dados.Consultar<Agendamento>().Where(x => x.Id == r.AgendamentoId), ct).ConfigureAwait(false) is { } agendamento)
+            {
+                await AlinharContaDoAtendimentoAsync(agendamento, ct).ConfigureAwait(false);
+            }
+
             Auditar("balcao.estornado", nameof(RecebimentoNoBalcao), r.Id,
                 $"Comprovante {r.NumeroFormatado} estornado ({Moeda(r.Total)} em {Formas(r.Partes.Select(x => x.Forma))}); a conta a receber do atendimento volta a ficar em aberto",
                 r.MotivoDoEstorno);
@@ -624,24 +655,14 @@ public sealed class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAtual usua
         return Dados.PrimeiroAsync((rastrear ? Dados.Consultar<Titulo>() : Dados.Ler<Titulo>()).Where(t => t.ChaveDeOrigem == chave && t.CanceladoEm == null), ct);
     }
 
-    /// <summary>O valor da tabela para o balcão: a consulta mais os procedimentos marcados no consultório (mesma conta da finalização).</summary>
-    private async Task<decimal?> ValorDaTabelaAsync(Agendamento a, PrecoDoParticular? preco, CancellationToken ct)
-    {
-        var procedimentos = await Dados.ListarAsync(Dados.Ler<Dominio.Consultorio.ProcedimentoNoAtendimento>().Where(p => p.AgendamentoId == a.Id && p.Ativo), ct).ConfigureAwait(false);
-        return Dominio.Consultorio.RegrasDosProcedimentos.ValorNoBalcao(preco?.Valor, procedimentos);
-    }
+    // O preço, o valor e a descrição da conta moram em ContaDoAgendamento: a marcação e o balcão contam igual.
+    private Task<decimal?> ValorDaTabelaAsync(Agendamento a, PrecoDoParticular? preco, CancellationToken ct) => ContaDoAgendamento.ValorDaTabelaAsync(Dados, a, preco, ct);
 
-    private async Task<PrecoDoParticular?> PrecoAsync(Agendamento a, CancellationToken ct)
-    {
-        var precos = await Dados.ListarAsync(Dados.Ler<PrecoDoParticular>().Where(p => p.Tipo == a.Tipo), ct).ConfigureAwait(false);
-        return TabelaDoParticular.PrecoPara(precos, a.Tipo, a.CodigoDoProcedimento, a.ProfissionalId, a.Data);
-    }
+    private Task<PrecoDoParticular?> PrecoAsync(Agendamento a, CancellationToken ct) => ContaDoAgendamento.PrecoAsync(Dados, a, ct);
 
-    private static string Referente(Agendamento a, PrecoDoParticular? preco, string profissional) =>
-        $"{preco?.Descricao ?? Agendamento.Rotulo(a.Tipo)} com {profissional} em {a.Data:dd/MM/yyyy}";
+    private static string Referente(Agendamento a, PrecoDoParticular? preco, string profissional) => ContaDoAgendamento.Referente(a, preco, profissional);
 
-    private async Task<string> NomeDoProfissionalAsync(Guid id, CancellationToken ct) =>
-        await Dados.PrimeiroAsync(Dados.Ler<ProfissionalDaClinica>().Where(p => p.Id == id).Select(p => p.Nome), ct).ConfigureAwait(false) ?? "o profissional";
+    private Task<string> NomeDoProfissionalAsync(Guid id, CancellationToken ct) => ContaDoAgendamento.NomeDoProfissionalAsync(Dados, id, ct);
 
     /// <summary>O nome para chamar, o nome civil (o do comprovante) e o CPF, se houver.</summary>
     private async Task<(string ParaChamar, string Civil, string? Documento)> PacienteAsync(Guid id, CancellationToken ct)

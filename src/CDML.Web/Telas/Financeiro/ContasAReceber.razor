@@ -202,6 +202,11 @@ else
                             </span>
                         }
                         <Botao Tipo="texto" Compacto="true" OnClick="() => AbrirReciboAsync(t)" data-acao="recibo">@(t.Recebido > 0 ? "Recibo" : "Recibo com PIX para cobrar")</Botao>
+                        @* Dono, 20/11: estornar e cancelar à vista, com motivo e confirmação; nada se apaga (a trilha guarda quem, quando e por quê). *@
+                        @if (_detalhe?.Titulo.Id == t.Id && _detalhe.UltimoRecebimentoId is not null && Usuario.Pode(P.Estornar))
+                        {<Botao Tipo="perigo-texto" Compacto="true" OnClick="() => AbrirAcaoSemVolta(AcaoNaConta.Estornar)" data-acao="estornar-recebimento">Estornar recebimento</Botao>}
+                        @if (_detalhe?.Titulo.Id == t.Id && _detalhe.PodeCancelar && Usuario.Pode(P.Lancar))
+                        {<Botao Tipo="perigo-texto" Compacto="true" OnClick="() => AbrirAcaoSemVolta(AcaoNaConta.Cancelar)" data-acao="cancelar-conta">Cancelar conta</Botao>}
                     </div>
                 </Detalhe>
             </TabelaExtrato>
@@ -211,6 +216,18 @@ else
 }
 
 @* ---------- Nova conta a receber ---------- *@
+<Flutuante Aberto="_acaoNaConta is not null" OnFechar="() => _acaoNaConta = null" Id="acao-na-conta" Tipo="modal modal--dialogo"
+           Titulo="@(_acaoNaConta == AcaoNaConta.Estornar ? "Estornar o recebimento?" : "Cancelar a conta?")"
+           Subtitulo="@(_acaoNaConta == AcaoNaConta.Estornar ? $"{_detalhe?.UltimoRecebimento} volta: a conta reabre e o estorno fica na trilha." : "A conta sai do em aberto e continua na trilha, com o motivo.")">
+    <ChildContent>
+        @if (_rAcaoNaConta is { Ok: false, Erros.Count: 0 } ra) {<Aviso Tipo="erro" data-recusa>@ra.Mensagem</Aviso>}
+        <CampoTexto Rotulo="Motivo" Id="cr-motivo-acao" Valor="@_motivoDaAcao" ValorChanged="v => _motivoDaAcao = v" Maximo="300" Erro="@_rAcaoNaConta?.Erro("Motivo")"
+                    Dica="@(_acaoNaConta == AcaoNaConta.Estornar ? "Por exemplo: pago em duplicidade, devolvido ao paciente." : "Por exemplo: lançada por engano, consulta cancelada.")" data-foco />
+    </ChildContent>
+    <Rodape><Botao OnClick="() => _acaoNaConta = null">Voltar</Botao>
+        <Botao Tipo="perigo" OnClick="ConfirmarAcaoSemVoltaAsync" RotuloAoGravar="@(_acaoNaConta == AcaoNaConta.Estornar ? "Estornando…" : "Cancelando…")" data-acao="confirmar-acao-na-conta">@(_acaoNaConta == AcaoNaConta.Estornar ? "Estornar" : "Cancelar a conta")</Botao></Rodape>
+</Flutuante>
+
 <Flutuante Aberto="_novo" OnFechar="FecharNovo" Id="nova" Tipo="modal modal--acao modal--detalhe" Titulo="@(_cadastro is null ? "Nova conta a receber" : TituloDoCadastro)"
            Subtitulo="@(_cadastro is null ? "A conta fica em aberto até o recebimento ser registrado." : "Salvo, volta para a conta já escolhido. O que você digitou na conta fica.")">
     <Miniatura><Icone Nome="@(_cadastro is null ? "receber" : "mais")" /></Miniatura>
@@ -619,6 +636,26 @@ else
 
     /// <summary>L1: o título que acabou de receber; se ele sai do filtro, a tabela o tira com movimento.</summary>
     private Guid? _resolvido;
+
+    private enum AcaoNaConta { Estornar, Cancelar }
+
+    private AcaoNaConta? _acaoNaConta;
+    private string? _motivoDaAcao;
+    private ResultadoDaAcao? _rAcaoNaConta;
+
+    private void AbrirAcaoSemVolta(AcaoNaConta acao) => (_acaoNaConta, _motivoDaAcao, _rAcaoNaConta) = (acao, null, null);
+
+    private async Task ConfirmarAcaoSemVoltaAsync()
+    {
+        if (_detalhe is not { } d || _acaoNaConta is not { } acao) return;
+        _rAcaoNaConta = acao == AcaoNaConta.Estornar
+            ? await Servico.EstornarRecebimentoAsync(d.UltimoRecebimentoId!.Value, _motivoDaAcao)
+            : await Servico.CancelarAsync(d.Titulo.TituloId, _motivoDaAcao);
+        if (!_rAcaoNaConta.Ok) return;
+        Notificacoes.Sucesso(_rAcaoNaConta.Mensagem);
+        _acaoNaConta = null;
+        await MudouAsync(d.Titulo.Id);
+    }
 
     private async Task MudouAsync(Guid titulo)
     {

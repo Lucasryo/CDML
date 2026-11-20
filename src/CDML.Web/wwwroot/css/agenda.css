@@ -73,6 +73,8 @@
 /* B32: na raia dividida (encaixe por cima), a hora sai do bloco (o eixo e a dica já dizem) e o nome fica com o espaço. */
 .grade-agenda__bloco[data-dividido] .bloco__hora { display: none; }
 .bloco__nome { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--peso-medio); font-size: var(--texto-12); }
+.bloco__pagamento { display: flex; min-width: 0; }
+.bloco__pagamento .selo { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bloco__apoio { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--cor-texto-suave); }
 
 [data-situacao="confirmado"] > .bloco-lugar .bloco { border-color: var(--cor-acao); background: var(--cor-acao-suave); }

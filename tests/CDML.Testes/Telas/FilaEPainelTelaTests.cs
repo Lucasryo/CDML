@@ -72,7 +72,8 @@ public class FilaEPainelTelaTests : ContextoDasTelas
         NaFila(t, () => t.Find("[data-acao=chamar]").Click());
         var notificacoes = Services.GetRequiredService<Notificacoes>();
         Esperar(t, () => notificacoes.Itens.Any(n => n.Texto.StartsWith("Bento L. chamado(a) para Consultório 1", StringComparison.Ordinal)));
-        t.Markup.Should().NotContain("R$");
+        t.FindAll("tr[data-linha]").Where(l => !l.TextContent.Contains("Particular", StringComparison.Ordinal))
+            .All(l => !l.TextContent.Contains("R$", StringComparison.Ordinal)).Should().BeTrue("convênio nunca mostra valor (dono, 20/11: só o particular mostra o a receber)");
     }
 
     [Fact]

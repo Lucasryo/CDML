@@ -39,6 +39,10 @@ public abstract class BaseDaRecepcao(IDadosDoFinanceiro dados, IUsuarioAtual usu
     /// Fecha, no MESMO salvamento do ato da agenda, os pedidos do paciente (remarcar, cancelar pelo WhatsApp) ainda abertos para
     /// este horário: cancelar ou remarcar na agenda responde ao pedido, e o selo "Pediu para…" sai do horário. Quem chama salva.
     /// </summary>
+    /// <summary>A conta a receber do atendimento acompanha o agendamento (ContaDoAgendamento): chame antes do salvar do ato.</summary>
+    protected Task AlinharContaDoAtendimentoAsync(Agendamento a, CancellationToken ct) =>
+        ContaDoAgendamento.AlinharAsync(Dados, a, Autor, Agora, Hoje, (acao, entidade, id, resumo, motivo) => Auditar(acao, entidade, id, resumo, motivo), ct);
+
     protected async Task FecharPedidosDoHorarioAsync(Agendamento a, DesfechoDoPedido desfecho, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(a);
@@ -122,8 +126,17 @@ public abstract class BaseDaRecepcao(IDadosDoFinanceiro dados, IUsuarioAtual usu
             .ConfigureAwait(false)).ToDictionary(s => s.Id, s => s.Nome);
         // Pagou ou não: o recebimento do balcão (não estornado) de cada particular. Nunca o valor (decisão do dono).
         var particulares = linhas.Where(l => l.A.ConvenioId == null).Select(l => l.A.Id).ToList();
-        var pagos = particulares.Count == 0 ? [] : (await Dados.ListarAsync(Dados.Ler<RecebimentoNoBalcao>()
-            .Where(r => particulares.Contains(r.AgendamentoId) && r.EstornadoEm == null).Select(r => r.AgendamentoId), ct).ConfigureAwait(false)).ToHashSet();
+        var recebimentos = particulares.Count == 0 ? [] : await Dados.ListarAsync(Dados.Ler<RecebimentoNoBalcao>()
+            .Where(r => particulares.Contains(r.AgendamentoId) && r.EstornadoEm == null), ct).ConfigureAwait(false);
+        var pagos = recebimentos.Select(r => r.AgendamentoId).ToHashSet();
+        var formas = recebimentos.GroupBy(r => r.AgendamentoId)
+            .ToDictionary(g => g.Key, g => string.Join(" + ", g.SelectMany(r => r.Partes).Select(p => RegrasDoBalcao.Nome(p.Forma)).Distinct()));
+        // A receber: o saldo da conta do atendimento (a prevista da marcação), para o selo "A receber R$ X" e o "Cobrar R$ X".
+        var chavesDoPrincipal = particulares.ToDictionary(ServicoDoBalcao.ChaveDoAtendimento, id => id);
+        var chavesP = chavesDoPrincipal.Keys.ToList();
+        var saldos = chavesP.Count == 0 ? [] : (await Dados.ListarAsync(Dados.Ler<CDML.Dominio.Financeiro.Titulo>()
+            .Where(t => t.ChaveDeOrigem != null && chavesP.Contains(t.ChaveDeOrigem) && t.CanceladoEm == null), ct).ConfigureAwait(false))
+            .ToDictionary(t => chavesDoPrincipal[t.ChaveDeOrigem!], t => t.Parcelas.Sum(p => p.Saldo));
         // O extra que o médico acrescentou (rodada v13): a conta do extra do atendimento, ainda com saldo, se recebe na saída.
         var chavesDoExtra = particulares.ToDictionary(ServicoDoBalcao.ChaveDoExtra, id => id);
         var chaves = chavesDoExtra.Keys.ToList();
@@ -147,6 +160,9 @@ public abstract class BaseDaRecepcao(IDadosDoFinanceiro dados, IUsuarioAtual usu
                     a.ChamadoEm, a.SalaId is { } sala ? salas.GetValueOrDefault(sala) : null, a.Chamadas, a.SaiuEm, pagos.Contains(a.Id), comExtra.Contains(a.Id))
                 {
                     Pacote = pacotes.GetValueOrDefault(a.Id)?.Frase,
+                    FormaPaga = formas.GetValueOrDefault(a.Id),
+                    RecebimentoId = recebimentos.Where(r => r.AgendamentoId == a.Id).OrderByDescending(r => r.RecebidoEm).Select(r => (Guid?)r.Id).FirstOrDefault(),
+                    ValorAReceber = saldos.TryGetValue(a.Id, out var saldo) && saldo > 0m ? saldo : null,
                 };
             })
             .ToList();

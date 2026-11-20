@@ -474,6 +474,7 @@ public sealed class ServicoDaMesa(IDadosDoFinanceiro dados, IUsuarioAtual usuari
                 }
 
                 await FecharPedidosDoHorarioAsync(a, DesfechoDoPedido.HorarioRemarcado, ct).ConfigureAwait(false);
+                await AlinharContaDoAtendimentoAsync(a, ct).ConfigureAwait(false);
                 ocupados.RemoveAll(x => x.Id == a.Id);
                 ocupados.Add(a);
                 afetado.Decidir(DecisaoSobreAfetado.Remarcado, $"Para {r.Data.ToString("ddd dd/MM", PtBr)} às {r.Inicio:HH\\:mm} com {p.Nome}", Autor, Agora);
@@ -500,6 +501,7 @@ public sealed class ServicoDaMesa(IDadosDoFinanceiro dados, IUsuarioAtual usuari
             {
                 a.Cancelar(motivo ?? string.Empty, Autor, Agora);
                 await FecharPedidosDoHorarioAsync(a, DesfechoDoPedido.HorarioCancelado, ct).ConfigureAwait(false);
+                await AlinharContaDoAtendimentoAsync(a, ct).ConfigureAwait(false);
                 afetado.Decidir(DecisaoSobreAfetado.Cancelado, a.MotivoDoCancelamento, Autor, Agora);
                 Auditar("agenda.cancelado", nameof(Agendamento), a.Id, $"Horário de {a.Data:dd/MM/yyyy} às {a.Inicio:HH\\:mm} cancelado (imprevisto: {i.Descricao()})",
                     a.MotivoDoCancelamento);

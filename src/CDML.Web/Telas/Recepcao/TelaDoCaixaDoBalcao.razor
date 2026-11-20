@@ -8,6 +8,7 @@
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject Notificacoes Notificacoes
 @inject ILogger<TelaDoCaixaDoBalcao> Log
+@inject IServiceProvider Servicos
 @* O caixa do balcão visto pela recepção (docs/decisoes/pagamento-no-balcao.md), no esqueleto da v6: título com o "?", os
    números do turno (sem dinheiro: o estado do caixa e quantos recebimentos), a lista dos recebimentos que ELA fez hoje (para
    conferir e reimprimir o comprovante) e UMA ação principal: abrir o caixa com o troco ou fechar contando às cegas. A
@@ -100,7 +101,7 @@
             <RodapeDoDetalhe Context="r">
                 @if (r.Situacao == SituacaoDoRecebimento.Recebido)
                 {
-                    <Botao Tipo="texto" Compacto="true" OnClick="() => AbrirPedido(r)" data-acao="pedir-estorno">Pedir estorno…</Botao>
+                    <Botao Tipo="texto" Compacto="true" OnClick="() => AbrirPedido(r)" data-acao="pedir-estorno">@(PodeEstornar ? "Estornar…" : "Pedir estorno…")</Botao>
                 }
                 <Botao Tipo="principal" Icone="arquivo" Href="@($"recepcao/comprovante/{r.RecebimentoId}")" data-acao="comprovante">Reimprimir o comprovante</Botao>
             </RodapeDoDetalhe>
@@ -133,19 +134,27 @@
                 <CampoDinheiro Rotulo="Cartão de crédito" Id="fc-credito" Valor="_credito" ValorChanged="v => _credito = v" Erro="@_r?.Erro("Credito")" Dica="Comprovantes da maquininha." />
             </div>
         </div>
+        @* Dono, 20/11: fechar com algo em aberto não trava, avisa (quem chegou ou saiu sem pagar hoje). *@
+        @if (_emAberto is { Count: > 0 } abertos)
+        {
+            <Aviso Tipo="atencao" data-fechar-com-aberto>
+                <strong>@Formato.Quantos(abertos.Count, "paciente ficou", "pacientes ficaram") sem pagar hoje (@Formato.Dinheiro(abertos.Sum(a => a.ValorAReceber ?? 0m))):</strong>
+                @string.Join(", ", abertos.Select(a => a.Paciente)). Fechar assim mesmo deixa a conta em Contas a receber.
+            </Aviso>
+        }
         <Aviso Tipo="info">Depois de fechado, o caixa não recebe mais. Se a contagem não bater, o financeiro confere: você não precisa explicar nada aqui.</Aviso>
     </ChildContent>
-    <Rodape><Botao OnClick="() => _fechar = false">Cancelar</Botao><Botao Tipo="principal" OnClick="FecharAsync" RotuloAoGravar="Fechando…" data-acao="confirmar-fechar">Fechar o caixa</Botao></Rodape>
+    <Rodape><Botao OnClick="() => _fechar = false">Cancelar</Botao><Botao Tipo="principal" OnClick="FecharAsync" RotuloAoGravar="Fechando…" data-acao="confirmar-fechar">@(_emAberto is { Count: > 0 } ? "Fechar assim mesmo" : "Fechar o caixa")</Botao></Rodape>
 </Flutuante>
 
-<Flutuante Aberto="_pedindo is not null" OnFechar="() => _pedindo = null" Id="pedir-estorno" Tipo="modal modal--dialogo" Titulo="Pedir o estorno?"
-           Subtitulo="@(_pedindo is { } p ? $"{p.Paciente} · comprovante {p.NumeroFormatado}. Quem tem a permissão de estorno confere e estorna; se for em dinheiro, diz quando devolver." : null)">
+<Flutuante Aberto="_pedindo is not null" OnFechar="() => _pedindo = null" Id="pedir-estorno" Tipo="modal modal--dialogo" Titulo="@(PodeEstornar ? "Estornar o recebimento?" : "Pedir o estorno?")"
+           Subtitulo="@(_pedindo is { } p ? PodeEstornar ? $"{p.Paciente} · comprovante {p.NumeroFormatado}. O dinheiro volta pela mesma forma; a conta do atendimento reabre e o estorno fica na trilha." : $"{p.Paciente} · comprovante {p.NumeroFormatado}. Quem tem a permissão de estorno confere e estorna; se for em dinheiro, diz quando devolver." : null)">
     <ChildContent>
         @if (_rPedido is { Ok: false, Erros.Count: 0 } rp) {<Aviso Tipo="erro">@rp.Mensagem</Aviso>}
         <CampoTexto Rotulo="Motivo" Id="pe-motivo" Valor="@_motivo" ValorChanged="v => _motivo = v" Maximo="300" Erro="@_rPedido?.Erro("Motivo")"
                     Dica="Por exemplo: cobrado em dobro, valor errado, o paciente desistiu." data-foco />
     </ChildContent>
-    <Rodape><Botao OnClick="() => _pedindo = null">Voltar</Botao><Botao Tipo="principal" OnClick="PedirAsync" RotuloAoGravar="Pedindo…" data-acao="confirmar-pedido">Pedir o estorno</Botao></Rodape>
+    <Rodape><Botao OnClick="() => _pedindo = null">Voltar</Botao><Botao Tipo="@(PodeEstornar ? "perigo" : "principal")" OnClick="PedirAsync" RotuloAoGravar="@(PodeEstornar ? "Estornando…" : "Pedindo…")" data-acao="confirmar-pedido">@(PodeEstornar ? "Estornar" : "Pedir o estorno")</Botao></Rodape>
 </Flutuante>
 
 @code {
@@ -208,7 +217,29 @@
         _gaveta = _leitura.Dado?.Gavetas.FirstOrDefault(g => g.AbertaPor is null)?.ContaId.ToString();
     }
 
-    private void AbrirFechar() => (_fechar, _dinheiro, _pix, _debito, _credito, _r) = (true, null, null, null, null, null);
+    private IReadOnlyList<CDML.Aplicacao.Recepcao.AgendamentoNaTela>? _emAberto;
+
+    private void AbrirFechar()
+    {
+        (_fechar, _dinheiro, _pix, _debito, _credito, _r, _emAberto) = (true, null, null, null, null, null, null);
+        _ = LerEmAbertoAsync();
+    }
+
+    /// <summary>Quem ficou sem pagar hoje (a mesma regra do alerta da Recepção do dia). Falhou a leitura: fecha sem o aviso.</summary>
+    private async Task LerEmAbertoAsync()
+    {
+        if (Servicos.GetService(typeof(IAgendaNaTela)) is not IAgendaNaTela agenda) return;
+        try
+        {
+            var fila = await agenda.FilaAsync(Relogio.Hoje);
+            _emAberto = fila.Itens.Where(RotulosDaRecepcao.ACobrar).ToList();
+            await InvokeAsync(StateHasChanged);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogWarning(ex, "Caixa do balcão: quem ficou sem pagar não foi lido");
+        }
+    }
 
     private void AbrirPedido(RecebimentoDoTurno r) => (_pedindo, _motivo, _rPedido) = (r, null, null);
 
@@ -230,10 +261,13 @@
         await CarregarAsync();
     }
 
+    /// <summary>Dono, 20/11: quem tem Financeiro.Estornar estorna na linha do comprovante; a recepção pede.</summary>
+    private bool PodeEstornar => Usuario.Pode(CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro.Estornar);
+
     private async Task PedirAsync()
     {
         if (_pedindo is not { } p) return;
-        _rPedido = await Servico.PedirEstornoAsync(p.RecebimentoId, _motivo);
+        _rPedido = PodeEstornar ? await Servico.EstornarAsync(p.RecebimentoId, _motivo) : await Servico.PedirEstornoAsync(p.RecebimentoId, _motivo);
         if (!_rPedido.Ok) return;
         Notificacoes.Sucesso(_rPedido.Mensagem);
         _pedindo = null;

@@ -330,7 +330,7 @@ public class BalcaoNoBancoTests
         await ExtraDoMedicoAsync(a, c.Agendamento, "Curativo simples", 60m);
         var escopo = a.Servico<IServiceProvider>();
         var porta = (IContaDoAtendimento)escopo.GetService(typeof(IContaDoAtendimento))!;
-        (await porta.LancarNaFinalizacaoSemSalvarAsync(c.Agendamento)).Should().Be(410m, "consulta (350) + curativo (60): não some, entra em Contas a receber e na régua");
+        (await porta.LancarNaFinalizacaoSemSalvarAsync(c.Agendamento)).Should().Be(60m, "a conta prevista da marcação (350) recebe o curativo (60): uma conta só, que entra em Contas a receber e na régua");
         await ((CDML.Aplicacao.Financeiro.Dados.IDadosDoFinanceiro)escopo.GetService(typeof(CDML.Aplicacao.Financeiro.Dados.IDadosDoFinanceiro))!).SalvarAsync();
 
         var cobranca = (await a.Servico<IServicoDoBalcao>().CobrancaAsync(c.Agendamento))!;

@@ -75,6 +75,38 @@ public sealed class LigacoesSobreOMotorTests
     }
 
     [FatoComBanco]
+    public async Task Estornar_recebimento_e_cancelar_conta_pedem_motivo_e_ficam_na_trilha()
+    {
+        // Dono, 20/11/2026: estornar e cancelar à vista no detalhe de Contas a receber, com motivo; nada se apaga.
+        await using var a = await AmbienteComBanco.CriarAsync();
+        await a.PlanoInicialAsync();
+        var banco = await a.ContaAsync("Banco Pioneiro · conta movimento");
+        var paciente = await a.ContraparteAsync("Paciente Fictícia");
+        var tela = Receber(a);
+        var categoria = await a.CategoriaAsync("1.01");
+        (await tela.CriarAsync(new(paciente, "Consulta (exemplo)", Web.Contratos.OrigemDoTitulo.Particular, 400m, a.Relogio.Hoje, categoria, Guid.NewGuid()))).Ok.Should().BeTrue();
+        (await tela.CriarAsync(new(paciente, "Retorno (exemplo)", Web.Contratos.OrigemDoTitulo.Particular, 150m, a.Relogio.Hoje, categoria, Guid.NewGuid()))).Ok.Should().BeTrue();
+        var itens = (await tela.ListarAsync(new(string.Empty, null, null, null, null))).Itens;
+        var consulta = itens.Single(i => i.Descricao.StartsWith("Consulta", StringComparison.Ordinal));
+        var retorno = itens.Single(i => i.Descricao.StartsWith("Retorno", StringComparison.Ordinal));
+        (await tela.RegistrarRecebimentoAsync(new(consulta.Id, 400m, a.Relogio.Hoje, FormaDePagamento.Pix, banco, null, null, Guid.NewGuid()))).Ok.Should().BeTrue();
+
+        var detalhe = (await tela.DetalheAsync(consulta.Id))!;
+        (detalhe.UltimoRecebimentoId is not null, detalhe.PodeCancelar).Should().Be((true, false), "pago: estorna antes de cancelar");
+        (await tela.EstornarRecebimentoAsync(detalhe.UltimoRecebimentoId!.Value, " ")).Erros.Should().ContainKey("Motivo");
+        (await tela.EstornarRecebimentoAsync(detalhe.UltimoRecebimentoId!.Value, "Pago em duplicidade")).Ok.Should().BeTrue();
+        (await tela.ListarAsync(new(string.Empty, null, null, null, null))).Itens.Single(i => i.Id == consulta.Id).Saldo.Should().Be(400m);
+        (await tela.DetalheAsync(consulta.Id))!.Historico.Should().Contain(h => h.Texto.Contains("Pago em duplicidade", StringComparison.Ordinal));
+
+        var aberto = (await tela.DetalheAsync(retorno.Id))!;
+        (aberto.UltimoRecebimentoId, aberto.PodeCancelar).Should().Be((null, true));
+        (await tela.CancelarAsync(retorno.TituloId, null)).Erros.Should().ContainKey("Motivo");
+        (await tela.CancelarAsync(retorno.TituloId, "Lançada por engano")).Ok.Should().BeTrue();
+        var titulo = await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.SingleAsync(a.Banco().Set<CDML.Dominio.Financeiro.Titulo>(), t => t.Id == retorno.TituloId);
+        (titulo.Cancelado, titulo.MotivoDoCancelamento).Should().Be((true, "Lançada por engano"));
+    }
+
+    [FatoComBanco]
     public async Task Painel_vivo_le_o_periodo_os_saldos_por_conta_e_a_rosca_por_origem_do_motor()
     {
         await using var a = await AmbienteComBanco.CriarAsync();

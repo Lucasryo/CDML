@@ -129,6 +129,33 @@ public sealed class ContasAPagarDaPrevia(BancoDaPrevia b) : IContasAPagar
         }
     }
 
+    public async Task<ResultadoDaAcao> EstornarPagamentoAsync(Guid contaId, string? motivo, CancellationToken ct = default)
+    {
+        await Espera.Curta(ct);
+        if (string.IsNullOrWhiteSpace(motivo)) return ResultadoDaAcao.Recusado("Nada foi estornado.", new Dictionary<string, string> { ["Motivo"] = "Diga o motivo do estorno." });
+        lock (b.Trava)
+        {
+            var i = b.Contas.FindIndex(x => x.Id == contaId);
+            if (i < 0 || b.Contas[i].Situacao != SituacaoDaConta.Paga) return ResultadoDaAcao.Recusado("Esta conta não tem pagamento para estornar: recarregue a lista.");
+            b.Contas[i] = b.Contas[i] with { Situacao = SituacaoDaConta.EmAberto };
+            return ResultadoDaAcao.Feito("Pagamento estornado: a conta voltou a ficar em aberto e o estorno ficou na trilha.");
+        }
+    }
+
+    public async Task<ResultadoDaAcao> CancelarAsync(Guid tituloId, string? motivo, CancellationToken ct = default)
+    {
+        await Espera.Curta(ct);
+        if (string.IsNullOrWhiteSpace(motivo)) return ResultadoDaAcao.Recusado("Nada foi cancelado.", new Dictionary<string, string> { ["Motivo"] = "Diga o motivo do cancelamento." });
+        lock (b.Trava)
+        {
+            var i = b.Contas.FindIndex(x => x.TituloId == tituloId || x.Id == tituloId);
+            if (i < 0) return ResultadoDaAcao.Recusado("Conta não encontrada: recarregue a lista.");
+            if (b.Contas[i].Situacao == SituacaoDaConta.Paga) return ResultadoDaAcao.Recusado("Esta conta tem pagamento: estorne antes de cancelar.");
+            b.Contas[i] = b.Contas[i] with { Situacao = SituacaoDaConta.Estornada };
+            return ResultadoDaAcao.Feito("Conta cancelada: ela continua na trilha, com o motivo.");
+        }
+    }
+
     public async Task<ResultadoDaAcao> RecusarAsync(Guid contaId, string? motivo, CancellationToken ct = default)
     {
         await Espera.Curta(ct);
