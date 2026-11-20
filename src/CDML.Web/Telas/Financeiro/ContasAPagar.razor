@@ -21,14 +21,14 @@
    Os filtros (situação e busca) vêm do endereço e voltam para ele. A tela só desenha. *@
 
 <PageTitle>Contas a pagar · CDML</PageTitle>
-<header class="painel-cab">
+<header class="painel-cab" data-tela-fin="pagar">
     <div class="linha g-8">
         <h1>Contas a pagar</h1>
         <AjudaDaTela @ref="_ajuda" Tela="Contas a pagar" Serve="Mostra o que a clínica tem a pagar, por vencimento: fornecedores, impostos, repasses e despesas fixas." Termos="Termos" AoAbrir="FecharPopouts" />
     </div>
     <div class="linha g-8">
         <Busca Rotulo="Buscar credor ou descrição" Id="cp-busca" Valor="@_busca" ValorChanged="BuscarAsync" />
-        @if (Usuario.Pode(P.Lancar)) {<Botao Icone="mais" OnClick="AbrirLancarAsync" data-acao="lancar">Lançar conta</Botao>}
+        @if (Usuario.Pode(P.Lancar)) {<span class="acao-do-polegar"><Botao Icone="mais" OnClick="AbrirLancarAsync" data-acao="lancar">Lançar conta</Botao></span>}
     </div>
 </header>
 
@@ -88,7 +88,7 @@
                 <EstadoVazio Titulo="Nenhuma conta encontrada" Texto="Revise a busca ou o filtro de situação."><Acoes><Botao OnClick="LimparAsync">Limpar busca e filtros</Botao></Acoes></EstadoVazio>
                 break;
             }
-            <div class="pilha g-16" @onkeydown="TeclaNaLista">
+            <div class="pilha g-16" @onkeydown="TeclaNaLista" data-lista-contas>
                 <TabelaExtrato TItem="ContaAPagar" Itens="l.Itens" Chave="c => c.Id" Legenda="Contas a pagar, por vencimento" RotuloDoDetalhe="Detalhe da conta"
                                TituloDoDetalhe="c => c.Credor" DetalheGrande="true"
                                Selecionado="_selecionada" SelecionadoChanged="Selecionar" OnAbrir="PagarPeloTecladoAsync" Resolvido="_mudou" Novas="_novas">

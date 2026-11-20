@@ -19,14 +19,14 @@
 
 <PageTitle>Guias · CDML</PageTitle>
 <div class="guias">
-<header class="painel-cab">
+<header class="painel-cab" data-tela-fin="guias">
     <div class="linha g-8">
         <h1>Guias</h1>
         <AjudaDaTela Tela="Guias" Serve="Mostra as guias de convênio, do rascunho ao pagamento, e registra a baixa feita no portal do convênio." Termos="Termos" />
     </div>
     <div class="linha g-8">
         @if (Usuario.Pode(P.Baixar)) {<Botao OnClick="BaixarEmLoteAsync" data-acao="lote-do-topo">Baixar em lote</Botao>}
-        @if (Usuario.Pode(P.Lancar)) {<Botao Tipo="principal" OnClick="() => AbrirNova(null)" data-acao="nova">Nova guia</Botao>}
+        @if (Usuario.Pode(P.Lancar)) {<span class="acao-do-polegar"><Botao Tipo="principal" OnClick="() => AbrirNova(null)" data-acao="nova">Nova guia</Botao></span>}
     </div>
 </header>
 

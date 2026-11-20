@@ -128,17 +128,17 @@
                             else
                             {
                                 <div class="tabela-caixa"><div class="tabela-rolagem">
-                                    <table class="tabela">
+                                    <table class="tabela" data-tabela-rotulada>
                                         <thead><tr>@foreach (var c in t.Colunas) {<th scope="col" class="@(c.Tipo == TipoDaColuna.Texto ? null : "num")">@c.Rotulo</th>}</tr></thead>
                                         <tbody>
                                             @foreach (var l in t.Linhas)
                                             {
-                                                <tr>@for (var i = 0; i < t.Colunas.Count; i++) {var c = t.Colunas[i];<td class="@(c.Tipo == TipoDaColuna.Texto ? null : "num")">@FormatoDoRelatorio.Celula(l[i], c.Tipo)</td>}</tr>
+                                                <tr>@for (var i = 0; i < t.Colunas.Count; i++) {var c = t.Colunas[i];<td class="@(c.Tipo == TipoDaColuna.Texto ? null : "num")" data-rotulo="@c.Rotulo">@FormatoDoRelatorio.Celula(l[i], c.Tipo)</td>}</tr>
                                             }
                                         </tbody>
                                         @if (t.Total is { } tot)
                                         {
-                                            <tfoot><tr class="relatorio__total">@for (var i = 0; i < t.Colunas.Count; i++) {var c = t.Colunas[i];<td class="@(c.Tipo == TipoDaColuna.Texto ? "forte" : "num forte")">@(i == 0 || tot[i] is not null ? FormatoDoRelatorio.Celula(tot[i], c.Tipo) : "")</td>}</tr></tfoot>
+                                            <tfoot><tr class="relatorio__total">@for (var i = 0; i < t.Colunas.Count; i++) {var c = t.Colunas[i];<td class="@(c.Tipo == TipoDaColuna.Texto ? "forte" : "num forte")" data-rotulo="@c.Rotulo">@(i == 0 || tot[i] is not null ? FormatoDoRelatorio.Celula(tot[i], c.Tipo) : "")</td>}</tr></tfoot>
                                         }
                                     </table>
                                 </div></div>

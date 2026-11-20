@@ -51,20 +51,20 @@
                     <span class="legenda__item">Em cada semana: as duas primeiras barras são entradas, as duas últimas, saídas</span>
                 </div>
             </div>
-            <TabelaExtrato TItem="SemanaDoFluxo" Itens="f.Semanas" Chave="s => s.Rotulo" Legenda="Fluxo de caixa do mês por semana" Paginada="false">
+            <div data-tabela-rotulada><TabelaExtrato TItem="SemanaDoFluxo" Itens="f.Semanas" Chave="s => s.Rotulo" Legenda="Fluxo de caixa do mês por semana" Paginada="false">
                 <Cabecalho><th scope="col">Semana</th><th scope="col" class="num">Entradas previstas</th><th scope="col" class="num">Entraram</th><th scope="col" class="num col-media">Saídas previstas</th><th scope="col" class="num">Saíram</th><th scope="col" class="num col-larga">Saldo previsto</th><th scope="col" class="num">Saldo real</th></Cabecalho>
                 <Linha Context="s">
-                    <td>@s.Rotulo</td>
-                    <td class="num"><Valor Quantia="s.EntradasPrevistas" /></td>
-                    <td class="num">@if (s.EntradasRealizadas is { } er) {<Valor Quantia="er" />} else {<span class="suave">–</span>}</td>
-                    <td class="num col-media"><Valor Quantia="-s.SaidasPrevistas" /></td>
-                    <td class="num">@if (s.SaidasRealizadas is { } sr) {<Valor Quantia="-sr" />} else {<span class="suave">–</span>}</td>
-                    <td class="num col-larga"><Valor Quantia="s.SaldoPrevisto" /></td>
-                    <td class="num">@if (s.SaldoReal is { } r) {<Valor Quantia="r" />} else {<span class="suave">–</span>}</td>
+                    <td data-rotulo="Semana">@s.Rotulo</td>
+                    <td class="num" data-rotulo="Entradas previstas"><Valor Quantia="s.EntradasPrevistas" /></td>
+                    <td class="num" data-rotulo="Entraram">@if (s.EntradasRealizadas is { } er) {<Valor Quantia="er" />} else {<span class="suave">–</span>}</td>
+                    <td class="num col-media" data-rotulo="Saídas previstas"><Valor Quantia="-s.SaidasPrevistas" /></td>
+                    <td class="num" data-rotulo="Saíram">@if (s.SaidasRealizadas is { } sr) {<Valor Quantia="-sr" />} else {<span class="suave">–</span>}</td>
+                    <td class="num col-larga" data-rotulo="Saldo previsto"><Valor Quantia="s.SaldoPrevisto" /></td>
+                    <td class="num" data-rotulo="Saldo real">@if (s.SaldoReal is { } r) {<Valor Quantia="r" />} else {<span class="suave">–</span>}</td>
                 </Linha>
-                <Total><td>@Formato.Mes(f.Ano, f.Mes).Split(' ')[0]</td><td class="num"><Valor Quantia="f.EntradasPrevistas" /></td><td class="num"><Valor Quantia="f.EntradasRealizadas" /></td>
-                    <td class="num col-media"><Valor Quantia="-f.SaidasPrevistas" /></td><td class="num"><Valor Quantia="-f.SaidasRealizadas" /></td><td class="num col-larga"><Valor Quantia="f.SaldoPrevistoNoFim" /></td><td class="num"><Valor Quantia="f.SaldoHoje" Tamanho="medio" /></td></Total>
-            </TabelaExtrato>
+                <Total><td data-rotulo="Semana">@Formato.Mes(f.Ano, f.Mes).Split(' ')[0]</td><td class="num" data-rotulo="Entradas previstas"><Valor Quantia="f.EntradasPrevistas" /></td><td class="num" data-rotulo="Entraram"><Valor Quantia="f.EntradasRealizadas" /></td>
+                    <td class="num col-media" data-rotulo="Saídas previstas"><Valor Quantia="-f.SaidasPrevistas" /></td><td class="num" data-rotulo="Saíram"><Valor Quantia="-f.SaidasRealizadas" /></td><td class="num col-larga" data-rotulo="Saldo previsto"><Valor Quantia="f.SaldoPrevistoNoFim" /></td><td class="num" data-rotulo="Saldo real"><Valor Quantia="f.SaldoHoje" Tamanho="medio" /></td></Total>
+            </TabelaExtrato></div>
             break;
     }
 }
