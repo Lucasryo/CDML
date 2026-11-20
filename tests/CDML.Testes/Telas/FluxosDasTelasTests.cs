@@ -494,7 +494,7 @@ public class FluxosDasTelasTests : ContextoDasTelas
         Esperar(t, () => t.FindAll("[data-acao=reabrir]").Count == 1);
         NaFila(t, () => t.Find("[data-acao=reabrir]").Click());
         Esperar(t, () => t.FindAll("#r-motivo").Count == 1);
-        t.Find("#r-motivo").Change("Nota de fornecedor chegou atrasada");
+        t.Find("#r-motivo").Input("Nota de fornecedor chegou atrasada");
         NaFila(t, () => t.Find("[data-acao=confirmar-reabrir]").Click());
 
         Contem(t, "[data-reaberto]", "Setembro de 2026 reaberto");
