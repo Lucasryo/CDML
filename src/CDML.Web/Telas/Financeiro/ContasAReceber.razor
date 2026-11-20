@@ -19,13 +19,13 @@
    situação, contagens, totais e a regra do recebimento vêm do serviço. *@
 
 <PageTitle>Contas a receber · CDML</PageTitle>
-<header class="painel-cab">
+<header class="painel-cab" data-tela-fin="receber">
     <div class="linha g-8">
         <h1>Contas a receber</h1>
         <AjudaDaTela @ref="_ajuda" Tela="Contas a receber" Serve="Mostra o que a clínica tem a receber, por vencimento, e registra o que foi pago." Termos="Termos" AoAbrir="FecharPopouts" />
     </div>
     <div class="linha g-8">
-        @if (Usuario.Pode(P.Lancar)) {<Botao Icone="mais" OnClick="AbrirNovo" data-acao="nova">Nova conta</Botao>}
+        @if (Usuario.Pode(P.Lancar)) {<span class="acao-do-polegar"><Botao Icone="mais" OnClick="AbrirNovo" data-acao="nova">Nova conta</Botao></span>}
     </div>
 </header>
 
@@ -132,7 +132,7 @@ else
             </EstadoVazio>
             break;
         }
-        <div class="pilha g-16" @onkeydown="TeclaNaLista">
+        <div class="pilha g-16" @onkeydown="TeclaNaLista" data-lista-contas>
             <TabelaExtrato TItem="TituloAReceber" Itens="lista.Itens" Chave="t => t.Id" Legenda="Contas a receber, por vencimento" Flutua="true"
                            RotuloDoDetalhe="Detalhe do título" TituloDoDetalhe="t => t.Devedor" DetalheGrande="true"
                            Selecionado="_selecionado" SelecionadoChanged="SelecionarAsync" OnAbrir="t => AbrirReceber(t, NaLinha)" Resolvido="_resolvido">
@@ -149,7 +149,7 @@ else
                                     <dt>Em aberto</dt><dd>@Formato.Quantos(doDevedor.Count, "título", "títulos") · @Formato.Dinheiro(doDevedor.Sum(x => x.Saldo))</dd>
                                 </dl>
                             </CartaoDaPessoa>
-                            <Celula Sub="@($"{Rotulos.De(t.Origem)} · {t.Descricao}")"><span class="forte" data-devedor>@t.Devedor</span></Celula>
+                            <Celula Sub="@SubDoTitulo(t)"><span class="forte" data-devedor>@t.Devedor</span></Celula>
                         </span>
                     </td>
                     <td class="num">
@@ -348,6 +348,13 @@ else
     private DateOnly? _nVencimento;
     private ResultadoDaAcao? _resultadoNovo;
     private ReciboDoTitulo? _recibo;
+
+    /// <summary>A linha de baixo do devedor: a origem e a descrição, sem repetir a origem quando a descrição já começa com ela ("Particular · recibo 12").</summary>
+    private static string SubDoTitulo(TituloAReceber t)
+    {
+        var origem = Rotulos.De(t.Origem);
+        return t.Descricao.StartsWith(origem, StringComparison.OrdinalIgnoreCase) ? t.Descricao : $"{origem} · {t.Descricao}";
+    }
 
     private bool ComBuscaOuOrigem => _busca.Trim().Length > 0 || _origem.Length > 0;
     private OrigemDoTitulo? Origem => Enderecos.OrigemEm(_origem);

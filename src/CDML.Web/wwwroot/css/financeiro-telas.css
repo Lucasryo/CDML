@@ -1,0 +1,51 @@
+/* ==========================================================================================================================
+   As telas do financeiro desenhadas para cada tamanho (dono, 19/11/2026: "cada tela desenhada para cada tamanho, como um
+   aplicativo; não é encaixotar"). Vem depois do celular.css (que dá o padrão de toda tela: gaveta, cartão, folha) e só
+   acrescenta o desenho próprio de cada tela do financeiro. Larguras: celular até 767, tablet de 768 a 1023, e acima disso o
+   desenho de computador, que não muda aqui. Escopo sempre por uma marca da tela (data-tela-fin no cabeçalho, data-lista-contas
+   na lista, .acao-do-polegar na ação), para não vazar para outras telas.
+   ========================================================================================================================== */
+
+/* ── A ação principal da tela ao alcance do polegar (celular) ─────────────────────────────────────────────────────────────
+   No computador e no tablet, a ação principal mora no cabeçalho. No celular, o polegar não alcança o topo: a ação desce e
+   fica presa embaixo, na largura toda, acima da barra de baixo do aplicativo (quando houver) e da borda segura do aparelho.
+   A página ganha a folga dela no fim, para a última linha da lista não ficar escondida. */
+@media (max-width: 767px) {
+  .acao-do-polegar { position: fixed; left: var(--esp-16); right: var(--esp-16); z-index: var(--z-menu);
+    bottom: calc(var(--esp-16) + var(--altura-barra-de-baixo, var(--seguro-base))); display: flex; }
+  .acao-do-polegar > .botao, .acao-do-polegar > .ancora > .botao { flex: 1 1 auto; justify-content: center; box-shadow: var(--sombra-popout); }
+  .acao-do-polegar > .ancora { display: flex; flex: 1 1 auto; }
+  /* O que a ação abre no lugar (o "Registrar recebimento" em frase) sobe a partir dela: embaixo não há espaço. Abaixo de 600 o
+     pop-out já é folha de baixo (componentes.css). */
+  .acao-do-polegar .popout { top: auto; bottom: calc(100% + var(--esp-8)); }
+  .app__conteudo:has(.acao-do-polegar) { padding-bottom: calc(var(--controle-48) + var(--esp-32) + var(--seguro-base)); }
+}
+
+/* ── Contas a pagar e a receber: o cartão da conta no celular ──────────────────────────────────────────────────────────────
+   O cartão genérico (celular.css) põe o nome em cima e o resto embaixo, quebrando como couber: o valor caía sozinho numa linha,
+   e "Pagar" e o menu ficavam um sobre o outro, deixando o cartão alto e vazio. Aqui o cartão tem duas linhas fixas, como num
+   aplicativo de banco: quem (com a descrição) e o valor à direita; embaixo, o prazo e as ações. */
+@media (max-width: 767px) {
+  [data-lista-contas] .tabela tbody tr[data-linha] { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "quem valor" "prazo acao";
+    align-items: center; column-gap: var(--esp-16); row-gap: var(--esp-8); }
+  [data-lista-contas] .tabela tbody tr[data-linha] > td:nth-child(1) { grid-area: quem; }
+  [data-lista-contas] .tabela tbody tr[data-linha] > td:nth-child(2) { grid-area: valor; text-align: right; align-self: start; }
+  [data-lista-contas] .tabela tbody tr[data-linha] > td:nth-child(2) .celula--num { align-items: flex-end; }
+  [data-lista-contas] .tabela tbody tr[data-linha] > td:nth-child(3) { grid-area: prazo; }
+  /* O prazo fica como no computador: o selo e, embaixo, a data (lado a lado, a data encostava no "Pagar"). */
+  [data-lista-contas] .tabela tbody tr[data-linha] > td:nth-child(3) { min-width: 0; }
+  [data-lista-contas] .tabela tbody tr[data-linha] > td.col-acao { grid-area: acao; margin-left: 0; justify-self: end; }
+  [data-lista-contas] .tabela tbody tr[data-linha] > td.col-acao > .linha { flex-wrap: nowrap; gap: var(--esp-8); }
+  /* As ações da linha com alvo de toque inteiro (48), sem virar botão cheio: continuam texto. */
+  [data-lista-contas] .tabela tbody tr[data-linha] > td.col-acao .botao--texto { min-height: var(--controle-48); padding: 0 var(--esp-8); }
+  [data-lista-contas] .tabela tfoot tr { display: flex; justify-content: space-between; align-items: baseline; }
+}
+
+/* ── Tablet em pé (768 a 1023): a lista é a tabela, com o menu recolhido em gaveta ─────────────────────────────────────────
+   Com a sidebar fora, a tabela tem a largura toda: as quatro colunas cabem. Só o cabeçalho da tela fica numa linha, com a
+   busca esticando e a ação principal ao lado (antes, quebrava em três linhas). */
+@media (max-width: 1023px) and (not (max-width: 767px)) {
+  .painel-cab[data-tela-fin] { flex-wrap: nowrap; align-items: center; }
+  .painel-cab[data-tela-fin] > .linha:last-child { flex: 1 1 auto; justify-content: flex-end; min-width: 0; }
+  .painel-cab[data-tela-fin] .busca { flex: 1 1 auto; max-width: var(--larg-400); }
+}
