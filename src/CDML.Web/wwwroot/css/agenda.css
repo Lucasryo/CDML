@@ -176,3 +176,16 @@ button.livre:hover, .livre:focus-visible, .livre[aria-expanded="true"] { border-
 .lista-simples--quebra .celula { max-width: none; flex: 1; }
 .lista-simples--quebra .celula > span { white-space: normal; overflow: visible; }
 .lista-simples--quebra > li { padding: var(--esp-8) 0; }
+
+/* ── A agenda no celular (dono, 19/11/2026: desenhar para o aparelho, não encaixotar) ────────────────────────────────────
+   Em 390 cabiam um profissional e meio, com o nome cortado e a rolagem de lado solta. No celular, a agenda é como a de um
+   aplicativo: um profissional por tela, inteiro, e o dedo passa para o próximo (a rolagem para em cada coluna). O eixo de
+   horas fica preso à esquerda, mais estreito (48). Na semana, o mesmo: um dia por tela. Tablet e computador não mudam. */
+@media (max-width: 767px) {
+  .grade-agenda {
+    grid-template-columns: var(--larg-48) repeat(var(--colunas, 1), calc(100% - var(--larg-48)));
+    scroll-snap-type: x mandatory; scroll-padding-inline-start: var(--larg-48); overscroll-behavior-x: contain;
+  }
+  .grade-agenda__cab, .grade-agenda__col { scroll-snap-align: start; }
+  .grade-agenda__hora { right: var(--esp-4); }
+}

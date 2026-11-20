@@ -134,14 +134,14 @@
         <TabelaExtrato TItem="AgendamentoNaTela" Itens="itens" Chave="a => a.AgendamentoId" Contexto="_dia" Legenda="@(_aba == "na-clinica" ? "Quem está na clínica, na ordem sugerida de atendimento" : "A fila do dia, pelo horário")" AtributosDaLinha="AtributosDa"
                        RotuloDoDetalhe="Paciente escolhido" TituloDoDetalhe="a => a.Paciente"
                        DetalheGrande="true" Selecionado="Escolhido(itens)" SelecionadoChanged="SelecionarAsync" Resolvido="_resolvido">
-            <Cabecalho><th scope="col" class="num">Horário</th><th scope="col" class="col-folga">Paciente</th><th scope="col">Profissional</th><th scope="col">Etapa</th><th scope="col">Situação</th><th scope="col" class="acao-na-linha"><span class="so-leitor">Próxima ação</span></th></Cabecalho>
+            <Cabecalho><th scope="col" class="num">Horário</th><th scope="col" class="col-folga">Paciente</th><th scope="col" class="col-profissional">Profissional</th><th scope="col" class="col-etapa">Etapa</th><th scope="col">Situação</th><th scope="col" class="acao-na-linha"><span class="so-leitor">Próxima ação</span></th></Cabecalho>
             <Linha Context="a">
-                <td class="num" data-horario>@RotulosDaRecepcao.HorarioNaFila(a)@if (ordem.TryGetValue(a.AgendamentoId, out var vez)) {<span class="vez-na-fila" data-vez="@vez" title="Ordem sugerida na fila do profissional">@(vez)º</span>}</td>
+                <td class="num col-hora" data-horario>@RotulosDaRecepcao.HorarioNaFila(a)@if (ordem.TryGetValue(a.AgendamentoId, out var vez)) {<span class="vez-na-fila" data-vez="@vez" title="Ordem sugerida na fila do profissional">@(vez)º</span>}</td>
                 <td class="col-folga">
                     <Celula Sub="@RotulosDaRecepcao.Pagador(a)"><span class="forte" data-paciente>@a.Paciente</span></Celula>
                 </td>
                 <td class="col-profissional"><Celula Sub="@RotulosDaRecepcao.Tipo(a.Tipo)">@a.Profissional</Celula>@if (DoProfissional(a) is { } doProf) {<span class="t-12 cor-atencao" data-selo-do-profissional>@doProf</span>}</td>
-                <td data-etapa="@a.Passos"><span class="etapa-na-linha"><Passos Feitos="a.Passos" />
+                <td class="col-etapa" data-etapa="@a.Passos"><span class="etapa-na-linha"><Passos Feitos="a.Passos" />
                     <span class="t-12 @(RotulosDaRecepcao.EsperaLonga(a, agora, fila.LimiteDeEspera) ? "cor-atencao" : "suave")" data-etapa-texto>@RotulosDaRecepcao.Etapa(a, agora)</span></span></td>
                 <td class="situacao-na-fila">
                     @if (RotulosDaRecepcao.Prioridade(a) is { } prioridade) {<Selo Texto="@prioridade" Tipo="info" data-selo-prioridade />}
