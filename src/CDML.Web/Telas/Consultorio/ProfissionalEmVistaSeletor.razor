@@ -10,7 +10,8 @@
     <div class="linha g-8 consultorio-em-vista" data-profissional-em-vista>
         <CampoEscolha Rotulo="Profissional" Id="@($"{Id}-profissional")" Opcoes="Opcoes(v)" Valor="@(v.Todos ? Todos : v.ProfissionalId?.ToString())"
                       ValorChanged="EscolherAsync" Busca="@(v.Profissionais.Count > 8)" Classe="campo--compacto" />
-        <p class="t-12 suave">Você vê; só o profissional do paciente atende, escreve e emite.</p>
+        @* Avaliação v41 (DX): a frase genérica virou a de quem age, com o nome do profissional em vista. *@
+        <p class="t-12 suave" data-so-leitura>@QuemAge(v)</p>
     </div>
 }
 
@@ -29,6 +30,11 @@
         try { _visao = await Visao.LerAsync(); }
         catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Consultório: o seletor de profissional não foi lido"); }
     }
+
+    private static string QuemAge(VisaoDoConsultorio v) =>
+        !v.Todos && v.ProfissionalId is { } id && v.Profissionais.FirstOrDefault(p => p.Id == id) is { } em
+            ? $"Só leitura. Quem atende, escreve e emite: {em.Nome}."
+            : "Só leitura. Quem atende, escreve e emite: o profissional de cada paciente.";
 
     private static IReadOnlyList<OpcaoDeEscolha> Opcoes(VisaoDoConsultorio v) =>
         [new(Todos, "Todos os profissionais"), .. v.Profissionais.Select(p => new OpcaoDeEscolha(p.Id.ToString(), p.Nome))];

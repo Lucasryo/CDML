@@ -35,7 +35,7 @@
         }
         else
         {
-            <ul class="lista-simples" aria-label="Ausências e bloqueios">
+            <ul class="lista-simples lista-simples--quebra" aria-label="Ausências e bloqueios">@* o motivo inteiro, sem reticências *@
                 @foreach (var a in _ausencias)
                 {
                     <li data-ausencia="@a.Data.ToString("yyyy-MM-dd", Formato.PtBr)">

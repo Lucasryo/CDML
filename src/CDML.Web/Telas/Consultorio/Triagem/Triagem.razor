@@ -47,7 +47,7 @@
             <Linha Context="l">
                 <td class="col-folga"><Celula Sub="@Sub(l)"><span class="forte" data-paciente>@l.Paciente</span></Celula></td>
                 <td><Celula Sub="@(l.Horario.ToString("HH\\:mm"))">@l.Profissional</Celula></td>
-                <td class="num">@Formato.Quantos(l.EsperaEmMinutos, "min", "min")</td>
+                <td class="num">@Formato.Minutos(l.EsperaEmMinutos)</td>
                 <td>@if (l.Classificacao is { } c) {<Selo Texto="@RotulosDaTriagem.Rotulo(c)" Tipo="@RotulosDaTriagem.Tom(c)" />} else {<Selo Texto="Sem triagem" Tipo="neutro" />}</td>
                 @* A ação à vista (dossiê, 20/11): no celular o cartão não dizia que a linha abre a triagem; agora "Triar" fica na última
                    linha do cartão, à direita, em alvo de toque. No computador é a mesma ação da linha, escrita. *@
