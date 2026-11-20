@@ -5,13 +5,13 @@
     {
         var y = 196 - (k * 44);
         <line class="grafico__grade" x1="@Esquerda" x2="1040" y1="@y" y2="@y" />
-        @Graficos.Texto(Esquerda - 8, y + 4, "end", Graficos.ValorCurto(_topo * k / 4, Dinheiro), "grafico__eixo")
+        @Graficos.Texto(Esquerda - 8, y + 4, "end", Graficos.ValorCurto(_topo * k / 4, Dinheiro), k == 4 ? "grafico__eixo grafico__eixo--valor grafico__eixo--topo" : "grafico__eixo grafico__eixo--valor")
     }
     @foreach (var b in _barras)
     {
         <rect class="@b.Classe cresce-barra" x="@N(b.X)" y="@N(b.Y)" width="@N(b.Largura)" height="@N(b.Altura)" rx="6" data-valor="@b.Valor.ToString(System.Globalization.CultureInfo.InvariantCulture)"><title>@Dica(b)</title></rect>
     }
-    @for (var g = 0; g < Rotulos.Count; g++) {@Graficos.Texto(Esquerda + (g * _porGrupo) + (_larguraDoGrupo / 2), 216, "middle", Rotulos[g], "grafico__eixo")}
+    @for (var g = 0; g < Rotulos.Count; g++) {@Graficos.Texto(Esquerda + (g * _porGrupo) + (_larguraDoGrupo / 2), 216, "middle", Rotulos[g], g % 2 == 0 || g == Rotulos.Count - 1 ? "grafico__eixo grafico__eixo--rotulo" : "grafico__eixo grafico__eixo--rotulo grafico__eixo--salta")}
 </svg>
 
 @code {

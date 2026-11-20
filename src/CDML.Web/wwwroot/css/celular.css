@@ -507,3 +507,30 @@ html { -webkit-tap-highlight-color: transparent; text-size-adjust: 100%; -webkit
 .nav__secoes[data-mais-abaixo]::after { content: "mais ▾" / ""; display: flex; align-items: flex-end; justify-content: center; padding-bottom: var(--esp-8);
   font: var(--tipo-rotulo); color: var(--cor-acao-texto); position: sticky; bottom: calc(-1 * var(--esp-16)); flex: none; height: var(--controle-48); margin-top: calc(-1 * var(--controle-48));
   align-self: stretch; pointer-events: none; background: linear-gradient(to bottom, transparent, var(--cor-superficie) var(--esp-16)); }
+
+/* ── D066 (dossiê, 20/11): o número do topo cabe inteiro no celular ─────────────────────────────────────────────────────
+   Na grade de duas colunas (390: caixa de 147 px de conteúdo), "R$ 12.050,60" em 24 passava 11 a 27 px e era cortado. A
+   caixa vira contêiner e o valor desce na escala do design system pela largura dela: 24 → 20 (menos de 200) → 16 (menos
+   de 120); o "R$" fica em 14, menor que o número; algarismos de largura igual; nunca reticências num valor. */
+@media (max-width: 767px) {
+  /* Só na grade de duas colunas (largura definida pela coluna): na faixa compacta (flex, largura pelo conteúdo), contêiner
+     de largura faria a caixa encolher até o padding. */
+  .grade:not(.grade--compacta):has(> .indicador) > .indicador { padding: var(--esp-16); container-type: inline-size; }
+  .indicador__valor .valor { white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .indicador__valor .valor__moeda { font-size: var(--texto-14); }
+}
+@container (max-width: 199px) {
+  .indicador .indicador__valor, .indicador .indicador__gatilho > .indicador__valor { font-size: var(--texto-20); line-height: var(--linha-24); }
+}
+@container (max-width: 119px) {
+  .indicador .indicador__valor, .indicador .indicador__gatilho > .indicador__valor { font-size: var(--texto-16); line-height: var(--linha-24); }
+}
+
+/* D069 (dossiê, 20/11): o gráfico de barras escala inteiro (viewBox de 1040); em 358 px o texto do eixo (12 unidades) virava
+   4 px. No celular o texto vai a 36 unidades (12 px reais na tela), o eixo da esquerda mostra só o topo (a grade continua) e
+   os rótulos de baixo vão de dois em dois, com o último sempre. A tabela abaixo do gráfico segue com todos os números. */
+@media (max-width: 599px) {
+  .grafico .grafico__eixo { font-size: calc(var(--texto-12) * 3); }
+  .grafico .grafico__eixo--valor:not(.grafico__eixo--topo), .grafico .grafico__eixo--salta { display: none; }
+  .grafico .grafico__eixo--topo { text-anchor: start; }
+}
