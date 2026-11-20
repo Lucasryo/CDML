@@ -184,6 +184,12 @@
   .app__conteudo:has(.atendimento-faixa [data-acao=finalizar]), .app__conteudo:has(.atendimento-faixa [data-acao=voltar]) {
     padding-bottom: calc(var(--altura-barra-de-baixo) + var(--controle-48) + var(--esp-32));
   }
+  /* QA de Design (mapa 3D, v46): o aviso que sobe ("Coração: acompanhar") cobria o "Finalizar atendimento" preso embaixo.
+     Com a ação presa, a pilha de avisos nasce acima dela (a mesma regra da ação flutuante do celular.css). */
+  body:has(.atendimento-faixa :is([data-acao=finalizar], [data-acao=voltar])) .pilha-de-avisos,
+  body:has(.atendimento-faixa :is([data-acao=finalizar], [data-acao=voltar])) .notificacao:not(.pilha-de-avisos > .notificacao) {
+    bottom: calc(var(--altura-barra-de-baixo) + var(--controle-48) + var(--esp-32));
+  }
 
   .atendimento-grade .atendimento-sinais, .atendimento-grade .atendimento-principal .grade { grid-template-columns: minmax(0, 1fr); }
   .atendimento-principal .linha:has(> .campo) { flex-wrap: wrap; }
@@ -259,16 +265,16 @@
 @media (max-width: 1023px) {
   .mapa-corpo { grid-template-columns: minmax(0, 1fr); gap: var(--esp-16); }
   .mapa3d { height: var(--alt-480); }
+  /* QA de Design: toque de 48 abaixo de 1024 (no tablet as linhas e os filtros tinham 40). */
+  .regiao, .mapa-corpo__filtros > .filtro, .mapa3d__frente .botao { min-height: var(--controle-48); }
 }
 @media (max-width: 767px) {
   /* 390: os quatro filtros cabem inteiros em duas linhas (nada rola de lado, nem a faixa), a região escolhida vem antes da
      lista e tudo tem 48 de toque. */
   .mapa-corpo__cab { flex-direction: column; align-items: stretch; }
   .mapa-corpo__filtros { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .mapa-corpo__filtros > .filtro { justify-content: center; min-height: var(--controle-48); }
+  .mapa-corpo__filtros > .filtro { justify-content: center; }
   .mapa3d { height: var(--alt-480); }
-  .mapa3d__frente .botao { min-height: var(--controle-48); }
-  .regiao { min-height: var(--controle-48); }
   .exame-regioes > li { flex-wrap: wrap; }
 }
 @media (prefers-reduced-motion: reduce) { .regiao { transition: none; } }

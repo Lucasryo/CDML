@@ -85,10 +85,10 @@ export function montar(caixa, { estados, aoEscolher, parado }) {
   });
 
   const VISTAS = {
-    corpo: { alvo: [0, 0.04, 0], dist: 1.9 },
+    corpo: { alvo: [0, 0.01, 0], dist: 2.15 }, // QA de Design: o corpo inteiro cabe na caixa de 640 (os pés saíam)
     cardio: { alvo: [0, 0.25, 0], dist: 0.75 },
     abdome: { alvo: [0, 0.07, 0], dist: 0.8 },
-    pele: { alvo: [0, 0.04, 0], dist: 1.9 },
+    pele: { alvo: [0, 0.01, 0], dist: 2.15 },
   };
   let voo = null;
   function voar(v, ja) {
