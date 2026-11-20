@@ -50,11 +50,11 @@
                         {
                             var n = item.ChaveDaContagem is { } chave && _contagens.TryGetValue(chave, out var c) ? c : 0;
                             <a class="nav__secao-cab nav__secao-cab--solto" href="@item.Href" aria-current="@(item == _atual ? "page" : null)" data-solto="@item.Rotulo" data-atalho="@item.TeclasDoAtalho" aria-keyshortcuts="@item.TeclasDoAtalho"
-                               title="@(Recolhido ? item.Rotulo : null)" aria-label="@(Recolhido ? item.Rotulo : null)">
+                               title="@(Recolhido ? NomeDoSolto(grupo, item, comItem: true) : null)" aria-label="@(Recolhido ? NomeDoSolto(grupo, item, comItem: false) : null)">
                                 <span class="nav__secao-icone"><Icone Nome="@(item == soltos[0] ? grupo.Icone : item.Icone)" Classe="icone--20" Cheio="@(item == _atual)" />
                                     @if (Recolhido && n > 0) {<span class="nav__ponto nav__ponto--numero" data-pendentes="@item.Rotulo"><span aria-hidden="true">@Numero(n)</span><span class="so-leitor">@n pedem ação</span></span>}
                                 </span>
-                                <span class="nav__secao-nome" aria-hidden="@(Recolhido ? "true" : null)">@(grupo.Itens.Count == 1 ? grupo.Titulo : item.Rotulo)</span>
+                                <span class="nav__secao-nome" aria-hidden="@(Recolhido ? "true" : null)">@NomeDoSolto(grupo, item, comItem: false)</span>
                                 @if (!Recolhido) {@ContagemDoItem(item)}
                             </a>
                         }
@@ -178,8 +178,9 @@
     private RenderFragment Tecla(ItemDoMenu item) => @<text>@if (item.TeclasDoAtalho is { } t) {<kbd class="nav__tecla" aria-hidden="true">@t</kbd>}</text>;
     /// <summary>Os itens de um grupo (na gaveta aberta ou no pop-out da sidebar recolhida).</summary>
     private RenderFragment Itens(GrupoDoMenu grupo, string id) => @<ul class="nav__itens" id="@id" aria-label="@grupo.Subtitulo">
-        @foreach (var item in grupo.Itens)
+        @foreach (var item in grupo.Itens.Where(i => !i.Fase2))
         {
+            @* D018: o que ainda não tem tela não aparece no menu (nada de "fase 2" para o cliente). *@
             <li>
                 @if (item.Fase2)
                 {
@@ -234,6 +235,15 @@
     private readonly List<ItemDoMenu> _recentes = [];
     private const int QuantosRecentes = 5;
     private IReadOnlyList<GrupoDoMenu> _grupos = [];
+
+    /// <summary>
+    /// D018: o nome do item solto. Grupo de um item só (para a pessoa) leva o nome do GRUPO, aberto e recolhido ("Análise",
+    /// não "Relatórios"); a dica do recolhido junta o item ("Análise · Relatórios"). Início e Recados ficam com o nome do item.
+    /// </summary>
+    private static string NomeDoSolto(GrupoDoMenu grupo, ItemDoMenu item, bool comItem) =>
+        grupo.Itens.Count(i => !i.Fase2) == 1 && grupo.Titulo != item.Rotulo
+            ? (comItem ? $"{grupo.Titulo} · {item.Rotulo}" : grupo.Titulo)
+            : item.Rotulo;
 
     /// <summary>Os módulos da barra de baixo: os três primeiros que a pessoa vê, fora o Início (que já tem a sua aba).</summary>
     private IEnumerable<GrupoDoMenu> AbasDoApp => _grupos.Where(g => g.Titulo != "Início").Take(3);

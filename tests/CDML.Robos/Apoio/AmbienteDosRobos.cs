@@ -43,7 +43,7 @@ public sealed class AmbienteDosRobos : IAsyncLifetime
             Servidor = await ServidorDosRobos.SubirAsync(_banco.Conexao, ConfiguracaoDosRobos.PastaDeSaida);
             etapa = "abrir o navegador";
             _playwright = await Playwright.CreateAsync();
-            Navegador = await _playwright.Chromium.LaunchAsync(new() { Headless = true });
+            Navegador = await _playwright.Chromium.LaunchAsync(new() { Headless = true, Args = ["--lang=pt-BR"] });
             etapa = "entrar pela primeira vez (senha, senha nova, aplicativo autenticador)";
             await EntrarPelaPrimeiraVezAsync(senhaProvisoria);
         }
