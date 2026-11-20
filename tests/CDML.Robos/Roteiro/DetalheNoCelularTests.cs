@@ -86,6 +86,17 @@ public sealed partial class DetalheNoCelularTests(AmbienteDosRobos ambiente) : R
             await atender.First.ClickAsync();
             await Expect(p).ToHaveURLAsync(Atendimento());
             await ConferirAsync("Atendimento");
+
+            // O atendimento finalizado (o vídeo do dono, 20/11): lido como resumo, com triagem, sinais, receita e retorno.
+            await s.IrParaAsync("/consultorio");
+            var ver = p.Locator("main [data-acao=ver]");
+            if (await ver.CountAsync() > 0)
+            {
+                s.Passo("Atendimento finalizado pelo Ver do Meu dia");
+                await ver.First.ClickAsync();
+                await Expect(p).ToHaveURLAsync(Atendimento());
+                await ConferirAsync("Atendimento finalizado");
+            }
             await p.GotoAsync("/previa/ver-como?perfil=master");
         }, largura, altura, toque: true);
 
