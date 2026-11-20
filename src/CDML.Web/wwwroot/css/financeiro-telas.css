@@ -108,3 +108,13 @@
   .tabela-caixa .tabela[data-tabela-rotulada] tr > td[data-rotulo]:not(:first-child)::before, [data-tabela-rotulada] .tabela-caixa .tabela tr > td[data-rotulo]:not(:first-child)::before { content: attr(data-rotulo); display: block; font: var(--tipo-meta); color: var(--cor-texto-suave); font-weight: var(--peso-normal); }
   .tabela-caixa .tabela[data-tabela-rotulada] tr > td:empty, [data-tabela-rotulada] .tabela-caixa .tabela tr > td:empty { display: none; }
 }
+
+/* ── Painel do faturamento no celular: a guia de hoje com a pendência inteira ─────────────────────────────────────────────
+   Três colunas (texto, valor, Resolver) deixavam a pendência numa coluna de 140 px, quebrando em seis linhas. No celular, o
+   texto ocupa a largura toda e o valor e o "Resolver" vêm embaixo, o botão à direita. */
+@media (max-width: 767px) {
+  .hoje-guias__linha { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "texto texto" "valor acao"; row-gap: var(--esp-8); padding: var(--esp-16); }
+  .hoje-guias__linha > .hoje-guias__texto { grid-area: texto; }
+  .hoje-guias__linha > .hoje-guias__valor { grid-area: valor; justify-self: start; }
+  .hoje-guias__linha > .botao { grid-area: acao; min-height: var(--controle-48); }
+}
