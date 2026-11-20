@@ -116,6 +116,33 @@ public static class MenuDoSistema
         new("configuracao/cadastros?aba=contrapartes&acao=nova", "Cadastrar cliente ou fornecedor", "pessoa", Fin.EditarCadastros),
     ];
 
+    /// <summary>
+    /// Rumo ao 9 (avaliação v41: "receita" não achava nada). As palavras do dia da clínica que levam a uma tela cujo nome não
+    /// as tem. O Ctrl K casa o termo com o rótulo E com estas palavras; quando casa só pela palavra, mostra a palavra ao lado,
+    /// para a pessoa saber por que a tela apareceu. Só telas que a pessoa pode abrir (o filtro é o mesmo do menu).
+    /// </summary>
+    public static readonly IReadOnlyDictionary<string, string[]> Sinonimos = new Dictionary<string, string[]>(StringComparer.Ordinal)
+    {
+        ["consultorio/documentos"] = ["receita", "receituário", "atestado", "declaração", "pedido de exame", "laudo", "encaminhamento", "novo documento", "controle especial"],
+        ["consultorio"] = ["atender", "chamar paciente", "consulta", "atendimento", "evolução", "prontuário"],
+        ["consultorio/triagem"] = ["sinais vitais", "pressão", "saturação", "peso"],
+        ["recepcao/agenda"] = ["agendar", "marcar consulta", "horário", "encaixe", "remarcar", "desmarcar"],
+        ["recepcao"] = ["chegada", "check-in", "fila", "espera"],
+        ["recepcao/pacientes"] = ["ficha", "cadastro de paciente", "novo paciente", "prontuário"],
+        ["recepcao/caixa"] = ["recebimento", "receber do paciente", "pix", "cartão", "dinheiro", "troco", "recibo"],
+        ["caixa"] = ["caixa", "fechar o caixa", "abrir o caixa", "sangria", "recibo"],
+        ["receber"] = ["recebimento", "a receber", "cobrar", "boleto", "inadimplente"],
+        ["pagar"] = ["boleto", "fornecedor", "despesa", "conta de luz"],
+        ["cobranca"] = ["atraso", "devedor", "inadimplente", "cobrar"],
+        ["repasses"] = ["repasse", "pagamento do médico", "comissão"],
+        ["fechamento"] = ["fechar o mês"],
+        ["faturamento/guias"] = ["guia", "tiss", "convênio", "carteirinha"],
+        ["faturamento/glosas"] = ["glosa", "recurso"],
+        ["relatorios"] = ["relatório", "produção"],
+        ["indicadores"] = ["meta", "ticket médio", "faltas"],
+        ["recados"] = ["recado", "mensagem", "aviso"],
+    };
+
     public static IEnumerable<ItemDoMenu> Todos => Grupos.SelectMany(g => g.Itens);
 
     /// <summary>

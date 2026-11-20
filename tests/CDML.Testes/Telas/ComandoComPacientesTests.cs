@@ -45,4 +45,32 @@ public class ComandoComPacientesTests : ContextoDasTelas
         NaFila(c, () => c.Find(".comando__busca input").Input("agen"));
         c.FindAll("[data-comando-item=Recentes]").Should().BeEmpty("digitando, a busca manda");
     }
+
+    [Fact]
+    public void Receita_acha_Documentos_pelo_sinonimo_e_diz_a_palavra()
+    {
+        var c = RenderComponent<Comando>(p => p.Add(x => x.Aberto, true));
+        NaFila(c, () => c.Find(".comando__busca input").Input("receita"));
+        var docs = c.FindAll("[data-comando-item='Ir para']").Where(i => i.GetAttribute("href") == "consultorio/documentos").ToList();
+        docs.Should().ContainSingle("avaliação v41: \"receita\" não achava nada");
+        docs[0].TextContent.Should().Contain("Documentos").And.Contain("receita", "a palavra achada aparece ao lado");
+        NaFila(c, () => c.Find(".comando__busca input").Input("recebimento"));
+        c.FindAll("[data-comando-item]").Select(i => i.GetAttribute("href")).Should().Contain(["receber", "receber?acao=receber"]);
+    }
+
+    [Fact]
+    public void Todo_sinonimo_aponta_para_uma_tela_do_menu()
+    {
+        var enderecos = MenuDoSistema.Todos.Select(i => i.Href).ToHashSet(StringComparer.Ordinal);
+        MenuDoSistema.Sinonimos.Keys.Should().OnlyContain(h => enderecos.Contains(h));
+    }
+
+    [Fact]
+    public void Busca_sem_resultado_diz_que_nao_achou_e_o_que_tentar()
+    {
+        var c = RenderComponent<Comando>(p => p.Add(x => x.Aberto, true));
+        NaFila(c, () => c.Find(".comando__busca input").Input("xqzw"));
+        Esperar(c, () => c.FindAll("[data-comando-vazio]").Count > 0);
+        c.Find("[data-comando-vazio]").TextContent.Should().Contain("Nada encontrado para “xqzw”").And.Contain("receita", "D077: o vazio ensina o que buscar");
+    }
 }

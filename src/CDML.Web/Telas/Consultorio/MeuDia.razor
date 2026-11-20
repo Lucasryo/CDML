@@ -62,8 +62,8 @@
                     <div class="consultorio-heroi__acoes">
                         @if (p.Situacao == SituacaoDoAtendimentoClinico.Aguardando)
                         {
-                            <Botao Tipo="principal" Icone="sino" OnClick="() => ChamarAsync(p)" RotuloAoGravar="Chamando…" Desabilitado="@(!p.DoUsuario)" Dica="@(p.DoUsuario ? null : BloqueioDeAtender(p))" data-acao="chamar-proximo">Chamar</Botao>
-                            <Botao OnClick="() => AtenderAsync(p)" RotuloAoGravar="Abrindo…" Desabilitado="@(BloqueioDeAtender(p) is not null)" Dica="@BloqueioDeAtender(p)" data-acao="atender-proximo">Atender</Botao>
+                            <Botao MotivoVisivel="false" Tipo="principal" Icone="sino" OnClick="() => ChamarAsync(p)" RotuloAoGravar="Chamando…" Desabilitado="@(!p.DoUsuario)" Dica="@(p.DoUsuario ? null : BloqueioDeAtender(p))" data-acao="chamar-proximo">Chamar</Botao>
+                            <Botao MotivoVisivel="false" OnClick="() => AtenderAsync(p)" RotuloAoGravar="Abrindo…" Desabilitado="@(BloqueioDeAtender(p) is not null)" Dica="@BloqueioDeAtender(p)" data-acao="atender-proximo">Atender</Botao>
                         }
                         else if (p.Situacao == SituacaoDoAtendimentoClinico.EmAtendimento)
                         {
@@ -71,7 +71,7 @@
                         }
                         else
                         {
-                            <Botao Tipo="principal" OnClick="() => AtenderAsync(p)" RotuloAoGravar="Abrindo…" Desabilitado="@(BloqueioDeAtender(p) is not null)" Dica="@BloqueioDeAtender(p)" data-acao="atender-proximo">Atender</Botao>
+                            <Botao MotivoVisivel="false" Tipo="principal" OnClick="() => AtenderAsync(p)" RotuloAoGravar="Abrindo…" Desabilitado="@(BloqueioDeAtender(p) is not null)" Dica="@BloqueioDeAtender(p)" data-acao="atender-proximo">Atender</Botao>
                             <Botao Tipo="texto" Icone="sino" OnClick="() => ChamarAsync(p)" RotuloAoGravar="Chamando…" Desabilitado="@(!p.DoUsuario)" data-acao="chamar-de-novo">Chamar de novo</Botao>
                         }
                     </div>

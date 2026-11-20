@@ -14,7 +14,7 @@ else
 {
     var gravando = Gravando ?? _ocupado;
     <button type="@(Enviar ? "submit" : "button")" class="@Classes" disabled="@(Desabilitado || _ocupado || Feito is not null)" aria-busy="@(gravando ? "true" : null)"
-            aria-label="@RotuloAcessivel" title="@Dica" data-estado="@(Feito is not null ? "feito" : gravando ? "gravando" : null)" @onclick="ClicarAsync" @attributes="Atributos">
+            aria-label="@RotuloAcessivel" title="@Dica" aria-describedby="@(MostraMotivo ? _idDoMotivo : null)" data-estado="@(Feito is not null ? "feito" : gravando ? "gravando" : null)" @onclick="ClicarAsync" @attributes="Atributos">
         @if (Feito is not null && Tipo != "icone")
         {
             <svg class="botao__check" viewBox="0 0 16 16" aria-hidden="true"><path pathLength="1" d="M3.5 8.5l3 3 6-7" /></svg>@Feito
@@ -30,6 +30,8 @@ else
             @ChildContent
         }
     </button>
+    @* "Rumo ao 9" (20/11): o motivo do botão desligado fica À VISTA, ao lado ou embaixo (no toque o title não aparece). *@
+    @if (MostraMotivo) {<span class="botao__motivo" id="@_idDoMotivo" data-motivo-do-botao>@Dica</span>}
 }
 
 @code {
@@ -54,6 +56,17 @@ else
     [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? Atributos { get; set; }
 
     private bool _ocupado;
+
+    /// <summary>
+    /// O motivo do botão desligado (a Dica) aparece numa linha à vista, ligada ao botão (aria-describedby). Falso quando a
+    /// tela já escreve o motivo perto (Meu dia, destaque).
+    /// </summary>
+    [Parameter] public bool MotivoVisivel { get; set; } = true;
+
+    private static int _seq;
+    private readonly string _idDoMotivo = "motivo-" + System.Threading.Interlocked.Increment(ref _seq).ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    private bool MostraMotivo => MotivoVisivel && Desabilitado && !string.IsNullOrWhiteSpace(Dica) && Tipo != "icone" && Feito is null;
 
     private string Classes => "botao botao--" + Tipo + (Compacto ? " botao--compacto" : "") + (Largo ? " botao--largo" : "");
 

@@ -63,6 +63,13 @@ public static class Formato
 
     public static string DataHora(DateTimeOffset quando) => NaClinica(quando).ToString("dd/MM/yyyy 'às' HH:mm", PtBr);
 
+    /// <summary>
+    /// Desde quando, sem esconder o dia (D078): "22:06" se foi hoje; "19/11 às 22:06" se foi outro dia. Um caixa aberto
+    /// ontem e mostrado só com a hora parecia aberto hoje.
+    /// </summary>
+    public static string HoraOuDia(DateTimeOffset quando, DateTimeOffset agora) =>
+        NaClinica(quando).Date == NaClinica(agora).Date ? Hora(quando) : NaClinica(quando).ToString("dd/MM 'às' HH:mm", PtBr);
+
     /// <summary>"14:05", no horário de Brasília.</summary>
     public static string Hora(DateTimeOffset quando) => NaClinica(quando).ToString("HH:mm", PtBr);
 
