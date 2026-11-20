@@ -502,6 +502,8 @@ html { -webkit-tap-highlight-color: transparent; text-size-adjust: 100%; -webkit
    Quando há itens abaixo (cdml.js marca data-mais-abaixo), uma faixa de 40 que esmaece para a cor do menu fica presa no pé
    da lista, com "mais ▾" escrito em lagoa (onda 6: só o esmaecido passava despercebido; o leitor de tela não lê o sinal).
    Sombra pintada, não máscara: o pop-out do trilho (.nav__voo) mora dentro da lista e não pode ser esmaecido. */
-.nav__secoes[data-mais-abaixo]::after { content: "mais ▾" / ""; display: flex; align-items: flex-end; justify-content: center; padding-bottom: var(--esp-4);
-  font: var(--tipo-rotulo); color: var(--cor-acao-texto); position: sticky; bottom: calc(-1 * var(--esp-16)); flex: none; height: var(--esp-40); margin-top: calc(-1 * var(--esp-40));
-  align-self: stretch; pointer-events: none; background: linear-gradient(to bottom, transparent, var(--cor-superficie)); }
+/* v37 (20/11): o "mais ▾" encostava no nome de Faturamento. A faixa tem 48: 16 de esmaecido e 32 de fundo cheio, com o texto
+   no fundo cheio e 8 de folga embaixo; acima do texto ficam sempre 8 limpos (grade de 8), nada do nome encosta nele. */
+.nav__secoes[data-mais-abaixo]::after { content: "mais ▾" / ""; display: flex; align-items: flex-end; justify-content: center; padding-bottom: var(--esp-8);
+  font: var(--tipo-rotulo); color: var(--cor-acao-texto); position: sticky; bottom: calc(-1 * var(--esp-16)); flex: none; height: var(--controle-48); margin-top: calc(-1 * var(--controle-48));
+  align-self: stretch; pointer-events: none; background: linear-gradient(to bottom, transparent, var(--cor-superficie) var(--esp-16)); }
