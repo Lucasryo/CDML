@@ -70,6 +70,32 @@ else
                 @if (t.Observacao is not null) {<p>@t.Observacao</p>}
                 @Numeracao(t.Codigo)
                 break;
+            case "evolucao":
+                @* Fase 2 da nova evolução: a folha A4 da evolução, com o modelo da especialidade e os rótulos dele (como foram gravados). *@
+                <dl class="dados" data-evolucao-folha>
+                    <dt>Atendimento</dt><dd>@a.Tipo · @(a.Particular ? "Particular" : a.Convenio)</dd>
+                    @if (_fichaDaEvolucao is { } fe) {<dt>Modelo</dt><dd data-modelo-na-folha>@fe.Modelo</dd>}
+                    @if (a.Queixa is not null) {<dt>Queixa</dt><dd>@a.Queixa</dd>}
+                    @if (SinaisEmLinha(a.Sinais) is { } sinais) {<dt>Sinais vitais</dt><dd class="num">@sinais</dd>}
+                </dl>
+                @if (_fichaDaEvolucao is { } ficha && ficha.Respostas.Any(r => r.Valor is not null))
+                {
+                    <h3 class="t-16 forte">@ficha.Modelo</h3>
+                    <dl class="dados" data-campos-do-modelo>
+                        @foreach (var r in ficha.Respostas.Where(r => r.Valor is not null))
+                        {
+                            <dt>@r.Rotulo</dt><dd>@r.Valor@(r.Unidade is null ? null : $" {r.Unidade}")</dd>
+                        }
+                    </dl>
+                }
+                @if (a.Evolucao is not null) {<p class="declaracao__texto" data-texto>@a.Evolucao</p>}
+                @if (a.Cid is not null) {<p><span class="forte">Hipótese (CID): </span>@a.Cid</p>}
+                @foreach (var ad in a.Adendos)
+                {
+                    <p class="t-12" data-adendo><span class="forte">Adendo de @Formato.DataHora(ad.Em), @ad.Autor: </span>@ad.Texto</p>
+                }
+                @if (!a.Finalizado) {<p class="t-12 suave" data-rascunho>Rascunho: o atendimento ainda não foi finalizado. Assina ao finalizar.</p>}
+                break;
             case "exames":
                 <ol class="documento-clinico__itens" data-itens>@foreach (var e in ExamesDaFolha(a)) {<li>@e.Exame@(e.Indicacao is { } ind ? $" — {ind}" : null)</li>}</ol>
                 @Numeracao(CodigosDeConferencia.PedidoDeExame(a.Id, ExamesDaFolha(a).Min(e => e.PedidoEm)))
@@ -95,7 +121,7 @@ else
 @code {
     [Parameter] public Guid Id { get; set; }
 
-    /// <summary>receita, atestado, declaracao ou exames.</summary>
+    /// <summary>receita, atestado, declaracao, exames ou evolucao.</summary>
     [SupplyParameterFromQuery(Name = "doc")] public string? Documento { get; set; }
 
     [SupplyParameterFromQuery(Name = "id")] public Guid? DocId { get; set; }
@@ -117,17 +143,19 @@ else
 
     private bool SegundaVia => Copia == "2a-via";
 
-    private string Doc => Documento is "receita" or "atestado" or "exames" ? Documento : "declaracao";
+    private string Doc => Documento is "receita" or "atestado" or "exames" or "evolucao" ? Documento : "declaracao";
 
     private string Titulo => Doc switch
     {
         "receita" => "Receita",
         "atestado" => "Atestado médico",
         "exames" => "Pedido de exames",
+        "evolucao" => "Evolução",
         _ => "Declaração de comparecimento",
     };
 
     private AtendimentoNaTela? _a;
+    private FichaPreenchidaNaTela? _fichaDaEvolucao;
     private DeclaracaoDeComparecimento? _declaracao;
     private ResponsavelDoPaciente? _responsavel;
     private string? _recusa;
@@ -159,6 +187,12 @@ else
                 try { _central = await Clinico.DocumentosAsync(_a.PacienteId); }
                 catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Impressão: central de documentos não lida"); }
             }
+            if (_a is not null && Doc == "evolucao")
+            {
+                // A ficha do modelo da especialidade (gravada com os campos como estavam). Falhar aqui não impede a folha: sai sem o modelo.
+                try { _fichaDaEvolucao = (await Documentos.ExtrasAsync(_a.Id))?.Fichas.FirstOrDefault(f => f.Uso == UsoDoModeloDeFicha.Evolucao); }
+                catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Folha da evolução: ficha não lida"); }
+            }
             if (_a is not null && Doc == "declaracao" && !SemAtendimento)
             {
                 var r = await Servico.EmitirDeclaracaoAsync(Id);
@@ -182,6 +216,7 @@ else
         "receita" => a.Prescricoes.Any(x => x.Id == Alvo),
         "atestado" => a.Atestados.Any(x => x.Id == Alvo),
         "exames" => ExamesDaFolha(a).Any(),
+        "evolucao" => true,
         _ => _declaracao is not null,
     };
 
@@ -198,6 +233,7 @@ else
         "atestado" => a.Atestados.First(x => x.Id == Alvo) is { } t ? string.Join(" · ", new[] { t.Conselho, t.Clinica }.Where(x => x is not null)) : string.Empty,
         "declaracao" => _declaracao!.Clinica,
         "receita" => ComCarimbo(a.Prescricoes.First(x => x.Id == Alvo).Conselho),
+        "evolucao" => ComCarimbo(null),
         _ => ComCarimbo(ExamesDaFolha(a).Select(e => e.Conselho).FirstOrDefault(c => c is not null)),
     };
 
@@ -238,6 +274,21 @@ else
             <p class="t-12 suave num" data-codigo>Nº @string.Join(" · ", central.Select(d => d.Numero)) · código de conferência <span data-conferencia>@string.Join(" · ", central.Select(d => d.Codigo))</span></p>
         }
     };
+
+    /// <summary>Os sinais numa linha, só os medidos ("PA 148/92 · Pulso 76 · Peso 82,4 kg"); nulo sem nenhum.</summary>
+    private static string? SinaisEmLinha(SinaisVitais s)
+    {
+        var partes = new[]
+        {
+            s.PressaoSistolica is { } pas && s.PressaoDiastolica is { } pad ? $"PA {pas}/{pad}" : null,
+            s.FrequenciaCardiaca is { } fc ? $"Pulso {fc}" : null,
+            s.Temperatura is { } t ? $"Temp. {t.ToString("0.0", Formato.PtBr)} °C" : null,
+            s.Saturacao is { } sat ? $"SpO₂ {sat} %" : null,
+            s.Peso is { } peso ? $"Peso {peso.ToString("0.##", Formato.PtBr)} kg" : null,
+            s.Altura is { } alt ? $"Altura {alt} cm" : null,
+        }.Where(x => x is not null).ToList();
+        return partes.Count == 0 ? null : string.Join(" · ", partes);
+    }
 
     private async Task ImprimirAsync()
     {

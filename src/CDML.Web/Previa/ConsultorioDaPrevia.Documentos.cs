@@ -151,14 +151,16 @@ public sealed partial class ConsultorioDaPrevia
         {
             banco.SemearModelos(relogio.Agora);
             if (!await LeAsync(ct) || !banco.Atendimentos.TryGetValue(atendimentoId, out var r)) return null;
-            var modelos = Modelos();
+            var (modelos, sugerido) = CDML.Aplicacao.Consultorio.Modelos.CatalogoDeModelosDeEvolucao.Padrao.Juntar(Modelos(),
+                Modelos().GroupBy(m => m.Uso).ToDictionary(g => g.Key, g => (g.FirstOrDefault(m => m.Meu) ?? g.First()).Id), EspecialidadeDaPrevia);
             var ultima = banco.Atendimentos.Values.Where(x => x.PacienteId == r.PacienteId && x.Id != r.Id)
                 .SelectMany(x => x.Prescricoes).OrderByDescending(p => p.EmitidaEm).FirstOrDefault();
             return new ExtrasDoAtendimento(r.Id,
                 banco.Documentos.Values.Where(d => d.Dados.AtendimentoId == r.Id).Select(d => d.Dados).OrderBy(d => d.EmitidoEm).ToList(),
-                TextosAtivos(), modelos, modelos.GroupBy(m => m.Uso).ToDictionary(g => g.Key, g => (g.FirstOrDefault(m => m.Meu) ?? g.First()).Id),
+                TextosAtivos(), modelos, sugerido,
                 banco.Fichas.Values.Where(f => f.AtendimentoId == r.Id).Select(f => f.Dados).ToList(), CidsDela(),
-                ultima is null ? null : new ReceitaAnterior(ultima.Id, ultima.Itens, ultima.Orientacoes, ultima.Profissional, ultima.EmitidaEm));
+                ultima is null ? null : new ReceitaAnterior(ultima.Id, ultima.Itens, ultima.Orientacoes, ultima.Profissional, ultima.EmitidaEm),
+                null, EspecialidadeDaPrevia);
         }
 
         public async Task<DocumentoEmitido> EmitirAsync(Guid atendimentoId, DocumentoInformado documento, CancellationToken ct = default)
@@ -201,7 +203,14 @@ public sealed partial class ConsultorioDaPrevia
         {
             if (!Atende || !banco.Atendimentos.TryGetValue(atendimentoId, out var r)) return Task.FromResult(ResultadoDaAcao.Recusado("Atendimento não encontrado."));
             if (r.Situacao == SituacaoDoAtendimentoClinico.Finalizado) return Task.FromResult(ResultadoDaAcao.Recusado("O atendimento já foi finalizado: a ficha não muda mais."));
-            if (!banco.ModelosDeFicha.TryGetValue(modeloId, out var m)) return Task.FromResult(ResultadoDaAcao.Recusado("Modelo não encontrado: recarregue a tela."));
+            if (!banco.ModelosDeFicha.TryGetValue(modeloId, out var m))
+            {
+                // O modelo do catálogo vira modelo gravado da especialidade na primeira ficha (como no motor).
+                if (CDML.Aplicacao.Consultorio.Modelos.CatalogoDeModelosDeEvolucao.Padrao.PorId(modeloId) is not { } c) return Task.FromResult(ResultadoDaAcao.Recusado("Modelo não encontrado: recarregue a tela."));
+                m = banco.ModelosDeFicha.Values.FirstOrDefault(x => x.Ativo && x.Nome == c.Nome && x.Especialidade == c.Especialidade)
+                    ?? ModeloDeFicha.Criar(ProfissionalDaPrevia, UsoDoModeloDeFicha.Evolucao, c.Nome, c.Especialidade, c.Campos.Select(x => ((string?)x.Rotulo, x.Tipo, x.Unidade)), relogio.Agora);
+                banco.ModelosDeFicha[m.Id] = m;
+            }
             try
             {
                 var lidas = new Dictionary<string, string?>(respostas, StringComparer.OrdinalIgnoreCase);

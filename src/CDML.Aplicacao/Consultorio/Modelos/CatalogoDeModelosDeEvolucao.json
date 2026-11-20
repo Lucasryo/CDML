@@ -1,0 +1,346 @@
+{
+  "sobre": "Modelos de evolução por especialidade (dados, não código). Campos clínicos são PROPOSTA: revisão clínica pendente (a cliente ainda não validou). A clínica ajusta em Meus modelos, sem programador; a versão sobe quando o catálogo muda.",
+  "versao": 1,
+  "comuns": [
+    {
+      "rotulo": "Há quanto tempo",
+      "tipo": "Texto"
+    },
+    {
+      "rotulo": "Exame físico",
+      "tipo": "Texto"
+    },
+    {
+      "rotulo": "Conduta",
+      "tipo": "Texto"
+    }
+  ],
+  "modelos": [
+    {
+      "especialidade": "Alergologia",
+      "nome": "Evolução · Alergologia",
+      "campos": [
+        {
+          "rotulo": "Alérgeno suspeito",
+          "tipo": "Texto"
+        },
+        {
+          "rotulo": "Reação (pele, respiratória, anafilaxia)",
+          "tipo": "Texto"
+        },
+        {
+          "rotulo": "Teste cutâneo (prick)",
+          "tipo": "Texto"
+        },
+        {
+          "rotulo": "IgE total",
+          "tipo": "Numero",
+          "unidade": "UI/mL"
+        },
+        {
+          "rotulo": "Asma associada?",
+          "tipo": "SimNao"
+        }
+      ]
+    },
+    {
+      "especialidade": "Angiologia",
+      "nome": "Evolução · Angiologia",
+      "campos": [
+        {
+          "rotulo": "Membro (direito, esquerdo, ambos)",
+          "tipo": "Texto"
+        },
+        {
+          "rotulo": "Edema (0 a 4+)",
+          "tipo": "Texto"
+        },
+        {
+          "rotulo": "Pulsos pediosos",
+          "tipo": "Texto"
+        },
+        {
+          "rotulo": "CEAP",
+          "tipo": "Texto"
+        },
+        {
+          "rotulo": "Doppler",
+          "tipo": "Texto"
+        }
+      ]
+    },
+    {
+      "especialidade": "Clínica geral",
+      "nome": "Evolução · Clínica geral",
+      "campos": [
+        {
+          "rotulo": "Fuma?",
+          "tipo": "SimNao"
+        },
+        {
+          "rotulo": "Pressão arterial",
+          "tipo": "Texto"
+        },
+        {
+          "rotulo": "Peso",
+          "tipo": "Numero",
+          "unidade": "kg"
+        }
+      ]
+    },
+    {
+      "especialidade": "Dermatologia",
+      "nome": "Evolução · Dermatologia",
+      "campos": [
+        {
+          "rotulo": "Lesões (região no mapa da pele)",
+          "tipo": "Texto"
+        },
+        {
+          "rotulo": "Tipo de lesão (mácula, pápula, nódulo, placa)",
+          "tipo": "Texto"
+        },
+        {
+          "rotulo": "Tamanho",
+          "tipo": "Numero",
+          "unidade": "mm"
+        },
+        {
+          "rotulo": "ABCDE",
+          "tipo": "Texto"
+        },
+        {
+          "rotulo": "Dermatoscopia",
+          "tipo": "Texto"
+        }
+      ]
+    },
+    {
+      "especialidade": "Endocrinologia",
+      "nome": "Evolução · Endocrinologia",
+      "campos": [
+        {
+          "rotulo": "Peso",
+          "tipo": "Numero",
+          "unidade": "kg"
+        },
+        {
+          "rotulo": "Altura",
+          "tipo": "Numero",
+          "unidade": "cm"
+        },
+        {
+          "rotulo": "IMC",
+          "tipo": "Numero",
+          "unidade": "kg/m²"
+        },
+        {
+          "rotulo": "Circunferência abdominal",
+          "tipo": "Numero",
+          "unidade": "cm"
+        },
+        {
+          "rotulo": "Glicemia",
+          "tipo": "Numero",
+          "unidade": "mg/dL"
+        },
+        {
+          "rotulo": "HbA1c",
+          "tipo": "Numero",
+          "unidade": "%"
+        },
+        {
+          "rotulo": "Hipoglicemias?",
+          "tipo": "SimNao"
+        }
+      ]
+    },
+    {
+      "especialidade": "Fonoaudiologia",
+      "nome": "Evolução · Fonoaudiologia",
+      "campos": [
+        {
+          "rotulo": "Queixa (voz, fala, deglutição, audição)",
+          "tipo": "Texto"
+        },
+        {
+          "rotulo": "Avaliação",
+          "tipo": "Texto"
+        },
+        {
+          "rotulo": "Sessão",
+          "tipo": "Numero"
+        },
+        {
+          "rotulo": "Exercícios para casa",
+          "tipo": "Texto"
+        }
+      ]
+    },
+    {
+      "especialidade": "Ginecologia",
+      "nome": "Evolução · Ginecologia",
+      "campos": [
+        {
+          "rotulo": "DUM",
+          "tipo": "Texto"
+        },
+        {
+          "rotulo": "G P A",
+          "tipo": "Texto"
+        },
+        {
+          "rotulo": "Método contraceptivo",
+          "tipo": "Texto"
+        },
+        {
+          "rotulo": "Último preventivo",
+          "tipo": "Texto"
+        },
+        {
+          "rotulo": "Mamas",
+          "tipo": "Texto"
+        },
+        {
+          "rotulo": "Exame especular",
+          "tipo": "Texto"
+        }
+      ]
+    },
+    {
+      "especialidade": "Pediatria",
+      "nome": "Evolução · Pediatria",
+      "campos": [
+        {
+          "rotulo": "Peso",
+          "tipo": "Numero",
+          "unidade": "kg"
+        },
+        {
+          "rotulo": "Altura",
+          "tipo": "Numero",
+          "unidade": "cm"
+        },
+        {
+          "rotulo": "Perímetro cefálico",
+          "tipo": "Numero",
+          "unidade": "cm"
+        },
+        {
+          "rotulo": "Vacinas em dia?",
+          "tipo": "SimNao"
+        },
+        {
+          "rotulo": "Marcos do desenvolvimento",
+          "tipo": "Texto"
+        }
+      ]
+    },
+    {
+      "especialidade": "Psicologia",
+      "nome": "Evolução · Psicologia",
+      "campos": [
+        {
+          "rotulo": "Sessão",
+          "tipo": "Numero"
+        },
+        {
+          "rotulo": "Humor (estável, ansioso, deprimido)",
+          "tipo": "Texto"
+        },
+        {
+          "rotulo": "Temas trabalhados",
+          "tipo": "Texto"
+        },
+        {
+          "rotulo": "Escala (GAD-7, PHQ-9)",
+          "tipo": "Texto"
+        },
+        {
+          "rotulo": "Plano",
+          "tipo": "Texto"
+        }
+      ]
+    },
+    {
+      "especialidade": "Psiquiatria",
+      "nome": "Evolução · Psiquiatria",
+      "campos": [
+        {
+          "rotulo": "Exame do estado mental",
+          "tipo": "Texto"
+        },
+        {
+          "rotulo": "Risco (baixo, moderado, alto)",
+          "tipo": "Texto"
+        },
+        {
+          "rotulo": "PHQ-9",
+          "tipo": "Numero"
+        },
+        {
+          "rotulo": "Medicação",
+          "tipo": "Texto"
+        },
+        {
+          "rotulo": "Efeitos adversos",
+          "tipo": "Texto"
+        }
+      ]
+    },
+    {
+      "especialidade": "Urologia",
+      "nome": "Evolução · Urologia",
+      "campos": [
+        {
+          "rotulo": "IPSS",
+          "tipo": "Numero"
+        },
+        {
+          "rotulo": "PSA",
+          "tipo": "Numero",
+          "unidade": "ng/mL"
+        },
+        {
+          "rotulo": "Jato (forte, fraco, intermitente)",
+          "tipo": "Texto"
+        },
+        {
+          "rotulo": "Toque retal",
+          "tipo": "Texto"
+        },
+        {
+          "rotulo": "USG",
+          "tipo": "Texto"
+        }
+      ]
+    },
+    {
+      "especialidade": "Coleta de exames",
+      "nome": "Evolução · Coleta de exames",
+      "campos": [
+        {
+          "rotulo": "Exames coletados",
+          "tipo": "Texto"
+        },
+        {
+          "rotulo": "Tubos",
+          "tipo": "Texto"
+        },
+        {
+          "rotulo": "Jejum",
+          "tipo": "Numero",
+          "unidade": "h"
+        },
+        {
+          "rotulo": "Horário da coleta",
+          "tipo": "Texto"
+        },
+        {
+          "rotulo": "Intercorrência",
+          "tipo": "Texto"
+        }
+      ]
+    }
+  ]
+}

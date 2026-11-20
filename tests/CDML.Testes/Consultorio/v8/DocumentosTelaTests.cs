@@ -133,6 +133,10 @@ public class DocumentosTelaTests : ContextoDasTelas
     {
         var (id, _) = await AtendimentoAbertoAsync();
         var t = Atendimento(id);
+        // Fase 2: o cartão abre na evolução (modelo da especialidade); a anamnese fica a um clique, e a lista atrás de "Trocar modelo".
+        NaFila(t, () => t.Find("[data-uso=Anamnese]").Click());
+        t.Find("[data-modelo-atual]").GetAttribute("data-modelo-atual").Should().Be("Primeira consulta", "o modelo da profissional vem escolhido");
+        NaFila(t, () => t.Find("[data-acao=trocar-modelo]").Click());
         t.Find("[data-modelo-ficha][aria-pressed=true]").GetAttribute("data-modelo-ficha").Should().Be("Primeira consulta", "o modelo da profissional vem escolhido");
         t.FindAll("[data-modelo-ficha]").Select(m => m.GetAttribute("data-modelo-ficha")).Should().Contain("Check-up adulto", "o modelo da especialidade também serve");
 
@@ -226,5 +230,40 @@ public class DocumentosTelaTests : ContextoDasTelas
         pagina.Find("[data-texto]").TextContent.Should().Contain(paciente.Paciente).And.NotContain("{", "os marcadores saem preenchidos");
         pagina.Markup.Should().Contain("Voltar aos documentos", "sem atendimento, a folha volta à tela de documentos");
     }
-}
 
+    [Fact]
+    public async Task Modelos_por_especialidade_a_evolucao_abre_no_da_especialidade_troca_grava_e_sai_na_folha_A4()
+    {
+        // Fase 2 da nova evolução: o catálogo das 12 especialidades; a profissional da prévia é de Clínica geral.
+        var (id, _) = await AtendimentoAbertoAsync();
+        var t = Atendimento(id);
+        t.Find("[data-uso=Evolucao]").GetAttribute("aria-pressed").Should().Be("true", "o cartão abre na evolução");
+        t.Find("[data-modelo-atual]").GetAttribute("data-modelo-atual").Should().Be("Retorno de lombalgia", "o modelo próprio da profissional continua mandando");
+
+        NaFila(t, () => t.Find("[data-acao=trocar-modelo]").Click());
+        NaFila(t, () => t.Find("[data-modelo-ficha='Evolução · Clínica geral']").Click());
+        t.Find("[data-modelo-atual]").TextContent.Should().Contain("Evolução · Clínica geral").And.Contain("Modelo da sua especialidade.");
+
+        NaFila(t, () => t.Find("[data-acao=trocar-modelo]").Click());
+        var nomes = t.FindAll("[data-modelo-ficha]").Select(m => m.GetAttribute("data-modelo-ficha")).ToList();
+        nomes.Where(n => n!.StartsWith("Evolução · ", StringComparison.Ordinal)).Should().HaveCount(12, "as 12 especialidades do cadastro");
+        NaFila(t, () => t.Find("[data-modelo-ficha='Evolução · Pediatria']").Click());
+        t.Find("[data-modelo-atual]").GetAttribute("data-modelo-atual").Should().Be("Evolução · Pediatria");
+        t.FindAll("[data-modelo-ficha]").Should().BeEmpty("escolhido, a lista fecha");
+
+        NaFila(t, () => t.FindAll("label").First(l => l.TextContent.StartsWith("Perímetro cefálico", StringComparison.Ordinal)).ParentElement!.QuerySelector("input")!.Input("51"));
+        NaFila(t, () => t.Find("[data-campo='Vacinas em dia?'] button").Click());
+        NaFila(t, () => t.Find("[data-acao=salvar-ficha]").Click());
+        Esperar(t, () => t.FindAll("[data-ficha-salva]").Count == 1);
+        var ficha = (await Documentos.ExtrasAsync(id))!.Fichas.Single(f => f.Uso == CDML.Dominio.Consultorio.UsoDoModeloDeFicha.Evolucao);
+        ficha.Modelo.Should().Be("Evolução · Pediatria");
+        ficha.Resumo.Should().Contain("Perímetro cefálico: 51 cm").And.Contain("Vacinas em dia?: sim");
+
+        t.Find("[data-acao=folha-da-evolucao]").GetAttribute("href").Should().EndWith($"consultorio/imprimir/{id}?doc=evolucao");
+        Nav.NavigateTo($"consultorio/imprimir/{id}?doc=evolucao");
+        var folha = Abrir<Impressao>(x => x.FindAll("[data-documento=evolucao]").Count == 1, p => p.Add(a => a.Id, id));
+        folha.Find("[data-modelo-na-folha]").TextContent.Should().Be("Evolução · Pediatria");
+        var campos = folha.Find("[data-campos-do-modelo]").TextContent;
+        campos.Should().Contain("Perímetro cefálico").And.Contain("51 cm").And.Contain("Vacinas em dia?");
+    }
+}
