@@ -49,3 +49,51 @@
   .painel-cab[data-tela-fin] > .linha:last-child { flex: 1 1 auto; justify-content: flex-end; min-width: 0; }
   .painel-cab[data-tela-fin] .busca { flex: 1 1 auto; max-width: var(--larg-400); }
 }
+
+/* ── Guias: o cartão da guia no celular e a lista no tablet ───────────────────────────────────────────────────────────────
+   No celular, as cinco colunas espremiam o nome em três linhas e cortavam a situação ("Glo…"). O cartão da guia fica como no
+   aplicativo do convênio: o paciente e o valor na primeira linha; o número, a data, o tipo e o convênio embaixo; a situação e
+   o prazo na última, inteiros. As abas de situação ficam numa linha que rola (antes, duas linhas de abas). */
+@media (max-width: 767px) {
+  .guias__colunas { display: none; }
+  .guias__lista .linha-guia { grid-template-columns: var(--esp-24) minmax(0, 1fr) auto; grid-template-areas: "marca quem valor" "marca tipo tipo" "marca estado estado";
+    row-gap: var(--esp-4); align-items: start; padding: var(--esp-16); }
+  .guias__lista .linha-guia > :nth-child(1) { grid-area: marca; margin-top: var(--esp-4); }
+  .guias__lista .linha-guia > :nth-child(2) { grid-area: quem; }
+  .guias__lista .linha-guia > :nth-child(3) { grid-area: tipo; flex-direction: row; flex-wrap: wrap; column-gap: var(--esp-4); }
+  .guias__lista .linha-guia > :nth-child(3) > * + *::before { content: "· "; }
+  /* Sem a marca do lote (guia que não se baixa), o cartão não guarda o recuo dela. */
+  .guias__lista .linha-guia:has(> .linha-guia__vazio) { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "quem valor" "tipo tipo" "estado estado"; }
+  .guias__lista .linha-guia > .linha-guia__vazio { display: none; }
+  /* O pé da lista: a soma em cima e as páginas embaixo (lado a lado, a contagem encavalava nas páginas). */
+  .guias__rodape { flex-direction: column; align-items: stretch; gap: var(--esp-8); }
+  .guias__lista .linha-guia > :nth-child(4) { grid-area: valor; text-align: right; }
+  .guias__lista .linha-guia > :nth-child(5) { grid-area: estado; flex-direction: row; flex-wrap: wrap; align-items: center; gap: var(--esp-8); }
+  .guias__lista .linha-guia .linha-guia__nome { white-space: normal; overflow-wrap: anywhere; }
+  .guias__lista .linha-guia__tipo, .guias__lista .linha-guia__convenio { font: var(--tipo-meta); color: var(--cor-texto-suave); white-space: normal; }
+  .linha-guia__estado .chip { display: inline-block; max-width: 100%; white-space: normal; }
+  .guias__lista .linha-guia__meta, .linha-guia__prazo { white-space: normal; }
+  /* A marca do lote: o quadrado continua pequeno, mas o toque pega a linha da altura do nome. */
+  .linha-guia__marcar { width: var(--esp-24); height: var(--esp-24); }
+  .guias__abas { flex-wrap: wrap-reverse; }
+  .guias__abas .segmentado--abas { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
+  .guias__abas .segmentado--abas::-webkit-scrollbar { display: none; }
+}
+
+/* ── Repasses do mês: o cartão do profissional no celular ─────────────────────────────────────────────────────────────────
+   No cartão genérico, os quatro números ficavam soltos numa linha ("93 R$ 810,00 R$ 6.101,68 R$ 6.911,68"), sem dizer o que
+   é cada um. Aqui: o profissional e o repasse (o número que importa) na primeira linha; atendimentos, particular e convênio
+   embaixo, cada um com o rótulo; a situação por último. */
+@media (max-width: 767px) {
+  .tabela-caixa .tabela[data-profissionais] tbody tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-areas: "quem quem repasse" "atend part conv" "situacao situacao situacao";
+    column-gap: var(--esp-16); row-gap: var(--esp-8); align-items: start; }
+  .tabela-caixa .tabela[data-profissionais] tbody tr > td:nth-child(1) { grid-area: quem; }
+  .tabela-caixa .tabela[data-profissionais] tbody tr > td:nth-child(2) { grid-area: atend; }
+  .tabela-caixa .tabela[data-profissionais] tbody tr > td:nth-child(3) { grid-area: part; }
+  .tabela-caixa .tabela[data-profissionais] tbody tr > td:nth-child(4) { grid-area: conv; }
+  .tabela-caixa .tabela[data-profissionais] tbody tr > td:nth-child(5) { grid-area: repasse; text-align: right; font: var(--peso-numero) var(--texto-16)/var(--linha-16) var(--fonte-titulo); }
+  .tabela-caixa .tabela[data-profissionais] tbody tr > td:nth-child(6) { grid-area: situacao; }
+  .tabela-caixa .tabela[data-profissionais] tbody td[data-rotulo]::before { content: attr(data-rotulo); display: block; font: var(--tipo-meta); color: var(--cor-texto-suave); }
+  .tabela-caixa .tabela[data-profissionais] tbody td[data-rotulo="Repasse"]::before { content: none; }
+  .tabela-caixa .tabela[data-profissionais] tfoot tr { display: flex; justify-content: space-between; align-items: baseline; }
+}
