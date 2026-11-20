@@ -121,7 +121,10 @@ public sealed partial class ConsultorioDaPrevia
     {
         private const string Clinica = "Centro Médico Lagomar (prévia)";
 
-        private bool Atende => usuario.Pode(PermissoesDoConsultorio.Atender);
+        // D042 na prévia (QA do Design, 20/11): quem vê o consultório de todos (Master e Gerente, no "ver como") não é o profissional,
+        // como no sistema real (GestaoNaoAssina): não chama, não atende, e as linhas não são dele. Para atender na prévia, "ver como
+        // Profissional" (a médica fictícia).
+        private bool Atende => usuario.Pode(PermissoesDoConsultorio.Atender) && !usuario.Pode(PermissoesDoConsultorio.VerTodos);
 
         /// <summary>
         /// A ficha do paciente para o consultório da prévia. O serviço de pacientes é da recepção e pede Recepcao.Ver, que o
@@ -175,7 +178,7 @@ public sealed partial class ConsultorioDaPrevia
                     a.Tipo == TipoDeAgendamento.Retorno ? "Retorno" : "Consulta", a.ConvenioId is null, a.Convenio, situacao, chegou, registro?.ChamadoEm ?? a.ChamadoEm,
                     a.Chamadas, a.Sala, Math.Max(0, (int)(ate - chegou).TotalMinutes), (int)a.Prioridade, a.MotivosDaPrioridade ?? [],
                     // O risco é o que a enfermagem gravou na triagem da prévia (como no sistema real); sem triagem, sem selo.
-                    triagem.ClassificacaoDe(a.AgendamentoId)));
+                    triagem.ClassificacaoDe(a.AgendamentoId), minha.Profissional, Atende));
             }
 
             return new FilaDoConsultorio(true, null, minha.Profissional, minha.Hoje,

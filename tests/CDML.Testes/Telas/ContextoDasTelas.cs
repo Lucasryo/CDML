@@ -30,6 +30,17 @@ public class ContextoDasTelas : TestContext
         if (previa) Services.AddPreviaDasTelas();
     }
 
+    /// <summary>
+    /// "Ver como" Profissional na prévia (a médica fictícia, ligada ao id fixo): quem atende. O Master da prévia vê o consultório de
+    /// todos e, como no sistema real, não chama nem atende (D042). Chame no construtor das telas que atendem.
+    /// </summary>
+    protected void VerComoProfissional() =>
+        Services.GetRequiredService<CDML.Web.Previa.VerComoNaPrevia>().Escolher(CDML.Web.Previa.UsuarioDaPrevia.IdFixo, "profissional").Should().BeTrue();
+
+    /// <summary>Volta ao Master da prévia (vê tudo, inclusive a recepção e o financeiro da ficha).</summary>
+    protected void VerComoMaster() =>
+        Services.GetRequiredService<CDML.Web.Previa.VerComoNaPrevia>().Escolher(CDML.Web.Previa.UsuarioDaPrevia.IdFixo, "master").Should().BeTrue();
+
     private List<string>? _perguntas;
 
     /// <summary>

@@ -124,6 +124,10 @@ public partial class ConsultorioNoBancoTests
         impossivel.Erros.Select(e => e.Campo).Should().BeEquivalentTo(["pressaoSistolica", "pressaoDiastolica", "temperatura", "saturacao", "dor"]);
         impossivel.Erros.Single(e => e.Campo == "temperatura").Frase.Should().Contain("entre 30 e 45");
 
+        // QA do Design (20/11): a queixa vazia vem na MESMA recusa que as faixas, cada erro no seu campo.
+        var semQueixa = await Triagem(a).TriarAsync(ag, new TriagemInformada("  ", ClassificacaoDeRisco.Urgente, Saturacao: 150));
+        semQueixa.Erros.Select(e => e.Campo).Should().BeEquivalentTo(["queixa", "saturacao"]);
+
         var enfermeira = await EnfermeiraAsync(c);
         a.Usuario.Entrar("Enf. Carla Exemplo", DaEnfermagem, enfermeira);
         (await Triagem(a).TriarAsync(ag, Febre(ClassificacaoDeRisco.Urgente))).Sucesso.Should().BeTrue();

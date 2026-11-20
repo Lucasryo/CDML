@@ -13,6 +13,7 @@
 @inject Dialogos Dialogos
 @inject ILogger<Pacientes> Log
 @inject NavigationManager Nav
+@inject IJSRuntime JS
 @* Pacientes (v6): título com o "?", busca rápida (nome, CPF, nascimento, telefone, carteirinha), os números do que foi achado,
    abas com contagem, a lista com fio e, ao lado, a ficha com a ação principal no pé. O paciente é a MESMA pessoa do
    faturamento e do financeiro (contraparte do tipo Paciente); a ficha da recepção completa o que falta. CPF repetido recusa;
@@ -592,7 +593,7 @@
             f.WhatsApp, f.Sms, f.EmailOk, f.Origem, string.IsNullOrWhiteSpace(f.Responsavel) ? null : f.Responsavel, f.Parentesco, f.ResponsavelTelefone, f.ResponsavelCpf, f.Observacao, outraPessoa);
         _r = await Servico.SalvarAsync(_editando, dados);
         _corrigidos.Clear();
-        if (!_r.Ok) return;
+        if (!_r.Ok) { _focarErro = _r.Erros.Count > 0; return; }
         Notificacoes.Sucesso(_r.Mensagem);
         var id = _r.Id ?? _editando;
         _form = null;
@@ -603,6 +604,18 @@
         if (id is { } pid) { _escolhido = pid; await LerFichaAsync(pid); }
         // Paciente novo: o acesso ao portal nasce no cadastro (decisão do dono, 19/11/2026).
         if (_editando is null && id is { } novo) await GerarNoCadastroAsync(novo, dados.Nome.Trim());
+    }
+
+    private bool _focarErro;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_focarErro) return;
+        _focarErro = false;
+        try { await JS.InvokeVoidAsync("cdml.focarPrimeiroErro", "[data-flutuante=paciente], #paciente"); }
+        catch (JSException) { }
+        catch (JSDisconnectedException) { }
+        catch (InvalidOperationException) { }
     }
 
     private Guid? _portalDe;

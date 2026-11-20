@@ -33,6 +33,7 @@ public class TriagemNoAtendimentoTelaTests : ContextoDasTelas
     private IRenderedComponent<Atendimento> AbrirComTriagem(bool falha)
     {
         Services.AddScoped<ITriagemNaTela>(_ => new TriagemFalsa(falha));
+        VerComoProfissional(); // quem atende na prévia é a médica fictícia; o Master só vê (D042)
         var servico = Services.GetRequiredService<IConsultorioNaTela>();
         var fila = servico.FilaAsync().GetAwaiter().GetResult();
         var linha = fila.Linhas.First(l => l.Situacao == SituacaoDoAtendimentoClinico.Aguardando);
