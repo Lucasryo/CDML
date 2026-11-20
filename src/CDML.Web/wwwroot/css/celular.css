@@ -249,13 +249,18 @@ html { -webkit-tap-highlight-color: transparent; text-size-adjust: 100%; -webkit
   :is(.tabela-caixa, .ficha-corpo, .flutua__corpo, .cartao, .detalhe__corpo) .tabela tfoot td:first-child { flex: 1 1 auto; }
 
   /* Números do topo: uma faixa que rola de lado (cada número com a largura mínima de 160), e a lista começa logo. */
-  .grade:has(> .indicador) { display: flex; flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; gap: 0; }
+  /* D012 (onda 5): os números do topo numa grade de duas colunas, todos à vista (antes, faixa que rolava de lado e escondia
+     "Caixa do balcão"); o número ímpar que sobra ocupa a linha toda. */
+  .grade:has(> .indicador) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0; overflow: visible; }
   .grade:has(> .indicador)::-webkit-scrollbar { display: none; }
   /* D012: dois números à vista, cada um com metade da faixa e o texto de apoio quebrando linha (antes o segundo saía
      cortado: "mais antiga: 06 n"). Com mais de dois, a faixa rola e a borda esmaece (D005). */
-  .grade:has(> .indicador) > .indicador { flex: 0 0 50%; min-width: 0; max-width: 50%; }
+  .grade:has(> .indicador) > .indicador { min-width: 0; max-width: none; }
+  .grade:has(> .indicador) > .indicador:last-child:nth-child(odd) { grid-column: 1 / -1; }
   .grade:has(> .indicador) .indicador__apoio, .grade:has(> .indicador) .indicador__rotulo { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
-  .grade:has(> .indicador) > .indicador:nth-child(n+2) { border-top: 0; border-left: var(--traco-1) solid var(--cor-borda); }
+  .grade:has(> .indicador) > .indicador { border-left: 0; border-top: 0; }
+  .grade:has(> .indicador) > .indicador:nth-child(even) { border-left: var(--traco-1) solid var(--cor-borda); }
+  .grade:has(> .indicador) > .indicador:nth-child(n+3) { border-top: var(--traco-1) solid var(--cor-borda); }
 
   /* Filtros rápidos (pílulas com contagem): uma linha que rola, como as abas. */
   .filtros { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; max-width: 100%; }
