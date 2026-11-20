@@ -29,6 +29,8 @@ public sealed class CaixaSobreOMotor(IServicoDeCaixa caixa, IServicoDeCadastrosF
         {
             TipoDeMovimento.Recebimento => TipoDeMovimentoDeCaixa.Recebimento,
             TipoDeMovimento.Pagamento => TipoDeMovimentoDeCaixa.Pagamento,
+            // G24: a falta contada na abertura aparecia como "Sangria" e não somava nas saídas (de fato não é saída).
+            TipoDeMovimento.DiferencaDeCaixa => TipoDeMovimentoDeCaixa.DiferencaDeCaixa,
             _ => m.Valor >= 0 ? TipoDeMovimentoDeCaixa.Suprimento : TipoDeMovimentoDeCaixa.Sangria
         }, m.Descricao, null, m.Tipo == TipoDeMovimento.Pagamento ? -Math.Abs(m.Valor) : m.Valor, s.Operador)).ToList();
         return new(dia, s.Aberto ? EstadoDoCaixa.Aberto : EstadoDoCaixa.Fechado, s.AbertoEm, s.Operador, s.ContadoNaAbertura, movimentos, [], s.Entradas, s.Saidas,
@@ -250,7 +252,8 @@ public sealed class FechamentoSobreOMotor(IServicoDeFechamentoDeMes fechamento, 
     ];
 
     public async Task<IReadOnlyList<MesNaTela>> MesesAsync(CancellationToken ct = default)
-        => (await fechamento.ListarAsync(12, ct)).Select(m => new MesNaTela(m.Ano, m.Mes, m.Fechado, m.FechadoPor, m.FechadoEm)).ToList();
+        => (await fechamento.ListarAsync(12, ct)).Select(m => new MesNaTela(m.Ano, m.Mes, m.Fechado, m.FechadoPor, m.FechadoEm,
+            m.Reabertura?.Por, m.Reabertura?.Em, m.Reabertura?.Motivo)).ToList();
 
     public async Task<FechamentoDoMes> LerAsync(int ano, int mes, CancellationToken ct = default)
     {

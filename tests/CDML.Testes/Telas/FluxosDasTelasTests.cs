@@ -484,5 +484,26 @@ public class FluxosDasTelasTests : ContextoDasTelas
         t.FindAll("[data-acao=fechar-mes]").Should().HaveCount(1);
     }
 
+    /// <summary>G16 (Bot Gerente, 19/11): reabrir com motivo sumia da tela ("Meses fechados 0", sem quem nem por quê).</summary>
+    [Fact]
+    public void Mes_reaberto_mostra_quem_reabriu_quando_e_o_motivo()
+    {
+        NavegarPara("fechamento?mes=2026-09");
+        var t = RenderComponent<TelaDoFechamento>();
+        Pronto(t);
+        Esperar(t, () => t.FindAll("[data-acao=reabrir]").Count == 1);
+        NaFila(t, () => t.Find("[data-acao=reabrir]").Click());
+        Esperar(t, () => t.FindAll("#r-motivo").Count == 1);
+        t.Find("#r-motivo").Input("Nota de fornecedor chegou atrasada");
+        NaFila(t, () => t.Find("[data-acao=confirmar-reabrir]").Click());
+
+        Contem(t, "[data-reaberto]", "Setembro de 2026 reaberto");
+        t.Find("[data-reaberto]").TextContent.Should().Contain("Camila Rodrigues").And.Contain("Motivo: Nota de fornecedor chegou atrasada");
+        Contem(t, "[data-meses-fechados]", "Reaberto");
+        t.Find("[data-motivo-reabertura]").TextContent.Should().Contain("Nota de fornecedor chegou atrasada");
+        t.Find("[data-meses-fechados] .secao__cab").TextContent.Should().Contain("1 reaberto");
+        t.Find("#fechamento-mes").TextContent.Should().Contain("Setembro de 2026 · reaberto");
+    }
+
     private void NavegarPara(string endereco) => Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>().NavigateTo(endereco);
 }

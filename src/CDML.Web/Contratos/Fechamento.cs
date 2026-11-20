@@ -12,8 +12,12 @@ public enum EstadoDoMes
 public sealed record FechamentoDoMes(int Ano, int Mes, EstadoDoMes Estado, IReadOnlyList<ItemDoFechamento> Itens, string? FechadoPor, DateTimeOffset? FechadoEm,
     IReadOnlyList<string> ConteudoDoPacote);
 
-/// <summary>Um mês na lista de meses: aberto ou fechado, e por quem e quando.</summary>
-public sealed record MesNaTela(int Ano, int Mes, bool Fechado, string? FechadoPor, DateTimeOffset? FechadoEm);
+/// <summary>Um mês na lista de meses: aberto ou fechado, e por quem e quando. Reaberto: quem reabriu, quando e por quê (G16).</summary>
+public sealed record MesNaTela(int Ano, int Mes, bool Fechado, string? FechadoPor, DateTimeOffset? FechadoEm,
+    string? ReabertoPor = null, DateTimeOffset? ReabertoEm = null, string? MotivoDaReabertura = null)
+{
+    public bool Reaberto => !Fechado && ReabertoEm is not null;
+}
 
 public interface IFechamentoDoMes
 {
