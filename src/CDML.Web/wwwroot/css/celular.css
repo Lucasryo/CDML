@@ -427,3 +427,22 @@ html { -webkit-tap-highlight-color: transparent; text-size-adjust: 100%; -webkit
 @media (max-width: 767px) {
   :is(.tabela-caixa, .ficha-corpo, .flutua__corpo, .cartao, .detalhe__corpo) .tabela :is(td.col-acao, td.acao-na-linha, td.col-acoes) .linha { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--esp-8) var(--esp-16); }
 }
+
+/* ── Dossiê 4 (UX) ───────────────────────────────────────────────────────────────────────────────────────────────────────
+   D023: a barra de cima mostra o título da tela aberta (TituloDaTela), inteiro: quebra em duas linhas, não corta ("Gui…").
+   D024: no celular a busca (Comando) é uma folha de tela cheia, com a borda segura; sem a dica "Esc" (não há teclado) e com
+   "Fechar" no lugar; cada resultado com 48 de toque e o apoio (o telefone) numa linha só. Combinado com o Design (20/11). */
+.comando__fechar { display: none; }
+@media (max-width: 767px) {
+  .barra-movel__titulo { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; line-height: var(--linha-14); }
+  .comando { padding-top: 0; align-items: stretch; }
+  .comando__caixa { width: 100%; max-width: 100%; height: var(--alt-tela-dinamica); border-radius: 0; display: flex; flex-direction: column;
+    padding-top: var(--seguro-topo); padding-left: var(--seguro-esquerda); padding-right: var(--seguro-direita); }
+  .comando__busca { padding: 0 var(--esp-16); }
+  .comando__busca kbd { display: none; }
+  .comando__fechar { display: inline-flex; flex: none; min-height: var(--controle-48); }
+  .comando__lista { flex: 1; max-height: none; padding-bottom: calc(var(--esp-8) + var(--seguro-base)); }
+  .comando__item { min-height: var(--controle-48); }
+  .comando__item > span:not(.suave) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .comando__item .suave { white-space: nowrap; }
+}
