@@ -721,6 +721,7 @@ h1, h2, h3, .passo-cartao__texto, .cartao__cab h2 { text-wrap: balance; }
 .comando__busca input { flex: 1; height: var(--controle-48); border: 0; background: transparent; font-size: var(--texto-16); outline: none; }
 .comando__lista { max-height: var(--larg-400); overflow-y: auto; padding: var(--esp-8); }
 .comando__grupo { padding: var(--esp-8) var(--esp-16) var(--esp-4); color: var(--cor-texto-suave); font-size: var(--texto-12); line-height: var(--linha-12); font-weight: var(--peso-medio); }
+.comando__vazio { display: flex; flex-direction: column; gap: var(--esp-4); padding: var(--esp-24) var(--esp-16); font: var(--tipo-corpo); }
 .comando__item { display: flex; align-items: center; gap: var(--esp-16); min-height: var(--controle-40); padding: 0 var(--esp-16); border-radius: var(--raio-8); color: var(--cor-texto); }
 .comando__item:hover, .comando__item[aria-selected="true"] { background: var(--cor-acao-suave); color: var(--cor-acao-texto); text-decoration: none; }
 .comando__item .suave { margin-left: auto; }
