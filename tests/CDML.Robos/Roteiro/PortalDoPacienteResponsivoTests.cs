@@ -71,7 +71,7 @@ public sealed class PortalDoPacienteResponsivoTests(AmbienteDosRobos ambiente) :
             {
                 await Expect(p).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("/portal/nova-senha"));
                 await ConferirAsync("portal-nova-senha");
-                await p.Locator("#pn-atual").FillAsync(senha);
+                await Expect(p.Locator("#pn-atual")).ToHaveCountAsync(0);   // D081: no primeiro acesso, só a nova e a repetição
                 await p.Locator("#pn-nova").FillAsync(SenhaNova);
                 await p.Locator("#pn-confirmacao").FillAsync(SenhaNova);
                 await p.Locator("form.portal__formulario button[type=submit]").ClickAsync();
