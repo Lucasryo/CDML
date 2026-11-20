@@ -38,6 +38,12 @@
   [data-lista-contas] .tabela tbody tr[data-linha] > td:nth-child(1) :is(.forte, .celula__sub) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   [data-lista-contas] .tabela tbody tr[data-linha] > td:nth-child(2) { grid-area: valor; text-align: right; align-self: start; white-space: nowrap; font-variant-numeric: tabular-nums; }
   [data-lista-contas] .tabela tbody tr[data-linha] > td:nth-child(2) .celula--num { align-items: flex-end; }
+  /* Dono, 20/11 10h45 (iPhone, v39): nas linhas de convênio (só "Receber" na ação) o valor ainda passava da borda: a coluna
+     da direita ficava com a largura da ação e o valor transbordava. A célula do valor nunca é mais estreita que o valor
+     (min-width: max-content vence o min/max-width percentual do cartão genérico); a coluna cresce e quem cede é o nome. */
+  [data-lista-contas] .tabela tbody tr[data-linha] > td:nth-child(2),
+  [data-lista-contas] .tabela tbody tr[data-linha] > td:nth-child(2) .celula--num,
+  [data-lista-contas] .tabela tbody tr[data-linha] > td:nth-child(2) .valor { min-width: max-content; max-width: none; flex: none; overflow: visible; }
   [data-lista-contas] .tabela tbody tr[data-linha] > td:nth-child(3) { grid-area: prazo; }
   /* O prazo fica como no computador: o selo e, embaixo, a data (lado a lado, a data encostava no "Pagar"). */
   [data-lista-contas] .tabela tbody tr[data-linha] > td:nth-child(3) { min-width: 0; }
