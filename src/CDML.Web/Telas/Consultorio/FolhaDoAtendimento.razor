@@ -1,6 +1,7 @@
 @page "/consultorio/atendimento/{Id:guid}/folha/{Parte?}"
 @attribute [CDML.Web.Entrada.Sessao.ExigePermissao(PermissoesDoConsultorio.Atender + "|" + PermissoesDoConsultorio.VerTodos)]
 @using CDML.Aplicacao.Consultorio
+@using CDML.Dominio.Consultorio
 @using CDML.Web.Telas.Consultorio.Documentos
 @inject IConsultorioNaTela Servico
 @inject IConsultorioV8NaTela V8
@@ -61,6 +62,23 @@ else
             @if (a.Evolucao is { Length: > 0 } ev) {<p class="documento-clinico__texto">@ev</p>} else {<p class="suave">Sem evolução escrita.</p>}
             @if (CidAutorizado(a) is { } cid) {<p data-cid>CID: <strong>@cid</strong> (autorizado pelo paciente)</p>}
         </section>
+        @if (a.ExamePorRegiao.Count > 0)
+        {
+            @* O exame físico por região (mapa do corpo): o corpo parado com os pontos numerados e a lista na ordem do corpo. *@
+            <section class="documento-clinico__parte" data-parte="exame-por-regiao">
+                <h3>Exame físico por região</h3>
+                <div class="folha-exame">
+                    <MapaParado Classe="folha-exame__mapa" Achados="a.ExamePorRegiao" />
+                    <ol class="folha-exame__lista">
+                        @foreach (var x in a.ExamePorRegiao)
+                        {
+                            <li data-achado-regiao="@x.Regiao"><span class="forte">@x.Nome@(x.Lado is { } l ? $" ({RegioesDoCorpo.Rotulo(l).ToLowerInvariant()})" : null)</span>
+                                · @RegioesDoCorpo.Rotulo(x.Estado)<br />@x.Achado@if (x.Conduta is { } cd) {<br /><span class="t-12">Conduta: @cd</span>}</li>
+                        }
+                    </ol>
+                </div>
+            </section>
+        }
         @if (a.Adendos.Count > 0)
         {
             <section class="documento-clinico__parte" data-parte="adendos">
