@@ -132,8 +132,9 @@ public sealed class LeiturasDoParticular(IDadosDoFinanceiro dados, IUsuarioAtual
 
         var recebimentos = await Dados.ListarAsync(Dados.Ler<RecebimentoNoBalcao>().Where(r => r.Data >= inicio && r.Data <= fim && r.EstornadoEm == null)
             .Select(r => new { r.Data, r.AgendamentoId, r.Valor, r.Desconto }), ct).ConfigureAwait(false);
-        var agendamentos = await Dados.ListarAsync(Dados.Ler<Agendamento>().Where(a => a.Data >= inicio && a.Data <= fim && a.ConvenioId == null
-                && (a.Situacao == SituacaoDoAgendamento.Atendido || a.Situacao == SituacaoDoAgendamento.Faltou))
+        // D070: a mesma regra dos Relatórios (Analise.RegraDosAtendimentos), aqui só o particular.
+        var agendamentos = await Dados.ListarAsync(CDML.Aplicacao.Analise.RegraDosAtendimentos.Resolvidos(CDML.Aplicacao.Analise.RegraDosAtendimentos.SoParticular(
+                CDML.Aplicacao.Analise.RegraDosAtendimentos.NoPeriodo(Dados.Ler<Agendamento>(), inicio, fim)))
             .Select(a => new { a.Id, a.Data, a.ProfissionalId, a.Situacao }), ct).ConfigureAwait(false);
         var profissionalDe = await Dados.ListarAsync(Dados.Ler<Agendamento>().Where(a => a.Data >= inicio && a.Data <= fim).Select(a => new { a.Id, a.ProfissionalId }), ct).ConfigureAwait(false);
         var profissionalPorAgendamento = profissionalDe.ToDictionary(a => a.Id, a => a.ProfissionalId);

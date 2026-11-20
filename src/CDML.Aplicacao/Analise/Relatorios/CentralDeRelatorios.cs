@@ -111,8 +111,8 @@ public sealed class CentralDeRelatorios(
         var contagem = ContagemDaAgenda.De(agenda.Select(a => (a.Situacao, Espera(a))));
         var numeros = new List<NumeroDoRelatorio>
         {
-            new("Atendidos", contagem.Atendidos, TipoDaColuna.Inteiro, $"de {Quantos(contagem.Marcados, "marcado", "marcados")} no período"),
-            new("Faltas", contagem.Faltas, TipoDaColuna.Inteiro, contagem.TaxaDeFaltas is { } t ? $"{t.ToString("0.0", PtBr)}% do que estava marcado" : "sem atendimento resolvido"),
+            new("Atendidos", contagem.Atendidos, TipoDaColuna.Inteiro, ApoioDosAtendidos(p, agenda, contagem)),
+            new("Faltas", contagem.Faltas, TipoDaColuna.Inteiro, contagem.TaxaDeFaltas is { } t ? $"{t.ToString("0.0", PtBr)}% de atendidos mais faltas" : "sem atendimento resolvido"),
             new("Cancelados", contagem.Cancelados, TipoDaColuna.Inteiro),
             new("Espera média", contagem.EsperaMedia, TipoDaColuna.Minutos, "da chegada ao início do atendimento"),
         };
@@ -518,7 +518,7 @@ public sealed class CentralDeRelatorios(
 
     private async Task<List<LinhaDaAgenda>> AgendaAsync(PedidoDeRelatorio p, CancellationToken ct)
     {
-        var q = Dados.Ler<Agendamento>().Where(a => a.Data >= p.Inicio && a.Data <= p.Fim);
+        var q = RegraDosAtendimentos.NoPeriodo(Dados.Ler<Agendamento>(), p.Inicio, p.Fim);
         if (p.ProfissionalId is { } prof)
         {
             q = q.Where(a => a.ProfissionalId == prof);
@@ -531,8 +531,8 @@ public sealed class CentralDeRelatorios(
 
         q = p.Pagamento switch
         {
-            PagamentoDoRelatorio.Particular => q.Where(a => a.ConvenioId == null),
-            PagamentoDoRelatorio.Convenio => q.Where(a => a.ConvenioId != null),
+            PagamentoDoRelatorio.Particular => RegraDosAtendimentos.SoParticular(q),
+            PagamentoDoRelatorio.Convenio => RegraDosAtendimentos.SoConvenio(q),
             _ => q,
         };
         return await Dados.ListarAsync(q.Select(a => new LinhaDaAgenda(a.Id, a.Data, a.ProfissionalId, a.PacienteId, a.Tipo, a.ConvenioId, a.TipoDeAtendimentoId, a.Situacao,
@@ -624,6 +624,18 @@ public sealed class CentralDeRelatorios(
 
     private static string Dinheiro(decimal v) => "R$ " + v.ToString("N2", PtBr);
 
+    /// <summary>
+    /// D070: com particular e convênio juntos, o apoio diz quantos são particulares: é o número dos Indicadores (a mesma regra,
+    /// RegraDosAtendimentos, só o particular).
+    /// </summary>
+    private static string ApoioDosAtendidos(PedidoDeRelatorio p, IReadOnlyList<LinhaDaAgenda> agenda, ContagemDaAgenda contagem)
+    {
+        var marcados = $"de {Quantos(contagem.Marcados, "marcado", "marcados")}";
+        if (p.Pagamento != PagamentoDoRelatorio.Todos) return marcados;
+        var particulares = agenda.Count(a => RegraDosAtendimentos.Particular(a.ConvenioId) && RegraDosAtendimentos.Atendido(a.Situacao));
+        return particulares == contagem.Atendidos ? $"{marcados}, todos particulares" : $"{marcados}; {particulares} particulares, {contagem.Atendidos - particulares} de convênio";
+    }
+
     private static string Quantos(int n, string um, string varios) => $"{n.ToString("N0", PtBr)} {(n == 1 ? um : varios)}";
 
     private static string Formatar(object? valor, TipoDaColuna tipo) => FormatoDoRelatorio.Celula(valor, tipo);
@@ -666,8 +678,8 @@ public sealed record ContagemDaAgenda(int Marcados, int Atendidos, int Faltas, i
     public static ContagemDaAgenda De(IEnumerable<(SituacaoDoAgendamento Situacao, int? Espera)> horarios)
     {
         var lista = horarios.ToList();
-        var atendidos = lista.Count(h => h.Situacao == SituacaoDoAgendamento.Atendido);
-        var faltas = lista.Count(h => h.Situacao == SituacaoDoAgendamento.Faltou);
+        var atendidos = lista.Count(h => RegraDosAtendimentos.Atendido(h.Situacao));
+        var faltas = lista.Count(h => RegraDosAtendimentos.Falta(h.Situacao));
         var esperas = lista.Where(h => h.Espera is not null).Select(h => h.Espera!.Value).ToList();
         return new ContagemDaAgenda(lista.Count, atendidos, faltas, lista.Count(h => h.Situacao == SituacaoDoAgendamento.Cancelado),
             Financeiro.Particular.TaxaDeFaltas.De(atendidos, faltas),
