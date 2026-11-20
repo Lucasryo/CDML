@@ -24,7 +24,17 @@ public sealed record TituloAReceber(Guid Id, Guid TituloId, DateOnly Vencimento,
 
 public sealed record EventoDoTitulo(DateTimeOffset Quando, string Texto, string Quem, bool Feito);
 
-public sealed record DetalheDoTitulo(TituloAReceber Titulo, IReadOnlyList<EventoDoTitulo> Historico, Guid? ContraparteId);
+public sealed record DetalheDoTitulo(TituloAReceber Titulo, IReadOnlyList<EventoDoTitulo> Historico, Guid? ContraparteId)
+{
+    /// <summary>O último recebimento vivo (nem estornado nem estorno): o que "Estornar recebimento" devolve. Nulo sem recebimento.</summary>
+    public Guid? UltimoRecebimentoId { get; init; }
+
+    /// <summary>O valor e a data do último recebimento vivo, para a confirmação dizer o que volta.</summary>
+    public string? UltimoRecebimento { get; init; }
+
+    /// <summary>A conta não tem recebimento vivo e não está cancelada: "Cancelar conta" existe.</summary>
+    public bool PodeCancelar { get; init; }
+}
 
 /// <summary>Filtro da lista. Situação nula = todas.</summary>
 public sealed record FiltroDeTitulos(string Busca, SituacaoDoTitulo? Situacao, OrigemDoTitulo? Origem, DateOnly? De, DateOnly? Ate);
@@ -80,5 +90,9 @@ public interface IContasAReceber
     /// <summary>Estorna o recebimento recém-registrado, com o motivo "desfeito logo após o registro" (a regra e a trilha são do motor).</summary>
     Task<ResultadoDaAcao> DesfazerRecebimentoAsync(Guid movimentoId, CancellationToken ct = default);
     Task<ResultadoDaAcao> CriarAsync(ComandoDeNovoTitulo comando, CancellationToken ct = default);
+    /// <summary>Estorna um recebimento com o motivo (Financeiro.Estornar): o dinheiro volta, o título reabre, a trilha guarda quem, quando e por quê.</summary>
+    Task<ResultadoDaAcao> EstornarRecebimentoAsync(Guid movimentoId, string? motivo, CancellationToken ct = default);
+    /// <summary>Cancela a conta inteira com o motivo. Só sem recebimento vivo: o que foi pago se estorna antes. Nada se apaga.</summary>
+    Task<ResultadoDaAcao> CancelarAsync(Guid tituloId, string? motivo, CancellationToken ct = default);
     Task<ReciboDoTitulo?> ReciboAsync(Guid id, CancellationToken ct = default);
 }

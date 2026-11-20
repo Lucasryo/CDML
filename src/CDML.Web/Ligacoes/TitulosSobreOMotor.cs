@@ -82,7 +82,25 @@ public sealed class ContasAReceberSobreOMotor(IConsultasDoFinanceiro consultas, 
         var d = await consultas.ObterTituloAsync(linha.TituloId, ct);
         if (d is null) return null;
         var historico = d.Historico.OrderBy(h => h.Momento).Select(h => new EventoDoTitulo(h.Momento, h.Frase + (h.Motivo is null ? "" : $" ({h.Motivo})"), h.Quem, true)).ToList();
-        return new(Titulo(linha, relogio.Hoje), historico, d.ContraparteId);
+        var ultimo = d.Movimentos.Where(m => !m.Estornado && !m.EhEstorno && m.ParcelaId == id).OrderByDescending(m => m.Data).FirstOrDefault();
+        return new(Titulo(linha, relogio.Hoje), historico, d.ContraparteId)
+        {
+            UltimoRecebimentoId = ultimo?.MovimentoId,
+            UltimoRecebimento = ultimo is null ? null : $"{Formato.Dinheiro(ultimo.Valor)} de {Formato.Data(ultimo.Data)}",
+            PodeCancelar = !d.Cancelado && !d.Movimentos.Any(m => !m.Estornado && !m.EhEstorno),
+        };
+    }
+
+    public async Task<ResultadoDaAcao> EstornarRecebimentoAsync(Guid movimentoId, string? motivo, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(motivo)) return ResultadoDaAcao.Recusado("Nada foi estornado.", new Dictionary<string, string> { ["Motivo"] = "Diga o motivo do estorno." });
+        return Traducao.Acao(await movimentos.EstornarAsync(movimentoId, motivo.Trim(), null, ct), "Recebimento estornado: a conta voltou a ficar em aberto e o estorno ficou na trilha.");
+    }
+
+    public async Task<ResultadoDaAcao> CancelarAsync(Guid tituloId, string? motivo, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(motivo)) return ResultadoDaAcao.Recusado("Nada foi cancelado.", new Dictionary<string, string> { ["Motivo"] = "Diga o motivo do cancelamento." });
+        return Traducao.Acao(await titulos.CancelarAsync(tituloId, motivo.Trim(), ct), "Conta cancelada: ela continua na trilha, com o motivo.");
     }
 
     /// <summary>Só compara o valor com o saldo da parcela, para a tela avisar antes; quem decide é o motor ao registrar.</summary>
@@ -158,6 +176,23 @@ public sealed class ContasAReceberSobreOMotor(IConsultasDoFinanceiro consultas, 
 public sealed class ContasAPagarSobreOMotor(IConsultasDoFinanceiro consultas, IServicoDeTitulos titulos, IServicoDeMovimentos movimentos, IServicoDeAprovacoes aprovacoes,
     IServicoDeRecorrencias recorrencias, IServicoDeCadastrosFinanceiros cadastros, IRelogio relogio) : IContasAPagar
 {
+    public async Task<ResultadoDaAcao> EstornarPagamentoAsync(Guid contaId, string? motivo, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(motivo)) return ResultadoDaAcao.Recusado("Nada foi estornado.", new Dictionary<string, string> { ["Motivo"] = "Diga o motivo do estorno." });
+        var lista = await consultas.ListarTitulosAsync(new M.FiltroDeTitulos(NaturezaDoTitulo.Pagar, SituacaoNoFiltro.Todos, TamanhoDaPagina: 500), ct);
+        var linha = lista.Pagina.Itens.FirstOrDefault(i => i.ParcelaId == contaId);
+        var d = linha is null ? null : await consultas.ObterTituloAsync(linha.TituloId, ct);
+        var ultimo = d?.Movimentos.Where(m => !m.Estornado && !m.EhEstorno && m.ParcelaId == contaId).OrderByDescending(m => m.Data).FirstOrDefault();
+        if (ultimo is null) return ResultadoDaAcao.Recusado("Esta conta não tem pagamento para estornar: recarregue a lista.");
+        return Traducao.Acao(await movimentos.EstornarAsync(ultimo.MovimentoId, motivo.Trim(), null, ct), "Pagamento estornado: a conta voltou a ficar em aberto e o estorno ficou na trilha.");
+    }
+
+    public async Task<ResultadoDaAcao> CancelarAsync(Guid tituloId, string? motivo, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(motivo)) return ResultadoDaAcao.Recusado("Nada foi cancelado.", new Dictionary<string, string> { ["Motivo"] = "Diga o motivo do cancelamento." });
+        return Traducao.Acao(await titulos.CancelarAsync(tituloId, motivo.Trim(), ct), "Conta cancelada: ela continua na trilha, com o motivo.");
+    }
+
     public async Task<ListaDeContas> ListarAsync(FiltroDeContas filtro, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(filtro);

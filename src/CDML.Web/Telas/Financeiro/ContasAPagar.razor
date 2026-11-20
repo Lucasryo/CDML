@@ -153,8 +153,13 @@
                             }
                             else
                             {
-                                <span class="suave t-12">@(c.Situacao == SituacaoDaConta.Paga ? "Conta paga: nada a fazer aqui." : c.Situacao == SituacaoDaConta.Estornada ? "Conta estornada." : "Registrar o pagamento pede a permissão de pagar contas.")</span>
+                                <span class="suave t-12">@(c.Situacao == SituacaoDaConta.Paga ? "Conta paga." : c.Situacao == SituacaoDaConta.Estornada ? "Conta cancelada." : "Registrar o pagamento pede a permissão de pagar contas.")</span>
                             }
+                            @* Dono, 20/11: estornar e cancelar à vista, com motivo e confirmação; nada se apaga. *@
+                            @if (c.Situacao == SituacaoDaConta.Paga && Usuario.Pode(P.Estornar))
+                            {<Botao Tipo="perigo-texto" Compacto="true" OnClick="() => AbrirAcaoSemVolta(c, true)" data-acao="estornar-pagamento">Estornar pagamento</Botao>}
+                            @if (c.Situacao is not (SituacaoDaConta.Paga or SituacaoDaConta.Estornada) && Usuario.Pode(P.Lancar))
+                            {<Botao Tipo="perigo-texto" Compacto="true" OnClick="() => AbrirAcaoSemVolta(c, false)" data-acao="cancelar-conta">Cancelar conta</Botao>}
                         </div>
                     </Detalhe>
                 </TabelaExtrato>
@@ -256,6 +261,16 @@
         <CampoTexto Rotulo="Motivo" Id="rc-motivo" @bind-Valor="_motivoRecusa" Erro="@_rRecusa?.Erro("Motivo")" Exemplo="Valor diferente do combinado" data-foco />
     </ChildContent>
     <Rodape><Botao OnClick="() => _recusar = null">Voltar</Botao><Botao Tipo="perigo" OnClick="RecusarAsync" data-acao="confirmar-recusa">Recusar pagamento</Botao></Rodape>
+</Flutuante>
+
+<Flutuante Aberto="_semVolta is not null" OnFechar="() => _semVolta = null" Id="acao-na-conta" Tipo="modal modal--dialogo"
+           Titulo="@(_estornando ? "Estornar o pagamento?" : "Cancelar a conta?")"
+           Subtitulo="@(_semVolta is null ? null : _estornando ? $"{_semVolta.Credor} · {Formato.Dinheiro(_semVolta.Valor)} volta: a conta reabre e o estorno fica na trilha." : $"{_semVolta.Credor} · {Formato.Dinheiro(_semVolta.Valor)}: sai do em aberto e continua na trilha, com o motivo.")">
+    <ChildContent>
+        @if (_rSemVolta is { Ok: false, Erros.Count: 0 } rsv) {<Aviso Tipo="erro" data-recusa>@rsv.Mensagem</Aviso>}
+        <CampoTexto Rotulo="Motivo" Id="cp-motivo-acao" @bind-Valor="_motivoSemVolta" Erro="@_rSemVolta?.Erro("Motivo")" Exemplo="@(_estornando ? "Pago em duplicidade" : "Lançada por engano")" data-foco />
+    </ChildContent>
+    <Rodape><Botao OnClick="() => _semVolta = null">Voltar</Botao><Botao Tipo="perigo" OnClick="ConfirmarSemVoltaAsync" RotuloAoGravar="@(_estornando ? "Estornando…" : "Cancelando…")" data-acao="confirmar-acao-na-conta">@(_estornando ? "Estornar" : "Cancelar a conta")</Botao></Rodape>
 </Flutuante>
 
 @* ---------- Registrar pagamento ---------- *@
@@ -744,6 +759,24 @@
     private ResultadoDaAcao? _rRecusa;
 
     private void AbrirRecusa(ContaAPagar c) { _recusar = c; _motivoRecusa = null; _rRecusa = null; }
+
+    private ContaAPagar? _semVolta;
+    private bool _estornando;
+    private string? _motivoSemVolta;
+    private ResultadoDaAcao? _rSemVolta;
+
+    private void AbrirAcaoSemVolta(ContaAPagar c, bool estornar) => (_semVolta, _estornando, _motivoSemVolta, _rSemVolta) = (c, estornar, null, null);
+
+    private async Task ConfirmarSemVoltaAsync()
+    {
+        if (_semVolta is not { } c) return;
+        _rSemVolta = _estornando ? await Servico.EstornarPagamentoAsync(c.Id, _motivoSemVolta) : await Servico.CancelarAsync(c.TituloId, _motivoSemVolta);
+        if (!_rSemVolta.Ok) return;
+        Notificacoes.Sucesso(_rSemVolta.Mensagem);
+        _mudou = c.Id;
+        _semVolta = null;
+        await CarregarAsync();
+    }
 
     private async Task RecusarAsync()
     {
