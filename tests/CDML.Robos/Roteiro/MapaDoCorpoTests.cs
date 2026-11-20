@@ -65,6 +65,11 @@ public sealed class MapaDoCorpoTests(AmbienteDosRobos ambiente) : RoboBase(ambie
             try { await p.Locator(".mapa3d--pronto, .mapa3d--sem-gl, .mapa3d--parado").WaitForAsync(new() { Timeout = 30_000 }); }
             catch (TimeoutException) { falhas.Add("O 3D não montou nem caiu na imagem parada em 30 s"); }
             await ConferirAsync("Mapa do corpo");
+            var glicemiaCabe = await p.EvaluateAsync<bool>(@"() => [...document.querySelectorAll('.serie__eixo')].every(e => {
+                const a = e.querySelector('.serie__inicio').getBoundingClientRect(), b = e.querySelector('.serie__fim').getBoundingClientRect();
+                const r = e.querySelector('.serie__ref')?.getBoundingClientRect();
+                return Math.abs(a.top - b.top) < 2 && (!r || (r.right <= b.left + 1 && r.left >= a.right - 1)); })");
+            if (!glicemiaCabe) falhas.Add("Gráfico do corpo inteiro: a referência encosta nas datas");
 
             s.Passo("Filtro Cardio e a região do coração");
             await p.Locator("main [data-filtro-mapa=cardio]").ClickAsync();
@@ -90,6 +95,15 @@ public sealed class MapaDoCorpoTests(AmbienteDosRobos ambiente) : RoboBase(ambie
             await Expect(p.Locator("main [data-exames-da-regiao=coracao] [data-serie=FE]")).ToBeVisibleAsync();
             await p.Locator("main [data-exames-da-regiao=coracao]").ScrollIntoViewIfNeededAsync();
             await ConferirAsync("Mapa coracao exame e serie");
+            // QA (390): a última data do gráfico fica na linha da primeira, e a dica do 3D cabe numa linha.
+            var mesmaLinha = await p.EvaluateAsync<bool>(@"() => [...document.querySelectorAll('.serie__eixo')].every(e => {
+                const a = e.querySelector('.serie__inicio').getBoundingClientRect(), b = e.querySelector('.serie__fim').getBoundingClientRect();
+                const r = e.querySelector('.serie__ref')?.getBoundingClientRect();
+                return Math.abs(a.top - b.top) < 2 && (!r || (r.right <= b.left + 1 && r.left >= a.right - 1)); })");
+            if (!mesmaLinha) falhas.Add("Gráfico: a última data caiu sozinha noutra linha ou a referência encosta nas datas");
+            var dicaNumaLinha = await p.EvaluateAsync<bool>(@"() => { const d = document.querySelector('.mapa3d--pronto .mapa3d__dica');
+                return !d || d.getBoundingClientRect().height <= parseFloat(getComputedStyle(d).lineHeight) + 16; }");
+            if (!dicaNumaLinha) falhas.Add("A dica do 3D quebra sobre o corpo");
             await p.Locator("main [data-exames-da-regiao=coracao] [data-acao=abrir-laudo]").ClickAsync();
             await Expect(p.Locator(".sobreposto .modal [data-laudo]")).ToBeVisibleAsync();
             await ConferirAsync("Abrir laudo");

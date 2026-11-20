@@ -23,9 +23,9 @@
         }
     </svg>
     <div class="serie__eixo t-12 suave num">
-        <span>@Serie.Pontos[0].Data.ToString("MM/yyyy", Formato.PtBr)</span>
-        @if (Serie.Referencia is { } rr) {<span>Referência @Numero(rr)@(Serie.Unidade is { } un ? $" {un}" : null) (@(Serie.ReferenciaEhMinima ? "mínimo" : "máximo"))</span>}
-        <span>@Serie.Ultimo.Data.ToString("MM/yyyy", Formato.PtBr)</span>
+        <span class="serie__inicio">@Serie.Pontos[0].Data.ToString("MM/yyyy", Formato.PtBr)</span>
+        @if (Serie.Referencia is { } rr) {<span class="serie__ref">Referência @Numero(rr)@(Serie.Unidade is { } un ? $" {un}" : null) (@(Serie.ReferenciaEhMinima ? "mínimo" : "máximo"))</span>}
+        <span class="serie__fim" data-ultima-data>@Serie.Ultimo.Data.ToString("MM/yyyy", Formato.PtBr)</span>
     </div>
 </figure>
 
