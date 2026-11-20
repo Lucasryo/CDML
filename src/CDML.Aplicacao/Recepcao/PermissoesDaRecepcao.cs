@@ -28,11 +28,6 @@ public static class PermissoesDaRecepcao
         Descricao = "Liberar a consulta pelo convênio antes do intervalo do cadastro, para um paciente e um dia, com motivo (fica na trilha).")]
     public const string LiberarTravaDeConsulta = "Recepcao.LiberarTravaDeConsulta";
 
-    /// <summary>Chamar ou começar o atendimento do particular que ainda não pagou, com motivo (rodada v13).</summary>
-    [Permissao("Recepção do dia", "liberar sem pagamento", PerfisDePartida = PerfilDePartida.Gerente,
-        Descricao = "Deixar o particular que ainda não pagou ser chamado e atendido, com motivo (fica na trilha). Sem isso, Chamar e Iniciar pedem o pagamento antes.")]
-    public const string LiberarSemPagamento = "Recepcao.LiberarSemPagamento";
-
     /// <summary>Marcar, remarcar, confirmar e cancelar (com motivo).</summary>
     [Permissao("Agenda", "marcar", PerfisDePartida = Balcao, Descricao = "Marcar, encaixar, remarcar, confirmar e cancelar horários (o cancelamento guarda o motivo).")]
     public const string Agendar = "Recepcao.Agendar";

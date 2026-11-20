@@ -12,19 +12,19 @@ namespace CDML.Testes.Telas;
 
 /// <summary>
 /// B46 (Bot Consultório, produção de teste, 19/11): no Meu dia, "Chamar" respondia "Nada foi gravado. Corrija o campo marcado."
-/// sem campo nenhum. A recusa do motor vem com o campo ("pagamento": "Falta receber R$ 150,00 na recepção.", ou "sala"); o
+/// sem campo nenhum. A recusa do motor vem com o campo ("sala": "Escolha a sala…"); o
 /// aviso agora diz essa frase.
 /// </summary>
 public class MeuDiaRecusaTests : ContextoDasTelas
 {
-    public const string Frase = "Falta receber R$ 150,00 na recepção.";
+    public const string Frase = "Você ainda não tem sala padrão para chamar o paciente: peça à recepção para escolher a sua em Recepção › Salas e painel.";
 
     /// <summary>O consultório com uma paciente particular que chegou sem pagar: o motor recusa chamar e iniciar.</summary>
     public class ConsultorioQueRecusa : DispatchProxy
     {
         private static readonly DateTimeOffset Agora = new(2026, 11, 12, 10, 0, 0, TimeSpan.FromHours(-3));
 
-        private static readonly ResultadoDaAcao Recusa = ResultadoDaAcao.Recusado("Nada foi gravado. Corrija o campo marcado.", new Dictionary<string, string> { ["pagamento"] = Frase });
+        private static readonly ResultadoDaAcao Recusa = ResultadoDaAcao.Recusado("Nada foi gravado. Corrija o campo marcado.", new Dictionary<string, string> { ["sala"] = Frase });
 
         protected override object? Invoke(MethodInfo? targetMethod, object?[]? args) => targetMethod?.Name switch
         {

@@ -23,15 +23,14 @@ public sealed class ServicoDoConsultorio(
     ICobrancaDoParticular cobranca,
     CDML.Aplicacao.Financeiro.Particular.IConsumoDePacote? pacotes = null,
     CDML.Aplicacao.Financeiro.Estoque.ISaidaDeEstoque? estoque = null,
-    CDML.Aplicacao.Recepcao.IContaDoAtendimento? contas = null,
-    CDML.Aplicacao.Recepcao.IPagamentoDoAtendimento? pagamento = null)
+    CDML.Aplicacao.Recepcao.IContaDoAtendimento? contas = null)
     : BaseDoConsultorio(dados, usuario, relogio), IServicoDoConsultorio
 {
     public Task<Resultado<ChamadaDoConsultorio>> ChamarAsync(Guid agendamentoId, Guid? salaId, CancellationToken ct = default) =>
         ExecutarAsync(PermissoesDoConsultorio.Atender, async () =>
         {
             var (a, agenda) = await MeuAgendamentoAsync(agendamentoId, ct).ConfigureAwait(false);
-            if (a.Situacao == SituacaoDoAgendamento.Chegou) await CDML.Aplicacao.Recepcao.TravaDoPagamento.ExigirPagoAsync(Dados, pagamento, a, ct).ConfigureAwait(false);
+            ChegadaPeloProfissional(a);
             var escolhida = salaId ?? agenda?.SalaPadraoId ?? await SalaSemPadraoAsync(a.ProfissionalId, ct).ConfigureAwait(false)
                 ?? throw new RegraVioladaException("Você ainda não tem sala padrão para chamar o paciente: peça à recepção para escolher a sua em Recepção › Salas e painel. Enquanto isso, use Atender.");
             var sala = await ObterAsync(Dados.Ler<SalaDeAtendimento>().Where(s => s.Id == escolhida), "Sala não encontrada: recarregue a tela.", null, ct).ConfigureAwait(false);
@@ -81,7 +80,7 @@ public sealed class ServicoDoConsultorio(
                 throw new RegraVioladaException($"Finalize o atendimento de {nomeEmAtendimento} antes.", "atendimento");
             }
 
-            if (a.Situacao == SituacaoDoAgendamento.Chegou) await CDML.Aplicacao.Recepcao.TravaDoPagamento.ExigirPagoAsync(Dados, pagamento, a, ct).ConfigureAwait(false);
+            ChegadaPeloProfissional(a);
             var atendimento = await AbrirOuObterAsync(a, ct).ConfigureAwait(false);
             atendimento.Iniciar(Agora);
             if (a.Situacao == SituacaoDoAgendamento.Chegou)
@@ -465,6 +464,23 @@ public sealed class ServicoDoConsultorio(
 
         var agenda = await Dados.PrimeiroAsync(Dados.Ler<AgendaDoProfissional>().Where(x => x.Id == a.ProfissionalId), ct).ConfigureAwait(false);
         return (a, agenda);
+    }
+
+    /// <summary>
+    /// Decisão do dono (20/11/2026): o médico não depende da recepção marcar "Chegou" e NUNCA é travado por pagamento (cobrar e
+    /// registrar como pagou é da recepção, que recebe o aviso). O Chamar e o Atender do consultório registram a chegada do paciente
+    /// de hoje (marcado ou confirmado); a trilha diz "chegada registrada pelo profissional". Quem não assina (Master e Gerente) já
+    /// parou em ExigirProfissionalAsync.
+    /// </summary>
+    private void ChegadaPeloProfissional(Agendamento a)
+    {
+        if (!a.Aberto)
+        {
+            return;
+        }
+
+        a.RegistrarChegada(Hoje, Autor, Agora);
+        Auditar("recepcao.chegada", nameof(Agendamento), a.Id, $"Chegada registrada pelo profissional às {Agora:HH\\:mm}");
     }
 
     /// <summary>O atendimento do agendamento; abre se ainda não existe (o índice único segura o clique em dobro).</summary>

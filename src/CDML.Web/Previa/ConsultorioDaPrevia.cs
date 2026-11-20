@@ -231,11 +231,28 @@ public sealed partial class ConsultorioDaPrevia
             if (!recepcao.CadastradoNaDemonstracao(pacienteId)) banco.SemearHistorico(pacienteId, paciente, profissional, hoje);
         }
 
+        /// <summary>
+        /// Como o núcleo (ServicoDoConsultorio.ChegadaPeloProfissional, dono 20/11/2026): o paciente de hoje que ainda não chegou ganha
+        /// a chegada pelo Chamar/Atender do médico, pago ou não (a cobrança é da recepção). Nulo: seguiu (chegou agora ou já tinha chegado).
+        /// </summary>
+        private async Task<ResultadoDaAcao?> ChegadaPeloProfissionalAsync(Guid agendamentoId, CancellationToken ct)
+        {
+            var minha = await MinhaAsync(ct);
+            if (minha?.Dias.FirstOrDefault(d => d.Data == minha.Hoje)?.Agendamentos.FirstOrDefault(x => x.AgendamentoId == agendamentoId) is not { Aberto: true } a)
+            {
+                return null;
+            }
+
+            var chegada = await AgendaDaRecepcao.RegistrarChegadaAsync(agendamentoId, new ConferenciaDaChegada(null, null, null), ct);
+            return chegada.Ok ? null : chegada;
+        }
+
         private async Task<(Registro? Registro, ResultadoDaAcao? Recusa)> AbrirAsync(Guid agendamentoId, CancellationToken ct)
         {
             if (!Atende) return (null, ResultadoDaAcao.Recusado("Só o profissional de saúde ligado a este usuário atende."));
             var existente = banco.Atendimentos.Values.FirstOrDefault(r => r.AgendamentoId == agendamentoId);
             if (existente is not null) return (existente, null);
+            if (await ChegadaPeloProfissionalAsync(agendamentoId, ct) is { } recusaDaChegada) return (null, recusaDaChegada);
             var fila = await FilaAsync(ct);
             if (fila.Linhas.FirstOrDefault(l => l.AgendamentoId == agendamentoId) is not { } l)
             {
