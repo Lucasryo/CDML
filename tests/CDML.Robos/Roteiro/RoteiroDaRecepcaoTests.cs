@@ -43,7 +43,7 @@ public sealed class RoteiroDaRecepcaoTests(AmbienteDosRobos ambiente) : RoboBase
         var agendar = Ajuda.Janela(p, "Agendar");
         s.Passo("escolher o paciente pela busca");
         await agendar.Locator("#ep-busca").FillAsync(nome);
-        await agendar.GetByRole(AriaRole.Listitem).Filter(new() { HasText = nome }).ClickAsync();
+        await agendar.GetByRole(AriaRole.Listbox, new() { Name = "Pacientes encontrados" }).GetByRole(AriaRole.Option).Filter(new() { HasText = nome }).ClickAsync();
         s.Passo("primeiro profissional, tipo Consulta, particular");
         await Ajuda.EscolherAsync(agendar, "ag-profissional");
         await Ajuda.EscolherAsync(agendar, "ag-tipo", "Consulta");

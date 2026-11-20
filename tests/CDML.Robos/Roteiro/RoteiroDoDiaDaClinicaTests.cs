@@ -98,7 +98,7 @@ public sealed partial class RoteiroDoDiaDaClinicaTests(AmbienteDosRobos ambiente
             await p.GetByRole(AriaRole.Button, new() { Name = "Agendar", Exact = true }).ClickAsync();
             var agendar = Ajuda.Janela(p, "Agendar");
             await agendar.Locator("#ep-busca").FillAsync(nome);
-            await agendar.GetByRole(AriaRole.Listitem).Filter(new() { HasText = nome }).ClickAsync();
+            await agendar.GetByRole(AriaRole.Listbox, new() { Name = "Pacientes encontrados" }).GetByRole(AriaRole.Option).Filter(new() { HasText = nome }).ClickAsync();
             await Ajuda.EscolherAsync(agendar, "ag-profissional", "Lívia");
             await s.EsperarAsync();
             await Ajuda.EscolherAsync(agendar, "ag-tipo", "Consulta");

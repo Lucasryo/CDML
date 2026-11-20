@@ -23,7 +23,7 @@ public sealed class RoteiroDosRecadosEDaRetencaoTests(AmbienteDosRobos ambiente)
         await p.GetByRole(AriaRole.Button, new() { Name = "Anotar recado" }).ClickAsync();
         var janela = Ajuda.Janela(p, "Anotar recado");
         await janela.Locator("#ep-busca").FillAsync("Lorena");
-        await janela.GetByRole(AriaRole.Listitem).First.ClickAsync();
+        await janela.GetByRole(AriaRole.Listbox, new() { Name = "Pacientes encontrados" }).GetByRole(AriaRole.Option).First.ClickAsync();
         await janela.Locator("#rc-assunto").FillAsync(assunto);
         await janela.GetByLabel("Gerência", new() { Exact = true }).CheckAsync();
         s.Passo("clique DUPLO em Anotar");
