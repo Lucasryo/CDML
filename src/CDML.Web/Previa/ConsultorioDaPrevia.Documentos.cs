@@ -31,7 +31,8 @@ public sealed partial class ConsultorioDaPrevia
     private int _semeado;
 
     public IDocumentosNaTela Documentacao(IServiceProvider sp) => new Docs(this,
-        sp.GetRequiredService<IAgendaNaTela>(), sp.GetRequiredService<IPacientesNaTela>(), sp.GetRequiredService<IUsuarioAtual>(), sp.GetRequiredService<IRelogio>());
+        sp.GetRequiredService<IAgendaNaTela>(), sp.GetRequiredService<IPacientesNaTela>(), sp.GetRequiredService<IUsuarioAtual>(), sp.GetRequiredService<IRelogio>(),
+        sp.GetRequiredService<RecepcaoDaPrevia>(), sp);
 
     /// <summary>Os documentos e as fichas no histórico do paciente (a mesma forma do motor).</summary>
     internal IEnumerable<ItemDoHistorico> ItensDosDocumentos(Guid pacienteId)
@@ -100,8 +101,29 @@ public sealed partial class ConsultorioDaPrevia
         }
     }
 
-    private sealed class Docs(ConsultorioDaPrevia banco, IAgendaNaTela agenda, IPacientesNaTela pacientes, IUsuarioAtual usuario, IRelogio relogio) : IDocumentosNaTela
+    private sealed class Docs(ConsultorioDaPrevia banco, IAgendaNaTela agenda, IPacientesNaTela pacientes, IUsuarioAtual usuario, IRelogio relogio,
+        RecepcaoDaPrevia recepcao, IServiceProvider sp) : IDocumentosNaTela
     {
+        public async Task<DocumentoEmitido> EmitirSemAtendimentoAsync(Guid pacienteId, DocumentoInformado documento, CancellationToken ct = default)
+        {
+            if (!Atende) return new DocumentoEmitido(ResultadoDaAcao.Recusado("Só o profissional de saúde ligado a este usuário emite documento."), null);
+            if (recepcao.NomeDoPaciente(sp, pacienteId) is not { } nome)
+            {
+                return new DocumentoEmitido(ResultadoDaAcao.Recusado("Nada foi gravado. Corrija o campo marcado.",
+                    new Dictionary<string, string> { ["Paciente"] = "Escolha o paciente: busque pelo nome ou cadastre na hora." }), null);
+            }
+
+            var minha = await agenda.MinhaAgendaAsync(relogio.Hoje, ct);
+            var r = banco.AbrirSemAtendimento(pacienteId, nome, minha.Profissional ?? "Dra. Lívia Moraes", relogio.Hoje);
+            var feito = await EmitirAsync(r.Id, documento, ct);
+            banco.FecharSemAtendimento(r, feito.Documento?.Id, relogio.Agora);
+            if (feito.Documento is not { } d) return feito;
+            // Como no motor: o documento sem atendimento não aponta para atendimento nenhum.
+            var sem = d with { AtendimentoId = null };
+            banco.Documentos[d.Id] = new DocumentoGuardado(sem, pacienteId);
+            return new DocumentoEmitido(feito.Resultado, sem);
+        }
+
         /// <summary>A clínica da prévia (fictícia; o CNPJ entra pela configuração na instalação).</summary>
         private static readonly ClinicaNoDocumento Clinica = new("Centro Médico Lagomar (prévia)", "Rua das Acácias, 120 · Centro (fictício)", "(21) 3000-0000", null);
 

@@ -125,21 +125,24 @@
 
 /* ── Tabela de comparação de números no celular (Caixa: esperado × contado × diferença) ────────────────────────────────────
    Dono, 20/11 (iPhone): no cartão genérico, os valores da conferência flutuavam (um R$ no meio, outro embaixo, o "—" solto).
-   A tabela marcada .tabela--comparacao sai do cartão genérico: cada linha é a forma em cima e, embaixo, três colunas com o
-   rótulo (Esperado, Contado, Diferença), valores à direita, na mesma linha de base e com algarismos de largura igual. */
+   Em três colunas, cada célula ficava com ~81 px em 390 e "R$ 1.140,00" não cabia (v39, robô de celular). A tabela marcada
+   .tabela--comparacao sai do cartão genérico e cada forma vira pares rótulo–valor de uma linha inteira (dossiê D067):
+   "Esperado ······ R$ 1.140,00". O valor nunca encolhe (max-content, sem quebra, algarismos de largura igual) e todos terminam
+   no mesmo x, com a mesma folga no fim. */
 @media (max-width: 767px) {
-  :is(.cartao, .flutua__corpo, .tabela-caixa, .detalhe__corpo, .ficha-corpo) .tabela.tabela--comparacao tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
-    grid-template-areas: "forma forma forma" "a b c"; column-gap: var(--esp-16); row-gap: var(--esp-4); align-items: end; padding: var(--esp-8) var(--esp-16); }
-  :is(.cartao, .flutua__corpo, .tabela-caixa, .detalhe__corpo, .ficha-corpo) .tabela.tabela--comparacao tr > th[scope="row"] { grid-area: forma; padding: 0; height: auto; text-align: left; }
-  :is(.cartao, .flutua__corpo, .tabela-caixa, .detalhe__corpo, .ficha-corpo) .tabela.tabela--comparacao tr > td { height: auto; min-width: 0; padding: 0; text-align: right; margin-left: 0;
-    white-space: nowrap; font-variant-numeric: tabular-nums; }
-  :is(.cartao, .flutua__corpo, .tabela-caixa, .detalhe__corpo, .ficha-corpo) .tabela.tabela--comparacao tr > td:nth-of-type(1) { grid-area: a; }
-  :is(.cartao, .flutua__corpo, .tabela-caixa, .detalhe__corpo, .ficha-corpo) .tabela.tabela--comparacao tr > td:nth-of-type(2) { grid-area: b; }
-  :is(.cartao, .flutua__corpo, .tabela-caixa, .detalhe__corpo, .ficha-corpo) .tabela.tabela--comparacao tr > td:nth-of-type(3) { grid-area: c; }
-  :is(.cartao, .flutua__corpo, .tabela-caixa, .detalhe__corpo, .ficha-corpo) .tabela.tabela--comparacao tr > td[data-rotulo]::before { content: attr(data-rotulo); display: block;
+  :is(.cartao, .flutua__corpo, .tabela-caixa, .detalhe__corpo, .ficha-corpo) .tabela.tabela--comparacao tr { display: flex; flex-direction: column; align-items: stretch;
+    gap: var(--esp-4); padding: var(--esp-8) var(--esp-16); }
+  :is(.cartao, .flutua__corpo, .tabela-caixa, .detalhe__corpo, .ficha-corpo) .tabela.tabela--comparacao tr > th[scope="row"] { padding: 0; height: auto; text-align: left; }
+  :is(.cartao, .flutua__corpo, .tabela-caixa, .detalhe__corpo, .ficha-corpo) .tabela.tabela--comparacao tr > td { display: flex; align-items: center; justify-content: space-between;
+    gap: var(--esp-16); width: 100%; height: auto; min-height: var(--controle-24); min-width: 0; margin-left: 0; padding: 0 var(--esp-4) 0 0; text-align: right; font-variant-numeric: tabular-nums; }
+  :is(.cartao, .flutua__corpo, .tabela-caixa, .detalhe__corpo, .ficha-corpo) .tabela.tabela--comparacao tr > td:empty { display: none; }
+  :is(.cartao, .flutua__corpo, .tabela-caixa, .detalhe__corpo, .ficha-corpo) .tabela.tabela--comparacao tr > td[data-rotulo]::before { content: attr(data-rotulo); flex: none;
     font: var(--tipo-meta); color: var(--cor-texto-suave); white-space: nowrap; }
-  /* O campo do contado (fechar o caixa) e a marca de conferido ocupam a coluna inteira, com o texto à direita. */
-  .tabela.tabela--comparacao td .campo, .tabela.tabela--comparacao td .entrada { width: 100%; text-align: right; }
+  :is(.cartao, .flutua__corpo, .tabela-caixa, .detalhe__corpo, .ficha-corpo) .tabela.tabela--comparacao tr > td > :is(.valor, .suave) { flex: none; min-width: max-content; white-space: nowrap; }
+  :is(.cartao, .flutua__corpo, .tabela-caixa, .detalhe__corpo, .ficha-corpo) .tabela.tabela--comparacao tfoot :is(th, td) { background: none; }
+  /* O campo do contado (fechar o caixa) e a marca de conferido ficam à direita do rótulo, sem espremer. */
+  .tabela.tabela--comparacao td .campo { flex: 0 1 var(--larg-200); min-width: 0; margin: 0; }
+  .tabela.tabela--comparacao td .entrada { width: 100%; text-align: right; }
   .tabela.tabela--comparacao td .marca { justify-content: flex-end; white-space: normal; text-align: right; }
   /* Rodada v39 (390 px): dentro do cartão o recuo já vem do cartão; o da linha somava outros 32 px e as três colunas ficavam
      com 81 px, menos que "R$1.140,00". Sem o recuo duplo e com 8 px entre colunas, cada coluna ganha 16 px. */
@@ -187,17 +190,4 @@
   [data-lista-movimentos] .tabela tbody tr[data-linha] > td:is(:nth-child(5), :nth-child(6)):has(> .suave) { display: none; }
   [data-lista-movimentos] .tabela tbody tr[data-linha] > td[data-rotulo]::before { content: attr(data-rotulo); display: block; font: var(--tipo-meta); color: var(--cor-texto-suave); }
   [data-lista-movimentos] .tabela tbody tr[data-linha] > td:is(:nth-child(1), :nth-child(3), :nth-child(4)) { font: var(--tipo-meta); color: var(--cor-texto-suave); }
-}
-
-/* ── Fechar o caixa no celular: o contado com a linha inteira ─────────────────────────────────────────────────────────────
-   Na conferência do fechar, o "Contado" é um campo (dinheiro) ou a marca de conferido (Pix, cartão): em um terço da linha, o
-   campo ficava estreito e "Confere com o extrato" quebrava em três linhas. Aqui Esperado e Diferença ficam lado a lado e o
-   Contado ganha a linha de baixo inteira, com o rótulo à esquerda. No total, a célula vazia some. */
-@media (max-width: 767px) {
-  .flutua__corpo .tabela.tabela--comparacao[data-conferencia] tr { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-areas: "forma forma" "a c" "b b"; }
-  .flutua__corpo .tabela.tabela--comparacao[data-conferencia] tr > td:nth-of-type(2) { display: flex; align-items: center; justify-content: space-between; gap: var(--esp-16); }
-  .flutua__corpo .tabela.tabela--comparacao[data-conferencia] tr > td:nth-of-type(2)::before { display: inline; }
-  .flutua__corpo .tabela.tabela--comparacao[data-conferencia] tr > td:nth-of-type(2) .campo { width: auto; flex: 1 1 auto; max-width: var(--larg-200); }
-  .flutua__corpo .tabela.tabela--comparacao[data-conferencia] tr > td:empty { display: none; }
-  .flutua__corpo .tabela.tabela--comparacao[data-conferencia] tfoot :is(th, td) { background: none; }
 }

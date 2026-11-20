@@ -27,7 +27,7 @@ public sealed record DocumentoInformado(
 /// </summary>
 public sealed record DocumentoClinicoNaTela(
     Guid Id,
-    Guid AtendimentoId,
+    Guid? AtendimentoId,
     TipoDeDocumentoClinico Tipo,
     string Codigo,
     string Titulo,
@@ -135,6 +135,9 @@ public interface IServicoDosDocumentos
 {
     /// <summary>Emite o documento no atendimento do próprio profissional. Devolve o documento pronto para imprimir.</summary>
     Task<Resultado<DocumentoClinicoNaTela>> EmitirAsync(Guid atendimentoId, DocumentoInformado documento, CancellationToken ct = default);
+
+    /// <summary>O mesmo documento sem atendimento (Documentos › Novo documento; dono, 20/11/2026): assina o profissional ligado ao usuário.</summary>
+    Task<Resultado<DocumentoClinicoNaTela>> EmitirSemAtendimentoAsync(Guid pacienteId, DocumentoInformado documento, CancellationToken ct = default);
 
     /// <summary>Grava a ficha estruturada (anamnese ou evolução) pelo modelo escolhido. Só enquanto o atendimento está aberto.</summary>
     Task<Resultado<Guid>> PreencherFichaAsync(Guid atendimentoId, Guid modeloId, IReadOnlyDictionary<string, string?> respostas, CancellationToken ct = default);

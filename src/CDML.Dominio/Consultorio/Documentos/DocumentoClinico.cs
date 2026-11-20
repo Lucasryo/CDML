@@ -38,7 +38,8 @@ public sealed class DocumentoClinico
 
     public Guid Id { get; private set; }
 
-    public Guid AtendimentoId { get; private set; }
+    /// <summary>Nulo: emitido sem atendimento (Documentos › Novo documento).</summary>
+    public Guid? AtendimentoId { get; private set; }
 
     public Guid PacienteId { get; private set; }
 
@@ -75,15 +76,19 @@ public sealed class DocumentoClinico
     /// fica imutável é a evolução. O CID só entra com a autorização do paciente, como no atestado.
     /// </summary>
     public static DocumentoClinico Emitir(AtendimentoClinico atendimento, TipoDeDocumentoClinico tipo, string? titulo, string? texto, string? especialidade,
+        string? cid, bool cidAutorizado, IEnumerable<string>? itens, Guid? modeloId, DateOnly data, Autor autor, DateTimeOffset agora) =>
+        Emitir(OrigemDoDocumento.DoAtendimento(atendimento), tipo, titulo, texto, especialidade, cid, cidAutorizado, itens, modeloId, data, autor, agora);
+
+    public static DocumentoClinico Emitir(OrigemDoDocumento origem, TipoDeDocumentoClinico tipo, string? titulo, string? texto, string? especialidade,
         string? cid, bool cidAutorizado, IEnumerable<string>? itens, Guid? modeloId, DateOnly data, Autor autor, DateTimeOffset agora)
     {
-        ArgumentNullException.ThrowIfNull(atendimento);
+        ArgumentNullException.ThrowIfNull(origem);
         ArgumentNullException.ThrowIfNull(autor);
         var (nome, t, esp, c, lista) = Conferir(tipo, titulo, texto, especialidade, cid, cidAutorizado, itens);
         var id = Guid.NewGuid();
         return new DocumentoClinico
         {
-            Id = id, AtendimentoId = atendimento.Id, PacienteId = atendimento.PacienteId, ProfissionalId = atendimento.ProfissionalId, Tipo = tipo,
+            Id = id, AtendimentoId = origem.AtendimentoId, PacienteId = origem.PacienteId, ProfissionalId = origem.ProfissionalId, Tipo = tipo,
             Codigo = Gerar(tipo, id, agora), Titulo = nome, Texto = t, Especialidade = esp, Cid = c, Itens = lista,
             ModeloId = modeloId, ProfissionalNome = autor.Nome, Data = data, EmitidoEm = agora,
         };

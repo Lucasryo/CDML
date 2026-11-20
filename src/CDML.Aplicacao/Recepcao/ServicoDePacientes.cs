@@ -24,7 +24,8 @@ public sealed class ServicoDePacientes(IDadosDoFinanceiro dados, IUsuarioAtual u
     {
         // Quem lança no financeiro (vende pacote, lança conta a receber) também acha o paciente: é a mesma contraparte que
         // ele já vê em Contas a receber (B19, v13). A lista completa (ListarAsync) continua da recepção.
-        if (!Usuario.Pode(PermissoesDoFinanceiro.Lancar)) ExigirLeitura(PermissoesDaRecepcao.Ver);
+        // Quem atende também acha o paciente: o médico emite documento sem atendimento (Documentos › Novo documento; dono, 20/11/2026).
+        if (!Usuario.Pode(PermissoesDoFinanceiro.Lancar) && !Usuario.Pode(CDML.Aplicacao.Consultorio.PermissoesDoConsultorio.Atender)) ExigirLeitura(PermissoesDaRecepcao.Ver);
         var (q, temTexto) = ConsultaDaBusca(texto, FiltroDePacientes.Nenhum);
         var ordenada = temTexto ? q.OrderBy(l => l.Nome).ThenBy(l => l.Id) : q.OrderByDescending(l => l.CriadaEm).ThenBy(l => l.Id);
         var linhas = await Dados.ListarAsync(ordenada.Take(Math.Clamp(limite, 1, 200)), ct).ConfigureAwait(false);
@@ -272,8 +273,13 @@ public sealed class ServicoDePacientes(IDadosDoFinanceiro dados, IUsuarioAtual u
             return ficha.Id;
         }, ct);
 
+    /// <summary>
+    /// O pré-cadastro rápido (nome, nascimento, telefone): o balcão, e também quem atende, para o documento sem atendimento de um
+    /// paciente que ainda não tem ficha (dono, 20/11/2026). O cadastro completo e a alteração da ficha continuam só do balcão.
+    /// </summary>
     public Task<Resultado<Guid>> PreCadastrarAsync(DadosDoPreCadastro dados, CancellationToken ct = default) =>
-        ExecutarAsync(PermissoesDaRecepcao.CadastrarPaciente, async () =>
+        ExecutarAsync(Usuario.Pode(PermissoesDaRecepcao.CadastrarPaciente) || !Usuario.Pode(CDML.Aplicacao.Consultorio.PermissoesDoConsultorio.Atender)
+            ? PermissoesDaRecepcao.CadastrarPaciente : CDML.Aplicacao.Consultorio.PermissoesDoConsultorio.Atender, async () =>
         {
             ArgumentNullException.ThrowIfNull(dados);
             // Todos os campos de uma vez (lição 3): o balcão corrige nome, nascimento, telefone e CPF num clique só.

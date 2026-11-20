@@ -1163,7 +1163,7 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
-                    b.Property<Guid>("AtendimentoId")
+                    b.Property<Guid?>("AtendimentoId")
                         .HasColumnType("uuid");
 
                     b.Property<string>("Cid")
@@ -1243,7 +1243,7 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
-                    b.Property<Guid>("AtendimentoId")
+                    b.Property<Guid?>("AtendimentoId")
                         .HasColumnType("uuid");
 
                     b.Property<string>("Cid")
@@ -1691,7 +1691,7 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
-                    b.Property<Guid>("AtendimentoId")
+                    b.Property<Guid?>("AtendimentoId")
                         .HasColumnType("uuid");
 
                     b.Property<bool>("EmParceria")
@@ -1755,7 +1755,7 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
-                    b.Property<Guid>("AtendimentoId")
+                    b.Property<Guid?>("AtendimentoId")
                         .HasColumnType("uuid");
 
                     b.Property<DateTimeOffset>("EmitidaEm")
@@ -7514,8 +7514,7 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                     b.HasOne("CDML.Dominio.Consultorio.AtendimentoClinico", null)
                         .WithMany()
                         .HasForeignKey("AtendimentoId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("CDML.Dominio.Cadastros.Contraparte", null)
                         .WithMany()
@@ -7538,8 +7537,7 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                     b.HasOne("CDML.Dominio.Consultorio.AtendimentoClinico", null)
                         .WithMany()
                         .HasForeignKey("AtendimentoId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("CDML.Dominio.Cadastros.Contraparte", null)
                         .WithMany()
@@ -7734,8 +7732,7 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                     b.HasOne("CDML.Dominio.Consultorio.AtendimentoClinico", null)
                         .WithMany()
                         .HasForeignKey("AtendimentoId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("CDML.Dominio.Cadastros.Contraparte", null)
                         .WithMany()
@@ -7759,8 +7756,7 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                     b.HasOne("CDML.Dominio.Consultorio.AtendimentoClinico", null)
                         .WithMany()
                         .HasForeignKey("AtendimentoId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("CDML.Dominio.Cadastros.Contraparte", null)
                         .WithMany()

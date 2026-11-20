@@ -88,6 +88,29 @@ public sealed class ConsultorioSobreOMotor(IServicoDoConsultorio servico, IConsu
         return Acao(r, "Exame pedido: a recepção encaminha", r.Sucesso ? r.Valor : null);
     }
 
+    public async Task<ResultadoDaAcao> PrescreverSemAtendimentoAsync(Guid pacienteId, IReadOnlyList<string>? itens, string? orientacoes, bool confirmouAlergia = false, CancellationToken ct = default)
+    {
+        var r = await servico.PrescreverSemAtendimentoAsync(pacienteId, itens, orientacoes, confirmouAlergia, ct);
+        return Acao(r, "Receita pronta para imprimir", r.Sucesso ? r.Valor : null);
+    }
+
+    public async Task<AtestadoEmitido> EmitirAtestadoSemAtendimentoAsync(Guid pacienteId, AtestadoInformado atestado, CancellationToken ct = default)
+    {
+        var r = await servico.EmitirAtestadoSemAtendimentoAsync(pacienteId, atestado, ct);
+        return r.Sucesso && r.Valor is { } a
+            ? new AtestadoEmitido(ResultadoDaAcao.Feito("Atestado pronto para imprimir", a.Id), a)
+            : new AtestadoEmitido(Acao(r, string.Empty), null);
+    }
+
+    public async Task<ResultadoDaAcao> PedirExameSemAtendimentoAsync(Guid pacienteId, PedidoDeExameInformado pedido, CancellationToken ct = default)
+    {
+        var r = await servico.PedirExameSemAtendimentoAsync(pacienteId, pedido, ct);
+        return Acao(r, "Pedido de exame pronto para imprimir", r.Sucesso ? r.Valor : null);
+    }
+
+    public Task<AtendimentoNaTela?> FolhaSemAtendimentoAsync(string documento, Guid documentoId, CancellationToken ct = default) =>
+        consultas.FolhaSemAtendimentoAsync(documento, documentoId, ct);
+
     public async Task<ResultadoDaAcao> AnexarAsync(AnexoInformado anexo, Stream conteudo, CancellationToken ct = default)
     {
         var r = await servico.AnexarAsync(anexo, conteudo, ct);

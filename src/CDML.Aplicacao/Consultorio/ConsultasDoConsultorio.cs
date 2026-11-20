@@ -224,6 +224,79 @@ public sealed class ConsultasDoConsultorio(IDadosDoFinanceiro dados, IUsuarioAtu
         return linhas.Select(l => new ExameParaEncaminhar(l.Id, l.PacienteId, Paciente.NomeParaChamar(l.Nome, l.NomeSocial), l.Exame, l.EmParceria, l.ProfissionalNome, l.PedidoEm)).ToList();
     }
 
+    /// <summary>
+    /// A folha de um documento emitido SEM atendimento (receita, atestado ou pedido de exame; Documentos › Novo documento): a mesma
+    /// leitura da folha do atendimento, só com esse documento, para a página limpa de impressão. Nulo quando não existe, é de
+    /// atendimento, ou quem lê não lê o prontuário. A leitura fica no registro de leituras (LGPD).
+    /// </summary>
+    public async Task<AtendimentoNaTela?> FolhaSemAtendimentoAsync(string documento, Guid documentoId, CancellationToken ct = default)
+    {
+        if (!await LeProntuarioInternoAsync(ct).ConfigureAwait(false))
+        {
+            return null;
+        }
+
+        Guid pacienteId;
+        Guid? profissionalId;
+        DateTimeOffset em;
+        DateOnly data;
+        var autor = await AutorDoRegistroClinico.ResolverAsync(Dados, ct).ConfigureAwait(false);
+        IReadOnlyList<PrescricaoNaTela> receitas = [];
+        IReadOnlyList<PedidoDeExameNaTela> exames = [];
+        Atestado? atestado = null;
+        switch (documento)
+        {
+            case "receita":
+                var r = await Dados.PrimeiroAsync(Dados.Ler<Prescricao>().Where(x => x.Id == documentoId && x.AtendimentoId == null), ct).ConfigureAwait(false);
+                if (r is null) return null;
+                (pacienteId, profissionalId, em) = (r.PacienteId, r.ProfissionalId, r.EmitidaEm);
+                break;
+            case "exames":
+                var e = await Dados.PrimeiroAsync(Dados.Ler<PedidoDeExame>().Where(x => x.Id == documentoId && x.AtendimentoId == null), ct).ConfigureAwait(false);
+                if (e is null) return null;
+                (pacienteId, profissionalId, em) = (e.PacienteId, e.ProfissionalId, e.PedidoEm);
+                break;
+            case "atestado":
+                atestado = await Dados.PrimeiroAsync(Dados.Ler<Atestado>().Where(x => x.Id == documentoId && x.AtendimentoId == null), ct).ConfigureAwait(false);
+                if (atestado is null) return null;
+                // O atestado guarda o nome de quem assinou; o profissional (para o registro no conselho) vem de quem emitiu na central.
+                profissionalId = await Dados.PrimeiroAsync(
+                    from d in Dados.Ler<DocumentoNaCentralDeDocumentos>().Where(d => d.OrigemId == documentoId)
+                    join a in Dados.Ler<AgendaDoProfissional>() on d.EmitidoPorId equals a.UsuarioId
+                    select (Guid?)a.Id, ct).ConfigureAwait(false);
+                (pacienteId, em) = (atestado.PacienteId, atestado.EmitidoEm);
+                break;
+            default:
+                return null;
+        }
+
+        data = DateOnly.FromDateTime(Formato(em));
+        var prof = profissionalId is { } pid ? await Dados.PrimeiroAsync(Dados.Ler<ProfissionalDaClinica>().Where(p => p.Id == pid), ct).ConfigureAwait(false) : null;
+        if (documento == "receita")
+        {
+            var r = await Dados.PrimeiroAsync(Dados.Ler<Prescricao>().Where(x => x.Id == documentoId), ct).ConfigureAwait(false);
+            receitas = [new PrescricaoNaTela(r!.Id, r.Itens, r.Orientacoes, autor(r.ProfissionalNome)!, r.EmitidaEm, RegistroNoConselho(prof))];
+        }
+        else if (documento == "exames")
+        {
+            var x = await Dados.PrimeiroAsync(Dados.Ler<PedidoDeExame>().Where(p => p.Id == documentoId), ct).ConfigureAwait(false);
+            exames = [new PedidoDeExameNaTela(x!.Id, x.Exame, x.Indicacao, x.EmParceria, x.PedidoEmParceriaId, autor(x.ProfissionalNome)!, x.PedidoEm, RegistroNoConselho(prof))];
+        }
+
+        var (paciente, idade) = await PacienteAsync(pacienteId, ct).ConfigureAwait(false);
+        var config = await ConfiguracaoAsync(ct).ConfigureAwait(false);
+        RegistrarLeitura(pacienteId, OndeFoiLido.Documento, documentoId, "Documento sem atendimento");
+        await Dados.SalvarAsync(ct).ConfigureAwait(false);
+        var profissional = prof?.Nome ?? autor(atestado?.ProfissionalNome) ?? "Profissional";
+        return new AtendimentoNaTela(documentoId, Guid.Empty, pacienteId, paciente, idade, profissional, data, "Documento", true, null,
+            SituacaoDoAtendimentoClinico.Finalizado, null, null, em, null, null, SinaisVitais.Nenhum, null, null, null, [],
+            receitas, atestado is null ? [] : [AtestadoNaTela(atestado, paciente, prof, config, autor)], exames, [], false);
+    }
+
+    private static DateTime Formato(DateTimeOffset em) => TimeZoneInfo.ConvertTime(em, FusoDaClinica).DateTime;
+
+    private static readonly TimeZoneInfo FusoDaClinica = TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo");
+
     /// <summary>O atestado como a tela e o papel mostram. Uma montagem só (a emissão e a leitura usam a mesma).</summary>
     internal static AtestadoNaTela AtestadoNaTela(Atestado e, string paciente, ProfissionalDaClinica? prof, ConfiguracaoDoFinanceiro config,
         Func<string?, string?>? autor = null) =>

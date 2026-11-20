@@ -56,6 +56,19 @@ public interface IConsultorioNaTela
     /// <summary>Campos: Exame, Indicacao.</summary>
     Task<ResultadoDaAcao> PedirExameAsync(Guid atendimentoId, PedidoDeExameInformado pedido, CancellationToken ct = default);
 
+    /// <summary>
+    /// Documento sem atendimento (Documentos › Novo documento; dono, 20/11/2026): receita, atestado e pedido de exame para o paciente,
+    /// com as mesmas regras do atendimento. O Id do resultado é o do documento (a folha abre por ele: FolhaSemAtendimentoAsync).
+    /// </summary>
+    Task<ResultadoDaAcao> PrescreverSemAtendimentoAsync(Guid pacienteId, IReadOnlyList<string>? itens, string? orientacoes, bool confirmouAlergia = false, CancellationToken ct = default);
+
+    Task<AtestadoEmitido> EmitirAtestadoSemAtendimentoAsync(Guid pacienteId, AtestadoInformado atestado, CancellationToken ct = default);
+
+    Task<ResultadoDaAcao> PedirExameSemAtendimentoAsync(Guid pacienteId, PedidoDeExameInformado pedido, CancellationToken ct = default);
+
+    /// <summary>A folha de um documento emitido sem atendimento ("receita", "atestado" ou "exames"), para a página limpa de impressão.</summary>
+    Task<AtendimentoNaTela?> FolhaSemAtendimentoAsync(string documento, Guid documentoId, CancellationToken ct = default);
+
     /// <summary>Campos: Arquivo, Descricao.</summary>
     Task<ResultadoDaAcao> AnexarAsync(AnexoInformado anexo, Stream conteudo, CancellationToken ct = default);
 

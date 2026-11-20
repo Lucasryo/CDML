@@ -226,6 +226,14 @@ public sealed partial class RecepcaoDaPrevia
 
     private static IGeradorDePix Pix(IServiceProvider sp) => sp.GetService<IGeradorDePix>() ?? new CDML.Integracoes.Pix.GeradorDePixEstatico();
 
+    /// <summary>O nome do paciente na base da prévia, sem a permissão da recepção (o documento sem atendimento do consultório).</summary>
+    internal string? NomeDoPaciente(IServiceProvider sp, Guid pacienteId)
+    {
+        var (dados, _, _) = Partes(sp);
+        return dados.Ler<CDML.Dominio.Cadastros.Contraparte>()
+            .Where(c => c.Id == pacienteId && c.Tipo == CDML.Dominio.Cadastros.TipoDeContraparte.Paciente).Select(c => c.Nome).FirstOrDefault();
+    }
+
     private (DadosEmMemoria, IUsuarioAtual, IRelogio) Partes(IServiceProvider sp)
     {
         var relogio = sp.GetRequiredService<IRelogio>();

@@ -3,6 +3,21 @@ using CDML.Dominio.Financeiro;
 namespace CDML.Dominio.Consultorio;
 
 /// <summary>
+/// De onde o documento clínico nasce (dono, 20/11/2026: "o médico prescreve sem entrar em atendimento"): do atendimento, ou
+/// sem atendimento, do paciente e do profissional que assina. A mesma regra de cada documento vale nos dois casos.
+/// </summary>
+public sealed record OrigemDoDocumento(Guid? AtendimentoId, Guid PacienteId, Guid ProfissionalId)
+{
+    public static OrigemDoDocumento DoAtendimento(AtendimentoClinico atendimento)
+    {
+        ArgumentNullException.ThrowIfNull(atendimento);
+        return new OrigemDoDocumento(atendimento.Id, atendimento.PacienteId, atendimento.ProfissionalId);
+    }
+
+    public static OrigemDoDocumento SemAtendimento(Guid pacienteId, Guid profissionalId) => new(null, pacienteId, profissionalId);
+}
+
+/// <summary>
 /// Uma prescrição emitida no atendimento: itens livres (medicamento e como usar), mais orientações. Não se apaga nem se
 /// altera: prescrição errada se refaz com outra.
 /// </summary>
@@ -20,7 +35,8 @@ public sealed class Prescricao
 
     public Guid Id { get; private set; }
 
-    public Guid AtendimentoId { get; private set; }
+    /// <summary>Nulo: emitido sem atendimento (Documentos › Novo documento).</summary>
+    public Guid? AtendimentoId { get; private set; }
 
     public Guid PacienteId { get; private set; }
 
@@ -34,9 +50,12 @@ public sealed class Prescricao
 
     public DateTimeOffset EmitidaEm { get; private set; }
 
-    public static Prescricao Emitir(AtendimentoClinico atendimento, IEnumerable<string>? itens, string? orientacoes, Autor autor, DateTimeOffset agora)
+    public static Prescricao Emitir(AtendimentoClinico atendimento, IEnumerable<string>? itens, string? orientacoes, Autor autor, DateTimeOffset agora) =>
+        Emitir(OrigemDoDocumento.DoAtendimento(atendimento), itens, orientacoes, autor, agora);
+
+    public static Prescricao Emitir(OrigemDoDocumento origem, IEnumerable<string>? itens, string? orientacoes, Autor autor, DateTimeOffset agora)
     {
-        ArgumentNullException.ThrowIfNull(atendimento);
+        ArgumentNullException.ThrowIfNull(origem);
         ArgumentNullException.ThrowIfNull(autor);
         var lista = LimparItens(itens);
         if (lista.Count == 0)
@@ -48,7 +67,7 @@ public sealed class Prescricao
         RegrasDaNotificacaoDeReceita.Conferir(lista);
         return new Prescricao
         {
-            Id = Guid.NewGuid(), AtendimentoId = atendimento.Id, PacienteId = atendimento.PacienteId, ProfissionalId = atendimento.ProfissionalId, Itens = lista,
+            Id = Guid.NewGuid(), AtendimentoId = origem.AtendimentoId, PacienteId = origem.PacienteId, ProfissionalId = origem.ProfissionalId, Itens = lista,
             Orientacoes = RegrasDoConsultorio.Texto(orientacoes, OrientacoesMaximas, "orientacoes", "As orientações"), ProfissionalNome = autor.Nome, EmitidaEm = agora,
         };
     }
@@ -147,7 +166,8 @@ public sealed class Atestado
 
     public Guid Id { get; private set; }
 
-    public Guid AtendimentoId { get; private set; }
+    /// <summary>Nulo: emitido sem atendimento (Documentos › Novo documento).</summary>
+    public Guid? AtendimentoId { get; private set; }
 
     public Guid PacienteId { get; private set; }
 
@@ -178,9 +198,12 @@ public sealed class Atestado
         : string.IsNullOrWhiteSpace(cid) ? "sem CID"
         : $"sem o CID {cid.Trim().ToUpperInvariant()} (o paciente não autorizou)";
 
-    public static Atestado Emitir(AtendimentoClinico atendimento, DateOnly data, int dias, string? cid, bool cidAutorizado, string? observacao, Autor autor, DateTimeOffset agora)
+    public static Atestado Emitir(AtendimentoClinico atendimento, DateOnly data, int dias, string? cid, bool cidAutorizado, string? observacao, Autor autor, DateTimeOffset agora) =>
+        Emitir(OrigemDoDocumento.DoAtendimento(atendimento), data, dias, cid, cidAutorizado, observacao, autor, agora);
+
+    public static Atestado Emitir(OrigemDoDocumento origem, DateOnly data, int dias, string? cid, bool cidAutorizado, string? observacao, Autor autor, DateTimeOffset agora)
     {
-        ArgumentNullException.ThrowIfNull(atendimento);
+        ArgumentNullException.ThrowIfNull(origem);
         ArgumentNullException.ThrowIfNull(autor);
         if (dias is < 0 or > DiasMaximos)
         {
@@ -196,7 +219,7 @@ public sealed class Atestado
         var id = Guid.NewGuid();
         return new Atestado
         {
-            Id = id, AtendimentoId = atendimento.Id, PacienteId = atendimento.PacienteId, Codigo = $"AT-{agora:yyyy}-{id.ToString("N")[..8].ToUpperInvariant()}",
+            Id = id, AtendimentoId = origem.AtendimentoId, PacienteId = origem.PacienteId, Codigo = $"AT-{agora:yyyy}-{id.ToString("N")[..8].ToUpperInvariant()}",
             Data = data, Dias = dias, Cid = c, Observacao = RegrasDoConsultorio.Texto(observacao, ObservacaoMaxima, "observacao", "A observação"),
             ProfissionalNome = autor.Nome, EmitidoEm = agora,
         };
@@ -223,7 +246,8 @@ public sealed class PedidoDeExame
 
     public Guid Id { get; private set; }
 
-    public Guid AtendimentoId { get; private set; }
+    /// <summary>Nulo: emitido sem atendimento (Documentos › Novo documento).</summary>
+    public Guid? AtendimentoId { get; private set; }
 
     public Guid PacienteId { get; private set; }
 
@@ -247,15 +271,18 @@ public sealed class PedidoDeExame
 
     public DateTimeOffset? LigadoEm { get; private set; }
 
-    public static PedidoDeExame Registrar(AtendimentoClinico atendimento, Guid? tipoDeAtendimentoId, string? exame, bool emParceria, string? indicacao, Autor autor, DateTimeOffset agora)
+    public static PedidoDeExame Registrar(AtendimentoClinico atendimento, Guid? tipoDeAtendimentoId, string? exame, bool emParceria, string? indicacao, Autor autor, DateTimeOffset agora) =>
+        Registrar(OrigemDoDocumento.DoAtendimento(atendimento), tipoDeAtendimentoId, exame, emParceria, indicacao, autor, agora);
+
+    public static PedidoDeExame Registrar(OrigemDoDocumento origem, Guid? tipoDeAtendimentoId, string? exame, bool emParceria, string? indicacao, Autor autor, DateTimeOffset agora)
     {
-        ArgumentNullException.ThrowIfNull(atendimento);
+        ArgumentNullException.ThrowIfNull(origem);
         ArgumentNullException.ThrowIfNull(autor);
         var nome = RegrasDoConsultorio.Texto(exame, ExameMaximo, "exame", "O nome do exame")
             ?? throw new RegraVioladaException("Escolha o exame do catálogo ou escreva o nome.", "exame");
         return new PedidoDeExame
         {
-            Id = Guid.NewGuid(), AtendimentoId = atendimento.Id, PacienteId = atendimento.PacienteId, ProfissionalId = atendimento.ProfissionalId,
+            Id = Guid.NewGuid(), AtendimentoId = origem.AtendimentoId, PacienteId = origem.PacienteId, ProfissionalId = origem.ProfissionalId,
             TipoDeAtendimentoId = tipoDeAtendimentoId, Exame = nome, EmParceria = emParceria,
             Indicacao = RegrasDoConsultorio.Texto(indicacao, IndicacaoMaxima, "indicacao", "A indicação"), ProfissionalNome = autor.Nome, PedidoEm = agora,
         };
